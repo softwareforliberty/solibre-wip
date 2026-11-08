@@ -1,0 +1,8 @@
+/build/
+.DS_Store
+.idea/
+
+# Third-party sources are fetched by each package's get.sh and never committed.
+# Layout: vendor/<category>/<reverse-domain-name>/{get.sh,src/}
+/vendor/*/*/*
+!/vendor/*/*/get.sh
