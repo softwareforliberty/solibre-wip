@@ -14,6 +14,8 @@ make run
 That command builds the build image (first run only), fetches vendor sources,
 compiles the kernel and initramfs inside Docker, and boots the result in a
 native QEMU window. Kernel messages also stream to the terminal over serial.
+The guest display defaults to 2560x1600, sized for a 2x Retina screen; on
+other screens, pick another size with `make run QEMU_RES=1920x1200`.
 
 | Command | Description |
 |---|---|
@@ -33,6 +35,8 @@ emulated on Apple Silicon.
 ## Layout
 
 - `src/` holds our own system components.
+- `config/kernel.config` is our kernel config fragment, merged over the
+  upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,
   e.g. `vendor/kernel/org.kernel.linux/`. Each package has a committed `get.sh`
   that fetches a pinned, checksummed release into the package's `src/`

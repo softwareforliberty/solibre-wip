@@ -12,11 +12,17 @@ DOCKER  := docker run --rm -v "$(CURDIR):/os" $(VOLUMES) $(IMAGE)
 DOCKER_IT := docker run --rm -it -v "$(CURDIR):/os" $(VOLUMES) $(IMAGE)
 
 # QEMU runs natively on the host. Kernel messages go to both the serial port
-# (this terminal) and the VGA console (the window); the last console= is
-# /dev/console, which is where init writes.
+# (this terminal) and the framebuffer console (the window); the last console=
+# is /dev/console, which is where init writes.
 QEMU := qemu-system-x86_64 -machine q35 -cpu max -smp 2 -m 2G -no-reboot \
         -kernel build/bzImage -initrd build/initramfs.cpio
-QEMU_APPEND := console=ttyS0 console=tty0
+QEMU_APPEND := console=ttyS0 console=tty0 fbcon=font:TER16x32
+
+# Guest display size. QEMU's cocoa window maps one guest pixel to one physical
+# pixel, so on a 2x Retina screen 2560x1600 opens a 1280x800-point window.
+# Override per machine, e.g. `make run QEMU_RES=1920x1200`.
+QEMU_RES ?= 2560x1600
+QEMU_GPU := -vga none -device virtio-gpu-pci,xres=$(word 1,$(subst x, ,$(QEMU_RES))),yres=$(word 2,$(subst x, ,$(QEMU_RES)))
 
 .PHONY: run build vendor smoke-test docker-image docker-build shell clean distclean \
         _vendor _compile
@@ -24,7 +30,7 @@ QEMU_APPEND := console=ttyS0 console=tty0
 # Build in Docker, then boot in a native QEMU window.
 run: build
 	$(QEMU) -append "$(QEMU_APPEND)" -serial stdio \
-		-vga std -display cocoa,zoom-to-fit=on
+		$(QEMU_GPU) -display cocoa,zoom-to-fit=on
 
 # Compile inside the container; artifacts land in build/ via the bind mount.
 build: vendor
@@ -70,8 +76,12 @@ KMAKE := $(MAKE) -C $(KSRC) O=$(CURDIR)/$(KOBJ) ARCH=$(ARCH) \
 _vendor:
 	@for s in $(addsuffix /get.sh,$(VENDOR_PKGS)); do sh $$s || exit 1; done
 
-$(KOBJ)/.config:
+# Upstream defconfig plus our fragment; editing the fragment regenerates it.
+$(KOBJ)/.config: config/kernel.config
 	$(KMAKE) x86_64_defconfig kvm_guest.config
+	cd $(KSRC) && ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
+		scripts/kconfig/merge_config.sh -O $(CURDIR)/$(KOBJ) \
+		$(CURDIR)/$(KOBJ)/.config $(CURDIR)/config/kernel.config
 
 # The kernel's own make tracks what is out of date, so always defer to it.
 build/bzImage: $(KOBJ)/.config FORCE
