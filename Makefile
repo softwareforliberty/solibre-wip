@@ -30,7 +30,7 @@ QEMU_GPU := -vga none -device virtio-gpu-pci,xres=$(word 1,$(subst x, ,$(QEMU_RE
 # Build in Docker, then boot in a native QEMU window.
 run: build
 	$(QEMU) -append "$(QEMU_APPEND)" -serial stdio \
-		$(QEMU_GPU) -display cocoa,zoom-to-fit=on
+		$(QEMU_GPU) -display cocoa
 
 # Compile inside the container; artifacts land in build/ via the bind mount.
 build: vendor
