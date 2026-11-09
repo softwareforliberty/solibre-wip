@@ -65,7 +65,8 @@ process_gone() {
 }
 
 write_good_logs() {
-  cat >"${fake}/uefi.log" <<'LOG'
+  {
+    cat <<'LOG'
 [    0.000000] Linux version 7.3.3 (solibre@solibre)
 init: early boot for edition dev
 init: boot loader entry: dev.efi
@@ -73,15 +74,23 @@ init: mounted edition dev (erofs, read-only) at /system/current
 init: / contains: applications components library system users virtual volumes
 init: /library contains: caches logs settings state
 init: /virtual/runtime contains: machine users
-init: mount /virtual/devices devtmpfs rw
-init: mount /virtual/processes proc rw
-init: mount /virtual/kernel sysfs rw
-init: mount / btrfs rw
-init: mount /system/current erofs ro
-init: mount /system/boot vfat ro
-init: mount /virtual/runtime tmpfs rw
+LOG
+    # The mounts, as "path type mode" in the order the kernel lists them.
+    while read -r path type mode; do
+      printf 'init: mount %s %s %s\n' "${path}" "${type}" "${mode}"
+    done <<'MOUNTS'
+/virtual/devices devtmpfs rw
+/virtual/processes proc rw
+/virtual/kernel sysfs rw
+/ btrfs rw
+/system/current erofs ro
+/system/boot vfat ro
+/virtual/runtime tmpfs rw
+MOUNTS
+    cat <<'LOG'
 init: write to /system/current refused: Read-only file system
 LOG
+  } >"${fake}/uefi.log"
   printf 'init: booted Solibre dev on Linux 7.3.3 x86_64\n' \
     >>"${fake}/uefi.log"
   cat >"${fake}/direct.log" <<'LOG'

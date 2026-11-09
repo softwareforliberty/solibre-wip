@@ -9,17 +9,12 @@
 
 #include "../../../src/org.solibre.init/sys/files.h"
 #include "../check.h"
+#include "scratch.h"
 
 #define NAMES_CAP 8
 #define POOL_BYTES 64
 
 static char root[256];
-
-/* Builds root/name in path. */
-static void under_root(char *path, size_t size, const char *name)
-{
-	snprintf(path, size, "%s/%s", root, name);
-}
 
 /* Makes the file at path with the given content. */
 static void write_file(const char *path, const char *content)
@@ -38,14 +33,14 @@ static void make_file(const char *name, const char *content)
 {
 	char path[300];
 
-	under_root(path, sizeof(path), name);
+	scratch_path_under(root, path, sizeof(path), name);
 	write_file(path, content);
 }
 
 /* Makes the folder root/name and returns its path in path. */
 static void make_folder(const char *name, char *path, size_t size)
 {
-	under_root(path, size, name);
+	scratch_path_under(root, path, size, name);
 	CHECK(mkdir(path, 0755) == 0);
 }
 
@@ -67,7 +62,7 @@ static void reads_a_file_that_fits(void)
 	char buf[8];
 
 	make_file("fits", "abc\n");
-	under_root(path, sizeof(path), "fits");
+	scratch_path_under(root, path, sizeof(path), "fits");
 	CHECK(files_read(path, buf, sizeof(buf)) == 4);
 	CHECK_STR(buf, "abc\n");
 }
@@ -78,7 +73,7 @@ static void fails_with_efbig_for_a_file_with_no_spare_byte(void)
 	char buf[8];
 
 	make_file("last", "1234567");
-	under_root(path, sizeof(path), "last");
+	scratch_path_under(root, path, sizeof(path), "last");
 	CHECK(files_read(path, buf, sizeof(buf)) == -EFBIG);
 }
 
@@ -88,7 +83,7 @@ static void reads_a_file_that_leaves_room_for_the_terminator(void)
 	char buf[8];
 
 	make_file("room", "123456");
-	under_root(path, sizeof(path), "room");
+	scratch_path_under(root, path, sizeof(path), "room");
 	CHECK(files_read(path, buf, sizeof(buf)) == 6);
 	CHECK_STR(buf, "123456");
 }
@@ -98,7 +93,7 @@ static void fails_to_read_a_missing_file(void)
 	char path[300];
 	char buf[8];
 
-	under_root(path, sizeof(path), "missing");
+	scratch_path_under(root, path, sizeof(path), "missing");
 	CHECK(files_read(path, buf, sizeof(buf)) == -ENOENT);
 }
 
@@ -107,9 +102,9 @@ static void stats_what_exists_and_what_does_not(void)
 	char path[300];
 
 	make_file("there", "");
-	under_root(path, sizeof(path), "there");
+	scratch_path_under(root, path, sizeof(path), "there");
 	CHECK(files_stat(path) == 0);
-	under_root(path, sizeof(path), "not-there");
+	scratch_path_under(root, path, sizeof(path), "not-there");
 	CHECK(files_stat(path) == -ENOENT);
 }
 
@@ -156,7 +151,7 @@ static void fails_to_list_a_missing_folder(void)
 	const char *names[NAMES_CAP];
 	size_t n = 5;
 
-	under_root(path, sizeof(path), "no-folder");
+	scratch_path_under(root, path, sizeof(path), "no-folder");
 	CHECK(files_names(path, pool, sizeof(pool), names, NAMES_CAP, &n) ==
 	      -ENOENT);
 	CHECK(n == 0);
@@ -185,7 +180,7 @@ static void a_probe_fails_with_the_errno_of_the_create(void)
 {
 	char path[300];
 
-	under_root(path, sizeof(path), "no-such-folder");
+	scratch_path_under(root, path, sizeof(path), "no-such-folder");
 	CHECK(files_probe_create(path, "probe-file") == -ENOENT);
 }
 
@@ -214,7 +209,7 @@ static void fails_to_list_a_file(void)
 	size_t n = 0;
 
 	make_file("plain", "");
-	under_root(path, sizeof(path), "plain");
+	scratch_path_under(root, path, sizeof(path), "plain");
 	CHECK(files_names(path, pool, sizeof(pool), names, NAMES_CAP, &n) ==
 	      -ENOTDIR);
 }
@@ -231,12 +226,8 @@ static void a_probe_fails_when_the_path_does_not_fit(void)
 /* The first argument is the directory the test may write under. */
 int main(int argc, char **argv)
 {
-	snprintf(root, sizeof(root), "%s/files.XXXXXX",
-		 argc > 1 ? argv[1] : ".");
-	if (!mkdtemp(root)) {
-		printf("cannot make a test directory\n");
+	if (scratch_make_root(root, sizeof(root), "files", argc, argv))
 		return 1;
-	}
 	reads_a_file_that_fits();
 	fails_with_efbig_for_a_file_with_no_spare_byte();
 	reads_a_file_that_leaves_room_for_the_terminator();
