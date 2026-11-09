@@ -107,6 +107,123 @@ static void fails_on_a_path_that_does_not_fit(void)
 	CHECK(rootfs_mkdir_parents(path, FOLDER_MODE) == -ENAMETOOLONG);
 }
 
+static void make_dir(const char *path)
+{
+	CHECK(mkdir(path, 0755) == 0);
+}
+
+static void make_file(const char *path)
+{
+	int fd = open(path, O_CREAT | O_WRONLY, 0600);
+
+	CHECK(fd >= 0);
+	close(fd);
+}
+
+/* Makes a folder holding a file, a nested folder with a file, and a
+ * symlink to target. */
+static void fill(const char *dir, const char *target)
+{
+	char path[400];
+
+	make_dir(dir);
+	snprintf(path, sizeof(path), "%s/file", dir);
+	make_file(path);
+	snprintf(path, sizeof(path), "%s/sub", dir);
+	make_dir(path);
+	snprintf(path, sizeof(path), "%s/sub/inner", dir);
+	make_file(path);
+	snprintf(path, sizeof(path), "%s/link", dir);
+	CHECK(symlink(target, path) == 0);
+}
+
+static void deletes_everything_below_the_folder_but_not_the_folder(void)
+{
+	char dir[300];
+	char kept[300];
+	char path[400];
+	char failed[300];
+
+	under_root(dir, sizeof(dir), "wipe");
+	under_root(kept, sizeof(kept), "kept");
+	make_dir(kept);
+	snprintf(path, sizeof(path), "%s/keep-me", kept);
+	make_file(path);
+	fill(dir, kept);
+
+	CHECK(rootfs_delete_below(dir, failed, sizeof(failed)) == 0);
+	CHECK(S_ISDIR(mode_of(dir)));
+	snprintf(path, sizeof(path), "%s/file", dir);
+	CHECK(mode_of(path) == 0);
+	snprintf(path, sizeof(path), "%s/sub", dir);
+	CHECK(mode_of(path) == 0);
+	snprintf(path, sizeof(path), "%s/link", dir);
+	CHECK(mode_of(path) == 0);
+	snprintf(path, sizeof(path), "%s/keep-me", kept);
+	CHECK(S_ISREG(mode_of(path)));
+}
+
+/* Makes dir and `levels` folders nested below it, one inside the other. */
+static void nest(const char *dir, int levels, char *deepest, size_t size)
+{
+	make_dir(dir);
+	snprintf(deepest, size, "%s", dir);
+	for (int i = 0; i < levels; i++) {
+		size_t used = strlen(deepest);
+
+		snprintf(deepest + used, size - used, "/d");
+		make_dir(deepest);
+	}
+}
+
+static void deletes_folders_nested_15_levels_below(void)
+{
+	char dir[300];
+	char deepest[600];
+	char failed[300];
+
+	under_root(dir, sizeof(dir), "deep15");
+	nest(dir, 15, deepest, sizeof(deepest));
+
+	CHECK(rootfs_delete_below(dir, failed, sizeof(failed)) == 0);
+	CHECK(mode_of(deepest) == 0);
+}
+
+static void fails_with_eloop_for_a_folder_nested_16_levels_below(void)
+{
+	char dir[300];
+	char deepest[600];
+	char failed[600];
+
+	under_root(dir, sizeof(dir), "deep16");
+	nest(dir, 16, deepest, sizeof(deepest));
+
+	CHECK(rootfs_delete_below(dir, failed, sizeof(failed)) == -ELOOP);
+	CHECK_STR(failed, deepest); // the folder it could not enter
+}
+
+static void names_the_folder_it_cannot_open(void)
+{
+	char dir[300];
+	char failed[300];
+
+	under_root(dir, sizeof(dir), "missing");
+	CHECK(rootfs_delete_below(dir, failed, sizeof(failed)) == -ENOENT);
+	CHECK_STR(failed, dir);
+}
+
+static void fails_with_not_a_directory_for_a_file(void)
+{
+	char file[300];
+	char failed[300];
+
+	under_root(file, sizeof(file), "plain");
+	make_file(file);
+
+	CHECK(rootfs_delete_below(file, failed, sizeof(failed)) == -ENOTDIR);
+	CHECK_STR(failed, file);
+}
+
 /* The first argument is the directory the test may write under. */
 int main(int argc, char **argv)
 {
@@ -124,5 +241,10 @@ int main(int argc, char **argv)
 	fails_with_not_a_directory_when_a_parent_is_a_file();
 	does_not_follow_a_symlink_in_the_way();
 	fails_on_a_path_that_does_not_fit();
+	deletes_everything_below_the_folder_but_not_the_folder();
+	deletes_folders_nested_15_levels_below();
+	fails_with_eloop_for_a_folder_nested_16_levels_below();
+	names_the_folder_it_cannot_open();
+	fails_with_not_a_directory_for_a_file();
 	return check_status();
 }
