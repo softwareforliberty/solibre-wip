@@ -126,6 +126,15 @@ INIT_CPPFLAGS := -D_DEFAULT_SOURCE -I$(OBJ)/include \
                  -DSOLIBRE_MAIN_PARTNAME='"$(MAIN_PARTNAME)"' \
                  -DSOLIBRE_BOOT_PARTNAME='"$(BOOT_PARTNAME)"'
 
+# The flags in a file, so that editing a constant recompiles every object
+# (the -D macros are not dependencies make can see).
+INIT_FLAGS_FILE := $(OBJ)/init-flags
+
+$(INIT_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(INIT_CPPFLAGS))
+	$(INSTALL_NEW)
+
 # The init is cross-compiled to static x86_64 programs.
 INIT_CC := $(CC) $(CFLAGS) -O2 $(INIT_CPPFLAGS)
 
@@ -136,8 +145,10 @@ INIT_CC := $(CC) $(CFLAGS) -O2 $(INIT_CPPFLAGS)
 INIT_TESTS     := tests/org.solibre.init
 CORE_TESTS     := $(patsubst $(INIT_TESTS)/core/test_%.c,%,$(wildcard $(INIT_TESTS)/core/test_*.c))
 CORE_TEST_BINS := $(addprefix $(TESTDIR)/core/test_,$(CORE_TESTS))
-STEP_TESTS     := $(patsubst $(INIT_TESTS)/steps/test_%.c,%,$(wildcard $(INIT_TESTS)/steps/test_*.c))
-SYS_TESTS      := $(patsubst $(INIT_TESTS)/sys/test_%.c,%,$(wildcard $(INIT_TESTS)/sys/test_*.c))
+STEP_TESTS     := $(patsubst $(INIT_TESTS)/steps/test_%.c,%, \
+    $(wildcard $(INIT_TESTS)/steps/test_*.c))
+SYS_TESTS      := $(patsubst $(INIT_TESTS)/sys/test_%.c,%, \
+    $(wildcard $(INIT_TESTS)/sys/test_*.c))
 SYS_TEST_BINS  := $(addprefix $(TESTDIR)/sys/test_,$(SYS_TESTS))
 STEP_TEST_BINS := $(addprefix $(TESTDIR)/steps/test_,$(STEP_TESTS))
 INIT_HEADERS   := $(wildcard $(INIT_SRC_DIR)/*/*.h $(INIT_TESTS)/*.h $(INIT_TESTS)/*/*.h)
@@ -169,11 +180,14 @@ $(TESTDIR)/core/test_%: $(INIT_TESTS)/core/test_%.c $(INIT_SRC_DIR)/core/%.c $(I
 
 # An edge is tested only where it can run safely in a temporary directory.
 $(TESTDIR)/sys/test_%: $(INIT_TESTS)/sys/test_%.c $(INIT_SRC_DIR)/sys/%.c \
-		$(wildcard $(INIT_SRC_DIR)/core/*.c) $(INIT_HEADERS) $(PATHS_H)
+		$(wildcard $(INIT_SRC_DIR)/core/*.c) $(INIT_HEADERS) $(PATHS_H) \
+		$(INIT_FLAGS_FILE)
 	mkdir -p $(dir $@)
 	gcc $(TEST_CFLAGS) $(INIT_CPPFLAGS) -o $@ $(filter %.c,$^)
 
-$(TESTDIR)/steps/test_%: $(INIT_TESTS)/steps/test_%.c $(wildcard $(INIT_TESTS)/fakes/*.c $(INIT_SRC_DIR)/steps/*.c $(INIT_SRC_DIR)/core/*.c) $(INIT_HEADERS) $(PATHS_H)
+$(TESTDIR)/steps/test_%: $(INIT_TESTS)/steps/test_%.c \
+		$(wildcard $(INIT_TESTS)/fakes/*.c $(INIT_SRC_DIR)/steps/*.c \
+		$(INIT_SRC_DIR)/core/*.c) $(INIT_HEADERS) $(PATHS_H) $(INIT_FLAGS_FILE)
 	mkdir -p $(dir $@)
 	gcc $(TEST_CFLAGS) $(INIT_CPPFLAGS) -o $@ $(filter %.c,$^)
 
@@ -199,7 +213,8 @@ INIT_OBJS := $(patsubst $(INIT_SRC_DIR)/%.c,$(TESTDIR)/obj/%.o,$(wildcard $(INIT
 STEP_OBJS := $(filter $(TESTDIR)/obj/steps/%,$(INIT_OBJS))
 LIB_OBJS  := $(filter-out $(STEP_OBJS),$(INIT_OBJS))
 
-$(TESTDIR)/obj/%.o: $(INIT_SRC_DIR)/%.c $(INIT_HEADERS) $(PATHS_H)
+$(TESTDIR)/obj/%.o: $(INIT_SRC_DIR)/%.c $(INIT_HEADERS) $(PATHS_H) \
+		$(INIT_FLAGS_FILE)
 	mkdir -p $(dir $@)
 	$(INIT_CC) -c -o $@ $<
 
@@ -241,7 +256,7 @@ BUILD_OBJS   := $(patsubst $(INIT_SRC_DIR)/%.c,$(BUILD_INIT)/%.o,$(wildcard $(IN
 BUILD_LIB    := $(filter-out $(BUILD_INIT)/steps/%,$(BUILD_OBJS))
 BUILD_STEPS  := $(BUILD_INIT)/steps/edition-id.o
 
-$(BUILD_INIT)/%.o: $(INIT_SRC_DIR)/%.c | $(PATHS_H)
+$(BUILD_INIT)/%.o: $(INIT_SRC_DIR)/%.c $(INIT_FLAGS_FILE) | $(PATHS_H)
 	mkdir -p $(dir $@)
 	$(INIT_CC) -MMD -c -o $@ $<
 
@@ -285,8 +300,13 @@ build/initramfs.cpio: $(OBJ)/initramfs.list $(BUILD_INIT)/early-boot $(KOBJ)/usr
 # so the same inputs give the same image (R14).
 EDITION_STAGE := $(OBJ)/edition
 EDITION_IMG   := $(OBJ)/editions/$(EDITION).img
-INIT_DIR       = $(patsubst $(SOLIBRE_PATH_SYSTEM_CURRENT)/%,%,$(subst {bundle},$(INIT_BUNDLE),$(SOLIBRE_PATH_SYSTEM_CURRENT_COMMANDS_BUNDLE_FMT)))
+INIT_DIR       = $(patsubst $(SOLIBRE_PATH_SYSTEM_CURRENT)/%,%, \
+    $(subst {bundle},$(INIT_BUNDLE), \
+    $(SOLIBRE_PATH_SYSTEM_CURRENT_COMMANDS_BUNDLE_FMT)))
 INIT_STAGE     = $(EDITION_STAGE)/$(INIT_DIR)
+
+EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
+    -U 00000000-0000-0000-0000-000000000000
 
 define STAGE_EDITION
 rm -rf $(EDITION_STAGE)
@@ -298,7 +318,8 @@ endef
 $(EDITION_IMG): $(BUILD_INIT)/init $(INIT_SRC_DIR)/manifest.kdl $(PATHS_MK)
 	mkdir -p $(dir $@)
 	$(STAGE_EDITION)
-	mkfs.erofs --quiet -zlz4hc --all-root -T 0 -U 00000000-0000-0000-0000-000000000000 $@.tmp $(EDITION_STAGE) || { rm -f $@.tmp; exit 1; }
+	mkfs.erofs $(EROFS_ARGS) $@.tmp $(EDITION_STAGE) \
+		|| { rm -f $@.tmp; exit 1; }
 	mv $@.tmp $@
 
 # ── Boot files and the UKI ─────────────────────────────────────────────────
@@ -370,17 +391,44 @@ endef
 
 # The folders of the main partition and the place of the edition image in it,
 # relative to its root.
-MAIN_DIRS    = $(patsubst /%,%,$(SOLIBRE_PATH_APPLICATIONS) $(SOLIBRE_PATH_COMPONENTS) $(SOLIBRE_PATH_LIBRARY) $(SOLIBRE_PATH_SYSTEM) $(SOLIBRE_PATH_SYSTEM_BOOT) $(SOLIBRE_PATH_SYSTEM_CURRENT) $(SOLIBRE_PATH_SYSTEM_EDITIONS) $(SOLIBRE_PATH_USERS) $(SOLIBRE_PATH_VIRTUAL) $(SOLIBRE_PATH_VIRTUAL_DEVICES) $(SOLIBRE_PATH_VIRTUAL_PROCESSES) $(SOLIBRE_PATH_VIRTUAL_KERNEL) $(SOLIBRE_PATH_VIRTUAL_RUNTIME) $(SOLIBRE_PATH_VOLUMES))
+MAIN_DIRS = $(patsubst /%,%, \
+    $(SOLIBRE_PATH_APPLICATIONS) \
+    $(SOLIBRE_PATH_COMPONENTS) \
+    $(SOLIBRE_PATH_LIBRARY) \
+    $(SOLIBRE_PATH_SYSTEM) \
+    $(SOLIBRE_PATH_SYSTEM_BOOT) \
+    $(SOLIBRE_PATH_SYSTEM_CURRENT) \
+    $(SOLIBRE_PATH_SYSTEM_EDITIONS) \
+    $(SOLIBRE_PATH_USERS) \
+    $(SOLIBRE_PATH_VIRTUAL) \
+    $(SOLIBRE_PATH_VIRTUAL_DEVICES) \
+    $(SOLIBRE_PATH_VIRTUAL_PROCESSES) \
+    $(SOLIBRE_PATH_VIRTUAL_KERNEL) \
+    $(SOLIBRE_PATH_VIRTUAL_RUNTIME) \
+    $(SOLIBRE_PATH_VOLUMES))
 EDITION_DEST = $(patsubst /%,%,$(subst {edition-id},$(EDITION),$(SOLIBRE_PATH_SYSTEM_EDITIONS_EDITION_ID_IMG_FMT)))
 MKDISK_ARGS  = $(DISK_IMG) $(BOOT_PARTNAME) $(MAIN_PARTNAME) $(ESP_FILE_MAP) $(EDITION_IMG) $(EDITION_DEST) $(MAIN_DIRS)
-DISK_INPUTS  = build/bzImage build/initramfs.cpio $(EDITION_IMG) $(BOOT_X64)/systemd-bootx64.efi $(BOOT_X64)/linuxx64.efi.stub $(BOOT_OBJ)/loader.conf $(BOOT_OBJ)/os-release $(BOOT_OBJ)/cmdline config/paths.kdl scripts/mkdisk.sh $(UKI) $(ESP_FILE_MAP)
+DISK_INPUTS = \
+    build/bzImage \
+    build/initramfs.cpio \
+    $(EDITION_IMG) \
+    $(BOOT_X64)/systemd-bootx64.efi \
+    $(BOOT_X64)/linuxx64.efi.stub \
+    $(BOOT_OBJ)/loader.conf \
+    $(BOOT_OBJ)/os-release \
+    $(BOOT_OBJ)/cmdline \
+    config/paths.kdl \
+    scripts/mkdisk.sh \
+    $(UKI) \
+    $(ESP_FILE_MAP)
 
 $(ESP_FILE_MAP): FORCE | $(BOOT_OBJ)
 	$(file >$@.new,$(ESP_MAP))
 	$(INSTALL_NEW)
 
 $(MANIFEST): $(EDITION_IMG) $(UKI) $(BOOT_OBJ)/loader.conf $(ESP_FILE_MAP) FORCE
-	{ sha256sum $(DISK_INPUTS) && echo "$(MKDISK_ARGS)"; } >$@.new || { rm -f $@.new; exit 1; }
+	{ sha256sum $(DISK_INPUTS) && echo "$(MKDISK_ARGS)"; } >$@.new \
+		|| { rm -f $@.new; exit 1; }
 	$(INSTALL_NEW)
 
 $(DISK_IMG): $(MANIFEST) | $(EDITION_IMG) $(UKI) $(ESP_FILE_MAP)

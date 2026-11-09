@@ -57,3 +57,12 @@ break_paths_file() {
   [[ "${status}" -eq 0 ]]
   [[ -s "${work}/${outputs[1]}" ]]
 }
+
+# Covers: filesystem-hierarchy R20
+@test "every init object depends on the build-wide constants" {
+  make -C "${work}" _paths
+
+  run make -C "${work}" --dry-run --print-data-base _paths
+
+  grep -qE '^build/obj/init/%\.o: .*build/obj/init-flags' <<<"${output}"
+}
