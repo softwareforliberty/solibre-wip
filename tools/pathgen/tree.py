@@ -1,4 +1,4 @@
-"""Validates the paths tree and turns it into path entries. Pure logic."""
+"""Validate the paths tree and turns it into path entries. Pure logic."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ class PathsError(PathgenError):
     """A node of paths.kdl breaks a rule."""
 
     def __init__(self, path: str, problem: str) -> None:
-        """Records the offending node's path and the printed problem."""
+        """Record the offending node's path and the printed problem."""
         super().__init__(f"{path}: {problem}")
         self.path = path
         self.problem = problem
@@ -69,7 +69,7 @@ class PathEntry:
 
 
 def build_entries(nodes: Sequence[RawNode]) -> list[PathEntry]:
-    """Checks the nodes in document order and returns an entry per node.
+    """Check the nodes in document order and return an entry per node.
 
     Raises:
         PathsError: At the first node that breaks a rule, naming the first

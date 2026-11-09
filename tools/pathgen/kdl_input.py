@@ -1,4 +1,4 @@
-"""Edge: parses KDL v2 text into raw nodes. The only KDL library import."""
+"""Edge: parse KDL v2 text into raw nodes. The only KDL library import."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ class KdlInputError(PathgenError):
 
 
 def parse(text: str) -> tuple[RawNode, ...]:
-    """Parses KDL v2 text into the top-level nodes it holds.
+    """Parse KDL v2 text into the top-level nodes it holds.
 
     Raises:
         KdlInputError: With the parser's message, when the text is invalid.

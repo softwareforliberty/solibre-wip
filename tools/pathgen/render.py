@@ -1,4 +1,4 @@
-"""Renders path entries as a C header and a make fragment. Pure logic."""
+"""Render path entries as a C header and a make fragment. Pure logic."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ _COMMENT = "Generated from config/paths.kdl. Do not edit."
 
 
 def render_header(entries: Sequence[PathEntry]) -> str:
-    """Returns the C header: a macro per path, in document order."""
+    """Return the C header: a macro per path, in document order."""
     lines = [
         f"/* {_COMMENT} */",
         "#ifndef SOLIBRE_PATHS_H",
@@ -26,7 +26,7 @@ def render_header(entries: Sequence[PathEntry]) -> str:
 
 
 def render_make(entries: Sequence[PathEntry]) -> str:
-    """Returns the make fragment: a variable per macro, with its path."""
+    """Return the make fragment: a variable per macro, with its path."""
     lines = [f"# {_COMMENT}", "", "SOLIBRE_PATH_ROOT := /"]
     lines.extend(f"{_macro(entry)} := {entry.path}" for entry in entries)
     return "\n".join(lines) + "\n"

@@ -13,7 +13,7 @@ _USAGE = "usage: pathgen <input> <header> <fragment>"
 
 
 def main(argv: Sequence[str]) -> int:
-    """Generates the header and the make fragment from the paths file.
+    """Generate the header and the make fragment from the paths file.
 
     Both outputs are rendered before either is written, so a broken input
     changes nothing.
