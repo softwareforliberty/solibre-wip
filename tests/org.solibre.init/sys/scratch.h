@@ -14,6 +14,19 @@ static inline void scratch_path_under(const char *root, char *path, size_t size,
 	snprintf(path, size, "%s/%s", root, name);
 }
 
+/* Makes the file at path holding text. */
+static inline void scratch_write_file(const char *path, const char *text)
+{
+	FILE *f = fopen(path, "w");
+
+	if (!f) {
+		printf("cannot write %s\n", path);
+		exit(1);
+	}
+	fputs(text, f);
+	fclose(f);
+}
+
 /*
  * Makes a fresh directory named prefix.XXXXXX in root, under the directory
  * given as the first argument (or the current one). Exits the test with

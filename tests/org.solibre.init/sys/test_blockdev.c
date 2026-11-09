@@ -1,5 +1,6 @@
 /* Covers: blockdev-failed-path R2, R3, R4; filesystem-hierarchy R24 */
 #include <errno.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -13,31 +14,31 @@
 #define CLASS_BLOCK SOLIBRE_PATH_VIRTUAL_KERNEL "/class/block"
 #define CAP 8
 #define FAILED_BYTES 64
+#define PATH_BYTES 300
+#define FILE_BYTES (PATH_BYTES + 40)
+#define LONG_NAME_BYTES 200
+#define TINY_BYTES 8
 
 static char root[256];
 
-static void write_file(const char *path, const char *text)
+/* Makes a folder root/<name> for one test and puts its path in dir. */
+static void make_folder(const char *name, char *dir, size_t size)
 {
-	FILE *f = fopen(path, "w");
-
-	CHECK(f);
-	if (!f)
-		return;
-	fputs(text, f);
-	fclose(f);
+	scratch_path_under(root, dir, size, name);
+	CHECK(!mkdir(dir, 0755));
 }
 
-/* Makes root/<name>/uevent holding text, or only the folder when NULL. */
-static void make_device(const char *name, const char *text)
+/* Makes dir/<name>/uevent holding text, or only the folder when NULL. */
+static void make_device(const char *dir, const char *name, const char *text)
 {
-	char dir[300];
-	char file[340];
+	char device[PATH_BYTES];
+	char file[FILE_BYTES];
 
-	scratch_path_under(root, dir, sizeof(dir), name);
-	CHECK(!mkdir(dir, 0755));
+	scratch_path_under(dir, device, sizeof(device), name);
+	CHECK(!mkdir(device, 0755));
 	if (text) {
-		scratch_path_under(dir, file, sizeof(file), "uevent");
-		write_file(file, text);
+		scratch_path_under(device, file, sizeof(file), "uevent");
+		scratch_write_file(file, text);
 	}
 }
 
@@ -48,11 +49,13 @@ static void names_its_own_folder_when_it_is_missing(void)
 	char failed[FAILED_BYTES];
 	struct stat st;
 
-	if (!stat(CLASS_BLOCK, &st)) {
+	int absent = stat(CLASS_BLOCK, &st);
+
+	if (!absent)
 		printf("%s exists, so this test cannot run\n", CLASS_BLOCK);
-		check_failures++;
+	CHECK(absent);
+	if (!absent)
 		return;
-	}
 	CHECK(blockdev_scan(v, CAP, &n, failed, sizeof(failed)) == -ENOENT);
 	CHECK_STR(failed, CLASS_BLOCK);
 }
@@ -61,8 +64,8 @@ static void names_a_missing_folder(void)
 {
 	struct part v[CAP];
 	size_t n;
-	char failed[FAILED_BYTES];
-	char path[300];
+	char failed[PATH_BYTES];
+	char path[PATH_BYTES];
 
 	scratch_path_under(root, path, sizeof(path), "missing");
 	CHECK(blockdev_scan_dir(path, v, CAP, &n, failed, sizeof(failed)) ==
@@ -74,7 +77,7 @@ static void cuts_the_path_to_fit_the_buffer(void)
 {
 	struct part v[CAP];
 	size_t n;
-	char failed[8];
+	char failed[TINY_BYTES];
 
 	CHECK(blockdev_scan_dir("/no/such/folder", v, CAP, &n, failed,
 				sizeof(failed)) == -ENOENT);
@@ -92,37 +95,97 @@ static void writes_nothing_with_size_zero(void)
 	CHECK(failed[0] == 'x');
 }
 
-static int has_part(const struct part *v, size_t n, const char *name,
-		    const char *dev)
+static bool has_part(const struct part *v, size_t n, const char *name,
+		     const char *dev)
 {
 	for (size_t i = 0; i < n; i++)
 		if (!strcmp(v[i].name, name) && !strcmp(v[i].dev, dev))
-			return 1;
-	return 0;
+			return true;
+	return false;
 }
 
-static void finds_the_named_partitions_and_skips_the_rest(void)
+static void finds_the_named_partitions(void)
 {
 	struct part v[CAP];
 	size_t n = 99;
 	char failed[FAILED_BYTES];
-	char untouched[FAILED_BYTES];
-	char long_name[200];
+	char dir[PATH_BYTES];
 
-	memset(failed, 'x', sizeof(failed));
-	memset(untouched, 'x', sizeof(untouched));
-	make_device("vda1", "DEVNAME=vda1\nPARTNAME=main\n");
-	make_device("vda2", "DEVNAME=vda2\nPARTNAME=boot\n");
-	make_device("vda", "DEVNAME=vda\n");
-	make_device("loop0", NULL);
-	memset(long_name, 'l', sizeof(long_name) - 1);
-	long_name[sizeof(long_name) - 1] = '\0';
-	make_device(long_name, "DEVNAME=l\nPARTNAME=long\n");
+	make_folder("finds", dir, sizeof(dir));
+	make_device(dir, "vda1", "DEVNAME=vda1\nPARTNAME=main\n");
+	make_device(dir, "vda2", "DEVNAME=vda2\nPARTNAME=boot\n");
 
-	CHECK(!blockdev_scan_dir(root, v, CAP, &n, failed, sizeof(failed)));
+	CHECK(!blockdev_scan_dir(dir, v, CAP, &n, failed, sizeof(failed)));
 	CHECK(n == 2);
 	CHECK(has_part(v, n, "main", "vda1"));
 	CHECK(has_part(v, n, "boot", "vda2"));
+}
+
+static void skips_a_device_without_a_partition_name(void)
+{
+	struct part v[CAP];
+	size_t n = 99;
+	char failed[FAILED_BYTES];
+	char dir[PATH_BYTES];
+
+	make_folder("no_name", dir, sizeof(dir));
+	make_device(dir, "vda1", "DEVNAME=vda1\nPARTNAME=main\n");
+	make_device(dir, "vda", "DEVNAME=vda\n");
+
+	CHECK(!blockdev_scan_dir(dir, v, CAP, &n, failed, sizeof(failed)));
+	CHECK(n == 1);
+	CHECK(has_part(v, n, "main", "vda1"));
+}
+
+static void skips_a_device_without_a_uevent_file(void)
+{
+	struct part v[CAP];
+	size_t n = 99;
+	char failed[FAILED_BYTES];
+	char dir[PATH_BYTES];
+
+	make_folder("no_uevent", dir, sizeof(dir));
+	make_device(dir, "vda1", "DEVNAME=vda1\nPARTNAME=main\n");
+	make_device(dir, "loop0", NULL);
+
+	CHECK(!blockdev_scan_dir(dir, v, CAP, &n, failed, sizeof(failed)));
+	CHECK(n == 1);
+	CHECK(has_part(v, n, "main", "vda1"));
+}
+
+static void skips_a_device_whose_path_does_not_fit(void)
+{
+	struct part v[CAP];
+	size_t n = 99;
+	char failed[FAILED_BYTES];
+	char dir[PATH_BYTES];
+	char long_name[LONG_NAME_BYTES];
+
+	make_folder("too_long", dir, sizeof(dir));
+	make_device(dir, "vda1", "DEVNAME=vda1\nPARTNAME=main\n");
+	memset(long_name, 'l', sizeof(long_name) - 1);
+	long_name[sizeof(long_name) - 1] = '\0';
+	make_device(dir, long_name, "DEVNAME=l\nPARTNAME=long\n");
+
+	CHECK(!blockdev_scan_dir(dir, v, CAP, &n, failed, sizeof(failed)));
+	CHECK(n == 1);
+	CHECK(has_part(v, n, "main", "vda1"));
+}
+
+static void leaves_failed_alone_when_the_scan_succeeds(void)
+{
+	struct part v[CAP];
+	size_t n;
+	char failed[FAILED_BYTES];
+	char untouched[FAILED_BYTES];
+	char dir[PATH_BYTES];
+
+	memset(failed, 'x', sizeof(failed));
+	memset(untouched, 'x', sizeof(untouched));
+	make_folder("succeeds", dir, sizeof(dir));
+	make_device(dir, "vda1", "DEVNAME=vda1\nPARTNAME=main\n");
+
+	CHECK(!blockdev_scan_dir(dir, v, CAP, &n, failed, sizeof(failed)));
 	CHECK(!memcmp(failed, untouched, sizeof(failed)));
 }
 
@@ -130,11 +193,16 @@ static void fails_with_e2big_and_names_the_folder(void)
 {
 	struct part v[1];
 	size_t n;
-	char failed[FAILED_BYTES];
+	char failed[PATH_BYTES];
+	char dir[PATH_BYTES];
 
-	CHECK(blockdev_scan_dir(root, v, 1, &n, failed, sizeof(failed)) ==
+	make_folder("full", dir, sizeof(dir));
+	make_device(dir, "vda1", "DEVNAME=vda1\nPARTNAME=main\n");
+	make_device(dir, "vda2", "DEVNAME=vda2\nPARTNAME=boot\n");
+
+	CHECK(blockdev_scan_dir(dir, v, 1, &n, failed, sizeof(failed)) ==
 	      -E2BIG);
-	CHECK_STR(failed, root);
+	CHECK_STR(failed, dir);
 }
 
 int main(int argc, char **argv)
@@ -144,7 +212,11 @@ int main(int argc, char **argv)
 	names_a_missing_folder();
 	cuts_the_path_to_fit_the_buffer();
 	writes_nothing_with_size_zero();
-	finds_the_named_partitions_and_skips_the_rest();
+	finds_the_named_partitions();
+	skips_a_device_without_a_partition_name();
+	skips_a_device_without_a_uevent_file();
+	skips_a_device_whose_path_does_not_fit();
+	leaves_failed_alone_when_the_scan_succeeds();
 	fails_with_e2big_and_names_the_folder();
 	return check_status();
 }

@@ -1,3 +1,4 @@
+#include <assert.h>
 #include <errno.h>
 #include <stdio.h>
 
@@ -34,40 +35,50 @@ static int read_device(const char *dir, const char *name, struct part *p)
 	return partitions_parse_uevent(text, p);
 }
 
+/* Names dir in failed, cut to size, and returns err. */
+static int fail_at(const char *dir, char *failed, size_t size, int err)
+{
+	snprintf(failed, size, "%s", dir);
+	return err;
+}
+
 int blockdev_scan_dir(const char *dir, struct part *v, size_t cap, size_t *n,
 		      char *failed, size_t size)
 {
 	char pool[POOL_BYTES];
 	const char *names[NAMES_MAX];
 	size_t count;
+	int err;
 
 	*n = 0;
-	int err =
-		files_names(dir, pool, sizeof(pool), names, NAMES_MAX, &count);
-	for (size_t i = 0; !err && i < count; i++) {
+	err = files_names(dir, pool, sizeof(pool), names, NAMES_MAX, &count);
+	if (err)
+		return fail_at(dir, failed, size, err);
+	for (size_t i = 0; i < count; i++) {
 		struct part found;
 
 		if (read_device(dir, names[i], &found))
 			continue;
 		if (*n == cap)
-			err = -E2BIG;
-		else
-			v[(*n)++] = found;
+			return fail_at(dir, failed, size, -E2BIG);
+		v[(*n)++] = found;
 	}
-	if (err)
-		snprintf(failed, size, "%s", dir);
-	return err;
+	return 0;
 }
 
+/*
+ * The join always fits: dir holds one byte per character of both parts, one
+ * for the slash and one for the NUL, so a failure would be a bug.
+ */
 int blockdev_scan(struct part *v, size_t cap, size_t *n, char *failed,
 		  size_t size)
 {
 	char dir[sizeof(SOLIBRE_PATH_VIRTUAL_KERNEL) +
 		 sizeof(CLASS_BLOCK_NAME)];
+	int err = path_join(dir, sizeof(dir), SOLIBRE_PATH_VIRTUAL_KERNEL,
+			    CLASS_BLOCK_NAME);
 
-	// One byte per character, one for the slash and one for the NUL, so the
-	// join always fits.
-	(void)path_join(dir, sizeof(dir), SOLIBRE_PATH_VIRTUAL_KERNEL,
-			CLASS_BLOCK_NAME);
+	assert(!err);
+	(void)err;
 	return blockdev_scan_dir(dir, v, cap, n, failed, size);
 }

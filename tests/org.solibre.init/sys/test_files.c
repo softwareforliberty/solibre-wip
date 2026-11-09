@@ -16,25 +16,13 @@
 
 static char root[256];
 
-/* Makes the file at path with the given content. */
-static void write_file(const char *path, const char *content)
-{
-	FILE *f = fopen(path, "w");
-
-	CHECK(f);
-	if (!f)
-		return;
-	fputs(content, f);
-	fclose(f);
-}
-
 /* Makes root/name with the given content. */
 static void make_file(const char *name, const char *content)
 {
 	char path[300];
 
 	scratch_path_under(root, path, sizeof(path), name);
-	write_file(path, content);
+	scratch_write_file(path, content);
 }
 
 /* Makes the folder root/name and returns its path in path. */
@@ -51,7 +39,7 @@ static void fill_folder(const char *folder, int count)
 
 	for (int i = 0; i < count; i++) {
 		snprintf(name, sizeof(name), "%s/f%d", folder, i);
-		write_file(name, "");
+		scratch_write_file(name, "");
 	}
 }
 
