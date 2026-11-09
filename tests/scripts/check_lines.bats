@@ -100,3 +100,69 @@ check-lines.sh: cannot read ${work}/missing" ]]
   [[ "${output}" == "check-lines.sh: cannot read ${work}/missing
 ${work}/f:1:class/block" ]]
 }
+
+# Prints the line to a file and runs the rule over it.
+check_line() {
+  write f "$2\n"
+  run scripts/check-lines.sh "$1" "${work}/f"
+}
+
+# Covers: test-scaffolding R8, R12
+@test "r9 matches /system/x" {
+  check_line r9 '/system/x'
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: test-scaffolding R8, R12
+@test "r9 matches system/" {
+  check_line r9 'system/'
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: test-scaffolding R8, R12
+@test "r9 matches a make variable before /volumes" {
+  check_line r9 "\$(OBJ)/volumes"
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: test-scaffolding R8, R12
+@test "r9 matches x/users/" {
+  check_line r9 'x/users/'
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: test-scaffolding R8, R12
+@test "r9 matches # see /library/logs" {
+  check_line r9 '# see /library/logs'
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: test-scaffolding R8, R12
+@test "r9 does not match /opt/systemd-boot-x64" {
+  check_line r9 '/opt/systemd-boot-x64'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: test-scaffolding R8, R12
+@test "r9 does not match systemd/" {
+  check_line r9 'systemd/'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: test-scaffolding R8, R12
+@test "r9 does not match /usersx" {
+  check_line r9 '/usersx'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: test-scaffolding R8, R12
+@test "r9 does not match my-library/" {
+  check_line r9 'my-library/'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: test-scaffolding R8, R12
+@test "r9 does not match a make variable named after a path" {
+  check_line r9 "\$(SOLIBRE_PATH_SYSTEM)"
+  [[ "${status}" -eq 0 ]]
+}

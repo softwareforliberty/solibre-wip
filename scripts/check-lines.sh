@@ -13,9 +13,14 @@
 
 set -euo pipefail
 
+# The hierarchy paths that the Makefile must not spell out (R9 of the old
+# spec). The first and last slash of a path belong to the pattern.
+readonly R9_PATHS='(applications|components|library|system|users|virtual|volumes)'
+
 # Prints the extended regex of a rule, or fails for an unknown rule.
 rule_regex() {
   case "$1" in
+    r9) printf '/%s([^a-z0-9.-]|$)|(^|[^a-z0-9.-])%s/' "${R9_PATHS}" "${R9_PATHS}" ;;
     class-block) printf 'class/block' ;;
     *) return 1 ;;
   esac
