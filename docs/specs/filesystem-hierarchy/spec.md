@@ -548,6 +548,7 @@ The existing targets keep their behaviour, except as listed here.
 | `make run-direct` | Build, then boot the kernel and initramfs directly, for kernel work |
 | `make build` | Build `build/bzImage`, `build/initramfs.cpio` and `build/solibre.img` |
 | `make smoke-test` | Build, then boot a scratch copy headless twice and check the log |
+| `make shell` | Interactive shell in the build container, with the vendor sources mounted read-only (R5) |
 
 ### Smoke test
 
@@ -698,3 +699,4 @@ None.
 | 2026-11-09 | Scope | Lists verifying the edition image as out of scope, with Secure Boot. | security-reviewer 3 (spike-1): the gap wasn't recorded. |
 | 2026-11-09 | R25 | Makes the main partition's `/` its own sentence, with an example. | spec-reviewer 4 (spec-5): it read as following from the R28 exception. |
 | 2026-11-09 | R36 | The UEFI boot's `init: mount ` lines must be exactly the seven listed, in table order. | test-reviewer 4 (rebuild-1): no check would catch an extra mount, such as efivarfs left mounted. |
+| 2026-11-09 | Make targets | Lists `make shell`, which now mounts the vendor sources read-only. | spec-reviewer 8 (rebuild-1): the change to an existing target was not listed. |

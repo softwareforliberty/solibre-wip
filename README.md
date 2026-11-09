@@ -26,7 +26,7 @@ other screens, pick another size with `make run QEMU_RES=1920x1200`.
 | `make build` | Build only; `build/bzImage`, `build/initramfs.cpio` and `build/solibre.img` land in `build/` |
 | `make smoke-test` | Build, boot a scratch copy headless twice (UEFI, then direct), and check the log |
 | `make vendor` | Fetch vendor sources (each `get.sh` is a no-op when current) |
-| `make shell` | Interactive shell in the build container, vendor sources mounted |
+| `make shell` | Interactive shell in the build container, vendor sources mounted read-only |
 | `make docker-build` | Rebuild the Docker image |
 | `make clean` | Remove `build/` and the intermediate build volume |
 | `make distclean` | `clean`, plus delete the fetched vendor sources |
