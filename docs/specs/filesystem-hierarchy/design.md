@@ -375,8 +375,9 @@ not chosen:
   [boundary rules](#boundary-rules).
 - **Interface:** `tests/pathgen/` holds pytest tests, and
   `tests/org.solibre.init/` holds C unit tests with a minimal `check.h`
-  harness, one binary per core module and one per program's steps, with
-  the fake edges in `tests/org.solibre.init/fakes/`. Shell tests are `tests/scripts/*.bats`,
+  harness, one binary per core module and one per program's steps, laid out as
+  the sources are (`core/`, `sys/`, `steps/`), with the fake edges in
+  `tests/org.solibre.init/fakes/`. Shell tests are `tests/scripts/*.bats`,
   and build-output tests are `tests/build/*.bats`. The gate runs every
   `.bats` file except those under `tests/build/`.
 

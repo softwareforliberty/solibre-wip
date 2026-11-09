@@ -1,8 +1,8 @@
 /* Covers: filesystem-hierarchy R23 */
 #include <errno.h>
 
-#include "check.h"
-#include "../../src/org.solibre.init/core/efivar.h"
+#include "../check.h"
+#include "../../../src/org.solibre.init/core/efivar.h"
 
 #define HEADER 7, 0, 0, 0
 

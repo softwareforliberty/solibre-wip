@@ -1,8 +1,8 @@
 /* Covers: filesystem-hierarchy R24 */
 #include <errno.h>
 
-#include "check.h"
-#include "../../src/org.solibre.init/core/partitions.h"
+#include "../check.h"
+#include "../../../src/org.solibre.init/core/partitions.h"
 
 static const struct part DISK[] = {
 	{ "vda1", "solibre-boot" },

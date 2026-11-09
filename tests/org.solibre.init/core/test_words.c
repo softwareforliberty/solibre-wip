@@ -1,7 +1,7 @@
 #include <errno.h>
 
-#include "check.h"
-#include "../../src/org.solibre.init/core/words.h"
+#include "../check.h"
+#include "../../../src/org.solibre.init/core/words.h"
 
 static void splits_on_spaces_tabs_and_newlines(void)
 {

@@ -1,8 +1,8 @@
 /* Covers: filesystem-hierarchy R32 */
 #include <errno.h>
 
-#include "check.h"
-#include "../../src/org.solibre.init/core/path.h"
+#include "../check.h"
+#include "../../../src/org.solibre.init/core/path.h"
 
 static void join_puts_a_slash_between_the_parts(void)
 {

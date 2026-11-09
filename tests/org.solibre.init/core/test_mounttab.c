@@ -1,8 +1,8 @@
 /* Covers: filesystem-hierarchy R30 */
 #include <errno.h>
 
-#include "check.h"
-#include "../../src/org.solibre.init/core/mounttab.h"
+#include "../check.h"
+#include "../../../src/org.solibre.init/core/mounttab.h"
 
 static void takes_the_mount_point_the_type_and_a_read_only_option(void)
 {
