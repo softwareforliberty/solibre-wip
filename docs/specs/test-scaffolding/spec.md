@@ -450,6 +450,7 @@ None.
 | 2026-11-09 | Interfaces | The score line's form: one decimal place, rounded down, `100.0` with no counted mutants. | spec-4: spec-reviewer 3. |
 | 2026-11-09 | R29 | Runs compared on an unchanged tree and base branch. | spec-4: spec-reviewer 4. |
 | 2026-11-09 | R28 | A malformed list line's message is printed once, before any program is mutated, with no result lines. | spec-5: spec-reviewer 1. |
+| 2026-11-09 | R28, Assumptions | A mutant is excluded only on one of four grounds no input can change, its reason naming the ground; a mutant some input reaches stays a counted survivor. | spike-2: spec-reviewer 1, bug-reviewer 1; main agent's decision. |
 | 2026-11-09 | R27, Assumptions | The bar is 80% per program, keeping the spike's cases; a survivor in a passing program needs no case. | spike-2: spec-reviewer 2; main agent's decision. |
 | 2026-11-09 | R27 | `core/test_path` starts at 80%; the 100% run did not recur. | spike-2: spec-reviewer 3; main agent's decision. |
 | 2026-11-09 | Scope | New scripts under `scripts/`, for the mutation score script. | spike-2: architecture-reviewer 1. |

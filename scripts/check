@@ -13,7 +13,7 @@
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/Python languages/SH tools/Docker
 # No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
-# No guide: *.bats *.kdl *.md
+# No guide: *.bats *.kdl *.md *.txt
 
 set -euo pipefail
 
