@@ -4,7 +4,7 @@ testpaths = ["tests/pathgen"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py312"
+target-version = "py310"
 
 [tool.ruff.lint]
 select = [

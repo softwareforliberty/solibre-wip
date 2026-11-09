@@ -5,7 +5,16 @@
 #ifndef CORE_WORDS_H
 #define CORE_WORDS_H
 
+#include <stdbool.h>
 #include <stddef.h>
+
+/**
+ * words_is_space() - Tell whether a character separates words.
+ * @c: The character.
+ *
+ * Return: true for a space, a tab or a newline.
+ */
+bool words_is_space(char c);
 
 /**
  * words_split() - Split text in place on spaces, tabs and newlines.

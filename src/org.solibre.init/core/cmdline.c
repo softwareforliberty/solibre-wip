@@ -1,14 +1,10 @@
 #include <string.h>
 
 #include "cmdline.h"
+#include "words.h"
 
 #define EDITION_KEY "solibre.edition="
 #define EDITION_ID_MAX 64 // longest edition id the spec allows
-
-static bool is_space(char c)
-{
-	return c == ' ' || c == '\t' || c == '\n';
-}
 
 static bool is_label_char(char c)
 {
@@ -52,10 +48,10 @@ enum cmdline_result cmdline_edition(const char *cmdline, char *id,
 		const char *end;
 		const char *found;
 
-		while (is_space(*p))
+		while (words_is_space(*p))
 			p++;
 		end = p;
-		while (*end != '\0' && !is_space(*end))
+		while (*end != '\0' && !words_is_space(*end))
 			end++;
 		found = word_value(p, (size_t)(end - p));
 		if (found) {

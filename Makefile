@@ -140,7 +140,7 @@ INIT_CC := $(CC) $(CFLAGS) -O2 $(INIT_CPPFLAGS)
 
 # The init's C tests are built natively under the sanitizers. The core is
 # portable C with no I/O, so each module has its own binary, from
-# core/test_<module>.c and core/<module>.c alone. The steps are tested against
+# core/test_<module>.c and the core. The steps are tested against
 # fake sys/ edges, one binary per test file.
 INIT_TESTS     := tests/org.solibre.init
 CORE_TESTS     := $(patsubst $(INIT_TESTS)/core/test_%.c,%,$(wildcard $(INIT_TESTS)/core/test_*.c))
@@ -174,7 +174,8 @@ $(PATHS_H) $(PATHS_MK) &: config/paths.kdl $(PATHGEN_SRC)
 # ── Tests ──────────────────────────────────────────────────────────────────
 # The init's C tests, then the generator's under coverage. There is no public
 # `make test`.
-$(TESTDIR)/core/test_%: $(INIT_TESTS)/core/test_%.c $(INIT_SRC_DIR)/core/%.c $(INIT_HEADERS)
+$(TESTDIR)/core/test_%: $(INIT_TESTS)/core/test_%.c \
+		$(wildcard $(INIT_SRC_DIR)/core/*.c) $(INIT_HEADERS)
 	mkdir -p $(dir $@)
 	gcc $(TEST_CFLAGS) -o $@ $(filter %.c,$^)
 

@@ -7,6 +7,7 @@
 #define FAKES_FAKES_H
 
 #include <setjmp.h>
+#include <stdbool.h>
 #include <stddef.h>
 
 #include "../../../src/org.solibre.init/core/partitions.h"
@@ -68,6 +69,6 @@ void fake_reset(void);
  * Return: true when it did. A boot failure leaves its text in fake.message
  * and pid1_finish counts in fake.finished.
  */
-int fake_boot_fails(void (*fn)(void *), void *arg);
+bool fake_boot_fails(void (*fn)(void *), void *arg);
 
 #endif /* FAKES_FAKES_H */

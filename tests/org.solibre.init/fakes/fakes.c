@@ -24,12 +24,12 @@ void fake_reset(void)
 	memset(&fake, 0, sizeof(fake));
 }
 
-int fake_boot_fails(void (*fn)(void *), void *arg)
+bool fake_boot_fails(void (*fn)(void *), void *arg)
 {
 	if (setjmp(fake.failed) != 0)
-		return 1;
+		return true;
 	fn(arg);
-	return 0;
+	return false;
 }
 
 static const struct fake_file *file_at(const char *path)
