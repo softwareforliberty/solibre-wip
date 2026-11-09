@@ -20,6 +20,7 @@ teardown() {
 
 @test "firmware prints the path of the code file" {
   : >"${firmware}"
+  : >"${work}/prefix/share/qemu/edk2-i386-vars.fd"
 
   run scripts/qemu.sh firmware
 
@@ -32,6 +33,15 @@ teardown() {
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == "error: UEFI firmware not found: looked for ${firmware}" ]]
+}
+
+@test "firmware names the variable template when only it is missing" {
+  : >"${firmware}"
+
+  run scripts/qemu.sh firmware
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "error: UEFI firmware not found: looked for ${work}/prefix/share/qemu/edk2-i386-vars.fd" ]]
 }
 
 @test "firmware prints one error line when brew fails" {
@@ -84,13 +94,17 @@ teardown() {
   [[ ! -e "${work}/vars.fd" ]]
 }
 
+# Runs only where /bin/bash is older than 4.4 (the macOS host, not the build
+# image the gate uses).
 @test "an older Bash than 4.4 stops with the install hint" {
   if /bin/bash -c '((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4)))'; then
     skip "/bin/bash is 4.4 or later"
   fi
 
-  run /bin/bash scripts/qemu.sh firmware
+  for script in qemu.sh smoke-test.sh; do
+    run /bin/bash "scripts/${script}" firmware
 
-  [[ "${status}" -eq 1 ]]
-  [[ "${output}" == "error: Bash 4.4 or later is required (brew install bash)" ]]
+    [[ "${status}" -eq 1 ]]
+    [[ "${output}" == "error: Bash 4.4 or later is required (brew install bash)" ]]
+  done
 }

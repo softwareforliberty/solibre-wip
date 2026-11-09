@@ -253,3 +253,13 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
   [[ "${output}" == "error: UEFI firmware not found: "* ]]
   [[ ! -e "${fake}/invocations" ]]
 }
+
+@test "a missing variable template stops before QEMU starts" {
+  rm "${work}/prefix/share/qemu/edk2-i386-vars.fd"
+
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == "error: UEFI firmware not found: looked for ${work}/prefix/share/qemu/edk2-i386-vars.fd" ]]
+  [[ ! -e "${fake}/invocations" ]]
+}

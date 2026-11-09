@@ -9,7 +9,8 @@
 #       [--kernel <file> --initrd <file> --cmdline-file <file>
 #        [--append <words>]]
 #
-# `firmware` prints the UEFI firmware file, or the one-line error and exit
+# `firmware` prints the UEFI firmware code file (and checks the variable
+# template is there), or the one-line error and exit
 # status 1. A wrong mode or a `direct` boot without its three files prints the
 # usage and exits 2. The other modes `exec` QEMU, with a window and the serial
 # port on the terminal, or headless with the serial port in a file when
@@ -49,16 +50,20 @@ qemu_prefix() {
 }
 
 #######################################
-# Print the path of the UEFI firmware, or the error and exit 1.
+# Print the path of the UEFI firmware code file, or the error and exit 1. The
+# variable template must be there too, so a missing one stops the caller
+# before QEMU starts.
 #######################################
 firmware() {
-  local prefix path
+  local prefix path file
   prefix="$(qemu_prefix)" || exit 1
   path="${prefix}/${FIRMWARE_FILE}"
-  if [[ ! -f "${path}" ]]; then
-    echo "error: UEFI firmware not found: looked for ${path}" >&2
-    exit 1
-  fi
+  for file in "${path}" "${prefix}/${VARS_TEMPLATE}"; do
+    if [[ ! -f "${file}" ]]; then
+      echo "error: UEFI firmware not found: looked for ${file}" >&2
+      exit 1
+    fi
+  done
   printf '%s\n' "${path}"
 }
 
@@ -75,10 +80,6 @@ uefi_args() {
   if [[ ! -f "${vars}" ]]; then
     mkdir -p -- "$(dirname -- "${vars}")" || exit 1
     template="$(qemu_prefix)/${VARS_TEMPLATE}"
-    if [[ ! -f "${template}" ]]; then
-      echo "error: UEFI firmware not found: looked for ${template}" >&2
-      exit 1
-    fi
     cp -- "${template}" "${vars}" || {
       echo "error: cannot copy the UEFI variable template ${VARS_TEMPLATE}" >&2
       exit 1

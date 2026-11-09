@@ -342,8 +342,8 @@ not chosen:
     every target that runs the container. `_vendor` mounts the vendor
     volumes read-write, and every other run mounts them `:ro`. No run uses
     `--privileged`, `--cap-add` or `--device`.
-  - `scripts/qemu.sh firmware` prints the firmware path, or the R35 error
-    line followed by exit 1.
+  - `scripts/qemu.sh firmware` prints the firmware code path, or the R35 error
+    line followed by exit 1; it checks the variable template too.
   - `scripts/qemu.sh uefi|direct <disk> [--vars <file>] [--serial <file>] [--kernel <file> --initrd <file> --cmdline-file <file> [--append <words>]]`
     holds the shared machine settings and the virtio disk. The caller passes
     every artifact path. In `uefi` mode it
@@ -630,6 +630,7 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Init edges | `blockdev_scan` returns `-E2BIG` when partitions are left over. | bug-reviewer 5 (spike-1): a full buffer hid partitions and duplicates. |
 | 2026-11-09 | Init edges, Testing | `sys/` gains `pid1_sleep_ms`, the wait between R24's scans, and the step tests' fake returns at once. | architecture-reviewer 1 (design-3): the retry needed a sleep the `nm -u` rule forbids in `steps/`, and the not-found test would have waited 10 s. |
 | 2026-11-09 | Init edges, Testing | `rootfs_delete_below` holds the folder walk, and `rootfs_delete_initramfs` calls it on the root. | builder (rebuild): the walk could not be tested natively on `/`, and its depth limit and failure paths needed a test. |
+| 2026-11-09 | Host runner, Smoke test | `qemu.sh firmware` also checks the variable template, so the smoke test stops with the R35 line when it is missing. | spec-reviewer 1 (rebuild-3): the smoke test never showed the template error. |
 | 2026-11-09 | Host runner | `qemu.sh` exits 2 with a usage line for an unknown mode or a missing `direct` file. | architecture-reviewer 8 (spike-1): those cases gave confusing QEMU errors. |
 | 2026-11-09 | Testing, Gates and tests, Traceability | Bats tests check the argv of `qemu.sh uefi` and `direct` with a fake QEMU. | spec-reviewer 6 (spike-1): the R33 and R34 window paths had no test. |
 | 2026-11-09 | Boot command line | The UKI's `cmdline` file has no newline. | spec-reviewer 12 (spike-1): the UKI's `.cmdline` wasn't the boot command line (R16). |
