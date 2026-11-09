@@ -15,6 +15,21 @@ struct console {
 };
 
 /**
+ * console_init() - Start on fd 1, the console the kernel opened for init.
+ * @con: The consoles.
+ */
+void console_init(struct console *con);
+
+/**
+ * console_open_active() - Switch to every active console.
+ * @con: The consoles.
+ *
+ * Opens each console listed in the active consoles file under the kernel
+ * mount. Keeps the current consoles when none can be opened.
+ */
+void console_open_active(struct console *con);
+
+/**
  * console_say() - Write an init message to every console.
  * @con: The consoles.
  * @fmt: printf format of the text. "init: " and a newline are added.

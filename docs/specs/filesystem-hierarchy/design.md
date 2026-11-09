@@ -233,6 +233,11 @@ not chosen:
   - `steps/edition-id.h`: `edition_id_read(const struct pid1 *, char *id, size_t size)`
     reads the kernel command line and fails with the R22 texts. Both
     programs call it.
+  - Mount flags: proc and sysfs `nosuid,nodev,noexec`, devtmpfs
+    `nosuid,noexec`, the runtime tmpfs `nosuid,nodev`, the boot partition
+    read-only, `nosuid,nodev,noexec` with `fmask=0077,dmask=0077`, and the
+    edition image read-only and `nodev`. R30 prints only the first option,
+    so its lines don't change.
 
 ### Kernel configuration: `config/kernel.config` and `scripts/check-kconfig.sh`
 
@@ -601,3 +606,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Build | `paths.h` and `paths.mk` are `.PRECIOUS`. | spec-reviewer 1 (spike-1): `.DELETE_ON_ERROR` deleted `paths.h` when the generator failed (R7). |
 | 2026-11-09 | Testing, Traceability | A bats test checks R7 through `make`. The gate runs pytest and the C tests through `_test`, and there's no public `make test`. | spec-reviewer 1 and 4 (spike-1): R7 was only tested through `python -m pathgen`, and the spike added an undescribed `make test`. |
 | 2026-11-09 | Programs | `steps/edition-id` reads the edition id for both programs. | architecture-reviewer 2 (spike-1): the R22 step was written twice and had drifted. |
+| 2026-11-09 | Programs | The kernel filesystems, runtime tmpfs, boot partition and edition image get `nosuid`, `nodev`, `noexec` and mask options. | security-reviewer 2 (spike-1): the mounts had no least-privilege flags. |

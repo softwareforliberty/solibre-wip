@@ -1,11 +1,59 @@
+#include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <unistd.h>
 
+#include <solibre/paths.h>
+
+#include "../core/path.h"
+#include "../core/words.h"
 #include "console.h"
+#include "files.h"
 
 #define TEXT_BYTES 512 // the longest init message
 #define PREFIX_BYTES 16
+#define PATH_BYTES 128
+#define ACTIVE_FILE "class/tty/console/active" // under the kernel mount
+#define ACTIVE_BYTES 512 // room for the names of CONSOLE_MAX consoles
+
+void console_init(struct console *con)
+{
+	con->fds[0] = 1;
+	con->count = 1;
+}
+
+static int open_console(const char *name)
+{
+	char path[PATH_BYTES];
+
+	if (path_join(path, sizeof(path), SOLIBRE_PATH_VIRTUAL_DEVICES, name))
+		return -1;
+	return open(path, O_WRONLY | O_NOCTTY | O_CLOEXEC);
+}
+
+void console_open_active(struct console *con)
+{
+	char path[PATH_BYTES];
+	char text[ACTIVE_BYTES];
+	const char *names[CONSOLE_MAX];
+	size_t n = 0;
+	size_t opened = 0;
+
+	if (path_join(path, sizeof(path), SOLIBRE_PATH_VIRTUAL_KERNEL,
+		      ACTIVE_FILE))
+		return;
+	if (files_read(path, text, sizeof(text)) < 0)
+		return;
+	words_split(text, names, CONSOLE_MAX, &n);
+	for (size_t i = 0; i < n; i++) {
+		int fd = open_console(names[i]);
+
+		if (fd >= 0)
+			con->fds[opened++] = fd;
+	}
+	if (opened > 0)
+		con->count = opened;
+}
 
 void console_say(const struct console *con, const char *fmt, ...)
 {

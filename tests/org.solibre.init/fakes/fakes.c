@@ -7,6 +7,7 @@
 #include "../../../src/org.solibre.init/sys/console.h"
 #include "../../../src/org.solibre.init/sys/files.h"
 #include "../../../src/org.solibre.init/sys/pid1.h"
+#include "../../../src/org.solibre.init/sys/rootfs.h"
 #include "fakes.h"
 
 struct fake fake;
@@ -31,6 +32,26 @@ static const struct fake_file *file_at(const char *path)
 			return &fake.files[i];
 	}
 	return NULL;
+}
+
+/* Appends a line to fake.calls. */
+static void record(const char *fmt, ...) __attribute__((format(__printf__, 1, 2)));
+
+static void record(const char *fmt, ...)
+{
+	size_t used = strlen(fake.calls);
+	va_list args;
+
+	va_start(args, fmt);
+	vsnprintf(fake.calls + used, sizeof(fake.calls) - used, fmt, args); // Flawfinder: ignore
+	va_end(args);
+	strncat(fake.calls, "\n", sizeof(fake.calls) - strlen(fake.calls) - 1);
+}
+
+void console_open_active(struct console *con)
+{
+	(void)con;
+	record("open-consoles");
 }
 
 void console_say(const struct console *con, const char *fmt, ...)
@@ -72,4 +93,14 @@ long files_read(const char *path, char *buf, size_t size)
 		return f->err;
 	snprintf(buf, size, "%s", f->content);
 	return (long)strlen(buf);
+}
+
+int rootfs_mount(const char *source, const char *target, const char *fstype,
+		 unsigned long flags, const char *data)
+{
+	record("mount %s %s %s %#lx %s", source, target, fstype, flags,
+	       data ? data : "-");
+	if (fake.fail_mount_at && strcmp(target, fake.fail_mount_at) == 0)
+		return fake.mount_err;
+	return 0;
 }

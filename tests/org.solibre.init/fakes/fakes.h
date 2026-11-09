@@ -21,8 +21,12 @@ struct fake_file {
 struct fake {
 	struct fake_file files[FAKE_FILES];
 
+	const char *fail_mount_at; // target whose mount fails with mount_err
+	int mount_err;             // a negative errno
+
 	char message[512]; // the boot failure text
 	char said[2048];   // console lines, each ending in a newline
+	char calls[2048];  // one line per call that changes the system
 	jmp_buf failed;
 };
 
