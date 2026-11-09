@@ -110,6 +110,8 @@ export COVERAGE_FILE = $(TESTDIR)/coverage
 
 # Build-wide constants. They reach the init's C as -D macros and the build
 # scripts as arguments, so nothing else spells them.
+BOOT_CMDLINE  := $(shell cat config/boot.cmdline)
+EDITION       := $(patsubst solibre.edition=%,%,$(lastword $(filter solibre.edition=%,$(BOOT_CMDLINE))))
 INIT_SRC_DIR  := src/org.solibre.init
 INIT_BUNDLE   := $(notdir $(INIT_SRC_DIR))
 INIT_COMMAND  := init
@@ -123,6 +125,9 @@ INIT_CPPFLAGS := -D_DEFAULT_SOURCE -I$(OBJ)/include \
                  -DSOLIBRE_INIT_COMMAND='"$(INIT_COMMAND)"' \
                  -DSOLIBRE_MAIN_PARTNAME='"$(MAIN_PARTNAME)"' \
                  -DSOLIBRE_BOOT_PARTNAME='"$(BOOT_PARTNAME)"'
+
+# The init is cross-compiled to static x86_64 programs.
+INIT_CC := $(CC) $(CFLAGS) -O2 $(INIT_CPPFLAGS)
 
 # The init's C tests are built natively under the sanitizers. The core is
 # portable C with no I/O, so each module has its own binary, from
@@ -195,7 +200,7 @@ LIB_OBJS  := $(filter-out $(STEP_OBJS),$(INIT_OBJS))
 
 $(TESTDIR)/obj/%.o: $(INIT_SRC_DIR)/%.c $(INIT_HEADERS) $(PATHS_H)
 	mkdir -p $(dir $@)
-	$(CC) -std=c99 -Wall -Wextra -Wvla -O2 $(INIT_CPPFLAGS) -c -o $@ $<
+	$(INIT_CC) -c -o $@ $<
 
 _step-imports: $(INIT_OBJS)
 	scripts/check-step-imports.sh $(CROSS_COMPILE)nm '$(STEP_LIBC)' \
@@ -227,24 +232,75 @@ build/bzImage: $(KOBJ)/arch/x86/boot/bzImage
 	mkdir -p build
 	sh scripts/install-if-changed.sh $< $@
 
-build/obj/init: src/org.solibre.init/init.c
-	$(CC) $(CFLAGS) -static -O2 -o $@ $<
+# ── Init programs ──────────────────────────────────────────────────────────
+# Each source compiles once, with its header dependencies, into two static
+# x86_64 programs: the early-boot stage and the edition init.
+BUILD_INIT   := $(OBJ)/init
+BUILD_OBJS   := $(patsubst $(INIT_SRC_DIR)/%.c,$(BUILD_INIT)/%.o,$(wildcard $(INIT_SRC_DIR)/*/*.c))
+BUILD_LIB    := $(filter-out $(BUILD_INIT)/steps/%,$(BUILD_OBJS))
+BUILD_STEPS  := $(BUILD_INIT)/steps/edition-id.o
 
-# gen_init_cpio (built with the kernel) writes the archive from a file list, so
-# device nodes need no root privileges.
+$(BUILD_INIT)/%.o: $(INIT_SRC_DIR)/%.c | $(PATHS_H)
+	mkdir -p $(dir $@)
+	$(INIT_CC) -MMD -c -o $@ $<
+
+$(BUILD_INIT)/early-boot: $(BUILD_INIT)/early-boot.o $(BUILD_INIT)/steps/early-boot-steps.o $(BUILD_STEPS) $(BUILD_LIB)
+	$(CC) -static -o $@ $^
+
+$(BUILD_INIT)/init: $(BUILD_INIT)/edition-init.o $(BUILD_INIT)/steps/edition-init-steps.o $(BUILD_STEPS) $(BUILD_LIB)
+	$(CC) -static -o $@ $^
+
+-include $(wildcard $(BUILD_INIT)/*.d $(BUILD_INIT)/*/*.d)
+
+# ── Initramfs ──────────────────────────────────────────────────────────────
+# gen_init_cpio writes the archive from a file list, so no root is needed.
+# The folders are the mount points the early-boot stage uses (R15). The
+# commands install a file only when its content changed, then remove the
+# temporary one, whether or not they succeed.
+INSTALL_NEW = sh scripts/install-if-changed.sh $@.new $@ && rm -f $@.new \
+	|| { rm -f $@.new; exit 1; }
+
 define INITRAMFS_LIST
-dir /dev 0755 0 0
-nod /dev/console 0600 0 0 c 5 1
-dir /proc 0755 0 0
-dir /sys 0755 0 0
-file /init build/obj/init 0755 0 0
+dir $(SOLIBRE_PATH_VIRTUAL) 0755 0 0
+dir $(SOLIBRE_PATH_VIRTUAL_DEVICES) 0755 0 0
+dir $(SOLIBRE_PATH_VIRTUAL_PROCESSES) 0755 0 0
+dir $(SOLIBRE_PATH_VIRTUAL_KERNEL) 0755 0 0
+dir $(SOLIBRE_PATH_VIRTUAL_RUNTIME) 0755 0 0
+dir $(SOLIBRE_PATH_VOLUMES) 0755 0 0
+file /init $(BUILD_INIT)/early-boot 0755 0 0
 endef
 
-build/initramfs.cpio: build/obj/init build/bzImage
-	$(file >build/obj/initramfs.list,$(INITRAMFS_LIST))
-	$(KOBJ)/usr/gen_init_cpio build/obj/initramfs.list > $@
+$(OBJ)/initramfs.list: $(PATHS_MK) FORCE
+	$(file >$@.new,$(INITRAMFS_LIST))
+	$(INSTALL_NEW)
 
-_compile: build/bzImage build/initramfs.cpio
+build/initramfs.cpio: $(OBJ)/initramfs.list $(BUILD_INIT)/early-boot $(KOBJ)/usr/gen_init_cpio
+	mkdir -p build
+	$(KOBJ)/usr/gen_init_cpio -t 0 $< >$@.new || { rm -f $@.new; exit 1; }
+	$(INSTALL_NEW)
+
+# ── Edition image ──────────────────────────────────────────────────────────
+# A fresh stage holds the edition's files; the timestamp and UUID are fixed,
+# so the same inputs give the same image (R14).
+EDITION_STAGE := $(OBJ)/edition
+EDITION_IMG   := $(OBJ)/editions/$(EDITION).img
+INIT_DIR       = $(patsubst $(SOLIBRE_PATH_SYSTEM_CURRENT)/%,%,$(subst {bundle},$(INIT_BUNDLE),$(SOLIBRE_PATH_SYSTEM_CURRENT_COMMANDS_BUNDLE_FMT)))
+INIT_STAGE     = $(EDITION_STAGE)/$(INIT_DIR)
+
+define STAGE_EDITION
+rm -rf $(EDITION_STAGE)
+install -d -m 0755 $(INIT_STAGE)
+install -m 0755 $(BUILD_INIT)/init $(INIT_STAGE)/$(INIT_COMMAND)
+install -m 0644 $(INIT_SRC_DIR)/manifest.kdl $(INIT_STAGE)/
+endef
+
+$(EDITION_IMG): $(BUILD_INIT)/init $(INIT_SRC_DIR)/manifest.kdl $(PATHS_MK)
+	mkdir -p $(dir $@)
+	$(STAGE_EDITION)
+	mkfs.erofs --quiet -zlz4hc --all-root -T 0 -U 00000000-0000-0000-0000-000000000000 $@.tmp $(EDITION_STAGE) || { rm -f $@.tmp; exit 1; }
+	mv $@.tmp $@
+
+_compile: build/bzImage build/initramfs.cpio $(EDITION_IMG)
 
 FORCE:
 
