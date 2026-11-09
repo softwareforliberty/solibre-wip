@@ -23,7 +23,7 @@ PLACEHOLDERS = frozenset(
 _KINDS = ("dir", "file")
 _ID = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 _NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+)?")
-_PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
+_PLACEHOLDER = re.compile(r"\{([^{},]*)\}")
 
 
 class PathgenError(Exception):

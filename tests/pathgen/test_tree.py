@@ -182,7 +182,7 @@ def test_a_segment_declared_twice_is_reported_on_the_later_sibling() -> None:
 # Covers: filesystem-hierarchy R7
 @pytest.mark.parametrize(
     "segment",
-    ["Bad", "a_b", "-a", "a-", "a.b.c", "a b", "a/b", "{bundle}{", ""],
+    ["Bad", "a_b", "-a", "a-", "a.b.c", "a b", "a/b", "{bundle}{", "{a,b}", ""],
 )
 def test_name_breaks_the_naming_rule(segment: str) -> None:
     assert message(node(segment=segment)) == (
