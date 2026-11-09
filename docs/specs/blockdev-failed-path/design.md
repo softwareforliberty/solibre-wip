@@ -234,3 +234,4 @@ None new.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-09 | Gate | `test_blockdev` gets an explicit rule with a copy of the `sys/test_%` recipe instead of a recipe-less rule. | spec-reviewer 2, architecture-reviewer 2 (spike-1): checkmake's `phonydeclared` rejects the recipe-less rule. |
+| 2026-11-09 | The old design | The new boundary rule goes after the whole R8 bullet. | spec-reviewer 1, architecture-reviewer 1, bug-reviewer 1 (spike-1): the spike split the R8 bullet from its opengrep sentence. |

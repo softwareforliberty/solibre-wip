@@ -4,10 +4,13 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include <solibre/paths.h>
+
 #include "../../../src/org.solibre.init/sys/blockdev.h"
 #include "../check.h"
 #include "scratch.h"
 
+#define CLASS_BLOCK SOLIBRE_PATH_VIRTUAL_KERNEL "/class/block"
 #define CAP 8
 #define FAILED_BYTES 64
 
@@ -36,6 +39,22 @@ static void make_device(const char *name, const char *text)
 		scratch_path_under(dir, file, sizeof(file), "uevent");
 		write_file(file, text);
 	}
+}
+
+static void names_its_own_folder_when_it_is_missing(void)
+{
+	struct part v[CAP];
+	size_t n;
+	char failed[FAILED_BYTES];
+	struct stat st;
+
+	if (!stat(CLASS_BLOCK, &st)) {
+		printf("%s exists, so this test cannot run\n", CLASS_BLOCK);
+		check_failures++;
+		return;
+	}
+	CHECK(blockdev_scan(v, CAP, &n, failed, sizeof(failed)) == -ENOENT);
+	CHECK_STR(failed, CLASS_BLOCK);
 }
 
 static void names_a_missing_folder(void)
@@ -121,6 +140,7 @@ static void fails_with_e2big_and_names_the_folder(void)
 int main(int argc, char **argv)
 {
 	scratch_enter(root, sizeof(root), "blockdev", argc, argv);
+	names_its_own_folder_when_it_is_missing();
 	names_a_missing_folder();
 	cuts_the_path_to_fit_the_buffer();
 	writes_nothing_with_size_zero();

@@ -30,6 +30,7 @@ struct fake {
 	struct part parts[8]; // what blockdev_scan finds
 	size_t part_count;
 	size_t scans_until_main; // scans that don't find the main partition
+	const char *scan_failed; // the folder blockdev_scan names on a failure
 	int scan_err;		 // what blockdev_scan returns, negative or 0
 	size_t scan_err_from;	 // the first scan, counting from 0, that does
 	enum efi_result efi;	 // what efi_loader_entry returns

@@ -7,6 +7,7 @@
 #include "blockdev.h"
 #include "files.h"
 
+#define CLASS_BLOCK_NAME "class/block" // under the kernel mount
 #define UEVENT_NAME "uevent"
 #define NAMES_MAX 64 // block devices and their partitions on one machine
 #define POOL_BYTES 1024
@@ -58,13 +59,15 @@ int blockdev_scan_dir(const char *dir, struct part *v, size_t cap, size_t *n,
 	return err;
 }
 
-int blockdev_scan(struct part *v, size_t cap, size_t *n)
+int blockdev_scan(struct part *v, size_t cap, size_t *n, char *failed,
+		  size_t size)
 {
-	char dir[PATH_BYTES];
-	int err = path_join(dir, sizeof(dir), SOLIBRE_PATH_VIRTUAL_KERNEL,
-			    BLOCKDEV_NAME);
+	char dir[sizeof(SOLIBRE_PATH_VIRTUAL_KERNEL) +
+		 sizeof(CLASS_BLOCK_NAME)];
 
-	if (err)
-		return err;
-	return blockdev_scan_dir(dir, v, cap, n, NULL, 0);
+	// One byte per character, one for the slash and one for the NUL, so the
+	// join always fits.
+	(void)path_join(dir, sizeof(dir), SOLIBRE_PATH_VIRTUAL_KERNEL,
+			CLASS_BLOCK_NAME);
+	return blockdev_scan_dir(dir, v, cap, n, failed, size);
 }

@@ -149,15 +149,13 @@ void boot_report_loader_entry(struct boot *b)
 /* Scans the block devices, failing the boot when the scan does. */
 static size_t scan_partitions(const struct boot *b, struct part *v)
 {
-	char dir[PATH_BYTES];
+	char failed[PATH_BYTES];
 	size_t n = 0;
-	int err = blockdev_scan(v, PARTITIONS_MAX, &n);
-	if (err) {
-		if (path_join(dir, sizeof(dir), SOLIBRE_PATH_VIRTUAL_KERNEL,
-			      BLOCKDEV_NAME))
-			pid1_fail(&b->pid1, "path too long: %s", BLOCKDEV_NAME);
-		pid1_fail(&b->pid1, "cannot read %s: %s", dir, strerror(-err));
-	}
+	int err = blockdev_scan(v, PARTITIONS_MAX, &n, failed, sizeof(failed));
+
+	if (err)
+		pid1_fail(&b->pid1, "cannot read %s: %s", failed,
+			  strerror(-err));
 	return n;
 }
 

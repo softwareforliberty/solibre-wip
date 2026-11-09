@@ -9,18 +9,20 @@
 
 #include "../core/partitions.h"
 
-#define BLOCKDEV_NAME "class/block" // under the kernel mount
-
 /**
  * blockdev_scan() - Read every block device's uevent file.
  * @v: Receives the devices that have a partition name.
  * @cap: How many devices @v holds.
  * @n: Receives how many were stored.
+ * @failed: On a failure, receives the block devices folder, cut to fit and
+ *	    NUL-terminated. Left alone on 0.
+ * @size: How many bytes @failed holds. With 0, nothing is written.
  *
  * Return: 0, -E2BIG when more than @cap partitions remain, or the negative
  * errno of listing the block devices.
  */
-int blockdev_scan(struct part *v, size_t cap, size_t *n);
+int blockdev_scan(struct part *v, size_t cap, size_t *n, char *failed,
+		  size_t size);
 
 /**
  * blockdev_scan_dir() - Read every device's uevent file in any folder.

@@ -229,15 +229,19 @@ void pid1_sleep_ms(unsigned int ms)
 	fake.slept_ms += ms;
 }
 
-int blockdev_scan(struct part *v, size_t cap, size_t *n)
+int blockdev_scan(struct part *v, size_t cap, size_t *n, char *failed,
+		  size_t size)
 {
 	size_t scan = fake.scans++;
 	bool main_hidden = scan < fake.scans_until_main;
 	size_t count = 0;
 
 	*n = 0;
-	if (fake.scan_err && scan >= fake.scan_err_from)
+	if (fake.scan_err && scan >= fake.scan_err_from) {
+		snprintf(failed, size, "%s",
+			 fake.scan_failed ? fake.scan_failed : "");
 		return fake.scan_err;
+	}
 	for (size_t i = 0; i < fake.part_count && count < cap; i++) {
 		if (main_hidden && !strcmp(fake.parts[i].name, MAIN_NAME))
 			continue;

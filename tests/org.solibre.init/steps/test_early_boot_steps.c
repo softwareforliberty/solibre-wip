@@ -6,14 +6,13 @@
 #include <solibre/paths.h>
 
 #include "../../../src/org.solibre.init/steps/early-boot-steps.h"
-#include "../../../src/org.solibre.init/sys/blockdev.h"
 #include "../check.h"
 #include "../fakes/fakes.h"
 
 #define CMDLINE_FILE SOLIBRE_PATH_VIRTUAL_PROCESSES "/cmdline"
 #define MAIN_NAME SOLIBRE_MAIN_PARTNAME
 #define BOOT_NAME SOLIBRE_BOOT_PARTNAME
-#define CLASS_BLOCK SOLIBRE_PATH_VIRTUAL_KERNEL "/" BLOCKDEV_NAME
+#define CLASS_BLOCK SOLIBRE_PATH_VIRTUAL_KERNEL "/class/block"
 #define NO_EXEC_SUID_DEV (MS_NOSUID | MS_NODEV | MS_NOEXEC)
 
 static char *const ARGV[] = { "/init", "poweroff", NULL };
@@ -280,6 +279,7 @@ static void fails_when_the_boot_name_matches_two_partitions(void)
 static void fails_when_the_scan_fails(void)
 {
 	fresh();
+	fake.scan_failed = CLASS_BLOCK;
 	fake.scan_err = -EIO;
 
 	CHECK(fails(boot_partitions));
@@ -287,9 +287,21 @@ static void fails_when_the_scan_fails(void)
 		  "cannot read " CLASS_BLOCK ": Input/output error");
 }
 
+static void names_the_folder_the_scan_reports(void)
+{
+	fresh();
+	fake.scan_failed = "/fake/class/block";
+	fake.scan_err = -EIO;
+
+	CHECK(fails(boot_partitions));
+	CHECK_STR(fake.message,
+		  "cannot read /fake/class/block: Input/output error");
+}
+
 static void fails_when_there_are_too_many_partitions(void)
 {
 	fresh();
+	fake.scan_failed = CLASS_BLOCK;
 	fake.scan_err = -E2BIG;
 
 	CHECK(fails(boot_partitions));
@@ -301,6 +313,7 @@ static void fails_when_a_later_scan_fails(void)
 {
 	fresh();
 	fake.scans_until_main = 2;
+	fake.scan_failed = CLASS_BLOCK;
 	fake.scan_err = -EIO;
 	fake.scan_err_from = 1;
 
@@ -615,6 +628,7 @@ int main(void)
 	fails_when_the_main_name_matches_two_partitions();
 	fails_when_the_boot_name_matches_two_partitions();
 	fails_when_the_scan_fails();
+	names_the_folder_the_scan_reports();
 	fails_when_there_are_too_many_partitions();
 	fails_when_a_later_scan_fails();
 	mounts_the_main_partition_at_the_staging_place();

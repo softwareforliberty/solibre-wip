@@ -187,10 +187,14 @@ not chosen:
     returns 0 or a negative errno. `files_probe_create(const char *dir, const char *name)`
     returns 0 when it created the file, which it then removes, or the
     create's negative errno (R31).
-  - `blockdev.h`: `blockdev_scan(struct part *v, size_t cap, size_t *n)`
-    reads each `class/block/*/uevent` under sysfs with `files_read` and
-    parses it with `partitions_parse_uevent`. It returns `-E2BIG` when more
-    than `cap` partitions remain, and passes on the listing's error.
+  - `blockdev.h`: `blockdev_scan(struct part *v, size_t cap, size_t *n, char *failed, size_t size)`
+    reads each device's `uevent` file in the block devices folder
+    (`class/block` under `SOLIBRE_PATH_VIRTUAL_KERNEL`) with `files_read`
+    and parses it with `partitions_parse_uevent`. It returns `-E2BIG` when
+    more than `cap` partitions remain, passes on the listing's error, and on
+    either names the folder in `failed`, so only `blockdev.c` builds it. It
+    calls `blockdev_scan_dir(dir, …)`, which does the same for any folder,
+    so a native test can scan a temporary directory.
   - `efi.h`: `efi_loader_entry(char *out, size_t size, int *err)` mounts
     efivarfs read-only, reads `LoaderEntrySelected-4a67b082-…`, decodes it
     with the core and unmounts again. It returns `EFI_NOT_UEFI` when
@@ -596,6 +600,8 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 - No C string literal under `src/org.solibre.*/` begins with `/` (R8).
   This is the opengrep rule `solibre-no-absolute-path-literal`, matching
   `"=~/^\//"`.
+- No file in `src/org.solibre.init/` or `tests/org.solibre.init/fakes/` but
+  `sys/blockdev.c` contains `class/block`. A grep checks it.
 - No Makefile line matches R9's regex. A `grep -E` checks it, and the same
   check runs over `scripts/mkdisk.sh`.
 - No Makefile recipe uses `--privileged`, `--cap-add`, `--device`, `mount`
@@ -635,3 +641,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Testing, Gates and tests, Traceability | Bats tests check the argv of `qemu.sh uefi` and `direct` with a fake QEMU. | spec-reviewer 6 (spike-1): the R33 and R34 window paths had no test. |
 | 2026-11-09 | Boot command line | The UKI's `cmdline` file has no newline. | spec-reviewer 12 (spike-1): the UKI's `.cmdline` wasn't the boot command line (R16). |
 | 2026-11-09 | Build | The UKI depends on the stub and on a `ukify-args` file, and every init object on an `init-flags` file. | architecture-reviewer 1 and bug-reviewer 1 (rebuild-1): a new stub, edited `ukify` arguments or an edited build-wide constant left a stale output. |
+| 2026-11-09 | Init edges, Boundary rules | `blockdev_scan` names the block devices folder in `failed`, as `rootfs_delete_initramfs` does, and `blockdev_scan_dir` scans any folder for a native test. `scan_partitions` prints that path, and `blockdev.h` no longer exports `BLOCKDEV_NAME`. | architecture-reviewer 2 and cleanliness-reviewer 4 (rebuild-1), option 2: the step rebuilt the edge's path. |

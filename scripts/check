@@ -196,6 +196,10 @@ main() {
   check 'bundle ids' bundle_ids
   check 'core includes' core_includes "${core_files[@]}"
   check 'r9 makefile paths' forbid_lines "${R9_REGEX}" "${make_files[@]}"
+  # shellcheck disable=SC2046 # One word per file name.
+  check 'class/block only in blockdev.c' forbid_lines 'class/block' \
+    $(files 'src/org.solibre.init/*' 'tests/org.solibre.init/fakes/*' \
+      ':!src/org.solibre.init/sys/blockdev.c')
   check 'r12 recipe privileges' forbid_recipe_lines "${R12_REGEX}"
   check 'secrets' dev gitleaks dir --redact --no-banner .
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
