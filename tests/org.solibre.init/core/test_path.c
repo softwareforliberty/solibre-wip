@@ -1,4 +1,5 @@
 /* Covers: filesystem-hierarchy R32 */
+/* Covers: test-scaffolding R27 */
 #include <errno.h>
 
 #include "../check.h"
@@ -59,6 +60,14 @@ static void cat_reports_a_result_that_does_not_fit(void)
 	CHECK(path_cat(out, sizeof(out), "/volumes", "/x") == -ENAMETOOLONG);
 }
 
+static void cat_of_two_empty_strings_is_empty(void)
+{
+	char out[4] = "xyz";
+
+	CHECK(!path_cat(out, sizeof(out), "", ""));
+	CHECK_STR(out, "");
+}
+
 int main(void)
 {
 	join_puts_a_slash_between_the_parts();
@@ -68,5 +77,6 @@ int main(void)
 	cat_appends_the_path_to_the_prefix();
 	cat_under_the_root_prefix_adds_nothing();
 	cat_reports_a_result_that_does_not_fit();
+	cat_of_two_empty_strings_is_empty();
 	return check_status();
 }

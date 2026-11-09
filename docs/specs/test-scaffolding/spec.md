@@ -209,6 +209,18 @@ empty, so the lines printed show that the earlier steps ran.
   id, such as `src/org.solibre.init/core/path.c:18:8: cxx_lt_to_le`.
 - **R20:** Mull's builds and outputs go to a temporary folder in the
   container; the check leaves no file in the repository.
+- **R27:** After this task `c mutation tests` passes: the rebuild adds
+  cases to the C test programs (and to the fakes, where a case needs a
+  result they can't script yet) until each R17 program scores at least
+  80%, keeping the spike's killing cases. The spike's first scores are the
+  starting point: `core/test_efivar` 72%, `core/test_listing` 78%,
+  `core/test_mounttab` 76%, `sys/test_blockdev` 71%, `sys/test_files`
+  73%, `steps/test_early_boot_steps` 76%, `steps/test_edition_id` 50% and
+  `core/test_path` 80%. A counted survivor in a program that scores at
+  least 80% needs no case; the check prints it as a result line. Each new
+  case checks an output, return value or event that the
+  mutant changes, not only that its line runs, and carries a `Covers:
+  test-scaffolding R27` marker. No file under `src/` changes for it (Q1).
 - **R28:** A surviving mutant that behaves as the original code does for
   every input the code under test can receive, judged on the built init
   (an equivalent mutant), may be excluded, and only on one of these
@@ -236,6 +248,12 @@ empty, so the lines printed show that the earlier steps ran.
   fails the check with `equivalent-mutants.txt:<n>: expected
   <source>:<line>:<column>: <mutator>: <reason>`, printed once, before
   any program is mutated, and no result lines are printed.
+- **R29:** Two runs of the check on an unchanged tree and base branch
+  give every program the same mutants with the same result for each, so
+  the same result lines. A mutant whose result differs between runs is a
+  defect to fix, in the test or the run's settings, never a tolerance.
+  Acceptance: two consecutive runs of the check print the same result
+  lines, each program's survivors included.
 
 ### Tools in the build image
 
@@ -248,12 +266,6 @@ empty, so the lines printed show that the earlier steps ran.
   so the audit's `amd64 tools` check runs them on amd64.
 
 ### Scratch trees
-- **R29:** Two runs of the check on an unchanged tree and base branch
-  give every program the same mutants with the same result for each, so
-  the same result lines. A mutant whose result differs between runs is a
-  defect to fix, in the test or the run's settings, never a tolerance.
-  Acceptance: two consecutive runs of the check print the same result
-  lines, each program's survivors included.
 
 - **R23:** Each of `sys/test_files`, `sys/test_rootfs` and
   `sys/test_blockdev` removes its scratch tree before it exits, whether
@@ -380,6 +392,29 @@ fails; with no counted mutants it is `100.0`. `ok:`, `==>` and
   source, so a core mutant isn't scored against the step tests. Not
   chosen: one score over all programs; mutating every linked source;
   report-only.
+- Unattended decision: seven programs scored under 80% in the spike, so
+  the bar stays a failing check and the rebuild adds the C tests that
+  bring each program to it (R27); only equivalent mutants are excluded,
+  each with its reason, in a list under `tests/` (R28), since Mull's
+  `// mull-ignore-next` comments would change files under `src/` (Q1);
+  and results must repeat exactly (R29). Not chosen: report-only Mull;
+  lowering the bar; a tolerance around the bar for scores that vary.
+- Unattended decision: R28 allows a mutant no input can change, on
+  grounds (a) to (c), so `early-boot-steps.c` 81:14, 81:37, 327:8, 327:25
+  and 373:23 and `listing.c` 33:14 and 42:15 (ground (a): `snprintf`
+  never returns 0 for a format holding constant text) may be listed,
+  and a mutant some input reaches but a test
+  can't easily drive stays a counted survivor. Not chosen: forbidding
+  them (`steps/test_early_boot_steps` then scores 76.1%); lowering the
+  bar; widening Scope to change `src/`.
+- Unattended decision: R28's ground (d) keeps the spike's listed
+  mutants whose change no input can observe though no constant decides it
+  (`efivar.c:67:27`, `mounttab.c:47:24` and `48:17`, `blockdev.c:33:43`).
+  Not chosen: counting them (`sys/test_blockdev` then scores 71.4% while
+  `blockdev.c:57:23` survives).
+- Unattended decision: R27's bar is 80% per program; a survivor in a
+  passing program is reported, not killed. Not chosen: 100%, or killing
+  every listed survivor.
 - Unattended decision: changed lines are measured against `master`'s
   tip, as `gitDiffRef: master` gives. While `master` lacks
   `src/org.solibre.init/`, as it does until this branch chain merges,
@@ -415,6 +450,8 @@ None.
 | 2026-11-09 | Interfaces | The score line's form: one decimal place, rounded down, `100.0` with no counted mutants. | spec-4: spec-reviewer 3. |
 | 2026-11-09 | R29 | Runs compared on an unchanged tree and base branch. | spec-4: spec-reviewer 4. |
 | 2026-11-09 | R28 | A malformed list line's message is printed once, before any program is mutated, with no result lines. | spec-5: spec-reviewer 1. |
+| 2026-11-09 | R27, Assumptions | The bar is 80% per program, keeping the spike's cases; a survivor in a passing program needs no case. | spike-2: spec-reviewer 2; main agent's decision. |
+| 2026-11-09 | R27 | `core/test_path` starts at 80%; the 100% run did not recur. | spike-2: spec-reviewer 3; main agent's decision. |
 | 2026-11-09 | Scope | New scripts under `scripts/`, for the mutation score script. | spike-2: architecture-reviewer 1. |
 | 2026-11-09 | R17 | The check fails when Mull can't build or run a program. | spec-6: spec-reviewer 1. |
 | 2026-11-09 | R28 | An equivalent mutant is defined against every input the code under test can receive, judged on the built init. | spec-6: spec-reviewer 3. |

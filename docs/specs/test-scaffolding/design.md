@@ -78,7 +78,8 @@ Alternatives considered, each an unattended decision:
   `fake_reset` clears it. An append that doesn't fit sets a new
   `bool events_full`, which `fake_reset` clears and each order test
   `CHECK`s is false, so a truncated log never passes. No fake gains or
-  loses a symbol.
+  loses a symbol; R27's cases may add `struct fake` fields that script a
+  result, cleared by `fake_reset`.
 
 ### Step order tests: `tests/org.solibre.init/steps/`
 
@@ -93,6 +94,18 @@ Alternatives considered, each an unattended decision:
   `mount_line` helper, then checks `fake.message` and `fake.finished`.
   Their `Covers:` lines add `test-scaffolding R1, R2, R5` and
   `test-scaffolding R3, R4, R5`.
+
+### Mutant-killing cases: the C test programs
+
+- **Job:** R27 and R28's list.
+- **Interface:** each program the check fails gains cases in its own
+  `test_<name>.c`, one behaviour each, in the file's style, starting from
+  the spike's killing cases, until its score reaches 80%; the order cases
+  above count towards the two step programs. A survivor goes in
+  `tests/org.solibre.init/equivalent-mutants.txt` only on one of R28's
+  grounds, its reason naming the ground, which a reviewer checks against
+  the source; any other survivor stays counted. The list starts with a
+  comment giving its line form and R28's grounds.
 
 ### Line rules: `scripts/check-lines.sh`
 
@@ -515,6 +528,9 @@ folder; programs, and each program's mutants, run one at a time.
 | R24 | Scratch trees |
 | R25 | Scratch trees |
 | R26 | Scratch trees |
+| R27 | Mutant-killing cases, Fake edges, Step order tests |
+| R28 | Mutant-killing cases (the list), Score script, Score test |
+| R29 | Audit (`mull-runner` settings), Mutant-killing cases |
 | Q1 | All (no `src/`, `tools/` or `vendor/` file), Audit (smoke test) |
 | Q2 | Fake edges |
 | Q3 | Gate, Audit, Line rules test (boundary case) |
@@ -554,6 +570,7 @@ folder; programs, and each program's mutants, run one at a time.
 | 2026-11-09 | Audit | The program list's status is checked and an empty list fails. | spike-1: bug-reviewer 1. |
 | 2026-11-09 | Audit, Boundary rules | One `dev_offline [--read-only]` helper holds the offline container options; the coverage summary runs through it in the image and reads `bats.*/coverage.json`; the listing and Mull run read-only, Mull working in its temporary folder with `make -C /os`. | spike-1: architecture-reviewer 1 and 4, spec-reviewer 5, bug-reviewer 4, security-reviewer 1. |
 | 2026-11-09 | Test-program build, Audit, Boundary rules, Line rules test | A `test_subject` function gives each program's R18 source; `_print-test-programs` prints `<program> <source>` lines and the audit's `mull_source` and `INIT_SRC` go; a boundary case keeps `src/org.solibre.init` out of the audit. | spike-1: architecture-reviewer 3. |
+| 2026-11-09 | Test-program build | Objects depend on their program's `test_deps` and on a `TEST_CC` file rewritten when `TEST_CC` changes. | spike-1: architecture-reviewer 2, bug-reviewer 3. |
 | 2026-11-09 | Build image | kcov's runtime libraries get their own `RUN`, apart from Clang and Mull. | spike-1: architecture-reviewer 5. |
 | 2026-11-09 | Approach, Test-program build, Build image, Earlier designs | The body now says what the first three rows changed; the text for the filesystem-hierarchy design drops the `mull-runner` link. | spike-1: architecture-reviewer 6. |
 | 2026-11-09 | Scratch trees, Testing, State and concurrency | `scratch_track` lets a forked child point the cleanup at its own tree; `test_files.c` gains tests of removal, links, the exit path and the `cannot remove` line, the last dropping to uid 65534 when root. | spike-1: spec-reviewer 2. |
@@ -564,6 +581,8 @@ folder; programs, and each program's mutants, run one at a time.
 | 2026-11-09 | Audit, Score test (new), Testing, Traceability | `MULL_SCORE` keeps its rules in pure functions and takes the list's path; `main` runs only when the audit is executed; `mull_score.bats` tests R19's scoring and each R28 rule without Mull. | design-2: architecture-reviewer 1. |
 | 2026-11-09 | Audit | `check` prints each check's lines from one `RESULTS` file after `ok:` or the failure output; the coverage summary is `shell_coverage`'s last step, and `passed`, the extra `failed+=` and `mull-results` go. | design-2: architecture-reviewer 2. |
 | 2026-11-09 | Audit | The Mull container runs from `/os` (read-only), as `gitProjectRoot: .` is relative to the working folder; `mull-runner` adds `--include-not-covered`, so a mutant on an uncovered line is reported as `NoCoverage` rather than left out; the report is `<folder>/report.json`, `files./os/<source>.mutants[]` with `mutatorName`, `location.start.line` and `.column`, `status` (`Killed`, `Survived`, `NoCoverage`, `Timeout`, `RuntimeError`, `CompileError`, `Ignored`). | fix round: built and run (spike report, Fix round). |
+| 2026-11-09 | Mutant-killing cases | Cases start from the spike's killing cases; a survivor is listed only on one of R28's grounds, its reason naming it, and any other survivor stays counted. | spike-2: spec-reviewer 1 and 2, bug-reviewer 1 (spec R27, R28). |
 | 2026-11-09 | Approach, Audit, Score script (new), Score test, Boundary types, Traceability | `MULL_SCORE` becomes `scripts/mull_score.py`, which the gate formats, lints and type-checks; the audit and `mull_score.bats` run it by path, and the audit's `main` guard goes. | spike-2: architecture-reviewer 1. |
 | 2026-11-09 | Score script, Score test, Testing | A missing report file is a program with no mutants, with its own score test case; the rebuild confirms what `mull-runner` writes when it finds none. | spike-2: bug-reviewer 4. |
+| 2026-11-09 | Testing | The `core/test_path` 80%/100% question is dropped; the flip did not recur. | spike-2: spec-reviewer 3. |
 | 2026-11-09 | Testing | By hand: a compile error and a failing unmutated program each fail `c mutation tests`. | spec-6: spec-reviewer 1 (spec R17). |
