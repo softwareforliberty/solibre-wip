@@ -1,6 +1,8 @@
 /* Covers: filesystem-hierarchy R29, R30, R31, R32 */
+/* Covers: test-scaffolding R23, R24, R25 */
 #include <errno.h>
 #include <fcntl.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -211,6 +213,42 @@ static void a_probe_fails_when_the_path_does_not_fit(void)
 	CHECK(files_probe_create(dir, "probe-file") == -ENAMETOOLONG);
 }
 
+/* Whether something is at path, links not followed. */
+static bool exists(const char *path)
+{
+	struct stat st;
+
+	return !lstat(path, &st);
+}
+
+static void removes_a_tree_without_following_its_links(void)
+{
+	char tree[300], target[300], inner[300], path[300];
+
+	make_file("outside", "keep");
+	make_folder("outside-dir", target, sizeof(target));
+	scratch_path_under(target, inner, sizeof(inner), "inner");
+	scratch_write_file(inner, "keep");
+	make_folder("gone", tree, sizeof(tree));
+	scratch_path_under(tree, path, sizeof(path), "deeper");
+	CHECK(!mkdir(path, 0755));
+	scratch_path_under(path, inner, sizeof(inner), "file");
+	scratch_write_file(inner, "");
+	scratch_path_under(tree, path, sizeof(path), "plain");
+	scratch_write_file(path, "");
+	scratch_path_under(root, inner, sizeof(inner), "outside");
+	scratch_path_under(tree, path, sizeof(path), "to-file");
+	CHECK(!symlink(inner, path));
+	scratch_path_under(tree, path, sizeof(path), "to-folder");
+	CHECK(!symlink(target, path));
+
+	CHECK(!scratch_remove(tree, path, sizeof(path)));
+	CHECK(!exists(tree));
+	CHECK(exists(inner));
+	scratch_path_under(target, inner, sizeof(inner), "inner");
+	CHECK(exists(inner));
+}
+
 int main(int argc, char **argv)
 {
 	scratch_enter(root, sizeof(root), "files", argc, argv);
@@ -229,5 +267,6 @@ int main(int argc, char **argv)
 	fails_to_read_a_folder();
 	fails_to_list_a_file();
 	a_probe_fails_when_the_path_does_not_fit();
+	removes_a_tree_without_following_its_links();
 	return check_status();
 }
