@@ -1,0 +1,78 @@
+# Runs inside the build image, so the audit runs it in both architectures.
+# mkfs.erofs and mkfs.vfat have no version option, so their usage text stands in.
+# Covers: filesystem-hierarchy R10
+
+readonly BOOT_X64=/opt/systemd-boot-x64
+readonly PYTHON=/opt/solibre-python/bin/python
+
+@test "mkfs.erofs runs" {
+  run mkfs.erofs --help
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"Generate EROFS image"* ]]
+}
+
+@test "fsck.erofs runs" {
+  run fsck.erofs -V
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"1.7"* ]]
+}
+
+@test "mkfs.btrfs runs" {
+  run mkfs.btrfs --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"v6.6"* ]]
+}
+
+@test "btrfs runs" {
+  run btrfs --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"v6.6"* ]]
+}
+
+@test "mkfs.vfat runs" {
+  run mkfs.vfat --help
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"Usage: mkfs.vfat"* ]]
+}
+
+@test "mcopy runs" {
+  run mcopy --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"4.0"* ]]
+}
+
+@test "mdir runs" {
+  run mdir --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"4.0"* ]]
+}
+
+@test "sfdisk runs" {
+  run sfdisk --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"2.39"* ]]
+}
+
+@test "ukify runs" {
+  run ukify --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"255"* ]]
+}
+
+@test "the x86_64 systemd-boot binary is an x86-64 EFI application" {
+  run file --brief "${BOOT_X64}/systemd-bootx64.efi"
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"EFI application"*"x86-64"* ]]
+}
+
+@test "the x86_64 UKI stub is an x86-64 EFI application" {
+  run file --brief "${BOOT_X64}/linuxx64.efi.stub"
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"EFI application"*"x86-64"* ]]
+}
+
+@test "ckdl 1.0 is installed in the Python venv" {
+  run "${PYTHON}" -c 'import importlib.metadata as m; print(m.version("ckdl"))'
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "1.0" ]]
+}

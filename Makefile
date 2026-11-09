@@ -9,12 +9,14 @@ VOLPFX  := myfoss-os
 # Every vendor package is a directory holding a get.sh. Each one's src/ is a
 # Docker volume (case-sensitive ext4, and much faster than the host bind mount),
 # as is build/obj/ for intermediate build trees. Only final artifacts land in
-# build/ on the host, where QEMU picks them up.
+# build/ on the host, where QEMU picks them up. Only the vendor target mounts
+# the sources writable (R5).
 VENDOR_PKGS := $(patsubst %/get.sh,%,$(wildcard vendor/*/*/get.sh))
-VENDOR_VOLUMES := $(foreach p,$(VENDOR_PKGS),-v $(VOLPFX)-$(subst /,-,$(p)):/os/$(p)/src)
-VOLUMES := $(VENDOR_VOLUMES) -v $(VOLPFX)-build-obj:/os/build/obj
-DOCKER  := docker run --rm -v "$(CURDIR):/os" $(VOLUMES) $(IMAGE)
-DOCKER_IT := docker run --rm -it -v "$(CURDIR):/os" $(VOLUMES) $(IMAGE)
+VENDOR_VOLUMES = $(foreach p,$(VENDOR_PKGS),-v $(VOLPFX)-$(subst /,-,$(p)):/os/$(p)/src$(1))
+OBJ_VOLUME := -v $(VOLPFX)-build-obj:/os/build/obj
+DOCKER    := docker run --rm -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
+DOCKER_RW := docker run --rm -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,) $(OBJ_VOLUME) $(IMAGE)
+DOCKER_IT := docker run --rm -it -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
 
 # QEMU runs natively on the host. Kernel messages go to both the serial port
 # (this terminal) and the framebuffer console (the window); the last console=
@@ -41,12 +43,12 @@ run: build
 all: build
 
 # Compile inside the container; artifacts land in build/ via the bind mount.
-build: vendor
+build: docker-image vendor
 	$(DOCKER) make -C /os _compile
 
 # Fetch every vendor package (each get.sh is a no-op when already current).
 vendor: docker-image
-	$(DOCKER) make -C /os _vendor
+	$(DOCKER_RW) make -C /os _vendor
 
 # Boot headless and check that init comes up.
 smoke-test: build
@@ -55,13 +57,16 @@ smoke-test: build
 # The project's tests: for now, the headless boot.
 check: smoke-test
 
+# Rebuilds the image when the Dockerfile changed (R11): a second when the cache
+# is warm. Every target that runs the container depends on it.
 docker-image:
-	@docker image inspect $(IMAGE) >/dev/null 2>&1 || $(MAKE) docker-build
+	docker build --quiet --tag $(IMAGE) . >/dev/null
 
 docker-build:
-	docker build -t $(IMAGE) .
+	docker build --tag $(IMAGE) .
 
-# Interactive shell inside the build container, with the vendor volumes mounted.
+# Interactive shell inside the build container, with the vendor volumes mounted
+# read-only.
 shell: docker-image
 	$(DOCKER_IT) /bin/bash
 

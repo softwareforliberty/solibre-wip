@@ -97,6 +97,35 @@ chmod 0755 /usr/local/bin/taplo
 rm /tmp/taplo.gz
 EOT
 
+# The tools that build the disk image. Ubuntu's arm64 systemd-boot-efi ships
+# only aa64 binaries, so on both architectures the x86_64 systemd-boot and
+# UKI stub come from the amd64 package.
+# hadolint ignore=DL3008
+RUN <<EOT
+set -eu
+apt-get update
+apt-get install -y --no-install-recommends \
+    btrfs-progs=6.6.3-1.1build2 \
+    dosfstools=4.2-1.1build1 \
+    erofs-utils=1.7.1-1build2 \
+    fdisk=2.39.3-9ubuntu6.6 \
+    mtools=4.0.43-1build1 \
+    python3-pefile=2023.2.7-3 \
+    systemd-ukify=255.4-1ubuntu8.18
+rm -rf /var/lib/apt/lists/*
+deb=systemd-boot-efi_255.4-1ubuntu8.18_amd64.deb
+base=https://archive.ubuntu.com/ubuntu/pool/universe/s/systemd
+curl -fsSLo "/tmp/${deb}" "${base}/${deb}"
+sha256sum -c - <<SUM
+9c6da000e56ac2945b8c5b37147921b9c9ee058c1192246c89efcd189b0ff49b  /tmp/${deb}
+SUM
+dpkg-deb -x "/tmp/${deb}" /tmp/systemd-boot
+mkdir -p /opt/systemd-boot-x64
+efi=/tmp/systemd-boot/usr/lib/systemd/boot/efi
+cp "${efi}/systemd-bootx64.efi" "${efi}/linuxx64.efi.stub" /opt/systemd-boot-x64/
+rm -rf "/tmp/${deb}" /tmp/systemd-boot
+EOT
+
 # The generator's KDL parser and the Python gate tools, with hashes pinned.
 # The list is bind-mounted, so no layer keeps it.
 RUN --mount=type=bind,source=docker/requirements.txt,target=/tmp/requirements.txt \
