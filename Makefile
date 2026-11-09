@@ -300,7 +300,49 @@ $(EDITION_IMG): $(BUILD_INIT)/init $(INIT_SRC_DIR)/manifest.kdl $(PATHS_MK)
 	mkfs.erofs --quiet -zlz4hc --all-root -T 0 -U 00000000-0000-0000-0000-000000000000 $@.tmp $(EDITION_STAGE) || { rm -f $@.tmp; exit 1; }
 	mv $@.tmp $@
 
-_compile: build/bzImage build/initramfs.cpio $(EDITION_IMG)
+# ── Boot files and the UKI ─────────────────────────────────────────────────
+# The boot files are written from make variables, so editing one rebuilds the
+# UKI and the disk only when its content changes (R16). Their folder is made
+# first, before any recipe's $(file) writes into it.
+BOOT_OBJ := $(OBJ)/boot
+BOOT_X64 := /opt/systemd-boot-x64
+UKI      := $(BOOT_OBJ)/$(EDITION).efi
+
+define OS_RELEASE
+NAME="Solibre"
+ID=solibre
+PRETTY_NAME="Solibre $(EDITION)"
+endef
+
+define LOADER_CONF
+default $(EDITION).efi
+timeout 0
+endef
+
+$(BOOT_OBJ):
+	mkdir -p $@
+
+# The UKI's command line has no newline.
+$(BOOT_OBJ)/cmdline: config/boot.cmdline FORCE | $(BOOT_OBJ)
+	printf '%s' "$(BOOT_CMDLINE)" >$@.new || { rm -f $@.new; exit 1; }
+	$(INSTALL_NEW)
+
+$(BOOT_OBJ)/os-release: FORCE | $(BOOT_OBJ)
+	$(file >$@.new,$(OS_RELEASE))
+	$(INSTALL_NEW)
+
+$(BOOT_OBJ)/loader.conf: FORCE | $(BOOT_OBJ)
+	$(file >$@.new,$(LOADER_CONF))
+	$(INSTALL_NEW)
+
+$(UKI): build/bzImage build/initramfs.cpio $(BOOT_OBJ)/cmdline $(BOOT_OBJ)/os-release
+	ukify build --efi-arch=x64 --stub=$(BOOT_X64)/linuxx64.efi.stub \
+		--linux=build/bzImage --initrd=build/initramfs.cpio \
+		--cmdline=@$(BOOT_OBJ)/cmdline --os-release=@$(BOOT_OBJ)/os-release \
+		--output=$@.new || { rm -f $@.new; exit 1; }
+	$(INSTALL_NEW)
+
+_compile: build/bzImage build/initramfs.cpio $(EDITION_IMG) $(UKI) $(BOOT_OBJ)/loader.conf
 
 FORCE:
 

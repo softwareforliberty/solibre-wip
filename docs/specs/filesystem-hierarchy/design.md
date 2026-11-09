@@ -110,7 +110,8 @@ not chosen:
   separated by single spaces and a trailing newline. The Makefile's
   build constants own it: they read it with `$(shell cat …)` and set
   `EDITION` to the value of the last `solibre.edition=` word, using
-  `filter`, `patsubst` and `lastword`. The UKI's `cmdline` file is a copy.
+  `filter`, `patsubst` and `lastword`. The UKI's `cmdline` file is the
+  line without its newline (R16).
   `qemu.sh` reads it verbatim from `--cmdline-file`, stripping only the
   newline.
 
@@ -627,3 +628,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Init edges, Testing | `rootfs_delete_below` holds the folder walk, and `rootfs_delete_initramfs` calls it on the root. | builder (rebuild): the walk could not be tested natively on `/`, and its depth limit and failure paths needed a test. |
 | 2026-11-09 | Host runner | `qemu.sh` exits 2 with a usage line for an unknown mode or a missing `direct` file. | architecture-reviewer 8 (spike-1): those cases gave confusing QEMU errors. |
 | 2026-11-09 | Testing, Gates and tests, Traceability | Bats tests check the argv of `qemu.sh uefi` and `direct` with a fake QEMU. | spec-reviewer 6 (spike-1): the R33 and R34 window paths had no test. |
+| 2026-11-09 | Boot command line | The UKI's `cmdline` file has no newline. | spec-reviewer 12 (spike-1): the UKI's `.cmdline` wasn't the boot command line (R16). |
