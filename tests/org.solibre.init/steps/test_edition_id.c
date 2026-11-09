@@ -1,4 +1,5 @@
 /* Covers: filesystem-hierarchy R22, R32 */
+/* Covers: test-scaffolding R27 */
 #include <errno.h>
 
 #include <solibre/paths.h>
@@ -70,6 +71,15 @@ static void fails_when_the_command_line_is_missing(void)
 				"No such file or directory");
 }
 
+static void fails_without_an_edition_word_on_an_empty_command_line(void)
+{
+	with_cmdline("");
+
+	CHECK(fake_boot_fails(read_edition, NULL));
+	CHECK_STR(fake.message,
+		  "no solibre.edition= on the kernel command line");
+}
+
 int main(void)
 {
 	reads_the_last_edition_word();
@@ -77,5 +87,6 @@ int main(void)
 	fails_on_an_edition_id_that_breaks_the_rule();
 	fails_when_the_command_line_cannot_be_read();
 	fails_when_the_command_line_is_missing();
+	fails_without_an_edition_word_on_an_empty_command_line();
 	return check_status();
 }
