@@ -145,7 +145,8 @@ holds whatever rules are already decided for them):
   string literal that begins with `/`. Every hierarchy path the code uses
   comes from `paths.h`.
 - **R9:** The Makefile takes every hierarchy path it uses from `paths.mk`.
-  Acceptance: no line of the Makefile matches the extended regex
+  Acceptance: no line of the Makefile matches the extended regex below.
+  Its first and last `/` are part of the pattern, not delimiters:
   `/(applications|components|library|system|users|virtual|volumes)([^a-z0-9.-]|$)|(^|[^a-z0-9.-])(applications|components|library|system|users|virtual|volumes)/`.
 
 ### Build environment
@@ -663,3 +664,4 @@ None.
 | --- | --- | --- | --- |
 | 2026-11-09 | R20 | Adds the disk-assembly script and the disk layout's partition names, sizes and type GUIDs to the inputs of `build/solibre.img`. | architecture-reviewer 1 (design-1): editing the layout left a stale image in place. |
 | 2026-11-09 | R20 | Replaces "the disk-assembly script" with the commands that build the UKI and assemble the image, counts the whole layout in Disk image, and adds the x86_64 UKI stub to the inputs. | spec-reviewer 1, 2 and 3 (spec-4), architecture-reviewer 1 (design-2): the script was undefined, the list left out starts and filesystems, and a changed stub left a stale UKI on the disk. |
+| 2026-11-09 | R9 | Says the regex's first and last `/` belong to the pattern. | bug-reviewer 1 (spike-1): read as delimiters, the pattern matched comments and `/opt/systemd-boot-x64`. |

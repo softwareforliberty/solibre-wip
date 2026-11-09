@@ -2,18 +2,38 @@
 #
 # Run the slow checks, and the ones that need the network: the full kernel
 # build and QEMU smoke test, the image's vulnerability scan, secrets in the
-# git history, duplication and complexity.
+# git history, duplication, complexity, dead Python code, vulnerable Python
+# packages and mutation testing of the changed Python modules.
 #
 # The build runs in Docker through the Makefile; the smoke test needs QEMU
 # on the host (brew install qemu).
 #
-# Guides: build/Make data/YAML languages/BASH languages/C languages/SH
-# Guides: tools/Docker
-# No guide: config/kernel.config *.kdl *.md
+# Guides: build/Make data/TOML data/YAML languages/BASH languages/C
+# Guides: languages/Python languages/SH tools/Docker
+# No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
+# No guide: *.bats *.kdl *.md
 
 set -euo pipefail
 
 readonly IMAGE="myfoss-os-dev"
+readonly VENV="/opt/solibre-python/bin"
+readonly BASE_BRANCH="master"
+readonly MUTATION_MIN=80
+
+# Prints the share of mutants the tests killed, and exits non-zero when it is
+# under the minimum given as the argument.
+readonly MUTATION_SCORE='
+import json
+import sys
+from pathlib import Path
+
+stats = json.loads(Path("mutants/mutmut-cicd-stats.json").read_text())
+killed = stats["killed"] + stats["timeout"]
+tested = killed + stats["survived"] + stats["no_tests"]
+score = 100 * killed / tested if tested else 100
+print(f"Mutation score: {score:.1f}%")
+sys.exit(score < int(sys.argv[1]))
+'
 
 failed=()
 
@@ -50,6 +70,24 @@ image_vulnerabilities() {
     --skip-dirs /sys /
 }
 
+# Mutation-tests the Python modules changed since the base branch, and fails
+# when under MUTATION_MIN percent of the mutants are killed. mutmut names a
+# mutant after its module, so each changed path becomes a module pattern.
+mutation_tests() {
+  local modules
+  mapfile -t modules < <(
+    git diff --name-only --diff-filter=d "${BASE_BRANCH}..." -- 'tools/*.py' \
+      | sed -e 's|^tools/||' -e 's|/__init__\.py$||' -e 's|\.py$||' \
+        -e 's|/|.|g' -e 's|$|.*|'
+  )
+  ((${#modules[@]} > 0)) || return 0
+  dev rm -rf mutants
+  dev "${VENV}/mutmut" run "${modules[@]}" >/dev/null
+  dev "${VENV}/mutmut" results
+  dev "${VENV}/mutmut" export-cicd-stats
+  dev "${VENV}/python" -c "${MUTATION_SCORE}" "${MUTATION_MIN}"
+}
+
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
 
@@ -61,6 +99,11 @@ main() {
   check 'secrets in history' dev gitleaks git --redact --no-banner .
   check 'duplication' dev jscpd .
   check 'c complexity' dev lizard -l cpp -C 10 -L 60 -w src
+  check 'python complexity' dev lizard -l python -C 10 -L 60 -w tools
+  check 'python dead code' dev "${VENV}/vulture"
+  check 'python vulnerabilities' dev "${VENV}/pip-audit" --strict \
+    --skip-editable
+  check 'python mutation tests' mutation_tests
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2

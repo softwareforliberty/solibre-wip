@@ -1,5 +1,5 @@
 {
-  "format": ["makefile", "c", "bash", "docker", "yaml"],
+  "format": ["makefile", "c", "bash", "docker", "yaml", "python", "toml"],
   "minTokens": 50,
   "exitCode": 1,
   "reporters": ["console"],

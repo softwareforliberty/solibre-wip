@@ -202,17 +202,25 @@ not chosen:
     `SOLIBRE_INIT_COMMAND`, `SOLIBRE_MAIN_PARTNAME` and
     `SOLIBRE_BOOT_PARTNAME`.
 
-### Programs: `early-boot.c` and `edition-init.c`
+### Programs: `early-boot.c`, `edition-init.c` and `steps/`
 
 - **Job:** each wires the edges together and runs its sequence, turning
   each failure into the spec's boot-failure text. The message texts live
-  only here.
-- **Depends on:** `sys/` and the core.
-- **Interface:** `main(argc, argv)`. `early-boot.c` runs a `static const`
-  table of steps, each `void step(struct boot *)`, so every function stays
-  under lizard's limits. `struct boot` holds the `struct pid1`, the edition
-  id, the partition devices and the staging prefix. `edition-init.c` runs
-  its steps in sequence.
+  only in `steps/`.
+- **Depends on:** `sys/` and the core. The steps reach Linux only through
+  `sys/`, so the tests can link them against fake edges.
+- **Interface:**
+  - `early-boot.c` and `edition-init.c` hold only `main(argc, argv)`, which
+    fills in its `struct boot` or `struct session` and calls `boot_run` or
+    `session_run`.
+  - `steps/early-boot-steps.h` declares `struct boot`, each step as a
+    `void boot_<name>(struct boot *)` the step tests call one at a time, and
+    `boot_run`, which walks a `static const` table of them, so every
+    function stays under lizard's limits. `struct boot` holds the `struct pid1`, the
+    edition id, the main and boot partition devices, found by one scan, and
+    the staging prefix. `steps/edition-init-steps.h` declares
+    `struct session`, which holds the `struct pid1` and the edition id, each
+    step as a `void session_<name>(struct session *)`, and `session_run`.
 
 ### Kernel configuration: `config/kernel.config` and `scripts/check-kconfig.sh`
 
@@ -285,8 +293,11 @@ not chosen:
     `/opt/systemd-boot-x64`, giving `systemd-bootx64.efi` and
     `linuxx64.efi.stub`.
   - A venv, `/opt/solibre-python`, installed from a hash-pinned
-    requirements list written in the Dockerfile: the KDL library, pytest,
-    ruff and mypy.
+    requirements list in `docker/requirements.txt`, which the install step
+    bind-mounts with `RUN --mount=type=bind`, so no layer keeps it: the KDL
+    library, pytest, ruff and mypy. The list is 32 KB,
+    since every tool ships a wheel per platform, so it doesn't fit in the
+    Dockerfile. `.dockerignore` lets that one file into the build context.
 
 ### Host runner: the Makefile's host section and `scripts/qemu.sh`
 
@@ -421,10 +432,11 @@ not chosen:
 
 ## Dependencies
 
-- **A Python KDL v2 library:** `kdl-py` (imported as `kdl`), pinned at the
-  first release whose default parser is KDL v2. The fallback is `ckdl`'s
-  Python binding. Only `kdl_input.py` imports it, so swapping is one file.
-  The spike confirms which one to use and its version.
+- **A Python KDL v2 library:** `ckdl` (imported as `ckdl`), 1.0, called
+  with `version=2`. `kdl-py`'s newest release, 1.2.0, parses KDL v1 only, so
+  the fallback became the choice. Only `kdl_input.py` imports it, so swapping
+  is one file. The spike confirmed it parses KDL v2 and rejects invalid text
+  with `ckdl.ParseError`.
 - **pytest, ruff and mypy:** the generator's tests and the gate.
 - **Container tools:** erofs-utils 1.7 (R14), btrfs-progs 6.6 (R18),
   dosfstools and mtools (R17), fdisk's `sfdisk` (R19), systemd-ukify 255
@@ -524,6 +536,10 @@ Each rule is checked in `scripts/check` unless it says otherwise.
   core headers: no `<solibre/paths.h>`, POSIX, Linux or `sys/` header. A
   grep of `#include` lines in `core/` against an allowlist checks it, and so
   does building the core natively for the unit tests.
+- The `steps/` objects call nothing but `steps/`, `sys/` and core functions
+  and an allowlist of libc string and formatting functions. An `nm -u` of each
+  object against the allowlist checks it, and so does linking the step
+  tests against the fakes.
 - No C string literal under `src/org.solibre.*/` begins with `/` (R8).
   This is the opengrep rule `solibre-no-absolute-path-literal`, matching
   `"=~/^\//"`.
@@ -544,3 +560,8 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-09 | Build | The disk manifest hashes `EFI/Linux/dev.efi` and writes the full `mkdisk.sh` argument list in place of the partition names. | architecture-reviewer 1 (design-2): a changed stub, `ukify` recipe or `mkdisk.sh` argument left a stale disk. |
+| 2026-11-09 | Dependencies, Build environment | The KDL library is `ckdl` 1.0 with `version=2`, and the hash-pinned requirements live in `docker/requirements.txt`. | spike: `kdl-py` 1.2.0 is KDL v1 only, and the hash list is 32 KB. |
+| 2026-11-09 | Programs, Init edges, Testing, Boundary rules, Traceability | `main` is split from the steps in `steps/`. The steps call Linux only through `sys/`, which gains `files_exists`, `files_probe_create`, `pid1_exec` and `pid1_uname`. Step tests link them against fake edges, and an `nm -u` rule keeps them that way. | spec-reviewer 7 and architecture-reviewer 5 (spike-1): the boot-failure branches had no evidence, and the programs made raw system calls. |
+| 2026-11-09 | Build environment | `docker/requirements.txt` is bind-mounted into its install step. | resource-leak-reviewer 5 (spike-1): copying it in left it in a layer. |
+| 2026-11-09 | Programs, Testing | The step headers declare each step (`boot_*`, `session_*`) and a `*_run`, instead of exporting a table, so the step tests call one step at a time. The `nm -u` rule also accepts the steps' own functions. | spiker (fix round): the table was `static`, so a test could not reach one step. |
+| 2026-11-09 | Programs, Boundary rules | `main` calls `boot_run` or `session_run`, `struct session` and the `session_<name>` steps are named, and the `nm -u` rule lists `steps/` functions as allowed. | architecture-reviewer 1 (design-4): the rule and the edition init's interface were only in the change log. |

@@ -1,0 +1,13 @@
+---
+rules:
+  - id: solibre-no-absolute-path-literal
+    message: >-
+      Don't write a path that begins with a slash. Take every hierarchy path
+      from <solibre/paths.h>, and join kernel-defined names onto it.
+    severity: ERROR
+    languages:
+      - c
+    paths:
+      include:
+        - src/org.solibre.*/
+    pattern-regex: '"/[^"]*"'

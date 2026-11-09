@@ -1,22 +1,37 @@
 #!/usr/bin/env bash
 #
 # Run every pre-commit check: formatting, lint and static analysis for the
-# shell scripts, the C sources, the Makefile, the Dockerfile and the YAML
-# tool configs.
+# shell scripts, the C sources, the Python generator, the Makefile, the
+# Dockerfile and the YAML and TOML tool configs, then the architecture's
+# boundary rules and the tests.
 #
 # The tools run inside the build image, which this script rebuilds first (a
 # no-op when the cache is warm) so they match the Dockerfile being committed.
 # The kernel build and the QEMU smoke test take from 40 seconds to several
 # minutes, so they run in scripts/audit instead.
 #
-# Guides: build/Make data/YAML languages/BASH languages/C languages/SH
-# Guides: tools/Docker
-# No guide: config/kernel.config *.kdl *.md
+# Guides: build/Make data/TOML data/YAML languages/BASH languages/C
+# Guides: languages/Python languages/SH tools/Docker
+# No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
+# No guide: *.bats *.kdl *.md
 
 set -euo pipefail
 
 readonly IMAGE="myfoss-os-dev"
 readonly C_FLAGS=(-std=c99 -Wall -Wextra -Wvla -Werror -fanalyzer)
+readonly VENV="/opt/solibre-python/bin"
+
+# The init core may include only these C standard headers and its own
+# headers, which sit beside it and so are named without a directory.
+readonly CORE_INCLUDES='^[^:]+:[0-9]+:[[:space:]]*#[[:space:]]*include[[:space:]]+(<(assert|ctype|errno|inttypes|limits|stdarg|stdbool|stddef|stdint|stdio|stdlib|string)\.h>|"[a-z_-]+\.h")'
+
+# R9: a hierarchy path in the Makefile. The first and last slash belong to
+# the pattern.
+readonly R9_PATHS='(applications|components|library|system|users|virtual|volumes)'
+readonly R9_REGEX="/${R9_PATHS}([^a-z0-9.-]|\$)|(^|[^a-z0-9.-])${R9_PATHS}/"
+
+# R12: a Makefile recipe line that needs privilege.
+readonly R12_REGEX='--privileged|--cap-add|--device|(^|[^a-z_-])(mount|losetup)([^a-z_-]|$)'
 
 failed=()
 
@@ -34,7 +49,8 @@ check() {
 
 # Runs a command in the build image, offline, with the repository at /os.
 dev() {
-  docker run --rm --network none -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
+  docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
+    -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
 }
 
 # Lists the project's own files matching the given pathspecs, tracked or
@@ -64,16 +80,50 @@ c_compile() {
   done
 }
 
+# Fails when a core file includes anything but a C standard header or
+# another core header.
+core_includes() {
+  (($# > 0)) || return 0
+  local offending
+  offending="$(grep -nHE '^[[:space:]]*#[[:space:]]*include' "$@" \
+    | grep -vE "${CORE_INCLUDES}" || true)"
+  if [[ -n "${offending}" ]]; then
+    printf '%s\n' "${offending}"
+    return 1
+  fi
+}
+
+# Fails when a line of the given files matches the extended regex.
+forbid_lines() {
+  local regex="$1"
+  shift
+  (($# > 0)) || return 0
+  ! grep -nE -- "${regex}" "$@"
+}
+
+# Fails when a recipe line of the Makefile (one that starts with a tab, so
+# comments don't count) matches the extended regex.
+forbid_recipe_lines() {
+  local regex="$1"
+  [[ -f Makefile ]] || return 0
+  ! grep -nE -- $'^\t.*('"${regex}"')' Makefile
+}
+
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
 
   local all_files dockerfiles shell_files c_files yaml_files bats_files
+  local py_files toml_files core_files make_files
   mapfile -t all_files < <(files)
   mapfile -t dockerfiles < <(files '*Dockerfile')
   mapfile -t shell_files < <(dev shfmt -f "${all_files[@]}")
   mapfile -t c_files < <(files '*.c')
   mapfile -t yaml_files < <(files '*.yaml' '*.yml')
-  mapfile -t bats_files < <(files '*.bats')
+  mapfile -t bats_files < <(files '*.bats' ':!tests/build/*')
+  mapfile -t py_files < <(files '*.py')
+  mapfile -t toml_files < <(files '*.toml')
+  mapfile -t core_files < <(files 'src/org.solibre.*/core/*')
+  mapfile -t make_files < <(files Makefile scripts/mkdisk.sh)
 
   check 'build image' docker build --quiet --tag "${IMAGE}" .
   check 'dockerfile build checks' docker build --quiet --check .
@@ -93,7 +143,22 @@ main() {
     --quiet --dataonly "${c_files[@]}"
   check 'yaml lint' dev yamllint --strict "${yaml_files[@]}"
   check 'opengrep' dev opengrep scan --config .opengrep/ --error --quiet .
+  if ((${#py_files[@]} > 0)); then
+    check 'python format' dev "${VENV}/ruff" format --no-cache --check \
+      "${py_files[@]}"
+    check 'python lint' dev "${VENV}/ruff" check --no-cache "${py_files[@]}"
+    check 'python types' dev "${VENV}/mypy" --strict --cache-dir=/dev/null \
+      "${py_files[@]}"
+  fi
+  if ((${#toml_files[@]} > 0)); then
+    check 'toml format' dev taplo fmt --check "${toml_files[@]}"
+    check 'toml lint' dev taplo lint "${toml_files[@]}"
+  fi
+  check 'core includes' core_includes "${core_files[@]}"
+  check 'r9 makefile paths' forbid_lines "${R9_REGEX}" "${make_files[@]}"
+  check 'r12 recipe privileges' forbid_recipe_lines "${R12_REGEX}"
   check 'secrets' dev gitleaks dir --redact --no-banner .
+  check 'tests' dev make _test
   # bats fails when it finds no tests, so this runs from the first one on.
   if ((${#bats_files[@]} > 0)); then
     check 'shell tests' dev bats "${bats_files[@]}"

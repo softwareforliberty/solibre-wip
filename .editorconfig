@@ -1,5 +1,6 @@
 # EditorConfig: https://editorconfig.org
-# Merged from the vibes guides for Make, C, Bash, POSIX sh and Docker.
+# Merged from the vibes guides for Make, C, Bash, POSIX sh, Docker, Python and
+# TOML.
 root = true
 
 [*]
@@ -113,6 +114,27 @@ max_line_length = 80
 ij_continuation_indent_size = 4
 ij_visual_guides = 80
 ij_wrap_on_typing = false
+
+[*.{py,pyi}]
+indent_style = space
+indent_size = 4
+max_line_length = 88
+# JetBrains IDEs
+ij_continuation_indent_size = 4
+ij_visual_guides = 72,88
+ij_wrap_on_typing = false
+ij_python_blank_lines_after_imports = 1
+ij_python_blank_lines_around_class = 1
+ij_python_blank_lines_around_method = 1
+ij_python_blank_lines_around_top_level_classes_functions = 2
+ij_python_optimize_imports_sort_imports = true
+
+[*.toml]
+indent_style = space
+indent_size = 2
+max_line_length = 80
+# JetBrains IDEs
+ij_toml_keep_indents_on_empty_lines = false
 
 [*.json]
 indent_style = space

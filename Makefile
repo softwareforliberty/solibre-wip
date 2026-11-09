@@ -25,7 +25,7 @@ QEMU_RES ?= 2560x1600
 QEMU_GPU := -vga none -device virtio-gpu-pci,xres=$(word 1,$(subst x, ,$(QEMU_RES))),yres=$(word 2,$(subst x, ,$(QEMU_RES)))
 
 .PHONY: run all build check vendor smoke-test docker-image docker-build shell
-.PHONY: clean distclean _vendor _compile FORCE
+.PHONY: clean distclean _vendor _compile _test FORCE
 
 # Build in Docker, then boot in a native QEMU window.
 run: build
@@ -82,6 +82,20 @@ KMAKE := $(MAKE) -C $(KSRC) O=$(CURDIR)/$(KOBJ) ARCH=$(ARCH) \
 
 _vendor:
 	@for s in $(addsuffix /get.sh,$(VENDOR_PKGS)); do sh $$s || exit 1; done
+
+# The generator's tests under coverage. pytest exits 5 when it collects
+# nothing, which passes until the first test exists. The coverage data lives
+# in a temporary file so the repository stays clean.
+PYBIN := /opt/solibre-python/bin
+export COVERAGE_FILE := /tmp/solibre.coverage
+
+_test:
+ifneq ($(wildcard tests/pathgen),)
+	@rm -f $(COVERAGE_FILE)
+	@$(PYBIN)/coverage run -m pytest -p no:cacheprovider tests/pathgen \
+		|| test $$? -eq 5
+	@test ! -e $(COVERAGE_FILE) || $(PYBIN)/coverage report
+endif
 
 # Upstream defconfig plus our fragment; editing the fragment regenerates it.
 $(KOBJ)/.config: config/kernel.config

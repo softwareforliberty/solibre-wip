@@ -1,3 +1,2 @@
-# The Dockerfile copies nothing from the repo (it is bind-mounted at run time),
-# so send an empty build context.
 *
+!docker/requirements.txt

@@ -78,6 +78,35 @@ SUMS
 chmod 0755 /usr/local/bin/opengrep /usr/local/bin/checkmake
 EOT
 
+# Taplo publishes a gzipped release binary per architecture, checked against
+# its checksum.
+RUN <<EOT
+set -eu
+if [ "$(dpkg --print-architecture)" = amd64 ]; then
+    tp=x86_64:8fe196b894ccf9072f98d4e1013a180306e17d244830b03986ee5e8eabeb6156
+else
+    tp=aarch64:033681d01eec8376c3fd38fa3703c79316f5e14bb013d859943b60a07bccdcc3
+fi
+curl -fsSLo /tmp/taplo.gz \
+    "https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-linux-${tp%%:*}.gz"
+sha256sum -c - <<SUM
+${tp#*:}  /tmp/taplo.gz
+SUM
+gzip -dc /tmp/taplo.gz >/usr/local/bin/taplo
+chmod 0755 /usr/local/bin/taplo
+rm /tmp/taplo.gz
+EOT
+
+# The generator's KDL parser and the Python gate tools, with hashes pinned.
+# The list is bind-mounted, so no layer keeps it.
+RUN --mount=type=bind,source=docker/requirements.txt,target=/tmp/requirements.txt \
+    <<EOT
+set -eu
+python3 -m venv /opt/solibre-python
+/opt/solibre-python/bin/pip install --no-cache-dir --require-hashes \
+    -r /tmp/requirements.txt
+EOT
+
 # lizard is published on PyPI.
 RUN <<EOT
 set -eu
