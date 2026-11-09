@@ -2,3 +2,15 @@
 # volumes that hold the vendor sources and intermediate build trees. It is a
 # local build sandbox, not a service.
 DS-0002
+
+# pip 26.3, the newest release, vendors setuptools 70.3.0 for pkg_resources, and
+# pip-audit needs pip at run time. pip never installs that copy; it is a
+# dev-only tool that never handles untrusted input. Revisit when pip updates.
+CVE-2025-47273 exp:2027-03-01
+CVE-2026-59890 exp:2027-03-01
+GHSA-xmj3-9gf7-h52w exp:2027-03-01
+
+# gitleaks and trivy are built with golang.org/x/crypto v0.58.0, and the fix is
+# only a pseudo-version, no tagged release. Dev-only tools that never handle
+# untrusted input. Revisit when a release has it.
+GO-2026-5932 exp:2027-03-01

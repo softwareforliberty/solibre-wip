@@ -14,6 +14,39 @@
 FROM node:22-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68aeb41c8e0a1418f033e13d96d AS jscpd
 RUN npm install --global --no-fund --no-audit jscpd@5.4.2
 
+# The Go tools publish no release built with a patched Go toolchain or with
+# patched dependencies, so each is built from its pinned tag with a current
+# toolchain, and the dependencies with a fixed release are raised to it. Every
+# module is fetched through the Go checksum database.
+FROM golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0 AS gotools
+ENV CGO_ENABLED=0
+# Every module is pinned in the build calls, which hadolint can't see into.
+# hadolint ignore=DL3062
+RUN <<EOT
+set -eu
+# build <binary> <package>@<version> [<module>@<version>...]
+build() {
+    out=$1 pkg=$2
+    shift 2
+    mkdir "/tmp/${out}"
+    go -C "/tmp/${out}" mod init "build/${out}"
+    go -C "/tmp/${out}" get "${pkg}" "$@"
+    go -C "/tmp/${out}" build -trimpath -o "/out/${out}" "${pkg%@*}"
+}
+x=golang.org/x
+build checkmake github.com/checkmake/checkmake/cmd/checkmake@v0.3.2 \
+    ${x}/sys@v0.49.0
+build dockerfmt github.com/reteps/dockerfmt@v0.5.4 \
+    github.com/moby/buildkit@v0.31.1 ${x}/mod@v0.40.0
+build gitleaks github.com/zricethezav/gitleaks/v8@v8.30.1 \
+    github.com/klauspost/compress@v1.18.7 github.com/mholt/archives@v0.1.5 \
+    github.com/nwaples/rardecode/v2@v2.2.0 \
+    github.com/ulikunitz/xz@v0.5.15 \
+    ${x}/crypto@v0.58.0 \
+    ${x}/sys@v0.49.0 ${x}/text@v0.43.0
+build shfmt mvdan.cc/sh/v3/cmd/shfmt@v3.14.1
+EOT
+
 FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852 AS dev
 ENV DEBIAN_FRONTEND=noninteractive
 # Every package is pinned, the cross toolchain's inside ${cross}.
@@ -32,6 +65,7 @@ apt-get update
 # shellcheck disable=SC2086 # ${cross} is a list of packages, one word each.
 apt-get install -y --no-install-recommends \
     ${cross} \
+    apt=2.8.4ubuntu0.1 \
     bats=1.10.0-1 \
     bc=1.07.1-3ubuntu4 \
     bison=2:3.8.2+dfsg-1ubuntu0.24.04.1 \
@@ -45,6 +79,7 @@ apt-get install -y --no-install-recommends \
     flex=2.6.4-8.2build1 \
     gcovr=7.0-1 \
     git=1:2.43.0-1ubuntu7.4 \
+    libpcre2-8-0=10.42-4ubuntu2.2 \
     kmod=31+20240202-2ubuntu7.2 \
     libelf-dev=0.190-1.1ubuntu0.1 \
     libssl-dev=3.0.13-0ubuntu3.16 \
@@ -56,27 +91,22 @@ apt-get install -y --no-install-recommends \
 rm -rf /var/lib/apt/lists/*
 EOT
 
-# Opengrep and checkmake publish release binaries but no images, so each is
-# downloaded for this architecture and checked against its release checksum.
+# Opengrep publishes release binaries but no images, so it is downloaded for
+# this architecture and checked against its release checksum.
 RUN <<EOT
 set -eu
 if [ "$(dpkg --print-architecture)" = amd64 ]; then
     og=x86:46e8133cc490f9f50518061590ce2f6be5a08afaeda034471c0ceda4b3899808
-    cm=amd64:e2effb876913f3ee2caef0ba35f6202c5e8a3cd55a077d8d2b9ce2034257b6af
 else
     og=aarch64:d1433f63a90b8bc0b6ad4b498a13b372b856ce9a754a43484ba4920fe2d76dcf
-    cm=arm64:409167c4abb99407bd232c3bbd351b8a39df57997feafde5a08bddffb0f2dcb4
 fi
 gh=https://github.com
 curl -fsSLo /usr/local/bin/opengrep \
     "${gh}/opengrep/opengrep/releases/download/v1.33.1/opengrep_manylinux_${og%%:*}"
-curl -fsSLo /usr/local/bin/checkmake \
-    "${gh}/checkmake/checkmake/releases/download/v0.3.2/checkmake-v0.3.2.linux.${cm%%:*}"
 sha256sum -c - <<SUMS
 ${og#*:}  /usr/local/bin/opengrep
-${cm#*:}  /usr/local/bin/checkmake
 SUMS
-chmod 0755 /usr/local/bin/opengrep /usr/local/bin/checkmake
+chmod 0755 /usr/local/bin/opengrep
 EOT
 
 # Taplo publishes a gzipped release binary per architecture, checked against
@@ -141,22 +171,22 @@ EOT
 RUN <<EOT
 set -eu
 python3 -m venv /opt/lizard
-/opt/lizard/bin/pip install --no-cache-dir lizard==1.25.1
+/opt/lizard/bin/pip install --no-cache-dir pip==26.3 lizard==1.25.1
+# pip vendors an old setuptools and has no use once lizard is installed.
+/opt/lizard/bin/pip uninstall --yes pip
 ln -s /opt/lizard/bin/lizard /usr/local/bin/lizard
 EOT
 
 COPY --from=koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d \
     /bin/shellcheck /usr/local/bin/shellcheck
-COPY --from=mvdan/shfmt:v3.14.1@sha256:8c06884a35683d8763fba6c0d9484d11a61a96da65f8d497d6f625825a6043f2 \
-    /bin/shfmt /usr/local/bin/shfmt
+COPY --from=gotools /out/shfmt /usr/local/bin/shfmt
 COPY --from=hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d \
     /bin/hadolint /usr/local/bin/hadolint
-COPY --from=ghcr.io/reteps/dockerfmt:v0.5.4@sha256:f7ccef07090dee3318f3521a91b12956a5655bd347f5c6749a3e5a1da5293626 \
-    /ko-app/dockerfmt /usr/local/bin/dockerfmt
+COPY --from=gotools /out/dockerfmt /usr/local/bin/dockerfmt
+COPY --from=gotools /out/checkmake /usr/local/bin/checkmake
 COPY --from=aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
     /usr/local/bin/trivy /usr/local/bin/trivy
-COPY --from=ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
-    /usr/bin/gitleaks /usr/local/bin/gitleaks
+COPY --from=gotools /out/gitleaks /usr/local/bin/gitleaks
 COPY --from=jscpd /usr/local/bin/node /usr/local/bin/node
 COPY --from=jscpd \
     /usr/local/lib/node_modules/jscpd /usr/local/lib/node_modules/jscpd
