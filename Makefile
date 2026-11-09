@@ -237,10 +237,40 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	for t in $^; do $$t $(TESTDIR) || exit 1; done
 	gcovr --object-directory $(TESTDIR) --root .
 
-    # The programs _c-tests builds, by the name each is listed under.
+    # The same programs built without running them, one compile per source, for
+    # Mull (TEST_CC is Clang with its plugin). TEST_PROGRAMS picks some.
+    TEST_CC ?= gcc
     TEST_PROGRAMS ?= $(addprefix core/test_,$(CORE_TESTS)) \
         $(addprefix sys/test_,$(SYS_TESTS)) \
         $(addprefix steps/test_,$(STEP_TESTS))
+    TEST_OBJ := $(TESTDIR)/programs
+
+    # TEST_CC in a file, so that changing it recompiles every object.
+    TEST_CC_FILE := $(TEST_OBJ)/test-cc
+
+    # make writes the file while expanding the recipe, so its folder comes first.
+    $(TEST_OBJ):
+	mkdir -p $@
+
+    $(TEST_CC_FILE): FORCE | $(TEST_OBJ)
+	$(file >$@.new,$(TEST_CC))
+	$(INSTALL_NEW)
+
+    # An object is named <program>.objs/<source without .c>.o.
+    objs_program = $(word 1,$(subst .objs/, ,$(1)))
+    objs_source = $(word 2,$(subst .objs/, ,$(1))).c
+    test_objs = $(patsubst %.c,$(TEST_OBJ)/$(1).objs/%.o,$(call test_sources,$(1)))
+
+    $(TEST_OBJ)/%.o: $$(call objs_source,$$*) $$(call test_deps,$$(call objs_program,$$*)) $(TEST_CC_FILE)
+	mkdir -p $(dir $@)
+	$(TEST_CC) $(TEST_CFLAGS) $(call test_cppflags,$(call objs_program,$*)) -c -o $@ $<
+
+    $(addprefix $(TEST_OBJ)/,$(TEST_PROGRAMS)): $(TEST_OBJ)/%: $$(call test_objs,$$*)
+	$(TEST_CC) $(TEST_CFLAGS) -o $@ $^
+
+    .PHONY: _c-test-programs
+    _c-test-programs: $(addprefix $(TEST_OBJ)/,$(TEST_PROGRAMS))
+
     .PHONY: _print-test-programs
     _print-test-programs:
 	$(foreach p,$(TEST_PROGRAMS),$(info $(p) $(or $(call test_subject,$(p)),-)))

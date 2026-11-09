@@ -104,6 +104,8 @@ Alternatives considered, each an unattended decision:
     recipe-less rule that only adds the prerequisite. Not chosen: adding
     `files.c` to `SYS_TEST_DEPS`, which links it into every edge test, and
     a checkmake suppression.
+    Its extra source is `BLOCKDEV_TEST_SRCS`, which `_c-test-programs`
+    shares.
   - `gcovr.cfg`: a `filter` line for `src/org.solibre.init/sys/blockdev.c`,
     with the other edges that run in a temporary directory. The 80% floor
     stays.
@@ -235,3 +237,4 @@ None new.
 | --- | --- | --- | --- |
 | 2026-11-09 | Gate | `test_blockdev` gets an explicit rule with a copy of the `sys/test_%` recipe instead of a recipe-less rule. | spec-reviewer 2, architecture-reviewer 2 (spike-1): checkmake's `phonydeclared` rejects the recipe-less rule. |
 | 2026-11-09 | The old design | The new boundary rule goes after the whole R8 bullet. | spec-reviewer 1, architecture-reviewer 1, bug-reviewer 1 (spike-1): the spike split the R8 bullet from its opengrep sentence. |
+| 2026-11-09 | Gate, Boundary rules | The class/block rule runs through scripts/check-lines.sh, and the blockdev test's extra source is a variable. | test-scaffolding R6, R7. |
