@@ -11,6 +11,11 @@
 
 set -euo pipefail
 
+if ((BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4))); then
+  echo "error: Bash 4.4 or later is required (brew install bash)" >&2
+  exit 1
+fi
+
 readonly BUILD_DIR="${BUILD_DIR:-build}"
 readonly TIMEOUT="${TIMEOUT:-120}"
 HERE="$(cd -- "$(dirname -- "$0")" && pwd)"

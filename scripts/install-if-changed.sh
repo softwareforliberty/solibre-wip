@@ -11,11 +11,11 @@ main() {
   if [ -f "$2" ] && cmp -s "$1" "$2"; then
     return 0
   fi
-  # The copy goes through a temporary file, which a failure removes.
-  if ! cp "$1" "$2.tmp" || ! mv "$2.tmp" "$2"; then
-    rm -f "$2.tmp"
-    return 1
-  fi
+  # The copy goes through a temporary file, which every exit removes.
+  trap 'rm -f -- "$2.tmp"' EXIT
+  trap 'exit 1' HUP INT TERM
+  cp "$1" "$2.tmp"
+  mv "$2.tmp" "$2"
 }
 
 main "$@"

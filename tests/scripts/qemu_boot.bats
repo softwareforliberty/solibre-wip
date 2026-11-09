@@ -81,6 +81,16 @@ lacks() {
   [[ "$(cat "${vars}")" == template ]]
 }
 
+@test "uefi mode stops before QEMU starts when the template is missing" {
+  rm "${template}"
+
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"cannot copy the UEFI variable template"* ]]
+  [[ ! -e "${work}/argv" ]]
+}
+
 @test "uefi mode keeps vars that exist and never changes the firmware" {
   mkdir -p "${work}/build"
   printf 'saved' >"${vars}"

@@ -17,6 +17,11 @@
 
 set -euo pipefail
 
+if ((BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4))); then
+  echo "error: Bash 4.4 or later is required (brew install bash)" >&2
+  exit 1
+fi
+
 readonly FIRMWARE_FILE="share/qemu/edk2-x86_64-code.fd"
 readonly VARS_TEMPLATE="share/qemu/edk2-i386-vars.fd"
 readonly USAGE="usage: qemu.sh firmware | qemu.sh uefi|direct <disk> \
@@ -68,8 +73,11 @@ uefi_args() {
   local vars="$1" code
   code="$(firmware)" || exit 1
   if [[ ! -f "${vars}" ]]; then
-    mkdir -p -- "$(dirname -- "${vars}")"
-    cp -- "$(qemu_prefix)/${VARS_TEMPLATE}" "${vars}"
+    mkdir -p -- "$(dirname -- "${vars}")" || exit 1
+    cp -- "$(qemu_prefix)/${VARS_TEMPLATE}" "${vars}" || {
+      echo "error: cannot copy the UEFI variable template ${VARS_TEMPLATE}" >&2
+      exit 1
+    }
   fi
   printf '%s\n' \
     -drive "if=pflash,format=raw,unit=0,readonly=on,file=${code}" \

@@ -5,7 +5,8 @@ everyday people.
 
 ## Building and running
 
-**Prerequisites (host):** Docker and QEMU (`brew install qemu`).
+**Prerequisites (host):** Docker, QEMU (`brew install qemu`) and Bash 4.4 or
+later (`brew install bash`; macOS ships 3.2).
 
 ```sh
 make run

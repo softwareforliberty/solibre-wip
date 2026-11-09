@@ -88,11 +88,14 @@ disk_manifest() {
     return 1
   fi
   backup="$(mktemp)"
+  # Every exit, including an interrupt, restores the file and removes the
+  # copy.
+  trap 'cp "${backup}" config/paths.kdl; rm -f -- "${backup}"' EXIT
+  trap 'exit 1' HUP INT TERM
   cp config/paths.kdl "${backup}"
   printf '// audit\n' >>config/paths.kdl
   make build >/dev/null || true
   cp "${backup}" config/paths.kdl
-  rm -f "${backup}"
   if [[ "$(sha256sum build/solibre.img)" == "${before}" ]]; then
     echo "build/solibre.img was not replaced after an input changed"
     return 1
