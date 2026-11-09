@@ -1,0 +1,417 @@
+# Design: test-scaffolding
+
+## Kind of software
+
+Test and build tooling, under the rules for all software scaled to
+scripts, with one part in the OS components structure: the order tests
+drive the init's steps through the fake `sys/` edges, as the step tests
+in `docs/specs/filesystem-hierarchy/design.md` (the old design) do. No
+file under `src/`, `tools/` or `vendor/` changes.
+
+## Approach
+
+The fakes gain one event log that every recorded action appends to, and
+the two step test files gain run-order cases that compare it whole. The
+gate's three line rules move into `scripts/check-lines.sh`, which greps
+one file at a time so an unreadable file is never a pass. The pathgen
+test wraps the real `render_make` in a spy. The audit gains two checks
+that run in the build image: kcov over the gate's bats files, and Mull
+over each C test program, built through a new Makefile target with
+Clang and a per-program Mull config. `scratch.h` registers an `atexit`
+removal of the scratch tree when it makes the tree.
+
+Alternatives considered, each an unattended decision:
+
+- **Where the order tests live:** in `test_early_boot_steps.c` and
+  `test_edition_init_steps.c`, so R18 scores their kills against the
+  step sources. Not chosen: a new `steps/test_step_order.c`, which R18
+  maps to no source, so Mull would ignore what it kills.
+- **Reading files in `check-lines.sh`:** one `grep` per file, so each
+  file's status is its own. Not chosen: one `grep` over every file,
+  whose exit status mixes a match with an error differently in BSD and
+  GNU `grep`.
+- **Cleanup trigger:** `scratch_enter` registers it with `atexit`, so a
+  `return` from `main` and every `exit` after the tree exists run it, and
+  no `main` changes. Not chosen: a call at the end of each `main`, which
+  misses the `exit` paths (R23).
+- **Removal walk:** `openat`, `fdopendir`, `fstatat` and `unlinkat`
+  (POSIX 2008, which the sys tests' `-D_DEFAULT_SOURCE` exposes). Not
+  chosen: `nftw`, which needs `_XOPEN_SOURCE` that the unchanged test
+  recipes don't define; `system("rm -rf")`, which flawfinder rejects.
+- **`TEST_CC` unset:** `_c-test-programs` uses `gcc`, so the target has
+  one set of rules. Not chosen: falling back to the four existing recipes,
+  which builds the same programs two ways.
+- **kcov:** Ubuntu's pinned `kcov` package. If 24.04 lacks it on either
+  architecture (the spike checks), a `kcov` build stage from the pinned
+  release tarball, checked against its SHA-256, as `gotools` builds from
+  pinned tags.
+
+## Components
+
+### Fake edges: `tests/org.solibre.init/fakes/`
+
+- **Job:** record the event order (R1 to R4) without changing what
+  `said`, `calls` and `message` hold (Q2).
+- **Depends on:** the `sys/` headers, as now.
+- **Interface:** `struct fake` gains `char events[4096]`, one line per
+  event, appended in the order they happen:
+  - a console line: `say <text>`;
+  - `files_read`: `read <path>`, recorded on entry, failing or not;
+  - `files_names`: `list <path>`, recorded on entry;
+  - every call `record` writes to `calls`: the same text.
+  `fake_reset` clears it. An append that doesn't fit sets a new
+  `bool events_full`, which `fake_reset` clears and each order test
+  `CHECK`s is false, so a truncated log never passes. No fake gains or
+  loses a symbol.
+
+### Step order tests: `tests/org.solibre.init/steps/`
+
+- **Job:** R1 and R2 in `test_early_boot_steps.c`, R3 and R4 in
+  `test_edition_init_steps.c`, each one case, so R5 holds.
+- **Depends on:** `boot_run` or `session_run`, the fakes, `check.h`.
+- **Interface:** each file gains a `fresh_run()` that calls `fresh()` and
+  then empties the edition id (and for boot, both devices), and a wrapper
+  that `fake_boot_fails` runs, calling `boot_run(&boot)` or
+  `session_run(&session)`. Each case compares `fake.events` with the
+  whole expected log, built from `paths.h` macros and the existing
+  `mount_line` helper, then checks `fake.message` and `fake.finished`.
+  Their `Covers:` lines add `test-scaffolding R1, R2, R5` and
+  `test-scaffolding R3, R4, R5`.
+
+### Line rules: `scripts/check-lines.sh`
+
+- **Job:** R8 to R11, as in the spec's Interfaces.
+- **Depends on:** Bash 4.4 and `grep -E`, BSD or GNU.
+- **Interface:** `check-lines.sh <rule> [<file>...]`. `rule_regex <rule>`
+  holds the three patterns, the only copy of each (R6):
+  - `r9`: the old spec's R9 regex, unchanged.
+  - `r12`: `^<tab>.*(--privileged|--cap-add|--device)` or
+    `^<tab>(.*[^a-z_-])?(mount|losetup)([^a-z_-]|$)`, with a literal tab
+    (`$'\t'`), since `\t` isn't portable ERE. The optional group lets the
+    word open the recipe, the bug R9 fixes.
+  - `class-block`: `class/block`.
+  For each file in order it runs `LC_ALL=C grep -nHE -e <regex> -- <file>`
+  with `grep`'s stderr dropped: status 0 marks a match, 1 a clean file,
+  and anything else, or a path that isn't a regular file, prints
+  `check-lines.sh: cannot read <file>` and marks an error (R11). It exits
+  2 on an error, else 1 on a match, else 0. `LC_ALL=C` makes `[a-z]` a
+  byte range in both `grep`s.
+
+### Line rules test: `tests/scripts/check_lines.bats`
+
+- **Job:** R12, one `@test` per acceptance example and per Interfaces
+  case, each writing its line to a file under `mktemp -d`.
+- **Interface:** also one case per boundary rule below: under
+  `scripts/`, only `check-lines.sh` contains `losetup` or
+  `(applications|components`, and `scripts/check` has no `forbid_`;
+  `scripts/check` names neither `kcov` nor `mull`, and `scripts/audit`
+  names `gcc` or `clang` only on `MULL_CC`'s line; and the
+  `BATS_PATHSPEC` lines of `scripts/check` and `scripts/audit` are
+  equal.
+
+### Gate: `scripts/check`
+
+- **Job:** R7 and Q3.
+- **Interface:** `R9_PATHS`, `R9_REGEX`, `R12_REGEX`, `forbid_lines` and
+  `forbid_recipe_lines` go. The three checks keep their names and files
+  and run `scripts/check-lines.sh r9 "${make_files[@]}"`,
+  `scripts/check-lines.sh class-block "${block_files[@]}"` and
+  `scripts/check-lines.sh r12 Makefile` on the host. The `shell tests`
+  pathspec becomes `readonly BATS_PATHSPEC=('*.bats' ':!tests/build/*')`,
+  declared the same in `scripts/audit`; `check_lines.bats` joins the
+  shell tests through it.
+
+### Pathgen CLI test: `tests/pathgen/test_cli.py`
+
+- **Job:** R13.
+- **Interface:** `test_both_outputs_are_rendered_before_either_is_written`
+  becomes `test_neither_output_is_written_until_both_are_rendered`. It
+  keeps the real `render.render_make`, patches in a typed spy that reads
+  both files into a list and returns the real function's result, and
+  asserts the list holds both old contents, the exit is 0, and both files
+  changed. The `PathgenError` import goes, as nothing else uses it.
+
+### POSIX sh script tests: `tests/scripts/`
+
+- **Job:** R15. `check_kconfig.bats`, `install_if_changed.bats` and
+  `mkdisk.bats` run `"${TEST_SHELL:-sh}" scripts/<name>` in every `run`
+  and direct call, keeping any environment prefix.
+
+### Test-program build: the Makefile's tests section
+
+- **Job:** build the C test programs, all or some, without running them,
+  one compile per file, for Mull (Scope, R17).
+- **Interface:**
+  - `TEST_CC ?= gcc`: the compiler and any extra flags, used only here.
+  - `TEST_PROGRAMS ?=` every program, named `core/test_<m>`,
+    `sys/test_<e>` and `steps/test_<t>` from the existing `CORE_TESTS`,
+    `SYS_TESTS` and `STEP_TESTS`.
+  - `_c-test-programs` builds `$(TESTDIR)/programs/<program>` for each.
+    Each source compiles to
+    `$(TESTDIR)/programs/<program>.objs/<source without .c>.o` with
+    `$(TEST_CC) $(TEST_CFLAGS) $(call test_cppflags,<program>)`, and
+    every object depends on `$(HEADER_DEPS)`. The program links with
+    `$(TEST_CC) $(TEST_CFLAGS)`.
+  - `test_sources`, a function from a program name to its `.c` list,
+    built from `CORE_SRCS`, the fakes and steps wildcards, and a new
+    `BLOCKDEV_TEST_SRCS` (`sys/files.c`); and `test_cppflags`, from a
+    program name to `$(INIT_CPPFLAGS)`, or nothing for `core/`. They are
+    the only copies of both facts: the four existing rules, the explicit
+    `test_blockdev` one included, take their `.c` prerequisites from
+    `test_sources` and their flags from `test_cppflags`, so their
+    commands build the same programs, and `_c-tests` keeps its command.
+  - `_print-test-programs` prints the default `TEST_PROGRAMS`, as
+    `_print-init-flags` prints its flags.
+  - The spike picks `.SECONDEXPANSION` pattern rules or
+    `$(foreach … $(eval …))`, for both sets of rules, whichever checkmake
+    and `--warn-undefined-variables` accept.
+
+### Mull config: `mull.yml`
+
+- **Job:** the C guide's file with `gitDiffRef: master`,
+  `gitProjectRoot: .` and `excludePaths: [tests]`, and no `includePaths`,
+  which each program's config adds (R18).
+
+### Audit: `scripts/audit`
+
+- **Job:** R14, R16 to R20.
+- **Interface:** `MUTATION_MIN` now serves both mutation checks. After
+  `python mutation tests`, `main` runs:
+  - `check 'shell coverage' shell_coverage`: removes
+    `build/coverage/shell`, then runs `env TEST_SHELL=bash kcov
+    --include-path=/os/scripts build/coverage/shell bats <files>` in the
+    build image with the gate's `dev` options (`--network none` and
+    `PYTHONDONTWRITEBYTECODE=1`), the files listed through
+    `BATS_PATHSPEC`, as the gate lists them. Then, if
+    `passed 'shell coverage'` (the name isn't in `failed`), `main` runs
+    `shell_coverage_summary || failed+=('shell coverage')`, which prints
+    the R16 line from kcov's `coverage.json` through an inline `python3`
+    script, as `MUTATION_SCORE` is, so a failing summary ends in the
+    `Failed:` line too.
+  - `check 'c mutation tests' c_mutation_tests`: for each program
+    `_print-test-programs` lists, run in the build image as the gate runs
+    `_print-init-flags`,
+    `mull_source` maps the program to its R18 source (for `steps/`, the
+    file whose name with `-` as `_` matches), skipping a program with
+    none. Each program then runs in its own container, with
+    `PYTHONDONTWRITEBYTECODE=1` so pathgen leaves no `__pycache__`,
+    through `MULL_PROGRAM`, an inline script like the gate's
+    `INIT_FLAGS`, which:
+    makes a `mktemp -d` folder; writes `mull.yml` plus an `includePaths`
+    entry matching only that source to a config in it, named in
+    `MULL_CONFIG`; runs `make -s _c-test-programs` with `OBJ`, `TESTDIR`
+    under that folder, `TEST_PROGRAMS` the program and `TEST_CC` from
+    `MULL_CC` (`clang-18 -fpass-plugin=/usr/lib/mull-ir-frontend-18 -g
+    -grecord-command-line`); and runs `mull-runner
+    --mutation-score-threshold "${MUTATION_MIN}"` on it with the folder
+    as its argument. The check fails if any program fails, after running
+    them all.
+
+### Build image: `Dockerfile` and `tests/build/tools.bats`
+
+- **Job:** R21, R22 and Q4.
+- **Interface:** a new `RUN` installs pinned `clang-18` and `kcov`, then
+  downloads Mull's `mull-18` Ubuntu 24.04 `.deb` for the architecture
+  (0.37.0, the C guide's checked version, unless the spike finds it
+  missing for arm64), checks its SHA-256 as the opengrep step does,
+  installs it with `apt-get install`, and links
+  `/usr/local/bin/mull-runner` to `mull-runner-18`. `tools.bats` gains
+  `kcov runs` and `mull-runner runs`, each matching the pinned version in
+  `--version`'s output.
+
+### Scratch trees: `tests/org.solibre.init/sys/scratch.h`
+
+- **Job:** R23 to R26, the only cleanup the three programs use.
+- **Interface:**
+  - `scratch_enter`, same signature, copies the tree's path to a
+    header-`static` buffer and registers `scratch_cleanup` with `atexit`
+    after `mkdtemp` succeeds.
+  - `scratch_remove(const char *path, char *failed, size_t size)` removes
+    the tree depth first: `openat` with `O_DIRECTORY | O_NOFOLLOW`,
+    `fdopendir`, `fstatat` with `AT_SYMLINK_NOFOLLOW`, and `unlinkat`, so
+    a symbolic link is unlinked, never entered (R24). It carries on past
+    a failure, and returns the first failure's negative errno with its
+    path in `failed`, or 0.
+  - `scratch_cleanup` calls it on the recorded tree. On a failure it
+    prints `cannot remove <path>: <strerror>` to stdout, flushes stdout
+    and calls `_exit(1)`, the only way an `atexit` handler can change the
+    status (R25). That skips gcov's and LeakSanitizer's exit handlers, on
+    that path only.
+  - No test file changes for R23: each `main` keeps
+    `return check_status()`.
+
+### Earlier designs
+
+The builder edits them in the commits that implement each part:
+
+- `docs/specs/filesystem-hierarchy/design.md`:
+  - Boundary rules: "A grep checks it." after `class/block` becomes
+    "`scripts/check-lines.sh class-block` checks it."; "A `grep -E` checks
+    it, and the same check runs over `scripts/mkdisk.sh`." becomes
+    "`scripts/check-lines.sh r9` checks it, over the Makefile and
+    `scripts/mkdisk.sh`."; the R12 bullet's "A grep checks it." becomes
+    "`scripts/check-lines.sh r12` checks it, the recipe's first word
+    included."
+  - Testing, the step tests bullet, gains: "Two cases per program run
+    `boot_run` or `session_run` and compare the fakes' event log, so a
+    swapped or missing step fails."
+  - Testing, the audit bullet, gains at its end: "Then shell coverage
+    under kcov, and Mull over each C test program (test-scaffolding R14
+    to R20)."
+  - Build environment gains: "`clang-18`, `kcov`, and Mull's `mull-18`
+    `.deb`, checksummed, with `mull-runner` linked to `mull-runner-18`."
+  - Change log row: `| <date> | Boundary rules, Testing, Build
+    environment | The line rules run through scripts/check-lines.sh; the
+    step tests check run order; the audit adds kcov and Mull. |
+    test-scaffolding: deferred test-reviewer findings 8, 10, 11 and 12
+    (rebuild-1). |`, names in backticks.
+- `docs/specs/blockdev-failed-path/design.md`:
+  - Gate, the `scripts/check` bullet: "running `forbid_lines
+    'class/block'` over" becomes "running `scripts/check-lines.sh
+    class-block` over".
+  - Gate, the `Makefile` bullet gains: "Its extra source is
+    `BLOCKDEV_TEST_SRCS`, which `_c-test-programs` shares."
+  - Boundary rules: "The `scripts/check` grep above checks it." becomes
+    "`scripts/check-lines.sh class-block`, run by the gate, checks it."
+  - Change log row: `| <date> | Gate, Boundary rules | The class/block
+    rule runs through scripts/check-lines.sh, and the blockdev test's
+    extra source is a variable. | test-scaffolding R6, R7. |`, names in
+    backticks.
+
+## Boundary types
+
+- **Fakes to order tests:** `fake.events`, newline-ended lines whose
+  first word is `say`, `read`, `list` or a `calls` verb, and
+  `fake.events_full`.
+- **Gate to `check-lines.sh`:** a rule name and paths; back, the exit
+  status and `<file>:<line number>:<line>` lines.
+- **Audit to the container (Mull):** the program name, the source regex,
+  `MULL_CC` and `MUTATION_MIN` as arguments; Mull's report as output.
+- **kcov to the audit:** `coverage.json` (`percent_covered`,
+  `total_lines`), turned into the R16 line in one place.
+
+## Flows
+
+- **Gate:** the three line checks run `check-lines.sh` on the host
+  (R7); `tests` runs `_c-tests`, whose step programs include the order
+  cases (R1 to R5) and whose sys programs remove their trees at exit
+  (R23); `shell tests` runs `check_lines.bats` (R12).
+- **Audit, shell coverage:** remove the old report, kcov over bats with
+  `TEST_SHELL=bash` (R14, R15), then the summary on success (R16).
+- **Audit, C mutation tests:** per program: map to its source (R18),
+  build it with Clang and the plugin under a temporary folder, run
+  `mull-runner` with the folder as argument (R17), pass or fail at 80%
+  and print survivors (R19); the container's removal takes the folder
+  (R20).
+- **A sys test program:** `scratch_enter` makes the tree and registers
+  the cleanup; the cases run; `return` or `exit` runs the cleanup, which
+  removes the tree or fails the program (R23 to R25).
+
+## State and concurrency
+
+`fake` is the fakes' one global, reset by every case. The scratch path
+is one `static` per program, set once by `scratch_enter`. Each Mull
+container owns its temporary folder; programs run one at a time.
+
+## Errors
+
+- `check-lines.sh`: exit 2 with a usage line or `cannot read`, 1 with
+  the matches; the gate shows its output when it fails.
+- Scratch cleanup: the `cannot remove` line and exit 1.
+- Audit: kcov's, a test's or the summary's failure fails `shell
+  coverage`;
+  `mull-runner`'s non-zero exit, with its survivor lines, fails `c
+  mutation tests`; `check` prints the output, as for every check.
+
+## Dependencies
+
+- **kcov:** shell coverage (R14), pinned apt package or source build.
+- **clang-18 and Mull (`mull-18`):** the C mutation tests (R17);
+  `clang-18` matches Ubuntu's LLVM 18, the `clang-format-18` already
+  installed.
+- **Guides:** data/YAML for `mull.yml`, which the gate already lints.
+
+## Testing
+
+- The order tests, the scratch cleanup and `check-lines.sh` run in the
+  gate; the two audit checks run in the audit. The traceability table
+  maps the rest.
+- **By hand in the spike and review:** R5's swaps and deletions; R23 and
+  R25's edited programs; R24, with a program edited to link a file
+  outside its tree, checking the file survives; R13's moved `_write`.
+- **To confirm in the spike:**
+  - `kcov` and Mull 0.37.0's `mull-18` `.deb` exist for Ubuntu 24.04 on
+    arm64 and amd64, and what `--version` prints;
+  - kcov traces `bats` (`#!/usr/bin/env bash`) and the bash scripts its
+    tests run, leaves the tests' output unchanged, and where
+    `coverage.json` lands;
+  - `clang-18` with the plugin, `-Werror`, the sanitizers and `--coverage`
+    compiles and links the tests, adding any `-Wno-` flag to `MULL_CC`;
+  - `mull-runner`'s syntax for program arguments, the `includePaths`
+    form that matches one source, and `gitDiffRef: master` in the
+    container;
+  - `check-lines.sh` with BSD `grep` on the macOS host, by running
+    `check_lines.bats` there;
+  - `fake.calls`' 2048 bytes and `fake.events`' 4096 hold a whole
+    `boot_run` and `session_run`; if not, the buffer grows, which leaves
+    every expected text unchanged (Q2);
+  - `trivy` finds no fixable vulnerability in the new packages.
+
+## Traceability
+
+| Id | Components |
+| --- | --- |
+| R1 | Fake edges, Step order tests |
+| R2 | Fake edges, Step order tests |
+| R3 | Fake edges, Step order tests |
+| R4 | Fake edges, Step order tests |
+| R5 | Step order tests |
+| R6 | Line rules, Gate, Line rules test (boundary case) |
+| R7 | Gate |
+| R8 | Line rules, Line rules test |
+| R9 | Line rules, Line rules test |
+| R10 | Line rules, Line rules test |
+| R11 | Line rules, Line rules test |
+| R12 | Line rules test, Gate |
+| R13 | Pathgen CLI test |
+| R14 | Audit, Gate (`BATS_PATHSPEC`), Line rules test (boundary case) |
+| R15 | POSIX sh script tests, Audit |
+| R16 | Audit |
+| R17 | Audit, Test-program build, Build image |
+| R18 | Audit, Mull config, Test-program build |
+| R19 | Audit |
+| R20 | Audit |
+| R21 | Build image |
+| R22 | Build image |
+| R23 | Scratch trees |
+| R24 | Scratch trees |
+| R25 | Scratch trees |
+| R26 | Scratch trees |
+| Q1 | All (no `src/`, `tools/` or `vendor/` file), Audit (smoke test) |
+| Q2 | Fake edges |
+| Q3 | Gate, Audit, Line rules test (boundary case) |
+| Q4 | Build image |
+| Q5 | Audit, Scratch trees |
+
+## Boundary rules
+
+- The old design's rules stand: the steps call only `steps/`, `sys/`,
+  core and allowlisted libc functions (`nm -u`), and the step tests link
+  against the fakes, which gain no symbol.
+- Only `scripts/check-lines.sh` holds the line rules' patterns (R6). The
+  boundary case in `check_lines.bats` checks it.
+- The gate never runs kcov or Mull (Q3), and the audit builds Mull's
+  programs only through `_c-test-programs`, never with compile lines of
+  its own. A boundary case in `check_lines.bats` checks both (`MULL_CC`
+  aside).
+- The gate and the audit run the same bats files: a boundary case in
+  `check_lines.bats` checks their `BATS_PATHSPEC` lines are equal.
+- Only `test_sources` and `test_cppflags` map a test program to its
+  sources and flags; `_c-tests`' rules and `_c-test-programs` both use
+  them.
+- The C test programs use no cleanup but `scratch.h`'s (R26).
+
+## Change log
+
+| Date | Components | Change | Why |
+| --- | --- | --- | --- |
