@@ -1,0 +1,137 @@
+# Covers: filesystem-hierarchy R33, R34
+
+setup() {
+  work="$(mktemp -d)"
+  mkdir -p "${work}/bin" "${work}/prefix/share/qemu"
+  cat >"${work}/bin/brew" <<FAKE
+#!/bin/sh
+echo "${work}/prefix"
+FAKE
+  # A fake QEMU that records its arguments, one per line.
+  cat >"${work}/bin/qemu-system-x86_64" <<FAKE
+#!/bin/sh
+printf '%s\n' "\$@" >"${work}/argv"
+FAKE
+  chmod +x "${work}/bin/brew" "${work}/bin/qemu-system-x86_64"
+  PATH="${work}/bin:${PATH}"
+  firmware="${work}/prefix/share/qemu/edk2-x86_64-code.fd"
+  template="${work}/prefix/share/qemu/edk2-i386-vars.fd"
+  printf 'code' >"${firmware}"
+  printf 'template' >"${template}"
+  vars="${work}/build/vars.fd"
+  disk="${work}/build/solibre.img"
+  printf 'console=ttyS0 solibre.edition=dev\n' >"${work}/cmdline"
+}
+
+teardown() {
+  rm -rf "${work}"
+}
+
+# Fails unless the recorded arguments hold the given words in a row.
+has_args() {
+  local recorded
+  recorded="$(tr '\n' ' ' <"${work}/argv")"
+  [[ "${recorded}" == *" $* "* || "${recorded}" == "$* "* ]]
+}
+
+# Prints the argument after the given flag.
+arg_after() {
+  grep -x -A1 -- "$1" "${work}/argv" | tail -n 1
+}
+
+# Fails when the recorded arguments contain the given text.
+lacks() {
+  ! grep -q -- "$1" "${work}/argv"
+}
+
+@test "uefi mode runs the machine, the disk and the firmware" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
+
+  [[ "${status}" -eq 0 ]]
+  has_args -machine q35
+  has_args -cpu max
+  has_args -smp 2
+  has_args -m 2G
+  grep -qx -- '-no-reboot' "${work}/argv"
+  has_args -drive "file=${disk},if=none,id=disk,format=raw"
+  has_args -device virtio-blk-pci,drive=disk
+  has_args -drive "if=pflash,format=raw,unit=0,readonly=on,file=${firmware}"
+  has_args -drive "if=pflash,format=raw,unit=1,file=${vars}"
+  lacks -kernel
+}
+
+@test "uefi mode opens a cocoa window with serial on the terminal" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
+
+  has_args -vga none
+  has_args -device virtio-gpu-pci,xres=2560,yres=1600
+  has_args -display cocoa
+  has_args -serial stdio
+}
+
+@test "QEMU_RES sets the size of the window" {
+  QEMU_RES=1920x1200 run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
+
+  has_args -device virtio-gpu-pci,xres=1920,yres=1200
+}
+
+@test "uefi mode copies the vars from the template when missing" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
+
+  [[ "$(cat "${vars}")" == template ]]
+}
+
+@test "uefi mode keeps vars that exist and never changes the firmware" {
+  mkdir -p "${work}/build"
+  printf 'saved' >"${vars}"
+
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
+
+  [[ "$(cat "${vars}")" == saved ]]
+  [[ "$(cat "${firmware}")" == code ]]
+}
+
+@test "direct mode boots the kernel with the command line from the file" {
+  run scripts/qemu.sh direct "${disk}" --kernel "${work}/bzImage" \
+    --initrd "${work}/initramfs.cpio" --cmdline-file "${work}/cmdline"
+
+  [[ "${status}" -eq 0 ]]
+  has_args -kernel "${work}/bzImage"
+  has_args -initrd "${work}/initramfs.cpio"
+  [[ "$(arg_after -append)" == "console=ttyS0 solibre.edition=dev" ]]
+  has_args -display cocoa
+  has_args -serial stdio
+  lacks pflash
+}
+
+@test "direct mode adds the append words after the command line" {
+  run scripts/qemu.sh direct "${disk}" --kernel "${work}/bzImage" \
+    --initrd "${work}/initramfs.cpio" --cmdline-file "${work}/cmdline" \
+    --append poweroff
+
+  [[ "$(arg_after -append)" == "console=ttyS0 solibre.edition=dev poweroff" ]]
+}
+
+@test "serial runs headless with the serial port in a file" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}" \
+    --serial "${work}/serial.log"
+
+  has_args -display none
+  has_args -serial "file:${work}/serial.log"
+  has_args -monitor none
+  lacks cocoa
+}
+
+@test "make run boots the disk with vars under build" {
+  run make -n run
+
+  [[ "${output}" == *"scripts/qemu.sh uefi build/solibre.img --vars build/edk2-vars.fd"* ]]
+}
+
+@test "make run-direct boots the built kernel and initramfs" {
+  run make -n run-direct
+  # Join the recipe's continuation lines.
+  output="$(printf '%s' "${output}" | tr -d '\\\n\t')"
+
+  [[ "${output}" == *"scripts/qemu.sh direct build/solibre.img --kernel build/bzImage --initrd build/initramfs.cpio --cmdline-file config/boot.cmdline"* ]]
+}

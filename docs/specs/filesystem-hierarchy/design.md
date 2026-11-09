@@ -508,8 +508,12 @@ not chosen:
     `_print-init-flags` target) and a `paths.h` generated into a temporary
     directory.
   - The architecture rules below, and the bats tests for `qemu.sh firmware`
-    (R35, with a fake `brew` on `PATH`) and the smoke test's artifact check
-    (R37, through `BUILD_DIR`).
+    (R35, with a fake `brew` on `PATH`), the smoke test's artifact check
+    (R37, through `BUILD_DIR`), and `qemu.sh uefi` and `direct` without
+    `--serial` (R33, R34). Those use a fake `qemu-system-x86_64` that
+    records its argv, and check the read-only code pflash, the vars under
+    `build/`, the machine settings, virtio-gpu at `QEMU_RES`, cocoa,
+    `-serial stdio` and the `-append` line.
 - **Audit (`scripts/audit`):** `make build` (R5, R13). Then
   `tests/build/*.bats` in the container with the volumes mounted: R14
   through `fsck.erofs --extract` and `dump.erofs`, R15 through `cpio -tv`,
@@ -564,8 +568,8 @@ not chosen:
 | R30 | Init core (`mounttab`), Programs (edition-init steps) |
 | R31 | Init edges (`files`), Programs (edition-init steps), Gates and tests (step tests) |
 | R32 | Init core (`cmdline`), Init edges (`pid1`), Programs, Gates and tests (step tests) |
-| R33 | Host runner (`qemu.sh`) |
-| R34 | Host runner (`qemu.sh`), Boot command line |
+| R33 | Host runner (`qemu.sh`), Gates and tests (bats) |
+| R34 | Host runner (`qemu.sh`), Boot command line, Gates and tests (bats) |
 | R35 | Host runner (`qemu.sh firmware`), Smoke test |
 | R36 | Smoke test |
 | R37 | Smoke test |
@@ -622,3 +626,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Init edges, Testing | `sys/` gains `pid1_sleep_ms`, the wait between R24's scans, and the step tests' fake returns at once. | architecture-reviewer 1 (design-3): the retry needed a sleep the `nm -u` rule forbids in `steps/`, and the not-found test would have waited 10 s. |
 | 2026-11-09 | Init edges, Testing | `rootfs_delete_below` holds the folder walk, and `rootfs_delete_initramfs` calls it on the root. | builder (rebuild): the walk could not be tested natively on `/`, and its depth limit and failure paths needed a test. |
 | 2026-11-09 | Host runner | `qemu.sh` exits 2 with a usage line for an unknown mode or a missing `direct` file. | architecture-reviewer 8 (spike-1): those cases gave confusing QEMU errors. |
+| 2026-11-09 | Testing, Gates and tests, Traceability | Bats tests check the argv of `qemu.sh uefi` and `direct` with a fake QEMU. | spec-reviewer 6 (spike-1): the R33 and R34 window paths had no test. |

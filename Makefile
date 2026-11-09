@@ -18,27 +18,26 @@ DOCKER    := docker run --rm -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ
 DOCKER_RW := docker run --rm -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,) $(OBJ_VOLUME) $(IMAGE)
 DOCKER_IT := docker run --rm -it -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
 
-# QEMU runs natively on the host. Kernel messages go to both the serial port
-# (this terminal) and the framebuffer console (the window); the last console=
-# is /dev/console, which is where init writes.
-QEMU := qemu-system-x86_64 -machine q35 -cpu max -smp 2 -m 2G -no-reboot \
-        -kernel build/bzImage -initrd build/initramfs.cpio
-QEMU_APPEND := console=ttyS0 console=tty0 fbcon=font:TER16x32
-
-# Guest display size. QEMU's cocoa window maps one guest pixel to one physical
-# pixel, so on a 2x Retina screen 2560x1600 opens a 1280x800-point window.
-# Override per machine, e.g. `make run QEMU_RES=1920x1200`.
+# QEMU runs natively on the host, started by scripts/qemu.sh. The guest
+# display size is QEMU's cocoa window, which maps one guest pixel to one
+# physical pixel, so on a 2x Retina screen 2560x1600 opens a 1280x800-point
+# window. Override per machine, e.g. `make run QEMU_RES=1920x1200`.
 QEMU_RES ?= 2560x1600
-QEMU_GPU := -vga none -device virtio-gpu-pci,xres=$(word 1,$(subst x, ,$(QEMU_RES))),yres=$(word 2,$(subst x, ,$(QEMU_RES)))
+export QEMU_RES
 
-.PHONY: run all build check vendor smoke-test docker-image docker-build shell
+.PHONY: run run-direct all build check vendor smoke-test docker-image docker-build shell
 .PHONY: clean distclean _vendor _compile _paths _test FORCE
 .PHONY: _print-init-flags _step-imports _c-tests
 
-# Build in Docker, then boot in a native QEMU window.
+# Build in Docker, then boot the disk image under UEFI in a native QEMU window.
 run: build
-	$(QEMU) -append "$(QEMU_APPEND)" -serial stdio \
-		$(QEMU_GPU) -display cocoa
+	scripts/qemu.sh uefi build/solibre.img --vars build/edk2-vars.fd
+
+# Boot the kernel and initramfs directly, skipping the firmware and the boot
+# loader, for kernel work.
+run-direct: build
+	scripts/qemu.sh direct build/solibre.img --kernel build/bzImage \
+		--initrd build/initramfs.cpio --cmdline-file config/boot.cmdline
 
 # Everything `make run` boots.
 all: build

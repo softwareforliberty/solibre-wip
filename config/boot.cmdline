@@ -1,0 +1,1 @@
+console=ttyS0 console=tty0 fbcon=font:TER16x32 solibre.edition=dev

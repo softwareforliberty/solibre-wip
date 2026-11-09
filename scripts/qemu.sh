@@ -11,11 +11,14 @@
 #
 # `firmware` prints the UEFI firmware file, or the one-line error and exit
 # status 1. A wrong mode or a `direct` boot without its three files prints the
-# usage and exits 2.
+# usage and exits 2. The other modes `exec` QEMU, with a window and the serial
+# port on the terminal, or headless with the serial port in a file when
+# --serial is given.
 
 set -euo pipefail
 
 readonly FIRMWARE_FILE="share/qemu/edk2-x86_64-code.fd"
+readonly VARS_TEMPLATE="share/qemu/edk2-i386-vars.fd"
 readonly USAGE="usage: qemu.sh firmware | qemu.sh uefi|direct <disk> \
 [--vars <file>] [--serial <file>] [--kernel <file> --initrd <file> \
 --cmdline-file <file> [--append <words>]]"
@@ -54,37 +57,109 @@ firmware() {
   printf '%s\n' "${path}"
 }
 
+#######################################
+# Print the QEMU arguments the UEFI boot adds: the read-only firmware code
+# and the writable variable store, which is copied from the firmware's
+# template when it is missing.
+# Arguments:
+#   Path of the variable store.
+#######################################
+uefi_args() {
+  local vars="$1" code
+  code="$(firmware)" || exit 1
+  if [[ ! -f "${vars}" ]]; then
+    mkdir -p -- "$(dirname -- "${vars}")"
+    cp -- "$(qemu_prefix)/${VARS_TEMPLATE}" "${vars}"
+  fi
+  printf '%s\n' \
+    -drive "if=pflash,format=raw,unit=0,readonly=on,file=${code}" \
+    -drive "if=pflash,format=raw,unit=1,file=${vars}"
+}
+
+#######################################
+# Print the QEMU arguments the direct boot adds: the kernel, the initramfs
+# and the command line from its file, without the newline, then the extra
+# words if there are any.
+# Arguments:
+#   Kernel, initramfs, command line file and extra words.
+#######################################
+direct_args() {
+  local cmdline
+  cmdline="$(tr -d '\n' <"$3")"
+  printf '%s\n' -kernel "$1" -initrd "$2" \
+    -append "${cmdline}${4:+ $4}"
+}
+
+#######################################
+# Print the QEMU arguments for the display and the serial port: a window with
+# serial on the terminal, or headless with serial in the given file.
+# Globals:
+#   QEMU_RES
+# Arguments:
+#   Path of the serial file, or empty for a window.
+#######################################
+console_args() {
+  local resolution="${QEMU_RES:-2560x1600}"
+  if [[ -n "$1" ]]; then
+    printf '%s\n' -display none -serial "file:$1" -monitor none
+  else
+    printf '%s\n' -vga none \
+      -device "virtio-gpu-pci,xres=${resolution%x*},yres=${resolution#*x}" \
+      -display cocoa -serial stdio
+  fi
+}
+
+#######################################
+# Exec QEMU for a boot mode.
+# Arguments:
+#   The mode, the disk, then the options.
+#######################################
+boot() {
+  local mode="$1" disk="$2" vars="" serial="" kernel="" initrd=""
+  local cmdline_file="" append=""
+  shift 2
+  while (($# > 0)); do
+    (($# >= 2)) || usage
+    case "$1" in
+      --vars) vars="$2" ;;
+      --serial) serial="$2" ;;
+      --kernel) kernel="$2" ;;
+      --initrd) initrd="$2" ;;
+      --cmdline-file) cmdline_file="$2" ;;
+      --append) append="$2" ;;
+      *) usage ;;
+    esac
+    shift 2
+  done
+
+  local extra
+  local -a args=(
+    -machine q35 -cpu max -smp 2 -m 2G -no-reboot
+    -drive "file=${disk},if=none,id=disk,format=raw"
+    -device "virtio-blk-pci,drive=disk"
+  )
+  if [[ "${mode}" == uefi ]]; then
+    [[ -n "${vars}" ]] || usage
+    extra="$(uefi_args "${vars}")" || exit 1
+  else
+    [[ -n "${kernel}" && -n "${initrd}" && -n "${cmdline_file}" ]] \
+      || usage
+    extra="$(direct_args "${kernel}" "${initrd}" "${cmdline_file}" \
+      "${append}")"
+  fi
+  mapfile -t -O "${#args[@]}" args <<<"${extra}"
+  mapfile -t -O "${#args[@]}" args < <(console_args "${serial}")
+  exec qemu-system-x86_64 "${args[@]}"
+}
+
 main() {
-  local mode="${1:-}"
-  case "${mode}" in
-    firmware)
-      firmware
-      ;;
+  case "${1:-}" in
+    firmware) firmware ;;
     uefi | direct)
       (($# >= 2)) || usage
-      shift 2
-      local kernel="" initrd="" cmdline_file=""
-      while (($# > 0)); do
-        (($# >= 2)) || usage
-        case "$1" in
-          --kernel) kernel="$2" ;;
-          --initrd) initrd="$2" ;;
-          --cmdline-file) cmdline_file="$2" ;;
-          --vars | --serial | --append) ;;
-          *) usage ;;
-        esac
-        shift 2
-      done
-      if [[ "${mode}" == direct ]]; then
-        [[ -n "${kernel}" && -n "${initrd}" && -n "${cmdline_file}" ]] \
-          || usage
-      else
-        firmware >/dev/null
-      fi
+      boot "$@"
       ;;
-    *)
-      usage
-      ;;
+    *) usage ;;
   esac
 }
 
