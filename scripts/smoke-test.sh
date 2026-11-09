@@ -43,6 +43,14 @@ readonly UEFI_CHECKS=(
   "edition is read-only|init: write to /system/current refused: Read-only file system"
   "banner|init: booted Solibre dev on Linux"
 )
+# The mounts the edition init prints, in the order of the mount table.
+readonly UEFI_MOUNTS="init: mount / btrfs rw
+init: mount /virtual/devices devtmpfs rw
+init: mount /virtual/processes proc rw
+init: mount /virtual/kernel sysfs rw
+init: mount /virtual/runtime tmpfs rw
+init: mount /system/current erofs ro
+init: mount /system/boot vfat ro"
 readonly DIRECT_STOP='init: error:|Kernel panic'
 readonly DIRECT_CHECKS=(
   "no boot loader entry|init: boot loader entry: none"
@@ -184,6 +192,27 @@ run_checks() {
   fi
 }
 
+#######################################
+# Check that the mount lines of a boot are exactly UEFI_MOUNTS, so a stray
+# mount, such as efivarfs left mounted, is caught.
+# Globals:
+#   UEFI_MOUNTS
+#   failed
+# Arguments:
+#   The log, which run_checks has already turned into <log>.text.
+#######################################
+check_mount_table() {
+  local actual
+  actual="$(grep '^init: mount ' "$1.text" || true)"
+  if [[ "${actual}" == "${UEFI_MOUNTS}" ]]; then
+    echo "  PASS  mount table"
+  else
+    printf '  FAIL  mount table  (expected exactly: %s)\n' \
+      "$(tr '\n' ';' <<<"${UEFI_MOUNTS}")"
+    failed=1
+  fi
+}
+
 main() {
   require_artifacts
   "${QEMU_SH}" firmware >/dev/null || exit 1
@@ -196,6 +225,7 @@ main() {
   boot "${scratch}/uefi.log" "${UEFI_STOP}" uefi "${scratch}/disk.img" \
     --vars "${scratch}/vars.fd"
   run_checks "${scratch}/uefi.log" "${UEFI_CHECKS[@]}"
+  check_mount_table "${scratch}/uefi.log"
 
   echo "=== smoke test: direct boot ==="
   boot "${scratch}/direct.log" "${DIRECT_STOP}" direct "${scratch}/disk.img" \

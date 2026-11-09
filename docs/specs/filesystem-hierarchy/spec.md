@@ -568,6 +568,8 @@ The existing targets keep their behaviour, except as listed here.
      `init: mount /virtual/runtime tmpfs rw`,
      `init: mount /system/current erofs ro` and
      `init: mount /system/boot vfat ro`;
+   - the `init: mount ` lines are exactly the seven above, in that order, so
+     a stray mount is caught;
    - `init: write to /system/current refused: Read-only file system`;
    - `init: booted Solibre dev on Linux`;
    - no line contains `init: error:`.
@@ -695,3 +697,4 @@ None.
 | 2026-11-09 | R25 | Says the main partition's mount point in messages is `/`. | spec-reviewer 3 and bug-reviewer 6 (spike-1): the spike printed the staging `/volumes`. |
 | 2026-11-09 | Scope | Lists verifying the edition image as out of scope, with Secure Boot. | security-reviewer 3 (spike-1): the gap wasn't recorded. |
 | 2026-11-09 | R25 | Makes the main partition's `/` its own sentence, with an example. | spec-reviewer 4 (spec-5): it read as following from the R28 exception. |
+| 2026-11-09 | R36 | The UEFI boot's `init: mount ` lines must be exactly the seven listed, in table order. | test-reviewer 4 (rebuild-1): no check would catch an extra mount, such as efivarfs left mounted. |

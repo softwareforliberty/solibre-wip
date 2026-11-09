@@ -140,6 +140,28 @@ LOG
   [[ "${output}" == *"  FAIL  "* ]]
 }
 
+@test "a mount besides the seven fails the boot" {
+  sed -i.bak 's|^init: mount /system/boot vfat ro|&\
+init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
+    "${fake}/uefi.log"
+
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  mount table"* ]]
+}
+
+@test "the mounts out of table order fail the boot" {
+  grep -v 'mount /virtual/runtime' "${fake}/uefi.log" >"${fake}/uefi.new"
+  printf 'init: mount /virtual/runtime tmpfs rw\n' >>"${fake}/uefi.new"
+  mv "${fake}/uefi.new" "${fake}/uefi.log"
+
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  mount table"* ]]
+}
+
 @test "an init error line fails the boot" {
   printf 'init: error: cannot mount tmpfs\n' >>"${fake}/uefi.log"
 
