@@ -82,7 +82,9 @@ not chosen:
   library.
 - **Interface:**
   - `tree.py` (core): `RawNode(name, args, props, children, annotated)` and
-    `PathEntry(name, path, formatted)`, both frozen dataclasses.
+    `PathEntry(name, path, c_format)`, both frozen dataclasses.
+    `c_format` is the path with each placeholder written as `%s`, or `None`
+    when it has none, so `tree` alone knows the placeholder syntax.
     `build_entries(nodes: Sequence[RawNode]) -> list[PathEntry]` checks
     nodes in document order, applying each node's checks in the order of
     the error table, and raises `PathsError(path, problem)` at the first
@@ -565,3 +567,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Build environment | `docker/requirements.txt` is bind-mounted into its install step. | resource-leak-reviewer 5 (spike-1): copying it in left it in a layer. |
 | 2026-11-09 | Programs, Testing | The step headers declare each step (`boot_*`, `session_*`) and a `*_run`, instead of exporting a table, so the step tests call one step at a time. The `nm -u` rule also accepts the steps' own functions. | spiker (fix round): the table was `static`, so a test could not reach one step. |
 | 2026-11-09 | Programs, Boundary rules | `main` calls `boot_run` or `session_run`, `struct session` and the `session_<name>` steps are named, and the `nm -u` rule lists `steps/` functions as allowed. | architecture-reviewer 1 (design-4): the rule and the edition init's interface were only in the change log. |
+| 2026-11-09 | Paths generator | `PathEntry` carries `c_format`, so `render` doesn't parse placeholders. | architecture-reviewer 7 (spike-1): the placeholder syntax lived in two modules. |

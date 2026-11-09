@@ -489,16 +489,22 @@ or `file "<segment>" id="<id>"`. Top-level nodes are entries of `/`. A
 
 Each error message is `<input>: <path>: <problem>`. `<path>` is the path
 of the offending node, or of its parent when the node has no usable
-segment. The exception is invalid KDL, which prints `<input>: ` followed by
-the parser's message.
+segment. A node has a usable segment when it's a `dir` or `file` node
+whose first argument is a string. Its path is then its parent's path
+joined with that string, even when the node is malformed in another way.
+A type annotation on the node or on its first argument doesn't stop it
+having a usable segment, so a top-level `(t)dir "apps"` reports `/apps`.
+The exception is invalid KDL, which prints `<input>: ` followed by
+the parser's message. The generator reports only the first offending node
+in document order, and for that node the first row of the table it breaks.
 
 | Problem | Printed problem |
 | --- | --- |
-| Not a `dir` or `file` node, a missing or extra argument or property, or a `file` node with children | `malformed node` |
+| Not a `dir` or `file` node, a missing or extra argument, a property other than `id`, a type annotation on the node or any of its values, or a `file` node with children | `malformed node` |
 | No `id` | `missing id` |
 | An id that breaks the id rule | `invalid id '<id>'` |
 | An id that's already used | `duplicate id '<id>'` |
-| Two siblings with the same segment | `declared twice` |
+| A segment already used by an earlier sibling | `declared twice` |
 | A segment that breaks the naming rule | `name breaks the naming rule` |
 | A placeholder that isn't in the set | `unknown placeholder '<placeholder>'` |
 | A top-level legacy directory | `legacy directory not allowed` |
@@ -665,3 +671,8 @@ None.
 | 2026-11-09 | R20 | Adds the disk-assembly script and the disk layout's partition names, sizes and type GUIDs to the inputs of `build/solibre.img`. | architecture-reviewer 1 (design-1): editing the layout left a stale image in place. |
 | 2026-11-09 | R20 | Replaces "the disk-assembly script" with the commands that build the UKI and assemble the image, counts the whole layout in Disk image, and adds the x86_64 UKI stub to the inputs. | spec-reviewer 1, 2 and 3 (spec-4), architecture-reviewer 1 (design-2): the script was undefined, the list left out starts and filesystems, and a changed stub left a stale UKI on the disk. |
 | 2026-11-09 | R9 | Says the regex's first and last `/` belong to the pattern. | bug-reviewer 1 (spike-1): read as delimiters, the pattern matched comments and `/opt/systemd-boot-x64`. |
+| 2026-11-09 | R7 | Defines a usable segment, says a node's path is used whenever it has one, and makes a type annotation `malformed node`. | spec-reviewer 2 and bug-reviewer 2 (spike-1): builds reported the parent's path for nodes that had their own. |
+| 2026-11-09 | R7 | The generator reports the first offending node in document order, and the first table row it breaks. | spec-reviewer 2 (spec-5): a node can break several rules, and the message to print wasn't fixed. |
+| 2026-11-09 | R7 | `malformed node` covers a property other than `id`, not a missing one, so a node without `id` prints `missing id`. | spec-reviewer 1 (spec-6): row 1 shadowed row 2 under the first-row rule. |
+| 2026-11-09 | R7 | `declared twice` is reported on the later of two siblings with the same segment. | spec-reviewer 2 (spec-6): the row didn't say which sibling is the offending node. |
+| 2026-11-09 | R7 | A type annotation on a node or its first argument doesn't stop it having a usable segment. | spec-reviewer 7 (spike-2): it wasn't clear whether `(t)dir "apps"` reports `/` or `/apps`. |
