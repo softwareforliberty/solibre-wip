@@ -82,3 +82,9 @@ readonly PYTHON=/opt/solibre-python/bin/python
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == "kcov 43" ]]
 }
+
+@test "mull-runner runs" {
+  run mull-runner --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"0.37.0"* ]]
+}

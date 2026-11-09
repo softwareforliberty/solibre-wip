@@ -337,6 +337,9 @@ not chosen:
     library, pytest, ruff and mypy. The list is 32 KB,
     since every tool ships a wheel per platform, so it doesn't fit in the
     Dockerfile. `.dockerignore` lets that one file into the build context.
+  - `kcov` v43 built from its checksummed release tarball; `clang-18`,
+    `libclang-rt-18-dev`, and Mull 0.37.0's two checksummed `.deb`s, which
+    provide `mull-runner` (test-scaffolding R21).
 
 ### Host runner: the Makefile's host section and `scripts/qemu.sh`
 

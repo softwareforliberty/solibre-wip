@@ -140,6 +140,38 @@ apt-get install -y --no-install-recommends \
 rm -rf /var/lib/apt/lists/*
 EOT
 
+# Mull publishes a core .deb and a plugin .deb per architecture, checked against
+# their release checksums. It is a plugin for Clang 18, which needs the
+# sanitizer runtimes the tests link.
+# hadolint ignore=DL3008
+RUN <<EOT
+set -eu
+apt-get update
+apt-get install -y --no-install-recommends \
+    clang-18=1:18.1.3-1ubuntu1 \
+    libclang-rt-18-dev=1:18.1.3-1ubuntu1
+if [ "$(dpkg --print-architecture)" = amd64 ]; then
+    arch=amd64
+    mu=dab4e04a1342cb4fdc034bf80d9282a458d31a82d8ba01494cb1f6de9d6d102b
+    base=d8c804720ca494d03d5b25dce4cb898a26089c9745831df161c140739a74d856
+else
+    arch=aarch64
+    mu=00df5acbb1e1fe303d67282338177930927f74162f60c93cb9da9732cee85923
+    base=1251108b619a39c5724b6c5c7efdea58ed42588f0ce983b6fc8f6687968db84e
+fi
+rel=https://github.com/mull-project/mull/releases/download/0.37.0
+plugin="Mull-18-0.37.0-LLVM-18.1.3-ubuntu-${arch}-24.04.deb"
+core="Mull-0.37.0-ubuntu-${arch}-24.04.deb"
+curl -fsSLo "/tmp/${plugin}" "${rel}/${plugin}"
+curl -fsSLo "/tmp/${core}" "${rel}/${core}"
+sha256sum -c - <<SUM
+${mu}  /tmp/${plugin}
+${base}  /tmp/${core}
+SUM
+apt-get install -y --no-install-recommends "/tmp/${core}" "/tmp/${plugin}"
+rm -rf /var/lib/apt/lists/* "/tmp/${plugin}" "/tmp/${core}"
+EOT
+
 # Opengrep publishes release binaries but no images, so it is downloaded for
 # this architecture and checked against its release checksum.
 RUN <<EOT
