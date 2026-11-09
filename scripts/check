@@ -18,7 +18,7 @@
 set -euo pipefail
 
 readonly IMAGE="myfoss-os-dev"
-readonly C_FLAGS=(-std=c99 -Wall -Wextra -Wvla -Werror -fanalyzer)
+readonly C_FLAGS=(-Wall -Wextra -Wvla -Werror -fanalyzer)
 readonly VENV="/opt/solibre-python/bin"
 
 # The init core may include only these C standard headers and its own
@@ -73,14 +73,33 @@ make_warnings() {
   fi
 }
 
+# Shell for the build image: generates paths.h into a temporary directory and
+# sets flags to the init's preprocessor flags from the Makefile, so the C
+# checks see the headers and macros the build does.
+# shellcheck disable=SC2016 # The container's shell expands these.
+readonly INIT_FLAGS='set -eu
+  obj="$(mktemp -d)" \
+  && make -s _paths OBJ="${obj}" >&2 \
+  && flags="$(make -s _print-init-flags OBJ="${obj}")"'
+
 # Compiles each C file with every warning as an error, under GCC's static
 # analyzer.
 c_compile() {
-  local file
-  for file in "$@"; do
-    dev x86_64-linux-gnu-gcc "${C_FLAGS[@]}" -c -o /dev/null "${file}" \
-      || return 1
-  done
+  (($# > 0)) || return 0
+  # shellcheck disable=SC2016 # The container's shell expands these.
+  dev sh -c "${INIT_FLAGS}"'
+    for file; do
+      eval "x86_64-linux-gnu-gcc ${0} ${flags} -c -o /dev/null \"${file}\""
+    done' "-std=c99 ${C_FLAGS[*]}" "$@"
+}
+
+# Runs cppcheck over the C files with the same flags.
+c_static_analysis() {
+  (($# > 0)) || return 0
+  # shellcheck disable=SC2016 # The container's shell expands these.
+  dev sh -c "${INIT_FLAGS}"'
+    eval "cppcheck --std=c99 --quiet --enable=warning,portability,unusedFunction \
+      --inline-suppr --error-exitcode=1 ${flags} \"\$@\""' sh "$@"
 }
 
 # R2: fails when a directory directly under src/ isn't named by a bundle id,
@@ -152,9 +171,7 @@ main() {
   check 'make lint' dev checkmake Makefile
   check 'make warnings' make_warnings
   check 'c compile' c_compile "${c_files[@]}"
-  check 'c static analysis' dev cppcheck --std=c99 --quiet \
-    --enable=warning,portability,unusedFunction --inline-suppr \
-    --error-exitcode=1 "${c_files[@]}"
+  check 'c static analysis' c_static_analysis "${c_files[@]}"
   check 'c risky functions' dev flawfinder --minlevel=3 --error-level=3 \
     --quiet --dataonly "${c_files[@]}"
   check 'yaml lint' dev yamllint --strict "${yaml_files[@]}"
@@ -175,6 +192,8 @@ main() {
   check 'r9 makefile paths' forbid_lines "${R9_REGEX}" "${make_files[@]}"
   check 'r12 recipe privileges' forbid_recipe_lines "${R12_REGEX}"
   check 'secrets' dev gitleaks dir --redact --no-banner .
+  # shellcheck disable=SC2016 # The container's shell expands mktemp.
+  check 'step imports' dev sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'tests' dev sh -c 'make _test TESTDIR="$(mktemp -d)"'
   # bats fails when it finds no tests, so this runs from the first one on.

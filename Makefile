@@ -33,6 +33,7 @@ QEMU_GPU := -vga none -device virtio-gpu-pci,xres=$(word 1,$(subst x, ,$(QEMU_RE
 
 .PHONY: run all build check vendor smoke-test docker-image docker-build shell
 .PHONY: clean distclean _vendor _compile _paths _test FORCE
+.PHONY: _print-init-flags _step-imports
 
 # Build in Docker, then boot in a native QEMU window.
 run: build
@@ -108,12 +109,32 @@ PATHGEN_SRC := $(wildcard tools/pathgen/*.py)
 TESTDIR     ?= /tmp/solibre-test
 export COVERAGE_FILE = $(TESTDIR)/coverage
 
-# The init core is portable C with no I/O, so each module is tested natively
-# under the sanitizers: one binary per module, from test_<module>.c and
-# core/<module>.c alone.
+# Build-wide constants. They reach the init's C as -D macros and the build
+# scripts as arguments, so nothing else spells them.
+INIT_SRC_DIR  := src/org.solibre.init
+INIT_BUNDLE   := $(notdir $(INIT_SRC_DIR))
+INIT_COMMAND  := init
+MAIN_PARTNAME := solibre-main
+BOOT_PARTNAME := solibre-boot
+
+# What compiling the init needs besides its warnings: the generated header
+# and the build-wide constants.
+INIT_CPPFLAGS := -D_DEFAULT_SOURCE -I$(OBJ)/include \
+                 -DSOLIBRE_INIT_BUNDLE='"$(INIT_BUNDLE)"' \
+                 -DSOLIBRE_INIT_COMMAND='"$(INIT_COMMAND)"' \
+                 -DSOLIBRE_MAIN_PARTNAME='"$(MAIN_PARTNAME)"' \
+                 -DSOLIBRE_BOOT_PARTNAME='"$(BOOT_PARTNAME)"'
+
+# The init's C tests are built natively under the sanitizers. The core is
+# portable C with no I/O, so each module has its own binary, from
+# test_<module>.c and core/<module>.c alone. The steps are tested against
+# fake sys/ edges, one binary per test file.
 INIT_TESTS     := tests/org.solibre.init
 CORE_TESTS     := $(patsubst $(INIT_TESTS)/test_%.c,%,$(wildcard $(INIT_TESTS)/test_*.c))
 CORE_TEST_BINS := $(addprefix $(TESTDIR)/test_,$(CORE_TESTS))
+STEP_TESTS     := $(patsubst $(INIT_TESTS)/steps/test_%.c,%,$(wildcard $(INIT_TESTS)/steps/test_*.c))
+STEP_TEST_BINS := $(addprefix $(TESTDIR)/steps/test_,$(STEP_TESTS))
+INIT_HEADERS   := $(wildcard $(INIT_SRC_DIR)/*/*.h $(INIT_TESTS)/*.h $(INIT_TESTS)/*/*.h)
 TEST_CFLAGS    := -std=c99 -Wall -Wextra -Werror -g \
                   -fsanitize=address,undefined -fno-sanitize-recover=undefined
 
@@ -136,15 +157,40 @@ $(PATHS_H) $(PATHS_MK) &: config/paths.kdl $(PATHGEN_SRC)
 # ── Tests ──────────────────────────────────────────────────────────────────
 # The init's C tests, then the generator's under coverage. There is no public
 # `make test`.
-$(TESTDIR)/test_%: $(INIT_TESTS)/test_%.c src/org.solibre.init/core/%.c $(INIT_TESTS)/check.h
-	mkdir -p $(TESTDIR)
+$(TESTDIR)/test_%: $(INIT_TESTS)/test_%.c $(INIT_SRC_DIR)/core/%.c $(INIT_HEADERS)
+	mkdir -p $(dir $@)
 	gcc $(TEST_CFLAGS) -o $@ $(filter %.c,$^)
 
-_test: $(CORE_TEST_BINS)
-	for t in $(CORE_TEST_BINS); do $$t || exit 1; done
+$(TESTDIR)/steps/test_%: $(INIT_TESTS)/steps/test_%.c $(wildcard $(INIT_TESTS)/fakes/*.c $(INIT_SRC_DIR)/steps/*.c $(INIT_SRC_DIR)/core/*.c) $(INIT_HEADERS) $(PATHS_H)
+	mkdir -p $(dir $@)
+	gcc $(TEST_CFLAGS) $(INIT_CPPFLAGS) -o $@ $(filter %.c,$^)
+
+_test: $(CORE_TEST_BINS) $(STEP_TEST_BINS)
+	for t in $(CORE_TEST_BINS) $(STEP_TEST_BINS); do $$t || exit 1; done
 	mkdir -p $(TESTDIR)
 	$(PYBIN)/coverage run -m pytest -p no:cacheprovider tests/pathgen
 	$(PYBIN)/coverage report
+
+# The compile flags the gate's C checks share with the build.
+_print-init-flags:
+	$(info $(INIT_CPPFLAGS))
+	@:
+
+# The steps may call only steps/, sys/ and core functions and these libc
+# ones. The names carry the underscores and _chk suffix the fortified
+# builds give them.
+STEP_LIBC := ^_*(snprintf|strerror|strlen|strchr|strcmp|memcpy|memset)(_chk)?$$|^__stack_chk_fail$$
+INIT_OBJS := $(patsubst $(INIT_SRC_DIR)/%.c,$(TESTDIR)/obj/%.o,$(wildcard $(INIT_SRC_DIR)/*/*.c))
+STEP_OBJS := $(filter $(TESTDIR)/obj/steps/%,$(INIT_OBJS))
+LIB_OBJS  := $(filter-out $(STEP_OBJS),$(INIT_OBJS))
+
+$(TESTDIR)/obj/%.o: $(INIT_SRC_DIR)/%.c $(INIT_HEADERS) $(PATHS_H)
+	mkdir -p $(dir $@)
+	$(CC) -std=c99 -Wall -Wextra -Wvla -O2 $(INIT_CPPFLAGS) -c -o $@ $<
+
+_step-imports: $(INIT_OBJS)
+	scripts/check-step-imports.sh $(CROSS_COMPILE)nm '$(STEP_LIBC)' \
+		$(STEP_OBJS) -- $(LIB_OBJS)
 
 # ── Kernel ─────────────────────────────────────────────────────────────────
 # Upstream defconfig plus our fragment; editing the fragment regenerates it.

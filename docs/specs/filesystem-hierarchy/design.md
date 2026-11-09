@@ -175,9 +175,16 @@ not chosen:
     then calls `pid1_finish`. `pid1_finish(const struct pid1 *)` syncs and
     powers off when `poweroff` is set, and otherwise idles in `pause()`.
     Both are `noreturn`. This is the boot failure, defined in one place.
+    `pid1_exec(const char *path, char *const argv[])` returns the negative
+    errno when the exec fails (R28), and `pid1_uname(struct utsname *)`
+    returns 0 or a negative errno (R32), so the steps make no system call
+    themselves.
   - `files.h`: `files_read(const char *path, char *buf, size_t size)`
     reads a small file, and `files_names(const char *path, char *pool, size_t pool_size, const char **names, size_t cap, size_t *n)`
-    lists a directory into a fixed pool.
+    lists a directory into a fixed pool. `files_exists(const char *path)`
+    returns 0 or a negative errno. `files_probe_create(const char *dir, const char *name)`
+    returns 0 when it created the file, which it then removes, or the
+    create's negative errno (R31).
   - `blockdev.h`: `blockdev_scan(struct part *v, size_t cap, size_t *n)`
     reads each `class/block/*/uevent` under sysfs with `files_read` and
     parses it with `partitions_parse_uevent`.
@@ -223,6 +230,9 @@ not chosen:
     the staging prefix. `steps/edition-init-steps.h` declares
     `struct session`, which holds the `struct pid1` and the edition id, each
     step as a `void session_<name>(struct session *)`, and `session_run`.
+  - `steps/edition-id.h`: `edition_id_read(const struct pid1 *, char *id, size_t size)`
+    reads the kernel command line and fails with the R22 texts. Both
+    programs call it.
 
 ### Kernel configuration: `config/kernel.config` and `scripts/check-kconfig.sh`
 
@@ -351,7 +361,8 @@ not chosen:
   [boundary rules](#boundary-rules).
 - **Interface:** `tests/pathgen/` holds pytest tests, and
   `tests/org.solibre.init/` holds C unit tests with a minimal `check.h`
-  harness, one binary per core module. Shell tests are `tests/scripts/*.bats`,
+  harness, one binary per core module and one per program's steps, with
+  the fake edges in `tests/org.solibre.init/fakes/`. Shell tests are `tests/scripts/*.bats`,
   and build-output tests are `tests/build/*.bats`. The gate runs every
   `.bats` file except those under `tests/build/`.
 
@@ -472,6 +483,10 @@ not chosen:
   - The C core unit tests, built with the container's native gcc and
     `-fsanitize=address,undefined`, so they also prove the core is
     portable C. They write under a temporary directory.
+  - The step tests, built the same way: each program's `steps/` linked
+    against fake `sys/` edges that return scripted errnos, and a fake
+    `pid1_fail` that records the message and `longjmp`s back to the test.
+    One case per boot-failure text in R21 to R32 asserts the exact message.
   - The gate runs pytest and both kinds of C test in the container through
     the Makefile's internal `_test` target, with its objects under a
     temporary directory. Unattended decision: there is no public
@@ -524,18 +539,18 @@ not chosen:
 | R18 | Build (`mkdisk.sh`) |
 | R19 | Build (`mkdisk.sh`) |
 | R20 | Build (manifest, `mkdisk.sh`, `install-if-changed.sh`) |
-| R21 | Programs (`early-boot.c`), Init edges (`rootfs`) |
-| R22 | Init core (`cmdline`), Programs |
-| R23 | Init core (`efivar`), Init edges (`efi`), Programs |
-| R24 | Init core (`partitions`), Init edges (`blockdev`), Programs |
-| R25 | Init edges (`rootfs`), Programs |
-| R26 | Init edges (`rootfs`), Programs |
-| R27 | Init edges (`rootfs`), Programs |
-| R28 | Init edges (`rootfs`), Programs |
-| R29 | Init core (`listing`), Init edges (`files`), Programs (`edition-init.c`) |
-| R30 | Init core (`mounttab`), Programs (`edition-init.c`) |
-| R31 | Programs (`edition-init.c`) |
-| R32 | Init core (`cmdline`), Init edges (`pid1`), Programs |
+| R21 | Programs (early-boot steps), Init edges (`rootfs`), Gates and tests (step tests) |
+| R22 | Init core (`cmdline`), Programs (`edition-id`), Gates and tests (step tests) |
+| R23 | Init core (`efivar`), Init edges (`efi`), Programs, Gates and tests (step tests) |
+| R24 | Init core (`partitions`), Init edges (`blockdev`), Programs, Gates and tests (step tests) |
+| R25 | Init edges (`rootfs`, `files`), Programs, Gates and tests (step tests) |
+| R26 | Init edges (`rootfs`), Programs, Gates and tests (step tests) |
+| R27 | Init edges (`rootfs`), Programs, Gates and tests (step tests) |
+| R28 | Init edges (`rootfs`), Programs, Gates and tests (step tests) |
+| R29 | Init core (`listing`), Init edges (`files`), Programs (edition-init steps) |
+| R30 | Init core (`mounttab`), Programs (edition-init steps) |
+| R31 | Init edges (`files`), Programs (edition-init steps), Gates and tests (step tests) |
+| R32 | Init core (`cmdline`), Init edges (`pid1`), Programs, Gates and tests (step tests) |
 | R33 | Host runner (`qemu.sh`) |
 | R34 | Host runner (`qemu.sh`), Boot command line |
 | R35 | Host runner (`qemu.sh firmware`), Smoke test |
@@ -585,3 +600,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Build | `KMAKE` fixes the kernel's build counter, timestamp, user and host, and the internal section is skipped by the host's Make 3.81. | spike: without it every `make build` produced a new `bzImage` and disk (R20), and Make 3.81 warns on grouped targets. |
 | 2026-11-09 | Build | `paths.h` and `paths.mk` are `.PRECIOUS`. | spec-reviewer 1 (spike-1): `.DELETE_ON_ERROR` deleted `paths.h` when the generator failed (R7). |
 | 2026-11-09 | Testing, Traceability | A bats test checks R7 through `make`. The gate runs pytest and the C tests through `_test`, and there's no public `make test`. | spec-reviewer 1 and 4 (spike-1): R7 was only tested through `python -m pathgen`, and the spike added an undescribed `make test`. |
+| 2026-11-09 | Programs | `steps/edition-id` reads the edition id for both programs. | architecture-reviewer 2 (spike-1): the R22 step was written twice and had drifted. |

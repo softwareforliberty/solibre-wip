@@ -303,8 +303,14 @@ holds whatever rules are already decided for them):
 - **R32:** It prints `init: booted Solibre <edition-id> on Linux <release>
   <machine>`, taking the edition id as R22 describes. If its arguments
   include `poweroff`, it then prints `init: powering off`, syncs and powers
-  off. Otherwise it idles forever. A directory, file or mount table it
-  can't read is the boot failure `cannot read <path>: <strerror>`.
+  off. Otherwise it idles forever. In either stage, a directory, file or
+  mount table init can't read is the boot failure
+  `cannot read <path>: <strerror>`, unless another requirement gives that
+  read a different outcome, as R23 does for the EFI variable. A kernel
+  release it can't get is `cannot read the kernel version: <strerror>`. A
+  path longer than init supports is the boot failure
+  `path too long: <name>`, where `<name>` is the entry or segment being
+  appended to a base path.
 
 ### Running and testing
 
@@ -676,3 +682,6 @@ None.
 | 2026-11-09 | R7 | `malformed node` covers a property other than `id`, not a missing one, so a node without `id` prints `missing id`. | spec-reviewer 1 (spec-6): row 1 shadowed row 2 under the first-row rule. |
 | 2026-11-09 | R7 | `declared twice` is reported on the later of two siblings with the same segment. | spec-reviewer 2 (spec-6): the row didn't say which sibling is the offending node. |
 | 2026-11-09 | R7 | A type annotation on a node or its first argument doesn't stop it having a usable segment. | spec-reviewer 7 (spike-2): it wasn't clear whether `(t)dir "apps"` reports `/` or `/apps`. |
+| 2026-11-09 | R32 | `cannot read <path>` covers both stages, and adds `cannot read the kernel version` and `path too long: <name>`. | spec-reviewer 11 (spike-1): the code had boot-failure texts the spec didn't list. |
+| 2026-11-09 | R32 | `cannot read <path>` applies unless another requirement gives the read a different outcome, such as R23's `none`. | spec-reviewer 1 (spec-5): R23 and R32 gave opposite results for an EFI variable whose read fails. |
+| 2026-11-09 | R32 | Rewords `path too long: <name>` in terms of what init supports and the entry or segment being appended. | spec-reviewer 3 (spec-5): the text described init's buffers. |

@@ -1,0 +1,38 @@
+/*
+ * PID 1: what init shares with its steps, and the boot failure, which is
+ * defined here and nowhere else. A thin edge over the console and reboot(2).
+ */
+#ifndef SYS_PID1_H
+#define SYS_PID1_H
+
+#include <stdbool.h>
+
+#include "console.h"
+
+struct pid1 {
+	struct console con;
+	bool poweroff; // the kernel passed the bare word poweroff
+};
+
+/**
+ * pid1_fail() - Report a boot failure and finish.
+ * @p: The process state.
+ * @fmt: printf format of the message. "init: error: " is added.
+ *
+ * Context: Never returns.
+ */
+void pid1_fail(const struct pid1 *p, const char *fmt, ...)
+	__attribute__((format(printf, 2, 3), noreturn));
+
+/**
+ * pid1_finish() - Power off, or idle forever.
+ * @p: The process state.
+ *
+ * Syncs and powers the machine off when @p->poweroff is set, and otherwise
+ * idles. As PID 1, init never exits.
+ *
+ * Context: Never returns.
+ */
+void pid1_finish(const struct pid1 *p) __attribute__((noreturn));
+
+#endif /* SYS_PID1_H */
