@@ -14,6 +14,8 @@
 #include "../check.h"
 #include "scratch.h"
 
+#define NOBODY 65534
+#define TREE_NAME "tree"
 #define NAMES_CAP 8
 #define POOL_BYTES 64
 
@@ -251,24 +253,60 @@ static void removes_a_tree_without_following_its_links(void)
 }
 
 /*
- * Runs fn(arg) in a forked child and returns its exit status, -1 when it
- * didn't exit. The child exits with its own failed checks unless fn exits
- * first; it skips the exit handlers, which would remove the parent's tree.
+ * Makes fd the child's stdout. The analyzer takes the descriptor dup2 returns,
+ * which is stdout itself, for a leak.
  */
-static int run_child(void (*fn)(const char *arg), const char *arg)
+#ifndef __clang__
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wanalyzer-fd-leak"
+#endif
+static int redirect_stdout(int fd)
 {
+	return dup2(fd, STDOUT_FILENO) == STDOUT_FILENO ? 0 : -1;
+}
+#ifndef __clang__
+#pragma GCC diagnostic pop
+#endif
+
+/*
+ * Runs fn(arg) in a forked child and returns its exit status, -1 when it
+ * didn't exit. With out, the child's stdout goes to it, as text. The child
+ * exits with its own failed checks unless fn exits first; it skips the exit
+ * handlers, which would remove the parent's tree.
+ */
+static int run_child(void (*fn)(const char *arg), const char *arg, char *out,
+		     size_t size)
+{
+	int fds[2] = { -1, -1 };
 	int status = 0;
+	ssize_t got = 0;
 	pid_t pid;
 
 	fflush(stdout);
+	if (out && pipe(fds)) {
+		CHECK(false);
+		return -1;
+	}
 	pid = fork();
 	if (!pid) {
 		check_failures = 0;
+		if (out) {
+			if (redirect_stdout(fds[1]))
+				_exit(2);
+			close(fds[0]);
+			close(fds[1]);
+		}
 		fn(arg);
 		fflush(stdout);
 		_exit(check_status());
 	}
 	CHECK(pid > 0);
+	if (out) {
+		close(fds[1]);
+		got = read(fds[0], out, size - 1);
+		close(fds[0]);
+		out[got > 0 ? got : 0] = '\0';
+	}
 	CHECK(waitpid(pid, &status, 0) == pid);
 	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
@@ -286,8 +324,60 @@ static void a_child_that_exits_with_1_removes_its_tree(void)
 	make_folder("exits", tree, sizeof(tree));
 	scratch_path_under(tree, file, sizeof(file), "f");
 	scratch_write_file(file, "");
-	CHECK(run_child(exits_with_status_1, tree) == 1);
+	CHECK(run_child(exits_with_status_1, tree, NULL, 0) == 1);
 	CHECK(!exists(tree));
+}
+
+/*
+ * The child changes into the folder holding the tree, so the tree is named
+ * by a relative path whoever runs the test, and as root drops its rights
+ * first, since root can remove anything.
+ */
+static void exits_0_with_a_locked_file(const char *tree)
+{
+	char holder[300];
+	char *slash;
+
+	snprintf(holder, sizeof(holder), "%s", tree);
+	slash = strrchr(holder, '/');
+	*slash = '\0';
+	CHECK(!chdir(holder));
+	if (!geteuid()) {
+		CHECK(!setgid(NOBODY));
+		CHECK(!setuid(NOBODY));
+	}
+	scratch_track(TREE_NAME);
+	exit(0);
+}
+
+/* Gives the file or folder to the user the cleanup test runs as. */
+static void give_away(const char *path)
+{
+	/* Flawfinder: ignore */
+	CHECK(geteuid() || !chown(path, NOBODY, NOBODY));
+}
+
+static void reports_a_file_it_cannot_remove(void)
+{
+	char holder[300], tree[300], locked[300], file[300], out[600];
+
+	make_folder("holder", holder, sizeof(holder));
+	scratch_path_under(holder, tree, sizeof(tree), TREE_NAME);
+	CHECK(!mkdir(tree, 0755));
+	scratch_path_under(tree, locked, sizeof(locked), "locked");
+	CHECK(!mkdir(locked, 0755));
+	scratch_path_under(locked, file, sizeof(file), "f");
+	scratch_write_file(file, "");
+	CHECK(!chmod(locked, 0500)); /* Flawfinder: ignore */
+	give_away(holder);
+	give_away(tree);
+	give_away(locked);
+	give_away(file);
+
+	CHECK(run_child(exits_0_with_a_locked_file, tree, out, sizeof(out)) ==
+	      1);
+	CHECK_STR(out, "cannot remove tree/locked/f: Permission denied\n");
+	CHECK(!chmod(locked, 0700)); /* Flawfinder: ignore */
 }
 
 int main(int argc, char **argv)
@@ -310,5 +400,6 @@ int main(int argc, char **argv)
 	a_probe_fails_when_the_path_does_not_fit();
 	removes_a_tree_without_following_its_links();
 	a_child_that_exits_with_1_removes_its_tree();
+	reports_a_file_it_cannot_remove();
 	return check_status();
 }
