@@ -495,7 +495,13 @@ static void fails_with_efbig_for_a_file_that_arrives_in_two_chunks(void)
 	/* Holding a read end open means the writer's open never blocks. */
 	hold = open(path, O_RDONLY | O_NONBLOCK);
 	CHECK(hold >= 0);
+	if (hold < 0)
+		return;
 	pid = start_child(writes_in_two_chunks, path, NULL);
+	if (pid < 0) {
+		close(hold);
+		return;
+	}
 	CHECK(files_read(path, buf, sizeof(buf)) == -EFBIG);
 	CHECK(!wait_child(pid));
 	close(hold);

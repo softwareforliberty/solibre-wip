@@ -340,6 +340,10 @@ static void fails_when_a_later_scan_fails(void)
 }
 
 #define DEVICES SOLIBRE_PATH_VIRTUAL_DEVICES
+/*
+ * Folders below the volumes folder, such as /system/current, are written
+ * out in full on purpose: the test pins the layout the built init makes.
+ */
 #define VOLUMES SOLIBRE_PATH_VOLUMES
 #define FOLDER_MODE "0755"
 

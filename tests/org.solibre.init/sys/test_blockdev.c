@@ -19,7 +19,7 @@
 #define FILE_BYTES (PATH_BYTES + 40)
 #define LONG_NAME_BYTES 200
 #define TINY_BYTES 8
-#define NAMES_MAX 64 // as in blockdev.c
+#define NAMES_MAX 64 // as in blockdev.c; the limit case fails if they differ
 #define NAME_BYTES 8
 
 static char root[256];
