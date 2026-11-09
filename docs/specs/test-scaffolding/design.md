@@ -105,9 +105,9 @@ Alternatives considered, each an unattended decision:
   `scripts/`, only `check-lines.sh` contains `losetup` or
   `(applications|components`, and `scripts/check` has no `forbid_`;
   `scripts/check` names neither `kcov` nor `mull`, and `scripts/audit`
-  names `gcc` or `clang` only on `MULL_CC`'s line; and the
-  `BATS_PATHSPEC` lines of `scripts/check` and `scripts/audit` are
-  equal.
+  names `gcc` or `clang` only on `MULL_CC`'s line and never
+  `src/org.solibre.init`; and the `BATS_PATHSPEC` lines of
+  `scripts/check` and `scripts/audit` are equal.
 
 ### Gate: `scripts/check`
 
