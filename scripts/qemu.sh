@@ -70,11 +70,16 @@ firmware() {
 #   Path of the variable store.
 #######################################
 uefi_args() {
-  local vars="$1" code
+  local vars="$1" code template
   code="$(firmware)" || exit 1
   if [[ ! -f "${vars}" ]]; then
     mkdir -p -- "$(dirname -- "${vars}")" || exit 1
-    cp -- "$(qemu_prefix)/${VARS_TEMPLATE}" "${vars}" || {
+    template="$(qemu_prefix)/${VARS_TEMPLATE}"
+    if [[ ! -f "${template}" ]]; then
+      echo "error: UEFI firmware not found: looked for ${template}" >&2
+      exit 1
+    fi
+    cp -- "${template}" "${vars}" || {
       echo "error: cannot copy the UEFI variable template ${VARS_TEMPLATE}" >&2
       exit 1
     }

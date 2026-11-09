@@ -73,3 +73,24 @@ teardown() {
   [[ "${status}" -eq 2 ]]
   [[ "${output}" == "usage: "* ]]
 }
+
+@test "uefi mode names the variable template it looked for when it is missing" {
+  printf 'code' >"${firmware}"
+
+  run scripts/qemu.sh uefi "${work}/disk.img" --vars "${work}/vars.fd"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "error: UEFI firmware not found: looked for "*"edk2-i386-vars.fd" ]]
+  [[ ! -e "${work}/vars.fd" ]]
+}
+
+@test "an older Bash than 4.4 stops with the install hint" {
+  if /bin/bash -c '((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4)))'; then
+    skip "/bin/bash is 4.4 or later"
+  fi
+
+  run /bin/bash scripts/qemu.sh firmware
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "error: Bash 4.4 or later is required (brew install bash)" ]]
+}

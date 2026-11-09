@@ -345,7 +345,8 @@ holds whatever rules are already decided for them):
   `build/initramfs.cpio` directly, without firmware or systemd-boot, with
   the boot command line. It uses the same disk, machine, display and
   serial port as `make run`.
-- **R35:** If the firmware file is missing, or `brew --prefix qemu` fails,
+- **R35:** If the firmware file or the firmware's variable template
+  `edk2-i386-vars.fd` is missing, or `brew --prefix qemu` fails,
   `make run` and the smoke test print a line that begins
   `error: UEFI firmware not found` and names what they looked for. They
   then exit non-zero without starting QEMU.
@@ -617,7 +618,10 @@ The existing targets keep their behaviour, except as listed here.
   Ubuntu 24.04 at the native arch with the `x86_64-linux-gnu-` toolchain.
   Each vendor `src/` and `build/obj` are Docker volumes, and final
   artifacts go to `build/` on the host. QEMU 11.1 comes from Homebrew and
-  runs on the host.
+  runs on the host. The scripts that start QEMU need Bash 4.4 or later
+  (macOS's `/bin/bash` is 3.2, so `brew install bash`); under an older
+  Bash they print `error: Bash 4.4 or later is required (brew install bash)`
+  and exit 1.
 - **Ubuntu 24.04 tools:** the tools are Ubuntu 24.04's: systemd 255
   (`ukify`, systemd-boot), erofs-utils 1.7 and btrfs-progs 6.6.
   - On arm64, Ubuntu's `systemd-boot-efi` ships only aa64 binaries, so the
@@ -719,3 +723,4 @@ None.
 | 2026-11-09 | Init message, R24, R32 | The unreadable active consoles file falls back to the console the kernel opened, and a block device with an unreadable `uevent` or a path that doesn't fit is skipped; R32 names both exceptions. | spec-reviewer 3 (rebuild-1): the design chose both behaviours and the spec said `cannot read`. |
 | 2026-11-09 | R22, R23 | A value longer than 79 characters is shown cut to 79, and a loader entry longer than 127 bytes is `none`. | spec-reviewer 5 (rebuild-1): the code shortened long values and the spec didn't say so. |
 | 2026-11-09 | R24, R25, R27 | Defines the format of `<devices>`, says an unreadable edition image is R32's `cannot read`, and gives R27's creation failure the R26 text. | spec-reviewer 6 and 7 (rebuild-1), bug-reviewer 2: three texts the code printed were undefined. |
+| 2026-11-09 | R35, Host | A missing variable template is `error: UEFI firmware not found`, and the Host constraint names the Bash 4.4 prerequisite and its error. | spec-reviewer 1 (rebuild-2): both host-side failures were in the scripts and the README only. |

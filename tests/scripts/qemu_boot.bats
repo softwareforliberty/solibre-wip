@@ -87,7 +87,7 @@ lacks() {
   run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
 
   [[ "${status}" -ne 0 ]]
-  [[ "${output}" == *"cannot copy the UEFI variable template"* ]]
+  [[ "${output}" == "error: UEFI firmware not found: looked for "*"edk2-i386-vars.fd" ]]
   [[ ! -e "${work}/argv" ]]
 }
 

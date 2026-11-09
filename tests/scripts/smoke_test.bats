@@ -148,7 +148,7 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
   run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
-  [[ "${output}" == *"  FAIL  mount table"* ]]
+  [[ "${output}" == *"  FAIL  mount table  (expected: exactly init: mount "* ]]
 }
 
 @test "the mounts out of the kernel's order fail the boot" {
@@ -159,7 +159,7 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
   run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
-  [[ "${output}" == *"  FAIL  mount table"* ]]
+  [[ "${output}" == *"  FAIL  mount table  (expected: exactly init: mount "* ]]
 }
 
 @test "an init error line fails the boot" {

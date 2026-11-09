@@ -207,7 +207,7 @@ check_mount_table() {
   if [[ "${actual}" == "${UEFI_MOUNTS}" ]]; then
     echo "  PASS  mount table"
   else
-    printf '  FAIL  mount table  (expected exactly: %s)\n' \
+    printf '  FAIL  mount table  (expected: exactly %s)\n' \
       "$(tr '\n' ';' <<<"${UEFI_MOUNTS}")"
     failed=1
   fi
