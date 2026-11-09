@@ -1,4 +1,4 @@
-/* Covers: filesystem-hierarchy R22, R29, R30, R32 */
+/* Covers: filesystem-hierarchy R22, R29, R30, R31, R32 */
 #include <errno.h>
 #include <stdio.h>
 

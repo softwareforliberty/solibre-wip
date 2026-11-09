@@ -1,4 +1,4 @@
-/* Covers: filesystem-hierarchy R26 */
+/* Covers: filesystem-hierarchy R26, R28 */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -80,8 +80,15 @@ static void fails_with_not_a_directory_when_a_file_is_in_the_way(void)
 static void fails_with_not_a_directory_when_a_parent_is_a_file(void)
 {
 	char path[300];
+	char file[300];
+	int fd;
 
-	under_root(path, sizeof(path), "file/below");
+	under_root(file, sizeof(file), "parent-file");
+	fd = open(file, O_CREAT | O_WRONLY, 0600);
+	CHECK(fd >= 0);
+	close(fd);
+
+	under_root(path, sizeof(path), "parent-file/below");
 	CHECK(rootfs_mkdir_parents(path, FOLDER_MODE) == -ENOTDIR);
 }
 
@@ -90,7 +97,8 @@ static void does_not_follow_a_symlink_in_the_way(void)
 	char link[300];
 	char target[300];
 
-	under_root(target, sizeof(target), "a");
+	under_root(target, sizeof(target), "link-target");
+	CHECK(mkdir(target, FOLDER_MODE) == 0);
 	under_root(link, sizeof(link), "link");
 	CHECK(symlink(target, link) == 0);
 

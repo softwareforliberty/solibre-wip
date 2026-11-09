@@ -40,12 +40,10 @@ def is_import_of(names: set[str], forbidden: set[str]) -> list[str]:
     )
 
 
-# Covers: filesystem-hierarchy R6, R7
 def test_there_are_modules_to_check() -> None:
     assert {path.stem for path in MODULES} >= {"__init__", "tree"}
 
 
-# Covers: filesystem-hierarchy R6, R7
 @pytest.mark.parametrize(
     "path", [p for p in MODULES if p.stem in CORE], ids=lambda p: p.stem
 )
@@ -53,7 +51,6 @@ def test_core_modules_import_no_edge_and_no_io_module(path: Path) -> None:
     assert is_import_of(imported_names(path), CORE_FORBIDDEN) == []
 
 
-# Covers: filesystem-hierarchy R7
 @pytest.mark.parametrize(
     "path", [p for p in MODULES if p.stem != "kdl_input"], ids=lambda p: p.stem
 )
@@ -61,7 +58,6 @@ def test_only_kdl_input_imports_the_kdl_library(path: Path) -> None:
     assert is_import_of(imported_names(path), {"ckdl"}) == []
 
 
-# Covers: filesystem-hierarchy R7
 def test_the_import_finder_sees_plain_relative_and_from_imports(
     tmp_path: Path,
 ) -> None:

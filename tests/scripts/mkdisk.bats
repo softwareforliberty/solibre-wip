@@ -1,4 +1,4 @@
-# Covers: filesystem-hierarchy R12, R17, R18, R19
+# Covers: filesystem-hierarchy R12
 
 setup() {
   work="$(mktemp -d)"

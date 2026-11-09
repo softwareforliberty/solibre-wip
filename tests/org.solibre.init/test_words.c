@@ -1,4 +1,3 @@
-/* Covers: filesystem-hierarchy R21, R32 */
 #include <errno.h>
 
 #include "check.h"

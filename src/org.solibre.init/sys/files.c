@@ -59,7 +59,7 @@ int files_names(const char *path, char *pool, size_t pool_size,
 	*n = 0;
 	if (!dir)
 		return -errno;
-	while ((entry = readdir(dir))) {
+	for (entry = readdir(dir); entry; entry = readdir(dir)) {
 		size_t len = strlen(entry->d_name) + 1;
 
 		if (*n == cap) {

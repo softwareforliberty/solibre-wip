@@ -1,5 +1,3 @@
-# Covers: filesystem-hierarchy R8
-
 setup() {
   work="$(mktemp -d)"
   printf '#include <fcntl.h>\nint run(void) { return open("x", 0); }\n' \

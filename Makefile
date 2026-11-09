@@ -168,7 +168,8 @@ $(TESTDIR)/test_%: $(INIT_TESTS)/test_%.c $(INIT_SRC_DIR)/core/%.c $(INIT_HEADER
 	gcc $(TEST_CFLAGS) -o $@ $(filter %.c,$^)
 
 # An edge is tested only where it can run safely in a temporary directory.
-$(TESTDIR)/sys/test_%: $(INIT_TESTS)/sys/test_%.c $(INIT_SRC_DIR)/sys/%.c $(INIT_HEADERS) $(PATHS_H)
+$(TESTDIR)/sys/test_%: $(INIT_TESTS)/sys/test_%.c $(INIT_SRC_DIR)/sys/%.c \
+		$(wildcard $(INIT_SRC_DIR)/core/*.c) $(INIT_HEADERS) $(PATHS_H)
 	mkdir -p $(dir $@)
 	gcc $(TEST_CFLAGS) $(INIT_CPPFLAGS) -o $@ $(filter %.c,$^)
 
