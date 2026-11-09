@@ -86,10 +86,12 @@ readonly INIT_FLAGS='set -eu
 # analyzer.
 c_compile() {
   (($# > 0)) || return 0
+  # The file name is expanded only when eval runs, so it is never parsed as
+  # code.
   # shellcheck disable=SC2016 # The container's shell expands these.
   dev sh -c "${INIT_FLAGS}"'
     for file; do
-      eval "x86_64-linux-gnu-gcc ${0} ${flags} -c -o /dev/null \"${file}\""
+      eval "x86_64-linux-gnu-gcc ${0} ${flags} -c -o /dev/null \"\${file}\""
     done' "-std=c99 ${C_FLAGS[*]}" "$@"
 }
 
