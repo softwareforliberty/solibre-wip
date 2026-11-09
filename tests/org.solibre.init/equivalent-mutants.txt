@@ -9,7 +9,7 @@
 #               and events
 # A mutant some input could reach with a different behaviour is never listed.
 src/org.solibre.init/core/efivar.c:67:27: cxx_sub_to_add: ground (d): the sum differs from the difference by 0x1B0 << 18, and the lead byte (0xF0 | cp >> 18) is cut to its low 8 bits, where 0xB0 | 0xF0 is 0xF0, so no output byte changes
-src/org.solibre.init/core/listing.c:20:44: cxx_gt_to_ge: ground (d): the names come from one folder, whose entries are unique, so no input gives sort_names equal names, and for equal names the output text is the same either way
+src/org.solibre.init/core/listing.c:20:45: cxx_gt_to_ge: ground (d): the names come from one folder, whose entries are unique, so no input gives sort_names equal names, and for equal names the output text is the same either way
 src/org.solibre.init/core/listing.c:33:14: cxx_lt_to_le: ground (a): the line always holds the folder name and " contains:", so snprintf never returns 0 there
 src/org.solibre.init/core/listing.c:42:15: cxx_lt_to_le: ground (a): each name is written with a leading space, so snprintf returns at least 1
 src/org.solibre.init/core/mounttab.c:47:24: cxx_sub_to_add: ground (d): adding '0' (48) twice into the top digit adds 0x1800 after the shift by 6, which the cast to char cuts off
