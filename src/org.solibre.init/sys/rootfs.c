@@ -223,7 +223,7 @@ int rootfs_switch_to(const char *newroot)
 		return -errno;
 	if (mount(".", SOLIBRE_PATH_ROOT, NULL, MS_MOVE, NULL))
 		return -errno;
-	/* The working directory is the new root, and the next call enters it. */
+	/* The working directory is the new root; the next call enters it. */
 	if (chroot(".")) // Flawfinder: ignore
 		return -errno;
 	if (chdir(SOLIBRE_PATH_ROOT))

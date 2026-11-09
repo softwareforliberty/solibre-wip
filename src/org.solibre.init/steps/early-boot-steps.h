@@ -13,7 +13,7 @@
 /* What the early-boot steps share. */
 struct boot {
 	struct pid1 pid1;
-	/* The early-boot stage's own arguments, passed on to the edition init. */
+	/* The early-boot stage's own arguments, for the edition init. */
 	char *const *argv;
 	/* Where the main partition is mounted until the switch. */
 	const char *staging;

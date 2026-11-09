@@ -63,7 +63,7 @@ void console_say(const struct console *con, const char *fmt, ...)
 	int len;
 
 	va_start(args, fmt);
-	/* The callers' formats are literals, checked by the format attribute. */
+	/* The callers' formats are literals, checked by the attribute. */
 	vsnprintf(text, sizeof(text), fmt, args); // Flawfinder: ignore
 	va_end(args);
 	len = snprintf(line, sizeof(line), "init: %s\n", text);

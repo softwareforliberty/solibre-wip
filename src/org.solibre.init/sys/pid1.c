@@ -24,7 +24,7 @@ void pid1_fail(const struct pid1 *p, const char *fmt, ...)
 	va_list args;
 
 	va_start(args, fmt);
-	/* The callers' formats are literals, checked by the format attribute. */
+	/* The callers' formats are literals, checked by the attribute. */
 	vsnprintf(text, sizeof(text), fmt, args); // Flawfinder: ignore
 	va_end(args);
 	console_say(&p->con, "error: %s", text);
@@ -38,7 +38,7 @@ void pid1_sleep_ms(unsigned int ms)
 
 int pid1_exec(const char *path, char *const argv[])
 {
-	/* Running the edition init is the point; the path is fixed by the build. */
+	/* Running the edition init is the point; the build fixes the path. */
 	execv(path, argv); // Flawfinder: ignore
 	return -errno;
 }
