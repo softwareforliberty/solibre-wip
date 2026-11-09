@@ -41,10 +41,9 @@ Alternatives considered, each an unattended decision:
 - **`TEST_CC` unset:** `_c-test-programs` uses `gcc`, so the target has
   one set of rules. Not chosen: falling back to the four existing recipes,
   which builds the same programs two ways.
-- **kcov:** Ubuntu's pinned `kcov` package. If 24.04 lacks it on either
-  architecture (the spike checks), a `kcov` build stage from the pinned
-  release tarball, checked against its SHA-256, as `gotools` builds from
-  pinned tags.
+- **kcov:** a `kcov` build stage from the pinned v43 release tarball,
+  checked against its SHA-256, as `gotools` builds from pinned tags. Not
+  chosen: Ubuntu's package, which 24.04 lacks on both architectures.
 
 ## Components
 
@@ -212,14 +211,14 @@ Alternatives considered, each an unattended decision:
 ### Build image: `Dockerfile` and `tests/build/tools.bats`
 
 - **Job:** R21, R22 and Q4.
-- **Interface:** a new `RUN` installs pinned `clang-18` and `kcov`, then
-  downloads Mull's `mull-18` Ubuntu 24.04 `.deb` for the architecture
-  (0.37.0, the C guide's checked version, unless the spike finds it
-  missing for arm64), checks its SHA-256 as the opengrep step does,
-  installs it with `apt-get install`, and links
-  `/usr/local/bin/mull-runner` to `mull-runner-18`. `tools.bats` gains
-  `kcov runs` and `mull-runner runs`, each matching the pinned version in
-  `--version`'s output.
+- **Interface:**
+  - A `kcov` build stage builds v43 from its release tarball, checked
+    against its SHA-256, against pinned `-dev` packages; the final image
+    copies `kcov` from it. A `RUN` of its own installs kcov's runtime
+    libraries (`libcurl4t64`, `libdw1t64`), pinned, with a comment tying
+    their versions to the stage's `-dev` packages.
+  - `tools.bats` gains `kcov runs`, matching the pinned version in
+    `--version`'s output.
 
 ### Scratch trees: `tests/org.solibre.init/sys/scratch.h`
 
@@ -437,5 +436,7 @@ folder; programs, and each program's mutants, run one at a time.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-09 | Build image | kcov comes from a `kcov` build stage (v43, SHA-256 checked) because Ubuntu 24.04 has no package. Mull needs two `.deb`s per architecture, `Mull-0.37.0-ubuntu-<arch>-24.04.deb` and `Mull-18-0.37.0-LLVM-18.1.3-ubuntu-<arch>-24.04.deb`, plus `libclang-rt-18-dev` for the sanitizers. The package already provides `mull-runner`, so no link is made. | spike: `apt-cache policy kcov` is empty on both architectures; `mull-18` depends on `mull (= 0.37.0)`; `/usr/bin/mull-runner` exists. |
+| 2026-11-09 | Build image | kcov's runtime libraries get their own `RUN`, apart from Clang and Mull. | spike-1: architecture-reviewer 5. |
 | 2026-11-09 | Scratch trees, Testing, State and concurrency | `scratch_track` lets a forked child point the cleanup at its own tree; `test_files.c` gains tests of removal, links, the exit path and the `cannot remove` line, the last dropping to uid 65534 when root. | spike-1: spec-reviewer 2. |
 | 2026-11-09 | Line rules test | The R6 boundary case also covers `class/block` outside `check-lines.sh`. | spike-1: spec-reviewer 7. |

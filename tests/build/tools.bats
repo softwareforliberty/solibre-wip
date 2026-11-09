@@ -1,6 +1,6 @@
 # Runs inside the build image, so the audit runs it in both architectures.
 # mkfs.erofs and mkfs.vfat have no version option, so their usage text stands in.
-# Covers: filesystem-hierarchy R10
+# Covers: filesystem-hierarchy R10; test-scaffolding R22
 
 readonly BOOT_X64=/opt/systemd-boot-x64
 readonly PYTHON=/opt/solibre-python/bin/python
@@ -75,4 +75,10 @@ readonly PYTHON=/opt/solibre-python/bin/python
   run "${PYTHON}" -c 'import importlib.metadata as m; print(m.version("ckdl"))'
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == "1.0" ]]
+}
+
+@test "kcov runs" {
+  run kcov --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "kcov 43" ]]
 }
