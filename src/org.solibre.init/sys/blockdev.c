@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <stdio.h>
 
 #include <solibre/paths.h>
 
@@ -32,29 +33,38 @@ static int read_device(const char *dir, const char *name, struct part *p)
 	return partitions_parse_uevent(text, p);
 }
 
-int blockdev_scan(struct part *v, size_t cap, size_t *n)
+int blockdev_scan_dir(const char *dir, struct part *v, size_t cap, size_t *n,
+		      char *failed, size_t size)
 {
 	char pool[POOL_BYTES];
 	const char *names[NAMES_MAX];
-	char dir[PATH_BYTES];
 	size_t count;
 
 	*n = 0;
-	int err = path_join(dir, sizeof(dir), SOLIBRE_PATH_VIRTUAL_KERNEL,
-			    BLOCKDEV_NAME);
-	if (!err)
-		err = files_names(dir, pool, sizeof(pool), names, NAMES_MAX,
-				  &count);
-	if (err)
-		return err;
-	for (size_t i = 0; i < count; i++) {
+	int err =
+		files_names(dir, pool, sizeof(pool), names, NAMES_MAX, &count);
+	for (size_t i = 0; !err && i < count; i++) {
 		struct part found;
 
 		if (read_device(dir, names[i], &found))
 			continue;
 		if (*n == cap)
-			return -E2BIG;
-		v[(*n)++] = found;
+			err = -E2BIG;
+		else
+			v[(*n)++] = found;
 	}
-	return 0;
+	if (err)
+		snprintf(failed, size, "%s", dir);
+	return err;
+}
+
+int blockdev_scan(struct part *v, size_t cap, size_t *n)
+{
+	char dir[PATH_BYTES];
+	int err = path_join(dir, sizeof(dir), SOLIBRE_PATH_VIRTUAL_KERNEL,
+			    BLOCKDEV_NAME);
+
+	if (err)
+		return err;
+	return blockdev_scan_dir(dir, v, cap, n, NULL, 0);
 }

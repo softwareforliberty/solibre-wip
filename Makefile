@@ -213,6 +213,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	mkdir -p $(dir $@)
 	gcc $(TEST_CFLAGS) $(INIT_CPPFLAGS) -o $@ $(filter %.c,$^)
 
+    # The sys/test_% pattern links only sys/%.c and the core, and blockdev also
+    # needs the files edge. Keep this recipe the same as the pattern's.
+    $(TESTDIR)/sys/test_blockdev: $(INIT_TESTS)/sys/test_blockdev.c $(INIT_SRC_DIR)/sys/blockdev.c $(INIT_SRC_DIR)/sys/files.c $(SYS_TEST_DEPS)
+	mkdir -p $(dir $@)
+	gcc $(TEST_CFLAGS) $(INIT_CPPFLAGS) -o $@ $(filter %.c,$^)
+
     $(TESTDIR)/steps/test_%: $(INIT_TESTS)/steps/test_%.c $(STEP_TEST_DEPS)
 	mkdir -p $(dir $@)
 	gcc $(TEST_CFLAGS) $(INIT_CPPFLAGS) -o $@ $(filter %.c,$^)

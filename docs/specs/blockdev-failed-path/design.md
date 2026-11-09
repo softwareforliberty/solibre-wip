@@ -95,10 +95,15 @@ Alternatives considered, each an unattended decision:
 
 - **Job:** run the new native edge test and the R8 rule.
 - **Interface:**
-  - `Makefile`: one recipe-less rule adds `$(INIT_SRC_DIR)/sys/files.c` to
-    the prerequisites of `$(TESTDIR)/sys/test_blockdev`, since the
-    `sys/test_%` pattern links only `sys/%.c` and the core, and its recipe
-    already compiles every `.c` prerequisite.
+  - `Makefile`: an explicit rule for `$(TESTDIR)/sys/test_blockdev`,
+    below the `sys/test_%` pattern rule, with the pattern's prerequisites
+    plus `$(INIT_SRC_DIR)/sys/files.c` on one line and a copy of its
+    recipe, since the pattern links only `sys/%.c` and the core. A comment
+    above it says why it exists and that its recipe must match the
+    pattern's. Unattended decision: checkmake's `phonydeclared` rejects a
+    recipe-less rule that only adds the prerequisite. Not chosen: adding
+    `files.c` to `SYS_TEST_DEPS`, which links it into every edge test, and
+    a checkmake suppression.
   - `gcovr.cfg`: a `filter` line for `src/org.solibre.init/sys/blockdev.c`,
     with the other edges that run in a temporary directory. The 80% floor
     stays.
@@ -228,3 +233,4 @@ None new.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-09 | Gate | `test_blockdev` gets an explicit rule with a copy of the `sys/test_%` recipe instead of a recipe-less rule. | spec-reviewer 2, architecture-reviewer 2 (spike-1): checkmake's `phonydeclared` rejects the recipe-less rule. |
