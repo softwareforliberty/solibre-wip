@@ -92,7 +92,9 @@ holds whatever rules are already decided for them):
   listed in `/virtual/kernel/class/tty/console/active`, so it appears on the
   serial port and in the window. Before `/virtual/kernel` and
   `/virtual/devices` are mounted, init writes it only to the console the
-  kernel opened for it.
+  kernel opened for it. It does the same when the active consoles file
+  can't be read or none of its consoles opens, since a failure message
+  needs a console.
 - **Boot failure:** init prints the init message `init: error: <message>`.
   If the kernel command line has the bare word `poweroff`, init then syncs
   and powers the machine off. Otherwise it idles forever. As PID 1, it never
@@ -233,7 +235,8 @@ holds whatever rules are already decided for them):
 - **R22:** The edition id is the value of the last `solibre.edition=` on
   the kernel command line. If it's absent, that's the boot failure
   `no solibre.edition= on the kernel command line`. If it breaks the
-  edition id rule, that's the boot failure `invalid edition id '<value>'`.
+  edition id rule, that's the boot failure `invalid edition id '<value>'`;
+  a value longer than 79 characters is shown cut to its first 79.
 - **R23:** The stage prints `init: boot loader entry: <value>`. The value
   is read from the EFI variable
   `LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f`, through
@@ -245,14 +248,21 @@ holds whatever rules are already decided for them):
   mounted, that's the R25 boot failure `cannot mount efivarfs at
   /virtual/kernel/firmware/efi/efivars: <strerror>`. If it can't be
   unmounted, that's the boot failure `cannot unmount
-  /virtual/kernel/firmware/efi/efivars: <strerror>`.
+  /virtual/kernel/firmware/efi/efivars: <strerror>`. A loader entry longer
+  than 127 bytes is reported as `none`.
 - **R24:** The stage looks for the main and boot partitions by GPT
   partition name, and retries for up to 10 seconds until the main
   partition appears. Then it prints `init: main partition: <device>`,
   using the kernel's device name, such as `vda2`. The boot failures are:
   - `partition <name> not found`, when either partition is missing;
   - `more than one <name> partition: <devices>`, when a name matches
-    more than one partition.
+    more than one partition. `<devices>` is the kernel names of those
+    partitions in scan order, separated by `, `.
+
+  A block device whose `uevent` file can't be read, or whose path doesn't
+  fit, is skipped, not a boot failure: it can vanish while the stage
+  retries, and a wanted partition that is skipped ends as `partition
+  <name> not found`.
 - **R25:** The stage mounts:
   - the main partition, as btrfs, read-write;
   - `/system/editions/<edition-id>.img`, as erofs, read-only, at
@@ -261,7 +271,8 @@ holds whatever rules are already decided for them):
   - the boot partition, as vfat, read-only, at `/system/boot`.
 
   A missing image is the boot failure
-  `edition image /system/editions/<edition-id>.img not found`. A mount
+  `edition image /system/editions/<edition-id>.img not found`, and one that
+  can't be read is R32's `cannot read <path>: <strerror>`. A mount
   that fails is the boot failure `cannot mount <what> at <path>: <strerror>`,
   where `<what>` is the device name or the image path. The R21, R23 and
   R27 mounts fail the same way, with the filesystem type as `<what>`.
@@ -279,7 +290,8 @@ holds whatever rules are already decided for them):
 
   A failure is the boot failure `cannot create <path>: <strerror>`.
 - **R27:** The stage mounts a tmpfs, mode 0755, at `/virtual/runtime`, and
-  creates `machine` and `users` in it.
+  creates `machine` and `users` in it. A failure to create either is
+  R26's boot failure `cannot create <path>: <strerror>`.
 - **R28:** The stage prints `init: switching to the main partition` and
   moves the `/virtual` mounts into the main partition. It deletes the
   initramfs files, makes the main partition `/`, and execs the edition
@@ -312,7 +324,9 @@ holds whatever rules are already decided for them):
   off. Otherwise it idles forever. In either stage, a directory, file or
   mount table init can't read is the boot failure
   `cannot read <path>: <strerror>`, unless another requirement gives that
-  read a different outcome, as R23 does for the EFI variable. A kernel
+  read a different outcome, as R23 does for the EFI variable, the Init
+  message definition does for the active consoles file and R24 does for a
+  block device's `uevent` file. A kernel
   release it can't get is `cannot read the kernel version: <strerror>`. A
   path longer than init supports is the boot failure
   `path too long: <name>`, where `<name>` is the entry or segment being
@@ -700,3 +714,6 @@ None.
 | 2026-11-09 | R25 | Makes the main partition's `/` its own sentence, with an example. | spec-reviewer 4 (spec-5): it read as following from the R28 exception. |
 | 2026-11-09 | R36 | The UEFI boot's `init: mount ` lines must be exactly the seven listed, in table order. | test-reviewer 4 (rebuild-1): no check would catch an extra mount, such as efivarfs left mounted. |
 | 2026-11-09 | Make targets | Lists `make shell`, which now mounts the vendor sources read-only. | spec-reviewer 8 (rebuild-1): the change to an existing target was not listed. |
+| 2026-11-09 | Init message, R24, R32 | The unreadable active consoles file falls back to the console the kernel opened, and a block device with an unreadable `uevent` or a path that doesn't fit is skipped; R32 names both exceptions. | spec-reviewer 3 (rebuild-1): the design chose both behaviours and the spec said `cannot read`. |
+| 2026-11-09 | R22, R23 | A value longer than 79 characters is shown cut to 79, and a loader entry longer than 127 bytes is `none`. | spec-reviewer 5 (rebuild-1): the code shortened long values and the spec didn't say so. |
+| 2026-11-09 | R24, R25, R27 | Defines the format of `<devices>`, says an unreadable edition image is R32's `cannot read`, and gives R27's creation failure the R26 text. | spec-reviewer 6 and 7 (rebuild-1), bug-reviewer 2: three texts the code printed were undefined. |
