@@ -109,7 +109,7 @@ build/bzImage: $(KOBJ)/.config FORCE
 	$(KMAKE) bzImage
 	cp $(KOBJ)/arch/x86/boot/bzImage $@
 
-build/obj/init: src/init/init.c
+build/obj/init: src/org.solibre.init/init.c
 	$(CC) $(CFLAGS) -static -O2 -o $@ $<
 
 # gen_init_cpio (built with the kernel) writes the archive from a file list, so

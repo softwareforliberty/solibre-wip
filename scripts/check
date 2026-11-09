@@ -25,6 +25,9 @@ readonly VENV="/opt/solibre-python/bin"
 # headers, which sit beside it and so are named without a directory.
 readonly CORE_INCLUDES='^[^:]+:[0-9]+:[[:space:]]*#[[:space:]]*include[[:space:]]+(<(assert|ctype|errno|inttypes|limits|stdarg|stdbool|stddef|stdint|stdio|stdlib|string)\.h>|"[a-z_-]+\.h")'
 
+# One label of a bundle id.
+readonly BUNDLE_LABEL='[a-z0-9]+(-[a-z0-9]+)*'
+
 # R9: a hierarchy path in the Makefile. The first and last slash belong to
 # the pattern.
 readonly R9_PATHS='(applications|components|library|system|users|virtual|volumes)'
@@ -78,6 +81,19 @@ c_compile() {
     dev x86_64-linux-gnu-gcc "${C_FLAGS[@]}" -c -o /dev/null "${file}" \
       || return 1
   done
+}
+
+# R2: fails when a directory directly under src/ isn't named by a bundle id,
+# which is two or more reverse-domain labels.
+bundle_ids() {
+  local dir bad=()
+  while read -r dir; do
+    [[ "${dir}" =~ ^${BUNDLE_LABEL}(\.${BUNDLE_LABEL})+$ ]] || bad+=("${dir}")
+  done < <(files 'src/*/*' | cut -d/ -f2 | sort -u)
+  if ((${#bad[@]} > 0)); then
+    printf 'src/%s is not a bundle id\n' "${bad[@]}"
+    return 1
+  fi
 }
 
 # Fails when a core file includes anything but a C standard header or
@@ -154,6 +170,7 @@ main() {
     check 'toml format' dev taplo fmt --check "${toml_files[@]}"
     check 'toml lint' dev taplo lint "${toml_files[@]}"
   fi
+  check 'bundle ids' bundle_ids
   check 'core includes' core_includes "${core_files[@]}"
   check 'r9 makefile paths' forbid_lines "${R9_REGEX}" "${make_files[@]}"
   check 'r12 recipe privileges' forbid_recipe_lines "${R12_REGEX}"
