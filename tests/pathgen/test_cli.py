@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 from pathgen import __main__ as cli
 from pathgen import render
-from pathgen.tree import PathgenError
+from pathgen.tree import PathEntry
 
 ROOT = Path(__file__).resolve().parents[2]
 GOOD = 'dir "apps" id="apps" {\n  file "f.img" id="apps-f-img"\n}\n'
@@ -98,23 +99,34 @@ def test_invalid_kdl_prints_the_parsers_message(
     assert not (tmp_path / "paths.mk").exists()
 
 
-# Covers: filesystem-hierarchy R7
-def test_both_outputs_are_rendered_before_either_is_written(
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
+# Covers: filesystem-hierarchy R7, test-scaffolding R13
+def test_neither_output_is_written_until_both_are_rendered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def fail(_entries: object) -> str:
-        raise PathgenError("cannot render")
+    header = tmp_path / "paths.h"
+    fragment = tmp_path / "paths.mk"
+    header.write_text("old header", encoding="utf-8")
+    fragment.write_text("old fragment", encoding="utf-8")
+    real_render_make = render.render_make
+    seen: list[tuple[str, str]] = []
 
-    (tmp_path / "paths.h").write_text("old", encoding="utf-8")
-    monkeypatch.setattr(render, "render_make", fail)
+    def spy(entries: Sequence[PathEntry]) -> str:
+        seen.append(
+            (
+                header.read_text(encoding="utf-8"),
+                fragment.read_text(encoding="utf-8"),
+            )
+        )
+        return real_render_make(entries)
+
+    monkeypatch.setattr(render, "render_make", spy)
     source = write_input(tmp_path, GOOD)
 
-    assert run(source, tmp_path) == 1
+    assert run(source, tmp_path) == 0
 
-    assert capsys.readouterr().err == f"{source}: cannot render\n"
-    assert (tmp_path / "paths.h").read_text(encoding="utf-8") == "old"
+    assert seen == [("old header", "old fragment")]
+    assert header.read_text(encoding="utf-8") != "old header"
+    assert fragment.read_text(encoding="utf-8") != "old fragment"
 
 
 # Covers: filesystem-hierarchy R6
