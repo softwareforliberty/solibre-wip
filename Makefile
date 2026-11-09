@@ -202,17 +202,30 @@ _step-imports: $(INIT_OBJS)
 		$(STEP_OBJS) -- $(LIB_OBJS)
 
 # ── Kernel ─────────────────────────────────────────────────────────────────
-# Upstream defconfig plus our fragment; editing the fragment regenerates it.
+# Upstream defconfig plus our fragment, merged from inside the output folder
+# so the merge's temporary files land there and not in the read-only tree
+# (R5, R13). Editing the fragment regenerates it, and the check fails the
+# build when a setting did not take.
+MERGE_CONFIG = cd $(KOBJ) && ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
+	$(CURDIR)/$(KSRC)/scripts/kconfig/merge_config.sh -m -O . \
+	.config $(CURDIR)/config/kernel.config
+
 $(KOBJ)/.config: config/kernel.config
 	$(KMAKE) x86_64_defconfig kvm_guest.config
-	cd $(KSRC) && ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
-		scripts/kconfig/merge_config.sh -O $(CURDIR)/$(KOBJ) \
-		$(CURDIR)/$(KOBJ)/.config $(CURDIR)/config/kernel.config
+	$(MERGE_CONFIG)
+	$(KMAKE) olddefconfig
+	sh scripts/check-kconfig.sh config/kernel.config $@
 
-# The kernel's own make tracks what is out of date, so always defer to it.
-build/bzImage: $(KOBJ)/.config FORCE
+# The kernel's own make tracks what is out of date, so always defer to it. It
+# builds gen_init_cpio too.
+$(KOBJ)/arch/x86/boot/bzImage $(KOBJ)/usr/gen_init_cpio &: $(KOBJ)/.config FORCE
 	$(KMAKE) bzImage
-	cp $(KOBJ)/arch/x86/boot/bzImage $@
+
+# Copied only when its content changed, so relinking the kernel from the same
+# inputs leaves everything built from it alone (R20).
+build/bzImage: $(KOBJ)/arch/x86/boot/bzImage
+	mkdir -p build
+	sh scripts/install-if-changed.sh $< $@
 
 build/obj/init: src/org.solibre.init/init.c
 	$(CC) $(CFLAGS) -static -O2 -o $@ $<
