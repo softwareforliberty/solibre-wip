@@ -17,8 +17,11 @@ one file at a time so an unreadable file is never a pass. The pathgen
 test wraps the real `render_make` in a spy. The audit gains two checks
 that run in the build image: kcov over the gate's bats files, and Mull
 over each C test program, built through a new Makefile target with
-Clang and a per-program Mull config. `scratch.h` registers an `atexit`
-removal of the scratch tree when it makes the tree.
+Clang and a per-program Mull config, run one mutant at a time with a
+fixed timeout and scored by `scripts/mull_score.py` from Mull's report,
+less the listed equivalent mutants. New C cases bring each program to the
+bar. `scratch.h` registers an `atexit` removal of the scratch tree when
+it makes the tree, and `test_files.c` tests it.
 
 Alternatives considered, each an unattended decision:
 
@@ -44,6 +47,20 @@ Alternatives considered, each an unattended decision:
 - **kcov:** a `kcov` build stage from the pinned v43 release tarball,
   checked against its SHA-256, as `gotools` builds from pinned tags. Not
   chosen: Ubuntu's package, which 24.04 lacks on both architectures.
+- **Scoring Mull's results (R19, R28):** `mull-runner` runs with a
+  threshold of 0 and writes its Elements (JSON) report, and
+  `scripts/mull_score.py` computes the score less the exclusions. Not
+  chosen: `mull-runner`'s own threshold, which can't leave out a
+  mutant without a `// mull-ignore-next` comment in `src/`; the scorer
+  inline in the audit, which the gate's Python checks never see and a
+  test reaches only by sourcing the audit.
+- **Repeatable results (R29):** one worker and a fixed per-run timeout,
+  far above a test program's normal run, so neither load nor timing
+  decides a mutant. Not chosen: a tolerance band around 80%.
+- **Where the scratch cleanup's tests live:** in `sys/test_files.c`,
+  which already uses `scratch.h`. Not chosen: a new
+  `sys/test_scratch.c`, which `test_sources` would map to a
+  `sys/scratch.c` that doesn't exist.
 
 ## Components
 
@@ -249,6 +266,42 @@ Alternatives considered, each an unattended decision:
   - A separate `RUN` installs pinned `clang-18` and `libclang-rt-18-dev`
     (the sanitizers), then downloads Mull 0.37.0's two Ubuntu 24.04
     `.deb`s for the architecture, `Mull-0.37.0-ubuntu-<arch>-24.04.deb`
+### Score script: `scripts/mull_score.py`
+
+- **Job:** R19's scoring and R28's rules, the only copy of them; the
+  gate formats, lints and type-checks it with the other Python files.
+- **Interface:** run as `"${VENV}/python" <path>/mull_score.py` with the
+  arguments the Audit names, the report `-` for the list-only run;
+  typed for `mypy --strict`, with a `main` behind `if __name__ ==
+  "__main__"`. It reads the report's mutants for the source, a missing
+  report file counting as no mutants (`mull-runner`'s own failure
+  already fails the container), and the list, a missing file listing
+  nothing; fails on a malformed line with R28's message; leaves out each
+  listed mutant that survived, the first line naming it doing so; then
+  prints, in this order, `<program>: <score>% of <counted> mutants
+  (<excluded> excluded)`, the score floored to one decimal place
+  (`100.0` with none counted), each counted survivor in R19's form
+  sorted by line, column then mutator, paths made relative by dropping
+  `/os/`, and `unused exclusion: <mutant>` for each other line of that
+  source, in file order; and exits 1 under `MUTATION_MIN`. Its rules are
+  pure functions from the parsed mutants and the list's lines to the
+  result lines, or the malformed line's message; reading the files,
+  printing and `sys.exit` happen only in `main`.
+
+### Score test: `tests/scripts/mull_score.bats`
+
+- **Job:** R19's scoring and R28's rules, without Mull (Q3).
+- **Interface:** runs `scripts/mull_score.py` directly with the image's
+  Python (`/opt/solibre-python/bin/python`), without sourcing the audit,
+  on small Elements reports and lists it writes under
+  `BATS_TEST_TMPDIR`, in the gate's shell tests. One case each for: a
+  malformed line and its message; a blank line and a `#` line ignored; a
+  listed survivor excluded; a listed killed mutant, a repeated line and
+  a line for another source each an `unused exclusion`; a missing list;
+  the no-report mode; a missing report file scored as no mutants;
+  `79.9` failing and `80.0` passing under the floor;
+  `100.0` with no counted mutants; and the result lines' order.
+
     and `Mull-18-0.37.0-LLVM-18.1.3-ubuntu-<arch>-24.04.deb`, checks each
     SHA-256 as the opengrep step does, and installs them with `apt-get
     install`. The core package provides `mull-runner`; no link is made.
@@ -344,8 +397,12 @@ The builder edits them in the commits that implement each part:
   status and `<file>:<line number>:<line>` lines.
 - **Makefile to the audit:** `_print-test-programs`' lines,
   `<program> <source>` or `<program> -`.
-- **Audit to the container (Mull):** the program name, the source regex,
-  `MULL_CC` and `MUTATION_MIN` as arguments; Mull's report as output.
+- **Audit to the container (Mull):** the program name, its source,
+  `MULL_CC`, `MULL_TIMEOUT_MS` and `MUTATION_MIN` as arguments; the
+  score script's lines and exit status back.
+- **Mull to the score script:** the Elements JSON report, each mutant's
+  file, line, column, mutator id and status; and the equivalent-mutant
+  list's lines (R28).
 - **kcov to the audit:** `coverage.json` (`percent_covered`,
   `total_lines`), turned into the R16 line in one place.
 
@@ -438,8 +495,8 @@ folder; programs, and each program's mutants, run one at a time.
 | R15 | POSIX sh script tests, Audit |
 | R16 | Audit |
 | R17 | Audit, Test-program build, Build image |
-| R18 | Audit, Mull config, Test-program build |
-| R19 | Audit |
+| R18 | Audit, Mull config, Test-program build (`test_subject`) |
+| R19 | Score script, Audit, Score test |
 | R20 | Audit |
 | R21 | Build image |
 | R22 | Build image |
@@ -489,4 +546,9 @@ folder; programs, and each program's mutants, run one at a time.
 | 2026-11-09 | Scratch trees, Testing, State and concurrency | `scratch_track` lets a forked child point the cleanup at its own tree; `test_files.c` gains tests of removal, links, the exit path and the `cannot remove` line, the last dropping to uid 65534 when root. | spike-1: spec-reviewer 2. |
 | 2026-11-09 | Audit, Testing | `c mutation tests` keeps its result lines in a host temporary file and `main` prints them after `ok:`; a last `MULL_SCORE` run reports exclusions for no program's source; repeats are unused; a missing list excludes nothing; scores are floored to one decimal and survivors sorted. | spec-4: spec-reviewer 1 to 3 (spec R19, R28, R29, Interfaces). |
 | 2026-11-09 | Line rules test | The R6 boundary case also covers `class/block` outside `check-lines.sh`. | spike-1: spec-reviewer 7. |
+| 2026-11-09 | Audit | `MULL_SCORE` prints the score line, the survivors, then the source's `unused exclusion` lines, as the spec's Interfaces order them. | spec-5: spec-reviewer 2. |
+| 2026-11-09 | Audit, Score test (new), Testing, Traceability | `MULL_SCORE` keeps its rules in pure functions and takes the list's path; `main` runs only when the audit is executed; `mull_score.bats` tests R19's scoring and each R28 rule without Mull. | design-2: architecture-reviewer 1. |
 | 2026-11-09 | Audit | `check` prints each check's lines from one `RESULTS` file after `ok:` or the failure output; the coverage summary is `shell_coverage`'s last step, and `passed`, the extra `failed+=` and `mull-results` go. | design-2: architecture-reviewer 2. |
+| 2026-11-09 | Audit | The Mull container runs from `/os` (read-only), as `gitProjectRoot: .` is relative to the working folder; `mull-runner` adds `--include-not-covered`, so a mutant on an uncovered line is reported as `NoCoverage` rather than left out; the report is `<folder>/report.json`, `files./os/<source>.mutants[]` with `mutatorName`, `location.start.line` and `.column`, `status` (`Killed`, `Survived`, `NoCoverage`, `Timeout`, `RuntimeError`, `CompileError`, `Ignored`). | fix round: built and run (spike report, Fix round). |
+| 2026-11-09 | Approach, Audit, Score script (new), Score test, Boundary types, Traceability | `MULL_SCORE` becomes `scripts/mull_score.py`, which the gate formats, lints and type-checks; the audit and `mull_score.bats` run it by path, and the audit's `main` guard goes. | spike-2: architecture-reviewer 1. |
+| 2026-11-09 | Score script, Score test, Testing | A missing report file is a program with no mutants, with its own score test case; the rebuild confirms what `mull-runner` writes when it finds none. | spike-2: bug-reviewer 4. |

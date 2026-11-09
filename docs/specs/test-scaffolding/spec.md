@@ -15,7 +15,8 @@ finding 1):
 3. `tests/pathgen/test_cli.py` checks render-before-write without faking
    an error the real code can't raise.
 4. `scripts/audit` measures shell-script coverage with kcov and
-   mutation-tests the changed C with Mull.
+   mutation-tests the changed C with Mull, and the C tests gain the cases
+   that bring each program to Mull's bar.
 5. The C `sys/` test programs remove their scratch trees.
 
 The developers who run `scripts/check` and `scripts/audit` use the result.
@@ -25,9 +26,10 @@ Nothing a booting machine does changes.
 
 **In scope:**
 
-- Tests and fakes under `tests/`, `scripts/check`, `scripts/audit`, a new
-  script under `scripts/`, the `Dockerfile`, a new root `mull.yml`, and
-  `.gitignore` if a new output needs it.
+- Tests and fakes under `tests/`, new C test cases (R27) and the
+  equivalent-mutant list (R28) included, `scripts/check`, `scripts/audit`,
+  new scripts under `scripts/`, the `Dockerfile`, a new root `mull.yml`,
+  and `.gitignore` if a new output needs it.
 - The `Makefile`, only to gain a `TEST_CC` variable (the compiler and
   any extra flags), a `TEST_PROGRAMS` list, a target that builds the C
   test programs, all or one, without running them, and a target that
@@ -193,10 +195,15 @@ empty, so the lines printed show that the earlier steps ran.
   `sys/<e>.c` for `sys/test_<e>.c`, and `steps/<s>.c` for
   `steps/test_<t>.c`, where `<t>` is `<s>` with `-` as `_`. No file under
   `tests/` and no source without such a test program is mutated.
-- **R19:** The check fails when any program's mutation score, the share
-  of its mutants killed, is under 80%, and its output then lists each
-  surviving mutant as Mull reports it (file, line, column and the
-  mutation). A program with no mutants passes.
+- **R19:** The check fails when any program's mutation score is under
+  80%. The score is the share of the program's counted mutants that are
+  killed: a mutant survives when Mull reports it survived or not
+  covered, and is killed on any other result; every mutant is counted
+  unless R28 excludes it. A program with no counted mutants passes. The
+  check prints its result lines (Interfaces): each program's score, and
+  each counted surviving mutant as `<source>:<line>:<column>: <mutator>`,
+  `<source>` relative to the repository and `<mutator>` Mull's mutator
+  id, such as `src/org.solibre.init/core/path.c:18:8: cxx_lt_to_le`.
 - **R20:** Mull's builds and outputs go to a temporary folder in the
   container; the check leaves no file in the repository.
 
@@ -239,8 +246,6 @@ scripts/check-lines.sh <rule> [<file>...]
 
 | Rule | Lines checked | Matches |
 | --- | --- | --- |
-| 2026-11-09 | Scope | The four `_c-tests` recipes become one rule with the same compiler, flags and sources; `TEST_PROGRAMS` and the listing target are allowed. | spike-1: spec-reviewer 3, architecture-reviewer 6. |
-| 2026-11-09 | R19, R29, Interfaces | `c mutation tests` prints its result lines after `ok:` too, in a fixed order; R29 compares those lines. | spec-4: spec-reviewer 1. |
 | `r9` | every line | the old spec's R9 extended regex |
 | `r12` | lines starting with a tab | R9 of this spec |
 | `class-block` | every line | the text `class/block` |
@@ -367,3 +372,9 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-09 | Summary, Scope, R17, R19, R27, R28, R29 | The rebuild adds C tests until every program scores 80%; equivalent mutants can be excluded with a reason; results must repeat; the score and survivor lines are defined; an empty program list fails. | spike-1: spec-reviewer 1, bug-reviewer 1; main agent's decision on the Mull results. |
+| 2026-11-09 | Scope | The four `_c-tests` recipes become one rule with the same compiler, flags and sources; `TEST_PROGRAMS` and the listing target are allowed. | spike-1: spec-reviewer 3, architecture-reviewer 6. |
+| 2026-11-09 | R19, R29, Interfaces | `c mutation tests` prints its result lines after `ok:` too, in a fixed order; R29 compares those lines. | spec-4: spec-reviewer 1. |
+| 2026-11-09 | R28 | A missing list excludes nothing; a line for no program's source, or repeating an earlier one, is an unused exclusion. | spec-4: spec-reviewer 2. |
+| 2026-11-09 | Interfaces | The score line's form: one decimal place, rounded down, `100.0` with no counted mutants. | spec-4: spec-reviewer 3. |
+| 2026-11-09 | Scope | New scripts under `scripts/`, for the mutation score script. | spike-2: architecture-reviewer 1. |
