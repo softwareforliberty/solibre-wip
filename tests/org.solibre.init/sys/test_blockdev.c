@@ -1,4 +1,5 @@
 /* Covers: blockdev-failed-path R2, R3, R4; filesystem-hierarchy R24 */
+/* Covers: test-scaffolding R27 */
 #include <errno.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -18,6 +19,8 @@
 #define FILE_BYTES (PATH_BYTES + 40)
 #define LONG_NAME_BYTES 200
 #define TINY_BYTES 8
+#define NAMES_MAX 64 // as in blockdev.c
+#define NAME_BYTES 8
 
 static char root[256];
 
@@ -208,6 +211,28 @@ static void fails_with_e2big_and_names_the_folder(void)
 	CHECK_STR(failed, dir);
 }
 
+static void scans_a_folder_of_exactly_the_most_names(void)
+{
+	struct part v[CAP];
+	size_t n = 99;
+	char dir[PATH_BYTES];
+	char file[FILE_BYTES];
+	char name[NAME_BYTES];
+
+	make_folder("most", dir, sizeof(dir));
+	make_device(dir, "vda1", "DEVNAME=vda1\nPARTNAME=main\n");
+	/* With ".", ".." and vda1, these make NAMES_MAX entries. */
+	for (int i = 0; i < NAMES_MAX - 3; i++) {
+		snprintf(name, sizeof(name), "f%02d", i);
+		scratch_path_under(dir, file, sizeof(file), name);
+		scratch_write_file(file, "x\n");
+	}
+
+	scan_succeeds(dir, v, &n);
+	CHECK(n == 1);
+	CHECK(has_part(v, n, "main", "vda1"));
+}
+
 int main(int argc, char **argv)
 {
 	scratch_enter(root, sizeof(root), "blockdev", argc, argv);
@@ -221,5 +246,6 @@ int main(int argc, char **argv)
 	skips_a_device_whose_path_does_not_fit();
 	leaves_failed_alone_when_the_scan_succeeds();
 	fails_with_e2big_and_names_the_folder();
+	scans_a_folder_of_exactly_the_most_names();
 	return check_status();
 }
