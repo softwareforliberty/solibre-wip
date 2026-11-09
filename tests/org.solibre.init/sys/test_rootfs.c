@@ -273,11 +273,10 @@ static void rootfs_switch_to_fails_with_enoent_for_a_missing_folder(void)
 	CHECK(rootfs_switch_to(missing) == -ENOENT);
 }
 
-/* The first argument is the directory the test may write under. */
 int main(int argc, char **argv)
 {
-	scratch_enter(root, sizeof(root), "rootfs", argc, argv);
 	umask(0);
+	scratch_enter(root, sizeof(root), "rootfs", argc, argv);
 	creates_the_folder_and_its_missing_parents();
 	creates_folders_with_the_given_mode();
 	leaves_an_existing_folder_and_its_contents_alone();

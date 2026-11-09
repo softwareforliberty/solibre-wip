@@ -223,7 +223,6 @@ static void a_probe_fails_when_the_path_does_not_fit(void)
 	CHECK(files_probe_create(dir, "probe-file") == -ENAMETOOLONG);
 }
 
-/* The first argument is the directory the test may write under. */
 int main(int argc, char **argv)
 {
 	scratch_enter(root, sizeof(root), "files", argc, argv);
