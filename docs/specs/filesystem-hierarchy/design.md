@@ -240,17 +240,24 @@ not chosen:
 - **Depends on:** `paths.mk`, which it includes only when an internal
   (`_`-prefixed) goal runs, so the host never needs Python.
 - **Interface and rules:**
+  - The internal section sits inside an `ifneq` on `MAKECMDGOALS` having an
+    internal (`_`-prefixed) goal, so the host's GNU Make 3.81, which can't
+    parse grouped targets, never reads it.
   - The standard header: `.DELETE_ON_ERROR`, `.SUFFIXES:`, `SHELL := /bin/sh`
     and `.SHELLFLAGS := -eu -c`.
   - Paths: a grouped rule `paths.h paths.mk &: config/paths.kdl $(PATHGEN_SRCS)`.
     The objects' `-MMD` dependencies pick up `paths.h`, and make restarts
-    when `paths.mk` changes.
+    when `paths.mk` changes. Both outputs are `.PRECIOUS`, so
+    `.DELETE_ON_ERROR` leaves them in place when the generator fails (R7).
   - Kernel: `.config` comes from running `x86_64_defconfig kvm_guest.config`,
     then `merge_config.sh -m -O .` from inside `build/obj/kernel`, so its
     temporary files land there and not in the read-only tree, then
     `olddefconfig` and `check-kconfig.sh`. A FORCE grouped rule runs
     `$(KMAKE) bzImage`, which produces the kernel's `bzImage` and
-    `usr/gen_init_cpio`. `build/bzImage` depends on the kernel's file by
+    `usr/gen_init_cpio`. `KMAKE` fixes `KBUILD_BUILD_TIMESTAMP`, `_USER`,
+    `_HOST` and `_VERSION`, since the kernel relinks on every run and its
+    build counter and timestamp would otherwise change `bzImage`, and with it
+    the disk image, every time (R20). `build/bzImage` depends on the kernel's file by
     timestamp and is written with `scripts/install-if-changed.sh`, so it
     only changes when its content does.
   - Init: each `.c` compiles once into `build/obj/init/`, and two static
@@ -453,7 +460,10 @@ not chosen:
   - ruff format and check, `mypy --strict` and pytest on the generator. The
     tests feed `RawNode`s to the core, one per row of the error table plus
     the valid cases. They test `kdl_input` and `__main__` on real files in
-    `tmp_path`, checking for R7 that the outputs are untouched. An R3
+    `tmp_path`, checking for R7 that the outputs are untouched. A bats test
+    also runs the paths rule through `make`, in a copy of the repository
+    with a broken `paths.kdl`, and checks the status, the message and that
+    both existing outputs are unchanged (R7). An R3
     acceptance test compares the real `paths.kdl`'s `paths.mk` values with
     the expanded tree, held as a literal list in the test. Another compiles
     the generated `paths.h` with the native `gcc -std=c17 -Wall -Wextra
@@ -462,6 +472,10 @@ not chosen:
   - The C core unit tests, built with the container's native gcc and
     `-fsanitize=address,undefined`, so they also prove the core is
     portable C. They write under a temporary directory.
+  - The gate runs pytest and both kinds of C test in the container through
+    the Makefile's internal `_test` target, with its objects under a
+    temporary directory. Unattended decision: there is no public
+    `make test`. Not chosen: adding one to the spec's Make targets.
   - The existing C checks, now with the Makefile's flags (from a
     `_print-init-flags` target) and a `paths.h` generated into a temporary
     directory.
@@ -496,7 +510,7 @@ not chosen:
 | R4 | README |
 | R5 | Build, Host runner |
 | R6 | Paths generator, Build |
-| R7 | Paths generator, Build |
+| R7 | Paths generator, Build, Gates and tests (bats through `make`) |
 | R8 | Init edges, Programs, Gates and tests (opengrep rule) |
 | R9 | Build, Gates and tests (Makefile rule) |
 | R10 | Build environment |
@@ -568,3 +582,6 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Programs, Testing | The step headers declare each step (`boot_*`, `session_*`) and a `*_run`, instead of exporting a table, so the step tests call one step at a time. The `nm -u` rule also accepts the steps' own functions. | spiker (fix round): the table was `static`, so a test could not reach one step. |
 | 2026-11-09 | Programs, Boundary rules | `main` calls `boot_run` or `session_run`, `struct session` and the `session_<name>` steps are named, and the `nm -u` rule lists `steps/` functions as allowed. | architecture-reviewer 1 (design-4): the rule and the edition init's interface were only in the change log. |
 | 2026-11-09 | Paths generator | `PathEntry` carries `c_format`, so `render` doesn't parse placeholders. | architecture-reviewer 7 (spike-1): the placeholder syntax lived in two modules. |
+| 2026-11-09 | Build | `KMAKE` fixes the kernel's build counter, timestamp, user and host, and the internal section is skipped by the host's Make 3.81. | spike: without it every `make build` produced a new `bzImage` and disk (R20), and Make 3.81 warns on grouped targets. |
+| 2026-11-09 | Build | `paths.h` and `paths.mk` are `.PRECIOUS`. | spec-reviewer 1 (spike-1): `.DELETE_ON_ERROR` deleted `paths.h` when the generator failed (R7). |
+| 2026-11-09 | Testing, Traceability | A bats test checks R7 through `make`. The gate runs pytest and the C tests through `_test`, and there's no public `make test`. | spec-reviewer 1 and 4 (spike-1): R7 was only tested through `python -m pathgen`, and the spike added an undescribed `make test`. |

@@ -1,3 +1,8 @@
+.DELETE_ON_ERROR:
+.SUFFIXES:
+SHELL := /bin/sh
+.SHELLFLAGS := -eu -c
+
 IMAGE   := myfoss-os-dev
 VOLPFX  := myfoss-os
 
@@ -25,7 +30,7 @@ QEMU_RES ?= 2560x1600
 QEMU_GPU := -vga none -device virtio-gpu-pci,xres=$(word 1,$(subst x, ,$(QEMU_RES))),yres=$(word 2,$(subst x, ,$(QEMU_RES)))
 
 .PHONY: run all build check vendor smoke-test docker-image docker-build shell
-.PHONY: clean distclean _vendor _compile _test FORCE
+.PHONY: clean distclean _vendor _compile _paths _test FORCE
 
 # Build in Docker, then boot in a native QEMU window.
 run: build
@@ -69,6 +74,10 @@ distclean: clean
 	-docker volume rm $(foreach p,$(VENDOR_PKGS),$(VOLPFX)-$(subst /,-,$(p)))
 
 # ── Internal — only called from inside the container ─────────────────────────
+# Make 3.81 on the host can't parse the grouped targets below, so the host
+# skips the section. The hierarchy paths come from the generated fragment,
+# which only the internal goals read, so the host never needs Python either.
+ifneq ($(filter _%,$(MAKECMDGOALS)),)
 ARCH          := x86_64
 CROSS_COMPILE := x86_64-linux-gnu-
 CC            := $(CROSS_COMPILE)gcc
@@ -77,26 +86,47 @@ JOBS          := $(shell nproc 2>/dev/null || echo 1)
 
 KSRC := vendor/kernel/org.kernel.linux/src
 KOBJ := build/obj/kernel
+# The build counter and timestamp are fixed, so relinking the kernel from the
+# same inputs gives the same bzImage and the disk image is left alone (R20).
 KMAKE := $(MAKE) -C $(KSRC) O=$(CURDIR)/$(KOBJ) ARCH=$(ARCH) \
-         CROSS_COMPILE=$(CROSS_COMPILE) -j$(JOBS)
+         CROSS_COMPILE=$(CROSS_COMPILE) -j$(JOBS) \
+         KBUILD_BUILD_TIMESTAMP='Thu Jan  1 00:00:00 UTC 1970' \
+         KBUILD_BUILD_USER=solibre KBUILD_BUILD_HOST=solibre \
+         KBUILD_BUILD_VERSION=1
+
+PYBIN       := /opt/solibre-python/bin
+OBJ         := build/obj
+PATHS_H     := $(OBJ)/include/solibre/paths.h
+PATHS_MK    := $(OBJ)/paths.mk
+PATHGEN_SRC := $(wildcard tools/pathgen/*.py)
+# Where the tests keep their scratch files; the gate passes a fresh one.
+TESTDIR     ?= /tmp/solibre-test
+export COVERAGE_FILE = $(TESTDIR)/coverage
+
+include $(PATHS_MK)
 
 _vendor:
 	@for s in $(addsuffix /get.sh,$(VENDOR_PKGS)); do sh $$s || exit 1; done
 
-# The generator's tests under coverage. pytest exits 5 when it collects
-# nothing, which passes until the first test exists. The coverage data lives
-# in a temporary file so the repository stays clean.
-PYBIN := /opt/solibre-python/bin
-export COVERAGE_FILE := /tmp/solibre.coverage
+# ── Paths ──────────────────────────────────────────────────────────────────
+# Precious, so .DELETE_ON_ERROR keeps the last good outputs when the generator
+# fails (R7).
+.PRECIOUS: $(PATHS_H) $(PATHS_MK)
+_paths: $(PATHS_H) $(PATHS_MK)
 
+$(PATHS_H) $(PATHS_MK) &: config/paths.kdl $(PATHGEN_SRC)
+	mkdir -p $(dir $(PATHS_H))
+	PYTHONPATH=tools $(PYBIN)/python -m pathgen config/paths.kdl \
+		$(PATHS_H) $(PATHS_MK)
+
+# ── Tests ──────────────────────────────────────────────────────────────────
+# The generator's tests under coverage. There is no public `make test`.
 _test:
-ifneq ($(wildcard tests/pathgen),)
-	@rm -f $(COVERAGE_FILE)
-	@$(PYBIN)/coverage run -m pytest -p no:cacheprovider tests/pathgen \
-		|| test $$? -eq 5
-	@test ! -e $(COVERAGE_FILE) || $(PYBIN)/coverage report
-endif
+	mkdir -p $(TESTDIR)
+	$(PYBIN)/coverage run -m pytest -p no:cacheprovider tests/pathgen
+	$(PYBIN)/coverage report
 
+# ── Kernel ─────────────────────────────────────────────────────────────────
 # Upstream defconfig plus our fragment; editing the fragment regenerates it.
 $(KOBJ)/.config: config/kernel.config
 	$(KMAKE) x86_64_defconfig kvm_guest.config
@@ -129,3 +159,5 @@ build/initramfs.cpio: build/obj/init build/bzImage
 _compile: build/bzImage build/initramfs.cpio
 
 FORCE:
+
+endif

@@ -175,7 +175,8 @@ main() {
   check 'r9 makefile paths' forbid_lines "${R9_REGEX}" "${make_files[@]}"
   check 'r12 recipe privileges' forbid_recipe_lines "${R12_REGEX}"
   check 'secrets' dev gitleaks dir --redact --no-banner .
-  check 'tests' dev make _test
+  # shellcheck disable=SC2016 # The container's shell expands mktemp.
+  check 'tests' dev sh -c 'make _test TESTDIR="$(mktemp -d)"'
   # bats fails when it finds no tests, so this runs from the first one on.
   if ((${#bats_files[@]} > 0)); then
     check 'shell tests' dev bats "${bats_files[@]}"
