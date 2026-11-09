@@ -351,7 +351,8 @@ not chosen:
     given. Without `--serial` it opens a
     cocoa window at `QEMU_RES` with serial on stdio. With `--serial` it runs
     headless, with no monitor. It `exec`s QEMU, so the caller holds QEMU's
-    PID.
+    PID. Any other mode, or `direct` without one of its three files, prints
+    a usage line naming what's missing to stderr and exits 2.
   - `make run` uses `--vars build/edk2-vars.fd`. `make run-direct` passes
     `build/bzImage`, `build/initramfs.cpio` and `config/boot.cmdline`.
 
@@ -620,3 +621,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Init edges | `blockdev_scan` returns `-E2BIG` when partitions are left over. | bug-reviewer 5 (spike-1): a full buffer hid partitions and duplicates. |
 | 2026-11-09 | Init edges, Testing | `sys/` gains `pid1_sleep_ms`, the wait between R24's scans, and the step tests' fake returns at once. | architecture-reviewer 1 (design-3): the retry needed a sleep the `nm -u` rule forbids in `steps/`, and the not-found test would have waited 10 s. |
 | 2026-11-09 | Init edges, Testing | `rootfs_delete_below` holds the folder walk, and `rootfs_delete_initramfs` calls it on the root. | builder (rebuild): the walk could not be tested natively on `/`, and its depth limit and failure paths needed a test. |
+| 2026-11-09 | Host runner | `qemu.sh` exits 2 with a usage line for an unknown mode or a missing `direct` file. | architecture-reviewer 8 (spike-1): those cases gave confusing QEMU errors. |
