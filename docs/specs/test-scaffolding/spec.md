@@ -206,6 +206,33 @@ empty, so the lines printed show that the earlier steps ran.
   id, such as `src/org.solibre.init/core/path.c:18:8: cxx_lt_to_le`.
 - **R20:** Mull's builds and outputs go to a temporary folder in the
   container; the check leaves no file in the repository.
+- **R28:** A surviving mutant that behaves as the original code does for
+  every input the code under test can receive, judged on the built init
+  (an equivalent mutant), may be excluded, and only on one of these
+  grounds:
+  (a) the difference depends only on compile-time constants, such as a
+  constant format or count (`early-boot-steps.c:327:25`);
+  (b) it depends only on a field or buffer size fixed at compile time
+  (`early-boot-steps.c:81:37`, an edition field of 80 bytes);
+  (c) the difference could show only if a call to a `noreturn` function
+  returned (`early-boot-steps.c:373:23`: `boot_switch_root` always ends
+  in `pid1_fail`);
+  (d) for every input the mutant gives the same output, return value and
+  events, such as changed bits a cast drops.
+  A mutant some input could reach with a different behaviour, however
+  hard to drive from a test, is never listed: it stays a counted
+  survivor. An exclusion is a line in
+  `tests/org.solibre.init/equivalent-mutants.txt` of the form
+  `<source>:<line>:<column>: <mutator>: <reason>`: the mutant as R19
+  prints it, then a non-empty reason naming its ground and why no
+  behaviour changes. Blank lines and lines starting `#` are ignored. A
+  missing file excludes nothing. A line that excludes no surviving mutant
+  of an R17 program, including one whose source is no R17 program's
+  source and one that repeats an earlier line, prints
+  `unused exclusion: <mutant>` and fails nothing. A line of neither form
+  fails the check with `equivalent-mutants.txt:<n>: expected
+  <source>:<line>:<column>: <mutator>: <reason>`, printed once, before
+  any program is mutated, and no result lines are printed.
 
 ### Tools in the build image
 
@@ -377,4 +404,6 @@ None.
 | 2026-11-09 | R19, R29, Interfaces | `c mutation tests` prints its result lines after `ok:` too, in a fixed order; R29 compares those lines. | spec-4: spec-reviewer 1. |
 | 2026-11-09 | R28 | A missing list excludes nothing; a line for no program's source, or repeating an earlier one, is an unused exclusion. | spec-4: spec-reviewer 2. |
 | 2026-11-09 | Interfaces | The score line's form: one decimal place, rounded down, `100.0` with no counted mutants. | spec-4: spec-reviewer 3. |
+| 2026-11-09 | R28 | A malformed list line's message is printed once, before any program is mutated, with no result lines. | spec-5: spec-reviewer 1. |
 | 2026-11-09 | Scope | New scripts under `scripts/`, for the mutation score script. | spike-2: architecture-reviewer 1. |
+| 2026-11-09 | R28 | An equivalent mutant is defined against every input the code under test can receive, judged on the built init. | spec-6: spec-reviewer 3. |

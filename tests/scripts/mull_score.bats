@@ -1,8 +1,9 @@
-# Covers: test-scaffolding R19
+# Covers: test-scaffolding R19, R28
 
 setup() {
   python=/opt/solibre-python/bin/python
   report="${BATS_TEST_TMPDIR}/report.json"
+  list="${BATS_TEST_TMPDIR}/equivalent-mutants.txt"
   src="src/org.solibre.init/core/x.c"
 }
 
@@ -19,10 +20,16 @@ write_report() {
     >"${report}"
 }
 
-# Scores the report of core/test_x with the given minimum, against no list.
+# Writes the list from the given lines.
+write_list() {
+  printf '%s\n' "$@" >"${list}"
+}
+
+# Scores the report of core/test_x with the given minimum, against the list
+# (a missing file when none is written).
 score() {
-  run "${python}" scripts/mull_score.py "${report}" core/test_x \
-    "${BATS_TEST_TMPDIR}/none.txt" "${1:-80}" "${src}"
+  run "${python}" scripts/mull_score.py "${report}" core/test_x "${list}" \
+    "${1:-80}" "${src}"
 }
 
 @test "a missing report file scores as no mutants" {
@@ -97,4 +104,105 @@ score() {
   score
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == "core/test_x: 100.0% of 0 mutants (0 excluded)" ]]
+}
+
+@test "a malformed line fails with its number and the expected form" {
+  write_report "1:1:cxx_a:Killed"
+  write_list "# fine" "${src}:3:4: cxx_a: why" "${src}:3:4 cxx_a"
+  score
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == "equivalent-mutants.txt:3: expected <source>:<line>:<column>: <mutator>: <reason>" ]]
+}
+
+@test "a line with no reason is malformed" {
+  write_report "1:1:cxx_a:Killed"
+  write_list "${src}:3:4: cxx_a: "
+  score
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == "equivalent-mutants.txt:1: expected "* ]]
+}
+
+@test "blank lines and comments are ignored" {
+  write_report "1:1:cxx_a:Killed"
+  write_list "" "# a note" "  "
+  score
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "core/test_x: 100.0% of 1 mutants (0 excluded)" ]]
+}
+
+@test "a listed survivor is excluded" {
+  write_report "1:1:cxx_a:Killed" "2:3:cxx_b:Survived"
+  write_list "${src}:2:3: cxx_b: no behaviour changes"
+  score
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "core/test_x: 100.0% of 1 mutants (1 excluded)" ]]
+}
+
+@test "a listed killed mutant is an unused exclusion and still counts" {
+  write_report "1:1:cxx_a:Killed" "2:3:cxx_b:Survived"
+  write_list "${src}:1:1: cxx_a: reason"
+  score
+  [[ "${status}" -eq 1 ]]
+  [[ "${lines[0]}" == "core/test_x: 50.0% of 2 mutants (0 excluded)" ]]
+  [[ "${lines[1]}" == "${src}:2:3: cxx_b" ]]
+  [[ "${lines[2]}" == "unused exclusion: ${src}:1:1: cxx_a" ]]
+  [[ "${#lines[@]}" -eq 3 ]]
+}
+
+@test "a repeated line is an unused exclusion" {
+  write_report "2:3:cxx_b:Survived"
+  write_list "${src}:2:3: cxx_b: reason" "${src}:2:3: cxx_b: again"
+  score
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "core/test_x: 100.0% of 0 mutants (1 excluded)" ]]
+  [[ "${lines[1]}" == "unused exclusion: ${src}:2:3: cxx_b" ]]
+  [[ "${#lines[@]}" -eq 2 ]]
+}
+
+@test "a line for another source is no unused exclusion of this one" {
+  write_report "2:3:cxx_b:Survived"
+  write_list "src/other.c:1:1: cxx_c: reason"
+  score 0
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "core/test_x: 0.0% of 1 mutants (0 excluded)" ]]
+  [[ "${lines[1]}" == "${src}:2:3: cxx_b" ]]
+  [[ "${#lines[@]}" -eq 2 ]]
+}
+
+@test "the unused lines follow the survivors in file order" {
+  write_report "3:2:cxx_c:Survived"
+  write_list "${src}:5:5: cxx_q: reason" "${src}:1:1: cxx_p: reason"
+  score 0
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[1]}" == "${src}:3:2: cxx_c" ]]
+  [[ "${lines[2]}" == "unused exclusion: ${src}:5:5: cxx_q" ]]
+  [[ "${lines[3]}" == "unused exclusion: ${src}:1:1: cxx_p" ]]
+}
+
+@test "a missing list excludes nothing" {
+  write_report "2:3:cxx_b:Survived"
+  score
+  [[ "${status}" -eq 1 ]]
+  [[ "${lines[0]}" == "core/test_x: 0.0% of 1 mutants (0 excluded)" ]]
+  [[ "${lines[1]}" == "${src}:2:3: cxx_b" ]]
+}
+
+@test "with no report the unused lines name none of the sources" {
+  write_list "${src}:1:1: cxx_a: reason" "src/other.c:1:1: cxx_c: reason"
+  run "${python}" scripts/mull_score.py - - "${list}" 80 "${src}" src/more.c
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "unused exclusion: src/other.c:1:1: cxx_c" ]]
+}
+
+@test "with no report a malformed line fails too" {
+  write_list "nonsense"
+  run "${python}" scripts/mull_score.py - - "${list}" 80 "${src}"
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == "equivalent-mutants.txt:1: expected "* ]]
+}
+
+@test "with no report and a missing list nothing is printed" {
+  run "${python}" scripts/mull_score.py - - "${list}" 80 "${src}"
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
 }
