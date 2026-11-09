@@ -285,6 +285,8 @@ not chosen:
     only changes when its content does.
   - Init: each `.c` compiles once into `build/obj/init/`, and two static
     x86_64 programs link from those objects: `early-boot` and `init`.
+    Every object also depends on `build/obj/init-flags`, a FORCE file holding
+    the compile flags, since the `-D` constants aren't visible to `-MMD`.
   - Initramfs: an `INITRAMFS_LIST` built from `paths.mk` holds `/init` and
     the directories `/virtual`, its four mount points and `/volumes` (R15).
     It's written with `gen_init_cpio -t 0`.
@@ -294,7 +296,8 @@ not chosen:
   - Boot files: `cmdline`, `os-release` and `loader.conf` are written from
     make variables into `build/obj/boot/` with `install-if-changed`. The UKI
     comes from `ukify build --efi-arch=x64 --stub=… --linux --initrd --cmdline=@… --os-release=@…`
-    (R16).
+    (R16). It depends on the stub and on `ukify-args`, a FORCE file holding
+    the arguments, so editing either rebuilds it.
   - The disk: `build/obj/solibre-img.sha256` is a FORCE rule, with the UKI
     and the edition image as prerequisites, that writes `sha256sum` of the
     R20 input files, `scripts/mkdisk.sh` and `EFI/Linux/dev.efi` among
@@ -630,3 +633,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Host runner | `qemu.sh` exits 2 with a usage line for an unknown mode or a missing `direct` file. | architecture-reviewer 8 (spike-1): those cases gave confusing QEMU errors. |
 | 2026-11-09 | Testing, Gates and tests, Traceability | Bats tests check the argv of `qemu.sh uefi` and `direct` with a fake QEMU. | spec-reviewer 6 (spike-1): the R33 and R34 window paths had no test. |
 | 2026-11-09 | Boot command line | The UKI's `cmdline` file has no newline. | spec-reviewer 12 (spike-1): the UKI's `.cmdline` wasn't the boot command line (R16). |
+| 2026-11-09 | Build | The UKI depends on the stub and on a `ukify-args` file, and every init object on an `init-flags` file. | architecture-reviewer 1 and bug-reviewer 1 (rebuild-1): a new stub, edited `ukify` arguments or an edited build-wide constant left a stale output. |
