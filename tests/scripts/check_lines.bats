@@ -68,3 +68,35 @@ write() {
 ${work}/a:4:class/block two
 ${work}/b:1:class/block three" ]]
 }
+
+# Covers: test-scaffolding R11, R12
+@test "a missing file is an error, not a pass" {
+  run scripts/check-lines.sh class-block "${work}/missing"
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == "check-lines.sh: cannot read ${work}/missing" ]]
+}
+
+# Covers: test-scaffolding R11, R12
+@test "a folder is an error, not a pass" {
+  run scripts/check-lines.sh class-block "${work}"
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == "check-lines.sh: cannot read ${work}" ]]
+}
+
+# Covers: test-scaffolding R11, R12
+@test "a match before an unreadable file prints the match and exits 2" {
+  write f 'class/block\n'
+  run scripts/check-lines.sh class-block "${work}/f" "${work}/missing"
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == "${work}/f:1:class/block
+check-lines.sh: cannot read ${work}/missing" ]]
+}
+
+# Covers: test-scaffolding R11, R12
+@test "a match after an unreadable file prints the match and exits 2" {
+  write f 'class/block\n'
+  run scripts/check-lines.sh class-block "${work}/missing" "${work}/f"
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == "check-lines.sh: cannot read ${work}/missing
+${work}/f:1:class/block" ]]
+}

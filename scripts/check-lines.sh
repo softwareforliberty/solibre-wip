@@ -5,7 +5,8 @@
 #
 # Usage: check-lines.sh r9|r12|class-block [<file>...]
 #
-# Exit status: 0 when no line matches, 1 when a line does.
+# Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
+# or when a file can't be read, whatever else matches.
 #
 # Guides: languages/BASH
 # Test: tests/scripts/check_lines.bats
@@ -28,14 +29,24 @@ main() {
   fi
   shift
 
-  local file matched=0 status
+  local file matched=0 failed=0 status
   for file in "$@"; do
     status=0
-    LC_ALL=C grep -nHE -e "${regex}" -- "${file}" || status=$?
-    if ((status == 0)); then
-      matched=1
+    if [[ -f "${file}" ]]; then
+      LC_ALL=C grep -nHE -e "${regex}" -- "${file}" 2>/dev/null || status=$?
+    else
+      status=2
     fi
+    case "${status}" in
+      0) matched=1 ;;
+      1) ;;
+      *)
+        printf '%s: cannot read %s\n' "${0##*/}" "${file}" >&2
+        failed=1
+        ;;
+    esac
   done
+  ((failed == 0)) || return 2
   return "${matched}"
 }
 
