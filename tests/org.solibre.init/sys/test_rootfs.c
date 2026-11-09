@@ -276,8 +276,7 @@ static void rootfs_switch_to_fails_with_enoent_for_a_missing_folder(void)
 /* The first argument is the directory the test may write under. */
 int main(int argc, char **argv)
 {
-	if (scratch_make_root(root, sizeof(root), "rootfs", argc, argv))
-		return 1;
+	scratch_enter(root, sizeof(root), "rootfs", argc, argv);
 	umask(0);
 	creates_the_folder_and_its_missing_parents();
 	creates_folders_with_the_given_mode();

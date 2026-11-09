@@ -226,8 +226,7 @@ static void a_probe_fails_when_the_path_does_not_fit(void)
 /* The first argument is the directory the test may write under. */
 int main(int argc, char **argv)
 {
-	if (scratch_make_root(root, sizeof(root), "files", argc, argv))
-		return 1;
+	scratch_enter(root, sizeof(root), "files", argc, argv);
 	reads_a_file_that_fits();
 	fails_with_efbig_for_a_file_with_no_spare_byte();
 	reads_a_file_that_leaves_room_for_the_terminator();
