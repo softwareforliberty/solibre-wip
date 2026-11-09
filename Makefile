@@ -1,3 +1,9 @@
+# Builds the Solibre OS: the kernel, the init programs, the initramfs, the
+# edition image and the UEFI disk image, all inside the build container, and
+# boots the result in QEMU on the host. The host half needs GNU Make 3.81 or
+# later; the part that runs in the container needs GNU Make 4.3 or later, for
+# grouped targets (`&:`).
+
 .DELETE_ON_ERROR:
 .SUFFIXES:
 SHELL := /bin/sh
@@ -12,11 +18,14 @@ VOLPFX  := myfoss-os
 # build/ on the host, where QEMU picks them up. Only the vendor target mounts
 # the sources writable (R5).
 VENDOR_PKGS := $(patsubst %/get.sh,%,$(wildcard vendor/*/*/get.sh))
+# Deferred (=) because it is called with an argument, $(1), that picks the
+# mount mode; a simple (:=) variable could not take it.
 VENDOR_VOLUMES = $(foreach p,$(VENDOR_PKGS),-v $(VOLPFX)-$(subst /,-,$(p)):/os/$(p)/src$(1))
 OBJ_VOLUME := -v $(VOLPFX)-build-obj:/os/build/obj
 DOCKER    := docker run --rm -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
 DOCKER_RW := docker run --rm -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,) $(OBJ_VOLUME) $(IMAGE)
-DOCKER_IT := docker run --rm -it -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
+DOCKER_IT := docker run --rm -it -v "$(CURDIR):/os" \
+    $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
 
 # QEMU runs natively on the host, started by scripts/qemu.sh. The guest
 # display size is QEMU's cocoa window, which maps one guest pixel to one
@@ -25,263 +34,291 @@ DOCKER_IT := docker run --rm -it -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $
 QEMU_RES ?= 2560x1600
 export QEMU_RES
 
-.PHONY: run run-direct all build check vendor smoke-test docker-image docker-build shell
-.PHONY: clean distclean _vendor _compile _paths _test FORCE
-.PHONY: _print-init-flags _step-imports _c-tests
-
 # Build in Docker, then boot the disk image under UEFI in a native QEMU window.
+.PHONY: run
 run: build
 	scripts/qemu.sh uefi build/solibre.img --vars build/edk2-vars.fd
 
 # Boot the kernel and initramfs directly, skipping the firmware and the boot
 # loader, for kernel work.
+.PHONY: run-direct
 run-direct: build
 	scripts/qemu.sh direct build/solibre.img --kernel build/bzImage \
 		--initrd build/initramfs.cpio --cmdline-file config/boot.cmdline
 
 # Everything `make run` boots.
+.PHONY: all
 all: build
 
 # Compile inside the container; artifacts land in build/ via the bind mount.
+.PHONY: build
 build: docker-image vendor
 	$(DOCKER) make -C /os _compile
 
 # Fetch every vendor package (each get.sh is a no-op when already current).
+.PHONY: vendor
 vendor: docker-image
 	$(DOCKER_RW) make -C /os _vendor
 
 # Boot headless and check that init comes up.
+.PHONY: smoke-test
 smoke-test: build
 	scripts/smoke-test.sh
 
 # The project's tests: for now, the headless boot.
+.PHONY: check
 check: smoke-test
 
 # Rebuilds the image when the Dockerfile changed (R11): a second when the cache
 # is warm. Every target that runs the container depends on it.
+.PHONY: docker-image
 docker-image:
 	docker build --quiet --tag $(IMAGE) . >/dev/null
 
+.PHONY: docker-build
 docker-build:
 	docker build --tag $(IMAGE) .
 
 # Interactive shell inside the build container, with the vendor volumes mounted
 # read-only.
+.PHONY: shell
 shell: docker-image
 	$(DOCKER_IT) /bin/bash
 
+.PHONY: clean
 clean:
 	rm -rf build
 	-docker volume rm $(VOLPFX)-build-obj
 
 # Also drop the fetched vendor sources.
+.PHONY: distclean
 distclean: clean
 	-docker volume rm $(foreach p,$(VENDOR_PKGS),$(VOLPFX)-$(subst /,-,$(p)))
 
-# ── Internal — only called from inside the container ─────────────────────────
+# ── Internal — only called from inside the container ──────────────────────────
 # Make 3.81 on the host can't parse the grouped targets below, so the host
 # skips the section. The hierarchy paths come from the generated fragment,
 # which only the internal goals read, so the host never needs Python either.
 ifneq ($(filter _%,$(MAKECMDGOALS)),)
-ARCH          := x86_64
-CROSS_COMPILE := x86_64-linux-gnu-
-CC            := $(CROSS_COMPILE)gcc
-CFLAGS        := -std=c99 -Wall -Wextra -Wvla
-JOBS          := $(shell nproc 2>/dev/null || echo 1)
+    ARCH          := x86_64
+    CROSS_COMPILE := x86_64-linux-gnu-
+    CC            := $(CROSS_COMPILE)gcc
+    CFLAGS        := -std=c99 -Wall -Wextra -Wvla
+    JOBS          := $(shell nproc 2>/dev/null || echo 1)
 
-KSRC := vendor/kernel/org.kernel.linux/src
-KOBJ := build/obj/kernel
-# The build counter and timestamp are fixed, so relinking the kernel from the
-# same inputs gives the same bzImage and the disk image is left alone (R20).
-KMAKE := $(MAKE) -C $(KSRC) O=$(CURDIR)/$(KOBJ) ARCH=$(ARCH) \
-         CROSS_COMPILE=$(CROSS_COMPILE) -j$(JOBS) \
-         KBUILD_BUILD_TIMESTAMP='Thu Jan  1 00:00:00 UTC 1970' \
-         KBUILD_BUILD_USER=solibre KBUILD_BUILD_HOST=solibre \
-         KBUILD_BUILD_VERSION=1
+    KSRC := vendor/kernel/org.kernel.linux/src
+    KOBJ := build/obj/kernel
+    # The build counter and timestamp are fixed, so relinking the kernel from the
+    # same inputs gives the same bzImage and the disk image is left alone (R20).
+    KMAKE := $(MAKE) -C $(KSRC) O=$(CURDIR)/$(KOBJ) ARCH=$(ARCH) \
+             CROSS_COMPILE=$(CROSS_COMPILE) -j$(JOBS) \
+             KBUILD_BUILD_TIMESTAMP='Thu Jan  1 00:00:00 UTC 1970' \
+             KBUILD_BUILD_USER=solibre KBUILD_BUILD_HOST=solibre \
+             KBUILD_BUILD_VERSION=1
 
-PYBIN       := /opt/solibre-python/bin
-OBJ         := build/obj
-PATHS_H     := $(OBJ)/include/solibre/paths.h
-PATHS_MK    := $(OBJ)/paths.mk
-PATHGEN_SRC := $(wildcard tools/pathgen/*.py)
-# Where the tests keep their scratch files; the gate passes a fresh one.
-TESTDIR     ?= /tmp/solibre-test
-export COVERAGE_FILE = $(TESTDIR)/coverage
+    PYBIN       := /opt/solibre-python/bin
+    OBJ         := build/obj
+    PATHS_H     := $(OBJ)/include/solibre/paths.h
+    PATHS_MK    := $(OBJ)/paths.mk
+    PATHGEN_SRC := $(wildcard tools/pathgen/*.py)
+    # Where the tests keep their scratch files; the gate passes a fresh one.
+    TESTDIR     ?= /tmp/solibre-test
+    export COVERAGE_FILE := $(TESTDIR)/coverage
 
-# Build-wide constants. They reach the init's C as -D macros and the build
-# scripts as arguments, so nothing else spells them.
-BOOT_CMDLINE  := $(shell cat config/boot.cmdline)
-EDITION       := $(patsubst solibre.edition=%,%,$(lastword $(filter solibre.edition=%,$(BOOT_CMDLINE))))
-INIT_SRC_DIR  := src/org.solibre.init
-INIT_BUNDLE   := $(notdir $(INIT_SRC_DIR))
-INIT_COMMAND  := init
-MAIN_PARTNAME := solibre-main
-BOOT_PARTNAME := solibre-boot
+    # Build-wide constants. They reach the init's C as -D macros and the build
+    # scripts as arguments, so nothing else spells them.
+    BOOT_CMDLINE  := $(shell cat config/boot.cmdline)
+    EDITION       := $(patsubst solibre.edition=%,%, \
+        $(lastword $(filter solibre.edition=%,$(BOOT_CMDLINE))))
+    INIT_SRC_DIR  := src/org.solibre.init
+    INIT_BUNDLE   := $(notdir $(INIT_SRC_DIR))
+    INIT_COMMAND  := init
+    MAIN_PARTNAME := solibre-main
+    BOOT_PARTNAME := solibre-boot
 
-# What compiling the init needs besides its warnings: the generated header
-# and the build-wide constants.
-INIT_CPPFLAGS := -D_DEFAULT_SOURCE -I$(OBJ)/include \
-                 -DSOLIBRE_INIT_BUNDLE='"$(INIT_BUNDLE)"' \
-                 -DSOLIBRE_INIT_COMMAND='"$(INIT_COMMAND)"' \
-                 -DSOLIBRE_MAIN_PARTNAME='"$(MAIN_PARTNAME)"' \
-                 -DSOLIBRE_BOOT_PARTNAME='"$(BOOT_PARTNAME)"'
+    # What compiling the init needs besides its warnings: the generated header
+    # and the build-wide constants.
+    INIT_CPPFLAGS := -D_DEFAULT_SOURCE -I$(OBJ)/include \
+                     -DSOLIBRE_INIT_BUNDLE='"$(INIT_BUNDLE)"' \
+                     -DSOLIBRE_INIT_COMMAND='"$(INIT_COMMAND)"' \
+                     -DSOLIBRE_MAIN_PARTNAME='"$(MAIN_PARTNAME)"' \
+                     -DSOLIBRE_BOOT_PARTNAME='"$(BOOT_PARTNAME)"'
 
-# The flags in a file, so that editing a constant recompiles every object
-# (the -D macros are not dependencies make can see).
-INIT_FLAGS_FILE := $(OBJ)/init-flags
+    # The flags in a file, so that editing a constant recompiles every object
+    # (the -D macros are not dependencies make can see).
+    INIT_FLAGS_FILE := $(OBJ)/init-flags
 
-$(INIT_FLAGS_FILE): FORCE
+    $(INIT_FLAGS_FILE): FORCE
 	mkdir -p $(dir $@)
 	$(file >$@.new,$(INIT_CPPFLAGS))
 	$(INSTALL_NEW)
 
-# The init is cross-compiled to static x86_64 programs.
-INIT_CC := $(CC) $(CFLAGS) -O2 $(INIT_CPPFLAGS)
+    # The init is cross-compiled to static x86_64 programs.
+    INIT_CC := $(CC) $(CFLAGS) -O2 $(INIT_CPPFLAGS)
 
-# The init's C tests are built natively under the sanitizers. The core is
-# portable C with no I/O, so each module has its own binary, from
-# core/test_<module>.c and the core. The steps are tested against
-# fake sys/ edges, one binary per test file.
-INIT_TESTS     := tests/org.solibre.init
-CORE_TEST_SRCS := $(wildcard $(INIT_TESTS)/core/test_*.c)
-CORE_TESTS     := $(patsubst $(INIT_TESTS)/core/test_%.c,%,$(CORE_TEST_SRCS))
-CORE_TEST_BINS := $(addprefix $(TESTDIR)/core/test_,$(CORE_TESTS))
-STEP_TESTS     := $(patsubst $(INIT_TESTS)/steps/test_%.c,%, \
-    $(wildcard $(INIT_TESTS)/steps/test_*.c))
-SYS_TESTS      := $(patsubst $(INIT_TESTS)/sys/test_%.c,%, \
-    $(wildcard $(INIT_TESTS)/sys/test_*.c))
-SYS_TEST_BINS  := $(addprefix $(TESTDIR)/sys/test_,$(SYS_TESTS))
-STEP_TEST_BINS := $(addprefix $(TESTDIR)/steps/test_,$(STEP_TESTS))
-INIT_HEADERS   := $(wildcard $(INIT_SRC_DIR)/*/*.h $(INIT_TESTS)/*.h $(INIT_TESTS)/*/*.h)
-TEST_CFLAGS    := -std=c99 -Wall -Wextra -Werror -g --coverage \
-                  -fsanitize=address,undefined -fno-sanitize-recover=undefined
+    # The init's C tests are built natively under the sanitizers. The core is
+    # portable C with no I/O, so each module has its own binary, from
+    # core/test_<module>.c and the core. The steps are tested against
+    # fake sys/ edges, one binary per test file.
+    INIT_TESTS     := tests/org.solibre.init
+    CORE_TEST_SRCS := $(wildcard $(INIT_TESTS)/core/test_*.c)
+    CORE_TESTS     := $(patsubst $(INIT_TESTS)/core/test_%.c,%,$(CORE_TEST_SRCS))
+    CORE_TEST_BINS := $(addprefix $(TESTDIR)/core/test_,$(CORE_TESTS))
+    STEP_TESTS     := $(patsubst $(INIT_TESTS)/steps/test_%.c,%, \
+        $(wildcard $(INIT_TESTS)/steps/test_*.c))
+    SYS_TESTS      := $(patsubst $(INIT_TESTS)/sys/test_%.c,%, \
+        $(wildcard $(INIT_TESTS)/sys/test_*.c))
+    SYS_TEST_BINS  := $(addprefix $(TESTDIR)/sys/test_,$(SYS_TESTS))
+    STEP_TEST_BINS := $(addprefix $(TESTDIR)/steps/test_,$(STEP_TESTS))
+    INIT_HEADERS   := $(wildcard $(INIT_SRC_DIR)/*/*.h $(INIT_TESTS)/*.h $(INIT_TESTS)/*/*.h)
+    TEST_CFLAGS    := -std=c99 -Wall -Wextra -Werror -g --coverage \
+                      -fsanitize=address,undefined -fno-sanitize-recover=undefined
 
-include $(PATHS_MK)
+    include $(PATHS_MK)
 
-_vendor:
+    .PHONY: _vendor
+    _vendor:
 	@for s in $(addsuffix /get.sh,$(VENDOR_PKGS)); do sh $$s || exit 1; done
 
-# ── Paths ──────────────────────────────────────────────────────────────────
-# Precious, so .DELETE_ON_ERROR keeps the last good outputs when the generator
-# fails (R7).
-.PRECIOUS: $(PATHS_H) $(PATHS_MK)
-_paths: $(PATHS_H) $(PATHS_MK)
+    # ── Paths ─────────────────────────────────────────────────────────────────
+    # Precious, so .DELETE_ON_ERROR keeps the last good outputs when the generator
+    # fails (R7).
+    .PRECIOUS: $(PATHS_H) $(PATHS_MK)
+    .PHONY: _paths
+    _paths: $(PATHS_H) $(PATHS_MK)
 
-$(PATHS_H) $(PATHS_MK) &: config/paths.kdl $(PATHGEN_SRC)
+    $(PATHS_H) $(PATHS_MK) &: config/paths.kdl $(PATHGEN_SRC)
 	mkdir -p $(dir $(PATHS_H))
 	PYTHONPATH=tools $(PYBIN)/python -m pathgen config/paths.kdl \
 		$(PATHS_H) $(PATHS_MK)
 
-# ── Tests ──────────────────────────────────────────────────────────────────
-# The init's C tests, then the generator's under coverage. There is no public
-# `make test`.
-$(TESTDIR)/core/test_%: $(INIT_TESTS)/core/test_%.c \
-		$(wildcard $(INIT_SRC_DIR)/core/*.c) $(INIT_HEADERS)
+    # ── Tests ─────────────────────────────────────────────────────────────────
+    # The init's C tests, then the generator's under coverage. There is no public
+    # `make test`.
+    # The prerequisites that don't vary with the test are in variables, because
+    # checkmake loses the recipe of a rule with a continued prerequisite line.
+    CORE_SRCS := $(wildcard $(INIT_SRC_DIR)/core/*.c)
+    HEADER_DEPS := $(INIT_HEADERS) $(PATHS_H) $(INIT_FLAGS_FILE)
+    CORE_TEST_DEPS := $(CORE_SRCS) $(INIT_HEADERS)
+    SYS_TEST_DEPS := $(CORE_SRCS) $(HEADER_DEPS)
+    STEP_TEST_DEPS := $(wildcard $(INIT_TESTS)/fakes/*.c \
+        $(INIT_SRC_DIR)/steps/*.c) $(CORE_SRCS) $(HEADER_DEPS)
+
+    $(TESTDIR)/core/test_%: $(INIT_TESTS)/core/test_%.c $(CORE_TEST_DEPS)
 	mkdir -p $(dir $@)
 	gcc $(TEST_CFLAGS) -o $@ $(filter %.c,$^)
 
-# An edge is tested only where it can run safely in a temporary directory.
-$(TESTDIR)/sys/test_%: $(INIT_TESTS)/sys/test_%.c $(INIT_SRC_DIR)/sys/%.c \
-		$(wildcard $(INIT_SRC_DIR)/core/*.c) $(INIT_HEADERS) $(PATHS_H) \
-		$(INIT_FLAGS_FILE)
+    # An edge is tested only where it can run safely in a temporary directory.
+    $(TESTDIR)/sys/test_%: $(INIT_TESTS)/sys/test_%.c $(INIT_SRC_DIR)/sys/%.c $(SYS_TEST_DEPS)
 	mkdir -p $(dir $@)
 	gcc $(TEST_CFLAGS) $(INIT_CPPFLAGS) -o $@ $(filter %.c,$^)
 
-$(TESTDIR)/steps/test_%: $(INIT_TESTS)/steps/test_%.c \
-		$(wildcard $(INIT_TESTS)/fakes/*.c $(INIT_SRC_DIR)/steps/*.c \
-		$(INIT_SRC_DIR)/core/*.c) $(INIT_HEADERS) $(PATHS_H) $(INIT_FLAGS_FILE)
+    $(TESTDIR)/steps/test_%: $(INIT_TESTS)/steps/test_%.c $(STEP_TEST_DEPS)
 	mkdir -p $(dir $@)
 	gcc $(TEST_CFLAGS) $(INIT_CPPFLAGS) -o $@ $(filter %.c,$^)
 
-# Each test binary takes the directory it may write under. Then gcovr fails
-# the run when branch coverage is under the floor in gcovr.cfg.
-_c-tests: $(CORE_TEST_BINS) $(SYS_TEST_BINS) $(STEP_TEST_BINS)
+    # Each test binary takes the directory it may write under. Then gcovr fails
+    # the run when branch coverage is under the floor in gcovr.cfg.
+    .PHONY: _c-tests
+    _c-tests: $(CORE_TEST_BINS) $(SYS_TEST_BINS) $(STEP_TEST_BINS)
 	for t in $^; do $$t $(TESTDIR) || exit 1; done
 	gcovr --object-directory $(TESTDIR) --root .
 
-_test: _c-tests
+    .PHONY: _test
+    _test: _c-tests
 	mkdir -p $(TESTDIR)
 	$(PYBIN)/coverage run -m pytest -p no:cacheprovider tests/pathgen
 	$(PYBIN)/coverage report
 
-# The compile flags the gate's C checks share with the build.
-_print-init-flags:
+    # The compile flags the gate's C checks share with the build.
+    .PHONY: _print-init-flags
+    _print-init-flags:
 	$(info $(INIT_CPPFLAGS))
 	@:
 
-# The steps may call only steps/, sys/ and core functions and these libc
-# ones. The names carry the underscores and _chk suffix the fortified
-# builds give them.
-STEP_LIBC := ^_*(snprintf|strerror|strlen|strchr|strcmp|memcpy|memset)(_chk)?$$|^__stack_chk_fail$$
-INIT_OBJS := $(patsubst $(INIT_SRC_DIR)/%.c,$(TESTDIR)/obj/%.o,$(wildcard $(INIT_SRC_DIR)/*/*.c))
-STEP_OBJS := $(filter $(TESTDIR)/obj/steps/%,$(INIT_OBJS))
-LIB_OBJS  := $(filter-out $(STEP_OBJS),$(INIT_OBJS))
+    # The steps may call only steps/, sys/ and core functions and these libc
+    # ones. The names carry the underscores and _chk suffix the fortified
+    # builds give them.
+    STEP_LIBC_FNS := snprintf|strerror|strlen|strchr|strcmp|memcpy|memset
+    STEP_LIBC := ^_*($(STEP_LIBC_FNS))(_chk)?$$|^__stack_chk_fail$$
+    INIT_OBJS := $(patsubst $(INIT_SRC_DIR)/%.c,$(TESTDIR)/obj/%.o, \
+        $(wildcard $(INIT_SRC_DIR)/*/*.c))
+    STEP_OBJS := $(filter $(TESTDIR)/obj/steps/%,$(INIT_OBJS))
+    LIB_OBJS  := $(filter-out $(STEP_OBJS),$(INIT_OBJS))
 
-$(TESTDIR)/obj/%.o: $(INIT_SRC_DIR)/%.c $(INIT_HEADERS) $(PATHS_H) \
-		$(INIT_FLAGS_FILE)
+    $(TESTDIR)/obj/%.o: $(INIT_SRC_DIR)/%.c $(HEADER_DEPS)
 	mkdir -p $(dir $@)
 	$(INIT_CC) -c -o $@ $<
 
-_step-imports: $(INIT_OBJS)
+    .PHONY: _step-imports
+    _step-imports: $(INIT_OBJS)
 	scripts/check-step-imports.sh $(CROSS_COMPILE)nm '$(STEP_LIBC)' \
 		$(STEP_OBJS) -- $(LIB_OBJS)
 
-# ── Kernel ─────────────────────────────────────────────────────────────────
-# Upstream defconfig plus our fragment, merged from inside the output folder
-# so the merge's temporary files land there and not in the read-only tree
-# (R5, R13). Editing the fragment regenerates it, and the check fails the
-# build when a setting did not take.
-MERGE_CONFIG = cd $(KOBJ) && ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
-	$(CURDIR)/$(KSRC)/scripts/kconfig/merge_config.sh -m -O . \
-	.config $(CURDIR)/config/kernel.config
+    # ── Kernel ────────────────────────────────────────────────────────────────
+    # Upstream defconfig plus our fragment, merged from inside the output folder
+    # so the merge's temporary files land there and not in the read-only tree
+    # (R5, R13). Editing the fragment regenerates it, and the check fails the
+    # build when a setting did not take.
+    MERGE_CONFIG := cd $(KOBJ) && ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
+        $(CURDIR)/$(KSRC)/scripts/kconfig/merge_config.sh -m -O . \
+        .config $(CURDIR)/config/kernel.config
 
-$(KOBJ)/.config: config/kernel.config
+    $(KOBJ)/.config: config/kernel.config
 	$(KMAKE) x86_64_defconfig kvm_guest.config
 	$(MERGE_CONFIG)
 	$(KMAKE) olddefconfig
 	sh scripts/check-kconfig.sh config/kernel.config $@
 
-# The kernel's own make tracks what is out of date, so always defer to it. It
-# builds gen_init_cpio too.
-$(KOBJ)/arch/x86/boot/bzImage $(KOBJ)/usr/gen_init_cpio &: $(KOBJ)/.config FORCE
+    # The kernel's own make tracks what is out of date, so always defer to it. It
+    # builds gen_init_cpio too.
+    $(KOBJ)/arch/x86/boot/bzImage $(KOBJ)/usr/gen_init_cpio &: $(KOBJ)/.config FORCE
 	$(KMAKE) bzImage
 
-# Copied only when its content changed, so relinking the kernel from the same
-# inputs leaves everything built from it alone (R20).
-build/bzImage: $(KOBJ)/arch/x86/boot/bzImage
+    # Copied only when its content changed, so relinking the kernel from the same
+    # inputs leaves everything built from it alone (R20).
+    build/bzImage: $(KOBJ)/arch/x86/boot/bzImage
 	mkdir -p build
 	sh scripts/install-if-changed.sh $< $@
 
-# ── Init programs ──────────────────────────────────────────────────────────
-# Each source compiles once, with its header dependencies, into two static
-# x86_64 programs: the early-boot stage and the edition init.
-BUILD_INIT   := $(OBJ)/init
-BUILD_OBJS   := $(patsubst $(INIT_SRC_DIR)/%.c,$(BUILD_INIT)/%.o,$(wildcard $(INIT_SRC_DIR)/*/*.c))
-BUILD_LIB    := $(filter-out $(BUILD_INIT)/steps/%,$(BUILD_OBJS))
-BUILD_STEPS  := $(BUILD_INIT)/steps/edition-id.o
+    # ── Init programs ─────────────────────────────────────────────────────────
+    # Each source compiles once, with its header dependencies, into two static
+    # x86_64 programs: the early-boot stage and the edition init.
+    BUILD_INIT   := $(OBJ)/init
+    BUILD_OBJS   := $(patsubst $(INIT_SRC_DIR)/%.c,$(BUILD_INIT)/%.o, \
+        $(wildcard $(INIT_SRC_DIR)/*/*.c))
+    BUILD_LIB    := $(filter-out $(BUILD_INIT)/steps/%,$(BUILD_OBJS))
+    BUILD_STEPS  := $(BUILD_INIT)/steps/edition-id.o
 
-$(BUILD_INIT)/%.o: $(INIT_SRC_DIR)/%.c $(INIT_FLAGS_FILE) | $(PATHS_H)
+    $(BUILD_INIT)/%.o: $(INIT_SRC_DIR)/%.c $(INIT_FLAGS_FILE) | $(PATHS_H)
 	mkdir -p $(dir $@)
 	$(INIT_CC) -MMD -c -o $@ $<
 
-$(BUILD_INIT)/early-boot: $(BUILD_INIT)/early-boot.o $(BUILD_INIT)/steps/early-boot-steps.o $(BUILD_STEPS) $(BUILD_LIB)
+    EARLY_BOOT_OBJS := $(BUILD_INIT)/early-boot.o \
+        $(BUILD_INIT)/steps/early-boot-steps.o $(BUILD_STEPS) $(BUILD_LIB)
+    EDITION_INIT_OBJS := $(BUILD_INIT)/edition-init.o \
+        $(BUILD_INIT)/steps/edition-init-steps.o $(BUILD_STEPS) $(BUILD_LIB)
+
+    $(BUILD_INIT)/early-boot: $(EARLY_BOOT_OBJS)
 	$(CC) -static -o $@ $^
 
-$(BUILD_INIT)/init: $(BUILD_INIT)/edition-init.o $(BUILD_INIT)/steps/edition-init-steps.o $(BUILD_STEPS) $(BUILD_LIB)
+    $(BUILD_INIT)/init: $(EDITION_INIT_OBJS)
 	$(CC) -static -o $@ $^
 
--include $(wildcard $(BUILD_INIT)/*.d $(BUILD_INIT)/*/*.d)
+    -include $(wildcard $(BUILD_INIT)/*.d $(BUILD_INIT)/*/*.d)
 
-# ── Initramfs ──────────────────────────────────────────────────────────────
-# gen_init_cpio writes the archive from a file list, so no root is needed.
-# The folders are the mount points the early-boot stage uses (R15). The
-# commands install a file only when its content changed, then remove the
-# temporary one when they finish or fail. An interrupt can leave `$@.new`,
-# which the next run overwrites.
-INSTALL_NEW = sh scripts/install-if-changed.sh $@.new $@ && rm -f $@.new \
-	|| { rm -f $@.new; exit 1; }
+    # ── Initramfs ─────────────────────────────────────────────────────────────
+    # gen_init_cpio writes the archive from a file list, so no root is needed.
+    # The folders are the mount points the early-boot stage uses (R15). The
+    # commands install a file only when its content changed, then remove the
+    # temporary one when they finish or fail. An interrupt can leave `$@.new`,
+    # which the next run overwrites.
+    # Deferred (=) because $@ is the target of the rule that uses it, which is
+    # only known when its recipe runs.
+    INSTALL_NEW = sh scripts/install-if-changed.sh $@.new $@ && rm -f $@.new \
+        || { rm -f $@.new; exit 1; }
 
-define INITRAMFS_LIST
+    define INITRAMFS_LIST
 dir $(SOLIBRE_PATH_VIRTUAL) 0755 0 0
 dir $(SOLIBRE_PATH_VIRTUAL_DEVICES) 0755 0 0
 dir $(SOLIBRE_PATH_VIRTUAL_PROCESSES) 0755 0 0
@@ -289,160 +326,164 @@ dir $(SOLIBRE_PATH_VIRTUAL_KERNEL) 0755 0 0
 dir $(SOLIBRE_PATH_VIRTUAL_RUNTIME) 0755 0 0
 dir $(SOLIBRE_PATH_VOLUMES) 0755 0 0
 file /init $(BUILD_INIT)/early-boot 0755 0 0
-endef
+    endef
 
-$(OBJ)/initramfs.list: $(PATHS_MK) FORCE
+    $(OBJ)/initramfs.list: $(PATHS_MK) FORCE
 	$(file >$@.new,$(INITRAMFS_LIST))
 	$(INSTALL_NEW)
 
-build/initramfs.cpio: $(OBJ)/initramfs.list $(BUILD_INIT)/early-boot $(KOBJ)/usr/gen_init_cpio
+    build/initramfs.cpio: $(OBJ)/initramfs.list $(BUILD_INIT)/early-boot $(KOBJ)/usr/gen_init_cpio
 	mkdir -p build
 	$(KOBJ)/usr/gen_init_cpio -t 0 $< >$@.new || { rm -f $@.new; exit 1; }
 	$(INSTALL_NEW)
 
-# ── Edition image ──────────────────────────────────────────────────────────
-# A fresh stage holds the edition's files; the timestamp and UUID are fixed,
-# so the same inputs give the same image (R14).
-EDITION_STAGE := $(OBJ)/edition
-EDITION_IMG   := $(OBJ)/editions/$(EDITION).img
-INIT_DIR       = $(patsubst $(SOLIBRE_PATH_SYSTEM_CURRENT)/%,%, \
-    $(subst {bundle},$(INIT_BUNDLE), \
-    $(SOLIBRE_PATH_SYSTEM_CURRENT_COMMANDS_BUNDLE_FMT)))
-INIT_STAGE     = $(EDITION_STAGE)/$(INIT_DIR)
+    # ── Edition image ─────────────────────────────────────────────────────────
+    # A fresh stage holds the edition's files; the timestamp and UUID are fixed,
+    # so the same inputs give the same image (R14).
+    EDITION_STAGE := $(OBJ)/edition
+    EDITION_IMG   := $(OBJ)/editions/$(EDITION).img
+    INIT_DIR      := $(patsubst $(SOLIBRE_PATH_SYSTEM_CURRENT)/%,%, \
+        $(subst {bundle},$(INIT_BUNDLE), \
+        $(SOLIBRE_PATH_SYSTEM_CURRENT_COMMANDS_BUNDLE_FMT)))
+    INIT_STAGE    := $(EDITION_STAGE)/$(INIT_DIR)
 
-EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
-    -U 00000000-0000-0000-0000-000000000000
+    EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
+        -U 00000000-0000-0000-0000-000000000000
 
-define STAGE_EDITION
+    define STAGE_EDITION
 rm -rf $(EDITION_STAGE)
 install -d -m 0755 $(INIT_STAGE)
 install -m 0755 $(BUILD_INIT)/init $(INIT_STAGE)/$(INIT_COMMAND)
 install -m 0644 $(INIT_SRC_DIR)/manifest.kdl $(INIT_STAGE)/
-endef
+    endef
 
-$(EDITION_IMG): $(BUILD_INIT)/init $(INIT_SRC_DIR)/manifest.kdl $(PATHS_MK)
+    $(EDITION_IMG): $(BUILD_INIT)/init $(INIT_SRC_DIR)/manifest.kdl $(PATHS_MK)
 	mkdir -p $(dir $@)
 	$(STAGE_EDITION)
 	mkfs.erofs $(EROFS_ARGS) $@.tmp $(EDITION_STAGE) \
 		|| { rm -f $@.tmp; exit 1; }
 	mv $@.tmp $@
 
-# ── Boot files and the UKI ─────────────────────────────────────────────────
-# The boot files are written from make variables, so editing one rebuilds the
-# UKI and the disk only when its content changes (R16). Their folder is made
-# first, before any recipe's $(file) writes into it.
-BOOT_OBJ := $(OBJ)/boot
-BOOT_X64 := /opt/systemd-boot-x64
-UKI      := $(BOOT_OBJ)/$(EDITION).efi
+    # ── Boot files and the UKI ────────────────────────────────────────────────
+    # The boot files are written from make variables, so editing one rebuilds the
+    # UKI and the disk only when its content changes (R16). Their folder is made
+    # first, before any recipe's $(file) writes into it.
+    BOOT_OBJ := $(OBJ)/boot
+    BOOT_X64 := /opt/systemd-boot-x64
+    UKI      := $(BOOT_OBJ)/$(EDITION).efi
 
-define OS_RELEASE
+    define OS_RELEASE
 NAME="Solibre"
 ID=solibre
 PRETTY_NAME="Solibre $(EDITION)"
-endef
+    endef
 
-define LOADER_CONF
+    define LOADER_CONF
 default $(EDITION).efi
 timeout 0
-endef
+    endef
 
-$(BOOT_OBJ):
+    $(BOOT_OBJ):
 	mkdir -p $@
 
-# The UKI's command line has no newline.
-$(BOOT_OBJ)/cmdline: config/boot.cmdline FORCE | $(BOOT_OBJ)
+    # The UKI's command line has no newline.
+    $(BOOT_OBJ)/cmdline: config/boot.cmdline FORCE | $(BOOT_OBJ)
 	printf '%s' "$(BOOT_CMDLINE)" >$@.new || { rm -f $@.new; exit 1; }
 	$(INSTALL_NEW)
 
-$(BOOT_OBJ)/os-release: FORCE | $(BOOT_OBJ)
+    $(BOOT_OBJ)/os-release: FORCE | $(BOOT_OBJ)
 	$(file >$@.new,$(OS_RELEASE))
 	$(INSTALL_NEW)
 
-$(BOOT_OBJ)/loader.conf: FORCE | $(BOOT_OBJ)
+    $(BOOT_OBJ)/loader.conf: FORCE | $(BOOT_OBJ)
 	$(file >$@.new,$(LOADER_CONF))
 	$(INSTALL_NEW)
 
-# The ukify arguments, in a file so that editing them rebuilds the UKI (R16).
-UKIFY_ARGS = build --efi-arch=x64 --stub=$(BOOT_X64)/linuxx64.efi.stub \
-	--linux=build/bzImage --initrd=build/initramfs.cpio \
-	--cmdline=@$(BOOT_OBJ)/cmdline --os-release=@$(BOOT_OBJ)/os-release
+    # The ukify arguments, in a file so that editing them rebuilds the UKI (R16).
+    UKIFY_ARGS := build --efi-arch=x64 --stub=$(BOOT_X64)/linuxx64.efi.stub \
+        --linux=build/bzImage --initrd=build/initramfs.cpio \
+        --cmdline=@$(BOOT_OBJ)/cmdline --os-release=@$(BOOT_OBJ)/os-release
 
-$(BOOT_OBJ)/ukify-args: FORCE | $(BOOT_OBJ)
+    $(BOOT_OBJ)/ukify-args: FORCE | $(BOOT_OBJ)
 	$(file >$@.new,$(UKIFY_ARGS))
 	$(INSTALL_NEW)
 
-$(UKI): build/bzImage build/initramfs.cpio $(BOOT_OBJ)/cmdline \
-		$(BOOT_OBJ)/os-release $(BOOT_OBJ)/ukify-args \
-		$(BOOT_X64)/linuxx64.efi.stub
+    UKI_INPUTS := build/bzImage build/initramfs.cpio $(BOOT_OBJ)/cmdline \
+        $(BOOT_OBJ)/os-release $(BOOT_OBJ)/ukify-args \
+        $(BOOT_X64)/linuxx64.efi.stub
+
+    $(UKI): $(UKI_INPUTS)
 	ukify $(UKIFY_ARGS) --output=$@.new || { rm -f $@.new; exit 1; }
 	$(INSTALL_NEW)
 
-# ── The disk image ─────────────────────────────────────────────────────────
-# build/solibre.img is rebuilt only when the content of an input changed, so
-# the data that earlier boots wrote to it survives (R20). The manifest lists
-# the hash of every input and the mkdisk.sh arguments; it is rewritten only
-# when it changes, and the disk depends on it. The UKI depends on the stub and
-# on the ukify arguments, so hashing it covers both.
-DISK_IMG     := build/solibre.img
-ESP_FILE_MAP := $(BOOT_OBJ)/esp.map
-MANIFEST     := $(OBJ)/solibre-img.sha256
+    # ── The disk image ────────────────────────────────────────────────────────
+    # build/solibre.img is rebuilt only when the content of an input changed, so
+    # the data that earlier boots wrote to it survives (R20). The manifest lists
+    # the hash of every input and the mkdisk.sh arguments; it is rewritten only
+    # when it changes, and the disk depends on it. The UKI depends on the stub and
+    # on the ukify arguments, so hashing it covers both.
+    DISK_IMG     := build/solibre.img
+    ESP_FILE_MAP := $(BOOT_OBJ)/esp.map
+    MANIFEST     := $(OBJ)/solibre-img.sha256
 
-# Each line maps a file on the build side to its place in the boot partition.
-define ESP_MAP
+    # Each line maps a file on the build side to its place in the boot partition.
+    define ESP_MAP
 $(BOOT_X64)/systemd-bootx64.efi EFI/BOOT/BOOTX64.EFI
 $(UKI) EFI/Linux/$(EDITION).efi
 $(BOOT_OBJ)/loader.conf loader/loader.conf
-endef
+    endef
 
-# The folders of the main partition and the place of the edition image in it,
-# relative to its root.
-MAIN_DIRS = $(patsubst /%,%, \
-    $(SOLIBRE_PATH_APPLICATIONS) \
-    $(SOLIBRE_PATH_COMPONENTS) \
-    $(SOLIBRE_PATH_LIBRARY) \
-    $(SOLIBRE_PATH_SYSTEM) \
-    $(SOLIBRE_PATH_SYSTEM_BOOT) \
-    $(SOLIBRE_PATH_SYSTEM_CURRENT) \
-    $(SOLIBRE_PATH_SYSTEM_EDITIONS) \
-    $(SOLIBRE_PATH_USERS) \
-    $(SOLIBRE_PATH_VIRTUAL) \
-    $(SOLIBRE_PATH_VIRTUAL_DEVICES) \
-    $(SOLIBRE_PATH_VIRTUAL_PROCESSES) \
-    $(SOLIBRE_PATH_VIRTUAL_KERNEL) \
-    $(SOLIBRE_PATH_VIRTUAL_RUNTIME) \
-    $(SOLIBRE_PATH_VOLUMES))
-EDITION_FMT  = $(SOLIBRE_PATH_SYSTEM_EDITIONS_EDITION_ID_IMG_FMT)
-EDITION_DEST = $(patsubst /%,%,$(subst {edition-id},$(EDITION),$(EDITION_FMT)))
-MKDISK_ARGS  = $(DISK_IMG) $(BOOT_PARTNAME) $(MAIN_PARTNAME) \
-	$(ESP_FILE_MAP) $(EDITION_IMG) $(EDITION_DEST) $(MAIN_DIRS)
-DISK_INPUTS = \
-    build/bzImage \
-    build/initramfs.cpio \
-    $(EDITION_IMG) \
-    $(BOOT_X64)/systemd-bootx64.efi \
-    $(BOOT_X64)/linuxx64.efi.stub \
-    $(BOOT_OBJ)/loader.conf \
-    $(BOOT_OBJ)/os-release \
-    $(BOOT_OBJ)/cmdline \
-    config/paths.kdl \
-    scripts/mkdisk.sh \
-    $(UKI) \
-    $(ESP_FILE_MAP)
+    # The folders of the main partition and the place of the edition image in it,
+    # relative to its root.
+    MAIN_DIRS := $(patsubst /%,%, \
+        $(SOLIBRE_PATH_APPLICATIONS) \
+        $(SOLIBRE_PATH_COMPONENTS) \
+        $(SOLIBRE_PATH_LIBRARY) \
+        $(SOLIBRE_PATH_SYSTEM) \
+        $(SOLIBRE_PATH_SYSTEM_BOOT) \
+        $(SOLIBRE_PATH_SYSTEM_CURRENT) \
+        $(SOLIBRE_PATH_SYSTEM_EDITIONS) \
+        $(SOLIBRE_PATH_USERS) \
+        $(SOLIBRE_PATH_VIRTUAL) \
+        $(SOLIBRE_PATH_VIRTUAL_DEVICES) \
+        $(SOLIBRE_PATH_VIRTUAL_PROCESSES) \
+        $(SOLIBRE_PATH_VIRTUAL_KERNEL) \
+        $(SOLIBRE_PATH_VIRTUAL_RUNTIME) \
+        $(SOLIBRE_PATH_VOLUMES))
+    EDITION_FMT  := $(SOLIBRE_PATH_SYSTEM_EDITIONS_EDITION_ID_IMG_FMT)
+    EDITION_DEST := $(patsubst /%,%,$(subst {edition-id},$(EDITION),$(EDITION_FMT)))
+    MKDISK_ARGS  := $(DISK_IMG) $(BOOT_PARTNAME) $(MAIN_PARTNAME) \
+        $(ESP_FILE_MAP) $(EDITION_IMG) $(EDITION_DEST) $(MAIN_DIRS)
+    DISK_INPUTS := \
+        build/bzImage \
+        build/initramfs.cpio \
+        $(EDITION_IMG) \
+        $(BOOT_X64)/systemd-bootx64.efi \
+        $(BOOT_X64)/linuxx64.efi.stub \
+        $(BOOT_OBJ)/loader.conf \
+        $(BOOT_OBJ)/os-release \
+        $(BOOT_OBJ)/cmdline \
+        config/paths.kdl \
+        scripts/mkdisk.sh \
+        $(UKI) \
+        $(ESP_FILE_MAP)
 
-$(ESP_FILE_MAP): FORCE | $(BOOT_OBJ)
+    $(ESP_FILE_MAP): FORCE | $(BOOT_OBJ)
 	$(file >$@.new,$(ESP_MAP))
 	$(INSTALL_NEW)
 
-$(MANIFEST): $(EDITION_IMG) $(UKI) $(BOOT_OBJ)/loader.conf $(ESP_FILE_MAP) FORCE
+    $(MANIFEST): $(EDITION_IMG) $(UKI) $(BOOT_OBJ)/loader.conf $(ESP_FILE_MAP) FORCE
 	{ sha256sum $(DISK_INPUTS) && echo "$(MKDISK_ARGS)"; } >$@.new \
 		|| { rm -f $@.new; exit 1; }
 	$(INSTALL_NEW)
 
-$(DISK_IMG): $(MANIFEST) | $(EDITION_IMG) $(UKI) $(ESP_FILE_MAP)
+    $(DISK_IMG): $(MANIFEST) | $(EDITION_IMG) $(UKI) $(ESP_FILE_MAP)
 	sh scripts/mkdisk.sh $(MKDISK_ARGS)
 
-_compile: build/bzImage build/initramfs.cpio $(DISK_IMG)
+    .PHONY: _compile
+    _compile: build/bzImage build/initramfs.cpio $(DISK_IMG)
 
-FORCE:
+    .PHONY: FORCE
+    FORCE:
 
 endif
