@@ -107,8 +107,8 @@ Alternatives considered, each an unattended decision:
   - `gcovr.cfg`: a `filter` line for `src/org.solibre.init/sys/blockdev.c`,
     with the other edges that run in a temporary directory. The 80% floor
     stays.
-  - `scripts/check`: one `check` line running `forbid_lines 'class/block'`
-    over `files 'src/org.solibre.init/*' 'tests/org.solibre.init/fakes/*' ':!src/org.solibre.init/sys/blockdev.c'`.
+  - `scripts/check`: one `check` line running `scripts/check-lines.sh
+    class-block` over `files 'src/org.solibre.init/*' 'tests/org.solibre.init/fakes/*' ':!src/org.solibre.init/sys/blockdev.c'`.
 
 ### The old design: `docs/specs/filesystem-hierarchy/design.md`
 
@@ -224,8 +224,8 @@ None new.
   core and allowlisted libc functions (`nm -u`), and no C string literal
   under `src/org.solibre.*/` begins with `/` (opengrep).
 - No file in `src/org.solibre.init/` or `tests/org.solibre.init/fakes/`
-  but `sys/blockdev.c` contains `class/block`. The `scripts/check` grep
-  above checks it.
+  but `sys/blockdev.c` contains `class/block`. `scripts/check-lines.sh class-block`,
+  run by the gate, checks it.
 - The steps never call `blockdev_scan_dir`. Linking the step tests against
   the fakes, which don't define it, checks it.
 

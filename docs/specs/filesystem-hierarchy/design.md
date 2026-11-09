@@ -601,11 +601,13 @@ Each rule is checked in `scripts/check` unless it says otherwise.
   This is the opengrep rule `solibre-no-absolute-path-literal`, matching
   `"=~/^\//"`.
 - No file in `src/org.solibre.init/` or `tests/org.solibre.init/fakes/` but
-  `sys/blockdev.c` contains `class/block`. A grep checks it.
-- No Makefile line matches R9's regex. A `grep -E` checks it, and the same
-  check runs over `scripts/mkdisk.sh`.
+  `sys/blockdev.c` contains `class/block`. `scripts/check-lines.sh
+  class-block` checks it.
+- No Makefile line matches R9's regex. `scripts/check-lines.sh r9` checks it, over
+  the Makefile and `scripts/mkdisk.sh`.
 - No Makefile recipe uses `--privileged`, `--cap-add`, `--device`, `mount`
-  or `losetup` (R12). A grep checks it.
+  or `losetup` (R12). `scripts/check-lines.sh r12` checks it, the recipe's
+  first word included.
 - Every directory directly under `src/` is named by a bundle id (R2).
 - `pathgen.tree` and `pathgen.render` never import `pathgen.kdl_input`,
   `pathgen.__main__`, the KDL library, or `os`, `sys`, `io` or `pathlib`.

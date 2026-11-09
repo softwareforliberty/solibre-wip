@@ -28,14 +28,6 @@ readonly CORE_INCLUDES='^[^:]+:[0-9]+:[[:space:]]*#[[:space:]]*include[[:space:]
 # One label of a bundle id.
 readonly BUNDLE_LABEL='[a-z0-9]+(-[a-z0-9]+)*'
 
-# R9: a hierarchy path in the Makefile. The first and last slash belong to
-# the pattern.
-readonly R9_PATHS='(applications|components|library|system|users|virtual|volumes)'
-readonly R9_REGEX="/${R9_PATHS}([^a-z0-9.-]|\$)|(^|[^a-z0-9.-])${R9_PATHS}/"
-
-# R12: a Makefile recipe line that needs privilege.
-readonly R12_REGEX='--privileged|--cap-add|--device|(^|[^a-z_-])(mount|losetup)([^a-z_-]|$)'
-
 failed=()
 
 # Runs one check, printing its output only when it fails.
@@ -130,22 +122,6 @@ core_includes() {
   fi
 }
 
-# Fails when a line of the given files matches the extended regex.
-forbid_lines() {
-  local regex="$1"
-  shift
-  (($# > 0)) || return 0
-  ! grep -nE -- "${regex}" "$@"
-}
-
-# Fails when a recipe line of the Makefile (one that starts with a tab, so
-# comments don't count) matches the extended regex.
-forbid_recipe_lines() {
-  local regex="$1"
-  [[ -f Makefile ]] || return 0
-  ! grep -nE -- $'^\t.*('"${regex}"')' Makefile
-}
-
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
 
@@ -195,12 +171,12 @@ main() {
   fi
   check 'bundle ids' bundle_ids
   check 'core includes' core_includes "${core_files[@]}"
-  check 'r9 makefile paths' forbid_lines "${R9_REGEX}" "${make_files[@]}"
+  check 'r9 makefile paths' scripts/check-lines.sh r9 "${make_files[@]}"
   mapfile -t block_files < <(files 'src/org.solibre.init/*' \
     'tests/org.solibre.init/fakes/*' ':!src/org.solibre.init/sys/blockdev.c')
-  check 'class/block only in blockdev.c' forbid_lines 'class/block' \
-    "${block_files[@]}"
-  check 'r12 recipe privileges' forbid_recipe_lines "${R12_REGEX}"
+  check 'class/block only in blockdev.c' \
+    scripts/check-lines.sh class-block "${block_files[@]}"
+  check 'r12 recipe privileges' scripts/check-lines.sh r12 Makefile
   check 'secrets' dev gitleaks dir --redact --no-banner .
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'step imports' dev sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'

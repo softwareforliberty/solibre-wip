@@ -25,6 +25,26 @@ write() {
   [[ "${status}" -eq 1 ]]
 }
 
+# Covers: test-scaffolding R6
+@test "no other script holds the r9 or r12 patterns" {
+  run grep -rlF -e 'losetup' -e '(applications|components' scripts \
+    --exclude=check-lines.sh
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: test-scaffolding R6
+@test "no other script holds the class/block pattern but the gate's check name" {
+  run bash -c "grep -rhF 'class/block' scripts --exclude=check-lines.sh \
+    | sed 's|class/block only in blockdev.c||' | grep -F 'class/block'"
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: test-scaffolding R6
+@test "the gate has no forbid_ function" {
+  run grep -n 'forbid_' scripts/check
+  [[ "${status}" -eq 1 ]]
+}
+
 # Covers: test-scaffolding R10, R12
 @test "a call with no rule prints the usage line and exits 2" {
   run scripts/check-lines.sh

@@ -103,7 +103,9 @@ Alternatives considered, each an unattended decision:
   case, each writing its line to a file under `mktemp -d`.
 - **Interface:** also one case per boundary rule below: under
   `scripts/`, only `check-lines.sh` contains `losetup` or
-  `(applications|components`, and `scripts/check` has no `forbid_`;
+  `(applications|components`, or `class/block` other than in the gate's
+  check name `class/block only in blockdev.c`, and `scripts/check` has
+  no `forbid_`;
   `scripts/check` names neither `kcov` nor `mull`, and `scripts/audit`
   names `gcc` or `clang` only on `MULL_CC`'s line and never
   `src/org.solibre.init`; and the `BATS_PATHSPEC` lines of
@@ -415,3 +417,4 @@ container owns its temporary folder; programs run one at a time.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-09 | Line rules test | The R6 boundary case also covers `class/block` outside `check-lines.sh`. | spike-1: spec-reviewer 7. |
