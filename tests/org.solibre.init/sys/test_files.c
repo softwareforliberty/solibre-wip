@@ -48,9 +48,8 @@ static void make_folder(const char *name, char *path, size_t size)
 static void fill_folder(const char *folder, int count)
 {
 	char name[320];
-	int i;
 
-	for (i = 0; i < count; i++) {
+	for (int i = 0; i < count; i++) {
 		snprintf(name, sizeof(name), "%s/f%d", folder, i);
 		write_file(name, "");
 	}

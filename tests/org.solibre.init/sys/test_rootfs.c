@@ -47,12 +47,11 @@ static void leaves_an_existing_folder_and_its_contents_alone(void)
 {
 	char path[300];
 	char file[320];
-	int fd;
 
 	scratch_path_under(root, path, sizeof(path), "keep");
 	CHECK(!rootfs_mkdir_parents(path, FOLDER_MODE));
 	snprintf(file, sizeof(file), "%s/inside", path);
-	fd = open(file, O_CREAT | O_WRONLY, 0600);
+	int fd = open(file, O_CREAT | O_WRONLY, 0600);
 	CHECK(fd >= 0);
 	close(fd);
 
@@ -63,10 +62,9 @@ static void leaves_an_existing_folder_and_its_contents_alone(void)
 static void fails_with_not_a_directory_when_a_file_is_in_the_way(void)
 {
 	char path[300];
-	int fd;
 
 	scratch_path_under(root, path, sizeof(path), "file");
-	fd = open(path, O_CREAT | O_WRONLY, 0600);
+	int fd = open(path, O_CREAT | O_WRONLY, 0600);
 	CHECK(fd >= 0);
 	close(fd);
 
@@ -77,10 +75,9 @@ static void fails_with_not_a_directory_when_a_parent_is_a_file(void)
 {
 	char path[300];
 	char file[300];
-	int fd;
 
 	scratch_path_under(root, file, sizeof(file), "parent-file");
-	fd = open(file, O_CREAT | O_WRONLY, 0600);
+	int fd = open(file, O_CREAT | O_WRONLY, 0600);
 	CHECK(fd >= 0);
 	close(fd);
 

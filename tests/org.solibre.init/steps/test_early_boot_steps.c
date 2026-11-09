@@ -70,13 +70,13 @@ static void mount_line(char *out, size_t size, const char *source,
 static void mounts_the_kernel_filesystems_then_opens_the_consoles(void)
 {
 	char want[512];
-	size_t used;
 
 	fresh();
 	CHECK(passes(boot_mount_kernel_filesystems));
 	mount_line(want, sizeof(want), "devtmpfs", SOLIBRE_PATH_VIRTUAL_DEVICES,
 		   MS_NOSUID | MS_NOEXEC);
-	used = strlen(want);
+	size_t used = strlen(want);
+
 	mount_line(want + used, sizeof(want) - used, "proc",
 		   SOLIBRE_PATH_VIRTUAL_PROCESSES, NO_EXEC_SUID_DEV);
 	used = strlen(want);
