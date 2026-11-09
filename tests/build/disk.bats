@@ -1,0 +1,113 @@
+# Covers: filesystem-hierarchy R17, R18, R19
+#
+# Needs `make build` first. Run in the build container with the repository
+# at /os.
+
+disk=build/solibre.img
+boot_files=/opt/systemd-boot-x64
+mib=1048576
+
+setup() {
+  work="$(mktemp -d)"
+}
+
+teardown() {
+  rm -rf "${work}"
+}
+
+# Copies the partition that starts at $1 MiB and is $2 MiB long to $3.
+partition() {
+  dd if="${disk}" of="$3" bs="${mib}" skip="$1" count="$2" status=none
+}
+
+@test "the boot partition holds exactly the three boot files" {
+  run mdir -/ -b -i "${disk}@@1M" ::
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sort <<<"${output}")" == "::/EFI/
+::/EFI/BOOT/
+::/EFI/BOOT/BOOTX64.EFI
+::/EFI/Linux/
+::/EFI/Linux/dev.efi
+::/loader/
+::/loader/loader.conf" ]]
+}
+
+@test "the boot files are the boot loader, the UKI and the loader config" {
+  mcopy -i "${disk}@@1M" ::EFI/BOOT/BOOTX64.EFI "${work}/bootx64"
+  mcopy -i "${disk}@@1M" ::EFI/Linux/dev.efi "${work}/uki"
+  mcopy -i "${disk}@@1M" ::loader/loader.conf "${work}/loader.conf"
+
+  cmp "${work}/bootx64" "${boot_files}/systemd-bootx64.efi"
+  cmp "${work}/uki" build/obj/boot/dev.efi
+  [[ "$(cat "${work}/loader.conf")" == "default dev.efi
+timeout 0" ]]
+}
+
+@test "the boot partition is FAT32" {
+  partition 1 128 "${work}/boot.img"
+
+  run file "${work}/boot.img"
+
+  [[ "${output}" == *"FAT (32 bit)"* ]]
+}
+
+@test "the main partition holds exactly the hierarchy folders and the image" {
+  partition 129 512 "${work}/main.img"
+
+  mkdir "${work}/restored"
+  btrfs restore "${work}/main.img" "${work}/restored" >/dev/null
+  run bash -c "cd '${work}/restored' && find . -mindepth 1 | sort"
+
+  [[ "${output}" == "./applications
+./components
+./library
+./system
+./system/boot
+./system/current
+./system/editions
+./system/editions/dev.img
+./users
+./virtual
+./virtual/devices
+./virtual/kernel
+./virtual/processes
+./virtual/runtime
+./volumes" ]]
+}
+
+@test "the edition image is a byte-for-byte copy" {
+  partition 129 512 "${work}/main.img"
+
+  mkdir "${work}/restored"
+  btrfs restore "${work}/main.img" "${work}/restored" >/dev/null
+
+  cmp "${work}/restored/system/editions/dev.img" \
+    build/obj/editions/dev.img
+}
+
+@test "every entry is owned by uid and gid 0 with its mode" {
+  partition 129 512 "${work}/main.img"
+
+  run btrfs inspect-internal dump-tree "${work}/main.img"
+
+  [[ "${status}" -eq 0 ]]
+  # Every inode but the file has mode 040755, and none has another owner.
+  [[ "${output}" != *" uid "[1-9]* ]]
+  [[ "${output}" != *" gid "[1-9]* ]]
+  [[ "$(grep -c 'mode 40755' <<<"${output}")" -ge 15 ]]
+  [[ "${output}" == *"mode 100644"* ]]
+}
+
+@test "the disk is a GPT with the two partitions" {
+  run sfdisk --dump "${disk}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"label: gpt"* ]]
+  [[ "${output}" == *"start=        2048, size=      262144, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B"*'name="solibre-boot"'* ]]
+  [[ "${output}" == *"start=      264192, size=     1048576, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4"*'name="solibre-main"'* ]]
+}
+
+@test "the disk is 642 MiB" {
+  [[ "$(wc -c <"${disk}" | tr -d ' ')" -eq $((642 * mib)) ]]
+}

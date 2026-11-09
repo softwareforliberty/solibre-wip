@@ -1,0 +1,140 @@
+#!/bin/sh
+#
+# Build the GPT disk image from files, with no root, loop device or mount: a
+# FAT32 boot partition (mtools), a btrfs main partition (mkfs.btrfs --rootdir)
+# and the partition table (sfdisk).
+#
+# Usage: mkdisk.sh <out> <boot-partname> <main-partname> <esp-file-map>
+#                  <edition-image> <edition-dest> <dir>...
+#
+# The esp-file-map has a "<source> <destination>" line per boot partition
+# file. The edition image is copied to <edition-dest> in the main partition,
+# and each <dir> is made there. Both are relative to the partition's root.
+# The disk is written to <out>.tmp and renamed, so <out> is only ever a
+# complete disk.
+
+set -eu
+
+# The layout of the disk (see the spec's Disk image section). The ids are
+# fixed, so the layout alone decides them.
+readonly MIB=1048576
+readonly SECTORS_PER_MIB=2048
+readonly BOOT_START_MIB=1
+readonly BOOT_SIZE_MIB=128
+readonly MAIN_START_MIB=129
+readonly MAIN_SIZE_MIB=512
+readonly DISK_SIZE_MIB=642
+readonly EFI_TYPE=C12A7328-F81F-11D2-BA4B-00A0C93EC93B
+readonly LINUX_TYPE=0FC63DAF-8483-4772-8E79-3D69D8477DE4
+readonly DISK_ID=5011B1B0-0000-4000-8000-000000000001
+readonly BOOT_ID=5011B1B0-0000-4000-8000-000000000002
+readonly MAIN_ID=5011B1B0-0000-4000-8000-000000000003
+readonly BOOT_FAT_ID=50B1B000
+readonly MAIN_FS_ID=5011B1B0-0000-4000-8000-000000000004
+
+out=""
+tmp=""
+
+#######################################
+# Remove the scratch folder and the half-written disk.
+# Globals:
+#   out
+#   tmp
+#######################################
+cleanup() {
+  if [ -n "${tmp}" ]; then
+    rm -rf -- "${tmp}"
+  fi
+  if [ -n "${out}" ]; then
+    rm -f -- "${out}.tmp"
+  fi
+}
+
+#######################################
+# Write the boot partition's file system.
+# Globals:
+#   tmp
+# Arguments:
+#   Path of the partition file to write.
+#   Path of the file map, with a "<source> <destination>" line per file.
+#######################################
+make_boot_partition() {
+  _boot_stage="${tmp}/boot-stage"
+  mkdir "${_boot_stage}"
+  while read -r _boot_source _boot_dest; do
+    mkdir -p -- "${_boot_stage}/${_boot_dest%/*}"
+    cp -- "${_boot_source}" "${_boot_stage}/${_boot_dest}"
+  done <"$2"
+  truncate -s "$((BOOT_SIZE_MIB * MIB))" "$1"
+  mkfs.vfat -F 32 -i "${BOOT_FAT_ID}" -n SOLIBREBOOT "$1" >/dev/null
+  mcopy -i "$1" -s "${_boot_stage}"/* ::
+}
+
+#######################################
+# Write the main partition's file system.
+# Globals:
+#   tmp
+# Arguments:
+#   Path of the partition file to write.
+#   Path of the edition image.
+#   Destination of the edition image in the partition.
+#   The folders to make in the partition.
+#######################################
+make_main_partition() {
+  _main_img="$1"
+  _main_edition="$2"
+  _main_dest="$3"
+  shift 3
+  _main_stage="${tmp}/main-stage"
+  mkdir "${_main_stage}"
+  for _main_dir in "$@"; do
+    install -d -m 0755 "${_main_stage}/${_main_dir}"
+  done
+  install -m 0644 "${_main_edition}" "${_main_stage}/${_main_dest}"
+  truncate -s "$((MAIN_SIZE_MIB * MIB))" "${_main_img}"
+  mkfs.btrfs --quiet -f -U "${MAIN_FS_ID}" --rootdir "${_main_stage}" \
+    "${_main_img}"
+}
+
+#######################################
+# Write the partition table.
+# Arguments:
+#   Path of the disk file to write.
+#   Name of the boot partition.
+#   Name of the main partition.
+#######################################
+make_table() {
+  truncate -s "$((DISK_SIZE_MIB * MIB))" "$1"
+  sfdisk --quiet "$1" <<TABLE
+label: gpt
+label-id: ${DISK_ID}
+start=$((BOOT_START_MIB * SECTORS_PER_MIB)), size=$((BOOT_SIZE_MIB * SECTORS_PER_MIB)), type=${EFI_TYPE}, uuid=${BOOT_ID}, name="$2"
+start=$((MAIN_START_MIB * SECTORS_PER_MIB)), size=$((MAIN_SIZE_MIB * SECTORS_PER_MIB)), type=${LINUX_TYPE}, uuid=${MAIN_ID}, name="$3"
+TABLE
+}
+
+main() {
+  out="$1"
+  boot_name="$2"
+  main_name="$3"
+  map="$4"
+  edition_image="$5"
+  edition_dest="$6"
+  shift 6
+  umask 022
+  trap cleanup EXIT
+  trap 'exit 1' HUP INT TERM
+  tmp="$(mktemp -d)"
+
+  make_boot_partition "${tmp}/boot.img" "${map}"
+  make_main_partition "${tmp}/main.img" "${edition_image}" "${edition_dest}" \
+    "$@"
+  make_table "${out}.tmp" "${boot_name}" "${main_name}"
+  dd if="${tmp}/boot.img" of="${out}.tmp" bs="${MIB}" \
+    seek="${BOOT_START_MIB}" conv=notrunc status=none
+  dd if="${tmp}/main.img" of="${out}.tmp" bs="${MIB}" \
+    seek="${MAIN_START_MIB}" conv=notrunc status=none
+  mv "${out}.tmp" "${out}"
+}
+
+main "$@"
