@@ -26,12 +26,11 @@ static int read_entry(const char *vars, char *out, size_t size)
 {
 	char file[PATH_BYTES];
 	char raw[RAW_BYTES];
-	long len;
 	int err = path_join(file, sizeof(file), vars, LOADER_VARIABLE);
 
 	if (err)
 		return err;
-	len = files_read(file, raw, sizeof(raw));
+	long len = files_read(file, raw, sizeof(raw));
 	if (len < 0)
 		return (int)len;
 	return efivar_utf8((const unsigned char *)raw, (size_t)len, out, size);
@@ -41,7 +40,6 @@ enum efi_result efi_loader_entry(char *out, size_t size, int *err)
 {
 	char efi[PATH_BYTES];
 	char vars[PATH_BYTES];
-	enum efi_result result;
 
 	*err = path_join(efi, sizeof(efi), SOLIBRE_PATH_VIRTUAL_KERNEL,
 			 EFI_NAME);
@@ -55,7 +53,8 @@ enum efi_result efi_loader_entry(char *out, size_t size, int *err)
 	if (*err)
 		return EFI_MOUNT_FAILED;
 	*err = read_entry(vars, out, size);
-	result = *err ? EFI_NO_ENTRY : EFI_ENTRY;
+	enum efi_result result = *err ? EFI_NO_ENTRY : EFI_ENTRY;
+
 	if (umount(vars)) {
 		*err = -errno;
 		return EFI_UNMOUNT_FAILED;

@@ -43,7 +43,6 @@ int rootfs_mkdir_parents(const char *path, mode_t mode)
 {
 	char buf[PATH_BYTES];
 	size_t len = strlen(path);
-	int err;
 
 	if (len >= sizeof(buf))
 		return -ENAMETOOLONG;
@@ -52,7 +51,8 @@ int rootfs_mkdir_parents(const char *path, mode_t mode)
 		if (*p != '/')
 			continue;
 		*p = '\0';
-		err = make_folder(buf, mode);
+		int err = make_folder(buf, mode);
+
 		if (err)
 			return err;
 		*p = '/';
@@ -103,13 +103,12 @@ static size_t append(struct walk *w, size_t len, const char *name)
 /* Makes the folder open at fd the next level. Takes ownership of fd. */
 static int push(struct walk *w, int fd, size_t path_len)
 {
-	DIR *dir;
-
 	if (w->depth == DEPTH_MAX) {
 		close(fd);
 		return -ELOOP;
 	}
-	dir = fdopendir(fd);
+	DIR *dir = fdopendir(fd);
+
 	if (!dir) {
 		int err = errno;
 
@@ -129,8 +128,6 @@ static int visit(struct walk *w, const char *name)
 	int parent = dirfd(top->dir);
 	size_t len = append(w, top->path_len, name);
 	struct stat st;
-	int err;
-	int fd;
 
 	if (!len)
 		return fail_at(w, w->path, -ENAMETOOLONG);
@@ -146,11 +143,11 @@ static int visit(struct walk *w, const char *name)
 		w->path[top->path_len] = '\0';
 		return 0;
 	}
-	fd = openat(parent, name,
-		    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+	int fd = openat(parent, name,
+			O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
 	if (fd < 0)
 		return fail_at(w, w->path, -errno);
-	err = push(w, fd, len);
+	int err = push(w, fd, len);
 	return err ? fail_at(w, w->path, err) : 0;
 }
 
@@ -158,13 +155,13 @@ static int visit(struct walk *w, const char *name)
 static int pop(struct walk *w)
 {
 	struct level done = w->stack[--w->depth];
-	const char *name;
 
 	closedir(done.dir);
 	if (!w->depth)
 		return 0;
 	/* The path is the finished folder's again, so a failure names it. */
-	name = w->path + w->stack[w->depth - 1].path_len;
+	const char *name = w->path + w->stack[w->depth - 1].path_len;
+
 	name += *name == '/' ? 1 : 0;
 	if (unlinkat(dirfd(w->stack[w->depth - 1].dir), name, AT_REMOVEDIR))
 		return fail_at(w, w->path, -errno);
@@ -176,19 +173,19 @@ int rootfs_delete_below(const char *dir, char *failed, size_t size)
 {
 	struct walk w = { .failed = failed, .failed_size = size };
 	struct stat st;
-	int err;
 	int fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 
 	snprintf(w.path, sizeof(w.path), "%s", dir);
 	if (fd < 0)
 		return fail_at(&w, dir, -errno);
 	if (fstat(fd, &st)) {
-		err = -errno;
+		int saved = errno;
+
 		close(fd);
-		return fail_at(&w, dir, err);
+		return fail_at(&w, dir, -saved);
 	}
 	w.device = st.st_dev;
-	err = push(&w, fd, strlen(w.path));
+	int err = push(&w, fd, strlen(w.path));
 	if (err)
 		return fail_at(&w, dir, err);
 	while (!err && w.depth > 0) {

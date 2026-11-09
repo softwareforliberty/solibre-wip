@@ -34,13 +34,11 @@ int partitions_list(const struct part *v, size_t n, const char *name, char *out,
 		return -ENAMETOOLONG;
 	out[0] = '\0';
 	for (size_t i = 0; i < n; i++) {
-		const char *separator = pos > 0 ? ", " : "";
-		int written;
-
 		if (strcmp(v[i].name, name))
 			continue;
-		written = snprintf(out + pos, size - pos, "%s%s", separator,
-				   v[i].dev);
+		const char *separator = pos > 0 ? ", " : "";
+		int written = snprintf(out + pos, size - pos, "%s%s", separator,
+				       v[i].dev);
 		if (written < 0 || (size_t)written >= size - pos)
 			return -ENAMETOOLONG;
 		pos += (size_t)written;

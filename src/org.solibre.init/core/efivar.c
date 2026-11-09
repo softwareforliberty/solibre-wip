@@ -53,7 +53,6 @@ static int next_point(const unsigned char *raw, size_t len, size_t i,
 		      uint32_t *cp, size_t *bytes)
 {
 	uint32_t first = unit_at(raw, i);
-	uint32_t second;
 
 	*bytes = 2;
 	*cp = first;
@@ -61,7 +60,8 @@ static int next_point(const unsigned char *raw, size_t len, size_t i,
 		return 0;
 	if (first >= LOW_SURROGATE_FIRST || i + 4 > len)
 		return -EILSEQ;
-	second = unit_at(raw, i + 2);
+	uint32_t second = unit_at(raw, i + 2);
+
 	if (second < LOW_SURROGATE_FIRST || second > SURROGATE_LAST)
 		return -EILSEQ;
 	*cp = 0x10000U + ((first - HIGH_SURROGATE_FIRST) << 10) +
@@ -81,12 +81,12 @@ int efivar_utf8(const unsigned char *raw, size_t len, char *out, size_t size)
 		unsigned char utf8[4];
 		uint32_t cp;
 		size_t units;
-		size_t count;
 		int err = next_point(raw, len, i, &cp, &units);
 
 		if (err)
 			return err;
-		count = encode_utf8(cp, utf8);
+		size_t count = encode_utf8(cp, utf8);
+
 		if (pos + count >= size)
 			return -ENAMETOOLONG;
 		for (size_t k = 0; k < count; k++)

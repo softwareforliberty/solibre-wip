@@ -29,11 +29,11 @@ int listing_line(char *out, size_t size, const char *dir, const char **names,
 		 size_t n)
 {
 	int written = snprintf(out, size, "%s contains:", dir);
-	size_t pos;
 
 	if (written < 0 || (size_t)written >= size)
 		return -ENAMETOOLONG;
-	pos = (size_t)written;
+	size_t pos = (size_t)written;
+
 	sort_names(names, n);
 	for (size_t i = 0; i < n; i++) {
 		if (is_dot_entry(names[i]))

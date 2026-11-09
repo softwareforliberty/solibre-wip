@@ -151,9 +151,7 @@ static size_t scan_partitions(const struct boot *b, struct part *v)
 {
 	char dir[PATH_BYTES];
 	size_t n = 0;
-	int err;
-
-	err = blockdev_scan(v, PARTITIONS_MAX, &n);
+	int err = blockdev_scan(v, PARTITIONS_MAX, &n);
 	if (err) {
 		if (path_join(dir, sizeof(dir), SOLIBRE_PATH_VIRTUAL_KERNEL,
 			      BLOCKDEV_NAME))
@@ -310,10 +308,9 @@ static void move_virtual_mounts(const struct boot *b)
 {
 	for (size_t i = 0; i < ARRAY_SIZE(MOVED_MOUNTS); i++) {
 		char target[PATH_BYTES];
-		int err;
 
 		staged(b, target, sizeof(target), MOVED_MOUNTS[i]);
-		err = rootfs_move_mount(MOVED_MOUNTS[i], target);
+		int err = rootfs_move_mount(MOVED_MOUNTS[i], target);
 		if (err)
 			pid1_fail(&b->pid1, "cannot move %s: %s",
 				  MOVED_MOUNTS[i], strerror(-err));
@@ -338,12 +335,11 @@ void boot_switch_root(struct boot *b)
 {
 	char failed[PATH_BYTES];
 	char program[PATH_BYTES];
-	int err;
 
 	console_say(&b->pid1.con, "switching to the main partition");
 	init_program(b, program, sizeof(program));
 	move_virtual_mounts(b);
-	err = rootfs_delete_initramfs(failed, sizeof(failed));
+	int err = rootfs_delete_initramfs(failed, sizeof(failed));
 	if (err)
 		pid1_fail(&b->pid1, "cannot delete %s: %s", failed,
 			  strerror(-err));

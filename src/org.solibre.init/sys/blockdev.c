@@ -38,11 +38,10 @@ int blockdev_scan(struct part *v, size_t cap, size_t *n)
 	const char *names[NAMES_MAX];
 	char dir[PATH_BYTES];
 	size_t count;
-	int err;
 
 	*n = 0;
-	err = path_join(dir, sizeof(dir), SOLIBRE_PATH_VIRTUAL_KERNEL,
-			BLOCKDEV_NAME);
+	int err = path_join(dir, sizeof(dir), SOLIBRE_PATH_VIRTUAL_KERNEL,
+			    BLOCKDEV_NAME);
 	if (!err)
 		err = files_names(dir, pool, sizeof(pool), names, NAMES_MAX,
 				  &count);

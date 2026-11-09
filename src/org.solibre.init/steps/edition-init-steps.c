@@ -79,12 +79,11 @@ void session_list_mounts(struct session *s)
 	char table[TABLE_BYTES];
 	char file[PATH_BYTES];
 	char *cursor = table;
-	long len;
 
 	if (path_join(file, sizeof(file), SOLIBRE_PATH_VIRTUAL_PROCESSES,
 		      MOUNTS_NAME))
 		pid1_fail(&s->pid1, "path too long: %s", MOUNTS_NAME);
-	len = files_read(file, table, sizeof(table));
+	long len = files_read(file, table, sizeof(table));
 	if (len < 0)
 		cannot_read(s, file, (int)len);
 	while (*cursor) {

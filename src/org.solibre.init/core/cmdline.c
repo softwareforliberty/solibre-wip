@@ -44,15 +44,14 @@ enum cmdline_result cmdline_edition(const char *cmdline, char *id, size_t size)
 	const char *p = cmdline;
 
 	while (*p) {
-		const char *end;
-		const char *found;
-
 		while (words_is_space(*p))
 			p++;
-		end = p;
+		const char *end = p;
+
 		while (*end && !words_is_space(*end))
 			end++;
-		found = word_value(p, (size_t)(end - p));
+		const char *found = word_value(p, (size_t)(end - p));
+
 		if (found) {
 			value = found;
 			value_len = (size_t)(end - found);

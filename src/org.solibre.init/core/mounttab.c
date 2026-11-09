@@ -11,11 +11,11 @@
 static char *next_field(char **cursor)
 {
 	char *field = *cursor;
-	char *end;
 
 	if (!field)
 		return NULL;
-	end = strchr(field, ' ');
+	char *end = strchr(field, ' ');
+
 	if (end) {
 		*end = '\0';
 		*cursor = end + 1;

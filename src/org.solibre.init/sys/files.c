@@ -52,14 +52,13 @@ int files_names(const char *path, char *pool, size_t pool_size,
 		const char **names, size_t cap, size_t *n)
 {
 	size_t used = 0;
-	struct dirent *entry;
 	DIR *dir = opendir(path);
 	int err = 0;
 
 	*n = 0;
 	if (!dir)
 		return -errno;
-	for (entry = readdir(dir); entry; entry = readdir(dir)) {
+	for (struct dirent *entry = readdir(dir); entry; entry = readdir(dir)) {
 		size_t len = strlen(entry->d_name) + 1;
 
 		if (*n == cap) {
@@ -81,11 +80,10 @@ int files_names(const char *path, char *pool, size_t pool_size,
 int files_probe_create(const char *dir, const char *name)
 {
 	char path[PROBE_PATH_BYTES];
-	int fd;
 
 	if (path_join(path, sizeof(path), dir, name))
 		return -ENAMETOOLONG;
-	fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+	int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
 	if (fd < 0)
 		return -errno;
 	close(fd);
