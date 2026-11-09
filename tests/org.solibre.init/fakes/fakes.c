@@ -41,7 +41,37 @@ static const struct fake_file *file_at(const char *path)
 	return NULL;
 }
 
-/* Appends a line to fake.calls. */
+/* Appends a line, the prefix then the text, to fake.events. */
+static void event_v(const char *prefix, const char *fmt, va_list args)
+	__attribute__((format(__printf__, 2, 0)));
+
+static void event_v(const char *prefix, const char *fmt, va_list args)
+{
+	size_t used = strlen(fake.events);
+	char text[512];
+	int len;
+
+	/* Flawfinder: ignore */
+	vsnprintf(text, sizeof(text), fmt, args);
+	len = snprintf(fake.events + used, sizeof(fake.events) - used, "%s%s\n",
+		       prefix, text);
+	if (len < 0 || (size_t)len >= sizeof(fake.events) - used)
+		fake.events_full = true;
+}
+
+static void event(const char *fmt, ...)
+	__attribute__((format(__printf__, 1, 2)));
+
+static void event(const char *fmt, ...)
+{
+	va_list args;
+
+	va_start(args, fmt);
+	event_v("", fmt, args);
+	va_end(args);
+}
+
+/* Appends a line to fake.calls and to fake.events. */
 static void record(const char *fmt, ...)
 	__attribute__((format(__printf__, 1, 2)));
 
@@ -49,12 +79,16 @@ static void record(const char *fmt, ...)
 {
 	size_t used = strlen(fake.calls);
 	va_list args;
+	va_list again;
 
 	va_start(args, fmt);
+	va_copy(again, args);
 	/* Flawfinder: ignore */
 	vsnprintf(fake.calls + used, sizeof(fake.calls) - used, fmt, args);
 	va_end(args);
 	strncat(fake.calls, "\n", sizeof(fake.calls) - strlen(fake.calls) - 1);
+	event_v("", fmt, again);
+	va_end(again);
 }
 
 void console_open_active(struct console *con)
@@ -67,12 +101,16 @@ void console_say(const struct console *con, const char *fmt, ...)
 {
 	size_t used = strlen(fake.said);
 	va_list args;
+	va_list again;
 
 	(void)con;
 	va_start(args, fmt);
+	va_copy(again, args);
 	/* Flawfinder: ignore */
 	vsnprintf(fake.said + used, sizeof(fake.said) - used, fmt, args);
 	va_end(args);
+	event_v("say ", fmt, again);
+	va_end(again);
 	strncat(fake.said, "\n", sizeof(fake.said) - strlen(fake.said) - 1);
 }
 
@@ -115,6 +153,7 @@ long files_read(const char *path, char *buf, size_t size)
 {
 	const struct fake_file *f = file_at(path);
 
+	event("read %s", path);
 	if (!f)
 		return -ENOENT;
 	if (!f->content)
@@ -129,6 +168,7 @@ int files_names(const char *path, char *pool, size_t pool_size,
 	const struct fake_file *f = file_at(path);
 	size_t used = 0;
 
+	event("list %s", path);
 	*n = 0;
 	if (!f)
 		return -ENOENT;

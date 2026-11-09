@@ -61,6 +61,19 @@ static bool fails(void (*step)(struct session *))
 	return fake_boot_fails(call_step, NULL);
 }
 
+/* fresh(), but the edition id is empty, so the first step reads it. */
+static void fresh_run(void)
+{
+	fresh();
+	session.edition[0] = '\0';
+}
+
+static void run_session(void *unused)
+{
+	(void)unused;
+	session_run(&session);
+}
+
 static void reads_the_edition_id(void)
 {
 	fresh();
@@ -244,6 +257,52 @@ static void finishes_without_a_message_when_not_asked_to_power_off(void)
 	CHECK(fake.finished == 1);
 }
 
+/* The events up to and including the folder listings. */
+#define LISTING_EVENTS                                          \
+	"read " CMDLINE_FILE "\n"                               \
+	"list " ROOT "\n"                                       \
+	"say " ROOT " contains: applications library virtual\n" \
+	"list " LIBRARY "\n"                                    \
+	"say " LIBRARY " contains: logs\n"                      \
+	"list " RUNTIME "\n"                                    \
+	"say " RUNTIME " contains: machine users\n"
+
+/* Covers: test-scaffolding R3, R4, R5 */
+static void runs_the_steps_in_order_and_powers_off(void)
+{
+	fresh_run();
+	fake.probe_err = -EROFS;
+	session.pid1.poweroff = true;
+
+	CHECK(fake_boot_fails(run_session, NULL));
+	CHECK_STR(fake.events, LISTING_EVENTS
+		  "read " MOUNTS_FILE "\n"
+		  "say mount / btrfs rw\n"
+		  "say mount /system/current erofs ro\n"
+		  "say write to " SYSTEM_CURRENT " refused: "
+		  "Read-only file system\n"
+		  "say booted Solibre dev on Linux 7.3.3 x86_64\n"
+		  "say powering off\n");
+	CHECK_STR(fake.message, "");
+	CHECK(fake.finished == 1);
+	CHECK(!fake.events_full);
+}
+
+/* Covers: test-scaffolding R3, R4, R5 */
+static void stops_at_the_mount_table_when_it_cannot_be_read(void)
+{
+	fresh_run();
+	fake.files[1].content = NULL;
+	fake.files[1].err = -EIO;
+
+	CHECK(fake_boot_fails(run_session, NULL));
+	CHECK_STR(fake.events, LISTING_EVENTS "read " MOUNTS_FILE "\n");
+	CHECK_STR(fake.message,
+		  "cannot read " MOUNTS_FILE ": Input/output error");
+	CHECK(fake.finished == 0);
+	CHECK(!fake.events_full);
+}
+
 int main(void)
 {
 	reads_the_edition_id();
@@ -265,5 +324,7 @@ int main(void)
 	fails_when_the_kernel_version_cannot_be_read();
 	says_powering_off_before_finishing_when_asked();
 	finishes_without_a_message_when_not_asked_to_power_off();
+	runs_the_steps_in_order_and_powers_off();
+	stops_at_the_mount_table_when_it_cannot_be_read();
 	return check_status();
 }
