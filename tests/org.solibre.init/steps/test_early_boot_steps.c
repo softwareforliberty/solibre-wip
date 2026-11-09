@@ -42,6 +42,10 @@ static void fresh(void)
 	fake.files[0] = (struct fake_file){
 		CMDLINE_FILE, "console=ttyS0 solibre.edition=dev\n", 0, { NULL }
 	};
+	fake.files[1] = (struct fake_file){
+		SOLIBRE_PATH_VOLUMES "/system/editions/dev.img", "", 0,
+		{ NULL }
+	};
 }
 
 static bool passes(void (*step)(struct boot *))
@@ -357,11 +361,23 @@ static void mounts_the_edition_image_read_only_and_says_so(void)
 static void fails_when_the_edition_image_is_missing(void)
 {
 	fresh();
-	fake.exists_err = -ENOENT;
+	fake.files[1].path = NULL;
 
 	CHECK(fails(boot_mount_edition));
 	CHECK_STR(fake.message,
 		  "edition image /system/editions/dev.img not found");
+	CHECK_STR(fake.calls, "");
+}
+
+static void fails_when_the_edition_image_cannot_be_read(void)
+{
+	fresh();
+	fake.files[1].content = NULL;
+	fake.files[1].err = -EIO;
+
+	CHECK(fails(boot_mount_edition));
+	CHECK_STR(fake.message, "cannot read /system/editions/dev.img: "
+				"Input/output error");
 	CHECK_STR(fake.calls, "");
 }
 
@@ -600,6 +616,7 @@ int main(void)
 	fails_when_the_main_partition_does_not_mount();
 	mounts_the_edition_image_read_only_and_says_so();
 	fails_when_the_edition_image_is_missing();
+	fails_when_the_edition_image_cannot_be_read();
 	fails_when_the_edition_image_does_not_mount();
 	fails_when_the_edition_image_path_is_too_long();
 	mounts_the_boot_partition_read_only_with_masks();

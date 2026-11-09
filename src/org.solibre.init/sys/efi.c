@@ -48,7 +48,7 @@ enum efi_result efi_loader_entry(char *out, size_t size, int *err)
 		*err = efi_vars_dir(vars, sizeof(vars));
 	if (*err)
 		return EFI_MOUNT_FAILED;
-	if (files_exists(efi))
+	if (files_stat(efi))
 		return EFI_NOT_UEFI;
 	*err = rootfs_mount("efivarfs", vars, "efivarfs", EFIVARFS_FLAGS, NULL);
 	if (*err)

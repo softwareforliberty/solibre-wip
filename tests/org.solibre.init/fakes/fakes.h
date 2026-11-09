@@ -36,7 +36,6 @@ struct fake {
 	int efi_vars_err;          // what efi_vars_dir returns, negative or 0
 	int probe_err;             // what files_probe_create returns, negative or 0
 	int uname_err;             // what pid1_uname returns, negative or 0
-	int exists_err;            // what files_exists returns, negative or 0
 	const char *fail_mkdir_at; // folder whose creation fails with mkdir_err
 	int mkdir_err;
 	const char *fail_move_at;  // source whose move fails with move_err

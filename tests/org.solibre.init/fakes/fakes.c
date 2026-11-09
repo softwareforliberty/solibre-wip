@@ -144,10 +144,13 @@ int files_names(const char *path, char *pool, size_t pool_size,
 	return 0;
 }
 
-int files_exists(const char *path)
+int files_stat(const char *path)
 {
-	(void)path;
-	return fake.exists_err;
+	const struct fake_file *f = file_at(path);
+
+	if (!f)
+		return -ENOENT;
+	return f->content ? 0 : f->err;
 }
 
 int rootfs_mkdir_parents(const char *path, mode_t mode)

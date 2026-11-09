@@ -34,12 +34,12 @@ int files_names(const char *path, char *pool, size_t pool_size,
 		const char **names, size_t cap, size_t *n);
 
 /**
- * files_exists() - Check that a path exists.
+ * files_stat() - Check that a path exists.
  * @path: The path.
  *
  * Return: 0, or a negative errno.
  */
-int files_exists(const char *path);
+int files_stat(const char *path);
 
 /**
  * files_probe_create() - Try to create a file, then remove it.

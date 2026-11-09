@@ -39,7 +39,7 @@ long files_read(const char *path, char *buf, size_t size)
 	return (long)total;
 }
 
-int files_exists(const char *path)
+int files_stat(const char *path)
 {
 	struct stat st;
 
