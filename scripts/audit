@@ -54,41 +54,29 @@ print(f"Mutation score: {score:.1f}%")
 sys.exit(score < int(sys.argv[1]))
 '
 
-# Prints kcov's line coverage of the scripts as one summary line.
-readonly COVERAGE_SUMMARY='
-import json
-import sys
-from pathlib import Path
-
-paths = sorted(Path(sys.argv[1]).glob("bats.*/coverage.json"))
-if len(paths) != 1:
-    sys.exit(f"expected one coverage.json under {sys.argv[1]}, found {len(paths)}")
-stats = json.loads(paths[0].read_text())
-percent = float(stats["percent_covered"])
-total = stats["total_lines"]
-print(f"shell coverage: {percent:.1f}% of {total} lines; report: {sys.argv[1]}/index.html")
-'
-
 # Runs inside the build image, which mounts the repository read-only, with a
-# program, its source's path pattern, the compiler, Mull's timeout, the
-# minimum score, the equivalent-mutant list and the source: builds the program
+# program, the source it tests, the compiler, Mull's timeout, the minimum
+# score and the equivalent-mutant list, in that order: builds the program
 # with the Mull plugin in a temporary folder, has Mull mutate that source
 # only, and scores the report. Mull runs in /os, as its mull.yml's
 # gitProjectRoot is relative; it writes only to the temporary folder. Make's
 # and Mull's output go to stderr, so stdout holds only the result lines.
 # shellcheck disable=SC2016 # The container's shell expands these.
 readonly MULL_PROGRAM='set -eu
+  program="$1" source="$2" cc="$3" timeout="$4" minimum="$5" list="$6"
   work="$(mktemp -d)"
-  { cat mull.yml; printf "includePaths:\n  - %s\n" "$2"; } >"${work}/mull.yml"
+  pattern="$(printf "%s" "${source}" | sed "s/\./\\\\./g")"
+  { cat mull.yml; printf "includePaths:\n  - %s\n" "${pattern}"; } \
+    >"${work}/mull.yml"
   export MULL_CONFIG="${work}/mull.yml"
   make -C /os -s _c-test-programs OBJ="${work}/obj" TESTDIR="${work}" \
-    TEST_PROGRAMS="$1" TEST_CC="$3" >&2
-  mull-runner --workers 1 --timeout "$4" --include-not-covered \
+    TEST_PROGRAMS="${program}" TEST_CC="${cc}" >&2
+  mull-runner --workers 1 --timeout "${timeout}" --include-not-covered \
     --mutation-score-threshold 0 --reporters Elements \
-    --report-dir "${work}" --report-name report "${work}/programs/$1" \
-    "${work}" >&2
-  "${VENV}/python" /os/scripts/mull_score.py "${work}/report.json" "$1" \
-    "$6" "$5" "$7"'
+    --report-dir "${work}" --report-name report \
+    "${work}/programs/${program}" "${work}" >&2
+  "${VENV}/python" /os/scripts/mull_score.py score "${work}/report.json" \
+    "${program}" "${list}" "${minimum}" "${source}"'
 
 # Runs inside the build image: lists the C test programs and their sources,
 # once paths.h is generated.
@@ -112,12 +100,11 @@ check() {
   : >"${RESULTS}"
   if output="$("$@" 2>&1)"; then
     printf 'ok: %s\n' "${name}"
-    sed -e 's/^/  /' "${RESULTS}"
   else
     printf '==> %s failed:\n%s\n' "${name}" "${output}"
-    sed -e 's/^/  /' "${RESULTS}"
     failed+=("${name}")
   fi
+  sed -e 's/^/  /' "${RESULTS}"
 }
 
 # Runs a command in the build image, with the repository at /os.
@@ -237,7 +224,7 @@ shell_coverage() {
   mkdir -p -- "$(dirname -- "${COVERAGE_DIR}")" || return 1
   dev_offline env TEST_SHELL=bash kcov --include-path=/os/scripts \
     "${COVERAGE_DIR}" bats "${bats_files[@]}" || return 1
-  dev_offline --read-only "${VENV}/python" -c "${COVERAGE_SUMMARY}" \
+  dev_offline --read-only "${VENV}/python" /os/scripts/coverage_summary.py \
     "${COVERAGE_DIR}" >>"${RESULTS}"
 }
 
@@ -246,7 +233,7 @@ shell_coverage() {
 # The equivalent-mutant list is checked first, once, so a malformed line fails
 # before any program is mutated.
 c_mutation_tests() {
-  local i listing program source programs=() sources=() kept status=0
+  local index listing program source programs=() sources=() kept status=0
   listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1
   while read -r program source; do
     [[ -n "${program}" && "${source}" != - ]] || continue
@@ -257,15 +244,15 @@ c_mutation_tests() {
     echo "no C test program has a source to mutate"
     return 1
   fi
-  kept="$(dev_offline --read-only env VENV="${VENV}" "${VENV}/python" \
-    /os/scripts/mull_score.py - - "${EQUIVALENT_MUTANTS}" "${MUTATION_MIN}" \
+  kept="$(dev_offline --read-only "${VENV}/python" \
+    /os/scripts/mull_score.py check-list "${EQUIVALENT_MUTANTS}" \
     "${sources[@]}")" || return 1
-  for i in "${!programs[@]}"; do
-    printf 'mutating %s\n' "${programs[i]}" >&2
+  for index in "${!programs[@]}"; do
+    printf 'mutating %s\n' "${programs[index]}" >&2
     dev_offline --read-only env VENV="${VENV}" sh -c "${MULL_PROGRAM}" sh \
-      "${programs[i]}" "${sources[i]//./\\.}" "${MULL_CC}" \
+      "${programs[index]}" "${sources[index]}" "${MULL_CC}" \
       "${MULL_TIMEOUT_MS}" "${MUTATION_MIN}" "${EQUIVALENT_MUTANTS}" \
-      "${sources[i]}" >>"${RESULTS}" || status=1
+      >>"${RESULTS}" || status=1
   done
   [[ -z "${kept}" ]] || printf '%s\n' "${kept}" >>"${RESULTS}"
   return "${status}"
@@ -302,4 +289,7 @@ main() {
   fi
 }
 
-main "$@"
+# Not run when a test sources the audit to call its functions.
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  main "$@"
+fi

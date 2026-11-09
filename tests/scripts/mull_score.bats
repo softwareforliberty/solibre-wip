@@ -28,8 +28,8 @@ write_list() {
 # Scores the report of core/test_x with the given minimum, against the list
 # (a missing file when none is written).
 score() {
-  run "${python}" scripts/mull_score.py "${report}" core/test_x "${list}" \
-    "${1:-80}" "${src}"
+  run "${python}" scripts/mull_score.py score "${report}" core/test_x \
+    "${list}" "${1:-80}" "${src}"
 }
 
 @test "a missing report file scores as no mutants" {
@@ -190,20 +190,33 @@ score() {
 
 @test "with no report the unused lines name none of the sources" {
   write_list "${src}:1:1: cxx_a: reason" "src/other.c:1:1: cxx_c: reason"
-  run "${python}" scripts/mull_score.py - - "${list}" 80 "${src}" src/more.c
+  run "${python}" scripts/mull_score.py check-list "${list}" "${src}" src/more.c
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == "unused exclusion: src/other.c:1:1: cxx_c" ]]
 }
 
 @test "with no report a malformed line fails too" {
   write_list "nonsense"
-  run "${python}" scripts/mull_score.py - - "${list}" 80 "${src}"
+  run "${python}" scripts/mull_score.py check-list "${list}" "${src}"
   [[ "${status}" -ne 0 ]]
   [[ "${output}" == "equivalent-mutants.txt:1: expected "* ]]
 }
 
 @test "with no report and a missing list nothing is printed" {
-  run "${python}" scripts/mull_score.py - - "${list}" 80 "${src}"
+  run "${python}" scripts/mull_score.py check-list "${list}" "${src}"
   [[ "${status}" -eq 0 ]]
   [[ -z "${output}" ]]
+}
+
+@test "a call with a missing argument prints the usage, not a traceback" {
+  run "${python}" scripts/mull_score.py score "${report}" core/test_x
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == *"usage: mull_score.py"* ]]
+  [[ "${output}" != *Traceback* ]]
+}
+
+@test "check-list with no source prints the usage" {
+  run "${python}" scripts/mull_score.py check-list "${list}"
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == *"usage: mull_score.py"* ]]
 }

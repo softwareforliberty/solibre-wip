@@ -1,14 +1,16 @@
 """Score one C test program's Mull report, less the listed equivalent mutants.
 
-Usage: mull_score.py REPORT PROGRAM LIST MINIMUM SOURCE...
+Usage:
+  mull_score.py score REPORT PROGRAM LIST MINIMUM SOURCE
+  mull_score.py check-list LIST SOURCE...
 
-REPORT is Mull's Elements report, or "-" for none: the unused exclusions
-naming none of the SOURCEs are then printed. Otherwise the first SOURCE is
-the one the program tests. Prints the result lines (test-scaffolding R19,
-R28) and exits 1 when the score is under MINIMUM percent, or when the list
-has a malformed line.
+score prints the result lines (test-scaffolding R19, R28) for Mull's Elements
+report of the program testing SOURCE, and exits 1 when the score is under
+MINIMUM percent, or when the list has a malformed line. check-list prints the
+unused exclusions naming none of the SOURCEs, and exits 1 on a malformed line.
 """
 
+import argparse
 import json
 import re
 import sys
@@ -33,6 +35,10 @@ class Mutant(NamedTuple):
     column: int
     mutator: str
     survived: bool
+
+    def key(self, source: str) -> str:
+        """Return the mutant's name in the list's form."""
+        return f"{source}:{self.line}:{self.column}: {self.mutator}"
 
 
 class Exclusion(NamedTuple):
@@ -84,17 +90,10 @@ def unused_elsewhere(
     ]
 
 
-def result_lines(
-    program: str,
-    source: str,
-    mutants: Sequence[Mutant],
-    exclusions: Sequence[Exclusion],
-    minimum: int,
-) -> tuple[list[str], bool]:
-    """Return the result lines, and whether the score meets the minimum."""
-    survivors = {
-        f"{source}:{m.line}:{m.column}: {m.mutator}" for m in mutants if m.survived
-    }
+def match_exclusions(
+    source: str, survivors: set[str], exclusions: Sequence[Exclusion]
+) -> tuple[set[str], list[str]]:
+    """Return the survivors the source's exclusions cover, and the unused lines."""
     excluded: set[str] = set()
     unused = []
     for exclusion in exclusions:
@@ -104,11 +103,20 @@ def result_lines(
             excluded.add(exclusion.mutant)
         else:
             unused.append(f"unused exclusion: {exclusion.mutant}")
-    counted = [
-        m
-        for m in mutants
-        if f"{source}:{m.line}:{m.column}: {m.mutator}" not in excluded
-    ]
+    return excluded, unused
+
+
+def result_lines(
+    program: str,
+    source: str,
+    mutants: Sequence[Mutant],
+    exclusions: Sequence[Exclusion],
+    minimum: int,
+) -> tuple[list[str], bool]:
+    """Return the result lines, and whether the score meets the minimum."""
+    survivors = {m.key(source) for m in mutants if m.survived}
+    excluded, unused = match_exclusions(source, survivors, exclusions)
+    counted = [m for m in mutants if m.key(source) not in excluded]
     left = [m for m in counted if m.survived]
     tenths = 1000 * (len(counted) - len(left)) // len(counted) if counted else 1000
     score = f"{tenths // 10}.{tenths % 10}"
@@ -119,27 +127,50 @@ def result_lines(
     return [*lines, *unused], tenths >= 10 * minimum
 
 
+def read_or_empty(path: Path) -> str:
+    """Return the file's text, or "" when there is no such file."""
+    try:
+        return path.read_text()
+    except FileNotFoundError:
+        return ""
+
+
+def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
+    """Return the command line's arguments, exiting with usage on a bad one."""
+    parser = argparse.ArgumentParser(prog="mull_score.py", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    score = commands.add_parser("score")
+    score.add_argument("report", type=Path)
+    score.add_argument("program")
+    score.add_argument("list", type=Path)
+    score.add_argument("minimum", type=int)
+    score.add_argument("source")
+    check = commands.add_parser("check-list")
+    check.add_argument("list", type=Path)
+    check.add_argument("sources", nargs="+")
+    return parser.parse_args(argv)
+
+
 def main(argv: Sequence[str]) -> int:
     """Print the result lines for the arguments given, returning the exit."""
-    report_path, program, list_path, minimum, *sources = argv
-    path = Path(list_path)
+    args = parse_arguments(argv)
     try:
-        exclusions = parse_list(path.read_text().splitlines() if path.exists() else [])
+        exclusions = parse_list(read_or_empty(args.list).splitlines())
     except ListError as error:
         print(error, file=sys.stderr)
         return 1
-    if report_path == "-":
-        for line in unused_elsewhere(exclusions, sources):
+    if args.command == "check-list":
+        for line in unused_elsewhere(exclusions, args.sources):
             print(line)
         return 0
-    path = Path(report_path)
-    report = json.loads(path.read_text()) if path.exists() else {}
+    text = read_or_empty(args.report)
+    report = json.loads(text) if text else {}
     lines, passed = result_lines(
-        program,
-        sources[0],
-        read_mutants(report, sources[0]),
+        args.program,
+        args.source,
+        read_mutants(report, args.source),
         exclusions,
-        int(minimum),
+        args.minimum,
     )
     print("\n".join(lines))
     return 0 if passed else 1

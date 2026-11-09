@@ -130,7 +130,7 @@ main() {
 
   local all_files dockerfiles shell_files c_files c_format_files yaml_files
   local bats_files
-  local py_files toml_files core_files make_files
+  local py_files toml_files core_files make_files block_files
   mapfile -t all_files < <(files)
   mapfile -t dockerfiles < <(files '*Dockerfile')
   mapfile -t shell_files < <(dev shfmt -f "${all_files[@]}")

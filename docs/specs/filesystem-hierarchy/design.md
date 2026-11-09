@@ -538,9 +538,9 @@ not chosen:
   smoke test (R21 to R34, R36, Q1). Then an amd64 build of the image, with
   each R10 tool's version command run in both images (Q2). R11 is checked by
   hand in the spike, since editing the Dockerfile in a test costs a full
-  rebuild. Last, `shell coverage` runs kcov over the bats files, and
-  `c mutation tests` mutation-tests each C test program with Mull
-  (test-scaffolding R14, R17).
+  rebuild. Then shell coverage under kcov, and Mull over each C test program,
+  failing under 80% less listed equivalent mutants (test-scaffolding R14 to
+  R20, R27 to R29).
 - **To confirm in the spike:** the KDL library; the `LoaderEntrySelected`
   value for a type #2 entry (`dev.efi`); the erofs file-backed mount in
   7.3.3, adding `CONFIG_BLK_DEV_LOOP` only if needed; `gen_init_cpio -t`;
@@ -651,4 +651,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Boot command line | The UKI's `cmdline` file has no newline. | spec-reviewer 12 (spike-1): the UKI's `.cmdline` wasn't the boot command line (R16). |
 | 2026-11-09 | Build | The UKI depends on the stub and on a `ukify-args` file, and every init object on an `init-flags` file. | architecture-reviewer 1 and bug-reviewer 1 (rebuild-1): a new stub, edited `ukify` arguments or an edited build-wide constant left a stale output. |
 | 2026-11-09 | Init edges, Boundary rules | `blockdev_scan` names the block devices folder in `failed`, as `rootfs_delete_initramfs` does, and `blockdev_scan_dir` scans any folder for a native test. `scan_partitions` prints that path, and `blockdev.h` no longer exports `BLOCKDEV_NAME`. | architecture-reviewer 2 and cleanliness-reviewer 4 (rebuild-1), option 2: the step rebuilt the edge's path. |
-| 2026-11-09 | Testing | The audit also runs shell coverage and the C mutation tests. | test-scaffolding R14, R17. |
+| 2026-11-09 | Boundary rules, Testing, Build environment | The line rules run through `scripts/check-lines.sh`; the step tests check run order; the audit adds kcov and Mull. | test-scaffolding: deferred test-reviewer findings 8, 10, 11 and 12 (rebuild-1). |

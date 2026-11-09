@@ -95,17 +95,16 @@ Alternatives considered, each an unattended decision:
 
 - **Job:** run the new native edge test and the R8 rule.
 - **Interface:**
-  - `Makefile`: an explicit rule for `$(TESTDIR)/sys/test_blockdev`,
-    below the `sys/test_%` pattern rule, with the pattern's prerequisites
-    plus `$(INIT_SRC_DIR)/sys/files.c` on one line and a copy of its
-    recipe, since the pattern links only `sys/%.c` and the core. A comment
-    above it says why it exists and that its recipe must match the
-    pattern's. Unattended decision: checkmake's `phonydeclared` rejects a
-    recipe-less rule that only adds the prerequisite. Not chosen: adding
+  - `Makefile`: `test_sources` adds `BLOCKDEV_TEST_SRCS`
+    (`$(INIT_SRC_DIR)/sys/files.c`) for `sys/test_blockdev`, in the one
+    static pattern rule that builds every C test program, since the
+    program links `files.c` as well as its own source and the core.
+    Unattended decision: checkmake's `phonydeclared` rejects a recipe-less
+    rule that only adds the prerequisite, and a separate rule would copy
+    the pattern's recipe (as the first version did). Not chosen: adding
     `files.c` to `SYS_TEST_DEPS`, which links it into every edge test, and
-    a checkmake suppression.
-    Its extra source is `BLOCKDEV_TEST_SRCS`, which `_c-test-programs`
-    shares.
+    a checkmake suppression. `BLOCKDEV_TEST_SRCS` is shared with
+    `_c-test-programs`.
   - `gcovr.cfg`: a `filter` line for `src/org.solibre.init/sys/blockdev.c`,
     with the other edges that run in a temporary directory. The 80% floor
     stays.
@@ -237,4 +236,4 @@ None new.
 | --- | --- | --- | --- |
 | 2026-11-09 | Gate | `test_blockdev` gets an explicit rule with a copy of the `sys/test_%` recipe instead of a recipe-less rule. | spec-reviewer 2, architecture-reviewer 2 (spike-1): checkmake's `phonydeclared` rejects the recipe-less rule. |
 | 2026-11-09 | The old design | The new boundary rule goes after the whole R8 bullet. | spec-reviewer 1, architecture-reviewer 1, bug-reviewer 1 (spike-1): the spike split the R8 bullet from its opengrep sentence. |
-| 2026-11-09 | Gate, Boundary rules | The class/block rule runs through scripts/check-lines.sh, and the blockdev test's extra source is a variable. | test-scaffolding R6, R7. |
+| 2026-11-09 | Gate, Boundary rules | The class/block rule runs through scripts/check-lines.sh, and the blockdev test's extra source is a variable that `test_sources` adds in the one test rule, which replaces the explicit rule and its copied recipe. | test-scaffolding R6, R7. |

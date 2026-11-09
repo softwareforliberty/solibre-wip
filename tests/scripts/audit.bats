@@ -1,0 +1,130 @@
+# Covers: test-scaffolding R14, R15, R16, R17, R28
+#
+# The audit's functions run against a fake `docker` and a fake `git`. The
+# fake docker logs each command line, and answers from the variables a case
+# sets: LISTING and LIST_FAILS for the program listing, CHECK_FAILS and
+# CHECK_OUT for the list check, FAILING_PROGRAM for one program's container.
+
+# Each case exports its variables for the fake docker the audit function runs.
+# shellcheck disable=SC2030,SC2031
+setup() {
+  work="$(mktemp -d)"
+  mkdir -p "${work}/bin" "${work}/repo"
+  cat >"${work}/bin/docker" <<'DOCKER'
+#!/bin/sh
+echo "$*" >>"${DOCKER_LOG}"
+case "$*" in
+  *_print-test-programs*)
+    [ -z "${LIST_FAILS:-}" ] || exit 1
+    printf '%s\n' "${LISTING:-}" ;;
+  *check-list*)
+    [ -z "${CHECK_FAILS:-}" ] || exit 1
+    printf '%s' "${CHECK_OUT:-}" ;;
+  *mull-runner*)
+    case "$*" in *" ${FAILING_PROGRAM:-no-program} "*) exit 1 ;; esac
+    printf 'result for %s\n' "$(echo "$*" | tr '\n' ' ' | sed 's/.* sh \([^ ]*\) .*/\1/')" ;;
+  *kcov*) [ -z "${KCOV_FAILS:-}" ] || exit 1 ;;
+  *coverage_summary*) echo "shell coverage: 90.0% of 10 lines" ;;
+esac
+DOCKER
+  cat >"${work}/bin/git" <<'GIT'
+#!/bin/sh
+echo "tests/scripts/a.bats"
+GIT
+  chmod +x "${work}/bin/docker" "${work}/bin/git"
+  export DOCKER_LOG="${work}/docker.log"
+  : >"${DOCKER_LOG}"
+  results="${work}/results"
+  : >"${results}"
+  audit="${BATS_TEST_DIRNAME}/../../scripts/audit"
+}
+
+teardown() {
+  rm -rf -- "${work}"
+}
+
+# Runs an audit function in a scratch repository with the fakes first on PATH.
+audit_function() {
+  run bash -c 'cd "$1" && PATH="$2/bin:$PATH" && source "$4" && RESULTS="$3" \
+    && "$5"' bash "${work}/repo" "${work}" "${results}" "${audit}" "$1"
+}
+
+@test "the coverage run sets TEST_SHELL=bash and counts only scripts/" {
+  audit_function shell_coverage
+  [[ "${status}" -eq 0 ]]
+  run grep kcov "${DOCKER_LOG}"
+  [[ "${output}" == *"--network none"* ]]
+  [[ "${output}" == *"env TEST_SHELL=bash kcov --include-path=/os/scripts "* ]]
+  [[ "${output}" == *"build/coverage/shell bats tests/scripts/a.bats" ]]
+}
+
+@test "the coverage summary line is appended to the results" {
+  audit_function shell_coverage
+  [[ "$(<"${results}")" == "shell coverage: 90.0% of 10 lines" ]]
+}
+
+@test "the coverage run replaces the old report and makes its parent" {
+  mkdir -p "${work}/repo/build/coverage/shell"
+  touch "${work}/repo/build/coverage/shell/old"
+  audit_function shell_coverage
+  [[ -d "${work}/repo/build/coverage" ]]
+  [[ ! -e "${work}/repo/build/coverage/shell/old" ]]
+}
+
+@test "a failed coverage run fails without a summary" {
+  export KCOV_FAILS=1
+  audit_function shell_coverage
+  [[ "${status}" -eq 1 ]]
+  [[ ! -s "${results}" ]]
+}
+
+@test "a failed listing fails and mutates nothing" {
+  export LIST_FAILS=1
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 1 ]]
+  run grep -c mull-runner "${DOCKER_LOG}"
+  [[ "${output}" -eq 0 ]]
+}
+
+@test "a list with no source to mutate fails and says so" {
+  export LISTING=$'core/test_a -\ncore/test_b -'
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "no C test program has a source to mutate" ]]
+  run grep -c mull-runner "${DOCKER_LOG}"
+  [[ "${output}" -eq 0 ]]
+}
+
+@test "a malformed equivalent-mutant list fails before any program runs" {
+  export LISTING='core/test_a src/a.c' CHECK_FAILS=1
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 1 ]]
+  run grep -c mull-runner "${DOCKER_LOG}"
+  [[ "${output}" -eq 0 ]]
+  [[ ! -s "${results}" ]]
+}
+
+@test "a failing program fails the check and the others still run" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export FAILING_PROGRAM=core/test_a
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 1 ]]
+  [[ "$(<"${results}")" == "result for core/test_b" ]]
+}
+
+@test "every program's lines come first, then the unused exclusions" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export CHECK_OUT='unused exclusion: src/z.c:1:1: m'
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 0 ]]
+  [[ "$(<"${results}")" == "result for core/test_a
+result for core/test_b
+unused exclusion: src/z.c:1:1: m" ]]
+}
+
+@test "a program without a source is not mutated" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b -'
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 0 ]]
+  [[ "$(<"${results}")" == "result for core/test_a" ]]
+}

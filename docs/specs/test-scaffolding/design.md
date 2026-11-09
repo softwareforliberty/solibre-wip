@@ -226,17 +226,17 @@ Alternatives considered, each an unattended decision:
     --include-path=/os/scripts build/coverage/shell bats <files>`, the
     files listed through `BATS_PATHSPEC`, as the gate lists them,
     returning if it fails. Its last step appends the R16 line to
-    `RESULTS` through `dev_offline --read-only "${VENV}/python" -c
-    "${COVERAGE_SUMMARY}"`, as `MUTATION_SCORE` runs, and its failure
-    fails the check. It reads the one
+    `RESULTS` through `dev_offline --read-only "${VENV}/python"
+    /os/scripts/coverage_summary.py build/coverage/shell`, and its failure
+    fails the check. The script reads the one
     `build/coverage/shell/bats.*/coverage.json`, the pattern leaving out
     kcov's `bats` link to it.
   - `check 'c mutation tests' c_mutation_tests`: captures
     `_print-test-programs`' lines, run through `dev_offline --read-only`
     with `OBJ` in a temporary folder as the gate runs
     `_print-init-flags`, and fails if that command fails or no line
-    names a source. Next, one score script run with no report and every
-    listed source checks the list: a malformed line fails the check with
+    names a source. Next, one `mull_score.py check-list` run with the list
+    and every listed source checks the list: a malformed line fails the check with
     R28's message, once, before any program runs, so no result line is
     printed; otherwise its output, the `unused exclusion` lines naming
     none of those sources, is kept for the end. Each program with a
@@ -254,11 +254,13 @@ Alternatives considered, each an unattended decision:
     0 --reporters Elements` with the report written in the folder, on the program with
     the folder as its argument (`MULL_TIMEOUT_MS`, a constant such as
     10000, set well above the slowest program's run); then runs
-    `"${VENV}/python" /os/scripts/mull_score.py` with the report, the
-    program,
-    the source, the list's path
-    (`/os/tests/org.solibre.init/equivalent-mutants.txt`) and
-    `MUTATION_MIN`. The
+    `"${VENV}/python" /os/scripts/mull_score.py score` with the report, the
+    program, the list's path
+    (`/os/tests/org.solibre.init/equivalent-mutants.txt`), `MUTATION_MIN`
+    and the source. `MULL_PROGRAM` takes the program, source, compiler,
+    timeout, minimum and list as its six arguments and names them at its
+    top; it escapes the source into the `includePaths` regex itself, so
+    the host passes the plain source. The
     read-only mount and the working folder keep a mutant of a deleting
     edge from writing into the checkout. The programs run in
     `TEST_PROGRAMS`' order, then the kept lines follow. The check fails
@@ -270,9 +272,12 @@ Alternatives considered, each an unattended decision:
 
 - **Job:** R19's scoring and R28's rules, the only copy of them; the
   gate formats, lints and type-checks it with the other Python files.
-- **Interface:** run as `"${VENV}/python" <path>/mull_score.py` with the
-  arguments the Audit names, the report `-` for the list-only run;
-  typed for `mypy --strict`, with a `main` behind `if __name__ ==
+- **Interface:** run as `"${VENV}/python" <path>/mull_score.py` with
+  one of two subcommands: `score REPORT PROGRAM LIST MINIMUM SOURCE`,
+  and `check-list LIST SOURCE...`, which prints only the
+  `unused exclusion` lines naming none of the sources; a call with the
+  wrong arguments prints the usage and exits 2. Typed for
+  `mypy --strict`, with a `main` behind `if __name__ ==
   "__main__"`. It reads the report's mutants for the source, a missing
   report file counting as no mutants (`mull-runner`'s own failure
   already fails the container), and the list, a missing file listing
@@ -287,6 +292,31 @@ Alternatives considered, each an unattended decision:
   pure functions from the parsed mutants and the list's lines to the
   result lines, or the malformed line's message; reading the files,
   printing and `sys.exit` happen only in `main`.
+
+### Coverage summary: `scripts/coverage_summary.py`
+
+- **Job:** R16's summary line, the only copy of it; formatted, linted and
+  type-checked with the other Python files.
+- **Interface:** `coverage_summary.py DIR` reads the one
+  `DIR/bats.*/coverage.json` and prints `shell coverage: <percent
+  to one decimal>% of <total_lines> lines; report: DIR/index.html`; with
+  none or two such files it exits 1 naming how many it found, and with
+  no `DIR` it prints the usage and exits 2.
+  `tests/scripts/coverage_summary.bats` checks each on fixture files.
+
+### Audit test: `tests/scripts/audit.bats`
+
+- **Job:** the audit's own logic for R14 to R17 and R28, which no run in
+  the gate shows.
+- **Interface:** sources `scripts/audit`, whose `main` runs only when the
+  audit is executed (`BASH_SOURCE[0] == $0`), and calls
+  `shell_coverage` and `c_mutation_tests` with a fake `docker` and `git`
+  on `PATH`. The fake logs its arguments, so the cases check the kcov
+  line (`--network none`, `TEST_SHELL=bash`, `--include-path=/os/scripts`),
+  that the old report is replaced, a failed kcov run, a failed listing, a
+  list with no source, a malformed equivalent-mutant list failing before
+  any program runs, a failing program not stopping the others, and the
+  order of the result lines.
 
 ### Score test: `tests/scripts/mull_score.bats`
 
@@ -375,7 +405,7 @@ The builder edits them in the commits that implement each part:
   - Testing, the step tests bullet, gains: "Two cases per program run
     `boot_run` or `session_run` and compare the fakes' event log, so a
     swapped or missing step fails."
-  - Testing, the audit bullet, gains at its end: "Then shell coverage
+  - Testing, the audit bullet ends: "Then shell coverage
     under kcov, and Mull over each C test program, failing under 80%
     less listed equivalent mutants (test-scaffolding R14 to R20, R27 to
     R29)."
@@ -391,14 +421,17 @@ The builder edits them in the commits that implement each part:
   - Gate, the `scripts/check` bullet: "running `forbid_lines
     'class/block'` over" becomes "running `scripts/check-lines.sh
     class-block` over".
-  - Gate, the `Makefile` bullet gains: "Its extra source is
-    `BLOCKDEV_TEST_SRCS`, which `_c-test-programs` shares."
+  - Gate, the `Makefile` bullet is rewritten: `test_sources` adds
+    `BLOCKDEV_TEST_SRCS` for `sys/test_blockdev` in the one static
+    pattern rule, which replaces the explicit rule and its copied recipe;
+    `_c-test-programs` shares the variable.
   - Boundary rules: "The `scripts/check` grep above checks it." becomes
     "`scripts/check-lines.sh class-block`, run by the gate, checks it."
   - Change log row: `| <date> | Gate, Boundary rules | The class/block
     rule runs through scripts/check-lines.sh, and the blockdev test's
-    extra source is a variable. | test-scaffolding R6, R7. |`, names in
-    backticks.
+    extra source is a variable that `test_sources` adds in the one test
+    rule, which replaces the explicit rule and its copied recipe. |
+    test-scaffolding R6, R7. |`, names in backticks.
 
 ## Boundary types
 
@@ -515,10 +548,10 @@ folder; programs, and each program's mutants, run one at a time.
 | R11 | Line rules, Line rules test |
 | R12 | Line rules test, Gate |
 | R13 | Pathgen CLI test |
-| R14 | Audit, Gate (`BATS_PATHSPEC`), Line rules test (boundary case) |
+| R14 | Audit, Gate (`BATS_PATHSPEC`), Line rules test (boundary case), Audit test |
 | R15 | POSIX sh script tests, Audit |
-| R16 | Audit |
-| R17 | Audit, Test-program build, Build image |
+| R16 | Audit, Coverage summary, Audit test |
+| R17 | Audit, Audit test, Test-program build, Build image |
 | R18 | Audit, Mull config, Test-program build (`test_subject`) |
 | R19 | Score script, Audit, Score test |
 | R20 | Audit |
@@ -586,3 +619,4 @@ folder; programs, and each program's mutants, run one at a time.
 | 2026-11-09 | Score script, Score test, Testing | A missing report file is a program with no mutants, with its own score test case; the rebuild confirms what `mull-runner` writes when it finds none. | spike-2: bug-reviewer 4. |
 | 2026-11-09 | Testing | The `core/test_path` 80%/100% question is dropped; the flip did not recur. | spike-2: spec-reviewer 3. |
 | 2026-11-09 | Testing | By hand: a compile error and a failing unmutated program each fail `c mutation tests`. | spec-6: spec-reviewer 1 (spec R17). |
+| 2026-11-09 | Audit, Score script, Coverage summary (new), Audit test (new), Earlier designs | The audit's `main` guard returns so `audit.bats` can call its functions with a fake `docker`; the coverage summary moves to `scripts/coverage_summary.py`; `mull_score.py` takes `score` or `check-list`, and `MULL_PROGRAM` names its arguments and escapes the source itself. The earlier designs' text now matches the Makefile and the row prescribed here. | rebuild-1: spec-reviewer 1, 2, 3 and 4, architecture-reviewer 1 to 4, idioms-reviewer 2, cleanliness-reviewer 1 to 3. |
