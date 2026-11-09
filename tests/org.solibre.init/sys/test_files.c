@@ -1,10 +1,11 @@
 /* Covers: filesystem-hierarchy R29, R30, R31, R32 */
-/* Covers: test-scaffolding R23, R24, R25 */
+/* Covers: test-scaffolding R23, R24, R25, R27 */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <string.h>
@@ -269,28 +270,21 @@ static int redirect_stdout(int fd)
 #endif
 
 /*
- * Runs fn(arg) in a forked child and returns its exit status, -1 when it
- * didn't exit. With out, the child's stdout goes to it, as text. The child
- * exits with its own failed checks unless fn exits first; it skips the exit
- * handlers, which would remove the parent's tree.
+ * Forks a child that runs fn(arg) and returns its pid. With fds, the child's
+ * stdout goes to fds[1] and it closes both ends. The child exits with its own
+ * failed checks unless fn exits first; it skips the exit handlers, which
+ * would remove the parent's tree.
  */
-static int run_child(void (*fn)(const char *arg), const char *arg, char *out,
-		     size_t size)
+static pid_t start_child(void (*fn)(const char *arg), const char *arg,
+			 const int *fds)
 {
-	int fds[2] = { -1, -1 };
-	int status = 0;
-	ssize_t got = 0;
 	pid_t pid;
 
 	fflush(stdout);
-	if (out && pipe(fds)) {
-		CHECK(false);
-		return -1;
-	}
 	pid = fork();
 	if (!pid) {
 		check_failures = 0;
-		if (out) {
+		if (fds) {
 			if (redirect_stdout(fds[1]))
 				_exit(2);
 			close(fds[0]);
@@ -301,14 +295,41 @@ static int run_child(void (*fn)(const char *arg), const char *arg, char *out,
 		_exit(check_status());
 	}
 	CHECK(pid > 0);
+	return pid;
+}
+
+/* Returns the child's exit status, -1 when it didn't exit. */
+static int wait_child(pid_t pid)
+{
+	int status = 0;
+
+	CHECK(waitpid(pid, &status, 0) == pid);
+	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+/*
+ * Runs fn(arg) in a forked child and returns its exit status. With out, the
+ * child's stdout goes to it, as text.
+ */
+static int run_child(void (*fn)(const char *arg), const char *arg, char *out,
+		     size_t size)
+{
+	int fds[2] = { -1, -1 };
+	ssize_t got = 0;
+	pid_t pid;
+
+	if (out && pipe(fds)) {
+		CHECK(false);
+		return -1;
+	}
+	pid = start_child(fn, arg, out ? fds : NULL);
 	if (out) {
 		close(fds[1]);
 		got = read(fds[0], out, size - 1);
 		close(fds[0]);
 		out[got > 0 ? got : 0] = '\0';
 	}
-	CHECK(waitpid(pid, &status, 0) == pid);
-	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+	return wait_child(pid);
 }
 
 static void exits_with_status_1(const char *tree)
@@ -380,6 +401,87 @@ static void reports_a_file_it_cannot_remove(void)
 	CHECK(!chmod(locked, 0700)); /* Flawfinder: ignore */
 }
 
+static void reads_with_descriptor_zero_free(const char *unused)
+{
+	char path[300];
+	char buf[8];
+
+	(void)unused;
+	make_file("fd-zero", "abc");
+	scratch_path_under(root, path, sizeof(path), "fd-zero");
+	close(STDIN_FILENO);
+	errno = EIO;
+	CHECK(files_read(path, buf, sizeof(buf)) == 3);
+}
+
+static void probes_with_descriptor_zero_free(const char *unused)
+{
+	char path[300];
+
+	(void)unused;
+	make_folder("probe-zero", path, sizeof(path));
+	close(STDIN_FILENO);
+	errno = EIO;
+	CHECK(!files_probe_create(path, "probe-file"));
+}
+
+static void a_descriptor_of_zero_is_a_valid_file(void)
+{
+	CHECK(!run_child(reads_with_descriptor_zero_free, NULL, NULL, 0));
+	CHECK(!run_child(probes_with_descriptor_zero_free, NULL, NULL, 0));
+}
+
+static void fails_with_efbig_for_a_file_longer_than_the_buffer(void)
+{
+	char path[300];
+	char buf[8];
+
+	make_file("longer", "0123456789abcdef");
+	scratch_path_under(root, path, sizeof(path), "longer");
+	CHECK(files_read(path, buf, sizeof(buf)) == -EFBIG);
+}
+
+/*
+ * Writes a short chunk into the pipe, waits until the reader has taken it,
+ * then writes a long one, so the reader's second read starts part-way into
+ * its buffer. No sleep decides the order.
+ */
+static void writes_in_two_chunks(const char *fifo)
+{
+	int fd = open(fifo, O_WRONLY);
+	int pending = 1;
+
+	if (fd < 0)
+		_exit(2); /* Not exit: its handlers would remove the tree. */
+	CHECK(write(fd, "abcd", 4) == 4);
+	while (pending && !ioctl(fd, FIONREAD, &pending))
+		usleep(1000);
+	CHECK(write(fd, "0123456789", 10) == 10);
+	close(fd);
+}
+
+static void reads_a_file_that_arrives_in_two_chunks(void)
+{
+	char path[300];
+	char buf[8];
+	pid_t pid;
+
+	scratch_path_under(root, path, sizeof(path), "chunks");
+	CHECK(!mkfifo(path, 0600));
+	pid = start_child(writes_in_two_chunks, path, NULL);
+	CHECK(files_read(path, buf, sizeof(buf)) == -EFBIG);
+	CHECK(!wait_child(pid));
+}
+
+static void lists_names_that_fill_the_pool_exactly(void)
+{
+	size_t n = 0;
+
+	/* "." and ".." take 2 + 3 bytes. */
+	CHECK(!list_folder("exact", 0, 5, &n));
+	CHECK(n == 2);
+}
+
 int main(int argc, char **argv)
 {
 	scratch_enter(root, sizeof(root), "files", argc, argv);
@@ -401,5 +503,9 @@ int main(int argc, char **argv)
 	removes_a_tree_without_following_its_links();
 	a_child_that_exits_with_1_removes_its_tree();
 	reports_a_file_it_cannot_remove();
+	a_descriptor_of_zero_is_a_valid_file();
+	fails_with_efbig_for_a_file_longer_than_the_buffer();
+	reads_a_file_that_arrives_in_two_chunks();
+	lists_names_that_fill_the_pool_exactly();
 	return check_status();
 }
