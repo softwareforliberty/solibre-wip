@@ -32,6 +32,9 @@ struct fake {
 	enum efi_result efi;       // what efi_loader_entry returns
 	int efi_err;               // the errno it reports, negative
 	int efi_vars_err;          // what efi_vars_dir returns, negative or 0
+	int exists_err;            // what files_exists returns, negative or 0
+	const char *fail_mkdir_at; // folder whose creation fails with mkdir_err
+	int mkdir_err;
 	const char *fail_mount_at; // target whose mount fails with mount_err
 	int mount_err;             // a negative errno
 

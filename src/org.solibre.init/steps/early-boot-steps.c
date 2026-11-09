@@ -10,6 +10,7 @@
 #include "../sys/blockdev.h"
 #include "../sys/console.h"
 #include "../sys/efi.h"
+#include "../sys/files.h"
 #include "../sys/rootfs.h"
 #include "early-boot-steps.h"
 #include "edition-id.h"
@@ -21,32 +22,86 @@
 #define PARTITIONS_LIST_BYTES 128
 #define PARTITIONS_WAIT_MS 10000 // R24: how long to wait for the main one
 #define PARTITIONS_POLL_MS 100
+#define FOLDER_MODE 0755
 
-struct kernel_mount {
+/* One mount. The messages name it by what and target, which may differ from
+ * what the kernel is given: the main partition is mounted at the staging
+ * place but called the root. */
+struct mount_spec {
+	const char *source;
+	const char *what;   // the device or image path, or the filesystem type
+	const char *target; // as it appears after the switch
 	const char *fstype;
-	const char *target;
 	unsigned long flags;
+	const char *data;
 };
 
 /* Least privilege: none of these needs to run programs or hold devices,
  * except devtmpfs, which is where the devices are. */
-static const struct kernel_mount KERNEL_MOUNTS[] = {
-	{ "devtmpfs", SOLIBRE_PATH_VIRTUAL_DEVICES, MS_NOSUID | MS_NOEXEC },
-	{ "proc", SOLIBRE_PATH_VIRTUAL_PROCESSES, NO_EXEC_SUID_DEV },
-	{ "sysfs", SOLIBRE_PATH_VIRTUAL_KERNEL, NO_EXEC_SUID_DEV },
+static const struct mount_spec KERNEL_MOUNTS[] = {
+	{ "devtmpfs", "devtmpfs", SOLIBRE_PATH_VIRTUAL_DEVICES, "devtmpfs",
+	  MS_NOSUID | MS_NOEXEC, NULL },
+	{ "proc", "proc", SOLIBRE_PATH_VIRTUAL_PROCESSES, "proc",
+	  NO_EXEC_SUID_DEV, NULL },
+	{ "sysfs", "sysfs", SOLIBRE_PATH_VIRTUAL_KERNEL, "sysfs",
+	  NO_EXEC_SUID_DEV, NULL },
 };
+
+static const struct mount_spec RUNTIME_MOUNT = {
+	"tmpfs", "tmpfs", SOLIBRE_PATH_VIRTUAL_RUNTIME, "tmpfs",
+	MS_NOSUID | MS_NODEV, "mode=0755"
+};
+
+/* A path as it is while the main partition is staged. */
+static void staged(const struct boot *b, char *dst, size_t size,
+		   const char *path)
+{
+	if (path_cat(dst, size, b->staging, path))
+		pid1_fail(&b->pid1, "path too long: %s", path);
+}
+
+/* Writes the after-switch path of something per edition: format is a
+ * paths.h format with one %s, kept literal so the compiler checks it. */
+#define EDITION_PATH(b, path, format) \
+	check_fits((b), snprintf((path), sizeof(path), (format), /* Flawfinder: ignore */ \
+				 (b)->edition), sizeof(path))
+
+static void check_fits(const struct boot *b, int written, size_t size)
+{
+	if (written < 0 || (size_t)written >= size)
+		pid1_fail(&b->pid1, "path too long: %s", b->edition);
+}
+
+static void device_path(const struct boot *b, char *dst, size_t size,
+			const char *dev)
+{
+	if (path_join(dst, size, SOLIBRE_PATH_VIRTUAL_DEVICES, dev))
+		pid1_fail(&b->pid1, "path too long: %s", dev);
+}
+
+/* Mounts m at where, which is m->target unless it is staged. */
+static void mount_at(const struct boot *b, const struct mount_spec *m,
+		     const char *where)
+{
+	int err = rootfs_mount(m->source, where, m->fstype, m->flags, m->data);
+
+	if (err)
+		pid1_fail(&b->pid1, "cannot mount %s at %s: %s", m->what,
+			  m->target, strerror(-err));
+}
+
+static void mount_staged(const struct boot *b, const struct mount_spec *m)
+{
+	char where[PATH_BYTES];
+
+	staged(b, where, sizeof(where), m->target);
+	mount_at(b, m, where);
+}
 
 void boot_mount_kernel_filesystems(struct boot *b)
 {
-	for (size_t i = 0; i < ARRAY_SIZE(KERNEL_MOUNTS); i++) {
-		const struct kernel_mount *m = &KERNEL_MOUNTS[i];
-		int err = rootfs_mount(m->fstype, m->target, m->fstype,
-				       m->flags, NULL);
-
-		if (err)
-			pid1_fail(&b->pid1, "cannot mount %s at %s: %s",
-				  m->fstype, m->target, strerror(-err));
-	}
+	for (size_t i = 0; i < ARRAY_SIZE(KERNEL_MOUNTS); i++)
+		mount_at(b, &KERNEL_MOUNTS[i], KERNEL_MOUNTS[i].target);
 	console_open_active(&b->pid1.con);
 }
 
@@ -137,6 +192,86 @@ void boot_partitions(struct boot *b)
 	console_say(&b->pid1.con, "main partition: %s", b->main_dev);
 }
 
+void boot_mount_main(struct boot *b)
+{
+	char device[PATH_BYTES];
+	struct mount_spec m = { device, b->main_dev, SOLIBRE_PATH_ROOT,
+				"btrfs", 0, NULL };
+
+	device_path(b, device, sizeof(device), b->main_dev);
+	mount_at(b, &m, b->staging);
+}
+
+void boot_mount_edition(struct boot *b)
+{
+	char shown[PATH_BYTES];
+	char image[PATH_BYTES];
+	struct mount_spec m = { image, shown, SOLIBRE_PATH_SYSTEM_CURRENT,
+				"erofs", MS_RDONLY | MS_NODEV, NULL };
+
+	EDITION_PATH(b, shown, SOLIBRE_PATH_SYSTEM_EDITIONS_EDITION_ID_IMG_FMT);
+	staged(b, image, sizeof(image), shown);
+	if (files_exists(image))
+		pid1_fail(&b->pid1, "edition image %s not found", shown);
+	mount_staged(b, &m);
+	console_say(&b->pid1.con, "mounted edition %s (erofs, read-only) at %s",
+		    b->edition, SOLIBRE_PATH_SYSTEM_CURRENT);
+}
+
+void boot_mount_boot(struct boot *b)
+{
+	char device[PATH_BYTES];
+	struct mount_spec m = { device, b->boot_dev, SOLIBRE_PATH_SYSTEM_BOOT,
+				"vfat", MS_RDONLY | NO_EXEC_SUID_DEV,
+				"fmask=0077,dmask=0077" };
+
+	device_path(b, device, sizeof(device), b->boot_dev);
+	mount_staged(b, &m);
+}
+
+/* Makes the folder at where, which messages call shown. */
+static void create_folder(const struct boot *b, const char *where,
+			  const char *shown)
+{
+	int err = rootfs_mkdir_parents(where, FOLDER_MODE);
+
+	if (err)
+		pid1_fail(&b->pid1, "cannot create %s: %s", shown,
+			  strerror(-err));
+}
+
+static void make_staged_folder(const struct boot *b, const char *shown)
+{
+	char where[PATH_BYTES];
+
+	staged(b, where, sizeof(where), shown);
+	create_folder(b, where, shown);
+}
+
+void boot_make_library_folders(struct boot *b)
+{
+	char path[PATH_BYTES];
+
+	make_staged_folder(b, SOLIBRE_PATH_LIBRARY_SETTINGS_MACHINE);
+	EDITION_PATH(b, path, SOLIBRE_PATH_LIBRARY_SETTINGS_EDITIONS_EDITION_ID_FMT);
+	make_staged_folder(b, path);
+	EDITION_PATH(b, path, SOLIBRE_PATH_LIBRARY_STATE_EDITIONS_EDITION_ID_FMT);
+	make_staged_folder(b, path);
+	EDITION_PATH(b, path, SOLIBRE_PATH_LIBRARY_CACHES_EDITIONS_EDITION_ID_FMT);
+	make_staged_folder(b, path);
+	make_staged_folder(b, SOLIBRE_PATH_LIBRARY_LOGS);
+}
+
+void boot_make_runtime(struct boot *b)
+{
+	mount_at(b, &RUNTIME_MOUNT, RUNTIME_MOUNT.target);
+	// The tmpfs is still at its initramfs place, so nothing is staged.
+	create_folder(b, SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE,
+		      SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE);
+	create_folder(b, SOLIBRE_PATH_VIRTUAL_RUNTIME_USERS,
+		      SOLIBRE_PATH_VIRTUAL_RUNTIME_USERS);
+}
+
 void boot_read_edition(struct boot *b)
 {
 	edition_id_read(&b->pid1, b->edition, sizeof(b->edition));
@@ -150,6 +285,11 @@ static const boot_step STEPS[] = {
 	boot_read_edition,
 	boot_report_loader_entry,
 	boot_partitions,
+	boot_mount_main,
+	boot_mount_edition,
+	boot_mount_boot,
+	boot_make_library_folders,
+	boot_make_runtime,
 };
 
 void boot_run(struct boot *b)

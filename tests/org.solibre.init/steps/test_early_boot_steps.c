@@ -30,7 +30,10 @@ static void fresh(void)
 {
 	fake_reset();
 	memset(&boot, 0, sizeof(boot));
+	boot.staging = SOLIBRE_PATH_VOLUMES;
 	snprintf(boot.edition, sizeof(boot.edition), "dev");
+	snprintf(boot.main_dev, sizeof(boot.main_dev), "vda2");
+	snprintf(boot.boot_dev, sizeof(boot.boot_dev), "vda1");
 	fake.parts[0] = (struct part){ "vda1", BOOT_NAME };
 	fake.parts[1] = (struct part){ "vda2", MAIN_NAME };
 	fake.part_count = 2;
@@ -302,6 +305,198 @@ static void fails_when_a_later_scan_fails(void)
 	CHECK(fake.slept_ms == 100);
 }
 
+#define DEVICES SOLIBRE_PATH_VIRTUAL_DEVICES
+#define VOLUMES SOLIBRE_PATH_VOLUMES
+#define FOLDER_MODE "0755"
+
+static char long_prefix[300];
+
+/* A staging prefix too long for any staged path to fit. */
+static void with_long_staging_prefix(void)
+{
+	memset(long_prefix, 'x', sizeof(long_prefix) - 1);
+	long_prefix[0] = '/';
+	boot.staging = long_prefix;
+}
+
+static void mounts_the_main_partition_at_the_staging_place(void)
+{
+	fresh();
+
+	CHECK(passes(boot_mount_main));
+	CHECK_STR(fake.calls, "mount " DEVICES "/vda2 " VOLUMES " btrfs 0 -\n");
+}
+
+static void fails_when_the_main_partition_does_not_mount(void)
+{
+	fresh();
+	fake.fail_mount_at = VOLUMES;
+	fake.mount_err = -EIO;
+
+	CHECK(fails(boot_mount_main));
+	CHECK_STR(fake.message, "cannot mount vda2 at /: Input/output error");
+}
+
+static void mounts_the_edition_image_read_only_and_says_so(void)
+{
+	char want[256];
+
+	fresh();
+	CHECK(passes(boot_mount_edition));
+	snprintf(want, sizeof(want),
+		 "mount " VOLUMES "/system/editions/dev.img "
+		 VOLUMES "/system/current erofs %#lx -\n",
+		 (unsigned long)(MS_RDONLY | MS_NODEV));
+	CHECK_STR(fake.calls, want);
+	CHECK_STR(fake.said,
+		  "mounted edition dev (erofs, read-only) at /system/current\n");
+}
+
+static void fails_when_the_edition_image_is_missing(void)
+{
+	fresh();
+	fake.exists_err = -ENOENT;
+
+	CHECK(fails(boot_mount_edition));
+	CHECK_STR(fake.message,
+		  "edition image /system/editions/dev.img not found");
+	CHECK_STR(fake.calls, "");
+}
+
+static void fails_when_the_edition_image_does_not_mount(void)
+{
+	fresh();
+	fake.fail_mount_at = VOLUMES "/system/current";
+	fake.mount_err = -EINVAL;
+
+	CHECK(fails(boot_mount_edition));
+	CHECK_STR(fake.message, "cannot mount /system/editions/dev.img at "
+				"/system/current: Invalid argument");
+	CHECK_STR(fake.said, "");
+}
+
+static void fails_when_the_edition_image_path_is_too_long(void)
+{
+	fresh();
+	with_long_staging_prefix();
+
+	CHECK(fails(boot_mount_edition));
+	CHECK_STR(fake.message, "path too long: /system/editions/dev.img");
+}
+
+static void mounts_the_boot_partition_read_only_with_masks(void)
+{
+	char want[256];
+
+	fresh();
+	CHECK(passes(boot_mount_boot));
+	snprintf(want, sizeof(want),
+		 "mount " DEVICES "/vda1 " VOLUMES "/system/boot vfat %#lx "
+		 "fmask=0077,dmask=0077\n",
+		 (unsigned long)(MS_RDONLY | NO_EXEC_SUID_DEV));
+	CHECK_STR(fake.calls, want);
+}
+
+static void fails_when_the_boot_partition_does_not_mount(void)
+{
+	fresh();
+	fake.fail_mount_at = VOLUMES "/system/boot";
+	fake.mount_err = -EROFS;
+
+	CHECK(fails(boot_mount_boot));
+	CHECK_STR(fake.message,
+		  "cannot mount vda1 at /system/boot: Read-only file system");
+}
+
+static void fails_when_the_boot_mount_point_path_is_too_long(void)
+{
+	fresh();
+	with_long_staging_prefix();
+
+	CHECK(fails(boot_mount_boot));
+	CHECK_STR(fake.message, "path too long: /system/boot");
+}
+
+static void makes_the_library_folders_on_the_main_partition(void)
+{
+	fresh();
+
+	CHECK(passes(boot_make_library_folders));
+	CHECK_STR(fake.calls,
+		  "mkdir " VOLUMES "/library/settings/machine " FOLDER_MODE "\n"
+		  "mkdir " VOLUMES "/library/settings/editions/dev " FOLDER_MODE "\n"
+		  "mkdir " VOLUMES "/library/state/editions/dev " FOLDER_MODE "\n"
+		  "mkdir " VOLUMES "/library/caches/editions/dev " FOLDER_MODE "\n"
+		  "mkdir " VOLUMES "/library/logs " FOLDER_MODE "\n");
+}
+
+static void fails_when_a_library_folder_cannot_be_made(void)
+{
+	fresh();
+	fake.fail_mkdir_at = VOLUMES "/library/logs";
+	fake.mkdir_err = -EACCES;
+
+	CHECK(fails(boot_make_library_folders));
+	CHECK_STR(fake.message,
+		  "cannot create /library/logs: Permission denied");
+}
+
+static void fails_when_a_library_folder_is_a_file(void)
+{
+	fresh();
+	fake.fail_mkdir_at = VOLUMES "/library/settings/editions/dev";
+	fake.mkdir_err = -ENOTDIR;
+
+	CHECK(fails(boot_make_library_folders));
+	CHECK_STR(fake.message, "cannot create /library/settings/editions/dev: "
+				"Not a directory");
+}
+
+static void fails_when_a_library_folder_path_is_too_long(void)
+{
+	fresh();
+	with_long_staging_prefix();
+
+	CHECK(fails(boot_make_library_folders));
+	CHECK_STR(fake.message, "path too long: /library/settings/machine");
+}
+
+static void mounts_the_runtime_tmpfs_and_makes_its_two_folders(void)
+{
+	char want[256];
+
+	fresh();
+	CHECK(passes(boot_make_runtime));
+	snprintf(want, sizeof(want),
+		 "mount tmpfs /virtual/runtime tmpfs %#lx mode=0755\n"
+		 "mkdir /virtual/runtime/machine " FOLDER_MODE "\n"
+		 "mkdir /virtual/runtime/users " FOLDER_MODE "\n",
+		 (unsigned long)(MS_NOSUID | MS_NODEV));
+	CHECK_STR(fake.calls, want);
+}
+
+static void fails_when_the_runtime_tmpfs_does_not_mount(void)
+{
+	fresh();
+	fake.fail_mount_at = SOLIBRE_PATH_VIRTUAL_RUNTIME;
+	fake.mount_err = -ENOMEM;
+
+	CHECK(fails(boot_make_runtime));
+	CHECK_STR(fake.message, "cannot mount tmpfs at /virtual/runtime: "
+				"Cannot allocate memory");
+}
+
+static void fails_when_a_runtime_folder_cannot_be_made(void)
+{
+	fresh();
+	fake.fail_mkdir_at = SOLIBRE_PATH_VIRTUAL_RUNTIME_USERS;
+	fake.mkdir_err = -ENOSPC;
+
+	CHECK(fails(boot_make_runtime));
+	CHECK_STR(fake.message, "cannot create /virtual/runtime/users: "
+				"No space left on device");
+}
+
 int main(void)
 {
 	mounts_the_kernel_filesystems_then_opens_the_consoles();
@@ -325,5 +520,21 @@ int main(void)
 	fails_when_the_scan_fails();
 	fails_when_there_are_too_many_partitions();
 	fails_when_a_later_scan_fails();
+	mounts_the_main_partition_at_the_staging_place();
+	fails_when_the_main_partition_does_not_mount();
+	mounts_the_edition_image_read_only_and_says_so();
+	fails_when_the_edition_image_is_missing();
+	fails_when_the_edition_image_does_not_mount();
+	fails_when_the_edition_image_path_is_too_long();
+	mounts_the_boot_partition_read_only_with_masks();
+	fails_when_the_boot_partition_does_not_mount();
+	fails_when_the_boot_mount_point_path_is_too_long();
+	makes_the_library_folders_on_the_main_partition();
+	fails_when_a_library_folder_cannot_be_made();
+	fails_when_a_library_folder_is_a_file();
+	fails_when_a_library_folder_path_is_too_long();
+	mounts_the_runtime_tmpfs_and_makes_its_two_folders();
+	fails_when_the_runtime_tmpfs_does_not_mount();
+	fails_when_a_runtime_folder_cannot_be_made();
 	return check_status();
 }

@@ -103,6 +103,20 @@ long files_read(const char *path, char *buf, size_t size)
 	return (long)strlen(buf);
 }
 
+int files_exists(const char *path)
+{
+	(void)path;
+	return fake.exists_err;
+}
+
+int rootfs_mkdir_parents(const char *path, mode_t mode)
+{
+	record("mkdir %s %#o", path, (unsigned int)mode);
+	if (fake.fail_mkdir_at && strcmp(path, fake.fail_mkdir_at) == 0)
+		return fake.mkdir_err;
+	return 0;
+}
+
 int rootfs_mount(const char *source, const char *target, const char *fstype,
 		 unsigned long flags, const char *data)
 {

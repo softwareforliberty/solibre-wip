@@ -13,6 +13,7 @@
 /* What the early-boot steps share. */
 struct boot {
 	struct pid1 pid1;
+	const char *staging; // where the main partition is mounted until the switch
 	char edition[BOOT_EDITION_BYTES];
 	char main_dev[PART_DEV_BYTES]; // both found by one scan
 	char boot_dev[PART_DEV_BYTES];
@@ -43,6 +44,26 @@ void boot_report_loader_entry(struct boot *b);
  * failed scan, is a boot failure.
  */
 void boot_partitions(struct boot *b);
+
+/** boot_mount_main() - Mount the main partition read-write at the staging
+ * place (R25). Messages call that place the root. */
+void boot_mount_main(struct boot *b);
+
+/** boot_mount_edition() - Mount the edition image read-only at
+ * /system/current, and say so (R25). */
+void boot_mount_edition(struct boot *b);
+
+/** boot_mount_boot() - Mount the boot partition read-only at /system/boot
+ * (R25). */
+void boot_mount_boot(struct boot *b);
+
+/** boot_make_library_folders() - Make the missing library folders on the
+ * main partition (R26). */
+void boot_make_library_folders(struct boot *b);
+
+/** boot_make_runtime() - Mount the runtime tmpfs and make its folders
+ * (R27). */
+void boot_make_runtime(struct boot *b);
 
 /**
  * boot_run() - Run every step in order.

@@ -45,6 +45,9 @@ holds whatever rules are already decided for them):
   yet.
 - Boot counting and automatic fallback, and testing them.
 - Live USB, Secure Boot and localised display names.
+- Verifying the edition image before it's mounted, such as with dm-verity
+  or fs-verity, which comes with Secure Boot. Until then, anyone who can
+  write the main partition can replace the edition.
 - The module loader, and pointing the kernel's helper and firmware paths
   into the tree.
 - Any release scheme for edition ids.
@@ -263,7 +266,8 @@ holds whatever rules are already decided for them):
   where `<what>` is the device name or the image path. The R21, R23 and
   R27 mounts fail the same way, with the filesystem type as `<what>`.
   Paths in messages are written as they appear after the switch, except
-  the initramfs paths in R28.
+  the initramfs paths in R28. The main partition's `<path>` is therefore
+  `/`, as in `cannot mount vda2 at /: <strerror>`.
 - **R26:** The stage creates whichever of these folders on the main
   partition are missing, with mode 0755, and leaves the existing ones and
   their contents unchanged:
@@ -688,3 +692,6 @@ None.
 | 2026-11-09 | R32 | `cannot read <path>` applies unless another requirement gives the read a different outcome, such as R23's `none`. | spec-reviewer 1 (spec-5): R23 and R32 gave opposite results for an EFI variable whose read fails. |
 | 2026-11-09 | R32 | Rewords `path too long: <name>` in terms of what init supports and the entry or segment being appended. | spec-reviewer 3 (spec-5): the text described init's buffers. |
 | 2026-11-09 | R23 | Adds the boot failure `cannot unmount /virtual/kernel/firmware/efi/efivars`. | resource-leak-reviewer 2 (spike-1): a failed unmount was ignored and efivarfs moved into the main partition. |
+| 2026-11-09 | R25 | Says the main partition's mount point in messages is `/`. | spec-reviewer 3 and bug-reviewer 6 (spike-1): the spike printed the staging `/volumes`. |
+| 2026-11-09 | Scope | Lists verifying the edition image as out of scope, with Secure Boot. | security-reviewer 3 (spike-1): the gap wasn't recorded. |
+| 2026-11-09 | R25 | Makes the main partition's `/` its own sentence, with an example. | spec-reviewer 4 (spec-5): it read as following from the R28 exception. |
