@@ -61,3 +61,11 @@ PRETTY_NAME="Solibre dev"' ]]
 timeout 0' ]]
   [[ "$(tr -d '\n' <config/boot.cmdline)" == "$(cat build/obj/boot/cmdline)" ]]
 }
+
+# Covers: filesystem-hierarchy R16, R20
+@test "the UKI depends on the stub and the ukify arguments" {
+  run make --dry-run --print-data-base _compile
+
+  grep -qE "^${uki}: .*/linuxx64\.efi\.stub" <<<"${output}"
+  grep -qE "^${uki}: .*/ukify-args" <<<"${output}"
+}

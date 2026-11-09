@@ -335,19 +335,27 @@ $(BOOT_OBJ)/loader.conf: FORCE | $(BOOT_OBJ)
 	$(file >$@.new,$(LOADER_CONF))
 	$(INSTALL_NEW)
 
-$(UKI): build/bzImage build/initramfs.cpio $(BOOT_OBJ)/cmdline $(BOOT_OBJ)/os-release
-	ukify build --efi-arch=x64 --stub=$(BOOT_X64)/linuxx64.efi.stub \
-		--linux=build/bzImage --initrd=build/initramfs.cpio \
-		--cmdline=@$(BOOT_OBJ)/cmdline --os-release=@$(BOOT_OBJ)/os-release \
-		--output=$@.new || { rm -f $@.new; exit 1; }
+# The ukify arguments, in a file so that editing them rebuilds the UKI (R16).
+UKIFY_ARGS = build --efi-arch=x64 --stub=$(BOOT_X64)/linuxx64.efi.stub \
+	--linux=build/bzImage --initrd=build/initramfs.cpio \
+	--cmdline=@$(BOOT_OBJ)/cmdline --os-release=@$(BOOT_OBJ)/os-release
+
+$(BOOT_OBJ)/ukify-args: FORCE | $(BOOT_OBJ)
+	$(file >$@.new,$(UKIFY_ARGS))
+	$(INSTALL_NEW)
+
+$(UKI): build/bzImage build/initramfs.cpio $(BOOT_OBJ)/cmdline \
+		$(BOOT_OBJ)/os-release $(BOOT_OBJ)/ukify-args \
+		$(BOOT_X64)/linuxx64.efi.stub
+	ukify $(UKIFY_ARGS) --output=$@.new || { rm -f $@.new; exit 1; }
 	$(INSTALL_NEW)
 
 # ── The disk image ─────────────────────────────────────────────────────────
 # build/solibre.img is rebuilt only when the content of an input changed, so
 # the data that earlier boots wrote to it survives (R20). The manifest lists
 # the hash of every input and the mkdisk.sh arguments; it is rewritten only
-# when it changes, and the disk depends on it. Hashing the UKI covers the
-# stub and the ukify command.
+# when it changes, and the disk depends on it. The UKI depends on the stub and
+# on the ukify arguments, so hashing it covers both.
 DISK_IMG     := build/solibre.img
 ESP_FILE_MAP := $(BOOT_OBJ)/esp.map
 MANIFEST     := $(OBJ)/solibre-img.sha256
