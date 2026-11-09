@@ -342,7 +342,42 @@ $(UKI): build/bzImage build/initramfs.cpio $(BOOT_OBJ)/cmdline $(BOOT_OBJ)/os-re
 		--output=$@.new || { rm -f $@.new; exit 1; }
 	$(INSTALL_NEW)
 
-_compile: build/bzImage build/initramfs.cpio $(EDITION_IMG) $(UKI) $(BOOT_OBJ)/loader.conf
+# ── The disk image ─────────────────────────────────────────────────────────
+# build/solibre.img is rebuilt only when the content of an input changed, so
+# the data that earlier boots wrote to it survives (R20). The manifest lists
+# the hash of every input and the mkdisk.sh arguments; it is rewritten only
+# when it changes, and the disk depends on it. Hashing the UKI covers the
+# stub and the ukify command.
+DISK_IMG     := build/solibre.img
+ESP_FILE_MAP := $(BOOT_OBJ)/esp.map
+MANIFEST     := $(OBJ)/solibre-img.sha256
+
+# Each line maps a file on the build side to its place in the boot partition.
+define ESP_MAP
+$(BOOT_X64)/systemd-bootx64.efi EFI/BOOT/BOOTX64.EFI
+$(UKI) EFI/Linux/$(EDITION).efi
+$(BOOT_OBJ)/loader.conf loader/loader.conf
+endef
+
+# The folders of the main partition and the place of the edition image in it,
+# relative to its root.
+MAIN_DIRS    = $(patsubst /%,%,$(SOLIBRE_PATH_APPLICATIONS) $(SOLIBRE_PATH_COMPONENTS) $(SOLIBRE_PATH_LIBRARY) $(SOLIBRE_PATH_SYSTEM) $(SOLIBRE_PATH_SYSTEM_BOOT) $(SOLIBRE_PATH_SYSTEM_CURRENT) $(SOLIBRE_PATH_SYSTEM_EDITIONS) $(SOLIBRE_PATH_USERS) $(SOLIBRE_PATH_VIRTUAL) $(SOLIBRE_PATH_VIRTUAL_DEVICES) $(SOLIBRE_PATH_VIRTUAL_PROCESSES) $(SOLIBRE_PATH_VIRTUAL_KERNEL) $(SOLIBRE_PATH_VIRTUAL_RUNTIME) $(SOLIBRE_PATH_VOLUMES))
+EDITION_DEST = $(patsubst /%,%,$(subst {edition-id},$(EDITION),$(SOLIBRE_PATH_SYSTEM_EDITIONS_EDITION_ID_IMG_FMT)))
+MKDISK_ARGS  = $(DISK_IMG) $(BOOT_PARTNAME) $(MAIN_PARTNAME) $(ESP_FILE_MAP) $(EDITION_IMG) $(EDITION_DEST) $(MAIN_DIRS)
+DISK_INPUTS  = build/bzImage build/initramfs.cpio $(EDITION_IMG) $(BOOT_X64)/systemd-bootx64.efi $(BOOT_X64)/linuxx64.efi.stub $(BOOT_OBJ)/loader.conf $(BOOT_OBJ)/os-release $(BOOT_OBJ)/cmdline config/paths.kdl scripts/mkdisk.sh $(UKI) $(ESP_FILE_MAP)
+
+$(ESP_FILE_MAP): FORCE | $(BOOT_OBJ)
+	$(file >$@.new,$(ESP_MAP))
+	$(INSTALL_NEW)
+
+$(MANIFEST): $(EDITION_IMG) $(UKI) $(BOOT_OBJ)/loader.conf $(ESP_FILE_MAP) FORCE
+	{ sha256sum $(DISK_INPUTS) && echo "$(MKDISK_ARGS)"; } >$@.new || { rm -f $@.new; exit 1; }
+	$(INSTALL_NEW)
+
+$(DISK_IMG): $(MANIFEST) | $(EDITION_IMG) $(UKI) $(ESP_FILE_MAP)
+	sh scripts/mkdisk.sh $(MKDISK_ARGS)
+
+_compile: build/bzImage build/initramfs.cpio $(DISK_IMG)
 
 FORCE:
 
