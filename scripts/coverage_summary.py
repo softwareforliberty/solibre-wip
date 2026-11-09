@@ -12,11 +12,15 @@ from collections.abc import Sequence
 from pathlib import Path
 
 
+class ReportError(Exception):
+    """The report folder does not hold exactly one coverage.json."""
+
+
 def summary(report_dir: Path) -> str:
-    """Return the summary line, raising SystemExit when the report is not one."""
+    """Return the summary line, raising ReportError when the report is not one."""
     paths = sorted(report_dir.glob("bats.*/coverage.json"))
     if len(paths) != 1:
-        raise SystemExit(
+        raise ReportError(
             f"expected one coverage.json under {report_dir}, found {len(paths)}"
         )
     stats = json.loads(paths[0].read_text())
@@ -32,7 +36,11 @@ def main(argv: Sequence[str]) -> int:
     if len(argv) != 1:
         print("usage: coverage_summary.py DIR", file=sys.stderr)
         return 2
-    print(summary(Path(argv[0])))
+    try:
+        print(summary(Path(argv[0])))
+    except ReportError as error:
+        print(error, file=sys.stderr)
+        return 1
     return 0
 
 
