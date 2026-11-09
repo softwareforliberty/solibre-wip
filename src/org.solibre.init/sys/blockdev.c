@@ -12,8 +12,10 @@
 #define PATH_BYTES 192
 #define UEVENT_BYTES 1024
 
-/* Parses one device's uevent file into *p. Returns 0, or a negative errno
- * when the device isn't a named partition and so is skipped. */
+/*
+ * Parses one device's uevent file into *p. Returns 0, or a negative errno
+ * when the device isn't a named partition and so is skipped.
+ */
 static int read_device(const char *dir, const char *name, struct part *p)
 {
 	char device[PATH_BYTES];

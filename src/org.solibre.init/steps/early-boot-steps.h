@@ -22,8 +22,10 @@ struct boot {
 	char boot_dev[PART_DEV_BYTES];
 };
 
-/** boot_mount_kernel_filesystems() - Mount devtmpfs, proc and sysfs, then
- * open the active consoles (R21). */
+/**
+ * boot_mount_kernel_filesystems() - Mount devtmpfs, proc and sysfs, then
+ * open the active consoles (R21).
+ */
 void boot_mount_kernel_filesystems(struct boot *b);
 
 /** boot_read_edition() - Read the edition id and say so (R21, R22). */
@@ -48,24 +50,34 @@ void boot_report_loader_entry(struct boot *b);
  */
 void boot_partitions(struct boot *b);
 
-/** boot_mount_main() - Mount the main partition read-write at the staging
- * place (R25). Messages call that place the root. */
+/**
+ * boot_mount_main() - Mount the main partition read-write at the staging
+ * place (R25). Messages call that place the root.
+ */
 void boot_mount_main(struct boot *b);
 
-/** boot_mount_edition() - Mount the edition image read-only at
- * /system/current, and say so (R25). */
+/**
+ * boot_mount_edition() - Mount the edition image read-only at
+ * /system/current, and say so (R25).
+ */
 void boot_mount_edition(struct boot *b);
 
-/** boot_mount_boot() - Mount the boot partition read-only at /system/boot
- * (R25). */
+/**
+ * boot_mount_boot() - Mount the boot partition read-only at /system/boot
+ * (R25).
+ */
 void boot_mount_boot(struct boot *b);
 
-/** boot_make_library_folders() - Make the missing library folders on the
- * main partition (R26). */
+/**
+ * boot_make_library_folders() - Make the missing library folders on the
+ * main partition (R26).
+ */
 void boot_make_library_folders(struct boot *b);
 
-/** boot_make_runtime() - Mount the runtime tmpfs and make its folders
- * (R27). */
+/**
+ * boot_make_runtime() - Mount the runtime tmpfs and make its folders
+ * (R27).
+ */
 void boot_make_runtime(struct boot *b);
 
 /**

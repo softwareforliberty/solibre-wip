@@ -124,8 +124,10 @@ static void make_file(const char *path)
 	close(fd);
 }
 
-/* Makes a folder holding a file, a nested folder with a file, and a
- * symlink to target. */
+/*
+ * Makes a folder holding a file, a nested folder with a file, and a
+ * symlink to target.
+ */
 static void fill(const char *dir, const char *target)
 {
 	char path[400];

@@ -22,8 +22,10 @@ int rootfs_mount(const char *source, const char *target, const char *fstype,
 	return 0;
 }
 
-/* Makes one folder. An existing folder is fine; any other entry, a symlink
- * included, is in the way. */
+/*
+ * Makes one folder. An existing folder is fine; any other entry, a symlink
+ * included, is in the way.
+ */
 static int make_folder(const char *path, mode_t mode)
 {
 	struct stat st;
@@ -81,8 +83,10 @@ static int fail_at(struct walk *w, const char *path, int err)
 	return err;
 }
 
-/* Appends /name to the path. Returns the new length, or 0 when it doesn't
- * fit. */
+/*
+ * Appends /name to the path. Returns the new length, or 0 when it doesn't
+ * fit.
+ */
 static size_t append(struct walk *w, size_t len, const char *name)
 {
 	const char separator[2] = { len > 1 ? '/' : '\0', '\0' };
@@ -159,7 +163,7 @@ static int pop(struct walk *w)
 	closedir(done.dir);
 	if (w->depth == 0)
 		return 0;
-	// The path is the finished folder's again, so a failure names it.
+	/* The path is the finished folder's again, so a failure names it. */
 	name = w->path + w->stack[w->depth - 1].path_len;
 	name += *name == '/' ? 1 : 0;
 	if (unlinkat(dirfd(w->stack[w->depth - 1].dir), name, AT_REMOVEDIR))
@@ -219,7 +223,7 @@ int rootfs_switch_to(const char *newroot)
 		return -errno;
 	if (mount(".", SOLIBRE_PATH_ROOT, NULL, MS_MOVE, NULL) != 0)
 		return -errno;
-	// The working directory is the new root, and the next call enters it.
+	/* The working directory is the new root, and the next call enters it. */
 	if (chroot(".") != 0) // Flawfinder: ignore
 		return -errno;
 	if (chdir(SOLIBRE_PATH_ROOT) != 0)

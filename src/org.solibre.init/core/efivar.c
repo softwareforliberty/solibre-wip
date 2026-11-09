@@ -45,8 +45,10 @@ static uint32_t unit_at(const unsigned char *raw, size_t i)
 	return (uint32_t)raw[i] | ((uint32_t)raw[i + 1] << 8);
 }
 
-/* Reads the code point at byte offset i, and sets *bytes to how many bytes
- * of UTF-16 it took. */
+/*
+ * Reads the code point at byte offset i, and sets *bytes to how many bytes
+ * of UTF-16 it took.
+ */
 static int next_point(const unsigned char *raw, size_t len, size_t i,
 		      uint32_t *cp, size_t *bytes)
 {

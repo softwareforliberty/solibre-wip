@@ -15,24 +15,34 @@ struct session {
 	char edition[SESSION_EDITION_BYTES];
 };
 
-/** session_read_edition() - Read the edition id again (R32); the earlier
- * stage isn't trusted. */
+/**
+ * session_read_edition() - Read the edition id again (R32); the earlier
+ * stage isn't trusted.
+ */
 void session_read_edition(struct session *s);
 
-/** session_list_folders() - Print the listing lines for the root, the
- * library and the runtime folder (R29). */
+/**
+ * session_list_folders() - Print the listing lines for the root, the
+ * library and the runtime folder (R29).
+ */
 void session_list_folders(struct session *s);
 
-/** session_list_mounts() - Print a line for each mount in table order
- * (R30). */
+/**
+ * session_list_mounts() - Print a line for each mount in table order
+ * (R30).
+ */
 void session_list_mounts(struct session *s);
 
-/** session_probe_write() - Try to create a file in /system/current and
- * check that the read-only edition refuses (R31). */
+/**
+ * session_probe_write() - Try to create a file in /system/current and
+ * check that the read-only edition refuses (R31).
+ */
 void session_probe_write(struct session *s);
 
-/** session_banner() - Print which Solibre edition booted on which kernel
- * (R32). */
+/**
+ * session_banner() - Print which Solibre edition booted on which kernel
+ * (R32).
+ */
 void session_banner(struct session *s);
 
 /**

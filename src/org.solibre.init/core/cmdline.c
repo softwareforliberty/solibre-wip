@@ -20,7 +20,7 @@ bool cmdline_edition_id_valid(const char *id)
 	for (size_t i = 0; i < len; i++) {
 		if (is_label_char(id[i]))
 			continue;
-		// A hyphen only joins two labels.
+		/* A hyphen only joins two labels. */
 		if (id[i] != '-' || i == 0 || i == len - 1 || id[i + 1] == '-')
 			return false;
 	}

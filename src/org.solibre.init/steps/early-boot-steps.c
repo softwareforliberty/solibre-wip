@@ -25,9 +25,11 @@
 #define PARTITIONS_POLL_MS 100
 #define FOLDER_MODE 0755
 
-/* One mount. The messages name it by what and target, which may differ from
+/*
+ * One mount. The messages name it by what and target, which may differ from
  * what the kernel is given: the main partition is mounted at the staging
- * place but called the root. */
+ * place but called the root.
+ */
 struct mount_spec {
 	const char *source;
 	const char *what;   // the device or image path, or the filesystem type
@@ -37,8 +39,10 @@ struct mount_spec {
 	const char *data;
 };
 
-/* Least privilege: none of these needs to run programs or hold devices,
- * except devtmpfs, which is where the devices are. */
+/*
+ * Least privilege: none of these needs to run programs or hold devices,
+ * except devtmpfs, which is where the devices are.
+ */
 static const struct mount_spec KERNEL_MOUNTS[] = {
 	{ "devtmpfs", "devtmpfs", SOLIBRE_PATH_VIRTUAL_DEVICES, "devtmpfs",
 	  MS_NOSUID | MS_NOEXEC, NULL },
@@ -63,8 +67,10 @@ static void staged(const struct boot *b, char *dst, size_t size,
 		pid1_fail(&b->pid1, "path too long: %s", path);
 }
 
-/* Writes the after-switch path of something per edition: format is a
- * paths.h format with one %s, kept literal so the compiler checks it. */
+/*
+ * Writes the after-switch path of something per edition: format is a
+ * paths.h format with one %s, kept literal so the compiler checks it.
+ */
 #define EDITION_PATH(b, path, format)                                        \
 	check_fits((b), /* Flawfinder: ignore */                             \
 		   snprintf((path), sizeof((path)), (format), (b)->edition), \
@@ -285,7 +291,7 @@ void boot_make_library_folders(struct boot *b)
 void boot_make_runtime(struct boot *b)
 {
 	mount_at(b, &RUNTIME_MOUNT, RUNTIME_MOUNT.target);
-	// The tmpfs is still at its initramfs place, so nothing is staged.
+	/* The tmpfs is still at its initramfs place, so nothing is staged. */
 	create_folder(b, SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE,
 		      SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE);
 	create_folder(b, SOLIBRE_PATH_VIRTUAL_RUNTIME_USERS,
@@ -318,7 +324,7 @@ static void move_virtual_mounts(const struct boot *b)
 static void init_program(const struct boot *b, char *program, size_t size)
 {
 	char dir[PATH_BYTES];
-	// The format is a paths.h macro, so a literal.
+	/* The format is a paths.h macro, so a literal. */
 	int n = snprintf(dir, sizeof(dir), // Flawfinder: ignore
 			 SOLIBRE_PATH_SYSTEM_CURRENT_COMMANDS_BUNDLE_FMT,
 			 SOLIBRE_INIT_BUNDLE);
