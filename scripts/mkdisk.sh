@@ -58,16 +58,16 @@ cleanup() {
 #   Path of the partition file to write.
 #   Path of the file map, with a "<source> <destination>" line per file.
 #######################################
-make_boot_partition() {
-  _boot_stage="${tmp}/boot-stage"
-  mkdir "${_boot_stage}"
-  while read -r _boot_source _boot_dest; do
-    mkdir -p -- "${_boot_stage}/${_boot_dest%/*}"
-    cp -- "${_boot_source}" "${_boot_stage}/${_boot_dest}"
+make_esp() {
+  _make_esp_stage="${tmp}/boot-stage"
+  mkdir "${_make_esp_stage}"
+  while read -r _make_esp_source _make_esp_dest; do
+    mkdir -p -- "${_make_esp_stage}/${_make_esp_dest%/*}"
+    cp -- "${_make_esp_source}" "${_make_esp_stage}/${_make_esp_dest}"
   done <"$2"
   truncate -s "$((BOOT_SIZE_MIB * MIB))" "$1"
   mkfs.vfat -F 32 -i "${BOOT_FAT_ID}" -n SOLIBREBOOT "$1" >/dev/null
-  mcopy -i "$1" -s "${_boot_stage}"/* ::
+  mcopy -i "$1" -s "${_make_esp_stage}"/* ::
 }
 
 #######################################
@@ -80,20 +80,21 @@ make_boot_partition() {
 #   Destination of the edition image in the partition.
 #   The folders to make in the partition.
 #######################################
-make_main_partition() {
-  _main_img="$1"
-  _main_edition="$2"
-  _main_dest="$3"
+make_btrfs() {
+  _make_btrfs_img="$1"
+  _make_btrfs_edition="$2"
+  _make_btrfs_dest="$3"
   shift 3
-  _main_stage="${tmp}/main-stage"
-  mkdir "${_main_stage}"
-  for _main_dir in "$@"; do
-    install -d -m 0755 "${_main_stage}/${_main_dir}"
+  _make_btrfs_stage="${tmp}/main-stage"
+  mkdir "${_make_btrfs_stage}"
+  for _make_btrfs_dir in "$@"; do
+    install -d -m 0755 "${_make_btrfs_stage}/${_make_btrfs_dir}"
   done
-  install -m 0644 "${_main_edition}" "${_main_stage}/${_main_dest}"
-  truncate -s "$((MAIN_SIZE_MIB * MIB))" "${_main_img}"
-  mkfs.btrfs --quiet -f -U "${MAIN_FS_ID}" --rootdir "${_main_stage}" \
-    "${_main_img}"
+  install -m 0644 "${_make_btrfs_edition}" \
+    "${_make_btrfs_stage}/${_make_btrfs_dest}"
+  truncate -s "$((MAIN_SIZE_MIB * MIB))" "${_make_btrfs_img}"
+  mkfs.btrfs --quiet -f -U "${MAIN_FS_ID}" --rootdir "${_make_btrfs_stage}" \
+    "${_make_btrfs_img}"
 }
 
 #######################################
@@ -126,8 +127,8 @@ main() {
   trap 'exit 1' HUP INT TERM
   tmp="$(mktemp -d)"
 
-  make_boot_partition "${tmp}/boot.img" "${map}"
-  make_main_partition "${tmp}/main.img" "${edition_image}" "${edition_dest}" \
+  make_esp "${tmp}/boot.img" "${map}"
+  make_btrfs "${tmp}/main.img" "${edition_image}" "${edition_dest}" \
     "$@"
   make_table "${out}.tmp" "${boot_name}" "${main_name}"
   dd if="${tmp}/boot.img" of="${out}.tmp" bs="${MIB}" \
