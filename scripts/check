@@ -25,6 +25,9 @@ readonly VENV="/opt/solibre-python/bin"
 # headers, which sit beside it and so are named without a directory.
 readonly CORE_INCLUDES='^[^:]+:[0-9]+:[[:space:]]*#[[:space:]]*include[[:space:]]+(<(assert|ctype|errno|inttypes|limits|stdarg|stdbool|stddef|stdint|stdio|stdlib|string)\.h>|"[a-z_-]+\.h")'
 
+# The bats files the gate runs; the audit's coverage run uses the same ones.
+readonly BATS_PATHSPEC=('*.bats' ':!tests/build/*')
+
 # One label of a bundle id.
 readonly BUNDLE_LABEL='[a-z0-9]+(-[a-z0-9]+)*'
 
@@ -134,7 +137,7 @@ main() {
   mapfile -t c_files < <(files '*.c')
   mapfile -t c_format_files < <(files '*.c' '*.h')
   mapfile -t yaml_files < <(files '*.yaml' '*.yml')
-  mapfile -t bats_files < <(files '*.bats' ':!tests/build/*')
+  mapfile -t bats_files < <(files "${BATS_PATHSPEC[@]}")
   mapfile -t py_files < <(files '*.py')
   mapfile -t toml_files < <(files '*.toml')
   mapfile -t core_files < <(files 'src/org.solibre.*/core/*')

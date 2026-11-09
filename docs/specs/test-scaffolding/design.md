@@ -175,38 +175,63 @@ Alternatives considered, each an unattended decision:
 
 ### Audit: `scripts/audit`
 
-- **Job:** R14, R16 to R20.
-- **Interface:** `MUTATION_MIN` now serves both mutation checks. After
-  `python mutation tests`, `main` runs:
+- **Job:** R14, R16 to R20, R28 and R29.
+- **Interface:** `MUTATION_MIN` now serves both mutation checks.
+  `dev_offline [--read-only] <command>...` runs a command in the build
+  image with the gate's `dev` options (`--network none`,
+  `PYTHONDONTWRITEBYTECODE=1`, the repository at `/os`), mounting it
+  `:ro` with `--read-only`; it is the only copy of those options in the
+  audit. `check` empties `RESULTS`, a host `mktemp` file the audit
+  removes on exit, before each check; a check appends its result lines
+  to it, and `check` prints them, indented two spaces, after `ok:`, or
+  after the failure output when the check fails. `passed` goes, and
+  `main` has no step outside `check`. After `python mutation tests`,
+  `main` runs:
   - `check 'shell coverage' shell_coverage`: removes
-    `build/coverage/shell`, then runs `env TEST_SHELL=bash kcov
-    --include-path=/os/scripts build/coverage/shell bats <files>` in the
-    build image with the gate's `dev` options (`--network none` and
-    `PYTHONDONTWRITEBYTECODE=1`), the files listed through
-    `BATS_PATHSPEC`, as the gate lists them. Then, if
-    `passed 'shell coverage'` (the name isn't in `failed`), `main` runs
-    `shell_coverage_summary || failed+=('shell coverage')`, which prints
-    the R16 line from kcov's `coverage.json` through an inline `python3`
-    script, as `MUTATION_SCORE` is, so a failing summary ends in the
-    `Failed:` line too.
-  - `check 'c mutation tests' c_mutation_tests`: for each program
-    `_print-test-programs` lists, run in the build image as the gate runs
-    `_print-init-flags`,
-    `mull_source` maps the program to its R18 source (for `steps/`, the
-    file whose name with `-` as `_` matches), skipping a program with
-    none. Each program then runs in its own container, with
-    `PYTHONDONTWRITEBYTECODE=1` so pathgen leaves no `__pycache__`,
-    through `MULL_PROGRAM`, an inline script like the gate's
-    `INIT_FLAGS`, which:
-    makes a `mktemp -d` folder; writes `mull.yml` plus an `includePaths`
-    entry matching only that source to a config in it, named in
-    `MULL_CONFIG`; runs `make -s _c-test-programs` with `OBJ`, `TESTDIR`
-    under that folder, `TEST_PROGRAMS` the program and `TEST_CC` from
-    `MULL_CC` (`clang-18 -fpass-plugin=/usr/lib/mull-ir-frontend-18 -g
-    -grecord-command-line`); and runs `mull-runner
-    --mutation-score-threshold "${MUTATION_MIN}"` on it with the folder
-    as its argument. The check fails if any program fails, after running
-    them all.
+    `build/coverage/shell` and makes `build/coverage`, as kcov makes only
+    the last folder, then runs `dev_offline env TEST_SHELL=bash kcov
+    --include-path=/os/scripts build/coverage/shell bats <files>`, the
+    files listed through `BATS_PATHSPEC`, as the gate lists them,
+    returning if it fails. Its last step appends the R16 line to
+    `RESULTS` through `dev_offline --read-only "${VENV}/python" -c
+    "${COVERAGE_SUMMARY}"`, as `MUTATION_SCORE` runs, and its failure
+    fails the check. It reads the one
+    `build/coverage/shell/bats.*/coverage.json`, the pattern leaving out
+    kcov's `bats` link to it.
+  - `check 'c mutation tests' c_mutation_tests`: captures
+    `_print-test-programs`' lines, run through `dev_offline --read-only`
+    with `OBJ` in a temporary folder as the gate runs
+    `_print-init-flags`, and fails if that command fails or no line
+    names a source. Next, one score script run with no report and every
+    listed source checks the list: a malformed line fails the check with
+    R28's message, once, before any program runs, so no result line is
+    printed; otherwise its output, the `unused exclusion` lines naming
+    none of those sources, is kept for the end. Each program with a
+    source then runs in its own
+    `dev_offline --read-only` container through `MULL_PROGRAM`, an
+    inline script like the gate's `INIT_FLAGS`, which:
+    makes a `mktemp -d` folder to build and write in, and runs from `/os`, because `mull.yml`'s `gitProjectRoot: .` is relative to the working folder (from `/tmp/...` Mull finds no repository and no mutants); writes `/os/mull.yml`
+    plus an `includePaths` entry matching only that source to a config
+    in it, named in `MULL_CONFIG`; runs `make -C /os -s
+    _c-test-programs` with `OBJ`, `TESTDIR` under that folder,
+    `TEST_PROGRAMS` the program and `TEST_CC` from `MULL_CC`
+    (`clang-18 -fpass-plugin=/usr/lib/mull-ir-frontend-18 -g
+    -grecord-command-line`); runs `mull-runner --workers 1 --timeout
+    "${MULL_TIMEOUT_MS}" --include-not-covered --mutation-score-threshold
+    0 --reporters Elements` with the report written in the folder, on the program with
+    the folder as its argument (`MULL_TIMEOUT_MS`, a constant such as
+    10000, set well above the slowest program's run); then runs
+    `"${VENV}/python" /os/scripts/mull_score.py` with the report, the
+    program,
+    the source, the list's path
+    (`/os/tests/org.solibre.init/equivalent-mutants.txt`) and
+    `MUTATION_MIN`. The
+    read-only mount and the working folder keep a mutant of a deleting
+    edge from writing into the checkout. The programs run in
+    `TEST_PROGRAMS`' order, then the kept lines follow. The check fails
+    if any run fails, after running them all. Make's and Mull's output go
+    to stderr, so each container's stdout holds only result lines, which
+    `c_mutation_tests` appends to `RESULTS`.
 
 ### Build image: `Dockerfile` and `tests/build/tools.bats`
 
@@ -437,6 +462,10 @@ folder; programs, and each program's mutants, run one at a time.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-09 | Build image | kcov comes from a `kcov` build stage (v43, SHA-256 checked) because Ubuntu 24.04 has no package. Mull needs two `.deb`s per architecture, `Mull-0.37.0-ubuntu-<arch>-24.04.deb` and `Mull-18-0.37.0-LLVM-18.1.3-ubuntu-<arch>-24.04.deb`, plus `libclang-rt-18-dev` for the sanitizers. The package already provides `mull-runner`, so no link is made. | spike: `apt-cache policy kcov` is empty on both architectures; `mull-18` depends on `mull (= 0.37.0)`; `/usr/bin/mull-runner` exists. |
+| 2026-11-09 | Audit | The audit creates `build/coverage` before kcov, which makes only the last folder. `coverage.json` is at `build/coverage/shell/bats.<hash>/coverage.json`, so the summary reads the one such file. | spike: kcov failed with "Can't write helper" without the parent; there is no merged file for a single command. |
+| 2026-11-09 | Audit, Boundary rules | One `dev_offline [--read-only]` helper holds the offline container options; the coverage summary runs through it in the image and reads `bats.*/coverage.json`; the listing and Mull run read-only, Mull working in its temporary folder with `make -C /os`. | spike-1: architecture-reviewer 1 and 4, spec-reviewer 5, bug-reviewer 4, security-reviewer 1. |
 | 2026-11-09 | Build image | kcov's runtime libraries get their own `RUN`, apart from Clang and Mull. | spike-1: architecture-reviewer 5. |
 | 2026-11-09 | Scratch trees, Testing, State and concurrency | `scratch_track` lets a forked child point the cleanup at its own tree; `test_files.c` gains tests of removal, links, the exit path and the `cannot remove` line, the last dropping to uid 65534 when root. | spike-1: spec-reviewer 2. |
+| 2026-11-09 | Audit, Testing | `c mutation tests` keeps its result lines in a host temporary file and `main` prints them after `ok:`; a last `MULL_SCORE` run reports exclusions for no program's source; repeats are unused; a missing list excludes nothing; scores are floored to one decimal and survivors sorted. | spec-4: spec-reviewer 1 to 3 (spec R19, R28, R29, Interfaces). |
 | 2026-11-09 | Line rules test | The R6 boundary case also covers `class/block` outside `check-lines.sh`. | spike-1: spec-reviewer 7. |
+| 2026-11-09 | Audit | `check` prints each check's lines from one `RESULTS` file after `ok:` or the failure output; the coverage summary is `shell_coverage`'s last step, and `passed`, the extra `failed+=` and `mull-results` go. | design-2: architecture-reviewer 2. |

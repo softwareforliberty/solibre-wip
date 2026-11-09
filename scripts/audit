@@ -3,7 +3,8 @@
 # Run the slow checks, and the ones that need the network: the full kernel
 # build and QEMU smoke test, the image's vulnerability scan, secrets in the
 # git history, duplication, complexity, dead Python code, vulnerable Python
-# packages and mutation testing of the changed Python modules.
+# packages, shell script coverage and mutation testing of the changed Python
+# modules.
 #
 # The build runs in Docker through the Makefile; the smoke test needs QEMU
 # on the host (brew install qemu).
@@ -22,6 +23,12 @@ readonly VENV="/opt/solibre-python/bin"
 readonly BASE_BRANCH="master"
 readonly MUTATION_MIN=80
 
+# The bats files the gate runs; the coverage run uses the same ones.
+readonly BATS_PATHSPEC=('*.bats' ':!tests/build/*')
+
+# Where kcov writes its report, relative to the repository.
+readonly COVERAGE_DIR="build/coverage/shell"
+
 # Prints the share of mutants the tests killed, and exits non-zero when it is
 # under the minimum given as the argument.
 readonly MUTATION_SCORE='
@@ -37,16 +44,39 @@ print(f"Mutation score: {score:.1f}%")
 sys.exit(score < int(sys.argv[1]))
 '
 
+# Prints kcov's line coverage of the scripts as one summary line.
+readonly COVERAGE_SUMMARY='
+import json
+import sys
+from pathlib import Path
+
+paths = sorted(Path(sys.argv[1]).glob("bats.*/coverage.json"))
+if len(paths) != 1:
+    sys.exit(f"expected one coverage.json under {sys.argv[1]}, found {len(paths)}")
+stats = json.loads(paths[0].read_text())
+percent = float(stats["percent_covered"])
+total = stats["total_lines"]
+print(f"shell coverage: {percent:.1f}% of {total} lines; report: {sys.argv[1]}/index.html")
+'
+
+# Holds the result lines of the check running, which `check` prints after its
+# status; `main` makes the file.
+RESULTS=""
+
 failed=()
 
-# Runs one check, printing its output only when it fails.
+# Runs one check, printing its output only when it fails, and its result lines
+# (the lines it appended to RESULTS) indented either way.
 check() {
   local name="$1" output
   shift
+  : >"${RESULTS}"
   if output="$("$@" 2>&1)"; then
     printf 'ok: %s\n' "${name}"
+    sed -e 's/^/  /' "${RESULTS}"
   else
     printf '==> %s failed:\n%s\n' "${name}" "${output}"
+    sed -e 's/^/  /' "${RESULTS}"
     failed+=("${name}")
   fi
 }
@@ -54,6 +84,18 @@ check() {
 # Runs a command in the build image, with the repository at /os.
 dev() {
   docker run --rm -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
+}
+
+# Runs a command in the build image, offline, with the repository at /os,
+# mounted read-only when the first argument is --read-only.
+dev_offline() {
+  local mount=""
+  if [[ "${1:-}" == --read-only ]]; then
+    mount=":ro"
+    shift
+  fi
+  docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
+    -v "${PWD}:/os${mount}" -w /os "${IMAGE}" "$@"
 }
 
 # Runs the build-output tests in the container, with the volume holding the
@@ -143,8 +185,27 @@ mutation_tests() {
   dev "${VENV}/python" -c "${MUTATION_SCORE}" "${MUTATION_MIN}"
 }
 
+# Runs the gate's bats files under kcov, with the POSIX sh scripts run by
+# Bash, which kcov can trace, writes the report to COVERAGE_DIR, and appends
+# its summary line (R16) to RESULTS.
+shell_coverage() {
+  local bats_files
+  mapfile -t bats_files < <(
+    git ls-files --cached --others --exclude-standard -- "${BATS_PATHSPEC[@]}"
+  )
+  rm -rf -- "${COVERAGE_DIR}" || return 1
+  # kcov makes the report's folder, not the folders above it.
+  mkdir -p -- "$(dirname -- "${COVERAGE_DIR}")" || return 1
+  dev_offline env TEST_SHELL=bash kcov --include-path=/os/scripts \
+    "${COVERAGE_DIR}" bats "${bats_files[@]}" || return 1
+  dev_offline --read-only "${VENV}/python" -c "${COVERAGE_SUMMARY}" \
+    "${COVERAGE_DIR}" >>"${RESULTS}"
+}
+
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
+  RESULTS="$(mktemp)"
+  trap 'rm -f -- "${RESULTS}"' EXIT
 
   check 'gate' scripts/check
   check 'build' make build
@@ -163,6 +224,7 @@ main() {
   check 'python vulnerabilities' dev "${VENV}/pip-audit" --strict \
     --skip-editable
   check 'python mutation tests' mutation_tests
+  check 'shell coverage' shell_coverage
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2

@@ -25,6 +25,14 @@ write() {
   [[ "${status}" -eq 1 ]]
 }
 
+# Covers: test-scaffolding R14
+@test "the gate and the audit list the same bats files" {
+  gate="$(grep '^readonly BATS_PATHSPEC=' scripts/check)"
+  audit="$(grep '^readonly BATS_PATHSPEC=' scripts/audit)"
+  [[ -n "${gate}" ]]
+  [[ "${gate}" == "${audit}" ]]
+}
+
 # Covers: test-scaffolding R6
 @test "no other script holds the r9 or r12 patterns" {
   run grep -rlF -e 'losetup' -e '(applications|components' scripts \

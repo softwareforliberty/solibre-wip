@@ -237,6 +237,7 @@ scripts/check-lines.sh <rule> [<file>...]
 
 | Rule | Lines checked | Matches |
 | --- | --- | --- |
+| 2026-11-09 | R19, R29, Interfaces | `c mutation tests` prints its result lines after `ok:` too, in a fixed order; R29 compares those lines. | spec-4: spec-reviewer 1. |
 | `r9` | every line | the old spec's R9 extended regex |
 | `r12` | lines starting with a tab | R9 of this spec |
 | `class-block` | every line | the text `class/block` |
@@ -260,7 +261,27 @@ line:
 ```
 
 `<percent>` has one decimal place and `<total>` is the number of lines
-kcov instrumented. `ok:`, `==>` and `Failed:` lines are unchanged.
+kcov instrumented.
+
+The audit's `c mutation tests` check prints its result lines after its
+`ok:` line when it passes, and within its failure output when it fails:
+
+```text
+  <program>: <score>% of <counted> mutants (<excluded> excluded)
+  <source>:<line>:<column>: <mutator>
+  unused exclusion: <source>:<line>:<column>: <mutator>
+```
+
+For each program, in `TEST_PROGRAMS`' order, its score line,
+then its counted survivors in line, column then mutator order, then the
+`unused exclusion` lines for its source, in file order; after all
+programs, the `unused exclusion` lines naming no program's source, in
+file order. `<program>` is the program's path under
+`tests/org.solibre.init/`, such as `core/test_path`. `<score>` is the
+killed share of counted mutants, to one decimal place, rounded down, so
+a printed score of `80.0` or more meets R19's bar and one under it
+fails; with no counted mutants it is `100.0`. `ok:`, `==>` and
+`Failed:` lines are unchanged.
 
 ## Quality requirements
 
