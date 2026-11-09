@@ -2,13 +2,15 @@
 
 setup() {
   work="$(mktemp -d)"
+  tab=$'\t'
 }
 
 teardown() {
   rm -rf "${work}"
 }
 
-# Writes the given text, a printf format, to a file of the given name.
+# Writes the given text, with backslash escapes expanded, to a file of the
+# given name.
 write() {
   printf '%b' "$2" >"${work}/$1"
 }
@@ -164,5 +166,65 @@ check_line() {
 # Covers: test-scaffolding R8, R12
 @test "r9 does not match a make variable named after a path" {
   check_line r9 "\$(SOLIBRE_PATH_SYSTEM)"
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: test-scaffolding R9, R12
+@test "r12 matches tab then docker run --privileged x" {
+  check_line r12 "${tab}docker run --privileged x"
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: test-scaffolding R9, R12
+@test "r12 matches tab then mount -o loop a b" {
+  check_line r12 "${tab}mount -o loop a b"
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: test-scaffolding R9, R12
+@test "r12 matches tab then losetup -f" {
+  check_line r12 "${tab}losetup -f"
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: test-scaffolding R9, R12
+@test "r12 matches tab then sudo mount a b" {
+  check_line r12 "${tab}sudo mount a b"
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: test-scaffolding R9, R12
+@test "r12 does not match # mount in a comment" {
+  check_line r12 '# mount in a comment'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: test-scaffolding R9, R12
+@test "r12 does not match a line led by a space" {
+  check_line r12 ' mount'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: test-scaffolding R9, R12
+@test "r12 does not match tab then umount a" {
+  check_line r12 "${tab}umount a"
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: test-scaffolding R9, R12
+@test "r12 does not match tab then foo_mount" {
+  check_line r12 "${tab}foo_mount"
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: test-scaffolding R9, R12
+@test "r12 does not match tab then docker run --mount x" {
+  check_line r12 "${tab}docker run --mount x"
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: test-scaffolding R9, R12
+@test "r12 does not match tab then a make variable named MOUNT" {
+  check_line r12 "${tab}\$(MOUNT)"
   [[ "${status}" -eq 0 ]]
 }
