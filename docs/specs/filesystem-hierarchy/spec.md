@@ -211,8 +211,11 @@ holds whatever rules are already decided for them):
   [Disk image](#disk-image).
 - **R20:** The inputs of `build/solibre.img` are `build/bzImage`,
   `build/initramfs.cpio`, `build/obj/editions/dev.img`, the systemd-boot
-  binary, `loader.conf`, the os-release, the boot command line and
-  `config/paths.kdl`. If none of them has changed in content since
+  binary, the x86_64 UKI stub, `loader.conf`, the os-release, the boot
+  command line, `config/paths.kdl`, the layout in
+  [Disk image](#disk-image), and the commands that build the UKI and
+  assemble `build/solibre.img`, wherever the build keeps them. If none of
+  them has changed in content since
   `build/solibre.img` was built, `make build` leaves it byte-for-byte
   unchanged, even when their timestamps have changed, so data written by
   earlier boots survives. If any has changed in content, `make build`
@@ -658,3 +661,5 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-09 | R20 | Adds the disk-assembly script and the disk layout's partition names, sizes and type GUIDs to the inputs of `build/solibre.img`. | architecture-reviewer 1 (design-1): editing the layout left a stale image in place. |
+| 2026-11-09 | R20 | Replaces "the disk-assembly script" with the commands that build the UKI and assemble the image, counts the whole layout in Disk image, and adds the x86_64 UKI stub to the inputs. | spec-reviewer 1, 2 and 3 (spec-4), architecture-reviewer 1 (design-2): the script was undefined, the list left out starts and filesystems, and a changed stub left a stale UKI on the disk. |
