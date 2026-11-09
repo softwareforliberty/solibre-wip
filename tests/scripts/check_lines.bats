@@ -25,6 +25,21 @@ write() {
   [[ "${status}" -eq 1 ]]
 }
 
+# Covers: test-scaffolding R17, R18, Q3
+@test "the audit names a compiler only on MULL_CC's line" {
+  run grep -nE 'gcc|clang' scripts/audit
+  [[ "${status}" -eq 0 ]]
+  [[ "${#lines[@]}" -eq 1 ]]
+  [[ "${output}" == *MULL_CC=* ]]
+}
+
+# Covers: test-scaffolding R17, R18
+@test "the audit builds and lists the programs only through the Makefile" {
+  run grep -c -e '_c-test-programs' -e '_print-test-programs' scripts/audit
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" -ge 2 ]]
+}
+
 # Covers: test-scaffolding R14
 @test "the gate and the audit list the same bats files" {
   gate="$(grep '^readonly BATS_PATHSPEC=' scripts/check)"

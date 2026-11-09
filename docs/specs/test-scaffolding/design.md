@@ -121,10 +121,9 @@ Alternatives considered, each an unattended decision:
   `scripts/`, only `check-lines.sh` contains `losetup` or
   `(applications|components`, or `class/block` other than in the gate's
   check name `class/block only in blockdev.c`, and `scripts/check` has
-  no `forbid_`;
-  `scripts/check` names neither `kcov` nor `mull`, and `scripts/audit`
-  names `gcc` or `clang` only on `MULL_CC`'s line and never
-  `src/org.solibre.init`; and the `BATS_PATHSPEC` lines of
+  no `forbid_`; `scripts/check` names neither `kcov` nor `mull`, and
+  `scripts/audit` names `gcc` or `clang` only on `MULL_CC`'s line and
+  never `src/org.solibre.init`; and the `BATS_PATHSPEC` lines of
   `scripts/check` and `scripts/audit` are equal.
 
 ### Gate: `scripts/check`
@@ -254,18 +253,6 @@ Alternatives considered, each an unattended decision:
     to stderr, so each container's stdout holds only result lines, which
     `c_mutation_tests` appends to `RESULTS`.
 
-### Build image: `Dockerfile` and `tests/build/tools.bats`
-
-- **Job:** R21, R22 and Q4.
-- **Interface:**
-  - A `kcov` build stage builds v43 from its release tarball, checked
-    against its SHA-256, against pinned `-dev` packages; the final image
-    copies `kcov` from it. A `RUN` of its own installs kcov's runtime
-    libraries (`libcurl4t64`, `libdw1t64`), pinned, with a comment tying
-    their versions to the stage's `-dev` packages.
-  - A separate `RUN` installs pinned `clang-18` and `libclang-rt-18-dev`
-    (the sanitizers), then downloads Mull 0.37.0's two Ubuntu 24.04
-    `.deb`s for the architecture, `Mull-0.37.0-ubuntu-<arch>-24.04.deb`
 ### Score script: `scripts/mull_score.py`
 
 - **Job:** R19's scoring and R28's rules, the only copy of them; the
@@ -302,6 +289,18 @@ Alternatives considered, each an unattended decision:
   `79.9` failing and `80.0` passing under the floor;
   `100.0` with no counted mutants; and the result lines' order.
 
+### Build image: `Dockerfile` and `tests/build/tools.bats`
+
+- **Job:** R21, R22 and Q4.
+- **Interface:**
+  - A `kcov` build stage builds v43 from its release tarball, checked
+    against its SHA-256, against pinned `-dev` packages; the final image
+    copies `kcov` from it. A `RUN` of its own installs kcov's runtime
+    libraries (`libcurl4t64`, `libdw1t64`), pinned, with a comment tying
+    their versions to the stage's `-dev` packages.
+  - A separate `RUN` installs pinned `clang-18` and `libclang-rt-18-dev`
+    (the sanitizers), then downloads Mull 0.37.0's two Ubuntu 24.04
+    `.deb`s for the architecture, `Mull-0.37.0-ubuntu-<arch>-24.04.deb`
     and `Mull-18-0.37.0-LLVM-18.1.3-ubuntu-<arch>-24.04.deb`, checks each
     SHA-256 as the opengrep step does, and installs them with `apt-get
     install`. The core package provides `mull-runner`; no link is made.
@@ -414,11 +413,14 @@ The builder edits them in the commits that implement each part:
   (R23); `shell tests` runs `check_lines.bats` (R12).
 - **Audit, shell coverage:** remove the old report, kcov over bats with
   `TEST_SHELL=bash` (R14, R15), then the summary on success (R16).
-- **Audit, C mutation tests:** per program: map to its source (R18),
-  build it with Clang and the plugin under a temporary folder, run
-  `mull-runner` with the folder as argument (R17), pass or fail at 80%
-  and print survivors (R19); the container's removal takes the folder
-  (R20).
+- **Audit, C mutation tests:** list the programs with their sources,
+  failing on an error or none (R17, R18); check the equivalent-mutant
+  list once, failing on a malformed line (R28); per program, in a read-only
+  container: build it with Clang and the plugin under a temporary
+  folder, run `mull-runner` one mutant at a time with the folder as
+  argument (R17, R29), score the report less the listed equivalents,
+  pass or fail at 80% and print the score and survivors (R19, R28); the
+  container's removal takes the folder (R20).
 - **A sys test program:** `scratch_enter` makes the tree and registers
   the cleanup; the cases run; `return` or `exit` runs the cleanup, which
   removes the tree or fails the program (R23 to R25).
@@ -437,42 +439,51 @@ folder; programs, and each program's mutants, run one at a time.
 - Scratch cleanup: the `cannot remove` line and exit 1.
 - Audit: kcov's, a test's or the summary's failure fails `shell
   coverage`;
-  `mull-runner`'s non-zero exit, with its survivor lines, fails `c
+  a failed or empty program list, a failed build or `mull-runner` run,
+  a malformed equivalent-mutant line, or a score under the bar fails `c
   mutation tests`; `check` prints the output, as for every check.
 
 ## Dependencies
 
-- **kcov:** shell coverage (R14), pinned apt package or source build.
-- **clang-18 and Mull (`mull-18`):** the C mutation tests (R17);
+- **kcov:** shell coverage (R14), built from its pinned release.
+- **clang-18 and Mull (`mull`, `mull-18`):** the C mutation tests (R17);
   `clang-18` matches Ubuntu's LLVM 18, the `clang-format-18` already
   installed.
 - **Guides:** data/YAML for `mull.yml`, which the gate already lints.
 
 ## Testing
 
-- The order tests, the scratch cleanup and `check-lines.sh` run in the
-  gate; the two audit checks run in the audit. The traceability table
-  maps the rest.
+- The order tests, the scratch cleanup's tests (R23 to R25), R27's
+  cases, `check-lines.sh` and the score test run in the gate; the two
+  audit checks run in
+  the audit, `c mutation tests` checking R27 itself. The traceability
+  table maps the rest.
 - **By hand in the spike and review:** R5's swaps and deletions; R23 and
-  R25's edited programs; R24, with a program edited to link a file
-  outside its tree, checking the file survives; R13's moved `_write`.
-- **To confirm in the spike:**
-  - `kcov` and Mull 0.37.0's `mull-18` `.deb` exist for Ubuntu 24.04 on
-    arm64 and amd64, and what `--version` prints;
-  - kcov traces `bats` (`#!/usr/bin/env bash`) and the bash scripts its
-    tests run, leaves the tests' output unchanged, and where
-    `coverage.json` lands;
-  - `clang-18` with the plugin, `-Werror`, the sanitizers and `--coverage`
-    compiles and links the tests, adding any `-Wno-` flag to `MULL_CC`;
-  - `mull-runner`'s syntax for program arguments, the `includePaths`
-    form that matches one source, and `gitDiffRef: master` in the
-    container;
-  - `check-lines.sh` with BSD `grep` on the macOS host, by running
-    `check_lines.bats` there;
-  - `fake.calls`' 2048 bytes and `fake.events`' 4096 hold a whole
-    `boot_run` and `session_run`; if not, the buffer grows, which leaves
-    every expected text unchanged (Q2);
-  - `trivy` finds no fixable vulnerability in the new packages.
+  R25's edited programs; R13's moved `_write`; R28's malformed line
+  through the audit, printed once with no result lines; R29 by running
+  the check twice
+  and comparing the result lines after `ok:`; each R28 line's ground and
+  reason against its
+  source; what `mull-runner` writes for a program with no mutants (a
+  source with no changed lines), which the score script must read as
+  none; R17's Mull failures, each of which fails `c mutation tests`: a
+  compile error added to a test program, and a `CHECK` made to fail in
+  the unmutated program.
+- **Confirmed in spike 1:** the spike report's table (tool versions,
+  kcov over bats, Clang with the plugin, `mull-runner`'s arguments,
+  BSD `grep`, buffer sizes, `trivy`).
+- **To confirm in spike 2:**
+  - the Elements report's path and fields (file, line, column, mutator
+    id, status) and Mull's status names for survived and not covered;
+  - `--workers 1` and `--timeout` give the same per-mutant results over
+    three runs of each program;
+  - Mull builds and runs with `/os` read-only, working in the temporary
+    folder, with `make -C /os`;
+  - the root case of the R25 test: dropping to uid 65534 in a forked
+    child works in the gate's container, under the sanitizers and
+    `--coverage`;
+  - a sample of the seven programs' survivors can be killed by cases in
+    their test files, without a change under `src/`.
 
 ## Traceability
 
@@ -539,6 +550,8 @@ folder; programs, and each program's mutants, run one at a time.
 | 2026-11-09 | Build image | kcov comes from a `kcov` build stage (v43, SHA-256 checked) because Ubuntu 24.04 has no package. Mull needs two `.deb`s per architecture, `Mull-0.37.0-ubuntu-<arch>-24.04.deb` and `Mull-18-0.37.0-LLVM-18.1.3-ubuntu-<arch>-24.04.deb`, plus `libclang-rt-18-dev` for the sanitizers. The package already provides `mull-runner`, so no link is made. | spike: `apt-cache policy kcov` is empty on both architectures; `mull-18` depends on `mull (= 0.37.0)`; `/usr/bin/mull-runner` exists. |
 | 2026-11-09 | Test-program build | One static pattern rule over the three programs' binaries replaces the four rules, with `.SECONDEXPANSION` for `test_sources` and `test_deps` (a new function: the core's headers, or `HEADER_DEPS`). Objects are `<program>.objs/<source>.o`, so the object rule finds its program from its stem. | spike: one rule is the single copy of the mapping, and checkmake and `--warn-undefined-variables` accept it. |
 | 2026-11-09 | Audit | The audit creates `build/coverage` before kcov, which makes only the last folder. `coverage.json` is at `build/coverage/shell/bats.<hash>/coverage.json`, so the summary reads the one such file. | spike: kcov failed with "Can't write helper" without the parent; there is no merged file for a single command. |
+| 2026-11-09 | Approach, Mutant-killing cases (new), Audit, Boundary types, Flows, Errors, Testing, Traceability | Mull runs with one worker, a fixed timeout and threshold 0, writing its Elements report; `MULL_SCORE` scores it less `equivalent-mutants.txt` and prints scores and survivors; new C cases bring each program to 80%. | spike-1: spec-reviewer 1; main agent's decision on the Mull results (spec R27 to R29). |
+| 2026-11-09 | Audit | The program list's status is checked and an empty list fails. | spike-1: bug-reviewer 1. |
 | 2026-11-09 | Audit, Boundary rules | One `dev_offline [--read-only]` helper holds the offline container options; the coverage summary runs through it in the image and reads `bats.*/coverage.json`; the listing and Mull run read-only, Mull working in its temporary folder with `make -C /os`. | spike-1: architecture-reviewer 1 and 4, spec-reviewer 5, bug-reviewer 4, security-reviewer 1. |
 | 2026-11-09 | Test-program build, Audit, Boundary rules, Line rules test | A `test_subject` function gives each program's R18 source; `_print-test-programs` prints `<program> <source>` lines and the audit's `mull_source` and `INIT_SRC` go; a boundary case keeps `src/org.solibre.init` out of the audit. | spike-1: architecture-reviewer 3. |
 | 2026-11-09 | Build image | kcov's runtime libraries get their own `RUN`, apart from Clang and Mull. | spike-1: architecture-reviewer 5. |
@@ -546,9 +559,11 @@ folder; programs, and each program's mutants, run one at a time.
 | 2026-11-09 | Scratch trees, Testing, State and concurrency | `scratch_track` lets a forked child point the cleanup at its own tree; `test_files.c` gains tests of removal, links, the exit path and the `cannot remove` line, the last dropping to uid 65534 when root. | spike-1: spec-reviewer 2. |
 | 2026-11-09 | Audit, Testing | `c mutation tests` keeps its result lines in a host temporary file and `main` prints them after `ok:`; a last `MULL_SCORE` run reports exclusions for no program's source; repeats are unused; a missing list excludes nothing; scores are floored to one decimal and survivors sorted. | spec-4: spec-reviewer 1 to 3 (spec R19, R28, R29, Interfaces). |
 | 2026-11-09 | Line rules test | The R6 boundary case also covers `class/block` outside `check-lines.sh`. | spike-1: spec-reviewer 7. |
+| 2026-11-09 | Audit, Testing | The list-only `MULL_SCORE` run comes first, so a malformed line fails the check once, before any program runs; its lines are printed after the programs'. | spec-5: spec-reviewer 1 (spec R28). |
 | 2026-11-09 | Audit | `MULL_SCORE` prints the score line, the survivors, then the source's `unused exclusion` lines, as the spec's Interfaces order them. | spec-5: spec-reviewer 2. |
 | 2026-11-09 | Audit, Score test (new), Testing, Traceability | `MULL_SCORE` keeps its rules in pure functions and takes the list's path; `main` runs only when the audit is executed; `mull_score.bats` tests R19's scoring and each R28 rule without Mull. | design-2: architecture-reviewer 1. |
 | 2026-11-09 | Audit | `check` prints each check's lines from one `RESULTS` file after `ok:` or the failure output; the coverage summary is `shell_coverage`'s last step, and `passed`, the extra `failed+=` and `mull-results` go. | design-2: architecture-reviewer 2. |
 | 2026-11-09 | Audit | The Mull container runs from `/os` (read-only), as `gitProjectRoot: .` is relative to the working folder; `mull-runner` adds `--include-not-covered`, so a mutant on an uncovered line is reported as `NoCoverage` rather than left out; the report is `<folder>/report.json`, `files./os/<source>.mutants[]` with `mutatorName`, `location.start.line` and `.column`, `status` (`Killed`, `Survived`, `NoCoverage`, `Timeout`, `RuntimeError`, `CompileError`, `Ignored`). | fix round: built and run (spike report, Fix round). |
 | 2026-11-09 | Approach, Audit, Score script (new), Score test, Boundary types, Traceability | `MULL_SCORE` becomes `scripts/mull_score.py`, which the gate formats, lints and type-checks; the audit and `mull_score.bats` run it by path, and the audit's `main` guard goes. | spike-2: architecture-reviewer 1. |
 | 2026-11-09 | Score script, Score test, Testing | A missing report file is a program with no mutants, with its own score test case; the rebuild confirms what `mull-runner` writes when it finds none. | spike-2: bug-reviewer 4. |
+| 2026-11-09 | Testing | By hand: a compile error and a failing unmutated program each fail `c mutation tests`. | spec-6: spec-reviewer 1 (spec R17). |

@@ -189,7 +189,10 @@ empty, so the lines printed show that the earlier steps ran.
 
 - **R17:** The audit runs a check named `c mutation tests` that, in the
   build image, runs Mull over the C test programs `_c-tests` builds, each
-  with the arguments `_c-tests` gives it.
+  with the arguments `_c-tests` gives it. If the programs can't be
+  listed, none is listed with an R18 source, or Mull can't build or run
+  a program (a compile error, or the unmutated program failing), the
+  check fails.
 - **R18:** Each program's mutants come only from the changed lines of its
   own source: `src/org.solibre.init/core/<m>.c` for `core/test_<m>.c`,
   `sys/<e>.c` for `sys/test_<e>.c`, and `steps/<s>.c` for
@@ -245,6 +248,12 @@ empty, so the lines printed show that the earlier steps ran.
   so the audit's `amd64 tools` check runs them on amd64.
 
 ### Scratch trees
+- **R29:** Two runs of the check on an unchanged tree and base branch
+  give every program the same mutants with the same result for each, so
+  the same result lines. A mutant whose result differs between runs is a
+  defect to fix, in the test or the run's settings, never a tolerance.
+  Acceptance: two consecutive runs of the check print the same result
+  lines, each program's survivors included.
 
 - **R23:** Each of `sys/test_files`, `sys/test_rootfs` and
   `sys/test_blockdev` removes its scratch tree before it exits, whether
@@ -404,6 +413,8 @@ None.
 | 2026-11-09 | R19, R29, Interfaces | `c mutation tests` prints its result lines after `ok:` too, in a fixed order; R29 compares those lines. | spec-4: spec-reviewer 1. |
 | 2026-11-09 | R28 | A missing list excludes nothing; a line for no program's source, or repeating an earlier one, is an unused exclusion. | spec-4: spec-reviewer 2. |
 | 2026-11-09 | Interfaces | The score line's form: one decimal place, rounded down, `100.0` with no counted mutants. | spec-4: spec-reviewer 3. |
+| 2026-11-09 | R29 | Runs compared on an unchanged tree and base branch. | spec-4: spec-reviewer 4. |
 | 2026-11-09 | R28 | A malformed list line's message is printed once, before any program is mutated, with no result lines. | spec-5: spec-reviewer 1. |
 | 2026-11-09 | Scope | New scripts under `scripts/`, for the mutation score script. | spike-2: architecture-reviewer 1. |
+| 2026-11-09 | R17 | The check fails when Mull can't build or run a program. | spec-6: spec-reviewer 1. |
 | 2026-11-09 | R28 | An equivalent mutant is defined against every input the code under test can receive, judged on the built init. | spec-6: spec-reviewer 3. |

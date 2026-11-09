@@ -4,7 +4,7 @@
 # build and QEMU smoke test, the image's vulnerability scan, secrets in the
 # git history, duplication, complexity, dead Python code, vulnerable Python
 # packages, shell script coverage and mutation testing of the changed Python
-# modules.
+# modules and of the C test programs.
 #
 # The build runs in Docker through the Makefile; the smoke test needs QEMU
 # on the host (brew install qemu).
@@ -22,6 +22,16 @@ readonly OBJ_VOLUME="myfoss-os-build-obj"
 readonly VENV="/opt/solibre-python/bin"
 readonly BASE_BRANCH="master"
 readonly MUTATION_MIN=80
+
+# The compiler Mull's plugin needs, for the C test programs.
+readonly MULL_CC='clang-18 -fpass-plugin=/usr/lib/mull-ir-frontend-18 -g -grecord-command-line'
+
+# The equivalent mutants the C tests can't kill (R28), as the container sees it.
+readonly EQUIVALENT_MUTANTS="/os/tests/org.solibre.init/equivalent-mutants.txt"
+
+# Mull's timeout for one test run, set well above the slowest program's run so
+# a timeout never decides a mutant (R29).
+readonly MULL_TIMEOUT_MS=10000
 
 # The bats files the gate runs; the coverage run uses the same ones.
 readonly BATS_PATHSPEC=('*.bats' ':!tests/build/*')
@@ -58,6 +68,35 @@ percent = float(stats["percent_covered"])
 total = stats["total_lines"]
 print(f"shell coverage: {percent:.1f}% of {total} lines; report: {sys.argv[1]}/index.html")
 '
+
+# Runs inside the build image, which mounts the repository read-only, with a
+# program, its source's path pattern, the compiler, Mull's timeout, the
+# minimum score, the equivalent-mutant list and the source: builds the program
+# with the Mull plugin in a temporary folder, has Mull mutate that source
+# only, and scores the report. Mull runs in /os, as its mull.yml's
+# gitProjectRoot is relative; it writes only to the temporary folder. Make's
+# and Mull's output go to stderr, so stdout holds only the result lines.
+# shellcheck disable=SC2016 # The container's shell expands these.
+readonly MULL_PROGRAM='set -eu
+  work="$(mktemp -d)"
+  { cat mull.yml; printf "includePaths:\n  - %s\n" "$2"; } >"${work}/mull.yml"
+  export MULL_CONFIG="${work}/mull.yml"
+  make -C /os -s _c-test-programs OBJ="${work}/obj" TESTDIR="${work}" \
+    TEST_PROGRAMS="$1" TEST_CC="$3" >&2
+  mull-runner --workers 1 --timeout "$4" --include-not-covered \
+    --mutation-score-threshold 0 --reporters Elements \
+    --report-dir "${work}" --report-name report "${work}/programs/$1" \
+    "${work}" >&2
+  "${VENV}/python" /os/scripts/mull_score.py "${work}/report.json" "$1" \
+    "$6" "$5" "$7"'
+
+# Runs inside the build image: lists the C test programs and their sources,
+# once paths.h is generated.
+# shellcheck disable=SC2016 # The container's shell expands these.
+readonly PRINT_PROGRAMS='set -eu
+  obj="$(mktemp -d)"
+  make -s _paths OBJ="${obj}" >&2
+  make -s _print-test-programs OBJ="${obj}"'
 
 # Holds the result lines of the check running, which `check` prints after its
 # status; `main` makes the file.
@@ -202,6 +241,36 @@ shell_coverage() {
     "${COVERAGE_DIR}" >>"${RESULTS}"
 }
 
+# Mutation-tests each C test program against its own source, in its own
+# read-only container, and fails when any score is under MUTATION_MIN percent.
+# The equivalent-mutant list is checked first, once, so a malformed line fails
+# before any program is mutated.
+c_mutation_tests() {
+  local i listing program source programs=() sources=() kept status=0
+  listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1
+  while read -r program source; do
+    [[ -n "${program}" && "${source}" != - ]] || continue
+    programs+=("${program}")
+    sources+=("${source}")
+  done <<<"${listing}"
+  if ((${#programs[@]} == 0)); then
+    echo "no C test program has a source to mutate"
+    return 1
+  fi
+  kept="$(dev_offline --read-only env VENV="${VENV}" "${VENV}/python" \
+    /os/scripts/mull_score.py - - "${EQUIVALENT_MUTANTS}" "${MUTATION_MIN}" \
+    "${sources[@]}")" || return 1
+  for i in "${!programs[@]}"; do
+    printf 'mutating %s\n' "${programs[i]}" >&2
+    dev_offline --read-only env VENV="${VENV}" sh -c "${MULL_PROGRAM}" sh \
+      "${programs[i]}" "${sources[i]//./\\.}" "${MULL_CC}" \
+      "${MULL_TIMEOUT_MS}" "${MUTATION_MIN}" "${EQUIVALENT_MUTANTS}" \
+      "${sources[i]}" >>"${RESULTS}" || status=1
+  done
+  [[ -z "${kept}" ]] || printf '%s\n' "${kept}" >>"${RESULTS}"
+  return "${status}"
+}
+
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
   RESULTS="$(mktemp)"
@@ -225,6 +294,7 @@ main() {
     --skip-editable
   check 'python mutation tests' mutation_tests
   check 'shell coverage' shell_coverage
+  check 'c mutation tests' c_mutation_tests
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2
