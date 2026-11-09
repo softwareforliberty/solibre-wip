@@ -1,77 +1,214 @@
 #!/usr/bin/env bash
 #
-# Boot the built kernel + initramfs headless under QEMU and check that our init
-# comes up. Init is told to power off, so QEMU exits on its own; a watchdog
-# kills it if boot hangs. Run from anywhere: scripts/smoke-test.sh
+# Boot the built disk headless twice under QEMU, once through UEFI and once
+# directly, and check the serial log of each. Both boots use one scratch copy
+# of the disk, so the built disk and the firmware are never changed.
+#
+# Usage: scripts/smoke-test.sh
+#
+# BUILD_DIR is where the built files are (default: build), and TIMEOUT is the
+# limit for each boot in seconds (default: 120).
 
 set -euo pipefail
 
+readonly BUILD_DIR="${BUILD_DIR:-build}"
 readonly TIMEOUT="${TIMEOUT:-120}"
-readonly CHECKS=(
+HERE="$(cd -- "$(dirname -- "$0")" && pwd)"
+readonly HERE
+readonly QEMU_SH="${HERE}/qemu.sh"
+readonly CMDLINE_FILE="${HERE}/../config/boot.cmdline"
+
+# Each check is "label|needle". A needle that starts with "=" must be a whole
+# line, and any other must appear in a line.
+readonly UEFI_STOP='init: booted Solibre|init: error:|Kernel panic'
+readonly UEFI_CHECKS=(
   "kernel booted|Linux version"
-  "init ran as PID 1|init: booted Linux"
-  "init powered off|init: powering off"
+  "boot loader entry|init: boot loader entry: dev.efi"
+  "edition mounted|init: mounted edition dev (erofs, read-only) at /system/current"
+  "root listing|=init: / contains: applications components library system users virtual volumes"
+  "library listing|=init: /library contains: caches logs settings state"
+  "runtime listing|=init: /virtual/runtime contains: machine users"
+  "root mount|init: mount / btrfs rw"
+  "devices mount|init: mount /virtual/devices devtmpfs rw"
+  "processes mount|init: mount /virtual/processes proc rw"
+  "kernel mount|init: mount /virtual/kernel sysfs rw"
+  "runtime mount|init: mount /virtual/runtime tmpfs rw"
+  "edition mount|init: mount /system/current erofs ro"
+  "boot partition mount|init: mount /system/boot vfat ro"
+  "edition is read-only|init: write to /system/current refused: Read-only file system"
+  "banner|init: booted Solibre dev on Linux"
+)
+readonly DIRECT_STOP='init: error:|Kernel panic'
+readonly DIRECT_CHECKS=(
+  "no boot loader entry|init: boot loader entry: none"
+  "library listing|=init: /library contains: caches logs settings state"
+  "banner|init: booted Solibre dev on Linux"
+  "powers off|init: powering off"
 )
 
-out=""
+scratch=""
+qemu_pid=""
+exited_on_own=0
+failed=0
 
+#######################################
+# Stop QEMU if it is running, and remove the scratch files.
+# Globals:
+#   qemu_pid
+#   scratch
+#######################################
 cleanup() {
-  rm -f -- "${out}"
+  stop_qemu
+  if [[ -n "${scratch}" ]]; then
+    rm -rf -- "${scratch}"
+  fi
 }
 
 #######################################
-# Boot QEMU headless, sending the serial console to a file. A watchdog kills
-# QEMU if it hasn't exited within TIMEOUT seconds.
+# Kill QEMU if it is running, and wait for it to end.
+# Globals:
+#   qemu_pid
+#######################################
+stop_qemu() {
+  if [[ -n "${qemu_pid}" ]]; then
+    kill "${qemu_pid}" 2>/dev/null || true
+    wait "${qemu_pid}" 2>/dev/null || true
+    qemu_pid=""
+  fi
+}
+
+#######################################
+# Exit with a message if a built file is missing.
+# Globals:
+#   BUILD_DIR
+#######################################
+require_artifacts() {
+  local name
+  for name in solibre.img bzImage initramfs.cpio; do
+    if [[ ! -f "${BUILD_DIR}/${name}" ]]; then
+      echo "${BUILD_DIR}/${name} missing; run 'make build' first" >&2
+      exit 1
+    fi
+  done
+}
+
+#######################################
+# Print the lines of a log that are complete, leaving out a last line that
+# QEMU is still writing.
+# Arguments:
+#   Path of the log.
+#######################################
+complete_lines() {
+  if [[ -n "$(tail -c 1 "$1")" ]]; then
+    sed '$d' "$1"
+  else
+    cat -- "$1"
+  fi
+}
+
+#######################################
+# Start QEMU in the background and wait until it exits, a complete line of
+# its serial log matches the stop pattern, or TIMEOUT runs out. Then stop it.
 # Globals:
 #   TIMEOUT
+#   exited_on_own
+#   qemu_pid
 # Arguments:
-#   Path of the file to write the serial output to.
+#   The log to write, the stop pattern, and the qemu.sh arguments.
 #######################################
 boot() {
-  local serial="$1" qemu_pid watchdog_pid
-  qemu-system-x86_64 -machine q35 -cpu max -smp 2 -m 2G -no-reboot \
-    -kernel build/bzImage -initrd build/initramfs.cpio \
-    -append "console=ttyS0 panic=-1 poweroff" \
-    -display none -serial "file:${serial}" -monitor none &
+  local log="$1" stop="$2" deadline
+  shift 2
+  : >"${log}"
+  "${QEMU_SH}" "$@" --serial "${log}" 2>>"${scratch}/qemu.err" &
   qemu_pid=$!
-  (
-    sleep "${TIMEOUT}"
-    kill "${qemu_pid}" 2>/dev/null
-  ) &
-  watchdog_pid=$!
-  wait "${qemu_pid}" 2>/dev/null || true
-  kill "${watchdog_pid}" 2>/dev/null || true
+  deadline=$((SECONDS + TIMEOUT))
+  exited_on_own=0
+  while ((SECONDS < deadline)); do
+    if ! kill -0 "${qemu_pid}" 2>/dev/null; then
+      exited_on_own=1
+      break
+    fi
+    if complete_lines "${log}" | grep -qE -- "${stop}"; then
+      break
+    fi
+    sleep 0.2
+  done
+  stop_qemu
+}
+
+#######################################
+# Print one check as PASS or FAIL, and note a failure.
+# Globals:
+#   failed
+# Arguments:
+#   The label, the needle and the log.
+#######################################
+run_check() {
+  local label="$1" needle="$2" log="$3" found=1
+  if [[ "${needle}" == =* ]]; then
+    grep -qxF -- "${needle#=}" "${log}" && found=0
+  else
+    grep -qF -- "${needle}" "${log}" && found=0
+  fi
+  if ((found == 0)); then
+    printf '  PASS  %s\n' "${label}"
+  else
+    printf '  FAIL  %s  (expected: %s)\n' "${label}" "${needle#=}"
+    failed=1
+  fi
+}
+
+#######################################
+# Run the checks of a boot against its log, without its carriage returns.
+# Arguments:
+#   The log, then the checks.
+#######################################
+run_checks() {
+  local log="$1" check
+  shift
+  tr -d '\r' <"${log}" >"${log}.text"
+  for check in "$@"; do
+    run_check "${check%%|*}" "${check#*|}" "${log}.text"
+  done
+  if grep -qF 'init: error:' "${log}.text"; then
+    printf '  FAIL  no init error  (expected: no line with init: error:)\n'
+    failed=1
+  else
+    printf '  PASS  no init error\n'
+  fi
 }
 
 main() {
-  cd -- "$(dirname -- "$0")/.."
+  require_artifacts
+  "${QEMU_SH}" firmware >/dev/null || exit 1
+  trap cleanup EXIT
+  trap 'exit 1' HUP INT TERM
+  scratch="$(mktemp -d "${TMPDIR:-/tmp}/solibre-smoke.XXXXXX")"
+  cp -- "${BUILD_DIR}/solibre.img" "${scratch}/disk.img"
 
-  if [[ ! -f build/bzImage || ! -f build/initramfs.cpio ]]; then
-    echo "build/bzImage or build/initramfs.cpio missing; run 'make build' first" >&2
-    exit 1
+  echo "=== smoke test: UEFI boot ==="
+  boot "${scratch}/uefi.log" "${UEFI_STOP}" uefi "${scratch}/disk.img" \
+    --vars "${scratch}/vars.fd"
+  run_checks "${scratch}/uefi.log" "${UEFI_CHECKS[@]}"
+
+  echo "=== smoke test: direct boot ==="
+  boot "${scratch}/direct.log" "${DIRECT_STOP}" direct "${scratch}/disk.img" \
+    --kernel "${BUILD_DIR}/bzImage" --initrd "${BUILD_DIR}/initramfs.cpio" \
+    --cmdline-file "${CMDLINE_FILE}" --append poweroff
+  run_checks "${scratch}/direct.log" "${DIRECT_CHECKS[@]}"
+  if ((exited_on_own == 1)); then
+    echo "  PASS  QEMU exits on its own"
+  else
+    echo "  FAIL  QEMU exits on its own  (expected: exit before TIMEOUT)"
+    failed=1
   fi
 
-  out="$(mktemp "${TMPDIR:-/tmp}/os-smoke.XXXXXX")"
-  trap cleanup EXIT
-
-  boot "${out}"
-
-  echo "=== smoke test ==="
-  local check label needle fail=0
-  for check in "${CHECKS[@]}"; do
-    label="${check%%|*}"
-    needle="${check#*|}"
-    if grep -qF -- "${needle}" "${out}"; then
-      printf "  PASS  %s\n" "${label}"
-    else
-      printf "  FAIL  %s  (expected: %s)\n" "${label}" "${needle}"
-      fail=1
-    fi
-  done
-
-  if ((fail != 0)); then
-    echo "--- serial output ---"
-    cat -- "${out}"
+  if ((failed != 0)); then
+    echo "--- UEFI serial output ---"
+    cat -- "${scratch}/uefi.log"
+    echo "--- direct serial output ---"
+    cat -- "${scratch}/direct.log"
     echo "SMOKE TEST FAILED"
     exit 1
   fi
