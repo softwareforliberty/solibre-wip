@@ -1,0 +1,179 @@
+// The Solibre filesystem hierarchy, declared once. See
+// docs/specs/filesystem-hierarchy/spec.md. Each node is a dir or a file with
+// a path segment and an id. Top-level nodes are entries of /.
+
+dir "applications" id="applications" {
+    dir "{app-name}.app" id="applications-app-name-app"
+}
+dir "components" id="components" {
+    dir "commands" id="components-commands" {
+        dir "{bundle}" id="components-commands-bundle"
+    }
+    dir "libraries" id="components-libraries" {
+        dir "{bundle}" id="components-libraries-bundle" {
+            dir "{abi-major}" id="components-libraries-bundle-abi-major"
+        }
+    }
+    dir "services" id="components-services" {
+        dir "{bundle}" id="components-services-bundle"
+    }
+    dir "fonts" id="components-fonts" {
+        dir "{bundle}" id="components-fonts-bundle"
+    }
+    dir "plugins" id="components-plugins" {
+        dir "{host-bundle}" id="components-plugins-host-bundle" {
+            dir "{bundle}" id="components-plugins-host-bundle-bundle"
+        }
+    }
+    dir "drivers" id="components-drivers" {
+        dir "{edition-id}" id="components-drivers-edition-id" {
+            dir "{bundle}" id="components-drivers-edition-id-bundle"
+        }
+    }
+}
+dir "library" id="library" {
+    dir "settings" id="library-settings" {
+        dir "machine" id="library-settings-machine" {
+            dir "{bundle}" id="library-settings-machine-bundle"
+        }
+        dir "editions" id="library-settings-editions" {
+            dir "{edition-id}" id="library-settings-editions-edition-id" {
+                dir "{bundle}" id="library-settings-editions-edition-id-bundle"
+            }
+        }
+    }
+    dir "state" id="library-state" {
+        dir "editions" id="library-state-editions" {
+            dir "{edition-id}" id="library-state-editions-edition-id" {
+                dir "{bundle}" id="library-state-editions-edition-id-bundle"
+            }
+        }
+    }
+    dir "caches" id="library-caches" {
+        dir "editions" id="library-caches-editions" {
+            dir "{edition-id}" id="library-caches-editions-edition-id" {
+                dir "{bundle}" id="library-caches-editions-edition-id-bundle"
+            }
+        }
+    }
+    dir "logs" id="library-logs" {
+        dir "{bundle}" id="library-logs-bundle"
+    }
+}
+dir "system" id="system" {
+    dir "boot" id="system-boot"
+    dir "editions" id="system-editions" {
+        file "{edition-id}.img" id="system-editions-edition-id-img"
+    }
+    dir "current" id="system-current" {
+        dir "applications" id="system-current-applications" {
+            dir "{app-name}.app" id="system-current-applications-app-name-app"
+        }
+        dir "commands" id="system-current-commands" {
+            dir "{bundle}" id="system-current-commands-bundle"
+        }
+        dir "libraries" id="system-current-libraries" {
+            dir "{bundle}" id="system-current-libraries-bundle" {
+                dir "{abi-major}" id="system-current-libraries-bundle-abi-major"
+            }
+        }
+        dir "services" id="system-current-services" {
+            dir "{bundle}" id="system-current-services-bundle"
+        }
+        dir "fonts" id="system-current-fonts" {
+            dir "{bundle}" id="system-current-fonts-bundle"
+        }
+        dir "plugins" id="system-current-plugins" {
+            dir "{host-bundle}" id="system-current-plugins-host-bundle" {
+                dir "{bundle}" id="system-current-plugins-host-bundle-bundle"
+            }
+        }
+        dir "drivers" id="system-current-drivers" {
+            dir "{bundle}" id="system-current-drivers-bundle"
+        }
+    }
+}
+dir "users" id="users" {
+    dir "{user}" id="users-user" {
+        dir "desktop" id="users-user-desktop"
+        dir "documents" id="users-user-documents"
+        dir "downloads" id="users-user-downloads"
+        dir "music" id="users-user-music"
+        dir "pictures" id="users-user-pictures"
+        dir "videos" id="users-user-videos"
+        dir "applications" id="users-user-applications" {
+            dir "{app-name}.app" id="users-user-applications-app-name-app"
+        }
+        dir "components" id="users-user-components" {
+            dir "commands" id="users-user-components-commands" {
+                dir "{bundle}" id="users-user-components-commands-bundle"
+            }
+            dir "libraries" id="users-user-components-libraries" {
+                dir "{bundle}" id="users-user-components-libraries-bundle" {
+                    dir "{abi-major}" id="users-user-components-libraries-bundle-abi-major"
+                }
+            }
+            dir "services" id="users-user-components-services" {
+                dir "{bundle}" id="users-user-components-services-bundle"
+            }
+            dir "fonts" id="users-user-components-fonts" {
+                dir "{bundle}" id="users-user-components-fonts-bundle"
+            }
+            dir "plugins" id="users-user-components-plugins" {
+                dir "{host-bundle}" id="users-user-components-plugins-host-bundle" {
+                    dir "{bundle}" id="users-user-components-plugins-host-bundle-bundle"
+                }
+            }
+            dir "drivers" id="users-user-components-drivers" {
+                dir "{edition-id}" id="users-user-components-drivers-edition-id" {
+                    dir "{bundle}" id="users-user-components-drivers-edition-id-bundle"
+                }
+            }
+        }
+        dir "library" id="users-user-library" {
+            dir "settings" id="users-user-library-settings" {
+                dir "editions" id="users-user-library-settings-editions" {
+                    dir "{edition-id}" id="users-user-library-settings-editions-edition-id" {
+                        dir "{bundle}" id="users-user-library-settings-editions-edition-id-bundle"
+                    }
+                }
+            }
+            dir "state" id="users-user-library-state" {
+                dir "editions" id="users-user-library-state-editions" {
+                    dir "{edition-id}" id="users-user-library-state-editions-edition-id" {
+                        dir "{bundle}" id="users-user-library-state-editions-edition-id-bundle"
+                    }
+                }
+            }
+            dir "caches" id="users-user-library-caches" {
+                dir "editions" id="users-user-library-caches-editions" {
+                    dir "{edition-id}" id="users-user-library-caches-editions-edition-id" {
+                        dir "{bundle}" id="users-user-library-caches-editions-edition-id-bundle"
+                    }
+                }
+            }
+            dir "logs" id="users-user-library-logs" {
+                dir "{bundle}" id="users-user-library-logs-bundle"
+            }
+        }
+    }
+}
+dir "virtual" id="virtual" {
+    dir "devices" id="virtual-devices"
+    dir "processes" id="virtual-processes"
+    dir "kernel" id="virtual-kernel"
+    dir "runtime" id="virtual-runtime" {
+        dir "machine" id="virtual-runtime-machine" {
+            dir "{bundle}" id="virtual-runtime-machine-bundle"
+        }
+        dir "users" id="virtual-runtime-users" {
+            dir "{user}" id="virtual-runtime-users-user" {
+                dir "{bundle}" id="virtual-runtime-users-user-bundle"
+                dir "temp" id="virtual-runtime-users-user-temp"
+            }
+        }
+    }
+}
+dir "volumes" id="volumes" {
+    dir "{volume}" id="volumes-volume"
+}
