@@ -1,6 +1,7 @@
 /* Covers: filesystem-hierarchy R23 */
 /* Covers: test-scaffolding R27 */
 #include <errno.h>
+#include <stddef.h>
 #include <string.h>
 
 #include "../check.h"
