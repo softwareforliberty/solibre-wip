@@ -1,6 +1,6 @@
-# os
+# Solibre
 
-An operating system built on the Linux kernel, with a userland designed for
+Solibre is an operating system built on the Linux kernel, with a userland designed for
 everyday people.
 
 ## Building and running
@@ -11,17 +11,19 @@ everyday people.
 make run
 ```
 
-That command builds the build image (first run only), fetches vendor sources,
-compiles the kernel and initramfs inside Docker, and boots the result in a
-native QEMU window. Kernel messages also stream to the terminal over serial.
+That command builds the build image, fetches vendor sources, compiles the
+kernel, the initramfs, the edition image and the disk image inside Docker, and
+boots `build/solibre.img` under UEFI (OVMF, systemd-boot) in a native QEMU
+window. Kernel messages also stream to the terminal over serial.
 The guest display defaults to 2560x1600, sized for a 2x Retina screen; on
 other screens, pick another size with `make run QEMU_RES=1920x1200`.
 
 | Command | Description |
 |---|---|
-| `make run` | Build in Docker, boot in a QEMU window |
-| `make build` | Build only; artifacts land in `build/` |
-| `make smoke-test` | Build, boot headless, and check that init comes up |
+| `make run` | Build in Docker, boot `build/solibre.img` under UEFI in a QEMU window |
+| `make run-direct` | Build, boot the kernel and initramfs directly, for kernel work |
+| `make build` | Build only; `build/bzImage`, `build/initramfs.cpio` and `build/solibre.img` land in `build/` |
+| `make smoke-test` | Build, boot a scratch copy headless twice (UEFI, then direct), and check the log |
 | `make vendor` | Fetch vendor sources (each `get.sh` is a no-op when current) |
 | `make shell` | Interactive shell in the build container, vendor sources mounted |
 | `make docker-build` | Rebuild the Docker image |
@@ -34,7 +36,12 @@ emulated on Apple Silicon.
 
 ## Layout
 
-- `src/` holds our own system components.
+- `src/<bundle-id>/` holds our own system components, one self-contained
+  folder per bundle, e.g. `src/org.solibre.init/`.
+- `config/paths.kdl` declares every path of the Solibre filesystem hierarchy
+  once. The build generates the C header and the make fragment from it.
+- `docs/specs/filesystem-hierarchy/` holds the hierarchy standard (the spec)
+  and the design of the first boot.
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,
