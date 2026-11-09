@@ -583,8 +583,10 @@ The existing targets keep their behaviour, except as listed here.
      `init: mount /virtual/runtime tmpfs rw`,
      `init: mount /system/current erofs ro` and
      `init: mount /system/boot vfat ro`;
-   - the `init: mount ` lines are exactly the seven above, in that order, so
-     a stray mount is caught;
+   - the `init: mount ` lines are exactly the seven above, in the order the
+     kernel lists the mounts (`/virtual/devices`, `/virtual/processes`,
+     `/virtual/kernel`, `/`, `/system/current`, `/system/boot`,
+     `/virtual/runtime`), so a stray mount is caught;
    - `init: write to /system/current refused: Read-only file system`;
    - `init: booted Solibre dev on Linux`;
    - no line contains `init: error:`.
@@ -712,7 +714,7 @@ None.
 | 2026-11-09 | R25 | Says the main partition's mount point in messages is `/`. | spec-reviewer 3 and bug-reviewer 6 (spike-1): the spike printed the staging `/volumes`. |
 | 2026-11-09 | Scope | Lists verifying the edition image as out of scope, with Secure Boot. | security-reviewer 3 (spike-1): the gap wasn't recorded. |
 | 2026-11-09 | R25 | Makes the main partition's `/` its own sentence, with an example. | spec-reviewer 4 (spec-5): it read as following from the R28 exception. |
-| 2026-11-09 | R36 | The UEFI boot's `init: mount ` lines must be exactly the seven listed, in table order. | test-reviewer 4 (rebuild-1): no check would catch an extra mount, such as efivarfs left mounted. |
+| 2026-11-09 | R36 | The UEFI boot's `init: mount ` lines must be exactly the seven listed, in the order the kernel lists the mounts. | test-reviewer 4 (rebuild-1): no check would catch an extra mount, such as efivarfs left mounted. |
 | 2026-11-09 | Make targets | Lists `make shell`, which now mounts the vendor sources read-only. | spec-reviewer 8 (rebuild-1): the change to an existing target was not listed. |
 | 2026-11-09 | Init message, R24, R32 | The unreadable active consoles file falls back to the console the kernel opened, and a block device with an unreadable `uevent` or a path that doesn't fit is skipped; R32 names both exceptions. | spec-reviewer 3 (rebuild-1): the design chose both behaviours and the spec said `cannot read`. |
 | 2026-11-09 | R22, R23 | A value longer than 79 characters is shown cut to 79, and a loader entry longer than 127 bytes is `none`. | spec-reviewer 5 (rebuild-1): the code shortened long values and the spec didn't say so. |

@@ -43,14 +43,14 @@ readonly UEFI_CHECKS=(
   "edition is read-only|init: write to /system/current refused: Read-only file system"
   "banner|init: booted Solibre dev on Linux"
 )
-# The mounts the edition init prints, in the order of the mount table.
-readonly UEFI_MOUNTS="init: mount / btrfs rw
-init: mount /virtual/devices devtmpfs rw
+# The mounts the edition init prints, in the order the kernel lists them.
+readonly UEFI_MOUNTS="init: mount /virtual/devices devtmpfs rw
 init: mount /virtual/processes proc rw
 init: mount /virtual/kernel sysfs rw
-init: mount /virtual/runtime tmpfs rw
+init: mount / btrfs rw
 init: mount /system/current erofs ro
-init: mount /system/boot vfat ro"
+init: mount /system/boot vfat ro
+init: mount /virtual/runtime tmpfs rw"
 readonly DIRECT_STOP='init: error:|Kernel panic'
 readonly DIRECT_CHECKS=(
   "no boot loader entry|init: boot loader entry: none"

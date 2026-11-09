@@ -73,13 +73,13 @@ init: mounted edition dev (erofs, read-only) at /system/current
 init: / contains: applications components library system users virtual volumes
 init: /library contains: caches logs settings state
 init: /virtual/runtime contains: machine users
-init: mount / btrfs rw
 init: mount /virtual/devices devtmpfs rw
 init: mount /virtual/processes proc rw
 init: mount /virtual/kernel sysfs rw
-init: mount /virtual/runtime tmpfs rw
+init: mount / btrfs rw
 init: mount /system/current erofs ro
 init: mount /system/boot vfat ro
+init: mount /virtual/runtime tmpfs rw
 init: write to /system/current refused: Read-only file system
 LOG
   printf 'init: booted Solibre dev on Linux 7.3.3 x86_64\n' \
@@ -151,9 +151,9 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
   [[ "${output}" == *"  FAIL  mount table"* ]]
 }
 
-@test "the mounts out of table order fail the boot" {
-  grep -v 'mount /virtual/runtime' "${fake}/uefi.log" >"${fake}/uefi.new"
-  printf 'init: mount /virtual/runtime tmpfs rw\n' >>"${fake}/uefi.new"
+@test "the mounts out of the kernel's order fail the boot" {
+  grep -v 'mount /virtual/devices' "${fake}/uefi.log" >"${fake}/uefi.new"
+  printf 'init: mount /virtual/devices devtmpfs rw\n' >>"${fake}/uefi.new"
   mv "${fake}/uefi.new" "${fake}/uefi.log"
 
   run scripts/smoke-test.sh
