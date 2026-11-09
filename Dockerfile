@@ -71,6 +71,7 @@ apt-get install -y --no-install-recommends \
     bison=2:3.8.2+dfsg-1ubuntu0.24.04.1 \
     build-essential=12.10ubuntu1 \
     ca-certificates=20260816ubuntu0.24.04.2 \
+    clang-format-18=1:18.1.3-1ubuntu1 \
     cppcheck=2.13.0-2ubuntu3 \
     cpio=2.15+dfsg-1ubuntu2.1 \
     curl=8.5.0-2ubuntu10.16 \
@@ -196,6 +197,7 @@ COPY --from=jscpd \
 RUN <<EOT
 set -eu
 ln -s ../lib/node_modules/jscpd/run-jscpd.js /usr/local/bin/jscpd
+ln -s /usr/bin/clang-format-18 /usr/local/bin/clang-format
 git config --system --add safe.directory /os
 EOT
 
