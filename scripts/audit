@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+#
+# Run the slow checks, and the ones that need the network: the full kernel
+# build and QEMU smoke test, the image's vulnerability scan, secrets in the
+# git history, duplication and complexity.
+#
+# The build runs in Docker through the Makefile; the smoke test needs QEMU
+# on the host (brew install qemu).
+#
+# Guides: build/Make data/YAML languages/BASH languages/C languages/SH
+# Guides: tools/Docker
+# No guide: config/kernel.config *.kdl *.md
+
+set -euo pipefail
+
+readonly IMAGE="myfoss-os-dev"
+
+failed=()
+
+# Runs one check, printing its output only when it fails.
+check() {
+  local name="$1" output
+  shift
+  if output="$("$@" 2>&1)"; then
+    printf 'ok: %s\n' "${name}"
+  else
+    printf '==> %s failed:\n%s\n' "${name}" "${output}"
+    failed+=("${name}")
+  fi
+}
+
+# Runs a command in the build image, with the repository at /os.
+dev() {
+  docker run --rm -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
+}
+
+# Dry-runs every standard target, so one whose prerequisites no longer
+# resolve fails.
+make_targets() {
+  local target
+  for target in all check clean; do
+    dev make --dry-run --always-make "${target}" >/dev/null || return 1
+  done
+}
+
+# Scans the build image's own file system for vulnerabilities that have a
+# fixed version.
+image_vulnerabilities() {
+  dev trivy rootfs --quiet --scanners vuln --skip-dirs /os --skip-dirs /proc \
+    --skip-dirs /sys /
+}
+
+main() {
+  cd -- "$(git rev-parse --show-toplevel)"
+
+  check 'gate' scripts/check
+  check 'build' make build
+  check 'smoke test' scripts/smoke-test.sh
+  check 'make targets' make_targets
+  check 'image vulnerabilities' image_vulnerabilities
+  check 'secrets in history' dev gitleaks git --redact --no-banner .
+  check 'duplication' dev jscpd .
+  check 'c complexity' dev lizard -l cpp -C 10 -L 60 -w src
+
+  if ((${#failed[@]} > 0)); then
+    printf 'Failed: %s\n' "${failed[*]}" >&2
+    exit 1
+  fi
+}
+
+main "$@"

@@ -1,0 +1,4 @@
+# The build container runs as root, so it can write to the root-owned Docker
+# volumes that hold the vendor sources and intermediate build trees. It is a
+# local build sandbox, not a service.
+DS-0002

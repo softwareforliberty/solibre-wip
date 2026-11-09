@@ -1,0 +1,11 @@
+---
+# Fail on every finding, down to info and style.
+failure-threshold: style
+# Every image says what it is, and the version and commit it was built from.
+# TODO(reecefowell): require org.opencontainers.image.source (url) and
+# org.opencontainers.image.licenses (spdx) once the project has a public
+# repository and a licence.
+label-schema:
+  org.opencontainers.image.title: text
+  org.opencontainers.image.version: text
+  org.opencontainers.image.revision: text

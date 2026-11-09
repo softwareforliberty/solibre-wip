@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+#
+# Run every pre-commit check: formatting, lint and static analysis for the
+# shell scripts, the C sources, the Makefile, the Dockerfile and the YAML
+# tool configs.
+#
+# The tools run inside the build image, which this script rebuilds first (a
+# no-op when the cache is warm) so they match the Dockerfile being committed.
+# The kernel build and the QEMU smoke test take from 40 seconds to several
+# minutes, so they run in scripts/audit instead.
+#
+# Guides: build/Make data/YAML languages/BASH languages/C languages/SH
+# Guides: tools/Docker
+# No guide: config/kernel.config *.kdl *.md
+
+set -euo pipefail
+
+readonly IMAGE="myfoss-os-dev"
+readonly C_FLAGS=(-std=c99 -Wall -Wextra -Wvla -Werror -fanalyzer)
+
+failed=()
+
+# Runs one check, printing its output only when it fails.
+check() {
+  local name="$1" output
+  shift
+  if output="$("$@" 2>&1)"; then
+    printf 'ok: %s\n' "${name}"
+  else
+    printf '==> %s failed:\n%s\n' "${name}" "${output}"
+    failed+=("${name}")
+  fi
+}
+
+# Runs a command in the build image, offline, with the repository at /os.
+dev() {
+  docker run --rm --network none -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
+}
+
+# Lists the project's own files matching the given pathspecs, tracked or
+# not, leaving out ignored ones such as the vendor sources.
+files() {
+  git ls-files --cached --others --exclude-standard -- "$@"
+}
+
+# Fails when GNU Make reports an undefined variable, which it only warns
+# about.
+make_warnings() {
+  local output
+  output="$(dev make --warn-undefined-variables --dry-run all 2>&1)"
+  if [[ "${output}" == *"warning:"* ]]; then
+    printf '%s\n' "${output}"
+    return 1
+  fi
+}
+
+# Compiles each C file with every warning as an error, under GCC's static
+# analyzer.
+c_compile() {
+  local file
+  for file in "$@"; do
+    dev x86_64-linux-gnu-gcc "${C_FLAGS[@]}" -c -o /dev/null "${file}" \
+      || return 1
+  done
+}
+
+main() {
+  cd -- "$(git rev-parse --show-toplevel)"
+
+  local all_files dockerfiles shell_files c_files yaml_files bats_files
+  mapfile -t all_files < <(files)
+  mapfile -t dockerfiles < <(files '*Dockerfile')
+  mapfile -t shell_files < <(dev shfmt -f "${all_files[@]}")
+  mapfile -t c_files < <(files '*.c')
+  mapfile -t yaml_files < <(files '*.yaml' '*.yml')
+  mapfile -t bats_files < <(files '*.bats')
+
+  check 'build image' docker build --quiet --tag "${IMAGE}" .
+  check 'dockerfile build checks' docker build --quiet --check .
+  check 'dockerfile format' dev dockerfmt --check "${dockerfiles[@]}"
+  check 'dockerfile lint' dev hadolint "${dockerfiles[@]}"
+  check 'dockerfile security' \
+    dev trivy config --quiet --skip-check-update .
+  check 'shell format' dev shfmt -d "${shell_files[@]}"
+  check 'shell lint' dev shellcheck "${shell_files[@]}"
+  check 'make lint' dev checkmake Makefile
+  check 'make warnings' make_warnings
+  check 'c compile' c_compile "${c_files[@]}"
+  check 'c static analysis' dev cppcheck --std=c99 --quiet \
+    --enable=warning,portability,unusedFunction --inline-suppr \
+    --error-exitcode=1 "${c_files[@]}"
+  check 'c risky functions' dev flawfinder --minlevel=3 --error-level=3 \
+    --quiet --dataonly "${c_files[@]}"
+  check 'yaml lint' dev yamllint --strict "${yaml_files[@]}"
+  check 'opengrep' dev opengrep scan --config .opengrep/ --error --quiet .
+  check 'secrets' dev gitleaks dir --redact --no-banner .
+  # bats fails when it finds no tests, so this runs from the first one on.
+  if ((${#bats_files[@]} > 0)); then
+    check 'shell tests' dev bats "${bats_files[@]}"
+  fi
+
+  if ((${#failed[@]} > 0)); then
+    printf 'Failed: %s\n' "${failed[*]}" >&2
+    exit 1
+  fi
+}
+
+main "$@"

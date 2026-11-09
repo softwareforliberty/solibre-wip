@@ -5,6 +5,9 @@
  * bare words to init as arguments) powers the machine off instead, which lets
  * the smoke test run QEMU headless and exit cleanly.
  */
+/* sync() and reboot() are outside C99 and strict POSIX. */
+#define _DEFAULT_SOURCE
+
 #include <stdio.h>
 #include <string.h>
 #include <sys/reboot.h>

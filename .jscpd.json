@@ -1,0 +1,11 @@
+{
+  "format": ["makefile", "c", "bash", "docker", "yaml"],
+  "minTokens": 50,
+  "exitCode": 1,
+  "reporters": ["console"],
+  "gitignore": true,
+  "ignore": ["**/build/**", "**/dist/**", "**/node_modules/**"],
+  "formatsExts": {
+    "c": ["h"]
+  }
+}

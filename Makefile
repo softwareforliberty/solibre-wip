@@ -6,8 +6,8 @@ VOLPFX  := myfoss-os
 # as is build/obj/ for intermediate build trees. Only final artifacts land in
 # build/ on the host, where QEMU picks them up.
 VENDOR_PKGS := $(patsubst %/get.sh,%,$(wildcard vendor/*/*/get.sh))
-VOLUMES := $(foreach p,$(VENDOR_PKGS),-v $(VOLPFX)-$(subst /,-,$(p)):/os/$(p)/src) \
-           -v $(VOLPFX)-build-obj:/os/build/obj
+VENDOR_VOLUMES := $(foreach p,$(VENDOR_PKGS),-v $(VOLPFX)-$(subst /,-,$(p)):/os/$(p)/src)
+VOLUMES := $(VENDOR_VOLUMES) -v $(VOLPFX)-build-obj:/os/build/obj
 DOCKER  := docker run --rm -v "$(CURDIR):/os" $(VOLUMES) $(IMAGE)
 DOCKER_IT := docker run --rm -it -v "$(CURDIR):/os" $(VOLUMES) $(IMAGE)
 
@@ -24,13 +24,16 @@ QEMU_APPEND := console=ttyS0 console=tty0 fbcon=font:TER16x32
 QEMU_RES ?= 2560x1600
 QEMU_GPU := -vga none -device virtio-gpu-pci,xres=$(word 1,$(subst x, ,$(QEMU_RES))),yres=$(word 2,$(subst x, ,$(QEMU_RES)))
 
-.PHONY: run build vendor smoke-test docker-image docker-build shell clean distclean \
-        _vendor _compile
+.PHONY: run all build check vendor smoke-test docker-image docker-build shell
+.PHONY: clean distclean _vendor _compile FORCE
 
 # Build in Docker, then boot in a native QEMU window.
 run: build
 	$(QEMU) -append "$(QEMU_APPEND)" -serial stdio \
 		$(QEMU_GPU) -display cocoa
+
+# Everything `make run` boots.
+all: build
 
 # Compile inside the container; artifacts land in build/ via the bind mount.
 build: vendor
@@ -43,6 +46,9 @@ vendor: docker-image
 # Boot headless and check that init comes up.
 smoke-test: build
 	scripts/smoke-test.sh
+
+# The project's tests: for now, the headless boot.
+check: smoke-test
 
 docker-image:
 	@docker image inspect $(IMAGE) >/dev/null 2>&1 || $(MAKE) docker-build
@@ -66,6 +72,7 @@ distclean: clean
 ARCH          := x86_64
 CROSS_COMPILE := x86_64-linux-gnu-
 CC            := $(CROSS_COMPILE)gcc
+CFLAGS        := -std=c99 -Wall -Wextra -Wvla
 JOBS          := $(shell nproc 2>/dev/null || echo 1)
 
 KSRC := vendor/kernel/org.kernel.linux/src
@@ -89,18 +96,20 @@ build/bzImage: $(KOBJ)/.config FORCE
 	cp $(KOBJ)/arch/x86/boot/bzImage $@
 
 build/obj/init: src/init/init.c
-	$(CC) -static -O2 -Wall -Wextra -o $@ $<
+	$(CC) $(CFLAGS) -static -O2 -o $@ $<
 
 # gen_init_cpio (built with the kernel) writes the archive from a file list, so
 # device nodes need no root privileges.
+define INITRAMFS_LIST
+dir /dev 0755 0 0
+nod /dev/console 0600 0 0 c 5 1
+dir /proc 0755 0 0
+dir /sys 0755 0 0
+file /init build/obj/init 0755 0 0
+endef
+
 build/initramfs.cpio: build/obj/init build/bzImage
-	printf '%s\n' \
-		'dir /dev 0755 0 0' \
-		'nod /dev/console 0600 0 0 c 5 1' \
-		'dir /proc 0755 0 0' \
-		'dir /sys 0755 0 0' \
-		'file /init build/obj/init 0755 0 0' \
-		> build/obj/initramfs.list
+	$(file >build/obj/initramfs.list,$(INITRAMFS_LIST))
 	$(KOBJ)/usr/gen_init_cpio build/obj/initramfs.list > $@
 
 _compile: build/bzImage build/initramfs.cpio
