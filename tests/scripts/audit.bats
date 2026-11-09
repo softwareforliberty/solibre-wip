@@ -1,4 +1,4 @@
-# Covers: test-scaffolding R14, R15, R16, R17, R18, R28
+# Covers: test-scaffolding R14, R15, R16, R17, R18, R20, R28
 #
 # The audit's functions run against a fake `docker` and a fake `git`. The
 # fake docker logs each command line, and answers from the variables a case

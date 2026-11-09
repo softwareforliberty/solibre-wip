@@ -409,7 +409,8 @@ fails; with no counted mutants it is `100.0`. `ok:`, `==>` and
   bar; widening Scope to change `src/`.
 - Unattended decision: R28's ground (d) keeps the spike's listed
   mutants whose change no input can observe though no constant decides it
-  (`efivar.c:67:27`, `mounttab.c:47:24` and `48:17`, `blockdev.c:33:43`).
+  (`efivar.c:67:27`, `mounttab.c:47:24` and `48:17`, `blockdev.c:33:43`,
+  `listing.c:20:45`: the order of two equal names changes no output).
   Not chosen: counting them (`sys/test_blockdev` then scores 71.4% while
   `blockdev.c:57:23` survives).
 - Unattended decision: R27's bar is 80% per program; a survivor in a
@@ -457,3 +458,4 @@ None.
 | 2026-11-09 | R17 | The check fails when Mull can't build or run a program. | spec-6: spec-reviewer 1. |
 | 2026-11-09 | Assumptions | `listing.c` 33:14 and 42:15 are named as ground (a). | spec-6: spec-reviewer 2. |
 | 2026-11-09 | R28 | An equivalent mutant is defined against every input the code under test can receive, judged on the built init. | spec-6: spec-reviewer 3. |
+| 2026-11-09 | Assumptions | The ground (d) list names `listing.c:20:45`, already excluded. | rebuild-3: spec-reviewer 2. |
