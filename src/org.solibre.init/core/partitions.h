@@ -10,6 +10,11 @@
 #define PART_DEV_BYTES 32  // the kernel's device name, such as vda2
 #define PART_NAME_BYTES 72 // a GPT partition name is at most 36 characters
 
+/**
+ * struct part - A partition with a GPT name.
+ * @dev: The kernel's device name.
+ * @name: The GPT partition name.
+ */
 struct part {
 	char dev[PART_DEV_BYTES];
 	char name[PART_NAME_BYTES];

@@ -9,6 +9,11 @@
 
 #define CONSOLE_MAX 8 // more consoles than any machine has active
 
+/**
+ * struct console - The active consoles.
+ * @fds: The open file descriptors.
+ * @count: How many of @fds are in use.
+ */
 struct console {
 	int fds[CONSOLE_MAX];
 	size_t count;

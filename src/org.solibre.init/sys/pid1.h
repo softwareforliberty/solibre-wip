@@ -10,9 +10,14 @@
 
 #include "console.h"
 
+/**
+ * struct pid1 - What init shares with its steps.
+ * @con: The consoles.
+ * @poweroff: Whether the kernel passed the bare word poweroff.
+ */
 struct pid1 {
 	struct console con;
-	bool poweroff; // the kernel passed the bare word poweroff
+	bool poweroff;
 };
 
 /**
