@@ -9,6 +9,7 @@
 #include <setjmp.h>
 #include <stddef.h>
 
+#include "../../../src/org.solibre.init/core/partitions.h"
 #include "../../../src/org.solibre.init/sys/efi.h"
 
 #define FAKE_FILES 8
@@ -23,11 +24,19 @@ struct fake_file {
 struct fake {
 	struct fake_file files[FAKE_FILES];
 
+	struct part parts[8];      // what blockdev_scan finds
+	size_t part_count;
+	size_t scans_until_main;   // scans that don't find the main partition
+	int scan_err;              // what blockdev_scan returns, negative or 0
+	size_t scan_err_from;      // the first scan, counting from 0, that does
 	enum efi_result efi;       // what efi_loader_entry returns
 	int efi_err;               // the errno it reports, negative
 	int efi_vars_err;          // what efi_vars_dir returns, negative or 0
 	const char *fail_mount_at; // target whose mount fails with mount_err
 	int mount_err;             // a negative errno
+
+	size_t scans;         // how many times blockdev_scan ran
+	unsigned int slept_ms; // the total pid1_sleep_ms was asked for
 
 	char message[512]; // the boot failure text
 	char said[2048];   // console lines, each ending in a newline

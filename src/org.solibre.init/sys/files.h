@@ -19,6 +19,21 @@
 long files_read(const char *path, char *buf, size_t size);
 
 /**
+ * files_names() - List the entries of a directory.
+ * @path: The directory.
+ * @pool: Receives the names, one after another, each with its NUL.
+ * @pool_size: Size of @pool in bytes.
+ * @names: Receives a pointer to each name in @pool, "." and ".." included.
+ * @cap: How many names @names holds.
+ * @n: Receives how many names were stored.
+ *
+ * Return: 0, -E2BIG when there are more than @cap names, -ENOSPC when
+ * @pool is full, or another negative errno.
+ */
+int files_names(const char *path, char *pool, size_t pool_size,
+		const char **names, size_t cap, size_t *n);
+
+/**
  * files_exists() - Check that a path exists.
  * @path: The path.
  *

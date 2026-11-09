@@ -6,10 +6,14 @@
 #include <solibre/paths.h>
 
 #include "../../../src/org.solibre.init/steps/early-boot-steps.h"
+#include "../../../src/org.solibre.init/sys/blockdev.h"
 #include "../check.h"
 #include "../fakes/fakes.h"
 
 #define CMDLINE_FILE SOLIBRE_PATH_VIRTUAL_PROCESSES "/cmdline"
+#define MAIN_NAME SOLIBRE_MAIN_PARTNAME
+#define BOOT_NAME SOLIBRE_BOOT_PARTNAME
+#define CLASS_BLOCK SOLIBRE_PATH_VIRTUAL_KERNEL "/" BLOCKDEV_NAME
 #define NO_EXEC_SUID_DEV (MS_NOSUID | MS_NODEV | MS_NOEXEC)
 
 static struct boot boot;
@@ -27,6 +31,9 @@ static void fresh(void)
 	fake_reset();
 	memset(&boot, 0, sizeof(boot));
 	snprintf(boot.edition, sizeof(boot.edition), "dev");
+	fake.parts[0] = (struct part){ "vda1", BOOT_NAME };
+	fake.parts[1] = (struct part){ "vda2", MAIN_NAME };
+	fake.part_count = 2;
 	fake.files[0] = (struct fake_file){
 		CMDLINE_FILE, "console=ttyS0 solibre.edition=dev\n", 0
 	};
@@ -194,6 +201,107 @@ static void fails_when_the_efivarfs_path_is_too_long(void)
 	CHECK_STR(fake.message, "path too long: " EFI_VARS_NAME);
 }
 
+static void finds_both_partitions_with_one_scan(void)
+{
+	fresh();
+
+	CHECK(passes(boot_partitions));
+	CHECK_STR(boot.main_dev, "vda2");
+	CHECK_STR(boot.boot_dev, "vda1");
+	CHECK(fake.scans == 1);
+	CHECK(fake.slept_ms == 0);
+	CHECK_STR(fake.said, "main partition: vda2\n");
+}
+
+static void scans_every_100_ms_until_the_main_partition_appears(void)
+{
+	fresh();
+	fake.scans_until_main = 3;
+
+	CHECK(passes(boot_partitions));
+	CHECK(fake.scans == 4);
+	CHECK(fake.slept_ms == 300);
+	CHECK_STR(boot.main_dev, "vda2");
+}
+
+static void gives_up_on_the_main_partition_after_10_seconds(void)
+{
+	fresh();
+	fake.scans_until_main = 1000;
+
+	CHECK(fails(boot_partitions));
+	CHECK_STR(fake.message, "partition " MAIN_NAME " not found");
+	CHECK(fake.slept_ms == 10000);
+	CHECK(fake.scans == 101);
+}
+
+static void fails_when_the_boot_partition_is_missing(void)
+{
+	fresh();
+	fake.part_count = 1;
+	fake.parts[0] = (struct part){ "vda2", MAIN_NAME };
+
+	CHECK(fails(boot_partitions));
+	CHECK_STR(fake.message, "partition " BOOT_NAME " not found");
+	CHECK(fake.slept_ms == 0);
+}
+
+static void fails_when_the_main_name_matches_two_partitions(void)
+{
+	fresh();
+	fake.parts[2] = (struct part){ "vdb2", MAIN_NAME };
+	fake.part_count = 3;
+
+	CHECK(fails(boot_partitions));
+	CHECK_STR(fake.message,
+		  "more than one " MAIN_NAME " partition: vda2, vdb2");
+	CHECK(fake.slept_ms == 0);
+}
+
+static void fails_when_the_boot_name_matches_two_partitions(void)
+{
+	fresh();
+	fake.parts[2] = (struct part){ "vdb1", BOOT_NAME };
+	fake.part_count = 3;
+
+	CHECK(fails(boot_partitions));
+	CHECK_STR(fake.message,
+		  "more than one " BOOT_NAME " partition: vda1, vdb1");
+}
+
+static void fails_when_the_scan_fails(void)
+{
+	fresh();
+	fake.scan_err = -EIO;
+
+	CHECK(fails(boot_partitions));
+	CHECK_STR(fake.message,
+		  "cannot read " CLASS_BLOCK ": Input/output error");
+}
+
+static void fails_when_there_are_too_many_partitions(void)
+{
+	fresh();
+	fake.scan_err = -E2BIG;
+
+	CHECK(fails(boot_partitions));
+	CHECK_STR(fake.message,
+		  "cannot read " CLASS_BLOCK ": Argument list too long");
+}
+
+static void fails_when_a_later_scan_fails(void)
+{
+	fresh();
+	fake.scans_until_main = 2;
+	fake.scan_err = -EIO;
+	fake.scan_err_from = 1;
+
+	CHECK(fails(boot_partitions));
+	CHECK_STR(fake.message,
+		  "cannot read " CLASS_BLOCK ": Input/output error");
+	CHECK(fake.slept_ms == 100);
+}
+
 int main(void)
 {
 	mounts_the_kernel_filesystems_then_opens_the_consoles();
@@ -208,5 +316,14 @@ int main(void)
 	fails_when_efivarfs_does_not_mount();
 	fails_when_efivarfs_does_not_unmount();
 	fails_when_the_efivarfs_path_is_too_long();
+	finds_both_partitions_with_one_scan();
+	scans_every_100_ms_until_the_main_partition_appears();
+	gives_up_on_the_main_partition_after_10_seconds();
+	fails_when_the_boot_partition_is_missing();
+	fails_when_the_main_name_matches_two_partitions();
+	fails_when_the_boot_name_matches_two_partitions();
+	fails_when_the_scan_fails();
+	fails_when_there_are_too_many_partitions();
+	fails_when_a_later_scan_fails();
 	return check_status();
 }

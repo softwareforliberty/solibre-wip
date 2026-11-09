@@ -35,4 +35,13 @@ void pid1_fail(const struct pid1 *p, const char *fmt, ...)
  */
 void pid1_finish(const struct pid1 *p) __attribute__((noreturn));
 
+/**
+ * pid1_sleep_ms() - Wait.
+ * @ms: Milliseconds.
+ *
+ * The wait between the scans for the partitions (R24), here so the steps
+ * make no system call themselves and the step tests wait for nothing.
+ */
+void pid1_sleep_ms(unsigned int ms);
+
 #endif /* SYS_PID1_H */

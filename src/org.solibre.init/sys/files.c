@@ -1,5 +1,7 @@
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -41,4 +43,34 @@ int files_exists(const char *path)
 	if (stat(path, &st) != 0)
 		return -errno;
 	return 0;
+}
+
+int files_names(const char *path, char *pool, size_t pool_size,
+		const char **names, size_t cap, size_t *n)
+{
+	size_t used = 0;
+	struct dirent *entry;
+	DIR *dir = opendir(path);
+	int err = 0;
+
+	*n = 0;
+	if (!dir)
+		return -errno;
+	while ((entry = readdir(dir))) {
+		size_t len = strlen(entry->d_name) + 1;
+
+		if (*n == cap) {
+			err = -E2BIG;
+			break;
+		}
+		if (len > pool_size - used) {
+			err = -ENOSPC;
+			break;
+		}
+		memcpy(pool + used, entry->d_name, len);
+		names[(*n)++] = pool + used;
+		used += len;
+	}
+	closedir(dir);
+	return err;
 }

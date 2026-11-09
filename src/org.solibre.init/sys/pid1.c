@@ -29,3 +29,8 @@ void pid1_fail(const struct pid1 *p, const char *fmt, ...)
 	console_say(&p->con, "error: %s", text);
 	pid1_finish(p);
 }
+
+void pid1_sleep_ms(unsigned int ms)
+{
+	usleep(ms * 1000U);
+}

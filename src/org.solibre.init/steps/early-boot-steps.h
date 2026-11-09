@@ -5,6 +5,7 @@
 #ifndef STEPS_EARLY_BOOT_STEPS_H
 #define STEPS_EARLY_BOOT_STEPS_H
 
+#include "../core/partitions.h"
 #include "../sys/pid1.h"
 
 #define BOOT_EDITION_BYTES 80 // an edition id is at most 64 characters
@@ -13,6 +14,8 @@
 struct boot {
 	struct pid1 pid1;
 	char edition[BOOT_EDITION_BYTES];
+	char main_dev[PART_DEV_BYTES]; // both found by one scan
+	char boot_dev[PART_DEV_BYTES];
 };
 
 /** boot_mount_kernel_filesystems() - Mount devtmpfs, proc and sysfs, then
@@ -31,6 +34,15 @@ void boot_read_edition(struct boot *b);
  * failure.
  */
 void boot_report_loader_entry(struct boot *b);
+
+/**
+ * boot_partitions() - Find the main and boot partitions (R24).
+ *
+ * Scans every 100 ms for up to 10 seconds until the main partition appears,
+ * then says which device it is. A missing or duplicated partition, or a
+ * failed scan, is a boot failure.
+ */
+void boot_partitions(struct boot *b);
 
 /**
  * boot_run() - Run every step in order.

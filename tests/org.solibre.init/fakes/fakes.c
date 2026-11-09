@@ -1,5 +1,6 @@
 #include <errno.h>
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,6 +8,7 @@
 #include <solibre/paths.h>
 
 #include "../../../src/org.solibre.init/core/path.h"
+#include "../../../src/org.solibre.init/sys/blockdev.h"
 #include "../../../src/org.solibre.init/sys/console.h"
 #include "../../../src/org.solibre.init/sys/efi.h"
 #include "../../../src/org.solibre.init/sys/files.h"
@@ -15,6 +17,8 @@
 #include "fakes.h"
 
 struct fake fake;
+
+#define MAIN_NAME SOLIBRE_MAIN_PARTNAME
 
 void fake_reset(void)
 {
@@ -121,4 +125,27 @@ int efi_vars_dir(char *out, size_t size)
 	if (fake.efi_vars_err)
 		return fake.efi_vars_err;
 	return path_join(out, size, SOLIBRE_PATH_VIRTUAL_KERNEL, EFI_VARS_NAME);
+}
+
+void pid1_sleep_ms(unsigned int ms)
+{
+	fake.slept_ms += ms;
+}
+
+int blockdev_scan(struct part *v, size_t cap, size_t *n)
+{
+	size_t scan = fake.scans++;
+	bool main_hidden = scan < fake.scans_until_main;
+	size_t count = 0;
+
+	*n = 0;
+	if (fake.scan_err && scan >= fake.scan_err_from)
+		return fake.scan_err;
+	for (size_t i = 0; i < fake.part_count && count < cap; i++) {
+		if (main_hidden && strcmp(fake.parts[i].name, MAIN_NAME) == 0)
+			continue;
+		v[count++] = fake.parts[i];
+	}
+	*n = count;
+	return 0;
 }

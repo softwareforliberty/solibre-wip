@@ -177,7 +177,8 @@ not chosen:
     Both are `noreturn`. This is the boot failure, defined in one place.
     `pid1_exec(const char *path, char *const argv[])` returns the negative
     errno when the exec fails (R28), and `pid1_uname(struct utsname *)`
-    returns 0 or a negative errno (R32), so the steps make no system call
+    returns 0 or a negative errno (R32), and `pid1_sleep_ms(unsigned ms)`
+    waits between R24's partition scans, so the steps make no system call
     themselves.
   - `files.h`: `files_read(const char *path, char *buf, size_t size)`
     reads a small file, and `files_names(const char *path, char *pool, size_t pool_size, const char **names, size_t cap, size_t *n)`
@@ -187,7 +188,8 @@ not chosen:
     create's negative errno (R31).
   - `blockdev.h`: `blockdev_scan(struct part *v, size_t cap, size_t *n)`
     reads each `class/block/*/uevent` under sysfs with `files_read` and
-    parses it with `partitions_parse_uevent`.
+    parses it with `partitions_parse_uevent`. It returns `-E2BIG` when more
+    than `cap` partitions remain, and passes on the listing's error.
   - `efi.h`: `efi_loader_entry(char *out, size_t size, int *err)` mounts
     efivarfs read-only, reads `LoaderEntrySelected-4a67b082-…`, decodes it
     with the core and unmounts again. It returns `EFI_NOT_UEFI` when
@@ -494,7 +496,7 @@ not chosen:
   - The step tests, built the same way: each program's `steps/` linked
     against fake `sys/` edges that return scripted errnos, and a fake
     `pid1_fail` that records the message and `longjmp`s back to the test.
-    One case per boot-failure text in R21 to R32 asserts the exact message.
+    The fake `pid1_sleep_ms` returns at once. One case per boot-failure text in R21 to R32 asserts the exact message.
   - The gate runs pytest and both kinds of C test in the container through
     the Makefile's internal `_test` target, with its objects under a
     temporary directory. Unattended decision: there is no public
@@ -613,3 +615,5 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Init edges | `efi_loader_entry` returns `EFI_UNMOUNT_FAILED`, a boot failure (R23). | resource-leak-reviewer 2 (spike-1): a failed unmount was ignored. |
 | 2026-11-09 | Init edges | `efi_vars_dir` gives the steps the efivarfs mount point, so only `efi.c` builds it. | architecture-reviewer 1 (spike-2): the steps and `efi.c` each built the path. |
 | 2026-11-09 | Programs | The mount flags list efivarfs, read-only and `nosuid,nodev,noexec`. | spec-reviewer 9 (spike-2): the spike's efivarfs flags weren't in the design. |
+| 2026-11-09 | Init edges | `blockdev_scan` returns `-E2BIG` when partitions are left over. | bug-reviewer 5 (spike-1): a full buffer hid partitions and duplicates. |
+| 2026-11-09 | Init edges, Testing | `sys/` gains `pid1_sleep_ms`, the wait between R24's scans, and the step tests' fake returns at once. | architecture-reviewer 1 (design-3): the retry needed a sleep the `nm -u` rule forbids in `steps/`, and the not-found test would have waited 10 s. |
