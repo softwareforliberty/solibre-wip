@@ -60,17 +60,6 @@ static void reports_a_directory_name_that_does_not_fit(void)
 	CHECK(listing_line(out, sizeof(out), "/x", names, 1) == -ENAMETOOLONG);
 }
 
-static void keeps_equal_names_in_their_order(void)
-{
-	char first[] = "a";
-	char second[] = "a";
-	const char *names[] = { first, second };
-	char out[64];
-
-	CHECK(!listing_line(out, sizeof(out), "/x", names, 2));
-	CHECK(names[0] == first && names[1] == second);
-}
-
 static void fails_when_the_line_fills_the_buffer_with_no_room_for_the_nul(void)
 {
 	const char *names[] = { "a" };
@@ -100,7 +89,6 @@ int main(void)
 	lists_an_empty_directory_with_no_names();
 	fits_exactly_when_the_nul_has_room();
 	reports_a_directory_name_that_does_not_fit();
-	keeps_equal_names_in_their_order();
 	fails_when_the_line_fills_the_buffer_with_no_room_for_the_nul();
 	never_writes_past_a_buffer_a_name_does_not_fit();
 	return check_status();

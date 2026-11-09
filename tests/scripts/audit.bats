@@ -1,4 +1,4 @@
-# Covers: test-scaffolding R14, R15, R16, R17, R28
+# Covers: test-scaffolding R14, R15, R16, R17, R18, R28
 #
 # The audit's functions run against a fake `docker` and a fake `git`. The
 # fake docker logs each command line, and answers from the variables a case
@@ -44,9 +44,13 @@ teardown() {
 }
 
 # Runs an audit function in a scratch repository with the fakes first on PATH.
+# The wrapper is a script file, not `bash -c`: kcov's helper reads BASH_SOURCE
+# at the top level of a `-c` shell, where `set -u` makes it fail.
 audit_function() {
-  run bash -c 'cd "$1" && PATH="$2/bin:$PATH" && source "$4" && RESULTS="$3" \
-    && "$5"' bash "${work}/repo" "${work}" "${results}" "${audit}" "$1"
+  cat >"${work}/run.sh" <<'RUN'
+cd "$1" && PATH="$2/bin:$PATH" && source "$4" && RESULTS="$3" && "$5"
+RUN
+  run bash "${work}/run.sh" "${work}/repo" "${work}" "${results}" "${audit}" "$1"
 }
 
 @test "the coverage run sets TEST_SHELL=bash and counts only scripts/" {
@@ -63,12 +67,18 @@ audit_function() {
   [[ "$(<"${results}")" == "shell coverage: 90.0% of 10 lines" ]]
 }
 
-@test "the coverage run replaces the old report and makes its parent" {
+@test "the coverage run replaces the old report" {
   mkdir -p "${work}/repo/build/coverage/shell"
   touch "${work}/repo/build/coverage/shell/old"
   audit_function shell_coverage
-  [[ -d "${work}/repo/build/coverage" ]]
+  [[ "${status}" -eq 0 ]]
   [[ ! -e "${work}/repo/build/coverage/shell/old" ]]
+}
+
+@test "the coverage run makes the report's parent folder" {
+  audit_function shell_coverage
+  [[ "${status}" -eq 0 ]]
+  [[ -d "${work}/repo/build/coverage" ]]
 }
 
 @test "a failed coverage run fails without a summary" {
@@ -127,4 +137,52 @@ unused exclusion: src/z.c:1:1: m" ]]
   audit_function c_mutation_tests
   [[ "${status}" -eq 0 ]]
   [[ "$(<"${results}")" == "result for core/test_a" ]]
+}
+
+# The fake docker logs a multi-line script argument over several lines; this
+# prints one line per docker command.
+docker_commands() {
+  tr '\n' ' ' <"${DOCKER_LOG}" | sed 's/ run --rm / \nrun --rm /g'
+}
+
+@test "each program's container gets its six arguments and a read-only checkout" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 0 ]]
+  run bash -c "$(declare -f docker_commands); docker_commands | grep -E ' sh core/test_[ab] '"
+  [[ "${#lines[@]}" -eq 2 ]]
+  for line in "${lines[@]}"; do
+    [[ "${line}" == *"--network none"* ]]
+    [[ "${line}" == *":/os:ro "* ]]
+    [[ "${line}" == *" 10000 80 /os/tests/org.solibre.init/equivalent-mutants.txt " ]]
+  done
+  [[ "${lines[0]}" == *" sh core/test_a src/a.c clang-18 "* ]]
+  [[ "${lines[1]}" == *" sh core/test_b src/b.c clang-18 "* ]]
+}
+
+@test "the listing and the list check run read-only, the check with every source" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  audit_function c_mutation_tests
+  run bash -c "$(declare -f docker_commands); docker_commands | grep -E '_print-test-programs|check-list'"
+  [[ "${#lines[@]}" -eq 2 ]]
+  [[ "${lines[0]}" == *"--network none"*":/os:ro "* ]]
+  [[ "${lines[1]}" == *"--network none"*":/os:ro "* ]]
+  [[ "${lines[1]}" == *"equivalent-mutants.txt src/a.c src/b.c "* ]]
+}
+
+@test "the Makefile maps each test program to the source its mutants score" {
+  make -s _paths OBJ="${work}/obj" >/dev/null
+  run make -s _print-test-programs OBJ="${work}/obj"
+  [[ "${status}" -eq 0 ]]
+  output=$'\n'"${output}"$'\n'
+  [[ "${output}" == *$'\ncore/test_path src/org.solibre.init/core/path.c\n'* ]]
+  [[ "${output}" == *$'\nsys/test_files src/org.solibre.init/sys/files.c\n'* ]]
+  [[ "${output}" == *$'\nsteps/test_early_boot_steps src/org.solibre.init/steps/early-boot-steps.c\n'* ]]
+}
+
+@test "a test program with no source of its own prints a dash" {
+  make -s _paths OBJ="${work}/obj" >/dev/null
+  run make -s _print-test-programs OBJ="${work}/obj" \
+    TEST_PROGRAMS=core/test_nothing_here
+  [[ "${output}" == "core/test_nothing_here -" ]]
 }

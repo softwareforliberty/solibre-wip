@@ -306,7 +306,7 @@ Alternatives considered, each an unattended decision:
 
 ### Audit test: `tests/scripts/audit.bats`
 
-- **Job:** the audit's own logic for R14 to R17 and R28, which no run in
+- **Job:** the audit's own logic for R14 to R18, R20 and R28, which no run in
   the gate shows.
 - **Interface:** sources `scripts/audit`, whose `main` runs only when the
   audit is executed (`BASH_SOURCE[0] == $0`), and calls
@@ -316,7 +316,13 @@ Alternatives considered, each an unattended decision:
   that the old report is replaced, a failed kcov run, a failed listing, a
   list with no source, a malformed equivalent-mutant list failing before
   any program runs, a failing program not stopping the others, and the
-  order of the result lines.
+  order of the result lines. It also checks that each Mull container and
+  the listing and list-check containers get `--network none` and the
+  `:/os:ro` mount, that the six arguments reach `MULL_PROGRAM` in order and
+  `check-list` gets every source, and (running `make -s
+  _print-test-programs` in the repository) the program-to-source mapping of
+  `test_subject`. The wrapper that sources the audit is a script file, not
+  `bash -c`, so the case also runs under kcov.
 
 ### Score test: `tests/scripts/mull_score.bats`
 
@@ -328,7 +334,7 @@ Alternatives considered, each an unattended decision:
   malformed line and its message; a blank line and a `#` line ignored; a
   listed survivor excluded; a listed killed mutant, a repeated line and
   a line for another source each an `unused exclusion`; a missing list;
-  the no-report mode; a missing report file scored as no mutants;
+  the `check-list` subcommand; a missing report file scored as no mutants;
   `79.9` failing and `80.0` passing under the floor;
   `100.0` with no counted mutants; and the result lines' order.
 
@@ -549,12 +555,12 @@ folder; programs, and each program's mutants, run one at a time.
 | R12 | Line rules test, Gate |
 | R13 | Pathgen CLI test |
 | R14 | Audit, Gate (`BATS_PATHSPEC`), Line rules test (boundary case), Audit test |
-| R15 | POSIX sh script tests, Audit |
+| R15 | POSIX sh script tests, Audit, Audit test |
 | R16 | Audit, Coverage summary, Audit test |
 | R17 | Audit, Audit test, Test-program build, Build image |
-| R18 | Audit, Mull config, Test-program build (`test_subject`) |
+| R18 | Audit, Mull config, Test-program build (`test_subject`), Audit test |
 | R19 | Score script, Audit, Score test |
-| R20 | Audit |
+| R20 | Audit, Audit test |
 | R21 | Build image |
 | R22 | Build image |
 | R23 | Scratch trees |
@@ -562,7 +568,7 @@ folder; programs, and each program's mutants, run one at a time.
 | R25 | Scratch trees |
 | R26 | Scratch trees |
 | R27 | Mutant-killing cases, Fake edges, Step order tests |
-| R28 | Mutant-killing cases (the list), Score script, Score test |
+| R28 | Mutant-killing cases (the list), Score script, Score test, Audit test |
 | R29 | Audit (`mull-runner` settings), Mutant-killing cases |
 | Q1 | All (no `src/`, `tools/` or `vendor/` file), Audit (smoke test) |
 | Q2 | Fake edges |
@@ -620,3 +626,4 @@ folder; programs, and each program's mutants, run one at a time.
 | 2026-11-09 | Testing | The `core/test_path` 80%/100% question is dropped; the flip did not recur. | spike-2: spec-reviewer 3. |
 | 2026-11-09 | Testing | By hand: a compile error and a failing unmutated program each fail `c mutation tests`. | spec-6: spec-reviewer 1 (spec R17). |
 | 2026-11-09 | Audit, Score script, Coverage summary (new), Audit test (new), Earlier designs | The audit's `main` guard returns so `audit.bats` can call its functions with a fake `docker`; the coverage summary moves to `scripts/coverage_summary.py`; `mull_score.py` takes `score` or `check-list`, and `MULL_PROGRAM` names its arguments and escapes the source itself. The earlier designs' text now matches the Makefile and the row prescribed here. | rebuild-1: spec-reviewer 1, 2, 3 and 4, architecture-reviewer 1 to 4, idioms-reviewer 2, cleanliness-reviewer 1 to 3. |
+| 2026-11-09 | Audit test, Traceability, Mutant-killing cases | `audit.bats` runs its wrapper from a script file so `shell coverage` passes under kcov (`bash -c` failed on `BASH_SOURCE` with `set -u`); it also checks the containers' network and read-only mount, the arguments, and the `test_subject` mapping; the Score test text says `check-list`; the sort's equal-names case goes and `listing.c:20:44` is listed on ground (d), the names being unique. | rebuild-2: spec-reviewer 1 to 4, test-reviewer 1 to 3. |

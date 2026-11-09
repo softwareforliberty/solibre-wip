@@ -188,21 +188,21 @@ score() {
   [[ "${lines[1]}" == "${src}:2:3: cxx_b" ]]
 }
 
-@test "with no report the unused lines name none of the sources" {
+@test "check-list names the unused lines of none of the sources" {
   write_list "${src}:1:1: cxx_a: reason" "src/other.c:1:1: cxx_c: reason"
   run "${python}" scripts/mull_score.py check-list "${list}" "${src}" src/more.c
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == "unused exclusion: src/other.c:1:1: cxx_c" ]]
 }
 
-@test "with no report a malformed line fails too" {
+@test "check-list fails on a malformed line" {
   write_list "nonsense"
   run "${python}" scripts/mull_score.py check-list "${list}" "${src}"
   [[ "${status}" -ne 0 ]]
   [[ "${output}" == "equivalent-mutants.txt:1: expected "* ]]
 }
 
-@test "with no report and a missing list nothing is printed" {
+@test "check-list prints nothing for a missing list" {
   run "${python}" scripts/mull_score.py check-list "${list}" "${src}"
   [[ "${status}" -eq 0 ]]
   [[ -z "${output}" ]]
