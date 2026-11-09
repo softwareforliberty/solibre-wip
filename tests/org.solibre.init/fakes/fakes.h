@@ -13,11 +13,13 @@
 #include "../../../src/org.solibre.init/sys/efi.h"
 
 #define FAKE_FILES 8
+#define FAKE_NAMES 40
 
 struct fake_file {
 	const char *path;
 	const char *content; // NULL: reading the file fails with err
-	int err;             // a negative errno
+	int err;             // a negative errno, for reading or listing
+	const char *names[FAKE_NAMES]; // a folder's entries
 };
 
 /* What the fake edges return and record. Zero means success. */

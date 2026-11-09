@@ -40,7 +40,7 @@ static void fresh(void)
 	fake.parts[1] = (struct part){ "vda2", MAIN_NAME };
 	fake.part_count = 2;
 	fake.files[0] = (struct fake_file){
-		CMDLINE_FILE, "console=ttyS0 solibre.edition=dev\n", 0
+		CMDLINE_FILE, "console=ttyS0 solibre.edition=dev\n", 0, { NULL }
 	};
 }
 

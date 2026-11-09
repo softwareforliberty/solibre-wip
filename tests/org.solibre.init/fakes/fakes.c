@@ -103,6 +103,31 @@ long files_read(const char *path, char *buf, size_t size)
 	return (long)strlen(buf);
 }
 
+int files_names(const char *path, char *pool, size_t pool_size,
+		const char **names, size_t cap, size_t *n)
+{
+	const struct fake_file *f = file_at(path);
+	size_t used = 0;
+
+	*n = 0;
+	if (!f)
+		return -ENOENT;
+	if (f->err)
+		return f->err;
+	for (size_t i = 0; i < FAKE_NAMES && f->names[i]; i++) {
+		size_t len = strlen(f->names[i]) + 1;
+
+		if (*n == cap)
+			return -E2BIG;
+		if (len > pool_size - used)
+			return -ENOSPC;
+		memcpy(pool + used, f->names[i], len);
+		names[(*n)++] = pool + used;
+		used += len;
+	}
+	return 0;
+}
+
 int files_exists(const char *path)
 {
 	(void)path;
