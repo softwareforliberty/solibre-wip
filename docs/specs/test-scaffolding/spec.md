@@ -455,4 +455,5 @@ None.
 | 2026-11-09 | R27 | `core/test_path` starts at 80%; the 100% run did not recur. | spike-2: spec-reviewer 3; main agent's decision. |
 | 2026-11-09 | Scope | New scripts under `scripts/`, for the mutation score script. | spike-2: architecture-reviewer 1. |
 | 2026-11-09 | R17 | The check fails when Mull can't build or run a program. | spec-6: spec-reviewer 1. |
+| 2026-11-09 | Assumptions | `listing.c` 33:14 and 42:15 are named as ground (a). | spec-6: spec-reviewer 2. |
 | 2026-11-09 | R28 | An equivalent mutant is defined against every input the code under test can receive, judged on the built init. | spec-6: spec-reviewer 3. |
