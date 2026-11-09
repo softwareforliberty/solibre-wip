@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -249,6 +250,46 @@ static void removes_a_tree_without_following_its_links(void)
 	CHECK(exists(inner));
 }
 
+/*
+ * Runs fn(arg) in a forked child and returns its exit status, -1 when it
+ * didn't exit. The child exits with its own failed checks unless fn exits
+ * first; it skips the exit handlers, which would remove the parent's tree.
+ */
+static int run_child(void (*fn)(const char *arg), const char *arg)
+{
+	int status = 0;
+	pid_t pid;
+
+	fflush(stdout);
+	pid = fork();
+	if (!pid) {
+		check_failures = 0;
+		fn(arg);
+		fflush(stdout);
+		_exit(check_status());
+	}
+	CHECK(pid > 0);
+	CHECK(waitpid(pid, &status, 0) == pid);
+	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static void exits_with_status_1(const char *tree)
+{
+	scratch_track(tree);
+	exit(1);
+}
+
+static void a_child_that_exits_with_1_removes_its_tree(void)
+{
+	char tree[300], file[300];
+
+	make_folder("exits", tree, sizeof(tree));
+	scratch_path_under(tree, file, sizeof(file), "f");
+	scratch_write_file(file, "");
+	CHECK(run_child(exits_with_status_1, tree) == 1);
+	CHECK(!exists(tree));
+}
+
 int main(int argc, char **argv)
 {
 	scratch_enter(root, sizeof(root), "files", argc, argv);
@@ -268,5 +309,6 @@ int main(int argc, char **argv)
 	fails_to_list_a_file();
 	a_probe_fails_when_the_path_does_not_fit();
 	removes_a_tree_without_following_its_links();
+	a_child_that_exits_with_1_removes_its_tree();
 	return check_status();
 }

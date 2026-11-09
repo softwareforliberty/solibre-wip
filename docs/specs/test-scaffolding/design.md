@@ -225,9 +225,11 @@ Alternatives considered, each an unattended decision:
 
 - **Job:** R23 to R26, the only cleanup the three programs use.
 - **Interface:**
-  - `scratch_enter`, same signature, copies the tree's path to a
-    header-`static` buffer and registers `scratch_cleanup` with `atexit`
-    after `mkdtemp` succeeds.
+  - `scratch_enter`, same signature, calls `scratch_track` on the tree
+    after `mkdtemp` succeeds. `scratch_track(const char *path)` copies
+    the path to a header-`static` buffer and registers `scratch_cleanup`
+    with `atexit` the first time only, so a test's forked child can
+    point the cleanup at a tree of its own.
   - `scratch_remove(const char *path, char *failed, size_t size)` removes
     the tree depth first: `openat` with `O_DIRECTORY | O_NOFOLLOW`,
     `fdopendir`, `fstatat` with `AT_SYMLINK_NOFOLLOW`, and `unlinkat`, so
@@ -239,8 +241,25 @@ Alternatives considered, each an unattended decision:
     and calls `_exit(1)`, the only way an `atexit` handler can change the
     status (R25). That skips gcov's and LeakSanitizer's exit handlers, on
     that path only.
-  - No test file changes for R23: each `main` keeps
-    `return check_status()`.
+  - No `main` changes for R23: each keeps `return check_status()`.
+  - **Tests,** in `sys/test_files.c`, each on a sub-tree of the
+    program's own scratch tree, with `Covers: test-scaffolding R23, R24,
+    R25`:
+    - `scratch_remove` on a sub-tree of files, nested folders, a link to
+      a file and a link to a folder, both outside the sub-tree, returns
+      0; the sub-tree is gone and both targets and the file in the
+      linked folder remain (R23, R24).
+    - A forked child that tracks a sub-tree and calls `exit(1)`: the
+      parent sees status 1 and the sub-tree gone (R23's exit path).
+    - A forked child that tracks a sub-tree holding a `0500` folder with
+      a file, and exits 0: the parent reads the child's stdout through a
+      pipe and sees `cannot remove <that file>: Permission denied` and
+      status 1 (R25). Run as root, as in the gate's container, the child
+      first gives the sub-tree and a folder made to hold it to uid and
+      gid 65534, changes into that folder, drops to 65534 with `setgid`
+      then `setuid`, and tracks the sub-tree by a relative path, which
+      the expected line then names.
+    The parent flushes stdout before each `fork`.
 
 ### Earlier designs
 
@@ -312,8 +331,9 @@ The builder edits them in the commits that implement each part:
 ## State and concurrency
 
 `fake` is the fakes' one global, reset by every case. The scratch path
-is one `static` per program, set once by `scratch_enter`. Each Mull
-container owns its temporary folder; programs run one at a time.
+is one `static` per program, set by `scratch_enter`, and reset only in a
+cleanup test's forked child. Each Mull container owns its temporary
+folder; programs, and each program's mutants, run one at a time.
 
 ## Errors
 
@@ -417,4 +437,5 @@ container owns its temporary folder; programs run one at a time.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-09 | Scratch trees, Testing, State and concurrency | `scratch_track` lets a forked child point the cleanup at its own tree; `test_files.c` gains tests of removal, links, the exit path and the `cannot remove` line, the last dropping to uid 65534 when root. | spike-1: spec-reviewer 2. |
 | 2026-11-09 | Line rules test | The R6 boundary case also covers `class/block` outside `check-lines.sh`. | spike-1: spec-reviewer 7. |

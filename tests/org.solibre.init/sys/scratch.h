@@ -1,5 +1,7 @@
 /*
- * Helpers for the tests that write files under a scratch directory.
+ * Helpers for the tests that write files under a scratch directory. The
+ * directory is removed when the test exits, whether its checks passed or not
+ * and however it exits (R23 to R26).
  */
 #ifndef SCRATCH_H
 #define SCRATCH_H
@@ -93,6 +95,39 @@ static inline int scratch_remove(const char *path, char *failed, size_t size)
 	return first.err;
 }
 
+static char scratch_tree[SCRATCH_PATH_BYTES];
+static int scratch_registered;
+
+/*
+ * Runs at exit. A tree that can't be removed fails the test, even when its
+ * checks passed; _exit is the one way an exit handler can set the status.
+ */
+static inline void scratch_cleanup(void)
+{
+	char failed[SCRATCH_PATH_BYTES];
+	int err = scratch_remove(scratch_tree, failed, sizeof(failed));
+
+	if (err) {
+		printf("cannot remove %s: %s\n", failed, strerror(-err));
+		fflush(stdout);
+		_exit(1);
+	}
+}
+
+/*
+ * Makes the cleanup at exit remove the tree at path, registering it the first
+ * time. A forked child calls it again to point the cleanup at a tree of its
+ * own, so its exit never removes its parent's.
+ */
+static inline void scratch_track(const char *path)
+{
+	snprintf(scratch_tree, sizeof(scratch_tree), "%s", path);
+	if (!scratch_registered) {
+		scratch_registered = 1;
+		atexit(scratch_cleanup);
+	}
+}
+
 /* Builds root/name in path. */
 static inline void scratch_path_under(const char *root, char *path, size_t size,
 				      const char *name)
@@ -115,8 +150,8 @@ static inline void scratch_write_file(const char *path, const char *text)
 
 /*
  * Makes a fresh directory named prefix.XXXXXX in root, under the directory
- * given as the first argument (or the current one). Exits the test with
- * status 1 when it cannot be made.
+ * given as the first argument (or the current one), and removes it at exit.
+ * Exits the test with status 1 when it cannot be made.
  */
 static inline void scratch_enter(char *root, size_t size, const char *prefix,
 				 int argc, char **argv)
@@ -126,6 +161,7 @@ static inline void scratch_enter(char *root, size_t size, const char *prefix,
 		printf("cannot make a test directory\n");
 		exit(1);
 	}
+	scratch_track(root);
 }
 
 #endif /* SCRATCH_H */
