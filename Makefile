@@ -33,7 +33,7 @@ QEMU_GPU := -vga none -device virtio-gpu-pci,xres=$(word 1,$(subst x, ,$(QEMU_RE
 
 .PHONY: run all build check vendor smoke-test docker-image docker-build shell
 .PHONY: clean distclean _vendor _compile _paths _test FORCE
-.PHONY: _print-init-flags _step-imports
+.PHONY: _print-init-flags _step-imports _c-tests
 
 # Build in Docker, then boot in a native QEMU window.
 run: build
@@ -133,6 +133,8 @@ INIT_TESTS     := tests/org.solibre.init
 CORE_TESTS     := $(patsubst $(INIT_TESTS)/test_%.c,%,$(wildcard $(INIT_TESTS)/test_*.c))
 CORE_TEST_BINS := $(addprefix $(TESTDIR)/test_,$(CORE_TESTS))
 STEP_TESTS     := $(patsubst $(INIT_TESTS)/steps/test_%.c,%,$(wildcard $(INIT_TESTS)/steps/test_*.c))
+SYS_TESTS      := $(patsubst $(INIT_TESTS)/sys/test_%.c,%,$(wildcard $(INIT_TESTS)/sys/test_*.c))
+SYS_TEST_BINS  := $(addprefix $(TESTDIR)/sys/test_,$(SYS_TESTS))
 STEP_TEST_BINS := $(addprefix $(TESTDIR)/steps/test_,$(STEP_TESTS))
 INIT_HEADERS   := $(wildcard $(INIT_SRC_DIR)/*/*.h $(INIT_TESTS)/*.h $(INIT_TESTS)/*/*.h)
 TEST_CFLAGS    := -std=c99 -Wall -Wextra -Werror -g \
@@ -161,12 +163,20 @@ $(TESTDIR)/test_%: $(INIT_TESTS)/test_%.c $(INIT_SRC_DIR)/core/%.c $(INIT_HEADER
 	mkdir -p $(dir $@)
 	gcc $(TEST_CFLAGS) -o $@ $(filter %.c,$^)
 
+# An edge is tested only where it can run safely in a temporary directory.
+$(TESTDIR)/sys/test_%: $(INIT_TESTS)/sys/test_%.c $(INIT_SRC_DIR)/sys/%.c $(INIT_HEADERS)
+	mkdir -p $(dir $@)
+	gcc $(TEST_CFLAGS) -D_DEFAULT_SOURCE -o $@ $(filter %.c,$^)
+
 $(TESTDIR)/steps/test_%: $(INIT_TESTS)/steps/test_%.c $(wildcard $(INIT_TESTS)/fakes/*.c $(INIT_SRC_DIR)/steps/*.c $(INIT_SRC_DIR)/core/*.c) $(INIT_HEADERS) $(PATHS_H)
 	mkdir -p $(dir $@)
 	gcc $(TEST_CFLAGS) $(INIT_CPPFLAGS) -o $@ $(filter %.c,$^)
 
-_test: $(CORE_TEST_BINS) $(STEP_TEST_BINS)
-	for t in $(CORE_TEST_BINS) $(STEP_TEST_BINS); do $$t || exit 1; done
+# Each test binary takes the directory it may write under.
+_c-tests: $(CORE_TEST_BINS) $(SYS_TEST_BINS) $(STEP_TEST_BINS)
+	for t in $^; do $$t $(TESTDIR) || exit 1; done
+
+_test: _c-tests
 	mkdir -p $(TESTDIR)
 	$(PYBIN)/coverage run -m pytest -p no:cacheprovider tests/pathgen
 	$(PYBIN)/coverage report
