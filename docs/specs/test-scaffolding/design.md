@@ -150,22 +150,26 @@ Alternatives considered, each an unattended decision:
   - `_c-test-programs` builds `$(TESTDIR)/programs/<program>` for each.
     Each source compiles to
     `$(TESTDIR)/programs/<program>.objs/<source without .c>.o` with
-    `$(TEST_CC) $(TEST_CFLAGS) $(call test_cppflags,<program>)`, and
-    every object depends on `$(HEADER_DEPS)`. The program links with
-    `$(TEST_CC) $(TEST_CFLAGS)`.
-  - `test_sources`, a function from a program name to its `.c` list,
-    built from `CORE_SRCS`, the fakes and steps wildcards, and a new
-    `BLOCKDEV_TEST_SRCS` (`sys/files.c`); and `test_cppflags`, from a
-    program name to `$(INIT_CPPFLAGS)`, or nothing for `core/`. They are
-    the only copies of both facts: the four existing rules, the explicit
-    `test_blockdev` one included, take their `.c` prerequisites from
-    `test_sources` and their flags from `test_cppflags`, so their
-    commands build the same programs, and `_c-tests` keeps its command.
-  - `_print-test-programs` prints the default `TEST_PROGRAMS`, as
-    `_print-init-flags` prints its flags.
-  - The spike picks `.SECONDEXPANSION` pattern rules or
-    `$(foreach … $(eval …))`, for both sets of rules, whichever checkmake
-    and `--warn-undefined-variables` accept.
+    `$(TEST_CC) $(TEST_CFLAGS) $(call test_cppflags,<program>)`, the
+    object rule finding its program from its stem. Every object depends
+    on its program's `test_deps` and on a `TEST_CC` file under
+    `$(TESTDIR)/programs`, rewritten only when `TEST_CC` changes, through
+    the `$(file …)` and `$(INSTALL_NEW)` pattern `INIT_FLAGS_FILE` uses,
+    so a reused folder never links objects from another compiler. The
+    program links with `$(TEST_CC) $(TEST_CFLAGS)`.
+  - Four functions of a program name, the only copies of these facts:
+    `test_sources`, its `.c` list, built from `CORE_SRCS`, the fakes and
+    steps wildcards, and a new `BLOCKDEV_TEST_SRCS` (`sys/files.c`);
+    `test_cppflags`, `$(INIT_CPPFLAGS)`, or nothing for `core/`;
+    `test_deps`, the core's headers for `core/`, else `HEADER_DEPS`; and
+    `test_subject`, its R18 source, or nothing.
+  - One static pattern rule over `_c-tests`' program binaries replaces
+    the four recipes, with `.SECONDEXPANSION` for `test_sources` and
+    `test_deps`, and runs `gcc` whatever `TEST_CC` is; `_c-tests` keeps
+    its command.
+  - `_print-test-programs` prints one line per default `TEST_PROGRAMS`
+    entry, `<program> <source>`, the source from `test_subject` or `-`
+    when there is none, as `_print-init-flags` prints its flags.
 
 ### Mull config: `mull.yml`
 
@@ -338,6 +342,8 @@ The builder edits them in the commits that implement each part:
   `fake.events_full`.
 - **Gate to `check-lines.sh`:** a rule name and paths; back, the exit
   status and `<file>:<line number>:<line>` lines.
+- **Makefile to the audit:** `_print-test-programs`' lines,
+  `<program> <source>` or `<program> -`.
 - **Audit to the container (Mull):** the program name, the source regex,
   `MULL_CC` and `MUTATION_MIN` as arguments; Mull's report as output.
 - **kcov to the audit:** `coverage.json` (`percent_covered`,
@@ -456,13 +462,17 @@ folder; programs, and each program's mutants, run one at a time.
   boundary case in `check_lines.bats` checks it.
 - The gate never runs kcov or Mull (Q3), and the audit builds Mull's
   programs only through `_c-test-programs`, never with compile lines of
-  its own. A boundary case in `check_lines.bats` checks both (`MULL_CC`
-  aside).
+  its own, and takes each program's R18 source only from
+  `_print-test-programs`. A boundary case in `check_lines.bats` checks
+  all three (`MULL_CC` aside; no `src/org.solibre.init` in the audit).
+- The audit's containers get the gate's offline options only through
+  `dev_offline`, and Mull's run only with the repository read-only.
 - The gate and the audit run the same bats files: a boundary case in
   `check_lines.bats` checks their `BATS_PATHSPEC` lines are equal.
-- Only `test_sources` and `test_cppflags` map a test program to its
-  sources and flags; `_c-tests`' rules and `_c-test-programs` both use
-  them.
+- Only `test_sources`, `test_cppflags`, `test_deps` and `test_subject`
+  map a test program to its sources, flags, prerequisites and R18
+  source; `_c-tests`' rule, `_c-test-programs` (objects included) and
+  `_print-test-programs` use them.
 - The C test programs use no cleanup but `scratch.h`'s (R26).
 
 ## Change log
@@ -470,8 +480,10 @@ folder; programs, and each program's mutants, run one at a time.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-09 | Build image | kcov comes from a `kcov` build stage (v43, SHA-256 checked) because Ubuntu 24.04 has no package. Mull needs two `.deb`s per architecture, `Mull-0.37.0-ubuntu-<arch>-24.04.deb` and `Mull-18-0.37.0-LLVM-18.1.3-ubuntu-<arch>-24.04.deb`, plus `libclang-rt-18-dev` for the sanitizers. The package already provides `mull-runner`, so no link is made. | spike: `apt-cache policy kcov` is empty on both architectures; `mull-18` depends on `mull (= 0.37.0)`; `/usr/bin/mull-runner` exists. |
+| 2026-11-09 | Test-program build | One static pattern rule over the three programs' binaries replaces the four rules, with `.SECONDEXPANSION` for `test_sources` and `test_deps` (a new function: the core's headers, or `HEADER_DEPS`). Objects are `<program>.objs/<source>.o`, so the object rule finds its program from its stem. | spike: one rule is the single copy of the mapping, and checkmake and `--warn-undefined-variables` accept it. |
 | 2026-11-09 | Audit | The audit creates `build/coverage` before kcov, which makes only the last folder. `coverage.json` is at `build/coverage/shell/bats.<hash>/coverage.json`, so the summary reads the one such file. | spike: kcov failed with "Can't write helper" without the parent; there is no merged file for a single command. |
 | 2026-11-09 | Audit, Boundary rules | One `dev_offline [--read-only]` helper holds the offline container options; the coverage summary runs through it in the image and reads `bats.*/coverage.json`; the listing and Mull run read-only, Mull working in its temporary folder with `make -C /os`. | spike-1: architecture-reviewer 1 and 4, spec-reviewer 5, bug-reviewer 4, security-reviewer 1. |
+| 2026-11-09 | Test-program build, Audit, Boundary rules, Line rules test | A `test_subject` function gives each program's R18 source; `_print-test-programs` prints `<program> <source>` lines and the audit's `mull_source` and `INIT_SRC` go; a boundary case keeps `src/org.solibre.init` out of the audit. | spike-1: architecture-reviewer 3. |
 | 2026-11-09 | Build image | kcov's runtime libraries get their own `RUN`, apart from Clang and Mull. | spike-1: architecture-reviewer 5. |
 | 2026-11-09 | Approach, Test-program build, Build image, Earlier designs | The body now says what the first three rows changed; the text for the filesystem-hierarchy design drops the `mull-runner` link. | spike-1: architecture-reviewer 6. |
 | 2026-11-09 | Scratch trees, Testing, State and concurrency | `scratch_track` lets a forked child point the cleanup at its own tree; `test_files.c` gains tests of removal, links, the exit path and the `cannot remove` line, the last dropping to uid 65534 when root. | spike-1: spec-reviewer 2. |

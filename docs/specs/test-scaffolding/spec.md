@@ -29,12 +29,14 @@ Nothing a booting machine does changes.
   script under `scripts/`, the `Dockerfile`, a new root `mull.yml`, and
   `.gitignore` if a new output needs it.
 - The `Makefile`, only to gain a `TEST_CC` variable (the compiler and
-  any extra flags) and a target that builds the C test programs, all or
-  one, without running them. `_c-tests` and the four test-program
-  recipes ignore `TEST_CC` and run the same commands as today. With it set,
+  any extra flags), a `TEST_PROGRAMS` list, a target that builds the C
+  test programs, all or one, without running them, and a target that
+  prints each program with its R18 source. One rule builds each test
+  program for `_c-tests`, ignoring `TEST_CC`, with the same compiler,
+  flags and sources as today, in any order. With `TEST_CC` set,
   the build-only target compiles each program's sources one file per
   command into objects under `TESTDIR`, then links them, with the same
-  flags and source lists as the four recipes, as Mull needs (C guide).
+  flags and source lists as that rule, as Mull needs (C guide).
   The audit builds each R17 program on its own through this target,
   never with its own compile lines, and gives it R18's source filter in
   a Mull config it writes to its temporary folder (R20), from the root
@@ -237,6 +239,7 @@ scripts/check-lines.sh <rule> [<file>...]
 
 | Rule | Lines checked | Matches |
 | --- | --- | --- |
+| 2026-11-09 | Scope | The four `_c-tests` recipes become one rule with the same compiler, flags and sources; `TEST_PROGRAMS` and the listing target are allowed. | spike-1: spec-reviewer 3, architecture-reviewer 6. |
 | 2026-11-09 | R19, R29, Interfaces | `c mutation tests` prints its result lines after `ok:` too, in a fixed order; R29 compares those lines. | spec-4: spec-reviewer 1. |
 | `r9` | every line | the old spec's R9 extended regex |
 | `r12` | lines starting with a tab | R9 of this spec |

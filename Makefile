@@ -199,29 +199,36 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # checkmake loses the recipe of a rule with a continued prerequisite line.
     CORE_SRCS := $(wildcard $(INIT_SRC_DIR)/core/*.c)
     HEADER_DEPS := $(INIT_HEADERS) $(PATHS_H) $(INIT_FLAGS_FILE)
-    CORE_TEST_DEPS := $(CORE_SRCS) $(INIT_HEADERS)
-    SYS_TEST_DEPS := $(CORE_SRCS) $(HEADER_DEPS)
-    STEP_TEST_DEPS := $(wildcard $(INIT_TESTS)/fakes/*.c \
-        $(INIT_SRC_DIR)/steps/*.c) $(CORE_SRCS) $(HEADER_DEPS)
+    STEP_TEST_SRCS := $(wildcard $(INIT_TESTS)/fakes/*.c \
+        $(INIT_SRC_DIR)/steps/*.c)
+    # The blockdev edge needs the files edge too.
+    BLOCKDEV_TEST_SRCS := $(INIT_SRC_DIR)/sys/files.c
 
-    $(TESTDIR)/core/test_%: $(INIT_TESTS)/core/test_%.c $(CORE_TEST_DEPS)
-	mkdir -p $(dir $@)
-	gcc $(TEST_CFLAGS) -o $@ $(filter %.c,$^)
+    # A test program is named <kind>/test_<name>, the kind being core, sys or
+    # steps. These are the only places that map one to its sources, flags and
+    # prerequisites, for both ways of building it.
+    test_kind = $(firstword $(subst /, ,$(1)))
+    test_name = $(patsubst test_%,%,$(notdir $(1)))
+    test_sources = $(INIT_TESTS)/$(1).c $(CORE_SRCS) \
+        $(if $(filter sys,$(call test_kind,$(1))), \
+        $(INIT_SRC_DIR)/sys/$(call test_name,$(1)).c) \
+        $(if $(filter sys/test_blockdev,$(1)),$(BLOCKDEV_TEST_SRCS)) \
+        $(if $(filter steps,$(call test_kind,$(1))),$(STEP_TEST_SRCS))
+    # The one source whose mutants score the program (empty when it has none):
+    # a step's file name has - where its test's has _.
+    test_subject = $(wildcard $(INIT_SRC_DIR)/$(call test_kind,$(1))/$(if \
+        $(filter steps,$(call test_kind,$(1))),$(subst _,-,$(call test_name,$(1))),$(call test_name,$(1))).c)
+    test_cppflags = $(if $(filter core,$(call test_kind,$(1))),,$(INIT_CPPFLAGS))
+    test_deps = $(if $(filter core,$(call test_kind,$(1))),$(INIT_HEADERS), \
+        $(HEADER_DEPS))
 
-    # An edge is tested only where it can run safely in a temporary directory.
-    $(TESTDIR)/sys/test_%: $(INIT_TESTS)/sys/test_%.c $(INIT_SRC_DIR)/sys/%.c $(SYS_TEST_DEPS)
-	mkdir -p $(dir $@)
-	gcc $(TEST_CFLAGS) $(INIT_CPPFLAGS) -o $@ $(filter %.c,$^)
+    .SECONDEXPANSION:
 
-    # The sys/test_% pattern links only sys/%.c and the core, and blockdev also
-    # needs the files edge. Keep this recipe the same as the pattern's.
-    $(TESTDIR)/sys/test_blockdev: $(INIT_TESTS)/sys/test_blockdev.c $(INIT_SRC_DIR)/sys/blockdev.c $(INIT_SRC_DIR)/sys/files.c $(SYS_TEST_DEPS)
+    # The core is portable C with no I/O, so its tests take no flags. An edge
+    # is tested only where it can run safely in a temporary directory.
+    $(CORE_TEST_BINS) $(SYS_TEST_BINS) $(STEP_TEST_BINS): $(TESTDIR)/%: $$(call test_sources,$$*) $$(call test_deps,$$*)
 	mkdir -p $(dir $@)
-	gcc $(TEST_CFLAGS) $(INIT_CPPFLAGS) -o $@ $(filter %.c,$^)
-
-    $(TESTDIR)/steps/test_%: $(INIT_TESTS)/steps/test_%.c $(STEP_TEST_DEPS)
-	mkdir -p $(dir $@)
-	gcc $(TEST_CFLAGS) $(INIT_CPPFLAGS) -o $@ $(filter %.c,$^)
+	gcc $(TEST_CFLAGS) $(call test_cppflags,$*) -o $@ $(filter %.c,$^)
 
     # Each test binary takes the directory it may write under. Then gcovr fails
     # the run when branch coverage is under the floor in gcovr.cfg.
@@ -229,6 +236,15 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     _c-tests: $(CORE_TEST_BINS) $(SYS_TEST_BINS) $(STEP_TEST_BINS)
 	for t in $^; do $$t $(TESTDIR) || exit 1; done
 	gcovr --object-directory $(TESTDIR) --root .
+
+    # The programs _c-tests builds, by the name each is listed under.
+    TEST_PROGRAMS ?= $(addprefix core/test_,$(CORE_TESTS)) \
+        $(addprefix sys/test_,$(SYS_TESTS)) \
+        $(addprefix steps/test_,$(STEP_TESTS))
+    .PHONY: _print-test-programs
+    _print-test-programs:
+	$(foreach p,$(TEST_PROGRAMS),$(info $(p) $(or $(call test_subject,$(p)),-)))
+	@:
 
     .PHONY: _test
     _test: _c-tests
