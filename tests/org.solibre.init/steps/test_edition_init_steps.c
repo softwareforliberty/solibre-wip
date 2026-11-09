@@ -17,6 +17,9 @@
 static struct session session;
 static void (*current)(struct session *);
 
+/* The slot of the mount table among the fake files. */
+#define MOUNT_TABLE 1
+
 static void call_step(void *unused)
 {
 	(void)unused;
@@ -32,7 +35,7 @@ static void fresh(void)
 	fake.files[0] = (struct fake_file){
 		CMDLINE_FILE, "console=ttyS0 solibre.edition=dev\n", 0, { NULL }
 	};
-	fake.files[1] = (struct fake_file){
+	fake.files[MOUNT_TABLE] = (struct fake_file){
 		MOUNTS_FILE,
 		"vda2 / btrfs rw,relatime 0 0\n"
 		"/dev/loop0 /system/current erofs ro,relatime 0 0\n",
@@ -143,7 +146,7 @@ static void prints_a_line_for_each_mount_in_table_order(void)
 static void prints_the_last_line_without_a_newline(void)
 {
 	fresh();
-	fake.files[1].content = "none /virtual/runtime tmpfs rw 0 0";
+	fake.files[MOUNT_TABLE].content = "none /virtual/runtime tmpfs rw 0 0";
 
 	CHECK(passes(session_list_mounts));
 	CHECK_STR(fake.said, "mount /virtual/runtime tmpfs rw\n");
@@ -152,7 +155,7 @@ static void prints_the_last_line_without_a_newline(void)
 static void prints_nothing_for_an_empty_table(void)
 {
 	fresh();
-	fake.files[1].content = "";
+	fake.files[MOUNT_TABLE].content = "";
 
 	CHECK(passes(session_list_mounts));
 	CHECK_STR(fake.said, "");
@@ -161,8 +164,8 @@ static void prints_nothing_for_an_empty_table(void)
 static void fails_when_the_mount_table_cannot_be_read(void)
 {
 	fresh();
-	fake.files[1].content = NULL;
-	fake.files[1].err = -EIO;
+	fake.files[MOUNT_TABLE].content = NULL;
+	fake.files[MOUNT_TABLE].err = -EIO;
 
 	CHECK(fails(session_list_mounts));
 	CHECK_STR(fake.message,
@@ -172,8 +175,8 @@ static void fails_when_the_mount_table_cannot_be_read(void)
 static void fails_when_the_mount_table_is_too_big(void)
 {
 	fresh();
-	fake.files[1].content = NULL;
-	fake.files[1].err = -EFBIG;
+	fake.files[MOUNT_TABLE].content = NULL;
+	fake.files[MOUNT_TABLE].err = -EFBIG;
 
 	CHECK(fails(session_list_mounts));
 	CHECK_STR(fake.message, "cannot read " MOUNTS_FILE ": File too large");
@@ -182,7 +185,7 @@ static void fails_when_the_mount_table_is_too_big(void)
 static void fails_on_a_line_that_is_not_a_mount_entry(void)
 {
 	fresh();
-	fake.files[1].content = "vda2 / btrfs rw 0 0\ngarbage\n";
+	fake.files[MOUNT_TABLE].content = "vda2 / btrfs rw 0 0\ngarbage\n";
 
 	CHECK(fails(session_list_mounts));
 	CHECK_STR(fake.message,
@@ -267,7 +270,7 @@ static void finishes_without_a_message_when_not_asked_to_power_off(void)
 	"list " RUNTIME "\n"                                    \
 	"say " RUNTIME " contains: machine users\n"
 
-/* Covers: test-scaffolding R3, R4, R5 */
+/* Covers: test-scaffolding R3, R5 */
 static void runs_the_steps_in_order_and_powers_off(void)
 {
 	fresh_run();
@@ -288,12 +291,12 @@ static void runs_the_steps_in_order_and_powers_off(void)
 	CHECK(!fake.events_full);
 }
 
-/* Covers: test-scaffolding R3, R4, R5 */
+/* Covers: test-scaffolding R4, R5 */
 static void stops_at_the_mount_table_when_it_cannot_be_read(void)
 {
 	fresh_run();
-	fake.files[1].content = NULL;
-	fake.files[1].err = -EIO;
+	fake.files[MOUNT_TABLE].content = NULL;
+	fake.files[MOUNT_TABLE].err = -EIO;
 
 	CHECK(fake_boot_fails(run_session, NULL));
 	CHECK_STR(fake.events, LISTING_EVENTS "read " MOUNTS_FILE "\n");

@@ -9,6 +9,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -96,7 +97,7 @@ static inline int scratch_remove(const char *path, char *failed, size_t size)
 }
 
 static char scratch_tree[SCRATCH_PATH_BYTES];
-static int scratch_registered;
+static bool scratch_registered;
 
 /*
  * Runs at exit. A tree that can't be removed fails the test, even when its
@@ -105,8 +106,11 @@ static int scratch_registered;
 static inline void scratch_cleanup(void)
 {
 	char failed[SCRATCH_PATH_BYTES];
-	int err = scratch_remove(scratch_tree, failed, sizeof(failed));
+	int err;
 
+	if (!scratch_tree[0])
+		return;
+	err = scratch_remove(scratch_tree, failed, sizeof(failed));
 	if (err) {
 		printf("cannot remove %s: %s\n", failed, strerror(-err));
 		fflush(stdout);
@@ -123,9 +127,15 @@ static inline void scratch_track(const char *path)
 {
 	snprintf(scratch_tree, sizeof(scratch_tree), "%s", path);
 	if (!scratch_registered) {
-		scratch_registered = 1;
+		scratch_registered = true;
 		atexit(scratch_cleanup);
 	}
+}
+
+/* Makes the cleanup at exit remove nothing, as in a forked child. */
+static inline void scratch_untrack(void)
+{
+	scratch_tree[0] = '\0';
 }
 
 /* Builds root/name in path. */

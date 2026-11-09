@@ -2,13 +2,14 @@
 /* Covers: test-scaffolding R23, R24, R25, R27 */
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
-#include <string.h>
 #include <unistd.h>
 
 #include "../../../src/org.solibre.init/sys/files.h"
@@ -19,13 +20,16 @@
 #define TREE_NAME "tree"
 #define NAMES_CAP 8
 #define POOL_BYTES 64
+#define PATH_BYTES 300
+#define FIFO_TRIES 5000
+#define OUT_BYTES (2 * PATH_BYTES)
 
 static char root[256];
 
 /* Makes root/name with the given content. */
 static void make_file(const char *name, const char *content)
 {
-	char path[300];
+	char path[PATH_BYTES];
 
 	scratch_path_under(root, path, sizeof(path), name);
 	scratch_write_file(path, content);
@@ -51,7 +55,7 @@ static void fill_folder(const char *folder, int count)
 
 static void reads_a_file_that_fits(void)
 {
-	char path[300];
+	char path[PATH_BYTES];
 	char buf[8];
 
 	make_file("fits", "abc\n");
@@ -62,7 +66,7 @@ static void reads_a_file_that_fits(void)
 
 static void fails_with_efbig_for_a_file_with_no_spare_byte(void)
 {
-	char path[300];
+	char path[PATH_BYTES];
 	char buf[8];
 
 	make_file("last", "1234567");
@@ -72,7 +76,7 @@ static void fails_with_efbig_for_a_file_with_no_spare_byte(void)
 
 static void reads_a_file_that_leaves_room_for_the_terminator(void)
 {
-	char path[300];
+	char path[PATH_BYTES];
 	char buf[8];
 
 	make_file("room", "123456");
@@ -83,7 +87,7 @@ static void reads_a_file_that_leaves_room_for_the_terminator(void)
 
 static void fails_to_read_a_missing_file(void)
 {
-	char path[300];
+	char path[PATH_BYTES];
 	char buf[8];
 
 	scratch_path_under(root, path, sizeof(path), "missing");
@@ -92,7 +96,7 @@ static void fails_to_read_a_missing_file(void)
 
 static void stats_what_exists_and_what_does_not(void)
 {
-	char path[300];
+	char path[PATH_BYTES];
 
 	make_file("there", "");
 	scratch_path_under(root, path, sizeof(path), "there");
@@ -107,7 +111,7 @@ static void stats_what_exists_and_what_does_not(void)
  */
 static int list_folder(const char *name, int count, size_t pool_size, size_t *n)
 {
-	char path[300];
+	char path[PATH_BYTES];
 	char pool[POOL_BYTES];
 	const char *names[NAMES_CAP];
 
@@ -140,7 +144,7 @@ static void fails_with_enospc_when_the_pool_is_full(void)
 
 static void fails_to_list_a_missing_folder(void)
 {
-	char path[300];
+	char path[PATH_BYTES];
 	char pool[POOL_BYTES];
 	const char *names[NAMES_CAP];
 	size_t n = 5;
@@ -163,7 +167,7 @@ static size_t count_entries(const char *path)
 
 static void probes_by_creating_then_removing_the_file(void)
 {
-	char path[300];
+	char path[PATH_BYTES];
 
 	make_folder("probe", path, sizeof(path));
 	CHECK(!files_probe_create(path, "probe-file"));
@@ -172,7 +176,7 @@ static void probes_by_creating_then_removing_the_file(void)
 
 static void a_probe_fails_with_the_errno_of_the_create(void)
 {
-	char path[300];
+	char path[PATH_BYTES];
 
 	scratch_path_under(root, path, sizeof(path), "no-such-folder");
 	CHECK(files_probe_create(path, "probe-file") == -ENOENT);
@@ -180,7 +184,7 @@ static void a_probe_fails_with_the_errno_of_the_create(void)
 
 static void a_probe_fails_when_the_file_already_exists(void)
 {
-	char path[300];
+	char path[PATH_BYTES];
 
 	make_folder("taken", path, sizeof(path));
 	fill_folder(path, 1);
@@ -197,7 +201,7 @@ static void fails_to_read_a_folder(void)
 
 static void fails_to_list_a_file(void)
 {
-	char path[300];
+	char path[PATH_BYTES];
 	char pool[POOL_BYTES];
 	const char *names[NAMES_CAP];
 	size_t n = 0;
@@ -227,30 +231,33 @@ static bool exists(const char *path)
 
 static void removes_a_tree_without_following_its_links(void)
 {
-	char tree[300], target[300], inner[300], path[300];
+	char tree[PATH_BYTES], file_target[PATH_BYTES],
+		folder_target[PATH_BYTES];
+	char folder_target_file[PATH_BYTES], deeper[PATH_BYTES];
+	char path[PATH_BYTES];
 
 	make_file("outside", "keep");
-	make_folder("outside-dir", target, sizeof(target));
-	scratch_path_under(target, inner, sizeof(inner), "inner");
-	scratch_write_file(inner, "keep");
+	scratch_path_under(root, file_target, sizeof(file_target), "outside");
+	make_folder("outside-dir", folder_target, sizeof(folder_target));
+	scratch_path_under(folder_target, folder_target_file,
+			   sizeof(folder_target_file), "inner");
+	scratch_write_file(folder_target_file, "keep");
 	make_folder("gone", tree, sizeof(tree));
-	scratch_path_under(tree, path, sizeof(path), "deeper");
-	CHECK(!mkdir(path, 0755));
-	scratch_path_under(path, inner, sizeof(inner), "file");
-	scratch_write_file(inner, "");
+	scratch_path_under(tree, deeper, sizeof(deeper), "deeper");
+	CHECK(!mkdir(deeper, 0755));
+	scratch_path_under(deeper, path, sizeof(path), "file");
+	scratch_write_file(path, "");
 	scratch_path_under(tree, path, sizeof(path), "plain");
 	scratch_write_file(path, "");
-	scratch_path_under(root, inner, sizeof(inner), "outside");
 	scratch_path_under(tree, path, sizeof(path), "to-file");
-	CHECK(!symlink(inner, path));
+	CHECK(!symlink(file_target, path));
 	scratch_path_under(tree, path, sizeof(path), "to-folder");
-	CHECK(!symlink(target, path));
+	CHECK(!symlink(folder_target, path));
 
 	CHECK(!scratch_remove(tree, path, sizeof(path)));
 	CHECK(!exists(tree));
-	CHECK(exists(inner));
-	scratch_path_under(target, inner, sizeof(inner), "inner");
-	CHECK(exists(inner));
+	CHECK(exists(file_target));
+	CHECK(exists(folder_target_file));
 }
 
 /*
@@ -272,8 +279,8 @@ static int redirect_stdout(int fd)
 /*
  * Forks a child that runs fn(arg) and returns its pid. With fds, the child's
  * stdout goes to fds[1] and it closes both ends. The child exits with its own
- * failed checks unless fn exits first; it skips the exit handlers, which
- * would remove the parent's tree.
+ * failed checks unless fn exits first; its exit handler removes nothing
+ * until fn tracks a tree of its own, as the parent's tree is not its to remove.
  */
 static pid_t start_child(void (*fn)(const char *arg), const char *arg,
 			 const int *fds)
@@ -284,6 +291,7 @@ static pid_t start_child(void (*fn)(const char *arg), const char *arg,
 	pid = fork();
 	if (!pid) {
 		check_failures = 0;
+		scratch_untrack();
 		if (fds) {
 			if (redirect_stdout(fds[1]))
 				_exit(2);
@@ -340,7 +348,7 @@ static void exits_with_status_1(const char *tree)
 
 static void a_child_that_exits_with_1_removes_its_tree(void)
 {
-	char tree[300], file[300];
+	char tree[PATH_BYTES], file[PATH_BYTES];
 
 	make_folder("exits", tree, sizeof(tree));
 	scratch_path_under(tree, file, sizeof(file), "f");
@@ -356,17 +364,18 @@ static void a_child_that_exits_with_1_removes_its_tree(void)
  */
 static void exits_0_with_a_locked_file(const char *tree)
 {
-	char holder[300];
+	char holder[PATH_BYTES];
 	char *slash;
 
 	snprintf(holder, sizeof(holder), "%s", tree);
 	slash = strrchr(holder, '/');
 	*slash = '\0';
-	CHECK(!chdir(holder));
-	if (!geteuid()) {
-		CHECK(!setgid(NOBODY));
-		CHECK(!setuid(NOBODY));
-	}
+	/* Not CHECK: the cleanup must never run on a folder not meant. */
+	if (chdir(holder))
+		_exit(2);
+	if (!geteuid() &&
+	    (setgroups(0, NULL) || setgid(NOBODY) || setuid(NOBODY)))
+		_exit(2);
 	scratch_track(TREE_NAME);
 	exit(0);
 }
@@ -380,7 +389,8 @@ static void give_away(const char *path)
 
 static void reports_a_file_it_cannot_remove(void)
 {
-	char holder[300], tree[300], locked[300], file[300], out[600];
+	char holder[PATH_BYTES], tree[PATH_BYTES], locked[PATH_BYTES],
+		file[PATH_BYTES], out[OUT_BYTES];
 
 	make_folder("holder", holder, sizeof(holder));
 	scratch_path_under(holder, tree, sizeof(tree), TREE_NAME);
@@ -401,9 +411,13 @@ static void reports_a_file_it_cannot_remove(void)
 	CHECK(!chmod(locked, 0700)); /* Flawfinder: ignore */
 }
 
+/*
+ * The children set errno before acting: a check of "fd <= 0" for "fd < 0"
+ * would otherwise return -errno, which is 0 when errno is 0, and pass.
+ */
 static void reads_with_descriptor_zero_free(const char *unused)
 {
-	char path[300];
+	char path[PATH_BYTES];
 	char buf[8];
 
 	(void)unused;
@@ -416,7 +430,7 @@ static void reads_with_descriptor_zero_free(const char *unused)
 
 static void probes_with_descriptor_zero_free(const char *unused)
 {
-	char path[300];
+	char path[PATH_BYTES];
 
 	(void)unused;
 	make_folder("probe-zero", path, sizeof(path));
@@ -425,15 +439,19 @@ static void probes_with_descriptor_zero_free(const char *unused)
 	CHECK(!files_probe_create(path, "probe-file"));
 }
 
-static void a_descriptor_of_zero_is_a_valid_file(void)
+static void reads_with_descriptor_zero(void)
 {
 	CHECK(!run_child(reads_with_descriptor_zero_free, NULL, NULL, 0));
+}
+
+static void probes_with_descriptor_zero(void)
+{
 	CHECK(!run_child(probes_with_descriptor_zero_free, NULL, NULL, 0));
 }
 
 static void fails_with_efbig_for_a_file_longer_than_the_buffer(void)
 {
-	char path[300];
+	char path[PATH_BYTES];
 	char buf[8];
 
 	make_file("longer", "0123456789abcdef");
@@ -450,27 +468,37 @@ static void writes_in_two_chunks(const char *fifo)
 {
 	int fd = open(fifo, O_WRONLY);
 	int pending = 1;
+	int tries = 0;
 
 	if (fd < 0)
-		_exit(2); /* Not exit: its handlers would remove the tree. */
+		_exit(2);
 	CHECK(write(fd, "abcd", 4) == 4);
-	while (pending && !ioctl(fd, FIONREAD, &pending))
+	/* Bounded, so a reader that never drains it fails, not hangs. */
+	while (pending && !ioctl(fd, FIONREAD, &pending) &&
+	       ++tries < FIFO_TRIES)
 		usleep(1000);
+	if (pending)
+		_exit(2);
 	CHECK(write(fd, "0123456789", 10) == 10);
 	close(fd);
 }
 
-static void reads_a_file_that_arrives_in_two_chunks(void)
+static void fails_with_efbig_for_a_file_that_arrives_in_two_chunks(void)
 {
-	char path[300];
+	char path[PATH_BYTES];
 	char buf[8];
 	pid_t pid;
+	int hold;
 
 	scratch_path_under(root, path, sizeof(path), "chunks");
 	CHECK(!mkfifo(path, 0600));
+	/* Holding a read end open means the writer's open never blocks. */
+	hold = open(path, O_RDONLY | O_NONBLOCK);
+	CHECK(hold >= 0);
 	pid = start_child(writes_in_two_chunks, path, NULL);
 	CHECK(files_read(path, buf, sizeof(buf)) == -EFBIG);
 	CHECK(!wait_child(pid));
+	close(hold);
 }
 
 static void lists_names_that_fill_the_pool_exactly(void)
@@ -503,9 +531,10 @@ int main(int argc, char **argv)
 	removes_a_tree_without_following_its_links();
 	a_child_that_exits_with_1_removes_its_tree();
 	reports_a_file_it_cannot_remove();
-	a_descriptor_of_zero_is_a_valid_file();
+	reads_with_descriptor_zero();
+	probes_with_descriptor_zero();
 	fails_with_efbig_for_a_file_longer_than_the_buffer();
-	reads_a_file_that_arrives_in_two_chunks();
+	fails_with_efbig_for_a_file_that_arrives_in_two_chunks();
 	lists_names_that_fill_the_pool_exactly();
 	return check_status();
 }

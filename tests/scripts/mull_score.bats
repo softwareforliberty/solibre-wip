@@ -54,13 +54,14 @@ score() {
 }
 
 @test "79.9 fails, the score floored" {
+  # 399 of 499 is 79.96%, which rounding would print as 80.0.
   local specs=() i
-  for i in $(seq 1 163); do specs+=("${i}:1:a:Killed"); done
-  for i in $(seq 164 204); do specs+=("${i}:1:a:Survived"); done
+  for ((i = 1; i <= 399; i++)); do specs+=("${i}:1:a:Killed"); done
+  for ((i = 400; i <= 499; i++)); do specs+=("${i}:1:a:Survived"); done
   write_report "${specs[@]}"
   score
   [[ "${status}" -eq 1 ]]
-  [[ "${lines[0]}" == "core/test_x: 79.9% of 204 mutants (0 excluded)" ]]
+  [[ "${lines[0]}" == "core/test_x: 79.9% of 499 mutants (0 excluded)" ]]
 }
 
 @test "a survived mutant is a survivor" {

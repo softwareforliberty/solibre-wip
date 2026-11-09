@@ -663,10 +663,10 @@ static void expect_events_to_main_mount(char *log, size_t size)
 	add(log, size, "mount " DEVICES "/vda2 " VOLUMES " btrfs 0 -\n");
 }
 
-/* Covers: test-scaffolding R1, R2, R5 */
+/* Covers: test-scaffolding R1, R5 */
 static void runs_every_step_in_order_until_the_new_init_fails_to_run(void)
 {
-	char want[4096];
+	char want[sizeof(fake.events)];
 
 	fresh_run();
 	fake.efi = EFI_ENTRY;
@@ -711,10 +711,10 @@ static void runs_every_step_in_order_until_the_new_init_fails_to_run(void)
 	CHECK(!fake.events_full);
 }
 
-/* Covers: test-scaffolding R1, R2, R5 */
+/* Covers: test-scaffolding R2, R5 */
 static void stops_at_the_main_partition_when_it_does_not_mount(void)
 {
-	char want[4096];
+	char want[sizeof(fake.events)];
 
 	fresh_run();
 	fake.efi = EFI_ENTRY;

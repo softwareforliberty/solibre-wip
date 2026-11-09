@@ -25,7 +25,7 @@ write() {
   [[ "${status}" -eq 1 ]]
 }
 
-# Covers: test-scaffolding R17, R18, Q3
+# Covers: test-scaffolding Q3
 @test "the audit names a compiler only on MULL_CC's line" {
   run grep -nE 'gcc|clang' scripts/audit
   [[ "${status}" -eq 0 ]]
@@ -33,8 +33,8 @@ write() {
   [[ "${output}" == *MULL_CC=* ]]
 }
 
-# Covers: test-scaffolding R17, R18
-@test "the audit builds and lists the programs only through the Makefile" {
+# Covers: test-scaffolding Q3
+@test "the audit names both Makefile targets for the C test programs" {
   run grep -c -e '_c-test-programs' -e '_print-test-programs' scripts/audit
   [[ "${status}" -eq 0 ]]
   [[ "${output}" -ge 2 ]]
@@ -68,7 +68,7 @@ write() {
   [[ "${status}" -eq 1 ]]
 }
 
-# Covers: test-scaffolding R10, R12
+# Covers: test-scaffolding R12
 @test "a call with no rule prints the usage line and exits 2" {
   run scripts/check-lines.sh
   [[ "${status}" -eq 2 ]]
@@ -221,6 +221,18 @@ check_line() {
 # Covers: test-scaffolding R9, R12
 @test "r12 matches tab then mount -o loop a b" {
   check_line r12 "${tab}mount -o loop a b"
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: test-scaffolding R9, R12
+@test "r12 matches tab then docker run --cap-add SYS_ADMIN x" {
+  check_line r12 "${tab}docker run --cap-add SYS_ADMIN x"
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: test-scaffolding R9, R12
+@test "r12 matches tab then docker run --device /dev/loop0 x" {
+  check_line r12 "${tab}docker run --device /dev/loop0 x"
   [[ "${status}" -eq 1 ]]
 }
 
