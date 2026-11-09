@@ -1,13 +1,11 @@
 """Command line: python -m pathgen <input> <header> <fragment>."""
 
-from __future__ import annotations
-
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import kdl_input, render
-from .tree import PathgenError, build_entries
+from pathgen import kdl_input, render
+from pathgen.tree import PathgenError, build_entries
 
 _USAGE = "usage: pathgen <input> <header> <fragment>"
 

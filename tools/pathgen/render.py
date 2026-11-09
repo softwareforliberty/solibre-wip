@@ -1,10 +1,8 @@
 """Render path entries as a C header and a make fragment. Pure logic."""
 
-from __future__ import annotations
-
 from collections.abc import Sequence
 
-from .tree import PathEntry
+from pathgen.tree import PathEntry
 
 _COMMENT = "Generated from config/paths.kdl. Do not edit."
 

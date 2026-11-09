@@ -1,7 +1,5 @@
 """Validate the paths tree and turns it into path entries. Pure logic."""
 
-from __future__ import annotations
-
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -51,7 +49,7 @@ class RawNode:
     name: str
     args: tuple[object, ...] = ()
     props: Mapping[str, object] = field(default_factory=dict)
-    children: tuple[RawNode, ...] = ()
+    children: "tuple[RawNode, ...]" = ()
     annotated: bool = False
 
 

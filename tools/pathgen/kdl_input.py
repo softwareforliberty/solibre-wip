@@ -1,12 +1,10 @@
 """Edge: parse KDL v2 text into raw nodes. The only KDL library import."""
 
-from __future__ import annotations
-
 from collections.abc import Iterable
 
 import ckdl
 
-from .tree import PathgenError, RawNode
+from pathgen.tree import PathgenError, RawNode
 
 
 class KdlInputError(PathgenError):
