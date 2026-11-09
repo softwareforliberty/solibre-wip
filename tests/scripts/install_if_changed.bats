@@ -10,7 +10,7 @@ teardown() {
 }
 
 @test "installs the source when the destination is missing" {
-  run scripts/install-if-changed.sh "${work}/src" "${work}/dst"
+  run "${TEST_SHELL:-sh}" scripts/install-if-changed.sh "${work}/src" "${work}/dst"
 
   [[ "${status}" -eq 0 ]]
   [[ "$(cat "${work}/dst")" == content ]]
@@ -21,7 +21,7 @@ teardown() {
   touch -t 200001010000 "${work}/dst"
   touch "${work}/marker"
 
-  run scripts/install-if-changed.sh "${work}/src" "${work}/dst"
+  run "${TEST_SHELL:-sh}" scripts/install-if-changed.sh "${work}/src" "${work}/dst"
 
   [[ "${status}" -eq 0 ]]
   [[ "${work}/marker" -nt "${work}/dst" ]]
@@ -30,14 +30,15 @@ teardown() {
 @test "replaces a destination with different content" {
   printf 'old' >"${work}/dst"
 
-  run scripts/install-if-changed.sh "${work}/src" "${work}/dst"
+  run "${TEST_SHELL:-sh}" scripts/install-if-changed.sh "${work}/src" "${work}/dst"
 
   [[ "$(cat "${work}/dst")" == content ]]
 }
 
 @test "leaves no temporary file behind" {
-  run scripts/install-if-changed.sh "${work}/src" "${work}/dst"
+  run "${TEST_SHELL:-sh}" scripts/install-if-changed.sh "${work}/src" "${work}/dst"
 
+  [[ "${status}" -eq 0 ]]
   [[ ! -e "${work}/dst.tmp" ]]
 }
 
@@ -46,15 +47,17 @@ teardown() {
   # as the temporary file, so the final move fails.
   mkdir -p "${work}/dst/dst.tmp"
 
-  run scripts/install-if-changed.sh "${work}/src" "${work}/dst"
+  run "${TEST_SHELL:-sh}" scripts/install-if-changed.sh "${work}/src" "${work}/dst"
 
   [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"dst"* ]]
   [[ ! -e "${work}/dst.tmp" ]]
 }
 
 @test "fails when the source is missing" {
-  run scripts/install-if-changed.sh "${work}/absent" "${work}/dst"
+  run "${TEST_SHELL:-sh}" scripts/install-if-changed.sh "${work}/absent" "${work}/dst"
 
   [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"absent"* ]]
   [[ ! -e "${work}/dst" ]]
 }
