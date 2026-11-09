@@ -5,6 +5,7 @@
 #ifndef SYS_CONSOLE_H
 #define SYS_CONSOLE_H
 
+#include <stdarg.h>
 #include <stddef.h>
 
 #define CONSOLE_MAX 8 // more consoles than any machine has active
@@ -44,5 +45,15 @@ void console_open_active(struct console *con);
  */
 void console_say(const struct console *con, const char *fmt, ...)
 	__attribute__((format(printf, 2, 3)));
+
+/**
+ * console_vsay() - console_say() with a label before the text.
+ * @con: The consoles.
+ * @label: Put between "init: " and the text, such as "error: ".
+ * @fmt: printf format of the text.
+ * @args: The arguments of @fmt.
+ */
+void console_vsay(const struct console *con, const char *label, const char *fmt,
+		  va_list args) __attribute__((format(printf, 3, 0)));
 
 #endif /* SYS_CONSOLE_H */

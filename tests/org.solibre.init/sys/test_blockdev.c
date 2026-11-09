@@ -104,18 +104,24 @@ static bool has_part(const struct part *v, size_t n, const char *name,
 	return false;
 }
 
+static void scan_succeeds(const char *dir, struct part *v, size_t *n)
+{
+	char failed[FAILED_BYTES];
+
+	CHECK(!blockdev_scan_dir(dir, v, CAP, n, failed, sizeof(failed)));
+}
+
 static void finds_the_named_partitions(void)
 {
 	struct part v[CAP];
 	size_t n = 99;
-	char failed[FAILED_BYTES];
 	char dir[PATH_BYTES];
 
 	make_folder("finds", dir, sizeof(dir));
 	make_device(dir, "vda1", "DEVNAME=vda1\nPARTNAME=main\n");
 	make_device(dir, "vda2", "DEVNAME=vda2\nPARTNAME=boot\n");
 
-	CHECK(!blockdev_scan_dir(dir, v, CAP, &n, failed, sizeof(failed)));
+	scan_succeeds(dir, v, &n);
 	CHECK(n == 2);
 	CHECK(has_part(v, n, "main", "vda1"));
 	CHECK(has_part(v, n, "boot", "vda2"));
@@ -125,14 +131,13 @@ static void skips_a_device_without_a_partition_name(void)
 {
 	struct part v[CAP];
 	size_t n = 99;
-	char failed[FAILED_BYTES];
 	char dir[PATH_BYTES];
 
 	make_folder("no_name", dir, sizeof(dir));
 	make_device(dir, "vda1", "DEVNAME=vda1\nPARTNAME=main\n");
 	make_device(dir, "vda", "DEVNAME=vda\n");
 
-	CHECK(!blockdev_scan_dir(dir, v, CAP, &n, failed, sizeof(failed)));
+	scan_succeeds(dir, v, &n);
 	CHECK(n == 1);
 	CHECK(has_part(v, n, "main", "vda1"));
 }
@@ -141,14 +146,13 @@ static void skips_a_device_without_a_uevent_file(void)
 {
 	struct part v[CAP];
 	size_t n = 99;
-	char failed[FAILED_BYTES];
 	char dir[PATH_BYTES];
 
 	make_folder("no_uevent", dir, sizeof(dir));
 	make_device(dir, "vda1", "DEVNAME=vda1\nPARTNAME=main\n");
 	make_device(dir, "loop0", NULL);
 
-	CHECK(!blockdev_scan_dir(dir, v, CAP, &n, failed, sizeof(failed)));
+	scan_succeeds(dir, v, &n);
 	CHECK(n == 1);
 	CHECK(has_part(v, n, "main", "vda1"));
 }
@@ -157,7 +161,6 @@ static void skips_a_device_whose_path_does_not_fit(void)
 {
 	struct part v[CAP];
 	size_t n = 99;
-	char failed[FAILED_BYTES];
 	char dir[PATH_BYTES];
 	char long_name[LONG_NAME_BYTES];
 
@@ -167,7 +170,7 @@ static void skips_a_device_whose_path_does_not_fit(void)
 	long_name[sizeof(long_name) - 1] = '\0';
 	make_device(dir, long_name, "DEVNAME=l\nPARTNAME=long\n");
 
-	CHECK(!blockdev_scan_dir(dir, v, CAP, &n, failed, sizeof(failed)));
+	scan_succeeds(dir, v, &n);
 	CHECK(n == 1);
 	CHECK(has_part(v, n, "main", "vda1"));
 }

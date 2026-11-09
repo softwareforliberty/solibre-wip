@@ -55,21 +55,28 @@ void console_open_active(struct console *con)
 		con->count = opened;
 }
 
-void console_say(const struct console *con, const char *fmt, ...)
+void console_vsay(const struct console *con, const char *label, const char *fmt,
+		  va_list args)
 {
 	char text[TEXT_BYTES];
 	char line[PREFIX_BYTES + TEXT_BYTES];
-	va_list args;
 
-	va_start(args, fmt);
 	/* The callers' formats are literals, checked by the attribute. */
 	vsnprintf(text, sizeof(text), fmt, args); // Flawfinder: ignore
-	va_end(args);
-	int len = snprintf(line, sizeof(line), "init: %s\n", text);
+	int len = snprintf(line, sizeof(line), "init: %s%s\n", label, text);
 	if (len < 0)
 		return;
 	for (size_t i = 0; i < con->count; i++) {
 		if (write(con->fds[i], line, (size_t)len) < 0)
 			continue; // another console may still work
 	}
+}
+
+void console_say(const struct console *con, const char *fmt, ...)
+{
+	va_list args;
+
+	va_start(args, fmt);
+	console_vsay(con, "", fmt, args);
+	va_end(args);
 }

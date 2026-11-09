@@ -1,12 +1,9 @@
 #include <errno.h>
 #include <stdarg.h>
-#include <stdio.h>
 #include <sys/reboot.h>
 #include <unistd.h>
 
 #include "pid1.h"
-
-#define MESSAGE_BYTES 400
 
 void pid1_finish(const struct pid1 *p)
 {
@@ -20,14 +17,11 @@ void pid1_finish(const struct pid1 *p)
 
 void pid1_fail(const struct pid1 *p, const char *fmt, ...)
 {
-	char text[MESSAGE_BYTES];
 	va_list args;
 
 	va_start(args, fmt);
-	/* The callers' formats are literals, checked by the attribute. */
-	vsnprintf(text, sizeof(text), fmt, args); // Flawfinder: ignore
+	console_vsay(&p->con, "error: ", fmt, args);
 	va_end(args);
-	console_say(&p->con, "error: %s", text);
 	pid1_finish(p);
 }
 
