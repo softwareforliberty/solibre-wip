@@ -37,8 +37,7 @@ static const char *word_value(const char *p, size_t len)
 	return p + key_len;
 }
 
-enum cmdline_result cmdline_edition(const char *cmdline, char *id,
-				    size_t size)
+enum cmdline_result cmdline_edition(const char *cmdline, char *id, size_t size)
 {
 	const char *value = NULL;
 	size_t value_len = 0;

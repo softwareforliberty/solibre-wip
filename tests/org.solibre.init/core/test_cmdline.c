@@ -2,7 +2,8 @@
 #include "../check.h"
 #include "../../../src/org.solibre.init/core/cmdline.h"
 
-#define MAX_ID "abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz01"
+#define MAX_ID \
+	"abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz01"
 
 static void takes_the_last_edition_word(void)
 {

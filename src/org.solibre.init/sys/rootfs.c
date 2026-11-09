@@ -86,8 +86,8 @@ static int fail_at(struct walk *w, const char *path, int err)
 static size_t append(struct walk *w, size_t len, const char *name)
 {
 	const char separator[2] = { len > 1 ? '/' : '\0', '\0' };
-	int n = snprintf(w->path + len, sizeof(w->path) - len, "%s%s", separator,
-			 name);
+	int n = snprintf(w->path + len, sizeof(w->path) - len, "%s%s",
+			 separator, name);
 
 	if (n < 0 || (size_t)n >= sizeof(w->path) - len) {
 		w->path[len] = '\0';
@@ -142,7 +142,8 @@ static int visit(struct walk *w, const char *name)
 		w->path[top->path_len] = '\0';
 		return 0;
 	}
-	fd = openat(parent, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+	fd = openat(parent, name,
+		    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
 	if (fd < 0)
 		return fail_at(w, w->path, -errno);
 	err = push(w, fd, len);
@@ -191,7 +192,8 @@ int rootfs_delete_below(const char *dir, char *failed, size_t size)
 
 		if (!entry)
 			err = pop(&w);
-		else if (strcmp(entry->d_name, ".") && strcmp(entry->d_name, ".."))
+		else if (strcmp(entry->d_name, ".") &&
+			 strcmp(entry->d_name, ".."))
 			err = visit(&w, entry->d_name);
 	}
 	while (w.depth > 0)

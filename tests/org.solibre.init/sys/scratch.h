@@ -9,7 +9,7 @@
 
 /* Builds root/name in path. */
 static inline void scratch_path_under(const char *root, char *path, size_t size,
-				    const char *name)
+				      const char *name)
 {
 	snprintf(path, size, "%s/%s", root, name);
 }

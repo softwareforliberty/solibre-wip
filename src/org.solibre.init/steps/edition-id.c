@@ -7,7 +7,8 @@
 #include "../sys/files.h"
 #include "edition-id.h"
 
-#define CMDLINE_NAME "cmdline" // under the processes mount, as the kernel names it
+#define CMDLINE_NAME \
+	"cmdline"	   // under the processes mount, as the kernel names it
 #define CMDLINE_BYTES 4096 // the kernel's command line limit
 #define PATH_BYTES 256
 

@@ -253,7 +253,8 @@ static void rootfs_mount_fails_with_a_negative_errno(void)
 {
 	char missing[300];
 
-	scratch_path_under(root, missing, sizeof(missing), "no-such-mount-point");
+	scratch_path_under(root, missing, sizeof(missing),
+			   "no-such-mount-point");
 	CHECK(rootfs_mount("none", missing, "tmpfs", 0, NULL) < 0);
 }
 
@@ -261,7 +262,8 @@ static void rootfs_move_mount_fails_with_a_negative_errno(void)
 {
 	char missing[300];
 
-	scratch_path_under(root, missing, sizeof(missing), "no-such-mount-point");
+	scratch_path_under(root, missing, sizeof(missing),
+			   "no-such-mount-point");
 	CHECK(rootfs_move_mount(missing, missing) < 0);
 }
 
@@ -269,7 +271,8 @@ static void rootfs_switch_to_fails_with_enoent_for_a_missing_folder(void)
 {
 	char missing[300];
 
-	scratch_path_under(root, missing, sizeof(missing), "no-such-mount-point");
+	scratch_path_under(root, missing, sizeof(missing),
+			   "no-such-mount-point");
 	CHECK(rootfs_switch_to(missing) == -ENOENT);
 }
 

@@ -44,8 +44,8 @@ enum part_result partitions_find(const struct part *v, size_t n,
  *
  * Return: 0, or -ENAMETOOLONG when the list and its NUL don't fit.
  */
-int partitions_list(const struct part *v, size_t n, const char *name,
-		    char *out, size_t size);
+int partitions_list(const struct part *v, size_t n, const char *name, char *out,
+		    size_t size);
 
 /**
  * partitions_parse_uevent() - Read a block device's uevent file.

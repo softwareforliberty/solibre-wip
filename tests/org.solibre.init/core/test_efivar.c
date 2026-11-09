@@ -67,8 +67,7 @@ static void rejects_a_high_surrogate_without_a_low_one(void)
 
 	CHECK(efivar_utf8(followed, sizeof(followed), out, sizeof(out)) ==
 	      -EILSEQ);
-	CHECK(efivar_utf8(at_end, sizeof(at_end), out, sizeof(out)) ==
-	      -EILSEQ);
+	CHECK(efivar_utf8(at_end, sizeof(at_end), out, sizeof(out)) == -EILSEQ);
 }
 
 static void rejects_a_high_surrogate_followed_by_a_non_low_unit(void)

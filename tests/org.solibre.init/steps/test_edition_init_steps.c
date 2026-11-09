@@ -29,17 +29,24 @@ static void fresh(void)
 	fake_reset();
 	memset(&session, 0, sizeof(session));
 	snprintf(session.edition, sizeof(session.edition), "dev");
-	fake.files[0] = (struct fake_file){ CMDLINE_FILE,
-		"console=ttyS0 solibre.edition=dev\n", 0, { NULL } };
-	fake.files[1] = (struct fake_file){ MOUNTS_FILE,
+	fake.files[0] = (struct fake_file){
+		CMDLINE_FILE, "console=ttyS0 solibre.edition=dev\n", 0, { NULL }
+	};
+	fake.files[1] = (struct fake_file){
+		MOUNTS_FILE,
 		"vda2 / btrfs rw,relatime 0 0\n"
 		"/dev/loop0 /system/current erofs ro,relatime 0 0\n",
-		0, { NULL } };
-	fake.files[2] = (struct fake_file){ ROOT, NULL, 0,
-		{ ".", "..", "virtual", "library", "applications" } };
+		0,
+		{ NULL }
+	};
+	fake.files[2] = (struct fake_file){ ROOT,
+					    NULL,
+					    0,
+					    { ".", "..", "virtual", "library",
+					      "applications" } };
 	fake.files[3] = (struct fake_file){ LIBRARY, NULL, 0, { "logs" } };
-	fake.files[4] = (struct fake_file){ RUNTIME, NULL, 0,
-		{ "users", "machine" } };
+	fake.files[4] =
+		(struct fake_file){ RUNTIME, NULL, 0, { "users", "machine" } };
 }
 
 static bool passes(void (*step)(struct session *))
@@ -77,10 +84,9 @@ static void lists_the_three_folders_in_order_with_names_sorted(void)
 	fresh();
 
 	CHECK(passes(session_list_folders));
-	CHECK_STR(fake.said,
-		  ROOT " contains: applications library virtual\n"
-		  LIBRARY " contains: logs\n"
-		  RUNTIME " contains: machine users\n");
+	CHECK_STR(fake.said, ROOT
+		  " contains: applications library virtual\n" LIBRARY
+		  " contains: logs\n" RUNTIME " contains: machine users\n");
 }
 
 static void fails_when_a_folder_cannot_be_read(void)

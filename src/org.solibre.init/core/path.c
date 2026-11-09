@@ -10,8 +10,8 @@ static bool is_root(const char *path)
 }
 
 /* Writes the three strings back to back, or fails when they don't fit. */
-static int format_checked(char *dst, size_t size, const char *a,
-			  const char *b, const char *c)
+static int format_checked(char *dst, size_t size, const char *a, const char *b,
+			  const char *c)
 {
 	int n = snprintf(dst, size, "%s%s%s", a, b, c);
 

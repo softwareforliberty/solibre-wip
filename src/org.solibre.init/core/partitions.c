@@ -25,8 +25,8 @@ enum part_result partitions_find(const struct part *v, size_t n,
 	return PART_FOUND;
 }
 
-int partitions_list(const struct part *v, size_t n, const char *name,
-		    char *out, size_t size)
+int partitions_list(const struct part *v, size_t n, const char *name, char *out,
+		    size_t size)
 {
 	size_t pos = 0;
 
@@ -49,8 +49,7 @@ int partitions_list(const struct part *v, size_t n, const char *name,
 }
 
 /* Copies the value of the line that starts with key into dst. */
-static int take_line(const char *text, const char *key, char *dst,
-		     size_t size)
+static int take_line(const char *text, const char *key, char *dst, size_t size)
 {
 	size_t key_len = strlen(key);
 	const char *line = text;

@@ -11,7 +11,8 @@
 #include "rootfs.h"
 
 #define EFI_NAME "firmware/efi" // present when the machine booted by UEFI
-#define LOADER_VARIABLE "LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+#define LOADER_VARIABLE \
+	"LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
 #define PATH_BYTES 192
 #define RAW_BYTES 512 // a variable's header and an entry name
 #define EFIVARFS_FLAGS (MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC)

@@ -10,24 +10,24 @@
 
 static int check_failures;
 
-#define CHECK(cond)                                                    \
-	do {                                                           \
-		if (!(cond)) {                                         \
-			printf("%s:%d: check failed: %s\n", __FILE__,  \
-			       __LINE__, #cond);                       \
-			check_failures++;                              \
-		}                                                      \
+#define CHECK(cond)                                                   \
+	do {                                                          \
+		if (!(cond)) {                                        \
+			printf("%s:%d: check failed: %s\n", __FILE__, \
+			       __LINE__, #cond);                      \
+			check_failures++;                             \
+		}                                                     \
 	} while (0)
 
-#define CHECK_STR(actual, expected)                                    \
-	do {                                                           \
-		const char *actual_ = (actual);                        \
-		const char *expected_ = (expected);                    \
-		if (strcmp(actual_, expected_) != 0) {                 \
-			printf("%s:%d: got '%s', wanted '%s'\n",       \
-			       __FILE__, __LINE__, actual_, expected_);\
-			check_failures++;                              \
-		}                                                      \
+#define CHECK_STR(actual, expected)                                        \
+	do {                                                               \
+		const char *actual_ = (actual);                            \
+		const char *expected_ = (expected);                        \
+		if (strcmp(actual_, expected_) != 0) {                     \
+			printf("%s:%d: got '%s', wanted '%s'\n", __FILE__, \
+			       __LINE__, actual_, expected_);              \
+			check_failures++;                                  \
+		}                                                          \
 	} while (0)
 
 static inline int check_status(void)

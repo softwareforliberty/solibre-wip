@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# Run every pre-commit check: formatting, lint and static analysis for the
-# shell scripts, the C sources, the Python generator, the Makefile, the
-# Dockerfile and the YAML and TOML tool configs, then the architecture's
-# boundary rules and the tests.
+# Run every pre-commit check: formatting (C by clang-format, to .clang-format),
+# lint and static analysis for the shell scripts, the C sources, the Python
+# generator, the Makefile, the Dockerfile and the YAML and TOML tool configs,
+# then the architecture's boundary rules and the tests.
 #
 # The tools run inside the build image, which this script rebuilds first (a
 # no-op when the cache is warm) so they match the Dockerfile being committed.
@@ -149,12 +149,14 @@ forbid_recipe_lines() {
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
 
-  local all_files dockerfiles shell_files c_files yaml_files bats_files
+  local all_files dockerfiles shell_files c_files c_format_files yaml_files
+  local bats_files
   local py_files toml_files core_files make_files
   mapfile -t all_files < <(files)
   mapfile -t dockerfiles < <(files '*Dockerfile')
   mapfile -t shell_files < <(dev shfmt -f "${all_files[@]}")
   mapfile -t c_files < <(files '*.c')
+  mapfile -t c_format_files < <(files '*.c' '*.h')
   mapfile -t yaml_files < <(files '*.yaml' '*.yml')
   mapfile -t bats_files < <(files '*.bats' ':!tests/build/*')
   mapfile -t py_files < <(files '*.py')
@@ -172,6 +174,8 @@ main() {
   check 'shell lint' dev shellcheck "${shell_files[@]}"
   check 'make lint' dev checkmake Makefile
   check 'make warnings' make_warnings
+  check 'c format' dev clang-format --dry-run --Werror \
+    "${c_format_files[@]}"
   check 'c compile' c_compile "${c_files[@]}"
   check 'c static analysis' c_static_analysis "${c_files[@]}"
   check 'c risky functions' dev flawfinder --minlevel=3 --error-level=3 \

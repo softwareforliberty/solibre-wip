@@ -48,10 +48,12 @@ static const struct mount_spec KERNEL_MOUNTS[] = {
 	  NO_EXEC_SUID_DEV, NULL },
 };
 
-static const struct mount_spec RUNTIME_MOUNT = {
-	"tmpfs", "tmpfs", SOLIBRE_PATH_VIRTUAL_RUNTIME, "tmpfs",
-	MS_NOSUID | MS_NODEV, "mode=0755"
-};
+static const struct mount_spec RUNTIME_MOUNT = { "tmpfs",
+						 "tmpfs",
+						 SOLIBRE_PATH_VIRTUAL_RUNTIME,
+						 "tmpfs",
+						 MS_NOSUID | MS_NODEV,
+						 "mode=0755" };
 
 /* A path as it is while the main partition is staged. */
 static void staged(const struct boot *b, char *dst, size_t size,
@@ -63,9 +65,10 @@ static void staged(const struct boot *b, char *dst, size_t size,
 
 /* Writes the after-switch path of something per edition: format is a
  * paths.h format with one %s, kept literal so the compiler checks it. */
-#define EDITION_PATH(b, path, format) \
-	check_fits((b), snprintf((path), sizeof(path), (format), /* Flawfinder: ignore */ \
-				 (b)->edition), sizeof(path))
+#define EDITION_PATH(b, path, format)                                        \
+	check_fits((b), /* Flawfinder: ignore */                             \
+		   snprintf((path), sizeof((path)), (format), (b)->edition), \
+		   sizeof((path)))
 
 static void check_fits(const struct boot *b, int written, size_t size)
 {
@@ -155,8 +158,8 @@ static size_t scan_partitions(const struct boot *b, struct part *v)
 }
 
 /* Copies the device of the partition called name, or fails the boot. */
-static void find_partition(const struct boot *b, const struct part *v,
-			   size_t n, const char *name, char *dev)
+static void find_partition(const struct boot *b, const struct part *v, size_t n,
+			   const char *name, char *dev)
 {
 	char devices[PARTITIONS_LIST_BYTES];
 	size_t index = 0;
@@ -183,7 +186,8 @@ void boot_partitions(struct boot *b)
 
 	for (unsigned int waited = 0;
 	     partitions_find(v, n, SOLIBRE_MAIN_PARTNAME, &index) ==
-		     PART_MISSING && waited < PARTITIONS_WAIT_MS;
+		     PART_MISSING &&
+	     waited < PARTITIONS_WAIT_MS;
 	     waited += PARTITIONS_POLL_MS) {
 		pid1_sleep_ms(PARTITIONS_POLL_MS);
 		n = scan_partitions(b, v);
@@ -196,8 +200,8 @@ void boot_partitions(struct boot *b)
 void boot_mount_main(struct boot *b)
 {
 	char device[PATH_BYTES];
-	struct mount_spec m = { device, b->main_dev, SOLIBRE_PATH_ROOT,
-				"btrfs", 0, NULL };
+	struct mount_spec m = { device,	 b->main_dev, SOLIBRE_PATH_ROOT,
+				"btrfs", 0,	      NULL };
 
 	device_path(b, device, sizeof(device), b->main_dev);
 	mount_at(b, &m, b->staging);
@@ -207,8 +211,12 @@ void boot_mount_edition(struct boot *b)
 {
 	char shown[PATH_BYTES];
 	char image[PATH_BYTES];
-	struct mount_spec m = { image, shown, SOLIBRE_PATH_SYSTEM_CURRENT,
-				"erofs", MS_RDONLY | MS_NODEV, NULL };
+	struct mount_spec m = { image,
+				shown,
+				SOLIBRE_PATH_SYSTEM_CURRENT,
+				"erofs",
+				MS_RDONLY | MS_NODEV,
+				NULL };
 
 	EDITION_PATH(b, shown, SOLIBRE_PATH_SYSTEM_EDITIONS_EDITION_ID_IMG_FMT);
 	staged(b, image, sizeof(image), shown);
@@ -227,8 +235,11 @@ void boot_mount_edition(struct boot *b)
 void boot_mount_boot(struct boot *b)
 {
 	char device[PATH_BYTES];
-	struct mount_spec m = { device, b->boot_dev, SOLIBRE_PATH_SYSTEM_BOOT,
-				"vfat", MS_RDONLY | NO_EXEC_SUID_DEV,
+	struct mount_spec m = { device,
+				b->boot_dev,
+				SOLIBRE_PATH_SYSTEM_BOOT,
+				"vfat",
+				MS_RDONLY | NO_EXEC_SUID_DEV,
 				"fmask=0077,dmask=0077" };
 
 	device_path(b, device, sizeof(device), b->boot_dev);
@@ -259,11 +270,14 @@ void boot_make_library_folders(struct boot *b)
 	char path[PATH_BYTES];
 
 	make_staged_folder(b, SOLIBRE_PATH_LIBRARY_SETTINGS_MACHINE);
-	EDITION_PATH(b, path, SOLIBRE_PATH_LIBRARY_SETTINGS_EDITIONS_EDITION_ID_FMT);
+	EDITION_PATH(b, path,
+		     SOLIBRE_PATH_LIBRARY_SETTINGS_EDITIONS_EDITION_ID_FMT);
 	make_staged_folder(b, path);
-	EDITION_PATH(b, path, SOLIBRE_PATH_LIBRARY_STATE_EDITIONS_EDITION_ID_FMT);
+	EDITION_PATH(b, path,
+		     SOLIBRE_PATH_LIBRARY_STATE_EDITIONS_EDITION_ID_FMT);
 	make_staged_folder(b, path);
-	EDITION_PATH(b, path, SOLIBRE_PATH_LIBRARY_CACHES_EDITIONS_EDITION_ID_FMT);
+	EDITION_PATH(b, path,
+		     SOLIBRE_PATH_LIBRARY_CACHES_EDITIONS_EDITION_ID_FMT);
 	make_staged_folder(b, path);
 	make_staged_folder(b, SOLIBRE_PATH_LIBRARY_LOGS);
 }
@@ -329,8 +343,7 @@ void boot_switch_root(struct boot *b)
 			  strerror(-err));
 	err = rootfs_switch_to(b->staging);
 	if (err)
-		pid1_fail(&b->pid1,
-			  "cannot switch to the main partition: %s",
+		pid1_fail(&b->pid1, "cannot switch to the main partition: %s",
 			  strerror(-err));
 	err = pid1_exec(program, b->argv);
 	pid1_fail(&b->pid1, "cannot run %s: %s", program, strerror(-err));

@@ -133,11 +133,8 @@ void session_finish(struct session *s)
 typedef void (*session_step)(struct session *);
 
 static const session_step STEPS[] = {
-	session_read_edition,
-	session_list_folders,
-	session_list_mounts,
-	session_probe_write,
-	session_banner,
+	session_read_edition, session_list_folders, session_list_mounts,
+	session_probe_write,  session_banner,
 };
 
 void session_run(struct session *s)

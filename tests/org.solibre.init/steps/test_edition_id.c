@@ -22,7 +22,8 @@ static void with_cmdline(const char *content)
 {
 	fake_reset();
 	memset(id, 0, sizeof(id));
-	fake.files[0] = (struct fake_file){ CMDLINE_FILE, content, 0, { NULL } };
+	fake.files[0] =
+		(struct fake_file){ CMDLINE_FILE, content, 0, { NULL } };
 }
 
 static void reads_the_last_edition_word(void)

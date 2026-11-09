@@ -43,8 +43,7 @@ static void fresh(void)
 		CMDLINE_FILE, "console=ttyS0 solibre.edition=dev\n", 0, { NULL }
 	};
 	fake.files[1] = (struct fake_file){
-		SOLIBRE_PATH_VOLUMES "/system/editions/dev.img", "", 0,
-		{ NULL }
+		SOLIBRE_PATH_VOLUMES "/system/editions/dev.img", "", 0, { NULL }
 	};
 }
 
@@ -75,8 +74,8 @@ static void mounts_the_kernel_filesystems_then_opens_the_consoles(void)
 
 	fresh();
 	CHECK(passes(boot_mount_kernel_filesystems));
-	mount_line(want, sizeof(want), "devtmpfs",
-		   SOLIBRE_PATH_VIRTUAL_DEVICES, MS_NOSUID | MS_NOEXEC);
+	mount_line(want, sizeof(want), "devtmpfs", SOLIBRE_PATH_VIRTUAL_DEVICES,
+		   MS_NOSUID | MS_NOEXEC);
 	used = strlen(want);
 	mount_line(want + used, sizeof(want) - used, "proc",
 		   SOLIBRE_PATH_VIRTUAL_PROCESSES, NO_EXEC_SUID_DEV);
@@ -95,9 +94,9 @@ static void fails_when_devtmpfs_does_not_mount(void)
 	fake.mount_err = -EBUSY;
 
 	CHECK(fails(boot_mount_kernel_filesystems));
-	CHECK_STR(fake.message, "cannot mount devtmpfs at "
-				SOLIBRE_PATH_VIRTUAL_DEVICES
-				": Device or resource busy");
+	CHECK_STR(fake.message,
+		  "cannot mount devtmpfs at " SOLIBRE_PATH_VIRTUAL_DEVICES
+		  ": Device or resource busy");
 }
 
 static void fails_when_proc_does_not_mount(void)
@@ -107,9 +106,9 @@ static void fails_when_proc_does_not_mount(void)
 	fake.mount_err = -ENODEV;
 
 	CHECK(fails(boot_mount_kernel_filesystems));
-	CHECK_STR(fake.message, "cannot mount proc at "
-				SOLIBRE_PATH_VIRTUAL_PROCESSES
-				": No such device");
+	CHECK_STR(fake.message,
+		  "cannot mount proc at " SOLIBRE_PATH_VIRTUAL_PROCESSES
+		  ": No such device");
 }
 
 static void fails_when_sysfs_does_not_mount(void)
@@ -119,9 +118,9 @@ static void fails_when_sysfs_does_not_mount(void)
 	fake.mount_err = -EPERM;
 
 	CHECK(fails(boot_mount_kernel_filesystems));
-	CHECK_STR(fake.message, "cannot mount sysfs at "
-				SOLIBRE_PATH_VIRTUAL_KERNEL
-				": Operation not permitted");
+	CHECK_STR(fake.message,
+		  "cannot mount sysfs at " SOLIBRE_PATH_VIRTUAL_KERNEL
+		  ": Operation not permitted");
 	CHECK(strstr(fake.calls, "open-consoles") == NULL);
 }
 
@@ -195,8 +194,8 @@ static void fails_when_efivarfs_does_not_unmount(void)
 	fake.efi_err = -EBUSY;
 
 	CHECK(fails(boot_report_loader_entry));
-	CHECK_STR(fake.message, "cannot unmount " EFIVARS_DIR
-				": Device or resource busy");
+	CHECK_STR(fake.message,
+		  "cannot unmount " EFIVARS_DIR ": Device or resource busy");
 }
 
 static void fails_when_the_efivarfs_path_is_too_long(void)
@@ -350,12 +349,13 @@ static void mounts_the_edition_image_read_only_and_says_so(void)
 	fresh();
 	CHECK(passes(boot_mount_edition));
 	snprintf(want, sizeof(want),
-		 "mount " VOLUMES "/system/editions/dev.img "
-		 VOLUMES "/system/current erofs %#lx -\n",
+		 "mount " VOLUMES "/system/editions/dev.img " VOLUMES
+		 "/system/current erofs %#lx -\n",
 		 (unsigned long)(MS_RDONLY | MS_NODEV));
 	CHECK_STR(fake.calls, want);
-	CHECK_STR(fake.said,
-		  "mounted edition dev (erofs, read-only) at /system/current\n");
+	CHECK_STR(
+		fake.said,
+		"mounted edition dev (erofs, read-only) at /system/current\n");
 }
 
 static void fails_when_the_edition_image_is_missing(void)
@@ -442,9 +442,12 @@ static void makes_the_library_folders_on_the_main_partition(void)
 	CHECK(passes(boot_make_library_folders));
 	CHECK_STR(fake.calls,
 		  "mkdir " VOLUMES "/library/settings/machine " FOLDER_MODE "\n"
-		  "mkdir " VOLUMES "/library/settings/editions/dev " FOLDER_MODE "\n"
-		  "mkdir " VOLUMES "/library/state/editions/dev " FOLDER_MODE "\n"
-		  "mkdir " VOLUMES "/library/caches/editions/dev " FOLDER_MODE "\n"
+		  "mkdir " VOLUMES "/library/settings/editions/dev " FOLDER_MODE
+		  "\n"
+		  "mkdir " VOLUMES "/library/state/editions/dev " FOLDER_MODE
+		  "\n"
+		  "mkdir " VOLUMES "/library/caches/editions/dev " FOLDER_MODE
+		  "\n"
 		  "mkdir " VOLUMES "/library/logs " FOLDER_MODE "\n");
 }
 
@@ -515,8 +518,9 @@ static void fails_when_a_runtime_folder_cannot_be_made(void)
 				"No space left on device");
 }
 
-#define INIT_PROGRAM SOLIBRE_PATH_SYSTEM_CURRENT "/commands/" \
-	SOLIBRE_INIT_BUNDLE "/" SOLIBRE_INIT_COMMAND
+#define INIT_PROGRAM                                                 \
+	SOLIBRE_PATH_SYSTEM_CURRENT "/commands/" SOLIBRE_INIT_BUNDLE \
+				    "/" SOLIBRE_INIT_COMMAND
 
 static void switches_in_order_and_passes_the_arguments_to_the_new_init(void)
 {
@@ -541,8 +545,8 @@ static void fails_when_the_new_init_cannot_run(void)
 	fake.exec_err = -ENOENT;
 
 	CHECK(fails(boot_switch_root));
-	CHECK_STR(fake.message, "cannot run " INIT_PROGRAM
-				": No such file or directory");
+	CHECK_STR(fake.message,
+		  "cannot run " INIT_PROGRAM ": No such file or directory");
 }
 
 static void fails_when_a_virtual_mount_cannot_move(void)
@@ -574,8 +578,9 @@ static void fails_when_the_switch_fails(void)
 	fake.switch_err = -EPERM;
 
 	CHECK(fails(boot_switch_root));
-	CHECK_STR(fake.message,
-		  "cannot switch to the main partition: Operation not permitted");
+	CHECK_STR(
+		fake.message,
+		"cannot switch to the main partition: Operation not permitted");
 	CHECK(strstr(fake.calls, "exec") == NULL);
 }
 

@@ -42,7 +42,8 @@ static const struct fake_file *file_at(const char *path)
 }
 
 /* Appends a line to fake.calls. */
-static void record(const char *fmt, ...) __attribute__((format(__printf__, 1, 2)));
+static void record(const char *fmt, ...)
+	__attribute__((format(__printf__, 1, 2)));
 
 static void record(const char *fmt, ...)
 {
@@ -50,7 +51,8 @@ static void record(const char *fmt, ...)
 	va_list args;
 
 	va_start(args, fmt);
-	vsnprintf(fake.calls + used, sizeof(fake.calls) - used, fmt, args); // Flawfinder: ignore
+	/* Flawfinder: ignore */
+	vsnprintf(fake.calls + used, sizeof(fake.calls) - used, fmt, args);
 	va_end(args);
 	strncat(fake.calls, "\n", sizeof(fake.calls) - strlen(fake.calls) - 1);
 }
@@ -68,7 +70,8 @@ void console_say(const struct console *con, const char *fmt, ...)
 
 	(void)con;
 	va_start(args, fmt);
-	vsnprintf(fake.said + used, sizeof(fake.said) - used, fmt, args); // Flawfinder: ignore
+	/* Flawfinder: ignore */
+	vsnprintf(fake.said + used, sizeof(fake.said) - used, fmt, args);
 	va_end(args);
 	strncat(fake.said, "\n", sizeof(fake.said) - strlen(fake.said) - 1);
 }
@@ -79,7 +82,8 @@ void pid1_fail(const struct pid1 *p, const char *fmt, ...)
 
 	(void)p;
 	va_start(args, fmt);
-	vsnprintf(fake.message, sizeof(fake.message), fmt, args); // Flawfinder: ignore
+	/* Flawfinder: ignore */
+	vsnprintf(fake.message, sizeof(fake.message), fmt, args);
 	va_end(args);
 	longjmp(fake.failed, 1);
 }
@@ -172,7 +176,8 @@ int rootfs_move_mount(const char *from, const char *to)
 int rootfs_delete_initramfs(char *failed, size_t size)
 {
 	record("delete");
-	snprintf(failed, size, "%s", fake.delete_failed ? fake.delete_failed : "");
+	snprintf(failed, size, "%s",
+		 fake.delete_failed ? fake.delete_failed : "");
 	return fake.delete_err;
 }
 

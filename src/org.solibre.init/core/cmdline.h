@@ -26,8 +26,7 @@ enum cmdline_result {
  * Return: CMDLINE_OK, CMDLINE_NO_EDITION when no word has the key, or
  * CMDLINE_INVALID when the value breaks the edition id rule.
  */
-enum cmdline_result cmdline_edition(const char *cmdline, char *id,
-				    size_t size);
+enum cmdline_result cmdline_edition(const char *cmdline, char *id, size_t size);
 
 /**
  * cmdline_edition_id_valid() - Check an edition id.

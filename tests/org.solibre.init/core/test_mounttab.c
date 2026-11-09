@@ -56,7 +56,7 @@ static void keeps_every_kind_of_broken_escape_as_written(void)
 {
 	/* Each string breaks the escape at a different character. */
 	const char *points[] = { "/a\\x12", "/a\\1x2", "/a\\12x", "/a\\/12",
-				 "/a\\812", "/a\\0", "/a\\" };
+				 "/a\\812", "/a\\0",   "/a\\" };
 
 	for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); i++) {
 		char line[64];

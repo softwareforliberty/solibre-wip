@@ -19,14 +19,16 @@ static size_t encode_utf8(uint32_t cp, unsigned char *bytes)
 	}
 	if (cp < 0x800U) {
 		bytes[0] = (unsigned char)(0xC0U | (cp >> 6));
-		bytes[1] = (unsigned char)(UTF8_CONTINUATION | (cp & UTF8_SIX_BITS));
+		bytes[1] = (unsigned char)(UTF8_CONTINUATION |
+					   (cp & UTF8_SIX_BITS));
 		return 2;
 	}
 	if (cp < 0x10000U) {
 		bytes[0] = (unsigned char)(0xE0U | (cp >> 12));
 		bytes[1] = (unsigned char)(UTF8_CONTINUATION |
 					   ((cp >> 6) & UTF8_SIX_BITS));
-		bytes[2] = (unsigned char)(UTF8_CONTINUATION | (cp & UTF8_SIX_BITS));
+		bytes[2] = (unsigned char)(UTF8_CONTINUATION |
+					   (cp & UTF8_SIX_BITS));
 		return 3;
 	}
 	bytes[0] = (unsigned char)(0xF0U | (cp >> 18));
@@ -66,8 +68,7 @@ static int next_point(const unsigned char *raw, size_t len, size_t i,
 	return 0;
 }
 
-int efivar_utf8(const unsigned char *raw, size_t len, char *out,
-		size_t size)
+int efivar_utf8(const unsigned char *raw, size_t len, char *out, size_t size)
 {
 	size_t pos = 0;
 	size_t i = ATTRIBUTE_BYTES;

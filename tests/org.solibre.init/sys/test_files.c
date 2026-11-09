@@ -110,8 +110,7 @@ static void stats_what_exists_and_what_does_not(void)
 
 /* Lists a folder holding count files, which with "." and ".." is count + 2
  * entries, into NAMES_CAP names. */
-static int list_folder(const char *name, int count, size_t pool_size,
-		       size_t *n)
+static int list_folder(const char *name, int count, size_t pool_size, size_t *n)
 {
 	char path[300];
 	char pool[POOL_BYTES];
