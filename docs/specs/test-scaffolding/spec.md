@@ -1,0 +1,345 @@
+# Spec: test-scaffolding
+
+## Summary
+
+Five pieces of test scaffolding that earlier reviews deferred
+(`.vibes/filesystem-hierarchy/review/rebuild-1/test-reviewer.md` findings
+8, 10, 11 and 12, as numbered in that round's `responses.md`, and
+`.vibes/blockdev-failed-path/review/rebuild-1/resource-leak-reviewer.md`
+finding 1):
+
+1. Tests that `boot_run` and `session_run` run their step tables in order
+   and stop where they should.
+2. The gate's line rules (R9 paths, R12 privileges, `class/block`) move
+   into their own script, with a bats test.
+3. `tests/pathgen/test_cli.py` checks render-before-write without faking
+   an error the real code can't raise.
+4. `scripts/audit` measures shell-script coverage with kcov and
+   mutation-tests the changed C with Mull.
+5. The C `sys/` test programs remove their scratch trees.
+
+The developers who run `scripts/check` and `scripts/audit` use the result.
+Nothing a booting machine does changes.
+
+## Scope
+
+**In scope:**
+
+- Tests and fakes under `tests/`, `scripts/check`, `scripts/audit`, a new
+  script under `scripts/`, the `Dockerfile`, a new root `mull.yml`, and
+  `.gitignore` if a new output needs it.
+- The `Makefile`, only to gain a `TEST_CC` variable (the compiler and
+  any extra flags) and a target that builds the C test programs, all or
+  one, without running them. `_c-tests` and the four test-program
+  recipes ignore `TEST_CC` and run the same commands as today. With it set,
+  the build-only target compiles each program's sources one file per
+  command into objects under `TESTDIR`, then links them, with the same
+  flags and source lists as the four recipes, as Mull needs (C guide).
+  The audit builds each R17 program on its own through this target,
+  never with its own compile lines, and gives it R18's source filter in
+  a Mull config it writes to its temporary folder (R20), from the root
+  `mull.yml` plus that program's source, named with `MULL_CONFIG`.
+
+**Out of scope:**
+
+- Any file under `src/`, `tools/` or `vendor/`.
+- Mutation testing of shell scripts (universalmutator) and of anything
+  but the C sources R18 names.
+- A coverage floor for shell scripts (R16).
+- The other deferred findings of those rounds.
+
+## Definitions
+
+- **Gate:** `scripts/check`. **Audit:** `scripts/audit`.
+- **Fakes:** the fake `sys/` edges in `tests/org.solibre.init/fakes/`.
+- **Event order:** the order, relative to each other, in which a step run
+  against the fakes prints console lines, reads a file (`files_read`),
+  lists a folder (`files_names`), and makes each call `fake.calls`
+  records (mounts, folder creation, moves, deletion, switch, exec, opening
+  the consoles).
+- **Gate's bats files:** every `*.bats` file the gate runs: tracked or
+  untracked and not ignored, outside `tests/build/`.
+- **Base branch:** `master`, the audit's `BASE_BRANCH`. "Changed lines"
+  are the lines `git diff master` reports as added or changed, as Mull
+  counts them with `gitDiffRef: master`; this includes changes made on
+  `master` since the branch began.
+- **Scratch tree:** the folder a `sys/` test program makes with
+  `scratch_enter`, and everything in it.
+- **Old spec:** `docs/specs/filesystem-hierarchy/spec.md`.
+
+## Requirements
+
+### Step order
+
+Each test starts from a run whose edition id and partition devices are
+empty, so the lines printed show that the earlier steps ran.
+
+- **R1:** For `boot_run`, with every step scripted to succeed and
+  `pid1_exec` failing with `-ENOENT`, a test checks that the event order
+  is exactly:
+  1. the devtmpfs, proc and sysfs mounts, then opening the consoles;
+  2. reading the kernel command line, then
+     `early boot for edition dev`;
+  3. `boot loader entry: dev.efi`;
+  4. `main partition: vda2`;
+  5. mounting `/virtual/devices/vda2` at the staging place;
+  6. mounting the edition image, then
+     `mounted edition dev (erofs, read-only) at /system/current`;
+  7. mounting the boot partition;
+  8. the five library folders, in old spec R26's order;
+  9. the runtime tmpfs mount, then the `machine` and `users` folders;
+  10. `switching to the main partition`, the four moves (devices,
+      processes, kernel, runtime), the deletion, the switch and the exec.
+
+  The run ends in the boot failure `cannot run <edition init>: No such
+  file or directory`, with the path the existing switch test expects, and
+  `pid1_finish` never runs. Each call appears in the text `fake.calls`
+  already records for it.
+- **R2:** For `boot_run` with the main partition's mount failing with
+  `-EIO`, a test checks that the event order is R1's items 1 to 4 and
+  then that mount, and nothing after it; that the boot failure is
+  `cannot mount vda2 at /: Input/output error`; and that `pid1_finish`
+  never runs.
+- **R3:** For `session_run`, with `poweroff` asked for, every step
+  scripted to succeed and the write probe refused with `-EROFS`, a test
+  checks that the event order is exactly: reading the kernel command
+  line; for `/`, `/library` and `/virtual/runtime` in turn, listing the
+  folder then printing its listing line; reading the mount table, then
+  one `mount` line per entry in table order; `write to /system/current
+  refused: Read-only file system`; `booted Solibre dev on Linux <release>
+  <machine>`; `powering off`. There is no boot failure, and
+  `pid1_finish` runs exactly once.
+- **R4:** For `session_run` with the mount table failing to read with
+  `-EIO`, a test checks that the event order ends at reading the mount
+  table, the boot failure is `cannot read
+  /virtual/processes/self/mounts: Input/output error`, and `pid1_finish`
+  never runs.
+- **R5:** Swapping any two adjacent entries of either `STEPS` table
+  (`early-boot-steps.c`, `edition-init-steps.c`), or deleting any one
+  entry, makes at least one R1 to R4 test fail. Acceptance: each such
+  edit, made by hand, fails `make _c-tests`.
+
+### Line rules
+
+- **R6:** A script `scripts/check-lines.sh` checks the lines of the files
+  it's given against one rule, as in Interfaces. No other script under
+  `scripts/` holds the R9 or R12 regex or checks for `class/block`, and
+  `scripts/check` has no `forbid_lines` or `forbid_recipe_lines`
+  function.
+- **R7:** The gate runs its checks `r9 makefile paths`, `class/block only
+  in blockdev.c` and `r12 recipe privileges` through `check-lines.sh`,
+  under those names and on the same files as today (`r12` on
+  `Makefile`).
+- **R8:** Rule `r9` matches any line, comments included, that matches
+  the old spec's R9 pattern. Acceptance: it matches `/system/x`,
+  `system/`, `$(OBJ)/volumes`, `x/users/` and `# see /library/logs`, and
+  doesn't match `/opt/systemd-boot-x64`, `systemd/`, `/usersx`,
+  `my-library/` or `$(SOLIBRE_PATH_SYSTEM)`.
+- **R9:** Rule `r12` matches only recipe lines, those that start with a
+  tab, that contain `--privileged`, `--cap-add`, `--device`, or the word
+  `mount` or `losetup`, including as the recipe's first word. As today,
+  a lowercase letter, `_` or `-` next to it makes it part of a longer
+  word; any other character, or the line's end, bounds it.
+  Acceptance: it matches `\tdocker run --privileged x`, `\tmount -o loop
+  a b`, `\tlosetup -f` and `\tsudo mount a b`, and doesn't match `# mount
+  in a comment`, ` mount` (space-led), `\tumount a`, `\tfoo_mount`,
+  `\tdocker run --mount x` or `\t$(MOUNT)`.
+- **R10:** Rule `class-block` matches any line containing the text
+  `class/block`. Acceptance: it matches `"/class/block"` and not
+  `class_block`.
+- **R11:** A file that can't be read is an error (exit 2), never a pass,
+  even when other files are clean.
+- **R12:** `tests/scripts/check_lines.bats` tests R8 to R11, the usage
+  error, the `<file>:<line number>:<line>` output in file then line
+  order, the mix of a matching file and an unreadable one, and exit 0
+  with no output when no file is given, each acceptance example as its
+  own case, and runs in the gate.
+
+### Python render-before-write test
+
+- **R13:** `tests/pathgen/test_cli.py` replaces
+  `test_both_outputs_are_rendered_before_either_is_written` with a test
+  that lets the real `render.render_make` run and checks, at the moment
+  it's called, that the header and the fragment still hold their old
+  content; then that the run exits 0 and both are replaced. No test in
+  the file replaces a pathgen function with one that raises.
+  Acceptance: with `_write(header, header_text)` moved above the
+  `render.render_make(entries)` call in `tools/pathgen/__main__.py`, the
+  test fails; with the code as it is, it passes.
+
+### Shell coverage
+
+- **R14:** The audit runs a check named `shell coverage` that runs the
+  gate's bats files under kcov in the build image, measuring only the
+  scripts under `scripts/`.
+- **R15:** The tests of the POSIX sh scripts (`check-kconfig.sh`,
+  `install-if-changed.sh`, `mkdisk.sh`) run each script as
+  `"${TEST_SHELL:-sh}" scripts/<name>`. The coverage run sets
+  `TEST_SHELL=bash`; the gate leaves it unset.
+- **R16:** The check writes kcov's HTML report to
+  `build/coverage/shell/`, replacing any earlier report, and on success
+  prints the summary line in Interfaces. It fails only when a test fails
+  or kcov can't run; no coverage figure fails it.
+
+### C mutation testing
+
+- **R17:** The audit runs a check named `c mutation tests` that, in the
+  build image, runs Mull over the C test programs `_c-tests` builds, each
+  with the arguments `_c-tests` gives it.
+- **R18:** Each program's mutants come only from the changed lines of its
+  own source: `src/org.solibre.init/core/<m>.c` for `core/test_<m>.c`,
+  `sys/<e>.c` for `sys/test_<e>.c`, and `steps/<s>.c` for
+  `steps/test_<t>.c`, where `<t>` is `<s>` with `-` as `_`. No file under
+  `tests/` and no source without such a test program is mutated.
+- **R19:** The check fails when any program's mutation score, the share
+  of its mutants killed, is under 80%, and its output then lists each
+  surviving mutant as Mull reports it (file, line, column and the
+  mutation). A program with no mutants passes.
+- **R20:** Mull's builds and outputs go to a temporary folder in the
+  container; the check leaves no file in the repository.
+
+### Tools in the build image
+
+- **R21:** The build image provides `kcov` and `mull-runner`, with the
+  Clang and Mull plugin R17 needs, each at an exact version, pinned as
+  the Dockerfile pins its other tools: apt packages by version, and
+  downloads checked against a SHA-256.
+- **R22:** `tests/build/tools.bats` has one case each that runs `kcov
+  --version` and `mull-runner --version` and checks the pinned version,
+  so the audit's `amd64 tools` check runs them on amd64.
+
+### Scratch trees
+
+- **R23:** Each of `sys/test_files`, `sys/test_rootfs` and
+  `sys/test_blockdev` removes its scratch tree before it exits, whether
+  its checks pass or fail, and also when it exits early through `exit`
+  after making the tree. Acceptance: after `make _c-tests TESTDIR=<d>`,
+  `<d>` holds no folder whose name starts `files.`, `rootfs.` or
+  `blockdev.`; and with each program edited by hand, once so that one
+  `CHECK` fails and once with `exit(1)` added after `scratch_enter`, the
+  program fails and `<d>` still holds no such folder.
+- **R24:** Removal never follows a symbolic link: it removes the link
+  itself, and a target outside the tree is left alone.
+- **R25:** If the tree can't be fully removed, the program prints
+  `cannot remove <path>: <strerror>` for the first path it couldn't
+  remove and exits 1, even when its checks passed. Acceptance: with a
+  program edited by hand to `chmod 0500` a folder holding a file in its
+  tree, and run as a non-root user, it prints `cannot remove <that
+  file>: Permission denied` and exits 1.
+- **R26:** The three programs share one cleanup, in
+  `tests/org.solibre.init/sys/scratch.h`.
+
+## Interfaces
+
+```text
+scripts/check-lines.sh <rule> [<file>...]
+```
+
+| Rule | Lines checked | Matches |
+| --- | --- | --- |
+| `r9` | every line | the old spec's R9 extended regex |
+| `r12` | lines starting with a tab | R9 of this spec |
+| `class-block` | every line | the text `class/block` |
+
+- Exit 0: no checked line matches, including when no file is given.
+  Prints nothing.
+- Exit 1: prints each matching line to stdout as
+  `<file>:<line number>:<line>`, in file then line order.
+- Exit 2: no rule or an unknown rule prints
+  `usage: check-lines.sh r9|r12|class-block [<file>...]` to stderr; a
+  file that can't be read prints `check-lines.sh: cannot read <file>` to
+  stderr (R11). A file that can't be read gives exit 2 whatever else
+  matches; the matching lines of the other files are still printed as
+  for exit 1.
+
+The audit's `shell coverage` check, on success, prints after its `ok:`
+line:
+
+```text
+  shell coverage: <percent>% of <total> lines; report: build/coverage/shell/index.html
+```
+
+`<percent>` has one decimal place and `<total>` is the number of lines
+kcov instrumented. `ok:`, `==>` and `Failed:` lines are unchanged.
+
+## Quality requirements
+
+- **Q1:** No file under `src/`, `tools/` or `vendor/` changes, so the
+  boot is unchanged; the audit's `smoke test` passes.
+- **Q2:** Every existing step test keeps its expected `fake.said`,
+  `fake.calls` and `fake.message` text unchanged.
+- **Q3:** The gate runs neither kcov nor Mull, keeps every check it has
+  under its name, and passes; no floor (gcovr branch 80%, Python coverage
+  80%, Python mutation 80%) is lowered.
+- **Q4:** The image builds, and `kcov` and `mull-runner` run, on
+  `linux/arm64` and `linux/amd64`.
+- **Q5:** After a full audit, `scripts/check` still passes and `git
+  status` shows no new or changed file.
+
+## Constraints
+
+- C99 tests in the style of `tests/org.solibre.init/`: `check.h`,
+  `CHECK`, no shared state between cases, `Covers: test-scaffolding
+  R<n>` markers.
+- `check-lines.sh` is Bash 4.4 or later, run by the gate on the macOS
+  host with BSD `grep` and by bats in the container with GNU `grep`, and
+  works with both. The POSIX sh scripts stay POSIX sh.
+- `mull.yml` at the repository root follows the C guide's, with
+  `gitDiffRef` set to the base branch; it's the base of each program's
+  config (Scope).
+- Every new or changed file passes the gate's linters.
+- Never modify `vendor/*/*/src`.
+
+## Assumptions
+
+- Unattended decision: order tests check the event order, not
+  `fake.said` and `fake.calls` apart, because apart they can't see the
+  kernel mounts and the edition read swapped (R5). Not chosen: the two
+  records checked separately, as the finding suggested.
+- Unattended decision: the line rules take their files as arguments and
+  the gate keeps choosing them. Not chosen: one script per rule, or the
+  script listing files itself.
+- Unattended decision: R9 includes a recipe whose first word is `mount`
+  or `losetup`, which today's pattern misses. Not chosen: keeping the
+  miss.
+- Unattended decision: an unreadable file fails the rule (R11); today
+  `! grep` passes it. Not chosen: keeping that.
+- Unattended decision: R13 spies on the real `render_make`. Not chosen:
+  a real failure to write the fragment, which needs pathgen to write
+  both outputs atomically (a behaviour change); deleting the test;
+  keeping the fake with a comment.
+- Unattended decision: shell coverage is report-only, as both shell
+  guides say kcov has no threshold. Not chosen: an 80% line floor.
+- Unattended decision: Mull fails under 80% per program, the C guide's
+  and the Python mutation tests' bar, and mutates only each program's own
+  source, so a core mutant isn't scored against the step tests. Not
+  chosen: one score over all programs; mutating every linked source;
+  report-only.
+- Unattended decision: changed lines are measured against `master`'s
+  tip, as `gitDiffRef: master` gives. While `master` lacks
+  `src/org.solibre.init/`, as it does until this branch chain merges,
+  every line of the R18 sources counts as changed: every program is
+  mutated in full and R19's bar applies to whole files. Not chosen: the
+  merge base, which a fixed `mull.yml` can't name.
+- Unattended decision: the Makefile gains `TEST_CC` and a build-only
+  target that, with `TEST_CC` set, compiles one file per command, so the
+  audit builds Mull's programs from the same flags and source lists as
+  `_c-tests`, and each program's source filter comes from a per-program
+  config named with `MULL_CONFIG`. Not chosen: the audit copying each
+  program's compile and link lines; per-object rules used by `_c-tests`
+  too; one shared filter over all programs' sources.
+- Unattended decision: a scratch tree that can't be removed fails its
+  program (R25). Not chosen: a warning only.
+- Unattended decision: only the gate's bats files run under kcov, since
+  `tests/build/` needs a full build. Not chosen: adding them.
+- A test program killed by a signal or a sanitizer abort may leave its
+  scratch tree.
+
+## Open questions
+
+None.
+
+## Change log
+
+| Date | Ids | Change | Why |
+| --- | --- | --- | --- |
