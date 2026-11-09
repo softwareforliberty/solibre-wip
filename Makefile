@@ -108,6 +108,15 @@ PATHGEN_SRC := $(wildcard tools/pathgen/*.py)
 TESTDIR     ?= /tmp/solibre-test
 export COVERAGE_FILE = $(TESTDIR)/coverage
 
+# The init core is portable C with no I/O, so each module is tested natively
+# under the sanitizers: one binary per module, from test_<module>.c and
+# core/<module>.c alone.
+INIT_TESTS     := tests/org.solibre.init
+CORE_TESTS     := $(patsubst $(INIT_TESTS)/test_%.c,%,$(wildcard $(INIT_TESTS)/test_*.c))
+CORE_TEST_BINS := $(addprefix $(TESTDIR)/test_,$(CORE_TESTS))
+TEST_CFLAGS    := -std=c99 -Wall -Wextra -Werror -g \
+                  -fsanitize=address,undefined -fno-sanitize-recover=undefined
+
 include $(PATHS_MK)
 
 _vendor:
@@ -125,8 +134,14 @@ $(PATHS_H) $(PATHS_MK) &: config/paths.kdl $(PATHGEN_SRC)
 		$(PATHS_H) $(PATHS_MK)
 
 # ── Tests ──────────────────────────────────────────────────────────────────
-# The generator's tests under coverage. There is no public `make test`.
-_test:
+# The init's C tests, then the generator's under coverage. There is no public
+# `make test`.
+$(TESTDIR)/test_%: $(INIT_TESTS)/test_%.c src/org.solibre.init/core/%.c $(INIT_TESTS)/check.h
+	mkdir -p $(TESTDIR)
+	gcc $(TEST_CFLAGS) -o $@ $(filter %.c,$^)
+
+_test: $(CORE_TEST_BINS)
+	for t in $(CORE_TEST_BINS); do $$t || exit 1; done
 	mkdir -p $(TESTDIR)
 	$(PYBIN)/coverage run -m pytest -p no:cacheprovider tests/pathgen
 	$(PYBIN)/coverage report

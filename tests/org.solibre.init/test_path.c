@@ -1,0 +1,72 @@
+/* Covers: filesystem-hierarchy R32 */
+#include <errno.h>
+
+#include "check.h"
+#include "../../src/org.solibre.init/core/path.h"
+
+static void join_puts_a_slash_between_the_parts(void)
+{
+	char out[16];
+
+	CHECK(path_join(out, sizeof(out), "/a", "b") == 0);
+	CHECK_STR(out, "/a/b");
+}
+
+static void join_adds_no_second_slash_after_the_root(void)
+{
+	char out[16];
+
+	CHECK(path_join(out, sizeof(out), "/", "b") == 0);
+	CHECK_STR(out, "/b");
+}
+
+static void join_fits_exactly_when_the_nul_has_room(void)
+{
+	char out[6];
+
+	CHECK(path_join(out, sizeof(out), "/ab", "c") == 0);
+	CHECK_STR(out, "/ab/c");
+	CHECK(path_join(out, sizeof(out) - 1, "/ab", "c") == -ENAMETOOLONG);
+}
+
+static void join_reports_a_result_that_does_not_fit(void)
+{
+	char out[4];
+
+	CHECK(path_join(out, sizeof(out), "/abc", "d") == -ENAMETOOLONG);
+}
+
+static void cat_appends_the_path_to_the_prefix(void)
+{
+	char out[16];
+
+	CHECK(path_cat(out, sizeof(out), "/volumes", "/x") == 0);
+	CHECK_STR(out, "/volumes/x");
+}
+
+static void cat_under_the_root_prefix_adds_nothing(void)
+{
+	char out[16];
+
+	CHECK(path_cat(out, sizeof(out), "/", "/x") == 0);
+	CHECK_STR(out, "/x");
+}
+
+static void cat_reports_a_result_that_does_not_fit(void)
+{
+	char out[8];
+
+	CHECK(path_cat(out, sizeof(out), "/volumes", "/x") == -ENAMETOOLONG);
+}
+
+int main(void)
+{
+	join_puts_a_slash_between_the_parts();
+	join_adds_no_second_slash_after_the_root();
+	join_fits_exactly_when_the_nul_has_room();
+	join_reports_a_result_that_does_not_fit();
+	cat_appends_the_path_to_the_prefix();
+	cat_under_the_root_prefix_adds_nothing();
+	cat_reports_a_result_that_does_not_fit();
+	return check_status();
+}
