@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <sys/reboot.h>
@@ -33,4 +34,11 @@ void pid1_fail(const struct pid1 *p, const char *fmt, ...)
 void pid1_sleep_ms(unsigned int ms)
 {
 	usleep(ms * 1000U);
+}
+
+int pid1_exec(const char *path, char *const argv[])
+{
+	// Running the edition init is the point; the path is fixed by the build.
+	execv(path, argv); // Flawfinder: ignore
+	return -errno;
 }

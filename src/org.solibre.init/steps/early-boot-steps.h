@@ -13,6 +13,7 @@
 /* What the early-boot steps share. */
 struct boot {
 	struct pid1 pid1;
+	char *const *argv; // the early-boot stage's own, passed on to the edition init
 	const char *staging; // where the main partition is mounted until the switch
 	char edition[BOOT_EDITION_BYTES];
 	char main_dev[PART_DEV_BYTES]; // both found by one scan
@@ -64,6 +65,15 @@ void boot_make_library_folders(struct boot *b);
 /** boot_make_runtime() - Mount the runtime tmpfs and make its folders
  * (R27). */
 void boot_make_runtime(struct boot *b);
+
+/**
+ * boot_switch_root() - Move the /virtual mounts into the main partition,
+ * delete the initramfs, make the main partition the root and exec the
+ * edition init (R28).
+ *
+ * Only returns by failing the boot: a successful exec replaces the process.
+ */
+void boot_switch_root(struct boot *b);
 
 /**
  * boot_run() - Run every step in order.

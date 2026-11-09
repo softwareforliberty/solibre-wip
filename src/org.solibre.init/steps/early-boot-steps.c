@@ -272,6 +272,64 @@ void boot_make_runtime(struct boot *b)
 		      SOLIBRE_PATH_VIRTUAL_RUNTIME_USERS);
 }
 
+/* The /virtual mounts that move into the main partition at the switch. */
+static const char *const MOVED_MOUNTS[] = {
+	SOLIBRE_PATH_VIRTUAL_DEVICES,
+	SOLIBRE_PATH_VIRTUAL_PROCESSES,
+	SOLIBRE_PATH_VIRTUAL_KERNEL,
+	SOLIBRE_PATH_VIRTUAL_RUNTIME,
+};
+
+static void move_virtual_mounts(const struct boot *b)
+{
+	for (size_t i = 0; i < ARRAY_SIZE(MOVED_MOUNTS); i++) {
+		char target[PATH_BYTES];
+		int err;
+
+		staged(b, target, sizeof(target), MOVED_MOUNTS[i]);
+		err = rootfs_move_mount(MOVED_MOUNTS[i], target);
+		if (err)
+			pid1_fail(&b->pid1, "cannot move %s: %s",
+				  MOVED_MOUNTS[i], strerror(-err));
+	}
+}
+
+/* The edition init's path as it is after the switch. */
+static void init_program(const struct boot *b, char *program, size_t size)
+{
+	char dir[PATH_BYTES];
+	// The format is a paths.h macro, so a literal.
+	int n = snprintf(dir, sizeof(dir), // Flawfinder: ignore
+			 SOLIBRE_PATH_SYSTEM_CURRENT_COMMANDS_BUNDLE_FMT,
+			 SOLIBRE_INIT_BUNDLE);
+
+	if (n < 0 || (size_t)n >= sizeof(dir) ||
+	    path_join(program, size, dir, SOLIBRE_INIT_COMMAND))
+		pid1_fail(&b->pid1, "path too long: %s", SOLIBRE_INIT_COMMAND);
+}
+
+void boot_switch_root(struct boot *b)
+{
+	char failed[PATH_BYTES];
+	char program[PATH_BYTES];
+	int err;
+
+	console_say(&b->pid1.con, "switching to the main partition");
+	init_program(b, program, sizeof(program));
+	move_virtual_mounts(b);
+	err = rootfs_delete_initramfs(failed, sizeof(failed));
+	if (err)
+		pid1_fail(&b->pid1, "cannot delete %s: %s", failed,
+			  strerror(-err));
+	err = rootfs_switch_to(b->staging);
+	if (err)
+		pid1_fail(&b->pid1,
+			  "cannot switch to the main partition: %s",
+			  strerror(-err));
+	err = pid1_exec(program, b->argv);
+	pid1_fail(&b->pid1, "cannot run %s: %s", program, strerror(-err));
+}
+
 void boot_read_edition(struct boot *b)
 {
 	edition_id_read(&b->pid1, b->edition, sizeof(b->edition));
@@ -290,6 +348,7 @@ static const boot_step STEPS[] = {
 	boot_mount_boot,
 	boot_make_library_folders,
 	boot_make_runtime,
+	boot_switch_root,
 };
 
 void boot_run(struct boot *b)

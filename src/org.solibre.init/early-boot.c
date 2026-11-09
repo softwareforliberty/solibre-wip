@@ -10,7 +10,7 @@
 
 int main(int argc, char **argv)
 {
-	struct boot b = { .staging = SOLIBRE_PATH_VOLUMES };
+	struct boot b = { .argv = argv, .staging = SOLIBRE_PATH_VOLUMES };
 
 	console_init(&b.pid1.con);
 	b.pid1.poweroff = cmdline_args_poweroff(argc, argv);

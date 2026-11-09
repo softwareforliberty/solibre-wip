@@ -117,6 +117,40 @@ int rootfs_mkdir_parents(const char *path, mode_t mode)
 	return 0;
 }
 
+int rootfs_move_mount(const char *from, const char *to)
+{
+	record("move %s %s", from, to);
+	if (fake.fail_move_at && strcmp(from, fake.fail_move_at) == 0)
+		return fake.move_err;
+	return 0;
+}
+
+int rootfs_delete_initramfs(char *failed, size_t size)
+{
+	record("delete");
+	snprintf(failed, size, "%s", fake.delete_failed ? fake.delete_failed : "");
+	return fake.delete_err;
+}
+
+int rootfs_switch_to(const char *newroot)
+{
+	record("switch %s", newroot);
+	return fake.switch_err;
+}
+
+int pid1_exec(const char *path, char *const argv[])
+{
+	char args[128] = "";
+
+	for (size_t i = 0; argv[i]; i++) {
+		size_t used = strlen(args);
+
+		snprintf(args + used, sizeof(args) - used, " %s", argv[i]);
+	}
+	record("exec %s%s", path, args);
+	return fake.exec_err;
+}
+
 int rootfs_mount(const char *source, const char *target, const char *fstype,
 		 unsigned long flags, const char *data)
 {

@@ -205,7 +205,9 @@ not chosen:
     `rootfs_delete_initramfs(char *failed, size_t size)`, and
     `rootfs_switch_to(const char *newroot)`.
     `rootfs_delete_initramfs` deletes everything under `SOLIBRE_PATH_ROOT`
-    without crossing into another device. It walks iteratively with
+    by calling `rootfs_delete_below(dir, failed, size)`, which does the same
+    for any folder, so a native test can walk a temporary directory. The
+    walk does not cross into another device. It is iterative, using
     `openat` and `unlinkat`, holding a fixed stack of 16 directory fds, and
     returns `-ELOOP` for a directory deeper than that. It names the path it
     failed on in `failed`. `rootfs_switch_to` does `chdir`, an `MS_MOVE`
@@ -617,3 +619,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Programs | The mount flags list efivarfs, read-only and `nosuid,nodev,noexec`. | spec-reviewer 9 (spike-2): the spike's efivarfs flags weren't in the design. |
 | 2026-11-09 | Init edges | `blockdev_scan` returns `-E2BIG` when partitions are left over. | bug-reviewer 5 (spike-1): a full buffer hid partitions and duplicates. |
 | 2026-11-09 | Init edges, Testing | `sys/` gains `pid1_sleep_ms`, the wait between R24's scans, and the step tests' fake returns at once. | architecture-reviewer 1 (design-3): the retry needed a sleep the `nm -u` rule forbids in `steps/`, and the not-found test would have waited 10 s. |
+| 2026-11-09 | Init edges, Testing | `rootfs_delete_below` holds the folder walk, and `rootfs_delete_initramfs` calls it on the root. | builder (rebuild): the walk could not be tested natively on `/`, and its depth limit and failure paths needed a test. |

@@ -36,6 +36,15 @@ void pid1_fail(const struct pid1 *p, const char *fmt, ...)
 void pid1_finish(const struct pid1 *p) __attribute__((noreturn));
 
 /**
+ * pid1_exec() - Replace the process with a program.
+ * @path: The program.
+ * @argv: Its arguments, ending in NULL.
+ *
+ * Return: Only on failure, the negative errno.
+ */
+int pid1_exec(const char *path, char *const argv[]);
+
+/**
  * pid1_sleep_ms() - Wait.
  * @ms: Milliseconds.
  *

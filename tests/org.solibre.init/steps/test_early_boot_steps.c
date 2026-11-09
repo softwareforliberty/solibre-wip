@@ -16,6 +16,7 @@
 #define CLASS_BLOCK SOLIBRE_PATH_VIRTUAL_KERNEL "/" BLOCKDEV_NAME
 #define NO_EXEC_SUID_DEV (MS_NOSUID | MS_NODEV | MS_NOEXEC)
 
+static char *const ARGV[] = { "/init", "poweroff", NULL };
 static struct boot boot;
 static void (*current)(struct boot *);
 
@@ -30,6 +31,7 @@ static void fresh(void)
 {
 	fake_reset();
 	memset(&boot, 0, sizeof(boot));
+	boot.argv = ARGV;
 	boot.staging = SOLIBRE_PATH_VOLUMES;
 	snprintf(boot.edition, sizeof(boot.edition), "dev");
 	snprintf(boot.main_dev, sizeof(boot.main_dev), "vda2");
@@ -497,6 +499,80 @@ static void fails_when_a_runtime_folder_cannot_be_made(void)
 				"No space left on device");
 }
 
+#define INIT_PROGRAM SOLIBRE_PATH_SYSTEM_CURRENT "/commands/" \
+	SOLIBRE_INIT_BUNDLE "/" SOLIBRE_INIT_COMMAND
+
+static void switches_in_order_and_passes_the_arguments_to_the_new_init(void)
+{
+	fresh();
+	fake.exec_err = -ENOENT;
+
+	CHECK(fails(boot_switch_root));
+	CHECK_STR(fake.said, "switching to the main partition\n");
+	CHECK_STR(fake.calls,
+		  "move /virtual/devices " VOLUMES "/virtual/devices\n"
+		  "move /virtual/processes " VOLUMES "/virtual/processes\n"
+		  "move /virtual/kernel " VOLUMES "/virtual/kernel\n"
+		  "move /virtual/runtime " VOLUMES "/virtual/runtime\n"
+		  "delete\n"
+		  "switch " VOLUMES "\n"
+		  "exec " INIT_PROGRAM " /init poweroff\n");
+}
+
+static void fails_when_the_new_init_cannot_run(void)
+{
+	fresh();
+	fake.exec_err = -ENOENT;
+
+	CHECK(fails(boot_switch_root));
+	CHECK_STR(fake.message, "cannot run " INIT_PROGRAM
+				": No such file or directory");
+}
+
+static void fails_when_a_virtual_mount_cannot_move(void)
+{
+	fresh();
+	fake.fail_move_at = SOLIBRE_PATH_VIRTUAL_KERNEL;
+	fake.move_err = -EBUSY;
+
+	CHECK(fails(boot_switch_root));
+	CHECK_STR(fake.message,
+		  "cannot move /virtual/kernel: Device or resource busy");
+	CHECK(strstr(fake.calls, "delete") == NULL);
+}
+
+static void fails_when_the_initramfs_cannot_be_deleted(void)
+{
+	fresh();
+	fake.delete_err = -EBUSY;
+	fake.delete_failed = "/init";
+
+	CHECK(fails(boot_switch_root));
+	CHECK_STR(fake.message, "cannot delete /init: Device or resource busy");
+	CHECK(strstr(fake.calls, "switch") == NULL);
+}
+
+static void fails_when_the_switch_fails(void)
+{
+	fresh();
+	fake.switch_err = -EPERM;
+
+	CHECK(fails(boot_switch_root));
+	CHECK_STR(fake.message,
+		  "cannot switch to the main partition: Operation not permitted");
+	CHECK(strstr(fake.calls, "exec") == NULL);
+}
+
+static void fails_before_moving_when_a_virtual_mount_path_is_too_long(void)
+{
+	fresh();
+	with_long_staging_prefix();
+
+	CHECK(fails(boot_switch_root));
+	CHECK_STR(fake.message, "path too long: /virtual/devices");
+	CHECK_STR(fake.calls, "");
+}
+
 int main(void)
 {
 	mounts_the_kernel_filesystems_then_opens_the_consoles();
@@ -536,5 +612,11 @@ int main(void)
 	mounts_the_runtime_tmpfs_and_makes_its_two_folders();
 	fails_when_the_runtime_tmpfs_does_not_mount();
 	fails_when_a_runtime_folder_cannot_be_made();
+	switches_in_order_and_passes_the_arguments_to_the_new_init();
+	fails_when_the_new_init_cannot_run();
+	fails_when_a_virtual_mount_cannot_move();
+	fails_when_the_initramfs_cannot_be_deleted();
+	fails_when_the_switch_fails();
+	fails_before_moving_when_a_virtual_mount_path_is_too_long();
 	return check_status();
 }

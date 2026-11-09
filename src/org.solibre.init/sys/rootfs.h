@@ -36,6 +36,15 @@ int rootfs_mount(const char *source, const char *target, const char *fstype,
 int rootfs_mkdir_parents(const char *path, mode_t mode);
 
 /**
+ * rootfs_move_mount() - Move a mount.
+ * @from: The mount point.
+ * @to: Where it goes.
+ *
+ * Return: 0, or a negative errno.
+ */
+int rootfs_move_mount(const char *from, const char *to);
+
+/**
  * rootfs_delete_below() - Delete everything inside a folder.
  * @dir: The folder. It stays.
  * @failed: Receives the path it failed on.
@@ -50,5 +59,27 @@ int rootfs_mkdir_parents(const char *path, mode_t mode);
  * (@failed names it), -ENAMETOOLONG, or another negative errno.
  */
 int rootfs_delete_below(const char *dir, char *failed, size_t size);
+
+/**
+ * rootfs_delete_initramfs() - Delete every file of the initramfs.
+ * @failed: Receives the path it failed on.
+ * @size: Size of @failed in bytes.
+ *
+ * Deletes everything below the root without crossing into another device,
+ * as rootfs_delete_below() does.
+ *
+ * Return: 0, or a negative errno.
+ */
+int rootfs_delete_initramfs(char *failed, size_t size);
+
+/**
+ * rootfs_switch_to() - Make a mounted filesystem the root.
+ * @newroot: Where it is mounted.
+ *
+ * Moves @newroot onto the root, then chroots into it.
+ *
+ * Return: 0, or a negative errno.
+ */
+int rootfs_switch_to(const char *newroot);
 
 #endif /* SYS_ROOTFS_H */

@@ -7,6 +7,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <solibre/paths.h>
+
 #include "rootfs.h"
 
 #define PATH_BYTES 512 // the longest folder path the init makes
@@ -195,4 +197,30 @@ int rootfs_delete_below(const char *dir, char *failed, size_t size)
 	while (w.depth > 0)
 		closedir(w.stack[--w.depth].dir);
 	return err;
+}
+
+int rootfs_move_mount(const char *from, const char *to)
+{
+	if (mount(from, to, NULL, MS_MOVE, NULL) != 0)
+		return -errno;
+	return 0;
+}
+
+int rootfs_delete_initramfs(char *failed, size_t size)
+{
+	return rootfs_delete_below(SOLIBRE_PATH_ROOT, failed, size);
+}
+
+int rootfs_switch_to(const char *newroot)
+{
+	if (chdir(newroot) != 0)
+		return -errno;
+	if (mount(".", SOLIBRE_PATH_ROOT, NULL, MS_MOVE, NULL) != 0)
+		return -errno;
+	// The working directory is the new root, and the next call enters it.
+	if (chroot(".") != 0) // Flawfinder: ignore
+		return -errno;
+	if (chdir(SOLIBRE_PATH_ROOT) != 0)
+		return -errno;
+	return 0;
 }
