@@ -361,9 +361,7 @@ void boot_read_edition(struct boot *b)
 	console_say(&b->pid1.con, "early boot for edition %s", b->edition);
 }
 
-typedef void (*boot_step)(struct boot *);
-
-static const boot_step STEPS[] = {
+static void (*const STEPS[])(struct boot *) = {
 	boot_mount_kernel_filesystems,
 	boot_read_edition,
 	boot_report_loader_entry,

@@ -130,9 +130,7 @@ void session_finish(struct session *s)
 	pid1_finish(&s->pid1);
 }
 
-typedef void (*session_step)(struct session *);
-
-static const session_step STEPS[] = {
+static void (*const STEPS[])(struct session *) = {
 	session_read_edition, session_list_folders, session_list_mounts,
 	session_probe_write,  session_banner,
 };
