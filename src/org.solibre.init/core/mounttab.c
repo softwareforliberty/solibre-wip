@@ -40,7 +40,7 @@ static int decode_point(char *dst, size_t size, const char *src)
 {
 	size_t n = 0;
 
-	while (*src != '\0') {
+	while (*src) {
 		char c = *src;
 
 		if (is_escape(src)) {
@@ -69,10 +69,10 @@ int mounttab_parse(char *line, struct mount_entry *e)
 		return -EINVAL;
 	if (strlen(type) >= sizeof(e->type))
 		return -EINVAL;
-	if (decode_point(e->point, sizeof(e->point), point) != 0)
+	if (decode_point(e->point, sizeof(e->point), point))
 		return -EINVAL;
 	memcpy(e->type, type, strlen(type) + 1);
 	options[strcspn(options, ",\n")] = '\0';
-	e->read_only = strcmp(options, "ro") == 0;
+	e->read_only = !strcmp(options, "ro");
 	return 0;
 }

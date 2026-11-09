@@ -16,14 +16,14 @@ int words_split(char *text, const char **out, size_t cap, size_t *n)
 	for (;;) {
 		while (words_is_space(*p))
 			p++;
-		if (*p == '\0')
+		if (!*p)
 			return 0;
 		if (*n == cap)
 			return -E2BIG;
 		out[(*n)++] = p;
-		while (*p != '\0' && !words_is_space(*p))
+		while (*p && !words_is_space(*p))
 			p++;
-		if (*p != '\0')
+		if (*p)
 			*p++ = '\0';
 	}
 }

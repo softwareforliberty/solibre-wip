@@ -17,7 +17,7 @@
 int rootfs_mount(const char *source, const char *target, const char *fstype,
 		 unsigned long flags, const char *data)
 {
-	if (mount(source, target, fstype, flags, data) != 0)
+	if (mount(source, target, fstype, flags, data))
 		return -errno;
 	return 0;
 }
@@ -30,11 +30,11 @@ static int make_folder(const char *path, mode_t mode)
 {
 	struct stat st;
 
-	if (mkdir(path, mode) == 0)
+	if (!mkdir(path, mode))
 		return 0;
 	if (errno != EEXIST)
 		return -errno;
-	if (lstat(path, &st) != 0)
+	if (lstat(path, &st))
 		return -errno;
 	return S_ISDIR(st.st_mode) ? 0 : -ENOTDIR;
 }
@@ -48,7 +48,7 @@ int rootfs_mkdir_parents(const char *path, mode_t mode)
 	if (len >= sizeof(buf))
 		return -ENAMETOOLONG;
 	memcpy(buf, path, len + 1);
-	for (char *p = buf + 1; *p != '\0'; p++) {
+	for (char *p = buf + 1; *p; p++) {
 		if (*p != '/')
 			continue;
 		*p = '\0';
@@ -132,16 +132,16 @@ static int visit(struct walk *w, const char *name)
 	int err;
 	int fd;
 
-	if (len == 0)
+	if (!len)
 		return fail_at(w, w->path, -ENAMETOOLONG);
-	if (fstatat(parent, name, &st, AT_SYMLINK_NOFOLLOW) != 0)
+	if (fstatat(parent, name, &st, AT_SYMLINK_NOFOLLOW))
 		return fail_at(w, w->path, -errno);
 	if (st.st_dev != w->device) {
 		w->path[top->path_len] = '\0';
 		return 0;
 	}
 	if (!S_ISDIR(st.st_mode)) {
-		if (unlinkat(parent, name, 0) != 0)
+		if (unlinkat(parent, name, 0))
 			return fail_at(w, w->path, -errno);
 		w->path[top->path_len] = '\0';
 		return 0;
@@ -161,7 +161,7 @@ static int pop(struct walk *w)
 	const char *name;
 
 	closedir(done.dir);
-	if (w->depth == 0)
+	if (!w->depth)
 		return 0;
 	/* The path is the finished folder's again, so a failure names it. */
 	name = w->path + w->stack[w->depth - 1].path_len;
@@ -182,7 +182,7 @@ int rootfs_delete_below(const char *dir, char *failed, size_t size)
 	snprintf(w.path, sizeof(w.path), "%s", dir);
 	if (fd < 0)
 		return fail_at(&w, dir, -errno);
-	if (fstat(fd, &st) != 0) {
+	if (fstat(fd, &st)) {
 		err = -errno;
 		close(fd);
 		return fail_at(&w, dir, err);
@@ -207,7 +207,7 @@ int rootfs_delete_below(const char *dir, char *failed, size_t size)
 
 int rootfs_move_mount(const char *from, const char *to)
 {
-	if (mount(from, to, NULL, MS_MOVE, NULL) != 0)
+	if (mount(from, to, NULL, MS_MOVE, NULL))
 		return -errno;
 	return 0;
 }
@@ -219,14 +219,14 @@ int rootfs_delete_initramfs(char *failed, size_t size)
 
 int rootfs_switch_to(const char *newroot)
 {
-	if (chdir(newroot) != 0)
+	if (chdir(newroot))
 		return -errno;
-	if (mount(".", SOLIBRE_PATH_ROOT, NULL, MS_MOVE, NULL) != 0)
+	if (mount(".", SOLIBRE_PATH_ROOT, NULL, MS_MOVE, NULL))
 		return -errno;
 	/* The working directory is the new root, and the next call enters it. */
-	if (chroot(".") != 0) // Flawfinder: ignore
+	if (chroot(".")) // Flawfinder: ignore
 		return -errno;
-	if (chdir(SOLIBRE_PATH_ROOT) != 0)
+	if (chdir(SOLIBRE_PATH_ROOT))
 		return -errno;
 	return 0;
 }

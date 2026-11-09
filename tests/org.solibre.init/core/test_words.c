@@ -9,7 +9,7 @@ static void splits_on_spaces_tabs_and_newlines(void)
 	const char *words[4];
 	size_t n = 0;
 
-	CHECK(words_split(text, words, 4, &n) == 0);
+	CHECK(!words_split(text, words, 4, &n));
 	CHECK(n == 2);
 	CHECK_STR(words[0], "tty0");
 	CHECK_STR(words[1], "ttyS0");
@@ -21,8 +21,8 @@ static void finds_no_words_in_blank_text(void)
 	const char *words[2];
 	size_t n = 9;
 
-	CHECK(words_split(text, words, 2, &n) == 0);
-	CHECK(n == 0);
+	CHECK(!words_split(text, words, 2, &n));
+	CHECK(!n);
 }
 
 static void accepts_exactly_the_capacity(void)
@@ -31,7 +31,7 @@ static void accepts_exactly_the_capacity(void)
 	const char *words[2];
 	size_t n = 0;
 
-	CHECK(words_split(text, words, 2, &n) == 0);
+	CHECK(!words_split(text, words, 2, &n));
 	CHECK(n == 2);
 }
 

@@ -26,7 +26,7 @@ void fake_reset(void)
 
 bool fake_boot_fails(void (*fn)(void *), void *arg)
 {
-	if (setjmp(fake.failed) != 0)
+	if (setjmp(fake.failed))
 		return true;
 	fn(arg);
 	return false;
@@ -35,7 +35,7 @@ bool fake_boot_fails(void (*fn)(void *), void *arg)
 static const struct fake_file *file_at(const char *path)
 {
 	for (size_t i = 0; i < FAKE_FILES; i++) {
-		if (fake.files[i].path && strcmp(fake.files[i].path, path) == 0)
+		if (fake.files[i].path && !strcmp(fake.files[i].path, path))
 			return &fake.files[i];
 	}
 	return NULL;
@@ -160,7 +160,7 @@ int files_stat(const char *path)
 int rootfs_mkdir_parents(const char *path, mode_t mode)
 {
 	record("mkdir %s %#o", path, (unsigned int)mode);
-	if (fake.fail_mkdir_at && strcmp(path, fake.fail_mkdir_at) == 0)
+	if (fake.fail_mkdir_at && !strcmp(path, fake.fail_mkdir_at))
 		return fake.mkdir_err;
 	return 0;
 }
@@ -168,7 +168,7 @@ int rootfs_mkdir_parents(const char *path, mode_t mode)
 int rootfs_move_mount(const char *from, const char *to)
 {
 	record("move %s %s", from, to);
-	if (fake.fail_move_at && strcmp(from, fake.fail_move_at) == 0)
+	if (fake.fail_move_at && !strcmp(from, fake.fail_move_at))
 		return fake.move_err;
 	return 0;
 }
@@ -205,7 +205,7 @@ int rootfs_mount(const char *source, const char *target, const char *fstype,
 {
 	record("mount %s %s %s %#lx %s", source, target, fstype, flags,
 	       data ? data : "-");
-	if (fake.fail_mount_at && strcmp(target, fake.fail_mount_at) == 0)
+	if (fake.fail_mount_at && !strcmp(target, fake.fail_mount_at))
 		return fake.mount_err;
 	return 0;
 }
@@ -239,7 +239,7 @@ int blockdev_scan(struct part *v, size_t cap, size_t *n)
 	if (fake.scan_err && scan >= fake.scan_err_from)
 		return fake.scan_err;
 	for (size_t i = 0; i < fake.part_count && count < cap; i++) {
-		if (main_hidden && strcmp(fake.parts[i].name, MAIN_NAME) == 0)
+		if (main_hidden && !strcmp(fake.parts[i].name, MAIN_NAME))
 			continue;
 		v[count++] = fake.parts[i];
 	}

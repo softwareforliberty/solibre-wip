@@ -6,7 +6,7 @@
 
 static bool is_root(const char *path)
 {
-	return path[0] == '/' && path[1] == '\0';
+	return path[0] == '/' && !path[1];
 }
 
 /* Writes the three strings back to back, or fails when they don't fit. */

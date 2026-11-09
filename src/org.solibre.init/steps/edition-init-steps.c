@@ -87,7 +87,7 @@ void session_list_mounts(struct session *s)
 	len = files_read(file, table, sizeof(table));
 	if (len < 0)
 		cannot_read(s, file, (int)len);
-	while (*cursor != '\0') {
+	while (*cursor) {
 		struct mount_entry e;
 
 		if (mounttab_parse(next_line(&cursor), &e))

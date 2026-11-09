@@ -11,7 +11,7 @@ static void decodes_ascii_after_the_attribute_header(void)
 	const unsigned char raw[] = { HEADER, 'd', 0, 'e', 0, 'v', 0, 0, 0 };
 	char out[16];
 
-	CHECK(efivar_utf8(raw, sizeof(raw), out, sizeof(out)) == 0);
+	CHECK(!efivar_utf8(raw, sizeof(raw), out, sizeof(out)));
 	CHECK_STR(out, "dev");
 }
 
@@ -20,7 +20,7 @@ static void stops_at_the_first_nul(void)
 	const unsigned char raw[] = { HEADER, 'a', 0, 0, 0, 'b', 0 };
 	char out[16];
 
-	CHECK(efivar_utf8(raw, sizeof(raw), out, sizeof(out)) == 0);
+	CHECK(!efivar_utf8(raw, sizeof(raw), out, sizeof(out)));
 	CHECK_STR(out, "a");
 }
 
@@ -29,7 +29,7 @@ static void decodes_until_the_end_when_there_is_no_nul(void)
 	const unsigned char raw[] = { HEADER, 'a', 0, 'b', 0 };
 	char out[16];
 
-	CHECK(efivar_utf8(raw, sizeof(raw), out, sizeof(out)) == 0);
+	CHECK(!efivar_utf8(raw, sizeof(raw), out, sizeof(out)));
 	CHECK_STR(out, "ab");
 }
 
@@ -38,7 +38,7 @@ static void decodes_two_and_three_byte_characters(void)
 	const unsigned char raw[] = { HEADER, 0xE9, 0x00, 0xAC, 0x20, 0, 0 };
 	char out[16];
 
-	CHECK(efivar_utf8(raw, sizeof(raw), out, sizeof(out)) == 0);
+	CHECK(!efivar_utf8(raw, sizeof(raw), out, sizeof(out)));
 	CHECK_STR(out, "\xC3\xA9\xE2\x82\xAC");
 }
 
@@ -47,7 +47,7 @@ static void decodes_a_surrogate_pair_as_four_bytes(void)
 	const unsigned char raw[] = { HEADER, 0x3D, 0xD8, 0x00, 0xDE };
 	char out[16];
 
-	CHECK(efivar_utf8(raw, sizeof(raw), out, sizeof(out)) == 0);
+	CHECK(!efivar_utf8(raw, sizeof(raw), out, sizeof(out)));
 	CHECK_STR(out, "\xF0\x9F\x98\x80");
 }
 
@@ -84,8 +84,8 @@ static void accepts_the_units_either_side_of_the_surrogate_range(void)
 	const unsigned char above[] = { HEADER, 0x00, 0xE0, 0, 0 };
 	char out[16];
 
-	CHECK(efivar_utf8(below, sizeof(below), out, sizeof(out)) == 0);
-	CHECK(efivar_utf8(above, sizeof(above), out, sizeof(out)) == 0);
+	CHECK(!efivar_utf8(below, sizeof(below), out, sizeof(out)));
+	CHECK(!efivar_utf8(above, sizeof(above), out, sizeof(out)));
 }
 
 static void rejects_a_file_shorter_than_the_header(void)
@@ -101,7 +101,7 @@ static void ignores_a_trailing_odd_byte(void)
 	const unsigned char raw[] = { HEADER, 'a', 0, 'b' };
 	char out[16];
 
-	CHECK(efivar_utf8(raw, sizeof(raw), out, sizeof(out)) == 0);
+	CHECK(!efivar_utf8(raw, sizeof(raw), out, sizeof(out)));
 	CHECK_STR(out, "a");
 }
 
@@ -111,7 +111,7 @@ static void reports_a_result_that_does_not_fit(void)
 	const unsigned char wide[] = { HEADER, 0x3D, 0xD8, 0x00, 0xDE };
 	char out[4];
 
-	CHECK(efivar_utf8(raw, sizeof(raw), out, sizeof(out)) == 0);
+	CHECK(!efivar_utf8(raw, sizeof(raw), out, sizeof(out)));
 	CHECK(efivar_utf8(raw, sizeof(raw), out, sizeof(out) - 1) ==
 	      -ENAMETOOLONG);
 	CHECK(efivar_utf8(wide, sizeof(wide), out, sizeof(out)) ==

@@ -19,7 +19,7 @@ void edition_id_read(const struct pid1 *p, char *id, size_t size)
 	long len;
 
 	if (path_join(file, sizeof(file), SOLIBRE_PATH_VIRTUAL_PROCESSES,
-		      CMDLINE_NAME) != 0)
+		      CMDLINE_NAME))
 		pid1_fail(p, "path too long: %s", CMDLINE_NAME);
 	len = files_read(file, cmdline, sizeof(cmdline));
 	if (len < 0)

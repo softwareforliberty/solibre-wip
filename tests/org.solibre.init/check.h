@@ -23,7 +23,7 @@ static int check_failures;
 	do {                                                               \
 		const char *actual_ = (actual);                            \
 		const char *expected_ = (expected);                        \
-		if (strcmp(actual_, expected_) != 0) {                     \
+		if (strcmp(actual_, expected_)) {                          \
 			printf("%s:%d: got '%s', wanted '%s'\n", __FILE__, \
 			       __LINE__, actual_, expected_);              \
 			check_failures++;                                  \
@@ -32,7 +32,7 @@ static int check_failures;
 
 static inline int check_status(void)
 {
-	return check_failures == 0 ? 0 : 1;
+	return check_failures ? 1 : 0;
 }
 
 #endif /* CHECK_H */

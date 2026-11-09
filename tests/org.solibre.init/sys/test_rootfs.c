@@ -18,7 +18,7 @@ static mode_t mode_of(const char *path)
 {
 	struct stat st;
 
-	if (lstat(path, &st) != 0)
+	if (lstat(path, &st))
 		return 0;
 	return st.st_mode;
 }
@@ -28,7 +28,7 @@ static void creates_the_folder_and_its_missing_parents(void)
 	char path[300];
 
 	scratch_path_under(root, path, sizeof(path), "a/b/c");
-	CHECK(rootfs_mkdir_parents(path, FOLDER_MODE) == 0);
+	CHECK(!rootfs_mkdir_parents(path, FOLDER_MODE));
 	CHECK(S_ISDIR(mode_of(path)));
 	scratch_path_under(root, path, sizeof(path), "a/b");
 	CHECK(S_ISDIR(mode_of(path)));
@@ -39,7 +39,7 @@ static void creates_folders_with_the_given_mode(void)
 	char path[300];
 
 	scratch_path_under(root, path, sizeof(path), "m/n");
-	CHECK(rootfs_mkdir_parents(path, FOLDER_MODE) == 0);
+	CHECK(!rootfs_mkdir_parents(path, FOLDER_MODE));
 	CHECK((mode_of(path) & 07777) == FOLDER_MODE);
 }
 
@@ -50,13 +50,13 @@ static void leaves_an_existing_folder_and_its_contents_alone(void)
 	int fd;
 
 	scratch_path_under(root, path, sizeof(path), "keep");
-	CHECK(rootfs_mkdir_parents(path, FOLDER_MODE) == 0);
+	CHECK(!rootfs_mkdir_parents(path, FOLDER_MODE));
 	snprintf(file, sizeof(file), "%s/inside", path);
 	fd = open(file, O_CREAT | O_WRONLY, 0600);
 	CHECK(fd >= 0);
 	close(fd);
 
-	CHECK(rootfs_mkdir_parents(path, FOLDER_MODE) == 0);
+	CHECK(!rootfs_mkdir_parents(path, FOLDER_MODE));
 	CHECK(S_ISREG(mode_of(file)));
 }
 
@@ -94,9 +94,9 @@ static void does_not_follow_a_symlink_in_the_way(void)
 	char target[300];
 
 	scratch_path_under(root, target, sizeof(target), "link-target");
-	CHECK(mkdir(target, FOLDER_MODE) == 0);
+	CHECK(!mkdir(target, FOLDER_MODE));
 	scratch_path_under(root, link, sizeof(link), "link");
-	CHECK(symlink(target, link) == 0);
+	CHECK(!symlink(target, link));
 
 	CHECK(rootfs_mkdir_parents(link, FOLDER_MODE) == -ENOTDIR);
 }
@@ -113,7 +113,7 @@ static void fails_on_a_path_that_does_not_fit(void)
 
 static void make_dir(const char *path)
 {
-	CHECK(mkdir(path, 0755) == 0);
+	CHECK(!mkdir(path, 0755));
 }
 
 static void make_file(const char *path)
@@ -140,7 +140,7 @@ static void fill(const char *dir, const char *target)
 	snprintf(path, sizeof(path), "%s/sub/inner", dir);
 	make_file(path);
 	snprintf(path, sizeof(path), "%s/link", dir);
-	CHECK(symlink(target, path) == 0);
+	CHECK(!symlink(target, path));
 }
 
 static void deletes_everything_below_the_folder_but_not_the_folder(void)
@@ -157,14 +157,14 @@ static void deletes_everything_below_the_folder_but_not_the_folder(void)
 	make_file(path);
 	fill(dir, kept);
 
-	CHECK(rootfs_delete_below(dir, failed, sizeof(failed)) == 0);
+	CHECK(!rootfs_delete_below(dir, failed, sizeof(failed)));
 	CHECK(S_ISDIR(mode_of(dir)));
 	snprintf(path, sizeof(path), "%s/file", dir);
-	CHECK(mode_of(path) == 0);
+	CHECK(!mode_of(path));
 	snprintf(path, sizeof(path), "%s/sub", dir);
-	CHECK(mode_of(path) == 0);
+	CHECK(!mode_of(path));
 	snprintf(path, sizeof(path), "%s/link", dir);
-	CHECK(mode_of(path) == 0);
+	CHECK(!mode_of(path));
 	snprintf(path, sizeof(path), "%s/keep-me", kept);
 	CHECK(S_ISREG(mode_of(path)));
 }
@@ -191,8 +191,8 @@ static void deletes_folders_nested_15_levels_below(void)
 	scratch_path_under(root, dir, sizeof(dir), "deep15");
 	nest(dir, 15, deepest, sizeof(deepest));
 
-	CHECK(rootfs_delete_below(dir, failed, sizeof(failed)) == 0);
-	CHECK(mode_of(deepest) == 0);
+	CHECK(!rootfs_delete_below(dir, failed, sizeof(failed)));
+	CHECK(!mode_of(deepest));
 }
 
 static void fails_with_eloop_for_a_folder_nested_16_levels_below(void)

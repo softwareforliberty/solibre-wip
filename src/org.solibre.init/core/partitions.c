@@ -11,13 +11,13 @@ enum part_result partitions_find(const struct part *v, size_t n,
 	size_t count = 0;
 
 	for (size_t i = 0; i < n; i++) {
-		if (strcmp(v[i].name, name) != 0)
+		if (strcmp(v[i].name, name))
 			continue;
-		if (count == 0)
+		if (!count)
 			found = i;
 		count++;
 	}
-	if (count == 0)
+	if (!count)
 		return PART_MISSING;
 	if (count > 1)
 		return PART_DUPLICATE;
@@ -30,14 +30,14 @@ int partitions_list(const struct part *v, size_t n, const char *name, char *out,
 {
 	size_t pos = 0;
 
-	if (size == 0)
+	if (!size)
 		return -ENAMETOOLONG;
 	out[0] = '\0';
 	for (size_t i = 0; i < n; i++) {
 		const char *separator = pos > 0 ? ", " : "";
 		int written;
 
-		if (strcmp(v[i].name, name) != 0)
+		if (strcmp(v[i].name, name))
 			continue;
 		written = snprintf(out + pos, size - pos, "%s%s", separator,
 				   v[i].dev);
@@ -54,11 +54,11 @@ static int take_line(const char *text, const char *key, char *dst, size_t size)
 	size_t key_len = strlen(key);
 	const char *line = text;
 
-	while (*line != '\0') {
+	while (*line) {
 		const char *end = strchr(line, '\n');
 		size_t len = end ? (size_t)(end - line) : strlen(line);
 
-		if (len >= key_len && strncmp(line, key, key_len) == 0) {
+		if (len >= key_len && !strncmp(line, key, key_len)) {
 			len -= key_len;
 			if (len >= size)
 				return -ENAMETOOLONG;

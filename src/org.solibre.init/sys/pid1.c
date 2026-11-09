@@ -45,7 +45,7 @@ int pid1_exec(const char *path, char *const argv[])
 
 int pid1_uname(struct utsname *u)
 {
-	if (uname(u) != 0)
+	if (uname(u))
 		return -errno;
 	return 0;
 }

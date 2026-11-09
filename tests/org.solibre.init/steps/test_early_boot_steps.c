@@ -121,7 +121,7 @@ static void fails_when_sysfs_does_not_mount(void)
 	CHECK_STR(fake.message,
 		  "cannot mount sysfs at " SOLIBRE_PATH_VIRTUAL_KERNEL
 		  ": Operation not permitted");
-	CHECK(strstr(fake.calls, "open-consoles") == NULL);
+	CHECK(!strstr(fake.calls, "open-consoles"));
 }
 
 static void reads_the_edition_and_says_so(void)
@@ -217,7 +217,7 @@ static void finds_both_partitions_with_one_scan(void)
 	CHECK_STR(boot.main_dev, "vda2");
 	CHECK_STR(boot.boot_dev, "vda1");
 	CHECK(fake.scans == 1);
-	CHECK(fake.slept_ms == 0);
+	CHECK(!fake.slept_ms);
 	CHECK_STR(fake.said, "main partition: vda2\n");
 }
 
@@ -251,7 +251,7 @@ static void fails_when_the_boot_partition_is_missing(void)
 
 	CHECK(fails(boot_partitions));
 	CHECK_STR(fake.message, "partition " BOOT_NAME " not found");
-	CHECK(fake.slept_ms == 0);
+	CHECK(!fake.slept_ms);
 }
 
 static void fails_when_the_main_name_matches_two_partitions(void)
@@ -263,7 +263,7 @@ static void fails_when_the_main_name_matches_two_partitions(void)
 	CHECK(fails(boot_partitions));
 	CHECK_STR(fake.message,
 		  "more than one " MAIN_NAME " partition: vda2, vdb2");
-	CHECK(fake.slept_ms == 0);
+	CHECK(!fake.slept_ms);
 }
 
 static void fails_when_the_boot_name_matches_two_partitions(void)
@@ -558,7 +558,7 @@ static void fails_when_a_virtual_mount_cannot_move(void)
 	CHECK(fails(boot_switch_root));
 	CHECK_STR(fake.message,
 		  "cannot move /virtual/kernel: Device or resource busy");
-	CHECK(strstr(fake.calls, "delete") == NULL);
+	CHECK(!strstr(fake.calls, "delete"));
 }
 
 static void fails_when_the_initramfs_cannot_be_deleted(void)
@@ -569,7 +569,7 @@ static void fails_when_the_initramfs_cannot_be_deleted(void)
 
 	CHECK(fails(boot_switch_root));
 	CHECK_STR(fake.message, "cannot delete /init: Device or resource busy");
-	CHECK(strstr(fake.calls, "switch") == NULL);
+	CHECK(!strstr(fake.calls, "switch"));
 }
 
 static void fails_when_the_switch_fails(void)
@@ -581,7 +581,7 @@ static void fails_when_the_switch_fails(void)
 	CHECK_STR(
 		fake.message,
 		"cannot switch to the main partition: Operation not permitted");
-	CHECK(strstr(fake.calls, "exec") == NULL);
+	CHECK(!strstr(fake.calls, "exec"));
 }
 
 static void fails_before_moving_when_a_virtual_mount_path_is_too_long(void)

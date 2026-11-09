@@ -9,7 +9,7 @@ static void takes_the_mount_point_the_type_and_a_read_only_option(void)
 	char line[] = "none /system/current erofs ro,relatime 0 0\n";
 	struct mount_entry e;
 
-	CHECK(mounttab_parse(line, &e) == 0);
+	CHECK(!mounttab_parse(line, &e));
 	CHECK_STR(e.point, "/system/current");
 	CHECK_STR(e.type, "erofs");
 	CHECK(e.read_only);
@@ -20,7 +20,7 @@ static void reads_rw_from_the_first_option(void)
 	char line[] = "vda2 / btrfs rw,ro,relatime 0 0";
 	struct mount_entry e;
 
-	CHECK(mounttab_parse(line, &e) == 0);
+	CHECK(!mounttab_parse(line, &e));
 	CHECK_STR(e.type, "btrfs");
 	CHECK(!e.read_only);
 }
@@ -30,7 +30,7 @@ static void takes_a_lone_option(void)
 	char line[] = "none /a vfat ro 0 0";
 	struct mount_entry e;
 
-	CHECK(mounttab_parse(line, &e) == 0);
+	CHECK(!mounttab_parse(line, &e));
 	CHECK(e.read_only);
 }
 
@@ -39,7 +39,7 @@ static void decodes_octal_escapes_in_the_mount_point(void)
 	char line[] = "none /a\\040b\\134c tmpfs rw 0 0";
 	struct mount_entry e;
 
-	CHECK(mounttab_parse(line, &e) == 0);
+	CHECK(!mounttab_parse(line, &e));
 	CHECK_STR(e.point, "/a b\\c");
 }
 
@@ -48,7 +48,7 @@ static void keeps_an_incomplete_escape_as_written(void)
 	char line[] = "none /a\\04 tmpfs rw 0 0";
 	struct mount_entry e;
 
-	CHECK(mounttab_parse(line, &e) == 0);
+	CHECK(!mounttab_parse(line, &e));
 	CHECK_STR(e.point, "/a\\04");
 }
 
@@ -63,7 +63,7 @@ static void keeps_every_kind_of_broken_escape_as_written(void)
 		struct mount_entry e;
 
 		snprintf(line, sizeof(line), "none %s tmpfs rw 0 0", points[i]);
-		CHECK(mounttab_parse(line, &e) == 0);
+		CHECK(!mounttab_parse(line, &e));
 		CHECK_STR(e.point, points[i]);
 	}
 }
@@ -73,7 +73,7 @@ static void decodes_the_highest_octal_digits(void)
 	char line[] = "none /a\\077 tmpfs rw 0 0";
 	struct mount_entry e;
 
-	CHECK(mounttab_parse(line, &e) == 0);
+	CHECK(!mounttab_parse(line, &e));
 	CHECK_STR(e.point, "/a?");
 }
 

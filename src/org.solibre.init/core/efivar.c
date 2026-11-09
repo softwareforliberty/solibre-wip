@@ -75,9 +75,9 @@ int efivar_utf8(const unsigned char *raw, size_t len, char *out, size_t size)
 	size_t pos = 0;
 	size_t i = ATTRIBUTE_BYTES;
 
-	if (len < ATTRIBUTE_BYTES || size == 0)
+	if (len < ATTRIBUTE_BYTES || !size)
 		return -EINVAL;
-	while (i + 2 <= len && unit_at(raw, i) != 0) {
+	while (i + 2 <= len && unit_at(raw, i)) {
 		unsigned char utf8[4];
 		uint32_t cp;
 		size_t units;

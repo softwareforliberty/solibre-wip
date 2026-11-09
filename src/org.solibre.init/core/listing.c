@@ -7,7 +7,7 @@
 
 static bool is_dot_entry(const char *name)
 {
-	return strcmp(name, ".") == 0 || strcmp(name, "..") == 0;
+	return !strcmp(name, ".") || !strcmp(name, "..");
 }
 
 /* An insertion sort: the names are few and need no allocation. */

@@ -26,7 +26,7 @@ long files_read(const char *path, char *buf, size_t size)
 			close(fd);
 			return -err;
 		}
-		if (got == 0)
+		if (!got)
 			break;
 		total += (size_t)got;
 		if (total == size - 1) {
@@ -43,7 +43,7 @@ int files_stat(const char *path)
 {
 	struct stat st;
 
-	if (stat(path, &st) != 0)
+	if (stat(path, &st))
 		return -errno;
 	return 0;
 }

@@ -9,7 +9,7 @@ static void lists_the_names_sorted_by_byte_value(void)
 	const char *names[] = { "z", "b", "B", "a" };
 	char out[64];
 
-	CHECK(listing_line(out, sizeof(out), "/x", names, 4) == 0);
+	CHECK(!listing_line(out, sizeof(out), "/x", names, 4));
 	CHECK_STR(out, "/x contains: B a b z");
 }
 
@@ -18,7 +18,7 @@ static void leaves_out_the_dot_entries(void)
 	const char *names[] = { ".", "b", "..", "a", ".hidden" };
 	char out[64];
 
-	CHECK(listing_line(out, sizeof(out), "/x", names, 5) == 0);
+	CHECK(!listing_line(out, sizeof(out), "/x", names, 5));
 	CHECK_STR(out, "/x contains: .hidden a b");
 }
 
@@ -27,7 +27,7 @@ static void sorts_bytes_above_ascii_after_ascii(void)
 	const char *names[] = { "\xC3\xA9", "z" };
 	char out[64];
 
-	CHECK(listing_line(out, sizeof(out), "/x", names, 2) == 0);
+	CHECK(!listing_line(out, sizeof(out), "/x", names, 2));
 	CHECK_STR(out, "/x contains: z \xC3\xA9");
 }
 
@@ -36,7 +36,7 @@ static void lists_an_empty_directory_with_no_names(void)
 	const char *names[] = { "." };
 	char out[64];
 
-	CHECK(listing_line(out, sizeof(out), "/x", names, 1) == 0);
+	CHECK(!listing_line(out, sizeof(out), "/x", names, 1));
 	CHECK_STR(out, "/x contains:");
 }
 
@@ -45,7 +45,7 @@ static void fits_exactly_when_the_nul_has_room(void)
 	const char *names[] = { "b", "a" };
 	char out[17];
 
-	CHECK(listing_line(out, sizeof(out), "/x", names, 2) == 0);
+	CHECK(!listing_line(out, sizeof(out), "/x", names, 2));
 	CHECK_STR(out, "/x contains: a b");
 	CHECK(listing_line(out, sizeof(out) - 1, "/x", names, 2) ==
 	      -ENAMETOOLONG);

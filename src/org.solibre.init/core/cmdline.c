@@ -15,13 +15,13 @@ bool cmdline_edition_id_valid(const char *id)
 {
 	size_t len = strlen(id);
 
-	if (len == 0 || len > EDITION_ID_MAX)
+	if (!len || len > EDITION_ID_MAX)
 		return false;
 	for (size_t i = 0; i < len; i++) {
 		if (is_label_char(id[i]))
 			continue;
 		/* A hyphen only joins two labels. */
-		if (id[i] != '-' || i == 0 || i == len - 1 || id[i + 1] == '-')
+		if (id[i] != '-' || !i || i == len - 1 || id[i + 1] == '-')
 			return false;
 	}
 	return true;
@@ -32,7 +32,7 @@ static const char *word_value(const char *p, size_t len)
 {
 	size_t key_len = strlen(EDITION_KEY);
 
-	if (len < key_len || strncmp(p, EDITION_KEY, key_len) != 0)
+	if (len < key_len || strncmp(p, EDITION_KEY, key_len))
 		return NULL;
 	return p + key_len;
 }
@@ -43,14 +43,14 @@ enum cmdline_result cmdline_edition(const char *cmdline, char *id, size_t size)
 	size_t value_len = 0;
 	const char *p = cmdline;
 
-	while (*p != '\0') {
+	while (*p) {
 		const char *end;
 		const char *found;
 
 		while (words_is_space(*p))
 			p++;
 		end = p;
-		while (*end != '\0' && !words_is_space(*end))
+		while (*end && !words_is_space(*end))
 			end++;
 		found = word_value(p, (size_t)(end - p));
 		if (found) {
@@ -71,7 +71,7 @@ enum cmdline_result cmdline_edition(const char *cmdline, char *id, size_t size)
 bool cmdline_args_poweroff(int argc, char **argv)
 {
 	for (int i = 1; i < argc; i++) {
-		if (strcmp(argv[i], "poweroff") == 0)
+		if (!strcmp(argv[i], "poweroff"))
 			return true;
 	}
 	return false;

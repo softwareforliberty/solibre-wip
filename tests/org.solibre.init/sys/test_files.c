@@ -21,7 +21,7 @@ static void write_file(const char *path, const char *content)
 {
 	FILE *f = fopen(path, "w");
 
-	CHECK(f != NULL);
+	CHECK(f);
 	if (!f)
 		return;
 	fputs(content, f);
@@ -41,7 +41,7 @@ static void make_file(const char *name, const char *content)
 static void make_folder(const char *name, char *path, size_t size)
 {
 	scratch_path_under(root, path, size, name);
-	CHECK(mkdir(path, 0755) == 0);
+	CHECK(!mkdir(path, 0755));
 }
 
 /* Fills a folder with files named f0, f1, ... */
@@ -103,7 +103,7 @@ static void stats_what_exists_and_what_does_not(void)
 
 	make_file("there", "");
 	scratch_path_under(root, path, sizeof(path), "there");
-	CHECK(files_stat(path) == 0);
+	CHECK(!files_stat(path));
 	scratch_path_under(root, path, sizeof(path), "not-there");
 	CHECK(files_stat(path) == -ENOENT);
 }
@@ -127,7 +127,7 @@ static void lists_a_folder_of_exactly_cap_entries(void)
 {
 	size_t n = 0;
 
-	CHECK(list_folder("cap", NAMES_CAP - 2, POOL_BYTES, &n) == 0);
+	CHECK(!list_folder("cap", NAMES_CAP - 2, POOL_BYTES, &n));
 	CHECK(n == NAMES_CAP);
 }
 
@@ -155,7 +155,7 @@ static void fails_to_list_a_missing_folder(void)
 	scratch_path_under(root, path, sizeof(path), "no-folder");
 	CHECK(files_names(path, pool, sizeof(pool), names, NAMES_CAP, &n) ==
 	      -ENOENT);
-	CHECK(n == 0);
+	CHECK(!n);
 }
 
 static size_t count_entries(const char *path)
@@ -164,7 +164,7 @@ static size_t count_entries(const char *path)
 	const char *names[NAMES_CAP];
 	size_t n = 0;
 
-	CHECK(files_names(path, pool, sizeof(pool), names, NAMES_CAP, &n) == 0);
+	CHECK(!files_names(path, pool, sizeof(pool), names, NAMES_CAP, &n));
 	return n;
 }
 
@@ -173,7 +173,7 @@ static void probes_by_creating_then_removing_the_file(void)
 	char path[300];
 
 	make_folder("probe", path, sizeof(path));
-	CHECK(files_probe_create(path, "probe-file") == 0);
+	CHECK(!files_probe_create(path, "probe-file"));
 	CHECK(count_entries(path) == 2); /* "." and ".." only */
 }
 

@@ -56,7 +56,7 @@ enum efi_result efi_loader_entry(char *out, size_t size, int *err)
 		return EFI_MOUNT_FAILED;
 	*err = read_entry(vars, out, size);
 	result = *err ? EFI_NO_ENTRY : EFI_ENTRY;
-	if (umount(vars) != 0) {
+	if (umount(vars)) {
 		*err = -errno;
 		return EFI_UNMOUNT_FAILED;
 	}
