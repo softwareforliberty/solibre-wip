@@ -143,7 +143,8 @@ INIT_CC := $(CC) $(CFLAGS) -O2 $(INIT_CPPFLAGS)
 # core/test_<module>.c and the core. The steps are tested against
 # fake sys/ edges, one binary per test file.
 INIT_TESTS     := tests/org.solibre.init
-CORE_TESTS     := $(patsubst $(INIT_TESTS)/core/test_%.c,%,$(wildcard $(INIT_TESTS)/core/test_*.c))
+CORE_TEST_SRCS := $(wildcard $(INIT_TESTS)/core/test_*.c)
+CORE_TESTS     := $(patsubst $(INIT_TESTS)/core/test_%.c,%,$(CORE_TEST_SRCS))
 CORE_TEST_BINS := $(addprefix $(TESTDIR)/core/test_,$(CORE_TESTS))
 STEP_TESTS     := $(patsubst $(INIT_TESTS)/steps/test_%.c,%, \
     $(wildcard $(INIT_TESTS)/steps/test_*.c))
@@ -275,7 +276,8 @@ $(BUILD_INIT)/init: $(BUILD_INIT)/edition-init.o $(BUILD_INIT)/steps/edition-ini
 # gen_init_cpio writes the archive from a file list, so no root is needed.
 # The folders are the mount points the early-boot stage uses (R15). The
 # commands install a file only when its content changed, then remove the
-# temporary one, whether or not they succeed.
+# temporary one when they finish or fail. An interrupt can leave `$@.new`,
+# which the next run overwrites.
 INSTALL_NEW = sh scripts/install-if-changed.sh $@.new $@ && rm -f $@.new \
 	|| { rm -f $@.new; exit 1; }
 
@@ -409,8 +411,10 @@ MAIN_DIRS = $(patsubst /%,%, \
     $(SOLIBRE_PATH_VIRTUAL_KERNEL) \
     $(SOLIBRE_PATH_VIRTUAL_RUNTIME) \
     $(SOLIBRE_PATH_VOLUMES))
-EDITION_DEST = $(patsubst /%,%,$(subst {edition-id},$(EDITION),$(SOLIBRE_PATH_SYSTEM_EDITIONS_EDITION_ID_IMG_FMT)))
-MKDISK_ARGS  = $(DISK_IMG) $(BOOT_PARTNAME) $(MAIN_PARTNAME) $(ESP_FILE_MAP) $(EDITION_IMG) $(EDITION_DEST) $(MAIN_DIRS)
+EDITION_FMT  = $(SOLIBRE_PATH_SYSTEM_EDITIONS_EDITION_ID_IMG_FMT)
+EDITION_DEST = $(patsubst /%,%,$(subst {edition-id},$(EDITION),$(EDITION_FMT)))
+MKDISK_ARGS  = $(DISK_IMG) $(BOOT_PARTNAME) $(MAIN_PARTNAME) \
+	$(ESP_FILE_MAP) $(EDITION_IMG) $(EDITION_DEST) $(MAIN_DIRS)
 DISK_INPUTS = \
     build/bzImage \
     build/initramfs.cpio \

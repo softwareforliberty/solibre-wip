@@ -13,7 +13,8 @@
  * @buf: Receives the contents, NUL-terminated.
  * @size: Size of @buf in bytes.
  *
- * Return: The number of bytes read, -EFBIG when the file doesn't fit, or
+ * Return: The number of bytes read, -EFBIG when the file has @size - 1 bytes
+ * or more (it fills the buffer, leaving no room for a sure terminator), or
  * another negative errno.
  */
 long files_read(const char *path, char *buf, size_t size);

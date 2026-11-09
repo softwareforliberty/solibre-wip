@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "../../../src/org.solibre.init/sys/rootfs.h"
@@ -253,13 +254,27 @@ static void fails_with_name_too_long_when_the_path_does_not_fit(void)
 	      -ENAMETOOLONG);
 }
 
-static void mount_calls_return_the_errno_of_a_failed_mount(void)
+static void rootfs_mount_fails_with_a_negative_errno(void)
 {
 	char missing[300];
 
 	under_root(missing, sizeof(missing), "no-such-mount-point");
 	CHECK(rootfs_mount("none", missing, "tmpfs", 0, NULL) < 0);
+}
+
+static void rootfs_move_mount_fails_with_a_negative_errno(void)
+{
+	char missing[300];
+
+	under_root(missing, sizeof(missing), "no-such-mount-point");
 	CHECK(rootfs_move_mount(missing, missing) < 0);
+}
+
+static void rootfs_switch_to_fails_with_enoent_for_a_missing_folder(void)
+{
+	char missing[300];
+
+	under_root(missing, sizeof(missing), "no-such-mount-point");
 	CHECK(rootfs_switch_to(missing) == -ENOENT);
 }
 
@@ -286,6 +301,8 @@ int main(int argc, char **argv)
 	names_the_folder_it_cannot_open();
 	fails_with_not_a_directory_for_a_file();
 	fails_with_name_too_long_when_the_path_does_not_fit();
-	mount_calls_return_the_errno_of_a_failed_mount();
+	rootfs_mount_fails_with_a_negative_errno();
+	rootfs_move_mount_fails_with_a_negative_errno();
+	rootfs_switch_to_fails_with_enoent_for_a_missing_folder();
 	return check_status();
 }

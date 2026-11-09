@@ -71,7 +71,7 @@ static void rejects_a_high_surrogate_without_a_low_one(void)
 	      -EILSEQ);
 }
 
-static void rejects_a_high_surrogate_followed_by_a_unit_past_the_low_range(void)
+static void rejects_a_high_surrogate_followed_by_a_non_low_unit(void)
 {
 	const unsigned char raw[] = { HEADER, 0x3D, 0xD8, 0x00, 0xE0, 0, 0 };
 	char out[16];
@@ -129,7 +129,7 @@ int main(void)
 	decodes_a_surrogate_pair_as_four_bytes();
 	rejects_a_lone_low_surrogate();
 	rejects_a_high_surrogate_without_a_low_one();
-	rejects_a_high_surrogate_followed_by_a_unit_past_the_low_range();
+	rejects_a_high_surrogate_followed_by_a_non_low_unit();
 	accepts_the_units_either_side_of_the_surrogate_range();
 	rejects_a_file_shorter_than_the_header();
 	ignores_a_trailing_odd_byte();

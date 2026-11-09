@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "../../../src/org.solibre.init/sys/files.h"
@@ -71,7 +72,7 @@ static void reads_a_file_that_fits(void)
 	CHECK_STR(buf, "abc\n");
 }
 
-static void reads_a_file_one_byte_short_of_the_buffer(void)
+static void fails_with_efbig_for_a_file_with_no_spare_byte(void)
 {
 	char path[300];
 	char buf[8];
@@ -237,7 +238,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	reads_a_file_that_fits();
-	reads_a_file_one_byte_short_of_the_buffer();
+	fails_with_efbig_for_a_file_with_no_spare_byte();
 	reads_a_file_that_leaves_room_for_the_terminator();
 	fails_to_read_a_missing_file();
 	stats_what_exists_and_what_does_not();

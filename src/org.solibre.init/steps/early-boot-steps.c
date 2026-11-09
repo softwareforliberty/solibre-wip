@@ -209,15 +209,16 @@ void boot_mount_edition(struct boot *b)
 	char image[PATH_BYTES];
 	struct mount_spec m = { image, shown, SOLIBRE_PATH_SYSTEM_CURRENT,
 				"erofs", MS_RDONLY | MS_NODEV, NULL };
-	int err;
 
 	EDITION_PATH(b, shown, SOLIBRE_PATH_SYSTEM_EDITIONS_EDITION_ID_IMG_FMT);
 	staged(b, image, sizeof(image), shown);
-	err = files_stat(image);
+	int err = files_stat(image);
+
 	if (err == -ENOENT)
 		pid1_fail(&b->pid1, "edition image %s not found", shown);
 	if (err)
-		pid1_fail(&b->pid1, "cannot read %s: %s", shown, strerror(-err));
+		pid1_fail(&b->pid1, "cannot read %s: %s", shown,
+			  strerror(-err));
 	mount_staged(b, &m);
 	console_say(&b->pid1.con, "mounted edition %s (erofs, read-only) at %s",
 		    b->edition, SOLIBRE_PATH_SYSTEM_CURRENT);
