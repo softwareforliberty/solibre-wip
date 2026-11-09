@@ -318,7 +318,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     INSTALL_NEW = sh scripts/install-if-changed.sh $@.new $@ && rm -f $@.new \
         || { rm -f $@.new; exit 1; }
 
-    define INITRAMFS_LIST
+    define INITRAMFS_LIST :=
 dir $(SOLIBRE_PATH_VIRTUAL) 0755 0 0
 dir $(SOLIBRE_PATH_VIRTUAL_DEVICES) 0755 0 0
 dir $(SOLIBRE_PATH_VIRTUAL_PROCESSES) 0755 0 0
@@ -350,7 +350,7 @@ file /init $(BUILD_INIT)/early-boot 0755 0 0
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
         -U 00000000-0000-0000-0000-000000000000
 
-    define STAGE_EDITION
+    define STAGE_EDITION :=
 rm -rf $(EDITION_STAGE)
 install -d -m 0755 $(INIT_STAGE)
 install -m 0755 $(BUILD_INIT)/init $(INIT_STAGE)/$(INIT_COMMAND)
@@ -372,13 +372,13 @@ install -m 0644 $(INIT_SRC_DIR)/manifest.kdl $(INIT_STAGE)/
     BOOT_X64 := /opt/systemd-boot-x64
     UKI      := $(BOOT_OBJ)/$(EDITION).efi
 
-    define OS_RELEASE
+    define OS_RELEASE :=
 NAME="Solibre"
 ID=solibre
 PRETTY_NAME="Solibre $(EDITION)"
     endef
 
-    define LOADER_CONF
+    define LOADER_CONF :=
 default $(EDITION).efi
 timeout 0
     endef
@@ -427,7 +427,7 @@ timeout 0
     MANIFEST     := $(OBJ)/solibre-img.sha256
 
     # Each line maps a file on the build side to its place in the boot partition.
-    define ESP_MAP
+    define ESP_MAP :=
 $(BOOT_X64)/systemd-bootx64.efi EFI/BOOT/BOOTX64.EFI
 $(UKI) EFI/Linux/$(EDITION).efi
 $(BOOT_OBJ)/loader.conf loader/loader.conf
