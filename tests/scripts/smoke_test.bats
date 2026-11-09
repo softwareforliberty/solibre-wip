@@ -171,13 +171,29 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
   [[ "${output}" == *"SMOKE TEST FAILED" ]]
 }
 
-@test "a kernel panic stops the direct boot and fails" {
+@test "a kernel panic stops the direct boot at once and fails" {
   printf 'Kernel panic - not syncing: boom\n' >"${fake}/direct.log"
+  local start="${SECONDS}"
 
-  run scripts/smoke-test.sh
+  FAKE_DIRECT_HANGS=1 TIMEOUT=30 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"SMOKE TEST FAILED" ]]
+  ((SECONDS - start < 15))
+  process_gone "${fake}/direct.pid"
+}
+
+@test "an init error stops the UEFI boot at once" {
+  head -n -1 "${fake}/uefi.log" >"${fake}/uefi.new"
+  printf 'init: error: cannot mount tmpfs\n' >>"${fake}/uefi.new"
+  mv "${fake}/uefi.new" "${fake}/uefi.log"
+  local start="${SECONDS}"
+
+  TIMEOUT=30 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  ((SECONDS - start < 15))
+  process_gone "${fake}/uefi.pid"
 }
 
 @test "the direct boot fails when QEMU does not exit on its own" {
