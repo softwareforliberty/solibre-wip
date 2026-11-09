@@ -42,3 +42,10 @@ int pid1_exec(const char *path, char *const argv[])
 	execv(path, argv); // Flawfinder: ignore
 	return -errno;
 }
+
+int pid1_uname(struct utsname *u)
+{
+	if (uname(u) != 0)
+		return -errno;
+	return 0;
+}

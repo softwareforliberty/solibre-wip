@@ -41,4 +41,14 @@ int files_names(const char *path, char *pool, size_t pool_size,
  */
 int files_exists(const char *path);
 
+/**
+ * files_probe_create() - Try to create a file, then remove it.
+ * @dir: The folder.
+ * @name: The file's name.
+ *
+ * Return: 0 when the file was created, so the folder is writable, or the
+ * negative errno of the create, such as -EROFS.
+ */
+int files_probe_create(const char *dir, const char *name);
+
 #endif /* SYS_FILES_H */

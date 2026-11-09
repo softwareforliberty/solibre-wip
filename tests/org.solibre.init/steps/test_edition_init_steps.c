@@ -171,6 +171,73 @@ static void fails_on_a_line_that_is_not_a_mount_entry(void)
 	CHECK_STR(fake.said, "mount / btrfs rw\n");
 }
 
+#define SYSTEM_CURRENT SOLIBRE_PATH_SYSTEM_CURRENT
+
+static void reports_a_refused_write_to_the_read_only_edition(void)
+{
+	fresh();
+	fake.probe_err = -EROFS;
+
+	CHECK(passes(session_probe_write));
+	CHECK_STR(fake.said, "write to " SYSTEM_CURRENT " refused: "
+			     "Read-only file system\n");
+}
+
+static void fails_when_the_edition_is_writable(void)
+{
+	fresh();
+	fake.probe_err = 0;
+
+	CHECK(fails(session_probe_write));
+	CHECK_STR(fake.message, SYSTEM_CURRENT " is writable");
+}
+
+static void fails_on_any_other_write_error(void)
+{
+	fresh();
+	fake.probe_err = -EIO;
+
+	CHECK(fails(session_probe_write));
+	CHECK_STR(fake.message,
+		  "write to " SYSTEM_CURRENT " failed: Input/output error");
+}
+
+static void prints_the_banner_with_the_kernel_release_and_machine(void)
+{
+	fresh();
+
+	CHECK(passes(session_banner));
+	CHECK_STR(fake.said, "booted Solibre dev on Linux 7.3.3 x86_64\n");
+}
+
+static void fails_when_the_kernel_version_cannot_be_read(void)
+{
+	fresh();
+	fake.uname_err = -EFAULT;
+
+	CHECK(fails(session_banner));
+	CHECK_STR(fake.message, "cannot read the kernel version: Bad address");
+}
+
+static void says_powering_off_before_finishing_when_asked(void)
+{
+	fresh();
+	session.pid1.poweroff = true;
+
+	CHECK(fails(session_finish));
+	CHECK_STR(fake.said, "powering off\n");
+	CHECK(fake.finished == 1);
+}
+
+static void finishes_without_a_message_when_not_asked_to_power_off(void)
+{
+	fresh();
+
+	CHECK(fails(session_finish));
+	CHECK_STR(fake.said, "");
+	CHECK(fake.finished == 1);
+}
+
 int main(void)
 {
 	reads_the_edition_id();
@@ -185,5 +252,12 @@ int main(void)
 	fails_when_the_mount_table_cannot_be_read();
 	fails_when_the_mount_table_is_too_big();
 	fails_on_a_line_that_is_not_a_mount_entry();
+	reports_a_refused_write_to_the_read_only_edition();
+	fails_when_the_edition_is_writable();
+	fails_on_any_other_write_error();
+	prints_the_banner_with_the_kernel_release_and_machine();
+	fails_when_the_kernel_version_cannot_be_read();
+	says_powering_off_before_finishing_when_asked();
+	finishes_without_a_message_when_not_asked_to_power_off();
 	return check_status();
 }

@@ -1,5 +1,6 @@
 #include <errno.h>
 #include <string.h>
+#include <sys/utsname.h>
 
 #include <solibre/paths.h>
 
@@ -17,6 +18,7 @@
 #define POOL_BYTES 2048
 #define LINE_BYTES 512
 #define TABLE_BYTES 8192 // the mount table, seven lines on this machine
+#define PROBE_NAME ".write-probe" // created and removed again
 #define MOUNTS_NAME "self/mounts" // under the processes mount
 
 static void cannot_read(const struct session *s, const char *path, int err)
@@ -95,17 +97,52 @@ void session_list_mounts(struct session *s)
 	}
 }
 
+void session_probe_write(struct session *s)
+{
+	int err = files_probe_create(SOLIBRE_PATH_SYSTEM_CURRENT, PROBE_NAME);
+
+	if (!err)
+		pid1_fail(&s->pid1, "%s is writable",
+			  SOLIBRE_PATH_SYSTEM_CURRENT);
+	if (err != -EROFS)
+		pid1_fail(&s->pid1, "write to %s failed: %s",
+			  SOLIBRE_PATH_SYSTEM_CURRENT, strerror(-err));
+	console_say(&s->pid1.con, "write to %s refused: %s",
+		    SOLIBRE_PATH_SYSTEM_CURRENT, strerror(-err));
+}
+
+void session_banner(struct session *s)
+{
+	struct utsname u;
+	int err = pid1_uname(&u);
+
+	if (err)
+		pid1_fail(&s->pid1, "cannot read the kernel version: %s",
+			  strerror(-err));
+	console_say(&s->pid1.con, "booted Solibre %s on Linux %s %s",
+		    s->edition, u.release, u.machine);
+}
+
+void session_finish(struct session *s)
+{
+	if (s->pid1.poweroff)
+		console_say(&s->pid1.con, "powering off");
+	pid1_finish(&s->pid1);
+}
+
 typedef void (*session_step)(struct session *);
 
 static const session_step STEPS[] = {
 	session_read_edition,
 	session_list_folders,
 	session_list_mounts,
+	session_probe_write,
+	session_banner,
 };
 
 void session_run(struct session *s)
 {
 	for (size_t i = 0; i < ARRAY_SIZE(STEPS); i++)
 		STEPS[i](s);
-	pid1_finish(&s->pid1);
+	session_finish(s);
 }

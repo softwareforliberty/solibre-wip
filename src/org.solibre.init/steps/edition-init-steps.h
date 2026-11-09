@@ -27,6 +27,22 @@ void session_list_folders(struct session *s);
  * (R30). */
 void session_list_mounts(struct session *s);
 
+/** session_probe_write() - Try to create a file in /system/current and
+ * check that the read-only edition refuses (R31). */
+void session_probe_write(struct session *s);
+
+/** session_banner() - Print which Solibre edition booted on which kernel
+ * (R32). */
+void session_banner(struct session *s);
+
+/**
+ * session_finish() - Say powering off when asked to, then finish (R32).
+ * @s: The shared state.
+ *
+ * Context: Never returns.
+ */
+void session_finish(struct session *s) __attribute__((noreturn));
+
 /**
  * session_run() - Run every step in order, then finish.
  * @s: The shared state, with its pid1 filled in.

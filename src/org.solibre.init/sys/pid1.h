@@ -6,6 +6,7 @@
 #define SYS_PID1_H
 
 #include <stdbool.h>
+#include <sys/utsname.h>
 
 #include "console.h"
 
@@ -34,6 +35,14 @@ void pid1_fail(const struct pid1 *p, const char *fmt, ...)
  * Context: Never returns.
  */
 void pid1_finish(const struct pid1 *p) __attribute__((noreturn));
+
+/**
+ * pid1_uname() - Name the running kernel.
+ * @u: Receives the release and machine.
+ *
+ * Return: 0, or a negative errno.
+ */
+int pid1_uname(struct utsname *u);
 
 /**
  * pid1_exec() - Replace the process with a program.

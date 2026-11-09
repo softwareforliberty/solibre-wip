@@ -34,6 +34,8 @@ struct fake {
 	enum efi_result efi;       // what efi_loader_entry returns
 	int efi_err;               // the errno it reports, negative
 	int efi_vars_err;          // what efi_vars_dir returns, negative or 0
+	int probe_err;             // what files_probe_create returns, negative or 0
+	int uname_err;             // what pid1_uname returns, negative or 0
 	int exists_err;            // what files_exists returns, negative or 0
 	const char *fail_mkdir_at; // folder whose creation fails with mkdir_err
 	int mkdir_err;
@@ -47,6 +49,7 @@ struct fake {
 	int mount_err;             // a negative errno
 
 	size_t scans;         // how many times blockdev_scan ran
+	int finished;         // how many times pid1_finish ran
 	unsigned int slept_ms; // the total pid1_sleep_ms was asked for
 
 	char message[512]; // the boot failure text
@@ -61,8 +64,10 @@ extern struct fake fake;
 void fake_reset(void);
 
 /*
- * Runs fn(arg), which is expected to end in a boot failure.
- * Return: true when it did, with the text in fake.message.
+ * Runs fn(arg), which is expected to end in a boot failure or in
+ * pid1_finish, neither of which returns.
+ * Return: true when it did. A boot failure leaves its text in fake.message
+ * and pid1_finish counts in fake.finished.
  */
 int fake_boot_fails(void (*fn)(void *), void *arg);
 

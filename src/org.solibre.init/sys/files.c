@@ -5,7 +5,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "../core/path.h"
 #include "files.h"
+
+#define PROBE_PATH_BYTES 256
 
 long files_read(const char *path, char *buf, size_t size)
 {
@@ -73,4 +76,19 @@ int files_names(const char *path, char *pool, size_t pool_size,
 	}
 	closedir(dir);
 	return err;
+}
+
+int files_probe_create(const char *dir, const char *name)
+{
+	char path[PROBE_PATH_BYTES];
+	int fd;
+
+	if (path_join(path, sizeof(path), dir, name))
+		return -ENAMETOOLONG;
+	fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+	if (fd < 0)
+		return -errno;
+	close(fd);
+	unlink(path);
+	return 0;
 }

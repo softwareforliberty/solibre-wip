@@ -2,7 +2,6 @@
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include <solibre/paths.h>
@@ -88,7 +87,24 @@ void pid1_fail(const struct pid1 *p, const char *fmt, ...)
 void pid1_finish(const struct pid1 *p)
 {
 	(void)p;
-	abort();
+	fake.finished++;
+	longjmp(fake.failed, 1);
+}
+
+int pid1_uname(struct utsname *u)
+{
+	if (fake.uname_err)
+		return fake.uname_err;
+	snprintf(u->release, sizeof(u->release), "7.3.3");
+	snprintf(u->machine, sizeof(u->machine), "x86_64");
+	return 0;
+}
+
+int files_probe_create(const char *dir, const char *name)
+{
+	(void)dir;
+	(void)name;
+	return fake.probe_err;
 }
 
 long files_read(const char *path, char *buf, size_t size)
