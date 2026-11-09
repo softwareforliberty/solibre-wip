@@ -130,6 +130,70 @@ static void fails_without_an_edition_on_the_command_line(void)
 	CHECK_STR(fake.said, "");
 }
 
+#define EFIVARS_DIR SOLIBRE_PATH_VIRTUAL_KERNEL "/" EFI_VARS_NAME
+
+static void reports_the_selected_loader_entry(void)
+{
+	fresh();
+	fake.efi = EFI_ENTRY;
+
+	CHECK(passes(boot_report_loader_entry));
+	CHECK_STR(fake.said, "boot loader entry: dev.efi\n");
+}
+
+static void reports_none_when_the_machine_did_not_boot_by_uefi(void)
+{
+	fresh();
+	fake.efi = EFI_NOT_UEFI;
+
+	CHECK(passes(boot_report_loader_entry));
+	CHECK_STR(fake.said, "boot loader entry: none\n");
+}
+
+static void reports_none_when_the_variable_is_unreadable(void)
+{
+	fresh();
+	fake.efi = EFI_NO_ENTRY;
+	fake.efi_err = -ENOENT;
+
+	CHECK(passes(boot_report_loader_entry));
+	CHECK_STR(fake.said, "boot loader entry: none\n");
+}
+
+static void fails_when_efivarfs_does_not_mount(void)
+{
+	fresh();
+	fake.efi = EFI_MOUNT_FAILED;
+	fake.efi_err = -ENODEV;
+
+	CHECK(fails(boot_report_loader_entry));
+	CHECK_STR(fake.message,
+		  "cannot mount efivarfs at " EFIVARS_DIR ": No such device");
+	CHECK_STR(fake.said, "");
+}
+
+static void fails_when_efivarfs_does_not_unmount(void)
+{
+	fresh();
+	fake.efi = EFI_UNMOUNT_FAILED;
+	fake.efi_err = -EBUSY;
+
+	CHECK(fails(boot_report_loader_entry));
+	CHECK_STR(fake.message, "cannot unmount " EFIVARS_DIR
+				": Device or resource busy");
+}
+
+static void fails_when_the_efivarfs_path_is_too_long(void)
+{
+	fresh();
+	fake.efi = EFI_MOUNT_FAILED;
+	fake.efi_err = -ENAMETOOLONG;
+	fake.efi_vars_err = -ENAMETOOLONG;
+
+	CHECK(fails(boot_report_loader_entry));
+	CHECK_STR(fake.message, "path too long: " EFI_VARS_NAME);
+}
+
 int main(void)
 {
 	mounts_the_kernel_filesystems_then_opens_the_consoles();
@@ -138,5 +202,11 @@ int main(void)
 	fails_when_sysfs_does_not_mount();
 	reads_the_edition_and_says_so();
 	fails_without_an_edition_on_the_command_line();
+	reports_the_selected_loader_entry();
+	reports_none_when_the_machine_did_not_boot_by_uefi();
+	reports_none_when_the_variable_is_unreadable();
+	fails_when_efivarfs_does_not_mount();
+	fails_when_efivarfs_does_not_unmount();
+	fails_when_the_efivarfs_path_is_too_long();
 	return check_status();
 }

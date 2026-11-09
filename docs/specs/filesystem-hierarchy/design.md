@@ -192,10 +192,12 @@ not chosen:
     efivarfs read-only, reads `LoaderEntrySelected-4a67b082-…`, decodes it
     with the core and unmounts again. It returns `EFI_NOT_UEFI` when
     `firmware/efi` is missing, `EFI_ENTRY` with the value in `out`,
-    `EFI_NO_ENTRY` when the read or the decode fails, or `EFI_MOUNT_FAILED`.
-    The last two set `*err` to the negative errno. `early-boot.c` decides
-    that the first and third print `none` and the fourth is the boot
-    failure.
+    `EFI_NO_ENTRY` when the read or the decode fails, `EFI_MOUNT_FAILED` or
+    `EFI_UNMOUNT_FAILED`. The last three set `*err` to the negative errno.
+    The early-boot steps decide that the first and third print `none` and
+    the last two are boot failures. `efi_vars_dir(char *out, size_t size)`
+    fills in the efivarfs mount point, which only `efi.c` builds, and the
+    steps name it in R23's messages.
   - `rootfs.h`: `rootfs_mount`, `rootfs_mkdir_parents(path, 0755)`,
     `rootfs_move_mount(from, to)`,
     `rootfs_delete_initramfs(char *failed, size_t size)`, and
@@ -235,8 +237,9 @@ not chosen:
     programs call it.
   - Mount flags: proc and sysfs `nosuid,nodev,noexec`, devtmpfs
     `nosuid,noexec`, the runtime tmpfs `nosuid,nodev`, the boot partition
-    read-only, `nosuid,nodev,noexec` with `fmask=0077,dmask=0077`, and the
-    edition image read-only and `nodev`. R30 prints only the first option,
+    read-only, `nosuid,nodev,noexec` with `fmask=0077,dmask=0077`,
+    efivarfs read-only and `nosuid,nodev,noexec`, and the edition image
+    read-only and `nodev`. R30 prints only the first option,
     so its lines don't change.
 
 ### Kernel configuration: `config/kernel.config` and `scripts/check-kconfig.sh`
@@ -607,3 +610,6 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Testing, Traceability | A bats test checks R7 through `make`. The gate runs pytest and the C tests through `_test`, and there's no public `make test`. | spec-reviewer 1 and 4 (spike-1): R7 was only tested through `python -m pathgen`, and the spike added an undescribed `make test`. |
 | 2026-11-09 | Programs | `steps/edition-id` reads the edition id for both programs. | architecture-reviewer 2 (spike-1): the R22 step was written twice and had drifted. |
 | 2026-11-09 | Programs | The kernel filesystems, runtime tmpfs, boot partition and edition image get `nosuid`, `nodev`, `noexec` and mask options. | security-reviewer 2 (spike-1): the mounts had no least-privilege flags. |
+| 2026-11-09 | Init edges | `efi_loader_entry` returns `EFI_UNMOUNT_FAILED`, a boot failure (R23). | resource-leak-reviewer 2 (spike-1): a failed unmount was ignored. |
+| 2026-11-09 | Init edges | `efi_vars_dir` gives the steps the efivarfs mount point, so only `efi.c` builds it. | architecture-reviewer 1 (spike-2): the steps and `efi.c` each built the path. |
+| 2026-11-09 | Programs | The mount flags list efivarfs, read-only and `nosuid,nodev,noexec`. | spec-reviewer 9 (spike-2): the spike's efivarfs flags weren't in the design. |

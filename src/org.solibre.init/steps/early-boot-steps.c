@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 #include <sys/mount.h>
 
@@ -5,11 +6,14 @@
 
 #include "../core/array.h"
 #include "../sys/console.h"
+#include "../sys/efi.h"
 #include "../sys/rootfs.h"
 #include "early-boot-steps.h"
 #include "edition-id.h"
 
 #define NO_EXEC_SUID_DEV (MS_NOSUID | MS_NODEV | MS_NOEXEC)
+#define ENTRY_BYTES 128 // a boot loader entry name
+#define PATH_BYTES 256
 
 struct kernel_mount {
 	const char *fstype;
@@ -39,6 +43,37 @@ void boot_mount_kernel_filesystems(struct boot *b)
 	console_open_active(&b->pid1.con);
 }
 
+/* The efivarfs mount point, for the messages about mounting it. */
+static const char *efivars_dir(const struct boot *b, char *dir, size_t size)
+{
+	if (efi_vars_dir(dir, size))
+		pid1_fail(&b->pid1, "path too long: %s", EFI_VARS_NAME);
+	return dir;
+}
+
+void boot_report_loader_entry(struct boot *b)
+{
+	char entry[ENTRY_BYTES];
+	char dir[PATH_BYTES];
+	int err = 0;
+
+	switch (efi_loader_entry(entry, sizeof(entry), &err)) {
+	case EFI_ENTRY:
+		break;
+	case EFI_MOUNT_FAILED:
+		pid1_fail(&b->pid1, "cannot mount efivarfs at %s: %s",
+			  efivars_dir(b, dir, sizeof(dir)), strerror(-err));
+	case EFI_UNMOUNT_FAILED:
+		pid1_fail(&b->pid1, "cannot unmount %s: %s",
+			  efivars_dir(b, dir, sizeof(dir)), strerror(-err));
+	case EFI_NOT_UEFI:
+	case EFI_NO_ENTRY:
+		snprintf(entry, sizeof(entry), "none");
+		break;
+	}
+	console_say(&b->pid1.con, "boot loader entry: %s", entry);
+}
+
 void boot_read_edition(struct boot *b)
 {
 	edition_id_read(&b->pid1, b->edition, sizeof(b->edition));
@@ -50,6 +85,7 @@ typedef void (*boot_step)(struct boot *);
 static const boot_step STEPS[] = {
 	boot_mount_kernel_filesystems,
 	boot_read_edition,
+	boot_report_loader_entry,
 };
 
 void boot_run(struct boot *b)

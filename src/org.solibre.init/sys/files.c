@@ -1,5 +1,6 @@
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "files.h"
@@ -31,4 +32,13 @@ long files_read(const char *path, char *buf, size_t size)
 	close(fd);
 	buf[total] = '\0';
 	return (long)total;
+}
+
+int files_exists(const char *path)
+{
+	struct stat st;
+
+	if (stat(path, &st) != 0)
+		return -errno;
+	return 0;
 }

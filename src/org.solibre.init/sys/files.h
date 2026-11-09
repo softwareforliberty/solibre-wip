@@ -18,4 +18,12 @@
  */
 long files_read(const char *path, char *buf, size_t size);
 
+/**
+ * files_exists() - Check that a path exists.
+ * @path: The path.
+ *
+ * Return: 0, or a negative errno.
+ */
+int files_exists(const char *path);
+
 #endif /* SYS_FILES_H */

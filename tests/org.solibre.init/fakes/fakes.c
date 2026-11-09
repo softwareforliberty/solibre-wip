@@ -4,7 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <solibre/paths.h>
+
+#include "../../../src/org.solibre.init/core/path.h"
 #include "../../../src/org.solibre.init/sys/console.h"
+#include "../../../src/org.solibre.init/sys/efi.h"
 #include "../../../src/org.solibre.init/sys/files.h"
 #include "../../../src/org.solibre.init/sys/pid1.h"
 #include "../../../src/org.solibre.init/sys/rootfs.h"
@@ -103,4 +107,18 @@ int rootfs_mount(const char *source, const char *target, const char *fstype,
 	if (fake.fail_mount_at && strcmp(target, fake.fail_mount_at) == 0)
 		return fake.mount_err;
 	return 0;
+}
+
+enum efi_result efi_loader_entry(char *out, size_t size, int *err)
+{
+	snprintf(out, size, "dev.efi");
+	*err = fake.efi_err;
+	return fake.efi;
+}
+
+int efi_vars_dir(char *out, size_t size)
+{
+	if (fake.efi_vars_err)
+		return fake.efi_vars_err;
+	return path_join(out, size, SOLIBRE_PATH_VIRTUAL_KERNEL, EFI_VARS_NAME);
 }

@@ -9,6 +9,8 @@
 #include <setjmp.h>
 #include <stddef.h>
 
+#include "../../../src/org.solibre.init/sys/efi.h"
+
 #define FAKE_FILES 8
 
 struct fake_file {
@@ -21,6 +23,9 @@ struct fake_file {
 struct fake {
 	struct fake_file files[FAKE_FILES];
 
+	enum efi_result efi;       // what efi_loader_entry returns
+	int efi_err;               // the errno it reports, negative
+	int efi_vars_err;          // what efi_vars_dir returns, negative or 0
 	const char *fail_mount_at; // target whose mount fails with mount_err
 	int mount_err;             // a negative errno
 

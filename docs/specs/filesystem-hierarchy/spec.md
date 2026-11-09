@@ -240,6 +240,8 @@ holds whatever rules are already decided for them):
   didn't, or when the variable is missing, can't be read or isn't valid
   UTF-16. If the machine booted through UEFI but efivarfs can't be
   mounted, that's the R25 boot failure `cannot mount efivarfs at
+  /virtual/kernel/firmware/efi/efivars: <strerror>`. If it can't be
+  unmounted, that's the boot failure `cannot unmount
   /virtual/kernel/firmware/efi/efivars: <strerror>`.
 - **R24:** The stage looks for the main and boot partitions by GPT
   partition name, and retries for up to 10 seconds until the main
@@ -685,3 +687,4 @@ None.
 | 2026-11-09 | R32 | `cannot read <path>` covers both stages, and adds `cannot read the kernel version` and `path too long: <name>`. | spec-reviewer 11 (spike-1): the code had boot-failure texts the spec didn't list. |
 | 2026-11-09 | R32 | `cannot read <path>` applies unless another requirement gives the read a different outcome, such as R23's `none`. | spec-reviewer 1 (spec-5): R23 and R32 gave opposite results for an EFI variable whose read fails. |
 | 2026-11-09 | R32 | Rewords `path too long: <name>` in terms of what init supports and the entry or segment being appended. | spec-reviewer 3 (spec-5): the text described init's buffers. |
+| 2026-11-09 | R23 | Adds the boot failure `cannot unmount /virtual/kernel/firmware/efi/efivars`. | resource-leak-reviewer 2 (spike-1): a failed unmount was ignored and efivarfs moved into the main partition. |

@@ -23,6 +23,16 @@ void boot_mount_kernel_filesystems(struct boot *b);
 void boot_read_edition(struct boot *b);
 
 /**
+ * boot_report_loader_entry() - Say which entry the boot loader selected
+ * (R23).
+ *
+ * The entry is "none" when the machine didn't boot through UEFI or the
+ * variable can't be read. Failing to mount or unmount efivarfs is a boot
+ * failure.
+ */
+void boot_report_loader_entry(struct boot *b);
+
+/**
  * boot_run() - Run every step in order.
  * @b: The shared state, with its pid1 filled in.
  *
