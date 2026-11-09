@@ -152,7 +152,7 @@ SYS_TESTS      := $(patsubst $(INIT_TESTS)/sys/test_%.c,%, \
 SYS_TEST_BINS  := $(addprefix $(TESTDIR)/sys/test_,$(SYS_TESTS))
 STEP_TEST_BINS := $(addprefix $(TESTDIR)/steps/test_,$(STEP_TESTS))
 INIT_HEADERS   := $(wildcard $(INIT_SRC_DIR)/*/*.h $(INIT_TESTS)/*.h $(INIT_TESTS)/*/*.h)
-TEST_CFLAGS    := -std=c99 -Wall -Wextra -Werror -g \
+TEST_CFLAGS    := -std=c99 -Wall -Wextra -Werror -g --coverage \
                   -fsanitize=address,undefined -fno-sanitize-recover=undefined
 
 include $(PATHS_MK)
@@ -191,9 +191,11 @@ $(TESTDIR)/steps/test_%: $(INIT_TESTS)/steps/test_%.c \
 	mkdir -p $(dir $@)
 	gcc $(TEST_CFLAGS) $(INIT_CPPFLAGS) -o $@ $(filter %.c,$^)
 
-# Each test binary takes the directory it may write under.
+# Each test binary takes the directory it may write under. Then gcovr fails
+# the run when branch coverage is under the floor in gcovr.cfg.
 _c-tests: $(CORE_TEST_BINS) $(SYS_TEST_BINS) $(STEP_TEST_BINS)
 	for t in $^; do $$t $(TESTDIR) || exit 1; done
+	gcovr --object-directory $(TESTDIR) --root .
 
 _test: _c-tests
 	mkdir -p $(TESTDIR)

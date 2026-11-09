@@ -232,6 +232,37 @@ static void fails_with_not_a_directory_for_a_file(void)
 	CHECK_STR(failed, file);
 }
 
+static void fails_with_name_too_long_when_the_path_does_not_fit(void)
+{
+	char dir[300];
+	char deepest[600];
+	char name[256];
+	char failed[600];
+
+	memset(name, 'n', 250);
+	name[250] = '\0';
+	under_root(dir, sizeof(dir), "long-names");
+	make_dir(dir);
+	snprintf(deepest, sizeof(deepest), "%s/%s", dir, name);
+	make_dir(deepest);
+	snprintf(deepest + strlen(deepest), sizeof(deepest) - strlen(deepest),
+		 "/%s", name);
+	make_dir(deepest);
+
+	CHECK(rootfs_delete_below(dir, failed, sizeof(failed)) ==
+	      -ENAMETOOLONG);
+}
+
+static void mount_calls_return_the_errno_of_a_failed_mount(void)
+{
+	char missing[300];
+
+	under_root(missing, sizeof(missing), "no-such-mount-point");
+	CHECK(rootfs_mount("none", missing, "tmpfs", 0, NULL) < 0);
+	CHECK(rootfs_move_mount(missing, missing) < 0);
+	CHECK(rootfs_switch_to(missing) == -ENOENT);
+}
+
 /* The first argument is the directory the test may write under. */
 int main(int argc, char **argv)
 {
@@ -254,5 +285,7 @@ int main(int argc, char **argv)
 	fails_with_eloop_for_a_folder_nested_16_levels_below();
 	names_the_folder_it_cannot_open();
 	fails_with_not_a_directory_for_a_file();
+	fails_with_name_too_long_when_the_path_does_not_fit();
+	mount_calls_return_the_errno_of_a_failed_mount();
 	return check_status();
 }

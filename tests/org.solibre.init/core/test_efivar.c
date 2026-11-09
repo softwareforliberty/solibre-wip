@@ -71,6 +71,24 @@ static void rejects_a_high_surrogate_without_a_low_one(void)
 	      -EILSEQ);
 }
 
+static void rejects_a_high_surrogate_followed_by_a_unit_past_the_low_range(void)
+{
+	const unsigned char raw[] = { HEADER, 0x3D, 0xD8, 0x00, 0xE0, 0, 0 };
+	char out[16];
+
+	CHECK(efivar_utf8(raw, sizeof(raw), out, sizeof(out)) == -EILSEQ);
+}
+
+static void accepts_the_units_either_side_of_the_surrogate_range(void)
+{
+	const unsigned char below[] = { HEADER, 0xFF, 0xD7, 0, 0 };
+	const unsigned char above[] = { HEADER, 0x00, 0xE0, 0, 0 };
+	char out[16];
+
+	CHECK(efivar_utf8(below, sizeof(below), out, sizeof(out)) == 0);
+	CHECK(efivar_utf8(above, sizeof(above), out, sizeof(out)) == 0);
+}
+
 static void rejects_a_file_shorter_than_the_header(void)
 {
 	const unsigned char raw[] = { 7, 0 };
@@ -111,6 +129,8 @@ int main(void)
 	decodes_a_surrogate_pair_as_four_bytes();
 	rejects_a_lone_low_surrogate();
 	rejects_a_high_surrogate_without_a_low_one();
+	rejects_a_high_surrogate_followed_by_a_unit_past_the_low_range();
+	accepts_the_units_either_side_of_the_surrogate_range();
 	rejects_a_file_shorter_than_the_header();
 	ignores_a_trailing_odd_byte();
 	reports_a_result_that_does_not_fit();

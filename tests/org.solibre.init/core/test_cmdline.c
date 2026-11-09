@@ -87,6 +87,35 @@ static void finds_poweroff_among_the_arguments(void)
 	CHECK(!cmdline_args_poweroff(1, program_only));
 }
 
+static void splits_words_on_tabs_and_newlines(void)
+{
+	char id[16];
+
+	CHECK(cmdline_edition("quiet\tsolibre.edition=dev\nroot=x", id,
+			      sizeof(id)) == CMDLINE_OK);
+	CHECK_STR(id, "dev");
+}
+
+static void ignores_a_word_shorter_than_the_key(void)
+{
+	char id[16];
+
+	CHECK(cmdline_edition("solibre.edition", id, sizeof(id)) ==
+	      CMDLINE_NO_EDITION);
+	CHECK(cmdline_edition("solibre.editioN=dev", id, sizeof(id)) ==
+	      CMDLINE_NO_EDITION);
+}
+
+static void rejects_the_characters_just_outside_the_valid_ranges(void)
+{
+	const char *bad[] = { "a`", "a{", "a/", "a:", "a@", "a[" };
+
+	for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
+		CHECK(!cmdline_edition_id_valid(bad[i]));
+	CHECK(cmdline_edition_id_valid("a0"));
+	CHECK(cmdline_edition_id_valid("z9"));
+}
+
 int main(void)
 {
 	takes_the_last_edition_word();
@@ -99,5 +128,8 @@ int main(void)
 	rejects_uppercase_and_other_characters();
 	accepts_64_characters_and_rejects_65();
 	finds_poweroff_among_the_arguments();
+	splits_words_on_tabs_and_newlines();
+	ignores_a_word_shorter_than_the_key();
+	rejects_the_characters_just_outside_the_valid_ranges();
 	return check_status();
 }

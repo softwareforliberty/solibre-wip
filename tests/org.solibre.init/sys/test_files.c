@@ -198,6 +198,35 @@ static void a_probe_fails_when_the_file_already_exists(void)
 	CHECK(count_entries(path) == 3);
 }
 
+static void fails_to_read_a_folder(void)
+{
+	char buf[8];
+
+	CHECK(files_read(root, buf, sizeof(buf)) == -EISDIR);
+}
+
+static void fails_to_list_a_file(void)
+{
+	char path[300];
+	char pool[POOL_BYTES];
+	const char *names[NAMES_CAP];
+	size_t n = 0;
+
+	make_file("plain", "");
+	under_root(path, sizeof(path), "plain");
+	CHECK(files_names(path, pool, sizeof(pool), names, NAMES_CAP, &n) ==
+	      -ENOTDIR);
+}
+
+static void a_probe_fails_when_the_path_does_not_fit(void)
+{
+	char dir[400];
+
+	memset(dir, 'd', sizeof(dir) - 1);
+	dir[sizeof(dir) - 1] = '\0';
+	CHECK(files_probe_create(dir, "probe-file") == -ENAMETOOLONG);
+}
+
 /* The first argument is the directory the test may write under. */
 int main(int argc, char **argv)
 {
@@ -219,5 +248,8 @@ int main(int argc, char **argv)
 	probes_by_creating_then_removing_the_file();
 	a_probe_fails_with_the_errno_of_the_create();
 	a_probe_fails_when_the_file_already_exists();
+	fails_to_read_a_folder();
+	fails_to_list_a_file();
+	a_probe_fails_when_the_path_does_not_fit();
 	return check_status();
 }

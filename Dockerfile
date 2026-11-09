@@ -43,6 +43,7 @@ apt-get install -y --no-install-recommends \
     file=1:5.45-3build1 \
     flawfinder=2.0.19-1.1 \
     flex=2.6.4-8.2build1 \
+    gcovr=7.0-1 \
     git=1:2.43.0-1ubuntu7.4 \
     kmod=31+20240202-2ubuntu7.2 \
     libelf-dev=0.190-1.1ubuntu0.1 \

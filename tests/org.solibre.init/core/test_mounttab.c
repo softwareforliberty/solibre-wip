@@ -52,6 +52,31 @@ static void keeps_an_incomplete_escape_as_written(void)
 	CHECK_STR(e.point, "/a\\04");
 }
 
+static void keeps_every_kind_of_broken_escape_as_written(void)
+{
+	/* Each string breaks the escape at a different character. */
+	const char *points[] = { "/a\\x12", "/a\\1x2", "/a\\12x", "/a\\/12",
+				 "/a\\812", "/a\\0", "/a\\" };
+
+	for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); i++) {
+		char line[64];
+		struct mount_entry e;
+
+		snprintf(line, sizeof(line), "none %s tmpfs rw 0 0", points[i]);
+		CHECK(mounttab_parse(line, &e) == 0);
+		CHECK_STR(e.point, points[i]);
+	}
+}
+
+static void decodes_the_highest_octal_digits(void)
+{
+	char line[] = "none /a\\077 tmpfs rw 0 0";
+	struct mount_entry e;
+
+	CHECK(mounttab_parse(line, &e) == 0);
+	CHECK_STR(e.point, "/a?");
+}
+
 static void rejects_a_line_with_too_few_fields(void)
 {
 	char line[] = "bad";
@@ -86,6 +111,8 @@ int main(void)
 	takes_a_lone_option();
 	decodes_octal_escapes_in_the_mount_point();
 	keeps_an_incomplete_escape_as_written();
+	keeps_every_kind_of_broken_escape_as_written();
+	decodes_the_highest_octal_digits();
 	rejects_a_line_with_too_few_fields();
 	rejects_a_mount_point_or_type_that_does_not_fit();
 	return check_status();
