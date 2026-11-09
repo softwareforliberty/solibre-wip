@@ -1,5 +1,7 @@
 /* Covers: filesystem-hierarchy R30 */
+/* Covers: test-scaffolding R27 */
 #include <errno.h>
+#include <string.h>
 
 #include "../check.h"
 #include "../../../src/org.solibre.init/core/mounttab.h"
@@ -104,6 +106,36 @@ static void rejects_a_mount_point_or_type_that_does_not_fit(void)
 	CHECK(mounttab_parse(type, &e) == -EINVAL);
 }
 
+/* Parses "none /ppp ttt rw 0 0", the point and the type that long. */
+static int parse_fields(size_t point_len, size_t type_len,
+			struct mount_entry *e)
+{
+	char line[MOUNTTAB_POINT_BYTES + MOUNTTAB_TYPE_BYTES + 32];
+	size_t n = 0;
+
+	memcpy(line, "none /", 6);
+	n += 6;
+	memset(line + n, 'p', point_len - 1);
+	n += point_len - 1;
+	line[n++] = ' ';
+	memset(line + n, 't', type_len);
+	n += type_len;
+	strcpy(line + n, " rw 0 0");
+	return mounttab_parse(line, e);
+}
+
+static void fits_the_longest_mount_point_and_type_and_no_more(void)
+{
+	struct mount_entry e;
+
+	CHECK(!parse_fields(MOUNTTAB_POINT_BYTES - 1, MOUNTTAB_TYPE_BYTES - 1,
+			    &e));
+	CHECK(strlen(e.point) == MOUNTTAB_POINT_BYTES - 1);
+	CHECK(strlen(e.type) == MOUNTTAB_TYPE_BYTES - 1);
+	CHECK(parse_fields(MOUNTTAB_POINT_BYTES, 1, &e) == -EINVAL);
+	CHECK(parse_fields(1, MOUNTTAB_TYPE_BYTES, &e) == -EINVAL);
+}
+
 int main(void)
 {
 	takes_the_mount_point_the_type_and_a_read_only_option();
@@ -115,5 +147,6 @@ int main(void)
 	decodes_the_highest_octal_digits();
 	rejects_a_line_with_too_few_fields();
 	rejects_a_mount_point_or_type_that_does_not_fit();
+	fits_the_longest_mount_point_and_type_and_no_more();
 	return check_status();
 }
