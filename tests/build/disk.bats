@@ -15,6 +15,17 @@ teardown() {
   rm -rf "${work}"
 }
 
+# Assembles a fresh disk at $1 with the arguments the build gave mkdisk.sh,
+# which the manifest records on its last line. The built disk holds whatever
+# earlier boots wrote to it (R20), so the main partition's initial contents
+# (R18) are checked on a fresh one.
+fresh_disk() {
+  local args
+  read -ra args <<<"$(tail -n 1 build/obj/solibre-img.sha256)"
+  args[0]="$1"
+  sh scripts/mkdisk.sh "${args[@]}"
+}
+
 # Copies the partition that starts at $1 MiB and is $2 MiB long to $3.
 partition() {
   dd if="${disk}" of="$3" bs="${mib}" skip="$1" count="$2" status=none
@@ -53,7 +64,8 @@ timeout 0" ]]
 }
 
 @test "the main partition holds exactly the hierarchy folders and the image" {
-  partition 129 512 "${work}/main.img"
+  fresh_disk "${work}/fresh.img"
+  disk="${work}/fresh.img" partition 129 512 "${work}/main.img"
 
   mkdir "${work}/restored"
   btrfs restore "${work}/main.img" "${work}/restored" >/dev/null
@@ -77,7 +89,8 @@ timeout 0" ]]
 }
 
 @test "the edition image is a byte-for-byte copy" {
-  partition 129 512 "${work}/main.img"
+  fresh_disk "${work}/fresh.img"
+  disk="${work}/fresh.img" partition 129 512 "${work}/main.img"
 
   mkdir "${work}/restored"
   btrfs restore "${work}/main.img" "${work}/restored" >/dev/null
@@ -87,7 +100,8 @@ timeout 0" ]]
 }
 
 @test "every entry is owned by uid and gid 0 with its mode" {
-  partition 129 512 "${work}/main.img"
+  fresh_disk "${work}/fresh.img"
+  disk="${work}/fresh.img" partition 129 512 "${work}/main.img"
 
   run btrfs inspect-internal dump-tree "${work}/main.img"
 
