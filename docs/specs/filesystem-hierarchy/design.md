@@ -509,6 +509,8 @@ not chosen:
     against fake `sys/` edges that return scripted errnos, and a fake
     `pid1_fail` that records the message and `longjmp`s back to the test.
     The fake `pid1_sleep_ms` returns at once. One case per boot-failure text in R21 to R32 asserts the exact message.
+    Two cases per program run `boot_run` or `session_run` and compare the
+    fakes' event log, so a swapped or missing step fails.
   - The gate runs pytest and both kinds of C test in the container through
     the Makefile's internal `_test` target, with its objects under a
     temporary directory. Unattended decision: there is no public

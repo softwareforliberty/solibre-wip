@@ -1,5 +1,6 @@
 /* Covers: blockdev-failed-path R6, R7, R9; filesystem-hierarchy R21, R22, R23, R24, R25, R26, R27, R28 */
 #include <errno.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <sys/mount.h>
 
@@ -56,6 +57,21 @@ static bool fails(void (*step)(struct boot *))
 {
 	current = step;
 	return fake_boot_fails(call_step, NULL);
+}
+
+/* fresh(), but with no edition id and no devices, so the steps find them. */
+static void fresh_run(void)
+{
+	fresh();
+	boot.edition[0] = '\0';
+	boot.main_dev[0] = '\0';
+	boot.boot_dev[0] = '\0';
+}
+
+static void run_boot(void *unused)
+{
+	(void)unused;
+	boot_run(&boot);
 }
 
 /* Formats one expected fake.calls line for a mount. */
@@ -607,6 +623,112 @@ static void fails_before_moving_when_a_virtual_mount_path_is_too_long(void)
 	CHECK_STR(fake.calls, "");
 }
 
+/* Appends to the expected event log. */
+static void add(char *log, size_t size, const char *fmt, ...)
+	__attribute__((format(__printf__, 3, 4)));
+
+static void add(char *log, size_t size, const char *fmt, ...)
+{
+	size_t used = strlen(log);
+	va_list args;
+
+	va_start(args, fmt);
+	/* Flawfinder: ignore */
+	vsnprintf(log + used, size - used, fmt, args);
+	va_end(args);
+}
+
+static void add_mount(char *log, size_t size, const char *source,
+		      const char *target, unsigned long flags)
+{
+	size_t used = strlen(log);
+
+	mount_line(log + used, size - used, source, target, flags);
+}
+
+/* The events up to the main partition's mount (R1 items 1 to 5). */
+static void expect_events_to_main_mount(char *log, size_t size)
+{
+	log[0] = '\0';
+	add_mount(log, size, "devtmpfs", DEVICES, MS_NOSUID | MS_NOEXEC);
+	add_mount(log, size, "proc", SOLIBRE_PATH_VIRTUAL_PROCESSES,
+		  NO_EXEC_SUID_DEV);
+	add_mount(log, size, "sysfs", SOLIBRE_PATH_VIRTUAL_KERNEL,
+		  NO_EXEC_SUID_DEV);
+	add(log, size, "open-consoles\n");
+	add(log, size, "read %s\n", CMDLINE_FILE);
+	add(log, size, "say early boot for edition dev\n");
+	add(log, size, "say boot loader entry: dev.efi\n");
+	add(log, size, "say main partition: vda2\n");
+	add(log, size, "mount " DEVICES "/vda2 " VOLUMES " btrfs 0 -\n");
+}
+
+/* Covers: test-scaffolding R1, R2, R5 */
+static void runs_every_step_in_order_until_the_new_init_fails_to_run(void)
+{
+	char want[4096];
+
+	fresh_run();
+	fake.efi = EFI_ENTRY;
+	fake.exec_err = -ENOENT;
+
+	CHECK(fake_boot_fails(run_boot, NULL));
+	expect_events_to_main_mount(want, sizeof(want));
+	add(want, sizeof(want),
+	    "mount " VOLUMES "/system/editions/dev.img " VOLUMES
+	    "/system/current erofs %#lx -\n",
+	    (unsigned long)(MS_RDONLY | MS_NODEV));
+	add(want, sizeof(want),
+	    "say mounted edition dev (erofs, read-only) at /system/current\n");
+	add(want, sizeof(want),
+	    "mount " DEVICES "/vda1 " VOLUMES "/system/boot vfat %#lx "
+	    "fmask=0077,dmask=0077\n",
+	    (unsigned long)(MS_RDONLY | NO_EXEC_SUID_DEV));
+	add(want, sizeof(want),
+	    "mkdir " VOLUMES "/library/settings/machine " FOLDER_MODE "\n"
+	    "mkdir " VOLUMES "/library/settings/editions/dev " FOLDER_MODE "\n"
+	    "mkdir " VOLUMES "/library/state/editions/dev " FOLDER_MODE "\n"
+	    "mkdir " VOLUMES "/library/caches/editions/dev " FOLDER_MODE "\n"
+	    "mkdir " VOLUMES "/library/logs " FOLDER_MODE "\n");
+	add(want, sizeof(want),
+	    "mount tmpfs /virtual/runtime tmpfs %#lx mode=0755\n"
+	    "mkdir /virtual/runtime/machine " FOLDER_MODE "\n"
+	    "mkdir /virtual/runtime/users " FOLDER_MODE "\n",
+	    (unsigned long)(MS_NOSUID | MS_NODEV));
+	add(want, sizeof(want),
+	    "say switching to the main partition\n"
+	    "move /virtual/devices " VOLUMES "/virtual/devices\n"
+	    "move /virtual/processes " VOLUMES "/virtual/processes\n"
+	    "move /virtual/kernel " VOLUMES "/virtual/kernel\n"
+	    "move /virtual/runtime " VOLUMES "/virtual/runtime\n"
+	    "delete\n"
+	    "switch " VOLUMES "\n"
+	    "exec " INIT_PROGRAM " /init poweroff\n");
+	CHECK_STR(fake.events, want);
+	CHECK_STR(fake.message,
+		  "cannot run " INIT_PROGRAM ": No such file or directory");
+	CHECK(fake.finished == 0);
+	CHECK(!fake.events_full);
+}
+
+/* Covers: test-scaffolding R1, R2, R5 */
+static void stops_at_the_main_partition_when_it_does_not_mount(void)
+{
+	char want[4096];
+
+	fresh_run();
+	fake.efi = EFI_ENTRY;
+	fake.fail_mount_at = VOLUMES;
+	fake.mount_err = -EIO;
+
+	CHECK(fake_boot_fails(run_boot, NULL));
+	expect_events_to_main_mount(want, sizeof(want));
+	CHECK_STR(fake.events, want);
+	CHECK_STR(fake.message, "cannot mount vda2 at /: Input/output error");
+	CHECK(fake.finished == 0);
+	CHECK(!fake.events_full);
+}
+
 int main(void)
 {
 	mounts_the_kernel_filesystems_then_opens_the_consoles();
@@ -654,5 +776,7 @@ int main(void)
 	fails_when_the_initramfs_cannot_be_deleted();
 	fails_when_the_switch_fails();
 	fails_before_moving_when_a_virtual_mount_path_is_too_long();
+	runs_every_step_in_order_until_the_new_init_fails_to_run();
+	stops_at_the_main_partition_when_it_does_not_mount();
 	return check_status();
 }
