@@ -591,6 +591,68 @@ $(BASH_CONFIGURE_ARGS) $(BASH_CONFIGURE_CACHE) $(BASH_CPPFLAGS) $(BASH_CFLAGS) $
 	cp $< $@.new
 	$(INSTALL_NEW)
 
+    # ── Kernel headers and toybox ────────────────────────────────────────────
+    # toybox builds against the vendored kernel's UAPI headers, installed here
+    # with their own kbuild tree, so they share no folder with the kernel's
+    # rule when both build at once. headers_install needs no .config.
+    KHEADERS := $(OBJ)/kernel-headers
+
+    $(call stamped,kernel-headers): $(KSRC)/.get-version \
+        $(call missing,$(KHEADERS)/include)
+	rm -rf $(KHEADERS)
+	mkdir -p $(KHEADERS) $(dir $@)
+	+$(MAKE) -C $(KSRC) O=$(CURDIR)/$(KHEADERS)/obj ARCH=$(ARCH) \
+		headers_install INSTALL_HDR_PATH=$(CURDIR)/$(KHEADERS) >/dev/null
+	touch $@
+
+    # toybox builds in its source folder, so it builds a copy, stamp and
+    # record included, to which only our config is added (R8). Its
+    # allnoconfig takes the config as the set of applets to enable. HOSTCC is
+    # the container's own compiler for toybox's host tools, and STRIP the
+    # cross strip, as the container's is not for x86_64.
+    TOYBOX_SRC     := vendor/commands/net.landley.toybox/src
+    TOYBOX_WORK    := $(OBJ)/toybox
+    TOYBOX_CONFIG  := src/$(TOYBOX_BUNDLE)/config
+    TOYBOX_APPLETS := $(OBJ)/toybox-applets
+    TOYBOX_ARGS     = CC=$(MUSL_GCC) HOSTCC=gcc STRIP=$(CROSS_COMPILE)strip \
+        CFLAGS="-isystem $(CURDIR)/$(KHEADERS)/include"
+    # The bundle's files: what the stamp rule builds, and the manifest. The
+    # list of applets is no bundle file: it names the links the image makes.
+    TOYBOX_BUILT   := toybox:0755 LICENSE:0644
+    TOYBOX_FILES   := $(TOYBOX_BUILT) manifest.kdl:0644
+    TOYBOX_OUTPUTS := $(call bundle_inputs,$(TOYBOX_BUNDLE),$(TOYBOX_BUILT)) \
+        $(TOYBOX_APPLETS)
+
+    define SETTINGS_TOYBOX
+$(subst $(CURDIR)/,,$(TOYBOX_ARGS))
+    endef
+
+    $(SETTINGS)/toybox: FORCE | $(SETTINGS)
+	$(file >$@.new,$(SETTINGS_TOYBOX))
+	$(INSTALL_NEW)
+
+    $(call stamped,toybox): $(TOYBOX_SRC)/.get-version $(TOYBOX_CONFIG) \
+        $(SETTINGS)/toybox $(call stamped,musl) $(call stamped,kernel-headers) \
+        $(foreach f,$(TOYBOX_OUTPUTS),$(call missing,$(f)))
+	rm -rf $(TOYBOX_WORK)
+	mkdir -p $(BUNDLES)/$(TOYBOX_BUNDLE) $(dir $@)
+	cp -a $(TOYBOX_SRC) $(TOYBOX_WORK)
+	+$(MAKE) -C $(TOYBOX_WORK) allnoconfig \
+		KCONFIG_ALLCONFIG=$(CURDIR)/$(TOYBOX_CONFIG) >/dev/null
+	+$(MAKE) -C $(TOYBOX_WORK) $(TOYBOX_ARGS) >/dev/null
+	+$(MAKE) -C $(TOYBOX_WORK) install_flat \
+		PREFIX=$(CURDIR)/$(TOYBOX_WORK)/links >/dev/null
+	cp $(TOYBOX_WORK)/toybox $(BUNDLES)/$(TOYBOX_BUNDLE)/toybox.new
+	cp $(TOYBOX_SRC)/LICENSE $(BUNDLES)/$(TOYBOX_BUNDLE)/LICENSE.new
+	ls $(TOYBOX_WORK)/links | grep -vx toybox >$(TOYBOX_APPLETS).new
+	$(call INSTALL_TO,$(BUNDLES)/$(TOYBOX_BUNDLE)/toybox)
+	$(call INSTALL_TO,$(BUNDLES)/$(TOYBOX_BUNDLE)/LICENSE)
+	$(call INSTALL_TO,$(TOYBOX_APPLETS))
+	touch $@
+
+    $(TOYBOX_OUTPUTS): $(call stamped,toybox)
+	$(NO_COMMAND)
+
     # ── Edition image ─────────────────────────────────────────────────────────
     # A fresh stage holds the edition's files; the timestamp and UUID are fixed,
     # so the same inputs give the same image (R14).
@@ -600,12 +662,14 @@ $(BASH_CONFIGURE_ARGS) $(BASH_CONFIGURE_CACHE) $(BASH_CPPFLAGS) $(BASH_CFLAGS) $
     INIT_STAGE    := $(EDITION_STAGE)/$(INIT_DIR)
     MUSL_STAGE    := $(EDITION_STAGE)/$(call edition_relative,$(call library_bundle,$(MUSL_BUNDLE),$(MUSL_ABI_MAJOR)))
     BASH_STAGE    := $(EDITION_STAGE)/$(call edition_relative,$(call command_bundle,$(BASH_BUNDLE)))
+    TOYBOX_STAGE  := $(EDITION_STAGE)/$(call edition_relative,$(call command_bundle,$(TOYBOX_BUNDLE)))
 
     # What the image is built from, on one line (checkmake loses a rule whose
     # prerequisites continue on another).
     EDITION_INPUTS = $(BUILD_INIT)/init $(INIT_SRC_DIR)/manifest.kdl $(PATHS_MK) \
         $(call bundle_inputs,$(MUSL_BUNDLE),$(MUSL_FILES)) \
-        $(call bundle_inputs,$(BASH_BUNDLE),$(BASH_FILES))
+        $(call bundle_inputs,$(BASH_BUNDLE),$(BASH_FILES)) \
+        $(call bundle_inputs,$(TOYBOX_BUNDLE),$(TOYBOX_FILES)) $(TOYBOX_APPLETS)
 
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
         -U 00000000-0000-0000-0000-000000000000
@@ -618,6 +682,8 @@ install -m 0644 $(INIT_SRC_DIR)/manifest.kdl $(INIT_STAGE)/
 $(call stage_bundle,$(MUSL_STAGE),$(MUSL_BUNDLE),$(MUSL_FILES))
 ln -s libc.so $(MUSL_STAGE)/ld-musl-$(ARCH).so.1
 $(call stage_bundle,$(BASH_STAGE),$(BASH_BUNDLE),$(BASH_FILES))
+$(call stage_bundle,$(TOYBOX_STAGE),$(TOYBOX_BUNDLE),$(TOYBOX_FILES))
+while read -r applet; do ln -s toybox $(TOYBOX_STAGE)/$$applet; done <$(TOYBOX_APPLETS)
     endef
 
     $(EDITION_IMG): $(EDITION_INPUTS)

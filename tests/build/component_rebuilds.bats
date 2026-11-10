@@ -8,7 +8,7 @@
 # with -W, and the files under src/ by touching them.
 
 forced=(
-  build/obj/settings/musl build/obj/settings/bash
+  build/obj/settings/musl build/obj/settings/bash build/obj/settings/toybox
   build/obj/init-flags build/obj/initramfs.list build/obj/boot/cmdline
   build/obj/boot/os-release build/obj/boot/loader.conf
   build/obj/boot/ukify-args build/obj/boot/boot-tools build/obj/boot/esp.map
@@ -16,6 +16,8 @@ forced=(
 
 musl_pin=vendor/libraries/org.libc.musl/src/.get-version
 bash_pin=vendor/commands/org.gnu.bash/src/.get-version
+toybox_pin=vendor/commands/net.landley.toybox/src/.get-version
+kernel_pin=vendor/kernel/org.kernel.linux/src/.get-version
 
 # Prints the components a build would remake, one per line, sorted, as one
 # line. Takes make's own arguments, such as -W.
@@ -52,17 +54,30 @@ probe() {
   [[ "$(remade -W "${bash_pin}")" == "bash " ]]
 }
 
+@test "toybox's config remakes toybox alone" {
+  [[ "$(probe src/net.landley.toybox/config)" == "toybox " ]]
+}
+
+@test "toybox's pinned version remakes toybox alone" {
+  [[ "$(remade -W "${toybox_pin}")" == "toybox " ]]
+}
+
+@test "the kernel's pinned version remakes the kernel headers and toybox" {
+  [[ "$(remade -W "${kernel_pin}")" == "kernel-headers toybox " ]]
+}
+
 @test "musl's settings remake musl and what follows from it" {
-  [[ "$(probe src/org.libc.musl/build.mk)" == "bash musl " ]]
+  [[ "$(probe src/org.libc.musl/build.mk)" == "bash musl toybox " ]]
 }
 
 @test "musl's pinned version remakes musl and what follows from it" {
-  [[ "$(remade -W "${musl_pin}")" == "bash musl " ]]
+  [[ "$(remade -W "${musl_pin}")" == "bash musl toybox " ]]
 }
 
 @test "a copied file remakes no component" {
   for file in src/org.gnu.bash/profile src/org.gnu.bash/termcap \
-    src/org.libc.musl/manifest.kdl src/org.gnu.bash/manifest.kdl; do
+    src/org.libc.musl/manifest.kdl src/org.gnu.bash/manifest.kdl \
+    src/net.landley.toybox/manifest.kdl; do
     [[ "$(probe "${file}")" == "" ]]
   done
 }

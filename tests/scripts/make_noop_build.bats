@@ -31,6 +31,8 @@ setup_file() {
   touch "${kernel}/.config"
   stand_in_musl "${template}"
   stand_in_bash "${template}"
+  stand_in_kernel_headers "${template}"
+  stand_in_toybox "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
   export template
 }
@@ -66,6 +68,38 @@ stand_in_bash() {
 printf 'all:\n\tprintf bash >bash\n' >Makefile
 CONFIGURE
   chmod +x "${source}/configure"
+}
+
+# A stand-in for the kernel's source: a Makefile whose headers_install writes
+# one header under the folder it is given.
+# shellcheck disable=SC2016 # The stand-in's make expands the variables.
+stand_in_kernel_headers() {
+  local source="$1/vendor/kernel/org.kernel.linux/src"
+  mkdir -p "${source}"
+  touch "${source}/.get-version"
+  printf 'headers_install:\n\tmkdir -p $(INSTALL_HDR_PATH)/include/linux\n' \
+    >"${source}/Makefile"
+  printf '\ttouch $(INSTALL_HDR_PATH)/include/linux/stand-in.h\n' \
+    >>"${source}/Makefile"
+}
+
+# A stand-in for toybox's source: a Makefile with its allnoconfig, build and
+# install_flat targets, building the same bytes every time and linking two
+# applets to the program.
+stand_in_toybox() {
+  local source="$1/vendor/commands/net.landley.toybox/src"
+  mkdir -p "${source}"
+  touch "${source}/.get-version"
+  printf 'license' >"${source}/LICENSE"
+  cat >"${source}/Makefile" <<'MAKEFILE'
+all:
+	printf toybox >toybox
+allnoconfig:
+	test -f "$(KCONFIG_ALLCONFIG)" && touch .config
+install_flat:
+	mkdir -p $(PREFIX) && cp toybox $(PREFIX)/toybox
+	ln -s toybox $(PREFIX)/cat && ln -s toybox $(PREFIX)/ls
+MAKEFILE
 }
 
 teardown_file() {
@@ -255,4 +289,51 @@ no_steps() {
   run grep -cE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers)$' <<<"${output}"
   [[ "${output}" -eq 0 ]]
   [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
+}
+
+# Covers: console-shell R13, R14, R15
+@test "a changed toybox config remakes toybox alone, to the same bytes" {
+  disk="$(sha256sum build/solibre.img)"
+  touch src/net.landley.toybox/config
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"rm -rf build/obj/toybox"* ]]
+  [[ "${output}" != *"rm -rf build/obj/musl"* && "${output}" != *"rm -rf build/obj/bash"* ]]
+  [[ "${output}" != *mkfs.erofs* ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+}
+
+# Covers: console-shell R14
+@test "the kernel's pinned version remakes the kernel headers and toybox, not musl or Bash" {
+  touch vendor/kernel/org.kernel.linux/src/.get-version
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"rm -rf build/obj/kernel-headers"* && "${output}" == *"rm -rf build/obj/toybox"* ]]
+  [[ "${output}" != *"rm -rf build/obj/musl"* && "${output}" != *"rm -rf build/obj/bash"* ]]
+}
+
+# Covers: console-shell R13
+@test "toybox is built again when its list of applets is gone" {
+  rm build/obj/toybox-applets
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"rm -rf build/obj/toybox"* ]]
+  [[ -s build/obj/toybox-applets ]]
+}
+
+# Covers: console-shell R20
+@test "the image links each applet of the list to toybox" {
+  printf 'cat\nls\nwc\n' >build/obj/toybox-applets
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *mkfs.erofs* ]]
+  [[ "$(readlink build/obj/edition/commands/net.landley.toybox/wc)" == toybox ]]
 }
