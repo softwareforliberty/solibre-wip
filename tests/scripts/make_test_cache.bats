@@ -102,25 +102,29 @@ compiles() {
   [[ "${status}" -eq 0 ]]
 }
 
+# One program only, so the run is short, which can't meet the branch floor.
+one_program_run() {
+  grep -v '^fail-under' gcovr.cfg >"${work}/gcovr.cfg"
+  mkdir -p "${work}/t"
+  make -C "${work}" _c-tests TESTDIR="${work}/t" ALL_TEST_PROGRAMS="${program}"
+}
+
 @test "the coverage report ignores counters beside the test folder" {
-  cp gcovr.cfg "${work}/"
-  mkdir -p "${work}/t" "${work}/build/obj/tests/mull"
+  mkdir -p "${work}/build/obj/tests/mull"
   printf 'not a counter file' >"${work}/build/obj/tests/mull/other.gcda"
 
-  run make -C "${work}" _c-tests TESTDIR="${work}/t"
+  run one_program_run
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"branches: "* ]]
 }
 
 @test "two runs report the same coverage" {
-  cp gcovr.cfg "${work}/"
-  mkdir -p "${work}/t"
-  make -C "${work}" _c-tests TESTDIR="${work}/t" >/dev/null
-  run make -C "${work}" _c-tests TESTDIR="${work}/t"
+  one_program_run >/dev/null
+  run one_program_run
   first="$(grep -E '^(lines|functions|branches):' <<<"${output}")"
 
-  run make -C "${work}" _c-tests TESTDIR="${work}/t"
+  run one_program_run
 
   [[ "${first}" == "$(grep -E '^(lines|functions|branches):' <<<"${output}")" ]]
   [[ "$(compiles)" -eq 0 ]]

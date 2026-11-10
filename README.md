@@ -31,6 +31,13 @@ other screens, pick another size with `make run QEMU_RES=1920x1200`.
 | `make clean` | Remove `build/` and the intermediate build volume |
 | `make distclean` | `clean`, plus delete the fetched vendor sources |
 
+Builds are incremental. A `make build` with nothing changed runs only the
+kernel's own up-to-date check and compares a few small generated files; an
+edit recompiles the objects that depend on it, and the initramfs, the UKI and
+the disk image are rebuilt only if their content changes. The commit gate and
+the audit keep their test programs' objects in the same build volume, so they
+recompile only what changed too.
+
 The target is x86_64. The build container runs at the host's native
 architecture and uses the `x86_64-linux-gnu` toolchain, so builds aren't
 emulated on Apple Silicon.
