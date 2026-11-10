@@ -680,6 +680,7 @@ The builder edits them in the commits that implement each part:
 | R38 | Earlier documents, Init edges (`pid1` comments), Console shell steps (`session_finish` comment) |
 | R39 | Gates and tests (`edition_image.bats`) |
 | R40 | README |
+| R41 | Init edges (`console`, `sys/test_console.c`), Smoke test |
 | Q1 | Smoke test, Build |
 | Q2 | Init core (`supervisor`), Smoke test |
 | Q3 | Gates and tests, Fake edges, Init edges (native tests) |
@@ -716,6 +717,7 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-10 | Init edges | `struct console` also keeps `source[]`, the name index of each fd, and `console_vsay` repeats a write that failed with `EIO` through a descriptor it opens for the line (R41). `process_spawn` makes its pipe with `pipe` and `fcntl`, since `pipe2` needs `_GNU_SOURCE`, and closes the other fds with a loop below 1024. | spike |
 | 2026-11-10 | Build | `kernel-headers`, `musl`, `bash` and `toybox` are as designed; musl's install gets `syslibdir` on the command line so the loader link lands in the prefix, not at the bundle path; Bash is configured with `--build`/`--host` and `CFLAGS=-O2 LDFLAGS=-s`; toybox takes `STRIP=$(CROSS_COMPILE)strip` and `HOSTCC=gcc`, and its config is the `allnoconfig` input (`KCONFIG_ALLCONFIG`), so every applet not listed is off. `EDITION_INPUTS` lists the image's prerequisites in one variable (checkmake loses a continued prerequisite line). | spike |
 | 2026-11-10 | Smoke test | A step waits for the prompt text anywhere after its offset (kernel messages may follow a prompt) and cuts its output there. | spike |
+| 2026-11-10 | Gates and tests | The native `sys/test_process.c` excludes the child's code from coverage (`GCOVR_EXCL_START`): it never writes counters, it ends in `execve` or `_exit`. | spike |
 | 2026-11-10 | Gates and tests | `component_rebuilds.bats` probes the four pins with `make -W`, gives `-o` for every FORCE file and matches each component's `rm -rf build/obj/<component>` line, since work-folder names appear in other recipes too. | spec-reviewer 3 (spike-1) |
 | 2026-11-10 | Gates and tests, Traceability | R34's idle after a boot failure is tested: a step test ends in the idle with no later wait or reap, and `test_events.c` shows blocked signals and a child's exit stay pending. | spec-reviewer 6 (spike-1) |
 | 2026-11-10 | Release record, Fetching, Build | `vendortree has-record` tells the helper whether a readable record is there, a malformed record reads as none, and nothing else names the record's file: the toybox copy keeps the stamp and record. | spec-reviewer 8, architecture-reviewer 5 (spike-1) |
