@@ -132,6 +132,43 @@ lacks() {
   lacks cocoa
 }
 
+# Covers: console-shell R36, R37
+@test "serial-pipe runs headless with the serial port on the two FIFOs" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}" \
+    --serial-pipe "${work}/serial"
+
+  [[ "${status}" -eq 0 ]]
+  has_args -serial "pipe:${work}/serial"
+  has_args -display none
+  has_args -monitor none
+  lacks cocoa
+  lacks stdio
+  lacks file:
+}
+
+# Covers: console-shell R37
+@test "serial-pipe also works with the direct boot" {
+  run scripts/qemu.sh direct "${disk}" --kernel "${work}/bzImage" \
+    --initrd "${work}/initramfs.cpio" --cmdline-file "${work}/cmdline" \
+    --serial-pipe "${work}/serial"
+
+  [[ "${status}" -eq 0 ]]
+  has_args -serial "pipe:${work}/serial"
+  has_args -kernel "${work}/bzImage"
+}
+
+# Covers: console-shell R36
+@test "the window and the serial option keep their arguments with serial-pipe unused" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
+  has_args -serial stdio
+  has_args -display cocoa
+  lacks pipe:
+
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}" --serial "${work}/s.log"
+  has_args -serial "file:${work}/s.log"
+  lacks pipe:
+}
+
 @test "make run boots the disk with vars under build" {
   run make -n run
 

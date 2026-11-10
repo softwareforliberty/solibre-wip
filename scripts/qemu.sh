@@ -6,6 +6,7 @@
 # Usage:
 #   qemu.sh firmware
 #   qemu.sh uefi|direct <disk> [--vars <file>] [--serial <file>]
+#       [--serial-pipe <base>]
 #       [--kernel <file> --initrd <file> --cmdline-file <file>
 #        [--append <words>]]
 #
@@ -14,7 +15,9 @@
 # status 1. A wrong mode or a `direct` boot without its three files prints the
 # usage and exits 2. The other modes `exec` QEMU, with a window and the serial
 # port on the terminal, or headless with the serial port in a file when
-# --serial is given.
+# --serial is given, or with the serial port on two FIFOs the caller made,
+# <base>.in to write to the guest and <base>.out to read from it, when
+# --serial-pipe is given.
 
 set -euo pipefail
 
@@ -26,8 +29,8 @@ fi
 readonly FIRMWARE_FILE="share/qemu/edk2-x86_64-code.fd"
 readonly VARS_TEMPLATE="share/qemu/edk2-i386-vars.fd"
 readonly USAGE="usage: qemu.sh firmware | qemu.sh uefi|direct <disk> \
-[--vars <file>] [--serial <file>] [--kernel <file> --initrd <file> \
---cmdline-file <file> [--append <words>]]"
+[--vars <file>] [--serial <file>] [--serial-pipe <base>] [--kernel <file> \
+--initrd <file> --cmdline-file <file> [--append <words>]]"
 
 #######################################
 # Print the usage line to stderr and exit 2.
@@ -106,16 +109,19 @@ direct_args() {
 
 #######################################
 # Print the QEMU arguments for the display and the serial port: a window with
-# serial on the terminal, or headless with serial in the given file.
+# serial on the terminal, or headless with serial in the given file or on the
+# FIFOs <base>.in and <base>.out.
 # Globals:
 #   QEMU_RES
 # Arguments:
-#   Path of the serial file, or empty for a window.
+#   Path of the serial file, or empty; the FIFO base, or empty.
 #######################################
 console_args() {
   local resolution="${QEMU_RES:-2560x1600}"
   if [[ -n "$1" ]]; then
     printf '%s\n' -display none -serial "file:$1" -monitor none
+  elif [[ -n "$2" ]]; then
+    printf '%s\n' -display none -serial "pipe:$2" -monitor none
   else
     printf '%s\n' -vga none \
       -device "virtio-gpu-pci,xres=${resolution%x*},yres=${resolution#*x}" \
@@ -129,7 +135,7 @@ console_args() {
 #   The mode, the disk, then the options.
 #######################################
 boot() {
-  local mode="$1" disk="$2" vars="" serial="" kernel="" initrd=""
+  local mode="$1" disk="$2" vars="" serial="" pipe="" kernel="" initrd=""
   local cmdline_file="" append=""
   shift 2
   while (($# > 0)); do
@@ -137,6 +143,7 @@ boot() {
     case "$1" in
       --vars) vars="$2" ;;
       --serial) serial="$2" ;;
+      --serial-pipe) pipe="$2" ;;
       --kernel) kernel="$2" ;;
       --initrd) initrd="$2" ;;
       --cmdline-file) cmdline_file="$2" ;;
@@ -162,7 +169,7 @@ boot() {
       "${append}")"
   fi
   mapfile -t -O "${#args[@]}" args <<<"${extra}"
-  mapfile -t -O "${#args[@]}" args < <(console_args "${serial}")
+  mapfile -t -O "${#args[@]}" args < <(console_args "${serial}" "${pipe}")
   exec qemu-system-x86_64 "${args[@]}"
 }
 
