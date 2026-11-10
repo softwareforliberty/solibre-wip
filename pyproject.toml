@@ -1,6 +1,7 @@
 [tool.pytest.ini_options]
 pythonpath = ["tools", "tests"]
-testpaths = ["tests/pathgen"]
+testpaths = ["tests/pathgen", "tests/vendortree"]
+addopts = ["--import-mode=importlib"]
 
 [tool.ruff]
 line-length = 88
@@ -32,7 +33,8 @@ convention = "google"
 
 [tool.mypy]
 strict = true
-mypy_path = "tools"
+mypy_path = ["tools", "tests"]
+explicit_package_bases = true
 
 [[tool.mypy.overrides]]
 module = "ckdl"
@@ -45,7 +47,7 @@ min_confidence = 60
 
 [tool.coverage.run]
 branch = true
-source = ["tools/pathgen"]
+source = ["tools/pathgen", "tools/vendortree"]
 
 [tool.coverage.report]
 fail_under = 80
