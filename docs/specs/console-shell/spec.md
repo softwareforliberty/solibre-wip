@@ -1,0 +1,612 @@
+# Spec: console-shell
+
+## Summary
+
+After the `init: booted Solibre` banner, Solibre gives the developer an
+interactive Bash 5.3 shell on each active console: the QEMU window (a real
+VT) and the serial port. Bash and the toybox commands are linked
+dynamically against musl, whose loader lives in the edition's musl bundle.
+The three sources are fetched pristine by their `get.sh` and never
+modified. Every Unix path they assume is handled by an upstream build
+option, by the environment and files Solibre gives them, or is disabled
+and recorded, so no legacy directory appears. The edition init becomes a
+small supervisor: it starts, restarts and reaps the shells and carries out
+toybox's `poweroff`, `reboot` and `halt`. The smoke test drives a serial
+session. The developer uses the result through `make run` and
+`make smoke-test`.
+
+## Scope
+
+**In scope:**
+
+- `vendor/libraries/org.libc.musl/get.sh`,
+  `vendor/commands/org.gnu.bash/get.sh`,
+  `vendor/commands/net.landley.toybox/get.sh`, one shared fetch helper
+  under `scripts/`, the committed signing keys, the kernel's `get.sh` (R6)
+  and `.gitignore` for the keys.
+- `src/org.libc.musl/`, `src/org.gnu.bash/`, `src/net.landley.toybox/`:
+  manifests, build settings, the Bash profile and terminal description,
+  the toybox config.
+- The Makefile and Dockerfile rules that build musl, Bash and toybox and
+  stage them in the edition image.
+- The edition init's new session behaviour (`src/org.solibre.init/`), its
+  fakes and tests.
+- `scripts/qemu.sh`, `scripts/smoke-test.sh`, `scripts/audit`,
+  `scripts/check`, the tests under `tests/`, the README, and the old
+  spec's R14, R32, Q1 and Smoke test section (R38).
+
+**Out of scope:**
+
+- Accounts, a login prompt, home folders, persistent shell history.
+- A graphical terminal; shells on VTs other than the one `tty0` maps to.
+- The component index: `PATH` from manifests, user → machine → edition
+  lookup.
+- musl overrides for user lookups, DNS, `system()`/`popen()` and the
+  temp-file functions; any shim (R23).
+- Moving the init itself to musl.
+- ncurses and terminfo.
+- Bash upstream patches: the bugs `bash53-001` onwards fix stay unfixed,
+  a known limit.
+- Networking, pseudo-terminals, a process view (`ps` and the like), the
+  module loader, time zones and locales.
+- Ctrl-Alt-Del, which keeps the kernel's default (an immediate restart).
+- Scripts whose `#!` line names a legacy path such as `/bin/sh`.
+
+## Definitions
+
+- **Old spec:** `docs/specs/filesystem-hierarchy/spec.md`. "Old R14" is
+  its R14.
+- **The three sources:** musl, Bash and toybox, vendored as in
+  [Vendored sources](#vendored-sources).
+- **Pinned release:** the version, archive URL and SHA-256 written in a
+  `get.sh`, plus the signing key fingerprint where upstream signs.
+- **Release record:** what a `get.sh` leaves in its `src/` beside the
+  version stamp `src/.get-version`, so R7 can compare the tree with the
+  pinned release without the network.
+- **Bundles:** the musl bundle `/system/current/libraries/org.libc.musl/1`,
+  the Bash bundle `/system/current/commands/org.gnu.bash` and the toybox
+  bundle `/system/current/commands/net.landley.toybox`.
+- **Loader:** `<musl bundle>/ld-musl-x86_64.so.1`.
+- **Temp folder:** `/virtual/runtime/machine/org.gnu.bash`.
+- **Console:** a name in `/virtual/kernel/class/tty/console/active` as
+  R27 maps it, such as `ttyS0` or `tty1`; its device is
+  `/virtual/devices/<name>`.
+- **Console shell:** the Bash process init starts on a console (R28).
+- **Start failure:** init can't get a console shell to the point of
+  executing Bash: the fork, the new session, opening the device, making it
+  the controlling terminal, or the `execve` fails.
+- **Given up:** a console init no longer starts shells on, for the rest
+  of the boot.
+- **Shutdown request:** one of the signals in
+  [Shutdown](#shutdown) arriving at PID 1.
+- **Boot failure:** as the old spec defines it: `init: error: <message>`,
+  then power off when the command line has `poweroff`, otherwise idle
+  forever.
+- **No-change build:** `make build` on a tree where no input changed in
+  content since the last build.
+- **Prompt:** the text `bash-5.3# `, Bash's default `\s-\v\$ ` for uid 0.
+
+## Requirements
+
+### Vendored sources
+
+- **R1:** The three `get.sh` files in [Vendored sources](#vendored-sources)
+  each pin one release. Bash is exactly the `bash-5.3` release archive
+  with no patch applied; musl and toybox are each the latest stable
+  release when the spike pins it.
+- **R2:** When its `src/` has no version stamp, a stamp with another
+  version, or no release record, a `get.sh` downloads the archive, checks
+  upstream's signature against the committed key with the pinned
+  fingerprint where upstream signs, then checks the pinned SHA-256. Only
+  then does it empty `src/` (without removing it: it's a volume
+  mountpoint), extract the archive, write the release record, and write
+  the stamp last. It prints the fetch lines in
+  [get.sh output](#getsh-output).
+- **R3:** When the stamp holds the pinned version and the release record
+  is present, a `get.sh` prints `<name> <version> already present`, uses no
+  network and exits 0.
+- **R4:** A failed download, a bad signature or a SHA-256 mismatch prints
+  its error line in [get.sh output](#getsh-output), exits 1 and leaves
+  `src/` as it was; `make vendor` then stops non-zero. An interrupted
+  extraction leaves no stamp, so the next run fetches again.
+- **R5:** The fetch, verify and extract logic is in one helper under
+  `scripts/`, which every `get.sh` uses. A `get.sh` holds only its pinned
+  release and its name, so upgrading a dependency is a change to its
+  `get.sh` alone, plus its key when upstream's signer changes.
+- **R6:** The kernel's `get.sh` keeps its version and SHA-256, uses the
+  helper (R5), so its errors are the [get.sh output](#getsh-output) lines
+  (its other lines already match), and gains the release record. It gains
+  no signature check. A kernel
+  `src/` fetched before this change has no release record, so it is
+  fetched again once.
+- **R7:** The audit check `vendor sources pristine`, run after its
+  `build` check, compares every `vendor/*/*/src` with its release record
+  and passes only when no file, folder or symlink was added, removed or
+  changed in content, type or mode, apart from the stamp and the record.
+  Otherwise it prints the lines in [Pristine check](#pristine-check) and
+  fails. It needs no network.
+- **R8:** No build step writes under any `vendor/*/*/src`, as old R5
+  says: `make build` succeeds with every vendor volume read-only during
+  compilation. toybox, which builds in its source folder, is built from a
+  copy under `build/obj` to which only our config is added.
+
+### Building
+
+- **R9:** musl is built with the container's `x86_64-linux-gnu-gcc`, out
+  of tree under `build/obj`, configured so the dynamic loader it names is
+  the loader.
+- **R10:** Bash is built out of tree under `build/obj` and linked
+  dynamically against that musl, with the build options in
+  [Unix paths](#unix-paths) and native language support disabled. In the
+  booted shell, `BASH_VERSION` is `5.3.0(1)-release`.
+- **R11:** toybox is built from its copy (R8) with the config in
+  `src/net.landley.toybox/` and linked dynamically against that musl. The
+  enabled applets are exactly those the pinned release's `defconfig`
+  enables, minus [Disabled applets](#disabled-applets); no `pending` or
+  example applet is enabled. The config enables each of them explicitly;
+  every other applet is off, so toybox's `sh` isn't built.
+- **R12:** `bash` and `toybox` are x86-64 ELF executables whose program
+  interpreter is the loader, whose only `NEEDED` entry is `libc.so`, and
+  which have no `RPATH` or `RUNPATH`. `libc.so` is an x86-64 ELF shared
+  object.
+- **R13:** Old R38 covers the new steps: a no-change build runs no step
+  of musl, Bash or toybox (configure, compile, link, the toybox copy) and
+  no `mkfs.erofs`. Acceptance: `tests/scripts/make_noop_build.bats`, with
+  stand-ins for their outputs, and the audit check `no-change build`,
+  which runs `make build` a second time after its `build` check and fails
+  if any of those steps, or any old R38 step, ran.
+- **R14:** A component rebuilds when one of its inputs changes, and not
+  when only other components' inputs change. Touching an input counts as
+  changing it here, as old R38 allows. The inputs are:
+  - musl: its pinned version or its build settings;
+  - Bash: its pinned version, its settings or files in `src/org.gnu.bash/`,
+    or musl's build output;
+  - toybox: its pinned version, its config, the kernel's pinned version
+    (for the kernel headers it builds against), or musl's build output.
+
+  Acceptance: a `tests/build/` bats test touches each component's
+  settings and checks with `make -n` that only that component and what
+  follows from it would rebuild.
+- **R15:** A rebuild that produces byte-identical bundle files doesn't
+  rebuild the edition image or `build/solibre.img`.
+- **R16:** The build image gains only the tools these builds and checks
+  need, each pinned as the Dockerfile pins its tools, with a
+  `tests/build/tools.bats` case for each.
+
+### Edition image
+
+- **R17:** The edition image holds exactly the entries in
+  [Edition layout](#edition-layout), with those types and modes, owned by
+  uid and gid 0. This replaces old R14's list; old R14's other properties
+  hold, and the init stays a static executable.
+- **R18:** Each bundle's licence file is a byte-for-byte copy of the one
+  in its source: musl's `COPYRIGHT`, Bash's `COPYING`, toybox's `LICENSE`.
+- **R19:** Each new bundle has `src/<bundle-id>/manifest.kdl`, a valid
+  KDL v2 document whose only content is a comment saying the manifest
+  format is designed later, copied unchanged into the bundle.
+- **R20:** The toybox bundle holds one symlink, with the relative target
+  `toybox`, for each name `toybox` prints when run with no arguments,
+  other than `toybox` itself, and nothing else besides `toybox`,
+  `LICENSE` and `manifest.kdl`. No applet in
+  [Disabled applets](#disabled-applets) is among them.
+- **R21:** The Bash bundle's `profile` is a Bash file whose only effect is
+  `unset MAILCHECK`, so the shell never looks for mail. Its `termcap` is
+  the terminal description in [Terminal description](#terminal-description).
+
+### Unix paths
+
+- **R22:** Each hard-coded Unix path of the three sources is handled as
+  its row in [Unix paths](#unix-paths) says, by the first treatment that
+  works: an upstream build option, the Solibre layer (the environment,
+  arguments and files init and the bundles give), a shim, or disabled and
+  recorded. A path the spike finds that the table lacks is added to it,
+  with its treatment, before the rebuild. Nothing creates a legacy
+  directory: after the smoke test's session, `/` holds exactly the seven
+  folders, and neither the edition image nor the main partition holds a
+  legacy directory.
+- **R23:** This milestone has no shim. A shim is added only when a path
+  breaks something this spec requires and neither a build option nor the
+  Solibre layer can handle it; each one is then listed in
+  [Unix paths](#unix-paths) with its reason, and the design shows why the
+  first two treatments fail.
+- **R24:** An applet is disabled when the job it exists for needs a
+  legacy path, an account, or a role Solibre gives another program; each
+  is listed in [Disabled applets](#disabled-applets) with its reason. An
+  applet with only some options broken stays, and the broken options are
+  recorded in its row of [Unix paths](#unix-paths).
+
+### Console shells
+
+- **R25:** After the banner, unless the command line has `poweroff`, the
+  edition init creates the temp folder with mode 0700 (a failure is old
+  R26's boot failure `cannot create <path>: <strerror>`), sets up the
+  handling of shutdown requests (a failure is the boot failure
+  `cannot set up shutdown: <strerror>`), then starts a console shell on
+  each console, in the order R27 gives.
+- **R26:** With `poweroff` on the command line, the edition init behaves
+  as old R32 says: it prints `init: powering off`, syncs and powers off,
+  starting no shell and creating no temp folder.
+- **R27:** The consoles are the names in the active consoles file when
+  the edition init starts, in file order: the first 8 names, with later
+  ones ignored without a message. `tty0` is mapped to
+  `tty1`; every other name is used as it is. A console named twice after
+  mapping gets one shell.
+- **R28:** A console shell runs `<Bash bundle>/bash` with the arguments
+  and environment in [Console shell](#console-shell), as the leader of a
+  new session whose controlling terminal is the console, taken from any
+  session that still holds it. Its fds 0, 1 and 2 are the console, opened
+  read-write, and it inherits no other fd from init. It runs as uid and
+  gid 0 with no supplementary groups, in `/`, with umask 0022, every
+  signal at its default action and none blocked.
+- **R29:** On a start failure, init prints
+  `init: cannot start a shell on <console>: <strerror>` and gives up that
+  console. The other consoles are unaffected.
+- **R30:** Whenever no console shell is running and every console has
+  been given up, including when the active consoles file couldn't be
+  read or named no console, that's the boot failure
+  `no shell could be started on any console`.
+- **R31:** When a console shell ends, by exiting or by a signal, init
+  starts a new one on that console, no sooner than 1 second after the
+  previous one there started. Init prints nothing when a shell starts or
+  ends.
+- **R32:** Init reaps every child that ends, including processes
+  orphaned to it, so none stays a zombie. Reaping a process that isn't a
+  console shell changes nothing else.
+- **R33:** On a shutdown request, init carries out [Shutdown](#shutdown)
+  in this order: prints the request's message; stops starting shells;
+  sends SIGTERM and then SIGHUP to every other process; waits until no
+  other process is left or 3 seconds pass, reaping as they end; sends
+  SIGKILL to every process left; syncs; calls `reboot(2)` with the
+  request's command. If `reboot(2)` returns, init idles forever.
+- **R34:** A shutdown request that arrives while one is being carried
+  out is ignored, and a shell that ends during shutdown isn't restarted.
+  A request is handled from the moment R25 sets up its handling.
+- **R35:** A boot failure before the shells start leaves the old
+  behaviour: no shell starts, and init doesn't handle shutdown requests.
+
+### Running and testing
+
+- **R36:** `make run` and `make run-direct` keep old R33 and R34
+  unchanged. The window shows the shell on `tty1`, the terminal the shell
+  on `ttyS0`.
+- **R37:** The smoke test's UEFI boot carries out
+  [Smoke test](#smoke-test): old R36's output rules hold, the old checks
+  and the mount table check still apply, and the session checks follow.
+  The direct boot keeps its checks and adds `no shell`. The headless
+  serial channel needs no host tool beyond those the scripts already
+  need.
+- **R38:** The old spec changes, each with a change log row: R14 points
+  to this spec's R17; R32's "Otherwise it idles forever" becomes "Otherwise
+  it starts the console shells (console-shell R25)"; its Smoke test
+  section points to this spec's; its Q1 points to this spec's Q1. The `pid1_finish` and `session_finish`
+  comments no longer say init idles forever after the banner.
+- **R39:** `tests/build/edition_image.bats` checks R12, R17, R18, R19
+  and R20 against the built image.
+- **R40:** The README says `make run` gives a Bash prompt in the window
+  and on the serial terminal, states that on the serial terminal Ctrl-C
+  quits QEMU, so commands are interrupted in the window's shell, and its
+  layout section names the three new
+  `vendor/` and `src/` folders.
+
+## Interfaces
+
+### Vendored sources
+
+| Folder | Name | Archive | Verified by | Licence |
+| --- | --- | --- | --- | --- |
+| `vendor/libraries/org.libc.musl` | `musl` | `https://musl.libc.org/releases/musl-<v>.tar.gz` | `.asc` signature, then SHA-256 | MIT, `COPYRIGHT` |
+| `vendor/commands/org.gnu.bash` | `bash` | `https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz` | `.sig` signature, then SHA-256 | GPLv3+, `COPYING` |
+| `vendor/commands/net.landley.toybox` | `toybox` | `https://landley.net/toybox/downloads/toybox-<v>.tar.gz` | SHA-256 (no upstream signature known) | 0BSD, `LICENSE` |
+
+### get.sh output
+
+```text
+<name> <version> already present
+fetching <name> <version>
+<name> <version> extracted to <src>
+error: <name> <version>: cannot download <url>
+error: <name> <version>: bad signature on <archive>
+error: <name> <version>: <archive> does not match the pinned SHA-256
+error: <src> is on a case-insensitive filesystem; run this via 'make vendor'
+```
+
+Errors go to stderr. The helper checks for a case-insensitive filesystem
+for every source, before downloading, as the kernel's `get.sh` does
+today, and then exits 1 leaving `src/` as it was.
+
+### Pristine check
+
+One line per difference, in path order, then, for each tree with a
+difference, its remedy line, then exit 1:
+
+```text
+<src>/<path>: added | removed | changed
+<src>: not pristine; run 'make distclean' then 'make vendor'
+<src>: no release record; run 'make vendor'
+```
+
+### Edition layout
+
+```text
+commands/                                       dir 0755
+commands/net.landley.toybox/                    dir 0755
+commands/net.landley.toybox/LICENSE             file 0644
+commands/net.landley.toybox/manifest.kdl        file 0644
+commands/net.landley.toybox/toybox              file 0755
+commands/net.landley.toybox/<applet>            symlink -> toybox (R20)
+commands/org.gnu.bash/                          dir 0755
+commands/org.gnu.bash/COPYING                   file 0644
+commands/org.gnu.bash/bash                      file 0755
+commands/org.gnu.bash/manifest.kdl              file 0644
+commands/org.gnu.bash/profile                   file 0644
+commands/org.gnu.bash/termcap                   file 0644
+commands/org.solibre.init/                      as old R14
+libraries/                                      dir 0755
+libraries/org.libc.musl/                        dir 0755
+libraries/org.libc.musl/1/                      dir 0755
+libraries/org.libc.musl/1/COPYRIGHT             file 0644
+libraries/org.libc.musl/1/ld-musl-x86_64.so.1   symlink -> libc.so
+libraries/org.libc.musl/1/libc.so               file 0755
+libraries/org.libc.musl/1/manifest.kdl          file 0644
+```
+
+### Console shell
+
+Arguments: `bash --rcfile <Bash bundle>/profile`. The environment holds
+exactly:
+
+| Variable | Value |
+| --- | --- |
+| `PATH` | `<Bash bundle>:<toybox bundle>` |
+| `SHELL` | `<Bash bundle>/bash` |
+| `TERM` | `linux` for a console named `tty` followed only by digits, `vt100` otherwise |
+| `TMPDIR` | the temp folder |
+| `HISTFILE` | empty, so history stays in memory |
+
+`HOME` isn't set: Bash falls back to `/`, so `cd` and `~` give `/`.
+
+### Shutdown
+
+| Signal | Sent by | Message | `reboot(2)` | Under QEMU `-no-reboot` |
+| --- | --- | --- | --- | --- |
+| SIGUSR2 | toybox `poweroff` | `init: powering off` | `RB_POWER_OFF` | QEMU exits |
+| SIGTERM | toybox `reboot` | `init: rebooting` | `RB_AUTOBOOT` | QEMU exits |
+| SIGUSR1 | toybox `halt` | `init: halting` | `RB_HALT_SYSTEM` | QEMU keeps running, halted |
+
+`reboot -f`, `halt -f` and `poweroff -f` call `reboot(2)` themselves,
+without init. Other signals reach PID 1 as the kernel's default for it:
+ignored.
+
+### Unix paths
+
+Rows marked (spike) are expected but unconfirmed; the spike settles them.
+
+| Path | Used by | Treatment | Effect |
+| --- | --- | --- | --- |
+| `/lib/ld-musl-x86_64.so.1` | musl loader location | build option: musl's `--syslibdir` | programs name the loader |
+| `<prefix>/etc/ld-musl-x86_64.path`, `/lib:/usr/local/lib:/usr/lib` | loader search path | disabled | unused: `bash` and `toybox` need only `libc.so`, which is the loader |
+| `/etc/passwd`, `/etc/group`, nscd socket | musl user lookups | disabled | no names: owners show as numbers; Bash's user is `I have no name!` |
+| `/etc/localtime`, zoneinfo | musl `TZ` | disabled | time is UTC |
+| `/etc/resolv.conf`, `/etc/hosts`, `/etc/services` | musl resolver | disabled | name lookups fail; numeric addresses work |
+| `/proc/self/fd/<n>` | musl `ttyname`, `fexecve`, O_PATH fallbacks (spike) | disabled | `ttyname` fails |
+| `/bin/sh` | musl `system`, `popen` | disabled | they fail |
+| `/tmp` | musl `tmpfile`, `tmpnam` | disabled | they fail; programs that honour `TMPDIR` use the temp folder |
+| `/bin:/usr/bin` | musl `confstr(_CS_PATH)`, Bash `command -p` | build option: Bash's `STANDARD_UTILS_PATH`, with configure told there's no `confstr` (spike) | `command -p` searches `PATH`'s bundles |
+| `/usr/local/bin:/bin:/usr/bin` | musl `execvp` with `PATH` unset | Solibre layer: init always sets `PATH` | with `PATH` unset, lookups fail |
+| `/dev/ptmx`, `/dev/pts`, `/dev/tty`, `/dev/log` | musl `posix_openpt`, `ctermid`, `getpass`, `syslog` | disabled | they fail |
+| `/usr/local/bin:…:/sbin:.` | Bash `DEFAULT_PATH_VALUE`, `PATH` when unset | build option, set to the `PATH` value | |
+| `/etc/profile`, `~/.bash_profile`, `~/.bash_login`, `~/.profile` | Bash login shells | Solibre layer: shells aren't login shells; `--rcfile` names the profile | `logout` says to use `exit` |
+| `~/.bashrc` | nested interactive Bash | disabled | `/.bashrc` is absent, so nothing is read |
+| `~/.bash_history` | Bash history | Solibre layer: `HISTFILE` empty | nothing is written to `/` |
+| `/etc/inputrc`, `~/.inputrc` | readline | disabled | readline's default bindings |
+| `/etc/termcap` | Bash's bundled termcap | build option: its termcap file macro set to `<Bash bundle>/termcap` (spike); failing that, Solibre layer: `TERMCAP` in the environment | |
+| `/dev/fd/<n>` | Bash process substitution | build option: configure told `/dev/fd` is absent | FIFOs in `TMPDIR` |
+| `/dev/stdin`, `/dev/stdout`, `/dev/stderr`, `/dev/tcp`, `/dev/udp` | Bash redirections | build option: configure told they're absent | Bash emulates them |
+| `/tmp`, `/var/tmp`, `/usr/tmp`, `.` | Bash here-documents and FIFOs | Solibre layer: `TMPDIR` | |
+| `/dev/null` | Bash, stdin of a background job in a non-interactive shell | disabled | Bash prints `cannot redirect standard input from /dev/null` and the job keeps its stdin |
+| `/var/mail` | Bash mail check | Solibre layer: the profile unsets `MAILCHECK` | the console shell never checks; a nested interactive `bash` checks a file under `/var/mail`, finds none, prints nothing and creates nothing |
+| `/etc/hosts` | Bash hostname completion | disabled | no hostnames complete |
+| `/usr/share/locale` | Bash messages | build option: native language support off | English messages |
+| `/bin/sh` | Bash's `SHELL` fallback | Solibre layer: init sets `SHELL` | |
+| `/usr/local/lib/bash`, … | Bash loadable builtins | disabled | none shipped |
+| `/proc/...` | toybox process and mount tools | disabled: [Disabled applets](#disabled-applets); `mount` with no arguments and `umount -a` fail (spike) | |
+| `/etc/passwd`, `/etc/shadow` | toybox account tools | disabled: [Disabled applets](#disabled-applets) | |
+| `/dev/tty`, `/var/run/utmp`, `/lib/modules` | toybox terminal, login-record and module tools | disabled: [Disabled applets](#disabled-applets) (spike) | |
+| `/tmp` | toybox `mktemp` | Solibre layer: `TMPDIR` | |
+
+Shims: none.
+
+### Disabled applets
+
+The spike confirms this list and completes it from the pinned release.
+
+| Applets | Reason |
+| --- | --- |
+| `sh` | Bash is the shell |
+| `init`, `getty`, `sulogin` | Solibre's init is PID 1; no login |
+| `login`, `su`, `passwd`, `mkpasswd`, `groups`, `id`, `whoami`, `logname` (spike) | need account lookups |
+| `ps`, `top`, `iotop`, `pgrep`, `pkill`, `pidof`, `killall`, `pmap`, `pwdx`, `lsof`, `fuser` | read `/proc` |
+| `df`, `lsmod`, `modprobe` | read `/proc/mounts`, `/proc/modules`, `/lib/modules` |
+| `tty`, `more` (spike) | need `/proc/self/fd` or `/dev/tty` |
+| `who`, `w`, `users` (spike) | read `/var/run/utmp` |
+
+### Terminal description
+
+`termcap` holds two entries, `linux` and `vt100`, each with the boolean
+`am`, the numbers `co` and `li`, and the strings `bl`, `cr`, `le`, `nd`,
+`up`, `ce`, `cl`, `ku`, `kd`, `kl`, `kr`, `kh`, `@7` and `kD`, with the
+values `infocmp -C` gives for that terminal in the build image's ncurses,
+with padding removed. Both have `cl=\E[H\E[J`.
+
+### Smoke test
+
+`scripts/qemu.sh` gains a headless serial option the script can both
+read and write; `--serial <file>` stays for the direct boot. The UEFI
+boot runs until QEMU exits, an `init: error:` line, `Kernel panic`, or a
+failed step. `TIMEOUT` (seconds, default 120) bounds only its wait for
+the first prompt: when it runs out, `shell prompt` and every step after it
+fail. After the first prompt, the session is bounded only by its steps'
+limits. The direct boot keeps `TIMEOUT` as its limit. Each session step sends its input on the serial port, then
+waits up to 15 seconds for the next prompt; a step that doesn't see it
+fails, and the steps after it fail without sending. Checks look at the
+step's output, from its sent line to the next prompt, with carriage
+returns and terminal control sequences (`ESC [` … final byte) removed,
+except where a check names one. `⏎` is a carriage return, `^X` the
+control character, `↑` is `ESC [ A`.
+
+| Label | Sends | Passes when |
+| --- | --- | --- |
+| `shell prompt` | nothing | a prompt appears |
+| `bash 5.3 unpatched` | `echo "$BASH_VERSION"⏎` | a line `5.3.0(1)-release` |
+| `runs as uid 0` | `echo "uid $EUID $UID"⏎` | a line `uid 0 0` |
+| `environment` | `echo "$PATH\|$TMPDIR\|$TERM\|$SHELL\|${HISTFILE-unset}"⏎` | a line of the [Console shell](#console-shell) values for `ttyS0`, joined by `\|`, ending in an empty `HISTFILE` |
+| `ls from toybox` | `type ls⏎` | a line `ls is /system/current/commands/net.landley.toybox/ls` |
+| `no /etc` | `ls /etc; echo "status $?"⏎` | a line containing `/etc: No such file or directory`, and a line `status 1` |
+| `edition read-only` | `touch /system/current/probe; echo "status $?"⏎` | a line containing `Read-only file system`, and a line `status 1` |
+| `process substitution` | `cat <(echo substituted)⏎` | a line `substituted` |
+| `job control` | `sleep 30⏎`, 1 second later `^C`, then `echo "status $?"⏎` | a prompt within 5 seconds of `^C`, then a line `status 130` |
+| `line editing` | `cho edited`, `^A`, `e`, `⏎` | a line `edited` |
+| `history` | `echo recalled⏎`, then `↑⏎` | the second output is a line `recalled` |
+| `terminal description` | `^L` | the raw output holds `ESC [ H ESC [ J` |
+| `orphans reaped` | a line that starts `sleep 1` in the background of a `bash -c` that exits at once, records its pid `p`, sleeps 3 seconds, then prints `reaped` if `/virtual/processes/<p>` is gone and `not reaped` otherwise | a line `reaped` |
+| `shell restarts` | `exit⏎` | a prompt within 5 seconds |
+| `root listing` | `echo $(ls -A /)⏎` | a line `applications components library system users virtual volumes` |
+| `powers off` | `poweroff⏎` | a line `init: powering off`, and QEMU exits on its own within 30 seconds |
+
+Over the whole UEFI log, three more checks: no line contains
+`init: error:`, `init: cannot start a shell`, or `no job control`. The
+direct boot's `no shell` check passes when no prompt appears in its log.
+
+## Quality requirements
+
+- **Q1:** On the user's Apple Silicon Mac, the UEFI smoke boot shows its
+  first prompt within 120 seconds, and `make smoke-test` takes under 5
+  minutes after an up-to-date `make build`.
+- **Q2:** A new prompt appears within 3 seconds of `exit` in a shell that
+  ran for more than a second.
+- **Q3:** `scripts/check` and the full `scripts/audit` pass, including
+  Mull's 80% bar for every C test program, the 80% gcovr branch floor,
+  shell coverage and trivy; no floor or limit is lowered. The new init
+  behaviour (R25 to R35) is covered by step tests against the fakes,
+  including spawn, respawn, reaping and the shutdown order.
+- **Q4:** The build image builds for `linux/amd64` and `linux/arm64`, and
+  every R16 tool runs in both; a full `make build` is verified on arm64.
+- **Q5:** Every new or changed file passes the gate's linters: new Bash
+  and SH files, the profile included, follow their guides, and file kinds
+  with no guide (the toybox config, the termcap file, the signing keys) go
+  on the gate's `# No guide` line.
+
+## Constraints
+
+- **Vendor rule:** no file under `vendor/*/*/src` is edited, patched or
+  `sed`-ed, and no file a vendor `configure` or `make` generates is edited
+  afterwards, such as Bash's `pathnames.h`. A dependency is adapted only
+  through upstream build options, then the Solibre layer, then a shim.
+- **Zero legacy directories** and **incremental builds** as the old spec
+  says (old R38).
+- **Init:** C99, static, on the container's glibc. Steps reach Linux only
+  through `sys/`; fork, wait, signals and the terminal calls are new
+  `sys/` edges with fakes in `tests/org.solibre.init/fakes/`. The step
+  import allowlist (`STEP_LIBC_FNS`) doesn't grow. Every path init uses
+  comes from `paths.h` (old R8), and the Makefile types no hierarchy path
+  (old R9).
+- **Toolchain:** the three sources build in the container with
+  `x86_64-linux-gnu-gcc`; Bash and toybox link through musl's own
+  `musl-gcc` wrapper.
+- **Host:** QEMU 11.1 from Homebrew and Bash 4.4 or later, as now.
+
+## Assumptions
+
+- Unattended decision: the temp folder is
+  `/virtual/runtime/machine/org.gnu.bash`, a hierarchy path that needs no
+  account name. Not chosen: `/virtual/runtime/users/{user}/temp` with an
+  invented user name; a new machine-wide temp path in `paths.kdl`.
+- Unattended decision: console shells are interactive, non-login shells
+  reading the profile through `--rcfile`, because a login shell's system
+  profile is Bash's unconfigurable `/etc/profile` and its own profile
+  needs a home. Not chosen: a login shell reading no profile; `HOME` set
+  to the Bash bundle.
+- Unattended decision: `HOME` is unset and Bash's fallback `/` stands.
+  Not chosen: setting `HOME=/`; a runtime home folder.
+- Unattended decision: `HISTFILE` is empty in the environment, so nested
+  shells write no history either. Not chosen: `unset HISTFILE` in the
+  profile only; a history file under `/library/state`.
+- Unattended decision: `PATH` lists the Bash and toybox bundles only, so
+  the init isn't run by mistake. Not chosen: every command bundle.
+- Unattended decision: `TERM` is `linux` on VTs and `vt100` on the
+  serial port. Not chosen: `xterm` or `vt220` on serial.
+- Unattended decision: the profile only unsets `MAILCHECK`; the prompt is
+  Bash's default. Not chosen: a custom prompt.
+- Unattended decision: a start failure gives the console up, and a shell
+  that ends is restarted at most once a second. Not chosen: retrying
+  failed starts; giving up after several quick exits.
+- Unattended decision: shutdown sends SIGTERM and SIGHUP (interactive
+  Bash ignores SIGTERM), waits 3 seconds, then SIGKILL. Not chosen: no
+  grace period; a longer one.
+- Unattended decision: init prints nothing when a shell starts or ends,
+  and its start-failure line has no `error:` label, as it isn't a boot
+  failure. Not chosen: a line per start and exit.
+- Unattended decision: the consoles are read once, when the edition init
+  starts. Not chosen: reading the active file again at each restart.
+- Unattended decision: the enabled applets are the pinned release's
+  `defconfig` set minus the disabled ones (R11), and the config lists each
+  explicitly, so an upgrade adds no command silently. Not chosen:
+  generating the config from `defconfig` at build time; adding `pending`
+  or example applets such as `vi` or `bc`.
+- Unattended decision: an applet with only some options broken stays
+  enabled, with the options recorded (R24). Not chosen: disabling every
+  applet that touches a legacy path.
+- Unattended decision: toybox builds against the vendored kernel's UAPI
+  headers, installed into `build/obj` by the kernel's `headers_install`.
+  Not chosen: Ubuntu's `linux-libc-dev`; disabling the applets that need
+  them.
+- Unattended decision: `get.sh` checks upstream's signature on every
+  fetch against a committed key, and toybox, which publishes no signature
+  or checksum as far as known, relies on the pinned SHA-256 alone. The
+  kernel gains no signature check. Not chosen: checking signatures by
+  hand at upgrade only; adding the kernel's `sha256sums.asc` check.
+- Unattended decision: the pristine check runs in the audit, against the
+  release record. Not chosen: a gate check, which has no vendor sources;
+  downloading the release again.
+- Unattended decision: `make run`'s serial terminal is unchanged (R36).
+  Known limit: on it, Ctrl-C quits QEMU as before; interrupt commands in
+  the window's shell. Not chosen: passing Ctrl-C to the guest, which the
+  user didn't ask for.
+- Unattended decision: `halt` leaves QEMU running, halted, and isn't in
+  the smoke test; `reboot` ends QEMU under `-no-reboot`. Not chosen: a
+  smoke check for each.
+- Unattended decision: musl's ABI major is `1`, after its loader's
+  `.so.1`.
+- `BASH_VERSION`'s `(1)` is Bash's build counter, so R10 requires Bash
+  to be linked once per build tree, never relinked in place.
+- Risk (spike): which Bash macros are guarded and can be set through
+  `CPPFLAGS` (`DEFAULT_PATH_VALUE`, `STANDARD_UTILS_PATH`, the bundled
+  termcap's file macro), the configure cache names for `/dev/fd`,
+  `/dev/stdin` and `confstr`, and whether configure picks the bundled
+  termcap with no curses library. Bash 5.3 isn't known to build on musl
+  unchanged; Alpine builds it without Bash's own `malloc`.
+- Risk (spike): that an empty `HISTFILE` stops Bash 5.3 from writing
+  history, and that readline 8.3's bracketed-paste sequences don't upset
+  the session checks.
+- Risk (spike): musl's latest stable release (1.2.5 when this was
+  written), its loader's search-path file rule, its uses of
+  `/proc/self/fd`, and the signing key fingerprints: musl's
+  `8364 8929 0BB6 B70F 99FF DA05 56BC DB59 3020 450F` and Bash's
+  `7C01 35FB 088A AF6C 66C6 50B9 BB58 69F0 64EA 74AB`, to be confirmed
+  against upstream.
+- Risk (spike): toybox's latest release, which applets read legacy paths
+  (the tables above are a first list), whether it re-executes itself
+  through `/proc/self/exe`, and the build tools it needs.
+- Risk (spike): QEMU's headless serial channel on macOS (FIFOs or a unix
+  socket) and the active consoles file's order (`ttyS0 tty0`); taking
+  `tty1` as a controlling terminal while init holds `tty0` open
+  write-only; that a headless boot has a `tty1`.
+- `config/kernel.config` needs no change; one the spike finds needed is
+  added with its reason.
+
+## Open questions
+
+## Change log
+
+| Date | Ids | Change | Why |
+| --- | --- | --- | --- |
