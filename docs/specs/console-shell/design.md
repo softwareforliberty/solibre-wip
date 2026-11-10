@@ -535,7 +535,10 @@ The builder edits them in the commits that implement each part:
     unopenable terminal return their errno with the child reaped (R29);
     `process_reap` gives `-ECHILD` with no children. `sys/test_events.c`
     blocks a signal, raises it and gets `EVENT_SIGNAL`, a child's exit as
-    `EVENT_CHILD`, and a timeout.
+    `EVENT_CHILD`, and a timeout; and, after `events_setup` with no wait,
+    shows a raised shutdown signal and a child's exit staying pending
+    (`sigpending`) and the child a zombie, which is how the idle after a
+    boot failure reaps nothing and ignores requests (R34).
     `sys/test_console.c` (new), linked with `sys/files.c` as
     `sys/test_blockdev` is, calls `console_open_from` with an active file
     in its scratch folder naming pseudo-terminal slaves as `pts/<n>`,
@@ -670,7 +673,7 @@ The builder edits them in the commits that implement each part:
 | R31 | Init core (`supervisor`), Console shell steps, Smoke test |
 | R32 | Init core (`supervisor`), Init edges (`process`), Console shell steps, Smoke test |
 | R33 | Console shell steps, Init edges (`pid1`), Smoke test |
-| R34 | Init core (`supervisor`), Console shell steps |
+| R34 | Init core (`supervisor`), Console shell steps, Fake edges, Init edges (`events` native test) |
 | R35 | Console shell steps, Init edges (`pid1`) |
 | R36 | Host runner, Gates and tests (`qemu_boot.bats`) |
 | R37 | Host runner, Smoke test, Gates and tests (`smoke_test.bats`) |
@@ -714,6 +717,7 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-10 | Build | `kernel-headers`, `musl`, `bash` and `toybox` are as designed; musl's install gets `syslibdir` on the command line so the loader link lands in the prefix, not at the bundle path; Bash is configured with `--build`/`--host` and `CFLAGS=-O2 LDFLAGS=-s`; toybox takes `STRIP=$(CROSS_COMPILE)strip` and `HOSTCC=gcc`, and its config is the `allnoconfig` input (`KCONFIG_ALLCONFIG`), so every applet not listed is off. `EDITION_INPUTS` lists the image's prerequisites in one variable (checkmake loses a continued prerequisite line). | spike |
 | 2026-11-10 | Smoke test | A step waits for the prompt text anywhere after its offset (kernel messages may follow a prompt) and cuts its output there. | spike |
 | 2026-11-10 | Gates and tests | `component_rebuilds.bats` probes the four pins with `make -W`, gives `-o` for every FORCE file and matches each component's `rm -rf build/obj/<component>` line, since work-folder names appear in other recipes too. | spec-reviewer 3 (spike-1) |
+| 2026-11-10 | Gates and tests, Traceability | R34's idle after a boot failure is tested: a step test ends in the idle with no later wait or reap, and `test_events.c` shows blocked signals and a child's exit stay pending. | spec-reviewer 6 (spike-1) |
 | 2026-11-10 | Release record, Fetching, Build | `vendortree has-record` tells the helper whether a readable record is there, a malformed record reads as none, and nothing else names the record's file: the toybox copy keeps the stamp and record. | spec-reviewer 8, architecture-reviewer 5 (spike-1) |
 | 2026-11-10 | Build | `BASH_TERMCAP` joins the constants, and each bundle has one `<file>:<mode>` list for both installing and staging. | architecture-reviewer 2 (spike-1) |
 | 2026-11-10 | Fetching, Gates and tests | The helper refuses an empty fingerprint and a key file with any other key, and gives `gpgv` only the pinned key. | security-reviewer 1 (spike-1) |

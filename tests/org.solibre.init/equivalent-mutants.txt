@@ -26,3 +26,5 @@ src/org.solibre.init/core/supervisor.c:62:29: cxx_lt_to_le: ground (d): *wait_ms
 src/org.solibre.init/core/supervisor.c:62:41: cxx_lt_to_le: ground (d): a wait equal to the best one replaces it with the same value
 src/org.solibre.init/sys/console.c:119:10: cxx_lt_to_le: ground (a): the line always holds "init: " and a newline, so snprintf never returns 0
 src/org.solibre.init/sys/console.c:122:45: cxx_lt_to_le: ground (d): write returns 0 only for a zero length, and the line is never empty
+src/org.solibre.init/sys/events.c:35:15: cxx_lt_to_le: ground (d): sigtimedwait returns a signal number or -1, never 0, so `sig <= 0` and `sig < 0` agree
+src/org.solibre.init/sys/events.c:46:10: cxx_lt_to_le: ground (d): sigtimedwait returns a signal number or -1, never 0, so `sig <= 0` and `sig < 0` agree
