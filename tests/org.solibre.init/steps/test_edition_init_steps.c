@@ -265,7 +265,7 @@ static void fails_when_the_kernel_version_cannot_be_read(void)
 /* The events that start the console shells: the folder, the handling. */
 #define SHELL_START_EVENTS                                                    \
 	"mkdir " SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE "/" SOLIBRE_BASH_BUNDLE \
-	" 0700\nevents-setup 12 15 10\nspawn "
+	" 0700\nevents-setup 12 15 10\nconsole-level 4\nspawn "
 
 static bool starts_with(const char *text, const char *prefix)
 {
@@ -305,7 +305,7 @@ static void starts_the_console_shells_when_not_asked_to_power_off(void)
 	CHECK(ends_with(fake.events, "wait -1\nidle\n"));
 }
 
-/* Covers: console-shell R26 */
+/* Covers: console-shell R26, R42 */
 static void starts_no_shell_and_makes_no_folder_when_powering_off(void)
 {
 	fresh();
@@ -316,6 +316,7 @@ static void starts_no_shell_and_makes_no_folder_when_powering_off(void)
 	CHECK(fake.finished == 1);
 	CHECK(strstr(fake.events, "mkdir ") == NULL);
 	CHECK(strstr(fake.events, "events-setup") == NULL);
+	CHECK(strstr(fake.events, "console-level") == NULL);
 	CHECK(strstr(fake.events, "spawn ") == NULL);
 }
 

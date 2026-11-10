@@ -65,6 +65,16 @@ int pid1_power(int command);
 int pid1_signal_others(int sig);
 
 /**
+ * pid1_console_level() - Set which kernel messages reach the consoles.
+ * @level: The console log level: messages more urgent than it are printed.
+ *
+ * The only caller of klogctl. The kernel log keeps every message.
+ *
+ * Return: 0, or a negative errno.
+ */
+int pid1_console_level(int level);
+
+/**
  * pid1_idle() - Idle forever, reaping nothing.
  *
  * Context: Never returns.

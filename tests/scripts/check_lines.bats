@@ -308,19 +308,23 @@ check_line() {
   [[ "${status}" -eq 0 ]]
 }
 
-@test "pid1-only finds a call of kill or reboot, spaced or not" {
+@test "pid1-only finds a call of kill, reboot or klogctl, spaced or not" {
   check_line pid1-only "${tab}kill(-1, sig);"
   [[ "${status}" -eq 1 ]]
   check_line pid1-only "${tab}reboot (cmd);"
   [[ "${status}" -eq 1 ]]
   check_line pid1-only 'if (x) return kill(pid, 0);'
   [[ "${status}" -eq 1 ]]
+  check_line pid1-only "${tab}klogctl (8, NULL, 4);"
+  [[ "${status}" -eq 1 ]]
 }
 
-@test "pid1-only passes a name that only contains kill or reboot" {
+@test "pid1-only passes a name that only contains kill, reboot or klogctl" {
   check_line pid1-only 'int x = skill_level;'
   [[ "${status}" -eq 0 ]]
   check_line pid1-only 'pid1_reboot_requested = 1;'
+  [[ "${status}" -eq 0 ]]
+  check_line pid1-only 'my_klogctl_count = 1;'
   [[ "${status}" -eq 0 ]]
 }
 

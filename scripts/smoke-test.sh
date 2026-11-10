@@ -85,6 +85,7 @@ readonly SESSION_STEPS=(
   "orphans reaped|step_orphans"
   "shell restarts|step_restart"
   "root listing|step_root_listing"
+  "console log level|step_console_level"
   "powers off|step_poweroff"
 )
 readonly STEP_SECONDS="${STEP_TIMEOUT:-15}"
@@ -410,6 +411,15 @@ step_restart() {
 step_root_listing() {
   step_line 'echo $(ls -A /)' \
     && step_has_line "${ROOT_ENTRIES}"
+}
+
+# R42: only errors and worse reach the consoles once the shells run.
+# shellcheck disable=SC2016 # the guest expands the variable
+step_console_level() {
+  local line='read -r level _ </virtual/processes/sys/kernel/printk;'
+  line+=' echo "level $level"'
+  step_line "${line}" \
+    && step_has_line 'level 4'
 }
 
 #######################################

@@ -235,8 +235,9 @@ session. The developer uses the result through `make run` and
   edition init creates the temp folder with mode 0700 (a failure is old
   R26's boot failure `cannot create <path>: <strerror>`), sets up the
   handling of shutdown requests (a failure is the boot failure
-  `cannot set up shutdown: <strerror>`), then starts a console shell on
-  each console, in the order R27 gives.
+  `cannot set up shutdown: <strerror>`), lowers the kernel's console log
+  level (R42), then starts a console shell on each console, in the order
+  R27 gives.
 - **R26:** With `poweroff` on the command line, the edition init behaves
   as old R32 says: it prints `init: powering off`, syncs and powers off,
   starting no shell and creating no temp folder.
@@ -285,6 +286,14 @@ session. The developer uses the result through `make run` and
   [Shutdown](#shutdown) says.
 - **R35:** A boot failure before the shells start leaves the old
   behaviour: no shell starts, and init doesn't handle shutdown requests.
+- **R42:** Before the first shell starts, init sets the kernel's console
+  log level to 4 with `syslog(2)`'s `SYSLOG_ACTION_CONSOLE_LEVEL`, so only
+  kernel messages of level 3 (error) and more urgent reach the consoles,
+  where they would break into a shell's line. The kernel log keeps every
+  message, and the boot messages before it still reach the consoles. A
+  failure prints `init: cannot lower the console log level: <strerror>`,
+  and the shells still start. With `poweroff` on the command line (R26)
+  the level is left unchanged.
 
 ### Running and testing
 
@@ -534,6 +543,7 @@ control character, `↑` is `ESC [ A`.
 | `orphans reaped` | a line that starts `sleep 1` in the background of a `bash -c` that exits at once, records its pid `p`, sleeps 3 seconds, then prints `reaped` if `/virtual/processes/<p>` is gone and `not reaped` otherwise | a line `reaped` |
 | `shell restarts` | `exit⏎` | a prompt within 5 seconds |
 | `root listing` | `echo $(ls -A /)⏎` | a line `applications components library system users virtual volumes` |
+| `console log level` | `read -r level _ </virtual/processes/sys/kernel/printk; echo "level $level"⏎` | a line `level 4` |
 | `powers off` | `poweroff⏎` | a line ending in `init: powering off` (the next prompt may come first on that line), and QEMU exits on its own within 30 seconds |
 
 Over the whole UEFI log, three more checks: no line contains
@@ -550,7 +560,7 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 - **Q3:** `scripts/check` and the full `scripts/audit` pass, including
   Mull's 80% bar for every C test program, the 80% gcovr branch floor,
   shell coverage and trivy; no floor or limit is lowered. The new init
-  behaviour (R25 to R35) is covered by step tests against the fakes,
+  behaviour (R25 to R35, R42) is covered by step tests against the fakes,
   including spawn, respawn, reaping and the shutdown order.
 - **Q4:** The build image builds for `linux/amd64` and `linux/arm64`, and
   every R16 tool runs in both; a full `make build` is verified on arm64.
@@ -725,3 +735,4 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-10 | R27, Assumptions | A console name of 32 bytes or more is ignored without a message and still counts among the first 8, as the spike's init does. | spec-reviewer 11 (spike-2) |
 | 2026-11-10 | Definitions | A console is a name R27 keeps, so an ignored name of 32 bytes or more gets none of init's messages. | spec-reviewer 1 (spec-6) |
 | 2026-11-10 | Smoke test | Named `QUICK_TIMEOUT`, `JOB_SETTLE` and `SESSION_POLL` as settings for the scripts' own tests, with their defaults. | spec-reviewer 2 (rebuild-2) |
+| 2026-11-10 | R25, R42, Smoke test | New: init lowers the kernel's console log level to 4 before the shells start, and the smoke test checks it. | The user: the info line `clocksource: Watchdog remote CPU 1 read timed out` landed on the first Bash prompt's line in the window. |

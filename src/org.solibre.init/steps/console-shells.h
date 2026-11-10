@@ -1,8 +1,9 @@
 /*
- * The console shells (console-shell R25 to R35): the temp folder, the
- * shutdown handling, and the supervisor loop that starts, restarts and
- * reaps the shells and carries out shutdown requests. It reaches Linux only
- * through sys/, so the step tests link it against fake edges.
+ * The console shells (console-shell R25 to R35, R42): the temp folder, the
+ * shutdown handling, the console log level, and the supervisor loop that
+ * starts, restarts and reaps the shells and carries out shutdown requests. It
+ * reaches Linux only through sys/, so the step tests link it against fake
+ * edges.
  */
 #ifndef STEPS_CONSOLE_SHELLS_H
 #define STEPS_CONSOLE_SHELLS_H
@@ -10,10 +11,12 @@
 #include "../sys/pid1.h"
 
 /**
- * console_shells_prepare() - Make the temp folder and set up shutdown.
+ * console_shells_prepare() - Get the consoles ready for the shells.
  * @p: The process state.
  *
- * A failure is a boot failure (R25).
+ * Makes the temp folder and sets up shutdown, where a failure is a boot
+ * failure (R25), then lowers the console log level, where a failure is only
+ * reported (R42).
  */
 void console_shells_prepare(const struct pid1 *p);
 

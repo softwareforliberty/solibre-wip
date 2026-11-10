@@ -24,7 +24,8 @@
 #define ARG_COUNT 3
 #define TEMP_MODE 0700
 #define SHELL_UMASK 022
-#define GRACE_MS 3000 // R33: how long the other processes get to end
+#define GRACE_MS 3000	// R33: how long the other processes get to end
+#define CONSOLE_LEVEL 4 // R42: only errors and worse break into a shell
 
 /* One shutdown request: a row of the spec's Shutdown table. */
 struct shutdown_row {
@@ -72,6 +73,10 @@ void console_shells_prepare(const struct pid1 *p)
 	err = events_setup(signals, ARRAY_SIZE(SHUTDOWN));
 	if (err)
 		pid1_fail(p, "cannot set up shutdown: %s", strerror(-err));
+	err = pid1_console_level(CONSOLE_LEVEL);
+	if (err)
+		console_say(&p->con, "cannot lower the console log level: %s",
+			    strerror(-err));
 }
 
 /* The shell's PATH: the bundles, colon-joined. */

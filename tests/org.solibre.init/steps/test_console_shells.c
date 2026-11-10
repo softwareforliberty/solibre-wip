@@ -1,4 +1,4 @@
-/* Covers: console-shell R25, R28, R29, R30, R31, R32, R33, R34, R35 */
+/* Covers: console-shell R25, R28, R29, R30, R31, R32, R33, R34, R35, R42 */
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
@@ -78,14 +78,26 @@ static void prepare(void *unused)
 	console_shells_prepare(&pid1);
 }
 
-static void makes_the_temp_folder_then_sets_up_shutdown_handling(void)
+static void makes_the_temp_folder_sets_up_shutdown_then_quiets_the_kernel(void)
 {
 	fresh();
 
 	CHECK(!fake_boot_fails(prepare, NULL));
 	/* The shutdown table's signals, in its order: poweroff, reboot, halt. */
 	CHECK_STR(fake.events, "mkdir " TEMP_DIR " 0700\n"
-			       "events-setup 12 15 10\n");
+			       "events-setup 12 15 10\n"
+			       "console-level 4\n");
+	CHECK_STR(fake.message, "");
+}
+
+static void says_so_and_goes_on_when_the_console_level_cannot_be_set(void)
+{
+	fresh();
+	fake.level_err = -EPERM;
+
+	CHECK(!fake_boot_fails(prepare, NULL));
+	CHECK_STR(fake.said, "cannot lower the console log level: "
+			     "Operation not permitted\n");
 	CHECK_STR(fake.message, "");
 }
 
@@ -109,6 +121,7 @@ static void fails_the_boot_when_shutdown_cannot_be_set_up(void)
 	CHECK(fake_boot_fails(prepare, NULL));
 	CHECK_STR(fake.message,
 		  "cannot set up shutdown: Operation not permitted");
+	CHECK(strstr(fake.events, "console-level") == NULL);
 }
 
 static void starts_a_shell_on_each_console_in_order(void)
@@ -393,7 +406,8 @@ static void ignores_a_signal_that_is_no_shutdown_request(void)
 
 int main(void)
 {
-	makes_the_temp_folder_then_sets_up_shutdown_handling();
+	makes_the_temp_folder_sets_up_shutdown_then_quiets_the_kernel();
+	says_so_and_goes_on_when_the_console_level_cannot_be_set();
 	fails_the_boot_when_the_temp_folder_cannot_be_made();
 	fails_the_boot_when_shutdown_cannot_be_set_up();
 	starts_a_shell_on_each_console_in_order();

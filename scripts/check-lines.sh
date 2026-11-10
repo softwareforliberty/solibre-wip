@@ -42,9 +42,10 @@ rule_regex() {
     class-block) printf 'class/block' ;;
     # A get.sh holds a release's pins and hands them to the helper (R5).
     fetch) printf '(^|[[:space:];&|(])(curl|gpg|gpgv|sha256sum|tar)[[:space:]]' ;;
-    # Only pid1.c may signal other processes or stop the machine, so the
-    # native tests of the other edges can't signal or stop the test host.
-    pid1-only) printf '(^|[^a-z_])(kill|reboot)[[:space:]]*\\(' ;;
+    # Only pid1.c may signal other processes, stop the machine or set the
+    # console log level, so the native tests of the other edges can't
+    # signal, stop or quiet the test host.
+    pid1-only) printf '(^|[^a-z_])(kill|reboot|klogctl)[[:space:]]*\\(' ;;
     # The recipe lines that build or install the shell components or the
     # image: the expensive steps, a compile, and the components' work
     # folders (the slash keeps build/obj/toybox-applets out).

@@ -280,8 +280,11 @@ Alternatives considered, each an unattended decision:
     returns its errno if it returns, and `pid1_idle(void)`, the
     never-returning `pause()` loop. `pid1_finish` becomes
     `pid1_power(RB_POWER_OFF)` when `poweroff` is set, then `pid1_idle()`,
-    so `pid1_power` is the only caller of `sync` and `reboot`. These stay out
-    of natively tested files, as they would signal or stop the test host.
+    so `pid1_power` is the only caller of `sync` and `reboot`.
+    `pid1_console_level(int level)` calls `klogctl(8, NULL, level)`
+    (`SYSLOG_ACTION_CONSOLE_LEVEL`, which no userspace header names) and
+    returns 0 or the negative errno (R42). These stay out of natively
+    tested files, as they would signal, stop or quiet the test host.
   - `console.h`: `struct console` gains `names[CONSOLE_MAX][CONSOLE_NAME_BYTES]`
     and `named`, the names read from the active consoles file, in file
     order, of its first 8 words, kept whether or not they opened, a word
@@ -302,13 +305,14 @@ Alternatives considered, each an unattended decision:
 
 ### Console shell steps: `steps/console-shells`, `steps/edition-init-steps.c`
 
-- **Job:** R25 to R35, and the only place their message texts live.
+- **Job:** R25 to R35 and R42, and the only place their message texts live.
 - **Depends on:** `sys/` and the core; the step allowlist doesn't grow.
 - **Interface:**
   - `console_shells_prepare(const struct pid1 *)` makes the temp folder,
     `SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE_BUNDLE_FMT` of the Bash bundle,
     with `rootfs_mkdir_parents(…, 0700)`, then calls `events_setup` with
-    the shutdown table's signals, failing the boot with R25's texts.
+    the shutdown table's signals, failing the boot with R25's texts, then
+    `pid1_console_level(4)`, printing R42's line on a failure.
   - `console_shells_supervise(const struct pid1 *)` never returns. It
     fills a `struct supervisor` from `con.names`, the file checking at
     compile time that `CONSOLE_MAX <= SUPERVISOR_MAX` and
@@ -342,7 +346,8 @@ Alternatives considered, each an unattended decision:
   timeout; with the script spent and no timeout it records `idle` and
   `longjmp`s back, as `pid1_finish` does. `process_spawn` records
   `spawn <tty> <program> <argv…> | <envp…> <folder> <umask>`;
-  `pid1_signal_others`, `pid1_power` and `pid1_idle` record and the last
+  `pid1_signal_others`, `pid1_power`, `pid1_console_level` (with
+  `level_err` for its result) and `pid1_idle` record and the last
   `longjmp`s. `console_device` joins as the real one does.
 
 ### Host runner: `scripts/qemu.sh`
@@ -538,7 +543,9 @@ The builder edits them in the commits that implement each part:
     in shutdown not restarted, and `pid1_idle` after `pid1_power` fails;
     a boot failure after R25 (R30's) ending in the idle with no later
     `events_wait` or `process_reap` (R34);
-    `session_finish` with `poweroff` starting nothing (R26).
+    `session_finish` with `poweroff` starting nothing (R26) and leaving
+    the console log level alone; `console-level 4` after `events-setup`,
+    and its failure's line with no boot failure (R42).
     `test_edition_init_steps.c`'s run-order case ends in the new steps.
   - Native edges, in the gate's container: `sys/test_process.c` spawns
     its own binary (`--child-report`) on a pseudo-terminal and reads back, over the master, its
@@ -705,6 +712,7 @@ The builder edits them in the commits that implement each part:
 | R39 | Gates and tests (`edition_image.bats`) |
 | R40 | README |
 | R41 | Init edges (`console`, `sys/test_console.c`), Smoke test |
+| R42 | Console shell steps, Init edges (`pid1`), Fake edges, Smoke test |
 | Q1 | Smoke test, Build |
 | Q2 | Init core (`supervisor`), Smoke test |
 | Q3 | Gates and tests, Fake edges, Init edges (native tests) |
@@ -719,9 +727,10 @@ Each rule is checked in `scripts/check` unless it says otherwise.
   headers; the steps' `nm -u` allowlist, `STEP_LIBC_FNS`, doesn't grow;
   no string literal under `src/org.solibre.*/` begins with `/`; the
   `class/block`, R9 (now over `src/*/build.mk` too) and R12 rules.
-- `sys/process.c`, `sys/events.c` and `sys/console.c` call neither `kill`
-  nor `reboot`; only `pid1.c` does, so the native tests can't signal or
-  stop the host: `check-lines.sh pid1-only` over the three files.
+- `sys/process.c`, `sys/events.c` and `sys/console.c` call none of `kill`,
+  `reboot` and `klogctl`; only `pid1.c` does, so the native tests can't
+  signal, stop or quiet the host: `check-lines.sh pid1-only` over the three
+  files.
 - `vendortree.record` imports neither `vendortree.__main__` nor `os`,
   `sys`, `io` or `pathlib`: `tests/vendortree/test_imports.py`, using the
   shared `tests/import_rule.py` with the package name `vendortree`.

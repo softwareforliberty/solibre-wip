@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <signal.h>
 #include <stdarg.h>
+#include <sys/klog.h>
 #include <sys/reboot.h>
 #include <unistd.h>
 
@@ -17,6 +18,16 @@ int pid1_power(int command)
 	sync();
 	reboot(command);
 	return -errno;
+}
+
+/* klogctl's command number; the kernel names it only in its own headers. */
+#define SYSLOG_ACTION_CONSOLE_LEVEL 8
+
+int pid1_console_level(int level)
+{
+	if (klogctl(SYSLOG_ACTION_CONSOLE_LEVEL, NULL, level) < 0)
+		return -errno;
+	return 0;
 }
 
 int pid1_signal_others(int sig)

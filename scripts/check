@@ -259,7 +259,7 @@ main() {
   check 'r12 recipe privileges' scripts/check-lines.sh r12 Makefile
   check 'get.sh only names a release' scripts/check-lines.sh fetch \
     "${get_files[@]}"
-  check 'only pid1.c signals or reboots' scripts/check-lines.sh pid1-only \
+  check 'only pid1.c signals, reboots or quiets' scripts/check-lines.sh pid1-only \
     "${edge_files[@]}"
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'step imports' dev_obj sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'

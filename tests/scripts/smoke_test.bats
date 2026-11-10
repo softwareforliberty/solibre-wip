@@ -91,6 +91,7 @@ while read -r -N1 ch <&4; do
       reply ""
       ;;
     *'ls -A /)'$'\r') reply "applications components library system users virtual volumes" ;;
+    *'kernel/printk;'*$'\r') reply "level 4" ;;
     *'poweroff'$'\r')
       [ -z "${FAKE_PROMPT_FIRST:-}" ] || printf '%s' "${prompt}" >&3
       printf 'init: powering off\r\n' >&3
@@ -288,7 +289,8 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
   labels=("shell prompt" "bash 5.3 unpatched" "runs as uid 0" "environment"
     "ls from toybox" "no /etc" "edition read-only" "process substitution"
     "job control" "line editing" "history" "terminal description"
-    "orphans reaped" "shell restarts" "root listing" "powers off")
+    "orphans reaped" "shell restarts" "root listing" "console log level"
+    "powers off")
   local previous=-1 position label
   for label in "${labels[@]}"; do
     [[ "${output}" == *"  PASS  ${label}"* ]]
@@ -382,6 +384,11 @@ wrong_reply_fails_only_after() {
 # Covers: console-shell R37
 @test "a wrong reply fails the root listing step first" {
   wrong_reply_fails_only_after "root listing" 'echo $(ls -A' 'poweroff'
+}
+
+# Covers: console-shell R37, R42
+@test "a wrong reply fails the console log level step first" {
+  wrong_reply_fails_only_after "console log level" 'read -r level' 'poweroff'
 }
 
 # Covers: console-shell R37

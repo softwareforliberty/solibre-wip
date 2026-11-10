@@ -75,6 +75,7 @@ struct fake {
 	int wait_err;	  // what the first events_wait returns, negative or 0
 	int device_err;	  // what console_device returns, negative or 0
 	int power_err;	  // what pid1_power returns, negative or 0
+	int level_err;	  // what pid1_console_level returns, negative or 0
 
 	size_t scans;	       // how many times blockdev_scan ran
 	int finished;	       // how many times pid1_finish ran

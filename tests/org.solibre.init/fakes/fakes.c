@@ -155,6 +155,12 @@ int pid1_power(int command)
 	return fake.power_err;
 }
 
+int pid1_console_level(int level)
+{
+	record("console-level %d", level);
+	return fake.level_err;
+}
+
 void pid1_idle(void)
 {
 	record("idle");
