@@ -53,7 +53,7 @@ all: build
 # Compile inside the container; artifacts land in build/ via the bind mount.
 .PHONY: build
 build: docker-image vendor
-	$(DOCKER) make -C /os _compile
+	$(DOCKER) sh -c 'exec make -C /os -j"$$(nproc)" _compile'
 
 # Fetch every vendor package (each get.sh is a no-op when already current).
 .PHONY: vendor
@@ -104,14 +104,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CROSS_COMPILE := x86_64-linux-gnu-
     CC            := $(CROSS_COMPILE)gcc
     CFLAGS        := -std=c99 -Wall -Wextra -Wvla
-    JOBS          := $(shell nproc 2>/dev/null || echo 1)
 
     KSRC := vendor/kernel/org.kernel.linux/src
     KOBJ := build/obj/kernel
     # The build counter and timestamp are fixed, so relinking the kernel from the
     # same inputs gives the same bzImage and the disk image is left alone (R20).
     KMAKE := $(MAKE) -C $(KSRC) O=$(CURDIR)/$(KOBJ) ARCH=$(ARCH) \
-             CROSS_COMPILE=$(CROSS_COMPILE) -j$(JOBS) \
+             CROSS_COMPILE=$(CROSS_COMPILE) \
              KBUILD_BUILD_TIMESTAMP='Thu Jan  1 00:00:00 UTC 1970' \
              KBUILD_BUILD_USER=solibre KBUILD_BUILD_HOST=solibre \
              KBUILD_BUILD_VERSION=1
