@@ -1,4 +1,4 @@
-# Covers: filesystem-hierarchy R14
+# Covers: filesystem-hierarchy R14, console-shell R17, R39
 #
 # Needs `make build` first. Run in the build container with the repository
 # at /os.
@@ -15,36 +15,39 @@ teardown() {
 
 extract() {
   fsck.erofs --extract="${work}/tree" "${image}" >/dev/null
+  tree="${work}/tree"
 }
 
-@test "the image holds exactly the init's folders and files" {
+# The listing the image must have, one "path type mode" per line.
+expected_listing() {
+  printf '%s\n' \
+    'commands d 755' \
+    'commands/org.solibre.init d 755' \
+    'commands/org.solibre.init/init f 755' \
+    'commands/org.solibre.init/manifest.kdl f 644' | LC_ALL=C sort
+}
+
+@test "the image holds exactly the listed entries, with their types and modes" {
   extract
 
-  run bash -c "cd '${work}/tree' && find . -mindepth 1 | sort"
+  run bash -c "cd '${tree}' && find . -mindepth 1 -printf '%P %y %m\n' | LC_ALL=C sort"
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == "./commands
-./commands/org.solibre.init
-./commands/org.solibre.init/init
-./commands/org.solibre.init/manifest.kdl" ]]
+  [[ "${output}" == "$(expected_listing)" ]]
 }
 
-@test "every entry is owned by uid and gid 0, with its mode" {
+@test "every entry is owned by uid and gid 0" {
   extract
 
-  run bash -c "cd '${work}/tree' && find . -mindepth 1 | sort \
-    | xargs stat -c '%n %a %u:%g'"
+  run bash -c "cd '${tree}' && find . -mindepth 1 \( ! -user 0 -o ! -group 0 \)"
 
-  [[ "${output}" == "./commands 755 0:0
-./commands/org.solibre.init 755 0:0
-./commands/org.solibre.init/init 755 0:0
-./commands/org.solibre.init/manifest.kdl 644 0:0" ]]
+  [[ -z "${output}" ]]
 }
 
 @test "init is a static x86_64 executable" {
   extract
 
-  run file "${work}/tree/commands/org.solibre.init/init"
+  run file "${tree}/commands/org.solibre.init/init"
 
   [[ "${output}" == *"ELF 64-bit LSB executable, x86-64"* ]]
   [[ "${output}" == *"statically linked"* ]]
@@ -53,7 +56,7 @@ extract() {
 @test "the manifest is identical to the source" {
   extract
 
-  cmp "${work}/tree/commands/org.solibre.init/manifest.kdl" \
+  cmp "${tree}/commands/org.solibre.init/manifest.kdl" \
     src/org.solibre.init/manifest.kdl
 }
 

@@ -140,6 +140,16 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     MAIN_PARTNAME := solibre-main
     BOOT_PARTNAME := solibre-boot
 
+    # The console shell's bundles (the folder names under src/), the files the
+    # shell is started from, and the bundles on its PATH, in order.
+    MUSL_BUNDLE        := org.libc.musl
+    BASH_BUNDLE        := org.gnu.bash
+    TOYBOX_BUNDLE      := net.landley.toybox
+    BASH_COMMAND       := bash
+    BASH_PROFILE       := profile
+    BASH_TERMCAP       := termcap
+    SHELL_PATH_BUNDLES := $(BASH_BUNDLE) $(TOYBOX_BUNDLE)
+
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
     INIT_CPPFLAGS := -D_DEFAULT_SOURCE -I$(OBJ)/include \
@@ -176,6 +186,25 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
                       -fsanitize=address,undefined -fno-sanitize-recover=undefined
 
     include $(PATHS_MK)
+
+    # A bundle's place in the hierarchy, from the formats in paths.mk, and its
+    # place in the edition image, which drops the current edition's folder.
+    COMMAND_FMT := $(SOLIBRE_PATH_SYSTEM_CURRENT_COMMANDS_BUNDLE_FMT)
+    LIBRARY_FMT := $(SOLIBRE_PATH_SYSTEM_CURRENT_LIBRARIES_BUNDLE_ABI_MAJOR_FMT)
+    command_bundle = $(subst {bundle},$(1),$(COMMAND_FMT))
+    library_bundle = $(subst {abi-major},$(2),$(subst {bundle},$(1),$(LIBRARY_FMT)))
+    edition_relative = $(patsubst $(SOLIBRE_PATH_SYSTEM_CURRENT)/%,%,$(1))
+
+    # Each bundle built here has one list of <file>:<mode> words. The files it
+    # installs under build/obj/bundles/<bundle>/ (what the image depends on)
+    # and the commands that stage them in the image both come from it:
+    # bundle_inputs <bundle>,<list> and stage_bundle <stage folder>,<bundle>,<list>.
+    BUNDLES := $(OBJ)/bundles
+    list_file = $(firstword $(subst :, ,$(1)))
+    list_mode = $(word 2,$(subst :, ,$(1)))
+    bundle_inputs = $(foreach f,$(2),$(BUNDLES)/$(1)/$(call list_file,$(f)))
+    stage_bundle = install -d -m 0755 $(1) && $(foreach f,$(3),install -m \
+        $(call list_mode,$(f)) $(BUNDLES)/$(2)/$(call list_file,$(f)) $(1)/ &&) true
 
     .PHONY: _vendor
     _vendor:
@@ -461,10 +490,12 @@ file /init $(BUILD_INIT)/early-boot 0755 0 0
     # so the same inputs give the same image (R14).
     EDITION_STAGE := $(OBJ)/edition
     EDITION_IMG   := $(OBJ)/editions/$(EDITION).img
-    INIT_DIR      := $(patsubst $(SOLIBRE_PATH_SYSTEM_CURRENT)/%,%, \
-        $(subst {bundle},$(INIT_BUNDLE), \
-        $(SOLIBRE_PATH_SYSTEM_CURRENT_COMMANDS_BUNDLE_FMT)))
+    INIT_DIR      := $(call edition_relative,$(call command_bundle,$(INIT_BUNDLE)))
     INIT_STAGE    := $(EDITION_STAGE)/$(INIT_DIR)
+
+    # What the image is built from, on one line (checkmake loses a rule whose
+    # prerequisites continue on another).
+    EDITION_INPUTS = $(BUILD_INIT)/init $(INIT_SRC_DIR)/manifest.kdl $(PATHS_MK)
 
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
         -U 00000000-0000-0000-0000-000000000000
@@ -476,7 +507,7 @@ install -m 0755 $(BUILD_INIT)/init $(INIT_STAGE)/$(INIT_COMMAND)
 install -m 0644 $(INIT_SRC_DIR)/manifest.kdl $(INIT_STAGE)/
     endef
 
-    $(EDITION_IMG): $(BUILD_INIT)/init $(INIT_SRC_DIR)/manifest.kdl $(PATHS_MK)
+    $(EDITION_IMG): $(EDITION_INPUTS)
 	mkdir -p $(dir $@)
 	$(STAGE_EDITION)
 	mkfs.erofs $(EROFS_ARGS) $@.tmp $(EDITION_STAGE) \

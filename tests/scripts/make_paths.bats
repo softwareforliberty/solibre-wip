@@ -1,4 +1,5 @@
 # Covers: filesystem-hierarchy R6, R7
+# shellcheck disable=SC2016 # The expressions in single quotes are make's.
 
 setup() {
   work="$(mktemp -d)"
@@ -71,4 +72,70 @@ break_paths_file() {
 @test "the init object rule writes a phony target for each header" {
   run grep -c -e '-MMD -MP' Makefile
   [[ "${output}" -eq 1 ]]
+}
+
+# Prints what a make expression expands to, read after the Makefile (make
+# reads it twice when it generates the paths, so the last line is the one).
+expand() {
+  printf '$(info EXPANDED=%s)\n_probe:\n' "$1" >"${work}/probe.mk"
+  make -C "${work}" -s -f Makefile -f probe.mk _paths \
+    | sed -n 's/^EXPANDED=//p' | tail -n 1
+}
+
+# Covers: console-shell R17
+@test "a command bundle's place is the hierarchy's commands folder" {
+  run expand '$(call command_bundle,org.gnu.bash)'
+
+  [[ "${output}" == /system/current/commands/org.gnu.bash ]]
+}
+
+# Covers: console-shell R17
+@test "a library bundle's place holds the ABI major" {
+  run expand '$(call library_bundle,org.libc.musl,1)'
+
+  [[ "${output}" == /system/current/libraries/org.libc.musl/1 ]]
+}
+
+# Covers: console-shell R17
+@test "a place in the edition image drops the current edition's folder" {
+  run expand '$(call edition_relative,$(call library_bundle,org.libc.musl,1))'
+
+  [[ "${output}" == libraries/org.libc.musl/1 ]]
+}
+
+# Covers: console-shell R17
+@test "the init's folder in the image is its command bundle" {
+  run expand '$(INIT_DIR)'
+
+  [[ "${output}" == commands/org.solibre.init ]]
+}
+
+# Covers: console-shell R17
+@test "the console shell's constants name the bundles and files" {
+  run expand '$(MUSL_BUNDLE) $(BASH_BUNDLE) $(TOYBOX_BUNDLE) $(BASH_COMMAND) $(BASH_PROFILE) $(BASH_TERMCAP) $(SHELL_PATH_BUNDLES)'
+
+  [[ "${output}" == "org.libc.musl org.gnu.bash net.landley.toybox bash profile termcap org.gnu.bash net.landley.toybox" ]]
+}
+
+# Covers: console-shell R17
+@test "the edition image is built from the inputs named on one line" {
+  run expand '$(EDITION_INPUTS)'
+  [[ "${output}" == *"/init/init "*"manifest.kdl"* ]]
+
+  run grep -cE '^ *\$\(EDITION_IMG\): \$\(EDITION_INPUTS\)$' "${work}/Makefile"
+  [[ "${output}" -eq 1 ]]
+}
+
+# Covers: console-shell R17
+@test "a bundle's file list gives the files its image depends on" {
+  run expand '$(call bundle_inputs,org.a,f:0755 g.txt:0644)'
+
+  [[ "${output}" == "build/obj/bundles/org.a/f build/obj/bundles/org.a/g.txt" ]]
+}
+
+# Covers: console-shell R17
+@test "a bundle's file list gives the commands that stage it with their modes" {
+  run expand '$(call stage_bundle,/stage/org.a,org.a,f:0755 g.txt:0644)'
+
+  [[ "${output}" == "install -d -m 0755 /stage/org.a && install -m 0755 build/obj/bundles/org.a/f /stage/org.a/ && install -m 0644 build/obj/bundles/org.a/g.txt /stage/org.a/ && true" ]]
 }

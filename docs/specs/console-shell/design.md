@@ -161,8 +161,12 @@ Alternatives considered, each an unattended decision:
 - **Interface and rules:**
   - Build-wide constants join the existing ones: `MUSL_BUNDLE`,
     `BASH_BUNDLE` and `TOYBOX_BUNDLE` (the `src/` folder names),
-    `BASH_COMMAND := bash`, `BASH_PROFILE := profile` and
-    `SHELL_PATH_BUNDLES := $(BASH_BUNDLE) $(TOYBOX_BUNDLE)`.
+    `BASH_COMMAND := bash`, `BASH_PROFILE := profile`,
+    `BASH_TERMCAP := termcap` (which the Bash fragment's `TERMCAP_FILE`
+    uses too) and
+    `SHELL_PATH_BUNDLES := $(BASH_BUNDLE) $(TOYBOX_BUNDLE)`. Each bundle
+    has one list of `<file>:<mode>` words, from which both its install
+    prerequisites and its staging in `STAGE_EDITION` are derived.
     `INIT_CPPFLAGS` gains `SOLIBRE_BASH_BUNDLE`, `SOLIBRE_BASH_COMMAND`,
     `SOLIBRE_BASH_PROFILE` and `SOLIBRE_SHELL_PATH_BUNDLES`, the last a
     comma-joined list of string literals.
@@ -667,8 +671,9 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
-| 2026-11-10 | Gates and tests, Boundary rules | `sys/console.c` joins the `pid1-only` check and its rule and `gcovr.cfg`; `sys/test_console` links `sys/files.c`; the audit's Q3 bars are gcovr's and Mull's over the six new C test programs. | architecture-reviewer 2 (design-3), spec-reviewer 1 (spec-5) |
 | 2026-11-10 | Release record, Fetching, Build | `vendortree has-record` tells the helper whether a readable record is there, a malformed record reads as none, and nothing else names the record's file: the toybox copy keeps the stamp and record. | spec-reviewer 8, architecture-reviewer 5 (spike-1) |
+| 2026-11-10 | Build | `BASH_TERMCAP` joins the constants, and each bundle has one `<file>:<mode>` list for both installing and staging. | architecture-reviewer 2 (spike-1) |
+| 2026-11-10 | Fetching, Gates and tests | The helper refuses an empty fingerprint and a key file with any other key, and gives `gpgv` only the pinned key. | security-reviewer 1 (spike-1) |
+| 2026-11-10 | Gates and tests, Boundary rules | `sys/console.c` joins the `pid1-only` check and its rule and `gcovr.cfg`; `sys/test_console` links `sys/files.c`; the audit's Q3 bars are gcovr's and Mull's over the six new C test programs. | architecture-reviewer 2 (design-3), spec-reviewer 1 (spec-5) |
 | 2026-11-10 | Release record | `vendortree check` sorts its trees by path bytes, giving the Pristine check's path order; R3's readable record is traced to the Release record. | architecture-reviewer 3 and 4 (design-3) |
 | 2026-11-10 | Gates and tests | `tests/vendortree/test_cli.py` is `test_main.py`, because mypy rejects two modules named `test_cli`; `--import-mode=importlib` stays. mypy rejects the two `test_imports.py` too, so `pyproject.toml` gives mypy `tests` on its path and `explicit_package_bases`. | spike; rebuild |
-| 2026-11-10 | Fetching, Gates and tests | The helper refuses an empty fingerprint and a key file with any other key, and gives `gpgv` only the pinned key. | security-reviewer 1 (spike-1) |
