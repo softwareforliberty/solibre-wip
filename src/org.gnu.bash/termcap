@@ -1,0 +1,12 @@
+# The terminals the console shells use, in termcap form for Bash's bundled
+# termcap library. Each entry holds the capabilities readline uses, with the
+# values `infocmp -C` gives in the build image's ncurses and the padding
+# removed. linux has no co or li: readline asks the console for its size.
+linux|Linux console:\
+	:am:\
+	:bl=^G:cr=\r:le=^H:nd=\E[C:up=\E[A:ce=\E[K:cl=\E[H\E[J:\
+	:ku=\E[A:kd=\E[B:kl=\E[D:kr=\E[C:kh=\E[1~:@7=\E[4~:kD=\E[3~:
+vt100|vt100-am|DEC VT100:\
+	:am:co#80:li#24:\
+	:bl=^G:cr=\r:le=^H:nd=\E[C:up=\E[A:ce=\E[K:cl=\E[H\E[J:\
+	:ku=\EOA:kd=\EOB:kl=\EOD:kr=\EOC:

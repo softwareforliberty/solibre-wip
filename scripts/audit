@@ -13,7 +13,7 @@
 # Guides: languages/Python languages/SH tools/Docker
 # No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
 # No guide: *.bats *.kdl *.md *.txt *.asc src/net.landley.toybox/config
-# No guide: src/org.gnu.bash/termcap
+# No guide: src/org.gnu.bash/termcap src/org.gnu.bash/profile
 
 set -euo pipefail
 

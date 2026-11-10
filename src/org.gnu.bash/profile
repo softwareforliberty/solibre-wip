@@ -1,0 +1,4 @@
+# shellcheck shell=bash
+# The console shell's startup file, read through --rcfile (R21). Bash looks
+# for mail in /var/mail, which Solibre does not have, so it never looks.
+unset MAILCHECK
