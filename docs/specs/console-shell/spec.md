@@ -108,7 +108,10 @@ session. The developer uses the result through `make run` and
 - **R4:** A failed download, a bad signature or a SHA-256 mismatch prints
   its error line in [get.sh output](#getsh-output), exits 1 and leaves
   `src/` as it was; `make vendor` then stops non-zero. An interrupted
-  extraction leaves no stamp, so the next run fetches again.
+  extraction leaves no stamp, so the next run fetches again. An empty
+  pinned fingerprint, or a committed key file holding anything but one
+  primary key with the pinned fingerprint, is a bad signature: found
+  after the download, it prints the `bad signature` line.
 - **R5:** The fetch, verify and extract logic is in one helper under
   `scripts/`, which every `get.sh` uses. A `get.sh` holds only its pinned
   release and its name, so upgrading a dependency is a change to its
@@ -641,3 +644,4 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-10 | Pristine check | Said the output is per tree, in argument order, and that a missing or unreadable record prints only its remedy line. | spec-reviewer 7 (spike-1) |
 | 2026-11-10 | R2, R3, Pristine check | A record that can't be read counts as none, so `make vendor` fetches again and the pristine check's `make vendor` remedy works. | spec-reviewer 8 (spike-1) |
 | 2026-11-10 | Pristine check | The trees are every `vendor/*/*/src`, in path order, not argument order; "can't be read" refers to the record. | spec-reviewer 3 (spec-4) |
+| 2026-11-10 | R4 | An empty pinned fingerprint, or a key file holding anything but the one pinned primary key, is a bad signature, found after the download, with the `bad signature` line. | security-reviewer 1 (spike-1); spec-reviewer 1 (spec-4) |

@@ -3,6 +3,10 @@
 # The fetch helper against local archives, with a fake curl that copies the
 # archive named by the URL from a folder and logs every call, and a fake
 # tar or touch where a test needs one. Run in the build container.
+#
+# Bats runs each test in a process of its own, so a variable a test sets can't
+# reach another, and the helpers are called with or without extra arguments.
+# shellcheck disable=SC2030,SC2031,SC2119,SC2120
 
 setup() {
   work="$(mktemp -d)"
@@ -16,6 +20,9 @@ setup() {
   sha="$(sha256sum "${work}/dl/rel-1.tar.gz" | cut -d' ' -f1)"
   url="https://example.org/dl/rel-1.tar.gz"
   missing="https://example.org/dl/missing.tar.gz"
+  sigurl="${url}.sig"
+  # A home the helper must not use.
+  export GNUPGHOME="${work}/not-a-home"
   src="${work}/pkg/src"
   fake curl <<'EOF'
 #!/bin/sh
@@ -38,13 +45,34 @@ fake() {
   chmod +x "${work}/bin/$1"
 }
 
-# Runs the helper for the given archive URL and SHA-256.
+# Runs the helper with the given URL, SHA-256 and optional signature URL and
+# fingerprint.
 fetch_with() {
-  sh "${helper}" "${work}/pkg" thing 1 "$1" "$2"
+  sh "${helper}" "${work}/pkg" thing 1 "$@"
 }
 
+# Runs the helper for the archive, with the given signature arguments.
 fetch() {
-  fetch_with "${url}" "${sha}"
+  fetch_with "${url}" "${sha}" "$@"
+}
+
+# Makes a key for the given name in a home of its own, printing its
+# fingerprint, and leaves its public part in the given file (appended).
+make_key() {
+  local home="${work}/gnupg-$1"
+  mkdir -m 0700 "${home}"
+  GNUPGHOME="${home}" gpg --batch --quiet --passphrase '' \
+    --quick-generate-key "$1 <$1@example.org>" default default never \
+    2>/dev/null
+  GNUPGHOME="${home}" gpg --batch --armor --export >>"$2"
+  GNUPGHOME="${home}" gpg --batch --with-colons --list-keys \
+    | awk -F: '$1 == "fpr" { print $10; exit }'
+}
+
+# Signs the archive with the named key, writing the signature beside it.
+sign_with() {
+  GNUPGHOME="${work}/gnupg-$1" gpg --batch --yes --detach-sign \
+    --output "${work}/dl/rel-1.tar.gz.sig" "${work}/dl/rel-1.tar.gz"
 }
 
 # Fills src with a tree that has a stamp and a record.
@@ -241,4 +269,155 @@ EOF
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == "error: usage: fetch-release.sh "* ]]
+}
+
+# Sets up a signed release: the key file in the package, its fingerprint and
+# the signature, all by the key named "pinned".
+signed() {
+  fingerprint="$(make_key pinned "${work}/pkg/signing-key.asc")"
+  sign_with pinned
+}
+
+@test "a good signature is accepted and the archive extracted (R4)" {
+  signed
+
+  run fetch "${sigurl}" "${fingerprint}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "fetching thing 1" ]]
+  [[ "${lines[1]}" == "thing 1 extracted to ${src}" ]]
+  [[ "${#lines[@]}" -eq 2 ]]
+  [[ "$(cat "${src}/sub/b.txt")" == two ]]
+}
+
+@test "the signature is downloaded after the archive, into the temporary folder (R4)" {
+  signed
+
+  run fetch "${sigurl}" "${fingerprint}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sed -n 2p "${FAKE_LOG}")" == "-fsL --retry 3 -o ${work}/tmp/"*"/signature ${sigurl}" ]]
+  [[ -z "$(ls -A "${work}/tmp")" ]]
+}
+
+@test "a signature by another key is a bad signature and src stays (R4)" {
+  signed
+  make_key other "${work}/other.asc" >/dev/null
+  sign_with other
+  printf 'keep\n' >"${src}/keep.txt"
+  snapshot "${work}/before"
+
+  run fetch "${sigurl}" "${fingerprint}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"error: thing 1: bad signature on rel-1.tar.gz" ]]
+  snapshot "${work}/after"
+  cmp "${work}/before" "${work}/after"
+}
+
+@test "a signature over other bytes is a bad signature and src stays (R4)" {
+  signed
+  printf 'keep\n' >"${src}/keep.txt"
+  snapshot "${work}/before"
+  printf 'not a signature' >"${work}/dl/rel-1.tar.gz.sig"
+
+  run fetch "${sigurl}" "${fingerprint}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"error: thing 1: bad signature on rel-1.tar.gz" ]]
+  snapshot "${work}/after"
+  cmp "${work}/before" "${work}/after"
+}
+
+@test "an empty pinned fingerprint is a bad signature and src stays (R4)" {
+  signed
+  printf 'keep\n' >"${src}/keep.txt"
+  snapshot "${work}/before"
+
+  run fetch "${sigurl}" ""
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"error: thing 1: bad signature on rel-1.tar.gz" ]]
+  snapshot "${work}/after"
+  cmp "${work}/before" "${work}/after"
+}
+
+@test "a key file with another fingerprint than the pinned one is refused (R4)" {
+  signed
+  printf 'keep\n' >"${src}/keep.txt"
+  snapshot "${work}/before"
+
+  run fetch "${sigurl}" 0000000000000000000000000000000000000000
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"error: thing 1: bad signature on rel-1.tar.gz" ]]
+  snapshot "${work}/after"
+  cmp "${work}/before" "${work}/after"
+}
+
+@test "a key file holding a second key is refused although the pinned one signed (R4)" {
+  signed
+  make_key second "${work}/pkg/signing-key.asc" >/dev/null
+  printf 'keep\n' >"${src}/keep.txt"
+  snapshot "${work}/before"
+
+  run fetch "${sigurl}" "${fingerprint}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"error: thing 1: bad signature on rel-1.tar.gz" ]]
+  snapshot "${work}/after"
+  cmp "${work}/before" "${work}/after"
+}
+
+@test "a key file holding the pinned key after another is refused (R4)" {
+  make_key second "${work}/pkg/signing-key.asc" >/dev/null
+  fingerprint="$(make_key pinned "${work}/pkg/signing-key.asc")"
+  sign_with pinned
+  printf 'keep\n' >"${src}/keep.txt"
+  snapshot "${work}/before"
+
+  run fetch "${sigurl}" "${fingerprint}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"error: thing 1: bad signature on rel-1.tar.gz" ]]
+  snapshot "${work}/after"
+  cmp "${work}/before" "${work}/after"
+}
+
+@test "a key file with no key is refused (R4)" {
+  signed
+  printf 'not a key\n' >"${work}/pkg/signing-key.asc"
+
+  run fetch "${sigurl}" "${fingerprint}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"error: thing 1: bad signature on rel-1.tar.gz" ]]
+}
+
+@test "a missing signature is a failed download of it (R4)" {
+  signed
+  rm "${work}/dl/rel-1.tar.gz.sig"
+
+  run fetch "${sigurl}" "${fingerprint}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"error: thing 1: cannot download ${sigurl}" ]]
+}
+
+@test "the signature is checked before the SHA-256 (R4)" {
+  signed
+  printf 'not a signature' >"${work}/dl/rel-1.tar.gz.sig"
+
+  run fetch_with "${url}" 0000 "${sigurl}" "${fingerprint}"
+
+  [[ "${output}" == *"bad signature"* ]]
+}
+
+@test "a good signature does not excuse a wrong SHA-256 (R4)" {
+  signed
+
+  run fetch_with "${url}" 0000 "${sigurl}" "${fingerprint}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"does not match the pinned SHA-256" ]]
 }
