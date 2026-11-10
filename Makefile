@@ -200,7 +200,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     comma := ,
     space := $(subst ,, )
     # The init gets the shell's PATH bundles as an initializer: "a","b".
-    SHELL_PATH_INIT_LIST = $(subst $(space),$(comma),$(foreach b,$(SHELL_PATH_BUNDLES),"$(call command_bundle,$(b))"))
+    SHELL_PATH_INIT_LIST = $(subst $(space),$(comma),$(foreach b,\
+        $(SHELL_PATH_BUNDLES),"$(call command_bundle,$(b))"))
     edition_relative = $(patsubst $(SOLIBRE_PATH_SYSTEM_CURRENT)/%,%,$(1))
 
     # Each bundle built here has one list of <file>:<mode> words. The files it
@@ -557,7 +558,8 @@ $(subst $(CURDIR)/,,$(MUSL_CONFIGURE_ARGS))
     BASH_SRC         := vendor/commands/org.gnu.bash/src
     BASH_WORK        := $(OBJ)/bash
     BASH_BUNDLE_PATH  = $(call command_bundle,$(BASH_BUNDLE))
-    SHELL_PATH       := $(subst $(space),:,$(foreach b,$(SHELL_PATH_BUNDLES),$(call command_bundle,$(b))))
+    SHELL_PATH       := $(subst $(space),:,$(foreach b,\
+        $(SHELL_PATH_BUNDLES),$(call command_bundle,$(b))))
     # The bundle's files: what the stamp rule builds, and what is copied from
     # src/ (the manifest has the rule above).
     BASH_BUILT       := $(BASH_COMMAND):0755 COPYING:0644
@@ -670,9 +672,13 @@ $(subst $(CURDIR)/,,$(TOYBOX_ARGS))
     EDITION_IMG   := $(OBJ)/editions/$(EDITION).img
     INIT_DIR      := $(call edition_relative,$(call command_bundle,$(INIT_BUNDLE)))
     INIT_STAGE    := $(EDITION_STAGE)/$(INIT_DIR)
-    MUSL_STAGE    := $(EDITION_STAGE)/$(call edition_relative,$(call library_bundle,$(MUSL_BUNDLE),$(MUSL_ABI_MAJOR)))
-    BASH_STAGE    := $(EDITION_STAGE)/$(call edition_relative,$(call command_bundle,$(BASH_BUNDLE)))
-    TOYBOX_STAGE  := $(EDITION_STAGE)/$(call edition_relative,$(call command_bundle,$(TOYBOX_BUNDLE)))
+    MUSL_DIR      := $(call edition_relative,\
+        $(call library_bundle,$(MUSL_BUNDLE),$(MUSL_ABI_MAJOR)))
+    BASH_DIR      := $(call edition_relative,$(call command_bundle,$(BASH_BUNDLE)))
+    TOYBOX_DIR    := $(call edition_relative,$(call command_bundle,$(TOYBOX_BUNDLE)))
+    MUSL_STAGE    := $(EDITION_STAGE)/$(MUSL_DIR)
+    BASH_STAGE    := $(EDITION_STAGE)/$(BASH_DIR)
+    TOYBOX_STAGE  := $(EDITION_STAGE)/$(TOYBOX_DIR)
 
     # What the image is built from, on one line (checkmake loses a rule whose
     # prerequisites continue on another).

@@ -392,7 +392,6 @@ step_terminal() {
 # R32: init reaps a process that nothing else waits for.
 # shellcheck disable=SC2016 # the guest expands the variables
 step_orphans() {
-  # shellcheck disable=SC2016 # the guest expands it
   # The grandchild's parent ends at once, so init adopts it and must reap it.
   local line='p=$(bash -c "sleep 1 >&- 2>&- & echo \$!"); sleep 3;'
   line+=' if [ -e /virtual/processes/$p ]; then echo not reaped;'

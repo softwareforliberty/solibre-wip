@@ -337,3 +337,13 @@ no_steps() {
   [[ "${output}" == *mkfs.erofs* ]]
   [[ "$(readlink build/obj/edition/commands/net.landley.toybox/wc)" == toybox ]]
 }
+
+# Covers: console-shell R20
+@test "a link that fails stops the image build, even when a later one works" {
+  printf 'cat\ncat\nls\n' >build/obj/toybox-applets
+
+  run build
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" != *mkfs.erofs* ]]
+}
