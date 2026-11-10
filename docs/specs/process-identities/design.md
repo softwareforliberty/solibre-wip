@@ -1,0 +1,420 @@
+# Design: process-identities
+
+## Kind of software
+
+Three kinds, extending `docs/specs/console-shell/design.md`, whose
+conventions this design keeps:
+
+- **OS components** (the OS components guide): the edition init's spawn
+  edge gains an identity; the sandbox helper is a system library with a
+  pure core and a thin edge over the kernel, and `sandbox-check` a small
+  command that uses it.
+- **Build tooling** (the rules for all software, scaled to scripts): the
+  identities generator, laid out as `tools/pathgen/` is, and the Makefile
+  rules for the header, the helper and `sandbox-check`.
+
+## Approach
+
+`tools/identgen/` reads `config/identities.kdl` and renders the header; a
+stamp rule installs it only when its bytes change, as the components'
+outputs are, and the init's `-MMD` dependency files recompile only the
+objects that include it (R2). `struct process_start` gains the uid, gid
+and whether the device becomes a controlling terminal; the child drops
+groups, gid and uid between closing the fds and `chdir` (R5). The helper
+validates the rules and builds a classic BPF program in a pure core, and
+its edge sets `no_new_privs` and installs the program with
+`SECCOMP_FILTER_FLAG_TSYNC`. `sandbox-check` links the helper's static
+library and runs the six cases, each in a forked child.
+
+Alternatives considered, each an unattended decision:
+
+- **A generator of its own,** `identgen`. Not chosen: a second input to
+  `pathgen`, whose job is the hierarchy; Make variables, which the spec's
+  Assumptions rule out.
+- **The KDL edge copied** into `identgen` (about 25 lines). Not chosen: a
+  shared KDL package, a refactor of `pathgen` the task doesn't need, to
+  wait for a third user; importing `pathgen.kdl_input`, which ties one
+  tool to the other's core types.
+- **Installing the header only when changed** with the Makefile's
+  `INSTALL_TO` and a stamp. Not chosen: a compare inside the generator, a
+  second copy of the rule `install-if-changed.sh` already owns.
+- **The identity in `struct process_start`,** with an enum for the
+  session kind (the C guide avoids `bool` fields that switch behaviour).
+  Not chosen: a second spawn function, which would copy the child's whole
+  sequence for one skipped `ioctl`.
+- **`setgid` then `setuid`,** which for a caller with `CAP_SETUID` and
+  `CAP_SETGID` set the real, effective, saved and filesystem ids. Not
+  chosen: `setresuid`/`setresgid`, which need `_GNU_SOURCE`.
+- **One linear filter:** check the architecture, then one `JEQ` and `RET`
+  per rule, then kill. Not chosen: a binary search over numbers, faster
+  for long lists, but the kernel's action cache already skips the filter
+  for always-allowed calls, and no list is long yet.
+- **`SECCOMP_FILTER_FLAG_TSYNC_ESRCH`** gives R13's `-ESRCH` directly. Not
+  chosen: `TSYNC` alone, which returns a thread id the edge would convert.
+- **The program on the caller's stack,** `SANDBOX_FILTER_MAX_INSNS` (1029)
+  instructions, about 8 KiB. Not chosen: a static buffer, which is shared
+  state; `malloc`, which R15 forbids.
+- **A test-side BPF interpreter** for the core's program, so the x86-64
+  filter is checked on the arm64 gate too. Not chosen: the kernel alone,
+  which only runs the native architecture's filter.
+
+## Components
+
+### Identities: `config/identities.kdl` and `tools/identgen/`
+
+- **Job:** R1 to R3.
+- **Depends on:** the Python standard library and `ckdl`, already pinned.
+- **Interface:** run as `PYTHONPATH=tools $PYTHON -m identgen <input>
+  <header>`; typed for `mypy --strict`.
+  - `identities.py` (core): `Node(name, args, props, has_children,
+    annotated)` and `Identity(name, uid, gid)`, frozen dataclasses;
+    `IdentityError`; `check(nodes) -> list[Identity]`, raising
+    `IdentityError("<name>: <problem>")` for the first offending node and
+    its first broken row of [Identities file](spec.md#identities-file), a
+    KDL boolean not counting as an integer; `render_header(source,
+    identities) -> str`.
+  - `kdl_input.py` (edge): `parse(text) -> tuple[Node, ...]`, the only
+    `ckdl` import, raising `KdlInputError(IdentityError)` with the
+    parser's message.
+  - `__main__.py` (edge): reads the input, checks and renders before
+    writing anything, then writes the header; on `IdentityError` prints
+    `<input>: <message>` to stderr and exits 1; a wrong argument count
+    prints a usage line and exits 2.
+
+### Build: the Makefile
+
+- **Job:** R2, R17, R20, and building the helper (R9).
+- **Interface and rules:**
+  - `IDENTITIES_H := $(OBJ)/include/solibre/identities.h`. A stamp rule,
+    `$(call stamped,identities)`, on the KDL file, `tools/identgen/*.py`
+    and `$(call missing,$(IDENTITIES_H))`, runs the generator into
+    `$(IDENTITIES_H).new`, then `INSTALL_TO` and touches the stamp; the
+    header follows the stamp with `$(NO_COMMAND)`. A generator error stops
+    the recipe before `INSTALL_TO`, so the header stays as it was (R3).
+  - The header is an order-only prerequisite of every init object, beside
+    `$(PATHS_H)`, joins `HEADER_DEPS` for the test objects, and is a
+    prerequisite of `_compile`, since no build object includes it yet. A
+    new `_headers` goal makes both generated headers, which the gate's C
+    checks call in place of `_paths`.
+  - Constants: `SANDBOX_BUNDLE := org.solibre.sandbox`,
+    `SANDBOX_CHECK_COMMAND := sandbox-check`, and the bundle's file list
+    `SANDBOX_FILES := $(SANDBOX_CHECK_COMMAND):0755 manifest.kdl:0644`,
+    from which `EDITION_INPUTS` and `STAGE_EDITION` take its entries as
+    for the other bundles; the manifest uses the existing copy rule.
+  - **Helper:** `$(OBJ)/sandbox/%.o` from the bundle's `.c` files, keeping
+    their `core/` and `sys/` folders, with `SANDBOX_CC = $(CC) $(CFLAGS)
+    -O2 -D_DEFAULT_SOURCE` and `-MMD -MP`; `core/filter.o` and
+    `sys/sandbox.o` archived into `$(OBJ)/sandbox/libsandbox.a`. Every
+    symbol the core exports carries the `sandbox_` prefix, so the archive
+    needs no localising step.
+  - **Consumer interface:** a program using the helper, `sandbox-check`
+    now and the display core and scene workers later, compiles with
+    `-Isrc/org.solibre.sandbox`, includes `"sandbox.h"`, the only header
+    at the bundle's top level, and links `$(OBJ)/sandbox/libsandbox.a`;
+    `SANDBOX_INCLUDE` and `SANDBOX_LIB` name the two.
+  - **`sandbox-check`:** a stamp rule on `sandbox-check.o` and the library
+    links `-static` into the bundle file's `.new`, then `INSTALL_TO`, so
+    the image rebuilds only for new bytes (R20); the bundle file follows
+    the stamp.
+  - **Tests:** a test program's kind may be `sandbox-core` or
+    `sandbox-sys`, mapping `sandbox-<k>/test_<name>` to
+    `tests/org.solibre.sandbox/<k>/test_<name>.c`, with the init's test
+    flags, and to the subject `src/org.solibre.sandbox/<k>/<name>.c` for
+    Mull. A core test links with the helper's core alone; a sys test with
+    the core and `sys/<name>.c`. The sandbox headers join the test
+    objects' prerequisites. `_test` runs
+    pytest over `tests/identgen` too.
+  - `_sandbox-imports` runs `scripts/check-step-imports.sh` over the
+    helper's objects ([Boundary rules](#boundary-rules)).
+
+### Spawn edge: `sys/process`
+
+- **Job:** R4 to R7 and R25.
+- **Interface:** `struct process_start` becomes `device` (was `tty`),
+  `session` (`enum process_session`: `PROCESS_ON_TERMINAL`, which makes
+  the device the controlling terminal with `TIOCSCTTY` as now, or
+  `PROCESS_AS_SERVICE`, which doesn't), `program`, `argv`, `envp`, `dir`,
+  `umask`, `uid` and `gid`. The child: signals reset, `setsid`, the
+  device opened with `O_NOCTTY` onto fds 0 to 2, the `ioctl` only on a
+  terminal, the other fds closed, then `setgroups(0, NULL)`, `setgid`,
+  `setuid`, `chdir`, `umask`, `execve` (R5). Each failure goes through the
+  pipe as now (R6). The parent changes no id of its own (R7).
+
+### Console shell steps and fakes
+
+- **Job:** R8.
+- **Interface:** `spawn_shell` sets `.session = PROCESS_ON_TERMINAL`,
+  `.uid = SHELL_UID` and `.gid = SHELL_GID`, both 0, named in
+  `console-shells.c` with a comment that the shells run as root until the
+  accounts work. The fake `process_spawn` records
+  `spawn <device> <program> <argv…> | <envp…> <folder> <umask> uid=<u>
+  gid=<g> terminal|service`.
+
+### Sandbox helper: `src/org.solibre.sandbox/`
+
+- **Job:** R9 to R15, R21.
+- **Depends on:** the C library and the kernel's UAPI headers
+  (`linux/filter.h`, `linux/seccomp.h`, `linux/audit.h`).
+- **Layout:** `sandbox.h` is the only header at the bundle's top level,
+  beside `sandbox-check.c` and `manifest.kdl`; the private core is under
+  `core/` and the edge under `sys/`, as in the init bundle, and the
+  bundle's files include each other by relative path (`"../sandbox.h"`,
+  `"../core/filter.h"`).
+- **Interface:**
+  - `sandbox.h` (public): [Sandbox helper](spec.md#sandbox-helper)'s
+    declarations, `<stddef.h>` its only include, the `#error` of R9 for any
+    architecture but `__x86_64__` and `__aarch64__`, and `extern "C"`
+    under `__cplusplus`. Its comment says `sandbox_enter` may be called
+    from any thread and uses about 8 KiB of the caller's stack.
+  - `core/filter.h`/`core/filter.c` (core, no system calls):
+    `SANDBOX_FILTER_MAX_INSNS` (`5 + 2 * SANDBOX_MAX_RULES`) and `int
+    sandbox_filter_build(const struct sandbox_rule *rules, size_t count,
+    uint32_t arch, struct sock_filter *prog, unsigned short *len)`, which
+    returns `-EINVAL` for every case of
+    R12, writing nothing, or 0 with the program: load `arch`, kill unless
+    it is `arch`; load `nr`; per rule, `JEQ` and `RET` of
+    `SECCOMP_RET_ALLOW` or `SECCOMP_RET_ERRNO | err`; then
+    `SECCOMP_RET_KILL_PROCESS`. An x32 number never equals a rule, as no
+    rule is above 4095, so R11's bit 30 needs no code of its own.
+  - `sys/arch.h` (private): `ARCH_AUDIT`, the native audit architecture;
+    with `sandbox.h`, the only files that test the architecture.
+  - `sys/sandbox.c` (edge): `sandbox_enter` calls `sandbox_filter_build` with
+    `ARCH_AUDIT`, then `prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)`, then
+    `syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC
+    | SECCOMP_FILTER_FLAG_TSYNC_ESRCH, &prog)`, returning 0 or the negative
+    errno (R12, R13). R14's narrowing and inheritance are the kernel's.
+  - `manifest.kdl`: R21's comment.
+
+### Sandbox check: `src/org.solibre.sandbox/sandbox-check.c`
+
+- **Job:** R17, R18.
+- **Depends on:** `sandbox.h`, the C library and its threads.
+- **Interface:** `main` prints the usage line and exits 2 for any
+  argument. Otherwise, for each row of a `static const` table of case name,
+  function and expected end (exit 0, or `SIGSYS`), it flushes stdout,
+  forks and waits; the child sets `RLIMIT_CORE` to 0, runs the case
+  function, which builds its own rule list with the calls it needs to
+  finish (such as `exit_group`), enters, makes its call and `_exit`s. The
+  parent prints the case's line ([Sandbox check](spec.md#sandbox-check-cases))
+  and exits 1 if any failed. The `32-bit` and `x32` cases use x86-64
+  inline assembly and `syscall`; the program is built only for x86-64.
+
+### Kernel configuration: `config/kernel.config`
+
+- **Job:** R16: the three lines.
+
+### Smoke test: `scripts/smoke-test.sh`
+
+- **Job:** R19: a `sandbox|step_sandbox` entry before `powers off`, whose
+  function sends the row's command and checks the six lines in order,
+  then `status 0`, with `step_has_line`.
+
+### Gates and tests: `scripts/check`, `scripts/audit`, `scripts/check-lines.sh`, `tests/`
+
+- **Job:** [Testing](#testing) and the [boundary rules](#boundary-rules)
+  (Q1, Q2, Q4).
+- **Interface:**
+  - `check-lines.sh`: `build-steps` gains `-m identgen` and `sandbox` among
+    the work folders; new rules `arch-test` (`__x86_64__`, `__aarch64__`,
+    `__i386__`), `nested-include` (a `#include "` whose name holds a `/`
+    other than a leading `../`, `core/`, `sys/`, `../core/` or `../sys/`)
+    and `sys-include` (a `#include "` whose name holds `sys/`).
+  - `scripts/check`: `INIT_FLAGS` makes `_headers`; checks for
+    `_sandbox-imports`, `arch-test` over `core/filter.c`, `core/filter.h`
+    and `sys/sandbox.c`, `nested-include` over the bundle's files, and
+    `sys-include` over its `core/`.
+  - `gcovr.cfg` adds `core/filter.c` and `sys/sandbox.c`;
+    `pyproject.toml` adds `tests/identgen` to `testpaths` and
+    `tools/identgen` to coverage's `source`.
+
+### Documents
+
+- **Job:** R22 to R24: the README's layout lines; console-shell's
+  Edition layout, Smoke test row and change log row; gui.md's Open items
+  lines. The builder edits each in the commit of the part it describes.
+
+## Boundary types
+
+- **KDL to the generator:** `ckdl` values, turned into `Node` in
+  `kdl_input`; `Identity` values from the core to the renderer. **Generator
+  to C:** the header's macros.
+- **Steps to `process_spawn`:** `struct process_start`, with `uid_t` and
+  `gid_t` the steps set from their constants.
+- **Caller to the helper:** `struct sandbox_rule` and a count, validated
+  once in `sandbox_filter_build`. **Core to edge:** `struct sock_filter` and a
+  length, the kernel's own ABI types. **Kernel to caller:** a negative
+  errno.
+- **`sandbox-check` to the smoke test:** its stdout lines and exit status.
+
+## Flows
+
+- **`make build`:** paths; identities (R2, R3); the init, whose objects see
+  the headers; the helper, its library and `sandbox-check` (R9, R17); the
+  edition image when a bundle file changed (R20); the rest as now.
+- **Spawn as an identity:** steps fill `process_start` → fork → child: R5's
+  sequence, failures over the pipe → parent reaps on failure (R4 to R7,
+  R25). Console shells take the same path as uid 0 (R8).
+- **`sandbox_enter`:** `sandbox_filter_build` (R12) → `no_new_privs` → seccomp
+  with `TSYNC` (R10, R13); the kernel then applies R10, R11 and R14.
+- **Smoke test:** after `console log level`, `sandbox` runs
+  `sandbox-check` (R18, R19), then `powers off`.
+
+## State and concurrency
+
+- **Init:** unchanged; the identity change happens only in the child,
+  after `fork`.
+- **Helper:** no state; the program lives in `sandbox_enter`'s frame.
+  The kernel applies the filter to every thread at once and fails the
+  whole call when one can't take it, so callers need no lock.
+- **`sandbox-check`:** each case's state is its own child's.
+- **Build:** the identities stamp and `build/obj/sandbox/` belong to their
+  rules alone, so `-j` runs them beside the other components.
+
+## Errors
+
+- **Generator:** `IdentityError` and `KdlInputError` become one line on
+  stderr and exit 1 in `__main__`; the header is untouched.
+- **Spawn edge:** the failing step's negative errno, as now.
+- **Helper:** `-EINVAL` from the core, the kernel's negative errno from the
+  edge; it prints nothing (R15).
+- **`sandbox-check`:** a line per case, the exit status, and the usage
+  line.
+
+## Dependencies
+
+- **Linux seccomp filters** (`CONFIG_SECCOMP_FILTER`, kernel 5.7 or later
+  for `TSYNC_ESRCH`) and **IA-32 emulation** for R11's case: the vendored
+  kernel, configured by R16.
+- **ckdl:** the KDL parser `pathgen` already uses.
+- **Guides:** none beyond the brief's. The bats test of `sandbox.h` as
+  C++ compiles an inline snippet with the image's `g++`, adding no C++
+  file.
+
+## Testing
+
+- **Gate:**
+  - Python, under pytest, coverage and mutmut as `tests/pathgen/` is:
+    `test_identities.py` (each table row, first offender and first row,
+    the header's text); `test_main.py` (success, an error writing nothing,
+    invalid KDL, usage); `test_config.py` (R1 against the real file);
+    `test_imports.py` (the import rule).
+  - `tests/org.solibre.sandbox/core/test_filter.c`, with `bpf_run.h`, a
+    test-side interpreter of the three opcodes the core emits that fails
+    on any other: every R12 rejection with nothing written, the edges (0
+    and 4095, 512 and 513 rules, count 0), and, for both audit
+    architectures, the native arch with an allowed, an errno and an
+    unlisted number, another arch, and an x32 number.
+  - `tests/org.solibre.sandbox/sys/test_sandbox.c`, native, one forked child
+    per case: R10's three outcomes, from a second thread too; R11 under
+    `#if defined(__x86_64__)` in the test; R12 in the parent, with
+    `PR_GET_NO_NEW_PRIVS` and `Seccomp_filters` unchanged; R13's `-ESRCH`
+    (a thread with a filter of its own, installed by the test) and a
+    kernel refusal (stacking 512-rule filters past the kernel's
+    instruction limit); R14 (narrowing, the latest errno, inheritance
+    across `fork` and `execve` of the test itself). The children that must
+    keep their coverage counters enter with every number below
+    `SANDBOX_MAX_RULES` allowed and `exit` normally.
+  - `sys/test_process.c` adds: a start as `display`, from the generated
+    header, reporting its `Uid`, `Gid`, `Groups`, `CapPrm`, `CapEff` and
+    `CapAmb` lines (R4); `EACCES` for a root-only folder and a 0700
+    program (R5), each reaped (R6); the parent's same lines unchanged
+    (R7); a service on a pseudo-terminal with `tty_nr` 0, and a missing
+    device's `-ENOENT` (R25).
+  - `steps/test_console_shells.c`: the `spawn` events with `uid=0 gid=0
+    terminal` (R8).
+  - Bats: `make_identities.bats` (the header from the real file, compiled
+    with `-std=c99 -Wall -Wextra -Werror`; a broken file failing the build
+    with its line and keeping the header; a comment edit keeping the
+    header's time); `make_noop_build.bats` (R2: a probe include in an init
+    source, then a uid change recompiling only that object; R20: a
+    comment edit to the helper recompiling only it and running no
+    `mkfs.erofs`, a real change rebuilding the image);
+    `sandbox_header.bats` (R9: the header under `clang-18 --target` for
+    x86-64 and aarch64, the `#error` for riscv64, and C++ seeing
+    `sandbox_enter` unmangled); `check_lines.bats` for the new rules;
+    `smoke_test.bats` for the `sandbox` step.
+- **Audit:** `edition_image.bats` (R17: listing, modes, `readelf` showing
+  no interpreter and no `NEEDED`); `sandbox_check.bats` (R18's usage line
+  and exit 2); `component_rebuilds.bats` (the helper's sources and the
+  identities file); the no-change build; the smoke test (R19, Q3); Mull's
+  80% over `test_filter`, `test_sandbox`, `test_process` and
+  `test_console_shells`, and gcovr's floor (Q1, Q2).
+- **By hand in the spike:** R18's no core file, running `sandbox-check` in
+  a writable folder of the booted system; `make run`.
+- **To prove in the spike:**
+  - seccomp with `TSYNC_ESRCH` under the gate's container and Mull's
+    read-only, capability-dropped, `no-new-privileges` one, on top of
+    Docker's own filter, with the sanitizers in the children;
+  - a child as uid 101 or 100 executing the test binary under `TEST_OBJ`
+    (the volume's and bind mount's modes);
+  - the instruction limit's errno for R13's refusal, and the
+    `Seccomp_filters` status field;
+  - static glibc threads in `sandbox-check` and the calls each case needs;
+    `int 0x80` and the x32 bit on the vendored kernel;
+  - a comment-only edit giving a byte-identical `sandbox-check`;
+  - `clang-18 --target=riscv64-linux-gnu` reaching the `#error`.
+
+## Traceability
+
+| Id | Components |
+| --- | --- |
+| R1 | Identities (`config/identities.kdl`, `test_config.py`) |
+| R2 | Identities, Build, Gates and tests (`make_identities.bats`, `make_noop_build.bats`) |
+| R3 | Identities, Build, Gates and tests (`make_identities.bats`) |
+| R4 | Spawn edge, Gates and tests (`sys/test_process.c`) |
+| R5 | Spawn edge, Gates and tests (`sys/test_process.c`) |
+| R6 | Spawn edge, Gates and tests (`sys/test_process.c`) |
+| R7 | Spawn edge, Gates and tests (`sys/test_process.c`) |
+| R8 | Console shell steps and fakes, Smoke test (`runs as uid 0`) |
+| R9 | Sandbox helper (`sandbox.h`, `sys/arch.h`), Build (consumer interface), Gates and tests (`sandbox_header.bats`) |
+| R10 | Sandbox helper, Gates and tests (`test_filter`, `test_sandbox`), Sandbox check |
+| R11 | Sandbox helper (`core/filter.c`), Gates and tests, Sandbox check, Kernel configuration |
+| R12 | Sandbox helper (`core/filter.c`), Gates and tests |
+| R13 | Sandbox helper (`sys/sandbox.c`), Gates and tests (`test_sandbox`) |
+| R14 | Sandbox helper, Gates and tests (`test_sandbox`) |
+| R15 | Sandbox helper, Gates and tests (`_sandbox-imports`) |
+| R16 | Kernel configuration, Build (`check-kconfig.sh`) |
+| R17 | Build, Sandbox check, Gates and tests (`edition_image.bats`) |
+| R18 | Sandbox check, Smoke test, Gates and tests (`sandbox_check.bats`) |
+| R19 | Smoke test, Gates and tests (`smoke_test.bats`) |
+| R20 | Build, Gates and tests (`build-steps`, `make_noop_build.bats`, `component_rebuilds.bats`, audit) |
+| R21 | Sandbox helper (`manifest.kdl`), Gates and tests (manifest test) |
+| R22 | Documents |
+| R23 | Documents, Gates and tests (`edition_image.bats`) |
+| R24 | Documents |
+| R25 | Spawn edge, Gates and tests (`sys/test_process.c`) |
+| Q1 | Gates and tests (gcovr, Mull, Python gates) |
+| Q2 | Gates and tests (native tests in both containers) |
+| Q3 | Smoke test |
+| Q4 | Gates and tests (`scripts/check`) |
+
+## Boundary rules
+
+Each is checked in `scripts/check` unless it says otherwise.
+
+- The console-shell rules stand: the init core's includes, the step
+  allowlist `STEP_LIBC_FNS` (unchanged), no string literal under
+  `src/org.solibre.*/` beginning with `/` (now covering the sandbox
+  bundle), `pid1-only` over `sys/process.c`.
+- `core/filter.o` calls nothing but `memset`, `memcpy` and
+  `__stack_chk_fail`, and `sys/sandbox.o` nothing but `core/filter.o`,
+  `prctl`, `syscall` and `__errno_location`, so the helper prints,
+  allocates and handles no signal (R15): `_sandbox-imports`. Every symbol
+  `libsandbox.a` defines begins with `sandbox_`: `_sandbox-imports` too,
+  with `nm --defined-only`.
+- Only `sandbox.h` and `sys/arch.h` test the architecture:
+  `check-lines.sh arch-test` over `core/filter.c`, `core/filter.h` and
+  `sys/sandbox.c`.
+- The sandbox bundle includes only system headers and its own:
+  `check-lines.sh nested-include` over `src/org.solibre.sandbox/` and its
+  subfolders. Its core includes no edge header: `check-lines.sh
+  sys-include` over `src/org.solibre.sandbox/core/`.
+- `identgen.identities` imports neither `identgen.kdl_input`,
+  `identgen.__main__`, `ckdl`, `os`, `sys`, `io` nor `pathlib`, and only
+  `kdl_input` imports `ckdl`: `tests/identgen/test_imports.py`, using
+  `tests/import_rule.py`.
+
+## Change log
+
+| Date | Components | Change | Why |
+| --- | --- | --- | --- |
