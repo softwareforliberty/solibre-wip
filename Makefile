@@ -232,8 +232,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     HEADER_DEPS := $(INIT_HEADERS) $(PATHS_H) $(INIT_FLAGS_FILE)
     STEP_TEST_SRCS := $(wildcard $(INIT_TESTS)/fakes/*.c \
         $(INIT_SRC_DIR)/steps/*.c)
-    # The blockdev edge needs the files edge too.
-    BLOCKDEV_TEST_SRCS := $(INIT_SRC_DIR)/sys/files.c
+    # The edges that read files through the files edge are tested with it.
+    FILES_EDGE_SRCS := $(INIT_SRC_DIR)/sys/files.c
+    FILES_EDGE_TESTS := sys/test_blockdev sys/test_console
 
     # A test program is named <kind>/test_<name>, the kind being core, sys or
     # steps. These are the only places that map one to its sources, flags and
@@ -243,7 +244,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     test_sources = $(INIT_TESTS)/$(1).c $(CORE_SRCS) \
         $(if $(filter sys,$(call test_kind,$(1))), \
         $(INIT_SRC_DIR)/sys/$(call test_name,$(1)).c) \
-        $(if $(filter sys/test_blockdev,$(1)),$(BLOCKDEV_TEST_SRCS)) \
+        $(if $(filter $(FILES_EDGE_TESTS),$(1)),$(FILES_EDGE_SRCS)) \
         $(if $(filter steps,$(call test_kind,$(1))),$(STEP_TEST_SRCS))
     # The one source whose mutants score the program (empty when it has none):
     # a step's file name has - where its test's has _.

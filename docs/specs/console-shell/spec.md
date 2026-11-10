@@ -68,8 +68,8 @@ session. The developer uses the result through `make run` and
   bundle `/system/current/commands/net.landley.toybox`.
 - **Loader:** `<musl bundle>/ld-musl-x86_64.so.1`.
 - **Temp folder:** `/virtual/runtime/machine/org.gnu.bash`.
-- **Console:** a name in `/virtual/kernel/class/tty/console/active` as
-  R27 maps it, such as `ttyS0` or `tty1`; its device is
+- **Console:** a name R27 keeps from
+  `/virtual/kernel/class/tty/console/active`, as it maps it, such as `ttyS0` or `tty1`; its device is
   `/virtual/devices/<name>`.
 - **Console shell:** the Bash process init starts on a console (R28).
 - **Start failure:** init can't get a console shell to the point of
@@ -242,7 +242,8 @@ session. The developer uses the result through `make run` and
   starting no shell and creating no temp folder.
 - **R27:** The consoles are the names in the active consoles file when
   the edition init starts, in file order: the first 8 names, with later
-  ones ignored without a message. `tty0` is mapped to
+  ones ignored without a message. A name of 32 bytes or more is ignored
+  without a message too, and still counts among the 8. `tty0` is mapped to
   `tty1`; every other name is used as it is. A console named twice after
   mapping gets one shell.
 - **R28:** A console shell runs `<Bash bundle>/bash` with the arguments
@@ -308,6 +309,10 @@ session. The developer uses the result through `make run` and
   quits QEMU, so commands are interrupted in the window's shell, and its
   layout section names the three new
   `vendor/` and `src/` folders.
+- **R41:** Init's messages reach every console for as long as init runs,
+  including a console whose shell ended: the end of a session hangs the
+  terminal up for every open descriptor, so a write that fails with `EIO`
+  is repeated through a descriptor opened for the line.
 
 ## Interfaces
 
@@ -602,6 +607,9 @@ direct boot's `no shell` check passes when no prompt appears in its log.
   failure. Not chosen: a line per start and exit.
 - Unattended decision: the consoles are read once, when the edition init
   starts. Not chosen: reading the active file again at each restart.
+- Unattended decision: a console name of 32 bytes or more is ignored
+  without a message (Linux's names are far shorter). Not chosen: a
+  `cannot start a shell` line for it; a longer name buffer.
 - Unattended decision: the enabled applets are the pinned release's
   `defconfig` set minus the disabled ones (R11), and the config lists each
   explicitly, so an upgrade adds no command silently. Not chosen:
@@ -695,9 +703,13 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-10 | Vendored sources, Assumptions | Pinned musl 1.2.6 and toybox 0.8.15 in the table; settled every spike risk (pins, key fingerprints, toybox has no signature or checksum, Bash macros and cache names, QEMU pipe, `TIOCSCTTY`, `sigtimedwait`, empty `HISTFILE`, bracketed paste, toybox through `libc.so` on arm64) and listed the kernel config change. | spike (console-shell) |
 | 2026-11-10 | Unix paths, Disabled applets | Filled both tables from the `strings`/source sweep and runs of the booted system: added the musl, Bash and toybox paths the first list lacked, split toybox's partial breakage per option, and replaced the guessed disabled list with the real one for toybox 0.8.15 (`dmesg` added: it needs `/dev/kmsg`). Shims: none. | spike (console-shell), R22 to R24 |
 | 2026-11-10 | Terminal description | `linux` has no `co` or `li` and `vt100` no `kh`, `@7` or `kD` in ncurses' database, so the entries hold only the capabilities `infocmp -C` gives. | spike |
+| 2026-11-10 | R41 | New: init's messages reach a console after its shell ended, by reopening a hung-up descriptor. | spike: `init: powering off` never reached a serial port whose shell had exited, because the end of a session hangs the terminal up for every open descriptor. |
 | 2026-11-10 | R14 | The acceptance test names each pinned version's stamp with `make -W` instead of touching it, as the vendor volumes are read-only, and covers all four pins. | spec-reviewer 3 (spike-1) |
 | 2026-11-10 | Pristine check | Said the output is per tree, in argument order, and that a missing or unreadable record prints only its remedy line. | spec-reviewer 7 (spike-1) |
 | 2026-11-10 | R2, R3, Pristine check | A record that can't be read counts as none, so `make vendor` fetches again and the pristine check's `make vendor` remedy works. | spec-reviewer 8 (spike-1) |
 | 2026-11-10 | R22 | A string that never reaches the filesystem needs no treatment, written `none`. | spec-reviewer 9 (spike-1) |
+| 2026-11-10 | R41 | Dropped the history sentence; the row above holds it. | spec-reviewer 10 (spike-1) |
 | 2026-11-10 | R4 | An empty pinned fingerprint, or a key file holding anything but the one pinned primary key, is a bad signature, found after the download, with the `bad signature` line. | security-reviewer 1 (spike-1); spec-reviewer 1 (spec-4) |
 | 2026-11-10 | Pristine check | The trees are every `vendor/*/*/src`, in path order, not argument order; "can't be read" refers to the record. | spec-reviewer 3 (spec-4) |
+| 2026-11-10 | R27, Assumptions | A console name of 32 bytes or more is ignored without a message and still counts among the first 8, as the spike's init does. | spec-reviewer 11 (spike-2) |
+| 2026-11-10 | Definitions | A console is a name R27 keeps, so an ignored name of 32 bytes or more gets none of init's messages. | spec-reviewer 1 (spec-6) |

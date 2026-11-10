@@ -283,10 +283,22 @@ Alternatives considered, each an unattended decision:
     so `pid1_power` is the only caller of `sync` and `reboot`. These stay out
     of natively tested files, as they would signal or stop the test host.
   - `console.h`: `struct console` gains `names[CONSOLE_MAX][CONSOLE_NAME_BYTES]`
-    and `named`, the names `console_open_active` read, in file order, the
-    first 8, kept whether or not they opened (R27; none when the file can't
-    be read). `console_device(char *out, size_t size, const char *name)`
-    joins a name onto the devices folder; `open_console` uses it too.
+    and `named`, the names read from the active consoles file, in file
+    order, of its first 8 words, kept whether or not they opened, a word
+    of `CONSOLE_NAME_BYTES` (32) or more skipped (R27; none when the
+    file can't be read), and `paths[CONSOLE_MAX][CONSOLE_PATH_BYTES]`
+    (128), the device path each fd was opened on (empty for the starting
+    fd 1).
+    `console_open_from(struct console *, const char *active_file, const char *devices)`
+    reads the names from `active_file` and opens `<devices>/<name>` for
+    each kept name only, never for a skipped word;
+    `console_open_active` only calls it with the kernel's active file and
+    `SOLIBRE_PATH_VIRTUAL_DEVICES`, so the native test can pass its own.
+    `console_device(char *out, size_t size, const char *name)` joins a
+    name onto `SOLIBRE_PATH_VIRTUAL_DEVICES` for the steps.
+    `console_vsay` repeats a write that fails with `EIO` through a
+    descriptor it opens on that fd's `paths[]` entry for the line and then
+    closes (R41).
 
 ### Console shell steps: `steps/console-shells`, `steps/edition-init-steps.c`
 
@@ -524,6 +536,25 @@ The builder edits them in the commits that implement each part:
     `process_reap` gives `-ECHILD` with no children. `sys/test_events.c`
     blocks a signal, raises it and gets `EVENT_SIGNAL`, a child's exit as
     `EVENT_CHILD`, and a timeout.
+    `sys/test_console.c` (new), linked with `sys/files.c` as
+    `sys/test_blockdev` is, calls `console_open_from` with an active file
+    in its scratch folder naming pseudo-terminal slaves as `pts/<n>`,
+    relative to `/dev` as the devices folder (`path_join` takes only a
+    relative name), and covers every line of `console.c` but the
+    compiled-in path's join failing and `snprintf` failing, which can't
+    happen, and the reopened write failing: `console_init`'s
+    fd 1, `console_device`'s join, the names kept in order, the first 8,
+    and whether or not they opened, a word of 32 bytes or more among the
+    first 8 skipped, with no fd opened for it and the 8-word cap still
+    counting it (R27), an unreadable file keeping fd 1,
+    a line reaching every console, and R41's reopen: a console whose fd is
+    on a slave whose master has been closed, so writes fail with `EIO`,
+    and whose `paths[]` entry names a second, live pty's slave, has its
+    `console_say` line read back over the second master. A pty can't be
+    hung up and reopened by path in the test: a session leader's exit
+    doesn't hang up a pty, `TIOCVHANGUP` and `vhangup` need
+    `CAP_SYS_TTY_CONFIG`, which Mull's container drops, and a closed
+    master's slave node is gone.
   - Python: `tests/vendortree/` under pytest and coverage, as
     `tests/pathgen/` is: `test_record.py` for the format, parsing and
     `compare` (each difference kind, order, remedies, a missing record),
@@ -679,12 +710,19 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-10 | Init edges | `struct console` also keeps `source[]`, the name index of each fd, and `console_vsay` repeats a write that failed with `EIO` through a descriptor it opens for the line (R41). `process_spawn` makes its pipe with `pipe` and `fcntl`, since `pipe2` needs `_GNU_SOURCE`, and closes the other fds with a loop below 1024. | spike |
 | 2026-11-10 | Build | `kernel-headers`, `musl`, `bash` and `toybox` are as designed; musl's install gets `syslibdir` on the command line so the loader link lands in the prefix, not at the bundle path; Bash is configured with `--build`/`--host` and `CFLAGS=-O2 LDFLAGS=-s`; toybox takes `STRIP=$(CROSS_COMPILE)strip` and `HOSTCC=gcc`, and its config is the `allnoconfig` input (`KCONFIG_ALLCONFIG`), so every applet not listed is off. `EDITION_INPUTS` lists the image's prerequisites in one variable (checkmake loses a continued prerequisite line). | spike |
 | 2026-11-10 | Smoke test | A step waits for the prompt text anywhere after its offset (kernel messages may follow a prompt) and cuts its output there. | spike |
 | 2026-11-10 | Gates and tests | `component_rebuilds.bats` probes the four pins with `make -W`, gives `-o` for every FORCE file and matches each component's `rm -rf build/obj/<component>` line, since work-folder names appear in other recipes too. | spec-reviewer 3 (spike-1) |
 | 2026-11-10 | Release record, Fetching, Build | `vendortree has-record` tells the helper whether a readable record is there, a malformed record reads as none, and nothing else names the record's file: the toybox copy keeps the stamp and record. | spec-reviewer 8, architecture-reviewer 5 (spike-1) |
 | 2026-11-10 | Build | `BASH_TERMCAP` joins the constants, and each bundle has one `<file>:<mode>` list for both installing and staging. | architecture-reviewer 2 (spike-1) |
 | 2026-11-10 | Fetching, Gates and tests | The helper refuses an empty fingerprint and a key file with any other key, and gives `gpgv` only the pinned key. | security-reviewer 1 (spike-1) |
+| 2026-11-10 | Init edges, Gates and tests, Traceability | `console.h` names R41's `source[]` and reopen; a native `sys/test_console.c` writes through a hung-up pseudo-terminal; the smoke test covers R41; R41 gets its traceability row. | spec-reviewer 2 (spec-4) |
+| 2026-11-10 | Init edges, Gates and tests | `console_open_from` takes the active file and devices folder, `console_open_active` passing the compiled-in ones; `struct console` keeps each fd's device path (`paths[]`, replacing `source[]`) and the `EIO` reopen goes through it, so `sys/test_console.c` builds its consoles on pseudo-terminal slaves and covers the whole of `console.c`. | architecture-reviewer 1 (design-3), spec-reviewer 1 and 2 (spec-5) |
 | 2026-11-10 | Gates and tests, Boundary rules | `sys/console.c` joins the `pid1-only` check and its rule and `gcovr.cfg`; `sys/test_console` links `sys/files.c`; the audit's Q3 bars are gcovr's and Mull's over the six new C test programs. | architecture-reviewer 2 (design-3), spec-reviewer 1 (spec-5) |
 | 2026-11-10 | Release record | `vendortree check` sorts its trees by path bytes, giving the Pristine check's path order; R3's readable record is traced to the Release record. | architecture-reviewer 3 and 4 (design-3) |
 | 2026-11-10 | Gates and tests | `tests/vendortree/test_cli.py` is `test_main.py`, because mypy rejects two modules named `test_cli`; `--import-mode=importlib` stays. mypy rejects the two `test_imports.py` too, so `pyproject.toml` gives mypy `tests` on its path and `explicit_package_bases`. | spike; rebuild |
+| 2026-11-10 | Gates and tests | `sys/test_console.c` gets R41's `EIO` from a pty whose master is closed and reopens through a second, live pty named in `paths[]`, instead of a session leader's exit, which doesn't hang up a pty; its active file names `pts/<n>` relative to `/dev`. | spec-reviewer 2, architecture-reviewer 1 (spike-2); spike Fix 1, proofs (a) and (b) |
+| 2026-11-10 | Init edges, Gates and tests | `CONSOLE_PATH_BYTES` (128) bounds `paths[]`; `test_console.c` covers every line of `console.c` but three named ones, not the whole. | spec-reviewer 10 (spike-2) |
+| 2026-11-10 | Init edges | `names` skips a word of `CONSOLE_NAME_BYTES` or more, as R27 now says. | spec-reviewer 11 (spike-2) |
+| 2026-11-10 | Init edges, Gates and tests | `console_open_from` opens only the kept names, not a skipped word (the spike opened one); `test_console.c` covers a skipped word of 32 bytes or more among the first 8. | spec-reviewer 1 and 2 (spec-6) |

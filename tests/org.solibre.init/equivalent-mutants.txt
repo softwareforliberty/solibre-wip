@@ -24,3 +24,5 @@ src/org.solibre.init/core/supervisor.c:38:13: cxx_gt_to_ge: ground (d): a due ti
 src/org.solibre.init/core/supervisor.c:62:12: cxx_gt_to_ge: ground (d): a wait of 0 returned START before this test, so left is never 0 here
 src/org.solibre.init/core/supervisor.c:62:29: cxx_lt_to_le: ground (d): *wait_ms is -1 or a positive wait, never 0, so only the sign test is ever decided by it
 src/org.solibre.init/core/supervisor.c:62:41: cxx_lt_to_le: ground (d): a wait equal to the best one replaces it with the same value
+src/org.solibre.init/sys/console.c:119:10: cxx_lt_to_le: ground (a): the line always holds "init: " and a newline, so snprintf never returns 0
+src/org.solibre.init/sys/console.c:122:45: cxx_lt_to_le: ground (d): write returns 0 only for a zero length, and the line is never empty
