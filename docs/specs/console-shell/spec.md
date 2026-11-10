@@ -311,9 +311,9 @@ session. The developer uses the result through `make run` and
 
 | Folder | Name | Archive | Verified by | Licence |
 | --- | --- | --- | --- | --- |
-| `vendor/libraries/org.libc.musl` | `musl` | `https://musl.libc.org/releases/musl-<v>.tar.gz` | `.asc` signature, then SHA-256 | MIT, `COPYRIGHT` |
+| `vendor/libraries/org.libc.musl` | `musl` | `https://musl.libc.org/releases/musl-1.2.6.tar.gz` | `.asc` signature, then SHA-256 | MIT, `COPYRIGHT` |
 | `vendor/commands/org.gnu.bash` | `bash` | `https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz` | `.sig` signature, then SHA-256 | GPLv3+, `COPYING` |
-| `vendor/commands/net.landley.toybox` | `toybox` | `https://landley.net/toybox/downloads/toybox-<v>.tar.gz` | SHA-256 (no upstream signature known) | 0BSD, `LICENSE` |
+| `vendor/commands/net.landley.toybox` | `toybox` | `https://landley.net/toybox/downloads/toybox-0.8.15.tar.gz` | SHA-256 (upstream publishes no signature or checksum) | 0BSD, `LICENSE` |
 
 ### get.sh output
 
@@ -598,38 +598,54 @@ direct boot's `no shell` check passes when no prompt appears in its log.
   `.so.1`.
 - `BASH_VERSION`'s `(1)` is Bash's build counter, so R10 requires Bash
   to be linked once per build tree, never relinked in place.
-- Risk (spike): which Bash macros are guarded and can be set through
-  `CPPFLAGS` (`DEFAULT_PATH_VALUE`, `STANDARD_UTILS_PATH`, the bundled
-  termcap's file macro), the configure cache names for `/dev/fd`,
-  `/dev/stdin` and `confstr`, and whether configure picks the bundled
-  termcap with no curses library. Bash 5.3 isn't known to build on musl
-  unchanged; Alpine builds it without Bash's own `malloc`.
-- Risk (spike): that an empty `HISTFILE` stops Bash 5.3 from writing
-  history, and that readline 8.3's bracketed-paste sequences don't upset
-  the session checks.
-- Risk (spike): musl's latest stable release (1.2.5 when this was
-  written), its loader's search-path file rule, its uses of
-  `/proc/self/fd`, and the signing key fingerprints: musl's
-  `8364 8929 0BB6 B70F 99FF DA05 56BC DB59 3020 450F` and Bash's
-  `7C01 35FB 088A AF6C 66C6 50B9 BB58 69F0 64EA 74AB`, to be confirmed
-  against upstream.
-- Risk (spike): toybox's latest release, which applets read legacy paths
-  (the tables above are a first list), whether it re-executes itself
-  through `/proc/self/exe`, and the build tools it needs.
-- Risk (spike): QEMU's headless serial channel on macOS (FIFOs or a unix
-  socket) and the active consoles file's order (`ttyS0 tty0`); taking
-  `tty1` as a controlling terminal while init holds `tty0` open
-  write-only; that a headless boot has a `tty1`.
-- Risk (spike): if Bash's termcap file macro can't be set, the
-  [Unix paths](#unix-paths) fallback puts `TERMCAP` in the console
-  shell's environment, a sixth variable that would change
-  [Console shell](#console-shell)'s "exactly" list and the `environment`
-  smoke check.
-- Risk (spike): if `toybox` can't run in the arm64 build container, R20's
-  link list would come from the toybox tree's `generated/instlist`
-  instead of what `toybox` prints, changing R20's wording.
-- `config/kernel.config` needs no change; one the spike finds needed is
-  added with its reason.
+- Settled by the spike, Bash: the guarded macros `DEFAULT_PATH_VALUE`,
+  `STANDARD_UTILS_PATH`, `DEFAULT_LOADABLE_BUILTINS_PATH` (`config-top.h`)
+  and `TERMCAP_FILE` (`lib/termcap/termcap.c`) are all set through
+  `CPPFLAGS`. The cache names are `bash_cv_dev_fd`, `bash_cv_dev_stdin`,
+  `bash_cv_sys_named_pipes` (configure defaults it to missing when cross
+  compiling, which would disable process substitution), `bash_cv_getcwd_malloc`
+  and `ac_cv_func_confstr`. With no curses library, `--without-curses` makes
+  configure use the bundled termcap. Bash 5.3 builds on musl with
+  `--without-bash-malloc --disable-nls` and no other change; cross mode is
+  forced on both architectures with `--build=<machine>-pc-linux-gnu`
+  `--host=x86_64-linux-musl`. `BASH_VERSION` is `5.3.0(1)-release`, and a
+  rebuild in a fresh tree is byte-identical.
+- Settled by the spike, history and terminal: an empty `HISTFILE` writes
+  nothing (`/` holds the seven folders after a shell ended); readline 8.3
+  prints `ESC [ ? 2004 h` before every prompt, which the session's escape
+  stripping removes, and a prompt may be followed by kernel messages, so a
+  step waits for the prompt text anywhere in its output.
+- Settled by the spike, musl and keys: musl's latest release is 1.2.6
+  (1.2.5 is the one before); its loader derives
+  `<musl bundle>/../etc/ld-musl-x86_64.path` from its own path and never
+  reads it for `libc.so`; `/proc/self/fd` is used by `ttyname` and by
+  fallbacks only. The key fingerprints are confirmed against upstream: musl's
+  `8364 8929 0BB6 B70F 99FF DA05 56BC DB59 3020 450F` (musl.libc.org/musl.pub;
+  the 1.2.6 `.asc` verifies) and Bash's `7C01 35FB 088A AF6C 66C6 50B9 BB58
+  69F0 64EA 74AB` (the GNU keyring; the 5.3 `.sig` verifies; a 1024-bit DSA key
+  that gpg 2.4 accepts).
+- Settled by the spike, toybox: the latest release is 0.8.15. Upstream
+  publishes no `.asc`, `.sig` or checksum file (every guess is a 404), so
+  the pinned SHA-256 stands alone. It does not re-execute itself through
+  `/proc/self/exe`: its `defconfig` sets `TOYBOX_FORK`. It builds with
+  `HOSTCC=gcc` for its host tools and `STRIP=x86_64-linux-gnu-strip`, with
+  `allnoconfig` taking our config. `toybox` runs through `libc.so` in the
+  arm64 build container (Docker's amd64 emulation), so R20 stands as
+  written.
+- Settled by the spike, QEMU and init: `-serial pipe:` works on macOS (both
+  FIFOs open without blocking, bytes flow both ways, the reader ends at
+  QEMU's exit); the active consoles file reads `ttyS0 tty0`; a headless
+  boot has `tty1`; `TIOCSCTTY` succeeds on `tty1` while init holds `tty0`
+  write-only and on `ttyS0`; blocked shutdown signals and `SIGCHLD` reach
+  PID 1 through `sigtimedwait` (the signals read as unblocked in
+  `/virtual/processes/1/status` while it waits). The `TERMCAP` fallback was
+  not needed, so [Console shell](#console-shell) keeps five variables.
+- Settled by the spike, kernel: `config/kernel.config` gains
+  `# CONFIG_DEBUG_STACK_USAGE is not set`, because the kernel printed
+  `<command> (<pid>) used greatest stack depth` lines onto the shells'
+  consoles after every command.
+- `config/kernel.config` changes only where the spike found it needed (the
+  last bullet above).
 
 ## Open questions
 
@@ -645,3 +661,4 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-10 | R2, R3, Pristine check | A record that can't be read counts as none, so `make vendor` fetches again and the pristine check's `make vendor` remedy works. | spec-reviewer 8 (spike-1) |
 | 2026-11-10 | Pristine check | The trees are every `vendor/*/*/src`, in path order, not argument order; "can't be read" refers to the record. | spec-reviewer 3 (spec-4) |
 | 2026-11-10 | R4 | An empty pinned fingerprint, or a key file holding anything but the one pinned primary key, is a bad signature, found after the download, with the `bad signature` line. | security-reviewer 1 (spike-1); spec-reviewer 1 (spec-4) |
+| 2026-11-10 | Vendored sources, Assumptions | Pinned musl 1.2.6 and toybox 0.8.15 in the table; settled every spike risk (pins, key fingerprints, toybox has no signature or checksum, Bash macros and cache names, QEMU pipe, `TIOCSCTTY`, `sigtimedwait`, empty `HISTFILE`, bracketed paste, toybox through `libc.so` on arm64) and listed the kernel config change. | spike (console-shell) |

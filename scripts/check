@@ -195,7 +195,7 @@ main() {
   local all_files dockerfiles shell_files c_files c_format_files yaml_files
   local bats_files
   local py_files toml_files core_files make_files block_files
-  local edge_files
+  local edge_files get_files
   mapfile -t all_files < <(files)
   mapfile -t dockerfiles < <(files '*Dockerfile')
   mapfile -t shell_files < <(dev shfmt -f "${all_files[@]}")
@@ -207,6 +207,7 @@ main() {
   mapfile -t toml_files < <(files '*.toml')
   mapfile -t core_files < <(files 'src/org.solibre.*/core/*')
   mapfile -t make_files < <(files Makefile scripts/mkdisk.sh 'src/*/build.mk')
+  mapfile -t get_files < <(files 'vendor/*/*/get.sh')
   mapfile -t edge_files < <(files 'src/org.solibre.init/sys/process.c' \
     'src/org.solibre.init/sys/events.c' \
     'src/org.solibre.init/sys/console.c')
@@ -253,6 +254,8 @@ main() {
   check 'class/block only in blockdev.c' \
     scripts/check-lines.sh class-block "${block_files[@]}"
   check 'r12 recipe privileges' scripts/check-lines.sh r12 Makefile
+  check 'get.sh only names a release' scripts/check-lines.sh fetch \
+    "${get_files[@]}"
   check 'only pid1.c signals or reboots' scripts/check-lines.sh pid1-only \
     "${edge_files[@]}"
   # shellcheck disable=SC2016 # The container's shell expands mktemp.

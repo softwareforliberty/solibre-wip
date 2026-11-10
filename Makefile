@@ -179,7 +179,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .PHONY: _vendor
     _vendor:
-	@for s in $(addsuffix /get.sh,$(VENDOR_PKGS)); do sh $$s || exit 1; done
+	@export PYTHON=$(PYBIN)/python; \
+	for s in $(addsuffix /get.sh,$(VENDOR_PKGS)); do sh $$s || exit 1; done
 
     # ── Paths ─────────────────────────────────────────────────────────────────
     # Precious, so .DELETE_ON_ERROR keeps the last good outputs when the generator

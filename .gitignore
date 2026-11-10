@@ -6,6 +6,7 @@
 # Layout: vendor/<category>/<reverse-domain-name>/{get.sh,src/}
 /vendor/*/*/*
 !/vendor/*/*/get.sh
+!/vendor/*/*/signing-key.asc
 __pycache__/
 .coverage
 mutants/
