@@ -511,7 +511,7 @@ limits. The direct boot keeps `TIMEOUT` as its limit. Each session step sends it
 waits up to 15 seconds for the next prompt, or the time its row gives; a
 step that doesn't see it fails, and the steps after it fail without
 sending. `STEP_TIMEOUT` (default 15) and `POWEROFF_TIMEOUT` (default 30)
-change the 15- and 30-second limits, for the script's own tests. Checks look at the
+change the 15- and 30-second limits, for the script's own tests. `QUICK_TIMEOUT` (default 5) changes the 5-second limits of `job control` and `shell restarts`, `JOB_SETTLE` (default 1) the seconds `job control` waits before `^C`, and `SESSION_POLL` (default 0.25) the seconds between two looks at the log; they too are for the script's own tests. Checks look at the
 step's output, from its sent line to the next prompt, with carriage
 returns and terminal control sequences (`ESC [` … final byte) removed,
 except where a check names one. `⏎` is a carriage return, `^X` the
@@ -724,3 +724,4 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-10 | Pristine check | The trees are every `vendor/*/*/src`, in path order, not argument order; "can't be read" refers to the record. | spec-reviewer 3 (spec-4) |
 | 2026-11-10 | R27, Assumptions | A console name of 32 bytes or more is ignored without a message and still counts among the first 8, as the spike's init does. | spec-reviewer 11 (spike-2) |
 | 2026-11-10 | Definitions | A console is a name R27 keeps, so an ignored name of 32 bytes or more gets none of init's messages. | spec-reviewer 1 (spec-6) |
+| 2026-11-10 | Smoke test | Named `QUICK_TIMEOUT`, `JOB_SETTLE` and `SESSION_POLL` as settings for the scripts' own tests, with their defaults. | spec-reviewer 2 (rebuild-2) |
