@@ -146,29 +146,55 @@ docker_commands() {
   tr '\n' ' ' <"${DOCKER_LOG}" | sed 's/ run --rm / \nrun --rm /g'
 }
 
-@test "each program's container gets its six arguments and a read-only checkout" {
+# Runs the docker commands the case logged, keeping those matching a pattern.
+docker_lines() {
+  run bash -c "$(declare -f docker_commands); docker_commands | grep -E '$1'"
+}
+
+@test "each program's container gets six arguments and a read-only checkout" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   audit_function c_mutation_tests
   [[ "${status}" -eq 0 ]]
-  run bash -c "$(declare -f docker_commands); docker_commands | grep -E ' sh core/test_[ab] '"
+  docker_lines ' sh core/test_[ab] '
   [[ "${#lines[@]}" -eq 2 ]]
   for line in "${lines[@]}"; do
     [[ "${line}" == *"--network none"* ]]
     [[ "${line}" == *":/os:ro "* ]]
-    [[ "${line}" == *" 10000 80 /os/tests/org.solibre.init/equivalent-mutants.txt " ]]
+    [[ "${line}" == *" 10000 80 /os/tests/org.solibre.init/"* ]]
+    [[ "${line}" == *"equivalent-mutants.txt " ]]
   done
   [[ "${lines[0]}" == *" sh core/test_a src/a.c clang-18 "* ]]
   [[ "${lines[1]}" == *" sh core/test_b src/b.c clang-18 "* ]]
 }
 
-@test "the listing and the list check run read-only, the check with every source" {
+@test "the listing and the list check run read-only, with every source" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   audit_function c_mutation_tests
-  run bash -c "$(declare -f docker_commands); docker_commands | grep -E '_print-test-programs|check-list'"
+  docker_lines '_print-test-programs|check-list'
   [[ "${#lines[@]}" -eq 2 ]]
   [[ "${lines[0]}" == *"--network none"*":/os:ro "* ]]
   [[ "${lines[1]}" == *"--network none"*":/os:ro "* ]]
   [[ "${lines[1]}" == *"equivalent-mutants.txt src/a.c src/b.c "* ]]
+}
+
+@test "the read-only containers drop every capability but the five they need" {
+  export LISTING=$'core/test_a src/a.c'
+  audit_function c_mutation_tests
+  docker_lines ' sh core/test_a |_print-test-programs|check-list'
+  [[ "${#lines[@]}" -eq 3 ]]
+  for line in "${lines[@]}"; do
+    [[ "${line}" == *"--cap-drop ALL "* ]]
+    [[ "${line}" == *"--security-opt no-new-privileges "* ]]
+    added="$(grep -o -- '--cap-add [A-Z_]*' <<<"${line}" | sort | tr '\n' ' ')"
+    [[ "${added}" == "--cap-add CHOWN --cap-add DAC_OVERRIDE "* ]]
+    [[ "${added}" == *" --cap-add FOWNER --cap-add SETGID --cap-add SETUID " ]]
+  done
+}
+
+@test "the coverage run keeps its default capabilities" {
+  audit_function shell_coverage
+  docker_lines 'kcov'
+  [[ "${output}" != *"--cap-drop"* ]]
 }
 
 @test "the Makefile maps each test program to the source its mutants score" {
@@ -191,9 +217,9 @@ docker_commands() {
 @test "only each program's container gets the build volume" {
   export LISTING=$'core/test_a src/a.c'
   audit_function c_mutation_tests
-  run bash -c "$(declare -f docker_commands); docker_commands | grep -E ' sh core/test_a '"
+  docker_lines ' sh core/test_a '
   [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj "* ]]
-  run bash -c "$(declare -f docker_commands); docker_commands | grep -E '_print-test-programs|check-list'"
+  docker_lines '_print-test-programs|check-list'
   [[ "${output}" != *"myfoss-os-build-obj"* ]]
 }
 
@@ -226,7 +252,7 @@ mull_program() {
   )
 }
 
-@test "a program builds into the shared Mull folder and keeps its report apart" {
+@test "a program builds into the shared Mull folder, its report apart" {
   run mull_program core/test_a
   [[ "${status}" -eq 0 ]]
   make_call="$(grep '^make ' "${CALLS}")"

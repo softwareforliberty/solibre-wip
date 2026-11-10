@@ -21,6 +21,15 @@ readonly IMAGE_AMD64="myfoss-os-dev-amd64"
 readonly OBJ_VOLUME="myfoss-os-build-obj"
 readonly VENV="/opt/solibre-python/bin"
 readonly BASE_BRANCH="master"
+
+# The Linux capabilities the read-only containers keep, as docker flags: the
+# sys tests run as root, and their R25 test changes owners and drops to an
+# unprivileged user. A real run of the C mutation tests failed without any of
+# these five.
+readonly KEPT_CAPS=(
+  --cap-add CHOWN --cap-add SETUID --cap-add SETGID
+  --cap-add DAC_OVERRIDE --cap-add FOWNER
+)
 readonly MUTATION_MIN=80
 
 # The compiler Mull's plugin needs, for the C test programs.
@@ -123,20 +132,25 @@ dev() {
 }
 
 # Runs a command in the build image, offline, with the repository at /os.
-# Leading flags: --read-only mounts the repository read-only, and --obj-volume
+# Leading flags: --read-only mounts the repository read-only and drops every
+# Linux capability the mutated code does not need, and --obj-volume
 # adds the volume of intermediate build files at /os/build/obj, the only place
 # such a container may write in the repository's tree.
 dev_offline() {
-  local mount="" volume=()
+  local mount="" volume=() limits=()
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
-      --read-only) mount=":ro" ;;
+      --read-only)
+        mount=":ro"
+        limits=(--cap-drop ALL ${KEPT_CAPS[@]+"${KEPT_CAPS[@]}"} --security-opt no-new-privileges)
+        ;;
       --obj-volume) volume=(-v "${OBJ_VOLUME}:/os/build/obj") ;;
       *) return 2 ;;
     esac
     shift
   done
   docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
+    ${limits[@]+"${limits[@]}"} \
     -v "${PWD}:/os${mount}" ${volume[@]+"${volume[@]}"} -w /os "${IMAGE}" "$@"
 }
 

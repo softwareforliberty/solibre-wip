@@ -211,7 +211,11 @@ empty, so the lines printed show that the earlier steps ran.
   folder in the container, fresh for each run; the check leaves no file in
   the repository. The programs' objects are not temporary: they build into
   `build/obj/tests/mull` in the `myfoss-os-build-obj` volume, so later runs
-  reuse them (R32).
+  reuse them (R32). The containers that run the programs and the listing
+  are read-only, `--network none`, with `--cap-drop ALL` and
+  `--security-opt no-new-privileges`, adding back only `CHOWN`, `SETUID`,
+  `SETGID`, `DAC_OVERRIDE` and `FOWNER`, which the sys tests' root path
+  needs (a real run failed without each); `audit.bats` shows the flags.
 - **R27:** After this task `c mutation tests` passes: the rebuild adds
   cases to the C test programs (and to the fakes, where a case needs a
   result they can't script yet) until each R17 program scores at least
@@ -496,3 +500,5 @@ None.
 | 2026-11-09 | Assumptions | The ground (d) list names `listing.c:20:45`, already excluded. | rebuild-3: spec-reviewer 2. |
 | 2026-11-10 | Scope, R30, R31 | The test programs build per object into a persistent `TEST_OBJ`; `_prune-tests` zeroes coverage counters and drops stale programs. | User request: cache the test builds so unmodified code never recompiles. |
 | 2026-11-10 | R20, R32 | Mull's programs build into a persistent folder keyed on the Mull config and the source's diff; only the report and scratch files are temporary. | User request: cache the Mull builds between audits. |
+| 2026-11-10 | R20 | The audit's read-only containers drop all capabilities and gain no privileges; five are added back for the sys tests. | User request: deferred review finding security-reviewer 2. |
+| 2026-11-10 | Scope | The gate runs the secrets scan and the bats files beside its other checks and leaves the ignored `build/` out of the secrets scan (`.gitleaks.toml`). | User request: shorten the gate (126 s to 27 s). |

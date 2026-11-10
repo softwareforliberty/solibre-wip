@@ -224,8 +224,9 @@ Alternatives considered, each an unattended decision:
   `dev_offline [--read-only] <command>...` runs a command in the build
   image with the gate's `dev` options (`--network none`,
   `PYTHONDONTWRITEBYTECODE=1`, the repository at `/os`), mounting it
-  `:ro` with `--read-only`; it is the only copy of those options in the
-  audit. `check` empties `RESULTS`, a host `mktemp` file the audit
+  `:ro` with `--read-only`, which also adds `--cap-drop ALL`, the
+  `KEPT_CAPS` capabilities and `--security-opt no-new-privileges`; it is
+  the only copy of those options in the audit. `check` empties `RESULTS`, a host `mktemp` file the audit
   removes on exit, before each check; a check appends its result lines
   to it, and `check` prints them, indented two spaces, after `ok:`, or
   after the failure output when the check fails. `passed` goes, and
