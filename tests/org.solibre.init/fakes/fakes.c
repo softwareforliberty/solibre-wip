@@ -10,8 +10,10 @@
 #include "../../../src/org.solibre.init/sys/blockdev.h"
 #include "../../../src/org.solibre.init/sys/console.h"
 #include "../../../src/org.solibre.init/sys/efi.h"
+#include "../../../src/org.solibre.init/sys/events.h"
 #include "../../../src/org.solibre.init/sys/files.h"
 #include "../../../src/org.solibre.init/sys/pid1.h"
+#include "../../../src/org.solibre.init/sys/process.h"
 #include "../../../src/org.solibre.init/sys/rootfs.h"
 #include "fakes.h"
 
@@ -22,6 +24,7 @@ struct fake fake;
 void fake_reset(void)
 {
 	memset(&fake, 0, sizeof(fake));
+	fake.next_pid = FAKE_FIRST_PID;
 }
 
 bool fake_boot_fails(void (*fn)(void *), void *arg)
@@ -91,6 +94,11 @@ static void record(const char *fmt, ...)
 	va_end(again);
 }
 
+int console_device(char *out, size_t size, const char *name)
+{
+	return path_join(out, size, SOLIBRE_PATH_VIRTUAL_DEVICES, name);
+}
+
 void console_open_active(struct console *con)
 {
 	(void)con;
@@ -130,6 +138,18 @@ void pid1_finish(const struct pid1 *p)
 {
 	(void)p;
 	fake.finished++;
+	longjmp(fake.failed, 1);
+}
+
+int pid1_power(int command)
+{
+	record("power %#x", (unsigned int)command);
+	return fake.power_err;
+}
+
+void pid1_idle(void)
+{
+	record("idle");
 	longjmp(fake.failed, 1);
 }
 
@@ -289,4 +309,91 @@ int blockdev_scan(struct part *v, size_t cap, size_t *n, char *failed,
 	}
 	*n = count;
 	return 0;
+}
+
+/* Appends the words of a NULL-ended vector, space-separated, to text. */
+static void join_vector(char *text, size_t size, char *const *vector)
+{
+	for (size_t i = 0; vector[i]; i++) {
+		size_t used = strlen(text);
+
+		snprintf(text + used, size - used, "%s%s", i ? " " : "",
+			 vector[i]);
+	}
+}
+
+int process_spawn(const struct process_start *start, pid_t *pid)
+{
+	char line[1536] = "";
+	int err = fake.spawn_err[fake.spawns++ % FAKE_SCRIPT];
+
+	snprintf(line, sizeof(line), "%s %s ", start->tty, start->program);
+	join_vector(line, sizeof(line), start->argv);
+	strncat(line, " | ", sizeof(line) - strlen(line) - 1);
+	join_vector(line, sizeof(line), start->envp);
+	record("spawn %s %s %#o", line, start->dir, (unsigned int)start->umask);
+	if (err)
+		return err;
+	*pid = fake.next_pid++;
+	return 0;
+}
+
+int process_reap(pid_t *pid)
+{
+	if (fake.reaped_pos < fake.reaped_len) {
+		*pid = fake.reaped[fake.reaped_pos++];
+		record("reap %d", (int)*pid);
+		return 1;
+	}
+	return fake.reap_echild ? -ECHILD : 0;
+}
+
+int events_setup(const int *signals, size_t n)
+{
+	char line[128] = "events-setup";
+
+	for (size_t i = 0; i < n; i++) {
+		size_t used = strlen(line);
+
+		snprintf(line + used, sizeof(line) - used, " %d", signals[i]);
+	}
+	record("%s", line);
+	return fake.events_err;
+}
+
+/* Returns the next scripted event if it falls within the timeout. */
+static bool scripted_event(long long timeout_ms, struct event *ev)
+{
+	const struct fake_event *next = &fake.script[fake.script_pos];
+
+	if (fake.script_pos >= fake.script_len)
+		return false;
+	if (timeout_ms >= 0 && fake.now_ms + timeout_ms < next->at_ms)
+		return false;
+	if (next->at_ms > fake.now_ms)
+		fake.now_ms = next->at_ms;
+	ev->kind = next->kind;
+	ev->signal = next->signal;
+	fake.script_pos++;
+	return true;
+}
+
+int events_wait(long long timeout_ms, struct event *ev)
+{
+	record("wait %lld", timeout_ms);
+	ev->signal = 0;
+	if (scripted_event(timeout_ms, ev))
+		return 0;
+	if (timeout_ms < 0) {
+		record("idle");
+		longjmp(fake.failed, 1);
+	}
+	fake.now_ms += timeout_ms;
+	ev->kind = EVENT_TIMEOUT;
+	return 0;
+}
+
+long long events_now_ms(void)
+{
+	return fake.now_ms;
 }

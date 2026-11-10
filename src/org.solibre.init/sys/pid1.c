@@ -5,14 +5,24 @@
 
 #include "pid1.h"
 
-void pid1_finish(const struct pid1 *p)
+void pid1_idle(void)
 {
-	if (p->poweroff) {
-		sync();
-		reboot(RB_POWER_OFF);
-	}
 	for (;;)
 		pause();
+}
+
+int pid1_power(int command)
+{
+	sync();
+	reboot(command);
+	return -errno;
+}
+
+void pid1_finish(const struct pid1 *p)
+{
+	if (p->poweroff)
+		pid1_power(RB_POWER_OFF);
+	pid1_idle();
 }
 
 void pid1_fail(const struct pid1 *p, const char *fmt, ...)

@@ -12,9 +12,19 @@
 
 #include "../../../src/org.solibre.init/core/partitions.h"
 #include "../../../src/org.solibre.init/sys/efi.h"
+#include "../../../src/org.solibre.init/sys/events.h"
 
 #define FAKE_FILES 8
 #define FAKE_NAMES 40
+#define FAKE_SCRIPT 16 // events, spawn results and reaped pids a test scripts
+#define FAKE_FIRST_PID 100
+
+/* One event events_wait() returns, at a time on the fake clock. */
+struct fake_event {
+	long long at_ms;
+	enum event_kind kind;
+	int signal;
+};
 
 struct fake_file {
 	const char *path;
@@ -48,6 +58,21 @@ struct fake {
 	int exec_err; // what pid1_exec returns: it only returns on failure
 	const char *fail_mount_at; // target whose mount fails with mount_err
 	int mount_err;		   // a negative errno
+
+	long long now_ms; // the fake clock; events_wait() advances it
+	struct fake_event script[FAKE_SCRIPT]; // what events_wait() returns
+	size_t script_len;
+	size_t script_pos;
+	int spawn_err
+		[FAKE_SCRIPT]; // per process_spawn call: 0 or a negative errno
+	size_t spawns;	       // how many times process_spawn ran
+	int next_pid;	       // the pid the next successful spawn gets
+	int reaped[FAKE_SCRIPT]; // what process_reap() returns, in order
+	size_t reaped_len;
+	size_t reaped_pos;
+	bool reap_echild; // process_reap() gives -ECHILD once reaped is spent
+	int events_err;	  // what events_setup returns, negative or 0
+	int power_err;	  // what pid1_power returns, negative or 0
 
 	size_t scans;	       // how many times blockdev_scan ran
 	int finished;	       // how many times pid1_finish ran

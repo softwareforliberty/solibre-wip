@@ -31,15 +31,35 @@ void pid1_fail(const struct pid1 *p, const char *fmt, ...)
 	__attribute__((format(printf, 2, 3), noreturn));
 
 /**
- * pid1_finish() - Power off, or idle forever.
+ * pid1_finish() - Power off when asked to, or idle forever.
  * @p: The process state.
  *
- * Syncs and powers the machine off when @p->poweroff is set, and otherwise
- * idles. As PID 1, init never exits.
+ * Powers the machine off when @p->poweroff is set, and otherwise idles. As
+ * PID 1, init never exits. Only a boot failure or the power-off command line
+ * (console-shell R26) calls it; after the console shells start, init's
+ * supervisor owns the rest.
  *
  * Context: Never returns.
  */
 void pid1_finish(const struct pid1 *p) __attribute__((noreturn));
+
+/**
+ * pid1_power() - Sync, then stop the machine.
+ * @command: A reboot(2) command: RB_POWER_OFF, RB_AUTOBOOT or
+ * RB_HALT_SYSTEM.
+ *
+ * The only caller of sync and reboot.
+ *
+ * Return: Only when reboot(2) fails, the negative errno.
+ */
+int pid1_power(int command);
+
+/**
+ * pid1_idle() - Idle forever, reaping nothing.
+ *
+ * Context: Never returns.
+ */
+void pid1_idle(void) __attribute__((noreturn));
 
 /**
  * pid1_uname() - Name the running kernel.
