@@ -360,3 +360,51 @@ DOCKER
   [[ "${lines[1]}" == *"check 'vendor sources pristine' vendor_pristine" ]]
   [[ "${lines[2]}" == *"check 'smoke test'"* ]]
 }
+
+# Makes a `make` that prints MAKE_OUT and exits with MAKE_STATUS, and gives the
+# scratch repository the rule file the audit reads.
+fake_make() {
+  cat >"${work}/bin/make" <<'MAKE'
+#!/bin/sh
+echo "make $*" >>"${DOCKER_LOG}"
+printf '%s\n' "${MAKE_OUT:-}"
+exit "${MAKE_STATUS:-0}"
+MAKE
+  chmod +x "${work}/bin/make"
+  cp "${BATS_TEST_DIRNAME}/../../scripts/check-lines.sh" "${work}/repo/scripts/"
+}
+
+# Covers: console-shell R13
+@test "the no-change build passes when the second build runs no step" {
+  fake_make
+  MAKE_OUT="make: Nothing to be done for 'all'." audit_function no_change_build
+  [[ "${status}" -eq 0 ]]
+  run grep '^make ' "${DOCKER_LOG}"
+  [[ "${output}" == "make build" ]]
+}
+
+# Covers: console-shell R13
+@test "the no-change build fails when the second build runs a step of a component" {
+  fake_make
+  for step in "cp build/obj/bash/bash b.new" "mkfs.erofs --quiet a b" \
+    "x86_64-linux-gnu-gcc -c -o a.o a.c"; do
+    MAKE_OUT="${step}" audit_function no_change_build
+    [[ "${status}" -eq 1 ]]
+    [[ "${output}" == *"${step}"* ]]
+  done
+}
+
+# Covers: console-shell R13
+@test "the no-change build fails when the second build fails" {
+  fake_make
+  MAKE_STATUS=2 audit_function no_change_build
+  [[ "${status}" -eq 2 ]]
+}
+
+# Covers: console-shell R13
+@test "the no-change build runs after the pristine check, before the smoke test" {
+  run grep -nE "^  check '(vendor sources pristine|no-change build|smoke test)'" scripts/audit
+  [[ "${lines[0]}" == *"check 'vendor sources pristine' vendor_pristine" ]]
+  [[ "${lines[1]}" == *"check 'no-change build' no_change_build" ]]
+  [[ "${lines[2]}" == *"check 'smoke test'"* ]]
+}
