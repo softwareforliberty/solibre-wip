@@ -4,6 +4,9 @@
 # at /os.
 
 uki=build/obj/boot/dev.efi
+# The UKI follows this stamp, whose rule holds the prerequisites and the
+# recipe (filesystem-hierarchy R38).
+stamp=build/obj/stamps/build-obj-boot-dev.efi
 
 setup() {
   work="$(mktemp -d)"
@@ -66,6 +69,7 @@ timeout 0' ]]
 @test "the UKI depends on the stub and the ukify arguments" {
   run make --dry-run --print-data-base _compile
 
-  grep -qE "^${uki}: .*/linuxx64\.efi\.stub" <<<"${output}"
-  grep -qE "^${uki}: .*/ukify-args" <<<"${output}"
+  grep -qE "^${uki}: ${stamp}" <<<"${output}"
+  grep -qE "^${stamp}: .*/linuxx64\.efi\.stub" <<<"${output}"
+  grep -qE "^${stamp}: .*/ukify-args" <<<"${output}"
 }
