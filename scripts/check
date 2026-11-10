@@ -52,6 +52,10 @@ check() {
   fi
 }
 
+# The names and process ids of the background checks, in the order started.
+background_names=()
+background_pids=()
+
 # Starts one check in the background, like check, and leaves its outcome in
 # the background directory for finish_background to print. The slow checks
 # that don't depend on the others run this way, alongside the rest.
@@ -66,17 +70,24 @@ background() {
       touch "${BACKGROUND_DIR}/${name}.failed"
     fi >"${BACKGROUND_DIR}/${name}.out"
   ) &
+  background_names+=("${name}")
+  background_pids+=("$!")
 }
 
-# Waits for the background checks and prints their outcomes, noting the
-# failed ones.
+# Waits for each background check and prints its outcome. A check fails when
+# it said so, or when its process ended with a non-zero status, as when it was
+# killed before it could say anything.
 finish_background() {
-  local file name
-  wait
-  for file in "${BACKGROUND_DIR}"/*.out; do
-    cat -- "${file}"
-    name="$(basename -- "${file}" .out)"
-    if [[ -e "${BACKGROUND_DIR}/${name}.failed" ]]; then
+  local i name status out="${BACKGROUND_DIR}"
+  for i in "${!background_pids[@]}"; do
+    name="${background_names[i]}"
+    status=0
+    wait "${background_pids[i]}" || status=$?
+    cat -- "${out}/${name}.out" 2>/dev/null || true
+    if [[ -e "${out}/${name}.failed" ]]; then
+      failed+=("${name}")
+    elif ((status != 0)); then
+      printf '==> %s failed: it ended with status %d\n' "${name}" "${status}"
       failed+=("${name}")
     fi
   done
@@ -249,4 +260,7 @@ main() {
   fi
 }
 
-main "$@"
+# Runs only when executed, so the tests can source the functions.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
