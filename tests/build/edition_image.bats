@@ -167,3 +167,21 @@ expected_listing() {
   [[ "${output}" == *"UUID:"*"00000000-0000-0000-0000-000000000000"* ]]
   [[ "${output}" == *"created:"*"1970"* ]]
 }
+
+# Covers: console-shell R10, R22
+@test "bash carries the build options of the Unix paths table (R10, R22)" {
+  extract
+  local shell_path="/system/current/${bash}:/system/current/${toybox}"
+
+  # shellcheck disable=SC2016 # The shell expands it.
+  run env -i "${tree}/${musl}/libc.so" "${tree}/${bash}/bash" -c 'echo "$PATH"'
+
+  [[ "${output}" == "${shell_path}" ]]
+  # The strings the options compile in: the standard utilities' path (for
+  # `command -p`), the loadable builtins' folder and the termcap file.
+  run grep -a -c -F -e "${shell_path}" "${tree}/${bash}/bash"
+  [[ "${output}" -ge 1 ]]
+  run grep -a -c -F -e "/system/current/${bash}/termcap" \
+    "${tree}/${bash}/bash"
+  [[ "${output}" -ge 1 ]]
+}
