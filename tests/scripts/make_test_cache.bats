@@ -138,11 +138,20 @@ compiles() {
 # Covers: test-scaffolding R31
 @test "pruning refuses a folder that is not one directly under the tests folder" {
   for folder in build/obj build/obj/ build/obj/tests build/obj/tests/ \
-    build/obj/tests/.. build/obj/tests/gate/.. build/obj/tests/a/b \
+    build/obj/tests/. build/obj/tests/./ build/obj/tests/.. build/obj/tests/gate/.. build/obj/tests/a/b \
     build/obj/tests/../kernel; do
     run make -C "${work}" _prune-tests TEST_OBJ="${folder}"
     [[ "${status}" -ne 0 ]]
   done
+}
+
+# Covers: test-scaffolding R31
+@test "pruning's recipe lines stay short however many programs there are" {
+  run make -C "${work}" -n _prune-tests
+  [[ "${status}" -eq 0 ]]
+  longest="$(awk '{ if (length($0) > m) m = length($0) } END { print m }' \
+    <<<"${output}")"
+  [[ "${longest}" -lt 4000 ]]
 }
 
 @test "pruning with no test folder yet succeeds" {

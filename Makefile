@@ -239,8 +239,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(addprefix sys/test_,$(SYS_TESTS)) \
         $(addprefix steps/test_,$(STEP_TESTS))
     TEST_PROGRAMS ?= $(ALL_TEST_PROGRAMS)
-    # What else decides how the Mull plugin instruments a program (its config
-    # and the diff it mutates), set by the audit; empty for the gate.
+    # What else decides how the Mull plugin instruments a program (its config,
+    # its version), set by the audit; empty for the gate.
     TEST_CC_KEY ?=
     # What the compiler says about itself, so a new build of it recompiles
     # what the old one compiled even when its command stays the same.
@@ -290,12 +290,17 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # In a kept program's objects folder, only the objects it compiles now and
     # their notes (*.gcno) stay, so a source it dropped leaves nothing for
     # gcovr to read.
-    prune_objs = test ! -d $(TEST_OBJ)/$(1).objs || find $(TEST_OBJ)/$(1).objs \
+    # One recipe line for each program, so no line outgrows the kernel's limit
+    # on an argument however many programs there are (the blank line ends it).
+    define prune_objs
+    test ! -d $(TEST_OBJ)/$(1).objs || find $(TEST_OBJ)/$(1).objs \
         -type f $(foreach o,$(call test_objs,$(1)),! -path $(o) \
-        ! -path $(o:.o=.gcno)) -delete;
+        ! -path $(o:.o=.gcno)) -delete
+
+    endef
 
     # TEST_OBJ must be a folder directly under the tests folder, with no `..`.
-    PRUNE_GUARD = case "$(TEST_OBJ)" in *..*|*/) exit 1;; \
+    PRUNE_GUARD = case "$(TEST_OBJ)" in *..*|*/|*/.) exit 1;; \
         $(OBJ)/tests/*/*) exit 1;; $(OBJ)/tests/?*) ;; *) exit 1;; esac
 
     .PHONY: _prune-tests
