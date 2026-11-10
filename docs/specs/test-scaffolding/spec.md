@@ -34,11 +34,11 @@ Nothing a booting machine does changes.
   any extra flags), a `TEST_PROGRAMS` list, a target that builds the C
   test programs, all or one, without running them, and a target that
   prints each program with its R18 source. One rule builds each test
-  program for `_c-tests`, ignoring `TEST_CC`, with the same compiler,
-  flags and sources as today, in any order. With `TEST_CC` set,
-  the build-only target compiles each program's sources one file per
-  command into objects under `TESTDIR`, then links them, with the same
-  flags and source lists as that rule, as Mull needs (C guide).
+  program, for `_c-tests` with GCC and for the build-only target with
+  `TEST_CC`: one compile per source into an object under `TEST_OBJ`, a
+  folder that persists between runs (R30), then a link, with the same
+  flags and source lists for both, as Mull needs (C guide). A `_prune-tests`
+  target drops what a run must not reuse (R31).
   The audit builds each R17 program on its own through this target,
   never with its own compile lines, and gives it R18's source filter in
   a Mull config it writes to its temporary folder (R20), from the root
@@ -255,6 +255,25 @@ empty, so the lines printed show that the earlier steps ran.
   Acceptance: two consecutive runs of the check print the same result
   lines, each program's survivors included.
 
+### Cached test builds
+
+- **R30:** The C test programs are built into `TEST_OBJ`, a folder under
+  `build/obj` that persists between runs, which the gate's container gets
+  from the `myfoss-os-build-obj` volume. A run with nothing changed
+  compiles and links nothing. An edited source recompiles its own object
+  only. An edited header, a change to the init's compile flags, to
+  `TEST_CC`, to the test flags or to `TEST_CC_KEY` recompiles every
+  object of the programs it concerns. Acceptance:
+  `tests/scripts/make_test_cache.bats` shows each case.
+- **R31:** Before `_c-tests` runs its programs, `_prune-tests` deletes every
+  coverage counter file (`*.gcda`) under `TEST_OBJ` and everything there
+  that belongs to a program no longer in the tree, and refuses a
+  `TEST_OBJ` outside `build/obj`. The coverage figures of a run then
+  count that run alone: two gate runs on an unchanged tree print the same
+  gcovr totals, and the branch floor (80%) applies to the run's own
+  counters. The scratch directory the programs write under (`TESTDIR`) is
+  still a fresh one each run.
+
 ### Tools in the build image
 
 - **R21:** The build image provides `kcov` and `mull-runner`, with the
@@ -459,3 +478,4 @@ None.
 | 2026-11-09 | Assumptions | `listing.c` 33:14 and 42:15 are named as ground (a). | spec-6: spec-reviewer 2. |
 | 2026-11-09 | R28 | An equivalent mutant is defined against every input the code under test can receive, judged on the built init. | spec-6: spec-reviewer 3. |
 | 2026-11-09 | Assumptions | The ground (d) list names `listing.c:20:45`, already excluded. | rebuild-3: spec-reviewer 2. |
+| 2026-11-10 | Scope, R30, R31 | The test programs build per object into a persistent `TEST_OBJ`; `_prune-tests` zeroes coverage counters and drops stale programs. | User request: cache the test builds so unmodified code never recompiles. |

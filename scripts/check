@@ -18,6 +18,7 @@
 set -euo pipefail
 
 readonly IMAGE="myfoss-os-dev"
+readonly OBJ_VOLUME="myfoss-os-build-obj"
 readonly C_FLAGS=(-Wall -Wextra -Wvla -Werror -fanalyzer)
 readonly VENV="/opt/solibre-python/bin"
 
@@ -49,6 +50,14 @@ check() {
 dev() {
   docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
     -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
+}
+
+# Runs a command in the build image, like dev, with the volume that holds the
+# intermediate build files, so the init objects and the test programs compile
+# only when their sources or flags changed.
+dev_obj() {
+  docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
+    -v "${PWD}:/os" -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" "$@"
 }
 
 # Lists the project's own files matching the given pathspecs, tracked or
@@ -182,9 +191,9 @@ main() {
   check 'r12 recipe privileges' scripts/check-lines.sh r12 Makefile
   check 'secrets' dev gitleaks dir --redact --no-banner .
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
-  check 'step imports' dev sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'
+  check 'step imports' dev_obj sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
-  check 'tests' dev sh -c 'make _test TESTDIR="$(mktemp -d)"'
+  check 'tests' dev_obj sh -c 'make _test TESTDIR="$(mktemp -d)"'
   # bats fails when it finds no tests, so this runs from the first one on.
   if ((${#bats_files[@]} > 0)); then
     check 'shell tests' dev bats "${bats_files[@]}"

@@ -123,6 +123,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PATHGEN_SRC := $(wildcard tools/pathgen/*.py)
     # Where the tests keep their scratch files; the gate passes a fresh one.
     TESTDIR     ?= /tmp/solibre-test
+    # Where the test programs are built. It persists between runs, so only
+    # what changed recompiles; the gate and the audit's Mull builds each pass
+    # their own, as they differ in compiler.
+    TEST_OBJ    ?= $(OBJ)/tests/gate
     export COVERAGE_FILE := $(TESTDIR)/coverage
 
     # Build-wide constants. They reach the init's C as -D macros and the build
@@ -163,13 +167,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     INIT_TESTS     := tests/org.solibre.init
     CORE_TEST_SRCS := $(wildcard $(INIT_TESTS)/core/test_*.c)
     CORE_TESTS     := $(patsubst $(INIT_TESTS)/core/test_%.c,%,$(CORE_TEST_SRCS))
-    CORE_TEST_BINS := $(addprefix $(TESTDIR)/core/test_,$(CORE_TESTS))
     STEP_TESTS     := $(patsubst $(INIT_TESTS)/steps/test_%.c,%, \
         $(wildcard $(INIT_TESTS)/steps/test_*.c))
     SYS_TESTS      := $(patsubst $(INIT_TESTS)/sys/test_%.c,%, \
         $(wildcard $(INIT_TESTS)/sys/test_*.c))
-    SYS_TEST_BINS  := $(addprefix $(TESTDIR)/sys/test_,$(SYS_TESTS))
-    STEP_TEST_BINS := $(addprefix $(TESTDIR)/steps/test_,$(STEP_TESTS))
     INIT_HEADERS   := $(wildcard $(INIT_SRC_DIR)/*/*.h $(INIT_TESTS)/*.h $(INIT_TESTS)/*/*.h)
     TEST_CFLAGS    := -std=c99 -Wall -Wextra -Werror -g --coverage \
                       -fsanitize=address,undefined -fno-sanitize-recover=undefined
@@ -224,36 +225,32 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .SECONDEXPANSION:
 
-    # The core is portable C with no I/O, so its tests take no flags. An edge
-    # is tested only where it can run safely in a temporary directory.
-    $(CORE_TEST_BINS) $(SYS_TEST_BINS) $(STEP_TEST_BINS): $(TESTDIR)/%: $$(call test_sources,$$*) $$(call test_deps,$$*)
-	mkdir -p $(dir $@)
-	gcc $(TEST_CFLAGS) $(call test_cppflags,$*) -o $@ $(filter %.c,$^)
-
-    # Each test binary takes the directory it may write under. Then gcovr fails
-    # the run when branch coverage is under the floor in gcovr.cfg.
-    .PHONY: _c-tests
-    _c-tests: $(CORE_TEST_BINS) $(SYS_TEST_BINS) $(STEP_TEST_BINS)
-	for t in $^; do $$t $(TESTDIR) || exit 1; done
-	gcovr --object-directory $(TESTDIR) --root .
-
-    # The same programs built without running them, one compile per source, for
-    # Mull (TEST_CC is Clang with its plugin). TEST_PROGRAMS picks some.
+    # Every test program is built the same way, one compile per source into an
+    # object under TEST_OBJ, then linked, so a run recompiles only the objects
+    # whose source, header or flags changed. The gate builds them with GCC; the
+    # audit builds one at a time with Clang and Mull's plugin (TEST_CC), which
+    # needs one compile per source. TEST_PROGRAMS picks some. A program is
+    # named <kind>/test_<name>, so it also names its place under TEST_OBJ.
     TEST_CC ?= gcc
-    TEST_PROGRAMS ?= $(addprefix core/test_,$(CORE_TESTS)) \
+    ALL_TEST_PROGRAMS := $(addprefix core/test_,$(CORE_TESTS)) \
         $(addprefix sys/test_,$(SYS_TESTS)) \
         $(addprefix steps/test_,$(STEP_TESTS))
-    TEST_OBJ := $(TESTDIR)/programs
+    TEST_PROGRAMS ?= $(ALL_TEST_PROGRAMS)
+    # What else decides how the Mull plugin instruments a program (its config
+    # and the diff it mutates), set by the audit; empty for the gate.
+    TEST_CC_KEY ?=
 
-    # TEST_CC in a file, so that changing it recompiles every object.
-    TEST_CC_FILE := $(TEST_OBJ)/test-cc
-
-    # make writes the file while expanding the recipe, so its folder comes first.
-    $(TEST_OBJ):
+    # The compiler, its flags and the key in a file per program, so that
+    # changing any of them recompiles that program's objects, and one compiler
+    # never links another's objects. Make writes the file while expanding the
+    # recipe, so its folder comes first.
+    $(addprefix $(TEST_OBJ)/,core sys steps):
 	mkdir -p $@
 
-    $(TEST_CC_FILE): FORCE | $(TEST_OBJ)
-	$(file >$@.new,$(TEST_CC))
+    TEST_CC_FILES := $(addsuffix .cc,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
+
+    $(TEST_CC_FILES): $(TEST_OBJ)/%.cc: FORCE | $$(TEST_OBJ)/$$(call test_kind,$$*)
+	$(file >$@.new,$(TEST_CC) $(TEST_CFLAGS) $(TEST_CC_KEY))
 	$(INSTALL_NEW)
 
     # An object is named <program>.objs/<source without .c>.o.
@@ -261,15 +258,38 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     objs_source = $(word 2,$(subst .objs/, ,$(1))).c
     test_objs = $(patsubst %.c,$(TEST_OBJ)/$(1).objs/%.o,$(call test_sources,$(1)))
 
-    $(TEST_OBJ)/%.o: $$(call objs_source,$$*) $$(call test_deps,$$(call objs_program,$$*)) $(TEST_CC_FILE)
+    # The core is portable C with no I/O, so its tests take no flags. An edge
+    # is tested only where it can run safely in a temporary directory.
+    $(TEST_OBJ)/%.o: $$(call objs_source,$$*) $$(call test_deps,$$(call objs_program,$$*)) $(TEST_OBJ)/$$(call objs_program,$$*).cc
 	mkdir -p $(dir $@)
 	$(TEST_CC) $(TEST_CFLAGS) $(call test_cppflags,$(call objs_program,$*)) -c -o $@ $<
 
-    $(addprefix $(TEST_OBJ)/,$(TEST_PROGRAMS)): $(TEST_OBJ)/%: $$(call test_objs,$$*)
+    $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)): $(TEST_OBJ)/%: $$(call test_objs,$$*)
 	$(TEST_CC) $(TEST_CFLAGS) -o $@ $^
 
     .PHONY: _c-test-programs
     _c-test-programs: $(addprefix $(TEST_OBJ)/,$(TEST_PROGRAMS))
+
+    # Drops what the programs left behind: the coverage counters, which add up
+    # from run to run, and whatever belongs to a program that no longer exists.
+    # Only under the build folder, as it deletes.
+    PRUNE_KEEP := $(foreach p,$(ALL_TEST_PROGRAMS),! -path $(TEST_OBJ)/$(p) \
+        ! -path $(TEST_OBJ)/$(p).objs ! -path $(TEST_OBJ)/$(p).cc)
+
+    .PHONY: _prune-tests
+    _prune-tests:
+	case "$(TEST_OBJ)" in $(OBJ)/*) ;; *) exit 1;; esac
+	test ! -d $(TEST_OBJ) || find $(TEST_OBJ) -name '*.gcda' -delete
+	test ! -d $(TEST_OBJ) || find $(TEST_OBJ) -mindepth 2 -maxdepth 2 \
+		$(PRUNE_KEEP) -exec rm -rf {} +
+
+    # Each test program takes the directory it may write under. Then gcovr
+    # fails the run when branch coverage is under the floor in gcovr.cfg. The
+    # counters start from zero, so the figures are those of this run alone.
+    .PHONY: _c-tests
+    _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests
+	for t in $^; do $$t $(TESTDIR) || exit 1; done
+	gcovr --object-directory $(TEST_OBJ) --root .
 
     .PHONY: _print-test-programs
     _print-test-programs:
@@ -287,25 +307,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     _print-init-flags:
 	$(info $(INIT_CPPFLAGS))
 	@:
-
-    # The steps may call only steps/, sys/ and core functions and these libc
-    # ones. The names carry the underscores and _chk suffix the fortified
-    # builds give them.
-    STEP_LIBC_FNS := snprintf|strerror|strlen|strchr|strcmp|memcpy|memset
-    STEP_LIBC := ^_*($(STEP_LIBC_FNS))(_chk)?$$|^__stack_chk_fail$$
-    INIT_OBJS := $(patsubst $(INIT_SRC_DIR)/%.c,$(TESTDIR)/obj/%.o, \
-        $(wildcard $(INIT_SRC_DIR)/*/*.c))
-    STEP_OBJS := $(filter $(TESTDIR)/obj/steps/%,$(INIT_OBJS))
-    LIB_OBJS  := $(filter-out $(STEP_OBJS),$(INIT_OBJS))
-
-    $(TESTDIR)/obj/%.o: $(INIT_SRC_DIR)/%.c $(HEADER_DEPS)
-	mkdir -p $(dir $@)
-	$(INIT_CC) -c -o $@ $<
-
-    .PHONY: _step-imports
-    _step-imports: $(INIT_OBJS)
-	scripts/check-step-imports.sh $(CROSS_COMPILE)nm '$(STEP_LIBC)' \
-		$(STEP_OBJS) -- $(LIB_OBJS)
 
     # ── Kernel ────────────────────────────────────────────────────────────────
     # Upstream defconfig plus our fragment, merged from inside the output folder
@@ -358,6 +359,18 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(CC) -static -o $@ $^
 
     -include $(wildcard $(BUILD_INIT)/*.d $(BUILD_INIT)/*/*.d)
+
+    # The steps may call only steps/, sys/ and core functions and these libc
+    # ones, checked on the objects the build made. The names carry the
+    # underscores and _chk suffix the fortified builds give them.
+    STEP_LIBC_FNS := snprintf|strerror|strlen|strchr|strcmp|memcpy|memset
+    STEP_LIBC := ^_*($(STEP_LIBC_FNS))(_chk)?$$|^__stack_chk_fail$$
+    STEP_OBJS := $(filter $(BUILD_INIT)/steps/%,$(BUILD_OBJS))
+
+    .PHONY: _step-imports
+    _step-imports: $(BUILD_OBJS)
+	scripts/check-step-imports.sh $(CROSS_COMPILE)nm '$(STEP_LIBC)' \
+		$(STEP_OBJS) -- $(BUILD_LIB)
 
     # ── Initramfs ─────────────────────────────────────────────────────────────
     # gen_init_cpio writes the archive from a file list, so no root is needed.

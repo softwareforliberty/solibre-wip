@@ -169,33 +169,42 @@ Alternatives considered, each an unattended decision:
 
 ### Test-program build: the Makefile's tests section
 
-- **Job:** build the C test programs, all or some, without running them,
-  one compile per file, for Mull (Scope, R17).
+- **Job:** build the C test programs, all or some, one compile per file,
+  into a folder that persists between runs (Scope, R17, R30, R31).
 - **Interface:**
-  - `TEST_CC ?= gcc`: the compiler and any extra flags, used only here.
-  - `TEST_PROGRAMS ?=` every program, named `core/test_<m>`,
+  - `TEST_CC ?= gcc`: the compiler and any extra flags.
+  - `TEST_OBJ ?= $(OBJ)/tests/gate`: where the programs build, in the
+    `build/obj` volume. The audit passes `$(OBJ)/tests/mull`, so the two
+    compilers never share a folder.
+  - `ALL_TEST_PROGRAMS`, every program, named `core/test_<m>`,
     `sys/test_<e>` and `steps/test_<t>` from the existing `CORE_TESTS`,
-    `SYS_TESTS` and `STEP_TESTS`.
-  - `_c-test-programs` builds `$(TESTDIR)/programs/<program>` for each.
-    Each source compiles to
-    `$(TESTDIR)/programs/<program>.objs/<source without .c>.o` with
-    `$(TEST_CC) $(TEST_CFLAGS) $(call test_cppflags,<program>)`, the
+    `SYS_TESTS` and `STEP_TESTS`; `TEST_PROGRAMS ?=` that list, which the
+    audit narrows to one program.
+  - `_c-test-programs` builds `$(TEST_OBJ)/<program>` for each. Each
+    source compiles to `$(TEST_OBJ)/<program>.objs/<source without .c>.o`
+    with `$(TEST_CC) $(TEST_CFLAGS) $(call test_cppflags,<program>)`, the
     object rule finding its program from its stem. Every object depends
-    on its program's `test_deps` and on a `TEST_CC` file under
-    `$(TESTDIR)/programs`, rewritten only when `TEST_CC` changes, through
-    the `$(file …)` and `$(INSTALL_NEW)` pattern `INIT_FLAGS_FILE` uses,
-    so a reused folder never links objects from another compiler. The
-    program links with `$(TEST_CC) $(TEST_CFLAGS)`.
+    on its program's `test_deps` and on `$(TEST_OBJ)/<program>.cc`, a
+    FORCE file holding `TEST_CC`, `TEST_CFLAGS` and `TEST_CC_KEY`, written
+    through the `$(file …)` and `$(INSTALL_NEW)` pattern `INIT_FLAGS_FILE`
+    uses, so it changes (and the program's objects recompile) only when
+    one of them does and a reused folder never links another compiler's
+    objects. `TEST_CC_KEY` is empty for the gate.
+    The program links with `$(TEST_CC) $(TEST_CFLAGS)`.
+  - `_prune-tests` deletes `*.gcda` under `TEST_OBJ`, and every
+    `<kind>/<name>` entry there that is no program's binary, `.objs`
+    folder or `.cc` file; it exits non-zero when `TEST_OBJ` is outside
+    `$(OBJ)`. `_c-tests` has it as an order-only prerequisite, builds
+    `ALL_TEST_PROGRAMS`, runs each, then `gcovr --object-directory
+    $(TEST_OBJ)`. The `.gcno` files stay beside their objects.
   - Four functions of a program name, the only copies of these facts:
     `test_sources`, its `.c` list, built from `CORE_SRCS`, the fakes and
     steps wildcards, and a new `BLOCKDEV_TEST_SRCS` (`sys/files.c`);
     `test_cppflags`, `$(INIT_CPPFLAGS)`, or nothing for `core/`;
     `test_deps`, the core's headers for `core/`, else `HEADER_DEPS`; and
     `test_subject`, its R18 source, or nothing.
-  - One static pattern rule over `_c-tests`' program binaries replaces
-    the four recipes, with `.SECONDEXPANSION` for `test_sources` and
-    `test_deps`, and runs `gcc` whatever `TEST_CC` is; `_c-tests` keeps
-    its command.
+  - One static pattern rule over the program binaries replaces the four
+    recipes, with `.SECONDEXPANSION` for `test_sources` and `test_deps`.
   - `_print-test-programs` prints one line per default `TEST_PROGRAMS`
     entry, `<program> <source>`, the source from `test_subject` or `-`
     when there is none, as `_print-init-flags` prints its flags.
@@ -627,3 +636,4 @@ folder; programs, and each program's mutants, run one at a time.
 | 2026-11-09 | Testing | By hand: a compile error and a failing unmutated program each fail `c mutation tests`. | spec-6: spec-reviewer 1 (spec R17). |
 | 2026-11-09 | Audit, Score script, Coverage summary (new), Audit test (new), Earlier designs | The audit's `main` guard returns so `audit.bats` can call its functions with a fake `docker`; the coverage summary moves to `scripts/coverage_summary.py`; `mull_score.py` takes `score` or `check-list`, and `MULL_PROGRAM` names its arguments and escapes the source itself. The earlier designs' text now matches the Makefile and the row prescribed here. | rebuild-1: spec-reviewer 1, 2, 3 and 4, architecture-reviewer 1 to 4, idioms-reviewer 2, cleanliness-reviewer 1 to 3. |
 | 2026-11-09 | Audit test, Traceability, Mutant-killing cases | `audit.bats` runs its wrapper from a script file so `shell coverage` passes under kcov (`bash -c` failed on `BASH_SOURCE` with `set -u`); it also checks the containers' network and read-only mount, the arguments, and the `test_subject` mapping; the Score test text says `check-list`; the sort's equal-names case goes and `listing.c:20:45` is listed on ground (d), the names being unique. | rebuild-2: spec-reviewer 1 to 4, test-reviewer 1 to 3. |
+| 2026-11-10 | Test-program build | The programs build into a persistent `TEST_OBJ` with a flags file per program; `_prune-tests` zeroes coverage counters; `_step-imports` checks the build's own objects. | User request: cache the test builds (spec R30, R31). |

@@ -1,0 +1,103 @@
+# Covers: test-scaffolding R30, R31
+
+# The C test programs are built into a folder that persists between runs. Each
+# case copies what the Makefile reads into a scratch tree, so editing a source
+# there never touches the repository.
+
+setup() {
+  work="$(mktemp -d)"
+  mkdir -p "${work}/scripts"
+  cp scripts/install-if-changed.sh "${work}/scripts/"
+  cp -R Makefile tools config src tests "${work}/"
+  tests="${work}/build/obj/tests/gate"
+  program=core/test_path
+  build=(make -C "${work}" _c-test-programs TESTDIR="${work}/t"
+    TEST_PROGRAMS="${program}")
+}
+
+teardown() {
+  rm -rf "${work}"
+}
+
+# Counts the compile commands in the output of the last run.
+compiles() {
+  grep -c ' -c -o ' <<<"${output}" || true
+}
+
+@test "a second build with nothing changed compiles and links nothing" {
+  "${build[@]}"
+
+  run "${build[@]}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(compiles)" -eq 0 ]]
+  [[ "${output}" != *"-fsanitize"* ]]
+}
+
+@test "an edited source recompiles only its own object and relinks" {
+  "${build[@]}"
+  touch "${work}/src/org.solibre.init/core/words.c"
+
+  run "${build[@]}"
+
+  [[ "$(compiles)" -eq 1 ]]
+  [[ "${output}" == *"-c -o ${tests#"${work}/"}/${program}.objs/src/org.solibre.init/core/words.o"* ]]
+  [[ "${output}" == *"-o build/obj/tests/gate/${program} "* ]]
+}
+
+@test "an edited header recompiles every object of the program" {
+  "${build[@]}"
+  objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"
+
+  run "${build[@]}" -W src/org.solibre.init/core/words.h
+
+  [[ "$(compiles)" -eq "${objects}" ]]
+}
+
+@test "a changed compiler or flag recompiles every object of the program" {
+  "${build[@]}"
+  objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"
+
+  run "${build[@]}" TEST_CC="gcc -DCHANGED"
+
+  [[ "$(compiles)" -eq "${objects}" ]]
+}
+
+@test "a changed Mull key recompiles every object of the program" {
+  "${build[@]}"
+  objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"
+
+  run "${build[@]}" TEST_CC_KEY=other
+
+  [[ "$(compiles)" -eq "${objects}" ]]
+}
+
+@test "pruning zeroes the coverage counters and drops what no program owns" {
+  mkdir -p "${tests}/core/${program##*/}.objs/x" "${tests}/core/test_gone.objs"
+  touch "${tests}/${program}" "${tests}/${program}.cc" \
+    "${tests}/${program}.objs/x/path.o" "${tests}/${program}.objs/x/path.gcno" \
+    "${tests}/${program}.objs/x/path.gcda" "${tests}/core/test_gone" \
+    "${tests}/core/test_gone.objs/gone.o"
+
+  run make -C "${work}" _prune-tests
+
+  [[ "${status}" -eq 0 ]]
+  [[ -e "${tests}/${program}.objs/x/path.o" ]]
+  [[ -e "${tests}/${program}.objs/x/path.gcno" ]]
+  [[ -e "${tests}/${program}.cc" ]]
+  [[ ! -e "${tests}/${program}.objs/x/path.gcda" ]]
+  [[ ! -e "${tests}/core/test_gone" ]]
+  [[ ! -e "${tests}/core/test_gone.objs" ]]
+}
+
+@test "pruning refuses a folder outside the build folder" {
+  run make -C "${work}" _prune-tests TEST_OBJ=/tmp/not-ours
+
+  [[ "${status}" -ne 0 ]]
+}
+
+@test "pruning with no test folder yet succeeds" {
+  run make -C "${work}" _prune-tests
+
+  [[ "${status}" -eq 0 ]]
+}
