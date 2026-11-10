@@ -72,14 +72,14 @@ write() {
 @test "a call with no rule prints the usage line and exits 2" {
   run scripts/check-lines.sh
   [[ "${status}" -eq 2 ]]
-  [[ "${output}" == 'usage: check-lines.sh r9|r12|class-block [<file>...]' ]]
+  [[ "${output}" == 'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps [<file>...]' ]]
 }
 
 # Covers: test-scaffolding R12
 @test "an unknown rule prints the usage line and exits 2" {
   run scripts/check-lines.sh r99 "${work}/f"
   [[ "${status}" -eq 2 ]]
-  [[ "${output}" == 'usage: check-lines.sh r9|r12|class-block [<file>...]' ]]
+  [[ "${output}" == 'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps [<file>...]' ]]
 }
 
 # Covers: test-scaffolding R12
@@ -282,4 +282,101 @@ check_line() {
 @test "r12 does not match tab then a make variable named MOUNT" {
   check_line r12 "${tab}\$(MOUNT)"
   [[ "${status}" -eq 0 ]]
+}
+
+# Covers: console-shell R5
+# shellcheck disable=SC2016 # the lines hold a literal ${...}
+@test "fetch finds a download, check, extraction or signature call" {
+  check_line fetch 'curl -fL -o x "${URL}"'
+  [[ "${status}" -eq 1 ]]
+  check_line fetch 'cd x && tar -xf y'
+  [[ "${status}" -eq 1 ]]
+  check_line fetch 'gpg --verify y'
+  [[ "${status}" -eq 1 ]]
+  check_line fetch 'gpgv y'
+  [[ "${status}" -eq 1 ]]
+  check_line fetch 'sha256sum -c y'
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: console-shell R5
+# shellcheck disable=SC2016 # the lines hold a literal ${...}
+@test "fetch passes a pin handed to the helper" {
+  check_line fetch 'URL="https://x/y-${V}.tar.gz"'
+  [[ "${status}" -eq 0 ]]
+  check_line fetch 'exec sh ../../../scripts/fetch-release.sh a b c d e'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: console-shell R28
+@test "pid1-only finds a call of kill or reboot, spaced or not" {
+  check_line pid1-only "${tab}kill(-1, sig);"
+  [[ "${status}" -eq 1 ]]
+  check_line pid1-only "${tab}reboot (cmd);"
+  [[ "${status}" -eq 1 ]]
+  check_line pid1-only 'if (x) return kill(pid, 0);'
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: console-shell R28
+@test "pid1-only passes a name that only contains kill or reboot" {
+  check_line pid1-only 'int x = skill_level;'
+  [[ "${status}" -eq 0 ]]
+  check_line pid1-only 'pid1_reboot_requested = 1;'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: console-shell R13
+@test "build-steps finds the old expensive steps" {
+  local step
+  for step in 'gen_init_cpio -t 0 x' 'ukify build x' 'sha256sum x' \
+    'scripts/mkdisk.sh x' 'mkfs.erofs x' 'gcc -c -o x.o x.c'; do
+    check_line build-steps "${step}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: console-shell R13
+@test "build-steps finds the work folders of the shell components" {
+  local dir
+  for dir in musl bash toybox kernel-headers; do
+    check_line build-steps "rm -rf build/obj/${dir}/lib"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: console-shell R13
+@test "build-steps passes the applet list and a no-change build's lines" {
+  check_line build-steps 'cp x build/obj/toybox-applets'
+  [[ "${status}" -eq 0 ]]
+  check_line build-steps 'make: Nothing to be done for `build'"'"'.'
+  [[ "${status}" -eq 0 ]]
+}
+
+# The make fragments set variables only (R9): no rule line and no recipe line.
+# A rule line starts in column 0 and has a colon that is not part of an
+# assignment; a recipe line starts with a tab.
+fragment_rules() {
+  grep -nE "^[^[:space:]#][^=#]*(:([^=:]|\$)|::[^=])|^${tab}" "$@" || true
+}
+
+@test "a fragment case finds a rule line and a recipe line" {
+  write rule 'x: y\n'
+  write recipe "${tab}echo hi\n"
+  run fragment_rules "${work}/rule" "${work}/recipe"
+  [[ "$(grep -c . <<<"${output}")" -eq 2 ]]
+}
+
+@test "a fragment case passes assignments, comments and continuations" {
+  write ok 'A := b:c\nB = d \\\n    e\n# f: g\nC ::= h\n'
+  run fragment_rules "${work}/ok"
+  [[ -z "${output}" ]]
+}
+
+# Covers: console-shell R9
+@test "no make fragment under src has a rule or a recipe line" {
+  local fragments=(src/*/build.mk)
+  [[ ! -e "${fragments[0]}" ]] && skip "no fragment yet"
+  run fragment_rules "${fragments[@]}"
+  [[ -z "${output}" ]]
 }

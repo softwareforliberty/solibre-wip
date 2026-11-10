@@ -363,8 +363,8 @@ Alternatives considered, each an unattended decision:
     or `reboot`).
   - `scripts/check`: `src/org.gnu.bash/profile` joins the shell files;
     `src/*/build.mk` joins R9's files; a `fetch` check over
-    `vendor/*/*/get.sh` and a `pid1-only` check over `sys/process.c` and
-    `sys/events.c`; the `# No guide` lines add `*.asc`,
+    `vendor/*/*/get.sh` and a `pid1-only` check over `sys/process.c`,
+    `sys/events.c` and `sys/console.c`; the `# No guide` lines add `*.asc`,
     `src/net.landley.toybox/config` and `src/org.gnu.bash/termcap`, as the
     audit's do.
   - `scripts/audit`: `vendor_volumes` prints the read-only mounts;
@@ -372,7 +372,7 @@ Alternatives considered, each an unattended decision:
     pristine'` runs `vendortree check` over every source in the
     container with them, and `check 'no-change build'` runs `make build`
     and fails when `check-lines.sh build-steps` matches its output.
-  - `gcovr.cfg` adds `sys/process.c` and `sys/events.c`.
+  - `gcovr.cfg` adds `sys/process.c`, `sys/events.c` and `sys/console.c`.
   - `pyproject.toml` adds `tests/vendortree` to pytest's `testpaths`,
     `tests` to its `pythonpath` (for `import_rule`) and
     `--import-mode=importlib` to its `addopts`, so the two folders'
@@ -639,9 +639,9 @@ Each rule is checked in `scripts/check` unless it says otherwise.
   headers; the steps' `nm -u` allowlist, `STEP_LIBC_FNS`, doesn't grow;
   no string literal under `src/org.solibre.*/` begins with `/`; the
   `class/block`, R9 (now over `src/*/build.mk` too) and R12 rules.
-- `sys/process.c` and `sys/events.c` call neither `kill` nor `reboot`;
-  only `pid1.c` does, so the native tests can't signal or stop the host:
-  `check-lines.sh pid1-only` over the two files.
+- `sys/process.c`, `sys/events.c` and `sys/console.c` call neither `kill`
+  nor `reboot`; only `pid1.c` does, so the native tests can't signal or
+  stop the host: `check-lines.sh pid1-only` over the three files.
 - `vendortree.record` imports neither `vendortree.__main__` nor `os`,
   `sys`, `io` or `pathlib`: `tests/vendortree/test_imports.py`, using the
   shared `tests/import_rule.py` with the package name `vendortree`.
@@ -658,3 +658,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-10 | Gates and tests, Boundary rules | `sys/console.c` joins the `pid1-only` check and its rule and `gcovr.cfg`; `sys/test_console` links `sys/files.c`; the audit's Q3 bars are gcovr's and Mull's over the six new C test programs. | architecture-reviewer 2 (design-3), spec-reviewer 1 (spec-5) |

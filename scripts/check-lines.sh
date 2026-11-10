@@ -3,7 +3,8 @@
 # Check the lines of the given files against one rule, printing each match as
 # <file>:<line number>:<line>. The patterns live here and nowhere else.
 #
-# Usage: check-lines.sh r9|r12|class-block [<file>...]
+# Usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps
+#            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
 # or when a file can't be read, whatever else matches.
@@ -39,6 +40,18 @@ rule_regex() {
       ;;
     r12) r12_regex ;;
     class-block) printf 'class/block' ;;
+    # A get.sh holds a release's pins and hands them to the helper (R5).
+    fetch) printf '(^|[[:space:];&|(])(curl|gpg|gpgv|sha256sum|tar)[[:space:]]' ;;
+    # Only pid1.c may signal other processes or stop the machine, so the
+    # native tests of the other edges can't signal or stop the test host.
+    pid1-only) printf '(^|[^a-z_])(kill|reboot)[[:space:]]*\\(' ;;
+    # The recipe lines that build or install the shell components or the
+    # image: the expensive steps, a compile, and the components' work
+    # folders (the slash keeps build/obj/toybox-applets out).
+    build-steps)
+      printf 'gen_init_cpio -t|ukify build|sha256sum|mkdisk.sh|mkfs.erofs| -c -o '
+      printf '|build/obj/(musl|bash|toybox|kernel-headers)/'
+      ;;
     *) return 1 ;;
   esac
 }
@@ -46,7 +59,8 @@ rule_regex() {
 main() {
   local regex
   if (($# < 1)) || ! regex="$(rule_regex "$1")"; then
-    printf 'usage: %s r9|r12|class-block [<file>...]\n' "${0##*/}" >&2
+    printf 'usage: %s r9|r12|class-block|fetch|pid1-only|build-steps [<file>...]\n' \
+      "${0##*/}" >&2
     return 2
   fi
   shift

@@ -13,7 +13,8 @@
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/Python languages/SH tools/Docker
 # No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
-# No guide: *.bats *.kdl *.md *.txt
+# No guide: *.bats *.kdl *.md *.txt *.asc src/net.landley.toybox/config
+# No guide: src/org.gnu.bash/termcap
 
 set -euo pipefail
 
@@ -194,6 +195,7 @@ main() {
   local all_files dockerfiles shell_files c_files c_format_files yaml_files
   local bats_files
   local py_files toml_files core_files make_files block_files
+  local edge_files
   mapfile -t all_files < <(files)
   mapfile -t dockerfiles < <(files '*Dockerfile')
   mapfile -t shell_files < <(dev shfmt -f "${all_files[@]}")
@@ -204,7 +206,10 @@ main() {
   mapfile -t py_files < <(files '*.py')
   mapfile -t toml_files < <(files '*.toml')
   mapfile -t core_files < <(files 'src/org.solibre.*/core/*')
-  mapfile -t make_files < <(files Makefile scripts/mkdisk.sh)
+  mapfile -t make_files < <(files Makefile scripts/mkdisk.sh 'src/*/build.mk')
+  mapfile -t edge_files < <(files 'src/org.solibre.init/sys/process.c' \
+    'src/org.solibre.init/sys/events.c' \
+    'src/org.solibre.init/sys/console.c')
 
   check 'build image' docker build --quiet --tag "${IMAGE}" .
   background 'secrets' dev gitleaks dir --redact --no-banner .
@@ -248,6 +253,8 @@ main() {
   check 'class/block only in blockdev.c' \
     scripts/check-lines.sh class-block "${block_files[@]}"
   check 'r12 recipe privileges' scripts/check-lines.sh r12 Makefile
+  check 'only pid1.c signals or reboots' scripts/check-lines.sh pid1-only \
+    "${edge_files[@]}"
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'step imports' dev_obj sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
