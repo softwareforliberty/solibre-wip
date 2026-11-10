@@ -69,13 +69,13 @@ sys.exit(score < int(sys.argv[1]))
 # the checkout's id, in that order: builds the program with the Mull plugin
 # into the volume's folder for that checkout, where the objects stay for the
 # next audit, has Mull mutate that source only, and scores the report. The
-# plugin reads the config and the source's diff when it compiles, so the
-# objects are keyed on both, on the plugin's content and on the runner's
-# version (TEST_CC_KEY), and rebuilt when any changes. Mull runs in /os, as
-# its mull.yml's gitProjectRoot is relative; its report and the program's
-# scratch files go to a temporary folder, so each run's results are fresh, and
-# nothing is written to the repository. Make's and Mull's output go to stderr,
-# so stdout holds only the result lines.
+# plugin reads the config when it compiles, so the objects are keyed on it,
+# on the plugin's content and on the runner's version (TEST_CC_KEY), and
+# rebuilt when any changes. Mull mutates the whole source, so the key holds no
+# diff. Its report and the program's scratch files go to a temporary folder,
+# so each run's results are fresh, and nothing is written to the repository.
+# Make's and Mull's output go to stderr, so stdout holds only the result
+# lines.
 # shellcheck disable=SC2016 # The container's shell expands these.
 readonly MULL_PROGRAM='set -eu
   program="$1" source="$2" cc="$3" timeout="$4" minimum="$5" list="$6"
@@ -85,11 +85,8 @@ readonly MULL_PROGRAM='set -eu
   { cat mull.yml; printf "includePaths:\n  - %s\n" "${pattern}"; } \
     >"${work}/mull.yml"
   export MULL_CONFIG="${work}/mull.yml"
-  ref="$(sed -n "s/^gitDiffRef: *//p" mull.yml)"
   plugin="$(printf "%s" "${cc}" | sed -n "s/.*-fpass-plugin=\([^ ]*\).*/\1/p")"
-  key="$({ cat "${work}/mull.yml"; git diff "${ref}" -- "${source}"; \
-    git ls-files --others --exclude-standard -- "${source}"; \
-    mull-runner --version; test -z "${plugin}" || sha256sum "${plugin}"; } \
+  key="$({ cat "${work}/mull.yml"; mull-runner --version; test -z "${plugin}" || sha256sum "${plugin}"; } \
     | sha256sum | cut -d" " -f1)"
   obj="/os/build/obj/tests/mull-${scope}"
   make -C /os -s _c-test-programs TESTDIR="${work}" TEST_OBJ="${obj}" \

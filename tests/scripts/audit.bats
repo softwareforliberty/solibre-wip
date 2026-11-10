@@ -232,10 +232,10 @@ docker_lines() {
 
 # Runs the script that builds and mutates one program, with fakes for make,
 # git, mull-runner and the Python that scores, which log their arguments to
-# $CALLS. The fake git answers `diff` with $DIFF.
+# $CALLS. The fake git answers `diff` with $DIFF, which the key must ignore.
 mull_program() {
   mkdir -p "${work}/venv"
-  printf 'gitDiffRef: master\n' >"${work}/repo/mull.yml"
+  printf '%s\n' "${MULL_YML:-excludePaths: [tests]}" >"${work}/repo/mull.yml"
   for tool in make mull-runner git; do
     # shellcheck disable=SC2016 # The fake's shell expands these.
     printf '#!/bin/sh\necho "%s $*" >>"${CALLS}"\n[ "$1" != diff ] || echo "${DIFF:-}"\n[ "$1" != --version ] || echo "${RUNNER_VERSION:-}"\n' \
@@ -265,7 +265,8 @@ mull_program() {
   [[ "${runner}" != *"--report-dir /os/"* ]]
 }
 
-@test "the Mull key is the same for the same diff and changes with it" {
+# Covers: test-scaffolding R32
+@test "the Mull key is the same for the same config and ignores the diff" {
   DIFF=one mull_program core/test_a
   DIFF=one mull_program core/test_a
   DIFF=two mull_program core/test_a
@@ -274,7 +275,16 @@ mull_program() {
   [[ "${#keys[@]}" -eq 3 ]]
   [[ "${keys[0]}" =~ ^[0-9a-f]{64}$ ]]
   [[ "${keys[0]}" == "${keys[1]}" ]]
-  [[ "${keys[0]}" != "${keys[2]}" ]]
+  [[ "${keys[0]}" == "${keys[2]}" ]]
+}
+
+# Covers: test-scaffolding R32
+@test "the Mull key changes with the Mull config" {
+  mull_program core/test_a
+  MULL_YML=$'excludePaths:\n  - other' mull_program core/test_a
+  mapfile -t keys < <(grep '^make ' "${CALLS}" \
+    | sed 's/.*TEST_CC_KEY=\([0-9a-f]*\).*/\1/')
+  [[ "${keys[0]}" != "${keys[1]}" ]]
 }
 
 # Covers: test-scaffolding R32

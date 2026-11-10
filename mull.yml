@@ -1,8 +1,7 @@
 ---
-# Mull settings, read by its compiler plugin. Mutate only the lines changed
-# since the base branch. The audit adds the one source of each test program.
-gitDiffRef: master
-gitProjectRoot: .
+# Mull settings, read by its compiler plugin. Every line of the init is
+# mutated, not only those changed since the base branch. The audit adds the
+# one source of each test program.
 # Don't mutate the tests themselves.
 excludePaths:
   - tests

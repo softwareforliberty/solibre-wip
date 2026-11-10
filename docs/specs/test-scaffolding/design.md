@@ -213,8 +213,7 @@ Alternatives considered, each an unattended decision:
 
 ### Mull config: `mull.yml`
 
-- **Job:** the C guide's file with `gitDiffRef: master`,
-  `gitProjectRoot: .` and `excludePaths: [tests]`, and no `includePaths`,
+- **Job:** the C guide's file with `excludePaths: [tests]` and no diff scoping, and no `includePaths`,
   which each program's config adds (R18).
 
 ### Audit: `scripts/audit`
@@ -255,14 +254,13 @@ Alternatives considered, each an unattended decision:
     source then runs in its own
     `dev_offline --read-only` container through `MULL_PROGRAM`, an
     inline script like the gate's `INIT_FLAGS`, which:
-    makes a `mktemp -d` folder for the report and the program's scratch files, and runs from `/os`, because `mull.yml`'s `gitProjectRoot: .` is relative to the working folder (from `/tmp/...` Mull finds no repository and no mutants); writes `/os/mull.yml`
+    makes a `mktemp -d` folder for the report and the program's scratch files, and runs from `/os`; writes `/os/mull.yml`
     plus an `includePaths` entry matching only that source to a config
     in it, named in `MULL_CONFIG`; runs `make -C /os -s
     _c-test-programs` with `TESTDIR` that folder, `TEST_OBJ`
     `/os/build/obj/tests/mull-<id>` (the volume, mounted by `--obj-volume`),
-    `TEST_PROGRAMS` the program, `TEST_CC_KEY` the sha256 of the config
-    and `git diff <gitDiffRef>` of the source plus any untracked copy of
-    it, and `TEST_CC` from `MULL_CC`
+    `TEST_PROGRAMS` the program, `TEST_CC_KEY` the sha256 of the config,
+    `mull-runner --version` and the plugin's content, and `TEST_CC` from `MULL_CC`
     (`clang-18 -fpass-plugin=/usr/lib/mull-ir-frontend-18 -g
     -grecord-command-line`); runs `mull-runner --workers 1 --timeout
     "${MULL_TIMEOUT_MS}" --include-not-covered --mutation-score-threshold
@@ -532,7 +530,7 @@ folder; programs, and each program's mutants, run one at a time.
   and comparing the result lines after `ok:`; each R28 line's ground and
   reason against its
   source; what `mull-runner` writes for a program with no mutants (a
-  source with no changed lines), which the score script must read as
+  source with no mutation sites), which the score script must read as
   none; R17's Mull failures, each of which fails `c mutation tests`: a
   compile error added to a test program, and a `CHECK` made to fail in
   the unmutated program.
@@ -645,3 +643,4 @@ folder; programs, and each program's mutants, run one at a time.
 | 2026-11-10 | Test-program build | The programs build into a persistent `TEST_OBJ` with a flags file per program; `_prune-tests` zeroes coverage counters; `_step-imports` checks the build's own objects. | User request: cache the test builds (spec R30, R31). |
 | 2026-11-10 | Audit, Test-program build | `dev_offline` takes `--obj-volume`; `MULL_PROGRAM` builds into `build/obj/tests/mull` with a `TEST_CC_KEY` of the config and the source's diff, and keeps the report and scratch files in a temporary folder (spec R20, R32). | User request: cache the Mull builds between audits. |
 | 2026-11-10 | Test-program build, Audit | The gate's and the audit's `TEST_OBJ` carry the checkout's id (`scripts/checkout-id.sh`). | bug-reviewer 6 (build-cache-1). |
+| 2026-11-10 | Mull config, Audit | `mull.yml` has no `gitDiffRef`/`gitProjectRoot`; the program script no longer reads a diff, and `TEST_CC_KEY` omits it (spec R18, R32). | User decision: mutate all init code. |

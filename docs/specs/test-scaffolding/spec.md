@@ -15,7 +15,7 @@ finding 1):
 3. `tests/pathgen/test_cli.py` checks render-before-write without faking
    an error the real code can't raise.
 4. `scripts/audit` measures shell-script coverage with kcov and
-   mutation-tests the changed C with Mull, and the C tests gain the cases
+   mutation-tests the C with Mull, and the C tests gain the cases
    that bring each program to Mull's bar.
 5. The C `sys/` test programs remove their scratch trees.
 
@@ -63,10 +63,8 @@ Nothing a booting machine does changes.
   the consoles).
 - **Gate's bats files:** every `*.bats` file the gate runs: tracked or
   untracked and not ignored, outside `tests/build/`.
-- **Base branch:** `master`, the audit's `BASE_BRANCH`. "Changed lines"
-  are the lines `git diff master` reports as added or changed, as Mull
-  counts them with `gitDiffRef: master`; this includes changes made on
-  `master` since the branch began.
+- **Base branch:** `master`, the audit's `BASE_BRANCH`. The C mutation
+  check doesn't use it: it mutates every line of the R18 sources.
 - **Scratch tree:** the folder a `sys/` test program makes with
   `scratch_enter`, and everything in it.
 - **Old spec:** `docs/specs/filesystem-hierarchy/spec.md`.
@@ -193,8 +191,8 @@ empty, so the lines printed show that the earlier steps ran.
   listed, none is listed with an R18 source, or Mull can't build or run
   a program (a compile error, or the unmutated program failing), the
   check fails.
-- **R18:** Each program's mutants come only from the changed lines of its
-  own source: `src/org.solibre.init/core/<m>.c` for `core/test_<m>.c`,
+- **R18:** Each program's mutants come from every line of its own source,
+  not only those changed since the base branch: `src/org.solibre.init/core/<m>.c` for `core/test_<m>.c`,
   `sys/<e>.c` for `sys/test_<e>.c`, and `steps/<s>.c` for
   `steps/test_<t>.c`, where `<t>` is `<s>` with `-` as `_`. No file under
   `tests/` and no source without such a test program is mutated.
@@ -289,10 +287,10 @@ empty, so the lines printed show that the earlier steps ran.
   still a fresh one each run.
 
 - **R32:** Mull's objects are reused between audits only while they would
-  compile to the same thing. The Mull plugin reads the config and the diff
-  of the program's source when it compiles, so the audit passes `TEST_CC_KEY`,
-  a hash of the program's Mull config, `git diff <gitDiffRef>` of its source
-  and any untracked copy of it, `mull-runner --version` and the content of
+  compile to the same thing. The Mull plugin reads the config when it
+  compiles (and mutates the whole source, so no diff is involved), so the
+  audit passes `TEST_CC_KEY`, a hash of the program's Mull config,
+  `mull-runner --version` and the content of
   the plugin named by `-fpass-plugin=` in `TEST_CC`, and an object is rebuilt whenever the key,
   `TEST_CC`, the flags, its source or a header it depends on (R30)
   changes. Two audits on an unchanged tree reuse every object, and print the
@@ -408,8 +406,7 @@ fails; with no counted mutants it is `100.0`. `ok:`, `==>` and
   host with BSD `grep` and by bats in the container with GNU `grep`, and
   works with both. The POSIX sh scripts stay POSIX sh.
 - `mull.yml` at the repository root follows the C guide's, with
-  `gitDiffRef` set to the base branch; it's the base of each program's
-  config (Scope).
+  no diff scoping (R18); it's the base of each program's config (Scope).
 - Every new or changed file passes the gate's linters.
 - Never modify `vendor/*/*/src`.
 
@@ -462,12 +459,13 @@ fails; with no counted mutants it is `100.0`. `ok:`, `==>` and
 - Unattended decision: R27's bar is 80% per program; a survivor in a
   passing program is reported, not killed. Not chosen: 100%, or killing
   every listed survivor.
-- Unattended decision: changed lines are measured against `master`'s
-  tip, as `gitDiffRef: master` gives. While `master` lacks
-  `src/org.solibre.init/`, as it does until this branch chain merges,
-  every line of the R18 sources counts as changed: every program is
-  mutated in full and R19's bar applies to whole files. Not chosen: the
-  merge base, which a fixed `mull.yml` can't name.
+- User decision (2026-11-10): the audit's C mutation check covers all the
+  init code, not just the lines changed against `master`. With the init on
+  `master`, a diff-scoped Mull tests no mutants and passes trivially. So
+  `mull.yml` has no `gitDiffRef` or `gitProjectRoot`, and every R18 source
+  is mutated in full on every audit. Replaces the unattended decision that
+  changed lines are measured against `master`'s tip. Not chosen: the merge
+  base; mutating only the changed lines.
 - Unattended decision: the Makefile gains `TEST_CC` and a build-only
   target that, with `TEST_CC` set, compiles one file per command, so the
   audit builds Mull's programs from the same flags and source lists as
@@ -513,3 +511,4 @@ None.
 | 2026-11-10 | Scope | A background check of the gate also fails when its process ends non-zero without reporting. | bug-reviewer 4 (build-cache-1): a killed check passed the gate unnoticed. |
 | 2026-11-10 | R30, R32 | The cache key includes the compiler's `--version` output, and Mull's key the runner's version and the plugin's content. | bug-reviewer 2 (build-cache-1): a toolchain bump reused objects the old one built. |
 | 2026-11-10 | R30, R32 | The gate's and the audit's test folders carry an id of the checkout. | bug-reviewer 6 (build-cache-1): checkouts sharing the volume could link each other's objects. |
+| 2026-11-10 | Scope, R18, R32, Constraints | The C mutation check mutates every line of the R18 sources, with no diff against `master`; the Mull key drops the source's diff. | User decision: with the init on `master`, diff-scoped Mull tested no mutants. |
