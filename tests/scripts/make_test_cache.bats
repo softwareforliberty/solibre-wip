@@ -74,19 +74,20 @@ compiles() {
 }
 
 @test "pruning zeroes the coverage counters and drops what no program owns" {
-  mkdir -p "${tests}/core/${program##*/}.objs/x" "${tests}/core/test_gone.objs"
+  keep=src/org.solibre.init/core
+  mkdir -p "${tests}/${program}.objs/${keep}" "${tests}/core/test_gone.objs"
   touch "${tests}/${program}" "${tests}/${program}.cc" \
-    "${tests}/${program}.objs/x/path.o" "${tests}/${program}.objs/x/path.gcno" \
-    "${tests}/${program}.objs/x/path.gcda" "${tests}/core/test_gone" \
+    "${tests}/${program}.objs/${keep}/path.o" "${tests}/${program}.objs/${keep}/path.gcno" \
+    "${tests}/${program}.objs/${keep}/path.gcda" "${tests}/core/test_gone" \
     "${tests}/core/test_gone.objs/gone.o"
 
   run make -C "${work}" _prune-tests
 
   [[ "${status}" -eq 0 ]]
-  [[ -e "${tests}/${program}.objs/x/path.o" ]]
-  [[ -e "${tests}/${program}.objs/x/path.gcno" ]]
+  [[ -e "${tests}/${program}.objs/${keep}/path.o" ]]
+  [[ -e "${tests}/${program}.objs/${keep}/path.gcno" ]]
   [[ -e "${tests}/${program}.cc" ]]
-  [[ ! -e "${tests}/${program}.objs/x/path.gcda" ]]
+  [[ ! -e "${tests}/${program}.objs/${keep}/path.gcda" ]]
   [[ ! -e "${tests}/core/test_gone" ]]
   [[ ! -e "${tests}/core/test_gone.objs" ]]
 }
@@ -95,6 +96,34 @@ compiles() {
   run make -C "${work}" _prune-tests TEST_OBJ=/tmp/not-ours
 
   [[ "${status}" -ne 0 ]]
+}
+
+# Covers: test-scaffolding R31
+@test "pruning drops the objects and notes of a source the program no longer compiles" {
+  "${build[@]}"
+  objs="${tests}/${program}.objs"
+  mkdir -p "${objs}/src/org.solibre.init/core"
+  touch "${objs}/src/org.solibre.init/core/gone.o" \
+    "${objs}/src/org.solibre.init/core/gone.gcno"
+  kept="$(find "${objs}" -name 'path.o')"
+
+  run make -C "${work}" _prune-tests
+
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${objs}/src/org.solibre.init/core/gone.o" ]]
+  [[ ! -e "${objs}/src/org.solibre.init/core/gone.gcno" ]]
+  [[ -e "${kept}" ]]
+  [[ -e "${kept%.o}.gcno" ]]
+}
+
+# Covers: test-scaffolding R31
+@test "pruning refuses a folder that is not one directly under the tests folder" {
+  for folder in build/obj build/obj/ build/obj/tests build/obj/tests/ \
+    build/obj/tests/.. build/obj/tests/gate/.. build/obj/tests/a/b \
+    build/obj/tests/../kernel; do
+    run make -C "${work}" _prune-tests TEST_OBJ="${folder}"
+    [[ "${status}" -ne 0 ]]
+  done
 }
 
 @test "pruning with no test folder yet succeeds" {

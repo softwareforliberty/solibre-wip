@@ -284,13 +284,24 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Only under the build folder, as it deletes.
     PRUNE_KEEP := $(foreach p,$(ALL_TEST_PROGRAMS),! -path $(TEST_OBJ)/$(p) \
         ! -path $(TEST_OBJ)/$(p).objs ! -path $(TEST_OBJ)/$(p).cc)
+    # In a kept program's objects folder, only the objects it compiles now and
+    # their notes (*.gcno) stay, so a source it dropped leaves nothing for
+    # gcovr to read.
+    prune_objs = test ! -d $(TEST_OBJ)/$(1).objs || find $(TEST_OBJ)/$(1).objs \
+        -type f $(foreach o,$(call test_objs,$(1)),! -path $(o) \
+        ! -path $(o:.o=.gcno)) -delete;
+
+    # TEST_OBJ must be a folder directly under the tests folder, with no `..`.
+    PRUNE_GUARD = case "$(TEST_OBJ)" in *..*|*/) exit 1;; \
+        $(OBJ)/tests/*/*) exit 1;; $(OBJ)/tests/?*) ;; *) exit 1;; esac
 
     .PHONY: _prune-tests
     _prune-tests:
-	case "$(TEST_OBJ)" in $(OBJ)/*) ;; *) exit 1;; esac
+	$(PRUNE_GUARD)
 	test ! -d $(TEST_OBJ) || find $(TEST_OBJ) -name '*.gcda' -delete
 	test ! -d $(TEST_OBJ) || find $(TEST_OBJ) -mindepth 2 -maxdepth 2 \
 		$(PRUNE_KEEP) -exec rm -rf {} +
+	$(foreach p,$(ALL_TEST_PROGRAMS),$(call prune_objs,$(p)))
 
     # Each test program takes the directory it may write under. Then gcovr
     # fails the run when branch coverage is under the floor in gcovr.cfg. The

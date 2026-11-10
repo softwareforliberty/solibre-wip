@@ -274,8 +274,10 @@ empty, so the lines printed show that the earlier steps ran.
   `tests/scripts/make_test_cache.bats` shows each case.
 - **R31:** Before `_c-tests` runs its programs, `_prune-tests` deletes every
   coverage counter file (`*.gcda`) under `TEST_OBJ` and everything there
-  that belongs to a program no longer in the tree, and refuses a
-  `TEST_OBJ` outside `build/obj`. The coverage figures of a run then
+  that belongs to a program no longer in the tree, including the objects
+  and `*.gcno` files of a source a kept program no longer compiles, and
+  refuses a `TEST_OBJ` that isn't a folder directly under `build/obj/tests`
+  (nothing outside it, no `..`, no trailing slash). The coverage figures of a run then
   count that run alone: two gate runs on an unchanged tree print the same
   gcovr totals, and the branch floor (80%) applies to the run's own
   counters, and gcovr reads only `TEST_OBJ`, never the audit's Mull folder
@@ -502,3 +504,4 @@ None.
 | 2026-11-10 | R20, R32 | Mull's programs build into a persistent folder keyed on the Mull config and the source's diff; only the report and scratch files are temporary. | User request: cache the Mull builds between audits. |
 | 2026-11-10 | R20 | The audit's read-only containers drop all capabilities and gain no privileges; five are added back for the sys tests. | User request: deferred review finding security-reviewer 2. |
 | 2026-11-10 | Scope | The gate runs the secrets scan and the bats files beside its other checks and leaves the ignored `build/` out of the secrets scan (`.gitleaks.toml`). | User request: shorten the gate (126 s to 27 s). |
+| 2026-11-10 | R31 | `_prune-tests` also drops the objects and notes of a source a program no longer compiles, and accepts only a folder directly under `build/obj/tests`. | bug-reviewer 1 and 5 (build-cache-1): a deleted source left its `.gcno` for gcovr, and the guard let `build/obj` itself through. |
