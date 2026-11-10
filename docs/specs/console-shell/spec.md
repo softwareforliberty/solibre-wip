@@ -155,18 +155,25 @@ session. The developer uses the result through `make run` and
   stand-ins for their outputs, and the audit check `no-change build`,
   which runs `make build` a second time after its `build` check and fails
   if any of those steps, or any old R38 step, ran.
-- **R14:** A component rebuilds when one of its inputs changes, and not
-  when only other components' inputs change. Touching an input counts as
-  changing it here, as old R38 allows. The inputs are:
-  - musl: its pinned version or its build settings;
-  - Bash: its pinned version, its settings or files in `src/org.gnu.bash/`,
-    or musl's build output;
-  - toybox: its pinned version, its config, the kernel's pinned version
-    (for the kernel headers it builds against), or musl's build output.
+- **R14:** A component recompiles when one of its build inputs changes,
+  and not when only other components' inputs change. Touching an input
+  counts as changing it here, as old R38 allows. The build inputs are:
+  - musl: its pinned version or `src/org.libc.musl/build.mk`;
+  - Bash: its pinned version, `src/org.gnu.bash/build.mk`, or musl's
+    build output;
+  - toybox: its pinned version, `src/net.landley.toybox/config`, the
+    kernel's pinned version (for the kernel headers it builds against), or
+    musl's build output.
 
-  Acceptance: a `tests/build/` bats test touches each component's
-  settings and checks with `make -n` that only that component and what
-  follows from it would rebuild.
+  The bundles' copied files, each `src/<bundle-id>/manifest.kdl` and
+  Bash's `profile` and `termcap`, are no component's build input: editing
+  one copies it into its bundle and rebuilds the edition image, and
+  recompiles nothing.
+
+  Acceptance: a `tests/build/` bats test touches each build input and
+  each copied file and checks with `make -n` that a build input
+  recompiles only its component and what follows from it, and a copied
+  file recompiles nothing.
 - **R15:** A rebuild that produces byte-identical bundle files doesn't
   rebuild the edition image or `build/solibre.img`.
 - **R16:** The build image gains only the tools these builds and checks
@@ -249,7 +256,7 @@ session. The developer uses the result through `make run` and
   starts a new one on that console, no sooner than 1 second after the
   previous one there started. Init prints nothing when a shell starts or
   ends.
-- **R32:** Init reaps every child that ends, including processes
+- **R32:** Until a boot failure (R34), init reaps every child that ends, including processes
   orphaned to it, so none stays a zombie. Reaping a process that isn't a
   console shell changes nothing else.
 - **R33:** On a shutdown request, init carries out [Shutdown](#shutdown)
@@ -257,10 +264,17 @@ session. The developer uses the result through `make run` and
   sends SIGTERM and then SIGHUP to every other process; waits until no
   other process is left or 3 seconds pass, reaping as they end; sends
   SIGKILL to every process left; syncs; calls `reboot(2)` with the
-  request's command. If `reboot(2)` returns, init idles forever.
+  request's command. If `reboot(2)` returns, init idles forever as after
+  a boot failure (R34): it reaps nothing, and a shutdown request has no
+  effect.
 - **R34:** A shutdown request that arrives while one is being carried
   out is ignored, and a shell that ends during shutdown isn't restarted.
-  A request is handled from the moment R25 sets up its handling.
+  A request is handled from the moment R25 sets up its handling until a
+  boot failure, such as R30's. After that failure init idles forever: it
+  reaps no more children, and a shutdown request, such as one sent by
+  toybox's `poweroff`, `reboot` or `halt` without `-f`, prints nothing
+  and has no effect. Their `-f` forms still work, as
+  [Shutdown](#shutdown) says.
 - **R35:** A boot failure before the shells start leaves the old
   behaviour: no shell starts, and init doesn't handle shutdown requests.
 
@@ -601,6 +615,14 @@ direct boot's `no shell` check passes when no prompt appears in its log.
   socket) and the active consoles file's order (`ttyS0 tty0`); taking
   `tty1` as a controlling terminal while init holds `tty0` open
   write-only; that a headless boot has a `tty1`.
+- Risk (spike): if Bash's termcap file macro can't be set, the
+  [Unix paths](#unix-paths) fallback puts `TERMCAP` in the console
+  shell's environment, a sixth variable that would change
+  [Console shell](#console-shell)'s "exactly" list and the `environment`
+  smoke check.
+- Risk (spike): if `toybox` can't run in the arm64 build container, R20's
+  link list would come from the toybox tree's `generated/instlist`
+  instead of what `toybox` prints, changing R20's wording.
 - `config/kernel.config` needs no change; one the spike finds needed is
   added with its reason.
 
@@ -610,3 +632,7 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-10 | R14 | Split build inputs, which recompile, from the copied files (`manifest.kdl`, `profile`, `termcap`), which only restage their bundle; named each component's settings file; the test covers both. | design draft |
+| 2026-11-10 | R32, R34 | Requests are handled and children reaped only until a boot failure; said what a shutdown request does after one. | design draft |
+| 2026-11-10 | Assumptions | Marked the `TERMCAP` fallback and R20's `generated/instlist` fallback as spike risks. | design draft |
+| 2026-11-10 | R33 | The idle after `reboot(2)` returns reaps nothing and ignores shutdown requests, as after a boot failure. | spec-reviewer 1 (spec-3) |
