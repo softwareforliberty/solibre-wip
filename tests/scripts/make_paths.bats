@@ -66,3 +66,9 @@ break_paths_file() {
 
   grep -qE '^build/obj/init/%\.o: .*build/obj/init-flags' <<<"${output}"
 }
+
+# Covers: filesystem-hierarchy R6
+@test "the init object rule writes a phony target for each header" {
+  run grep -c -e '-MMD -MP' Makefile
+  [[ "${output}" -eq 1 ]]
+}

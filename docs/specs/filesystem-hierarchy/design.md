@@ -273,7 +273,9 @@ not chosen:
   - The standard header: `.DELETE_ON_ERROR`, `.SUFFIXES:`, `SHELL := /bin/sh`
     and `.SHELLFLAGS := -eu -c`.
   - Paths: a grouped rule `paths.h paths.mk &: config/paths.kdl $(PATHGEN_SRCS)`.
-    The objects' `-MMD` dependencies pick up `paths.h`, and make restarts
+    The objects' `-MMD -MP` dependencies pick up `paths.h` (and give each
+    header a phony target, so a header gone with a branch switch doesn't
+    stop make), and make restarts
     when `paths.mk` changes. Both outputs are `.PRECIOUS`, so
     `.DELETE_ON_ERROR` leaves them in place when the generator fails (R7).
   - Kernel: `.config` comes from running `x86_64_defconfig kvm_guest.config`,
@@ -667,3 +669,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Init edges, Boundary rules | `blockdev_scan` names the block devices folder in `failed`, as `rootfs_delete_initramfs` does, and `blockdev_scan_dir` scans any folder for a native test. `scan_partitions` prints that path, and `blockdev.h` no longer exports `BLOCKDEV_NAME`. | architecture-reviewer 2 and cleanliness-reviewer 4 (rebuild-1), option 2: the step rebuilt the edge's path. |
 | 2026-11-09 | Boundary rules, Testing, Build environment | The line rules run through `scripts/check-lines.sh`; the step tests check run order; the audit adds kcov and Mull. | test-scaffolding: deferred test-reviewer findings 8, 10, 11 and 12 (rebuild-1). |
 | 2026-11-10 | Build | The initramfs, UKI and manifest are built through stamps, so a build with no change runs none of their steps (R38). | User request: cache the build. |
+| 2026-11-10 | Build | The init object rule adds `-MP` to `-MMD`, so a header removed by a branch switch no longer fails the build from a stale `.d` file. | switching between the spike and rebuild branches broke the shared object cache |

@@ -375,7 +375,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     $(BUILD_INIT)/%.o: $(INIT_SRC_DIR)/%.c $(INIT_FLAGS_FILE) | $(PATHS_H)
 	mkdir -p $(dir $@)
-	$(INIT_CC) -MMD -c -o $@ $<
+	$(INIT_CC) -MMD -MP -c -o $@ $<
 
     EARLY_BOOT_OBJS := $(BUILD_INIT)/early-boot.o \
         $(BUILD_INIT)/steps/early-boot-steps.o $(BUILD_STEPS) $(BUILD_LIB)
