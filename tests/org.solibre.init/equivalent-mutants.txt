@@ -35,3 +35,7 @@ src/org.solibre.init/steps/console-shells.c:87:34: cxx_sub_to_add: ground (b): t
 src/org.solibre.init/sys/process.c:52:35: cxx_lt_to_le: ground (d): signal(NSIG) fails with EINVAL and changes nothing
 src/org.solibre.init/sys/process.c:65:30: cxx_lt_to_le: ground (d): the extra dup2 onto fd 3 is undone by the loop that closes every fd from 3 up before the program runs
 src/org.solibre.init/sys/process.c:67:9: cxx_ge_to_gt: ground (d): a terminal on fd 3 stays open here, and the loop that closes every fd from 3 up before the program runs closes it
+src/org.solibre.init/sys/process.c:120:20: cxx_lt_to_le: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
+src/org.solibre.init/sys/process.c:121:18: cxx_ge_to_gt: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
+src/org.solibre.init/sys/process.c:122:24: cxx_ge_to_gt: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
+src/org.solibre.init/sys/process.c:143:33: cxx_lt_to_le: ground (d): waitpid without WNOHANG returns the child's pid or -1, never 0
