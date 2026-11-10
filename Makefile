@@ -242,6 +242,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # What else decides how the Mull plugin instruments a program (its config
     # and the diff it mutates), set by the audit; empty for the gate.
     TEST_CC_KEY ?=
+    # What the compiler says about itself, so a new build of it recompiles
+    # what the old one compiled even when its command stays the same.
+    TEST_CC_ID := $(shell $(firstword $(TEST_CC)) --version 2>&1)
 
     # The compiler, its flags and the key in a file per program, so that
     # changing any of them recompiles that program's objects, and one compiler
@@ -253,7 +256,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_CC_FILES := $(addsuffix .cc,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
 
     $(TEST_CC_FILES): $(TEST_OBJ)/%.cc: FORCE | $$(TEST_OBJ)/$$(call test_kind,$$*)
-	$(file >$@.new,$(TEST_CC) $(TEST_CFLAGS) $(TEST_CC_KEY))
+	$(file >$@.new,$(TEST_CC) $(TEST_CFLAGS) $(TEST_CC_KEY) $(TEST_CC_ID))
 	$(INSTALL_NEW)
 
     # An object is named <program>.objs/<source without .c>.o.

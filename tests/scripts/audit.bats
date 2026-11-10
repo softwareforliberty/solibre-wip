@@ -237,7 +237,7 @@ mull_program() {
   printf 'gitDiffRef: master\n' >"${work}/repo/mull.yml"
   for tool in make mull-runner git; do
     # shellcheck disable=SC2016 # The fake's shell expands these.
-    printf '#!/bin/sh\necho "%s $*" >>"${CALLS}"\n[ "$1" != diff ] || echo "${DIFF:-}"\n' \
+    printf '#!/bin/sh\necho "%s $*" >>"${CALLS}"\n[ "$1" != diff ] || echo "${DIFF:-}"\n[ "$1" != --version ] || echo "${RUNNER_VERSION:-}"\n' \
       "${tool}" >"${work}/bin/${tool}"
     chmod +x "${work}/bin/${tool}"
   done
@@ -248,7 +248,7 @@ mull_program() {
   (
     cd "${work}/repo" && source "${audit}" \
       && env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
-        sh -c "${MULL_PROGRAM}" sh "$1" src/a.c clang-18 10000 80 list.txt
+        sh -c "${MULL_PROGRAM}" sh "$1" src/a.c "${2:-clang-18}" 10000 80 list.txt
   )
 }
 
@@ -259,7 +259,7 @@ mull_program() {
   [[ "${make_call}" == *"TEST_OBJ=/os/build/obj/tests/mull "* ]]
   [[ "${make_call}" == *"TEST_PROGRAMS=core/test_a "* ]]
   [[ "${make_call}" != *" OBJ="* ]]
-  runner="$(grep '^mull-runner ' "${CALLS}")"
+  runner="$(grep '^mull-runner --workers' "${CALLS}")"
   [[ "${runner}" == *" /os/build/obj/tests/mull/core/test_a "* ]]
   [[ "${runner}" != *"--report-dir /os/"* ]]
 }
@@ -274,4 +274,20 @@ mull_program() {
   [[ "${keys[0]}" =~ ^[0-9a-f]{64}$ ]]
   [[ "${keys[0]}" == "${keys[1]}" ]]
   [[ "${keys[0]}" != "${keys[2]}" ]]
+}
+
+# Covers: test-scaffolding R32
+@test "the Mull key changes with the plugin's content and the runner's version" {
+  printf 'one' >"${work}/plugin"
+  cc="clang-18 -fpass-plugin=${work}/plugin"
+  mull_program core/test_a "${cc}"
+  RUNNER_VERSION=2 mull_program core/test_a "${cc}"
+  printf 'two' >"${work}/plugin"
+  mull_program core/test_a "${cc}"
+  mapfile -t keys < <(grep '^make ' "${CALLS}" \
+    | sed 's/.*TEST_CC_KEY=\([0-9a-f]*\).*/\1/')
+  [[ "${#keys[@]}" -eq 3 ]]
+  [[ "${keys[0]}" != "${keys[1]}" ]]
+  [[ "${keys[0]}" != "${keys[2]}" ]]
+  [[ "${keys[1]}" != "${keys[2]}" ]]
 }

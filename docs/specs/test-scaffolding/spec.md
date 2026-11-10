@@ -269,7 +269,8 @@ empty, so the lines printed show that the earlier steps ran.
   from the `myfoss-os-build-obj` volume. A run with nothing changed
   compiles and links nothing. An edited source recompiles its own object
   only. An edited header, a change to the init's compile flags, to
-  `TEST_CC`, to the test flags or to `TEST_CC_KEY` recompiles every
+  `TEST_CC`, to what `$TEST_CC --version` prints (a new build of the
+  compiler), to the test flags or to `TEST_CC_KEY` recompiles every
   object of the programs it concerns. Acceptance:
   `tests/scripts/make_test_cache.bats` shows each case.
 - **R31:** Before `_c-tests` runs its programs, `_prune-tests` deletes every
@@ -288,7 +289,8 @@ empty, so the lines printed show that the earlier steps ran.
   compile to the same thing. The Mull plugin reads the config and the diff
   of the program's source when it compiles, so the audit passes `TEST_CC_KEY`,
   a hash of the program's Mull config, `git diff <gitDiffRef>` of its source
-  and any untracked copy of it, and an object is rebuilt whenever the key,
+  and any untracked copy of it, `mull-runner --version` and the content of
+  the plugin named by `-fpass-plugin=` in `TEST_CC`, and an object is rebuilt whenever the key,
   `TEST_CC`, the flags, its source or a header it depends on (R30)
   changes. Two audits on an unchanged tree reuse every object, and print the
   same result lines (R29). The gate's and the audit's folders are separate,
@@ -506,4 +508,4 @@ None.
 | 2026-11-10 | Scope | The gate runs the secrets scan and the bats files beside its other checks and leaves the ignored `build/` out of the secrets scan (`.gitleaks.toml`). | User request: shorten the gate (126 s to 27 s). |
 | 2026-11-10 | R31 | `_prune-tests` also drops the objects and notes of a source a program no longer compiles, and accepts only a folder directly under `build/obj/tests`. | bug-reviewer 1 and 5 (build-cache-1): a deleted source left its `.gcno` for gcovr, and the guard let `build/obj` itself through. |
 | 2026-11-10 | Scope | A background check of the gate also fails when its process ends non-zero without reporting. | bug-reviewer 4 (build-cache-1): a killed check passed the gate unnoticed. |
-
+| 2026-11-10 | R30, R32 | The cache key includes the compiler's `--version` output, and Mull's key the runner's version and the plugin's content. | bug-reviewer 2 (build-cache-1): a toolchain bump reused objects the old one built. |

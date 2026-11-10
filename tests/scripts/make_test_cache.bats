@@ -64,6 +64,25 @@ compiles() {
   [[ "$(compiles)" -eq "${objects}" ]]
 }
 
+# Covers: test-scaffolding R30
+@test "a different compiler build recompiles every object of the program" {
+  real="$(command -v gcc)"
+  mkdir "${work}/bin"
+  # shellcheck disable=SC2016 # The stand-in's shell expands these.
+  printf '#!/bin/sh\n[ "$1" != --version ] || { echo "gcc $VERSION"; exit 0; }\nexec %s "$@"\n' \
+    "${real}" >"${work}/bin/gcc"
+  chmod +x "${work}/bin/gcc"
+  export PATH="${work}/bin:${PATH}"
+  VERSION=1 "${build[@]}"
+  objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"
+
+  VERSION=1 run "${build[@]}"
+  [[ "$(compiles)" -eq 0 ]]
+
+  VERSION=2 run "${build[@]}"
+  [[ "$(compiles)" -eq "${objects}" ]]
+}
+
 @test "a changed Mull key recompiles every object of the program" {
   "${build[@]}"
   objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"
