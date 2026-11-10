@@ -51,7 +51,8 @@ teardown() {
 build() {
   local kernel=build/obj/kernel
   make _compile -o "${kernel}/.config" \
-    -o "${kernel}/arch/x86/boot/bzImage" -o "${kernel}/usr/gen_init_cpio" 2>&1
+    -o "${kernel}/arch/x86/boot/bzImage" -o "${kernel}/usr/gen_init_cpio" \
+    "$@" 2>&1
 }
 
 # The steps whose repeat is wasted work.
@@ -105,4 +106,27 @@ expensive='gen_init_cpio -t|ukify build|sha256sum|mkdisk.sh|mkfs.erofs| -c -o '
   [[ "${status}" -eq 0 ]]
   [[ -s build/initramfs.cpio && -s build/obj/boot/dev.efi ]]
   [[ -s build/obj/solibre-img.sha256 ]]
+}
+
+# Covers: filesystem-hierarchy R20
+@test "a boot file of the image that changes in content, whatever its time, rebuilds the UKI and the disk" {
+  cp -R /opt/systemd-boot-x64 boot-x64
+  build BOOT_X64="${PWD}/boot-x64" >/dev/null
+  run build BOOT_X64="${PWD}/boot-x64"
+  [[ ! "${output}" =~ ${expensive} ]]
+  disk="$(sha256sum build/solibre.img)"
+
+  # Different content under a time from long ago, as a layer switch leaves.
+  chmod u+w boot-x64/*
+  printf 'changed' >>boot-x64/systemd-bootx64.efi
+  printf 'changed' >>boot-x64/linuxx64.efi.stub
+  touch -d 2000-01-01 boot-x64/systemd-bootx64.efi boot-x64/linuxx64.efi.stub
+  run build BOOT_X64="${PWD}/boot-x64"
+
+  [[ "$(grep -c 'ukify build' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep -c 'sh scripts/mkdisk.sh' <<<"${output}")" -eq 1 ]]
+  [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
+
+  run build BOOT_X64="${PWD}/boot-x64"
+  [[ ! "${output}" =~ ${expensive} ]]
 }

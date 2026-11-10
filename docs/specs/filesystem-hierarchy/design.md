@@ -309,6 +309,11 @@ not chosen:
     when the rule ran, and the file follows its stamp with an empty recipe,
     so the file's own time is its content's. A rule adds FORCE to the stamp
     while its file is missing, so a deleted file is built again.
+  - Image-provided inputs: `/opt/systemd-boot-x64/*` carries the time of
+    its image layer, which a branch switch can set back, so
+    `build/obj/boot/boot-tools` (FORCE, installed only when changed) holds
+    the hashes of the boot loader and the stub, and the UKI and manifest
+    stamps depend on it instead of on those files' times.
   - The disk: `build/obj/solibre-img.sha256` depends on every R20 input (not
     FORCE), through its stamp, and writes `sha256sum` of the
     R20 input files, `scripts/mkdisk.sh` and `EFI/Linux/dev.efi` among

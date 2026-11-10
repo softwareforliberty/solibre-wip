@@ -231,7 +231,9 @@ holds whatever rules are already decided for them):
   no step that builds an artifact: no compile, no link, no `gen_init_cpio`,
   `mkfs.erofs`, `ukify`, `sha256sum` or `mkdisk.sh`. It runs only the
   kernel's own up-to-date check and the comparison of the small generated
-  files with what is already there. Touching an input without changing its
+  files with what is already there, and the hash of the systemd-boot
+  binary and the UKI stub, which come from the build image and whose
+  timestamps can't be trusted (R20). Touching an input without changing its
   content may run the step that reads it, but never a step after it that
   would produce the same output (R20). Acceptance:
   `tests/scripts/make_noop_build.bats`.
@@ -734,3 +736,5 @@ None.
 | 2026-11-09 | R24, R25, R27 | Defines the format of `<devices>`, says an unreadable edition image is R32's `cannot read`, and gives R27's creation failure the R26 text. | spec-reviewer 6 and 7 (rebuild-1), bug-reviewer 2: three texts the code printed were undefined. |
 | 2026-11-09 | R35, Host | A missing variable template is `error: UEFI firmware not found`, and the Host constraint names the Bash 4.4 prerequisite and its error. | spec-reviewer 1 (rebuild-2): both host-side failures were in the scripts and the README only. |
 | 2026-11-10 | R38 | A build with no change runs no artifact-building step. | User request: stop re-running `gen_init_cpio`, `ukify` and the manifest's hashing on every build. |
+| 2026-11-10 | R20, R38 | The systemd-boot binary and the UKI stub are checked by the hash of their content on every build, not by time. | bug-reviewer 3 (build-cache-1): a switch of branch could put an older image layer's files back with an older time and leave a stale boot loader in the disk. |
+

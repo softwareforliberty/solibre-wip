@@ -66,10 +66,10 @@ timeout 0' ]]
 }
 
 # Covers: filesystem-hierarchy R16, R20
-@test "the UKI depends on the stub and the ukify arguments" {
+@test "the UKI depends on the hashes of the stub and the ukify arguments" {
   run make --dry-run --print-data-base _compile
 
   grep -qE "^${uki}: ${stamp}" <<<"${output}"
-  grep -qE "^${stamp}: .*/linuxx64\.efi\.stub" <<<"${output}"
+  grep -qE "^${stamp}: .*/boot-tools" <<<"${output}"
   grep -qE "^${stamp}: .*/ukify-args" <<<"${output}"
 }

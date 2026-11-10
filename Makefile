@@ -520,9 +520,16 @@ timeout 0
 	$(file >$@.new,$(UKIFY_ARGS))
 	$(INSTALL_NEW)
 
+    # The boot loader and the UKI stub come from the image, and their times
+    # are those of the image layer they came from, which a switch of branch
+    # can set back. So the build goes by their content: a file with their
+    # hashes, installed only when it changed.
+    $(BOOT_OBJ)/boot-tools: FORCE | $(BOOT_OBJ)
+	$(file >$@.new,$(shell sha256sum $(BOOT_X64)/systemd-bootx64.efi $(BOOT_X64)/linuxx64.efi.stub))
+	$(INSTALL_NEW)
+
     UKI_INPUTS := build/bzImage build/initramfs.cpio $(BOOT_OBJ)/cmdline \
-        $(BOOT_OBJ)/os-release $(BOOT_OBJ)/ukify-args \
-        $(BOOT_X64)/linuxx64.efi.stub
+        $(BOOT_OBJ)/os-release $(BOOT_OBJ)/ukify-args $(BOOT_OBJ)/boot-tools
 
     $(UKI): $(call stamped,$(UKI))
 	$(NO_COMMAND)
@@ -592,7 +599,8 @@ $(BOOT_OBJ)/loader.conf loader/loader.conf
     $(MANIFEST): $(call stamped,$(MANIFEST))
 	$(NO_COMMAND)
 
-    $(call stamped,$(MANIFEST)): $(DISK_INPUTS) $(PATHS_MK) Makefile $(call missing,$(MANIFEST))
+    $(call stamped,$(MANIFEST)): $(DISK_INPUTS) $(BOOT_OBJ)/boot-tools $(PATHS_MK) Makefile \
+        $(call missing,$(MANIFEST))
 	mkdir -p $(dir $@)
 	{ sha256sum $(DISK_INPUTS) && echo "$(MKDISK_ARGS)"; } >$(MANIFEST).new \
 		|| { rm -f $(MANIFEST).new; exit 1; }
