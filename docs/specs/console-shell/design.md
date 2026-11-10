@@ -548,14 +548,22 @@ The builder edits them in the commits that implement each part:
   vendor volumes: `edition_image.bats` (R12 with `readelf`, R17's listing
   and modes, R18 against the sources, R19, R20, comparing the links with
   what `toybox` prints when run through the image's `libc.so`),
-  `component_rebuilds.bats` (R14: touches each build input and each
-  copied file, restoring its time afterwards, and checks `make -n` names
-  only that component's and its dependents' work folders for a build
-  input, and none for a copied file), `toybox_config.bats` (R11 against a
+  `component_rebuilds.bats` (R14: touches each copied file and each
+  build input under `src/`, restoring its time afterwards, and names each
+  of the four pins' `src/.get-version` with `make -W`; `make -n`, with
+  `-o` for every FORCE file, must show the `rm -rf build/obj/<component>`
+  line of only that component and its dependents for a build input, so
+  `bash musl toybox` for musl's pin, `bash` for Bash's, `toybox` for
+  toybox's and `kernel-headers toybox` for the kernel's, and of none for
+  a copied file), `toybox_config.bats` (R11 against a
   `make defconfig` in a scratch copy), the last two sharing the disabled
   list in `tests/build/disabled_applets.bash`, and `tools.bats`; the smoke
-  test (R22, R25 to R37, Q1, Q2); the amd64 image (Q4); kcov and Mull at
-  their bars, the four new C programs included (Q3).
+  test (R22, R25 to R37, R41, Q1, Q2), whose `powers off` sees
+  `init: powering off` on the serial port whose first shell ended in
+  `shell restarts` (R41); the amd64 image (Q4); gcovr's branch floor
+  and Mull's 80% bar (Q3), with the six new C test programs, `test_ttys`,
+  `test_supervisor`, `test_console_shells`, `test_process`, `test_events`
+  and `test_console`, mutated against their sources.
 - **By hand in the spike:** R10's `BASH_VERSION`, `make run` in both
   consoles (R36), `halt` and `reboot` under `-no-reboot`, and Ctrl-C
   quitting QEMU on the serial terminal (R40).
@@ -671,6 +679,8 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-10 | Build | `kernel-headers`, `musl`, `bash` and `toybox` are as designed; musl's install gets `syslibdir` on the command line so the loader link lands in the prefix, not at the bundle path; Bash is configured with `--build`/`--host` and `CFLAGS=-O2 LDFLAGS=-s`; toybox takes `STRIP=$(CROSS_COMPILE)strip` and `HOSTCC=gcc`, and its config is the `allnoconfig` input (`KCONFIG_ALLCONFIG`), so every applet not listed is off. `EDITION_INPUTS` lists the image's prerequisites in one variable (checkmake loses a continued prerequisite line). | spike |
+| 2026-11-10 | Gates and tests | `component_rebuilds.bats` probes the four pins with `make -W`, gives `-o` for every FORCE file and matches each component's `rm -rf build/obj/<component>` line, since work-folder names appear in other recipes too. | spec-reviewer 3 (spike-1) |
 | 2026-11-10 | Release record, Fetching, Build | `vendortree has-record` tells the helper whether a readable record is there, a malformed record reads as none, and nothing else names the record's file: the toybox copy keeps the stamp and record. | spec-reviewer 8, architecture-reviewer 5 (spike-1) |
 | 2026-11-10 | Build | `BASH_TERMCAP` joins the constants, and each bundle has one `<file>:<mode>` list for both installing and staging. | architecture-reviewer 2 (spike-1) |
 | 2026-11-10 | Fetching, Gates and tests | The helper refuses an empty fingerprint and a key file with any other key, and gives `gpgv` only the pinned key. | security-reviewer 1 (spike-1) |

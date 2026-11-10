@@ -1,9 +1,11 @@
-# Covers: filesystem-hierarchy R14, console-shell R17, R39
+# Covers: filesystem-hierarchy R14, console-shell R12, R17, R18, R19, R39
 #
 # Needs `make build` first. Run in the build container with the repository
-# at /os.
+# at /os, the volume of intermediate files at /os/build/obj and the vendor
+# volumes mounted read-only.
 
 image=build/obj/editions/dev.img
+musl=libraries/org.libc.musl/1
 
 setup() {
   work="$(mktemp -d)"
@@ -24,7 +26,14 @@ expected_listing() {
     'commands d 755' \
     'commands/org.solibre.init d 755' \
     'commands/org.solibre.init/init f 755' \
-    'commands/org.solibre.init/manifest.kdl f 644' | LC_ALL=C sort
+    'commands/org.solibre.init/manifest.kdl f 644' \
+    'libraries d 755' \
+    'libraries/org.libc.musl d 755' \
+    'libraries/org.libc.musl/1 d 755' \
+    'libraries/org.libc.musl/1/COPYRIGHT f 644' \
+    'libraries/org.libc.musl/1/ld-musl-x86_64.so.1 l 777' \
+    'libraries/org.libc.musl/1/libc.so f 755' \
+    'libraries/org.libc.musl/1/manifest.kdl f 644' | LC_ALL=C sort
 }
 
 @test "the image holds exactly the listed entries, with their types and modes" {
@@ -53,9 +62,24 @@ expected_listing() {
   [[ "${output}" == *"statically linked"* ]]
 }
 
-@test "the manifest is identical to the source" {
+@test "libc.so is an x86-64 shared object and the loader links to it (R12, R17)" {
   extract
 
+  run file "${tree}/${musl}/libc.so"
+  [[ "${output}" == *"ELF 64-bit LSB shared object, x86-64"* ]]
+  [[ "$(readlink "${tree}/${musl}/ld-musl-x86_64.so.1")" == libc.so ]]
+}
+
+@test "musl's licence file is a copy of the source's (R18)" {
+  extract
+
+  cmp "${tree}/${musl}/COPYRIGHT" vendor/libraries/org.libc.musl/src/COPYRIGHT
+}
+
+@test "each manifest is identical to its source (R19)" {
+  extract
+
+  cmp "${tree}/${musl}/manifest.kdl" src/org.libc.musl/manifest.kdl
   cmp "${tree}/commands/org.solibre.init/manifest.kdl" \
     src/org.solibre.init/manifest.kdl
 }

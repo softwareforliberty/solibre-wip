@@ -173,10 +173,12 @@ session. The developer uses the result through `make run` and
   one copies it into its bundle and rebuilds the edition image, and
   recompiles nothing.
 
-  Acceptance: a `tests/build/` bats test touches each build input and
-  each copied file and checks with `make -n` that a build input
-  recompiles only its component and what follows from it, and a copied
-  file recompiles nothing.
+  Acceptance: a `tests/build/` bats test touches each copied file and
+  each build input under `src/`, names each pinned version's stamp
+  (musl's, Bash's, toybox's and the kernel's) as changed with `make -W`,
+  since the vendor volumes are read-only, and checks with `make -n` that
+  a build input recompiles only its component and what follows from it,
+  and a copied file recompiles nothing.
 - **R15:** A rebuild that produces byte-identical bundle files doesn't
   rebuild the edition image or `build/solibre.img`.
 - **R16:** The build image gains only the tools these builds and checks
@@ -209,7 +211,9 @@ session. The developer uses the result through `make run` and
   its row in [Unix paths](#unix-paths) says, by the first treatment that
   works: an upstream build option, the Solibre layer (the environment,
   arguments and files init and the bundles give), a shim, or disabled and
-  recorded. A path the spike finds that the table lacks is added to it,
+  recorded. A string that never reaches the filesystem, such as Bash's
+  `/dev/tcp`, needs no treatment and is written `none`. A path the spike
+  finds that the table lacks is added to it,
   with its treatment, before the rebuild. Nothing creates a legacy
   directory: after the smoke test's session, `/` holds exactly the seven
   folders, and neither the edition image nor the main partition holds a
@@ -398,56 +402,85 @@ ignored.
 
 ### Unix paths
 
-Rows marked (spike) are expected but unconfirmed; the spike settles them.
+The spike confirmed every row against the pinned releases: `strings` over
+`libc.so`, `bash` and `toybox`, the string literals of the three sources,
+and runs of the booted system.
 
 | Path | Used by | Treatment | Effect |
 | --- | --- | --- | --- |
 | `/lib/ld-musl-x86_64.so.1` | musl loader location | build option: musl's `--syslibdir` | programs name the loader |
-| `<prefix>/etc/ld-musl-x86_64.path`, `/lib:/usr/local/lib:/usr/lib` | loader search path | disabled | unused: `bash` and `toybox` need only `libc.so`, which is the loader |
-| `/etc/passwd`, `/etc/group`, nscd socket | musl user lookups | disabled | no names: owners show as numbers; Bash's user is `I have no name!` |
-| `/etc/localtime`, zoneinfo | musl `TZ` | disabled | time is UTC |
+| `<musl bundle>/../etc/ld-musl-x86_64.path`, `/lib:/usr/local/lib:/usr/lib` | loader search path | disabled | never read: `bash` and `toybox` need only `libc.so`, which is the loader itself |
+| `/proc/self/exe` | loader `$ORIGIN` search, `dl_iterate_phdr` | disabled | none of the three uses either |
+| `/etc/passwd`, `/etc/group`, `/etc/shadow`, `/etc/tcb/<name>/shadow`, `/var/run/nscd/socket` | musl user lookups | disabled | no names: owners show as numbers |
+| `/etc/shells`, `/bin/sh`, `/bin/csh` | musl `getusershell` | disabled | it lists names that don't exist |
+| `/etc/localtime`, `/usr/share/zoneinfo/`, `/share/zoneinfo/`, `/etc/zoneinfo/` | musl `TZ` | disabled | time is UTC |
 | `/etc/resolv.conf`, `/etc/hosts`, `/etc/services` | musl resolver | disabled | name lookups fail; numeric addresses work |
-| `/proc/self/fd/<n>` | musl `ttyname`, `fexecve`, O_PATH fallbacks (spike) | disabled | `ttyname` fails |
-| `/bin/sh` | musl `system`, `popen` | disabled | they fail |
-| `/tmp` | musl `tmpfile`, `tmpnam` | disabled | they fail; programs that honour `TMPDIR` use the temp folder |
-| `/bin:/usr/bin` | musl `confstr(_CS_PATH)`, Bash `command -p` | build option: Bash's `STANDARD_UTILS_PATH`, with configure told there's no `confstr` (spike) | `command -p` searches `PATH`'s bundles |
+| `/proc/self/fd/<n>` | musl `ttyname`; the `O_PATH` fallbacks of `fexecve`, `fchmod`, `fchmodat`, `fstatat`, `fchdir`, `fchown` | disabled | `ttyname` fails; the fallbacks aren't taken on Solibre's kernel |
+| `/proc/self/task/<tid>/comm` | musl `pthread_setname_np`, `pthread_getname_np` | disabled | they fail; none of the three calls them |
+| `/bin/sh` | musl `system`, `popen`, `wordexp` | disabled | they fail |
+| `/tmp`, `/dev/shm/` | musl `tmpfile`, `tmpnam`, `shm_open`, `sem_open` | disabled | they fail; programs that honour `TMPDIR` use the temp folder |
+| `/bin:/usr/bin` | musl `confstr(_CS_PATH)`, Bash `command -p` | build option: configure cache `ac_cv_func_confstr=no` and Bash's `STANDARD_UTILS_PATH` | `command -p` searches `PATH`'s bundles |
 | `/usr/local/bin:/bin:/usr/bin` | musl `execvp` with `PATH` unset | Solibre layer: init always sets `PATH` | with `PATH` unset, lookups fail |
-| `/dev/ptmx`, `/dev/pts`, `/dev/tty`, `/dev/log` | musl `posix_openpt`, `ctermid`, `getpass`, `syslog` | disabled | they fail |
-| `/usr/local/bin:…:/sbin:.` | Bash `DEFAULT_PATH_VALUE`, `PATH` when unset | build option, set to the `PATH` value | |
+| `/dev/ptmx`, `/dev/pts/<n>`, `/dev/tty`, `/dev/log`, `/dev/console`, `/dev/null` | musl `posix_openpt`, `openpty`, `ctermid`, `getpass`, `syslog`, `fmtmsg`, `daemon` | disabled | they fail |
+| `/usr/local/bin:…:/sbin:.` | Bash `DEFAULT_PATH_VALUE`, `PATH` when unset | build option, `CPPFLAGS` `-DDEFAULT_PATH_VALUE`, set to the `PATH` value | |
 | `/etc/profile`, `~/.bash_profile`, `~/.bash_login`, `~/.profile` | Bash login shells | Solibre layer: shells aren't login shells; `--rcfile` names the profile | `logout` says to use `exit` |
 | `~/.bashrc` | nested interactive Bash | disabled | `/.bashrc` is absent, so nothing is read |
-| `~/.bash_history` | Bash history | Solibre layer: `HISTFILE` empty | nothing is written to `/` |
+| `~/.bash_history` | Bash history | Solibre layer: `HISTFILE` empty | nothing is written to `/` (checked: `/` holds the seven folders after a shell ended) |
 | `/etc/inputrc`, `~/.inputrc` | readline | disabled | readline's default bindings |
-| `/etc/termcap` | Bash's bundled termcap | build option: its termcap file macro set to `<Bash bundle>/termcap` (spike); failing that, Solibre layer: `TERMCAP` in the environment | |
-| `/dev/fd/<n>` | Bash process substitution | build option: configure told `/dev/fd` is absent | FIFOs in `TMPDIR` |
-| `/dev/stdin`, `/dev/stdout`, `/dev/stderr`, `/dev/tcp`, `/dev/udp` | Bash redirections | build option: configure told they're absent | Bash emulates them |
+| `/etc/termcap` | Bash's bundled termcap | build option: `CPPFLAGS` `-DTERMCAP_FILE` set to `<Bash bundle>/termcap`; configure uses the bundled termcap with `--without-curses` | no `TERMCAP` variable is needed |
+| `/dev/fd/<n>` | Bash process substitution | build option: configure cache `bash_cv_dev_fd=absent`, and `bash_cv_sys_named_pipes=present` (configure can't test it when cross compiling, and defaults to missing, which would turn process substitution off) | FIFOs in `TMPDIR` |
+| `/dev/stdin`, `/dev/stdout`, `/dev/stderr` | Bash redirections | build option: configure cache `bash_cv_dev_stdin=absent` | Bash emulates them |
+| `/dev/tcp`, `/dev/udp` | Bash network redirections | none: handled inside Bash | they need the resolver; numeric addresses work |
 | `/tmp`, `/var/tmp`, `/usr/tmp`, `.` | Bash here-documents and FIFOs | Solibre layer: `TMPDIR` | |
 | `/dev/null` | Bash, stdin of a background job in a non-interactive shell | disabled | Bash prints `cannot redirect standard input from /dev/null` and the job keeps its stdin |
+| `/dev/tty` | Bash, when stdin isn't a terminal | disabled | the console shell's fds 0 to 2 are its controlling terminal |
 | `/var/mail` | Bash mail check | Solibre layer: the profile unsets `MAILCHECK` | the console shell never checks; a nested interactive `bash` checks a file under `/var/mail`, finds none, prints nothing and creates nothing |
-| `/etc/hosts` | Bash hostname completion | disabled | no hostnames complete |
+| `/etc/hosts` | Bash `DEFAULT_HOSTS_FILE`, hostname completion | disabled | no hostnames complete |
 | `/usr/share/locale` | Bash messages | build option: native language support off | English messages |
 | `/bin/sh` | Bash's `SHELL` fallback | Solibre layer: init sets `SHELL` | |
-| `/usr/local/lib/bash`, … | Bash loadable builtins | disabled | none shipped |
-| `/proc/...` | toybox process and mount tools | disabled: [Disabled applets](#disabled-applets); `mount` with no arguments and `umount -a` fail (spike) | |
-| `/etc/passwd`, `/etc/shadow` | toybox account tools | disabled: [Disabled applets](#disabled-applets) | |
-| `/dev/tty`, `/var/run/utmp`, `/lib/modules` | toybox terminal, login-record and module tools | disabled: [Disabled applets](#disabled-applets) (spike) | |
-| `/tmp` | toybox `mktemp` | Solibre layer: `TMPDIR` | |
+| `/usr/local/lib/bash`, … | Bash `DEFAULT_LOADABLE_BUILTINS_PATH` | build option: `CPPFLAGS` `-DDEFAULT_LOADABLE_BUILTINS_PATH`, set to the Bash bundle | none shipped |
+| `/usr/local/share/bashdb/bashdb-main.inc` | Bash `--debugger` | disabled | the option fails |
+| `/proc/mounts`, `/proc/partitions`, `/proc/filesystems`, `/etc/fstab` | toybox `mount`, `blkid`, `fstype`, `stat -f` | disabled in part: `mount` with no arguments, `mount -a`, `blkid` and `fstype` with no device fail (`mount` with no arguments checked: `bad /proc/mounts`) | |
+| `/proc/self/uid_map`, `/proc/self/gid_map`, `/proc/self/setgroups` | toybox `unshare -U` | disabled in part | `unshare -U` fails |
+| `/proc/self/fd/<n>` | toybox `tail -f` on stdin | disabled in part | it fails |
+| `/proc/self/attr/fscreate` | toybox `tar` SELinux contexts | disabled in part | `tar` is unaffected without SELinux |
+| `/proc/sys/fs/pipe-max-size` | toybox `ulimit -p` | disabled in part | the option fails; Bash's builtin `ulimit` is the one run |
+| `/proc/<pid>/task/`, `/sys/devices/system/cpu` | toybox `taskset -a`, `nproc --all` | disabled in part | those options fail |
+| `/sys/class/net/<if>/…`, `/proc/net/dev`, `/proc/net/if_inet6` | toybox `ifconfig` with no arguments | disabled in part | listing fails; setting an address works |
+| `/sys/block/…` | toybox `nbd_client`, `mount` of a loop device | disabled in part | those options fail |
+| `/dev/cdrom`, `/dev/rtc0`, `/dev/mixer` | toybox `eject`, `hwclock`, `mix` default devices | disabled in part | they work given a device option or argument |
+| `/dev/stdin` | toybox `insmod -` | disabled in part | the option fails |
+| `/dev/tty` | toybox `xargs -o`, `setsid -d` | disabled in part | those options fail |
+| `/dev/urandom` | toybox's random fallback | disabled | `getrandom(2)` is used |
+| `/etc/passwd`, `/etc/group` | toybox's own name lookups | disabled | names don't resolve; ids work |
+| `/etc/resolv.conf` | toybox `host` | disabled in part | `host <name> <server>` works |
+| `/bin/sh` | toybox `chroot`, `linux32` default command | disabled in part | they need a command argument |
+| `/usr/bin/env` | toybox `file` recognises `#!/usr/bin/env` lines | none | text only |
+| `/tmp` | toybox `mktemp` | Solibre layer: `TMPDIR` (checked: files appear in the temp folder) | |
+| `/proc/…`, `/sys/…`, `/dev/…`, `/etc/…`, `/var/run/utmp` | the applets in [Disabled applets](#disabled-applets) | disabled: those applets | |
 
-Shims: none.
+Shims: none. Every path above was handled by a build option, the Solibre
+layer or by disabling it, so R23 holds.
 
 ### Disabled applets
 
-The spike confirms this list and completes it from the pinned release.
+Confirmed against toybox 0.8.15: the enabled set is its `defconfig`
+(242 symbols, 8 of them toybox's own options) minus the rows below. The
+applets `sh`, `init`, `getty`, `sulogin`, `passwd`, `lsof`, `fuser`,
+`modprobe`, `more` and `users` are not in that `defconfig`, so they stay
+off with no row. `reboot`, `halt` and `poweroff` stay: they signal init.
 
 | Applets | Reason |
 | --- | --- |
-| `sh` | Bash is the shell |
-| `init`, `getty`, `sulogin` | Solibre's init is PID 1; no login |
-| `login`, `su`, `passwd`, `mkpasswd`, `groups`, `id`, `whoami`, `logname` (spike) | need account lookups |
-| `ps`, `top`, `iotop`, `pgrep`, `pkill`, `pidof`, `killall`, `pmap`, `pwdx`, `lsof`, `fuser` | read `/proc` |
-| `df`, `lsmod`, `modprobe` | read `/proc/mounts`, `/proc/modules`, `/lib/modules` |
-| `tty`, `more` (spike) | need `/proc/self/fd` or `/dev/tty` |
-| `who`, `w`, `users` (spike) | read `/var/run/utmp` |
+| `oneit`, `login`, `su`, `nologin`, `switch_root`, `pivot_root` | roles Solibre gives its init and a login this milestone lacks |
+| `mkpasswd`, `id`, `groups`, `logname`, `whoami` | account lookups and account files |
+| `ps`, `top`, `iotop`, `pgrep`, `pkill`, `pidof`, `killall`, `killall5`, `pmap`, `pwdx`, `uclampset`, `vmstat` | read `/proc` |
+| `df`, `umount`, `sysctl`, `lsmod`, `modinfo` | read `/proc/mounts`, `/proc/sys`, `/proc/modules`, `/lib/modules` |
+| `tty`, `w`, `who`, `logger`, `dmesg` | need `/proc/self/fd`, `/var/run/utmp`, `/dev/log` or `/dev/kmsg` (`dmesg` checked: `/dev/kmsg: No such file or directory`) |
+| `watch` | runs its command through `/bin/sh` |
+| `acpi`, `lspci`, `lsusb`, `devmem`, `gpiodetect`, `gpiofind`, `gpioinfo`, `gpioget`, `gpioset`, `i2cdetect`, `i2cdump`, `i2cget`, `i2cset`, `i2ctransfer`, `rfkill`, `tunctl`, `ucsicontrol`, `rtcwake`, `losetup`, `openvt`, `chvt`, `deallocvt` | hardware reached only through `/dev`, `/sys` or `/proc` paths |
+| `netstat` | reads `/proc/net` |
+| `nsenter` | reads `/proc/<pid>/ns` |
 
 ### Terminal description
 
@@ -657,8 +690,11 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-10 | R32, R34 | Requests are handled and children reaped only until a boot failure; said what a shutdown request does after one. | design draft |
 | 2026-11-10 | Assumptions | Marked the `TERMCAP` fallback and R20's `generated/instlist` fallback as spike risks. | design draft |
 | 2026-11-10 | R33 | The idle after `reboot(2)` returns reaps nothing and ignores shutdown requests, as after a boot failure. | spec-reviewer 1 (spec-3) |
+| 2026-11-10 | Vendored sources, Assumptions | Pinned musl 1.2.6 and toybox 0.8.15 in the table; settled every spike risk (pins, key fingerprints, toybox has no signature or checksum, Bash macros and cache names, QEMU pipe, `TIOCSCTTY`, `sigtimedwait`, empty `HISTFILE`, bracketed paste, toybox through `libc.so` on arm64) and listed the kernel config change. | spike (console-shell) |
+| 2026-11-10 | Unix paths, Disabled applets | Filled both tables from the `strings`/source sweep and runs of the booted system: added the musl, Bash and toybox paths the first list lacked, split toybox's partial breakage per option, and replaced the guessed disabled list with the real one for toybox 0.8.15 (`dmesg` added: it needs `/dev/kmsg`). Shims: none. | spike (console-shell), R22 to R24 |
+| 2026-11-10 | R14 | The acceptance test names each pinned version's stamp with `make -W` instead of touching it, as the vendor volumes are read-only, and covers all four pins. | spec-reviewer 3 (spike-1) |
 | 2026-11-10 | Pristine check | Said the output is per tree, in argument order, and that a missing or unreadable record prints only its remedy line. | spec-reviewer 7 (spike-1) |
 | 2026-11-10 | R2, R3, Pristine check | A record that can't be read counts as none, so `make vendor` fetches again and the pristine check's `make vendor` remedy works. | spec-reviewer 8 (spike-1) |
-| 2026-11-10 | Pristine check | The trees are every `vendor/*/*/src`, in path order, not argument order; "can't be read" refers to the record. | spec-reviewer 3 (spec-4) |
+| 2026-11-10 | R22 | A string that never reaches the filesystem needs no treatment, written `none`. | spec-reviewer 9 (spike-1) |
 | 2026-11-10 | R4 | An empty pinned fingerprint, or a key file holding anything but the one pinned primary key, is a bad signature, found after the download, with the `bad signature` line. | security-reviewer 1 (spike-1); spec-reviewer 1 (spec-4) |
-| 2026-11-10 | Vendored sources, Assumptions | Pinned musl 1.2.6 and toybox 0.8.15 in the table; settled every spike risk (pins, key fingerprints, toybox has no signature or checksum, Bash macros and cache names, QEMU pipe, `TIOCSCTTY`, `sigtimedwait`, empty `HISTFILE`, bracketed paste, toybox through `libc.so` on arm64) and listed the kernel config change. | spike (console-shell) |
+| 2026-11-10 | Pristine check | The trees are every `vendor/*/*/src`, in path order, not argument order; "can't be read" refers to the record. | spec-reviewer 3 (spec-4) |

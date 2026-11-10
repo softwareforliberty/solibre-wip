@@ -484,6 +484,60 @@ file /init $(BUILD_INIT)/early-boot 0755 0 0
 		|| { rm -f build/initramfs.cpio.new; exit 1; }
 	$(call INSTALL_TO,build/initramfs.cpio) && touch $@
 
+    # ── musl ─────────────────────────────────────────────────────────────────
+    # Each component is built in a work folder of its own under build/obj by
+    # one stamp rule, and its outputs are installed into build/obj/bundles/
+    # only when their content changed, so the edition image rebuilds only for
+    # new bytes (R13 to R15). No step writes under a vendor src/ (R8). The
+    # settings of each component are in a file that changes only when they do.
+    SETTINGS       := $(OBJ)/settings
+    MUSL_SRC       := vendor/libraries/org.libc.musl/src
+    MUSL_WORK      := $(OBJ)/musl
+    MUSL_PREFIX     = $(CURDIR)/$(MUSL_WORK)/prefix
+    MUSL_SYSLIBDIR  = $(call library_bundle,$(MUSL_BUNDLE),$(MUSL_ABI_MAJOR))
+    MUSL_GCC        = $(MUSL_PREFIX)/bin/musl-gcc
+    MUSL_FILES     := libc.so:0755 COPYRIGHT:0644 manifest.kdl:0644
+    # What the stamp rule builds; the manifest is copied.
+    MUSL_OUTPUTS   := $(addprefix $(BUNDLES)/$(MUSL_BUNDLE)/,libc.so COPYRIGHT)
+
+    include src/$(MUSL_BUNDLE)/build.mk
+
+    # Without the tree's own place, so that moving the tree changes nothing.
+    define SETTINGS_MUSL
+$(subst $(CURDIR)/,,$(MUSL_CONFIGURE_ARGS))
+    endef
+
+    $(SETTINGS):
+	mkdir -p $@
+
+    $(SETTINGS)/musl: FORCE | $(SETTINGS)
+	$(file >$@.new,$(SETTINGS_MUSL))
+	$(INSTALL_NEW)
+
+    # Configured and built out of tree. Its install goes into the prefix, and
+    # the loader link, which it would put at the syslibdir, into the prefix too.
+    $(call stamped,musl): $(MUSL_SRC)/.get-version src/$(MUSL_BUNDLE)/build.mk \
+        $(SETTINGS)/musl $(foreach f,$(MUSL_OUTPUTS),$(call missing,$(f)))
+	rm -rf $(MUSL_WORK)
+	mkdir -p $(MUSL_WORK) $(BUNDLES)/$(MUSL_BUNDLE) $(dir $@)
+	cd $(MUSL_WORK) && $(CURDIR)/$(MUSL_SRC)/configure $(MUSL_CONFIGURE_ARGS) >/dev/null
+	+$(MAKE) -C $(MUSL_WORK) >/dev/null
+	+$(MAKE) -C $(MUSL_WORK) install syslibdir=$(MUSL_PREFIX)/syslib >/dev/null
+	cp $(MUSL_WORK)/lib/libc.so $(BUNDLES)/$(MUSL_BUNDLE)/libc.so.new
+	cp $(MUSL_SRC)/COPYRIGHT $(BUNDLES)/$(MUSL_BUNDLE)/COPYRIGHT.new
+	$(call INSTALL_TO,$(BUNDLES)/$(MUSL_BUNDLE)/libc.so)
+	$(call INSTALL_TO,$(BUNDLES)/$(MUSL_BUNDLE)/COPYRIGHT)
+	touch $@
+
+    $(MUSL_OUTPUTS): $(call stamped,musl)
+	$(NO_COMMAND)
+
+    # The file our side of each bundle holds, copied with no build.
+    $(BUNDLES)/%/manifest.kdl: src/%/manifest.kdl
+	mkdir -p $(dir $@)
+	cp $< $@.new
+	$(INSTALL_NEW)
+
     # ── Edition image ─────────────────────────────────────────────────────────
     # A fresh stage holds the edition's files; the timestamp and UUID are fixed,
     # so the same inputs give the same image (R14).
@@ -491,10 +545,12 @@ file /init $(BUILD_INIT)/early-boot 0755 0 0
     EDITION_IMG   := $(OBJ)/editions/$(EDITION).img
     INIT_DIR      := $(call edition_relative,$(call command_bundle,$(INIT_BUNDLE)))
     INIT_STAGE    := $(EDITION_STAGE)/$(INIT_DIR)
+    MUSL_STAGE    := $(EDITION_STAGE)/$(call edition_relative,$(call library_bundle,$(MUSL_BUNDLE),$(MUSL_ABI_MAJOR)))
 
     # What the image is built from, on one line (checkmake loses a rule whose
     # prerequisites continue on another).
-    EDITION_INPUTS = $(BUILD_INIT)/init $(INIT_SRC_DIR)/manifest.kdl $(PATHS_MK)
+    EDITION_INPUTS = $(BUILD_INIT)/init $(INIT_SRC_DIR)/manifest.kdl $(PATHS_MK) \
+        $(call bundle_inputs,$(MUSL_BUNDLE),$(MUSL_FILES))
 
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
         -U 00000000-0000-0000-0000-000000000000
@@ -504,6 +560,8 @@ rm -rf $(EDITION_STAGE)
 install -d -m 0755 $(INIT_STAGE)
 install -m 0755 $(BUILD_INIT)/init $(INIT_STAGE)/$(INIT_COMMAND)
 install -m 0644 $(INIT_SRC_DIR)/manifest.kdl $(INIT_STAGE)/
+$(call stage_bundle,$(MUSL_STAGE),$(MUSL_BUNDLE),$(MUSL_FILES))
+ln -s libc.so $(MUSL_STAGE)/ld-musl-$(ARCH).so.1
     endef
 
     $(EDITION_IMG): $(EDITION_INPUTS)

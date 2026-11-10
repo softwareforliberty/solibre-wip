@@ -3,7 +3,7 @@
 
 setup() {
   work="$(mktemp -d)"
-  cp -R Makefile tools config "${work}/"
+  cp -R Makefile tools config src "${work}/"
   outputs=(build/obj/include/solibre/paths.h build/obj/paths.mk)
 }
 

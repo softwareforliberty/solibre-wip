@@ -1,0 +1,56 @@
+# Covers: console-shell R14
+#
+# Needs `make build` first, the vendor volumes and the volume of intermediate
+# files. `make -n` names the work folders a build would remake, each by its
+# `rm -rf build/obj/<component>` line. The files make always rebuilds (they are
+# checked by content) are given with -o, so they don't look newer. The vendor
+# volumes are read-only, so a pinned version is changed by naming its stamp
+# with -W, and the files under src/ by touching them.
+
+forced=(
+  build/obj/settings/musl
+  build/obj/init-flags build/obj/initramfs.list build/obj/boot/cmdline
+  build/obj/boot/os-release build/obj/boot/loader.conf
+  build/obj/boot/ukify-args build/obj/boot/boot-tools build/obj/boot/esp.map
+)
+
+musl_pin=vendor/libraries/org.libc.musl/src/.get-version
+
+# Prints the components a build would remake, one per line, sorted, as one
+# line. Takes make's own arguments, such as -W.
+remade() {
+  local args=() file
+  for file in "${forced[@]}"; do
+    args+=(-o "${file}")
+  done
+  make -n "${args[@]}" "$@" _compile 2>&1 \
+    | grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers)$' \
+    | sed 's|.*/||' | LC_ALL=C sort | tr '\n' ' '
+}
+
+# Touches a file, prints what a build would remake, and restores its time.
+probe() {
+  local reference
+  reference="$(mktemp)"
+  touch -r "$1" "${reference}"
+  touch "$1"
+  remade
+  touch -r "${reference}" "$1"
+  rm -f "${reference}"
+}
+
+@test "nothing is remade when nothing changed" {
+  [[ "$(remade)" == "" ]]
+}
+
+@test "musl's settings remake musl" {
+  [[ "$(probe src/org.libc.musl/build.mk)" == "musl " ]]
+}
+
+@test "musl's pinned version remakes musl" {
+  [[ "$(remade -W "${musl_pin}")" == "musl " ]]
+}
+
+@test "a manifest remakes no component" {
+  [[ "$(probe src/org.libc.musl/manifest.kdl)" == "" ]]
+}

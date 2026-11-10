@@ -1,9 +1,10 @@
-# Covers: filesystem-hierarchy R14, R16, R20, R38
+# Covers: filesystem-hierarchy R14, R16, R20, R38, console-shell R13, R15
 #
-# Builds the init, the initramfs, the UKI and the disk image in a scratch tree
-# with a stand-in for the kernel's output (the kernel's own build is its
-# business), then checks which steps a second build runs. Needs the build
-# image's tools, so it runs in the container.
+# Builds the init, the components, the initramfs, the UKI and the disk image
+# in a scratch tree with stand-ins for the kernel's output (the kernel's own
+# build is its business) and for the components' sources, then checks which
+# steps a second build runs. Needs the build image's tools, so it runs in the
+# container.
 
 setup_file() {
   template="$(mktemp -d)"
@@ -28,8 +29,28 @@ setup_file() {
     >"${kernel}/usr/gen_init_cpio"
   chmod +x "${kernel}/usr/gen_init_cpio"
   touch "${kernel}/.config"
+  stand_in_musl "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
   export template
+}
+
+# A stand-in for musl's source: a configure that writes a Makefile which builds
+# the same bytes every time, and a licence file.
+stand_in_musl() {
+  local source="$1/vendor/libraries/org.libc.musl/src"
+  mkdir -p "${source}"
+  touch "${source}/.get-version"
+  printf 'copyright' >"${source}/COPYRIGHT"
+  cat >"${source}/configure" <<'CONFIGURE'
+#!/bin/sh
+for argument; do
+  case "${argument}" in --prefix=*) prefix="${argument#--prefix=}" ;; esac
+done
+printf 'all:\n\tmkdir -p lib && printf libc >lib/libc.so\n' >Makefile
+printf 'install:\n\tmkdir -p %s/bin && touch %s/bin/musl-gcc\n' \
+  "${prefix}" "${prefix}" >>Makefile
+CONFIGURE
+  chmod +x "${source}/configure"
 }
 
 teardown_file() {
@@ -55,14 +76,19 @@ build() {
     "$@" 2>&1
 }
 
-# The steps whose repeat is wasted work.
-expensive='gen_init_cpio -t|ukify build|sha256sum|mkdisk.sh|mkfs.erofs| -c -o '
+# Fails when the build output shows a step whose repeat is wasted work: the
+# one rule for the steps lives in check-lines.sh.
+no_steps() {
+  printf '%s\n' "${output}" >"${work}/output.log"
+  "${BATS_TEST_DIRNAME}/../../scripts/check-lines.sh" build-steps \
+    "${work}/output.log"
+}
 
 @test "a build with nothing changed runs none of the build steps" {
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ ! "${output}" =~ ${expensive} ]]
+  no_steps
 }
 
 @test "touching inputs without changing their content leaves the disk alone" {
@@ -76,7 +102,7 @@ expensive='gen_init_cpio -t|ukify build|sha256sum|mkdisk.sh|mkfs.erofs| -c -o '
   [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
 
   run build
-  [[ ! "${output}" =~ ${expensive} ]]
+  no_steps
 }
 
 @test "an edited init source rebuilds its object, initramfs, UKI and disk" {
@@ -95,7 +121,7 @@ expensive='gen_init_cpio -t|ukify build|sha256sum|mkdisk.sh|mkfs.erofs| -c -o '
   [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
 
   run build
-  [[ ! "${output}" =~ ${expensive} ]]
+  no_steps
 }
 
 @test "a deleted initramfs, UKI or manifest is built again" {
@@ -113,7 +139,7 @@ expensive='gen_init_cpio -t|ukify build|sha256sum|mkdisk.sh|mkfs.erofs| -c -o '
   cp -R /opt/systemd-boot-x64 boot-x64
   build BOOT_X64="${PWD}/boot-x64" >/dev/null
   run build BOOT_X64="${PWD}/boot-x64"
-  [[ ! "${output}" =~ ${expensive} ]]
+  no_steps
   disk="$(sha256sum build/solibre.img)"
 
   # Different content under a time from long ago, as a layer switch leaves.
@@ -128,5 +154,40 @@ expensive='gen_init_cpio -t|ukify build|sha256sum|mkdisk.sh|mkfs.erofs| -c -o '
   [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
 
   run build BOOT_X64="${PWD}/boot-x64"
-  [[ ! "${output}" =~ ${expensive} ]]
+  no_steps
+}
+
+# Covers: console-shell R15
+@test "a copied file touched without a change in content rebuilds neither the image nor the disk" {
+  disk="$(sha256sum build/solibre.img)"
+  touch src/org.libc.musl/manifest.kdl
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  no_steps
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+}
+
+# Covers: console-shell R13, R15
+@test "a component that rebuilds to the same bytes leaves the image and the disk alone" {
+  disk="$(sha256sum build/solibre.img)"
+  touch vendor/libraries/org.libc.musl/src/.get-version
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"rm -rf build/obj/musl"* ]]
+  [[ "${output}" != *mkfs.erofs* ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+}
+
+# Covers: console-shell R13
+@test "a component whose bundle file is gone is built again" {
+  rm build/obj/bundles/org.libc.musl/COPYRIGHT
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ -s build/obj/bundles/org.libc.musl/COPYRIGHT ]]
 }
