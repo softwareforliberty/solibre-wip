@@ -1,0 +1,244 @@
+# Covers: console-shell R2, R3, R4, R5
+#
+# The fetch helper against local archives, with a fake curl that copies the
+# archive named by the URL from a folder and logs every call, and a fake
+# tar or touch where a test needs one. Run in the build container.
+
+setup() {
+  work="$(mktemp -d)"
+  helper="${PWD}/scripts/fetch-release.sh"
+  mkdir -p "${work}/bin" "${work}/dl" "${work}/pkg/src" "${work}/tree/sub" \
+    "${work}/tmp"
+  printf 'one\n' >"${work}/tree/a.txt"
+  printf 'two\n' >"${work}/tree/sub/b.txt"
+  tar -czf "${work}/dl/rel-1.tar.gz" -C "${work}" \
+    --transform 's|^tree|rel-1|' tree
+  sha="$(sha256sum "${work}/dl/rel-1.tar.gz" | cut -d' ' -f1)"
+  url="https://example.org/dl/rel-1.tar.gz"
+  missing="https://example.org/dl/missing.tar.gz"
+  src="${work}/pkg/src"
+  fake curl <<'EOF'
+#!/bin/sh
+echo "$*" >>"${FAKE_LOG}"
+while [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done
+cp "${FAKE_DL}/${1##*/}" "${out}" 2>/dev/null || exit 22
+EOF
+  export FAKE_LOG="${work}/curl.log" FAKE_DL="${work}/dl" TMPDIR="${work}/tmp"
+  : >"${FAKE_LOG}"
+  PATH="${work}/bin:${PATH}"
+}
+
+teardown() {
+  rm -rf "${work}"
+}
+
+# Writes a fake program, read from stdin, ahead of the real ones.
+fake() {
+  cat >"${work}/bin/$1"
+  chmod +x "${work}/bin/$1"
+}
+
+# Runs the helper for the given archive URL and SHA-256.
+fetch_with() {
+  sh "${helper}" "${work}/pkg" thing 1 "$1" "$2"
+}
+
+fetch() {
+  fetch_with "${url}" "${sha}"
+}
+
+# Fills src with a tree that has a stamp and a record.
+present() {
+  fetch >/dev/null
+  : >"${FAKE_LOG}"
+}
+
+# Writes a snapshot of src, with the entries' contents, to the given file.
+snapshot() {
+  (cd "${src}" && find . -exec ls -ld {} + -type f -exec cat {} +) >"$1" 2>&1
+}
+
+@test "fetches, extracts, records and stamps (R2)" {
+  run fetch
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "fetching thing 1" ]]
+  [[ "${lines[1]}" == "thing 1 extracted to ${src}" ]]
+  [[ "${#lines[@]}" -eq 2 ]]
+  [[ "$(cat "${src}/.get-version")" == 1 ]]
+  [[ "$(cat "${src}/sub/b.txt")" == two ]]
+  [[ "$(cut -d' ' -f1,4 "${src}/.get-release")" == $'f a.txt\nd sub\nf sub/b.txt' ]]
+}
+
+@test "the helper creates src when it is missing (R2)" {
+  rmdir "${src}"
+
+  run fetch
+
+  [[ "${status}" -eq 0 ]]
+  [[ -f "${src}/.get-version" ]]
+}
+
+@test "extraction replaces what src held and keeps src itself (R2)" {
+  printf 'old\n' >"${src}/old.txt"
+  mkdir "${src}/olddir"
+  before="$(stat -c %i "${src}")"
+
+  run fetch
+
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${src}/old.txt" && ! -e "${src}/olddir" ]]
+  [[ "$(stat -c %i "${src}")" == "${before}" ]]
+}
+
+@test "the download goes to a temporary folder that is removed (R2)" {
+  run fetch
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "$(ls -A "${work}/tmp")" ]]
+  [[ "$(cat "${FAKE_LOG}")" == "-fsL --retry 3 -o ${work}/tmp/"*"/rel-1.tar.gz ${url}" ]]
+}
+
+@test "a second run says so and uses no network (R3)" {
+  present
+
+  run fetch
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "thing 1 already present" ]]
+  [[ ! -s "${FAKE_LOG}" ]]
+}
+
+@test "a stamp with another version fetches again (R2)" {
+  present
+  printf '0\n' >"${src}/.get-version"
+
+  run fetch
+
+  [[ "${lines[0]}" == "fetching thing 1" ]]
+  [[ "$(cat "${src}/.get-version")" == 1 ]]
+}
+
+@test "a stamp without a record fetches again (R2)" {
+  present
+  rm "${src}/.get-release"
+
+  run fetch
+
+  [[ "${lines[0]}" == "fetching thing 1" ]]
+  [[ -f "${src}/.get-release" ]]
+}
+
+@test "a stamp with a malformed record fetches again (R3)" {
+  present
+  printf 'garbage\n' >"${src}/.get-release"
+
+  run fetch
+
+  [[ "${lines[0]}" == "fetching thing 1" ]]
+  [[ "$(cut -d' ' -f4 "${src}/.get-release" | head -1)" == a.txt ]]
+}
+
+@test "no stamp fetches again even with a record (R2)" {
+  present
+  rm "${src}/.get-version"
+
+  run fetch
+
+  [[ "${lines[0]}" == "fetching thing 1" ]]
+}
+
+@test "a SHA-256 mismatch exits 1 and leaves src as it was (R4)" {
+  present
+  printf 'keep\n' >"${src}/keep.txt"
+  printf '0\n' >"${src}/.get-version"
+  snapshot "${work}/before"
+
+  run fetch_with "${url}" 0000
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"error: thing 1: rel-1.tar.gz does not match the pinned SHA-256" ]]
+  snapshot "${work}/after"
+  cmp "${work}/before" "${work}/after"
+  [[ -z "$(ls -A "${work}/tmp")" ]]
+}
+
+@test "a failed download exits 1 and leaves src as it was (R4)" {
+  present
+  printf '0\n' >"${src}/.get-version"
+  snapshot "${work}/before"
+
+  run fetch_with "${missing}" "${sha}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"error: thing 1: cannot download ${missing}" ]]
+  snapshot "${work}/after"
+  cmp "${work}/before" "${work}/after"
+}
+
+@test "errors go to stderr (R4)" {
+
+  status=0
+  fetch_with "${missing}" "${sha}" >"${work}/out" 2>"${work}/err" || status=$?
+
+  [[ "${status}" -eq 1 ]]
+  [[ "$(cat "${work}/out")" == "fetching thing 1" ]]
+  [[ "$(cat "${work}/err")" == "error: thing 1: cannot download ${missing}" ]]
+}
+
+@test "an interrupted extraction leaves no stamp and the next run fetches (R4)" {
+  fake tar <<'EOF'
+#!/bin/sh
+/usr/bin/tar "$@"
+rm -rf "${TAR_DEST}/sub"
+exit 2
+EOF
+
+  TAR_DEST="${src}" run fetch
+
+  [[ "${status}" -ne 0 ]]
+  [[ ! -e "${src}/.get-version" ]]
+  [[ -f "${src}/a.txt" ]]
+  rm "${work}/bin/tar"
+
+  run fetch
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "fetching thing 1" ]]
+  [[ "$(cat "${src}/.get-version")" == 1 ]]
+}
+
+@test "a case-insensitive filesystem stops the run before the download (R2)" {
+  fake touch <<'EOF'
+#!/bin/sh
+/usr/bin/touch "$@"
+for f; do /usr/bin/touch "$(dirname "${f}")/.CASE-PROBE"; done
+EOF
+
+  run fetch
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "error: ${src} is on a case-insensitive filesystem; run this via 'make vendor'" ]]
+  [[ ! -s "${FAKE_LOG}" ]]
+}
+
+@test "the case probe runs before the already present check (R2)" {
+  present
+  fake touch <<'EOF'
+#!/bin/sh
+/usr/bin/touch "$@"
+for f; do /usr/bin/touch "$(dirname "${f}")/.CASE-PROBE"; done
+EOF
+
+  run fetch
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"case-insensitive"* ]]
+}
+
+@test "the wrong number of arguments is a usage error" {
+  run sh "${helper}" "${work}/pkg" thing 1 "${url}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "error: usage: fetch-release.sh "* ]]
+}
