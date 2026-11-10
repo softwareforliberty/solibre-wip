@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+# shellcheck shell=bash
 #
 # The smoke test's serial session over two FIFOs, <base>.in to the guest and
 # <base>.out from it (R37). Source it: it defines functions and variables only.
@@ -14,8 +14,8 @@
 readonly SESSION_PROMPT='bash-5.3# '
 # What ends a wait without a prompt: a boot failure or a panic.
 readonly SESSION_STOPS=('init: error:' 'Kernel panic')
-# The seconds between two looks at the log.
-readonly SESSION_POLL=0.25
+# The seconds between two looks at the log (a test may make it shorter).
+readonly SESSION_POLL="${SESSION_POLL:-0.25}"
 
 SESSION_LOG=""
 SESSION_FD=""
@@ -34,7 +34,7 @@ SESSION_OUT=""
 # Arguments:
 #   The FIFO base, the log to write, and the pid of the guest's process.
 #######################################
-session_open() {
+session::open() {
   SESSION_LOG="$2"
   SESSION_PID="$3"
   : >"${SESSION_LOG}"
@@ -50,7 +50,7 @@ session_open() {
 # Arguments:
 #   A printf format and its arguments.
 #######################################
-session_send() {
+session::send() {
   # shellcheck disable=SC2059 # The caller's format is the point.
   printf -- "$@" >&"${SESSION_FD}"
 }
@@ -60,7 +60,7 @@ session_send() {
 # Globals:
 #   SESSION_LOG
 #######################################
-session_offset() {
+session::offset() {
   wc -c <"${SESSION_LOG}" | tr -d ' '
 }
 
@@ -70,11 +70,12 @@ session_offset() {
 # Arguments:
 #   The text.
 #######################################
-session_strip() {
+session::strip() {
   local text
   # The x keeps the end of the text as it is: sed may add a newline, and the
   # command substitution drops trailing ones.
-  text="$(printf '%sx' "$1" | sed -e $'s/\r//g' -e $'s/\x1b\\[[0-9;?]*[ -/]*[@-~]//g')"
+  local sequence=$'s/\x1b\\[[0-9;?]*[ -/]*[@-~]//g'
+  text="$(printf '%sx' "$1" | LC_ALL=C sed -e $'s/\r//g' -e "${sequence}")"
   printf '%s' "${text%x}"
 }
 
@@ -88,13 +89,13 @@ session_strip() {
 # Arguments:
 #   The offset.
 #######################################
-session_first_event() {
+session::first_event() {
   local stop args=(-e "${SESSION_PROMPT}")
   for stop in "${SESSION_STOPS[@]}"; do
     args+=(-e "${stop}")
   done
   tail -c "+$(($1 + 1))" "${SESSION_LOG}" \
-    | grep -m 1 -o -F "${args[@]}" | head -n 1 || true
+    | LC_ALL=C grep -a -m 1 -o -F "${args[@]}" | head -n 1 || true
 }
 
 #######################################
@@ -114,36 +115,69 @@ session_first_event() {
 # Returns:
 #   0 when the prompt appeared, 1 otherwise.
 #######################################
-session_await() {
-  local offset="$1" polls=$(($2 * 4)) first found=1
+session::await() {
+  local offset="$1" first found=1
+  local deadline=$((SECONDS + $2 + 1)) polls
+  # Whichever runs out first ends the wait: the polls, which do not count
+  # the time each look takes, or the clock.
+  polls="$(awk -v s="$2" -v p="${SESSION_POLL}" 'BEGIN { print int(s / p) }')"
   while :; do
-    first="$(session_first_event "${offset}")"
+    first="$(session::first_event "${offset}")"
     [[ -z "${first}" ]] || break
     if ! kill -0 "${SESSION_PID}" 2>/dev/null; then
       # The reader may not have caught up with the last of the output.
       sleep "${SESSION_POLL}"
-      first="$(session_first_event "${offset}")"
+      first="$(session::first_event "${offset}")"
       break
     fi
-    ((polls-- > 0)) || break
+    ((polls-- > 0 && SECONDS < deadline)) || break
     sleep "${SESSION_POLL}"
   done
   [[ "${first}" != "${SESSION_PROMPT}" ]] || found=0
+  session::capture "${offset}" "${found}"
+  return "${found}"
+}
 
+#######################################
+# Keep the output after an offset in SESSION_RAW and SESSION_OUT, cut at the
+# prompt when there is one.
+# Globals:
+#   SESSION_LOG
+#   SESSION_OUT
+#   SESSION_PROMPT
+#   SESSION_RAW
+# Arguments:
+#   The offset, and 0 when the output holds the prompt.
+#######################################
+session::capture() {
   SESSION_RAW="$(
-    tail -c "+$((offset + 1))" "${SESSION_LOG}" | tr -d '\r'
+    tail -c "+$(($1 + 1))" "${SESSION_LOG}" | tr -d '\r'
     echo x
   )"
   SESSION_RAW="${SESSION_RAW%x}"
-  if ((found == 0)); then
+  if (($2 == 0)); then
     SESSION_RAW="${SESSION_RAW%%"${SESSION_PROMPT}"*}"
   fi
   SESSION_OUT="$(
-    session_strip "${SESSION_RAW}"
+    session::strip "${SESSION_RAW}"
     echo x
   )"
   SESSION_OUT="${SESSION_OUT%x}"
-  return "${found}"
+}
+
+#######################################
+# Wait for the reader to end, which it does when the guest's process closes
+# the output FIFO, then keep all the output after an offset in SESSION_RAW
+# and SESSION_OUT, prompt and all.
+# Globals:
+#   SESSION_READER
+# Arguments:
+#   The offset.
+#######################################
+session::drain() {
+  wait "${SESSION_READER}" 2>/dev/null || true
+  SESSION_READER=""
+  session::capture "$1" 1
 }
 
 #######################################
@@ -152,7 +186,7 @@ session_await() {
 #   SESSION_FD
 #   SESSION_READER
 #######################################
-session_close() {
+session::close() {
   if [[ -n "${SESSION_READER}" ]]; then
     kill "${SESSION_READER}" 2>/dev/null || true
     wait "${SESSION_READER}" 2>/dev/null || true

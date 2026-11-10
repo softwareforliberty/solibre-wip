@@ -6,6 +6,9 @@
 # then answers what the test types from a script, like the shell would, and
 # writes what it read to ${FAKE_DIR}/typed.
 
+# shellcheck disable=SC2016 # The inputs are the guest's to expand.
+# shellcheck disable=SC2030,SC2031 # `run` sets status and output for the helper.
+
 setup() {
   work="$(mktemp -d)"
   fake="${work}/fake"
@@ -48,11 +51,12 @@ exec 4<"${pipe}.in"
 prompt=$'\033[?2004hbash-5.3# '
 printf '%s' "${prompt}" >&3
 buf=""
-# Answers with a line, or with "wrong" for the one input FAKE_BAD names.
+# Answers with a line, or with "wrong" for the input that starts with
+# FAKE_BAD.
 reply() {
   local text="$1"
   sleep "${FAKE_DELAY:-0}"
-  [[ -z "${FAKE_BAD:-}" || "${buf}" != *"${FAKE_BAD}"* ]] || text="wrong"
+  [[ -z "${FAKE_BAD:-}" || "${buf}" != "${FAKE_BAD}"* ]] || text="wrong"
   printf '%s\r\n%s' "${text}" "${prompt}" >&3
   buf=""
 }
@@ -68,14 +72,17 @@ while read -r -N1 ch <&4; do
     *'ls /etc;'*$'\r') reply $'ls: /etc: No such file or directory\r\nstatus 1' ;;
     *'touch /system/current/probe'*$'\r') reply $'touch: /system/current/probe: Read-only file system\r\nstatus 1' ;;
     *'substituted)'$'\r') reply "substituted" ;;
-    *'sleep 30'$'\r'$'\003') reply "^C" ;;
+    *'sleep 30'$'\r'$'\003')
+      sleep "${FAKE_INTERRUPT_DELAY:-0}"
+      reply "^C"
+      ;;
     *'echo "status $?"'$'\r') reply "status 130" ;;
     *'cho edited'$'\001'e$'\r') reply "edited" ;;
     *'echo recalled'$'\r') reply "recalled" ;;
     *$'\033[A\r') reply "recalled" ;;
     *$'\014')
       clear=$'\033[H\033[J'
-      [[ -z "${FAKE_BAD:-}" || "${buf}" != *"${FAKE_BAD}"* ]] || clear=""
+      [[ -z "${FAKE_BAD:-}" || "${buf}" != "${FAKE_BAD}"* ]] || clear=""
       printf '%s%s' "${clear}" "${prompt}" >&3
       buf=""
       ;;
@@ -97,6 +104,8 @@ QEMU
   chmod +x "${work}/bin/brew" "${work}/bin/qemu-system-x86_64"
   PATH="${work}/bin:${PATH}"
   export FAKE_DIR="${fake}" TMPDIR="${work}/tmp" BUILD_DIR="${work}/build"
+  # The fake guest answers at once, so the session need not look slowly.
+  export SESSION_POLL=0.02 JOB_SETTLE=0.05
   write_good_logs
 }
 
@@ -297,37 +306,82 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
   [[ "${output}" == *"  PASS  powers off"* ]]
 }
 
+# Runs the session with the fake answering wrongly the input that starts with
+# $2, and checks that step $1 is the first to fail, that the steps after it
+# fail too, and that nothing from the input starting with $3 was sent, which
+# only a later step sends.
+wrong_reply_fails_only_after() {
+  local label="$1" bad="$2" later="$3" first_fail
+
+  FAKE_BAD="${bad}" run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  first_fail="$(grep -m 1 '  FAIL  ' <<<"${output}")"
+  [[ "${first_fail}" == "  FAIL  ${label}"* ]]
+  [[ "${output}" == *"  FAIL  powers off"* ]]
+  [[ "$(cat "${fake}/typed")" != *"${later}"* ]]
+  process_gone "${fake}/uefi.pid"
+}
+
 # Covers: console-shell R37
-@test "each step fails on a wrong reply, and the steps after it fail without sending" {
-  # The label, the input the fake answers wrongly, and the first input that
-  # only a later step sends.
-  local rows=(
-    "bash 5.3 unpatched|BASH_VERSION|EUID"
-    "runs as uid 0|EUID|HISTFILE"
-    "environment|HISTFILE|type ls"
-    "ls from toybox|type ls|ls /etc"
-    "no /etc|ls /etc|touch"
-    "edition read-only|touch|substituted"
-    "process substitution|substituted|sleep 30"
-    "job control|status|cho edited"
-    "line editing|cho edited|recalled"
-    "terminal description|"$'\014'"|reaped"
-    "orphans reaped|echo reaped; fi|exit"
-    "root listing|ls -A /)|poweroff"
-  )
-  local row label bad later
-  for row in "${rows[@]}"; do
-    IFS='|' read -r label bad later <<<"${row}"
-    rm -f "${fake}/typed"
+@test "a wrong reply fails the version step first" {
+  wrong_reply_fails_only_after "bash 5.3 unpatched" 'echo "$BASH_VERSION' \
+    'echo "uid'
+}
 
-    FAKE_BAD="${bad}" run scripts/smoke-test.sh
+# Covers: console-shell R37
+@test "a wrong reply fails the uid step first" {
+  wrong_reply_fails_only_after "runs as uid 0" 'echo "uid' 'echo "$PATH'
+}
 
-    [[ "${status}" -eq 1 ]]
-    [[ "${output}" == *"  FAIL  ${label}"* ]]
-    [[ "${output}" == *"  FAIL  powers off"* ]]
-    [[ "$(cat "${fake}/typed")" != *"${later}"* ]]
-    process_gone "${fake}/uefi.pid"
-  done
+# Covers: console-shell R37
+@test "a wrong reply fails the environment step first" {
+  wrong_reply_fails_only_after "environment" 'echo "$PATH' 'type ls'
+}
+
+# Covers: console-shell R37
+@test "a wrong reply fails the ls step first" {
+  wrong_reply_fails_only_after "ls from toybox" 'type ls' 'ls /etc'
+}
+
+# Covers: console-shell R37
+@test "a wrong reply fails the no-etc step first" {
+  wrong_reply_fails_only_after "no /etc" 'ls /etc' 'touch'
+}
+
+# Covers: console-shell R37
+@test "a wrong reply fails the read-only step first" {
+  wrong_reply_fails_only_after "edition read-only" 'touch' 'cat <('
+}
+
+# Covers: console-shell R37
+@test "a wrong reply fails the process substitution step first" {
+  wrong_reply_fails_only_after "process substitution" 'cat <(' 'sleep 30'
+}
+
+# Covers: console-shell R37
+@test "a wrong reply fails the job control step first" {
+  wrong_reply_fails_only_after "job control" 'echo "status' 'cho edited'
+}
+
+# Covers: console-shell R37
+@test "a wrong reply fails the line editing step first" {
+  wrong_reply_fails_only_after "line editing" 'cho edited' 'echo recalled'
+}
+
+# Covers: console-shell R37
+@test "a wrong reply fails the terminal description step first" {
+  wrong_reply_fails_only_after "terminal description" $'\014' 'p=$(bash'
+}
+
+# Covers: console-shell R37
+@test "a wrong reply fails the orphans step first" {
+  wrong_reply_fails_only_after "orphans reaped" 'p=$(bash' 'exit'
+}
+
+# Covers: console-shell R37
+@test "a wrong reply fails the root listing step first" {
+  wrong_reply_fails_only_after "root listing" 'echo $(ls -A' 'poweroff'
 }
 
 # Covers: console-shell R37
@@ -340,9 +394,18 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
   [[ "${output}" == *"  FAIL  terminal description"* ]]
 }
 
+# Covers: console-shell R37
+@test "a prompt later than 5 seconds after Ctrl-C fails the job control step" {
+  QUICK_TIMEOUT=1 FAKE_INTERRUPT_DELAY=3 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  PASS  process substitution"* ]]
+  [[ "${output}" == *"  FAIL  job control"* ]]
+}
+
 # Covers: console-shell R37, Q2
 @test "a shell that restarts later than 5 seconds fails the restart step" {
-  FAKE_RESTART_DELAY=7 run scripts/smoke-test.sh
+  QUICK_TIMEOUT=1 FAKE_RESTART_DELAY=3 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"  PASS  orphans reaped"* ]]
@@ -352,7 +415,7 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
 
 # Covers: console-shell R37
 @test "a poweroff that leaves QEMU running fails the step and QEMU is stopped" {
-  FAKE_NO_POWEROFF=1 POWEROFF_TIMEOUT=2 run scripts/smoke-test.sh
+  FAKE_NO_POWEROFF=1 POWEROFF_TIMEOUT=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"  FAIL  powers off"* ]]
@@ -370,7 +433,7 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
 
 # Covers: console-shell R37
 @test "the step limit STEP_TIMEOUT is the wait for a step's prompt" {
-  FAKE_DELAY=3 STEP_TIMEOUT=1 run scripts/smoke-test.sh
+  FAKE_DELAY=2 STEP_TIMEOUT=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"  PASS  shell prompt"* ]]
@@ -387,7 +450,7 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *'  FAIL  no "init: cannot start a shell"'* ]]
   [[ "${output}" == *'  FAIL  no "no job control"'* ]]
-  [[ "${output}" == *'  PASS  no "init: error:"'* ]]
+  [[ "${output}" == *'  PASS  no init error'* ]]
 }
 
 # Covers: console-shell R37

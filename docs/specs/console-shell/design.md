@@ -358,17 +358,24 @@ Alternatives considered, each an unattended decision:
 - **Depends on:** Bash 4.4, `mkfifo`, `sed`, `grep`, as now.
 - **Interface:**
   - `serial-session.sh`, sourced, the session protocol only:
-    `session_open <base> <log>` starts a `cat` of `<base>.out` into the log
-    and opens `<base>.in` for writing on a global fd; `session_send
-    <printf format>`; `session_await <offset> <seconds>` waits for the
+    `session::open <base> <log> <pid>` starts a `cat` of `<base>.out` into
+    the log, opens `<base>.in` for writing on a global fd and keeps the
+    pid of the guest's process, whose exit ends a wait; `session::send
+    <printf format>`; `session::await <offset> <seconds>` waits for the
     prompt after a byte offset in the log, stopping early on QEMU's exit,
     `init: error:` or `Kernel panic`, and leaves the step's stripped output
-    and raw output in globals; `session_strip` drops carriage returns and
-    `ESC [` sequences; `session_close` stops the reader and closes the fd.
+    and raw output in globals, ending after `<seconds>` by the clock or by
+    the count of looks, whichever comes first; `session::drain <offset>`
+    waits for the reader to end at the guest's exit and leaves everything
+    after the offset in the same globals; `session::strip` drops carriage
+    returns and `ESC [` sequences; `session::close` stops the reader and
+    closes the fd. The looks are `SESSION_POLL` apart (0.25 s, shorter
+    when a test sets it), and the job control step's pause before Ctrl-C
+    is `JOB_SETTLE`.
   - `smoke-test.sh` keeps the artifact and firmware checks, the old UEFI
     checks and the mount table, now run on the session's log. The session
     is an ordered array of `label|function` entries, one small function
-    per step, using `session_*` and a `step_has_line` check; after a
+    per step, using `session::*` and a `step_has_line` check; after a
     failure, every later label prints `FAIL` without sending, and QEMU is
     stopped. The boot has no stop pattern of its own. `TIMEOUT`
     bounds only `shell prompt`; each later step uses 15 s
@@ -534,7 +541,7 @@ The builder edits them in the commits that implement each part:
     `session_finish` with `poweroff` starting nothing (R26).
     `test_edition_init_steps.c`'s run-order case ends in the new steps.
   - Native edges, in the gate's container: `sys/test_process.c` spawns
-    `/bin/sh -c` on a pseudo-terminal and reads back, over the master, its
+    its own binary (`--child-report`) on a pseudo-terminal and reads back, over the master, its
     session, controlling terminal, fds, signal mask and dispositions,
     umask, folder and environment (R28); a missing program and an
     unopenable terminal return their errno with the child reaped (R29);
@@ -744,3 +751,5 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-10 | Init edges, Gates and tests | `CONSOLE_PATH_BYTES` (128) bounds `paths[]`; `test_console.c` covers every line of `console.c` but three named ones, not the whole. | spec-reviewer 10 (spike-2) |
 | 2026-11-10 | Init edges | `names` skips a word of `CONSOLE_NAME_BYTES` or more, as R27 now says. | spec-reviewer 11 (spike-2) |
 | 2026-11-10 | Init edges, Gates and tests | `console_open_from` opens only the kept names, not a skipped word (the spike opened one); `test_console.c` covers a skipped word of 32 bytes or more among the first 8. | spec-reviewer 1 and 2 (spec-6) |
+| 2026-11-10 | Smoke test | `session_*` becomes `session::*` (the Bash guide's library prefix); `session::open` takes the guest's pid; `session::drain` is the one place that ends the reader and captures the output (`step_poweroff` used the globals itself); `session::await` also stops by the clock; `SESSION_POLL`, `JOB_SETTLE` and `QUICK_TIMEOUT` can be set so the tests need not wait; `sys/test_process.c` spawns its own binary, not `/bin/sh`. | architecture-reviewer 1, bug-reviewer 2, performance-reviewer 1-3, style-reviewer 6, spec-reviewer 3 (rebuild-1) |
+| 2026-11-10 | Gates and tests | `src/org.gnu.bash/profile` stays on the gate's `# No guide` lines: the commit hook maps a file to a guide by extension or `#!`, and the profile has neither. The Bash guide still holds it, since `shell_files` adds it to shfmt and shellcheck (R21, Q5). | architecture-reviewer 2, spec-reviewer 2 (rebuild-1) |

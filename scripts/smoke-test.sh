@@ -57,7 +57,6 @@ init: mount /system/boot vfat ro
 init: mount /virtual/runtime tmpfs rw"
 # Texts that must not appear anywhere in the UEFI log.
 readonly UEFI_ABSENT=(
-  "init: error:"
   "init: cannot start a shell"
   "no job control"
 )
@@ -91,10 +90,14 @@ readonly SESSION_STEPS=(
 readonly STEP_SECONDS="${STEP_TIMEOUT:-15}"
 readonly POWEROFF_SECONDS="${POWEROFF_TIMEOUT:-30}"
 # The seconds a prompt may take after Ctrl-C and after exit (Q2).
-readonly QUICK_SECONDS=5
-readonly SHELL_BUNDLES="/system/current/commands/org.gnu.bash:/system/current/commands/net.landley.toybox"
-readonly TOYBOX_LS="/system/current/commands/net.landley.toybox/ls"
-readonly BASH_PATH="/system/current/commands/org.gnu.bash/bash"
+readonly QUICK_SECONDS="${QUICK_TIMEOUT:-5}"
+# The seconds the job control step lets `sleep` start before Ctrl-C.
+readonly JOB_SETTLE="${JOB_SETTLE:-1}"
+readonly COMMANDS="/system/current/commands"
+readonly SHELL_BUNDLES="${COMMANDS}/org.gnu.bash:${COMMANDS}/net.landley.toybox"
+readonly TOYBOX_LS="${COMMANDS}/net.landley.toybox/ls"
+readonly BASH_PATH="${COMMANDS}/org.gnu.bash/bash"
+readonly ROOT_ENTRIES="applications components library system users virtual volumes"
 readonly TEMP_FOLDER="/virtual/runtime/machine/org.gnu.bash"
 
 scratch=""
@@ -109,7 +112,7 @@ failed=0
 #   scratch
 #######################################
 cleanup() {
-  session_close
+  session::close
   stop_qemu
   if [[ -n "${scratch}" ]]; then
     rm -rf -- "${scratch}"
@@ -282,108 +285,132 @@ check_absent() {
 #######################################
 step_line() {
   local offset
-  offset="$(session_offset)"
-  session_send '%s\r' "$1"
-  session_await "${offset}" "${2:-${STEP_SECONDS}}"
+  offset="$(session::offset)"
+  session::send '%s\r' "$1"
+  session::await "${offset}" "${2:-${STEP_SECONDS}}"
 }
 
 #######################################
-# Succeed when the step's output has a whole line, or a line holding text.
+# Succeed when the step's output has the text as a whole line.
 # Arguments:
-#   The text, and "line" for a whole line or "part" for part of one.
+#   The text.
 #######################################
-step_has() {
-  if [[ "$2" == line ]]; then
-    grep -qxF -- "$1" <<<"${SESSION_OUT}"
-  else
-    grep -qF -- "$1" <<<"${SESSION_OUT}"
-  fi
+step_has_line() {
+  grep -qxF -- "$1" <<<"${SESSION_OUT}"
 }
 
+#######################################
+# Succeed when a line of the step's output holds the text.
+# Arguments:
+#   The text.
+#######################################
+step_has_part() {
+  grep -qF -- "$1" <<<"${SESSION_OUT}"
+}
+
+# R21: the shell reports the plain 5.3 release.
 # shellcheck disable=SC2016 # the guest expands the variables
 step_version() {
-  step_line 'echo "$BASH_VERSION"' && step_has '5.3.0(1)-release' line
+  step_line 'echo "$BASH_VERSION"' && step_has_line '5.3.0(1)-release'
 }
 
+# R28: the shell runs as uid 0.
 # shellcheck disable=SC2016 # the guest expands the variables
 step_uid() {
-  step_line 'echo "uid $EUID $UID"' && step_has 'uid 0 0' line
+  step_line 'echo "uid $EUID $UID"' && step_has_line 'uid 0 0'
 }
 
+# R28: the shell starts with the environment the spec gives.
 # shellcheck disable=SC2016 # the guest expands the variables
 step_environment() {
   local want="${SHELL_BUNDLES}|${TEMP_FOLDER}|vt100|${BASH_PATH}|"
   step_line 'echo "$PATH|$TMPDIR|$TERM|$SHELL|${HISTFILE-unset}"' \
-    && step_has "${want}" line
+    && step_has_line "${want}"
 }
 
+# R20: ls is the toybox applet.
 step_ls() {
-  step_line 'type ls' && step_has "ls is ${TOYBOX_LS}" line
+  step_line 'type ls' && step_has_line "ls is ${TOYBOX_LS}"
 }
 
+# R22: there is no /etc.
 step_no_etc() {
   step_line 'ls /etc; echo "status $?"' \
-    && step_has '/etc: No such file or directory' part \
-    && step_has 'status 1' line
+    && step_has_part '/etc: No such file or directory' \
+    && step_has_line 'status 1'
 }
 
+# The edition is read-only.
 step_read_only() {
   step_line 'touch /system/current/probe; echo "status $?"' \
-    && step_has 'Read-only file system' part && step_has 'status 1' line
+    && step_has_part 'Read-only file system' && step_has_line 'status 1'
 }
 
+# Bash needs /virtual/processes for process substitution.
 step_substitution() {
-  step_line 'cat <(echo substituted)' && step_has 'substituted' line
+  step_line 'cat <(echo substituted)' && step_has_line 'substituted'
 }
 
+# R28: Ctrl-C ends the foreground job and shows a prompt in time.
 # shellcheck disable=SC2016 # the guest expands the variables
 step_job_control() {
   local offset
-  offset="$(session_offset)"
-  session_send 'sleep 30\r'
-  sleep 1
-  session_send '\003'
-  session_await "${offset}" "${QUICK_SECONDS}" \
-    && step_line 'echo "status $?"' && step_has 'status 130' line
+  offset="$(session::offset)"
+  session::send 'sleep 30\r'
+  sleep "${JOB_SETTLE}"
+  session::send '\003'
+  session::await "${offset}" "${QUICK_SECONDS}" \
+    && step_line 'echo "status $?"' && step_has_line 'status 130'
 }
 
+# Readline edits the line (Ctrl-A, Ctrl-E).
 step_line_editing() {
   local offset
-  offset="$(session_offset)"
-  session_send 'cho edited\001e\r'
-  session_await "${offset}" "${STEP_SECONDS}" && step_has 'edited' line
+  offset="$(session::offset)"
+  session::send 'cho edited\001e\r'
+  session::await "${offset}" "${STEP_SECONDS}" && step_has_line 'edited'
 }
 
+# Readline recalls the last line with the up arrow.
 step_history() {
   local offset
   step_line 'echo recalled' || return 1
-  offset="$(session_offset)"
-  session_send '\033[A\r'
-  session_await "${offset}" "${STEP_SECONDS}" && step_has 'recalled' line
+  offset="$(session::offset)"
+  session::send '\033[A\r'
+  session::await "${offset}" "${STEP_SECONDS}" && step_has_line 'recalled'
 }
 
+# R21: Ctrl-L clears the screen with the vt100 description.
 step_terminal() {
   local offset
-  offset="$(session_offset)"
-  session_send '\014'
-  session_await "${offset}" "${STEP_SECONDS}" \
+  offset="$(session::offset)"
+  session::send '\014'
+  session::await "${offset}" "${STEP_SECONDS}" \
     && [[ "${SESSION_RAW}" == *$'\033[H\033[J'* ]]
 }
 
+# R32: init reaps a process that nothing else waits for.
+# shellcheck disable=SC2016 # the guest expands the variables
 step_orphans() {
   # shellcheck disable=SC2016 # the guest expands it
-  step_line 'p=$(bash -c "sleep 1 >&- 2>&- & echo \$!"); sleep 3; if [ -e /virtual/processes/$p ]; then echo not reaped; else echo reaped; fi' \
-    && step_has 'reaped' line
+  # The grandchild's parent ends at once, so init adopts it and must reap it.
+  local line='p=$(bash -c "sleep 1 >&- 2>&- & echo \$!"); sleep 3;'
+  line+=' if [ -e /virtual/processes/$p ]; then echo not reaped;'
+  line+=' else echo reaped; fi'
+  step_line "${line}" \
+    && step_has_line 'reaped'
 }
 
+# R31: a shell that exits is back at a prompt within Q2 seconds.
 step_restart() {
   step_line 'exit' "${QUICK_SECONDS}"
 }
 
+# R22: the root holds only the edition's folders.
 # shellcheck disable=SC2016 # the guest expands the command
 step_root_listing() {
   step_line 'echo $(ls -A /)' \
-    && step_has 'applications components library system users virtual volumes' line
+    && step_has_line "${ROOT_ENTRIES}"
 }
 
 #######################################
@@ -397,18 +424,17 @@ step_root_listing() {
 #######################################
 step_poweroff() {
   local offset waited=0
-  offset="$(session_offset)"
-  session_send 'poweroff\r'
-  while ((waited < POWEROFF_SECONDS)) && kill -0 "${qemu_pid}" 2>/dev/null; do
-    sleep 1
+  offset="$(session::offset)"
+  session::send 'poweroff\r'
+  # Five looks a second, so a poweroff that is quick costs no more.
+  while ((waited < POWEROFF_SECONDS * 5)) \
+    && kill -0 "${qemu_pid}" 2>/dev/null; do
+    sleep 0.2
     waited=$((waited + 1))
   done
   ! kill -0 "${qemu_pid}" 2>/dev/null || return 1
   exited_on_own=1
-  # QEMU's end closes the FIFO, which ends the reader after the last output.
-  wait "${SESSION_READER}" 2>/dev/null || true
-  SESSION_READER=""
-  SESSION_OUT="$(session_strip "$(tail -c "+$((offset + 1))" "${SESSION_LOG}")")"
+  session::drain "${offset}"
   grep -qE 'init: powering off$' <<<"${SESSION_OUT}"
 }
 
@@ -438,7 +464,7 @@ report_step() {
 #######################################
 run_session() {
   local entry status=0
-  if session_await 0 "${TIMEOUT}"; then
+  if session::await 0 "${TIMEOUT}"; then
     report_step "shell prompt" 0
   else
     report_step "shell prompt" 1
@@ -464,10 +490,10 @@ uefi_boot() {
   "${QEMU_SH}" uefi "${scratch}/disk.img" --vars "${scratch}/vars.fd" \
     --serial-pipe "${base}" 2>>"${scratch}/qemu.err" &
   qemu_pid=$!
-  session_open "${base}" "${log}" "${qemu_pid}"
+  session::open "${base}" "${log}" "${qemu_pid}"
   run_session
   stop_qemu
-  session_close
+  session::close
   run_checks "${log}" "${UEFI_CHECKS[@]}"
   check_mount_table "${log}"
   check_absent "${log}"
