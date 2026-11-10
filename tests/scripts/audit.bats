@@ -9,7 +9,8 @@
 # shellcheck disable=SC2030,SC2031
 setup() {
   work="$(mktemp -d)"
-  mkdir -p "${work}/bin" "${work}/repo"
+  mkdir -p "${work}/bin" "${work}/repo/scripts"
+  cp "${BATS_TEST_DIRNAME}/../../scripts/checkout-id.sh" "${work}/repo/scripts/"
   cat >"${work}/bin/docker" <<'DOCKER'
 #!/bin/sh
 echo "$*" >>"${DOCKER_LOG}"
@@ -151,7 +152,7 @@ docker_lines() {
   run bash -c "$(declare -f docker_commands); docker_commands | grep -E '$1'"
 }
 
-@test "each program's container gets six arguments and a read-only checkout" {
+@test "each program's container gets seven arguments and a read-only checkout" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   audit_function c_mutation_tests
   [[ "${status}" -eq 0 ]]
@@ -161,7 +162,7 @@ docker_lines() {
     [[ "${line}" == *"--network none"* ]]
     [[ "${line}" == *":/os:ro "* ]]
     [[ "${line}" == *" 10000 80 /os/tests/org.solibre.init/"* ]]
-    [[ "${line}" == *"equivalent-mutants.txt " ]]
+    [[ "${line}" =~ equivalent-mutants\.txt\ [0-9]+\ $ ]]
   done
   [[ "${lines[0]}" == *" sh core/test_a src/a.c clang-18 "* ]]
   [[ "${lines[1]}" == *" sh core/test_b src/b.c clang-18 "* ]]
@@ -248,7 +249,7 @@ mull_program() {
   (
     cd "${work}/repo" && source "${audit}" \
       && env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
-        sh -c "${MULL_PROGRAM}" sh "$1" src/a.c "${2:-clang-18}" 10000 80 list.txt
+        sh -c "${MULL_PROGRAM}" sh "$1" src/a.c "${2:-clang-18}" 10000 80 list.txt scope7
   )
 }
 
@@ -256,11 +257,11 @@ mull_program() {
   run mull_program core/test_a
   [[ "${status}" -eq 0 ]]
   make_call="$(grep '^make ' "${CALLS}")"
-  [[ "${make_call}" == *"TEST_OBJ=/os/build/obj/tests/mull "* ]]
+  [[ "${make_call}" == *"TEST_OBJ=/os/build/obj/tests/mull-scope7 "* ]]
   [[ "${make_call}" == *"TEST_PROGRAMS=core/test_a "* ]]
   [[ "${make_call}" != *" OBJ="* ]]
   runner="$(grep '^mull-runner --workers' "${CALLS}")"
-  [[ "${runner}" == *" /os/build/obj/tests/mull/core/test_a "* ]]
+  [[ "${runner}" == *" /os/build/obj/tests/mull-scope7/core/test_a "* ]]
   [[ "${runner}" != *"--report-dir /os/"* ]]
 }
 

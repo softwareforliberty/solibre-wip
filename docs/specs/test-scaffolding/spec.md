@@ -210,7 +210,7 @@ empty, so the lines printed show that the earlier steps ran.
 - **R20:** Mull's report and each program's scratch files go to a temporary
   folder in the container, fresh for each run; the check leaves no file in
   the repository. The programs' objects are not temporary: they build into
-  `build/obj/tests/mull` in the `myfoss-os-build-obj` volume, so later runs
+  `build/obj/tests/mull-<id>` in the `myfoss-os-build-obj` volume, so later runs
   reuse them (R32). The containers that run the programs and the listing
   are read-only, `--network none`, with `--cap-drop ALL` and
   `--security-opt no-new-privileges`, adding back only `CHOWN`, `SETUID`,
@@ -266,7 +266,10 @@ empty, so the lines printed show that the earlier steps ran.
 
 - **R30:** The C test programs are built into `TEST_OBJ`, a folder under
   `build/obj` that persists between runs, which the gate's container gets
-  from the `myfoss-os-build-obj` volume. A run with nothing changed
+  from the `myfoss-os-build-obj` volume. The gate's folder is
+  `build/obj/tests/gate-<id>`, where `<id>` is the checkout's id
+  (`scripts/checkout-id.sh`: different for each path), so checkouts that
+  share the volume never reuse each other's objects. A run with nothing changed
   compiles and links nothing. An edited source recompiles its own object
   only. An edited header, a change to the init's compile flags, to
   `TEST_CC`, to what `$TEST_CC --version` prints (a new build of the
@@ -293,7 +296,7 @@ empty, so the lines printed show that the earlier steps ran.
   the plugin named by `-fpass-plugin=` in `TEST_CC`, and an object is rebuilt whenever the key,
   `TEST_CC`, the flags, its source or a header it depends on (R30)
   changes. Two audits on an unchanged tree reuse every object, and print the
-  same result lines (R29). The gate's and the audit's folders are separate,
+  same result lines (R29). The gate's and the audit's folders (`mull-<id>`) are separate,
   as one is built by GCC and the other by Clang. Acceptance:
   `tests/scripts/audit.bats` shows the key and the folders; two consecutive
   audits compile no object the second time.
@@ -509,3 +512,4 @@ None.
 | 2026-11-10 | R31 | `_prune-tests` also drops the objects and notes of a source a program no longer compiles, and accepts only a folder directly under `build/obj/tests`. | bug-reviewer 1 and 5 (build-cache-1): a deleted source left its `.gcno` for gcovr, and the guard let `build/obj` itself through. |
 | 2026-11-10 | Scope | A background check of the gate also fails when its process ends non-zero without reporting. | bug-reviewer 4 (build-cache-1): a killed check passed the gate unnoticed. |
 | 2026-11-10 | R30, R32 | The cache key includes the compiler's `--version` output, and Mull's key the runner's version and the plugin's content. | bug-reviewer 2 (build-cache-1): a toolchain bump reused objects the old one built. |
+| 2026-11-10 | R30, R32 | The gate's and the audit's test folders carry an id of the checkout. | bug-reviewer 6 (build-cache-1): checkouts sharing the volume could link each other's objects. |

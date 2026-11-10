@@ -174,7 +174,7 @@ Alternatives considered, each an unattended decision:
 - **Interface:**
   - `TEST_CC ?= gcc`: the compiler and any extra flags.
   - `TEST_OBJ ?= $(OBJ)/tests/gate`: where the programs build, in the
-    `build/obj` volume. The audit passes `$(OBJ)/tests/mull`, so the two
+    `build/obj` volume. The gate passes `$(OBJ)/tests/gate-<id>` and the audit `$(OBJ)/tests/mull-<id>`, where `<id>` is `scripts/checkout-id.sh`'s id of the checkout, so checkouts sharing the volume never reuse each other's objects, and the two
     compilers never share a folder.
   - `ALL_TEST_PROGRAMS`, every program, named `core/test_<m>`,
     `sys/test_<e>` and `steps/test_<t>` from the existing `CORE_TESTS`,
@@ -259,7 +259,7 @@ Alternatives considered, each an unattended decision:
     plus an `includePaths` entry matching only that source to a config
     in it, named in `MULL_CONFIG`; runs `make -C /os -s
     _c-test-programs` with `TESTDIR` that folder, `TEST_OBJ`
-    `/os/build/obj/tests/mull` (the volume, mounted by `--obj-volume`),
+    `/os/build/obj/tests/mull-<id>` (the volume, mounted by `--obj-volume`),
     `TEST_PROGRAMS` the program, `TEST_CC_KEY` the sha256 of the config
     and `git diff <gitDiffRef>` of the source plus any untracked copy of
     it, and `TEST_CC` from `MULL_CC`
@@ -644,3 +644,4 @@ folder; programs, and each program's mutants, run one at a time.
 | 2026-11-09 | Audit test, Traceability, Mutant-killing cases | `audit.bats` runs its wrapper from a script file so `shell coverage` passes under kcov (`bash -c` failed on `BASH_SOURCE` with `set -u`); it also checks the containers' network and read-only mount, the arguments, and the `test_subject` mapping; the Score test text says `check-list`; the sort's equal-names case goes and `listing.c:20:45` is listed on ground (d), the names being unique. | rebuild-2: spec-reviewer 1 to 4, test-reviewer 1 to 3. |
 | 2026-11-10 | Test-program build | The programs build into a persistent `TEST_OBJ` with a flags file per program; `_prune-tests` zeroes coverage counters; `_step-imports` checks the build's own objects. | User request: cache the test builds (spec R30, R31). |
 | 2026-11-10 | Audit, Test-program build | `dev_offline` takes `--obj-volume`; `MULL_PROGRAM` builds into `build/obj/tests/mull` with a `TEST_CC_KEY` of the config and the source's diff, and keeps the report and scratch files in a temporary folder (spec R20, R32). | User request: cache the Mull builds between audits. |
+| 2026-11-10 | Test-program build, Audit | The gate's and the audit's `TEST_OBJ` carry the checkout's id (`scripts/checkout-id.sh`). | bug-reviewer 6 (build-cache-1). |

@@ -251,7 +251,8 @@ main() {
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'step imports' dev_obj sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
-  check 'tests' dev_obj sh -c 'make _test TESTDIR="$(mktemp -d)"'
+  check 'tests' dev_obj sh -c 'make _test TESTDIR="$(mktemp -d)" TEST_OBJ="$1"' \
+    sh "build/obj/tests/gate-$(sh scripts/checkout-id.sh)"
   finish_background
 
   if ((${#failed[@]} > 0)); then
