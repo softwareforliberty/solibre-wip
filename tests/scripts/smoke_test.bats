@@ -395,7 +395,7 @@ wrong_reply_fails_only_after() {
 }
 
 # Covers: console-shell R37
-@test "a prompt later than 5 seconds after Ctrl-C fails the job control step" {
+@test "a prompt later than QUICK_TIMEOUT after Ctrl-C fails the job control step" {
   QUICK_TIMEOUT=1 FAKE_INTERRUPT_DELAY=3 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -404,7 +404,7 @@ wrong_reply_fails_only_after() {
 }
 
 # Covers: console-shell R37, Q2
-@test "a shell that restarts later than 5 seconds fails the restart step" {
+@test "a shell that restarts later than QUICK_TIMEOUT fails the restart step" {
   QUICK_TIMEOUT=1 FAKE_RESTART_DELAY=3 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
