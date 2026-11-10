@@ -17,7 +17,8 @@ setup() {
 }
 
 teardown() {
-  rm -rf "${work}"
+  rm -rf "${work}" /system/current
+  rmdir /system 2>/dev/null || true
 }
 
 extract() {
@@ -177,11 +178,31 @@ expected_listing() {
   run env -i "${tree}/${musl}/libc.so" "${tree}/${bash}/bash" -c 'echo "$PATH"'
 
   [[ "${output}" == "${shell_path}" ]]
-  # The strings the options compile in: the standard utilities' path (for
-  # `command -p`), the loadable builtins' folder and the termcap file.
-  run grep -a -c -F -e "${shell_path}" "${tree}/${bash}/bash"
-  [[ "${output}" -ge 1 ]]
+  # The strings the options compile in: the termcap file, the loadable
+  # builtins' folder and (through `command -p`, which has no confstr to ask)
+  # the standard utilities' path.
   run grep -a -c -F -e "/system/current/${bash}/termcap" \
     "${tree}/${bash}/bash"
   [[ "${output}" -ge 1 ]]
+  # shellcheck disable=SC2016 # The shell expands it.
+  run env -i "${tree}/${musl}/libc.so" "${tree}/${bash}/bash" -c \
+    'echo "$BASH_LOADABLES_PATH"'
+  [[ "${output}" == "/system/current/${bash}" ]]
+}
+
+# Covers: console-shell R22
+@test "command -p searches the toybox folder, not /bin (R22)" {
+  extract
+  local folder="/system/current/${toybox}"
+  mkdir -p "${folder}"
+  : >"${folder}/ls"
+  chmod 755 "${folder}/ls"
+
+  # The container's /bin/ls would answer if `command -p` used the usual path.
+  # shellcheck disable=SC2016 # The shell expands it.
+  run env -i "${tree}/${musl}/libc.so" "${tree}/${bash}/bash" -c \
+    'PATH=/nowhere; command -pv ls'
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "${folder}/ls" ]]
 }
