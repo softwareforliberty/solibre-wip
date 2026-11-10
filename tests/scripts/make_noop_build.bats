@@ -78,7 +78,7 @@ expensive='gen_init_cpio -t|ukify build|sha256sum|mkdisk.sh|mkfs.erofs| -c -o '
   [[ ! "${output}" =~ ${expensive} ]]
 }
 
-@test "an edited init source rebuilds its object, the initramfs, the UKI and the disk" {
+@test "an edited init source rebuilds its object, initramfs, UKI and disk" {
   printf 'const char solibre_probe[] = "probe";\n' \
     >>src/org.solibre.init/core/words.c
   disk="$(sha256sum build/solibre.img)"

@@ -18,7 +18,8 @@ teardown() {
   printf 'CONFIG_A=y\nCONFIG_EROFS_FS=y\n# CONFIG_DEVTMPFS_MOUNT is not set\n' \
     >"${work}/config"
 
-  run "${TEST_SHELL:-sh}" scripts/check-kconfig.sh "${work}/fragment" "${work}/config"
+  run "${TEST_SHELL:-sh}" scripts/check-kconfig.sh \
+    "${work}/fragment" "${work}/config"
 
   [[ "${status}" -eq 0 ]]
 }
@@ -27,7 +28,8 @@ teardown() {
   printf 'CONFIG_EROFS_FS=m\n# CONFIG_DEVTMPFS_MOUNT is not set\n' \
     >"${work}/config"
 
-  run "${TEST_SHELL:-sh}" scripts/check-kconfig.sh "${work}/fragment" "${work}/config"
+  run "${TEST_SHELL:-sh}" scripts/check-kconfig.sh \
+    "${work}/fragment" "${work}/config"
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"'CONFIG_EROFS_FS=y'"* ]]
@@ -36,7 +38,8 @@ teardown() {
 @test "fails for a disabled option that the config turned on" {
   printf 'CONFIG_EROFS_FS=y\nCONFIG_DEVTMPFS_MOUNT=y\n' >"${work}/config"
 
-  run "${TEST_SHELL:-sh}" scripts/check-kconfig.sh "${work}/fragment" "${work}/config"
+  run "${TEST_SHELL:-sh}" scripts/check-kconfig.sh \
+    "${work}/fragment" "${work}/config"
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"# CONFIG_DEVTMPFS_MOUNT is not set"* ]]

@@ -23,13 +23,20 @@ readonly R9_PATHS='(applications|components|library|system|users|virtual|volumes
 # open the recipe.
 r12_regex() {
   local tab=$'\t'
-  printf '^%s(.*(--privileged|--cap-add|--device)|(.*[^a-z_-])?(mount|losetup)([^a-z_-]|$))' "${tab}"
+  local flags='--privileged|--cap-add|--device'
+  local words='mount|losetup'
+  local not_name='[^a-z_-]'
+  printf '^%s(.*(%s)|(.*%s)?(%s)(%s|$))' \
+    "${tab}" "${flags}" "${not_name}" "${words}" "${not_name}"
 }
 
 # Prints the extended regex of a rule, or fails for an unknown rule.
 rule_regex() {
   case "$1" in
-    r9) printf '/%s([^a-z0-9.-]|$)|(^|[^a-z0-9.-])%s/' "${R9_PATHS}" "${R9_PATHS}" ;;
+    r9)
+      printf '/%s([^a-z0-9.-]|$)|(^|[^a-z0-9.-])%s/' \
+        "${R9_PATHS}" "${R9_PATHS}"
+      ;;
     r12) r12_regex ;;
     class-block) printf 'class/block' ;;
     *) return 1 ;;

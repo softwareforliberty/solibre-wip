@@ -41,7 +41,8 @@ compiles() {
   run "${build[@]}"
 
   [[ "$(compiles)" -eq 1 ]]
-  [[ "${output}" == *"-c -o ${tests#"${work}/"}/${program}.objs/src/org.solibre.init/core/words.o"* ]]
+  local words="${tests#"${work}/"}/${program}.objs/src/org.solibre.init/core/words.o"
+  [[ "${output}" == *"-c -o ${words}"* ]]
   [[ "${output}" == *"-o build/obj/tests/gate/${program} "* ]]
 }
 

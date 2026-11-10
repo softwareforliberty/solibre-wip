@@ -217,8 +217,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(if $(filter steps,$(call test_kind,$(1))),$(STEP_TEST_SRCS))
     # The one source whose mutants score the program (empty when it has none):
     # a step's file name has - where its test's has _.
-    test_subject = $(wildcard $(INIT_SRC_DIR)/$(call test_kind,$(1))/$(if \
-        $(filter steps,$(call test_kind,$(1))),$(subst _,-,$(call test_name,$(1))),$(call test_name,$(1))).c)
+    test_dashed = $(subst _,-,$(call test_name,$(1)))
+    test_subject_name = $(if $(filter steps,$(call test_kind,$(1))) \
+        ,$(call test_dashed,$(1)),$(call test_name,$(1)))
+    test_subject = $(wildcard \
+        $(INIT_SRC_DIR)/$(call test_kind,$(1))/$(call test_subject_name,$(1)).c)
     test_cppflags = $(if $(filter core,$(call test_kind,$(1))),,$(INIT_CPPFLAGS))
     test_deps = $(if $(filter core,$(call test_kind,$(1))),$(INIT_HEADERS), \
         $(HEADER_DEPS))
@@ -258,9 +261,15 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     objs_source = $(word 2,$(subst .objs/, ,$(1))).c
     test_objs = $(patsubst %.c,$(TEST_OBJ)/$(1).objs/%.o,$(call test_sources,$(1)))
 
+    # What an object depends on, expanded in its rule (secondary expansion):
+    # its source, the headers of its program and the program's flags file.
+    object_deps = $(call objs_source,$*) \
+        $(call test_deps,$(call objs_program,$*)) \
+        $(TEST_OBJ)/$(call objs_program,$*).cc
+
     # The core is portable C with no I/O, so its tests take no flags. An edge
     # is tested only where it can run safely in a temporary directory.
-    $(TEST_OBJ)/%.o: $$(call objs_source,$$*) $$(call test_deps,$$(call objs_program,$$*)) $(TEST_OBJ)/$$(call objs_program,$$*).cc
+    $(TEST_OBJ)/%.o: $$(object_deps)
 	mkdir -p $(dir $@)
 	$(TEST_CC) $(TEST_CFLAGS) $(call test_cppflags,$(call objs_program,$*)) -c -o $@ $<
 
@@ -418,7 +427,9 @@ file /init $(BUILD_INIT)/early-boot 0755 0 0
     build/initramfs.cpio: $(call stamped,build/initramfs.cpio)
 	$(NO_COMMAND)
 
-    $(call stamped,build/initramfs.cpio): $(OBJ)/initramfs.list $(BUILD_INIT)/early-boot $(KOBJ)/usr/gen_init_cpio $(call missing,build/initramfs.cpio)
+    $(call stamped,build/initramfs.cpio): $(OBJ)/initramfs.list \
+        $(BUILD_INIT)/early-boot $(KOBJ)/usr/gen_init_cpio \
+        $(call missing,build/initramfs.cpio)
 	mkdir -p build $(dir $@)
 	$(KOBJ)/usr/gen_init_cpio -t 0 $< >build/initramfs.cpio.new \
 		|| { rm -f build/initramfs.cpio.new; exit 1; }

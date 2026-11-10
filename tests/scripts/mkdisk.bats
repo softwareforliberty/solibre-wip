@@ -16,8 +16,8 @@ teardown() {
 }
 
 mkdisk() {
-  TMPDIR="${work}/tmp" "${TEST_SHELL:-sh}" scripts/mkdisk.sh "${out}" boot-name main-name \
-    "${work}/esp.map" "$@"
+  TMPDIR="${work}/tmp" "${TEST_SHELL:-sh}" scripts/mkdisk.sh "${out}" \
+    boot-name main-name "${work}/esp.map" "$@"
 }
 
 @test "builds the disk and leaves no temporary file or folder" {
@@ -54,7 +54,8 @@ mkdisk() {
   mkdir "${work}/bin"
   printf '#!/bin/sh\nsleep 2\n' >"${work}/bin/dd"
   chmod +x "${work}/bin/dd"
-  PATH="${work}/bin:${PATH}" TMPDIR="${work}/tmp" "${TEST_SHELL:-sh}" scripts/mkdisk.sh "${out}" \
+  PATH="${work}/bin:${PATH}" TMPDIR="${work}/tmp" \
+    "${TEST_SHELL:-sh}" scripts/mkdisk.sh "${out}" \
     boot-name main-name "${work}/esp.map" "${work}/edition.img" \
     editions/dev.img editions &
   pid=$!
