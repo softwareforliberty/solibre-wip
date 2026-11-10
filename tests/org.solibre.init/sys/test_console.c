@@ -61,6 +61,15 @@ static void say(const struct console *con, const char *label, const char *fmt,
 	va_end(args);
 }
 
+/* Two ptys and the consoles opened on them, in that order. */
+static void open_two(struct console *con, struct pty *a, struct pty *b)
+{
+	pty_open(a);
+	pty_open(b);
+	console_init(con);
+	open_names(con, pty_name(a), pty_name(b));
+}
+
 static void init_starts_on_fd_1_with_nothing_kept(void)
 {
 	struct console con;
@@ -87,10 +96,7 @@ static void opens_the_listed_consoles_in_order_and_says_a_line_on_each(void)
 	struct pty a, b;
 	struct console con;
 
-	pty_open(&a);
-	pty_open(&b);
-	console_init(&con);
-	open_names(&con, pty_name(&a), pty_name(&b));
+	open_two(&con, &a, &b);
 	CHECK(con.count == 2);
 	CHECK(con.named == 2);
 	CHECK_STR(con.names[0], pty_name(&a));
@@ -311,10 +317,7 @@ static void cuts_a_long_message_to_the_line_buffer(void)
 static void hang_up_first(struct console *con, struct pty *dead,
 			  struct pty *live)
 {
-	pty_open(dead);
-	pty_open(live);
-	console_init(con);
-	open_names(con, pty_name(dead), pty_name(live));
+	open_two(con, dead, live);
 	CHECK(con->count == 2);
 	pty_close(dead);
 }
@@ -453,10 +456,7 @@ static void writes_only_to_the_first_count_descriptors(void)
 	struct pty a, b;
 	struct console con;
 
-	pty_open(&a);
-	pty_open(&b);
-	console_init(&con);
-	open_names(&con, pty_name(&a), pty_name(&b));
+	open_two(&con, &a, &b);
 	con.count = 1;
 	console_say(&con, "one");
 	expect_line(&a, "init: one\n");

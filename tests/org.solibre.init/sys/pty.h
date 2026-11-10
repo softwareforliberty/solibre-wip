@@ -57,8 +57,10 @@ static inline const char *pty_name(const struct pty *p)
 }
 
 /*
- * Reads from the master into out until it holds end, the buffer is full or
- * PTY_WAIT_MS passes without more.
+ * Reads from the master into out until it holds end or PTY_WAIT_MS passes
+ * without more. out keeps the most recent output that fits, so a program
+ * that writes much more than the buffer, as the coverage library does when
+ * it can't merge a file, never leaves the master unread.
  */
 static inline void pty_read_until(const struct pty *p, char *out, size_t size,
 				  const char *end)
@@ -67,10 +69,16 @@ static inline void pty_read_until(const struct pty *p, char *out, size_t size,
 	struct pollfd pfd = { .fd = p->master, .events = POLLIN };
 
 	out[0] = '\0';
-	while (used + 1 < size && !strstr(out, end) &&
-	       poll(&pfd, 1, PTY_WAIT_MS) > 0) {
-		ssize_t got = read(p->master, out + used, size - 1 - used);
+	while (!strstr(out, end) && poll(&pfd, 1, PTY_WAIT_MS) > 0) {
+		ssize_t got;
 
+		if (used + 1 >= size) {
+			size_t keep = size / 2;
+
+			memmove(out, out + used - keep, keep);
+			used = keep;
+		}
+		got = read(p->master, out + used, size - 1 - used);
 		if (got <= 0)
 			return;
 		used += (size_t)got;

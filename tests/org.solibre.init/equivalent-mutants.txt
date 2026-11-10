@@ -28,10 +28,11 @@ src/org.solibre.init/sys/console.c:119:10: cxx_lt_to_le: ground (a): the line al
 src/org.solibre.init/sys/console.c:122:45: cxx_lt_to_le: ground (d): write returns 0 only for a zero length, and the line is never empty
 src/org.solibre.init/sys/events.c:35:15: cxx_lt_to_le: ground (d): sigtimedwait returns a signal number or -1, never 0, so `sig <= 0` and `sig < 0` agree
 src/org.solibre.init/sys/events.c:46:10: cxx_lt_to_le: ground (d): sigtimedwait returns a signal number or -1, never 0, so `sig <= 0` and `sig < 0` agree
-src/org.solibre.init/sys/process.c:41:24: cxx_lt_to_le: ground (d): signal(NSIG) fails with EINVAL and changes nothing
-src/org.solibre.init/sys/process.c:54:30: cxx_lt_to_le: ground (d): the extra dup2 onto fd 3 is undone by the loop that closes every fd from 3 up before the program runs
-src/org.solibre.init/sys/process.c:97:14: cxx_lt_to_le: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
-src/org.solibre.init/sys/process.c:101:15: cxx_lt_to_le: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
-src/org.solibre.init/sys/process.c:125:33: cxx_lt_to_le: ground (d): waitpid without WNOHANG returns the child's pid or -1, never 0
 src/org.solibre.init/steps/console-shells.c:82:58: cxx_lt_to_le: ground (b): the PATH is the two bundles, a few hundred bytes in a 1024-byte buffer, so used never reaches size
 src/org.solibre.init/steps/console-shells.c:83:45: cxx_sub_to_add: ground (b): the PATH is the two bundles, a few hundred bytes in a 1024-byte buffer, so the size given to snprintf never limits it
+src/org.solibre.init/sys/process.c:50:24: cxx_lt_to_le: ground (d): signal(NSIG) fails with EINVAL and changes nothing
+src/org.solibre.init/sys/process.c:63:30: cxx_lt_to_le: ground (d): the extra dup2 onto fd 3 is undone by the loop that closes every fd from 3 up before the program runs
+src/org.solibre.init/sys/process.c:118:20: cxx_lt_to_le: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
+src/org.solibre.init/sys/process.c:119:18: cxx_ge_to_gt: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
+src/org.solibre.init/sys/process.c:120:24: cxx_ge_to_gt: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
+src/org.solibre.init/sys/process.c:141:33: cxx_lt_to_le: ground (d): waitpid without WNOHANG returns the child's pid or -1, never 0
