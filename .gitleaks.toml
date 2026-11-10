@@ -1,0 +1,12 @@
+# Settings for the gitleaks scan in scripts/check.
+#
+# build/ holds generated output (the kernel tree, the objects and the disk
+# image), which is ignored by git and large. Scanning it dominated the
+# gate's time, and the secrets that matter are in the files git tracks.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated build output, ignored by git"
+paths = ['''^build/''']

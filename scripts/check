@@ -32,7 +32,13 @@ readonly BATS_PATHSPEC=('*.bats' ':!tests/build/*')
 # One label of a bundle id.
 readonly BUNDLE_LABEL='[a-z0-9]+(-[a-z0-9]+)*'
 
+# How many bats files run at once.
+readonly BATS_JOBS=6
+
 failed=()
+BACKGROUND_DIR="$(mktemp -d)"
+readonly BACKGROUND_DIR
+trap 'rm -rf -- "${BACKGROUND_DIR}"' EXIT
 
 # Runs one check, printing its output only when it fails.
 check() {
@@ -44,6 +50,43 @@ check() {
     printf '==> %s failed:\n%s\n' "${name}" "${output}"
     failed+=("${name}")
   fi
+}
+
+# Starts one check in the background, like check, and leaves its outcome in
+# the background directory for finish_background to print. The slow checks
+# that don't depend on the others run this way, alongside the rest.
+background() {
+  local name="$1" output
+  shift
+  (
+    if output="$("$@" 2>&1)"; then
+      printf 'ok: %s\n' "${name}"
+    else
+      printf '==> %s failed:\n%s\n' "${name}" "${output}"
+      touch "${BACKGROUND_DIR}/${name}.failed"
+    fi >"${BACKGROUND_DIR}/${name}.out"
+  ) &
+}
+
+# Waits for the background checks and prints their outcomes, noting the
+# failed ones.
+finish_background() {
+  local file name
+  wait
+  for file in "${BACKGROUND_DIR}"/*.out; do
+    cat -- "${file}"
+    name="$(basename -- "${file}" .out)"
+    if [[ -e "${BACKGROUND_DIR}/${name}.failed" ]]; then
+      failed+=("${name}")
+    fi
+  done
+}
+
+# Runs the bats files at the same time, each in its own container.
+bats_in_parallel() {
+  printf '%s\0' "$@" | xargs -0 -n1 -P "${BATS_JOBS}" \
+    docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
+    -v "${PWD}:/os" -w /os "${IMAGE}" bats
 }
 
 # Runs a command in the build image, offline, with the repository at /os.
@@ -153,6 +196,11 @@ main() {
   mapfile -t make_files < <(files Makefile scripts/mkdisk.sh)
 
   check 'build image' docker build --quiet --tag "${IMAGE}" .
+  background 'secrets' dev gitleaks dir --redact --no-banner .
+  # bats fails when it finds no tests, so this runs from the first one on.
+  if ((${#bats_files[@]} > 0)); then
+    background 'shell tests' bats_in_parallel "${bats_files[@]}"
+  fi
   check 'dockerfile build checks' docker build --quiet --check .
   check 'dockerfile format' dev dockerfmt --check "${dockerfiles[@]}"
   check 'dockerfile lint' dev hadolint "${dockerfiles[@]}"
@@ -189,15 +237,11 @@ main() {
   check 'class/block only in blockdev.c' \
     scripts/check-lines.sh class-block "${block_files[@]}"
   check 'r12 recipe privileges' scripts/check-lines.sh r12 Makefile
-  check 'secrets' dev gitleaks dir --redact --no-banner .
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'step imports' dev_obj sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'tests' dev_obj sh -c 'make _test TESTDIR="$(mktemp -d)"'
-  # bats fails when it finds no tests, so this runs from the first one on.
-  if ((${#bats_files[@]} > 0)); then
-    check 'shell tests' dev bats "${bats_files[@]}"
-  fi
+  finish_background
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2
