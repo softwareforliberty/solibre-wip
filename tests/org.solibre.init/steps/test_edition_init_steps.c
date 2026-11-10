@@ -1,6 +1,7 @@
-/* Covers: filesystem-hierarchy R22, R29, R30, R31, R32 */
+/* Covers: filesystem-hierarchy R22, R29, R30, R31, R32; console-shell R35 */
 #include <errno.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <solibre/paths.h>
 
@@ -306,6 +307,19 @@ static void stops_at_the_mount_table_when_it_cannot_be_read(void)
 	CHECK(!fake.events_full);
 }
 
+/* Covers: console-shell R35 */
+static void starts_no_shell_and_sets_up_no_shutdown_after_a_boot_failure(void)
+{
+	fresh_run();
+	fake.probe_err = 0; // the edition is writable: the probe step fails
+
+	CHECK(fake_boot_fails(run_session, NULL));
+	CHECK_STR(fake.message, "/system/current is writable");
+	CHECK(strstr(fake.events, "events-setup") == NULL);
+	CHECK(strstr(fake.events, "spawn ") == NULL);
+	CHECK(strstr(fake.events, "mkdir ") == NULL);
+}
+
 int main(void)
 {
 	reads_the_edition_id();
@@ -329,5 +343,6 @@ int main(void)
 	finishes_without_a_message_when_not_asked_to_power_off();
 	runs_the_steps_in_order_and_powers_off();
 	stops_at_the_mount_table_when_it_cannot_be_read();
+	starts_no_shell_and_sets_up_no_shutdown_after_a_boot_failure();
 	return check_status();
 }
