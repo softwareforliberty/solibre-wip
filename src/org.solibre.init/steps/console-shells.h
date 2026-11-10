@@ -17,4 +17,15 @@
  */
 void console_shells_prepare(const struct pid1 *p);
 
+/**
+ * console_shells_supervise() - Run the supervisor loop.
+ * @p: The process state, whose consoles name the shells' terminals.
+ *
+ * Starts a shell on each console, starts it again when it ends, and reaps
+ * every child (R27 to R32).
+ *
+ * Context: Never returns.
+ */
+void console_shells_supervise(const struct pid1 *p) __attribute__((noreturn));
+
 #endif /* STEPS_CONSOLE_SHELLS_H */

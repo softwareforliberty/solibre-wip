@@ -311,8 +311,9 @@ Alternatives considered, each an unattended decision:
     the shutdown table's signals, failing the boot with R25's texts.
   - `console_shells_supervise(const struct pid1 *)` never returns. It
     fills a `struct supervisor` from `con.names`, the file checking at
-    compile time that `CONSOLE_MAX <= SUPERVISOR_MAX` with a C99
-    negative-array-size `typedef`, then loops: start every
+    compile time that `CONSOLE_MAX <= SUPERVISOR_MAX` and
+    `CONSOLE_NAME_BYTES <= SUPERVISOR_NAME_BYTES` with C99
+    negative-array-size `typedef`s, then loops: start every
     due slot; fail the boot on `SUPERVISOR_NONE_LEFT`; otherwise wait,
     reap every ended child into `supervisor_ended` on `EVENT_CHILD`, and
     carry out the table's row on `EVENT_SIGNAL`.
@@ -526,6 +527,8 @@ The builder edits them in the commits that implement each part:
     second (R31); a reaped stranger changing nothing (R32); each shutdown
     row's events in R33's order, a second request ignored, a shell ending
     in shutdown not restarted, and `pid1_idle` after `pid1_power` fails;
+    a boot failure after R25 (R30's) ending in the idle with no later
+    `events_wait` or `process_reap` (R34);
     `session_finish` with `poweroff` starting nothing (R26).
     `test_edition_init_steps.c`'s run-order case ends in the new steps.
   - Native edges, in the gate's container: `sys/test_process.c` spawns
@@ -722,6 +725,7 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-10 | Gates and tests, Traceability | R34's idle after a boot failure is tested: a step test ends in the idle with no later wait or reap, and `test_events.c` shows blocked signals and a child's exit stay pending. | spec-reviewer 6 (spike-1) |
 | 2026-11-10 | Release record, Fetching, Build | `vendortree has-record` tells the helper whether a readable record is there, a malformed record reads as none, and nothing else names the record's file: the toybox copy keeps the stamp and record. | spec-reviewer 8, architecture-reviewer 5 (spike-1) |
 | 2026-11-10 | Build | `BASH_TERMCAP` joins the constants, and each bundle has one `<file>:<mode>` list for both installing and staging. | architecture-reviewer 2 (spike-1) |
+| 2026-11-10 | Init core, Console shell steps | A second compile-time check keeps `CONSOLE_NAME_BYTES <= SUPERVISOR_NAME_BYTES`. | architecture-reviewer 4 (spike-1) |
 | 2026-11-10 | Fetching, Gates and tests | The helper refuses an empty fingerprint and a key file with any other key, and gives `gpgv` only the pinned key. | security-reviewer 1 (spike-1) |
 | 2026-11-10 | Init edges, Gates and tests, Traceability | `console.h` names R41's `source[]` and reopen; a native `sys/test_console.c` writes through a hung-up pseudo-terminal; the smoke test covers R41; R41 gets its traceability row. | spec-reviewer 2 (spec-4) |
 | 2026-11-10 | Init edges, Gates and tests | `console_open_from` takes the active file and devices folder, `console_open_active` passing the compiled-in ones; `struct console` keeps each fd's device path (`paths[]`, replacing `source[]`) and the `EIO` reopen goes through it, so `sys/test_console.c` builds its consoles on pseudo-terminal slaves and covers the whole of `console.c`. | architecture-reviewer 1 (design-3), spec-reviewer 1 and 2 (spec-5) |

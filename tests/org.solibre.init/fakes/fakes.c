@@ -96,6 +96,8 @@ static void record(const char *fmt, ...)
 
 int console_device(char *out, size_t size, const char *name)
 {
+	if (fake.device_err)
+		return fake.device_err;
 	return path_join(out, size, SOLIBRE_PATH_VIRTUAL_DEVICES, name);
 }
 
@@ -345,6 +347,7 @@ int process_reap(pid_t *pid)
 		record("reap %d", (int)*pid);
 		return 1;
 	}
+	record(fake.reap_echild ? "reap echild" : "reap none");
 	return fake.reap_echild ? -ECHILD : 0;
 }
 
@@ -382,6 +385,12 @@ int events_wait(long long timeout_ms, struct event *ev)
 {
 	record("wait %lld", timeout_ms);
 	ev->signal = 0;
+	if (fake.wait_err) {
+		int err = fake.wait_err;
+
+		fake.wait_err = 0;
+		return err;
+	}
 	if (scripted_event(timeout_ms, ev))
 		return 0;
 	if (timeout_ms < 0) {

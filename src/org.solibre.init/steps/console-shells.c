@@ -5,16 +5,35 @@
 #include <solibre/paths.h>
 
 #include "../core/array.h"
+#include "../core/supervisor.h"
+#include "../core/ttys.h"
+#include "../sys/console.h"
 #include "../sys/events.h"
 #include "../sys/pid1.h"
+#include "../sys/process.h"
 #include "../sys/rootfs.h"
 #include "console-shells.h"
 
 #define PATH_BYTES 128 // a bundle or the temp folder
+#define FILE_BYTES 256 // a file in a bundle
+#define VAR_BYTES 272  // NAME= and a file
+#define ENV_BYTES 1024 // the longest variable, PATH
+#define ENV_COUNT 5
+#define ARG_COUNT 3
 #define TEMP_MODE 0700
+#define SHELL_UMASK 022
 
 /* The shutdown requests init handles: the spec's Shutdown table. */
 static const int SHUTDOWN_SIGNALS[] = { SIGUSR2, SIGTERM, SIGUSR1 };
+
+/* The command bundles on the shell's PATH, in order. */
+static const char *const PATH_BUNDLES[] = { SOLIBRE_SHELL_PATH_BUNDLES };
+
+/* The supervisor holds a slot, and its name, for every console. */
+typedef char
+	supervisor_holds_every_console[CONSOLE_MAX <= SUPERVISOR_MAX ? 1 : -1];
+typedef char supervisor_holds_every_name
+	[CONSOLE_NAME_BYTES <= SUPERVISOR_NAME_BYTES ? 1 : -1];
 
 static void temp_folder(char *out, size_t size)
 {
@@ -37,4 +56,132 @@ void console_shells_prepare(const struct pid1 *p)
 	err = events_setup(SHUTDOWN_SIGNALS, ARRAY_SIZE(SHUTDOWN_SIGNALS));
 	if (err)
 		pid1_fail(p, "cannot set up shutdown: %s", strerror(-err));
+}
+
+/* The shell's PATH: the bundles, colon-joined. */
+static void shell_path(char *out, size_t size)
+{
+	size_t used = (size_t)snprintf(out, size, "PATH=");
+
+	for (size_t i = 0; i < ARRAY_SIZE(PATH_BUNDLES) && used < size; i++) {
+		used += (size_t)snprintf(out + used, size - used, "%s%s",
+					 i ? ":" : "", PATH_BUNDLES[i]);
+	}
+}
+
+/* The paths and variables of one shell, in buffers the caller owns. */
+struct shell_spec {
+	char tty[FILE_BYTES];
+	char program[FILE_BYTES];
+	char profile[FILE_BYTES];
+	char path[ENV_BYTES];
+	char shell[VAR_BYTES];
+	char term[VAR_BYTES];
+	char tmpdir[VAR_BYTES];
+	char *argv[ARG_COUNT + 1];
+	char *envp[ENV_COUNT + 1];
+};
+
+static void fill_files(struct shell_spec *spec)
+{
+	char bundle[PATH_BYTES];
+	const char *const format =
+		SOLIBRE_PATH_SYSTEM_CURRENT_COMMANDS_BUNDLE_FMT;
+
+	/* The format is a literal from paths.h. */
+	snprintf(bundle, sizeof(bundle), format, // Flawfinder: ignore
+		 SOLIBRE_BASH_BUNDLE);
+	snprintf(spec->program, sizeof(spec->program), "%s/%s", bundle,
+		 SOLIBRE_BASH_COMMAND);
+	snprintf(spec->profile, sizeof(spec->profile), "%s/%s", bundle,
+		 SOLIBRE_BASH_PROFILE);
+	spec->argv[0] = (char *)SOLIBRE_BASH_COMMAND;
+	spec->argv[1] = (char *)"--rcfile";
+	spec->argv[2] = spec->profile;
+	spec->argv[3] = NULL;
+}
+
+static void fill_environment(struct shell_spec *spec, const char *console)
+{
+	char temp[PATH_BYTES];
+
+	shell_path(spec->path, sizeof(spec->path));
+	snprintf(spec->shell, sizeof(spec->shell), "SHELL=%s", spec->program);
+	snprintf(spec->term, sizeof(spec->term), "TERM=%s", ttys_term(console));
+	temp_folder(temp, sizeof(temp));
+	snprintf(spec->tmpdir, sizeof(spec->tmpdir), "TMPDIR=%s", temp);
+	spec->envp[0] = spec->path;
+	spec->envp[1] = spec->shell;
+	spec->envp[2] = spec->term;
+	spec->envp[3] = spec->tmpdir;
+	spec->envp[4] = (char *)"HISTFILE=";
+	spec->envp[5] = NULL;
+}
+
+/* Starts the shell of one console. Return: 0, or a negative errno. */
+static int spawn_shell(const char *console, pid_t *pid)
+{
+	struct shell_spec spec;
+	struct process_start start;
+	int err = console_device(spec.tty, sizeof(spec.tty), console);
+
+	if (err)
+		return err;
+	fill_files(&spec);
+	fill_environment(&spec, console);
+	start = (struct process_start){ spec.tty,	   spec.program,
+					spec.argv,	   spec.envp,
+					SOLIBRE_PATH_ROOT, SHELL_UMASK };
+	return process_spawn(&start, pid);
+}
+
+/* Starts the shell of one slot; a failure gives the console up (R29). */
+static void start_slot(const struct pid1 *p, struct supervisor *sup,
+		       size_t slot)
+{
+	const char *console = supervisor_name(sup, slot);
+	pid_t pid = 0;
+	int err = spawn_shell(console, &pid);
+
+	if (err) {
+		console_say(&p->con, "cannot start a shell on %s: %s", console,
+			    strerror(-err));
+		supervisor_failed(sup, slot);
+		return;
+	}
+	supervisor_started(sup, slot, (long)pid, events_now_ms());
+}
+
+/* Reaps every child that has ended; the shells among them are noted. */
+static void reap_children(struct supervisor *sup)
+{
+	pid_t pid;
+
+	while (process_reap(&pid) == 1)
+		supervisor_ended(sup, (long)pid);
+}
+
+void console_shells_supervise(const struct pid1 *p)
+{
+	struct supervisor sup;
+	const char *names[CONSOLE_MAX];
+
+	for (size_t i = 0; i < p->con.named; i++)
+		names[i] = p->con.names[i];
+	supervisor_init(&sup, names, p->con.named);
+	for (;;) {
+		enum supervisor_next what;
+		long long wait_ms = -1;
+		size_t slot = 0;
+		struct event ev;
+
+		while ((what = supervisor_next(&sup, events_now_ms(), &slot,
+					       &wait_ms)) == SUPERVISOR_START)
+			start_slot(p, &sup, slot);
+		if (what == SUPERVISOR_NONE_LEFT)
+			pid1_fail(p,
+				  "no shell could be started on any console");
+		if (events_wait(wait_ms, &ev) == 0 && ev.kind == EVENT_CHILD)
+			reap_children(&sup);
+	}
 }

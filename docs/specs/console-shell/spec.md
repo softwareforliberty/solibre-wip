@@ -391,7 +391,9 @@ exactly:
 | `TMPDIR` | the temp folder |
 | `HISTFILE` | empty, so history stays in memory |
 
-`HOME` isn't set: Bash falls back to `/`, so `cd` and `~` give `/`.
+`HOME` isn't set. `~` expands to `/`, Bash's fallback when it has no home,
+but a bare `cd` prints `bash: cd: HOME not set` and fails, because Bash
+binds `HOME` itself only in login shells.
 
 ### Shutdown
 
@@ -585,8 +587,11 @@ direct boot's `no shell` check passes when no prompt appears in its log.
   profile is Bash's unconfigurable `/etc/profile` and its own profile
   needs a home. Not chosen: a login shell reading no profile; `HOME` set
   to the Bash bundle.
-- Unattended decision: `HOME` is unset and Bash's fallback `/` stands.
-  Not chosen: setting `HOME=/`; a runtime home folder.
+- Unattended decision: `HOME` is unset. `~` expands to `/` through Bash's
+  fallback, but a bare `cd` fails with `HOME not set`, because Bash binds
+  `HOME` itself only in login shells (the spike found this), while
+  `cd <dir>` works. Not chosen: `HOME=/` in the profile; `HOME=/` from
+  init.
 - Unattended decision: `HISTFILE` is empty in the environment, so nested
   shells write no history either. Not chosen: `unset HISTFILE` in the
   profile only; a history file under `/library/state`.
@@ -702,6 +707,7 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-10 | R33 | The idle after `reboot(2)` returns reaps nothing and ignores shutdown requests, as after a boot failure. | spec-reviewer 1 (spec-3) |
 | 2026-11-10 | Vendored sources, Assumptions | Pinned musl 1.2.6 and toybox 0.8.15 in the table; settled every spike risk (pins, key fingerprints, toybox has no signature or checksum, Bash macros and cache names, QEMU pipe, `TIOCSCTTY`, `sigtimedwait`, empty `HISTFILE`, bracketed paste, toybox through `libc.so` on arm64) and listed the kernel config change. | spike (console-shell) |
 | 2026-11-10 | Unix paths, Disabled applets | Filled both tables from the `strings`/source sweep and runs of the booted system: added the musl, Bash and toybox paths the first list lacked, split toybox's partial breakage per option, and replaced the guessed disabled list with the real one for toybox 0.8.15 (`dmesg` added: it needs `/dev/kmsg`). Shims: none. | spike (console-shell), R22 to R24 |
+| 2026-11-10 | Console shell | A bare `cd` prints `HOME not set`: Bash binds `HOME` itself only in login shells; `~` still gives `/`. | spike: found by running `cd` in the booted shell. |
 | 2026-11-10 | Terminal description | `linux` has no `co` or `li` and `vt100` no `kh`, `@7` or `kD` in ncurses' database, so the entries hold only the capabilities `infocmp -C` gives. | spike |
 | 2026-11-10 | R41 | New: init's messages reach a console after its shell ended, by reopening a hung-up descriptor. | spike: `init: powering off` never reached a serial port whose shell had exited, because the end of a session hangs the terminal up for every open descriptor. |
 | 2026-11-10 | R14 | The acceptance test names each pinned version's stamp with `make -W` instead of touching it, as the vendor volumes are read-only, and covers all four pins. | spec-reviewer 3 (spike-1) |
@@ -709,6 +715,7 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-10 | R2, R3, Pristine check | A record that can't be read counts as none, so `make vendor` fetches again and the pristine check's `make vendor` remedy works. | spec-reviewer 8 (spike-1) |
 | 2026-11-10 | R22 | A string that never reaches the filesystem needs no treatment, written `none`. | spec-reviewer 9 (spike-1) |
 | 2026-11-10 | R41 | Dropped the history sentence; the row above holds it. | spec-reviewer 10 (spike-1) |
+| 2026-11-10 | Assumptions | The `HOME` decision names the options not chosen as `HOME=/` in the profile and `HOME=/` from init, and says `cd <dir>` works. | main agent's unattended decision (spike-1) |
 | 2026-11-10 | R4 | An empty pinned fingerprint, or a key file holding anything but the one pinned primary key, is a bad signature, found after the download, with the `bad signature` line. | security-reviewer 1 (spike-1); spec-reviewer 1 (spec-4) |
 | 2026-11-10 | Pristine check | The trees are every `vendor/*/*/src`, in path order, not argument order; "can't be read" refers to the record. | spec-reviewer 3 (spec-4) |
 | 2026-11-10 | R27, Assumptions | A console name of 32 bytes or more is ignored without a message and still counts among the first 8, as the spike's init does. | spec-reviewer 11 (spike-2) |

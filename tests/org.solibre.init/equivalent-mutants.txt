@@ -33,3 +33,5 @@ src/org.solibre.init/sys/process.c:54:30: cxx_lt_to_le: ground (d): the extra du
 src/org.solibre.init/sys/process.c:97:14: cxx_lt_to_le: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
 src/org.solibre.init/sys/process.c:101:15: cxx_lt_to_le: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
 src/org.solibre.init/sys/process.c:125:33: cxx_lt_to_le: ground (d): waitpid without WNOHANG returns the child's pid or -1, never 0
+src/org.solibre.init/steps/console-shells.c:66:58: cxx_lt_to_le: ground (b): the PATH is the two bundles, a few hundred bytes in a 1024-byte buffer, so used never reaches size
+src/org.solibre.init/steps/console-shells.c:67:45: cxx_sub_to_add: ground (b): the PATH is the two bundles, a few hundred bytes in a 1024-byte buffer, so the size given to snprintf never limits it

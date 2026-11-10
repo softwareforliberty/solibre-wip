@@ -72,6 +72,8 @@ struct fake {
 	size_t reaped_pos;
 	bool reap_echild; // process_reap() gives -ECHILD once reaped is spent
 	int events_err;	  // what events_setup returns, negative or 0
+	int wait_err;	  // what the first events_wait returns, negative or 0
+	int device_err;	  // what console_device returns, negative or 0
 	int power_err;	  // what pid1_power returns, negative or 0
 
 	size_t scans;	       // how many times blockdev_scan ran
