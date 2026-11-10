@@ -19,4 +19,4 @@ src/org.solibre.init/steps/early-boot-steps.c:81:37: cxx_ge_to_gt: ground (b): a
 src/org.solibre.init/steps/early-boot-steps.c:327:8: cxx_lt_to_le: ground (a): the format starts with a slash, so snprintf never returns 0
 src/org.solibre.init/steps/early-boot-steps.c:327:25: cxx_ge_to_gt: ground (a): the format and bundle are constants of about 60 bytes, far from the 256-byte buffer, so the count never equals the size
 src/org.solibre.init/steps/early-boot-steps.c:373:23: cxx_lt_to_le: ground (c): the last step, boot_switch_root, never returns (it execs or fails), so the loop never reaches an eleventh iteration
-src/org.solibre.init/sys/blockdev.c:33:43: cxx_lt_to_le: ground (d): an empty uevent file read as 0 bytes is skipped by the DEVNAME= parse just as the -EIO is, and read_device's value is only tested for non-zero
+src/org.solibre.init/sys/blockdev.c:32:43: cxx_lt_to_le: ground (d): an empty uevent file read as 0 bytes is skipped by the DEVNAME= parse just as the -EIO is, and read_device's value is only tested for non-zero

@@ -453,7 +453,7 @@ fails; with no counted mutants it is `100.0`. `ok:`, `==>` and
   bar; widening Scope to change `src/`.
 - Unattended decision: R28's ground (d) keeps the spike's listed
   mutants whose change no input can observe though no constant decides it
-  (`efivar.c:67:27`, `mounttab.c:47:24` and `48:17`, `blockdev.c:33:43`,
+  (`efivar.c:67:27`, `mounttab.c:47:24` and `48:17`, `blockdev.c:32:43`,
   `listing.c:20:45`: the order of two equal names changes no output).
   Not chosen: counting them (`sys/test_blockdev` then scores 71.4% while
   `blockdev.c:57:23` survives).
@@ -514,3 +514,4 @@ None.
 | 2026-11-10 | R30, R32 | The gate's and the audit's test folders carry an id of the checkout. | bug-reviewer 6 (build-cache-1): checkouts sharing the volume could link each other's objects. |
 | 2026-11-10 | Scope, R18, R32, Constraints | The C mutation check mutates every line of the R18 sources, with no diff against `master`; the Mull key drops the source's diff. | User decision: with the init on `master`, diff-scoped Mull tested no mutants. |
 | 2026-11-10 | R30 | Only the test objects are per checkout; the init objects and `paths.h` are shared and rebuilt by time. | bug-reviewer 3 (build-cache-2): R30 claimed more than the gate does. |
+| 2026-11-10 | R28 | The listed `blockdev.c` mutant is at line 32, where the source has it now. | Found by mutating the whole init: the entry was stale, as a diff-scoped Mull never looked. |
