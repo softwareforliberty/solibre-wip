@@ -95,9 +95,11 @@ Alternatives considered, each an unattended decision:
 - **Interface:**
   - `fetch-release.sh <package dir> <name> <version> <url> <sha256>
     [<signature url> <fingerprint>]`. With a signature it uses
-    `<package dir>/signing-key.asc`, refusing a key whose fingerprint
-    isn't the pinned one, and checks with `gpgv` against a keyring in a
-    `mktemp -d` `GNUPGHOME`. It prints exactly the
+    `<package dir>/signing-key.asc`, refusing an empty pinned fingerprint
+    and a key file that holds anything but one primary key with the
+    pinned fingerprint, and checks with `gpgv` against a keyring, in a
+    `mktemp -d` `GNUPGHOME`, holding only that key. It asks
+    `vendortree has-record` whether R3's record is there. It prints exactly the
     [get.sh output](spec.md#getsh-output) lines, checks the case
     probe first, verifies into the temporary folder, then empties `src/`,
     extracts with `--strip-components=1`, writes the record, and writes
@@ -110,7 +112,7 @@ Alternatives considered, each an unattended decision:
 ### Release record: `tools/vendortree/`
 
 - **Job:** the record's format and the pristine comparison, the only copy
-  of either (R2, R7).
+  of either (R2, R3's readable record, R7).
 - **Depends on:** the Python standard library.
 - **Interface:** run as `PYTHONPATH=<repo>/tools $PYTHON -m vendortree`,
   as the Makefile runs `pathgen`. Typed for `mypy --strict`.
@@ -125,8 +127,12 @@ Alternatives considered, each an unattended decision:
     for a folder.
   - `__main__.py` (edge): `record SRC` walks `SRC`, every entry but the
     stamp and the record, hashes it and writes `SRC/.get-release`;
-    `check SRC...` reads each record, walks and hashes the tree, prints
-    `compare`'s lines in argument order and exits 1 on any difference.
+    `has-record SRC` exits 0 when the record is there and parses, and 1
+    otherwise; `check SRC...` sorts its `SRC` arguments by path bytes, as
+    `compare` sorts entries, then reads each record, walks and hashes the
+    tree, prints `compare`'s lines tree by tree and exits 1 on any
+    difference, a missing or unparsable record giving the `no release
+    record` line. Nothing else names the record's file.
 
 ### Our side of the bundles: `src/org.libc.musl/`, `src/org.gnu.bash/`, `src/net.landley.toybox/`
 
@@ -192,7 +198,8 @@ Alternatives considered, each an unattended decision:
     copied files), go into the bundle by their own `INSTALL_TO` rules, on
     no stamp, so editing one restages its bundle without compiling
     anything.
-  - **toybox:** `cp -a` of the source to `build/obj/toybox/`, our config
+  - **toybox:** `cp -a` of the source, its stamp and record included, to
+    `build/obj/toybox/`, our config
     added as its `.config`, then toybox's `make` with `CC` the `musl-gcc`
     and `-isystem` the kernel headers, and `make install_flat` into a
     folder of the work tree. Outputs: `toybox` and `LICENSE` into the
@@ -376,7 +383,8 @@ Alternatives considered, each an unattended decision:
   - `pyproject.toml` adds `tests/vendortree` to pytest's `testpaths`,
     `tests` to its `pythonpath` (for `import_rule`) and
     `--import-mode=importlib` to its `addopts`, so the two folders'
-    same-named `test_cli.py` and `test_imports.py` don't clash, and
+    same-named `test_imports.py` don't clash, `tests` to mypy's `mypy_path`
+    with `explicit_package_bases` for the same reason, and
     `tools/vendortree` to coverage's `source`; mutmut (`tools/`) and
     vulture (`tools`, `tests`) already cover it. The Makefile's test rule
     runs pytest over both test folders.
@@ -515,7 +523,8 @@ The builder edits them in the commits that implement each part:
   - Python: `tests/vendortree/` under pytest and coverage, as
     `tests/pathgen/` is: `test_record.py` for the format, parsing and
     `compare` (each difference kind, order, remedies, a missing record),
-    `test_cli.py` for `record` and `check` on fixture trees, and
+    `test_main.py` for `record`, `has-record` and `check` on fixture trees
+    (trees given out of path order printing in path order), and
     `test_imports.py`, the import rule.
   - Bats: `fetch_release.bats` with a fake `curl` and local archives, keys
     and signatures (each output line, R3, R4's untouched `src/`, the
@@ -587,7 +596,7 @@ The builder edits them in the commits that implement each part:
 | --- | --- |
 | R1 | Fetching |
 | R2 | Fetching, Release record, Gates and tests (`fetch_release.bats`) |
-| R3 | Fetching, Gates and tests (`fetch_release.bats`) |
+| R3 | Fetching, Release record (`has-record`), Gates and tests (`fetch_release.bats`) |
 | R4 | Fetching, Gates and tests (`fetch_release.bats`) |
 | R5 | Fetching, Gates and tests (`fetch` rule) |
 | R6 | Fetching |
@@ -659,3 +668,6 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-10 | Gates and tests, Boundary rules | `sys/console.c` joins the `pid1-only` check and its rule and `gcovr.cfg`; `sys/test_console` links `sys/files.c`; the audit's Q3 bars are gcovr's and Mull's over the six new C test programs. | architecture-reviewer 2 (design-3), spec-reviewer 1 (spec-5) |
+| 2026-11-10 | Release record, Fetching, Build | `vendortree has-record` tells the helper whether a readable record is there, a malformed record reads as none, and nothing else names the record's file: the toybox copy keeps the stamp and record. | spec-reviewer 8, architecture-reviewer 5 (spike-1) |
+| 2026-11-10 | Release record | `vendortree check` sorts its trees by path bytes, giving the Pristine check's path order; R3's readable record is traced to the Release record. | architecture-reviewer 3 and 4 (design-3) |
+| 2026-11-10 | Gates and tests | `tests/vendortree/test_cli.py` is `test_main.py`, because mypy rejects two modules named `test_cli`; `--import-mode=importlib` stays. mypy rejects the two `test_imports.py` too, so `pyproject.toml` gives mypy `tests` on its path and `explicit_package_bases`. | spike; rebuild |

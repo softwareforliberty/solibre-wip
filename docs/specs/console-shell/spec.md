@@ -95,7 +95,7 @@ session. The developer uses the result through `make run` and
   with no patch applied; musl and toybox are each the latest stable
   release when the spike pins it.
 - **R2:** When its `src/` has no version stamp, a stamp with another
-  version, or no release record, a `get.sh` downloads the archive, checks
+  version, or no release record it can read, a `get.sh` downloads the archive, checks
   upstream's signature against the committed key with the pinned
   fingerprint where upstream signs, then checks the pinned SHA-256. Only
   then does it empty `src/` (without removing it: it's a volume
@@ -103,7 +103,7 @@ session. The developer uses the result through `make run` and
   the stamp last. It prints the fetch lines in
   [get.sh output](#getsh-output).
 - **R3:** When the stamp holds the pinned version and the release record
-  is present, a `get.sh` prints `<name> <version> already present`, uses no
+  is present and readable, a `get.sh` prints `<name> <version> already present`, uses no
   network and exits 0.
 - **R4:** A failed download, a bad signature or a SHA-256 mismatch prints
   its error line in [get.sh output](#getsh-output), exits 1 and leaves
@@ -330,8 +330,10 @@ today, and then exits 1 leaving `src/` as it was.
 
 ### Pristine check
 
-One line per difference, in path order, then, for each tree with a
-difference, its remedy line, then exit 1:
+For each `vendor/*/*/src` with a difference, in path order of the trees:
+one line per difference in path order, then its remedy line; then exit 1.
+A tree whose release record is missing or can't be read prints only the
+last line:
 
 ```text
 <src>/<path>: added | removed | changed
@@ -636,3 +638,6 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-10 | R32, R34 | Requests are handled and children reaped only until a boot failure; said what a shutdown request does after one. | design draft |
 | 2026-11-10 | Assumptions | Marked the `TERMCAP` fallback and R20's `generated/instlist` fallback as spike risks. | design draft |
 | 2026-11-10 | R33 | The idle after `reboot(2)` returns reaps nothing and ignores shutdown requests, as after a boot failure. | spec-reviewer 1 (spec-3) |
+| 2026-11-10 | Pristine check | Said the output is per tree, in argument order, and that a missing or unreadable record prints only its remedy line. | spec-reviewer 7 (spike-1) |
+| 2026-11-10 | R2, R3, Pristine check | A record that can't be read counts as none, so `make vendor` fetches again and the pristine check's `make vendor` remedy works. | spec-reviewer 8 (spike-1) |
+| 2026-11-10 | Pristine check | The trees are every `vendor/*/*/src`, in path order, not argument order; "can't be read" refers to the record. | spec-reviewer 3 (spec-4) |
