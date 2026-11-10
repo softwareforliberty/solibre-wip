@@ -10,6 +10,7 @@
 #include "../core/path.h"
 #include "../sys/console.h"
 #include "../sys/files.h"
+#include "console-shells.h"
 #include "edition-id.h"
 #include "edition-init-steps.h"
 
@@ -124,9 +125,12 @@ void session_banner(struct session *s)
 
 void session_finish(struct session *s)
 {
-	if (s->pid1.poweroff)
+	if (s->pid1.poweroff) {
 		console_say(&s->pid1.con, "powering off");
-	pid1_finish(&s->pid1);
+		pid1_finish(&s->pid1);
+	}
+	console_shells_prepare(&s->pid1);
+	console_shells_supervise(&s->pid1);
 }
 
 static void (*const STEPS[])(struct session *) = {

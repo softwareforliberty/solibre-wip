@@ -61,8 +61,12 @@ void session_probe_write(struct session *s);
 void session_banner(struct session *s);
 
 /**
- * session_finish() - Say powering off when asked to, then finish (R32).
+ * session_finish() - Power off when asked to, or start the console shells.
  * @s: The shared state.
+ *
+ * With the bare word poweroff on the command line, say so and power off
+ * (console-shell R26). Otherwise prepare and run the console shells
+ * (console-shell R25), which never end.
  *
  * Context: Never returns.
  */

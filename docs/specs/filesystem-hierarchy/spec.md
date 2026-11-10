@@ -185,12 +185,11 @@ holds whatever rules are already decided for them):
 ### Build outputs
 
 - **R14:** `build/obj/editions/dev.img` is an LZ4HC-compressed erofs
-  image, owned by uid and gid 0, that contains exactly:
-  - `commands/` and `commands/org.solibre.init/`, with mode 0755;
-  - `commands/org.solibre.init/init`, a static x86_64 ELF executable with
-    mode 0755;
-  - `commands/org.solibre.init/manifest.kdl`, identical to the source,
-    with mode 0644.
+  image, owned by uid and gid 0. Its entries are those of console-shell
+  R17 (`docs/specs/console-shell/spec.md`); its other properties are
+  these: `commands/org.solibre.init/init` is a static x86_64 ELF
+  executable with mode 0755, and `commands/org.solibre.init/manifest.kdl`
+  is identical to the source, with mode 0644.
 - **R15:** `build/initramfs.cpio` is a newc archive owned by uid 0. It
   holds `/init`, the early-boot stage, as a static x86_64 ELF with mode
   0755. Its only other entries are directories that are hierarchy paths.
@@ -332,7 +331,8 @@ holds whatever rules are already decided for them):
 - **R32:** It prints `init: booted Solibre <edition-id> on Linux <release>
   <machine>`, taking the edition id as R22 describes. If its arguments
   include `poweroff`, it then prints `init: powering off`, syncs and powers
-  off. Otherwise it idles forever. In either stage, a directory, file or
+  off. Otherwise it starts the console shells (console-shell R25). In
+  either stage, a directory, file or
   mount table init can't read is the boot failure
   `cannot read <path>: <strerror>`, unless another requirement gives that
   read a different outcome, as R23 does for the EFI variable, the Init
@@ -580,6 +580,10 @@ The existing targets keep their behaviour, except as listed here.
 
 `TIMEOUT` sets the limit for each boot, in seconds, and defaults to 120.
 
+This section is replaced by the [Smoke test](../console-shell/spec.md#smoke-test)
+of the console-shell spec (console-shell R38); what follows is the earlier
+form.
+
 1. **UEFI boot:** a headless boot under the firmware. QEMU is stopped at
    the line `init: booted Solibre`, at an `init: error:` line, at
    `Kernel panic`, or when `TIMEOUT` runs out. The checks are:
@@ -614,9 +618,9 @@ The existing targets keep their behaviour, except as listed here.
 
 ## Quality requirements
 
-- **Q1:** On the user's Apple Silicon Mac, each smoke-test boot reaches
-  its last checked line within 120 seconds. `make smoke-test` takes under
-  4 minutes after an up-to-date `make build`.
+- **Q1:** Replaced by console-shell Q1: the UEFI smoke boot shows its first
+  prompt within 120 seconds, and `make smoke-test` takes under 5 minutes
+  after an up-to-date `make build`.
 - **Q2:** The Dockerfile builds for `linux/amd64` as well as for the
   native `linux/arm64`, and both containers provide everything R10 lists.
   Checked by building the image for both platforms and running each R10
@@ -737,4 +741,5 @@ None.
 | 2026-11-09 | R35, Host | A missing variable template is `error: UEFI firmware not found`, and the Host constraint names the Bash 4.4 prerequisite and its error. | spec-reviewer 1 (rebuild-2): both host-side failures were in the scripts and the README only. |
 | 2026-11-10 | R38 | A build with no change runs no artifact-building step. | User request: stop re-running `gen_init_cpio`, `ukify` and the manifest's hashing on every build. |
 | 2026-11-10 | R20, R38 | The systemd-boot binary and the UKI stub are checked by the hash of their content on every build, not by time. | bug-reviewer 3 (build-cache-1): a switch of branch could put an older image layer's files back with an older time and leave a stale boot loader in the disk. |
+| 2026-11-10 | R14, R32, Smoke test, Q1 | R14's entries come from console-shell R17; R32 starts the console shells instead of idling; the Smoke test section and Q1 are replaced by console-shell's. | console-shell R38. |
 

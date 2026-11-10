@@ -174,7 +174,7 @@ not chosen:
   - `pid1.h`: `struct pid1 { struct console con; bool poweroff; }`.
     `pid1_fail(const struct pid1 *, fmt, ...)` prints `init: error: …` and
     then calls `pid1_finish`. `pid1_finish(const struct pid1 *)` syncs and
-    powers off when `poweroff` is set, and otherwise idles in `pause()`.
+    powers off when `poweroff` is set, and otherwise idles in `pid1_idle`.
     Both are `noreturn`. This is the boot failure, defined in one place.
     `pid1_exec(const char *path, char *const argv[])` returns the negative
     errno when the exec fails (R28), and `pid1_uname(struct utsname *)`
@@ -449,7 +449,7 @@ not chosen:
   (R25); the library folders (R26); runtime (R27); the message, moving the
   four `/virtual` mounts, deleting the initramfs, the switch and the exec
   (R28). Then the edition init: the consoles, the listings (R29), the mount
-  table (R30), the write probe (R31), and the banner and finish (R32).
+  table (R30), the write probe (R31), and the banner and finish (R32), then the console shells (console-shell R25).
 - **`make run`:** build, then `qemu.sh uefi` (R33). **`make run-direct`:**
   build, then `qemu.sh direct` (R34).
 - **Smoke test:** the artifact check (R37), then `qemu.sh firmware` (R35),
@@ -461,9 +461,9 @@ not chosen:
 - **Init:** single-threaded. `struct pid1`, and the console fds in it,
   belong to `main` and are passed down. Nothing is global apart from
   `static const` tables. The early-boot stage owns every mount it makes
-  until the switch hands them to the edition init. Neither program forks or
-  installs signal handlers, and as PID 1 the kernel gives them no default
-  signal actions.
+  until the switch hands them to the edition init. The early-boot stage neither
+  forks nor handles signals; the edition init's supervisor is described in
+  `docs/specs/console-shell/design.md`.
 - **Build:** make runs with `-j` in the container. Each multi-output step is
   a grouped target. Outputs that dependents read are written to a temporary
   file and renamed, or written through `install-if-changed`. Two `make
@@ -670,3 +670,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Boundary rules, Testing, Build environment | The line rules run through `scripts/check-lines.sh`; the step tests check run order; the audit adds kcov and Mull. | test-scaffolding: deferred test-reviewer findings 8, 10, 11 and 12 (rebuild-1). |
 | 2026-11-10 | Build | The initramfs, UKI and manifest are built through stamps, so a build with no change runs none of their steps (R38). | User request: cache the build. |
 | 2026-11-10 | Build | The init object rule adds `-MP` to `-MMD`, so a header removed by a branch switch no longer fails the build from a stale `.d` file. | switching between the spike and rebuild branches broke the shared object cache |
+| 2026-11-10 | Init edges, Flows, State and concurrency | `pid1_finish` idles in `pid1_idle`; the banner and finish are followed by the console shells; the early-boot stage alone neither forks nor handles signals. | console-shell R38. |

@@ -20,3 +20,22 @@
   grep -q 'config/paths.kdl' README.md
   grep -q 'docs/specs/filesystem-hierarchy/' README.md
 }
+
+# Covers: console-shell R40
+@test "the README says make run gives a Bash prompt in the window and on the serial terminal" {
+  grep -q 'Bash prompt in the window' README.md
+  grep -q 'serial terminal' README.md
+}
+
+# Covers: console-shell R40
+@test "the README says Ctrl-C quits QEMU on the serial terminal" {
+  grep -q 'Ctrl-C quits QEMU' README.md
+}
+
+# Covers: console-shell R40
+@test "the layout section names the three new vendor and src folders" {
+  for name in org.libc.musl org.gnu.bash net.landley.toybox; do
+    grep -q "vendor/[a-z]*/${name}/" README.md
+    grep -q "src/${name}/" README.md
+  done
+}

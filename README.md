@@ -16,6 +16,10 @@ That command builds the build image, fetches vendor sources, compiles the
 kernel, the initramfs, the edition image and the disk image inside Docker, and
 boots `build/solibre.img` under UEFI (OVMF, systemd-boot) in a native QEMU
 window. Kernel messages also stream to the terminal over serial.
+You get a Bash prompt in the window and another on the serial terminal, both
+as the administrator (uid 0), with the toybox commands. On the serial
+terminal Ctrl-C quits QEMU, so interrupt a running command in the window's
+shell instead; `poweroff`, `reboot` and `halt` work in either.
 The guest display defaults to 2560x1600, sized for a 2x Retina screen; on
 other screens, pick another size with `make run QEMU_RES=1920x1200`.
 
@@ -24,7 +28,7 @@ other screens, pick another size with `make run QEMU_RES=1920x1200`.
 | `make run` | Build in Docker, boot `build/solibre.img` under UEFI in a QEMU window |
 | `make run-direct` | Build, boot the kernel and initramfs directly, for kernel work |
 | `make build` | Build only; `build/bzImage`, `build/initramfs.cpio` and `build/solibre.img` land in `build/` |
-| `make smoke-test` | Build, boot a scratch copy headless twice (UEFI, then direct), and check the log |
+| `make smoke-test` | Build, boot a scratch copy headless twice (UEFI with a typed Bash session, then direct), and check the logs |
 | `make vendor` | Fetch vendor sources (each `get.sh` is a no-op when current) |
 | `make shell` | Interactive shell in the build container, vendor sources mounted read-only |
 | `make docker-build` | Rebuild the Docker image |
@@ -49,13 +53,18 @@ emulated on Apple Silicon.
 - `config/paths.kdl` declares every path of the Solibre filesystem hierarchy
   once. The build generates the C header and the make fragment from it.
 - `docs/specs/filesystem-hierarchy/` holds the hierarchy standard (the spec)
-  and the design of the first boot.
+  and the design of the first boot; `docs/specs/console-shell/` holds the
+  console shell's.
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,
   e.g. `vendor/kernel/org.kernel.linux/`. Each package has a committed `get.sh`
   that fetches a pinned, checksummed release into the package's `src/`
-  directory, which is never committed.
+  directory, which is never committed. The shell comes from three of them:
+  `vendor/libraries/org.libc.musl/` (the C library), `vendor/commands/org.gnu.bash/`
+  (Bash 5.3) and `vendor/commands/net.landley.toybox/` (the commands). Their
+  settings, profile and terminal description are `src/org.libc.musl/`,
+  `src/org.gnu.bash/` and `src/net.landley.toybox/`.
 
 Vendor `src/` directories and intermediate build trees live in Docker volumes,
 not on the host filesystem. The kernel tree contains filenames that differ only

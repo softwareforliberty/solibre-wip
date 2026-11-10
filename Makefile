@@ -420,7 +420,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     EARLY_BOOT_OBJS := $(BUILD_INIT)/early-boot.o \
         $(BUILD_INIT)/steps/early-boot-steps.o $(BUILD_STEPS) $(BUILD_LIB)
     EDITION_INIT_OBJS := $(BUILD_INIT)/edition-init.o \
-        $(BUILD_INIT)/steps/edition-init-steps.o $(BUILD_STEPS) $(BUILD_LIB)
+        $(BUILD_INIT)/steps/edition-init-steps.o \
+        $(BUILD_INIT)/steps/console-shells.o $(BUILD_STEPS) $(BUILD_LIB)
 
     $(BUILD_INIT)/early-boot: $(EARLY_BOOT_OBJS)
 	$(CC) -static -o $@ $^

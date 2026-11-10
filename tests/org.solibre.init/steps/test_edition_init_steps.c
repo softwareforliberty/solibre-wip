@@ -1,5 +1,6 @@
 /* Covers: filesystem-hierarchy R22, R29, R30, R31, R32; console-shell R35 */
 #include <errno.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -242,25 +243,6 @@ static void fails_when_the_kernel_version_cannot_be_read(void)
 	CHECK_STR(fake.message, "cannot read the kernel version: Bad address");
 }
 
-static void says_powering_off_before_finishing_when_asked(void)
-{
-	fresh();
-	session.pid1.poweroff = true;
-
-	CHECK(fails(session_finish));
-	CHECK_STR(fake.said, "powering off\n");
-	CHECK(fake.finished == 1);
-}
-
-static void finishes_without_a_message_when_not_asked_to_power_off(void)
-{
-	fresh();
-
-	CHECK(fails(session_finish));
-	CHECK_STR(fake.said, "");
-	CHECK(fake.finished == 1);
-}
-
 /* The events up to and including the folder listings. */
 #define LISTING_EVENTS                                          \
 	"read " CMDLINE_FILE "\n"                               \
@@ -271,6 +253,72 @@ static void finishes_without_a_message_when_not_asked_to_power_off(void)
 	"list " RUNTIME "\n"                                    \
 	"say " RUNTIME " contains: machine users\n"
 
+/* The events of every step up to and including the banner. */
+#define STEP_EVENTS                                                \
+	LISTING_EVENTS "read " MOUNTS_FILE "\n"                    \
+		       "say mount / btrfs rw\n"                    \
+		       "say mount /system/current erofs ro\n"      \
+		       "say write to " SYSTEM_CURRENT " refused: " \
+		       "Read-only file system\n"                   \
+		       "say booted Solibre dev on Linux 7.3.3 x86_64\n"
+
+/* The events that start the console shells: the folder, the handling. */
+#define SHELL_START_EVENTS                                                    \
+	"mkdir " SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE "/" SOLIBRE_BASH_BUNDLE \
+	" 0700\nevents-setup 12 15 10\nspawn "
+
+static bool starts_with(const char *text, const char *prefix)
+{
+	return !strncmp(text, prefix, strlen(prefix));
+}
+
+static bool ends_with(const char *text, const char *suffix)
+{
+	size_t len = strlen(text);
+	size_t tail = strlen(suffix);
+
+	return len >= tail && !strcmp(text + len - tail, suffix);
+}
+
+static void says_powering_off_before_finishing_when_asked(void)
+{
+	fresh();
+	session.pid1.poweroff = true;
+
+	CHECK(fails(session_finish));
+	CHECK_STR(fake.said, "powering off\n");
+	CHECK(fake.finished == 1);
+}
+
+/* Covers: console-shell R25, R26 */
+static void starts_the_console_shells_when_not_asked_to_power_off(void)
+{
+	fresh();
+	snprintf(session.pid1.con.names[0], sizeof(session.pid1.con.names[0]),
+		 "ttyS0");
+	session.pid1.con.named = 1;
+
+	CHECK(fails(session_finish));
+	CHECK_STR(fake.said, "");
+	CHECK(fake.finished == 0);
+	CHECK(starts_with(fake.events, SHELL_START_EVENTS));
+	CHECK(ends_with(fake.events, "wait -1\nidle\n"));
+}
+
+/* Covers: console-shell R26 */
+static void starts_no_shell_and_makes_no_folder_when_powering_off(void)
+{
+	fresh();
+	session.pid1.poweroff = true;
+
+	CHECK(fails(session_finish));
+	CHECK_STR(fake.said, "powering off\n");
+	CHECK(fake.finished == 1);
+	CHECK(strstr(fake.events, "mkdir ") == NULL);
+	CHECK(strstr(fake.events, "events-setup") == NULL);
+	CHECK(strstr(fake.events, "spawn ") == NULL);
+}
+
 /* Covers: test-scaffolding R3, R5 */
 static void runs_the_steps_in_order_and_powers_off(void)
 {
@@ -279,17 +327,26 @@ static void runs_the_steps_in_order_and_powers_off(void)
 	session.pid1.poweroff = true;
 
 	CHECK(fake_boot_fails(run_session, NULL));
-	CHECK_STR(fake.events, LISTING_EVENTS
-		  "read " MOUNTS_FILE "\n"
-		  "say mount / btrfs rw\n"
-		  "say mount /system/current erofs ro\n"
-		  "say write to " SYSTEM_CURRENT " refused: "
-		  "Read-only file system\n"
-		  "say booted Solibre dev on Linux 7.3.3 x86_64\n"
-		  "say powering off\n");
+	CHECK_STR(fake.events, STEP_EVENTS "say powering off\n");
 	CHECK_STR(fake.message, "");
 	CHECK(fake.finished == 1);
 	CHECK(!fake.events_full);
+}
+
+/* Covers: console-shell R25 */
+static void runs_the_steps_in_order_then_starts_the_console_shells(void)
+{
+	fresh_run();
+	fake.probe_err = -EROFS;
+	snprintf(session.pid1.con.names[0], sizeof(session.pid1.con.names[0]),
+		 "ttyS0");
+	session.pid1.con.named = 1;
+
+	CHECK(fake_boot_fails(run_session, NULL));
+	CHECK(starts_with(fake.events, STEP_EVENTS SHELL_START_EVENTS));
+	CHECK(ends_with(fake.events, "wait -1\nidle\n"));
+	CHECK_STR(fake.message, "");
+	CHECK(fake.finished == 0);
 }
 
 /* Covers: test-scaffolding R4, R5 */
@@ -340,8 +397,10 @@ int main(void)
 	prints_the_banner_with_the_kernel_release_and_machine();
 	fails_when_the_kernel_version_cannot_be_read();
 	says_powering_off_before_finishing_when_asked();
-	finishes_without_a_message_when_not_asked_to_power_off();
+	starts_the_console_shells_when_not_asked_to_power_off();
+	starts_no_shell_and_makes_no_folder_when_powering_off();
 	runs_the_steps_in_order_and_powers_off();
+	runs_the_steps_in_order_then_starts_the_console_shells();
 	stops_at_the_mount_table_when_it_cannot_be_read();
 	starts_no_shell_and_sets_up_no_shutdown_after_a_boot_failure();
 	return check_status();
