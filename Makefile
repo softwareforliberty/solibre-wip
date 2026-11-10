@@ -380,8 +380,24 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # which the next run overwrites.
     # Deferred (=) because $@ is the target of the rule that uses it, which is
     # only known when its recipe runs.
-    INSTALL_NEW = sh scripts/install-if-changed.sh $@.new $@ && rm -f $@.new \
-        || { rm -f $@.new; exit 1; }
+    INSTALL_TO = sh scripts/install-if-changed.sh $(1).new $(1) \
+        && rm -f $(1).new || { rm -f $(1).new; exit 1; }
+    INSTALL_NEW = $(call INSTALL_TO,$@)
+
+    # A file that is built from others but installed only when its content
+    # changed keeps its old time when the content is the same, so it would look
+    # out of date next to what it is built from, and its rule would run on
+    # every build. So the rule builds a stamp, touched whenever it ran, and the
+    # file follows the stamp with an empty recipe: make sees the file's own
+    # time, so what depends on it rebuilds only when its content changed.
+    # `$(call missing,<file>)` adds FORCE to the stamp while the file is gone,
+    # so a deleted file is built again.
+    # An empty recipe, for make to see one without running a shell, and for
+    # checkmake to see a body.
+    NO_COMMAND :=
+
+    stamped = $(OBJ)/stamps/$(subst /,-,$(1))
+    missing = $(if $(wildcard $(1)),,FORCE)
 
     define INITRAMFS_LIST :=
 dir $(SOLIBRE_PATH_VIRTUAL) 0755 0 0
@@ -397,10 +413,14 @@ file /init $(BUILD_INIT)/early-boot 0755 0 0
 	$(file >$@.new,$(INITRAMFS_LIST))
 	$(INSTALL_NEW)
 
-    build/initramfs.cpio: $(OBJ)/initramfs.list $(BUILD_INIT)/early-boot $(KOBJ)/usr/gen_init_cpio
-	mkdir -p build
-	$(KOBJ)/usr/gen_init_cpio -t 0 $< >$@.new || { rm -f $@.new; exit 1; }
-	$(INSTALL_NEW)
+    build/initramfs.cpio: $(call stamped,build/initramfs.cpio)
+	$(NO_COMMAND)
+
+    $(call stamped,build/initramfs.cpio): $(OBJ)/initramfs.list $(BUILD_INIT)/early-boot $(KOBJ)/usr/gen_init_cpio $(call missing,build/initramfs.cpio)
+	mkdir -p build $(dir $@)
+	$(KOBJ)/usr/gen_init_cpio -t 0 $< >build/initramfs.cpio.new \
+		|| { rm -f build/initramfs.cpio.new; exit 1; }
+	$(call INSTALL_TO,build/initramfs.cpio) && touch $@
 
     # ── Edition image ─────────────────────────────────────────────────────────
     # A fresh stage holds the edition's files; the timestamp and UUID are fixed,
@@ -477,9 +497,14 @@ timeout 0
         $(BOOT_OBJ)/os-release $(BOOT_OBJ)/ukify-args \
         $(BOOT_X64)/linuxx64.efi.stub
 
-    $(UKI): $(UKI_INPUTS)
-	ukify $(UKIFY_ARGS) --output=$@.new || { rm -f $@.new; exit 1; }
-	$(INSTALL_NEW)
+    $(UKI): $(call stamped,$(UKI))
+	$(NO_COMMAND)
+
+    $(call stamped,$(UKI)): $(UKI_INPUTS) $(call missing,$(UKI))
+	mkdir -p $(dir $@)
+	ukify $(UKIFY_ARGS) --output=$(UKI).new \
+		|| { rm -f $(UKI).new; exit 1; }
+	$(call INSTALL_TO,$(UKI)) && touch $@
 
     # ── The disk image ────────────────────────────────────────────────────────
     # build/solibre.img is rebuilt only when the content of an input changed, so
@@ -537,10 +562,14 @@ $(BOOT_OBJ)/loader.conf loader/loader.conf
 	$(file >$@.new,$(ESP_MAP))
 	$(INSTALL_NEW)
 
-    $(MANIFEST): $(EDITION_IMG) $(UKI) $(BOOT_OBJ)/loader.conf $(ESP_FILE_MAP) FORCE
-	{ sha256sum $(DISK_INPUTS) && echo "$(MKDISK_ARGS)"; } >$@.new \
-		|| { rm -f $@.new; exit 1; }
-	$(INSTALL_NEW)
+    $(MANIFEST): $(call stamped,$(MANIFEST))
+	$(NO_COMMAND)
+
+    $(call stamped,$(MANIFEST)): $(DISK_INPUTS) $(PATHS_MK) Makefile $(call missing,$(MANIFEST))
+	mkdir -p $(dir $@)
+	{ sha256sum $(DISK_INPUTS) && echo "$(MKDISK_ARGS)"; } >$(MANIFEST).new \
+		|| { rm -f $(MANIFEST).new; exit 1; }
+	$(call INSTALL_TO,$(MANIFEST)) && touch $@
 
     $(DISK_IMG): $(MANIFEST) | $(EDITION_IMG) $(UKI) $(ESP_FILE_MAP)
 	sh scripts/mkdisk.sh $(MKDISK_ARGS)

@@ -293,7 +293,7 @@ not chosen:
     the compile flags, since the `-D` constants aren't visible to `-MMD`.
   - Initramfs: an `INITRAMFS_LIST` built from `paths.mk` holds `/init` and
     the directories `/virtual`, its four mount points and `/volumes` (R15).
-    It's written with `gen_init_cpio -t 0`.
+    It's written with `gen_init_cpio -t 0` (see the stamp rule below).
   - Edition image: a fresh stage under `build/obj/edition/`, made with
     `install -m`. Then `mkfs.erofs -zlz4hc --all-root`, with a fixed
     timestamp and UUID so the same inputs give the same image (R14).
@@ -302,8 +302,15 @@ not chosen:
     comes from `ukify build --efi-arch=x64 --stub=… --linux --initrd --cmdline=@… --os-release=@…`
     (R16). It depends on the stub and on `ukify-args`, a FORCE file holding
     the arguments, so editing either rebuilds it.
-  - The disk: `build/obj/solibre-img.sha256` is a FORCE rule, with the UKI
-    and the edition image as prerequisites, that writes `sha256sum` of the
+  - Stamps (R38): `build/initramfs.cpio`, the UKI and the manifest are
+    installed only when their content changed, so an unchanged one keeps an
+    old time and would look out of date next to its inputs on every build.
+    Each is built by the rule of a stamp under `build/obj/stamps/`, touched
+    when the rule ran, and the file follows its stamp with an empty recipe,
+    so the file's own time is its content's. A rule adds FORCE to the stamp
+    while its file is missing, so a deleted file is built again.
+  - The disk: `build/obj/solibre-img.sha256` depends on every R20 input (not
+    FORCE), through its stamp, and writes `sha256sum` of the
     R20 input files, `scripts/mkdisk.sh` and `EFI/Linux/dev.efi` among
     them, followed by a line holding the full `mkdisk.sh` argument list,
     through `install-if-changed`. The sizes, starts, filesystems and type
@@ -589,6 +596,7 @@ not chosen:
 | R35 | Host runner (`qemu.sh firmware`), Smoke test |
 | R36 | Smoke test |
 | R37 | Smoke test |
+| R38 | Build (stamps) |
 | Q1 | Smoke test, Programs |
 | Q2 | Build environment, Gates and tests (audit) |
 
@@ -652,3 +660,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-09 | Build | The UKI depends on the stub and on a `ukify-args` file, and every init object on an `init-flags` file. | architecture-reviewer 1 and bug-reviewer 1 (rebuild-1): a new stub, edited `ukify` arguments or an edited build-wide constant left a stale output. |
 | 2026-11-09 | Init edges, Boundary rules | `blockdev_scan` names the block devices folder in `failed`, as `rootfs_delete_initramfs` does, and `blockdev_scan_dir` scans any folder for a native test. `scan_partitions` prints that path, and `blockdev.h` no longer exports `BLOCKDEV_NAME`. | architecture-reviewer 2 and cleanliness-reviewer 4 (rebuild-1), option 2: the step rebuilt the edge's path. |
 | 2026-11-09 | Boundary rules, Testing, Build environment | The line rules run through `scripts/check-lines.sh`; the step tests check run order; the audit adds kcov and Mull. | test-scaffolding: deferred test-reviewer findings 8, 10, 11 and 12 (rebuild-1). |
+| 2026-11-10 | Build | The initramfs, UKI and manifest are built through stamps, so a build with no change runs none of their steps (R38). | User request: cache the build. |

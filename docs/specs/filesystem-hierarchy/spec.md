@@ -227,6 +227,15 @@ holds whatever rules are already decided for them):
   earlier boots survives. If any has changed in content, `make build`
   replaces it with a fresh image.
 
+- **R38:** `make build` on a tree where nothing has changed in content runs
+  no step that builds an artifact: no compile, no link, no `gen_init_cpio`,
+  `mkfs.erofs`, `ukify`, `sha256sum` or `mkdisk.sh`. It runs only the
+  kernel's own up-to-date check and the comparison of the small generated
+  files with what is already there. Touching an input without changing its
+  content may run the step that reads it, but never a step after it that
+  would produce the same output (R20). Acceptance:
+  `tests/scripts/make_noop_build.bats`.
+
 ### Early boot
 
 - **R21:** The early-boot stage mounts devtmpfs at `/virtual/devices`,
@@ -724,3 +733,4 @@ None.
 | 2026-11-09 | R22, R23 | A value longer than 79 characters is shown cut to 79, and a loader entry longer than 127 bytes is `none`. | spec-reviewer 5 (rebuild-1): the code shortened long values and the spec didn't say so. |
 | 2026-11-09 | R24, R25, R27 | Defines the format of `<devices>`, says an unreadable edition image is R32's `cannot read`, and gives R27's creation failure the R26 text. | spec-reviewer 6 and 7 (rebuild-1), bug-reviewer 2: three texts the code printed were undefined. |
 | 2026-11-09 | R35, Host | A missing variable template is `error: UEFI firmware not found`, and the Host constraint names the Bash 4.4 prerequisite and its error. | spec-reviewer 1 (rebuild-2): both host-side failures were in the scripts and the README only. |
+| 2026-11-10 | R38 | A build with no change runs no artifact-building step. | User request: stop re-running `gen_init_cpio`, `ukify` and the manifest's hashing on every build. |
