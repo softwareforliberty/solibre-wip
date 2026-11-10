@@ -1,4 +1,3 @@
-# Covers: console-shell R2, R7
 from __future__ import annotations
 
 from pathlib import Path

@@ -545,7 +545,14 @@ The builder edits them in the commits that implement each part:
     session, controlling terminal, fds, signal mask and dispositions,
     umask, folder and environment (R28); a missing program and an
     unopenable terminal return their errno with the child reaped (R29);
-    `process_reap` gives `-ECHILD` with no children. `sys/test_events.c`
+    `process_reap` gives `-ECHILD` with no children. The clause of R28
+    that takes the terminal from a session that still holds it (the `1` of
+    `TIOCSCTTY`) has no test: stealing needs `CAP_SYS_ADMIN`, which the
+    gate's container lacks (tried; the spawn fails with `EPERM`). The
+    clause's behaviour is shown only by the real boot, where the shell
+    starts on a console that init's own session never held. Q2's 3 seconds
+    are likewise measured by hand: the smoke step allows 5 s and its test
+    shows only that the restart decision waits 0 ms. `sys/test_events.c`
     blocks a signal, raises it and gets `EVENT_SIGNAL`, a child's exit as
     `EVENT_CHILD`, and a timeout; and, after `events_setup` with no wait,
     shows a raised shutdown signal and a child's exit staying pending
@@ -753,3 +760,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-10 | Init edges, Gates and tests | `console_open_from` opens only the kept names, not a skipped word (the spike opened one); `test_console.c` covers a skipped word of 32 bytes or more among the first 8. | spec-reviewer 1 and 2 (spec-6) |
 | 2026-11-10 | Smoke test | `session_*` becomes `session::*` (the Bash guide's library prefix); `session::open` takes the guest's pid; `session::drain` is the one place that ends the reader and captures the output (`step_poweroff` used the globals itself); `session::await` also stops by the clock; `SESSION_POLL`, `JOB_SETTLE` and `QUICK_TIMEOUT` can be set so the tests need not wait; `sys/test_process.c` spawns its own binary, not `/bin/sh`. | architecture-reviewer 1, bug-reviewer 2, performance-reviewer 1-3, style-reviewer 6, spec-reviewer 3 (rebuild-1) |
 | 2026-11-10 | Gates and tests | `src/org.gnu.bash/profile` stays on the gate's `# No guide` lines: the commit hook maps a file to a guide by extension or `#!`, and the profile has neither. The Bash guide still holds it, since `shell_files` adds it to shfmt and shellcheck (R21, Q5). | architecture-reviewer 2, spec-reviewer 2 (rebuild-1) |
+| 2026-11-10 | Testing | The R28 terminal-taking clause and Q2's 3 seconds are recorded as untested by the gate, with the reason. `test_process.c` waits for children with `waitid` and `WNOWAIT` before `process_reap`, and checks its timer fired. | spec-reviewer 4, 5, test-reviewer 5, 9 (rebuild-1) |

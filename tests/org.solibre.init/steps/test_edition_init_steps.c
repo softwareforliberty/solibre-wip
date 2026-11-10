@@ -290,7 +290,7 @@ static void says_powering_off_before_finishing_when_asked(void)
 	CHECK(fake.finished == 1);
 }
 
-/* Covers: console-shell R25, R26 */
+/* Covers: console-shell R25 */
 static void starts_the_console_shells_when_not_asked_to_power_off(void)
 {
 	fresh();

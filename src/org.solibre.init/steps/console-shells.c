@@ -77,11 +77,16 @@ void console_shells_prepare(const struct pid1 *p)
 /* The shell's PATH: the bundles, colon-joined. */
 static void shell_path(char *out, size_t size)
 {
-	size_t used = (size_t)snprintf(out, size, "PATH=");
+	size_t used = strlen("PATH=");
 
-	for (size_t i = 0; i < ARRAY_SIZE(PATH_BUNDLES) && used < size; i++) {
-		used += (size_t)snprintf(out + used, size - used, "%s%s",
-					 i ? ":" : "", PATH_BUNDLES[i]);
+	memcpy(out, "PATH=", used + 1);
+	for (size_t i = 0; i < ARRAY_SIZE(PATH_BUNDLES); i++) {
+		int n = snprintf(out + used, size - used, "%s%s", i ? ":" : "",
+				 PATH_BUNDLES[i]);
+
+		if (n < 0 || (size_t)n >= size - used)
+			break; // the buffer is full; the path ends short
+		used += (size_t)n;
 	}
 }
 
@@ -126,12 +131,14 @@ static void fill_environment(struct shell_spec *spec, const char *console)
 	snprintf(spec->term, sizeof(spec->term), "TERM=%s", ttys_term(console));
 	temp_folder(temp, sizeof(temp));
 	snprintf(spec->tmpdir, sizeof(spec->tmpdir), "TMPDIR=%s", temp);
-	spec->envp[0] = spec->path;
-	spec->envp[1] = spec->shell;
-	spec->envp[2] = spec->term;
-	spec->envp[3] = spec->tmpdir;
-	spec->envp[4] = (char *)"HISTFILE=";
-	spec->envp[5] = NULL;
+	size_t n = 0;
+
+	spec->envp[n++] = spec->path;
+	spec->envp[n++] = spec->shell;
+	spec->envp[n++] = spec->term;
+	spec->envp[n++] = spec->tmpdir;
+	spec->envp[n++] = (char *)"HISTFILE=";
+	spec->envp[n] = NULL;
 }
 
 /* Starts the shell of one console. Return: 0, or a negative errno. */
@@ -145,9 +152,12 @@ static int spawn_shell(const char *console, pid_t *pid)
 		return err;
 	fill_files(&spec);
 	fill_environment(&spec, console);
-	start = (struct process_start){ spec.tty,	   spec.program,
-					spec.argv,	   spec.envp,
-					SOLIBRE_PATH_ROOT, SHELL_UMASK };
+	start = (struct process_start){ .tty = spec.tty,
+					.program = spec.program,
+					.argv = spec.argv,
+					.envp = spec.envp,
+					.dir = SOLIBRE_PATH_ROOT,
+					.umask = SHELL_UMASK };
 	return process_spawn(&start, pid);
 }
 
@@ -241,9 +251,12 @@ void console_shells_supervise(const struct pid1 *p)
 		size_t slot = 0;
 		struct event ev;
 
-		while ((what = supervisor_next(&sup, events_now_ms(), &slot,
-					       &wait_ms)) == SUPERVISOR_START)
+		what = supervisor_next(&sup, events_now_ms(), &slot, &wait_ms);
+		while (what == SUPERVISOR_START) {
 			start_slot(p, &sup, slot);
+			what = supervisor_next(&sup, events_now_ms(), &slot,
+					       &wait_ms);
+		}
 		if (what == SUPERVISOR_NONE_LEFT)
 			pid1_fail(p,
 				  "no shell could be started on any console");

@@ -203,7 +203,7 @@ static void stop_starts_nothing_more_but_keeps_waiting(void)
 	CHECK(wait_ms == -1);
 }
 
-static void stop_after_every_slot_gave_up_still_reports_none_left(void)
+static void stop_keeps_waiting_even_when_every_slot_gave_up(void)
 {
 	const char *const names[] = { "ttyS0" };
 
@@ -231,6 +231,6 @@ int main(void)
 	ended_changes_nothing_for_a_pid_that_is_no_shells();
 	ended_ignores_pid_zero_of_a_slot_without_a_shell();
 	stop_starts_nothing_more_but_keeps_waiting();
-	stop_after_every_slot_gave_up_still_reports_none_left();
+	stop_keeps_waiting_even_when_every_slot_gave_up();
 	return check_status();
 }

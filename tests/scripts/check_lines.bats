@@ -308,7 +308,6 @@ check_line() {
   [[ "${status}" -eq 0 ]]
 }
 
-# Covers: console-shell R28
 @test "pid1-only finds a call of kill or reboot, spaced or not" {
   check_line pid1-only "${tab}kill(-1, sig);"
   [[ "${status}" -eq 1 ]]
@@ -318,7 +317,6 @@ check_line() {
   [[ "${status}" -eq 1 ]]
 }
 
-# Covers: console-shell R28
 @test "pid1-only passes a name that only contains kill or reboot" {
   check_line pid1-only 'int x = skill_level;'
   [[ "${status}" -eq 0 ]]

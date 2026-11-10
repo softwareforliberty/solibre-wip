@@ -9,8 +9,10 @@
 
 #include "process.h"
 
-#define FIRST_FREE_FD 3 // the fds above the console's 0 to 2
-#define FD_LIMIT 1024	// the child closes the fds from 3 up to this
+#define FIRST_FREE_FD 3	      // the fds above the console's 0 to 2
+#define CHILD_FAIL_STATUS 127 // the shell convention for "could not run"
+#define FIRST_SIGNAL 1	      // signal numbers start at 1
+#define FD_LIMIT 1024	      // the child closes the fds from 3 up to this
 
 /*
  * The child's code never writes its coverage counters: it ends in execve or
@@ -33,7 +35,7 @@ static void child_fail(int pipe_fd, int err)
 	ssize_t sent = write(pipe_fd, &value, sizeof(value));
 
 	(void)sent; // the parent sees the pipe close either way
-	_exit(127);
+	_exit(CHILD_FAIL_STATUS);
 }
 
 /* Ends the child with the errno of a failed step. */
@@ -47,7 +49,7 @@ static void reset_signals(void)
 {
 	sigset_t none;
 
-	for (int sig = 1; sig < NSIG; sig++)
+	for (int sig = FIRST_SIGNAL; sig < NSIG; sig++)
 		signal(sig, SIG_DFL); // SIGKILL and SIGSTOP refuse, harmlessly
 	sigemptyset(&none);
 	sigprocmask(SIG_SETMASK, &none, NULL);
@@ -60,9 +62,9 @@ static void attach_terminal(const struct process_start *start, int pipe_fd)
 
 	child_must(fd, pipe_fd);
 	child_must(ioctl(fd, TIOCSCTTY, 1), pipe_fd);
-	for (int target = 0; target < 3; target++)
+	for (int target = 0; target < FIRST_FREE_FD; target++)
 		child_must(dup2(fd, target), pipe_fd);
-	if (fd > 2)
+	if (fd >= FIRST_FREE_FD)
 		close(fd);
 }
 

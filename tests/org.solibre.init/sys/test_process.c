@@ -319,9 +319,12 @@ static void reports_a_missing_program_a_bad_terminal_and_a_missing_folder(void)
 	fails_with_the_child_reaped("/dev/null", self, "/", ENOTTY);
 }
 
+static volatile sig_atomic_t timer_ticks;
+
 static void ignore_the_timer(int sig)
 {
 	(void)sig;
+	timer_ticks++;
 }
 
 static void goes_on_after_a_signal_interrupts_the_wait_for_the_child(void)
@@ -339,6 +342,8 @@ static void goes_on_after_a_signal_interrupts_the_wait_for_the_child(void)
 					    ENOENT);
 	CHECK(!setitimer(ITIMER_REAL, &off, NULL));
 	signal(SIGALRM, SIG_DFL);
+	/* A run that was never interrupted proves nothing. */
+	CHECK(timer_ticks > 0);
 }
 
 static void limits(int resource, rlim_t soft, struct rlimit *saved)
@@ -412,24 +417,29 @@ static void fails_when_the_process_cannot_be_forked(void)
 	pty_close(&pty);
 }
 
+/* Waits until the child has ended, without reaping it. */
+static void wait_until_ended(pid_t pid)
+{
+	siginfo_t info = { 0 };
+
+	CHECK(waitid(P_PID, (id_t)pid, &info, WEXITED | WNOWAIT) == 0);
+	CHECK(info.si_pid == pid);
+}
+
 static void reaps_one_ended_child_at_a_time_and_tells_when_none_is_left(void)
 {
 	pid_t first = fork();
 	pid_t second = first > 0 ? fork() : 0;
 	pid_t got = 0;
-	int reaped = 0;
 
 	if (first == 0 || second == 0)
 		_exit(0);
-	for (int tries = 0; tries < 5000 && reaped < 2; tries++) {
-		if (process_reap(&got) == 1) {
-			CHECK(got == first || got == second);
-			reaped++;
-		} else {
-			usleep(1000);
-		}
-	}
-	CHECK(reaped == 2);
+	wait_until_ended(first);
+	wait_until_ended(second);
+	CHECK(process_reap(&got) == 1);
+	CHECK(got == first || got == second);
+	CHECK(process_reap(&got) == 1);
+	CHECK(got == first || got == second);
 	CHECK(process_reap(&got) == -ECHILD);
 }
 

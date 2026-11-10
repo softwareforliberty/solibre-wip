@@ -8,9 +8,9 @@
 #include <stdarg.h>
 #include <stddef.h>
 
-#define CONSOLE_MAX 8 // more consoles than any machine has active
-#define CONSOLE_NAME_BYTES 32
-#define CONSOLE_PATH_BYTES 128
+#define CONSOLE_MAX 8	       // more consoles than any machine has active
+#define CONSOLE_NAME_BYTES 32  // a name such as ttyS0, with room
+#define CONSOLE_PATH_BYTES 128 // /virtual/devices/ and a name, with room
 
 /**
  * struct console - The active consoles.
