@@ -312,8 +312,9 @@ not chosen:
   - Image-provided inputs: `/opt/systemd-boot-x64/*` carries the time of
     its image layer, which a branch switch can set back, so
     `build/obj/boot/boot-tools` (FORCE, installed only when changed) holds
-    the hashes of the boot loader and the stub, and the UKI and manifest
-    stamps depend on it instead of on those files' times.
+    the hashes of the boot loader and the stub, the UKI stamp depends on it
+    instead of on the stub's time, and the manifest stamp depends on it as
+    well as on the files.
   - The disk: `build/obj/solibre-img.sha256` depends on every R20 input (not
     FORCE), through its stamp, and writes `sha256sum` of the
     R20 input files, `scripts/mkdisk.sh` and `EFI/Linux/dev.efi` among

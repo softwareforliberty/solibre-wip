@@ -267,7 +267,8 @@ empty, so the lines printed show that the earlier steps ran.
   from the `myfoss-os-build-obj` volume. The gate's folder is
   `build/obj/tests/gate-<id>`, where `<id>` is the checkout's id
   (`scripts/checkout-id.sh`: different for each path), so checkouts that
-  share the volume never reuse each other's objects. A run with nothing changed
+  share the volume never reuse each other's test objects. The init's own
+  objects (`build/obj/init`) and `paths.h` are shared, and rebuilt by time. A run with nothing changed
   compiles and links nothing. An edited source recompiles its own object
   only. An edited header, a change to the init's compile flags, to
   `TEST_CC`, to what `$TEST_CC --version` prints (a new build of the
@@ -512,3 +513,4 @@ None.
 | 2026-11-10 | R30, R32 | The cache key includes the compiler's `--version` output, and Mull's key the runner's version and the plugin's content. | bug-reviewer 2 (build-cache-1): a toolchain bump reused objects the old one built. |
 | 2026-11-10 | R30, R32 | The gate's and the audit's test folders carry an id of the checkout. | bug-reviewer 6 (build-cache-1): checkouts sharing the volume could link each other's objects. |
 | 2026-11-10 | Scope, R18, R32, Constraints | The C mutation check mutates every line of the R18 sources, with no diff against `master`; the Mull key drops the source's diff. | User decision: with the init on `master`, diff-scoped Mull tested no mutants. |
+| 2026-11-10 | R30 | Only the test objects are per checkout; the init objects and `paths.h` are shared and rebuilt by time. | bug-reviewer 3 (build-cache-2): R30 claimed more than the gate does. |
