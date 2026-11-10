@@ -2,93 +2,25 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
-#include <poll.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
-#include <termios.h>
 #include <unistd.h>
 
 #include <solibre/paths.h>
 
 #include "../../../src/org.solibre.init/sys/console.h"
 #include "../check.h"
+#include "pty.h"
 #include "scratch.h"
 
-#define PTY_PATH_BYTES 64
 #define LINE_BYTES 1024
-#define WAIT_MS 1000
-#define QUIET_MS 150
 #define LONG_NAME_31 "0123456789012345678901234567890"
 #define LONG_NAME_32 "01234567890123456789012345678901"
 #define DEV "/dev"
-#define DEV_PREFIX_BYTES 5 // "/dev/"
 
 static char root[256];
 static char active_file[300];
-
-/* A pseudo-terminal: the master, and a raw slave kept open beside init's. */
-struct pty {
-	int master;
-	int slave;
-	char path[PTY_PATH_BYTES]; // /dev/pts/<n>
-};
-
-static void pty_open(struct pty *p)
-{
-	struct termios tio;
-
-	p->master = posix_openpt(O_RDWR | O_NOCTTY);
-	CHECK(p->master >= 0);
-	CHECK(!grantpt(p->master));
-	CHECK(!unlockpt(p->master));
-	CHECK(!ptsname_r(p->master, p->path, sizeof(p->path)));
-	p->slave = open(p->path, O_RDWR | O_NOCTTY);
-	CHECK(p->slave >= 0);
-	CHECK(!tcgetattr(p->slave, &tio));
-	cfmakeraw(&tio);
-	CHECK(!tcsetattr(p->slave, TCSANOW, &tio));
-}
-
-static void pty_close(struct pty *p)
-{
-	if (p->master >= 0)
-		close(p->master);
-	close(p->slave);
-	p->master = -1;
-}
-
-/* The name of the slave as the devices folder /dev holds it: pts/<n>. */
-static const char *pty_name(const struct pty *p)
-{
-	return p->path + DEV_PREFIX_BYTES;
-}
-
-/* Reads from the master up to the end of a line, or until WAIT_MS passes. */
-static void pty_line(const struct pty *p, char *out, size_t size)
-{
-	size_t used = 0;
-	struct pollfd pfd = { .fd = p->master, .events = POLLIN };
-
-	out[0] = '\0';
-	while (used + 1 < size && !strchr(out, '\n') &&
-	       poll(&pfd, 1, WAIT_MS) > 0) {
-		ssize_t got = read(p->master, out + used, size - 1 - used);
-
-		if (got <= 0)
-			return;
-		used += (size_t)got;
-		out[used] = '\0';
-	}
-}
-
-/* True when the master has nothing to read for a short while. */
-static int pty_quiet(const struct pty *p)
-{
-	struct pollfd pfd = { .fd = p->master, .events = POLLIN };
-
-	return poll(&pfd, 1, QUIET_MS) == 0;
-}
 
 /* Writes the active file holding text and opens the consoles it names. */
 static void open_from(struct console *con, const char *text)
