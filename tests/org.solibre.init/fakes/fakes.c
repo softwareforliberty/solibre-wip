@@ -143,6 +143,12 @@ void pid1_finish(const struct pid1 *p)
 	longjmp(fake.failed, 1);
 }
 
+int pid1_signal_others(int sig)
+{
+	record("signal-others %d", sig);
+	return 0;
+}
+
 int pid1_power(int command)
 {
 	record("power %#x", (unsigned int)command);

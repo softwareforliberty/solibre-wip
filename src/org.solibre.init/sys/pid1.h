@@ -55,6 +55,16 @@ void pid1_finish(const struct pid1 *p) __attribute__((noreturn));
 int pid1_power(int command);
 
 /**
+ * pid1_signal_others() - Signal every process but init.
+ * @sig: The signal.
+ *
+ * The only caller of kill.
+ *
+ * Return: 0, or a negative errno.
+ */
+int pid1_signal_others(int sig);
+
+/**
  * pid1_idle() - Idle forever, reaping nothing.
  *
  * Context: Never returns.

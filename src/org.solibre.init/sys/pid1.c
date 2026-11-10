@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <sys/reboot.h>
 #include <unistd.h>
@@ -16,6 +17,13 @@ int pid1_power(int command)
 	sync();
 	reboot(command);
 	return -errno;
+}
+
+int pid1_signal_others(int sig)
+{
+	if (kill(-1, sig) < 0)
+		return -errno;
+	return 0;
 }
 
 void pid1_finish(const struct pid1 *p)

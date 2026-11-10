@@ -1,8 +1,9 @@
-/* Covers: console-shell R25, R28, R29, R30, R31, R32, R34, R35 */
+/* Covers: console-shell R25, R28, R29, R30, R31, R32, R33, R34, R35 */
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/reboot.h>
 
 #include <solibre/paths.h>
 
@@ -265,6 +266,131 @@ static void reaps_every_child_that_ended_on_one_event(void)
 			       "reap 555\nreap 556\nreap none\nwait -1\nidle\n");
 }
 
+/* The spec's Shutdown table. */
+static const struct {
+	int signal;
+	const char *message;
+	unsigned int command;
+} ROWS[] = {
+	{ SIGUSR2, "powering off", RB_POWER_OFF },
+	{ SIGTERM, "rebooting", RB_AUTOBOOT },
+	{ SIGUSR1, "halting", RB_HALT_SYSTEM },
+};
+
+#define TERM_THEN_HUP "signal-others 15\nsignal-others 1\n"
+#define KILL "signal-others 9\n"
+
+/* The events of a started shell and a request at 50 ms, the rest scripted. */
+static void request(size_t row)
+{
+	fresh_serial();
+	at(0, 50, EVENT_SIGNAL, ROWS[row].signal);
+}
+
+static void carries_out_each_shutdown_request_in_order(void)
+{
+	char want[1024];
+
+	for (size_t i = 0; i < sizeof(ROWS) / sizeof(ROWS[0]); i++) {
+		request(i);
+		fake.reap_echild = true;
+
+		CHECK(fake_boot_fails(supervise, NULL));
+		/* The format is built from literals. */
+		/* Flawfinder: ignore */
+		snprintf(want, sizeof(want),
+			 SPAWN("ttyS0", "vt100") "wait -1\n"
+						 "say %s\n" TERM_THEN_HUP
+						 "reap echild\n" KILL
+						 "power %#x\nidle\n",
+			 ROWS[i].message, ROWS[i].command);
+		CHECK_STR(fake.events, want);
+	}
+}
+
+static void waits_three_seconds_for_the_others_then_kills(void)
+{
+	request(0);
+
+	CHECK(fake_boot_fails(supervise, NULL));
+	CHECK_STR(
+		fake.events,
+		SPAWN("ttyS0", "vt100") "wait -1\n"
+					"say powering off\n" TERM_THEN_HUP
+					"reap none\nwait 3000\nreap none\n" KILL
+					"power 0x4321fedc\nidle\n");
+	CHECK(fake.now_ms == 3050);
+}
+
+static void reaps_the_others_that_ended_and_stops_at_no_child_left(void)
+{
+	request(0);
+	fake.reaped[0] = 777;
+	fake.reaped_len = 1;
+	fake.reap_echild = true;
+
+	CHECK(fake_boot_fails(supervise, NULL));
+	CHECK_STR(fake.events,
+		  SPAWN("ttyS0", "vt100") "wait -1\n"
+					  "say powering off\n" TERM_THEN_HUP
+					  "reap 777\nreap echild\n" KILL
+					  "power 0x4321fedc\nidle\n");
+	CHECK(fake.now_ms == 50);
+}
+
+static void takes_a_second_request_without_acting_on_it(void)
+{
+	request(0);
+	at(1, 60, EVENT_SIGNAL, SIGTERM);
+
+	CHECK(fake_boot_fails(supervise, NULL));
+	CHECK_STR(
+		fake.events,
+		SPAWN("ttyS0", "vt100") "wait -1\n"
+					"say powering off\n" TERM_THEN_HUP
+					"reap none\nwait 3000\n"
+					"reap none\nwait 2990\nreap none\n" KILL
+					"power 0x4321fedc\nidle\n");
+}
+
+static void restarts_no_shell_that_ends_during_shutdown(void)
+{
+	request(0);
+	at(1, 70, EVENT_CHILD, 0);
+	fake.reaped[0] = FAKE_FIRST_PID;
+	fake.reaped_len = 1;
+	fake.reap_echild = true;
+
+	CHECK(fake_boot_fails(supervise, NULL));
+	CHECK(fake.spawns == 1);
+	CHECK(strstr(fake.events, "reap 100\n") != NULL);
+	CHECK(strstr(fake.events, "power 0x4321fedc\nidle\n") != NULL);
+}
+
+static void idles_when_the_machine_does_not_stop(void)
+{
+	request(2);
+	fake.reap_echild = true;
+	fake.power_err = -EPERM;
+
+	CHECK(fake_boot_fails(supervise, NULL));
+	CHECK_STR(fake.events,
+		  SPAWN("ttyS0", "vt100") "wait -1\n"
+					  "say halting\n" TERM_THEN_HUP
+					  "reap echild\n" KILL
+					  "power 0xcdef0123\nidle\n");
+}
+
+static void ignores_a_signal_that_is_no_shutdown_request(void)
+{
+	fresh_serial();
+	at(0, 50, EVENT_SIGNAL, SIGHUP);
+
+	CHECK(fake_boot_fails(supervise, NULL));
+	CHECK_STR(fake.events,
+		  SPAWN("ttyS0", "vt100") "wait -1\nwait -1\nidle\n");
+}
+
 int main(void)
 {
 	makes_the_temp_folder_then_sets_up_shutdown_handling();
@@ -281,5 +407,12 @@ int main(void)
 	restarts_a_shell_at_once_when_it_ran_for_a_second();
 	changes_nothing_for_a_reaped_stranger();
 	reaps_every_child_that_ended_on_one_event();
+	carries_out_each_shutdown_request_in_order();
+	waits_three_seconds_for_the_others_then_kills();
+	reaps_the_others_that_ended_and_stops_at_no_child_left();
+	takes_a_second_request_without_acting_on_it();
+	restarts_no_shell_that_ends_during_shutdown();
+	idles_when_the_machine_does_not_stop();
+	ignores_a_signal_that_is_no_shutdown_request();
 	return check_status();
 }

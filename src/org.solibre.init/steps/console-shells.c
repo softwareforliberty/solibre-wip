@@ -1,6 +1,8 @@
+#include <errno.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/reboot.h>
 
 #include <solibre/paths.h>
 
@@ -22,9 +24,20 @@
 #define ARG_COUNT 3
 #define TEMP_MODE 0700
 #define SHELL_UMASK 022
+#define GRACE_MS 3000 // R33: how long the other processes get to end
 
-/* The shutdown requests init handles: the spec's Shutdown table. */
-static const int SHUTDOWN_SIGNALS[] = { SIGUSR2, SIGTERM, SIGUSR1 };
+/* One shutdown request: a row of the spec's Shutdown table. */
+struct shutdown_row {
+	int signal;
+	const char *message;
+	int command; // for reboot(2)
+};
+
+static const struct shutdown_row SHUTDOWN[] = {
+	{ SIGUSR2, "powering off", RB_POWER_OFF },
+	{ SIGTERM, "rebooting", RB_AUTOBOOT },
+	{ SIGUSR1, "halting", RB_HALT_SYSTEM },
+};
 
 /* The command bundles on the shell's PATH, in order. */
 static const char *const PATH_BUNDLES[] = { SOLIBRE_SHELL_PATH_BUNDLES };
@@ -46,6 +59,7 @@ static void temp_folder(char *out, size_t size)
 
 void console_shells_prepare(const struct pid1 *p)
 {
+	int signals[ARRAY_SIZE(SHUTDOWN)];
 	char dir[PATH_BYTES];
 	int err;
 
@@ -53,7 +67,9 @@ void console_shells_prepare(const struct pid1 *p)
 	err = rootfs_mkdir_parents(dir, TEMP_MODE);
 	if (err)
 		pid1_fail(p, "cannot create %s: %s", dir, strerror(-err));
-	err = events_setup(SHUTDOWN_SIGNALS, ARRAY_SIZE(SHUTDOWN_SIGNALS));
+	for (size_t i = 0; i < ARRAY_SIZE(SHUTDOWN); i++)
+		signals[i] = SHUTDOWN[i].signal;
+	err = events_setup(signals, ARRAY_SIZE(SHUTDOWN));
 	if (err)
 		pid1_fail(p, "cannot set up shutdown: %s", strerror(-err));
 }
@@ -161,6 +177,56 @@ static void reap_children(struct supervisor *sup)
 		supervisor_ended(sup, (long)pid);
 }
 
+/*
+ * Reaps the other processes as they end, until none is left or GRACE_MS have
+ * passed since @started_ms. Events that arrive meanwhile are taken and
+ * dropped (R34).
+ */
+static void reap_until_none_left(long long started_ms)
+{
+	long long deadline = started_ms + GRACE_MS;
+	struct event ev;
+	pid_t pid;
+
+	for (;;) {
+		int got = process_reap(&pid);
+		long long left = deadline - events_now_ms();
+
+		if (got == -ECHILD)
+			return;
+		if (got == 1)
+			continue;
+		if (left <= 0 || events_wait(left, &ev) < 0)
+			return;
+	}
+}
+
+/*
+ * Carries out a shutdown request (R33): the message, no more shells, TERM
+ * and HUP to the rest, a grace period, KILL, then the machine.
+ */
+static void shut_down(const struct pid1 *p, struct supervisor *sup,
+		      const struct shutdown_row *row)
+{
+	console_say(&p->con, "%s", row->message);
+	supervisor_stop(sup);
+	pid1_signal_others(SIGTERM);
+	pid1_signal_others(SIGHUP);
+	reap_until_none_left(events_now_ms());
+	pid1_signal_others(SIGKILL);
+	pid1_power(row->command);
+	pid1_idle();
+}
+
+/* A shutdown request starts the shutdown; any other signal is dropped. */
+static void handle_signal(const struct pid1 *p, struct supervisor *sup, int sig)
+{
+	for (size_t i = 0; i < ARRAY_SIZE(SHUTDOWN); i++) {
+		if (SHUTDOWN[i].signal == sig)
+			shut_down(p, sup, &SHUTDOWN[i]);
+	}
+}
+
 void console_shells_supervise(const struct pid1 *p)
 {
 	struct supervisor sup;
@@ -181,7 +247,11 @@ void console_shells_supervise(const struct pid1 *p)
 		if (what == SUPERVISOR_NONE_LEFT)
 			pid1_fail(p,
 				  "no shell could be started on any console");
-		if (events_wait(wait_ms, &ev) == 0 && ev.kind == EVENT_CHILD)
+		if (events_wait(wait_ms, &ev) < 0)
+			continue;
+		if (ev.kind == EVENT_CHILD)
 			reap_children(&sup);
+		else if (ev.kind == EVENT_SIGNAL)
+			handle_signal(p, &sup, ev.signal);
 	}
 }
