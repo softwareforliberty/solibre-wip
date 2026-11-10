@@ -151,11 +151,16 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
-    INIT_CPPFLAGS := -D_DEFAULT_SOURCE -I$(OBJ)/include \
+    # Deferred: the shell's PATH list needs the paths fragment, included below.
+    INIT_CPPFLAGS = -D_DEFAULT_SOURCE -I$(OBJ)/include \
                      -DSOLIBRE_INIT_BUNDLE='"$(INIT_BUNDLE)"' \
                      -DSOLIBRE_INIT_COMMAND='"$(INIT_COMMAND)"' \
                      -DSOLIBRE_MAIN_PARTNAME='"$(MAIN_PARTNAME)"' \
-                     -DSOLIBRE_BOOT_PARTNAME='"$(BOOT_PARTNAME)"'
+                     -DSOLIBRE_BOOT_PARTNAME='"$(BOOT_PARTNAME)"' \
+                     -DSOLIBRE_BASH_BUNDLE='"$(BASH_BUNDLE)"' \
+                     -DSOLIBRE_BASH_COMMAND='"$(BASH_COMMAND)"' \
+                     -DSOLIBRE_BASH_PROFILE='"$(BASH_PROFILE)"' \
+                     -DSOLIBRE_SHELL_PATH_BUNDLES='$(SHELL_PATH_INIT_LIST)'
 
     # The flags in a file, so that editing a constant recompiles every object
     # (the -D macros are not dependencies make can see).
@@ -167,7 +172,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(INSTALL_NEW)
 
     # The init is cross-compiled to static x86_64 programs.
-    INIT_CC := $(CC) $(CFLAGS) -O2 $(INIT_CPPFLAGS)
+    INIT_CC = $(CC) $(CFLAGS) -O2 $(INIT_CPPFLAGS)
 
     # The init's C tests are built natively under the sanitizers. The core is
     # portable C with no I/O, so each module has its own binary, from
@@ -192,7 +197,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     LIBRARY_FMT := $(SOLIBRE_PATH_SYSTEM_CURRENT_LIBRARIES_BUNDLE_ABI_MAJOR_FMT)
     command_bundle = $(subst {bundle},$(1),$(COMMAND_FMT))
     library_bundle = $(subst {abi-major},$(2),$(subst {bundle},$(1),$(LIBRARY_FMT)))
+    comma := ,
     space := $(subst ,, )
+    # The init gets the shell's PATH bundles as an initializer: "a","b".
+    SHELL_PATH_INIT_LIST = $(subst $(space),$(comma),$(foreach b,$(SHELL_PATH_BUNDLES),"$(call command_bundle,$(b))"))
     edition_relative = $(patsubst $(SOLIBRE_PATH_SYSTEM_CURRENT)/%,%,$(1))
 
     # Each bundle built here has one list of <file>:<mode> words. The files it

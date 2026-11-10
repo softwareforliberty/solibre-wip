@@ -117,6 +117,16 @@ expand() {
   [[ "${output}" == "org.libc.musl org.gnu.bash net.landley.toybox bash profile termcap org.gnu.bash net.landley.toybox" ]]
 }
 
+# Covers: console-shell R17, R28
+@test "the init is compiled with the shell's bundles, files and PATH" {
+  run expand '$(INIT_CPPFLAGS)'
+
+  [[ "${output}" == *"-DSOLIBRE_BASH_BUNDLE='\"org.gnu.bash\"'"* ]]
+  [[ "${output}" == *"-DSOLIBRE_BASH_COMMAND='\"bash\"'"* ]]
+  [[ "${output}" == *"-DSOLIBRE_BASH_PROFILE='\"profile\"'"* ]]
+  [[ "${output}" == *"-DSOLIBRE_SHELL_PATH_BUNDLES='\"/system/current/commands/org.gnu.bash\",\"/system/current/commands/net.landley.toybox\"'"* ]]
+}
+
 # Covers: console-shell R17
 @test "the edition image is built from the inputs named on one line" {
   run expand '$(EDITION_INPUTS)'
