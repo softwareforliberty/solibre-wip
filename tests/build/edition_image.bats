@@ -6,6 +6,7 @@
 
 image=build/obj/editions/dev.img
 musl=libraries/org.libc.musl/1
+bash=commands/org.gnu.bash
 
 setup() {
   work="$(mktemp -d)"
@@ -24,6 +25,12 @@ extract() {
 expected_listing() {
   printf '%s\n' \
     'commands d 755' \
+    'commands/org.gnu.bash d 755' \
+    'commands/org.gnu.bash/COPYING f 644' \
+    'commands/org.gnu.bash/bash f 755' \
+    'commands/org.gnu.bash/manifest.kdl f 644' \
+    'commands/org.gnu.bash/profile f 644' \
+    'commands/org.gnu.bash/termcap f 644' \
     'commands/org.solibre.init d 755' \
     'commands/org.solibre.init/init f 755' \
     'commands/org.solibre.init/manifest.kdl f 644' \
@@ -62,6 +69,17 @@ expected_listing() {
   [[ "${output}" == *"statically linked"* ]]
 }
 
+@test "bash names the loader, needs only libc.so and has no RPATH (R12)" {
+  extract
+
+  run readelf -lWd "${tree}/${bash}/bash"
+
+  [[ "${output}" == *"Requesting program interpreter: /system/current/libraries/org.libc.musl/1/ld-musl-x86_64.so.1"* ]]
+  [[ "$(grep -c '(NEEDED)' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"Shared library: [libc.so]"* ]]
+  [[ "${output}" != *"RPATH"* && "${output}" != *"RUNPATH"* ]]
+}
+
 @test "libc.so is an x86-64 shared object and the loader links to it (R12, R17)" {
   extract
 
@@ -70,18 +88,27 @@ expected_listing() {
   [[ "$(readlink "${tree}/${musl}/ld-musl-x86_64.so.1")" == libc.so ]]
 }
 
-@test "musl's licence file is a copy of the source's (R18)" {
+@test "each licence file is a copy of the source's (R18)" {
   extract
 
   cmp "${tree}/${musl}/COPYRIGHT" vendor/libraries/org.libc.musl/src/COPYRIGHT
+  cmp "${tree}/${bash}/COPYING" vendor/commands/org.gnu.bash/src/COPYING
 }
 
 @test "each manifest is identical to its source (R19)" {
   extract
 
   cmp "${tree}/${musl}/manifest.kdl" src/org.libc.musl/manifest.kdl
+  cmp "${tree}/${bash}/manifest.kdl" src/org.gnu.bash/manifest.kdl
   cmp "${tree}/commands/org.solibre.init/manifest.kdl" \
     src/org.solibre.init/manifest.kdl
+}
+
+@test "the profile and the termcap file are copies of the sources (R21)" {
+  extract
+
+  cmp "${tree}/${bash}/profile" src/org.gnu.bash/profile
+  cmp "${tree}/${bash}/termcap" src/org.gnu.bash/termcap
 }
 
 @test "the image is LZ4 compressed" {

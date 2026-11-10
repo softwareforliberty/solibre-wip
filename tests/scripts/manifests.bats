@@ -4,7 +4,7 @@ readonly PYTHON=/opt/solibre-python/bin/python
 
 # The bundles built here, each of which holds a manifest. A bundle joins this
 # list with the component that builds it.
-readonly BUNDLES=(org.solibre.init org.libc.musl)
+readonly BUNDLES=(org.solibre.init org.libc.musl org.gnu.bash)
 
 # Parses a manifest as KDL v2 and prints the number of nodes it holds.
 node_count() {

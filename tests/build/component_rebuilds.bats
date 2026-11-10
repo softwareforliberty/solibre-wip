@@ -8,13 +8,14 @@
 # with -W, and the files under src/ by touching them.
 
 forced=(
-  build/obj/settings/musl
+  build/obj/settings/musl build/obj/settings/bash
   build/obj/init-flags build/obj/initramfs.list build/obj/boot/cmdline
   build/obj/boot/os-release build/obj/boot/loader.conf
   build/obj/boot/ukify-args build/obj/boot/boot-tools build/obj/boot/esp.map
 )
 
 musl_pin=vendor/libraries/org.libc.musl/src/.get-version
+bash_pin=vendor/commands/org.gnu.bash/src/.get-version
 
 # Prints the components a build would remake, one per line, sorted, as one
 # line. Takes make's own arguments, such as -W.
@@ -43,14 +44,25 @@ probe() {
   [[ "$(remade)" == "" ]]
 }
 
-@test "musl's settings remake musl" {
-  [[ "$(probe src/org.libc.musl/build.mk)" == "musl " ]]
+@test "Bash's settings remake Bash alone" {
+  [[ "$(probe src/org.gnu.bash/build.mk)" == "bash " ]]
 }
 
-@test "musl's pinned version remakes musl" {
-  [[ "$(remade -W "${musl_pin}")" == "musl " ]]
+@test "Bash's pinned version remakes Bash alone" {
+  [[ "$(remade -W "${bash_pin}")" == "bash " ]]
 }
 
-@test "a manifest remakes no component" {
-  [[ "$(probe src/org.libc.musl/manifest.kdl)" == "" ]]
+@test "musl's settings remake musl and what follows from it" {
+  [[ "$(probe src/org.libc.musl/build.mk)" == "bash musl " ]]
+}
+
+@test "musl's pinned version remakes musl and what follows from it" {
+  [[ "$(remade -W "${musl_pin}")" == "bash musl " ]]
+}
+
+@test "a copied file remakes no component" {
+  for file in src/org.gnu.bash/profile src/org.gnu.bash/termcap \
+    src/org.libc.musl/manifest.kdl src/org.gnu.bash/manifest.kdl; do
+    [[ "$(probe "${file}")" == "" ]]
+  done
 }

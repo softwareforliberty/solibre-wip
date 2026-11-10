@@ -139,3 +139,10 @@ expand() {
 
   [[ "${output}" == "install -d -m 0755 /stage/org.a && install -m 0755 build/obj/bundles/org.a/f /stage/org.a/ && install -m 0644 build/obj/bundles/org.a/g.txt /stage/org.a/ && true" ]]
 }
+
+# Covers: console-shell R22
+@test "the shell's PATH joins its bundles' places with colons and nothing else" {
+  run expand '$(SHELL_PATH)'
+
+  [[ "${output}" == /system/current/commands/org.gnu.bash:/system/current/commands/net.landley.toybox ]]
+}

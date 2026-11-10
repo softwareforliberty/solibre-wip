@@ -30,6 +30,7 @@ setup_file() {
   chmod +x "${kernel}/usr/gen_init_cpio"
   touch "${kernel}/.config"
   stand_in_musl "${template}"
+  stand_in_bash "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
   export template
 }
@@ -49,6 +50,20 @@ done
 printf 'all:\n\tmkdir -p lib && printf libc >lib/libc.so\n' >Makefile
 printf 'install:\n\tmkdir -p %s/bin && touch %s/bin/musl-gcc\n' \
   "${prefix}" "${prefix}" >>Makefile
+CONFIGURE
+  chmod +x "${source}/configure"
+}
+
+# A stand-in for Bash's source, the same way: it builds the same bytes every
+# time.
+stand_in_bash() {
+  local source="$1/vendor/commands/org.gnu.bash/src"
+  mkdir -p "${source}"
+  touch "${source}/.get-version"
+  printf 'copying' >"${source}/COPYING"
+  cat >"${source}/configure" <<'CONFIGURE'
+#!/bin/sh
+printf 'all:\n\tprintf bash >bash\n' >Makefile
 CONFIGURE
   chmod +x "${source}/configure"
 }
@@ -190,4 +205,54 @@ no_steps() {
 
   [[ "${status}" -eq 0 ]]
   [[ -s build/obj/bundles/org.libc.musl/COPYRIGHT ]]
+}
+
+# Covers: console-shell R13, R15
+@test "a pinned version that changes remakes its component alone, to the same bytes" {
+  disk="$(sha256sum build/solibre.img)"
+  touch vendor/commands/org.gnu.bash/src/.get-version
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"rm -rf build/obj/bash"* && "${output}" != *"rm -rf build/obj/musl"* ]]
+  [[ "${output}" != *mkfs.erofs* ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+}
+
+# Covers: console-shell R14, R15
+@test "a rebuilt musl is followed by Bash, and by no image when the bytes are the same" {
+  disk="$(sha256sum build/solibre.img)"
+  touch vendor/libraries/org.libc.musl/src/.get-version
+
+  run build
+
+  [[ "${output}" == *"rm -rf build/obj/musl"* && "${output}" == *"rm -rf build/obj/bash"* ]]
+  [[ "${output}" != *mkfs.erofs* ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+}
+
+# Covers: console-shell R15
+@test "a copied file of Bash touched without a change in content rebuilds nothing" {
+  disk="$(sha256sum build/solibre.img)"
+  touch src/org.gnu.bash/profile src/org.gnu.bash/termcap src/org.gnu.bash/manifest.kdl
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  no_steps
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+}
+
+# Covers: console-shell R15
+@test "a copied file of Bash that changes in content rebuilds the image and no component" {
+  disk="$(sha256sum build/solibre.img)"
+  printf '# changed\n' >>src/org.gnu.bash/profile
+
+  run build
+
+  [[ "${output}" == *mkfs.erofs* ]]
+  run grep -cE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers)$' <<<"${output}"
+  [[ "${output}" -eq 0 ]]
+  [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
 }

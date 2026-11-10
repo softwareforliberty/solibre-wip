@@ -192,6 +192,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     LIBRARY_FMT := $(SOLIBRE_PATH_SYSTEM_CURRENT_LIBRARIES_BUNDLE_ABI_MAJOR_FMT)
     command_bundle = $(subst {bundle},$(1),$(COMMAND_FMT))
     library_bundle = $(subst {abi-major},$(2),$(subst {bundle},$(1),$(LIBRARY_FMT)))
+    space := $(subst ,, )
     edition_relative = $(patsubst $(SOLIBRE_PATH_SYSTEM_CURRENT)/%,%,$(1))
 
     # Each bundle built here has one list of <file>:<mode> words. The files it
@@ -496,9 +497,11 @@ file /init $(BUILD_INIT)/early-boot 0755 0 0
     MUSL_PREFIX     = $(CURDIR)/$(MUSL_WORK)/prefix
     MUSL_SYSLIBDIR  = $(call library_bundle,$(MUSL_BUNDLE),$(MUSL_ABI_MAJOR))
     MUSL_GCC        = $(MUSL_PREFIX)/bin/musl-gcc
-    MUSL_FILES     := libc.so:0755 COPYRIGHT:0644 manifest.kdl:0644
-    # What the stamp rule builds; the manifest is copied.
-    MUSL_OUTPUTS   := $(addprefix $(BUNDLES)/$(MUSL_BUNDLE)/,libc.so COPYRIGHT)
+    # The bundle's files: what the stamp rule builds, and the manifest, which
+    # is copied from src/.
+    MUSL_BUILT     := libc.so:0755 COPYRIGHT:0644
+    MUSL_FILES     := $(MUSL_BUILT) manifest.kdl:0644
+    MUSL_OUTPUTS   := $(call bundle_inputs,$(MUSL_BUNDLE),$(MUSL_BUILT))
 
     include src/$(MUSL_BUNDLE)/build.mk
 
@@ -538,6 +541,56 @@ $(subst $(CURDIR)/,,$(MUSL_CONFIGURE_ARGS))
 	cp $< $@.new
 	$(INSTALL_NEW)
 
+    # ── Bash ─────────────────────────────────────────────────────────────────
+    # Linked dynamically against the musl just built. The shell's PATH is its
+    # bundle and the toybox bundle, which the build gives Bash as its defaults.
+    BASH_SRC         := vendor/commands/org.gnu.bash/src
+    BASH_WORK        := $(OBJ)/bash
+    BASH_BUNDLE_PATH  = $(call command_bundle,$(BASH_BUNDLE))
+    SHELL_PATH       := $(subst $(space),:,$(foreach b,$(SHELL_PATH_BUNDLES),$(call command_bundle,$(b))))
+    # The bundle's files: what the stamp rule builds, and what is copied from
+    # src/ (the manifest has the rule above).
+    BASH_BUILT       := $(BASH_COMMAND):0755 COPYING:0644
+    BASH_COPIES      := $(BASH_PROFILE):0644 $(BASH_TERMCAP):0644
+    BASH_FILES       := $(BASH_BUILT) manifest.kdl:0644 $(BASH_COPIES)
+    BASH_OUTPUTS     := $(call bundle_inputs,$(BASH_BUNDLE),$(BASH_BUILT))
+    BASH_COPIED      := $(call bundle_inputs,$(BASH_BUNDLE),$(BASH_COPIES))
+
+    include src/$(BASH_BUNDLE)/build.mk
+
+    define SETTINGS_BASH
+$(BASH_CONFIGURE_ARGS) $(BASH_CONFIGURE_CACHE) $(BASH_CPPFLAGS) $(BASH_CFLAGS) $(BASH_LDFLAGS) $(subst $(CURDIR)/,,$(MUSL_GCC))
+    endef
+
+    $(SETTINGS)/bash: FORCE | $(SETTINGS)
+	$(file >$@.new,$(SETTINGS_BASH))
+	$(INSTALL_NEW)
+
+    # In a fresh tree every time, so Bash's build counter stays at 1 and
+    # BASH_VERSION is the same (R10).
+    $(call stamped,bash): $(BASH_SRC)/.get-version src/$(BASH_BUNDLE)/build.mk \
+        $(SETTINGS)/bash $(call stamped,musl) \
+        $(foreach f,$(BASH_OUTPUTS),$(call missing,$(f)))
+	rm -rf $(BASH_WORK)
+	mkdir -p $(BASH_WORK) $(BUNDLES)/$(BASH_BUNDLE) $(dir $@)
+	cd $(BASH_WORK) && $(CURDIR)/$(BASH_SRC)/configure $(BASH_CONFIGURE_ARGS) \
+		CC=$(MUSL_GCC) CFLAGS="$(BASH_CFLAGS)" LDFLAGS="$(BASH_LDFLAGS)" \
+		CPPFLAGS="$(BASH_CPPFLAGS)" $(BASH_CONFIGURE_CACHE) >/dev/null
+	+$(MAKE) -C $(BASH_WORK) >/dev/null
+	cp $(BASH_WORK)/bash $(BUNDLES)/$(BASH_BUNDLE)/$(BASH_COMMAND).new
+	cp $(BASH_SRC)/COPYING $(BUNDLES)/$(BASH_BUNDLE)/COPYING.new
+	$(call INSTALL_TO,$(BUNDLES)/$(BASH_BUNDLE)/$(BASH_COMMAND))
+	$(call INSTALL_TO,$(BUNDLES)/$(BASH_BUNDLE)/COPYING)
+	touch $@
+
+    $(BASH_OUTPUTS): $(call stamped,bash)
+	$(NO_COMMAND)
+
+    $(BASH_COPIED): $(BUNDLES)/$(BASH_BUNDLE)/%: src/$(BASH_BUNDLE)/%
+	mkdir -p $(dir $@)
+	cp $< $@.new
+	$(INSTALL_NEW)
+
     # ── Edition image ─────────────────────────────────────────────────────────
     # A fresh stage holds the edition's files; the timestamp and UUID are fixed,
     # so the same inputs give the same image (R14).
@@ -546,11 +599,13 @@ $(subst $(CURDIR)/,,$(MUSL_CONFIGURE_ARGS))
     INIT_DIR      := $(call edition_relative,$(call command_bundle,$(INIT_BUNDLE)))
     INIT_STAGE    := $(EDITION_STAGE)/$(INIT_DIR)
     MUSL_STAGE    := $(EDITION_STAGE)/$(call edition_relative,$(call library_bundle,$(MUSL_BUNDLE),$(MUSL_ABI_MAJOR)))
+    BASH_STAGE    := $(EDITION_STAGE)/$(call edition_relative,$(call command_bundle,$(BASH_BUNDLE)))
 
     # What the image is built from, on one line (checkmake loses a rule whose
     # prerequisites continue on another).
     EDITION_INPUTS = $(BUILD_INIT)/init $(INIT_SRC_DIR)/manifest.kdl $(PATHS_MK) \
-        $(call bundle_inputs,$(MUSL_BUNDLE),$(MUSL_FILES))
+        $(call bundle_inputs,$(MUSL_BUNDLE),$(MUSL_FILES)) \
+        $(call bundle_inputs,$(BASH_BUNDLE),$(BASH_FILES))
 
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
         -U 00000000-0000-0000-0000-000000000000
@@ -562,6 +617,7 @@ install -m 0755 $(BUILD_INIT)/init $(INIT_STAGE)/$(INIT_COMMAND)
 install -m 0644 $(INIT_SRC_DIR)/manifest.kdl $(INIT_STAGE)/
 $(call stage_bundle,$(MUSL_STAGE),$(MUSL_BUNDLE),$(MUSL_FILES))
 ln -s libc.so $(MUSL_STAGE)/ld-musl-$(ARCH).so.1
+$(call stage_bundle,$(BASH_STAGE),$(BASH_BUNDLE),$(BASH_FILES))
     endef
 
     $(EDITION_IMG): $(EDITION_INPUTS)
