@@ -101,3 +101,27 @@ compiles() {
 
   [[ "${status}" -eq 0 ]]
 }
+
+@test "the coverage report ignores counters beside the test folder" {
+  cp gcovr.cfg "${work}/"
+  mkdir -p "${work}/t" "${work}/build/obj/tests/mull"
+  printf 'not a counter file' >"${work}/build/obj/tests/mull/other.gcda"
+
+  run make -C "${work}" _c-tests TESTDIR="${work}/t"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"branches: "* ]]
+}
+
+@test "two runs report the same coverage" {
+  cp gcovr.cfg "${work}/"
+  mkdir -p "${work}/t"
+  make -C "${work}" _c-tests TESTDIR="${work}/t" >/dev/null
+  run make -C "${work}" _c-tests TESTDIR="${work}/t"
+  first="$(grep -E '^(lines|functions|branches):' <<<"${output}")"
+
+  run make -C "${work}" _c-tests TESTDIR="${work}/t"
+
+  [[ "${first}" == "$(grep -E '^(lines|functions|branches):' <<<"${output}")" ]]
+  [[ "$(compiles)" -eq 0 ]]
+}

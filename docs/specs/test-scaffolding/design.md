@@ -195,8 +195,10 @@ Alternatives considered, each an unattended decision:
     `<kind>/<name>` entry there that is no program's binary, `.objs`
     folder or `.cc` file; it exits non-zero when `TEST_OBJ` is outside
     `$(OBJ)`. `_c-tests` has it as an order-only prerequisite, builds
-    `ALL_TEST_PROGRAMS`, runs each, then `gcovr --object-directory
-    $(TEST_OBJ)`. The `.gcno` files stay beside their objects.
+    `ALL_TEST_PROGRAMS`, runs each, then `gcovr --root .
+    $(TEST_OBJ)`, which reads only that folder, as the audit's Clang
+    programs in `$(OBJ)/tests/mull` write counters that GCC's gcov can't
+    read. The `.gcno` files stay beside their objects.
   - Four functions of a program name, the only copies of these facts:
     `test_sources`, its `.c` list, built from `CORE_SRCS`, the fakes and
     steps wildcards, and a new `BLOCKDEV_TEST_SRCS` (`sys/files.c`);
@@ -252,11 +254,14 @@ Alternatives considered, each an unattended decision:
     source then runs in its own
     `dev_offline --read-only` container through `MULL_PROGRAM`, an
     inline script like the gate's `INIT_FLAGS`, which:
-    makes a `mktemp -d` folder to build and write in, and runs from `/os`, because `mull.yml`'s `gitProjectRoot: .` is relative to the working folder (from `/tmp/...` Mull finds no repository and no mutants); writes `/os/mull.yml`
+    makes a `mktemp -d` folder for the report and the program's scratch files, and runs from `/os`, because `mull.yml`'s `gitProjectRoot: .` is relative to the working folder (from `/tmp/...` Mull finds no repository and no mutants); writes `/os/mull.yml`
     plus an `includePaths` entry matching only that source to a config
     in it, named in `MULL_CONFIG`; runs `make -C /os -s
-    _c-test-programs` with `OBJ`, `TESTDIR` under that folder,
-    `TEST_PROGRAMS` the program and `TEST_CC` from `MULL_CC`
+    _c-test-programs` with `TESTDIR` that folder, `TEST_OBJ`
+    `/os/build/obj/tests/mull` (the volume, mounted by `--obj-volume`),
+    `TEST_PROGRAMS` the program, `TEST_CC_KEY` the sha256 of the config
+    and `git diff <gitDiffRef>` of the source plus any untracked copy of
+    it, and `TEST_CC` from `MULL_CC`
     (`clang-18 -fpass-plugin=/usr/lib/mull-ir-frontend-18 -g
     -grecord-command-line`); runs `mull-runner --workers 1 --timeout
     "${MULL_TIMEOUT_MS}" --include-not-covered --mutation-score-threshold
@@ -637,3 +642,4 @@ folder; programs, and each program's mutants, run one at a time.
 | 2026-11-09 | Audit, Score script, Coverage summary (new), Audit test (new), Earlier designs | The audit's `main` guard returns so `audit.bats` can call its functions with a fake `docker`; the coverage summary moves to `scripts/coverage_summary.py`; `mull_score.py` takes `score` or `check-list`, and `MULL_PROGRAM` names its arguments and escapes the source itself. The earlier designs' text now matches the Makefile and the row prescribed here. | rebuild-1: spec-reviewer 1, 2, 3 and 4, architecture-reviewer 1 to 4, idioms-reviewer 2, cleanliness-reviewer 1 to 3. |
 | 2026-11-09 | Audit test, Traceability, Mutant-killing cases | `audit.bats` runs its wrapper from a script file so `shell coverage` passes under kcov (`bash -c` failed on `BASH_SOURCE` with `set -u`); it also checks the containers' network and read-only mount, the arguments, and the `test_subject` mapping; the Score test text says `check-list`; the sort's equal-names case goes and `listing.c:20:45` is listed on ground (d), the names being unique. | rebuild-2: spec-reviewer 1 to 4, test-reviewer 1 to 3. |
 | 2026-11-10 | Test-program build | The programs build into a persistent `TEST_OBJ` with a flags file per program; `_prune-tests` zeroes coverage counters; `_step-imports` checks the build's own objects. | User request: cache the test builds (spec R30, R31). |
+| 2026-11-10 | Audit, Test-program build | `dev_offline` takes `--obj-volume`; `MULL_PROGRAM` builds into `build/obj/tests/mull` with a `TEST_CC_KEY` of the config and the source's diff, and keeps the report and scratch files in a temporary folder (spec R20, R32). | User request: cache the Mull builds between audits. |

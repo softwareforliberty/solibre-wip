@@ -285,11 +285,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     # Each test program takes the directory it may write under. Then gcovr
     # fails the run when branch coverage is under the floor in gcovr.cfg. The
-    # counters start from zero, so the figures are those of this run alone.
+    # counters start from zero, so the figures are those of this run alone, and
+    # gcovr reads only this folder: the audit's Clang programs, which sit beside
+    # it, write counters GCC's gcov can't read.
     .PHONY: _c-tests
     _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests
 	for t in $^; do $$t $(TESTDIR) || exit 1; done
-	gcovr --object-directory $(TEST_OBJ) --root .
+	gcovr --root . $(TEST_OBJ)
 
     .PHONY: _print-test-programs
     _print-test-programs:

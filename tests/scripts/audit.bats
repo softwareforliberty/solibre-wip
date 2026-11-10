@@ -1,4 +1,4 @@
-# Covers: test-scaffolding R14, R15, R16, R17, R18, R20, R28
+# Covers: test-scaffolding R14, R15, R16, R17, R18, R20, R28, R32
 #
 # The audit's functions run against a fake `docker` and a fake `git`. The
 # fake docker logs each command line, and answers from the variables a case
@@ -33,6 +33,7 @@ echo "tests/scripts/a.bats"
 GIT
   chmod +x "${work}/bin/docker" "${work}/bin/git"
   export DOCKER_LOG="${work}/docker.log"
+  export CALLS="${work}/calls"
   : >"${DOCKER_LOG}"
   results="${work}/results"
   : >"${results}"
@@ -185,4 +186,66 @@ docker_commands() {
   run make -s _print-test-programs OBJ="${work}/obj" \
     TEST_PROGRAMS=core/test_nothing_here
   [[ "${output}" == "core/test_nothing_here -" ]]
+}
+
+@test "only each program's container gets the build volume" {
+  export LISTING=$'core/test_a src/a.c'
+  audit_function c_mutation_tests
+  run bash -c "$(declare -f docker_commands); docker_commands | grep -E ' sh core/test_a '"
+  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj "* ]]
+  run bash -c "$(declare -f docker_commands); docker_commands | grep -E '_print-test-programs|check-list'"
+  [[ "${output}" != *"myfoss-os-build-obj"* ]]
+}
+
+@test "the volume's mount point is made in the checkout before a program runs" {
+  export LISTING=$'core/test_a src/a.c'
+  audit_function c_mutation_tests
+  [[ -d "${work}/repo/build/obj" ]]
+}
+
+# Runs the script that builds and mutates one program, with fakes for make,
+# git, mull-runner and the Python that scores, which log their arguments to
+# $CALLS. The fake git answers `diff` with $DIFF.
+mull_program() {
+  mkdir -p "${work}/venv"
+  printf 'gitDiffRef: master\n' >"${work}/repo/mull.yml"
+  for tool in make mull-runner git; do
+    # shellcheck disable=SC2016 # The fake's shell expands these.
+    printf '#!/bin/sh\necho "%s $*" >>"${CALLS}"\n[ "$1" != diff ] || echo "${DIFF:-}"\n' \
+      "${tool}" >"${work}/bin/${tool}"
+    chmod +x "${work}/bin/${tool}"
+  done
+  # shellcheck disable=SC2016 # The fake's shell expands $CALLS.
+  printf '#!/bin/sh\necho "score $*" >>"${CALLS}"\n' >"${work}/venv/python"
+  chmod +x "${work}/venv/python"
+  # shellcheck disable=SC1090
+  (
+    cd "${work}/repo" && source "${audit}" \
+      && env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
+        sh -c "${MULL_PROGRAM}" sh "$1" src/a.c clang-18 10000 80 list.txt
+  )
+}
+
+@test "a program builds into the shared Mull folder and keeps its report apart" {
+  run mull_program core/test_a
+  [[ "${status}" -eq 0 ]]
+  make_call="$(grep '^make ' "${CALLS}")"
+  [[ "${make_call}" == *"TEST_OBJ=/os/build/obj/tests/mull "* ]]
+  [[ "${make_call}" == *"TEST_PROGRAMS=core/test_a "* ]]
+  [[ "${make_call}" != *" OBJ="* ]]
+  runner="$(grep '^mull-runner ' "${CALLS}")"
+  [[ "${runner}" == *" /os/build/obj/tests/mull/core/test_a "* ]]
+  [[ "${runner}" != *"--report-dir /os/"* ]]
+}
+
+@test "the Mull key is the same for the same diff and changes with it" {
+  DIFF=one mull_program core/test_a
+  DIFF=one mull_program core/test_a
+  DIFF=two mull_program core/test_a
+  mapfile -t keys < <(grep '^make ' "${CALLS}" \
+    | sed 's/.*TEST_CC_KEY=\([0-9a-f]*\).*/\1/')
+  [[ "${#keys[@]}" -eq 3 ]]
+  [[ "${keys[0]}" =~ ^[0-9a-f]{64}$ ]]
+  [[ "${keys[0]}" == "${keys[1]}" ]]
+  [[ "${keys[0]}" != "${keys[2]}" ]]
 }

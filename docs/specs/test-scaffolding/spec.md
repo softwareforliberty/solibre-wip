@@ -207,8 +207,11 @@ empty, so the lines printed show that the earlier steps ran.
   each counted surviving mutant as `<source>:<line>:<column>: <mutator>`,
   `<source>` relative to the repository and `<mutator>` Mull's mutator
   id, such as `src/org.solibre.init/core/path.c:18:8: cxx_lt_to_le`.
-- **R20:** Mull's builds and outputs go to a temporary folder in the
-  container; the check leaves no file in the repository.
+- **R20:** Mull's report and each program's scratch files go to a temporary
+  folder in the container, fresh for each run; the check leaves no file in
+  the repository. The programs' objects are not temporary: they build into
+  `build/obj/tests/mull` in the `myfoss-os-build-obj` volume, so later runs
+  reuse them (R32).
 - **R27:** After this task `c mutation tests` passes: the rebuild adds
   cases to the C test programs (and to the fakes, where a case needs a
   result they can't script yet) until each R17 program scores at least
@@ -271,8 +274,21 @@ empty, so the lines printed show that the earlier steps ran.
   `TEST_OBJ` outside `build/obj`. The coverage figures of a run then
   count that run alone: two gate runs on an unchanged tree print the same
   gcovr totals, and the branch floor (80%) applies to the run's own
-  counters. The scratch directory the programs write under (`TESTDIR`) is
+  counters, and gcovr reads only `TEST_OBJ`, never the audit's Mull folder
+  beside it. The scratch directory the programs write under (`TESTDIR`) is
   still a fresh one each run.
+
+- **R32:** Mull's objects are reused between audits only while they would
+  compile to the same thing. The Mull plugin reads the config and the diff
+  of the program's source when it compiles, so the audit passes `TEST_CC_KEY`,
+  a hash of the program's Mull config, `git diff <gitDiffRef>` of its source
+  and any untracked copy of it, and an object is rebuilt whenever the key,
+  `TEST_CC`, the flags, its source or a header it depends on (R30)
+  changes. Two audits on an unchanged tree reuse every object, and print the
+  same result lines (R29). The gate's and the audit's folders are separate,
+  as one is built by GCC and the other by Clang. Acceptance:
+  `tests/scripts/audit.bats` shows the key and the folders; two consecutive
+  audits compile no object the second time.
 
 ### Tools in the build image
 
@@ -479,3 +495,4 @@ None.
 | 2026-11-09 | R28 | An equivalent mutant is defined against every input the code under test can receive, judged on the built init. | spec-6: spec-reviewer 3. |
 | 2026-11-09 | Assumptions | The ground (d) list names `listing.c:20:45`, already excluded. | rebuild-3: spec-reviewer 2. |
 | 2026-11-10 | Scope, R30, R31 | The test programs build per object into a persistent `TEST_OBJ`; `_prune-tests` zeroes coverage counters and drops stale programs. | User request: cache the test builds so unmodified code never recompiles. |
+| 2026-11-10 | R20, R32 | Mull's programs build into a persistent folder keyed on the Mull config and the source's diff; only the report and scratch files are temporary. | User request: cache the Mull builds between audits. |

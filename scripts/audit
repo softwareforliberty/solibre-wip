@@ -54,13 +54,18 @@ print(f"Mutation score: {score:.1f}%")
 sys.exit(score < int(sys.argv[1]))
 '
 
-# Runs inside the build image, which mounts the repository read-only, with a
-# program, the source it tests, the compiler, Mull's timeout, the minimum
-# score and the equivalent-mutant list, in that order: builds the program
-# with the Mull plugin in a temporary folder, has Mull mutate that source
-# only, and scores the report. Mull runs in /os, as its mull.yml's
-# gitProjectRoot is relative; it writes only to the temporary folder. Make's
-# and Mull's output go to stderr, so stdout holds only the result lines.
+# Runs inside the build image, which mounts the repository read-only and the
+# volume of intermediate build files, with a program, the source it tests, the
+# compiler, Mull's timeout, the minimum score and the equivalent-mutant list,
+# in that order: builds the program with the Mull plugin into the volume,
+# where the objects stay for the next audit, has Mull mutate that source only,
+# and scores the report. The plugin reads the config and the source's diff
+# when it compiles, so the objects are keyed on both (TEST_CC_KEY) and
+# rebuilt when either changes. Mull runs in /os, as its mull.yml's
+# gitProjectRoot is relative; its report and the program's scratch files go to
+# a temporary folder, so each run's results are fresh, and nothing is written
+# to the repository. Make's and Mull's output go to stderr, so stdout holds
+# only the result lines.
 # shellcheck disable=SC2016 # The container's shell expands these.
 readonly MULL_PROGRAM='set -eu
   program="$1" source="$2" cc="$3" timeout="$4" minimum="$5" list="$6"
@@ -69,12 +74,17 @@ readonly MULL_PROGRAM='set -eu
   { cat mull.yml; printf "includePaths:\n  - %s\n" "${pattern}"; } \
     >"${work}/mull.yml"
   export MULL_CONFIG="${work}/mull.yml"
-  make -C /os -s _c-test-programs OBJ="${work}/obj" TESTDIR="${work}" \
-    TEST_PROGRAMS="${program}" TEST_CC="${cc}" >&2
+  ref="$(sed -n "s/^gitDiffRef: *//p" mull.yml)"
+  key="$({ cat "${work}/mull.yml"; git diff "${ref}" -- "${source}"; \
+    git ls-files --others --exclude-standard -- "${source}"; } \
+    | sha256sum | cut -d" " -f1)"
+  obj="/os/build/obj/tests/mull"
+  make -C /os -s _c-test-programs TESTDIR="${work}" TEST_OBJ="${obj}" \
+    TEST_PROGRAMS="${program}" TEST_CC="${cc}" TEST_CC_KEY="${key}" >&2
   mull-runner --workers 1 --timeout "${timeout}" --include-not-covered \
     --mutation-score-threshold 0 --reporters Elements \
     --report-dir "${work}" --report-name report \
-    "${work}/programs/${program}" "${work}" >&2
+    "${obj}/${program}" "${work}" >&2
   "${VENV}/python" /os/scripts/mull_score.py score "${work}/report.json" \
     "${program}" "${list}" "${minimum}" "${source}"'
 
@@ -112,16 +122,22 @@ dev() {
   docker run --rm -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
 }
 
-# Runs a command in the build image, offline, with the repository at /os,
-# mounted read-only when the first argument is --read-only.
+# Runs a command in the build image, offline, with the repository at /os.
+# Leading flags: --read-only mounts the repository read-only, and --obj-volume
+# adds the volume of intermediate build files at /os/build/obj, the only place
+# such a container may write in the repository's tree.
 dev_offline() {
-  local mount=""
-  if [[ "${1:-}" == --read-only ]]; then
-    mount=":ro"
+  local mount="" volume=()
+  while [[ "${1:-}" == --* ]]; do
+    case "$1" in
+      --read-only) mount=":ro" ;;
+      --obj-volume) volume=(-v "${OBJ_VOLUME}:/os/build/obj") ;;
+      *) return 2 ;;
+    esac
     shift
-  fi
+  done
   docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
-    -v "${PWD}:/os${mount}" -w /os "${IMAGE}" "$@"
+    -v "${PWD}:/os${mount}" ${volume[@]+"${volume[@]}"} -w /os "${IMAGE}" "$@"
 }
 
 # Runs the build-output tests in the container, with the volume holding the
@@ -247,9 +263,12 @@ c_mutation_tests() {
   kept="$(dev_offline --read-only "${VENV}/python" \
     /os/scripts/mull_score.py check-list "${EQUIVALENT_MUTANTS}" \
     "${sources[@]}")" || return 1
+  # A read-only checkout can't get the volume's mount point made, so make it.
+  mkdir -p -- build/obj || return 1
   for index in "${!programs[@]}"; do
     printf 'mutating %s\n' "${programs[index]}" >&2
-    dev_offline --read-only env VENV="${VENV}" sh -c "${MULL_PROGRAM}" sh \
+    dev_offline --read-only --obj-volume env VENV="${VENV}" \
+      sh -c "${MULL_PROGRAM}" sh \
       "${programs[index]}" "${sources[index]}" "${MULL_CC}" \
       "${MULL_TIMEOUT_MS}" "${MUTATION_MIN}" "${EQUIVALENT_MUTANTS}" \
       >>"${RESULTS}" || status=1
