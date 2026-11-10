@@ -19,7 +19,6 @@
 #define FILE_BYTES (PATH_BYTES + 40)
 #define LONG_NAME_BYTES 200
 #define TINY_BYTES 8
-#define NAMES_MAX 64 // as in blockdev.c; the limit case fails if they differ
 #define NAME_BYTES 8
 
 static char root[256];
@@ -221,8 +220,8 @@ static void scans_a_folder_of_exactly_the_most_names(void)
 
 	make_folder("most", dir, sizeof(dir));
 	make_device(dir, "vda1", "DEVNAME=vda1\nPARTNAME=main\n");
-	/* With ".", ".." and vda1, these make NAMES_MAX entries. */
-	for (int i = 0; i < NAMES_MAX - 3; i++) {
+	/* With ".", ".." and vda1, these make BLOCKDEV_NAMES_MAX entries. */
+	for (int i = 0; i < BLOCKDEV_NAMES_MAX - 3; i++) {
 		snprintf(name, sizeof(name), "f%02d", i);
 		scratch_path_under(dir, file, sizeof(file), name);
 		scratch_write_file(file, "x\n");

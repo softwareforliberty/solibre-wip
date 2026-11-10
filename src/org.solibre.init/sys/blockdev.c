@@ -10,7 +10,6 @@
 
 #define CLASS_BLOCK_NAME "class/block" // under the kernel mount
 #define UEVENT_NAME "uevent"
-#define NAMES_MAX 64 // block devices and their partitions on one machine
 #define POOL_BYTES 1024
 #define PATH_BYTES 192
 #define UEVENT_BYTES 1024
@@ -46,12 +45,13 @@ int blockdev_scan_dir(const char *dir, struct part *v, size_t cap, size_t *n,
 		      char *failed, size_t size)
 {
 	char pool[POOL_BYTES];
-	const char *names[NAMES_MAX];
+	const char *names[BLOCKDEV_NAMES_MAX];
 	size_t count;
 	int err;
 
 	*n = 0;
-	err = files_names(dir, pool, sizeof(pool), names, NAMES_MAX, &count);
+	err = files_names(dir, pool, sizeof(pool), names, BLOCKDEV_NAMES_MAX,
+			  &count);
 	if (err)
 		return fail_at(dir, failed, size, err);
 	for (size_t i = 0; i < count; i++) {

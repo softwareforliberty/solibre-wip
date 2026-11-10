@@ -159,3 +159,4 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-10 | Interfaces | `blockdev.h` exports `BLOCKDEV_NAMES_MAX`, the entries a scan can hold, so the limit test uses it instead of a copy. | User request: deferred review finding cleanliness-reviewer 8. |

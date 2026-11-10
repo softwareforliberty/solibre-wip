@@ -10,6 +10,12 @@
 #include "../core/partitions.h"
 
 /**
+ * BLOCKDEV_NAMES_MAX - How many entries of the block devices folder a scan
+ * can hold, "." and ".." included. A folder with more fails with -E2BIG.
+ */
+#define BLOCKDEV_NAMES_MAX 64
+
+/**
  * blockdev_scan() - Read every block device's uevent file.
  * @v: Receives the devices that have a partition name.
  * @cap: How many devices @v holds.
