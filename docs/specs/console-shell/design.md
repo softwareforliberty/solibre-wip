@@ -570,8 +570,10 @@ The builder edits them in the commits that implement each part:
     (trees given out of path order printing in path order), and
     `test_imports.py`, the import rule.
   - Bats: `fetch_release.bats` with a fake `curl` and local archives, keys
-    and signatures (each output line, R3, R4's untouched `src/`, the
-    interrupted extraction, R6), which also covers the helper's use of
+    and signatures (each output line, R3, an unreadable record fetching
+    again, R4's untouched `src/`, the interrupted extraction, R6, and the
+    refusals of an empty fingerprint and of a key file with a second
+    key, each with R4's `bad signature` line and `src/` untouched), which also covers the helper's use of
     `vendortree` (the record written, then the stamp); `qemu_boot.bats` for
     `--serial-pipe`; `smoke_test.bats` with a fake QEMU that answers each
     chunk read from `<base>.in` from a script, for each step passing,
@@ -606,7 +608,10 @@ The builder edits them in the commits that implement each part:
 - **By hand in the spike:** R10's `BASH_VERSION`, `make run` in both
   consoles (R36), `halt` and `reboot` under `-no-reboot`, and Ctrl-C
   quitting QEMU on the serial terminal (R40).
-- **To prove in the spike:**
+- **To prove in the spike** (all settled, with the results in the spec's
+  Assumptions and the spike report; two corrections are in the change log:
+  `make -n` can't name the rebuilt work folders for R14 unless every FORCE
+  file is given with `-o`, and the console descriptors need R41):
   - the pins: musl's and toybox's latest releases, both key fingerprints,
     and whether toybox publishes a checksum or signature;
   - musl: out-of-tree configure, an install that writes only under
