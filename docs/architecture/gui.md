@@ -1,0 +1,254 @@
+# Architecture: the Solibre GUI
+
+The agreed design for Solibre's graphical system: the display server, the
+widget toolkit and the desktop. Every GUI task builds from this document.
+A task that finds part of it can't work raises that as an open question
+for the user, and changes this document first.
+
+## Goals
+
+- **Built in house:** the display server, the widget toolkit and the
+  desktop environment are ours. Third-party libraries are used only
+  outside our core competencies, such as glyph rasterizing, text shaping,
+  input devices and SVG. They're vendored pristine, never modified.
+- **Themeable:** the whole system's look comes from one theme, and
+  changing it repaints every app at once.
+- **GUI first:** the interface stays responsive when an app is busy, hung
+  or crashed, as on Apple's systems. A button still reacts when pressed,
+  a field still takes typing, a list still scrolls, and a dead app's
+  window stays on screen until it's closed.
+
+## Layers
+
+From the hardware up:
+
+| Layer | Process | Job |
+| --- | --- | --- |
+| Linux | kernel | DRM/KMS for display output, evdev for input |
+| Display core | `org.solibre.display`, one process | Owns the screen and input; composites; draws the cursor and window decorations; routes input between windows; runs window-level animations; broadcasts the theme; watches the workers |
+| Scene workers | `org.solibre.display`, one sandboxed process per app connection | Holds one app's scene; does its layout, text, theme resolving and server-side behaviours; draws its windows into shared buffers |
+| Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps widgets and turns them into scene descriptions and protocol messages |
+| Apps | one process each | App logic: what a click does, what text means |
+| Desktop | `org.solibre.desktop`, privileged clients | Panel, launcher and notifications, as ordinary clients with extra rights |
+
+The display core and the scene workers together are the display server.
+The server draws every pixel of the UI; apps describe it.
+
+## Scene and theme model
+
+- **Retained scene tree:** an app, through the toolkit, sends each
+  window's composition as a tree of nodes: boxes, shapes, fills, borders,
+  text, images and raw surfaces. It also sends regions that report
+  interactions, such as clicks within a boundary. The worker keeps the
+  tree and draws it whenever needed, without asking the app.
+- **Atomic commits:** an app batches changes to its tree and commits them
+  as one transaction, so the server never draws half an update.
+- **Theme tokens:** node properties name theme tokens or roles, such as
+  `fill: accent` or `border: control.border`, not concrete values. The
+  worker resolves them against the current theme. An app may give a
+  concrete value for one property when it needs to, as an explicit
+  opt-out.
+- **Themes are KDL files:** named tokens for colours, radii, spacing,
+  fonts and motion durations, with light and dark variants, and a map
+  from roles to tokens.
+- **A theme change** is broadcast by the core to every worker, which
+  resolves, lays out and repaints its app again. Hung apps change too,
+  because the app takes no part.
+- **Layout runs in the worker:** apps declare structure and constraints
+  in a flexbox-like model, and the worker computes positions and sizes.
+  So a theme, font or scale change lays out every app again, hung ones
+  included.
+- **Logical units:** apps and themes work in logical units. The server
+  renders at each display's scale, fractional scales included, crisply,
+  since it draws everything itself.
+- **Raw surfaces:** a node can hold a buffer the app draws itself, for
+  games, video, web views and custom canvases. It's composited like any
+  other node. There's no Wayland or X11 compatibility.
+- **Accessibility is designed in:** nodes carry roles and labels from the
+  first milestone, which theming needs anyway, and focus moves by
+  keyboard. The screen-reader API comes in a later phase, from the same
+  tree.
+
+## Server-side behaviours and bindings
+
+The worker runs these for its app with no round trip to the app:
+
+- **Visual states:** hover, pressed, focus and disabled.
+- **Scrolling:** of content the worker holds, with momentum. The app fills
+  in more content on demand, such as the rows of a long list.
+- **Animations:** transitions and timed animations the app declares.
+- **Text editing:** caret, selection, typing and input methods in text
+  fields. Edits apply at once, and the app is told the new text. The app
+  can amend or reject an edit afterwards, such as a number field that
+  refuses letters.
+
+Actions still need the app. What a click does, such as saving a file, is
+the app's job, so a hung app's button lights up but does nothing.
+
+- **Bindings:** a small, bounded declarative binding language runs in the
+  worker for state that follows other state, such as a label showing a
+  slider's value as a percentage. It's limited so it never becomes a
+  general programming language.
+- **Full control:** editors that need it, such as code editors, use a raw
+  surface or an app-controlled text model.
+- **Not responding:** when an app doesn't answer within a timeout, the
+  server marks its window as not responding, and the window can still be
+  closed. The timeout is an open item.
+
+## Isolation, uids and crash survival
+
+- **One worker per app connection.** When an app connects, the core starts
+  a scene worker for it and hands it the app's socket. Apps never hold a
+  connection to the core. A worker has the same blast radius as its app:
+  a malformed message, a hostile font or a huge SVG can only crash that
+  app's worker. The core keeps the window's last frame, marks it, and can
+  start a new worker.
+- **Separate system user ids:** the display core, the scene workers and
+  apps each run as their own system uid and gid, with no extra groups.
+  While everything runs as uid 0, an app could `ptrace` the core or read
+  any worker's memory, which would defeat the isolation. So these ids
+  come before the GUI. They're a slice of the accounts work: there's no
+  login and no home folder.
+- **Init starts services as a given identity:** init can start a service
+  as a given uid and gid, with no supplementary groups. Init itself stays
+  uid 0.
+- **Sandboxed workers:** a worker drops to a fixed seccomp syscall
+  allow-list once it's set up. It holds no files beyond what it was given,
+  no other app's data and no input from other windows. A sandbox helper in
+  `src/` does the dropping, for use by any of our processes.
+- **The core trusts no worker:** it validates every size, count and
+  buffer a worker sends, since a compromised worker is untrusted.
+- **A stuck worker is caught:** the core's watchdog notices a worker that
+  misses its frame deadlines, and can kill it. It can't freeze the screen.
+- **Bounded core:** the core's allocations are bounded, so a flood of
+  requests can't kill it. A worker that runs out of memory only takes its
+  app's UI with it.
+- **Core crash survival (M2, designed in from M1):**
+  - workers outlive the core, and init, as PID 1, adopts and reaps them;
+  - each worker publishes a reconnect socket in the server's runtime
+    folder, `/virtual/runtime/machine/org.solibre.display/`;
+  - the core keeps a small state record in that folder: window stacking,
+    focus and positions;
+  - a restarted core takes the display again (DRM master), re-adopts the
+    workers, restores the stacking and focus, and asks every worker for a
+    fresh frame;
+  - each window comes back in place, with its app still running.
+
+M1 already does the socket handoff and has the runtime folder, so M2 needs
+no protocol change.
+
+## Protocol
+
+- **Defined by a schema:** our own interface description, in KDL, from
+  which a generator emits the C++ encoders and decoders. Every parser of
+  untrusted data comes from the one generator, so it can be reviewed and
+  fuzzed in one place.
+- **Versioned interfaces:** each interface has an explicit version, and
+  the two sides agree on versions when they connect.
+- **Transport:** a Unix socket for messages. Bulk data, such as images,
+  raw surfaces and long text, goes in `memfd` shared memory, whose file
+  descriptors are passed with `SCM_RIGHTS`.
+- **Clipboard and drag and drop** are brokered by the core, since they
+  cross apps. The text clipboard is in M1. Drag and drop comes later, with
+  its protocol designed now.
+
+## Input and output
+
+- **Output:** the core drives the screen through DRM/KMS.
+- **Input:** libinput and xkbcommon, third-party and unmodified.
+  - libinput expects `libudev`, so we write our own `libudev`-compatible
+    library in `src/`, backed by `/virtual/kernel` and `/virtual/devices`.
+    It works out udev's `ID_INPUT_*` properties from each device's
+    capabilities and gives hotplug events.
+  - libinput's quirks data and xkbcommon's keymap data are pointed into
+    bundles through their build options only.
+- **Input routing:** the core works out which window is under the pointer
+  and which has keyboard focus, and hands each event to that window's
+  worker. Only the focused window's worker gets key events.
+- **Startup:** init starts and supervises the display core as its own uid,
+  restarting it as it does the shells. The core owns the screen. The
+  serial shell stays. If the core can't start or keeps crashing, init
+  falls back to the `tty1` text shell. There's no virtual terminal
+  switching yet.
+- **Windows:** floating, moved and resized like macOS. The server draws
+  the decorations, so they're always themed and a hung app can always be
+  closed. Snapping and tiling come later.
+- **App lifecycle:** apps are bundles under `/applications` with a
+  `manifest.kdl` that gives their id, name, icon and entry point. The
+  desktop's launcher starts them, and the core starts each one's worker
+  when it connects.
+
+## Text and fonts
+
+- **Third-party:** FreeType rasterizes glyphs and HarfBuzz shapes text.
+  Layout, line breaking, bidi and rendering are ours, using light
+  libraries for line breaking and bidi rather than ICU.
+- **Fonts:** Inter (OFL) for the UI, Noto Sans for other scripts, Noto
+  Color Emoji, and JetBrains Mono (OFL) for monospace. Each is a font
+  bundle.
+
+## Rendering
+
+- **A CPU renderer first,** behind a renderer interface, so it works in
+  QEMU on Apple Silicon, which emulates x86 and gives the guest no 3D. A
+  Vulkan backend, through Mesa, comes later for real hardware.
+- **Damage tracking from the start:** only regions that changed are
+  redrawn. QEMU runs at a modest resolution for now.
+- **Worker output** stays behind the renderer interface: pixels now, and
+  later validated draw lists for one GPU process, since a GPU context per
+  worker would be too heavy.
+
+## Language and code
+
+- **C++23** for the server, the toolkit and the desktop, built with
+  `-fno-exceptions`. Errors are `std::expected` values.
+- **Safety rests on engineering:**
+  - a libFuzzer harness for every generated decoder, run time-boxed in the
+    audit;
+  - tests also run under AddressSanitizer and UndefinedBehaviorSanitizer;
+  - a clear line between untrusted client data and the server's own
+    state.
+- **For the specs to settle:** the C++ runtime on musl (libstdc++ or
+  libc++), RTTI, and how the third-party libraries are built from source
+  with our toolchain, as musl, Bash and toybox are.
+
+## Testing and quality bars
+
+- **The CPU renderer** is tested offline against reference images.
+- **The smoke test** boots QEMU, sends mouse and key events through QMP,
+  and compares screendumps with references, within a tolerance.
+- **Kept bars:** Mull's 80% and the 80% branch coverage floor, for C++ as
+  for C.
+- **Frame time:** measured in QEMU at a fixed resolution, against a budget
+  each rendering task sets.
+- **Every task ends** with `make run` showing its visible progress.
+
+## Milestones
+
+- **M1, proving the model:**
+  - the core on DRM/KMS with the CPU renderer and a cursor;
+  - per-app workers, with the socket handoff and the runtime folder;
+  - one demo app, `org.solibre.demo`, with a themed button, label and text
+    field, laid out by its worker;
+  - a live theme switch;
+  - basic typing and the text clipboard;
+  - the app frozen or killed while its window stays on screen and the
+    button still reacts, and the server marking it as not responding.
+- **M2:** core crash survival, input methods and bindings.
+
+## Task sequence
+
+Each is one vibe, merged before the next starts.
+
+| # | Task | Size | Delivers | Spike first |
+| --- | --- | --- | --- | --- |
+| 1 | `process-identities` | medium | System uids for the display core, workers and apps; init starting a service as a given uid and gid; the seccomp sandbox helper | — |
+| 2 | `gui-toolchain` | large | The C++23 toolchain on musl; vendored FreeType, HarfBuzz, libevdev, mtdev, libinput and xkbcommon; our `libudev`; the fonts. A command in the booted OS lists input devices and shapes text | libstdc++ on musl; our `libudev` satisfying libinput |
+| 3 | `display-core` | large | DRM/KMS, the CPU renderer with damage tracking, the cursor, libinput input, a built-in themed scene; renderer reference tests; QEMU screendumps and QMP input in the smoke test | DRM dumb buffers on QEMU's virtio-gpu; screendump and input injection |
+| 4 | `scene-workers` | large | The schema and generator, the socket handoff, sandboxed per-app workers, the scene tree, the watchdog, decorations | The socket handoff; seccomp under our uids |
+| 5 | `toolkit-demo` | large | Layout, text, server-side states, scrolling, animation, basic editing, the clipboard, the toolkit, the demo app and the freeze test. Completes M1 | — |
+
+## Open items
+
+- Multiple monitors.
+- The timeout after which an app counts as not responding.
