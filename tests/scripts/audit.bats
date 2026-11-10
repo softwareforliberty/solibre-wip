@@ -302,3 +302,61 @@ mull_program() {
   [[ "${keys[0]}" != "${keys[2]}" ]]
   [[ "${keys[1]}" != "${keys[2]}" ]]
 }
+
+# Makes two vendor packages in the scratch repository.
+vendor_packages() {
+  mkdir -p "${work}/repo/vendor/kernel/org.a" "${work}/repo/vendor/libs/org.b"
+  touch "${work}/repo/vendor/kernel/org.a/get.sh" \
+    "${work}/repo/vendor/libs/org.b/get.sh"
+}
+
+# Covers: console-shell R8
+@test "vendor_volumes prints a read-only mount for each get.sh" {
+  vendor_packages
+  audit_function vendor_volumes
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == $'-v\nmyfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro\n-v\nmyfoss-os-vendor-libs-org.b:/os/vendor/libs/org.b/src:ro' ]]
+}
+
+# Covers: console-shell R8
+@test "the build-output tests get the vendor volumes" {
+  vendor_packages
+  audit_function build_outputs
+  [[ "${status}" -eq 0 ]]
+  run grep 'bats tests/build' "${DOCKER_LOG}"
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b:/os/vendor/libs/org.b/src:ro"* ]]
+  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
+}
+
+# Covers: console-shell R7
+@test "the pristine check runs vendortree over every source with no network" {
+  vendor_packages
+  audit_function vendor_pristine
+  [[ "${status}" -eq 0 ]]
+  run grep vendortree "${DOCKER_LOG}"
+  [[ "${output}" == *"--network none"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b:/os/vendor/libs/org.b/src:ro"* ]]
+  [[ "${output}" == *"-e PYTHONPATH=/os/tools"* ]]
+  [[ "${output}" == *"/opt/solibre-python/bin/python -m vendortree check vendor/kernel/org.a/src vendor/libs/org.b/src" ]]
+}
+
+# Covers: console-shell R7
+@test "a failing pristine check fails the audit step" {
+  vendor_packages
+  cat >"${work}/bin/docker" <<'DOCKER'
+#!/bin/sh
+exit 1
+DOCKER
+  audit_function vendor_pristine
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: console-shell R7
+@test "the pristine check runs after the build, before the smoke test" {
+  run grep -nE "^  check '(build|vendor sources pristine|smoke test)'" scripts/audit
+  [[ "${lines[0]}" == *"check 'build' make build" ]]
+  [[ "${lines[1]}" == *"check 'vendor sources pristine' vendor_pristine" ]]
+  [[ "${lines[2]}" == *"check 'smoke test'"* ]]
+}

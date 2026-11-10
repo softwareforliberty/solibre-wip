@@ -380,3 +380,11 @@ fragment_rules() {
   run fragment_rules "${fragments[@]}"
   [[ -z "${output}" ]]
 }
+
+# Covers: console-shell R8
+@test "the audit's volume prefix is the Makefile's VOLPFX" {
+  make_prefix="$(sed -n 's/^VOLPFX  *:= *//p' Makefile)"
+  audit_prefix="$(sed -n 's/^readonly VOLPFX="\(.*\)"$/\1/p' scripts/audit)"
+  [[ -n "${make_prefix}" ]]
+  [[ "${audit_prefix}" == "${make_prefix}" ]]
+}

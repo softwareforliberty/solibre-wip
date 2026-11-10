@@ -20,6 +20,8 @@ set -euo pipefail
 readonly IMAGE="myfoss-os-dev"
 readonly IMAGE_AMD64="myfoss-os-dev-amd64"
 readonly OBJ_VOLUME="myfoss-os-build-obj"
+# The Makefile's VOLPFX: the prefix of every volume it makes.
+readonly VOLPFX="myfoss-os"
 readonly VENV="/opt/solibre-python/bin"
 readonly BASE_BRANCH="master"
 
@@ -156,11 +158,36 @@ dev_offline() {
     -v "${PWD}:/os${mount}" ${volume[@]+"${volume[@]}"} -w /os "${IMAGE}" "$@"
 }
 
+# Prints the docker arguments that mount every vendor volume read-only, as the
+# Makefile does: the volume prefix is the Makefile's VOLPFX, checked by a test.
+vendor_volumes() {
+  local get pkg
+  for get in vendor/*/*/get.sh; do
+    pkg="${get%/get.sh}"
+    printf -- '-v\n%s\n' "${VOLPFX}-${pkg//\//-}:/os/${pkg}/src:ro"
+  done
+}
+
 # Runs the build-output tests in the container, with the volume holding the
-# intermediate build files mounted, after `make build` (R14 to R19).
+# intermediate build files and the vendor volumes mounted, after `make build`
+# (R14 to R19).
 build_outputs() {
-  docker run --rm -v "${PWD}:/os" -v "${OBJ_VOLUME}:/os/build/obj" -w /os \
-    "${IMAGE}" bats tests/build
+  local volumes
+  mapfile -t volumes < <(vendor_volumes)
+  docker run --rm -v "${PWD}:/os" "${volumes[@]}" \
+    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" bats tests/build
+}
+
+# R7: every vendor source is still the pinned release, after a full build.
+vendor_pristine() {
+  local volumes sources=() get
+  mapfile -t volumes < <(vendor_volumes)
+  for get in vendor/*/*/get.sh; do
+    sources+=("${get%/get.sh}/src")
+  done
+  docker run --rm --network none -v "${PWD}:/os" "${volumes[@]}" -w /os \
+    -e PYTHONPATH=/os/tools "${IMAGE}" "${VENV}/python" -m vendortree check \
+    "${sources[@]}"
 }
 
 # Builds the image for linux/amd64, whatever the host's architecture, so the
@@ -301,6 +328,7 @@ main() {
 
   check 'gate' scripts/check
   check 'build' make build
+  check 'vendor sources pristine' vendor_pristine
   check 'smoke test' scripts/smoke-test.sh
   check 'build outputs' build_outputs
   check 'disk manifest' disk_manifest
