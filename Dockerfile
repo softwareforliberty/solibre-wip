@@ -116,6 +116,8 @@ apt-get install -y --no-install-recommends \
     flex=2.6.4-8.2build1 \
     gcovr=7.0-1 \
     git=1:2.43.0-1ubuntu7.4 \
+    gnupg=2.4.4-2ubuntu17.6 \
+    gpgv=2.4.4-2ubuntu17.6 \
     libpcre2-8-0=10.42-4ubuntu2.2 \
     kmod=31+20240202-2ubuntu7.2 \
     libelf-dev=0.190-1.1ubuntu0.1 \

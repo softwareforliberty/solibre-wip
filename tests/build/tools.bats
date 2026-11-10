@@ -88,3 +88,23 @@ readonly PYTHON=/opt/solibre-python/bin/python
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"0.37.0"* ]]
 }
+
+# Covers: console-shell R16
+@test "gpg runs" {
+  run gpg --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "gpg (GnuPG) 2.4.4"* ]]
+}
+
+# Covers: console-shell R16
+@test "gpgv runs" {
+  run gpgv --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "gpgv (GnuPG) 2.4.4"* ]]
+}
+
+# Covers: console-shell R16
+@test "infocmp reads the linux and vt100 entries" {
+  run infocmp -C linux vt100
+  [[ "${status}" -eq 0 ]]
+}
