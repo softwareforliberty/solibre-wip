@@ -237,7 +237,7 @@ Alternatives considered, each an unattended decision:
     `tty0` and the name otherwise; `ttys_term(const char *console)` returns
     `linux` for `tty` followed only by digits and `vt100` otherwise.
   - `supervisor.h`: `struct supervisor` holds up to `SUPERVISOR_MAX` (8)
-    slots, each a console name, a pid (0 when none), a given-up flag and
+    slots, each a console name of under `SUPERVISOR_NAME_BYTES`, a pid (0 when none), a given-up flag and
     its last start time in milliseconds, and a stopping flag.
     - `supervisor_init(struct supervisor *, const char *const *names, size_t n)`
       maps each name and drops repeats, keeping file order; it takes the
