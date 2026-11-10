@@ -1,8 +1,10 @@
-# Covers: filesystem-hierarchy R35, R36, R37
+# Covers: filesystem-hierarchy R35, R36, R37; console-shell R37
 #
 # The smoke test runs against a fake `brew` and a fake QEMU. The fake QEMU
-# writes a scripted serial log, records its command line and its pid, and
-# either exits (a direct boot) or waits to be stopped (a UEFI boot).
+# records its command line and its pid. A direct boot writes a scripted
+# serial log and exits. A UEFI boot writes the log and a prompt on the FIFOs,
+# then answers what the test types from a script, like the shell would, and
+# writes what it read to ${FAKE_DIR}/typed.
 
 setup() {
   work="$(mktemp -d)"
@@ -20,10 +22,11 @@ setup() {
 echo "${work}/prefix"
 BREW
   cat >"${work}/bin/qemu-system-x86_64" <<'QEMU'
-#!/bin/sh
+#!/usr/bin/env bash
 for arg in "$@"; do
   case "${arg}" in
     file:*) serial="${arg#file:}" ;;
+    pipe:*) pipe="${arg#pipe:}" ;;
     -kernel) mode=direct ;;
     file=*,if=none,*) disk="${arg#file=}"; disk="${disk%%,*}" ;;
   esac
@@ -37,13 +40,58 @@ if [ "${mode}" = direct ]; then
   [ -z "${FAKE_DIRECT_HANGS:-}" ] || exec sleep 30
   exit 0
 fi
-cat "${FAKE_DIR}/uefi.log" >"${serial}"
-if [ -n "${FAKE_UEFI_SLOW_TAIL:-}" ]; then
-  # The stop line arrives in two pieces, a second apart.
-  printf 'init: booted Solibre' >>"${serial}"
-  sleep 1
-  printf ' dev on Linux 7.3.3 x86_64\n' >>"${serial}"
-fi
+# The UEFI boot: the log, a prompt, then a scripted shell over the FIFOs.
+exec 3>"${pipe}.out"
+cat "${FAKE_DIR}/uefi.log" >&3
+[ -z "${FAKE_NO_PROMPT:-}" ] || exec sleep 30
+exec 4<"${pipe}.in"
+prompt=$'\033[?2004hbash-5.3# '
+printf '%s' "${prompt}" >&3
+buf=""
+# Answers with a line, or with "wrong" for the one input FAKE_BAD names.
+reply() {
+  local text="$1"
+  sleep "${FAKE_DELAY:-0}"
+  [[ -z "${FAKE_BAD:-}" || "${buf}" != *"${FAKE_BAD}"* ]] || text="wrong"
+  printf '%s\r\n%s' "${text}" "${prompt}" >&3
+  buf=""
+}
+while read -r -N1 ch <&4; do
+  buf+="${ch}"
+  printf '%s' "${ch}" >>"${FAKE_DIR}/typed"
+  case "${buf}" in
+    *'echo reaped; fi'$'\r') reply "reaped" ;;
+    *'BASH_VERSION'*$'\r') reply "5.3.0(1)-release" ;;
+    *'EUID'*$'\r') reply "uid 0 0" ;;
+    *'HISTFILE'*$'\r') reply "/system/current/commands/org.gnu.bash:/system/current/commands/net.landley.toybox|/virtual/runtime/machine/org.gnu.bash|vt100|/system/current/commands/org.gnu.bash/bash|" ;;
+    *'type ls'$'\r') reply "ls is /system/current/commands/net.landley.toybox/ls" ;;
+    *'ls /etc;'*$'\r') reply $'ls: /etc: No such file or directory\r\nstatus 1' ;;
+    *'touch /system/current/probe'*$'\r') reply $'touch: /system/current/probe: Read-only file system\r\nstatus 1' ;;
+    *'substituted)'$'\r') reply "substituted" ;;
+    *'sleep 30'$'\r'$'\003') reply "^C" ;;
+    *'echo "status $?"'$'\r') reply "status 130" ;;
+    *'cho edited'$'\001'e$'\r') reply "edited" ;;
+    *'echo recalled'$'\r') reply "recalled" ;;
+    *$'\033[A\r') reply "recalled" ;;
+    *$'\014')
+      clear=$'\033[H\033[J'
+      [[ -z "${FAKE_BAD:-}" || "${buf}" != *"${FAKE_BAD}"* ]] || clear=""
+      printf '%s%s' "${clear}" "${prompt}" >&3
+      buf=""
+      ;;
+    *'exit'$'\r')
+      sleep "${FAKE_RESTART_DELAY:-0}"
+      reply ""
+      ;;
+    *'ls -A /)'$'\r') reply "applications components library system users virtual volumes" ;;
+    *'poweroff'$'\r')
+      [ -z "${FAKE_PROMPT_FIRST:-}" ] || printf '%s' "${prompt}" >&3
+      printf 'init: powering off\r\n' >&3
+      [ -n "${FAKE_NO_POWEROFF:-}" ] || exit 0
+      buf=""
+      ;;
+  esac
+done
 exec sleep 30
 QEMU
   chmod +x "${work}/bin/brew" "${work}/bin/qemu-system-x86_64"
@@ -192,10 +240,15 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
   process_gone "${fake}/direct.pid"
 }
 
-@test "an init error stops the UEFI boot at once" {
-  head -n -1 "${fake}/uefi.log" >"${fake}/uefi.new"
-  printf 'init: error: cannot mount tmpfs\n' >>"${fake}/uefi.new"
-  mv "${fake}/uefi.new" "${fake}/uefi.log"
+@test "the direct boot fails when QEMU does not exit on its own" {
+  FAKE_DIRECT_HANGS=1 TIMEOUT=2 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  QEMU exits on its own"* ]]
+}
+
+@test "an init error stops the UEFI session at once" {
+  printf 'init: error: cannot mount tmpfs\n' >>"${fake}/uefi.log"
   local start="${SECONDS}"
 
   TIMEOUT=30 run scripts/smoke-test.sh
@@ -205,32 +258,146 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
   process_gone "${fake}/uefi.pid"
 }
 
-@test "the direct boot fails when QEMU does not exit on its own" {
-  FAKE_DIRECT_HANGS=1 TIMEOUT=2 run scripts/smoke-test.sh
+# Covers: console-shell R37
+@test "a boot that never shows a prompt fails the prompt and every step without sending" {
+  FAKE_NO_PROMPT=1 TIMEOUT=2 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
-  [[ "${output}" == *"  FAIL  QEMU exits on its own"* ]]
+  [[ "${output}" == *"  FAIL  shell prompt"* ]]
+  [[ "${output}" == *"  FAIL  bash 5.3 unpatched"* ]]
+  [[ "${output}" == *"  FAIL  powers off"* ]]
+  [[ "${output}" == *"SMOKE TEST FAILED" ]]
+  [[ ! -e "${fake}/typed" ]]
+  process_gone "${fake}/uefi.pid"
 }
 
-@test "waits for the stop line to end before stopping QEMU" {
-  # The stop line arrives in two pieces, so a stop on the first piece would
-  # leave 'init: booted Solibre' without 'dev on Linux'.
-  head -n -1 "${fake}/uefi.log" >"${fake}/uefi.new"
-  mv "${fake}/uefi.new" "${fake}/uefi.log"
-
-  FAKE_UEFI_SLOW_TAIL=1 run scripts/smoke-test.sh
+# Covers: console-shell R37
+@test "every step of the session passes, in the order of the spec's table" {
+  run scripts/smoke-test.sh
 
   [[ "${status}" -eq 0 ]]
+  labels=("shell prompt" "bash 5.3 unpatched" "runs as uid 0" "environment"
+    "ls from toybox" "no /etc" "edition read-only" "process substitution"
+    "job control" "line editing" "history" "terminal description"
+    "orphans reaped" "shell restarts" "root listing" "powers off")
+  local previous=-1 position label
+  for label in "${labels[@]}"; do
+    [[ "${output}" == *"  PASS  ${label}"* ]]
+    position="$(grep -n "  PASS  ${label}\$" <<<"${output}" | head -n 1 | cut -d: -f1)"
+    ((position > previous))
+    previous="${position}"
+  done
 }
 
-@test "a boot that never reaches its last line stops at the timeout" {
-  : >"${fake}/uefi.log"
-
+# Covers: console-shell R37
+@test "TIMEOUT bounds only the first prompt: the steps after it have their own limit" {
   TIMEOUT=2 run scripts/smoke-test.sh
 
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"  PASS  powers off"* ]]
+}
+
+# Covers: console-shell R37
+@test "each step fails on a wrong reply, and the steps after it fail without sending" {
+  # The label, the input the fake answers wrongly, and the first input that
+  # only a later step sends.
+  local rows=(
+    "bash 5.3 unpatched|BASH_VERSION|EUID"
+    "runs as uid 0|EUID|HISTFILE"
+    "environment|HISTFILE|type ls"
+    "ls from toybox|type ls|ls /etc"
+    "no /etc|ls /etc|touch"
+    "edition read-only|touch|substituted"
+    "process substitution|substituted|sleep 30"
+    "job control|status|cho edited"
+    "line editing|cho edited|recalled"
+    "terminal description|"$'\014'"|reaped"
+    "orphans reaped|echo reaped; fi|exit"
+    "root listing|ls -A /)|poweroff"
+  )
+  local row label bad later
+  for row in "${rows[@]}"; do
+    IFS='|' read -r label bad later <<<"${row}"
+    rm -f "${fake}/typed"
+
+    FAKE_BAD="${bad}" run scripts/smoke-test.sh
+
+    [[ "${status}" -eq 1 ]]
+    [[ "${output}" == *"  FAIL  ${label}"* ]]
+    [[ "${output}" == *"  FAIL  powers off"* ]]
+    [[ "$(cat "${fake}/typed")" != *"${later}"* ]]
+    process_gone "${fake}/uefi.pid"
+  done
+}
+
+# Covers: console-shell R37
+@test "a wrong reply to the history step fails it" {
+  FAKE_BAD=$'\033[A' run scripts/smoke-test.sh
+
   [[ "${status}" -eq 1 ]]
-  [[ "${output}" == *"SMOKE TEST FAILED" ]]
+  [[ "${output}" == *"  PASS  line editing"* ]]
+  [[ "${output}" == *"  FAIL  history"* ]]
+  [[ "${output}" == *"  FAIL  terminal description"* ]]
+}
+
+# Covers: console-shell R37, Q2
+@test "a shell that restarts later than 5 seconds fails the restart step" {
+  FAKE_RESTART_DELAY=7 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  PASS  orphans reaped"* ]]
+  [[ "${output}" == *"  FAIL  shell restarts"* ]]
+  [[ "${output}" == *"  FAIL  root listing"* ]]
+}
+
+# Covers: console-shell R37
+@test "a poweroff that leaves QEMU running fails the step and QEMU is stopped" {
+  FAKE_NO_POWEROFF=1 POWEROFF_TIMEOUT=2 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  powers off"* ]]
+  [[ "${output}" == *"  PASS  root listing"* ]]
   process_gone "${fake}/uefi.pid"
+}
+
+# Covers: console-shell R37
+@test "a prompt before init: powering off on its line still passes powers off" {
+  FAKE_PROMPT_FIRST=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"  PASS  powers off"* ]]
+}
+
+# Covers: console-shell R37
+@test "the step limit STEP_TIMEOUT is the wait for a step's prompt" {
+  FAKE_DELAY=3 STEP_TIMEOUT=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  PASS  shell prompt"* ]]
+  [[ "${output}" == *"  FAIL  bash 5.3 unpatched"* ]]
+}
+
+# Covers: console-shell R37
+@test "the whole UEFI log is checked for a start failure and for no job control" {
+  printf 'init: cannot start a shell on ttyS0: boom\n' >>"${fake}/uefi.log"
+  printf 'bash: no job control in this shell\n' >>"${fake}/uefi.log"
+
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *'  FAIL  no "init: cannot start a shell"'* ]]
+  [[ "${output}" == *'  FAIL  no "no job control"'* ]]
+  [[ "${output}" == *'  PASS  no "init: error:"'* ]]
+}
+
+# Covers: console-shell R37
+@test "the direct boot fails when a prompt appears in its log" {
+  printf 'bash-5.3# \n' >>"${fake}/direct.log"
+
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  no shell"* ]]
 }
 
 @test "a missing artifact names the file and starts no boot" {

@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 #
 # Boot the built disk headless twice under QEMU, once through UEFI and once
-# directly, and check the serial log of each. Both boots use one scratch copy
-# of the disk, so the built disk and the firmware are never changed.
+# directly. The UEFI boot is a typed Bash session on the serial port; the
+# direct boot is checked from its log. Both boots use one scratch copy of the
+# disk, so the built disk and the firmware are never changed.
 #
 # Usage: scripts/smoke-test.sh
 #
-# BUILD_DIR is where the built files are (default: build), and TIMEOUT is the
-# limit for each boot in seconds (default: 120).
+# BUILD_DIR is where the built files are (default: build). TIMEOUT is the
+# limit in seconds (default: 120) for the direct boot and for the UEFI
+# boot's wait for its first prompt. STEP_TIMEOUT (default 15) and
+# POWEROFF_TIMEOUT (default 30) are the limits of the session's steps.
 
 set -euo pipefail
 
@@ -21,16 +24,17 @@ readonly TIMEOUT="${TIMEOUT:-120}"
 HERE="$(cd -- "$(dirname -- "$0")" && pwd)"
 readonly HERE
 readonly QEMU_SH="${HERE}/qemu.sh"
+# shellcheck source=serial-session.sh disable=SC1091
+source "${HERE}/serial-session.sh"
 readonly CMDLINE_FILE="${HERE}/../config/boot.cmdline"
 
 # Each check is "label|needle". A needle that starts with "=" must be a whole
 # line, and any other must appear in a line.
-readonly UEFI_STOP='init: booted Solibre|init: error:|Kernel panic'
 readonly UEFI_CHECKS=(
   "kernel booted|Linux version"
   "boot loader entry|init: boot loader entry: dev.efi"
   "edition mounted|init: mounted edition dev (erofs, read-only) at /system/current"
-  "root listing|=init: / contains: applications components library system users virtual volumes"
+  "root listing at boot|=init: / contains: applications components library system users virtual volumes"
   "library listing|=init: /library contains: caches logs settings state"
   "runtime listing|=init: /virtual/runtime contains: machine users"
   "root mount|init: mount / btrfs rw"
@@ -51,6 +55,12 @@ init: mount / btrfs rw
 init: mount /system/current erofs ro
 init: mount /system/boot vfat ro
 init: mount /virtual/runtime tmpfs rw"
+# Texts that must not appear anywhere in the UEFI log.
+readonly UEFI_ABSENT=(
+  "init: error:"
+  "init: cannot start a shell"
+  "no job control"
+)
 readonly DIRECT_STOP='init: error:|Kernel panic'
 readonly DIRECT_CHECKS=(
   "no boot loader entry|init: boot loader entry: none"
@@ -59,18 +69,47 @@ readonly DIRECT_CHECKS=(
   "powers off|init: powering off"
 )
 
+# The session: "label|function", in order. Each function sends its input and
+# checks the step's output.
+readonly SESSION_STEPS=(
+  "bash 5.3 unpatched|step_version"
+  "runs as uid 0|step_uid"
+  "environment|step_environment"
+  "ls from toybox|step_ls"
+  "no /etc|step_no_etc"
+  "edition read-only|step_read_only"
+  "process substitution|step_substitution"
+  "job control|step_job_control"
+  "line editing|step_line_editing"
+  "history|step_history"
+  "terminal description|step_terminal"
+  "orphans reaped|step_orphans"
+  "shell restarts|step_restart"
+  "root listing|step_root_listing"
+  "powers off|step_poweroff"
+)
+readonly STEP_SECONDS="${STEP_TIMEOUT:-15}"
+readonly POWEROFF_SECONDS="${POWEROFF_TIMEOUT:-30}"
+# The seconds a prompt may take after Ctrl-C and after exit (Q2).
+readonly QUICK_SECONDS=5
+readonly SHELL_BUNDLES="/system/current/commands/org.gnu.bash:/system/current/commands/net.landley.toybox"
+readonly TOYBOX_LS="/system/current/commands/net.landley.toybox/ls"
+readonly BASH_PATH="/system/current/commands/org.gnu.bash/bash"
+readonly TEMP_FOLDER="/virtual/runtime/machine/org.gnu.bash"
+
 scratch=""
 qemu_pid=""
 exited_on_own=0
 failed=0
 
 #######################################
-# Stop QEMU if it is running, and remove the scratch files.
+# Stop QEMU if it is running, end the session, and remove the scratch files.
 # Globals:
 #   qemu_pid
 #   scratch
 #######################################
 cleanup() {
+  session_close
   stop_qemu
   if [[ -n "${scratch}" ]]; then
     rm -rf -- "${scratch}"
@@ -213,6 +252,227 @@ check_mount_table() {
   fi
 }
 
+#######################################
+# Check that no line of the UEFI log holds one of the absent texts.
+# Globals:
+#   UEFI_ABSENT
+#   failed
+# Arguments:
+#   The log, which run_checks has already turned into <log>.text.
+#######################################
+check_absent() {
+  local text
+  for text in "${UEFI_ABSENT[@]}"; do
+    if grep -qF -- "${text}" "$1.text"; then
+      printf '  FAIL  no "%s"  (expected: no line with it)\n' "${text}"
+      failed=1
+    else
+      printf '  PASS  no "%s"\n' "${text}"
+    fi
+  done
+}
+
+# ── The session's steps ─────────────────────────────────────────────────────
+
+#######################################
+# Send a line and wait for the next prompt; the output is in SESSION_OUT.
+# Arguments:
+#   The text to send without its carriage return, and optionally the seconds
+#   to wait (STEP_SECONDS by default).
+#######################################
+step_line() {
+  local offset
+  offset="$(session_offset)"
+  session_send '%s\r' "$1"
+  session_await "${offset}" "${2:-${STEP_SECONDS}}"
+}
+
+#######################################
+# Succeed when the step's output has a whole line, or a line holding text.
+# Arguments:
+#   The text, and "line" for a whole line or "part" for part of one.
+#######################################
+step_has() {
+  if [[ "$2" == line ]]; then
+    grep -qxF -- "$1" <<<"${SESSION_OUT}"
+  else
+    grep -qF -- "$1" <<<"${SESSION_OUT}"
+  fi
+}
+
+# shellcheck disable=SC2016 # the guest expands the variables
+step_version() {
+  step_line 'echo "$BASH_VERSION"' && step_has '5.3.0(1)-release' line
+}
+
+# shellcheck disable=SC2016 # the guest expands the variables
+step_uid() {
+  step_line 'echo "uid $EUID $UID"' && step_has 'uid 0 0' line
+}
+
+# shellcheck disable=SC2016 # the guest expands the variables
+step_environment() {
+  local want="${SHELL_BUNDLES}|${TEMP_FOLDER}|vt100|${BASH_PATH}|"
+  step_line 'echo "$PATH|$TMPDIR|$TERM|$SHELL|${HISTFILE-unset}"' \
+    && step_has "${want}" line
+}
+
+step_ls() {
+  step_line 'type ls' && step_has "ls is ${TOYBOX_LS}" line
+}
+
+step_no_etc() {
+  step_line 'ls /etc; echo "status $?"' \
+    && step_has '/etc: No such file or directory' part \
+    && step_has 'status 1' line
+}
+
+step_read_only() {
+  step_line 'touch /system/current/probe; echo "status $?"' \
+    && step_has 'Read-only file system' part && step_has 'status 1' line
+}
+
+step_substitution() {
+  step_line 'cat <(echo substituted)' && step_has 'substituted' line
+}
+
+# shellcheck disable=SC2016 # the guest expands the variables
+step_job_control() {
+  local offset
+  offset="$(session_offset)"
+  session_send 'sleep 30\r'
+  sleep 1
+  session_send '\003'
+  session_await "${offset}" "${QUICK_SECONDS}" \
+    && step_line 'echo "status $?"' && step_has 'status 130' line
+}
+
+step_line_editing() {
+  local offset
+  offset="$(session_offset)"
+  session_send 'cho edited\001e\r'
+  session_await "${offset}" "${STEP_SECONDS}" && step_has 'edited' line
+}
+
+step_history() {
+  local offset
+  step_line 'echo recalled' || return 1
+  offset="$(session_offset)"
+  session_send '\033[A\r'
+  session_await "${offset}" "${STEP_SECONDS}" && step_has 'recalled' line
+}
+
+step_terminal() {
+  local offset
+  offset="$(session_offset)"
+  session_send '\014'
+  session_await "${offset}" "${STEP_SECONDS}" \
+    && [[ "${SESSION_RAW}" == *$'\033[H\033[J'* ]]
+}
+
+step_orphans() {
+  # shellcheck disable=SC2016 # the guest expands it
+  step_line 'p=$(bash -c "sleep 1 >&- 2>&- & echo \$!"); sleep 3; if [ -e /virtual/processes/$p ]; then echo not reaped; else echo reaped; fi' \
+    && step_has 'reaped' line
+}
+
+step_restart() {
+  step_line 'exit' "${QUICK_SECONDS}"
+}
+
+# shellcheck disable=SC2016 # the guest expands the command
+step_root_listing() {
+  step_line 'echo $(ls -A /)' \
+    && step_has 'applications components library system users virtual volumes' line
+}
+
+#######################################
+# Send poweroff and wait for QEMU to exit on its own. Init's line may come
+# after the next prompt, on the prompt's line.
+# Globals:
+#   SESSION_OUT
+#   exited_on_own
+# Arguments:
+#   None.
+#######################################
+step_poweroff() {
+  local offset waited=0
+  offset="$(session_offset)"
+  session_send 'poweroff\r'
+  while ((waited < POWEROFF_SECONDS)) && kill -0 "${qemu_pid}" 2>/dev/null; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  ! kill -0 "${qemu_pid}" 2>/dev/null || return 1
+  exited_on_own=1
+  # QEMU's end closes the FIFO, which ends the reader after the last output.
+  wait "${SESSION_READER}" 2>/dev/null || true
+  SESSION_READER=""
+  SESSION_OUT="$(session_strip "$(tail -c "+$((offset + 1))" "${SESSION_LOG}")")"
+  grep -qE 'init: powering off$' <<<"${SESSION_OUT}"
+}
+
+#######################################
+# Print one session step's result, and note a failure.
+# Globals:
+#   failed
+# Arguments:
+#   The label and the step's status.
+#######################################
+report_step() {
+  if (($2 == 0)); then
+    printf '  PASS  %s\n' "$1"
+  else
+    printf '  FAIL  %s\n' "$1"
+    failed=1
+  fi
+}
+
+#######################################
+# Drive the shell on the serial port through SESSION_STEPS. After a failure
+# the later steps fail without sending.
+# Globals:
+#   TIMEOUT
+# Arguments:
+#   None.
+#######################################
+run_session() {
+  local entry status=0
+  if session_await 0 "${TIMEOUT}"; then
+    report_step "shell prompt" 0
+  else
+    report_step "shell prompt" 1
+    status=1
+  fi
+  for entry in "${SESSION_STEPS[@]}"; do
+    if ((status == 0)); then
+      "${entry#*|}" || status=1
+    fi
+    report_step "${entry%%|*}" "${status}"
+  done
+}
+
+#######################################
+# The UEFI boot: start QEMU on the FIFOs, run the session, wait for QEMU to
+# exit, and check the whole log.
+# Arguments:
+#   None.
+#######################################
+uefi_boot() {
+  local base="${scratch}/serial" log="${scratch}/uefi.log"
+  mkfifo "${base}.in" "${base}.out"
+  "${QEMU_SH}" uefi "${scratch}/disk.img" --vars "${scratch}/vars.fd" \
+    --serial-pipe "${base}" 2>>"${scratch}/qemu.err" &
+  qemu_pid=$!
+  session_open "${base}" "${log}" "${qemu_pid}"
+  run_session
+  stop_qemu
+  session_close
+  run_checks "${log}" "${UEFI_CHECKS[@]}"
+  check_mount_table "${log}"
+  check_absent "${log}"
+}
+
 main() {
   require_artifacts
   "${QEMU_SH}" firmware >/dev/null || exit 1
@@ -222,16 +482,19 @@ main() {
   cp -- "${BUILD_DIR}/solibre.img" "${scratch}/disk.img"
 
   echo "=== smoke test: UEFI boot ==="
-  boot "${scratch}/uefi.log" "${UEFI_STOP}" uefi "${scratch}/disk.img" \
-    --vars "${scratch}/vars.fd"
-  run_checks "${scratch}/uefi.log" "${UEFI_CHECKS[@]}"
-  check_mount_table "${scratch}/uefi.log"
+  uefi_boot
 
   echo "=== smoke test: direct boot ==="
   boot "${scratch}/direct.log" "${DIRECT_STOP}" direct "${scratch}/disk.img" \
     --kernel "${BUILD_DIR}/bzImage" --initrd "${BUILD_DIR}/initramfs.cpio" \
     --cmdline-file "${CMDLINE_FILE}" --append poweroff
   run_checks "${scratch}/direct.log" "${DIRECT_CHECKS[@]}"
+  if grep -qF -- "${SESSION_PROMPT}" "${scratch}/direct.log"; then
+    echo "  FAIL  no shell  (expected: no prompt in the log)"
+    failed=1
+  else
+    echo "  PASS  no shell"
+  fi
   if ((exited_on_own == 1)); then
     echo "  PASS  QEMU exits on its own"
   else

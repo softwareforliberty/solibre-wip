@@ -371,8 +371,10 @@ Alternatives considered, each an unattended decision:
     per step, using `session_*` and a `step_has_line` check; after a
     failure, every later label prints `FAIL` without sending, and QEMU is
     stopped. The boot has no stop pattern of its own. `TIMEOUT`
-    bounds only `shell prompt`; each later step uses 15 s, `powers off`
-    waits up to 30 s for QEMU to exit. The three whole-log checks follow.
+    bounds only `shell prompt`; each later step uses 15 s
+    (`STEP_TIMEOUT`), except `job control` and `shell restarts`, which
+    wait 5 s for their prompt; `powers off` waits up to 30 s
+    (`POWEROFF_TIMEOUT`) for QEMU to exit. The three whole-log checks follow.
     The direct boot keeps `--serial` and adds `no shell`.
 
 ### Gates and tests: `scripts/check`, `scripts/audit`, `scripts/check-lines.sh`, `tests/`
@@ -721,6 +723,7 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-10 | Build | `kernel-headers`, `musl`, `bash` and `toybox` are as designed; musl's install gets `syslibdir` on the command line so the loader link lands in the prefix, not at the bundle path; Bash is configured with `--build`/`--host` and `CFLAGS=-O2 LDFLAGS=-s`; toybox takes `STRIP=$(CROSS_COMPILE)strip` and `HOSTCC=gcc`, and its config is the `allnoconfig` input (`KCONFIG_ALLCONFIG`), so every applet not listed is off. `EDITION_INPUTS` lists the image's prerequisites in one variable (checkmake loses a continued prerequisite line). | spike |
 | 2026-11-10 | Smoke test | A step waits for the prompt text anywhere after its offset (kernel messages may follow a prompt) and cuts its output there. | spike |
 | 2026-11-10 | Gates and tests | The native `sys/test_process.c` excludes the child's code from coverage (`GCOVR_EXCL_START`): it never writes counters, it ends in `execve` or `_exit`. | spike |
+| 2026-11-10 | Smoke test | `job control` and `shell restarts` wait 5 s for their prompt; `STEP_TIMEOUT` and `POWEROFF_TIMEOUT` named. | spec-reviewer 2, bug-reviewer 1, spec-reviewer 4 (spike-1) |
 | 2026-11-10 | Gates and tests | `component_rebuilds.bats` probes the four pins with `make -W`, gives `-o` for every FORCE file and matches each component's `rm -rf build/obj/<component>` line, since work-folder names appear in other recipes too. | spec-reviewer 3 (spike-1) |
 | 2026-11-10 | Gates and tests, Traceability | R34's idle after a boot failure is tested: a step test ends in the idle with no later wait or reap, and `test_events.c` shows blocked signals and a child's exit stay pending. | spec-reviewer 6 (spike-1) |
 | 2026-11-10 | Release record, Fetching, Build | `vendortree has-record` tells the helper whether a readable record is there, a malformed record reads as none, and nothing else names the record's file: the toybox copy keeps the stamp and record. | spec-reviewer 8, architecture-reviewer 5 (spike-1) |

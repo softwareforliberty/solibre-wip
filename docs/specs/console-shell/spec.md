@@ -508,8 +508,10 @@ failed step. `TIMEOUT` (seconds, default 120) bounds only its wait for
 the first prompt: when it runs out, `shell prompt` and every step after it
 fail. After the first prompt, the session is bounded only by its steps'
 limits. The direct boot keeps `TIMEOUT` as its limit. Each session step sends its input on the serial port, then
-waits up to 15 seconds for the next prompt; a step that doesn't see it
-fails, and the steps after it fail without sending. Checks look at the
+waits up to 15 seconds for the next prompt, or the time its row gives; a
+step that doesn't see it fails, and the steps after it fail without
+sending. `STEP_TIMEOUT` (default 15) and `POWEROFF_TIMEOUT` (default 30)
+change the 15- and 30-second limits, for the script's own tests. Checks look at the
 step's output, from its sent line to the next prompt, with carriage
 returns and terminal control sequences (`ESC [` … final byte) removed,
 except where a check names one. `⏎` is a carriage return, `^X` the
@@ -532,7 +534,7 @@ control character, `↑` is `ESC [ A`.
 | `orphans reaped` | a line that starts `sleep 1` in the background of a `bash -c` that exits at once, records its pid `p`, sleeps 3 seconds, then prints `reaped` if `/virtual/processes/<p>` is gone and `not reaped` otherwise | a line `reaped` |
 | `shell restarts` | `exit⏎` | a prompt within 5 seconds |
 | `root listing` | `echo $(ls -A /)⏎` | a line `applications components library system users virtual volumes` |
-| `powers off` | `poweroff⏎` | a line `init: powering off`, and QEMU exits on its own within 30 seconds |
+| `powers off` | `poweroff⏎` | a line ending in `init: powering off` (the next prompt may come first on that line), and QEMU exits on its own within 30 seconds |
 
 Over the whole UEFI log, three more checks: no line contains
 `init: error:`, `init: cannot start a shell`, or `no job control`. The
@@ -711,10 +713,12 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-10 | Terminal description | `linux` has no `co` or `li` and `vt100` no `kh`, `@7` or `kD` in ncurses' database, so the entries hold only the capabilities `infocmp -C` gives. | spike |
 | 2026-11-10 | R41 | New: init's messages reach a console after its shell ended, by reopening a hung-up descriptor. | spike: `init: powering off` never reached a serial port whose shell had exited, because the end of a session hangs the terminal up for every open descriptor. |
 | 2026-11-10 | R14 | The acceptance test names each pinned version's stamp with `make -W` instead of touching it, as the vendor volumes are read-only, and covers all four pins. | spec-reviewer 3 (spike-1) |
+| 2026-11-10 | Smoke test | Named `STEP_TIMEOUT` and `POWEROFF_TIMEOUT` with their defaults; a step waits the time its row gives where it gives one. | spec-reviewer 4 (spike-1) |
 | 2026-11-10 | Pristine check | Said the output is per tree, in argument order, and that a missing or unreadable record prints only its remedy line. | spec-reviewer 7 (spike-1) |
 | 2026-11-10 | R2, R3, Pristine check | A record that can't be read counts as none, so `make vendor` fetches again and the pristine check's `make vendor` remedy works. | spec-reviewer 8 (spike-1) |
 | 2026-11-10 | R22 | A string that never reaches the filesystem needs no treatment, written `none`. | spec-reviewer 9 (spike-1) |
 | 2026-11-10 | R41 | Dropped the history sentence; the row above holds it. | spec-reviewer 10 (spike-1) |
+| 2026-11-10 | Smoke test | `powers off` accepts a prompt before `init: powering off` on its line, as nothing orders init's write against Bash's next prompt. | bug-reviewer 2 (spike-1) |
 | 2026-11-10 | Assumptions | The `HOME` decision names the options not chosen as `HOME=/` in the profile and `HOME=/` from init, and says `cd <dir>` works. | main agent's unattended decision (spike-1) |
 | 2026-11-10 | R4 | An empty pinned fingerprint, or a key file holding anything but the one pinned primary key, is a bad signature, found after the download, with the `bad signature` line. | security-reviewer 1 (spike-1); spec-reviewer 1 (spec-4) |
 | 2026-11-10 | Pristine check | The trees are every `vendor/*/*/src`, in path order, not argument order; "can't be read" refers to the record. | spec-reviewer 3 (spec-4) |
