@@ -227,7 +227,8 @@ Alternatives considered, each an unattended decision:
   - `sandbox.h` (public): [Sandbox helper](spec.md#sandbox-helper)'s
     declarations, `<stddef.h>` its only include, the `#error` of R9 for any
     architecture but `__x86_64__` and `__aarch64__`, and `extern "C"`
-    under `__cplusplus`. Its comment says `sandbox_enter` may be called
+    under `__cplusplus`, with `sandbox_enter` marked `warn_unused_result`
+    through `SANDBOX_MUST_USE`. Its comment says `sandbox_enter` may be called
     from any thread and uses about 8 KiB of the caller's stack.
   - `core/filter.h`/`core/filter.c` (core, no system calls):
     `SANDBOX_FILTER_MAX_INSNS` (`5 + 2 * SANDBOX_MAX_RULES`) and `int
@@ -537,3 +538,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Python import root, Boundary rules | The import-rule tests pass `tools.<pkg>` to `imported_names`, forbid `tools.kdlnodes.parse` and `tools.<pkg>.__main__`, and each finder self-test catches a `from tools.kdlnodes import parse` and a relative import. | design-4 architecture-reviewer 1: with bare names the rules match nothing under the new import root. |
 | 2026-11-11 | Documents | Console-shell's and filesystem-hierarchy's designs get the `$PYTHON -m tools.<pkg>` invocations, with change log rows. | design-4 architecture-reviewer 2: their documented commands would no longer run. |
 | 2026-11-11 | Python import root | mutmut's `also_copy` names the folder `src/org.solibre.init/` for the manifest, not the file. | 1.3: mutmut 3 fails copying a file whose folder it hasn't made. |
+| 2026-11-11 | Sandbox helper | `sandbox.h` marks `sandbox_enter` `warn_unused_result` through `SANDBOX_MUST_USE`. | rebuild-2 spec-reviewer 1 (security-reviewer 1). |

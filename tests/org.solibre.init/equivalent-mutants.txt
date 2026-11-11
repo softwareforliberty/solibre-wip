@@ -40,3 +40,4 @@ src/org.solibre.init/sys/process.c:123:20: cxx_lt_to_le: ground (a): F_DUPFD_CLO
 src/org.solibre.init/sys/process.c:124:18: cxx_ge_to_gt: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
 src/org.solibre.init/sys/process.c:125:24: cxx_ge_to_gt: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
 src/org.solibre.init/sys/process.c:146:33: cxx_lt_to_le: ground (d): waitpid without WNOHANG returns the child's pid or -1, never 0
+src/org.solibre.sandbox/sys/check.c:27:34: cxx_lt_to_le: ground (d): waitpid without WNOHANG returns the pid or -1, never 0, so < 0 and <= 0 agree for every input

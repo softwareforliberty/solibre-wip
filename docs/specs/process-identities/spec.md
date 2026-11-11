@@ -193,8 +193,10 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
   create in the root-owned 0755 `machine`: who creates it and the core's
   app-facing socket, with what owners and modes, and how `display-worker`
   publishes its reconnect sockets there and `app` reaches the core's
-  socket with no supplementary groups. Each is for `display-core` or
-  `scene-workers` to settle.
+  socket with no supplementary groups, and `CONFIG_IA32_EMULATION`,
+  which gives every process the 32-bit call entry only for
+  `sandbox-check`'s proof. Each is for `display-core` or `scene-workers`
+  to settle.
 
 ## Interfaces
 
@@ -224,9 +226,10 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
 
 Each error line is `<input>: <name>: <problem>`, `<name>` being the node's
 first argument when that is a string and `node <n>` otherwise, `<n>` its
-1-based place among the top-level nodes. Invalid KDL prints `<input>: `
-and the parser's message. Only the first offending node in file order is
-reported, with the first row it breaks.
+1-based place among the top-level nodes. Invalid KDL, including a file
+that isn't UTF-8, prints `<input>: ` and the parser's or decoder's
+message. Only the first offending node in file order is reported, with
+the first row it breaks.
 
 | Problem | Printed problem |
 | --- | --- |
@@ -252,6 +255,10 @@ struct sandbox_rule {
 
 int sandbox_enter(const struct sandbox_rule *rules, size_t count);
 ```
+
+`sandbox_enter` is marked `warn_unused_result` on GCC and Clang through
+the macro `SANDBOX_MUST_USE`, so a caller that drops the result fails to
+compile under `-Werror`.
 
 Callers list their calls with `<sys/syscall.h>`'s `SYS_*` names, so one
 list compiles for either architecture. The header's declarations are
@@ -384,3 +391,6 @@ None.
 | 2026-11-11 | Scope, Q1 | Scope names the shared KDL edge under `tools/`, with pathgen moved onto it and its outputs unchanged; Q1's Python gates cover it. | spec-3 spec-reviewer 1: since the spike-1 move to `tools/kdlnodes/`, Scope and Q1 named only the identities generator. |
 | 2026-11-11 | Scope | Scope names the change of every tool's import root, which reaches `vendortree` and its callers. | spike-2 spec-reviewer 1: mutmut scores no tool imported from `tools/`. |
 | 2026-11-11 | Q1 | Q1's Python gates cover every changed module under `tools/`, `pathgen` and `vendortree` included. | spec-4 spec-reviewer 1: Q1 named only the identities generator and the shared KDL edge, though Scope changes every tool. |
+| 2026-11-11 | R9 | The Sandbox helper block says `sandbox_enter` is marked `warn_unused_result` through `SANDBOX_MUST_USE`. | rebuild-2 spec-reviewer 1: the header gained the attribute on security-reviewer 1 without the spec saying so. |
+| 2026-11-11 | R24 | R24's list gains the `CONFIG_IA32_EMULATION` Open items line. | rebuild-2 spec-reviewer 2: security-reviewer 2 added that line to gui.md. |
+| 2026-11-11 | R3 | Invalid KDL, including a file that isn't UTF-8, prints the parser's or decoder's message. | rebuild-2 spec-reviewer 3: bug-reviewer 1 made a decode error one line. |
