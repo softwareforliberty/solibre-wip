@@ -1,10 +1,12 @@
-# Covers: console-shell R19
+# Covers: console-shell R19; gui-toolchain R35
 
 readonly PYTHON=/opt/solibre-python/bin/python
 
 # The bundles built here, each of which holds a manifest. A bundle joins this
 # list with the component that builds it.
-readonly BUNDLES=(org.solibre.init org.libc.musl org.gnu.bash net.landley.toybox)
+readonly BUNDLES=(org.solibre.init org.libc.musl org.gnu.bash net.landley.toybox
+  me.rsms.inter io.github.notofonts.noto-sans com.google.noto-color-emoji
+  com.jetbrains.mono)
 
 # Parses a manifest as KDL v2 and prints the number of nodes it holds.
 node_count() {

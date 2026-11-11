@@ -1,5 +1,5 @@
 # Covers: filesystem-hierarchy R14, R16, R20, R38, console-shell R13, R15,
-# process-identities R2, R20
+# process-identities R2, R20, gui-toolchain R14, R33, R35
 #
 # Builds the init, the components, the initramfs, the UKI and the disk image
 # in a scratch tree with stand-ins for the kernel's output (the kernel's own
@@ -34,6 +34,7 @@ setup_file() {
   stand_in_bash "${template}"
   stand_in_kernel_headers "${template}"
   stand_in_toybox "${template}"
+  stand_in_fonts "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
   export template
 }
@@ -101,6 +102,30 @@ install_flat:
 	mkdir -p $(PREFIX) && cp toybox $(PREFIX)/toybox
 	ln -s toybox $(PREFIX)/cat && ln -s toybox $(PREFIX)/ls
 MAKEFILE
+}
+
+# Prints every word of the font bundles' lists in the tree, one per line.
+# shellcheck disable=SC2016 # The make expands the variables.
+font_words() {
+  make -s -f - <<MAKEFILE | tr ' ' '\n'
+$(printf 'include %s\n' "$1"/src/*/build.mk)
+all:
+	@echo \$(foreach v,\$(filter %_FONT_FILES,\$(.VARIABLES)),\$(\$(v)))
+MAKEFILE
+}
+
+# Stand-ins for the fonts' sources: every file the font bundles list, under its
+# vendor package, holding its own name, and the pin.
+stand_in_fonts() {
+  local word package path
+  while read -r word; do
+    package="${word%%:*}"
+    path="${word#*:}"
+    path="${path%%:*}"
+    mkdir -p "$1/vendor/fonts/${package}/src/$(dirname "${path}")"
+    printf '%s\n' "${path}" >"$1/vendor/fonts/${package}/src/${path}"
+    touch "$1/vendor/fonts/${package}/src/.get-version"
+  done < <(font_words "$1")
 }
 
 teardown_file() {
@@ -424,4 +449,88 @@ backdate_identities_stamp() {
   [[ "${output}" == *mkfs.erofs* ]]
   run build
   no_steps
+}
+
+# Covers: gui-toolchain R33, R35
+@test "each font bundle holds its listed files, its manifest and a digest" {
+  [[ "$(cat build/obj/bundles/me.rsms.inter/InterVariable.ttf)" == InterVariable.ttf ]]
+  [[ -f "build/obj/bundles/io.github.notofonts.noto-sans/NotoSans[wdth,wght].ttf" ]]
+  [[ -f build/obj/bundles/com.google.noto-color-emoji/OFL.txt ]]
+  [[ -f "build/obj/bundles/com.jetbrains.mono/JetBrainsMono[wght].ttf" ]]
+  cmp src/me.rsms.inter/manifest.kdl build/obj/bundles/me.rsms.inter/manifest.kdl
+  [[ -s build/obj/digests/font-me.rsms.inter ]]
+  [[ -s build/obj/digests/font-io.github.notofonts.noto-sans ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a font file and a font manifest touched without a change rebuild nothing" {
+  disk="$(sha256sum build/solibre.img)"
+  touch vendor/fonts/me.rsms.inter/src/InterVariable.ttf \
+    src/me.rsms.inter/manifest.kdl
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  no_steps
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a font pin or fragment touched without a change in content remakes its bundle alone, to the same bytes" {
+  disk="$(sha256sum build/solibre.img)"
+  digest="$(stat -c %Y build/obj/digests/font-me.rsms.inter)"
+  touch vendor/fonts/me.rsms.inter/src/.get-version src/me.rsms.inter/build.mk
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"rm -rf build/obj/fonts/me.rsms.inter"* ]]
+  [[ "${output}" != *"rm -rf build/obj/fonts/com.jetbrains.mono"* ]]
+  [[ "${output}" != *"rm -rf build/obj/musl"* ]]
+  [[ "${output}" != *mkfs.erofs* ]]
+  [[ "$(stat -c %Y build/obj/digests/font-me.rsms.inter)" == "${digest}" ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+  run build
+  no_steps
+}
+
+# Covers: gui-toolchain R14
+@test "a font that changes in content changes its digest alone" {
+  inter="$(sha256sum build/obj/digests/font-me.rsms.inter)"
+  mono="$(sha256sum build/obj/digests/font-com.jetbrains.mono)"
+  printf 'new design\n' >vendor/fonts/me.rsms.inter/src/InterVariable.ttf
+  touch vendor/fonts/me.rsms.inter/src/.get-version
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat build/obj/bundles/me.rsms.inter/InterVariable.ttf)" == "new design" ]]
+  [[ "$(sha256sum build/obj/digests/font-me.rsms.inter)" != "${inter}" ]]
+  [[ "$(sha256sum build/obj/digests/font-com.jetbrains.mono)" == "${mono}" ]]
+}
+
+# Covers: gui-toolchain R14, R33
+@test "a name dropped from a font list is removed from the bundle folder" {
+  digest="$(sha256sum build/obj/digests/font-me.rsms.inter)"
+  grep -v 'InterVariable-Italic.ttf' src/me.rsms.inter/build.mk \
+    >build.mk.new
+  mv build.mk.new src/me.rsms.inter/build.mk
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e build/obj/bundles/me.rsms.inter/InterVariable-Italic.ttf ]]
+  [[ -e build/obj/bundles/me.rsms.inter/InterVariable.ttf ]]
+  [[ -e build/obj/bundles/me.rsms.inter/manifest.kdl ]]
+  [[ "$(sha256sum build/obj/digests/font-me.rsms.inter)" != "${digest}" ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a font bundle whose digest is gone is built again" {
+  rm build/obj/digests/font-com.jetbrains.mono
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ -s build/obj/digests/font-com.jetbrains.mono ]]
 }

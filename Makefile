@@ -771,6 +771,67 @@ $(subst $(CURDIR)/,,$(TOYBOX_ARGS))
     $(TOYBOX_OUTPUTS): $(call stamped,toybox)
 	$(NO_COMMAND)
 
+    # ── Fonts ─────────────────────────────────────────────────────────────────
+    # Each font bundle's fragment lists its files as <vendor package>:<path in
+    # its src/>:<name in the bundle> words, the licences included, so the list
+    # is the bundle's exact contents (R33). One stamp rule per bundle copies
+    # each file when its content changed, removes any file the list doesn't
+    # name, and installs a digest of the listed files, which changes only when
+    # a byte does (R14). Every name is quoted in the shell: Noto's are
+    # NotoSansArabic[wdth,wght].ttf.
+    VENDOR_FONTS := vendor/fonts
+    DIGESTS      := $(OBJ)/digests
+    FONTS_WORK   := $(OBJ)/fonts
+
+    include src/me.rsms.inter/build.mk
+    include src/io.github.notofonts.noto-sans/build.mk
+    include src/com.google.noto-color-emoji/build.mk
+    include src/com.jetbrains.mono/build.mk
+
+    FONT_BUNDLES := INTER NOTOSANS EMOJI MONO
+
+    font_package = $(word 1,$(subst :, ,$(1)))
+    font_path    = $(word 2,$(subst :, ,$(1)))
+    font_name    = $(word 3,$(subst :, ,$(1)))
+    font_pins    = $(foreach p,$(sort $(foreach w,$($(1)_FONT_FILES),\
+        $(call font_package,$(w)))),$(VENDOR_FONTS)/$(p)/src/.get-version)
+    font_quoted  = $(foreach w,$($(1)_FONT_FILES),"$(call font_name,$(w))")
+    font_folder  = $(BUNDLES)/$($(1)_FONT_BUNDLE)
+    font_copies  = $(foreach w,$($(1)_FONT_FILES),\
+        cp "$(VENDOR_FONTS)/$(call font_package,$(w))/src/$(call font_path,$(w))" \
+        "$(call font_folder,$(1))/$(call font_name,$(w)).new" && \
+        $(call INSTALL_TO,"$(call font_folder,$(1))/$(call font_name,$(w))") &&) true
+    font_prune   = cd $(call font_folder,$(1)) && for f in *; do \
+        case "$$f" in $(foreach w,$($(1)_FONT_FILES),\
+        "$(call font_name,$(w))"|)manifest.kdl) ;; *) rm -rf -- "$$f" ;; esac; done
+
+    define font_bundle_rule
+    $$(DIGESTS)/font-$$($(1)_FONT_BUNDLE): $$(call stamped,font-$$($(1)_FONT_BUNDLE))
+	$$(NO_COMMAND)
+
+    $$(call stamped,font-$$($(1)_FONT_BUNDLE)): src/$$($(1)_FONT_BUNDLE)/build.mk \
+        $$(call font_pins,$(1)) $$(call missing,$$(DIGESTS)/font-$$($(1)_FONT_BUNDLE))
+	rm -rf $$(FONTS_WORK)/$$($(1)_FONT_BUNDLE)
+	mkdir -p $$(FONTS_WORK)/$$($(1)_FONT_BUNDLE) $$(call font_folder,$(1)) \
+		$$(DIGESTS) $$(dir $$@)
+	$$(call font_copies,$(1))
+	$$(call font_prune,$(1))
+	cd $$(call font_folder,$(1)) && sha256sum -- $$(call font_quoted,$(1)) \
+		>$$(CURDIR)/$$(FONTS_WORK)/$$($(1)_FONT_BUNDLE)/digest
+	cp $$(FONTS_WORK)/$$($(1)_FONT_BUNDLE)/digest \
+		$$(DIGESTS)/font-$$($(1)_FONT_BUNDLE).new
+	$$(call INSTALL_TO,$$(DIGESTS)/font-$$($(1)_FONT_BUNDLE)) && touch $$@
+    endef
+
+    $(foreach f,$(FONT_BUNDLES),$(eval $(call font_bundle_rule,$(f))))
+
+    FONT_DIGESTS   := $(foreach f,$(FONT_BUNDLES),$(DIGESTS)/font-$($(f)_FONT_BUNDLE))
+    FONT_MANIFESTS := $(foreach f,$(FONT_BUNDLES),\
+        $(BUNDLES)/$($(f)_FONT_BUNDLE)/manifest.kdl)
+
+    .PHONY: _fonts
+    _fonts: $(FONT_DIGESTS) $(FONT_MANIFESTS)
+
     # ── Edition image ─────────────────────────────────────────────────────────
     # A fresh stage holds the edition's files; the timestamp and UUID are fixed,
     # so the same inputs give the same image (R14).
@@ -953,7 +1014,7 @@ $(BOOT_OBJ)/loader.conf loader/loader.conf
 	sh scripts/mkdisk.sh $(MKDISK_ARGS)
 
     .PHONY: _compile
-    _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H)
+    _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H) _fonts
 
     .PHONY: FORCE
     FORCE:
