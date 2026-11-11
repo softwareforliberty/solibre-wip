@@ -49,7 +49,7 @@ setup_file() {
   stand_in_toybox "${template}"
   stand_in_fonts "${template}"
   stand_in_llvm "${template}"
-  stand_in_freetype "${template}"
+  stand_in_libraries "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
@@ -146,39 +146,57 @@ add_custom_target(install-cxx-headers
 CMAKE
 }
 
-# Prints the Meson options a library's fragment sets, as -D words, one per
-# line: $1 is the tree, $2 the bundle and $3 the variable.
+# Prints the words of a variable a library's fragment sets, one per line: $1
+# is the tree, $2 the bundle and $3 the variable.
 # shellcheck disable=SC2016 # The make expands the variables.
-meson_options() {
-  make -s -f - <<MAKEFILE | tr ' ' '\n' | grep '^-D'
+fragment_words() {
+  make -s -f - <<MAKEFILE | tr ' ' '\n'
 include $1/src/$2/build.mk
 all:
 	@echo \$($3)
 MAKEFILE
 }
 
-# A stand-in for FreeType's source: a Meson project that declares the options
-# its fragment sets, installs a header, and builds one shared library with a
-# soname. It links without the C library, as the stand-in musl has none. The
-# licences are the two files the fragment names.
-stand_in_freetype() {
-  local source="$1/vendor/libraries/org.freetype/src" option
-  mkdir -p "${source}/docs"
+# A stand-in for a Meson library's source: a project that declares the options
+# its fragment sets, installs a header and a pkg-config file, and builds one
+# shared library with a soname, linking the pkg-config library $6 if given. It
+# links without the C library, as the stand-in musl has none. Each licence is
+# a file holding its name in the bundle. The arguments are the tree, the
+# bundle, the variable prefix, the library name, its ABI major and the
+# dependency, which is the name of a library of the same kind.
+stand_in_meson_library() {
+  local source="$1/vendor/libraries/$2/src" option word dependency=''
+  mkdir -p "${source}"
   touch "${source}/.get-version"
-  printf 'licence' >"${source}/LICENSE.TXT"
-  printf 'ftl' >"${source}/docs/FTL.TXT"
-  printf 'int freetype_version(void);\n' >"${source}/stand_in.h"
-  printf 'int freetype_version(void) { return 6; }\n' >"${source}/stand_in.c"
-  cat >"${source}/meson.build" <<'MESON'
+  while read -r word; do
+    mkdir -p "${source}/$(dirname "${word%%:*}")"
+    printf '%s' "${word#*:}" >"${source}/${word%%:*}"
+  done < <(fragment_words "$1" "$2" "$3_LICENCES")
+  printf 'int %s_version(void);\n' "$4" >"${source}/stand_in.h"
+  printf 'int %s_version(void) { return 1; }\n' "$4" >"${source}/stand_in.c"
+  if [[ -n "$6" ]]; then
+    dependency=", dependencies: dependency('$6')"
+    printf 'int %s_version(void);\nint use(void) { return %s_version(); }\n' \
+      "$6" "$6" >>"${source}/stand_in.c"
+  fi
+  cat >"${source}/meson.build" <<MESON
 project('stand_in', 'c')
 install_headers('stand_in.h')
-library('freetype', 'stand_in.c', version: '6.0.0', soversion: '6',
-        link_args: ['-nostdlib'], install: true)
+library = library('$4', 'stand_in.c', version: '$5.0.0', soversion: '$5',
+        link_args: ['-nostdlib'], install: true${dependency})
+import('pkgconfig').generate(library, name: '$4', description: 'stand-in')
 MESON
-  meson_options "$1" org.freetype FREETYPE_OPTIONS | while read -r option; do
+  fragment_words "$1" "$2" "$3_OPTIONS" | grep '^-D' | while read -r option; do
     option="${option#-D}"
     printf "option('%s', type: 'string')\n" "${option%%=*}"
   done >"${source}/meson_options.txt"
+}
+
+# Stand-ins for FreeType's and HarfBuzz's sources, the second linking the first
+# through pkg-config.
+stand_in_libraries() {
+  stand_in_meson_library "$1" org.freetype FREETYPE freetype 6 ''
+  stand_in_meson_library "$1" io.github.harfbuzz HARFBUZZ harfbuzz 0 freetype
 }
 
 # Prints every word of the font bundles' lists in the tree, one per line.
@@ -831,8 +849,8 @@ sysroot=build/obj/toolchain/sysroot
 @test "FreeType's bundle holds its library, both licences, its manifest and a digest" {
   bundle=build/obj/bundles/org.freetype
   [[ -f "${bundle}/libfreetype.so.6" ]]
-  [[ "$(cat "${bundle}/LICENSE.TXT")" == licence ]]
-  [[ "$(cat "${bundle}/FTL.TXT")" == ftl ]]
+  [[ "$(cat "${bundle}/LICENSE.TXT")" == LICENSE.TXT ]]
+  [[ "$(cat "${bundle}/FTL.TXT")" == FTL.TXT ]]
   cmp src/org.freetype/manifest.kdl "${bundle}/manifest.kdl"
   [[ -s build/obj/digests/freetype ]]
   [[ -f build/obj/freetype/prefix/include/stand_in.h ]]
@@ -888,4 +906,51 @@ sysroot=build/obj/toolchain/sysroot
   run build
 
   [[ "${output}" == *"rm -rf build/obj/freetype"* ]]
+}
+
+# Covers: gui-toolchain R6, R14
+@test "HarfBuzz is built against FreeType's prefix alone and its bundle holds its files" {
+  bundle=build/obj/bundles/io.github.harfbuzz
+  [[ -f "${bundle}/libharfbuzz.so.0" ]]
+  [[ "$(cat "${bundle}/COPYING")" == COPYING ]]
+  cmp src/io.github.harfbuzz/manifest.kdl "${bundle}/manifest.kdl"
+  [[ -s build/obj/digests/harfbuzz ]]
+  readelf -d "${bundle}/libharfbuzz.so.0" | grep -q 'NEEDED.*libfreetype.so.6'
+  readelf -d "${bundle}/libharfbuzz.so.0" \
+    | grep -qE 'RUNPATH.*\[/system/current/libraries/org.freetype/6\]'
+  [[ "$(readelf -d "${bundle}/libharfbuzz.so.0" | grep -c 'build/obj')" -eq 0 ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a FreeType that changes remakes HarfBuzz, and one remade to the same bytes does not" {
+  touch vendor/libraries/org.freetype/src/.get-version
+  run build
+  [[ "${output}" == *"rm -rf build/obj/freetype"* ]]
+  [[ "${output}" != *"rm -rf build/obj/harfbuzz"* ]]
+
+  printf 'int more(void) { return 2; }\n' \
+    >>vendor/libraries/org.freetype/src/stand_in.c
+  touch vendor/libraries/org.freetype/src/.get-version
+  run build
+  [[ "${output}" == *"rm -rf build/obj/harfbuzz"* ]]
+
+  run build
+  no_steps
+}
+
+# Covers: gui-toolchain R14
+@test "a libc++ header that changes remakes HarfBuzz" {
+  sed -i 's|include/c++/v1/vector|include/c++/v1/vector ${prefix}/include/c++/v1/array|' \
+    vendor/libraries/org.llvm.libcxx/src/runtimes/CMakeLists.txt
+  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+
+  run build
+
+  [[ "${output}" == *"rm -rf build/obj/harfbuzz"* ]]
+}
+
+# Covers: gui-toolchain R6
+@test "HarfBuzz's C++ link takes -nostdlib++ and its C link does not" {
+  grep -qxF -- '-nostdlib++' <(tr ' ' '\n' <build/obj/settings/harfbuzz)
+  [[ "$(tr ' ' '\n' <build/obj/settings/freetype | grep -cxF -- '-nostdlib++')" -eq 0 ]]
 }

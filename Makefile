@@ -162,6 +162,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # vendored text and input libraries.
     LIBCXX_BUNDLE     := org.llvm.libcxx
     FREETYPE_BUNDLE   := org.freetype
+    HARFBUZZ_BUNDLE   := io.github.harfbuzz
 
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
@@ -1068,7 +1069,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     $$($(1)_BUNDLE)_FILES     := $$(call library_files,$(1))
 
     $$(SETTINGS)/$$($(1)_NAME): FORCE | $$(SETTINGS)
-	$$(file >$$@.new,$$(subst $$(CURDIR)/,,$$($(1)_OPTIONS) $$(call library_ldflags,$$($(1)_LINKS))))
+	$$(file >$$@.new,$$(subst $$(CURDIR)/,,$$($(1)_OPTIONS) $$(call library_ldflags,$$($(1)_LINKS)) $$($(1)_CPP_LDFLAGS)))
 	$$(INSTALL_NEW)
 
     $$(DIGESTS)/$$($(1)_NAME): $$(call stamped,$$($(1)_NAME))
@@ -1087,7 +1088,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 		$$($(1)_WORK)/build $$($(1)_SRC) --cross-file $$(SETTINGS)/meson-cross.ini \
 		--buildtype=release --prefix=$$($(1)_PREFIX) --default-library=shared \
 		-Dc_link_args="$$(call library_ldflags,$$($(1)_LINKS))" \
-		-Dcpp_link_args="$$(call library_ldflags,$$($(1)_LINKS))" \
+		-Dcpp_link_args="$$(call library_ldflags,$$($(1)_LINKS)) $$($(1)_CPP_LDFLAGS)" \
 		$$($(1)_OPTIONS) >/dev/null
 	$$(MESON) compile -C $$($(1)_WORK)/build >/dev/null
 	$$(MESON) install -C $$($(1)_WORK)/build --strip --quiet --destdir $$($(1)_STAGE)
@@ -1100,12 +1101,16 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     $$(call copy_licences,$(1))
     endef
 
-    include src/$(FREETYPE_BUNDLE)/build.mk
-    $(eval $(call meson_library,FREETYPE))
+    # The libraries, in the order their Links need. <ID>_CPP_LDFLAGS, if a
+    # fragment sets it, are linker flags only its C++ takes.
+    MESON_LIBRARIES := FREETYPE HARFBUZZ
 
-    .PHONY: _freetype
-    _freetype: $(DIGESTS)/freetype $(FREETYPE_FILE) $(call licence_files,FREETYPE) \
-        $(BUNDLES)/$(FREETYPE_BUNDLE)/manifest.kdl
+    include $(foreach id,$(MESON_LIBRARIES),src/$($(id)_BUNDLE)/build.mk)
+    $(foreach id,$(MESON_LIBRARIES),$(eval $(call meson_library,$(id))))
+
+    .PHONY: _libraries
+    _libraries: $(foreach id,$(MESON_LIBRARIES),$(DIGESTS)/$($(id)_NAME) $($(id)_FILE) \
+        $(call licence_files,$(id)) $(BUNDLES)/$($(id)_BUNDLE)/manifest.kdl)
 
     # ── Fonts ─────────────────────────────────────────────────────────────────
     # Each font bundle's fragment lists its files as <vendor package>:<path in
@@ -1350,7 +1355,7 @@ $(BOOT_OBJ)/loader.conf loader/loader.conf
 
     .PHONY: _compile
     _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H) _fonts \
-        $(DIGESTS)/toolchain _libcxx _freetype
+        $(DIGESTS)/toolchain _libcxx _libraries
 
     .PHONY: FORCE
     FORCE:

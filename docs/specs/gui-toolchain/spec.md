@@ -384,7 +384,7 @@ come from, besides musl.
 | --- | --- | --- | --- | --- |
 | `org.llvm.libcxx` | 1 | `libc++.so.1` | `LICENSE.TXT` (libcxx's) | — |
 | `org.freetype` | 6 | `libfreetype.so.6` | `LICENSE.TXT`, `FTL.TXT` | — |
-| `io.github.harfbuzz` | 0 | `libharfbuzz.so.0` | `COPYING` | `org.freetype`, and `org.llvm.libcxx` if the spike finds it needed |
+| `io.github.harfbuzz` | 0 | `libharfbuzz.so.0` | `COPYING` | `org.freetype` |
 | `org.freedesktop.libevdev` | 2 | `libevdev.so.2` | `COPYING` | — |
 | `org.bitmath.mtdev` | 1 | `libmtdev.so.1` | `COPYING` | — |
 | `org.solibre.udev` | 1 | `libudev.so.1` | none | `org.llvm.libcxx` |
@@ -660,3 +660,4 @@ None.
 | 2026-11-11 | Vendored sources | The spike pinned: LLVM 18.1.8 (key expired in May 2026, which gpgv still accepts), FreeType 2.15.0, HarfBuzz 15.1.0, libevdev 1.14.0, mtdev 1.1.7 (from bitmath.se; no signature exists), libinput 1.32.0 (GitLab archive), libxkbcommon 1.13.2 (GitHub tag archive: it ships no release asset), xkeyboard-config 2.48, Inter 4.1, Noto Sans 2.015, Arabic 2.013, Hebrew 3.001, Devanagari 2.007, Thai 2.002, JetBrains Mono 2.304, Noto Color Emoji v2026-09-24-unicode18_0. | spike: R7 |
 | 2026-11-11 | Vendored sources, Font bundles, Assumptions | mtdev's host is `bitmath.se`, unsigned; libinput and xkbcommon are generated tag archives, recorded in Assumptions; the emoji licence is `2D/fonts/LICENSE`. The change log's libinput import count is 28. | spec-reviewer 13 and 14 (spike-1) |
 | 2026-11-11 | Vendored sources, Font bundles | Noto Color Emoji's files are under `2D/fonts/` in the newest tag. Noto Sans Thai keeps its variable font in `unhinted/variable`. | spike: the pinned releases' layouts |
+| 2026-11-11 | Library bundles | HarfBuzz links FreeType only; it needs no `libc++.so.1`. | spike: `readelf -d` on the built library |
