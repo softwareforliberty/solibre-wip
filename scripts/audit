@@ -189,7 +189,7 @@ vendor_pristine() {
     sources+=("${get%/get.sh}/src")
   done
   docker run --rm --network none -v "${PWD}:/os" "${volumes[@]}" -w /os \
-    -e PYTHONPATH=/os/tools "${IMAGE}" "${VENV}/python" -m vendortree check \
+    "${IMAGE}" "${VENV}/python" -m tools.vendortree check \
     "${sources[@]}"
 }
 
@@ -277,8 +277,7 @@ mutation_tests() {
   local modules
   mapfile -t modules < <(
     git diff --name-only --diff-filter=d "${BASE_BRANCH}..." -- 'tools/*.py' \
-      | sed -e 's|^tools/||' -e 's|/__init__\.py$||' -e 's|\.py$||' \
-        -e 's|/|.|g' -e 's|$|.*|'
+      | sed -e 's|/__init__\.py$||' -e 's|\.py$||' -e 's|/|.|g' -e 's|$|.*|'
   )
   ((${#modules[@]} > 0)) || return 0
   dev rm -rf mutants

@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from pathgen.tree import PathEntry
+from tools.pathgen.tree import PathEntry
 
 _COMMENT = "Generated from config/paths.kdl. Do not edit."
 

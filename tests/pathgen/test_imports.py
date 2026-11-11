@@ -9,8 +9,9 @@ PACKAGE = Path(__file__).resolve().parents[2] / "tools" / "pathgen"
 MODULES = sorted(PACKAGE.glob("*.py"))
 CORE = {"tree", "render"}
 CORE_FORBIDDEN = {
-    "pathgen.kdl_input",
-    "pathgen.__main__",
+    "tools.kdlnodes.parse",
+    "tools.pathgen.kdl_input",
+    "tools.pathgen.__main__",
     "ckdl",
     "os",
     "sys",
@@ -27,14 +28,14 @@ def test_there_are_modules_to_check() -> None:
     "path", [p for p in MODULES if p.stem in CORE], ids=lambda p: p.stem
 )
 def test_core_modules_import_no_edge_and_no_io_module(path: Path) -> None:
-    assert is_import_of(imported_names(path, "pathgen"), CORE_FORBIDDEN) == []
+    assert is_import_of(imported_names(path, "tools.pathgen"), CORE_FORBIDDEN) == []
 
 
 @pytest.mark.parametrize(
     "path", [p for p in MODULES if p.stem != "kdl_input"], ids=lambda p: p.stem
 )
 def test_only_kdl_input_imports_the_kdl_library(path: Path) -> None:
-    assert is_import_of(imported_names(path, "pathgen"), {"ckdl"}) == []
+    assert is_import_of(imported_names(path, "tools.pathgen"), {"ckdl"}) == []
 
 
 def test_the_import_finder_sees_plain_relative_and_from_imports(
@@ -42,16 +43,17 @@ def test_the_import_finder_sees_plain_relative_and_from_imports(
 ) -> None:
     source = tmp_path / "m.py"
     source.write_text(
-        "import os.path\nfrom . import kdl_input\nfrom .tree import x\n"
-        "from ckdl import parse\n",
+        "import os.path\nfrom . import __main__\nfrom .tree import x\n"
+        "from ckdl import parse\nfrom tools.kdlnodes import parse as p\n",
         encoding="utf-8",
     )
 
-    names = imported_names(source, "pathgen")
+    names = imported_names(source, "tools.pathgen")
 
     assert is_import_of(names, CORE_FORBIDDEN) == [
         "ckdl",
         "ckdl.parse",
         "os.path",
-        "pathgen.kdl_input",
+        "tools.kdlnodes.parse",
+        "tools.pathgen.__main__",
     ]

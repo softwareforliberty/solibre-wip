@@ -3,7 +3,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import pytest
-from pathgen.tree import PathEntry, PathgenError, PathsError, RawNode, build_entries
+
+from tools.pathgen.tree import (
+    PathEntry,
+    PathgenError,
+    PathsError,
+    RawNode,
+    build_entries,
+)
 
 
 def node(

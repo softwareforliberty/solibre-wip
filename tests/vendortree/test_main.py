@@ -5,7 +5,8 @@ import os
 from pathlib import Path
 
 import pytest
-from vendortree.__main__ import RECORD, STAMP, main
+
+from tools.vendortree.__main__ import RECORD, STAMP, main
 
 REMEDY = "not pristine; run 'make distclean' then 'make vendor'"
 

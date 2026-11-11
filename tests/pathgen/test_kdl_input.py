@@ -4,8 +4,9 @@ from pathlib import Path
 
 import ckdl
 import pytest
-from pathgen.kdl_input import KdlInputError, parse
-from pathgen.tree import PathgenError, RawNode
+
+from tools.pathgen.kdl_input import KdlInputError, parse
+from tools.pathgen.tree import PathgenError, RawNode
 
 ROOT = Path(__file__).resolve().parents[2]
 

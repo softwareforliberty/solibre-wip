@@ -26,6 +26,9 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
   command in the edition (R17 to R19).
 - `config/kernel.config`, the Makefile, the tests under `tests/`, the smoke
   test, the README, console-shell's Edition layout and gui.md's Open items.
+- The shared KDL edge under `tools/`, with pathgen moved onto it, its
+  outputs unchanged; every tool under `tools/` imported from the
+  repository root, so the audit's mutation tests can score it (Q1).
 
 **Out of scope:**
 
@@ -294,7 +297,8 @@ with one more row:
 - **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
   or limit lowered: Mull's 80% for every new or changed C test program,
   the 80% gcovr branch floor over the helper and `sys/process.c`, and the
-  Python gates over the identities generator.
+  Python gates over every changed module under `tools/`, the identities
+  generator and the shared KDL edge among them.
 - **Q2:** The helper's and the spawn edge's native tests run in the gate's
   container on its own architecture, amd64 or arm64, and in the audit's
   read-only container with only its kept capabilities (`CHOWN`, `SETUID`,
@@ -376,3 +380,5 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-11 | Scope | Scope names the change of every tool's import root, which reaches `vendortree` and its callers. | spike-2 spec-reviewer 1: mutmut scores no tool imported from `tools/`. |
+| 2026-11-11 | Q1 | Q1's Python gates cover every changed module under `tools/`, `pathgen` and `vendortree` included. | spec-4 spec-reviewer 1: Q1 named only the identities generator and the shared KDL edge, though Scope changes every tool. |

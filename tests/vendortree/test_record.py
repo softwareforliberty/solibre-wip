@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import pytest
-from vendortree.record import (
+
+from tools.vendortree.record import (
     REMEDY_DIRTY,
     REMEDY_MISSING,
     Entry,

@@ -4,8 +4,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from pathgen.render import render_header, render_make
-from pathgen.tree import PathEntry
+from tools.pathgen.render import render_header, render_make
+from tools.pathgen.tree import PathEntry
 
 FLAGS = ["-std=c17", "-Wall", "-Wextra", "-Werror", "-fsyntax-only"]
 ENTRIES = [

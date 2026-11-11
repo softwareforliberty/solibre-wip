@@ -35,6 +35,11 @@ Alternatives considered, each an unattended decision:
   shared KDL package, a refactor of `pathgen` the task doesn't need, to
   wait for a third user; importing `pathgen.kdl_input`, which ties one
   tool to the other's core types.
+- **The tools imported from the repository root,** as `tools.<pkg>`, so
+  mutmut's mutant names match the modules the tests import. Not chosen:
+  pytest's `pythonpath = ["tools"]` as now, under which mutmut scores
+  nothing (spike); running mutmut from inside `tools/`, which leaves the
+  tests outside its copy.
 - **Installing the header only when changed** with the Makefile's
   `INSTALL_TO` and a stamp. Not chosen: a compare inside the generator, a
   second copy of the rule `install-if-changed.sh` already owns.
@@ -80,6 +85,38 @@ Alternatives considered, each an unattended decision:
     writing anything, then writes the header; on `IdentityError` prints
     `<input>: <message>` to stderr and exits 1; a wrong argument count
     prints a usage line and exits 2.
+
+### Python import root: `pyproject.toml` and the tools' callers
+
+- **Job:** Q1's mutation score. mutmut names a mutant by its file's path
+  from the repository root, such as `tools.identgen.identities.*`, and
+  finds its tests by the module name they import, so the two must match.
+- **Interface:**
+  - Every tool under `tools/` imports as `tools.<pkg>`: `tools/` is a
+    namespace package, with no `__init__.py`; a tool's modules import their
+    own package and `tools.kdlnodes` by that full name; and every caller
+    runs a tool as `$PYTHON -m tools.<pkg>` with the repository root as its
+    working folder or `PYTHONPATH`: the Makefile's paths and identities
+    rules, `scripts/audit`'s vendortree check, `scripts/fetch-release.sh`
+    and the tests that run one. Elsewhere this design names modules without
+    the `tools.` prefix, except in the import-rule tests below.
+  - The import-rule tests name modules in full, as the tools now import
+    them: each `imported_names` call passes `tools.<pkg>` as the package,
+    and the forbidden sets name `tools.kdlnodes.parse` and
+    `tools.<pkg>.__main__` (`ckdl` and the I/O modules as now). Each
+    package's finder self-test, as pathgen's is, feeds a `from
+    tools.kdlnodes import parse` and a relative import of the package's
+    `__main__` and expects both caught.
+  - `pyproject.toml`: pytest's `pythonpath` and mypy's `mypy_path` name `.`
+    where they named `tools`. mutmut keeps `source_paths = ["tools/"]` and
+    gains `also_copy` for the files the tests read (`config/` and
+    `src/org.solibre.init/`) and `pytest_add_cli_args = ["-m",
+    "not subprocess"]`: a test that runs a tool with `python -m`, which
+    mutmut's copy can't drive, carries the registered `subprocess` marker
+    and still runs in the gate.
+  - `scripts/audit`'s `mutation_tests` keeps the `tools/` prefix when it
+    turns a changed path into a pattern, so `tools/identgen/identities.py`
+    becomes `tools.identgen.identities.*`.
 
 ### Build: the Makefile
 
@@ -238,6 +275,12 @@ Alternatives considered, each an unattended decision:
 - **Job:** R22 to R24: the README's layout lines; console-shell's
   Edition layout, Smoke test row and change log row; gui.md's Open items
   lines. The builder edits each in the commit of the part it describes.
+- **Earlier documents:** the import root's new invocations, each with a
+  change log row naming process-identities: console-shell's design
+  (`vendortree`'s Interface, `PYTHONPATH=<repo>/tools $PYTHON -m
+  vendortree`) and filesystem-hierarchy's design (`pathgen`'s `__main__.py`,
+  `python -m pathgen`) become `$PYTHON -m tools.<pkg>` from the repository
+  root.
 
 ## Boundary types
 
@@ -389,7 +432,7 @@ Alternatives considered, each an unattended decision:
 | R23 | Documents, Gates and tests (`edition_image.bats`) |
 | R24 | Documents |
 | R25 | Spawn edge, Gates and tests (`sys/test_process.c`) |
-| Q1 | Gates and tests (gcovr, Mull, Python gates) |
+| Q1 | Gates and tests (gcovr, Mull, Python gates, `jscpd`), Shared KDL edge, Python import root |
 | Q2 | Gates and tests (native tests in both containers) |
 | Q3 | Smoke test |
 | Q4 | Gates and tests (`scripts/check`) |
@@ -415,10 +458,13 @@ Each is checked in `scripts/check` unless it says otherwise.
   `check-lines.sh nested-include` over `src/org.solibre.sandbox/` and its
   subfolders. Its core includes no edge header: `check-lines.sh
   sys-include` over `src/org.solibre.sandbox/core/`.
-- `identgen.identities` imports neither `identgen.kdl_input`,
-  `identgen.__main__`, `ckdl`, `os`, `sys`, `io` nor `pathlib`, and only
-  `kdl_input` imports `ckdl`: `tests/identgen/test_imports.py`, using
-  `tests/import_rule.py`.
+- `identgen.identities` and `kdlnodes.nodes` import neither
+  `kdlnodes.parse`, a `__main__`, `ckdl`, `os`, `sys`, `io` nor
+  `pathlib`; `pathgen`'s rule names `kdlnodes.parse` where it named
+  `pathgen.kdl_input`; and only `kdlnodes.parse` imports `ckdl`:
+  `tests/identgen/test_imports.py`, `tests/kdlnodes/test_imports.py` and
+  `tests/pathgen/test_imports.py`, using `tests/import_rule.py`, with the
+  full `tools.` names of the [Python import root](#python-import-root-pyprojecttoml-and-the-tools-callers).
 
 ## Change log
 
@@ -426,3 +472,7 @@ Each is checked in `scripts/check` unless it says otherwise.
 | --- | --- | --- | --- |
 | 2026-11-11 | Build, Gates and tests | `_sandbox-imports` is a script, `scripts/check-sandbox-imports.sh`; `nested-include` is two patterns, for the host's `grep`; the `core includes` check covers the init core only. | spike: checkmake's five-line recipe limit; the gate runs `check-lines.sh` on macOS; the sandbox core includes `<linux/filter.h>`. |
 | 2026-11-11 | Boundary rules | `core/filter.o` and `sys/sandbox.o` may also call `__stack_chk_fail`. | spike-1 spec-reviewer 6: the build's stack protector adds it; the row was missing. |
+| 2026-11-11 | Python import root, Identities, Gates and tests, Testing, Traceability, Alternatives | The tools import as `tools.<pkg>` from the repository root and run as `-m tools.<pkg>`; pytest and mypy name `.` for `tools`; mutmut gains `also_copy` and skips `subprocess`-marked tests; the audit's patterns keep `tools.`. | spike-2 spec-reviewer 1: under `pythonpath = ["tools"]` the tests import `identgen.*` while mutmut keys `tools.identgen.*`, so it scores nothing. |
+| 2026-11-11 | Python import root, Boundary rules | The import-rule tests pass `tools.<pkg>` to `imported_names`, forbid `tools.kdlnodes.parse` and `tools.<pkg>.__main__`, and each finder self-test catches a `from tools.kdlnodes import parse` and a relative import. | design-4 architecture-reviewer 1: with bare names the rules match nothing under the new import root. |
+| 2026-11-11 | Documents | Console-shell's and filesystem-hierarchy's designs get the `$PYTHON -m tools.<pkg>` invocations, with change log rows. | design-4 architecture-reviewer 2: their documented commands would no longer run. |
+| 2026-11-11 | Python import root | mutmut's `also_copy` names the folder `src/org.solibre.init/` for the manifest, not the file. | 1.3: mutmut 3 fails copying a file whose folder it hasn't made. |

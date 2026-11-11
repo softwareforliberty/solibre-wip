@@ -26,7 +26,7 @@ die() {
 
 # Runs vendortree, which lives beside the scripts.
 vendortree() {
-  PYTHONPATH="${HERE}/../tools" "${PYTHON:-python3}" -m vendortree "$@"
+  PYTHONPATH="${HERE}/.." "${PYTHON:-python3}" -m tools.vendortree "$@"
 }
 
 # Refuses to extract onto a case-insensitive filesystem.

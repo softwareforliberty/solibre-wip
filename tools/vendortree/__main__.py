@@ -1,4 +1,4 @@
-"""Command line: python -m vendortree record SRC | has-record SRC | check SRC..."""
+"""Command line: python -m tools.vendortree record|has-record|check SRC..."""
 
 import hashlib
 import os
@@ -7,7 +7,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from vendortree.record import Entry, compare, format_record, parse_record
+from tools.vendortree.record import Entry, compare, format_record, parse_record
 
 RECORD = ".get-release"
 STAMP = ".get-version"

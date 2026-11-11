@@ -4,7 +4,7 @@ from collections.abc import Iterable
 
 import ckdl
 
-from pathgen.tree import PathgenError, RawNode
+from tools.pathgen.tree import PathgenError, RawNode
 
 
 class KdlInputError(PathgenError):

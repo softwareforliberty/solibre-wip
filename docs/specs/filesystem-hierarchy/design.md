@@ -95,7 +95,7 @@ not chosen:
   - `kdl_input.py` (edge): `parse(text: str) -> tuple[RawNode, ...]`, which
     raises `KdlInputError(message)`, a `PathgenError`, with the parser's
     message.
-  - `__main__.py`: `python -m pathgen <input> <header> <fragment>`. It
+  - `__main__.py`: `python -m tools.pathgen <input> <header> <fragment>`. It
     renders both outputs before writing either, writes each to a temporary
     file in the same directory and renames it into place, and exits 0. On an
     error it prints `<input>: <path>: <problem>`, or `<input>: <message>`,
@@ -671,3 +671,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-10 | Build | The initramfs, UKI and manifest are built through stamps, so a build with no change runs none of their steps (R38). | User request: cache the build. |
 | 2026-11-10 | Build | The init object rule adds `-MP` to `-MMD`, so a header removed by a branch switch no longer fails the build from a stale `.d` file. | switching between the spike and rebuild branches broke the shared object cache |
 | 2026-11-10 | Init edges, Flows, State and concurrency | `pid1_finish` idles in `pid1_idle`; the banner and finish are followed by the console shells; the early-boot stage alone neither forks nor handles signals. | console-shell R38. |
+| 2026-11-11 | Paths generator | `pathgen` runs as `python -m tools.pathgen` from the repository root. | process-identities: every tool under `tools/` is imported as `tools.<pkg>`, so mutmut's mutant names match the modules the tests import. |

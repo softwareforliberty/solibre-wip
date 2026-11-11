@@ -1,7 +1,10 @@
 [tool.pytest.ini_options]
-pythonpath = ["tools", "tests"]
+pythonpath = [".", "tests"]
 testpaths = ["tests/pathgen", "tests/vendortree"]
 addopts = ["--import-mode=importlib"]
+markers = [
+  "subprocess: runs a tool with python -m, which mutmut's copy can't drive",
+]
 
 [tool.ruff]
 line-length = 88
@@ -33,7 +36,7 @@ convention = "google"
 
 [tool.mypy]
 strict = true
-mypy_path = ["tools", "tests"]
+mypy_path = [".", "tests"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
@@ -55,4 +58,6 @@ show_missing = true
 
 [tool.mutmut]
 source_paths = ["tools/"]
+also_copy = ["config/", "src/org.solibre.init/"]
+pytest_add_cli_args = ["-m", "not subprocess"]
 pytest_add_cli_args_test_selection = ["tests/"]

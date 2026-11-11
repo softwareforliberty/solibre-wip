@@ -6,9 +6,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from pathgen import __main__ as cli
-from pathgen import render
-from pathgen.tree import PathEntry
+
+from tools.pathgen import __main__ as cli
+from tools.pathgen import render
+from tools.pathgen.tree import PathEntry
 
 ROOT = Path(__file__).resolve().parents[2]
 GOOD = 'dir "apps" id="apps" {\n  file "f.img" id="apps-f-img"\n}\n'
@@ -139,15 +140,16 @@ def test_the_wrong_number_of_arguments_prints_usage(
 
 
 # Covers: filesystem-hierarchy R6, R7
-def test_it_runs_as_python_dash_m_pathgen(tmp_path: Path) -> None:
+@pytest.mark.subprocess
+def test_it_runs_as_python_dash_m_tools_pathgen(tmp_path: Path) -> None:
     source = write_input(tmp_path, GOOD)
 
     result = subprocess.run(  # noqa: S603 - fixed arguments
         [
-            *(sys.executable, "-m", "pathgen", str(source)),
+            *(sys.executable, "-m", "tools.pathgen", str(source)),
             *(str(tmp_path / "paths.h"), str(tmp_path / "paths.mk")),
         ],
-        cwd=ROOT / "tools",
+        cwd=ROOT,
         capture_output=True,
         text=True,
         check=False,

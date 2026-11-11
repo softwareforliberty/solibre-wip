@@ -229,7 +229,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     $(PATHS_H) $(PATHS_MK) &: config/paths.kdl $(PATHGEN_SRC)
 	mkdir -p $(dir $(PATHS_H))
-	PYTHONPATH=tools $(PYBIN)/python -m pathgen config/paths.kdl \
+	$(PYBIN)/python -m tools.pathgen config/paths.kdl \
 		$(PATHS_H) $(PATHS_MK)
 
     # ── Tests ─────────────────────────────────────────────────────────────────

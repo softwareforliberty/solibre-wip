@@ -1,11 +1,11 @@
-"""Command line: python -m pathgen <input> <header> <fragment>."""
+"""Command line: python -m tools.pathgen <input> <header> <fragment>."""
 
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from pathgen import kdl_input, render
-from pathgen.tree import PathgenError, build_entries
+from tools.pathgen import kdl_input, render
+from tools.pathgen.tree import PathgenError, build_entries
 
 _USAGE = "usage: pathgen <input> <header> <fragment>"
 

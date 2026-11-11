@@ -114,8 +114,8 @@ Alternatives considered, each an unattended decision:
 - **Job:** the record's format and the pristine comparison, the only copy
   of either (R2, R3's readable record, R7).
 - **Depends on:** the Python standard library.
-- **Interface:** run as `PYTHONPATH=<repo>/tools $PYTHON -m vendortree`,
-  as the Makefile runs `pathgen`. Typed for `mypy --strict`.
+- **Interface:** run as `$PYTHON -m tools.vendortree` from the
+  repository root, as the Makefile runs `pathgen`. Typed for `mypy --strict`.
   - `record.py` (core): `Entry(kind, mode, digest, path)`, a frozen
     dataclass; `format_record(entries) -> str`; `parse_record(text) ->
     list[Entry]`, raising `ValueError` on a malformed line; and
@@ -770,3 +770,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-10 | Smoke test | `session_*` becomes `session::*` (the Bash guide's library prefix); `session::open` takes the guest's pid; `session::drain` is the one place that ends the reader and captures the output (`step_poweroff` used the globals itself); `session::await` also stops by the clock; `SESSION_POLL`, `JOB_SETTLE` and `QUICK_TIMEOUT` can be set so the tests need not wait; `sys/test_process.c` spawns its own binary, not `/bin/sh`. | architecture-reviewer 1, bug-reviewer 2, performance-reviewer 1-3, style-reviewer 6, spec-reviewer 3 (rebuild-1) |
 | 2026-11-10 | Gates and tests | `src/org.gnu.bash/profile` stays on the gate's `# No guide` lines: the commit hook maps a file to a guide by extension or `#!`, and the profile has neither. The Bash guide still holds it, since `shell_files` adds it to shfmt and shellcheck (R21, Q5). | architecture-reviewer 2, spec-reviewer 2 (rebuild-1) |
 | 2026-11-10 | Testing | The R28 terminal-taking clause and Q2's 3 seconds are recorded as untested by the gate, with the reason. `test_process.c` waits for children with `waitid` and `WNOWAIT` before `process_reap`, and checks its timer fired. | spec-reviewer 4, 5, test-reviewer 5, 9 (rebuild-1) |
+| 2026-11-11 | Release record | `vendortree` runs as `$PYTHON -m tools.vendortree` from the repository root, not with `PYTHONPATH=<repo>/tools`. | process-identities: every tool under `tools/` is imported as `tools.<pkg>`, so mutmut's mutant names match the modules the tests import. |

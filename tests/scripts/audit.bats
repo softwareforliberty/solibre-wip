@@ -344,6 +344,17 @@ vendor_packages() {
   [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
 }
 
+# Covers: process-identities Q1
+@test "mutmut runs on each changed tool module under its full tools. name" {
+  printf '#!/bin/sh\nprintf "tools/identgen/identities.py\\ntools/pathgen/__init__.py\\n"\n' \
+    >"${work}/bin/git"
+  export BASE_BRANCH=master
+  audit_function mutation_tests
+  [[ "${status}" -eq 0 ]]
+  run grep '/mutmut run ' "${DOCKER_LOG}"
+  [[ "${output}" == *"/mutmut run tools.identgen.identities.* tools.pathgen.*" ]]
+}
+
 # Covers: console-shell R7
 @test "the pristine check runs vendortree over every source with no network" {
   vendor_packages
@@ -353,8 +364,9 @@ vendor_packages() {
   [[ "${output}" == *"--network none"* ]]
   [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
   [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b:/os/vendor/libs/org.b/src:ro"* ]]
-  [[ "${output}" == *"-e PYTHONPATH=/os/tools"* ]]
-  [[ "${output}" == *"/opt/solibre-python/bin/python -m vendortree check vendor/kernel/org.a/src vendor/libs/org.b/src" ]]
+  [[ "${output}" == *"-w /os "* ]]
+  [[ "${output}" != *PYTHONPATH* ]]
+  [[ "${output}" == *"/opt/solibre-python/bin/python -m tools.vendortree check vendor/kernel/org.a/src vendor/libs/org.b/src" ]]
 }
 
 # Covers: console-shell R7
