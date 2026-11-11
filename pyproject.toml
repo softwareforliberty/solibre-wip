@@ -1,6 +1,11 @@
 [tool.pytest.ini_options]
 pythonpath = [".", "tests"]
-testpaths = ["tests/pathgen", "tests/kdlnodes", "tests/vendortree"]
+testpaths = [
+  "tests/pathgen",
+  "tests/identgen",
+  "tests/kdlnodes",
+  "tests/vendortree",
+]
 addopts = ["--import-mode=importlib"]
 markers = [
   "subprocess: runs a tool with python -m, which mutmut's copy can't drive",
@@ -50,7 +55,12 @@ min_confidence = 60
 
 [tool.coverage.run]
 branch = true
-source = ["tools/pathgen", "tools/kdlnodes", "tools/vendortree"]
+source = [
+  "tools/pathgen",
+  "tools/identgen",
+  "tools/kdlnodes",
+  "tools/vendortree",
+]
 
 [tool.coverage.report]
 fail_under = 80
