@@ -579,3 +579,91 @@ EOF
   [[ "${lines[0]}" == "fetching thing 1" ]]
   [[ "$(cat "${src}/.get-version")" == 1 ]]
 }
+
+# Makes two single files to download and sets file_urls and file_shas.
+make_files() {
+  printf 'font bytes\n' >"${work}/dl/Font.ttf"
+  printf 'licence\n' >"${work}/dl/LICENSE"
+  file_a="https://example.org/dl/2D/fonts/Font.ttf"
+  file_b="https://example.org/dl/2D/fonts/LICENSE"
+  sha_a="$(sha256sum "${work}/dl/Font.ttf" | cut -d' ' -f1)"
+  sha_b="$(sha256sum "${work}/dl/LICENSE" | cut -d' ' -f1)"
+}
+
+# Runs the helper in its single-file mode.
+fetch_files() {
+  sh "${helper}" --files "${work}/pkg" thing 1 "$@"
+}
+
+@test "single files are stored as they are under their file names (R8)" {
+  make_files
+
+  run fetch_files "${file_a}" "${sha_a}" "${file_b}" "${sha_b}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "fetching thing 1" ]]
+  [[ "${lines[1]}" == "thing 1 extracted to ${src}" ]]
+  [[ "$(cat "${src}/Font.ttf")" == "font bytes" ]]
+  [[ "$(cat "${src}/LICENSE")" == licence ]]
+  [[ "$(cat "${src}/.get-version")" == 1 ]]
+  [[ "$(cut -d' ' -f1,4 "${src}/.get-release")" == $'f Font.ttf\nf LICENSE' ]]
+  [[ -z "$(ls -A "${work}/tmp")" ]]
+}
+
+@test "single files replace what src held and a second run uses no network (R2, R3)" {
+  make_files
+  printf 'old\n' >"${src}/old.txt"
+
+  run fetch_files "${file_a}" "${sha_a}" "${file_b}" "${sha_b}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${src}/old.txt" ]]
+  : >"${FAKE_LOG}"
+
+  run fetch_files "${file_a}" "${sha_a}" "${file_b}" "${sha_b}"
+
+  [[ "${output}" == "thing 1 already present" ]]
+  [[ ! -s "${FAKE_LOG}" ]]
+}
+
+@test "a bad hash for one file stores none and leaves src as it was (R4)" {
+  make_files
+  printf 'keep\n' >"${src}/keep.txt"
+  printf '0\n' >"${src}/.get-version"
+  snapshot "${work}/before"
+
+  run fetch_files "${file_a}" "${sha_a}" "${file_b}" 0000
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"error: thing 1: LICENSE does not match the pinned SHA-256" ]]
+  snapshot "${work}/after"
+  cmp "${work}/before" "${work}/after"
+  [[ -z "$(ls -A "${work}/tmp")" ]]
+}
+
+@test "a file that cannot be downloaded stores none and leaves src (R4)" {
+  make_files
+  printf 'keep\n' >"${src}/keep.txt"
+  snapshot "${work}/before"
+
+  run fetch_files "${file_a}" "${sha_a}" "${missing}" "${sha_b}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"error: thing 1: cannot download ${missing}" ]]
+  snapshot "${work}/after"
+  cmp "${work}/before" "${work}/after"
+}
+
+@test "single files need a name, a version and whole url and hash pairs" {
+  make_files
+
+  run fetch_files "${file_a}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "error: usage: fetch-release.sh --files "* ]]
+
+  run fetch_files "${file_a}" "${sha_a}" "${file_b}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "error: usage: fetch-release.sh --files "* ]]
+}

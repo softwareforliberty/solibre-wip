@@ -7,10 +7,14 @@
 #
 # Usage: fetch-release.sh <package dir> <name> <version> <url> <sha256>
 #            [<signature url> <fingerprint>]
+#        fetch-release.sh --files <package dir> <name> <version> <url> <sha256>
+#            [<url> <sha256>...]
 #
 # The archive is a .tar.gz, .tar.xz, .tar.bz2 or .zip, by the URL's suffix.
 # When every entry sits under one top folder it is extracted without that
-# folder, otherwise whole.
+# folder, otherwise whole. With --files each URL is a single file, not an
+# archive: all of them are checked against their SHA-256, then each is stored
+# as it is under its file name.
 #
 # With a signature the key is <package dir>/signing-key.asc, which must hold
 # one primary key, the one with the pinned fingerprint. PYTHON names the
@@ -101,20 +105,54 @@ extract() {
   esac
 }
 
+# Makes src, refuses a case-insensitive filesystem, and says when the version
+# pinned is already there, in which case it fails.
+prepare() {
+  mkdir -p "${src}"
+  check_case "${src}"
+  if [ -f "${stamp}" ] && [ "$(cat "${stamp}")" = "${version}" ] \
+    && vendortree has-record "${src}"; then
+    echo "${name} ${version} already present"
+    return 1
+  fi
+}
+
+# Empties src; it may be a volume mountpoint, so it is not removed.
+empty_src() {
+  find "${src}" -mindepth 1 -delete
+}
+
+# Writes the release record and the version stamp, in that order.
+publish() {
+  vendortree record "${src}"
+  echo "${version}" >"${stamp}"
+  echo "${name} ${version} extracted to ${src}"
+}
+
+# Checks a file against its SHA-256.
+check_sha256() {
+  [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ]
+}
+
+# Downloads each <url> <sha256> pair into ${work}/new, checking each one.
+download_files() {
+  while [ $# -gt 0 ]; do
+    file="${work}/new/${1##*/}"
+    curl -fsL --retry 3 -o "${file}" "$1" \
+      || die "${name} ${version}: cannot download $1"
+    check_sha256 "${file}" "$2" \
+      || die "${name} ${version}: ${file##*/} does not match the pinned SHA-256"
+    shift 2
+  done
+}
+
 main() {
   [ $# -eq 5 ] || [ $# -eq 7 ] || die "usage: fetch-release.sh <package dir> <name> <version> <url> <sha256> [<signature url> <fingerprint>]"
   pkg=$1 name=$2 version=$3 url=$4 sha256=$5 sigurl=${6:-} fingerprint=${7:-}
   src="${pkg}/src"
   stamp="${src}/.get-version"
 
-  mkdir -p "${src}"
-  check_case "${src}"
-  if [ -f "${stamp}" ] && [ "$(cat "${stamp}")" = "${version}" ] \
-    && vendortree has-record "${src}"; then
-    echo "${name} ${version} already present"
-    return 0
-  fi
-
+  prepare || return 0
   work=$(mktemp -d)
   trap 'rm -rf "${work}"' EXIT
   archive="${work}/${url##*/}"
@@ -128,15 +166,37 @@ main() {
       "${work}/signature" "${work}" \
       || die "${name} ${version}: bad signature on ${archive##*/}"
   fi
-  [ "$(sha256sum "${archive}" | cut -d' ' -f1)" = "${sha256}" ] \
+  check_sha256 "${archive}" "${sha256}" \
     || die "${name} ${version}: ${archive##*/} does not match the pinned SHA-256"
-
-  # src/ may be a volume mountpoint, so empty it rather than removing it.
-  find "${src}" -mindepth 1 -delete
+  empty_src
   extract "${archive}" "${src}" "${work}"
-  vendortree record "${src}"
-  echo "${version}" >"${stamp}"
-  echo "${name} ${version} extracted to ${src}"
+  publish
 }
 
-main "$@"
+# Fetches single files: <package dir> <name> <version> then <url> <sha256>
+# pairs.
+main_files() {
+  [ $# -ge 5 ] && [ $(($# % 2)) -eq 1 ] \
+    || die "usage: fetch-release.sh --files <package dir> <name> <version> <url> <sha256> [<url> <sha256>...]"
+  pkg=$1 name=$2 version=$3
+  shift 3
+  src="${pkg}/src"
+  stamp="${src}/.get-version"
+
+  prepare || return 0
+  work=$(mktemp -d)
+  trap 'rm -rf "${work}"' EXIT
+  mkdir "${work}/new"
+  echo "fetching ${name} ${version}"
+  download_files "$@"
+  empty_src
+  cp -a "${work}/new/." "${src}/"
+  publish
+}
+
+if [ "${1:-}" = --files ]; then
+  shift
+  main_files "$@"
+else
+  main "$@"
+fi
