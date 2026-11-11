@@ -81,9 +81,11 @@ sandbox_probe() {
   sandbox_probe
   "${build[@]}"
 
+  objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"
+
   run "${build[@]}" -W src/org.solibre.sandbox/sandbox.h
 
-  [[ "$(compiles)" -eq 1 ]]
+  [[ "$(compiles)" -eq "${objects}" ]]
   [[ "${output}" == *"sandbox-core/test_probe.objs/"*"test_probe.o"* ]]
   [[ "${output}" != *"-DSOLIBRE_INIT_BUNDLE"* ]]
 }
@@ -101,9 +103,11 @@ sandbox_probe() {
   sandbox_probe
   "${build[@]}"
 
+  objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"
+
   run "${build[@]}" -W tests/support/check.h
 
-  [[ "$(compiles)" -eq 1 ]]
+  [[ "$(compiles)" -eq "${objects}" ]]
 }
 
 @test "a changed compiler or flag recompiles every object of the program" {
