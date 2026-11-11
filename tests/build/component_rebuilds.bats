@@ -21,7 +21,7 @@ forced=(
   build/obj/settings/toolchain build/obj/settings/target-c.cfg
   build/obj/settings/target-cxx.cfg build/obj/settings/meson-cross.ini
   build/obj/settings/libcxx build/obj/settings/libcxx-native
-  build/obj/settings/native-cxx.cfg
+  build/obj/settings/native-cxx.cfg build/obj/settings/freetype
 )
 
 musl_pin=vendor/libraries/org.libc.musl/src/.get-version
@@ -31,6 +31,7 @@ kernel_pin=vendor/kernel/org.kernel.linux/src/.get-version
 inter_pin=vendor/fonts/me.rsms.inter/src/.get-version
 arabic_pin=vendor/fonts/io.github.notofonts.noto-sans-arabic/src/.get-version
 libcxx_pin=vendor/libraries/org.llvm.libcxx/src/.get-version
+freetype_pin=vendor/libraries/org.freetype/src/.get-version
 
 # Prints the components a build would remake, one per line, sorted, as one
 # line. It probes the goal in `goal`, which is `_compile`, the build's. The toolchain's work folder is its sysroot, which sits beside the
@@ -47,7 +48,7 @@ remade() {
     touch -r "build/obj/stamps/${file##*/}" "${file}"
   done
   names="$(make -n "${args[@]}" "$@" "${goal:-_compile}" 2>&1 \
-    | grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|fonts/[a-z0-9.-]+)$' \
+    | grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|fonts/[a-z0-9.-]+)$' \
     | sed -E 's|/sysroot$||; s|.*/||' | LC_ALL=C sort | tr '\n' ' ')"
   for i in "${!digests[@]}"; do
     touch -d "${times[i]}" "${digests[i]}"
@@ -86,16 +87,16 @@ probe() {
   [[ "$(remade -W "${toybox_pin}")" == "toybox " ]]
 }
 
-@test "the kernel's pinned version remakes the kernel headers, the toolchain, libc++ and toybox" {
-  [[ "$(remade -W "${kernel_pin}")" == "kernel-headers libcxx toolchain toybox " ]]
+@test "the kernel's pinned version remakes the kernel headers, the toolchain, libc++, FreeType and toybox" {
+  [[ "$(remade -W "${kernel_pin}")" == "freetype kernel-headers libcxx toolchain toybox " ]]
 }
 
 @test "musl's settings remake musl and what follows from it" {
-  [[ "$(probe src/org.libc.musl/build.mk)" == "bash libcxx musl toolchain toybox " ]]
+  [[ "$(probe src/org.libc.musl/build.mk)" == "bash freetype libcxx musl toolchain toybox " ]]
 }
 
 @test "musl's pinned version remakes musl and what follows from it" {
-  [[ "$(remade -W "${musl_pin}")" == "bash libcxx musl toolchain toybox " ]]
+  [[ "$(remade -W "${musl_pin}")" == "bash freetype libcxx musl toolchain toybox " ]]
 }
 
 @test "a copied file remakes no component" {
@@ -139,16 +140,27 @@ probe() {
 }
 
 # Covers: gui-toolchain R14
-@test "libc++'s settings and pinned version remake libc++ alone" {
-  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "libcxx " ]]
-  [[ "$(remade -W "${libcxx_pin}")" == "libcxx " ]]
+@test "libc++'s settings and pinned version remake libc++ and the libraries built against it" {
+  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "freetype libcxx " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "freetype libcxx " ]]
 }
 
 # Covers: gui-toolchain R14, R46
 @test "the build's goal never makes the native runtime, and its own goal makes it alone" {
-  [[ "$(remade -W "${libcxx_pin}")" == "libcxx " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "freetype libcxx " ]]
   [[ "$(goal=_libcxx-native remade -W "${libcxx_pin}")" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native probe src/org.llvm.libcxx/build.mk)" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native remade -W "${musl_pin}")" == "" ]]
   [[ "$(goal=_libcxx-native remade -W "${kernel_pin}")" == "" ]]
+}
+
+# Covers: gui-toolchain R14, R34
+@test "FreeType's settings and pinned version remake FreeType alone" {
+  [[ "$(probe src/org.freetype/build.mk)" == "freetype " ]]
+  [[ "$(remade -W "${freetype_pin}")" == "freetype " ]]
+}
+
+# Covers: gui-toolchain R14, R35
+@test "a library's manifest remakes no component" {
+  [[ "$(probe src/org.freetype/manifest.kdl)" == "" ]]
 }

@@ -153,13 +153,15 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     SHELL_PATH_BUNDLES := $(BASH_BUNDLE) $(TOYBOX_BUNDLE)
 
     # The sandbox helper's bundle and its sources.
-    # The C++ runtime's bundle.
-    LIBCXX_BUNDLE      := org.llvm.libcxx
-
     SANDBOX_BUNDLE        := org.solibre.sandbox
     SANDBOX_SRC_DIR       := src/$(SANDBOX_BUNDLE)
     SANDBOX_CHECK_COMMAND := sandbox-check
     SANDBOX_FILES         := $(SANDBOX_CHECK_COMMAND):0755 manifest.kdl:0644
+
+    # The GUI toolchain's bundles (gui-toolchain): the C++ runtime and the
+    # vendored text and input libraries.
+    LIBCXX_BUNDLE     := org.llvm.libcxx
+    FREETYPE_BUNDLE   := org.freetype
 
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
@@ -921,20 +923,52 @@ needs_exe_wrapper = true
 		&& printf '%s\n' '$(TARGET_LDFLAGS)'; } | sha256sum >$(DIGESTS)/toolchain.new
 	$(call INSTALL_TO,$(DIGESTS)/toolchain) && touch $@
 
+    # ── Shared rules for the libraries (R14, R34) ─────────────────────────────
+    # A digest of the files under the given folders of a tree: the hash of
+    # their hashes, in order. $(call tree_digest,<tree>,<folder>...)
+    tree_digest = (cd $(1) && find $(2) -type f | LC_ALL=C sort | xargs sha256sum \
+        | sha256sum | cut -d' ' -f1)
+
+    # A copy of a file into a bundle, installed only when its bytes changed.
+    # The pin is a prerequisite too, as a re-pinned file may keep an old time.
+    # $(call copy_file,<destination>,<source>,<pin>)
+    define copy_file
+$(1): $(2) $(3)
+	mkdir -p $$(dir $$@)
+	cp $$< $$@.new
+	$$(INSTALL_NEW)
+
+    endef
+
+    # A library's licences, kept by its fragment as <path in src>:<name in the
+    # bundle> words; the library is <ID>, such as LIBCXX, and its source folder
+    # <ID>_SRC. Each has a copy rule.
+    licence_dest   = $(BUNDLES)/$($(1)_BUNDLE)/$(word 2,$(subst :, ,$(2)))
+    licence_source = $($(1)_SRC)/$(word 1,$(subst :, ,$(2)))
+    licence_files  = $(foreach l,$($(1)_LICENCES),$(call licence_dest,$(1),$(l)))
+    copy_licences  = $(foreach l,$($(1)_LICENCES),$(eval $(call copy_file,\
+        $(call licence_dest,$(1),$(l)),$(call licence_source,$(1),$(l)),\
+        $($(1)_SRC)/.get-version)))
+
+    # The files of a library's bundle: the library, its licences and the
+    # manifest, as <name>:<mode> words. $(call library_files,<ID>)
+    library_files = $($(1)_LIB):0755 \
+        $(foreach l,$($(1)_LICENCES),$(word 2,$(subst :, ,$(l))):0644) manifest.kdl:0644
+
     # ── C++ runtime (R4, R5) ──────────────────────────────────────────────────
     # LLVM's libc++ with libc++abi, built out of tree from the pinned
     # llvm-project with the build image's Clang 18 and installed as one shared
-    # library, libc++.so.1. Its settings file holds every option and flag the
+    # library. Its settings file holds every option and flag the
     # CMake run gets, so an edit to one rebuilds it, and a change to the
     # toolchain's digest does too (R14).
     LIBCXX_SRC     := vendor/libraries/$(LIBCXX_BUNDLE)/src
-    LIBCXX_LIB     := libc++.so.1
-    LIBCXX_BUILT   := $(LIBCXX_LIB):0755 LICENSE.TXT:0644
-    LIBCXX_FILES   := $(LIBCXX_BUILT) manifest.kdl:0644
-    LIBCXX_OUTPUTS := $(call bundle_inputs,$(LIBCXX_BUNDLE),$(LIBCXX_BUILT))
 
     include src/$(LIBCXX_BUNDLE)/build.mk
     $(LIBCXX_BUNDLE)_ABI_MAJOR := $(LIBCXX_ABI_MAJOR)
+    $(LIBCXX_BUNDLE)_FILES     := $(call library_files,LIBCXX)
+    LIBCXX_OUTPUTS := $(call bundle_inputs,$(LIBCXX_BUNDLE),$(LIBCXX_LIB))
+
+    $(call copy_licences,LIBCXX)
 
     # The target compiler is Clang with the toolchain's C config (both
     # languages, as libc++ is built without its own headers), linked with
@@ -954,11 +988,6 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$(file >$@.new,$(SETTINGS_LIBCXX))
 	$(INSTALL_NEW)
 
-    # A digest of the files under the given folders of a tree: the hash of
-    # their hashes, in order. $(call tree_digest,<tree>,<folder>...)
-    tree_digest = (cd $(1) && find $(2) -type f | LC_ALL=C sort | xargs sha256sum \
-        | sha256sum | cut -d' ' -f1)
-
     $(DIGESTS)/libcxx: $(call stamped,libcxx)
 	$(NO_COMMAND)
 
@@ -972,10 +1001,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 		$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) >/dev/null
 	ninja -C $(LIBCXX_WORK) install-cxx install-cxx-headers >/dev/null
 	cp $(LIBCXX_PREFIX)/lib/$(LIBCXX_LIB) $(BUNDLES)/$(LIBCXX_BUNDLE)/$(LIBCXX_LIB).new
-	cp $(LIBCXX_SRC)/$(word 1,$(subst :, ,$(LIBCXX_LICENCES))) \
-		$(BUNDLES)/$(LIBCXX_BUNDLE)/LICENSE.TXT.new
 	$(call INSTALL_TO,$(BUNDLES)/$(LIBCXX_BUNDLE)/$(LIBCXX_LIB))
-	$(call INSTALL_TO,$(BUNDLES)/$(LIBCXX_BUNDLE)/LICENSE.TXT)
 	$(call tree_digest,$(LIBCXX_PREFIX),include lib) >$(DIGESTS)/libcxx.new
 	$(call INSTALL_TO,$(DIGESTS)/libcxx) && touch $@
 
@@ -1005,7 +1031,81 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     _libcxx-native: $(call stamped,libcxx-native) $(SETTINGS)/native-cxx.cfg
 
     .PHONY: _libcxx
-    _libcxx: $(DIGESTS)/libcxx $(LIBCXX_OUTPUTS) $(BUNDLES)/$(LIBCXX_BUNDLE)/manifest.kdl
+    _libcxx: $(DIGESTS)/libcxx $(LIBCXX_OUTPUTS) $(call licence_files,LIBCXX) \
+        $(BUNDLES)/$(LIBCXX_BUNDLE)/manifest.kdl
+
+    # ── Vendored Meson libraries (R6, R11, R14, R34) ──────────────────────────
+    # Each library's fragment, src/<bundle>/build.mk, sets variables keyed by
+    # its ID (such as FREETYPE): <ID>_ABI_MAJOR, <ID>_LIB, <ID>_LINKS (bundle
+    # ids), <ID>_OPTIONS and <ID>_LICENCES. meson_library derives the rest: the
+    # component name (the ID in lower case), its work folder, prefix, digest,
+    # library path and bundle file list, and records the bundle's own
+    # <bundle>_ABI_MAJOR, _PREFIX, _DIGEST and _FILES, which the Links of
+    # other fragments, the runpath and the edition read. A library sees
+    # through pkg-config only the prefixes of its Links, and is installed
+    # through --destdir, so nothing lands outside build/obj, then moved to its
+    # prefix, the one tree that its dependents and its digest read.
+    VENDOR_LIBRARIES := vendor/libraries
+    MESON            := $(PYBIN)/meson
+
+    # The link flags every library takes, and the runpath and link folders of
+    # the bundles it links.
+    library_ldflags = $(TARGET_LDFLAGS) $(call runpath_flags,$(1))
+    link_digests    = $(foreach b,$(1),$($(b)_DIGEST))
+    link_pkgconfig  = $(subst $(space),:,$(foreach b,$(1),$($(b)_PREFIX)/lib/pkgconfig))
+
+    # $(call meson_library,<ID>)
+    define meson_library
+    $(1)_NAME   := $$(shell printf '%s' $(1) | tr A-Z a-z)
+    $(1)_SRC    := $$(VENDOR_LIBRARIES)/$$($(1)_BUNDLE)/src
+    $(1)_WORK   := $$(OBJ)/$$($(1)_NAME)
+    $(1)_PREFIX := $$(CURDIR)/$$($(1)_WORK)/prefix
+    $(1)_STAGE  := $$(CURDIR)/$$($(1)_WORK)/stage
+    $(1)_FILE   := $$(BUNDLES)/$$($(1)_BUNDLE)/$$($(1)_LIB)
+    $$($(1)_BUNDLE)_ABI_MAJOR := $$($(1)_ABI_MAJOR)
+    $$($(1)_BUNDLE)_PREFIX    := $$($(1)_PREFIX)
+    $$($(1)_BUNDLE)_DIGEST    := $$(DIGESTS)/$$($(1)_NAME)
+    $$($(1)_BUNDLE)_FILES     := $$(call library_files,$(1))
+
+    $$(SETTINGS)/$$($(1)_NAME): FORCE | $$(SETTINGS)
+	$$(file >$$@.new,$$(subst $$(CURDIR)/,,$$($(1)_OPTIONS) $$(call library_ldflags,$$($(1)_LINKS))))
+	$$(INSTALL_NEW)
+
+    $$(DIGESTS)/$$($(1)_NAME): $$(call stamped,$$($(1)_NAME))
+	$$(NO_COMMAND)
+
+    $$($(1)_FILE): $$(call stamped,$$($(1)_NAME))
+	$$(NO_COMMAND)
+
+    $$(call stamped,$$($(1)_NAME)): $$($(1)_SRC)/.get-version \
+        src/$$($(1)_BUNDLE)/build.mk $$(SETTINGS)/$$($(1)_NAME) $$(DIGESTS)/toolchain \
+        $$(DIGESTS)/libcxx $$(call link_digests,$$($(1)_LINKS)) \
+        $$(call missing,$$($(1)_FILE)) $$(call missing,$$(DIGESTS)/$$($(1)_NAME))
+	rm -rf $$($(1)_WORK)
+	mkdir -p $$($(1)_WORK) $$(BUNDLES)/$$($(1)_BUNDLE) $$(DIGESTS) $$(dir $$@)
+	PKG_CONFIG_LIBDIR=$$(call link_pkgconfig,$$($(1)_LINKS)) $$(MESON) setup \
+		$$($(1)_WORK)/build $$($(1)_SRC) --cross-file $$(SETTINGS)/meson-cross.ini \
+		--buildtype=release --prefix=$$($(1)_PREFIX) --default-library=shared \
+		-Dc_link_args="$$(call library_ldflags,$$($(1)_LINKS))" \
+		-Dcpp_link_args="$$(call library_ldflags,$$($(1)_LINKS))" \
+		$$($(1)_OPTIONS) >/dev/null
+	$$(MESON) compile -C $$($(1)_WORK)/build >/dev/null
+	$$(MESON) install -C $$($(1)_WORK)/build --strip --quiet --destdir $$($(1)_STAGE)
+	mv $$($(1)_STAGE)$$($(1)_PREFIX) $$($(1)_PREFIX)
+	cp -L $$($(1)_PREFIX)/lib/$$($(1)_LIB) $$($(1)_FILE).new
+	$$(call INSTALL_TO,$$($(1)_FILE))
+	$$(call tree_digest,$$($(1)_PREFIX),include lib) >$$(DIGESTS)/$$($(1)_NAME).new
+	$$(call INSTALL_TO,$$(DIGESTS)/$$($(1)_NAME)) && touch $$@
+
+    $$(call copy_licences,$(1))
+    endef
+
+    include src/$(FREETYPE_BUNDLE)/build.mk
+    $(eval $(call meson_library,FREETYPE))
+
+    .PHONY: _freetype
+    _freetype: $(DIGESTS)/freetype $(FREETYPE_FILE) $(call licence_files,FREETYPE) \
+        $(BUNDLES)/$(FREETYPE_BUNDLE)/manifest.kdl
 
     # ── Fonts ─────────────────────────────────────────────────────────────────
     # Each font bundle's fragment lists its files as <vendor package>:<path in
@@ -1250,7 +1350,7 @@ $(BOOT_OBJ)/loader.conf loader/loader.conf
 
     .PHONY: _compile
     _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H) _fonts \
-        $(DIGESTS)/toolchain _libcxx
+        $(DIGESTS)/toolchain _libcxx _freetype
 
     .PHONY: FORCE
     FORCE:

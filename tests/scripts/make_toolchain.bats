@@ -41,3 +41,31 @@ teardown() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" =~ ^-Wl,-rpath,/[^[:space:]]*/org\.libc\.musl/1\ -Wl,-rpath-link,${work}/build/obj/bundles/org\.libc\.musl$ ]]
 }
+
+# Covers: gui-toolchain R14, R35
+@test "the Makefile names no library file: the fragments do" {
+  run grep -nE 'lib[A-Za-z0-9+_-]+\.so\.[0-9]' "${work}/Makefile"
+
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: gui-toolchain R6, R14, R35
+@test "a library's bundle variables are derived from its fragment" {
+  printf '_bundle:\n\t@echo $(org.freetype_ABI_MAJOR) $(org.freetype_PREFIX) $(org.freetype_DIGEST)\n\t@echo $(org.freetype_FILES)\n' \
+    >"${work}/probe.mk"
+
+  run make -s -C "${work}" -f Makefile -f probe.mk _bundle
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "6 ${work}/build/obj/freetype/prefix build/obj/digests/freetype" ]]
+  [[ "${lines[1]}" == "libfreetype.so.6:0755 LICENSE.TXT:0644 FTL.TXT:0644 manifest.kdl:0644" ]]
+}
+
+# Covers: gui-toolchain R35
+@test "libc++'s files are derived the same way, its licence included" {
+  printf '_bundle:\n\t@echo $(org.llvm.libcxx_FILES)\n' >"${work}/probe.mk"
+
+  run make -s -C "${work}" -f Makefile -f probe.mk _bundle
+
+  [[ "${output}" == "libc++.so.1:0755 LICENSE.TXT:0644 manifest.kdl:0644" ]]
+}

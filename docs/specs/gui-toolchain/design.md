@@ -187,18 +187,38 @@ Alternatives considered, each an unattended decision:
   - Each fragment sets, for its component (`freetype`, `harfbuzz`,
     `libevdev`, `mtdev`, `libinput`, `xkbcommon`): its ABI major, its
     Meson options ([Library options](spec.md#library-options)), its Links
-    as bundle ids, its library's file in the install tree, and its licences
-    as `<path in src>:<name in bundle>` words. It holds no rule.
+    as bundle ids, its library's file name, and its licences as
+    `<path in src>:<name in bundle>` words. A fragment whose library
+    folder lies outside the prefix (libinput's) sets it as `<ID>_LIBDIR`, a
+    hierarchy path. It holds no rule and names no build path.
+  - The template derives everything else from those variables: the bundle,
+    the prefix, the digest, the library's path and the bundle's staged file
+    list (the library, the licences' names and `manifest.kdl`). No other
+    Makefile list or map names a library; libc++'s licence uses the same
+    copy rule.
   - `$(eval $(call meson_library,<component>))` makes the settings file and
     a stamp rule on the pin, the fragment, the settings file and the
     toolchain's, runtime's and Links' digests. The recipe removes
     `build/obj/<component>/`, runs `meson setup` with the cross file,
-    `--buildtype=release`, the prefix `build/obj/<component>/prefix`, the
-    options, and link arguments from `TARGET_LDFLAGS` and `runpath_flags`.
-    `PKG_CONFIG_LIBDIR` is set to the Links' prefixes. It then compiles,
-    runs `meson install --strip`, copies the library under its soname into
-    the bundle folder, and installs the digest. Licences have copy rules of
-    their own.
+    `--buildtype=release`, the absolute prefix `build/obj/<component>/prefix`,
+    `--libdir` (`lib`, or the fragment's `<ID>_LIBDIR`), the options, and
+    link arguments from `TARGET_LDFLAGS` and `runpath_flags`.
+    `PKG_CONFIG_LIBDIR` is set to the Links' `<prefix>/lib/pkgconfig`
+    folders. It then compiles, runs `meson install --strip` with
+    `--destdir build/obj/<component>/stage`, so a folder option outside the
+    prefix writes nothing outside `build/obj`, and moves `stage<prefix>` to
+    the prefix. It copies the library under its soname from its library
+    folder into the bundle folder, and installs the digest. Licences have
+    copy rules of their own.
+  - **The prefix is each library's one installed tree.** Its `.pc` files'
+    `prefix=`, `-I` and `-L` name it, and every consumer reads it:
+    dependents' `PKG_CONFIG_LIBDIR`, the digest (the prefix's `include`
+    and `lib`, and the bundle's library file), `gui-check`'s `-isystem`
+    folders and the library copy. The one thing read from the staged tree
+    is a library outside the prefix, as `stage<ID_LIBDIR>/<library>`:
+    libinput's. The data and settings folders staged there are read by
+    nothing; the quirks are copied from the source. mtdev and our libudev
+    write their prefixes directly, in the same layout.
   - **libinput:** the data and settings directory options give the quirks
     and override paths of [Library options](spec.md#library-options),
     built from the path helpers in [Build](#build-the-makefile). Its
@@ -831,3 +851,5 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Toolchain | The three settings files are in `build/obj/settings/`, not the toolchain's work folder; the toolchain digest covers `TARGET_LDFLAGS`. | rebuild: the install of a FORCE file in a work folder looked like a build step to R13's rule. |
 | 2026-11-11 | Toolchain, C++ runtime | The toolchain digest covers `TARGET_LDFLAGS`; libcxx's settings file holds its CMake flags. | bug-reviewer 2 (spike-1): a link-flag edit left `libudev.so.1`, `gui-check` and libc++ stale. |
 | 2026-11-11 | Toolchain | `_print-target-link-flags` prints the link flags a target program gets, so the toolchain bats file links its programs as the build does. | rebuild: toolchain.bats |
+| 2026-11-11 | Vendored libraries | libinput's `--libdir` is its bundle folder; every Meson library installs through `--destdir`, so no fragment names a build path; the template derives each library's bundle, prefix, digest, path and file list from its fragment, with no other map, and libc++'s licence uses the same copy rule. | spec-reviewer 6, architecture-reviewer 7 and 8 (spike-1) |
+| 2026-11-11 | Vendored libraries | Each library's prefix is its one installed tree: the recipe moves `stage<prefix>` from `--destdir` into it, so its `.pc` files name it, and dependents' `PKG_CONFIG_LIBDIR`, the digest, `gui-check`'s includes and the library copy read it; only libinput's library is read from the staged tree, under its `LIBINPUT_LIBDIR`. | architecture-reviewer 1 (design-3): with `--destdir` the prefixes were empty, so HarfBuzz couldn't find FreeType nor libinput libevdev. |

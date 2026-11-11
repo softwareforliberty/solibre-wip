@@ -3,6 +3,7 @@
 
 # The loader's folder is <bundle>/<abi major>.
 LIBCXX_ABI_MAJOR := 1
+LIBCXX_LIB := libc++.so.1
 
 # What the target and native builds share. libc++abi is built as a static
 # archive and merged into the shared libc++.so.1, so there is no libc++abi.so,
