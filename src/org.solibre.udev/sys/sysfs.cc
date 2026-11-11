@@ -121,10 +121,8 @@ std::expected<std::string, int> ReadAll(int fd) {
   while (content.size() < kMaxAttributeBytes) {
     const std::size_t want =
         std::min(chunk.size(), kMaxAttributeBytes - content.size());
+    // A regular file's read is not interrupted by a signal.
     const ssize_t got = ::read(fd, chunk.data(), want);
-    if (got < 0 && errno == EINTR) {
-      continue;
-    }
     if (got < 0) {
       return std::unexpected(errno);
     }
