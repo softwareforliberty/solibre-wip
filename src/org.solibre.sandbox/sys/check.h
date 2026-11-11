@@ -2,14 +2,18 @@
  * The case runner of sandbox-check: runs each case in a child of its own and
  * reports how the child ended.
  */
-#ifndef SANDBOX_CHECK_H
-#define SANDBOX_CHECK_H
+#ifndef SANDBOX_SYS_CHECK_H
+#define SANDBOX_SYS_CHECK_H
 
 #include <stddef.h>
 #include <stdio.h>
 
-#define CHECK_EXPECT_EXIT 0   // the child exits with status 0
-#define CHECK_EXPECT_KILLED 1 // the child is killed by SIGSYS
+#define CHILD_FAILED 1 // the status of a child whose case went wrong
+
+enum check_expect {
+	CHECK_EXPECT_EXIT,  // the child exits with status 0
+	CHECK_EXPECT_KILLED // the child is killed by SIGSYS
+};
 
 /**
  * struct check_case - One case of sandbox-check.
@@ -20,7 +24,7 @@
 struct check_case {
 	const char *name;
 	void (*run)(void);
-	int expect;
+	enum check_expect expect;
 };
 
 /**
@@ -37,4 +41,4 @@ struct check_case {
  */
 int check_run(const struct check_case *cases, size_t count, FILE *out);
 
-#endif /* SANDBOX_CHECK_H */
+#endif /* SANDBOX_SYS_CHECK_H */

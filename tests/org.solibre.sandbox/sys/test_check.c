@@ -5,12 +5,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #include "../../../src/org.solibre.sandbox/sys/check.h"
 #include "../../support/check.h"
 
 #define TEXT_SIZE 4096
+#define TIMER_US 2000
+#define PAUSE_US 50000
 
 static pid_t test_pid;
 
@@ -54,6 +57,14 @@ static void returns(void)
 	leave_unless_child();
 }
 
+/* Lasts long enough for the parent's timer to interrupt its wait. */
+static void exits_zero_after_a_pause(void)
+{
+	leave_unless_child();
+	usleep(PAUSE_US);
+	exit(0);
+}
+
 /* Passes only when the child's core file limit is 0, both soft and hard. */
 static void exits_zero_without_core(void)
 {
@@ -73,6 +84,7 @@ static int run(const struct check_case *cases, size_t count, char *text,
 	size_t got;
 	int result;
 
+	fflush(stdout); // a buffered line must not be repeated by each child
 	CHECK(out != NULL);
 	if (out == NULL) {
 		text[0] = '\0';
@@ -168,6 +180,31 @@ static void a_child_that_cannot_be_waited_for_fails_to_start(void)
 			"child processes)\n");
 }
 
+static void ignore_the_timer(int sig)
+{
+	(void)sig;
+}
+
+static void a_signal_during_the_wait_does_not_fail_the_case(void)
+{
+	const struct check_case cases[] = {
+		{ "slow", exits_zero_after_a_pause, CHECK_EXPECT_EXIT },
+	};
+	struct sigaction act = { .sa_handler = ignore_the_timer };
+	struct itimerval timer = { .it_interval = { .tv_usec = TIMER_US },
+				   .it_value = { .tv_usec = TIMER_US } };
+	struct itimerval off = { { 0, 0 }, { 0, 0 } };
+	char text[TEXT_SIZE];
+
+	sigemptyset(&act.sa_mask); // no SA_RESTART: the wait must be retried
+	CHECK(sigaction(SIGALRM, &act, NULL) == 0);
+	CHECK(setitimer(ITIMER_REAL, &timer, NULL) == 0);
+	CHECK(run(cases, 1, text, sizeof(text)) == 0);
+	CHECK(setitimer(ITIMER_REAL, &off, NULL) == 0);
+	signal(SIGALRM, SIG_DFL);
+	CHECK_STR(text, "sandbox-check: slow: ok\n");
+}
+
 /* Gives the cases a core limit to lower, when the hard limit allows one. */
 static void raise_the_soft_core_limit(void)
 {
@@ -176,7 +213,10 @@ static void raise_the_soft_core_limit(void)
 	if (getrlimit(RLIMIT_CORE, &limit) == 0 && limit.rlim_max > 0) {
 		limit.rlim_cur = 1;
 		setrlimit(RLIMIT_CORE, &limit);
+		return;
 	}
+	printf("note: the hard core limit is 0 here, so the core limit test "
+	       "proves nothing\n");
 }
 
 int main(void)
@@ -188,6 +228,7 @@ int main(void)
 	one_failure_does_not_stop_the_rest();
 	the_child_has_a_core_file_limit_of_zero();
 	no_cases_pass();
+	a_signal_during_the_wait_does_not_fail_the_case();
 	a_child_that_cannot_be_waited_for_fails_to_start();
 	return check_status();
 }

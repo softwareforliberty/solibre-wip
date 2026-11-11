@@ -1,14 +1,13 @@
-#include "check.h"
-
 #include <errno.h>
 #include <signal.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define CHILD_FAILED 1 // the status of a child whose case went wrong
+#include "check.h"
 
 /* Runs one case in a child. Return: its wait status, or -errno. */
 static int run_in_child(const struct check_case *c)
@@ -25,8 +24,10 @@ static int run_in_child(const struct check_case *c)
 		c->run();
 		_exit(CHILD_FAILED);
 	}
-	if (waitpid(pid, &status, 0) < 0)
-		return -errno;
+	while (waitpid(pid, &status, 0) < 0) {
+		if (errno != EINTR)
+			return -errno;
+	}
 	return status;
 }
 

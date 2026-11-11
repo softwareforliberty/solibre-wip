@@ -13,14 +13,13 @@
 #include "sys/check.h"
 
 #define X32_BIT 0x40000000L
-#define CHILD_FAILED 1 // the status of a child whose case went wrong
 #define EXIT_USAGE 2
 #define COUNT(list) (sizeof(list) / sizeof((list)[0]))
 
 /* The call any case needs to end its child. */
-#define ENDING_CALL               \
-	{                         \
-		SYS_exit_group, 0 \
+#define ENDING_CALL                                 \
+	{                                           \
+		.syscall = SYS_exit_group, .err = 0 \
 	}
 
 /* Enters the sandbox with the rules; a refusal ends the child as failed. */
@@ -32,7 +31,9 @@ static void enter(const struct sandbox_rule *rules, size_t count)
 
 static void case_allowed(void)
 {
-	const struct sandbox_rule rules[] = { { SYS_getpid, 0 }, ENDING_CALL };
+	const struct sandbox_rule rules[] = {
+		{ .syscall = SYS_getpid, .err = 0 }, ENDING_CALL
+	};
 
 	enter(rules, COUNT(rules));
 	_exit(syscall(SYS_getpid) > 0 ? 0 : CHILD_FAILED);
@@ -40,8 +41,9 @@ static void case_allowed(void)
 
 static void case_listed_errno(void)
 {
-	const struct sandbox_rule rules[] = { { SYS_getppid, ENOSYS },
-					      ENDING_CALL };
+	const struct sandbox_rule rules[] = {
+		{ .syscall = SYS_getppid, .err = ENOSYS }, ENDING_CALL
+	};
 	long got;
 
 	enter(rules, COUNT(rules));
@@ -71,8 +73,9 @@ static void *thread_main(void *arg)
 
 static void case_other_thread(void)
 {
-	const struct sandbox_rule rules[] = { { SYS_read, 0 },
-					      { SYS_write, 0 },
+	const struct sandbox_rule rules[] = { { .syscall = SYS_read, .err = 0 },
+					      { .syscall = SYS_write,
+						.err = 0 },
 					      ENDING_CALL };
 	int wake[2];
 	int never[2];
@@ -93,7 +96,9 @@ static void case_other_thread(void)
 
 static void case_ia32(void)
 {
-	const struct sandbox_rule rules[] = { { SYS_getpid, 0 }, ENDING_CALL };
+	const struct sandbox_rule rules[] = {
+		{ .syscall = SYS_getpid, .err = 0 }, ENDING_CALL
+	};
 	long number = SYS_getpid;
 
 	enter(rules, COUNT(rules));
@@ -108,7 +113,9 @@ static void case_ia32(void)
 
 static void case_x32(void)
 {
-	const struct sandbox_rule rules[] = { { SYS_getpid, 0 }, ENDING_CALL };
+	const struct sandbox_rule rules[] = {
+		{ .syscall = SYS_getpid, .err = 0 }, ENDING_CALL
+	};
 
 	enter(rules, COUNT(rules));
 	syscall(SYS_getpid | X32_BIT);
@@ -116,14 +123,24 @@ static void case_x32(void)
 }
 
 static const struct check_case CASES[] = {
-	{ "allowed call runs", case_allowed, CHECK_EXPECT_EXIT },
-	{ "listed call fails with its errno", case_listed_errno,
-	  CHECK_EXPECT_EXIT },
-	{ "unlisted call kills the process", case_unlisted,
-	  CHECK_EXPECT_KILLED },
-	{ "other thread is filtered", case_other_thread, CHECK_EXPECT_KILLED },
-	{ "32-bit call kills the process", case_ia32, CHECK_EXPECT_KILLED },
-	{ "x32 call kills the process", case_x32, CHECK_EXPECT_KILLED },
+	{ .name = "allowed call runs",
+	  .run = case_allowed,
+	  .expect = CHECK_EXPECT_EXIT },
+	{ .name = "listed call fails with its errno",
+	  .run = case_listed_errno,
+	  .expect = CHECK_EXPECT_EXIT },
+	{ .name = "unlisted call kills the process",
+	  .run = case_unlisted,
+	  .expect = CHECK_EXPECT_KILLED },
+	{ .name = "other thread is filtered",
+	  .run = case_other_thread,
+	  .expect = CHECK_EXPECT_KILLED },
+	{ .name = "32-bit call kills the process",
+	  .run = case_ia32,
+	  .expect = CHECK_EXPECT_KILLED },
+	{ .name = "x32 call kills the process",
+	  .run = case_x32,
+	  .expect = CHECK_EXPECT_KILLED },
 };
 
 int main(int argc, char **argv)
