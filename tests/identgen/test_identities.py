@@ -112,7 +112,6 @@ def test_valid_nodes_become_identities_in_order() -> None:
     ]
 
 
-# Covers: process-identities R3
 def test_no_nodes_give_no_identities() -> None:
     assert check([]) == []
 

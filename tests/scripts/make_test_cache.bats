@@ -67,7 +67,6 @@ compiles() {
 
 # A sandbox test program is built from the sandbox bundle alone. The case adds
 # a probe that includes the helper's header and the shared test support.
-# Covers: process-identities R9, Q2
 sandbox_probe() {
   mkdir -p "${work}/tests/org.solibre.sandbox/core"
   printf '#include "../../../src/org.solibre.sandbox/sandbox.h"\n#include "../../support/check.h"\nint main(void) { return check_status(); }\n' \

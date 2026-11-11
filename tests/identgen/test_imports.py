@@ -22,14 +22,12 @@ def test_there_are_modules_to_check() -> None:
     assert {path.stem for path in MODULES} >= {"__init__", "identities"}
 
 
-# Covers: process-identities R3
 def test_the_core_imports_no_edge_and_no_io_module() -> None:
     names = imported_names(PACKAGE / "identities.py", "tools.identgen")
 
     assert is_import_of(names, CORE_FORBIDDEN) == []
 
 
-# Covers: process-identities R3
 @pytest.mark.parametrize("path", MODULES, ids=lambda p: p.stem)
 def test_no_module_imports_the_kdl_library(path: Path) -> None:
     assert is_import_of(imported_names(path, "tools.identgen"), {"ckdl"}) == []

@@ -28,7 +28,7 @@ def main(argv: Sequence[str]) -> int:
     try:
         text = Path(source).read_text(encoding="utf-8")
         header_text = render_header(source, check(parse(text)))
-    except (IdentityError, KdlInputError) as error:
+    except (IdentityError, KdlInputError, UnicodeDecodeError) as error:
         print(f"{source}: {error}", file=sys.stderr)
         return 1
     header.write_text(header_text, encoding="utf-8")

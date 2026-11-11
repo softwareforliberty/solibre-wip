@@ -22,14 +22,12 @@ def test_there_are_modules_to_check() -> None:
     assert {path.stem for path in MODULES} >= {"__init__", "nodes", "parse"}
 
 
-# Covers: process-identities R3
 def test_the_nodes_module_imports_no_edge_and_no_io_module() -> None:
     names = imported_names(PACKAGE / "nodes.py", "tools.kdlnodes")
 
     assert is_import_of(names, NODES_FORBIDDEN) == []
 
 
-# Covers: process-identities R3
 @pytest.mark.parametrize(
     "path", [p for p in MODULES if p.stem != "parse"], ids=lambda p: p.stem
 )

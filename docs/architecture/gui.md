@@ -259,6 +259,10 @@ Each is one vibe, merged before the next starts.
   or `scene-workers` to settle.
 - The launcher starting apps as `app`. For `display-core` or `scene-workers`
   to settle.
+- `CONFIG_IA32_EMULATION` gives every process, sandboxed or not, the 32-bit
+  system call entry, only so that `sandbox-check` can prove the helper kills
+  it. Revisit once that proof is not needed: drop the option and the
+  `32-bit call` case, or default the emulation to disabled.
 - Owning the DRM and input device nodes with no udev, hotplugged ones
   included. For `display-core` to settle.
 - The runtime folder `/virtual/runtime/machine/org.solibre.display/`, which

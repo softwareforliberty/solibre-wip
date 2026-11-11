@@ -213,11 +213,13 @@ main() {
   mapfile -t core_files < <(files 'src/org.solibre.init/core/*')
   mapfile -t sandbox_files < <(files 'src/org.solibre.sandbox/*')
   mapfile -t sandbox_core_files < <(files 'src/org.solibre.sandbox/core/*')
-  mapfile -t arch_files < <(files 'src/org.solibre.sandbox/core/filter.c' \
-    'src/org.solibre.sandbox/core/filter.h' \
-    'src/org.solibre.sandbox/sys/sandbox.c' \
-    'src/org.solibre.sandbox/sys/check.c' \
-    'src/org.solibre.sandbox/sys/check.h')
+  # Only sandbox.h, sys/arch.h and the x86-64-only sandbox-check test the
+  # architecture; every other sandbox source is held to the rule by default.
+  mapfile -t arch_files < <(files 'src/org.solibre.sandbox/*' \
+    ':(exclude)src/org.solibre.sandbox/sandbox.h' \
+    ':(exclude)src/org.solibre.sandbox/sys/arch.h' \
+    ':(exclude)src/org.solibre.sandbox/sandbox-check.c' \
+    ':(exclude)src/org.solibre.sandbox/manifest.kdl')
   mapfile -t make_files < <(files Makefile scripts/mkdisk.sh 'src/*/build.mk')
   mapfile -t get_files < <(files 'vendor/*/*/get.sh')
   mapfile -t edge_files < <(files 'src/org.solibre.init/sys/process.c' \

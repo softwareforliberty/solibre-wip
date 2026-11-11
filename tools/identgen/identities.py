@@ -37,7 +37,7 @@ def check(nodes: Sequence[RawNode]) -> list[Identity]:
         if problem is not None:
             raise IdentityError(f"{_label(node, place)}: {problem}")
         identities.append(
-            Identity(str(node.args[0]), int(str(node.props["uid"])), _gid(node))
+            Identity(str(node.args[0]), _id(node, "uid"), _id(node, "gid"))
         )
     return identities
 
@@ -58,8 +58,8 @@ def render_header(source: str, identities: Sequence[Identity]) -> str:
     return "\n".join(lines)
 
 
-def _gid(node: RawNode) -> int:
-    return int(str(node.props["gid"]))
+def _id(node: RawNode, key: str) -> int:
+    return int(str(node.props[key]))
 
 
 def _label(node: RawNode, place: int) -> str:

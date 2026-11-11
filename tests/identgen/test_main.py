@@ -73,6 +73,22 @@ def test_invalid_kdl_prints_the_parsers_message(
 
 
 # Covers: process-identities R3
+def test_a_file_that_is_not_utf8_prints_one_error_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "identities.kdl"
+    source.write_bytes(b"display uid=1 gid=1 \xff\n")
+    header = tmp_path / "identities.h"
+
+    status = cli.main([str(source), str(header)])
+
+    error = capsys.readouterr().err
+    assert status == 1
+    assert error.startswith(f"{source}: ")
+    assert error.count("\n") == 1
+    assert not header.exists()
+
+
 def test_the_wrong_number_of_arguments_prints_usage(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -80,7 +96,7 @@ def test_the_wrong_number_of_arguments_prints_usage(
     assert capsys.readouterr().err == "usage: identgen <input> <header>\n"
 
 
-# Covers: process-identities R2, R3
+# Covers: process-identities R2
 @pytest.mark.subprocess
 def test_it_runs_as_python_dash_m_tools_identgen(tmp_path: Path) -> None:
     source = tmp_path / "identities.kdl"
