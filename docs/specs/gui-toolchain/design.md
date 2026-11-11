@@ -124,7 +124,9 @@ Alternatives considered, each an unattended decision:
     -fno-rtti` and `CXX_WARNINGS`, the Warnings row. Our target C++ is
     compiled with `--config=target-cxx.cfg $(CXX_LANGUAGE) $(CXX_WARNINGS)
     -O2`, and the native tests with the native config and the same two
-    variables (R46). `_print-cxx-flags` prints the native set for the gate.
+    variables (R46). `_print-cxx-flags` prints the native set for the gate, and
+    `_print-target-link-flags` the link flags a target program gets, for
+    the toolchain bats file.
   - A stamp rule `toolchain`, on musl's and the kernel headers' stamps and
     `build/obj/settings/toolchain`, builds `build/obj/toolchain/sysroot/`
     in the layout Clang's Linux driver expects for `x86_64-linux-musl`. It
@@ -828,3 +830,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Toolchain, C++ runtime, Vendored libraries | Proven: Clang's `--gcc-install-dir` must name a folder holding `crtbegin.o` (copied with `crtbeginS.o`, `crtendS.o`, `libgcc.a`, `libgcc_eh.a`) or the driver finds the host's glibc headers; libc++ needs `LIBCXXABI_HAS_GCC_S_LIB`, `LIBCXX_HAS_ATOMIC_LIB` and the `pthread`/`rt` options off and `LIBCXXABI_HAS_CXA_THREAD_ATEXIT_IMPL` off; `-Wl,-rpath-link` of what a linked library needs is separate from `RUNPATH`; mtdev's libtool needs a GNU host triple and the ld and flags in `CC`; libinput's C++ header check links with `-nostdlib++`. | spike |
 | 2026-11-11 | Toolchain | The three settings files are in `build/obj/settings/`, not the toolchain's work folder; the toolchain digest covers `TARGET_LDFLAGS`. | rebuild: the install of a FORCE file in a work folder looked like a build step to R13's rule. |
 | 2026-11-11 | Toolchain, C++ runtime | The toolchain digest covers `TARGET_LDFLAGS`; libcxx's settings file holds its CMake flags. | bug-reviewer 2 (spike-1): a link-flag edit left `libudev.so.1`, `gui-check` and libc++ stale. |
+| 2026-11-11 | Toolchain | `_print-target-link-flags` prints the link flags a target program gets, so the toolchain bats file links its programs as the build does. | rebuild: toolchain.bats |

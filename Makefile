@@ -813,6 +813,13 @@ $(subst $(CURDIR)/,,$(TOYBOX_ARGS))
     LOADER := $(call library_bundle,$(MUSL_BUNDLE),$(MUSL_ABI_MAJOR))/ld-musl-$(ARCH).so.1
     TARGET_LDFLAGS := --ld-path=$(BINUTILS_LD) -Wl,--dynamic-linker=$(LOADER) \
         -static-libgcc -Wl,--enable-new-dtags -Wl,--as-needed
+    # The link flags a program of ours gets: the runtime's bundle folder is its
+    # runpath. The toolchain bats file reads them from here.
+    .PHONY: _print-target-link-flags
+    _print-target-link-flags:
+	$(info $(TARGET_LDFLAGS) $(call runpath_flags,$(LIBCXX_BUNDLE)))
+	@:
+
     # -Wl,-rpath of the library bundle folders of the given bundle ids, and
     # -Wl,-rpath-link of their build/obj/bundles folders, where the linker
     # reads what those libraries need. $(call runpath_flags,<bundle id>...)

@@ -344,13 +344,13 @@ vendor_packages() {
   [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
 }
 
-# Covers: process-identities R18
-@test "the amd64 check also runs sandbox-check's usage tests on the built program" {
+# Covers: process-identities R18, gui-toolchain R42
+@test "the amd64 check also runs sandbox-check's usage tests and the toolchain's tests" {
   audit_function amd64_tools
   [[ "${status}" -eq 0 ]]
   run grep -- '--platform linux/amd64' "${DOCKER_LOG}"
   [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
-  [[ "${output}" == *"bats tests/build/tools.bats tests/build/sandbox_check.bats" ]]
+  [[ "${output}" == *"bats tests/build/tools.bats tests/build/sandbox_check.bats tests/build/toolchain.bats" ]]
 }
 
 # Covers: process-identities Q1
