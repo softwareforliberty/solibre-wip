@@ -365,9 +365,9 @@ Versions are pinned by the spike (R7). Each licence file is named in
 | `vendor/libraries/org.freetype` | `freetype` | `download.savannah.gnu.org/releases/freetype/freetype-<v>.tar.xz` | `.sig`, then SHA-256 |
 | `vendor/libraries/io.github.harfbuzz` | `harfbuzz` | `harfbuzz-<v>.tar.xz`, HarfBuzz's GitHub release | SHA-256 |
 | `vendor/libraries/org.freedesktop.libevdev` | `libevdev` | `freedesktop.org/software/libevdev/libevdev-<v>.tar.xz` | `.sig`, then SHA-256 |
-| `vendor/libraries/org.bitmath.mtdev` | `mtdev` | `bitmath.org/code/mtdev/mtdev-<v>.tar.bz2` | SHA-256, and a signature if the spike finds one |
-| `vendor/libraries/org.freedesktop.libinput` | `libinput` | `libinput-<v>.tar.gz`, freedesktop GitLab release | SHA-256 |
-| `vendor/libraries/org.xkbcommon` | `libxkbcommon` | `xkbcommon-<v>.tar.gz`, xkbcommon's GitHub release | SHA-256 |
+| `vendor/libraries/org.bitmath.mtdev` | `mtdev` | `bitmath.se/org/code/mtdev/mtdev-<v>.tar.bz2` | SHA-256 (no signature exists) |
+| `vendor/libraries/org.freedesktop.libinput` | `libinput` | `libinput-<v>.tar.gz`, freedesktop GitLab's generated `/-/archive/<v>/` tarball | SHA-256 |
+| `vendor/libraries/org.xkbcommon` | `libxkbcommon` | `xkbcommon-<v>.tar.gz`, GitHub's generated `archive/refs/tags/` tarball | SHA-256 |
 | `vendor/libraries/org.freedesktop.xkeyboard-config` | `xkeyboard-config` | `x.org/releases/individual/data/xkeyboard-config/xkeyboard-config-<v>.tar.xz` | `.sig`, then SHA-256 |
 | `vendor/fonts/me.rsms.inter` | `inter` | `Inter-<v>.zip`, Inter's GitHub release | SHA-256 |
 | `vendor/fonts/io.github.notofonts.noto-sans` and `…noto-sans-<script>` for `arabic`, `hebrew`, `devanagari` and `thai` | `noto-sans`, `noto-sans-<script>` | `<Family>-v<v>.zip`, the notofonts GitHub release | SHA-256 |
@@ -602,7 +602,9 @@ one more row, whose step waits up to 60 seconds:
   natively on arm64. OSV-Scanner reads no vendored source; the pins are in
   each `get.sh`.
 - Release assets are preferred over GitHub-generated archives, whose bytes
-  can change.
+  can change. libinput and xkbcommon publish no release asset, so their pins
+  are GitLab's and GitHub's generated tag archives; their SHA-256 pins make
+  a regenerated archive fail `make vendor` rather than change the source.
 - Spike risks, settled before the design is final: libc++ on musl with
   Clang 18 (crt files, `libgcc`, no unwinder); our libudev satisfying
   libinput unmodified, hotplug included, and the real list of
@@ -655,3 +657,5 @@ None.
 | 2026-11-11 | Q1, Assumptions | Q1 names the `gui-check` code left out of the floor (the calls to FreeType, HarfBuzz, xkbcommon, libinput, our libudev and uinput, the non-root child, the case table and `main`), and puts argument parsing, R31's uid check and the output lines in the natively tested core. | spec-reviewer 1 and 3 (spec-4): "the target-only libraries" was undefined, and R31's uid error and R32 had no test. |
 | 2026-11-11 | Smoke test | The `gui` row also runs `gui-check shape` on Inter with `A`, empty text and invalid UTF-8, on a missing font, and with bad arguments, checking each output and status. | spec-reviewer 1 (spec-4): nothing ran R30's paths or R32, which Q1 leaves to the smoke step. |
 | 2026-11-11 | R38 | Names `CONFIG_INPUT_MISC`, `CONFIG_INPUT_UINPUT`'s prerequisite. | spec-reviewer 15 (spike-1) |
+| 2026-11-11 | Vendored sources | The spike pinned: LLVM 18.1.8 (key expired in May 2026, which gpgv still accepts), FreeType 2.15.0, HarfBuzz 15.1.0, libevdev 1.14.0, mtdev 1.1.7 (from bitmath.se; no signature exists), libinput 1.32.0 (GitLab archive), libxkbcommon 1.13.2 (GitHub tag archive: it ships no release asset), xkeyboard-config 2.48, Inter 4.1, Noto Sans 2.015, Arabic 2.013, Hebrew 3.001, Devanagari 2.007, Thai 2.002, JetBrains Mono 2.304, Noto Color Emoji v2026-09-24-unicode18_0. | spike: R7 |
+| 2026-11-11 | Vendored sources, Font bundles, Assumptions | mtdev's host is `bitmath.se`, unsigned; libinput and xkbcommon are generated tag archives, recorded in Assumptions; the emoji licence is `2D/fonts/LICENSE`. The change log's libinput import count is 28. | spec-reviewer 13 and 14 (spike-1) |
