@@ -1,9 +1,10 @@
-/* Covers: console-shell R28, R29, R32 */
+/* Covers: console-shell R28, R29, R32; process-identities R4 to R7, R25 */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
 #include <limits.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -14,10 +15,13 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <solibre/identities.h>
+
 #include "../../../src/org.solibre.init/sys/process.h"
 #include "../../support/check.h"
 #include "../../support/self.h"
 #include "pty.h"
+#include "scratch.h"
 
 #define CHILD_FLAG "--child-report"
 #define END_MARK "END\n"
@@ -29,6 +33,7 @@
 #define MAX_FDS_OPEN 64
 #define TIMER_US 50
 #define SPAWNS_UNDER_TIMER 20
+#define DRAIN_POLL_MS 50
 
 static char self[PATH_MAX]; // this program, which the tests start
 
@@ -83,6 +88,43 @@ static void print_terminal(void)
 	       getgroups(0, NULL));
 }
 
+/* Prints the status lines that show the program's ids and capabilities. */
+static void print_identity(void)
+{
+	static const char *const KEYS[] = { "Uid:",    "Gid:",	  "Groups:",
+					    "CapPrm:", "CapEff:", "CapAmb:" };
+	char line[256];
+	FILE *f = fopen("/proc/self/status", "r");
+
+	CHECK(f != NULL);
+	while (f && fgets(line, sizeof(line), f)) {
+		for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]); i++) {
+			if (!strncmp(line, KEYS[i], strlen(KEYS[i])))
+				fputs(line, stdout);
+		}
+	}
+	if (f)
+		fclose(f);
+}
+
+/* Prints field 7 of /proc/self/stat, the controlling terminal's number. */
+static void print_tty_nr(void)
+{
+	char line[512] = "";
+	int tty_nr = -1;
+	FILE *f = fopen("/proc/self/stat", "r");
+	const char *rest;
+
+	if (f && fgets(line, sizeof(line), f)) {
+		rest = strrchr(line, ')'); // the name may hold spaces
+		if (rest)
+			sscanf(rest + 1, " %*c %*d %*d %*d %d", &tty_nr);
+	}
+	if (f)
+		fclose(f);
+	printf("tty_nr=%d\n", tty_nr);
+}
+
 extern char **environ;
 
 static int child_report(int argc, char **argv)
@@ -90,6 +132,8 @@ static int child_report(int argc, char **argv)
 	print_open_fds();
 	print_signals();
 	print_terminal();
+	print_identity();
+	print_tty_nr();
 	for (char **e = environ; *e; e++)
 		printf("env=%s\n", *e);
 	for (int i = 0; i < argc; i++)
@@ -118,22 +162,36 @@ static int count_open_fds(void)
 	return open_fds;
 }
 
-static void wait_for(pid_t pid)
+/*
+ * Waits for the child to end while reading what it still writes, so output
+ * after its report, such as the coverage library's errors for a file its
+ * user can't write, never fills the terminal and blocks its exit.
+ */
+static void wait_for(const struct pty *pty, pid_t pid)
 {
-	int status;
+	struct pollfd pfd = { .fd = pty->master, .events = POLLIN };
+	char sink[OUT_BYTES];
+	int status = 0;
+	pid_t got;
 
-	CHECK(waitpid(pid, &status, 0) == pid);
-	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	do {
+		got = waitpid(pid, &status, WNOHANG);
+		if (got == 0 && poll(&pfd, 1, DRAIN_POLL_MS) > 0)
+			(void)!read(pty->master, sink, sizeof(sink));
+	} while (got == 0);
+	CHECK(got == pid);
+	if (got == pid)
+		CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 }
 
-/* A start of this program on a terminal, to report. */
+/* A start of this program on a terminal, as the caller, to report. */
 struct report {
 	char *argv[3];
 	char *envp[3];
 	struct process_start start;
 };
 
-static void report_on(struct report *r, const char *tty)
+static void report_on(struct report *r, const char *device)
 {
 	r->argv[0] = self;
 	r->argv[1] = (char *)CHILD_FLAG;
@@ -141,8 +199,15 @@ static void report_on(struct report *r, const char *tty)
 	r->envp[0] = (char *)"GREETING=hello";
 	r->envp[1] = (char *)"EMPTY=";
 	r->envp[2] = NULL;
-	r->start =
-		(struct process_start){ tty, self, r->argv, r->envp, "/", 022 };
+	r->start = (struct process_start){ .device = device,
+					   .session = PROCESS_ON_TERMINAL,
+					   .program = self,
+					   .argv = r->argv,
+					   .envp = r->envp,
+					   .dir = "/",
+					   .umask = 022,
+					   .uid = getuid(),
+					   .gid = getgid() };
 }
 
 static void starts_a_clean_session_leader_on_the_terminal(void)
@@ -172,7 +237,7 @@ static void starts_a_clean_session_leader_on_the_terminal(void)
 	errno = EINTR; // a stale errno doesn't make the spawn wait again
 	CHECK(process_spawn(&r.start, &pid) == 0);
 	pty_read_until(&pty, out, sizeof(out), END_MARK);
-	wait_for(pid);
+	wait_for(&pty, pid);
 
 	sigprocmask(SIG_UNBLOCK, &block, NULL);
 	signal(SIGUSR1, SIG_DFL);
@@ -245,7 +310,7 @@ static void starts_a_program_while_the_parents_fds_0_to_2_are_closed(void)
 	pty_open(&other);
 	report_on(&r, pty.path);
 	missing = r.start;
-	missing.tty = other.path;
+	missing.device = other.path;
 	missing.program = "/missing/program";
 
 	saves_and_closes_the_standard_fds(saved);
@@ -257,7 +322,7 @@ static void starts_a_program_while_the_parents_fds_0_to_2_are_closed(void)
 	/* A failure still reaches the parent: its pipe isn't on fd 0 to 2. */
 	CHECK(missing_rc == -ENOENT);
 	pty_read_until(&pty, out, sizeof(out), END_MARK);
-	wait_for(pid);
+	wait_for(&pty, pid);
 	CHECK(has_line(out, "fds=0 1 2 "));
 	CHECK(has_line(out, "leader=1"));
 	pty_close(&pty);
@@ -306,7 +371,7 @@ static void keeps_fd_2_when_the_terminal_opens_on_it(void)
 
 	CHECK(rc == 0);
 	pty_read_until(&pty, out, sizeof(out), END_MARK);
-	wait_for(pid);
+	wait_for(&pty, pid);
 	CHECK(has_line(out, "fds=0 1 2 "));
 	pty_close(&pty);
 }
@@ -318,6 +383,231 @@ static void reports_a_missing_program_a_bad_terminal_and_a_missing_folder(void)
 	fails_with_the_child_reaped(NULL, self, "/missing", ENOENT);
 	/* /dev/null opens, but it can't be a controlling terminal. */
 	fails_with_the_child_reaped("/dev/null", self, "/", ENOTTY);
+}
+
+#define DISPLAY_UID SOLIBRE_IDENTITY_DISPLAY_UID
+#define DISPLAY_GID SOLIBRE_IDENTITY_DISPLAY_GID
+#define NO_CAPS "0000000000000000"
+#define STATUS_BYTES 4096
+
+/* Whether the report's Groups line lists no group. */
+static bool groups_are_empty(const char *out)
+{
+	const char *line = strstr(out, "Groups:");
+
+	if (!line)
+		return false;
+	for (line += strlen("Groups:"); *line && *line != '\n'; line++) {
+		if (*line != '\t' && *line != ' ')
+			return false;
+	}
+	return true;
+}
+
+/* Reads the id and capability lines of this process into out. */
+static void own_identity(char *out, size_t size)
+{
+	static const char *const KEYS[] = { "Uid:", "Gid:", "Groups:", "Cap" };
+	char line[256];
+	FILE *f = fopen("/proc/self/status", "r");
+
+	out[0] = '\0';
+	CHECK(f != NULL);
+	while (f && fgets(line, sizeof(line), f)) {
+		for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]); i++) {
+			if (!strncmp(line, KEYS[i], strlen(KEYS[i])))
+				snprintf(out + strlen(out), size - strlen(out),
+					 "%s", line);
+		}
+	}
+	if (f)
+		fclose(f);
+}
+
+/* Starts the report program as the given ids and reads what it printed. */
+static void report_as(const struct pty *pty, uid_t uid, gid_t gid, char *out,
+		      size_t size)
+{
+	struct report r;
+	pid_t pid = 0;
+
+	report_on(&r, pty->path);
+	r.start.uid = uid;
+	r.start.gid = gid;
+	CHECK(process_spawn(&r.start, &pid) == 0);
+	pty_read_until(pty, out, size, END_MARK);
+	wait_for(pty, pid);
+}
+
+static void starts_as_an_identity_with_its_ids_and_no_capability(void)
+{
+	struct pty pty;
+	char out[OUT_BYTES];
+	char want[128];
+
+	pty_open(&pty);
+	report_as(&pty, DISPLAY_UID, DISPLAY_GID, out, sizeof(out));
+	pty_close(&pty);
+
+	snprintf(want, sizeof(want), "Uid:\t%d\t%d\t%d\t%d\n", DISPLAY_UID,
+		 DISPLAY_UID, DISPLAY_UID, DISPLAY_UID);
+	CHECK(strstr(out, want) != NULL);
+	snprintf(want, sizeof(want), "Gid:\t%d\t%d\t%d\t%d\n", DISPLAY_GID,
+		 DISPLAY_GID, DISPLAY_GID, DISPLAY_GID);
+	CHECK(strstr(out, want) != NULL);
+	CHECK(groups_are_empty(out));
+	CHECK(strstr(out, "CapPrm:\t" NO_CAPS "\n") != NULL);
+	CHECK(strstr(out, "CapEff:\t" NO_CAPS "\n") != NULL);
+	CHECK(strstr(out, "CapAmb:\t" NO_CAPS "\n") != NULL);
+}
+
+static void starts_as_root_with_no_groups_even_when_the_parent_has_some(void)
+{
+	struct pty pty;
+	char out[OUT_BYTES];
+	gid_t extra[] = { 1, 2 };
+
+	pty_open(&pty);
+	CHECK(setgroups(2, extra) == 0);
+	report_as(&pty, 0, 0, out, sizeof(out));
+	CHECK(setgroups(0, NULL) == 0);
+	pty_close(&pty);
+
+	CHECK(strstr(out, "Uid:\t0\t0\t0\t0\n") != NULL);
+	CHECK(strstr(out, "Gid:\t0\t0\t0\t0\n") != NULL);
+	CHECK(groups_are_empty(out));
+}
+
+static void
+leaves_the_parents_own_ids_groups_and_capabilities_as_they_were(void)
+{
+	struct pty pty;
+	char out[OUT_BYTES];
+	char before[STATUS_BYTES];
+	char after[STATUS_BYTES];
+	gid_t extra[] = { 1, 2 };
+
+	pty_open(&pty);
+	CHECK(setgroups(2, extra) == 0);
+	own_identity(before, sizeof(before));
+	report_as(&pty, DISPLAY_UID, DISPLAY_GID, out, sizeof(out));
+	own_identity(after, sizeof(after));
+	CHECK(setgroups(0, NULL) == 0);
+	pty_close(&pty);
+
+	CHECK_STR(before, after);
+	CHECK(strstr(before, "Groups:\t1 2") != NULL);
+}
+
+/*
+ * Starts the report program with one thing changed, as the display
+ * identity, and checks that the spawn returns err and the child is reaped.
+ */
+static void fails_as_display(const char *program, const char *dir, int err)
+{
+	struct pty pty;
+	struct report r;
+	pid_t other = 0;
+	pid_t pid = 77;
+
+	pty_open(&pty);
+	report_on(&r, pty.path);
+	r.start.program = program;
+	r.start.dir = dir;
+	r.start.uid = DISPLAY_UID;
+	r.start.gid = DISPLAY_GID;
+	CHECK(process_spawn(&r.start, &pid) == -err);
+	CHECK(pid == 77);
+	CHECK(process_reap(&other) == -ECHILD);
+	pty_close(&pty);
+}
+
+/* Starts the program as display and checks that it runs and ends well. */
+static void runs_as_display(const char *program, const char *dir)
+{
+	struct pty pty;
+	struct report r;
+	pid_t pid = 0;
+
+	pty_open(&pty);
+	report_on(&r, pty.path);
+	r.start.program = program;
+	r.start.dir = dir;
+	r.start.uid = DISPLAY_UID;
+	r.start.gid = DISPLAY_GID;
+	CHECK(process_spawn(&r.start, &pid) == 0);
+	wait_for(&pty, pid);
+	pty_close(&pty);
+}
+
+/* Lets any user search the folder, so only the item under test blocks. */
+static void let_everyone_search(const char *path)
+{
+	CHECK(chmod(path, 0755) == 0); // Flawfinder: ignore
+}
+
+static void fails_with_eacces_for_what_the_identity_cannot_reach(int argc,
+								 char **argv)
+{
+	char root[SCRATCH_PATH_BYTES];
+	char open_dir[SCRATCH_PATH_BYTES];
+	char locked[SCRATCH_PATH_BYTES];
+	char open_program[SCRATCH_PATH_BYTES];
+	char locked_program[SCRATCH_PATH_BYTES];
+
+	scratch_enter(root, sizeof(root), "identity", argc, argv);
+	if (argc > 1)
+		let_everyone_search(argv[1]);
+	let_everyone_search(root);
+	scratch_path_under(root, open_dir, sizeof(open_dir), "open");
+	scratch_path_under(root, locked, sizeof(locked), "locked");
+	scratch_path_under(root, open_program, sizeof(open_program), "open.sh");
+	scratch_path_under(root, locked_program, sizeof(locked_program),
+			   "locked.sh");
+	CHECK(mkdir(open_dir, 0755) == 0);
+	CHECK(mkdir(locked, 0700) == 0);
+	scratch_write_file(open_program, "#!/bin/sh\n");
+	scratch_write_file(locked_program, "#!/bin/sh\n");
+	CHECK(chmod(open_program, 0755) == 0);	 // Flawfinder: ignore
+	CHECK(chmod(locked_program, 0700) == 0); // Flawfinder: ignore
+
+	/* What display can reach works, so only the 0700 items below block. */
+	runs_as_display(open_program, open_dir);
+	fails_as_display(self, locked, EACCES);
+	fails_as_display(locked_program, "/", EACCES);
+}
+
+static void starts_a_service_with_no_controlling_terminal(void)
+{
+	struct pty pty;
+	struct report r;
+	char out[OUT_BYTES];
+	pid_t pid = 0;
+
+	pty_open(&pty);
+	report_on(&r, pty.path);
+	r.start.session = PROCESS_AS_SERVICE;
+	CHECK(process_spawn(&r.start, &pid) == 0);
+	pty_read_until(&pty, out, sizeof(out), END_MARK);
+	wait_for(&pty, pid);
+	pty_close(&pty);
+
+	CHECK(has_line(out, "leader=1"));
+	CHECK(has_line(out, "ctty=0"));
+	CHECK(has_line(out, "tty_nr=0"));
+	CHECK(has_line(out, "fds=0 1 2 "));
+}
+
+static void fails_for_a_service_whose_device_is_missing(void)
+{
+	struct report r;
+	pid_t pid = 0;
+	pid_t other = 0;
+
+	report_on(&r, "/missing/tty");
+	r.start.session = PROCESS_AS_SERVICE;
+	CHECK(process_spawn(&r.start, &pid) == -ENOENT);
+	CHECK(process_reap(&other) == -ECHILD);
 }
 
 static volatile sig_atomic_t timer_ticks;
@@ -469,6 +759,12 @@ int main(int argc, char **argv)
 	starts_a_program_while_the_parents_fds_0_to_2_are_closed();
 	keeps_fd_2_when_the_terminal_opens_on_it();
 	reports_a_missing_program_a_bad_terminal_and_a_missing_folder();
+	starts_as_an_identity_with_its_ids_and_no_capability();
+	starts_as_root_with_no_groups_even_when_the_parent_has_some();
+	leaves_the_parents_own_ids_groups_and_capabilities_as_they_were();
+	fails_with_eacces_for_what_the_identity_cannot_reach(argc, argv);
+	starts_a_service_with_no_controlling_terminal();
+	fails_for_a_service_whose_device_is_missing();
 	goes_on_after_a_signal_interrupts_the_wait_for_the_child();
 	fails_when_the_pipe_or_its_moved_ends_cannot_be_made();
 	fails_when_the_process_cannot_be_forked();

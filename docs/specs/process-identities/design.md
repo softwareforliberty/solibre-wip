@@ -174,12 +174,16 @@ Alternatives considered, each an unattended decision:
     the stamp.
   - **Tests:** a test program's kind may be `sandbox-core` or
     `sandbox-sys`, mapping `sandbox-<k>/test_<name>` to
-    `tests/org.solibre.sandbox/<k>/test_<name>.c`, with the init's test
-    flags, and to the subject `src/org.solibre.sandbox/<k>/<name>.c` for
-    Mull. A core test links with the helper's core alone; a sys test with
-    the core and `sys/<name>.c`. The sandbox headers join the test
-    objects' prerequisites. `_test` runs
-    pytest over `tests/identgen` too.
+    `tests/org.solibre.sandbox/<k>/test_<name>.c`, and to the subject
+    `src/org.solibre.sandbox/<k>/<name>.c` for Mull. A core test links
+    with the helper's core alone; a sys test with the core and
+    `sys/<name>.c`. `SANDBOX_HEADERS`, the bundle's and its tests'
+    headers, is a list of its own, not part of `INIT_HEADERS`; through
+    `is_sandbox`, `test_cppflags` gives the sandbox kinds no init flags and
+    `test_deps` only `SANDBOX_HEADERS` and `tests/support/*.h`, so a
+    sandbox header recompiles no init test and an init header no sandbox
+    test. The init's test objects depend on `tests/support/*.h` too.
+    `_test` runs pytest over `tests/identgen` and `tests/kdlnodes` too.
   - `_sandbox-imports` runs `scripts/check-sandbox-imports.sh`, which calls
     `scripts/check-step-imports.sh` on the helper's core and edge objects
     and lists the library's global symbols ([Boundary rules](#boundary-rules)).
@@ -361,6 +365,9 @@ Alternatives considered, each an unattended decision:
 
 ## Testing
 
+- **Shared test support:** `tests/support/check.h`, moved from
+  `tests/org.solibre.init/`, and `tests/support/self.h`, which both
+  bundles' tests include by relative path.
 - **Gate:**
   - Python, under pytest and coverage as `tests/pathgen/` is, and mutmut
     through the [Python import root](#python-import-root-pyprojecttoml-and-the-tools-callers):
@@ -501,3 +508,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Documents | Console-shell's and filesystem-hierarchy's designs get the `$PYTHON -m tools.<pkg>` invocations, with change log rows. | design-4 architecture-reviewer 2: their documented commands would no longer run. |
 | 2026-11-11 | Python import root | mutmut's `also_copy` names the folder `src/org.solibre.init/` for the manifest, not the file. | 1.3: mutmut 3 fails copying a file whose folder it hasn't made. |
 | 2026-11-11 | Shared KDL edge, Identities, Build, Boundary rules, Testing | A shared `tools/kdlnodes/` (`RawNode`, `KdlInputError`, `parse`) replaces `identgen`'s copied edge and `pathgen/kdl_input.py`; `identgen` checks `RawNode`s. | spike-1 spec-reviewer 1, architecture-reviewer 1: the copy fails the audit's `jscpd`. |
+| 2026-11-11 | Build, Testing | `SANDBOX_HEADERS` is separate from `INIT_HEADERS`; the sandbox test kinds take no init flags and depend only on their own and the shared test-support headers. `check.h` and `self.h` move to `tests/support/`. | spike-1 architecture-reviewer 2 and 3: the two bundles' tests were coupled. |

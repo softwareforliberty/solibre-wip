@@ -341,7 +341,7 @@ int process_spawn(const struct process_start *start, pid_t *pid)
 	char line[1536] = "";
 	int err = fake.spawn_err[fake.spawns++ % FAKE_SCRIPT];
 
-	snprintf(line, sizeof(line), "%s %s ", start->tty, start->program);
+	snprintf(line, sizeof(line), "%s %s ", start->device, start->program);
 	join_vector(line, sizeof(line), start->argv);
 	strncat(line, " | ", sizeof(line) - strlen(line) - 1);
 	join_vector(line, sizeof(line), start->envp);

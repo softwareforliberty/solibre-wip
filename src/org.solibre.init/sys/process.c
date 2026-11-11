@@ -55,13 +55,14 @@ static void reset_signals(void)
 	sigprocmask(SIG_SETMASK, &none, NULL);
 }
 
-/* Makes the terminal the session's controlling terminal and fds 0 to 2. */
-static void attach_terminal(const struct process_start *start, int pipe_fd)
+/* Makes the device fds 0 to 2, and the controlling terminal on a terminal. */
+static void attach_device(const struct process_start *start, int pipe_fd)
 {
-	int fd = open(start->tty, O_RDWR | O_NOCTTY);
+	int fd = open(start->device, O_RDWR | O_NOCTTY);
 
 	child_must(fd, pipe_fd);
-	child_must(ioctl(fd, TIOCSCTTY, 1), pipe_fd);
+	if (start->session == PROCESS_ON_TERMINAL)
+		child_must(ioctl(fd, TIOCSCTTY, 1), pipe_fd);
 	for (int target = 0; target < FIRST_FREE_FD; target++)
 		child_must(dup2(fd, target), pipe_fd);
 	if (fd >= FIRST_FREE_FD)
@@ -81,9 +82,11 @@ static void child_run(const struct process_start *start, int pipe_fd)
 {
 	reset_signals();
 	child_must(setsid(), pipe_fd);
-	attach_terminal(start, pipe_fd);
+	attach_device(start, pipe_fd);
 	close_other_fds(pipe_fd);
 	child_must(setgroups(0, NULL), pipe_fd);
+	child_must(setgid(start->gid), pipe_fd);
+	child_must(setuid(start->uid), pipe_fd);
 	child_must(chdir(start->dir), pipe_fd);
 	umask(start->umask);
 	execve(start->program, start->argv, start->envp);

@@ -157,7 +157,7 @@ static int spawn_shell(const char *console, pid_t *pid)
 		return err;
 	fill_files(&spec);
 	fill_environment(&spec, console);
-	start = (struct process_start){ .tty = spec.tty,
+	start = (struct process_start){ .device = spec.tty,
 					.program = spec.program,
 					.argv = spec.argv,
 					.envp = spec.envp,
