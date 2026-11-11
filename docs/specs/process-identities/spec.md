@@ -193,10 +193,11 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
   create in the root-owned 0755 `machine`: who creates it and the core's
   app-facing socket, with what owners and modes, and how `display-worker`
   publishes its reconnect sockets there and `app` reaches the core's
-  socket with no supplementary groups, and `CONFIG_IA32_EMULATION`,
+  socket with no supplementary groups. Each of those is for `display-core`
+  or `scene-workers` to settle. One more line names `CONFIG_IA32_EMULATION`,
   which gives every process the 32-bit call entry only for
-  `sandbox-check`'s proof. Each is for `display-core` or `scene-workers`
-  to settle.
+  `sandbox-check`'s proof; no task settles it, and it is revisited once
+  that proof is not needed, as gui.md says.
 
 ## Interfaces
 
@@ -394,3 +395,4 @@ None.
 | 2026-11-11 | R9 | The Sandbox helper block says `sandbox_enter` is marked `warn_unused_result` through `SANDBOX_MUST_USE`. | rebuild-2 spec-reviewer 1: the header gained the attribute on security-reviewer 1 without the spec saying so. |
 | 2026-11-11 | R24 | R24's list gains the `CONFIG_IA32_EMULATION` Open items line. | rebuild-2 spec-reviewer 2: security-reviewer 2 added that line to gui.md. |
 | 2026-11-11 | R3 | Invalid KDL, including a file that isn't UTF-8, prints the parser's or decoder's message. | rebuild-2 spec-reviewer 3: bug-reviewer 1 made a decode error one line. |
+| 2026-11-11 | R24 | R24's `CONFIG_IA32_EMULATION` line is its own clause: revisited once `sandbox-check` no longer needs the proof, not settled by `display-core` or `scene-workers`. | rebuild-3 spec-reviewer 2: the spec and gui.md disagreed on who settles it. |

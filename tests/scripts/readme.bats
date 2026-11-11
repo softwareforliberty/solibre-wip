@@ -56,7 +56,7 @@
 
   for need in 'display-worker' 'CAP_SETUID' 'CAP_SETGID' 'CAP_KILL' \
     'launcher starting apps as `app`' 'DRM and input device nodes' \
-    '/virtual/runtime/machine/org.solibre.display/'; do
+    '/virtual/runtime/machine/org.solibre.display/' 'CONFIG_IA32_EMULATION'; do
     [[ "${items}" == *"${need}"* ]]
   done
   [[ "$(grep -c 'to settle' <<<"${items}")" -ge 5 ]]
