@@ -72,14 +72,14 @@ write() {
 @test "a call with no rule prints the usage line and exits 2" {
   run scripts/check-lines.sh
   [[ "${status}" -eq 2 ]]
-  [[ "${output}" == $'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include [<file>...]' ]]
+  [[ "${output}" == $'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|cxx-system-include|device-include|\n\tapi-include|udev-path-io [<file>...]' ]]
 }
 
 # Covers: test-scaffolding R12
 @test "an unknown rule prints the usage line and exits 2" {
   run scripts/check-lines.sh r99 "${work}/f"
   [[ "${status}" -eq 2 ]]
-  [[ "${output}" == $'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include [<file>...]' ]]
+  [[ "${output}" == $'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|cxx-system-include|device-include|\n\tapi-include|udev-path-io [<file>...]' ]]
 }
 
 # Covers: test-scaffolding R12
@@ -297,6 +297,8 @@ check_line() {
   [[ "${status}" -eq 1 ]]
   check_line fetch 'sha256sum -c y'
   [[ "${status}" -eq 1 ]]
+  check_line fetch 'unzip -q y'
+  [[ "${status}" -eq 1 ]]
 }
 
 # Covers: console-shell R5
@@ -411,6 +413,109 @@ check_line() {
   [[ "${status}" -eq 0 ]]
 }
 
+# Covers: gui-toolchain R13
+@test "build-steps finds the work folders of the GUI toolchain" {
+  local dir
+  for dir in toolchain libcxx libcxx-native freetype harfbuzz libevdev mtdev \
+    udev libinput xkbcommon xkeyboard-config gui-check fonts; do
+    check_line build-steps "rm -rf build/obj/${dir}/lib"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: gui-toolchain R13
+@test "build-steps passes a folder that only starts like a work folder" {
+  check_line build-steps 'cp x build/obj/udev-imports'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: gui-toolchain R26
+@test "cxx-core-include finds an angle include that is not a bare standard name" {
+  local line
+  for line in '#include <sys/stat.h>' '#include <unistd.h>' \
+    '#include <linux/input.h>' '#include "a/b.h"' '  #  include <solibre/paths.h>'; do
+    check_line cxx-core-include "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: gui-toolchain R26
+@test "cxx-core-include passes standard names, fnmatch.h and own headers" {
+  local line
+  for line in '#include <string>' '#include <string_view>' '#include <cstdint>' \
+    '#include <fnmatch.h>' '#include "input_id.h"' 'int x = 1;'; do
+    check_line cxx-core-include "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: gui-toolchain R26
+@test "cxx-system-include finds an angle include with a slash or .h" {
+  local line
+  for line in '#include <sys/stat.h>' '#include <unistd.h>' \
+    '#include <libinput.h>' '#include <linux/input.h>'; do
+    check_line cxx-system-include "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: gui-toolchain R26
+@test "cxx-system-include passes standard names, solibre headers and quotes" {
+  local line
+  for line in '#include <string>' '#include <solibre/paths.h>' \
+    '#include "../core/match.h"' '#include "sys/x.h"'; do
+    check_line cxx-system-include "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: gui-toolchain R26
+@test "device-include finds a quoted include of a device/ header only" {
+  check_line device-include '#include "../device/scan.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line device-include '#include "device/device.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line device-include '#include "../core/match.h"'
+  [[ "${status}" -eq 0 ]]
+  check_line device-include '#include "device.h"'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: gui-toolchain R26
+@test "api-include finds a quoted include of an api/ header only" {
+  check_line api-include '#include "../api/handles.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line api-include '#include "api/context.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line api-include '#include "../device/scan.h"'
+  [[ "${status}" -eq 0 ]]
+  check_line api-include '#include "context.h"'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: gui-toolchain R26
+@test "udev-path-io finds a path call and the file stream headers" {
+  local line
+  for line in '  int fd = open(path, O_RDONLY);' 'FILE *f = fopen(p, "r");' \
+    'DIR *d = opendir(p);' 'n = ::readlink(p, b, 9);' 'if (stat(p, &st)) {' \
+    'lstat (p, &st);' 'ok = access(p, R_OK);' 'q = realpath(p, nullptr);' \
+    '#include <filesystem>' '#include <fstream>'; do
+    check_line udev-path-io "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: gui-toolchain R26
+@test "udev-path-io passes calls relative to a descriptor and similar names" {
+  local line
+  for line in 'int fd = openat(root, rel, O_RDONLY);' 'fstatat(fd, p, &st, 0);' \
+    'ReadFile(path);' 'bool reopen(int x);' 'int mystat = 1;' \
+    '#include <string>'; do
+    check_line udev-path-io "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
 # Covers: process-identities Q4
 @test "nested-include still fails on a file it cannot read" {
   run scripts/check-lines.sh nested-include "${work}/missing.h"
@@ -439,7 +544,7 @@ fragment_rules() {
 
 # Covers: console-shell R9
 @test "no make fragment under src has a rule or a recipe line" {
-  local fragments=(src/*/build.mk)
+  local fragments=(src/*/*.mk)
   [[ ! -e "${fragments[0]}" ]] && skip "no fragment yet"
   run fragment_rules "${fragments[@]}"
   [[ -z "${output}" ]]

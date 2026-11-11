@@ -4,7 +4,9 @@
 # <file>:<line number>:<line>. The patterns live here and nowhere else.
 #
 # Usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|
-#            arch-test|nested-include|sys-include [<file>...]
+#            arch-test|nested-include|sys-include|cxx-core-include|
+#            cxx-system-include|device-include|api-include|udev-path-io
+#            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
 # or when a file can't be read, whatever else matches.
@@ -41,7 +43,7 @@ rule_regex() {
     r12) r12_regex ;;
     class-block) printf 'class/block' ;;
     # A get.sh holds a release's pins and hands them to the helper (R5).
-    fetch) printf '(^|[[:space:];&|(])(curl|gpg|gpgv|sha256sum|tar)[[:space:]]' ;;
+    fetch) printf '(^|[[:space:];&|(])(curl|gpg|gpgv|sha256sum|tar|unzip)[[:space:]]' ;;
     # Only pid1.c may signal other processes, stop the machine or set the
     # console log level, so the native tests of the other edges can't
     # signal, stop or quiet the test host.
@@ -52,6 +54,9 @@ rule_regex() {
     build-steps)
       printf 'gen_init_cpio -t|ukify build|sha256sum|mkdisk.sh|mkfs.erofs| -c -o '
       printf '|build/obj/(musl|bash|toybox|kernel-headers|sandbox)/'
+      printf '|build/obj/(toolchain|libcxx|libcxx-native|freetype|harfbuzz)/'
+      printf '|build/obj/(libevdev|mtdev|udev|libinput|xkbcommon)/'
+      printf '|build/obj/(xkeyboard-config|gui-check|fonts)/'
       printf '|-m tools.identgen'
       ;;
     # Only sandbox.h and sys/arch.h test the architecture.
@@ -64,6 +69,31 @@ rule_regex() {
       ;;
     # The sandbox core includes no edge header.
     sys-include) printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*sys/' ;;
+    # The C++ cores include standard headers, <fnmatch.h> and their own
+    # headers: an angle include, or a quoted one with a folder. rule_allowed
+    # takes out the angle includes that may.
+    cxx-core-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+(<|"[^"]*/)'
+      ;;
+    # Outside sys/, an angle include names a standard header (no slash, no
+    # .h) or one of ours, <solibre/...>.
+    cxx-system-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+<[^>]*(/|\.h)'
+      ;;
+    # Our libudev's layers include only those below them.
+    device-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*device/'
+      ;;
+    api-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*api/'
+      ;;
+    # Our libudev opens files only beneath its root descriptor (R26): no call
+    # that takes a path from the process's root, and no file stream header.
+    udev-path-io)
+      printf '(^|[^A-Za-z0-9_])(open|fopen|opendir|readlink|stat|lstat'
+      printf '|access|realpath)[[:space:]]*\('
+      printf '|^[[:space:]]*#[[:space:]]*include[[:space:]]+<(filesystem|fstream)>'
+      ;;
     *) return 1 ;;
   esac
 }
@@ -76,6 +106,11 @@ rule_allowed() {
     nested-include)
       printf 'include[[:space:]]+"(\\.\\./)?((core|sys)/)?[^"/]*"'
       ;;
+    # A bare standard name, <fnmatch.h>, or a quoted name with no folder.
+    cxx-core-include)
+      printf 'include[[:space:]]+(<([a-z0-9_]+|fnmatch\\.h)>|"[^"/]*")'
+      ;;
+    cxx-system-include) printf 'include[[:space:]]+<solibre/' ;;
     *) ;;
   esac
 }
@@ -100,7 +135,7 @@ match_lines() {
 main() {
   local regex allowed
   if (($# < 1)) || ! regex="$(rule_regex "$1")"; then
-    printf 'usage: %s r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include [<file>...]\n' \
+    printf 'usage: %s r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|cxx-system-include|device-include|\n\tapi-include|udev-path-io [<file>...]\n' \
       "${0##*/}" >&2
     return 2
   fi

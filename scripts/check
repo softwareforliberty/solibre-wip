@@ -14,6 +14,7 @@
 # Guides: languages/Python languages/SH tools/Docker
 # No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
 # No guide: *.bats *.kdl *.md *.txt *.asc src/net.landley.toybox/config
+# No guide: libudev.map *.quirks
 # No guide: src/org.gnu.bash/termcap src/org.gnu.bash/profile
 # (The profile is still linted and formatted as Bash: shell_files adds it.)
 
@@ -197,6 +198,8 @@ main() {
   local bats_files
   local py_files toml_files core_files make_files block_files
   local edge_files get_files sandbox_files sandbox_core_files arch_files
+  local cxx_core_files cxx_edge_files udev_core_files udev_edge_files
+  local udev_upper_files udev_device_files udev_files gui_core_files
   mapfile -t all_files < <(files)
   mapfile -t dockerfiles < <(files '*Dockerfile')
   mapfile -t shell_files < <(dev shfmt -f "${all_files[@]}")
@@ -220,6 +223,19 @@ main() {
     ':(exclude)src/org.solibre.sandbox/sys/arch.h' \
     ':(exclude)src/org.solibre.sandbox/sandbox-check.c' \
     ':(exclude)src/org.solibre.sandbox/manifest.kdl')
+  # The two C++ cores, and the files that may include system headers only
+  # through sys/ (R26): our libudev's device/ and api/ and gui-check's top.
+  mapfile -t udev_core_files < <(files 'src/org.solibre.udev/core/*')
+  mapfile -t gui_core_files < <(files 'src/org.solibre.gui-check/core/*')
+  cxx_core_files=("${udev_core_files[@]}" "${gui_core_files[@]}")
+  mapfile -t udev_edge_files < <(files 'src/org.solibre.udev/sys/*')
+  mapfile -t udev_device_files < <(files 'src/org.solibre.udev/device/*')
+  mapfile -t udev_upper_files < <(files 'src/org.solibre.udev/device/*' \
+    'src/org.solibre.udev/api/*')
+  mapfile -t cxx_edge_files < <(files 'src/org.solibre.gui-check/commands.cc' \
+    'src/org.solibre.gui-check/cases.cc' 'src/org.solibre.gui-check/main.cc')
+  cxx_edge_files+=("${udev_upper_files[@]}")
+  mapfile -t udev_files < <(files 'src/org.solibre.udev/*')
   mapfile -t make_files < <(files Makefile scripts/mkdisk.sh 'src/*/build.mk')
   mapfile -t get_files < <(files 'vendor/*/*/get.sh')
   mapfile -t edge_files < <(files 'src/org.solibre.init/sys/process.c' \
@@ -277,7 +293,19 @@ main() {
   check 'sandbox includes' scripts/check-lines.sh nested-include \
     "${sandbox_files[@]}"
   check 'sandbox core includes no edge' scripts/check-lines.sh sys-include \
-    "${sandbox_core_files[@]}"
+    "${sandbox_core_files[@]}" "${udev_core_files[@]}" "${gui_core_files[@]}"
+  check 'c++ cores include standard headers only' \
+    scripts/check-lines.sh cxx-core-include "${cxx_core_files[@]}"
+  check 'c++ system headers only in sys' \
+    scripts/check-lines.sh cxx-system-include "${cxx_edge_files[@]}"
+  check 'libudev core and sys include no device layer' \
+    scripts/check-lines.sh device-include "${udev_core_files[@]}" \
+    "${udev_edge_files[@]}"
+  check 'libudev lower layers include no api layer' \
+    scripts/check-lines.sh api-include "${udev_core_files[@]}" \
+    "${udev_edge_files[@]}" "${udev_device_files[@]}"
+  check 'libudev opens nothing by path' scripts/check-lines.sh udev-path-io \
+    "${udev_files[@]}"
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'step imports' dev_obj sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'
   check 'sandbox imports' dev_obj make -s _sandbox-imports

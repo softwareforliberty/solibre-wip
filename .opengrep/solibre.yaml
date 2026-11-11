@@ -7,7 +7,11 @@ rules:
     severity: ERROR
     languages:
       - c
+      - cpp
     paths:
       include:
         - src/org.solibre.*/
-    pattern-regex: '"/[^"]*"'
+    patterns:
+      - pattern-regex: '"/[^"]*"'
+      # The one alias R18 accepts for the sysfs root.
+      - pattern-not-regex: '"/sys"'
