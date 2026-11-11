@@ -837,6 +837,17 @@ $(subst $(CURDIR)/,,$(TOYBOX_ARGS))
 -rtlib=libgcc
     endef
 
+    # The native runtime, for the test programs the build image runs (R46).
+    LIBCXX_NATIVE_WORK   := $(OBJ)/libcxx-native
+    LIBCXX_NATIVE_PREFIX := $(CURDIR)/$(LIBCXX_NATIVE_WORK)/prefix
+
+    define NATIVE_CXX_CFG
+-nostdinc++
+-isystem $(LIBCXX_NATIVE_PREFIX)/include/c++/v1
+-L$(LIBCXX_NATIVE_PREFIX)/lib
+-Wl,-rpath,$(LIBCXX_NATIVE_PREFIX)/lib
+    endef
+
     define TARGET_CXX_CFG
 @target-c.cfg
 -nostdinc++
@@ -873,6 +884,10 @@ needs_exe_wrapper = true
 
     $(SETTINGS)/target-cxx.cfg: FORCE | $(SETTINGS)
 	$(file >$@.new,$(TARGET_CXX_CFG))
+	$(INSTALL_NEW)
+
+    $(SETTINGS)/native-cxx.cfg: FORCE | $(SETTINGS)
+	$(file >$@.new,$(NATIVE_CXX_CFG))
 	$(INSTALL_NEW)
 
     $(SETTINGS)/meson-cross.ini: FORCE | $(SETTINGS)
@@ -966,6 +981,28 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     $(LIBCXX_OUTPUTS): $(call stamped,libcxx)
 	$(NO_COMMAND)
+
+    # The native runtime: the same source and options for the image's own
+    # architecture and C library, on the pin, the fragment and its settings
+    # alone (R14). Nothing in _compile depends on it: the native test programs
+    # do (R46).
+    $(SETTINGS)/libcxx-native: FORCE | $(SETTINGS)
+	$(file >$@.new,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_NATIVE_OPTIONS))
+	$(INSTALL_NEW)
+
+    $(call stamped,libcxx-native): $(LIBCXX_SRC)/.get-version src/$(LIBCXX_BUNDLE)/build.mk \
+        $(SETTINGS)/libcxx-native $(call missing,$(LIBCXX_NATIVE_PREFIX)/lib/$(LIBCXX_LIB))
+	rm -rf $(LIBCXX_NATIVE_WORK)
+	mkdir -p $(LIBCXX_NATIVE_WORK) $(dir $@)
+	cmake -G Ninja -S $(LIBCXX_SRC)/runtimes -B $(LIBCXX_NATIVE_WORK) \
+		-DCMAKE_INSTALL_PREFIX=$(LIBCXX_NATIVE_PREFIX) \
+		-DCMAKE_C_COMPILER=$(CLANG) -DCMAKE_CXX_COMPILER=$(CLANGXX) \
+		$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_NATIVE_OPTIONS) >/dev/null
+	ninja -C $(LIBCXX_NATIVE_WORK) install-cxx install-cxx-headers >/dev/null
+	touch $@
+
+    .PHONY: _libcxx-native
+    _libcxx-native: $(call stamped,libcxx-native) $(SETTINGS)/native-cxx.cfg
 
     .PHONY: _libcxx
     _libcxx: $(DIGESTS)/libcxx $(LIBCXX_OUTPUTS) $(BUNDLES)/$(LIBCXX_BUNDLE)/manifest.kdl

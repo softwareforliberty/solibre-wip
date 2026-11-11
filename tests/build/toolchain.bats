@@ -1,4 +1,4 @@
-# Covers: gui-toolchain R1, R2, R3, R4, R5, R42
+# Covers: gui-toolchain R1, R2, R3, R4, R5, R42, R46
 #
 # Compiles small programs with the toolchain's flags, as the build does, into
 # a temporary folder. Needs `make build` first and the volume of intermediate
@@ -11,6 +11,11 @@ setup_file() {
   make -s _print-cxx-flags >"${work}/cxx-flags"
   make -s _print-target-link-flags >"${work}/link-flags"
   export work bundles
+  # The native runtime is built on demand where its source is, as the native
+  # test programs' build does; elsewhere it is whatever an earlier run made.
+  if [[ -f vendor/libraries/org.llvm.libcxx/src/.get-version ]]; then
+    make -s _libcxx-native >/dev/null 2>&1 || true
+  fi
   cat >"${work}/at.cc" <<'SOURCE'
 #include <cstddef>
 #include <vector>
@@ -171,4 +176,90 @@ A* Up(B* b) { return dynamic_cast<A*>(b); }' >"${work}/upcast.cc"
   run_program index
 
   [[ "${status}" -eq 132 ]]
+}
+
+# Native programs (R46): the same sources, the flags of _print-cxx-flags and
+# the runtime built for the container's own architecture, with no sanitizer.
+
+native_runtime=build/obj/libcxx-native/prefix/lib/libc++.so.1
+
+# Skips unless the native runtime exists and was built for this container's
+# architecture, as the amd64 image shares the volume with the host's.
+require_native() {
+  [[ -f "${native_runtime}" ]] || skip "the native runtime is not built"
+  local machine
+  case "$(uname -m)" in
+    x86_64) machine="X86-64" ;;
+    aarch64) machine="AArch64" ;;
+    *) skip "unknown architecture" ;;
+  esac
+  readelf -h "${native_runtime}" | grep -q "Machine:.*${machine}" \
+    || skip "the native runtime is for another architecture"
+}
+
+native_cxx() {
+  local cxx_flags
+  read -r -a cxx_flags <"${work}/cxx-flags"
+  clang++-18 --config=build/obj/settings/native-cxx.cfg "${cxx_flags[@]}" -O2 "$@"
+}
+
+native_link() {
+  native_cxx "${work}/$1.cc" -o "${work}/native-$1" -nostdlib++ -lc++
+}
+
+# The signal a failed hardening check raises: the architecture's trap.
+trap_status() {
+  case "$(uname -m)" in
+    x86_64) echo 132 ;; # SIGILL
+    *) echo 133 ;;      # SIGTRAP
+  esac
+}
+
+# Covers: gui-toolchain R46, R2
+@test "native: throw, try, typeid and a downcast fail to compile" {
+  require_native
+  for source in 'int main() { throw 1; }' \
+    'int main() { try { return 1; } catch (...) { return 2; } }' \
+    '#include <typeinfo>
+int main() { return typeid(int).name() == nullptr; }' \
+    'struct A { virtual ~A() = default; };
+struct B : A {};
+B* Down(A* a) { return dynamic_cast<B*>(a); }'; do
+    printf '%s\n' "${source}" >"${work}/reject.cc"
+    run native_cxx -fsyntax-only "${work}/reject.cc"
+    [[ "${status}" -ne 0 ]]
+  done
+}
+
+# Covers: gui-toolchain R46, R3
+@test "native: a program imports and defines none of the exception symbols" {
+  require_native
+  native_link at
+
+  run llvm-nm-18 "${work}/native-at"
+  [[ "${status}" -eq 0 ]]
+  for symbol in __cxa_throw __cxa_allocate_exception __cxa_begin_catch \
+    __gxx_personality_v0 _Unwind_Resume; do
+    ! has_symbol "${symbol}"
+  done
+}
+
+# Covers: gui-toolchain R46, R4
+@test "native: a call the library reports by throwing ends the process with SIGABRT" {
+  require_native
+  native_link at
+
+  run "${work}/native-at"
+
+  [[ "${status}" -eq 134 ]]
+}
+
+# Covers: gui-toolchain R46, R4
+@test "native: a failed hardening check ends the process with the architecture's trap" {
+  require_native
+  native_link index
+
+  run "${work}/native-index"
+
+  [[ "${status}" -eq "$(trap_status)" ]]
 }

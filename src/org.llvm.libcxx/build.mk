@@ -50,5 +50,9 @@ LIBCXX_TARGET_OPTIONS := \
     -DLIBCXXABI_HAS_GCC_S_LIB=OFF \
     -DLIBCXXABI_HAS_CXA_THREAD_ATEXIT_IMPL=OFF
 
+# The native build: the build image's own architecture and C library, with no
+# option of its own.
+LIBCXX_NATIVE_OPTIONS :=
+
 # <path in src>:<name in the bundle>
 LIBCXX_LICENCES := libcxx/LICENSE.TXT:LICENSE.TXT

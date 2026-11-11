@@ -737,3 +737,50 @@ sysroot=build/obj/toolchain/sysroot
   run build
   [[ "$(sha256sum build/obj/digests/libcxx)" != "${digest}" ]]
 }
+
+# Covers: gui-toolchain R46
+@test "a build never makes the native C++ runtime, and its goal makes it once" {
+  [[ ! -e build/obj/libcxx-native ]]
+
+  run make -s _libcxx-native
+  [[ "${status}" -eq 0 ]]
+  [[ -f build/obj/libcxx-native/prefix/include/c++/v1/vector ]]
+  [[ -f build/obj/libcxx-native/prefix/lib/libc++.so.1 ]]
+  grep -qxF -- '-nostdinc++' build/obj/settings/native-cxx.cfg
+  grep -q -- '^-isystem .*/libcxx-native/prefix/include/c++/v1$' build/obj/settings/native-cxx.cfg
+  grep -q -- '^-L.*/libcxx-native/prefix/lib$' build/obj/settings/native-cxx.cfg
+
+  run make _libcxx-native
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" != *"rm -rf build/obj/libcxx-native"* ]]
+}
+
+# Covers: gui-toolchain R14, R46
+@test "the native runtime is remade by its pin and its fragment, not by the toolchain" {
+  make -s _libcxx-native
+  build >/dev/null
+
+  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+  run make _libcxx-native
+  [[ "${output}" == *"rm -rf build/obj/libcxx-native"* ]]
+
+  touch src/org.llvm.libcxx/build.mk
+  run make _libcxx-native
+  [[ "${output}" == *"rm -rf build/obj/libcxx-native"* ]]
+
+  run build "TARGET_LDFLAGS=-Wl,-z,relro"
+  run make _libcxx-native
+  [[ "${output}" != *"rm -rf build/obj/libcxx-native"* ]]
+}
+
+# Covers: gui-toolchain R46
+@test "a build with the native runtime made leaves the image and its digests alone" {
+  disk="$(sha256sum build/solibre.img)"
+  make -s _libcxx-native
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  no_steps
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+}
