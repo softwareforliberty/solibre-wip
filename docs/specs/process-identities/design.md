@@ -435,11 +435,12 @@ Alternatives considered, each an unattended decision:
   no interpreter and no `NEEDED`); `sandbox_check.bats` (R18's usage line
   and exit 2); `component_rebuilds.bats` (the helper's sources and the
   identities file); the no-change build; the smoke test (R18's no file
-  and no core file, R19, Q3); Mull's
-  80% over `test_filter`, `test_sandbox`, `test_check`, `test_process` and
-  `test_console_shells`, and gcovr's floor (Q1, Q2).
-- **By hand in the spike:** R18's no core file, running `sandbox-check` in
-  a writable folder of the booted system; `make run`.
+  and no core file, R19, Q3); Mull's 80% over `test_filter`,
+  `test_sandbox`, `test_check`, `test_process` and
+  `test_console_shells`; mutmut over every changed module under `tools/`,
+  `identgen` and `kdlnodes` among them, with mutants tested; `jscpd`; and
+  gcovr's floor (Q1, Q2).
+- **By hand:** `make run`.
 - **To prove in the spike:**
   - seccomp with `TSYNC_ESRCH` under the gate's container and Mull's
     read-only, capability-dropped, `no-new-privileges` one, on top of
@@ -526,6 +527,8 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Build, Gates and tests | `_sandbox-imports` is a script, `scripts/check-sandbox-imports.sh`; `nested-include` is two patterns, for the host's `grep`; the `core includes` check covers the init core only. | spike: checkmake's five-line recipe limit; the gate runs `check-lines.sh` on macOS; the sandbox core includes `<linux/filter.h>`. |
 | 2026-11-11 | Testing | The errno cases in sanitized children use `getgid`: LeakSanitizer's `getppid` fails and hangs the exit. | spike |
 | 2026-11-11 | Boundary rules | `core/filter.o` and `sys/sandbox.o` may also call `__stack_chk_fail`. | spike-1 spec-reviewer 6: the build's stack protector adds it; the row was missing. |
+| 2026-11-11 | Shared KDL edge, Identities, Build, Boundary rules, Testing | A shared `tools/kdlnodes/` (`RawNode`, `KdlInputError`, `parse`) replaces `identgen`'s copied edge and `pathgen/kdl_input.py`; `identgen` checks `RawNode`s. | spike-1 spec-reviewer 1, architecture-reviewer 1: the copy fails the audit's `jscpd`. |
+| 2026-11-11 | Build, Testing | `SANDBOX_HEADERS` is separate from `INIT_HEADERS`; the sandbox test kinds take no init flags and depend only on their own and the shared test-support headers. `check.h` and `self.h` move to `tests/support/`. | spike-1 architecture-reviewer 2 and 3: the two bundles' tests were coupled. |
 | 2026-11-11 | Sandbox check, Build, Gates and tests, Testing | The case runner and line format move to `sys/check.c` (`check_run`), tested natively by `test_check`; `sandbox-check.c` keeps `main` and the cases. | spike-1 spec-reviewer 2: nothing tested the `failed` lines and exit 1. |
 | 2026-11-11 | Smoke test, Testing | `step_sandbox` compares the session's `sandbox-check: `, `status ` and `files ` lines with the expected block, and checks the new `files 0` line. | spike-1 spec-reviewer 2 and 5: the spec's new smoke row; the design named `step_has_line`, which the code doesn't use. |
 | 2026-11-11 | Sandbox helper | The Layout says `sys/check.c` is `sandbox-check`'s case runner, linked into the command only. | design-3 architecture-reviewer 1: the Layout called all of `sys/` the helper's edge. |
@@ -534,5 +537,3 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Python import root, Boundary rules | The import-rule tests pass `tools.<pkg>` to `imported_names`, forbid `tools.kdlnodes.parse` and `tools.<pkg>.__main__`, and each finder self-test catches a `from tools.kdlnodes import parse` and a relative import. | design-4 architecture-reviewer 1: with bare names the rules match nothing under the new import root. |
 | 2026-11-11 | Documents | Console-shell's and filesystem-hierarchy's designs get the `$PYTHON -m tools.<pkg>` invocations, with change log rows. | design-4 architecture-reviewer 2: their documented commands would no longer run. |
 | 2026-11-11 | Python import root | mutmut's `also_copy` names the folder `src/org.solibre.init/` for the manifest, not the file. | 1.3: mutmut 3 fails copying a file whose folder it hasn't made. |
-| 2026-11-11 | Shared KDL edge, Identities, Build, Boundary rules, Testing | A shared `tools/kdlnodes/` (`RawNode`, `KdlInputError`, `parse`) replaces `identgen`'s copied edge and `pathgen/kdl_input.py`; `identgen` checks `RawNode`s. | spike-1 spec-reviewer 1, architecture-reviewer 1: the copy fails the audit's `jscpd`. |
-| 2026-11-11 | Build, Testing | `SANDBOX_HEADERS` is separate from `INIT_HEADERS`; the sandbox test kinds take no init flags and depend only on their own and the shared test-support headers. `check.h` and `self.h` move to `tests/support/`. | spike-1 architecture-reviewer 2 and 3: the two bundles' tests were coupled. |
