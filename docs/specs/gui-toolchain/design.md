@@ -288,7 +288,7 @@ Alternatives considered, each an unattended decision:
     - `sysfs.cc`: `Sysfs`, a `LinkReader`. `Sysfs::Open(std::string_view
       root)` holds the root opened `O_PATH | O_DIRECTORY` and the root's
       path, which `Root()` gives for building syspaths. `ReadAttribute`,
-      `ReadLink` and `ListDirectory` take relative paths only and use
+      `ReadLink`, `ListDirectory` and `Exists` take relative paths only and use
       `openat`, `readlinkat` and `fdopendir` on that descriptor with
       `O_NOFOLLOW | O_CLOEXEC`. Each returns `std::expected<…, int>`.
     - `netlink.cc`: `NetlinkSource`, a `UeventSource`, owns a
@@ -879,3 +879,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Our libudev | `Capabilities` holds the device's bus type, as the pointing-stick rule for a mouse on the I2C bus needs it. | rebuild 3.3: systemd 258's `input_id` decision order |
 | 2026-11-11 | Our libudev | The parent subsystem-and-devtype test is in `core/match`; `LoadParent` takes no filter. | architecture-reviewer 2 (spike-1) |
 | 2026-11-11 | Our libudev | `ResolveSyspath` leaves a missing entry to the device layer; `core/syspath` holds `SplitPath`, `JoinPath` and `LastComponent`, and `core/properties` `SplitDevnum`. | architecture-reviewer 3 (spike-1) |
+| 2026-11-11 | Our libudev | `Sysfs` also has `Exists`, for the device layer's check that a folder is there. | rebuild 3.6 |
