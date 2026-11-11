@@ -1,0 +1,11 @@
+# A mouse on the I2C bus: a pointing stick as well.
+# Capabilities built by hand from the Linux input event codes (not a real device's);
+# expected from systemd 258's input_id decision order.
+bustype: 0x0018
+ev: 7
+key: 30000 0000000000000000 0000000000000000 0000000000000000 0000000000000000
+rel: 3
+abs: 0
+sw: 0
+props: 0
+expect: ID_INPUT ID_INPUT_POINTINGSTICK ID_INPUT_MOUSE

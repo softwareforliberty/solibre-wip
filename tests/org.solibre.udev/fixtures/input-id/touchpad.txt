@@ -1,0 +1,13 @@
+# a Synaptics PS/2 touchpad (R21).
+# Capabilities: libinput 1.32.0 test/litest-device-synaptics-st.c ("SynPS/2 Synaptics TouchPad"), which its tests
+# create through uinput, so they are the device's own as the kernel reports them.
+# Expected: systemd 258's input_id decision order (udev-builtin-input_id.c), worked
+# by hand and by a second implementation; udevadm can't run on a mask.
+bustype: 0x0011
+ev: b
+key: 420 0000000000030000 0000000000000000 0000000000000000 0000000000000000 0000000000000000
+rel: 0
+abs: 11000003
+sw: 0
+props: 0
+expect: ID_INPUT ID_INPUT_TOUCHPAD

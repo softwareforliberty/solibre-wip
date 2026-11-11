@@ -1,0 +1,13 @@
+# a pointing stick (R21).
+# Capabilities: libinput 1.32.0 test/litest-device-trackpoint.c ("TPPS/2 IBM TrackPoint"), which its tests
+# create through uinput, so they are the device's own as the kernel reports them.
+# Expected: systemd 258's input_id decision order (udev-builtin-input_id.c), worked
+# by hand and by a second implementation; udevadm can't run on a mask.
+bustype: 0x0011
+ev: 7
+key: 70000 0000000000000000 0000000000000000 0000000000000000 0000000000000000
+rel: 3
+abs: 0
+sw: 0
+props: 21
+expect: ID_INPUT ID_INPUT_POINTINGSTICK ID_INPUT_MOUSE

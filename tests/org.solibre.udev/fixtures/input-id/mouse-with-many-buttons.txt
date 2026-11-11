@@ -1,0 +1,11 @@
+# A mouse whose buttons run into BTN_JOYSTICK: bit BTN_JOYSTICK - 1 set keeps those from making it a joystick.
+# Capabilities built by hand from the Linux input event codes (not a real device's);
+# expected from systemd 258's input_id decision order.
+bustype: 0x0003
+ev: 7
+key: 3ffff0000 0000000000000000 0000000000000000 0000000000000000 0000000000000000
+rel: 103
+abs: 0
+sw: 0
+props: 0
+expect: ID_INPUT ID_INPUT_MOUSE

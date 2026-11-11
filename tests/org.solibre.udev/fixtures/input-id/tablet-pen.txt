@@ -1,0 +1,13 @@
+# a Wacom tablet's pen (R21).
+# Capabilities: libinput 1.32.0 test/litest-device-wacom-intuos5-pen.c ("Wacom Intuos5 touch M Pen"), which its tests
+# create through uinput, so they are the device's own as the kernel reports them.
+# Expected: systemd 258's input_id decision order (udev-builtin-input_id.c), worked
+# by hand and by a second implementation; udevadm can't run on a mask.
+bustype: 0x0003
+ev: 1f
+key: 1cdf 00000000001f01ff 0000000000000000 0000000000000000 0000000000000000 0000000000000000
+rel: 100
+abs: 1000f000147
+sw: 0
+props: 1
+expect: ID_INPUT ID_INPUT_TABLET

@@ -1,0 +1,13 @@
+# a device with a wheel and nothing else (R21).
+# Capabilities: libinput 1.32.0 test/litest-device-wheel-only.c ("wheel only device"), which its tests
+# create through uinput, so they are the device's own as the kernel reports them.
+# Expected: systemd 258's input_id decision order (udev-builtin-input_id.c), worked
+# by hand and by a second implementation; udevadm can't run on a mask.
+bustype: 0x0003
+ev: 5
+key: 0
+rel: 100
+abs: 0
+sw: 0
+props: 0
+expect: ID_INPUT ID_INPUT_KEY

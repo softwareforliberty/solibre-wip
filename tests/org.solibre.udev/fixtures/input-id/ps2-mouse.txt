@@ -1,0 +1,13 @@
+# ImExPS/2 Generic Explorer Mouse: QEMU's PS/2 mouse (R21).
+# Capabilities: libinput 1.32.0 test/litest-device-mouse-ps2.c ("ImExPS/2 Generic Explorer Mouse"), which its tests
+# create through uinput, so they are the device's own as the kernel reports them.
+# Expected: systemd 258's input_id decision order (udev-builtin-input_id.c), worked
+# by hand and by a second implementation; udevadm can't run on a mask.
+bustype: 0x0011
+ev: 7
+key: 1f0000 0000000000000000 0000000000000000 0000000000000000 0000000000000000
+rel: 143
+abs: 0
+sw: 0
+props: 0
+expect: ID_INPUT ID_INPUT_MOUSE

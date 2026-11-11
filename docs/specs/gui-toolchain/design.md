@@ -271,7 +271,9 @@ Alternatives considered, each an unattended decision:
       drops.
     - `input_id.h`: `ParseBitmask(std::string_view)`, and
       `InputIdProperties(const Capabilities &)`, which gives R21's
-      properties. It is written from systemd 258's documented rules and
+      properties from a device's `capabilities/*` masks, `properties` mask
+      and bus type (the bus decides whether a mouse is also a pointing
+      stick). It is written from systemd 258's documented rules and
       observed results, not copied from its source, as the bundle carries
       no systemd licence.
     - `match.h`: `DeviceFilter` and `MonitorFilter` with `Matches` (R22,
@@ -870,3 +872,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Build | The xkbcommon fragment builds both extension paths from `machine_settings_bundle`. | spec-reviewer 1 (spec-6) |
 | 2026-11-11 | Gates and tests | The spike has native tests for libudev's `input_id`, `syspath`, `uevent` and gui-check's `arguments` (`scripts/run-cxx-tests.sh`) but not the test kinds, gcovr/Mull wiring, bats files, `scripts/check` or `scripts/audit` changes. | spike: left to the rebuild |
 | 2026-11-11 | Gates and tests | The `Makefile` gains the C++ test kinds, `TEST_CXX` and `TEST_CXXFLAGS`; `_c-tests` reads the C++ coverage in a run of its own through `llvm-cov-18 gcov`, with a floor of 80% of lines, as UBSan's untaken checks make a branch floor measure the sanitizer. | rebuild 3.2: measured on `test_uevent`, whose branch coverage is 62% (96% without the sanitizers) at full line coverage |
+| 2026-11-11 | Our libudev | `Capabilities` holds the device's bus type, as the pointing-stick rule for a mouse on the I2C bus needs it. | rebuild 3.3: systemd 258's `input_id` decision order |

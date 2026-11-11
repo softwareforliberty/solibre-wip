@@ -1,0 +1,11 @@
+# Only BTN_DPAD_UP, between the two higher key blocks: no ID_INPUT_KEY, and one button is too few for a joystick.
+# Capabilities built by hand from the Linux input event codes (not a real device's);
+# expected from systemd 258's input_id decision order.
+bustype: 0x0003
+ev: 3
+key: 100000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000
+rel: 0
+abs: 0
+sw: 0
+props: 0
+expect: ID_INPUT

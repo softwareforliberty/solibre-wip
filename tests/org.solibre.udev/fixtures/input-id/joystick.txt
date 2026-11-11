@@ -1,0 +1,11 @@
+# A game pad as the kernel's xpad driver reports an Xbox 360 controller (R21): eleven buttons, six axes, a hat.
+# Capabilities built by hand from the Linux input event codes (not a real device's);
+# expected from systemd 258's input_id decision order.
+bustype: 0x0003
+ev: b
+key: 7cdb000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000
+rel: 0
+abs: 3003f
+sw: 0
+props: 0
+expect: ID_INPUT ID_INPUT_JOYSTICK

@@ -1,0 +1,13 @@
+# AT Translated Set 2 keyboard: QEMU's PS/2 keyboard (i8042 serio0) reports this name and capability set (R21).
+# Capabilities: libinput 1.32.0 test/litest-device-keyboard.c ("AT Translated Set 2 keyboard"), which its tests
+# create through uinput, so they are the device's own as the kernel reports them.
+# Expected: systemd 258's input_id decision order (udev-builtin-input_id.c), worked
+# by hand and by a second implementation; udevadm can't run on a mask.
+bustype: 0x0011
+ev: 20013
+key: 10000 0000000000000000 0000000000000000 0000000000000000 0000000402000000 03003078ff00f801 ffffffffffefffff fffffffffffffffe
+rel: 0
+abs: 0
+sw: 0
+props: 0
+expect: ID_INPUT ID_INPUT_KEY ID_INPUT_KEYBOARD

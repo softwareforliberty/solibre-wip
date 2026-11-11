@@ -1,0 +1,11 @@
+# Pad buttons beside a pen don't count as pad buttons: a tablet and no pad.
+# Capabilities built by hand from the Linux input event codes (not a real device's);
+# expected from systemd 258's input_id decision order.
+bustype: 0x0003
+ev: b
+key: 801 0000000000000003 0000000000000000 0000000000000000 0000000000000000 0000000000000000
+rel: 0
+abs: 3
+sw: 0
+props: 0
+expect: ID_INPUT ID_INPUT_TABLET

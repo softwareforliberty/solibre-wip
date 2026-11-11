@@ -1,0 +1,11 @@
+# Pad buttons and a wheel, without relative coordinates: a tablet and its pad.
+# Capabilities built by hand from the Linux input event codes (not a real device's);
+# expected from systemd 258's input_id decision order.
+bustype: 0x0003
+ev: 7
+key: 3 0000000000000000 0000000000000000 0000000000000000 0000000000000000
+rel: 100
+abs: 0
+sw: 0
+props: 0
+expect: ID_INPUT ID_INPUT_TABLET ID_INPUT_TABLET_PAD

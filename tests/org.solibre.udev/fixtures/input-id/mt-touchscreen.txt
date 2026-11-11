@@ -1,0 +1,11 @@
+# Multitouch coordinates only: the MT block makes a touchscreen where the ABS block finds no X and Y.
+# Capabilities built by hand from the Linux input event codes (not a real device's);
+# expected from systemd 258's input_id decision order.
+bustype: 0x0003
+ev: b
+key: 400 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000
+rel: 0
+abs: 60800000000000
+sw: 0
+props: 2
+expect: ID_INPUT ID_INPUT_TOUCHSCREEN
