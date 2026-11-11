@@ -1,4 +1,5 @@
-# Covers: filesystem-hierarchy R35, R36, R37; console-shell R37
+# Covers: filesystem-hierarchy R35, R36, R37; console-shell R37;
+# process-identities R19
 #
 # The smoke test runs against a fake `brew` and a fake QEMU. The fake QEMU
 # records its command line and its pid. A direct boot writes a scripted
@@ -60,6 +61,24 @@ reply() {
   printf '%s\r\n%s' "${text}" "${prompt}" >&3
   buf=""
 }
+# The lines sandbox-check prints when every case passes, then its status line
+# and the count of files left in its working folder.
+sandbox_reply() {
+  local names=("allowed call runs" "listed call fails with its errno"
+    "unlisted call kills the process" "other thread is filtered"
+    "32-bit call kills the process" "x32 call kills the process")
+  local lines=() name
+  for name in "${names[@]}"; do
+    lines+=("sandbox-check: ${name}: ok")
+  done
+  if [ -n "${FAKE_SANDBOX_SWAP:-}" ]; then
+    local first="${lines[0]}"
+    lines[0]="${lines[1]}"
+    lines[1]="${first}"
+  fi
+  lines+=("status ${FAKE_SANDBOX_STATUS:-0}" "files ${FAKE_SANDBOX_FILES:-0}")
+  printf '%s\r\n' "${lines[@]}" | head -c -2
+}
 while read -r -N1 ch <&4; do
   buf+="${ch}"
   printf '%s' "${ch}" >>"${FAKE_DIR}/typed"
@@ -75,6 +94,9 @@ while read -r -N1 ch <&4; do
     *'sleep 30'$'\r'$'\003')
       sleep "${FAKE_INTERRUPT_DELAY:-0}"
       reply "^C"
+      ;;
+    *'org.solibre.sandbox/sandbox-check; echo'*$'\r')
+      reply "$(sandbox_reply)"
       ;;
     *'echo "status $?"'$'\r') reply "status 130" ;;
     *'cho edited'$'\001'e$'\r') reply "edited" ;;
@@ -290,7 +312,7 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
     "ls from toybox" "no /etc" "edition read-only" "process substitution"
     "job control" "line editing" "history" "terminal description"
     "orphans reaped" "shell restarts" "root listing" "console log level"
-    "powers off")
+    "sandbox" "powers off")
   local previous=-1 position label
   for label in "${labels[@]}"; do
     [[ "${output}" == *"  PASS  ${label}"* ]]
@@ -388,7 +410,45 @@ wrong_reply_fails_only_after() {
 
 # Covers: console-shell R37, R42
 @test "a wrong reply fails the console log level step first" {
-  wrong_reply_fails_only_after "console log level" 'read -r level' 'poweroff'
+  wrong_reply_fails_only_after "console log level" 'read -r level' 'sandbox-check'
+}
+
+# Covers: process-identities R19
+@test "a wrong reply fails the sandbox step first" {
+  wrong_reply_fails_only_after "sandbox" '(cd "$(mktemp -d)"' 'poweroff'
+}
+
+# Covers: process-identities R19
+@test "the sandbox step fails when its lines are out of order" {
+  FAKE_SANDBOX_SWAP=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  sandbox"* ]]
+}
+
+# Covers: process-identities R19
+@test "the sandbox step fails when sandbox-check exits non-zero" {
+  FAKE_SANDBOX_STATUS=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  sandbox"* ]]
+}
+
+# Covers: process-identities R19
+@test "the sandbox step fails when the run left a file" {
+  FAKE_SANDBOX_FILES=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  sandbox"* ]]
+}
+
+# Covers: process-identities R19
+@test "the sandbox step types the spec's line in a new folder and counts hidden files" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  sandbox"* ]]
+  grep -qF '(cd "$(mktemp -d)" || exit; /system/current/commands/org.solibre.sandbox/sandbox-check; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")' \
+    "${fake}/typed"
 }
 
 # Covers: console-shell R37

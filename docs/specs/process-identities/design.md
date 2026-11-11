@@ -275,8 +275,10 @@ Alternatives considered, each an unattended decision:
 ### Smoke test: `scripts/smoke-test.sh`
 
 - **Job:** R19: a `sandbox|step_sandbox` entry before `powers off`, whose
-  function sends the row's command and checks the six lines in order,
-  then `status 0`, with `step_has_line`.
+  function sends the row's command, takes the session output's lines
+  beginning `sandbox-check: `, `status ` or `files `, and passes only when
+  they are exactly the six `ok` lines, `status 0` and `files 0`, in that
+  order.
 
 ### Gates and tests: `scripts/check`, `scripts/audit`, `scripts/check-lines.sh`, `tests/`
 
@@ -432,7 +434,8 @@ Alternatives considered, each an unattended decision:
 - **Audit:** `edition_image.bats` (R17: listing, modes, `readelf` showing
   no interpreter and no `NEEDED`); `sandbox_check.bats` (R18's usage line
   and exit 2); `component_rebuilds.bats` (the helper's sources and the
-  identities file); the no-change build; the smoke test (R19, Q3); Mull's
+  identities file); the no-change build; the smoke test (R18's no file
+  and no core file, R19, Q3); Mull's
   80% over `test_filter`, `test_sandbox`, `test_check`, `test_process` and
   `test_console_shells`, and gcovr's floor (Q1, Q2).
 - **By hand in the spike:** R18's no core file, running `sandbox-check` in
@@ -524,6 +527,7 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Testing | The errno cases in sanitized children use `getgid`: LeakSanitizer's `getppid` fails and hangs the exit. | spike |
 | 2026-11-11 | Boundary rules | `core/filter.o` and `sys/sandbox.o` may also call `__stack_chk_fail`. | spike-1 spec-reviewer 6: the build's stack protector adds it; the row was missing. |
 | 2026-11-11 | Sandbox check, Build, Gates and tests, Testing | The case runner and line format move to `sys/check.c` (`check_run`), tested natively by `test_check`; `sandbox-check.c` keeps `main` and the cases. | spike-1 spec-reviewer 2: nothing tested the `failed` lines and exit 1. |
+| 2026-11-11 | Smoke test, Testing | `step_sandbox` compares the session's `sandbox-check: `, `status ` and `files ` lines with the expected block, and checks the new `files 0` line. | spike-1 spec-reviewer 2 and 5: the spec's new smoke row; the design named `step_has_line`, which the code doesn't use. |
 | 2026-11-11 | Sandbox helper | The Layout says `sys/check.c` is `sandbox-check`'s case runner, linked into the command only. | design-3 architecture-reviewer 1: the Layout called all of `sys/` the helper's edge. |
 | 2026-11-11 | Python import root, Identities, Gates and tests, Testing, Traceability, Alternatives | The tools import as `tools.<pkg>` from the repository root and run as `-m tools.<pkg>`; pytest and mypy name `.` for `tools`; mutmut gains `also_copy` and skips `subprocess`-marked tests; the audit's patterns keep `tools.`. | spike-2 spec-reviewer 1: under `pythonpath = ["tools"]` the tests import `identgen.*` while mutmut keys `tools.identgen.*`, so it scores nothing. |
 | 2026-11-11 | Sandbox check | `check_run`'s child `_exit`s 1 when a case function returns. | spike-2 spec-reviewer 4: the design said 0, which would pass such a case. |

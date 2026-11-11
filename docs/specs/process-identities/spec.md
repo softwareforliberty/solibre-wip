@@ -290,7 +290,7 @@ with one more row:
 
 | Label | Sends | Passes when |
 | --- | --- | --- |
-| `sandbox` | `/system/current/commands/org.solibre.sandbox/sandbox-check; echo "status $?"⏎` | the six `ok` lines of [Sandbox check](#sandbox-check-cases) in order, then a line `status 0` |
+| `sandbox` | `(cd "$(mktemp -d)" \|\| exit; /system/current/commands/org.solibre.sandbox/sandbox-check; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")⏎` | the six `ok` lines of [Sandbox check](#sandbox-check-cases) in order, then a line `status 0`, then a line `files 0`: the run left nothing, core file included, in its new empty working folder in the temp folder |
 
 ## Quality requirements
 
@@ -380,6 +380,7 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-11 | R18, R19 | The `sandbox` smoke row runs `sandbox-check` in a new empty folder in the temp folder, and passes only when that folder is still empty afterwards (`files 0`). | spike-1 spec-reviewer 2: nothing automated checked R18's "writes no file" and "a killed child leaves no core file". |
 | 2026-11-11 | Scope, Q1 | Scope names the shared KDL edge under `tools/`, with pathgen moved onto it and its outputs unchanged; Q1's Python gates cover it. | spec-3 spec-reviewer 1: since the spike-1 move to `tools/kdlnodes/`, Scope and Q1 named only the identities generator. |
 | 2026-11-11 | Scope | Scope names the change of every tool's import root, which reaches `vendortree` and its callers. | spike-2 spec-reviewer 1: mutmut scores no tool imported from `tools/`. |
 | 2026-11-11 | Q1 | Q1's Python gates cover every changed module under `tools/`, `pathgen` and `vendortree` included. | spec-4 spec-reviewer 1: Q1 named only the identities generator and the shared KDL edge, though Scope changes every tool. |

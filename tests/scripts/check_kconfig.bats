@@ -54,3 +54,11 @@ teardown() {
     grep -qxF -- "${option}" config/kernel.config
   done
 }
+
+# Covers: process-identities R16
+@test "the real fragment sets the seccomp and 32-bit emulation options" {
+  for option in CONFIG_SECCOMP=y CONFIG_SECCOMP_FILTER=y \
+    CONFIG_IA32_EMULATION=y; do
+    grep -qxF -- "${option}" config/kernel.config
+  done
+}

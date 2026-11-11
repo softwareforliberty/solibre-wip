@@ -547,6 +547,7 @@ control character, `↑` is `ESC [ A`.
 | `shell restarts` | `exit⏎` | a prompt within 5 seconds |
 | `root listing` | `echo $(ls -A /)⏎` | a line `applications components library system users virtual volumes` |
 | `console log level` | `read -r level _ </virtual/processes/sys/kernel/printk; echo "level $level"⏎` | a line `level 4` |
+| `sandbox` | `(cd "$(mktemp -d)" \|\| exit; /system/current/commands/org.solibre.sandbox/sandbox-check; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")⏎` | the six `ok` lines of process-identities' [Sandbox check](../process-identities/spec.md#sandbox-check-cases) in order, then a line `status 0`, then a line `files 0` |
 | `powers off` | `poweroff⏎` | a line ending in `init: powering off` (the next prompt may come first on that line), and QEMU exits on its own within 30 seconds |
 
 Over the whole UEFI log, three more checks: no line contains
@@ -739,4 +740,4 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-10 | Definitions | A console is a name R27 keeps, so an ignored name of 32 bytes or more gets none of init's messages. | spec-reviewer 1 (spec-6) |
 | 2026-11-10 | Smoke test | Named `QUICK_TIMEOUT`, `JOB_SETTLE` and `SESSION_POLL` as settings for the scripts' own tests, with their defaults. | spec-reviewer 2 (rebuild-2) |
 | 2026-11-10 | R25, R42, Smoke test | New: init lowers the kernel's console log level to 4 before the shells start, and the smoke test checks it. | The user: the info line `clocksource: Watchdog remote CPU 1 read timed out` landed on the first Bash prompt's line in the window. |
-| 2026-11-11 | Edition layout | Added the sandbox bundle's entries. | process-identities R23 |
+| 2026-11-11 | Edition layout, Smoke test | Added the sandbox bundle's entries and the `sandbox` row. | process-identities R23 |

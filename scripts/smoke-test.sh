@@ -86,6 +86,7 @@ readonly SESSION_STEPS=(
   "shell restarts|step_restart"
   "root listing|step_root_listing"
   "console log level|step_console_level"
+  "sandbox|step_sandbox"
   "powers off|step_poweroff"
 )
 readonly STEP_SECONDS="${STEP_TIMEOUT:-15}"
@@ -99,6 +100,17 @@ readonly SHELL_BUNDLES="${COMMANDS}/org.gnu.bash:${COMMANDS}/net.landley.toybox"
 readonly TOYBOX_LS="${COMMANDS}/net.landley.toybox/ls"
 readonly BASH_PATH="${COMMANDS}/org.gnu.bash/bash"
 readonly ROOT_ENTRIES="applications components library system users virtual volumes"
+readonly SANDBOX_CHECK="${COMMANDS}/org.solibre.sandbox/sandbox-check"
+# What sandbox-check prints when every case passes, then the status line and
+# the count of the files it left in its new, empty working folder.
+readonly SANDBOX_LINES="sandbox-check: allowed call runs: ok
+sandbox-check: listed call fails with its errno: ok
+sandbox-check: unlisted call kills the process: ok
+sandbox-check: other thread is filtered: ok
+sandbox-check: 32-bit call kills the process: ok
+sandbox-check: x32 call kills the process: ok
+status 0
+files 0"
 readonly TEMP_FOLDER="/virtual/runtime/machine/org.gnu.bash"
 
 scratch=""
@@ -420,6 +432,21 @@ step_console_level() {
   line+=' echo "level $level"'
   step_line "${line}" \
     && step_has_line 'level 4'
+}
+
+# process-identities R18, R19: the sandbox helper kills what it should in the
+# booted system and leaves nothing, a core file included, in its new empty
+# working folder in the temp folder. The lines are compared whole, so their
+# order is checked too.
+# shellcheck disable=SC2016 # the guest expands the variables
+step_sandbox() {
+  local line='(cd "$(mktemp -d)" || exit;'
+  local got
+  line+=" ${SANDBOX_CHECK}; echo \"status \$?\";"
+  line+=' shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")'
+  step_line "${line}" || return 1
+  got="$(grep -E '^(sandbox-check: |status |files )' <<<"${SESSION_OUT}")"
+  [[ "${got}" == "${SANDBOX_LINES}" ]]
 }
 
 #######################################
