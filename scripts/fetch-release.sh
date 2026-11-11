@@ -8,6 +8,10 @@
 # Usage: fetch-release.sh <package dir> <name> <version> <url> <sha256>
 #            [<signature url> <fingerprint>]
 #
+# The archive is a .tar.gz, .tar.xz, .tar.bz2 or .zip, by the URL's suffix.
+# When every entry sits under one top folder it is extracted without that
+# folder, otherwise whole.
+#
 # With a signature the key is <package dir>/signing-key.asc, which must hold
 # one primary key, the one with the pinned fingerprint. PYTHON names the
 # interpreter that runs vendortree (default: python3).
@@ -59,6 +63,44 @@ verify_signature() {
     >/dev/null 2>&1
 }
 
+# Prints the entries of an archive, one per line.
+list_archive() {
+  case $1 in
+    *.zip) unzip -Z1 "$1" ;;
+    *) tar -tf "$1" ;;
+  esac
+}
+
+# Succeeds when every entry of the archive sits under one top folder.
+has_single_top() {
+  list_archive "$1" | awk '
+    { sub(/^\.\//, "") }
+    $0 == "" { next }
+    { top = $0; sub(/\/.*/, "", top); tops[top] = 1
+      if (index($0, "/")) folder[top] = 1 }
+    END { for (t in tops) { n++; only = t }
+      exit !(n == 1 && only in folder) }'
+}
+
+# Extracts the archive into a folder, leaving out a single top folder.
+extract() {
+  archive=$1 dest=$2 work=$3
+  if has_single_top "${archive}"; then strip=1; else strip=0; fi
+  case ${archive} in
+    *.zip)
+      mkdir "${work}/unzip"
+      unzip -q "${archive}" -d "${work}/unzip"
+      from="${work}/unzip"
+      [ "${strip}" -eq 0 ] || from=$(echo "${from}"/*/)
+      cp -a "${from}/." "${dest}/"
+      ;;
+    *.tar.gz | *.tar.xz | *.tar.bz2)
+      tar -xf "${archive}" -C "${dest}" --strip-components="${strip}"
+      ;;
+    *) die "${archive##*/}: not a .tar.gz, .tar.xz, .tar.bz2 or .zip archive" ;;
+  esac
+}
+
 main() {
   [ $# -eq 5 ] || [ $# -eq 7 ] || die "usage: fetch-release.sh <package dir> <name> <version> <url> <sha256> [<signature url> <fingerprint>]"
   pkg=$1 name=$2 version=$3 url=$4 sha256=$5 sigurl=${6:-} fingerprint=${7:-}
@@ -91,7 +133,7 @@ main() {
 
   # src/ may be a volume mountpoint, so empty it rather than removing it.
   find "${src}" -mindepth 1 -delete
-  tar -xf "${archive}" -C "${src}" --strip-components=1
+  extract "${archive}" "${src}" "${work}"
   vendortree record "${src}"
   echo "${version}" >"${stamp}"
   echo "${name} ${version} extracted to ${src}"

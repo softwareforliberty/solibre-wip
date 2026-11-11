@@ -1,4 +1,4 @@
-# Covers: console-shell R2, R3, R4, R5
+# Covers: console-shell R2, R3, R4, R5; gui-toolchain R8
 #
 # The fetch helper against local archives, with a fake curl that copies the
 # archive named by the URL from a folder and logs every call, and a fake
@@ -420,4 +420,162 @@ signed() {
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"does not match the pinned SHA-256" ]]
+}
+
+# Makes a zip archive of the given folder's contents, with the entries named
+# <prefix><path>, and sets zip_url and zip_sha for the helper's callers.
+make_zip() {
+  python3 -I - "$1" "$2" "$3" <<'PY'
+import os
+import sys
+import zipfile
+
+dest, root, prefix = sys.argv[1:4]
+with zipfile.ZipFile(dest, "w") as archive:
+    for folder, _, names in sorted(os.walk(root)):
+        for name in sorted(names):
+            path = os.path.join(folder, name)
+            archive.write(path, prefix + os.path.relpath(path, root))
+PY
+  zip_url="https://example.org/dl/${1##*/}"
+  zip_sha="$(sha256sum "$1" | cut -d' ' -f1)"
+}
+
+# Runs the helper for a zip archive made by make_zip.
+fetch_zip() {
+  fetch_with "${zip_url}" "${zip_sha}" "$@"
+}
+
+@test "a zip with one top folder is extracted without it (R8)" {
+  make_zip "${work}/dl/rel-1.zip" "${work}/tree" rel-1/
+
+  run fetch_zip
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "fetching thing 1" ]]
+  [[ "${lines[1]}" == "thing 1 extracted to ${src}" ]]
+  [[ "$(cat "${src}/a.txt")" == one ]]
+  [[ "$(cat "${src}/sub/b.txt")" == two ]]
+  [[ ! -e "${src}/rel-1" ]]
+  [[ "$(cat "${src}/.get-version")" == 1 ]]
+  [[ "$(cut -d' ' -f1,4 "${src}/.get-release")" == $'f a.txt\nd sub\nf sub/b.txt' ]]
+}
+
+@test "a zip with no top folder is extracted whole (R8)" {
+  make_zip "${work}/dl/rel-1.zip" "${work}/tree" ""
+
+  run fetch_zip
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${src}/a.txt")" == one ]]
+  [[ "$(cat "${src}/sub/b.txt")" == two ]]
+}
+
+@test "a zip with a folder and a file at its top is extracted whole (R8)" {
+  mkdir -p "${work}/mixed/dir"
+  printf 'x\n' >"${work}/mixed/top.txt"
+  printf 'y\n' >"${work}/mixed/dir/in.txt"
+  make_zip "${work}/dl/rel-1.zip" "${work}/mixed" ""
+
+  run fetch_zip
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${src}/top.txt")" == x ]]
+  [[ "$(cat "${src}/dir/in.txt")" == y ]]
+}
+
+@test "a tar with no top folder is extracted whole (R8)" {
+  tar -czf "${work}/dl/flat-1.tar.gz" -C "${work}/tree" a.txt sub
+  sha="$(sha256sum "${work}/dl/flat-1.tar.gz" | cut -d' ' -f1)"
+
+  run fetch_with "https://example.org/dl/flat-1.tar.gz" "${sha}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${src}/a.txt")" == one ]]
+  [[ "$(cat "${src}/sub/b.txt")" == two ]]
+}
+
+@test "a tar with two top folders is extracted whole (R8)" {
+  mkdir -p "${work}/two/one" "${work}/two/other"
+  printf 'x\n' >"${work}/two/one/a.txt"
+  printf 'y\n' >"${work}/two/other/b.txt"
+  tar -czf "${work}/dl/two-1.tar.gz" -C "${work}/two" one other
+  sha="$(sha256sum "${work}/dl/two-1.tar.gz" | cut -d' ' -f1)"
+
+  run fetch_with "https://example.org/dl/two-1.tar.gz" "${sha}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${src}/one/a.txt")" == x ]]
+  [[ "$(cat "${src}/other/b.txt")" == y ]]
+}
+
+@test "a zip replaces what src held and a second run uses no network (R2, R3)" {
+  make_zip "${work}/dl/rel-1.zip" "${work}/tree" rel-1/
+  printf 'old\n' >"${src}/old.txt"
+
+  run fetch_zip
+
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${src}/old.txt" ]]
+  : >"${FAKE_LOG}"
+
+  run fetch_zip
+
+  [[ "${output}" == "thing 1 already present" ]]
+  [[ ! -s "${FAKE_LOG}" ]]
+}
+
+@test "a zip with a SHA-256 mismatch exits 1 and leaves src as it was (R4)" {
+  make_zip "${work}/dl/rel-1.zip" "${work}/tree" rel-1/
+  printf 'keep\n' >"${src}/keep.txt"
+  snapshot "${work}/before"
+
+  run fetch_with "${zip_url}" 0000
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"error: thing 1: rel-1.zip does not match the pinned SHA-256" ]]
+  snapshot "${work}/after"
+  cmp "${work}/before" "${work}/after"
+  [[ -z "$(ls -A "${work}/tmp")" ]]
+}
+
+@test "a zip with a good signature is extracted and one with a bad one is not (R4)" {
+  make_zip "${work}/dl/rel-1.zip" "${work}/tree" rel-1/
+  fingerprint="$(make_key pinned "${work}/pkg/signing-key.asc")"
+  GNUPGHOME="${work}/gnupg-pinned" gpg --batch --yes --detach-sign \
+    --output "${work}/dl/rel-1.zip.sig" "${work}/dl/rel-1.zip"
+
+  run fetch_zip "${zip_url}.sig" "${fingerprint}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${src}/sub/b.txt")" == two ]]
+
+  printf 'not a signature' >"${work}/dl/rel-1.zip.sig"
+  printf '0\n' >"${src}/.get-version"
+
+  run fetch_zip "${zip_url}.sig" "${fingerprint}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"error: thing 1: bad signature on rel-1.zip" ]]
+}
+
+@test "an interrupted zip extraction leaves no stamp and the next run fetches (R4)" {
+  make_zip "${work}/dl/rel-1.zip" "${work}/tree" rel-1/
+  fake unzip <<'EOF'
+#!/bin/sh
+case $1 in -Z1) exec /usr/bin/unzip "$@" ;; esac
+exit 2
+EOF
+
+  run fetch_zip
+
+  [[ "${status}" -ne 0 ]]
+  [[ ! -e "${src}/.get-version" ]]
+  rm "${work}/bin/unzip"
+
+  run fetch_zip
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "fetching thing 1" ]]
+  [[ "$(cat "${src}/.get-version")" == 1 ]]
 }
