@@ -238,7 +238,7 @@ mull_program() {
   printf '%s\n' "${MULL_YML:-excludePaths: [tests]}" >"${work}/repo/mull.yml"
   for tool in make mull-runner git; do
     # shellcheck disable=SC2016 # The fake's shell expands these.
-    printf '#!/bin/sh\necho "%s $*" >>"${CALLS}"\n[ "$1" != diff ] || echo "${DIFF:-}"\n[ "$1" != --version ] || echo "${RUNNER_VERSION:-}"\n' \
+    printf '#!/bin/sh\necho "%s $*" >>"${CALLS}"\n[ "$1" != diff ] || echo "${DIFF:-}"\n[ "$1" != --version ] || echo "${RUNNER_VERSION:-}"\n[ "$1" != -C ] || find /os/build/obj/tests/mull-scope7 -name "*.gcda" >>"${CALLS}" 2>/dev/null || true\n' \
       "${tool}" >"${work}/bin/${tool}"
     chmod +x "${work}/bin/${tool}"
   done
@@ -263,6 +263,21 @@ mull_program() {
   runner="$(grep '^mull-runner --workers' "${CALLS}")"
   [[ "${runner}" == *" /os/build/obj/tests/mull-scope7/core/test_a "* ]]
   [[ "${runner}" != *"--report-dir /os/"* ]]
+}
+
+# Covers: process-identities Q1
+@test "stale counter files are pruned before the build, other objects kept" {
+  local obj=/os/build/obj/tests/mull-scope7
+  mkdir -p "${obj}/core"
+  touch "${obj}/core/stale.gcda" "${obj}/core/keep.o"
+
+  run mull_program core/test_a
+
+  [[ "${status}" -eq 0 ]]
+  [[ -e "${obj}/core/keep.o" ]]
+  [[ ! -e "${obj}/core/stale.gcda" ]]
+  [[ "$(grep -c gcda "${CALLS}")" -eq 0 ]]
+  rm -rf "${obj}"
 }
 
 # Covers: test-scaffolding R32

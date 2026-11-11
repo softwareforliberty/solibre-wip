@@ -75,8 +75,9 @@ sys.exit(score < int(sys.argv[1]))
 # next audit, has Mull mutate that source only, and scores the report. The
 # plugin reads the config when it compiles, so the objects are keyed on it,
 # on the plugin's content and on the runner's version (TEST_CC_KEY), and
-# rebuilt when any changes. Mull mutates the whole source, so the key holds no
-# diff. Its report and the program's scratch files go to a temporary folder,
+# rebuilt when any changes. Counter files left by a killed run are deleted
+# first: they hang the next run of a test that spawns itself. Mull mutates the
+# whole source, so the key holds no diff. Its report and the program's scratch files go to a temporary folder,
 # so each run's results are fresh, and nothing is written to the repository.
 # Make's and Mull's output go to stderr, so stdout holds only the result
 # lines.
@@ -93,6 +94,7 @@ readonly MULL_PROGRAM='set -eu
   key="$({ cat "${work}/mull.yml"; mull-runner --version; test -z "${plugin}" || sha256sum "${plugin}"; } \
     | sha256sum | cut -d" " -f1)"
   obj="/os/build/obj/tests/mull-${scope}"
+  test ! -d "${obj}" || find "${obj}" -name "*.gcda" -delete
   make -C /os -s _c-test-programs TESTDIR="${work}" TEST_OBJ="${obj}" \
     TEST_PROGRAMS="${program}" TEST_CC="${cc}" TEST_CC_KEY="${key}" >&2
   mull-runner --workers 1 --timeout "${timeout}" --include-not-covered \
