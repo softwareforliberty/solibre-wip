@@ -1,0 +1,8 @@
+// The system identities the GUI runs under. See
+// docs/specs/process-identities/spec.md. Each node is
+// identity "<name>" uid=<n> gid=<n>; uids and gids run from 100 to 999.
+// The numbers reach C through the generated solibre/identities.h.
+
+identity "display" uid=100 gid=100
+identity "display-worker" uid=101 gid=101
+identity "app" uid=102 gid=102

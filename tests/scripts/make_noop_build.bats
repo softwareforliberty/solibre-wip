@@ -1,4 +1,5 @@
-# Covers: filesystem-hierarchy R14, R16, R20, R38, console-shell R13, R15
+# Covers: filesystem-hierarchy R14, R16, R20, R38, console-shell R13, R15,
+# process-identities R2
 #
 # Builds the init, the components, the initramfs, the UKI and the disk image
 # in a scratch tree with stand-ins for the kernel's output (the kernel's own
@@ -346,4 +347,51 @@ no_steps() {
 
   [[ "${status}" -ne 0 ]]
   [[ "${output}" != *mkfs.erofs* ]]
+}
+
+# Makes an init source include the identities header, so the build sees it.
+probe_identity_include() {
+  printf '#include <solibre/identities.h>\nint solibre_probe = SOLIBRE_IDENTITY_APP_UID;\n' \
+    >>src/org.solibre.init/core/words.c
+}
+
+# Makes the identities stamp older than any edit that follows, however fast.
+backdate_identities_stamp() {
+  touch -d '-10 seconds' build/obj/stamps/identities
+}
+
+# Covers: process-identities R2
+@test "a changed uid recompiles exactly the objects that include the header" {
+  probe_identity_include
+  build >/dev/null
+  run build
+  no_steps
+  backdate_identities_stamp
+  sed -i 's/uid=102 gid=102/uid=103 gid=102/' config/identities.kdl
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/init/core/words.o "* ]]
+  run build
+  no_steps
+}
+
+# Covers: process-identities R2
+@test "an edit to the identities file that leaves the header's bytes recompiles nothing" {
+  probe_identity_include
+  build >/dev/null
+  header="$(stat -c %Y build/obj/include/solibre/identities.h)"
+  backdate_identities_stamp
+  printf '// a comment\n' >>config/identities.kdl
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"-m tools.identgen"* ]]
+  [[ "${output}" != *" -c -o "* && "${output}" != *mkfs.erofs* ]]
+  [[ "$(stat -c %Y build/obj/include/solibre/identities.h)" == "${header}" ]]
+  run build
+  no_steps
 }

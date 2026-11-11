@@ -133,13 +133,13 @@ make_warnings() {
   fi
 }
 
-# Shell for the build image: generates paths.h into a temporary directory and
-# sets flags to the init's preprocessor flags from the Makefile, so the C
-# checks see the headers and macros the build does.
+# Shell for the build image: generates paths.h and identities.h into a
+# temporary directory and sets flags to the init's preprocessor flags from the
+# Makefile, so the C checks see the headers and macros the build does.
 # shellcheck disable=SC2016 # The container's shell expands these.
 readonly INIT_FLAGS='set -eu
   obj="$(mktemp -d)" \
-  && make -s _paths OBJ="${obj}" >&2 \
+  && make -s _headers OBJ="${obj}" >&2 \
   && flags="$(make -s _print-init-flags OBJ="${obj}")"'
 
 # Compiles each C file with every warning as an error, under GCC's static

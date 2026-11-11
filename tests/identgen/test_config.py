@@ -1,0 +1,19 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from tools.identgen.identities import Identity, check
+from tools.kdlnodes.parse import parse
+
+FILE = Path(__file__).resolve().parents[2] / "config" / "identities.kdl"
+
+
+# Covers: process-identities R1
+def test_the_file_declares_exactly_the_three_identities_in_order() -> None:
+    nodes = parse(FILE.read_text(encoding="utf-8"))
+
+    assert check(nodes) == [
+        Identity("display", 100, 100),
+        Identity("display-worker", 101, 101),
+        Identity("app", 102, 102),
+    ]

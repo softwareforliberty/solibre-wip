@@ -119,7 +119,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     OBJ         := build/obj
     PATHS_H     := $(OBJ)/include/solibre/paths.h
     PATHS_MK    := $(OBJ)/paths.mk
-    PATHGEN_SRC := $(wildcard tools/pathgen/*.py tools/kdlnodes/*.py)
+    KDLNODES_SRC := $(wildcard tools/kdlnodes/*.py)
+    PATHGEN_SRC := $(wildcard tools/pathgen/*.py) $(KDLNODES_SRC)
+    IDENTITIES_H := $(OBJ)/include/solibre/identities.h
+    IDENTGEN_SRC := $(wildcard tools/identgen/*.py) $(KDLNODES_SRC)
     # Where the tests keep their scratch files; the gate passes a fresh one.
     TESTDIR     ?= /tmp/solibre-test
     # Where the test programs are built. It persists between runs, so only
@@ -238,7 +241,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The prerequisites that don't vary with the test are in variables, because
     # checkmake loses the recipe of a rule with a continued prerequisite line.
     CORE_SRCS := $(wildcard $(INIT_SRC_DIR)/core/*.c)
-    HEADER_DEPS := $(INIT_HEADERS) $(PATHS_H) $(INIT_FLAGS_FILE)
+    HEADER_DEPS := $(INIT_HEADERS) $(PATHS_H) $(IDENTITIES_H) $(INIT_FLAGS_FILE)
     STEP_TEST_SRCS := $(wildcard $(INIT_TESTS)/fakes/*.c \
         $(INIT_SRC_DIR)/steps/*.c)
     # The edges that read files through the files edge are tested with it.
@@ -414,7 +417,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     BUILD_LIB    := $(filter-out $(BUILD_INIT)/steps/%,$(BUILD_OBJS))
     BUILD_STEPS  := $(BUILD_INIT)/steps/edition-id.o
 
-    $(BUILD_INIT)/%.o: $(INIT_SRC_DIR)/%.c $(INIT_FLAGS_FILE) | $(PATHS_H)
+    $(BUILD_INIT)/%.o: $(INIT_SRC_DIR)/%.c $(INIT_FLAGS_FILE) | $(PATHS_H) $(IDENTITIES_H)
 	mkdir -p $(dir $@)
 	$(INIT_CC) -MMD -MP -c -o $@ $<
 
@@ -470,6 +473,24 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     stamped = $(OBJ)/stamps/$(subst /,-,$(1))
     missing = $(if $(wildcard $(1)),,FORCE)
+
+    # ── Identities ────────────────────────────────────────────────────────────
+    # The header is installed only when its bytes change, so the objects that
+    # include it recompile only for a change that matters (R2). A generator
+    # error stops the recipe before the install, so the header stays as it was
+    # (R3).
+    $(IDENTITIES_H): $(call stamped,identities)
+	$(NO_COMMAND)
+
+    $(call stamped,identities): config/identities.kdl $(IDENTGEN_SRC) \
+        $(call missing,$(IDENTITIES_H))
+	mkdir -p $(dir $(IDENTITIES_H)) $(dir $@)
+	$(PYBIN)/python -m tools.identgen config/identities.kdl $(IDENTITIES_H).new
+	$(call INSTALL_TO,$(IDENTITIES_H)) && touch $@
+
+    # Both generated headers, for the gate's C checks.
+    .PHONY: _headers
+    _headers: $(PATHS_H) $(IDENTITIES_H)
 
     define INITRAMFS_LIST :=
 dir $(SOLIBRE_PATH_VIRTUAL) 0755 0 0
@@ -843,7 +864,7 @@ $(BOOT_OBJ)/loader.conf loader/loader.conf
 	sh scripts/mkdisk.sh $(MKDISK_ARGS)
 
     .PHONY: _compile
-    _compile: build/bzImage build/initramfs.cpio $(DISK_IMG)
+    _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H)
 
     .PHONY: FORCE
     FORCE:
