@@ -24,6 +24,9 @@
 #define ARG_COUNT 3
 #define TEMP_MODE 0700
 #define SHELL_UMASK 022
+/* The shells run as root until the accounts work gives them users. */
+#define SHELL_UID 0
+#define SHELL_GID 0
 #define GRACE_MS 3000	// R33: how long the other processes get to end
 #define CONSOLE_LEVEL 4 // R42: only errors and worse break into a shell
 
@@ -158,11 +161,14 @@ static int spawn_shell(const char *console, pid_t *pid)
 	fill_files(&spec);
 	fill_environment(&spec, console);
 	start = (struct process_start){ .device = spec.tty,
+					.session = PROCESS_ON_TERMINAL,
 					.program = spec.program,
 					.argv = spec.argv,
 					.envp = spec.envp,
 					.dir = SOLIBRE_PATH_ROOT,
-					.umask = SHELL_UMASK };
+					.umask = SHELL_UMASK,
+					.uid = SHELL_UID,
+					.gid = SHELL_GID };
 	return process_spawn(&start, pid);
 }
 

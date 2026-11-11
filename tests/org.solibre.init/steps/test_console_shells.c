@@ -23,7 +23,7 @@
 	"spawn " SOLIBRE_PATH_VIRTUAL_DEVICES "/" device " " BASH_DIR \
 	"/bash bash --rcfile " BASH_DIR "/profile | PATH=" SHELL_PATH \
 	" SHELL=" BASH_DIR "/bash TERM=" term " TMPDIR=" TEMP_DIR     \
-	" HISTFILE= / 022\n"
+	" HISTFILE= / 022 uid=0 gid=0 terminal\n"
 
 #define NO_SHELL "no shell could be started on any console"
 

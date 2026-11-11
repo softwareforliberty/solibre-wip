@@ -345,7 +345,10 @@ int process_spawn(const struct process_start *start, pid_t *pid)
 	join_vector(line, sizeof(line), start->argv);
 	strncat(line, " | ", sizeof(line) - strlen(line) - 1);
 	join_vector(line, sizeof(line), start->envp);
-	record("spawn %s %s %#o", line, start->dir, (unsigned int)start->umask);
+	record("spawn %s %s %#o uid=%u gid=%u %s", line, start->dir,
+	       (unsigned int)start->umask, (unsigned int)start->uid,
+	       (unsigned int)start->gid,
+	       start->session == PROCESS_ON_TERMINAL ? "terminal" : "service");
 	if (err)
 		return err;
 	*pid = fake.next_pid++;
