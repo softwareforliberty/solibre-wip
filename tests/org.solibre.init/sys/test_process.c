@@ -88,23 +88,36 @@ static void print_terminal(void)
 	       getgroups(0, NULL));
 }
 
+/* Collects the lines of this process's status that start with a key. */
+static void status_lines(const char *const *keys, size_t count, char *out,
+			 size_t size)
+{
+	char line[256];
+	FILE *f = fopen("/proc/self/status", "r");
+
+	out[0] = '\0';
+	CHECK(f != NULL);
+	while (f && fgets(line, sizeof(line), f)) {
+		for (size_t i = 0; i < count; i++) {
+			if (!strncmp(line, keys[i], strlen(keys[i])))
+				snprintf(out + strlen(out), size - strlen(out),
+					 "%s", line);
+		}
+	}
+	if (f)
+		fclose(f);
+}
+
 /* Prints the status lines that show the program's ids and capabilities. */
 static void print_identity(void)
 {
 	static const char *const KEYS[] = { "Uid:",    "Gid:",	  "Groups:",
 					    "CapPrm:", "CapEff:", "CapAmb:" };
-	char line[256];
-	FILE *f = fopen("/proc/self/status", "r");
+	char lines[1024];
 
-	CHECK(f != NULL);
-	while (f && fgets(line, sizeof(line), f)) {
-		for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]); i++) {
-			if (!strncmp(line, KEYS[i], strlen(KEYS[i])))
-				fputs(line, stdout);
-		}
-	}
-	if (f)
-		fclose(f);
+	status_lines(KEYS, sizeof(KEYS) / sizeof(KEYS[0]), lines,
+		     sizeof(lines));
+	fputs(lines, stdout);
 }
 
 /* Prints field 7 of /proc/self/stat, the controlling terminal's number. */
@@ -408,20 +421,8 @@ static bool groups_are_empty(const char *out)
 static void own_identity(char *out, size_t size)
 {
 	static const char *const KEYS[] = { "Uid:", "Gid:", "Groups:", "Cap" };
-	char line[256];
-	FILE *f = fopen("/proc/self/status", "r");
 
-	out[0] = '\0';
-	CHECK(f != NULL);
-	while (f && fgets(line, sizeof(line), f)) {
-		for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]); i++) {
-			if (!strncmp(line, KEYS[i], strlen(KEYS[i])))
-				snprintf(out + strlen(out), size - strlen(out),
-					 "%s", line);
-		}
-	}
-	if (f)
-		fclose(f);
+	status_lines(KEYS, sizeof(KEYS) / sizeof(KEYS[0]), out, size);
 }
 
 /* Starts the report program as the given ids and reads what it printed. */
@@ -499,6 +500,18 @@ leaves_the_parents_own_ids_groups_and_capabilities_as_they_were(void)
 	CHECK(strstr(before, "Groups:\t1 2") != NULL);
 }
 
+/* Opens a pty and prepares the start of program in dir as display. */
+static void prepare_display(struct pty *pty, struct report *r,
+			    const char *program, const char *dir)
+{
+	pty_open(pty);
+	report_on(r, pty->path);
+	r->start.program = program;
+	r->start.dir = dir;
+	r->start.uid = DISPLAY_UID;
+	r->start.gid = DISPLAY_GID;
+}
+
 /*
  * Starts the report program with one thing changed, as the display
  * identity, and checks that the spawn returns err and the child is reaped.
@@ -510,12 +523,7 @@ static void fails_as_display(const char *program, const char *dir, int err)
 	pid_t other = 0;
 	pid_t pid = 77;
 
-	pty_open(&pty);
-	report_on(&r, pty.path);
-	r.start.program = program;
-	r.start.dir = dir;
-	r.start.uid = DISPLAY_UID;
-	r.start.gid = DISPLAY_GID;
+	prepare_display(&pty, &r, program, dir);
 	CHECK(process_spawn(&r.start, &pid) == -err);
 	CHECK(pid == 77);
 	CHECK(process_reap(&other) == -ECHILD);
@@ -529,12 +537,7 @@ static void runs_as_display(const char *program, const char *dir)
 	struct report r;
 	pid_t pid = 0;
 
-	pty_open(&pty);
-	report_on(&r, pty.path);
-	r.start.program = program;
-	r.start.dir = dir;
-	r.start.uid = DISPLAY_UID;
-	r.start.gid = DISPLAY_GID;
+	prepare_display(&pty, &r, program, dir);
 	CHECK(process_spawn(&r.start, &pid) == 0);
 	wait_for(&pty, pid);
 	pty_close(&pty);
