@@ -164,6 +164,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     FREETYPE_BUNDLE   := org.freetype
     HARFBUZZ_BUNDLE   := io.github.harfbuzz
     LIBEVDEV_BUNDLE   := org.freedesktop.libevdev
+    MTDEV_BUNDLE      := org.bitmath.mtdev
 
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
@@ -1056,13 +1057,15 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     link_digests    = $(foreach b,$(1),$($(b)_DIGEST))
     link_pkgconfig  = $(subst $(space),:,$(foreach b,$(1),$($(b)_PREFIX)/lib/pkgconfig))
 
-    # $(call meson_library,<ID>)
-    define meson_library
+    # What every library has, however it is built: its derived variables, its
+    # settings file (the text in <ID>_SETTINGS, without the tree's own place),
+    # its digest and library rules, and the copy rules of its licences.
+    # $(call library_common,<ID>)
+    define library_common
     $(1)_NAME   := $$(shell printf '%s' $(1) | tr A-Z a-z)
     $(1)_SRC    := $$(VENDOR_LIBRARIES)/$$($(1)_BUNDLE)/src
     $(1)_WORK   := $$(OBJ)/$$($(1)_NAME)
     $(1)_PREFIX := $$(CURDIR)/$$($(1)_WORK)/prefix
-    $(1)_STAGE  := $$(CURDIR)/$$($(1)_WORK)/stage
     $(1)_FILE   := $$(BUNDLES)/$$($(1)_BUNDLE)/$$($(1)_LIB)
     $$($(1)_BUNDLE)_ABI_MAJOR := $$($(1)_ABI_MAJOR)
     $$($(1)_BUNDLE)_PREFIX    := $$($(1)_PREFIX)
@@ -1070,7 +1073,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     $$($(1)_BUNDLE)_FILES     := $$(call library_files,$(1))
 
     $$(SETTINGS)/$$($(1)_NAME): FORCE | $$(SETTINGS)
-	$$(file >$$@.new,$$(subst $$(CURDIR)/,,$$($(1)_OPTIONS) $$(call library_ldflags,$$($(1)_LINKS)) $$($(1)_CPP_LDFLAGS)))
+	$$(file >$$@.new,$$(subst $$(CURDIR)/,,$$($(1)_SETTINGS)))
 	$$(INSTALL_NEW)
 
     $$(DIGESTS)/$$($(1)_NAME): $$(call stamped,$$($(1)_NAME))
@@ -1079,10 +1082,34 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     $$($(1)_FILE): $$(call stamped,$$($(1)_NAME))
 	$$(NO_COMMAND)
 
-    $$(call stamped,$$($(1)_NAME)): $$($(1)_SRC)/.get-version \
-        src/$$($(1)_BUNDLE)/build.mk $$(SETTINGS)/$$($(1)_NAME) $$(DIGESTS)/toolchain \
-        $$(DIGESTS)/libcxx $$(call link_digests,$$($(1)_LINKS)) \
-        $$(call missing,$$($(1)_FILE)) $$(call missing,$$(DIGESTS)/$$($(1)_NAME))
+    $$(call copy_licences,$(1))
+    endef
+
+    # The prerequisites of a library's stamp: its pin, its fragment, its
+    # settings file and the digests of the toolchain, of libc++ and of its
+    # Links, and its files, if one is gone. $(call library_inputs,<ID>)
+    library_inputs = $($(1)_SRC)/.get-version src/$($(1)_BUNDLE)/build.mk \
+        $(SETTINGS)/$($(1)_NAME) $(DIGESTS)/toolchain $(DIGESTS)/libcxx \
+        $(call link_digests,$($(1)_LINKS)) $(call missing,$($(1)_FILE)) \
+        $(call missing,$(DIGESTS)/$($(1)_NAME))
+
+    # What a library's stamp installs once its prefix is built: the library
+    # under its soname in the bundle folder, and the digest of the prefix's
+    # headers and libraries. $(call install_library,<ID>)
+    define install_library
+	cp -L $($(1)_PREFIX)/lib/$($(1)_LIB) $($(1)_FILE).new
+	$(call INSTALL_TO,$($(1)_FILE))
+	$(call tree_digest,$($(1)_PREFIX),include lib) >$(DIGESTS)/$($(1)_NAME).new
+	$(call INSTALL_TO,$(DIGESTS)/$($(1)_NAME))
+    endef
+
+    # $(call meson_library,<ID>)
+    define meson_library
+    $(1)_SETTINGS = $$($(1)_OPTIONS) $$(call library_ldflags,$$($(1)_LINKS)) $$($(1)_CPP_LDFLAGS)
+    $$(eval $$(call library_common,$(1)))
+    $(1)_STAGE  := $$(CURDIR)/$$($(1)_WORK)/stage
+
+    $$(call stamped,$$($(1)_NAME)): $$(call library_inputs,$(1))
 	rm -rf $$($(1)_WORK)
 	mkdir -p $$($(1)_WORK) $$(BUNDLES)/$$($(1)_BUNDLE) $$(DIGESTS) $$(dir $$@)
 	PKG_CONFIG_LIBDIR=$$(call link_pkgconfig,$$($(1)_LINKS)) $$(MESON) setup \
@@ -1094,23 +1121,38 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$$(MESON) compile -C $$($(1)_WORK)/build >/dev/null
 	$$(MESON) install -C $$($(1)_WORK)/build --strip --quiet --destdir $$($(1)_STAGE)
 	mv $$($(1)_STAGE)$$($(1)_PREFIX) $$($(1)_PREFIX)
-	cp -L $$($(1)_PREFIX)/lib/$$($(1)_LIB) $$($(1)_FILE).new
-	$$(call INSTALL_TO,$$($(1)_FILE))
-	$$(call tree_digest,$$($(1)_PREFIX),include lib) >$$(DIGESTS)/$$($(1)_NAME).new
-	$$(call INSTALL_TO,$$(DIGESTS)/$$($(1)_NAME)) && touch $$@
-
-    $$(call copy_licences,$(1))
+	$$(call install_library,$(1)) && touch $$@
     endef
 
-    # The libraries, in the order their Links need. <ID>_CPP_LDFLAGS, if a
-    # fragment sets it, are linker flags only its C++ takes.
+    # The Meson libraries, in the order their Links need, and mtdev, which has
+    # no Meson build. <ID>_CPP_LDFLAGS, if a fragment sets it, are linker flags
+    # only its C++ takes.
     MESON_LIBRARIES := FREETYPE HARFBUZZ LIBEVDEV
+    LIBRARIES       := $(MESON_LIBRARIES) MTDEV
 
-    include $(foreach id,$(MESON_LIBRARIES),src/$($(id)_BUNDLE)/build.mk)
+    include $(foreach id,$(LIBRARIES),src/$($(id)_BUNDLE)/build.mk)
     $(foreach id,$(MESON_LIBRARIES),$(eval $(call meson_library,$(id))))
 
+    # ── mtdev ─────────────────────────────────────────────────────────────────
+    # Configured with the target compiler, the cross linker and the target
+    # config, out of tree, as Bash's, and installed into its prefix. Its
+    # libtool takes the link flags in CC, where the compiles are too, so they
+    # may go unused.
+    MTDEV_SETTINGS = $(MTDEV_CONFIGURE_ARGS) $(call library_ldflags,$(MTDEV_LINKS))
+    $(eval $(call library_common,MTDEV))
+
+    $(call stamped,mtdev): $(call library_inputs,MTDEV)
+	rm -rf $(MTDEV_WORK)
+	mkdir -p $(MTDEV_WORK) $(BUNDLES)/$(MTDEV_BUNDLE) $(DIGESTS) $(dir $@)
+	cd $(MTDEV_WORK) && $(CURDIR)/$(MTDEV_SRC)/configure $(MTDEV_CONFIGURE_ARGS) \
+		--prefix=$(MTDEV_PREFIX) STRIP=$(CROSS_COMPILE)strip LD=$(BINUTILS_LD) \
+		CC="$(CLANG) --config=$(CURDIR)/$(SETTINGS)/target-c.cfg -Qunused-arguments \
+		$(call library_ldflags,$(MTDEV_LINKS))" >/dev/null
+	+$(MAKE) -C $(MTDEV_WORK) install-strip >/dev/null
+	$(call install_library,MTDEV) && touch $@
+
     .PHONY: _libraries
-    _libraries: $(foreach id,$(MESON_LIBRARIES),$(DIGESTS)/$($(id)_NAME) $($(id)_FILE) \
+    _libraries: $(foreach id,$(LIBRARIES),$(DIGESTS)/$($(id)_NAME) $($(id)_FILE) \
         $(call licence_files,$(id)) $(BUNDLES)/$($(id)_BUNDLE)/manifest.kdl)
 
     # ── Fonts ─────────────────────────────────────────────────────────────────

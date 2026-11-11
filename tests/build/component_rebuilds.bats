@@ -22,7 +22,7 @@ forced=(
   build/obj/settings/target-cxx.cfg build/obj/settings/meson-cross.ini
   build/obj/settings/libcxx build/obj/settings/libcxx-native
   build/obj/settings/native-cxx.cfg build/obj/settings/freetype build/obj/settings/harfbuzz
-  build/obj/settings/libevdev
+  build/obj/settings/libevdev build/obj/settings/mtdev
 )
 
 musl_pin=vendor/libraries/org.libc.musl/src/.get-version
@@ -35,6 +35,7 @@ libcxx_pin=vendor/libraries/org.llvm.libcxx/src/.get-version
 freetype_pin=vendor/libraries/org.freetype/src/.get-version
 harfbuzz_pin=vendor/libraries/io.github.harfbuzz/src/.get-version
 libevdev_pin=vendor/libraries/org.freedesktop.libevdev/src/.get-version
+mtdev_pin=vendor/libraries/org.bitmath.mtdev/src/.get-version
 
 # Prints the components a build would remake, one per line, sorted, as one
 # line. It probes the goal in `goal`, which is `_compile`, the build's. The toolchain's work folder is its sysroot, which sits beside the
@@ -51,7 +52,7 @@ remade() {
     touch -r "build/obj/stamps/${file##*/}" "${file}"
   done
   names="$(make -n "${args[@]}" "$@" "${goal:-_compile}" 2>&1 \
-    | grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|harfbuzz|libevdev|fonts/[a-z0-9.-]+)$' \
+    | grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|harfbuzz|libevdev|mtdev|fonts/[a-z0-9.-]+)$' \
     | sed -E 's|/sysroot$||; s|.*/||' | LC_ALL=C sort | tr '\n' ' ')"
   for i in "${!digests[@]}"; do
     touch -d "${times[i]}" "${digests[i]}"
@@ -91,15 +92,15 @@ probe() {
 }
 
 @test "the kernel's pinned version remakes the kernel headers, the toolchain, libc++, the libraries and toybox" {
-  [[ "$(remade -W "${kernel_pin}")" == "freetype harfbuzz kernel-headers libcxx libevdev toolchain toybox " ]]
+  [[ "$(remade -W "${kernel_pin}")" == "freetype harfbuzz kernel-headers libcxx libevdev mtdev toolchain toybox " ]]
 }
 
 @test "musl's settings remake musl and what follows from it" {
-  [[ "$(probe src/org.libc.musl/build.mk)" == "bash freetype harfbuzz libcxx libevdev musl toolchain toybox " ]]
+  [[ "$(probe src/org.libc.musl/build.mk)" == "bash freetype harfbuzz libcxx libevdev mtdev musl toolchain toybox " ]]
 }
 
 @test "musl's pinned version remakes musl and what follows from it" {
-  [[ "$(remade -W "${musl_pin}")" == "bash freetype harfbuzz libcxx libevdev musl toolchain toybox " ]]
+  [[ "$(remade -W "${musl_pin}")" == "bash freetype harfbuzz libcxx libevdev mtdev musl toolchain toybox " ]]
 }
 
 @test "a copied file remakes no component" {
@@ -144,13 +145,13 @@ probe() {
 
 # Covers: gui-toolchain R14
 @test "libc++'s settings and pinned version remake libc++ and the libraries built against it" {
-  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "freetype harfbuzz libcxx libevdev " ]]
-  [[ "$(remade -W "${libcxx_pin}")" == "freetype harfbuzz libcxx libevdev " ]]
+  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "freetype harfbuzz libcxx libevdev mtdev " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "freetype harfbuzz libcxx libevdev mtdev " ]]
 }
 
 # Covers: gui-toolchain R14, R46
 @test "the build's goal never makes the native runtime, and its own goal makes it alone" {
-  [[ "$(remade -W "${libcxx_pin}")" == "freetype harfbuzz libcxx libevdev " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "freetype harfbuzz libcxx libevdev mtdev " ]]
   [[ "$(goal=_libcxx-native remade -W "${libcxx_pin}")" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native probe src/org.llvm.libcxx/build.mk)" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native remade -W "${musl_pin}")" == "" ]]
@@ -175,9 +176,16 @@ probe() {
   [[ "$(remade -W "${libevdev_pin}")" == "libevdev " ]]
 }
 
+# Covers: gui-toolchain R14
+@test "mtdev's settings and pinned version remake mtdev alone" {
+  [[ "$(probe src/org.bitmath.mtdev/build.mk)" == "mtdev " ]]
+  [[ "$(remade -W "${mtdev_pin}")" == "mtdev " ]]
+}
+
 # Covers: gui-toolchain R14, R35
 @test "a library's manifest remakes no component" {
   [[ "$(probe src/org.freetype/manifest.kdl)" == "" ]]
   [[ "$(probe src/io.github.harfbuzz/manifest.kdl)" == "" ]]
   [[ "$(probe src/org.freedesktop.libevdev/manifest.kdl)" == "" ]]
+  [[ "$(probe src/org.bitmath.mtdev/manifest.kdl)" == "" ]]
 }

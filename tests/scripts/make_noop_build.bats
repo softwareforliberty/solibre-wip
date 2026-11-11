@@ -50,6 +50,7 @@ setup_file() {
   stand_in_fonts "${template}"
   stand_in_llvm "${template}"
   stand_in_libraries "${template}"
+  stand_in_mtdev "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
@@ -198,6 +199,27 @@ stand_in_libraries() {
   stand_in_meson_library "$1" org.freetype FREETYPE freetype 6 ''
   stand_in_meson_library "$1" io.github.harfbuzz HARFBUZZ harfbuzz 0 freetype
   stand_in_meson_library "$1" org.freedesktop.libevdev LIBEVDEV evdev 2 ''
+}
+
+# A stand-in for mtdev's source: a configure that records its arguments and
+# the folder it ran in, and writes a Makefile whose install-strip installs a
+# header and the library into the prefix it was given.
+stand_in_mtdev() {
+  local source="$1/vendor/libraries/org.bitmath.mtdev/src"
+  mkdir -p "${source}"
+  touch "${source}/.get-version"
+  printf 'COPYING' >"${source}/COPYING"
+  cat >"${source}/configure" <<'CONFIGURE'
+#!/bin/sh
+printf '%s\n' "$PWD" "$@" >configure.args
+for argument; do
+  case "${argument}" in --prefix=*) prefix="${argument#--prefix=}" ;; esac
+done
+printf 'install-strip:\n\tmkdir -p %s/lib %s/include\n' "${prefix}" "${prefix}" >Makefile
+printf '\tprintf mtdev >%s/lib/libmtdev.so.1\n\ttouch %s/include/mtdev.h\n' \
+  "${prefix}" "${prefix}" >>Makefile
+CONFIGURE
+  chmod +x "${source}/configure"
 }
 
 # Prints every word of the font bundles' lists in the tree, one per line.
@@ -963,4 +985,36 @@ sysroot=build/obj/toolchain/sysroot
   [[ "$(cat "${bundle}/COPYING")" == COPYING ]]
   cmp src/org.freedesktop.libevdev/manifest.kdl "${bundle}/manifest.kdl"
   [[ -s build/obj/digests/libevdev ]]
+}
+
+# Covers: gui-toolchain R6, R11
+@test "mtdev is configured out of tree for the GNU triple with the target compiler" {
+  args=build/obj/mtdev/configure.args
+  [[ "$(head -n 1 "${args}")" == "${PWD}/build/obj/mtdev" ]]
+  grep -qxF -- '--host=x86_64-linux-gnu' "${args}"
+  grep -qxF -- '--disable-static' "${args}"
+  grep -qxF -- "--prefix=${PWD}/build/obj/mtdev/prefix" "${args}"
+  grep -qxF -- "LD=$(command -v x86_64-linux-gnu-ld)" "${args}"
+  grep -q -- "^CC=clang-18 --config=${PWD}/build/obj/settings/target-c.cfg -Qunused-arguments .*--ld-path=" "${args}"
+}
+
+# Covers: gui-toolchain R11, R14
+@test "mtdev's bundle holds its library, its licence, its manifest and a digest" {
+  bundle=build/obj/bundles/org.bitmath.mtdev
+  [[ "$(cat "${bundle}/libmtdev.so.1")" == mtdev ]]
+  [[ "$(cat "${bundle}/COPYING")" == COPYING ]]
+  cmp src/org.bitmath.mtdev/manifest.kdl "${bundle}/manifest.kdl"
+  [[ -s build/obj/digests/mtdev ]]
+}
+
+# Covers: gui-toolchain R14
+@test "an mtdev remade to the same bytes changes no digest, and a changed toolchain remakes it" {
+  digest="$(sha256sum build/obj/digests/mtdev)"
+  touch vendor/libraries/org.bitmath.mtdev/src/.get-version
+  run build
+  [[ "${output}" == *"rm -rf build/obj/mtdev"* ]]
+  [[ "$(sha256sum build/obj/digests/mtdev)" == "${digest}" ]]
+
+  run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
+  [[ "${output}" == *"rm -rf build/obj/mtdev"* ]]
 }
