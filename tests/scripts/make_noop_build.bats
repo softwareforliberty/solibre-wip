@@ -1,5 +1,5 @@
 # Covers: filesystem-hierarchy R14, R16, R20, R38, console-shell R13, R15,
-# process-identities R2
+# process-identities R2, R20
 #
 # Builds the init, the components, the initramfs, the UKI and the disk image
 # in a scratch tree with stand-ins for the kernel's output (the kernel's own
@@ -392,6 +392,36 @@ backdate_identities_stamp() {
   [[ "${output}" == *"-m tools.identgen"* ]]
   [[ "${output}" != *" -c -o "* && "${output}" != *mkfs.erofs* ]]
   [[ "$(stat -c %Y build/obj/include/solibre/identities.h)" == "${header}" ]]
+  run build
+  no_steps
+}
+
+# Covers: process-identities R20
+@test "a comment edit to the helper recompiles only it and builds no image" {
+  disk="$(sha256sum build/solibre.img)"
+  check="$(sha256sum build/obj/bundles/org.solibre.sandbox/sandbox-check)"
+  printf '/* a comment */\n' >>src/org.solibre.sandbox/core/filter.c
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/sandbox/core/filter.o "* ]]
+  [[ "${output}" != *mkfs.erofs* ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.sandbox/sandbox-check)" == "${check}" ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+}
+
+# Covers: process-identities R20
+@test "a change to the helper's code rebuilds sandbox-check and the image" {
+  printf 'const char sandbox_probe[] = "probe";\n' \
+    >>src/org.solibre.sandbox/core/filter.c
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"-c -o build/obj/sandbox/core/filter.o "* ]]
+  [[ "${output}" == *mkfs.erofs* ]]
   run build
   no_steps
 }

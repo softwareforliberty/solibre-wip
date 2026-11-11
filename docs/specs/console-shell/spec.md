@@ -378,6 +378,9 @@ commands/org.gnu.bash/manifest.kdl              file 0644
 commands/org.gnu.bash/profile                   file 0644
 commands/org.gnu.bash/termcap                   file 0644
 commands/org.solibre.init/                      as old R14
+commands/org.solibre.sandbox/                   dir 0755
+commands/org.solibre.sandbox/manifest.kdl       file 0644
+commands/org.solibre.sandbox/sandbox-check      file 0755
 libraries/                                      dir 0755
 libraries/org.libc.musl/                        dir 0755
 libraries/org.libc.musl/1/                      dir 0755
@@ -736,3 +739,4 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-10 | Definitions | A console is a name R27 keeps, so an ignored name of 32 bytes or more gets none of init's messages. | spec-reviewer 1 (spec-6) |
 | 2026-11-10 | Smoke test | Named `QUICK_TIMEOUT`, `JOB_SETTLE` and `SESSION_POLL` as settings for the scripts' own tests, with their defaults. | spec-reviewer 2 (rebuild-2) |
 | 2026-11-10 | R25, R42, Smoke test | New: init lowers the kernel's console log level to 4 before the shells start, and the smoke test checks it. | The user: the info line `clocksource: Watchdog remote CPU 1 read timed out` landed on the first Bash prompt's line in the window. |
+| 2026-11-11 | Edition layout | Added the sandbox bundle's entries. | process-identities R23 |

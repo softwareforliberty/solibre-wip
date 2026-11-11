@@ -344,6 +344,15 @@ vendor_packages() {
   [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
 }
 
+# Covers: process-identities R18
+@test "the amd64 check also runs sandbox-check's usage tests on the built program" {
+  audit_function amd64_tools
+  [[ "${status}" -eq 0 ]]
+  run grep -- '--platform linux/amd64' "${DOCKER_LOG}"
+  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
+  [[ "${output}" == *"bats tests/build/tools.bats tests/build/sandbox_check.bats" ]]
+}
+
 # Covers: process-identities Q1
 @test "mutmut runs on each changed tool module under its full tools. name" {
   printf '#!/bin/sh\nprintf "tools/identgen/identities.py\\ntools/pathgen/__init__.py\\n"\n' \

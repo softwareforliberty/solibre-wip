@@ -1,4 +1,4 @@
-# Covers: console-shell R14
+# Covers: console-shell R14, process-identities R20
 #
 # Needs `make build` first, the vendor volumes and the volume of intermediate
 # files. `make -n` names the work folders a build would remake, each by its
@@ -78,6 +78,16 @@ probe() {
   for file in src/org.gnu.bash/profile src/org.gnu.bash/termcap \
     src/org.libc.musl/manifest.kdl src/org.gnu.bash/manifest.kdl \
     src/net.landley.toybox/manifest.kdl; do
+    [[ "$(probe "${file}")" == "" ]]
+  done
+}
+
+# Covers: process-identities R20
+@test "the helper's sources, sandbox-check and the identities file remake no component" {
+  for file in src/org.solibre.sandbox/core/filter.c \
+    src/org.solibre.sandbox/sys/sandbox.c src/org.solibre.sandbox/sandbox.h \
+    src/org.solibre.sandbox/sandbox-check.c src/org.solibre.sandbox/manifest.kdl \
+    config/identities.kdl; do
     [[ "$(probe "${file}")" == "" ]]
   done
 }

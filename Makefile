@@ -153,8 +153,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     SHELL_PATH_BUNDLES := $(BASH_BUNDLE) $(TOYBOX_BUNDLE)
 
     # The sandbox helper's bundle and its sources.
-    SANDBOX_BUNDLE  := org.solibre.sandbox
-    SANDBOX_SRC_DIR := src/$(SANDBOX_BUNDLE)
+    SANDBOX_BUNDLE        := org.solibre.sandbox
+    SANDBOX_SRC_DIR       := src/$(SANDBOX_BUNDLE)
+    SANDBOX_CHECK_COMMAND := sandbox-check
+    SANDBOX_FILES         := $(SANDBOX_CHECK_COMMAND):0755 manifest.kdl:0644
 
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
@@ -534,7 +536,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     SANDBOX_INCLUDE := -I$(SANDBOX_SRC_DIR)
     SANDBOX_LIB     := $(BUILD_SANDBOX)/libsandbox.a
     SANDBOX_CPPFLAGS := -D_DEFAULT_SOURCE
-    SANDBOX_CC       = $(CC) $(CFLAGS) -O2 $(SANDBOX_CPPFLAGS)
+    SANDBOX_CC       = $(CC) $(CFLAGS) -O2 $(SANDBOX_CPPFLAGS) $(SANDBOX_INCLUDE)
 
     $(BUILD_SANDBOX)/%.o: $(SANDBOX_SRC_DIR)/%.c
 	mkdir -p $(dir $@)
@@ -558,6 +560,22 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     _sandbox-imports: $(SANDBOX_LIB)
 	scripts/check-sandbox-imports.sh $(CROSS_COMPILE)nm \
 		$(SANDBOX_CORE_OBJ) $(SANDBOX_EDGE_OBJ) $<
+
+    # sandbox-check proves the helper in the booted system. It is installed
+    # only when its bytes changed, so the image rebuilds only for new bytes
+    # (R20). The case runner links into it alone, not into the library.
+    SANDBOX_CHECK_FILE := $(BUNDLES)/$(SANDBOX_BUNDLE)/$(SANDBOX_CHECK_COMMAND)
+    SANDBOX_CHECK_OBJS := $(BUILD_SANDBOX)/sandbox-check.o $(BUILD_SANDBOX)/sys/check.o
+
+    $(SANDBOX_CHECK_FILE): $(call stamped,sandbox-check)
+	$(NO_COMMAND)
+
+    $(call stamped,sandbox-check): $(SANDBOX_CHECK_OBJS) $(SANDBOX_LIB) \
+        $(call missing,$(SANDBOX_CHECK_FILE))
+	mkdir -p $(dir $(SANDBOX_CHECK_FILE)) $(dir $@)
+	$(CC) -static -o $(SANDBOX_CHECK_FILE).new $(SANDBOX_CHECK_OBJS) \
+		$(SANDBOX_LIB) -pthread
+	$(call INSTALL_TO,$(SANDBOX_CHECK_FILE)) && touch $@
 
     define INITRAMFS_LIST :=
 dir $(SOLIBRE_PATH_VIRTUAL) 0755 0 0
@@ -764,16 +782,19 @@ $(subst $(CURDIR)/,,$(TOYBOX_ARGS))
         $(call library_bundle,$(MUSL_BUNDLE),$(MUSL_ABI_MAJOR)))
     BASH_DIR      := $(call edition_relative,$(call command_bundle,$(BASH_BUNDLE)))
     TOYBOX_DIR    := $(call edition_relative,$(call command_bundle,$(TOYBOX_BUNDLE)))
+    SANDBOX_DIR   := $(call edition_relative,$(call command_bundle,$(SANDBOX_BUNDLE)))
     MUSL_STAGE    := $(EDITION_STAGE)/$(MUSL_DIR)
     BASH_STAGE    := $(EDITION_STAGE)/$(BASH_DIR)
     TOYBOX_STAGE  := $(EDITION_STAGE)/$(TOYBOX_DIR)
+    SANDBOX_STAGE := $(EDITION_STAGE)/$(SANDBOX_DIR)
 
     # What the image is built from, on one line (checkmake loses a rule whose
     # prerequisites continue on another).
     EDITION_INPUTS = $(BUILD_INIT)/init $(INIT_SRC_DIR)/manifest.kdl $(PATHS_MK) \
         $(call bundle_inputs,$(MUSL_BUNDLE),$(MUSL_FILES)) \
         $(call bundle_inputs,$(BASH_BUNDLE),$(BASH_FILES)) \
-        $(call bundle_inputs,$(TOYBOX_BUNDLE),$(TOYBOX_FILES)) $(TOYBOX_APPLETS)
+        $(call bundle_inputs,$(TOYBOX_BUNDLE),$(TOYBOX_FILES)) $(TOYBOX_APPLETS) \
+        $(call bundle_inputs,$(SANDBOX_BUNDLE),$(SANDBOX_FILES))
 
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
         -U 00000000-0000-0000-0000-000000000000
@@ -787,6 +808,7 @@ $(call stage_bundle,$(MUSL_STAGE),$(MUSL_BUNDLE),$(MUSL_FILES))
 ln -s libc.so $(MUSL_STAGE)/ld-musl-$(ARCH).so.1
 $(call stage_bundle,$(BASH_STAGE),$(BASH_BUNDLE),$(BASH_FILES))
 $(call stage_bundle,$(TOYBOX_STAGE),$(TOYBOX_BUNDLE),$(TOYBOX_FILES))
+$(call stage_bundle,$(SANDBOX_STAGE),$(SANDBOX_BUNDLE),$(SANDBOX_FILES))
 while read -r applet; do ln -s toybox $(TOYBOX_STAGE)/$$applet; done <$(TOYBOX_APPLETS)
     endef
 

@@ -214,10 +214,12 @@ build_amd64_image() {
   docker build --quiet --platform linux/amd64 --tag "${IMAGE_AMD64}" .
 }
 
-# Runs the R10 tool checks in the amd64 image.
+# Runs the R10 tool checks, and sandbox-check's usage tests on the program the
+# build made, in the amd64 image.
 amd64_tools() {
-  docker run --rm --platform linux/amd64 -v "${PWD}:/os" -w /os \
-    "${IMAGE_AMD64}" bats tests/build/tools.bats
+  docker run --rm --platform linux/amd64 -v "${PWD}:/os" \
+    -v "${OBJ_VOLUME}:/os/build/obj" -w /os \
+    "${IMAGE_AMD64}" bats tests/build/tools.bats tests/build/sandbox_check.bats
 }
 
 # Checks R20: touching every input leaves the disk image byte-for-byte

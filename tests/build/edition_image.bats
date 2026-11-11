@@ -1,4 +1,4 @@
-# Covers: filesystem-hierarchy R14, console-shell R12, R17, R18, R19, R20, R39
+# Covers: process-identities R17, R21, R23; filesystem-hierarchy R14, console-shell R12, R17, R18, R19, R20, R39
 #
 # Needs `make build` first. Run in the build container with the repository
 # at /os, the volume of intermediate files at /os/build/obj and the vendor
@@ -43,6 +43,9 @@ expected_listing() {
     'commands/org.solibre.init d 755' \
     'commands/org.solibre.init/init f 755' \
     'commands/org.solibre.init/manifest.kdl f 644' \
+    'commands/org.solibre.sandbox d 755' \
+    'commands/org.solibre.sandbox/manifest.kdl f 644' \
+    'commands/org.solibre.sandbox/sandbox-check f 755' \
     'libraries d 755' \
     'libraries/org.libc.musl d 755' \
     'libraries/org.libc.musl/1 d 755' \
@@ -79,6 +82,33 @@ expected_listing() {
 
   [[ "${output}" == *"ELF 64-bit LSB executable, x86-64"* ]]
   [[ "${output}" == *"statically linked"* ]]
+}
+
+# Covers: process-identities R17
+@test "sandbox-check is a static x86_64 executable with no interpreter and no NEEDED entry" {
+  extract
+  local program="${tree}/commands/org.solibre.sandbox/sandbox-check"
+
+  run file "${program}"
+  [[ "${output}" == *"ELF 64-bit LSB executable, x86-64"* ]]
+  [[ "${output}" == *"statically linked"* ]]
+
+  run readelf -lWd "${program}"
+  [[ "${output}" != *"Requesting program interpreter"* ]]
+  [[ "${output}" != *"(NEEDED)"* ]]
+}
+
+# Covers: process-identities R21
+@test "the sandbox manifest is one comment, a valid KDL document with no nodes" {
+  extract
+  local manifest="${tree}/commands/org.solibre.sandbox/manifest.kdl"
+
+  cmp "${manifest}" src/org.solibre.sandbox/manifest.kdl
+  [[ "$(grep -c . "${manifest}")" -eq 1 ]]
+  [[ "$(head -c 2 "${manifest}")" == "//" ]]
+  run /opt/solibre-python/bin/python -c \
+    'import sys, ckdl; sys.exit(len(ckdl.parse(open(sys.argv[1]).read(), version=2).nodes))' "${manifest}"
+  [[ "${status}" -eq 0 ]]
 }
 
 @test "bash and toybox name the loader, need only libc.so and have no RPATH (R12)" {
@@ -119,6 +149,8 @@ expected_listing() {
   cmp "${tree}/${toybox}/manifest.kdl" src/net.landley.toybox/manifest.kdl
   cmp "${tree}/commands/org.solibre.init/manifest.kdl" \
     src/org.solibre.init/manifest.kdl
+  cmp "${tree}/commands/org.solibre.sandbox/manifest.kdl" \
+    src/org.solibre.sandbox/manifest.kdl
 }
 
 @test "the profile and the termcap file are copies of the sources (R21)" {
