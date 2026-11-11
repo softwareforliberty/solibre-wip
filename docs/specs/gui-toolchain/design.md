@@ -411,7 +411,7 @@ Alternatives considered, each an unattended decision:
     `command_bundle` is; and `machine_settings_bundle`, the same from
     `SOLIBRE_PATH_LIBRARY_SETTINGS_MACHINE_BUNDLE_FMT`. The libinput and
     xkbcommon fragments build their quirks, override, config root, X
-    locale root and extra paths from `library_bundle` and
+    locale root, extra and both extension paths from `library_bundle` and
     `machine_settings_bundle`, so no fragment spells out a hierarchy path.
   - `DOCKER`, which runs the compile step, gains `--network none` (R9).
   - Every new stamp rule names its work folder `build/obj/<component>/`:
@@ -853,3 +853,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Toolchain | `_print-target-link-flags` prints the link flags a target program gets, so the toolchain bats file links its programs as the build does. | rebuild: toolchain.bats |
 | 2026-11-11 | Vendored libraries | libinput's `--libdir` is its bundle folder; every Meson library installs through `--destdir`, so no fragment names a build path; the template derives each library's bundle, prefix, digest, path and file list from its fragment, with no other map, and libc++'s licence uses the same copy rule. | spec-reviewer 6, architecture-reviewer 7 and 8 (spike-1) |
 | 2026-11-11 | Vendored libraries | Each library's prefix is its one installed tree: the recipe moves `stage<prefix>` from `--destdir` into it, so its `.pc` files name it, and dependents' `PKG_CONFIG_LIBDIR`, the digest, `gui-check`'s includes and the library copy read it; only libinput's library is read from the staged tree, under its `LIBINPUT_LIBDIR`. | architecture-reviewer 1 (design-3): with `--destdir` the prefixes were empty, so HarfBuzz couldn't find FreeType nor libinput libevdev. |
+| 2026-11-11 | Build | The xkbcommon fragment builds both extension paths from `machine_settings_bundle`. | spec-reviewer 1 (spec-6) |

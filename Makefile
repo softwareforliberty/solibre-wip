@@ -165,6 +165,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     HARFBUZZ_BUNDLE   := io.github.harfbuzz
     LIBEVDEV_BUNDLE   := org.freedesktop.libevdev
     MTDEV_BUNDLE      := org.bitmath.mtdev
+    XKBCOMMON_BUNDLE  := org.xkbcommon
 
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
@@ -223,6 +224,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     LIBRARY_FMT := $(SOLIBRE_PATH_SYSTEM_CURRENT_LIBRARIES_BUNDLE_ABI_MAJOR_FMT)
     command_bundle = $(subst {bundle},$(1),$(COMMAND_FMT))
     library_bundle = $(subst {abi-major},$(2),$(subst {bundle},$(1),$(LIBRARY_FMT)))
+    MACHINE_SETTINGS_FMT := $(SOLIBRE_PATH_LIBRARY_SETTINGS_MACHINE_BUNDLE_FMT)
+    machine_settings_bundle = $(subst {bundle},$(1),$(MACHINE_SETTINGS_FMT))
     comma := ,
     space := $(subst ,, )
     # The init gets the shell's PATH bundles as an initializer: "a","b".
@@ -1127,7 +1130,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     # The Meson libraries, in the order their Links need, and mtdev, which has
     # no Meson build. <ID>_CPP_LDFLAGS, if a fragment sets it, are linker flags
     # only its C++ takes.
-    MESON_LIBRARIES := FREETYPE HARFBUZZ LIBEVDEV
+    MESON_LIBRARIES := FREETYPE HARFBUZZ LIBEVDEV XKBCOMMON
     LIBRARIES       := $(MESON_LIBRARIES) MTDEV
 
     include $(foreach id,$(LIBRARIES),src/$($(id)_BUNDLE)/build.mk)

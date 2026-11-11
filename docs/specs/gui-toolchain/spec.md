@@ -403,6 +403,7 @@ come from, besides musl.
 | libinput | off | libwacom, Lua plugins, debug GUI, tools, tests, documentation |
 | xkbcommon | config root | `<xkbcommon bundle>/xkb` |
 | xkbcommon | extra path | `/library/settings/machine/org.xkbcommon` |
+| xkbcommon | versioned and unversioned extension paths | `/library/settings/machine/org.xkbcommon/xkb.d` and `…/xkb-unversioned.d` |
 | xkbcommon | X locale root | `<xkbcommon bundle>/locale`, which doesn't exist, so Compose is off |
 | xkbcommon | defaults | rules `evdev`, model `pc105`, layout `us` |
 | xkbcommon | off | X11, Wayland, registry, tools, documentation |
@@ -444,6 +445,7 @@ The rows known before the spike; R10 has it complete the table.
 | `/sys/devices/virtual/dmi/id` | libinput quirk matching, through libudev | Solibre layer: our libudev reads it under the sysfs root (R18) | DMI quirks match |
 | `/sys/firmware/devicetree/base/compatible` | libinput quirk matching, opened by libinput itself | disabled: the path doesn't exist | device-tree quirks don't match |
 | `/usr/share/X11/xkb`, `/etc/xkb` | xkbcommon keymap data | build option | |
+| `<xkeyboard-config root>.d` and `<xkeyboard-config root without -<major>>.d`, such as `/usr/share/xkeyboard-config-2.d` and `/usr/share/xkeyboard-config.d`: the versioned and unversioned extension folders xkbcommon derives from xkeyboard-config's pkg-config file when its build sees one | xkbcommon keymap data | build option: both are set ([Library options](#library-options)), so no default is computed, and `strings` shows no `xkeyboard-config-2.d` or `xkeyboard-config.d` | read from machine settings when present |
 | `/usr/share/X11/locale` | xkbcommon Compose | build option, pointing at a folder that doesn't exist: disabled | Compose tables fail to load |
 | `$HOME/.xkb`, `$XDG_CONFIG_HOME/xkb`, `$HOME/.config/xkb`, `$HOME/.XCompose` | xkbcommon | Solibre layer: `HOME` and `XDG_CONFIG_HOME` unset | skipped |
 | `/dev/uinput`, `/sys/devices/virtual/input` | libevdev's uinput helpers | disabled | `gui-check` makes the test keyboard itself |
@@ -661,3 +663,5 @@ None.
 | 2026-11-11 | Vendored sources, Font bundles, Assumptions | mtdev's host is `bitmath.se`, unsigned; libinput and xkbcommon are generated tag archives, recorded in Assumptions; the emoji licence is `2D/fonts/LICENSE`. The change log's libinput import count is 28. | spec-reviewer 13 and 14 (spike-1) |
 | 2026-11-11 | Vendored sources, Font bundles | Noto Color Emoji's files are under `2D/fonts/` in the newest tag. Noto Sans Thai keeps its variable font in `unhinted/variable`. | spike: the pinned releases' layouts |
 | 2026-11-11 | Library bundles | HarfBuzz links FreeType only; it needs no `libc++.so.1`. | spike: `readelf -d` on the built library |
+| 2026-11-11 | Library options, Unix paths | Added xkbcommon's versioned and unversioned extension paths, in machine settings, and the defaults they replace. | spec-reviewer 8 (spike-1) |
+| 2026-11-11 | Unix paths | xkbcommon's extension-folder row names its defaults, `<xkeyboard-config root>.d` and the root without its `-<major>` suffix plus `.d`, from xkeyboard-config's pkg-config file (xkbcommon 1.13.2 `meson.build`:83-150), and the names R12's `strings` check looks for: `xkeyboard-config-2.d` and `xkeyboard-config.d`. | spec-reviewer 1 (spec-6); the coordinator's check of the source |

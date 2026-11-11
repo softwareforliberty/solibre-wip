@@ -199,6 +199,7 @@ stand_in_libraries() {
   stand_in_meson_library "$1" org.freetype FREETYPE freetype 6 ''
   stand_in_meson_library "$1" io.github.harfbuzz HARFBUZZ harfbuzz 0 freetype
   stand_in_meson_library "$1" org.freedesktop.libevdev LIBEVDEV evdev 2 ''
+  stand_in_meson_library "$1" org.xkbcommon XKBCOMMON xkbcommon 0 ''
 }
 
 # A stand-in for mtdev's source: a configure that records its arguments and
@@ -1017,4 +1018,30 @@ sysroot=build/obj/toolchain/sysroot
 
   run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
   [[ "${output}" == *"rm -rf build/obj/mtdev"* ]]
+}
+
+# Covers: gui-toolchain R11, R12, R14
+@test "xkbcommon's bundle holds its library, its licence, its manifest and a digest" {
+  bundle=build/obj/bundles/org.xkbcommon
+  [[ -f "${bundle}/libxkbcommon.so.0" ]]
+  [[ "$(cat "${bundle}/LICENSE")" == LICENSE ]]
+  cmp src/org.xkbcommon/manifest.kdl "${bundle}/manifest.kdl"
+  [[ -s build/obj/digests/xkbcommon ]]
+}
+
+# Covers: gui-toolchain R11, R12
+@test "xkbcommon's settings name the config root, both extension paths, the extra path and the X locale root from the hierarchy" {
+  words="$(tr ' ' '\n' <build/obj/settings/xkbcommon)"
+  for option in \
+    --datadir=/system/current/libraries/org.xkbcommon/0 \
+    -Dxkb-config-root=/system/current/libraries/org.xkbcommon/0/xkb \
+    -Dxkb-config-versioned-extensions-path=/library/settings/machine/org.xkbcommon/xkb.d \
+    -Dxkb-config-unversioned-extensions-path=/library/settings/machine/org.xkbcommon/xkb-unversioned.d \
+    -Dxkb-config-extra-path=/library/settings/machine/org.xkbcommon \
+    -Dx-locale-root=/system/current/libraries/org.xkbcommon/0/locale \
+    -Ddefault-rules=evdev -Ddefault-model=pc105 -Ddefault-layout=us \
+    -Denable-x11=false -Denable-wayland=false -Denable-xkbregistry=false \
+    -Denable-tools=false -Denable-docs=false; do
+    grep -qxF -- "${option}" <<<"${words}"
+  done
 }

@@ -69,3 +69,13 @@ teardown() {
 
   [[ "${output}" == "libc++.so.1:0755 LICENSE.TXT:0644 manifest.kdl:0644" ]]
 }
+
+# Covers: gui-toolchain R12
+@test "machine_settings_bundle turns the hierarchy's format into a bundle's folder" {
+  printf '_machine:\n\t@echo $(call machine_settings_bundle,org.xkbcommon)\n' \
+    >"${work}/probe.mk"
+
+  run make -s -C "${work}" -f Makefile -f probe.mk _machine
+
+  [[ "${output}" == /library/settings/machine/org.xkbcommon ]]
+}
