@@ -166,8 +166,9 @@ Alternatives considered, each an unattended decision:
     for the target build only: `LIBCXX_HAS_MUSL_LIBC`, Linux x86-64, the C
     config for both compilers, and try-compiles that build a static library;
     the licence `libcxx/LICENSE.TXT:LICENSE.TXT`.
-  - `libcxx`: a stamp rule on the pin, `build.mk`, its settings file and
-    the toolchain's digest. It configures `build/obj/libcxx/` and installs
+  - `libcxx`: a stamp rule on the pin, `build.mk`, its settings file (every
+    option and flag its CMake run gets, the target compiler and linker flags
+    included) and the toolchain's digest. It configures `build/obj/libcxx/` and installs
     into its prefix. Outputs: `libc++.so.1` and
     `build/obj/digests/libcxx` (headers and library).
   - `libcxx-native`: the same source and shared options with `clang-18`
@@ -826,3 +827,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Fetching, Build, Build environment, Kernel configuration | The body states the spike's settled facts: mtdev is unsigned; `STAGE_GUI`, called by `STAGE_EDITION`, stages the GUI bundles; Meson comes from `docker/requirements.txt`; R38's three options. | architecture-reviewer 2 (design-3) |
 | 2026-11-11 | Toolchain, C++ runtime, Vendored libraries | Proven: Clang's `--gcc-install-dir` must name a folder holding `crtbegin.o` (copied with `crtbeginS.o`, `crtendS.o`, `libgcc.a`, `libgcc_eh.a`) or the driver finds the host's glibc headers; libc++ needs `LIBCXXABI_HAS_GCC_S_LIB`, `LIBCXX_HAS_ATOMIC_LIB` and the `pthread`/`rt` options off and `LIBCXXABI_HAS_CXA_THREAD_ATEXIT_IMPL` off; `-Wl,-rpath-link` of what a linked library needs is separate from `RUNPATH`; mtdev's libtool needs a GNU host triple and the ld and flags in `CC`; libinput's C++ header check links with `-nostdlib++`. | spike |
 | 2026-11-11 | Toolchain | The three settings files are in `build/obj/settings/`, not the toolchain's work folder; the toolchain digest covers `TARGET_LDFLAGS`. | rebuild: the install of a FORCE file in a work folder looked like a build step to R13's rule. |
+| 2026-11-11 | Toolchain, C++ runtime | The toolchain digest covers `TARGET_LDFLAGS`; libcxx's settings file holds its CMake flags. | bug-reviewer 2 (spike-1): a link-flag edit left `libudev.so.1`, `gui-check` and libc++ stale. |

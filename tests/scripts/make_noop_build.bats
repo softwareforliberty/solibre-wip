@@ -1,5 +1,6 @@
 # Covers: filesystem-hierarchy R14, R16, R20, R38, console-shell R13, R15,
-# process-identities R2, R20, gui-toolchain R1, R14, R33, R35, R40
+# process-identities R2, R20, gui-toolchain R1, R4, R5, R14, R33, R35, R40
+# shellcheck disable=SC2016 # The stand-ins' make and shell expand the variables.
 #
 # Builds the init, the components, the initramfs, the UKI and the disk image
 # in a scratch tree with stand-ins for the kernel's output (the kernel's own
@@ -41,6 +42,7 @@ setup_file() {
   stand_in_kernel_headers "${template}"
   stand_in_toybox "${template}"
   stand_in_fonts "${template}"
+  stand_in_llvm "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
@@ -114,6 +116,27 @@ install_flat:
 	mkdir -p $(PREFIX) && cp toybox $(PREFIX)/toybox
 	ln -s toybox $(PREFIX)/cat && ln -s toybox $(PREFIX)/ls
 MAKEFILE
+}
+
+# A stand-in for llvm-project's source: a runtimes project with no language,
+# whose install targets write a header and the library. The licence is
+# libcxx's own.
+stand_in_llvm() {
+  local source="$1/vendor/libraries/org.llvm.libcxx/src"
+  mkdir -p "${source}/runtimes" "${source}/libcxx"
+  touch "${source}/.get-version"
+  printf 'licence' >"${source}/libcxx/LICENSE.TXT"
+  cat >"${source}/runtimes/CMakeLists.txt" <<'CMAKE'
+cmake_minimum_required(VERSION 3.20)
+project(stand_in NONE)
+set(prefix ${CMAKE_INSTALL_PREFIX})
+add_custom_target(install-cxx
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${prefix}/lib
+  COMMAND ${CMAKE_COMMAND} -E touch ${prefix}/lib/libc++.so.1)
+add_custom_target(install-cxx-headers
+  COMMAND ${CMAKE_COMMAND} -E make_directory ${prefix}/include/c++/v1
+  COMMAND ${CMAKE_COMMAND} -E touch ${prefix}/include/c++/v1/vector)
+CMAKE
 }
 
 # Prints every word of the font bundles' lists in the tree, one per line.
@@ -613,7 +636,6 @@ sysroot=build/obj/toolchain/sysroot
 
   [[ "${status}" -eq 0 ]]
   [[ "$(sha256sum build/obj/digests/toolchain)" == "${digest}" ]]
-  # shellcheck disable=SC2016 # The stand-in's make expands the variable.
   printf '\ttouch $(INSTALL_HDR_PATH)/include/linux/another.h\n' \
     >>vendor/kernel/org.kernel.linux/src/Makefile
   touch vendor/kernel/org.kernel.linux/src/.get-version
@@ -621,4 +643,97 @@ sysroot=build/obj/toolchain/sysroot
   run build
 
   [[ "$(sha256sum build/obj/digests/toolchain)" != "${digest}" ]]
+}
+
+# Covers: gui-toolchain R4, R5, R35
+@test "the C++ runtime's bundle holds the library, the licence, the manifest and a digest" {
+  bundle=build/obj/bundles/org.llvm.libcxx
+  [[ -f "${bundle}/libc++.so.1" ]]
+  [[ "$(cat "${bundle}/LICENSE.TXT")" == licence ]]
+  cmp src/org.llvm.libcxx/manifest.kdl "${bundle}/manifest.kdl"
+  [[ -s build/obj/digests/libcxx ]]
+  [[ -f build/obj/libcxx/prefix/include/c++/v1/vector ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a musl rebuilt to the same bytes leaves libc++ alone" {
+  digest="$(sha256sum build/obj/digests/libcxx)"
+  touch vendor/libraries/org.libc.musl/src/.get-version
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"rm -rf build/obj/toolchain/sysroot"* ]]
+  [[ "${output}" != *"rm -rf build/obj/libcxx"* ]]
+  [[ "$(sha256sum build/obj/digests/libcxx)" == "${digest}" ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a musl that changes a header remakes the toolchain, and libc++ after it" {
+  digest="$(sha256sum build/obj/digests/libcxx)"
+  printf 'printf '"'"'\\ttouch %%s/include/more.h\\n'"'"' "${prefix}" >>Makefile\n' \
+    >>vendor/libraries/org.libc.musl/src/configure
+  touch vendor/libraries/org.libc.musl/src/.get-version
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"rm -rf build/obj/toolchain/sysroot"* ]]
+  [[ "${output}" == *"rm -rf build/obj/libcxx"* ]]
+  [[ -f build/obj/toolchain/sysroot/usr/include/more.h ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a link-flag edit, a header of the kernel and libc++'s own pin and settings each remake libc++" {
+  run build "TARGET_LDFLAGS=-Wl,-z,relro"
+  [[ "${output}" == *"rm -rf build/obj/libcxx"* ]]
+
+  printf '\ttouch $(INSTALL_HDR_PATH)/include/linux/another.h\n' \
+    >>vendor/kernel/org.kernel.linux/src/Makefile
+  touch vendor/kernel/org.kernel.linux/src/.get-version
+  run build "TARGET_LDFLAGS=-Wl,-z,relro"
+  [[ "${output}" == *"rm -rf build/obj/libcxx"* ]]
+
+  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+  run build "TARGET_LDFLAGS=-Wl,-z,relro"
+  [[ "${output}" == *"rm -rf build/obj/libcxx"* ]]
+
+  touch src/org.llvm.libcxx/build.mk
+  run build "TARGET_LDFLAGS=-Wl,-z,relro"
+  [[ "${output}" == *"rm -rf build/obj/libcxx"* ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a libc++ remade to the same bytes keeps its digest and rebuilds no image" {
+  digest="$(sha256sum build/obj/digests/libcxx)"
+  disk="$(sha256sum build/solibre.img)"
+  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"rm -rf build/obj/libcxx"* ]]
+  [[ "${output}" != *"rm -rf build/obj/toolchain"* ]]
+  [[ "${output}" != *mkfs.erofs* ]]
+  [[ "$(sha256sum build/obj/digests/libcxx)" == "${digest}" ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a changed libc++ header changes its digest, and a deleted library or digest is made again" {
+  digest="$(sha256sum build/obj/digests/libcxx)"
+  rm build/obj/bundles/org.llvm.libcxx/libc++.so.1
+  run build
+  [[ "${status}" -eq 0 && -f build/obj/bundles/org.llvm.libcxx/libc++.so.1 ]]
+
+  rm build/obj/digests/libcxx
+  run build
+  [[ "${status}" -eq 0 && -s build/obj/digests/libcxx ]]
+  [[ "$(sha256sum build/obj/digests/libcxx)" == "${digest}" ]]
+
+  sed -i 's|include/c++/v1/vector|include/c++/v1/vector ${prefix}/include/c++/v1/array|' \
+    vendor/libraries/org.llvm.libcxx/src/runtimes/CMakeLists.txt
+  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+  run build
+  [[ "$(sha256sum build/obj/digests/libcxx)" != "${digest}" ]]
 }

@@ -153,6 +153,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     SHELL_PATH_BUNDLES := $(BASH_BUNDLE) $(TOYBOX_BUNDLE)
 
     # The sandbox helper's bundle and its sources.
+    # The C++ runtime's bundle.
+    LIBCXX_BUNDLE      := org.llvm.libcxx
+
     SANDBOX_BUNDLE        := org.solibre.sandbox
     SANDBOX_SRC_DIR       := src/$(SANDBOX_BUNDLE)
     SANDBOX_CHECK_COMMAND := sandbox-check
@@ -896,6 +899,70 @@ needs_exe_wrapper = true
 		&& printf '%s\n' '$(TARGET_LDFLAGS)'; } | sha256sum >$(DIGESTS)/toolchain.new
 	$(call INSTALL_TO,$(DIGESTS)/toolchain) && touch $@
 
+    # ── C++ runtime (R4, R5) ──────────────────────────────────────────────────
+    # LLVM's libc++ with libc++abi, built out of tree from the pinned
+    # llvm-project with the build image's Clang 18 and installed as one shared
+    # library, libc++.so.1. Its settings file holds every option and flag the
+    # CMake run gets, so an edit to one rebuilds it, and a change to the
+    # toolchain's digest does too (R14).
+    LIBCXX_SRC     := vendor/libraries/$(LIBCXX_BUNDLE)/src
+    LIBCXX_LIB     := libc++.so.1
+    LIBCXX_BUILT   := $(LIBCXX_LIB):0755 LICENSE.TXT:0644
+    LIBCXX_FILES   := $(LIBCXX_BUILT) manifest.kdl:0644
+    LIBCXX_OUTPUTS := $(call bundle_inputs,$(LIBCXX_BUNDLE),$(LIBCXX_BUILT))
+
+    include src/$(LIBCXX_BUNDLE)/build.mk
+    $(LIBCXX_BUNDLE)_ABI_MAJOR := $(LIBCXX_ABI_MAJOR)
+
+    # The target compiler is Clang with the toolchain's C config (both
+    # languages, as libc++ is built without its own headers), linked with
+    # binutils' ld and libgcc statically.
+    LIBCXX_TARGET_FLAGS := -DCMAKE_C_COMPILER=$(CLANG) -DCMAKE_CXX_COMPILER=$(CLANGXX) \
+        -DCMAKE_C_FLAGS=--config=$(CURDIR)/$(SETTINGS)/target-c.cfg \
+        -DCMAKE_CXX_FLAGS=--config=$(CURDIR)/$(SETTINGS)/target-c.cfg \
+        -DCMAKE_EXE_LINKER_FLAGS="--ld-path=$(BINUTILS_LD)" \
+        -DCMAKE_SHARED_LINKER_FLAGS="--ld-path=$(BINUTILS_LD) -static-libgcc"
+
+    # Without the tree's own place, so that moving the tree changes nothing.
+    define SETTINGS_LIBCXX
+$(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TARGET_FLAGS))
+    endef
+
+    $(SETTINGS)/libcxx: FORCE | $(SETTINGS)
+	$(file >$@.new,$(SETTINGS_LIBCXX))
+	$(INSTALL_NEW)
+
+    # A digest of the files under the given folders of a tree: the hash of
+    # their hashes, in order. $(call tree_digest,<tree>,<folder>...)
+    tree_digest = (cd $(1) && find $(2) -type f | LC_ALL=C sort | xargs sha256sum \
+        | sha256sum | cut -d' ' -f1)
+
+    $(DIGESTS)/libcxx: $(call stamped,libcxx)
+	$(NO_COMMAND)
+
+    $(call stamped,libcxx): $(LIBCXX_SRC)/.get-version src/$(LIBCXX_BUNDLE)/build.mk \
+        $(SETTINGS)/libcxx $(DIGESTS)/toolchain \
+        $(foreach f,$(LIBCXX_OUTPUTS),$(call missing,$(f))) $(call missing,$(DIGESTS)/libcxx)
+	rm -rf $(LIBCXX_WORK)
+	mkdir -p $(LIBCXX_WORK) $(BUNDLES)/$(LIBCXX_BUNDLE) $(DIGESTS) $(dir $@)
+	cmake -G Ninja -S $(LIBCXX_SRC)/runtimes -B $(LIBCXX_WORK) \
+		-DCMAKE_INSTALL_PREFIX=$(LIBCXX_PREFIX) $(LIBCXX_TARGET_FLAGS) \
+		$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) >/dev/null
+	ninja -C $(LIBCXX_WORK) install-cxx install-cxx-headers >/dev/null
+	cp $(LIBCXX_PREFIX)/lib/$(LIBCXX_LIB) $(BUNDLES)/$(LIBCXX_BUNDLE)/$(LIBCXX_LIB).new
+	cp $(LIBCXX_SRC)/$(word 1,$(subst :, ,$(LIBCXX_LICENCES))) \
+		$(BUNDLES)/$(LIBCXX_BUNDLE)/LICENSE.TXT.new
+	$(call INSTALL_TO,$(BUNDLES)/$(LIBCXX_BUNDLE)/$(LIBCXX_LIB))
+	$(call INSTALL_TO,$(BUNDLES)/$(LIBCXX_BUNDLE)/LICENSE.TXT)
+	$(call tree_digest,$(LIBCXX_PREFIX),include lib) >$(DIGESTS)/libcxx.new
+	$(call INSTALL_TO,$(DIGESTS)/libcxx) && touch $@
+
+    $(LIBCXX_OUTPUTS): $(call stamped,libcxx)
+	$(NO_COMMAND)
+
+    .PHONY: _libcxx
+    _libcxx: $(DIGESTS)/libcxx $(LIBCXX_OUTPUTS) $(BUNDLES)/$(LIBCXX_BUNDLE)/manifest.kdl
+
     # ── Fonts ─────────────────────────────────────────────────────────────────
     # Each font bundle's fragment lists its files as <vendor package>:<path in
     # its src/>:<name in the bundle> words, the licences included, so the list
@@ -1139,7 +1206,7 @@ $(BOOT_OBJ)/loader.conf loader/loader.conf
 
     .PHONY: _compile
     _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H) _fonts \
-        $(DIGESTS)/toolchain
+        $(DIGESTS)/toolchain _libcxx
 
     .PHONY: FORCE
     FORCE:
