@@ -130,11 +130,13 @@ Alternatives considered, each an unattended decision:
     in the layout Clang's Linux driver expects for `x86_64-linux-musl`. It
     finds the GCC files through `$(CC) -print-file-name=`. It also depends
     on `target-c.cfg`, `target-cxx.cfg` and `meson-cross.ini`, and installs
-    `build/obj/digests/toolchain`, the SHA-256 of every sysroot file and of
-    those three files, so a flag edit rebuilds everything compiled with
-    them (R14). `native-cxx.cfg` is a prerequisite of every native C++
+    `build/obj/digests/toolchain`, the SHA-256 of every sysroot file, of
+    those three files and of `TARGET_LDFLAGS`, so a compile or link flag
+    edit rebuilds and relinks everything built with them (R14). `native-cxx.cfg` is a prerequisite of every native C++
     test object instead.
-  - Settings files, each FORCE and installed only when changed:
+  - Settings files, each FORCE and installed only when changed, in
+    `build/obj/settings/` with the other settings files, so that the install
+    that runs on every build is not a step of R13's rule:
     - `target-c.cfg`: `--target=x86_64-linux-musl`, `--sysroot` and
       `-rtlib=libgcc`.
     - `target-cxx.cfg`: those, plus `-nostdinc++`, `-isystem` of the
@@ -822,3 +824,5 @@ Each is checked in `scripts/check` unless it says otherwise.
 | --- | --- | --- | --- |
 | 2026-11-11 | Build | Meson comes from `docker/requirements.txt` (xkbcommon 1.13 needs 1.4). The edition stages fonts and library bundles by `STAGE_GUI`. | spike |
 | 2026-11-11 | Fetching, Build, Build environment, Kernel configuration | The body states the spike's settled facts: mtdev is unsigned; `STAGE_GUI`, called by `STAGE_EDITION`, stages the GUI bundles; Meson comes from `docker/requirements.txt`; R38's three options. | architecture-reviewer 2 (design-3) |
+| 2026-11-11 | Toolchain, C++ runtime, Vendored libraries | Proven: Clang's `--gcc-install-dir` must name a folder holding `crtbegin.o` (copied with `crtbeginS.o`, `crtendS.o`, `libgcc.a`, `libgcc_eh.a`) or the driver finds the host's glibc headers; libc++ needs `LIBCXXABI_HAS_GCC_S_LIB`, `LIBCXX_HAS_ATOMIC_LIB` and the `pthread`/`rt` options off and `LIBCXXABI_HAS_CXA_THREAD_ATEXIT_IMPL` off; `-Wl,-rpath-link` of what a linked library needs is separate from `RUNPATH`; mtdev's libtool needs a GNU host triple and the ld and flags in `CC`; libinput's C++ header check links with `-nostdlib++`. | spike |
+| 2026-11-11 | Toolchain | The three settings files are in `build/obj/settings/`, not the toolchain's work folder; the toolchain digest covers `TARGET_LDFLAGS`. | rebuild: the install of a FORCE file in a work folder looked like a build step to R13's rule. |

@@ -621,6 +621,7 @@ file /init $(BUILD_INIT)/early-boot 0755 0 0
     MUSL_OUTPUTS   := $(call bundle_inputs,$(MUSL_BUNDLE),$(MUSL_BUILT))
 
     include src/$(MUSL_BUNDLE)/build.mk
+    $(MUSL_BUNDLE)_ABI_MAJOR := $(MUSL_ABI_MAJOR)
 
     # Without the tree's own place, so that moving the tree changes nothing.
     define SETTINGS_MUSL
@@ -771,6 +772,130 @@ $(subst $(CURDIR)/,,$(TOYBOX_ARGS))
     $(TOYBOX_OUTPUTS): $(call stamped,toybox)
 	$(NO_COMMAND)
 
+    # ── C++ toolchain (R1, R2, R6, R40) ───────────────────────────────────────
+    # The build image's Clang 18, driven by generated config files so every
+    # build system takes one compiler command, against a sysroot assembled from
+    # musl's prefix, the kernel's UAPI headers and the GCC files of the
+    # architecture's cross GCC, and linked with binutils' ld. Each component
+    # that others build against publishes a digest of what they see, installed
+    # only when its bytes change, and the others depend on it (R14).
+    DIGESTS          := $(OBJ)/digests
+    TOOLCHAIN        := $(OBJ)/toolchain
+    SYSROOT          := $(CURDIR)/$(TOOLCHAIN)/sysroot
+    TOOLCHAIN_TRIPLE := x86_64-linux-musl
+    CLANG            := clang-18
+    CLANGXX          := clang++-18
+    BINUTILS_LD      := $(shell command -v $(CROSS_COMPILE)ld)
+    # The GCC files Clang's driver needs, in the folder the cross GCC keeps
+    # them. --gcc-install-dir must name a folder holding crtbegin.o, or the
+    # driver falls back to the host's glibc headers.
+    GCC_RUNTIME_DIR   := $(patsubst %/,%,$(dir $(shell $(CC) -print-file-name=libgcc.a)))
+    GCC_RUNTIME_FILES := crtbegin.o crtbeginS.o crtendS.o libgcc.a libgcc_eh.a
+    SYSROOT_GCC       := $(SYSROOT)/usr/lib/gcc/$(TOOLCHAIN_TRIPLE)/$(notdir $(GCC_RUNTIME_DIR))
+
+    # What our C++ is compiled with, the native test programs too (R1, R2, R46).
+    CXX_LANGUAGE := -std=c++23 -fno-exceptions -fno-rtti
+    CXX_WARNINGS := -Wall -Wextra -Wpedantic -Wconversion -Wshadow \
+        -Wold-style-cast -Wnon-virtual-dtor -Woverloaded-virtual \
+        -Wdocumentation -Wunused-member-function -Wunused-template -Werror
+
+    .PHONY: _print-cxx-flags
+    _print-cxx-flags:
+	$(info $(CXX_LANGUAGE) $(CXX_WARNINGS))
+	@:
+
+    # The loader every program names as its interpreter, and the flags that
+    # only a link takes, kept out of the config files so that no compile warns
+    # of an unused argument (R40).
+    LOADER := $(call library_bundle,$(MUSL_BUNDLE),$(MUSL_ABI_MAJOR))/ld-musl-$(ARCH).so.1
+    TARGET_LDFLAGS := --ld-path=$(BINUTILS_LD) -Wl,--dynamic-linker=$(LOADER) \
+        -static-libgcc -Wl,--enable-new-dtags -Wl,--as-needed
+    # -Wl,-rpath of the library bundle folders of the given bundle ids, and
+    # -Wl,-rpath-link of their build/obj/bundles folders, where the linker
+    # reads what those libraries need. $(call runpath_flags,<bundle id>...)
+    runpath_flags = $(foreach b,$(1),-Wl,-rpath,$(call library_bundle,$(b),$($(b)_ABI_MAJOR)) \
+        -Wl,-rpath-link,$(CURDIR)/$(BUNDLES)/$(b))
+
+    # The C++ runtime's installed tree, which the C++ config names.
+    LIBCXX_WORK   := $(OBJ)/libcxx
+    LIBCXX_PREFIX := $(CURDIR)/$(LIBCXX_WORK)/prefix
+
+    define TARGET_C_CFG
+--target=$(TOOLCHAIN_TRIPLE)
+--sysroot=$(SYSROOT)
+--gcc-install-dir=$(SYSROOT_GCC)
+-rtlib=libgcc
+    endef
+
+    define TARGET_CXX_CFG
+@target-c.cfg
+-nostdinc++
+-isystem $(LIBCXX_PREFIX)/include/c++/v1
+-L$(LIBCXX_PREFIX)/lib
+    endef
+
+    define MESON_CROSS_INI
+[binaries]
+c = ['$(CLANG)', '--config=$(CURDIR)/$(SETTINGS)/target-c.cfg']
+cpp = ['$(CLANGXX)', '--config=$(CURDIR)/$(SETTINGS)/target-cxx.cfg']
+ar = 'llvm-ar-18'
+strip = '$(CROSS_COMPILE)strip'
+pkg-config = 'pkg-config'
+
+[host_machine]
+system = 'linux'
+cpu_family = 'x86_64'
+cpu = 'x86_64'
+endian = 'little'
+
+[properties]
+needs_exe_wrapper = true
+    endef
+
+    $(DIGESTS) $(TOOLCHAIN):
+	mkdir -p $@
+
+    # Each settings file is rewritten on every run and installed only when it
+    # changed, so a change of flags rebuilds what is built with them.
+    $(SETTINGS)/target-c.cfg: FORCE | $(SETTINGS)
+	$(file >$@.new,$(TARGET_C_CFG))
+	$(INSTALL_NEW)
+
+    $(SETTINGS)/target-cxx.cfg: FORCE | $(SETTINGS)
+	$(file >$@.new,$(TARGET_CXX_CFG))
+	$(INSTALL_NEW)
+
+    $(SETTINGS)/meson-cross.ini: FORCE | $(SETTINGS)
+	$(file >$@.new,$(MESON_CROSS_INI))
+	$(INSTALL_NEW)
+
+    $(SETTINGS)/toolchain: FORCE | $(SETTINGS)
+	$(file >$@.new,$(GCC_RUNTIME_DIR) $(GCC_RUNTIME_FILES) $(TARGET_LDFLAGS))
+	$(INSTALL_NEW)
+
+    TOOLCHAIN_CFGS := $(addprefix $(SETTINGS)/,target-c.cfg target-cxx.cfg meson-cross.ini)
+
+    # The sysroot, in the layout Clang's Linux driver expects for the musl
+    # triple. The digest is the hash of every file in it, of the three config
+    # files and of the link flags, so an edit of any of them rebuilds and
+    # relinks everything built with it (R14).
+    $(DIGESTS)/toolchain: $(call stamped,toolchain)
+	$(NO_COMMAND)
+
+    $(call stamped,toolchain): $(call stamped,musl) $(call stamped,kernel-headers) \
+        $(SETTINGS)/toolchain $(TOOLCHAIN_CFGS) $(call missing,$(DIGESTS)/toolchain)
+	rm -rf $(TOOLCHAIN)/sysroot
+	mkdir -p $(SYSROOT)/usr/include $(SYSROOT)/usr/lib $(SYSROOT_GCC) $(DIGESTS) $(dir $@)
+	cp -a $(MUSL_PREFIX)/include/. $(SYSROOT)/usr/include/
+	cp -a $(KHEADERS)/include/. $(SYSROOT)/usr/include/
+	cp -a $(MUSL_PREFIX)/lib/. $(SYSROOT)/usr/lib/
+	rm -f $(SYSROOT)/usr/lib/musl-gcc.specs
+	cd $(GCC_RUNTIME_DIR) && cp $(GCC_RUNTIME_FILES) $(SYSROOT_GCC)/
+	{ cd $(TOOLCHAIN) && find sysroot -type f | LC_ALL=C sort | xargs sha256sum \
+		&& cd $(CURDIR)/$(SETTINGS) && sha256sum target-c.cfg target-cxx.cfg meson-cross.ini \
+		&& printf '%s\n' '$(TARGET_LDFLAGS)'; } | sha256sum >$(DIGESTS)/toolchain.new
+	$(call INSTALL_TO,$(DIGESTS)/toolchain) && touch $@
+
     # ── Fonts ─────────────────────────────────────────────────────────────────
     # Each font bundle's fragment lists its files as <vendor package>:<path in
     # its src/>:<name in the bundle> words, the licences included, so the list
@@ -780,7 +905,6 @@ $(subst $(CURDIR)/,,$(TOYBOX_ARGS))
     # a byte does (R14). Every name is quoted in the shell: Noto's are
     # NotoSansArabic[wdth,wght].ttf.
     VENDOR_FONTS := vendor/fonts
-    DIGESTS      := $(OBJ)/digests
     FONTS_WORK   := $(OBJ)/fonts
 
     include src/me.rsms.inter/build.mk
@@ -1014,7 +1138,8 @@ $(BOOT_OBJ)/loader.conf loader/loader.conf
 	sh scripts/mkdisk.sh $(MKDISK_ARGS)
 
     .PHONY: _compile
-    _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H) _fonts
+    _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H) _fonts \
+        $(DIGESTS)/toolchain
 
     .PHONY: FORCE
     FORCE:

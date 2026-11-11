@@ -1,5 +1,5 @@
 # Covers: filesystem-hierarchy R14, R16, R20, R38, console-shell R13, R15,
-# process-identities R2, R20, gui-toolchain R14, R33, R35
+# process-identities R2, R20, gui-toolchain R1, R14, R33, R35, R40
 #
 # Builds the init, the components, the initramfs, the UKI and the disk image
 # in a scratch tree with stand-ins for the kernel's output (the kernel's own
@@ -7,9 +7,15 @@
 # steps a second build runs. Needs the build image's tools, so it runs in the
 # container.
 
+# The tree is built, and every test works, at one path: the settings files that
+# the compiler reads name absolute folders, so a tree at another path would
+# remake what they feed.
+readonly TREE=/tmp/solibre-noop-tree
+
 setup_file() {
-  template="$(mktemp -d)"
-  mkdir -p "${template}/scripts"
+  rm -rf "${TREE}"
+  mkdir -p "${TREE}/scripts"
+  template="${TREE}"
   cp scripts/install-if-changed.sh scripts/mkdisk.sh "${template}/scripts/"
   cp -R Makefile tools config src "${template}/"
   kernel="${template}/build/obj/kernel"
@@ -36,11 +42,15 @@ setup_file() {
   stand_in_toybox "${template}"
   stand_in_fonts "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
+  template="$(mktemp -d)"
+  cp -a "${TREE}/." "${template}/"
+  rm -rf "${TREE}"
   export template
 }
 
 # A stand-in for musl's source: a configure that writes a Makefile which builds
-# the same bytes every time, and a licence file.
+# the same bytes every time, installing a header and a library the toolchain's
+# sysroot takes, and a licence file.
 stand_in_musl() {
   local source="$1/vendor/libraries/org.libc.musl/src"
   mkdir -p "${source}"
@@ -52,8 +62,10 @@ for argument; do
   case "${argument}" in --prefix=*) prefix="${argument#--prefix=}" ;; esac
 done
 printf 'all:\n\tmkdir -p lib && printf libc >lib/libc.so\n' >Makefile
-printf 'install:\n\tmkdir -p %s/bin && touch %s/bin/musl-gcc\n' \
-  "${prefix}" "${prefix}" >>Makefile
+printf 'install:\n\tmkdir -p %s/bin %s/include %s/lib\n' \
+  "${prefix}" "${prefix}" "${prefix}" >>Makefile
+printf '\ttouch %s/bin/musl-gcc %s/include/musl.h %s/lib/libc.so %s/lib/musl-gcc.specs\n' \
+  "${prefix}" "${prefix}" "${prefix}" "${prefix}" >>Makefile
 CONFIGURE
   chmod +x "${source}/configure"
 }
@@ -133,7 +145,9 @@ teardown_file() {
 }
 
 setup() {
-  work="$(mktemp -d)"
+  work="${TREE}"
+  rm -rf "${work}"
+  mkdir -p "${work}"
   cp -a "${template}/." "${work}/"
   cd "${work}" || return 1
 }
@@ -533,4 +547,78 @@ backdate_identities_stamp() {
 
   [[ "${status}" -eq 0 ]]
   [[ -s build/obj/digests/font-com.jetbrains.mono ]]
+}
+
+# The files the toolchain's stamp and digest read are the sysroot's, the three
+# settings files and the link flags, so a change of any one changes the digest.
+sysroot=build/obj/toolchain/sysroot
+
+# Covers: gui-toolchain R1, R40
+@test "the toolchain's sysroot holds musl's headers and library, the kernel's headers and the GCC files" {
+  [[ -f "${sysroot}/usr/include/musl.h" ]]
+  [[ -f "${sysroot}/usr/include/linux/stand-in.h" ]]
+  [[ -f "${sysroot}/usr/lib/libc.so" ]]
+  [[ ! -e "${sysroot}/usr/lib/musl-gcc.specs" ]]
+  gcc_folder="$(echo "${sysroot}"/usr/lib/gcc/x86_64-linux-musl/*)"
+  for file in crtbegin.o crtbeginS.o crtendS.o libgcc.a libgcc_eh.a; do
+    [[ -f "${gcc_folder}/${file}" ]]
+  done
+}
+
+# Covers: gui-toolchain R1, R40
+@test "the target's settings files name the triple, the sysroot, the GCC folder and the runtime" {
+  config=build/obj/settings
+  grep -qxF -- '--target=x86_64-linux-musl' "${config}/target-c.cfg"
+  grep -qxF -- "--sysroot=${PWD}/${sysroot}" "${config}/target-c.cfg"
+  grep -q -- '^--gcc-install-dir=.*/usr/lib/gcc/x86_64-linux-musl/' "${config}/target-c.cfg"
+  grep -qxF -- '-rtlib=libgcc' "${config}/target-c.cfg"
+  grep -qxF -- '@target-c.cfg' "${config}/target-cxx.cfg"
+  grep -qxF -- '-nostdinc++' "${config}/target-cxx.cfg"
+  grep -q -- '^-isystem .*/libcxx/prefix/include/c++/v1$' "${config}/target-cxx.cfg"
+  grep -q -- '^-L.*/libcxx/prefix/lib$' "${config}/target-cxx.cfg"
+  grep -qxF -- "cpu_family = 'x86_64'" "${config}/meson-cross.ini"
+  grep -qxF -- 'needs_exe_wrapper = true' "${config}/meson-cross.ini"
+}
+
+# Covers: gui-toolchain R14, R40
+@test "a toolchain remade to the same bytes keeps its digest and rebuilds nothing after it" {
+  digest="$(sha256sum build/obj/digests/toolchain)"
+  disk="$(sha256sum build/solibre.img)"
+  touch vendor/libraries/org.libc.musl/src/.get-version
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"rm -rf build/obj/toolchain/sysroot"* ]]
+  [[ "$(sha256sum build/obj/digests/toolchain)" == "${digest}" ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+}
+
+# Covers: gui-toolchain R14, R40
+@test "an edit of the link flags changes the toolchain's digest" {
+  digest="$(sha256sum build/obj/digests/toolchain)"
+
+  run build "TARGET_LDFLAGS=-Wl,-z,relro"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/digests/toolchain)" != "${digest}" ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a changed toolchain file changes the digest, and a deleted digest is made again" {
+  digest="$(sha256sum build/obj/digests/toolchain)"
+  rm build/obj/digests/toolchain
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/digests/toolchain)" == "${digest}" ]]
+  # shellcheck disable=SC2016 # The stand-in's make expands the variable.
+  printf '\ttouch $(INSTALL_HDR_PATH)/include/linux/another.h\n' \
+    >>vendor/kernel/org.kernel.linux/src/Makefile
+  touch vendor/kernel/org.kernel.linux/src/.get-version
+
+  run build
+
+  [[ "$(sha256sum build/obj/digests/toolchain)" != "${digest}" ]]
 }
