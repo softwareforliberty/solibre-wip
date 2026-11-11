@@ -77,7 +77,7 @@ static void rejects_every_bad_list_and_writes_nothing(void)
 	rejected(twice, 3);
 }
 
-static void judges_the_whole_list_not_a_prefix(void)
+static void judges_only_the_first_count_rules(void)
 {
 	static const struct sandbox_rule twice[] = { { 1, 0 },
 						     { 2, 0 },
@@ -139,7 +139,7 @@ static void decides_each_call_for_either_architecture(uint32_t arch,
 int main(void)
 {
 	rejects_every_bad_list_and_writes_nothing();
-	judges_the_whole_list_not_a_prefix();
+	judges_only_the_first_count_rules();
 	accepts_the_edges();
 	a_count_of_zero_kills_every_call();
 	decides_each_call_for_either_architecture(AUDIT_ARCH_X86_64,

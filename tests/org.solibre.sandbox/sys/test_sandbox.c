@@ -1,8 +1,9 @@
-/* Covers: process-identities R10, R11, R12, R13, R14, R15 */
+/* Covers: process-identities R10, R11, R12, R13, R14 */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -266,6 +267,9 @@ static void every_bad_list_changes_nothing(void)
 	int nnp = prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0);
 	int filters = status_field(SECCOMP_FILTERS);
 
+	/* Distinct numbers, so only the count makes the list bad. */
+	for (int i = 0; i <= SANDBOX_MAX_RULES; i++)
+		many[i].syscall = i;
 	CHECK(sandbox_enter(NULL, 1) == -EINVAL);
 	CHECK(sandbox_enter(many, SANDBOX_MAX_RULES + 1) == -EINVAL);
 	CHECK(sandbox_enter(twice, 2) == -EINVAL);
@@ -371,6 +375,35 @@ static void a_second_call_only_narrows(void)
 	syscall(SYS_getpid);
 }
 
+static void a_second_call_keeps_the_first_lists_kills(void)
+{
+	struct list wide;
+	struct list narrow;
+
+	all_but(&wide, SYS_getuid, NO_RULE);
+	all_but(&narrow, SYS_getpid, NO_RULE);
+	if (enter(&wide) != 0 || enter(&narrow) != 0)
+		_exit(1);
+	/* getuid is allowed by the second list but killed by the first. */
+	syscall(SYS_getuid);
+	_exit(1);
+}
+
+static void the_first_lists_errno_survives_a_second_list(void)
+{
+	struct list first;
+	struct list second;
+	long got;
+
+	all_but(&first, SYS_getgid, ENOSYS);
+	all_but(&second, SYS_getuid, NO_RULE);
+	if (enter(&first) != 0 || enter(&second) != 0)
+		_exit(1);
+	got = syscall(SYS_getgid);
+	if (got != -1 || errno != ENOSYS)
+		_exit(1);
+}
+
 static void the_latest_errno_wins(void)
 {
 	struct list first;
@@ -391,11 +424,37 @@ static void an_errno_does_not_beat_a_kill(void)
 	struct list first;
 	struct list second;
 
-	all_but(&first, SYS_getgid, ENOSYS);
-	all_but(&second, SYS_getgid, NO_RULE);
+	all_but(&first, SYS_getgid, NO_RULE);
+	all_but(&second, SYS_getgid, ENOSYS);
 	if (enter(&first) != 0 || enter(&second) != 0)
 		_exit(1);
 	syscall(SYS_getgid);
+	_exit(1);
+}
+
+/* The kernel refuses no_new_privs: a raw filter, installed first, fails
+ * prctl with EPERM and allows everything else. */
+static void the_no_new_privs_refusal_is_returned(void)
+{
+	struct sock_filter insns[] = {
+		BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+			 offsetof(struct seccomp_data, nr)),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_prctl, 0, 1),
+		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+	};
+	struct sock_fprog prog = { .len = sizeof(insns) / sizeof(insns[0]),
+				   .filter = insns };
+	struct list l;
+	int filters;
+
+	all_but(&l, SYS_getuid, NO_RULE);
+	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 ||
+	    syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &prog) != 0)
+		_exit(1);
+	filters = status_field(SECCOMP_FILTERS);
+	if (enter(&l) != -EPERM || status_field(SECCOMP_FILTERS) != filters)
+		_exit(1);
 }
 
 static void filters_are_kept_across_fork(void)
@@ -459,6 +518,9 @@ int main(int argc, char **argv)
 	EXPECT_EXIT(a_thread_with_its_own_filter_gives_esrch);
 	EXPECT_EXIT(the_kernels_refusal_is_returned);
 	EXPECT_KILLED(a_second_call_only_narrows);
+	EXPECT_KILLED(a_second_call_keeps_the_first_lists_kills);
+	EXPECT_EXIT(the_first_lists_errno_survives_a_second_list);
+	EXPECT_EXIT(the_no_new_privs_refusal_is_returned);
 	EXPECT_EXIT(the_latest_errno_wins);
 	EXPECT_KILLED(an_errno_does_not_beat_a_kill);
 	EXPECT_EXIT(filters_are_kept_across_fork);
