@@ -260,9 +260,11 @@ Alternatives considered, each an unattended decision:
       and `class UeventSource`, whose `Receive()` returns
       `std::expected<std::optional<Datagram>, int>`, with `Fd()`.
     - `syspath.h`: `ResolveSyspath(std::string_view path, std::string_view
-      root, LinkReader &)`. It maps the `/sys/` alias, resolves `..` and up
+      root, const LinkReader &)`. It maps the `/sys/` alias, resolves `..` and up
       to 40 links, and gives the path relative to the root, or `EINVAL`
-      (R18). The alias is the one absolute literal, suppressed for the
+      (R18); a missing entry is not an error, the device layer's `ENODEV`.
+      `SplitPath`, `JoinPath` and `LastComponent` are here too, so
+      `device/` keeps no copies. The alias is the one absolute literal, suppressed for the
       opengrep rule with R18 as the reason.
     - `uevent.h`: `ParseUeventFile(std::string_view)` gives `Properties`,
       an ordered `std::vector` of name and value pairs.
@@ -277,8 +279,10 @@ Alternatives considered, each an unattended decision:
       observed results, not copied from its source, as the bundle carries
       no systemd licence.
     - `match.h`: `DeviceFilter` and `MonitorFilter` with `Matches` (R22,
-      R23); `properties.h`: `DeviceProperties(...)`, R19's devnode and
-      R20's set.
+      R23), and the subsystem-and-devtype test that
+      `udev_device_get_parent_with_subsystem_devtype`'s walk over a
+      device's parent handles applies; `properties.h`: `DeviceProperties(...)`, R19's devnode,
+      R20's set, and `Devnum` with its inverse `SplitDevnum`.
   - `sys/`, the only code that makes system calls:
     - `unique_fd.h`, header only.
     - `sysfs.cc`: `Sysfs`, a `LinkReader`. `Sysfs::Open(std::string_view
@@ -299,8 +303,8 @@ Alternatives considered, each an unattended decision:
       devtype, devnum, devnode, action and properties.
       `LoadDevice(const Context &, std::string_view path)` gives `ENODEV`
       for a folder with no `uevent` file. With it come
-      `LoadDeviceByDevnum`, `LoadParent` (with an optional subsystem and
-      devtype) and `ReadSysattr`.
+      `LoadDeviceByDevnum`, `LoadParent` (the nearest parent device, with
+      no filter) and `ReadSysattr`.
     - `scan.cc`: `ScanDevices(const Context &, const DeviceFilter &)`,
       the sorted syspaths of R22.
     - `monitor.cc`: `class Monitor`, built over a
@@ -873,3 +877,5 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Gates and tests | The spike has native tests for libudev's `input_id`, `syspath`, `uevent` and gui-check's `arguments` (`scripts/run-cxx-tests.sh`) but not the test kinds, gcovr/Mull wiring, bats files, `scripts/check` or `scripts/audit` changes. | spike: left to the rebuild |
 | 2026-11-11 | Gates and tests | The `Makefile` gains the C++ test kinds, `TEST_CXX` and `TEST_CXXFLAGS`; `_c-tests` reads the C++ coverage in a run of its own through `llvm-cov-18 gcov`, with a floor of 80% of lines, as UBSan's untaken checks make a branch floor measure the sanitizer. | rebuild 3.2: measured on `test_uevent`, whose branch coverage is 62% (96% without the sanitizers) at full line coverage |
 | 2026-11-11 | Our libudev | `Capabilities` holds the device's bus type, as the pointing-stick rule for a mouse on the I2C bus needs it. | rebuild 3.3: systemd 258's `input_id` decision order |
+| 2026-11-11 | Our libudev | The parent subsystem-and-devtype test is in `core/match`; `LoadParent` takes no filter. | architecture-reviewer 2 (spike-1) |
+| 2026-11-11 | Our libudev | `ResolveSyspath` leaves a missing entry to the device layer; `core/syspath` holds `SplitPath`, `JoinPath` and `LastComponent`, and `core/properties` `SplitDevnum`. | architecture-reviewer 3 (spike-1) |
