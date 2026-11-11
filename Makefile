@@ -22,7 +22,7 @@ VENDOR_PKGS := $(patsubst %/get.sh,%,$(wildcard vendor/*/*/get.sh))
 # mount mode; a simple (:=) variable could not take it.
 VENDOR_VOLUMES = $(foreach p,$(VENDOR_PKGS),-v $(VOLPFX)-$(subst /,-,$(p)):/os/$(p)/src$(1))
 OBJ_VOLUME := -v $(VOLPFX)-build-obj:/os/build/obj
-DOCKER    := docker run --rm -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
+DOCKER    := docker run --rm --network none -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
 DOCKER_RW := docker run --rm -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,) $(OBJ_VOLUME) $(IMAGE)
 DOCKER_IT := docker run --rm -it -v "$(CURDIR):/os" \
     $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
