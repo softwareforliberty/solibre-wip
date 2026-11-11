@@ -50,15 +50,18 @@
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
 # Covers: process-identities R24
-@test "gui.md's Open items name what the non-root display core needs, each for a later task" {
-  local items
+@test "gui.md gives the core's root powers to the seat helper and keeps what's left open" {
+  local design items
+  design="$(sed -n '/^## Isolation/,/^## Protocol/p' docs/architecture/gui.md)"
   items="$(sed -n '/^## Open items/,$p' docs/architecture/gui.md)"
 
-  for need in 'display-worker' 'CAP_SETUID' 'CAP_SETGID' 'CAP_KILL' \
-    'launcher starting apps as `app`' 'DRM and input device nodes' \
-    '/virtual/runtime/machine/org.solibre.display/' 'CONFIG_IA32_EMULATION'; do
+  for need in 'seat helper' 'as root' 'input devices' 'plugged in later' \
+    'as `display-worker`' 'apps as `app`' 'kills' \
+    '/virtual/runtime/machine/org.solibre.display/'; do
+    [[ "${design}" == *"${need}"* ]]
+  done
+  for need in 'owners and modes' 'CONFIG_IA32_EMULATION' '`display-core`' \
+    '`scene-workers`'; do
     [[ "${items}" == *"${need}"* ]]
   done
-  [[ "$(grep -c 'to settle' <<<"${items}")" -ge 5 ]]
-  [[ "${items}" == *'`display-core`'* && "${items}" == *'`scene-workers`'* ]]
 }

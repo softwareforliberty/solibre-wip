@@ -183,18 +183,17 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
   gains this spec's entries, and its [Smoke test](../console-shell/spec.md#smoke-test)
   the `sandbox` row, with one change log row naming process-identities
   R23. `tests/build/edition_image.bats` checks R17.
-- **R24:** `docs/architecture/gui.md`'s Open items gains one line each for
-  what the non-root display core needs that the design doesn't give it:
-  starting workers as `display-worker` (`CAP_SETUID`, `CAP_SETGID`),
-  killing a stuck worker of another uid (`CAP_KILL`), the launcher starting
-  apps as `app`, owning the DRM and input device nodes with no udev,
-  hotplugged ones included, and the runtime folder
-  `/virtual/runtime/machine/org.solibre.display/`, which `display` can't
-  create in the root-owned 0755 `machine`: who creates it and the core's
-  app-facing socket, with what owners and modes, and how `display-worker`
-  publishes its reconnect sockets there and `app` reaches the core's
-  socket with no supplementary groups. Each of those is for `display-core`
-  or `scene-workers` to settle. One more line names `CONFIG_IA32_EMULATION`,
+- **R24:** `docs/architecture/gui.md` says what holds the root powers the
+  non-root display core lacks: the seat helper, a root process in the
+  display bundle started by init, which on the core's request opens the
+  DRM and input devices, hotplugged ones included, and passes them to the
+  core; starts workers as `display-worker` and apps as `app`; kills them;
+  and creates the runtime folder
+  `/virtual/runtime/machine/org.solibre.display/`. Its Open items keeps one
+  line for the owners and modes in that folder, how `app` reaches the
+  core's socket with no supplementary groups and how `display-worker`
+  publishes its reconnect sockets there, for `display-core` and
+  `scene-workers` to settle. One more line names `CONFIG_IA32_EMULATION`,
   which gives every process the 32-bit call entry only for
   `sandbox-check`'s proof; no task settles it, and it is revisited once
   that proof is not needed, as gui.md says.
@@ -371,11 +370,10 @@ with one more row:
   which `scene-workers` builds; apps sharing one uid can still reach each
   other, which a later task addresses. Not chosen: a uid per worker and
   per app, given out at run time.
-- Unattended decision: the non-root core's privileges are left to
-  `display-core` and `scene-workers`, and recorded in gui.md (R24). Not
-  chosen: init giving the core ambient `CAP_SETUID`, `CAP_SETGID` and
-  `CAP_KILL`; init starting workers and apps on the core's request; a
-  file-capability launcher in the display bundle.
+- The non-root core's privileges were first left open in gui.md as an
+  unattended decision. The user then chose the seat helper (R24). Not
+  chosen: init taking the core's requests itself; the core keeping
+  `CAP_SETUID`, `CAP_SETGID` and `CAP_KILL`.
 - Unattended decision: the x86-64 filter is proven in the booted system by
   `sandbox-check` and its smoke step (R17 to R19). Not chosen: no booted
   proof until `scene-workers`; init running the cases at boot.
@@ -396,3 +394,4 @@ None.
 | 2026-11-11 | R24 | R24's list gains the `CONFIG_IA32_EMULATION` Open items line. | rebuild-2 spec-reviewer 2: security-reviewer 2 added that line to gui.md. |
 | 2026-11-11 | R3 | Invalid KDL, including a file that isn't UTF-8, prints the parser's or decoder's message. | rebuild-2 spec-reviewer 3: bug-reviewer 1 made a decode error one line. |
 | 2026-11-11 | R24 | R24's `CONFIG_IA32_EMULATION` line is its own clause: revisited once `sandbox-check` no longer needs the proof, not settled by `display-core` or `scene-workers`. | rebuild-3 spec-reviewer 2: the spec and gui.md disagreed on who settles it. |
+| 2026-11-11 | R24, Assumptions | gui.md gives the core's root powers to a seat helper started by init as root; its Open items keep only the runtime folder's owners and modes, and the `CONFIG_IA32_EMULATION` line. | The user chose the seat helper over init taking the requests and over capabilities on the core. |

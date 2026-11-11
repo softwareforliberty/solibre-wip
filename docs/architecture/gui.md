@@ -112,6 +112,27 @@ the app's job, so a hung app's button lights up but does nothing.
 - **Init starts services as a given identity:** init can start a service
   as a given uid and gid, with no supplementary groups. Init itself stays
   uid 0.
+- **The seat helper holds the root powers:** the display core runs as
+  `display` with no capabilities. What it can't do as an ordinary user is
+  done by the seat helper, a small separate process in the display bundle
+  that init starts as root. On the core's request, over a socket only the
+  core can reach, the helper:
+  - opens the screen (DRM) and input devices and passes their file
+    descriptors to the core, including devices plugged in later, and takes
+    them back when the core goes away;
+  - starts scene workers as `display-worker` and apps as `app`, each with
+    no extra groups;
+  - signals and kills those workers and apps, and no other process;
+  - creates the display's runtime folder,
+    `/virtual/runtime/machine/org.solibre.display/`, with the owners and
+    modes the core and workers need.
+
+  It does nothing else, so it stays small enough to review and fuzz in
+  full. It's the seatd and logind model, and how Chrome launches its
+  sandboxed processes. Not chosen: init taking those requests itself, which
+  would put a request socket in PID 1, whose crash panics the kernel; and
+  the core keeping `CAP_SETUID`, `CAP_SETGID` and `CAP_KILL`, since
+  `CAP_SETUID` lets it become root.
 - **Sandboxed workers:** a worker drops to a fixed seccomp syscall
   allow-list once it's set up. It holds no files beyond what it was given,
   no other app's data and no input from other windows. A sandbox helper in
@@ -165,8 +186,8 @@ no protocol change.
 - **Input routing:** the core works out which window is under the pointer
   and which has keyboard focus, and hands each event to that window's
   worker. Only the focused window's worker gets key events.
-- **Startup:** init starts and supervises the display core as its own uid,
-  restarting it as it does the shells. The core owns the screen. The
+- **Startup:** init starts and supervises the seat helper as root and the
+  display core as `display`, restarting them as it does the shells. The core owns the screen. The
   serial shell stays. If the core can't start or keeps crashing, init
   falls back to the `tty1` text shell. There's no virtual terminal
   switching yet.
@@ -244,30 +265,19 @@ Each is one vibe, merged before the next starts.
 | --- | --- | --- | --- | --- |
 | 1 | `process-identities` | medium | System uids for the display core, workers and apps; init starting a service as a given uid and gid; the seccomp sandbox helper | — |
 | 2 | `gui-toolchain` | large | The C++23 toolchain on musl; vendored FreeType, HarfBuzz, libevdev, mtdev, libinput and xkbcommon; our `libudev`; the fonts. A command in the booted OS lists input devices and shapes text | libstdc++ on musl; our `libudev` satisfying libinput |
-| 3 | `display-core` | large | DRM/KMS, the CPU renderer with damage tracking, the cursor, libinput input, a built-in themed scene; renderer reference tests; QEMU screendumps and QMP input in the smoke test | DRM dumb buffers on QEMU's virtio-gpu; screendump and input injection |
-| 4 | `scene-workers` | large | The schema and generator, the socket handoff, sandboxed per-app workers, the scene tree, the watchdog, decorations | The socket handoff; seccomp under our uids |
+| 3 | `display-core` | large | The seat helper's device side (opening the screen and input devices and passing them to the core, hotplug included) and the runtime folder; DRM/KMS, the CPU renderer with damage tracking, the cursor, libinput input, a built-in themed scene; renderer reference tests; QEMU screendumps and QMP input in the smoke test | DRM dumb buffers on QEMU's virtio-gpu; the core keeping DRM master through a passed descriptor; screendump and input injection |
+| 4 | `scene-workers` | large | The seat helper's process side (starting workers and apps as their identities, and killing them); the schema and generator, the socket handoff, sandboxed per-app workers, the scene tree, the watchdog, decorations | The socket handoff; seccomp under our uids |
 | 5 | `toolkit-demo` | large | Layout, text, server-side states, scrolling, animation, basic editing, the clipboard, the toolkit, the demo app and the freeze test. Completes M1 | — |
 
 ## Open items
 
 - Multiple monitors.
 - The timeout after which an app counts as not responding.
-- Starting workers as `display-worker`: the non-root display core needs
-  `CAP_SETUID` and `CAP_SETGID` for it. For `display-core` or
-  `scene-workers` to settle.
-- Killing a stuck worker of another uid needs `CAP_KILL`. For `display-core`
-  or `scene-workers` to settle.
-- The launcher starting apps as `app`. For `display-core` or `scene-workers`
-  to settle.
 - `CONFIG_IA32_EMULATION` gives every process, sandboxed or not, the 32-bit
   system call entry, only so that `sandbox-check` can prove the helper kills
   it. Revisit once that proof is not needed: drop the option and the
   `32-bit call` case, or default the emulation to disabled.
-- Owning the DRM and input device nodes with no udev, hotplugged ones
-  included. For `display-core` to settle.
-- The runtime folder `/virtual/runtime/machine/org.solibre.display/`, which
-  `display` can't create in the root-owned 0755 `machine`: who creates it
-  and the core's app-facing socket, with what owners and modes, and how
-  `display-worker` publishes its reconnect sockets there and `app` reaches
-  the core's socket with no supplementary groups. For `display-core` or
-  `scene-workers` to settle.
+- The exact owners and modes in the display's runtime folder, which the
+  seat helper creates: the core's app-facing socket, which `app` must reach
+  with no supplementary groups, and the reconnect sockets `display-worker`
+  publishes. For `display-core` and `scene-workers` to settle.
