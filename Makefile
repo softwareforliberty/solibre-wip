@@ -163,6 +163,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     LIBCXX_BUNDLE     := org.llvm.libcxx
     FREETYPE_BUNDLE   := org.freetype
     HARFBUZZ_BUNDLE   := io.github.harfbuzz
+    LIBEVDEV_BUNDLE   := org.freedesktop.libevdev
 
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
@@ -1103,7 +1104,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     # The libraries, in the order their Links need. <ID>_CPP_LDFLAGS, if a
     # fragment sets it, are linker flags only its C++ takes.
-    MESON_LIBRARIES := FREETYPE HARFBUZZ
+    MESON_LIBRARIES := FREETYPE HARFBUZZ LIBEVDEV
 
     include $(foreach id,$(MESON_LIBRARIES),src/$($(id)_BUNDLE)/build.mk)
     $(foreach id,$(MESON_LIBRARIES),$(eval $(call meson_library,$(id))))

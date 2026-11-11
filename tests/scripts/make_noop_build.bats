@@ -192,11 +192,12 @@ MESON
   done >"${source}/meson_options.txt"
 }
 
-# Stand-ins for FreeType's and HarfBuzz's sources, the second linking the first
+# Stand-ins for the Meson libraries' sources, HarfBuzz's linking FreeType's
 # through pkg-config.
 stand_in_libraries() {
   stand_in_meson_library "$1" org.freetype FREETYPE freetype 6 ''
   stand_in_meson_library "$1" io.github.harfbuzz HARFBUZZ harfbuzz 0 freetype
+  stand_in_meson_library "$1" org.freedesktop.libevdev LIBEVDEV evdev 2 ''
 }
 
 # Prints every word of the font bundles' lists in the tree, one per line.
@@ -953,4 +954,13 @@ sysroot=build/obj/toolchain/sysroot
 @test "HarfBuzz's C++ link takes -nostdlib++ and its C link does not" {
   grep -qxF -- '-nostdlib++' <(tr ' ' '\n' <build/obj/settings/harfbuzz)
   [[ "$(tr ' ' '\n' <build/obj/settings/freetype | grep -cxF -- '-nostdlib++')" -eq 0 ]]
+}
+
+# Covers: gui-toolchain R11, R14
+@test "libevdev's bundle holds its library, its licence, its manifest and a digest" {
+  bundle=build/obj/bundles/org.freedesktop.libevdev
+  [[ -f "${bundle}/libevdev.so.2" ]]
+  [[ "$(cat "${bundle}/COPYING")" == COPYING ]]
+  cmp src/org.freedesktop.libevdev/manifest.kdl "${bundle}/manifest.kdl"
+  [[ -s build/obj/digests/libevdev ]]
 }
