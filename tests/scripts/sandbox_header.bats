@@ -44,3 +44,15 @@ probe() {
   run nm probe.o
   [[ "${output}" == *" U sandbox_enter" ]]
 }
+
+@test "a caller that drops sandbox_enter's result fails under -Werror with unused-result" {
+  local repo="${PWD}"
+  cd "${BATS_TEST_TMPDIR}"
+  printf '#include "sandbox.h"\nvoid f(void);\nvoid f(void) { struct sandbox_rule r = {1, 0}; sandbox_enter(&r, 1); }\n' \
+    >probe.c
+
+  run gcc -std=c99 -Wall -Werror -I"${repo}/${header_dir}" -c probe.c
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"unused-result"* ]]
+}
