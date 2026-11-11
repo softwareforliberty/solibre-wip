@@ -19,6 +19,9 @@ Checks: >
 WarningsAsErrors: "*"
 HeaderFilterRegex: .*/org\.solibre\.(udev|gui-check)/.*
 CheckOptions:
+  # The tool's table of standard symbols lacks <expected>, which it takes
+  # for unused where it is the header that provides std::expected.
+  misc-include-cleaner.IgnoreHeaders: expected;__expected/.*
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase
   readability-identifier-naming.EnumCase: CamelCase
