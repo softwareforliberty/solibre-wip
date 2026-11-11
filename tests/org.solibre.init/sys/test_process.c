@@ -441,15 +441,10 @@ static void report_as(const struct pty *pty, uid_t uid, gid_t gid, char *out,
 	wait_for(pty, pid);
 }
 
-static void starts_as_an_identity_with_its_ids_and_no_capability(void)
+/* Checks the report holds display's four ids each, no group and no cap. */
+static void checks_display_ids_without_groups_or_capabilities(const char *out)
 {
-	struct pty pty;
-	char out[OUT_BYTES];
 	char want[128];
-
-	pty_open(&pty);
-	report_as(&pty, DISPLAY_UID, DISPLAY_GID, out, sizeof(out));
-	pty_close(&pty);
 
 	snprintf(want, sizeof(want), "Uid:\t%d\t%d\t%d\t%d\n", DISPLAY_UID,
 		 DISPLAY_UID, DISPLAY_UID, DISPLAY_UID);
@@ -461,6 +456,18 @@ static void starts_as_an_identity_with_its_ids_and_no_capability(void)
 	CHECK(strstr(out, "CapPrm:\t" NO_CAPS "\n") != NULL);
 	CHECK(strstr(out, "CapEff:\t" NO_CAPS "\n") != NULL);
 	CHECK(strstr(out, "CapAmb:\t" NO_CAPS "\n") != NULL);
+}
+
+static void starts_as_an_identity_with_its_ids_and_no_capability(void)
+{
+	struct pty pty;
+	char out[OUT_BYTES];
+
+	pty_open(&pty);
+	report_as(&pty, DISPLAY_UID, DISPLAY_GID, out, sizeof(out));
+	pty_close(&pty);
+
+	checks_display_ids_without_groups_or_capabilities(out);
 }
 
 static void starts_as_root_with_no_groups_even_when_the_parent_has_some(void)
@@ -614,16 +621,7 @@ static void starts_a_service_with_no_controlling_terminal(void)
 		snprintf(want, sizeof(want), "rw%d=1", fd);
 		CHECK(has_line(out, want));
 	}
-	snprintf(want, sizeof(want), "Uid:\t%d\t%d\t%d\t%d\n", DISPLAY_UID,
-		 DISPLAY_UID, DISPLAY_UID, DISPLAY_UID);
-	CHECK(strstr(out, want) != NULL);
-	snprintf(want, sizeof(want), "Gid:\t%d\t%d\t%d\t%d\n", DISPLAY_GID,
-		 DISPLAY_GID, DISPLAY_GID, DISPLAY_GID);
-	CHECK(strstr(out, want) != NULL);
-	CHECK(groups_are_empty(out));
-	CHECK(strstr(out, "CapPrm:\t" NO_CAPS "\n") != NULL);
-	CHECK(strstr(out, "CapEff:\t" NO_CAPS "\n") != NULL);
-	CHECK(strstr(out, "CapAmb:\t" NO_CAPS "\n") != NULL);
+	checks_display_ids_without_groups_or_capabilities(out);
 	CHECK_STR(before, after);
 }
 

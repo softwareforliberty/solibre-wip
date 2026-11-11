@@ -185,22 +185,30 @@ static void ignore_the_timer(int sig)
 	(void)sig;
 }
 
+/* Fires SIGALRM every @us microseconds; 0 stops it. */
+static void set_the_timer(long us)
+{
+	struct itimerval t;
+
+	memset(&t, 0, sizeof(t));
+	t.it_interval.tv_usec = us;
+	t.it_value.tv_usec = us;
+	CHECK(setitimer(ITIMER_REAL, &t, NULL) == 0);
+}
+
 static void a_signal_during_the_wait_does_not_fail_the_case(void)
 {
 	const struct check_case cases[] = {
 		{ "slow", exits_zero_after_a_pause, CHECK_EXPECT_EXIT },
 	};
 	struct sigaction act = { .sa_handler = ignore_the_timer };
-	struct itimerval timer = { .it_interval = { .tv_usec = TIMER_US },
-				   .it_value = { .tv_usec = TIMER_US } };
-	struct itimerval off = { { 0, 0 }, { 0, 0 } };
 	char text[TEXT_SIZE];
 
 	sigemptyset(&act.sa_mask); // no SA_RESTART: the wait must be retried
 	CHECK(sigaction(SIGALRM, &act, NULL) == 0);
-	CHECK(setitimer(ITIMER_REAL, &timer, NULL) == 0);
+	set_the_timer(TIMER_US);
 	CHECK(run(cases, 1, text, sizeof(text)) == 0);
-	CHECK(setitimer(ITIMER_REAL, &off, NULL) == 0);
+	set_the_timer(0);
 	signal(SIGALRM, SIG_DFL);
 	CHECK_STR(text, "sandbox-check: slow: ok\n");
 }
