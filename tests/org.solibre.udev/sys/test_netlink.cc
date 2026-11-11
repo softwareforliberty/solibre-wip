@@ -6,7 +6,9 @@
 #include <linux/netlink.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <unistd.h>
 
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -149,6 +151,25 @@ void TestDatagramsComeInTheOrderSent() {
   CHECK(!Next(source).present);
 }
 
+void TestAStaleErrnoDoesNotChangeWhatArrives() {
+  NetlinkSource source = OpenQuiet();
+  SendTo(source, "x");
+  errno = EINTR;
+  CHECK(Next(source).bytes == "x");
+  SendTo(source, "y");
+  errno = ENOBUFS;
+  CHECK(Next(source).bytes == "y");
+}
+
+void TestAFailedReceiveGivesItsErrno() {
+  NetlinkSource source = OpenQuiet();
+  // The destructor's own close then fails, which nobody looks at.
+  CHECK(::close(source.Fd()) == 0);
+  const auto result = source.Receive();
+  CHECK(!result.has_value());
+  CHECK(result.error() == EBADF);
+}
+
 void TestAMovedSourceKeepsItsSocket() {
   NetlinkSource first = OpenQuiet();
   const int fd = first.Fd();
@@ -167,6 +188,8 @@ int main() {
   TestADatagramShowsItsSenderAndBytes();
   TestAnOversizedDatagramIsTruncated();
   TestDatagramsComeInTheOrderSent();
+  TestAStaleErrnoDoesNotChangeWhatArrives();
   TestAMovedSourceKeepsItsSocket();
+  TestAFailedReceiveGivesItsErrno();
   return check_status();
 }

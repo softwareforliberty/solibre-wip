@@ -44,3 +44,6 @@ src/org.solibre.sandbox/sys/check.c:27:34: cxx_lt_to_le: ground (d): waitpid wit
 src/org.solibre.udev/sys/sysfs.cc:121:25: cxx_lt_to_le: ground (d): at the cap the next read asks for 0 bytes and returns 0, which ends the loop as the bound does
 src/org.solibre.udev/sys/sysfs.cc:123:51: cxx_sub_to_add: ground (a): the cap is a multiple of the chunk, so the room left is a whole number of chunks and min() gives the chunk, whatever the sign of the term, until it is 0
 src/org.solibre.udev/sys/sysfs.cc:202:14: cxx_ge_to_gt: ground (d): readlinkat gives the target's length, which is never 0 for a link (the kernel refuses an empty target), so `>= 0` and `> 0` agree
+src/org.solibre.udev/sys/netlink.cc:37:17: cxx_lt_to_le: ground (d): recvmsg returns 0 only for an empty datagram, which no sender can make (the kernel refuses a zero-length send to a netlink socket) and the kernel's own uevents are text, so `got <= 0` and `got < 0` agree
+src/org.solibre.udev/sys/netlink.cc:73:11: cxx_lt_to_le: ground (d): recvmsg returns 0 only for an empty datagram, which none can be, so `got <= 0` and `got < 0` agree
+src/org.solibre.udev/sys/netlink.cc:76:11: cxx_lt_to_le: ground (d): recvmsg returns 0 only for an empty datagram, which none can be, so `got <= 0` and `got < 0` agree
