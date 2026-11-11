@@ -252,3 +252,18 @@ Each is one vibe, merged before the next starts.
 
 - Multiple monitors.
 - The timeout after which an app counts as not responding.
+- Starting workers as `display-worker`: the non-root display core needs
+  `CAP_SETUID` and `CAP_SETGID` for it. For `display-core` or
+  `scene-workers` to settle.
+- Killing a stuck worker of another uid needs `CAP_KILL`. For `display-core`
+  or `scene-workers` to settle.
+- The launcher starting apps as `app`. For `display-core` or `scene-workers`
+  to settle.
+- Owning the DRM and input device nodes with no udev, hotplugged ones
+  included. For `display-core` to settle.
+- The runtime folder `/virtual/runtime/machine/org.solibre.display/`, which
+  `display` can't create in the root-owned 0755 `machine`: who creates it
+  and the core's app-facing socket, with what owners and modes, and how
+  `display-worker` publishes its reconnect sockets there and `app` reaches
+  the core's socket with no supplementary groups. For `display-core` or
+  `scene-workers` to settle.

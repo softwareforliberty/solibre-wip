@@ -55,6 +55,13 @@ emulated on Apple Silicon.
 - `docs/specs/filesystem-hierarchy/` holds the hierarchy standard (the spec)
   and the design of the first boot; `docs/specs/console-shell/` holds the
   console shell's.
+- `config/identities.kdl` declares the system users the GUI runs under (the
+  display core, the scene workers and apps): one uid and gid each. The build
+  compiles it into a C header, and the edition init can start a program as
+  one of them.
+- `src/org.solibre.sandbox/` is the seccomp sandbox helper that a process
+  links to drop to a fixed allow-list of system calls. Its `sandbox-check`
+  command checks the sandbox in the booted system.
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,
