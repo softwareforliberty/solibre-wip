@@ -7,7 +7,7 @@
 #include <solibre/paths.h>
 
 #include "../../../src/org.solibre.init/steps/early-boot-steps.h"
-#include "../check.h"
+#include "../../support/check.h"
 #include "../fakes/fakes.h"
 
 #define CMDLINE_FILE SOLIBRE_PATH_VIRTUAL_PROCESSES "/cmdline"

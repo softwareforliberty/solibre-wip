@@ -2,7 +2,7 @@
 /* Covers: test-scaffolding R27 */
 #include <errno.h>
 
-#include "../check.h"
+#include "../../support/check.h"
 #include "../../../src/org.solibre.init/core/path.h"
 
 static void join_puts_a_slash_between_the_parts(void)

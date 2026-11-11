@@ -10,7 +10,7 @@
 #include <unistd.h>
 
 #include "../../../src/org.solibre.init/sys/events.h"
-#include "../check.h"
+#include "../../support/check.h"
 
 #define WAIT_MS 2000
 #define SHORT_MS 60

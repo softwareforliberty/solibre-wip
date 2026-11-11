@@ -1,5 +1,5 @@
 /* Covers: console-shell R27, R28 */
-#include "../check.h"
+#include "../../support/check.h"
 #include "../../../src/org.solibre.init/core/ttys.h"
 
 static void shell_name_maps_only_tty0(void)

@@ -7,7 +7,7 @@
 #include <unistd.h>
 
 #include "../../../src/org.solibre.init/sys/rootfs.h"
-#include "../check.h"
+#include "../../support/check.h"
 #include "scratch.h"
 
 #define FOLDER_MODE 0755

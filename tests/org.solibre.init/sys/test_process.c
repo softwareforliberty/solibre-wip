@@ -15,7 +15,8 @@
 #include <unistd.h>
 
 #include "../../../src/org.solibre.init/sys/process.h"
-#include "../check.h"
+#include "../../support/check.h"
+#include "../../support/self.h"
 #include "pty.h"
 
 #define CHILD_FLAG "--child-report"
@@ -461,15 +462,9 @@ static void says_none_ended_while_a_child_still_runs(void)
 
 int main(int argc, char **argv)
 {
-	ssize_t len;
-
 	if (argc > 1 && !strcmp(argv[1], CHILD_FLAG))
 		return child_report(argc, argv);
-	/* The test's own path, which no one else can change. */
-	len = readlink( // Flawfinder: ignore
-		"/proc/self/exe", self, sizeof(self) - 1);
-	CHECK(len > 0);
-	self[len > 0 ? len : 0] = '\0';
+	self_path(self, sizeof(self));
 	starts_a_clean_session_leader_on_the_terminal();
 	starts_a_program_while_the_parents_fds_0_to_2_are_closed();
 	keeps_fd_2_when_the_terminal_opens_on_it();

@@ -13,7 +13,7 @@
 #include <unistd.h>
 
 #include "../../../src/org.solibre.init/sys/files.h"
-#include "../check.h"
+#include "../../support/check.h"
 #include "scratch.h"
 
 #define NOBODY 65534

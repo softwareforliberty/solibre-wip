@@ -3,7 +3,7 @@
 #include <errno.h>
 #include <string.h>
 
-#include "../check.h"
+#include "../../support/check.h"
 #include "../../../src/org.solibre.init/core/mounttab.h"
 
 static void takes_the_mount_point_the_type_and_a_read_only_option(void)

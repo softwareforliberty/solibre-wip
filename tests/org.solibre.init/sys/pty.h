@@ -13,7 +13,7 @@
 #include <termios.h>
 #include <unistd.h>
 
-#include "../check.h"
+#include "../../support/check.h"
 
 #define PTY_PATH_BYTES 64
 #define PTY_WAIT_MS 5000

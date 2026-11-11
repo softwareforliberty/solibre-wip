@@ -55,6 +55,16 @@ compiles() {
   [[ "$(compiles)" -eq "${objects}" ]]
 }
 
+# Covers: process-identities Q2
+@test "an edited shared test-support header recompiles the test program" {
+  "${build[@]}"
+
+  run "${build[@]}" -W tests/support/check.h
+
+  [[ "$(compiles)" -ge 1 ]]
+  [[ "${output}" == *"-c -o ${tests#"${work}/"}/${program}.objs/"*"test_path.o"* ]]
+}
+
 @test "a changed compiler or flag recompiles every object of the program" {
   "${build[@]}"
   objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"

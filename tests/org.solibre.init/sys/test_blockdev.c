@@ -9,7 +9,7 @@
 #include <solibre/paths.h>
 
 #include "../../../src/org.solibre.init/sys/blockdev.h"
-#include "../check.h"
+#include "../../support/check.h"
 #include "scratch.h"
 
 #define CLASS_BLOCK SOLIBRE_PATH_VIRTUAL_KERNEL "/class/block"

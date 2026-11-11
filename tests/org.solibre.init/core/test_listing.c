@@ -2,7 +2,7 @@
 /* Covers: test-scaffolding R27 */
 #include <errno.h>
 
-#include "../check.h"
+#include "../../support/check.h"
 #include "../../../src/org.solibre.init/core/listing.h"
 
 static void lists_the_names_sorted_by_byte_value(void)

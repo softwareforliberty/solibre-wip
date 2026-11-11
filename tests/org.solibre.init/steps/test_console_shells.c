@@ -8,7 +8,7 @@
 #include <solibre/paths.h>
 
 #include "../../../src/org.solibre.init/steps/console-shells.h"
-#include "../check.h"
+#include "../../support/check.h"
 #include "../fakes/fakes.h"
 
 #define BASH_DIR SOLIBRE_PATH_SYSTEM_CURRENT "/commands/" SOLIBRE_BASH_BUNDLE

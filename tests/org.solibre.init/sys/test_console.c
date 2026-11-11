@@ -10,7 +10,7 @@
 #include <solibre/paths.h>
 
 #include "../../../src/org.solibre.init/sys/console.h"
-#include "../check.h"
+#include "../../support/check.h"
 #include "pty.h"
 #include "scratch.h"
 

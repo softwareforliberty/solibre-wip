@@ -188,7 +188,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(wildcard $(INIT_TESTS)/steps/test_*.c))
     SYS_TESTS      := $(patsubst $(INIT_TESTS)/sys/test_%.c,%, \
         $(wildcard $(INIT_TESTS)/sys/test_*.c))
-    INIT_HEADERS   := $(wildcard $(INIT_SRC_DIR)/*/*.h $(INIT_TESTS)/*.h $(INIT_TESTS)/*/*.h)
+    INIT_HEADERS   := $(wildcard $(INIT_SRC_DIR)/*/*.h $(INIT_TESTS)/*.h \
+        $(INIT_TESTS)/*/*.h tests/support/*.h)
     TEST_CFLAGS    := -std=c99 -Wall -Wextra -Werror -g --coverage \
                       -fsanitize=address,undefined -fno-sanitize-recover=undefined
 

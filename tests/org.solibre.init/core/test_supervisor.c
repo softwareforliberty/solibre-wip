@@ -1,5 +1,5 @@
 /* Covers: console-shell R27, R29, R30, R31, R32, R34, Q2 */
-#include "../check.h"
+#include "../../support/check.h"
 #include "../../../src/org.solibre.init/core/supervisor.h"
 
 #define NO_SLOT 99

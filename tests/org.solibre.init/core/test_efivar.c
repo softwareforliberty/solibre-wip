@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <string.h>
 
-#include "../check.h"
+#include "../../support/check.h"
 #include "../../../src/org.solibre.init/core/efivar.h"
 
 #define HEADER 7, 0, 0, 0

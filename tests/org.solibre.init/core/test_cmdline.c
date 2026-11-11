@@ -1,5 +1,5 @@
 /* Covers: filesystem-hierarchy R22, R32 */
-#include "../check.h"
+#include "../../support/check.h"
 #include "../../../src/org.solibre.init/core/cmdline.h"
 
 #define MAX_ID \
