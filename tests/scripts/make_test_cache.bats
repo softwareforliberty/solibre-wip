@@ -65,6 +65,47 @@ compiles() {
   [[ "${output}" == *"-c -o ${tests#"${work}/"}/${program}.objs/"*"test_path.o"* ]]
 }
 
+# A sandbox test program is built from the sandbox bundle alone. The case adds
+# a probe that includes the helper's header and the shared test support.
+# Covers: process-identities R9, Q2
+sandbox_probe() {
+  mkdir -p "${work}/tests/org.solibre.sandbox/core"
+  printf '#include "../../../src/org.solibre.sandbox/sandbox.h"\n#include "../../support/check.h"\nint main(void) { return check_status(); }\n' \
+    >"${work}/tests/org.solibre.sandbox/core/test_probe.c"
+  program=sandbox-core/test_probe
+  build=(make -C "${work}" _c-test-programs TESTDIR="${work}/t"
+    TEST_PROGRAMS="${program}")
+}
+
+@test "an edited sandbox header recompiles a sandbox test but not an init one" {
+  sandbox_probe
+  "${build[@]}"
+
+  run "${build[@]}" -W src/org.solibre.sandbox/sandbox.h
+
+  [[ "$(compiles)" -eq 1 ]]
+  [[ "${output}" == *"sandbox-core/test_probe.objs/"*"test_probe.o"* ]]
+  [[ "${output}" != *"-DSOLIBRE_INIT_BUNDLE"* ]]
+}
+
+@test "an edited init header recompiles no sandbox test" {
+  sandbox_probe
+  "${build[@]}"
+
+  run "${build[@]}" -W src/org.solibre.init/core/words.h
+
+  [[ "$(compiles)" -eq 0 ]]
+}
+
+@test "an edited shared test-support header recompiles a sandbox test" {
+  sandbox_probe
+  "${build[@]}"
+
+  run "${build[@]}" -W tests/support/check.h
+
+  [[ "$(compiles)" -eq 1 ]]
+}
+
 @test "a changed compiler or flag recompiles every object of the program" {
   "${build[@]}"
   objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"

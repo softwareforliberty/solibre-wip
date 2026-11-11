@@ -152,6 +152,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     BASH_TERMCAP       := termcap
     SHELL_PATH_BUNDLES := $(BASH_BUNDLE) $(TOYBOX_BUNDLE)
 
+    # The sandbox helper's bundle and its sources.
+    SANDBOX_BUNDLE  := org.solibre.sandbox
+    SANDBOX_SRC_DIR := src/$(SANDBOX_BUNDLE)
+
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
     # Deferred: the shell's PATH list needs the paths fragment, included below.
@@ -188,8 +192,16 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(wildcard $(INIT_TESTS)/steps/test_*.c))
     SYS_TESTS      := $(patsubst $(INIT_TESTS)/sys/test_%.c,%, \
         $(wildcard $(INIT_TESTS)/sys/test_*.c))
+    SANDBOX_TESTS  := tests/$(SANDBOX_BUNDLE)
+    SANDBOX_TEST_PROGRAMS := $(patsubst $(SANDBOX_TESTS)/%.c,sandbox-%, \
+        $(wildcard $(SANDBOX_TESTS)/*/test_*.c))
+    SUPPORT_HEADERS := $(wildcard tests/support/*.h)
     INIT_HEADERS   := $(wildcard $(INIT_SRC_DIR)/*/*.h $(INIT_TESTS)/*.h \
-        $(INIT_TESTS)/*/*.h tests/support/*.h)
+        $(INIT_TESTS)/*/*.h) $(SUPPORT_HEADERS)
+    # The helper's headers and its tests' are a list of their own, so a change
+    # to one bundle's recompiles none of the other's tests.
+    SANDBOX_HEADERS := $(wildcard $(SANDBOX_SRC_DIR)/*.h \
+        $(SANDBOX_SRC_DIR)/*/*.h $(SANDBOX_TESTS)/*.h $(SANDBOX_TESTS)/*/*.h)
     TEST_CFLAGS    := -std=c99 -Wall -Wextra -Werror -g --coverage \
                       -fsanitize=address,undefined -fno-sanitize-recover=undefined
 
@@ -250,25 +262,47 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     FILES_EDGE_TESTS := sys/test_blockdev sys/test_console
 
     # A test program is named <kind>/test_<name>, the kind being core, sys or
-    # steps. These are the only places that map one to its sources, flags and
+    # steps for the init, or sandbox-core or sandbox-sys for the sandbox
+    # helper. These are the only places that map one to its sources, flags and
     # prerequisites, for both ways of building it.
     test_kind = $(firstword $(subst /, ,$(1)))
     test_name = $(patsubst test_%,%,$(notdir $(1)))
-    test_sources = $(INIT_TESTS)/$(1).c $(CORE_SRCS) \
+    is_sandbox = $(filter sandbox-%,$(call test_kind,$(1)))
+    sandbox_part = $(patsubst sandbox-%,%,$(call test_kind,$(1)))
+    SANDBOX_CORE_SRCS := $(wildcard $(SANDBOX_SRC_DIR)/core/*.c)
+    test_file = $(if $(call is_sandbox,$(1)), \
+        $(SANDBOX_TESTS)/$(call sandbox_part,$(1))/$(notdir $(1)).c, \
+        $(INIT_TESTS)/$(1).c)
+    init_sources = $(CORE_SRCS) \
         $(if $(filter sys,$(call test_kind,$(1))), \
         $(INIT_SRC_DIR)/sys/$(call test_name,$(1)).c) \
         $(if $(filter $(FILES_EDGE_TESTS),$(1)),$(FILES_EDGE_SRCS)) \
         $(if $(filter steps,$(call test_kind,$(1))),$(STEP_TEST_SRCS))
+    # A sandbox core test links the helper's core alone, a sys test also the
+    # edge it is named for.
+    sandbox_sources = $(SANDBOX_CORE_SRCS) \
+        $(if $(filter sys,$(call sandbox_part,$(1))), \
+        $(SANDBOX_SRC_DIR)/sys/$(call test_name,$(1)).c)
+    test_sources = $(call test_file,$(1)) \
+        $(if $(call is_sandbox,$(1)),$(call sandbox_sources,$(1)), \
+        $(call init_sources,$(1)))
     # The one source whose mutants score the program (empty when it has none):
     # a step's file name has - where its test's has _.
     test_dashed = $(subst _,-,$(call test_name,$(1)))
     test_subject_name = $(if $(filter steps,$(call test_kind,$(1))) \
         ,$(call test_dashed,$(1)),$(call test_name,$(1)))
+    test_subject_dir = $(if $(call is_sandbox,$(1)), \
+        $(SANDBOX_SRC_DIR)/$(call sandbox_part,$(1)), \
+        $(INIT_SRC_DIR)/$(call test_kind,$(1)))
     test_subject = $(wildcard \
-        $(INIT_SRC_DIR)/$(call test_kind,$(1))/$(call test_subject_name,$(1)).c)
-    test_cppflags = $(if $(filter core,$(call test_kind,$(1))),,$(INIT_CPPFLAGS))
-    test_deps = $(if $(filter core,$(call test_kind,$(1))),$(INIT_HEADERS), \
-        $(HEADER_DEPS))
+        $(call test_subject_dir,$(1))/$(call test_subject_name,$(1)).c)
+    # The init's tests take its flags, the helper's its feature macro alone.
+    test_cppflags = $(if $(call is_sandbox,$(1)),$(SANDBOX_CPPFLAGS), \
+        $(if $(filter core,$(call test_kind,$(1))),,$(INIT_CPPFLAGS)))
+    test_deps = $(if $(call is_sandbox,$(1)), \
+        $(SANDBOX_HEADERS) $(SUPPORT_HEADERS), \
+        $(if $(filter core,$(call test_kind,$(1))),$(INIT_HEADERS), \
+        $(HEADER_DEPS)))
 
     .SECONDEXPANSION:
 
@@ -281,7 +315,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_CC ?= gcc
     ALL_TEST_PROGRAMS := $(addprefix core/test_,$(CORE_TESTS)) \
         $(addprefix sys/test_,$(SYS_TESTS)) \
-        $(addprefix steps/test_,$(STEP_TESTS))
+        $(addprefix steps/test_,$(STEP_TESTS)) $(SANDBOX_TEST_PROGRAMS)
     TEST_PROGRAMS ?= $(ALL_TEST_PROGRAMS)
     # What else decides how the Mull plugin instruments a program (its config,
     # its version), set by the audit; empty for the gate.
@@ -294,7 +328,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # changing any of them recompiles that program's objects, and one compiler
     # never links another's objects. Make writes the file while expanding the
     # recipe, so its folder comes first.
-    $(addprefix $(TEST_OBJ)/,core sys steps):
+    $(addprefix $(TEST_OBJ)/,core sys steps sandbox-core sandbox-sys):
 	mkdir -p $@
 
     TEST_CC_FILES := $(addsuffix .cc,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
@@ -492,6 +526,21 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Both generated headers, for the gate's C checks.
     .PHONY: _headers
     _headers: $(PATHS_H) $(IDENTITIES_H)
+
+    # ── Sandbox helper ───────────────────────────────────────────────────────
+    # A static library that each program using it links, so it is in no
+    # edition image. Its sources keep their core/ and sys/ folders.
+    BUILD_SANDBOX   := $(OBJ)/sandbox
+    SANDBOX_INCLUDE := -I$(SANDBOX_SRC_DIR)
+    SANDBOX_LIB     := $(BUILD_SANDBOX)/libsandbox.a
+    SANDBOX_CPPFLAGS := -D_DEFAULT_SOURCE
+    SANDBOX_CC       = $(CC) $(CFLAGS) -O2 $(SANDBOX_CPPFLAGS)
+
+    $(BUILD_SANDBOX)/%.o: $(SANDBOX_SRC_DIR)/%.c
+	mkdir -p $(dir $@)
+	$(SANDBOX_CC) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(BUILD_SANDBOX)/*.d $(BUILD_SANDBOX)/*/*.d)
 
     define INITRAMFS_LIST :=
 dir $(SOLIBRE_PATH_VIRTUAL) 0755 0 0

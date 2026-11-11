@@ -70,7 +70,7 @@ break_paths_file() {
 
 # Covers: filesystem-hierarchy R6
 @test "the init object rule writes a phony target for each header" {
-  run grep -c -e '-MMD -MP' Makefile
+  run grep -c -e 'INIT_CC) -MMD -MP' Makefile
   [[ "${output}" -eq 1 ]]
 }
 
