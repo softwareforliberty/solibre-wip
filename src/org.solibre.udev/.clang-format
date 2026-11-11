@@ -1,0 +1,8 @@
+# clang-format style for the C++ of our libudev and gui-check, from the C++
+# guide (languages/C++/tools.md). The other C++ folders link to this file.
+---
+Language: Cpp
+BasedOnStyle: Google
+DerivePointerAlignment: false
+IncludeBlocks: Preserve
+PointerAlignment: Right

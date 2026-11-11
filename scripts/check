@@ -11,7 +11,7 @@
 # minutes, so they run in scripts/audit instead.
 #
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
-# Guides: languages/Python languages/SH tools/Docker
+# Guides: languages/C++ languages/Python languages/SH tools/Docker
 # No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
 # No guide: *.bats *.kdl *.md *.txt *.asc src/net.landley.toybox/config
 # No guide: libudev.map *.quirks
@@ -22,7 +22,19 @@ set -euo pipefail
 
 readonly IMAGE="myfoss-os-dev"
 readonly OBJ_VOLUME="myfoss-os-build-obj"
+# The Makefile's VOLPFX: the prefix of every volume it makes.
+readonly VOLPFX="myfoss-os"
 readonly C_FLAGS=(-Wall -Wextra -Wvla -Werror -fanalyzer)
+
+# The folders of C++: our libudev's and gui-check's sources and tests. They are
+# formatted to their own .clang-format and kept out of the C checks.
+readonly CXX_FOLDERS=(src/org.solibre.udev src/org.solibre.gui-check
+  tests/org.solibre.udev tests/org.solibre.gui-check)
+
+# The native C++ runtime's config, which the build writes, and the folders the
+# C++ includes name its headers from.
+readonly NATIVE_CXX_CFG="build/obj/settings/native-cxx.cfg"
+readonly CXX_INCLUDES=(-Isrc/org.solibre.udev -Isrc/org.solibre.gui-check)
 readonly VENV="/opt/solibre-python/bin"
 
 # The init core may include only these C standard headers and its own
@@ -109,12 +121,26 @@ dev() {
     -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
 }
 
+# Prints the docker arguments that mount every vendor volume read-only, as the
+# Makefile does, so the native C++ runtime can build from its source.
+vendor_volumes() {
+  local get pkg
+  for get in vendor/*/*/get.sh; do
+    pkg="${get%/get.sh}"
+    printf -- '-v\n%s\n' "${VOLPFX}-${pkg//\//-}:/os/${pkg}/src:ro"
+  done
+}
+
 # Runs a command in the build image, like dev, with the volume that holds the
 # intermediate build files, so the init objects and the test programs compile
-# only when their sources or flags changed.
+# only when their sources or flags changed, and the vendor volumes, read-only,
+# for the native C++ runtime.
 dev_obj() {
+  local volumes
+  mapfile -t volumes < <(vendor_volumes)
   docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
-    -v "${PWD}:/os" -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" "$@"
+    -v "${PWD}:/os" "${volumes[@]}" -v "${OBJ_VOLUME}:/os/build/obj" \
+    -w /os "${IMAGE}" "$@"
 }
 
 # Lists the project's own files matching the given pathspecs, tracked or
@@ -165,6 +191,68 @@ c_static_analysis() {
       --inline-suppr --error-exitcode=1 ${flags} \"\$@\""' sh "$@"
 }
 
+# Runs flawfinder over the given files, failing on a risky call of level 3 or
+# above.
+risky_functions() {
+  (($# > 0)) || return 0
+  dev flawfinder --minlevel=3 --error-level=3 --quiet --dataonly "$@"
+}
+
+# Lists the project's C files matching the given pathspecs, leaving out the
+# C++ folders.
+c_sources() {
+  local folder exclude=()
+  for folder in "${CXX_FOLDERS[@]}"; do
+    exclude+=(":(exclude)${folder}")
+  done
+  files "$@" "${exclude[@]}"
+}
+
+# Lists the C sources and headers.
+c_format_sources() {
+  c_sources '*.c' '*.h'
+}
+
+# Lists the C++ sources and headers, which are in the C++ folders.
+cxx_sources() {
+  local folder specs=()
+  for folder in "${CXX_FOLDERS[@]}"; do
+    specs+=("${folder}/*.cc" "${folder}/*.h")
+  done
+  files "${specs[@]}"
+}
+
+# Checks the format of the given C++ files, to the .clang-format beside them.
+cxx_format() {
+  (($# > 0)) || return 0
+  dev clang-format --dry-run --Werror "$@"
+}
+
+# Lints the given C++ sources with clang-tidy, compiled as the native test
+# programs are: the native runtime's config and the language and warning flags
+# the Makefile gives every C++ file. A header is linted through the sources
+# that include it.
+cxx_lint() {
+  local sources=() file flags_line flags
+  for file; do
+    [[ "${file}" != *.cc ]] || sources+=("${file}")
+  done
+  ((${#sources[@]} > 0)) || return 0
+  dev_obj make -s _libcxx-native >/dev/null || return 1
+  flags_line="$(dev_obj make -s _print-cxx-flags)" || return 1
+  read -ra flags <<<"${flags_line}"
+  dev_obj clang-tidy-18 --quiet "${sources[@]}" -- \
+    --config="${NATIVE_CXX_CFG}" "${flags[@]}" "${CXX_INCLUDES[@]}"
+}
+
+# Runs Cppcheck over the given C++ files.
+cxx_static_analysis() {
+  (($# > 0)) || return 0
+  dev cppcheck --std=c++20 --language=c++ --quiet \
+    --enable=warning,portability,unusedFunction --inline-suppr \
+    --error-exitcode=1 "${CXX_INCLUDES[@]}" "$@"
+}
+
 # R2: fails when a directory directly under src/ isn't named by a bundle id,
 # which is two or more reverse-domain labels.
 bundle_ids() {
@@ -195,6 +283,7 @@ main() {
   cd -- "$(git rev-parse --show-toplevel)"
 
   local all_files dockerfiles shell_files c_files c_format_files yaml_files
+  local cxx_files
   local bats_files
   local py_files toml_files core_files make_files block_files
   local edge_files get_files sandbox_files sandbox_core_files arch_files
@@ -205,8 +294,9 @@ main() {
   mapfile -t shell_files < <(dev shfmt -f "${all_files[@]}")
   # The Bash bundle's profile has no extension and no #! line.
   shell_files+=(src/org.gnu.bash/profile)
-  mapfile -t c_files < <(files '*.c')
-  mapfile -t c_format_files < <(files '*.c' '*.h')
+  mapfile -t c_files < <(c_sources '*.c')
+  mapfile -t c_format_files < <(c_format_sources)
+  mapfile -t cxx_files < <(cxx_sources)
   mapfile -t yaml_files < <(files '*.yaml' '*.yml')
   mapfile -t bats_files < <(files "${BATS_PATHSPEC[@]}")
   mapfile -t py_files < <(files '*.py')
@@ -261,8 +351,11 @@ main() {
     "${c_format_files[@]}"
   check 'c compile' c_compile "${c_files[@]}"
   check 'c static analysis' c_static_analysis "${c_files[@]}"
-  check 'c risky functions' dev flawfinder --minlevel=3 --error-level=3 \
-    --quiet --dataonly "${c_files[@]}"
+  check 'c risky functions' risky_functions "${c_files[@]}"
+  check 'c++ format' cxx_format "${cxx_files[@]}"
+  check 'c++ lint' cxx_lint "${cxx_files[@]}"
+  check 'c++ static analysis' cxx_static_analysis "${cxx_files[@]}"
+  check 'c++ risky functions' risky_functions "${cxx_files[@]}"
   check 'yaml lint' dev yamllint --strict "${yaml_files[@]}"
   check 'opengrep' dev opengrep scan --config .opengrep/ --error --quiet .
   if ((${#py_files[@]} > 0)); then

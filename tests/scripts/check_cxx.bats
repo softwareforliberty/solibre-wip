@@ -1,0 +1,194 @@
+# Covers: gui-toolchain Q2, Q5, R46
+#
+# The gate's C++ checks. Each runs the build image's tools in this container,
+# in a scratch tree that holds the repository's real config files, on a file
+# that is right and one that is wrong.
+
+setup() {
+  repo="${PWD}"
+  # The gate sets its own options and exit trap, which would hide a failure.
+  exit_trap="$(trap -p EXIT)"
+  # shellcheck source=/dev/null
+  source scripts/check
+  set +eu
+  eval "${exit_trap}"
+  use_local_tools
+  work="${BATS_TEST_TMPDIR}/tree"
+  mkdir -p "${work}/src/org.solibre.udev" "${work}/build/obj/settings"
+  cp "${repo}/.clang-tidy" "${work}/"
+  cp -P "${repo}/src/org.solibre.udev/.clang-format" \
+    "${work}/src/org.solibre.udev/"
+  printf -- '-nostdinc++\n' >"${work}/build/obj/settings/native-cxx.cfg"
+  cp -R "${repo}/Makefile" "${repo}/tools" "${repo}/config" "${BATS_TEST_TMPDIR}/"
+  cd "${work}" || return
+  good="src/org.solibre.udev/good.cc"
+  bad="src/org.solibre.udev/bad.cc"
+}
+
+# The Makefile's goals that need the volume, which is not here.
+make() {
+  case "$*" in
+    "-s _libcxx-native") ;;
+    "-s _print-cxx-flags")
+      command make -s -C "${BATS_TEST_TMPDIR}" _print-cxx-flags
+      ;;
+    *) return 2 ;;
+  esac
+}
+
+# The tools are in this container, so a "container" runs its command here.
+use_local_tools() {
+  real_dev_obj="$(declare -f dev_obj)"
+  # shellcheck disable=SC2329 # The gate's functions call these.
+  dev() { "$@"; }
+  # shellcheck disable=SC2329 # The gate's functions call this.
+  dev_obj() { "$@"; }
+}
+
+write_good() {
+  cat >"${good}" <<'CODE'
+// A clean file.
+namespace solibre {
+
+/// Adds two numbers.
+int Add(int left, int right);
+
+}  // namespace solibre
+CODE
+}
+
+@test "no C++ file passes every C++ check" {
+  run cxx_format
+  [[ "${status}" -eq 0 ]]
+  run cxx_lint
+  [[ "${status}" -eq 0 ]]
+  run cxx_static_analysis
+  [[ "${status}" -eq 0 ]]
+  run risky_functions
+  [[ "${status}" -eq 0 ]]
+}
+
+@test "a clean C++ file passes format, lint, analysis and the risky functions" {
+  write_good
+
+  run cxx_format "${good}"
+  [[ "${status}" -eq 0 ]]
+  run cxx_lint "${good}"
+  [[ "${status}" -eq 0 ]]
+  run cxx_static_analysis "${good}"
+  [[ "${status}" -eq 0 ]]
+  run risky_functions "${good}"
+  [[ "${status}" -eq 0 ]]
+}
+
+@test "badly formatted C++ fails the format check" {
+  printf 'namespace solibre {\nint   Add(int left,int right) {return left+right;}\n}  // namespace solibre\n' \
+    >"${bad}"
+
+  run cxx_format "${bad}"
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *bad.cc* ]]
+}
+
+@test "C++ that breaks the naming rules fails the lint" {
+  printf 'namespace solibre {\nint GlobalCount = 0;\n}  // namespace solibre\n' \
+    >"${bad}"
+
+  run cxx_lint "${bad}"
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *bad.cc* ]]
+}
+
+@test "a C++ bug the compiler misses fails the static analysis" {
+  printf 'int Last() {\n  int values[2] = {0, 1};\n  return values[5];\n}\n' \
+    >"${bad}"
+
+  run cxx_static_analysis "${bad}"
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *bad.cc* ]]
+}
+
+@test "a call to a risky C function fails the risky-function check" {
+  printf '#include <cstring>\nvoid Copy(char *to, const char *from) { strcpy(to, from); }\n' \
+    >"${bad}"
+
+  run risky_functions "${bad}"
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *bad.cc* ]]
+}
+
+@test "the lint reads the native runtime's config and the C++ flags" {
+  write_good
+  tidy() { printf '%s\n' "$@" >"${BATS_TEST_TMPDIR}/args"; }
+  dev_obj() {
+    case "$1" in
+      clang-tidy-18)
+        shift
+        tidy "$@"
+        ;;
+      *) "$@" ;;
+    esac
+  }
+
+  run cxx_lint "${good}"
+
+  [[ "${status}" -eq 0 ]]
+  grep -qx -e '--config=build/obj/settings/native-cxx.cfg' "${BATS_TEST_TMPDIR}/args"
+  grep -qx -e '-fno-exceptions' "${BATS_TEST_TMPDIR}/args"
+  grep -qx -e '-Wdocumentation' "${BATS_TEST_TMPDIR}/args"
+}
+
+# A repository with the four C++ folders and a C header beside each kind.
+make_tree() {
+  git init -q "${BATS_TEST_TMPDIR}/git"
+  cd "${BATS_TEST_TMPDIR}/git" || return
+  mkdir -p src/org.solibre.udev/core tests/org.solibre.gui-check src/org.solibre.init tests/support
+  touch src/org.solibre.udev/core/a.cc src/org.solibre.udev/core/a.h \
+    tests/org.solibre.gui-check/t.cc src/org.solibre.init/i.c \
+    src/org.solibre.init/i.h tests/support/check.h
+}
+
+@test "the C file lists leave out the C++ folders" {
+  make_tree
+
+  run c_format_sources
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *src/org.solibre.init/i.c* ]]
+  [[ "${output}" == *src/org.solibre.init/i.h* ]]
+  [[ "${output}" == *tests/support/check.h* ]]
+  [[ "${output}" != *org.solibre.udev* ]]
+  [[ "${output}" != *org.solibre.gui-check* ]]
+}
+
+@test "the C++ file list holds the sources and headers of the C++ folders only" {
+  make_tree
+
+  run cxx_sources
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *src/org.solibre.udev/core/a.cc* ]]
+  [[ "${output}" == *src/org.solibre.udev/core/a.h* ]]
+  [[ "${output}" == *tests/org.solibre.gui-check/t.cc* ]]
+  [[ "${output}" != *org.solibre.init* ]]
+  [[ "${output}" != *tests/support* ]]
+}
+
+@test "the gate's offline objects container mounts each vendor volume read-only" {
+  cd "${repo}"
+  eval "${real_dev_obj}"
+  docker() { printf '%s\n' "$@"; }
+
+  run dev_obj true
+
+  [[ "${status}" -eq 0 ]]
+  for get in vendor/*/*/get.sh; do
+    pkg="${get%/get.sh}"
+    grep -qx "myfoss-os-${pkg//\//-}:/os/${pkg}/src:ro" <<<"${output}"
+  done
+  grep -qx 'myfoss-os-build-obj:/os/build/obj' <<<"${output}"
+}

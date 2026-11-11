@@ -1,11 +1,21 @@
 {
-  "format": ["makefile", "c", "bash", "docker", "yaml", "python", "toml"],
+  "format": [
+    "makefile",
+    "c",
+    "cpp",
+    "bash",
+    "docker",
+    "yaml",
+    "python",
+    "toml"
+  ],
   "minTokens": 50,
   "exitCode": 1,
   "reporters": ["console"],
   "gitignore": true,
   "ignore": ["**/build/**", "**/dist/**", "**/node_modules/**"],
   "formatsExts": {
-    "c": ["h"]
+    "c": ["h"],
+    "cpp": ["cc", "h"]
   }
 }

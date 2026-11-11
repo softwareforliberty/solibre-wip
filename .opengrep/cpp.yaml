@@ -1,0 +1,35 @@
+---
+rules:
+  - id: cpp-no-gets
+    message: Don't call gets(); it can't be told the buffer size.
+    severity: ERROR
+    languages:
+      - cpp
+    pattern: gets(...)
+  - id: cpp-no-unbounded-string-functions
+    message: >-
+      Don't use sprintf(), strcpy() or strcat(); build strings with
+      std::string, or snprintf() with its result checked.
+    severity: WARNING
+    languages:
+      - cpp
+    pattern-either:
+      - pattern: sprintf(...)
+      - pattern: strcpy(...)
+      - pattern: strcat(...)
+  - id: cpp-no-system
+    message: >-
+      Don't run a shell command; it re-parses its text. Call the program
+      directly with execve().
+    severity: ERROR
+    languages:
+      - cpp
+    pattern: system(...)
+  - id: cpp-no-using-namespace
+    message: >-
+      Don't write `using namespace`; it pulls in names that were not asked
+      for. Use a using-declaration for the names you use.
+    severity: ERROR
+    languages:
+      - cpp
+    pattern: using namespace $NS;
