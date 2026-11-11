@@ -1,6 +1,6 @@
 # Runs inside the build image, so the audit runs it in both architectures.
 # mkfs.erofs and mkfs.vfat have no version option, so their usage text stands in.
-# Covers: filesystem-hierarchy R10; test-scaffolding R22
+# Covers: filesystem-hierarchy R10; test-scaffolding R22; gui-toolchain R16
 
 readonly BOOT_X64=/opt/systemd-boot-x64
 readonly PYTHON=/opt/solibre-python/bin/python
@@ -107,4 +107,46 @@ readonly PYTHON=/opt/solibre-python/bin/python
 @test "infocmp reads the linux and vt100 entries" {
   run infocmp -C linux vt100
   [[ "${status}" -eq 0 ]]
+}
+
+@test "clang-tidy-18 runs" {
+  run clang-tidy-18 --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"LLVM version 18.1.3"* ]]
+}
+
+@test "llvm-config-18 runs" {
+  run llvm-config-18 --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "18.1.3" ]]
+}
+
+@test "cmake runs" {
+  run cmake --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "cmake version 3.28.3"* ]]
+}
+
+@test "ninja runs" {
+  run ninja --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "1.11.1" ]]
+}
+
+@test "pkgconf runs" {
+  run pkgconf --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "1.8.1" ]]
+}
+
+@test "unzip runs" {
+  run unzip -v
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "UnZip 6.00"* ]]
+}
+
+@test "meson 1.12.1 is installed in the Python venv" {
+  run /opt/solibre-python/bin/meson --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "1.12.1" ]]
 }

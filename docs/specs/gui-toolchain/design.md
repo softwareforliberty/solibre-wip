@@ -111,8 +111,8 @@ Alternatives considered, each an unattended decision:
     its URL's file name. Noto Color Emoji's `get.sh` uses it.
   - Sixteen new `get.sh` files, one per row of
     [Vendored sources](spec.md#vendored-sources), with signing keys for
-    LLVM, FreeType, libevdev, xkeyboard-config, and mtdev if the spike finds
-    one.
+    LLVM, FreeType, libevdev and xkeyboard-config. mtdev's release has no
+    signature, so its `get.sh` passes only the SHA-256.
 
 ### Toolchain: the Makefile's toolchain section and `build/obj/toolchain/`
 
@@ -419,14 +419,15 @@ Alternatives considered, each an unattended decision:
 
 - **Job:** R16.
 - **Interface:** pinned `clang-tidy-18`, `llvm-18` (for `llvm-cov-18`),
-  `cmake`, `meson`, `ninja-build`, `pkgconf` and `unzip` join the main
-  package `RUN`, each with a `tools.bats` case. If the spike finds Ubuntu's
-  `meson` 1.3.2 too old for a pin, `meson` comes from
-  `docker/requirements.txt` with hashes instead.
+  `cmake`, `ninja-build`, `pkgconf` and `unzip` join the main package
+  `RUN`. `meson` comes from `docker/requirements.txt` with hashes, as
+  xkbcommon 1.13 needs Meson 1.4 and Ubuntu's is 1.3.2. Each has a
+  `tools.bats` case.
 
 ### Kernel configuration: `config/kernel.config`
 
-- **Job:** R38: `CONFIG_INPUT_EVDEV=y` and `CONFIG_INPUT_UINPUT=y`.
+- **Job:** R38: `CONFIG_INPUT_EVDEV=y`, `CONFIG_INPUT_UINPUT=y` and its
+  prerequisite `CONFIG_INPUT_MISC=y`.
 
 ### Smoke test: `scripts/smoke-test.sh`
 
@@ -819,3 +820,5 @@ Each is checked in `scripts/check` unless it says otherwise.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-11 | Build | Meson comes from `docker/requirements.txt` (xkbcommon 1.13 needs 1.4). The edition stages fonts and library bundles by `STAGE_GUI`. | spike |
+| 2026-11-11 | Fetching, Build, Build environment, Kernel configuration | The body states the spike's settled facts: mtdev is unsigned; `STAGE_GUI`, called by `STAGE_EDITION`, stages the GUI bundles; Meson comes from `docker/requirements.txt`; R38's three options. | architecture-reviewer 2 (design-3) |

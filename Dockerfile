@@ -108,6 +108,8 @@ apt-get install -y --no-install-recommends \
     build-essential=12.10ubuntu1 \
     ca-certificates=20260816ubuntu0.24.04.2 \
     clang-format-18=1:18.1.3-1ubuntu1 \
+    clang-tidy-18=1:18.1.3-1ubuntu1 \
+    cmake=3.28.3-1build7 \
     cppcheck=2.13.0-2ubuntu3 \
     cpio=2.15+dfsg-1ubuntu2.1 \
     curl=8.5.0-2ubuntu10.16 \
@@ -122,9 +124,13 @@ apt-get install -y --no-install-recommends \
     kmod=31+20240202-2ubuntu7.2 \
     libelf-dev=0.190-1.1ubuntu0.1 \
     libssl-dev=3.0.13-0ubuntu3.16 \
+    llvm-18=1:18.1.3-1ubuntu1 \
+    ninja-build=1.11.1-2 \
+    pkgconf=1.8.1-2build1 \
     python3=3.12.3-0ubuntu2.1 \
     python3-venv=3.12.3-0ubuntu2.1 \
     rsync=3.2.7-1ubuntu1.5 \
+    unzip=6.0-28ubuntu4.1 \
     xz-utils=5.6.1+really5.4.5-1ubuntu0.4 \
     yamllint=1.33.0-1
 rm -rf /var/lib/apt/lists/*
