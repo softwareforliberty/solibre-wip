@@ -1,0 +1,821 @@
+# Design: gui-toolchain
+
+## Kind of software
+
+Three kinds, extending `docs/specs/console-shell/design.md` and
+`docs/specs/process-identities/design.md`, whose conventions this design
+keeps (stamp rules, `INSTALL_TO`, settings files, `build.mk` fragments,
+`check-lines.sh` rules, test kinds, the audit's Mull and non-root runs):
+
+- **OS components** (the OS components guide, and the Libraries guide for
+  its C interface): our libudev is a system library with a pure core, thin
+  `sys/` edges, a device layer that composes them, and a C interface over
+  opaque handles. `gui-check` is a small command with a pure core and edges
+  over libinput, xkbcommon, FreeType, HarfBuzz, uinput and `fork`.
+- **Build tooling** (the rules for all software, scaled to scripts): the
+  toolchain, the C++ runtime, the vendored libraries, the fonts, the fetch
+  helper's new archive kinds, and the edition image's new entries.
+- **Gates:** the C++ guide's tools added to `scripts/check` and
+  `scripts/audit`.
+
+## Approach
+
+The toolchain is the build image's Clang 18 driven by generated Clang
+**config files**, so every build system takes one compiler command. A
+`toolchain` component assembles a sysroot under `build/obj` from musl's
+prefix, the kernel's UAPI headers and the cross GCC's `libgcc`. libc++ and
+libc++abi are built from the vendored `llvm-project` with CMake, twice: for
+the target into `libc++.so.1`, and natively for the test programs (R46).
+Each Meson library is built from one Make template with a generated cross
+file, seeing through `pkg-config` only the libraries its Links row names.
+Every library component publishes a **digest** of what its dependents build
+against, installed only when it changes, and dependents depend on the
+digest, so a rebuild with the same bytes rebuilds nothing after it (R14,
+R15). Our libudev and `gui-check` compile object by object with our flags,
+as the sandbox helper does. Fonts, licences, quirks and keymap data are
+copied into `build/obj/bundles/`, and the edition image stages it all.
+
+Alternatives considered, each an unattended decision:
+
+- **Clang config files** (`--config=`), generated into
+  `build/obj/toolchain/`. Not chosen: wrapper scripts, a second program per
+  compiler; the flags repeated in each build system's own variables.
+- **A copied sysroot** with musl's files, the kernel headers and
+  `libgcc.a`, `libgcc_eh.a`, `crtbeginS.o` and `crtendS.o` from the cross
+  GCC. Its paths are the same on both architectures, so the amd64 audit
+  image uses the arm64 build's toolchain. Not chosen: pointing at the GCC
+  folder, whose path differs by architecture; compiler-rt's builtins and
+  crt files from the vendored source, a further build with its own
+  bootstrapping (the fallback if `libgcc` fails the spike).
+- **binutils' x86-64 `ld`** through `--ld-path`, already in the image. Not
+  chosen: `lld-18`, one more tool.
+- **Meson** for every library that has it (all but mtdev). One cross file
+  and one template. Not chosen: the autotools builds some still ship.
+- **`PKG_CONFIG_LIBDIR` set to the Links row's prefixes**, so no host `.pc`
+  file is ever found and a library can't link a bundle its row doesn't
+  name. Not chosen: `PKG_CONFIG_PATH`, which adds to the host's.
+- **Digest files** for "the outputs of the libraries it links" (R14). Not
+  chosen: depending on the stamps, as Bash does on musl, which rebuilds
+  libinput after a comment edit in our libudev.
+- **libudev layers `core/`, `sys/`, `device/`, `api/`.** `device/` composes
+  the core with the edges, so `api/` only converts C values and `errno`.
+  Not chosen: the composition in `api/`, which mixes logic into the C
+  boundary.
+- **Path resolution in the core over a link-reading port, and `openat`
+  beneath one root descriptor** (R18, R26). Not chosen: `openat2` with
+  `RESOLVE_BENEATH`, which musl has no wrapper for and Docker's seccomp
+  profile may refuse in the gate.
+- **Enumeration walks `devices/`**, keeping each folder with a `uevent`
+  file: the spec's definition of a device. Not chosen: the
+  `class/<subsystem>` and `bus/<subsystem>` lists, a second path to test.
+- **The monitor's datagrams through a port**, so a test can hand it a
+  kernel-sent message, which no socket in a test can produce. Not chosen:
+  real sockets only, which leaves R24's accepted path untested natively.
+- **A linker version script** exports exactly R17's functions, with
+  `-fvisibility=hidden`. Not chosen: visibility attributes alone, which
+  leave libc++'s template instances exported.
+- **One copy rule per font bundle**, its files listed in its `build.mk`.
+  Upstream names such as `NotoSansArabic[wdth,wght].ttf` would be globs or
+  argument separators as Make targets. Not chosen: a rule per file.
+- **The keymap tree synced with `rsync --checksum`**, whose files are
+  known only after the build. Not chosen: a rule per file.
+- **The Clang Static Analyzer through clang-tidy's `clang-analyzer-*`
+  checks.** Not chosen: `scan-build` with Bear, two more tools.
+- **The gate's C++ checks run natively** over every file that needs only
+  the standard library, kernel headers and the generated headers. The audit
+  checks `gui-check`'s library edges after its build, with the include
+  folders the build made. Not chosen: a target build in the gate.
+- **A `.clang-format` in each C++ folder**, the C++ guide's file, so
+  editors and the gate apply it and the C sources keep the root file (Q2).
+  clang-format 18 has no separate C language. The file lives once, in
+  `src/org.solibre.udev/`, and the other three are relative symlinks to
+  it, so the style can't drift. Not chosen: `--style=file:` in the gate,
+  which editors don't follow; byte-identical copies with a gate check.
+
+## Components
+
+### Fetching: `scripts/fetch-release.sh`, `vendor/*/*/get.sh`
+
+- **Job:** R7, R8.
+- **Depends on:** `curl`, `gpg`, `gpgv`, `sha256sum`, `tar`, `unzip`,
+  `vendortree`.
+- **Interface:**
+  - `fetch-release.sh <package dir> <name> <version> <url> <sha256>
+    [<signature url> <fingerprint>]` takes a `.tar.gz`, `.tar.xz`,
+    `.tar.bz2` or `.zip` archive, chosen by the URL's suffix. It extracts
+    into the temporary folder, then moves the single top folder's contents
+    into `src/` when the archive held only that folder, and everything
+    otherwise.
+  - `fetch-release.sh --files <package dir> <name> <version> <url> <sha256>
+    [<url> <sha256>...]` verifies every file, then stores each as is under
+    its URL's file name. Noto Color Emoji's `get.sh` uses it.
+  - Sixteen new `get.sh` files, one per row of
+    [Vendored sources](spec.md#vendored-sources), with signing keys for
+    LLVM, FreeType, libevdev, xkeyboard-config, and mtdev if the spike finds
+    one.
+
+### Toolchain: the Makefile's toolchain section and `build/obj/toolchain/`
+
+- **Job:** R1, R2, R6, R40's link side.
+- **Depends on:** musl's prefix, the kernel headers, the cross GCC's runtime
+  files, `clang-18`, binutils' `x86_64-linux-gnu-ld`.
+- **Interface:**
+  - Makefile constants: `CXX_LANGUAGE := -std=c++23 -fno-exceptions
+    -fno-rtti` and `CXX_WARNINGS`, the Warnings row. Our target C++ is
+    compiled with `--config=target-cxx.cfg $(CXX_LANGUAGE) $(CXX_WARNINGS)
+    -O2`, and the native tests with the native config and the same two
+    variables (R46). `_print-cxx-flags` prints the native set for the gate.
+  - A stamp rule `toolchain`, on musl's and the kernel headers' stamps and
+    `build/obj/settings/toolchain`, builds `build/obj/toolchain/sysroot/`
+    in the layout Clang's Linux driver expects for `x86_64-linux-musl`. It
+    finds the GCC files through `$(CC) -print-file-name=`. It also depends
+    on `target-c.cfg`, `target-cxx.cfg` and `meson-cross.ini`, and installs
+    `build/obj/digests/toolchain`, the SHA-256 of every sysroot file and of
+    those three files, so a flag edit rebuilds everything compiled with
+    them (R14). `native-cxx.cfg` is a prerequisite of every native C++
+    test object instead.
+  - Settings files, each FORCE and installed only when changed:
+    - `target-c.cfg`: `--target=x86_64-linux-musl`, `--sysroot` and
+      `-rtlib=libgcc`.
+    - `target-cxx.cfg`: those, plus `-nostdinc++`, `-isystem` of the
+      runtime's headers and `-L` of its prefix.
+    - `native-cxx.cfg`: the native runtime's headers, library and
+      `-rpath`.
+    - `meson-cross.ini`: the binaries, `[host_machine]` for x86-64 Linux,
+      and `needs_exe_wrapper = true`.
+  - `TARGET_LDFLAGS`, the link-only flags kept out of the config files so
+    no compile warns of an unused argument: `--ld-path`, the loader as
+    `--dynamic-linker`, `-static-libgcc`, `--enable-new-dtags` and
+    `--as-needed`. `runpath_flags`, given bundle ids, makes `-Wl,-rpath`
+    of their library bundle folders and `-Wl,-rpath-link` of their
+    `build/obj/bundles/` folders (R40).
+
+### C++ runtime: `src/org.llvm.libcxx/`, components `libcxx` and `libcxx-native`
+
+- **Job:** R4, R5, R46.
+- **Depends on:** the vendored `llvm-project`, the toolchain, `cmake`,
+  `ninja`.
+- **Interface:**
+  - `build.mk`: `LIBCXX_ABI_MAJOR := 1`; `LIBCXX_CMAKE_OPTIONS`, shared by
+    both builds: `libcxx;libcxxabi` from `runtimes/`, exceptions and RTTI
+    off in both libraries, `LIBCXX_HARDENING_MODE=fast`, libc++abi merged
+    into the shared `libc++.so.1` (`LIBCXX_ENABLE_STATIC_ABI_LIBRARY`), no
+    static library, unwinder, tests or benchmarks; `LIBCXX_TARGET_OPTIONS`
+    for the target build only: `LIBCXX_HAS_MUSL_LIBC`, Linux x86-64, the C
+    config for both compilers, and try-compiles that build a static library;
+    the licence `libcxx/LICENSE.TXT:LICENSE.TXT`.
+  - `libcxx`: a stamp rule on the pin, `build.mk`, its settings file and
+    the toolchain's digest. It configures `build/obj/libcxx/` and installs
+    into its prefix. Outputs: `libc++.so.1` and
+    `build/obj/digests/libcxx` (headers and library).
+  - `libcxx-native`: the same source and shared options with `clang-18`
+    for the image's own architecture, into `build/obj/libcxx-native/`, on
+    the pin, `build.mk` and its settings file only (R14). Only the native
+    C++ test programs depend on it, so `make build` never builds it (R46).
+
+### Vendored libraries: `src/<bundle>/build.mk` and the `meson_library` template
+
+- **Job:** R6, R10 to R12, R28's build, R34, R37.
+- **Depends on:** the toolchain, the runtime, the Links rows' digests,
+  `meson`, `ninja`, `pkg-config`.
+- **Interface:**
+  - Each fragment sets, for its component (`freetype`, `harfbuzz`,
+    `libevdev`, `mtdev`, `libinput`, `xkbcommon`): its ABI major, its
+    Meson options ([Library options](spec.md#library-options)), its Links
+    as bundle ids, its library's file in the install tree, and its licences
+    as `<path in src>:<name in bundle>` words. It holds no rule.
+  - `$(eval $(call meson_library,<component>))` makes the settings file and
+    a stamp rule on the pin, the fragment, the settings file and the
+    toolchain's, runtime's and Links' digests. The recipe removes
+    `build/obj/<component>/`, runs `meson setup` with the cross file,
+    `--buildtype=release`, the prefix `build/obj/<component>/prefix`, the
+    options, and link arguments from `TARGET_LDFLAGS` and `runpath_flags`.
+    `PKG_CONFIG_LIBDIR` is set to the Links' prefixes. It then compiles,
+    runs `meson install --strip`, copies the library under its soname into
+    the bundle folder, and installs the digest. Licences have copy rules of
+    their own.
+  - **libinput:** the data and settings directory options give the quirks
+    and override paths of [Library options](spec.md#library-options),
+    built from the path helpers in [Build](#build-the-makefile). Its
+    install is limited so that nothing lands outside `build/obj` (spike:
+    `--tags` or `--destdir`). Each `quirks/*.quirks` file of its source has
+    a copy rule into `libinput/` (R37). It depends on our libudev's digest
+    and finds `libudev.pc` in our libudev's prefix.
+  - **mtdev:** its own stamp rule, as Bash's: `configure --host` with the
+    target config, out of tree, installed into its prefix.
+  - **xkeyboard-config:** `src/org.xkbcommon/xkeyboard-config.mk` holds its
+    options, so they rebuild the keymap data and not `libxkbcommon.so.0`
+    (R14). Its stamp rule runs `meson setup` with no cross file (it has no
+    compiled parts), installs into its prefix, then syncs the folder
+    `xkb-base` names into `build/obj/bundles/org.xkbcommon/xkb/` with
+    `rsync -rL --checksum --delete`. It adds `COPYING` and installs
+    `build/obj/digests/xkb-data`, the tree's listing with each file's hash
+    (R37).
+
+### Our libudev: `src/org.solibre.udev/`
+
+- **Job:** R17 to R27.
+- **Depends on:** the C++ standard library; `sys/` on the C library and
+  the kernel's UAPI headers; `api/` on `<solibre/paths.h>`.
+- **Layout:** `libudev.h` (the only public header), `libudev.map` (the
+  version script, the one list of exports), `manifest.kdl`, and `core/`,
+  `sys/`, `device/`, `api/`. Each layer includes only the layers below it:
+  core, then sys, then device, then api. Everything is in namespace
+  `solibre::udev`.
+- **Interface:**
+  - `libudev.h`: R17's functions with libudev's C signatures, the opaque
+    struct declarations and the `udev_list_entry_foreach` macro, inside
+    `extern "C"` under `__cplusplus`. A `NOLINT` block names the C
+    interface as the reason for its names.
+  - `core/` (no system calls; standard headers and `<fnmatch.h>` only):
+    - `ports.h`: `class LinkReader`, whose
+      `ReadLink(std::string_view relative)` returns
+      `std::expected<std::optional<std::string>, int>`; `struct Datagram
+      { std::string_view bytes; std::uint32_t sender; bool truncated; }`;
+      and `class UeventSource`, whose `Receive()` returns
+      `std::expected<std::optional<Datagram>, int>`, with `Fd()`.
+    - `syspath.h`: `ResolveSyspath(std::string_view path, std::string_view
+      root, LinkReader &)`. It maps the `/sys/` alias, resolves `..` and up
+      to 40 links, and gives the path relative to the root, or `EINVAL`
+      (R18). The alias is the one absolute literal, suppressed for the
+      opengrep rule with R18 as the reason.
+    - `uevent.h`: `ParseUeventFile(std::string_view)` gives `Properties`,
+      an ordered `std::vector` of name and value pairs.
+      `AcceptUevent(const Datagram &)` gives `std::optional<Uevent>`
+      (action, devpath, subsystem, properties), empty for each of R24's
+      drops.
+    - `input_id.h`: `ParseBitmask(std::string_view)`, and
+      `InputIdProperties(const Capabilities &)`, which gives R21's
+      properties. It is written from systemd 258's documented rules and
+      observed results, not copied from its source, as the bundle carries
+      no systemd licence.
+    - `match.h`: `DeviceFilter` and `MonitorFilter` with `Matches` (R22,
+      R23); `properties.h`: `DeviceProperties(...)`, R19's devnode and
+      R20's set.
+  - `sys/`, the only code that makes system calls:
+    - `unique_fd.h`, header only.
+    - `sysfs.cc`: `Sysfs`, a `LinkReader`. `Sysfs::Open(std::string_view
+      root)` holds the root opened `O_PATH | O_DIRECTORY` and the root's
+      path, which `Root()` gives for building syspaths. `ReadAttribute`,
+      `ReadLink` and `ListDirectory` take relative paths only and use
+      `openat`, `readlinkat` and `fdopendir` on that descriptor with
+      `O_NOFOLLOW | O_CLOEXEC`. Each returns `std::expected<…, int>`.
+    - `netlink.cc`: `NetlinkSource`, a `UeventSource`, owns a
+      non-blocking, close-on-exec `NETLINK_KOBJECT_UEVENT` socket bound to
+      group 1. It reports the sender's port id and `MSG_TRUNC`.
+  - `device/`:
+    - `context.h`, header only: `class Context`, made by
+      `Context::Open(std::string_view sysfs, std::string devices)`, owns
+      the `Sysfs` and the devices root. It is the one holder of both
+      roots.
+    - `device.cc`: `class Device`, a value: syspath, sysname, subsystem,
+      devtype, devnum, devnode, action and properties.
+      `LoadDevice(const Context &, std::string_view path)` gives `ENODEV`
+      for a folder with no `uevent` file. With it come
+      `LoadDeviceByDevnum`, `LoadParent` (with an optional subsystem and
+      devtype) and `ReadSysattr`.
+    - `scan.cc`: `ScanDevices(const Context &, const DeviceFilter &)`,
+      the sorted syspaths of R22.
+    - `monitor.cc`: `class Monitor`, built over a
+      `std::unique_ptr<UeventSource>`, holds the filters.
+      `Receive(const Context &)` works out R21's properties when a message
+      is received (R23).
+  - `api/`, the only `extern "C"` definitions and the only code that sets
+    `errno`:
+    - `handles.h`, header only, defines `struct udev`, `udev_device`,
+      `udev_enumerate`, `udev_list_entry` and `udev_monitor`. Each holds
+      its C++ value, a reference count and the references it keeps (a
+      device its context and its parent, an enumerator its entries)
+      (R27). It declares the internal `MakeContext(std::string_view sysfs,
+      std::string_view devices)`, which lets the tests give fake roots;
+      `udev_new` gives it `SOLIBRE_PATH_VIRTUAL_KERNEL` and
+      `SOLIBRE_PATH_VIRTUAL_DEVICES`.
+    - `context.cc` (with `MakeContext`), `device.cc`, `enumerate.cc`,
+      `list.cc` and `monitor.cc` turn each `std::expected` into `NULL` or
+      a negative value with `errno`.
+  - Every `.cc` file has a test of the same name in the same layer's test
+    kind ([Testing](#testing)); `.h` files without a `.cc` hold
+    declarations and inline accessors only.
+- **Build:** objects in `build/obj/udev/` with the target C++ flags,
+  `-fPIC`, `-fvisibility=hidden`, `-MMD -MP` and `<solibre/paths.h>`.
+  `-MMD` leaves out the sysroot's and libc++'s headers, so each object
+  also depends on the toolchain's and `libcxx`'s digests and on a flags
+  file, `build/obj/udev-flags`, installed only when changed. A stamp rule,
+  on the objects, `libudev.map` and `libcxx`'s digest, links `libudev.so.1` (soname `libudev.so.1`, the version
+  script, `runpath_flags` of the runtime) into its `.new`, then
+  `INSTALL_TO`. It writes `build/obj/udev/prefix/` (`include/libudev.h`,
+  `lib/libudev.so`, and `lib/pkgconfig/libudev.pc` with `Version: 258`)
+  and installs `build/obj/digests/udev`.
+
+### gui-check: `src/org.solibre.gui-check/`
+
+- **Job:** R29 to R32, and R28's proof in the booted system.
+- **Depends on:** `core/` on the standard library only; `sys/` on our
+  libudev, libinput, xkbcommon, FreeType, HarfBuzz, the kernel's uinput
+  interface, `<solibre/paths.h>` and `<solibre/identities.h>`.
+- **Interface:**
+  - `core/`:
+    - `arguments.h`: `ParseArguments(std::span<const char *const>)` gives
+      `std::expected<Command, UsageError>`, where `Command` is
+      `std::variant<ListDevices, Shape, RunCases>` (R32), and
+      `CheckUid(const Command &, unsigned uid)`, which gives R31's
+      `needs uid 0` error for `RunCases` under any uid but 0 (Q1).
+    - `lines.h`: `InputDevice`, `Glyph`, `DeviceLine`, `GlyphLine`,
+      `CaseLine`, and `SortByEventNumber`
+      ([gui-check output](spec.md#gui-check-output)).
+    - `checks.h`: each [Cases](spec.md#cases) row's pass condition over
+      plain values, such as `CheckKerning(std::span<const Glyph> av,
+      std::span<const Glyph> a)`. Each returns `CaseOutcome`, which is
+      `std::expected<void, std::string>` holding the failure reason.
+    - `report.h`: the line format a child sends its parent, a device
+      listing or a hotplug report, with `Format…` and `Parse…`.
+    - `runner.h`: `struct Case { std::string_view name;
+      std::function<CaseOutcome()> run; }`, and `RunCases(std::span<const
+      Case>, LineSink)`, which writes one line per case and returns R31's
+      status.
+  - `sys/`:
+    - `LibinputSession`: its `open_restricted` and `close_restricted`
+      (R29), its log handler, which writes R29's line and counts
+      error-priority messages, and `Next(Deadline)`, which gives
+      `DeviceAdded`, `DeviceRemoved` or `Key` as core values.
+    - `UinputKeyboard`, which makes the test keyboard and destroys it in
+      its destructor (R31).
+    - `Shaper`: `LoadFace(path)`, `Shape(face, text)` (R30) and
+      `RenderHasInk`.
+    - `Keymap`: compile with the defaults, then look up a keysym.
+    - `ChildProcess::Run(identity, function)`: `fork`, then `setgroups`,
+      `setgid` and `setuid` to `display`, with a pipe each way and every
+      wait bounded by a `Deadline` of the timeout. Beside it, `CurrentUid()`
+      gives the process's real uid.
+    - `UdevProbe`: input event devices through our libudev, and the hotplug
+      watcher.
+  - `commands.cc`: the `devices` (R29) and `shape` (R30) commands over the
+    `sys/` edges. `cases.cc`: the twelve cases in table order. The three
+    libinput cases share one `LibinputSession`, made before the first and
+    kept until the last. `main.cc` only parses, passes `CurrentUid()` to
+    `CheckUid` (R31), dispatches the `Command` to `commands.cc` or
+    `cases.cc`, and maps each outcome to stderr and the exit status.
+  - Font paths come from `paths.h` formats and `-D` macros for each font
+    bundle's id and file, which the Makefile takes from the font fragments.
+- **Build:** objects in `build/obj/gui-check/` with the target C++ flags.
+  A stamp rule links `gui-check` against the six bundle files in
+  `build/obj/bundles/`, with `runpath_flags` of their bundles, into its
+  `.new`, then `INSTALL_TO`. Its objects depend on the six bundles'
+  digests (`libcxx`'s among them), the toolchain's digest, and a flags file
+  (`build/obj/gui-check-flags`), installed only when changed, as our
+  libudev's do.
+
+### Fonts: `src/<font bundle>/build.mk` and `manifest.kdl`
+
+- **Job:** R33, R35.
+- **Interface:** each fragment sets `<BUNDLE>_FONT_FILES`, a list of
+  `<vendor package>:<path in its src/>:<name in bundle>` words, the
+  licences' new names included. The spike fills it from the release, so
+  the list is the bundle's exact contents. One stamp rule per font bundle,
+  on the fragment and each named package's `src/.get-version`, copies each
+  file into `build/obj/bundles/<bundle>/` with `INSTALL_TO`, quoting every
+  name in the shell. It installs `build/obj/digests/font-<bundle>`, the
+  bundle's digest, which the image depends on.
+
+### Build: the Makefile
+
+- **Job:** R9, R13 to R15, R36, R39.
+- **Interface and rules:**
+  - Constants: each new bundle id, with its ABI major from its fragment;
+    `font_bundle`, the `paths.mk` format turned into a bundle path, as
+    `command_bundle` is; and `machine_settings_bundle`, the same from
+    `SOLIBRE_PATH_LIBRARY_SETTINGS_MACHINE_BUNDLE_FMT`. The libinput and
+    xkbcommon fragments build their quirks, override, config root, X
+    locale root and extra paths from `library_bundle` and
+    `machine_settings_bundle`, so no fragment spells out a hierarchy path.
+  - `DOCKER`, which runs the compile step, gains `--network none` (R9).
+  - Every new stamp rule names its work folder `build/obj/<component>/`:
+    `toolchain`, `libcxx`, `libcxx-native`, `freetype`, `harfbuzz`,
+    `libevdev`, `mtdev`, `udev`, `libinput`, `xkbcommon`,
+    `xkeyboard-config`, `gui-check`, plus `fonts/`.
+  - `stage_bundle` installs with `install -D`, so a list word may name a
+    subfolder (`libinput/<name>.quirks`). `STAGE_EDITION` adds:
+    - each library bundle at `libraries/<bundle>/<abi>/`;
+    - `gui-check`'s command bundle;
+    - `fonts/` and each font bundle;
+    - the `xkb` tree, synced with `rsync --chmod=D0755,F0644`.
+  - `EDITION_INPUTS` adds every new bundle input, the `font-<bundle>`
+    digests and the `xkb-data` digest.
+  - The test-program mapping gains C++ kinds: `udev-core`, `udev-sys`,
+    `udev-device`, `udev-api` and `gui-check-core`.
+    `<bundle>-<layer>/test_<name>` is `tests/<bundle>/<layer>/test_<name>.cc`,
+    and its subject `src/<bundle>/<layer>/<name>.cc`. A test links its
+    layer and every layer below it. It is compiled with `TEST_CXX`
+    (`clang++-18`), `TEST_CXXFLAGS` (`native-cxx.cfg`, `CXX_LANGUAGE`,
+    `CXX_WARNINGS`, `-g --coverage`, ASan and UBSan), and the C harness
+    `tests/support/check.h`. Its objects depend on `libcxx-native`'s stamp.
+    `_c-tests` runs gcovr twice, over the C kinds' folders and over the C++
+    kinds' with `--gcov-executable 'llvm-cov-18 gcov'`.
+  - `_udev-imports` runs `scripts/check-udev-imports.sh`, which checks
+    `nm -D -u libudev.so.1` against its allowlist
+    ([Boundary rules](#boundary-rules)).
+
+### Build environment: `Dockerfile`
+
+- **Job:** R16.
+- **Interface:** pinned `clang-tidy-18`, `llvm-18` (for `llvm-cov-18`),
+  `cmake`, `meson`, `ninja-build`, `pkgconf` and `unzip` join the main
+  package `RUN`, each with a `tools.bats` case. If the spike finds Ubuntu's
+  `meson` 1.3.2 too old for a pin, `meson` comes from
+  `docker/requirements.txt` with hashes instead.
+
+### Kernel configuration: `config/kernel.config`
+
+- **Job:** R38: `CONFIG_INPUT_EVDEV=y` and `CONFIG_INPUT_UINPUT=y`.
+
+### Smoke test: `scripts/smoke-test.sh`
+
+- **Job:** R41, Q4.
+- **Interface:** a `gui|step_gui` entry before `powers off`, with
+  `GUI_TIMEOUT=60`. It sends the row's command and keeps the output lines
+  that begin `event`, `gui-check: `, `status `, `files `, `A [`,
+  `empty [`, `bad [` or `usage: `. It passes only when the device line and
+  the pointer line come first, then lines matching `GUI_LINES` exactly and
+  in order (the row's patterns from the twelve `ok` lines to `status 2`),
+  then `files 0`.
+
+### Gates and tests: `scripts/check`, `scripts/audit`, `scripts/check-lines.sh`, configs, `tests/`
+
+- **Job:** [Testing](#testing) and the [boundary rules](#boundary-rules)
+  (Q1, Q2, Q3, Q5).
+- **Interface:**
+  - New config files: the C++ guide's `.clang-tidy` at the root, with
+    `clang-analyzer-*` added and `HeaderFilterRegex` naming the two C++
+    bundles; its `.clang-format` in `src/org.solibre.udev/`, with relative
+    symlinks to it in the other three C++ folders (`tests/org.solibre.udev/`
+    and the `src/` and `tests/` of `org.solibre.gui-check`); and
+    `.opengrep/cpp.yaml`. `.opengrep/solibre.yaml` also covers `cpp`.
+    `.jscpd.json` adds the `cpp` format, and `gcovr.cfg` adds our libudev
+    and `gui-check`'s `core/`.
+  - `check-lines.sh` changes:
+    - `build-steps` gains the new work folders;
+    - `fetch` gains `unzip`;
+    - new rules: `cxx-core-include` (an angle include that isn't a bare
+      standard name or `<fnmatch.h>`, or a quoted one with a folder),
+      `cxx-system-include` (an angle include with a `/` or `.h`, other
+      than `<solibre/…>`), `device-include`, `api-include` (quoted
+      includes naming those folders) and `udev-path-io` (calls of `open`,
+      `fopen`, `opendir`, `readlink`, `stat`, `lstat`, `access` or
+      `realpath`, and includes of `<filesystem>` or `<fstream>`).
+  - `scripts/check`:
+    - its `Guides:` lines name `languages/C++`, and its `# No guide`
+      lines add `*.quirks` and `libudev.map`;
+    - C file lists leave out the C++ folders;
+    - new checks: `c++ format`, `c++ lint` (clang-tidy with
+      `_print-cxx-flags`), `c++ static analysis` (Cppcheck), Flawfinder
+      over the C++ files too, and the new `check-lines.sh` rules;
+    - `dev_obj` mounts the vendor volumes read-only for the native
+      runtime, so the gate needs one `make vendor` first.
+  - `scripts/audit`:
+    - its `Guides:` and `# No guide` lines change as the gate's do;
+    - `c++ edges` runs clang-tidy and Cppcheck over `gui-check`'s `sys/`,
+      `commands.cc`, `cases.cc` and `main.cc` with the target flags and the include
+      folders `make build` made;
+    - `udev imports` runs `_udev-imports`;
+    - `udev tests as display` runs each `udev-*` test program as `display`
+      with `--cap-drop ALL` and `GCOV_PREFIX` in a temporary folder (Q3);
+    - `c mutation tests` passes `TEST_CXX` with Mull's plugin
+      (`MULL_CXX`), and its containers mount the vendor volumes;
+    - `amd64 tools` adds `toolchain.bats`.
+
+### Documents
+
+- **Job:** R43 to R45, edited by the builder in the commit of the part each
+  describes:
+  - the README's layout lines;
+  - gui.md's "For the specs to settle" bullet, and the `gui-toolchain`
+    row's spike column, which becomes "libc++ on musl";
+  - console-shell's Edition layout and Smoke test, with a change log row
+    naming gui-toolchain R45.
+
+## Boundary types
+
+- **Makefile to the builds:** Clang config files, the Meson cross file,
+  `-D` options, CMake cache variables and `PKG_CONFIG_LIBDIR`. **To our
+  C++:** bundle ids and font files as `-D` macros, and hierarchy paths and
+  identities from the generated headers.
+- **Kernel to our libudev:** sysfs file bytes and link targets, turned
+  into `Properties`, `Capabilities` and relative paths in the core;
+  netlink bytes, turned into a `Datagram` in `NetlinkSource` and into an
+  `Uevent` in the core.
+- **Inside our libudev:** relative paths and `std::expected<T, int>`
+  errnos between layers; `Device` values from `device/` to `api/`.
+- **C callers to our libudev:** opaque handles and C strings, whose storage
+  belongs to the handle that returned them. `api/` converts every value at
+  this boundary.
+- **Libraries to `gui-check`:** libinput events, HarfBuzz positions, FreeType
+  bitmaps and xkbcommon keysyms, each turned into a core value in its
+  `sys/` edge. **Child to parent:** `report.h` lines over a pipe.
+  **`gui-check` to the smoke test:** its stdout lines and exit status.
+
+## Flows
+
+- **`make vendor`:** sixteen more `get.sh` runs, archives by suffix,
+  Noto Color Emoji with `--files` (R7, R8).
+- **`make build`**, offline (R9):
+  1. paths, identities, the kernel, the kernel headers and musl;
+  2. `toolchain`, then `libcxx` (R5);
+  3. side by side: `freetype`, `libevdev`, `mtdev`, `xkbcommon`,
+     `xkeyboard-config` and `udev`; then `harfbuzz` after `freetype`;
+     then `libinput` after `udev`, `libevdev` and `mtdev` (R11, R12);
+  4. `gui-check`; the font, licence, quirks and manifest copies;
+  5. the edition image when a bundle file or digest changed (R15, R36),
+     then the disk.
+
+  A no-change build runs only the settings files' comparisons (R13).
+- **The gate's tests:** `libcxx-native` the first time and after its inputs
+  change (R46), then the C and C++ test programs and both gcovr runs (Q1).
+- **`gui-check`** (booted, uid 0): parse (R32), then one of:
+  - `devices` (R29): a session, then the sorted device lines;
+  - `shape` (R30): load the face, shape, print the glyph lines;
+  - the cases (R31): the runner over the table, each child as `display`,
+    each keyboard destroyed with its case's scope.
+- **libinput on our libudev** (R28): `udev_new`, then libinput's enumerate
+  scan → `device/ScanDevices` → `LoadDevice` (R18 to R22). After that,
+  each monitor fd wakeup → `Monitor::Receive` → `AcceptUevent` and the
+  filters → `LoadDevice` with R21's properties (R23, R24).
+  `open_restricted` opens the devnode (R26).
+
+## State and concurrency
+
+- **Our libudev:** each object is used from one thread at a time, as
+  systemd's libudev documents. Reference counts are plain integers in the
+  handles, and only `api/` changes them (R27). A device owns its parent and
+  its strings; a list entry belongs to its enumerator. The monitor owns its
+  socket, and `Sysfs` owns its root descriptor. Both close in their
+  destructors.
+- **gui-check:** single-threaded. The `c++ runtime` case's thread is joined
+  before any later case forks. Each child holds only what it inherited, and
+  the parent waits for it within the timeout. `UinputKeyboard` and
+  `LibinputSession` release their descriptors in their destructors.
+- **Build:** each work folder, stamp and digest belongs to its rule alone,
+  so `-j` runs the independent components side by side. Each Ninja run
+  takes its default parallelism, so concurrent library builds oversubscribe
+  the cores briefly. The spike measures the cost. Vendor sources are
+  read-only in every run but `_vendor`.
+
+## Errors
+
+- **Our libudev:** inner layers return `std::expected<T, int>` holding an
+  errno. `api/` turns them into libudev's `NULL` or negative return with
+  `errno` set, and prints nothing (R17). Allocation failure ends the process,
+  as libc++ does without exceptions; no function reports `ENOMEM` for it.
+- **gui-check:** edges return `std::expected` with a reason. The runner
+  prints R31's case lines, and `main` prints R29, R30 and R32's stderr
+  lines and returns their statuses.
+- **Build and fetch:** the failing tool's message. Partial outputs are
+  removed and the stamp is touched only after success; `fetch-release.sh`
+  errors are as now.
+
+## Dependencies
+
+- **LLVM libc++ and libc++abi 18.1** (Apache-2.0 with LLVM exception): the
+  runtime (R5), vendored.
+- **FreeType, HarfBuzz, libevdev, mtdev, libinput, libxkbcommon,
+  xkeyboard-config:** gui.md's input and text libraries, and the keymap
+  data, vendored and pristine.
+- **Inter, Noto Sans with four scripts, Noto Color Emoji, JetBrains Mono**
+  (OFL): the font bundles.
+- **GCC's `libgcc`** (GPL with the runtime library exception), from the
+  image's cross GCC: compiler support routines, linked statically.
+- **Build tools:** CMake and Ninja for libc++, Meson for the libraries,
+  pkgconf, unzip; clang-tidy and llvm-cov for the C++ gates.
+- **Guides:** none beyond the brief's. The `.clang-format`, `.clang-tidy`,
+  font lists, `libudev.map` and fixtures have no guide (Q5).
+
+## Testing
+
+- **Gate:**
+  - **libudev core:**
+    - `test_uevent` (file and message parsing, each R24 drop);
+    - `test_input_id`, against
+      `tests/org.solibre.udev/fixtures/input-id/*.txt`: one per device R21
+      names, holding its capability files and its expected properties,
+      with their provenance;
+    - `test_syspath`: the alias, `..`, link chains and loops, escapes;
+    - `test_match`: R22's kinds, R23's devtype;
+    - `test_properties`: R19, R20.
+  - **libudev sys:**
+    - `test_sysfs`, against fake trees in `TESTDIR`: relative-only access
+      and `O_NOFOLLOW`;
+    - `test_netlink`: a second `NETLINK_KOBJECT_UEVENT` socket sending to
+      the first's port id shows a non-zero sender; truncation; `EAGAIN`.
+  - **libudev device:** `test_device`, `test_scan` and `test_monitor`,
+    over fake trees and a scripted `UeventSource`. They cover R18 to R25,
+    and R25's `EACCES` from a child dropped to `display` when the test
+    runs as root.
+  - **libudev api:** `test_context`, `test_device`, `test_enumerate`,
+    `test_list` and `test_monitor` (kind `udev-api`), through `libudev.h`
+    with `MakeContext` over fake trees: R27's counts and frees, list
+    entries' names, values and order, `errno` for R18 and R23, and a real
+    socket's `EAGAIN`.
+  - Each test above is named after its subject, the `.cc` file of that
+    name in its layer, so Mull finds a subject for every one.
+  - **gui-check core:** `test_arguments` (R32's usage error, R31's
+    `CheckUid` for uid 0 and others), `test_lines`, `test_checks`,
+    `test_report` and `test_runner` (lines, order, status).
+  - **Bats:**
+    - `fetch_release.bats`: zip and tar with one top folder and without,
+      `--files`, and a bad hash for a single file;
+    - `check_lines.bats`: each new rule;
+    - `smoke_test.bats`: `gui` passing, failing and skipping;
+    - `make_noop_build.bats`: stand-ins showing a comment edit in our
+      libudev relinks it and rebuilds neither `libinput` nor the image;
+    - `udev_header.bats`: `libudev.h` under C99 with `-Werror`, and its
+      symbols unmangled from C++;
+    - `manifests.bats`, which already covers every `manifest.kdl`.
+- **Audit**, after `build`:
+  - `edition_image.bats`:
+    - R33 to R37: the listing, modes, copies, the quirks, and the `xkb`
+      tree against xkeyboard-config's install with links followed;
+    - R40, with `readelf`: interpreter, `NEEDED`, `RUNPATH` exactly the
+      folders the `NEEDED` entries need, no `RPATH`;
+    - R3, with `nm -D`, on `libudev.so.1` and `gui-check`;
+    - R12, with `strings`;
+    - R10: `strings` of every new ELF file against
+      [Unix paths](spec.md#unix-paths), and no `build/obj` path;
+    - R17: the exports equal `libudev.map`'s names and `libinput.so.10`'s
+      `udev_` imports.
+  - `component_rebuilds.bats`: each pin with `-W`, and each fragment,
+    source and copied file probed, against R14's dependents. The new
+    settings files are given with `-o`. The native runtime is probed
+    through its goal (R13, R14).
+  - `toolchain.bats` (R42, R46), compiling small programs:
+    - R2: each forbidden construct fails to compile;
+    - R3: `nm` on the built files;
+    - R4: `SIGABRT` and `SIGILL` run through `libc.so`, in the amd64
+      image only;
+    - natively, without sanitizers: R2, R3, and R4 with the
+      architecture's trap signal, skipped where the native runtime's
+      architecture isn't the container's.
+  - `tools.bats`, the smoke test, `udev imports`, `c++ edges`,
+    `udev tests as display`, Mull's 80% over every C++ test program
+    against its subject, jscpd and lizard over the C++.
+- **Not natively tested:** `gui-check`'s `sys/`, `commands.cc`, `cases.cc`
+  and `main.cc`.
+  They need the target libraries, so the smoke test proves them, and
+  `gcovr.cfg` leaves them out, as it leaves out the init's edges that can't
+  run in the gate; `gui-check`'s core stays under the floor. This is the
+  user's decision (Q1). Not chosen: native builds of FreeType, HarfBuzz and
+  xkbcommon so those edges get native tests, three more builds that still
+  leave libinput and uinput untestable in a container. The kernel's own
+  uevents are proven only in the booted system (Q3).
+- **By hand:** `make run`, with `gui-check devices` and `gui-check shape`
+  in the serial shell.
+- **To prove in the spike:**
+  - **libc++ on musl:**
+    - `runtimes/` builds with Clang 18, exceptions and RTTI off in
+      libc++abi, the ABI library merged into `libc++.so.1`, and fast
+      hardening as the default;
+    - the driver finds musl's crt files, `libgcc.a` and
+      `crtbeginS.o`/`crtendS.o` in the sysroot;
+    - there is no `libgcc_s` `NEEDED` and no unwinder symbol (R3, R40);
+    - `--ld-path` to binutils' `ld` and `--dynamic-linker` work on both
+      architectures;
+    - Clang warns of no unused config-file argument under `-Werror`.
+  - **The native runtime:** it builds on glibc for arm64 and amd64; ASan
+    and UBSan programs link and run against it; Mull's plugin compiles
+    against it; gcovr reads Clang's notes through `llvm-cov-18 gcov`.
+  - **Our libudev under libinput, unmodified:**
+    - the real `nm` list and any missing declaration in `libudev.h`;
+    - libinput's Meson accepting our `libudev.pc`, and its `udev-dir`
+      option avoiding `udev.pc`;
+    - DMI quirks through the `/sys/` alias;
+    - the uinput keyboard's hotplug reaching a monitor as `display`
+      (group 1 as non-root);
+    - libinput refusing q35's `PC Speaker`.
+  - **R21's fixtures:** capabilities from QEMU's devices and libinput's
+    `test/litest-device-*.c`. Expected properties come from systemd 258's
+    `udevadm test-builtin input_id` where it can run, otherwise from its
+    rules.
+  - **Meson:**
+    - Ubuntu's version against each pin;
+    - libinput's absolute data and settings directories outside the
+      prefix, with an install that writes nothing outside `build/obj`;
+    - link-argument `RUNPATH` kept by `meson install`;
+    - whether libinput has a `tools` option (else the spec's row
+      changes);
+    - xkeyboard-config's install layout, its `xkb-base` and its
+      symlinks;
+    - whether HarfBuzz needs `libc++.so.1`;
+    - every component rebuilding byte-identical (R15).
+  - **Fetching:** the archives' layouts and the top-folder rule; each font
+    file's name; names with `[`, `]` and `,` through the copy rules and
+    staging; `.tar.bz2` and `.zip` handled in the image; the time to
+    extract and record `llvm-project` (about 150,000 files).
+  - **Paths and cases:**
+    - `strings` of every built ELF file, completing
+      [Unix paths](spec.md#unix-paths) (R10);
+    - the glyph counts and clusters of the three `harfbuzz` cases with the
+      pinned fonts;
+    - QEMU's device names and the pointer device's line;
+    - `/virtual/devices/uinput`.
+  - **Gates and timing:**
+    - `make -n` naming dependents through a digest file that follows its
+      stamp, for `component_rebuilds.bats`;
+    - `tests/support/check.h` clean under clang-tidy as C++;
+    - netlink sockets in the gate's container and the audit's
+      capability-dropped one;
+    - the first gate run's native runtime build, and Q4.
+
+## Traceability
+
+| Id | Components |
+| --- | --- |
+| R1 | Toolchain, Our libudev, gui-check, Gates and tests (`edition_image.bats`) |
+| R2 | Toolchain (`CXX_LANGUAGE`), Gates and tests (`toolchain.bats`) |
+| R3 | Toolchain, C++ runtime, Gates and tests (`toolchain.bats`, `edition_image.bats`) |
+| R4 | C++ runtime (fast hardening default), Gates and tests (`toolchain.bats`) |
+| R5 | C++ runtime (`libcxx`) |
+| R6 | Toolchain, Vendored libraries |
+| R7 | Fetching |
+| R8 | Fetching, Gates and tests (`fetch_release.bats`) |
+| R9 | Build (`--network none`, read-only volumes) |
+| R10 | Vendored libraries, C++ runtime, Gates and tests (`edition_image.bats`), spike |
+| R11 | Vendored libraries |
+| R12 | Vendored libraries (libinput, xkbcommon), Gates and tests (`edition_image.bats`) |
+| R13 | Build, Gates and tests (`build-steps`, `make_noop_build.bats`, `component_rebuilds.bats`, audit) |
+| R14 | Build (digests, settings files), Vendored libraries, C++ runtime, Fonts, Gates and tests (`component_rebuilds.bats`) |
+| R15 | Build (`INSTALL_TO`, digests), Gates and tests (`make_noop_build.bats`) |
+| R16 | Build environment, Gates and tests (`tools.bats`) |
+| R17 | Our libudev (`libudev.h`, `libudev.map`, `api/`), Gates and tests (`_udev-imports`, `udev_header.bats`, `edition_image.bats`) |
+| R18 | Our libudev (`core/syspath`, `device/`), Gates and tests |
+| R19 | Our libudev (`core/properties`) |
+| R20 | Our libudev (`core/properties`, `core/uevent`, `device/`) |
+| R21 | Our libudev (`core/input_id`), Gates and tests (fixtures) |
+| R22 | Our libudev (`core/match`, `device/ScanDevices`) |
+| R23 | Our libudev (`device/Monitor`, `sys/NetlinkSource`, `api/monitor`) |
+| R24 | Our libudev (`core/uevent`) |
+| R25 | Our libudev (`sys/Sysfs`, `device/`), Gates and tests (`udev tests as display`) |
+| R26 | Our libudev (`sys/Sysfs`), gui-check (`LibinputSession`), Boundary rules (`udev-path-io`) |
+| R27 | Our libudev (`api/handles`) |
+| R28 | Vendored libraries (libinput), Our libudev, gui-check (`cases.cc`), Smoke test |
+| R29 | gui-check (`LibinputSession`, `lines`, `commands.cc`) |
+| R30 | gui-check (`Shaper`, `lines`, `commands.cc`) |
+| R31 | gui-check (`runner`, `cases.cc`, `ChildProcess`, `CurrentUid`, `UinputKeyboard`) |
+| R32 | gui-check (`arguments`) |
+| R33 | Fonts, Gates and tests (`edition_image.bats`) |
+| R34 | Vendored libraries, C++ runtime (licence copies), Gates and tests (`edition_image.bats`) |
+| R35 | Vendored libraries, Fonts, Our libudev, gui-check (`manifest.kdl`), Gates and tests (`manifests.bats`) |
+| R36 | Build (`STAGE_EDITION`), Gates and tests (`edition_image.bats`) |
+| R37 | Vendored libraries (quirks, xkeyboard-config), Gates and tests (`edition_image.bats`) |
+| R38 | Kernel configuration |
+| R39 | Build, Smoke test |
+| R40 | Toolchain (`TARGET_LDFLAGS`, `runpath_flags`), Gates and tests (`edition_image.bats`) |
+| R41 | Smoke test, Gates and tests (`smoke_test.bats`) |
+| R42 | Gates and tests (`edition_image.bats`, `toolchain.bats`) |
+| R43 | Documents |
+| R44 | Documents |
+| R45 | Documents |
+| R46 | C++ runtime (`libcxx-native`), Build (C++ test kinds), Gates and tests (`toolchain.bats`, `component_rebuilds.bats`) |
+| Q1 | Gates and tests (gcovr, Mull, sanitizers) |
+| Q2 | Gates and tests (both scripts, configs) |
+| Q3 | Our libudev tests, Gates and tests (`udev tests as display`) |
+| Q4 | Smoke test |
+| Q5 | Gates and tests (`# No guide` lines, linters) |
+
+## Boundary rules
+
+Each is checked in `scripts/check` unless it says otherwise.
+
+- The earlier rules stand:
+  - the init core's includes;
+  - `STEP_LIBC_FNS`;
+  - the `fetch` rule, now with `unzip`;
+  - the make fragments set variables only, a `check_lines.bats` case, now
+    over `src/*/*.mk`;
+  - no string literal under `src/org.solibre.*/` begins with `/`, now
+    over C++ too, with only R18's `/sys/` alias suppressed.
+- The two C++ cores, `src/org.solibre.udev/core/` and
+  `src/org.solibre.gui-check/core/`, include only standard headers, plus
+  `<fnmatch.h>` and their own headers: `check-lines.sh cxx-core-include`.
+  So they include no system, kernel or library header and make no system
+  call.
+- Only `sys/` includes system, kernel or third-party headers: `check-lines.sh
+  cxx-system-include` over our libudev's `device/` and `api/` and
+  `gui-check`'s `commands.cc`, `cases.cc` and `main.cc`.
+- Our libudev's layers include only those below them: `sys-include` over
+  `core/`; `device-include` over `core/` and `sys/`; `api-include` over
+  `core/`, `sys/` and `device/`. `gui-check`'s core includes no `sys/`
+  header: `sys-include`.
+- Our libudev opens files only beneath its root descriptor (R26):
+  `check-lines.sh udev-path-io` over `src/org.solibre.udev/`.
+- `libudev.so.1` exports exactly `libudev.map`'s names (R17):
+  `edition_image.bats` (audit). It imports only the libc functions its
+  edges need, libc++'s and `operator new`'s and `delete`'s symbols, and
+  `fnmatch`. It imports no stdio, `write`, `exit` or `abort`, so it prints
+  and exits nothing (R17): `_udev-imports` (audit).
+- A library links only the bundles of its Links row: the build, through
+  `PKG_CONFIG_LIBDIR`, and `edition_image.bats` (R40).
+- No build step writes under `vendor/*/*/src`, and the compile step runs
+  offline (R9): read-only volumes and `--network none`.
+
+## Change log
+
+| Date | Components | Change | Why |
+| --- | --- | --- | --- |

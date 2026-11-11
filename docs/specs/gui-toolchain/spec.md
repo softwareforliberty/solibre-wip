@@ -59,7 +59,8 @@ set of cases that a new smoke step checks. The users are the `display-core`,
 - **The toolchain:** the C and C++ compilers, flags and C++ runtime this
   task adds, targeting x86-64 Linux with the musl bundle's `libc.so`.
   **The toolchain's output** is musl's build output (headers, `libc.so`,
-  crt files) and the C++ runtime's (headers and `libc++.so.1`).
+  crt files), the vendored kernel's UAPI headers, and the C++ runtime's
+  (headers and `libc++.so.1`).
 - **Device:** a folder under `/virtual/kernel/devices` that holds a
   `uevent` file, as systemd's libudev defines it.
 - **Our C++:** every C++ source under `src/` and `tests/`.
@@ -145,11 +146,14 @@ set of cases that a new smoke step checks. The users are the `display-core`,
 - **R13:** A no-change build runs no step of the toolchain, the native C++
   runtime (R46), any vendored library, xkeyboard-config, our libudev,
   `gui-check` or `mkfs.erofs`. The audit's
-  `no-change build` check and `make_noop_build.bats` cover these steps.
+  `no-change build` check and `make_noop_build.bats` cover the steps
+  `make build` runs; `component_rebuilds.bats` covers the native C++
+  runtime, which `make build` never builds (R46).
 - **R14:** A component recompiles when one of its build inputs changes,
   and not when only another component's inputs change, as console-shell R14
   defines it. The inputs are: the C++ runtime's pinned version, its
-  `build.mk` and musl's build output; the native C++ runtime's (R46), the
+  `build.mk`, musl's build output and the vendored kernel's UAPI headers;
+  the native C++ runtime's (R46), the
   same pinned version and `build.mk`; each vendored library's pinned
   version, its `build.mk`, the toolchain's output, and the outputs of the
   libraries it links ([Library bundles](#library-bundles)); our libudev's
@@ -325,8 +329,10 @@ set of cases that a new smoke step checks. The users are the `display-core`,
   `-O2`, and linked against libc++ and libc++abi built for the build
   image's own architecture from the same pinned source and with the same
   settings as R5. This native C++ runtime is built out of tree under
-  `build/obj`, and neither `make build` nor `scripts/check` rebuilds it
-  unless one of its R14 inputs changed. R2 to R4 hold for these programs,
+  `build/obj` by the build of the native C++ test programs, which
+  `scripts/check` and the audit run, before the first of them. `make build`
+  never builds it, and the test programs' build rebuilds it only when one of
+  its R14 inputs changed. R2 to R4 hold for these programs,
   with two differences: R3 holds only for those built without sanitizers,
   as R3 says, and a failed hardening check ends the process with the
   architecture's trap signal, which is `SIGTRAP` on arm64 and `SIGILL` on
@@ -512,14 +518,20 @@ one more row, whose step waits up to 60 seconds:
 
 | Label | Sends | Passes when |
 | --- | --- | --- |
-| `gui` | `(cd "$(mktemp -d)" \|\| exit; g=/system/current/commands/org.solibre.gui-check/gui-check; "$g" devices; "$g"; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")⏎` | a line matching `event[0-9]+: AT Translated Set 2 keyboard: keyboard`, a line ending in `: pointer`, the twelve `ok` lines of [Cases](#cases) in order, then a line `status 0`, then a line `files 0` |
+| `gui` | `(cd "$(mktemp -d)" \|\| exit; g=/system/current/commands/org.solibre.gui-check/gui-check; i=/system/current/fonts/me.rsms.inter/InterVariable.ttf; "$g" devices; "$g"; echo "status $?"; echo "A [$("$g" shape "$i" A)]"; echo "empty [$("$g" shape "$i" '')]"; echo "bad [$("$g" shape "$i" $'\xff')]"; "$g" shape missing.ttf A; echo "status $?"; "$g" bogus; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")⏎` | in this order: a line matching `event[0-9]+: AT Translated Set 2 keyboard: keyboard`, a line ending in `: pointer`, the twelve `ok` lines of [Cases](#cases) in order, `status 0`, a line matching `A \[[1-9][0-9]* 0 [1-9][0-9]* 0 0 0\]`, `empty []`, a line matching `bad \[[0-9]+ 0 [1-9][0-9]* 0 0 0\]` (one glyph, R30's replacement character), `gui-check: missing.ttf: cannot open resource`, `status 1`, R32's usage line, `status 2`, then `files 0` |
 
 ## Quality requirements
 
 - **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
   or limit lowered: Mull's 80% for every C++ test program, the 80% gcovr
   branch floor over our C++ outside tests, and every C++ test program run
-  under AddressSanitizer and UndefinedBehaviorSanitizer.
+  under AddressSanitizer and UndefinedBehaviorSanitizer. The floor leaves
+  out `gui-check`'s code that calls FreeType, HarfBuzz, xkbcommon,
+  libinput, our libudev or uinput, or runs a child as the non-root
+  identity, and its case table and `main`; the `gui` smoke step proves
+  them, R30's and R32's outcomes included. `gui-check`'s pure core stays
+  under the floor, tested natively: argument parsing with R32's usage
+  error, R31's uid check, and the device, glyph and case lines.
 - **Q2:** Both scripts name `languages/C++` on their `Guides:` lines and
   run the C++ guide's tools over our C++ with its configs: clang-format,
   clang-tidy, the warning flags above, the Clang Static Analyzer, Cppcheck,
@@ -622,6 +634,11 @@ one more row, whose step waits up to 60 seconds:
   Not chosen: Noto Sans alone; adding Noto Sans CJK.
 - User decision, our libudev's language (R17): C++23 behind a C
   interface. Not chosen: C99, as the init and the sandbox helper are.
+- User decision, Q1's coverage floor: the `gui-check` code Q1 names is
+  left out of gcovr and proven by the smoke step.
+  Not chosen: native builds of FreeType, HarfBuzz and xkbcommon to test it
+  natively, three more builds that still leave libinput and uinput
+  untestable in a container.
 
 ## Open questions
 
@@ -631,3 +648,9 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-11 | R13, R46 | R46 says the native C++ test programs' build, which `scripts/check` and the audit run, builds the native C++ runtime, and `make build` never does; R13 says `component_rebuilds.bats` covers its no-change build. | spec-reviewer 1 (spec-3): neither said which target builds it, nor which check covers it. |
+| 2026-11-11 | Q1, Assumptions | Q1's gcovr floor leaves out `gui-check`'s code that calls the target-only libraries, which the `gui` smoke step proves; its pure core stays under the floor. Recorded as a user decision. | design: those edges can't run in the gate; the user chose this over native builds of the libraries. |
+| 2026-11-11 | Definitions, R14 | The toolchain's output includes the vendored kernel's UAPI headers. | design: libc++, mtdev, libinput, our libudev and `gui-check` compile against them, so a kernel re-pin must rebuild them. |
+| 2026-11-11 | R14 | The C++ runtime's inputs include the vendored kernel's UAPI headers. | spec-reviewer 2 (spec-4): R14 gave libc++ only musl's output, so a kernel re-pin left it stale. |
+| 2026-11-11 | Q1, Assumptions | Q1 names the `gui-check` code left out of the floor (the calls to FreeType, HarfBuzz, xkbcommon, libinput, our libudev and uinput, the non-root child, the case table and `main`), and puts argument parsing, R31's uid check and the output lines in the natively tested core. | spec-reviewer 1 and 3 (spec-4): "the target-only libraries" was undefined, and R31's uid error and R32 had no test. |
+| 2026-11-11 | Smoke test | The `gui` row also runs `gui-check shape` on Inter with `A`, empty text and invalid UTF-8, on a missing font, and with bad arguments, checking each output and status. | spec-reviewer 1 (spec-4): nothing ran R30's paths or R32, which Q1 leaves to the smoke step. |
