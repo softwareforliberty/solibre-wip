@@ -186,3 +186,95 @@ readonly XKEYBOARD_CONFIG=${LIBRARIES}/org.freedesktop.xkeyboard-config
   grep -q 'fetch-release.sh" "${HERE}" libxkbcommon ' "${XKBCOMMON}/get.sh"
   grep -q 'fetch-release.sh" "${HERE}" xkeyboard-config ' "${XKEYBOARD_CONFIG}/get.sh"
 }
+
+# The font sources of gui-toolchain R7: one folder each under vendor/fonts.
+readonly FONTS=vendor/fonts
+readonly INTER=${FONTS}/me.rsms.inter
+readonly NOTO_SANS=${FONTS}/io.github.notofonts.noto-sans
+readonly NOTO_ARABIC=${FONTS}/io.github.notofonts.noto-sans-arabic
+readonly NOTO_DEVANAGARI=${FONTS}/io.github.notofonts.noto-sans-devanagari
+readonly NOTO_HEBREW=${FONTS}/io.github.notofonts.noto-sans-hebrew
+readonly NOTO_THAI=${FONTS}/io.github.notofonts.noto-sans-thai
+readonly JETBRAINS_MONO=${FONTS}/com.jetbrains.mono
+readonly NOTO_EMOJI=${FONTS}/com.google.noto-color-emoji
+
+# Checks a font folder's version, SHA-256 and URL, and that it passes only
+# those and its name to the helper.
+font_pin() {
+  [[ "$(pin "$1" VERSION)" == "$2" ]]
+  [[ "$(pin "$1" SHA256)" == "$3" ]]
+  [[ "$(pin "$1" URL)" == "$4" ]]
+  grep -q "fetch-release.sh\" \"\${HERE}\" $5 \"\${VERSION}\"" "$1/get.sh"
+  grep -q '"${URL}" "${SHA256}"$' "$1/get.sh"
+}
+
+@test "Inter is pinned at 4.1 (R7)" {
+  font_pin "${INTER}" 4.1 \
+    9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e \
+    'https://github.com/rsms/inter/releases/download/v${VERSION}/Inter-${VERSION}.zip' \
+    inter
+}
+
+@test "Noto Sans is pinned at 2.015 (R7)" {
+  font_pin "${NOTO_SANS}" 2.015 \
+    0c34df072a3fa7efbb7cbf34950e1f971a4447cffe365d3a359e2d4089b958f5 \
+    'https://github.com/notofonts/latin-greek-cyrillic/releases/download/NotoSans-v${VERSION}/NotoSans-v${VERSION}.zip' \
+    noto-sans
+}
+
+@test "Noto Sans Arabic is pinned at 2.013 (R7)" {
+  font_pin "${NOTO_ARABIC}" 2.013 \
+    1301aceaea84c501cf2e6dcfb3182e2328c8eae5725817fcb239672bda7154f1 \
+    'https://github.com/notofonts/arabic/releases/download/NotoSansArabic-v${VERSION}/NotoSansArabic-v${VERSION}.zip' \
+    noto-sans-arabic
+}
+
+@test "Noto Sans Hebrew is pinned at 3.001 (R7)" {
+  font_pin "${NOTO_HEBREW}" 3.001 \
+    df0a71814b4e63644cf40fcc4529111b61266b7a2dafbe95068b29a7520cc3cb \
+    'https://github.com/notofonts/hebrew/releases/download/NotoSansHebrew-v${VERSION}/NotoSansHebrew-v${VERSION}.zip' \
+    noto-sans-hebrew
+}
+
+@test "Noto Sans Devanagari is pinned at 2.007 (R7)" {
+  font_pin "${NOTO_DEVANAGARI}" 2.007 \
+    820c7da45b1e63562cb41c0a8cac5d9a4202312043a3a040ed1325857ef469b1 \
+    'https://github.com/notofonts/devanagari/releases/download/NotoSansDevanagari-v${VERSION}/NotoSansDevanagari-v${VERSION}.zip' \
+    noto-sans-devanagari
+}
+
+@test "Noto Sans Thai is pinned at 2.002 (R7)" {
+  font_pin "${NOTO_THAI}" 2.002 \
+    af889cc673fc714060ce5e4e088fbad32aa4c0571a19958efeaff128a22da485 \
+    'https://github.com/notofonts/thai/releases/download/NotoSansThai-v${VERSION}/NotoSansThai-v${VERSION}.zip' \
+    noto-sans-thai
+}
+
+@test "JetBrains Mono is pinned at 2.304 (R7)" {
+  font_pin "${JETBRAINS_MONO}" 2.304 \
+    6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf \
+    'https://github.com/JetBrains/JetBrainsMono/releases/download/v${VERSION}/JetBrainsMono-${VERSION}.zip' \
+    jetbrains-mono
+}
+
+@test "Noto Color Emoji is fetched as two single files under 2D/fonts (R7, R8)" {
+  [[ "$(pin "${NOTO_EMOJI}" VERSION)" == 2026-09-24-unicode18_0 ]]
+  [[ "$(pin "${NOTO_EMOJI}" FONT_SHA256)" == b8e25ea68db82f9e4d0aee921f4420be2be39887bd5c893a2ad98710531f9d0c ]]
+  [[ "$(pin "${NOTO_EMOJI}" LICENSE_SHA256)" == 6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2 ]]
+  [[ "$(pin "${NOTO_EMOJI}" BASE)" == 'https://raw.githubusercontent.com/googlefonts/noto-emoji/v${VERSION}/2D/fonts' ]]
+  grep -q 'fetch-release.sh" --files "${HERE}" noto-color-emoji' "${NOTO_EMOJI}/get.sh"
+  grep -q '"${BASE}/Noto-COLRv1.ttf" "${FONT_SHA256}"' "${NOTO_EMOJI}/get.sh"
+  grep -q '"${BASE}/LICENSE" "${LICENSE_SHA256}"' "${NOTO_EMOJI}/get.sh"
+}
+
+@test "the fonts pass only a SHA-256 and have no key, and git ignores their sources (R7)" {
+  local pkg packages=("${FONTS}"/*)
+  [[ "${#packages[@]}" -eq 8 ]]
+  for pkg in "${packages[@]}"; do
+    run grep -q 'FINGERPRINT\|\.sig\|\.asc' "${pkg}/get.sh"
+    [[ "${status}" -eq 1 ]]
+    [[ ! -e "${pkg}/signing-key.asc" ]]
+    run git check-ignore "${pkg}/src/x"
+    [[ "${status}" -eq 0 ]]
+  done
+}
