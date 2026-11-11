@@ -78,11 +78,12 @@ not chosen:
 
 - **Job:** validates `paths.kdl` and writes `paths.h` and `paths.mk` (R6,
   R7).
-- **Depends on:** the Python standard library. `kdl_input` alone uses the KDL
-  library.
+- **Depends on:** the Python standard library and `tools/kdlnodes/`, the
+  one place that uses the KDL library.
 - **Interface:**
-  - `tree.py` (core): `RawNode(name, args, props, children, annotated)` and
-    `PathEntry(name, path, c_format)`, both frozen dataclasses.
+  - `tree.py` (core): `PathEntry(name, path, c_format)`, a frozen
+    dataclass, and the `RawNode` it checks, imported from
+    `tools/kdlnodes/nodes.py`.
     `c_format` is the path with each placeholder written as `%s`, or `None`
     when it has none, so `tree` alone knows the placeholder syntax.
     `build_entries(nodes: Sequence[RawNode]) -> list[PathEntry]` checks
@@ -92,9 +93,9 @@ not chosen:
     exception the package raises.
   - `render.py` (core): `render_header(entries) -> str` and
     `render_make(entries) -> str`.
-  - `kdl_input.py` (edge): `parse(text: str) -> tuple[RawNode, ...]`, which
-    raises `KdlInputError(message)`, a `PathgenError`, with the parser's
-    message.
+  - `kdlnodes.parse` (edge, in `tools/kdlnodes/`): `parse(text: str) ->
+    tuple[RawNode, ...]`, which raises `KdlInputError(message)` with the
+    parser's message.
   - `__main__.py`: `python -m tools.pathgen <input> <header> <fragment>`. It
     renders both outputs before writing either, writes each to a temporary
     file in the same directory and renames it into place, and exits 0. On an
@@ -412,7 +413,7 @@ not chosen:
 
 ## Boundary types
 
-- **KDL to the generator core:** `kdl_input` turns the library's document
+- **KDL to the generator core:** `kdlnodes.parse` turns the library's document
   into `RawNode`s, plain Python values. The library's types stop there.
 - **Generator to C and make:** `paths.h` macros, and `paths.mk` variables
   with the same names.
@@ -474,9 +475,9 @@ not chosen:
 
 ## Errors
 
-- **Generator:** the core raises `PathsError` and the edge raises
-  `KdlInputError`, both `PathgenError`s. `__main__` catches `PathgenError`
-  alone, prints, exits 1 and leaves both outputs
+- **Generator:** the core raises `PathsError` and `kdlnodes.parse` raises
+  `KdlInputError`. `__main__` catches `PathgenError` and `KdlInputError`,
+  prints, exits 1 and leaves both outputs
   as they were. A failed recipe stops make with a non-zero status (R7).
 - **Init:** the core and the edges return negative errnos, or result enums
   where outcomes differ, such as `PART_DUPLICATE`, and report nothing.
@@ -494,8 +495,8 @@ not chosen:
 
 - **A Python KDL v2 library:** `ckdl` (imported as `ckdl`), 1.0, called
   with `version=2`. `kdl-py`'s newest release, 1.2.0, parses KDL v1 only, so
-  the fallback became the choice. Only `kdl_input.py` imports it, so swapping
-  is one file. The spike confirmed it parses KDL v2 and rejects invalid text
+  the fallback became the choice. Only `tools/kdlnodes/parse.py` imports it, so
+  swapping is one file. The spike confirmed it parses KDL v2 and rejects invalid text
   with `ckdl.ParseError`.
 - **pytest, ruff and mypy:** the generator's tests and the gate.
 - **Container tools:** erofs-utils 1.7 (R14), btrfs-progs 6.6 (R18),
@@ -510,7 +511,7 @@ not chosen:
 - **Gate (`scripts/check`, budget about 15 s):**
   - ruff format and check, `mypy --strict` and pytest on the generator. The
     tests feed `RawNode`s to the core, one per row of the error table plus
-    the valid cases. They test `kdl_input` and `__main__` on real files in
+    the valid cases. They test `__main__` on real files in
     `tmp_path`, checking for R7 that the outputs are untouched. A bats test
     also runs the paths rule through `make`, in a copy of the repository
     with a broken `paths.kdl`, and checks the status, the message and that
@@ -632,9 +633,9 @@ Each rule is checked in `scripts/check` unless it says otherwise.
   or `losetup` (R12). `scripts/check-lines.sh r12` checks it, the recipe's
   first word included.
 - Every directory directly under `src/` is named by a bundle id (R2).
-- `pathgen.tree` and `pathgen.render` never import `pathgen.kdl_input`,
+- `pathgen.tree` and `pathgen.render` never import `kdlnodes.parse`,
   `pathgen.__main__`, the KDL library, or `os`, `sys`, `io` or `pathlib`.
-  Only `pathgen.kdl_input` imports the KDL library. A pytest test checks
+  Only `kdlnodes.parse` imports the KDL library. A pytest test checks
   every module's imports with `ast`.
 - No build step writes under `vendor/*/*/src` (R5). The build enforces it,
   since every container run but `_vendor` mounts those volumes `:ro`.
@@ -672,3 +673,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-10 | Build | The init object rule adds `-MP` to `-MMD`, so a header removed by a branch switch no longer fails the build from a stale `.d` file. | switching between the spike and rebuild branches broke the shared object cache |
 | 2026-11-10 | Init edges, Flows, State and concurrency | `pid1_finish` idles in `pid1_idle`; the banner and finish are followed by the console shells; the early-boot stage alone neither forks nor handles signals. | console-shell R38. |
 | 2026-11-11 | Paths generator | `pathgen` runs as `python -m tools.pathgen` from the repository root. | process-identities: every tool under `tools/` is imported as `tools.<pkg>`, so mutmut's mutant names match the modules the tests import. |
+| 2026-11-11 | Paths generator, Boundary types, Errors, Dependencies, Testing, Boundary rules | The KDL edge (`kdl_input.py`) and `RawNode` move to the shared `tools/kdlnodes/`; `__main__` catches `KdlInputError` beside `PathgenError`, with the same message and status. | process-identities: `identgen` needs the same edge, and a copy fails the audit's `jscpd`. |

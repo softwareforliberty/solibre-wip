@@ -4,9 +4,10 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
+from tools.kdlnodes.nodes import RawNode
+from tools.kdlnodes.parse import parse
 from tools.pathgen import __main__ as cli
-from tools.pathgen.kdl_input import parse
-from tools.pathgen.tree import RawNode, build_entries
+from tools.pathgen.tree import build_entries
 
 PATHS_FILE = Path(__file__).resolve().parents[2] / "config" / "paths.kdl"
 

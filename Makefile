@@ -119,7 +119,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     OBJ         := build/obj
     PATHS_H     := $(OBJ)/include/solibre/paths.h
     PATHS_MK    := $(OBJ)/paths.mk
-    PATHGEN_SRC := $(wildcard tools/pathgen/*.py)
+    PATHGEN_SRC := $(wildcard tools/pathgen/*.py tools/kdlnodes/*.py)
     # Where the tests keep their scratch files; the gate passes a fresh one.
     TESTDIR     ?= /tmp/solibre-test
     # Where the test programs are built. It persists between runs, so only
@@ -370,7 +370,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     _test: _c-tests
 	mkdir -p $(TESTDIR)
 	$(PYBIN)/coverage run -m pytest -p no:cacheprovider tests/pathgen \
-		tests/vendortree
+		tests/kdlnodes tests/vendortree
 	$(PYBIN)/coverage report
 
     # The compile flags the gate's C checks share with the build.

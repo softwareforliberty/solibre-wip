@@ -4,11 +4,11 @@ from collections.abc import Sequence
 
 import pytest
 
+from tools.kdlnodes.nodes import RawNode
 from tools.pathgen.tree import (
     PathEntry,
     PathgenError,
     PathsError,
-    RawNode,
     build_entries,
 )
 

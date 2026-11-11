@@ -5,8 +5,8 @@ from pathlib import Path
 import ckdl
 import pytest
 
-from tools.pathgen.kdl_input import KdlInputError, parse
-from tools.pathgen.tree import PathgenError, RawNode
+from tools.kdlnodes.nodes import KdlInputError, RawNode
+from tools.kdlnodes.parse import parse
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -98,4 +98,9 @@ def test_invalid_kdl_raises_with_the_parsers_message() -> None:
         parse("a=")
 
     assert str(error.value) == str(parser.value)
-    assert isinstance(error.value, PathgenError)
+
+
+# Covers: filesystem-hierarchy R7
+def test_kdl_v1_text_is_refused() -> None:
+    with pytest.raises(KdlInputError):
+        parse("n true")

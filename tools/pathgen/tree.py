@@ -1,8 +1,10 @@
 """Validate the paths tree and turns it into path entries. Pure logic."""
 
 import re
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from tools.kdlnodes.nodes import RawNode
 
 LEGACY_DIRECTORIES = frozenset(
     [
@@ -36,21 +38,6 @@ class PathsError(PathgenError):
         super().__init__(f"{path}: {problem}")
         self.path = path
         self.problem = problem
-
-
-@dataclass(frozen=True)
-class RawNode:
-    """A KDL node as plain values, with the parser's types stripped.
-
-    `annotated` is true when the node or any of its values has a type
-    annotation.
-    """
-
-    name: str
-    args: tuple[object, ...] = ()
-    props: Mapping[str, object] = field(default_factory=dict)
-    children: "tuple[RawNode, ...]" = ()
-    annotated: bool = False
 
 
 @dataclass(frozen=True)

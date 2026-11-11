@@ -4,7 +4,9 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from tools.pathgen import kdl_input, render
+from tools.kdlnodes.nodes import KdlInputError
+from tools.kdlnodes.parse import parse
+from tools.pathgen import render
 from tools.pathgen.tree import PathgenError, build_entries
 
 _USAGE = "usage: pathgen <input> <header> <fragment>"
@@ -26,10 +28,10 @@ def main(argv: Sequence[str]) -> int:
     source, header, fragment = argv[0], Path(argv[1]), Path(argv[2])
     try:
         text = Path(source).read_text(encoding="utf-8")
-        entries = build_entries(kdl_input.parse(text))
+        entries = build_entries(parse(text))
         header_text = render.render_header(entries)
         fragment_text = render.render_make(entries)
-    except PathgenError as error:
+    except (PathgenError, KdlInputError) as error:
         print(f"{source}: {error}", file=sys.stderr)
         return 1
     _write(header, header_text)

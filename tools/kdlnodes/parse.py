@@ -4,11 +4,7 @@ from collections.abc import Iterable
 
 import ckdl
 
-from tools.pathgen.tree import PathgenError, RawNode
-
-
-class KdlInputError(PathgenError):
-    """The text is not valid KDL v2."""
+from tools.kdlnodes.nodes import KdlInputError, RawNode
 
 
 def parse(text: str) -> tuple[RawNode, ...]:

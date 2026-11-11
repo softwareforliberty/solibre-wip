@@ -10,7 +10,8 @@ conventions this design keeps:
   pure core and a thin edge over the kernel, and `sandbox-check` a small
   command that uses it.
 - **Build tooling** (the rules for all software, scaled to scripts): the
-  identities generator, laid out as `tools/pathgen/` is, and the Makefile
+  identities generator, laid out as `tools/pathgen/` is, the KDL edge both
+  generators share, and the Makefile
   rules for the header, the helper and `sandbox-check`.
 
 ## Approach
@@ -31,10 +32,11 @@ Alternatives considered, each an unattended decision:
 - **A generator of its own,** `identgen`. Not chosen: a second input to
   `pathgen`, whose job is the hierarchy; Make variables, which the spec's
   Assumptions rule out.
-- **The KDL edge copied** into `identgen` (about 25 lines). Not chosen: a
-  shared KDL package, a refactor of `pathgen` the task doesn't need, to
-  wait for a third user; importing `pathgen.kdl_input`, which ties one
-  tool to the other's core types.
+- **One shared KDL edge,** `tools/kdlnodes/`, which `pathgen` and
+  `identgen` both use. Not chosen: the edge copied into `identgen`, whose
+  clones fail the audit's `jscpd` (spike); exempting them in `.jscpd.json`,
+  which loosens a gate for new code; importing `pathgen.kdl_input`, which
+  ties one tool to the other's core types.
 - **The tools imported from the repository root,** as `tools.<pkg>`, so
   mutmut's mutant names match the modules the tests import. Not chosen:
   pytest's `pythonpath = ["tools"]` as now, under which mutmut scores
@@ -68,23 +70,40 @@ Alternatives considered, each an unattended decision:
 ### Identities: `config/identities.kdl` and `tools/identgen/`
 
 - **Job:** R1 to R3.
-- **Depends on:** the Python standard library and `ckdl`, already pinned.
-- **Interface:** run as `PYTHONPATH=tools $PYTHON -m identgen <input>
-  <header>`; typed for `mypy --strict`.
-  - `identities.py` (core): `Node(name, args, props, has_children,
-    annotated)` and `Identity(name, uid, gid)`, frozen dataclasses;
-    `IdentityError`; `check(nodes) -> list[Identity]`, raising
-    `IdentityError("<name>: <problem>")` for the first offending node and
-    its first broken row of [Identities file](spec.md#identities-file), a
-    KDL boolean not counting as an integer; `render_header(source,
-    identities) -> str`.
-  - `kdl_input.py` (edge): `parse(text) -> tuple[Node, ...]`, the only
-    `ckdl` import, raising `KdlInputError(IdentityError)` with the
-    parser's message.
-  - `__main__.py` (edge): reads the input, checks and renders before
-    writing anything, then writes the header; on `IdentityError` prints
-    `<input>: <message>` to stderr and exits 1; a wrong argument count
-    prints a usage line and exits 2.
+- **Depends on:** the Python standard library and the shared KDL edge.
+- **Interface:** run as `$PYTHON -m tools.identgen <input> <header>` from
+  the repository root ([Python import root](#python-import-root-pyprojecttoml-and-the-tools-callers));
+  typed for `mypy --strict`.
+  - `identities.py` (core): `Identity(name, uid, gid)`, a frozen
+    dataclass; `IdentityError`; `check(nodes: Sequence[RawNode]) ->
+    list[Identity]`, raising `IdentityError("<name>: <problem>")` for the
+    first offending node and its first broken row of
+    [Identities file](spec.md#identities-file), a node with `children`
+    being malformed and a KDL boolean not counting as an integer;
+    `render_header(source, identities) -> str`.
+  - `__main__.py` (edge): reads the input, parses with `kdlnodes.parse`,
+    checks and renders before writing anything, then writes the header;
+    on `IdentityError` or `KdlInputError` prints `<input>: <message>` to
+    stderr and exits 1; a wrong argument count prints a usage line and
+    exits 2.
+
+### Shared KDL edge: `tools/kdlnodes/`
+
+- **Job:** turn KDL v2 text into plain nodes for `identgen` and `pathgen`,
+  so neither holds a copy of the edge (Q1's duplication check).
+- **Depends on:** `ckdl`, already pinned.
+- **Interface:**
+  - `nodes.py` (no `ckdl`): `RawNode(name, args, props, children,
+    annotated)`, frozen, moved unchanged from `pathgen.tree`, and
+    `KdlInputError(Exception)`.
+  - `parse.py` (edge, the only `ckdl` import under `tools/`): `parse(text)
+    -> tuple[RawNode, ...]`, pathgen's present conversion, raising
+    `KdlInputError` with the parser's message.
+- **`pathgen` after the move:** `tree.py` imports `RawNode` from
+  `kdlnodes.nodes`; `pathgen/kdl_input.py` goes; `__main__` calls
+  `kdlnodes.parse.parse` and catches `KdlInputError` beside `PathgenError`
+  with the same line, so pathgen's outputs and messages don't change; its
+  Makefile rule depends on `tools/kdlnodes/*.py` too.
 
 ### Python import root: `pyproject.toml` and the tools' callers
 
@@ -123,8 +142,8 @@ Alternatives considered, each an unattended decision:
 - **Job:** R2, R17, R20, and building the helper (R9).
 - **Interface and rules:**
   - `IDENTITIES_H := $(OBJ)/include/solibre/identities.h`. A stamp rule,
-    `$(call stamped,identities)`, on the KDL file, `tools/identgen/*.py`
-    and `$(call missing,$(IDENTITIES_H))`, runs the generator into
+    `$(call stamped,identities)`, on the KDL file, `tools/identgen/*.py`,
+    `tools/kdlnodes/*.py` and `$(call missing,$(IDENTITIES_H))`, runs the generator into
     `$(IDENTITIES_H).new`, then `INSTALL_TO` and touches the stamp; the
     header follows the stamp with `$(NO_COMMAND)`. A generator error stops
     the recipe before `INSTALL_TO`, so the header stays as it was (R3).
@@ -284,8 +303,8 @@ Alternatives considered, each an unattended decision:
 
 ## Boundary types
 
-- **KDL to the generator:** `ckdl` values, turned into `Node` in
-  `kdl_input`; `Identity` values from the core to the renderer. **Generator
+- **KDL to the generators:** `ckdl` values, turned into `RawNode` in
+  `kdlnodes.parse`; `Identity` values from the core to the renderer. **Generator
   to C:** the header's macros.
 - **Steps to `process_spawn`:** `struct process_start`, with `uid_t` and
   `gid_t` the steps set from their constants.
@@ -334,7 +353,8 @@ Alternatives considered, each an unattended decision:
 - **Linux seccomp filters** (`CONFIG_SECCOMP_FILTER`, kernel 5.7 or later
   for `TSYNC_ESRCH`) and **IA-32 emulation** for R11's case: the vendored
   kernel, configured by R16.
-- **ckdl:** the KDL parser `pathgen` already uses.
+- **ckdl:** the KDL parser `pathgen` already uses, now only through
+  `tools/kdlnodes`.
 - **Guides:** none beyond the brief's. The bats test of `sandbox.h` as
   C++ compiles an inline snippet with the image's `g++`, adding no C++
   file.
@@ -342,11 +362,15 @@ Alternatives considered, each an unattended decision:
 ## Testing
 
 - **Gate:**
-  - Python, under pytest, coverage and mutmut as `tests/pathgen/` is:
-    `test_identities.py` (each table row, first offender and first row,
-    the header's text); `test_main.py` (success, an error writing nothing,
-    invalid KDL, usage); `test_config.py` (R1 against the real file);
-    `test_imports.py` (the import rule).
+  - Python, under pytest and coverage as `tests/pathgen/` is, and mutmut
+    through the [Python import root](#python-import-root-pyprojecttoml-and-the-tools-callers):
+    `tests/identgen/`: `test_identities.py` (each table row, first
+    offender and first row, the header's text, fed `RawNode`s);
+    `test_main.py` (success, an error writing nothing, invalid KDL, usage);
+    `test_config.py` (R1 against the real file); `test_imports.py` (the
+    import rule). `tests/kdlnodes/`: `test_parse.py`, pathgen's
+    `test_kdl_input.py` moved, and `test_imports.py`. pathgen's other
+    tests stand, importing `RawNode` from `kdlnodes.nodes`.
   - `tests/org.solibre.sandbox/core/test_filter.c`, with `bpf_run.h`, a
     test-side interpreter of the three opcodes the core emits that fails
     on any other: every R12 rejection with nothing written, the edges (0
@@ -407,9 +431,9 @@ Alternatives considered, each an unattended decision:
 
 | Id | Components |
 | --- | --- |
-| R1 | Identities (`config/identities.kdl`, `test_config.py`) |
-| R2 | Identities, Build, Gates and tests (`make_identities.bats`, `make_noop_build.bats`) |
-| R3 | Identities, Build, Gates and tests (`make_identities.bats`) |
+| R1 | Identities (`config/identities.kdl`, `test_config.py`), Shared KDL edge |
+| R2 | Identities, Shared KDL edge, Build, Gates and tests (`make_identities.bats`, `make_noop_build.bats`) |
+| R3 | Identities, Shared KDL edge, Build, Gates and tests (`make_identities.bats`) |
 | R4 | Spawn edge, Gates and tests (`sys/test_process.c`) |
 | R5 | Spawn edge, Gates and tests (`sys/test_process.c`) |
 | R6 | Spawn edge, Gates and tests (`sys/test_process.c`) |
@@ -476,3 +500,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Python import root, Boundary rules | The import-rule tests pass `tools.<pkg>` to `imported_names`, forbid `tools.kdlnodes.parse` and `tools.<pkg>.__main__`, and each finder self-test catches a `from tools.kdlnodes import parse` and a relative import. | design-4 architecture-reviewer 1: with bare names the rules match nothing under the new import root. |
 | 2026-11-11 | Documents | Console-shell's and filesystem-hierarchy's designs get the `$PYTHON -m tools.<pkg>` invocations, with change log rows. | design-4 architecture-reviewer 2: their documented commands would no longer run. |
 | 2026-11-11 | Python import root | mutmut's `also_copy` names the folder `src/org.solibre.init/` for the manifest, not the file. | 1.3: mutmut 3 fails copying a file whose folder it hasn't made. |
+| 2026-11-11 | Shared KDL edge, Identities, Build, Boundary rules, Testing | A shared `tools/kdlnodes/` (`RawNode`, `KdlInputError`, `parse`) replaces `identgen`'s copied edge and `pathgen/kdl_input.py`; `identgen` checks `RawNode`s. | spike-1 spec-reviewer 1, architecture-reviewer 1: the copy fails the audit's `jscpd`. |

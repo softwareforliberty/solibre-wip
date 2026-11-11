@@ -10,7 +10,6 @@ MODULES = sorted(PACKAGE.glob("*.py"))
 CORE = {"tree", "render"}
 CORE_FORBIDDEN = {
     "tools.kdlnodes.parse",
-    "tools.pathgen.kdl_input",
     "tools.pathgen.__main__",
     "ckdl",
     "os",
@@ -31,10 +30,8 @@ def test_core_modules_import_no_edge_and_no_io_module(path: Path) -> None:
     assert is_import_of(imported_names(path, "tools.pathgen"), CORE_FORBIDDEN) == []
 
 
-@pytest.mark.parametrize(
-    "path", [p for p in MODULES if p.stem != "kdl_input"], ids=lambda p: p.stem
-)
-def test_only_kdl_input_imports_the_kdl_library(path: Path) -> None:
+@pytest.mark.parametrize("path", MODULES, ids=lambda p: p.stem)
+def test_no_pathgen_module_imports_the_kdl_library(path: Path) -> None:
     assert is_import_of(imported_names(path, "tools.pathgen"), {"ckdl"}) == []
 
 
