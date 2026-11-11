@@ -72,14 +72,14 @@ write() {
 @test "a call with no rule prints the usage line and exits 2" {
   run scripts/check-lines.sh
   [[ "${status}" -eq 2 ]]
-  [[ "${output}" == 'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps [<file>...]' ]]
+  [[ "${output}" == $'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include [<file>...]' ]]
 }
 
 # Covers: test-scaffolding R12
 @test "an unknown rule prints the usage line and exits 2" {
   run scripts/check-lines.sh r99 "${work}/f"
   [[ "${status}" -eq 2 ]]
-  [[ "${output}" == 'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps [<file>...]' ]]
+  [[ "${output}" == $'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include [<file>...]' ]]
 }
 
 # Covers: test-scaffolding R12
@@ -353,6 +353,68 @@ check_line() {
   [[ "${status}" -eq 0 ]]
   check_line build-steps 'make: Nothing to be done for `build'"'"'.'
   [[ "${status}" -eq 0 ]]
+}
+
+# Covers: process-identities R20
+@test "build-steps finds the generator and the helper's work" {
+  local step
+  for step in 'python -m tools.identgen a b' \
+    'x86_64-linux-gnu-ar rcsD build/obj/sandbox/libsandbox.a x.o' \
+    'gcc -static -o build/obj/sandbox/x y'; do
+    check_line build-steps "${step}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: process-identities Q4
+@test "arch-test finds the architecture macros and passes other macros" {
+  local macro
+  for macro in __x86_64__ __aarch64__ __i386__; do
+    check_line arch-test "#if defined(${macro})"
+    [[ "${status}" -eq 1 ]]
+  done
+  check_line arch-test '#if defined(__linux__)'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: process-identities Q4
+@test "nested-include passes plain, ../, core/, sys/, ../core/ and ../sys/ names" {
+  local name
+  for name in sandbox.h ../sandbox.h core/filter.h sys/arch.h ../core/filter.h \
+    ../sys/arch.h; do
+    check_line nested-include "#include \"${name}\""
+    [[ "${status}" -eq 0 ]]
+  done
+  check_line nested-include '#include <linux/filter.h>'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: process-identities Q4
+@test "nested-include finds any other name with a slash" {
+  local name
+  for name in a/b.h ../../x.h ../a/x.h core/a/x.h sys/core/x.h ../core/sys/x.h \
+    /abs.h; do
+    check_line nested-include "#include \"${name}\""
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: process-identities Q4
+@test "sys-include finds a quoted include of a sys/ header only" {
+  check_line sys-include '#include "../sys/arch.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line sys-include '#include "sys/arch.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line sys-include '#include <sys/syscall.h>'
+  [[ "${status}" -eq 0 ]]
+  check_line sys-include '#include "filter.h"'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: process-identities Q4
+@test "nested-include still fails on a file it cannot read" {
+  run scripts/check-lines.sh nested-include "${work}/missing.h"
+  [[ "${status}" -eq 2 ]]
 }
 
 # The make fragments set variables only (R9): no rule line and no recipe line.

@@ -124,8 +124,10 @@ Alternatives considered, each an unattended decision:
     the core and `sys/<name>.c`. The sandbox headers join the test
     objects' prerequisites. `_test` runs
     pytest over `tests/identgen` too.
-  - `_sandbox-imports` runs `scripts/check-step-imports.sh` over the
-    helper's objects ([Boundary rules](#boundary-rules)).
+  - `_sandbox-imports` runs `scripts/check-sandbox-imports.sh`, which calls
+    `scripts/check-step-imports.sh` on the helper's core and edge objects
+    and lists the library's global symbols ([Boundary rules](#boundary-rules)).
+    A new script, because checkmake limits a recipe to five lines.
 
 ### Spawn edge: `sys/process`
 
@@ -214,14 +216,18 @@ Alternatives considered, each an unattended decision:
 - **Job:** [Testing](#testing) and the [boundary rules](#boundary-rules)
   (Q1, Q2, Q4).
 - **Interface:**
-  - `check-lines.sh`: `build-steps` gains `-m identgen` and `sandbox` among
+  - `check-lines.sh`: `build-steps` gains `-m tools.identgen` and `sandbox` among
     the work folders; new rules `arch-test` (`__x86_64__`, `__aarch64__`,
     `__i386__`), `nested-include` (a `#include "` whose name holds a `/`
-    other than a leading `../`, `core/`, `sys/`, `../core/` or `../sys/`)
-    and `sys-include` (a `#include "` whose name holds `sys/`).
-  - `scripts/check`: `INIT_FLAGS` makes `_headers`; checks for
-    `_sandbox-imports`, `arch-test` over `core/filter.c`, `core/filter.h`
-    and `sys/sandbox.c`, `nested-include` over the bundle's files, and
+    other than a leading `../`, `core/`, `sys/`, `../core/` or `../sys/`:
+    one pattern for the includes with a slash, and a second, `rule_allowed`,
+    for the names to let through, since the gate runs the script on the
+    host, whose `grep` has no lookahead) and `sys-include` (a `#include "`
+    whose name holds `sys/`).
+  - `scripts/check`: `INIT_FLAGS` makes `_headers`; the existing `core
+    includes` check narrows to `src/org.solibre.init/core/*`, as the sandbox
+    core includes Linux headers by design; checks for `_sandbox-imports`, `arch-test` over `core/filter.c`, `core/filter.h`,
+    `sys/sandbox.c`, `sys/check.c` and `sys/check.h`, `nested-include` over the bundle's files, and
     `sys-include` over its `core/`.
   - `gcovr.cfg` adds `core/filter.c` and `sys/sandbox.c`;
     `pyproject.toml` adds `tests/identgen` to `testpaths` and
@@ -398,7 +404,7 @@ Each is checked in `scripts/check` unless it says otherwise.
   bundle), `pid1-only` over `sys/process.c`.
 - `core/filter.o` calls nothing but `memset`, `memcpy` and
   `__stack_chk_fail`, and `sys/sandbox.o` nothing but `core/filter.o`,
-  `prctl`, `syscall` and `__errno_location`, so the helper prints,
+  `prctl`, `syscall`, `__errno_location` and `__stack_chk_fail`, so the helper prints,
   allocates and handles no signal (R15): `_sandbox-imports`. Every symbol
   `libsandbox.a` defines begins with `sandbox_`: `_sandbox-imports` too,
   with `nm --defined-only`.
@@ -418,3 +424,5 @@ Each is checked in `scripts/check` unless it says otherwise.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-11 | Build, Gates and tests | `_sandbox-imports` is a script, `scripts/check-sandbox-imports.sh`; `nested-include` is two patterns, for the host's `grep`; the `core includes` check covers the init core only. | spike: checkmake's five-line recipe limit; the gate runs `check-lines.sh` on macOS; the sandbox core includes `<linux/filter.h>`. |
+| 2026-11-11 | Boundary rules | `core/filter.o` and `sys/sandbox.o` may also call `__stack_chk_fail`. | spike-1 spec-reviewer 6: the build's stack protector adds it; the row was missing. |

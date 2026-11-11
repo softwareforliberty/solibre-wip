@@ -196,7 +196,7 @@ main() {
   local all_files dockerfiles shell_files c_files c_format_files yaml_files
   local bats_files
   local py_files toml_files core_files make_files block_files
-  local edge_files get_files
+  local edge_files get_files sandbox_files sandbox_core_files arch_files
   mapfile -t all_files < <(files)
   mapfile -t dockerfiles < <(files '*Dockerfile')
   mapfile -t shell_files < <(dev shfmt -f "${all_files[@]}")
@@ -208,7 +208,16 @@ main() {
   mapfile -t bats_files < <(files "${BATS_PATHSPEC[@]}")
   mapfile -t py_files < <(files '*.py')
   mapfile -t toml_files < <(files '*.toml')
-  mapfile -t core_files < <(files 'src/org.solibre.*/core/*')
+  # The sandbox core includes Linux headers by design, so only the init's is
+  # held to the standard headers.
+  mapfile -t core_files < <(files 'src/org.solibre.init/core/*')
+  mapfile -t sandbox_files < <(files 'src/org.solibre.sandbox/*')
+  mapfile -t sandbox_core_files < <(files 'src/org.solibre.sandbox/core/*')
+  mapfile -t arch_files < <(files 'src/org.solibre.sandbox/core/filter.c' \
+    'src/org.solibre.sandbox/core/filter.h' \
+    'src/org.solibre.sandbox/sys/sandbox.c' \
+    'src/org.solibre.sandbox/sys/check.c' \
+    'src/org.solibre.sandbox/sys/check.h')
   mapfile -t make_files < <(files Makefile scripts/mkdisk.sh 'src/*/build.mk')
   mapfile -t get_files < <(files 'vendor/*/*/get.sh')
   mapfile -t edge_files < <(files 'src/org.solibre.init/sys/process.c' \
@@ -261,6 +270,12 @@ main() {
     "${get_files[@]}"
   check 'only pid1.c signals, reboots or quiets' scripts/check-lines.sh pid1-only \
     "${edge_files[@]}"
+  check 'sandbox arch tests only in sandbox.h and arch.h' \
+    scripts/check-lines.sh arch-test "${arch_files[@]}"
+  check 'sandbox includes' scripts/check-lines.sh nested-include \
+    "${sandbox_files[@]}"
+  check 'sandbox core includes no edge' scripts/check-lines.sh sys-include \
+    "${sandbox_core_files[@]}"
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'step imports' dev_obj sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'
   # shellcheck disable=SC2016 # The container's shell expands mktemp.

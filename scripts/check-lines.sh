@@ -3,8 +3,8 @@
 # Check the lines of the given files against one rule, printing each match as
 # <file>:<line number>:<line>. The patterns live here and nowhere else.
 #
-# Usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps
-#            [<file>...]
+# Usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|
+#            arch-test|nested-include|sys-include [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
 # or when a file can't be read, whatever else matches.
@@ -51,26 +51,67 @@ rule_regex() {
     # folders (the slash keeps build/obj/toybox-applets out).
     build-steps)
       printf 'gen_init_cpio -t|ukify build|sha256sum|mkdisk.sh|mkfs.erofs| -c -o '
-      printf '|build/obj/(musl|bash|toybox|kernel-headers)/'
+      printf '|build/obj/(musl|bash|toybox|kernel-headers|sandbox)/'
+      printf '|-m tools.identgen'
       ;;
+    # Only sandbox.h and sys/arch.h test the architecture.
+    arch-test) printf '__(x86_64|aarch64|i386)__' ;;
+    # The sandbox bundle names its own headers by a short relative path: a
+    # quoted include whose name has a slash. rule_allowed then takes out the
+    # names that may.
+    nested-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*/'
+      ;;
+    # The sandbox core includes no edge header.
+    sys-include) printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*sys/' ;;
     *) return 1 ;;
   esac
 }
 
+# Prints the extended regex of the lines a rule lets through, or nothing.
+# A rule with one can't be written as a single pattern without lookahead.
+rule_allowed() {
+  case "$1" in
+    # A name that is ../, core/, sys/, ../core/ or ../sys/ then a file.
+    nested-include)
+      printf 'include[[:space:]]+"(\\.\\./)?((core|sys)/)?[^"/]*"'
+      ;;
+    *) ;;
+  esac
+}
+
+# Prints the lines of a file that match the regex and not the allowed regex
+# (when there is one), with grep's status of the first search: 0 when a line
+# remains, 1 when none does, 2 when it can't read the file. The filter runs
+# only when the first search found lines, so its status never hides an error.
+match_lines() {
+  local regex="$1" allowed="$2" file="$3" lines status=0
+  lines="$(LC_ALL=C grep -nHE -e "${regex}" -- "${file}" 2>/dev/null)" \
+    || status=$?
+  if ((status == 0)) && [[ -n "${allowed}" ]]; then
+    lines="$(LC_ALL=C grep -vE -e "${allowed}" <<<"${lines}")" || status=$?
+  fi
+  if ((status == 0)); then
+    printf '%s\n' "${lines}"
+  fi
+  return "${status}"
+}
+
 main() {
-  local regex
+  local regex allowed
   if (($# < 1)) || ! regex="$(rule_regex "$1")"; then
-    printf 'usage: %s r9|r12|class-block|fetch|pid1-only|build-steps [<file>...]\n' \
+    printf 'usage: %s r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include [<file>...]\n' \
       "${0##*/}" >&2
     return 2
   fi
+  allowed="$(rule_allowed "$1")"
   shift
 
   local file matched=0 failed=0 status
   for file in "$@"; do
     status=0
     if [[ -f "${file}" ]]; then
-      LC_ALL=C grep -nHE -e "${regex}" -- "${file}" 2>/dev/null || status=$?
+      match_lines "${regex}" "${allowed}" "${file}" || status=$?
     else
       status=2
     fi
