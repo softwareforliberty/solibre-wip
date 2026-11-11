@@ -6,7 +6,8 @@
 setup() {
   work="$(mktemp -d)"
   mkdir -p "${work}/scripts"
-  cp scripts/install-if-changed.sh "${work}/scripts/"
+  cp scripts/install-if-changed.sh scripts/check-sandbox-imports.sh \
+    scripts/check-step-imports.sh "${work}/scripts/"
   cp -R Makefile tools config src tests "${work}/"
   mkdir -p "${work}/src/org.solibre.sandbox/core"
   printf '#include "../sandbox.h"\nint sandbox_probe(void) { return SANDBOX_MAX_RULES; }\n' \
@@ -43,4 +44,36 @@ teardown() {
   touch -d 2030-01-01 "${work}/src/org.solibre.sandbox/sandbox.h"
   run make -C "${work}" _headers "${object}"
   [[ "${output}" == *" -c -o ${object} "* ]]
+}
+
+# Covers: process-identities R15
+@test "the library holds the core and the edge alone, and passes the imports check" {
+  run make -C "${work}" _headers _sandbox-imports
+
+  [[ "${status}" -eq 0 ]]
+  run ar t "${work}/build/obj/sandbox/libsandbox.a"
+  [[ "${output}" == $'filter.o\nsandbox.o' ]]
+}
+
+# Covers: process-identities R15
+@test "the imports check fails for a core that prints" {
+  printf '#include <stdio.h>\nvoid sandbox_noise(void) { puts("x"); }\n' \
+    >>"${work}/src/org.solibre.sandbox/core/filter.c"
+
+  run make -C "${work}" _headers _sandbox-imports
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"puts"* ]]
+}
+
+# Covers: process-identities R20
+@test "a comment edit to the core gives a byte-identical library" {
+  make -C "${work}" _headers _sandbox-imports
+  before="$(sha256sum "${work}/build/obj/sandbox/libsandbox.a")"
+
+  printf '/* an edit that changes no code */\n' \
+    >>"${work}/src/org.solibre.sandbox/core/filter.c"
+  make -C "${work}" _headers _sandbox-imports
+
+  [[ "$(sha256sum "${work}/build/obj/sandbox/libsandbox.a")" == "${before}" ]]
 }

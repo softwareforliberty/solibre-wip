@@ -385,7 +385,8 @@ Alternatives considered, each an unattended decision:
     architectures, the native arch with an allowed, an errno and an
     unlisted number, another arch, and an x32 number.
   - `tests/org.solibre.sandbox/sys/test_sandbox.c`, native, one forked child
-    per case: R10's three outcomes, from a second thread too; R11 under
+    per case (an errno case uses `getgid`, not `getppid`: LeakSanitizer's
+    exit-time tracer calls `getppid` and hangs on a failure): R10's three outcomes, from a second thread too; R11 under
     `#if defined(__x86_64__)` in the test; R12 in the parent, with
     `PR_GET_NO_NEW_PRIVS` and `Seccomp_filters` unchanged; R13's `-ESRCH`
     (a thread with a filter of its own, installed by the test) and a
@@ -502,6 +503,7 @@ Each is checked in `scripts/check` unless it says otherwise.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-11 | Build, Gates and tests | `_sandbox-imports` is a script, `scripts/check-sandbox-imports.sh`; `nested-include` is two patterns, for the host's `grep`; the `core includes` check covers the init core only. | spike: checkmake's five-line recipe limit; the gate runs `check-lines.sh` on macOS; the sandbox core includes `<linux/filter.h>`. |
+| 2026-11-11 | Testing | The errno cases in sanitized children use `getgid`: LeakSanitizer's `getppid` fails and hangs the exit. | spike |
 | 2026-11-11 | Boundary rules | `core/filter.o` and `sys/sandbox.o` may also call `__stack_chk_fail`. | spike-1 spec-reviewer 6: the build's stack protector adds it; the row was missing. |
 | 2026-11-11 | Python import root, Identities, Gates and tests, Testing, Traceability, Alternatives | The tools import as `tools.<pkg>` from the repository root and run as `-m tools.<pkg>`; pytest and mypy name `.` for `tools`; mutmut gains `also_copy` and skips `subprocess`-marked tests; the audit's patterns keep `tools.`. | spike-2 spec-reviewer 1: under `pythonpath = ["tools"]` the tests import `identgen.*` while mutmut keys `tools.identgen.*`, so it scores nothing. |
 | 2026-11-11 | Python import root, Boundary rules | The import-rule tests pass `tools.<pkg>` to `imported_names`, forbid `tools.kdlnodes.parse` and `tools.<pkg>.__main__`, and each finder self-test catches a `from tools.kdlnodes import parse` and a relative import. | design-4 architecture-reviewer 1: with bare names the rules match nothing under the new import root. |

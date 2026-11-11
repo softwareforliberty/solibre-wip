@@ -540,7 +540,24 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	mkdir -p $(dir $@)
 	$(SANDBOX_CC) -MMD -MP -c -o $@ $<
 
+    # Only the core and the edge are archived. `ar rcsD` writes no times or
+    # owners, so the library's bytes change only with the objects'.
+    SANDBOX_CORE_OBJ := $(BUILD_SANDBOX)/core/filter.o
+    SANDBOX_EDGE_OBJ := $(BUILD_SANDBOX)/sys/sandbox.o
+    SANDBOX_OBJS     := $(SANDBOX_CORE_OBJ) $(SANDBOX_EDGE_OBJ)
+
+    $(SANDBOX_LIB): $(SANDBOX_OBJS)
+	rm -f $@
+	$(CROSS_COMPILE)ar rcsD $@ $^
+
     -include $(wildcard $(BUILD_SANDBOX)/*.d $(BUILD_SANDBOX)/*/*.d)
+
+    # The helper may call only these libc functions, and name only its own
+    # symbols (R15), checked on the objects the build made.
+    .PHONY: _sandbox-imports
+    _sandbox-imports: $(SANDBOX_LIB)
+	scripts/check-sandbox-imports.sh $(CROSS_COMPILE)nm \
+		$(SANDBOX_CORE_OBJ) $(SANDBOX_EDGE_OBJ) $<
 
     define INITRAMFS_LIST :=
 dir $(SOLIBRE_PATH_VIRTUAL) 0755 0 0

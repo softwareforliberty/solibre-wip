@@ -278,6 +278,7 @@ main() {
     "${sandbox_core_files[@]}"
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'step imports' dev_obj sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'
+  check 'sandbox imports' dev_obj make -s _sandbox-imports
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'tests' dev_obj sh -c 'make _test TESTDIR="$(mktemp -d)" TEST_OBJ="$1"' \
     sh "build/obj/tests/gate-$(sh scripts/checkout-id.sh)"
