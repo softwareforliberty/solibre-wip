@@ -51,6 +51,7 @@ setup_file() {
   stand_in_llvm "${template}"
   stand_in_libraries "${template}"
   stand_in_mtdev "${template}"
+  stand_in_xkb_data "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
@@ -148,11 +149,12 @@ CMAKE
 }
 
 # Prints the words of a variable a library's fragment sets, one per line: $1
-# is the tree, $2 the bundle and $3 the variable.
+# is the tree, $2 the bundle, $3 the variable and $4 the fragment, which is
+# build.mk if not given.
 # shellcheck disable=SC2016 # The make expands the variables.
 fragment_words() {
   make -s -f - <<MAKEFILE | tr ' ' '\n'
-include $1/src/$2/build.mk
+include $1/src/$2/${4:-build.mk}
 all:
 	@echo \$($3)
 MAKEFILE
@@ -221,6 +223,31 @@ printf '\tprintf mtdev >%s/lib/libmtdev.so.1\n\ttouch %s/include/mtdev.h\n' \
   "${prefix}" "${prefix}" >>Makefile
 CONFIGURE
   chmod +x "${source}/configure"
+}
+
+# A stand-in for xkeyboard-config's source: a Meson project with no compiled
+# part, declaring the options its fragment sets, whose install writes two rule
+# files and a symlink to one of them under the fragment's folder, and a layout.
+stand_in_xkb_data() {
+  local source="$1/vendor/libraries/org.freedesktop.xkeyboard-config/src"
+  local base option
+  base="$(fragment_words "$1" org.xkbcommon XKBDATA_BASE xkeyboard-config.mk)"
+  mkdir -p "${source}/rules" "${source}/symbols"
+  touch "${source}/.get-version"
+  printf 'COPYING' >"${source}/COPYING"
+  printf 'base' >"${source}/rules/base"
+  printf 'us' >"${source}/symbols/us"
+  cat >"${source}/meson.build" <<MESON
+project('stand_in', version: '2.0')
+install_data('rules/base', install_dir: '${base}/rules')
+install_data('symbols/us', install_dir: '${base}/symbols')
+install_symlink('evdev', pointing_to: 'base', install_dir: '${base}/rules')
+MESON
+  fragment_words "$1" org.xkbcommon XKBDATA_OPTIONS xkeyboard-config.mk \
+    | grep '^-D' | while read -r option; do
+    option="${option#-D}"
+    printf "option('%s', type: 'string')\n" "${option%%=*}"
+  done >"${source}/meson_options.txt"
 }
 
 # Prints every word of the font bundles' lists in the tree, one per line.
@@ -1044,4 +1071,59 @@ sysroot=build/obj/toolchain/sysroot
     -Denable-tools=false -Denable-docs=false; do
     grep -qxF -- "${option}" <<<"${words}"
   done
+}
+
+# Covers: gui-toolchain R14, R37
+@test "the keymap data is synced into the xkbcommon bundle with its symlinks followed, and has a digest" {
+  tree=build/obj/bundles/org.xkbcommon/xkb
+  [[ "$(cat "${tree}/rules/base")" == base ]]
+  [[ ! -L "${tree}/rules/evdev" && "$(cat "${tree}/rules/evdev")" == base ]]
+  [[ "$(cat "${tree}/symbols/us")" == us ]]
+  [[ "$(cat "${tree}/COPYING")" == COPYING ]]
+  [[ "$(grep -c . build/obj/digests/xkb-data)" -eq 4 ]]
+  grep -q ' ./rules/evdev$' build/obj/digests/xkb-data
+}
+
+# Covers: gui-toolchain R14, R37
+@test "keymap data that changes changes its digest, and a file it drops leaves the bundle" {
+  digest="$(sha256sum build/obj/digests/xkb-data)"
+  printf 'stale' >build/obj/bundles/org.xkbcommon/xkb/stale
+  touch vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
+
+  run build
+
+  [[ "${output}" == *"rm -rf build/obj/xkeyboard-config"* ]]
+  [[ ! -e build/obj/bundles/org.xkbcommon/xkb/stale ]]
+  [[ "$(sha256sum build/obj/digests/xkb-data)" == "${digest}" ]]
+
+  printf 'more' >>vendor/libraries/org.freedesktop.xkeyboard-config/src/symbols/us
+  touch vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
+  run build
+  [[ "$(sha256sum build/obj/digests/xkb-data)" != "${digest}" ]]
+}
+
+# Covers: gui-toolchain R14
+@test "the keymap data and libxkbcommon.so.0 are remade apart" {
+  library="$(sha256sum build/obj/bundles/org.xkbcommon/libxkbcommon.so.0)"
+  touch vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
+  run build
+  [[ "${output}" == *"rm -rf build/obj/xkeyboard-config"* ]]
+  [[ "${output}" != *"rm -rf build/obj/xkbcommon"* ]]
+
+  touch vendor/libraries/org.xkbcommon/src/.get-version
+  run build
+  [[ "${output}" == *"rm -rf build/obj/xkbcommon"* ]]
+  [[ "${output}" != *"rm -rf build/obj/xkeyboard-config"* ]]
+  [[ "$(sha256sum build/obj/bundles/org.xkbcommon/libxkbcommon.so.0)" == "${library}" ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a deleted keymap digest is made again" {
+  digest="$(sha256sum build/obj/digests/xkb-data)"
+  rm build/obj/digests/xkb-data
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/digests/xkb-data)" == "${digest}" ]]
 }

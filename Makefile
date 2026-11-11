@@ -166,6 +166,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     LIBEVDEV_BUNDLE   := org.freedesktop.libevdev
     MTDEV_BUNDLE      := org.bitmath.mtdev
     XKBCOMMON_BUNDLE  := org.xkbcommon
+    XKBDATA_PACKAGE   := org.freedesktop.xkeyboard-config
 
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
@@ -1154,8 +1155,42 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	+$(MAKE) -C $(MTDEV_WORK) install-strip >/dev/null
 	$(call install_library,MTDEV) && touch $@
 
+    # ── xkeyboard-config ──────────────────────────────────────────────────────
+    # The keymap data, installed by its own Meson build (it has no compiled
+    # parts, so no cross file) and synced into the xkbcommon bundle's xkb
+    # folder with each symlink there followed. Its options are in a fragment of
+    # their own, so they rebuild the data and not the library (R14). Its
+    # digest lists the folder's files with their hashes (R37).
+    XKBDATA_SRC    := $(VENDOR_LIBRARIES)/$(XKBDATA_PACKAGE)/src
+    XKBDATA_WORK   := $(OBJ)/xkeyboard-config
+    XKBDATA_PREFIX := $(CURDIR)/$(XKBDATA_WORK)/prefix
+    XKBDATA_TREE   := $(BUNDLES)/$(XKBCOMMON_BUNDLE)/xkb
+
+    include src/$(XKBCOMMON_BUNDLE)/xkeyboard-config.mk
+
+    $(SETTINGS)/xkeyboard-config: FORCE | $(SETTINGS)
+	$(file >$@.new,$(XKBDATA_OPTIONS) $(XKBDATA_BASE))
+	$(INSTALL_NEW)
+
+    $(DIGESTS)/xkb-data: $(call stamped,xkeyboard-config)
+	$(NO_COMMAND)
+
+    $(call stamped,xkeyboard-config): $(XKBDATA_SRC)/.get-version \
+        src/$(XKBCOMMON_BUNDLE)/xkeyboard-config.mk $(SETTINGS)/xkeyboard-config \
+        $(call missing,$(DIGESTS)/xkb-data)
+	rm -rf $(XKBDATA_WORK)
+	mkdir -p $(XKBDATA_WORK) $(XKBDATA_TREE) $(DIGESTS) $(dir $@)
+	$(MESON) setup $(XKBDATA_WORK)/build $(XKBDATA_SRC) --buildtype=release \
+		--prefix=$(XKBDATA_PREFIX) $(XKBDATA_OPTIONS) >/dev/null
+	$(MESON) install -C $(XKBDATA_WORK)/build --quiet
+	rsync -rL --checksum --delete $(XKBDATA_PREFIX)/$(XKBDATA_BASE)/ $(XKBDATA_TREE)/
+	cp $(XKBDATA_SRC)/COPYING $(XKBDATA_TREE)/COPYING
+	(cd $(XKBDATA_TREE) && find . -type f | LC_ALL=C sort | xargs sha256sum) \
+		>$(DIGESTS)/xkb-data.new
+	$(call INSTALL_TO,$(DIGESTS)/xkb-data) && touch $@
+
     .PHONY: _libraries
-    _libraries: $(foreach id,$(LIBRARIES),$(DIGESTS)/$($(id)_NAME) $($(id)_FILE) \
+    _libraries: $(DIGESTS)/xkb-data $(foreach id,$(LIBRARIES),$(DIGESTS)/$($(id)_NAME) $($(id)_FILE) \
         $(call licence_files,$(id)) $(BUNDLES)/$($(id)_BUNDLE)/manifest.kdl)
 
     # ── Fonts ─────────────────────────────────────────────────────────────────

@@ -23,7 +23,7 @@ forced=(
   build/obj/settings/libcxx build/obj/settings/libcxx-native
   build/obj/settings/native-cxx.cfg build/obj/settings/freetype build/obj/settings/harfbuzz
   build/obj/settings/libevdev build/obj/settings/mtdev
-  build/obj/settings/xkbcommon
+  build/obj/settings/xkbcommon build/obj/settings/xkeyboard-config
 )
 
 musl_pin=vendor/libraries/org.libc.musl/src/.get-version
@@ -38,6 +38,7 @@ harfbuzz_pin=vendor/libraries/io.github.harfbuzz/src/.get-version
 libevdev_pin=vendor/libraries/org.freedesktop.libevdev/src/.get-version
 mtdev_pin=vendor/libraries/org.bitmath.mtdev/src/.get-version
 xkbcommon_pin=vendor/libraries/org.xkbcommon/src/.get-version
+xkbdata_pin=vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
 
 # Prints the components a build would remake, one per line, sorted, as one
 # line. It probes the goal in `goal`, which is `_compile`, the build's. The toolchain's work folder is its sysroot, which sits beside the
@@ -54,7 +55,7 @@ remade() {
     touch -r "build/obj/stamps/${file##*/}" "${file}"
   done
   names="$(make -n "${args[@]}" "$@" "${goal:-_compile}" 2>&1 \
-    | grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|harfbuzz|libevdev|mtdev|xkbcommon|fonts/[a-z0-9.-]+)$' \
+    | grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|harfbuzz|libevdev|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$' \
     | sed -E 's|/sysroot$||; s|.*/||' | LC_ALL=C sort | tr '\n' ' ')"
   for i in "${!digests[@]}"; do
     touch -d "${times[i]}" "${digests[i]}"
@@ -186,6 +187,18 @@ probe() {
 
 # Covers: gui-toolchain R14
 @test "xkbcommon's settings and pinned version remake xkbcommon alone" {
+  [[ "$(probe src/org.xkbcommon/build.mk)" == "xkbcommon " ]]
+  [[ "$(remade -W "${xkbcommon_pin}")" == "xkbcommon " ]]
+}
+
+# Covers: gui-toolchain R14, R37
+@test "the keymap data's options and pinned version remake it alone, not libxkbcommon.so.0" {
+  [[ "$(probe src/org.xkbcommon/xkeyboard-config.mk)" == "xkeyboard-config " ]]
+  [[ "$(remade -W "${xkbdata_pin}")" == "xkeyboard-config " ]]
+}
+
+# Covers: gui-toolchain R14, R37
+@test "libxkbcommon's fragment and pin do not remake the keymap data" {
   [[ "$(probe src/org.xkbcommon/build.mk)" == "xkbcommon " ]]
   [[ "$(remade -W "${xkbcommon_pin}")" == "xkbcommon " ]]
 }
