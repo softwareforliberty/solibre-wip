@@ -1,4 +1,5 @@
 /* Covers: console-shell R25, R28, R29, R30, R31, R32, R33, R34, R35, R42 */
+/* Covers: process-identities R8 */
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>

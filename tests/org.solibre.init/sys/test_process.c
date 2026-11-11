@@ -1,4 +1,5 @@
-/* Covers: console-shell R28, R29, R32; process-identities R4 to R7, R25 */
+/* Covers: console-shell R28, R29, R32 */
+/* Covers: process-identities R4, R5, R6, R7, R25 */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -585,20 +586,45 @@ static void starts_a_service_with_no_controlling_terminal(void)
 	struct pty pty;
 	struct report r;
 	char out[OUT_BYTES];
+	char before[STATUS_BYTES];
+	char after[STATUS_BYTES];
+	char want[128];
+	gid_t extra[] = { 1, 2 };
 	pid_t pid = 0;
 
 	pty_open(&pty);
 	report_on(&r, pty.path);
 	r.start.session = PROCESS_AS_SERVICE;
+	r.start.uid = DISPLAY_UID;
+	r.start.gid = DISPLAY_GID;
+	CHECK(setgroups(2, extra) == 0);
+	own_identity(before, sizeof(before));
 	CHECK(process_spawn(&r.start, &pid) == 0);
 	pty_read_until(&pty, out, sizeof(out), END_MARK);
 	wait_for(&pty, pid);
+	own_identity(after, sizeof(after));
+	CHECK(setgroups(0, NULL) == 0);
 	pty_close(&pty);
 
 	CHECK(has_line(out, "leader=1"));
 	CHECK(has_line(out, "ctty=0"));
 	CHECK(has_line(out, "tty_nr=0"));
 	CHECK(has_line(out, "fds=0 1 2 "));
+	for (int fd = 0; fd < 3; fd++) {
+		snprintf(want, sizeof(want), "rw%d=1", fd);
+		CHECK(has_line(out, want));
+	}
+	snprintf(want, sizeof(want), "Uid:\t%d\t%d\t%d\t%d\n", DISPLAY_UID,
+		 DISPLAY_UID, DISPLAY_UID, DISPLAY_UID);
+	CHECK(strstr(out, want) != NULL);
+	snprintf(want, sizeof(want), "Gid:\t%d\t%d\t%d\t%d\n", DISPLAY_GID,
+		 DISPLAY_GID, DISPLAY_GID, DISPLAY_GID);
+	CHECK(strstr(out, want) != NULL);
+	CHECK(groups_are_empty(out));
+	CHECK(strstr(out, "CapPrm:\t" NO_CAPS "\n") != NULL);
+	CHECK(strstr(out, "CapEff:\t" NO_CAPS "\n") != NULL);
+	CHECK(strstr(out, "CapAmb:\t" NO_CAPS "\n") != NULL);
+	CHECK_STR(before, after);
 }
 
 static void fails_for_a_service_whose_device_is_missing(void)
