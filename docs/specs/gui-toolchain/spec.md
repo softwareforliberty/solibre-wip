@@ -294,9 +294,9 @@ set of cases that a new smoke step checks. The users are the `display-core`,
   [Library options](#library-options), installs in the folder its
   `xkb-base` option names, each symlink there copied as the file it
   resolves to, so the bundle holds no symlink.
-- **R38:** `config/kernel.config` sets `CONFIG_INPUT_EVDEV=y` and
-  `CONFIG_INPUT_UINPUT=y`, so `scripts/check-kconfig.sh` fails the build if
-  either doesn't take.
+- **R38:** `config/kernel.config` sets `CONFIG_INPUT_EVDEV=y`,
+  `CONFIG_INPUT_UINPUT=y` and its prerequisite `CONFIG_INPUT_MISC=y`, so
+  `scripts/check-kconfig.sh` fails the build if any doesn't take.
 - **R39:** Nothing new in the edition image or on the main partition is a
   legacy folder, and after the smoke test's session `/` still holds exactly
   the seven folders.
@@ -654,3 +654,4 @@ None.
 | 2026-11-11 | R14 | The C++ runtime's inputs include the vendored kernel's UAPI headers. | spec-reviewer 2 (spec-4): R14 gave libc++ only musl's output, so a kernel re-pin left it stale. |
 | 2026-11-11 | Q1, Assumptions | Q1 names the `gui-check` code left out of the floor (the calls to FreeType, HarfBuzz, xkbcommon, libinput, our libudev and uinput, the non-root child, the case table and `main`), and puts argument parsing, R31's uid check and the output lines in the natively tested core. | spec-reviewer 1 and 3 (spec-4): "the target-only libraries" was undefined, and R31's uid error and R32 had no test. |
 | 2026-11-11 | Smoke test | The `gui` row also runs `gui-check shape` on Inter with `A`, empty text and invalid UTF-8, on a missing font, and with bad arguments, checking each output and status. | spec-reviewer 1 (spec-4): nothing ran R30's paths or R32, which Q1 leaves to the smoke step. |
+| 2026-11-11 | R38 | Names `CONFIG_INPUT_MISC`, `CONFIG_INPUT_UINPUT`'s prerequisite. | spec-reviewer 15 (spike-1) |

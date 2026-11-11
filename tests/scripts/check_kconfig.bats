@@ -62,3 +62,11 @@ teardown() {
     grep -qxF -- "${option}" config/kernel.config
   done
 }
+
+# Covers: gui-toolchain R38
+@test "the real fragment sets the input options R38 names" {
+  for option in CONFIG_INPUT_MISC=y CONFIG_INPUT_EVDEV=y \
+    CONFIG_INPUT_UINPUT=y; do
+    grep -qxF -- "${option}" config/kernel.config
+  done
+}
