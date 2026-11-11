@@ -431,18 +431,35 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     # Drops what the programs left behind: the coverage counters, which add up
     # from run to run, and whatever belongs to a program that no longer exists.
-    # Only under the build folder, as it deletes.
-    PRUNE_KEEP := $(foreach p,$(ALL_TEST_PROGRAMS),! -path $(TEST_OBJ)/$(p) \
-        ! -path $(TEST_OBJ)/$(p).objs ! -path $(TEST_OBJ)/$(p).cc)
+    # Only under the build folder, as it deletes. One recipe line for each
+    # kind of program, and for the folders of no kind, so that no line
+    # outgrows the kernel's limit on an argument however many programs there
+    # are (the blank line ends the definition).
+    test_kinds = $(sort $(foreach p,$(ALL_TEST_PROGRAMS),$(call test_kind,$(p))))
+    define prune_kind
+    test ! -d $(TEST_OBJ)/$(1) || find $(TEST_OBJ)/$(1) -mindepth 1 \
+        -maxdepth 1 $(foreach p,$(filter $(1)/%,$(ALL_TEST_PROGRAMS)), \
+        ! -path $(TEST_OBJ)/$(p) ! -path $(TEST_OBJ)/$(p).objs \
+        ! -path $(TEST_OBJ)/$(p).cc) -exec rm -rf {} +
+
+    endef
     # In a kept program's objects folder, only the objects it compiles now and
     # their notes (*.gcno) stay, so a source it dropped leaves nothing for
     # gcovr to read.
-    # One recipe line for each program, so no line outgrows the kernel's limit
-    # on an argument however many programs there are (the blank line ends it).
+    # Three recipe lines for each program, one for the objects, one for the
+    # notes and one for anything else, run in the folder so that the paths are
+    # short: no line outgrows the kernel's limit on an argument however many
+    # sources a program compiles (the blank line ends the definition).
+    prune_kept = $(patsubst $(TEST_OBJ)/$(1).objs/%,./%,$(call test_objs,$(1)))
     define prune_objs
-    test ! -d $(TEST_OBJ)/$(1).objs || find $(TEST_OBJ)/$(1).objs \
-        -type f $(foreach o,$(call test_objs,$(1)),! -path $(o) \
-        ! -path $(o:.o=.gcno)) -delete
+    test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
+        && find . -type f ! -name '*.o' ! -name '*.gcno' -delete; }
+    test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
+        && find . -name '*.o' $(foreach o,$(call prune_kept,$(1)),! -path $(o)) \
+        -delete; }
+    test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
+        && find . -name '*.gcno' $(foreach o,$(call prune_kept,$(1)),\
+        ! -path $(o:.o=.gcno)) -delete; }
 
     endef
 
@@ -450,13 +467,19 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PRUNE_GUARD = case "$(TEST_OBJ)" in *..*|*/|*/.) exit 1;; \
         $(OBJ)/tests/*/*) exit 1;; $(OBJ)/tests/?*) ;; *) exit 1;; esac
 
+    # The folders of no kind, then each kind's, then each program's objects.
+    PRUNE_FOLDERS = test ! -d $(TEST_OBJ) || find $(TEST_OBJ) -mindepth 2 \
+        -maxdepth 2 $(foreach k,$(test_kinds),! -path $(TEST_OBJ)/$(k)/'*') \
+        -exec rm -rf {} +
+    PRUNE_ALL = $(foreach k,$(test_kinds),$(call prune_kind,$(k))) \
+        $(foreach p,$(ALL_TEST_PROGRAMS),$(call prune_objs,$(p)))
+
     .PHONY: _prune-tests
     _prune-tests:
 	$(PRUNE_GUARD)
 	test ! -d $(TEST_OBJ) || find $(TEST_OBJ) -name '*.gcda' -delete
-	test ! -d $(TEST_OBJ) || find $(TEST_OBJ) -mindepth 2 -maxdepth 2 \
-		$(PRUNE_KEEP) -exec rm -rf {} +
-	$(foreach p,$(ALL_TEST_PROGRAMS),$(call prune_objs,$(p)))
+	$(PRUNE_FOLDERS)
+	$(PRUNE_ALL)
 
     # Each test program takes the directory it may write under. Then gcovr
     # fails the run when branch coverage is under the floor in gcovr.cfg. The
