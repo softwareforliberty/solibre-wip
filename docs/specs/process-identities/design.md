@@ -168,10 +168,10 @@ Alternatives considered, each an unattended decision:
     `-Isrc/org.solibre.sandbox`, includes `"sandbox.h"`, the only header
     at the bundle's top level, and links `$(OBJ)/sandbox/libsandbox.a`;
     `SANDBOX_INCLUDE` and `SANDBOX_LIB` name the two.
-  - **`sandbox-check`:** a stamp rule on `sandbox-check.o` and the library
-    links `-static` into the bundle file's `.new`, then `INSTALL_TO`, so
-    the image rebuilds only for new bytes (R20); the bundle file follows
-    the stamp.
+  - **`sandbox-check`:** a stamp rule on `sandbox-check.o`, `sys/check.o`
+    and the library links `-static` into the bundle file's `.new`, then
+    `INSTALL_TO`, so the image rebuilds only for new bytes (R20); the
+    bundle file follows the stamp. `sys/check.o` isn't archived.
   - **Tests:** a test program's kind may be `sandbox-core` or
     `sandbox-sys`, mapping `sandbox-<k>/test_<name>` to
     `tests/org.solibre.sandbox/<k>/test_<name>.c`, and to the subject
@@ -221,7 +221,8 @@ Alternatives considered, each an unattended decision:
   beside `sandbox-check.c` and `manifest.kdl`; the private core is under
   `core/` and the edge under `sys/`, as in the init bundle, and the
   bundle's files include each other by relative path (`"../sandbox.h"`,
-  `"../core/filter.h"`).
+  `"../core/filter.h"`). `sys/check.c` is `sandbox-check`'s case runner,
+  linked into the command only, not into `libsandbox.a`.
 - **Interface:**
   - `sandbox.h` (public): [Sandbox helper](spec.md#sandbox-helper)'s
     declarations, `<stddef.h>` its only include, the `#error` of R9 for any
@@ -251,15 +252,21 @@ Alternatives considered, each an unattended decision:
 
 - **Job:** R17, R18.
 - **Depends on:** `sandbox.h`, the C library and its threads.
-- **Interface:** `main` prints the usage line and exits 2 for any
-  argument. Otherwise, for each row of a `static const` table of case name,
-  function and expected end (exit 0, or `SIGSYS`), it flushes stdout,
-  forks and waits; the child sets `RLIMIT_CORE` to 0, runs the case
-  function, which builds its own rule list with the calls it needs to
-  finish (such as `exit_group`), enters, makes its call and `_exit`s. The
-  parent prints the case's line ([Sandbox check](spec.md#sandbox-check-cases))
-  and exits 1 if any failed. The `32-bit` and `x32` cases use x86-64
-  inline assembly and `syscall`; the program is built only for x86-64.
+- **Interface:**
+  - `sys/check.h`/`sys/check.c` (edge, both architectures): `struct
+    check_case` (name, function, expected end: exit 0 or `SIGSYS`) and
+    `int check_run(const struct check_case *cases, size_t count, FILE
+    *out)`. For each case it flushes `out`, forks and waits; the child sets
+    `RLIMIT_CORE` to 0 and runs the function, which ends the child itself;
+    when the function returns, the child `_exit`s 1. It writes the
+    case's line ([Sandbox check](spec.md#sandbox-check-cases)) to `out`
+    and returns 0 when every case passed, 1 otherwise.
+  - `sandbox-check.c`: `main` prints the usage line and exits 2 for any
+    argument, otherwise returns `check_run` over its `static const` table
+    of the six cases, with `stdout`. Each case function builds its own
+    rule list with the calls it needs to finish (such as `exit_group`),
+    enters and makes its call. The `32-bit` and `x32` cases use x86-64
+    inline assembly and `syscall`; the program is built only for x86-64.
 
 ### Kernel configuration: `config/kernel.config`
 
@@ -289,9 +296,10 @@ Alternatives considered, each an unattended decision:
     core includes Linux headers by design; checks for `_sandbox-imports`, `arch-test` over `core/filter.c`, `core/filter.h`,
     `sys/sandbox.c`, `sys/check.c` and `sys/check.h`, `nested-include` over the bundle's files, and
     `sys-include` over its `core/`.
-  - `gcovr.cfg` adds `core/filter.c` and `sys/sandbox.c`;
-    `pyproject.toml` adds `tests/identgen` to `testpaths` and
-    `tools/identgen` to coverage's `source`.
+  - `gcovr.cfg` adds `core/filter.c`, `sys/sandbox.c` and `sys/check.c`;
+    `pyproject.toml` adds `tests/identgen` and `tests/kdlnodes` to
+    `testpaths` and `tools/identgen` and `tools/kdlnodes` to coverage's
+    `source`.
 
 ### Documents
 
@@ -349,8 +357,8 @@ Alternatives considered, each an unattended decision:
 - **Spawn edge:** the failing step's negative errno, as now.
 - **Helper:** `-EINVAL` from the core, the kernel's negative errno from the
   edge; it prints nothing (R15).
-- **`sandbox-check`:** a line per case, the exit status, and the usage
-  line.
+- **`sandbox-check`:** a line per case and the status, from `check_run`,
+  and the usage line.
 
 ## Dependencies
 
@@ -395,6 +403,13 @@ Alternatives considered, each an unattended decision:
     across `fork` and `execve` of the test itself). The children that must
     keep their coverage counters enter with every number below
     `SANDBOX_MAX_RULES` allowed and `exit` normally.
+  - `tests/org.solibre.sandbox/sys/test_check.c`, native, `check_run`
+    over cases of its own writing to a temporary stream (R18): a passing
+    exit and a passing `SIGSYS` give `ok` lines and 0; a case expected to
+    exit 0 that exits 3, one expected to be killed that exits 0, and one
+    killed by `SIGTERM` give `failed (exited 3)`, `failed (exited 0)` and
+    `failed (killed by signal 15)`, and 1; a case that exits 0 only when
+    its `RLIMIT_CORE` is 0 passes.
   - `sys/test_process.c` adds: a start as `display`, from the generated
     header, reporting its `Uid`, `Gid`, `Groups`, `CapPrm`, `CapEff` and
     `CapAmb` lines (R4); `EACCES` for a root-only folder and a 0700
@@ -418,7 +433,7 @@ Alternatives considered, each an unattended decision:
   no interpreter and no `NEEDED`); `sandbox_check.bats` (R18's usage line
   and exit 2); `component_rebuilds.bats` (the helper's sources and the
   identities file); the no-change build; the smoke test (R19, Q3); Mull's
-  80% over `test_filter`, `test_sandbox`, `test_process` and
+  80% over `test_filter`, `test_sandbox`, `test_check`, `test_process` and
   `test_console_shells`, and gcovr's floor (Q1, Q2).
 - **By hand in the spike:** R18's no core file, running `sandbox-check` in
   a writable folder of the booted system; `make run`.
@@ -456,7 +471,7 @@ Alternatives considered, each an unattended decision:
 | R15 | Sandbox helper, Gates and tests (`_sandbox-imports`) |
 | R16 | Kernel configuration, Build (`check-kconfig.sh`) |
 | R17 | Build, Sandbox check, Gates and tests (`edition_image.bats`) |
-| R18 | Sandbox check, Smoke test, Gates and tests (`sandbox_check.bats`) |
+| R18 | Sandbox check (`sys/check.c`), Smoke test, Gates and tests (`test_check`, `sandbox_check.bats`) |
 | R19 | Smoke test, Gates and tests (`smoke_test.bats`) |
 | R20 | Build, Gates and tests (`build-steps`, `make_noop_build.bats`, `component_rebuilds.bats`, audit) |
 | R21 | Sandbox helper (`manifest.kdl`), Gates and tests (manifest test) |
@@ -497,6 +512,9 @@ Each is checked in `scripts/check` unless it says otherwise.
   `tests/identgen/test_imports.py`, `tests/kdlnodes/test_imports.py` and
   `tests/pathgen/test_imports.py`, using `tests/import_rule.py`, with the
   full `tools.` names of the [Python import root](#python-import-root-pyprojecttoml-and-the-tools-callers).
+- Only `core/filter.o` and `sys/sandbox.o` are archived into
+  `libsandbox.a`; `sys/check.o` links into `sandbox-check` alone, so
+  `_sandbox-imports` doesn't cover it.
 
 ## Change log
 
@@ -505,7 +523,10 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Build, Gates and tests | `_sandbox-imports` is a script, `scripts/check-sandbox-imports.sh`; `nested-include` is two patterns, for the host's `grep`; the `core includes` check covers the init core only. | spike: checkmake's five-line recipe limit; the gate runs `check-lines.sh` on macOS; the sandbox core includes `<linux/filter.h>`. |
 | 2026-11-11 | Testing | The errno cases in sanitized children use `getgid`: LeakSanitizer's `getppid` fails and hangs the exit. | spike |
 | 2026-11-11 | Boundary rules | `core/filter.o` and `sys/sandbox.o` may also call `__stack_chk_fail`. | spike-1 spec-reviewer 6: the build's stack protector adds it; the row was missing. |
+| 2026-11-11 | Sandbox check, Build, Gates and tests, Testing | The case runner and line format move to `sys/check.c` (`check_run`), tested natively by `test_check`; `sandbox-check.c` keeps `main` and the cases. | spike-1 spec-reviewer 2: nothing tested the `failed` lines and exit 1. |
+| 2026-11-11 | Sandbox helper | The Layout says `sys/check.c` is `sandbox-check`'s case runner, linked into the command only. | design-3 architecture-reviewer 1: the Layout called all of `sys/` the helper's edge. |
 | 2026-11-11 | Python import root, Identities, Gates and tests, Testing, Traceability, Alternatives | The tools import as `tools.<pkg>` from the repository root and run as `-m tools.<pkg>`; pytest and mypy name `.` for `tools`; mutmut gains `also_copy` and skips `subprocess`-marked tests; the audit's patterns keep `tools.`. | spike-2 spec-reviewer 1: under `pythonpath = ["tools"]` the tests import `identgen.*` while mutmut keys `tools.identgen.*`, so it scores nothing. |
+| 2026-11-11 | Sandbox check | `check_run`'s child `_exit`s 1 when a case function returns. | spike-2 spec-reviewer 4: the design said 0, which would pass such a case. |
 | 2026-11-11 | Python import root, Boundary rules | The import-rule tests pass `tools.<pkg>` to `imported_names`, forbid `tools.kdlnodes.parse` and `tools.<pkg>.__main__`, and each finder self-test catches a `from tools.kdlnodes import parse` and a relative import. | design-4 architecture-reviewer 1: with bare names the rules match nothing under the new import root. |
 | 2026-11-11 | Documents | Console-shell's and filesystem-hierarchy's designs get the `$PYTHON -m tools.<pkg>` invocations, with change log rows. | design-4 architecture-reviewer 2: their documented commands would no longer run. |
 | 2026-11-11 | Python import root | mutmut's `also_copy` names the folder `src/org.solibre.init/` for the manifest, not the file. | 1.3: mutmut 3 fails copying a file whose folder it hasn't made. |

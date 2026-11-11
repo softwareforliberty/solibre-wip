@@ -1,5 +1,6 @@
-# Mutants of the init's C sources that no test can kill, because they behave
-# as the original does for every input (test-scaffolding R28). One per line:
+# Mutants of the init's and the sandbox helper's C sources that no test can
+# kill, because they behave as the original does for every input
+# (test-scaffolding R28). One per line:
 #   <source>:<line>:<column>: <mutator>: <reason>
 # The reason starts with the ground it rests on, and why no behaviour changes:
 #   ground (a): the difference depends only on compile-time constants
@@ -39,3 +40,4 @@ src/org.solibre.init/sys/process.c:123:20: cxx_lt_to_le: ground (a): F_DUPFD_CLO
 src/org.solibre.init/sys/process.c:124:18: cxx_ge_to_gt: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
 src/org.solibre.init/sys/process.c:125:24: cxx_ge_to_gt: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
 src/org.solibre.init/sys/process.c:146:33: cxx_lt_to_le: ground (d): waitpid without WNOHANG returns the child's pid or -1, never 0
+src/org.solibre.sandbox/sys/check.c:28:31: cxx_lt_to_le: ground (d): waitpid on the pid just forked returns that pid or -1, never 0 (no WNOHANG), so < 0 and <= 0 agree for every input
