@@ -516,7 +516,10 @@ Alternatives considered, each an unattended decision:
       `_print-cxx-flags`), `c++ static analysis` (Cppcheck), Flawfinder
       over the C++ files too, and the new `check-lines.sh` rules;
     - `dev_obj` mounts the vendor volumes read-only for the native
-      runtime, so the gate needs one `make vendor` first.
+      runtime, so the gate needs one `make vendor` first, and gives its
+      container `CAP_NET_ADMIN`, which `test_netlink` needs to send to a
+      uevent socket's port (the container's own network namespace is
+      its scope);
   - `scripts/audit`:
     - its `Guides:` and `# No guide` lines change as the gate's do;
     - `c++ edges` runs clang-tidy and Cppcheck over `gui-check`'s `sys/`,
@@ -526,7 +529,8 @@ Alternatives considered, each an unattended decision:
     - `udev tests as display` runs each `udev-*` test program as `display`
       with `--cap-drop ALL` and `GCOV_PREFIX` in a temporary folder (Q3);
     - `c mutation tests` passes `TEST_CXX` with Mull's plugin
-      (`MULL_CXX`), and its containers mount the vendor volumes;
+      (`MULL_CXX`), and its containers mount the vendor volumes and keep
+      `CAP_NET_ADMIN` with the capabilities they already keep;
     - `amd64 tools` adds `toolchain.bats`.
 
 ### Documents
@@ -880,3 +884,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Our libudev | The parent subsystem-and-devtype test is in `core/match`; `LoadParent` takes no filter. | architecture-reviewer 2 (spike-1) |
 | 2026-11-11 | Our libudev | `ResolveSyspath` leaves a missing entry to the device layer; `core/syspath` holds `SplitPath`, `JoinPath` and `LastComponent`, and `core/properties` `SplitDevnum`. | architecture-reviewer 3 (spike-1) |
 | 2026-11-11 | Our libudev | `Sysfs` also has `Exists`, for the device layer's check that a folder is there. | rebuild 3.6 |
+| 2026-11-11 | Gates and tests | The gate's `dev_obj` container and the audit's read-only containers keep `CAP_NET_ADMIN`. | rebuild 3.7: the kernel refuses a send to another socket's port without it, measured in a default container (EPERM) |

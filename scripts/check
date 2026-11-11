@@ -134,13 +134,14 @@ vendor_volumes() {
 # Runs a command in the build image, like dev, with the volume that holds the
 # intermediate build files, so the init objects and the test programs compile
 # only when their sources or flags changed, and the vendor volumes, read-only,
-# for the native C++ runtime.
+# for the native C++ runtime. The container may send to a netlink socket
+# (CAP_NET_ADMIN, in its own network namespace), as the uevent test does.
 dev_obj() {
   local volumes
   mapfile -t volumes < <(vendor_volumes)
   docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
-    -v "${PWD}:/os" "${volumes[@]}" -v "${OBJ_VOLUME}:/os/build/obj" \
-    -w /os "${IMAGE}" "$@"
+    --cap-add NET_ADMIN -v "${PWD}:/os" "${volumes[@]}" \
+    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" "$@"
 }
 
 # Lists the project's own files matching the given pathspecs, tracked or

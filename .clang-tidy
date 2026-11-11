@@ -20,8 +20,9 @@ WarningsAsErrors: "*"
 HeaderFilterRegex: .*/org\.solibre\.(udev|gui-check)/.*
 CheckOptions:
   # The tool's table of standard symbols lacks <expected>, which it takes
-  # for unused where it is the header that provides std::expected.
-  misc-include-cleaner.IgnoreHeaders: expected;__expected/.*
+  # for unused where it is the header that provides std::expected, and it
+  # looks for iovec in the private header the C library defines it in.
+  misc-include-cleaner.IgnoreHeaders: expected;__expected/.*;sys/uio\.h;bits/types/.*
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase
   readability-identifier-naming.EnumCase: CamelCase

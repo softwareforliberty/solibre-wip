@@ -178,7 +178,8 @@ docker_lines() {
   [[ "${lines[1]}" == *"equivalent-mutants.txt src/a.c src/b.c "* ]]
 }
 
-@test "the read-only containers drop every capability but the five they need" {
+# Covers: gui-toolchain R23, R24
+@test "the read-only containers drop every capability but the six they need" {
   export LISTING=$'core/test_a src/a.c'
   audit_function c_mutation_tests
   docker_lines ' sh core/test_a |_print-test-programs|check-list'
@@ -188,7 +189,8 @@ docker_lines() {
     [[ "${line}" == *"--security-opt no-new-privileges "* ]]
     added="$(grep -o -- '--cap-add [A-Z_]*' <<<"${line}" | sort | tr '\n' ' ')"
     [[ "${added}" == "--cap-add CHOWN --cap-add DAC_OVERRIDE "* ]]
-    [[ "${added}" == *" --cap-add FOWNER --cap-add SETGID --cap-add SETUID " ]]
+    [[ "${added}" == *" --cap-add FOWNER --cap-add NET_ADMIN "* ]]
+    [[ "${added}" == *" --cap-add SETGID --cap-add SETUID " ]]
   done
 }
 

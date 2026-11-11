@@ -10,7 +10,9 @@ setup() {
   exit_trap="$(trap -p EXIT)"
   # shellcheck source=/dev/null
   source scripts/check
-  set +eu
+  # Back to bats' own options, which the gate's would replace.
+  set +u +o pipefail
+  set -e
   eval "${exit_trap}"
   use_local_tools
   work="${BATS_TEST_TMPDIR}/tree"
@@ -19,7 +21,8 @@ setup() {
   cp -P "${repo}/src/org.solibre.udev/.clang-format" \
     "${work}/src/org.solibre.udev/"
   printf -- '-nostdinc++\n' >"${work}/build/obj/settings/native-cxx.cfg"
-  cp -R "${repo}/Makefile" "${repo}/tools" "${repo}/config" "${BATS_TEST_TMPDIR}/"
+  cp -R "${repo}/Makefile" "${repo}/tools" "${repo}/config" "${repo}/src" \
+    "${BATS_TEST_TMPDIR}/"
   cd "${work}" || return
   good="src/org.solibre.udev/good.cc"
   bad="src/org.solibre.udev/bad.cc"
@@ -181,6 +184,7 @@ make_tree() {
 @test "the gate's offline objects container mounts each vendor volume read-only" {
   cd "${repo}"
   eval "${real_dev_obj}"
+  # shellcheck disable=SC2329 # The gate's function calls this.
   docker() { printf '%s\n' "$@"; }
 
   run dev_obj true
@@ -191,4 +195,17 @@ make_tree() {
     grep -qx "myfoss-os-${pkg//\//-}:/os/${pkg}/src:ro" <<<"${output}"
   done
   grep -qx 'myfoss-os-build-obj:/os/build/obj' <<<"${output}"
+}
+
+# Covers: gui-toolchain R23, R24
+@test "the gate's offline objects container may send to a netlink socket" {
+  cd "${repo}"
+  eval "${real_dev_obj}"
+  # shellcheck disable=SC2329 # The gate's function calls this.
+  docker() { printf '%s\n' "$@"; }
+
+  run dev_obj true
+
+  grep -qx 'NET_ADMIN' <<<"${output}"
+  grep -qx -e '--cap-add' <<<"${output}"
 }

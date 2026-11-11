@@ -30,10 +30,11 @@ readonly BASE_BRANCH="master"
 # The Linux capabilities the read-only containers keep, as docker flags: the
 # sys tests run as root, and their R25 test changes owners and drops to an
 # unprivileged user. A real run of the C mutation tests failed without any of
-# these five.
+# the first five; the uevent test sends to a netlink socket, which needs the
+# sixth.
 readonly KEPT_CAPS=(
   --cap-add CHOWN --cap-add SETUID --cap-add SETGID
-  --cap-add DAC_OVERRIDE --cap-add FOWNER
+  --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add NET_ADMIN
 )
 readonly MUTATION_MIN=80
 
