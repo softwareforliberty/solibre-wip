@@ -241,3 +241,211 @@ one_program_run() {
   [[ "${first}" == "$(grep -E '^(lines|functions|branches):' <<<"${output}")" ]]
   [[ "$(compiles)" -eq 0 ]]
 }
+
+# A C++ test program is built from one bundle's layers. The case adds a probe
+# to our libudev's core and a test for it, and a stand-in compiler that writes
+# the file it is asked for, as the native runtime it needs is built from the
+# vendor volumes, which are not here (R46).
+cxx_probe() {
+  local core="${work}/src/org.solibre.udev/core"
+  mkdir -p "${core}" "${work}/tests/org.solibre.udev/core" "${work}/bin"
+  printf 'int Probe();\n' >"${core}/probe.h"
+  printf '#include "probe.h"\nint Probe() { return 0; }\n' >"${core}/probe.cc"
+  printf '#include "core/probe.h"\nint main() { return Probe(); }\n' \
+    >"${work}/tests/org.solibre.udev/core/test_probe.cc"
+  cat >"${work}/bin/stand-in-cxx" <<'COMPILER'
+#!/bin/sh
+out=""
+previous=""
+for argument; do
+  [ "${previous}" != -o ] || out="${argument}"
+  previous="${argument}"
+done
+[ "$1" != --version ] || { echo "stand-in ${VERSION:-1}"; exit 0; }
+: >"${out}"
+COMPILER
+  chmod +x "${work}/bin/stand-in-cxx"
+  program=udev-core/test_probe
+  build=(make -C "${work}" _c-test-programs TESTDIR="${work}/t"
+    TEST_PROGRAMS="${program}" TEST_CXX="${work}/bin/stand-in-cxx"
+    TEST_CXXFLAGS=-DSTAND_IN NATIVE_CXX_DEPS=)
+  cxx_objects="${tests}/${program}.objs"
+}
+
+# Covers: gui-toolchain Q1, R46
+@test "a C++ test program compiles each source of its layers with the C++ compiler" {
+  cxx_probe
+
+  run "${build[@]}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(compiles)" -ge 2 ]]
+  [[ "${output}" == *"stand-in-cxx -DSTAND_IN"*"-c -o ${tests#"${work}/"}/${program}.objs/src/org.solibre.udev/core/probe.o "* ]]
+  [[ "${output}" == *"-c -o ${tests#"${work}/"}/${program}.objs/tests/org.solibre.udev/core/test_probe.o "* ]]
+  [[ "${output}" == *"-o build/obj/tests/gate/${program} "* ]]
+  [[ -e "${tests}/${program}" ]]
+}
+
+# Covers: gui-toolchain Q1
+@test "a second C++ build with nothing changed compiles and links nothing" {
+  cxx_probe
+  "${build[@]}"
+
+  run "${build[@]}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(compiles)" -eq 0 ]]
+  [[ "${output}" != *"-DSTAND_IN"* ]]
+}
+
+# Covers: gui-toolchain Q1, R46
+@test "an edited C++ header recompiles every object of the C++ program" {
+  cxx_probe
+  "${build[@]}"
+  objects="$(find "${cxx_objects}" -name '*.o' | wc -l)"
+
+  run "${build[@]}" -W src/org.solibre.udev/core/probe.h
+
+  [[ "$(compiles)" -eq "${objects}" ]]
+}
+
+# Covers: gui-toolchain Q1, R46
+@test "an edited init header recompiles no C++ program" {
+  cxx_probe
+  "${build[@]}"
+
+  run "${build[@]}" -W src/org.solibre.init/core/words.h
+
+  [[ "$(compiles)" -eq 0 ]]
+}
+
+# Covers: gui-toolchain Q1, R46
+@test "an edited shared test-support header recompiles the C++ program" {
+  cxx_probe
+  "${build[@]}"
+  objects="$(find "${cxx_objects}" -name '*.o' | wc -l)"
+
+  run "${build[@]}" -W tests/support/check.h
+
+  [[ "$(compiles)" -eq "${objects}" ]]
+}
+
+# Covers: gui-toolchain Q1, R46
+@test "an edited C++ header recompiles no C test program" {
+  cxx_probe
+  "${build[@]}" >/dev/null
+  c_build=(make -C "${work}" _c-test-programs TESTDIR="${work}/t"
+    TEST_PROGRAMS=core/test_path)
+  "${c_build[@]}"
+
+  run "${c_build[@]}" -W src/org.solibre.udev/core/probe.h
+
+  [[ "$(compiles)" -eq 0 ]]
+}
+
+# Covers: gui-toolchain R46
+@test "a changed C++ compiler or flag recompiles every object of the C++ program" {
+  cxx_probe
+  "${build[@]}"
+  objects="$(find "${cxx_objects}" -name '*.o' | wc -l)"
+
+  run "${build[@]}" TEST_CXXFLAGS=-DCHANGED
+
+  [[ "$(compiles)" -eq "${objects}" ]]
+}
+
+# Covers: gui-toolchain R46
+@test "a different C++ compiler build recompiles every object of the C++ program" {
+  cxx_probe
+  VERSION=1 "${build[@]}"
+  objects="$(find "${cxx_objects}" -name '*.o' | wc -l)"
+
+  VERSION=1 run "${build[@]}"
+  [[ "$(compiles)" -eq 0 ]]
+
+  VERSION=2 run "${build[@]}"
+  [[ "$(compiles)" -eq "${objects}" ]]
+}
+
+# Covers: gui-toolchain R46
+@test "a changed Mull key recompiles every object of the C++ program" {
+  cxx_probe
+  "${build[@]}"
+  objects="$(find "${cxx_objects}" -name '*.o' | wc -l)"
+
+  run "${build[@]}" TEST_CC_KEY=other
+
+  [[ "$(compiles)" -eq "${objects}" ]]
+}
+
+# Covers: gui-toolchain R46
+@test "a C++ object waits for the native runtime and its config" {
+  # shellcheck disable=SC2016 # The recipe is make's.
+  printf '_deps:\n\t@echo $(NATIVE_CXX_DEPS)\n' >"${work}/probe.mk"
+
+  run make -s -C "${work}" -f Makefile -f probe.mk _deps
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"build/obj/stamps/libcxx-native"* ]]
+  [[ "${output}" == *"build/obj/settings/native-cxx.cfg"* ]]
+}
+
+# Covers: gui-toolchain R46
+@test "a C++ test program is linked against libc++" {
+  # shellcheck disable=SC2016 # The recipe is make's.
+  printf '_link:\n\t@echo $(TEST_CXX_LINK)\n' >"${work}/probe.mk"
+
+  run make -s -C "${work}" -f Makefile -f probe.mk _link
+
+  [[ "${output}" == "-stdlib=libc++" ]]
+}
+
+# Covers: gui-toolchain Q1, R2, R46
+@test "the C++ test programs take the native config, the language flags and the sanitizers" {
+  # shellcheck disable=SC2016 # The recipe is make's.
+  printf '_flags:\n\t@echo $(TEST_CXXFLAGS)\n' >"${work}/probe.mk"
+
+  run make -s -C "${work}" -f Makefile -f probe.mk _flags
+
+  [[ "${status}" -eq 0 ]]
+  [[ " ${output} " == *" --config="*"/build/obj/settings/native-cxx.cfg "* ]]
+  [[ " ${output} " != *" -stdlib=libc++ "* ]]
+  for flag in -std=c++23 -fno-exceptions -fno-rtti \
+    -Wdocumentation -Werror -g --coverage -fsanitize=address,undefined \
+    -fno-sanitize-recover=undefined; do
+    [[ " ${output} " == *" ${flag} "* ]]
+  done
+}
+
+# Covers: gui-toolchain Q1, R46
+@test "the coverage of C and C++ programs is read apart, C++ through llvm-cov" {
+  cxx_probe
+  # A dry run still writes the files that name each program's flags.
+  mkdir -p "${tests}/core" "${tests}/udev-core"
+
+  run make -C "${work}" -n _c-tests TESTDIR="${work}/t" NATIVE_CXX_DEPS= \
+    ALL_TEST_PROGRAMS="core/test_path ${program}"
+
+  [[ "${status}" -eq 0 ]]
+  gcc_run="$(grep '^gcovr' <<<"${output}" | grep -v llvm-cov)"
+  llvm_run="$(grep '^gcovr' <<<"${output}" | grep llvm-cov)"
+  [[ "${gcc_run}" == *"build/obj/tests/gate/core"* ]]
+  [[ "${gcc_run}" != *"udev-core"* ]]
+  [[ "${llvm_run}" == *"--gcov-executable 'llvm-cov-18 gcov'"* ]]
+  [[ "${llvm_run}" == *"build/obj/tests/gate/udev-core"* ]]
+  [[ "${llvm_run}" == *"--fail-under-branch 0 --fail-under-line 80 "* ]]
+  [[ "${gcc_run}" != *"--fail-under"* ]]
+  [[ "${llvm_run}" != *"gate/core"* ]]
+}
+
+# Covers: gui-toolchain R46
+@test "a run of C programs alone reads no C++ coverage" {
+  mkdir -p "${tests}/core"
+
+  run make -C "${work}" -n _c-tests TESTDIR="${work}/t" \
+    ALL_TEST_PROGRAMS=core/test_path
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c '^gcovr' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" != *llvm-cov* ]]
+}

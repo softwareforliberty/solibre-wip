@@ -217,6 +217,37 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_CFLAGS    := -std=c99 -Wall -Wextra -Werror -g --coverage \
                       -fsanitize=address,undefined -fno-sanitize-recover=undefined
 
+    # Our libudev's and gui-check's C++ test programs (R46). A program of kind
+    # <bundle>-<layer> is tests/<bundle>/<layer>/test_<name>.cc, linked with
+    # the .cc files of that layer and of the layers below it, so a layer's
+    # tests never see the layers above it.
+    UDEV_BUNDLE      := org.solibre.udev
+    GUI_CHECK_BUNDLE := org.solibre.gui-check
+    CXX_LAYERS_udev-core      := core
+    CXX_LAYERS_udev-sys       := core sys
+    CXX_LAYERS_udev-device    := core sys device
+    CXX_LAYERS_udev-api       := core sys device api
+    CXX_LAYERS_gui-check-core := core
+    CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core
+    cxx_kind_bundle = $(if $(filter udev-%,$(1)),$(UDEV_BUNDLE),$(GUI_CHECK_BUNDLE))
+    cxx_kind_layer = $(lastword $(CXX_LAYERS_$(1)))
+    cxx_kind_tests = tests/$(call cxx_kind_bundle,$(1))/$(call cxx_kind_layer,$(1))
+    CXX_TEST_PROGRAMS := $(foreach k,$(CXX_TEST_KINDS),$(patsubst \
+        $(call cxx_kind_tests,$(k))/test_%.cc,$(k)/test_%,$(wildcard \
+        $(call cxx_kind_tests,$(k))/test_*.cc)))
+    # The native test programs are built by Clang, with the native C++ runtime
+    # and the flags every C++ file takes (R1, R2, R46). The config names the
+    # runtime's headers and library; only a link takes -stdlib=libc++, which
+    # a compile would report as unused.
+    TEST_CXX ?= clang++-18
+    TEST_CXXFLAGS ?= --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg \
+        $(CXX_LANGUAGE) $(CXX_WARNINGS) -g --coverage \
+        -fsanitize=address,undefined -fno-sanitize-recover=undefined
+    TEST_CXX_LINK ?= -stdlib=libc++
+    # What a C++ object waits for besides its sources: the native runtime and
+    # its config.
+    NATIVE_CXX_DEPS = $(call stamped,libcxx-native) $(SETTINGS)/native-cxx.cfg
+
     include $(PATHS_MK)
 
     # A bundle's place in the hierarchy, from the formats in paths.mk, and its
@@ -282,6 +313,17 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     test_kind = $(firstword $(subst /, ,$(1)))
     test_name = $(patsubst test_%,%,$(notdir $(1)))
     is_sandbox = $(filter sandbox-%,$(call test_kind,$(1)))
+    is_cxx = $(filter $(CXX_TEST_KINDS),$(call test_kind,$(1)))
+    cxx_bundle = $(call cxx_kind_bundle,$(call test_kind,$(1)))
+    cxx_src_dir = src/$(call cxx_bundle,$(1))/$(call cxx_kind_layer,$(call test_kind,$(1)))
+    cxx_sources = $(call cxx_kind_tests,$(call test_kind,$(1)))/$(notdir $(1)).cc \
+        $(foreach l,$(CXX_LAYERS_$(call test_kind,$(1))), \
+        $(wildcard src/$(call cxx_bundle,$(1))/$(l)/*.cc))
+    # The headers of the program's bundle, in and out of the tests, and the
+    # support header every test takes.
+    cxx_headers = $(wildcard src/$(call cxx_bundle,$(1))/*.h \
+        src/$(call cxx_bundle,$(1))/*/*.h tests/$(call cxx_bundle,$(1))/*.h \
+        tests/$(call cxx_bundle,$(1))/*/*.h) $(SUPPORT_HEADERS)
     sandbox_part = $(patsubst sandbox-%,%,$(call test_kind,$(1)))
     SANDBOX_CORE_SRCS := $(wildcard $(SANDBOX_SRC_DIR)/core/*.c)
     test_file = $(if $(call is_sandbox,$(1)), \
@@ -297,9 +339,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     sandbox_sources = $(SANDBOX_CORE_SRCS) \
         $(if $(filter sys,$(call sandbox_part,$(1))), \
         $(SANDBOX_SRC_DIR)/sys/$(call test_name,$(1)).c)
-    test_sources = $(call test_file,$(1)) \
+    test_sources = $(if $(call is_cxx,$(1)),$(call cxx_sources,$(1)), \
+        $(call test_file,$(1)) \
         $(if $(call is_sandbox,$(1)),$(call sandbox_sources,$(1)), \
-        $(call init_sources,$(1)))
+        $(call init_sources,$(1))))
     # The one source whose mutants score the program (empty when it has none):
     # a step's file name has - where its test's has _.
     test_dashed = $(subst _,-,$(call test_name,$(1)))
@@ -308,15 +351,23 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     test_subject_dir = $(if $(call is_sandbox,$(1)), \
         $(SANDBOX_SRC_DIR)/$(call sandbox_part,$(1)), \
         $(INIT_SRC_DIR)/$(call test_kind,$(1)))
-    test_subject = $(wildcard \
-        $(call test_subject_dir,$(1))/$(call test_subject_name,$(1)).c)
+    test_subject = $(if $(call is_cxx,$(1)),$(wildcard \
+        $(call cxx_src_dir,$(1))/$(call test_name,$(1)).cc),$(wildcard \
+        $(call test_subject_dir,$(1))/$(call test_subject_name,$(1)).c))
     # The init's tests take its flags, the helper's its feature macro alone.
-    test_cppflags = $(if $(call is_sandbox,$(1)),$(SANDBOX_CPPFLAGS), \
-        $(if $(filter core,$(call test_kind,$(1))),,$(INIT_CPPFLAGS)))
-    test_deps = $(if $(call is_sandbox,$(1)), \
+    # A C++ test takes its bundle's folder, which its includes start from.
+    test_cppflags = $(if $(call is_cxx,$(1)),-Isrc/$(call cxx_bundle,$(1)), \
+        $(if $(call is_sandbox,$(1)),$(SANDBOX_CPPFLAGS), \
+        $(if $(filter core,$(call test_kind,$(1))),,$(INIT_CPPFLAGS))))
+    test_deps = $(if $(call is_cxx,$(1)),$(call cxx_headers,$(1)) \
+        $(NATIVE_CXX_DEPS),$(if $(call is_sandbox,$(1)), \
         $(SANDBOX_HEADERS) $(SUPPORT_HEADERS), \
         $(if $(filter core,$(call test_kind,$(1))),$(INIT_HEADERS), \
-        $(HEADER_DEPS)))
+        $(HEADER_DEPS))))
+    # The compiler and flags of a program, in its language.
+    test_compile = $(if $(call is_cxx,$(1)),$(TEST_CXX) $(TEST_CXXFLAGS), \
+        $(TEST_CC) $(TEST_CFLAGS))
+    test_compiler_id = $(if $(call is_cxx,$(1)),$(TEST_CXX_ID),$(TEST_CC_ID))
 
     .SECONDEXPANSION:
 
@@ -329,7 +380,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_CC ?= gcc
     ALL_TEST_PROGRAMS := $(addprefix core/test_,$(CORE_TESTS)) \
         $(addprefix sys/test_,$(SYS_TESTS)) \
-        $(addprefix steps/test_,$(STEP_TESTS)) $(SANDBOX_TEST_PROGRAMS)
+        $(addprefix steps/test_,$(STEP_TESTS)) $(SANDBOX_TEST_PROGRAMS) \
+        $(CXX_TEST_PROGRAMS)
     TEST_PROGRAMS ?= $(ALL_TEST_PROGRAMS)
     # What else decides how the Mull plugin instruments a program (its config,
     # its version), set by the audit; empty for the gate.
@@ -337,24 +389,27 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # What the compiler says about itself, so a new build of it recompiles
     # what the old one compiled even when its command stays the same.
     TEST_CC_ID := $(shell $(firstword $(TEST_CC)) --version 2>&1)
+    TEST_CXX_ID := $(shell $(firstword $(TEST_CXX)) --version 2>&1)
 
     # The compiler, its flags and the key in a file per program, so that
     # changing any of them recompiles that program's objects, and one compiler
     # never links another's objects. Make writes the file while expanding the
     # recipe, so its folder comes first.
-    $(addprefix $(TEST_OBJ)/,core sys steps sandbox-core sandbox-sys):
+    $(addprefix $(TEST_OBJ)/,core sys steps sandbox-core sandbox-sys \
+        $(CXX_TEST_KINDS)):
 	mkdir -p $@
 
     TEST_CC_FILES := $(addsuffix .cc,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
 
     $(TEST_CC_FILES): $(TEST_OBJ)/%.cc: FORCE | $$(TEST_OBJ)/$$(call test_kind,$$*)
-	$(file >$@.new,$(TEST_CC) $(TEST_CFLAGS) $(TEST_CC_KEY) $(TEST_CC_ID))
+	$(file >$@.new,$(call test_compile,$*) $(TEST_CC_KEY) $(call test_compiler_id,$*))
 	$(INSTALL_NEW)
 
-    # An object is named <program>.objs/<source without .c>.o.
+    # An object is named <program>.objs/<source without .c or .cc>.o.
     objs_program = $(word 1,$(subst .objs/, ,$(1)))
-    objs_source = $(word 2,$(subst .objs/, ,$(1))).c
-    test_objs = $(patsubst %.c,$(TEST_OBJ)/$(1).objs/%.o,$(call test_sources,$(1)))
+    objs_source = $(word 2,$(subst .objs/, ,$(1)))$(if $(call is_cxx,$(call objs_program,$(1))),.cc,.c)
+    test_objs = $(patsubst %.cc,$(TEST_OBJ)/$(1).objs/%.o, \
+        $(patsubst %.c,$(TEST_OBJ)/$(1).objs/%.o,$(call test_sources,$(1))))
 
     # What an object depends on, expanded in its rule (secondary expansion):
     # its source, the headers of its program and the program's flags file.
@@ -366,10 +421,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # is tested only where it can run safely in a temporary directory.
     $(TEST_OBJ)/%.o: $$(object_deps)
 	mkdir -p $(dir $@)
-	$(TEST_CC) $(TEST_CFLAGS) $(call test_cppflags,$(call objs_program,$*)) -c -o $@ $<
+	$(call test_compile,$(call objs_program,$*)) $(call test_cppflags,$(call objs_program,$*)) -c -o $@ $<
 
     $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)): $(TEST_OBJ)/%: $$(call test_objs,$$*)
-	$(TEST_CC) $(TEST_CFLAGS) -o $@ $^
+	$(call test_compile,$*) $(if $(call is_cxx,$*),$(TEST_CXX_LINK)) -o $@ $^
 
     .PHONY: _c-test-programs
     _c-test-programs: $(addprefix $(TEST_OBJ)/,$(TEST_PROGRAMS))
@@ -407,11 +462,22 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # fails the run when branch coverage is under the floor in gcovr.cfg. The
     # counters start from zero, so the figures are those of this run alone, and
     # gcovr reads only this folder: the audit's Clang programs, which sit beside
-    # it, write counters GCC's gcov can't read.
+    # it, write counters GCC's gcov can't read. The C programs' counters are
+    # GCC's and the C++ programs' Clang's, so each kind's folders are read in a
+    # run of their own, the C++ ones through llvm-cov's gcov. UBSan's checks
+    # are branches the tests never take (a third of those counted in a C++
+    # file when measured), so the C++ run's floor is on lines, not branches.
+    kinds_of = $(sort $(foreach p,$(1),$(call test_kind,$(p))))
+    GCOVR_C_DIRS = $(addprefix $(TEST_OBJ)/,$(filter-out \
+        $(CXX_TEST_KINDS),$(call kinds_of,$(ALL_TEST_PROGRAMS))))
+    GCOVR_CXX_DIRS = $(addprefix $(TEST_OBJ)/,$(filter \
+        $(CXX_TEST_KINDS),$(call kinds_of,$(ALL_TEST_PROGRAMS))))
     .PHONY: _c-tests
     _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests
 	for t in $^; do $$t $(TESTDIR) || exit 1; done
-	gcovr --root . $(TEST_OBJ)
+	$(if $(GCOVR_C_DIRS),gcovr --root . $(GCOVR_C_DIRS))
+	$(if $(GCOVR_CXX_DIRS),gcovr --root . --gcov-executable 'llvm-cov-18 gcov' \
+		--fail-under-branch 0 --fail-under-line 80 $(GCOVR_CXX_DIRS))
 
     .PHONY: _print-test-programs
     _print-test-programs:

@@ -25,12 +25,13 @@ write() {
   [[ "${status}" -eq 1 ]]
 }
 
-# Covers: test-scaffolding Q3
-@test "the audit names a compiler only on MULL_CC's line" {
+# Covers: test-scaffolding Q3; gui-toolchain R46
+@test "the audit names a compiler only on MULL_CC's and MULL_CXX's lines" {
   run grep -nE 'gcc|clang' scripts/audit
   [[ "${status}" -eq 0 ]]
-  [[ "${#lines[@]}" -eq 1 ]]
-  [[ "${output}" == *MULL_CC=* ]]
+  [[ "${#lines[@]}" -eq 2 ]]
+  [[ "${lines[0]}" == *MULL_CC=* ]]
+  [[ "${lines[1]}" == *MULL_CXX=* ]]
 }
 
 # Covers: test-scaffolding Q3

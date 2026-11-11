@@ -192,6 +192,29 @@ docker_lines() {
   done
 }
 
+# Covers: gui-toolchain Q1, R46
+@test "a C++ program is built with the C++ compiler of Mull's plugin" {
+  export LISTING=$'core/test_a src/a.c\nudev-core/test_b src/b.cc'
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 0 ]]
+  docker_lines ' sh (core|udev-core)/test_[ab] '
+  [[ "${#lines[@]}" -eq 2 ]]
+  [[ "${lines[0]}" == *" sh core/test_a src/a.c clang-18 -fpass-plugin="* ]]
+  [[ "${lines[1]}" == *" sh udev-core/test_b src/b.cc clang++-18 -fpass-plugin="* ]]
+}
+
+# Covers: gui-toolchain Q1, R46
+@test "only each program's container gets the vendor volumes, read-only" {
+  vendor_packages
+  export LISTING=$'udev-core/test_a src/a.cc'
+  audit_function c_mutation_tests
+  docker_lines ' sh udev-core/test_a '
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro "* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b:/os/vendor/libs/org.b/src:ro "* ]]
+  docker_lines '_print-test-programs|check-list'
+  [[ "${output}" != *"myfoss-os-vendor"* ]]
+}
+
 @test "the coverage run keeps its default capabilities" {
   audit_function shell_coverage
   docker_lines 'kcov'
@@ -206,6 +229,15 @@ docker_lines() {
   [[ "${output}" == *$'\ncore/test_path src/org.solibre.init/core/path.c\n'* ]]
   [[ "${output}" == *$'\nsys/test_files src/org.solibre.init/sys/files.c\n'* ]]
   [[ "${output}" == *$'\nsteps/test_early_boot_steps src/org.solibre.init/steps/early-boot-steps.c\n'* ]]
+}
+
+# Covers: gui-toolchain Q1, R46
+@test "the Makefile maps a C++ test program to the source its mutants score" {
+  make -s _paths OBJ="${work}/obj" >/dev/null
+  run make -s _print-test-programs OBJ="${work}/obj"
+  [[ "${status}" -eq 0 ]]
+  output=$'\n'"${output}"$'\n'
+  [[ "${output}" == *$'\nudev-core/test_uevent src/org.solibre.udev/core/uevent.cc\n'* ]]
 }
 
 @test "a test program with no source of its own prints a dash" {
@@ -278,6 +310,15 @@ mull_program() {
   [[ ! -e "${obj}/core/stale.gcda" ]]
   [[ "$(grep -c gcda "${CALLS}")" -eq 0 ]]
   rm -rf "${obj}"
+}
+
+# Covers: gui-toolchain R46
+@test "a program's compiler is given for both languages, the kind choosing one" {
+  run mull_program udev-core/test_a "clang++-18 -g"
+  [[ "${status}" -eq 0 ]]
+  make_call="$(grep '^make ' "${CALLS}")"
+  [[ "${make_call}" == *"TEST_CC=clang++-18 -g "* ]]
+  [[ "${make_call}" == *"TEST_CXX=clang++-18 -g "* ]]
 }
 
 # Covers: test-scaffolding R32

@@ -478,6 +478,20 @@ Alternatives considered, each an unattended decision:
     `.opengrep/cpp.yaml`. `.opengrep/solibre.yaml` also covers `cpp`.
     `.jscpd.json` adds the `cpp` format, and `gcovr.cfg` adds our libudev
     and `gui-check`'s `core/`.
+  - `Makefile` test kinds for the C++ (R46): `udev-core`, `udev-sys`,
+    `udev-device`, `udev-api` and `gui-check-core`. A program of kind
+    `<bundle>-<layer>` is `tests/<bundle>/<layer>/test_<name>.cc`, linked with
+    the `.cc` files of that layer and the layers below it, each object built
+    once under `TEST_OBJ`. `TEST_CXX` (`clang++-18`) and `TEST_CXXFLAGS` (the
+    native runtime's `native-cxx.cfg`, `CXX_LANGUAGE`, `CXX_WARNINGS`, `-g
+    --coverage`, ASan and UBSan; a link also takes `-stdlib=libc++`) are the
+    C++ counterparts of `TEST_CC` and `TEST_CFLAGS`. Every object waits for
+    `NATIVE_CXX_DEPS`, `libcxx-native`'s stamp and `native-cxx.cfg`, and for
+    the headers of its bundle and `tests/support/`. `_c-tests` reads the C
+    programs' coverage with GCC's `gcov` and, in a second `gcovr` run, the
+    C++ programs' with `llvm-cov-18 gcov`, as Clang's notes differ. UBSan's
+    checks are branches no test takes, so the C++ run's floor is on lines
+    (80%), not branches; Mull's 80% is the bar on what the tests check.
   - `check-lines.sh` changes:
     - `build-steps` gains the new work folders;
     - `fetch` gains `unzip`;
@@ -854,3 +868,5 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Vendored libraries | libinput's `--libdir` is its bundle folder; every Meson library installs through `--destdir`, so no fragment names a build path; the template derives each library's bundle, prefix, digest, path and file list from its fragment, with no other map, and libc++'s licence uses the same copy rule. | spec-reviewer 6, architecture-reviewer 7 and 8 (spike-1) |
 | 2026-11-11 | Vendored libraries | Each library's prefix is its one installed tree: the recipe moves `stage<prefix>` from `--destdir` into it, so its `.pc` files name it, and dependents' `PKG_CONFIG_LIBDIR`, the digest, `gui-check`'s includes and the library copy read it; only libinput's library is read from the staged tree, under its `LIBINPUT_LIBDIR`. | architecture-reviewer 1 (design-3): with `--destdir` the prefixes were empty, so HarfBuzz couldn't find FreeType nor libinput libevdev. |
 | 2026-11-11 | Build | The xkbcommon fragment builds both extension paths from `machine_settings_bundle`. | spec-reviewer 1 (spec-6) |
+| 2026-11-11 | Gates and tests | The spike has native tests for libudev's `input_id`, `syspath`, `uevent` and gui-check's `arguments` (`scripts/run-cxx-tests.sh`) but not the test kinds, gcovr/Mull wiring, bats files, `scripts/check` or `scripts/audit` changes. | spike: left to the rebuild |
+| 2026-11-11 | Gates and tests | The `Makefile` gains the C++ test kinds, `TEST_CXX` and `TEST_CXXFLAGS`; `_c-tests` reads the C++ coverage in a run of its own through `llvm-cov-18 gcov`, with a floor of 80% of lines, as UBSan's untaken checks make a branch floor measure the sanitizer. | rebuild 3.2: measured on `test_uevent`, whose branch coverage is 62% (96% without the sanitizers) at full line coverage |

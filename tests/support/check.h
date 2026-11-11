@@ -8,6 +8,12 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * The C++ tests include this header too, and clang-tidy reads it as C++. It is
+ * a C harness, so the checks that ask for C++ idioms are off for it.
+ */
+// NOLINTBEGIN(cppcoreguidelines-avoid-do-while,cppcoreguidelines-avoid-non-const-global-variables,cppcoreguidelines-macro-usage,cppcoreguidelines-pro-type-vararg,modernize-redundant-void-arg,modernize-use-std-print,readability-identifier-naming,readability-implicit-bool-conversion)
+
 static int check_failures;
 
 #define CHECK(cond)                                                   \
@@ -34,5 +40,6 @@ static inline int check_status(void)
 {
 	return check_failures ? 1 : 0;
 }
+// NOLINTEND(cppcoreguidelines-avoid-do-while,cppcoreguidelines-avoid-non-const-global-variables,cppcoreguidelines-macro-usage,cppcoreguidelines-pro-type-vararg,modernize-redundant-void-arg,modernize-use-std-print,readability-identifier-naming,readability-implicit-bool-conversion)
 
 #endif /* CHECK_H */
