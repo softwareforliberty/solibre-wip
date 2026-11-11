@@ -5,10 +5,9 @@
 #ifndef SANDBOX_CORE_FILTER_H
 #define SANDBOX_CORE_FILTER_H
 
+#include <linux/filter.h>
 #include <stddef.h>
 #include <stdint.h>
-
-#include <linux/filter.h>
 
 #include "../sandbox.h"
 

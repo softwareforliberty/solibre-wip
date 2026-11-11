@@ -1,9 +1,8 @@
 #include <errno.h>
+#include <linux/seccomp.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
-
-#include <linux/seccomp.h>
 
 #include "../core/filter.h"
 #include "../sandbox.h"

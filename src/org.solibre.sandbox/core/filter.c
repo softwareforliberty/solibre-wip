@@ -1,13 +1,13 @@
 #include <errno.h>
-#include <stdbool.h>
-
 #include <linux/seccomp.h>
+#include <stdbool.h>
+#include <stddef.h>
 
 #include "filter.h"
 
 #define SYSCALL_LIMIT 4095 // the highest number or errno a rule may hold
-#define NR_OFFSET 0	   // offsetof(struct seccomp_data, nr)
-#define ARCH_OFFSET 4	   // offsetof(struct seccomp_data, arch)
+#define NR_OFFSET offsetof(struct seccomp_data, nr)
+#define ARCH_OFFSET offsetof(struct seccomp_data, arch)
 
 static bool rule_valid(const struct sandbox_rule *rule)
 {

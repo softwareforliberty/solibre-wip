@@ -18,6 +18,13 @@ extern "C" {
 
 #define SANDBOX_MAX_RULES 512
 
+/* A caller that drops the result of sandbox_enter() runs unconfined. */
+#if defined(__GNUC__)
+#define SANDBOX_MUST_USE __attribute__((warn_unused_result))
+#else
+#define SANDBOX_MUST_USE
+#endif
+
 /**
  * struct sandbox_rule - What happens to one system call.
  * @syscall: A SYS_* number of the native architecture, 0 to 4095.
@@ -41,7 +48,8 @@ struct sandbox_rule {
  * Return: 0, or a negative errno: -EINVAL for a bad list (nothing changed),
  * -ESRCH when another thread has a filter this one lacks, or the kernel's.
  */
-int sandbox_enter(const struct sandbox_rule *rules, size_t count);
+int sandbox_enter(const struct sandbox_rule *rules,
+		  size_t count) SANDBOX_MUST_USE;
 
 #ifdef __cplusplus
 }
