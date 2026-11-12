@@ -109,6 +109,13 @@ void TestSortByEventNumber() {
   CHECK(Names(devices) == "event0 event1 event2 event10 ");
 }
 
+void TestSortOrdersNumbersOfTheSameLength() {
+  std::vector<InputDevice> devices = {
+      Device("event3", ""), Device("event1", ""), Device("event2", "")};
+  SortByEventNumber(devices);
+  CHECK(Names(devices) == "event1 event2 event3 ");
+}
+
 void TestSortPutsOthersLastByName() {
   std::vector<InputDevice> devices = {Device("mouse1", ""),
                                       Device("event5", ""), Device("event", ""),
@@ -180,6 +187,7 @@ int main() {
   TestGlyphLine();
   TestCaseLine();
   TestSortByEventNumber();
+  TestSortOrdersNumbersOfTheSameLength();
   TestSortPutsOthersLastByName();
   TestSortHandlesNumbersBeyondAnInteger();
   TestSortKeepsEqualNumbersByName();
