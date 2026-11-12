@@ -2,7 +2,6 @@
 
 #include <fcntl.h>
 #include <grp.h>
-#include <poll.h>
 #include <signal.h>  // NOLINT(modernize-deprecated-headers): kill is POSIX
 #include <sys/syscall.h>
 #include <sys/types.h>
@@ -24,6 +23,7 @@
 #include <solibre/identities.h>
 
 #include "sys/deadline.h"
+#include "sys/readiness.h"
 
 namespace solibre::gui_check {
 namespace {
@@ -121,12 +121,7 @@ std::expected<std::string, ReadFailure> ChildProcess::ReadLine(
       pending_.erase(0, newline + 1);
       return line;
     }
-    pollfd waiting{.fd = read_fd_, .events = POLLIN, .revents = 0};
-    const int ready = ::poll(&waiting, 1, deadline.RemainingMs());
-    if (ready < 0 && errno == EINTR) {
-      continue;
-    }
-    if (ready <= 0) {
+    if (!WaitReadable(read_fd_, deadline)) {
       return std::unexpected(ReadFailure::kTimedOut);
     }
     std::array<char, kReadSize> buffer{};

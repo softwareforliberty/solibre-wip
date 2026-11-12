@@ -3,7 +3,6 @@
 #include <fcntl.h>
 #include <libinput.h>
 #include <libudev.h>
-#include <poll.h>
 #include <unistd.h>
 
 #include <array>
@@ -22,6 +21,7 @@
 #include "core/values.h"
 #include "sys/deadline.h"
 #include "sys/output.h"
+#include "sys/readiness.h"
 
 namespace solibre::gui_check {
 namespace {
@@ -146,13 +146,7 @@ InputEvent LibinputSession::Next(Deadline deadline) {
       }
       continue;
     }
-    pollfd waiting{
-        .fd = libinput_get_fd(context_), .events = POLLIN, .revents = 0};
-    const int ready = ::poll(&waiting, 1, deadline.RemainingMs());
-    if (ready < 0 && errno == EINTR) {
-      continue;
-    }
-    if (ready <= 0) {
+    if (!WaitReadable(libinput_get_fd(context_), deadline)) {
       return Nothing{};
     }
   }
@@ -162,11 +156,12 @@ std::vector<InputDevice> LibinputSession::InitialDevices() {
   std::vector<InputDevice> devices;
   while (true) {
     const InputEvent event = Next(Deadline::In(kQuiet));
-    const auto *added = std::get_if<DeviceAdded>(&event);
-    if (added == nullptr) {
+    if (std::holds_alternative<Nothing>(event)) {
       break;
     }
-    devices.push_back(added->device);
+    if (const auto *added = std::get_if<DeviceAdded>(&event)) {
+      devices.push_back(added->device);
+    }
   }
   SortByEventNumber(devices);
   return devices;

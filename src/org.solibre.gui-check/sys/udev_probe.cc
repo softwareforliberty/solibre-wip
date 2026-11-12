@@ -1,7 +1,6 @@
 #include "udev_probe.h"
 
 #include <libudev.h>
-#include <poll.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -16,6 +15,7 @@
 #include "core/report.h"
 #include "core/values.h"
 #include "sys/deadline.h"
+#include "sys/readiness.h"
 
 namespace solibre::gui_check {
 namespace {
@@ -109,6 +109,20 @@ bool Report(Watch &watch, udev_device *device) {
   return true;
 }
 
+// Makes a monitor of input events with receiving enabled, and tells the parent
+// it is receiving. Gives null when any step fails.
+UniqueMonitor StartMonitor(udev *context, int report_fd) {
+  UniqueMonitor monitor(udev_monitor_new_from_netlink(context, "udev"));
+  if (!monitor ||
+      udev_monitor_filter_add_match_subsystem_devtype(monitor.get(), "input",
+                                                      nullptr) != 0 ||
+      udev_monitor_enable_receiving(monitor.get()) != 0 ||
+      !Send(report_fd, FormatReceiving())) {
+    return nullptr;
+  }
+  return monitor;
+}
+
 }  // namespace
 
 std::expected<std::vector<ListedDevice>, std::string> ListEventDevices() {
@@ -152,22 +166,14 @@ int WatchInputHotplug(int report_fd) {
   if (!context) {
     return 1;
   }
-  const UniqueMonitor monitor(
-      udev_monitor_new_from_netlink(context.get(), "udev"));
-  if (!monitor ||
-      udev_monitor_filter_add_match_subsystem_devtype(monitor.get(), "input",
-                                                      nullptr) != 0 ||
-      udev_monitor_enable_receiving(monitor.get()) != 0 ||
-      !Send(report_fd, FormatReceiving())) {
+  const UniqueMonitor monitor = StartMonitor(context.get(), report_fd);
+  if (!monitor) {
     return 1;
   }
   Watch watch{.report_fd = report_fd, .added = {}};
   Deadline deadline = Deadline::FromNow();
   while (!watch.done) {
-    pollfd waiting{.fd = udev_monitor_get_fd(monitor.get()),
-                   .events = POLLIN,
-                   .revents = 0};
-    if (::poll(&waiting, 1, deadline.RemainingMs()) <= 0) {
+    if (!WaitReadable(udev_monitor_get_fd(monitor.get()), deadline)) {
       return 1;
     }
     const UniqueDevice device(udev_monitor_receive_device(monitor.get()));
