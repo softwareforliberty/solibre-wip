@@ -378,7 +378,8 @@ Alternatives considered, each an unattended decision:
       `IsEventDevice(sysname)` (`event` then digits), and
       `SortByEventNumber`, which compares the numbers as digit strings
       ([gui-check output](spec.md#gui-check-output)).
-    - `checks.h`: each [Cases](spec.md#cases) row's pass condition over
+    - `checks.h`: `kTestKeyboardName`, `kThreadValue` (what the `c++
+      runtime` thread sets), and each [Cases](spec.md#cases) row's pass condition over
       plain values, such as `CheckKerning(std::span<const Glyph> av,
       std::span<const Glyph> a)`. Each returns `CaseOutcome`, which is
       `std::expected<void, std::string>` holding the failure reason.
@@ -941,3 +942,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | Vendored libraries | Every library's digest is the hash of its prefix's `include` and `lib` and of its `$(<ID>_FILE)`, so it does not depend on where `--libdir` points; libinput's library, outside its prefix, changes its digest. | rebuild 4.10; spike-2 spec-reviewer 1 |
 | 2026-11-12 | gui-check | The core's value types are in `values.h`; `lines.h` gains `IsEventDevice`, and the sort compares event numbers as digit strings. | rebuild 5.2: spike-1 architecture-reviewer 12 and 13 |
 | 2026-11-12 | gui-check | `lines.h` escapes device names and libinput's messages. | security-reviewer 1 (spike-1) |
+| 2026-11-12 | gui-check | `checks.h` holds `kTestKeyboardName` and `kThreadValue`; `CheckArabic` judges the isolated letter's glyph count before the word's; `CheckKeys` needs the release after the press. | rebuild 5.4: spike-1 architecture-reviewer 12, bug-reviewer 7 |

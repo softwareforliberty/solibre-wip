@@ -494,7 +494,7 @@ Fonts are the upright files of their bundles, shaped as R30 says.
 | `xkbcommon maps keys` | compiles the keymap for rules `evdev`, model `pc105`, layout `us` from its default paths, and looks up keycode 38 | it compiles, and gives keysym `a`, and `A` with Shift down |
 | `freetype renders` | renders `A` with Inter at 16 pixels per em, `FT_RENDER_MODE_NORMAL` | the bitmap has a non-zero pixel |
 | `harfbuzz kerns` | shapes `AV`, then `A`, with Inter | `AV` gives 2 glyphs, the first advancing less than `A` alone |
-| `harfbuzz joins arabic` | shapes `بيت`, then `ب`, with Noto Sans Arabic | 3 glyphs with clusters 4, 2, 0, and the glyph at cluster 0 differs from `ب` alone |
+| `harfbuzz joins arabic` | shapes `بيت`, then `ب`, with Noto Sans Arabic | 6 glyphs (a base and a dots mark per letter) with clusters 4, 4, 2, 2, 0, 0, and the base at cluster 0 differs from the base of `ب` alone |
 | `harfbuzz forms emoji` | shapes U+1F44D U+1F3FD with Noto Color Emoji | one glyph, cluster 0, glyph id not 0 |
 | `monospace advances` | shapes `iW` with JetBrains Mono | 2 glyphs with the same non-zero advance |
 
@@ -682,3 +682,4 @@ None.
 | 2026-11-11 | Library options, Unix paths | libinput's `--libdir` is its bundle folder, so its plugin folder is the row's path, not a build folder. | spec-reviewer 6 (spike-1) |
 | 2026-11-11 | Library options | libinput has no option for its tools: they are built but not shipped. | spec-reviewer 9 (spike-1) |
 | 2026-11-12 | gui-check output | Device names and libinput's messages escape control bytes as `\xNN`. | security-reviewer 1 (spike-1): a device's name can hold terminal escapes. |
+| 2026-11-12 | Cases | `harfbuzz joins arabic` expects 6 glyphs with clusters 4, 4, 2, 2, 0, 0. | spike: Noto Sans Arabic 2.013 shapes each letter as a base and a dots mark |
