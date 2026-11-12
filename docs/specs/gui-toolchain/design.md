@@ -897,3 +897,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Our libudev | `Sysfs` also has `Exists`, for the device layer's check that a folder is there. | rebuild 3.6 |
 | 2026-11-11 | Gates and tests | The gate's `dev_obj` container and the audit's read-only containers keep `CAP_NET_ADMIN`. | rebuild 3.7: the kernel refuses a send to another socket's port without it, measured in a default container (EPERM) |
 | 2026-11-12 | Our libudev | `Device` is a struct of public fields, not a class; `LoadDevice` gives `ENODEV` for any resolved path outside `devices/` (a module, a bus driver, the root), not only for a folder with no `uevent` file. | rebuild 4.1; spike-1 spec-reviewer 10 |
+| 2026-11-12 | Our libudev | `device/device` also has `DeviceFromEvent`, which the monitor uses: it builds a device from a kernel event, with R21's properties unless the event is a `remove`. | rebuild 4.3 |

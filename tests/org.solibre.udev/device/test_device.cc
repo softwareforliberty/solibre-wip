@@ -28,12 +28,14 @@ namespace {
 using solibre::udev::AsNobody;
 using solibre::udev::Context;
 using solibre::udev::Device;
+using solibre::udev::DeviceFromEvent;
 using solibre::udev::FindProperty;
 using solibre::udev::LoadDevice;
 using solibre::udev::LoadDeviceByDevnum;
 using solibre::udev::LoadParent;
 using solibre::udev::ReadSysattr;
 using solibre::udev::Tree;
+using solibre::udev::Uevent;
 
 constexpr std::string_view kDevicesRoot = "/dev";
 constexpr std::string_view kMouse = "devices/virtual/input/input1";
@@ -391,6 +393,70 @@ void TestAnInputDeviceWithNoCapabilitiesGetsOnlyTheUeventProperties(
         Value(*bare, "NAME") == "\"none\"");
 }
 
+// An event for the mouse's event device, as AcceptUevent reads it.
+Uevent MouseEvent(std::string_view action) {
+  Uevent event;
+  event.action = std::string(action);
+  event.devpath = "/" + std::string(kMouseNode);
+  event.subsystem = "input";
+  event.properties = {{.name = "ACTION", .value = event.action},
+                      {.name = "DEVPATH", .value = event.devpath},
+                      {.name = "SUBSYSTEM", .value = "input"},
+                      {.name = "DEVTYPE", .value = "mouse"},
+                      {.name = "MAJOR", .value = "13"},
+                      {.name = "MINOR", .value = "65"},
+                      {.name = "DEVNAME", .value = "input/event1"}};
+  return event;
+}
+
+void TestAnEventBecomesADeviceWithTheEventsFields(const Tree &tree) {
+  const Device device =
+      DeviceFromEvent(OpenContext(tree), MouseEvent("change"));
+  CHECK(device.action == "change");
+  CHECK(device.syspath == Syspath(tree, kMouseNode));
+  CHECK(device.sysname == "event1");
+  CHECK(device.subsystem == "input");
+  CHECK(device.devtype == "mouse");
+  CHECK(device.devnum == makedev(13, 65));
+  CHECK(device.devnode == "/dev/input/event1");
+}
+
+void TestAnEventsPropertiesAreItsMessageWithTheDevnode(const Tree &tree) {
+  const Device device = DeviceFromEvent(OpenContext(tree), MouseEvent("add"));
+  CHECK(Value(device, "ACTION") == "add");
+  CHECK(Value(device, "DEVNAME") == "/dev/input/event1");
+  CHECK(Value(device, "MAJOR") == "13");
+}
+
+void TestAnEventOfAnInputDeviceGetsTheInputProperties(const Tree &tree) {
+  AddMouse(tree);
+  const Device device = DeviceFromEvent(OpenContext(tree), MouseEvent("add"));
+  CHECK(Value(device, "ID_INPUT") == "1");
+  CHECK(Value(device, "ID_INPUT_MOUSE") == "1");
+}
+
+void TestARemoveEventGetsNoInputProperties(const Tree &tree) {
+  AddMouse(tree);
+  const Device device =
+      DeviceFromEvent(OpenContext(tree), MouseEvent("remove"));
+  CHECK(Value(device, "ID_INPUT") == "-");
+  CHECK(Value(device, "DEVNAME") == "/dev/input/event1");
+}
+
+void TestAnEventWhoseDeviceCannotBeReadGetsNoInputProperties(const Tree &tree) {
+  const Device device = DeviceFromEvent(OpenContext(tree), MouseEvent("add"));
+  CHECK(Value(device, "ID_INPUT") == "-");
+  CHECK(Value(device, "SUBSYSTEM") == "input");
+}
+
+void TestAnEventsPathNeedsNoLeadingSlash(const Tree &tree) {
+  Uevent event = MouseEvent("add");
+  event.devpath = std::string(kMouseNode);
+  const Device device = DeviceFromEvent(OpenContext(tree), event);
+  CHECK(device.syspath == Syspath(tree, kMouseNode));
+  CHECK(device.sysname == "event1");
+}
+
 }  // namespace
 
 int main(int argc, char *argv[]) {
@@ -428,6 +494,12 @@ int main(int argc, char *argv[]) {
       TestTheBusTypeDecidesAPointingStick,
       TestADeviceOfAnotherSubsystemGetsNoInputProperties,
       TestAnInputDeviceWithNoCapabilitiesGetsOnlyTheUeventProperties,
+      TestAnEventBecomesADeviceWithTheEventsFields,
+      TestAnEventsPropertiesAreItsMessageWithTheDevnode,
+      TestAnEventOfAnInputDeviceGetsTheInputProperties,
+      TestARemoveEventGetsNoInputProperties,
+      TestAnEventWhoseDeviceCannotBeReadGetsNoInputProperties,
+      TestAnEventsPathNeedsNoLeadingSlash,
   };
   for (const auto test_case : cases) {
     const Tree tree(scratch);

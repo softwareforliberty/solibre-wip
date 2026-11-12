@@ -50,6 +50,12 @@ struct Device {
 [[nodiscard]] std::expected<std::string, int> ReadSysattr(
     const Context &context, const Device &device, std::string_view attribute);
 
+/// Builds the device a kernel event describes (R23): its fields from the
+/// event, its properties as R20 gives them, and R21's worked out now unless
+/// the event is a removal or the device's capabilities cannot be read.
+[[nodiscard]] Device DeviceFromEvent(const Context &context,
+                                     const Uevent &event);
+
 }  // namespace solibre::udev
 
 #endif  // SOLIBRE_UDEV_DEVICE_DEVICE_H_

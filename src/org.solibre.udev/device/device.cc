@@ -20,6 +20,7 @@ namespace {
 
 constexpr std::string_view kDevicesFolder = "devices";
 constexpr std::string_view kInputSubsystem = "input";
+constexpr std::string_view kRemoveAction = "remove";
 constexpr int kHexadecimal = 16;
 // The kernel's DEVPATH is the path beneath sysfs, behind a slash.
 constexpr char kDevpathRoot = '/';
@@ -102,9 +103,11 @@ std::optional<Capabilities> ReadCapabilities(const Context &context,
   return std::nullopt;
 }
 
-// Fills in a device from its folder, subsystem and uevent properties.
+// Fills in a device from its folder, subsystem, uevent properties and the
+// action of the event it came from, empty for one read from sysfs.
 Device Assemble(const Context &context, std::string_view relative,
-                std::string subsystem, const Properties &uevent) {
+                std::string subsystem, const Properties &uevent,
+                std::string action) {
   Device device;
   device.syspath = JoinPath({context.Files().Root(), relative});
   device.sysname = std::string(LastComponent(relative));
@@ -114,8 +117,9 @@ Device Assemble(const Context &context, std::string_view relative,
   }
   device.devnum = Devnum(uevent);
   device.devnode = Devnode(uevent, context.DevicesRoot());
+  device.action = std::move(action);
   Properties input_id;
-  if (device.subsystem == kInputSubsystem) {
+  if (device.subsystem == kInputSubsystem && device.action != kRemoveAction) {
     if (const auto caps = ReadCapabilities(context, relative)) {
       input_id = InputIdProperties(*caps);
     }
@@ -137,7 +141,7 @@ std::expected<Device, int> LoadFolder(const Context &context,
   }
   return Assemble(context, relative,
                   LinkName(context, At(relative, "subsystem")).value_or(""),
-                  ParseUeventFile(*uevent));
+                  ParseUeventFile(*uevent), std::string());
 }
 
 // The path of `device` beneath the sysfs root.
@@ -196,6 +200,13 @@ std::expected<std::string, int> ReadSysattr(const Context &context,
     return std::unexpected(value.error());
   }
   return std::string(StripTrailingNewlines(*value));
+}
+
+Device DeviceFromEvent(const Context &context, const Uevent &event) {
+  std::string_view relative = event.devpath;
+  relative.remove_prefix(relative.starts_with(kDevpathRoot) ? 1 : 0);
+  return Assemble(context, relative, event.subsystem, event.properties,
+                  event.action);
 }
 
 }  // namespace solibre::udev
