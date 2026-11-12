@@ -406,14 +406,18 @@ Alternatives considered, each an unattended decision:
     - `Face`: `Face::Load(path)`, which loads face 0 at 16 pixels per
       em and makes the HarfBuzz font from it with unhinted loads, and
       `Shape(text)` (R30), which gives core `Glyph`s from HarfBuzz's guesses
-      of direction, script and language. `Load` fails with
+      of direction, script and language, and `RenderHasInk(character)`, which
+      renders with `FT_LOAD_RENDER` and reports a non-zero pixel. `Load` fails with
       `<path>: <FreeType's error string>`. Each library handle is owned by a
       `std::unique_ptr` with its destroy function, in the order that frees
       the font, then the face, then the library.
     - `output.h`: `PrintLine` (standard output, flushed) and `PrintError`
       (standard error), which `commands.cc`, `cases.cc` and `main.cc` use
       instead of stdio, so the files outside `sys/` call no C function.
-    - `Keymap`: compile with the defaults, then look up a keysym.
+    - `Keymap`: `Keymap::Compile()` makes the context, the keymap (rules
+      `evdev`, model `pc105`, layout `us` from the default paths) and the
+      state, each owned by a `unique_ptr`; `LookUp(keycode)` gives the keysyms
+      without and with Shift down.
     - `ChildProcess::Start(function)`: `fork` with one child-to-parent
       pipe. The child closes every descriptor above stderr but the pipe's
       write end (`close_range`, through the system call), then `setgroups`,
@@ -427,9 +431,12 @@ Alternatives considered, each an unattended decision:
       watcher, which restarts its deadline after each event it reports, so
       each of its waits has the timeout the parent's has.
   - `commands.cc`: the `devices` (R29) and `shape` (R30) commands over the
-    `sys/` edges. `cases.cc`: the twelve cases in table order. The three
-    libinput cases share one `LibinputSession`, made before the first and
-    kept until the last. `main.cc` only parses, passes `CurrentUid()` to
+    `sys/` edges. `cases.cc`: the twelve cases in table order.
+    `RunAllCases` owns the libinput session, a `std::expected<std::unique_ptr<
+    LibinputSession>, std::string>` opened before the table and passed by
+    reference to the three libinput cases, each of which fails with the
+    reason when it didn't open. `InitialDevices()` skips the events of
+    devices that came and went before it (the libudev cases' keyboard). `main.cc` only parses, passes `CurrentUid()` to
     `CheckUid` (R31), dispatches the `Command` to `commands.cc` or
     `cases.cc`, and maps each outcome to stderr and the exit status.
   - Font paths come from `paths.h` formats and `-D` macros for each font
@@ -990,3 +997,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | Our libudev, Build | The libudev stamp also follows `build.mk`, so an edit of its name, ABI major, version or Links relinks it (the link flags are not in a flags file). | rebuild 6.2: `component_rebuilds.bats`, run for real, found a `build.mk` edit remade nothing |
 | 2026-11-12 | gui-check | `LibinputSession::InitialDevices()` is the one collection of the devices libinput adds at start, shared by `devices` and the cases; `Next` gives a core `KeyEvent` for keys. | rebuild 6.3: spike-1 architecture-reviewer 11 |
 | 2026-11-12 | gui-check | `ChildProcess::Start` forks with one child-to-parent pipe and the child closes the inherited descriptors; a timed-out `Wait` kills and reaps the child, as does the destructor; the hotplug watcher restarts its deadline after each event it reports. | rebuild 6.4: spike-1 resource-leak-reviewer 1, spike-2 resource-leak-reviewer 1, spike-1 bug-reviewer 6 |
+| 2026-11-12 | gui-check | `RunAllCases` owns the libinput session, opened before the table and passed to the three libinput cases by reference; `Keymap` is a class with `Compile` and `LookUp`; `Face` gains `RenderHasInk`; `InitialDevices()` skips events that are not device adds. | rebuild 6.5: spike-1 architecture-reviewer 10 |

@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <expected>
 #include <memory>
@@ -73,6 +75,20 @@ UinputKeyboard::Create() {
     return std::unexpected(Describe("cannot create the test keyboard"));
   }
   return keyboard;
+}
+
+bool UinputKeyboard::Write(std::uint16_t type, std::uint16_t code,
+                           std::int32_t value) const {
+  const input_event event{
+      .time = {}, .type = type, .code = code, .value = value};
+  const auto written = ::write(fd_, &event, sizeof(event));
+  return written == static_cast<std::ptrdiff_t>(sizeof(event));
+}
+
+bool UinputKeyboard::Tap(std::uint32_t key) {
+  const auto code = static_cast<std::uint16_t>(key);
+  return Write(EV_KEY, code, 1) && Write(EV_SYN, SYN_REPORT, 0) &&
+         Write(EV_KEY, code, 0) && Write(EV_SYN, SYN_REPORT, 0);
 }
 
 UinputKeyboard::~UinputKeyboard() {

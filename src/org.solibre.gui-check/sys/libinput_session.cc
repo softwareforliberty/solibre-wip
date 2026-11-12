@@ -81,13 +81,27 @@ InputDevice Describe(libinput_device *device) {
           .switch_device = Has(device, LIBINPUT_DEVICE_CAP_SWITCH)};
 }
 
+InputEvent ConvertKey(libinput_event *event) {
+  libinput_event_keyboard *key = libinput_event_get_keyboard_event(event);
+  return KeyEvent{.key = libinput_event_keyboard_get_key(key),
+                  .pressed = libinput_event_keyboard_get_key_state(key) ==
+                             LIBINPUT_KEY_STATE_PRESSED};
+}
+
 // Turns one libinput event into a core value; `Nothing` for a kind the checks
 // don't use.
 InputEvent Convert(libinput_event *event) {
-  if (libinput_event_get_type(event) == LIBINPUT_EVENT_DEVICE_ADDED) {
-    return DeviceAdded{Describe(libinput_event_get_device(event))};
+  switch (libinput_event_get_type(event)) {
+    case LIBINPUT_EVENT_DEVICE_ADDED:
+      return DeviceAdded{Describe(libinput_event_get_device(event))};
+    case LIBINPUT_EVENT_DEVICE_REMOVED:
+      return DeviceRemoved{
+          libinput_device_get_name(libinput_event_get_device(event))};
+    case LIBINPUT_EVENT_KEYBOARD_KEY:
+      return ConvertKey(event);
+    default:
+      return Nothing{};
   }
-  return Nothing{};
 }
 
 }  // namespace

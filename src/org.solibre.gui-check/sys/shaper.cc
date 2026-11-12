@@ -1,11 +1,14 @@
 #include "shaper.h"
 
 #include <freetype/freetype.h>
+#include <freetype/ftimage.h>
 #include <freetype/fttypes.h>
 #include <hb-ft.h>
 #include <hb.h>
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdlib>
 #include <memory>
 #include <span>
 #include <string>
@@ -91,6 +94,20 @@ std::vector<Glyph> Face::Shape(std::string_view text) const {
                       .y_offset = positions[index].y_offset});
   }
   return glyphs;
+}
+
+bool Face::RenderHasInk(char32_t character) const {
+  FT_Face face = impl_->face.get();
+  const FT_UInt index = FT_Get_Char_Index(face, character);
+  if (FT_Load_Glyph(face, index, FT_LOAD_RENDER) != 0) {
+    return false;
+  }
+  const FT_Bitmap &bitmap = face->glyph->bitmap;
+  const auto pitch = static_cast<std::size_t>(std::abs(bitmap.pitch));
+  const std::span<const unsigned char> pixels(bitmap.buffer,
+                                              bitmap.rows * pitch);
+  return std::ranges::any_of(pixels,
+                             [](unsigned char pixel) { return pixel != 0; });
 }
 
 }  // namespace solibre::gui_check

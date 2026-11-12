@@ -31,6 +31,10 @@ class Face {
   /// unhinted. Positions are in 1/64 pixel.
   [[nodiscard]] std::vector<Glyph> Shape(std::string_view text) const;
 
+  /// Renders `character` (`FT_RENDER_MODE_NORMAL`) and reports whether the
+  /// bitmap has a non-zero pixel; false when the glyph can't be rendered.
+  [[nodiscard]] bool RenderHasInk(char32_t character) const;
+
  private:
   Face();
 

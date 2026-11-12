@@ -2,6 +2,7 @@
 #ifndef SOLIBRE_GUI_CHECK_SYS_UINPUT_KEYBOARD_H_
 #define SOLIBRE_GUI_CHECK_SYS_UINPUT_KEYBOARD_H_
 
+#include <cstdint>
 #include <expected>
 #include <memory>
 #include <string>
@@ -23,8 +24,14 @@ class UinputKeyboard {
   UinputKeyboard &operator=(UinputKeyboard &&) = delete;
   ~UinputKeyboard();
 
+  /// Presses and releases `key`; false when the kernel refuses a write.
+  [[nodiscard]] bool Tap(std::uint32_t key);
+
  private:
   explicit UinputKeyboard(int fd) : fd_(fd) {}
+
+  [[nodiscard]] bool Write(std::uint16_t type, std::uint16_t code,
+                           std::int32_t value) const;
 
   int fd_;
 };

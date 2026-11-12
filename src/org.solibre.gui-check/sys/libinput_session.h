@@ -20,8 +20,11 @@ namespace solibre::gui_check {
 struct DeviceAdded {
   InputDevice device;
 };
+struct DeviceRemoved {
+  std::string name;
+};
 struct Nothing {};
-using InputEvent = std::variant<DeviceAdded, Nothing>;
+using InputEvent = std::variant<DeviceAdded, DeviceRemoved, KeyEvent, Nothing>;
 
 /// A libinput context made on our libudev, its seat assigned, its devices
 /// opened by `open_restricted` as the caller (the test command opens them
@@ -48,6 +51,9 @@ class LibinputSession {
   /// numbers. libinput adds each before it has any event to report, so a short
   /// wait with nothing new means the list is complete.
   [[nodiscard]] std::vector<InputDevice> InitialDevices();
+
+  /// How many messages of error priority libinput has logged.
+  [[nodiscard]] int ErrorCount() const { return error_count_; }
 
   /// Counts one logged error; called by the log handler.
   void CountError() { ++error_count_; }
