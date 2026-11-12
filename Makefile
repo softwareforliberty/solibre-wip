@@ -1368,6 +1368,11 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     .PHONY: _udev
     _udev: $(DIGESTS)/udev $(UDEV_FILE) $(BUNDLES)/$(UDEV_BUNDLE)/manifest.kdl
 
+    # The library imports only what it may (R17): it prints and exits nothing.
+    .PHONY: _udev-imports
+    _udev-imports: $(UDEV_FILE)
+	scripts/check-udev-imports.sh $(CROSS_COMPILE)nm $(UDEV_FILE)
+
     # ── Fonts ─────────────────────────────────────────────────────────────────
     # Each font bundle's fragment lists its files as <vendor package>:<path in
     # its src/>:<name in the bundle> words, the licences included, so the list

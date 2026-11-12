@@ -180,7 +180,9 @@ set of cases that a new smoke step checks. The users are the `display-core`,
   build libinput. It exports exactly the functions in
   [libudev functions](#libudev-functions), with libudev's C signatures, each
   behaving as systemd's libudev man pages say for devices under the sysfs
-  root, except as R18 to R27 say. It prints nothing.
+  root, except as R18 to R27 say. It prints nothing, except the message
+  libc++ writes to stderr as R4 ends the process with `SIGABRT`, such as on
+  allocation failure.
 - **R18:** A device's syspath is the sysfs root followed by its kernel
   devpath, such as `/virtual/kernel/devices/platform/i8042/serio0/input/input1/event1`.
   `udev_device_new_from_syspath` takes a path under the sysfs root, or the
@@ -671,3 +673,4 @@ None.
 | 2026-11-11 | Library options, Unix paths | Added xkbcommon's versioned and unversioned extension paths, in machine settings, and the defaults they replace. | spec-reviewer 8 (spike-1) |
 | 2026-11-11 | Unix paths | xkbcommon's extension-folder row names its defaults, `<xkeyboard-config root>.d` and the root without its `-<major>` suffix plus `.d`, from xkeyboard-config's pkg-config file (xkbcommon 1.13.2 `meson.build`:83-150), and the names R12's `strings` check looks for: `xkeyboard-config-2.d` and `xkeyboard-config.d`. | spec-reviewer 1 (spec-6); the coordinator's check of the source |
 | 2026-11-11 | libudev functions | The list is libinput's `nm` output (28 functions) plus six that R20, R22, R25 and gui-check use. | spike: R17 |
+| 2026-11-11 | R17 | Our libudev prints nothing except libc++'s message as R4 ends the process. | spec-reviewer 11 (spike-1): libc++'s verbose abort writes to stderr. |

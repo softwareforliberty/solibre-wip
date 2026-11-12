@@ -881,7 +881,10 @@ Each is checked in `scripts/check` unless it says otherwise.
   `edition_image.bats` (audit). It imports only the libc functions its
   edges need, libc++'s and `operator new`'s and `delete`'s symbols, and
   `fnmatch`. It imports no stdio, `write`, `exit` or `abort`, so it prints
-  and exits nothing (R17): `_udev-imports` (audit).
+  and exits nothing (R17), except through libc++'s
+  `std::__libcpp_verbose_abort`, the one allowed import that prints, taken
+  only as R4 ends the process: `_udev-imports` (audit), whose script checks
+  only this allowlist.
 - A library links only the bundles of its Links row: the build, through
   `PKG_CONFIG_LIBDIR`, and `edition_image.bats` (R40).
 - No build step writes under `vendor/*/*/src`, and the compile step runs
@@ -914,3 +917,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | Our libudev | `udev_enumerate` and `udev_monitor` are not reference counted, as no `_ref` is exported for them: their one `unref` frees them and drops their context. `udev_monitor_new_from_netlink` takes `"udev"` and `"kernel"` and reads the kernel's socket for both. | rebuild 4.5 |
 | 2026-11-12 | Our libudev, Build | libudev's link takes the target driver and its config alone, not the language and warning flags (`-Werror` would fail a link flag the link does not use); `UDEV_LINK_LIBS` (`-nostdlib++ -lc++`) is what follows the objects, which `make_noop_build.bats` overrides because its stand-in runtime has nothing to link; `libudev.h` and `libudev.map` are prerequisites of the link and `_udev` is in `_compile`. | rebuild 4.6 |
 | 2026-11-12 | Our libudev | `src/org.solibre.udev/build.mk` holds the library's name, ABI major, version and Links, so the Makefile names no library file (`make_toolchain.bats`). | rebuild 4.6 |
+| 2026-11-11 | Boundary rules | `_udev-imports` allows `std::__libcpp_verbose_abort` and checks only the import allowlist. | spec-reviewer 11 (spike-1) |

@@ -23,7 +23,8 @@ setup_file() {
   rm -rf "${TREE}"
   mkdir -p "${TREE}/scripts"
   template="${TREE}"
-  cp scripts/install-if-changed.sh scripts/mkdisk.sh "${template}/scripts/"
+  cp scripts/install-if-changed.sh scripts/mkdisk.sh scripts/check-udev-imports.sh \
+    "${template}/scripts/"
   cp -R Makefile tools config src "${template}/"
   kernel="${template}/build/obj/kernel"
   mkdir -p "${kernel}/arch/x86/boot" "${kernel}/usr"
@@ -1271,4 +1272,26 @@ sysroot=build/obj/toolchain/sysroot
   [[ "$(sha256sum build/obj/digests/udev)" != "${digest}" ]]
   nm -D --defined-only build/obj/bundles/org.solibre.udev/libudev.so.1 \
     | grep -q ' T udev_ref'
+}
+
+# Runs the check of libudev's imports, with the build's own options.
+udev_imports() {
+  local kernel=build/obj/kernel
+  make _udev-imports -o "${kernel}/.config" \
+    -o "${kernel}/arch/x86/boot/bzImage" -o "${kernel}/usr/gen_init_cpio" \
+    UDEV_LINK_LIBS=-nostdlib 2>&1
+}
+
+# Covers: gui-toolchain R17
+@test "the imports check passes our libudev and fails it once it imports stdio" {
+  run udev_imports
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"check-udev-imports.sh x86_64-linux-gnu-nm build/obj/bundles/org.solibre.udev/libudev.so.1"* ]]
+
+  printf 'extern "C" int puts(const char *);\nint Loud() { return puts("x"); }\n' \
+    >src/org.solibre.udev/sys/hidden.cc
+  run udev_imports
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"imports puts"* ]]
 }

@@ -190,6 +190,16 @@ build_outputs() {
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" bats tests/build
 }
 
+# R17: our libudev imports only what it may, checked on the library the build
+# made, in the container with the volume of intermediate files and the vendor
+# volumes its stamps read.
+udev_imports() {
+  local volumes
+  mapfile -t volumes < <(vendor_volumes)
+  docker run --rm --network none -v "${PWD}:/os" "${volumes[@]}" \
+    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _udev-imports
+}
+
 # R7: every vendor source is still the pinned release, after a full build.
 vendor_pristine() {
   local volumes sources=() get
@@ -365,6 +375,7 @@ main() {
   check 'no-change build' no_change_build
   check 'smoke test' scripts/smoke-test.sh
   check 'build outputs' build_outputs
+  check 'udev imports' udev_imports
   check 'disk manifest' disk_manifest
   check 'amd64 image' build_amd64_image
   check 'amd64 tools' amd64_tools

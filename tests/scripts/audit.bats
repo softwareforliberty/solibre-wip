@@ -25,6 +25,7 @@ case "$*" in
     case "$*" in *" ${FAILING_PROGRAM:-no-program} "*) exit 1 ;; esac
     printf 'result for %s\n' "$(echo "$*" | tr '\n' ' ' | sed 's/.* sh \([^ ]*\) .*/\1/')" ;;
   *kcov*) [ -z "${KCOV_FAILS:-}" ] || exit 1 ;;
+  *_udev-imports*) [ -z "${UDEV_IMPORTS_FAIL:-}" ] || exit 1 ;;
   *coverage_summary*) echo "shell coverage: 90.0% of 10 lines" ;;
 esac
 DOCKER
@@ -385,6 +386,39 @@ vendor_packages() {
   [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
   [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b:/os/vendor/libs/org.b/src:ro"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
+}
+
+# Covers: gui-toolchain R17
+@test "udev imports checks the library the build made, offline with the build and vendor volumes" {
+  vendor_packages
+
+  audit_function udev_imports
+
+  [[ "${status}" -eq 0 ]]
+  run grep -- '_udev-imports' "${DOCKER_LOG}"
+  [[ "${#lines[@]}" -eq 1 ]]
+  [[ "${output}" == *"--network none"* ]]
+  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *" make -s _udev-imports" ]]
+}
+
+# Covers: gui-toolchain R17
+@test "udev imports fails when the check does" {
+  vendor_packages
+  export UDEV_IMPORTS_FAIL=1
+
+  audit_function udev_imports
+
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: gui-toolchain R17
+@test "udev imports runs after the build outputs, before the disk manifest" {
+  run grep -nE "^  check '(build outputs|udev imports|disk manifest)'" scripts/audit
+  [[ "${lines[0]}" == *"check 'build outputs' build_outputs" ]]
+  [[ "${lines[1]}" == *"check 'udev imports' udev_imports" ]]
+  [[ "${lines[2]}" == *"check 'disk manifest'"* ]]
 }
 
 # Covers: process-identities R18, gui-toolchain R42
