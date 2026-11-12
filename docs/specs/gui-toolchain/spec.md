@@ -333,7 +333,8 @@ set of cases that a new smoke step checks. The users are the `display-core`,
   `gui-toolchain` names the runtime the spike proved.
 - **R45:** console-shell's [Edition layout](../console-shell/spec.md#edition-layout)
   gains this spec's entries and its [Smoke test](../console-shell/spec.md#smoke-test)
-  the `gui` row, with one change log row naming gui-toolchain R45.
+  the `gui` row (R45) and the `root listing after gui` row (R39, R41), with
+  one change log row for each, naming the requirement that adds it.
 - **R46:** The C++ test programs Q1 and Q3 run natively are compiled with
   the flags in [Toolchain](#toolchain) other than its target, musl and
   `-O2`, and linked against libc++ and libc++abi built for the build
@@ -734,3 +735,4 @@ None.
 | 2026-11-12 | Cases | The `libinput lists devices` row says the context is opened before the cases and shared by the three libinput cases, as the design does. | rebuild review 1: spec-reviewer 5 |
 | 2026-11-12 | Q1 | R29's failure path (`cannot start libinput`, exit 1) and the routing of libinput's error messages are accepted as unproven; only their line format is tested. | rebuild review 1: spec-reviewer 7 |
 | 2026-11-12 | Unix paths | Added `/sys`, the alias of the sysfs root R18 accepts, which `strings` shows in `libudev.so.1`. | rebuild 5.9: the `strings` check over the new ELF files |
+| 2026-11-12 | R45 | R45 names both console-shell Smoke test rows and the change log row each has. | rebuild review 2: spec-reviewer |

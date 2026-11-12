@@ -485,11 +485,11 @@ step_sandbox() {
 # device line, hold the keyboard's line and then a line ending in `: pointer`.
 gui_devices_in_order() {
   local keyboard=-1 pointer=-1 index line
+  local -r keyboard_line='^event[0-9]+:\ AT\ Translated\ Set\ 2\ keyboard:\ keyboard$'
   for index in "${!lines[@]}"; do
     line="${lines[index]}"
     [[ "${line}" == event* ]] || break
-    if ((keyboard < 0)) \
-      && [[ "${line}" =~ ^event[0-9]+:\ AT\ Translated\ Set\ 2\ keyboard:\ keyboard$ ]]; then
+    if ((keyboard < 0)) && [[ "${line}" =~ ${keyboard_line} ]]; then
       keyboard="${index}"
     fi
     if [[ "${line}" =~ ^event[0-9]+:\ .*:\ pointer$ ]]; then

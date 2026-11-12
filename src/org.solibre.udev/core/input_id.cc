@@ -71,7 +71,6 @@ constexpr unsigned kLastKeyboardKey = 31;
 
 constexpr unsigned kBitsPerWord = 64;
 constexpr std::size_t kHexDigitsPerWord = 16;
-// The value of the hexadecimal digit `a`.
 
 // What a device's capabilities say about it, worked out once.
 struct Facts {

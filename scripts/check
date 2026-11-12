@@ -267,8 +267,9 @@ cxx_lint() {
   read -ra flags <<<"${flags_line}"
   # One clang-tidy per file, as many at once as the container has processors.
   # shellcheck disable=SC2016 # The container's shell expands these.
-  dev_obj env SOURCES="${sources[*]}" sh -c \
-    'printf "%s\n" ${SOURCES} | xargs -P "$(nproc)" -I{} clang-tidy-18 --quiet {} -- "$@"' sh \
+  local -r tidy_all='printf "%s\n" ${SOURCES} |
+    xargs -P "$(nproc)" -I{} clang-tidy-18 --quiet {} -- "$@"'
+  dev_obj env SOURCES="${sources[*]}" sh -c "${tidy_all}" sh \
     --config="${NATIVE_CXX_CFG}" "${flags[@]}" "${CXX_INCLUDES[@]}"
 }
 

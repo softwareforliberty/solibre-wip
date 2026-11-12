@@ -63,7 +63,12 @@ void TestAScanListsEveryDeviceInSyspathOrder(const Tree &tree) {
   const Enumeration enumerate(tree);
   CHECK(udev_enumerate_scan_devices(enumerate) == 0);
   CHECK(Listed(tree, enumerate) == "devices/a devices/a/z devices/b");
-  // A scanned entry is a syspath: it has a name and no value.
+}
+
+void TestAScannedEntryHasANameAndNoValue(const Tree &tree) {
+  AddDevice(tree, "devices/a", "x");
+  const Enumeration enumerate(tree);
+  CHECK(udev_enumerate_scan_devices(enumerate) == 0);
   udev_list_entry *first = udev_enumerate_get_list_entry(enumerate);
   CHECK(first != nullptr);
   CHECK(udev_list_entry_get_value(first) == nullptr);
@@ -129,6 +134,7 @@ int main(int argc, char *argv[]) {
                               {
                                   TestNothingIsListedBeforeAScan,
                                   TestAScanListsEveryDeviceInSyspathOrder,
+                                  TestAScannedEntryHasANameAndNoValue,
                                   TestTheMatchesNarrowTheScan,
                                   TestARescanReplacesTheList,
                                   TestAScanWithNoDevicesFolderFailsWithItsErrno,

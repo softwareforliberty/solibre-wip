@@ -111,8 +111,9 @@ gui_reply() {
   [ -z "${FAKE_GUI_MISSING_OK:-}" ] || missing="gui-check: missing.ttf: ok"
   lines+=("status ${FAKE_GUI_STATUS:-0}" "A [123 0 910 0 0 0]" "empty []"
     "${bad}" "${missing}" "status 1")
-  [ -n "${FAKE_GUI_NO_USAGE:-}" ] \
-    || lines+=("usage: gui-check [devices | shape <font file> <text>]")
+  local usage="usage: gui-check [devices | shape <font file> <text>]"
+  [ -z "${FAKE_GUI_WRONG_USAGE:-}" ] || usage="usage: gui-check"
+  lines+=("${usage}")
   lines+=("status ${FAKE_GUI_USAGE_STATUS:-2}" "files ${FAKE_GUI_FILES:-0}")
   printf '%s\r\n' "${lines[@]}" | head -c -2
 }
@@ -529,8 +530,8 @@ wrong_reply_fails_only_after() {
 }
 
 # Covers: gui-toolchain R32, R41
-@test "the gui step fails when the usage line is missing" {
-  FAKE_GUI_NO_USAGE=1 run scripts/smoke-test.sh
+@test "the gui step fails when the usage line is wrong" {
+  FAKE_GUI_WRONG_USAGE=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"  FAIL  gui"* ]]

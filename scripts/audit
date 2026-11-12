@@ -100,8 +100,8 @@ readonly MULL_PROGRAM='set -eu
   obj="/os/build/obj/tests/mull-${scope}"
   test ! -d "${obj}" || find "${obj}" -name "*.gcda" -delete
   make -C /os -s _c-test-programs TESTDIR="${work}" TEST_OBJ="${obj}" \
-    PRUNE_BEFORE_BUILD= TEST_PROGRAMS="${program}" TEST_CC="${cc}" TEST_CXX="${cc}" \
-    TEST_CC_KEY="${key}" >&2
+    PRUNE_BEFORE_BUILD= TEST_PROGRAMS="${program}" \
+    TEST_CC="${cc}" TEST_CXX="${cc}" TEST_CC_KEY="${key}" >&2
   mull-runner --workers 1 --timeout "${timeout}" --include-not-covered \
     --mutation-score-threshold 0 --reporters Elements \
     --report-dir "${work}" --report-name report \

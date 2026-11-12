@@ -25,6 +25,9 @@ constexpr std::uint32_t kLowerA = 0x61;
 constexpr std::uint32_t kUpperA = 0x41;
 constexpr std::size_t kPairGlyphs = 2;
 constexpr std::size_t kLetterGlyphs = 2;
+constexpr std::size_t kSingleGlyph = 1;
+constexpr std::size_t kEmojiGlyphs = 1;
+constexpr std::size_t kMonospaceGlyphs = 2;
 // Each Arabic letter is a mark and a base, so the word is six glyphs; the
 // last two are the first letter's, in the visual order HarfBuzz gives.
 constexpr std::array<std::uint32_t, 6> kArabicClusters = {4, 4, 2, 2, 0, 0};
@@ -93,7 +96,7 @@ bool IsTestKeyboardRemoved(const InputEvent &event) {
 
 bool IsKeyReleased(const InputEvent &event, std::uint32_t key) {
   const auto *pressed = std::get_if<KeyEvent>(&event);
-  return pressed != nullptr && pressed->key == key && !pressed->pressed;
+  return pressed != nullptr && Released(*pressed, key);
 }
 
 bool IsReceiving(const HotplugReport &report) { return report.receiving; }
@@ -177,10 +180,12 @@ CaseOutcome CheckInk(bool has_ink) {
 CaseOutcome CheckKerning(std::span<const Glyph> pair,
                          std::span<const Glyph> single) {
   if (pair.size() != kPairGlyphs) {
-    return Fail("expected 2 glyphs for AV, got " + Count(pair.size()));
+    return Fail("expected " + Count(kPairGlyphs) + " glyphs for AV, got " +
+                Count(pair.size()));
   }
-  if (single.size() != 1) {
-    return Fail("expected 1 glyph for A, got " + Count(single.size()));
+  if (single.size() != kSingleGlyph) {
+    return Fail("expected " + Count(kSingleGlyph) + " glyph for A, got " +
+                Count(single.size()));
   }
   if (pair[0].x_advance >= single[0].x_advance) {
     return Fail("A does not advance less before V");
@@ -191,11 +196,12 @@ CaseOutcome CheckKerning(std::span<const Glyph> pair,
 CaseOutcome CheckArabic(std::span<const Glyph> word,
                         std::span<const Glyph> letter) {
   if (letter.size() != kLetterGlyphs) {
-    return Fail("expected 2 glyphs for the isolated letter, got " +
-                Count(letter.size()));
+    return Fail("expected " + Count(kLetterGlyphs) +
+                " glyphs for the isolated letter, got " + Count(letter.size()));
   }
   if (word.size() != kArabicClusters.size()) {
-    return Fail("expected 6 glyphs, got " + Count(word.size()));
+    return Fail("expected " + Count(kArabicClusters.size()) + " glyphs, got " +
+                Count(word.size()));
   }
   const auto [wrong, expected] =
       std::ranges::mismatch(word, kArabicClusters, {}, &Glyph::cluster);
@@ -211,8 +217,9 @@ CaseOutcome CheckArabic(std::span<const Glyph> word,
 }
 
 CaseOutcome CheckEmoji(std::span<const Glyph> glyphs) {
-  if (glyphs.size() != 1) {
-    return Fail("expected 1 glyph, got " + Count(glyphs.size()));
+  if (glyphs.size() != kEmojiGlyphs) {
+    return Fail("expected " + Count(kEmojiGlyphs) + " glyph, got " +
+                Count(glyphs.size()));
   }
   if (glyphs[0].cluster != 0 || glyphs[0].id == 0) {
     return Fail("the sequence did not form one glyph");
@@ -221,8 +228,9 @@ CaseOutcome CheckEmoji(std::span<const Glyph> glyphs) {
 }
 
 CaseOutcome CheckMonospace(std::span<const Glyph> glyphs) {
-  if (glyphs.size() != 2) {
-    return Fail("expected 2 glyphs, got " + Count(glyphs.size()));
+  if (glyphs.size() != kMonospaceGlyphs) {
+    return Fail("expected " + Count(kMonospaceGlyphs) + " glyphs, got " +
+                Count(glyphs.size()));
   }
   if (glyphs[0].x_advance == 0 || glyphs[0].x_advance != glyphs[1].x_advance) {
     return Fail("advances differ");
