@@ -61,6 +61,19 @@ teardown() {
   [[ "${lines[1]}" == "libfreetype.so.6:0755 LICENSE.TXT:0644 FTL.TXT:0644 manifest.kdl:0644" ]]
 }
 
+# Covers: gui-toolchain R14, R35
+@test "a library with a folder outside its prefix is read from the staged tree, the others from their prefix" {
+  printf '_built:\n\t@echo $(FREETYPE_BUILT)\n\t@echo $(LIBINPUT_BUILT)\n\t@echo $(LIBINPUT_LIBDIR)\n' \
+    >"${work}/probe.mk"
+
+  run make -s -C "${work}" -f Makefile -f probe.mk _built
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "${work}/build/obj/freetype/prefix/lib/libfreetype.so.6" ]]
+  [[ "${lines[1]}" == "${work}/build/obj/libinput/stage/system/current/libraries/org.freedesktop.libinput/10/libinput.so.10" ]]
+  [[ "${lines[2]}" == /system/current/libraries/org.freedesktop.libinput/10 ]]
+}
+
 # Covers: gui-toolchain R35
 @test "libc++'s files are derived the same way, its licence included" {
   printf '_bundle:\n\t@echo $(org.llvm.libcxx_FILES)\n' >"${work}/probe.mk"

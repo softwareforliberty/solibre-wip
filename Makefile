@@ -166,6 +166,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     LIBEVDEV_BUNDLE   := org.freedesktop.libevdev
     MTDEV_BUNDLE      := org.bitmath.mtdev
     XKBCOMMON_BUNDLE  := org.xkbcommon
+    LIBINPUT_BUNDLE   := org.freedesktop.libinput
     XKBDATA_PACKAGE   := org.freedesktop.xkeyboard-config
 
     # What compiling the init needs besides its warnings: the generated header
@@ -1146,158 +1147,6 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     _libcxx: $(DIGESTS)/libcxx $(LIBCXX_OUTPUTS) $(call licence_files,LIBCXX) \
         $(BUNDLES)/$(LIBCXX_BUNDLE)/manifest.kdl
 
-    # ── Vendored Meson libraries (R6, R11, R14, R34) ──────────────────────────
-    # Each library's fragment, src/<bundle>/build.mk, sets variables keyed by
-    # its ID (such as FREETYPE): <ID>_ABI_MAJOR, <ID>_LIB, <ID>_LINKS (bundle
-    # ids), <ID>_OPTIONS and <ID>_LICENCES. meson_library derives the rest: the
-    # component name (the ID in lower case), its work folder, prefix, digest,
-    # library path and bundle file list, and records the bundle's own
-    # <bundle>_ABI_MAJOR, _PREFIX, _DIGEST and _FILES, which the Links of
-    # other fragments, the runpath and the edition read. A library sees
-    # through pkg-config only the prefixes of its Links, and is installed
-    # through --destdir, so nothing lands outside build/obj, then moved to its
-    # prefix, the one tree that its dependents and its digest read.
-    VENDOR_LIBRARIES := vendor/libraries
-    MESON            := $(PYBIN)/meson
-
-    # The link flags every library takes, and the runpath and link folders of
-    # the bundles it links.
-    library_ldflags = $(TARGET_LDFLAGS) $(call runpath_flags,$(1))
-    link_digests    = $(foreach b,$(1),$($(b)_DIGEST))
-    link_pkgconfig  = $(subst $(space),:,$(foreach b,$(1),$($(b)_PREFIX)/lib/pkgconfig))
-
-    # What every library has, however it is built: its derived variables, its
-    # settings file (the text in <ID>_SETTINGS, without the tree's own place),
-    # its digest and library rules, and the copy rules of its licences.
-    # $(call library_common,<ID>)
-    define library_common
-    $(1)_NAME   := $$(shell printf '%s' $(1) | tr A-Z a-z)
-    $(1)_SRC    := $$(VENDOR_LIBRARIES)/$$($(1)_BUNDLE)/src
-    $(1)_WORK   := $$(OBJ)/$$($(1)_NAME)
-    $(1)_PREFIX := $$(CURDIR)/$$($(1)_WORK)/prefix
-    $(1)_FILE   := $$(BUNDLES)/$$($(1)_BUNDLE)/$$($(1)_LIB)
-    $$($(1)_BUNDLE)_ABI_MAJOR := $$($(1)_ABI_MAJOR)
-    $$($(1)_BUNDLE)_PREFIX    := $$($(1)_PREFIX)
-    $$($(1)_BUNDLE)_DIGEST    := $$(DIGESTS)/$$($(1)_NAME)
-    $$($(1)_BUNDLE)_FILES     := $$(call library_files,$(1))
-
-    $$(SETTINGS)/$$($(1)_NAME): FORCE | $$(SETTINGS)
-	$$(file >$$@.new,$$(subst $$(CURDIR)/,,$$($(1)_SETTINGS)))
-	$$(INSTALL_NEW)
-
-    $$(DIGESTS)/$$($(1)_NAME): $$(call stamped,$$($(1)_NAME))
-	$$(NO_COMMAND)
-
-    $$($(1)_FILE): $$(call stamped,$$($(1)_NAME))
-	$$(NO_COMMAND)
-
-    $$(call copy_licences,$(1))
-    endef
-
-    # The prerequisites of a library's stamp: its pin, its fragment, its
-    # settings file and the digests of the toolchain, of libc++ and of its
-    # Links, and its files, if one is gone. $(call library_inputs,<ID>)
-    library_inputs = $($(1)_SRC)/.get-version src/$($(1)_BUNDLE)/build.mk \
-        $(SETTINGS)/$($(1)_NAME) $(DIGESTS)/toolchain $(DIGESTS)/libcxx \
-        $(call link_digests,$($(1)_LINKS)) $(call missing,$($(1)_FILE)) \
-        $(call missing,$(DIGESTS)/$($(1)_NAME))
-
-    # What a library's stamp installs once its prefix is built: the library
-    # under its soname in the bundle folder, and the digest of the prefix's
-    # headers and libraries. $(call install_library,<ID>)
-    define install_library
-	cp -L $($(1)_PREFIX)/lib/$($(1)_LIB) $($(1)_FILE).new
-	$(call INSTALL_TO,$($(1)_FILE))
-	$(call tree_digest,$($(1)_PREFIX),include lib) >$(DIGESTS)/$($(1)_NAME).new
-	$(call INSTALL_TO,$(DIGESTS)/$($(1)_NAME))
-    endef
-
-    # $(call meson_library,<ID>)
-    define meson_library
-    $(1)_SETTINGS = $$($(1)_OPTIONS) $$(call library_ldflags,$$($(1)_LINKS)) $$($(1)_CPP_LDFLAGS)
-    $$(eval $$(call library_common,$(1)))
-    $(1)_STAGE  := $$(CURDIR)/$$($(1)_WORK)/stage
-
-    $$(call stamped,$$($(1)_NAME)): $$(call library_inputs,$(1))
-	rm -rf $$($(1)_WORK)
-	mkdir -p $$($(1)_WORK) $$(BUNDLES)/$$($(1)_BUNDLE) $$(DIGESTS) $$(dir $$@)
-	PKG_CONFIG_LIBDIR=$$(call link_pkgconfig,$$($(1)_LINKS)) $$(MESON) setup \
-		$$($(1)_WORK)/build $$($(1)_SRC) --cross-file $$(SETTINGS)/meson-cross.ini \
-		--buildtype=release --prefix=$$($(1)_PREFIX) --default-library=shared \
-		-Dc_link_args="$$(call library_ldflags,$$($(1)_LINKS))" \
-		-Dcpp_link_args="$$(call library_ldflags,$$($(1)_LINKS)) $$($(1)_CPP_LDFLAGS)" \
-		$$($(1)_OPTIONS) >/dev/null
-	$$(MESON) compile -C $$($(1)_WORK)/build >/dev/null
-	$$(MESON) install -C $$($(1)_WORK)/build --strip --quiet --destdir $$($(1)_STAGE)
-	mv $$($(1)_STAGE)$$($(1)_PREFIX) $$($(1)_PREFIX)
-	$$(call install_library,$(1)) && touch $$@
-    endef
-
-    # The Meson libraries, in the order their Links need, and mtdev, which has
-    # no Meson build. <ID>_CPP_LDFLAGS, if a fragment sets it, are linker flags
-    # only its C++ takes.
-    MESON_LIBRARIES := FREETYPE HARFBUZZ LIBEVDEV XKBCOMMON
-    LIBRARIES       := $(MESON_LIBRARIES) MTDEV
-
-    include $(foreach id,$(LIBRARIES),src/$($(id)_BUNDLE)/build.mk)
-    $(foreach id,$(MESON_LIBRARIES),$(eval $(call meson_library,$(id))))
-
-    # ── mtdev ─────────────────────────────────────────────────────────────────
-    # Configured with the target compiler, the cross linker and the target
-    # config, out of tree, as Bash's, and installed into its prefix. Its
-    # libtool takes the link flags in CC, where the compiles are too, so they
-    # may go unused.
-    MTDEV_SETTINGS = $(MTDEV_CONFIGURE_ARGS) $(call library_ldflags,$(MTDEV_LINKS))
-    $(eval $(call library_common,MTDEV))
-
-    $(call stamped,mtdev): $(call library_inputs,MTDEV)
-	rm -rf $(MTDEV_WORK)
-	mkdir -p $(MTDEV_WORK) $(BUNDLES)/$(MTDEV_BUNDLE) $(DIGESTS) $(dir $@)
-	cd $(MTDEV_WORK) && $(CURDIR)/$(MTDEV_SRC)/configure $(MTDEV_CONFIGURE_ARGS) \
-		--prefix=$(MTDEV_PREFIX) STRIP=$(CROSS_COMPILE)strip LD=$(BINUTILS_LD) \
-		CC="$(CLANG) --config=$(CURDIR)/$(SETTINGS)/target-c.cfg -Qunused-arguments \
-		$(call library_ldflags,$(MTDEV_LINKS))" >/dev/null
-	+$(MAKE) -C $(MTDEV_WORK) install-strip >/dev/null
-	$(call install_library,MTDEV) && touch $@
-
-    # ── xkeyboard-config ──────────────────────────────────────────────────────
-    # The keymap data, installed by its own Meson build (it has no compiled
-    # parts, so no cross file) and synced into the xkbcommon bundle's xkb
-    # folder with each symlink there followed. Its options are in a fragment of
-    # their own, so they rebuild the data and not the library (R14). Its
-    # digest lists the folder's files with their hashes (R37).
-    XKBDATA_SRC    := $(VENDOR_LIBRARIES)/$(XKBDATA_PACKAGE)/src
-    XKBDATA_WORK   := $(OBJ)/xkeyboard-config
-    XKBDATA_PREFIX := $(CURDIR)/$(XKBDATA_WORK)/prefix
-    XKBDATA_TREE   := $(BUNDLES)/$(XKBCOMMON_BUNDLE)/xkb
-
-    include src/$(XKBCOMMON_BUNDLE)/xkeyboard-config.mk
-
-    $(SETTINGS)/xkeyboard-config: FORCE | $(SETTINGS)
-	$(file >$@.new,$(XKBDATA_OPTIONS) $(XKBDATA_BASE))
-	$(INSTALL_NEW)
-
-    $(DIGESTS)/xkb-data: $(call stamped,xkeyboard-config)
-	$(NO_COMMAND)
-
-    $(call stamped,xkeyboard-config): $(XKBDATA_SRC)/.get-version \
-        src/$(XKBCOMMON_BUNDLE)/xkeyboard-config.mk $(SETTINGS)/xkeyboard-config \
-        $(call missing,$(DIGESTS)/xkb-data)
-	rm -rf $(XKBDATA_WORK)
-	mkdir -p $(XKBDATA_WORK) $(XKBDATA_TREE) $(DIGESTS) $(dir $@)
-	$(MESON) setup $(XKBDATA_WORK)/build $(XKBDATA_SRC) --buildtype=release \
-		--prefix=$(XKBDATA_PREFIX) $(XKBDATA_OPTIONS) >/dev/null
-	$(MESON) install -C $(XKBDATA_WORK)/build --quiet
-	rsync -rL --checksum --delete $(XKBDATA_PREFIX)/$(XKBDATA_BASE)/ $(XKBDATA_TREE)/
-	cp $(XKBDATA_SRC)/COPYING $(XKBDATA_TREE)/COPYING
-	(cd $(XKBDATA_TREE) && find . -type f | LC_ALL=C sort | xargs sha256sum) \
-		>$(DIGESTS)/xkb-data.new
-	$(call INSTALL_TO,$(DIGESTS)/xkb-data) && touch $@
-
-    .PHONY: _libraries
-    _libraries: $(DIGESTS)/xkb-data $(foreach id,$(LIBRARIES),$(DIGESTS)/$($(id)_NAME) $($(id)_FILE) \
-        $(call licence_files,$(id)) $(BUNDLES)/$($(id)_BUNDLE)/manifest.kdl)
-
     # ── Our libudev (R1, R14, R17) ────────────────────────────────────────────
     # Each C++ source is compiled with the target's C++ flags, position
     # independent and with hidden symbols, and the objects are linked into
@@ -1372,6 +1221,182 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     .PHONY: _udev-imports
     _udev-imports: $(UDEV_FILE)
 	scripts/check-udev-imports.sh $(CROSS_COMPILE)nm $(UDEV_FILE)
+
+    # ── Vendored Meson libraries (R6, R11, R14, R34) ──────────────────────────
+    # Each library's fragment, src/<bundle>/build.mk, sets variables keyed by
+    # its ID (such as FREETYPE): <ID>_ABI_MAJOR, <ID>_LIB, <ID>_LINKS (bundle
+    # ids), <ID>_OPTIONS and <ID>_LICENCES. meson_library derives the rest: the
+    # component name (the ID in lower case), its work folder, prefix, digest,
+    # library path and bundle file list, and records the bundle's own
+    # <bundle>_ABI_MAJOR, _PREFIX, _DIGEST and _FILES, which the Links of
+    # other fragments, the runpath and the edition read. A library sees
+    # through pkg-config only the prefixes of its Links, and is installed
+    # through --destdir, so nothing lands outside build/obj, then moved to its
+    # prefix, the one tree that its dependents and its digest read.
+    VENDOR_LIBRARIES := vendor/libraries
+    MESON            := $(PYBIN)/meson
+
+    # The link flags every library takes, and the runpath and link folders of
+    # the bundles it links.
+    library_ldflags = $(TARGET_LDFLAGS) $(call runpath_flags,$(1))$(if $(2), $(call rpath_link_flags,$(2)))
+    # -Wl,-rpath-link of the build folders of bundles that a link needs only to
+    # check what the bundles it links need in turn. $(call rpath_link_flags,<bundle id>...)
+    rpath_link_flags = $(foreach b,$(1),-Wl,-rpath-link,$(CURDIR)/$(BUNDLES)/$(b))
+    link_digests    = $(foreach b,$(1),$($(b)_DIGEST))
+    link_pkgconfig  = $(subst $(space),:,$(foreach b,$(1),$($(b)_PREFIX)/lib/pkgconfig))
+
+    # What every library has, however it is built: its derived variables, its
+    # settings file (the text in <ID>_SETTINGS, without the tree's own place),
+    # its digest and library rules, and the copy rules of its licences.
+    # $(call library_common,<ID>)
+    define library_common
+    $(1)_NAME   := $$(shell printf '%s' $(1) | tr A-Z a-z)
+    $(1)_SRC    := $$(VENDOR_LIBRARIES)/$$($(1)_BUNDLE)/src
+    $(1)_WORK   := $$(OBJ)/$$($(1)_NAME)
+    $(1)_PREFIX := $$(CURDIR)/$$($(1)_WORK)/prefix
+    $(1)_FILE   := $$(BUNDLES)/$$($(1)_BUNDLE)/$$($(1)_LIB)
+    $(1)_STAGE  := $$(CURDIR)/$$($(1)_WORK)/stage
+    # Where the built library is read from: its prefix's lib, or, for a
+    # library whose folder lies outside the prefix (<ID>_LIBDIR), the staged
+    # tree. The same variable gives Meson its --libdir.
+    $(1)_BUILT  := $$(if $$($(1)_LIBDIR),$$($(1)_STAGE)$$($(1)_LIBDIR),$$($(1)_PREFIX)/lib)/$$($(1)_LIB)
+    $(1)_LIBFLAG := $$(if $$($(1)_LIBDIR),--libdir=$$($(1)_LIBDIR))
+    $$($(1)_BUNDLE)_ABI_MAJOR := $$($(1)_ABI_MAJOR)
+    $$($(1)_BUNDLE)_PREFIX    := $$($(1)_PREFIX)
+    $$($(1)_BUNDLE)_DIGEST    := $$(DIGESTS)/$$($(1)_NAME)
+    $$($(1)_BUNDLE)_FILES     := $$(call library_files,$(1))
+
+    $$(SETTINGS)/$$($(1)_NAME): FORCE | $$(SETTINGS)
+	$$(file >$$@.new,$$(subst $$(CURDIR)/,,$$($(1)_SETTINGS)))
+	$$(INSTALL_NEW)
+
+    $$(DIGESTS)/$$($(1)_NAME): $$(call stamped,$$($(1)_NAME))
+	$$(NO_COMMAND)
+
+    $$($(1)_FILE): $$(call stamped,$$($(1)_NAME))
+	$$(NO_COMMAND)
+
+    $$(call copy_licences,$(1))
+    endef
+
+    # The prerequisites of a library's stamp: its pin, its fragment, its
+    # settings file and the digests of the toolchain, of libc++ and of its
+    # Links, and its files, if one is gone. $(call library_inputs,<ID>)
+    library_inputs = $($(1)_SRC)/.get-version src/$($(1)_BUNDLE)/build.mk \
+        $(SETTINGS)/$($(1)_NAME) $(DIGESTS)/toolchain $(DIGESTS)/libcxx \
+        $(call link_digests,$($(1)_LINKS)) $(call missing,$($(1)_FILE)) \
+        $(call missing,$(DIGESTS)/$($(1)_NAME))
+
+    # What a library's stamp installs once its prefix is built: the library
+    # under its soname in the bundle folder, and the digest of the prefix's
+    # headers and libraries. $(call install_library,<ID>)
+    define install_library
+	cp -L $($(1)_BUILT) $($(1)_FILE).new
+	$(call INSTALL_TO,$($(1)_FILE))
+	$(call tree_digest,$($(1)_PREFIX),include lib) >$(DIGESTS)/$($(1)_NAME).new
+	$(call INSTALL_TO,$(DIGESTS)/$($(1)_NAME))
+    endef
+
+    # $(call meson_library,<ID>)
+    define meson_library
+    $(1)_SETTINGS = $$($(1)_OPTIONS) $$($(1)_LIBFLAG) $$(call library_ldflags,$$($(1)_LINKS),$$($(1)_LINK_ONLY)) $$($(1)_CPP_LDFLAGS)
+    $$(eval $$(call library_common,$(1)))
+
+    $$(call stamped,$$($(1)_NAME)): $$(call library_inputs,$(1))
+	rm -rf $$($(1)_WORK)
+	mkdir -p $$($(1)_WORK) $$(BUNDLES)/$$($(1)_BUNDLE) $$(DIGESTS) $$(dir $$@)
+	PKG_CONFIG_LIBDIR=$$(call link_pkgconfig,$$($(1)_LINKS)) $$(MESON) setup \
+		$$($(1)_WORK)/build $$($(1)_SRC) --cross-file $$(SETTINGS)/meson-cross.ini \
+		--buildtype=release --prefix=$$($(1)_PREFIX) --default-library=shared \
+		$$($(1)_LIBFLAG) \
+		-Dc_link_args="$$(call library_ldflags,$$($(1)_LINKS),$$($(1)_LINK_ONLY))" \
+		-Dcpp_link_args="$$(call library_ldflags,$$($(1)_LINKS),$$($(1)_LINK_ONLY)) $$($(1)_CPP_LDFLAGS)" \
+		$$($(1)_OPTIONS) >/dev/null
+	$$(MESON) compile -C $$($(1)_WORK)/build >/dev/null
+	$$(MESON) install -C $$($(1)_WORK)/build --strip --quiet --destdir $$($(1)_STAGE)
+	mv $$($(1)_STAGE)$$($(1)_PREFIX) $$($(1)_PREFIX)
+	$$(call install_library,$(1)) && touch $$@
+    endef
+
+    # The Meson libraries, in the order their Links need, and mtdev, which has
+    # no Meson build. <ID>_CPP_LDFLAGS, if a fragment sets it, are linker flags
+    # only its C++ takes.
+    MESON_LIBRARIES := FREETYPE HARFBUZZ LIBEVDEV XKBCOMMON
+    LIBRARIES       := $(MESON_LIBRARIES) MTDEV LIBINPUT
+
+    include $(foreach id,$(LIBRARIES),src/$($(id)_BUNDLE)/build.mk)
+    $(foreach id,$(MESON_LIBRARIES),$(eval $(call meson_library,$(id))))
+
+    # ── mtdev ─────────────────────────────────────────────────────────────────
+    # Configured with the target compiler, the cross linker and the target
+    # config, out of tree, as Bash's, and installed into its prefix. Its
+    # libtool takes the link flags in CC, where the compiles are too, so they
+    # may go unused.
+    MTDEV_SETTINGS = $(MTDEV_CONFIGURE_ARGS) $(call library_ldflags,$(MTDEV_LINKS))
+    $(eval $(call library_common,MTDEV))
+
+    $(call stamped,mtdev): $(call library_inputs,MTDEV)
+	rm -rf $(MTDEV_WORK)
+	mkdir -p $(MTDEV_WORK) $(BUNDLES)/$(MTDEV_BUNDLE) $(DIGESTS) $(dir $@)
+	cd $(MTDEV_WORK) && $(CURDIR)/$(MTDEV_SRC)/configure $(MTDEV_CONFIGURE_ARGS) \
+		--prefix=$(MTDEV_PREFIX) STRIP=$(CROSS_COMPILE)strip LD=$(BINUTILS_LD) \
+		CC="$(CLANG) --config=$(CURDIR)/$(SETTINGS)/target-c.cfg -Qunused-arguments \
+		$(call library_ldflags,$(MTDEV_LINKS))" >/dev/null
+	+$(MAKE) -C $(MTDEV_WORK) install-strip >/dev/null
+	$(call install_library,MTDEV) && touch $@
+
+    # ── libinput (R11, R12, R28, R37) ─────────────────────────────────────────
+    # Built unmodified against our libudev, libevdev and mtdev, by the Meson
+    # template. Its library folder, and its data and settings folders, lie
+    # outside the prefix, so the install goes through the staging folder and
+    # nothing lands outside build/obj. The quirks files are copied from its
+    # source, one rule each, which is also why a release that adds one needs
+    # no edit here (R37).
+    $(eval $(call meson_library,LIBINPUT))
+    LIBINPUT_QUIRKS := $(notdir $(wildcard $(LIBINPUT_SRC)/quirks/*.quirks))
+    LIBINPUT_QUIRK_DIR := $(BUNDLES)/$(LIBINPUT_BUNDLE)/libinput
+    LIBINPUT_QUIRK_FILES := $(addprefix $(LIBINPUT_QUIRK_DIR)/,$(LIBINPUT_QUIRKS))
+    $(foreach q,$(LIBINPUT_QUIRKS),$(eval $(call copy_file,$(LIBINPUT_QUIRK_DIR)/$(q),\
+        $(LIBINPUT_SRC)/quirks/$(q),$(LIBINPUT_SRC)/.get-version)))
+
+    # ── xkeyboard-config ──────────────────────────────────────────────────────
+    # The keymap data, installed by its own Meson build (it has no compiled
+    # parts, so no cross file) and synced into the xkbcommon bundle's xkb
+    # folder with each symlink there followed. Its options are in a fragment of
+    # their own, so they rebuild the data and not the library (R14). Its
+    # digest lists the folder's files with their hashes (R37).
+    XKBDATA_SRC    := $(VENDOR_LIBRARIES)/$(XKBDATA_PACKAGE)/src
+    XKBDATA_WORK   := $(OBJ)/xkeyboard-config
+    XKBDATA_PREFIX := $(CURDIR)/$(XKBDATA_WORK)/prefix
+    XKBDATA_TREE   := $(BUNDLES)/$(XKBCOMMON_BUNDLE)/xkb
+
+    include src/$(XKBCOMMON_BUNDLE)/xkeyboard-config.mk
+
+    $(SETTINGS)/xkeyboard-config: FORCE | $(SETTINGS)
+	$(file >$@.new,$(XKBDATA_OPTIONS) $(XKBDATA_BASE))
+	$(INSTALL_NEW)
+
+    $(DIGESTS)/xkb-data: $(call stamped,xkeyboard-config)
+	$(NO_COMMAND)
+
+    $(call stamped,xkeyboard-config): $(XKBDATA_SRC)/.get-version \
+        src/$(XKBCOMMON_BUNDLE)/xkeyboard-config.mk $(SETTINGS)/xkeyboard-config \
+        $(call missing,$(DIGESTS)/xkb-data)
+	rm -rf $(XKBDATA_WORK)
+	mkdir -p $(XKBDATA_WORK) $(XKBDATA_TREE) $(DIGESTS) $(dir $@)
+	$(MESON) setup $(XKBDATA_WORK)/build $(XKBDATA_SRC) --buildtype=release \
+		--prefix=$(XKBDATA_PREFIX) $(XKBDATA_OPTIONS) >/dev/null
+	$(MESON) install -C $(XKBDATA_WORK)/build --quiet
+	rsync -rL --checksum --delete $(XKBDATA_PREFIX)/$(XKBDATA_BASE)/ $(XKBDATA_TREE)/
+	cp $(XKBDATA_SRC)/COPYING $(XKBDATA_TREE)/COPYING
+	(cd $(XKBDATA_TREE) && find . -type f | LC_ALL=C sort | xargs sha256sum) \
+		>$(DIGESTS)/xkb-data.new
+	$(call INSTALL_TO,$(DIGESTS)/xkb-data) && touch $@
+
+    .PHONY: _libraries
+    _libraries: $(DIGESTS)/xkb-data $(LIBINPUT_QUIRK_FILES) $(foreach id,$(LIBRARIES),\
+        $(DIGESTS)/$($(id)_NAME) $($(id)_FILE) $(call licence_files,$(id)) \
+        $(BUNDLES)/$($(id)_BUNDLE)/manifest.kdl)
 
     # ── Fonts ─────────────────────────────────────────────────────────────────
     # Each font bundle's fragment lists its files as <vendor package>:<path in

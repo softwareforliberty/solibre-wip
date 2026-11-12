@@ -190,9 +190,14 @@ Alternatives considered, each an unattended decision:
     as bundle ids, its library's file name, and its licences as
     `<path in src>:<name in bundle>` words. A fragment whose library
     folder lies outside the prefix (libinput's) sets it as `<ID>_LIBDIR`, a
-    hierarchy path. It holds no rule and names no build path.
+    hierarchy path, and one whose linker must find the libraries its Links
+    need in turn (libinput's, for our libudev's libc++) sets them as
+    `<ID>_LINK_ONLY`, bundle ids that join the link as `-rpath-link` and not
+    as a runpath. It holds no rule and names no build path.
   - The template derives everything else from those variables: the bundle,
-    the prefix, the digest, the library's path and the bundle's staged file
+    the prefix, the digest, the library's path, whether its folder is the
+    prefix's `lib` or `<ID>_LIBDIR` (once, as `<ID>_BUILT`, the path the
+    library is copied from, and the `--libdir` flag) and the bundle's staged file
     list (the library, the licences' names and `manifest.kdl`). No other
     Makefile list or map names a library; libc++'s licence uses the same
     copy rule.
@@ -926,3 +931,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | Our libudev | `src/org.solibre.udev/build.mk` holds the library's name, ABI major, version and Links, so the Makefile names no library file (`make_toolchain.bats`). | rebuild 4.6 |
 | 2026-11-11 | Boundary rules | `_udev-imports` allows `std::__libcpp_verbose_abort` and checks only the import allowlist. | spec-reviewer 11 (spike-1) |
 | 2026-11-12 | Gates and tests | `udev tests as display` runs the gate's programs in a container with no capability, so `test_netlink` skips the cases that send (the kernel lets only root with `CAP_NET_ADMIN` send to a port) unless it is root, and the R25 cases' unreadable files have mode 0. | rebuild 4.8: the programs failed as `display` before |
+| 2026-11-12 | Vendored libraries | libinput is built by the template after mtdev, which it links, and our libudev's section comes before the libraries; `<ID>_BUILT` (the staged `<ID>_LIBDIR` folder or the prefix's `lib`) and `<ID>_LIBFLAG` are derived once in `library_common`, and `<ID>_LINK_ONLY` adds `-rpath-link` only; each `quirks/*.quirks` of the source has a copy rule. | rebuild 4.9; spike-2 spec-reviewer 1, architecture-reviewer 1 |

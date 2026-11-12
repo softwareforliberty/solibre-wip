@@ -402,7 +402,8 @@ come from, besides musl.
 | --- | --- | --- |
 | libinput | quirks folder | `<libinput bundle>/libinput` |
 | libinput | override file | `/library/settings/machine/org.freedesktop.libinput/libinput/local-overrides.quirks` |
-| libinput | off | libwacom, Lua plugins, debug GUI, tools, tests, documentation |
+| libinput | off | libwacom, Lua plugins, debug GUI, tests, documentation; its tools have no option, so they are built but not shipped |
+| libinput | library folder (`--libdir`) | `<libinput bundle>` |
 | xkbcommon | config root | `<xkbcommon bundle>/xkb` |
 | xkbcommon | extra path | `/library/settings/machine/org.xkbcommon` |
 | xkbcommon | versioned and unversioned extension paths | `/library/settings/machine/org.xkbcommon/xkb.d` and `…/xkb-unversioned.d` |
@@ -448,7 +449,7 @@ The rows known before the spike; R10 has it complete the table.
 | --- | --- | --- | --- |
 | `/usr/share/libinput` | libinput quirks | build option ([Library options](#library-options)) | |
 | `/etc/libinput/local-overrides.quirks` | libinput | build option | read from machine settings when present |
-| `/etc/libinput/plugins`, `/usr/lib/libinput/plugins` | libinput Lua plugins | build option: plugins off | none load |
+| `<libinput bundle>/libinput/plugins`, `<machine settings>/libinput/plugins` | libinput plugin folders | build option: `--libdir` is the libinput bundle folder ([Library options](#library-options)), and plugins are off | none load |
 | `/sys/devices/virtual/dmi/id` | libinput quirk matching, through libudev | Solibre layer: our libudev reads it under the sysfs root (R18) | DMI quirks match |
 | `/sys/firmware/devicetree/base/compatible` | libinput quirk matching, opened by libinput itself | disabled: the path doesn't exist | device-tree quirks don't match |
 | `/usr/share/X11/xkb`, `/etc/xkb` | xkbcommon keymap data | build option | |
@@ -674,3 +675,5 @@ None.
 | 2026-11-11 | Unix paths | xkbcommon's extension-folder row names its defaults, `<xkeyboard-config root>.d` and the root without its `-<major>` suffix plus `.d`, from xkeyboard-config's pkg-config file (xkbcommon 1.13.2 `meson.build`:83-150), and the names R12's `strings` check looks for: `xkeyboard-config-2.d` and `xkeyboard-config.d`. | spec-reviewer 1 (spec-6); the coordinator's check of the source |
 | 2026-11-11 | libudev functions | The list is libinput's `nm` output (28 functions) plus six that R20, R22, R25 and gui-check use. | spike: R17 |
 | 2026-11-11 | R17 | Our libudev prints nothing except libc++'s message as R4 ends the process. | spec-reviewer 11 (spike-1): libc++'s verbose abort writes to stderr. |
+| 2026-11-11 | Library options, Unix paths | libinput's `--libdir` is its bundle folder, so its plugin folder is the row's path, not a build folder. | spec-reviewer 6 (spike-1) |
+| 2026-11-11 | Library options | libinput has no option for its tools: they are built but not shipped. | spec-reviewer 9 (spike-1) |

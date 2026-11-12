@@ -184,9 +184,11 @@ MAKEFILE
 # links without the C library, as the stand-in musl has none. Each licence is
 # a file holding its name in the bundle. The arguments are the tree, the
 # bundle, the variable prefix, the library name, its ABI major and the
-# dependency, which is the name of a library of the same kind.
+# dependency, which is the name of a library of the same kind, and the
+# pkg-config names of libraries to find without calling them, as the seventh.
 stand_in_meson_library() {
-  local source="$1/vendor/libraries/$2/src" option word dependency=''
+  local source="$1/vendor/libraries/$2/src" option word dependency='' found=''
+  local name
   mkdir -p "${source}"
   touch "${source}/.get-version"
   while read -r word; do
@@ -196,15 +198,19 @@ stand_in_meson_library() {
   printf 'int %s_version(void);\n' "$4" >"${source}/stand_in.h"
   printf 'int %s_version(void) { return 1; }\n' "$4" >"${source}/stand_in.c"
   if [[ -n "$6" ]]; then
-    dependency=", dependencies: dependency('$6')"
+    dependency="dependency('$6')"
     printf 'int %s_version(void);\nint use(void) { return %s_version(); }\n' \
       "$6" "$6" >>"${source}/stand_in.c"
   fi
+  for name in ${7:-}; do
+    dependency+="${dependency:+, }dependency('${name}')"
+  done
+  [[ -z "${dependency}" ]] || found=", dependencies: [${dependency}]"
   cat >"${source}/meson.build" <<MESON
 project('stand_in', 'c')
 install_headers('stand_in.h')
 library = library('$4', 'stand_in.c', version: '$5.0.0', soversion: '$5',
-        link_args: ['-nostdlib'], install: true${dependency})
+        link_args: ['-nostdlib'], install: true${found})
 import('pkgconfig').generate(library, name: '$4', description: 'stand-in')
 MESON
   fragment_words "$1" "$2" "$3_OPTIONS" | grep '^-D' | while read -r option; do
@@ -220,6 +226,13 @@ stand_in_libraries() {
   stand_in_meson_library "$1" io.github.harfbuzz HARFBUZZ harfbuzz 0 freetype
   stand_in_meson_library "$1" org.freedesktop.libevdev LIBEVDEV evdev 2 ''
   stand_in_meson_library "$1" org.xkbcommon XKBCOMMON xkbcommon 0 ''
+  stand_in_meson_library "$1" org.freedesktop.libinput LIBINPUT input 10 '' \
+    'libudev evdev'
+  mkdir -p "$1/vendor/libraries/org.freedesktop.libinput/src/quirks"
+  printf 'generic' \
+    >"$1/vendor/libraries/org.freedesktop.libinput/src/quirks/10-generic-keyboard.quirks"
+  printf 'system' \
+    >"$1/vendor/libraries/org.freedesktop.libinput/src/quirks/50-system-dell.quirks"
 }
 
 # A stand-in for mtdev's source: a configure that records its arguments and
@@ -1294,4 +1307,135 @@ udev_imports() {
 
   [[ "${status}" -ne 0 ]]
   [[ "${output}" == *"imports puts"* ]]
+}
+
+# Covers: gui-toolchain R11, R12, R14, R28, R37
+@test "libinput's bundle holds its library from the folder outside its prefix, its licence, its manifest, its quirks and a digest" {
+  bundle=build/obj/bundles/org.freedesktop.libinput
+  folder=system/current/libraries/org.freedesktop.libinput/10
+  [[ -f "${bundle}/libinput.so.10" ]]
+  cmp "${bundle}/libinput.so.10" "build/obj/libinput/stage/${folder}/libinput.so.10"
+  [[ "$(cat "${bundle}/COPYING")" == COPYING ]]
+  cmp src/org.freedesktop.libinput/manifest.kdl "${bundle}/manifest.kdl"
+  [[ -s build/obj/digests/libinput ]]
+  [[ "$(cat "${bundle}/libinput/10-generic-keyboard.quirks")" == generic ]]
+  [[ "$(cat "${bundle}/libinput/50-system-dell.quirks")" == system ]]
+  [[ -f build/obj/libinput/prefix/include/stand_in.h ]]
+  [[ ! -e build/obj/libinput/prefix/lib/libinput.so.10 ]]
+  [[ ! -e "build/obj/libinput/prefix/${folder}" ]]
+}
+
+# Covers: gui-toolchain R11, R12
+@test "libinput's settings name its folders in the hierarchy and switch off what it needs not" {
+  settings="$(tr ' ' '\n' <build/obj/settings/libinput)"
+
+  grep -qx -- '--datadir=/system/current/libraries/org.freedesktop.libinput/10' <<<"${settings}"
+  grep -qx -- '--libdir=/system/current/libraries/org.freedesktop.libinput/10' <<<"${settings}"
+  grep -qx -- '--sysconfdir=/library/settings/machine/org.freedesktop.libinput' <<<"${settings}"
+  for option in -Dlibwacom=false -Dlua-plugins=disabled -Ddebug-gui=false \
+    -Dtests=false -Dmtdev=true -Ddocumentation=false; do
+    grep -qx -- "${option}" <<<"${settings}"
+  done
+}
+
+# Covers: gui-toolchain R6, R14
+@test "libinput is built against the prefixes of its Links alone" {
+  touch vendor/libraries/org.freedesktop.libinput/src/.get-version
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  line="$(grep '^PKG_CONFIG_LIBDIR=' <<<"${output}" | grep libinput)"
+  [[ "${line}" == "PKG_CONFIG_LIBDIR=${TREE}/build/obj/udev/prefix/lib/pkgconfig:${TREE}/build/obj/libevdev/prefix/lib/pkgconfig:${TREE}/build/obj/mtdev/prefix/lib/pkgconfig "* ]]
+  [[ "${line}" == *"--libdir=/system/current/libraries/org.freedesktop.libinput/10"* ]]
+  [[ "${line}" == *"-Wl,-rpath-link,${TREE}/build/obj/bundles/org.llvm.libcxx"* ]]
+}
+
+# Covers: gui-toolchain R37
+@test "a quirks file touched without a change rebuilds nothing, and one that changes is copied alone" {
+  quirk=build/obj/bundles/org.freedesktop.libinput/libinput/10-generic-keyboard.quirks
+  touch vendor/libraries/org.freedesktop.libinput/src/quirks/10-generic-keyboard.quirks
+  library="$(sha256sum build/obj/bundles/org.freedesktop.libinput/libinput.so.10)"
+  disk="$(sha256sum build/solibre.img)"
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" != *"rm -rf build/obj/libinput"* ]]
+
+  printf 'changed' >vendor/libraries/org.freedesktop.libinput/src/quirks/10-generic-keyboard.quirks
+  run build
+
+  [[ "${output}" != *"rm -rf build/obj/libinput"* ]]
+  [[ "$(cat "${quirk}")" == changed ]]
+  [[ "$(sha256sum build/obj/bundles/org.freedesktop.libinput/libinput.so.10)" == "${library}" ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+}
+
+# Covers: gui-toolchain R37
+@test "a quirks file the release adds is copied into the bundle" {
+  printf 'new' >vendor/libraries/org.freedesktop.libinput/src/quirks/60-new.quirks
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat build/obj/bundles/org.freedesktop.libinput/libinput/60-new.quirks)" == new ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a comment edit in our libudev relinks it and rebuilds neither libinput nor the image" {
+  disk="$(sha256sum build/solibre.img)"
+  printf '// edited\n' >>src/org.solibre.udev/core/stand_in.cc
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"--version-script="* ]]
+  [[ "${output}" != *"rm -rf build/obj/libinput"* ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+
+  run build
+  no_steps
+}
+
+# Covers: gui-toolchain R14
+@test "our libudev with a new export remakes libinput, which is built against it" {
+  printf 'extern "C" __attribute__((visibility("default"))) int udev_ref(void) { return 3; }\n' \
+    >>src/org.solibre.udev/core/stand_in.cc
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"rm -rf build/obj/libinput"* ]]
+}
+
+# Covers: gui-toolchain R14
+@test "libevdev's and mtdev's digests each remake libinput, and libinput's remake neither" {
+  printf 'int more(void) { return 2; }\n' \
+    >>vendor/libraries/org.freedesktop.libevdev/src/stand_in.c
+  touch vendor/libraries/org.freedesktop.libevdev/src/.get-version
+  run build
+  [[ "${output}" == *"rm -rf build/obj/libinput"* ]]
+
+  touch vendor/libraries/org.freedesktop.libinput/src/.get-version
+  run build
+  [[ "${output}" == *"rm -rf build/obj/libinput"* ]]
+  [[ "${output}" != *"rm -rf build/obj/libevdev"* ]]
+  [[ "${output}" != *"rm -rf build/obj/mtdev"* ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a deleted library, quirks file or digest of libinput is made again" {
+  rm build/obj/bundles/org.freedesktop.libinput/libinput.so.10
+  run build
+  [[ "${status}" -eq 0 ]]
+  [[ -f build/obj/bundles/org.freedesktop.libinput/libinput.so.10 ]]
+
+  rm build/obj/bundles/org.freedesktop.libinput/libinput/50-system-dell.quirks
+  run build
+  [[ -f build/obj/bundles/org.freedesktop.libinput/libinput/50-system-dell.quirks ]]
+
+  rm build/obj/digests/libinput
+  run build
+  [[ "${status}" -eq 0 && -s build/obj/digests/libinput ]]
 }
