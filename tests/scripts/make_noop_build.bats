@@ -1439,3 +1439,30 @@ udev_imports() {
   run build
   [[ "${status}" -eq 0 && -s build/obj/digests/libinput ]]
 }
+
+# Covers: gui-toolchain R14
+@test "new bytes in libinput's library alone change its digest, though the library lies outside its prefix" {
+  digest="$(sha256sum build/obj/digests/libinput)"
+  tree="$(cd build/obj/libinput/prefix && find include -type f | LC_ALL=C sort | xargs sha256sum)"
+  printf 'int more(void) { return 2; }\n' \
+    >>vendor/libraries/org.freedesktop.libinput/src/stand_in.c
+  touch vendor/libraries/org.freedesktop.libinput/src/.get-version
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cd build/obj/libinput/prefix && find include -type f | LC_ALL=C sort | xargs sha256sum)" == "${tree}" ]]
+  [[ "$(sha256sum build/obj/digests/libinput)" != "${digest}" ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a library whose folder is its prefix's lib has a digest that follows its library too" {
+  digest="$(sha256sum build/obj/digests/freetype)"
+  printf 'int more(void) { return 2; }\n' \
+    >>vendor/libraries/org.freetype/src/stand_in.c
+  touch vendor/libraries/org.freetype/src/.get-version
+
+  run build
+
+  [[ "$(sha256sum build/obj/digests/freetype)" != "${digest}" ]]
+}

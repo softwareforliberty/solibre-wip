@@ -1288,12 +1288,15 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(call missing,$(DIGESTS)/$($(1)_NAME))
 
     # What a library's stamp installs once its prefix is built: the library
-    # under its soname in the bundle folder, and the digest of the prefix's
-    # headers and libraries. $(call install_library,<ID>)
+    # under its soname in the bundle folder, and its digest: the hash of the
+    # prefix's headers and libraries and of the library file itself, which lies
+    # outside the prefix when the library's folder (<ID>_LIBDIR) does.
+    # $(call install_library,<ID>)
     define install_library
 	cp -L $($(1)_BUILT) $($(1)_FILE).new
 	$(call INSTALL_TO,$($(1)_FILE))
-	$(call tree_digest,$($(1)_PREFIX),include lib) >$(DIGESTS)/$($(1)_NAME).new
+	{ $(call tree_digest,$($(1)_PREFIX),include lib); sha256sum <$($(1)_FILE); } \
+		| sha256sum | cut -d' ' -f1 >$(DIGESTS)/$($(1)_NAME).new
 	$(call INSTALL_TO,$(DIGESTS)/$($(1)_NAME))
     endef
 
