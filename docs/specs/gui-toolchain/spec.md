@@ -471,6 +471,10 @@ by `,`, or `none`. Example: `event1: AT Translated Set 2 keyboard: keyboard`.
 Glyph line: `<glyph id> <cluster> <x advance> <y advance> <x offset> <y offset>`,
 positions in 1/64 pixel.
 
+Escaping: in a device line's `<name>`, and in R29's `<message>` after its
+final newline is dropped, each byte below `0x20` and the byte `0x7f` is
+written as `\x` and two lowercase hex digits, such as `\x1b`.
+
 Case line: `gui-check: <case>: ok`, or
 `gui-check: <case>: failed (<reason>)`, the reason a short phrase naming
 the first unmet condition, such as `timed out waiting for add`.
@@ -677,3 +681,4 @@ None.
 | 2026-11-11 | R17 | Our libudev prints nothing except libc++'s message as R4 ends the process. | spec-reviewer 11 (spike-1): libc++'s verbose abort writes to stderr. |
 | 2026-11-11 | Library options, Unix paths | libinput's `--libdir` is its bundle folder, so its plugin folder is the row's path, not a build folder. | spec-reviewer 6 (spike-1) |
 | 2026-11-11 | Library options | libinput has no option for its tools: they are built but not shipped. | spec-reviewer 9 (spike-1) |
+| 2026-11-12 | gui-check output | Device names and libinput's messages escape control bytes as `\xNN`. | security-reviewer 1 (spike-1): a device's name can hold terminal escapes. |

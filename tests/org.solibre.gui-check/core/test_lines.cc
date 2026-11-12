@@ -19,6 +19,7 @@ using solibre::gui_check::Glyph;
 using solibre::gui_check::GlyphLine;
 using solibre::gui_check::InputDevice;
 using solibre::gui_check::IsEventDevice;
+using solibre::gui_check::LibinputMessageLine;
 using solibre::gui_check::SortByEventNumber;
 
 InputDevice Device(const std::string &sysname, const std::string &name) {
@@ -141,6 +142,34 @@ void TestIsEventDevice() {
   CHECK(!IsEventDevice(""));
 }
 
+void TestDeviceNameEscapesControlBytes() {
+  InputDevice device = Device("event4", "evil\x1b[31m\x7f\n\x01 name");
+  device.pointer = true;
+  CHECK(DeviceLine(device) ==
+        R"(event4: evil\x1b[31m\x7f\x0a\x01 name: pointer)");
+}
+
+void TestDeviceNameKeepsPrintableAndHighBytes() {
+  const InputDevice device = Device("event4", "Caf\xc3\xa9 ~ \x20\\");
+  CHECK(DeviceLine(device) == "event4: Caf\xc3\xa9 ~ \x20\\: none");
+}
+
+void TestMessageLineDropsOneFinalNewline() {
+  CHECK(LibinputMessageLine("event3 - bad thing\n") ==
+        "gui-check: libinput: event3 - bad thing");
+  CHECK(LibinputMessageLine("no newline") == "gui-check: libinput: no newline");
+  CHECK(LibinputMessageLine("\n") == "gui-check: libinput: ");
+  CHECK(LibinputMessageLine("") == "gui-check: libinput: ");
+  CHECK(LibinputMessageLine("two\n\n") == R"(gui-check: libinput: two\x0a)");
+}
+
+void TestMessageLineEscapesTheRest() {
+  CHECK(LibinputMessageLine("a\nb\x7f\x1b[2J\n") ==
+        R"(gui-check: libinput: a\x0ab\x7f\x1b[2J)");
+  CHECK(LibinputMessageLine("tab\there\n") ==
+        R"(gui-check: libinput: tab\x09here)");
+}
+
 }  // namespace
 
 int main() {
@@ -155,5 +184,9 @@ int main() {
   TestSortHandlesNumbersBeyondAnInteger();
   TestSortKeepsEqualNumbersByName();
   TestIsEventDevice();
+  TestDeviceNameEscapesControlBytes();
+  TestDeviceNameKeepsPrintableAndHighBytes();
+  TestMessageLineDropsOneFinalNewline();
+  TestMessageLineEscapesTheRest();
   return check_status();
 }

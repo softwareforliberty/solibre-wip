@@ -23,6 +23,10 @@ namespace solibre::gui_check {
 [[nodiscard]] std::string CaseLine(std::string_view name,
                                    const CaseOutcome &outcome);
 
+/// `gui-check: libinput: <message>`, the message without its final newline
+/// and with control bytes escaped, as in a device line.
+[[nodiscard]] std::string LibinputMessageLine(std::string_view message);
+
 /// Whether `sysname` is `event` and then digits: an input event device.
 [[nodiscard]] bool IsEventDevice(std::string_view sysname);
 
