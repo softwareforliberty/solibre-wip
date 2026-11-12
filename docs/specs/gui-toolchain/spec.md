@@ -127,10 +127,16 @@ set of cases that a new smoke step checks. The users are the `display-core`,
   succeeds in a container with no network.
 - **R10:** Each hard-coded Unix path of the vendored libraries and the C++
   runtime is handled as its row in [Unix paths](#unix-paths) says, by the
-  first treatment that works, as console-shell R22 orders them. The spike
-  completes the table from `strings` over every built ELF file and a sweep
-  of the sources; a path it adds keeps that order. No shim is added, and
-  nothing creates a legacy folder.
+  first treatment that works, as console-shell R22 orders them. The table
+  is complete from the spike's `strings` and source sweep; a path the
+  rebuild finds is added in that order. No shim is added, and
+  nothing creates a legacy folder. No ELF file this task adds has a build
+  path, such as one under `build/obj`, in its `RPATH` or `RUNPATH`
+  (`readelf -d`), the only place the loader reads one; the unused build-path
+  text Meson's install leaves in the `.dynstr` of `libharfbuzz.so.0` and
+  `libinput.so.10` is allowed, as are the relative source paths, such as
+  `../../../../vendor/libraries/…`, that `__FILE__` puts in the assertion
+  messages of `libevdev.so.2`, `libinput.so.10` and `libxkbcommon.so.0`.
 
 ### Building
 
@@ -443,22 +449,27 @@ exact property set) and `udev_enumerate_add_match_sysname` (R22).
 
 ### Unix paths
 
-The rows known before the spike; R10 has it complete the table.
+The table is complete, from the spike's `strings` over every built ELF file
+and its sweep of the sources. A path the rebuild finds is added in
+console-shell R22's order, with a change log row.
 
 | Path | Used by | Treatment | Effect |
 | --- | --- | --- | --- |
 | `/usr/share/libinput` | libinput quirks | build option ([Library options](#library-options)) | |
 | `/etc/libinput/local-overrides.quirks` | libinput | build option | read from machine settings when present |
-| `<libinput bundle>/libinput/plugins`, `<machine settings>/libinput/plugins` | libinput plugin folders | build option: `--libdir` is the libinput bundle folder ([Library options](#library-options)), and plugins are off | none load |
 | `/sys/devices/virtual/dmi/id` | libinput quirk matching, through libudev | Solibre layer: our libudev reads it under the sysfs root (R18) | DMI quirks match |
 | `/sys/firmware/devicetree/base/compatible` | libinput quirk matching, opened by libinput itself | disabled: the path doesn't exist | device-tree quirks don't match |
 | `/usr/share/X11/xkb`, `/etc/xkb` | xkbcommon keymap data | build option | |
 | `<xkeyboard-config root>.d` and `<xkeyboard-config root without -<major>>.d`, such as `/usr/share/xkeyboard-config-2.d` and `/usr/share/xkeyboard-config.d`: the versioned and unversioned extension folders xkbcommon derives from xkeyboard-config's pkg-config file when its build sees one | xkbcommon keymap data | build option: both are set ([Library options](#library-options)), so no default is computed, and `strings` shows no `xkeyboard-config-2.d` or `xkeyboard-config.d` | read from machine settings when present |
 | `/usr/share/X11/locale` | xkbcommon Compose | build option, pointing at a folder that doesn't exist: disabled | Compose tables fail to load |
 | `$HOME/.xkb`, `$XDG_CONFIG_HOME/xkb`, `$HOME/.config/xkb`, `$HOME/.XCompose` | xkbcommon | Solibre layer: `HOME` and `XDG_CONFIG_HOME` unset | skipped |
-| `/dev/uinput`, `/sys/devices/virtual/input` | libevdev's uinput helpers | disabled | `gui-check` makes the test keyboard itself |
-| `/dev/urandom` | libc++ `std::random_device` | disabled | our C++ doesn't use it |
-| `/usr/share/zoneinfo` | libc++ time zones | disabled | `std::chrono` time zones fail |
+| `/dev/urandom` | libc++'s headers, as `std::random_device`'s default token | none: it is compiled only into a program that constructs `std::random_device`, and none of ours does | none |
+| `/dev/uinput`, `/dev/input/%s`, `/sys/devices/virtual/input/` strings | libevdev's uinput helpers | no option exists: the strings stay in `libevdev.so.2`, and nothing calls the helpers | none |
+| `<xkbcommon bundle>/X11/xkb` | xkbcommon's legacy root fallback, `<datadir>/X11/xkb` | build option: `--datadir` is the xkbcommon bundle folder, so the fallback names a folder that doesn't exist | none |
+| `<libinput bundle>/libinput/plugins`, `<machine settings>/libinput/plugins` | libinput plugin folders | build option: `--libdir` is the libinput bundle folder ([Library options](#library-options)), and plugins are off | none load |
+| `$XDG_RUNTIME_DIR/libinput/`, else `/run/user/<euid>/libinput/` | libinput quirks | Solibre layer: `XDG_RUNTIME_DIR` is unset, and the fallback folder doesn't exist: disabled | no runtime quirks load |
+| `/sys/devices/virtual/input/`, as a syspath prefix | libinput's `udev_device_is_virtual`, on the syspath our libudev gives | none: accepted ([Assumptions](#assumptions)) | our syspaths begin `/virtual/kernel/`, so libinput never tags a uinput device virtual, and its debounce, mouse-wheel and tablet-smoothing plugins treat it as hardware |
+| `/sys` | our libudev's alias for the sysfs root, the one absolute literal in it (R18) | Solibre layer: callers' `/sys/` paths are read under the sysfs root | none on a real `/sys` |
 | `/tmp` | libc++ `temp_directory_path` | Solibre layer: `TMPDIR` | |
 
 ### gui-check output
@@ -655,6 +666,23 @@ one more row, whose step waits up to 60 seconds:
   Not chosen: native builds of FreeType, HarfBuzz and xkbcommon to test it
   natively, three more builds that still leave libinput and uinput
   untestable in a container.
+- User decision, build paths (R10): the check is that no ELF file's
+  `RUNPATH` or `RPATH` (`readelf -d`), the only place the loader reads,
+  names a build path; the unused build-path text Meson's install leaves in
+  `.dynstr` (`libharfbuzz.so.0`, `libinput.so.10`) is allowed. Not chosen: a
+  post-install step that rewrites the binaries to strip the text; building
+  the Meson libraries outside `build/obj`.
+- User decision, virtual input devices (R10, [Unix paths](#unix-paths)):
+  libinput never tags a device virtual, as our syspaths don't begin
+  `/sys/devices/virtual/input/`, so its debounce, mouse-wheel and
+  tablet-smoothing plugins treat uinput devices as hardware; accepted, and
+  `display-core` can revisit it if a virtual device needs it. Not chosen:
+  reporting syspaths under `/sys/`, which hands every caller a legacy path;
+  a shim, which R10 forbids.
+- User decision, source paths in assertion messages (R10): the relative
+  `__FILE__` paths in the vendored libraries are allowed as inert text, as
+  the `.dynstr` text is, since nothing opens them. Not chosen:
+  `-fmacro-prefix-map` in the target C config to rewrite them.
 
 ## Open questions
 
@@ -683,3 +711,13 @@ None.
 | 2026-11-11 | Library options | libinput has no option for its tools: they are built but not shipped. | spec-reviewer 9 (spike-1) |
 | 2026-11-12 | gui-check output | Device names and libinput's messages escape control bytes as `\xNN`. | security-reviewer 1 (spike-1): a device's name can hold terminal escapes. |
 | 2026-11-12 | Cases | `harfbuzz joins arabic` expects 6 glyphs with clusters 4, 4, 2, 2, 0, 0. | spike: Noto Sans Arabic 2.013 shapes each letter as a base and a dots mark |
+| 2026-11-12 | Unix paths | Rows added for libevdev's uinput strings, xkbcommon's legacy root and libinput's plugin folders. | spike: `strings` over the built libraries (R10) |
+| 2026-11-12 | R40, R10 | Meson's install replaces the build `RPATH` but leaves its text in `.dynstr`, so `strings` on `libharfbuzz.so.0` and `libinput.so.10` shows a `build/obj` path. | spike |
+| 2026-11-12 | R10, Assumptions | R10's build-path check is that no new ELF file's `RUNPATH` or `RPATH` names a build path; the `.dynstr` text in `libharfbuzz.so.0` and `libinput.so.10` is allowed. Recorded as a user decision. | spec-reviewer 1, architecture-reviewer 1 (spike-1); the user's answer |
+| 2026-11-12 | Unix paths | Deleted the `/dev/uinput` row that said "disabled", contradicting libevdev's row, which gains `/dev/input/%s`. | spec-reviewer 2 (spike-1) |
+| 2026-11-12 | Unix paths, Open questions | Added libinput's runtime quirks folder (disabled) and its `/sys/devices/virtual/input/` syspath test (an open question); `/dev/urandom` is in libc++'s headers, not `libc++.so.1`; removed `/usr/share/zoneinfo`, which the built `libc++.so.1` doesn't hold. | spec-reviewer 7 (spike-1) |
+| 2026-11-12 | Unix paths, Assumptions, Open questions | libinput's `/sys/devices/virtual/input/` syspath test is accepted: uinput devices are treated as hardware. Recorded as a user decision. | spec-reviewer 7 (spike-1); the user's answer |
+| 2026-11-12 | R10, Assumptions, Open questions | The relative `__FILE__` source paths in the vendored libraries' assertion messages are allowed. Recorded as a user decision. | spec-reviewer 1 (spike-1); the user's answer |
+| 2026-11-12 | R10, Unix paths | The table is complete from the spike's `strings` and source sweep; a path the rebuild finds is added in console-shell R22's order, with a change log row. | spec-reviewer 2 (spec-6) |
+| 2026-11-12 | Unix paths | xkbcommon's legacy root fallback is `<xkbcommon bundle>/X11/xkb`, not `<xkbcommon bundle>/../X11/xkb`. | spec-reviewer 3 (spike-2): `strings` on `libxkbcommon.so.0` shows `/system/current/libraries/org.xkbcommon/0/X11/xkb`. |
+| 2026-11-12 | Unix paths | Added `/sys`, the alias of the sysfs root R18 accepts, which `strings` shows in `libudev.so.1`. | rebuild 5.9: the `strings` check over the new ELF files |

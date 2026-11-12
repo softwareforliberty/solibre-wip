@@ -1,5 +1,5 @@
 # Covers: process-identities R17, R21, R23; filesystem-hierarchy R14, console-shell R12, R17, R18, R19, R20, R39,
-# gui-toolchain R1, R3, R14, R15, R17, R33, R34, R35, R36, R37, R39, R40, R42
+# gui-toolchain R1, R3, R14, R15, R17, R33, R34, R35, R36, R5, R10, R12, R37, R39, R40, R42
 #
 # Needs `make build` first. Run in the build container with the repository
 # at /os, the volume of intermediate files at /os/build/obj and the vendor
@@ -179,6 +179,22 @@ exported_names() {
 mapped_names() {
   sed -n 's/^[[:space:]]*\(udev_[a-z_]*\);$/\1/p' src/org.solibre.udev/libudev.map | LC_ALL=C sort
 }
+
+# The paths under a legacy top folder in a file's strings, one per line, sorted
+# and without repeats. The build paths of the .dynstr and the relative __FILE__
+# paths R10 allows lie under no such folder, so they are not seen.
+legacy_paths_in() {
+  strings -a -n 2 "$1" | grep -oP \
+    '(?<![A-Za-z0-9_./-])/(usr|etc|bin|sbin|lib|lib64|var|tmp|dev|proc|sys|run|home|root|opt|mnt|srv|boot|media)(?:/[A-Za-z0-9_.%$@+-]+)*/?(?![A-Za-z0-9_.%/-])' \
+    | LC_ALL=C sort -u || true
+}
+
+# The legacy paths of the Unix paths table that the new files may hold.
+unix_paths=(
+  /tmp /sys /dev/input/%s /dev/uinput /sys/devices/virtual/input/
+  /sys/devices/virtual/dmi/id /sys/firmware/devicetree/base/compatible
+  /run/user/%d
+)
 
 # The listing the image must have, one "path type mode" per line.
 expected_listing() {
@@ -373,6 +389,65 @@ expected_listing() {
   while IFS= read -r name; do
     grep -qx "${name}" <<<"$(exported_names "${udev}")"
   done <<<"${imports}"
+}
+
+# Covers: gui-toolchain R10
+@test "the strings of every new ELF file hold only the legacy paths of the Unix paths table (R10)" {
+  extract
+  local file path
+
+  while IFS= read -r file; do
+    while IFS= read -r path; do
+      [[ -z "${path}" ]] && continue
+      printf '%s\n' "${unix_paths[@]}" | grep -qxF -- "${path}" \
+        || {
+          printf '%s holds %s, which the table does not list\n' "${file}" "${path}" >&2
+          return 1
+        }
+    done < <(legacy_paths_in "${file}")
+  done < <(new_elf_files)
+}
+
+# Covers: gui-toolchain R10, R40
+@test "no RPATH or RUNPATH of a new ELF file names a build path (R10)" {
+  extract
+  local file entry
+
+  while IFS= read -r file; do
+    run readelf -d "${file}"
+    run grep -E '\((RPATH|RUNPATH)\)' <<<"${output}"
+    for entry in $(grep -o '\[.*\]' <<<"${output}" | tr -d '[]' | tr ':' ' '); do
+      [[ "${entry}" == /system/current/libraries/* ]]
+      [[ "${entry}" != *build/obj* ]]
+    done
+  done < <(new_elf_files)
+}
+
+# Covers: gui-toolchain R12
+@test "libinput and xkbcommon hold the paths the build set and none of the defaults (R12)" {
+  extract
+  local libinput="${tree}/libraries/org.freedesktop.libinput/10/libinput.so.10"
+  local xkbcommon="${tree}/libraries/org.xkbcommon/0/libxkbcommon.so.0"
+  local path
+  local bundle=/system/current/libraries
+  local machine=/library/settings/machine
+
+  for path in "${bundle}/org.freedesktop.libinput/10/libinput" \
+    "${machine}/org.freedesktop.libinput/libinput/local-overrides.quirks" \
+    "${bundle}/org.freedesktop.libinput/10/libinput/plugins" \
+    "${machine}/org.freedesktop.libinput/libinput/plugins"; do
+    grep -aqF -- "${path}" "${libinput}"
+  done
+  for path in "${bundle}/org.xkbcommon/0/xkb" "${bundle}/org.xkbcommon/0/locale" \
+    "${machine}/org.xkbcommon/xkb.d" "${machine}/org.xkbcommon/xkb-unversioned.d" \
+    "${machine}/org.xkbcommon"; do
+    grep -aqF -- "${path}" "${xkbcommon}"
+  done
+  for path in /usr/share/libinput /etc/libinput /usr/share/X11/xkb /etc/xkb \
+    /usr/share/X11/locale xkeyboard-config-2.d xkeyboard-config.d; do
+    run grep -aF -- "${path}" "${libinput}" "${xkbcommon}"
+    [[ "${status}" -eq 1 ]]
+  done
 }
 
 @test "every entry is owned by uid and gid 0" {

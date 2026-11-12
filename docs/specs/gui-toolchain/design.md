@@ -731,7 +731,9 @@ Alternatives considered, each an unattended decision:
     - R3, with `nm -D`, on `libudev.so.1` and `gui-check`;
     - R12, with `strings`;
     - R10: `strings` of every new ELF file against
-      [Unix paths](spec.md#unix-paths), and no `build/obj` path;
+      [Unix paths](spec.md#unix-paths), and `readelf -d` showing no build
+      path in any `RPATH` or `RUNPATH`; the `.dynstr` text and `__FILE__`
+      source paths R10 allows aren't checked;
     - R17: the exports equal `libudev.map`'s names and `libinput.so.10`'s
       `udev_` imports.
   - `component_rebuilds.bats`: each pin with `-W`, and each fragment,
@@ -947,3 +949,5 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | gui-check | `checks.h` holds `kTestKeyboardName` and `kThreadValue`; `CheckArabic` judges the isolated letter's glyph count before the word's; `CheckKeys` needs the release after the press. | rebuild 5.4: spike-1 architecture-reviewer 12, bug-reviewer 7 |
 | 2026-11-12 | Build | `STAGE_GUI`, the last line of `STAGE_EDITION`, stages each library bundle from its file list; libinput's list gains its quirks files; `EDITION_INPUTS` follows the lists. | rebuild 5.6: spike-1 spec-reviewer 3 |
 | 2026-11-12 | Build | `STAGE_GUI` stages `fonts/` and each font bundle from its `*_FONT_FILES` list (the staging quotes every name), and the `xkb` tree with `rsync --chmod=D0755,F0644`; `EDITION_INPUTS` adds the `font-<bundle>` digests, the font manifests and the `xkb-data` digest. | rebuild 5.7: spike-1 architecture-reviewer 9, bug-reviewer 5 |
+| 2026-11-12 | Gates and tests | R10's check is `readelf -d` on `RPATH` and `RUNPATH`; the `.dynstr` text isn't checked. | spec-reviewer 1, architecture-reviewer 1 (spike-1); the user's answer |
+| 2026-11-12 | Gates and tests | R10's check leaves out the `__FILE__` source paths R10 now allows. | spec-reviewer 1 (spike-1); the user's answer |
