@@ -104,6 +104,9 @@
   row="$(grep -F '| `gui` |' "${spec}")"
   [[ "${row}" == *"gui-toolchain's [Smoke test]"*"after \`sandbox\`"* ]]
   grep -qE '^\| 2026-11-12 \| Edition layout, Smoke test \|.*\| gui-toolchain R45 \|$' "${spec}"
+  row="$(grep -F '| `root listing after gui` |' "${spec}")"
+  [[ "${row}" == *"after \`gui\`"*"gui-toolchain R39, R41"* ]]
+  grep -qE '^\| 2026-11-12 \| Smoke test \|.*root listing after gui.*\| gui-toolchain R39, R41 \|$' "${spec}"
   layout="$(grep -c 'gui-toolchain R45' "${spec}")"
   [[ "${layout}" -ge 5 ]]
 }
