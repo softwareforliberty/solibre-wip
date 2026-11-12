@@ -414,12 +414,18 @@ Alternatives considered, each an unattended decision:
       (standard error), which `commands.cc`, `cases.cc` and `main.cc` use
       instead of stdio, so the files outside `sys/` call no C function.
     - `Keymap`: compile with the defaults, then look up a keysym.
-    - `ChildProcess::Run(identity, function)`: `fork`, then `setgroups`,
-      `setgid` and `setuid` to `display`, with a pipe each way and every
-      wait bounded by a `Deadline` of the timeout. Beside it, `CurrentUid()`
+    - `ChildProcess::Start(function)`: `fork` with one child-to-parent
+      pipe. The child closes every descriptor above stderr but the pipe's
+      write end (`close_range`, through the system call), then `setgroups`,
+      `setgid` and `setuid` to `display`, and runs the function; it exits 2
+      if it can't drop. Every read and wait has a `Deadline` of the
+      timeout. A `Wait` that times out sends `SIGKILL`, reaps the child and
+      clears its pid before it returns the error, and the destructor does
+      the same, so no child outlives its object. Beside it, `CurrentUid()`
       gives the process's real uid.
     - `UdevProbe`: input event devices through our libudev, and the hotplug
-      watcher.
+      watcher, which restarts its deadline after each event it reports, so
+      each of its waits has the timeout the parent's has.
   - `commands.cc`: the `devices` (R29) and `shape` (R30) commands over the
     `sys/` edges. `cases.cc`: the twelve cases in table order. The three
     libinput cases share one `LibinputSession`, made before the first and
@@ -983,3 +989,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | Build, Gates and tests | gui-check's link takes `GUICHECK_LINK_LIBS`; `_lint-gui-check` lints its target-library files with its objects' flags; the gate lints and analyses `cxx_host_sources` (all C++ but gui-check's `sys/`, `commands.*`, `cases.*`, `main.cc`) and the audit's `c++ edges` lints those with the target flags. | rebuild 6.2 |
 | 2026-11-12 | Our libudev, Build | The libudev stamp also follows `build.mk`, so an edit of its name, ABI major, version or Links relinks it (the link flags are not in a flags file). | rebuild 6.2: `component_rebuilds.bats`, run for real, found a `build.mk` edit remade nothing |
 | 2026-11-12 | gui-check | `LibinputSession::InitialDevices()` is the one collection of the devices libinput adds at start, shared by `devices` and the cases; `Next` gives a core `KeyEvent` for keys. | rebuild 6.3: spike-1 architecture-reviewer 11 |
+| 2026-11-12 | gui-check | `ChildProcess::Start` forks with one child-to-parent pipe and the child closes the inherited descriptors; a timed-out `Wait` kills and reaps the child, as does the destructor; the hotplug watcher restarts its deadline after each event it reports. | rebuild 6.4: spike-1 resource-leak-reviewer 1, spike-2 resource-leak-reviewer 1, spike-1 bug-reviewer 6 |

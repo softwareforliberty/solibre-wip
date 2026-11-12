@@ -49,9 +49,6 @@ class LibinputSession {
   /// wait with nothing new means the list is complete.
   [[nodiscard]] std::vector<InputDevice> InitialDevices();
 
-  /// How many messages of error priority libinput has logged.
-  [[nodiscard]] int ErrorCount() const { return error_count_; }
-
   /// Counts one logged error; called by the log handler.
   void CountError() { ++error_count_; }
 
