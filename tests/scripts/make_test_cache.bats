@@ -4,6 +4,7 @@
 # case copies what the Makefile reads into a scratch tree, so editing a source
 # there never touches the repository.
 
+# shellcheck disable=SC2016 # The stand-in compilers are scripts, whose shell expands these.
 setup() {
   work="$(mktemp -d)"
   mkdir -p "${work}/scripts"
@@ -242,28 +243,57 @@ one_program_run() {
   [[ "$(compiles)" -eq 0 ]]
 }
 
+# What a stand-in compiler writes beside an object it is asked to make with
+# -MMD: the header list of a real one, from the quoted includes of the source,
+# found beside the source or in an -I folder.
+DEPS_SCRIPT='deps=""
+incs=""
+src=""
+for argument; do
+  case "${argument}" in
+    -MMD) deps=1 ;;
+    -I*) incs="${incs} ${argument#-I}" ;;
+    *.cc) src="${argument}" ;;
+  esac
+done
+if [ -n "${deps}" ] && [ -n "${src}" ]; then
+  {
+    printf "%s: %s" "${out}" "${src}"
+    for header in $(sed -n "s/^#include \"\(.*\)\"/\1/p" "${src}"); do
+      for folder in "$(dirname "${src}")" ${incs}; do
+        [ ! -f "${folder}/${header}" ] || { printf " %s/%s" "${folder}" "${header}"; break; }
+      done
+    done
+    echo
+  } >"${out%.o}.d"
+fi'
+
 # A C++ test program is built from one bundle's layers. The case adds a probe
 # to our libudev's core and a test for it, and a stand-in compiler that writes
 # the file it is asked for, as the native runtime it needs is built from the
 # vendor volumes, which are not here (R46).
+stand_in() {
+  {
+    printf '#!/bin/sh\nout=""\nprevious=""\nfor argument; do\n'
+    printf '  [ "${previous}" != -o ] || out="${argument}"\n'
+    printf '  previous="${argument}"\ndone\n'
+    printf '[ "$1" != --version ] || { echo "%s"; exit 0; }\n' "$2"
+    printf '%s\n%s\n' "${DEPS_SCRIPT}" "$3"
+  } >"$1"
+  chmod +x "$1"
+}
+
 cxx_probe() {
   local core="${work}/src/org.solibre.udev/core"
   mkdir -p "${core}" "${work}/tests/org.solibre.udev/core" "${work}/bin"
   printf 'int Probe();\n' >"${core}/probe.h"
   printf '#include "probe.h"\nint Probe() { return 0; }\n' >"${core}/probe.cc"
-  printf '#include "core/probe.h"\nint main() { return Probe(); }\n' \
+  printf 'int Other() { return 1; }\n' >"${core}/other.cc"
+  printf '#include "core/probe.h"\n#include "../../support/check.h"\n' \
     >"${work}/tests/org.solibre.udev/core/test_probe.cc"
-  cat >"${work}/bin/stand-in-cxx" <<'COMPILER'
-#!/bin/sh
-out=""
-previous=""
-for argument; do
-  [ "${previous}" != -o ] || out="${argument}"
-  previous="${argument}"
-done
-[ "$1" != --version ] || { echo "stand-in ${VERSION:-1}"; exit 0; }
-: >"${out}"
-COMPILER
+  printf 'int main() { return Probe(); }\n' \
+    >>"${work}/tests/org.solibre.udev/core/test_probe.cc"
+  stand_in "${work}/bin/stand-in-cxx" 'stand-in ${VERSION:-1}' ': >"${out}"'
   chmod +x "${work}/bin/stand-in-cxx"
   program=udev-core/test_probe
   build=(make -C "${work}" _c-test-programs TESTDIR="${work}/t"
@@ -299,14 +329,16 @@ COMPILER
 }
 
 # Covers: gui-toolchain Q1, R46
-@test "an edited C++ header recompiles every object of the C++ program" {
+@test "an edited C++ header recompiles only the objects that include it" {
   cxx_probe
   "${build[@]}"
   objects="$(find "${cxx_objects}" -name '*.o' | wc -l)"
 
   run "${build[@]}" -W src/org.solibre.udev/core/probe.h
 
-  [[ "$(compiles)" -eq "${objects}" ]]
+  [[ "${objects}" -gt 2 ]]
+  [[ "$(compiles)" -eq 2 ]]
+  [[ "${output}" != *"/other.o src/"* ]]
 }
 
 # Covers: gui-toolchain Q1, R46
@@ -320,14 +352,30 @@ COMPILER
 }
 
 # Covers: gui-toolchain Q1, R46
-@test "an edited shared test-support header recompiles the C++ program" {
+@test "an edited shared test-support header recompiles only the test that includes it" {
   cxx_probe
   "${build[@]}"
-  objects="$(find "${cxx_objects}" -name '*.o' | wc -l)"
 
-  run "${build[@]}" -W tests/support/check.h
+  touch "${work}/tests/support/check.h"
 
-  [[ "$(compiles)" -eq "${objects}" ]]
+  run "${build[@]}"
+
+  [[ "$(compiles)" -eq 1 ]]
+  [[ "${output}" == *"-c -o ${tests#"${work}/"}/${program}.objs/tests/org.solibre.udev/core/test_probe.o "* ]]
+}
+
+# Covers: gui-toolchain Q1
+@test "the pruning keeps the header lists of the objects it keeps" {
+  cxx_probe
+  "${build[@]}"
+  objs="${cxx_objects}/src/org.solibre.udev/core"
+  touch "${objs}/gone.d"
+
+  run make -C "${work}" _prune-tests
+
+  [[ "${status}" -eq 0 ]]
+  [[ -e "${objs}/probe.d" ]]
+  [[ ! -e "${objs}/gone.d" ]]
 }
 
 # Covers: gui-toolchain Q1, R46
@@ -493,19 +541,8 @@ cxx_dry_run() {
 # A compiler that writes an executable that does nothing, so a whole run
 # works without the native runtime.
 quiet_cxx() {
-  cat >"${work}/bin/quiet-cxx" <<'COMPILER'
-#!/bin/sh
-out=""
-previous=""
-for argument; do
-  [ "${previous}" != -o ] || out="${argument}"
-  previous="${argument}"
-done
-[ "$1" != --version ] || { echo "quiet"; exit 0; }
-printf '#!/bin/sh\nexit 0\n' >"${out}"
-chmod +x "${out}"
-COMPILER
-  chmod +x "${work}/bin/quiet-cxx"
+  stand_in "${work}/bin/quiet-cxx" quiet \
+    'printf "#!/bin/sh\nexit 0\n" >"${out}"; chmod +x "${out}"'
 }
 
 # The run itself may fail (nothing was measured), so only its compiles count.
@@ -529,8 +566,8 @@ cxx_full_run() {
   run cxx_full_run
   objects="$(find "${tests}/${program}.objs" "${tests}-cov/${program}.objs" \
     -name '*.o' | wc -l)"
-  [[ "${objects}" -gt 2 ]]
-  [[ "$(compiles)" -eq "${objects}" ]]
+  [[ "${objects}" -gt 4 ]]
+  [[ "$(compiles)" -eq 4 ]]
 }
 
 # Covers: gui-toolchain R46

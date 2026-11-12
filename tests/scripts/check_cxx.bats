@@ -128,10 +128,14 @@ CODE
 @test "the lint reads the native runtime's config and the C++ flags" {
   write_good
   tidy() { printf '%s\n' "$@" >"${BATS_TEST_TMPDIR}/args"; }
+  # The lint runs clang-tidy through env, sh -c and xargs, one process per
+  # file, with the flags after the script.
   dev_obj() {
     case "$1" in
-      clang-tidy-18)
-        shift
+      env)
+        printf '%s\n' "$2" >"${BATS_TEST_TMPDIR}/sources"
+        printf '%s\n' "$5" >"${BATS_TEST_TMPDIR}/shell"
+        shift 6
         tidy "$@"
         ;;
       *) "$@" ;;
@@ -141,6 +145,8 @@ CODE
   run cxx_lint "${good}"
 
   [[ "${status}" -eq 0 ]]
+  grep -qx -e "SOURCES=${good}" "${BATS_TEST_TMPDIR}/sources"
+  grep -q 'xargs -P .* clang-tidy-18 --quiet {} -- ' "${BATS_TEST_TMPDIR}/shell"
   grep -qx -e '--config=build/obj/settings/native-cxx.cfg' "${BATS_TEST_TMPDIR}/args"
   grep -qx -e '-fno-exceptions' "${BATS_TEST_TMPDIR}/args"
   grep -qx -e '-Wdocumentation' "${BATS_TEST_TMPDIR}/args"

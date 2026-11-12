@@ -369,14 +369,16 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -I$(OBJ)/include, \
         $(if $(call is_sandbox,$(1)),$(SANDBOX_CPPFLAGS), \
         $(if $(filter core,$(call test_kind,$(1))),,$(INIT_CPPFLAGS))))
-    test_deps = $(if $(call is_cxx,$(1)),$(call cxx_headers,$(1)) \
-        $(NATIVE_CXX_DEPS) $(PATHS_H),$(if $(call is_sandbox,$(1)), \
+    test_deps = $(if $(call is_cxx,$(1)),$(NATIVE_CXX_DEPS) $(PATHS_H),$(if $(call is_sandbox,$(1)), \
         $(SANDBOX_HEADERS) $(SUPPORT_HEADERS), \
         $(if $(filter core,$(call test_kind,$(1))),$(INIT_HEADERS), \
         $(HEADER_DEPS))))
     # The compiler and flags of a program, in its language.
     test_compile = $(if $(call is_cxx,$(1)),$(TEST_CXX) $(TEST_CXXFLAGS), \
         $(TEST_CC) $(TEST_CFLAGS))
+    # A C++ object lists the headers it read in its .d file, next to it, so a
+    # header's change recompiles only the objects that include it.
+    test_dep_flags = $(if $(call is_cxx,$(1)),-MMD -MP)
     test_compiler_id = $(if $(call is_cxx,$(1)),$(TEST_CXX_ID),$(TEST_CC_ID))
 
     .SECONDEXPANSION:
@@ -411,10 +413,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     TEST_CC_FILES := $(addsuffix .cc,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
 
-    $(TEST_CC_FILES): $(TEST_OBJ)/%.cc: FORCE | $$(TEST_OBJ)/$$(call test_kind,$$*)
-	$(file >$@.new,$(call test_compile,$*) $(TEST_CC_KEY) $(call test_compiler_id,$*))
+    $(TEST_CC_FILES): $(TEST_OBJ)/%.cc: FORCE | _prune-tests $$(TEST_OBJ)/$$(call test_kind,$$*)
+	$(file >$@.new,$(call test_compile,$*) $(call test_dep_flags,$*) $(TEST_CC_KEY) $(call test_compiler_id,$*))
 	$(INSTALL_NEW)
 
+    # The pruning comes before any compile (every object waits for its
+    # program's flags file), so a parallel build never has it delete what a
+    # compile is writing.
     # An object is named <program>.objs/<source without .c or .cc>.o.
     objs_program = $(word 1,$(subst .objs/, ,$(1)))
     objs_source = $(word 2,$(subst .objs/, ,$(1)))$(if $(call is_cxx,$(call objs_program,$(1))),.cc,.c)
@@ -431,7 +436,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # is tested only where it can run safely in a temporary directory.
     $(TEST_OBJ)/%.o: $$(object_deps)
 	mkdir -p $(dir $@)
-	$(call test_compile,$(call objs_program,$*)) $(call test_cppflags,$(call objs_program,$*)) -c -o $@ $<
+	$(call test_compile,$(call objs_program,$*)) $(call test_cppflags,$(call objs_program,$*)) $(call test_dep_flags,$(call objs_program,$*)) -c -o $@ $<
+
+    -include $(shell find $(TEST_OBJ) -name '*.d' 2>/dev/null)
 
     $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)): $(TEST_OBJ)/%: $$(call test_objs,$$*)
 	$(call test_compile,$*) $(if $(call is_cxx,$*),$(TEST_CXX_LINK)) -o $@ $^
@@ -454,22 +461,25 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     endef
     # In a kept program's objects folder, only the objects it compiles now and
-    # their notes (*.gcno) stay, so a source it dropped leaves nothing for
+    # their notes (*.gcno) and header lists (*.d) stay, so a source it dropped leaves nothing for
     # gcovr to read.
-    # Three recipe lines for each program, one for the objects, one for the
-    # notes and one for anything else, run in the folder so that the paths are
+    # Four recipe lines for each program, one for the objects, one for the
+    # notes, one for the header lists and one for anything else, run in the folder so that the paths are
     # short: no line outgrows the kernel's limit on an argument however many
     # sources a program compiles (the blank line ends the definition).
     prune_kept = $(patsubst $(TEST_OBJ)/$(1).objs/%,./%,$(call test_objs,$(1)))
     define prune_objs
     test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
-        && find . -type f ! -name '*.o' ! -name '*.gcno' -delete; }
+        && find . -type f ! -name '*.o' ! -name '*.gcno' ! -name '*.d' -delete; }
     test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
         && find . -name '*.o' $(foreach o,$(call prune_kept,$(1)),! -path $(o)) \
         -delete; }
     test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
         && find . -name '*.gcno' $(foreach o,$(call prune_kept,$(1)),\
         ! -path $(o:.o=.gcno)) -delete; }
+    test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
+        && find . -name '*.d' $(foreach o,$(call prune_kept,$(1)),\
+        ! -path $(o:.o=.d)) -delete; }
 
     endef
 

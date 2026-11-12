@@ -261,7 +261,10 @@ cxx_lint() {
   dev_obj make -s _libcxx-native _paths >/dev/null || return 1
   flags_line="$(dev_obj make -s _print-cxx-flags)" || return 1
   read -ra flags <<<"${flags_line}"
-  dev_obj clang-tidy-18 --quiet "${sources[@]}" -- \
+  # One clang-tidy per file, as many at once as the container has processors.
+  # shellcheck disable=SC2016 # The container's shell expands these.
+  dev_obj env SOURCES="${sources[*]}" sh -c \
+    'printf "%s\n" ${SOURCES} | xargs -P "$(nproc)" -I{} clang-tidy-18 --quiet {} -- "$@"' sh \
     --config="${NATIVE_CXX_CFG}" "${flags[@]}" "${CXX_INCLUDES[@]}"
 }
 
@@ -424,7 +427,8 @@ main() {
   check 'step imports' dev_obj sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'
   check 'sandbox imports' dev_obj make -s _sandbox-imports
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
-  check 'tests' dev_obj sh -c 'make _test TESTDIR="$(mktemp -d)" TEST_OBJ="$1"' \
+  check 'tests' dev_obj sh -c \
+    'make -j "$(nproc)" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$1"' \
     sh "build/obj/tests/gate-$(sh scripts/checkout-id.sh)"
   finish_background
 
