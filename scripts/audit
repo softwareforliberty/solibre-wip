@@ -13,7 +13,7 @@
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
 # No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
 # No guide: *.bats *.kdl *.md *.txt *.asc src/net.landley.toybox/config
-# No guide: libudev.map *.quirks
+# No guide: libudev.map *.quirks .clang-tidy .clang-format
 # No guide: src/org.gnu.bash/termcap src/org.gnu.bash/profile
 # (The profile is still linted and formatted as Bash: shell_files adds it.)
 
@@ -73,15 +73,16 @@ sys.exit(score < int(sys.argv[1]))
 # Runs inside the build image, which mounts the repository read-only and the
 # volume of intermediate build files, with a program, the source it tests, the
 # compiler for its language, Mull's timeout, the minimum score, the
-# equivalent-mutant list and the checkout's id, in that order: builds the program with the Mull plugin
-# into the volume's folder for that checkout, where the objects stay for the
-# next audit, has Mull mutate that source only, and scores the report. The
-# plugin reads the config when it compiles, so the objects are keyed on it,
-# on the plugin's content and on the runner's version (TEST_CC_KEY), and
-# rebuilt when any changes. Counter files left by a killed run are deleted
-# first: they hang the next run of a test that spawns itself. Mull mutates the
-# whole source, so the key holds no diff. Its report and the program's scratch files go to a temporary folder,
-# so each run's results are fresh, and nothing is written to the repository.
+# equivalent-mutant list and the checkout's id, in that order: builds the
+# program with the Mull plugin into the volume's folder for that checkout,
+# where the objects stay for the next audit, has Mull mutate that source only,
+# and scores the report. The plugin reads the config when it compiles, so the
+# objects are keyed on it, on the plugin's content and on the runner's version
+# (TEST_CC_KEY), and rebuilt when any changes. Counter files left by a killed
+# run are deleted first: they hang the next run of a test that spawns itself.
+# Mull mutates the whole source, so the key holds no diff. Its report and the
+# program's scratch files go to a temporary folder, so each run's results are
+# fresh, and nothing is written to the repository.
 # Make's and Mull's output go to stderr, so stdout holds only the result
 # lines.
 # shellcheck disable=SC2016 # The container's shell expands these.
@@ -99,7 +100,7 @@ readonly MULL_PROGRAM='set -eu
   obj="/os/build/obj/tests/mull-${scope}"
   test ! -d "${obj}" || find "${obj}" -name "*.gcda" -delete
   make -C /os -s _c-test-programs TESTDIR="${work}" TEST_OBJ="${obj}" \
-    TEST_PROGRAMS="${program}" TEST_CC="${cc}" TEST_CXX="${cc}" \
+    PRUNE_BEFORE_BUILD= TEST_PROGRAMS="${program}" TEST_CC="${cc}" TEST_CXX="${cc}" \
     TEST_CC_KEY="${key}" >&2
   mull-runner --workers 1 --timeout "${timeout}" --include-not-covered \
     --mutation-score-threshold 0 --reporters Elements \

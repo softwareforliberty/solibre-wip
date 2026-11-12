@@ -1,3 +1,4 @@
+// A device's properties: the uevent file, the paths and the devnode.
 #include "properties.h"
 
 #include <charconv>

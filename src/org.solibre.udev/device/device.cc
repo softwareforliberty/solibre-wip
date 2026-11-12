@@ -1,3 +1,4 @@
+// Reads a device from its folder, its number, its parent or an event.
 #include "device/device.h"
 
 #include <cerrno>

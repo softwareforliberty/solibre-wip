@@ -1,3 +1,4 @@
+// The test keyboard, made through the uinput node.
 #include "uinput_keyboard.h"
 
 #include <fcntl.h>

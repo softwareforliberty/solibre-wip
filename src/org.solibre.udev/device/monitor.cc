@@ -1,3 +1,4 @@
+// A monitor over an event source: the filters and the devices received.
 #include "device/monitor.h"
 
 #include <expected>

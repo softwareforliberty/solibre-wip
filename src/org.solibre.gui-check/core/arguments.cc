@@ -1,3 +1,4 @@
+// Parses the command line and checks the user that runs the cases.
 #include "arguments.h"
 
 #include <cstddef>

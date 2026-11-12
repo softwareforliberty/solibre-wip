@@ -1,3 +1,4 @@
+// Reads sysfs beneath one root descriptor, never leaving it.
 #include "sys/sysfs.h"
 
 #include <dirent.h>

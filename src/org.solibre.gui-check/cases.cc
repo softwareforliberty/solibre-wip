@@ -1,3 +1,4 @@
+// The twelve cases of a full run, in order, and the edges they sequence.
 #include "cases.h"
 
 #include <algorithm>

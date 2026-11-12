@@ -1,3 +1,4 @@
+// A font face loaded with FreeType, shaped with HarfBuzz and rendered.
 #include "shaper.h"
 
 #include <freetype/freetype.h>

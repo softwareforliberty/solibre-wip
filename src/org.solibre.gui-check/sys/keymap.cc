@@ -1,3 +1,4 @@
+// The xkbcommon keymap, compiled and looked up.
 #include "keymap.h"
 
 #include <xkbcommon/xkbcommon.h>

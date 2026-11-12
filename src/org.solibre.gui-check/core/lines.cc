@@ -1,3 +1,4 @@
+// The lines gui-check prints, their escaping and the order of devices.
 #include "lines.h"
 
 #include <algorithm>

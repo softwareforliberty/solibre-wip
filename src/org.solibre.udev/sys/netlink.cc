@@ -1,3 +1,4 @@
+// The kernel's uevent socket: opened, received from and closed.
 #include "sys/netlink.h"
 
 #include <linux/netlink.h>

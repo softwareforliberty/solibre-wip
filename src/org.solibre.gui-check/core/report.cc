@@ -1,3 +1,4 @@
+// The lines a child sends its parent: devices and hotplug events.
 #include "report.h"
 
 #include <cstddef>

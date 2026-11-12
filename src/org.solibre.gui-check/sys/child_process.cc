@@ -1,3 +1,4 @@
+// A child process that reports to its parent over a pipe.
 #include "child_process.h"
 
 #include <fcntl.h>

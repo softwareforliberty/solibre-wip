@@ -1,3 +1,4 @@
+// Parses uevent files and kernel messages, and finds a property.
 #include "uevent.h"
 
 #include <algorithm>

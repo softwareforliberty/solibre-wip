@@ -1,3 +1,4 @@
+// Lists and watches input devices through our libudev.
 #include "udev_probe.h"
 
 #include <libudev.h>

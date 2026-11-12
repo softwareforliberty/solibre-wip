@@ -1,3 +1,4 @@
+// The `devices` and `shape` commands, over the libinput and text edges.
 #include "commands.h"
 
 #include <string>

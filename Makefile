@@ -416,15 +416,17 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(CXX_TEST_KINDS)):
 	mkdir -p $@
 
+    # The pruning comes before any compile (every object waits for its
+    # program's flags file), so a parallel build never has it delete what a
+    # compile is writing. The audit builds one program at a time in a folder
+    # of its own and prunes none (PRUNE_BEFORE_BUILD is empty there).
+    PRUNE_BEFORE_BUILD ?= _prune-tests
     TEST_CC_FILES := $(addsuffix .cc,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
 
-    $(TEST_CC_FILES): $(TEST_OBJ)/%.cc: FORCE | _prune-tests $$(TEST_OBJ)/$$(call test_kind,$$*)
+    $(TEST_CC_FILES): $(TEST_OBJ)/%.cc: FORCE | $(PRUNE_BEFORE_BUILD) $$(TEST_OBJ)/$$(call test_kind,$$*)
 	$(file >$@.new,$(call test_compile,$*) $(call test_dep_flags,$*) $(TEST_CC_KEY) $(call test_compiler_id,$*))
 	$(INSTALL_NEW)
 
-    # The pruning comes before any compile (every object waits for its
-    # program's flags file), so a parallel build never has it delete what a
-    # compile is writing.
     # An object is named <program>.objs/<source without .c or .cc>.o.
     objs_program = $(word 1,$(subst .objs/, ,$(1)))
     objs_source = $(word 2,$(subst .objs/, ,$(1)))$(if $(call is_cxx,$(call objs_program,$(1))),.cc,.c)
@@ -439,9 +441,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     # The core is portable C with no I/O, so its tests take no flags. An edge
     # is tested only where it can run safely in a temporary directory.
+    object_program = $(call objs_program,$*)
+    test_object_flags = $(call test_cppflags,$(1)) $(call test_dep_flags,$(1))
+
     $(TEST_OBJ)/%.o: $$(object_deps)
 	mkdir -p $(dir $@)
-	$(call test_compile,$(call objs_program,$*)) $(call test_cppflags,$(call objs_program,$*)) $(call test_dep_flags,$(call objs_program,$*)) -c -o $@ $<
+	$(call test_compile,$(object_program)) $(call test_object_flags,$(object_program)) -c -o $@ $<
 
     -include $(shell find $(TEST_OBJ) -name '*.d' 2>/dev/null)
 
@@ -1230,8 +1235,11 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	cp $(UDEV_FILE) $(UDEV_PREFIX)/lib/$(UDEV_LIB)
 	ln -sf $(UDEV_LIB) $(UDEV_PREFIX)/lib/libudev.so
 	cp $(UDEV_SRC_DIR)/libudev.h $(UDEV_PREFIX)/include/libudev.h
-	printf 'prefix=%s\nlibdir=$${prefix}/lib\nincludedir=$${prefix}/include\n\nName: libudev\nDescription: Solibre libudev\nVersion: %s\nLibs: -L$${libdir} -ludev\nCflags: -I$${includedir}\n' \
-		'$(UDEV_PREFIX)' '$(UDEV_VERSION)' >$(UDEV_PREFIX)/lib/pkgconfig/libudev.pc
+	printf '%s\n' 'prefix=$(UDEV_PREFIX)' 'libdir=$${prefix}/lib' \
+		'includedir=$${prefix}/include' '' 'Name: libudev' \
+		'Description: Solibre libudev' 'Version: $(UDEV_VERSION)' \
+		'Libs: -L$${libdir} -ludev' 'Cflags: -I$${includedir}' \
+		>$(UDEV_PREFIX)/lib/pkgconfig/libudev.pc
 	$(call tree_digest,$(UDEV_PREFIX),include lib) >$(DIGESTS)/udev.new
 	$(call INSTALL_TO,$(DIGESTS)/udev) && touch $@
 
@@ -1323,7 +1331,9 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     # $(call meson_library,<ID>)
     define meson_library
-    $(1)_SETTINGS = $$($(1)_OPTIONS) $$($(1)_LIBFLAG) $$(call library_ldflags,$$($(1)_LINKS),$$($(1)_LINK_ONLY)) $$($(1)_CPP_LDFLAGS)
+    $(1)_SETTINGS = $$($(1)_OPTIONS) $$($(1)_LIBFLAG) \
+        $$(call library_ldflags,$$($(1)_LINKS),$$($(1)_LINK_ONLY)) \
+        $$($(1)_CPP_LDFLAGS)
     $$(eval $$(call library_common,$(1)))
 
     $$(call stamped,$$($(1)_NAME)): $$(call library_inputs,$(1))
@@ -1454,7 +1464,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(call INSTALL_TO,"$(call font_folder,$(1))/$(call font_name,$(w))") &&) true
     font_prune   = cd $(call font_folder,$(1)) && for f in *; do \
         case "$$f" in $(foreach w,$($(1)_FONT_FILES),\
-        "$(call font_name,$(w))"|)manifest.kdl) ;; *) rm -rf -- "$$f" ;; esac; done
+        "$(call font_name,$(w))"|)manifest.kdl|manifest.kdl.new) ;; \
+        *) rm -rf -- "$$f" ;; esac; done
 
     define font_bundle_rule
     $$(DIGESTS)/font-$$($(1)_FONT_BUNDLE): $$(call stamped,font-$$($(1)_FONT_BUNDLE))

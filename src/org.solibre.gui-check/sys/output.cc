@@ -1,3 +1,4 @@
+// Writes gui-check's lines to standard output and standard error.
 #include "output.h"
 
 #include <cstdio>

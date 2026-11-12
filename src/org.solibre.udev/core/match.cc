@@ -1,3 +1,4 @@
+// The subsystem and sysname filters of an enumeration or a monitor.
 #include "match.h"
 
 #include <fnmatch.h>

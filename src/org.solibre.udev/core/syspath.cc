@@ -1,3 +1,4 @@
+// Resolves a syspath against the sysfs root, link by link.
 #include "syspath.h"
 
 #include <cerrno>

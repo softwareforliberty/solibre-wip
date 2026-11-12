@@ -1,3 +1,4 @@
+// A libinput context on our libudev, and the events it reports.
 #include "libinput_session.h"
 
 #include <fcntl.h>

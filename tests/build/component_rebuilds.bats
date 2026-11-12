@@ -15,13 +15,15 @@
 
 forced=(
   build/obj/settings/musl build/obj/settings/bash build/obj/settings/toybox
-  build/obj/init-flags build/obj/udev-flags build/obj/gui-check-flags build/obj/initramfs.list build/obj/boot/cmdline
+  build/obj/init-flags build/obj/udev-flags build/obj/gui-check-flags
+  build/obj/initramfs.list build/obj/boot/cmdline
   build/obj/boot/os-release build/obj/boot/loader.conf
   build/obj/boot/ukify-args build/obj/boot/boot-tools build/obj/boot/esp.map
   build/obj/settings/toolchain build/obj/settings/target-c.cfg
   build/obj/settings/target-cxx.cfg build/obj/settings/meson-cross.ini
   build/obj/settings/libcxx build/obj/settings/libcxx-native
-  build/obj/settings/native-cxx.cfg build/obj/settings/freetype build/obj/settings/harfbuzz
+  build/obj/settings/native-cxx.cfg build/obj/settings/freetype
+  build/obj/settings/harfbuzz
   build/obj/settings/libevdev build/obj/settings/libinput build/obj/settings/mtdev
   build/obj/settings/xkbcommon build/obj/settings/xkeyboard-config
 )

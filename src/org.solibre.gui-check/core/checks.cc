@@ -1,3 +1,4 @@
+// The pass condition of each case, and the waits the cases end on.
 #include "checks.h"
 
 #include <algorithm>

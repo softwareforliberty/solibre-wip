@@ -296,6 +296,7 @@ mull_program() {
   make_call="$(grep '^make ' "${CALLS}")"
   [[ "${make_call}" == *"TEST_OBJ=/os/build/obj/tests/mull-scope7 "* ]]
   [[ "${make_call}" == *"TEST_PROGRAMS=core/test_a "* ]]
+  [[ "${make_call}" == *" PRUNE_BEFORE_BUILD= "* ]]
   [[ "${make_call}" != *" OBJ="* ]]
   runner="$(grep '^mull-runner --workers' "${CALLS}")"
   [[ "${runner}" == *" /os/build/obj/tests/mull-scope7/core/test_a "* ]]

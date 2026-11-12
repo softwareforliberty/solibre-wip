@@ -27,7 +27,8 @@ write() {
 
 # Covers: test-scaffolding Q3; gui-toolchain R46
 @test "the audit names a compiler only on MULL_CC's and MULL_CXX's lines" {
-  run grep -nE 'gcc|clang' scripts/audit
+  # The "No guide" lines name config files, not compilers.
+  run bash -c "grep -nE 'gcc|clang' scripts/audit | grep -v 'No guide:'"
   [[ "${status}" -eq 0 ]]
   [[ "${#lines[@]}" -eq 2 ]]
   [[ "${lines[0]}" == *MULL_CC=* ]]

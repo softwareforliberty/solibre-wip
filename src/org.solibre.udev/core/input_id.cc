@@ -1,3 +1,4 @@
+// The `ID_INPUT*` properties worked out from a device's capabilities.
 #include "input_id.h"
 
 #include <algorithm>

@@ -1,3 +1,4 @@
+// Lists the devices under the devices folder that match a filter.
 #include "device/scan.h"
 
 #include <algorithm>

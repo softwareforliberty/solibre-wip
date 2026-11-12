@@ -1,3 +1,4 @@
+// Runs a table of cases in order and prints a line for each.
 #include "runner.h"
 
 #include <span>

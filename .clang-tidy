@@ -2,7 +2,7 @@
 # The C++ guide's checks (languages/C++/tools.md), with the Clang Static
 # Analyzer's added. Only the two C++ bundles' headers are reported, so the
 # vendored libraries' and the C tests' headers are not.
-Checks: >
+Checks: >-
   bugprone-*,
   clang-analyzer-*,
   cppcoreguidelines-*,

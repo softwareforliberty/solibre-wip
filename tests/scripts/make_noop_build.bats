@@ -726,7 +726,10 @@ backdate_identities_stamp() {
   run find "${stage}/io.github.notofonts.noto-sans" -name '*[[]*' -type f
   [[ "$(wc -l <<<"${output}")" -ge 2 ]]
   run find "${stage}" -type f
-  [[ "$(wc -l <<<"${output}")" -eq "$(find build/obj/bundles/me.rsms.inter build/obj/bundles/com.jetbrains.mono build/obj/bundles/com.google.noto-color-emoji build/obj/bundles/io.github.notofonts.noto-sans -type f | wc -l)" ]]
+  local fonts=(build/obj/bundles/me.rsms.inter build/obj/bundles/com.jetbrains.mono
+    build/obj/bundles/com.google.noto-color-emoji
+    build/obj/bundles/io.github.notofonts.noto-sans)
+  [[ "$(wc -l <<<"${output}")" -eq "$(find "${fonts[@]}" -type f | wc -l)" ]]
 }
 
 # Covers: gui-toolchain R14, R33

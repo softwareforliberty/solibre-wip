@@ -1,3 +1,4 @@
+// The one bounded wait for a descriptor to become readable.
 #include "readiness.h"
 
 #include <poll.h>
