@@ -1359,6 +1359,20 @@ sysroot=build/obj/toolchain/sysroot
 }
 
 # Covers: gui-toolchain R14
+@test "an edit of libudev's fragment relinks our libudev without compiling" {
+  printf '# edited\n' >>src/org.solibre.udev/build.mk
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o .*build/obj/udev/' <<<"${output}")" -eq 0 ]]
+  [[ "${output}" == *"-Wl,--version-script="* ]]
+
+  run build
+  no_steps
+}
+
+# Covers: gui-toolchain R14
 @test "our libudev follows the toolchain's and libc++'s digests, not their remakes to the same bytes" {
   touch vendor/libraries/org.llvm.libcxx/src/.get-version
   run build

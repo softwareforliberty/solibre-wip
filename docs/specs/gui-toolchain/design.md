@@ -350,7 +350,7 @@ Alternatives considered, each an unattended decision:
   `-MMD` leaves out the sysroot's and libc++'s headers, so each object
   also depends on the toolchain's and `libcxx`'s digests and on a flags
   file, `build/obj/udev-flags`, installed only when changed. A stamp rule,
-  on the objects, `libudev.map` and `libcxx`'s digest, links `libudev.so.1` (soname `libudev.so.1`, the version
+  on the objects, `libudev.map`, `libudev.h`, `build.mk` and `libcxx`'s digest, links `libudev.so.1` (soname `libudev.so.1`, the version
   script, `runpath_flags` of the runtime) into its `.new`, then
   `INSTALL_TO`. It writes `build/obj/udev/prefix/` (`include/libudev.h`,
   `lib/libudev.so`, and `lib/pkgconfig/libudev.pc` with `Version: 258`)
@@ -974,3 +974,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | Gates and tests | R10's check leaves out the `__FILE__` source paths R10 now allows. | spec-reviewer 1 (spike-1); the user's answer |
 | 2026-11-12 | gui-check | `Shaper` is `Face` (`Face::Load`, `Shape`), its handles owned by `unique_ptr`s with their destroy functions; `sys/output.h` holds `PrintLine` and `PrintError`, so the files outside `sys/` use no C function; `CurrentUid()` is in `sys/child_process.h`. | rebuild 6.2: architecture and idioms of the edges; the lint of the edges |
 | 2026-11-12 | Build, Gates and tests | gui-check's link takes `GUICHECK_LINK_LIBS`; `_lint-gui-check` lints its target-library files with its objects' flags; the gate lints and analyses `cxx_host_sources` (all C++ but gui-check's `sys/`, `commands.*`, `cases.*`, `main.cc`) and the audit's `c++ edges` lints those with the target flags. | rebuild 6.2 |
+| 2026-11-12 | Our libudev, Build | The libudev stamp also follows `build.mk`, so an edit of its name, ABI major, version or Links relinks it (the link flags are not in a flags file). | rebuild 6.2: `component_rebuilds.bats`, run for real, found a `build.mk` edit remade nothing |

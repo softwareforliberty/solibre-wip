@@ -1199,7 +1199,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$(NO_COMMAND)
 
     $(call stamped,udev): $(UDEV_OBJECTS) $(UDEV_SRC_DIR)/libudev.map \
-        $(UDEV_SRC_DIR)/libudev.h $(DIGESTS)/toolchain $(DIGESTS)/libcxx \
+        $(UDEV_SRC_DIR)/libudev.h $(UDEV_SRC_DIR)/build.mk \
+        $(DIGESTS)/toolchain $(DIGESTS)/libcxx \
         $(call missing,$(UDEV_FILE)) $(call missing,$(DIGESTS)/udev)
 	mkdir -p $(BUNDLES)/$(UDEV_BUNDLE) $(UDEV_PREFIX)/include \
 		$(UDEV_PREFIX)/lib/pkgconfig $(DIGESTS) $(dir $@)
