@@ -1,4 +1,5 @@
-# Covers: process-identities R17, R21, R23; filesystem-hierarchy R14, console-shell R12, R17, R18, R19, R20, R39
+# Covers: process-identities R17, R21, R23; filesystem-hierarchy R14, console-shell R12, R17, R18, R19, R20, R39,
+# gui-toolchain R15, R34, R35, R36, R37, R39
 #
 # Needs `make build` first. Run in the build container with the repository
 # at /os, the volume of intermediate files at /os/build/obj and the vendor
@@ -11,6 +12,60 @@ image=build/obj/editions/dev.img
 musl=libraries/org.libc.musl/1
 bash=commands/org.gnu.bash
 toybox=commands/net.landley.toybox
+
+# The library bundles this task adds, as <bundle>:<ABI major>, with the files of
+# each besides its library and manifest: <licence in the bundle>=<source path>.
+library_bundles=(
+  org.llvm.libcxx:1 org.freetype:6 io.github.harfbuzz:0
+  org.freedesktop.libevdev:2 org.bitmath.mtdev:1 org.solibre.udev:1
+  org.freedesktop.libinput:10 org.xkbcommon:0
+)
+libinput_src=vendor/libraries/org.freedesktop.libinput/src
+
+# The library file of a bundle.
+library_file() {
+  case "$1" in
+    org.llvm.libcxx) echo libc++.so.1 ;;
+    org.freetype) echo libfreetype.so.6 ;;
+    io.github.harfbuzz) echo libharfbuzz.so.0 ;;
+    org.freedesktop.libevdev) echo libevdev.so.2 ;;
+    org.bitmath.mtdev) echo libmtdev.so.1 ;;
+    org.solibre.udev) echo libudev.so.1 ;;
+    org.freedesktop.libinput) echo libinput.so.10 ;;
+    org.xkbcommon) echo libxkbcommon.so.0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# The licence files of a bundle, as <name in the bundle>=<path in its source>.
+library_licences() {
+  case "$1" in
+    org.llvm.libcxx) echo "LICENSE.TXT=libcxx/LICENSE.TXT" ;;
+    org.freetype) echo "LICENSE.TXT=LICENSE.TXT" "FTL.TXT=docs/FTL.TXT" ;;
+    org.xkbcommon) echo "LICENSE=LICENSE" ;;
+    org.solibre.udev) ;;
+    *) echo "COPYING=COPYING" ;;
+  esac
+}
+
+# The listing of the library bundles, one "path type mode" per line.
+library_listing() {
+  local entry bundle abi licence quirk
+  printf '%s\n' 'libraries/org.freedesktop.libinput/10/libinput d 755'
+  for entry in "${library_bundles[@]}"; do
+    bundle="${entry%%:*}"
+    abi="${entry##*:}"
+    printf 'libraries/%s d 755\nlibraries/%s/%s d 755\n' "${bundle}" "${bundle}" "${abi}"
+    printf 'libraries/%s/%s/%s f 755\n' "${bundle}" "${abi}" "$(library_file "${bundle}")"
+    printf 'libraries/%s/%s/manifest.kdl f 644\n' "${bundle}" "${abi}"
+    for licence in $(library_licences "${bundle}"); do
+      printf 'libraries/%s/%s/%s f 644\n' "${bundle}" "${abi}" "${licence%%=*}"
+    done
+  done
+  for quirk in "${libinput_src}"/quirks/*.quirks; do
+    printf 'libraries/org.freedesktop.libinput/10/libinput/%s f 644\n' "${quirk##*/}"
+  done
+}
 
 setup() {
   work="$(mktemp -d)"
@@ -56,6 +111,7 @@ expected_listing() {
   while read -r applet; do
     printf 'commands/net.landley.toybox/%s l 777\n' "${applet}"
   done <build/obj/toybox-applets
+  library_listing
 }
 
 @test "the image holds exactly the listed entries, with their types and modes" {
@@ -65,6 +121,47 @@ expected_listing() {
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == "$(expected_listing | LC_ALL=C sort)" ]]
+}
+
+# Covers: gui-toolchain R34
+@test "each new library bundle's licence files are byte for byte copies of the source's (R34)" {
+  extract
+  local entry bundle abi licence dir
+
+  for entry in "${library_bundles[@]}"; do
+    bundle="${entry%%:*}"
+    abi="${entry##*:}"
+    for licence in $(library_licences "${bundle}"); do
+      dir="vendor/libraries/${bundle}/src"
+      cmp "${tree}/libraries/${bundle}/${abi}/${licence%%=*}" "${dir}/${licence##*=}"
+    done
+  done
+}
+
+# Covers: gui-toolchain R35
+@test "each new library bundle's manifest is a copy of its source's (R35)" {
+  extract
+  local entry bundle abi
+
+  for entry in "${library_bundles[@]}"; do
+    bundle="${entry%%:*}"
+    abi="${entry##*:}"
+    cmp "${tree}/libraries/${bundle}/${abi}/manifest.kdl" "src/${bundle}/manifest.kdl"
+  done
+}
+
+# Covers: gui-toolchain R37
+@test "libinput's bundle holds every quirks file of the release, byte for byte (R37)" {
+  extract
+  local quirk count=0
+
+  for quirk in "${libinput_src}"/quirks/*.quirks; do
+    cmp "${tree}/libraries/org.freedesktop.libinput/10/libinput/${quirk##*/}" "${quirk}"
+    count=$((count + 1))
+  done
+  [[ "${count}" -gt 0 ]]
+  run find "${tree}/libraries/org.freedesktop.libinput/10/libinput" -type f
+  [[ "$(wc -l <<<"${output}")" -eq "${count}" ]]
 }
 
 @test "every entry is owned by uid and gid 0" {

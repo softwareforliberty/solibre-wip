@@ -450,8 +450,10 @@ Alternatives considered, each an unattended decision:
     `libevdev`, `mtdev`, `udev`, `libinput`, `xkbcommon`,
     `xkeyboard-config`, `gui-check`, plus `fonts/`.
   - `stage_bundle` installs with `install -D`, so a list word may name a
-    subfolder (`libinput/<name>.quirks`). `STAGE_EDITION` adds:
-    - each library bundle at `libraries/<bundle>/<abi>/`;
+    subfolder (`libinput/<name>.quirks`). `STAGE_EDITION` ends with `STAGE_GUI`, which
+    stages:
+    - each library bundle at `libraries/<bundle>/<abi>/`, from its list of
+      files (libinput's includes its quirks files);
     - `gui-check`'s command bundle;
     - `fonts/` and each font bundle;
     - the `xkb` tree, synced with `rsync --chmod=D0755,F0644`.
@@ -853,7 +855,7 @@ Alternatives considered, each an unattended decision:
 | R33 | Fonts, Gates and tests (`edition_image.bats`) |
 | R34 | Vendored libraries, C++ runtime (licence copies), Gates and tests (`edition_image.bats`) |
 | R35 | Vendored libraries, Fonts, Our libudev, gui-check (`manifest.kdl`), Gates and tests (`manifests.bats`) |
-| R36 | Build (`STAGE_EDITION`), Gates and tests (`edition_image.bats`) |
+| R36 | Build (`STAGE_GUI`, called by `STAGE_EDITION`), Gates and tests (`edition_image.bats`) |
 | R37 | Vendored libraries (quirks, xkeyboard-config), Gates and tests (`edition_image.bats`) |
 | R38 | Kernel configuration |
 | R39 | Build, Smoke test |
@@ -943,3 +945,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | gui-check | The core's value types are in `values.h`; `lines.h` gains `IsEventDevice`, and the sort compares event numbers as digit strings. | rebuild 5.2: spike-1 architecture-reviewer 12 and 13 |
 | 2026-11-12 | gui-check | `lines.h` escapes device names and libinput's messages. | security-reviewer 1 (spike-1) |
 | 2026-11-12 | gui-check | `checks.h` holds `kTestKeyboardName` and `kThreadValue`; `CheckArabic` judges the isolated letter's glyph count before the word's; `CheckKeys` needs the release after the press. | rebuild 5.4: spike-1 architecture-reviewer 12, bug-reviewer 7 |
+| 2026-11-12 | Build | `STAGE_GUI`, the last line of `STAGE_EDITION`, stages each library bundle from its file list; libinput's list gains its quirks files; `EDITION_INPUTS` follows the lists. | rebuild 5.6: spike-1 spec-reviewer 3 |

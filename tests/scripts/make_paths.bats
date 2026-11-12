@@ -143,11 +143,11 @@ expand() {
   [[ "${output}" == "build/obj/bundles/org.a/f build/obj/bundles/org.a/g.txt" ]]
 }
 
-# Covers: console-shell R17
-@test "a bundle's file list gives the commands that stage it with their modes" {
-  run expand '$(call stage_bundle,/stage/org.a,org.a,f:0755 g.txt:0644)'
+# Covers: console-shell R17, gui-toolchain R37
+@test "a bundle's file list gives the commands that stage it with their modes, a subfolder's file included" {
+  run expand '$(call stage_bundle,/stage/org.a,org.a,f:0755 g.txt:0644 sub/h.quirks:0644)'
 
-  [[ "${output}" == "install -d -m 0755 /stage/org.a && install -m 0755 build/obj/bundles/org.a/f /stage/org.a/ && install -m 0644 build/obj/bundles/org.a/g.txt /stage/org.a/ && true" ]]
+  [[ "${output}" == "install -d -m 0755 /stage/org.a && install -D -m 0755 build/obj/bundles/org.a/f /stage/org.a/f && install -D -m 0644 build/obj/bundles/org.a/g.txt /stage/org.a/g.txt && install -D -m 0644 build/obj/bundles/org.a/sub/h.quirks /stage/org.a/sub/h.quirks && true" ]]
 }
 
 # Covers: console-shell R22

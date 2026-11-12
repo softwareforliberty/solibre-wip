@@ -958,6 +958,39 @@ sysroot=build/obj/toolchain/sysroot
   no_steps
 }
 
+# Covers: gui-toolchain R15, R35, R36, R37
+@test "the edition holds each library bundle at its place, with its library, licences, manifest and quirks" {
+  stage=build/obj/edition/libraries
+  [[ "$(stat -c %a "${stage}/org.freetype/6/libfreetype.so.6")" == 755 ]]
+  [[ "$(stat -c %a "${stage}/org.freetype/6/FTL.TXT")" == 644 ]]
+  [[ "$(cat "${stage}/org.freetype/6/LICENSE.TXT")" == LICENSE.TXT ]]
+  cmp src/org.xkbcommon/manifest.kdl "${stage}/org.xkbcommon/0/manifest.kdl"
+  [[ -f "${stage}/org.llvm.libcxx/1/libc++.so.1" ]]
+  [[ -f "${stage}/org.solibre.udev/1/libudev.so.1" ]]
+  [[ -f "${stage}/org.bitmath.mtdev/1/libmtdev.so.1" ]]
+  [[ "$(stat -c %a "${stage}/org.freedesktop.libinput/10/libinput")" == 755 ]]
+  [[ "$(stat -c %a "${stage}/org.freedesktop.libinput/10/libinput/50-system-dell.quirks")" == 644 ]]
+  [[ "$(cat "${stage}/org.freedesktop.libinput/10/libinput/50-system-dell.quirks")" == system ]]
+}
+
+# Covers: gui-toolchain R14, R36
+@test "a library with new bytes rebuilds the image and the disk, and one remade to the same bytes does not" {
+  disk="$(sha256sum build/solibre.img)"
+  touch vendor/libraries/org.freetype/src/.get-version
+  run build
+  [[ "${output}" != *mkfs.erofs* ]]
+
+  printf 'int more(void) { return 2; }\n' >>vendor/libraries/org.freetype/src/stand_in.c
+  touch vendor/libraries/org.freetype/src/.get-version
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *mkfs.erofs* ]]
+  [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
+  cmp build/obj/bundles/org.freetype/libfreetype.so.6 \
+    build/obj/edition/libraries/org.freetype/6/libfreetype.so.6
+}
+
 # Covers: gui-toolchain R14
 @test "a library follows the toolchain's and libc++'s digests, not their remakes to the same bytes" {
   touch vendor/libraries/org.llvm.libcxx/src/.get-version
@@ -1369,7 +1402,8 @@ udev_imports() {
   [[ "${output}" != *"rm -rf build/obj/libinput"* ]]
   [[ "$(cat "${quirk}")" == changed ]]
   [[ "$(sha256sum build/obj/bundles/org.freedesktop.libinput/libinput.so.10)" == "${library}" ]]
-  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+  [[ "$(cat build/obj/edition/libraries/org.freedesktop.libinput/10/libinput/10-generic-keyboard.quirks)" == changed ]]
+  [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
 }
 
 # Covers: gui-toolchain R37
@@ -1380,6 +1414,7 @@ udev_imports() {
 
   [[ "${status}" -eq 0 ]]
   [[ "$(cat build/obj/bundles/org.freedesktop.libinput/libinput/60-new.quirks)" == new ]]
+  [[ "$(cat build/obj/edition/libraries/org.freedesktop.libinput/10/libinput/60-new.quirks)" == new ]]
 }
 
 # Covers: gui-toolchain R14

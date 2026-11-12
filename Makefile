@@ -274,12 +274,15 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # installs under build/obj/bundles/<bundle>/ (what the image depends on)
     # and the commands that stage them in the image both come from it:
     # bundle_inputs <bundle>,<list> and stage_bundle <stage folder>,<bundle>,<list>.
+    # A list word may name a file in a subfolder (libinput/<name>.quirks): install
+    # -D makes the folder.
     BUNDLES := $(OBJ)/bundles
     list_file = $(firstword $(subst :, ,$(1)))
     list_mode = $(word 2,$(subst :, ,$(1)))
     bundle_inputs = $(foreach f,$(2),$(BUNDLES)/$(1)/$(call list_file,$(f)))
-    stage_bundle = install -d -m 0755 $(1) && $(foreach f,$(3),install -m \
-        $(call list_mode,$(f)) $(BUNDLES)/$(2)/$(call list_file,$(f)) $(1)/ &&) true
+    stage_bundle = install -d -m 0755 $(1) && $(foreach f,$(3),install -D -m \
+        $(call list_mode,$(f)) $(BUNDLES)/$(2)/$(call list_file,$(f)) \
+        $(1)/$(call list_file,$(f)) &&) true
 
     .PHONY: _vendor
     _vendor:
@@ -1361,6 +1364,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     LIBINPUT_QUIRK_FILES := $(addprefix $(LIBINPUT_QUIRK_DIR)/,$(LIBINPUT_QUIRKS))
     $(foreach q,$(LIBINPUT_QUIRKS),$(eval $(call copy_file,$(LIBINPUT_QUIRK_DIR)/$(q),\
         $(LIBINPUT_SRC)/quirks/$(q),$(LIBINPUT_SRC)/.get-version)))
+    $(LIBINPUT_BUNDLE)_FILES += $(addprefix libinput/,$(addsuffix :0644,$(LIBINPUT_QUIRKS)))
 
     # ── xkeyboard-config ──────────────────────────────────────────────────────
     # The keymap data, installed by its own Meson build (it has no compiled
@@ -1484,10 +1488,26 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(call bundle_inputs,$(MUSL_BUNDLE),$(MUSL_FILES)) \
         $(call bundle_inputs,$(BASH_BUNDLE),$(BASH_FILES)) \
         $(call bundle_inputs,$(TOYBOX_BUNDLE),$(TOYBOX_FILES)) $(TOYBOX_APPLETS) \
-        $(call bundle_inputs,$(SANDBOX_BUNDLE),$(SANDBOX_FILES))
+        $(call bundle_inputs,$(SANDBOX_BUNDLE),$(SANDBOX_FILES)) \
+        $(foreach b,$(GUI_LIBRARY_BUNDLES),$(call bundle_inputs,$(b),$($(b)_FILES)))
 
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
         -U 00000000-0000-0000-0000-000000000000
+
+    # The library bundles the GUI tools need, each staged at its place in the
+    # hierarchy from its list of files, libinput's quirks among them. One recipe
+    # line each, so a failed copy stops the build.
+    define NL
+
+
+    endef
+    GUI_LIBRARY_BUNDLES := $(LIBCXX_BUNDLE) $(UDEV_BUNDLE) \
+        $(foreach id,$(LIBRARIES),$($(id)_BUNDLE))
+    stage_library = $(call stage_bundle,$(EDITION_STAGE)/$(call edition_relative,\
+        $(call library_bundle,$(1),$($(1)_ABI_MAJOR))),$(1),$($(1)_FILES))
+    define STAGE_GUI :=
+$(foreach b,$(GUI_LIBRARY_BUNDLES),$(call stage_library,$(b))$(NL))
+    endef
 
     define STAGE_EDITION :=
 rm -rf $(EDITION_STAGE)
@@ -1500,6 +1520,7 @@ $(call stage_bundle,$(BASH_STAGE),$(BASH_BUNDLE),$(BASH_FILES))
 $(call stage_bundle,$(TOYBOX_STAGE),$(TOYBOX_BUNDLE),$(TOYBOX_FILES))
 $(call stage_bundle,$(SANDBOX_STAGE),$(SANDBOX_BUNDLE),$(SANDBOX_FILES))
 while read -r applet; do ln -s toybox $(TOYBOX_STAGE)/$$applet; done <$(TOYBOX_APPLETS)
+$(STAGE_GUI)
     endef
 
     $(EDITION_IMG): $(EDITION_INPUTS)
