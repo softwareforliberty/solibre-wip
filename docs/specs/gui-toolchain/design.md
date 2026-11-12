@@ -338,7 +338,9 @@ Alternatives considered, each an unattended decision:
   - Every `.cc` file has a test of the same name in the same layer's test
     kind ([Testing](#testing)); `.h` files without a `.cc` hold
     declarations and inline accessors only.
-- **Build:** objects in `build/obj/udev/` with the target C++ flags,
+- **Build:** `build.mk` holds its settings (variables only: `UDEV_ABI_MAJOR`,
+  `UDEV_LIB`, `UDEV_VERSION`, `UDEV_LINKS`), so the Makefile names no library
+  file. Objects in `build/obj/udev/` with the target C++ flags,
   `-fPIC`, `-fvisibility=hidden`, `-MMD -MP` and `<solibre/paths.h>`.
   `-MMD` leaves out the sysroot's and libc++'s headers, so each object
   also depends on the toolchain's and `libcxx`'s digests and on a flags
@@ -910,3 +912,5 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | Our libudev | `device/device` also has `DeviceFromEvent`, which the monitor uses: it builds a device from a kernel event, with R21's properties unless the event is a `remove`. | rebuild 4.3 |
 | 2026-11-12 | Our libudev | `api/handles.h` holds `NewHandle` and `DeleteHandle`; each handle helper is defined in the file of its functions; `udev_device_unref` gives `NULL` always and `udev_unref` the context while referenced, as the Ubuntu libudev does (measured with a small C program against libudev.so.1). The C++ test programs take `-I$(OBJ)/include` and wait for `paths.h`; the gate's lint and analysis include it; the include cleaner ignores `<sys/types.h>` for `dev_t`. | rebuild 4.4; spike-1 architecture-reviewer 4 |
 | 2026-11-12 | Our libudev | `udev_enumerate` and `udev_monitor` are not reference counted, as no `_ref` is exported for them: their one `unref` frees them and drops their context. `udev_monitor_new_from_netlink` takes `"udev"` and `"kernel"` and reads the kernel's socket for both. | rebuild 4.5 |
+| 2026-11-12 | Our libudev, Build | libudev's link takes the target driver and its config alone, not the language and warning flags (`-Werror` would fail a link flag the link does not use); `UDEV_LINK_LIBS` (`-nostdlib++ -lc++`) is what follows the objects, which `make_noop_build.bats` overrides because its stand-in runtime has nothing to link; `libudev.h` and `libudev.map` are prerequisites of the link and `_udev` is in `_compile`. | rebuild 4.6 |
+| 2026-11-12 | Our libudev | `src/org.solibre.udev/build.mk` holds the library's name, ABI major, version and Links, so the Makefile names no library file (`make_toolchain.bats`). | rebuild 4.6 |

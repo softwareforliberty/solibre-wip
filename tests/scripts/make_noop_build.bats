@@ -50,6 +50,7 @@ setup_file() {
   stand_in_fonts "${template}"
   stand_in_llvm "${template}"
   stand_in_libraries "${template}"
+  stand_in_udev "${template}"
   stand_in_mtdev "${template}"
   stand_in_xkb_data "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
@@ -79,6 +80,22 @@ printf '\ttouch %s/bin/musl-gcc %s/include/musl.h %s/lib/libc.so %s/lib/musl-gcc
   "${prefix}" "${prefix}" "${prefix}" "${prefix}" >>Makefile
 CONFIGURE
   chmod +x "${source}/configure"
+}
+
+# A stand-in for our libudev's sources, which the real C++ headers of libc++
+# would otherwise need: two files, one exporting a name its version script
+# lists and one hiding its own. The header, the version script and the
+# manifest stay.
+stand_in_udev() {
+  local udev="$1/src/org.solibre.udev"
+  rm -rf "${udev:?}/core" "${udev}/sys" "${udev}/device" "${udev}/api"
+  mkdir -p "${udev}/core" "${udev}/sys"
+  cat >"${udev}/core/stand_in.cc" <<'CC'
+extern "C" __attribute__((visibility("default"))) int udev_new(void) {
+  return 1;
+}
+CC
+  printf 'int StandInHidden() { return 2; }\n' >"${udev}/sys/hidden.cc"
 }
 
 # A stand-in for Bash's source, the same way: it builds the same bytes every
@@ -292,11 +309,13 @@ teardown() {
 }
 
 # The kernel's build is a stand-in: its outputs are treated as up to date.
+# Our libudev links no libc++ or C library here, as the stand-ins have none to
+# link.
 build() {
   local kernel=build/obj/kernel
   make _compile -o "${kernel}/.config" \
     -o "${kernel}/arch/x86/boot/bzImage" -o "${kernel}/usr/gen_init_cpio" \
-    "$@" 2>&1
+    UDEV_LINK_LIBS=-nostdlib "$@" 2>&1
 }
 
 # Fails when the build output shows a step whose repeat is wasted work: the
@@ -1126,4 +1145,130 @@ sysroot=build/obj/toolchain/sysroot
 
   [[ "${status}" -eq 0 ]]
   [[ "$(sha256sum build/obj/digests/xkb-data)" == "${digest}" ]]
+}
+
+# Covers: gui-toolchain R1, R14, R17
+@test "our libudev's bundle holds its library, its manifest and a digest, and its prefix what libinput builds against" {
+  bundle=build/obj/bundles/org.solibre.udev
+  prefix=build/obj/udev/prefix
+  [[ -f "${bundle}/libudev.so.1" ]]
+  cmp src/org.solibre.udev/manifest.kdl "${bundle}/manifest.kdl"
+  [[ -s build/obj/digests/udev ]]
+  cmp src/org.solibre.udev/libudev.h "${prefix}/include/libudev.h"
+  cmp "${bundle}/libudev.so.1" "${prefix}/lib/libudev.so.1"
+  [[ "$(readlink "${prefix}/lib/libudev.so")" == libudev.so.1 ]]
+  grep -qx 'Version: 258' "${prefix}/lib/pkgconfig/libudev.pc"
+  grep -qx "prefix=${TREE}/${prefix}" "${prefix}/lib/pkgconfig/libudev.pc"
+  readelf -d "${bundle}/libudev.so.1" | grep -q 'SONAME.*\[libudev.so.1\]'
+  readelf -d "${bundle}/libudev.so.1" \
+    | grep -qE 'RUNPATH.*\[/system/current/libraries/org.llvm.libcxx/1\]'
+  [[ "$(readelf -d "${bundle}/libudev.so.1" | grep -c "${TREE}")" -eq 0 ]]
+}
+
+# Covers: gui-toolchain R1, R17
+@test "our libudev exports the names its version script lists and hides the rest" {
+  run nm -D --defined-only build/obj/bundles/org.solibre.udev/libudev.so.1
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *" T udev_new"* ]]
+  [[ "${output}" != *StandInHidden* ]]
+  [[ "$(wc -l <<<"${output}")" -eq 1 ]]
+}
+
+# Covers: gui-toolchain R1, R2
+@test "our libudev's objects are position-independent with hidden symbols, built with the C++ flags" {
+  flags="$(cat build/obj/udev-flags)"
+
+  for flag in -fPIC -fvisibility=hidden -std=c++23 -fno-exceptions -fno-rtti \
+    -Wall -Werror -O2 -Isrc/org.solibre.udev -Ibuild/obj/include; do
+    [[ " ${flags} " == *" ${flag} "* ]]
+  done
+  [[ -f build/obj/udev/core/stand_in.o && -f build/obj/udev/core/stand_in.d ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a touched libudev source recompiles its object and relinks to the same bytes, leaving the image alone" {
+  library="$(sha256sum build/obj/bundles/org.solibre.udev/libudev.so.1)"
+  digest="$(sha256sum build/obj/digests/udev)"
+  disk="$(sha256sum build/solibre.img)"
+  touch src/org.solibre.udev/core/stand_in.cc
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/udev/core/stand_in.o "* ]]
+  [[ "${output}" == *"-Wl,--version-script=src/org.solibre.udev/libudev.map"* ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.udev/libudev.so.1)" == "${library}" ]]
+  [[ "$(sha256sum build/obj/digests/udev)" == "${digest}" ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+
+  run build
+  no_steps
+}
+
+# Covers: gui-toolchain R14
+@test "an edit of the version script or the header relinks our libudev without compiling" {
+  digest="$(sha256sum build/obj/digests/udev)"
+  printf '/* edited */\n' >>src/org.solibre.udev/libudev.map
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 0 ]]
+  [[ "${output}" == *"-Wl,--version-script="* ]]
+
+  printf '/* edited */\n' >>src/org.solibre.udev/libudev.h
+  run build
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 0 ]]
+  grep -qF '/* edited */' build/obj/udev/prefix/include/libudev.h
+  [[ "$(sha256sum build/obj/digests/udev)" != "${digest}" ]]
+}
+
+# Covers: gui-toolchain R14
+@test "our libudev follows the toolchain's and libc++'s digests, not their remakes to the same bytes" {
+  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+  run build
+  [[ "$(grep -c ' -c -o .*build/obj/udev/' <<<"${output}")" -eq 0 ]]
+
+  run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
+  [[ "$(grep -c ' -c -o .*build/obj/udev/' <<<"${output}")" -eq 2 ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a libc++ header that changes recompiles and relinks our libudev" {
+  sed -i 's|include/c++/v1/vector|include/c++/v1/vector ${prefix}/include/c++/v1/array|' \
+    vendor/libraries/org.llvm.libcxx/src/runtimes/CMakeLists.txt
+  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+
+  run build
+
+  [[ "$(grep -c ' -c -o .*build/obj/udev/' <<<"${output}")" -eq 2 ]]
+  [[ "${output}" == *"--version-script=src/org.solibre.udev/libudev.map"* ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a deleted library or digest of our libudev is made again" {
+  rm build/obj/bundles/org.solibre.udev/libudev.so.1
+  run build
+  [[ "${status}" -eq 0 ]]
+  [[ -f build/obj/bundles/org.solibre.udev/libudev.so.1 ]]
+
+  rm build/obj/digests/udev
+  run build
+  [[ "${status}" -eq 0 && -s build/obj/digests/udev ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a changed export changes our libudev's digest" {
+  digest="$(sha256sum build/obj/digests/udev)"
+  printf 'extern "C" __attribute__((visibility("default"))) int udev_ref(void) { return 3; }\n' \
+    >>src/org.solibre.udev/core/stand_in.cc
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/digests/udev)" != "${digest}" ]]
+  nm -D --defined-only build/obj/bundles/org.solibre.udev/libudev.so.1 \
+    | grep -q ' T udev_ref'
 }

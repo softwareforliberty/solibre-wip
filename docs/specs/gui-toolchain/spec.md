@@ -414,24 +414,29 @@ come from, besides musl.
 
 ### libudev functions
 
-The functions the pinned libinput imports from libudev. The spike replaces
-this list with the `nm` output of the built `libinput.so.10`.
+The functions the pinned libinput (1.32.0) imports from libudev, by `nm -D -u`
+on the built `libinput.so.10`, then those gui-check and R20, R22 and R25 need.
 
-`udev_new`, `udev_ref`, `udev_unref`; `udev_device_new_from_syspath`,
-`udev_device_new_from_devnum`, `udev_device_ref`, `udev_device_unref`,
-`udev_device_get_udev`, `udev_device_get_syspath`,
-`udev_device_get_sysname`, `udev_device_get_devnode`,
-`udev_device_get_devnum`, `udev_device_get_action`,
-`udev_device_get_parent`, `udev_device_get_parent_with_subsystem_devtype`,
-`udev_device_get_property_value`, `udev_device_get_sysattr_value`,
+Imported by libinput: `udev_new`, `udev_ref`, `udev_unref`;
+`udev_device_new_from_syspath`, `udev_device_new_from_devnum`,
+`udev_device_ref`, `udev_device_unref`, `udev_device_get_udev`,
+`udev_device_get_syspath`, `udev_device_get_sysname`,
+`udev_device_get_devnode`, `udev_device_get_action`,
+`udev_device_get_parent`, `udev_device_get_property_value`,
 `udev_device_get_is_initialized`; `udev_enumerate_new`,
 `udev_enumerate_unref`, `udev_enumerate_add_match_subsystem`,
-`udev_enumerate_add_match_sysname`, `udev_enumerate_scan_devices`,
-`udev_enumerate_get_list_entry`, `udev_list_entry_get_next`,
-`udev_list_entry_get_name`; `udev_monitor_new_from_netlink`,
-`udev_monitor_unref`, `udev_monitor_filter_add_match_subsystem_devtype`,
+`udev_enumerate_scan_devices`, `udev_enumerate_get_list_entry`;
+`udev_list_entry_get_next`, `udev_list_entry_get_name`;
+`udev_monitor_new_from_netlink`, `udev_monitor_unref`,
+`udev_monitor_filter_add_match_subsystem_devtype`,
 `udev_monitor_enable_receiving`, `udev_monitor_get_fd`,
 `udev_monitor_receive_device`.
+
+Also exported, which libinput does not import: `udev_device_get_devnum`,
+`udev_device_get_parent_with_subsystem_devtype`,
+`udev_device_get_sysattr_value` (R25, and gui-check's parent `name`),
+`udev_device_get_properties_list_entry`, `udev_list_entry_get_value` (R20's
+exact property set) and `udev_enumerate_add_match_sysname` (R22).
 
 ### Unix paths
 
@@ -665,3 +670,4 @@ None.
 | 2026-11-11 | Library bundles | HarfBuzz links FreeType only; it needs no `libc++.so.1`. | spike: `readelf -d` on the built library |
 | 2026-11-11 | Library options, Unix paths | Added xkbcommon's versioned and unversioned extension paths, in machine settings, and the defaults they replace. | spec-reviewer 8 (spike-1) |
 | 2026-11-11 | Unix paths | xkbcommon's extension-folder row names its defaults, `<xkeyboard-config root>.d` and the root without its `-<major>` suffix plus `.d`, from xkeyboard-config's pkg-config file (xkbcommon 1.13.2 `meson.build`:83-150), and the names R12's `strings` check looks for: `xkeyboard-config-2.d` and `xkeyboard-config.d`. | spec-reviewer 1 (spec-6); the coordinator's check of the source |
+| 2026-11-11 | libudev functions | The list is libinput's `nm` output (28 functions) plus six that R20, R22, R25 and gui-check use. | spike: R17 |

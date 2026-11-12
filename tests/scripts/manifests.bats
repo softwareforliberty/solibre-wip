@@ -6,7 +6,7 @@ readonly PYTHON=/opt/solibre-python/bin/python
 # list with the component that builds it.
 readonly BUNDLES=(org.solibre.init org.libc.musl org.gnu.bash net.landley.toybox
   me.rsms.inter io.github.notofonts.noto-sans com.google.noto-color-emoji
-  com.jetbrains.mono org.llvm.libcxx)
+  com.jetbrains.mono org.llvm.libcxx org.solibre.udev)
 
 # Parses a manifest as KDL v2 and prints the number of nodes it holds.
 node_count() {

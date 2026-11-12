@@ -15,7 +15,7 @@
 
 forced=(
   build/obj/settings/musl build/obj/settings/bash build/obj/settings/toybox
-  build/obj/init-flags build/obj/initramfs.list build/obj/boot/cmdline
+  build/obj/init-flags build/obj/udev-flags build/obj/initramfs.list build/obj/boot/cmdline
   build/obj/boot/os-release build/obj/boot/loader.conf
   build/obj/boot/ukify-args build/obj/boot/boot-tools build/obj/boot/esp.map
   build/obj/settings/toolchain build/obj/settings/target-c.cfg
@@ -55,8 +55,8 @@ remade() {
     touch -r "build/obj/stamps/${file##*/}" "${file}"
   done
   names="$(make -n "${args[@]}" "$@" "${goal:-_compile}" 2>&1 \
-    | grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|harfbuzz|libevdev|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$' \
-    | sed -E 's|/sysroot$||; s|.*/||' | LC_ALL=C sort | tr '\n' ' ')"
+    | grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|harfbuzz|libevdev|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1' \
+    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|/sysroot$||; s|.*/||' | LC_ALL=C sort | tr '\n' ' ')"
   for i in "${!digests[@]}"; do
     touch -d "${times[i]}" "${digests[i]}"
   done
@@ -95,15 +95,15 @@ probe() {
 }
 
 @test "the kernel's pinned version remakes the kernel headers, the toolchain, libc++, the libraries and toybox" {
-  [[ "$(remade -W "${kernel_pin}")" == "freetype harfbuzz kernel-headers libcxx libevdev mtdev toolchain toybox xkbcommon " ]]
+  [[ "$(remade -W "${kernel_pin}")" == "freetype harfbuzz kernel-headers libcxx libevdev mtdev toolchain toybox udev xkbcommon " ]]
 }
 
 @test "musl's settings remake musl and what follows from it" {
-  [[ "$(probe src/org.libc.musl/build.mk)" == "bash freetype harfbuzz libcxx libevdev mtdev musl toolchain toybox xkbcommon " ]]
+  [[ "$(probe src/org.libc.musl/build.mk)" == "bash freetype harfbuzz libcxx libevdev mtdev musl toolchain toybox udev xkbcommon " ]]
 }
 
 @test "musl's pinned version remakes musl and what follows from it" {
-  [[ "$(remade -W "${musl_pin}")" == "bash freetype harfbuzz libcxx libevdev mtdev musl toolchain toybox xkbcommon " ]]
+  [[ "$(remade -W "${musl_pin}")" == "bash freetype harfbuzz libcxx libevdev mtdev musl toolchain toybox udev xkbcommon " ]]
 }
 
 @test "a copied file remakes no component" {
@@ -148,13 +148,13 @@ probe() {
 
 # Covers: gui-toolchain R14
 @test "libc++'s settings and pinned version remake libc++ and the libraries built against it" {
-  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "freetype harfbuzz libcxx libevdev mtdev xkbcommon " ]]
-  [[ "$(remade -W "${libcxx_pin}")" == "freetype harfbuzz libcxx libevdev mtdev xkbcommon " ]]
+  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "freetype harfbuzz libcxx libevdev mtdev udev xkbcommon " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "freetype harfbuzz libcxx libevdev mtdev udev xkbcommon " ]]
 }
 
 # Covers: gui-toolchain R14, R46
 @test "the build's goal never makes the native runtime, and its own goal makes it alone" {
-  [[ "$(remade -W "${libcxx_pin}")" == "freetype harfbuzz libcxx libevdev mtdev xkbcommon " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "freetype harfbuzz libcxx libevdev mtdev udev xkbcommon " ]]
   [[ "$(goal=_libcxx-native remade -W "${libcxx_pin}")" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native probe src/org.llvm.libcxx/build.mk)" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native remade -W "${musl_pin}")" == "" ]]
@@ -203,8 +203,17 @@ probe() {
   [[ "$(remade -W "${xkbcommon_pin}")" == "xkbcommon " ]]
 }
 
+# Covers: gui-toolchain R14, R17
+@test "a libudev source, its version script and its header remake libudev alone" {
+  [[ "$(probe src/org.solibre.udev/core/uevent.cc)" == "udev " ]]
+  [[ "$(probe src/org.solibre.udev/api/device.cc)" == "udev " ]]
+  [[ "$(probe src/org.solibre.udev/libudev.map)" == "udev " ]]
+  [[ "$(probe src/org.solibre.udev/libudev.h)" == "udev " ]]
+}
+
 # Covers: gui-toolchain R14, R35
 @test "a library's manifest remakes no component" {
+  [[ "$(probe src/org.solibre.udev/manifest.kdl)" == "" ]]
   [[ "$(probe src/org.freetype/manifest.kdl)" == "" ]]
   [[ "$(probe src/io.github.harfbuzz/manifest.kdl)" == "" ]]
   [[ "$(probe src/org.freedesktop.libevdev/manifest.kdl)" == "" ]]

@@ -1298,6 +1298,76 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     _libraries: $(DIGESTS)/xkb-data $(foreach id,$(LIBRARIES),$(DIGESTS)/$($(id)_NAME) $($(id)_FILE) \
         $(call licence_files,$(id)) $(BUNDLES)/$($(id)_BUNDLE)/manifest.kdl)
 
+    # ── Our libudev (R1, R14, R17) ────────────────────────────────────────────
+    # Each C++ source is compiled with the target's C++ flags, position
+    # independent and with hidden symbols, and the objects are linked into
+    # the library with a version script that exports exactly the names in
+    # libudev.map. -MMD leaves out the sysroot's and libc++'s headers, so each
+    # object also follows the toolchain's and libc++'s digests, and a flags
+    # file installed only when the flags change. The prefix holds what libinput
+    # builds against: the header, the library and its pkg-config file.
+    UDEV_SRC_DIR   := src/$(UDEV_BUNDLE)
+    UDEV_WORK      := $(OBJ)/udev
+    UDEV_PREFIX    := $(CURDIR)/$(UDEV_WORK)/prefix
+    include $(UDEV_SRC_DIR)/build.mk
+    UDEV_FILE      := $(BUNDLES)/$(UDEV_BUNDLE)/$(UDEV_LIB)
+    UDEV_FILES     := $(UDEV_LIB):0755 manifest.kdl:0644
+    $(UDEV_BUNDLE)_ABI_MAJOR := $(UDEV_ABI_MAJOR)
+    $(UDEV_BUNDLE)_PREFIX    := $(UDEV_PREFIX)
+    $(UDEV_BUNDLE)_DIGEST    := $(DIGESTS)/udev
+    $(UDEV_BUNDLE)_FILES     := $(UDEV_FILES)
+
+    UDEV_SOURCES := $(wildcard $(UDEV_SRC_DIR)/*/*.cc)
+    UDEV_OBJECTS := $(patsubst $(UDEV_SRC_DIR)/%.cc,$(UDEV_WORK)/%.o,$(UDEV_SOURCES))
+    CXX_TARGET_DRIVER = $(CLANGXX) --config=$(CURDIR)/$(SETTINGS)/target-cxx.cfg
+    CXX_TARGET        = $(CXX_TARGET_DRIVER) $(CXX_LANGUAGE) $(CXX_WARNINGS) -O2
+    UDEV_CXXFLAGS := -fPIC -fvisibility=hidden -I$(UDEV_SRC_DIR) -I$(OBJ)/include
+    UDEV_FLAGS_FILE := $(OBJ)/udev-flags
+    # What the link takes after the objects: the C++ runtime alone, as the
+    # library is not linked against it by its default libraries.
+    UDEV_LINK_LIBS ?= -nostdlib++ -lc++
+
+    $(UDEV_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(UDEV_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    UDEV_OBJECT_DEPS := $(UDEV_FLAGS_FILE) $(DIGESTS)/toolchain $(DIGESTS)/libcxx
+
+    $(UDEV_WORK)/%.o: $(UDEV_SRC_DIR)/%.cc $(UDEV_OBJECT_DEPS) | $(PATHS_H)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(UDEV_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(UDEV_WORK)/*/*.d)
+
+    $(DIGESTS)/udev: $(call stamped,udev)
+	$(NO_COMMAND)
+
+    $(UDEV_FILE): $(call stamped,udev)
+	$(NO_COMMAND)
+
+    $(call stamped,udev): $(UDEV_OBJECTS) $(UDEV_SRC_DIR)/libudev.map \
+        $(UDEV_SRC_DIR)/libudev.h $(DIGESTS)/toolchain $(DIGESTS)/libcxx \
+        $(call missing,$(UDEV_FILE)) $(call missing,$(DIGESTS)/udev)
+	mkdir -p $(BUNDLES)/$(UDEV_BUNDLE) $(UDEV_PREFIX)/include \
+		$(UDEV_PREFIX)/lib/pkgconfig $(DIGESTS) $(dir $@)
+	$(CXX_TARGET_DRIVER) -shared -Wl,-soname,$(UDEV_LIB) \
+		-Wl,--version-script=$(UDEV_SRC_DIR)/libudev.map $(TARGET_LDFLAGS) \
+		$(call runpath_flags,$(UDEV_LINKS)) \
+		-o $(UDEV_FILE).new $(UDEV_OBJECTS) $(UDEV_LINK_LIBS)
+	$(CROSS_COMPILE)strip --strip-unneeded $(UDEV_FILE).new
+	$(call INSTALL_TO,$(UDEV_FILE))
+	cp $(UDEV_FILE) $(UDEV_PREFIX)/lib/$(UDEV_LIB)
+	ln -sf $(UDEV_LIB) $(UDEV_PREFIX)/lib/libudev.so
+	cp $(UDEV_SRC_DIR)/libudev.h $(UDEV_PREFIX)/include/libudev.h
+	printf 'prefix=%s\nlibdir=$${prefix}/lib\nincludedir=$${prefix}/include\n\nName: libudev\nDescription: Solibre libudev\nVersion: %s\nLibs: -L$${libdir} -ludev\nCflags: -I$${includedir}\n' \
+		'$(UDEV_PREFIX)' '$(UDEV_VERSION)' >$(UDEV_PREFIX)/lib/pkgconfig/libudev.pc
+	$(call tree_digest,$(UDEV_PREFIX),include lib) >$(DIGESTS)/udev.new
+	$(call INSTALL_TO,$(DIGESTS)/udev) && touch $@
+
+    .PHONY: _udev
+    _udev: $(DIGESTS)/udev $(UDEV_FILE) $(BUNDLES)/$(UDEV_BUNDLE)/manifest.kdl
+
     # ── Fonts ─────────────────────────────────────────────────────────────────
     # Each font bundle's fragment lists its files as <vendor package>:<path in
     # its src/>:<name in the bundle> words, the licences included, so the list
@@ -1541,7 +1611,7 @@ $(BOOT_OBJ)/loader.conf loader/loader.conf
 
     .PHONY: _compile
     _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H) _fonts \
-        $(DIGESTS)/toolchain _libcxx _libraries
+        $(DIGESTS)/toolchain _libcxx _libraries _udev
 
     .PHONY: FORCE
     FORCE:
