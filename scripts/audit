@@ -183,10 +183,18 @@ vendor_volumes() {
 
 # Runs the build-output tests in the container, with the volume holding the
 # intermediate build files and the vendor volumes mounted, after `make build`
-# (R14 to R19).
+# (R14 to R19). They probe what a build would remake with each digest taking
+# its stamp's time, so a stamp left newer than the objects built on it, by a
+# library relinked to the same bytes (the disk manifest check does it to
+# libudev), would show as work to do for ever: a build leaves the digest as
+# it was. The digests are touched and the build remade first, so every object
+# follows its stamps.
 build_outputs() {
   local volumes
   mapfile -t volumes < <(vendor_volumes)
+  docker run --rm -v "${OBJ_VOLUME}:/os/build/obj" "${IMAGE}" \
+    sh -c 'touch /os/build/obj/digests/*' || return 1
+  make build >/dev/null || return 1
   docker run --rm -v "${PWD}:/os" "${volumes[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" bats tests/build
 }

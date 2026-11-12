@@ -35,7 +35,11 @@ DOCKER
 #!/bin/sh
 echo "tests/scripts/a.bats"
 GIT
-  chmod +x "${work}/bin/docker" "${work}/bin/git"
+  cat >"${work}/bin/make" <<'MAKE'
+#!/bin/sh
+echo "make $*" >>"${DOCKER_LOG}"
+MAKE
+  chmod +x "${work}/bin/docker" "${work}/bin/git" "${work}/bin/make"
   export DOCKER_LOG="${work}/docker.log"
   export CALLS="${work}/calls"
   : >"${DOCKER_LOG}"
@@ -389,6 +393,18 @@ vendor_packages() {
   [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
   [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b:/os/vendor/libs/org.b/src:ro"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
+}
+
+# Covers: gui-toolchain R14
+@test "the build-output tests start from a settled build: the digests touched, the build remade, then the tests" {
+  vendor_packages
+  audit_function build_outputs
+  [[ "${status}" -eq 0 ]]
+  run grep -nE 'touch|^make build|bats tests/build' "${DOCKER_LOG}"
+  [[ "${#lines[@]}" -eq 3 ]]
+  [[ "${lines[0]}" == *"-v myfoss-os-build-obj:/os/build/obj"*"touch /os/build/obj/digests/"* ]]
+  [[ "${lines[1]}" == *"make build" ]]
+  [[ "${lines[2]}" == *"bats tests/build" ]]
 }
 
 # Covers: gui-toolchain R17
