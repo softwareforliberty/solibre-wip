@@ -1,0 +1,721 @@
+# Spec: display-core
+
+## Summary
+
+Solibre gains its display core, `org.solibre.display`, built to
+`docs/architecture/gui.md` ("Input and output", "Rendering", "Scene and
+theme model", "Isolation, uids and crash survival", "Language and code").
+The init starts and supervises two processes from the display bundle. The
+first is the seat helper, which runs as root. It opens the screen and input
+devices for the core, hands back their descriptors, takes them back when
+the core goes away, and creates the display's runtime folder. The second is
+the display core, which runs as `display` with no capabilities. It
+drives the screen through DRM/KMS with dumb buffers. It draws a built-in
+scene, themed from a KDL theme file, with a CPU renderer that redraws only
+damaged regions. It shows a cursor that follows the mouse, and takes
+keyboard and pointer input through libinput and xkbcommon. If the display
+keeps failing, init falls back to the `tty1` text shell. The serial shell
+stays. Reference-image tests prove the renderer in the gate. Smoke steps
+prove the running display through QEMU screendumps and QMP input, and
+measure frame times. The users are the `scene-workers` and `toolkit-demo`
+tasks, and the developer through `make run` and `make smoke-test`.
+
+## Scope
+
+**In scope:**
+
+- `src/org.solibre.display/`: the core, the helper, the theme and the
+  manifest; our KDL v2 parser (R55); the init's display supervision
+  (`src/org.solibre.init/`); native FreeType and HarfBuzz builds for the
+  gate (R56).
+- `config/kernel.config`, the Makefile and Dockerfile rules,
+  `scripts/qemu.sh`, the smoke test, `scripts/check`, `scripts/audit`, the
+  tests and reference images under `tests/`, any tool under `tools/` that
+  the smoke test's image comparison needs, the README, console-shell's
+  sections (R52), gui.md's Open items (R53), the shipped display settings
+  (R57) and filesystem-hierarchy's R18 (R58).
+
+**Out of scope:**
+
+- The helper's process side: starting, signalling and killing workers and
+  apps (`scene-workers`).
+- Scene workers, apps, the app protocol, windows and decorations, the
+  clipboard, layout, and core crash survival's state record and re-adoption
+  (M2).
+- More than one screen, connector hotplug and mode changes after start, VT
+  switching, and changing the scale while the core runs (R25 reads it at
+  start).
+- Key repeat, Compose, input methods; touch, tablet tools, gestures,
+  switches and scrolling. libinput events other than keyboard keys, pointer
+  motion and pointer buttons are ignored.
+- Bidi, line breaking, font fallback and emoji painting.
+- A seccomp sandbox for the core or the helper, and a Vulkan renderer.
+- Loading another theme while running: the button (R22) switches between
+  the variants of the theme loaded at start.
+
+## Definitions
+
+- **gui.md, console-shell, process-identities, gui-toolchain:**
+  `docs/architecture/gui.md` and the specs in `docs/specs/<name>/spec.md`.
+  "console-shell R28" is its R28.
+- **No-change build, legacy folder, toolchain, our libudev, input device,
+  event device, library bundle folder:** as those specs define them.
+- **Display bundle:** `/system/current/services/org.solibre.display`.
+- **Helper:** the program `seat-helper` in the display bundle. **Core:**
+  the program `display-core` there. **The display:** the two together.
+- **Runtime folder:** `/virtual/runtime/machine/org.solibre.display`, laid
+  out as [Runtime folder](#runtime-folder) says. **Helper socket:** its
+  `seat/socket`.
+- **Screen device:** a DRM primary node: a device of subsystem `drm` whose
+  sysname is `card` followed by digits.
+- **Allowed device:** a character device whose entry
+  `/virtual/kernel/dev/char/<major>:<minor>` resolves to an event device or
+  a screen device.
+- **Service start:** init starts a program as process-identities R25's
+  service, with fds 0 to 2 on `/virtual/devices/kmsg`, an empty
+  environment, working folder `/` and umask 022.
+- **Message:** a line `<program>: <text>` that the helper or the core
+  writes to stderr, which is the kernel log (R1, R13). The texts are in
+  [Messages](#messages).
+- **Logical unit:** a length in the theme and the scene. One logical unit is
+  `scale` pixels (R25).
+- **Variant:** the theme's `light` or `dark` set of colours.
+- **Frame:** one image the core draws and gives the kernel. A **full
+  frame** has damage covering the whole screen; a **partial frame** has
+  less. **Frame time:** from the moment the core starts drawing a frame to
+  the moment the kernel has accepted it, without the wait for the display
+  to show it.
+- **Offline match:** two images of the same size in which every channel of
+  every pixel differs by at most 2 (of 255).
+- **Screen match:** two images of the same size in which at least 99.5% of
+  the pixels have every channel within 16 (of 255) of each other, and, when
+  the step's row names a region, every pixel in that region does.
+- **Display failure:** a start failure (process-identities' definition) of
+  the helper or the core, or either one ending three times in a row, each
+  time within 10 seconds of its start.
+
+## Requirements
+
+### Seat helper
+
+- **R1:** Init service-starts the helper as uid 0 and gid 0 with no
+  supplementary groups.
+- **R2:** Before it accepts any connection, the helper makes the runtime
+  folder's entries as [Runtime folder](#runtime-folder) says: it creates
+  each missing folder, sets an existing one's owner and mode to the
+  table's, and replaces anything other than a folder at the helper socket's
+  path. When a folder's path holds a symlink or a non-folder, it prints the
+  `is not a folder` message, and when the socket's path holds a folder, the
+  `is a folder` message; either way it exits 1. Any other failure prints
+  the `cannot create` message and exits 1.
+- **R3:** The helper takes a connection on the helper socket only when the
+  peer's uid is `display`'s. It closes any other connection at once, without
+  reading from it. While one connection is open, it closes each new one at
+  once.
+- **R4:** For an `open` request ([Helper requests](#helper-requests)) whose
+  path names an allowed device, the helper opens it with the request's
+  flags plus `O_CLOEXEC` and `O_NOCTTY`, and replies with a handle and the
+  descriptor. Otherwise it replies with the errno its row in
+  [Helper requests](#helper-requests) gives. A screen device opened while
+  no process holds DRM master on it is passed with DRM master.
+- **R5:** For a `close` request naming a handle the connection holds, the
+  helper takes that device back (R7) and replies `ok`. Any other handle gets
+  `EBADF`.
+- **R6:** A message that isn't a well-formed request, including one
+  carrying descriptors, ends the connection without a reply.
+- **R7:** When the connection ends, or the helper gets `SIGTERM`, it takes
+  back every device it opened for that connection. On every copy of a
+  taken-back input descriptor, in any process, `read` fails with `ENODEV`.
+  A taken-back screen device no longer holds DRM master, so the next
+  opener of that device gets it. The helper then keeps no copy. After
+  `SIGTERM` it also removes the helper socket and exits 0.
+- **R8:** The helper does nothing else. It starts no process, signals none,
+  opens only allowed devices and the runtime folder's entries, writes only
+  the runtime folder, and prints only its messages. It links no library
+  besides musl and the C++ runtime.
+
+### Display core
+
+- **R9:** The core connects to the helper socket. It retries every 100 ms
+  for up to 5 seconds, then prints `cannot reach the seat helper` and exits
+  1. When the connection ends later, the core prints `lost the seat helper`
+  and exits 1, so init starts it again (R33) and it asks the new helper for
+  every device.
+- **R10:** The core lists screen devices through our libudev and asks the
+  helper for each in card number order. It keeps the first that holds DRM
+  master and has a connected connector with at least one mode, and closes
+  the rest. With none, it prints `no screen found` and exits 1.
+- **R11:** The core shows the connector's preferred mode, else its first
+  listed mode, on one CRTC, in 32-bit XRGB, drawing its frames into DRM
+  dumb buffers. Connector changes after that
+  are ignored. A failure to set the mode prints `cannot set the mode` and
+  exits 1.
+- **R12:** The core takes input through libinput's udev backend on our
+  libudev, seat `seat0`. libinput's `open_restricted` sends `open` to the
+  helper with libinput's flags less `O_CLOEXEC`, and the descriptor it
+  receives is close-on-exec. A failed `open` gives libinput the reply's
+  errno, and libinput skips the device. `close_restricted` closes the
+  descriptor and sends `close`. Devices added after start are used. Once libinput
+  removes a device, the core holds no descriptor of it.
+- **R13:** Init service-starts the core as `display`'s uid and gid, with no
+  supplementary groups and no capability. Other than fds 0 to 2, the core
+  holds no descriptor that it didn't open itself or receive from the
+  helper.
+- **R14:** The core compiles one keymap at start from the
+  [keyboard settings](#machine-settings), or from rules `evdev`, model
+  `pc105` and layout `us` when the file is missing. A settings file that
+  is invalid, or a keymap that doesn't compile, prints its message and uses
+  those defaults. One keyboard state is shared by every keyboard, so a
+  Shift held on one keyboard applies to keys on another.
+- **R15:** The pointer starts at the screen's centre. Relative motion moves
+  it by libinput's accelerated delta. Absolute motion maps the device's
+  whole range onto the whole screen. The pointer is clamped to the screen's
+  pixels.
+- **R16:** The core draws the cursor ([The scene](#the-scene)) into the
+  frame, with its hotspot at the pointer, so screendumps show it. Pointer
+  events that arrive before the next frame is drawn give one frame, at the
+  latest position.
+- **R17:** At start the core loads `themes/solibre.kdl` from the display
+  bundle ([Theme file](#theme-file)). An invalid theme, or a font that
+  FreeType can't load, prints its message and the core exits 1.
+- **R18:** The core draws [The scene](#the-scene) in the `light` variant at
+  start.
+- **R19:** Each text is shaped with HarfBuzz through a FreeType face of its
+  font token's file, at the token's size times the scale, unhinted and
+  anti-aliased. Variable fonts take the token's weight on their `wght` axis.
+  Text is one line, laid out left to right, and clipped to its box. A
+  character the font lacks shows as the font's glyph 0.
+- **R20:** On SIGTERM the core exits 0. On any other fatal error it prints
+  its message and exits 1.
+
+### The scene's behaviour
+
+- **R21:** The button is hovered while the pointer is over its box. It is
+  pressed from a left-button press over it until that button's release.
+  Each state draws the button's fill role from [The scene](#the-scene).
+- **R22:** A left-button release over the button, after a press that began
+  over it, switches the variant. The whole scene is then drawn in the new
+  variant.
+- **R23:** A key press whose xkbcommon UTF-8 text is printable (no code
+  point below U+0020, or from U+007F to U+009F) appends that text to the
+  field. Text beyond 64 code points is dropped. BackSpace removes the last
+  code point. Every other key and every release changes nothing.
+- **R24:** Typed text and the variant are not kept: a restarted core starts
+  as R18 says, with an empty field and the pointer at the centre.
+- **R25:** The core reads the scale at start from the
+  [display settings](#machine-settings). The scale is 1 when the file or
+  its `scale` property is missing. A file that is invalid prints its
+  message and uses 1. Fractional scales such as 1.5 are drawn as any other
+  scale. The scene's logical size is the mode's size divided by the scale,
+  rounded down. Each logical length is multiplied by the scale, and edges
+  that fall between pixels are anti-aliased.
+
+### Rendering
+
+- **R26:** The scene, the cursor and the DRM code reach pixels only through
+  the renderer interface. The CPU renderer is its one implementation.
+- **R27:** Each frame redraws only its damage: the union of the
+  [Damage](#damage) rectangles of every change since the buffer it draws
+  into last held a frame (the whole screen for a buffer's first frame),
+  rounded out to whole pixels. It writes no pixel outside that union, and
+  it tells the kernel only the rectangles of the changes since the frame on
+  screen.
+- **R28:** A frame drawn from damage is an offline match for a full redraw
+  of the same state.
+- **R29:** The core draws no frame while nothing in [Damage](#damage)
+  changed. After its last `frame-times` write following the last change,
+  the core uses no CPU time until the next input event or device change.
+- **R30:** The screen never shows a frame that is partly drawn: the core
+  doesn't draw into the buffer being shown.
+- **R31:** The core writes `core/frame-times` in the runtime folder, as
+  [Frame times](#frame-times) says.
+
+### Init
+
+- **R32:** After console-shell R25's setup, unless the command line has
+  `poweroff`, init starts the helper, then the core, then a console shell on
+  each console other than `tty1`.
+- **R33:** When the helper or the core ends, init starts it again, no
+  sooner than 1 second after its previous start. Init prints nothing when
+  either starts or ends, and reaps both as console-shell R32 says.
+- **R34:** A start failure prints `init: cannot start the seat helper:
+  <strerror>` or `init: cannot start the display core: <strerror>`.
+- **R35:** On a display failure, init prints
+  `init: the display keeps failing; starting a shell on tty1`. It stops
+  starting the helper and the core for the rest of the boot, and sends
+  `SIGTERM` to whichever is running. When `tty1` is a console, once neither
+  is running it discards the input pending on `tty1` (`tcflush` with
+  `TCIFLUSH`), so keys typed into the scene don't reach the shell, then
+  starts a console shell there as console-shell R28 to R31 say.
+- **R36:** Until a display failure, `tty1` counts as not given up for
+  console-shell R30.
+- **R37:** On a shutdown request, the helper and the core are signalled as
+  every other process (console-shell R33), and neither is started again.
+
+### Kernel, QEMU and running
+
+- **R38:** `config/kernel.config` sets each option the display needs that
+  the merged config lacks, at least for virtio-gpu, xHCI and USB HID, so
+  `scripts/check-kconfig.sh` fails the build if any doesn't take.
+- **R39:** `scripts/qemu.sh` gives every boot a USB tablet on an xHCI
+  controller. Its window mode keeps virtio-gpu at `QEMU_RES`. Its
+  `--serial-pipe` mode gains `--screen <width>x<height>`, which adds
+  virtio-gpu at that size with no window, and `--qmp <base>`, which adds a
+  QMP monitor on the FIFOs `<base>.in` and `<base>.out` (`-chardev pipe`
+  with `-mon mode=control`), as `--serial-pipe` does for the serial port.
+  Its usage line names both options.
+- **R40:** `make run` ends showing the scene in the QEMU window, at the
+  scale R25 reads, which is 2 from the shipped settings (R57). Moving the host pointer over the window
+  moves the cursor with it, without a click to grab. The serial terminal
+  keeps its shell.
+
+### Testing
+
+- **R41:** The gate runs the renderer's reference tests natively in
+  [Reference cases](#reference-cases). Each is an offline match for its
+  committed reference image.
+- **R42:** `make update-references` rewrites the offline reference images
+  from the current renderer. `UPDATE_REFERENCES=1 make smoke-test` rewrites
+  the smoke reference images from that run's screendumps, each taken after
+  its step's input, once two screendumps 1 second apart are equal. Neither
+  runs in the gate or the audit.
+- **R43:** The smoke test's UEFI boot runs with `--screen 1280x800` and
+  `--qmp`. Its first display step, `display at scale 1`, sets the scale
+  to 1 and restarts the core, so the later steps run at scale 1. It gains the steps in [Smoke test](#smoke-test) after
+  `root listing after gui`, then `root listing after display`, before
+  `powers off`. Its whole-log checks gain `init: cannot start the`.
+- **R44:** A smoke step's screendump comparison polls QEMU's `screendump`
+  until a screen match with its reference image or its time limit. On a
+  failure, it keeps the last screendump as
+  `build/smoke/<reference name>.png`. The comparison runs in the build image
+  through Docker, as `python -m tools.<pkg>`.
+- **R45:** The smoke test needs no host tool beyond those the scripts
+  already need: it speaks QMP through R39's FIFOs from Bash.
+- **R46:** Native tests cover the init's display supervision (R32 to R37)
+  against its fakes, the helper's request handling (R3 to R7) over socket
+  pairs, and the core's pure parts.
+
+### Build, edition and documents
+
+- **R47:** The edition image gains exactly the entries in
+  [Edition layout](#edition-layout), and `display-core` and `seat-helper`
+  meet gui-toolchain R40. `tests/build/edition_image.bats` checks them.
+- **R48:** A no-change build runs no step of the core, the helper or the
+  theme. A change to the display's sources recompiles only the display, and
+  to the init's only the init, as gui-toolchain R14 defines it.
+  `make_noop_build.bats`, `component_rebuilds.bats` and the audit's
+  `no-change build` check cover them.
+- **R49:** Nothing new is a legacy folder. After the smoke session, `/`
+  still holds exactly the seven folders (`root listing after display`).
+- **R50:** `src/org.solibre.display/manifest.kdl` is a valid KDL v2 document
+  whose only content is a comment saying the manifest format is designed
+  later, copied unchanged into the bundle.
+- **R51:** The README says `make run` shows the display's scene in the
+  window, with the shell on the serial terminal, and that the window falls
+  back to a text shell when the display keeps failing. It says the image
+  ships `display scale=2` for the default 2560x1600, and that a different
+  `QEMU_RES` needs a matching `scale` in the display settings (R25). Its
+  layout section names `src/org.solibre.display/`.
+- **R52:** console-shell changes, each with a change log row naming this
+  spec's R52. R36 says the window shows the display, and `tty1` only
+  after a display failure. R25, R27 and R28 point to R32 and R35 for
+  `tty1`, and R30 to R36. Its
+  [Edition layout](../console-shell/spec.md#edition-layout) gains this
+  spec's entries, and its [Smoke test](../console-shell/spec.md#smoke-test)
+  gains this spec's rows.
+- **R53:** gui.md's Open items line on the runtime folder says what this
+  task settled (the folder, `seat/` and `core/`). It leaves the app-facing
+  socket and the workers' reconnect sockets to `scene-workers`. Its
+  Protocol section says the helper's request decoder is hand-written until
+  `scene-workers` moves it onto the generator (R54).
+
+### Decoder, KDL and native libraries
+
+- **R54:** The helper's request decoder is our own hand-written C++23 in
+  `src/org.solibre.display/`. It turns any bytes into either one request
+  of [Helper requests](#helper-requests) or a rejection that ends the
+  connection (R6). `scene-workers` replaces it with a generated decoder.
+- **R55:** The theme and the machine settings files are read by our own
+  KDL parser in `src/`, in C++23, with no third-party KDL library. It
+  implements KDL 2.0.0. Against the kdl-org/kdl repository's
+  `tests/test_cases` at its `2.0.0` tag, pinned as a vendor source and used
+  as test data, it accepts every input that has an expected output and
+  rejects every other. A rejection is the one-line message
+  `<line>:<column>: <problem>`, both 1-based, the column counted in code
+  points. Any input gives either a document or that message.
+- **R56:** The gate's native C++ test programs link FreeType and HarfBuzz
+  built natively, from the same pinned sources and with the same options in
+  [Library options](../gui-toolchain/spec.md#library-options), as
+  gui-toolchain R46 builds the native C++ runtime. The test programs' build
+  builds them under `build/obj` before their first use, and rebuilds them
+  only when one of their gui-toolchain R14 inputs changes, which
+  `component_rebuilds.bats` checks. `make build` never builds them.
+
+### Shipped settings
+
+- **R57:** `build/solibre.img`'s main partition holds
+  `/library/settings/machine/org.solibre.display/display.kdl`, whose only
+  node is `display scale=2`. It is a byte-for-byte copy of
+  `src/org.solibre.display/display.kdl`, file 0644, in folders 0755, all
+  owned by uid and gid 0. That source file is an input of
+  `build/solibre.img` under filesystem-hierarchy R20. Early boot's
+  filesystem-hierarchy R26 leaves it in place.
+- **R58:** filesystem-hierarchy's R18 lists the folders `library`,
+  `library/settings`, `library/settings/machine` and
+  `library/settings/machine/org.solibre.display`, and R57's file, and its
+  R20 lists `src/org.solibre.display/display.kdl` among the inputs, each
+  with a change log row naming this spec's R58.
+
+## Interfaces
+
+### Edition layout
+
+Owned by uid and gid 0. `display-core` links our libudev, libinput,
+xkbcommon, FreeType, HarfBuzz and the C++ runtime. `seat-helper` links only
+the C++ runtime.
+
+```text
+services/                                         dir 0755
+services/org.solibre.display/                     dir 0755
+services/org.solibre.display/display-core         file 0755
+services/org.solibre.display/seat-helper          file 0755
+services/org.solibre.display/manifest.kdl         file 0644
+services/org.solibre.display/themes/              dir 0755
+services/org.solibre.display/themes/solibre.kdl   file 0644
+```
+
+### Runtime folder
+
+Paths are relative to `/virtual/runtime/machine/`.
+
+| Path | Type | Owner:group | Mode | Made by |
+| --- | --- | --- | --- | --- |
+| `org.solibre.display/` | folder | `root:root` | 0755 | helper |
+| `org.solibre.display/seat/` | folder | `root:display` | 0750 | helper |
+| `org.solibre.display/seat/socket` | `SOCK_SEQPACKET` socket | `root:display` | 0660 | helper |
+| `org.solibre.display/core/` | folder | `display:display` | 0755 | helper |
+| `org.solibre.display/core/frame-times` | file | `display:display` | 0644 | core |
+
+### Helper requests
+
+Each message is one request or one reply, and the helper replies to each
+request in order. Every field has a fixed size, and a request is at most 512
+bytes; the byte layout is the design's.
+
+| Request | Fields | Reply |
+| --- | --- | --- |
+| `open` | flags; a path of 1 to 255 bytes with no NUL | `ok`, a handle and one descriptor; or `error` and an errno |
+| `close` | a handle | `ok`, or `error` and `EBADF` |
+
+`open` checks these in order:
+
+| Case | errno |
+| --- | --- |
+| Flags other than an access mode (`O_RDONLY`, `O_WRONLY` or `O_RDWR`) and `O_NONBLOCK` | `EINVAL` |
+| The longest prefix of the path that exists, with its symlinks resolved, isn't under `/virtual/devices/` | `EACCES` |
+| Nothing is at the rest of the path | `ENOENT` |
+| It isn't an allowed device | `EACCES` |
+| The connection already holds 64 devices | `EMFILE` |
+| `open(2)` fails | its errno |
+
+### Theme file
+
+KDL v2. Token and role names match `[a-z][a-z0-9]*([.-][a-z0-9]+)*`.
+Lengths are in logical units.
+
+| Node | Rules |
+| --- | --- |
+| `variant "<name>" { color "<token>" "<colour>" … }` | exactly one each for `light` and `dark`, defining the same colour tokens; a colour is `#rrggbb` or `#rrggbbaa`, in hex digits of either case |
+| `radius "<token>" <n>` | `n` from 0 to 1000 |
+| `spacing "<token>" <n>` | `n` from 0 to 1000 |
+| `font "<token>" bundle="<bundle id>" file="<name>" size=<n> weight=<w>` | the file is `/system/current/fonts/<bundle id>/<name>`, and the name holds no `/`; `n` from 1 to 512; `w` from 1 to 1000 |
+| `duration "<token>" <ms>` | `ms` from 0 to 10000; read but not yet used |
+| `role "<role>" "<token>"` | names a token of the kind the role needs; every role in [The scene](#the-scene) appears |
+
+A token name is unique within its kind, and a role appears once. An error
+prints `display-core: <file>: <where>: <problem>` and nothing else, `<file>`
+being the file's absolute path. `<where>` is `node <n>` (1-based among its
+siblings) or the token or role name, and for `missing variant` and
+`missing role`, the variant or role name. Invalid KDL prints
+`display-core: <file>: ` and the parser's message. Only the first error is
+reported: node errors in file order, then the whole-file checks
+(`missing variant`, `missing in <variant>`, `missing role`) in that order.
+
+| Problem | Printed problem |
+| --- | --- |
+| An unknown node, wrong arguments or properties, a type annotation, or children where the table has none | `malformed node` |
+| A name that breaks the name rule | `invalid name` |
+| A colour that isn't `#rrggbb` or `#rrggbbaa` | `invalid colour` |
+| A number outside its range, or not an integer | `out of range` |
+| A token or role defined twice | `duplicate` |
+| `light` or `dark` missing | `missing variant` |
+| A colour token in one variant only | `missing in <variant>` |
+| A role naming no token of its kind | `unknown token <token>` |
+| A role the scene uses, not mapped | `missing role` |
+
+### Machine settings
+
+Both files are in `/library/settings/machine/org.solibre.display/`, are
+KDL v2, and are read once, at the core's start. Each holds exactly one node,
+with no arguments, children or type annotations. A property that is
+missing takes its default. Anything else in the file makes it invalid, and
+then every property takes its default.
+
+| File | Node | Properties | Default |
+| --- | --- | --- | --- |
+| `keyboard.kdl` | `keyboard` | strings `rules`, `model`, `layout`, `variant`, `options` | R14's |
+| `display.kdl` | `display` | `scale`, a number from 1 to 4, integer or decimal | 1 |
+
+Examples: `keyboard layout="gb"`, `display scale=1.5`.
+
+### The scene
+
+In logical units on a screen `W` by `H` units. Positions are rounded down.
+`p` is the role `card.padding` and `g` is `card.gap`.
+
+| Element | Box | Drawn with roles |
+| --- | --- | --- |
+| Background | the whole screen | `desktop.background` |
+| Card | 480 × 260, at ((W − 480) / 2, (H − 260) / 2) | fill `card.fill`, a 1-unit border `card.border`, radius `card.radius` |
+| Title | `Solibre`, at the card's top-left inset by `p` | `font.title`, `text.title` |
+| Label | `Type something:`, `g` below the title | `font.body`, `text.secondary` |
+| Field | the card's width less 2`p`, 36 high, `g` below the label | fill `field.fill`, a 1-unit border `field.border`, radius `field.radius`; the typed text inset 8 from its left and centred on its height, in `font.body` and `text.body` |
+| Button | 120 × 36, at the card's bottom-right inset by `p` | fill `button.fill`, `button.fill.hover` or `button.fill.pressed` (R21), radius `button.radius`; the label `Dark` in `light` and `Light` in `dark`, centred, in `font.body` and `button.text` |
+| Cursor | the polygon (0, 0), (0, 16), (4, 12), (7, 18), (9, 17), (6, 11), (11, 11), from the hotspot; its bounds are the rectangle from (−1, −1) to (12, 19) | fill `cursor.fill`, a 1-unit border `cursor.border` |
+
+A text's box is as high as its font's ascender less its descender, and its
+baseline is the ascender below the box's top.
+
+The roles, by the kind of token each names:
+
+- **Colour:** `desktop.background`, `card.fill`, `card.border`,
+  `text.title`, `text.secondary`, `text.body`, `field.fill`,
+  `field.border`, `button.fill`, `button.fill.hover`,
+  `button.fill.pressed`, `button.text`, `cursor.fill`, `cursor.border`.
+- **Radius:** `card.radius`, `field.radius`, `button.radius`.
+- **Spacing:** `card.padding`, `card.gap`.
+- **Font:** `font.title`, `font.body`.
+
+### Damage
+
+| Change | Damaged rectangles |
+| --- | --- |
+| The first frame, and a variant switch | the whole screen |
+| The pointer moved | the cursor's bounds before and after |
+| The button's state changed | the button's box |
+| The field's text changed | the field's box |
+
+### Frame times
+
+The core replaces `core/frame-times` (writing a new file and renaming it)
+within 1 second of drawing a frame, and at most once a second. Each write
+counts every frame drawn before it, and there is no write while no frame
+was drawn since the last one. It
+holds two lines, with counts since the core started and times in
+milliseconds to one decimal place:
+
+```text
+partial <count> <p50> <p95> <max>
+full <count> <p50> <p95> <max>
+```
+
+A kind with no frames prints `0 0.0 0.0 0.0`. The percentiles are nearest
+rank, over every frame of that kind since the core started. A write that
+fails is skipped without a message, and the next one tries again.
+
+### Messages
+
+| Program | Text | Then |
+| --- | --- | --- |
+| helper | `seat-helper: <path> is not a folder` | exits 1 |
+| helper | `seat-helper: <path> is a folder` | exits 1 |
+| helper | `seat-helper: cannot create <path>: <strerror>` | exits 1 |
+| core | `display-core: cannot reach the seat helper: <strerror>` | exits 1 |
+| core | `display-core: lost the seat helper` | exits 1 |
+| core | `display-core: no screen found` | exits 1 |
+| core | `display-core: cannot set the mode: <strerror>` | exits 1 |
+| core | the theme errors in [Theme file](#theme-file) | exits 1 |
+| core | `display-core: font <token>: <path>: <FreeType's error string>` | exits 1 |
+| core | `display-core: <file>: <problem>`, for an invalid settings file, `<problem>` being the parser's message or `invalid settings` | uses that file's defaults |
+| core | `display-core: cannot compile the keymap; using the default` | uses the defaults |
+| core | `display-core: <what failed>: <strerror>`, for any other fatal error (R20) | exits 1 |
+
+### Reference cases
+
+Each renders through the CPU renderer into a 256 × 160 pixel image at scale
+1 unless the row says otherwise.
+
+| Case | Draws |
+| --- | --- |
+| `fill` | opaque rectangles, one with edges between pixels |
+| `blend` | a 50% alpha rectangle over two others |
+| `rounded` | rounded rectangles of radius 0, 4, 12, and one larger than half its side |
+| `border` | 1- and 2-unit borders on rounded rectangles |
+| `text` | `Solibre` in Inter at 14 and 24 units, weights 400 and 700, clipped at a box's right edge |
+| `cursor` | the cursor in the middle, and partly off the right and bottom edges |
+| `scale 2` | `rounded` and `text` at scale 2, 512 × 320 |
+| `scale 1.5` | `rounded`, `text` and `cursor` at scale 1.5, 384 × 240 |
+| `damage` | a frame, then a second from damage over a canary-filled buffer that the core treats as holding the first frame: every pixel outside the damage keeps its canary value, and inside the damage the result is an offline match for the full redraw (R27, R28) |
+| `scene light`, `scene dark` | the scene with the shipped theme, 1280 × 800, typed text `Hi`, the pointer at the centre, the button in its normal state |
+
+### Smoke test
+
+As console-shell's [Smoke test](../console-shell/spec.md#smoke-test). The
+rows' screendump limits are given in each row. Reference images are
+`tests/smoke/references/<name>.png`, taken at 1280 × 800. QMP points are in
+screen pixels. The steps work out the button's centre from the shipped
+theme's `card.padding`.
+
+| Label | Sends | Passes when |
+| --- | --- | --- |
+| `display at scale 1` | a shell line writing `display scale=1` to the display settings file and `keyboard layout="zz"` to the keyboard settings file, sending `SIGTERM` to the core, and printing the display settings file | the file's line is `display scale=1`, and a new core runs within 5 seconds |
+| `scene shown` | screendumps | `scene-light` within 60 seconds |
+| `display identities` | a shell line printing, for the processes whose `comm` is `seat-helper` and `display-core`, the `Uid`, `Gid`, `Groups`, `CapPrm`, `CapEff` and `CapAmb` lines of their status, the owner, group and mode of each runtime folder entry, and the kernel log's lines that start with `display-core:` | the helper's uids and gids are 0, with no groups. The core's are 100, with no groups and `CapPrm`, `CapEff` and `CapAmb` 0. The entries are as [Runtime folder](#runtime-folder) says. The kernel log holds R14's keymap message |
+| `cursor follows` | an absolute move to (320, 200) | `cursor-moved` within 5 seconds, in the region of the cursor's bounds at the centre and at (320, 200) |
+| `relative move` | a relative move of (200, 0) to the PS/2 mouse | within 5 seconds, a screen match for `scene-light` in the region of the cursor's bounds at (320, 200), outside which it isn't compared (the cursor has left) |
+| `button hover` | a move to the button's centre | `button-hover` within 5 seconds, in the region of the button's box |
+| `button click` | a left press, then a release | `scene-dark` within 10 seconds |
+| `typing` | the keys of `Hi, there!`, then BackSpace | `typed` (`Hi, there`) within 5 seconds, in the region of the field's box |
+| `keyboard hotplug` | `device_add usb-kbd,id=kbd2`; after 3 seconds, the key `x` to `kbd2`, then Shift held on `kbd2` while `y` goes to the PS/2 keyboard; then `device_del kbd2` and a shell line listing the core's descriptors | `typed-hotplug` (`Hi, therexY`) within 10 seconds, in the region of the field's box, then none of the core's descriptors names an input device that no longer exists |
+| `frame time` | 100 absolute moves alternating between (100, 100) and (150, 100), each at least 50 ms after the previous; then 10 clicks on the button, each a press and a release 100 ms apart, at least 500 ms after the previous click; 2 seconds later, `cat` of `core/frame-times` | `partial` counts at least 100 and `full` at least 10, within Q3 |
+| `idle core` | a shell line that waits 2 seconds, prints the `utime` and `stime` of the core's `/virtual/processes/<pid>/stat`, waits 3 seconds and prints them again | both printings are equal (R29) |
+| `display restarts` | a shell line sending `SIGKILL` to the core | a new core within 5 seconds, then `scene-light` within 30 seconds |
+| `seat restarts` | a shell line sending `SIGTERM` to the helper | a new helper and a new core within 10 seconds, then `scene-light` within 30 seconds, and the kernel log holds `display-core: lost the seat helper` |
+| `display falls back` | a shell line sending `SIGKILL` to the core, then to each new core as it appears, until R35's line appears, at most 4 times | R35's line, then within 10 seconds a `bash` whose controlling terminal is `tty1`, and no helper or core |
+| `root listing after display` | as `root listing` | as `root listing` (R49) |
+
+## Quality requirements
+
+- **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
+  or limit lowered. That means Mull's 80% for every C and C++ test program,
+  the 80% gcovr branch floor over our C++ outside tests and over the init,
+  and every C++ test program run under AddressSanitizer and
+  UndefinedBehaviorSanitizer. Code that needs a real DRM device, input
+  device or QEMU display is left out of the floor, as gui-toolchain Q1
+  left out gui-check's, and the smoke steps prove it. The design names
+  that code. Three outcomes have no run that reaches them, and that is
+  accepted: R7's revoke on every copy of a descriptor and its release of
+  DRM master, R27's rectangles given to the kernel, and R30. The core's
+  text code, which calls FreeType and HarfBuzz, stays under the floor
+  (R56).
+- **Q2:** The audit runs a libFuzzer harness over the helper's request
+  decoder (R54) and one over the KDL parser (R55), each for 60 seconds,
+  under AddressSanitizer and UndefinedBehaviorSanitizer, from a committed
+  seed corpus. A crash, leak, sanitizer report or timeout fails the audit.
+- **Q3:** In the smoke boot at 1280 × 800 and scale 1, the `frame time`
+  step reads a `partial` p95 of at most 16.0 ms and a `full` p95 of at most
+  100.0 ms.
+- **Q4:** The helper's sources are at most 1,000 lines, not counting blank
+  lines and comments.
+- **Q5:** `make smoke-test` still meets console-shell Q1.
+- **Q6:** Every new or changed file passes its guide's linters. Kinds with
+  no guide, such as the theme, the reference images and the seed corpus,
+  go on the scripts' `# No guide` lines.
+
+## Constraints
+
+- **Vendor rule, zero legacy folders and incremental builds** as
+  console-shell and gui-toolchain say: no dependency source or generated
+  file is edited, and a dependency is adapted only through its build
+  options, then the Solibre layer, then a shim.
+- **C++:** C++23 on musl with gui-toolchain's flags, `-fno-exceptions` and
+  `-fno-rtti`; errors are `std::expected` values. Hierarchy paths come
+  from `paths.h`, identities from `identities.h`, and bundle ids from the
+  Makefile.
+- **Init:** C99, static, on the container's glibc. Its step-import
+  allowlist doesn't grow.
+- **Earlier tasks:** identities come from `config/identities.kdl`; the
+  sandbox helper stays `src/org.solibre.sandbox`; our libudev is
+  `src/org.solibre.udev`; Python tools import as `tools.<pkg>` and run as
+  `python -m tools.<pkg>`.
+- **Host:** as console-shell: QEMU 11.1 from Homebrew and Bash 4.4 or
+  later, plus Docker.
+
+## Assumptions
+
+- The core drives DRM through the kernel's UAPI headers and its own code,
+  with no libdrm, since gui.md vendors only libraries outside our core
+  work.
+- The cursor is drawn into the frame (R16) rather than on a cursor plane,
+  as gui.md has the core draw it. QEMU's `screendump` doesn't show a cursor
+  plane, so this is how the smoke test can see the cursor. Not chosen: a
+  cursor plane, which is cheaper but can't be tested that way.
+- The helper and the core write their messages to the kernel log, where
+  console-shell R42's level keeps them off the consoles. Not chosen: the
+  serial console, where they would break into the smoke session.
+- A display failure is three ends in a row within 10 seconds of each start.
+  Init doesn't try the display again in that boot, as it gives up a
+  console. Not chosen: retrying forever.
+- When its helper connection ends, the core exits 1 and init starts it
+  again (R9), since the helper may have taken its devices back (R7). Not
+  chosen: carrying on with devices that may be dead; reconnecting and
+  asking again for every device while running.
+- The helper makes the runtime folder at its own start, before anything can
+  connect. gui.md has it do this on the core's request, but the listening
+  socket needs the folder to exist first.
+- QEMU gets a USB tablet, so QMP sends absolute positions and `make run`
+  needs no grab. A keyboard hotplugged with `device_add usb-kbd` proves
+  hotplug. The spike confirms that the host pointer is hidden over the
+  window.
+- The frame-time budgets in Q3 are first estimates for TCG on Apple
+  Silicon. The spike measures them and proposes changes as change log rows
+  for the user to approve.
+- The offline tolerance allows for floating-point differences between the
+  gate's arm64 and amd64 builds. The smoke tolerance allows for QEMU's
+  scaling and timing.
+- The core starts in the `light` variant, and there's no key repeat.
+- Spike risks, settled before the design is final: DRM dumb buffers and
+  damage on QEMU's virtio-gpu under OVMF (simpledrm or efifb may hold
+  `card0` first); the core keeping DRM master through the passed
+  descriptor, and fbcon drawing nothing over the scene; QMP screendumps and
+  input through the USB tablet, and QMP keys sent to one chosen keyboard
+  (`keyboard hotplug`); the kernel options R38 needs; Q3's numbers.
+- User decision, the helper's decoder (R54, R53): written by hand now and
+  fuzzed (Q2), then moved onto the schema generator in `scene-workers`.
+  Not chosen: exempting it from the generator for good; bringing the
+  generator forward into this task.
+- User decision, reaching the helper (R2, R3, R9): the helper listens on
+  the helper socket and takes only a peer with `display`'s uid, so the core
+  can restart alone, and a restarted helper is reached by a restarted core
+  (R9). Not chosen: a socket pair from init, which
+  would restart both together and change init's spawn edge.
+- User decision, the runtime folder ([Runtime folder](#runtime-folder),
+  R53): a root-owned folder, with the helper's socket in `seat/`
+  (`root:display` 0750) and the core's files in `core/` (`display` 0755).
+  Not chosen: one folder owned by `display`, mode 0711.
+- User decision, KDL at run time (R55): our own C++23 KDL v2 parser,
+  fuzzed (Q2). Not chosen: vendoring ckdl; compiling the theme at build
+  time.
+- User decision, text in the gate (R56, Q1): FreeType and HarfBuzz are
+  built natively for the gate, so the `text` and `scene` reference cases
+  use real Inter. Not chosen: glyph masks made by the tests, with real text
+  proven only by the smoke screendumps.
+- User decision, the scene ([The scene](#the-scene), R21 to R23): a card
+  with a title, a field showing typed text, and a Dark/Light button with
+  hover and pressed states. Not chosen: a static card plus a key that
+  switches the variant.
+- User decision, scale (R25, [Machine settings](#machine-settings)): a
+  `scale` setting in machine settings that accepts fractional values and
+  defaults to 1. Not chosen: scale 2 chosen automatically for modes at
+  least 2560 pixels wide; always scale 1.
+- User decision, `tty1` (R32, R35, R52): no shell runs on `tty1` while the
+  display runs; one starts there only after a display failure, and
+  console-shell is edited to match.
+
+- User decision, `make run`'s scale (R57, R58, R40, R43): the build puts
+  `display scale=2` on the image's main partition, so `make run`'s
+  2560x1600 is right-sized out of the box. The smoke session writes
+  `display scale=1` and restarts the core before its display steps, so
+  they run at 1280x800 and scale 1. The core it stops has run well past 10
+  seconds, so the restart doesn't count toward a display failure. Not
+  chosen: `make run` defaulting to 1280x800; the smoke test booting at
+  2560x1600.
+
+## Open questions
+
+None.
+
+## Change log
+
+| Date | Ids | Change | Why |
+| --- | --- | --- | --- |
