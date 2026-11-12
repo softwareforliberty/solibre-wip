@@ -88,6 +88,17 @@ void TestAddOfANonKeyboard() {
   CHECK(report.added_parent_name == "Power Button");
 }
 
+void TestAParentNameWithControlBytesStaysOnOneLine() {
+  const std::string line =
+      FormatAdd("/s/event9", true, "x\nremove /s/event9\x1b[2J");
+  CHECK(line.find('\n') == std::string::npos);
+  CHECK(line.find('\x1b') == std::string::npos);
+  HotplugReport report;
+  CHECK(ApplyHotplugLine(line, report));
+  CHECK(report.removed_syspath.empty());
+  CHECK(report.added_parent_name == "x\\x0aremove /s/event9\\x1b[2J");
+}
+
 bool Untouched(const HotplugReport &report) {
   return report.added_syspath.empty() && report.added_parent_name.empty() &&
          report.removed_syspath.empty() && !report.receiving;
@@ -102,6 +113,7 @@ void TestUnknownAndMalformedLinesChangeNothing() {
                                           "add /s/event9 2 name",
                                           "add /s/event9 1name",
                                           "remove",
+                                          "remove ",
                                           "receiving now"};
   for (const std::string &line : lines) {
     HotplugReport report;
@@ -119,6 +131,7 @@ int main() {
   TestHotplugFormats();
   TestHotplugLinesBuildTheReport();
   TestAddOfANonKeyboard();
+  TestAParentNameWithControlBytesStaysOnOneLine();
   TestUnknownAndMalformedLinesChangeNothing();
   return check_status();
 }

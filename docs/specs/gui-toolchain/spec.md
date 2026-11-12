@@ -484,8 +484,10 @@ by `,`, or `none`. Example: `event1: AT Translated Set 2 keyboard: keyboard`.
 Glyph line: `<glyph id> <cluster> <x advance> <y advance> <x offset> <y offset>`,
 positions in 1/64 pixel.
 
-Escaping: in a device line's `<name>`, and in R29's `<message>` after its
-final newline is dropped, each byte below `0x20` and the byte `0x7f` is
+Escaping: in a device line's `<name>`, in R29's `<message>` after its
+final newline is dropped, and in the name of the hotplug case's device that
+a failure reason quotes (the child's report of it too, so that a newline in
+it cannot end the line), each byte below `0x20` and the byte `0x7f` is
 written as `\x` and two lowercase hex digits, such as `\x1b`.
 
 Case line: `gui-check: <case>: ok`, or
@@ -727,6 +729,7 @@ None.
 | 2026-11-12 | R10, Assumptions, Open questions | The relative `__FILE__` source paths in the vendored libraries' assertion messages are allowed. Recorded as a user decision. | spec-reviewer 1 (spike-1); the user's answer |
 | 2026-11-12 | R10, Unix paths | The table is complete from the spike's `strings` and source sweep; a path the rebuild finds is added in console-shell R22's order, with a change log row. | spec-reviewer 2 (spec-6) |
 | 2026-11-12 | Unix paths | xkbcommon's legacy root fallback is `<xkbcommon bundle>/X11/xkb`, not `<xkbcommon bundle>/../X11/xkb`. | spec-reviewer 3 (spike-2): `strings` on `libxkbcommon.so.0` shows `/system/current/libraries/org.xkbcommon/0/X11/xkb`. |
+| 2026-11-12 | gui-check output, Cases | The escaping also covers the parent's name in the `libudev sees hotplug as display` failure reason and in the child's report of it; `libinput sees hotplug` waits for the release of key 30 itself, not of any key. | rebuild review 1: security-reviewer 1, bug-reviewer 4 |
 | 2026-11-12 | R39, R41, Smoke test | The smoke test lists `/` again after the `gui` step (`root listing after gui`), and the `gui` step needs the keyboard's line before a pointer line, as its row said. | rebuild review 1: spec-reviewer 3, 6 |
 | 2026-11-12 | Cases | The `libinput lists devices` row says the context is opened before the cases and shared by the three libinput cases, as the design does. | rebuild review 1: spec-reviewer 5 |
 | 2026-11-12 | Q1 | R29's failure path (`cannot start libinput`, exit 1) and the routing of libinput's error messages are accepted as unproven; only their line format is tested. | rebuild review 1: spec-reviewer 7 |

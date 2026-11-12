@@ -98,14 +98,6 @@ CaseOutcome ReadUntil(ChildProcess &child, HotplugReport &report,
   return {};
 }
 
-bool IsReceiving(const HotplugReport &report) { return report.receiving; }
-bool HasAdded(const HotplugReport &report) {
-  return !report.added_syspath.empty();
-}
-bool HasRemoved(const HotplugReport &report) {
-  return !report.removed_syspath.empty();
-}
-
 // A child running as display watches input hotplug while the parent makes the
 // test keyboard and destroys it.
 CaseOutcome HotplugAsDisplayCase() {
@@ -156,20 +148,9 @@ CaseOutcome QuirksCase(const Session &session) {
   return CheckNoLibinputErrors((*session)->ErrorCount());
 }
 
-bool IsTestKeyboardAdded(const InputEvent &event) {
-  const auto *added = std::get_if<DeviceAdded>(&event);
-  return added != nullptr && added->device.name == kTestKeyboardName &&
-         added->device.keyboard;
-}
-
-bool IsKeyRelease(const InputEvent &event) {
-  const auto *key = std::get_if<KeyEvent>(&event);
-  return key != nullptr && !key->pressed;
-}
-
-bool IsTestKeyboardRemoved(const InputEvent &event) {
-  const auto *removed = std::get_if<DeviceRemoved>(&event);
-  return removed != nullptr && removed->name == kTestKeyboardName;
+// The release of the key the case tapped, not of any other key.
+bool IsKeyARelease(const InputEvent &event) {
+  return IsKeyReleased(event, kKeyA);
 }
 
 // Waits until `wanted` holds for an event, noting the key events on the way.
@@ -210,7 +191,7 @@ CaseOutcome LibinputHotplugCase(const Session &session) {
   if (!(*keyboard)->Tap(kKeyA)) {
     return Fail("cannot write key events");
   }
-  if (auto waited = WaitFor(**session, keys, IsKeyRelease, "the key");
+  if (auto waited = WaitFor(**session, keys, IsKeyARelease, "the key");
       !waited) {
     return waited;
   }

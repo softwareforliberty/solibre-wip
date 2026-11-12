@@ -176,11 +176,17 @@ void TestAStaleErrnoDoesNotChangeWhatArrives() {
 
 void TestAFailedReceiveGivesItsErrno() {
   NetlinkSource source = OpenQuiet();
-  // The destructor's own close then fails, which nobody looks at.
-  CHECK(::close(source.Fd()) == 0);
+  // The descriptor now leads to a file that is not a socket, and is still
+  // closed once, by the source.
+  // open is variadic.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  const int null = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
+  CHECK(null >= 0);
+  CHECK(::dup2(null, source.Fd()) == source.Fd());
+  ::close(null);
   const auto result = source.Receive();
   CHECK(!result.has_value());
-  CHECK(result.error() == EBADF);
+  CHECK(result.error() == ENOTSOCK);
 }
 
 void TestAMovedSourceKeepsItsSocket() {

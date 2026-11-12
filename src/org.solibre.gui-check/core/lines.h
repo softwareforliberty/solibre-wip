@@ -23,6 +23,11 @@ namespace solibre::gui_check {
 [[nodiscard]] std::string CaseLine(std::string_view name,
                                    const CaseOutcome &outcome);
 
+/// `text` with each byte below 0x20, and 0x7f, written as `\x` and two
+/// lowercase hex digits, so that a device's name or a message cannot drive the
+/// terminal or end a line.
+[[nodiscard]] std::string Escaped(std::string_view text);
+
 /// `gui-check: libinput: <message>`, the message without its final newline
 /// and with control bytes escaped, as in a device line.
 [[nodiscard]] std::string LibinputMessageLine(std::string_view message);

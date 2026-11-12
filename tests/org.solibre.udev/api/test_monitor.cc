@@ -67,6 +67,11 @@ void TestARealSocketWithNothingPendingFailsWithEagain(const Tree &tree) {
   const Session session(tree);
   udev *context = session.Context();
   udev_monitor *monitor = udev_monitor_new_from_netlink(context, "udev");
+  // The host's own events, such as a container's network device, can reach the
+  // socket, so only events of a subsystem no device has pass: whatever the
+  // host sends is skipped and the socket is empty.
+  CHECK(udev_monitor_filter_add_match_subsystem_devtype(monitor, "solibre-none",
+                                                        nullptr) == 0);
   CHECK(udev_monitor_enable_receiving(monitor) == 0);
   CHECK(udev_monitor_get_fd(monitor) >= 0);
   CHECK(NullSetsErrno([&] { return udev_monitor_receive_device(monitor); }) ==

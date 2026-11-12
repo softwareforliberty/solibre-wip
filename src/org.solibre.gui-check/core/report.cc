@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 
+#include "lines.h"
 #include "values.h"
 
 namespace solibre::gui_check {
@@ -73,7 +74,8 @@ std::string FormatAdd(std::string_view syspath, bool keyboard,
   std::string line(kAddPrefix);
   line += syspath;
   line += keyboard ? " 1 " : " 0 ";
-  line += parent_name;
+  // A name with a newline would end the line and start one of its own.
+  line += Escaped(parent_name);
   return line;
 }
 

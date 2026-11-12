@@ -9,7 +9,9 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 
+#include "lines.h"
 #include "values.h"
 
 namespace solibre::gui_check {
@@ -77,6 +79,32 @@ CaseOutcome CheckSameListing(std::span<const ListedDevice> as_root,
   return {};
 }
 
+bool IsTestKeyboardAdded(const InputEvent &event) {
+  const auto *added = std::get_if<DeviceAdded>(&event);
+  return added != nullptr && added->device.name == kTestKeyboardName &&
+         added->device.keyboard;
+}
+
+bool IsTestKeyboardRemoved(const InputEvent &event) {
+  const auto *removed = std::get_if<DeviceRemoved>(&event);
+  return removed != nullptr && removed->name == kTestKeyboardName;
+}
+
+bool IsKeyReleased(const InputEvent &event, std::uint32_t key) {
+  const auto *pressed = std::get_if<KeyEvent>(&event);
+  return pressed != nullptr && pressed->key == key && !pressed->pressed;
+}
+
+bool IsReceiving(const HotplugReport &report) { return report.receiving; }
+
+bool HasAdded(const HotplugReport &report) {
+  return !report.added_syspath.empty();
+}
+
+bool HasRemoved(const HotplugReport &report) {
+  return !report.removed_syspath.empty();
+}
+
 CaseOutcome CheckHotplugReport(const HotplugReport &report) {
   if (!report.receiving) {
     return Fail("monitor never started receiving");
@@ -85,7 +113,7 @@ CaseOutcome CheckHotplugReport(const HotplugReport &report) {
     return Fail("no add event");
   }
   if (report.added_parent_name != kTestKeyboardName) {
-    return Fail("add event is for '" + report.added_parent_name + "'");
+    return Fail("add event is for '" + Escaped(report.added_parent_name) + "'");
   }
   if (!report.added_is_keyboard) {
     return Fail("added device is not ID_INPUT_KEYBOARD");

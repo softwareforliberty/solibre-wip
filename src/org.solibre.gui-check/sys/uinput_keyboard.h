@@ -18,6 +18,16 @@ class UinputKeyboard {
                                      std::string>
   Create();
 
+ private:
+  // Only Create can make one: the key is private, so `std::make_unique` can
+  // pass it on but no other code can name it.
+  struct Passkey {
+    explicit Passkey() = default;
+  };
+
+ public:
+  UinputKeyboard(Passkey /*key*/, int fd) : fd_(fd) {}
+
   UinputKeyboard(const UinputKeyboard &) = delete;
   UinputKeyboard &operator=(const UinputKeyboard &) = delete;
   UinputKeyboard(UinputKeyboard &&) = delete;
@@ -28,8 +38,6 @@ class UinputKeyboard {
   [[nodiscard]] bool Tap(std::uint32_t key);
 
  private:
-  explicit UinputKeyboard(int fd) : fd_(fd) {}
-
   [[nodiscard]] bool Write(std::uint16_t type, std::uint16_t code,
                            std::int32_t value) const;
 

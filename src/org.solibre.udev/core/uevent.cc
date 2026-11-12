@@ -1,5 +1,6 @@
 #include "uevent.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -37,20 +38,18 @@ Properties ParseSeparated(std::string_view text, char separator) {
 
 // The value of the property called `name`, empty when there is none.
 std::string ValueOf(const Properties &properties, std::string_view name) {
-  const auto found = FindProperty(properties, name);
-  return found ? std::string(*found) : std::string();
+  return std::string(FindProperty(properties, name).value_or(""));
 }
 
 }  // namespace
 
 std::optional<std::string_view> FindProperty(const Properties &properties,
                                              std::string_view name) {
-  for (const Property &property : properties) {
-    if (property.name == name) {
-      return property.value;
-    }
+  const auto found = std::ranges::find(properties, name, &Property::name);
+  if (found == properties.end()) {
+    return std::nullopt;
   }
-  return std::nullopt;
+  return found->value;
 }
 
 Properties ParseUeventFile(std::string_view text) {

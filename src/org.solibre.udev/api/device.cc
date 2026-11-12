@@ -20,7 +20,7 @@ udev_device *MakeDevice(::udev *context, Device device) {
   auto *handle = NewHandle<udev_device>();
   handle->context = udev_ref(context);
   handle->value = std::move(device);
-  for (Property &property : handle->value.properties) {
+  for (const Property &property : handle->value.properties) {
     handle->properties.push_back(
         {.name = property.name, .value = property.value, .next = nullptr});
   }

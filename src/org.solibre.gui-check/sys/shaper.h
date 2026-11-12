@@ -20,6 +20,16 @@ class Face {
   [[nodiscard]] static std::expected<std::unique_ptr<Face>, std::string> Load(
       const std::string &path);
 
+ private:
+  // Only Load can make one: the key is private, so `std::make_unique` can
+  // pass it on but no other code can name it.
+  struct Passkey {
+    explicit Passkey() = default;
+  };
+
+ public:
+  explicit Face(Passkey /*key*/);
+
   Face(const Face &) = delete;
   Face &operator=(const Face &) = delete;
   Face(Face &&) = delete;
@@ -36,8 +46,6 @@ class Face {
   [[nodiscard]] bool RenderHasInk(char32_t character) const;
 
  private:
-  Face();
-
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

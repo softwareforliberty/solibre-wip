@@ -376,16 +376,21 @@ Alternatives considered, each an unattended decision:
       `CheckUid(const Command &, unsigned uid)`, which gives R31's
       `needs uid 0` error for `RunCases` under any uid but 0 (Q1).
     - `values.h`: the plain values the core passes around: `CaseOutcome`,
-      `InputDevice`, `Glyph`, `ListedDevice`, `HotplugReport` and
-      `KeyEvent`, so `report.h` and `checks.h` include no one another.
-    - `lines.h`: `DeviceLine`, `GlyphLine`, `CaseLine`,
+      `InputDevice`, `Glyph`, `ListedDevice`, `HotplugReport`, `KeyEvent`,
+      and what libinput reports as `InputEvent` (`DeviceAdded`,
+      `DeviceRemoved`, `KeyEvent`, `Nothing`), so `report.h` and `checks.h`
+      include no one another and the libinput edge only converts.
+    - `lines.h`: `Escaped`, `DeviceLine`, `GlyphLine`, `CaseLine`,
       `LibinputMessageLine` (`DeviceLine` and it apply the output's
       escaping, so the `sys/` log handler only passes the message on),
       `IsEventDevice(sysname)` (`event` then digits), and
       `SortByEventNumber`, which compares the numbers as digit strings
       ([gui-check output](spec.md#gui-check-output)).
     - `checks.h`: `kTestKeyboardName`, `kThreadValue` (what the `c++
-      runtime` thread sets), and each [Cases](spec.md#cases) row's pass condition over
+      runtime` thread sets), the conditions the waits of the libinput and
+      hotplug cases end on (`IsTestKeyboardAdded`, `IsTestKeyboardRemoved`,
+      `IsKeyReleased(event, key)`, `IsReceiving`, `HasAdded`, `HasRemoved`),
+      so `cases.cc` only sequences them, and each [Cases](spec.md#cases) row's pass condition over
       plain values, such as `CheckKerning(std::span<const Glyph> av,
       std::span<const Glyph> a)`. Each returns `CaseOutcome`, which is
       `std::expected<void, std::string>` holding the failure reason.
@@ -1002,6 +1007,7 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | Gates and tests | R10's check leaves out the `__FILE__` source paths R10 now allows. | spec-reviewer 1 (spike-1); the user's answer |
 | 2026-11-12 | gui-check | `Shaper` is `Face` (`Face::Load`, `Shape`), its handles owned by `unique_ptr`s with their destroy functions; `sys/output.h` holds `PrintLine` and `PrintError`, so the files outside `sys/` use no C function; `CurrentUid()` is in `sys/child_process.h`. | rebuild 6.2: architecture and idioms of the edges; the lint of the edges |
 | 2026-11-12 | Gates and tests, Build | gui-check's core/edge split is stated once, by layout: every source outside `core/` is an edge. `GUICHECK_EDGE_SOURCES` filters `core/` out of the sources; the gate's `cxx_host_sources` excludes `src/org.solibre.gui-check/` and adds back its `core/`; `cxx-system-include` covers `gui_check_top_files`. A new top-level file is linted with the target flags and held to the system-header rule with no list to edit. `CXX_TARGET_FILES` is gone. | rebuild review 1: architecture-reviewer 1, cleanliness-reviewer 4 |
+| 2026-11-12 | gui-check | The libinput event variant is in `values.h` and the wait conditions in `checks.h` (tested natively); the `libinput sees hotplug` wait ends on the release of key 30, not of any key; `Escaped` is in `lines.h` and the hotplug report's parent name and the failure reason quoting it are escaped; `sys/errno_text.h` holds the one `DescribeErrno`; `UinputKeyboard`, `LibinputSession` and `Face` are made by `std::make_unique` through a private passkey, not `new`. | rebuild review 1: architecture-reviewer 2, bug-reviewer 4, security-reviewer 1, idioms-reviewer 1 and 4 |
 | 2026-11-12 | Our libudev | `api/monitor.cc` opens the kernel's `NetlinkSource` itself, and `MakeMonitor` is the internal seam for a scripted source; the design records it rather than adding a `device/` factory. | rebuild review 1: architecture-reviewer 6 |
 | 2026-11-12 | Build | `CXX_BUNDLE_<kind>` beside `CXX_LAYERS_<kind>` names a C++ test kind's bundle; the bundle ids sit with the other bundle constants; `LIBCXX_DIGEST` is set beside libc++'s other bundle facts and named wherever libc++'s digest is a prerequisite. | rebuild review 1: architecture-reviewer 3, 5 |
 | 2026-11-12 | Gates and tests | A C++ test object takes `-MMD -MP` and waits for the headers its `.d` file lists, not for every header of its bundle; the pruning keeps the `.d` files of the objects it keeps and runs before any compile (every object waits for its program's flags file, which waits for it), so the gate builds the tests in parallel; clang-tidy runs one process per file, in parallel. | rebuild review 1: performance-reviewer |

@@ -8,10 +8,8 @@
 #include <unistd.h>
 
 #include <algorithm>
-#include <cerrno>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <expected>
 #include <memory>
 #include <string>
@@ -19,6 +17,7 @@
 #include <solibre/paths.h>
 
 #include "core/checks.h"
+#include "sys/errno_text.h"
 
 namespace solibre::gui_check {
 namespace {
@@ -45,10 +44,6 @@ bool Ioctl(int fd, int request, const uinput_setup &setup) {
   return ::ioctl(fd, request, &setup) == 0;
 }
 
-std::string Describe(const char *what) {
-  return std::string(what) + ": " + std::strerror(errno);
-}
-
 }  // namespace
 
 std::expected<std::unique_ptr<UinputKeyboard>, std::string>
@@ -59,10 +54,10 @@ UinputKeyboard::Create() {
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   const int fd = ::open(node.c_str(), O_WRONLY | O_NONBLOCK | O_CLOEXEC);
   if (fd < 0) {
-    return std::unexpected(Describe("cannot open uinput"));
+    return std::unexpected(DescribeErrno("cannot open uinput"));
   }
   // The keyboard owns the descriptor from here, and closes it on any failure.
-  std::unique_ptr<UinputKeyboard> keyboard(new UinputKeyboard(fd));
+  auto keyboard = std::make_unique<UinputKeyboard>(Passkey{}, fd);
   bool ok = Ioctl(fd, UI_SET_EVBIT, EV_KEY);
   for (unsigned key = 1; ok && key <= kLastKey; ++key) {
     ok = Ioctl(fd, UI_SET_KEYBIT, key);
@@ -72,7 +67,7 @@ UinputKeyboard::Create() {
   std::ranges::copy(kTestKeyboardName, std::begin(setup.name));
   ok = ok && Ioctl(fd, UI_DEV_SETUP, setup) && Ioctl(fd, UI_DEV_CREATE);
   if (!ok) {
-    return std::unexpected(Describe("cannot create the test keyboard"));
+    return std::unexpected(DescribeErrno("cannot create the test keyboard"));
   }
   return keyboard;
 }

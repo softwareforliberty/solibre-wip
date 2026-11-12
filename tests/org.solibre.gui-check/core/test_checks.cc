@@ -27,13 +27,23 @@ using solibre::gui_check::CheckMonospace;
 using solibre::gui_check::CheckNoLibinputErrors;
 using solibre::gui_check::CheckRuntime;
 using solibre::gui_check::CheckSameListing;
+using solibre::gui_check::DeviceAdded;
+using solibre::gui_check::DeviceRemoved;
 using solibre::gui_check::Glyph;
+using solibre::gui_check::HasAdded;
+using solibre::gui_check::HasRemoved;
 using solibre::gui_check::HotplugReport;
 using solibre::gui_check::InputDevice;
+using solibre::gui_check::InputEvent;
+using solibre::gui_check::IsKeyReleased;
+using solibre::gui_check::IsReceiving;
+using solibre::gui_check::IsTestKeyboardAdded;
+using solibre::gui_check::IsTestKeyboardRemoved;
 using solibre::gui_check::KeyEvent;
 using solibre::gui_check::kTestKeyboardName;
 using solibre::gui_check::kThreadValue;
 using solibre::gui_check::ListedDevice;
+using solibre::gui_check::Nothing;
 
 constexpr std::int32_t kAdvance = 100;
 
@@ -211,6 +221,67 @@ void TestArabic() {
   CHECK(Reason(CheckArabic(clusters, letter)) == "glyph 3 has cluster 3");
 }
 
+InputEvent Added(const std::string &name, bool keyboard) {
+  InputDevice device;
+  device.name = name;
+  device.keyboard = keyboard;
+  return DeviceAdded{device};
+}
+
+void TestTheTestKeyboardIsRecognised() {
+  CHECK(IsTestKeyboardAdded(Added(std::string(kTestKeyboardName), true)));
+  CHECK(!IsTestKeyboardAdded(Added(std::string(kTestKeyboardName), false)));
+  CHECK(!IsTestKeyboardAdded(Added("AT Translated Set 2 keyboard", true)));
+  CHECK(!IsTestKeyboardAdded(DeviceRemoved{std::string(kTestKeyboardName)}));
+  CHECK(!IsTestKeyboardAdded(Nothing{}));
+  CHECK(IsTestKeyboardRemoved(DeviceRemoved{std::string(kTestKeyboardName)}));
+  CHECK(!IsTestKeyboardRemoved(DeviceRemoved{"another keyboard"}));
+  CHECK(!IsTestKeyboardRemoved(Added(std::string(kTestKeyboardName), true)));
+}
+
+void TestOnlyTheReleaseOfTheWantedKeyEndsTheWait() {
+  constexpr std::uint32_t kKeyA = 30;
+  constexpr std::uint32_t kKeyB = 48;
+  CHECK(IsKeyReleased(KeyEvent{.key = kKeyA, .pressed = false}, kKeyA));
+  CHECK(!IsKeyReleased(KeyEvent{.key = kKeyA, .pressed = true}, kKeyA));
+  // A key of the machine's own keyboard, released meanwhile, is not it.
+  CHECK(!IsKeyReleased(KeyEvent{.key = kKeyB, .pressed = false}, kKeyA));
+  CHECK(!IsKeyReleased(Nothing{}, kKeyA));
+  CHECK(!IsKeyReleased(DeviceRemoved{"x"}, kKeyA));
+}
+
+void TestAFreshReportHasReportedNothing() {
+  const HotplugReport report;
+  CHECK(!IsReceiving(report));
+  CHECK(!HasAdded(report));
+  CHECK(!HasRemoved(report));
+}
+
+void TestEachPartOfTheReportIsToldApart() {
+  HotplugReport receiving;
+  receiving.receiving = true;
+  CHECK(IsReceiving(receiving));
+  CHECK(!HasAdded(receiving));
+  HotplugReport added;
+  added.added_syspath = "/s/event9";
+  CHECK(HasAdded(added));
+  CHECK(!HasRemoved(added));
+  HotplugReport removed;
+  removed.removed_syspath = "/s/event9";
+  CHECK(HasRemoved(removed));
+  CHECK(!IsReceiving(removed));
+}
+
+void TestAHotplugNameIsEscapedInTheReason() {
+  const HotplugReport report = {.receiving = true,
+                                .added_syspath = "/s/event9",
+                                .added_parent_name = "evil\x1b[2J\nname",
+                                .added_is_keyboard = true,
+                                .removed_syspath = "/s/event9"};
+  CHECK(Reason(CheckHotplugReport(report)) ==
+        "add event is for 'evil\\x1b[2J\\x0aname'");
+}
+
 void TestEmoji() {
   const std::array<Glyph, 1> one = {At(5, 0)};
   const std::array<Glyph, 1> notdef = {At(0, 0)};
@@ -248,5 +319,10 @@ int main() {
   TestArabic();
   TestEmoji();
   TestMonospace();
+  TestTheTestKeyboardIsRecognised();
+  TestOnlyTheReleaseOfTheWantedKeyEndsTheWait();
+  TestAFreshReportHasReportedNothing();
+  TestEachPartOfTheReportIsToldApart();
+  TestAHotplugNameIsEscapedInTheReason();
   return check_status();
 }

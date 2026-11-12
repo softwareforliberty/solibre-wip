@@ -108,7 +108,7 @@ InputEvent Convert(libinput_event *event) {
 
 std::expected<std::unique_ptr<LibinputSession>, std::string>
 LibinputSession::Open() {
-  std::unique_ptr<LibinputSession> session(new LibinputSession());
+  auto session = std::make_unique<LibinputSession>(Passkey{});
   session->udev_ = udev_new();
   if (session->udev_ == nullptr) {
     return std::unexpected(kCannotStart);

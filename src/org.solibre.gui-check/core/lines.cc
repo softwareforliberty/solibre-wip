@@ -20,28 +20,6 @@ bool IsDigit(char character) {
   return std::isdigit(static_cast<unsigned char>(character)) != 0;
 }
 
-// `text` with each byte below 0x20, and 0x7f, written as \x and two lowercase
-// hex digits, so a name or a message cannot drive the terminal.
-std::string Escaped(std::string_view text) {
-  constexpr std::string_view kHex = "0123456789abcdef";
-  constexpr unsigned char kFirstPrintable = 0x20;
-  constexpr unsigned char kDelete = 0x7f;
-  constexpr unsigned kNibbleBits = 4;
-  constexpr unsigned kNibbleMask = 0xf;
-  std::string escaped;
-  for (const char character : text) {
-    const auto byte = static_cast<unsigned char>(character);
-    if (byte >= kFirstPrintable && byte != kDelete) {
-      escaped += character;
-      continue;
-    }
-    escaped += "\\x";
-    escaped += kHex[byte >> kNibbleBits];
-    escaped += kHex[byte & kNibbleMask];
-  }
-  return escaped;
-}
-
 // The digits of an event device's number without their leading zeros, or
 // nothing for any other sysname.
 std::optional<std::string_view> DigitsOf(std::string_view sysname) {
@@ -76,6 +54,26 @@ bool DeviceLess(const InputDevice &left, const InputDevice &right) {
 }
 
 }  // namespace
+
+std::string Escaped(std::string_view text) {
+  constexpr std::string_view kHex = "0123456789abcdef";
+  constexpr unsigned char kFirstPrintable = 0x20;
+  constexpr unsigned char kDelete = 0x7f;
+  constexpr unsigned kNibbleBits = 4;
+  constexpr unsigned kNibbleMask = 0xf;
+  std::string escaped;
+  for (const char character : text) {
+    const auto byte = static_cast<unsigned char>(character);
+    if (byte >= kFirstPrintable && byte != kDelete) {
+      escaped += character;
+      continue;
+    }
+    escaped += "\\x";
+    escaped += kHex[byte >> kNibbleBits];
+    escaped += kHex[byte & kNibbleMask];
+  }
+  return escaped;
+}
 
 std::string DeviceLine(const InputDevice &device) {
   const std::array<std::pair<bool, std::string_view>, 7> capabilities = {{

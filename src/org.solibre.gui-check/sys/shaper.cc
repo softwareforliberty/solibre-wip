@@ -45,13 +45,13 @@ struct Face::Impl {
   std::unique_ptr<hb_font_t, FontDeleter> font;
 };
 
-Face::Face() : impl_(std::make_unique<Impl>()) {}
+Face::Face(Passkey /*key*/) : impl_(std::make_unique<Impl>()) {}
 
 Face::~Face() = default;
 
 std::expected<std::unique_ptr<Face>, std::string> Face::Load(
     const std::string &path) {
-  std::unique_ptr<Face> loaded(new Face());
+  auto loaded = std::make_unique<Face>(Passkey{});
   Impl &impl = *loaded->impl_;
   FT_Library library = nullptr;
   FT_Error error = FT_Init_FreeType(&library);

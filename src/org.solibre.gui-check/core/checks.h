@@ -17,6 +17,19 @@ inline constexpr std::string_view kTestKeyboardName = "gui-check keyboard";
 /// The value the `c++ runtime` case's thread sets.
 inline constexpr int kThreadValue = 5;
 
+/// Whether the event is the test keyboard being added (a keyboard named
+/// `kTestKeyboardName`), being removed, or the release of `key`. Any other
+/// device's events, and another key's, are not (R31).
+[[nodiscard]] bool IsTestKeyboardAdded(const InputEvent &event);
+[[nodiscard]] bool IsTestKeyboardRemoved(const InputEvent &event);
+[[nodiscard]] bool IsKeyReleased(const InputEvent &event, std::uint32_t key);
+
+/// What the hotplug watcher has told the parent so far: that it is receiving,
+/// that it saw an add, that it saw a remove.
+[[nodiscard]] bool IsReceiving(const HotplugReport &report);
+[[nodiscard]] bool HasAdded(const HotplugReport &report);
+[[nodiscard]] bool HasRemoved(const HotplugReport &report);
+
 [[nodiscard]] CaseOutcome CheckRuntime(std::string_view formatted,
                                        std::span<const int> sorted,
                                        int returned, int thread_value);

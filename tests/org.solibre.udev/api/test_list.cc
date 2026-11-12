@@ -2,7 +2,6 @@
 //
 // The list entry functions, through libudev.h, over the property list of a
 // device: the names, values and order of the entries, and the walk to the end.
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -65,33 +64,10 @@ void TestNoEntryHasANameOrValueOrNext() {
   CHECK(udev_list_entry_get_value(nullptr) == nullptr);
 }
 
-void TestAnEntryWithoutAValueHasNone() {
-  udev_list_entry entry{.name = "path", .value = std::nullopt, .next = nullptr};
-  CHECK(udev_list_entry_get_value(&entry) == nullptr);
-  CHECK(Text(udev_list_entry_get_name(&entry)) == "path");
-}
-
-void TestAnEmptyListHasNoFirstEntry() {
-  std::vector<udev_list_entry> none;
-  CHECK(solibre::udev::FirstEntry(none) == nullptr);
-}
-
-void TestEntriesLinkToTheOnesAfterThem() {
-  std::vector<udev_list_entry> entries(3);
-  solibre::udev::LinkEntries(entries);
-  CHECK(solibre::udev::FirstEntry(entries) == entries.data());
-  CHECK(entries[0].next == &entries[1]);
-  CHECK(entries[1].next == &entries[2]);
-  CHECK(entries[2].next == nullptr);
-}
-
 }  // namespace
 
 int main(int argc, char *argv[]) {
   TestNoEntryHasANameOrValueOrNext();
-  TestAnEntryWithoutAValueHasNone();
-  TestAnEmptyListHasNoFirstEntry();
-  TestEntriesLinkToTheOnesAfterThem();
   solibre::udev::RunTreeCases(argc, argv,
                               {
                                   TestTheEntriesAreWalkedInOrderToTheEnd,

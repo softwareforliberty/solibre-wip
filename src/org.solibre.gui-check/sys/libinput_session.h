@@ -5,7 +5,6 @@
 #include <expected>
 #include <memory>
 #include <string>
-#include <variant>
 #include <vector>
 
 #include "core/values.h"
@@ -15,16 +14,6 @@ struct libinput;
 struct udev;
 
 namespace solibre::gui_check {
-
-/// What libinput reported, as core values.
-struct DeviceAdded {
-  InputDevice device;
-};
-struct DeviceRemoved {
-  std::string name;
-};
-struct Nothing {};
-using InputEvent = std::variant<DeviceAdded, DeviceRemoved, KeyEvent, Nothing>;
 
 /// A libinput context made on our libudev, its seat assigned, its devices
 /// opened by `open_restricted` as the caller (the test command opens them
@@ -36,6 +25,16 @@ class LibinputSession {
   [[nodiscard]] static std::expected<std::unique_ptr<LibinputSession>,
                                      std::string>
   Open();
+
+ private:
+  // Only Open can make one: the key is private, so `std::make_unique` can
+  // pass it on but no other code can name it.
+  struct Passkey {
+    explicit Passkey() = default;
+  };
+
+ public:
+  explicit LibinputSession(Passkey /*key*/) {}
 
   LibinputSession(const LibinputSession &) = delete;
   LibinputSession &operator=(const LibinputSession &) = delete;
@@ -59,8 +58,6 @@ class LibinputSession {
   void CountError() { ++error_count_; }
 
  private:
-  LibinputSession() = default;
-
   libinput *context_ = nullptr;
   udev *udev_ = nullptr;
   int error_count_ = 0;

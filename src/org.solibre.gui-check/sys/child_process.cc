@@ -12,7 +12,6 @@
 #include <cerrno>
 #include <chrono>
 #include <cstddef>
-#include <cstring>
 #include <expected>
 #include <functional>
 #include <string>
@@ -23,6 +22,7 @@
 #include <solibre/identities.h>
 
 #include "sys/deadline.h"
+#include "sys/errno_text.h"
 #include "sys/readiness.h"
 
 namespace solibre::gui_check {
@@ -59,10 +59,6 @@ bool CloseAllBut(int keep) {
   return CloseRange(kFirstOpenable, below) && CloseRange(above, ~0U);
 }
 
-std::string Describe(const char *what) {
-  return std::string(what) + ": " + std::strerror(errno);
-}
-
 }  // namespace
 
 unsigned CurrentUid() { return ::getuid(); }
@@ -71,13 +67,13 @@ std::expected<ChildProcess, std::string> ChildProcess::Start(
     const std::function<int(int)> &body) {
   std::array<int, 2> fds{};
   if (::pipe2(fds.data(), O_CLOEXEC) != 0) {
-    return std::unexpected(Describe("pipe"));
+    return std::unexpected(DescribeErrno("pipe"));
   }
   const pid_t pid = ::fork();
   if (pid < 0) {
     ::close(fds[0]);
     ::close(fds[1]);
-    return std::unexpected(Describe("fork"));
+    return std::unexpected(DescribeErrno("fork"));
   }
   if (pid == 0) {
     if (!CloseAllBut(fds[1]) || !DropToDisplay()) {
@@ -164,7 +160,7 @@ std::expected<int, std::string> ChildProcess::Wait(Deadline deadline) {
     }
     if (done < 0 && errno != EINTR) {
       pid_ = -1;
-      return std::unexpected(Describe("waitpid"));
+      return std::unexpected(DescribeErrno("waitpid"));
     }
     if (deadline.RemainingMs() == 0) {
       Reap();

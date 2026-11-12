@@ -1,10 +1,15 @@
 #include "input_id.h"
 
+#include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -66,7 +71,6 @@ constexpr unsigned kLastKeyboardKey = 31;
 constexpr unsigned kBitsPerWord = 64;
 constexpr std::size_t kHexDigitsPerWord = 16;
 // The value of the hexadecimal digit `a`.
-constexpr int kHexLetterBase = 10;
 
 // What a device's capabilities say about it, worked out once.
 struct Facts {
@@ -299,33 +303,20 @@ bool AddKeyProperties(const Capabilities &caps, Properties &properties) {
   return key;
 }
 
-int HexValue(char digit) {
-  if (digit >= '0' && digit <= '9') {
-    return digit - '0';
-  }
-  if (digit >= 'a' && digit <= 'f') {
-    return digit - 'a' + kHexLetterBase;
-  }
-  if (digit >= 'A' && digit <= 'F') {
-    return digit - 'A' + kHexLetterBase;
-  }
-  return -1;
-}
-
-// Parses one hexadecimal word, or gives false.
-bool ParseWord(std::string_view token, std::uint64_t &word) {
+// Parses one hexadecimal word, or gives nothing for a token that is empty,
+// holds more than a word's digits or any byte but a hexadecimal digit.
+std::optional<std::uint64_t> ParseWord(std::string_view token) {
+  constexpr int kHexBase = 16;
   if (token.empty() || token.size() > kHexDigitsPerWord) {
-    return false;
+    return std::nullopt;
   }
-  word = 0;
-  for (const char digit : token) {
-    const int value = HexValue(digit);
-    if (value < 0) {
-      return false;
-    }
-    word = (word << 4U) | static_cast<std::uint64_t>(value);
+  std::uint64_t word = 0;
+  const char *const end = token.data() + token.size();
+  const auto [stop, error] = std::from_chars(token.data(), end, word, kHexBase);
+  if (error != std::errc() || stop != end) {
+    return std::nullopt;
   }
-  return true;
+  return word;
 }
 
 bool IsSeparator(char c) { return c == ' ' || c == '\n'; }
@@ -345,11 +336,9 @@ bool Bitmask::TestAny(unsigned first, unsigned last) const {
 }
 
 unsigned Bitmask::Count(unsigned first, unsigned last) const {
-  unsigned count = 0;
-  for (unsigned bit = first; bit <= last; ++bit) {
-    count += Test(bit) ? 1U : 0U;
-  }
-  return count;
+  return static_cast<unsigned>(
+      std::ranges::count_if(std::views::iota(first, last + 1),
+                            [this](unsigned bit) { return Test(bit); }));
 }
 
 Bitmask ParseBitmask(std::string_view text) {
@@ -364,14 +353,15 @@ Bitmask ParseBitmask(std::string_view text) {
     while (position < text.size() && !IsSeparator(text[position])) {
       ++position;
     }
-    std::uint64_t word = 0;
-    if (!ParseWord(text.substr(start, position - start), word)) {
+    const auto word = ParseWord(text.substr(start, position - start));
+    if (!word) {
       return {};
     }
-    words.insert(words.begin(), word);
+    words.push_back(*word);
   }
-  Bitmask mask(std::move(words));
-  return mask;
+  // The kernel prints the most significant word first.
+  std::ranges::reverse(words);
+  return Bitmask(std::move(words));
 }
 
 Properties InputIdProperties(const Capabilities &capabilities) {

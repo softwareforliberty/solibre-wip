@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <expected>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace solibre::gui_check {
@@ -57,6 +58,18 @@ struct KeyEvent {
   std::uint32_t key = 0;
   bool pressed = false;
 };
+
+/// What libinput reported besides keys, as core values.
+struct DeviceAdded {
+  InputDevice device;
+};
+struct DeviceRemoved {
+  std::string name;
+};
+struct Nothing {};
+
+/// The next thing libinput reported, or `Nothing` when the wait ran out.
+using InputEvent = std::variant<DeviceAdded, DeviceRemoved, KeyEvent, Nothing>;
 
 }  // namespace solibre::gui_check
 
