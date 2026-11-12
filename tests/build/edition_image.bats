@@ -1,5 +1,5 @@
 # Covers: process-identities R17, R21, R23; filesystem-hierarchy R14, console-shell R12, R17, R18, R19, R20, R39,
-# gui-toolchain R14, R15, R33, R34, R35, R36, R37, R39
+# gui-toolchain R1, R3, R14, R15, R17, R33, R34, R35, R36, R37, R39, R40, R42
 #
 # Needs `make build` first. Run in the build container with the repository
 # at /os, the volume of intermediate files at /os/build/obj and the vendor
@@ -138,6 +138,48 @@ data_listing() {
   done < <(cd "${xkb_installed}" && find -L . -type f -printf '%P\n')
 }
 
+# Every ELF file this task adds to the image, one path per line: the files of
+# the new library bundles and of gui-check's command bundle that begin with the
+# ELF magic.
+new_elf_files() {
+  local entry folder file
+  local -a folders=("${tree}/commands/org.solibre.gui-check")
+  for entry in "${library_bundles[@]}"; do
+    folders+=("${tree}/libraries/${entry%%:*}")
+  done
+  for folder in "${folders[@]}"; do
+    [[ -d "${folder}" ]] || continue
+    while IFS= read -r file; do
+      if [[ "$(head -c 4 "${file}" | od -An -tx1 | tr -d ' ')" == 7f454c46 ]]; then
+        printf '%s\n' "${file}"
+      fi
+    done < <(find "${folder}" -type f | LC_ALL=C sort)
+  done
+}
+
+# The absolute folder of the library bundle that holds a file called $1, or
+# nothing when none does.
+library_folder_of() {
+  local entry bundle abi
+  for entry in "${library_bundles[@]}"; do
+    bundle="${entry%%:*}"
+    abi="${entry##*:}"
+    if [[ -e "${tree}/libraries/${bundle}/${abi}/$1" ]]; then
+      printf '/system/current/libraries/%s/%s\n' "${bundle}" "${abi}"
+    fi
+  done
+}
+
+# The names `nm -D` shows as defined in a file, one per line, sorted.
+exported_names() {
+  nm -D --defined-only "$1" | awk '$2 ~ /^[TDBRWVu]$/ { sub(/@.*/, "", $3); print $3 }' | LC_ALL=C sort
+}
+
+# The names libudev.map exports, one per line, sorted.
+mapped_names() {
+  sed -n 's/^[[:space:]]*\(udev_[a-z_]*\);$/\1/p' src/org.solibre.udev/libudev.map | LC_ALL=C sort
+}
+
 # The listing the image must have, one "path type mode" per line.
 expected_listing() {
   printf '%s\n' \
@@ -254,6 +296,83 @@ expected_listing() {
   cmp "${folder}/COPYING" vendor/libraries/org.freedesktop.xkeyboard-config/src/COPYING
   run find "${folder}" -type l
   [[ -z "${output}" ]]
+}
+
+# Covers: gui-toolchain R1, R40
+@test "every new ELF file is x86-64 with no RPATH, and its RUNPATH names exactly the folders its NEEDED entries need (R40)" {
+  extract
+  local file needed runpath wanted dir found=0
+
+  while IFS= read -r file; do
+    found=$((found + 1))
+    run readelf -h "${file}"
+    [[ "${output}" == *"Machine:"*"Advanced Micro Devices X86-64"* ]]
+    run readelf -d "${file}"
+    [[ "${output}" != *"(RPATH)"* ]]
+    needed="$(sed -n 's/.*(NEEDED).*Shared library: \[\(.*\)\]/\1/p' <<<"${output}")"
+    runpath="$(sed -n 's/.*(RUNPATH).*Library runpath: \[\(.*\)\]/\1/p' <<<"${output}")"
+    wanted=""
+    while IFS= read -r name; do
+      [[ -n "${name}" && "${name}" != libc.so ]] || continue
+      dir="$(library_folder_of "${name}")"
+      if [[ -z "${dir}" ]]; then
+        printf '%s needs %s, which no library bundle holds\n' "${file}" "${name}" >&2
+        return 1
+      fi
+      wanted+="${dir}"$'\n'
+    done <<<"${needed}"
+    [[ "$(tr ':' '\n' <<<"${runpath}" | grep . | LC_ALL=C sort -u)" == "$(grep . <<<"${wanted}" | LC_ALL=C sort -u)" ]]
+    [[ "${needed}" == *libc.so* ]]
+  done < <(new_elf_files)
+  [[ "${found}" -ge 8 ]]
+}
+
+# Covers: gui-toolchain R1, R40
+@test "a program this task adds names the loader as its interpreter, and a library has none (R1, R40)" {
+  extract
+  local file loader="/system/current/libraries/org.libc.musl/1/ld-musl-x86_64.so.1"
+
+  while IFS= read -r file; do
+    run readelf -lW "${file}"
+    if [[ "${file}" == */commands/* ]]; then
+      [[ "${output}" == *"Requesting program interpreter: ${loader}]"* ]]
+    else
+      [[ "${output}" != *"Requesting program interpreter"* ]]
+    fi
+  done < <(new_elf_files)
+}
+
+# Covers: gui-toolchain R3, R42
+@test "libudev.so.1 and gui-check import and define none of the exception symbols (R3)" {
+  extract
+  local file
+
+  for file in "${tree}/libraries/org.solibre.udev/1/libudev.so.1" \
+    "${tree}/commands/org.solibre.gui-check/gui-check"; do
+    [[ -e "${file}" ]] || continue
+    run nm -D "${file}"
+    [[ "${status}" -eq 0 ]]
+    [[ "${output}" != *__cxa_throw* && "${output}" != *__cxa_allocate_exception* &&
+      "${output}" != *__cxa_begin_catch* && "${output}" != *__gxx_personality_v0* &&
+      "${output}" != *_Unwind_Resume* ]]
+  done
+  [[ -e "${tree}/libraries/org.solibre.udev/1/libudev.so.1" ]]
+}
+
+# Covers: gui-toolchain R17
+@test "libudev.so.1 exports exactly the names of libudev.map, and every udev_ function libinput imports (R17)" {
+  extract
+  local udev="${tree}/libraries/org.solibre.udev/1/libudev.so.1"
+  local libinput="${tree}/libraries/org.freedesktop.libinput/10/libinput.so.10"
+  local imports name
+
+  [[ "$(exported_names "${udev}")" == "$(mapped_names)" ]]
+  [[ -n "$(mapped_names)" ]]
+  imports="$(nm -D -u "${libinput}" | awk '$2 ~ /^udev_/ { sub(/@.*/, "", $2); print $2 }' | LC_ALL=C sort)"
+  [[ -n "${imports}" ]]
+  while IFS= read -r name; do
+    grep -qx "${name}" <<<"$(exported_names "${udev}")"
+  done <<<"${imports}"
 }
 
 @test "every entry is owned by uid and gid 0" {
