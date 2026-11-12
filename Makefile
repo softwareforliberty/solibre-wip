@@ -1476,7 +1476,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$$(NO_COMMAND)
 
     $$(call stamped,font-$$($(1)_FONT_BUNDLE)): src/$$($(1)_FONT_BUNDLE)/build.mk \
-        $$(call font_pins,$(1)) $$(call missing,$$(DIGESTS)/font-$$($(1)_FONT_BUNDLE))
+        $$(call font_pins,$(1)) $$(call missing,$$(DIGESTS)/font-$$($(1)_FONT_BUNDLE)) \
+        | $$(BUNDLES)/$$($(1)_FONT_BUNDLE)/manifest.kdl
 	rm -rf $$(FONTS_WORK)/$$($(1)_FONT_BUNDLE)
 	mkdir -p $$(FONTS_WORK)/$$($(1)_FONT_BUNDLE) $$(call font_folder,$(1)) \
 		$$(DIGESTS) $$(dir $$@)
