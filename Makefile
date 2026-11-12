@@ -281,8 +281,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     list_mode = $(word 2,$(subst :, ,$(1)))
     bundle_inputs = $(foreach f,$(2),$(BUNDLES)/$(1)/$(call list_file,$(f)))
     stage_bundle = install -d -m 0755 $(1) && $(foreach f,$(3),install -D -m \
-        $(call list_mode,$(f)) $(BUNDLES)/$(2)/$(call list_file,$(f)) \
-        $(1)/$(call list_file,$(f)) &&) true
+        $(call list_mode,$(f)) "$(BUNDLES)/$(2)/$(call list_file,$(f))" \
+        "$(1)/$(call list_file,$(f))" &&) true
 
     .PHONY: _vendor
     _vendor:
@@ -1489,7 +1489,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(call bundle_inputs,$(BASH_BUNDLE),$(BASH_FILES)) \
         $(call bundle_inputs,$(TOYBOX_BUNDLE),$(TOYBOX_FILES)) $(TOYBOX_APPLETS) \
         $(call bundle_inputs,$(SANDBOX_BUNDLE),$(SANDBOX_FILES)) \
-        $(foreach b,$(GUI_LIBRARY_BUNDLES),$(call bundle_inputs,$(b),$($(b)_FILES)))
+        $(foreach b,$(GUI_LIBRARY_BUNDLES),$(call bundle_inputs,$(b),$($(b)_FILES))) \
+        $(FONT_DIGESTS) $(FONT_MANIFESTS) $(DIGESTS)/xkb-data
 
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
         -U 00000000-0000-0000-0000-000000000000
@@ -1505,8 +1506,23 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(foreach id,$(LIBRARIES),$($(id)_BUNDLE))
     stage_library = $(call stage_bundle,$(EDITION_STAGE)/$(call edition_relative,\
         $(call library_bundle,$(1),$($(1)_ABI_MAJOR))),$(1),$($(1)_FILES))
+    # The fonts: each bundle's list is its font files, as the fragment lists them
+    # (so a name with brackets is quoted), and its manifest. The keymap data is
+    # synced into the xkbcommon bundle's xkb folder with the modes of the image.
+    FONT_DIR   := $(call edition_relative,$(SOLIBRE_PATH_SYSTEM_CURRENT_FONTS))
+    FONT_FMT   := $(SOLIBRE_PATH_SYSTEM_CURRENT_FONTS_BUNDLE_FMT)
+    font_bundle = $(call edition_relative,$(subst {bundle},$(1),$(FONT_FMT)))
+    font_list  = $(foreach w,$($(1)_FONT_FILES),$(call font_name,$(w)):0644) manifest.kdl:0644
+    font_stage = $(EDITION_STAGE)/$(call font_bundle,$($(1)_FONT_BUNDLE))
+    stage_font = $(call stage_bundle,$(call font_stage,$(1)),$($(1)_FONT_BUNDLE),$(call font_list,$(1)))
+    XKB_DIR    := $(call edition_relative,$(call library_bundle,$(XKBCOMMON_BUNDLE),$(XKBCOMMON_ABI_MAJOR)))
+    XKB_STAGE  := $(EDITION_STAGE)/$(XKB_DIR)/xkb
+
     define STAGE_GUI :=
 $(foreach b,$(GUI_LIBRARY_BUNDLES),$(call stage_library,$(b))$(NL))
+install -d -m 0755 $(EDITION_STAGE)/$(FONT_DIR)
+$(foreach f,$(FONT_BUNDLES),$(call stage_font,$(f))$(NL))
+rsync -r --chmod=D0755,F0644 $(XKBDATA_TREE)/ $(XKB_STAGE)/
     endef
 
     define STAGE_EDITION :=

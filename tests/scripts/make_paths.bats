@@ -147,7 +147,14 @@ expand() {
 @test "a bundle's file list gives the commands that stage it with their modes, a subfolder's file included" {
   run expand '$(call stage_bundle,/stage/org.a,org.a,f:0755 g.txt:0644 sub/h.quirks:0644)'
 
-  [[ "${output}" == "install -d -m 0755 /stage/org.a && install -D -m 0755 build/obj/bundles/org.a/f /stage/org.a/f && install -D -m 0644 build/obj/bundles/org.a/g.txt /stage/org.a/g.txt && install -D -m 0644 build/obj/bundles/org.a/sub/h.quirks /stage/org.a/sub/h.quirks && true" ]]
+  [[ "${output}" == "install -d -m 0755 /stage/org.a && install -D -m 0755 \"build/obj/bundles/org.a/f\" \"/stage/org.a/f\" && install -D -m 0644 \"build/obj/bundles/org.a/g.txt\" \"/stage/org.a/g.txt\" && install -D -m 0644 \"build/obj/bundles/org.a/sub/h.quirks\" \"/stage/org.a/sub/h.quirks\" && true" ]]
+}
+
+# Covers: gui-toolchain R33
+@test "a staged file's name with brackets and a comma is quoted for the shell" {
+  run expand '$(call stage_bundle,/stage/f,f,Noto[wdth$(comma)wght].ttf:0644)'
+
+  [[ "${output}" == 'install -d -m 0755 /stage/f && install -D -m 0644 "build/obj/bundles/f/Noto[wdth,wght].ttf" "/stage/f/Noto[wdth,wght].ttf" && true' ]]
 }
 
 # Covers: console-shell R22

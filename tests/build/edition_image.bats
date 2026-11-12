@@ -1,5 +1,5 @@
 # Covers: process-identities R17, R21, R23; filesystem-hierarchy R14, console-shell R12, R17, R18, R19, R20, R39,
-# gui-toolchain R15, R34, R35, R36, R37, R39
+# gui-toolchain R14, R15, R33, R34, R35, R36, R37, R39
 #
 # Needs `make build` first. Run in the build container with the repository
 # at /os, the volume of intermediate files at /os/build/obj and the vendor
@@ -81,6 +81,63 @@ extract() {
   tree="${work}/tree"
 }
 
+# The font bundles: each is fonts/<bundle>/ with exactly these files and its
+# manifest (Font bundles).
+font_bundles=(me.rsms.inter io.github.notofonts.noto-sans
+  com.google.noto-color-emoji com.jetbrains.mono)
+
+# The files of a font bundle, one per line, as the spec's table lists them.
+font_files() {
+  case "$1" in
+    me.rsms.inter)
+      printf '%s\n' InterVariable.ttf InterVariable-Italic.ttf LICENSE.txt
+      ;;
+    io.github.notofonts.noto-sans)
+      printf '%s\n' 'NotoSans[wdth,wght].ttf' 'NotoSans-Italic[wdth,wght].ttf' \
+        NotoSans-OFL.txt 'NotoSansArabic[wdth,wght].ttf' NotoSansArabic-OFL.txt \
+        'NotoSansHebrew[wdth,wght].ttf' NotoSansHebrew-OFL.txt \
+        'NotoSansDevanagari[wdth,wght].ttf' NotoSansDevanagari-OFL.txt \
+        'NotoSansThai[wdth,wght].ttf' NotoSansThai-OFL.txt
+      ;;
+    com.google.noto-color-emoji)
+      printf '%s\n' Noto-COLRv1.ttf OFL.txt
+      ;;
+    com.jetbrains.mono)
+      printf '%s\n' 'JetBrainsMono[wght].ttf' 'JetBrainsMono-Italic[wght].ttf' OFL.txt
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+# The words of a font bundle's list, <vendor package>:<path in its src/>:<name
+# in the bundle>, as its fragment gives them.
+font_words() {
+  grep -v '^#' "src/$1/build.mk" | grep -Eo '[a-z][a-z.-]*:[^: ]+:[^: ]+'
+}
+
+# Where xkeyboard-config installed its data, which the xkb folder must equal.
+xkb_installed=build/obj/xkeyboard-config/prefix/share/xkeyboard-config-2
+xkb_folder=libraries/org.xkbcommon/0/xkb
+
+# The listing of the fonts and the keymap data, one "path type mode" per line.
+data_listing() {
+  local bundle name path
+  printf '%s\n' 'fonts d 755'
+  for bundle in "${font_bundles[@]}"; do
+    printf 'fonts/%s d 755\nfonts/%s/manifest.kdl f 644\n' "${bundle}" "${bundle}"
+    while read -r name; do
+      printf 'fonts/%s/%s f 644\n' "${bundle}" "${name}"
+    done < <(font_files "${bundle}")
+  done
+  printf '%s\n' "${xkb_folder} d 755" "${xkb_folder}/COPYING f 644"
+  while read -r path; do
+    printf '%s/%s d 755\n' "${xkb_folder}" "${path}"
+  done < <(cd "${xkb_installed}" && find -L . -mindepth 1 -type d -printf '%P\n')
+  while read -r path; do
+    printf '%s/%s f 644\n' "${xkb_folder}" "${path}"
+  done < <(cd "${xkb_installed}" && find -L . -type f -printf '%P\n')
+}
+
 # The listing the image must have, one "path type mode" per line.
 expected_listing() {
   printf '%s\n' \
@@ -112,6 +169,7 @@ expected_listing() {
     printf 'commands/net.landley.toybox/%s l 777\n' "${applet}"
   done <build/obj/toybox-applets
   library_listing
+  data_listing
 }
 
 @test "the image holds exactly the listed entries, with their types and modes" {
@@ -162,6 +220,40 @@ expected_listing() {
   [[ "${count}" -gt 0 ]]
   run find "${tree}/libraries/org.freedesktop.libinput/10/libinput" -type f
   [[ "$(wc -l <<<"${output}")" -eq "${count}" ]]
+}
+
+# Covers: gui-toolchain R33
+@test "each font bundle holds exactly its listed files, byte for byte, and its manifest (R33)" {
+  extract
+  local bundle name word package path
+
+  for bundle in "${font_bundles[@]}"; do
+    run find "${tree}/fonts/${bundle}" -type f -printf '%f\n'
+    [[ "$(LC_ALL=C sort <<<"${output}")" == "$({
+      font_files "${bundle}"
+      echo manifest.kdl
+    } | LC_ALL=C sort)" ]]
+    cmp "${tree}/fonts/${bundle}/manifest.kdl" "src/${bundle}/manifest.kdl"
+    while read -r word; do
+      package="${word%%:*}"
+      path="${word#*:}"
+      name="${path##*:}"
+      path="${path%:*}"
+      cmp "${tree}/fonts/${bundle}/${name}" "vendor/fonts/${package}/src/${path}"
+    done < <(font_words "${bundle}")
+  done
+}
+
+# Covers: gui-toolchain R37
+@test "the xkb folder equals xkeyboard-config's install with its links followed, plus COPYING, and holds no symlink (R37)" {
+  extract
+  local folder="${tree}/${xkb_folder}"
+
+  run diff -r "${xkb_installed}" "${folder}" -x COPYING
+  [[ "${status}" -eq 0 ]]
+  cmp "${folder}/COPYING" vendor/libraries/org.freedesktop.xkeyboard-config/src/COPYING
+  run find "${folder}" -type l
+  [[ -z "${output}" ]]
 }
 
 @test "every entry is owned by uid and gid 0" {

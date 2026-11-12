@@ -690,6 +690,67 @@ backdate_identities_stamp() {
   [[ "$(sha256sum build/obj/digests/font-com.jetbrains.mono)" == "${mono}" ]]
 }
 
+# Covers: gui-toolchain R33, R36
+@test "the edition holds each font bundle's listed files and its manifest, a name with brackets included" {
+  stage=build/obj/edition/fonts
+  [[ "$(stat -c %a "${stage}")" == 755 ]]
+  [[ "$(stat -c %a "${stage}/me.rsms.inter")" == 755 ]]
+  [[ "$(stat -c %a "${stage}/me.rsms.inter/InterVariable.ttf")" == 644 ]]
+  cmp build/obj/bundles/me.rsms.inter/InterVariable.ttf "${stage}/me.rsms.inter/InterVariable.ttf"
+  cmp src/me.rsms.inter/manifest.kdl "${stage}/me.rsms.inter/manifest.kdl"
+  run find "${stage}/io.github.notofonts.noto-sans" -name '*[[]*' -type f
+  [[ "$(wc -l <<<"${output}")" -ge 2 ]]
+  run find "${stage}" -type f
+  [[ "$(wc -l <<<"${output}")" -eq "$(find build/obj/bundles/me.rsms.inter build/obj/bundles/com.jetbrains.mono build/obj/bundles/com.google.noto-color-emoji build/obj/bundles/io.github.notofonts.noto-sans -type f | wc -l)" ]]
+}
+
+# Covers: gui-toolchain R14, R33
+@test "a font that changes in content rebuilds the image alone, and one touched without a change nothing" {
+  disk="$(sha256sum build/solibre.img)"
+  touch vendor/fonts/me.rsms.inter/src/InterVariable.ttf vendor/fonts/me.rsms.inter/src/.get-version
+  run build
+  [[ "${output}" != *mkfs.erofs* ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+
+  printf 'new design\n' >vendor/fonts/me.rsms.inter/src/InterVariable.ttf
+  touch vendor/fonts/me.rsms.inter/src/.get-version
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *mkfs.erofs* ]]
+  [[ "${output}" != *"rm -rf build/obj/freetype"* && "${output}" != *"rm -rf build/obj/libinput"* ]]
+  [[ "$(cat build/obj/edition/fonts/me.rsms.inter/InterVariable.ttf)" == "new design" ]]
+  [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
+}
+
+# Covers: gui-toolchain R37
+@test "the edition's xkb folder holds the keymap data with its links followed, COPYING and the image's modes" {
+  xkb=build/obj/edition/libraries/org.xkbcommon/0/xkb
+  [[ "$(stat -c %a "${xkb}")" == 755 ]]
+  [[ "$(stat -c %a "${xkb}/rules")" == 755 ]]
+  [[ "$(stat -c %a "${xkb}/rules/base")" == 644 ]]
+  [[ ! -L "${xkb}/rules/evdev" ]]
+  [[ "$(cat "${xkb}/rules/evdev")" == base ]]
+  [[ "$(cat "${xkb}/COPYING")" == COPYING ]]
+  run find "${xkb}" -type l
+  [[ -z "${output}" ]]
+}
+
+# Covers: gui-toolchain R14, R37
+@test "keymap data that changes rebuilds the image and no library" {
+  disk="$(sha256sum build/solibre.img)"
+  printf 'more' >>vendor/libraries/org.freedesktop.xkeyboard-config/src/symbols/us
+  touch vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *mkfs.erofs* ]]
+  [[ "${output}" != *"rm -rf build/obj/xkbcommon"* ]]
+  [[ "$(cat build/obj/edition/libraries/org.xkbcommon/0/xkb/symbols/us)" == usmore ]]
+  [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
+}
+
 # Covers: gui-toolchain R14, R33
 @test "a name dropped from a font list is removed from the bundle folder" {
   digest="$(sha256sum build/obj/digests/font-me.rsms.inter)"
