@@ -4,15 +4,12 @@
 // test's scratch folder, and the descriptor holder beside it.
 #include <fcntl.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
-#include <grp.h>
 #include <algorithm>
 #include <cerrno>
 #include <cstddef>
 #include <filesystem>
-#include <fstream>
 #include <span>
 #include <string>
 #include <string_view>
@@ -21,6 +18,7 @@
 #include <vector>
 
 #include "../../support/check.h"
+#include "../fake_tree.h"
 #include "core/syspath.h"
 #include "sys/sysfs.h"
 #include "sys/unique_fd.h"
@@ -29,63 +27,18 @@ namespace {
 
 namespace fs = std::filesystem;
 
+using solibre::udev::AsNobody;
 using solibre::udev::DirEntry;
 using solibre::udev::ResolveSyspath;
 using solibre::udev::Sysfs;
+using solibre::udev::Tree;
 using solibre::udev::UniqueFd;
-
-// An identity with no rights to the scratch tree's files, for R25.
-constexpr unsigned kNobody = 65534;
 
 // The longest attribute read: 64 KiB.
 constexpr std::size_t kMaxAttribute = std::size_t{1} << 16U;
 
 // Bytes past the limit that a file holds.
 constexpr std::size_t kPastTheLimit = 5000;
-
-// A fake tree under the scratch folder, removed when it goes out of scope.
-class Tree {
- public:
-  explicit Tree(const std::string &scratch)
-      : root_(fs::path(scratch) / ("sysfs-" + std::to_string(::getpid()))) {
-    std::error_code error;
-    fs::remove_all(root_, error);
-    fs::create_directories(root_, error);
-    // Another identity must reach the tree, to be refused its files (R25).
-    fs::permissions(fs::path(scratch), fs::perms::others_exec,
-                    fs::perm_options::add, error);
-    fs::permissions(root_, fs::perms::others_exec | fs::perms::others_read,
-                    fs::perm_options::add, error);
-  }
-  ~Tree() {
-    std::error_code error;
-    fs::remove_all(root_, error);
-  }
-  Tree(const Tree &) = delete;
-  Tree &operator=(const Tree &) = delete;
-  Tree(Tree &&) = delete;
-  Tree &operator=(Tree &&) = delete;
-
-  [[nodiscard]] std::string Root() const { return root_.string(); }
-
-  void File(const std::string &relative, const std::string &content) const {
-    std::error_code error;
-    fs::create_directories((root_ / relative).parent_path(), error);
-    std::ofstream(root_ / relative) << content;
-  }
-  void Dir(const std::string &relative) const {
-    std::error_code error;
-    fs::create_directories(root_ / relative, error);
-  }
-  void Link(const std::string &relative, const std::string &target) const {
-    std::error_code error;
-    fs::create_directories((root_ / relative).parent_path(), error);
-    fs::create_symlink(target, root_ / relative, error);
-  }
-
- private:
-  fs::path root_;
-};
 
 // The names of the entries, sorted, with a trailing / on each folder.
 std::vector<std::string> Names(const std::vector<DirEntry> &entries) {
@@ -330,31 +283,11 @@ void TestSyspathResolvesOverARealTree(const Tree &tree) {
   }
 }
 
-// Runs `body` as the unprivileged identity in a child, and tells whether it
-// returned true. A process that is not root runs as itself.
-template <typename Body>
-bool AsNobody(Body body) {
-  const pid_t child = ::fork();
-  if (child == 0) {
-    bool dropped = true;
-    if (::geteuid() == 0) {
-      dropped = ::setgroups(0, nullptr) == 0 && ::setgid(kNobody) == 0 &&
-                ::setuid(kNobody) == 0;
-    }
-    ::_exit(dropped && body() ? 0 : 1);
-  }
-  int status = 0;
-  return child > 0 && ::waitpid(child, &status, 0) == child &&
-         WIFEXITED(status) && WEXITSTATUS(status) == 0;
-}
-
 void TestAnUnreadableFileIsRefusedWithEacces(const Tree &tree) {
   tree.File("product_serial", "secret");
   tree.File("public", "open");
-  const fs::path secret = fs::path(tree.Root()) / "product_serial";
   std::error_code error;
-  fs::permissions(secret, fs::perms::owner_read | fs::perms::owner_write,
-                  fs::perm_options::replace, error);
+  tree.MakePrivate("product_serial");
   fs::permissions(fs::path(tree.Root()) / "public", fs::perms::all,
                   fs::perm_options::replace, error);
   const std::string root = tree.Root();

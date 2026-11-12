@@ -299,10 +299,11 @@ Alternatives considered, each an unattended decision:
       `Context::Open(std::string_view sysfs, std::string devices)`, owns
       the `Sysfs` and the devices root. It is the one holder of both
       roots.
-    - `device.cc`: `class Device`, a value: syspath, sysname, subsystem,
+    - `device.cc`: `struct Device`, a value: syspath, sysname, subsystem,
       devtype, devnum, devnode, action and properties.
       `LoadDevice(const Context &, std::string_view path)` gives `ENODEV`
-      for a folder with no `uevent` file. With it come
+      for a folder with no `uevent` file, and for any resolved path that is
+      not beneath `devices/`. With it come
       `LoadDeviceByDevnum`, `LoadParent` (the nearest parent device, with
       no filter) and `ReadSysattr`.
     - `scan.cc`: `ScanDevices(const Context &, const DeviceFilter &)`,
@@ -895,3 +896,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Our libudev | `ResolveSyspath` leaves a missing entry to the device layer; `core/syspath` holds `SplitPath`, `JoinPath` and `LastComponent`, and `core/properties` `SplitDevnum`. | architecture-reviewer 3 (spike-1) |
 | 2026-11-11 | Our libudev | `Sysfs` also has `Exists`, for the device layer's check that a folder is there. | rebuild 3.6 |
 | 2026-11-11 | Gates and tests | The gate's `dev_obj` container and the audit's read-only containers keep `CAP_NET_ADMIN`. | rebuild 3.7: the kernel refuses a send to another socket's port without it, measured in a default container (EPERM) |
+| 2026-11-12 | Our libudev | `Device` is a struct of public fields, not a class; `LoadDevice` gives `ENODEV` for any resolved path outside `devices/` (a module, a bus driver, the root), not only for a folder with no `uevent` file. | rebuild 4.1; spike-1 spec-reviewer 10 |
