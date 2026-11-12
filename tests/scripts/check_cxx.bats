@@ -30,8 +30,9 @@ setup() {
 
 # The Makefile's goals that need the volume, which is not here.
 make() {
+  printf '%s\n' "$*" >>"${BATS_TEST_TMPDIR}/goals"
   case "$*" in
-    "-s _libcxx-native") ;;
+    "-s _libcxx-native _paths") ;;
     "-s _print-cxx-flags")
       command make -s -C "${BATS_TEST_TMPDIR}" _print-cxx-flags
       ;;
@@ -143,6 +144,12 @@ CODE
   grep -qx -e '--config=build/obj/settings/native-cxx.cfg' "${BATS_TEST_TMPDIR}/args"
   grep -qx -e '-fno-exceptions' "${BATS_TEST_TMPDIR}/args"
   grep -qx -e '-Wdocumentation' "${BATS_TEST_TMPDIR}/args"
+  grep -qx -e '-Ibuild/obj/include' "${BATS_TEST_TMPDIR}/args"
+  grep -qx -e '-s _libcxx-native _paths' "${BATS_TEST_TMPDIR}/goals"
+}
+
+@test "the analysis reads the generated paths header" {
+  [[ " ${CXX_INCLUDES[*]} " == *" -Ibuild/obj/include "* ]]
 }
 
 # A repository with the four C++ folders and a C header beside each kind.

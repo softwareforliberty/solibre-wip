@@ -321,10 +321,20 @@ Alternatives considered, each an unattended decision:
       (R27). It declares the internal `MakeContext(std::string_view sysfs,
       std::string_view devices)`, which lets the tests give fake roots;
       `udev_new` gives it `SOLIBRE_PATH_VIRTUAL_KERNEL` and
-      `SOLIBRE_PATH_VIRTUAL_DEVICES`.
-    - `context.cc` (with `MakeContext`), `device.cc`, `enumerate.cc`,
-      `list.cc` and `monitor.cc` turn each `std::expected` into `NULL` or
-      a negative value with `errno`.
+      `SOLIBRE_PATH_VIRTUAL_DEVICES`. It also holds `NewHandle` and
+      `DeleteHandle`, the one place a handle is made with `new` and freed
+      with `delete`. A handle's helper is declared there and defined in the
+      file of its functions: `MakeContext` in `context.cc`, `MakeDevice` in
+      `device.cc`, `LinkEntries` and `FirstEntry` in `list.cc`.
+    - `context.cc`, `device.cc`, `enumerate.cc`, `list.cc` and `monitor.cc`
+      turn each `std::expected` into `NULL` or a negative value with
+      `errno`. As libudev does, `udev_unref` gives back the context while
+      it is still referenced and `NULL` once freed, and `udev_device_unref`
+      gives `NULL` always; a device's last unref frees it and drops its
+      context and its parent. `udev_device_get_parent` gives the parent
+      without a reference, and the parent is freed with the child unless
+      the caller took a reference on it. `libudev.h` is made here with the
+      functions of each file and finished in 4.6 with `libudev.map`.
   - Every `.cc` file has a test of the same name in the same layer's test
     kind ([Testing](#testing)); `.h` files without a `.cc` hold
     declarations and inline accessors only.
@@ -898,3 +908,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Gates and tests | The gate's `dev_obj` container and the audit's read-only containers keep `CAP_NET_ADMIN`. | rebuild 3.7: the kernel refuses a send to another socket's port without it, measured in a default container (EPERM) |
 | 2026-11-12 | Our libudev | `Device` is a struct of public fields, not a class; `LoadDevice` gives `ENODEV` for any resolved path outside `devices/` (a module, a bus driver, the root), not only for a folder with no `uevent` file. | rebuild 4.1; spike-1 spec-reviewer 10 |
 | 2026-11-12 | Our libudev | `device/device` also has `DeviceFromEvent`, which the monitor uses: it builds a device from a kernel event, with R21's properties unless the event is a `remove`. | rebuild 4.3 |
+| 2026-11-12 | Our libudev | `api/handles.h` holds `NewHandle` and `DeleteHandle`; each handle helper is defined in the file of its functions; `udev_device_unref` gives `NULL` always and `udev_unref` the context while referenced, as the Ubuntu libudev does (measured with a small C program against libudev.so.1). The C++ test programs take `-I$(OBJ)/include` and wait for `paths.h`; the gate's lint and analysis include it; the include cleaner ignores `<sys/types.h>` for `dev_t`. | rebuild 4.4; spike-1 architecture-reviewer 4 |

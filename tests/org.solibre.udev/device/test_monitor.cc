@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "../../support/check.h"
+#include "../fake_mouse.h"
 #include "../fake_tree.h"
 #include "core/ports.h"
 #include "core/uevent.h"
@@ -28,6 +29,7 @@
 
 namespace {
 
+using solibre::udev::AddMouse;
 using solibre::udev::Context;
 using solibre::udev::Datagram;
 using solibre::udev::Device;
@@ -95,16 +97,6 @@ Scripted MouseEvent(std::string_view action) {
   return Kernel({action_pair, "DEVPATH=/devices/virtual/input/input1/event1",
                  "SUBSYSTEM=input", "MAJOR=13", "MINOR=65",
                  "DEVNAME=input/event1"});
-}
-
-void AddMouse(const Tree &tree) {
-  const std::string input = "devices/virtual/input/input1";
-  tree.File(input + "/capabilities/ev", "7\n");
-  tree.File(input + "/capabilities/key",
-            "1f0000 0000000000000000 0000000000000000 0000000000000000 "
-            "0000000000000000\n");
-  tree.File(input + "/capabilities/rel", "143\n");
-  tree.File(input + "/id/bustype", "0011\n");
 }
 
 // The value of a property, or "-" when the device has none.

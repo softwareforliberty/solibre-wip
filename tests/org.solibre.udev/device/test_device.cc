@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "../../support/check.h"
+#include "../fake_mouse.h"
 #include "../fake_tree.h"
 #include "core/uevent.h"
 #include "device/context.h"
@@ -25,11 +26,14 @@
 
 namespace {
 
+using solibre::udev::AddMouse;
 using solibre::udev::AsNobody;
 using solibre::udev::Context;
 using solibre::udev::Device;
 using solibre::udev::DeviceFromEvent;
 using solibre::udev::FindProperty;
+using solibre::udev::kMouse;
+using solibre::udev::kMouseNode;
 using solibre::udev::LoadDevice;
 using solibre::udev::LoadDeviceByDevnum;
 using solibre::udev::LoadParent;
@@ -38,30 +42,6 @@ using solibre::udev::Tree;
 using solibre::udev::Uevent;
 
 constexpr std::string_view kDevicesRoot = "/dev";
-constexpr std::string_view kMouse = "devices/virtual/input/input1";
-constexpr std::string_view kMouseNode = "devices/virtual/input/input1/event1";
-
-// The devices of a PS/2 mouse: an input device with its capabilities and its
-// event device, which has none of its own, and the links to the event device.
-void AddMouse(const Tree &tree, std::string_view bustype = "0011") {
-  const std::string input(kMouse);
-  tree.File(input + "/uevent", "PRODUCT=11/2/6/0\nNAME=\"Mouse\"\n");
-  tree.Link(input + "/subsystem", "../../../../class/input");
-  tree.File(input + "/id/bustype", std::string(bustype) + "\n");
-  tree.File(input + "/capabilities/ev", "7\n");
-  tree.File(input + "/capabilities/key",
-            "1f0000 0000000000000000 0000000000000000 0000000000000000 "
-            "0000000000000000\n");
-  tree.File(input + "/capabilities/rel", "143\n");
-  tree.File(input + "/capabilities/abs", "0\n");
-  tree.File(input + "/capabilities/sw", "0\n");
-  tree.File(input + "/properties", "0\n");
-  const std::string node(kMouseNode);
-  tree.File(node + "/uevent", "MAJOR=13\nMINOR=65\nDEVNAME=input/event1\n");
-  tree.Link(node + "/subsystem", "../../../../../class/input");
-  tree.Link("dev/char/13:65", "../../" + node);
-  tree.Link("class/input/event1", "../../" + node);
-}
 
 Context OpenContext(const Tree &tree) {
   auto context = Context::Open(tree.Root(), std::string(kDevicesRoot));

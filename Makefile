@@ -359,12 +359,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(call cxx_src_dir,$(1))/$(call test_name,$(1)).cc),$(wildcard \
         $(call test_subject_dir,$(1))/$(call test_subject_name,$(1)).c))
     # The init's tests take its flags, the helper's its feature macro alone.
-    # A C++ test takes its bundle's folder, which its includes start from.
-    test_cppflags = $(if $(call is_cxx,$(1)),-Isrc/$(call cxx_bundle,$(1)), \
+    # A C++ test takes its bundle's folder, which its includes start from, and
+    # the generated headers' (<solibre/paths.h>).
+    test_cppflags = $(if $(call is_cxx,$(1)),-Isrc/$(call cxx_bundle,$(1)) \
+        -I$(OBJ)/include, \
         $(if $(call is_sandbox,$(1)),$(SANDBOX_CPPFLAGS), \
         $(if $(filter core,$(call test_kind,$(1))),,$(INIT_CPPFLAGS))))
     test_deps = $(if $(call is_cxx,$(1)),$(call cxx_headers,$(1)) \
-        $(NATIVE_CXX_DEPS),$(if $(call is_sandbox,$(1)), \
+        $(NATIVE_CXX_DEPS) $(PATHS_H),$(if $(call is_sandbox,$(1)), \
         $(SANDBOX_HEADERS) $(SUPPORT_HEADERS), \
         $(if $(filter core,$(call test_kind,$(1))),$(INIT_HEADERS), \
         $(HEADER_DEPS))))

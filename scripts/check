@@ -32,9 +32,10 @@ readonly CXX_FOLDERS=(src/org.solibre.udev src/org.solibre.gui-check
   tests/org.solibre.udev tests/org.solibre.gui-check)
 
 # The native C++ runtime's config, which the build writes, and the folders the
-# C++ includes name its headers from.
+# C++ includes name its headers from, and the generated headers' folder.
 readonly NATIVE_CXX_CFG="build/obj/settings/native-cxx.cfg"
-readonly CXX_INCLUDES=(-Isrc/org.solibre.udev -Isrc/org.solibre.gui-check)
+readonly CXX_INCLUDES=(-Isrc/org.solibre.udev -Isrc/org.solibre.gui-check
+  -Ibuild/obj/include)
 readonly VENV="/opt/solibre-python/bin"
 
 # The init core may include only these C standard headers and its own
@@ -239,7 +240,7 @@ cxx_lint() {
     [[ "${file}" != *.cc ]] || sources+=("${file}")
   done
   ((${#sources[@]} > 0)) || return 0
-  dev_obj make -s _libcxx-native >/dev/null || return 1
+  dev_obj make -s _libcxx-native _paths >/dev/null || return 1
   flags_line="$(dev_obj make -s _print-cxx-flags)" || return 1
   read -ra flags <<<"${flags_line}"
   dev_obj clang-tidy-18 --quiet "${sources[@]}" -- \

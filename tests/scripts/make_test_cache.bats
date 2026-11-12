@@ -391,6 +391,20 @@ COMPILER
 }
 
 # Covers: gui-toolchain R46
+@test "a C++ test program reads the generated paths header, and its object waits for it" {
+  # shellcheck disable=SC2016 # The recipe is make's.
+  printf '_probe:\n\t@echo $(call test_cppflags,udev-api/test_probe)\n\t@echo $(call test_deps,udev-api/test_probe)\n' \
+    >"${work}/probe.mk"
+
+  run make -s -C "${work}" -f Makefile -f probe.mk _probe
+
+  [[ "${status}" -eq 0 ]]
+  [[ " ${lines[0]} " == *" -Isrc/org.solibre.udev "* ]]
+  [[ " ${lines[0]} " == *" -Ibuild/obj/include "* ]]
+  [[ "${lines[1]}" == *"build/obj/include/solibre/paths.h"* ]]
+}
+
+# Covers: gui-toolchain R46
 @test "a C++ test program is linked against libc++" {
   # shellcheck disable=SC2016 # The recipe is make's.
   printf '_link:\n\t@echo $(TEST_CXX_LINK)\n' >"${work}/probe.mk"
