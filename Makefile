@@ -240,9 +240,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # runtime's headers and library; only a link takes -stdlib=libc++, which
     # a compile would report as unused.
     TEST_CXX ?= clang++-18
+    # Two builds of them: under the sanitizers, which run every test, and with
+    # --coverage alone, whose counters gcovr reads. UBSan's checks are branches
+    # no test takes, so they would fail the branch floor.
+    CXX_SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=undefined
+    CXX_BUILD_FLAGS ?= $(CXX_SANITIZE)
     TEST_CXXFLAGS ?= --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg \
-        $(CXX_LANGUAGE) $(CXX_WARNINGS) -g --coverage \
-        -fsanitize=address,undefined -fno-sanitize-recover=undefined
+        $(CXX_LANGUAGE) $(CXX_WARNINGS) -g $(CXX_BUILD_FLAGS)
     TEST_CXX_LINK ?= -stdlib=libc++
     # What a C++ object waits for besides its sources: the native runtime and
     # its config.
@@ -488,19 +492,29 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # it, write counters GCC's gcov can't read. The C programs' counters are
     # GCC's and the C++ programs' Clang's, so each kind's folders are read in a
     # run of their own, the C++ ones through llvm-cov's gcov. UBSan's checks
-    # are branches the tests never take (a third of those counted in a C++
-    # file when measured), so the C++ run's floor is on lines, not branches.
+    # are branches the tests never take, so the C++ programs that gcovr reads
+    # are another build of them, in TEST_OBJ-cov, with --coverage and no
+    # sanitizer (a make of its own, so its objects are incremental too). The
+    # sanitizer build runs in this run as well, with no coverage.
     kinds_of = $(sort $(foreach p,$(1),$(call test_kind,$(p))))
     GCOVR_C_DIRS = $(addprefix $(TEST_OBJ)/,$(filter-out \
         $(CXX_TEST_KINDS),$(call kinds_of,$(ALL_TEST_PROGRAMS))))
     GCOVR_CXX_DIRS = $(addprefix $(TEST_OBJ)/,$(filter \
         $(CXX_TEST_KINDS),$(call kinds_of,$(ALL_TEST_PROGRAMS))))
+    CXX_PROGRAMS_RUN = $(foreach p,$(ALL_TEST_PROGRAMS),$(if $(call is_cxx,$(p)),$(p)))
     .PHONY: _c-tests
     _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests
 	for t in $^; do $$t $(TESTDIR) || exit 1; done
 	$(if $(GCOVR_C_DIRS),gcovr --root . $(GCOVR_C_DIRS))
-	$(if $(GCOVR_CXX_DIRS),gcovr --root . --gcov-executable 'llvm-cov-18 gcov' \
-		--fail-under-branch 0 --fail-under-line 80 $(GCOVR_CXX_DIRS))
+	$(if $(CXX_PROGRAMS_RUN),$(MAKE) _cxx-coverage TEST_OBJ=$(TEST_OBJ)-cov \
+		CXX_BUILD_FLAGS=--coverage)
+
+    # The C++ programs built with --coverage, run, and read by gcovr against the
+    # same floor as the C ones. Made by _c-tests, with another TEST_OBJ.
+    .PHONY: _cxx-coverage
+    _cxx-coverage: $(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)) | _prune-tests
+	for t in $^; do $$t $(TESTDIR) || exit 1; done
+	gcovr --root . --gcov-executable 'llvm-cov-18 gcov' $(GCOVR_CXX_DIRS)
 
     .PHONY: _print-test-programs
     _print-test-programs:

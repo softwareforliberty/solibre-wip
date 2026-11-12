@@ -401,7 +401,7 @@ COMPILER
 }
 
 # Covers: gui-toolchain Q1, R2, R46
-@test "the C++ test programs take the native config, the language flags and the sanitizers" {
+@test "the sanitizer build of the C++ test programs takes the native config, the language flags and the sanitizers" {
   # shellcheck disable=SC2016 # The recipe is make's.
   printf '_flags:\n\t@echo $(TEST_CXXFLAGS)\n' >"${work}/probe.mk"
 
@@ -411,20 +411,28 @@ COMPILER
   [[ " ${output} " == *" --config="*"/build/obj/settings/native-cxx.cfg "* ]]
   [[ " ${output} " != *" -stdlib=libc++ "* ]]
   for flag in -std=c++23 -fno-exceptions -fno-rtti \
-    -Wdocumentation -Werror -g --coverage -fsanitize=address,undefined \
+    -Wdocumentation -Werror -g -fsanitize=address,undefined \
     -fno-sanitize-recover=undefined; do
     [[ " ${output} " == *" ${flag} "* ]]
   done
+  [[ " ${output} " != *" --coverage "* ]]
+}
+
+# The C++ programs run twice: under the sanitizers, and in a build of their
+# own with --coverage and no sanitizer, whose counters gcovr reads against the
+# floor in gcovr.cfg. A dry run prints both builds' commands.
+cxx_dry_run() {
+  cxx_probe
+  # A dry run still writes the files that name each program's flags.
+  mkdir -p "${tests}/core" "${tests}/udev-core" "${tests}-cov/udev-core"
+
+  run make -C "${work}" -n _c-tests TESTDIR="${work}/t" NATIVE_CXX_DEPS= \
+    ALL_TEST_PROGRAMS="core/test_path ${program}"
 }
 
 # Covers: gui-toolchain Q1, R46
 @test "the coverage of C and C++ programs is read apart, C++ through llvm-cov" {
-  cxx_probe
-  # A dry run still writes the files that name each program's flags.
-  mkdir -p "${tests}/core" "${tests}/udev-core"
-
-  run make -C "${work}" -n _c-tests TESTDIR="${work}/t" NATIVE_CXX_DEPS= \
-    ALL_TEST_PROGRAMS="core/test_path ${program}"
+  cxx_dry_run
 
   [[ "${status}" -eq 0 ]]
   gcc_run="$(grep '^gcovr' <<<"${output}" | grep -v llvm-cov)"
@@ -432,10 +440,83 @@ COMPILER
   [[ "${gcc_run}" == *"build/obj/tests/gate/core"* ]]
   [[ "${gcc_run}" != *"udev-core"* ]]
   [[ "${llvm_run}" == *"--gcov-executable 'llvm-cov-18 gcov'"* ]]
-  [[ "${llvm_run}" == *"build/obj/tests/gate/udev-core"* ]]
-  [[ "${llvm_run}" == *"--fail-under-branch 0 --fail-under-line 80 "* ]]
-  [[ "${gcc_run}" != *"--fail-under"* ]]
+  [[ "${llvm_run}" == *"build/obj/tests/gate-cov/udev-core"* ]]
+  [[ "${llvm_run}" != *"gate/udev-core"* ]]
   [[ "${llvm_run}" != *"gate/core"* ]]
+}
+
+# Covers: gui-toolchain Q1
+@test "the C++ coverage keeps the 80% branch floor of gcovr.cfg, as the C does" {
+  cxx_dry_run
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" != *"--fail-under"* ]]
+  grep -qx 'fail-under-branch = 80' gcovr.cfg
+}
+
+# Covers: gui-toolchain Q1
+@test "the C++ programs are built twice, with the sanitizers and with --coverage" {
+  cxx_dry_run
+
+  [[ "${status}" -eq 0 ]]
+  sanitized="$(grep ' -c -o .*gate/udev-core' <<<"${output}")"
+  covered="$(grep ' -c -o .*gate-cov/udev-core' <<<"${output}")"
+  [[ "${sanitized}" == *"-fsanitize=address,undefined"* ]]
+  [[ "${sanitized}" != *"--coverage"* ]]
+  [[ "${covered}" == *"--coverage"* ]]
+  [[ "${covered}" != *"-fsanitize"* ]]
+}
+
+# Covers: gui-toolchain Q1
+@test "the sanitizer build runs every C++ program, and the coverage build runs it again" {
+  cxx_dry_run
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"build/obj/tests/gate/${program} "* ]]
+  [[ "${output}" == *"build/obj/tests/gate-cov/${program} "* ]]
+}
+
+# A compiler that writes an executable that does nothing, so a whole run
+# works without the native runtime.
+quiet_cxx() {
+  cat >"${work}/bin/quiet-cxx" <<'COMPILER'
+#!/bin/sh
+out=""
+previous=""
+for argument; do
+  [ "${previous}" != -o ] || out="${argument}"
+  previous="${argument}"
+done
+[ "$1" != --version ] || { echo "quiet"; exit 0; }
+printf '#!/bin/sh\nexit 0\n' >"${out}"
+chmod +x "${out}"
+COMPILER
+  chmod +x "${work}/bin/quiet-cxx"
+}
+
+# The run itself may fail (nothing was measured), so only its compiles count.
+cxx_full_run() {
+  make -C "${work}" _c-tests TESTDIR="${work}/t" NATIVE_CXX_DEPS= \
+    TEST_CXX="${work}/bin/quiet-cxx" ALL_TEST_PROGRAMS="${program}" \
+    || true
+}
+
+# Covers: gui-toolchain Q1
+@test "the two C++ builds are incremental, each in its own folder" {
+  cxx_probe
+  quiet_cxx
+  mkdir -p "${work}/t"
+  cxx_full_run >/dev/null
+
+  run cxx_full_run
+  [[ "$(compiles)" -eq 0 ]]
+
+  touch "${work}/src/org.solibre.udev/core/probe.h"
+  run cxx_full_run
+  objects="$(find "${tests}/${program}.objs" "${tests}-cov/${program}.objs" \
+    -name '*.o' | wc -l)"
+  [[ "${objects}" -gt 2 ]]
+  [[ "$(compiles)" -eq "${objects}" ]]
 }
 
 # Covers: gui-toolchain R46
