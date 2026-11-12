@@ -6,18 +6,14 @@
 #include <sys/sysmacros.h>
 
 #include <cerrno>
-#include <cstddef>
 #include <expected>
-#include <filesystem>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
-#include <vector>
 
 #include "../../support/check.h"
+#include "../device_support.h"
 #include "../fake_mouse.h"
 #include "../fake_tree.h"
 #include "core/uevent.h"
@@ -27,36 +23,26 @@
 namespace {
 
 using solibre::udev::AddMouse;
+using solibre::udev::AddMouseWithUnreadableSerial;
 using solibre::udev::AsNobody;
 using solibre::udev::Context;
 using solibre::udev::Device;
 using solibre::udev::DeviceFromEvent;
-using solibre::udev::FindProperty;
 using solibre::udev::kMouse;
 using solibre::udev::kMouseNode;
 using solibre::udev::LoadDevice;
 using solibre::udev::LoadDeviceByDevnum;
 using solibre::udev::LoadParent;
+using solibre::udev::OpenContext;
 using solibre::udev::ReadSysattr;
 using solibre::udev::Tree;
 using solibre::udev::Uevent;
+using solibre::udev::Value;
 
 constexpr std::string_view kDevicesRoot = "/dev";
 
-Context OpenContext(const Tree &tree) {
-  auto context = Context::Open(tree.Root(), std::string(kDevicesRoot));
-  CHECK(context.has_value());
-  return std::move(*context);
-}
-
 std::string Syspath(const Tree &tree, std::string_view relative) {
   return tree.Root() + "/" + std::string(relative);
-}
-
-// The value of a property, or "-" when the device has none.
-std::string Value(const Device &device, std::string_view name) {
-  const auto value = FindProperty(device.properties, name);
-  return value.has_value() ? std::string(*value) : "-";
 }
 
 // The errno of a failed result, or 0 for one that succeeded.
@@ -313,10 +299,7 @@ void TestALinkAttributeGivesTheLastComponentOfItsTarget(const Tree &tree) {
 }
 
 void TestAnAttributeTheCallerCannotReadIsRefusedWithEacces(const Tree &tree) {
-  AddMouse(tree);
-  tree.File(std::string(kMouse) + "/product_serial", "secret\n");
-  tree.MakeUnreadable(std::string(kMouse) + "/product_serial");
-  tree.File(std::string(kMouse) + "/name", "Mouse\n");
+  AddMouseWithUnreadableSerial(tree);
   const std::string root = tree.Root();
   const std::string path = Syspath(tree, kMouse);
   CHECK(AsNobody([&root, &path] {
@@ -440,50 +423,42 @@ void TestAnEventsPathNeedsNoLeadingSlash(const Tree &tree) {
 }  // namespace
 
 int main(int argc, char *argv[]) {
-  const std::span<char *> arguments(argv, static_cast<std::size_t>(argc));
-  const std::string scratch =
-      arguments.size() > 1 ? arguments[1]
-                           : std::filesystem::temp_directory_path().string();
-  std::error_code error;
-  std::filesystem::create_directories(scratch, error);
-  const std::vector<void (*)(const Tree &)> cases = {
-      TestAContextHoldsItsTwoRoots,
-      TestAContextNeedsAFolderForTheSysfsRoot,
-      TestADeviceIsReadFromItsFolder,
-      TestTheDevicePropertiesAreTheUeventAndThePathsAndTheDevnode,
-      TestADeviceWithoutDevnameHasNoDevnodeAndNoNumber,
-      TestTheDevtypeComesFromTheUevent,
-      TestTheSysAliasIsReadUnderTheRoot,
-      TestALinkResolvesToTheDeviceItLeadsTo,
-      TestAFolderWithoutAUeventFileOrAMissingPathIsNoDevice,
-      TestNothingOutsideTheDevicesFolderIsADevice,
-      TestAPathOutsideTheRootIsInvalid,
-      TestAnUnreadableUeventFileKeepsItsError,
-      TestADeviceIsFoundByItsNumber,
-      TestABlockDeviceIsFoundThroughTheBlockFolder,
-      TestANumberWithNoDeviceOrAnUnknownTypeFails,
-      TestANumberThatIsNotALinkIsNoDevice,
-      TestALargeNumberIsSplitIntoItsMajorAndMinor,
-      TestTheParentIsTheNearestFolderThatIsADevice,
-      TestTheTopDeviceHasNoParent,
-      TestTheParentOfTheMouseIsItsInputDevice,
-      TestAnAttributeIsReadWithoutItsTrailingNewlines,
-      TestALinkAttributeGivesTheLastComponentOfItsTarget,
-      TestAnAttributeTheCallerCannotReadIsRefusedWithEacces,
-      TestAnInputDeviceAndItsEventDeviceGetTheInputProperties,
-      TestTheBusTypeDecidesAPointingStick,
-      TestADeviceOfAnotherSubsystemGetsNoInputProperties,
-      TestAnInputDeviceWithNoCapabilitiesGetsOnlyTheUeventProperties,
-      TestAnEventBecomesADeviceWithTheEventsFields,
-      TestAnEventsPropertiesAreItsMessageWithTheDevnode,
-      TestAnEventOfAnInputDeviceGetsTheInputProperties,
-      TestARemoveEventGetsNoInputProperties,
-      TestAnEventWhoseDeviceCannotBeReadGetsNoInputProperties,
-      TestAnEventsPathNeedsNoLeadingSlash,
-  };
-  for (const auto test_case : cases) {
-    const Tree tree(scratch);
-    test_case(tree);
-  }
+  solibre::udev::RunTreeCases(
+      argc, argv,
+      {
+          TestAContextHoldsItsTwoRoots,
+          TestAContextNeedsAFolderForTheSysfsRoot,
+          TestADeviceIsReadFromItsFolder,
+          TestTheDevicePropertiesAreTheUeventAndThePathsAndTheDevnode,
+          TestADeviceWithoutDevnameHasNoDevnodeAndNoNumber,
+          TestTheDevtypeComesFromTheUevent,
+          TestTheSysAliasIsReadUnderTheRoot,
+          TestALinkResolvesToTheDeviceItLeadsTo,
+          TestAFolderWithoutAUeventFileOrAMissingPathIsNoDevice,
+          TestNothingOutsideTheDevicesFolderIsADevice,
+          TestAPathOutsideTheRootIsInvalid,
+          TestAnUnreadableUeventFileKeepsItsError,
+          TestADeviceIsFoundByItsNumber,
+          TestABlockDeviceIsFoundThroughTheBlockFolder,
+          TestANumberWithNoDeviceOrAnUnknownTypeFails,
+          TestANumberThatIsNotALinkIsNoDevice,
+          TestALargeNumberIsSplitIntoItsMajorAndMinor,
+          TestTheParentIsTheNearestFolderThatIsADevice,
+          TestTheTopDeviceHasNoParent,
+          TestTheParentOfTheMouseIsItsInputDevice,
+          TestAnAttributeIsReadWithoutItsTrailingNewlines,
+          TestALinkAttributeGivesTheLastComponentOfItsTarget,
+          TestAnAttributeTheCallerCannotReadIsRefusedWithEacces,
+          TestAnInputDeviceAndItsEventDeviceGetTheInputProperties,
+          TestTheBusTypeDecidesAPointingStick,
+          TestADeviceOfAnotherSubsystemGetsNoInputProperties,
+          TestAnInputDeviceWithNoCapabilitiesGetsOnlyTheUeventProperties,
+          TestAnEventBecomesADeviceWithTheEventsFields,
+          TestAnEventsPropertiesAreItsMessageWithTheDevnode,
+          TestAnEventOfAnInputDeviceGetsTheInputProperties,
+          TestARemoveEventGetsNoInputProperties,
+          TestAnEventWhoseDeviceCannotBeReadGetsNoInputProperties,
+          TestAnEventsPathNeedsNoLeadingSlash,
+      });
   return check_status();
 }

@@ -3,40 +3,21 @@
 // Enumerating the devices of a fake tree: the sorted syspaths, the matches of
 // each kind, and the devices that cannot be read.
 #include <cerrno>
-#include <cstddef>
-#include <expected>
-#include <filesystem>
-#include <span>
 #include <string>
-#include <system_error>
-#include <utility>
-#include <vector>
 
 #include "../../support/check.h"
+#include "../device_support.h"
 #include "../fake_tree.h"
 #include "core/match.h"
-#include "device/context.h"
 #include "device/scan.h"
 
 namespace {
 
-using solibre::udev::Context;
+using solibre::udev::AddDevice;
 using solibre::udev::DeviceFilter;
+using solibre::udev::OpenContext;
 using solibre::udev::ScanDevices;
 using solibre::udev::Tree;
-
-// A device in the tree: a folder with a uevent file and a subsystem link.
-void AddDevice(const Tree &tree, const std::string &relative,
-               const std::string &subsystem) {
-  tree.File(relative + "/uevent", "x=1\n");
-  tree.Link(relative + "/subsystem", "../../../class/" + subsystem);
-}
-
-Context OpenContext(const Tree &tree) {
-  auto context = Context::Open(tree.Root(), "/dev");
-  CHECK(context.has_value());
-  return std::move(*context);
-}
 
 // The syspaths a scan gives, relative to the tree's root and joined by spaces,
 // or "error N".
@@ -126,26 +107,18 @@ void TestAnEmptyDevicesFolderListsNothing(const Tree &tree) {
 }  // namespace
 
 int main(int argc, char *argv[]) {
-  const std::span<char *> arguments(argv, static_cast<std::size_t>(argc));
-  const std::string scratch =
-      arguments.size() > 1 ? arguments[1]
-                           : std::filesystem::temp_directory_path().string();
-  std::error_code error;
-  std::filesystem::create_directories(scratch, error);
-  const std::vector<void (*)(const Tree &)> cases = {
-      TestEveryDeviceIsListedInSyspathOrder,
-      TestAFolderWithoutUeventIsNotListedButItsChildrenAre,
-      TestOnlyDevicesOfAWantedSubsystemAreListed,
-      TestOnlyDevicesWithAMatchingSysnameAreListed,
-      TestADeviceMustMatchEachKindThatWasAdded,
-      TestALinkIsNotWalkedSoNoDeviceIsListedTwice,
-      TestAFolderWhoseUeventCannotBeReadIsLeftOut,
-      TestAMissingDevicesFolderIsAnError,
-      TestAnEmptyDevicesFolderListsNothing,
-  };
-  for (const auto test_case : cases) {
-    const Tree tree(scratch);
-    test_case(tree);
-  }
+  solibre::udev::RunTreeCases(
+      argc, argv,
+      {
+          TestEveryDeviceIsListedInSyspathOrder,
+          TestAFolderWithoutUeventIsNotListedButItsChildrenAre,
+          TestOnlyDevicesOfAWantedSubsystemAreListed,
+          TestOnlyDevicesWithAMatchingSysnameAreListed,
+          TestADeviceMustMatchEachKindThatWasAdded,
+          TestALinkIsNotWalkedSoNoDeviceIsListedTwice,
+          TestAFolderWhoseUeventCannotBeReadIsLeftOut,
+          TestAMissingDevicesFolderIsAnError,
+          TestAnEmptyDevicesFolderListsNothing,
+      });
   return check_status();
 }

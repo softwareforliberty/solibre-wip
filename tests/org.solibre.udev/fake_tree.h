@@ -7,8 +7,11 @@
 #include <unistd.h>
 
 #include <grp.h>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
+#include <span>
 #include <string>
 #include <system_error>
 
@@ -76,6 +79,32 @@ class Tree {
  private:
   std::filesystem::path root_;
 };
+
+/// A device in the tree: a folder with a uevent file and a subsystem link.
+inline void AddDevice(const Tree &tree, const std::string &relative,
+                      const std::string &subsystem) {
+  tree.File(relative + "/uevent", "x=1\n");
+  tree.Link(relative + "/subsystem", "../../../class/" + subsystem);
+}
+
+/// A case that works on a fresh tree.
+using TreeCase = void (*)(const Tree &);
+
+/// Runs each case on a tree of its own under the scratch folder, which is the
+/// program's first argument or else the system's temporary folder.
+inline void RunTreeCases(int argc, char **argv,
+                         std::initializer_list<TreeCase> cases) {
+  const std::span<char *> arguments(argv, static_cast<std::size_t>(argc));
+  const std::string scratch =
+      arguments.size() > 1 ? arguments[1]
+                           : std::filesystem::temp_directory_path().string();
+  std::error_code error;
+  std::filesystem::create_directories(scratch, error);
+  for (const TreeCase test_case : cases) {
+    const Tree tree(scratch);
+    test_case(tree);
+  }
+}
 
 /// Runs `body` as the unprivileged identity in a child, and tells whether it
 /// returned true. A process that is not root runs as itself.

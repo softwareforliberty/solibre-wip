@@ -3,25 +3,17 @@
 // A monitor over a scripted event source: the messages it drops, the filters,
 // the device an event becomes, and the errors and the empty queue.
 #include <cerrno>
-#include <cstddef>
 #include <deque>
-#include <expected>
-#include <filesystem>
-#include <initializer_list>
 #include <memory>
 #include <optional>
-#include <span>
 #include <string>
-#include <string_view>
-#include <system_error>
 #include <utility>
-#include <vector>
 
 #include "../../support/check.h"
+#include "../device_support.h"
 #include "../fake_mouse.h"
 #include "../fake_tree.h"
 #include "../scripted_source.h"
-#include "core/uevent.h"
 #include "device/context.h"
 #include "device/device.h"
 #include "device/monitor.h"
@@ -31,29 +23,18 @@ namespace {
 using solibre::udev::AddMouse;
 using solibre::udev::Context;
 using solibre::udev::Device;
-using solibre::udev::FindProperty;
 using solibre::udev::Kernel;
 using solibre::udev::kUserspacePort;
 using solibre::udev::Monitor;
 using solibre::udev::MouseEvent;
+using solibre::udev::OpenContext;
 using solibre::udev::Scripted;
 using solibre::udev::ScriptedSource;
 using solibre::udev::Tree;
-
-// The value of a property, or "-" when the device has none.
-std::string Value(const Device &device, std::string_view name) {
-  const auto value = FindProperty(device.properties, name);
-  return value.has_value() ? std::string(*value) : "-";
-}
+using solibre::udev::Value;
 
 Monitor MakeMonitor(std::deque<Scripted> script) {
   return Monitor(std::make_unique<ScriptedSource>(std::move(script)));
-}
-
-Context OpenContext(const Tree &tree) {
-  auto context = Context::Open(tree.Root(), "/dev");
-  CHECK(context.has_value());
-  return std::move(*context);
 }
 
 // Receives once, failing the case on an error. Gives `nullopt` for an empty
@@ -209,32 +190,24 @@ void TestADeviceWhoseCapabilitiesCannotBeReadCarriesOnlyTheEventsProperties(
 }  // namespace
 
 int main(int argc, char *argv[]) {
-  const std::span<char *> arguments(argv, static_cast<std::size_t>(argc));
-  const std::string scratch =
-      arguments.size() > 1 ? arguments[1]
-                           : std::filesystem::temp_directory_path().string();
-  std::error_code error;
-  std::filesystem::create_directories(scratch, error);
   TestTheFdIsTheSourcesFd();
-  const std::vector<void (*)(const Tree &)> cases = {
-      TestNothingPendingGivesNoDevice,
-      TestAnEventBecomesADeviceWithItsAction,
-      TestTheEventsAreGivenInOrder,
-      TestAMessageNotFromTheKernelIsSkipped,
-      TestATruncatedMessageIsSkipped,
-      TestAMessageLackingAFieldIsSkipped,
-      TestSkippedMessagesThenNothingGiveNoDevice,
-      TestASourceErrorIsGivenAsItIs,
-      TestWithNoFilterEveryEventPasses,
-      TestOnlyEventsOfAFilteredSubsystemPass,
-      TestAFilterWithADevtypeNeedsThatDevtype,
-      TestTheInputPropertiesAreWorkedOutWhenTheEventIsReceived,
-      TestARemoveEventCarriesNoInputProperties,
-      TestADeviceWhoseCapabilitiesCannotBeReadCarriesOnlyTheEventsProperties,
-  };
-  for (const auto test_case : cases) {
-    const Tree tree(scratch);
-    test_case(tree);
-  }
+  solibre::udev::RunTreeCases(
+      argc, argv,
+      {
+          TestNothingPendingGivesNoDevice,
+          TestAnEventBecomesADeviceWithItsAction,
+          TestTheEventsAreGivenInOrder,
+          TestAMessageNotFromTheKernelIsSkipped,
+          TestATruncatedMessageIsSkipped,
+          TestAMessageLackingAFieldIsSkipped,
+          TestSkippedMessagesThenNothingGiveNoDevice,
+          TestASourceErrorIsGivenAsItIs,
+          TestWithNoFilterEveryEventPasses,
+          TestOnlyEventsOfAFilteredSubsystemPass,
+          TestAFilterWithADevtypeNeedsThatDevtype,
+          TestTheInputPropertiesAreWorkedOutWhenTheEventIsReceived,
+          TestARemoveEventCarriesNoInputProperties,
+          TestADeviceWhoseCapabilitiesCannotBeReadCarriesOnlyTheEventsProperties,
+      });
   return check_status();
 }

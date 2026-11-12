@@ -17,38 +17,43 @@ names() {
   words "$1" "$2" | awk -F: '{ print $3 }'
 }
 
-@test "each font bundle's case font is a file it holds" {
-  local bundle prefix
+# Calls the function with the id and the variable prefix of each font bundle.
+for_each_font_bundle() {
+  local entry
   for entry in me.rsms.inter:INTER io.github.notofonts.noto-sans:NOTOSANS \
     com.google.noto-color-emoji:EMOJI com.jetbrains.mono:MONO; do
-    bundle="${entry%%:*}"
-    prefix="${entry##*:}"
-    [[ "$(words "${bundle}" "${prefix}_FONT_BUNDLE")" == "${bundle}" ]]
-    case_font="$(words "${bundle}" "${prefix}_CASE_FONT")"
-    [[ -n "${case_font}" ]]
-    names "${bundle}" "${prefix}_FONT_FILES" | grep -qxF -- "${case_font}"
+    "$1" "${entry%%:*}" "${entry##*:}"
   done
+}
+
+holds_its_case_font() {
+  local case_font
+  [[ "$(words "$1" "$2_FONT_BUNDLE")" == "$1" ]]
+  case_font="$(words "$1" "$2_CASE_FONT")"
+  [[ -n "${case_font}" ]]
+  names "$1" "$2_FONT_FILES" | grep -qxF -- "${case_font}"
+}
+
+names_vendored_packages() {
+  local word
+  [[ -n "$(words "$1" "$2_FONT_FILES")" ]]
+  while read -r word; do
+    [[ -f "vendor/fonts/${word%%:*}/get.sh" ]]
+  done < <(words "$1" "$2_FONT_FILES")
+}
+
+holds_a_licence() {
+  names "$1" "$2_FONT_FILES" | grep -qE 'LICENSE|OFL'
+}
+
+@test "each font bundle's case font is a file it holds" {
+  for_each_font_bundle holds_its_case_font
 }
 
 @test "each listed font file names a vendored package of the fonts" {
-  local bundle prefix word
-  for entry in me.rsms.inter:INTER io.github.notofonts.noto-sans:NOTOSANS \
-    com.google.noto-color-emoji:EMOJI com.jetbrains.mono:MONO; do
-    bundle="${entry%%:*}"
-    prefix="${entry##*:}"
-    [[ -n "$(words "${bundle}" "${prefix}_FONT_FILES")" ]]
-    while read -r word; do
-      [[ -f "vendor/fonts/${word%%:*}/get.sh" ]]
-    done < <(words "${bundle}" "${prefix}_FONT_FILES")
-  done
+  for_each_font_bundle names_vendored_packages
 }
 
 @test "each font list holds a licence file" {
-  local bundle prefix
-  for entry in me.rsms.inter:INTER io.github.notofonts.noto-sans:NOTOSANS \
-    com.google.noto-color-emoji:EMOJI com.jetbrains.mono:MONO; do
-    bundle="${entry%%:*}"
-    prefix="${entry##*:}"
-    names "${bundle}" "${prefix}_FONT_FILES" | grep -qE 'LICENSE|OFL'
-  done
+  for_each_font_bundle holds_a_licence
 }

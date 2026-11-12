@@ -41,6 +41,16 @@ inline void AddMouse(const Tree &tree, std::string_view bustype = "0011") {
   tree.Link("class/input/event1", "../../" + node);
 }
 
+/// Adds the mouse with a `product_serial` nobody can read and a `name` anyone
+/// can (R25).
+inline void AddMouseWithUnreadableSerial(const Tree &tree) {
+  AddMouse(tree);
+  const std::string input(kMouse);
+  tree.File(input + "/product_serial", "secret\n");
+  tree.MakeUnreadable(input + "/product_serial");
+  tree.File(input + "/name", "Mouse\n");
+}
+
 /// A kernel event of the given action on the mouse's event device.
 inline Scripted MouseEvent(std::string_view action) {
   const std::string action_pair = "ACTION=" + std::string(action);

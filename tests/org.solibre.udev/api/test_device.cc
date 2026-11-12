@@ -6,15 +6,11 @@
 #include <sys/sysmacros.h>
 
 #include <cerrno>
-#include <cstddef>
-#include <filesystem>
-#include <span>
 #include <string>
 #include <string_view>
-#include <system_error>
-#include <vector>
 
 #include "../../support/check.h"
+#include "../api_support.h"
 #include "../c_text.h"
 #include "../fake_mouse.h"
 #include "../fake_tree.h"
@@ -23,39 +19,17 @@
 
 namespace {
 
-namespace fs = std::filesystem;
-
 using solibre::udev::AddMouse;
+using solibre::udev::AddMouseWithUnreadableSerial;
 using solibre::udev::AsNobody;
 using solibre::udev::kMouse;
 using solibre::udev::kMouseNode;
 using solibre::udev::MakeContext;
+using solibre::udev::NullSetsErrno;
+using solibre::udev::ScopedDevice;
+using solibre::udev::Session;
 using solibre::udev::Text;
 using solibre::udev::Tree;
-
-// A context over the tree, which the case makes and releases.
-class Session {
- public:
-  explicit Session(const Tree &tree)
-      : tree_(tree), context_(MakeContext(tree.Root(), "/dev")) {}
-  ~Session() { udev_unref(context_); }
-  Session(const Session &) = delete;
-  Session &operator=(const Session &) = delete;
-  Session(Session &&) = delete;
-  Session &operator=(Session &&) = delete;
-
-  [[nodiscard]] udev *Context() const { return context_; }
-
-  /// The device at `relative` beneath the root, null with errno set if none.
-  [[nodiscard]] udev_device *Open(std::string_view relative) const {
-    const std::string path = tree_.Root() + "/" + std::string(relative);
-    return udev_device_new_from_syspath(context_, path.c_str());
-  }
-
- private:
-  const Tree &tree_;
-  udev *context_;
-};
 
 // The failure of opening a path: its errno, or 0 for a device.
 int OpenError(const Session &session, const std::string &path) {
@@ -69,7 +43,7 @@ int OpenError(const Session &session, const std::string &path) {
 void TestADeviceReportsItsFields(const Tree &tree) {
   AddMouse(tree);
   const Session session(tree);
-  udev_device *device = session.Open(kMouseNode);
+  const ScopedDevice device = session.Open(kMouseNode);
   CHECK(device != nullptr);
   const std::string syspath = tree.Root() + "/" + std::string(kMouseNode);
   CHECK(Text(udev_device_get_syspath(device)) == syspath);
@@ -79,16 +53,14 @@ void TestADeviceReportsItsFields(const Tree &tree) {
   CHECK(udev_device_get_action(device) == nullptr);
   CHECK(udev_device_get_udev(device) == session.Context());
   CHECK(udev_device_get_is_initialized(device) == 1);
-  udev_device_unref(device);
 }
 
 void TestADeviceWithoutDevnameHasNoDevnodeOrNumber(const Tree &tree) {
   AddMouse(tree);
   const Session session(tree);
-  udev_device *device = session.Open(kMouse);
+  const ScopedDevice device = session.Open(kMouse);
   CHECK(udev_device_get_devnode(device) == nullptr);
   CHECK(udev_device_get_devnum(device) == 0);
-  udev_device_unref(device);
 }
 
 void TestADeviceIsFoundByItsNumber(const Tree &tree) {
@@ -99,13 +71,14 @@ void TestADeviceIsFoundByItsNumber(const Tree &tree) {
   CHECK(device != nullptr);
   CHECK(Text(udev_device_get_sysname(device)) == "event1");
   udev_device_unref(device);
-  errno = 0;
-  CHECK(udev_device_new_from_devnum(session.Context(), 'c', makedev(1, 1)) ==
-        nullptr);
-  CHECK(errno == ENODEV);
-  CHECK(udev_device_new_from_devnum(session.Context(), 'x', makedev(13, 65)) ==
-        nullptr);
-  CHECK(errno == EINVAL);
+  CHECK(NullSetsErrno([&] {
+          return udev_device_new_from_devnum(session.Context(), 'c',
+                                             makedev(1, 1));
+        }) == ENODEV);
+  CHECK(NullSetsErrno([&] {
+          return udev_device_new_from_devnum(session.Context(), 'x',
+                                             makedev(13, 65));
+        }) == EINVAL);
 }
 
 void TestADeviceThatIsNotThereFailsWithEnodev(const Tree &tree) {
@@ -123,15 +96,15 @@ void TestAPathOutsideTheRootFailsWithEinval(const Tree &tree) {
 
 void TestNullArgumentsFailWithEinval(const Tree &tree) {
   const Session session(tree);
-  errno = 0;
-  CHECK(udev_device_new_from_syspath(nullptr, "/x") == nullptr);
-  CHECK(errno == EINVAL);
-  errno = 0;
-  CHECK(udev_device_new_from_syspath(session.Context(), nullptr) == nullptr);
-  CHECK(errno == EINVAL);
-  errno = 0;
-  CHECK(udev_device_new_from_devnum(nullptr, 'c', 0) == nullptr);
-  CHECK(errno == EINVAL);
+  CHECK(NullSetsErrno([&] {
+          return udev_device_new_from_syspath(nullptr, "/x");
+        }) == EINVAL);
+  CHECK(NullSetsErrno([&] {
+          return udev_device_new_from_syspath(session.Context(), nullptr);
+        }) == EINVAL);
+  CHECK(NullSetsErrno([&] {
+          return udev_device_new_from_devnum(nullptr, 'c', 0);
+        }) == EINVAL);
 }
 
 void TestEveryStringGetterGivesNothingForNoDevice() {
@@ -152,7 +125,7 @@ void TestEveryOtherGetterGivesNothingForNoDevice() {
 void TestTheLastUnrefFreesTheDeviceAndEarlierOnesDoNot(const Tree &tree) {
   AddMouse(tree);
   const Session session(tree);
-  udev_device *device = session.Open(kMouseNode);
+  udev_device *device = session.OpenRaw(kMouseNode);
   CHECK(udev_device_ref(device) == device);
   // libudev gives null from every unref, a referenced device included.
   CHECK(udev_device_unref(device) == nullptr);
@@ -180,18 +153,17 @@ void TestTheParentIsGivenWithoutAReferenceAndFreedWithItsChild(
     const Tree &tree) {
   AddMouse(tree);
   const Session session(tree);
-  udev_device *device = session.Open(kMouseNode);
+  const ScopedDevice device = session.Open(kMouseNode);
   udev_device *parent = udev_device_get_parent(device);
   CHECK(parent != nullptr);
   CHECK(Text(udev_device_get_sysname(parent)) == "input1");
   CHECK(udev_device_get_parent(device) == parent);
-  udev_device_unref(device);
 }
 
 void TestAParentTheCallerReferencedOutlivesItsChild(const Tree &tree) {
   AddMouse(tree);
   const Session session(tree);
-  udev_device *device = session.Open(kMouseNode);
+  udev_device *device = session.OpenRaw(kMouseNode);
   udev_device *parent = udev_device_ref(udev_device_get_parent(device));
   udev_device_unref(device);
   CHECK(Text(udev_device_get_sysname(parent)) == "input1");
@@ -201,17 +173,13 @@ void TestAParentTheCallerReferencedOutlivesItsChild(const Tree &tree) {
 void TestADeviceWithoutAParentFailsWithEnoent(const Tree &tree) {
   tree.File("devices/a/uevent", "x=1\n");
   const Session session(tree);
-  udev_device *device = session.Open("devices/a");
-  errno = 0;
-  CHECK(udev_device_get_parent(device) == nullptr);
-  CHECK(errno == ENOENT);
-  errno = 0;
-  CHECK(udev_device_get_parent(device) == nullptr);
-  CHECK(errno == ENOENT);
-  udev_device_unref(device);
-  errno = 0;
-  CHECK(udev_device_get_parent(nullptr) == nullptr);
-  CHECK(errno == EINVAL);
+  const ScopedDevice device = session.Open("devices/a");
+  CHECK(NullSetsErrno([&] { return udev_device_get_parent(device); }) ==
+        ENOENT);
+  CHECK(NullSetsErrno([&] { return udev_device_get_parent(device); }) ==
+        ENOENT);
+  CHECK(NullSetsErrno([&] { return udev_device_get_parent(nullptr); }) ==
+        EINVAL);
 }
 
 // Four devices in a chain: pci, then usb_device, usb_interface, input.
@@ -229,7 +197,7 @@ void AddChain(const Tree &tree) {
 void TestTheParentWithASubsystemAndDevtypeIsFoundUpTheChain(const Tree &tree) {
   AddChain(tree);
   const Session session(tree);
-  udev_device *device = session.Open("devices/a/b/c/d");
+  const ScopedDevice device = session.Open("devices/a/b/c/d");
   udev_device *found = udev_device_get_parent_with_subsystem_devtype(
       device, "usb", "usb_device");
   CHECK(found != nullptr);
@@ -240,84 +208,75 @@ void TestTheParentWithASubsystemAndDevtypeIsFoundUpTheChain(const Tree &tree) {
   found = udev_device_get_parent_with_subsystem_devtype(device, "pci", nullptr);
   CHECK(found != nullptr);
   CHECK(Text(udev_device_get_sysname(found)) == "a");
-  udev_device_unref(device);
 }
 
 void TestNoMatchingParentFailsWithEnoent(const Tree &tree) {
   AddChain(tree);
   const Session session(tree);
-  udev_device *device = session.Open("devices/a/b/c/d");
-  errno = 0;
-  CHECK(udev_device_get_parent_with_subsystem_devtype(device, "usb", "hub") ==
-        nullptr);
-  CHECK(errno == ENOENT);
-  errno = 0;
-  CHECK(udev_device_get_parent_with_subsystem_devtype(device, "net", nullptr) ==
-        nullptr);
-  CHECK(errno == ENOENT);
-  udev_device_unref(device);
+  const ScopedDevice device = session.Open("devices/a/b/c/d");
+  CHECK(NullSetsErrno([&] {
+          return udev_device_get_parent_with_subsystem_devtype(device, "usb",
+                                                               "hub");
+        }) == ENOENT);
+  CHECK(NullSetsErrno([&] {
+          return udev_device_get_parent_with_subsystem_devtype(device, "net",
+                                                               nullptr);
+        }) == ENOENT);
 }
 
 void TestAParentLookupNeedsADeviceAndASubsystem(const Tree &tree) {
   AddChain(tree);
   const Session session(tree);
-  udev_device *device = session.Open("devices/a/b/c/d");
-  errno = 0;
-  CHECK(udev_device_get_parent_with_subsystem_devtype(device, nullptr, "x") ==
-        nullptr);
-  CHECK(errno == EINVAL);
-  errno = 0;
-  CHECK(udev_device_get_parent_with_subsystem_devtype(nullptr, "usb",
-                                                      nullptr) == nullptr);
-  CHECK(errno == EINVAL);
-  udev_device_unref(device);
+  const ScopedDevice device = session.Open("devices/a/b/c/d");
+  CHECK(NullSetsErrno([&] {
+          return udev_device_get_parent_with_subsystem_devtype(device, nullptr,
+                                                               "x");
+        }) == EINVAL);
+  CHECK(NullSetsErrno([&] {
+          return udev_device_get_parent_with_subsystem_devtype(nullptr, "usb",
+                                                               nullptr);
+        }) == EINVAL);
 }
 
 void TestAPropertyValueIsLookedUpByName(const Tree &tree) {
   AddMouse(tree);
   const Session session(tree);
-  udev_device *device = session.Open(kMouseNode);
+  const ScopedDevice device = session.Open(kMouseNode);
   CHECK(Text(udev_device_get_property_value(device, "DEVNAME")) ==
         "/dev/input/event1");
   CHECK(Text(udev_device_get_property_value(device, "ID_INPUT_MOUSE")) == "1");
   CHECK(udev_device_get_property_value(device, "NONE") == nullptr);
   CHECK(udev_device_get_property_value(device, nullptr) == nullptr);
-  udev_device_unref(device);
 }
 
 void TestAnAttributeIsReadAndKeepsItsPointer(const Tree &tree) {
   AddMouse(tree);
   tree.File(std::string(kMouse) + "/name", "Mouse\n");
   const Session session(tree);
-  udev_device *device = session.Open(kMouse);
+  const ScopedDevice device = session.Open(kMouse);
   const char *first = udev_device_get_sysattr_value(device, "name");
   CHECK(first != nullptr);
   CHECK(Text(first) == "Mouse");
   CHECK(udev_device_get_sysattr_value(device, "name") == first);
-  udev_device_unref(device);
 }
 
 void TestAnAttributeThatCannotBeReadFailsWithItsErrno(const Tree &tree) {
   AddMouse(tree);
   const Session session(tree);
-  udev_device *device = session.Open(kMouse);
-  errno = 0;
-  CHECK(udev_device_get_sysattr_value(device, "none") == nullptr);
-  CHECK(errno == ENOENT);
-  errno = 0;
-  CHECK(udev_device_get_sysattr_value(device, nullptr) == nullptr);
-  CHECK(errno == EINVAL);
-  errno = 0;
-  CHECK(udev_device_get_sysattr_value(nullptr, "name") == nullptr);
-  CHECK(errno == EINVAL);
-  udev_device_unref(device);
+  const ScopedDevice device = session.Open(kMouse);
+  CHECK(NullSetsErrno([&] {
+          return udev_device_get_sysattr_value(device, "none");
+        }) == ENOENT);
+  CHECK(NullSetsErrno([&] {
+          return udev_device_get_sysattr_value(device, nullptr);
+        }) == EINVAL);
+  CHECK(NullSetsErrno([&] {
+          return udev_device_get_sysattr_value(nullptr, "name");
+        }) == EINVAL);
 }
 
 void TestAnAttributeThePeerCannotReadFailsWithEacces(const Tree &tree) {
-  AddMouse(tree);
-  tree.File(std::string(kMouse) + "/product_serial", "secret\n");
-  tree.MakeUnreadable(std::string(kMouse) + "/product_serial");
-  tree.File(std::string(kMouse) + "/name", "Mouse\n");
+  AddMouseWithUnreadableSerial(tree);
   const std::string root = tree.Root();
   CHECK(AsNobody([&root] {
     udev *context = MakeContext(root, "/dev");
@@ -338,37 +297,30 @@ void TestAnAttributeThePeerCannotReadFailsWithEacces(const Tree &tree) {
 }  // namespace
 
 int main(int argc, char *argv[]) {
-  const std::span<char *> arguments(argv, static_cast<std::size_t>(argc));
-  const std::string scratch =
-      arguments.size() > 1 ? arguments[1] : fs::temp_directory_path().string();
-  std::error_code error;
-  fs::create_directories(scratch, error);
   TestEveryStringGetterGivesNothingForNoDevice();
   TestEveryOtherGetterGivesNothingForNoDevice();
   TestNoDeviceHasReferences();
-  const std::vector<void (*)(const Tree &)> cases = {
-      TestADeviceReportsItsFields,
-      TestADeviceWithoutDevnameHasNoDevnodeOrNumber,
-      TestADeviceIsFoundByItsNumber,
-      TestADeviceThatIsNotThereFailsWithEnodev,
-      TestAPathOutsideTheRootFailsWithEinval,
-      TestNullArgumentsFailWithEinval,
-      TestTheLastUnrefFreesTheDeviceAndEarlierOnesDoNot,
-      TestADeviceKeepsItsContextAlive,
-      TestTheParentIsGivenWithoutAReferenceAndFreedWithItsChild,
-      TestAParentTheCallerReferencedOutlivesItsChild,
-      TestADeviceWithoutAParentFailsWithEnoent,
-      TestTheParentWithASubsystemAndDevtypeIsFoundUpTheChain,
-      TestNoMatchingParentFailsWithEnoent,
-      TestAParentLookupNeedsADeviceAndASubsystem,
-      TestAPropertyValueIsLookedUpByName,
-      TestAnAttributeIsReadAndKeepsItsPointer,
-      TestAnAttributeThatCannotBeReadFailsWithItsErrno,
-      TestAnAttributeThePeerCannotReadFailsWithEacces,
-  };
-  for (const auto test_case : cases) {
-    const Tree tree(scratch);
-    test_case(tree);
-  }
+  solibre::udev::RunTreeCases(
+      argc, argv,
+      {
+          TestADeviceReportsItsFields,
+          TestADeviceWithoutDevnameHasNoDevnodeOrNumber,
+          TestADeviceIsFoundByItsNumber,
+          TestADeviceThatIsNotThereFailsWithEnodev,
+          TestAPathOutsideTheRootFailsWithEinval,
+          TestNullArgumentsFailWithEinval,
+          TestTheLastUnrefFreesTheDeviceAndEarlierOnesDoNot,
+          TestADeviceKeepsItsContextAlive,
+          TestTheParentIsGivenWithoutAReferenceAndFreedWithItsChild,
+          TestAParentTheCallerReferencedOutlivesItsChild,
+          TestADeviceWithoutAParentFailsWithEnoent,
+          TestTheParentWithASubsystemAndDevtypeIsFoundUpTheChain,
+          TestNoMatchingParentFailsWithEnoent,
+          TestAParentLookupNeedsADeviceAndASubsystem,
+          TestAPropertyValueIsLookedUpByName,
+          TestAnAttributeIsReadAndKeepsItsPointer,
+          TestAnAttributeThatCannotBeReadFailsWithItsErrno,
+          TestAnAttributeThePeerCannotReadFailsWithEacces,
+      });
   return check_status();
 }

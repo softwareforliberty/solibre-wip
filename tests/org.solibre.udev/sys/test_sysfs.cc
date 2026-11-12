@@ -10,7 +10,6 @@
 #include <cerrno>
 #include <cstddef>
 #include <filesystem>
-#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -354,39 +353,32 @@ void TestUniqueFdReleaseGivesUpTheDescriptor() {
 }  // namespace
 
 int main(int argc, char *argv[]) {
-  const std::span<char *> arguments(argv, static_cast<std::size_t>(argc));
-  const std::string scratch =
-      arguments.size() > 1 ? arguments[1] : fs::temp_directory_path().string();
-  std::error_code error;
-  fs::create_directories(scratch, error);
   TestOpenKeepsTheRootPath();
-  const std::vector<void (*)(const Tree &)> cases = {
-      TestOpenFailsForAMissingRootOrAFile,
-      TestAnAttributeIsRead,
-      TestAnAttributeIsReadUpToSixtyFourKibibytes,
-      TestAMissingAttributeIsAnError,
-      TestAFolderOrAFifoIsNotAnAttribute,
-      TestAbsoluteAndDotDotAttributePathsAreRefused,
-      TestAbsoluteAndDotDotLinkAndFolderPathsAreRefused,
-      TestAbsoluteAndDotDotPathsDoNotExist,
-      TestARelativeEmptyPathIsNotAnAttribute,
-      TestASymlinkedFileIsNotFollowed,
-      TestASymlinkedFolderIsNotWalkedThrough,
-      TestALinkIsRead,
-      TestAnEntryThatIsNotALinkReadsAsNone,
-      TestAFolderIsListed,
-      TestTheRootIsListedByTheEmptyPath,
-      TestAnEmptyFolderListsNothing,
-      TestListingFailsForAMissingFolderOrAFile,
-      TestExistsSeesFilesFoldersAndLinks,
-      TestTheRootDescriptorSurvivesAMove,
-      TestSyspathResolvesOverARealTree,
-      TestAnUnreadableFileIsRefusedWithEacces,
-  };
-  for (const auto test_case : cases) {
-    const Tree tree(scratch);
-    test_case(tree);
-  }
+  solibre::udev::RunTreeCases(
+      argc, argv,
+      {
+          TestOpenFailsForAMissingRootOrAFile,
+          TestAnAttributeIsRead,
+          TestAnAttributeIsReadUpToSixtyFourKibibytes,
+          TestAMissingAttributeIsAnError,
+          TestAFolderOrAFifoIsNotAnAttribute,
+          TestAbsoluteAndDotDotAttributePathsAreRefused,
+          TestAbsoluteAndDotDotLinkAndFolderPathsAreRefused,
+          TestAbsoluteAndDotDotPathsDoNotExist,
+          TestARelativeEmptyPathIsNotAnAttribute,
+          TestASymlinkedFileIsNotFollowed,
+          TestASymlinkedFolderIsNotWalkedThrough,
+          TestALinkIsRead,
+          TestAnEntryThatIsNotALinkReadsAsNone,
+          TestAFolderIsListed,
+          TestTheRootIsListedByTheEmptyPath,
+          TestAnEmptyFolderListsNothing,
+          TestListingFailsForAMissingFolderOrAFile,
+          TestExistsSeesFilesFoldersAndLinks,
+          TestTheRootDescriptorSurvivesAMove,
+          TestSyspathResolvesOverARealTree,
+          TestAnUnreadableFileIsRefusedWithEacces,
+      });
   TestUniqueFdClosesWhatItOwns();
   TestUniqueFdHoldsNoneByDefault();
   TestUniqueFdMovesItsDescriptor();
