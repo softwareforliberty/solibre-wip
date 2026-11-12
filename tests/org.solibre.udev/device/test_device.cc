@@ -191,7 +191,7 @@ void TestAPathOutsideTheRootIsInvalid(const Tree &tree) {
 
 void TestAnUnreadableUeventFileKeepsItsError(const Tree &tree) {
   tree.File("devices/secret/uevent", "x=1\n");
-  tree.MakePrivate("devices/secret/uevent");
+  tree.MakeUnreadable("devices/secret/uevent");
   const std::string root = tree.Root();
   CHECK(AsNobody([&root] {
     auto context = Context::Open(root, "/dev");
@@ -315,7 +315,7 @@ void TestALinkAttributeGivesTheLastComponentOfItsTarget(const Tree &tree) {
 void TestAnAttributeTheCallerCannotReadIsRefusedWithEacces(const Tree &tree) {
   AddMouse(tree);
   tree.File(std::string(kMouse) + "/product_serial", "secret\n");
-  tree.MakePrivate(std::string(kMouse) + "/product_serial");
+  tree.MakeUnreadable(std::string(kMouse) + "/product_serial");
   tree.File(std::string(kMouse) + "/name", "Mouse\n");
   const std::string root = tree.Root();
   const std::string path = Syspath(tree, kMouse);

@@ -548,8 +548,15 @@ Alternatives considered, each an unattended decision:
       `commands.cc`, `cases.cc` and `main.cc` with the target flags and the include
       folders `make build` made;
     - `udev imports` runs `_udev-imports`;
-    - `udev tests as display` runs each `udev-*` test program as `display`
-      with `--cap-drop ALL` and `GCOV_PREFIX` in a temporary folder (Q3);
+    - `udev tests as display` runs each `udev-*` test program, as the gate
+      built it (its `gate-<id>` folder), as `display` with `--cap-drop ALL`
+      and a read-only checkout and build volume, giving each program a
+      folder of its own to write in and `GCOV_PREFIX` in another (Q3). The
+      unreadable files of the R25 cases have no permission for anyone, so
+      the cases refuse the non-root identity that owns them as they refuse
+      nobody; `test_netlink`'s cases that send skip for a process that
+      cannot send, which only root with `CAP_NET_ADMIN` can, and fail for
+      root that cannot;
     - `c mutation tests` passes `TEST_CXX` with Mull's plugin
       (`MULL_CXX`), and its containers mount the vendor volumes and keep
       `CAP_NET_ADMIN` with the capabilities they already keep;
@@ -918,3 +925,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | Our libudev, Build | libudev's link takes the target driver and its config alone, not the language and warning flags (`-Werror` would fail a link flag the link does not use); `UDEV_LINK_LIBS` (`-nostdlib++ -lc++`) is what follows the objects, which `make_noop_build.bats` overrides because its stand-in runtime has nothing to link; `libudev.h` and `libudev.map` are prerequisites of the link and `_udev` is in `_compile`. | rebuild 4.6 |
 | 2026-11-12 | Our libudev | `src/org.solibre.udev/build.mk` holds the library's name, ABI major, version and Links, so the Makefile names no library file (`make_toolchain.bats`). | rebuild 4.6 |
 | 2026-11-11 | Boundary rules | `_udev-imports` allows `std::__libcpp_verbose_abort` and checks only the import allowlist. | spec-reviewer 11 (spike-1) |
+| 2026-11-12 | Gates and tests | `udev tests as display` runs the gate's programs in a container with no capability, so `test_netlink` skips the cases that send (the kernel lets only root with `CAP_NET_ADMIN` send to a port) unless it is root, and the R25 cases' unreadable files have mode 0. | rebuild 4.8: the programs failed as `display` before |

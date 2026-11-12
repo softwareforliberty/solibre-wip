@@ -287,7 +287,7 @@ void TestAnUnreadableFileIsRefusedWithEacces(const Tree &tree) {
   tree.File("product_serial", "secret");
   tree.File("public", "open");
   std::error_code error;
-  tree.MakePrivate("product_serial");
+  tree.MakeUnreadable("product_serial");
   fs::permissions(fs::path(tree.Root()) / "public", fs::perms::all,
                   fs::perm_options::replace, error);
   const std::string root = tree.Root();

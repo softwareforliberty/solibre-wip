@@ -26,6 +26,7 @@ case "$*" in
     printf 'result for %s\n' "$(echo "$*" | tr '\n' ' ' | sed 's/.* sh \([^ ]*\) .*/\1/')" ;;
   *kcov*) [ -z "${KCOV_FAILS:-}" ] || exit 1 ;;
   *_udev-imports*) [ -z "${UDEV_IMPORTS_FAIL:-}" ] || exit 1 ;;
+  *--user*) [ -z "${DISPLAY_FAILS:-}" ] || exit 1 ;;
   *coverage_summary*) echo "shell coverage: 90.0% of 10 lines" ;;
 esac
 DOCKER
@@ -419,6 +420,122 @@ vendor_packages() {
   [[ "${lines[0]}" == *"check 'build outputs' build_outputs" ]]
   [[ "${lines[1]}" == *"check 'udev imports' udev_imports" ]]
   [[ "${lines[2]}" == *"check 'disk manifest'"* ]]
+}
+
+# Our libudev's test programs, run as the non-root identity: the scratch
+# repository holds the identities file the audit reads its ids from.
+display_repo() {
+  mkdir -p "${work}/repo/config"
+  printf 'identity "display" uid=100 gid=101\nidentity "display-worker" uid=102 gid=103\n' \
+    >"${work}/repo/config/identities.kdl"
+}
+
+# Covers: gui-toolchain Q3, R25
+@test "each libudev test program runs as the non-root identity with every capability dropped" {
+  display_repo
+  export LISTING=$'core/test_a src/a.c\nudev-core/test_x src/x.cc\nudev-sys/test_y -'
+
+  audit_function udev_tests_as_display
+
+  [[ "${status}" -eq 0 ]]
+  docker_lines '[-]-user'
+  [[ "${#lines[@]}" -eq 1 ]]
+  line="${lines[0]}"
+  [[ "${line}" == *"--user 100:101 "* ]]
+  [[ "${line}" == *"--cap-drop ALL "* ]]
+  [[ "${line}" == *"--security-opt no-new-privileges "* ]]
+  [[ "${line}" == *"--network none "* ]]
+  [[ "${line}" != *"--cap-add"* ]]
+  [[ "${line}" == *"-v ${work}/repo:/os:ro "* ]]
+  [[ "${line}" == *"-v myfoss-os-build-obj:/os/build/obj:ro "* ]]
+  [[ "${line}" == *"--tmpfs /tmp"* ]]
+  [[ "${line}" == *" /os/build/obj/tests/gate-"*" udev-core/test_x udev-sys/test_y "* ]]
+  [[ "${line}" != *"core/test_a"* ]]
+}
+
+# Covers: gui-toolchain Q3
+@test "the libudev programs run as the identity after the gate built them, in its folder of the checkout" {
+  display_repo
+  export LISTING=$'udev-core/test_x src/x.cc'
+
+  audit_function udev_tests_as_display
+
+  docker_lines '[-]-user'
+  scope="$(cd "${work}/repo" && sh scripts/checkout-id.sh)"
+  [[ "${lines[0]}" == *" /os/build/obj/tests/gate-${scope} "* ]]
+}
+
+# Covers: gui-toolchain Q3
+@test "a libudev program that fails fails the check" {
+  display_repo
+  export LISTING=$'udev-core/test_x src/x.cc' DISPLAY_FAILS=1
+
+  audit_function udev_tests_as_display
+
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: gui-toolchain Q3
+@test "no libudev program to run fails the check and says so" {
+  display_repo
+  export LISTING=$'core/test_a src/a.c'
+
+  audit_function udev_tests_as_display
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"no libudev test program"* ]]
+  docker_lines '[-]-user'
+  [[ "${#lines[@]}" -eq 0 ]]
+}
+
+# Covers: gui-toolchain Q3
+@test "a failed listing fails the check and runs nothing" {
+  display_repo
+  export LIST_FAILS=1
+
+  audit_function udev_tests_as_display
+
+  [[ "${status}" -eq 1 ]]
+  docker_lines '[-]-user'
+  [[ "${#lines[@]}" -eq 0 ]]
+}
+
+# Runs the script of the container on programs that report what they were
+# given, in a folder that stands for the checkout's.
+display_script() {
+  mkdir -p "${work}/programs/udev-core"
+  for name in test_ok test_bad; do
+    # shellcheck disable=SC2016 # The program's shell expands these.
+    printf '#!/bin/sh\necho "$0 [$1] [$GCOV_PREFIX]" >>"%s/ran"\n[ -d "$1" ] && [ -d "$GCOV_PREFIX" ] && [ -w "$1" ] || exit 3\n[ "$0" != "%s/programs/udev-core/test_bad" ]\n' \
+      "${work}" "${work}" >"${work}/programs/udev-core/${name}"
+    chmod +x "${work}/programs/udev-core/${name}"
+  done
+  # shellcheck disable=SC1090
+  (source "${audit}" && sh -c "${DISPLAY_TESTS}" sh "${work}/programs" "$@")
+}
+
+# Covers: gui-toolchain Q3
+@test "the container's script gives each program a scratch folder and a coverage folder of its own, and runs them all" {
+  run display_script udev-core/test_bad udev-core/test_ok
+
+  [[ "${status}" -eq 1 ]]
+  [[ "$(wc -l <"${work}/ran")" -eq 2 ]]
+  [[ "$(sed -n 's/.*\[\(.*\)\] \[\(.*\)\]/\1/p' "${work}/ran" | sort -u | wc -l)" -eq 2 ]]
+  [[ "$(sed -n 's/.*\[\(.*\)\] \[\(.*\)\]/\2/p' "${work}/ran" | sort -u | wc -l)" -eq 2 ]]
+}
+
+# Covers: gui-toolchain Q3
+@test "the container's script passes when every program does" {
+  run display_script udev-core/test_ok
+
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: gui-toolchain Q3
+@test "the libudev programs run as the identity after the C mutation tests" {
+  run grep -nE "^  check '(c mutation tests|udev tests as display)'" scripts/audit
+  [[ "${lines[0]}" == *"check 'c mutation tests' c_mutation_tests" ]]
+  [[ "${lines[1]}" == *"check 'udev tests as display' udev_tests_as_display" ]]
 }
 
 # Covers: process-identities R18, gui-toolchain R42

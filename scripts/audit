@@ -327,6 +327,41 @@ shell_coverage() {
     "${COVERAGE_DIR}" >>"${RESULTS}"
 }
 
+# Runs each of our libudev's test programs as the non-root identity (Q3, R25):
+# the script of the container takes the folder of the programs the gate built
+# and their names, gives each program a folder of its own to write in and one
+# for the coverage counters it would otherwise write beside itself, and runs
+# them all before it fails.
+# shellcheck disable=SC2016 # The container's shell expands these.
+readonly DISPLAY_TESTS='folder="$1"
+  shift
+  status=0
+  for program in "$@"; do
+    GCOV_PREFIX="$(mktemp -d)" "${folder}/${program}" "$(mktemp -d)" || status=1
+  done
+  exit "${status}"'
+
+# Runs our libudev's test programs as the non-root identity, the gate's build
+# of them, in a read-only container that has dropped every capability, offline.
+udev_tests_as_display() {
+  local listing program programs=() scope ids
+  listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1
+  while read -r program _; do
+    [[ "${program}" != udev-* ]] || programs+=("${program}")
+  done <<<"${listing}"
+  if ((${#programs[@]} == 0)); then
+    echo "no libudev test program"
+    return 1
+  fi
+  scope="$(sh scripts/checkout-id.sh)" || return 1
+  ids="$(sed -n 's/^identity "display" uid=\([0-9]*\) gid=\([0-9]*\).*/\1:\2/p' \
+    config/identities.kdl)"
+  docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+    --user "${ids}" --tmpfs /tmp:rw,mode=1777 -v "${PWD}:/os:ro" \
+    -v "${OBJ_VOLUME}:/os/build/obj:ro" -w /os "${IMAGE}" \
+    sh -c "${DISPLAY_TESTS}" sh "/os/build/obj/tests/gate-${scope}" "${programs[@]}"
+}
+
 # Mutation-tests each C test program against its own source, in its own
 # read-only container, and fails when any score is under MUTATION_MIN percent.
 # The equivalent-mutant list is checked first, once, so a malformed line fails
@@ -391,6 +426,7 @@ main() {
   check 'python mutation tests' mutation_tests
   check 'shell coverage' shell_coverage
   check 'c mutation tests' c_mutation_tests
+  check 'udev tests as display' udev_tests_as_display
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2

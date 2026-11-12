@@ -55,6 +55,19 @@ sockaddr_nl AddressOf(int fd) {
   return address;
 }
 
+// Whether this identity may send to another socket's port. The kernel allows it
+// to root with CAP_NET_ADMIN alone, so the cases that send are skipped for the
+// non-root identity of Q3, which still runs the others.
+bool MaySend() {
+  const NetlinkSource target = OpenQuiet();
+  const UniqueFd sender(
+      ::socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_KOBJECT_UEVENT));
+  sockaddr_nl address = AddressOf(target.Fd());
+  address.nl_groups = 0;
+  return sender.Valid() && ::sendto(sender.Get(), "x", 1, 0, Generic(address),
+                                    sizeof(address)) == 1;
+}
+
 // Sends `message` from a socket of its own to the source's port, and gives
 // that socket's port id. The socket stays open until the end of the call.
 std::uint32_t SendTo(const NetlinkSource &source, std::string_view message) {
@@ -185,11 +198,18 @@ int main() {
   TestTheSocketIsNonBlockingAndCloseOnExec();
   TestTheSocketIsBoundToTheGroupGiven();
   TestNothingPendingIsNotAnError();
-  TestADatagramShowsItsSenderAndBytes();
-  TestAnOversizedDatagramIsTruncated();
-  TestDatagramsComeInTheOrderSent();
-  TestAStaleErrnoDoesNotChangeWhatArrives();
-  TestAMovedSourceKeepsItsSocket();
   TestAFailedReceiveGivesItsErrno();
+  // Root must be able to send: a gate container that lost CAP_NET_ADMIN would
+  // otherwise skip these cases unseen.
+  const bool may_send = MaySend();
+  const bool root_sends = ::geteuid() != 0 || may_send;
+  CHECK(root_sends);
+  if (may_send) {
+    TestADatagramShowsItsSenderAndBytes();
+    TestAnOversizedDatagramIsTruncated();
+    TestDatagramsComeInTheOrderSent();
+    TestAStaleErrnoDoesNotChangeWhatArrives();
+    TestAMovedSourceKeepsItsSocket();
+  }
   return check_status();
 }

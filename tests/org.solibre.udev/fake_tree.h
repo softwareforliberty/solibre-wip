@@ -64,12 +64,12 @@ class Tree {
     std::filesystem::remove(root_ / relative, error);
     std::filesystem::create_symlink(target, root_ / relative, error);
   }
-  /// Leaves a file readable by its owner alone.
-  void MakePrivate(const std::string &relative) const {
+  /// Leaves a file with no permission for anyone, so that its owner, when not
+  /// root, is refused it too: a test run as the non-root identity and one run
+  /// as root, which drops to nobody, are both refused it (R25).
+  void MakeUnreadable(const std::string &relative) const {
     std::error_code error;
-    std::filesystem::permissions(root_ / relative,
-                                 std::filesystem::perms::owner_read |
-                                     std::filesystem::perms::owner_write,
+    std::filesystem::permissions(root_ / relative, std::filesystem::perms::none,
                                  std::filesystem::perm_options::replace, error);
   }
 

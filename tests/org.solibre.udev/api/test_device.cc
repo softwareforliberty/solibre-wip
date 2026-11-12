@@ -316,7 +316,7 @@ void TestAnAttributeThatCannotBeReadFailsWithItsErrno(const Tree &tree) {
 void TestAnAttributeThePeerCannotReadFailsWithEacces(const Tree &tree) {
   AddMouse(tree);
   tree.File(std::string(kMouse) + "/product_serial", "secret\n");
-  tree.MakePrivate(std::string(kMouse) + "/product_serial");
+  tree.MakeUnreadable(std::string(kMouse) + "/product_serial");
   tree.File(std::string(kMouse) + "/name", "Mouse\n");
   const std::string root = tree.Root();
   CHECK(AsNobody([&root] {
