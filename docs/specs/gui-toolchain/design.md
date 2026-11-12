@@ -392,8 +392,15 @@ Alternatives considered, each an unattended decision:
   - `sys/`:
     - `LibinputSession`: its `open_restricted` and `close_restricted`
       (R29), its log handler, which writes R29's line and counts
-      error-priority messages, and `Next(Deadline)`, which gives
-      `DeviceAdded`, `DeviceRemoved` or `Key` as core values.
+      error-priority messages (`LibinputMessageLine` does the escaping), and
+      `Next(Deadline)`, which gives `DeviceAdded`, `DeviceRemoved`, a core
+      `KeyEvent` or `Nothing`. `InitialDevices()` is the one place the
+      initial devices are collected, sorted by event number: it reads until
+      libinput is quiet for 300 ms, and `devices` and the `libinput lists
+      devices` case both call it. Its `open_restricted` opens the devnode
+      itself for now; display-core's seat helper will supply the descriptors
+      later. The session is made by `Open()` and not moved, as libinput holds
+      a pointer to it.
     - `UinputKeyboard`, which makes the test keyboard and destroys it in
       its destructor (R31).
     - `Face`: `Face::Load(path)`, which loads face 0 at 16 pixels per
@@ -975,3 +982,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | gui-check | `Shaper` is `Face` (`Face::Load`, `Shape`), its handles owned by `unique_ptr`s with their destroy functions; `sys/output.h` holds `PrintLine` and `PrintError`, so the files outside `sys/` use no C function; `CurrentUid()` is in `sys/child_process.h`. | rebuild 6.2: architecture and idioms of the edges; the lint of the edges |
 | 2026-11-12 | Build, Gates and tests | gui-check's link takes `GUICHECK_LINK_LIBS`; `_lint-gui-check` lints its target-library files with its objects' flags; the gate lints and analyses `cxx_host_sources` (all C++ but gui-check's `sys/`, `commands.*`, `cases.*`, `main.cc`) and the audit's `c++ edges` lints those with the target flags. | rebuild 6.2 |
 | 2026-11-12 | Our libudev, Build | The libudev stamp also follows `build.mk`, so an edit of its name, ABI major, version or Links relinks it (the link flags are not in a flags file). | rebuild 6.2: `component_rebuilds.bats`, run for real, found a `build.mk` edit remade nothing |
+| 2026-11-12 | gui-check | `LibinputSession::InitialDevices()` is the one collection of the devices libinput adds at start, shared by `devices` and the cases; `Next` gives a core `KeyEvent` for keys. | rebuild 6.3: spike-1 architecture-reviewer 11 |

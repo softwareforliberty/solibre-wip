@@ -5,16 +5,22 @@
 #include "core/arguments.h"
 #include "core/lines.h"
 #include "core/values.h"
+#include "sys/libinput_session.h"
 #include "sys/output.h"
 #include "sys/shaper.h"
 
 namespace solibre::gui_check {
 
 int RunDevices() {
-  // libinput's session arrives with the devices command; until then no
-  // context can be made.
-  PrintError("gui-check: cannot start libinput");
-  return 1;
+  const auto session = LibinputSession::Open();
+  if (!session) {
+    PrintError("gui-check: " + session.error());
+    return 1;
+  }
+  for (const InputDevice &device : (*session)->InitialDevices()) {
+    PrintLine(DeviceLine(device));
+  }
+  return 0;
 }
 
 int RunShape(const Shape &command) {
