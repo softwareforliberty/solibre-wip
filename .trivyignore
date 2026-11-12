@@ -14,3 +14,8 @@ GHSA-xmj3-9gf7-h52w exp:2027-03-01
 # only a pseudo-version, no tagged release. Dev-only tools that never handle
 # untrusted input. Revisit when a release has it.
 GO-2026-5932 exp:2027-03-01
+
+# checkmake, dockerfmt, gitleaks, shfmt and trivy are prebuilt Go tools built
+# with Go stdlib 1.27.3; 1.27.4 has the fix. Build-time tools only: nothing in
+# the OS image uses Go. Bump the tools once releases built with Go 1.27.4 exist.
+CVE-2026-97054 exp:2026-12-12
