@@ -378,6 +378,30 @@ cxx_probe() {
   [[ ! -e "${objs}/gone.d" ]]
 }
 
+# Covers: gui-toolchain Q1
+@test "the pruning runs before the first compile, so a parallel build never prunes a fresh object" {
+  cxx_probe
+  "${build[@]}" >/dev/null
+
+  run "${build[@]}" -n -W src/org.solibre.udev/core/probe.h
+
+  prune="$(grep -n -m1 -e '-exec rm' <<<"${output}" | cut -d: -f1)"
+  compile="$(grep -n -m1 -e ' -c -o ' <<<"${output}" | cut -d: -f1)"
+  [[ -n "${prune}" && -n "${compile}" ]]
+  [[ "${prune}" -lt "${compile}" ]]
+}
+
+# Covers: gui-toolchain Q1
+@test "with PRUNE_BEFORE_BUILD empty a build prunes nothing" {
+  cxx_probe
+  "${build[@]}" >/dev/null
+
+  run "${build[@]}" -n -W src/org.solibre.udev/core/probe.h PRUNE_BEFORE_BUILD=
+
+  [[ "${output}" != *"-exec rm"* ]]
+  [[ "$(compiles)" -ge 1 ]]
+}
+
 # Covers: gui-toolchain Q1, R46
 @test "an edited C++ header recompiles no C test program" {
   cxx_probe

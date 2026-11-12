@@ -332,11 +332,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     cxx_sources = $(call cxx_kind_tests,$(call test_kind,$(1)))/$(notdir $(1)).cc \
         $(foreach l,$(CXX_LAYERS_$(call test_kind,$(1))), \
         $(wildcard src/$(call cxx_bundle,$(1))/$(l)/*.cc))
-    # The headers of the program's bundle, in and out of the tests, and the
-    # support header every test takes.
-    cxx_headers = $(wildcard src/$(call cxx_bundle,$(1))/*.h \
-        src/$(call cxx_bundle,$(1))/*/*.h tests/$(call cxx_bundle,$(1))/*.h \
-        tests/$(call cxx_bundle,$(1))/*/*.h) $(SUPPORT_HEADERS)
     sandbox_part = $(patsubst sandbox-%,%,$(call test_kind,$(1)))
     SANDBOX_CORE_SRCS := $(wildcard $(SANDBOX_SRC_DIR)/core/*.c)
     test_file = $(if $(call is_sandbox,$(1)), \
@@ -374,7 +369,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -I$(OBJ)/include, \
         $(if $(call is_sandbox,$(1)),$(SANDBOX_CPPFLAGS), \
         $(if $(filter core,$(call test_kind,$(1))),,$(INIT_CPPFLAGS))))
-    test_deps = $(if $(call is_cxx,$(1)),$(NATIVE_CXX_DEPS) $(PATHS_H),$(if $(call is_sandbox,$(1)), \
+    test_deps = $(if $(call is_cxx,$(1)),$(NATIVE_CXX_DEPS) $(PATHS_H), \
+        $(if $(call is_sandbox,$(1)), \
         $(SANDBOX_HEADERS) $(SUPPORT_HEADERS), \
         $(if $(filter core,$(call test_kind,$(1))),$(INIT_HEADERS), \
         $(HEADER_DEPS))))
@@ -423,13 +419,18 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PRUNE_BEFORE_BUILD ?= _prune-tests
     TEST_CC_FILES := $(addsuffix .cc,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
 
-    $(TEST_CC_FILES): $(TEST_OBJ)/%.cc: FORCE | $(PRUNE_BEFORE_BUILD) $$(TEST_OBJ)/$$(call test_kind,$$*)
-	$(file >$@.new,$(call test_compile,$*) $(call test_dep_flags,$*) $(TEST_CC_KEY) $(call test_compiler_id,$*))
+    test_flags = $(call test_compile,$(1)) $(call test_dep_flags,$(1)) \
+        $(TEST_CC_KEY) $(call test_compiler_id,$(1))
+    test_kind_dir = $(TEST_OBJ)/$(call test_kind,$*)
+    $(TEST_CC_FILES): $(TEST_OBJ)/%.cc: FORCE | $(PRUNE_BEFORE_BUILD) $$(test_kind_dir)
+	$(file >$@.new,$(call test_flags,$*))
 	$(INSTALL_NEW)
 
     # An object is named <program>.objs/<source without .c or .cc>.o.
     objs_program = $(word 1,$(subst .objs/, ,$(1)))
-    objs_source = $(word 2,$(subst .objs/, ,$(1)))$(if $(call is_cxx,$(call objs_program,$(1))),.cc,.c)
+    objs_source = $(addsuffix \
+        $(if $(call is_cxx,$(call objs_program,$(1))),.cc,.c), \
+        $(word 2,$(subst .objs/, ,$(1))))
     test_objs = $(patsubst %.cc,$(TEST_OBJ)/$(1).objs/%.o, \
         $(patsubst %.c,$(TEST_OBJ)/$(1).objs/%.o,$(call test_sources,$(1))))
 
@@ -448,7 +449,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	mkdir -p $(dir $@)
 	$(call test_compile,$(object_program)) $(call test_object_flags,$(object_program)) -c -o $@ $<
 
-    -include $(shell find $(TEST_OBJ) -name '*.d' 2>/dev/null)
+    -include $(foreach p,$(ALL_TEST_PROGRAMS), \
+        $(patsubst %.o,%.d,$(call test_objs,$(p))))
 
     $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)): $(TEST_OBJ)/%: $$(call test_objs,$$*)
 	$(call test_compile,$*) $(if $(call is_cxx,$*),$(TEST_CXX_LINK)) -o $@ $^
@@ -471,11 +473,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     endef
     # In a kept program's objects folder, only the objects it compiles now and
-    # their notes (*.gcno) and header lists (*.d) stay, so a source it dropped leaves nothing for
-    # gcovr to read.
+    # their notes (*.gcno) and header lists (*.d) stay, so a source it dropped
+    # leaves nothing for gcovr to read.
     # Four recipe lines for each program, one for the objects, one for the
-    # notes, one for the header lists and one for anything else, run in the folder so that the paths are
-    # short: no line outgrows the kernel's limit on an argument however many
+    # notes, one for the header lists and one for anything else, run in the
+    # folder so that the paths are short: no line outgrows the kernel's limit on an argument however many
     # sources a program compiles (the blank line ends the definition).
     prune_kept = $(patsubst $(TEST_OBJ)/$(1).objs/%,./%,$(call test_objs,$(1)))
     define prune_objs
@@ -1267,7 +1269,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     # The link flags every library takes, and the runpath and link folders of
     # the bundles it links.
-    library_ldflags = $(TARGET_LDFLAGS) $(call runpath_flags,$(1))$(if $(2), $(call rpath_link_flags,$(2)))
+    library_ldflags = $(TARGET_LDFLAGS) $(call runpath_flags,$(1)) \
+        $(if $(2),$(call rpath_link_flags,$(2)))
     # -Wl,-rpath-link of the build folders of bundles that a link needs only to
     # check what the bundles it links need in turn. $(call rpath_link_flags,<bundle id>...)
     rpath_link_flags = $(foreach b,$(1),-Wl,-rpath-link,$(CURDIR)/$(BUNDLES)/$(b))
@@ -1288,7 +1291,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     # Where the built library is read from: its prefix's lib, or, for a
     # library whose folder lies outside the prefix (<ID>_LIBDIR), the staged
     # tree. The same variable gives Meson its --libdir.
-    $(1)_BUILT  := $$(if $$($(1)_LIBDIR),$$($(1)_STAGE)$$($(1)_LIBDIR),$$($(1)_PREFIX)/lib)/$$($(1)_LIB)
+    $(1)_LIBROOT := $$(if $$($(1)_LIBDIR),$$($(1)_STAGE)$$($(1)_LIBDIR),$$($(1)_PREFIX)/lib)
+    $(1)_BUILT  := $$($(1)_LIBROOT)/$$($(1)_LIB)
     $(1)_LIBFLAG := $$(if $$($(1)_LIBDIR),--libdir=$$($(1)_LIBDIR))
     $$($(1)_BUNDLE)_ABI_MAJOR := $$($(1)_ABI_MAJOR)
     $$($(1)_BUNDLE)_PREFIX    := $$($(1)_PREFIX)
@@ -1518,7 +1522,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(BUNDLES)/$(b)/$(call list_file,$(firstword $($(b)_FILES))))
     GUICHECK_LINK_LIBS ?= -nostdlib++ -lc++
     GUICHECK_SOURCES  := $(wildcard $(GUICHECK_SRC_DIR)/*.cc $(GUICHECK_SRC_DIR)/*/*.cc)
-    GUICHECK_OBJECTS  := $(patsubst $(GUICHECK_SRC_DIR)/%.cc,$(GUICHECK_WORK)/%.o,$(GUICHECK_SOURCES))
+    GUICHECK_OBJECTS  := $(GUICHECK_SOURCES:$(GUICHECK_SRC_DIR)/%.cc=$(GUICHECK_WORK)/%.o)
 
     # The bundle and the file of each font a case reads, from the fonts'
     # fragments: SOLIBRE_GUI_FONT_<font>_BUNDLE and _FILE.
@@ -1540,9 +1544,9 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$(INSTALL_NEW)
 
     # The audit's lint of gui-check's edges, every source outside core/, which
-    # read the libraries' headers and which the gate cannot compile natively: clang-tidy with the flags every
-    # object gets and the target's config, and Cppcheck with the include
-    # folders. The core is linted by the gate.
+    # read the libraries' headers and which the gate cannot compile natively:
+    # clang-tidy with the flags every object gets and the target's config,
+    # and Cppcheck with the include folders. The core is linted by the gate.
     GUICHECK_EDGE_SOURCES = $(filter-out $(GUICHECK_SRC_DIR)/core/%,$(GUICHECK_SOURCES))
     GUICHECK_TIDY = clang-tidy-18 --quiet $(GUICHECK_EDGE_SOURCES) -- \
         --config=$(CURDIR)/$(SETTINGS)/target-cxx.cfg $(CXX_LANGUAGE) \
@@ -1559,7 +1563,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     GUICHECK_OBJECT_DEPS = $(GUICHECK_FLAGS_FILE) $(GUICHECK_DIGESTS)
 
-    $(GUICHECK_WORK)/%.o: $(GUICHECK_SRC_DIR)/%.cc $(GUICHECK_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H)
+    GUICHECK_ORDER := $(PATHS_H) $(IDENTITIES_H)
+    $(GUICHECK_WORK)/%.o: $(GUICHECK_SRC_DIR)/%.cc $(GUICHECK_OBJECT_DEPS) | $(GUICHECK_ORDER)
 	mkdir -p $(dir $@)
 	$(CXX_TARGET) $(GUICHECK_CXXFLAGS) -MMD -MP -c -o $@ $<
 
@@ -1633,7 +1638,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     font_list  = $(foreach w,$($(1)_FONT_FILES),$(call font_name,$(w)):0644) manifest.kdl:0644
     font_stage = $(EDITION_STAGE)/$(call font_bundle,$($(1)_FONT_BUNDLE))
     stage_font = $(call stage_bundle,$(call font_stage,$(1)),$($(1)_FONT_BUNDLE),$(call font_list,$(1)))
-    XKB_DIR    := $(call edition_relative,$(call library_bundle,$(XKBCOMMON_BUNDLE),$(XKBCOMMON_ABI_MAJOR)))
+    XKB_BUNDLE := $(call library_bundle,$(XKBCOMMON_BUNDLE),$(XKBCOMMON_ABI_MAJOR))
+    XKB_DIR    := $(call edition_relative,$(XKB_BUNDLE))
     XKB_STAGE  := $(EDITION_STAGE)/$(XKB_DIR)/xkb
 
     define STAGE_GUI :=

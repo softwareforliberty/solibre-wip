@@ -575,8 +575,10 @@ Alternatives considered, each an unattended decision:
     and `CXX_BUILD_FLAGS`, ASan and UBSan, or `--coverage` for the coverage
     build; a link also takes `-stdlib=libc++`) are the
     C++ counterparts of `TEST_CC` and `TEST_CFLAGS`. Every object waits for
-    `NATIVE_CXX_DEPS`, `libcxx-native`'s stamp and `native-cxx.cfg`, and for
-    the headers of its bundle and `tests/support/`. `_c-tests` reads the C
+    `NATIVE_CXX_DEPS`, `libcxx-native`'s stamp and `native-cxx.cfg`,
+    `<solibre/paths.h>`, its program's flags file and the headers its `.d`
+    file lists (`-MMD -MP`). The pruning of stale objects runs before any
+    compile (`PRUNE_BEFORE_BUILD`, which the audit sets empty). `_c-tests` reads the C
     programs' coverage with GCC's `gcov` and, in a second `gcovr` run, the
     C++ programs' with `llvm-cov-18 gcov`, as Clang's notes differ. UBSan's
     checks are branches no test takes, so the C++ programs gcovr reads are a
@@ -1017,3 +1019,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | gui-check | `ChildProcess::Start` forks with one child-to-parent pipe and the child closes the inherited descriptors; a timed-out `Wait` kills and reaps the child, as does the destructor; the hotplug watcher restarts its deadline after each event it reports. | rebuild 6.4: spike-1 resource-leak-reviewer 1, spike-2 resource-leak-reviewer 1, spike-1 bug-reviewer 6 |
 | 2026-11-12 | gui-check | `RunAllCases` owns the libinput session, opened before the table and passed to the three libinput cases by reference; `Keymap` is a class with `Compile` and `LookUp`; `Face` gains `RenderHasInk`; `InitialDevices()` skips events that are not device adds. | rebuild 6.5: spike-1 architecture-reviewer 10 |
 | 2026-11-12 | gui-check | `sys/readiness.h` holds `WaitReadable(fd, Deadline)`, the one bounded wait that `ChildProcess`, `LibinputSession` and the hotplug watcher share; `InitialDevices()` goes on past events that are not device adds, as the design says. | rebuild 6.5: the audit's jscpd (a duplicate poll loop) and lizard (the watcher's complexity) |
+| 2026-11-12 | Gates and tests | The body states the test objects' dependency rule (the `.d` headers, the pruning before any compile); the unused `cxx_headers` macro is gone. | rebuild review 2: architecture-reviewer |

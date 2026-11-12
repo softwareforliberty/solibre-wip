@@ -17,3 +17,10 @@
 
   [[ "${status}" -eq 1 ]]
 }
+
+# Covers: gui-toolchain Q1
+@test "the gate builds and runs the tests with a job slot for each core" {
+  run grep -F -e 'make -j "$(nproc)" _test ' scripts/check
+
+  [[ "${status}" -eq 0 ]]
+}
