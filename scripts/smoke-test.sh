@@ -88,6 +88,7 @@ readonly SESSION_STEPS=(
   "console log level|step_console_level"
   "sandbox|step_sandbox"
   "gui|step_gui"
+  "root listing after gui|step_root_listing"
   "powers off|step_poweroff"
 )
 readonly STEP_SECONDS="${STEP_TIMEOUT:-15}"
@@ -480,6 +481,24 @@ step_sandbox() {
   [[ "${got}" == "${SANDBOX_LINES}" ]]
 }
 
+# gui-toolchain R41: succeeds when the lines, up to the first that is not a
+# device line, hold the keyboard's line and then a line ending in `: pointer`.
+gui_devices_in_order() {
+  local keyboard=-1 pointer=-1 index line
+  for index in "${!lines[@]}"; do
+    line="${lines[index]}"
+    [[ "${line}" == event* ]] || break
+    if ((keyboard < 0)) \
+      && [[ "${line}" =~ ^event[0-9]+:\ AT\ Translated\ Set\ 2\ keyboard:\ keyboard$ ]]; then
+      keyboard="${index}"
+    fi
+    if [[ "${line}" =~ ^event[0-9]+:\ .*:\ pointer$ ]]; then
+      pointer="${index}"
+    fi
+  done
+  ((keyboard >= 0 && pointer > keyboard))
+}
+
 # gui-toolchain R41: gui-check proves libinput on our libudev, the text
 # libraries and the fonts in the booted system, and leaves nothing, a core
 # file included, in its new empty working folder. The keyboard's line and a
@@ -499,15 +518,13 @@ step_gui() {
   step_line "${line}" "${GUI_TIMEOUT}" || return 1
   got="$(grep -E '^(event|gui-check: |status |files |A \[|empty \[|bad \[|usage: )' \
     <<<"${SESSION_OUT}")"
-  grep -Eq '^event[0-9]+: AT Translated Set 2 keyboard: keyboard$' \
-    <<<"${got}" || return 1
-  grep -Eq '^event[0-9]+: .*: pointer$' <<<"${got}" || return 1
   mapfile -t lines <<<"${got}"
+  gui_devices_in_order || return 1
   # Drop the device lines, which come first, then compare the rest.
-  while [[ "${#lines[@]}" -gt 0 && "${lines[0]}" == event* ]]; do
+  while ((${#lines[@]} > 0)) && [[ "${lines[0]}" == event* ]]; do
     lines=("${lines[@]:1}")
   done
-  [[ "${#lines[@]}" -eq $((${#GUI_LINES[@]} + 1)) ]] || return 1
+  ((${#lines[@]} == ${#GUI_LINES[@]} + 1)) || return 1
   for index in "${!GUI_LINES[@]}"; do
     [[ "${lines[index]}" =~ ^${GUI_LINES[index]}$ ]] || return 1
   done

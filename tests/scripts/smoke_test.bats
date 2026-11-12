@@ -90,10 +90,12 @@ gui_reply() {
     "harfbuzz forms emoji" "monospace advances")
   local lines=() name result
   sleep "${FAKE_GUI_DELAY:-0}"
+  [ -z "${FAKE_GUI_POINTER_FIRST:-}" ] \
+    || lines+=("event1: QEMU Virtio Mouse: pointer")
   [ -n "${FAKE_GUI_NO_KEYBOARD:-}" ] \
-    || lines+=("event1: AT Translated Set 2 keyboard: keyboard")
-  [ -n "${FAKE_GUI_NO_POINTER:-}" ] \
-    || lines+=("event2: QEMU Virtio Mouse: pointer")
+    || lines+=("event2: AT Translated Set 2 keyboard: keyboard")
+  [ -n "${FAKE_GUI_NO_POINTER:-}" ] || [ -n "${FAKE_GUI_POINTER_FIRST:-}" ] \
+    || lines+=("event3: QEMU Virtio Mouse: pointer")
   for name in "${names[@]}"; do
     result="ok"
     [ "${name}" != "${FAKE_GUI_FAILED:-}" ] || result="failed (timed out)"
@@ -104,11 +106,14 @@ gui_reply() {
     lines[2]="${lines[3]}"
     lines[3]="${first}"
   fi
+  local bad="bad [3 0 1100 0 0 0]" missing="gui-check: missing.ttf: cannot open resource"
+  [ -z "${FAKE_GUI_BAD_EMPTY:-}" ] || bad="bad []"
+  [ -z "${FAKE_GUI_MISSING_OK:-}" ] || missing="gui-check: missing.ttf: ok"
   lines+=("status ${FAKE_GUI_STATUS:-0}" "A [123 0 910 0 0 0]" "empty []"
-    "bad [3 0 1100 0 0 0]" "gui-check: missing.ttf: cannot open resource"
-    "status 1"
-    "usage: gui-check [devices | shape <font file> <text>]" "status 2"
-    "files ${FAKE_GUI_FILES:-0}")
+    "${bad}" "${missing}" "status 1")
+  [ -n "${FAKE_GUI_NO_USAGE:-}" ] \
+    || lines+=("usage: gui-check [devices | shape <font file> <text>]")
+  lines+=("status ${FAKE_GUI_USAGE_STATUS:-2}" "files ${FAKE_GUI_FILES:-0}")
   printf '%s\r\n' "${lines[@]}" | head -c -2
 }
 while read -r -N1 ch <&4; do
@@ -147,7 +152,15 @@ while read -r -N1 ch <&4; do
       sleep "${FAKE_RESTART_DELAY:-0}"
       reply ""
       ;;
-    *'ls -A /)'$'\r') reply "applications components library system users virtual volumes" ;;
+    *'ls -A /)'$'\r')
+      echo x >>"${FAKE_DIR}/listings"
+      if [ -n "${FAKE_ROOT_LEFT_BY_GUI:-}" ] \
+        && [ "$(wc -l <"${FAKE_DIR}/listings")" -gt 1 ]; then
+        reply "applications components library system users virtual volumes core"
+      else
+        reply "applications components library system users virtual volumes"
+      fi
+      ;;
     *'kernel/printk;'*$'\r') reply "level 4" ;;
     *'poweroff'$'\r')
       [ -z "${FAKE_PROMPT_FIRST:-}" ] || printf '%s' "${prompt}" >&3
@@ -348,7 +361,7 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
     "ls from toybox" "no /etc" "edition read-only" "process substitution"
     "job control" "line editing" "history" "terminal description"
     "orphans reaped" "shell restarts" "root listing" "console log level"
-    "sandbox" "gui" "powers off")
+    "sandbox" "gui" "root listing after gui" "powers off")
   local previous=-1 position label
   for label in "${labels[@]}"; do
     [[ "${output}" == *"  PASS  ${label}"* ]]
@@ -489,6 +502,56 @@ wrong_reply_fails_only_after() {
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"  FAIL  gui"* ]]
+}
+
+# Covers: gui-toolchain R41
+@test "the gui step fails when the pointer line comes before the keyboard's" {
+  FAKE_GUI_POINTER_FIRST=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  gui"* ]]
+}
+
+# Covers: gui-toolchain R30, R41
+@test "the gui step fails when the glyph of an invalid byte is missing" {
+  FAKE_GUI_BAD_EMPTY=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  gui"* ]]
+}
+
+# Covers: gui-toolchain R30, R41
+@test "the gui step fails when a missing font file is not reported" {
+  FAKE_GUI_MISSING_OK=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  gui"* ]]
+}
+
+# Covers: gui-toolchain R32, R41
+@test "the gui step fails when the usage line is missing" {
+  FAKE_GUI_NO_USAGE=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  gui"* ]]
+}
+
+# Covers: gui-toolchain R32, R41
+@test "the gui step fails when an unknown command does not exit with status 2" {
+  FAKE_GUI_USAGE_STATUS=0 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  gui"* ]]
+}
+
+# Covers: gui-toolchain R39, R41
+@test "the root listing is checked again after the gui step and fails when gui-check left a folder" {
+  FAKE_ROOT_LEFT_BY_GUI=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  PASS  root listing"* ]]
+  [[ "${output}" == *"  PASS  gui"* ]]
+  [[ "${output}" == *"  FAIL  root listing after gui"* ]]
 }
 
 # Covers: gui-toolchain R41

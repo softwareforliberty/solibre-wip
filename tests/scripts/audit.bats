@@ -181,7 +181,7 @@ docker_lines() {
   [[ "${lines[1]}" == *"equivalent-mutants.txt src/a.c src/b.c "* ]]
 }
 
-# Covers: gui-toolchain R23, R24
+# Covers: gui-toolchain Q1
 @test "the read-only containers drop every capability but the six they need" {
   export LISTING=$'core/test_a src/a.c'
   audit_function c_mutation_tests

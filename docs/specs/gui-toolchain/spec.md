@@ -317,7 +317,9 @@ set of cases that a new smoke step checks. The users are the `display-core`,
 ### Running and testing
 
 - **R41:** The smoke test's UEFI session gains the `gui` step in
-  [Smoke test](#smoke-test), after `sandbox` and before `powers off`.
+  [Smoke test](#smoke-test), after `sandbox`, and then the `root listing`
+  step again, before `powers off`, so that R39's `/` is listed after the
+  session has run gui-check, libinput, xkbcommon and the uinput keyboard.
 - **R42:** `tests/build/edition_image.bats` checks R33 to R37 and R40
   against the built image, and R3 on `libudev.so.1` and `gui-check`; a
   `tests/build/` bats file checks R2 to R4 by compiling small programs with
@@ -499,7 +501,7 @@ Fonts are the upright files of their bundles, shaped as R30 says.
 | `c++ runtime` | formats 42 with `std::format("{:>5}")`, sorts `{3, 1, 2}`, returns 7 through a `std::expected`, and sets a value from a `std::thread` it then joins | it gets `   42`, `{1, 2, 3}`, 7 and the thread's value |
 | `libudev lists devices as display` | a child running as the non-root identity enumerates input devices; the parent does the same as uid 0 | both list the same, non-empty set of event devices, with the same devnodes and `ID_INPUT*` properties |
 | `libudev sees hotplug as display` | a child running as the non-root identity monitors `input` events and tells the parent once receiving is enabled; the parent then makes the test keyboard, and destroys it once the child reports `add` | within the timeout of each wait, the child is receiving, gets `add` for an event device whose parent's `name` is `gui-check keyboard` and whose `ID_INPUT_KEYBOARD` is `1`, then `remove` for the same syspath |
-| `libinput lists devices` | creates the context of `gui-check devices` | a device with `keyboard` and one with `pointer` are added |
+| `libinput lists devices` | uses the libinput context of `gui-check devices`, which `gui-check` opens before the cases and shares among the three libinput cases (so it is listening through the cases before them, and an error it logs there counts against `libinput loads quirks`) | a device with `keyboard` and one with `pointer` are added |
 | `libinput loads quirks` | the same context | libinput logged no error-priority message |
 | `libinput sees hotplug` | with that context, makes the test keyboard, writes `KEY_A` pressed then released, then destroys it | within the timeout of each: a device `gui-check keyboard` with `keyboard` is added, key 30 is pressed and released, and that device is removed |
 | `xkbcommon maps keys` | compiles the keymap for rules `evdev`, model `pc105`, layout `us` from its default paths, and looks up keycode 38 | it compiles, and gives keysym `a`, and `A` with Shift down |
@@ -539,11 +541,12 @@ libraries/org.xkbcommon/0/xkb/…                                (R37)
 ### Smoke test
 
 As console-shell's [Smoke test](../console-shell/spec.md#smoke-test), with
-one more row, whose step waits up to 60 seconds:
+one more row, whose step waits up to 60 seconds, followed by the
+`root listing` row again, labelled `root listing after gui` (R39):
 
 | Label | Sends | Passes when |
 | --- | --- | --- |
-| `gui` | `(cd "$(mktemp -d)" \|\| exit; g=/system/current/commands/org.solibre.gui-check/gui-check; i=/system/current/fonts/me.rsms.inter/InterVariable.ttf; "$g" devices; "$g"; echo "status $?"; echo "A [$("$g" shape "$i" A)]"; echo "empty [$("$g" shape "$i" '')]"; echo "bad [$("$g" shape "$i" $'\xff')]"; "$g" shape missing.ttf A; echo "status $?"; "$g" bogus; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")⏎` | in this order: a line matching `event[0-9]+: AT Translated Set 2 keyboard: keyboard`, a line ending in `: pointer`, the twelve `ok` lines of [Cases](#cases) in order, `status 0`, a line matching `A \[[1-9][0-9]* 0 [1-9][0-9]* 0 0 0\]`, `empty []`, a line matching `bad \[[0-9]+ 0 [1-9][0-9]* 0 0 0\]` (one glyph, R30's replacement character), `gui-check: missing.ttf: cannot open resource`, `status 1`, R32's usage line, `status 2`, then `files 0` |
+| `gui` | `(cd "$(mktemp -d)" \|\| exit; g=/system/current/commands/org.solibre.gui-check/gui-check; i=/system/current/fonts/me.rsms.inter/InterVariable.ttf; "$g" devices; "$g"; echo "status $?"; echo "A [$("$g" shape "$i" A)]"; echo "empty [$("$g" shape "$i" '')]"; echo "bad [$("$g" shape "$i" $'\xff')]"; "$g" shape missing.ttf A; echo "status $?"; "$g" bogus; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")⏎` | in this order: a line matching `event[0-9]+: AT Translated Set 2 keyboard: keyboard`, then a line ending in `: pointer` (a pointer line before the keyboard's alone does not pass), the twelve `ok` lines of [Cases](#cases) in order, `status 0`, a line matching `A \[[1-9][0-9]* 0 [1-9][0-9]* 0 0 0\]`, `empty []`, a line matching `bad \[[0-9]+ 0 [1-9][0-9]* 0 0 0\]` (one glyph, R30's replacement character), `gui-check: missing.ttf: cannot open resource`, `status 1`, R32's usage line, `status 2`, then `files 0` |
 
 ## Quality requirements
 
@@ -554,7 +557,11 @@ one more row, whose step waits up to 60 seconds:
   out `gui-check`'s code that calls FreeType, HarfBuzz, xkbcommon,
   libinput, our libudev or uinput, or runs a child as the non-root
   identity, and its case table and `main`; the `gui` smoke step proves
-  them, R30's and R32's outcomes included. `gui-check`'s pure core stays
+  them, R30's and R32's outcomes included. R29's failure path
+  (`gui-check: cannot start libinput`, exit 1) and the routing of libinput's
+  error messages to standard error have no run that reaches them in the
+  smoke test or natively, except the format of the message line; that is
+  accepted. `gui-check`'s pure core stays
   under the floor, tested natively: argument parsing with R32's usage
   error, R31's uid check, and the device, glyph and case lines.
 - **Q2:** Both scripts name `languages/C++` on their `Guides:` lines and
@@ -720,4 +727,7 @@ None.
 | 2026-11-12 | R10, Assumptions, Open questions | The relative `__FILE__` source paths in the vendored libraries' assertion messages are allowed. Recorded as a user decision. | spec-reviewer 1 (spike-1); the user's answer |
 | 2026-11-12 | R10, Unix paths | The table is complete from the spike's `strings` and source sweep; a path the rebuild finds is added in console-shell R22's order, with a change log row. | spec-reviewer 2 (spec-6) |
 | 2026-11-12 | Unix paths | xkbcommon's legacy root fallback is `<xkbcommon bundle>/X11/xkb`, not `<xkbcommon bundle>/../X11/xkb`. | spec-reviewer 3 (spike-2): `strings` on `libxkbcommon.so.0` shows `/system/current/libraries/org.xkbcommon/0/X11/xkb`. |
+| 2026-11-12 | R39, R41, Smoke test | The smoke test lists `/` again after the `gui` step (`root listing after gui`), and the `gui` step needs the keyboard's line before a pointer line, as its row said. | rebuild review 1: spec-reviewer 3, 6 |
+| 2026-11-12 | Cases | The `libinput lists devices` row says the context is opened before the cases and shared by the three libinput cases, as the design does. | rebuild review 1: spec-reviewer 5 |
+| 2026-11-12 | Q1 | R29's failure path (`cannot start libinput`, exit 1) and the routing of libinput's error messages are accepted as unproven; only their line format is tested. | rebuild review 1: spec-reviewer 7 |
 | 2026-11-12 | Unix paths | Added `/sys`, the alias of the sysfs root R18 accepts, which `strings` shows in `libudev.so.1`. | rebuild 5.9: the `strings` check over the new ELF files |

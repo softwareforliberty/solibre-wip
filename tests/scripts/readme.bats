@@ -94,6 +94,21 @@
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: gui-toolchain R45
+@test "console-shell's spec lists the GUI toolchain's edition entries, its smoke test rows and the change" {
+  local spec=docs/specs/console-shell/spec.md layout row
+
+  grep -qE '^commands/org.solibre.gui-check/ +dir 0755 .*gui-check file 0755, manifest.kdl file 0644' "${spec}"
+  grep -qE '^fonts/ +dir 0755 .*each font bundle.s folder with its files and manifest.kdl' "${spec}"
+  grep -qE '^libraries/<bundle>/<abi>/ +dir 0755 .*FreeType, HarfBuzz, libevdev, mtdev, our libudev, libinput and xkbcommon' "${spec}"
+  row="$(grep -F '| `gui` |' "${spec}")"
+  [[ "${row}" == *"gui-toolchain's [Smoke test]"*"after \`sandbox\`"* ]]
+  grep -qE '^\| 2026-11-12 \| Edition layout, Smoke test \|.*\| gui-toolchain R45 \|$' "${spec}"
+  layout="$(grep -c 'gui-toolchain R45' "${spec}")"
+  [[ "${layout}" -ge 5 ]]
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
 # Covers: gui-toolchain R44
 @test "gui.md gives the settled runtime, RTTI and library build in the language bullet, and the task row names libc++" {
   local language row

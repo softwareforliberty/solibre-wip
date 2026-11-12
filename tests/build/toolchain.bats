@@ -87,6 +87,15 @@ rejects() {
   [[ "${output}" == *"$2"* ]]
 }
 
+# Writes a source and checks the native compiler refuses it with the message.
+native_rejects() {
+  printf '%s\n' "$1" >"${work}/reject.cc"
+  run native_cxx -fsyntax-only "${work}/reject.cc"
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"$2"* ]]
+}
+
 @test "throw fails to compile" {
   rejects 'int main() { throw 1; }' "cannot use 'throw' with exceptions disabled"
 }
@@ -143,7 +152,7 @@ A* Up(B* b) { return dynamic_cast<A*>(b); }' >"${work}/upcast.cc"
   [[ "${status}" -eq 0 ]]
   for symbol in __cxa_throw __cxa_allocate_exception __cxa_begin_catch \
     __gxx_personality_v0 _Unwind_Resume; do
-    ! has_symbol "${symbol}"
+    ! has_symbol "${symbol}" || return 1
   done
 }
 
@@ -153,7 +162,7 @@ A* Up(B* b) { return dynamic_cast<A*>(b); }' >"${work}/upcast.cc"
   has_symbol __cxa_pure_virtual
   for symbol in __cxa_throw __cxa_allocate_exception __cxa_begin_catch \
     __gxx_personality_v0 _Unwind_Resume; do
-    ! has_symbol "${symbol}"
+    ! has_symbol "${symbol}" || return 1
   done
   [[ ! -e "${bundles}/org.llvm.libcxx/libc++abi.so.1" ]]
   [[ ! -e build/obj/libcxx/prefix/lib/libc++.a ]]
@@ -218,17 +227,15 @@ trap_status() {
 # Covers: gui-toolchain R46, R2
 @test "native: throw, try, typeid and a downcast fail to compile" {
   require_native
-  for source in 'int main() { throw 1; }' \
-    'int main() { try { return 1; } catch (...) { return 2; } }' \
-    '#include <typeinfo>
-int main() { return typeid(int).name() == nullptr; }' \
-    'struct A { virtual ~A() = default; };
+  native_rejects 'int main() { throw 1; }' \
+    "cannot use 'throw' with exceptions disabled"
+  native_rejects 'int main() { try { return 1; } catch (...) { return 2; } }' \
+    "cannot use 'try' with exceptions disabled"
+  native_rejects '#include <typeinfo>
+int main() { return typeid(int).name() == nullptr; }' "requires -frtti"
+  native_rejects 'struct A { virtual ~A() = default; };
 struct B : A {};
-B* Down(A* a) { return dynamic_cast<B*>(a); }'; do
-    printf '%s\n' "${source}" >"${work}/reject.cc"
-    run native_cxx -fsyntax-only "${work}/reject.cc"
-    [[ "${status}" -ne 0 ]]
-  done
+B* Down(A* a) { return dynamic_cast<B*>(a); }' "requires -frtti"
 }
 
 # Covers: gui-toolchain R46, R3
@@ -240,7 +247,7 @@ B* Down(A* a) { return dynamic_cast<B*>(a); }'; do
   [[ "${status}" -eq 0 ]]
   for symbol in __cxa_throw __cxa_allocate_exception __cxa_begin_catch \
     __gxx_personality_v0 _Unwind_Resume; do
-    ! has_symbol "${symbol}"
+    ! has_symbol "${symbol}" || return 1
   done
 }
 

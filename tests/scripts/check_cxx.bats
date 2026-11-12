@@ -254,7 +254,7 @@ make_tree() {
   grep -qx 'myfoss-os-build-obj:/os/build/obj' <<<"${output}"
 }
 
-# Covers: gui-toolchain R23, R24
+# Covers: gui-toolchain Q1
 @test "the gate's offline objects container may send to a netlink socket" {
   cd "${repo}"
   eval "${real_dev_obj}"

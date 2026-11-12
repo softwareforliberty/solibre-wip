@@ -430,7 +430,7 @@ check_line() {
   [[ "${status}" -eq 0 ]]
 }
 
-# Covers: gui-toolchain R26
+# Covers: gui-toolchain Q2
 @test "cxx-core-include finds an angle include that is not a bare standard name" {
   local line
   for line in '#include <sys/stat.h>' '#include <unistd.h>' \
@@ -440,7 +440,7 @@ check_line() {
   done
 }
 
-# Covers: gui-toolchain R26
+# Covers: gui-toolchain Q2
 @test "cxx-core-include passes standard names, fnmatch.h and own headers" {
   local line
   for line in '#include <string>' '#include <string_view>' '#include <cstdint>' \
@@ -450,7 +450,7 @@ check_line() {
   done
 }
 
-# Covers: gui-toolchain R26
+# Covers: gui-toolchain Q2
 @test "cxx-system-include finds an angle include with a slash or .h" {
   local line
   for line in '#include <sys/stat.h>' '#include <unistd.h>' \
@@ -460,7 +460,7 @@ check_line() {
   done
 }
 
-# Covers: gui-toolchain R26
+# Covers: gui-toolchain Q2
 @test "cxx-system-include passes standard names, solibre headers and quotes" {
   local line
   for line in '#include <string>' '#include <solibre/paths.h>' \
@@ -470,7 +470,7 @@ check_line() {
   done
 }
 
-# Covers: gui-toolchain R26
+# Covers: gui-toolchain Q2
 @test "device-include finds a quoted include of a device/ header only" {
   check_line device-include '#include "../device/scan.h"'
   [[ "${status}" -eq 1 ]]
@@ -482,7 +482,7 @@ check_line() {
   [[ "${status}" -eq 0 ]]
 }
 
-# Covers: gui-toolchain R26
+# Covers: gui-toolchain Q2
 @test "api-include finds a quoted include of an api/ header only" {
   check_line api-include '#include "../api/handles.h"'
   [[ "${status}" -eq 1 ]]

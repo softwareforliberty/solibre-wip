@@ -875,7 +875,7 @@ sysroot=build/obj/toolchain/sysroot
   [[ "$(sha256sum build/obj/digests/toolchain)" != "${digest}" ]]
 }
 
-# Covers: gui-toolchain R4, R5, R35
+# Covers: gui-toolchain R5, R35
 @test "the C++ runtime's bundle holds the library, the licence, the manifest and a digest" {
   bundle=build/obj/bundles/org.llvm.libcxx
   [[ -f "${bundle}/libc++.so.1" ]]

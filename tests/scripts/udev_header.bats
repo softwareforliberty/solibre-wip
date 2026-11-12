@@ -1,4 +1,4 @@
-# Covers: gui-toolchain R1, R17
+# Covers: gui-toolchain R17
 
 header_dir=src/org.solibre.udev
 

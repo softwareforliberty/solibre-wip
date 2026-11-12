@@ -552,6 +552,7 @@ control character, `↑` is `ESC [ A`.
 | `console log level` | `read -r level _ </virtual/processes/sys/kernel/printk; echo "level $level"⏎` | a line `level 4` |
 | `sandbox` | `(cd "$(mktemp -d)" \|\| exit; /system/current/commands/org.solibre.sandbox/sandbox-check; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")⏎` | the six `ok` lines of process-identities' [Sandbox check](../process-identities/spec.md#sandbox-check-cases) in order, then a line `status 0`, then a line `files 0` |
 | `gui` | gui-toolchain's [Smoke test](../gui-toolchain/spec.md#smoke-test) row, after `sandbox` | as that row says (gui-toolchain R45) |
+| `root listing after gui` | as `root listing`, after `gui` | as `root listing` (gui-toolchain R39, R41) |
 | `powers off` | `poweroff⏎` | a line ending in `init: powering off` (the next prompt may come first on that line), and QEMU exits on its own within 30 seconds |
 
 Over the whole UEFI log, three more checks: no line contains
@@ -746,3 +747,4 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-10 | R25, R42, Smoke test | New: init lowers the kernel's console log level to 4 before the shells start, and the smoke test checks it. | The user: the info line `clocksource: Watchdog remote CPU 1 read timed out` landed on the first Bash prompt's line in the window. |
 | 2026-11-11 | Edition layout, Smoke test | Added the sandbox bundle's entries and the `sandbox` row. | process-identities R23 |
 | 2026-11-12 | Edition layout, Smoke test | Added the GUI toolchain's bundles' entries and the `gui` row. | gui-toolchain R45 |
+| 2026-11-12 | Smoke test | Added the `root listing after gui` row, which lists `/` again after `gui`. | gui-toolchain R39, R41 |
