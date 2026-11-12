@@ -1465,6 +1465,95 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     .PHONY: _fonts
     _fonts: $(FONT_DIGESTS) $(FONT_MANIFESTS)
 
+    # ── gui-check (R29 to R32, R35, R36, R40) ─────────────────────────────────
+    # Compiled object by object with the target's C++ flags and a macro for the
+    # bundle and the file of each case font, then linked against the library
+    # files of its Links in build/obj/bundles/, with the runpath of their
+    # bundles. libevdev and mtdev are only for the linker to check what libinput
+    # needs. Its objects follow the digests of the toolchain and of the
+    # libraries, whose headers they read, and a flags file installed only when
+    # the flags change.
+    $(LIBCXX_BUNDLE)_DIGEST := $(DIGESTS)/libcxx
+    GUICHECK_SRC_DIR  := src/$(GUI_CHECK_BUNDLE)
+    GUICHECK_WORK     := $(OBJ)/gui-check
+    GUICHECK_COMMAND  := gui-check
+    GUICHECK_FILES    := $(GUICHECK_COMMAND):0755 manifest.kdl:0644
+    GUICHECK_FILE     := $(BUNDLES)/$(GUI_CHECK_BUNDLE)/$(GUICHECK_COMMAND)
+    GUICHECK_LINKS    := $(UDEV_BUNDLE) $(LIBINPUT_BUNDLE) $(XKBCOMMON_BUNDLE) \
+        $(FREETYPE_BUNDLE) $(HARFBUZZ_BUNDLE) $(LIBCXX_BUNDLE)
+    # What libinput needs in turn, which the linker finds but gui-check does not
+    # link.
+    GUICHECK_LINK_ONLY := $(LIBEVDEV_BUNDLE) $(MTDEV_BUNDLE)
+    # The libraries by file: all the Links but libc++, which the link names with
+    # -l and which a test replaces with its own.
+    GUICHECK_LIBRARIES = $(foreach b,$(filter-out $(LIBCXX_BUNDLE),$(GUICHECK_LINKS)),\
+        $(BUNDLES)/$(b)/$(call list_file,$(firstword $($(b)_FILES))))
+    GUICHECK_LINK_LIBS ?= -nostdlib++ -lc++
+    GUICHECK_SOURCES  := $(wildcard $(GUICHECK_SRC_DIR)/*.cc $(GUICHECK_SRC_DIR)/*/*.cc)
+    GUICHECK_OBJECTS  := $(patsubst $(GUICHECK_SRC_DIR)/%.cc,$(GUICHECK_WORK)/%.o,$(GUICHECK_SOURCES))
+
+    # The bundle and the file of each font a case reads, from the fonts'
+    # fragments: SOLIBRE_GUI_FONT_<font>_BUNDLE and _FILE.
+    GUICHECK_FONT_FLAGS = $(foreach f,$(FONT_BUNDLES),\
+        -DSOLIBRE_GUI_FONT_$(f)_BUNDLE='"$($(f)_FONT_BUNDLE)"' \
+        -DSOLIBRE_GUI_FONT_$(f)_FILE='"$($(f)_CASE_FONT)"')
+    # The prefixes' include folders of the libraries whose headers it reads.
+    GUICHECK_LIBRARY_INCLUDES = $(UDEV_PREFIX)/include $(LIBINPUT_PREFIX)/include \
+        $(XKBCOMMON_PREFIX)/include $(FREETYPE_PREFIX)/include/freetype2 \
+        $(HARFBUZZ_PREFIX)/include/harfbuzz
+    GUICHECK_CXXFLAGS = -I$(GUICHECK_SRC_DIR) -I$(OBJ)/include \
+        $(addprefix -isystem ,$(GUICHECK_LIBRARY_INCLUDES)) $(GUICHECK_FONT_FLAGS)
+    GUICHECK_FLAGS_FILE := $(OBJ)/gui-check-flags
+    GUICHECK_DIGESTS  = $(DIGESTS)/toolchain $(call link_digests,$(GUICHECK_LINKS))
+
+    $(GUICHECK_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(GUICHECK_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    # The audit's lint of gui-check's files that read the libraries' headers,
+    # which the gate cannot compile natively: clang-tidy with the flags every
+    # object gets and the target's config, and Cppcheck with the include
+    # folders. The core is linted by the gate.
+    GUICHECK_EDGE_SOURCES = $(wildcard $(GUICHECK_SRC_DIR)/sys/*.cc \
+        $(GUICHECK_SRC_DIR)/commands.cc $(GUICHECK_SRC_DIR)/cases.cc \
+        $(GUICHECK_SRC_DIR)/main.cc)
+    GUICHECK_TIDY = clang-tidy-18 --quiet $(GUICHECK_EDGE_SOURCES) -- \
+        --config=$(CURDIR)/$(SETTINGS)/target-cxx.cfg $(CXX_LANGUAGE) \
+        $(CXX_WARNINGS) -O2 $(GUICHECK_CXXFLAGS)
+    GUICHECK_CPPCHECK = cppcheck --std=c++20 --language=c++ --quiet \
+        --enable=warning,portability,unusedFunction --inline-suppr \
+        --error-exitcode=1 -I$(GUICHECK_SRC_DIR) -I$(OBJ)/include \
+        $(addprefix -I,$(GUICHECK_LIBRARY_INCLUDES)) $(GUICHECK_EDGE_SOURCES)
+
+    .PHONY: _lint-gui-check
+    _lint-gui-check:
+	$(GUICHECK_TIDY)
+	$(GUICHECK_CPPCHECK)
+
+    GUICHECK_OBJECT_DEPS = $(GUICHECK_FLAGS_FILE) $(GUICHECK_DIGESTS)
+
+    $(GUICHECK_WORK)/%.o: $(GUICHECK_SRC_DIR)/%.cc $(GUICHECK_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(GUICHECK_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(GUICHECK_WORK)/*.d $(GUICHECK_WORK)/*/*.d)
+
+    $(GUICHECK_FILE): $(call stamped,gui-check)
+	$(NO_COMMAND)
+
+    $(call stamped,gui-check): $(GUICHECK_OBJECTS) $(GUICHECK_DIGESTS) \
+        $(call missing,$(GUICHECK_FILE))
+	mkdir -p $(BUNDLES)/$(GUI_CHECK_BUNDLE) $(dir $@)
+	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(GUICHECK_LINKS),$(GUICHECK_LINK_ONLY)) \
+		-o $(GUICHECK_FILE).new $(GUICHECK_OBJECTS) $(GUICHECK_LIBRARIES) \
+		$(GUICHECK_LINK_LIBS)
+	$(CROSS_COMPILE)strip --strip-unneeded $(GUICHECK_FILE).new
+	$(call INSTALL_TO,$(GUICHECK_FILE)) && touch $@
+
+    .PHONY: _gui-check
+    _gui-check: $(GUICHECK_FILE) $(BUNDLES)/$(GUI_CHECK_BUNDLE)/manifest.kdl
+
     # ── Edition image ─────────────────────────────────────────────────────────
     # A fresh stage holds the edition's files; the timestamp and UUID are fixed,
     # so the same inputs give the same image (R14).
@@ -1477,10 +1566,12 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     BASH_DIR      := $(call edition_relative,$(call command_bundle,$(BASH_BUNDLE)))
     TOYBOX_DIR    := $(call edition_relative,$(call command_bundle,$(TOYBOX_BUNDLE)))
     SANDBOX_DIR   := $(call edition_relative,$(call command_bundle,$(SANDBOX_BUNDLE)))
+    GUICHECK_DIR  := $(call edition_relative,$(call command_bundle,$(GUI_CHECK_BUNDLE)))
     MUSL_STAGE    := $(EDITION_STAGE)/$(MUSL_DIR)
     BASH_STAGE    := $(EDITION_STAGE)/$(BASH_DIR)
     TOYBOX_STAGE  := $(EDITION_STAGE)/$(TOYBOX_DIR)
     SANDBOX_STAGE := $(EDITION_STAGE)/$(SANDBOX_DIR)
+    GUICHECK_STAGE := $(EDITION_STAGE)/$(GUICHECK_DIR)
 
     # What the image is built from, on one line (checkmake loses a rule whose
     # prerequisites continue on another).
@@ -1490,6 +1581,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(call bundle_inputs,$(TOYBOX_BUNDLE),$(TOYBOX_FILES)) $(TOYBOX_APPLETS) \
         $(call bundle_inputs,$(SANDBOX_BUNDLE),$(SANDBOX_FILES)) \
         $(foreach b,$(GUI_LIBRARY_BUNDLES),$(call bundle_inputs,$(b),$($(b)_FILES))) \
+        $(call bundle_inputs,$(GUI_CHECK_BUNDLE),$(GUICHECK_FILES)) \
         $(FONT_DIGESTS) $(FONT_MANIFESTS) $(DIGESTS)/xkb-data
 
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
@@ -1520,6 +1612,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     define STAGE_GUI :=
 $(foreach b,$(GUI_LIBRARY_BUNDLES),$(call stage_library,$(b))$(NL))
+$(call stage_bundle,$(GUICHECK_STAGE),$(GUI_CHECK_BUNDLE),$(GUICHECK_FILES))
 install -d -m 0755 $(EDITION_STAGE)/$(FONT_DIR)
 $(foreach f,$(FONT_BUNDLES),$(call stage_font,$(f))$(NL))
 rsync -r --chmod=D0755,F0644 $(XKBDATA_TREE)/ $(XKB_STAGE)/
@@ -1681,7 +1774,7 @@ $(BOOT_OBJ)/loader.conf loader/loader.conf
 
     .PHONY: _compile
     _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H) _fonts \
-        $(DIGESTS)/toolchain _libcxx _libraries _udev
+        $(DIGESTS)/toolchain _libcxx _libraries _udev _gui-check
 
     .PHONY: FORCE
     FORCE:

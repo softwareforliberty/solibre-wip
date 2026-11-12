@@ -188,6 +188,31 @@ make_tree() {
   [[ "${output}" != *tests/support* ]]
 }
 
+# Covers: gui-toolchain Q1, Q2
+@test "the lint and analysis list leaves out gui-check's files that need the target libraries" {
+  make_tree
+  mkdir -p src/org.solibre.gui-check/core src/org.solibre.gui-check/sys
+  touch src/org.solibre.gui-check/core/c.cc src/org.solibre.gui-check/core/c.h \
+    src/org.solibre.gui-check/sys/s.cc src/org.solibre.gui-check/sys/s.h \
+    src/org.solibre.gui-check/commands.cc src/org.solibre.gui-check/commands.h \
+    src/org.solibre.gui-check/cases.cc src/org.solibre.gui-check/main.cc
+
+  run cxx_host_sources
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *src/org.solibre.udev/core/a.cc* ]]
+  [[ "${output}" == *src/org.solibre.gui-check/core/c.cc* ]]
+  [[ "${output}" == *src/org.solibre.gui-check/core/c.h* ]]
+  [[ "${output}" == *tests/org.solibre.gui-check/t.cc* ]]
+  [[ "${output}" != *src/org.solibre.gui-check/sys* ]]
+  [[ "${output}" != *src/org.solibre.gui-check/commands* ]]
+  [[ "${output}" != *src/org.solibre.gui-check/cases* ]]
+  [[ "${output}" != *src/org.solibre.gui-check/main* ]]
+  run cxx_sources
+  [[ "${output}" == *src/org.solibre.gui-check/sys/s.cc* ]]
+  [[ "${output}" == *src/org.solibre.gui-check/main.cc* ]]
+}
+
 @test "the gate's offline objects container mounts each vendor volume read-only" {
   cd "${repo}"
   eval "${real_dev_obj}"

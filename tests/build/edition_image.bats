@@ -210,6 +210,9 @@ expected_listing() {
     'commands/org.gnu.bash/manifest.kdl f 644' \
     'commands/org.gnu.bash/profile f 644' \
     'commands/org.gnu.bash/termcap f 644' \
+    'commands/org.solibre.gui-check d 755' \
+    'commands/org.solibre.gui-check/gui-check f 755' \
+    'commands/org.solibre.gui-check/manifest.kdl f 644' \
     'commands/org.solibre.init d 755' \
     'commands/org.solibre.init/init f 755' \
     'commands/org.solibre.init/manifest.kdl f 644' \
@@ -264,6 +267,16 @@ expected_listing() {
     abi="${entry##*:}"
     cmp "${tree}/libraries/${bundle}/${abi}/manifest.kdl" "src/${bundle}/manifest.kdl"
   done
+}
+
+# Covers: gui-toolchain R35, R36
+@test "gui-check's command bundle holds the program and a copy of its manifest (R35, R36)" {
+  extract
+  local folder="${tree}/commands/org.solibre.gui-check"
+
+  cmp "${folder}/manifest.kdl" src/org.solibre.gui-check/manifest.kdl
+  cmp "${folder}/gui-check" build/obj/bundles/org.solibre.gui-check/gui-check
+  [[ "$(new_elf_files)" == *"${folder}/gui-check"* ]]
 }
 
 # Covers: gui-toolchain R37
@@ -340,22 +353,26 @@ expected_listing() {
     [[ "$(tr ':' '\n' <<<"${runpath}" | grep . | LC_ALL=C sort -u)" == "$(grep . <<<"${wanted}" | LC_ALL=C sort -u)" ]]
     [[ "${needed}" == *libc.so* ]]
   done < <(new_elf_files)
-  [[ "${found}" -ge 8 ]]
+  [[ "${found}" -ge 9 ]]
 }
 
 # Covers: gui-toolchain R1, R40
 @test "a program this task adds names the loader as its interpreter, and a library has none (R1, R40)" {
   extract
   local file loader="/system/current/libraries/org.libc.musl/1/ld-musl-x86_64.so.1"
+  local programs=0
 
   while IFS= read -r file; do
     run readelf -lW "${file}"
-    if [[ "${file}" == */commands/* ]]; then
+    if [[ "${file}" == */commands/org.solibre.gui-check/gui-check ]]; then
+      programs=$((programs + 1))
       [[ "${output}" == *"Requesting program interpreter: ${loader}]"* ]]
     else
+      [[ "${file}" != */commands/* ]]
       [[ "${output}" != *"Requesting program interpreter"* ]]
     fi
   done < <(new_elf_files)
+  [[ "${programs}" -eq 1 ]]
 }
 
 # Covers: gui-toolchain R3, R42
@@ -365,14 +382,13 @@ expected_listing() {
 
   for file in "${tree}/libraries/org.solibre.udev/1/libudev.so.1" \
     "${tree}/commands/org.solibre.gui-check/gui-check"; do
-    [[ -e "${file}" ]] || continue
+    [[ -e "${file}" ]]
     run nm -D "${file}"
     [[ "${status}" -eq 0 ]]
     [[ "${output}" != *__cxa_throw* && "${output}" != *__cxa_allocate_exception* &&
       "${output}" != *__cxa_begin_catch* && "${output}" != *__gxx_personality_v0* &&
       "${output}" != *_Unwind_Resume* ]]
   done
-  [[ -e "${tree}/libraries/org.solibre.udev/1/libudev.so.1" ]]
 }
 
 # Covers: gui-toolchain R17

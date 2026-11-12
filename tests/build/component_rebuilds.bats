@@ -15,7 +15,7 @@
 
 forced=(
   build/obj/settings/musl build/obj/settings/bash build/obj/settings/toybox
-  build/obj/init-flags build/obj/udev-flags build/obj/initramfs.list build/obj/boot/cmdline
+  build/obj/init-flags build/obj/udev-flags build/obj/gui-check-flags build/obj/initramfs.list build/obj/boot/cmdline
   build/obj/boot/os-release build/obj/boot/loader.conf
   build/obj/boot/ukify-args build/obj/boot/boot-tools build/obj/boot/esp.map
   build/obj/settings/toolchain build/obj/settings/target-c.cfg
@@ -56,8 +56,8 @@ remade() {
     touch -r "build/obj/stamps/${file##*/}" "${file}"
   done
   names="$(make -n "${args[@]}" "$@" "${goal:-_compile}" 2>&1 \
-    | grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|harfbuzz|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1' \
-    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|/sysroot$||; s|.*/||' | LC_ALL=C sort | tr '\n' ' ')"
+    | grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|harfbuzz|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.gui-check/gui-check\.new' \
+    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-o .*/gui-check\.new$|gui-check|; s|/sysroot$||; s|.*/||' | LC_ALL=C sort | tr '\n' ' ')"
   for i in "${!digests[@]}"; do
     touch -d "${times[i]}" "${digests[i]}"
   done
@@ -96,15 +96,15 @@ probe() {
 }
 
 @test "the kernel's pinned version remakes the kernel headers, the toolchain, libc++, the libraries and toybox" {
-  [[ "$(remade -W "${kernel_pin}")" == "freetype harfbuzz kernel-headers libcxx libevdev libinput mtdev toolchain toybox udev xkbcommon " ]]
+  [[ "$(remade -W "${kernel_pin}")" == "freetype gui-check harfbuzz kernel-headers libcxx libevdev libinput mtdev toolchain toybox udev xkbcommon " ]]
 }
 
 @test "musl's settings remake musl and what follows from it" {
-  [[ "$(probe src/org.libc.musl/build.mk)" == "bash freetype harfbuzz libcxx libevdev libinput mtdev musl toolchain toybox udev xkbcommon " ]]
+  [[ "$(probe src/org.libc.musl/build.mk)" == "bash freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl toolchain toybox udev xkbcommon " ]]
 }
 
 @test "musl's pinned version remakes musl and what follows from it" {
-  [[ "$(remade -W "${musl_pin}")" == "bash freetype harfbuzz libcxx libevdev libinput mtdev musl toolchain toybox udev xkbcommon " ]]
+  [[ "$(remade -W "${musl_pin}")" == "bash freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl toolchain toybox udev xkbcommon " ]]
 }
 
 @test "a copied file remakes no component" {
@@ -149,13 +149,13 @@ probe() {
 
 # Covers: gui-toolchain R14
 @test "libc++'s settings and pinned version remake libc++ and the libraries built against it" {
-  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "freetype harfbuzz libcxx libevdev libinput mtdev udev xkbcommon " ]]
-  [[ "$(remade -W "${libcxx_pin}")" == "freetype harfbuzz libcxx libevdev libinput mtdev udev xkbcommon " ]]
+  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "freetype gui-check harfbuzz libcxx libevdev libinput mtdev udev xkbcommon " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "freetype gui-check harfbuzz libcxx libevdev libinput mtdev udev xkbcommon " ]]
 }
 
 # Covers: gui-toolchain R14, R46
 @test "the build's goal never makes the native runtime, and its own goal makes it alone" {
-  [[ "$(remade -W "${libcxx_pin}")" == "freetype harfbuzz libcxx libevdev libinput mtdev udev xkbcommon " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "freetype gui-check harfbuzz libcxx libevdev libinput mtdev udev xkbcommon " ]]
   [[ "$(goal=_libcxx-native remade -W "${libcxx_pin}")" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native probe src/org.llvm.libcxx/build.mk)" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native remade -W "${musl_pin}")" == "" ]]
@@ -164,32 +164,32 @@ probe() {
 
 # Covers: gui-toolchain R14, R34
 @test "FreeType's settings and pinned version remake FreeType and HarfBuzz, which links it" {
-  [[ "$(probe src/org.freetype/build.mk)" == "freetype harfbuzz " ]]
-  [[ "$(remade -W "${freetype_pin}")" == "freetype harfbuzz " ]]
+  [[ "$(probe src/org.freetype/build.mk)" == "freetype gui-check harfbuzz " ]]
+  [[ "$(remade -W "${freetype_pin}")" == "freetype gui-check harfbuzz " ]]
 }
 
 # Covers: gui-toolchain R14
 @test "HarfBuzz's settings and pinned version remake HarfBuzz alone" {
-  [[ "$(probe src/io.github.harfbuzz/build.mk)" == "harfbuzz " ]]
-  [[ "$(remade -W "${harfbuzz_pin}")" == "harfbuzz " ]]
+  [[ "$(probe src/io.github.harfbuzz/build.mk)" == "gui-check harfbuzz " ]]
+  [[ "$(remade -W "${harfbuzz_pin}")" == "gui-check harfbuzz " ]]
 }
 
 # Covers: gui-toolchain R14
 @test "libevdev's settings and pinned version remake libevdev and libinput, which is built against it" {
-  [[ "$(probe src/org.freedesktop.libevdev/build.mk)" == "libevdev libinput " ]]
-  [[ "$(remade -W "${libevdev_pin}")" == "libevdev libinput " ]]
+  [[ "$(probe src/org.freedesktop.libevdev/build.mk)" == "gui-check libevdev libinput " ]]
+  [[ "$(remade -W "${libevdev_pin}")" == "gui-check libevdev libinput " ]]
 }
 
 # Covers: gui-toolchain R14
 @test "mtdev's settings and pinned version remake mtdev and libinput, which is built against it" {
-  [[ "$(probe src/org.bitmath.mtdev/build.mk)" == "libinput mtdev " ]]
-  [[ "$(remade -W "${mtdev_pin}")" == "libinput mtdev " ]]
+  [[ "$(probe src/org.bitmath.mtdev/build.mk)" == "gui-check libinput mtdev " ]]
+  [[ "$(remade -W "${mtdev_pin}")" == "gui-check libinput mtdev " ]]
 }
 
 # Covers: gui-toolchain R14
 @test "xkbcommon's settings and pinned version remake xkbcommon alone" {
-  [[ "$(probe src/org.xkbcommon/build.mk)" == "xkbcommon " ]]
-  [[ "$(remade -W "${xkbcommon_pin}")" == "xkbcommon " ]]
+  [[ "$(probe src/org.xkbcommon/build.mk)" == "gui-check xkbcommon " ]]
+  [[ "$(remade -W "${xkbcommon_pin}")" == "gui-check xkbcommon " ]]
 }
 
 # Covers: gui-toolchain R14, R37
@@ -200,23 +200,23 @@ probe() {
 
 # Covers: gui-toolchain R14, R37
 @test "libxkbcommon's fragment and pin do not remake the keymap data" {
-  [[ "$(probe src/org.xkbcommon/build.mk)" == "xkbcommon " ]]
-  [[ "$(remade -W "${xkbcommon_pin}")" == "xkbcommon " ]]
+  [[ "$(probe src/org.xkbcommon/build.mk)" == "gui-check xkbcommon " ]]
+  [[ "$(remade -W "${xkbcommon_pin}")" == "gui-check xkbcommon " ]]
 }
 
 # Covers: gui-toolchain R14, R17
 @test "a libudev source, its version script and its header remake libudev, and libinput built against it" {
-  [[ "$(probe src/org.solibre.udev/core/uevent.cc)" == "libinput udev " ]]
-  [[ "$(probe src/org.solibre.udev/api/device.cc)" == "libinput udev " ]]
-  [[ "$(probe src/org.solibre.udev/libudev.map)" == "libinput udev " ]]
-  [[ "$(probe src/org.solibre.udev/libudev.h)" == "libinput udev " ]]
-  [[ "$(probe src/org.solibre.udev/build.mk)" == "libinput udev " ]]
+  [[ "$(probe src/org.solibre.udev/core/uevent.cc)" == "gui-check libinput udev " ]]
+  [[ "$(probe src/org.solibre.udev/api/device.cc)" == "gui-check libinput udev " ]]
+  [[ "$(probe src/org.solibre.udev/libudev.map)" == "gui-check libinput udev " ]]
+  [[ "$(probe src/org.solibre.udev/libudev.h)" == "gui-check libinput udev " ]]
+  [[ "$(probe src/org.solibre.udev/build.mk)" == "gui-check libinput udev " ]]
 }
 
 # Covers: gui-toolchain R14, R28
 @test "libinput's settings and pinned version remake libinput alone" {
-  [[ "$(probe src/org.freedesktop.libinput/build.mk)" == "libinput " ]]
-  [[ "$(remade -W "${libinput_pin}")" == "libinput " ]]
+  [[ "$(probe src/org.freedesktop.libinput/build.mk)" == "gui-check libinput " ]]
+  [[ "$(remade -W "${libinput_pin}")" == "gui-check libinput " ]]
 }
 
 # Covers: gui-toolchain R14, R35
@@ -228,4 +228,11 @@ probe() {
   [[ "$(probe src/org.freedesktop.libevdev/manifest.kdl)" == "" ]]
   [[ "$(probe src/org.bitmath.mtdev/manifest.kdl)" == "" ]]
   [[ "$(probe src/org.xkbcommon/manifest.kdl)" == "" ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a gui-check source remakes gui-check alone, and its manifest remakes no component" {
+  [[ "$(probe src/org.solibre.gui-check/main.cc)" == "gui-check " ]]
+  [[ "$(probe src/org.solibre.gui-check/core/lines.cc)" == "gui-check " ]]
+  [[ "$(probe src/org.solibre.gui-check/manifest.kdl)" == "" ]]
 }

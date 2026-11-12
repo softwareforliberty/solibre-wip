@@ -26,6 +26,7 @@ case "$*" in
     printf 'result for %s\n' "$(echo "$*" | tr '\n' ' ' | sed 's/.* sh \([^ ]*\) .*/\1/')" ;;
   *kcov*) [ -z "${KCOV_FAILS:-}" ] || exit 1 ;;
   *_udev-imports*) [ -z "${UDEV_IMPORTS_FAIL:-}" ] || exit 1 ;;
+  *_lint-gui-check*) [ -z "${CXX_EDGES_FAIL:-}" ] || exit 1 ;;
   *--user*) [ -z "${DISPLAY_FAILS:-}" ] || exit 1 ;;
   *coverage_summary*) echo "shell coverage: 90.0% of 10 lines" ;;
 esac
@@ -419,6 +420,39 @@ vendor_packages() {
   run grep -nE "^  check '(build outputs|udev imports|disk manifest)'" scripts/audit
   [[ "${lines[0]}" == *"check 'build outputs' build_outputs" ]]
   [[ "${lines[1]}" == *"check 'udev imports' udev_imports" ]]
+  [[ "${lines[2]}" == *"check 'disk manifest'"* ]]
+}
+
+# Covers: gui-toolchain Q1, Q2
+@test "c++ edges runs the Makefile's lint of gui-check's target-library files, offline with the build and vendor volumes" {
+  vendor_packages
+
+  audit_function cxx_edges
+
+  [[ "${status}" -eq 0 ]]
+  run grep -- '_lint-gui-check' "${DOCKER_LOG}"
+  [[ "${#lines[@]}" -eq 1 ]]
+  [[ "${output}" == *"--network none"* ]]
+  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *" make -s _lint-gui-check" ]]
+}
+
+# Covers: gui-toolchain Q1, Q2
+@test "c++ edges fails when a tool does" {
+  vendor_packages
+  export CXX_EDGES_FAIL=1
+
+  audit_function cxx_edges
+
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: gui-toolchain Q1, Q2
+@test "c++ edges runs after the build outputs and udev imports, before the disk manifest" {
+  run grep -nE "^  check '(udev imports|c\+\+ edges|disk manifest)'" scripts/audit
+  [[ "${lines[0]}" == *"check 'udev imports' udev_imports" ]]
+  [[ "${lines[1]}" == *"check 'c++ edges' cxx_edges" ]]
   [[ "${lines[2]}" == *"check 'disk manifest'"* ]]
 }
 

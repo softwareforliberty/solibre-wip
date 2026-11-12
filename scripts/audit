@@ -200,6 +200,18 @@ udev_imports() {
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _udev-imports
 }
 
+# Lints gui-check's files that need the target's libraries (Q1): the Makefile's
+# goal runs the C++ linter with the flags `make build` compiles them with and
+# Cppcheck with its include folders, in a container with the build volume and
+# the vendor volumes, which hold the libraries' headers. The gate can't compile
+# these files.
+cxx_edges() {
+  local volumes
+  mapfile -t volumes < <(vendor_volumes)
+  docker run --rm --network none -v "${PWD}:/os" "${volumes[@]}" \
+    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _lint-gui-check
+}
+
 # R7: every vendor source is still the pinned release, after a full build.
 vendor_pristine() {
   local volumes sources=() get
@@ -411,6 +423,7 @@ main() {
   check 'smoke test' scripts/smoke-test.sh
   check 'build outputs' build_outputs
   check 'udev imports' udev_imports
+  check 'c++ edges' cxx_edges
   check 'disk manifest' disk_manifest
   check 'amd64 image' build_amd64_image
   check 'amd64 tools' amd64_tools

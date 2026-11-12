@@ -1,0 +1,43 @@
+// FreeType and HarfBuzz behind core values (R30).
+#ifndef SOLIBRE_GUI_CHECK_SYS_SHAPER_H_
+#define SOLIBRE_GUI_CHECK_SYS_SHAPER_H_
+
+#include <expected>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "core/values.h"
+
+namespace solibre::gui_check {
+
+/// Face 0 of a font file, loaded with FreeType at 16 pixels per em, and the
+/// HarfBuzz font made from it.
+class Face {
+ public:
+  /// Fails with `<path>: <FreeType's error string>`.
+  [[nodiscard]] static std::expected<std::unique_ptr<Face>, std::string> Load(
+      const std::string &path);
+
+  Face(const Face &) = delete;
+  Face &operator=(const Face &) = delete;
+  Face(Face &&) = delete;
+  Face &operator=(Face &&) = delete;
+  ~Face();
+
+  /// Shapes `text` (UTF-8; an invalid byte is HarfBuzz's replacement
+  /// character) with the direction, script and language HarfBuzz guesses,
+  /// unhinted. Positions are in 1/64 pixel.
+  [[nodiscard]] std::vector<Glyph> Shape(std::string_view text) const;
+
+ private:
+  Face();
+
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace solibre::gui_check
+
+#endif  // SOLIBRE_GUI_CHECK_SYS_SHAPER_H_

@@ -54,6 +54,7 @@ setup_file() {
   stand_in_udev "${template}"
   stand_in_mtdev "${template}"
   stand_in_xkb_data "${template}"
+  stand_in_gui_check "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
@@ -97,6 +98,29 @@ extern "C" __attribute__((visibility("default"))) int udev_new(void) {
 }
 CC
   printf 'int StandInHidden() { return 2; }\n' >"${udev}/sys/hidden.cc"
+}
+
+# A stand-in for gui-check's sources, which need the real libraries' headers:
+# a program that calls one function of each stand-in library, so the linker
+# keeps them all, and a second file whose function nothing calls. The manifest
+# stays.
+stand_in_gui_check() {
+  local gui="$1/src/org.solibre.gui-check"
+  rm -rf "${gui:?}/core" "${gui}/sys"
+  rm -f "${gui}"/*.cc "${gui}"/*.h
+  mkdir -p "${gui}/sys"
+  cat >"${gui}/main.cc" <<'CC'
+extern "C" int freetype_version(void);
+extern "C" int harfbuzz_version(void);
+extern "C" int input_version(void);
+extern "C" int xkbcommon_version(void);
+extern "C" int udev_new(void);
+int main() {
+  return freetype_version() + harfbuzz_version() + input_version() +
+         xkbcommon_version() + udev_new();
+}
+CC
+  printf 'int StandInOther() { return 2; }\n' >"${gui}/sys/other.cc"
 }
 
 # A stand-in for Bash's source, the same way: it builds the same bytes every
@@ -323,13 +347,14 @@ teardown() {
 }
 
 # The kernel's build is a stand-in: its outputs are treated as up to date.
-# Our libudev links no libc++ or C library here, as the stand-ins have none to
-# link.
+# Our libudev and gui-check link no libc++ or C library here, as the stand-ins
+# have none to link, and gui-check starts at main.
 build() {
   local kernel=build/obj/kernel
   make _compile -o "${kernel}/.config" \
     -o "${kernel}/arch/x86/boot/bzImage" -o "${kernel}/usr/gen_init_cpio" \
-    UDEV_LINK_LIBS=-nostdlib "$@" 2>&1
+    UDEV_LINK_LIBS=-nostdlib "GUICHECK_LINK_LIBS=-nostdlib -Wl,-e,main" \
+    "$@" 2>&1
 }
 
 # Fails when the build output shows a step whose repeat is wasted work: the
@@ -1323,12 +1348,12 @@ sysroot=build/obj/toolchain/sysroot
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 0 ]]
+  [[ "$(grep -c ' -c -o .*build/obj/udev/' <<<"${output}")" -eq 0 ]]
   [[ "${output}" == *"-Wl,--version-script="* ]]
 
   printf '/* edited */\n' >>src/org.solibre.udev/libudev.h
   run build
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 0 ]]
+  [[ "$(grep -c ' -c -o .*build/obj/udev/' <<<"${output}")" -eq 0 ]]
   grep -qF '/* edited */' build/obj/udev/prefix/include/libudev.h
   [[ "$(sha256sum build/obj/digests/udev)" != "${digest}" ]]
 }
@@ -1561,4 +1586,137 @@ udev_imports() {
   run build
 
   [[ "$(sha256sum build/obj/digests/freetype)" != "${digest}" ]]
+}
+
+# Covers: gui-toolchain R1, R35, R40
+@test "gui-check's bundle holds its program and its manifest, and its RUNPATH names the six libraries' folders and no build path" {
+  bundle=build/obj/bundles/org.solibre.gui-check
+  [[ -x "${bundle}/gui-check" ]]
+  cmp src/org.solibre.gui-check/manifest.kdl "${bundle}/manifest.kdl"
+  run readelf -d "${bundle}/gui-check"
+  [[ "${output}" != *"(RPATH)"* ]]
+  runpath="$(sed -n 's/.*(RUNPATH).*Library runpath: \[\(.*\)\]/\1/p' <<<"${output}")"
+  for folder in org.llvm.libcxx/1 org.solibre.udev/1 org.freedesktop.libinput/10 \
+    org.xkbcommon/0 org.freetype/6 io.github.harfbuzz/0; do
+    [[ ":${runpath}:" == *":/system/current/libraries/${folder}:"* ]]
+  done
+  [[ "${runpath}" != *libevdev* && "${runpath}" != *mtdev* ]]
+  [[ "${runpath}" != *"${TREE}"* ]]
+  [[ "${output}" == *"Shared library: [libinput.so.10]"* ]]
+  [[ "${output}" == *"Shared library: [libudev.so.1]"* ]]
+}
+
+# Covers: gui-toolchain R1, R2, R35
+@test "gui-check's objects are built with the target C++ flags and a macro for each case font's bundle and file" {
+  flags="$(cat build/obj/gui-check-flags)"
+
+  for flag in -std=c++23 -fno-exceptions -fno-rtti -Wall -Werror -O2 \
+    -Isrc/org.solibre.gui-check -Ibuild/obj/include; do
+    [[ " ${flags} " == *" ${flag} "* ]]
+  done
+  for entry in INTER:me.rsms.inter NOTOSANS:io.github.notofonts.noto-sans \
+    EMOJI:com.google.noto-color-emoji MONO:com.jetbrains.mono; do
+    prefix="${entry%%:*}"
+    file="$(fragment_words "${PWD}" "${entry#*:}" "${prefix}_CASE_FONT")"
+    [[ -n "${file}" ]]
+    [[ "${flags}" == *"-DSOLIBRE_GUI_FONT_${prefix}_BUNDLE='\"${entry#*:}\"'"* ]]
+    [[ "${flags}" == *"-DSOLIBRE_GUI_FONT_${prefix}_FILE='\"${file}\"'"* ]]
+  done
+  [[ -f build/obj/gui-check/main.o && -f build/obj/gui-check/main.d ]]
+  [[ -f build/obj/gui-check/sys/other.o ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a touched gui-check source recompiles its object and relinks to the same bytes, leaving the image alone" {
+  program="$(sha256sum build/obj/bundles/org.solibre.gui-check/gui-check)"
+  disk="$(sha256sum build/solibre.img)"
+  touch src/org.solibre.gui-check/sys/other.cc
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/gui-check/sys/other.o "* ]]
+  [[ "${output}" == *"-o build/obj/bundles/org.solibre.gui-check/gui-check.new"* ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.gui-check/gui-check)" == "${program}" ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+
+  run build
+  no_steps
+}
+
+# Covers: gui-toolchain R14
+@test "gui-check follows its libraries' digests: new bytes in libinput relink it and rebuild the image, the same bytes do not" {
+  touch vendor/libraries/org.freedesktop.libinput/src/.get-version
+  run build
+  [[ "${output}" == *"rm -rf build/obj/libinput"* ]]
+  [[ "${output}" != *"-o build/obj/bundles/org.solibre.gui-check/gui-check.new"* ]]
+  [[ "$(grep -c ' -c -o .*build/obj/gui-check/' <<<"${output}")" -eq 0 ]]
+
+  printf 'int input_more(void) { return 2; }\n' \
+    >>vendor/libraries/org.freedesktop.libinput/src/stand_in.c
+  touch vendor/libraries/org.freedesktop.libinput/src/.get-version
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"-o build/obj/bundles/org.solibre.gui-check/gui-check.new"* ]]
+  [[ "$(grep -c ' -c -o .*build/obj/gui-check/' <<<"${output}")" -eq 2 ]]
+  [[ "${output}" == *mkfs.erofs* ]]
+
+  run build
+  no_steps
+}
+
+# Covers: gui-toolchain R14
+@test "gui-check follows the digests of the toolchain, libc++ and the libraries it links, not their remakes to the same bytes" {
+  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+  run build
+  [[ "$(grep -c ' -c -o .*build/obj/gui-check/' <<<"${output}")" -eq 0 ]]
+
+  run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
+  [[ "$(grep -c ' -c -o .*build/obj/gui-check/' <<<"${output}")" -eq 2 ]]
+  [[ "${output}" == *"-o build/obj/bundles/org.solibre.gui-check/gui-check.new"* ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a libc++ header that changes recompiles and relinks gui-check" {
+  sed -i 's|include/c++/v1/vector|include/c++/v1/vector ${prefix}/include/c++/v1/array|' \
+    vendor/libraries/org.llvm.libcxx/src/runtimes/CMakeLists.txt
+  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+
+  run build
+
+  [[ "$(grep -c ' -c -o .*build/obj/gui-check/' <<<"${output}")" -eq 2 ]]
+  [[ "${output}" == *"-o build/obj/bundles/org.solibre.gui-check/gui-check.new"* ]]
+}
+
+# Covers: gui-toolchain R14
+@test "a deleted gui-check program is made again" {
+  rm build/obj/bundles/org.solibre.gui-check/gui-check
+  run build
+  [[ "${status}" -eq 0 ]]
+  [[ -x build/obj/bundles/org.solibre.gui-check/gui-check ]]
+}
+
+# Covers: gui-toolchain R15, R35, R36
+@test "the edition holds gui-check's command bundle at its place" {
+  stage=build/obj/edition/commands/org.solibre.gui-check
+  [[ "$(stat -c %a "${stage}/gui-check")" == 755 ]]
+  [[ "$(stat -c %a "${stage}/manifest.kdl")" == 644 ]]
+  cmp build/obj/bundles/org.solibre.gui-check/gui-check "${stage}/gui-check"
+  cmp src/org.solibre.gui-check/manifest.kdl "${stage}/manifest.kdl"
+}
+
+# Covers: gui-toolchain Q1, Q2
+@test "the lint of gui-check's target-library files names clang-tidy and Cppcheck, their sources and the target flags" {
+  run make -n _lint-gui-check
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"clang-tidy-18 --quiet "*"src/org.solibre.gui-check/main.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.gui-check/sys/other.cc"* ]]
+  [[ "${output}" == *"-- --config="*"/build/obj/settings/target-cxx.cfg -std=c++23 "* ]]
+  [[ "${output}" == *"-DSOLIBRE_GUI_FONT_INTER_BUNDLE='\"me.rsms.inter\"'"* ]]
+  [[ "${output}" == *"cppcheck --std=c++20 "* ]]
+  [[ "${output}" == *"-I${PWD}/build/obj/udev/prefix/include"* ]]
+  [[ "${output}" != *"gui-check/core/"* ]]
 }

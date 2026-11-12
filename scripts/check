@@ -31,6 +31,12 @@ readonly C_FLAGS=(-Wall -Wextra -Wvla -Werror -fanalyzer)
 readonly CXX_FOLDERS=(src/org.solibre.udev src/org.solibre.gui-check
   tests/org.solibre.udev tests/org.solibre.gui-check)
 
+# The files of gui-check that include the target's libraries' headers, which
+# the gate's native compile can't see. The audit lints them (c++ edges).
+readonly CXX_TARGET_FILES=(
+  'src/org.solibre.gui-check/sys/*' 'src/org.solibre.gui-check/commands.*'
+  'src/org.solibre.gui-check/cases.*' 'src/org.solibre.gui-check/main.cc')
+
 # The native C++ runtime's config, which the build writes, and the folders the
 # C++ includes name its headers from, and the generated headers' folder.
 readonly NATIVE_CXX_CFG="build/obj/settings/native-cxx.cfg"
@@ -215,13 +221,25 @@ c_format_sources() {
   c_sources '*.c' '*.h'
 }
 
-# Lists the C++ sources and headers, which are in the C++ folders.
+# Lists the C++ sources and headers, which are in the C++ folders, less any
+# pathspecs given.
 cxx_sources() {
   local folder specs=()
   for folder in "${CXX_FOLDERS[@]}"; do
     specs+=("${folder}/*.cc" "${folder}/*.h")
   done
-  files "${specs[@]}"
+  files "${specs[@]}" "$@"
+}
+
+# Lists the C++ sources and headers the gate can compile natively: all but the
+# files of gui-check that read the target's libraries, which the audit lints
+# with the target's flags (c++ edges).
+cxx_host_sources() {
+  local spec exclude=()
+  for spec in "${CXX_TARGET_FILES[@]}"; do
+    exclude+=(":(exclude)${spec}")
+  done
+  cxx_sources "${exclude[@]}"
 }
 
 # Checks the format of the given C++ files, to the .clang-format beside them.
@@ -285,7 +303,7 @@ main() {
   cd -- "$(git rev-parse --show-toplevel)"
 
   local all_files dockerfiles shell_files c_files c_format_files yaml_files
-  local cxx_files
+  local cxx_files cxx_host_files
   local bats_files
   local py_files toml_files core_files make_files block_files
   local edge_files get_files sandbox_files sandbox_core_files arch_files
@@ -299,6 +317,7 @@ main() {
   mapfile -t c_files < <(c_sources '*.c')
   mapfile -t c_format_files < <(c_format_sources)
   mapfile -t cxx_files < <(cxx_sources)
+  mapfile -t cxx_host_files < <(cxx_host_sources)
   mapfile -t yaml_files < <(files '*.yaml' '*.yml')
   mapfile -t bats_files < <(files "${BATS_PATHSPEC[@]}")
   mapfile -t py_files < <(files '*.py')
@@ -355,8 +374,8 @@ main() {
   check 'c static analysis' c_static_analysis "${c_files[@]}"
   check 'c risky functions' risky_functions "${c_files[@]}"
   check 'c++ format' cxx_format "${cxx_files[@]}"
-  check 'c++ lint' cxx_lint "${cxx_files[@]}"
-  check 'c++ static analysis' cxx_static_analysis "${cxx_files[@]}"
+  check 'c++ lint' cxx_lint "${cxx_host_files[@]}"
+  check 'c++ static analysis' cxx_static_analysis "${cxx_host_files[@]}"
   check 'c++ risky functions' risky_functions "${cxx_files[@]}"
   check 'yaml lint' dev yamllint --strict "${yaml_files[@]}"
   check 'opengrep' dev opengrep scan --config .opengrep/ --error --quiet .

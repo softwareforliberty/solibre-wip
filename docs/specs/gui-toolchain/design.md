@@ -396,8 +396,16 @@ Alternatives considered, each an unattended decision:
       `DeviceAdded`, `DeviceRemoved` or `Key` as core values.
     - `UinputKeyboard`, which makes the test keyboard and destroys it in
       its destructor (R31).
-    - `Shaper`: `LoadFace(path)`, `Shape(face, text)` (R30) and
-      `RenderHasInk`.
+    - `Face`: `Face::Load(path)`, which loads face 0 at 16 pixels per
+      em and makes the HarfBuzz font from it with unhinted loads, and
+      `Shape(text)` (R30), which gives core `Glyph`s from HarfBuzz's guesses
+      of direction, script and language. `Load` fails with
+      `<path>: <FreeType's error string>`. Each library handle is owned by a
+      `std::unique_ptr` with its destroy function, in the order that frees
+      the font, then the face, then the library.
+    - `output.h`: `PrintLine` (standard output, flushed) and `PrintError`
+      (standard error), which `commands.cc`, `cases.cc` and `main.cc` use
+      instead of stdio, so the files outside `sys/` call no C function.
     - `Keymap`: compile with the defaults, then look up a keysym.
     - `ChildProcess::Run(identity, function)`: `fork`, then `setgroups`,
       `setgid` and `setuid` to `display`, with a pipe each way and every
@@ -413,13 +421,22 @@ Alternatives considered, each an unattended decision:
     `cases.cc`, and maps each outcome to stderr and the exit status.
   - Font paths come from `paths.h` formats and `-D` macros for each font
     bundle's id and file, which the Makefile takes from the font fragments.
-- **Build:** objects in `build/obj/gui-check/` with the target C++ flags.
-  A stamp rule links `gui-check` against the six bundle files in
-  `build/obj/bundles/`, with `runpath_flags` of their bundles, into its
-  `.new`, then `INSTALL_TO`. Its objects depend on the six bundles'
-  digests (`libcxx`'s among them), the toolchain's digest, and a flags file
-  (`build/obj/gui-check-flags`), installed only when changed, as our
-  libudev's do.
+- **Build:** objects in `build/obj/gui-check/` (every `.cc` under the
+  bundle, the core's included) with the target C++ flags, the include
+  folders of the Links' prefixes, and a `-D` macro pair for each font
+  bundle (`SOLIBRE_GUI_FONT_<font>_BUNDLE` and `_FILE`, from the fragment's
+  `<font>_FONT_BUNDLE` and `<font>_CASE_FONT`). A stamp rule links
+  `gui-check` against the library files of five bundles in
+  `build/obj/bundles/` (our libudev, libinput, xkbcommon, FreeType and
+  HarfBuzz) and libc++ by `-lc++`, with `runpath_flags` of the six, and
+  `rpath-link` folders for libevdev and mtdev, which only libinput needs. It
+  links into its `.new`, then `INSTALL_TO`; `GUICHECK_LINK_LIBS` is what
+  follows the objects, so a test of the Makefile replaces the C++ runtime
+  its stand-ins lack. Its objects depend on the six bundles' digests, the
+  toolchain's digest, and a flags file (`build/obj/gui-check-flags`),
+  installed only when changed, as our libudev's do. `_lint-gui-check` runs
+  clang-tidy (the target's config, the objects' flags) and Cppcheck over
+  `sys/`, `commands.cc`, `cases.cc` and `main.cc`, for the audit.
 
 ### Fonts: `src/<font bundle>/build.mk` and `manifest.kdl`
 
@@ -560,7 +577,11 @@ Alternatives considered, each an unattended decision:
     - its `Guides:` and `# No guide` lines change as the gate's do;
     - `c++ edges` runs clang-tidy and Cppcheck over `gui-check`'s `sys/`,
       `commands.cc`, `cases.cc` and `main.cc` with the target flags and the include
-      folders `make build` made;
+      folders `make build` made (the Makefile's `_lint-gui-check`), in a
+      container with the build and vendor volumes. The gate leaves these files out of
+      its own lint and analysis (`CXX_TARGET_FILES`, `cxx_host_sources`),
+      as it cannot see the libraries' headers; their format and risky
+      functions are still checked there;
     - `udev imports` runs `_udev-imports`;
     - `udev tests as display` runs each `udev-*` test program, as the gate
       built it (its `gate-<id>` folder), as `display` with `--cap-drop ALL`
@@ -951,3 +972,5 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | Build | `STAGE_GUI` stages `fonts/` and each font bundle from its `*_FONT_FILES` list (the staging quotes every name), and the `xkb` tree with `rsync --chmod=D0755,F0644`; `EDITION_INPUTS` adds the `font-<bundle>` digests, the font manifests and the `xkb-data` digest. | rebuild 5.7: spike-1 architecture-reviewer 9, bug-reviewer 5 |
 | 2026-11-12 | Gates and tests | R10's check is `readelf -d` on `RPATH` and `RUNPATH`; the `.dynstr` text isn't checked. | spec-reviewer 1, architecture-reviewer 1 (spike-1); the user's answer |
 | 2026-11-12 | Gates and tests | R10's check leaves out the `__FILE__` source paths R10 now allows. | spec-reviewer 1 (spike-1); the user's answer |
+| 2026-11-12 | gui-check | `Shaper` is `Face` (`Face::Load`, `Shape`), its handles owned by `unique_ptr`s with their destroy functions; `sys/output.h` holds `PrintLine` and `PrintError`, so the files outside `sys/` use no C function; `CurrentUid()` is in `sys/child_process.h`. | rebuild 6.2: architecture and idioms of the edges; the lint of the edges |
+| 2026-11-12 | Build, Gates and tests | gui-check's link takes `GUICHECK_LINK_LIBS`; `_lint-gui-check` lints its target-library files with its objects' flags; the gate lints and analyses `cxx_host_sources` (all C++ but gui-check's `sys/`, `commands.*`, `cases.*`, `main.cc`) and the audit's `c++ edges` lints those with the target flags. | rebuild 6.2 |
