@@ -201,7 +201,8 @@ make_tree() {
   touch src/org.solibre.gui-check/core/c.cc src/org.solibre.gui-check/core/c.h \
     src/org.solibre.gui-check/sys/s.cc src/org.solibre.gui-check/sys/s.h \
     src/org.solibre.gui-check/commands.cc src/org.solibre.gui-check/commands.h \
-    src/org.solibre.gui-check/cases.cc src/org.solibre.gui-check/main.cc
+    src/org.solibre.gui-check/cases.cc src/org.solibre.gui-check/main.cc \
+    src/org.solibre.gui-check/settings.cc
 
   run cxx_host_sources
 
@@ -214,9 +215,27 @@ make_tree() {
   [[ "${output}" != *src/org.solibre.gui-check/commands* ]]
   [[ "${output}" != *src/org.solibre.gui-check/cases* ]]
   [[ "${output}" != *src/org.solibre.gui-check/main* ]]
+  [[ "${output}" != *src/org.solibre.gui-check/settings* ]]
   run cxx_sources
   [[ "${output}" == *src/org.solibre.gui-check/sys/s.cc* ]]
   [[ "${output}" == *src/org.solibre.gui-check/main.cc* ]]
+}
+
+# Covers: gui-toolchain Q2
+@test "the top of gui-check, whatever its files are called, is held to the system-header rule" {
+  make_tree
+  mkdir -p src/org.solibre.gui-check/core src/org.solibre.gui-check/sys
+  touch src/org.solibre.gui-check/core/c.cc src/org.solibre.gui-check/sys/s.cc \
+    src/org.solibre.gui-check/main.cc src/org.solibre.gui-check/settings.cc \
+    src/org.solibre.gui-check/settings.h
+
+  run gui_check_top_files
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *src/org.solibre.gui-check/main.cc* ]]
+  [[ "${output}" == *src/org.solibre.gui-check/settings.cc* ]]
+  [[ "${output}" == *src/org.solibre.gui-check/settings.h* ]]
+  [[ "${output}" != *gui-check/core* && "${output}" != *gui-check/sys* ]]
 }
 
 @test "the gate's offline objects container mounts each vendor volume read-only" {

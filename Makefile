@@ -168,6 +168,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     XKBCOMMON_BUNDLE  := org.xkbcommon
     LIBINPUT_BUNDLE   := org.freedesktop.libinput
     XKBDATA_PACKAGE   := org.freedesktop.xkeyboard-config
+    UDEV_BUNDLE       := org.solibre.udev
+    GUI_CHECK_BUNDLE  := org.solibre.gui-check
 
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
@@ -222,15 +224,18 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # <bundle>-<layer> is tests/<bundle>/<layer>/test_<name>.cc, linked with
     # the .cc files of that layer and of the layers below it, so a layer's
     # tests never see the layers above it.
-    UDEV_BUNDLE      := org.solibre.udev
-    GUI_CHECK_BUNDLE := org.solibre.gui-check
     CXX_LAYERS_udev-core      := core
     CXX_LAYERS_udev-sys       := core sys
     CXX_LAYERS_udev-device    := core sys device
     CXX_LAYERS_udev-api       := core sys device api
     CXX_LAYERS_gui-check-core := core
+    CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
+    CXX_BUNDLE_udev-sys       := $(UDEV_BUNDLE)
+    CXX_BUNDLE_udev-device    := $(UDEV_BUNDLE)
+    CXX_BUNDLE_udev-api       := $(UDEV_BUNDLE)
+    CXX_BUNDLE_gui-check-core := $(GUI_CHECK_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core
-    cxx_kind_bundle = $(if $(filter udev-%,$(1)),$(UDEV_BUNDLE),$(GUI_CHECK_BUNDLE))
+    cxx_kind_bundle = $(CXX_BUNDLE_$(1))
     cxx_kind_layer = $(lastword $(CXX_LAYERS_$(1)))
     cxx_kind_tests = tests/$(call cxx_kind_bundle,$(1))/$(call cxx_kind_layer,$(1))
     CXX_TEST_PROGRAMS := $(foreach k,$(CXX_TEST_KINDS),$(patsubst \
@@ -1092,6 +1097,8 @@ $(1): $(2) $(3)
     include src/$(LIBCXX_BUNDLE)/build.mk
     $(LIBCXX_BUNDLE)_ABI_MAJOR := $(LIBCXX_ABI_MAJOR)
     $(LIBCXX_BUNDLE)_FILES     := $(call library_files,LIBCXX)
+    LIBCXX_DIGEST := $(DIGESTS)/libcxx
+    $(LIBCXX_BUNDLE)_DIGEST := $(LIBCXX_DIGEST)
     LIBCXX_OUTPUTS := $(call bundle_inputs,$(LIBCXX_BUNDLE),$(LIBCXX_LIB))
 
     $(call copy_licences,LIBCXX)
@@ -1114,12 +1121,12 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$(file >$@.new,$(SETTINGS_LIBCXX))
 	$(INSTALL_NEW)
 
-    $(DIGESTS)/libcxx: $(call stamped,libcxx)
+    $(LIBCXX_DIGEST): $(call stamped,libcxx)
 	$(NO_COMMAND)
 
     $(call stamped,libcxx): $(LIBCXX_SRC)/.get-version src/$(LIBCXX_BUNDLE)/build.mk \
         $(SETTINGS)/libcxx $(DIGESTS)/toolchain \
-        $(foreach f,$(LIBCXX_OUTPUTS),$(call missing,$(f))) $(call missing,$(DIGESTS)/libcxx)
+        $(foreach f,$(LIBCXX_OUTPUTS),$(call missing,$(f))) $(call missing,$(LIBCXX_DIGEST))
 	rm -rf $(LIBCXX_WORK)
 	mkdir -p $(LIBCXX_WORK) $(BUNDLES)/$(LIBCXX_BUNDLE) $(DIGESTS) $(dir $@)
 	cmake -G Ninja -S $(LIBCXX_SRC)/runtimes -B $(LIBCXX_WORK) \
@@ -1128,8 +1135,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	ninja -C $(LIBCXX_WORK) install-cxx install-cxx-headers >/dev/null
 	cp $(LIBCXX_PREFIX)/lib/$(LIBCXX_LIB) $(BUNDLES)/$(LIBCXX_BUNDLE)/$(LIBCXX_LIB).new
 	$(call INSTALL_TO,$(BUNDLES)/$(LIBCXX_BUNDLE)/$(LIBCXX_LIB))
-	$(call tree_digest,$(LIBCXX_PREFIX),include lib) >$(DIGESTS)/libcxx.new
-	$(call INSTALL_TO,$(DIGESTS)/libcxx) && touch $@
+	$(call tree_digest,$(LIBCXX_PREFIX),include lib) >$(LIBCXX_DIGEST).new
+	$(call INSTALL_TO,$(LIBCXX_DIGEST)) && touch $@
 
     $(LIBCXX_OUTPUTS): $(call stamped,libcxx)
 	$(NO_COMMAND)
@@ -1157,7 +1164,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     _libcxx-native: $(call stamped,libcxx-native) $(SETTINGS)/native-cxx.cfg
 
     .PHONY: _libcxx
-    _libcxx: $(DIGESTS)/libcxx $(LIBCXX_OUTPUTS) $(call licence_files,LIBCXX) \
+    _libcxx: $(LIBCXX_DIGEST) $(LIBCXX_OUTPUTS) $(call licence_files,LIBCXX) \
         $(BUNDLES)/$(LIBCXX_BUNDLE)/manifest.kdl
 
     # ── Our libudev (R1, R14, R17) ────────────────────────────────────────────
@@ -1194,7 +1201,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$(file >$@.new,$(CXX_TARGET) $(UDEV_CXXFLAGS))
 	$(INSTALL_NEW)
 
-    UDEV_OBJECT_DEPS := $(UDEV_FLAGS_FILE) $(DIGESTS)/toolchain $(DIGESTS)/libcxx
+    UDEV_OBJECT_DEPS := $(UDEV_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
 
     $(UDEV_WORK)/%.o: $(UDEV_SRC_DIR)/%.cc $(UDEV_OBJECT_DEPS) | $(PATHS_H)
 	mkdir -p $(dir $@)
@@ -1210,7 +1217,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     $(call stamped,udev): $(UDEV_OBJECTS) $(UDEV_SRC_DIR)/libudev.map \
         $(UDEV_SRC_DIR)/libudev.h $(UDEV_SRC_DIR)/build.mk \
-        $(DIGESTS)/toolchain $(DIGESTS)/libcxx \
+        $(DIGESTS)/toolchain $(LIBCXX_DIGEST) \
         $(call missing,$(UDEV_FILE)) $(call missing,$(DIGESTS)/udev)
 	mkdir -p $(BUNDLES)/$(UDEV_BUNDLE) $(UDEV_PREFIX)/include \
 		$(UDEV_PREFIX)/lib/pkgconfig $(DIGESTS) $(dir $@)
@@ -1297,7 +1304,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     # settings file and the digests of the toolchain, of libc++ and of its
     # Links, and its files, if one is gone. $(call library_inputs,<ID>)
     library_inputs = $($(1)_SRC)/.get-version src/$($(1)_BUNDLE)/build.mk \
-        $(SETTINGS)/$($(1)_NAME) $(DIGESTS)/toolchain $(DIGESTS)/libcxx \
+        $(SETTINGS)/$($(1)_NAME) $(DIGESTS)/toolchain $(LIBCXX_DIGEST) \
         $(call link_digests,$($(1)_LINKS)) $(call missing,$($(1)_FILE)) \
         $(call missing,$(DIGESTS)/$($(1)_NAME))
 
@@ -1484,7 +1491,6 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     # needs. Its objects follow the digests of the toolchain and of the
     # libraries, whose headers they read, and a flags file installed only when
     # the flags change.
-    $(LIBCXX_BUNDLE)_DIGEST := $(DIGESTS)/libcxx
     GUICHECK_SRC_DIR  := src/$(GUI_CHECK_BUNDLE)
     GUICHECK_WORK     := $(OBJ)/gui-check
     GUICHECK_COMMAND  := gui-check
@@ -1522,13 +1528,11 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$(file >$@.new,$(CXX_TARGET) $(GUICHECK_CXXFLAGS))
 	$(INSTALL_NEW)
 
-    # The audit's lint of gui-check's files that read the libraries' headers,
-    # which the gate cannot compile natively: clang-tidy with the flags every
+    # The audit's lint of gui-check's edges, every source outside core/, which
+    # read the libraries' headers and which the gate cannot compile natively: clang-tidy with the flags every
     # object gets and the target's config, and Cppcheck with the include
     # folders. The core is linted by the gate.
-    GUICHECK_EDGE_SOURCES = $(wildcard $(GUICHECK_SRC_DIR)/sys/*.cc \
-        $(GUICHECK_SRC_DIR)/commands.cc $(GUICHECK_SRC_DIR)/cases.cc \
-        $(GUICHECK_SRC_DIR)/main.cc)
+    GUICHECK_EDGE_SOURCES = $(filter-out $(GUICHECK_SRC_DIR)/core/%,$(GUICHECK_SOURCES))
     GUICHECK_TIDY = clang-tidy-18 --quiet $(GUICHECK_EDGE_SOURCES) -- \
         --config=$(CURDIR)/$(SETTINGS)/target-cxx.cfg $(CXX_LANGUAGE) \
         $(CXX_WARNINGS) -O2 $(GUICHECK_CXXFLAGS)

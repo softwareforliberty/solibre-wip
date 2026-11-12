@@ -340,6 +340,12 @@ Alternatives considered, each an unattended decision:
       without a reference, and the parent is freed with the child unless
       the caller took a reference on it. `libudev.h` is made here with the
       functions of each file and finished in 4.6 with `libudev.map`.
+      `monitor.cc` is the one file here that reaches an edge:
+      `udev_monitor_new_from_netlink` opens the kernel's `NetlinkSource`
+      (`sys/netlink.h`) and hands it to `MakeMonitor`, the internal seam
+      that `handles.h` declares and the tests use to give a scripted
+      source. Not chosen: a `device/` factory for the kernel's monitor, as
+      the socket is one line of wiring and the seam is needed anyway.
   - Every `.cc` file has a test of the same name in the same layer's test
     kind ([Testing](#testing)); `.h` files without a `.cc` hold
     declarations and inline accessors only.
@@ -456,7 +462,8 @@ Alternatives considered, each an unattended decision:
   toolchain's digest, and a flags file (`build/obj/gui-check-flags`),
   installed only when changed, as our libudev's do. `_lint-gui-check` runs
   clang-tidy (the target's config, the objects' flags) and Cppcheck over
-  `sys/`, `commands.cc`, `cases.cc` and `main.cc`, for the audit.
+  gui-check's edges, for the audit: every source outside `core/`
+  (`GUICHECK_EDGE_SOURCES`).
 
 ### Fonts: `src/<font bundle>/build.mk` and `manifest.kdl`
 
@@ -595,13 +602,14 @@ Alternatives considered, each an unattended decision:
       its scope);
   - `scripts/audit`:
     - its `Guides:` and `# No guide` lines change as the gate's do;
-    - `c++ edges` runs clang-tidy and Cppcheck over `gui-check`'s `sys/`,
-      `commands.cc`, `cases.cc` and `main.cc` with the target flags and the include
-      folders `make build` made (the Makefile's `_lint-gui-check`), in a
-      container with the build and vendor volumes. The gate leaves these files out of
-      its own lint and analysis (`CXX_TARGET_FILES`, `cxx_host_sources`),
-      as it cannot see the libraries' headers; their format and risky
-      functions are still checked there;
+    - `c++ edges` runs clang-tidy and Cppcheck over `gui-check`'s edges, with
+      the target flags and the include folders `make build` made (the
+      Makefile's `_lint-gui-check`), in a container with the build and vendor
+      volumes. The split is stated once, by layout: everything under
+      `src/org.solibre.gui-check/` outside `core/` is an edge, as `gcovr.cfg`
+      has it. The gate leaves the edges out of its own lint and analysis
+      (`cxx_host_sources`), as it cannot see the libraries' headers; their
+      format and risky functions are still checked there;
     - `udev imports` runs `_udev-imports`;
     - `udev tests as display` runs each `udev-*` test program, as the gate
       built it (its `gate-<id>` folder), as `display` with `--cap-drop ALL`
@@ -792,8 +800,7 @@ Alternatives considered, each an unattended decision:
   - `tools.bats`, the smoke test, `udev imports`, `c++ edges`,
     `udev tests as display`, Mull's 80% over every C++ test program
     against its subject, jscpd and lizard over the C++.
-- **Not natively tested:** `gui-check`'s `sys/`, `commands.cc`, `cases.cc`
-  and `main.cc`.
+- **Not natively tested:** `gui-check`'s edges, everything outside `core/`.
   They need the target libraries, so the smoke test proves them, and
   `gcovr.cfg` leaves them out, as it leaves out the init's edges that can't
   run in the gate; `gui-check`'s core stays under the floor. This is the
@@ -934,7 +941,8 @@ Each is checked in `scripts/check` unless it says otherwise.
   call.
 - Only `sys/` includes system, kernel or third-party headers: `check-lines.sh
   cxx-system-include` over our libudev's `device/` and `api/` and
-  `gui-check`'s `commands.cc`, `cases.cc` and `main.cc`.
+  `gui-check`'s files outside `core/` and `sys/` (`gui_check_top_files`),
+  whatever they are called.
 - Our libudev's layers include only those below them: `sys-include` over
   `core/`; `device-include` over `core/` and `sys/`; `api-include` over
   `core/`, `sys/` and `device/`. `gui-check`'s core includes no `sys/`
@@ -993,6 +1001,10 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | Gates and tests | R10's check is `readelf -d` on `RPATH` and `RUNPATH`; the `.dynstr` text isn't checked. | spec-reviewer 1, architecture-reviewer 1 (spike-1); the user's answer |
 | 2026-11-12 | Gates and tests | R10's check leaves out the `__FILE__` source paths R10 now allows. | spec-reviewer 1 (spike-1); the user's answer |
 | 2026-11-12 | gui-check | `Shaper` is `Face` (`Face::Load`, `Shape`), its handles owned by `unique_ptr`s with their destroy functions; `sys/output.h` holds `PrintLine` and `PrintError`, so the files outside `sys/` use no C function; `CurrentUid()` is in `sys/child_process.h`. | rebuild 6.2: architecture and idioms of the edges; the lint of the edges |
+| 2026-11-12 | Gates and tests, Build | gui-check's core/edge split is stated once, by layout: every source outside `core/` is an edge. `GUICHECK_EDGE_SOURCES` filters `core/` out of the sources; the gate's `cxx_host_sources` excludes `src/org.solibre.gui-check/` and adds back its `core/`; `cxx-system-include` covers `gui_check_top_files`. A new top-level file is linted with the target flags and held to the system-header rule with no list to edit. `CXX_TARGET_FILES` is gone. | rebuild review 1: architecture-reviewer 1, cleanliness-reviewer 4 |
+| 2026-11-12 | Our libudev | `api/monitor.cc` opens the kernel's `NetlinkSource` itself, and `MakeMonitor` is the internal seam for a scripted source; the design records it rather than adding a `device/` factory. | rebuild review 1: architecture-reviewer 6 |
+| 2026-11-12 | Build | `CXX_BUNDLE_<kind>` beside `CXX_LAYERS_<kind>` names a C++ test kind's bundle; the bundle ids sit with the other bundle constants; `LIBCXX_DIGEST` is set beside libc++'s other bundle facts and named wherever libc++'s digest is a prerequisite. | rebuild review 1: architecture-reviewer 3, 5 |
+| 2026-11-12 | Gates and tests | A C++ test object takes `-MMD -MP` and waits for the headers its `.d` file lists, not for every header of its bundle; the pruning keeps the `.d` files of the objects it keeps and runs before any compile (every object waits for its program's flags file, which waits for it), so the gate builds the tests in parallel; clang-tidy runs one process per file, in parallel. | rebuild review 1: performance-reviewer |
 | 2026-11-12 | Build, Gates and tests | gui-check's link takes `GUICHECK_LINK_LIBS`; `_lint-gui-check` lints its target-library files with its objects' flags; the gate lints and analyses `cxx_host_sources` (all C++ but gui-check's `sys/`, `commands.*`, `cases.*`, `main.cc`) and the audit's `c++ edges` lints those with the target flags. | rebuild 6.2 |
 | 2026-11-12 | Our libudev, Build | The libudev stamp also follows `build.mk`, so an edit of its name, ABI major, version or Links relinks it (the link flags are not in a flags file). | rebuild 6.2: `component_rebuilds.bats`, run for real, found a `build.mk` edit remade nothing |
 | 2026-11-12 | gui-check | `LibinputSession::InitialDevices()` is the one collection of the devices libinput adds at start, shared by `devices` and the cases; `Next` gives a core `KeyEvent` for keys. | rebuild 6.3: spike-1 architecture-reviewer 11 |

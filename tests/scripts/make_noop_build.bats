@@ -1723,11 +1723,14 @@ udev_imports() {
 
 # Covers: gui-toolchain Q1, Q2
 @test "the lint of gui-check's target-library files names clang-tidy and Cppcheck, their sources and the target flags" {
+  touch src/org.solibre.gui-check/settings.cc
+
   run make -n _lint-gui-check
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"clang-tidy-18 --quiet "*"src/org.solibre.gui-check/main.cc"* ]]
   [[ "${output}" == *"src/org.solibre.gui-check/sys/other.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.gui-check/settings.cc"* ]]
   [[ "${output}" == *"-- --config="*"/build/obj/settings/target-cxx.cfg -std=c++23 "* ]]
   [[ "${output}" == *"-DSOLIBRE_GUI_FONT_INTER_BUNDLE='\"me.rsms.inter\"'"* ]]
   [[ "${output}" == *"cppcheck --std=c++20 "* ]]

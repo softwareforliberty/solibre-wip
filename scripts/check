@@ -31,11 +31,11 @@ readonly C_FLAGS=(-Wall -Wextra -Wvla -Werror -fanalyzer)
 readonly CXX_FOLDERS=(src/org.solibre.udev src/org.solibre.gui-check
   tests/org.solibre.udev tests/org.solibre.gui-check)
 
-# The files of gui-check that include the target's libraries' headers, which
-# the gate's native compile can't see. The audit lints them (c++ edges).
-readonly CXX_TARGET_FILES=(
-  'src/org.solibre.gui-check/sys/*' 'src/org.solibre.gui-check/commands.*'
-  'src/org.solibre.gui-check/cases.*' 'src/org.solibre.gui-check/main.cc')
+# gui-check's core is the folder src/org.solibre.gui-check/core/. Everything
+# else of gui-check is an edge: it includes the target's libraries' headers,
+# which the gate's native compile can't see, and the audit lints it with the
+# target flags (c++ edges). The Makefile's GUICHECK_EDGE_SOURCES says the same.
+readonly GUI_CHECK_DIR='src/org.solibre.gui-check'
 
 # The native C++ runtime's config, which the build writes, and the folders the
 # C++ includes name its headers from, and the generated headers' folder.
@@ -235,11 +235,15 @@ cxx_sources() {
 # files of gui-check that read the target's libraries, which the audit lints
 # with the target's flags (c++ edges).
 cxx_host_sources() {
-  local spec exclude=()
-  for spec in "${CXX_TARGET_FILES[@]}"; do
-    exclude+=(":(exclude)${spec}")
-  done
-  cxx_sources "${exclude[@]}"
+  cxx_sources ":(exclude)${GUI_CHECK_DIR}/*"
+  files "${GUI_CHECK_DIR}/core/*.cc" "${GUI_CHECK_DIR}/core/*.h"
+}
+
+# Lists gui-check's C++ files that are neither in core/ nor in sys/: the top
+# of the program, which may include system headers only through sys/ (R26).
+gui_check_top_files() {
+  files "${GUI_CHECK_DIR}/*.cc" "${GUI_CHECK_DIR}/*.h" \
+    ":(exclude)${GUI_CHECK_DIR}/core/*" ":(exclude)${GUI_CHECK_DIR}/sys/*"
 }
 
 # Checks the format of the given C++ files, to the .clang-format beside them.
@@ -346,8 +350,7 @@ main() {
   mapfile -t udev_device_files < <(files 'src/org.solibre.udev/device/*')
   mapfile -t udev_upper_files < <(files 'src/org.solibre.udev/device/*' \
     'src/org.solibre.udev/api/*')
-  mapfile -t cxx_edge_files < <(files 'src/org.solibre.gui-check/commands.cc' \
-    'src/org.solibre.gui-check/cases.cc' 'src/org.solibre.gui-check/main.cc')
+  mapfile -t cxx_edge_files < <(gui_check_top_files)
   cxx_edge_files+=("${udev_upper_files[@]}")
   mapfile -t udev_files < <(files 'src/org.solibre.udev/*')
   mapfile -t make_files < <(files Makefile scripts/mkdisk.sh 'src/*/build.mk')
