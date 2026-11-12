@@ -369,8 +369,12 @@ Alternatives considered, each an unattended decision:
       `std::variant<ListDevices, Shape, RunCases>` (R32), and
       `CheckUid(const Command &, unsigned uid)`, which gives R31's
       `needs uid 0` error for `RunCases` under any uid but 0 (Q1).
-    - `lines.h`: `InputDevice`, `Glyph`, `DeviceLine`, `GlyphLine`,
-      `CaseLine`, and `SortByEventNumber`
+    - `values.h`: the plain values the core passes around: `CaseOutcome`,
+      `InputDevice`, `Glyph`, `ListedDevice`, `HotplugReport` and
+      `KeyEvent`, so `report.h` and `checks.h` include no one another.
+    - `lines.h`: `DeviceLine`, `GlyphLine`, `CaseLine`,
+      `IsEventDevice(sysname)` (`event` then digits), and
+      `SortByEventNumber`, which compares the numbers as digit strings
       ([gui-check output](spec.md#gui-check-output)).
     - `checks.h`: each [Cases](spec.md#cases) row's pass condition over
       plain values, such as `CheckKerning(std::span<const Glyph> av,
@@ -933,3 +937,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | Gates and tests | `udev tests as display` runs the gate's programs in a container with no capability, so `test_netlink` skips the cases that send (the kernel lets only root with `CAP_NET_ADMIN` send to a port) unless it is root, and the R25 cases' unreadable files have mode 0. | rebuild 4.8: the programs failed as `display` before |
 | 2026-11-12 | Vendored libraries | libinput is built by the template after mtdev, which it links, and our libudev's section comes before the libraries; `<ID>_BUILT` (the staged `<ID>_LIBDIR` folder or the prefix's `lib`) and `<ID>_LIBFLAG` are derived once in `library_common`, and `<ID>_LINK_ONLY` adds `-rpath-link` only; each `quirks/*.quirks` of the source has a copy rule. | rebuild 4.9; spike-2 spec-reviewer 1, architecture-reviewer 1 |
 | 2026-11-12 | Vendored libraries | Every library's digest is the hash of its prefix's `include` and `lib` and of its `$(<ID>_FILE)`, so it does not depend on where `--libdir` points; libinput's library, outside its prefix, changes its digest. | rebuild 4.10; spike-2 spec-reviewer 1 |
+| 2026-11-12 | gui-check | The core's value types are in `values.h`; `lines.h` gains `IsEventDevice`, and the sort compares event numbers as digit strings. | rebuild 5.2: spike-1 architecture-reviewer 12 and 13 |
