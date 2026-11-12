@@ -61,7 +61,11 @@ holds_a_licence() {
 # Covers: gui-toolchain R33
 @test "a font bundle's stamp waits for its manifest, so the prune never meets the manifest's temporary file" {
   local stamps
-  stamps="$(make -pnk _fonts 2>/dev/null | grep -E '^build/obj/stamps/font-[^ ]*:')"
+  # -k lists all four where a vendor source is missing; sort -u folds the
+  # listing make prints twice when it remakes a stale build/obj/paths.mk and
+  # starts again, as the audit's shell coverage run finds it after the disk
+  # manifest check.
+  stamps="$(make -pnk _fonts 2>/dev/null | grep -E '^build/obj/stamps/font-[^ ]*:' | sort -u)"
 
   [[ "$(wc -l <<<"${stamps}")" -eq 4 ]]
   while read -r line; do
