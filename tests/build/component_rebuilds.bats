@@ -41,27 +41,71 @@ libinput_pin=vendor/libraries/org.freedesktop.libinput/src/.get-version
 xkbcommon_pin=vendor/libraries/org.xkbcommon/src/.get-version
 xkbdata_pin=vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
 
-# Prints the components a build would remake, one per line, sorted, as one
-# line. It probes the goal in `goal`, which is `_compile`, the build's. The toolchain's work folder is its sysroot, which sits beside the
-# settings files its stamp depends on. Takes make's own arguments, such as -W.
-remade() {
-  local args=() file digests=() times=() names i
+# The libraries that are built on one another's digests. gui-check, built on
+# all of them from objects that follow their digests, is not among them.
+chain=(udev freetype libevdev mtdev xkbcommon harfbuzz libinput)
+
+identities=build/obj/include/solibre/identities.h
+
+# Prints what `make -n` would run for the goal in `goal`, which is `_compile`,
+# the build's, by default. Takes make's own arguments, such as -W. The files
+# make always rebuilds (they are checked by content) are given with -o, so they
+# don't look newer. A digest, and the identities header, follow a stamp with an
+# empty recipe and keep their old time when their bytes are the same, so `make -n`
+# would take them for out of date beside their stamp: each takes its stamp's
+# time for the run.
+# A component remade to the same bytes (a comment edit in a libudev source)
+# leaves its stamp newer than the stamps of the libraries built on it, though
+# their digest is not: the stamps of the chain take the newest of them for the
+# run.
+# The times come back after. The whole output is read before they do, so a
+# reader that stops early cannot keep them from it.
+plan() {
+  local args=() file name newest="" digests=() stamps=() times=() i header_time
   for file in "${forced[@]}"; do
     args+=(-o "${file}")
+  done
+  for name in "${chain[@]}"; do
+    file="build/obj/stamps/${name}"
+    [[ -e "${file}" ]] || continue
+    stamps+=("${file}")
+    if [[ -z "${newest}" || "${file}" -nt "${newest}" ]]; then
+      newest="${file}"
+    fi
+  done
+  for file in "${stamps[@]}"; do
+    times+=("$(stat -c %y "${file}")")
   done
   for file in build/obj/digests/*; do
     [[ -e "build/obj/stamps/${file##*/}" ]] || continue
     digests+=("${file}")
     times+=("$(stat -c %y "${file}")")
+  done
+  [[ -z "${newest}" ]] || touch -r "${newest}" "${stamps[@]}"
+  for file in "${digests[@]}"; do
     touch -r "build/obj/stamps/${file##*/}" "${file}"
   done
-  names="$(make -n "${args[@]}" "$@" "${goal:-_compile}" 2>&1 \
-    | grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|harfbuzz|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.gui-check/gui-check\.new' \
-    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-o .*/gui-check\.new$|gui-check|; s|/sysroot$||; s|.*/||' | LC_ALL=C sort | tr '\n' ' ')"
-  for i in "${!digests[@]}"; do
-    touch -d "${times[i]}" "${digests[i]}"
+  header_time="$(stat -c %y "${identities}")"
+  touch -r build/obj/stamps/identities "${identities}"
+  make -n "${args[@]}" "$@" "${goal:-_compile}" 2>&1 || true
+  for i in "${!stamps[@]}"; do
+    touch -d "${times[i]}" "${stamps[i]}"
   done
-  printf '%s' "${names}"
+  for i in "${!digests[@]}"; do
+    touch -d "${times[$((${#stamps[@]} + i))]}" "${digests[i]}"
+  done
+  touch -d "${header_time}" "${identities}"
+}
+
+# Prints the components a build would remake, one per line, sorted, as one
+# line. The toolchain's work folder is its sysroot, which sits beside the
+# settings files its stamp depends on.
+remade() {
+  local steps
+  steps="$(plan "$@")"
+  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|harfbuzz|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.gui-check/gui-check\.new' <<<"${steps}" \
+    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-o .*/gui-check\.new$|gui-check|; s|/sysroot$||; s|.*/||' \
+    | LC_ALL=C sort | tr '\n' ' '
 }
 
 # Touches a file, prints what a build would remake, and restores its time.
@@ -116,13 +160,17 @@ probe() {
 }
 
 # Covers: process-identities R20
-@test "the helper's sources, sandbox-check and the identities file remake no component" {
+@test "the helper's sources and sandbox-check remake no component" {
   for file in src/org.solibre.sandbox/core/filter.c \
     src/org.solibre.sandbox/sys/sandbox.c src/org.solibre.sandbox/sandbox.h \
-    src/org.solibre.sandbox/sandbox-check.c src/org.solibre.sandbox/manifest.kdl \
-    config/identities.kdl; do
+    src/org.solibre.sandbox/sandbox-check.c src/org.solibre.sandbox/manifest.kdl; do
     [[ "$(probe "${file}")" == "" ]]
   done
+}
+
+# Covers: process-identities R20, gui-toolchain R14
+@test "the identities file remakes gui-check alone, which reads the display identity's ids" {
+  [[ "$(probe config/identities.kdl)" == "gui-check " ]]
 }
 
 # Covers: gui-toolchain R14
@@ -235,4 +283,86 @@ probe() {
   [[ "$(probe src/org.solibre.gui-check/main.cc)" == "gui-check " ]]
   [[ "$(probe src/org.solibre.gui-check/core/lines.cc)" == "gui-check " ]]
   [[ "$(probe src/org.solibre.gui-check/manifest.kdl)" == "" ]]
+}
+
+# Whether a build would make the edition image if `$1` were just modified (or
+# if nothing were, without an argument). The bundles' files and the digests
+# follow their stamps with an empty recipe, as the digests do for remade(), and
+# so does the list of toybox's applets, so every one but the file in question
+# is given with -o. The plan is read whole,
+# so it restores the times before this returns.
+image_remade() {
+  local args=() file steps
+  for file in build/obj/bundles/*/* build/obj/bundles/*/*/* build/obj/digests/* \
+    build/obj/toybox-applets; do
+    if [[ -f "${file}" && "${file}" != "${1:-}" ]]; then
+      args+=(-o "${file}")
+    fi
+  done
+  if [[ -n "${1:-}" ]]; then
+    args+=(-W "$1")
+  fi
+  steps="$(plan "${args[@]}")"
+  grep -q 'mkfs\.erofs' <<<"${steps}"
+}
+
+# Covers: gui-toolchain R14, R15, R36
+@test "the edition image is not remade when nothing changed" {
+  if image_remade; then
+    return 1
+  fi
+}
+
+# Covers: gui-toolchain R14, R15, R36
+@test "the edition image is remade when a library bundle's file changes" {
+  for file in build/obj/bundles/org.llvm.libcxx/libc++.so.1 \
+    build/obj/bundles/org.freetype/libfreetype.so.6 \
+    build/obj/bundles/org.freetype/FTL.TXT \
+    build/obj/bundles/io.github.harfbuzz/libharfbuzz.so.0 \
+    build/obj/bundles/org.freedesktop.libevdev/libevdev.so.2 \
+    build/obj/bundles/org.bitmath.mtdev/libmtdev.so.1 \
+    build/obj/bundles/org.solibre.udev/libudev.so.1 \
+    build/obj/bundles/org.freedesktop.libinput/libinput.so.10 \
+    build/obj/bundles/org.xkbcommon/libxkbcommon.so.0 \
+    build/obj/bundles/org.xkbcommon/manifest.kdl; do
+    image_remade "${file}"
+  done
+}
+
+# Covers: gui-toolchain R14, R15, R36, R37
+@test "the edition image is remade when a quirks file of libinput changes" {
+  for file in build/obj/bundles/org.freedesktop.libinput/libinput/*.quirks; do
+    image_remade "${file}"
+  done
+}
+
+# Covers: gui-toolchain R14, R33, R36
+@test "the edition image is remade when a font bundle's digest or manifest changes" {
+  for font in me.rsms.inter io.github.notofonts.noto-sans \
+    com.google.noto-color-emoji com.jetbrains.mono; do
+    image_remade "build/obj/digests/font-${font}"
+    image_remade "build/obj/bundles/${font}/manifest.kdl"
+  done
+}
+
+# Covers: gui-toolchain R14, R36, R37
+@test "the edition image is remade when the keymap data's digest changes" {
+  image_remade build/obj/digests/xkb-data
+}
+
+# Covers: gui-toolchain R14, R36
+@test "the edition image is remade when gui-check or its manifest changes" {
+  image_remade build/obj/bundles/org.solibre.gui-check/gui-check
+  image_remade build/obj/bundles/org.solibre.gui-check/manifest.kdl
+}
+
+# Covers: gui-toolchain R14
+@test "gui-check is relinked when new bytes of a library it links, or of libinput's own libraries, are built" {
+  [[ "$(remade -W build/obj/digests/libinput)" == *"gui-check"* ]]
+  [[ "$(remade -W build/obj/digests/udev)" == *"gui-check"* ]]
+  [[ "$(remade -W build/obj/digests/xkbcommon)" == *"gui-check"* ]]
+  [[ "$(remade -W build/obj/digests/freetype)" == *"gui-check"* ]]
+  [[ "$(remade -W build/obj/digests/harfbuzz)" == *"gui-check"* ]]
+  [[ "$(remade -W build/obj/digests/libcxx)" == *"gui-check"* ]]
+  [[ "$(remade -W build/obj/digests/toolchain)" == *"gui-check"* ]]
 }
