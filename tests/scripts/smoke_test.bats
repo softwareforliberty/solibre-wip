@@ -1,5 +1,5 @@
 # Covers: filesystem-hierarchy R35, R36, R37; console-shell R37;
-# process-identities R19
+# process-identities R19; gui-toolchain R41
 #
 # The smoke test runs against a fake `brew` and a fake QEMU. The fake QEMU
 # records its command line and its pid. A direct boot writes a scripted
@@ -79,6 +79,38 @@ sandbox_reply() {
   lines+=("status ${FAKE_SANDBOX_STATUS:-0}" "files ${FAKE_SANDBOX_FILES:-0}")
   printf '%s\r\n' "${lines[@]}" | head -c -2
 }
+# What the guest prints for the gui step's line when every case passes: the
+# device lines, then the case lines, the full run's status, the shaped lines,
+# the failures and the count of files left. FAKE_GUI_* change one thing each.
+gui_reply() {
+  local names=("c++ runtime" "libudev lists devices as display"
+    "libudev sees hotplug as display" "libinput lists devices"
+    "libinput loads quirks" "libinput sees hotplug" "xkbcommon maps keys"
+    "freetype renders" "harfbuzz kerns" "harfbuzz joins arabic"
+    "harfbuzz forms emoji" "monospace advances")
+  local lines=() name result
+  sleep "${FAKE_GUI_DELAY:-0}"
+  [ -n "${FAKE_GUI_NO_KEYBOARD:-}" ] \
+    || lines+=("event1: AT Translated Set 2 keyboard: keyboard")
+  [ -n "${FAKE_GUI_NO_POINTER:-}" ] \
+    || lines+=("event2: QEMU Virtio Mouse: pointer")
+  for name in "${names[@]}"; do
+    result="ok"
+    [ "${name}" != "${FAKE_GUI_FAILED:-}" ] || result="failed (timed out)"
+    lines+=("gui-check: ${name}: ${result}")
+  done
+  if [ -n "${FAKE_GUI_SWAP:-}" ]; then
+    local first="${lines[2]}"
+    lines[2]="${lines[3]}"
+    lines[3]="${first}"
+  fi
+  lines+=("status ${FAKE_GUI_STATUS:-0}" "A [123 0 910 0 0 0]" "empty []"
+    "bad [3 0 1100 0 0 0]" "gui-check: missing.ttf: cannot open resource"
+    "status 1"
+    "usage: gui-check [devices | shape <font file> <text>]" "status 2"
+    "files ${FAKE_GUI_FILES:-0}")
+  printf '%s\r\n' "${lines[@]}" | head -c -2
+}
 while read -r -N1 ch <&4; do
   buf+="${ch}"
   printf '%s' "${ch}" >>"${FAKE_DIR}/typed"
@@ -97,6 +129,9 @@ while read -r -N1 ch <&4; do
       ;;
     *'org.solibre.sandbox/sandbox-check; echo'*$'\r')
       reply "$(sandbox_reply)"
+      ;;
+    *'org.solibre.gui-check/gui-check;'*'echo "files ${#f[@]}")'$'\r')
+      reply "$(gui_reply)"
       ;;
     *'echo "status $?"'$'\r') reply "status 130" ;;
     *'cho edited'$'\001'e$'\r') reply "edited" ;;
@@ -297,6 +332,7 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"  FAIL  shell prompt"* ]]
   [[ "${output}" == *"  FAIL  bash 5.3 unpatched"* ]]
+  [[ "${output}" == *"  FAIL  gui"* ]]
   [[ "${output}" == *"  FAIL  powers off"* ]]
   [[ "${output}" == *"SMOKE TEST FAILED" ]]
   [[ ! -e "${fake}/typed" ]]
@@ -312,7 +348,7 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
     "ls from toybox" "no /etc" "edition read-only" "process substitution"
     "job control" "line editing" "history" "terminal description"
     "orphans reaped" "shell restarts" "root listing" "console log level"
-    "sandbox" "powers off")
+    "sandbox" "gui" "powers off")
   local previous=-1 position label
   for label in "${labels[@]}"; do
     [[ "${output}" == *"  PASS  ${label}"* ]]
@@ -415,7 +451,92 @@ wrong_reply_fails_only_after() {
 
 # Covers: process-identities R19
 @test "a wrong reply fails the sandbox step first" {
-  wrong_reply_fails_only_after "sandbox" '(cd "$(mktemp -d)"' 'poweroff'
+  wrong_reply_fails_only_after "sandbox" '(cd "$(mktemp -d)" || exit; /system' 'poweroff'
+}
+
+# Covers: gui-toolchain R41
+@test "a wrong reply fails the gui step first" {
+  wrong_reply_fails_only_after "gui" '(cd "$(mktemp -d)" || exit; g=' 'poweroff'
+}
+
+# Covers: gui-toolchain R41
+@test "the gui step passes on the device lines, the twelve cases and the shaped lines" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  gui"* ]]
+}
+
+# Covers: gui-toolchain R41
+@test "the gui step types the spec's line in a new folder and counts hidden files" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  gui"* ]]
+  grep -qF '(cd "$(mktemp -d)" || exit; g=/system/current/commands/org.solibre.gui-check/gui-check; i=/system/current/fonts/me.rsms.inter/InterVariable.ttf; "$g" devices; "$g"; echo "status $?"; echo "A [$("$g" shape "$i" A)]"; echo "empty [$("$g" shape "$i" '"''"')]"; echo "bad [$("$g" shape "$i" $'"'"'\xff'"'"')]"; "$g" shape missing.ttf A; echo "status $?"; "$g" bogus; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")' \
+    "${fake}/typed"
+}
+
+# Covers: gui-toolchain R41
+@test "the gui step fails without the keyboard's device line" {
+  FAKE_GUI_NO_KEYBOARD=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  gui"* ]]
+}
+
+# Covers: gui-toolchain R41
+@test "the gui step fails without a pointer line" {
+  FAKE_GUI_NO_POINTER=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  gui"* ]]
+}
+
+# Covers: gui-toolchain R41
+@test "the gui step fails when two case lines are out of order" {
+  FAKE_GUI_SWAP=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  gui"* ]]
+}
+
+# Covers: gui-toolchain R41
+@test "the gui step fails when a case failed" {
+  FAKE_GUI_FAILED="harfbuzz kerns" run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  gui"* ]]
+}
+
+# Covers: gui-toolchain R41
+@test "the gui step fails when the full run's status is not 0" {
+  FAKE_GUI_STATUS=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  gui"* ]]
+}
+
+# Covers: gui-toolchain R41
+@test "the gui step fails when the run left a file" {
+  FAKE_GUI_FILES=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  gui"* ]]
+}
+
+# Covers: gui-toolchain R41
+@test "the gui step waits GUI_TIMEOUT, longer than the other steps' STEP_TIMEOUT" {
+  FAKE_GUI_DELAY=2 STEP_TIMEOUT=1 GUI_TIMEOUT=10 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"  PASS  gui"* ]]
+}
+
+# Covers: gui-toolchain R41
+@test "the gui step fails when its prompt is later than GUI_TIMEOUT" {
+  FAKE_GUI_DELAY=3 GUI_TIMEOUT=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  gui"* ]]
 }
 
 # Covers: process-identities R19

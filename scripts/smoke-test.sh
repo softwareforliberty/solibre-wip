@@ -87,6 +87,7 @@ readonly SESSION_STEPS=(
   "root listing|step_root_listing"
   "console log level|step_console_level"
   "sandbox|step_sandbox"
+  "gui|step_gui"
   "powers off|step_poweroff"
 )
 readonly STEP_SECONDS="${STEP_TIMEOUT:-15}"
@@ -95,7 +96,8 @@ readonly POWEROFF_SECONDS="${POWEROFF_TIMEOUT:-30}"
 readonly QUICK_SECONDS="${QUICK_TIMEOUT:-5}"
 # The seconds the job control step lets `sleep` start before Ctrl-C.
 readonly JOB_SETTLE="${JOB_SETTLE:-1}"
-readonly COMMANDS="/system/current/commands"
+readonly SYSTEM_CURRENT="/system/current"
+readonly COMMANDS="${SYSTEM_CURRENT}/commands"
 readonly SHELL_BUNDLES="${COMMANDS}/org.gnu.bash:${COMMANDS}/net.landley.toybox"
 readonly TOYBOX_LS="${COMMANDS}/net.landley.toybox/ls"
 readonly BASH_PATH="${COMMANDS}/org.gnu.bash/bash"
@@ -111,6 +113,35 @@ sandbox-check: 32-bit call kills the process: ok
 sandbox-check: x32 call kills the process: ok
 status 0
 files 0"
+# gui-toolchain R41: gui-check lists the input devices libinput sees, runs its
+# twelve cases and shapes text; the step waits GUI_TIMEOUT seconds.
+readonly GUI_TIMEOUT="${GUI_TIMEOUT:-60}"
+readonly GUI_CHECK="${COMMANDS}/org.solibre.gui-check/gui-check"
+readonly GUI_INTER="${SYSTEM_CURRENT}/fonts/me.rsms.inter/InterVariable.ttf"
+# The patterns of the lines after the device lines, in order: the cases, then
+# the status of the full run, the shaped glyph lines and the failures.
+readonly GUI_LINES=(
+  'gui-check: c\+\+ runtime: ok'
+  'gui-check: libudev lists devices as display: ok'
+  'gui-check: libudev sees hotplug as display: ok'
+  'gui-check: libinput lists devices: ok'
+  'gui-check: libinput loads quirks: ok'
+  'gui-check: libinput sees hotplug: ok'
+  'gui-check: xkbcommon maps keys: ok'
+  'gui-check: freetype renders: ok'
+  'gui-check: harfbuzz kerns: ok'
+  'gui-check: harfbuzz joins arabic: ok'
+  'gui-check: harfbuzz forms emoji: ok'
+  'gui-check: monospace advances: ok'
+  'status 0'
+  'A \[[1-9][0-9]* 0 [1-9][0-9]* 0 0 0\]'
+  'empty \[\]'
+  'bad \[[0-9]+ 0 [1-9][0-9]* 0 0 0\]'
+  'gui-check: missing\.ttf: cannot open resource'
+  'status 1'
+  'usage: gui-check \[devices \| shape <font file> <text>\]'
+  'status 2'
+)
 readonly TEMP_FOLDER="/virtual/runtime/machine/org.gnu.bash"
 
 scratch=""
@@ -447,6 +478,40 @@ step_sandbox() {
   step_line "${line}" || return 1
   got="$(grep -E '^(sandbox-check: |status |files )' <<<"${SESSION_OUT}")"
   [[ "${got}" == "${SANDBOX_LINES}" ]]
+}
+
+# gui-toolchain R41: gui-check proves libinput on our libudev, the text
+# libraries and the fonts in the booted system, and leaves nothing, a core
+# file included, in its new empty working folder. The keyboard's line and a
+# pointer line come first, then the lines of GUI_LINES, then the file count.
+# shellcheck disable=SC2016 # the guest expands the variables
+step_gui() {
+  local line='(cd "$(mktemp -d)" || exit;'
+  local got index
+  local -a lines
+  line+=" g=${GUI_CHECK}; i=${GUI_INTER}; \"\$g\" devices; \"\$g\";"
+  line+=' echo "status $?"; echo "A [$("$g" shape "$i" A)]";'
+  line+=" echo \"empty [\$(\"\$g\" shape \"\$i\" '')]\";"
+  line+=' echo "bad [$("$g" shape "$i" $'"'"'\xff'"'"')]";'
+  line+=' "$g" shape missing.ttf A; echo "status $?"; "$g" bogus;'
+  line+=' echo "status $?"; shopt -s dotglob nullglob; f=(*);'
+  line+=' echo "files ${#f[@]}")'
+  step_line "${line}" "${GUI_TIMEOUT}" || return 1
+  got="$(grep -E '^(event|gui-check: |status |files |A \[|empty \[|bad \[|usage: )' \
+    <<<"${SESSION_OUT}")"
+  grep -Eq '^event[0-9]+: AT Translated Set 2 keyboard: keyboard$' \
+    <<<"${got}" || return 1
+  grep -Eq '^event[0-9]+: .*: pointer$' <<<"${got}" || return 1
+  mapfile -t lines <<<"${got}"
+  # Drop the device lines, which come first, then compare the rest.
+  while [[ "${#lines[@]}" -gt 0 && "${lines[0]}" == event* ]]; do
+    lines=("${lines[@]:1}")
+  done
+  [[ "${#lines[@]}" -eq $((${#GUI_LINES[@]} + 1)) ]] || return 1
+  for index in "${!GUI_LINES[@]}"; do
+    [[ "${lines[index]}" =~ ^${GUI_LINES[index]}$ ]] || return 1
+  done
+  [[ "${lines[-1]}" == 'files 0' ]]
 }
 
 #######################################
