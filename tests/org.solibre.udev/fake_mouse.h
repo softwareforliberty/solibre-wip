@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "fake_tree.h"
+#include "scripted_source.h"
 
 namespace solibre::udev {
 
@@ -38,6 +39,14 @@ inline void AddMouse(const Tree &tree, std::string_view bustype = "0011") {
   tree.Link(node + "/subsystem", "../../../../../class/input");
   tree.Link("dev/char/13:65", "../../" + node);
   tree.Link("class/input/event1", "../../" + node);
+}
+
+/// A kernel event of the given action on the mouse's event device.
+inline Scripted MouseEvent(std::string_view action) {
+  const std::string action_pair = "ACTION=" + std::string(action);
+  return Kernel({action_pair, "DEVPATH=/devices/virtual/input/input1/event1",
+                 "SUBSYSTEM=input", "MAJOR=13", "MINOR=65",
+                 "DEVNAME=input/event1"});
 }
 
 }  // namespace solibre::udev

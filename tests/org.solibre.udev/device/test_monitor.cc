@@ -4,7 +4,6 @@
 // the device an event becomes, and the errors and the empty queue.
 #include <cerrno>
 #include <cstddef>
-#include <cstdint>
 #include <deque>
 #include <expected>
 #include <filesystem>
@@ -21,7 +20,7 @@
 #include "../../support/check.h"
 #include "../fake_mouse.h"
 #include "../fake_tree.h"
-#include "core/ports.h"
+#include "../scripted_source.h"
 #include "core/uevent.h"
 #include "device/context.h"
 #include "device/device.h"
@@ -31,73 +30,15 @@ namespace {
 
 using solibre::udev::AddMouse;
 using solibre::udev::Context;
-using solibre::udev::Datagram;
 using solibre::udev::Device;
 using solibre::udev::FindProperty;
+using solibre::udev::Kernel;
+using solibre::udev::kUserspacePort;
 using solibre::udev::Monitor;
+using solibre::udev::MouseEvent;
+using solibre::udev::Scripted;
+using solibre::udev::ScriptedSource;
 using solibre::udev::Tree;
-using solibre::udev::UeventSource;
-
-constexpr std::uint32_t kKernel = 0;
-constexpr std::uint32_t kUserspace = 1234;
-constexpr int kScriptedFd = 42;
-
-// One scripted receive: a datagram, or an errno.
-struct Scripted {
-  std::string bytes;
-  std::uint32_t sender = kKernel;
-  bool truncated = false;
-  int error = 0;
-};
-
-// A source that gives its script in order, then reports nothing pending.
-class ScriptedSource : public UeventSource {
- public:
-  explicit ScriptedSource(std::deque<Scripted> script)
-      : script_(std::move(script)) {}
-
-  [[nodiscard]] std::expected<std::optional<Datagram>, int> Receive() override {
-    if (script_.empty()) {
-      return std::optional<Datagram>();
-    }
-    current_ = std::move(script_.front());
-    script_.pop_front();
-    if (current_.error != 0) {
-      return std::unexpected(current_.error);
-    }
-    return Datagram{.bytes = current_.bytes,
-                    .sender = current_.sender,
-                    .truncated = current_.truncated};
-  }
-
-  [[nodiscard]] int Fd() const override { return kScriptedFd; }
-
- private:
-  std::deque<Scripted> script_;
-  Scripted current_;
-};
-
-// A kernel message: the pairs, each ended by a NUL.
-std::string Message(std::initializer_list<std::string_view> pairs) {
-  std::string bytes;
-  for (const std::string_view pair : pairs) {
-    bytes.append(pair);
-    bytes.push_back('\0');
-  }
-  return bytes;
-}
-
-Scripted Kernel(std::initializer_list<std::string_view> pairs) {
-  return Scripted{.bytes = Message(pairs)};
-}
-
-// An event on the mouse of the tree AddMouse makes.
-Scripted MouseEvent(std::string_view action) {
-  const std::string action_pair = "ACTION=" + std::string(action);
-  return Kernel({action_pair, "DEVPATH=/devices/virtual/input/input1/event1",
-                 "SUBSYSTEM=input", "MAJOR=13", "MINOR=65",
-                 "DEVNAME=input/event1"});
-}
 
 // The value of a property, or "-" when the device has none.
 std::string Value(const Device &device, std::string_view name) {
@@ -139,7 +80,7 @@ void TestNothingPendingGivesNoDevice(const Tree &tree) {
 
 void TestTheFdIsTheSourcesFd() {
   const Monitor monitor = MakeMonitor({});
-  CHECK(monitor.Fd() == kScriptedFd);
+  CHECK(monitor.Fd() == ScriptedSource::kFd);
 }
 
 void TestAnEventBecomesADeviceWithItsAction(const Tree &tree) {
@@ -169,7 +110,7 @@ void TestTheEventsAreGivenInOrder(const Tree &tree) {
 
 void TestAMessageNotFromTheKernelIsSkipped(const Tree &tree) {
   Scripted other = MouseEvent("add");
-  other.sender = kUserspace;
+  other.sender = kUserspacePort;
   Monitor monitor = MakeMonitor({other, MouseEvent("change")});
   CHECK(Next(monitor, OpenContext(tree)) == "change");
 }
@@ -191,7 +132,7 @@ void TestAMessageLackingAFieldIsSkipped(const Tree &tree) {
 
 void TestSkippedMessagesThenNothingGiveNoDevice(const Tree &tree) {
   Scripted other = MouseEvent("add");
-  other.sender = kUserspace;
+  other.sender = kUserspacePort;
   Monitor monitor = MakeMonitor({other, other});
   CHECK(Next(monitor, OpenContext(tree)) == "none");
 }

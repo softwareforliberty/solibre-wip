@@ -21,7 +21,9 @@ extern "C" {
 
 struct udev;
 struct udev_device;
+struct udev_enumerate;
 struct udev_list_entry;
+struct udev_monitor;
 
 SOLIBRE_UDEV_EXPORT struct udev *udev_new(void);
 SOLIBRE_UDEV_EXPORT struct udev *udev_ref(struct udev *udev);
@@ -62,12 +64,38 @@ SOLIBRE_UDEV_EXPORT const char *udev_device_get_sysattr_value(
 SOLIBRE_UDEV_EXPORT int udev_device_get_is_initialized(
     struct udev_device *udev_device);
 
+SOLIBRE_UDEV_EXPORT struct udev_enumerate *udev_enumerate_new(
+    struct udev *udev);
+SOLIBRE_UDEV_EXPORT struct udev_enumerate *udev_enumerate_unref(
+    struct udev_enumerate *udev_enumerate);
+SOLIBRE_UDEV_EXPORT int udev_enumerate_add_match_subsystem(
+    struct udev_enumerate *udev_enumerate, const char *subsystem);
+SOLIBRE_UDEV_EXPORT int udev_enumerate_add_match_sysname(
+    struct udev_enumerate *udev_enumerate, const char *sysname);
+SOLIBRE_UDEV_EXPORT int udev_enumerate_scan_devices(
+    struct udev_enumerate *udev_enumerate);
+SOLIBRE_UDEV_EXPORT struct udev_list_entry *udev_enumerate_get_list_entry(
+    struct udev_enumerate *udev_enumerate);
+
 SOLIBRE_UDEV_EXPORT struct udev_list_entry *udev_list_entry_get_next(
     struct udev_list_entry *list_entry);
 SOLIBRE_UDEV_EXPORT const char *udev_list_entry_get_name(
     struct udev_list_entry *list_entry);
 SOLIBRE_UDEV_EXPORT const char *udev_list_entry_get_value(
     struct udev_list_entry *list_entry);
+
+SOLIBRE_UDEV_EXPORT struct udev_monitor *udev_monitor_new_from_netlink(
+    struct udev *udev, const char *name);
+SOLIBRE_UDEV_EXPORT struct udev_monitor *udev_monitor_unref(
+    struct udev_monitor *udev_monitor);
+SOLIBRE_UDEV_EXPORT int udev_monitor_filter_add_match_subsystem_devtype(
+    struct udev_monitor *udev_monitor, const char *subsystem,
+    const char *devtype);
+SOLIBRE_UDEV_EXPORT int udev_monitor_enable_receiving(
+    struct udev_monitor *udev_monitor);
+SOLIBRE_UDEV_EXPORT int udev_monitor_get_fd(struct udev_monitor *udev_monitor);
+SOLIBRE_UDEV_EXPORT struct udev_device *udev_monitor_receive_device(
+    struct udev_monitor *udev_monitor);
 
 /* Walks a list from `first_entry`, as libudev's own macro does. */
 #define udev_list_entry_foreach(list_entry, first_entry) \

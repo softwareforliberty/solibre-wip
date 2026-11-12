@@ -11,8 +11,11 @@
 #include <string_view>
 #include <vector>
 
+#include "core/match.h"
+#include "core/ports.h"
 #include "device/context.h"
 #include "device/device.h"
+#include "device/monitor.h"
 #include "libudev.h"
 
 // The handle names are the C interface's.
@@ -43,6 +46,20 @@ struct udev_device {
   std::map<std::string, std::string, std::less<>> sysattrs;
 };
 
+/// An enumeration: its matches and the entries of its last scan. It cannot
+/// be referenced more than once.
+struct udev_enumerate {
+  udev *context = nullptr;
+  solibre::udev::DeviceFilter filter;
+  std::vector<udev_list_entry> entries;
+};
+
+/// A monitor of kernel events. It cannot be referenced more than once.
+struct udev_monitor {
+  udev *context = nullptr;
+  std::unique_ptr<solibre::udev::Monitor> monitor;
+};
+
 // NOLINTEND(readability-identifier-naming)
 
 namespace solibre::udev {
@@ -66,6 +83,12 @@ void DeleteHandle(Handle *handle) {
 /// hierarchy's paths; the tests give fake roots.
 [[nodiscard]] ::udev *MakeContext(std::string_view sysfs,
                                   std::string_view devices);
+
+/// Makes a monitor over `source`, which keeps a reference on `context`;
+/// `udev_monitor_new_from_netlink` gives it the kernel's socket, the tests a
+/// scripted source.
+[[nodiscard]] udev_monitor *MakeMonitor(::udev *context,
+                                        std::unique_ptr<UeventSource> source);
 
 /// Makes a device handle over `device`, which keeps a reference on `context`.
 [[nodiscard]] udev_device *MakeDevice(::udev *context, Device device);
