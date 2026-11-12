@@ -28,7 +28,7 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 die() {
-  echo "error: $*" >&2
+  printf 'error: %s\n' "$*" >&2
   exit 1
 }
 
@@ -50,22 +50,22 @@ check_case() {
 # Checks <archive> against <signature file> with the key file. The key file
 # must hold exactly one primary key, whose first fingerprint is the pinned one;
 # gpgv gets a keyring, in a home of its own, holding only that key.
-verify_signature() {
-  keyfile=$1 fingerprint=$2 archive=$3 signature=$4 work=$5
-  GNUPGHOME="${work}/gnupg"
+verify_signature() (
+  keyfile=$1 fingerprint=$2 archive=$3 signature=$4 scratch=$5
+  GNUPGHOME="${scratch}/gnupg"
   export GNUPGHOME
-  mkdir -m 0700 "${GNUPGHOME}"
-  [ -n "${fingerprint}" ] || return 1
+  mkdir -m 0700 "${GNUPGHOME}" || exit 1
+  [ -n "${fingerprint}" ] || exit 1
   found=$(gpg --batch --show-keys --with-colons "${keyfile}" 2>/dev/null \
     | awk -F: '$1 == "pub" { keys++ } $1 == "fpr" && !fpr { fpr = $10 }
       END { if (keys == 1) print fpr }')
-  [ "${found}" = "${fingerprint}" ] || return 1
-  gpg --batch --quiet --import "${keyfile}" 2>/dev/null || return 1
-  gpg --batch --export "${fingerprint}" >"${work}/keyring.gpg" 2>/dev/null \
-    || return 1
-  gpgv --keyring "${work}/keyring.gpg" "${signature}" "${archive}" \
+  [ "${found}" = "${fingerprint}" ] || exit 1
+  gpg --batch --quiet --import "${keyfile}" 2>/dev/null || exit 1
+  gpg --batch --export "${fingerprint}" >"${scratch}/keyring.gpg" 2>/dev/null \
+    || exit 1
+  gpgv --keyring "${scratch}/keyring.gpg" "${signature}" "${archive}" \
     >/dev/null 2>&1
-}
+)
 
 # Prints the entries of an archive, one per line.
 list_archive() {
@@ -75,46 +75,53 @@ list_archive() {
   esac
 }
 
-# Succeeds when every entry of the archive sits under one top folder.
-has_single_top() {
+# Prints how many leading path components extraction strips: 0 unless every
+# entry of the archive sits under one top folder; 1 for that folder, and 2
+# when the entries also begin with ./, which tar counts as a component.
+strip_count() {
   list_archive "$1" | awk '
-    { sub(/^\.\//, "") }
+    { dot = ($0 ~ /^\.\//); sub(/^\.\//, "") }
     $0 == "" { next }
-    { top = $0; sub(/\/.*/, "", top); tops[top] = 1
+    { if (!dot) { undotted = 1 }
+      top = $0; sub(/\/.*/, "", top); tops[top] = 1
       if (index($0, "/")) folder[top] = 1 }
     END { for (t in tops) { n++; only = t }
-      exit !(n == 1 && only in folder) }'
+      print (n == 1 && only in folder) ? (undotted ? 1 : 2) : 0 }'
 }
 
-# Extracts the archive into a folder, leaving out a single top folder.
-extract() {
-  archive=$1 dest=$2 work=$3
-  if has_single_top "${archive}"; then strip=1; else strip=0; fi
+# Extracts the archive into a folder, leaving out a single top folder. It runs
+# in a subshell, so its variables are its own.
+extract() (
+  archive=$1 dest=$2 scratch=$3
+  strip=$(strip_count "${archive}")
   case ${archive} in
     *.zip)
-      mkdir "${work}/unzip"
-      unzip -q "${archive}" -d "${work}/unzip"
-      from="${work}/unzip"
-      [ "${strip}" -eq 0 ] || from=$(echo "${from}"/*/)
-      cp -a "${from}/." "${dest}/"
+      mkdir "${scratch}/unzip"
+      unzip -q "${archive}" -d "${scratch}/unzip"
+      from="${scratch}/unzip"
+      if [ "${strip}" -ne 0 ]; then
+        for top in "${scratch}/unzip"/*/; do from=${top}; done
+      fi
+      cp -R -P -p "${from}/." "${dest}/"
       ;;
     *.tar.gz | *.tar.xz | *.tar.bz2)
       tar -xf "${archive}" -C "${dest}" --strip-components="${strip}"
       ;;
     *) die "${archive##*/}: not a .tar.gz, .tar.xz, .tar.bz2 or .zip archive" ;;
   esac
-}
+)
 
-# Makes src, refuses a case-insensitive filesystem, and says when the version
-# pinned is already there, in which case it fails.
+# Makes src and refuses a case-insensitive filesystem. A failure of either
+# stops the script.
 prepare() {
   mkdir -p "${src}"
   check_case "${src}"
-  if [ -f "${stamp}" ] && [ "$(cat "${stamp}")" = "${version}" ] \
-    && vendortree has-record "${src}"; then
-    echo "${name} ${version} already present"
-    return 1
-  fi
+}
+
+# Succeeds when the version pinned is already there with its record.
+is_current() {
+  [ -f "${stamp}" ] && [ "$(cat "${stamp}")" = "${version}" ] \
+    && vendortree has-record "${src}"
 }
 
 # Empties src; it may be a volume mountpoint, so it is not removed.
@@ -125,8 +132,8 @@ empty_src() {
 # Writes the release record and the version stamp, in that order.
 publish() {
   vendortree record "${src}"
-  echo "${version}" >"${stamp}"
-  echo "${name} ${version} extracted to ${src}"
+  printf '%s\n' "${version}" >"${stamp}"
+  printf '%s %s extracted to %s\n' "${name}" "${version}" "${src}"
 }
 
 # Checks a file against its SHA-256.
@@ -135,7 +142,7 @@ check_sha256() {
 }
 
 # Downloads each <url> <sha256> pair into ${work}/new, checking each one.
-download_files() {
+download_files() (
   while [ $# -gt 0 ]; do
     file="${work}/new/${1##*/}"
     curl -fsL --retry 3 -o "${file}" "$1" \
@@ -144,19 +151,25 @@ download_files() {
       || die "${name} ${version}: ${file##*/} does not match the pinned SHA-256"
     shift 2
   done
-}
+)
 
-main() {
+# Fetches one archive: <package dir> <name> <version> <url> <sha256>, then a
+# signature URL and the pinned fingerprint when there is a signature.
+main_release() {
   [ $# -eq 5 ] || [ $# -eq 7 ] || die "usage: fetch-release.sh <package dir> <name> <version> <url> <sha256> [<signature url> <fingerprint>]"
   pkg=$1 name=$2 version=$3 url=$4 sha256=$5 sigurl=${6:-} fingerprint=${7:-}
   src="${pkg}/src"
   stamp="${src}/.get-version"
 
-  prepare || return 0
+  prepare
+  if is_current; then
+    printf '%s %s already present\n' "${name}" "${version}"
+    return 0
+  fi
   work=$(mktemp -d)
   trap 'rm -rf "${work}"' EXIT
   archive="${work}/${url##*/}"
-  echo "fetching ${name} ${version}"
+  printf 'fetching %s %s\n' "${name}" "${version}"
   curl -fsL --retry 3 -o "${archive}" "${url}" \
     || die "${name} ${version}: cannot download ${url}"
   if [ -n "${sigurl}" ]; then
@@ -183,20 +196,28 @@ main_files() {
   src="${pkg}/src"
   stamp="${src}/.get-version"
 
-  prepare || return 0
+  prepare
+  if is_current; then
+    printf '%s %s already present\n' "${name}" "${version}"
+    return 0
+  fi
   work=$(mktemp -d)
   trap 'rm -rf "${work}"' EXIT
   mkdir "${work}/new"
-  echo "fetching ${name} ${version}"
+  printf 'fetching %s %s\n' "${name}" "${version}"
   download_files "$@"
   empty_src
-  cp -a "${work}/new/." "${src}/"
+  cp -R -P -p "${work}/new/." "${src}/"
   publish
 }
 
-if [ "${1:-}" = --files ]; then
-  shift
-  main_files "$@"
-else
-  main "$@"
-fi
+main() {
+  if [ "${1:-}" = --files ]; then
+    shift
+    main_files "$@"
+  else
+    main_release "$@"
+  fi
+}
+
+main "$@"

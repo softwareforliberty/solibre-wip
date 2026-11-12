@@ -495,6 +495,33 @@ fetch_zip() {
   [[ "$(cat "${src}/sub/b.txt")" == two ]]
 }
 
+@test "a tar whose entries begin with ./ and share one folder is extracted without it (R8)" {
+  mkdir -p "${work}/dotted"
+  cp -R "${work}/tree" "${work}/dotted/rel-1"
+  tar -czf "${work}/dl/dot-1.tar.gz" -C "${work}/dotted" .
+  sha="$(sha256sum "${work}/dl/dot-1.tar.gz" | cut -d' ' -f1)"
+
+  run fetch_with "https://example.org/dl/dot-1.tar.gz" "${sha}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${src}/a.txt")" == one ]]
+  [[ "$(cat "${src}/sub/b.txt")" == two ]]
+  [[ ! -e "${src}/rel-1" ]]
+}
+
+@test "a src that cannot be made stops the run before the download (R2)" {
+  fake mkdir <<'EOF'
+#!/bin/sh
+[ "$1" != -p ] || exit 1
+exec /bin/mkdir "$@"
+EOF
+
+  run fetch
+
+  [[ "${status}" -ne 0 ]]
+  [[ ! -s "${FAKE_LOG}" ]]
+}
+
 @test "a tar with two top folders is extracted whole (R8)" {
   mkdir -p "${work}/two/one" "${work}/two/other"
   printf 'x\n' >"${work}/two/one/a.txt"

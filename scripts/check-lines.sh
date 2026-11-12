@@ -43,7 +43,10 @@ rule_regex() {
     r12) r12_regex ;;
     class-block) printf 'class/block' ;;
     # A get.sh holds a release's pins and hands them to the helper (R5).
-    fetch) printf '(^|[[:space:];&|(])(curl|gpg|gpgv|sha256sum|tar|unzip)[[:space:]]' ;;
+    fetch)
+      printf '(^|[[:space:];&|(])'
+      printf '(curl|gpg|gpgv|sha256sum|tar|unzip)[[:space:]]'
+      ;;
     # Only pid1.c may signal other processes, stop the machine or set the
     # console log level, so the native tests of the other edges can't
     # signal, stop or quiet the test host.
@@ -68,7 +71,10 @@ rule_regex() {
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*/'
       ;;
     # The sandbox core includes no edge header.
-    sys-include) printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*sys/' ;;
+    sys-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+'
+      printf '"[^"]*sys/'
+      ;;
     # The C++ cores include standard headers, <fnmatch.h> and their own
     # headers: an angle include, or a quoted one with a folder. rule_allowed
     # takes out the angle includes that may.
@@ -78,7 +84,7 @@ rule_regex() {
     # Outside sys/, an angle include names a standard header (no slash, no
     # .h) or one of ours, <solibre/...>.
     cxx-system-include)
-      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+<[^>]*(/|\.h)'
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+<[^>]*(/|\\.h)'
       ;;
     # Our libudev's layers include only those below them.
     device-include)
@@ -91,7 +97,7 @@ rule_regex() {
     # that takes a path from the process's root, and no file stream header.
     udev-path-io)
       printf '(^|[^A-Za-z0-9_])(open|fopen|opendir|readlink|stat|lstat'
-      printf '|access|realpath)[[:space:]]*\('
+      printf '|access|realpath)[[:space:]]*\\('
       printf '|^[[:space:]]*#[[:space:]]*include[[:space:]]+<(filesystem|fstream)>'
       ;;
     *) return 1 ;;

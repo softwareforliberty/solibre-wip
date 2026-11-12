@@ -15,13 +15,22 @@
 
 set -euo pipefail
 
-# The libc functions the edges call, and the runtime's weak hooks.
-readonly LIBC_ALLOWED='^(__cxa_finalize|__errno_location|__stack_chk_fail|bcmp|bind|close|closedir|fcntl|fdopendir|fnmatch|fstat|fstatat|memchr|memcmp|memcpy|memmove|memset|openat|read|readdir|readlinkat|recvmsg|socket|strcmp|strlen)$|^_ITM_(de)?registerTMCloneTable$'
+# The libc functions the edges call.
+readonly LIBC_NAMES=(__cxa_finalize __errno_location __stack_chk_fail bcmp bind
+  close closedir fcntl fdopendir fnmatch fstat fstatat memchr memcmp memcpy
+  memmove memset openat read readdir readlinkat recvmsg socket strcmp strlen)
 # libc++ (`std::__1`) and the allocation operators: new, new[], delete,
 # delete[], and the sized deletes.
 readonly CXX_ALLOWED='^_ZNSt3__1|^_Zn[wa]m$|^_Zd[la]Pv(m)?$'
 # What the C++ names of libc++ must not reach: the streams, which write.
 readonly CXX_FORBIDDEN='ostream|istream|ios_base|streambuf|filebuf|[0-9](cout|cerr|clog|cin)E'
+
+# Prints the regex of the libc names allowed: the functions above, and the
+# runtime's weak hooks.
+libc_allowed() {
+  local IFS='|'
+  printf '^(%s)$|^_ITM_(de)?registerTMCloneTable$' "${LIBC_NAMES[*]}"
+}
 
 # Prints the name of each symbol the library leaves undefined, one per line.
 imports() {
@@ -33,11 +42,12 @@ main() {
     printf 'usage: %s <nm> <libudev.so.1>\n' "${0##*/}" >&2
     return 2
   fi
-  local nm_tool="$1" library="$2" names status=0 name
+  local nm_tool="$1" library="$2" names status=0 name allowed
+  allowed="$(libc_allowed)"
   names="$(imports "${nm_tool}" "${library}")"
   while IFS= read -r name; do
     [[ -n "${name}" ]] || continue
-    if [[ "${name}" =~ ${LIBC_ALLOWED} ]] \
+    if [[ "${name}" =~ ${allowed} ]] \
       || { [[ "${name}" =~ ${CXX_ALLOWED} ]] && [[ ! "${name}" =~ ${CXX_FORBIDDEN} ]]; }; then
       continue
     fi
