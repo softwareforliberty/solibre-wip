@@ -229,9 +229,11 @@ no protocol change.
   - tests also run under AddressSanitizer and UndefinedBehaviorSanitizer;
   - a clear line between untrusted client data and the server's own
     state.
-- **For the specs to settle:** the C++ runtime on musl (libstdc++ or
-  libc++), RTTI, and how the third-party libraries are built from source
-  with our toolchain, as musl, Bash and toybox are.
+- **Settled by `gui-toolchain`:** the C++ runtime on musl is LLVM's libc++
+  and libc++abi 18.1, built with Clang 18 as one shared `libc++.so.1`;
+  RTTI is off; and the third-party libraries are built from source with our
+  toolchain, as musl, Bash and toybox are: out of tree as shared libraries
+  that find one another through absolute `RUNPATH` entries.
 
 ## Testing and quality bars
 
@@ -264,7 +266,7 @@ Each is one vibe, merged before the next starts.
 | # | Task | Size | Delivers | Spike first |
 | --- | --- | --- | --- | --- |
 | 1 | `process-identities` | medium | System uids for the display core, workers and apps; init starting a service as a given uid and gid; the seccomp sandbox helper | — |
-| 2 | `gui-toolchain` | large | The C++23 toolchain on musl; vendored FreeType, HarfBuzz, libevdev, mtdev, libinput and xkbcommon; our `libudev`; the fonts. A command in the booted OS lists input devices and shapes text | libstdc++ on musl; our `libudev` satisfying libinput |
+| 2 | `gui-toolchain` | large | The C++23 toolchain on musl; vendored FreeType, HarfBuzz, libevdev, mtdev, libinput and xkbcommon; our `libudev`; the fonts. A command in the booted OS lists input devices and shapes text | libc++ on musl; our `libudev` satisfying libinput |
 | 3 | `display-core` | large | The seat helper's device side (opening the screen and input devices and passing them to the core, hotplug included) and the runtime folder; DRM/KMS, the CPU renderer with damage tracking, the cursor, libinput input, a built-in themed scene; renderer reference tests; QEMU screendumps and QMP input in the smoke test | DRM dumb buffers on QEMU's virtio-gpu; the core keeping DRM master through a passed descriptor; screendump and input injection |
 | 4 | `scene-workers` | large | The seat helper's process side (starting workers and apps as their identities, and killing them); the schema and generator, the socket handoff, sandboxed per-app workers, the scene tree, the watchdog, decorations | The socket handoff; seccomp under our uids |
 | 5 | `toolkit-demo` | large | Layout, text, server-side states, scrolling, animation, basic editing, the clipboard, the toolkit, the demo app and the freeze test. Completes M1 | — |

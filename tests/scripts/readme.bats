@@ -1,4 +1,4 @@
-# Covers: filesystem-hierarchy R4
+# Covers: filesystem-hierarchy R4, gui-toolchain R43, R44
 
 @test "the README calls the OS Solibre" {
   grep -q 'Solibre' README.md
@@ -64,4 +64,45 @@
     '`scene-workers`'; do
     [[ "${items}" == *"${need}"* ]]
   done
+}
+
+# Covers: gui-toolchain R43
+@test "the layout section names every folder under src/ and every vendor package" {
+  local folder get package
+
+  for folder in src/*/; do
+    grep -qF "${folder}" README.md || {
+      printf 'the README does not name %s\n' "${folder}" >&2
+      return 1
+    }
+  done
+  for get in vendor/*/*/get.sh; do
+    package="${get%get.sh}"
+    grep -qF "${package}" README.md || {
+      printf 'the README does not name %s\n' "${package}" >&2
+      return 1
+    }
+  done
+}
+
+# Covers: gui-toolchain R43
+@test "the README says gui-check lists input devices and shapes text in the booted system" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+
+  [[ "${text}" == *"gui-check"*"lists input devices and shapes text in the booted system"* ]]
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: gui-toolchain R44
+@test "gui.md gives the settled runtime, RTTI and library build in the language bullet, and the task row names libc++" {
+  local language row
+  language="$(sed -n '/^## Language and code/,/^## Testing and quality bars/p' docs/architecture/gui.md \
+    | tr '\n' ' ' | tr -s ' ')"
+  row="$(grep '^| 2 | `gui-toolchain`' docs/architecture/gui.md)"
+
+  [[ "${language}" == *"libc++"* && "${language}" == *"RTTI is off"* ]]
+  [[ "${language}" == *"RUNPATH"* && "${language}" == *"built from source"* ]]
+  [[ "${language}" != *"libstdc++"* && "${language}" != *"For the specs to settle"* ]]
+  [[ "${row}" == *"libc++ on musl"* && "${row}" != *libstdc++* ]]
 }

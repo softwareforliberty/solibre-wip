@@ -377,11 +377,14 @@ commands/org.gnu.bash/bash                      file 0755
 commands/org.gnu.bash/manifest.kdl              file 0644
 commands/org.gnu.bash/profile                   file 0644
 commands/org.gnu.bash/termcap                   file 0644
+commands/org.solibre.gui-check/                 dir 0755 (gui-toolchain R45: gui-check file 0755, manifest.kdl file 0644)
 commands/org.solibre.init/                      as old R14
 commands/org.solibre.sandbox/                   dir 0755
 commands/org.solibre.sandbox/manifest.kdl       file 0644
 commands/org.solibre.sandbox/sandbox-check      file 0755
+fonts/                                          dir 0755 (gui-toolchain R45: each font bundle's folder with its files and manifest.kdl, file 0644)
 libraries/                                      dir 0755
+libraries/<bundle>/<abi>/                       dir 0755 (gui-toolchain R45: the C++ runtime, FreeType, HarfBuzz, libevdev, mtdev, our libudev, libinput and xkbcommon, each with its library file 0755, its licence files and manifest.kdl file 0644; libinput's quirks and xkbcommon's keymap data in folders)
 libraries/org.libc.musl/                        dir 0755
 libraries/org.libc.musl/1/                      dir 0755
 libraries/org.libc.musl/1/COPYRIGHT             file 0644
@@ -548,6 +551,7 @@ control character, `↑` is `ESC [ A`.
 | `root listing` | `echo $(ls -A /)⏎` | a line `applications components library system users virtual volumes` |
 | `console log level` | `read -r level _ </virtual/processes/sys/kernel/printk; echo "level $level"⏎` | a line `level 4` |
 | `sandbox` | `(cd "$(mktemp -d)" \|\| exit; /system/current/commands/org.solibre.sandbox/sandbox-check; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")⏎` | the six `ok` lines of process-identities' [Sandbox check](../process-identities/spec.md#sandbox-check-cases) in order, then a line `status 0`, then a line `files 0` |
+| `gui` | gui-toolchain's [Smoke test](../gui-toolchain/spec.md#smoke-test) row, after `sandbox` | as that row says (gui-toolchain R45) |
 | `powers off` | `poweroff⏎` | a line ending in `init: powering off` (the next prompt may come first on that line), and QEMU exits on its own within 30 seconds |
 
 Over the whole UEFI log, three more checks: no line contains
@@ -741,3 +745,4 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-10 | Smoke test | Named `QUICK_TIMEOUT`, `JOB_SETTLE` and `SESSION_POLL` as settings for the scripts' own tests, with their defaults. | spec-reviewer 2 (rebuild-2) |
 | 2026-11-10 | R25, R42, Smoke test | New: init lowers the kernel's console log level to 4 before the shells start, and the smoke test checks it. | The user: the info line `clocksource: Watchdog remote CPU 1 read timed out` landed on the first Bash prompt's line in the window. |
 | 2026-11-11 | Edition layout, Smoke test | Added the sandbox bundle's entries and the `sandbox` row. | process-identities R23 |
+| 2026-11-12 | Edition layout, Smoke test | Added the GUI toolchain's bundles' entries and the `gui` row. | gui-toolchain R45 |

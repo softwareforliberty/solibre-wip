@@ -62,6 +62,16 @@ emulated on Apple Silicon.
 - `src/org.solibre.sandbox/` is the seccomp sandbox helper that a process
   links to drop to a fixed allow-list of system calls. Its `sandbox-check`
   command checks the sandbox in the booted system.
+- `src/org.solibre.udev/` is our `libudev`-compatible library (C++23 behind a C
+  interface) that libinput runs on, and `src/org.solibre.gui-check/` is the
+  `gui-check` command, which lists input devices and shapes text in the booted
+  system. `src/org.llvm.libcxx/` holds the build settings of the C++ runtime,
+  and `src/org.freetype/`, `src/io.github.harfbuzz/`,
+  `src/org.freedesktop.libevdev/`, `src/org.bitmath.mtdev/`,
+  `src/org.freedesktop.libinput/` and `src/org.xkbcommon/` those of the
+  vendored libraries. The font bundles are `src/me.rsms.inter/`,
+  `src/io.github.notofonts.noto-sans/`, `src/com.google.noto-color-emoji/` and
+  `src/com.jetbrains.mono/`.
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,
@@ -71,7 +81,22 @@ emulated on Apple Silicon.
   `vendor/libraries/org.libc.musl/` (the C library), `vendor/commands/org.gnu.bash/`
   (Bash 5.3) and `vendor/commands/net.landley.toybox/` (the commands). Their
   settings, profile and terminal description are `src/org.libc.musl/`,
-  `src/org.gnu.bash/` and `src/net.landley.toybox/`.
+  `src/org.gnu.bash/` and `src/net.landley.toybox/`. The GUI toolchain's
+  libraries are `vendor/libraries/org.llvm.libcxx/` (the C++ runtime),
+  `vendor/libraries/org.freetype/`, `vendor/libraries/io.github.harfbuzz/`,
+  `vendor/libraries/org.freedesktop.libevdev/`,
+  `vendor/libraries/org.bitmath.mtdev/`,
+  `vendor/libraries/org.freedesktop.libinput/` and
+  `vendor/libraries/org.xkbcommon/`, with the keymap data in
+  `vendor/libraries/org.freedesktop.xkeyboard-config/`. Its fonts are
+  `vendor/fonts/me.rsms.inter/`, `vendor/fonts/com.google.noto-color-emoji/`,
+  `vendor/fonts/com.jetbrains.mono/` and Noto Sans, whose Latin, Greek and
+  Cyrillic files are in `vendor/fonts/io.github.notofonts.noto-sans/` and its
+  Arabic, Hebrew, Devanagari and Thai files in
+  `vendor/fonts/io.github.notofonts.noto-sans-arabic/`,
+  `vendor/fonts/io.github.notofonts.noto-sans-hebrew/`,
+  `vendor/fonts/io.github.notofonts.noto-sans-devanagari/` and
+  `vendor/fonts/io.github.notofonts.noto-sans-thai/`.
 
 Vendor `src/` directories and intermediate build trees live in Docker volumes,
 not on the host filesystem. The kernel tree contains filenames that differ only
