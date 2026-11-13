@@ -569,12 +569,17 @@ header as `"shared/<file>.h"`.
 - **Hotplug** (R12): libinput opens the new device through the helper;
   on removal `close_restricted` closes it and sends `close`, which revokes
   it.
-- **Take-back** (R7): the connection ends or `SIGTERM` → `TakeBackAll` →
-  the port's `TakeBack` for each handle → `EVIOCREVOKE` or `DROP_MASTER`,
-  then `close`.
-- **Lost helper** (R9): the helper fd hangs up, or a reply read gives 0 →
-  `Lost()` → the loop prints and exits 1; inside a libinput callback the
-  client returns `-ENODEV` and the loop exits after the dispatch.
+- **Take-back** (R7): the connection ends, or `SIGTERM` → `shutdown` of
+  the connection; then `TakeBackAll` → the port's `TakeBack` for each
+  handle → `EVIOCREVOKE` or `DROP_MASTER` by its `DeviceKind`, a failure
+  printed as `cannot take back`, then `close`.
+- **Lost helper** (R9): the helper fd hangs up, or a reply read gives 0,
+  or a `Present` fails or `Input::Read` gives an errno and `OnReadable()`
+  finds the helper gone → `Lost()` → the loop prints and exits 1; inside a
+  libinput callback the client sets the lost state and returns `-ENODEV`,
+  and the composition sees `Lost()` after that `Input::Read`.
+- **Machine keys** (R59): init, before starting the helper →
+  `pid1_disable_cad()`; the kernel config has SysRq off from boot.
 - **Init** (R32 to R37): the loop starts the helper, the core, then the
   shells; on ends restarts each after 1 s; on a display failure prints,
   signals, waits for both ends, flushes `tty1`, releases its slot.
@@ -615,7 +620,11 @@ header as `"shared/<file>.h"`.
   lines (through `core/messages.h` and `sys/output.h`) and exit statuses.
   Allocation failure ends the process, as libc++ does without exceptions.
 - **Helper:** request errors are errno replies; malformed messages end the
-  connection; R2's failures are its messages and exit 1.
+  connection; R2's failures are its messages and exit 1, and any other
+  fatal error (the `signalfd`, listening, `DropPrivileges`) prints the
+  helper's `<what failed>: <strerror>` line and exits 1. A failed
+  take-back is a `TakeBackFailure` that `server` prints, and the helper
+  carries on.
 - **Init:** negative errnos, as now; R34 and R35 through `console_say`.
 
 ## Dependencies
@@ -703,9 +712,9 @@ header as `"shared/<file>.h"`.
 | R4 | Shared seat facts (`devices`), Seat helper (`policy`, `connection`, `lookup`, `device_ops`) |
 | R5 | Seat helper (`connection`) |
 | R6 | Shared seat facts (`protocol`), Seat helper (`listener`, `server`) |
-| R7 | Seat helper (`connection`, `device_ops`, `stop`, `main.cc`) |
-| R8 | Seat helper, Build (`seat-helper` links), Gates and tests (`seat imports`, `edition_image.bats`) |
-| R9 | Shared seat facts (`runtime_layout`), System edges (`seat_client`, `locations`), Composition |
+| R7 | Seat helper (`connection`, `device_ops`, `stop`, `server`, `messages`, `main.cc`) |
+| R8 | Seat helper (`privileges`, `messages`), Build (`seat-helper` links), Gates and tests (`seat imports`, `edition_image.bats`) |
+| R9 | Shared seat facts (`runtime_layout`), Seat helper (`server`), System edges (`seat_client`, `locations`), Composition |
 | R10 | Shared seat facts (`devices`), Display core (`output`), Device libraries (`ListScreens`), System edges (`drm`), Composition |
 | R11 | Display core (`output`), System edges (`drm`) |
 | R12 | Device libraries (`Input`), System edges (`seat_client`) |
@@ -816,3 +825,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Shared seat facts (`devices`), Seat helper (`policy`, `connection`, `device_ops`), State | `IsAllowedDevice` gives a `DeviceKind`, passed to `DeviceOps::Open`; `DeviceTable` keeps `{UniqueFd, DeviceKind}` and `Connection` only handles. | spike-1 architecture-reviewer 4: device facts kept twice, classified in an untested edge. |
 | 2026-11-13 | Shared seat facts (`devices`), Device libraries | `ScreenNumber` and `OrderScreens` in `shared/devices.h`; `ListScreens` only gathers. | spike-1 architecture-reviewer 6: R10's order sat in an untested edge. |
 | 2026-11-12 | Gates and tests (`fuzz`) | The harnesses compile with `-fsanitize=fuzzer-no-link,address,undefined` and link the fuzzer archive and `libstdc++.so.6` explicitly. | The archive is built against libstdc++; `-fsanitize=fuzzer` against libc++ fails with undefined `std::__cxx11` symbols. |
+| 2026-11-13 | Seat helper (`connection`, `device_ops`, `server`, `messages`), Flows, Errors, Testing | `TakeBack` checks `EVIOCREVOKE` and `DROP_MASTER` and reports a failure, which `server` prints; `DROP_MASTER`'s reliance on the helper being the opener is noted. | spike-2 security-reviewer 2, with the spec's Messages. |

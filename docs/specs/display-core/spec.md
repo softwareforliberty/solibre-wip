@@ -127,12 +127,16 @@ tasks, and the developer through `make run` and `make smoke-test`.
   back every device it opened for that connection. On every copy of a
   taken-back input descriptor, in any process, `read` fails with `ENODEV`.
   A taken-back screen device no longer holds DRM master, so the next
-  opener of that device gets it. The helper then keeps no copy. After
+  opener of that device gets it, unless the take-back fails, as
+  [Messages](#messages) says. The helper then keeps no copy. After
   `SIGTERM` it also removes the helper socket and exits 0.
 - **R8:** The helper does nothing else. It starts no process, signals none,
   opens only allowed devices and the runtime folder's entries, writes only
   the runtime folder, and prints only its messages. It links no library
-  besides musl and the C++ runtime.
+  besides musl and the C++ runtime. Once it has made the runtime folder
+  (R2), and before it listens, it sets `no_new_privs` and drops every
+  capability from its bounding, permitted, effective, inheritable and
+  ambient sets.
 
 ### Display core
 
@@ -530,6 +534,8 @@ fails is skipped without a message, and the next one tries again.
 | helper | `seat-helper: <path> is not a folder` | exits 1 |
 | helper | `seat-helper: <path> is a folder` | exits 1 |
 | helper | `seat-helper: cannot create <path>: <strerror>` | exits 1 |
+| helper | `seat-helper: <what failed>: <strerror>`, for any other fatal error | exits 1 |
+| helper | `seat-helper: cannot take back <path>: <strerror>`, when R7's `EVIOCREVOKE` or `DRM_IOCTL_DROP_MASTER` fails | closes the descriptor and carries on |
 | core | `display-core: cannot reach the seat helper: <strerror>` | exits 1 |
 | core | `display-core: lost the seat helper` | exits 1 |
 | core | `display-core: no screen found` | exits 1 |
@@ -719,3 +725,5 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-13 | Messages | The helper prints `cannot take back <path>` when `EVIOCREVOKE` or `DROP_MASTER` fails, and carries on. | spike-2 security-reviewer 2: R7's take-back rests on a kernel detail nothing checked. |
+| 2026-11-13 | R7 | R7's take-back outcome holds unless the take-back fails, as Messages says. | spec-4 spec-reviewer 2. |
