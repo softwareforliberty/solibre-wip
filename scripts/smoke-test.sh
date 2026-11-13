@@ -106,6 +106,10 @@ readonly SESSION_STEPS=(
   "keyboard hotplug|step_keyboard_hotplug"
   "frame time|step_frame_time"
   "idle core|step_idle_core"
+  "display restarts|step_display_restarts"
+  "seat restarts|step_seat_restarts"
+  "display falls back|step_display_falls_back"
+  "root listing after display|step_root_listing"
   "powers off|step_poweroff"
 )
 # The second boot, at 2560 x 1600 and scale 2 (display-core R43, Q3).

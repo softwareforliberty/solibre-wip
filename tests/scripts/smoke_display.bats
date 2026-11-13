@@ -198,3 +198,7 @@ qmp::screendump() {
 @test "frame time makes 50 pairs of moves, 100 in all, and 10 clicks" {
   [[ "${FRAME_MOVE_PAIRS}" == 50 && "${FRAME_CLICKS}" == 10 ]]
 }
+
+@test "display falls back waits 2 seconds after each kill for init's line, and kills at most 4 times" {
+  [[ "${FALLBACK_WAIT}" == 2 && "${FALLBACK_KILLS}" == 4 ]]
+}

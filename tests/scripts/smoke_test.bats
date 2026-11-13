@@ -163,6 +163,30 @@ frame_times_reply() {
   printf 'partial %s\r\nfull %s' "${!partial:-150 8.0 12.5 20.0}" \
     "${!full:-15 20.0 25.0 30.0}"
 }
+# What the guest prints for the step that kills the helper: the old and the new
+# helper and core, and the core's line of the kernel log.
+seat_restart_reply() {
+  local lines=("pids 51 ${FAKE_SEAT_NEW-52} 61 62")
+  [ -n "${FAKE_NO_LOST_LOG:-}" ] \
+    || lines+=("log display-core: lost the seat helper")
+  printf '%s\r\n' "${lines[@]}" | head -c -2
+}
+# What the guest prints for each kill of `display falls back`. Init's line goes
+# to the serial port with the FAKE_FALLBACK_AFTERth kill.
+fall_back_reply() {
+  echo x >>"${FAKE_DIR}/kills"
+  if [ "$(wc -l <"${FAKE_DIR}/kills")" -eq "${FAKE_FALLBACK_AFTER-3}" ]; then
+    printf 'init: the display keeps failing; starting a shell on tty1\r\n' >&3
+  fi
+  printf 'pids 71 72'
+}
+# What the guest prints once the display has given up: the controlling terminal
+# of each bash, and what is left of the helper and the core.
+fallen_back_reply() {
+  local lines=("bashtty 1088" "bashtty ${FAKE_BASH_TTY-1025}"
+    "core [${FAKE_CORE_LEFT-}] helper [${FAKE_HELPER_LEFT-}]")
+  printf '%s\r\n' "${lines[@]}" | head -c -2
+}
 # What the guest prints for the step that sets scale 1 and restarts the core:
 # the settings file, then the old and the new core's pids.
 scale_reply() {
@@ -223,6 +247,10 @@ while read -r -N1 ch <&4; do
     *'cat /virtual/runtime/machine/org.solibre.display/core/frame-times'$'\r')
       reply "$(frame_times_reply)"
       ;;
+    *'kill -9 $old;'*$'\r') reply "pids 41 ${FAKE_RESTART_NEW-42}" ;;
+    *'kill $oh;'*$'\r') reply "$(seat_restart_reply)" ;;
+    *'kill -9 $core;'*$'\r') reply "$(fall_back_reply)" ;;
+    *'echo "bashtty $t"'*$'\r') reply "$(fallen_back_reply)" ;;
     *'echo "stale $bad"'*$'\r') reply "stale ${FAKE_STALE:-0}" ;;
     *'echo "cpu '*$'\r') reply "cpu 5 6 | 5 ${FAKE_CPU:-6}" ;;
     *'echo "status $?"'$'\r') reply "status 130" ;;
@@ -241,8 +269,9 @@ while read -r -N1 ch <&4; do
       ;;
     *'ls -A /)'$'\r')
       echo x >>"${FAKE_DIR}/listings"
-      if [ -n "${FAKE_ROOT_LEFT_BY_GUI:-}" ] \
-        && [ "$(wc -l <"${FAKE_DIR}/listings")" -gt 1 ]; then
+      listings="$(wc -l <"${FAKE_DIR}/listings")"
+      if { [ -n "${FAKE_ROOT_LEFT_BY_GUI:-}" ] && [ "${listings}" -gt 1 ]; } \
+        || { [ -n "${FAKE_ROOT_LEFT_BY_DISPLAY:-}" ] && [ "${listings}" -gt 2 ]; }; then
         reply "applications components library system users virtual volumes core"
       else
         reply "applications components library system users virtual volumes"
@@ -274,8 +303,13 @@ case "$1" in
     case "$6" in
       compare)
         for name in ${FAKE_NO_MATCH:-}; do
-          [[ "$8" != */"${name}.png" ]] || exit 1
+          if [[ "$8" == */"${name}.png" ]]; then
+            echo x >>"${FAKE_DIR}/compared-${name}"
+            # The first FAKE_MATCH_FIRST comparisons still match.
+            (($(wc -l <"${FAKE_DIR}/compared-${name}") > ${FAKE_MATCH_FIRST:-0})) && exit 1
+          fi
         done
+        exit 0
         ;;
       encode)
         scratch="$(cat "${FAKE_DIR}/scratch")"
@@ -294,6 +328,7 @@ DOCKER
   export FRAME_MOVE_GAP=0.01 FRAME_CLICK_HOLD=0.01 FRAME_CLICK_GAP=0.01
   export FRAME_SETTLE=0.01 FRAME_MOVE_PAIRS=2 FRAME_CLICKS=2 QMP_POLL=0.01
   export HOTPLUG_SETTLE=0.05 HOTPLUG_ORDER_WAIT=0.05 SMOKE_POLL=0.05
+  export FALLBACK_WAIT=0
   write_good_logs
 }
 
@@ -481,7 +516,8 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
     "sandbox" "gui" "root listing after gui" "display at scale 1"
     "scene shown" "display identities" "machine keys off" "cursor follows"
     "relative move" "button hover" "button click" "typing" "keyboard hotplug"
-    "frame time" "idle core" "powers off")
+    "frame time" "idle core" "display restarts" "seat restarts"
+    "display falls back" "root listing after display" "powers off")
   local previous=-1 position label
   for label in "${labels[@]}"; do
     [[ "${output}" == *"  PASS  ${label}"* ]]
@@ -1336,4 +1372,112 @@ hotplug_trace() {
   run scripts/smoke-test.sh
 
   grep -qF 'core/frame-times ] && break' "${fake}/typed2"
+}
+
+# Covers: display-core R33
+@test "display restarts kills the core with SIGKILL and matches scene-light again" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  display restarts"* ]]
+  grep -qF 'kill -9 $old;' "${fake}/typed"
+  # scene shown, seat restarts and display restarts each compare the whole scene.
+  [[ "$(grep -c '/scene-light.png$' "${fake}/docker.log")" -ge 3 ]]
+}
+
+# Covers: display-core R33
+@test "display restarts fails when no new core appears within the wait" {
+  FAKE_RESTART_NEW='' run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  PASS  idle core"* ]]
+  [[ "${output}" == *"  FAIL  display restarts"* ]]
+  [[ "${output}" == *"  FAIL  seat restarts"* ]]
+}
+
+# Covers: display-core R33
+@test "display restarts fails when the scene doesn't come back" {
+  # Scene shown and relative move compare scene-light first, and still match.
+  FAKE_NO_MATCH=scene-light FAKE_MATCH_FIRST=2 STEP_TIMEOUT=1 \
+    run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  relative move"* ]]
+  [[ "${output}" == *"  FAIL  display restarts"* ]]
+  [[ "${output}" == *"  FAIL  seat restarts"* ]]
+}
+
+# Covers: display-core R9, R33
+@test "seat restarts sends SIGTERM to the helper and finds a new helper, a new core and the log line" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  seat restarts"* ]]
+  grep -qF 'kill $oh;' "${fake}/typed"
+}
+
+# Covers: display-core R9, R33
+@test "seat restarts fails when the helper doesn't come back" {
+  FAKE_SEAT_NEW='' run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  PASS  display restarts"* ]]
+  [[ "${output}" == *"  FAIL  seat restarts"* ]]
+}
+
+# Covers: display-core R7, R9
+@test "seat restarts fails without the core's lost the seat helper line in the kernel log" {
+  FAKE_NO_LOST_LOG=1 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  seat restarts"* ]]
+}
+
+# Covers: display-core R35, R36
+@test "display falls back stops at R35's line and checks tty1's shell and that no helper or core is left" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  display falls back"* ]]
+  [[ "$(wc -l <"${fake}/kills" | tr -d ' ')" -eq 3 ]]
+}
+
+# Covers: display-core R35
+@test "display falls back passes when the line appears at the fourth kill" {
+  FAKE_FALLBACK_AFTER=4 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  display falls back"* ]]
+  [[ "$(wc -l <"${fake}/kills" | tr -d ' ')" -eq 4 ]]
+}
+
+# Covers: display-core R35
+@test "display falls back fails, after four kills at most, when the line never appears" {
+  FAKE_FALLBACK_AFTER=never run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  display falls back"* ]]
+  [[ "$(wc -l <"${fake}/kills" | tr -d ' ')" -eq 4 ]]
+}
+
+# Covers: display-core R35
+@test "display falls back fails when no bash has tty1 as its terminal" {
+  FAKE_BASH_TTY=1088 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  display falls back"* ]]
+}
+
+# Covers: display-core R35
+@test "display falls back fails when a core or a helper is still running" {
+  FAKE_CORE_LEFT=99 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  display falls back"* ]]
+
+  FAKE_HELPER_LEFT=98 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  display falls back"* ]]
+}
+
+# Covers: display-core R49
+@test "the root listing is checked once more after the display steps" {
+  run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  root listing after display"* ]]
+  [[ "$(wc -l <"${fake}/listings" | tr -d ' ')" -eq 3 ]]
+
+  rm -f "${fake}/listings"
+  FAKE_ROOT_LEFT_BY_DISPLAY=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  root listing after gui"* ]]
+  [[ "${output}" == *"  FAIL  root listing after display"* ]]
 }

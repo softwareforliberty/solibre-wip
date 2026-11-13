@@ -562,10 +562,13 @@ control character, `↑` is `ESC [ A`.
 | `sandbox` | `(cd "$(mktemp -d)" \|\| exit; /system/current/commands/org.solibre.sandbox/sandbox-check; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")⏎` | the six `ok` lines of process-identities' [Sandbox check](../process-identities/spec.md#sandbox-check-cases) in order, then a line `status 0`, then a line `files 0` |
 | `gui` | gui-toolchain's [Smoke test](../gui-toolchain/spec.md#smoke-test) row, after `sandbox` | as that row says (gui-toolchain R45) |
 | `root listing after gui` | as `root listing`, after `gui` | as `root listing` (gui-toolchain R39, R41) |
+| `display at scale 1`, `scene shown`, `display identities`, `machine keys off`, `cursor follows`, `relative move`, `button hover`, `button click`, `typing`, `keyboard hotplug`, `frame time`, `idle core`, `display restarts`, `seat restarts`, `display falls back` | display-core's [Smoke test](../display-core/spec.md#smoke-test) rows of those labels, in that order, after `root listing after gui` | as those rows say (display-core R43) |
+| `root listing after display` | as `root listing`, after the display's rows | as `root listing` (display-core R49) |
 | `powers off` | `poweroff⏎` | a line ending in `init: powering off` (the next prompt may come first on that line), and QEMU exits on its own within 30 seconds |
 
-Over the whole UEFI log, three more checks: no line contains
-`init: error:`, `init: cannot start a shell`, or `no job control`. The
+Over the whole UEFI log, four more checks: no line contains
+`init: error:`, `init: cannot start a shell`, `init: cannot start the`, or
+`no job control`. The
 direct boot's `no shell` check passes when no prompt appears in its log.
 
 ## Quality requirements
@@ -764,3 +767,4 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-13 | R36 | The window shows the display, and the shell on `tty1` only after a display failure. | display-core R52, R35 |
 | 2026-11-13 | Out of scope | The Ctrl-Alt-Del line says the display's R59 turns the key off. | display-core R52, R59 |
 | 2026-11-13 | Edition layout | Added the display's bundle's entries. | display-core R52, R47 |
+| 2026-11-13 | Smoke test | Added the display's rows, from display-core's Smoke test, after `root listing after gui`, the `root listing after display` row, and `init: cannot start the` to the whole-log checks. | display-core R52, R43, R49 |
