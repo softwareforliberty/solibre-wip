@@ -3,13 +3,14 @@
 #include "supervisor.h"
 #include "ttys.h"
 
-static bool has_name(const struct supervisor *sup, const char *name)
+static struct supervisor_slot *find_slot(struct supervisor *sup,
+					 const char *name)
 {
 	for (size_t i = 0; i < sup->count; i++) {
 		if (!strcmp(sup->slots[i].name, name))
-			return true;
+			return &sup->slots[i];
 	}
-	return false;
+	return NULL;
 }
 
 void supervisor_init(struct supervisor *sup, const char *const *names, size_t n)
@@ -19,7 +20,7 @@ void supervisor_init(struct supervisor *sup, const char *const *names, size_t n)
 		const char *name = ttys_shell_name(names[i]);
 		size_t bytes = strlen(name) + 1;
 
-		if (bytes > SUPERVISOR_NAME_BYTES || has_name(sup, name))
+		if (bytes > SUPERVISOR_NAME_BYTES || find_slot(sup, name))
 			continue;
 		memcpy(sup->slots[sup->count++].name, name, bytes);
 	}
@@ -31,7 +32,7 @@ static long long wait_for(const struct supervisor *sup,
 {
 	long long due = 0;
 
-	if (s->given_up || s->pid || sup->stopping)
+	if (s->given_up || s->held || s->pid || sup->stopping)
 		return -1;
 	if (s->ever_started)
 		due = s->started_ms + SUPERVISOR_RESTART_MS;
@@ -98,4 +99,22 @@ void supervisor_stop(struct supervisor *sup)
 const char *supervisor_name(const struct supervisor *sup, size_t slot)
 {
 	return sup->slots[slot].name;
+}
+
+void supervisor_hold(struct supervisor *sup, const char *name)
+{
+	struct supervisor_slot *s = find_slot(sup, name);
+
+	if (s)
+		s->held = true;
+}
+
+bool supervisor_release(struct supervisor *sup, const char *name)
+{
+	struct supervisor_slot *s = find_slot(sup, name);
+
+	if (!s)
+		return false;
+	s->held = false;
+	return true;
 }

@@ -1,4 +1,4 @@
-/* Covers: console-shell R27, R29, R30, R31, R32, R34, Q2 */
+/* Covers: console-shell R27, R29, R30, R31, R32, R34, Q2; display-core R32, R35, R36, R46 */
 #include "../../support/check.h"
 #include "../../../src/org.solibre.init/core/supervisor.h"
 
@@ -213,6 +213,64 @@ static void stop_keeps_waiting_even_when_every_slot_gave_up(void)
 	CHECK(next(0) == SUPERVISOR_WAIT);
 }
 
+static void hold_keeps_one_slot_from_starting_and_starts_the_others(void)
+{
+	const char *const names[] = { "ttyS0", "tty1", "tty2" };
+
+	init(names, 3);
+	supervisor_hold(&sup, "ttyS0");
+	CHECK(next(0) == SUPERVISOR_START);
+	CHECK(slot == 1);
+	supervisor_started(&sup, 1, 100, 0);
+	CHECK(next(0) == SUPERVISOR_START);
+	CHECK(slot == 2);
+	supervisor_started(&sup, 2, 101, 0);
+	CHECK(next(0) == SUPERVISOR_WAIT);
+	CHECK(wait_ms == -1);
+}
+
+static void a_held_slot_is_not_given_up(void)
+{
+	const char *const names[] = { "tty1" };
+
+	init(names, 1);
+	supervisor_hold(&sup, "tty1");
+	CHECK(next(0) == SUPERVISOR_WAIT);
+	CHECK(wait_ms == -1);
+}
+
+static void release_lets_the_slot_start_at_once(void)
+{
+	const char *const names[] = { "tty1" };
+
+	init(names, 1);
+	supervisor_hold(&sup, "tty1");
+	CHECK(supervisor_release(&sup, "tty1"));
+	CHECK(next(0) == SUPERVISOR_START);
+	CHECK(slot == 0);
+}
+
+static void hold_and_release_ignore_a_name_with_no_slot(void)
+{
+	const char *const names[] = { "ttyS0" };
+
+	init(names, 1);
+	supervisor_hold(&sup, "tty1");
+	CHECK(!supervisor_release(&sup, "tty1"));
+	CHECK(next(0) == SUPERVISOR_START);
+	CHECK(slot == 0);
+}
+
+static void hold_names_the_console_a_name_maps_to(void)
+{
+	const char *const names[] = { "tty0", "ttyS0" };
+
+	init(names, 2);
+	supervisor_hold(&sup, "tty1");
+	CHECK(next(0) == SUPERVISOR_START);
+	CHECK(slot == 1);
+}
+
 int main(void)
 {
 	init_maps_tty0_drops_repeats_and_keeps_file_order();
@@ -232,5 +290,10 @@ int main(void)
 	ended_ignores_pid_zero_of_a_slot_without_a_shell();
 	stop_starts_nothing_more_but_keeps_waiting();
 	stop_keeps_waiting_even_when_every_slot_gave_up();
+	hold_keeps_one_slot_from_starting_and_starts_the_others();
+	a_held_slot_is_not_given_up();
+	release_lets_the_slot_start_at_once();
+	hold_and_release_ignore_a_name_with_no_slot();
+	hold_names_the_console_a_name_maps_to();
 	return check_status();
 }

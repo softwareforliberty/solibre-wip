@@ -18,6 +18,8 @@
  * @pid: The shell's pid, or 0 when none runs.
  * @given_up: Set once its start failed (R29).
  * @ever_started: Set once a start was recorded.
+ * @held: Set while the display holds the console (display-core R32, R36): a
+ *   held slot isn't started, and isn't given up.
  * @started_ms: The monotonic time of the last start.
  */
 struct supervisor_slot {
@@ -25,6 +27,7 @@ struct supervisor_slot {
 	long pid;			  // 0 when no shell runs
 	bool given_up;
 	bool ever_started;
+	bool held;
 	long long started_ms;
 };
 
@@ -104,6 +107,22 @@ bool supervisor_ended(struct supervisor *sup, long pid);
  * @sup: The supervisor.
  */
 void supervisor_stop(struct supervisor *sup);
+
+/**
+ * supervisor_hold() - Keep the shell of a console from starting (R32, R36).
+ * @sup: The supervisor.
+ * @name: The console, such as "tty1". A name with no slot is ignored.
+ */
+void supervisor_hold(struct supervisor *sup, const char *name);
+
+/**
+ * supervisor_release() - Let the shell of a held console start (R35).
+ * @sup: The supervisor.
+ * @name: The console.
+ *
+ * Return: false when no slot has that name.
+ */
+bool supervisor_release(struct supervisor *sup, const char *name);
 
 /**
  * supervisor_name() - The console of a slot.
