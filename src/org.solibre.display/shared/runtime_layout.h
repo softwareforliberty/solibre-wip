@@ -19,6 +19,9 @@ inline constexpr std::string_view kCoreFolder = "org.solibre.display/core";
 inline constexpr std::string_view kFrameTimesPath =
     "org.solibre.display/core/frame-times";
 
+/// The helper socket's mode: its owner and group may use it.
+inline constexpr std::uint32_t kSocketMode = 0660;
+
 enum class EntryKind { kFolder, kSocket, kFile };
 
 struct LayoutEntry {

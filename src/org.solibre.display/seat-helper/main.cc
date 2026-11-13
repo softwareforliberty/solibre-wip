@@ -1,0 +1,92 @@
+// The seat helper: the root powers the display needs, and nothing else (R1 to
+// R8). It makes the runtime folder, binds its socket, gives up every
+// privilege, listens, serves the core, and on SIGTERM takes every device back,
+// removes its socket and exits 0.
+#include <solibre/identities.h>
+#include <solibre/paths.h>
+
+#include <cerrno>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "core/messages.h"
+#include "shared/runtime_layout.h"
+#include "sys/device_ops.h"
+#include "sys/files.h"
+#include "sys/listener.h"
+#include "sys/path_join.h"
+#include "sys/privileges.h"
+#include "sys/runtime_folder.h"
+#include "sys/server.h"
+#include "sys/stop.h"
+#include "sys/unique_fd.h"
+
+namespace {
+
+using solibre::display::DeviceTable;
+using solibre::display::DisplayIds;
+using solibre::display::LayoutEntry;
+
+constexpr DisplayIds kDisplay{SOLIBRE_IDENTITY_DISPLAY_UID,
+                              SOLIBRE_IDENTITY_DISPLAY_GID};
+
+// Prints the helper's line for a failed step and gives the exit status.
+int Fail(std::string_view what, int error) {
+  solibre::display::PrintLine(solibre::display::FailureMessage(
+      what, solibre::display::ErrorText(error)));
+  return 1;
+}
+
+}  // namespace
+
+int main() {
+  const auto stop = solibre::display::StopOnSigterm();
+  if (!stop) {
+    return Fail("signalfd", stop.error());
+  }
+  const auto machine =
+      solibre::display::OpenFolder(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE);
+  if (!machine) {
+    return Fail(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, machine.error());
+  }
+  const std::vector<LayoutEntry> layout =
+      solibre::display::RuntimeLayout(kDisplay);
+  if (const auto error = solibre::display::MakeRuntimeFolder(
+          machine->Get(), SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, layout)) {
+    solibre::display::PrintLine(error->Message());
+    return 1;
+  }
+  const std::string socket_path = solibre::display::JoinPath(
+      {SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, solibre::display::kSocketPath});
+  // Binding changes the socket's group, which needs CAP_CHOWN: it comes before
+  // the privileges go, and listening, which needs nothing, after.
+  const auto listener = solibre::display::Bind(
+      socket_path, solibre::display::kSocketMode, kDisplay.gid);
+  if (!listener) {
+    return Fail("bind", listener.error());
+  }
+  if (const auto error = solibre::display::DropPrivileges()) {
+    return Fail(error->what, error->error);
+  }
+  if (const auto listening = solibre::display::Listen(listener->Get());
+      !listening) {
+    return Fail("listen", listening.error());
+  }
+  const auto root = solibre::display::OpenFolder(SOLIBRE_PATH_ROOT);
+  if (!root) {
+    return Fail(SOLIBRE_PATH_ROOT, root.error());
+  }
+  DeviceTable devices(root->Get(), SOLIBRE_PATH_VIRTUAL_KERNEL);
+  const auto served = solibre::display::Serve(
+      listener->Get(), stop->Get(), kDisplay.uid, devices,
+      SOLIBRE_PATH_VIRTUAL_DEVICES, solibre::display::PrintLine);
+  if (!served) {
+    return Fail("poll", served.error());
+  }
+  const auto removed = solibre::display::RemoveFile(socket_path);
+  if (!removed && removed.error() != ENOENT) {
+    return Fail("remove the socket", removed.error());
+  }
+  return 0;
+}

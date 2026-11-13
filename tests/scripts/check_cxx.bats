@@ -32,7 +32,7 @@ setup() {
 make() {
   printf '%s\n' "$*" >>"${BATS_TEST_TMPDIR}/goals"
   case "$*" in
-    "-s _libcxx-native _paths") ;;
+    "-s _libcxx-native _headers") ;;
     "-s _print-cxx-flags")
       command make -s -C "${BATS_TEST_TMPDIR}" _print-cxx-flags
       ;;
@@ -152,7 +152,7 @@ CODE
   grep -qx -e '-fno-exceptions' "${BATS_TEST_TMPDIR}/args"
   grep -qx -e '-Wdocumentation' "${BATS_TEST_TMPDIR}/args"
   grep -qx -e '-Ibuild/obj/include' "${BATS_TEST_TMPDIR}/args"
-  grep -qx -e '-s _libcxx-native _paths' "${BATS_TEST_TMPDIR}/goals"
+  grep -qx -e '-s _libcxx-native _headers' "${BATS_TEST_TMPDIR}/goals"
 }
 
 @test "the analysis reads the generated paths header" {
@@ -351,4 +351,47 @@ make_tree() {
 
   grep -qx 'NET_ADMIN' <<<"${output}"
   grep -qx -e '--cap-add' <<<"${output}"
+}
+
+# Covers: display-core Q4
+@test "the seat helper size passes at 1,000 lines of code over its sources and the shared facts" {
+  make_tree
+  mkdir -p scripts src/org.solibre.display/seat-helper/sys src/org.solibre.display/shared
+  cp "${repo}/scripts/count-code-lines.sh" scripts/
+  seq 1 600 | sed 's/.*/int a&;/' >src/org.solibre.display/seat-helper/sys/a.cc
+  seq 1 400 | sed 's/.*/int b&;/' >src/org.solibre.display/shared/b.cc
+
+  run seat_helper_size
+
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: display-core Q4
+@test "the seat helper size fails at 1,001 lines and says how many" {
+  make_tree
+  mkdir -p scripts src/org.solibre.display/seat-helper/core src/org.solibre.display/shared
+  cp "${repo}/scripts/count-code-lines.sh" scripts/
+  seq 1 600 | sed 's/.*/int a&;/' >src/org.solibre.display/seat-helper/core/a.cc
+  seq 1 401 | sed 's/.*/int b&;/' >src/org.solibre.display/shared/b.cc
+
+  run seat_helper_size
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"1001"* && "${output}" == *"1000"* ]]
+}
+
+# Covers: display-core Q4
+@test "the seat helper size leaves out the display core, the tests and the other bundles" {
+  make_tree
+  mkdir -p scripts src/org.solibre.display/display-core/core src/org.solibre.display/seat-helper \
+    tests/org.solibre.display/seat-helper
+  cp "${repo}/scripts/count-code-lines.sh" scripts/
+  seq 1 2000 | sed 's/.*/int c&;/' >src/org.solibre.display/display-core/core/c.cc
+  seq 1 2000 | sed 's/.*/int t&;/' >tests/org.solibre.display/seat-helper/t.cc
+  seq 1 2000 | sed 's/.*/int u&;/' >src/org.solibre.udev/core/big.cc
+  printf 'int a;\n' >src/org.solibre.display/seat-helper/a.cc
+
+  run seat_helper_size
+
+  [[ "${status}" -eq 0 ]]
 }

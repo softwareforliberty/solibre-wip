@@ -1,0 +1,75 @@
+// The helper's table of opened devices: the system edge of the `DeviceOps`
+// port. It owns each descriptor until its take-back, and never makes itself
+// DRM master: the first opener of a screen is master already, and a later one
+// could not become it without CAP_SYS_ADMIN.
+#ifndef SOLIBRE_DISPLAY_SEAT_HELPER_SYS_DEVICE_OPS_H_
+#define SOLIBRE_DISPLAY_SEAT_HELPER_SYS_DEVICE_OPS_H_
+
+#include <cstdint>
+#include <expected>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "core/connection.h"
+#include "core/policy.h"
+#include "shared/devices.h"
+#include "sys/lookup.h"
+#include "sys/unique_fd.h"
+
+namespace solibre::display {
+
+class DeviceTable : public DeviceOps {
+ public:
+  /// Reads and opens beneath `root_fd`, which the caller keeps open for as long
+  /// as the table is used; `kernel_folder` is as `Lookup` takes it.
+  DeviceTable(int root_fd, std::string_view kernel_folder);
+  /// Takes back every device it still holds.
+  ~DeviceTable() override;
+  DeviceTable(const DeviceTable &) = delete;
+  DeviceTable &operator=(const DeviceTable &) = delete;
+  DeviceTable(DeviceTable &&) = delete;
+  DeviceTable &operator=(DeviceTable &&) = delete;
+
+  [[nodiscard]] std::expected<std::optional<std::string>, int> ReadLink(
+      std::string_view path) const override;
+  [[nodiscard]] std::expected<DeviceFacts, int> Describe(
+      std::string_view path) override;
+
+  /// Opens the device with the flags, `O_NOFOLLOW`, `O_CLOEXEC` and
+  /// `O_NOCTTY`, then checks that it is the character device the facts
+  /// describe (`st_rdev`), so a swap since `Describe` is caught. Gives the
+  /// descriptor, which the table keeps, or the errno.
+  [[nodiscard]] std::expected<int, int> Open(DeviceHandle handle,
+                                             const DeviceFacts &facts,
+                                             DeviceKind kind,
+                                             std::uint32_t flags) override;
+
+  /// Revokes an input device (`EVIOCREVOKE`) or drops master on a screen
+  /// (`DRM_IOCTL_DROP_MASTER`), checks the result and closes the descriptor
+  /// either way. `DROP_MASTER` passes without CAP_SYS_ADMIN only because this
+  /// process opened the file, which the kernel keys a file that was master
+  /// to. Gives the failure, if the take-back did not work.
+  [[nodiscard]] std::optional<TakeBackFailure> TakeBack(
+      DeviceHandle handle) override;
+
+ private:
+  // The take-back itself, which the destructor calls too, as it may not call
+  // a virtual function.
+  std::optional<TakeBackFailure> TakeBackOne(DeviceHandle handle);
+
+  struct Held {
+    UniqueFd fd;
+    DeviceKind kind;
+    std::string path;
+  };
+
+  int root_fd_;
+  Lookup lookup_;
+  std::map<DeviceHandle, Held> held_;
+};
+
+}  // namespace solibre::display
+
+#endif  // SOLIBRE_DISPLAY_SEAT_HELPER_SYS_DEVICE_OPS_H_

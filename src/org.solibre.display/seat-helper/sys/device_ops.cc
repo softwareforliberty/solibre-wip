@@ -1,0 +1,101 @@
+#include "sys/device_ops.h"
+
+#include <drm/drm.h>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+
+#include <cerrno>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "core/connection.h"
+#include "core/policy.h"
+#include "shared/devices.h"
+#include "sys/path_join.h"
+#include "sys/unique_fd.h"
+
+namespace solibre::display {
+
+namespace {
+
+// The take-back ioctl of a kind of device. Both take no argument.
+int TakeBackIoctl(int fd, DeviceKind kind) {
+  // ioctl is variadic in its C declaration, and its request codes are macros
+  // that expand to casts and arithmetic.
+  // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  // NOLINTBEGIN(cppcoreguidelines-pro-type-cstyle-cast,hicpp-signed-bitwise)
+  return kind == DeviceKind::kInput ? ::ioctl(fd, EVIOCREVOKE, 0)
+                                    : ::ioctl(fd, DRM_IOCTL_DROP_MASTER, 0);
+  // NOLINTEND(cppcoreguidelines-pro-type-cstyle-cast,hicpp-signed-bitwise)
+  // NOLINTEND(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+}
+
+}  // namespace
+
+DeviceTable::DeviceTable(int root_fd, std::string_view kernel_folder)
+    : root_fd_(root_fd), lookup_(root_fd, kernel_folder) {}
+
+DeviceTable::~DeviceTable() {
+  while (!held_.empty()) {
+    static_cast<void>(TakeBackOne(held_.begin()->first));
+  }
+}
+
+std::expected<std::optional<std::string>, int> DeviceTable::ReadLink(
+    std::string_view path) const {
+  return lookup_.ReadLink(path);
+}
+
+std::expected<DeviceFacts, int> DeviceTable::Describe(std::string_view path) {
+  return lookup_.Describe(path);
+}
+
+std::expected<int, int> DeviceTable::Open(DeviceHandle handle,
+                                          const DeviceFacts &facts,
+                                          DeviceKind kind,
+                                          std::uint32_t flags) {
+  const int open_flags =
+      static_cast<int>(flags) | O_NOFOLLOW | O_CLOEXEC | O_NOCTTY;
+  // openat is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  UniqueFd fd(::openat(
+      root_fd_, std::string(RelativeToRoot(facts.path)).c_str(), open_flags));
+  if (!fd.Valid()) {
+    return std::unexpected(errno);
+  }
+  struct stat info {};
+  if (::fstat(fd.Get(), &info) != 0) {
+    return std::unexpected(errno);
+  }
+  if (!S_ISCHR(info.st_mode) || info.st_rdev != facts.rdev) {
+    return std::unexpected(ENODEV);
+  }
+  const int descriptor = fd.Get();
+  held_.emplace(handle, Held{std::move(fd), kind, facts.path});
+  return descriptor;
+}
+
+std::optional<TakeBackFailure> DeviceTable::TakeBack(DeviceHandle handle) {
+  return TakeBackOne(handle);
+}
+
+std::optional<TakeBackFailure> DeviceTable::TakeBackOne(DeviceHandle handle) {
+  const auto found = held_.find(handle);
+  if (found == held_.end()) {
+    return std::nullopt;
+  }
+  std::optional<TakeBackFailure> failure;
+  if (TakeBackIoctl(found->second.fd.Get(), found->second.kind) != 0) {
+    failure = TakeBackFailure{found->second.path, errno};
+  }
+  held_.erase(found);
+  return failure;
+}
+
+}  // namespace solibre::display

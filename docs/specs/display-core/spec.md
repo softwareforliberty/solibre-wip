@@ -716,6 +716,20 @@ theme's `card.padding`.
   seconds, so the restart doesn't count toward a display failure. Not
   chosen: `make run` defaulting to 1280x800; the smoke test booting at
   2560x1600.
+- User decision, input descriptors (R4): event devices are opened with the
+  access mode libinput asks for, read-write, as systemd-logind's
+  `TakeDevice` and seatd do, so libinput can set keyboard LEDs such as
+  Caps Lock's; R7's `EVIOCREVOKE` still takes them back. Not chosen:
+  read-only event devices, which stop a compromised core writing events
+  into the kernel's input core but leave the LEDs dark.
+- The helper keeps uid 0 after R8's drop, and uid 0 keeps powers that need
+  no capability: it can signal any uid-0 process, including init, which
+  acts on `SIGUSR1`, `SIGUSR2` and `SIGTERM` from any sender (a power-off,
+  a halt or a reboot), and it can write any root-owned file with an owner
+  write bit. A decoder bug could use them. This is accepted until the
+  out-of-scope sandbox (a mount namespace or seccomp) closes it. Not
+  chosen: a dedicated uid with only `CAP_DAC_OVERRIDE`, which trades the
+  signals for wider file access.
 
 ## Open questions
 
@@ -727,3 +741,7 @@ None.
 | --- | --- | --- | --- |
 | 2026-11-13 | Messages | The helper prints `cannot take back <path>` when `EVIOCREVOKE` or `DROP_MASTER` fails, and carries on. | spike-2 security-reviewer 2: R7's take-back rests on a kernel detail nothing checked. |
 | 2026-11-13 | R7 | R7's take-back outcome holds unless the take-back fails, as Messages says. | spec-4 spec-reviewer 2. |
+| 2026-11-13 | R8, `display identities` | The helper sets `no_new_privs` and drops every capability once the runtime folder is made; the smoke step checks it. | spike-1 security-reviewer 3: a decoder bug would otherwise be full root. |
+| 2026-11-13 | Messages | The helper gains `seat-helper: <what failed>: <strerror>` for any other fatal error. | spike-1 spec-reviewer 13: the helper's signalfd, listen and capability failures had no message. |
+| 2026-11-13 | Assumptions | A User decision entry: event devices stay read-write. | spike-1 security-reviewer 2, rejected by the user so keyboard LEDs work. |
+| 2026-11-13 | Assumptions | The helper's remaining uid-0 powers are recorded as accepted until the sandbox work. | spike-2 security-reviewer 1. |

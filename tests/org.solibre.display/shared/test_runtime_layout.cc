@@ -65,6 +65,15 @@ void TestOwnersFollowTheGivenIds() {
   CHECK(layout[0].gid == 0);
 }
 
+void TestTheSocketsModeIsNamedAndIsItsRowsMode() {
+  const std::vector<LayoutEntry> layout = RuntimeLayout(kIds);
+  CHECK(layout.size() == 5);
+  if (layout.size() == 5) {
+    CHECK(layout[2].mode == solibre::display::kSocketMode);
+  }
+  CHECK(solibre::display::kSocketMode == 0660);
+}
+
 void TestTheNamedPathsAreRowsOfTheTable() {
   const std::vector<LayoutEntry> layout = RuntimeLayout(kIds);
   CHECK(layout.size() == 5);
@@ -84,6 +93,7 @@ void TestTheNamedPathsAreRowsOfTheTable() {
 int main() {
   TestTheTableHasFiveEntriesInOrder();
   TestOwnersFollowTheGivenIds();
+  TestTheSocketsModeIsNamedAndIsItsRowsMode();
   TestTheNamedPathsAreRowsOfTheTable();
   return check_status();
 }

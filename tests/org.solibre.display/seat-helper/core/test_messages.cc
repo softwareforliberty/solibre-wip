@@ -9,6 +9,7 @@ namespace {
 
 using solibre::display::CannotCreateMessage;
 using solibre::display::CannotTakeBackMessage;
+using solibre::display::FailureMessage;
 using solibre::display::IsAFolderMessage;
 using solibre::display::NotAFolderMessage;
 
@@ -29,11 +30,19 @@ void TestTheTakeBackMessageGivesTheReason() {
         "seat-helper: cannot take back dev/dri/card0: Operation not permitted");
 }
 
+void TestTheFailureMessageGivesWhatFailedAndWhy() {
+  CHECK(FailureMessage("listen", "Address already in use") ==
+        "seat-helper: listen: Address already in use");
+  CHECK(FailureMessage("PR_CAPBSET_DROP", "Operation not permitted") ==
+        "seat-helper: PR_CAPBSET_DROP: Operation not permitted");
+}
+
 }  // namespace
 
 int main() {
   TestTheFolderMessages();
   TestTheCreateMessageGivesTheReason();
   TestTheTakeBackMessageGivesTheReason();
+  TestTheFailureMessageGivesWhatFailedAndWhy();
   return check_status();
 }

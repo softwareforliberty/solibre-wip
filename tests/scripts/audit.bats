@@ -28,6 +28,7 @@ case "$*" in
   *_udev-imports*) [ -z "${UDEV_IMPORTS_FAIL:-}" ] || exit 1 ;;
   *_lint-gui-check*) [ -z "${CXX_EDGES_FAIL:-}" ] || exit 1 ;;
   *_fuzz*) [ -z "${FUZZ_FAILS:-}" ] || exit 1 ;;
+  *_seat-imports*) [ -z "${SEAT_IMPORTS_FAIL:-}" ] || exit 1 ;;
   *--user*) [ -z "${DISPLAY_FAILS:-}" ] || exit 1 ;;
   *coverage_summary*) echo "shell coverage: 90.0% of 10 lines" ;;
 esac
@@ -722,4 +723,37 @@ MAKE
   [[ "${lines[0]}" == *"check 'c++ edges' cxx_edges" ]]
   [[ "${lines[1]}" == *"check 'fuzz' fuzz" ]]
   [[ "${lines[2]}" == *"check 'disk manifest'"* ]]
+}
+
+# Covers: display-core R8
+@test "seat imports checks the helper the build made, offline with the build and vendor volumes" {
+  vendor_packages
+
+  audit_function seat_imports
+
+  [[ "${status}" -eq 0 ]]
+  run grep -- '_seat-imports' "${DOCKER_LOG}"
+  [[ "${#lines[@]}" -eq 1 ]]
+  [[ "${output}" == *"--network none"* ]]
+  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *" make -s _seat-imports" ]]
+}
+
+# Covers: display-core R8
+@test "seat imports fails when the check does" {
+  vendor_packages
+  export SEAT_IMPORTS_FAIL=1
+
+  audit_function seat_imports
+
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: display-core R8
+@test "seat imports runs after udev imports, before c++ edges" {
+  run grep -nE "^  check '(udev imports|seat imports|c\+\+ edges)'" scripts/audit
+  [[ "${lines[0]}" == *"check 'udev imports' udev_imports" ]]
+  [[ "${lines[1]}" == *"check 'seat imports' seat_imports" ]]
+  [[ "${lines[2]}" == *"check 'c++ edges'"* ]]
 }

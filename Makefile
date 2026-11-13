@@ -172,6 +172,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     GUI_CHECK_BUNDLE  := org.solibre.gui-check
     KDL_BUNDLE        := org.solibre.kdl
     DISPLAY_BUNDLE    := org.solibre.display
+    SEAT_HELPER_COMMAND  := seat-helper
+    DISPLAY_CORE_COMMAND := display-core
 
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
@@ -1352,6 +1354,63 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     .PHONY: _kdl
     _kdl: $(KDL_LIB)
+
+    # ── The seat helper (display-core R1 to R8) ───────────────────────────────
+    # The helper's own sources, its core and sys layers, and the facts it shares
+    # with the display core, compiled with the target's C++ flags and linked
+    # with libc++ alone. Its objects follow the toolchain's and libc++'s
+    # digests, whose headers they read, a flags file installed only when the
+    # flags change, and the generated paths and identities headers.
+    SEAT_SRC_DIR      := src/$(DISPLAY_BUNDLE)/seat-helper
+    SHARED_SRC_DIR    := src/$(DISPLAY_BUNDLE)/shared
+    SEAT_WORK         := $(OBJ)/seat-helper
+    SEAT_FILE         := $(BUNDLES)/$(DISPLAY_BUNDLE)/$(SEAT_HELPER_COMMAND)
+    SEAT_SOURCES      := $(SEAT_SRC_DIR)/main.cc $(wildcard $(SEAT_SRC_DIR)/core/*.cc \
+        $(SEAT_SRC_DIR)/sys/*.cc)
+    SEAT_SHARED       := $(wildcard $(SHARED_SRC_DIR)/*.cc)
+    SEAT_OBJECTS      := $(patsubst $(SEAT_SRC_DIR)/%.cc,$(SEAT_WORK)/%.o,$(SEAT_SOURCES)) \
+        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(SEAT_WORK)/shared/%.o,$(SEAT_SHARED))
+    SEAT_LINKS        := $(LIBCXX_BUNDLE)
+    SEAT_CXXFLAGS     := -I$(SEAT_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) -I$(OBJ)/include
+    SEAT_FLAGS_FILE   := $(OBJ)/seat-helper-flags
+    SEAT_LINK_LIBS    ?= -nostdlib++ -lc++
+
+    $(SEAT_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(SEAT_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    SEAT_OBJECT_DEPS := $(SEAT_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(SEAT_WORK)/%.o: $(SEAT_SRC_DIR)/%.cc $(SEAT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(SEAT_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    $(SEAT_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(SEAT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(SEAT_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(SEAT_WORK)/*.d $(SEAT_WORK)/*/*.d)
+
+    $(SEAT_FILE): $(call stamped,seat-helper)
+	$(NO_COMMAND)
+
+    $(call stamped,seat-helper): $(SEAT_OBJECTS) $(call link_digests,$(SEAT_LINKS)) \
+        $(call missing,$(SEAT_FILE))
+	mkdir -p $(dir $(SEAT_FILE)) $(dir $@)
+	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(SEAT_LINKS)) \
+		-o $(SEAT_FILE).new $(SEAT_OBJECTS) $(SEAT_LINK_LIBS)
+	$(CROSS_COMPILE)strip --strip-unneeded $(SEAT_FILE).new
+	$(call INSTALL_TO,$(SEAT_FILE)) && touch $@
+
+    .PHONY: _seat-helper
+    _seat-helper: $(SEAT_FILE)
+
+    # The helper imports only what its job needs (R8): checked on the program
+    # the build made.
+    .PHONY: _seat-imports
+    _seat-imports: $(SEAT_FILE)
+	scripts/check-seat-imports.sh $(CROSS_COMPILE)nm $(SEAT_FILE)
 
     # ── Vendored Meson libraries (R6, R11, R14, R34) ──────────────────────────
     # Each library's fragment, src/<bundle>/build.mk, sets variables keyed by

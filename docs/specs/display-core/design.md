@@ -566,13 +566,14 @@ header as `"shared/<file>.h"`.
 
 ## Flows
 
-- **Helper start** (R1, R2): service start; runtime folder; bind and
-  listen; serve.
-- **Core start** (R9 to R14, R17, R18, R25): settings, theme and fonts;
-  connect (retrying); `ListScreens`; `open` and `Screen::Read` each;
-  `ChooseScreen` over their `Info()`, `close` the rest; `Start` with the
-  chosen connector and mode; keymap; libinput, whose `open_restricted`
-  calls go to the helper; the first full frame.
+- **Helper start** (R1, R2, R8): service start; runtime folder; `Bind`;
+  `DropPrivileges`; `Listen`; serve.
+- **Core start** (R9 to R14, R17, R18, R20, R25): block `SIGTERM`;
+  settings, theme and fonts; connect (retrying); `ListScreens`; `open`
+  and `Screen::Read` each; `ChooseScreen` over their `Info()`, `close` the
+  rest; `Start` with the chosen connector and mode, which shows a cleared
+  buffer 0; keymap; libinput, whose `open_restricted` calls go to the
+  helper; the first full frame, into buffer 1.
 - **An open request** (R3, R4, R6): `recvmsg` → `DecodeRequest` →
   `Connection::Handle` → `CheckFlags`, `ResolveDevicePath` over the port's
   links, the port's `Describe` → `IsAllowedDevice`, the 64 limit, the
@@ -845,3 +846,6 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Seat helper (`connection`, `device_ops`, `server`, `messages`), Flows, Errors, Testing | `TakeBack` checks `EVIOCREVOKE` and `DROP_MASTER` and reports a failure, which `server` prints; `DROP_MASTER`'s reliance on the helper being the opener is noted. | spike-2 security-reviewer 2, with the spec's Messages. |
 | 2026-11-13 | System edges (`seat_client`), Composition, Seat helper (`server`), Flows | `SeatClient::OnReadable()` sets and returns the lost state; a failed `Present` or input read asks it before choosing a message; on `SIGTERM` the helper shuts the connection down before taking devices back. | spike-1 architecture-reviewer 5 (hang-up handling in the composition), bug-reviewer 8 (`Permission denied` printed instead of `lost the seat helper`). |
 | 2026-11-13 | Seat helper (`device_ops`, `listener`, `main.cc`) | The helper never calls `SET_MASTER`; the socket is bound (chown, chmod) before `DropPrivileges` and listens after it. | The fix round: `DROP_MASTER` passes `drm_master_check_perm` without `CAP_SYS_ADMIN` for a file that was master, `SET_MASTER` could not pass it otherwise, and `chown` needs `CAP_CHOWN`. |
+| 2026-11-13 | Seat helper (`privileges`, `messages`, `main.cc`), Gates and tests, Errors | `DropPrivileges` after the runtime folder; the seat imports allow `prctl` and `capset`; the helper's fatal-error line. | spike-1 security-reviewer 3 and spec-reviewer 13 (spec R8 and Messages). |
+| 2026-11-13 | Flows | The helper start flow is `Bind`, `DropPrivileges`, `Listen`. | spike-2 architecture-reviewer 1. |
+| 2026-11-13 | State | `CpuRenderer` owns the polygon masks and lives as long as the loop; `DeviceTable` keeps each descriptor's path. | design-3 architecture-reviewer 4. |

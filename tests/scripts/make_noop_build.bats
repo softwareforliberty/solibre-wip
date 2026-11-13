@@ -56,7 +56,8 @@ setup_file() {
   stand_in_xkb_data "${template}"
   stand_in_gui_check "${template}"
   stand_in_kdl "${template}"
-  (cd "${template}" && build && make _kdl) >/dev/null 2>&1
+  stand_in_seat_helper "${template}"
+  (cd "${template}" && build && make _kdl && seat_helper) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
   rm -rf "${TREE}"
@@ -109,6 +110,22 @@ stand_in_kdl() {
   mkdir -p "${kdl}/core"
   printf 'int StandInParse() { return 1; }\n' >"${kdl}/core/parser.cc"
   printf 'int StandInOther() { return 2; }\n' >"${kdl}/core/other.cc"
+}
+
+# A stand-in for the seat helper's sources and the facts it shares, which need
+# the real C++ headers and the kernel's: a program that does nothing, a file in
+# each of core/, sys/ and shared/ that defines a function, and no more.
+stand_in_seat_helper() {
+  local display="$1/src/org.solibre.display"
+  rm -rf "${display:?}/seat-helper" "${display:?}/shared"
+  mkdir -p "${display}/seat-helper/core" "${display}/seat-helper/sys" \
+    "${display}/shared"
+  printf 'int main() { return 0; }\n' >"${display}/seat-helper/main.cc"
+  printf 'int StandInCore() { return 1; }\n' \
+    >"${display}/seat-helper/core/policy.cc"
+  printf 'int StandInSys() { return 2; }\n' \
+    >"${display}/seat-helper/sys/other.cc"
+  printf 'int StandInShared() { return 3; }\n' >"${display}/shared/devices.cc"
 }
 
 # A stand-in for gui-check's sources, which need the real libraries' headers:
@@ -366,6 +383,12 @@ build() {
     -o "${kernel}/arch/x86/boot/bzImage" -o "${kernel}/usr/gen_init_cpio" \
     UDEV_LINK_LIBS=-nostdlib "GUICHECK_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "$@" 2>&1
+}
+
+# The seat helper links no C library here, as the stand-in has none to link,
+# and starts at main.
+seat_helper() {
+  make _seat-helper "SEAT_LINK_LIBS=-nostdlib -Wl,-e,main" 2>&1
 }
 
 # Fails when the build output shows a step whose repeat is wasted work: the
@@ -1804,4 +1827,76 @@ udev_imports() {
   run make _kdl 2>&1
   [[ "${status}" -eq 0 ]]
   [[ -f build/obj/kdl/libkdl.a ]]
+}
+
+# Covers: display-core R8
+@test "the seat helper is built from its own, core, sys and shared sources with the target C++ flags, and linked with libc++ only" {
+  flags="$(cat build/obj/seat-helper-flags)"
+  for flag in -std=c++23 -fno-exceptions -fno-rtti \
+    -Isrc/org.solibre.display/seat-helper -Isrc/org.solibre.display \
+    -Ibuild/obj/include; do
+    [[ "${flags}" == *"${flag}"* ]]
+  done
+  for object in main core/policy sys/other shared/devices; do
+    [[ -f "build/obj/seat-helper/${object}.o" ]]
+    [[ -f "build/obj/seat-helper/${object}.d" ]]
+  done
+  [[ -x build/obj/bundles/org.solibre.display/seat-helper ]]
+  run make -n -W src/org.solibre.display/seat-helper/main.cc _seat-helper
+  [[ "${output}" == *" -nostdlib++ -lc++"* ]]
+  [[ "${output}" == *"-rpath"*"org.llvm.libcxx"* ]]
+  [[ "${output}" != *"libinput"* && "${output}" != *"libudev"* ]]
+}
+
+# Covers: display-core R8
+@test "a seat helper build with nothing changed runs none of the build steps" {
+  run seat_helper
+
+  [[ "${status}" -eq 0 ]]
+  no_steps
+}
+
+# Covers: display-core R8
+@test "a touched source of the seat helper or of the shared facts recompiles its object and relinks to the same bytes" {
+  program="$(sha256sum build/obj/bundles/org.solibre.display/seat-helper)"
+  touch src/org.solibre.display/seat-helper/sys/other.cc
+  run seat_helper
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/seat-helper/sys/other.o "* ]]
+  [[ "${output}" == *"seat-helper.new"* ]]
+
+  touch src/org.solibre.display/shared/devices.cc
+  run seat_helper
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/seat-helper/shared/devices.o "* ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.display/seat-helper)" == "${program}" ]]
+
+  run seat_helper
+  no_steps
+}
+
+# Covers: display-core R8
+@test "a changed source of the seat helper changes the program, and a deleted program is made again" {
+  program="$(sha256sum build/obj/bundles/org.solibre.display/seat-helper)"
+  printf 'int StandInCore() { return 9; }\n' \
+    >src/org.solibre.display/seat-helper/core/policy.cc
+
+  run seat_helper
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.display/seat-helper)" != "${program}" ]]
+
+  rm build/obj/bundles/org.solibre.display/seat-helper
+  run seat_helper
+  [[ "${status}" -eq 0 ]]
+  [[ -x build/obj/bundles/org.solibre.display/seat-helper ]]
+}
+
+# Covers: display-core R8
+@test "the seat imports goal checks the built helper with the target's nm" {
+  run make -n _seat-imports
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"scripts/check-seat-imports.sh x86_64-linux-gnu-nm build/obj/bundles/org.solibre.display/seat-helper"* ]]
 }

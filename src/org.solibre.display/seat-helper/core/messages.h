@@ -1,5 +1,6 @@
 // The lines the helper writes to its stderr, which is the kernel log: R2's
-// three folder messages and the non-fatal take-back line. The system edge
+// three folder messages, the non-fatal take-back line and the line for any
+// other fatal error. The system edge
 // gives the reason text (`strerror`), as the core does no system call.
 #ifndef SOLIBRE_DISPLAY_SEAT_HELPER_CORE_MESSAGES_H_
 #define SOLIBRE_DISPLAY_SEAT_HELPER_CORE_MESSAGES_H_
@@ -22,6 +23,10 @@ namespace solibre::display {
 /// `seat-helper: cannot take back <path>: <reason>`
 [[nodiscard]] std::string CannotTakeBackMessage(std::string_view path,
                                                 std::string_view reason);
+
+/// `seat-helper: <what failed>: <reason>`, for any other fatal error.
+[[nodiscard]] std::string FailureMessage(std::string_view what,
+                                         std::string_view reason);
 
 }  // namespace solibre::display
 

@@ -259,6 +259,23 @@ cxx_host_sources() {
   files "${GUI_CHECK_DIR}/core/*.cc" "${GUI_CHECK_DIR}/core/*.h"
 }
 
+# The seat helper's limit on lines of code, over its sources and the facts it
+# shares with the core (Q4).
+readonly SEAT_HELPER_MAX_LINES=1000
+
+# Fails when the seat helper's sources, and the shared facts, hold more than
+# SEAT_HELPER_MAX_LINES lines of code, counted by scripts/count-code-lines.sh.
+seat_helper_size() {
+  local sources lines
+  mapfile -t sources < <(files "${SEAT_DIR}/*" "${DISPLAY_DIR}/shared/*")
+  lines="$(scripts/count-code-lines.sh "${sources[@]}")"
+  if ((lines > SEAT_HELPER_MAX_LINES)); then
+    printf 'the seat helper is %d lines of code, over %d\n' "${lines}" \
+      "${SEAT_HELPER_MAX_LINES}"
+    return 1
+  fi
+}
+
 # Lists gui-check's C++ files that are neither in core/ nor in sys/: the top
 # of the program, which may include system headers only through sys/ (R26).
 gui_check_top_files() {
@@ -284,7 +301,7 @@ cxx_lint() {
     [[ "${file}" != *.cc ]] || sources+=("${file}")
   done
   ((${#sources[@]} > 0)) || return 0
-  dev_obj make -s _libcxx-native _paths >/dev/null || return 1
+  dev_obj make -s _libcxx-native _headers >/dev/null || return 1
   flags_line="$(dev_obj make -s _print-cxx-flags)" || return 1
   read -ra flags <<<"${flags_line}"
   local program group status=0
@@ -476,6 +493,7 @@ main() {
     check 'toml lint' dev taplo lint "${toml_files[@]}"
   fi
   check 'bundle ids' bundle_ids
+  check 'seat helper size' seat_helper_size
   check 'core includes' core_includes "${core_files[@]}"
   check 'r9 makefile paths' scripts/check-lines.sh r9 "${make_files[@]}"
   mapfile -t block_files < <(files 'src/org.solibre.init/*' \
