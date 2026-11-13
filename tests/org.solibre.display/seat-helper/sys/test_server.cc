@@ -23,9 +23,9 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../scratch_tree.h"
 #include "../fake_ops.h"
 #include "core/connection.h"
-#include "scratch_tree.h"
 #include "shared/protocol.h"
 #include "socket_client.h"
 #include "sys/listener.h"

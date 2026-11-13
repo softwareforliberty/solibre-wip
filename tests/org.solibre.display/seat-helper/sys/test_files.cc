@@ -13,7 +13,7 @@
 #include <string>
 
 #include "../../../support/check.h"
-#include "scratch_tree.h"
+#include "../../scratch_tree.h"
 
 namespace {
 

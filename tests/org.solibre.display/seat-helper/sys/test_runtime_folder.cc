@@ -16,7 +16,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "scratch_tree.h"
+#include "../../scratch_tree.h"
 #include "shared/runtime_layout.h"
 #include "sys/unique_fd.h"
 

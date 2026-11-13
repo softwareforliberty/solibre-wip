@@ -12,8 +12,8 @@
 #include <string>
 
 #include "../../../support/check.h"
+#include "../../scratch_tree.h"
 #include "core/policy.h"
-#include "scratch_tree.h"
 #include "sys/unique_fd.h"
 
 namespace {
