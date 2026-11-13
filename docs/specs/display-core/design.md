@@ -312,8 +312,9 @@ header as `"shared/<file>.h"`.
 - **Interface:** `class CpuRenderer : public core::Renderer`. It draws
   every command clipped to the region and its own clip, with coverage
   anti-aliasing for edges between pixels (R25), signed-distance coverage
-  for rounded corners and borders, scanline coverage for polygons, and
-  source-over blending of straight colours in sRGB values (see
+  for rounded corners and borders, scanline coverage for a polygon's fill,
+  the distance of each pixel's centre from the outline (with round joins)
+  for a polygon's stroke, and source-over blending of straight colours in sRGB values (see
   [Approach](#approach)). Glyph masks are blended by their coverage.
   `Counts()` gives a read-only `RenderCounts {commands dispatched, masks
   built}` for the last `Render`, so tests can see the fast paths below.
@@ -945,3 +946,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | System edges (`seat_client`, `drm`), Composition, State | `SeatClient::Open` gives a move-only `SeatDevice` given back with `Close(SeatDevice)`; `OpenRestricted`/`CloseRestricted` serve libinput alone; `Screen::Read` borrows the descriptor and the composition keeps the chosen `SeatDevice`. | spike-1 architecture-reviewer 1, bug-reviewer 6, resource-leak-reviewer 3: a failed `Screen::Read` closed a descriptor twice. |
 | 2026-11-12 | Display core (`devices/keymap`) | The keymap sets xkbcommon's log level to critical, so a failed compile prints the core's one message. | The kernel log's `/dev/kmsg` writer is rate limited (10 lines in 5 seconds), and xkbcommon's several error lines dropped the core's own message. |
 | 2026-11-13 | Device libraries (`Input`), Composition, Flows | `Input::Read` gives libinput's errno; the composition checks `Lost()` after each read and calls `OnReadable()` only on a failure. | spike-2 architecture-reviewer 3: `Read` couldn't report the failure the flow relied on, so the spike asked the socket after every batch. |
+| 2026-11-13 | CPU renderer | A polygon's fill takes scanline coverage, and its stroke takes the distance of each pixel's centre from the outline, with round joins. | The rebuild: the design said scanline coverage for polygons, but the stroke measures distance, as the renderer and its tests do; this differs from the spike's design on purpose. |
