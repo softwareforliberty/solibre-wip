@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace solibre::kdl {
@@ -19,6 +20,10 @@ struct Decoded {
 /// continuation byte, a truncated or overlong sequence, a surrogate, or a
 /// value above U+10FFFF.
 std::optional<Decoded> DecodeAt(std::string_view text, std::size_t offset);
+
+/// Appends the UTF-8 bytes of a code point, which must be a Unicode scalar
+/// value (not a surrogate, not above U+10FFFF).
+void AppendUtf8(std::string &out, char32_t code_point);
 
 }  // namespace solibre::kdl
 

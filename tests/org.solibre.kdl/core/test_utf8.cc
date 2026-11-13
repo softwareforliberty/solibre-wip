@@ -4,12 +4,14 @@
 #include "core/utf8.h"
 
 #include <cstddef>
+#include <string>
 #include <string_view>
 
 #include "../../support/check.h"
 
 namespace {
 
+using solibre::kdl::AppendUtf8;
 using solibre::kdl::DecodeAt;
 
 void CheckDecodesAt(std::string_view text, std::size_t offset,
@@ -109,6 +111,45 @@ void TestRejectsSurrogatesAndValuesAboveTheLimit() {
   CheckRejects("\xf4\x90\x80\x80");
 }
 
+std::string Encoded(char32_t code_point) {
+  std::string out;
+  AppendUtf8(out, code_point);
+  return out;
+}
+
+void ExpectEncoded(char32_t code_point, const std::string &bytes) {
+  CHECK(Encoded(code_point) == bytes);
+}
+
+void TestEncodesEachLength() {
+  ExpectEncoded(U'a', "a");
+  ExpectEncoded(U'\0', std::string(1, '\0'));
+  ExpectEncoded(U'\x7f', "\x7f");
+  ExpectEncoded(U'\x80', "\xc2\x80");
+  ExpectEncoded(U'\u00e9', "\xc3\xa9");
+  ExpectEncoded(U'\u07ff', "\xdf\xbf");
+  ExpectEncoded(U'\u0800', "\xe0\xa0\x80");
+  ExpectEncoded(U'\u20ac', "\xe2\x82\xac");
+  ExpectEncoded(U'\uffff', "\xef\xbf\xbf");
+  ExpectEncoded(U'\U00010000', "\xf0\x90\x80\x80");
+  ExpectEncoded(U'\U0010ffff', "\xf4\x8f\xbf\xbf");
+}
+
+void TestEncodingAppends() {
+  std::string out = "x";
+  AppendUtf8(out, U'\u00e9');
+  AppendUtf8(out, U'y');
+  CHECK(out == "x\xc3\xa9y");
+}
+
+void TestEncodingRoundTrips() {
+  for (const char32_t code_point :
+       {U'a', U'\u00e9', U'\u20ac', U'\U0001f600', U'\U0010ffff'}) {
+    const std::string bytes = Encoded(code_point);
+    CheckDecodes(bytes, code_point);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -124,5 +165,8 @@ int main() {
   TestRejectsMissingContinuationBytes();
   TestRejectsOverlongSequences();
   TestRejectsSurrogatesAndValuesAboveTheLimit();
+  TestEncodesEachLength();
+  TestEncodingAppends();
+  TestEncodingRoundTrips();
   return check_status();
 }
