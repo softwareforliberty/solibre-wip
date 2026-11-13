@@ -16,19 +16,26 @@ That command builds the build image, fetches vendor sources, compiles the
 kernel, the initramfs, the edition image and the disk image inside Docker, and
 boots `build/solibre.img` under UEFI (OVMF, systemd-boot) in a native QEMU
 window. Kernel messages also stream to the terminal over serial.
-You get a Bash prompt in the window and another on the serial terminal, both
-as the administrator (uid 0), with the toybox commands. On the serial
-terminal Ctrl-C quits QEMU, so interrupt a running command in the window's
-shell instead; `poweroff`, `reboot` and `halt` work in either.
-The guest display defaults to 2560x1600, sized for a 2x Retina screen; on
-other screens, pick another size with `make run QEMU_RES=1920x1200`.
+The window shows the display's themed scene (a card with a text field and a
+Dark/Light button) with a cursor that follows the host pointer, which QEMU hides
+while the window is focused, and you get a Bash prompt on the serial terminal as
+the administrator (uid 0), with the toybox commands. On the serial terminal
+Ctrl-C quits QEMU; `poweroff`, `reboot` and `halt` work in it. If the display
+keeps failing, init gives up on it and the window falls back to a text shell on
+tty1.
+The guest display defaults to 2560x1600, sized for a 2x Retina screen, and the
+image ships `display scale=2` for it
+(`/library/settings/machine/org.solibre.display/display.kdl`). On other screens,
+pick another size with `make run QEMU_RES=1920x1200`; a different `QEMU_RES`
+needs a matching `scale` in that file.
 
 | Command | Description |
 |---|---|
 | `make run` | Build in Docker, boot `build/solibre.img` under UEFI in a QEMU window |
 | `make run-direct` | Build, boot the kernel and initramfs directly, for kernel work |
 | `make build` | Build only; `build/bzImage`, `build/initramfs.cpio` and `build/solibre.img` land in `build/` |
-| `make smoke-test` | Build, boot a scratch copy headless twice (UEFI with a typed Bash session, then direct), and check the logs |
+| `make smoke-test` | Build, boot fresh scratch copies of the image headless (UEFI with a typed Bash session and the display's steps, UEFI again at 2560x1600 for the frame times, then direct), and check the logs; `UPDATE_REFERENCES=1 make smoke-test` rewrites its reference images from the screen |
+| `make update-references` | Rewrite the display's offline reference images and the smoke test's scene boxes from the renderer as it is now |
 | `make vendor` | Fetch vendor sources (each `get.sh` is a no-op when current) |
 | `make shell` | Interactive shell in the build container, vendor sources mounted read-only |
 | `make docker-build` | Rebuild the Docker image |
@@ -72,9 +79,11 @@ emulated on Apple Silicon.
   vendored libraries. The font bundles are `src/me.rsms.inter/`,
   `src/io.github.notofonts.noto-sans/`, `src/com.google.noto-color-emoji/` and
   `src/com.jetbrains.mono/`.
-- `src/org.solibre.kdl/` is our KDL parser (C++23), which the display reads its
-  theme and settings with, and `src/org.solibre.display/` is the display
-  bundle: the display core and its seat helper.
+- `src/org.solibre.display/` is the display bundle: the seat helper
+  (`seat-helper`, root, which opens the screen and input devices for the core),
+  the display core (`display-core`, running as `display`, which draws the
+  scene and reads input), the theme and the settings; `src/org.solibre.kdl/`
+  is our KDL parser (C++23), which the core reads its theme and settings with.
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,

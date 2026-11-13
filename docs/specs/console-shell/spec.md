@@ -320,11 +320,10 @@ session. The developer uses the result through `make run` and
   comments no longer say init idles forever after the banner.
 - **R39:** `tests/build/edition_image.bats` checks R12, R17, R18, R19
   and R20 against the built image.
-- **R40:** The README says `make run` gives a Bash prompt in the window
-  and on the serial terminal, states that on the serial terminal Ctrl-C
-  quits QEMU, so commands are interrupted in the window's shell, and its
-  layout section names the three new
-  `vendor/` and `src/` folders.
+- **R40:** The README says `make run` gives a Bash prompt on the serial
+  terminal, while the window shows the display (display-core R51), states
+  that on the serial terminal Ctrl-C quits QEMU, and its layout section names
+  the three new `vendor/` and `src/` folders.
 - **R41:** Init's messages reach every console for as long as init runs,
   including a console whose shell ended: the end of a session hangs the
   terminal up for every open descriptor, so a write that fails with `EIO`
@@ -669,8 +668,9 @@ direct boot's `no shell` check passes when no prompt appears in its log.
   release record. Not chosen: a gate check, which has no vendor sources;
   downloading the release again.
 - Unattended decision: `make run`'s serial terminal is unchanged (R36).
-  Known limit: on it, Ctrl-C quits QEMU as before; interrupt commands in
-  the window's shell. Not chosen: passing Ctrl-C to the guest, which the
+  Known limit: on it, Ctrl-C quits QEMU as before, and the window shows
+  the display, not a shell (display-core R52), so `make run` can't interrupt
+  a running command. Not chosen: passing Ctrl-C to the guest, which the
   user didn't ask for.
 - Unattended decision: `halt` leaves QEMU running, halted, and isn't in
   the smoke test; `reboot` ends QEMU under `-no-reboot`. Not chosen: a
@@ -768,3 +768,4 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-13 | Out of scope | The Ctrl-Alt-Del line says the display's R59 turns the key off. | display-core R52, R59 |
 | 2026-11-13 | Edition layout | Added the display's bundle's entries. | display-core R52, R47 |
 | 2026-11-13 | Smoke test | Added the display's rows, from display-core's Smoke test, after `root listing after gui`, the `root listing after display` row, and `init: cannot start the` to the whole-log checks. | display-core R52, R43, R49 |
+| 2026-11-13 | R40, Assumptions | The README says the Bash prompt is on the serial terminal, while the window shows the display; the Ctrl-C known limit says `make run` can't interrupt a running command, as the window has no shell. | display-core R51, R52 |

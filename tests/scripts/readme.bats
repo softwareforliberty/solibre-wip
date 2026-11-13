@@ -5,8 +5,8 @@
 }
 
 @test "the targets table lists every public target" {
-  for target in run run-direct build smoke-test vendor shell docker-build \
-    clean distclean; do
+  for target in run run-direct build smoke-test update-references vendor shell \
+    docker-build clean distclean; do
     grep -q "^| \`make ${target}\` |" README.md
   done
 }
@@ -21,10 +21,51 @@
   grep -q 'docs/specs/filesystem-hierarchy/' README.md
 }
 
-# Covers: console-shell R40
-@test "the README says make run gives a Bash prompt in the window and on the serial terminal" {
-  grep -q 'Bash prompt in the window' README.md
-  grep -q 'serial terminal' README.md
+# Covers: console-shell R40, display-core R51
+@test "the README says make run shows the display's scene in the window and gives a Bash prompt on the serial terminal" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+
+  [[ "${text}" == *"The window shows the display's"*"scene"* ]]
+  [[ "${text}" == *"Bash prompt on the serial terminal"* ]]
+  [[ "${text}" != *"Bash prompt in the window"* ]]
+}
+
+# Covers: display-core R51
+@test "the README says the window falls back to a text shell when the display keeps failing" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+
+  [[ "${text}" == *"If the display keeps failing"*"falls back to a text shell on tty1"* ]]
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: display-core R51
+@test "the README says the image ships display scale=2 for 2560x1600 and QEMU_RES needs a matching scale" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+
+  [[ "${text}" == *"2560x1600"*'`display scale=2`'* ]]
+  [[ "${text}" == *"/library/settings/machine/org.solibre.display/display.kdl"* ]]
+  [[ "${text}" == *'`QEMU_RES`'*"matching \`scale\`"* ]]
+}
+
+# Covers: display-core R51, R42
+@test "the README names the smoke test's boots and how its reference images are rewritten" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+
+  [[ "${text}" == *"make smoke-test"*"fresh scratch copies"*"2560x1600"* ]]
+  [[ "${text}" == *"UPDATE_REFERENCES=1"* ]]
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: display-core R51
+@test "the layout section names the display bundle's helper, core and theme" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+
+  [[ "${text}" == *'`src/org.solibre.display/`'*"seat helper"*"display core"*"theme"* ]]
 }
 
 # Covers: console-shell R40

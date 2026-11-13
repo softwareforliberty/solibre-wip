@@ -307,8 +307,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R45:** The smoke test needs no host tool beyond those the scripts
   already need: it speaks QMP through R39's FIFOs from Bash.
 - **R46:** Native tests cover the init's display supervision (R32 to R37)
-  and R59's call against its fakes, the helper's request handling (R3 to R7)
-  over socket pairs, and the core's pure parts.
+  and R59's call against its fakes, the helper's request handling (R3 to R7) over socket
+  pairs, and the core's pure parts.
 
 ### Build, edition and documents
 
@@ -818,28 +818,28 @@ None.
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-13 | Q4 | Q4 is the plain count of every non-blank, non-comment line in the helper's sources and in `shared/`, at most 1,600. | user decision after batch 1: the helper and shared/ are 1,583 lines by the plain count. |
-| 2026-11-13 | Messages | The helper prints `cannot take back <path>` when `EVIOCREVOKE` or `DROP_MASTER` fails, and carries on. | spike-2 security-reviewer 2: R7's take-back rests on a kernel detail nothing checked. |
-| 2026-11-13 | R7 | R7's take-back outcome holds unless the take-back fails, as Messages says. | spec-4 spec-reviewer 2. |
+| 2026-11-12 | R39, `keyboard hotplug` | The graphics device is named `gpu0`. The hotplugged keyboard is `usb-kbd,id=kbd2,display=gpu0`, the first key and the Shift go with QMP's `device` `gpu0`, and `y` goes with none. | The spike found `input-send-event`'s `device` is a graphics device's id, not a keyboard's: `kbd2` is `DeviceNotFound`. Input with no `device` goes to the newest unbound keyboard handler, and input with `device` goes to the keyboards bound to that graphics device by `display=`. This reaches one chosen keyboard (the bound USB one) and the PS/2 one separately. |
 | 2026-11-13 | R8, `display identities` | The helper sets `no_new_privs` and drops every capability once the runtime folder is made; the smoke step checks it. | spike-1 security-reviewer 3: a decoder bug would otherwise be full root. |
 | 2026-11-13 | Messages | The helper gains `seat-helper: <what failed>: <strerror>` for any other fatal error. | spike-1 spec-reviewer 13: the helper's signalfd, listen and capability failures had no message. |
-| 2026-11-13 | Assumptions | A User decision entry: event devices stay read-write. | spike-1 security-reviewer 2, rejected by the user so keyboard LEDs work. |
-| 2026-11-13 | Assumptions | The helper's remaining uid-0 powers are recorded as accepted until the sandbox work. | spike-2 security-reviewer 1. |
-| 2026-11-13 | R27, Damage | Each damage set holds at most 16 rectangles, past which they become their bounding rectangle. | spike-1 performance-reviewer 2, resource-leak-reviewer 2: damage grew with input while a flip was pending. |
 | 2026-11-13 | Theme file | A font's bundle follows the bundle id rule and its file isn't `.` or `..`; a role may name a token defined later, and `unknown token` is a whole-file check; a role the scene doesn't use is ignored; a variant defined twice is `duplicate`, its `<where>` its name. | spike-1 security-reviewer 4 (a path outside the fonts folder), spec-reviewer 24 (rules the table left open). |
-| 2026-11-13 | Theme file | Each problem names its `<where>`. | spike-2 spec-reviewer 5: `unknown token`'s `<where>` was left open. |
-| 2026-11-13 | Theme file | The order within one whole-file check is given. | spec-4 spec-reviewer 3. |
-| 2026-11-13 | Frame times | Frame times are rounded to 0.1 ms before ranking; a failed write is retried no sooner than 1 second later. | spike-1 resource-leak-reviewer 1 (samples grew with uptime), spec-reviewer 11 and bug-reviewer 1 (a failed write spun). |
 | 2026-11-13 | The scene | The background is drawn opaque; each text's box has a width. | spike-1 bug-reviewer 12 (a translucent background makes R28 fail), spec-reviewer 23 and bug-reviewer 13 (R19's clip had no box). |
-| 2026-11-13 | Definitions | A full frame is one whose damage covers more than half the screen. | spike-2 performance-reviewer 2: a burst's bounding rectangle, nearly the whole screen, counted as partial. |
+| 2026-11-13 | R27, Damage | Each damage set holds at most 16 rectangles, past which they become their bounding rectangle. | spike-1 performance-reviewer 2, resource-leak-reviewer 2: damage grew with input while a flip was pending. |
+| 2026-11-13 | Frame times | Frame times are rounded to 0.1 ms before ranking; a failed write is retried no sooner than 1 second later. | spike-1 resource-leak-reviewer 1 (samples grew with uptime), spec-reviewer 11 and bug-reviewer 1 (a failed write spun). |
 | 2026-11-13 | R42, Smoke test | The smoke steps take the button's and field's boxes from `tests/smoke/references/scene-boxes.txt`, written by `make update-references` and checked in the gate. | spike-1 architecture-reviewer 8, spec-reviewer 28, bug-reviewer 14: the field's box depends on Inter's metrics, which the smoke script can't compute. |
 | 2026-11-13 | Smoke test | The file has a line for each box, `<name> <x> <y> <width> <height>`, `button` first, then `field`. | The rebuild: the file's format was left open, and the smoke script reads it. |
-| 2026-11-13 | R59, R46, R52, Scope, Smoke test, Assumptions | SysRq is off from boot and init disables Ctrl-Alt-Del; `machine keys off` checks both; console-shell's Ctrl-Alt-Del line follows; a User decision entry. | spike-2 security-reviewer 3, decided by the user: a compromised core could write those keys into its read-write event devices. |
 | 2026-11-13 | Assumptions | The kernel log's rate limit is noted. | spike-1 spec-reviewer 30. |
-| 2026-11-12 | R39, `keyboard hotplug` | The graphics device is named `gpu0`. The hotplugged keyboard is `usb-kbd,id=kbd2,display=gpu0`, the first key and the Shift go with QMP's `device` `gpu0`, and `y` goes with none. | The spike found `input-send-event`'s `device` is a graphics device's id, not a keyboard's: `kbd2` is `DeviceNotFound`. Input with no `device` goes to the newest unbound keyboard handler, and input with `device` goes to the keyboards bound to that graphics device by `display=`. This reaches one chosen keyboard (the bound USB one) and the PS/2 one separately. |
 | 2026-11-13 | R40, Assumptions | The host pointer is hidden over `make run`'s window; the assumption that the spike confirmed it is dropped; a User decision entry. | spike-1 spec-reviewer 14: the spike couldn't prove it; the user chose to require it. |
-| 2026-11-13 | R40, Assumptions | The host pointer is hidden while the window is focused; the User decision names `-display cocoa,show-cursor=off`. | spike-2 spec-reviewer 2 and 3: the spike proved the focused window only, and found the option; the user confirmed the focused-window rule. |
-| 2026-11-13 | R43, R58, Scope | Each smoke boot runs on its own fresh scratch copy of the image; R58 edits filesystem-hierarchy's R36 and `make smoke-test` row to match. | spike-2 spec-reviewer 1: the second boot needs the shipped settings, which contradicted filesystem-hierarchy's one scratch copy. |
 | 2026-11-13 | Q3, R43, Smoke test, Assumptions | Q3 gains limits at 2560 × 1600 and scale 2 (`partial` p95 33.0 ms, `full` p95 150.0 ms), measured by `frame time at scale 2` in a second smoke boot; a User decision entry. | spike-1 performance-reviewer 1, spec-reviewer 29: `make run`'s scale had no limit; the user chose both scales with separate limits. |
+| 2026-11-13 | Assumptions | A User decision entry: event devices stay read-write. | spike-1 security-reviewer 2, rejected by the user so keyboard LEDs work. |
+| 2026-11-13 | R43, R58, Scope | Each smoke boot runs on its own fresh scratch copy of the image; R58 edits filesystem-hierarchy's R36 and `make smoke-test` row to match. | spike-2 spec-reviewer 1: the second boot needs the shipped settings, which contradicted filesystem-hierarchy's one scratch copy. |
+| 2026-11-13 | R40, Assumptions | The host pointer is hidden while the window is focused; the User decision names `-display cocoa,show-cursor=off`. | spike-2 spec-reviewer 2 and 3: the spike proved the focused window only, and found the option; the user confirmed the focused-window rule. |
 | 2026-11-13 | Assumptions | The Q3 User decision records the spike's last-round numbers, the scale 1 `partial` limit's thin headroom, and the user's choice to keep 16.0 ms. | spike-2 spec-reviewer 4, answered by the user. |
+| 2026-11-13 | Theme file | Each problem names its `<where>`. | spike-2 spec-reviewer 5: `unknown token`'s `<where>` was left open. |
+| 2026-11-13 | Definitions | A full frame is one whose damage covers more than half the screen. | spike-2 performance-reviewer 2: a burst's bounding rectangle, nearly the whole screen, counted as partial. |
+| 2026-11-13 | Messages | The helper prints `cannot take back <path>` when `EVIOCREVOKE` or `DROP_MASTER` fails, and carries on. | spike-2 security-reviewer 2: R7's take-back rests on a kernel detail nothing checked. |
+| 2026-11-13 | R59, R46, R52, Scope, Smoke test, Assumptions | SysRq is off from boot and init disables Ctrl-Alt-Del; `machine keys off` checks both; console-shell's Ctrl-Alt-Del line follows; a User decision entry. | spike-2 security-reviewer 3, decided by the user: a compromised core could write those keys into its read-write event devices. |
+| 2026-11-13 | Assumptions | The helper's remaining uid-0 powers are recorded as accepted until the sandbox work. | spike-2 security-reviewer 1. |
 | 2026-11-13 | R43, R58, Scope | The second UEFI boot gets the whole-log checks and the direct boot runs last; R58 edits filesystem-hierarchy's direct-boot assumption to match. | spec-4 spec-reviewer 1: the boot order and the second boot's checks were open. |
+| 2026-11-13 | R7 | R7's take-back outcome holds unless the take-back fails, as Messages says. | spec-4 spec-reviewer 2. |
+| 2026-11-13 | Theme file | The order within one whole-file check is given. | spec-4 spec-reviewer 3. |
 | 2026-11-13 | Assumptions | The Q3 budget and spike-risk lines are in the past tense, settled by the spike. | spec-4 spec-reviewer 4. |

@@ -417,11 +417,6 @@ header as `"shared/<file>.h"`.
   libinput and gives its events, or `libinput_dispatch`'s errno;
   `Keymap::Compile(KeyboardSettings)` and
   `Key(keycode, pressed)`, over one `xkb_state` for every keyboard (R14).
-  `Compile` sets xkbcommon's log level to critical, so a keymap that fails
-  to compile prints the core's one message, not several lines of
-  xkbcommon's, which the kernel log's rate limit would let past it.
-  `Key` asks `xkb_state_key_get_utf8` for the text's size first, so it
-  never writes past its buffer.
 
 ### Composition: `<D>/display-core/display.cc`, `main.cc`
 
@@ -477,8 +472,7 @@ header as `"shared/<file>.h"`.
     display.
   - `sys/pid1.c`: `pid1_signal(pid, sig)`, so it stays the only caller of
     `kill`, and `pid1_disable_cad()` (`reboot(RB_DISABLE_CAD)`, returning
-    the negative errno), so it stays the only caller of `reboot`.
-    `sys/console.c`: `console_flush_input(name)` (`tcflush` with
+    the negative errno), so it stays the only caller of `reboot`. `sys/console.c`: `console_flush_input(name)` (`tcflush` with
     `TCIFLUSH`).
 
 ### Build: the Makefile, `scripts/mkdisk.sh`, `vendor/`
@@ -599,8 +593,7 @@ header as `"shared/<file>.h"`.
     `check-lines.sh` rules; `seat helper size` (Q4:
     `scripts/count-code-lines.sh` over `<D>/seat-helper/` and
     `<D>/shared/`, at most 1,600, counting every line that is not blank or
-    a comment line); `# No guide` lines for `*.kdl` themes and settings,
-    `*.png`,
+    a comment line); `# No guide` lines for `*.kdl` themes and settings, `*.png`,
     `*.ppm` and the fuzz corpora.
   - `scripts/audit`: `c++ edges` adds `_lint-display`; `seat imports` runs
     `scripts/check-seat-imports.sh` on `seat-helper`, whose allowlist
@@ -926,38 +919,38 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
-| 2026-11-13 | Change log | The `## Change log` heading is restored. | spike-2 spec-reviewer 6, architecture-reviewer 2, bug-reviewer 2. |
-| 2026-11-13 | Shared seat facts (`devices`), Seat helper (`policy`, `connection`, `device_ops`), State | `IsAllowedDevice` gives a `DeviceKind`, passed to `DeviceOps::Open`; `DeviceTable` keeps `{UniqueFd, DeviceKind}` and `Connection` only handles. | spike-1 architecture-reviewer 4: device facts kept twice, classified in an untested edge. |
-| 2026-11-13 | Shared seat facts (`devices`), Device libraries | `ScreenNumber` and `OrderScreens` in `shared/devices.h`; `ListScreens` only gathers. | spike-1 architecture-reviewer 6: R10's order sat in an untested edge. |
+| 2026-11-12 | Kernel and QEMU, Smoke test | `--screen` names the virtio-gpu `gpu0`; the `qmp-session.sh` device id is the graphics device's. | `input-send-event`'s `device` names a graphics device, not a keyboard; see the spec's change log. |
 | 2026-11-12 | Gates and tests (`fuzz`) | The harnesses compile with `-fsanitize=fuzzer-no-link,address,undefined` and link the fuzzer archive and `libstdc++.so.6` explicitly. | The archive is built against libstdc++; `-fsanitize=fuzzer` against libc++ fails with undefined `std::__cxx11` symbols. |
-| 2026-11-13 | Seat helper (`connection`, `device_ops`, `server`, `messages`), Flows, Errors, Testing | `TakeBack` checks `EVIOCREVOKE` and `DROP_MASTER` and reports a failure, which `server` prints; `DROP_MASTER`'s reliance on the helper being the opener is noted. | spike-2 security-reviewer 2, with the spec's Messages. |
-| 2026-11-13 | System edges (`seat_client`), Composition, Seat helper (`server`), Flows | `SeatClient::OnReadable()` sets and returns the lost state; a failed `Present` or input read asks it before choosing a message; on `SIGTERM` the helper shuts the connection down before taking devices back. | spike-1 architecture-reviewer 5 (hang-up handling in the composition), bug-reviewer 8 (`Permission denied` printed instead of `lost the seat helper`). |
-| 2026-11-13 | Seat helper (`device_ops`, `listener`, `main.cc`) | The helper never calls `SET_MASTER`; the socket is bound (chown, chmod) before `DropPrivileges` and listens after it. | The fix round: `DROP_MASTER` passes `drm_master_check_perm` without `CAP_SYS_ADMIN` for a file that was master, `SET_MASTER` could not pass it otherwise, and `chown` needs `CAP_CHOWN`. |
-| 2026-11-13 | Seat helper (`privileges`, `messages`, `main.cc`), Gates and tests, Errors | `DropPrivileges` after the runtime folder; the seat imports allow `prctl` and `capset`; the helper's fatal-error line. | spike-1 security-reviewer 3 and spec-reviewer 13 (spec R8 and Messages). |
-| 2026-11-13 | Flows | The helper start flow is `Bind`, `DropPrivileges`, `Listen`. | spike-2 architecture-reviewer 1. |
-| 2026-11-13 | State | `CpuRenderer` owns the polygon masks and lives as long as the loop; `DeviceTable` keeps each descriptor's path. | design-3 architecture-reviewer 4. |
-| 2026-11-13 | Display core (`geometry`), Testing | `Region` holds at most 16 rectangles, which may overlap, as the spec's Damage bounds them, with `Covers`. | spike-1 performance-reviewer 2 and 6, resource-leak-reviewer 2. |
-| 2026-11-13 | Display core (`geometry`, `session`), Testing | `Region::Area()`; `Frame::full` is damage over half the screen. | spike-2 performance-reviewer 2, with the spec's Definitions. |
-| 2026-11-13 | Display core (`damage`) | `DamageTracker` is made from the buffer count and the screen's rectangle, which every buffer and the kernel start with. | The rebuild: the whole screen at first needs the screen's size. |
+| 2026-11-12 | Display core (`devices/keymap`) | The keymap sets xkbcommon's log level to critical, so a failed compile prints the core's one message. | The kernel log's `/dev/kmsg` writer is rate limited (10 lines in 5 seconds), and xkbcommon's several error lines dropped the core's own message. |
+| 2026-11-13 | System edges (`seat_client`, `drm`), Composition, State | `SeatClient::Open` gives a move-only `SeatDevice` given back with `Close(SeatDevice)`; `OpenRestricted`/`CloseRestricted` serve libinput alone; `Screen::Read` borrows the descriptor and the composition keeps the chosen `SeatDevice`. | spike-1 architecture-reviewer 1, bug-reviewer 6, resource-leak-reviewer 3: a failed `Screen::Read` closed a descriptor twice. |
+| 2026-11-13 | System edges (`drm`), Display core (`frame_pump`), Flows | `Start` checks the mode blob and shows a cleared buffer 0 with a blocking modeset commit; the first frame goes into buffer 1. | spike-1 architecture-reviewer 2, spec-reviewer 9, bug-reviewer 3: a modeset failure printed `cannot show a frame`, not R11's message. |
 | 2026-11-13 | Display core (`roles`, `theme`), Text | Roles are one enum per kind with their names; `ResolvedTheme` holds arrays indexed by them; `FontToken` has its name; `Fonts::Load` takes the two font tokens and the scale. | spike-1 architecture-reviewer 3: role names were written in three places and looked up by string. |
+| 2026-11-13 | Shared seat facts (`devices`), Seat helper (`policy`, `connection`, `device_ops`), State | `IsAllowedDevice` gives a `DeviceKind`, passed to `DeviceOps::Open`; `DeviceTable` keeps `{UniqueFd, DeviceKind}` and `Connection` only handles. | spike-1 architecture-reviewer 4: device facts kept twice, classified in an untested edge. |
+| 2026-11-13 | System edges (`seat_client`), Composition, Seat helper (`server`), Flows | `SeatClient::OnReadable()` sets and returns the lost state; a failed `Present` or input read asks it before choosing a message; on `SIGTERM` the helper shuts the connection down before taking devices back. | spike-1 architecture-reviewer 5 (hang-up handling in the composition), bug-reviewer 8 (`Permission denied` printed instead of `lost the seat helper`). |
+| 2026-11-13 | Shared seat facts (`devices`), Device libraries | `ScreenNumber` and `OrderScreens` in `shared/devices.h`; `ListScreens` only gathers. | spike-1 architecture-reviewer 6: R10's order sat in an untested edge. |
+| 2026-11-13 | Image tool, Smoke test, Build, Testing | `compare` gains `--only` beside `--region`; the smoke boxes come from `scene-boxes.txt`, written by `update-references` and checked by `test_cpu_renderer`. | spike-1 architecture-reviewer 7 and 8, spec-reviewer 10 and 28, bug-reviewer 4 and 14. |
 | 2026-11-13 | Display core (`frame_stats`), Composition, Testing | `FrameStats` counts samples by tenths of a millisecond in a map, and `Attempted` makes a failed write retry 1 second later. | spike-1 resource-leak-reviewer 1 (samples grew with uptime), spec-reviewer 11 and bug-reviewer 1 (a failed write spun at 1 kHz). |
+| 2026-11-13 | Display core (`geometry`), Testing | `Region` holds at most 16 rectangles, which may overlap, as the spec's Damage bounds them, with `Covers`. | spike-1 performance-reviewer 2 and 6, resource-leak-reviewer 2. |
+| 2026-11-13 | System edges (`loop`), Flows | `main.cc` blocks `SIGTERM` first. | spike-1 spec-reviewer 12, bug-reviewer 7: a `SIGTERM` during start killed the core by signal. |
+| 2026-11-13 | Seat helper (`privileges`, `messages`, `main.cc`), Gates and tests, Errors | `DropPrivileges` after the runtime folder; the seat imports allow `prctl` and `capset`; the helper's fatal-error line. | spike-1 security-reviewer 3 and spec-reviewer 13 (spec R8 and Messages). |
+| 2026-11-13 | Testing (To prove in the spike) | The keyboard item names the `gpu0` route. | spike-1 spec-reviewer 26. |
+| 2026-11-13 | CPU renderer, Smoke test, Traceability | Integer blending and solid row fills; a second smoke boot at 2560x1600 runs `frame time at scale 2`. | The user's answer to spike-1 performance-reviewer 1: Q3 holds at both scales, with separate limits. |
+| 2026-11-13 | Kernel and QEMU | The window mode adds the display option that hides the host pointer. | The user's answer to spike-1 spec-reviewer 14 (spec R40). |
+| 2026-11-13 | Seat helper (`device_ops`, `listener`, `main.cc`) | The helper never calls `SET_MASTER`; the socket is bound (chown, chmod) before `DropPrivileges` and listens after it. | The fix round: `DROP_MASTER` passes `drm_master_check_perm` without `CAP_SYS_ADMIN` for a file that was master, `SET_MASTER` could not pass it otherwise, and `chown` needs `CAP_CHOWN`. |
+| 2026-11-13 | Kernel and QEMU | The window's option is `-display cocoa,show-cursor=off`, proved. | The fix round's host screenshot. |
 | 2026-11-13 | CPU renderer, Display core (`draw_list`, `scene`), Testing, Traceability | "What keeps it inside Q3": `Render` skips commands whose `Bounds()` miss each rectangle; the cursor's polygons are cached as masks, reused at whole-pixel offsets, with `DrawCursor` putting the hotspot on a whole pixel; mask runs of 255 are solid rows; floating point only for edge coverage and mask building. | spike-2 performance-reviewer 1 (the cursor was sampled per pixel), 2 (every command drawn per rectangle), 3 (the "no floating point per pixel" claim). |
 | 2026-11-13 | Display core (`scene`) | `Layout` takes a `ScreenGeometry` (pixels and scale) rather than a logical size; `SceneState` holds the button's state, and `Session` keeps whether a press began over the button. | The rebuild: the layout needs the scale for its device-pixel boxes, and the press is input state, not what the drawing depends on. |
-| 2026-11-13 | System edges (`drm`), Display core (`frame_pump`), Flows | `Start` checks the mode blob and shows a cleared buffer 0 with a blocking modeset commit; the first frame goes into buffer 1. | spike-1 architecture-reviewer 2, spec-reviewer 9, bug-reviewer 3: a modeset failure printed `cannot show a frame`, not R11's message. |
-| 2026-11-13 | Image tool, Smoke test, Build, Testing | `compare` gains `--only` beside `--region`; the smoke boxes come from `scene-boxes.txt`, written by `update-references` and checked by `test_cpu_renderer`. | spike-1 architecture-reviewer 7 and 8, spec-reviewer 10 and 28, bug-reviewer 4 and 14. |
-| 2026-11-13 | CPU renderer, Smoke test, Traceability | Integer blending and solid row fills; a second smoke boot at 2560x1600 runs `frame time at scale 2`. | The user's answer to spike-1 performance-reviewer 1: Q3 holds at both scales, with separate limits. |
+| 2026-11-13 | Display core (`geometry`, `session`), Testing | `Region::Area()`; `Frame::full` is damage over half the screen. | spike-2 performance-reviewer 2, with the spec's Definitions. |
+| 2026-11-13 | Display core (`damage`) | `DamageTracker` is made from the buffer count and the screen's rectangle, which every buffer and the kernel start with. | The rebuild: the whole screen at first needs the screen's size. |
+| 2026-11-13 | Seat helper (`connection`, `device_ops`, `server`, `messages`), Flows, Errors, Testing | `TakeBack` checks `EVIOCREVOKE` and `DROP_MASTER` and reports a failure, which `server` prints; `DROP_MASTER`'s reliance on the helper being the opener is noted. | spike-2 security-reviewer 2, with the spec's Messages. |
+| 2026-11-13 | Init (`sys/pid1.c`, `steps/console-shells.c`), Kernel and QEMU, Flows, Testing, Traceability | `pid1_disable_cad()` before the display starts; the SysRq option, written in hex. | spike-2 security-reviewer 3, the user's decision (spec R59). |
+| 2026-11-13 | Device libraries (`Input`), Composition, Flows | `Input::Read` gives libinput's errno; the composition checks `Lost()` after each read and calls `OnReadable()` only on a failure. | spike-2 architecture-reviewer 3: `Read` couldn't report the failure the flow relied on, so the spike asked the socket after every batch. |
+| 2026-11-13 | Flows | The helper start flow is `Bind`, `DropPrivileges`, `Listen`. | spike-2 architecture-reviewer 1. |
+| 2026-11-13 | Smoke test, Documents | Each smoke boot gets its own fresh image copy; filesystem-hierarchy's R36 and `make smoke-test` row and console-shell's Ctrl-Alt-Del line are edited; `keyboard hotplug` waits 1 second after Shift and after `y`, noted as depending on a delay. | spike-2 spec-reviewer 1, security-reviewer 3, bug-reviewer 1. |
+| 2026-11-13 | Change log | The `## Change log` heading is restored. | spike-2 spec-reviewer 6, architecture-reviewer 2, bug-reviewer 2. |
+| 2026-11-13 | Smoke test, Documents | The second UEFI boot gets the whole-log check and the direct boot runs last; filesystem-hierarchy's direct-boot assumption is edited. | spec-4 spec-reviewer 1 (spec R43, R58). |
 | 2026-11-13 | CPU renderer, Testing | `CpuRenderer::Counts()` (commands dispatched, masks built); `test_cpu_renderer` checks a cached cursor builds no mask and a missed command isn't dispatched. | design-3 architecture-reviewer 1: the fast paths don't change the output, so no unit test or Mull saw them. |
 | 2026-11-13 | CPU renderer | A dispatched command loops only over its bounds, clip and rectangle; a corner row samples only the curve's pixels and fills the span between as a solid row. | design-3 architecture-reviewer 2. |
-| 2026-11-13 | Init (`sys/pid1.c`, `steps/console-shells.c`), Kernel and QEMU, Flows, Testing, Traceability | `pid1_disable_cad()` before the display starts; the SysRq option, written in hex. | spike-2 security-reviewer 3, the user's decision (spec R59). |
-| 2026-11-13 | System edges (`loop`), Flows | `main.cc` blocks `SIGTERM` first. | spike-1 spec-reviewer 12, bug-reviewer 7: a `SIGTERM` during start killed the core by signal. |
-| 2026-11-13 | System edges (`seat_client`, `drm`), Composition, State | `SeatClient::Open` gives a move-only `SeatDevice` given back with `Close(SeatDevice)`; `OpenRestricted`/`CloseRestricted` serve libinput alone; `Screen::Read` borrows the descriptor and the composition keeps the chosen `SeatDevice`. | spike-1 architecture-reviewer 1, bug-reviewer 6, resource-leak-reviewer 3: a failed `Screen::Read` closed a descriptor twice. |
-| 2026-11-12 | Display core (`devices/keymap`) | The keymap sets xkbcommon's log level to critical, so a failed compile prints the core's one message. | The kernel log's `/dev/kmsg` writer is rate limited (10 lines in 5 seconds), and xkbcommon's several error lines dropped the core's own message. |
-| 2026-11-13 | Device libraries (`Input`), Composition, Flows | `Input::Read` gives libinput's errno; the composition checks `Lost()` after each read and calls `OnReadable()` only on a failure. | spike-2 architecture-reviewer 3: `Read` couldn't report the failure the flow relied on, so the spike asked the socket after every batch. |
 | 2026-11-13 | CPU renderer | A polygon's fill takes scanline coverage, and its stroke takes the distance of each pixel's centre from the outline, with round joins. | The rebuild: the design said scanline coverage for polygons, but the stroke measures distance, as the renderer and its tests do; this differs from the spike's design on purpose. |
 | 2026-11-13 | Composition | The frame time runs from before `BuildFrame` to `Present`'s return. | design-3 architecture-reviewer 3: the span Q3's limits came from. |
-| 2026-11-12 | Kernel and QEMU, Smoke test | `--screen` names the virtio-gpu `gpu0`; the `qmp-session.sh` device id is the graphics device's. | `input-send-event`'s `device` names a graphics device, not a keyboard; see the spec's change log. |
-| 2026-11-13 | Testing (To prove in the spike) | The keyboard item names the `gpu0` route. | spike-1 spec-reviewer 26. |
-| 2026-11-13 | Kernel and QEMU | The window mode adds the display option that hides the host pointer. | The user's answer to spike-1 spec-reviewer 14 (spec R40). |
-| 2026-11-13 | Kernel and QEMU | The window's option is `-display cocoa,show-cursor=off`, proved. | The fix round's host screenshot. |
-| 2026-11-13 | Smoke test, Documents | Each smoke boot gets its own fresh image copy; filesystem-hierarchy's R36 and `make smoke-test` row and console-shell's Ctrl-Alt-Del line are edited; `keyboard hotplug` waits 1 second after Shift and after `y`, noted as depending on a delay. | spike-2 spec-reviewer 1, security-reviewer 3, bug-reviewer 1. |
-| 2026-11-13 | Smoke test, Documents | The second UEFI boot gets the whole-log check and the direct boot runs last; filesystem-hierarchy's direct-boot assumption is edited. | spec-4 spec-reviewer 1 (spec R43, R58). |
+| 2026-11-13 | State | `CpuRenderer` owns the polygon masks and lives as long as the loop; `DeviceTable` keeps each descriptor's path. | design-3 architecture-reviewer 4. |
