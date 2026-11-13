@@ -49,7 +49,8 @@ session. The developer uses the result through `make run` and
   a known limit.
 - Networking, pseudo-terminals, a process view (`ps` and the like), the
   module loader, time zones and locales.
-- Ctrl-Alt-Del, which keeps the kernel's default (an immediate restart).
+- Ctrl-Alt-Del as a way to restart the machine: the display's R59 turns it
+  off, so init ignores the key's `SIGINT`.
 - Scripts whose `#!` line names a legacy path such as `/bin/sh`.
 
 ## Definitions
@@ -236,8 +237,10 @@ session. The developer uses the result through `make run` and
   R26's boot failure `cannot create <path>: <strerror>`), sets up the
   handling of shutdown requests (a failure is the boot failure
   `cannot set up shutdown: <strerror>`), lowers the kernel's console log
-  level (R42), then starts a console shell on each console, in the order
-  R27 gives.
+  level (R42), then starts the display's seat helper and core (the
+  display-core spec's R32) and a console shell on each console but `tty1`,
+  in the order R27 gives. The shell for `tty1` starts only after a display
+  failure (the display-core spec's R35).
 - **R26:** With `poweroff` on the command line, the edition init behaves
   as old R32 says: it prints `init: powering off`, syncs and powers off,
   starting no shell and creating no temp folder.
@@ -246,21 +249,24 @@ session. The developer uses the result through `make run` and
   ones ignored without a message. A name of 32 bytes or more is ignored
   without a message too, and still counts among the 8. `tty0` is mapped to
   `tty1`; every other name is used as it is. A console named twice after
-  mapping gets one shell.
+  mapping gets one shell, which for `tty1` waits for the display (the
+  display-core spec's R32 and R35).
 - **R28:** A console shell runs `<Bash bundle>/bash` with the arguments
   and environment in [Console shell](#console-shell), as the leader of a
   new session whose controlling terminal is the console, taken from any
   session that still holds it. Its fds 0, 1 and 2 are the console, opened
   read-write, and it inherits no other fd from init. It runs as uid and
   gid 0 with no supplementary groups, in `/`, with umask 0022, every
-  signal at its default action and none blocked.
+  signal at its default action and none blocked. While the display runs,
+  no shell holds `tty1` (the display-core spec's R35).
 - **R29:** On a start failure, init prints
   `init: cannot start a shell on <console>: <strerror>` and gives up that
   console. The other consoles are unaffected.
 - **R30:** Whenever no console shell is running and every console has
   been given up, including when the active consoles file couldn't be
   read or named no console, that's the boot failure
-  `no shell could be started on any console`.
+  `no shell could be started on any console`. Until a display failure,
+  `tty1` counts as not given up (the display-core spec's R36).
 - **R31:** When a console shell ends, by exiting or by a signal, init
   starts a new one on that console, no sooner than 1 second after the
   previous one there started. Init prints nothing when a shell starts or
@@ -298,8 +304,9 @@ session. The developer uses the result through `make run` and
 ### Running and testing
 
 - **R36:** `make run` and `make run-direct` keep old R33 and R34
-  unchanged. The window shows the shell on `tty1`, the terminal the shell
-  on `ttyS0`.
+  unchanged. The window shows the display, and the shell on `tty1` only
+  after a display failure (the display-core spec's R35); the terminal shows
+  the shell on `ttyS0`.
 - **R37:** The smoke test's UEFI boot carries out
   [Smoke test](#smoke-test): old R36's output rules hold, the old checks
   and the mount table check still apply, and the session checks follow.
@@ -748,3 +755,9 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-11 | Edition layout, Smoke test | Added the sandbox bundle's entries and the `sandbox` row. | process-identities R23 |
 | 2026-11-12 | Edition layout, Smoke test | Added the GUI toolchain's bundles' entries and the `gui` row. | gui-toolchain R45 |
 | 2026-11-12 | Smoke test | Added the `root listing after gui` row, which lists `/` again after `gui`. | gui-toolchain R39, R41 |
+| 2026-11-13 | R25 | The init starts the display's helper and core, and a shell on each console but `tty1`, whose shell waits for a display failure. | display-core R52, R32, R35 |
+| 2026-11-13 | R27 | The shell for `tty1` waits for the display. | display-core R52, R32, R35 |
+| 2026-11-13 | R28 | No shell holds `tty1` while the display runs. | display-core R52, R35 |
+| 2026-11-13 | R30 | `tty1` counts as not given up until a display failure. | display-core R52, R36 |
+| 2026-11-13 | R36 | The window shows the display, and the shell on `tty1` only after a display failure. | display-core R52, R35 |
+| 2026-11-13 | Out of scope | The Ctrl-Alt-Del line says the display's R59 turns the key off. | display-core R52, R59 |

@@ -149,6 +149,23 @@ int pid1_signal_others(int sig)
 	return 0;
 }
 
+int pid1_signal(pid_t pid, int sig)
+{
+	record("signal %d %d", (int)pid, sig);
+	return 0;
+}
+
+int pid1_disable_cad(void)
+{
+	record("disable-cad");
+	return fake.cad_err;
+}
+
+void console_flush_input(const char *name)
+{
+	record("flush-input %s", name);
+}
+
 int pid1_power(int command)
 {
 	record("power %#x", (unsigned int)command);
@@ -357,7 +374,8 @@ int process_spawn(const struct process_start *start, pid_t *pid)
 
 int process_reap(pid_t *pid)
 {
-	if (fake.reaped_pos < fake.reaped_len) {
+	if (fake.reaped_pos < fake.reaped_len &&
+	    fake.now_ms >= fake.reaped_at_ms[fake.reaped_pos]) {
 		*pid = fake.reaped[fake.reaped_pos++];
 		record("reap %d", (int)*pid);
 		return 1;

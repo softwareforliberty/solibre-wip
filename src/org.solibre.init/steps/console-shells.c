@@ -7,6 +7,7 @@
 #include <solibre/paths.h>
 
 #include "../core/array.h"
+#include "../core/display.h"
 #include "../core/supervisor.h"
 #include "../core/ttys.h"
 #include "../sys/console.h"
@@ -15,6 +16,7 @@
 #include "../sys/process.h"
 #include "../sys/rootfs.h"
 #include "console-shells.h"
+#include "display.h"
 
 #define PATH_BYTES 128 // a bundle or the temp folder
 #define FILE_BYTES 256 // a file in a bundle
@@ -189,13 +191,43 @@ static void start_slot(const struct pid1 *p, struct supervisor *sup,
 	supervisor_started(sup, slot, (long)pid, events_now_ms());
 }
 
-/* Reaps every child that has ended; the shells among them are noted. */
-static void reap_children(struct supervisor *sup)
+/*
+ * Reaps every child that has ended: the display's processes are given to the
+ * display, the shells among the rest are noted.
+ */
+static void reap_children(const struct pid1 *p, struct supervisor *sup,
+			  struct display *disp)
 {
 	pid_t pid;
 
-	while (process_reap(&pid) == 1)
-		supervisor_ended(sup, (long)pid);
+	while (process_reap(&pid) == 1) {
+		if (!display_step_ended(p, disp, pid, events_now_ms()))
+			supervisor_ended(sup, (long)pid);
+	}
+}
+
+/*
+ * Carries out what the display supervisor decides until nothing is due.
+ * Return: the wait until the next start, or -1.
+ */
+static long long run_display(const struct pid1 *p, struct supervisor *sup,
+			     struct display *disp)
+{
+	for (;;) {
+		enum display_which which = DISPLAY_HELPER;
+		long long wait_ms = -1;
+		enum display_next what =
+			display_next(disp, events_now_ms(), &which, &wait_ms);
+
+		if (what == DISPLAY_START)
+			display_step_start(p, disp, which, events_now_ms());
+		else if (what == DISPLAY_SIGNAL)
+			display_step_signal(disp, which);
+		else if (what == DISPLAY_RELEASE_TTY1)
+			display_step_release(disp, sup);
+		else
+			return wait_ms;
+	}
 }
 
 /*
@@ -227,10 +259,11 @@ static void reap_until_none_left(long long started_ms)
  * and HUP to the rest, a grace period, KILL, then the machine.
  */
 static void shut_down(const struct pid1 *p, struct supervisor *sup,
-		      const struct shutdown_row *row)
+		      struct display *disp, const struct shutdown_row *row)
 {
 	console_say(&p->con, "%s", row->message);
 	supervisor_stop(sup);
+	display_stop(disp);
 	pid1_signal_others(SIGTERM);
 	pid1_signal_others(SIGHUP);
 	reap_until_none_left(events_now_ms());
@@ -240,28 +273,45 @@ static void shut_down(const struct pid1 *p, struct supervisor *sup,
 }
 
 /* A shutdown request starts the shutdown; any other signal is dropped. */
-static void handle_signal(const struct pid1 *p, struct supervisor *sup, int sig)
+static void handle_signal(const struct pid1 *p, struct supervisor *sup,
+			  struct display *disp, int sig)
 {
 	for (size_t i = 0; i < ARRAY_SIZE(SHUTDOWN); i++) {
 		if (SHUTDOWN[i].signal == sig)
-			shut_down(p, sup, &SHUTDOWN[i]);
+			shut_down(p, sup, disp, &SHUTDOWN[i]);
 	}
+}
+
+/* R59: Ctrl-Alt-Del sends init SIGINT, which it ignores. */
+static void disable_ctrl_alt_del(const struct pid1 *p)
+{
+	int err = pid1_disable_cad();
+
+	if (err)
+		console_say(&p->con, "cannot disable Ctrl-Alt-Del: %s",
+			    strerror(-err));
 }
 
 void console_shells_supervise(const struct pid1 *p)
 {
 	struct supervisor sup;
+	struct display disp;
 	const char *names[CONSOLE_MAX];
 
 	for (size_t i = 0; i < p->con.named; i++)
 		names[i] = p->con.names[i];
 	supervisor_init(&sup, names, p->con.named);
+	supervisor_hold(&sup, "tty1"); // the display has tty1 until it fails
+	display_init(&disp);
+	disable_ctrl_alt_del(p);
 	for (;;) {
 		enum supervisor_next what;
 		long long wait_ms = -1;
+		long long display_wait;
 		size_t slot = 0;
 		struct event ev;
 
+		display_wait = run_display(p, &sup, &disp);
 		what = supervisor_next(&sup, events_now_ms(), &slot, &wait_ms);
 		while (what == SUPERVISOR_START) {
 			start_slot(p, &sup, slot);
@@ -271,11 +321,14 @@ void console_shells_supervise(const struct pid1 *p)
 		if (what == SUPERVISOR_NONE_LEFT)
 			pid1_fail(p,
 				  "no shell could be started on any console");
+		if (display_wait >= 0 &&
+		    (wait_ms < 0 || display_wait < wait_ms))
+			wait_ms = display_wait;
 		if (events_wait(wait_ms, &ev) < 0)
 			continue;
 		if (ev.kind == EVENT_CHILD)
-			reap_children(&sup);
+			reap_children(p, &sup, &disp);
 		else if (ev.kind == EVENT_SIGNAL)
-			handle_signal(p, &sup, ev.signal);
+			handle_signal(p, &sup, &disp, ev.signal);
 	}
 }

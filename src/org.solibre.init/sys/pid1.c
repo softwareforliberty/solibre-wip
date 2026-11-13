@@ -37,6 +37,20 @@ int pid1_signal_others(int sig)
 	return 0;
 }
 
+int pid1_signal(pid_t pid, int sig)
+{
+	if (kill(pid, sig) < 0)
+		return -errno;
+	return 0;
+}
+
+int pid1_disable_cad(void)
+{
+	if (reboot(RB_DISABLE_CAD) < 0)
+		return -errno;
+	return 0;
+}
+
 void pid1_finish(const struct pid1 *p)
 {
 	if (p->poweroff)

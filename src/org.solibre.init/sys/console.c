@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <termios.h>
 #include <unistd.h>
 
 #include <solibre/paths.h>
@@ -131,4 +132,23 @@ void console_say(const struct console *con, const char *fmt, ...)
 	va_start(args, fmt);
 	console_vsay(con, "", fmt, args);
 	va_end(args);
+}
+
+void console_flush_input_from(const char *devices, const char *name)
+{
+	char path[CONSOLE_PATH_BYTES];
+	int fd;
+
+	if (path_join(path, sizeof(path), devices, name))
+		return;
+	fd = open(path, O_RDONLY | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0)
+		return;
+	tcflush(fd, TCIFLUSH);
+	close(fd);
+}
+
+void console_flush_input(const char *name)
+{
+	console_flush_input_from(SOLIBRE_PATH_VIRTUAL_DEVICES, name);
 }

@@ -68,6 +68,7 @@ struct fake {
 	size_t spawns;	       // how many times process_spawn ran
 	int next_pid;	       // the pid the next successful spawn gets
 	int reaped[FAKE_SCRIPT]; // what process_reap() returns, in order
+	long long reaped_at_ms[FAKE_SCRIPT]; // when each can first be reaped
 	size_t reaped_len;
 	size_t reaped_pos;
 	bool reap_echild; // process_reap() gives -ECHILD once reaped is spent
@@ -76,6 +77,7 @@ struct fake {
 	int device_err;	  // what console_device returns, negative or 0
 	int power_err;	  // what pid1_power returns, negative or 0
 	int level_err;	  // what pid1_console_level returns, negative or 0
+	int cad_err;	  // what pid1_disable_cad returns, negative or 0
 
 	size_t scans;	       // how many times blockdev_scan ran
 	int finished;	       // how many times pid1_finish ran

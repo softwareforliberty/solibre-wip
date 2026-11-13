@@ -608,9 +608,10 @@ header as `"shared/<file>.h"`.
 ### Documents
 
 - **Job:** R51 to R53, R58, each edited in the commit of the part it
-  describes: the README; console-shell's R25, R27, R28, R30, R36, Edition
-  layout and Smoke test; gui.md's Open items and Protocol; filesystem-
-  hierarchy's R18 and R20, each with a change log row.
+  describes: the README; console-shell's R25, R27, R28, R30, R36, Out of
+  scope Ctrl-Alt-Del line, Edition layout and Smoke test; gui.md's Open
+  items and Protocol; filesystem-hierarchy's R18 and R20, each with a change
+  log row.
 
 ## Boundary types
 

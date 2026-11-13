@@ -194,6 +194,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
                      -DSOLIBRE_BASH_BUNDLE='"$(BASH_BUNDLE)"' \
                      -DSOLIBRE_BASH_COMMAND='"$(BASH_COMMAND)"' \
                      -DSOLIBRE_BASH_PROFILE='"$(BASH_PROFILE)"' \
+                     -DSOLIBRE_DISPLAY_BUNDLE='"$(DISPLAY_BUNDLE)"' \
+                     -DSOLIBRE_SEAT_HELPER_COMMAND='"$(SEAT_HELPER_COMMAND)"' \
+                     -DSOLIBRE_DISPLAY_CORE_COMMAND='"$(DISPLAY_CORE_COMMAND)"' \
                      -DSOLIBRE_SHELL_PATH_BUNDLES='$(SHELL_PATH_INIT_LIST)'
 
     # The flags in a file, so that editing a constant recompiles every object
@@ -691,7 +694,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(BUILD_INIT)/steps/early-boot-steps.o $(BUILD_STEPS) $(BUILD_LIB)
     EDITION_INIT_OBJS := $(BUILD_INIT)/edition-init.o \
         $(BUILD_INIT)/steps/edition-init-steps.o \
-        $(BUILD_INIT)/steps/console-shells.o $(BUILD_STEPS) $(BUILD_LIB)
+        $(BUILD_INIT)/steps/console-shells.o $(BUILD_INIT)/steps/display.o \
+        $(BUILD_STEPS) $(BUILD_LIB)
 
     $(BUILD_INIT)/early-boot: $(EARLY_BOOT_OBJS)
 	$(CC) -static -o $@ $^

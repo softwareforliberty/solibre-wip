@@ -92,4 +92,22 @@ void console_say(const struct console *con, const char *fmt, ...)
 void console_vsay(const struct console *con, const char *label, const char *fmt,
 		  va_list args) __attribute__((format(printf, 3, 0)));
 
+/**
+ * console_flush_input_from() - Discard the input pending on a console.
+ * @devices: The folder of the console devices.
+ * @name: The console, such as "tty1".
+ *
+ * A console that can't be opened is skipped.
+ */
+void console_flush_input_from(const char *devices, const char *name);
+
+/**
+ * console_flush_input() - Discard the input pending on a console (display-core
+ * R35), so keys typed into the scene don't reach the shell started there.
+ * @name: The console, such as "tty1".
+ *
+ * A console that can't be opened is skipped.
+ */
+void console_flush_input(const char *name);
+
 #endif /* SYS_CONSOLE_H */

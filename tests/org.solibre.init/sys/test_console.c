@@ -1,8 +1,10 @@
-/* Covers: console-shell R27, R41 */
+/* Covers: console-shell R27, R41; display-core R35 */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -467,6 +469,47 @@ static void writes_only_to_the_first_count_descriptors(void)
 	pty_close(&b);
 }
 
+/* Whether the slave has input to read, waiting up to ms for it. */
+static bool has_input(const struct pty *p, int ms)
+{
+	struct pollfd pfd = { .fd = p->slave, .events = POLLIN };
+
+	return poll(&pfd, 1, ms) > 0;
+}
+
+static void flush_input_discards_what_was_typed_and_not_read(void)
+{
+	struct pty pty;
+
+	pty_open(&pty);
+	CHECK(write(pty.master, "abc", 3) == 3);
+	CHECK(has_input(&pty, PTY_WAIT_MS));
+
+	console_flush_input_from(DEV, pty_name(&pty));
+
+	CHECK(!has_input(&pty, 0));
+	pty_close(&pty);
+}
+
+static void flush_input_leaves_input_typed_afterwards(void)
+{
+	struct pty pty;
+
+	pty_open(&pty);
+	console_flush_input_from(DEV, pty_name(&pty));
+	CHECK(write(pty.master, "x", 1) == 1);
+
+	CHECK(has_input(&pty, PTY_WAIT_MS));
+	pty_close(&pty);
+}
+
+static void flush_input_skips_a_console_that_does_not_open(void)
+{
+	console_flush_input_from(DEV, "no-such-console");
+	console_flush_input("no-such-console");
+	console_flush_input_from(DEV, "null"); /* opens, but is no terminal */
+}
+
 int main(int argc, char **argv)
 {
 	scratch_enter(root, sizeof(root), "console", argc, argv);
@@ -492,5 +535,8 @@ int main(int argc, char **argv)
 	reopens_a_hung_up_console_on_fd_0();
 	an_empty_file_names_no_console();
 	writes_only_to_the_first_count_descriptors();
+	flush_input_discards_what_was_typed_and_not_read();
+	flush_input_leaves_input_typed_afterwards();
+	flush_input_skips_a_console_that_does_not_open();
 	return check_status();
 }

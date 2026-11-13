@@ -637,8 +637,10 @@ backdate_identities_stamp() {
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  # The probe's object, and the display step, which names the display's ids.
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 2 ]]
   [[ "${output}" == *"-c -o build/obj/init/core/words.o "* ]]
+  [[ "${output}" == *"-c -o build/obj/init/steps/display.o "* ]]
   run build
   no_steps
 }

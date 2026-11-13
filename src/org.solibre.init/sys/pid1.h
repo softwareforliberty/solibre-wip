@@ -6,6 +6,7 @@
 #define SYS_PID1_H
 
 #include <stdbool.h>
+#include <sys/types.h>
 #include <sys/utsname.h>
 
 #include "console.h"
@@ -63,6 +64,23 @@ int pid1_power(int command);
  * Return: 0, or a negative errno.
  */
 int pid1_signal_others(int sig);
+
+/**
+ * pid1_signal() - Send a signal to one process (display-core R35).
+ * @pid: The process.
+ * @sig: The signal.
+ *
+ * Return: 0, or a negative errno.
+ */
+int pid1_signal(pid_t pid, int sig);
+
+/**
+ * pid1_disable_cad() - Make Ctrl-Alt-Del send init SIGINT, not restart the
+ * machine (display-core R59).
+ *
+ * Return: 0, or a negative errno.
+ */
+int pid1_disable_cad(void);
 
 /**
  * pid1_console_level() - Set which kernel messages reach the consoles.
