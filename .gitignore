@@ -10,3 +10,6 @@
 __pycache__/
 .coverage
 mutants/
+
+# Agent sessions' worktrees: copies of this tree that the clone check must not read.
+/.claude/worktrees/
