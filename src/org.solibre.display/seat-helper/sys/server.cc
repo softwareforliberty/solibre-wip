@@ -26,10 +26,10 @@ namespace solibre::display {
 namespace {
 
 // The connection and the devices it holds.
-class Session {
+class HelperConnection {
  public:
-  Session(UniqueFd connection_fd, DeviceOps &ops,
-          std::string_view devices_folder)
+  HelperConnection(UniqueFd connection_fd, DeviceOps &ops,
+                   std::string_view devices_folder)
       : fd_(std::move(connection_fd)), connection_(ops, devices_folder) {}
 
   [[nodiscard]] int Fd() const { return fd_.Get(); }
@@ -47,7 +47,7 @@ void LogTakeBack(const TakeBackFailure &failure, const LogLine &log) {
 }
 
 // Takes back every device the session holds, logging what fails.
-void TakeBackAll(Session &session, const LogLine &log) {
+void TakeBackAll(HelperConnection &session, const LogLine &log) {
   for (const TakeBackFailure &failure : session.Conn().TakeBackAll()) {
     LogTakeBack(failure, log);
   }
@@ -55,7 +55,7 @@ void TakeBackAll(Session &session, const LogLine &log) {
 
 // Reads one message and answers it. Gives false when the connection is over:
 // the peer is gone, the message is not a request, or the reply cannot be sent.
-bool ServeMessage(Session &session, const LogLine &log) {
+bool ServeMessage(HelperConnection &session, const LogLine &log) {
   const auto incoming = Receive(session.Fd());
   if (!incoming || incoming->closed) {
     return false;
@@ -78,7 +78,7 @@ bool ServeMessage(Session &session, const LogLine &log) {
 // errno of an accept that fails for a reason that ends the loop.
 std::optional<int> AcceptOne(int listener, uid_t display_uid, DeviceOps &ops,
                              std::string_view devices_folder,
-                             std::optional<Session> &session) {
+                             std::optional<HelperConnection> &session) {
   auto accepted = Accept(listener);
   if (!accepted) {
     const bool passing = accepted.error() == EINTR ||
@@ -95,7 +95,7 @@ std::optional<int> AcceptOne(int listener, uid_t display_uid, DeviceOps &ops,
 // The helper is told to stop. The connection is shut down first, so the core
 // sees the helper gone before any of its devices fails, and then every device
 // is taken back.
-void Stop(std::optional<Session> &session, const LogLine &log) {
+void Stop(std::optional<HelperConnection> &session, const LogLine &log) {
   if (!session) {
     return;
   }
@@ -108,31 +108,35 @@ bool Ready(const pollfd &entry, int events) {
   return (entry.revents & events) != 0;
 }
 
+// Answers the connection's message when it has one, and takes the devices
+// back and closes the connection when it is over.
+void ServeSession(std::optional<HelperConnection> &session, const pollfd &entry,
+                  const LogLine &log) {
+  if (session && Ready(entry, POLLIN | POLLHUP | POLLERR) &&
+      !ServeMessage(*session, log)) {
+    TakeBackAll(*session, log);
+    session.reset();
+  }
+}
+
 }  // namespace
 
 std::expected<void, int> Serve(int listener, int stop_fd, uid_t display_uid,
                                DeviceOps &ops, std::string_view devices_folder,
                                const LogLine &log) {
-  std::optional<Session> session;
+  std::optional<HelperConnection> session;
   while (true) {
     std::array<pollfd, 3> fds = {{{stop_fd, POLLIN, 0},
                                   {listener, POLLIN, 0},
                                   {session ? session->Fd() : -1, POLLIN, 0}}};
-    if (::poll(fds.data(), fds.size(), -1) < 0) {
-      if (errno == EINTR) {
-        continue;
-      }
+    if (::poll(fds.data(), fds.size(), -1) == -1 && errno != EINTR) {
       return std::unexpected(errno);
     }
     if (Ready(fds[0], POLLIN)) {
       Stop(session, log);
       return {};
     }
-    if (session && Ready(fds[2], POLLIN | POLLHUP | POLLERR) &&
-        !ServeMessage(*session, log)) {
-      TakeBackAll(*session, log);
-      session.reset();
-    }
+    ServeSession(session, fds[2], log);
     if (Ready(fds[1], POLLIN)) {
       if (const std::optional<int> error =
               AcceptOne(listener, display_uid, ops, devices_folder, session)) {

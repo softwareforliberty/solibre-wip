@@ -8,10 +8,12 @@
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <cstddef>
 #include <expected>
 #include <optional>
@@ -276,6 +278,116 @@ void TestSendToAClosedPeerFailsAndRaisesNoSignal(const ScratchTree &tree) {
   }
 }
 
+// The longest path a socket address holds: its name field less the NUL.
+constexpr std::size_t kLongestSocketPath = sizeof(sockaddr_un::sun_path) - 1;
+
+// A path in the tree that is `length` bytes long.
+std::string PathOfLength(const ScratchTree &tree, std::size_t length) {
+  const std::string base = tree.Root() + "/";
+  return base + std::string(length - base.size(), 's');
+}
+
+void TestBindTakesAPathOfTheLongestLengthAndRefusesOneByteMore(
+    const ScratchTree &tree) {
+  const auto longest =
+      Bind(PathOfLength(tree, kLongestSocketPath), 0660, ::getgid());
+  CHECK(longest.has_value());
+  const auto too_long =
+      Bind(PathOfLength(tree, kLongestSocketPath + 1), 0660, ::getgid());
+  CHECK(!too_long.has_value());
+  if (!too_long) {
+    CHECK(too_long.error() == ENAMETOOLONG);
+  }
+}
+
+void TestReceiveClosesNoDescriptorButTheOnesItCarries(const ScratchTree &tree) {
+  const Pair pair = Connected(tree);
+  auto accepted = AcceptOne(pair);
+  if (!accepted) {
+    return;
+  }
+  // Descriptor 0 holds a pipe's write end for the call: a receive that closes
+  // more than it was sent would take it.
+  solibre::display::Pipe held = MakePipe();
+  const int saved = ::dup(0);
+  CHECK(saved >= 0);
+  CHECK(::dup2(held.write_end.Get(), 0) == 0);
+  held.write_end.Reset();
+  const solibre::display::Pipe carried = MakePipe();
+  CHECK(SendWith(pair.client.Get(), Bytes(8, std::byte{2}),
+                 {carried.write_end.Get()}) == 8);
+  const auto message = Receive(accepted->fd.Get());
+  std::array<char, 1> byte{};
+  const bool still_held =
+      ::read(held.read_end.Get(), byte.data(), byte.size()) == -1 &&
+      errno == EAGAIN;
+  CHECK(::dup2(saved, 0) == 0);
+  ::close(saved);
+  CHECK(message.has_value());
+  CHECK(still_held);
+}
+
+// The interrupted-call retry runs only for a call that failed with EINTR, not
+// for a stale errno left by an earlier failure.
+void TestReceiveAndSendIgnoreAStaleInterruptedErrno(const ScratchTree &tree) {
+  Pair pair = Connected(tree);
+  auto accepted = AcceptOne(pair);
+  if (!accepted) {
+    return;
+  }
+  const auto sent = Bytes(8, std::byte{4});
+  CHECK(SendWith(pair.client.Get(), sent, {}) == 8);
+  errno = EINTR;
+  ExpectReceived(Receive(accepted->fd.Get()), sent);
+  errno = EINTR;
+  CHECK(Send(accepted->fd.Get(), sent, std::nullopt).has_value());
+  CHECK(ReceiveReply(pair.client.Get()).bytes == sent);
+  pair.client.Reset();
+  errno = EINTR;
+  const auto ended = Receive(accepted->fd.Get());
+  CHECK(ended.has_value());
+  if (ended) {
+    CHECK(ended->closed);
+  }
+}
+
+void TestSendOfNothingSucceeds(const ScratchTree &tree) {
+  const Pair pair = Connected(tree);
+  auto accepted = AcceptOne(pair);
+  if (!accepted) {
+    return;
+  }
+  CHECK(Send(accepted->fd.Get(), {}, std::nullopt).has_value());
+}
+
+// A peer that never reads must not hold the sender: once the socket's buffer
+// is full, Send gives EAGAIN at once instead of waiting.
+void TestSendNeverWaitsForAPeerThatDoesNotRead(const ScratchTree &tree) {
+  const Pair pair = Connected(tree);
+  auto accepted = AcceptOne(pair);
+  if (!accepted) {
+    return;
+  }
+  constexpr int kMostMessages = 100000;
+  constexpr auto kPatience = std::chrono::seconds(1);
+  const timeval limit{3, 0};
+  // SOL_SOCKET and SO_SNDTIMEO come from the headers behind <sys/socket.h>.
+  // NOLINTNEXTLINE(misc-include-cleaner)
+  ::setsockopt(accepted->fd.Get(), SOL_SOCKET, SO_SNDTIMEO, &limit,
+               sizeof limit);
+  const auto start = std::chrono::steady_clock::now();
+  std::optional<int> error;
+  for (int sent = 0; sent < kMostMessages && !error; ++sent) {
+    const auto result =
+        Send(accepted->fd.Get(), Bytes(8, std::byte{5}), std::nullopt);
+    if (!result) {
+      error = result.error();
+    }
+  }
+  CHECK(error == EAGAIN);
+  CHECK(std::chrono::steady_clock::now() - start < kPatience);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -291,6 +403,10 @@ int main(int argc, char **argv) {
        TestReceiveClosesEveryDescriptorEvenWhenThereAreTooManyToHold,
        TestSendDeliversTheBytesAndTheDescriptor,
        TestSendWithoutADescriptorSendsOnlyBytes,
-       TestSendToAClosedPeerFailsAndRaisesNoSignal});
+       TestSendToAClosedPeerFailsAndRaisesNoSignal,
+       TestBindTakesAPathOfTheLongestLengthAndRefusesOneByteMore,
+       TestReceiveClosesNoDescriptorButTheOnesItCarries,
+       TestReceiveAndSendIgnoreAStaleInterruptedErrno,
+       TestSendOfNothingSucceeds, TestSendNeverWaitsForAPeerThatDoesNotRead});
   return check_status();
 }

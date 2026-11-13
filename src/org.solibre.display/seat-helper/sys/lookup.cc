@@ -55,7 +55,7 @@ std::expected<std::optional<std::string>, int> Lookup::ReadLink(
   std::array<char, kMaxTarget> target{};
   const ssize_t length =
       ::readlinkat(root_fd_, relative.c_str(), target.data(), target.size());
-  if (length < 0) {
+  if (length == -1) {
     const int error = errno;
     if (error == EINVAL) {
       return std::nullopt;

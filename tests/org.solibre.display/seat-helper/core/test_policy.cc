@@ -74,18 +74,22 @@ class FakeTree {
   std::map<std::string, int> failures_;
 };
 
-// The port over a tree.
+// The port over a tree, which counts the reads it is given.
 class TreeReader : public LinkReader {
  public:
   explicit TreeReader(const FakeTree &tree) : tree_(tree) {}
 
   [[nodiscard]] std::expected<std::optional<std::string>, int> ReadLink(
       std::string_view path) const override {
+    ++reads_;
     return tree_.Read(path);
   }
 
+  [[nodiscard]] int Reads() const { return reads_; }
+
  private:
   const FakeTree &tree_;
+  mutable int reads_ = 0;
 };
 
 FakeTree Devices() {
@@ -187,6 +191,24 @@ void TestAPathThatLeavesTheDevicesFolderIsRefused() {
   ExpectRefused(tree, "/virtual/devices/..", EACCES);
   ExpectRefused(tree, "/virtual", EACCES);
   ExpectRefused(tree, "/virtual/devicesx", EACCES);
+}
+
+void TestAPathOutsideTheDevicesFolderIsRefusedWithNoLinkRead() {
+  FakeTree tree = Devices();
+  tree.Add("/root/x");
+  const TreeReader reader(tree);
+  // By its components it starts in /root, though `..` would bring it back.
+  const auto resolved = ResolveDevicePath(
+      "/root/x/../../virtual/devices/input/event3", kDevices, reader);
+  CHECK(!resolved.has_value());
+  if (!resolved) {
+    CHECK(resolved.error() == EACCES);
+  }
+  CHECK(reader.Reads() == 0);
+  CHECK(!ResolveDevicePath("/etc/passwd", kDevices, reader).has_value());
+  CHECK(!ResolveDevicePath("/virtual/devicesx", kDevices, reader).has_value());
+  CHECK(!ResolveDevicePath("/virtual", kDevices, reader).has_value());
+  CHECK(reader.Reads() == 0);
 }
 
 void TestAPathThatIsNotAbsoluteIsRefused() {
@@ -298,6 +320,7 @@ int main() {
   TestLinksInsideTheDevicesFolderAreFollowed();
   TestALinkToTheDevicesFolderItselfStaysInside();
   TestAPathThatLeavesTheDevicesFolderIsRefused();
+  TestAPathOutsideTheDevicesFolderIsRefusedWithNoLinkRead();
   TestAPathThatIsNotAbsoluteIsRefused();
   TestTheAccessRowComesBeforeTheMissingRow();
   TestSomethingMissingInsideTheDevicesFolderIsNotFound();

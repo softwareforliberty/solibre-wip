@@ -7,6 +7,7 @@
 #include "sys/server.h"
 
 #include <poll.h>
+#include <signal.h>  // NOLINT(modernize-deprecated-headers)
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -54,6 +55,9 @@ using solibre::display::UniqueFd;
 // The mode of the helper socket.
 constexpr mode_t kSocketMode = 0660;
 
+// A handle the helper never gave.
+constexpr DeviceHandle kNoSuchHandle = 999;
+
 // A running helper: the listening socket in the tree, a stop pipe, and the
 // loop in a thread of its own.
 class Helper {
@@ -94,6 +98,8 @@ class Helper {
   }
 
   [[nodiscard]] UniqueFd Connect() const { return ConnectTo(path_); }
+  /// Sends a signal to the thread the loop runs in.
+  void Signal(int number) { ::pthread_kill(thread_.native_handle(), number); }
   FakeOps &Ops() { return ops_; }
   [[nodiscard]] bool ServedOk() const { return served_ok_; }
   [[nodiscard]] std::vector<std::string> Log() {
@@ -308,6 +314,82 @@ void TestStoppingShutsTheConnectionBeforeTakingDevicesBack(
   CHECK(helper.ServedOk());
 }
 
+void TestAPeerThatHangsUpBeforeTheReplyHasItsDevicesTakenBack(
+    const ScratchTree &tree) {
+  Helper helper(tree, ::getuid());
+  UniqueFd client = helper.Connect();
+  SendOpen(client.Get(), solibre::display::kFakeCard);
+  client.Reset();
+  // The next connection is taken only after this one has been dealt with.
+  const UniqueFd next = helper.Connect();
+  ExpectReply(Open(next.Get(), solibre::display::kFakeEvent), ReplyStatus::kOk,
+              1, true);
+  CHECK(helper.Ops().TakenBack() == std::vector<DeviceHandle>{1});
+}
+
+// A peer that sends requests and never reads a reply must not hold the helper:
+// once the replies fill the socket the connection ends, and the next one is
+// served.
+void TestAPeerThatNeverReadsItsRepliesIsCutOff(const ScratchTree &tree) {
+  const Helper helper(tree, ::getuid());
+  const UniqueFd client = helper.Connect();
+  constexpr int kMostRequests = 100000;
+  bool cut_off = false;
+  for (int sent = 0; sent < kMostRequests && !cut_off; ++sent) {
+    cut_off = SendWith(client.Get(), EncodeClose(kNoSuchHandle), {}) < 0;
+  }
+  CHECK(cut_off);
+  const UniqueFd next = helper.Connect();
+  ExpectReply(Open(next.Get(), solibre::display::kFakeEvent), ReplyStatus::kOk,
+              1, true);
+}
+
+void NoteSignal(int /*number*/) {}
+
+// A signal that interrupts the wait for a connection is no reason to stop.
+void TestASignalThatInterruptsTheWaitIsNoReasonToStop(const ScratchTree &tree) {
+  struct sigaction action {};
+  action.sa_handler = NoteSignal;
+  ::sigemptyset(&action.sa_mask);
+  struct sigaction before {};
+  CHECK(::sigaction(SIGUSR1, &action, &before) == 0);
+  Helper helper(tree, ::getuid());
+  const UniqueFd client = helper.Connect();
+  constexpr int kRounds = 50;
+  for (int round = 0; round < kRounds; ++round) {
+    ExpectReply(Close(client.Get(), kNoSuchHandle), ReplyStatus::kError, EBADF,
+                false);
+    helper.Signal(SIGUSR1);
+  }
+  ExpectReply(Open(client.Get(), solibre::display::kFakeCard), ReplyStatus::kOk,
+              1, true);
+  helper.Stop();
+  CHECK(helper.ServedOk());
+  CHECK(::sigaction(SIGUSR1, &before, nullptr) == 0);
+}
+
+// A listening socket that is not one fails to accept, which ends the loop with
+// that errno.
+void TestAnAcceptThatFailsEndsTheLoopWithItsErrno(const ScratchTree &tree) {
+  std::array<int, 2> ends{-1, -1};
+  CHECK(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, ends.data()) ==
+        0);
+  const UniqueFd not_listening(ends[0]);
+  const UniqueFd other(ends[1]);
+  const std::array<char, 1> byte{'x'};
+  CHECK(::write(other.Get(), byte.data(), byte.size()) == 1);
+  const solibre::display::Pipe stop = MakePipe();
+  FakeOps ops;
+  const auto served =
+      Serve(not_listening.Get(), stop.read_end.Get(), ::getuid(), ops,
+            solibre::display::kFakeDevicesFolder, [](const std::string &) {});
+  CHECK(!served.has_value());
+  if (!served) {
+    CHECK(served.error() == EINVAL);
+  }
+  static_cast<void>(tree);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -322,6 +404,10 @@ int main(int argc, char **argv) {
                 TestATakeBackThatFailsIsLoggedAndTheLoopCarriesOn,
                 TestAFailedTakeBackWhenTheConnectionEndsIsLogged,
                 TestStoppingWithNoConnectionReturnsOk,
-                TestStoppingShutsTheConnectionBeforeTakingDevicesBack});
+                TestStoppingShutsTheConnectionBeforeTakingDevicesBack,
+                TestAPeerThatHangsUpBeforeTheReplyHasItsDevicesTakenBack,
+                TestAPeerThatNeverReadsItsRepliesIsCutOff,
+                TestASignalThatInterruptsTheWaitIsNoReasonToStop,
+                TestAnAcceptThatFailsEndsTheLoopWithItsErrno});
   return check_status();
 }

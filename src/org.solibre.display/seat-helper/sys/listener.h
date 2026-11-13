@@ -49,7 +49,8 @@ struct Incoming {
 [[nodiscard]] std::expected<Incoming, int> Receive(int fd);
 
 /// Sends one message, with one descriptor when `descriptor` is given. It never
-/// raises `SIGPIPE`.
+/// raises `SIGPIPE`, and never waits: a peer that does not read its replies
+/// gives `EAGAIN` once the socket's buffer is full.
 [[nodiscard]] std::expected<void, int> Send(int fd,
                                             std::span<const std::byte> bytes,
                                             std::optional<int> descriptor);

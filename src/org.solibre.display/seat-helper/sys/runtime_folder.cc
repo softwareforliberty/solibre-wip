@@ -77,7 +77,7 @@ std::optional<RuntimeFolderError> Maker::Make(const LayoutEntry &entry) {
     return std::nullopt;
   }
   const int parent = FolderFd(ParentOf(entry.path));
-  if (parent < 0) {
+  if (parent == -1) {
     return Failure(RuntimeFolderError::Kind::kCannotCreate, entry.path, ENOENT);
   }
   return entry.kind == EntryKind::kFolder ? MakeFolder(entry, parent)
@@ -98,7 +98,8 @@ std::optional<RuntimeFolderError> Maker::MakeFolder(const LayoutEntry &entry,
                            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
   if (!folder.Valid()) {
     const int error = errno;
-    const bool in_the_way = error == ELOOP || error == ENOTDIR;
+    // O_DIRECTORY with O_NOFOLLOW gives ENOTDIR for a link, and not ELOOP.
+    const bool in_the_way = error == ENOTDIR;
     return Failure(in_the_way ? RuntimeFolderError::Kind::kNotAFolder
                               : RuntimeFolderError::Kind::kCannotCreate,
                    entry.path, error);

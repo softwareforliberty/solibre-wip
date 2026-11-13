@@ -22,8 +22,9 @@ using LogLine = std::function<void(const std::string &)>;
 /// every device back. A connection from another uid, or a second one, is
 /// closed at once without being read. A message that is not a well-formed
 /// request ends its connection with no reply. Each take-back that fails is
-/// logged as the `cannot take back` line. Gives the errno of a `poll` that
-/// fails.
+/// logged as the `cannot take back` line. A connection whose reply cannot be
+/// sent, as its peer does not read, is ended the same way. Gives the errno of
+/// a `poll` or an `accept` that fails.
 [[nodiscard]] std::expected<void, int> Serve(int listener, int stop_fd,
                                              uid_t display_uid, DeviceOps &ops,
                                              std::string_view devices_folder,

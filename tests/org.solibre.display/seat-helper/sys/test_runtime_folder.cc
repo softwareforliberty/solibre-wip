@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <cstdio>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -55,6 +56,13 @@ UniqueFd OpenRoot(const ScratchTree &tree) {
   // open is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   return UniqueFd(::open(tree.Root().c_str(), O_RDONLY | O_DIRECTORY));
+}
+
+UniqueFd OpenFolder(const ScratchTree &tree, const std::string &relative) {
+  const std::string path = tree.Root() + "/" + relative;
+  // open is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  return UniqueFd(::open(path.c_str(), O_RDONLY | O_DIRECTORY));
 }
 
 UniqueFd OpenPlain(const ScratchTree &tree, const std::string &relative) {
@@ -120,6 +128,24 @@ void TestAFolderThatExistsHasItsModeSet(const ScratchTree &tree) {
   CHECK(!Make(tree).has_value());
   ExpectFolder(tree, kSeat, 0750);
   ExpectFolder(tree, kCore, 0755);
+}
+
+// An existing folder with another group has its group set, where the test may
+// give it one; the others, which are this process's own, show nothing.
+void TestAFolderThatExistsHasItsOwnerSet(const ScratchTree &tree) {
+  tree.Dir(kSeat);
+  const UniqueFd seat(OpenFolder(tree, kSeat));
+  const gid_t other = ::getgid() + 1;
+  if (::fchown(seat.Get(), ::getuid(), other) != 0) {
+    std::puts("skipped: this process may not give a folder another group");
+    return;
+  }
+  CHECK(!Make(tree).has_value());
+  const auto info = Stat(tree, kSeat);
+  CHECK(info.has_value());
+  if (info) {
+    CHECK(info->st_gid == ::getgid());
+  }
 }
 
 void TestAnExistingTreeIsKeptAndTheCallCanBeRepeated(const ScratchTree &tree) {
@@ -221,6 +247,7 @@ int main(int argc, char **argv) {
       argc, argv,
       {TestEveryFolderOfTheTableIsMadeWithItsModeAndOwner,
        TestNothingElseIsMade, TestAFolderThatExistsHasItsModeSet,
+       TestAFolderThatExistsHasItsOwnerSet,
        TestAnExistingTreeIsKeptAndTheCallCanBeRepeated,
        TestALinkAtTheRuntimeFolderIsRefusedAndNotFollowed,
        TestAFileAtAFolderIsRefused, TestALinkAtANestedFolderIsRefused,

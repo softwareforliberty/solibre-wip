@@ -26,17 +26,21 @@ namespace {
 
 // The take-back ioctl of a kind of device. Both take no argument.
 int TakeBackIoctl(int fd, DeviceKind kind) {
-  // ioctl is variadic in its C declaration, and its request codes are macros
-  // that expand to casts and arithmetic.
-  // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  // NOLINTBEGIN(cppcoreguidelines-pro-type-cstyle-cast,hicpp-signed-bitwise)
-  return kind == DeviceKind::kInput ? ::ioctl(fd, EVIOCREVOKE, 0)
-                                    : ::ioctl(fd, DRM_IOCTL_DROP_MASTER, 0);
-  // NOLINTEND(cppcoreguidelines-pro-type-cstyle-cast,hicpp-signed-bitwise)
-  // NOLINTEND(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  // ioctl is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  return ::ioctl(fd, TakeBackRequest(kind), 0);
 }
 
 }  // namespace
+
+std::uint32_t TakeBackRequest(DeviceKind kind) {
+  // The request codes are macros that expand to casts and arithmetic.
+  // NOLINTBEGIN(cppcoreguidelines-pro-type-cstyle-cast,hicpp-signed-bitwise)
+  return kind == DeviceKind::kInput
+             ? static_cast<std::uint32_t>(EVIOCREVOKE)
+             : static_cast<std::uint32_t>(DRM_IOCTL_DROP_MASTER);
+  // NOLINTEND(cppcoreguidelines-pro-type-cstyle-cast,hicpp-signed-bitwise)
+}
 
 DeviceTable::DeviceTable(int root_fd, std::string_view kernel_folder)
     : root_fd_(root_fd), lookup_(root_fd, kernel_folder) {}

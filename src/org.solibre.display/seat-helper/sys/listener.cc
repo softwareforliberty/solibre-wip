@@ -169,8 +169,8 @@ std::expected<void, int> Send(int fd, std::span<const std::byte> bytes,
     message->cmsg_len = CMSG_LEN(sizeof(int));
     std::memcpy(CMSG_DATA(message), &*descriptor, sizeof(int));
   }
-  const ssize_t sent =
-      Retry([&] { return ::sendmsg(fd, &header, MSG_NOSIGNAL); });
+  const ssize_t sent = Retry(
+      [&] { return ::sendmsg(fd, &header, MSG_NOSIGNAL | MSG_DONTWAIT); });
   if (sent < 0) {
     return std::unexpected(errno);
   }

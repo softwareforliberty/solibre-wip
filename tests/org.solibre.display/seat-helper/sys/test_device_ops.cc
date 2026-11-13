@@ -6,11 +6,14 @@
 // to /dev/null, so each reports its failure.
 #include "sys/device_ops.h"
 
+#include <drm/drm.h>
 #include <fcntl.h>
+#include <linux/input.h>
 #include <sys/stat.h>
 
 #include <cerrno>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -143,6 +146,15 @@ void ExpectTakeBackFails(DeviceKind kind) {
   CHECK(!table.TakeBack(1).has_value());
 }
 
+// The request each kind of device is taken back with: no other ioctl would do
+// what the take-back is for.
+void TestEachKindIsTakenBackWithItsOwnRequest() {
+  CHECK(solibre::display::TakeBackRequest(DeviceKind::kInput) ==
+        static_cast<std::uint32_t>(EVIOCREVOKE));
+  CHECK(solibre::display::TakeBackRequest(DeviceKind::kScreen) ==
+        static_cast<std::uint32_t>(DRM_IOCTL_DROP_MASTER));
+}
+
 void TestAnInputTakeBackChecksTheRevoke() {
   ExpectTakeBackFails(DeviceKind::kInput);
 }
@@ -192,6 +204,7 @@ int main(int argc, char **argv) {
   TestOpenKeepsTheReadOnlyAccessItWasGiven();
   TestOpenRefusesADeviceThatIsNotTheOneDescribed();
   TestOpenGivesTheErrnoOfAMissingDevice();
+  TestEachKindIsTakenBackWithItsOwnRequest();
   TestAnInputTakeBackChecksTheRevoke();
   TestAScreenTakeBackChecksTheDropOfMaster();
   TestTakingBackAnUnknownHandleDoesNothing();

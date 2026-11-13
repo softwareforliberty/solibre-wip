@@ -1,5 +1,6 @@
 #include "policy.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
@@ -51,9 +52,17 @@ std::string Join(const std::vector<std::string> &parts) {
 }
 
 bool IsInside(std::string_view path, std::string_view folder) {
-  return path == folder ||
-         (path.starts_with(folder) && path.size() > folder.size() &&
-          path[folder.size()] == '/');
+  return path.starts_with(folder) &&
+         (path.size() == folder.size() || path[folder.size()] == '/');
+}
+
+// Whether the path's components begin with the folder's, as they are written,
+// with no link or `..` worked out.
+bool BeginsWithFolder(std::string_view path, std::string_view folder) {
+  const std::deque<std::string> parts = Components(path);
+  const std::deque<std::string> base = Components(folder);
+  return parts.size() >= base.size() &&
+         std::equal(base.begin(), base.end(), parts.begin());
 }
 
 // Walks a path, one component at a time, with the links replaced as they are
@@ -139,7 +148,7 @@ std::optional<int> CheckFlags(std::uint32_t flags) {
 std::expected<std::string, int> ResolveDevicePath(
     std::string_view path, std::string_view devices_folder,
     const LinkReader &links) {
-  if (!path.starts_with('/')) {
+  if (!path.starts_with('/') || !BeginsWithFolder(path, devices_folder)) {
     return std::unexpected(EACCES);
   }
   Walk walk(path, links);

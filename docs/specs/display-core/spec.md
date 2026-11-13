@@ -112,7 +112,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R3:** The helper takes a connection on the helper socket only when the
   peer's uid is `display`'s. It closes any other connection at once, without
   reading from it. While one connection is open, it closes each new one at
-  once.
+  once. It never waits to send a reply: a connection whose peer doesn't read
+  its replies, so that the reply can't be sent, is ended as R7 says.
 - **R4:** For an `open` request ([Helper requests](#helper-requests)) whose
   path names an allowed device, the helper opens it with the request's
   flags plus `O_CLOEXEC` and `O_NOCTTY`, and replies with a handle and the
@@ -450,7 +451,7 @@ bytes; the byte layout is the design's.
 | Case | errno |
 | --- | --- |
 | Flags other than an access mode (`O_RDONLY`, `O_WRONLY` or `O_RDWR`) and `O_NONBLOCK` | `EINVAL` |
-| The longest prefix of the path that exists, with its symlinks resolved, isn't under `/virtual/devices/` | `EACCES` |
+| The path doesn't begin with `/virtual/devices/`, as its components read, with no link read to decide it; or the longest prefix of the path that exists, with its symlinks resolved, isn't under `/virtual/devices/` | `EACCES` |
 | Nothing is at the rest of the path | `ENOENT` |
 | It isn't an allowed device | `EACCES` |
 | The connection already holds 64 devices | `EMFILE` |
@@ -857,3 +858,5 @@ None.
 | 2026-11-13 | R15 | An absolute fraction is multiplied by the screen's width and height, not by one less, so the tablet's range (which libinput scales to under 1) reaches the last pixel and QMP's pixel points land on their pixel. | rebuild-1 bug-reviewer 1: the pointer lagged the host pointer by up to 2 pixels and `cursor follows`' boxes missed its left column and top row. |
 | 2026-11-13 | R16, Damage | Pointer motion that stays on one device pixel gives no frame; the Damage row says the pointer moved to another pixel; the button's state still follows the pointer. | rebuild-1 spec-reviewer 3 (the code's choice was sound and the spec silent), bug-reviewer 4 (a move within one pixel can cross a fractional button edge). |
 | 2026-11-13 | The scene | The typed text's box is cut to the field's box. | rebuild-1 bug-reviewer 3: a body font taller than the field drew outside the damage, so a partial frame differed from a full redraw. |
+| 2026-11-13 | `open` table | Row 2 first refuses a path that doesn't begin with `/virtual/devices/` by its components, before any link is read, so the helper reads nothing outside that folder as root. | rebuild-1 security-reviewer 2: `/root/x/../../virtual/devices/...` told a compromised core whether `/root/x` exists. |
+| 2026-11-13 | R3 | The helper sends its replies without waiting, and ends a connection whose reply can't be sent. | rebuild-1 security-reviewer 1: a peer with the display's uid that never read its replies could hold the root helper in `sendmsg` and stop it honouring SIGTERM. |
