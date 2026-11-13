@@ -295,7 +295,8 @@ header as `"shared/<file>.h"`.
     second after the last attempt, none while every frame drawn has been
     written).
   - `frame_pump.h`: `FramePump` over a `Session &` and `FrameStats &`,
-    holding whether a flip is pending and the next back buffer (R29, R30):
+    holding whether a flip is pending and the next back buffer, 1 at first
+    since `Screen::Start` shows buffer 0 (R29, R30):
     `AfterInput()`, `AfterFlip(now)`, `AfterTimer(now)` and
     `AfterPresent(buffer, full, milliseconds, now)` each give a `PumpStep
     {std::optional<buffer> draw, bool write_stats, std::optional<time>
@@ -907,3 +908,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Display core (`frame_stats`), Composition, Testing | `FrameStats` counts samples by tenths of a millisecond in a map, and `Attempted` makes a failed write retry 1 second later. | spike-1 resource-leak-reviewer 1 (samples grew with uptime), spec-reviewer 11 and bug-reviewer 1 (a failed write spun at 1 kHz). |
 | 2026-11-13 | CPU renderer, Display core (`draw_list`, `scene`), Testing, Traceability | "What keeps it inside Q3": `Render` skips commands whose `Bounds()` miss each rectangle; the cursor's polygons are cached as masks, reused at whole-pixel offsets, with `DrawCursor` putting the hotspot on a whole pixel; mask runs of 255 are solid rows; floating point only for edge coverage and mask building. | spike-2 performance-reviewer 1 (the cursor was sampled per pixel), 2 (every command drawn per rectangle), 3 (the "no floating point per pixel" claim). |
 | 2026-11-13 | Display core (`scene`) | `Layout` takes a `ScreenGeometry` (pixels and scale) rather than a logical size; `SceneState` holds the button's state, and `Session` keeps whether a press began over the button. | The rebuild: the layout needs the scale for its device-pixel boxes, and the press is input state, not what the drawing depends on. |
+| 2026-11-13 | System edges (`drm`), Display core (`frame_pump`), Flows | `Start` checks the mode blob and shows a cleared buffer 0 with a blocking modeset commit; the first frame goes into buffer 1. | spike-1 architecture-reviewer 2, spec-reviewer 9, bug-reviewer 3: a modeset failure printed `cannot show a frame`, not R11's message. |
