@@ -91,7 +91,7 @@ RUN <<EOT
 set -eu
 if [ "$(dpkg --print-architecture)" = amd64 ]; then
     cross="gcc=4:13.2.0-7ubuntu1 binutils=2.42-4ubuntu2.10"
-    cross="${cross} libc6-dev=2.39-0ubuntu8.9"
+    cross="${cross} libc6-dev=2.39-0ubuntu8.12"
 else
     cross="gcc-x86-64-linux-gnu=4:13.2.0-7ubuntu1"
     cross="${cross} binutils-x86-64-linux-gnu=2.42-4ubuntu2.10"
