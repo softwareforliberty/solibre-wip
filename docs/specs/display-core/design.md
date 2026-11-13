@@ -416,6 +416,11 @@ header as `"shared/<file>.h"`.
   libinput and gives its events, or `libinput_dispatch`'s errno;
   `Keymap::Compile(KeyboardSettings)` and
   `Key(keycode, pressed)`, over one `xkb_state` for every keyboard (R14).
+  `Compile` sets xkbcommon's log level to critical, so a keymap that fails
+  to compile prints the core's one message, not several lines of
+  xkbcommon's, which the kernel log's rate limit would let past it.
+  `Key` asks `xkb_state_key_get_utf8` for the text's size first, so it
+  never writes past its buffer.
 
 ### Composition: `<D>/display-core/display.cc`, `main.cc`
 
@@ -938,3 +943,5 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Init (`sys/pid1.c`, `steps/console-shells.c`), Kernel and QEMU, Flows, Testing, Traceability | `pid1_disable_cad()` before the display starts; the SysRq option, written in hex. | spike-2 security-reviewer 3, the user's decision (spec R59). |
 | 2026-11-13 | System edges (`loop`), Flows | `main.cc` blocks `SIGTERM` first. | spike-1 spec-reviewer 12, bug-reviewer 7: a `SIGTERM` during start killed the core by signal. |
 | 2026-11-13 | System edges (`seat_client`, `drm`), Composition, State | `SeatClient::Open` gives a move-only `SeatDevice` given back with `Close(SeatDevice)`; `OpenRestricted`/`CloseRestricted` serve libinput alone; `Screen::Read` borrows the descriptor and the composition keeps the chosen `SeatDevice`. | spike-1 architecture-reviewer 1, bug-reviewer 6, resource-leak-reviewer 3: a failed `Screen::Read` closed a descriptor twice. |
+| 2026-11-12 | Display core (`devices/keymap`) | The keymap sets xkbcommon's log level to critical, so a failed compile prints the core's one message. | The kernel log's `/dev/kmsg` writer is rate limited (10 lines in 5 seconds), and xkbcommon's several error lines dropped the core's own message. |
+| 2026-11-13 | Device libraries (`Input`), Composition, Flows | `Input::Read` gives libinput's errno; the composition checks `Lost()` after each read and calls `OnReadable()` only on a failure. | spike-2 architecture-reviewer 3: `Read` couldn't report the failure the flow relied on, so the spike asked the socket after every batch. |

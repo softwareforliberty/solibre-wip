@@ -1,0 +1,153 @@
+// libinput's events as the session's.
+#include "devices/input.h"
+
+#include <libinput.h>
+#include <libudev.h>
+#include <linux/input-event-codes.h>
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "core/input_events.h"
+#include "devices/keymap.h"
+#include "sys/seat_client.h"
+
+namespace solibre::display {
+
+namespace {
+
+constexpr const char *kSeat = "seat0";
+// The range libinput maps an absolute axis to, so that the core divides it
+// back to 0 to 1.
+constexpr std::uint32_t kAbsoluteRange = 65536;
+
+struct UdevDeleter {
+  void operator()(udev *context) const { udev_unref(context); }
+};
+struct LibinputDeleter {
+  void operator()(libinput *input) const { libinput_unref(input); }
+};
+struct EventDeleter {
+  void operator()(libinput_event *event) const {
+    libinput_event_destroy(event);
+  }
+};
+
+// libinput gives the callbacks a `void *`, which is the seat client.
+int OpenRestricted(const char *path, int flags, void *user_data) {
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+  auto *client = static_cast<SeatClient *>(user_data);
+  const auto fd = client->OpenRestricted(path, flags);
+  return fd ? *fd : -fd.error();
+}
+
+void CloseRestricted(int fd, void *user_data) {
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+  static_cast<SeatClient *>(user_data)->CloseRestricted(fd);
+}
+
+const libinput_interface kInterface = {OpenRestricted, CloseRestricted};
+
+}  // namespace
+
+struct Input::Impl {
+  Keymap *keymap = nullptr;
+  // The context comes first, so that it goes after libinput, which uses it.
+  std::unique_ptr<udev, UdevDeleter> context;
+  std::unique_ptr<libinput, LibinputDeleter> input;
+};
+
+Input::Input(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+Input::~Input() = default;
+
+std::expected<std::unique_ptr<Input>, std::string> Input::Open(
+    SeatClient &client, Keymap &keymap) {
+  auto impl = std::make_unique<Impl>();
+  impl->keymap = &keymap;
+  impl->context.reset(udev_new());
+  if (!impl->context) {
+    return std::unexpected("udev_new failed");
+  }
+  impl->input.reset(
+      libinput_udev_create_context(&kInterface, &client, impl->context.get()));
+  if (!impl->input) {
+    return std::unexpected("cannot start libinput");
+  }
+  if (libinput_udev_assign_seat(impl->input.get(), kSeat) != 0) {
+    return std::unexpected("cannot assign libinput to seat0");
+  }
+  return std::unique_ptr<Input>(new Input(std::move(impl)));
+}
+
+int Input::Fd() const { return libinput_get_fd(impl_->input.get()); }
+
+namespace {
+
+// The session's event for one libinput event, or nothing for a kind it
+// doesn't use.
+std::optional<InputEvent> Translate(libinput_event *event, Keymap &keymap) {
+  switch (libinput_event_get_type(event)) {
+    case LIBINPUT_EVENT_KEYBOARD_KEY: {
+      libinput_event_keyboard *key = libinput_event_get_keyboard_event(event);
+      const bool pressed = libinput_event_keyboard_get_key_state(key) ==
+                           LIBINPUT_KEY_STATE_PRESSED;
+      if (auto press =
+              keymap.Key(libinput_event_keyboard_get_key(key), pressed)) {
+        return InputEvent(std::move(*press));
+      }
+      return InputEvent(KeyRelease{});
+    }
+    case LIBINPUT_EVENT_POINTER_MOTION: {
+      libinput_event_pointer *pointer = libinput_event_get_pointer_event(event);
+      return InputEvent(PointerMotion{libinput_event_pointer_get_dx(pointer),
+                                      libinput_event_pointer_get_dy(pointer)});
+    }
+    case LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE: {
+      libinput_event_pointer *pointer = libinput_event_get_pointer_event(event);
+      const double range = kAbsoluteRange;
+      return InputEvent(
+          PointerAbsolute{libinput_event_pointer_get_absolute_x_transformed(
+                              pointer, kAbsoluteRange) /
+                              range,
+                          libinput_event_pointer_get_absolute_y_transformed(
+                              pointer, kAbsoluteRange) /
+                              range});
+    }
+    case LIBINPUT_EVENT_POINTER_BUTTON: {
+      libinput_event_pointer *pointer = libinput_event_get_pointer_event(event);
+      return InputEvent(
+          PointerButton{libinput_event_pointer_get_button(pointer) == BTN_LEFT,
+                        libinput_event_pointer_get_button_state(pointer) ==
+                            LIBINPUT_BUTTON_STATE_PRESSED});
+    }
+    default:
+      return std::nullopt;
+  }
+}
+
+}  // namespace
+
+std::expected<std::vector<InputEvent>, int> Input::Read() {
+  const int error = libinput_dispatch(impl_->input.get());
+  if (error < 0) {
+    return std::unexpected(-error);
+  }
+  std::vector<InputEvent> events;
+  while (true) {
+    const std::unique_ptr<libinput_event, EventDeleter> event(
+        libinput_get_event(impl_->input.get()));
+    if (!event) {
+      break;
+    }
+    if (auto translated = Translate(event.get(), *impl_->keymap)) {
+      events.push_back(std::move(*translated));
+    }
+  }
+  return events;
+}
+
+}  // namespace solibre::display

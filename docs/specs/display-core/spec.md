@@ -682,7 +682,9 @@ first, then `field`.
   cursor plane, which is cheaper but can't be tested that way.
 - The helper and the core write their messages to the kernel log, where
   console-shell R42's level keeps them off the consoles. Not chosen: the
-  serial console, where they would break into the smoke session.
+  serial console, where they would break into the smoke session. The
+  kernel log takes at most 10 lines in 5 seconds from one writer and drops
+  the rest, so a message past that limit is lost.
 - A display failure is three ends in a row within 10 seconds of each start.
   Init doesn't try the display again in that boot, as it gives up a
   console. Not chosen: retrying forever.
@@ -795,3 +797,4 @@ None.
 | 2026-11-13 | R42, Smoke test | The smoke steps take the button's and field's boxes from `tests/smoke/references/scene-boxes.txt`, written by `make update-references` and checked in the gate. | spike-1 architecture-reviewer 8, spec-reviewer 28, bug-reviewer 14: the field's box depends on Inter's metrics, which the smoke script can't compute. |
 | 2026-11-13 | Smoke test | The file has a line for each box, `<name> <x> <y> <width> <height>`, `button` first, then `field`. | The rebuild: the file's format was left open, and the smoke script reads it. |
 | 2026-11-13 | R59, R46, R52, Scope, Smoke test, Assumptions | SysRq is off from boot and init disables Ctrl-Alt-Del; `machine keys off` checks both; console-shell's Ctrl-Alt-Del line follows; a User decision entry. | spike-2 security-reviewer 3, decided by the user: a compromised core could write those keys into its read-write event devices. |
+| 2026-11-13 | Assumptions | The kernel log's rate limit is noted. | spike-1 spec-reviewer 30. |
