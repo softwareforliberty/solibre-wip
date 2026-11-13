@@ -261,7 +261,7 @@ cxx_host_sources() {
 
 # The seat helper's limit on lines of code, over its sources and the facts it
 # shares with the core (Q4).
-readonly SEAT_HELPER_MAX_LINES=1000
+readonly SEAT_HELPER_MAX_LINES=1600
 
 # Fails when the seat helper's sources, and the shared facts, hold more than
 # SEAT_HELPER_MAX_LINES lines of code, counted by scripts/count-code-lines.sh.

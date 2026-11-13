@@ -611,8 +611,9 @@ theme's `card.padding`.
 - **Q3:** In the smoke boot at 1280 × 800 and scale 1, the `frame time`
   step reads a `partial` p95 of at most 16.0 ms and a `full` p95 of at most
   100.0 ms.
-- **Q4:** The helper's sources are at most 1,000 lines, not counting blank
-  lines and comments.
+- **Q4:** The seat helper's sources and `src/org.solibre.display/shared/`
+  hold at most 1,600 lines in all, counting every line that is not blank
+  and not a comment line.
 - **Q5:** `make smoke-test` still meets console-shell Q1.
 - **Q6:** Every new or changed file passes its guide's linters. Kinds with
   no guide, such as the theme, the reference images and the seed corpus,
@@ -739,6 +740,7 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-13 | Q4 | Q4 is the plain count of every non-blank, non-comment line in the helper's sources and in `shared/`, at most 1,600. | user decision after batch 1: the helper and shared/ are 1,583 lines by the plain count. |
 | 2026-11-13 | Messages | The helper prints `cannot take back <path>` when `EVIOCREVOKE` or `DROP_MASTER` fails, and carries on. | spike-2 security-reviewer 2: R7's take-back rests on a kernel detail nothing checked. |
 | 2026-11-13 | R7 | R7's take-back outcome holds unless the take-back fails, as Messages says. | spec-4 spec-reviewer 2. |
 | 2026-11-13 | R8, `display identities` | The helper sets `no_new_privs` and drops every capability once the runtime folder is made; the smoke step checks it. | spike-1 security-reviewer 3: a decoder bug would otherwise be full root. |

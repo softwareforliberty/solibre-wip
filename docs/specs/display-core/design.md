@@ -516,7 +516,9 @@ header as `"shared/<file>.h"`.
     FreeType and HarfBuzz include folders for `display-core/text/`; the new
     `check-lines.sh` rules; `seat helper size` (Q4:
     `scripts/count-code-lines.sh` over `<D>/seat-helper/` and
-    `<D>/shared/`, at most 1,000); `# No guide` lines for `*.kdl` themes and settings, `*.png`,
+    `<D>/shared/`, at most 1,600, counting every line that is not blank or
+    a comment line); `# No guide` lines for `*.kdl` themes and settings,
+    `*.png`,
     `*.ppm` and the fuzz corpora.
   - `scripts/audit`: `c++ edges` adds `_lint-display`; `seat imports` runs
     `scripts/check-seat-imports.sh` on `seat-helper`, whose allowlist

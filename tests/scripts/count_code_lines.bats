@@ -39,20 +39,20 @@ write() {
   [[ "${output}" == 1 ]]
 }
 
-@test "preprocessor lines are not counted" {
+@test "preprocessor lines are counted" {
   write a.h '#ifndef X_H_\n#define X_H_\n#include <string>\n  #  include "a.h"\nint a;\n#endif  // X_H_\n'
 
   run scripts/count-code-lines.sh "${work}/a.h"
 
-  [[ "${output}" == 1 ]]
+  [[ "${output}" == 6 ]]
 }
 
-@test "lines of closing braces, brackets and semicolons alone are not counted" {
+@test "lines of closing braces, brackets and semicolons alone are counted" {
   write a.cc 'int f() {\n  if (x) {\n    y();\n  }\n}\n};\n  });\n]\n'
 
   run scripts/count-code-lines.sh "${work}/a.cc"
 
-  [[ "${output}" == 3 ]]
+  [[ "${output}" == 8 ]]
 }
 
 @test "a line with code after a closing brace is counted" {
@@ -60,7 +60,7 @@ write() {
 
   run scripts/count-code-lines.sh "${work}/a.cc"
 
-  [[ "${output}" == 1 ]]
+  [[ "${output}" == 2 ]]
 }
 
 @test "the total is over all the files given" {

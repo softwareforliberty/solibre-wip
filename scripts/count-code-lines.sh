@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
 # Prints how many lines of code the given C++ files hold (display-core Q4):
-# every line but the blank ones, the comment lines (`//`), the preprocessor
-# lines (includes, header guards) and the lines of closing braces, brackets and
-# semicolons alone. A line with code and a trailing comment counts once.
+# every line but the blank ones and the comment lines (`//`). Preprocessor
+# lines and lines of closing braces count. A line with code and a trailing
+# comment counts once.
 #
 # Usage: count-code-lines.sh [<file>...]
 #
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 # The lines that are not code, as one extended regex.
-readonly NOT_CODE='^[[:space:]]*($|//|#|[]})\;,]+[[:space:]]*(//.*)?$)'
+readonly NOT_CODE='^[[:space:]]*($|//)'
 
 main() {
   local file total=0 count
