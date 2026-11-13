@@ -57,7 +57,7 @@ qmp_monitor() {
   printf '{"QMP": {"version": {}, "capabilities": []}}\n' >&6
   while kill -0 "${parent}" 2>/dev/null; do
     IFS= read -r -t 0.2 line <&5 || continue
-    printf '%s\n' "${line}" >>"${FAKE_DIR}/qmp.log"
+    printf '%s %s\n' "${EPOCHREALTIME}" "${line}" >>"${FAKE_DIR}/qmp.log"
     case "${line}" in
       *screendump*)
         file="${line#*\"filename\":\"}"
@@ -199,6 +199,8 @@ while read -r -N1 ch <&4; do
     *'keyboard layout="zz"'*$'\r') reply "$(scale_reply)" ;;
     *'echo "== $name"'*$'\r') reply "$(identities_reply)" ;;
     *'echo "keys '*$'\r') reply "keys ${FAKE_KEYS:-0 0}" ;;
+    *'echo "stale $bad"'*$'\r') reply "stale ${FAKE_STALE:-0}" ;;
+    *'echo "cpu '*$'\r') reply "cpu 5 6 | 5 ${FAKE_CPU:-6}" ;;
     *'echo "status $?"'$'\r') reply "status 130" ;;
     *'cho edited'$'\001'e$'\r') reply "edited" ;;
     *'echo recalled'$'\r') reply "recalled" ;;
@@ -449,7 +451,9 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
     "job control" "line editing" "history" "terminal description"
     "orphans reaped" "shell restarts" "root listing" "console log level"
     "sandbox" "gui" "root listing after gui" "display at scale 1"
-    "scene shown" "display identities" "machine keys off" "powers off")
+    "scene shown" "display identities" "machine keys off" "cursor follows"
+    "relative move" "button hover" "button click" "typing" "keyboard hotplug"
+    "idle core" "powers off")
   local previous=-1 position label
   for label in "${labels[@]}"; do
     [[ "${output}" == *"  PASS  ${label}"* ]]
@@ -977,4 +981,173 @@ wrong_reply_fails_only_after() {
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *'  FAIL  no "init: cannot start the"'* ]]
+}
+
+# Prints the QMP commands the fake monitor read, without their timestamps.
+qmp_commands() {
+  cut -d' ' -f2- "${fake}/qmp.log"
+}
+
+# Prints the commands that hold the text, one per line.
+qmp_with() {
+  qmp_commands | grep -F -- "$1"
+}
+
+# Covers: display-core R15, R16
+@test "cursor follows moves the tablet to (320, 200) and matches cursor-moved in two regions" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  cursor follows"* ]]
+  qmp_with '"type":"abs","data":{"axis":"x","value":8192}},{"type":"abs","data":{"axis":"y","value":8192}}'
+  grep -q '^exec .* compare /scratch/dump.ppm /os/tests/smoke/references/cursor-moved.png --region 639,399,13,20 --region 319,199,13,20$' \
+    "${fake}/docker.log"
+}
+
+# Covers: display-core R39, R15
+@test "relative move goes with no device and compares scene-light only inside the old cursor" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  relative move"* ]]
+  [[ "$(qmp_with '"type":"rel"' | wc -l)" -eq 1 ]]
+  qmp_with '"type":"rel","data":{"axis":"x","value":200}},{"type":"rel","data":{"axis":"y","value":0}}'
+  [[ "$(qmp_with '"type":"rel"')" != *'"device"'* ]]
+  grep -q '^exec .* compare /scratch/dump.ppm /os/tests/smoke/references/scene-light.png --only 319,199,13,20$' \
+    "${fake}/docker.log"
+}
+
+# Covers: display-core R21
+@test "button hover moves to the middle of the button's box and compares that box" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  button hover"* ]]
+  # The box is 736 470 120 36 in scene-boxes.txt: the middle is (796, 488).
+  qmp_with '"axis":"x","value":20378}},{"type":"abs","data":{"axis":"y","value":19989}}'
+  grep -q 'button-hover.png --region 736,470,120,36$' "${fake}/docker.log"
+}
+
+# Covers: display-core R22
+@test "button click presses then releases the left button and matches scene-dark" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  button click"* ]]
+  [[ "$(qmp_with '"type":"btn"' | grep -o '"down":[a-z]*')" == $'"down":true\n"down":false' ]]
+  grep -q '/scene-dark.png$' "${fake}/docker.log"
+}
+
+# Covers: display-core R23
+@test "typing sends the keys of Hi, there! then BackSpace and compares the field's box" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  typing"* ]]
+  local keys
+  keys="$(qmp_with '"type":"key"' | grep -o '"down":true,"key":{"type":"qcode","data":"[a-z0-9]*"' \
+    | sed 's/.*"data":"//; s/"//' | head -n 12 | tr '\n' ' ')"
+  [[ "${keys}" == "shift h i comma spc t h e r e shift 1 " ]]
+  [[ "$(qmp_with '"type":"key"' | grep -c backspace)" -ge 1 ]]
+  grep -q 'typed.png --region 424,373,432,36$' "${fake}/docker.log"
+}
+
+# Covers: display-core R12, R14
+@test "keyboard hotplug adds a keyboard bound to gpu0 and sends x and Shift with gpu0 and y with none" {
+  HOTPLUG_SETTLE=0.1 HOTPLUG_ORDER_WAIT=0.1 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  keyboard hotplug"* ]]
+  qmp_with '"execute":"device_add","arguments":{"driver":"usb-kbd","id":"kbd2","display":"gpu0"}'
+  local sent
+  sent="$(qmp_with '"data":"x"')"
+  [[ "${sent}" == *'"device":"gpu0"'* ]]
+  sent="$(qmp_with '"data":"y"')"
+  [[ "${sent}" != *'"device"'* ]]
+  [[ "$(qmp_with '"data":"shift"}}' | grep -c '"device":"gpu0"')" -ge 2 ]]
+  grep -q 'typed-hotplug.png --region 424,373,432,36$' "${fake}/docker.log"
+}
+
+# Prints "<time> <token>" for each command of the keyboard hotplug step: add,
+# x, shift-down, y, shift-up and del.
+hotplug_trace() {
+  sed -n \
+    -e 's/^\([0-9.]*\) .*"execute":"device_add".*/\1 add/p' \
+    -e 's/^\([0-9.]*\) .*"down":true,"key":{"type":"qcode","data":"x"}.*/\1 x/p' \
+    -e 's/^\([0-9.]*\) .*"down":true,"key":{"type":"qcode","data":"y"}.*/\1 y/p' \
+    -e 's/^\([0-9.]*\) .*"down":true,"key":{"type":"qcode","data":"shift"}.*/\1 shift-down/p' \
+    -e 's/^\([0-9.]*\) .*"down":false,"key":{"type":"qcode","data":"shift"}.*/\1 shift-up/p' \
+    -e 's/^\([0-9.]*\) .*"execute":"device_del".*/\1 del/p' \
+    "${fake}/qmp.log" | sed -n '/ add$/,/ del$/p'
+}
+
+# Covers: display-core R12
+@test "keyboard hotplug sends x, Shift down, y, Shift up, then device_del" {
+  HOTPLUG_SETTLE=0.1 HOTPLUG_ORDER_WAIT=0.1 run scripts/smoke-test.sh
+
+  [[ "$(hotplug_trace | cut -d' ' -f2 | tr '\n' ' ')" == "add x shift-down y shift-up del " ]]
+}
+
+# Covers: display-core R12
+@test "keyboard hotplug waits after the Shift press and after y, before the Shift release" {
+  HOTPLUG_SETTLE=0.1 HOTPLUG_ORDER_WAIT=1 run scripts/smoke-test.sh
+
+  local times
+  times="$(hotplug_trace | grep -E ' (shift-down|y|shift-up)$' | cut -d' ' -f1 | tr '\n' ' ')"
+  # shellcheck disable=SC2086 # The three times are separate words.
+  awk -v t="${times}" 'BEGIN { split(t, a, " "); exit !(a[2] - a[1] >= 1 && a[3] - a[2] >= 1) }'
+}
+
+# Covers: display-core R12
+@test "keyboard hotplug sends nothing until its settle time has passed" {
+  HOTPLUG_SETTLE=1 HOTPLUG_ORDER_WAIT=0.1 run scripts/smoke-test.sh
+
+  local times
+  times="$(hotplug_trace | grep -E ' (add|x)$' | cut -d' ' -f1 | tr '\n' ' ')"
+  # shellcheck disable=SC2086 # The two times are separate words.
+  awk -v t="${times}" 'BEGIN { split(t, a, " "); exit !(a[2] - a[1] >= 1) }'
+}
+
+# Covers: display-core R12
+@test "keyboard hotplug fails when a core descriptor names a device that is gone" {
+  HOTPLUG_SETTLE=0.1 HOTPLUG_ORDER_WAIT=0.1 FAKE_STALE=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  PASS  typing"* ]]
+  [[ "${output}" == *"  FAIL  keyboard hotplug"* ]]
+}
+
+# Covers: display-core R12
+@test "keyboard hotplug fails when the second keyboard's text is not on screen" {
+  HOTPLUG_SETTLE=0.1 HOTPLUG_ORDER_WAIT=0.1 FAKE_NO_MATCH=typed-hotplug STEP_TIMEOUT=1 \
+    run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  keyboard hotplug"* ]]
+}
+
+# Covers: display-core R29
+@test "idle core passes when the core's cpu times are equal before and after" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  idle core"* ]]
+}
+
+# Covers: display-core R29
+@test "idle core fails when the core used cpu time in between" {
+  FAKE_CPU=7 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  idle core"* ]]
+}
+
+# Covers: display-core R42
+@test "UPDATE_REFERENCES=1 writes each reference, and relative move still compares" {
+  mkdir -p "${work}/references"
+  cp tests/smoke/references/scene-boxes.txt "${work}/references/"
+
+  SMOKE_REFERENCES="${work}/references" SMOKE_STEADY_SECONDS=0.05 UPDATE_REFERENCES=1 \
+    HOTPLUG_SETTLE=0.1 HOTPLUG_ORDER_WAIT=0.1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  local name
+  for name in scene-light cursor-moved button-hover scene-dark typed typed-hotplug; do
+    [[ -s "${work}/references/${name}.png" ]]
+  done
+  # Only the relative move compares, inside the old cursor's region.
+  [[ "$(grep -c ' compare ' "${fake}/docker.log")" -eq 1 ]]
+  grep -q ' compare .* --only 319,199,13,20$' "${fake}/docker.log"
 }

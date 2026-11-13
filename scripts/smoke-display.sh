@@ -28,6 +28,11 @@ readonly SMOKE_STEADY_SECONDS="${SMOKE_STEADY_SECONDS:-1}"
 readonly SMOKE_CURSOR_MIN=-1
 readonly SMOKE_CURSOR_W=13
 readonly SMOKE_CURSOR_H=20
+# The seconds `keyboard hotplug` waits for the new keyboard to be read, and
+# after the Shift press and after `y`: events of two keyboards are read in no
+# fixed order, and Shift's state can't be seen until `y` lands (0.3 flaked).
+readonly HOTPLUG_SETTLE="${HOTPLUG_SETTLE:-3}"
+readonly HOTPLUG_ORDER_WAIT="${HOTPLUG_ORDER_WAIT:-1}"
 
 # The first boot's screen is 1280 x 800 at scale 1; the factor scales it.
 SMOKE_SCREEN_W=1280
@@ -300,4 +305,100 @@ step_machine_keys_off() {
   local line='echo "keys $(</virtual/processes/sys/kernel/sysrq)'
   line+=' $(</virtual/processes/sys/kernel/ctrl-alt-del)"'
   step_line "${line}" && step_has_line 'keys 0 0'
+}
+
+#######################################
+# Print the pixel at the middle of the named box, "x y".
+# Arguments:
+#   The box's name.
+#######################################
+smoke::middle() {
+  local x y w h
+  read -r x y w h < <(smoke::box "$1") || return 1
+  echo "$((x + w / 2)) $((y + h / 2))"
+}
+
+# R15, R16: the cursor follows an absolute move.
+step_cursor_follows() {
+  qmp::move_abs 320 200 "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}" || return 1
+  smoke::screen_matches cursor-moved 5 \
+    --region "$(smoke::cursor_region 640 400)" \
+    --region "$(smoke::cursor_region 320 200)"
+}
+
+# R15, R39: a relative move with no device reaches the PS/2 mouse, so the
+# cursor leaves where the absolute move put it.
+step_relative_move() {
+  qmp::move_rel 200 0 || return 1
+  smoke::screen_matches scene-light 5 --only "$(smoke::cursor_region 320 200)"
+}
+
+# R21: the button's hover fill.
+step_button_hover() {
+  local x y
+  read -r x y < <(smoke::middle button) || return 1
+  qmp::move_abs "${x}" "${y}" "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}" \
+    || return 1
+  smoke::screen_matches button-hover 5 \
+    --region "$(smoke::box button | tr ' ' ,)"
+}
+
+# R22: a click switches to the dark variant.
+step_button_click() {
+  qmp::button true && qmp::button false || return 1
+  smoke::screen_matches scene-dark 10
+}
+
+# R23: typing and BackSpace: `Hi, there!` then BackSpace leaves `Hi, there`.
+step_typing() {
+  local key
+  qmp::key_state shift true && qmp::key h && qmp::key_state shift false \
+    || return 1
+  for key in i comma spc t h e r e; do
+    qmp::key "${key}" || return 1
+  done
+  qmp::key_state shift true && qmp::key 1 && qmp::key_state shift false \
+    || return 1
+  qmp::key backspace || return 1
+  smoke::screen_matches typed 5 --region "$(smoke::box field | tr ' ' ,)"
+}
+
+# R12, R14: a keyboard added while running, read through the helper, and gone
+# when it is removed. The keyboard is bound to the graphics device so input
+# can be sent to it alone; Shift held on it applies to the PS/2 keyboard's
+# `y` (R14).
+step_keyboard_hotplug() {
+  qmp::execute "{\"execute\":\"device_add\",\"arguments\":{\"driver\":\"usb-kbd\",\"id\":\"kbd2\",\"display\":\"gpu0\"}}" \
+    || return 1
+  sleep "${HOTPLUG_SETTLE}"
+  qmp::key x gpu0 || return 1
+  qmp::key_state shift true gpu0 || return 1
+  sleep "${HOTPLUG_ORDER_WAIT}"
+  qmp::key y || return 1
+  sleep "${HOTPLUG_ORDER_WAIT}"
+  qmp::key_state shift false gpu0 || return 1
+  smoke::screen_matches typed-hotplug 10 \
+    --region "$(smoke::box field | tr ' ' ,)" || return 1
+  qmp::execute '{"execute":"device_del","arguments":{"id":"kbd2"}}' \
+    || return 1
+  local line="${PIDOF}; core=\$(pidof_ display-core);"
+  line+=' for try in 1 2 3 4 5 6 7 8 9 10; do bad=0;'
+  line+=' for fd in /virtual/processes/$core/fd/*; do target=$(readlink $fd);'
+  line+=' case "$target" in */input/event*) [ -e "$target" ] || bad=1;; esac;'
+  line+=' done; [ $bad = 0 ] && break; sleep 0.5; done; echo "stale $bad"'
+  step_line "${line}" && step_has_line 'stale 0'
+}
+
+# R29: an idle core uses no CPU.
+step_idle_core() {
+  local line="${PIDOF}; core=\$(pidof_ display-core);"
+  line+=" sleep 2; a=\$(cut -d' ' -f14,15 /virtual/processes/\$core/stat);"
+  line+=" sleep 3; b=\$(cut -d' ' -f14,15 /virtual/processes/\$core/stat);"
+  line+=' echo "cpu $a | $b"'
+  step_line "${line}" 15 || return 1
+  local got
+  got="$(grep -E '^cpu [0-9]+ [0-9]+ \| [0-9]+ [0-9]+$' \
+    <<<"${SESSION_OUT}")"
+  [[ "${got#cpu }" =~ ^([0-9]+\ [0-9]+)\ \|\ ([0-9]+\ [0-9]+)$ ]] \
+    && [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]
 }

@@ -98,6 +98,13 @@ readonly SESSION_STEPS=(
   "scene shown|step_scene_shown"
   "display identities|step_display_identities"
   "machine keys off|step_machine_keys_off"
+  "cursor follows|step_cursor_follows"
+  "relative move|step_relative_move"
+  "button hover|step_button_hover"
+  "button click|step_button_click"
+  "typing|step_typing"
+  "keyboard hotplug|step_keyboard_hotplug"
+  "idle core|step_idle_core"
   "powers off|step_poweroff"
 )
 readonly STEP_SECONDS="${STEP_TIMEOUT:-15}"

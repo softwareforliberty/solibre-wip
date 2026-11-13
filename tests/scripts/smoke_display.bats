@@ -185,3 +185,7 @@ qmp::screendump() {
 
   ((SMOKE_SCREEN_W == 2560 && SMOKE_SCREEN_H == 1600 && SMOKE_FACTOR == 2))
 }
+
+@test "the hotplug waits default to 3 seconds before the first key and 1 second after Shift and y" {
+  ((HOTPLUG_SETTLE == 3 && HOTPLUG_ORDER_WAIT == 1))
+}
