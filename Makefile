@@ -233,6 +233,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_gui-check-core := core
     CXX_LAYERS_kdl-core       := core
     CXX_LAYERS_display-shared := shared
+    CXX_LAYERS_seat-core      := shared seat-helper/core
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-sys       := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-device    := $(UDEV_BUNDLE)
@@ -240,8 +241,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_gui-check-core := $(GUI_CHECK_BUNDLE)
     CXX_BUNDLE_kdl-core       := $(KDL_BUNDLE)
     CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_seat-core      := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core display-shared
+        kdl-core display-shared seat-core
+    # A kind whose sources name their layers as <layer>/<file>.h also takes the
+    # folder of its program, which those includes start from.
+    CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
     cxx_kind_layer = $(lastword $(CXX_LAYERS_$(1)))
     cxx_kind_tests = tests/$(call cxx_kind_bundle,$(1))/$(call cxx_kind_layer,$(1))
@@ -373,7 +378,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # A C++ test takes its bundle's folder, which its includes start from, and
     # the generated headers' (<solibre/paths.h>).
     test_cppflags = $(if $(call is_cxx,$(1)),-Isrc/$(call cxx_bundle,$(1)) \
-        -I$(OBJ)/include, \
+        $(CXX_INCLUDES_$(call test_kind,$(1))) -I$(OBJ)/include, \
         $(if $(call is_sandbox,$(1)),$(SANDBOX_CPPFLAGS), \
         $(if $(filter core,$(call test_kind,$(1))),,$(INIT_CPPFLAGS))))
     test_deps = $(if $(call is_cxx,$(1)),$(NATIVE_CXX_DEPS) $(PATHS_H), \
