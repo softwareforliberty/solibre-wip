@@ -170,6 +170,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     XKBDATA_PACKAGE   := org.freedesktop.xkeyboard-config
     UDEV_BUNDLE       := org.solibre.udev
     GUI_CHECK_BUNDLE  := org.solibre.gui-check
+    KDL_BUNDLE        := org.solibre.kdl
 
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
@@ -220,7 +221,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_CFLAGS    := -std=c99 -Wall -Wextra -Werror -g --coverage \
                       -fsanitize=address,undefined -fno-sanitize-recover=undefined
 
-    # Our libudev's and gui-check's C++ test programs (R46). A program of kind
+    # Our libudev's, gui-check's and the KDL parser's C++ test programs (R46). A program of kind
     # <bundle>-<layer> is tests/<bundle>/<layer>/test_<name>.cc, linked with
     # the .cc files of that layer and of the layers below it, so a layer's
     # tests never see the layers above it.
@@ -229,12 +230,15 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_udev-device    := core sys device
     CXX_LAYERS_udev-api       := core sys device api
     CXX_LAYERS_gui-check-core := core
+    CXX_LAYERS_kdl-core       := core
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-sys       := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-device    := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-api       := $(UDEV_BUNDLE)
     CXX_BUNDLE_gui-check-core := $(GUI_CHECK_BUNDLE)
-    CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core
+    CXX_BUNDLE_kdl-core       := $(KDL_BUNDLE)
+    CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
+        kdl-core
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
     cxx_kind_layer = $(lastword $(CXX_LAYERS_$(1)))
     cxx_kind_tests = tests/$(call cxx_kind_bundle,$(1))/$(call cxx_kind_layer,$(1))

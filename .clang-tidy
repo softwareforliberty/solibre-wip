@@ -1,6 +1,6 @@
 ---
 # The C++ guide's checks (languages/C++/tools.md), with the Clang Static
-# Analyzer's added. Only the two C++ bundles' headers are reported, so the
+# Analyzer's added. Only our C++ bundles' headers are reported, so the
 # vendored libraries' and the C tests' headers are not.
 Checks: >-
   bugprone-*,
@@ -17,7 +17,7 @@ Checks: >-
   -performance-enum-size,
   -readability-identifier-length
 WarningsAsErrors: "*"
-HeaderFilterRegex: .*/org\.solibre\.(udev|gui-check)/.*
+HeaderFilterRegex: .*/org\.solibre\.(udev|gui-check|kdl|display)/.*
 CheckOptions:
   # The tool's table of standard symbols lacks <expected>, which it takes
   # for unused where it is the header that provides std::expected, and it
