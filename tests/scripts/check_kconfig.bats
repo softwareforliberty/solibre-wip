@@ -70,3 +70,16 @@ teardown() {
     grep -qxF -- "${option}" config/kernel.config
   done
 }
+
+# Covers: display-core R38
+@test "the real fragment sets the display's GPU, xHCI and USB HID options" {
+  for option in CONFIG_DRM_VIRTIO_GPU=y CONFIG_USB_XHCI_HCD=y \
+    CONFIG_USB_XHCI_PCI=y CONFIG_USB_HID=y CONFIG_HID_GENERIC=y; do
+    grep -qxF -- "${option}" config/kernel.config
+  done
+}
+
+# Covers: display-core R59
+@test "the real fragment turns every SysRq function off, in hex as the merged config writes it" {
+  grep -qxF -- CONFIG_MAGIC_SYSRQ_DEFAULT_ENABLE=0x0 config/kernel.config
+}

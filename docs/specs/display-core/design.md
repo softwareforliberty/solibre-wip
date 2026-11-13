@@ -446,7 +446,7 @@ header as `"shared/<file>.h"`.
 
 ### Init: `src/org.solibre.init/`
 
-- **Job:** R32 to R37, in C99.
+- **Job:** R32 to R37 and R59's call, in C99.
 - **Interface:**
   - `core/display.c`: `struct display`, the two processes' pids, last
     starts and counts of quick ends. `display_next(d, now, &which,
@@ -466,10 +466,13 @@ header as `"shared/<file>.h"`.
     when `tty1` is a console, then `supervisor_release`.
   - `steps/console-shells.c`: the loop asks both supervisors, waits for
     the earlier, gives each ended pid to `display_ended` first, and calls
-    `display_stop` on shutdown. Without `poweroff` it holds `tty1` and
-    starts the display.
+    `display_stop` on shutdown. Without `poweroff` it holds `tty1`, calls
+    `pid1_disable_cad()` (printing R59's line on a failure) and starts the
+    display.
   - `sys/pid1.c`: `pid1_signal(pid, sig)`, so it stays the only caller of
-    `kill`. `sys/console.c`: `console_flush_input(name)` (`tcflush` with
+    `kill`, and `pid1_disable_cad()` (`reboot(RB_DISABLE_CAD)`, returning
+    the negative errno), so it stays the only caller of `reboot`.
+    `sys/console.c`: `console_flush_input(name)` (`tcflush` with
     `TCIFLUSH`).
 
 ### Build: the Makefile, `scripts/mkdisk.sh`, `vendor/`
@@ -523,9 +526,11 @@ header as `"shared/<file>.h"`.
 
 ### Kernel and QEMU: `config/kernel.config`, `scripts/qemu.sh`
 
-- **Job:** R38, R39, R40.
+- **Job:** R38, R39, R40, R59's option.
 - **Interface:** the virtio-gpu, xHCI, USB HID and HID generic options the
-  spike lists. `qemu.sh` adds `-device qemu-xhci -device usb-tablet` to
+  spike lists, and `CONFIG_MAGIC_SYSRQ_DEFAULT_ENABLE=0x0` (hex, as the
+  merged config writes it, since `check-kconfig.sh` matches whole lines).
+  `qemu.sh` adds `-device qemu-xhci -device usb-tablet` to
   every boot; `--screen` adds `-display none` and virtio-gpu at that size;
   `--qmp <base>` adds `-chardev pipe,id=qmp,path=<base>` and `-mon
   chardev=qmp,mode=control`.
@@ -849,6 +854,7 @@ header as `"shared/<file>.h"`.
 | R56 | Build (`freetype-native`, `harfbuzz-native`, `CXX_LIBS_<kind>`) |
 | R57 | Display bundle files, Build (`mkdisk.sh`) |
 | R58 | Documents, Build (`MAIN_DIRS`, `DISK_INPUTS`) |
+| R59 | Kernel and QEMU, Init (`steps/console-shells.c`, `sys/pid1.c`), Smoke test, Documents |
 | Q1 | Gates and tests (gcovr, Mull, sanitizers) |
 | Q2 | Gates and tests (`fuzz`, corpora) |
 | Q3 | Smoke test, Composition, CPU renderer, Display core (`geometry`, `scene`, `session`) |
@@ -928,3 +934,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | CPU renderer, Smoke test, Traceability | Integer blending and solid row fills; a second smoke boot at 2560x1600 runs `frame time at scale 2`. | The user's answer to spike-1 performance-reviewer 1: Q3 holds at both scales, with separate limits. |
 | 2026-11-13 | CPU renderer, Testing | `CpuRenderer::Counts()` (commands dispatched, masks built); `test_cpu_renderer` checks a cached cursor builds no mask and a missed command isn't dispatched. | design-3 architecture-reviewer 1: the fast paths don't change the output, so no unit test or Mull saw them. |
 | 2026-11-13 | CPU renderer | A dispatched command loops only over its bounds, clip and rectangle; a corner row samples only the curve's pixels and fills the span between as a solid row. | design-3 architecture-reviewer 2. |
+| 2026-11-13 | Init (`sys/pid1.c`, `steps/console-shells.c`), Kernel and QEMU, Flows, Testing, Traceability | `pid1_disable_cad()` before the display starts; the SysRq option, written in hex. | spike-2 security-reviewer 3, the user's decision (spec R59). |

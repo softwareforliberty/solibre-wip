@@ -33,7 +33,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
   tests and reference images under `tests/`, any tool under `tools/` that
   the smoke test's image comparison needs, the README, console-shell's
   sections (R52), gui.md's Open items (R53), the shipped display settings
-  (R57) and filesystem-hierarchy's R18 (R58).
+  (R57), filesystem-hierarchy's R18 (R58), and the SysRq and Ctrl-Alt-Del
+  keys (R59).
 
 **Out of scope:**
 
@@ -298,8 +299,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R45:** The smoke test needs no host tool beyond those the scripts
   already need: it speaks QMP through R39's FIFOs from Bash.
 - **R46:** Native tests cover the init's display supervision (R32 to R37)
-  against its fakes, the helper's request handling (R3 to R7) over socket
-  pairs, and the core's pure parts.
+  and R59's call against its fakes, the helper's request handling (R3 to R7)
+  over socket pairs, and the core's pure parts.
 
 ### Build, edition and documents
 
@@ -325,7 +326,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R52:** console-shell changes, each with a change log row naming this
   spec's R52. R36 says the window shows the display, and `tty1` only
   after a display failure. R25, R27 and R28 point to R32 and R35 for
-  `tty1`, and R30 to R36. Its
+  `tty1`, and R30 to R36. Its Out of scope line on Ctrl-Alt-Del says this
+  spec's R59 turns the key off. Its
   [Edition layout](../console-shell/spec.md#edition-layout) gains this
   spec's entries, and its [Smoke test](../console-shell/spec.md#smoke-test)
   gains this spec's rows.
@@ -371,6 +373,17 @@ tasks, and the developer through `make run` and `make smoke-test`.
   `library/settings/machine/org.solibre.display`, and R57's file, and its
   R20 lists `src/org.solibre.display/display.kdl` among the inputs, each
   with a change log row naming this spec's R58.
+
+### SysRq and Ctrl-Alt-Del
+
+- **R59:** `config/kernel.config` sets
+  `CONFIG_MAGIC_SYSRQ_DEFAULT_ENABLE=0x0` (0, written as the merged config
+  writes it, so R38's check covers it), so every SysRq function is off
+  from boot. After console-shell R25's setup, unless the command line has
+  `poweroff`, init calls `reboot(2)` with `RB_DISABLE_CAD` before it
+  starts the helper (R32), so Ctrl-Alt-Del sends init `SIGINT`, which it
+  ignores, and the machine doesn't restart. A failure prints
+  `init: cannot disable Ctrl-Alt-Del: <strerror>`, and init carries on.
 
 ## Interfaces
 
@@ -596,6 +609,7 @@ first, then `field`.
 | `display at scale 1` | a shell line writing `display scale=1` to the display settings file and `keyboard layout="zz"` to the keyboard settings file, sending `SIGTERM` to the core, and printing the display settings file | the file's line is `display scale=1`, and a new core runs within 5 seconds |
 | `scene shown` | screendumps | `scene-light` within 60 seconds |
 | `display identities` | a shell line printing, for the processes whose `comm` is `seat-helper` and `display-core`, the `Uid`, `Gid`, `Groups`, `CapPrm`, `CapEff` and `CapAmb` lines of their status, the owner, group and mode of each runtime folder entry, and the kernel log's lines that start with `display-core:` | the helper's uids and gids are 0, with no groups. The core's are 100, with no groups and `CapPrm`, `CapEff` and `CapAmb` 0. The entries are as [Runtime folder](#runtime-folder) says. The kernel log holds R14's keymap message |
+| `machine keys off` | `echo "keys $(</virtual/processes/sys/kernel/sysrq) $(</virtual/processes/sys/kernel/ctrl-alt-del)"⏎` | a line `keys 0 0` (R59) |
 | `cursor follows` | an absolute move to (320, 200) | `cursor-moved` within 5 seconds, in the region of the cursor's bounds at the centre and at (320, 200) |
 | `relative move` | a relative move of (200, 0) to the PS/2 mouse | within 5 seconds, a screen match for `scene-light` in the region of the cursor's bounds at (320, 200), outside which it isn't compared (the cursor has left) |
 | `button hover` | a move to the button's centre | `button-hover` within 5 seconds, in the region of the button's box |
@@ -742,6 +756,11 @@ first, then `field`.
   Caps Lock's; R7's `EVIOCREVOKE` still takes them back. Not chosen:
   read-only event devices, which stop a compromised core writing events
   into the kernel's input core but leave the LEDs dark.
+- User decision, SysRq and Ctrl-Alt-Del (R59): both are turned off, so a
+  compromised core that writes those keys into its read-write event
+  devices can't reboot, crash or power off the machine. Event devices stay
+  read-write and the LEDs work. Not chosen: keeping both keys and
+  recording that cost.
 - The helper keeps uid 0 after R8's drop, and uid 0 keeps powers that need
   no capability: it can signal any uid-0 process, including init, which
   acts on `SIGUSR1`, `SIGUSR2` and `SIGTERM` from any sender (a power-off,
@@ -775,3 +794,4 @@ None.
 | 2026-11-13 | Definitions | A full frame is one whose damage covers more than half the screen. | spike-2 performance-reviewer 2: a burst's bounding rectangle, nearly the whole screen, counted as partial. |
 | 2026-11-13 | R42, Smoke test | The smoke steps take the button's and field's boxes from `tests/smoke/references/scene-boxes.txt`, written by `make update-references` and checked in the gate. | spike-1 architecture-reviewer 8, spec-reviewer 28, bug-reviewer 14: the field's box depends on Inter's metrics, which the smoke script can't compute. |
 | 2026-11-13 | Smoke test | The file has a line for each box, `<name> <x> <y> <width> <height>`, `button` first, then `field`. | The rebuild: the file's format was left open, and the smoke script reads it. |
+| 2026-11-13 | R59, R46, R52, Scope, Smoke test, Assumptions | SysRq is off from boot and init disables Ctrl-Alt-Del; `machine keys off` checks both; console-shell's Ctrl-Alt-Del line follows; a User decision entry. | spike-2 security-reviewer 3, decided by the user: a compromised core could write those keys into its read-write event devices. |
