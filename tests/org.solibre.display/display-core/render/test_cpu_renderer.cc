@@ -8,12 +8,16 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../core/fixtures.h"
 #include "core/colour.h"
 #include "core/draw_list.h"
 #include "core/geometry.h"
+#include "core/scene.h"
+#include "core/theme.h"
 #include "reference.h"
 
 // The numbers below are pixel coordinates and channel values of the cases.
@@ -22,18 +26,25 @@ namespace {
 
 using solibre::display::Colour;
 using solibre::display::CpuRenderer;
+using solibre::display::DrawCursor;
 using solibre::display::DrawList;
+using solibre::display::FillPolygon;
 using solibre::display::FillRect;
 using solibre::display::FillRoundedRect;
 using solibre::display::PixelRect;
 using solibre::display::PixelTarget;
+using solibre::display::PointF;
 using solibre::display::RectF;
 using solibre::display::Region;
+using solibre::display::Resolve;
+using solibre::display::StrokePolygon;
 using solibre::display::StrokeRoundedRect;
+using solibre::display::Variant;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::display::testing::OfflineMatch;
 using solibre::display::testing::Rgb;
+using solibre::display::testing::SampleTheme;
 
 constexpr std::uint32_t kCanary = 0x00AA55AAU;
 constexpr Colour kWhite{255, 255, 255, 255};
@@ -502,6 +513,216 @@ void TestTheBorderCaseMatchesItsReference() {
   CHECK(MatchesReference("border", Draw(BorderCase(), 256, 160)));
 }
 
+DrawList PolygonOne(std::vector<PointF> points, const Colour &colour = kWhite,
+                    std::optional<PixelRect> clip = std::nullopt) {
+  DrawList list;
+  list.emplace_back(FillPolygon{std::move(points), colour, clip});
+  return list;
+}
+
+DrawList OutlineOne(std::vector<PointF> points, double width) {
+  DrawList list;
+  list.emplace_back(
+      StrokePolygon{std::move(points), width, kWhite, std::nullopt});
+  return list;
+}
+
+void TestAPolygonIsCoveredByTheAreaOfEachPixel() {
+  // The triangle (0, 0), (8, 0), (0, 8): the diagonal cuts pixels in half.
+  const Image image = Draw(PolygonOne({{0, 0}, {8, 0}, {0, 8}}), 8, 8);
+  CHECK(image.At(0, 0) == Rgb(255, 255, 255));
+  CHECK(image.At(7, 0) == Rgb(128, 128, 128));
+  CHECK(image.At(3, 4) == Rgb(128, 128, 128));
+  CHECK(image.At(4, 4) == 0);
+  CHECK(image.At(7, 7) == 0);
+}
+
+void TestAPolygonOfARectangleMatchesTheRectangle() {
+  const Image polygon = Draw(
+      PolygonOne({{1.25, 1.5}, {5.25, 1.5}, {5.25, 4.5}, {1.25, 4.5}}), 8, 8);
+  DrawList plain;
+  plain.emplace_back(FillRect{{1.25, 1.5, 4, 3}, kWhite, std::nullopt});
+  CHECK(OfflineMatch(polygon, Draw(plain, 8, 8)));
+  CHECK(polygon.At(2, 2) == Rgb(255, 255, 255));
+  CHECK(polygon.At(1, 2) == Rgb(191, 191, 191));
+}
+
+void TestAPolygonsWindingDoesNotMatter() {
+  const Image forward = Draw(PolygonOne({{0.5, 0.5}, {7, 1}, {3, 7.5}}), 8, 8);
+  const Image backward = Draw(PolygonOne({{3, 7.5}, {7, 1}, {0.5, 0.5}}), 8, 8);
+  CHECK(forward.pixels == backward.pixels);
+  CHECK(forward.At(3, 3) == Rgb(255, 255, 255));
+}
+
+void TestAPolygonWithoutAreaDrawsNothing() {
+  CHECK(Draw(PolygonOne({}), 4, 4).At(0, 0) == 0);
+  CHECK(Draw(PolygonOne({{1, 1}}), 4, 4).At(1, 1) == 0);
+  CHECK(Draw(PolygonOne({{0, 0}, {3, 3}}), 4, 4).At(1, 1) == 0);
+  CHECK(Draw(PolygonOne({{0, 0}, {2, 2}, {3, 3}}), 4, 4).At(1, 1) == 0);
+}
+
+void TestAPolygonStaysInsideItsClipAndTheTarget() {
+  const Image image = Draw(PolygonOne({{-4, -4}, {20, -4}, {20, 20}, {-4, 20}},
+                                      kWhite, PixelRect{2, 2, 3, 3}),
+                           8, 8, kCanary);
+  CHECK(image.At(2, 2) == Rgb(255, 255, 255));
+  CHECK(image.At(4, 4) == Rgb(255, 255, 255));
+  CHECK(image.At(1, 1) == kCanary);
+  CHECK(image.At(5, 5) == kCanary);
+  const Image whole =
+      Draw(PolygonOne({{-4, -4}, {20, -4}, {20, 20}, {-4, 20}}), 8, 8);
+  CHECK(whole.At(0, 0) == Rgb(255, 255, 255));
+  CHECK(whole.At(7, 7) == Rgb(255, 255, 255));
+}
+
+void TestAnOutlineIsCentredOnItsEdges() {
+  // A square 8 wide, outlined 2 wide: rows 3 and 4 hold its top edge.
+  const Image image =
+      Draw(OutlineOne({{4, 4}, {12, 4}, {12, 12}, {4, 12}}, 2), 16, 16);
+  CHECK(image.At(8, 3) == Rgb(255, 255, 255));
+  CHECK(image.At(8, 4) == Rgb(255, 255, 255));
+  CHECK(image.At(8, 2) == 0);
+  CHECK(image.At(8, 5) == 0);
+  CHECK(image.At(8, 8) == 0);
+  CHECK(image.At(3, 8) == Rgb(255, 255, 255));
+  CHECK(image.At(12, 8) == Rgb(255, 255, 255));
+  CHECK(image.At(13, 8) == 0);
+}
+
+void TestAnOutlinesJoinsAreRound() {
+  // The pixel inside the corner is 0.71 from it, so 1.5 less that is covered;
+  // a square join would cover all of it.
+  const Image image =
+      Draw(OutlineOne({{4, 4}, {12, 4}, {12, 12}, {4, 12}}, 2), 16, 16);
+  CHECK(image.At(3, 3) == Rgb(202, 202, 202));
+  CHECK(image.At(2, 2) == 0);
+  CHECK(image.At(11, 11) == Rgb(255, 255, 255));
+  CHECK(image.At(12, 12) == Rgb(202, 202, 202));
+}
+
+void TestAnOutlineIsAnAntiAliasedLineOfAnyWidth() {
+  const Image thin = Draw(OutlineOne({{1, 4}, {7, 4}}, 1), 8, 8);
+  CHECK(thin.At(4, 3) == Rgb(128, 128, 128));
+  CHECK(thin.At(4, 4) == Rgb(128, 128, 128));
+  CHECK(thin.At(4, 2) == 0);
+  CHECK(Draw(OutlineOne({{1, 4}, {7, 4}}, 0), 8, 8).At(4, 4) == 0);
+  CHECK(Draw(OutlineOne({}, 2), 8, 8).At(4, 4) == 0);
+}
+
+// A polygon whose first point is at (x, y): a triangle of 7 by 7 and a
+// scale of 1, as the cursor is.
+DrawList TriangleAt(double x, double y, double width = 1) {
+  DrawList list;
+  const std::vector<PointF> points{{x, y}, {x, y + 7}, {x + 7, y + 7}};
+  list.emplace_back(FillPolygon{points, kWhite, std::nullopt});
+  list.emplace_back(StrokePolygon{points, width, kRed, std::nullopt});
+  return list;
+}
+
+void TestAMaskIsBuiltOnceAndReusedAtAnotherWholePixelOffset() {
+  Image first(32, 32, 0);
+  CpuRenderer renderer;
+  PixelTarget target = first.Target();
+  renderer.Render(TriangleAt(3.25, 4.5), Region(PixelRect{0, 0, 32, 32}),
+                  target);
+  CHECK(renderer.Counts().masks_built == 2);
+  Image moved(32, 32, 0);
+  PixelTarget moved_target = moved.Target();
+  renderer.Render(TriangleAt(13.25, 17.5), Region(PixelRect{0, 0, 32, 32}),
+                  moved_target);
+  CHECK(renderer.Counts().masks_built == 0);
+  CHECK(moved.pixels == Draw(TriangleAt(13.25, 17.5), 32, 32).pixels);
+}
+
+void TestAMaskIsBuiltAgainForAnotherFractionOrWidth() {
+  Image image(32, 32, 0);
+  CpuRenderer renderer;
+  PixelTarget target = image.Target();
+  const Region all(PixelRect{0, 0, 32, 32});
+  renderer.Render(TriangleAt(3.25, 4.5), all, target);
+  renderer.Render(TriangleAt(10.5, 4.5), all, target);
+  CHECK(renderer.Counts().masks_built == 2);
+  renderer.Render(TriangleAt(10.5, 4.5, 2), all, target);
+  CHECK(renderer.Counts().masks_built == 1);
+  renderer.Render(TriangleAt(10.5, 4.5, 2), all, target);
+  CHECK(renderer.Counts().masks_built == 0);
+}
+
+void TestTheLastFillAndTheLastOutlineAreKeptApart() {
+  Image image(32, 32, 0);
+  CpuRenderer renderer;
+  PixelTarget target = image.Target();
+  const Region all(PixelRect{0, 0, 32, 32});
+  renderer.Render(TriangleAt(3, 4), all, target);
+  const DrawList other = PolygonOne({{20, 20}, {28, 20}, {20, 28}});
+  renderer.Render(other, all, target);
+  renderer.Render(TriangleAt(3, 4), all, target);
+  // The fill was replaced by the other polygon; the outline was not.
+  CHECK(renderer.Counts().masks_built == 1);
+}
+
+void TestEachRectangleOfARegionReusesTheMask() {
+  Image image(32, 32, 0);
+  CpuRenderer renderer;
+  PixelTarget target = image.Target();
+  Region region(PixelRect{0, 0, 6, 32});
+  region.Add(PixelRect{6, 0, 6, 32});
+  renderer.Render(TriangleAt(2, 2), region, target);
+  CHECK(renderer.Counts().masks_built == 2);
+  CHECK(renderer.Counts().commands == 4);
+}
+
+DrawList CursorList(double x, double y, double scale) {
+  DrawList list;
+  DrawCursor(list, {x, y}, scale, Resolve(SampleTheme(), Variant::kLight));
+  return list;
+}
+
+void TestACursorAtAnotherPixelMatchesOneDrawnFresh() {
+  Image image(64, 64, 0);
+  CpuRenderer renderer;
+  PixelTarget target = image.Target();
+  const Region all(PixelRect{0, 0, 64, 64});
+  renderer.Render(CursorList(10.3, 12.9, 1), all, target);
+  CHECK(renderer.Counts().masks_built == 2);
+  Image moved(64, 64, 0);
+  PixelTarget moved_target = moved.Target();
+  renderer.Render(CursorList(40.8, 30.1, 1), all, moved_target);
+  CHECK(renderer.Counts().masks_built == 0);
+  CHECK(moved.pixels == Draw(CursorList(40.8, 30.1, 1), 64, 64).pixels);
+}
+
+void TestACursorPartlyOffTheTargetIsTheWholeOneCut() {
+  const Image cut = Draw(CursorList(90, 95, 1), 100, 100);
+  const Image whole = Draw(CursorList(90, 95, 1), 120, 120);
+  bool same = true;
+  for (int y = 0; y < 100; ++y) {
+    for (int x = 0; x < 100; ++x) {
+      same = same && cut.At(x, y) == whole.At(x, y);
+    }
+  }
+  CHECK(same);
+  CHECK(cut.At(91, 97) != 0);
+}
+
+DrawList CursorCase() {
+  DrawList list;
+  list.emplace_back(
+      FillRect{{0, 0, 256, 160}, {236, 238, 242, 255}, std::nullopt});
+  for (const PointF at :
+       {PointF{120, 70}, PointF{250, 40}, PointF{60, 150}, PointF{248, 148}}) {
+    DrawList cursor = CursorList(at.x, at.y, 1);
+    std::get<FillPolygon>(cursor.at(0)).colour = {255, 255, 255, 255};
+    std::get<StrokePolygon>(cursor.at(1)).colour = {20, 20, 30, 255};
+    list.insert(list.end(), cursor.begin(), cursor.end());
+  }
+  return list;
+}
+
+void TestTheCursorCaseMatchesItsReference() {
+  CHECK(MatchesReference("cursor", Draw(CursorCase(), 256, 160)));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -540,5 +761,20 @@ int main() {
   TestABorderStaysInsideItsClip();
   TestTheRoundedCaseMatchesItsReference();
   TestTheBorderCaseMatchesItsReference();
+  TestAPolygonIsCoveredByTheAreaOfEachPixel();
+  TestAPolygonOfARectangleMatchesTheRectangle();
+  TestAPolygonsWindingDoesNotMatter();
+  TestAPolygonWithoutAreaDrawsNothing();
+  TestAPolygonStaysInsideItsClipAndTheTarget();
+  TestAnOutlineIsCentredOnItsEdges();
+  TestAnOutlinesJoinsAreRound();
+  TestAnOutlineIsAnAntiAliasedLineOfAnyWidth();
+  TestAMaskIsBuiltOnceAndReusedAtAnotherWholePixelOffset();
+  TestAMaskIsBuiltAgainForAnotherFractionOrWidth();
+  TestTheLastFillAndTheLastOutlineAreKeptApart();
+  TestEachRectangleOfARegionReusesTheMask();
+  TestACursorAtAnotherPixelMatchesOneDrawnFresh();
+  TestACursorPartlyOffTheTargetIsTheWholeOneCut();
+  TestTheCursorCaseMatchesItsReference();
   return check_status();
 }

@@ -4,10 +4,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "core/draw_list.h"
 #include "core/geometry.h"
+#include "coverage.h"
 
 namespace solibre::display {
 
@@ -31,13 +33,32 @@ class CpuRenderer final : public Renderer {
   [[nodiscard]] RenderCounts Counts() const { return counts_; }
 
  private:
+  /// A polygon's coverage mask, made from its points as measured from the
+  /// whole pixel that holds the first.
+  // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+  struct CachedMask {
+    std::vector<PointF> relative;
+    double width = 0;
+    CoverageMask mask;
+    bool built = false;
+  };
+  // NOLINTEND(misc-non-private-member-variables-in-classes)
+
   void Draw(const Command &command, const PixelRect &area, PixelTarget &target);
+  void DrawPolygon(std::span<const PointF> points, double width, bool outline,
+                   const Colour &colour, const PixelRect &area,
+                   PixelTarget &target);
 
   RenderCounts counts_;
   // The bounds of the list's commands, kept to reuse their storage.
   std::vector<PixelRect> bounds_;
   // The coverage of a run of edge pixels, kept to reuse its storage.
   std::vector<std::uint8_t> scratch_;
+  // The masks of the last polygon filled and the last outlined, built over
+  // the whole polygon, which another at a whole-pixel offset reuses.
+  CachedMask fill_mask_;
+  CachedMask outline_mask_;
+  std::vector<PointF> relative_;
 };
 
 }  // namespace solibre::display

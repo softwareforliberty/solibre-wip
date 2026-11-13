@@ -12,6 +12,7 @@
 #include "core/colour.h"
 #include "core/draw_list.h"
 #include "core/geometry.h"
+#include "coverage.h"
 #include "raster.h"
 #include "rounded.h"
 
@@ -112,7 +113,46 @@ void CpuRenderer::Draw(const Command &command, const PixelRect &area,
     }
   } else if (const auto *stroke = std::get_if<StrokeRoundedRect>(&command)) {
     DrawStroke(target, *stroke, area, scratch_);
+  } else if (const auto *polygon = std::get_if<FillPolygon>(&command)) {
+    DrawPolygon(polygon->points, 0, false, polygon->colour, area, target);
+  } else if (const auto *outline = std::get_if<StrokePolygon>(&command)) {
+    DrawPolygon(outline->points, outline->width, true, outline->colour, area,
+                target);
   }
+}
+
+void CpuRenderer::DrawPolygon(std::span<const PointF> points, double width,
+                              bool outline, const Colour &colour,
+                              const PixelRect &area, PixelTarget &target) {
+  if (points.empty()) {
+    return;
+  }
+  // The mask is made from the points as measured from the whole pixel that
+  // holds the first one, so a polygon moved by whole pixels has the same.
+  const int origin_x = static_cast<int>(std::floor(points.front().x));
+  const int origin_y = static_cast<int>(std::floor(points.front().y));
+  relative_.clear();
+  for (const PointF &point : points) {
+    relative_.push_back({point.x - origin_x, point.y - origin_y});
+  }
+  CachedMask &cache = outline ? outline_mask_ : fill_mask_;
+  const bool same = cache.built && cache.width == width &&
+                    std::ranges::equal(cache.relative, relative_,
+                                       [](const PointF &a, const PointF &b) {
+                                         return a.x == b.x && a.y == b.y;
+                                       });
+  if (!same) {
+    cache.relative = relative_;
+    cache.width = width;
+    cache.mask = outline ? StrokeMask(relative_, width) : FillMask(relative_);
+    cache.built = true;
+    ++counts_.masks_built;
+  }
+  const CoverageMask &mask = cache.mask;
+  DrawCoverage(target, area,
+               {mask.coverage, mask.width, mask.height, origin_x + mask.x,
+                origin_y + mask.y},
+               colour);
 }
 
 void CpuRenderer::Render(const DrawList &list, const Region &clip,
