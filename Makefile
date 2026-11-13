@@ -1257,6 +1257,45 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     _udev-imports: $(UDEV_FILE)
 	scripts/check-udev-imports.sh $(CROSS_COMPILE)nm $(UDEV_FILE)
 
+    # ── Our KDL parser (R55) ──────────────────────────────────────────────────
+    # The parser's sources, compiled with the target's C++ flags and archived
+    # into libkdl.a, which the display core links. Its objects follow the
+    # toolchain's and libc++'s digests, whose headers they read, and a flags
+    # file installed only when the flags change. The archive is written again
+    # only when an object changed.
+    KDL_SRC_DIR    := src/$(KDL_BUNDLE)
+    KDL_WORK       := $(OBJ)/kdl
+    KDL_LIB        := $(KDL_WORK)/libkdl.a
+    KDL_SOURCES    := $(wildcard $(KDL_SRC_DIR)/core/*.cc)
+    KDL_OBJECTS    := $(patsubst $(KDL_SRC_DIR)/%.cc,$(KDL_WORK)/%.o,$(KDL_SOURCES))
+    KDL_CXXFLAGS   := -I$(KDL_SRC_DIR)
+    KDL_FLAGS_FILE := $(OBJ)/kdl-flags
+
+    $(KDL_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(KDL_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    KDL_OBJECT_DEPS := $(KDL_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(KDL_WORK)/%.o: $(KDL_SRC_DIR)/%.cc $(KDL_OBJECT_DEPS)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(KDL_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(KDL_WORK)/*/*.d)
+
+    $(KDL_LIB): $(call stamped,kdl)
+	$(NO_COMMAND)
+
+    $(call stamped,kdl): $(KDL_OBJECTS) $(call missing,$(KDL_LIB))
+	mkdir -p $(dir $@) $(KDL_WORK)
+	rm -f $(KDL_LIB).new
+	$(CROSS_COMPILE)ar rcsD $(KDL_LIB).new $(KDL_OBJECTS)
+	$(call INSTALL_TO,$(KDL_LIB)) && touch $@
+
+    .PHONY: _kdl
+    _kdl: $(KDL_LIB)
+
     # ── Vendored Meson libraries (R6, R11, R14, R34) ──────────────────────────
     # Each library's fragment, src/<bundle>/build.mk, sets variables keyed by
     # its ID (such as FREETYPE): <ID>_ABI_MAJOR, <ID>_LIB, <ID>_LINKS (bundle

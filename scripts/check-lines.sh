@@ -61,7 +61,7 @@ rule_regex() {
       printf '|build/obj/(musl|bash|toybox|kernel-headers|sandbox)/'
       printf '|build/obj/(toolchain|libcxx|libcxx-native|freetype|harfbuzz)/'
       printf '|build/obj/(libevdev|mtdev|udev|libinput|xkbcommon)/'
-      printf '|build/obj/(xkeyboard-config|gui-check|fonts)/'
+      printf '|build/obj/(xkeyboard-config|gui-check|fonts|kdl)/'
       printf '|-m tools.identgen'
       ;;
     # Only sandbox.h and sys/arch.h test the architecture.

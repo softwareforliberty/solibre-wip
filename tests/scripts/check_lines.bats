@@ -417,10 +417,10 @@ check_line() {
 }
 
 # Covers: gui-toolchain R13
-@test "build-steps finds the work folders of the GUI toolchain" {
+@test "build-steps finds the work folders of the GUI toolchain and the KDL parser" {
   local dir
   for dir in toolchain libcxx libcxx-native freetype harfbuzz libevdev mtdev \
-    udev libinput xkbcommon xkeyboard-config gui-check fonts; do
+    udev libinput xkbcommon xkeyboard-config gui-check fonts kdl; do
     check_line build-steps "rm -rf build/obj/${dir}/lib"
     [[ "${status}" -eq 1 ]]
   done

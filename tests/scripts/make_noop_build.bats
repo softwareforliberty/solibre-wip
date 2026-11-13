@@ -55,7 +55,8 @@ setup_file() {
   stand_in_mtdev "${template}"
   stand_in_xkb_data "${template}"
   stand_in_gui_check "${template}"
-  (cd "${template}" && build) >/dev/null 2>&1
+  stand_in_kdl "${template}"
+  (cd "${template}" && build && make _kdl) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
   rm -rf "${TREE}"
@@ -98,6 +99,16 @@ extern "C" __attribute__((visibility("default"))) int udev_new(void) {
 }
 CC
   printf 'int StandInHidden() { return 2; }\n' >"${udev}/sys/hidden.cc"
+}
+
+# A stand-in for the KDL parser's sources, which need the real C++ headers:
+# two files in core/ that define a function each, one of which nothing calls.
+stand_in_kdl() {
+  local kdl="$1/src/org.solibre.kdl"
+  rm -rf "${kdl:?}/core" "${kdl}/kdl.h"
+  mkdir -p "${kdl}/core"
+  printf 'int StandInParse() { return 1; }\n' >"${kdl}/core/parser.cc"
+  printf 'int StandInOther() { return 2; }\n' >"${kdl}/core/other.cc"
 }
 
 # A stand-in for gui-check's sources, which need the real libraries' headers:
@@ -1739,4 +1750,58 @@ udev_imports() {
   [[ "${output}" == *"cppcheck --std=c++20 "* ]]
   [[ "${output}" == *"-I${PWD}/build/obj/udev/prefix/include"* ]]
   [[ "${output}" != *"gui-check/core/"* ]]
+}
+
+# Covers: display-core R55
+@test "the KDL parser's objects are built with the target C++ flags and archived into libkdl.a" {
+  flags="$(cat build/obj/kdl-flags)"
+  for flag in -std=c++23 -fno-exceptions -fno-rtti -Isrc/org.solibre.kdl; do
+    [[ "${flags}" == *"${flag}"* ]]
+  done
+  [[ -f build/obj/kdl/core/parser.o && -f build/obj/kdl/core/parser.d ]]
+  [[ -f build/obj/kdl/core/other.o ]]
+  run ar t build/obj/kdl/libkdl.a
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *parser.o* && "${output}" == *other.o* ]]
+}
+
+# Covers: display-core R55
+@test "a build of the KDL parser with nothing changed runs none of the build steps" {
+  run make _kdl 2>&1
+
+  [[ "${status}" -eq 0 ]]
+  no_steps
+}
+
+# Covers: display-core R55
+@test "a touched KDL source recompiles its object and archives to the same bytes" {
+  archive="$(sha256sum build/obj/kdl/libkdl.a)"
+  touch src/org.solibre.kdl/core/other.cc
+
+  run make _kdl 2>&1
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/kdl/core/other.o "* ]]
+  [[ "${output}" == *"build/obj/kdl/libkdl.a.new"* ]]
+  [[ "$(sha256sum build/obj/kdl/libkdl.a)" == "${archive}" ]]
+
+  run make _kdl 2>&1
+  no_steps
+}
+
+# Covers: display-core R55
+@test "a changed KDL source changes the archive, and a deleted archive is made again" {
+  archive="$(sha256sum build/obj/kdl/libkdl.a)"
+  printf 'int StandInParse() { return 3; }\n' >src/org.solibre.kdl/core/parser.cc
+
+  run make _kdl 2>&1
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/kdl/libkdl.a)" != "${archive}" ]]
+
+  rm build/obj/kdl/libkdl.a
+  run make _kdl 2>&1
+  [[ "${status}" -eq 0 ]]
+  [[ -f build/obj/kdl/libkdl.a ]]
 }
