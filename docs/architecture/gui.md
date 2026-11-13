@@ -282,6 +282,9 @@ Each is one vibe, merged before the next starts.
   it. Revisit once that proof is not needed: drop the option and the
   `32-bit call` case, or default the emulation to disabled.
 - The exact owners and modes in the display's runtime folder, which the
-  seat helper creates: the core's app-facing socket, which `app` must reach
-  with no supplementary groups, and the reconnect sockets `display-worker`
-  publishes. For `display-core` and `scene-workers` to settle.
+  seat helper creates. `display-core` settled `org.solibre.display/` (root,
+  0755), `seat/` (root:display, 0750, holding the helper socket) and `core/`
+  (display:display, 0755, the core's own files). The core's app-facing
+  socket, which `app` must reach with no supplementary groups, and the
+  reconnect sockets `display-worker` publishes are for `scene-workers` to
+  settle.

@@ -234,6 +234,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_kdl-core       := core
     CXX_LAYERS_display-shared := shared
     CXX_LAYERS_seat-core      := shared seat-helper/core
+    CXX_LAYERS_seat-sys       := shared seat-helper/core seat-helper/sys
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-sys       := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-device    := $(UDEV_BUNDLE)
@@ -242,11 +243,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_kdl-core       := $(KDL_BUNDLE)
     CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-core      := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_seat-sys       := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core display-shared seat-core
+        kdl-core display-shared seat-core seat-sys
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
+    CXX_INCLUDES_seat-sys     := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
     cxx_kind_layer = $(lastword $(CXX_LAYERS_$(1)))
     cxx_kind_tests = tests/$(call cxx_kind_bundle,$(1))/$(call cxx_kind_layer,$(1))

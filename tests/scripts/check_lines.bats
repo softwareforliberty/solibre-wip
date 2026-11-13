@@ -713,3 +713,10 @@ fragment_rules() {
     grep -qx "exclude = src/org.solibre.display/${path}" gcovr.cfg
   done
 }
+
+# Covers: display-core R2
+@test "the helper's runtime folder code calls nothing that takes a path from the process's root" {
+  run grep -nE '(^|[^A-Za-z0-9_])(chmod|chown|lchown|unlink|rmdir|mkdir|open|stat|lstat|access|rename|symlink|readlink)[[:space:]]*\(' \
+    src/org.solibre.display/seat-helper/sys/runtime_folder.cc
+  [[ "${status}" -eq 1 ]]
+}

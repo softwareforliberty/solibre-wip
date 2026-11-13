@@ -135,3 +135,15 @@
   [[ "${protocol}" == *"seat helper's request decoder"*"hand-written"* ]]
   [[ "${protocol}" == *"fuzz"*"until \`scene-workers\` moves it onto the generator"* ]]
 }
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: display-core R53
+@test "gui.md's Open items line on the runtime folder says what display-core settled and what scene-workers keeps" {
+  local items
+  items="$(sed -n '/^## Open items/,$p' docs/architecture/gui.md | tr '\n' ' ' | tr -s ' ')"
+
+  [[ "${items}" == *"\`org.solibre.display/\` (root, 0755)"* ]]
+  [[ "${items}" == *"\`seat/\` (root:display, 0750"*"helper socket"* ]]
+  [[ "${items}" == *"\`core/\` (display:display, 0755"* ]]
+  [[ "${items}" == *"app-facing socket"*"reconnect sockets"*"for \`scene-workers\` to settle"* ]]
+}
