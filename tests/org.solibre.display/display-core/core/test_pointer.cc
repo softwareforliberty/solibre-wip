@@ -46,8 +46,20 @@ void TestAbsoluteMotionMapsZeroToOneOverTheWholeScreen() {
   CHECK(pointer.Position().x == 1279);
   CHECK(pointer.Position().y == 799);
   pointer.MoveToFraction(0.5, 0.25);
-  CHECK(pointer.Position().x == 639.5);
-  CHECK(pointer.Position().y == 199.75);
+  CHECK(pointer.Position().x == 640);
+  CHECK(pointer.Position().y == 200);
+}
+
+// libinput's fractions run over [0, 1), where pixel n of w covers n/w up to
+// (n+1)/w: 320 of 1280 lands on pixel 320, and the last value on the last.
+void TestAFractionOfThePixelsLandsOnThatPixel() {
+  Pointer pointer(1280, 800);
+  pointer.MoveToFraction(320.0 / 1280, 200.0 / 800);
+  CHECK(pointer.Position().x == 320);
+  CHECK(pointer.Position().y == 200);
+  pointer.MoveToFraction(32767.0 / 32768, 32767.0 / 32768);
+  CHECK(static_cast<int>(pointer.Position().x) == 1279);
+  CHECK(static_cast<int>(pointer.Position().y) == 799);
 }
 
 void TestAbsoluteMotionOutsideTheRangeStopsAtTheEdges() {
@@ -82,6 +94,7 @@ int main() {
   TestRelativeMotionMovesByTheDelta();
   TestRelativeMotionStopsAtTheEdges();
   TestAbsoluteMotionMapsZeroToOneOverTheWholeScreen();
+  TestAFractionOfThePixelsLandsOnThatPixel();
   TestAbsoluteMotionOutsideTheRangeStopsAtTheEdges();
   TestAbsoluteMotionReplacesThePosition();
   TestAOnePixelScreenHoldsThePointerStill();

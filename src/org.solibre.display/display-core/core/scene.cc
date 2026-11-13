@@ -1,5 +1,6 @@
 #include "scene.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
@@ -51,6 +52,15 @@ RectF Box(double x, double y, double width, double height, double scale) {
 // pixels, as the shaper gives it.
 RectF TextBox(double x, double y, double width, double height, double scale) {
   return {x * scale, y * scale, width * scale, height};
+}
+
+// The box cut to the outer box, the part of it that lies inside.
+RectF Within(const RectF &box, const RectF &outer) {
+  const double left = std::max(box.x, outer.x);
+  const double top = std::max(box.y, outer.y);
+  const double right = std::min(box.x + box.width, outer.x + outer.width);
+  const double bottom = std::min(box.y + box.height, outer.y + outer.height);
+  return {left, top, std::max(0.0, right - left), std::max(0.0, bottom - top)};
 }
 
 ColourRole ButtonFill(ButtonState state) {
@@ -126,9 +136,10 @@ SceneLayout Layout(const ScreenGeometry &screen, const ResolvedTheme &theme,
   layout.label =
       TextBox(inner_x, label_y, inner_width, TextHeight(label), scale);
   layout.field = Box(inner_x, field_y, inner_width, kFieldHeight, scale);
-  layout.field_text =
+  layout.field_text = Within(
       TextBox(inner_x + kFieldTextInset, text_y,
-              inner_width - 2 * kFieldTextInset, TextHeight(body), scale);
+              inner_width - 2 * kFieldTextInset, TextHeight(body), scale),
+      layout.field);
   layout.button = Box(button_x, button_y, kButtonWidth, kButtonHeight, scale);
   layout.button_text =
       TextBox(button_x, button_text_y, kButtonWidth, TextHeight(body), scale);

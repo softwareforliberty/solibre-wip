@@ -144,6 +144,18 @@ void TestTheFieldAndButtonAtScaleOne() {
   CHECK(IsBox(layout.button_text, 736, 480, 120, 16));
 }
 
+// A body font taller than the field's 36 units, as a theme may give.
+void TestTheTypedTextsBoxStaysInsideTheFieldForATallFont() {
+  FakeShaper shaper(3);
+  const SceneLayout layout = Layout({1280, 800, 1}, Light(), shaper);
+  CHECK(layout.field_text.y >= layout.field.y);
+  CHECK(layout.field_text.y + layout.field_text.height <=
+        layout.field.y + layout.field.height);
+  CHECK(layout.field_text.x >= layout.field.x);
+  CHECK(layout.field_text.x + layout.field_text.width <=
+        layout.field.x + layout.field.width);
+}
+
 void TestTheLayoutAtScaleOneAndAHalf() {
   FakeShaper shaper(1.5);
   const SceneLayout layout = Layout({1280, 800, 1.5}, Light(), shaper);
@@ -374,6 +386,7 @@ int main() {
   TestTheLogicalSizeIsThePixelsOverTheScaleRoundedDown();
   TestTheCardAndItsTextsAtScaleOne();
   TestTheFieldAndButtonAtScaleOne();
+  TestTheTypedTextsBoxStaysInsideTheFieldForATallFont();
   TestTheLayoutAtScaleOneAndAHalf();
   TestTheLayoutAtScaleTwo();
   TestTheLayoutShapesTheTitleTheLabelAndTheFontMetrics();

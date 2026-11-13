@@ -174,12 +174,16 @@ tasks, and the developer through `make run` and `make smoke-test`.
   Shift held on one keyboard applies to keys on another.
 - **R15:** The pointer starts at the screen's centre. Relative motion moves
   it by libinput's accelerated delta. Absolute motion maps the device's
-  whole range onto the whole screen. The pointer is clamped to the screen's
-  pixels.
+  whole range onto the whole screen: a value a fraction `f` of the way along
+  the range, `f` from 0 up to but not including 1, puts the pointer at `f`
+  times the screen's width and height, so each pixel has an equal share of
+  the range, and a value of 320 in 1280 of the range lands on pixel 320. The
+  pointer is clamped to the screen's pixels.
 - **R16:** The core draws the cursor ([The scene](#the-scene)) into the
   frame, with its hotspot at the pointer, so screendumps show it. Pointer
   events that arrive before the next frame is drawn give one frame, at the
-  latest position.
+  latest position. Motion that leaves the pointer on the same device pixel
+  gives no frame, though the button's state still follows the pointer.
 - **R17:** At start the core loads `themes/solibre.kdl` from the display
   bundle ([Theme file](#theme-file)). An invalid theme, or a font that
   FreeType can't load, prints its message and the core exits 1.
@@ -525,7 +529,10 @@ In logical units on a screen `W` by `H` units. Positions are rounded down.
 A text's box is as high as its font's ascender less its descender, and its
 baseline is the ascender below the box's top. Its width is the card's width
 less 2`p` for the title and the label, the field's width less 16 for the
-typed text, and the button's width for its label.
+typed text, and the button's width for its label. The typed text's box is
+cut to the field's box where its font is taller than the field, so that
+what the text draws never lies outside the damage the field's changes make
+(R28).
 
 The roles, by the kind of token each names:
 
@@ -542,7 +549,7 @@ The roles, by the kind of token each names:
 | Change | Damaged rectangles |
 | --- | --- |
 | The first frame, and a variant switch | the whole screen |
-| The pointer moved | the cursor's bounds before and after |
+| The pointer moved to another device pixel | the cursor's bounds before and after |
 | The button's state changed | the button's box |
 | The field's text changed | the field's box |
 
@@ -847,3 +854,6 @@ None.
 | 2026-11-13 | Theme file | The order within one whole-file check is given. | spec-4 spec-reviewer 3. |
 | 2026-11-13 | Assumptions | The Q3 budget and spike-risk lines are in the past tense, settled by the spike. | spec-4 spec-reviewer 4. |
 | 2026-11-13 | R51, R52 | `make run`'s serial port is `-serial mon:stdio`: the README says Ctrl-C interrupts the command and Ctrl-A then X quits QEMU; console-shell's R36 and R40 follow. | User decision: serial Ctrl-C goes to the guest. |
+| 2026-11-13 | R15 | An absolute fraction is multiplied by the screen's width and height, not by one less, so the tablet's range (which libinput scales to under 1) reaches the last pixel and QMP's pixel points land on their pixel. | rebuild-1 bug-reviewer 1: the pointer lagged the host pointer by up to 2 pixels and `cursor follows`' boxes missed its left column and top row. |
+| 2026-11-13 | R16, Damage | Pointer motion that stays on one device pixel gives no frame; the Damage row says the pointer moved to another pixel; the button's state still follows the pointer. | rebuild-1 spec-reviewer 3 (the code's choice was sound and the spec silent), bug-reviewer 4 (a move within one pixel can cross a fractional button edge). |
+| 2026-11-13 | The scene | The typed text's box is cut to the field's box. | rebuild-1 bug-reviewer 3: a body font taller than the field drew outside the damage, so a partial frame differed from a full redraw. |

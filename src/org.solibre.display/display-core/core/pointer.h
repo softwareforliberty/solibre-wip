@@ -15,8 +15,10 @@ class Pointer {
   /// Moves by `dx` and `dy` pixels, stopping at the screen's edges.
   void MoveBy(double dx, double dy);
 
-  /// Maps `x` and `y`, each from 0 to 1, over the whole screen: 0 is the
-  /// first pixel and 1 the last. A value outside that range stops at an edge.
+  /// Maps `x` and `y`, each from 0 up to but not including 1 (libinput's
+  /// range), over the whole screen: pixel n of w is the share from n/w up to
+  /// (n+1)/w, so 0 is the first pixel and the largest value the last. A value
+  /// outside that range stops at an edge.
   void MoveToFraction(double x, double y);
 
   [[nodiscard]] PointF Position() const { return position_; }

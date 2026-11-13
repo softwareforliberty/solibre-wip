@@ -84,11 +84,11 @@ void Session::MovePointer(double x, double y, bool absolute) {
     pointer_.MoveBy(x, y);
   }
   const PointF after = pointer_.Position();
-  if (SamePixel(before, after)) {
-    return;
+  if (!SamePixel(before, after)) {
+    Damage(CursorBounds(before, screen_.scale));
+    Damage(CursorBounds(after, screen_.scale));
   }
-  Damage(CursorBounds(before, screen_.scale));
-  Damage(CursorBounds(after, screen_.scale));
+  // A move within one pixel can still cross the button's fractional edge.
   ShowButton();
 }
 

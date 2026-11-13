@@ -4,6 +4,7 @@
 // frames built from it, and the button, field and variant rules.
 #include "core/session.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -141,6 +142,28 @@ void TestMotionWithinOnePixelWantsNoFrame() {
   CHECK(!f.session.WantsFrame());
   f.Move(0.4, 0.4);
   CHECK(f.session.WantsFrame());
+}
+
+// At 1283 pixels wide and scale 1.5 the card's left is an odd logical unit, so
+// the button's left edge falls inside a device pixel and a move within that
+// pixel can still cross it.
+void TestMotionWithinOnePixelStillCrossesAFractionalButtonEdge() {
+  constexpr int kWidth = 1283;
+  const ScreenGeometry screen{kWidth, 800, 1.5};
+  FakeShaper shaper(1.5);
+  const auto layout = solibre::display::Layout(
+      screen, solibre::display::Resolve(SampleTheme(), Variant::kLight),
+      shaper);
+  const double edge = layout.button.x;
+  const double middle = layout.button.y + layout.button.height / 2;
+  CHECK(edge != std::floor(edge));
+  Session session(screen, SampleTheme(), shaper);
+  session.Handle(PointerAbsolute{(edge - 0.1) / kWidth, middle / 800});
+  CHECK(session.State().button == ButtonState::kIdle);
+  session.Handle(PointerAbsolute{(edge + 0.1) / kWidth, middle / 800});
+  CHECK(session.State().button == ButtonState::kHovered);
+  session.Handle(PointerAbsolute{(edge - 0.1) / kWidth, middle / 800});
+  CHECK(session.State().button == ButtonState::kIdle);
 }
 
 void TestMotionAgainstAnEdgeWantsNoFrame() {
@@ -423,6 +446,7 @@ int main() {
   TestNothingIsWantedOnceTheFrameIsShown();
   TestInputThatChangesNothingWantsNoFrame();
   TestMotionWithinOnePixelWantsNoFrame();
+  TestMotionWithinOnePixelStillCrossesAFractionalButtonEdge();
   TestMotionAgainstAnEdgeWantsNoFrame();
   TestMotionDamagesTheCursorBeforeAndAfter();
   TestMotionBeforeTheNextFrameGivesOneFrameAtTheLatestPosition();

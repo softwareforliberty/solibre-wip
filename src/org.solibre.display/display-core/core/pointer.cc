@@ -21,7 +21,7 @@ void Pointer::MoveBy(double dx, double dy) {
 }
 
 void Pointer::MoveToFraction(double x, double y) {
-  position_ = {x * (width_ - 1), y * (height_ - 1)};
+  position_ = {x * width_, y * height_};
   Clamp();
 }
 
