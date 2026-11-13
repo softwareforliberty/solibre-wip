@@ -1,0 +1,43 @@
+// The core's message texts: the spec's Messages table, each a line that
+// starts `display-core: `. The reason (`strerror`) comes from the caller, as
+// this layer does no system call.
+#ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_MESSAGES_H_
+#define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_MESSAGES_H_
+
+#include <string>
+#include <string_view>
+
+namespace solibre::display {
+
+/// `display-core: cannot reach the seat helper: <reason>`
+[[nodiscard]] std::string CannotReachHelperMessage(std::string_view reason);
+
+/// `display-core: lost the seat helper`
+[[nodiscard]] std::string LostHelperMessage();
+
+/// `display-core: no screen found`
+[[nodiscard]] std::string NoScreenMessage();
+
+/// `display-core: cannot set the mode: <reason>`
+[[nodiscard]] std::string CannotSetModeMessage(std::string_view reason);
+
+/// `display-core: <file>: <problem>`, for an invalid theme (the problem a
+/// `ThemeError` holds) or an invalid settings file.
+[[nodiscard]] std::string FileProblemMessage(std::string_view file,
+                                             std::string_view problem);
+
+/// `display-core: font <token>: <path>: <reason>`
+[[nodiscard]] std::string FontMessage(std::string_view token,
+                                      std::string_view path,
+                                      std::string_view reason);
+
+/// `display-core: cannot compile the keymap; using the default`
+[[nodiscard]] std::string KeymapFallbackMessage();
+
+/// `display-core: <what failed>: <reason>`, for any other fatal error.
+[[nodiscard]] std::string FatalMessage(std::string_view what,
+                                       std::string_view reason);
+
+}  // namespace solibre::display
+
+#endif  // SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_MESSAGES_H_

@@ -256,6 +256,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_seat-sys     := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_display-core := -Isrc/$(DISPLAY_BUNDLE)/display-core \
         -Isrc/$(KDL_BUNDLE)
+    # Files of another bundle that a kind's programs link as well: the core
+    # reads its files with the KDL parser.
+    CXX_ALSO_display-core     := $(wildcard src/$(KDL_BUNDLE)/core/*.cc)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
     cxx_kind_layer = $(lastword $(CXX_LAYERS_$(1)))
     cxx_kind_tests = tests/$(call cxx_kind_bundle,$(1))/$(call cxx_kind_layer,$(1))
@@ -352,7 +355,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     cxx_src_dir = src/$(call cxx_bundle,$(1))/$(call cxx_kind_layer,$(call test_kind,$(1)))
     cxx_sources = $(call cxx_kind_tests,$(call test_kind,$(1)))/$(notdir $(1)).cc \
         $(foreach l,$(CXX_LAYERS_$(call test_kind,$(1))), \
-        $(wildcard src/$(call cxx_bundle,$(1))/$(l)/*.cc))
+        $(wildcard src/$(call cxx_bundle,$(1))/$(l)/*.cc)) \
+        $(CXX_ALSO_$(call test_kind,$(1)))
     sandbox_part = $(patsubst sandbox-%,%,$(call test_kind,$(1)))
     SANDBOX_CORE_SRCS := $(wildcard $(SANDBOX_SRC_DIR)/core/*.c)
     test_file = $(if $(call is_sandbox,$(1)), \

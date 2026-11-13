@@ -225,15 +225,17 @@ header as `"shared/<file>.h"`.
     the same pixels where they overlap, since each starts from the opaque
     background.
   - `colour.h`: `Colour` (straight RGBA bytes), `ParseColour`.
-  - `roles.h`: the scene's roles and the kind of token each names (the one
-    list R17 and the scene share).
+  - `roles.h`: one enum per kind of token, `ColourRole`, `RadiusRole`,
+    `SpacingRole` and `FontRole`, each with its role names: the one list
+    R17, the scene and the text edge share.
   - `theme.h`: `Theme` (each variant's colours, radii, spacings, fonts as
-    `FontToken {FontRef {bundle, file}, size, weight}`, durations, roles);
-    `LoadTheme(std::string_view text) -> std::expected<Theme, ThemeError>`
-    parses the file's text and checks it in
-    [Theme file](spec.md#theme-file)'s order, a `ThemeError` being the
-    parser's message or a `<where>` and problem; `ResolvedTheme
-    Resolve(const Theme &, Variant)`.
+    `FontToken {name, FontRef {bundle, file}, size, weight}`, durations,
+    roles); `LoadTheme(std::string_view text) -> std::expected<Theme,
+    ThemeError>` parses the file's text and checks it, role names against
+    `roles.h`, in [Theme file](spec.md#theme-file)'s order, a `ThemeError`
+    being the parser's message or a `<where>` and problem; `ResolvedTheme
+    Resolve(const Theme &, Variant)`, a `ResolvedTheme` holding arrays
+    indexed by the role enums, so it can't lack a role.
   - `settings.h`: `ReadKeyboardSettings` and `ReadDisplaySettings`, from the
     file's text or its absence, each giving the values and an optional
     `<problem>` (R14, R25).
@@ -305,9 +307,10 @@ header as `"shared/<file>.h"`.
 
 - **Job:** R17's font loading, R19.
 - **Depends on:** `core/`, FreeType and HarfBuzz.
-- **Interface:** `Fonts::Load(const ResolvedTheme &, scale, FontLocator)`
-  gives `std::expected<Fonts, FontError>` (the token, path and FreeType's
-  error string). `FontLocator` maps a `FontRef` to a path: the hierarchy in
+- **Interface:** `Fonts::Load(fonts, scale, FontLocator)`, `fonts` being
+  the two `FontToken`s indexed by `FontRole` (fonts don't change with the
+  variant), gives `std::expected<Fonts, FontError>` (the token's name,
+  path and FreeType's error string). `FontLocator` maps a `FontRef` to a path: the hierarchy in
   the program, the vendored fonts in tests. `Fonts` implements
   `core::TextShaper`: a face per font role at size × scale, `wght` set from
   the weight on variable fonts, unhinted, anti-aliased; it shapes left to
@@ -863,3 +866,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Display core (`geometry`), Testing | `Region` holds at most 16 rectangles, which may overlap, as the spec's Damage bounds them, with `Covers`. | spike-1 performance-reviewer 2 and 6, resource-leak-reviewer 2. |
 | 2026-11-13 | Display core (`geometry`, `session`), Testing | `Region::Area()`; `Frame::full` is damage over half the screen. | spike-2 performance-reviewer 2, with the spec's Definitions. |
 | 2026-11-13 | Display core (`damage`) | `DamageTracker` is made from the buffer count and the screen's rectangle, which every buffer and the kernel start with. | The rebuild: the whole screen at first needs the screen's size. |
+| 2026-11-13 | Display core (`roles`, `theme`), Text | Roles are one enum per kind with their names; `ResolvedTheme` holds arrays indexed by them; `FontToken` has its name; `Fonts::Load` takes the two font tokens and the scale. | spike-1 architecture-reviewer 3: role names were written in three places and looked up by string. |

@@ -433,30 +433,35 @@ Lengths are in logical units.
 | `variant "<name>" { color "<token>" "<colour>" … }` | exactly one each for `light` and `dark`, defining the same colour tokens; a colour is `#rrggbb` or `#rrggbbaa`, in hex digits of either case |
 | `radius "<token>" <n>` | `n` from 0 to 1000 |
 | `spacing "<token>" <n>` | `n` from 0 to 1000 |
-| `font "<token>" bundle="<bundle id>" file="<name>" size=<n> weight=<w>` | the file is `/system/current/fonts/<bundle id>/<name>`, and the name holds no `/`; `n` from 1 to 512; `w` from 1 to 1000 |
+| `font "<token>" bundle="<bundle id>" file="<name>" size=<n> weight=<w>` | the file is `/system/current/fonts/<bundle id>/<name>`; the bundle id follows filesystem-hierarchy's bundle id rule, and the name holds no `/` and isn't `.` or `..`; `n` from 1 to 512; `w` from 1 to 1000 |
 | `duration "<token>" <ms>` | `ms` from 0 to 10000; read but not yet used |
-| `role "<role>" "<token>"` | names a token of the kind the role needs; every role in [The scene](#the-scene) appears |
+| `role "<role>" "<token>"` | names a token of the kind the role needs, defined anywhere in the file; every role in [The scene](#the-scene) appears; a role the scene doesn't use is checked only by the name rule and for `duplicate`, and is otherwise ignored |
 
-A token name is unique within its kind, and a role appears once. An error
+A token name is unique within its kind, and a role and a variant each
+appear once. An error
 prints `display-core: <file>: <where>: <problem>` and nothing else, `<file>`
-being the file's absolute path. `<where>` is `node <n>` (1-based among its
-siblings) or the token or role name, and for `missing variant` and
-`missing role`, the variant or role name. Invalid KDL prints
+being the file's absolute path, and `<where>` being the problem's row in
+the table below, `node <n>` counting from 1 among the node's siblings.
+Invalid KDL prints
 `display-core: <file>: ` and the parser's message. Only the first error is
 reported: node errors in file order, then the whole-file checks
-(`missing variant`, `missing in <variant>`, `missing role`) in that order.
+(`missing variant`, `missing in <variant>`, `unknown token <token>`,
+`missing role`) in that order. Within a check, names are reported in file
+order, `light` before `dark` for `missing variant`, every `missing in dark`
+before any `missing in light`, and `missing role` in
+[The scene](#the-scene)'s role order.
 
-| Problem | Printed problem |
-| --- | --- |
-| An unknown node, wrong arguments or properties, a type annotation, or children where the table has none | `malformed node` |
-| A name that breaks the name rule | `invalid name` |
-| A colour that isn't `#rrggbb` or `#rrggbbaa` | `invalid colour` |
-| A number outside its range, or not an integer | `out of range` |
-| A token or role defined twice | `duplicate` |
-| `light` or `dark` missing | `missing variant` |
-| A colour token in one variant only | `missing in <variant>` |
-| A role naming no token of its kind | `unknown token <token>` |
-| A role the scene uses, not mapped | `missing role` |
+| Problem | `<where>` | Printed problem |
+| --- | --- | --- |
+| An unknown node, wrong arguments or properties, a type annotation, children where the table has none, or a font's bundle or file that breaks its rule | `node <n>` | `malformed node` |
+| A name that breaks the name rule | that name | `invalid name` |
+| A colour that isn't `#rrggbb` or `#rrggbbaa` | its token | `invalid colour` |
+| A number outside its range, or not an integer | its token | `out of range` |
+| A token, role or variant defined twice | that name | `duplicate` |
+| `light` or `dark` missing | that variant | `missing variant` |
+| A colour token in one variant only | that token | `missing in <variant>` |
+| A role naming no token of its kind | the role | `unknown token <token>` |
+| A role the scene uses, not mapped | the role | `missing role` |
 
 ### Machine settings
 
@@ -754,3 +759,6 @@ None.
 | 2026-11-13 | Assumptions | A User decision entry: event devices stay read-write. | spike-1 security-reviewer 2, rejected by the user so keyboard LEDs work. |
 | 2026-11-13 | Assumptions | The helper's remaining uid-0 powers are recorded as accepted until the sandbox work. | spike-2 security-reviewer 1. |
 | 2026-11-13 | R27, Damage | Each damage set holds at most 16 rectangles, past which they become their bounding rectangle. | spike-1 performance-reviewer 2, resource-leak-reviewer 2: damage grew with input while a flip was pending. |
+| 2026-11-13 | Theme file | A font's bundle follows the bundle id rule and its file isn't `.` or `..`; a role may name a token defined later, and `unknown token` is a whole-file check; a role the scene doesn't use is ignored; a variant defined twice is `duplicate`, its `<where>` its name. | spike-1 security-reviewer 4 (a path outside the fonts folder), spec-reviewer 24 (rules the table left open). |
+| 2026-11-13 | Theme file | Each problem names its `<where>`. | spike-2 spec-reviewer 5: `unknown token`'s `<where>` was left open. |
+| 2026-11-13 | Theme file | The order within one whole-file check is given. | spec-4 spec-reviewer 3. |
