@@ -214,9 +214,16 @@ header as `"shared/<file>.h"`.
   R27's damage, R29's decisions, R30's order, R31's text.
 - **Depends on:** the C++ standard library and `<kdl.h>`.
 - **Interface:**
-  - `geometry.h`: `PointF`, `RectF`, `PixelRect`; `Region` (disjoint
-    `PixelRect`s: `Add`, `Intersect`, `Rects`), `RoundOut(RectF)`, and
-    `ToDevice(RectF, double scale)`.
+  - `geometry.h`: `PointF`, `RectF`, `PixelRect`; `Region` (at most 16
+    `PixelRect`s, which may overlap, as the spec's [Damage](spec.md#damage)
+    bounds them: `Add` drops a rectangle inside one held and replaces the
+    held ones inside it, and a 17th makes one bounding rectangle;
+    `Intersect`, `Rects`, `Covers(PixelRect)`, and `Area()`, the pixel
+    count of the rectangles' union, overlaps counted once),
+    `RoundOut(RectF)`, and
+    `ToDevice(RectF, double scale)`. A frame drawn once per rectangle gives
+    the same pixels where they overlap, since each starts from the opaque
+    background.
   - `colour.h`: `Colour` (straight RGBA bytes), `ParseColour`.
   - `roles.h`: the scene's roles and the kind of token each names (the one
     list R17 and the scene share).
@@ -252,7 +259,7 @@ header as `"shared/<file>.h"`.
   - `input_events.h`: `InputEvent`, `std::variant<KeyPress {text,
     backspace}, KeyRelease, PointerMotion {dx, dy}, PointerAbsolute {x, y}
     (0 to 1), PointerButton {left, pressed}>`.
-  - `damage.h`: `DamageTracker(buffer count)`: `Add(Region)`,
+  - `damage.h`: `DamageTracker(buffer count, screen)`: `Add(Region)`,
     `ForBuffer(i)` (R27's union since buffer `i` last held a frame, the
     whole screen at first), `ForKernel()` (the changes since the frame on
     screen), `Drawn(i)`.
@@ -265,7 +272,9 @@ header as `"shared/<file>.h"`.
   - `session.h`: `class Session`, made from the screen size, scale, theme
     and a `TextShaper &`: `Handle(InputEvent)` applies R15, R21 to R23 and adds
     [Damage](spec.md#damage); `WantsFrame()`; `BuildFrame(buffer) ->
-    Frame {DrawList, Region clip, Region kernel, bool full}`;
+    Frame {DrawList, Region clip, Region kernel, bool full}`, `full` being
+    the spec's full frame: `clip.Area()` more than half the screen's
+    pixels, so a burst's bounding rectangle counts by its size;
     `FrameShown(buffer)`.
   - `frame_stats.h`: `FrameStats`: `Record(full, milliseconds)`,
     `Text()` ([Frame times](spec.md#frame-times)), and `NextWrite(now) ->
@@ -752,7 +761,7 @@ header as `"shared/<file>.h"`.
 | R24 | Display core (`session`) |
 | R25 | Display core (`settings`, `geometry`), CPU renderer |
 | R26 | Display core (`draw_list`), CPU renderer, Boundary rules |
-| R27 | Display core (`damage`), CPU renderer, System edges (`drm`) |
+| R27 | Display core (`geometry`, `damage`), CPU renderer, System edges (`drm`) |
 | R28 | CPU renderer, Gates and tests (`display-render`) |
 | R29 | Display core (`session`, `frame_stats`, `frame_pump`), System edges (`loop`) |
 | R30 | Display core (`frame_pump`), System edges (`drm`), Composition |
@@ -851,3 +860,6 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Seat helper (`privileges`, `messages`, `main.cc`), Gates and tests, Errors | `DropPrivileges` after the runtime folder; the seat imports allow `prctl` and `capset`; the helper's fatal-error line. | spike-1 security-reviewer 3 and spec-reviewer 13 (spec R8 and Messages). |
 | 2026-11-13 | Flows | The helper start flow is `Bind`, `DropPrivileges`, `Listen`. | spike-2 architecture-reviewer 1. |
 | 2026-11-13 | State | `CpuRenderer` owns the polygon masks and lives as long as the loop; `DeviceTable` keeps each descriptor's path. | design-3 architecture-reviewer 4. |
+| 2026-11-13 | Display core (`geometry`), Testing | `Region` holds at most 16 rectangles, which may overlap, as the spec's Damage bounds them, with `Covers`. | spike-1 performance-reviewer 2 and 6, resource-leak-reviewer 2. |
+| 2026-11-13 | Display core (`geometry`, `session`), Testing | `Region::Area()`; `Frame::full` is damage over half the screen. | spike-2 performance-reviewer 2, with the spec's Definitions. |
+| 2026-11-13 | Display core (`damage`) | `DamageTracker` is made from the buffer count and the screen's rectangle, which every buffer and the kernel start with. | The rebuild: the whole screen at first needs the screen's size. |

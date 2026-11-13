@@ -221,9 +221,10 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R27:** Each frame redraws only its damage: the union of the
   [Damage](#damage) rectangles of every change since the buffer it draws
   into last held a frame (the whole screen for a buffer's first frame),
-  rounded out to whole pixels. It writes no pixel outside that union, and
-  it tells the kernel only the rectangles of the changes since the frame on
-  screen.
+  kept as [Damage](#damage) bounds them, rounded out to whole pixels. It
+  writes no pixel outside that union, and it tells the kernel only the
+  rectangles of the changes since the frame on screen, bounded the same
+  way.
 - **R28:** A frame drawn from damage is an offline match for a full redraw
   of the same state.
 - **R29:** The core draws no frame while nothing in [Damage](#damage)
@@ -509,6 +510,11 @@ The roles, by the kind of token each names:
 | The button's state changed | the button's box |
 | The field's text changed | the field's box |
 
+Each set of damage rectangles, each buffer's and the kernel's, holds at
+most 16. A rectangle inside one already held adds nothing, one that holds
+others replaces them, and a 17th replaces them all with their bounding
+rectangle.
+
 ### Frame times
 
 The core replaces `core/frame-times` (writing a new file and renaming it)
@@ -747,3 +753,4 @@ None.
 | 2026-11-13 | Messages | The helper gains `seat-helper: <what failed>: <strerror>` for any other fatal error. | spike-1 spec-reviewer 13: the helper's signalfd, listen and capability failures had no message. |
 | 2026-11-13 | Assumptions | A User decision entry: event devices stay read-write. | spike-1 security-reviewer 2, rejected by the user so keyboard LEDs work. |
 | 2026-11-13 | Assumptions | The helper's remaining uid-0 powers are recorded as accepted until the sandbox work. | spike-2 security-reviewer 1. |
+| 2026-11-13 | R27, Damage | Each damage set holds at most 16 rectangles, past which they become their bounding rectangle. | spike-1 performance-reviewer 2, resource-leak-reviewer 2: damage grew with input while a flip was pending. |

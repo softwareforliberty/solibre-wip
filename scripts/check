@@ -388,7 +388,7 @@ main() {
   local udev_upper_files udev_device_files udev_files gui_core_files
   local kdl_files shared_files seat_core_files seat_files display_files
   local render_files render_dependants text_dependants devices_dependants
-  local sys_dependants display_top_files
+  local sys_dependants display_top_files display_core_files
   mapfile -t all_files < <(files)
   mapfile -t dockerfiles < <(files '*Dockerfile')
   mapfile -t shell_files < <(dev shfmt -f "${all_files[@]}")
@@ -425,9 +425,10 @@ main() {
   mapfile -t seat_core_files < <(files "${SEAT_DIR}/core/*")
   mapfile -t seat_files < <(files "${SEAT_DIR}/*")
   mapfile -t display_files < <(files "${DISPLAY_CORE_DIR}/*")
+  mapfile -t display_core_files < <(files "${DISPLAY_CORE_DIR}/core/*")
   mapfile -t render_files < <(files "${DISPLAY_CORE_DIR}/render/*")
   cxx_core_files=("${udev_core_files[@]}" "${gui_core_files[@]}"
-    "${kdl_files[@]}" "${shared_files[@]}")
+    "${kdl_files[@]}" "${shared_files[@]}" "${display_core_files[@]}")
   mapfile -t render_dependants < <(files "${DISPLAY_CORE_DIR}/core/*" \
     "${DISPLAY_CORE_DIR}/text/*" "${DISPLAY_CORE_DIR}/sys/*" \
     "${DISPLAY_CORE_DIR}/devices/*")
