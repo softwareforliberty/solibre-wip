@@ -15,7 +15,7 @@ namespace solibre::display {
 /// or the errno.
 [[nodiscard]] std::expected<UniqueFd, int> OpenFolder(std::string_view path);
 
-/// Removes the file at `path`; or the errno.
+/// Removes the file at `path`, which is done when none is there; or the errno.
 [[nodiscard]] std::expected<void, int> RemoveFile(std::string_view path);
 
 /// What the errno means, in words.

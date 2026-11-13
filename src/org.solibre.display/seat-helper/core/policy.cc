@@ -54,10 +54,9 @@ std::string Join(const std::vector<std::string> &parts) {
 // Whether the path's components begin with the folder's, as they are written,
 // with no link or `..` worked out.
 bool BeginsWithFolder(std::string_view path, std::string_view folder) {
-  const std::deque<std::string> parts = Components(path);
-  const std::deque<std::string> base = Components(folder);
-  return parts.size() >= base.size() &&
-         std::equal(base.begin(), base.end(), parts.begin());
+  const auto parts = Components(path);
+  const auto base = Components(folder);
+  return std::ranges::mismatch(base, parts).in1 == base.end();
 }
 
 // Walks a path, one component at a time, with the links replaced as they are

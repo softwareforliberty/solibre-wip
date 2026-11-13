@@ -38,13 +38,6 @@ int Fail(std::string_view what, int error) {
   return 1;
 }
 
-// Removes the socket on the way out. Gives the exit status.
-int RemoveSocket(const std::string &path) {
-  const auto removed = solibre::display::RemoveFile(path);
-  const bool failed = !removed && removed.error() != ENOENT;
-  return failed ? Fail("remove the socket", removed.error()) : 0;
-}
-
 }  // namespace
 
 int main() {
@@ -91,5 +84,6 @@ int main() {
   if (!served) {
     return Fail("serve", served.error());
   }
-  return RemoveSocket(socket_path);
+  const auto removed = solibre::display::RemoveFile(socket_path);
+  return removed ? 0 : Fail("remove the socket", removed.error());
 }

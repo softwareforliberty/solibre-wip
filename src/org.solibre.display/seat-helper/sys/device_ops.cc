@@ -24,12 +24,11 @@ namespace solibre::display {
 
 namespace {
 
-// The take-back ioctl of a kind of device. Both take no argument.
-int TakeBackIoctl(int fd, DeviceKind kind) {
-  // ioctl is variadic in its C declaration.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  return ::ioctl(fd, TakeBackRequest(kind), 0);
-}
+// The type `ioctl` takes its request as: `int` in musl, `unsigned long` in
+// glibc, which the tests are built with.
+template <typename Request>
+[[maybe_unused]] Request RequestTypeOf(int (*)(int, Request, ...));
+using IoctlRequest = decltype(RequestTypeOf(&::ioctl));
 
 }  // namespace
 
@@ -95,7 +94,11 @@ std::optional<TakeBackFailure> DeviceTable::TakeBackOne(DeviceHandle handle) {
     return std::nullopt;
   }
   std::optional<TakeBackFailure> failure;
-  if (TakeBackIoctl(found->second.fd.Get(), found->second.kind) != 0) {
+  const auto request =
+      static_cast<IoctlRequest>(TakeBackRequest(found->second.kind));
+  // ioctl is variadic in its C declaration, and both requests take no argument.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  if (::ioctl(found->second.fd.Get(), request, 0) != 0) {
     failure = TakeBackFailure{found->second.path, errno};
   }
   held_.erase(found);

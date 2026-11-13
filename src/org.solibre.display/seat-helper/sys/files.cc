@@ -28,7 +28,7 @@ std::expected<UniqueFd, int> OpenFolder(std::string_view path) {
 
 std::expected<void, int> RemoveFile(std::string_view path) {
   const std::string file(path);
-  if (::unlink(file.c_str()) != 0) {
+  if (::unlink(file.c_str()) != 0 && errno != ENOENT) {
     return std::unexpected(errno);
   }
   return {};

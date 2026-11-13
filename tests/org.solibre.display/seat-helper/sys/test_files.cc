@@ -61,11 +61,8 @@ void TestRemoveFileRemovesAFileAndAFileOnly(const ScratchTree &tree) {
   CHECK(RemoveFile(tree.Root() + "/plain").has_value());
   struct stat info {};
   CHECK(::stat((tree.Root() + "/plain").c_str(), &info) != 0);
-  const auto missing = RemoveFile(tree.Root() + "/plain");
-  CHECK(!missing.has_value());
-  if (!missing) {
-    CHECK(missing.error() == ENOENT);
-  }
+  // A file that is not there is already as removed as it can be.
+  CHECK(RemoveFile(tree.Root() + "/plain").has_value());
   CHECK(!RemoveFile(tree.Root() + "/folder").has_value());
 }
 

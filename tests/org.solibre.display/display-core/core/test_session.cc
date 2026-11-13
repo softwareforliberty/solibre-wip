@@ -298,15 +298,31 @@ void TestTheButtonIsHoveredWhileThePointerIsOverIt() {
         SampleColour(ColourRole::kButtonFill, Variant::kLight));
 }
 
+// The pointer moved to a whole pixel by relative motion, which is exact.
+void GoTo(Fixture &f, double x, double y) {
+  const auto here = f.session.PointerPosition();
+  f.Move(x - here.x, y - here.y);
+}
+
+// The box is [736, 856) by [470, 506): each edge pixel is the first one on its
+// side of it.
 void TestTheButtonsEdgesAreInsideItsBox() {
   Fixture f;
-  f.session.Handle(PointerAbsolute{735.0 / 1279, 470.0 / 799});
+  GoTo(f, 735, 480);
   CHECK(f.session.State().button == ButtonState::kIdle);
-  f.session.Handle(PointerAbsolute{736.0 / 1279, 470.0 / 799});
+  GoTo(f, 736, 480);
   CHECK(f.session.State().button == ButtonState::kHovered);
-  f.session.Handle(PointerAbsolute{855.0 / 1279, 505.0 / 799});
+  GoTo(f, 855, 480);
   CHECK(f.session.State().button == ButtonState::kHovered);
-  f.session.Handle(PointerAbsolute{856.0 / 1279, 505.0 / 799});
+  GoTo(f, 856, 480);
+  CHECK(f.session.State().button == ButtonState::kIdle);
+  GoTo(f, 800, 469);
+  CHECK(f.session.State().button == ButtonState::kIdle);
+  GoTo(f, 800, 470);
+  CHECK(f.session.State().button == ButtonState::kHovered);
+  GoTo(f, 800, 505);
+  CHECK(f.session.State().button == ButtonState::kHovered);
+  GoTo(f, 800, 506);
   CHECK(f.session.State().button == ButtonState::kIdle);
 }
 

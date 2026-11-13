@@ -93,18 +93,14 @@ void GiveBack(SeatClient &client, Candidate candidate) {
   client.Close(std::move(candidate.device));
 }
 
-// Opens every screen device through the helper (R10), and keeps the one
-// `ChooseScreen` takes, with its connector and mode in `choice`. The others go
-// back to the helper. Gives the fatal message when there is none to keep.
-std::expected<Candidate, std::string> TakeScreen(SeatClient &client,
-                                                 Choice &choice) {
-  const auto listed = ListScreens();
-  if (!listed) {
-    return std::unexpected(FatalMessage("screens", listed.error()));
-  }
+// Opens each listed screen device through the helper and reads it. The ones
+// that fail to open or to read are left out; the rest are given, with what the
+// kernel says of each in `infos`, in the same order.
+std::vector<Candidate> OpenCandidates(SeatClient &client,
+                                      const std::vector<ScreenDevice> &listed,
+                                      std::vector<ScreenInfo> &infos) {
   std::vector<Candidate> candidates;
-  std::vector<ScreenInfo> infos;
-  for (const ScreenDevice &listing : *listed) {
+  for (const ScreenDevice &listing : listed) {
     auto device = client.Open(listing.devnode, kOpenReadWrite);
     if (!device) {
       continue;
@@ -117,21 +113,36 @@ std::expected<Candidate, std::string> TakeScreen(SeatClient &client,
     infos.push_back(screen->Info());
     candidates.push_back({std::move(*device), std::move(*screen)});
   }
+  return candidates;
+}
+
+// Opens every screen device through the helper (R10), and keeps the one
+// `ChooseScreen` takes, with its connector and mode in `choice`. The others go
+// back to the helper. Gives the fatal message when there is none to keep.
+std::expected<Candidate, std::string> TakeScreen(SeatClient &client,
+                                                 Choice &choice) {
+  const auto listed = ListScreens();
+  if (!listed) {
+    return std::unexpected(FatalMessage("screens", listed.error()));
+  }
+  std::vector<ScreenInfo> infos;
+  std::vector<Candidate> candidates = OpenCandidates(client, *listed, infos);
   const auto chosen = ChooseScreen(infos);
+  const std::size_t wanted = chosen ? chosen->screen : candidates.size();
   std::optional<Candidate> kept;
   for (std::size_t i = 0; i < candidates.size(); ++i) {
-    if (chosen && i == chosen->screen) {
+    if (i == wanted) {
       kept.emplace(std::move(candidates[i]));
     } else {
       GiveBack(client, std::move(candidates[i]));
     }
   }
-  if (!kept) {
+  if (!chosen || !kept) {
     return std::unexpected(client.Lost() ? LostHelperMessage()
                                          : NoScreenMessage());
   }
   choice = *chosen;
-  return std::move(*kept);
+  return *std::move(kept);
 }
 
 // The screen device the core keeps, given back to the helper (with `Close`)
@@ -305,10 +316,11 @@ std::expected<Theme, std::string> LoadThemeFile() {
   if (!file) {
     return std::unexpected(FatalMessage(path, Reason(file.error())));
   }
-  if (!*file) {
+  const std::optional<std::string> &text = *file;
+  if (!text) {
     return std::unexpected(FatalMessage(path, Reason(ENOENT)));
   }
-  auto theme = LoadTheme(**file);
+  auto theme = LoadTheme(*text);
   if (!theme) {
     return std::unexpected(FileProblemMessage(path, theme.error().text));
   }
