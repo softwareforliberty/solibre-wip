@@ -20,8 +20,9 @@
 #include <variant>
 #include <vector>
 
+#include "../../socket_io.h"
 #include "shared/protocol.h"
-#include "sys/unique_fd.h"
+#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -110,24 +111,7 @@ class ScriptedHelper {
   }
 
   void Send(const Answer &answer) {
-    iovec vector{const_cast<std::byte *>(answer.bytes.data()),
-                 answer.bytes.size()};
-    std::vector<char> control(
-        CMSG_SPACE(sizeof(int) * answer.descriptors.size()));
-    msghdr header{};
-    header.msg_iov = &vector;
-    header.msg_iovlen = 1;
-    if (!answer.descriptors.empty()) {
-      header.msg_control = control.data();
-      header.msg_controllen = control.size();
-      cmsghdr *message = CMSG_FIRSTHDR(&header);
-      message->cmsg_level = SOL_SOCKET;
-      message->cmsg_type = SCM_RIGHTS;
-      message->cmsg_len = CMSG_LEN(sizeof(int) * answer.descriptors.size());
-      std::ranges::copy(std::as_bytes(std::span(answer.descriptors)),
-                        reinterpret_cast<std::byte *>(CMSG_DATA(message)));
-    }
-    ::sendmsg(socket_.Get(), &header, MSG_NOSIGNAL);
+    SendWith(socket_.Get(), answer.bytes, answer.descriptors);
     for (const int descriptor : answer.descriptors) {
       ::close(descriptor);
     }

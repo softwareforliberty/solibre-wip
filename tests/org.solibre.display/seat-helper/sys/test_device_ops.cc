@@ -24,7 +24,7 @@
 #include "core/connection.h"
 #include "core/policy.h"
 #include "shared/devices.h"
-#include "sys/unique_fd.h"
+#include "shared/unique_fd.h"
 
 namespace {
 

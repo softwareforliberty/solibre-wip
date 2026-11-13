@@ -19,15 +19,9 @@ namespace solibre::display {
 
 namespace {
 
-struct ContextDeleter {
-  void operator()(xkb_context *context) const { xkb_context_unref(context); }
-};
-struct KeymapDeleter {
-  void operator()(xkb_keymap *keymap) const { xkb_keymap_unref(keymap); }
-};
-struct StateDeleter {
-  void operator()(xkb_state *state) const { xkb_state_unref(state); }
-};
+// An xkbcommon object, given back with its own unref function.
+template <typename T>
+using Owned = std::unique_ptr<T, void (*)(T *)>;
 
 // xkbcommon's keycodes are evdev's plus 8.
 constexpr std::uint32_t kEvdevOffset = 8;
@@ -50,10 +44,12 @@ std::string TextOf(xkb_state *state, xkb_keycode_t code) {
 
 }  // namespace
 
+// The members are destroyed in reverse order: the state, the keymap, then the
+// context they come from.
 struct Keymap::Impl {
-  std::unique_ptr<xkb_context, ContextDeleter> context;
-  std::unique_ptr<xkb_keymap, KeymapDeleter> keymap;
-  std::unique_ptr<xkb_state, StateDeleter> state;
+  Owned<xkb_context> context{nullptr, xkb_context_unref};
+  Owned<xkb_keymap> keymap{nullptr, xkb_keymap_unref};
+  Owned<xkb_state> state{nullptr, xkb_state_unref};
 };
 
 Keymap::Keymap(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
@@ -67,18 +63,19 @@ std::expected<std::unique_ptr<Keymap>, std::string> Keymap::Compile(
     return std::unexpected("cannot create the xkbcommon context");
   }
   xkb_context_set_log_level(impl->context.get(), XKB_LOG_LEVEL_CRITICAL);
+  // A name left empty takes xkbcommon's default for it.
   const xkb_rule_names names = {
       NameOrDefault(settings.rules), NameOrDefault(settings.model),
       NameOrDefault(settings.layout), NameOrDefault(settings.variant),
       NameOrDefault(settings.options)};
   impl->keymap.reset(xkb_keymap_new_from_names(impl->context.get(), &names,
                                                XKB_KEYMAP_COMPILE_NO_FLAGS));
-  if (!impl->keymap) {
-    return std::unexpected("cannot compile the keymap");
+  if (impl->keymap) {
+    impl->state.reset(xkb_state_new(impl->keymap.get()));
   }
-  impl->state.reset(xkb_state_new(impl->keymap.get()));
-  if (!impl->state) {
-    return std::unexpected("cannot create the keyboard state");
+  if (!impl->keymap || !impl->state) {
+    return std::unexpected(impl->keymap ? "cannot create the keyboard state"
+                                        : "cannot compile the keymap");
   }
   return std::unique_ptr<Keymap>(new Keymap(std::move(impl)));
 }

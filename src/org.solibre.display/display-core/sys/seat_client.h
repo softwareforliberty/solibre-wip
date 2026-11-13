@@ -5,13 +5,16 @@
 
 #include <fcntl.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 
-#include "sys/unique_fd.h"
+#include "shared/interface.h"
+#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -24,6 +27,14 @@ struct RetryPolicy {
   int total_ms = 0;  // The most time to keep trying for.
 };
 
+/// The clock and the waiting `Connect` uses, which a test replaces.
+class Waits : public Interface {
+ public:
+  /// The time, in milliseconds from any fixed start.
+  virtual double NowMs() = 0;
+  virtual void SleepMs(int milliseconds) = 0;
+};
+
 /// A device the helper opened for us: its descriptor, which is close-on-exec,
 /// and the handle that gives it back. Move-only; the caller owns it and gives
 /// it back with `SeatClient::Close`.
@@ -32,13 +43,16 @@ struct SeatDevice {
   std::uint32_t handle = 0;
 };
 
+/// The core's connection to the seat helper. It owns the socket and the
+/// descriptors it has handed out for libinput; one thread uses it at a time.
 class SeatClient {
  public:
   /// Connects to the helper socket at `path`, trying again every
   /// `retry.retry_ms` for up to `retry.total_ms` while it isn't there yet
-  /// (R9). The errno of the last try on a failure.
+  /// (R9). The errno of the last try on a failure. `waits` is the system's
+  /// clock and sleep when it is null.
   static std::expected<std::unique_ptr<SeatClient>, int> Connect(
-      const std::string &path, RetryPolicy retry);
+      const std::string &path, RetryPolicy retry, Waits *waits = nullptr);
 
   /// A client over a connected socket.
   static std::unique_ptr<SeatClient> Adopt(UniqueFd socket);

@@ -18,6 +18,8 @@
 #include <utility>
 #include <vector>
 
+#include "core/session.h"
+
 namespace solibre::display {
 
 // The kernel's ioctls take addresses as 64-bit integers, and a variable
@@ -34,6 +36,13 @@ constexpr std::uint32_t kBytesPerPixel = 4;
 constexpr int kFixedPointShift = 16;
 constexpr std::uint32_t kConnected = 1;
 constexpr std::size_t kEventBytes = 1024;
+// A mask holds one bit for each of the first 32 CRTCs.
+constexpr std::size_t kMaskBits = 32;
+
+// Whether the CRTC at `index` is in a mask of possible CRTCs.
+bool CanDrive(std::uint32_t mask, std::size_t index) {
+  return index < kMaskBits && ((mask >> index) & 1U) != 0;
+}
 
 // The type `ioctl` takes its request as: `int` in musl, `unsigned long` in
 // glibc, which the tests are built with.
@@ -250,7 +259,7 @@ std::expected<void, int> Screen::ChoosePlane(std::size_t crtc_index) {
     drm_mode_get_plane plane{};
     plane.plane_id = id;
     if (Ioctl(fd_, DRM_IOCTL_MODE_GETPLANE, &plane) < 0 ||
-        (plane.possible_crtcs & (1U << crtc_index)) == 0) {
+        !CanDrive(plane.possible_crtcs, crtc_index)) {
       continue;
     }
     // The primary plane, whatever order the kernel lists them in: a cursor or
@@ -336,6 +345,35 @@ std::expected<void, int> Screen::MakeBuffer(Buffer &buffer) const {
   return {};
 }
 
+std::expected<std::size_t, int> Screen::PickCrtc(const Connector &chosen) {
+  // The first CRTC any of the connector's encoders can drive.
+  for (const std::uint32_t id : chosen.encoders) {
+    drm_mode_get_encoder encoder{};
+    encoder.encoder_id = id;
+    if (Ioctl(fd_, DRM_IOCTL_MODE_GETENCODER, &encoder) < 0) {
+      return std::unexpected(errno);
+    }
+    for (std::size_t i = 0; i < crtcs_.size(); ++i) {
+      if (CanDrive(encoder.possible_crtcs, i)) {
+        return i;
+      }
+    }
+  }
+  return std::unexpected(ENODEV);
+}
+
+std::expected<void, int> Screen::MakeBuffers() {
+  buffers_.resize(Session::kBuffers);
+  for (Buffer &buffer : buffers_) {
+    if (auto made = MakeBuffer(buffer); !made) {
+      return made;
+    }
+  }
+  // A new buffer is zeroed before its first frame (R26).
+  std::memset(buffers_[0].memory, 0, buffers_[0].size);
+  return {};
+}
+
 std::expected<void, int> Screen::Start(std::size_t connector,
                                        std::size_t mode) {
   if (connector >= connectors_.size() ||
@@ -345,25 +383,9 @@ std::expected<void, int> Screen::Start(std::size_t connector,
   const Connector &chosen = connectors_[connector];
   mode_ = chosen.modes[mode];
   connector_ = chosen.id;
-  // The first CRTC any of the connector's encoders can drive.
-  std::optional<std::size_t> crtc_index;
-  for (const std::uint32_t id : chosen.encoders) {
-    drm_mode_get_encoder encoder{};
-    encoder.encoder_id = id;
-    if (Ioctl(fd_, DRM_IOCTL_MODE_GETENCODER, &encoder) < 0) {
-      return std::unexpected(errno);
-    }
-    for (std::size_t i = 0; i < crtcs_.size() && !crtc_index; ++i) {
-      if ((encoder.possible_crtcs & (1U << i)) != 0) {
-        crtc_index = i;
-      }
-    }
-    if (crtc_index) {
-      break;
-    }
-  }
+  const auto crtc_index = PickCrtc(chosen);
   if (!crtc_index) {
-    return std::unexpected(ENODEV);
+    return std::unexpected(crtc_index.error());
   }
   crtc_ = crtcs_[*crtc_index];
   if (auto plane = ChoosePlane(*crtc_index); !plane) {
@@ -377,18 +399,20 @@ std::expected<void, int> Screen::Start(std::size_t connector,
     return std::unexpected(blob.error());
   }
   mode_blob_ = *blob;
-  buffers_.resize(2);
-  for (Buffer &buffer : buffers_) {
-    if (auto made = MakeBuffer(buffer); !made) {
-      return made;
-    }
+  if (auto made = MakeBuffers(); !made) {
+    return made;
   }
   // Buffer 0 is shown cleared with a blocking modeset, so the kernel refusing
   // the mode fails here; every later commit is non-blocking.
-  std::memset(buffers_[0].memory, 0, buffers_[0].size);
   if (auto shown = Commit(0, Region(), true); !shown) {
     return shown;
   }
+  return SetNonBlocking();
+}
+
+// Makes the device's descriptor non-blocking, so that reading its events never
+// waits.
+std::expected<void, int> Screen::SetNonBlocking() const {
   const int flags = ::fcntl(fd_, F_GETFL);
   if (flags < 0 || ::fcntl(fd_, F_SETFL, flags | O_NONBLOCK) < 0) {
     return std::unexpected(errno);
@@ -409,63 +433,85 @@ std::expected<void, int> Screen::Present(std::size_t index,
   return Commit(index, kernel, false);
 }
 
-std::expected<void, int> Screen::Commit(std::size_t index, const Region &kernel,
-                                        bool modeset) {
+// The properties of one commit, in the groups the atomic ioctl takes: for each
+// object, how many properties and their ids and values.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the ioctl reads through its members.
+struct AtomicRequest {
   std::vector<std::uint32_t> objects;
   std::vector<std::uint32_t> counts;
   std::vector<std::uint32_t> properties;
   std::vector<std::uint64_t> values;
-  const auto begin = [&](std::uint32_t object) {
+
+  void Begin(std::uint32_t object) {
     objects.push_back(object);
     counts.push_back(0);
-  };
-  const auto set = [&](std::uint32_t property, std::uint64_t value) {
+  }
+  void Set(std::uint32_t property, std::uint64_t value) {
     properties.push_back(property);
     values.push_back(value);
     ++counts.back();
-  };
-  if (modeset) {
-    begin(connector_);
-    set(properties_.connector_crtc, crtc_);
-    begin(crtc_);
-    set(properties_.crtc_mode, mode_blob_);
-    set(properties_.crtc_active, 1);
   }
-  begin(plane_);
-  set(properties_.plane_fb, buffers_[index].framebuffer);
-  set(properties_.plane_crtc, crtc_);
-  set(properties_.plane_src_x, 0);
-  set(properties_.plane_src_y, 0);
-  set(properties_.plane_src_w, static_cast<std::uint64_t>(mode_.hdisplay)
-                                   << kFixedPointShift);
-  set(properties_.plane_src_h, static_cast<std::uint64_t>(mode_.vdisplay)
-                                   << kFixedPointShift);
-  set(properties_.plane_crtc_x, 0);
-  set(properties_.plane_crtc_y, 0);
-  set(properties_.plane_crtc_w, mode_.hdisplay);
-  set(properties_.plane_crtc_h, mode_.vdisplay);
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+void Screen::AddPlane(AtomicRequest &request, std::size_t index) const {
+  request.Begin(plane_);
+  request.Set(properties_.plane_fb, buffers_[index].framebuffer);
+  request.Set(properties_.plane_crtc, crtc_);
+  request.Set(properties_.plane_src_x, 0);
+  request.Set(properties_.plane_src_y, 0);
+  request.Set(properties_.plane_src_w,
+              static_cast<std::uint64_t>(mode_.hdisplay) << kFixedPointShift);
+  request.Set(properties_.plane_src_h,
+              static_cast<std::uint64_t>(mode_.vdisplay) << kFixedPointShift);
+  request.Set(properties_.plane_crtc_x, 0);
+  request.Set(properties_.plane_crtc_y, 0);
+  request.Set(properties_.plane_crtc_w, mode_.hdisplay);
+  request.Set(properties_.plane_crtc_h, mode_.vdisplay);
+}
+
+// Adds the damage clips of `kernel` as a blob; the blob's id, or 0 when there
+// are none or the kernel has no damage property.
+std::uint32_t Screen::AddDamage(AtomicRequest &request,
+                                const Region &kernel) const {
   std::vector<drm_mode_rect> clips;
   for (const PixelRect &rect : kernel.Rects()) {
     clips.push_back({rect.x, rect.y, rect.Right(), rect.Bottom()});
   }
-  std::uint32_t damage_blob = 0;
-  if (!clips.empty() && properties_.plane_damage != 0) {
-    const auto blob =
-        CreateBlob(fd_, clips.data(), clips.size() * sizeof(drm_mode_rect));
-    if (blob) {
-      damage_blob = *blob;
-      set(properties_.plane_damage, damage_blob);
-    }
+  if (clips.empty() || properties_.plane_damage == 0) {
+    return 0;
   }
+  const auto blob =
+      CreateBlob(fd_, clips.data(), clips.size() * sizeof(drm_mode_rect));
+  if (!blob) {
+    return 0;
+  }
+  request.Set(properties_.plane_damage, *blob);
+  return *blob;
+}
+
+std::expected<void, int> Screen::Commit(std::size_t index, const Region &kernel,
+                                        bool modeset) {
+  AtomicRequest request;
+  if (modeset) {
+    request.Begin(connector_);
+    request.Set(properties_.connector_crtc, crtc_);
+    request.Begin(crtc_);
+    request.Set(properties_.crtc_mode, mode_blob_);
+    request.Set(properties_.crtc_active, 1);
+  }
+  AddPlane(request, index);
+  const std::uint32_t damage_blob = AddDamage(request, kernel);
   drm_mode_atomic atomic{};
   atomic.flags = modeset
                      ? DRM_MODE_ATOMIC_ALLOW_MODESET
                      : (DRM_MODE_PAGE_FLIP_EVENT | DRM_MODE_ATOMIC_NONBLOCK);
-  atomic.count_objs = static_cast<std::uint32_t>(objects.size());
-  atomic.objs_ptr = Address(objects.data());
-  atomic.count_props_ptr = Address(counts.data());
-  atomic.props_ptr = Address(properties.data());
-  atomic.prop_values_ptr = Address(values.data());
+  atomic.count_objs = static_cast<std::uint32_t>(request.objects.size());
+  atomic.objs_ptr = Address(request.objects.data());
+  atomic.count_props_ptr = Address(request.counts.data());
+  atomic.props_ptr = Address(request.properties.data());
+  atomic.prop_values_ptr = Address(request.values.data());
   const int result = Ioctl(fd_, DRM_IOCTL_MODE_ATOMIC, &atomic);
   const int error = errno;
   if (damage_blob != 0) {

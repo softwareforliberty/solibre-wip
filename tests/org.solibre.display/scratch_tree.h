@@ -41,9 +41,7 @@ class ScratchTree {
   [[nodiscard]] std::string Root() const { return root_.string(); }
 
   void File(const std::string &relative) const {
-    std::error_code error;
-    std::filesystem::create_directories((root_ / relative).parent_path(),
-                                        error);
+    MakeParents(relative);
     std::ofstream(root_ / relative) << "x";
   }
 
@@ -53,17 +51,14 @@ class ScratchTree {
   }
 
   void Link(const std::string &relative, const std::string &target) const {
+    MakeParents(relative);
     std::error_code error;
-    std::filesystem::create_directories((root_ / relative).parent_path(),
-                                        error);
     std::filesystem::remove(root_ / relative, error);
     std::filesystem::create_symlink(target, root_ / relative, error);
   }
 
   void Fifo(const std::string &relative) const {
-    std::error_code error;
-    std::filesystem::create_directories((root_ / relative).parent_path(),
-                                        error);
+    MakeParents(relative);
     ::mkfifo((root_ / relative).c_str(), kOwnerOnly);
   }
 
@@ -77,29 +72,40 @@ class ScratchTree {
   /// Makes a character device node; false when this process may not.
   [[nodiscard]] bool CharDevice(const std::string &relative, unsigned major_id,
                                 unsigned minor_id) const {
-    std::error_code error;
-    std::filesystem::create_directories((root_ / relative).parent_path(),
-                                        error);
+    MakeParents(relative);
     return ::mknod((root_ / relative).c_str(), S_IFCHR | kOwnerOnly,
                    makedev(major_id, minor_id)) == 0;
   }
 
  private:
+  // Makes the folders above an entry.
+  void MakeParents(const std::string &relative) const {
+    std::error_code error;
+    std::filesystem::create_directories((root_ / relative).parent_path(),
+                                        error);
+  }
+
   std::filesystem::path root_;
 };
 
 using TreeCase = void (*)(const ScratchTree &);
 
-/// Runs each case on a tree of its own under the scratch folder, which is the
-/// program's first argument or else the system's temporary folder.
-inline void RunTreeCases(int argc, char **argv,
-                         std::initializer_list<TreeCase> cases) {
+/// The scratch folder, which is the program's first argument or else the
+/// system's temporary folder, made if it is missing.
+inline std::string ScratchFolder(int argc, char **argv) {
   const std::span<char *> arguments(argv, static_cast<std::size_t>(argc));
-  const std::string scratch =
-      arguments.size() > 1 ? arguments[1]
+  std::string folder = arguments.size() > 1
+                           ? std::string(arguments[1])
                            : std::filesystem::temp_directory_path().string();
   std::error_code error;
-  std::filesystem::create_directories(scratch, error);
+  std::filesystem::create_directories(folder, error);
+  return folder;
+}
+
+/// Runs each case on a tree of its own under the scratch folder.
+inline void RunTreeCases(int argc, char **argv,
+                         std::initializer_list<TreeCase> cases) {
+  const std::string scratch = ScratchFolder(argc, argv);
   for (const TreeCase test_case : cases) {
     const ScratchTree tree(scratch);
     test_case(tree);

@@ -15,8 +15,8 @@
 #include "core/connection.h"
 #include "core/messages.h"
 #include "shared/protocol.h"
+#include "shared/unique_fd.h"
 #include "sys/listener.h"
-#include "sys/unique_fd.h"
 
 // poll.h is the header musl and glibc both have; the check wants glibc's
 // <sys/poll.h>, which musl turns into a warning.

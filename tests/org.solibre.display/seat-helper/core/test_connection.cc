@@ -54,6 +54,12 @@ void ExpectOk(const Handled &handled, std::uint32_t value, bool descriptor) {
   CHECK(handled.descriptor.has_value() == descriptor);
 }
 
+// An open that the connection grants, with the handle it gives.
+void ExpectOpen(Connection &connection, std::string_view path,
+                DeviceHandle handle) {
+  ExpectOk(Open(connection, path), handle, true);
+}
+
 void ExpectError(const Handled &handled, int error) {
   CHECK(handled.reply.status == ReplyStatus::kError);
   CHECK(handled.reply.value == static_cast<std::uint32_t>(error));
@@ -94,9 +100,9 @@ void TestThePortIsToldTheKindTheFlagsAndTheResolvedPath() {
 void TestHandlesCountFromOne() {
   FakeOps ops;
   Connection connection(ops, kDevices);
-  ExpectOk(Open(connection, kCard), 1, true);
-  ExpectOk(Open(connection, kEvent), 2, true);
-  ExpectOk(Open(connection, kEvent), 3, true);
+  ExpectOpen(connection, kCard, 1);
+  ExpectOpen(connection, kEvent, 2);
+  ExpectOpen(connection, kEvent, 3);
 }
 
 void TestRowOneRefusesFlagsBeforeAnythingElse() {
@@ -147,7 +153,7 @@ void TestRowSixGivesTheErrnoOfAFailedOpenAndKeepsTheNumber() {
   Connection connection(ops, kDevices);
   ExpectError(Open(connection, kCard), EBUSY);
   ops.FailOpen(0);
-  ExpectOk(Open(connection, kCard), 1, true);
+  ExpectOpen(connection, kCard, 1);
 }
 
 void TestRowFiveRefusesTheSixtyFifthDevice() {
@@ -173,8 +179,8 @@ void TestTheLimitComesAfterTheAllowCheck() {
 void TestCloseTakesTheDeviceBackAndRepliesOk() {
   FakeOps ops;
   Connection connection(ops, kDevices);
-  ExpectOk(Open(connection, kCard), 1, true);
-  ExpectOk(Open(connection, kEvent), 2, true);
+  ExpectOpen(connection, kCard, 1);
+  ExpectOpen(connection, kEvent, 2);
   const Handled closed = Close(connection, 2);
   ExpectOk(closed, 0, false);
   CHECK(!closed.take_back_failure.has_value());
@@ -186,7 +192,7 @@ void TestAnyOtherHandleGetsEbadf() {
   Connection connection(ops, kDevices);
   ExpectError(Close(connection, 1), EBADF);
   ExpectError(Close(connection, 0), EBADF);
-  ExpectOk(Open(connection, kCard), 1, true);
+  ExpectOpen(connection, kCard, 1);
   ExpectOk(Close(connection, 1), 0, false);
   ExpectError(Close(connection, 1), EBADF);
   CHECK(ops.TakenBack().size() == 1);
@@ -195,9 +201,9 @@ void TestAnyOtherHandleGetsEbadf() {
 void TestAHandleIsNeverReused() {
   FakeOps ops;
   Connection connection(ops, kDevices);
-  ExpectOk(Open(connection, kCard), 1, true);
+  ExpectOpen(connection, kCard, 1);
   ExpectOk(Close(connection, 1), 0, false);
-  ExpectOk(Open(connection, kCard), 2, true);
+  ExpectOpen(connection, kCard, 2);
 }
 
 void TestClosingFreesASlotUnderTheLimit() {
@@ -207,7 +213,7 @@ void TestClosingFreesASlotUnderTheLimit() {
     CHECK(Open(connection, kEvent).descriptor.has_value());
   }
   ExpectOk(Close(connection, 10), 0, false);
-  ExpectOk(Open(connection, kEvent), 65, true);
+  ExpectOpen(connection, kEvent, 65);
   ExpectError(Open(connection, kEvent), EMFILE);
 }
 
@@ -215,7 +221,7 @@ void TestAFailedTakeBackOnCloseIsReportedButTheReplyIsOk() {
   FakeOps ops;
   ops.FailTakeBack(1, EPERM);
   Connection connection(ops, kDevices);
-  ExpectOk(Open(connection, kCard), 1, true);
+  ExpectOpen(connection, kCard, 1);
   const Handled closed = Close(connection, 1);
   ExpectOk(closed, 0, false);
   CHECK(closed.take_back_failure.has_value());
@@ -228,9 +234,9 @@ void TestAFailedTakeBackOnCloseIsReportedButTheReplyIsOk() {
 void TestTakeBackAllTakesEveryDeviceBackOnceInOrder() {
   FakeOps ops;
   Connection connection(ops, kDevices);
-  ExpectOk(Open(connection, kCard), 1, true);
-  ExpectOk(Open(connection, kEvent), 2, true);
-  ExpectOk(Open(connection, kEvent), 3, true);
+  ExpectOpen(connection, kCard, 1);
+  ExpectOpen(connection, kEvent, 2);
+  ExpectOpen(connection, kEvent, 3);
   ExpectOk(Close(connection, 2), 0, false);
   CHECK(connection.TakeBackAll().empty());
   CHECK(ops.TakenBack() == (std::vector<DeviceHandle>{2, 1, 3}));

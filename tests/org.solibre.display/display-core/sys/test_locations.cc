@@ -1,4 +1,4 @@
-// Covers: display-core R13, R14, R20, R25, R31
+// Covers: display-core R14, R25, R31
 //
 // Where the core's files are, from the generated paths and the bundle's id.
 #include "sys/locations.h"
@@ -11,6 +11,7 @@ namespace {
 
 using solibre::display::CoreFolder;
 using solibre::display::FontFile;
+using solibre::display::FrameTimesFile;
 using solibre::display::HelperSocket;
 using solibre::display::RuntimeFolder;
 using solibre::display::SettingsFile;
@@ -27,6 +28,10 @@ void TestTheSocketIsInTheSeatFolder() {
 
 void TestTheCoreFolderIsBesideTheSeatFolder() {
   CHECK(CoreFolder() == "/virtual/runtime/machine/org.solibre.display/core");
+}
+
+void TestTheFrameTimesFileIsNamedInTheCoreFolder() {
+  CHECK(FrameTimesFile() == "frame-times");
 }
 
 void TestTheThemeIsInTheBundleOfTheCurrentSystem() {
@@ -50,6 +55,7 @@ int main() {
   TestTheRuntimeFolderIsTheBundlesUnderTheMachineRuntime();
   TestTheSocketIsInTheSeatFolder();
   TestTheCoreFolderIsBesideTheSeatFolder();
+  TestTheFrameTimesFileIsNamedInTheCoreFolder();
   TestTheThemeIsInTheBundleOfTheCurrentSystem();
   TestASettingsFileIsInTheMachineSettings();
   TestAFontFileIsInItsBundle();

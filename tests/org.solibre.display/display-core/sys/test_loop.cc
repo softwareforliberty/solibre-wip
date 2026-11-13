@@ -17,10 +17,11 @@
 #include <utility>
 
 #include "../../../support/check.h"
+#include "../../child_process.h"
 #include "failed_with.h"
 #include "open_path.h"
+#include "shared/unique_fd.h"
 #include "sys/clock.h"
-#include "sys/unique_fd.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
@@ -90,18 +91,37 @@ void TestSigtermSentBeforeTheLoopWasMadeStillEndsRun() {
   CHECK(loop->Run() == 0);
 }
 
-void TestBlockTerminationBlocksSigtermWithNoLoop() {
-  CHECK(BlockTermination().has_value());
+bool TermIsBlocked() {
   sigset_t blocked;
-  CHECK(::sigprocmask(SIG_BLOCK, nullptr, &blocked) == 0);
-  CHECK(::sigismember(&blocked, SIGTERM) == 1);
+  return ::sigprocmask(SIG_BLOCK, nullptr, &blocked) == 0 &&
+         ::sigismember(&blocked, SIGTERM) == 1;
+}
+
+// Runs the checks in a child that starts with SIGTERM unblocked, whatever the
+// tests before this one left in the mask, and gives its exit status: 0 when
+// SIGTERM is blocked afterwards by what the call did.
+int InChildWithSigtermUnblocked(bool (*checks)()) {
+  return solibre::display::RunInChild([checks] {
+    sigset_t set;
+    sigemptyset(&set);
+    sigaddset(&set, SIGTERM);
+    const bool ready =
+        ::sigprocmask(SIG_UNBLOCK, &set, nullptr) == 0 && !TermIsBlocked();
+    return ready && checks() ? 0 : 1;
+  });
+}
+
+void TestBlockTerminationBlocksSigtermWithNoLoop() {
+  CHECK(InChildWithSigtermUnblocked([] {
+          return BlockTermination().has_value() && TermIsBlocked();
+        }) == 0);
 }
 
 void TestCreateBlocksSigterm() {
-  const auto loop = MakeLoop();
-  sigset_t blocked;
-  CHECK(::sigprocmask(SIG_BLOCK, nullptr, &blocked) == 0);
-  CHECK(::sigismember(&blocked, SIGTERM) == 1);
+  CHECK(InChildWithSigtermUnblocked([] {
+          const auto loop = EventLoop::Create();
+          return loop.has_value() && TermIsBlocked();
+        }) == 0);
 }
 
 void TestTheTimerFiresOnceAtItsTime() {

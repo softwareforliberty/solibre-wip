@@ -38,10 +38,8 @@ std::optional<std::string> LinkName(
     return std::nullopt;
   }
   const std::optional<std::string> &target = *link;
-  if (!target) {
-    return std::nullopt;
-  }
-  return std::string(LastComponent(*target));
+  return target ? std::optional(std::string(LastComponent(*target)))
+                : std::nullopt;
 }
 
 }  // namespace

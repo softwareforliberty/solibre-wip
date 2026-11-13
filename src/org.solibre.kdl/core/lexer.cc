@@ -173,34 +173,43 @@ bool ReadInteger(std::string_view text, std::size_t &at, std::string &out) {
   return true;
 }
 
+// Reads `.` and the digits after it, when the text is at a `.`. False when
+// the digits are wrong.
+bool ReadFraction(std::string_view text, std::size_t &at, std::string &clean,
+                  bool &is_integer) {
+  if (at >= text.size() || text[at] != '.') {
+    return true;
+  }
+  ++at;
+  clean += '.';
+  is_integer = false;
+  return ReadInteger(text, at, clean);
+}
+
+// Reads `e` or `E`, a sign and the digits after it, when the text is at an
+// exponent. False when the digits are wrong.
+bool ReadExponent(std::string_view text, std::size_t &at, std::string &clean,
+                  bool &is_integer) {
+  if (at >= text.size() || (text[at] != 'e' && text[at] != 'E')) {
+    return true;
+  }
+  ++at;
+  clean += 'e';
+  is_integer = false;
+  if (at < text.size() && IsSign(static_cast<char32_t>(text[at]))) {
+    clean += text[at];
+    ++at;
+  }
+  return ReadInteger(text, at, clean);
+}
+
 std::optional<NumberValue> ParseDecimal(std::string_view text) {
   std::string clean;
   std::size_t at = 0;
-  if (!ReadInteger(text, at, clean)) {
-    return std::nullopt;
-  }
   bool is_integer = true;
-  if (at < text.size() && text[at] == '.') {
-    ++at;
-    clean += '.';
-    is_integer = false;
-    if (!ReadInteger(text, at, clean)) {
-      return std::nullopt;
-    }
-  }
-  if (at < text.size() && (text[at] == 'e' || text[at] == 'E')) {
-    ++at;
-    clean += 'e';
-    is_integer = false;
-    if (at < text.size() && IsSign(static_cast<char32_t>(text[at]))) {
-      clean += text[at];
-      ++at;
-    }
-    if (!ReadInteger(text, at, clean)) {
-      return std::nullopt;
-    }
-  }
-  if (at != text.size()) {
+  if (!ReadInteger(text, at, clean) ||
+      !ReadFraction(text, at, clean, is_integer) ||
+      !ReadExponent(text, at, clean, is_integer) || at != text.size()) {
     return std::nullopt;
   }
   return NumberValue{std::strtod(clean.c_str(), nullptr), is_integer};
@@ -301,11 +310,13 @@ class Lexer {
 
   std::optional<ParseError> LexOne();
   std::optional<ParseError> LexSpace();
+  std::optional<ParseError> SkipSpaceAndComments();
   std::optional<ParseError> LexEscapedLineEnd(Place start);
   std::optional<ParseError> SkipBlockComment(Place start);
   void LexLineComment(Place start);
   std::optional<ParseError> LexSlash();
   std::optional<ParseError> LexHash();
+  std::optional<ParseError> LexKeyword(Place start);
   std::optional<ParseError> LexQuoted();
   std::optional<ParseError> LexWord();
   std::optional<ParseError> LexString(Place start, std::size_t hashes,
@@ -318,6 +329,7 @@ class Lexer {
                                          bool raw);
   std::optional<ParseError> ReadEscape(Place start, std::string &value);
   std::optional<ParseError> ReadUnicodeEscape(Place at, std::string &value);
+  std::optional<char32_t> ReadEscapeDigits();
   void SkipWhiteSpaceEscape();
   // Whether the cursor is at `quotes` quotes and `hashes` hashes.
   [[nodiscard]] bool AtClosing(std::size_t quotes, std::size_t hashes) const;
@@ -387,6 +399,26 @@ std::expected<std::vector<Token>, ParseError> Lexer::Run() {
   return std::move(tokens_);
 }
 
+// The token a punctuation character makes, or nothing for any other.
+std::optional<TokenKind> PunctuationKind(char32_t c) {
+  switch (c) {
+    case U'=':
+      return TokenKind::kEquals;
+    case U'(':
+      return TokenKind::kOpenParen;
+    case U')':
+      return TokenKind::kCloseParen;
+    case U'{':
+      return TokenKind::kOpenBrace;
+    case U'}':
+      return TokenKind::kCloseBrace;
+    case U';':
+      return TokenKind::kSemicolon;
+    default:
+      return std::nullopt;
+  }
+}
+
 std::optional<ParseError> Lexer::LexOne() {
   const Place start = Here();
   const char32_t c = Current();
@@ -398,6 +430,11 @@ std::optional<ParseError> Lexer::LexOne() {
     Push(TokenKind::kNewline, start);
     return std::nullopt;
   }
+  if (const std::optional<TokenKind> kind = PunctuationKind(c)) {
+    Advance();
+    Push(*kind, start);
+    return std::nullopt;
+  }
   switch (c) {
     case U'/':
       return LexSlash();
@@ -405,30 +442,6 @@ std::optional<ParseError> Lexer::LexOne() {
       return LexHash();
     case U'"':
       return LexQuoted();
-    case U'=':
-      Advance();
-      Push(TokenKind::kEquals, start);
-      return std::nullopt;
-    case U'(':
-      Advance();
-      Push(TokenKind::kOpenParen, start);
-      return std::nullopt;
-    case U')':
-      Advance();
-      Push(TokenKind::kCloseParen, start);
-      return std::nullopt;
-    case U'{':
-      Advance();
-      Push(TokenKind::kOpenBrace, start);
-      return std::nullopt;
-    case U'}':
-      Advance();
-      Push(TokenKind::kCloseBrace, start);
-      return std::nullopt;
-    case U';':
-      Advance();
-      Push(TokenKind::kSemicolon, start);
-      return std::nullopt;
     default:
       break;
   }
@@ -438,20 +451,14 @@ std::optional<ParseError> Lexer::LexOne() {
   return ParseError{start.line, start.column, "unexpected character"};
 }
 
-// A run of white space, block comments and escaped line ends, as one token.
-std::optional<ParseError> Lexer::LexSpace() {
-  const Place start = Here();
-  PushSpace(start);
+// Skips white space and block comments.
+std::optional<ParseError> Lexer::SkipSpaceAndComments() {
   while (!AtEnd()) {
     const Place here = Here();
     if (IsSpace(Current())) {
       Advance();
     } else if (LookingAt(U'/', U'*')) {
       if (const std::optional<ParseError> error = SkipBlockComment(here)) {
-        return error;
-      }
-    } else if (Current() == U'\\') {
-      if (const std::optional<ParseError> error = LexEscapedLineEnd(here)) {
         return error;
       }
     } else {
@@ -461,21 +468,28 @@ std::optional<ParseError> Lexer::LexSpace() {
   return std::nullopt;
 }
 
+// A run of white space, block comments and escaped line ends, as one token.
+std::optional<ParseError> Lexer::LexSpace() {
+  PushSpace(Here());
+  while (true) {
+    if (const std::optional<ParseError> error = SkipSpaceAndComments()) {
+      return error;
+    }
+    if (AtEnd() || Current() != U'\\') {
+      return std::nullopt;
+    }
+    if (const std::optional<ParseError> error = LexEscapedLineEnd(Here())) {
+      return error;
+    }
+  }
+}
+
 // A backslash, white space and comments, then the line end (or the end of the
 // text) that it escapes.
 std::optional<ParseError> Lexer::LexEscapedLineEnd(Place start) {
   Advance();
-  while (!AtEnd()) {
-    const Place here = Here();
-    if (IsSpace(Current())) {
-      Advance();
-    } else if (LookingAt(U'/', U'*')) {
-      if (const std::optional<ParseError> error = SkipBlockComment(here)) {
-        return error;
-      }
-    } else {
-      break;
-    }
+  if (const std::optional<ParseError> error = SkipSpaceAndComments()) {
+    return error;
   }
   if (AtEnd()) {
     return std::nullopt;
@@ -585,11 +599,16 @@ std::optional<ParseError> Lexer::LexHash() {
     Advance(hashes);
     return LexString(start, hashes, true);
   }
-  ParseError invalid{start.line, start.column, "invalid keyword"};
   if (hashes != 1) {
-    return invalid;
+    return ParseError{start.line, start.column, "invalid keyword"};
   }
   Advance();
+  return LexKeyword(start);
+}
+
+// The word after a single `#`: `true`, `false`, `null`, `inf`, `-inf` or
+// `nan`.
+std::optional<ParseError> Lexer::LexKeyword(Place start) {
   const std::size_t begin = pos_;
   while (!AtEnd() && IsIdentifierChar(Current())) {
     Advance();
@@ -604,7 +623,7 @@ std::optional<ParseError> Lexer::LexHash() {
     tokens_.back().number = KeywordNumber(word);
     return std::nullopt;
   }
-  return invalid;
+  return ParseError{start.line, start.column, "invalid keyword"};
 }
 
 std::optional<ParseError> Lexer::LexQuoted() {
@@ -691,6 +710,37 @@ std::optional<ParseError> Lexer::ReadEscape(Place start, std::string &value) {
   return std::nullopt;
 }
 
+// Whether a code point is a Unicode scalar value: not a surrogate, and no
+// larger than the last code point.
+bool IsScalarValue(char32_t code_point) {
+  const bool surrogate =
+      code_point >= kSurrogateFirst && code_point <= kSurrogateLast;
+  return code_point <= kLargestCodePoint && !surrogate;
+}
+
+// The digits of a `\u{...}` escape up to its closing brace: the code point,
+// or nothing when a character is no hex digit, there are too many digits or
+// none, the brace is missing, or the value is a surrogate or too large. The
+// cursor is left at the brace.
+std::optional<char32_t> Lexer::ReadEscapeDigits() {
+  char32_t code_point = 0;
+  std::size_t digits = 0;
+  while (!AtEnd() && Current() != U'}') {
+    const std::optional<int> digit =
+        Current() < kAscii ? DigitValue(static_cast<char>(Current()))
+                           : std::nullopt;
+    if (!digit || ++digits > kMaxEscapeDigits) {
+      return std::nullopt;
+    }
+    code_point = code_point * kHex + static_cast<char32_t>(*digit);
+    Advance();
+  }
+  if (AtEnd() || digits == 0 || !IsScalarValue(code_point)) {
+    return std::nullopt;
+  }
+  return code_point;
+}
+
 std::optional<ParseError> Lexer::ReadUnicodeEscape(Place at,
                                                    std::string &value) {
   ParseError invalid{at.line, at.column, "invalid escape"};
@@ -699,25 +749,12 @@ std::optional<ParseError> Lexer::ReadUnicodeEscape(Place at,
     return invalid;
   }
   Advance();
-  char32_t code_point = 0;
-  std::size_t digits = 0;
-  while (!AtEnd() && Current() != U'}') {
-    const std::optional<int> digit =
-        Current() < kAscii ? DigitValue(static_cast<char>(Current()))
-                           : std::nullopt;
-    if (!digit || ++digits > kMaxEscapeDigits) {
-      return invalid;
-    }
-    code_point = code_point * kHex + static_cast<char32_t>(*digit);
-    Advance();
-  }
-  const bool surrogate =
-      code_point >= kSurrogateFirst && code_point <= kSurrogateLast;
-  if (AtEnd() || digits == 0 || code_point > kLargestCodePoint || surrogate) {
+  const std::optional<char32_t> code_point = ReadEscapeDigits();
+  if (!code_point) {
     return invalid;
   }
   Advance();
-  AppendUtf8(value, code_point);
+  AppendUtf8(value, *code_point);
   return std::nullopt;
 }
 
@@ -786,24 +823,53 @@ bool AllSpace(const std::vector<Unit> &units, std::size_t begin,
   return true;
 }
 
-// The value of a multi-line string's units: the closing line says what white
-// space to take off the start of every other line.
-std::expected<std::string, ParseError> Dedent(const std::vector<Unit> &units,
-                                              Place start) {
+// Where the closing line starts: after the last line end, past the white
+// space that ends the units.
+std::size_t ClosingLineStart(const std::vector<Unit> &units) {
   std::size_t closing = units.size();
   while (closing > 0 && (units[closing - 1].kind == UnitKind::kSpace ||
                          units[closing - 1].kind == UnitKind::kWsEscape)) {
     --closing;
   }
-  if (closing > 0 && units[closing - 1].kind != UnitKind::kNewline) {
-    return Fail(start.line, start.column,
-                "only white space may come before the closing quotes");
-  }
+  return closing;
+}
+
+// The white space of the closing line, one string for each unit.
+std::vector<std::string> ClosingPrefix(const std::vector<Unit> &units,
+                                       std::size_t closing) {
   std::vector<std::string> prefix;
   for (std::size_t i = closing;
        i < units.size() && units[i].kind == UnitKind::kSpace; ++i) {
     prefix.push_back(units[i].text);
   }
+  return prefix;
+}
+
+// How many units to take off the start of the line [begin, end): the closing
+// line's white space, or all of a line that is only white space; nothing when
+// the line starts with neither.
+std::optional<std::size_t> UnitsToSkip(const std::vector<Unit> &units,
+                                       std::size_t begin, std::size_t end,
+                                       const std::vector<std::string> &prefix) {
+  if (StartsWith(units, begin, end, prefix)) {
+    return prefix.size();
+  }
+  if (AllSpace(units, begin, end)) {
+    return end - begin;
+  }
+  return std::nullopt;
+}
+
+// The value of a multi-line string's units: the closing line says what white
+// space to take off the start of every other line.
+std::expected<std::string, ParseError> Dedent(const std::vector<Unit> &units,
+                                              Place start) {
+  const std::size_t closing = ClosingLineStart(units);
+  if (closing > 0 && units[closing - 1].kind != UnitKind::kNewline) {
+    return Fail(start.line, start.column,
+                "only white space may come before the closing quotes");
+  }
+  const std::vector<std::string> prefix = ClosingPrefix(units, closing);
   const std::size_t content_end = closing > 0 ? closing - 1 : 0;
   std::string value;
   std::size_t begin = 0;
@@ -812,16 +878,13 @@ std::expected<std::string, ParseError> Dedent(const std::vector<Unit> &units,
     while (end < content_end && units[end].kind != UnitKind::kNewline) {
       ++end;
     }
-    std::size_t skip = 0;
-    if (StartsWith(units, begin, end, prefix)) {
-      skip = prefix.size();
-    } else if (AllSpace(units, begin, end)) {
-      skip = end - begin;
-    } else {
+    const std::optional<std::size_t> skip =
+        UnitsToSkip(units, begin, end, prefix);
+    if (!skip) {
       return Fail(units[begin].line, 1,
                   "line does not start with the closing line's white space");
     }
-    for (std::size_t i = begin + skip; i < end; ++i) {
+    for (std::size_t i = begin + *skip; i < end; ++i) {
       value += units[i].text;
     }
     if (end < content_end) {

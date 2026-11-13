@@ -6,6 +6,9 @@
 #include "sys/files.h"
 
 #include <fcntl.h>
+#include <signal.h>  // NOLINT(modernize-deprecated-headers)
+#include <sys/resource.h>
+#include <sys/stat.h>
 
 #include <cerrno>
 #include <cstddef>
@@ -19,7 +22,7 @@
 #include "../../scratch_tree.h"
 #include "failed_with.h"
 #include "open_path.h"
-#include "sys/unique_fd.h"
+#include "shared/unique_fd.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
@@ -165,6 +168,60 @@ void TestReplaceRefusesANameWithASlash(const ScratchTree &tree) {
   CHECK(!Exists(tree, "inner/times.new"));
 }
 
+// The retry on an interrupted call runs for a call that failed with EINTR, not
+// for an errno an earlier failure left behind.
+void TestAStaleInterruptedErrnoIsNoReasonToTryAgain(const ScratchTree &tree) {
+  Put(tree, "settings", "display scale=2\n");
+  errno = EINTR;
+  const auto text = ReadSmallFile(tree.Root() + "/settings", 1024);
+  CHECK(text.has_value() && text->value_or("") == "display scale=2\n");
+  const UniqueFd directory = OpenRoot(tree);
+  errno = EINTR;
+  CHECK(ReplaceFile(directory.Get(), "frame-times", "a").has_value());
+  CHECK(Get(tree, "frame-times") == "a");
+}
+
+// The file takes the mode of the Runtime folder table, whatever the umask
+// leaves, and a link at the temporary name is refused, not followed.
+void TestReplaceMakesTheFileWithModeZeroSixFourFour(const ScratchTree &tree) {
+  const mode_t before = ::umask(0);
+  const UniqueFd directory = OpenRoot(tree);
+  CHECK(ReplaceFile(directory.Get(), "frame-times", "a").has_value());
+  ::umask(before);
+  struct stat info {};
+  CHECK(::lstat((tree.Root() + "/frame-times").c_str(), &info) == 0);
+  CHECK((info.st_mode & 07777U) == 0644);
+}
+
+void TestReplaceRefusesALinkAtTheTemporaryNameAndKeepsItsTarget(
+    const ScratchTree &tree) {
+  Put(tree, "target", "kept");
+  tree.Link("frame-times.new", "target");
+  const UniqueFd directory = OpenRoot(tree);
+  const auto result = ReplaceFile(directory.Get(), "frame-times", "new");
+  CHECK(FailedWith(result, ELOOP));
+  CHECK(Get(tree, "target") == "kept");
+  CHECK(!Exists(tree, "frame-times"));
+}
+
+// A write that fails, here past the process's file size limit, gives its
+// errno and leaves no temporary file.
+void TestAWriteThatFailsGivesItsErrnoAndLeavesNoFile(const ScratchTree &tree) {
+  const auto ignored = signal(SIGXFSZ, SIG_IGN);
+  rlimit before{};
+  CHECK(::getrlimit(RLIMIT_FSIZE, &before) == 0);
+  const rlimit small{10, before.rlim_max};
+  CHECK(::setrlimit(RLIMIT_FSIZE, &small) == 0);
+  const UniqueFd directory = OpenRoot(tree);
+  const auto result =
+      ReplaceFile(directory.Get(), "frame-times", std::string(100, 'x'));
+  CHECK(::setrlimit(RLIMIT_FSIZE, &before) == 0);
+  signal(SIGXFSZ, ignored);
+  CHECK(FailedWith(result, EFBIG));
+  CHECK(!Exists(tree, "frame-times.new"));
+  CHECK(!Exists(tree, "frame-times"));
+}
+
 void TestOpenFolderGivesAFolderThatReplaceFileAccepts(const ScratchTree &tree) {
   const auto folder = OpenFolder(tree.Root());
   CHECK(folder.has_value());
@@ -189,23 +246,29 @@ void TestOpenFolderGivesTheDescriptorCloseOnExec(const ScratchTree &tree) {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main(int argc, char **argv) {
-  RunTreeCases(
-      argc, argv,
-      {TestReadGivesTheFilesText, TestReadGivesNothingForAMissingFile,
-       TestReadGivesAnEmptyFileAsEmptyText,
-       TestReadTakesAFileExactlyAsLongAsTheLimit,
-       TestReadRefusesAFileOneByteOverTheLimit,
-       TestReadStopsAtTheLimitOfAFileLongerThanOneRead,
-       TestReadGivesTheErrnoForAFolder,
-       TestReadGivesTheErrnoForAPathThroughAFile, TestReplaceWritesTheFile,
-       TestReplaceLeavesNoTemporaryFile, TestReplaceReplacesWhatWasThere,
-       TestReplaceOverwritesAStaleTemporaryFile,
-       TestReplaceWritesTextLongerThanOnePipeBuffer,
-       TestReplaceGivesTheErrnoForADescriptorThatIsNoFolder,
-       TestReplaceGivesTheErrnoForANameThatIsAFolder,
-       TestReplaceRefusesANameWithASlash,
-       TestOpenFolderGivesAFolderThatReplaceFileAccepts,
-       TestOpenFolderGivesTheErrnoForAFileAndForAMissingPath,
-       TestOpenFolderGivesTheDescriptorCloseOnExec});
+  RunTreeCases(argc, argv,
+               {TestReadGivesTheFilesText,
+                TestReadGivesNothingForAMissingFile,
+                TestReadGivesAnEmptyFileAsEmptyText,
+                TestReadTakesAFileExactlyAsLongAsTheLimit,
+                TestReadRefusesAFileOneByteOverTheLimit,
+                TestReadStopsAtTheLimitOfAFileLongerThanOneRead,
+                TestReadGivesTheErrnoForAFolder,
+                TestReadGivesTheErrnoForAPathThroughAFile,
+                TestAStaleInterruptedErrnoIsNoReasonToTryAgain,
+                TestReplaceMakesTheFileWithModeZeroSixFourFour,
+                TestReplaceRefusesALinkAtTheTemporaryNameAndKeepsItsTarget,
+                TestAWriteThatFailsGivesItsErrnoAndLeavesNoFile,
+                TestReplaceWritesTheFile,
+                TestReplaceLeavesNoTemporaryFile,
+                TestReplaceReplacesWhatWasThere,
+                TestReplaceOverwritesAStaleTemporaryFile,
+                TestReplaceWritesTextLongerThanOnePipeBuffer,
+                TestReplaceGivesTheErrnoForADescriptorThatIsNoFolder,
+                TestReplaceGivesTheErrnoForANameThatIsAFolder,
+                TestReplaceRefusesANameWithASlash,
+                TestOpenFolderGivesAFolderThatReplaceFileAccepts,
+                TestOpenFolderGivesTheErrnoForAFileAndForAMissingPath,
+                TestOpenFolderGivesTheDescriptorCloseOnExec});
   return check_status();
 }

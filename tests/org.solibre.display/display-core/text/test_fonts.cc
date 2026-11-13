@@ -1,4 +1,4 @@
-// Covers: display-core R17, R19, R25, R41
+// Covers: display-core R17, R19, R25
 //
 // The fonts: loading the two faces of a theme, the failure that names the
 // token, and shaping with the vendored Inter at several weights and sizes,
@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <fstream>
 #include <memory>
 #include <optional>
@@ -246,7 +247,11 @@ void TestTheMasksArePlacedFromThePenAndCutByAClip() {
 
 int main(int argc, char **argv) {
   const std::span<char *> arguments(argv, static_cast<std::size_t>(argc));
-  const std::string directory = arguments.size() > 1 ? arguments[1] : "/tmp";
+  if (arguments.size() < 2) {
+    std::puts("test_fonts needs the scratch folder as its first argument");
+    return 1;
+  }
+  const std::string directory = arguments[1];
   TestTheFontsOfATokenAreLoadedFromTheirLocatedFiles();
   TestAMissingFontFileNamesTheTokenThePathAndTheReason();
   TestTheSecondFontsFailureNamesItsToken();

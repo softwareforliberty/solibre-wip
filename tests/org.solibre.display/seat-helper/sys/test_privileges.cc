@@ -8,7 +8,6 @@
 
 #include <linux/capability.h>
 #include <sys/syscall.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #include <array>
@@ -23,10 +22,12 @@
 #include <string>
 
 #include "../../../support/check.h"
+#include "../../child_process.h"
 
 namespace {
 
 using solibre::display::DropPrivileges;
+using solibre::display::RunInChild;
 
 // CAP_SETPCAP's number: the capability that dropping the bounding set needs.
 constexpr unsigned kCapSetPcap = 8;
@@ -94,22 +95,6 @@ int WithoutSetPcapChecks() {
                  StatusValue("CapBnd:") == before
              ? 0
              : 1;
-}
-
-// Runs the checks in a child and gives its exit status.
-int RunInChild(int (*checks)()) {
-  const pid_t child = ::fork();
-  if (child == 0) {
-    ::_exit(checks());
-  }
-  int status = 0;
-  CHECK(child > 0);
-  CHECK(::waitpid(child, &status, 0) == child);
-  // The wait macros come from headers behind <sys/wait.h>.
-  // NOLINTBEGIN(misc-include-cleaner)
-  CHECK(WIFEXITED(status));
-  return WEXITSTATUS(status);
-  // NOLINTEND(misc-include-cleaner)
 }
 
 // The capabilities the test run has decide which of the two cases it can

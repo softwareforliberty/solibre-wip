@@ -133,7 +133,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
   [Messages](#messages) says. The helper then keeps no copy. After
   `SIGTERM` it also removes the helper socket and exits 0.
 - **R8:** The helper does nothing else. It starts no process, signals none,
-  opens only allowed devices and the runtime folder's entries, writes only
+  opens only allowed devices, the runtime folder's entries and the folders it
+  resolves them from (the machine runtime folder and `/`), writes only
   the runtime folder, and prints only its messages. It links no library
   besides musl and the C++ runtime. Once it has made the runtime folder
   (R2), and before it listens, it sets `no_new_privs` and drops every
@@ -223,7 +224,9 @@ tasks, and the developer through `make run` and `make smoke-test`.
 ### Rendering
 
 - **R26:** The scene, the cursor and the DRM code reach pixels only through
-  the renderer interface. The CPU renderer is its one implementation.
+  the renderer interface, except that the DRM code zeroes a buffer it has just
+  made, once, before the first frame. The CPU renderer is the interface's one
+  implementation.
 - **R27:** Each frame redraws only its damage: the union of the
   [Damage](#damage) rectangles of every change since the buffer it draws
   into last held a frame (the whole screen for a buffer's first frame),
@@ -595,7 +598,7 @@ message, and the next one, no sooner than 1 second later, tries again.
 | core | `display-core: font <token>: <path>: <FreeType's error string>` | exits 1 |
 | core | `display-core: <file>: <problem>`, for an invalid settings file, `<problem>` being the parser's message or `invalid settings` | uses that file's defaults |
 | core | `display-core: cannot compile the keymap; using the default` | uses the defaults |
-| core | `display-core: <what failed>: <strerror>`, for any other fatal error (R20) | exits 1 |
+| core | `display-core: <what failed>: <strerror>`, for any other fatal error (R20); for a failure of libudev, libinput or xkbcommon, which give no errno, `<strerror>` is their short description | exits 1 |
 
 ### Reference cases
 
@@ -860,3 +863,6 @@ None.
 | 2026-11-13 | The scene | The typed text's box is cut to the field's box. | rebuild-1 bug-reviewer 3: a body font taller than the field drew outside the damage, so a partial frame differed from a full redraw. |
 | 2026-11-13 | `open` table | Row 2 first refuses a path that doesn't begin with `/virtual/devices/` by its components, before any link is read, so the helper reads nothing outside that folder as root. | rebuild-1 security-reviewer 2: `/root/x/../../virtual/devices/...` told a compromised core whether `/root/x` exists. |
 | 2026-11-13 | R3 | The helper sends its replies without waiting, and ends a connection whose reply can't be sent. | rebuild-1 security-reviewer 1: a peer with the display's uid that never read its replies could hold the root helper in `sendmsg` and stop it honouring SIGTERM. |
+| 2026-11-13 | R8 | R8's list of what the helper opens includes the two folders it resolves the runtime folder's entries and the devices from. | rebuild-1 spec-reviewer 7. |
+| 2026-11-13 | Messages | A failure of libudev, libinput or xkbcommon, which give no errno, prints their short description in place of `<strerror>`. | rebuild-1 spec-reviewer 5, architecture-reviewer 1. |
+| 2026-11-13 | R26 | The DRM code may zero a new buffer before its first frame. | rebuild-1 spec-reviewer 6: `Screen::Start` clears buffer 0 with a memset, which the kernel's zero fill can't be relied on to make unnecessary. |

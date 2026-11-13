@@ -11,34 +11,59 @@
 #include "core/colour.h"
 #include "core/draw_list.h"
 #include "core/geometry.h"
+#include "pixels.h"
 #include "raster.h"
 
 namespace solibre::display {
 namespace {
 
 constexpr double kHalf = 0.5;
-// Far past any screen, so that a huge value can still be an `int`.
-constexpr double kLimit = 1e9;
 
-int ToInt(double value) {
-  return static_cast<int>(std::clamp(value, -kLimit, kLimit));
+using pixels::CellCoverage;
+using pixels::RowAt;
+using pixels::ToByte;
+using pixels::ToInt;
+// A row between the arcs: a partly covered column at each end, if the edge is
+// between pixels, and whole columns between them.
+void StraightColumns(RoundedRow &row, double left, double right) {
+  row.begin = ToInt(std::floor(left));
+  row.end = ToInt(std::ceil(right));
+  row.solid_begin = ToInt(std::ceil(left));
+  row.solid_end = ToInt(std::floor(right));
+  if (row.solid_begin >= row.solid_end) {
+    row.solid_begin = row.begin;
+    row.solid_end = row.begin;
+  }
 }
 
-int ToByte(double coverage) {
-  return static_cast<int>(std::lround(coverage * raster::kFull));
-}
-
-double CellCoverage(double low, double high, int cell) {
-  const double start = std::max(low, static_cast<double>(cell));
-  const double end = std::min(high, static_cast<double>(cell) + 1);
-  return std::clamp(end - start, 0.0, 1.0);
-}
-
-std::span<std::uint32_t> RowAt(PixelTarget &target, int y, int x, int count) {
-  const auto start =
-      (static_cast<std::size_t>(y) * static_cast<std::size_t>(target.stride)) +
-      static_cast<std::size_t>(x);
-  return target.pixels.subspan(start, static_cast<std::size_t>(count));
+// A row at a corner, `row.arc_dy` from the arc's centre: the columns that are
+// fully covered, and the ones that have any coverage.
+void CornerColumns(RoundedRow &row, double left, double right, double radius) {
+  const double dy = std::abs(row.arc_dy);
+  const double inner = radius - kHalf;
+  const double outer = radius + kHalf;
+  const double left_centre = left + radius;
+  const double right_centre = right - radius;
+  // The columns whose centres are between the arcs' centres, and so under
+  // the straight edge.
+  const int middle_begin = ToInt(std::ceil(left_centre - kHalf));
+  const int middle_end = ToInt(std::floor(right_centre - kHalf)) + 1;
+  // A column's centre is at least `inner` from an arc's centre where it is
+  // fully covered, and `outer` or more where it has none.
+  const double full = inner > dy ? std::sqrt((inner * inner) - (dy * dy)) : -1;
+  const double none = outer > dy ? std::sqrt((outer * outer) - (dy * dy)) : 0;
+  row.solid_begin = middle_begin;
+  row.solid_end = middle_end;
+  if (full >= 0) {
+    row.solid_begin =
+        std::min(ToInt(std::ceil(left_centre - full - kHalf)), middle_begin);
+    row.solid_end = std::max(ToInt(std::floor(right_centre + full - kHalf)) + 1,
+                             middle_end);
+  }
+  row.begin = std::min(ToInt(std::floor(left_centre - none - kHalf)) + 1,
+                       row.solid_begin);
+  row.end =
+      std::max(ToInt(std::ceil(right_centre + none - kHalf)), row.solid_end);
 }
 
 }  // namespace
@@ -64,45 +89,12 @@ RoundedRow RoundedRect::Row(int y) const {
   const double arc_top = top + radius_;
   const double arc_bottom = bottom - radius_;
   if (radius_ <= 0 || (centre_y >= arc_top && centre_y <= arc_bottom)) {
-    // Straight sides: a partly covered column at each end, if the edge is
-    // between pixels, and whole columns between them.
-    row.begin = ToInt(std::floor(left));
-    row.end = ToInt(std::ceil(right));
-    row.solid_begin = ToInt(std::ceil(left));
-    row.solid_end = ToInt(std::floor(right));
-    if (row.solid_begin >= row.solid_end) {
-      row.solid_begin = row.begin;
-      row.solid_end = row.begin;
-    }
+    StraightColumns(row, left, right);
     return row;
   }
   row.corner = true;
   row.arc_dy = centre_y - (centre_y < arc_top ? arc_top : arc_bottom);
-  const double dy = std::abs(row.arc_dy);
-  const double inner = radius_ - kHalf;
-  const double outer = radius_ + kHalf;
-  const double left_centre = left + radius_;
-  const double right_centre = right - radius_;
-  // The columns whose centres are between the arcs' centres, and so under
-  // the straight edge.
-  const int middle_begin = ToInt(std::ceil(left_centre - kHalf));
-  const int middle_end = ToInt(std::floor(right_centre - kHalf)) + 1;
-  // A column's centre is at least `inner` from an arc's centre where it is
-  // fully covered, and `outer` or more where it has none.
-  const double full = inner > dy ? std::sqrt((inner * inner) - (dy * dy)) : -1;
-  const double none = outer > dy ? std::sqrt((outer * outer) - (dy * dy)) : 0;
-  row.solid_begin = middle_begin;
-  row.solid_end = middle_end;
-  if (full >= 0) {
-    row.solid_begin =
-        std::min(ToInt(std::ceil(left_centre - full - kHalf)), middle_begin);
-    row.solid_end = std::max(ToInt(std::floor(right_centre + full - kHalf)) + 1,
-                             middle_end);
-  }
-  row.begin = std::min(ToInt(std::floor(left_centre - none - kHalf)) + 1,
-                       row.solid_begin);
-  row.end =
-      std::max(ToInt(std::ceil(right_centre + none - kHalf)), row.solid_end);
+  CornerColumns(row, left, right, radius_);
   return row;
 }
 

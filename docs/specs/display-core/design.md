@@ -119,8 +119,9 @@ header as `"shared/<file>.h"`.
 - **Job:** R54, R6's layout, and the facts both programs use, written
   once: the screen and event device rules (R4, R10) and the runtime
   folder's names (R2, R9, R31).
-- **Depends on:** the C++ standard library only (a pure layer).
+- **Depends on:** the C++ standard library only (a pure layer), and `<unistd.h>` for `unique_fd.h` alone.
 - **Interface:**
+  - `unique_fd.h`: the owned descriptor both programs use, one copy.
   - `protocol.h`: the byte layout, in native byte order:
     - `open`: `u32 kind = 1`, `u32 flags`, `char path[256]`, 264 bytes. The
       path ends at its first NUL, at index 1 to 255, and every byte after
@@ -174,8 +175,7 @@ header as `"shared/<file>.h"`.
     `TakeBackFailure` the port reported.
   - `core/messages.h`: R2's texts, the helper's fatal-error line and the
     non-fatal `cannot take back` line.
-  - `sys/`: `unique_fd.h` (the helper's own, as it stands alone);
-    `listener` (`Bind` with the socket's mode and group, which needs
+  - `sys/`: `listener` (`Bind` with the socket's mode and group, which needs
     `CAP_CHOWN`, and `Listen`, which needs nothing; `accept4`, `SO_PEERCRED`,
     `recvmsg` with `MSG_TRUNC` and `MSG_CTRUNC` that closes any received
     descriptor, `sendmsg` with `SCM_RIGHTS` and `MSG_NOSIGNAL`); `lookup`
@@ -369,8 +369,8 @@ header as `"shared/<file>.h"`.
 - **Depends on:** `core/`, `shared/`, libc, the kernel's UAPI headers (DRM
   included), `<solibre/paths.h>`.
 - **Interface:**
-  - `unique_fd.h`, `output.h` (`PrintError`), `clock.h` (monotonic
-    milliseconds).
+  - `output.h` (`PrintError`), `clock.h` (monotonic
+    milliseconds); `UniqueFd` is `shared/unique_fd.h`'s.
   - `seat_client.h`: `SeatClient::Connect(path, RetryPolicy)` (100 ms, 5 s
     in the program); `Open(path, flags) -> std::expected<SeatDevice, int>`,
     a `SeatDevice` being a move-only `{UniqueFd, handle}` the caller owns
@@ -417,12 +417,18 @@ header as `"shared/<file>.h"`.
   libinput and gives its events, or `libinput_dispatch`'s errno;
   `Keymap::Compile(KeyboardSettings)` and
   `Key(keycode, pressed)`, over one `xkb_state` for every keyboard (R14).
+  `Compile` sets xkbcommon's log level to critical, and `Key` asks xkbcommon
+  for the size of a key's text before it reads it. The libraries give no
+  errno, so `ListScreens`, `Input::Open` and `Compile` give `std::string`
+  descriptions, which the composition puts in a `FatalMessage`.
 
 ### Composition: `<D>/display-core/display.cc`, `main.cc`
 
 - **Job:** R9 to R20 and R29 to R31 wired together.
 - **Interface:** `RunDisplay()` reads the settings and theme files and
-  gives their text to the core, loads the fonts, connects to the helper,
+  gives their text to the core, loads the theme and then the fonts, before it
+  connects to the helper (a bad font or theme exits before the screen is
+  touched),
   opens every screen and keeps the `SeatDevice` of the one `ChooseScreen`
   picks for the core's life, giving back the rest with `Close` once their
   `Screen` is gone, compiles the keymap, opens input, then runs the loop:
@@ -711,8 +717,10 @@ header as `"shared/<file>.h"`.
 - **Display core:** `core/` returns `std::expected` with a typed error
   (`ThemeError`, the parser's message or a `<where>` and problem) or a
   values-and-problem pair (settings); `text/` gives
-  `FontError`; `sys/`, `devices/` and the helper's sys give `std::expected<T,
-  int>` errnos, with the failing step named by the caller. Only
+  `FontError`; `sys/` and the helper's sys give `std::expected<T,
+  int>` errnos, with the failing step named by the caller; `devices/` gives
+  `std::expected<T, std::string>` descriptions, as libudev, libinput and
+  xkbcommon give no errno. Only
   `display.cc` and `main.cc` turn errors into [Messages](spec.md#messages)
   lines (through `core/messages.h` and `sys/output.h`) and exit statuses.
   Allocation failure ends the process, as libc++ does without exceptions.
@@ -954,3 +962,5 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | CPU renderer | A polygon's fill takes scanline coverage, and its stroke takes the distance of each pixel's centre from the outline, with round joins. | The rebuild: the design said scanline coverage for polygons, but the stroke measures distance, as the renderer and its tests do; this differs from the spike's design on purpose. |
 | 2026-11-13 | Composition | The frame time runs from before `BuildFrame` to `Present`'s return. | design-3 architecture-reviewer 3: the span Q3's limits came from. |
 | 2026-11-13 | State | `CpuRenderer` owns the polygon masks and lives as long as the loop; `DeviceTable` keeps each descriptor's path. | design-3 architecture-reviewer 4. |
+| 2026-11-13 | Shared seat facts, Seat helper, System edges | `UniqueFd` is one header in `shared/`, which includes `<unistd.h>`; the gate's pure-core include rule leaves that file out. | rebuild-1 cleanliness-reviewer 4, jscpd: three copies of one rule. |
+| 2026-11-13 | Device libraries, Composition, Errors | `Compile`'s log level and `Key`'s text size are in the text again; `devices/` gives string descriptions; the fonts load before the core connects; `RunDisplay` is split into stages. | rebuild-1 spec-reviewer 4 and 9, architecture-reviewer 1, cleanliness-reviewer 1. |

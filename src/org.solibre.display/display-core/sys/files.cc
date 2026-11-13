@@ -13,7 +13,7 @@
 #include <string_view>
 #include <utility>
 
-#include "sys/unique_fd.h"
+#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -28,10 +28,10 @@ std::expected<std::string, int> ReadAll(int fd, std::size_t limit) {
   std::array<char, kChunk> chunk{};
   while (true) {
     const ssize_t got = ::read(fd, chunk.data(), chunk.size());
-    if (got < 0 && errno == EINTR) {
+    if (got == -1 && errno == EINTR) {
       continue;
     }
-    if (got < 0) {
+    if (got == -1) {
       return std::unexpected(errno);
     }
     if (got == 0) {
@@ -48,10 +48,10 @@ std::expected<std::string, int> ReadAll(int fd, std::size_t limit) {
 std::expected<void, int> WriteAll(int fd, std::string_view text) {
   while (!text.empty()) {
     const ssize_t put = ::write(fd, text.data(), text.size());
-    if (put < 0 && errno == EINTR) {
+    if (put == -1 && errno == EINTR) {
       continue;
     }
-    if (put < 0) {
+    if (put == -1) {
       return std::unexpected(errno);
     }
     text.remove_prefix(static_cast<std::size_t>(put));

@@ -1,4 +1,4 @@
-// Covers: display-core R15, R23
+// Covers: display-core R46
 //
 // The input events are plain values that a variant can hold and tell apart.
 #include "core/input_events.h"

@@ -19,7 +19,7 @@
 #include "../../../support/check.h"
 #include "../../scratch_tree.h"
 #include "shared/runtime_layout.h"
-#include "sys/unique_fd.h"
+#include "shared/unique_fd.h"
 
 // The values below are the spec's own: the table's modes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

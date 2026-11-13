@@ -16,6 +16,7 @@
 set -euo pipefail
 
 # The libc functions the edges call.
+# shellcheck disable=SC2034 # The sourced check reads the three lists.
 readonly LIBC_NAMES=(__cxa_finalize __errno_location __libc_start_main accept4
   bcmp bind close fchmod fchmodat fchown fchownat fstat fstatat getsockopt
   ioctl listen memchr memcmp memcpy memmove memset mkdirat open openat poll
@@ -23,40 +24,15 @@ readonly LIBC_NAMES=(__cxa_finalize __errno_location __libc_start_main accept4
   sigemptyset signalfd socket strerror strlen syscall unlink unlinkat write)
 # libc++ (`std::__1`), the allocation operators (new, new[], delete, delete[],
 # the sized deletes, the non-throwing new) and `std::nothrow`.
+# shellcheck disable=SC2034
 readonly CXX_ALLOWED='^_ZNSt3__1|^_Zn[wa]m(RKSt9nothrow_t)?$|^_Zd[la]Pv(m)?$|^_ZSt7nothrow$'
 # What the C++ names of libc++ must not reach: the streams, which write.
+# shellcheck disable=SC2034
 readonly CXX_FORBIDDEN='ostream|istream|ios_base|streambuf|filebuf|[0-9](cout|cerr|clog|cin)E'
 
-# Prints the regex of the libc names allowed: the functions above, and the
-# runtime's weak hooks.
-libc_allowed() {
-  local IFS='|'
-  printf '^(%s)$|^_ITM_(de)?registerTMCloneTable$' "${LIBC_NAMES[*]}"
-}
+HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+readonly HERE
+# shellcheck source=imports-lib.sh disable=SC1091
+source "${HERE}/imports-lib.sh"
 
-# Prints the name of each symbol the program leaves undefined, one per line.
-imports() {
-  "$1" -D --undefined-only "$2" | awk 'NF >= 2 { print $NF }'
-}
-
-main() {
-  if (($# != 2)); then
-    printf 'usage: %s <nm> <seat-helper>\n' "${0##*/}" >&2
-    return 2
-  fi
-  local nm_tool="$1" program="$2" names status=0 name allowed
-  allowed="$(libc_allowed)"
-  names="$(imports "${nm_tool}" "${program}")"
-  while IFS= read -r name; do
-    [[ -n "${name}" ]] || continue
-    if [[ "${name}" =~ ${allowed} ]] \
-      || { [[ "${name}" =~ ${CXX_ALLOWED} ]] && [[ ! "${name}" =~ ${CXX_FORBIDDEN} ]]; }; then
-      continue
-    fi
-    printf '%s: imports %s\n' "${program}" "${name}" >&2
-    status=1
-  done <<<"${names}"
-  return "${status}"
-}
-
-main "$@"
+check_imports '<seat-helper>' "$@"

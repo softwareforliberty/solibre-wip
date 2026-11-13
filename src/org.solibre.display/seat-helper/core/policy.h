@@ -11,19 +11,13 @@
 #include <string_view>
 
 #include "shared/devices.h"
+#include "shared/interface.h"
 
 namespace solibre::display {
 
 /// Reads symbolic links by absolute path. The system edge implements it.
-class LinkReader {
+class LinkReader : public Interface {
  public:
-  LinkReader() = default;
-  virtual ~LinkReader() = default;
-  LinkReader(const LinkReader &) = delete;
-  LinkReader &operator=(const LinkReader &) = delete;
-  LinkReader(LinkReader &&) = delete;
-  LinkReader &operator=(LinkReader &&) = delete;
-
   /// The target of the link at `path`; `nullopt` when `path` exists and is not
   /// a link; or an errno, `ENOENT` or `ENOTDIR` when nothing is there.
   [[nodiscard]] virtual std::expected<std::optional<std::string>, int> ReadLink(

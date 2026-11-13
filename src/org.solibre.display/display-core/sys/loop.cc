@@ -13,11 +13,13 @@
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <memory>
+#include <span>
 #include <utility>
 
+#include "shared/unique_fd.h"
 #include "sys/clock.h"
-#include "sys/unique_fd.h"
 
 namespace solibre::display {
 
@@ -27,10 +29,6 @@ constexpr int kBatch = 16;
 // The least delay: a zero `it_value` would disarm the timer.
 constexpr double kLeastDelayMs = 1.0;
 constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000;
-
-}  // namespace
-
-namespace {
 
 sigset_t TerminationSet() {
   sigset_t terminate;
@@ -130,11 +128,16 @@ int EventLoop::Run() {
   while (!stopped_) {
     std::array<epoll_event, kBatch> events{};
     const int count = ::epoll_wait(epoll_.Get(), events.data(), kBatch, -1);
-    for (int i = 0; i < count && !stopped_; ++i) {
-      const auto &ready = events.at(static_cast<std::size_t>(i));
-      const auto found = handlers_.find(ready.data.fd);
+    // A wait that failed, such as one a signal interrupted, gives no events.
+    const auto ready =
+        std::span(events).first(static_cast<std::size_t>(std::max(count, 0)));
+    for (const epoll_event &event : ready) {
+      if (stopped_) {
+        break;
+      }
+      const auto found = handlers_.find(event.data.fd);
       if (found != handlers_.end()) {
-        found->second(ready.events);
+        found->second(event.events);
       }
     }
   }

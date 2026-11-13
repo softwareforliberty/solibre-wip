@@ -14,33 +14,17 @@
 #include "core/geometry.h"
 #include "core/glyphs.h"
 #include "coverage.h"
+#include "pixels.h"
 #include "raster.h"
 #include "rounded.h"
 
 namespace solibre::display {
 namespace {
 
-// Far past any screen, so that a huge value can still be an `int`.
-constexpr double kLimit = 1e9;
-
-/// The overlap of the cell [cell, cell + 1) with [low, high), 0 to 1.
-double CellCoverage(double low, double high, int cell) {
-  const double start = std::max(low, static_cast<double>(cell));
-  const double end = std::min(high, static_cast<double>(cell) + 1);
-  return std::clamp(end - start, 0.0, 1.0);
-}
-
-int ToByte(double coverage) {
-  return static_cast<int>(std::lround(coverage * raster::kFull));
-}
-
-/// The row of `target` from column `x` for `count` pixels.
-std::span<std::uint32_t> RowAt(PixelTarget &target, int y, int x, int count) {
-  const auto start =
-      (static_cast<std::size_t>(y) * static_cast<std::size_t>(target.stride)) +
-      static_cast<std::size_t>(x);
-  return target.pixels.subspan(start, static_cast<std::size_t>(count));
-}
+using pixels::CellCoverage;
+using pixels::kLimit;
+using pixels::RowAt;
+using pixels::ToByte;
 
 /// Draws one row of a rectangle that spans [low, high) across the columns,
 /// `row_coverage` of each pixel vertically: a partly covered
@@ -56,10 +40,8 @@ void DrawRectRow(PixelTarget &target, int y, double low, double high,
   edge(first);
   if (last > first) {
     const int inner_start = first + 1;
-    if (last > inner_start) {
-      raster::BlendRun(RowAt(target, y, inner_start, last - inner_start),
-                       colour, ToByte(row_coverage));
-    }
+    raster::BlendRun(RowAt(target, y, inner_start, last - inner_start), colour,
+                     ToByte(row_coverage));
     edge(last);
   }
 }
@@ -89,14 +71,14 @@ void DrawFillRect(PixelTarget &target, const FillRect &fill,
 void DrawStroke(PixelTarget &target, const StrokeRoundedRect &stroke,
                 const PixelRect &area, std::vector<std::uint8_t> &scratch) {
   const RoundedRect outer(stroke.rect, stroke.radius);
-  std::optional<RoundedRect> inner;
   const RectF &rect = stroke.rect;
-  if (rect.width > 2 * stroke.width && rect.height > 2 * stroke.width) {
-    inner.emplace(RectF{rect.x + stroke.width, rect.y + stroke.width,
-                        rect.width - (2 * stroke.width),
-                        rect.height - (2 * stroke.width)},
-                  std::max(outer.Radius() - stroke.width, 0.0));
-  }
+  // A rectangle no wider or higher than the border on both sides has no
+  // inside: its inner rectangle is empty, and draws nothing.
+  const double inset = 2 * stroke.width;
+  const RoundedRect inner(RectF{rect.x + stroke.width, rect.y + stroke.width,
+                                std::max(rect.width - inset, 0.0),
+                                std::max(rect.height - inset, 0.0)},
+                          std::max(outer.Radius() - stroke.width, 0.0));
   DrawRounded(target, area, outer, inner, stroke.colour, scratch);
 }
 

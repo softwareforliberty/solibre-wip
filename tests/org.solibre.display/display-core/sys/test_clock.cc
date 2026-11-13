@@ -1,4 +1,4 @@
-// Covers: display-core R30
+// Covers: display-core R46
 //
 // The monotonic clock the frame times and the timer are read from.
 #include "sys/clock.h"

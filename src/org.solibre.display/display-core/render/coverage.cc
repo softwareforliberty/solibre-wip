@@ -11,6 +11,7 @@
 #include "core/colour.h"
 #include "core/draw_list.h"
 #include "core/geometry.h"
+#include "pixels.h"
 #include "raster.h"
 
 namespace solibre::display {
@@ -19,17 +20,10 @@ namespace {
 constexpr double kHalf = 0.5;
 // A mask of more pixels than this isn't made: no screen is as large.
 constexpr std::int64_t kMaxMaskPixels = std::int64_t{1} << 24;
-// Far past any screen, so that a huge value can still be an `int`.
-constexpr double kLimit = 1e9;
 
-int ToInt(double value) {
-  return static_cast<int>(std::clamp(value, -kLimit, kLimit));
-}
-
-int ToByte(double coverage) {
-  return static_cast<int>(
-      std::lround(std::clamp(coverage, 0.0, 1.0) * raster::kFull));
-}
+using pixels::RowAt;
+using pixels::ToByte;
+using pixels::ToInt;
 
 // The whole-pixel rectangle that holds the points grown by `grow`, as an
 // empty mask, or an empty rectangle when it is too large.
@@ -171,13 +165,6 @@ double DistanceToSegment(PointF point, PointF from, PointF to) {
   }
   return std::hypot(point.x - (from.x + (along * dx)),
                     point.y - (from.y + (along * dy)));
-}
-
-std::span<std::uint32_t> RowAt(PixelTarget &target, int y, int x, int count) {
-  const auto start =
-      (static_cast<std::size_t>(y) * static_cast<std::size_t>(target.stride)) +
-      static_cast<std::size_t>(x);
-  return target.pixels.subspan(start, static_cast<std::size_t>(count));
 }
 
 }  // namespace

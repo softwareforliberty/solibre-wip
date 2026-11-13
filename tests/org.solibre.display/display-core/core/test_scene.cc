@@ -31,7 +31,6 @@ using solibre::display::DrawCursor;
 using solibre::display::DrawGlyphs;
 using solibre::display::DrawList;
 using solibre::display::DrawScene;
-using solibre::display::FillPolygon;
 using solibre::display::FillRect;
 using solibre::display::FillRoundedRect;
 using solibre::display::FontRole;
@@ -327,7 +326,7 @@ void TestTheCursorIsTwoCommandsFromAWholePixelHotspot() {
   DrawList list;
   DrawCursor(list, PointF{100.7, 50.2}, 1, Light());
   CHECK(list.size() == 2);
-  const auto &fill = std::get<FillPolygon>(list[0]);
+  const auto &fill = std::get<solibre::display::FillPolygon>(list[0]);
   const auto &stroke = std::get<StrokePolygon>(list[1]);
   CHECK(fill.colour == LightColour(ColourRole::kCursorFill));
   CHECK(stroke.colour == LightColour(ColourRole::kCursorBorder));
@@ -339,7 +338,8 @@ void TestTheCursorIsTwoCommandsFromAWholePixelHotspot() {
 void TestTheCursorScalesItsShapeFromTheHotspotPixel() {
   DrawList list;
   DrawCursor(list, PointF{10.9, 20.1}, 2, Light());
-  CHECK(IsCursorAt(std::get<FillPolygon>(list[0]).points, 10, 20, 2));
+  CHECK(IsCursorAt(std::get<solibre::display::FillPolygon>(list[0]).points, 10,
+                   20, 2));
   CHECK(IsCursorAt(std::get<StrokePolygon>(list[1]).points, 10, 20, 2));
   CHECK(std::get<StrokePolygon>(list[1]).width == 2);
 }
@@ -349,8 +349,8 @@ void TestTwoFramesDifferOnlyByAWholePixelOffset() {
   DrawList second;
   DrawCursor(first, PointF{100.7, 50.2}, 1.5, Light());
   DrawCursor(second, PointF{300.2, 90.9}, 1.5, Light());
-  const auto &a = std::get<FillPolygon>(first[0]).points;
-  const auto &b = std::get<FillPolygon>(second[0]).points;
+  const auto &a = std::get<solibre::display::FillPolygon>(first[0]).points;
+  const auto &b = std::get<solibre::display::FillPolygon>(second[0]).points;
   CHECK(a.size() == b.size());
   for (std::size_t i = 0; i < a.size() && i < b.size(); ++i) {
     CHECK(b[i].x - a[i].x == 200);

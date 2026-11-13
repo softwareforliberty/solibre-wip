@@ -18,6 +18,8 @@
 
 namespace solibre::display {
 
+struct AtomicRequest;
+
 class Screen {
  public:
   /// Reads the connectors and modes of the DRM device `fd` and whether it
@@ -34,13 +36,14 @@ class Screen {
   /// What the kernel said at `Read`.
   [[nodiscard]] const ScreenInfo &Info() const;
 
-  /// Takes the connector's mode, makes two dumb buffers of its size (each
-  /// created, mapped and given a framebuffer as XRGB8888), checks the mode
-  /// blob, clears buffer 0 and shows it with a blocking modeset commit, so
-  /// the kernel refusing the mode fails here. The errno on a failure.
+  /// Takes the connector's mode, makes `Session::kBuffers` dumb buffers of its
+  /// size (each created, mapped and given a framebuffer as XRGB8888), checks
+  /// the mode blob, clears buffer 0 and shows it with a blocking modeset
+  /// commit, so the kernel refusing the mode fails here. The errno on a
+  /// failure.
   std::expected<void, int> Start(std::size_t connector, std::size_t mode);
 
-  /// Buffer `index`, 0 or 1, as pixels to draw into.
+  /// Buffer `index`, below `Session::kBuffers`, as pixels to draw into.
   [[nodiscard]] PixelTarget Target(std::size_t index) const;
 
   /// Shows buffer `index` with a non-blocking atomic commit that carries
@@ -84,6 +87,11 @@ class Screen {
 
   explicit Screen(int fd) : fd_(fd) {}
 
+  std::expected<std::size_t, int> PickCrtc(const Connector &chosen);
+  std::expected<void, int> MakeBuffers();
+  [[nodiscard]] std::expected<void, int> SetNonBlocking() const;
+  void AddPlane(AtomicRequest &request, std::size_t index) const;
+  std::uint32_t AddDamage(AtomicRequest &request, const Region &kernel) const;
   std::expected<void, int> ChoosePlane(std::size_t crtc_index);
   std::expected<void, int> FindProperties();
   std::expected<void, int> MakeBuffer(Buffer &buffer) const;

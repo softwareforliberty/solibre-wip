@@ -1,4 +1,4 @@
-// Covers: display-core R26, R27, R28, R41, R25, Q3
+// Covers: display-core R26, R27, R28, R41, R25
 //
 // The CPU renderer: fills with anti-aliased edges, integer source-over
 // blending, the region and clip it draws inside, the commands it skips, and
@@ -44,11 +44,9 @@ using solibre::display::DrawScene;
 using solibre::display::FillPolygon;
 using solibre::display::FillRect;
 using solibre::display::FillRoundedRect;
-using solibre::display::FontRef;
 using solibre::display::FontRole;
 using solibre::display::Fonts;
 using solibre::display::FontToken;
-using solibre::display::GlyphMask;
 using solibre::display::GlyphRun;
 using solibre::display::Layout;
 using solibre::display::LoadTheme;
@@ -441,6 +439,19 @@ void TestABorderIsDrawnInsideItsRectangle() {
   CHECK(image.At(0, 0) == 0);
 }
 
+// A border of 2 around a rectangle only 3 wide and 3 high has no inside, so it
+// is the whole rectangle.
+void TestABorderWiderThanTheRectangleHasNoInsideAndFillsIt() {
+  const Image image = Draw(BorderOne(0, 2, {2, 2, 3, 3}), 8, 8);
+  for (int y = 2; y < 5; ++y) {
+    for (int x = 2; x < 5; ++x) {
+      CHECK(image.At(x, y) == Rgb(255, 255, 255));
+    }
+  }
+  CHECK(image.At(5, 3) == 0);
+  CHECK(image.At(1, 3) == 0);
+}
+
 void TestABordersSidesAreAsWideAsItsWidth() {
   const Image image = Draw(BorderOne(4, 2), 16, 16);
   CHECK(image.At(8, 14) == Rgb(255, 255, 255));
@@ -755,7 +766,8 @@ void TestTheCursorCaseMatchesItsReference() {
 
 // A run of one glyph with the given mask, whose pen is at the run's origin.
 std::shared_ptr<const GlyphRun> RunOf(
-    const std::shared_ptr<const GlyphMask> &mask, int glyphs = 1) {
+    const std::shared_ptr<const solibre::display::GlyphMask> &mask,
+    int glyphs = 1) {
   auto run = std::make_shared<GlyphRun>();
   for (int i = 0; i < glyphs; ++i) {
     run->glyphs.push_back({mask, 10.0 * i, 0});
@@ -763,11 +775,10 @@ std::shared_ptr<const GlyphRun> RunOf(
   return run;
 }
 
-std::shared_ptr<const GlyphMask> MaskOfBytes(int width, int height,
-                                             std::vector<std::uint8_t> bytes,
-                                             int bearing_x = 0,
-                                             int bearing_y = 0) {
-  auto mask = std::make_shared<GlyphMask>();
+std::shared_ptr<const solibre::display::GlyphMask> MaskOfBytes(
+    int width, int height, std::vector<std::uint8_t> bytes, int bearing_x = 0,
+    int bearing_y = 0) {
+  auto mask = std::make_shared<solibre::display::GlyphMask>();
   mask->width = width;
   mask->height = height;
   mask->bearing_x = bearing_x;
@@ -795,6 +806,16 @@ void TestAGlyphMaskIsPlacedFromItsPenAndBearings() {
   CHECK(image.At(15, 16) == kCanary);
   CHECK(image.At(13, 15) == kCanary);
   CHECK(image.At(13, 18) == kCanary);
+}
+
+// The glyph's own vertical offset and the run's origin add: the pen is at
+// the origin's y plus the glyph's.
+void TestAGlyphIsPlacedBelowItsRunsOriginByItsOwnOffset() {
+  auto run = std::make_shared<GlyphRun>();
+  run->glyphs.push_back({MaskOfBytes(1, 1, {255}), 2, 3});
+  const Image image = Draw(GlyphsOne(run, {10, 20}), 24, 24, kCanary);
+  CHECK(image.At(12, 23) == Rgb(255, 255, 255));
+  CHECK(image.At(12, 17) == kCanary);
 }
 
 void TestAGlyphIsBlendedByItsCoverage() {
@@ -864,7 +885,8 @@ void TestAGlyphIsCutByItsClipTheRegionAndTheTarget() {
 void TestAnEmptyMaskANullMaskAndAnEmptyRunDrawNothing() {
   auto run = std::make_shared<GlyphRun>();
   run->glyphs.push_back({nullptr, 0, 0});
-  run->glyphs.push_back({std::make_shared<GlyphMask>(), 4, 0});
+  run->glyphs.push_back(
+      {std::make_shared<solibre::display::GlyphMask>(), 4, 0});
   const Image image = Draw(GlyphsOne(run, {0, 4}), 8, 8, kCanary);
   CHECK(image.At(0, 4) == kCanary);
   CHECK(Draw(GlyphsOne(std::make_shared<GlyphRun>(), {0, 0}), 4, 4, kCanary)
@@ -872,14 +894,17 @@ void TestAnEmptyMaskANullMaskAndAnEmptyRunDrawNothing() {
   CHECK(Draw(GlyphsOne(nullptr, {0, 0}), 4, 4, kCanary).At(0, 0) == kCanary);
 }
 
+// Where the vendored copy of a font file is.
+std::string VendoredFont(const solibre::display::FontRef &ref) {
+  return "vendor/fonts/" + ref.bundle + "/src/" + ref.file;
+}
+
 // The vendored Inter at the cases' sizes, with the one weight for both roles.
 Fonts Inter(double scale, double weight) {
-  const FontRef inter{"me.rsms.inter", "InterVariable.ttf"};
+  const solibre::display::FontRef inter{"me.rsms.inter", "InterVariable.ttf"};
   const std::array<FontToken, 2> tokens{FontToken{"title", inter, 24, weight},
                                         FontToken{"body", inter, 14, weight}};
-  auto fonts = Fonts::Load(tokens, scale, [](const FontRef &ref) {
-    return "vendor/fonts/" + ref.bundle + "/src/" + ref.file;
-  });
+  auto fonts = Fonts::Load(tokens, scale, VendoredFont);
   CHECK(fonts.has_value());
   return std::move(*fonts);
 }
@@ -966,9 +991,7 @@ class SceneFixture {
 
  private:
   static Fonts LoadFonts(const ResolvedTheme &theme) {
-    auto fonts = Fonts::Load(theme.fonts, 1, [](const FontRef &ref) {
-      return "vendor/fonts/" + ref.bundle + "/src/" + ref.file;
-    });
+    auto fonts = Fonts::Load(theme.fonts, 1, VendoredFont);
     CHECK(fonts.has_value());
     return std::move(*fonts);
   }
@@ -1073,6 +1096,7 @@ int main() {
   TestARoundedRectangleOffTheTargetIsCut();
   TestATranslucentRoundedRectangleBlendsItsInterior();
   TestABorderIsDrawnInsideItsRectangle();
+  TestABorderWiderThanTheRectangleHasNoInsideAndFillsIt();
   TestABordersSidesAreAsWideAsItsWidth();
   TestABordersCornerIsTheOuterArcLessTheInnerOne();
   TestAFractionalBorderIsPartlyCoveredAtItsInnerEdge();
@@ -1096,6 +1120,7 @@ int main() {
   TestACursorPartlyOffTheTargetIsTheWholeOneCut();
   TestTheCursorCaseMatchesItsReference();
   TestAGlyphMaskIsPlacedFromItsPenAndBearings();
+  TestAGlyphIsPlacedBelowItsRunsOriginByItsOwnOffset();
   TestAGlyphIsBlendedByItsCoverage();
   TestARunOfFullCoverageIsFilledWhateverIsUnderIt();
   TestEachGlyphOfARunIsDrawnAtItsOwnPen();

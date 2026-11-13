@@ -432,7 +432,10 @@ main() {
   # The display's pure layers: the core's, the facts both programs share and
   # the KDL parser, which include standard headers and their own only.
   mapfile -t kdl_files < <(files 'src/org.solibre.kdl/*')
-  mapfile -t shared_files < <(files "${DISPLAY_DIR}/shared/*")
+  # shared/unique_fd.h is the one shared file that includes <unistd.h>, for
+  # `close`, so it is left out of the pure-core include rule.
+  mapfile -t shared_files < <(files "${DISPLAY_DIR}/shared/*" \
+    ":(exclude)${DISPLAY_DIR}/shared/unique_fd.h")
   mapfile -t seat_core_files < <(files "${SEAT_DIR}/core/*")
   mapfile -t seat_files < <(files "${SEAT_DIR}/*")
   mapfile -t display_files < <(files "${DISPLAY_CORE_DIR}/*")

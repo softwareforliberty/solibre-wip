@@ -34,7 +34,7 @@ PumpStep FramePump::AfterPresent(std::size_t buffer, bool full,
   stats_->Record(full, milliseconds);
   session_->FrameShown(buffer);
   flip_pending_ = true;
-  next_buffer_ = (buffer + 1) % Session::kBuffers;
+  next_buffer_ = buffer == Session::kBuffers - 1 ? 0 : buffer + 1;
   return {std::nullopt, false, stats_->NextWrite(now)};
 }
 

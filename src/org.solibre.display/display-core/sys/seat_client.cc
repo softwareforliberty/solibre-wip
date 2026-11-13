@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <expected>
 #include <memory>
 #include <optional>
 #include <string>
@@ -21,8 +22,8 @@
 #include <vector>
 
 #include "shared/protocol.h"
+#include "shared/unique_fd.h"
 #include "sys/clock.h"
-#include "sys/unique_fd.h"
 
 namespace solibre::display {
 
@@ -55,14 +56,13 @@ ReplyMessage ReceiveReply(int socket) {
   header.msg_control = control.data();
   header.msg_controllen = control.size();
   ssize_t got = ::recvmsg(socket, &header, MSG_CMSG_CLOEXEC);
-  while (got < 0 && errno == EINTR) {
+  while (got == -1 && errno == EINTR) {
     got = ::recvmsg(socket, &header, MSG_CMSG_CLOEXEC);
   }
   ReplyMessage received;
   received.closed = got <= 0;
-  if (got > 0) {
-    received.bytes.assign(buffer.begin(), buffer.begin() + got);
-  }
+  const auto length = static_cast<std::ptrdiff_t>(std::max<ssize_t>(got, 0));
+  received.bytes.assign(buffer.begin(), buffer.begin() + length);
   received.damaged = (header.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) != 0;
   // The helper sends one control message at most: the first is the one that
   // counts, and a longer one is `damaged` by `MSG_CTRUNC`.
@@ -80,10 +80,19 @@ ReplyMessage ReceiveReply(int socket) {
 
 // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-bounds-array-to-pointer-decay,misc-include-cleaner)
 
+// The real clock, and the real sleep.
+class SystemWaits : public Waits {
+ public:
+  double NowMs() override { return solibre::display::NowMs(); }
+  void SleepMs(int milliseconds) override {
+    std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds));
+  }
+};
+
 }  // namespace
 
 std::expected<std::unique_ptr<SeatClient>, int> SeatClient::Connect(
-    const std::string &path, RetryPolicy retry) {
+    const std::string &path, RetryPolicy retry, Waits *waits) {
   sockaddr_un address{};
   if (path.size() >= sizeof(address.sun_path)) {
     return std::unexpected(ENAMETOOLONG);
@@ -93,7 +102,9 @@ std::expected<std::unique_ptr<SeatClient>, int> SeatClient::Connect(
   // The system's socket calls take the generic address type.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
   const auto *generic = reinterpret_cast<const sockaddr *>(&address);
-  const double give_up_at = NowMs() + retry.total_ms;
+  SystemWaits real_time;
+  Waits &clock = waits != nullptr ? *waits : real_time;
+  const double give_up_at = clock.NowMs() + retry.total_ms;
   while (true) {
     UniqueFd socket(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0));
     if (!socket.Valid()) {
@@ -103,10 +114,10 @@ std::expected<std::unique_ptr<SeatClient>, int> SeatClient::Connect(
       return Adopt(std::move(socket));
     }
     const int error = errno;
-    if (NowMs() + retry.retry_ms > give_up_at) {
+    if (clock.NowMs() + retry.retry_ms > give_up_at) {
       return std::unexpected(error);
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(retry.retry_ms));
+    clock.SleepMs(retry.retry_ms);
   }
 }
 
@@ -117,7 +128,9 @@ std::unique_ptr<SeatClient> SeatClient::Adopt(UniqueFd socket) {
 bool SeatClient::OnReadable() {
   std::byte byte{};
   const ssize_t got = ::recv(socket_.Get(), &byte, 1, MSG_PEEK | MSG_DONTWAIT);
-  const bool nothing_yet = got < 0 && (errno == EAGAIN || errno == EINTR);
+  // A read that does not wait is never interrupted, so EAGAIN is all that
+  // says nothing came.
+  const bool nothing_yet = got == -1 && errno == EAGAIN;
   if (!nothing_yet) {
     // A hang-up, an error, or a message that no request asked for.
     lost_ = true;

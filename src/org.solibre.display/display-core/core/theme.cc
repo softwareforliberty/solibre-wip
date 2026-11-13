@@ -173,6 +173,14 @@ bool IsDefined(const Theme &theme, Kind kind, const std::string &token) {
 
 // Reads the nodes of the document one at a time, as the spec's table has
 // them, then makes the checks that need the whole file.
+// The node's argument `index` as a string, when it has exactly `count`
+// arguments and that one is a string; otherwise null.
+const std::string *StringArgument(const Node &node, std::size_t count,
+                                  std::size_t index) {
+  return node.arguments.size() == count ? AsString(node.arguments[index])
+                                        : nullptr;
+}
+
 class Loader {
  public:
   /// Reads the nodes, giving the first problem.
@@ -214,11 +222,18 @@ class Loader {
     return Malformed(index);
   }
 
+  // The name of a well-formed `variant` node: `light` or `dark`, with one
+  // argument, no properties and a block.
+  static const std::string *VariantName(const Node &node) {
+    const std::string *name = StringArgument(node, 1, 0);
+    const bool known = name != nullptr && (*name == "light" || *name == "dark");
+    return known && node.properties.empty() && node.has_children ? name
+                                                                 : nullptr;
+  }
+
   Check ReadVariant(const Node &node, std::size_t index) {
-    const std::string *name =
-        node.arguments.size() == 1 ? AsString(node.arguments[0]) : nullptr;
-    if (name == nullptr || (*name != "light" && *name != "dark") ||
-        !node.properties.empty() || !node.has_children) {
+    const std::string *name = VariantName(node);
+    if (name == nullptr) {
       return Malformed(index);
     }
     const bool light = *name == "light";
@@ -235,13 +250,16 @@ class Loader {
     return std::nullopt;
   }
 
+  // A `color` node with no type annotation, no properties and no block.
+  static bool IsColourNode(const Node &node) {
+    return node.name == "color" && !HasTypeAnnotation(node) &&
+           node.properties.empty() && !node.has_children;
+  }
+
   Check ReadColour(const Node &node, std::size_t index, bool light) {
-    const std::string *token =
-        node.arguments.size() == 2 ? AsString(node.arguments[0]) : nullptr;
-    const std::string *text =
-        node.arguments.size() == 2 ? AsString(node.arguments[1]) : nullptr;
-    if (node.name != "color" || HasTypeAnnotation(node) || token == nullptr ||
-        text == nullptr || !node.properties.empty() || node.has_children) {
+    const std::string *token = StringArgument(node, 2, 0);
+    const std::string *text = StringArgument(node, 2, 1);
+    if (!IsColourNode(node) || token == nullptr || text == nullptr) {
       return Malformed(index);
     }
     if (!IsName(*token)) {
@@ -282,41 +300,68 @@ class Loader {
     return std::nullopt;
   }
 
-  Check ReadFont(const Node &node, std::size_t index) {
+  // What a `font` node says, before any value is checked against its range.
+  struct FontShape {
+    const std::string *token = nullptr;
+    const std::string *bundle = nullptr;
+    const std::string *file = nullptr;
+    const Number *size = nullptr;
+    const Number *weight = nullptr;
+  };
+
+  // The shape of a `font` node: a name, and the four properties `bundle`,
+  // `file`, `size` and `weight` of the right kinds; nothing when it has any
+  // other shape.
+  static std::optional<FontShape> ReadFontShape(const Node &node) {
     constexpr std::size_t kProperties = 4;
-    const std::string *token =
-        node.arguments.size() == 1 ? AsString(node.arguments[0]) : nullptr;
+    if (node.properties.size() != kProperties || node.has_children) {
+      return std::nullopt;
+    }
+    FontShape shape;
+    shape.token = StringArgument(node, 1, 0);
     const Value *bundle = FindProperty(node, "bundle");
     const Value *file = FindProperty(node, "file");
     const Value *size = FindProperty(node, "size");
     const Value *weight = FindProperty(node, "weight");
-    if (token == nullptr || node.properties.size() != kProperties ||
-        node.has_children || bundle == nullptr || file == nullptr ||
-        size == nullptr || weight == nullptr) {
+    if (bundle == nullptr || file == nullptr || size == nullptr ||
+        weight == nullptr) {
+      return std::nullopt;
+    }
+    shape.bundle = AsString(*bundle);
+    shape.file = AsString(*file);
+    shape.size = AsNumber(*size);
+    shape.weight = AsNumber(*weight);
+    return HasValidKinds(shape) ? std::optional(shape) : std::nullopt;
+  }
+
+  // Whether every part of the shape is there, with a bundle id and a file name
+  // of the right form.
+  static bool HasValidKinds(const FontShape &shape) {
+    const bool present = shape.token != nullptr && shape.bundle != nullptr &&
+                         shape.file != nullptr && shape.size != nullptr &&
+                         shape.weight != nullptr;
+    return present && IsBundleId(*shape.bundle) && IsFileName(*shape.file);
+  }
+
+  Check ReadFont(const Node &node, std::size_t index) {
+    const std::optional<FontShape> shape = ReadFontShape(node);
+    if (!shape) {
       return Malformed(index);
     }
-    const std::string *bundle_id = AsString(*bundle);
-    const std::string *file_name = AsString(*file);
-    const Number *size_number = AsNumber(*size);
-    const Number *weight_number = AsNumber(*weight);
-    if (bundle_id == nullptr || file_name == nullptr ||
-        size_number == nullptr || weight_number == nullptr ||
-        !IsBundleId(*bundle_id) || !IsFileName(*file_name)) {
-      return Malformed(index);
+    const std::string &token = *shape->token;
+    if (!IsName(token)) {
+      return Problem{token, "invalid name"};
     }
-    if (!IsName(*token)) {
-      return Problem{*token, "invalid name"};
+    if (!IsIntegerIn(*shape->size, kMinFontSize, kMaxFontSize) ||
+        !IsIntegerIn(*shape->weight, kMinWeight, kMaxWeight)) {
+      return Problem{token, "out of range"};
     }
-    if (!IsIntegerIn(*size_number, kMinFontSize, kMaxFontSize) ||
-        !IsIntegerIn(*weight_number, kMinWeight, kMaxWeight)) {
-      return Problem{*token, "out of range"};
-    }
-    const FontToken font{*token,
-                         {*bundle_id, *file_name},
-                         size_number->value,
-                         weight_number->value};
-    if (!theme_.fonts.emplace(*token, font).second) {
-      return Problem{*token, "duplicate"};
+    const FontToken font{token,
+                         {*shape->bundle, *shape->file},
+                         shape->size->value,
+                         shape->weight->value};
+    if (!theme_.fonts.emplace(token, font).second) {
+      return Problem{token, "duplicate"};
     }
     return std::nullopt;
   }

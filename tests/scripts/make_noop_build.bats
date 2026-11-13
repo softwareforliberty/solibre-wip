@@ -24,7 +24,7 @@ setup_file() {
   mkdir -p "${TREE}/scripts"
   template="${TREE}"
   cp scripts/install-if-changed.sh scripts/mkdisk.sh scripts/check-udev-imports.sh \
-    "${template}/scripts/"
+    scripts/imports-lib.sh "${template}/scripts/"
   cp -R Makefile tools config src "${template}/"
   kernel="${template}/build/obj/kernel"
   mkdir -p "${kernel}/arch/x86/boot" "${kernel}/usr"

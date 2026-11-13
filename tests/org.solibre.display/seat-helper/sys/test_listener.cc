@@ -23,9 +23,10 @@
 
 #include "../../../support/check.h"
 #include "../../scratch_tree.h"
+#include "../../socket_io.h"
 #include "shared/protocol.h"
+#include "shared/unique_fd.h"
 #include "socket_client.h"
-#include "sys/unique_fd.h"
 
 // The values below are the spec's own: the socket's mode and the protocol's
 // sizes.
@@ -192,15 +193,18 @@ bool WriteEndIsGone(const solibre::display::Pipe &pipe) {
   return ::read(pipe.read_end.Get(), byte.data(), byte.size()) == 0;
 }
 
-void TestReceiveClosesADescriptorItCarries(const ScratchTree &tree) {
+// Sends a message that carries `copies` descriptors of one pipe's write end,
+// receives it, and checks that it is marked as carrying control data and that
+// every copy was closed.
+void ExpectEveryCopyClosed(const ScratchTree &tree, std::size_t copies) {
   const Pair pair = Connected(tree);
   auto accepted = AcceptOne(pair);
   if (!accepted) {
     return;
   }
   solibre::display::Pipe pipe = MakePipe();
-  CHECK(SendWith(pair.client.Get(), Bytes(8, std::byte{2}),
-                 {pipe.write_end.Get()}) == 8);
+  const std::vector<int> descriptors(copies, pipe.write_end.Get());
+  CHECK(SendWith(pair.client.Get(), Bytes(8, std::byte{2}), descriptors) == 8);
   pipe.write_end.Reset();
   const auto message = Receive(accepted->fd.Get());
   CHECK(message.has_value());
@@ -210,23 +214,13 @@ void TestReceiveClosesADescriptorItCarries(const ScratchTree &tree) {
   CHECK(WriteEndIsGone(pipe));
 }
 
+void TestReceiveClosesADescriptorItCarries(const ScratchTree &tree) {
+  ExpectEveryCopyClosed(tree, 1);
+}
+
 void TestReceiveClosesEveryDescriptorEvenWhenThereAreTooManyToHold(
     const ScratchTree &tree) {
-  const Pair pair = Connected(tree);
-  auto accepted = AcceptOne(pair);
-  if (!accepted) {
-    return;
-  }
-  solibre::display::Pipe pipe = MakePipe();
-  const std::vector<int> many(100, pipe.write_end.Get());
-  CHECK(SendWith(pair.client.Get(), Bytes(8, std::byte{2}), many) == 8);
-  pipe.write_end.Reset();
-  const auto message = Receive(accepted->fd.Get());
-  CHECK(message.has_value());
-  if (message) {
-    CHECK(message->received.control_data);
-  }
-  CHECK(WriteEndIsGone(pipe));
+  ExpectEveryCopyClosed(tree, 100);
 }
 
 void TestSendDeliversTheBytesAndTheDescriptor(const ScratchTree &tree) {

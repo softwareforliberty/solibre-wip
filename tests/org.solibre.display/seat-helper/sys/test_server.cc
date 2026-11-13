@@ -25,12 +25,13 @@
 
 #include "../../../support/check.h"
 #include "../../scratch_tree.h"
+#include "../../socket_io.h"
 #include "../fake_ops.h"
 #include "core/connection.h"
 #include "shared/protocol.h"
+#include "shared/unique_fd.h"
 #include "socket_client.h"
 #include "sys/listener.h"
-#include "sys/unique_fd.h"
 
 namespace {
 
@@ -154,6 +155,21 @@ void ExpectReply(const ClientReply &reply, ReplyStatus status,
   }
 }
 
+// The helper has logged this one line and no other.
+void ExpectOneLogLine(Helper &helper, const std::string &line) {
+  const std::vector<std::string> log = helper.Log();
+  CHECK(log.size() == 1);
+  if (log.size() == 1) {
+    CHECK(log[0] == line);
+  }
+}
+
+// An open that the helper grants, with the handle it gives.
+void ExpectOpened(const UniqueFd &client, std::string_view path,
+                  std::uint32_t handle) {
+  ExpectReply(Open(client.Get(), path), ReplyStatus::kOk, handle, true);
+}
+
 // Whether the peer has closed: the next read gives end-of-file, with no reply.
 bool ClosedWithoutReply(int client) {
   const ClientReply reply = ReceiveReply(client);
@@ -163,10 +179,8 @@ bool ClosedWithoutReply(int client) {
 void TestARequestGetsItsReplyAndItsDescriptor(const ScratchTree &tree) {
   const Helper helper(tree, ::getuid());
   const UniqueFd client = helper.Connect();
-  ExpectReply(Open(client.Get(), solibre::display::kFakeCard), ReplyStatus::kOk,
-              1, true);
-  ExpectReply(Open(client.Get(), solibre::display::kFakeEvent),
-              ReplyStatus::kOk, 2, true);
+  ExpectOpened(client, solibre::display::kFakeCard, 1);
+  ExpectOpened(client, solibre::display::kFakeEvent, 2);
   ExpectReply(Close(client.Get(), 1), ReplyStatus::kOk, 0, false);
   ExpectReply(Close(client.Get(), 1), ReplyStatus::kError, EBADF, false);
   ExpectReply(Open(client.Get(), "/etc/passwd"), ReplyStatus::kError, EACCES,
@@ -187,32 +201,27 @@ void TestAConnectionFromAnotherUidIsClosedUnread(const ScratchTree &tree) {
 void TestASecondConnectionIsClosedAtOnce(const ScratchTree &tree) {
   const Helper helper(tree, ::getuid());
   const UniqueFd first = helper.Connect();
-  ExpectReply(Open(first.Get(), solibre::display::kFakeCard), ReplyStatus::kOk,
-              1, true);
+  ExpectOpened(first, solibre::display::kFakeCard, 1);
   const UniqueFd second = helper.Connect();
   CHECK(second.Valid());
   CHECK(ClosedWithoutReply(second.Get()));
-  ExpectReply(Open(first.Get(), solibre::display::kFakeEvent), ReplyStatus::kOk,
-              2, true);
+  ExpectOpened(first, solibre::display::kFakeEvent, 2);
 }
 
 void TestANewConnectionIsTakenOnceTheFirstEnds(const ScratchTree &tree) {
   const Helper helper(tree, ::getuid());
   UniqueFd first = helper.Connect();
-  ExpectReply(Open(first.Get(), solibre::display::kFakeCard), ReplyStatus::kOk,
-              1, true);
+  ExpectOpened(first, solibre::display::kFakeCard, 1);
   first.Reset();
   const UniqueFd second = helper.Connect();
-  ExpectReply(Open(second.Get(), solibre::display::kFakeCard), ReplyStatus::kOk,
-              1, true);
+  ExpectOpened(second, solibre::display::kFakeCard, 1);
 }
 
 void TestAMessageThatIsNoRequestEndsTheConnectionWithNoReply(
     const ScratchTree &tree) {
   Helper helper(tree, ::getuid());
   const UniqueFd client = helper.Connect();
-  ExpectReply(Open(client.Get(), solibre::display::kFakeCard), ReplyStatus::kOk,
-              1, true);
+  ExpectOpened(client, solibre::display::kFakeCard, 1);
   const std::vector<std::byte> garbage(3, std::byte{9});
   CHECK(SendWith(client.Get(), garbage, {}) == 3);
   CHECK(ClosedWithoutReply(client.Get()));
@@ -233,16 +242,13 @@ void TestAMessageThatCarriesADescriptorEndsTheConnection(
 void TestWhenTheConnectionEndsEveryDeviceIsTakenBack(const ScratchTree &tree) {
   Helper helper(tree, ::getuid());
   UniqueFd client = helper.Connect();
-  ExpectReply(Open(client.Get(), solibre::display::kFakeCard), ReplyStatus::kOk,
-              1, true);
-  ExpectReply(Open(client.Get(), solibre::display::kFakeEvent),
-              ReplyStatus::kOk, 2, true);
+  ExpectOpened(client, solibre::display::kFakeCard, 1);
+  ExpectOpened(client, solibre::display::kFakeEvent, 2);
   ExpectReply(Close(client.Get(), 1), ReplyStatus::kOk, 0, false);
   client.Reset();
   // A new connection is taken only after the old one has been dealt with.
   const UniqueFd next = helper.Connect();
-  ExpectReply(Open(next.Get(), solibre::display::kFakeEvent), ReplyStatus::kOk,
-              1, true);
+  ExpectOpened(next, solibre::display::kFakeEvent, 1);
   CHECK(helper.Ops().TakenBack() == (std::vector<DeviceHandle>{1, 2}));
 }
 
@@ -251,39 +257,29 @@ void TestATakeBackThatFailsIsLoggedAndTheLoopCarriesOn(
   Helper helper(tree, ::getuid());
   helper.Ops().FailTakeBack(1, EPERM);
   UniqueFd client = helper.Connect();
-  ExpectReply(Open(client.Get(), solibre::display::kFakeCard), ReplyStatus::kOk,
-              1, true);
+  ExpectOpened(client, solibre::display::kFakeCard, 1);
   ExpectReply(Close(client.Get(), 1), ReplyStatus::kOk, 0, false);
   const UniqueFd other = helper.Connect();
   CHECK(ClosedWithoutReply(other.Get()));
   client.Reset();
   const UniqueFd next = helper.Connect();
-  ExpectReply(Open(next.Get(), solibre::display::kFakeEvent), ReplyStatus::kOk,
-              1, true);
-  const std::vector<std::string> log = helper.Log();
-  CHECK(log.size() == 1);
-  if (log.size() == 1) {
-    CHECK(log[0] ==
-          "seat-helper: cannot take back device1: Operation not permitted");
-  }
+  ExpectOpened(next, solibre::display::kFakeEvent, 1);
+  ExpectOneLogLine(helper,
+                   "seat-helper: cannot take back device1: Operation not "
+                   "permitted");
 }
 
 void TestAFailedTakeBackWhenTheConnectionEndsIsLogged(const ScratchTree &tree) {
   Helper helper(tree, ::getuid());
   helper.Ops().FailTakeBack(2, EIO);
   UniqueFd client = helper.Connect();
-  ExpectReply(Open(client.Get(), solibre::display::kFakeCard), ReplyStatus::kOk,
-              1, true);
-  ExpectReply(Open(client.Get(), solibre::display::kFakeEvent),
-              ReplyStatus::kOk, 2, true);
+  ExpectOpened(client, solibre::display::kFakeCard, 1);
+  ExpectOpened(client, solibre::display::kFakeEvent, 2);
   client.Reset();
   helper.Stop();
-  const std::vector<std::string> log = helper.Log();
-  CHECK(log.size() == 1);
-  if (log.size() == 1) {
-    CHECK(log[0] ==
-          "seat-helper: cannot take back device2: Input/output error");
-  }
+  ExpectOneLogLine(helper,
+                   "seat-helper: cannot take back device2: Input/output "
+                   "error");
   CHECK(helper.Ops().TakenBack() == (std::vector<DeviceHandle>{1, 2}));
 }
 
@@ -297,8 +293,7 @@ void TestStoppingShutsTheConnectionBeforeTakingDevicesBack(
     const ScratchTree &tree) {
   Helper helper(tree, ::getuid());
   const UniqueFd client = helper.Connect();
-  ExpectReply(Open(client.Get(), solibre::display::kFakeCard), ReplyStatus::kOk,
-              1, true);
+  ExpectOpened(client, solibre::display::kFakeCard, 1);
   // As the first take-back starts, the client must already see the end.
   std::optional<bool> client_saw_the_end;
   const int fd = client.Get();

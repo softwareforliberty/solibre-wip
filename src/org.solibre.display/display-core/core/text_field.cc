@@ -40,37 +40,45 @@ std::size_t SequenceLength(unsigned char lead) {
   return 0;
 }
 
-// The code points of well-formed UTF-8, as the byte length of each, or
-// nothing for text that is not (overlong forms, surrogates and values above
-// U+10FFFF included).
-std::optional<std::vector<std::string_view>> Split(std::string_view text) {
+// The value of the `length` bytes at the start of `text`, or nothing when a
+// continuation byte is wrong, the form is overlong, or the value is a
+// surrogate or above U+10FFFF.
+std::optional<char32_t> Decode(std::string_view text, std::size_t length) {
   constexpr std::array<char32_t, 5> kMinimum = {0, 0, 0x80, 0x800, 0x10000};
   constexpr char32_t kSurrogateFirst = 0xD800;
   constexpr char32_t kSurrogateLast = 0xDFFF;
   constexpr char32_t kLast = 0x10FFFF;
   constexpr std::array<unsigned, 5> kLeadBits = {0, 0x7F, 0x1F, 0x0F, 0x07};
   constexpr unsigned kPayloadBits = 6;
+  char32_t value =
+      static_cast<unsigned char>(text.front()) & kLeadBits.at(length);
+  for (std::size_t i = 1; i < length; ++i) {
+    const auto byte = static_cast<unsigned char>(text[i]);
+    if ((byte & kContinuationMask) != kContinuation) {
+      return std::nullopt;
+    }
+    value = (value << kPayloadBits) | (byte & ~kContinuationMask);
+  }
+  if (value < kMinimum.at(length) || value > kLast ||
+      (value >= kSurrogateFirst && value <= kSurrogateLast)) {
+    return std::nullopt;
+  }
+  return value;
+}
+
+// The code points of well-formed UTF-8, as the byte length of each, or
+// nothing for text that is not, or that holds a control character.
+std::optional<std::vector<std::string_view>> Split(std::string_view text) {
   std::vector<std::string_view> points;
   while (!text.empty()) {
-    const auto lead = static_cast<unsigned char>(text.front());
-    const std::size_t length = SequenceLength(lead);
+    const std::size_t length =
+        SequenceLength(static_cast<unsigned char>(text.front()));
     if (length == 0 || length > text.size()) {
       return std::nullopt;
     }
-    char32_t value = lead & kLeadBits.at(length);
-    for (std::size_t i = 1; i < length; ++i) {
-      const auto byte = static_cast<unsigned char>(text[i]);
-      if ((byte & kContinuationMask) != kContinuation) {
-        return std::nullopt;
-      }
-      value = (value << kPayloadBits) | (byte & ~kContinuationMask);
-    }
-    if (value < kMinimum.at(length) || value > kLast ||
-        (value >= kSurrogateFirst && value <= kSurrogateLast)) {
-      return std::nullopt;
-    }
-    if (value < kFirstPrintable ||
-        (value >= kDelete && value <= kLastControl)) {
+    const auto value = Decode(text, length);
+    if (!value || *value < kFirstPrintable ||
+        (*value >= kDelete && *value <= kLastControl)) {
       return std::nullopt;
     }
     points.push_back(text.substr(0, length));

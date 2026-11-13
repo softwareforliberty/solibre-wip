@@ -17,8 +17,8 @@
 #include "core/connection.h"
 #include "core/policy.h"
 #include "shared/devices.h"
+#include "shared/unique_fd.h"
 #include "sys/path_join.h"
-#include "sys/unique_fd.h"
 
 namespace solibre::display {
 

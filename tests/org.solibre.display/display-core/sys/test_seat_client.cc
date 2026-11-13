@@ -7,17 +7,20 @@
 #include "sys/seat_client.h"
 
 #include <fcntl.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
-#include <thread>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -29,7 +32,7 @@
 #include "open_path.h"
 #include "scripted_helper.h"
 #include "shared/protocol.h"
-#include "sys/unique_fd.h"
+#include "shared/unique_fd.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
@@ -51,6 +54,7 @@ using solibre::display::ScriptedHelper;
 using solibre::display::SeatClient;
 using solibre::display::SeatDevice;
 using solibre::display::UniqueFd;
+using solibre::display::Waits;
 
 constexpr int kReadOnly = O_RDONLY;
 constexpr int kReadWrite = solibre::display::kOpenReadWrite;
@@ -185,19 +189,36 @@ void TestCloseSendsTheHandleAndClosesTheDescriptor() {
 }
 
 void TestCloseWaitsForTheHelpersReplyBeforeItReturns() {
+  std::mutex mutex;
   std::vector<int> order;
-  Pair pair([&order](const solibre::display::Request &request) {
+  const auto note = [&](int step) {
+    const std::scoped_lock lock(mutex);
+    order.push_back(step);
+  };
+  Pair pair([&](const solibre::display::Request &request) {
     if (std::holds_alternative<CloseRequest>(request)) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(50));
-      order.push_back(1);
+      note(1);
     }
     return GivesHandleSeven(request);
   });
   auto device = pair->Open("/virtual/devices/a", kReadOnly);
   CHECK(device.has_value());
   pair->Close(std::move(*device));
-  order.push_back(2);
+  note(2);
+  const std::scoped_lock lock(mutex);
   CHECK(order == (std::vector<int>{1, 2}));
+}
+
+// Opens a device and gives it back; whether the descriptor was closed.
+bool CloseClosesTheDescriptor(Pair &pair) {
+  auto device = pair->Open("/virtual/devices/a", kReadOnly);
+  CHECK(device.has_value());
+  if (!device) {
+    return false;
+  }
+  const int fd = device->fd.Get();
+  pair->Close(std::move(*device));
+  return !IsOpen(fd);
 }
 
 void TestCloseClosesTheDescriptorWhateverTheHelperSays() {
@@ -205,11 +226,7 @@ void TestCloseClosesTheDescriptorWhateverTheHelperSays() {
   Pair pair([&calls](const solibre::display::Request &request) {
     return ++calls == 1 ? GivesHandleSeven(request) : Error(EBADF);
   });
-  auto device = pair->Open("/virtual/devices/a", kReadOnly);
-  CHECK(device.has_value());
-  const int fd = device->fd.Get();
-  pair->Close(std::move(*device));
-  CHECK(!IsOpen(fd));
+  CHECK(CloseClosesTheDescriptor(pair));
   CHECK(!pair->Lost());
 }
 
@@ -231,11 +248,7 @@ void TestCloseAfterTheHelperWasLostStillClosesTheDescriptor() {
   Pair pair([&calls](const solibre::display::Request &request) {
     return ++calls == 1 ? GivesHandleSeven(request) : HangUp();
   });
-  auto device = pair->Open("/virtual/devices/a", kReadOnly);
-  CHECK(device.has_value());
-  const int fd = device->fd.Get();
-  pair->Close(std::move(*device));
-  CHECK(!IsOpen(fd));
+  CHECK(CloseClosesTheDescriptor(pair));
   CHECK(pair->Lost());
 }
 
@@ -252,22 +265,86 @@ void TestAnOkReplyWithNoDescriptorIsAProtocolError() {
   CHECK(FailedWith(pair->Open("/virtual/devices/a", kReadOnly), EPROTO));
 }
 
+// A pipe whose read end shows end-of-file once every copy of the write end is
+// closed, which the helper's reply passes on and the client must close.
+// poll.h is the header musl and glibc both have; the check wants glibc's
+// <sys/poll.h>.
+// NOLINTBEGIN(misc-include-cleaner,misc-non-private-member-variables-in-classes)
+struct WatchedPipe {
+  WatchedPipe() {
+    std::array<int, 2> ends{-1, -1};
+    CHECK(::pipe2(ends.data(), O_CLOEXEC | O_NONBLOCK) == 0);
+    read_end = UniqueFd(ends[0]);
+    write_end = ends[1];
+  }
+  // The helper closes its copy just after it sends, so the hang-up may come a
+  // moment after the call that gave the descriptor returns.
+  [[nodiscard]] bool WriteEndIsGone() const {
+    constexpr int kPatienceMs = 2000;
+    pollfd entry{read_end.Get(), POLLIN, 0};
+    return ::poll(&entry, 1, kPatienceMs) == 1 &&
+           (entry.revents & POLLHUP) != 0;
+  }
+  UniqueFd read_end;
+  int write_end = -1;  // The helper closes it once it has sent it.
+};
+// NOLINTEND(misc-include-cleaner,misc-non-private-member-variables-in-classes)
+
 void TestAnOkReplyWithTwoDescriptorsIsAProtocolErrorAndKeepsNone() {
-  std::vector<int> given;
-  Pair pair([&given](const solibre::display::Request &) {
-    given = {SomeFile(), SomeFile()};
-    return Ok(3, given);
+  const WatchedPipe first;
+  const WatchedPipe second;
+  Pair pair([&](const solibre::display::Request &) {
+    return Ok(3, {first.write_end, second.write_end});
   });
   CHECK(FailedWith(pair->Open("/virtual/devices/a", kReadOnly), EPROTO));
+  CHECK(first.WriteEndIsGone());
+  CHECK(second.WriteEndIsGone());
 }
 
 void TestAnErrorReplyThatCarriesADescriptorStillGivesTheErrno() {
-  Pair pair([](const solibre::display::Request &) {
+  const WatchedPipe pipe;
+  Pair pair([&](const solibre::display::Request &) {
     Answer answer = Error(EACCES);
-    answer.descriptors = {SomeFile()};
+    answer.descriptors = {pipe.write_end};
     return answer;
   });
   CHECK(FailedWith(pair->Open("/virtual/devices/a", kReadOnly), EACCES));
+  CHECK(pipe.WriteEndIsGone());
+}
+
+// A path that is 255 bytes long but holds a NUL is refused as invalid, not as
+// too long.
+void TestAPathOf255BytesWithANulIsInvalidNotTooLong() {
+  Pair pair(GivesHandleSeven);
+  std::string path(255, 'a');
+  path[10] = '\0';
+  CHECK(FailedWith(pair->Open(path, kReadOnly), EINVAL));
+  CHECK(pair.Requests().empty());
+}
+
+// The retry on an interrupted read is for a read that failed with EINTR, not
+// for an errno left behind, whether the read gave a reply or the end.
+void TestAStaleInterruptedErrnoIsNoReasonToReadAgain() {
+  Pair answers(GivesHandleSeven);
+  errno = EINTR;
+  CHECK(answers->Open("/virtual/devices/a", kReadOnly).has_value());
+  Pair hangs_up([](const solibre::display::Request &) { return HangUp(); });
+  errno = EINTR;
+  CHECK(FailedWith(hangs_up->Open("/virtual/devices/a", kReadOnly), ENODEV));
+}
+
+// A read that fails with anything but EINTR is the end of the helper, not a
+// reason to read again: here the wait for the reply times out.
+void TestAReadThatFailsForAnotherReasonLosesTheHelper() {
+  auto [client_end, helper_end] = solibre::display::MakeSocketPair();
+  const timeval limit{0, 50000};
+  // SOL_SOCKET and SO_RCVTIMEO come from the headers behind <sys/socket.h>.
+  // NOLINTNEXTLINE(misc-include-cleaner)
+  ::setsockopt(client_end.Get(), SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
+  const auto client = SeatClient::Adopt(std::move(client_end));
+  CHECK(FailedWith(client->Open("/virtual/devices/a", kReadOnly), ENODEV));
+  CHECK(client->Lost());
+  CHECK(helper_end.Valid());
 }
 
 void TestOnReadableIsFalseWhileTheHelperIsQuiet() {
@@ -402,34 +479,76 @@ void TestConnectReachesAHelperThatIsListening(const ScratchTree &tree) {
   CHECK(client.has_value());
 }
 
+// A clock that only the waits move, and the waits it was asked for, in place of
+// the real time.
+class FakeTime : public Waits {
+ public:
+  double NowMs() override { return now_; }
+  void SleepMs(int milliseconds) override {
+    waits_.push_back(milliseconds);
+    now_ += milliseconds;
+    if (on_wait_) {
+      on_wait_(waits_.size());
+    }
+  }
+
+  /// Calls `act` with the number of waits so far after each wait.
+  void AfterEachWait(std::function<void(std::size_t)> act) {
+    on_wait_ = std::move(act);
+  }
+  [[nodiscard]] const std::vector<int> &Waited() const { return waits_; }
+
+ private:
+  double now_ = 0;
+  std::vector<int> waits_;
+  std::function<void(std::size_t)> on_wait_;
+};
+
 void TestConnectRetriesUntilTheHelperAppears(const ScratchTree &tree) {
   const std::string path = tree.Root() + "/socket";
   UniqueFd listener;
-  std::thread appears([&] {
-    std::this_thread::sleep_for(std::chrono::milliseconds(150));
-    listener = Listen(path);
+  FakeTime time;
+  time.AfterEachWait([&](std::size_t waited) {
+    if (waited == 3) {
+      listener = Listen(path);
+    }
   });
-  const auto client = SeatClient::Connect(path, RetryPolicy{20, 3000});
-  appears.join();
+  const auto client = SeatClient::Connect(path, RetryPolicy{20, 3000}, &time);
   CHECK(client.has_value());
+  CHECK(time.Waited() == (std::vector<int>{20, 20, 20}));
 }
 
 void TestConnectGivesTheLastErrnoAfterTheTotalTime(const ScratchTree &tree) {
-  const auto start = std::chrono::steady_clock::now();
-  const auto client =
-      SeatClient::Connect(tree.Root() + "/absent", RetryPolicy{10, 200});
-  const auto elapsed = std::chrono::steady_clock::now() - start;
+  FakeTime time;
+  const auto client = SeatClient::Connect(tree.Root() + "/absent",
+                                          RetryPolicy{100, 250}, &time);
   CHECK(FailedWith(client, ENOENT));
-  CHECK(elapsed >= std::chrono::milliseconds(190));
-  CHECK(elapsed < std::chrono::milliseconds(3000));
+  // Tries at 0, 100 and 200 ms: a fourth would start after the 250.
+  CHECK(time.Waited() == (std::vector<int>{100, 100}));
+}
+
+void TestConnectTriesAgainWhenTheNextTryEndsExactlyAtTheTotal(
+    const ScratchTree &tree) {
+  FakeTime time;
+  const auto client = SeatClient::Connect(tree.Root() + "/absent",
+                                          RetryPolicy{100, 300}, &time);
+  CHECK(FailedWith(client, ENOENT));
+  CHECK(time.Waited() == (std::vector<int>{100, 100, 100}));
+}
+
+void TestConnectUsesTheSystemsTimeWhenGivenNone(const ScratchTree &tree) {
+  const auto client =
+      SeatClient::Connect(tree.Root() + "/absent", RetryPolicy{10, 30});
+  CHECK(FailedWith(client, ENOENT));
 }
 
 void TestConnectGivesConnectionRefusedForASocketNobodyListensOn(
     const ScratchTree &tree) {
   const std::string path = tree.Root() + "/socket";
   const UniqueFd bound = BindAt(path, false);
-  CHECK(
-      FailedWith(SeatClient::Connect(path, RetryPolicy{10, 60}), ECONNREFUSED));
+  FakeTime time;
+  CHECK(FailedWith(SeatClient::Connect(path, RetryPolicy{10, 60}, &time),
+                   ECONNREFUSED));
 }
 
 void TestConnectTriesOnceWhenTheTotalIsShorterThanTheRetry(
@@ -437,6 +556,18 @@ void TestConnectTriesOnceWhenTheTotalIsShorterThanTheRetry(
   const std::string path = tree.Root() + "/socket";
   const UniqueFd listener = Listen(path);
   CHECK(SeatClient::Connect(path, RetryPolicy{100, 50}).has_value());
+}
+
+void TestConnectTakesAPathOfTheLongestLengthAndRefusesOneByteMore(
+    const ScratchTree &tree) {
+  const std::string base = tree.Root() + "/";
+  const std::size_t longest = sizeof(sockaddr_un::sun_path) - 1;
+  const std::string fits = base + std::string(longest - base.size(), 's');
+  const UniqueFd listener = Listen(fits);
+  CHECK(SeatClient::Connect(fits, RetryPolicy{10, 10}).has_value());
+  const std::string too_long = fits + "s";
+  CHECK(FailedWith(SeatClient::Connect(too_long, RetryPolicy{10, 10}),
+                   ENAMETOOLONG));
 }
 
 void TestConnectRefusesAPathThatDoesNotFitTheAddress(const ScratchTree &tree) {
@@ -468,6 +599,9 @@ int main(int argc, char **argv) {
   TestAnOkReplyWithNoDescriptorIsAProtocolError();
   TestAnOkReplyWithTwoDescriptorsIsAProtocolErrorAndKeepsNone();
   TestAnErrorReplyThatCarriesADescriptorStillGivesTheErrno();
+  TestAPathOf255BytesWithANulIsInvalidNotTooLong();
+  TestAStaleInterruptedErrnoIsNoReasonToReadAgain();
+  TestAReadThatFailsForAnotherReasonLosesTheHelper();
   TestOnReadableIsFalseWhileTheHelperIsQuiet();
   TestOnReadableSetsAndGivesTheLostStateWhenTheHelperHangsUp();
   TestOnReadableSeesAHangUpWithNoRequestPending();
@@ -484,6 +618,9 @@ int main(int argc, char **argv) {
                {TestConnectReachesAHelperThatIsListening,
                 TestConnectRetriesUntilTheHelperAppears,
                 TestConnectGivesTheLastErrnoAfterTheTotalTime,
+                TestConnectTriesAgainWhenTheNextTryEndsExactlyAtTheTotal,
+                TestConnectUsesTheSystemsTimeWhenGivenNone,
+                TestConnectTakesAPathOfTheLongestLengthAndRefusesOneByteMore,
                 TestConnectGivesConnectionRefusedForASocketNobodyListensOn,
                 TestConnectTriesOnceWhenTheTotalIsShorterThanTheRetry,
                 TestConnectRefusesAPathThatDoesNotFitTheAddress});

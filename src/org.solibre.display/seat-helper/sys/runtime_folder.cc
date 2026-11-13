@@ -15,8 +15,8 @@
 
 #include "core/messages.h"
 #include "shared/runtime_layout.h"
+#include "shared/unique_fd.h"
 #include "sys/path_join.h"
-#include "sys/unique_fd.h"
 
 namespace solibre::display {
 

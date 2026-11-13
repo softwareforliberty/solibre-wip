@@ -51,11 +51,6 @@ std::string Join(const std::vector<std::string> &parts) {
   return path.empty() ? std::string(1, '/') : path;
 }
 
-bool IsInside(std::string_view path, std::string_view folder) {
-  return path.starts_with(folder) &&
-         (path.size() == folder.size() || path[folder.size()] == '/');
-}
-
 // Whether the path's components begin with the folder's, as they are written,
 // with no link or `..` worked out.
 bool BeginsWithFolder(std::string_view path, std::string_view folder) {
@@ -153,7 +148,7 @@ std::expected<std::string, int> ResolveDevicePath(
   }
   Walk walk(path, links);
   const std::optional<int> error = walk.Run();
-  if (!IsInside(walk.Here(), devices_folder)) {
+  if (!BeginsWithFolder(walk.Here(), devices_folder)) {
     return std::unexpected(EACCES);
   }
   if (error) {

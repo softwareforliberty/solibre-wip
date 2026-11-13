@@ -42,7 +42,6 @@ namespace {
 
 constexpr RetryPolicy kRetry{100, 5000};  // R9
 constexpr std::size_t kFileLimit = 65536;
-constexpr const char *kFrameTimes = "frame-times";
 
 std::string Reason(int error) { return std::strerror(error); }
 
@@ -95,26 +94,28 @@ void GiveBack(SeatClient &client, Candidate candidate) {
 }
 
 // Opens every screen device through the helper (R10), and keeps the one
-// `ChooseScreen` takes, with its connector and mode in `choice`. The others
-// go back to the helper.
-std::optional<Candidate> TakeScreen(SeatClient &client, Choice &choice) {
+// `ChooseScreen` takes, with its connector and mode in `choice`. The others go
+// back to the helper. Gives the fatal message when there is none to keep.
+std::expected<Candidate, std::string> TakeScreen(SeatClient &client,
+                                                 Choice &choice) {
   const auto listed = ListScreens();
+  if (!listed) {
+    return std::unexpected(FatalMessage("screens", listed.error()));
+  }
   std::vector<Candidate> candidates;
   std::vector<ScreenInfo> infos;
-  if (listed) {
-    for (const ScreenDevice &listing : *listed) {
-      auto device = client.Open(listing.devnode, kOpenReadWrite);
-      if (!device) {
-        continue;
-      }
-      auto screen = Screen::Read(device->fd.Get());
-      if (!screen) {
-        client.Close(std::move(*device));
-        continue;
-      }
-      infos.push_back(screen->Info());
-      candidates.push_back({std::move(*device), std::move(*screen)});
+  for (const ScreenDevice &listing : *listed) {
+    auto device = client.Open(listing.devnode, kOpenReadWrite);
+    if (!device) {
+      continue;
     }
+    auto screen = Screen::Read(device->fd.Get());
+    if (!screen) {
+      client.Close(std::move(*device));
+      continue;
+    }
+    infos.push_back(screen->Info());
+    candidates.push_back({std::move(*device), std::move(*screen)});
   }
   const auto chosen = ChooseScreen(infos);
   std::optional<Candidate> kept;
@@ -125,11 +126,33 @@ std::optional<Candidate> TakeScreen(SeatClient &client, Choice &choice) {
       GiveBack(client, std::move(candidates[i]));
     }
   }
-  if (chosen) {
-    choice = *chosen;
+  if (!kept) {
+    return std::unexpected(client.Lost() ? LostHelperMessage()
+                                         : NoScreenMessage());
   }
-  return kept;
+  choice = *chosen;
+  return std::move(*kept);
 }
+
+// The screen device the core keeps, given back to the helper (with `Close`)
+// when it goes out of scope, however the run ends.
+class KeptScreen {
+ public:
+  KeptScreen(SeatClient &client, Candidate candidate)
+      : client_(client), candidate_(std::move(candidate)) {}
+  ~KeptScreen() { GiveBack(client_, std::move(candidate_)); }
+  KeptScreen(const KeptScreen &) = delete;
+  KeptScreen &operator=(const KeptScreen &) = delete;
+  KeptScreen(KeptScreen &&) = delete;
+  KeptScreen &operator=(KeptScreen &&) = delete;
+
+  Screen &Display() { return candidate_.screen; }
+  [[nodiscard]] int Fd() const { return candidate_.device.fd.Get(); }
+
+ private:
+  SeatClient &client_;
+  Candidate candidate_;
+};
 
 // What runs: the loop's handlers and the frames they ask for.
 class Core {
@@ -252,8 +275,8 @@ class Core {
     bool written = false;
     const auto folder = OpenFolder(CoreFolder());
     if (folder) {
-      written =
-          ReplaceFile(folder->Get(), kFrameTimes, stats_.Text()).has_value();
+      written = ReplaceFile(folder->Get(), FrameTimesFile(), stats_.Text())
+                    .has_value();
     }
     stats_.Attempted(now, written);
     return stats_.NextWrite(now);
@@ -273,56 +296,75 @@ class Core {
 
 }  // namespace
 
-std::optional<std::string> RunDisplay() {
-  const double scale = LoadScale();
-  const KeyboardSettings keyboard_settings = LoadKeyboardSettings();
+namespace {
 
-  const std::string theme_path = ThemeFile();
-  const auto theme_file = ReadSmallFile(theme_path, kFileLimit);
-  if (!theme_file) {
-    return FatalMessage(theme_path, Reason(theme_file.error()));
+// The theme file, loaded (R17). The fatal message when it cannot be.
+std::expected<Theme, std::string> LoadThemeFile() {
+  const std::string path = ThemeFile();
+  const auto file = ReadSmallFile(path, kFileLimit);
+  if (!file) {
+    return std::unexpected(FatalMessage(path, Reason(file.error())));
   }
-  const std::optional<std::string> &theme_text = *theme_file;
-  if (!theme_text) {
-    return FatalMessage(theme_path, Reason(ENOENT));
+  if (!*file) {
+    return std::unexpected(FatalMessage(path, Reason(ENOENT)));
   }
-  auto theme = LoadTheme(*theme_text);
+  auto theme = LoadTheme(**file);
   if (!theme) {
-    return FileProblemMessage(theme_path, theme.error().text);
+    return std::unexpected(FileProblemMessage(path, theme.error().text));
   }
+  return *std::move(theme);
+}
 
-  auto client = SeatClient::Connect(HelperSocket(), kRetry);
-  if (!client) {
-    return CannotReachHelperMessage(Reason(client.error()));
-  }
-  Choice choice;
-  auto taken = TakeScreen(**client, choice);
-  if (!taken) {
-    return (*client)->Lost() ? LostHelperMessage() : NoScreenMessage();
-  }
-  Screen &screen = taken->screen;
-  if (const auto started = screen.Start(choice.connector, choice.mode);
-      !started) {
-    return CannotSetModeMessage(Reason(started.error()));
-  }
-
+// The fonts of the theme's light variant, which every variant shares (R17).
+std::expected<Fonts, std::string> LoadFonts(const Theme &theme, double scale) {
   auto fonts = Fonts::Load(
-      Resolve(*theme, Variant::kLight).fonts, scale,
+      Resolve(theme, Variant::kLight).fonts, scale,
       [](const FontRef &ref) { return FontFile(ref.bundle, ref.file); });
   if (!fonts) {
-    return FontMessage(fonts.error().token, fonts.error().path,
-                       fonts.error().reason);
+    return std::unexpected(FontMessage(fonts.error().token, fonts.error().path,
+                                       fonts.error().reason));
   }
+  return *std::move(fonts);
+}
 
-  auto keymap = Keymap::Compile(keyboard_settings);
+// The keymap of the settings, or of the defaults with a message when the
+// settings' own cannot be compiled (R14).
+std::expected<std::unique_ptr<Keymap>, std::string> OpenKeymap(
+    const KeyboardSettings &settings) {
+  auto keymap = Keymap::Compile(settings);
   if (!keymap) {
     PrintError(KeymapFallbackMessage());
     keymap = Keymap::Compile(KeyboardSettings{});
   }
   if (!keymap) {
-    return FatalMessage("keymap", keymap.error());
+    return std::unexpected(FatalMessage("keymap", keymap.error()));
   }
-  auto input = Input::Open(**client, **keymap);
+  return *std::move(keymap);
+}
+
+// What the run needs besides the helper and the screen it was given.
+struct RunInputs {
+  Choice choice;
+  double scale = 1;
+  KeyboardSettings keyboard;
+};
+
+// Sets the screen's mode, opens the keyboards and the loop, and runs the
+// session until the loop ends. The fatal message, or nothing for a SIGTERM.
+std::optional<std::string> RunOn(SeatClient &client, KeptScreen &kept,
+                                 const RunInputs &inputs, Theme theme,
+                                 Fonts &fonts) {
+  Screen &screen = kept.Display();
+  if (const auto started =
+          screen.Start(inputs.choice.connector, inputs.choice.mode);
+      !started) {
+    return CannotSetModeMessage(Reason(started.error()));
+  }
+  auto keymap = OpenKeymap(inputs.keyboard);
+  if (!keymap) {
+    return keymap.error();
+  }
+  auto input = Input::Open(client, **keymap);
   if (!input) {
     return FatalMessage("input", input.error());
   }
@@ -330,22 +372,41 @@ std::optional<std::string> RunDisplay() {
   if (!loop) {
     return FatalMessage("event loop", Reason(loop.error()));
   }
-
-  std::optional<std::string> failure;
-  {
-    const PixelTarget first = screen.Target(0);
-    Session session({first.width, first.height, scale}, *std::move(theme),
-                    *fonts);
-    Core core(**client, screen, taken->device.fd.Get(), session, **input,
-              **loop);
-    if (const auto started = core.Start(); !started) {
-      return FatalMessage("event loop", Reason(started.error()));
-    }
-    (*loop)->Run();
-    failure = core.Failure();
+  const PixelTarget first = screen.Target(0);
+  Session session({first.width, first.height, inputs.scale}, std::move(theme),
+                  fonts);
+  Core core(client, screen, kept.Fd(), session, **input, **loop);
+  if (const auto started = core.Start(); !started) {
+    return FatalMessage("event loop", Reason(started.error()));
   }
-  GiveBack(**client, *std::move(taken));
-  return failure;
+  (*loop)->Run();
+  return core.Failure();
+}
+
+}  // namespace
+
+std::optional<std::string> RunDisplay() {
+  RunInputs inputs;
+  inputs.scale = LoadScale();
+  inputs.keyboard = LoadKeyboardSettings();
+  auto theme = LoadThemeFile();
+  if (!theme) {
+    return theme.error();
+  }
+  auto fonts = LoadFonts(*theme, inputs.scale);
+  if (!fonts) {
+    return fonts.error();
+  }
+  auto client = SeatClient::Connect(HelperSocket(), kRetry);
+  if (!client) {
+    return CannotReachHelperMessage(Reason(client.error()));
+  }
+  auto taken = TakeScreen(**client, inputs.choice);
+  if (!taken) {
+    return taken.error();
+  }
+  KeptScreen kept(**client, *std::move(taken));
+  return RunOn(**client, kept, inputs, *std::move(theme), *fonts);
 }
 
 }  // namespace solibre::display

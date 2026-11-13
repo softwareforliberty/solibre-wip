@@ -1,3 +1,4 @@
+#include <array>
 #include <cstddef>
 #include <expected>
 #include <optional>
@@ -17,36 +18,23 @@ namespace {
 
 constexpr std::size_t kMaxDepth = 64;
 
+// What each kind of token is called in a message, in the order of the enum.
+constexpr std::array<std::string_view, 13> kKindNames = {"string",
+                                                         "number",
+                                                         "keyword",
+                                                         "=",
+                                                         "(",
+                                                         ")",
+                                                         "{",
+                                                         "}",
+                                                         ";",
+                                                         "/-",
+                                                         "white space",
+                                                         "line end",
+                                                         "end of document"};
+
 std::string_view Describe(TokenKind kind) {
-  switch (kind) {
-    case TokenKind::kString:
-      return "string";
-    case TokenKind::kNumber:
-      return "number";
-    case TokenKind::kKeyword:
-      return "keyword";
-    case TokenKind::kEquals:
-      return "=";
-    case TokenKind::kOpenParen:
-      return "(";
-    case TokenKind::kCloseParen:
-      return ")";
-    case TokenKind::kOpenBrace:
-      return "{";
-    case TokenKind::kCloseBrace:
-      return "}";
-    case TokenKind::kSemicolon:
-      return ";";
-    case TokenKind::kSlashdash:
-      return "/-";
-    case TokenKind::kSpace:
-      return "white space";
-    case TokenKind::kNewline:
-      return "line end";
-    case TokenKind::kEnd:
-      return "end of document";
-  }
-  return "token";
+  return kKindNames.at(static_cast<std::size_t>(kind));
 }
 
 ParseError ErrorAt(const Token &token, std::string problem) {
@@ -190,6 +178,33 @@ std::optional<ParseError> Parser::ParseType(std::optional<std::string> &type) {
   return std::nullopt;
 }
 
+// What a token does where a node's entries could continue.
+enum class EntryRole {
+  kSpace,        // White space: an entry may follow.
+  kEndsTaken,    // A line end or `;`: ends the node, and is taken.
+  kEndsLeft,     // The end of the text or `}`: ends the node, and is left.
+  kMisplaced,    // `=` or `)`: not allowed here.
+  kStartsEntry,  // Anything else starts an argument, property or block.
+};
+
+EntryRole RoleOf(TokenKind kind) {
+  switch (kind) {
+    case TokenKind::kSpace:
+      return EntryRole::kSpace;
+    case TokenKind::kNewline:
+    case TokenKind::kSemicolon:
+      return EntryRole::kEndsTaken;
+    case TokenKind::kEnd:
+    case TokenKind::kCloseBrace:
+      return EntryRole::kEndsLeft;
+    case TokenKind::kEquals:
+    case TokenKind::kCloseParen:
+      return EntryRole::kMisplaced;
+    default:
+      return EntryRole::kStartsEntry;
+  }
+}
+
 // The arguments, properties and children blocks of a node, and the terminator
 // that ends it.
 std::optional<ParseError> Parser::ParseEntries(std::size_t depth, Node &node) {
@@ -197,22 +212,19 @@ std::optional<ParseError> Parser::ParseEntries(std::size_t depth, Node &node) {
   Blocks blocks;
   while (true) {
     const Token &token = Peek();
-    switch (token.kind) {
-      case TokenKind::kSpace:
+    switch (RoleOf(token.kind)) {
+      case EntryRole::kSpace:
         Take();
         spaced = true;
         continue;
-      case TokenKind::kNewline:
-      case TokenKind::kSemicolon:
+      case EntryRole::kEndsTaken:
         Take();
         return std::nullopt;
-      case TokenKind::kEnd:
-      case TokenKind::kCloseBrace:
+      case EntryRole::kEndsLeft:
         return std::nullopt;
-      case TokenKind::kEquals:
-      case TokenKind::kCloseParen:
+      case EntryRole::kMisplaced:
         return Unexpected(token);
-      default:
+      case EntryRole::kStartsEntry:
         break;
     }
     if (!spaced) {

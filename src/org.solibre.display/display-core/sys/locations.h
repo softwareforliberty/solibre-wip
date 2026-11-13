@@ -53,6 +53,11 @@ inline std::string CoreFolder() {
                       kCoreFolder.substr(kRuntimeFolder.size() + 1));
 }
 
+/// The name of the frame times file within the core folder.
+inline std::string FrameTimesFile() {
+  return std::string(kFrameTimesPath.substr(kCoreFolder.size() + 1));
+}
+
 /// The shipped theme.
 inline std::string ThemeFile() {
   return detail::Join(

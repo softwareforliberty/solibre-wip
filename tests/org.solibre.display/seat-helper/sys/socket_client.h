@@ -18,7 +18,8 @@
 #include <string>
 #include <vector>
 
-#include "sys/unique_fd.h"
+#include "../../socket_io.h"
+#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -43,27 +44,6 @@ inline UniqueFd ConnectTo(const std::string &path) {
   const timeval limit{kReceiveLimitSeconds, 0};
   ::setsockopt(fd.Get(), SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
   return fd;
-}
-
-/// Sends one message with any number of descriptors; the result of sendmsg.
-inline ssize_t SendWith(int fd, std::span<const std::byte> bytes,
-                        const std::vector<int> &descriptors) {
-  iovec vector{const_cast<std::byte *>(bytes.data()), bytes.size()};
-  std::vector<char> control(CMSG_SPACE(sizeof(int) * descriptors.size()));
-  msghdr header{};
-  header.msg_iov = &vector;
-  header.msg_iovlen = 1;
-  if (!descriptors.empty()) {
-    header.msg_control = control.data();
-    header.msg_controllen = control.size();
-    cmsghdr *message = CMSG_FIRSTHDR(&header);
-    message->cmsg_level = SOL_SOCKET;
-    message->cmsg_type = SCM_RIGHTS;
-    message->cmsg_len = CMSG_LEN(sizeof(int) * descriptors.size());
-    std::ranges::copy(std::as_bytes(std::span(descriptors)),
-                      reinterpret_cast<std::byte *>(CMSG_DATA(message)));
-  }
-  return ::sendmsg(fd, &header, MSG_NOSIGNAL);
 }
 
 inline constexpr std::size_t kReplyBufferSize = 512;
