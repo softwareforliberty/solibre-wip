@@ -188,7 +188,7 @@ docker_lines() {
 }
 
 # Covers: gui-toolchain Q1
-@test "the read-only containers drop every capability but the six they need" {
+@test "the read-only containers drop every capability but the eight they need" {
   export LISTING=$'core/test_a src/a.c'
   audit_function c_mutation_tests
   docker_lines ' sh core/test_a |_print-test-programs|check-list'
@@ -198,8 +198,9 @@ docker_lines() {
     [[ "${line}" == *"--security-opt no-new-privileges "* ]]
     added="$(grep -o -- '--cap-add [A-Z_]*' <<<"${line}" | sort | tr '\n' ' ')"
     [[ "${added}" == "--cap-add CHOWN --cap-add DAC_OVERRIDE "* ]]
-    [[ "${added}" == *" --cap-add FOWNER --cap-add NET_ADMIN "* ]]
-    [[ "${added}" == *" --cap-add SETGID --cap-add SETUID " ]]
+    [[ "${added}" == *" --cap-add FOWNER --cap-add MKNOD "* ]]
+    [[ "${added}" == *" --cap-add NET_ADMIN --cap-add SETGID "* ]]
+    [[ "${added}" == *" --cap-add SETPCAP --cap-add SETUID " ]]
   done
 }
 

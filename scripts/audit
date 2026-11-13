@@ -32,10 +32,13 @@ readonly BASE_BRANCH="master"
 # sys tests run as root, and their R25 test changes owners and drops to an
 # unprivileged user. A real run of the C mutation tests failed without any of
 # the first five; the uevent test sends to a netlink socket, which needs the
-# sixth.
+# sixth, the seat helper's lookup test makes character device nodes, which
+# needs the seventh, and its privileges test drops the bounding set, which
+# needs the eighth.
 readonly KEPT_CAPS=(
   --cap-add CHOWN --cap-add SETUID --cap-add SETGID
   --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add NET_ADMIN
+  --cap-add MKNOD --cap-add SETPCAP
 )
 readonly MUTATION_MIN=80
 
