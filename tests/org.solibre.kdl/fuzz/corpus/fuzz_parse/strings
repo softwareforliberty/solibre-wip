@@ -1,0 +1,9 @@
+text """
+    first
+      second
+    \
+    joined
+    """ #"""
+  raw
+  """#
+/* block /* nested */ comment */ last

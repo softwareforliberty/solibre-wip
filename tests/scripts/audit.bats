@@ -27,6 +27,7 @@ case "$*" in
   *kcov*) [ -z "${KCOV_FAILS:-}" ] || exit 1 ;;
   *_udev-imports*) [ -z "${UDEV_IMPORTS_FAIL:-}" ] || exit 1 ;;
   *_lint-gui-check*) [ -z "${CXX_EDGES_FAIL:-}" ] || exit 1 ;;
+  *_fuzz*) [ -z "${FUZZ_FAILS:-}" ] || exit 1 ;;
   *--user*) [ -z "${DISPLAY_FAILS:-}" ] || exit 1 ;;
   *coverage_summary*) echo "shell coverage: 90.0% of 10 lines" ;;
 esac
@@ -688,4 +689,37 @@ MAKE
   [[ "${lines[0]}" == *"check 'vendor sources pristine' vendor_pristine" ]]
   [[ "${lines[1]}" == *"check 'no-change build' no_change_build" ]]
   [[ "${lines[2]}" == *"check 'smoke test'"* ]]
+}
+
+# Covers: display-core Q2
+@test "fuzz runs the Makefile's _fuzz offline with the build and vendor volumes" {
+  vendor_packages
+
+  audit_function fuzz
+
+  [[ "${status}" -eq 0 ]]
+  run grep -- '_fuzz' "${DOCKER_LOG}"
+  [[ "${#lines[@]}" -eq 1 ]]
+  [[ "${output}" == *"--network none"* ]]
+  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *" make -s _fuzz" ]]
+}
+
+# Covers: display-core Q2
+@test "fuzz fails when a harness does" {
+  vendor_packages
+  export FUZZ_FAILS=1
+
+  audit_function fuzz
+
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: display-core Q2
+@test "fuzz runs after c++ edges, before the disk manifest" {
+  run grep -nE "^  check '(c\+\+ edges|fuzz|disk manifest)'" scripts/audit
+  [[ "${lines[0]}" == *"check 'c++ edges' cxx_edges" ]]
+  [[ "${lines[1]}" == *"check 'fuzz' fuzz" ]]
+  [[ "${lines[2]}" == *"check 'disk manifest'"* ]]
 }

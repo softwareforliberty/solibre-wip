@@ -222,6 +222,18 @@ cxx_edges() {
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _lint-gui-check
 }
 
+# Runs the libFuzzer harnesses over the helper's request decoder and the KDL
+# parser (Q2), 60 seconds each: the Makefile's private goal builds them with
+# the fuzzer's instrumentation and runs each from a fresh copy of its corpus,
+# in a container with the build volume and the vendor volumes the native C++
+# runtime's stamps read.
+fuzz() {
+  local volumes
+  mapfile -t volumes < <(vendor_volumes)
+  docker run --rm --network none -v "${PWD}:/os" "${volumes[@]}" \
+    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _fuzz
+}
+
 # R7: every vendor source is still the pinned release, after a full build.
 vendor_pristine() {
   local volumes sources=() get
@@ -434,6 +446,7 @@ main() {
   check 'build outputs' build_outputs
   check 'udev imports' udev_imports
   check 'c++ edges' cxx_edges
+  check 'fuzz' fuzz
   check 'disk manifest' disk_manifest
   check 'amd64 image' build_amd64_image
   check 'amd64 tools' amd64_tools

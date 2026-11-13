@@ -1260,6 +1260,52 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     _udev-imports: $(UDEV_FILE)
 	scripts/check-udev-imports.sh $(CROSS_COMPILE)nm $(UDEV_FILE)
 
+    # ── Fuzzers (display-core Q2) ──────────────────────────────────────────────
+    # Each harness is compiled with Clang's fuzzer instrumentation and the
+    # sanitizers, linked with the driver's libFuzzer archive, and run for
+    # FUZZ_TIME seconds from a fresh copy of its committed corpus. The archive
+    # is built against libstdc++, so the GNU C++ library comes after it: with
+    # -fsanitize=fuzzer alone the link against libc++ fails with undefined
+    # std::__cxx11 symbols. Only the audit runs it (the private goal _fuzz).
+    FUZZ_TIME    ?= 60
+    FUZZ_OBJ     := $(OBJ)/fuzz
+    FUZZ_ARCH    := $(shell uname -m)
+    FUZZ_RUNTIME  = $(shell $(TEST_CXX) -print-resource-dir)/lib/linux/libclang_rt.fuzzer-$(FUZZ_ARCH).a
+    FUZZ_STDCXX_ABI := 6
+    FUZZ_STDCXX  := /usr/lib/$(FUZZ_ARCH)-linux-gnu/libstdc++.so.$(FUZZ_STDCXX_ABI)
+    FUZZ_FLAGS    = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
+        $(CXX_WARNINGS) -g -fsanitize=fuzzer-no-link,address,undefined \
+        -fno-sanitize-recover=undefined
+
+    # fuzz_program <name>,<harness and sources>,<include folders>,<bundle of the
+    # harness>,<headers it follows>
+    define fuzz_program
+    $(FUZZ_OBJ)/$(1): $(2) $(5) $(NATIVE_CXX_DEPS)
+	mkdir -p $(FUZZ_OBJ)
+	$(TEST_CXX) $(FUZZ_FLAGS) $(3) $(2) -fsanitize=address,undefined \
+		$(TEST_CXX_LINK) $(FUZZ_RUNTIME) $(FUZZ_STDCXX) -o $$@
+
+    .PHONY: _fuzz-$(1)
+    _fuzz-$(1): $(FUZZ_OBJ)/$(1)
+	rm -rf $(FUZZ_OBJ)/corpus-$(1)
+	mkdir -p $(FUZZ_OBJ)/corpus-$(1)
+	cp tests/$(strip $(4))/fuzz/corpus/$(1)/* $(FUZZ_OBJ)/corpus-$(1)/
+	cd $(FUZZ_OBJ) && ./$(1) -max_total_time=$(FUZZ_TIME) -timeout=10 corpus-$(1)
+
+    endef
+    $(eval $(call fuzz_program,fuzz_seat_request,\
+        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_seat_request.cc \
+        src/$(DISPLAY_BUNDLE)/shared/protocol.cc,-Isrc/$(DISPLAY_BUNDLE),\
+        $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h)))
+    $(eval $(call fuzz_program,fuzz_parse,\
+        tests/$(KDL_BUNDLE)/fuzz/fuzz_parse.cc \
+        $(wildcard src/$(KDL_BUNDLE)/core/*.cc),-Isrc/$(KDL_BUNDLE),\
+        $(KDL_BUNDLE),$(wildcard src/$(KDL_BUNDLE)/*.h \
+        src/$(KDL_BUNDLE)/core/*.h)))
+
+    .PHONY: _fuzz
+    _fuzz: _fuzz-fuzz_seat_request _fuzz-fuzz_parse
+
     # ── Our KDL parser (R55) ──────────────────────────────────────────────────
     # The parser's sources, compiled with the target's C++ flags and archived
     # into libkdl.a, which the display core links. Its objects follow the

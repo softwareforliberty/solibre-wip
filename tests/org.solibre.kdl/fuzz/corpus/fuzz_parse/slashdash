@@ -1,0 +1,4 @@
+/- skipped 1 2 3 { child }
+kept a=1 /- b=2 /-{ gone } { stay }
+long \
+  line 1 2

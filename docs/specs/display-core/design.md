@@ -502,11 +502,14 @@ header as `"shared/<file>.h"`.
     `<D>/shared/`, at most 1,000); `# No guide` lines for `*.kdl` themes and settings, `*.png`,
     `*.ppm` and the fuzz corpora.
   - `scripts/audit`: `c++ edges` adds `_lint-display`; `seat imports` runs
-    `scripts/check-seat-imports.sh` on `seat-helper`; `fuzz` runs `make
+    `scripts/check-seat-imports.sh` on `seat-helper`, whose allowlist
+    includes `prctl` and `capset` for `DropPrivileges`; `fuzz` runs `make
     _fuzz`, which builds `tests/org.solibre.display/fuzz/fuzz_seat_request.cc`
     (over `DecodeRequest`) and `tests/org.solibre.kdl/fuzz/fuzz_parse.cc`
-    (over `Parse`) with `-fsanitize=fuzzer,address,undefined` and the native
-    runtime into `build/obj/fuzz/`, and runs each for 60 seconds
+    (over `Parse`) with `-fsanitize=fuzzer-no-link,address,undefined`, linked
+    with the driver's `libclang_rt.fuzzer` archive and `libstdc++.so.6` after
+    it (the archive is built against libstdc++, so `-fsanitize=fuzzer` alone
+    fails to link against libc++), and the native runtime into `build/obj/fuzz/`, and runs each for 60 seconds
     (`-max_total_time=60`) from its committed `fuzz/corpus/<harness>/`
     (Q2); Mull, jscpd and
     lizard cover the new C++.
@@ -812,3 +815,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Change log | The `## Change log` heading is restored. | spike-2 spec-reviewer 6, architecture-reviewer 2, bug-reviewer 2. |
 | 2026-11-13 | Shared seat facts (`devices`), Seat helper (`policy`, `connection`, `device_ops`), State | `IsAllowedDevice` gives a `DeviceKind`, passed to `DeviceOps::Open`; `DeviceTable` keeps `{UniqueFd, DeviceKind}` and `Connection` only handles. | spike-1 architecture-reviewer 4: device facts kept twice, classified in an untested edge. |
 | 2026-11-13 | Shared seat facts (`devices`), Device libraries | `ScreenNumber` and `OrderScreens` in `shared/devices.h`; `ListScreens` only gathers. | spike-1 architecture-reviewer 6: R10's order sat in an untested edge. |
+| 2026-11-12 | Gates and tests (`fuzz`) | The harnesses compile with `-fsanitize=fuzzer-no-link,address,undefined` and link the fuzzer archive and `libstdc++.so.6` explicitly. | The archive is built against libstdc++; `-fsanitize=fuzzer` against libc++ fails with undefined `std::__cxx11` symbols. |
