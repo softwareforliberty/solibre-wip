@@ -49,7 +49,7 @@ EOT
 
 # kcov is in no Ubuntu 24.04 package source, so it is built from its pinned
 # release tarball, checked against its SHA-256.
-FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852 AS kcov
+FROM ubuntu:24.04@sha256:2198e4c65076e9cb0b3d695219df667c0e3b0072da64ca3c2648aca17dcecaf5 AS kcov
 ENV DEBIAN_FRONTEND=noninteractive
 # hadolint ignore=DL3008
 RUN <<EOT
@@ -83,7 +83,7 @@ cmake --build /tmp/kcov/build --parallel
 cmake --install /tmp/kcov/build
 EOT
 
-FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852 AS dev
+FROM ubuntu:24.04@sha256:2198e4c65076e9cb0b3d695219df667c0e3b0072da64ca3c2648aca17dcecaf5 AS dev
 ENV DEBIAN_FRONTEND=noninteractive
 # Every package is pinned, the cross toolchain's inside ${cross}.
 # hadolint ignore=DL3008
