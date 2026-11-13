@@ -365,8 +365,9 @@ holds whatever rules are already decided for them):
   `make run` and the smoke test print a line that begins
   `error: UEFI firmware not found` and names what they looked for. They
   then exit non-zero without starting QEMU.
-- **R36:** The smoke test runs the two boots in
-  [Smoke test](#smoke-test) on one scratch copy of `build/solibre.img`.
+- **R36:** The smoke test runs each of the boots in
+  [Smoke test](#smoke-test) on its own fresh scratch copy of
+  `build/solibre.img`.
   It never modifies `build/solibre.img` or the firmware. It prints each
   check as `  PASS  <label>` or `  FAIL  <label>  (expected: <text>)`.
   If a check fails, it prints the serial output and `SMOKE TEST FAILED`
@@ -577,7 +578,7 @@ The existing targets keep their behaviour, except as listed here.
 | `make run` | Build, then boot `build/solibre.img` under UEFI in a QEMU window |
 | `make run-direct` | Build, then boot the kernel and initramfs directly, for kernel work |
 | `make build` | Build `build/bzImage`, `build/initramfs.cpio` and `build/solibre.img` |
-| `make smoke-test` | Build, then boot a scratch copy headless twice and check the log |
+| `make smoke-test` | Build, then boot fresh scratch copies headless and check the logs |
 | `make shell` | Interactive shell in the build container, with the vendor sources mounted read-only (R5) |
 
 ### Smoke test
@@ -748,3 +749,5 @@ None.
 | 2026-11-10 | R14, R32, Smoke test, Q1 | R14's entries come from console-shell R17; R32 starts the console shells instead of idling; the Smoke test section and Q1 are replaced by console-shell's. | console-shell R38. |
 | 2026-11-13 | R18 | The main partition gains the folders `library/settings`, `library/settings/machine` and `library/settings/machine/org.solibre.display`, and the file `display.kdl` in the last. | display-core R58, R57 |
 | 2026-11-13 | R20 | `src/org.solibre.display/display.kdl` is an input of `build/solibre.img`. | display-core R58, R57 |
+| 2026-11-13 | R36 | Each of the smoke test's boots runs on its own fresh scratch copy of `build/solibre.img`. | display-core R58, R43: the second smoke boot needs the shipped settings, which a copy the first boot changed doesn't have. |
+| 2026-11-13 | Make targets (`make smoke-test` row) | The row says the target boots fresh scratch copies headless and checks the logs. | display-core R58, R43. |

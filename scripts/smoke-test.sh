@@ -26,6 +26,10 @@ readonly HERE
 readonly QEMU_SH="${HERE}/qemu.sh"
 # shellcheck source=serial-session.sh disable=SC1091
 source "${HERE}/serial-session.sh"
+# shellcheck source=qmp-session.sh disable=SC1091
+source "${HERE}/qmp-session.sh"
+# shellcheck source=smoke-display.sh disable=SC1091
+source "${HERE}/smoke-display.sh"
 readonly CMDLINE_FILE="${HERE}/../config/boot.cmdline"
 
 # Each check is "label|needle". A needle that starts with "=" must be a whole
@@ -58,6 +62,7 @@ init: mount /virtual/runtime tmpfs rw"
 # Texts that must not appear anywhere in the UEFI log.
 readonly UEFI_ABSENT=(
   "init: cannot start a shell"
+  "init: cannot start the"
   "no job control"
 )
 readonly DIRECT_STOP='init: error:|Kernel panic'
@@ -89,6 +94,10 @@ readonly SESSION_STEPS=(
   "sandbox|step_sandbox"
   "gui|step_gui"
   "root listing after gui|step_root_listing"
+  "display at scale 1|step_display_scale"
+  "scene shown|step_scene_shown"
+  "display identities|step_display_identities"
+  "machine keys off|step_machine_keys_off"
   "powers off|step_poweroff"
 )
 readonly STEP_SECONDS="${STEP_TIMEOUT:-15}"
@@ -157,6 +166,8 @@ failed=0
 #   scratch
 #######################################
 cleanup() {
+  qmp::close
+  smoke::stop_container
   session::close
   stop_qemu
   if [[ -n "${scratch}" ]]; then
@@ -578,7 +589,7 @@ report_step() {
 # Globals:
 #   TIMEOUT
 # Arguments:
-#   None.
+#   The steps, each "label|function".
 #######################################
 run_session() {
   local entry status=0
@@ -588,7 +599,7 @@ run_session() {
     report_step "shell prompt" 1
     status=1
   fi
-  for entry in "${SESSION_STEPS[@]}"; do
+  for entry in "$@"; do
     if ((status == 0)); then
       "${entry#*|}" || status=1
     fi
@@ -597,24 +608,44 @@ run_session() {
 }
 
 #######################################
-# The UEFI boot: start QEMU on the FIFOs, run the session, wait for QEMU to
-# exit, and check the whole log.
+# Make a fresh scratch copy of the built disk, as a clone where the file
+# system can (macOS), so each boot starts from the built image (R43).
+# Globals:
+#   BUILD_DIR
 # Arguments:
-#   None.
+#   The copy's path.
+#######################################
+copy_image() {
+  cp -c -- "${BUILD_DIR}/solibre.img" "$1" 2>/dev/null \
+    || cp -- "${BUILD_DIR}/solibre.img" "$1"
+}
+
+#######################################
+# The UEFI boot: start QEMU with a screen and a QMP monitor on a fresh copy
+# of the disk, run the session, and wait for QEMU to exit.
+# Globals:
+#   SMOKE_SCREEN_H
+#   SMOKE_SCREEN_W
+# Arguments:
+#   The log to write.
 #######################################
 uefi_boot() {
-  local base="${scratch}/serial" log="${scratch}/uefi.log"
-  mkfifo "${base}.in" "${base}.out"
-  "${QEMU_SH}" uefi "${scratch}/disk.img" --vars "${scratch}/vars.fd" \
-    --serial-pipe "${base}" 2>>"${scratch}/qemu.err" &
+  local base="${scratch}/serial" log="$1" qmp="${scratch}/qmp"
+  mkfifo "${base}.in" "${base}.out" "${qmp}.in" "${qmp}.out"
+  copy_image "${scratch}/uefi.img"
+  "${QEMU_SH}" uefi "${scratch}/uefi.img" --vars "${scratch}/uefi.fd" \
+    --serial-pipe "${base}" --screen "${SMOKE_SCREEN_W}x${SMOKE_SCREEN_H}" \
+    --qmp "${qmp}" 2>>"${scratch}/qemu.err" &
   qemu_pid=$!
   session::open "${base}" "${log}" "${qemu_pid}"
-  run_session
+  if ! qmp::open "${qmp}" "${scratch}/qmp.log"; then
+    report_step "qmp session" 1
+  fi
+  run_session "${SESSION_STEPS[@]}"
   stop_qemu
   session::close
-  run_checks "${log}" "${UEFI_CHECKS[@]}"
-  check_mount_table "${log}"
-  check_absent "${log}"
+  qmp::close
+  rm -f -- "${scratch}/uefi.img"
 }
 
 main() {
@@ -623,13 +654,17 @@ main() {
   trap cleanup EXIT
   trap 'exit 1' HUP INT TERM
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/solibre-smoke.XXXXXX")"
-  cp -- "${BUILD_DIR}/solibre.img" "${scratch}/disk.img"
 
   echo "=== smoke test: UEFI boot ==="
-  uefi_boot
+  uefi_boot "${scratch}/uefi.log"
+  run_checks "${scratch}/uefi.log" "${UEFI_CHECKS[@]}"
+  check_mount_table "${scratch}/uefi.log"
+  check_absent "${scratch}/uefi.log"
+
+  copy_image "${scratch}/direct.img"
 
   echo "=== smoke test: direct boot ==="
-  boot "${scratch}/direct.log" "${DIRECT_STOP}" direct "${scratch}/disk.img" \
+  boot "${scratch}/direct.log" "${DIRECT_STOP}" direct "${scratch}/direct.img" \
     --kernel "${BUILD_DIR}/bzImage" --initrd "${BUILD_DIR}/initramfs.cpio" \
     --cmdline-file "${CMDLINE_FILE}" --append poweroff
   run_checks "${scratch}/direct.log" "${DIRECT_CHECKS[@]}"

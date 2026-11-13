@@ -1,11 +1,15 @@
 # Covers: filesystem-hierarchy R35, R36, R37; console-shell R37;
-# process-identities R19; gui-toolchain R41
+# process-identities R19; gui-toolchain R41; display-core R1, R8, R13, R25,
+# R43, R58, R59
 #
 # The smoke test runs against a fake `brew` and a fake QEMU. The fake QEMU
 # records its command line and its pid. A direct boot writes a scripted
 # serial log and exits. A UEFI boot writes the log and a prompt on the FIFOs,
 # then answers what the test types from a script, like the shell would, and
-# writes what it read to ${FAKE_DIR}/typed.
+# writes what it read to ${FAKE_DIR}/typed. A boot with a QMP monitor gets a
+# fake one that records each command in ${FAKE_DIR}/qmp.log and writes a file
+# for a screendump, and a fake `docker` answers the image comparisons: a
+# reference whose name is in FAKE_NO_MATCH never matches.
 
 # shellcheck disable=SC2016 # The inputs are the guest's to expand.
 # shellcheck disable=SC2030,SC2031 # `run` sets status and output for the helper.
@@ -31,6 +35,7 @@ for arg in "$@"; do
   case "${arg}" in
     file:*) serial="${arg#file:}" ;;
     pipe:*) pipe="${arg#pipe:}" ;;
+    pipe,id=qmp,path=*) qmp="${arg#pipe,id=qmp,path=}" ;;
     -kernel) mode=direct ;;
     file=*,if=none,*) disk="${arg#file=}"; disk="${disk%%,*}" ;;
   esac
@@ -44,7 +49,28 @@ if [ "${mode}" = direct ]; then
   [ -z "${FAKE_DIRECT_HANGS:-}" ] || exec sleep 30
   exit 0
 fi
+# The QMP monitor: it greets, records every command and answers it, until
+# QEMU is gone.
+qmp_monitor() {
+  local parent="$1" line file
+  exec 5<>"${qmp}.in" 6>"${qmp}.out"
+  printf '{"QMP": {"version": {}, "capabilities": []}}\n' >&6
+  while kill -0 "${parent}" 2>/dev/null; do
+    IFS= read -r -t 0.2 line <&5 || continue
+    printf '%s\n' "${line}" >>"${FAKE_DIR}/qmp.log"
+    case "${line}" in
+      *screendump*)
+        file="${line#*\"filename\":\"}"
+        printf 'P6\n1 1\n255\nabc' >"${file%%\"*}"
+        ;;
+    esac
+    printf '{"return": {}}\n' >&6
+  done
+}
 # The UEFI boot: the log, a prompt, then a scripted shell over the FIFOs.
+if [ -n "${qmp:-}" ]; then
+  qmp_monitor "$$" &
+fi
 exec 3>"${pipe}.out"
 cat "${FAKE_DIR}/uefi.log" >&3
 [ -z "${FAKE_NO_PROMPT:-}" ] || exec sleep 30
@@ -117,6 +143,37 @@ gui_reply() {
   lines+=("status ${FAKE_GUI_USAGE_STATUS:-2}" "files ${FAKE_GUI_FILES:-0}")
   printf '%s\r\n' "${lines[@]}" | head -c -2
 }
+# What the guest prints for the step that sets scale 1 and restarts the core:
+# the settings file, then the old and the new core's pids.
+scale_reply() {
+  local lines=("display scale=1" "pids 41 ${FAKE_NEW_CORE-42}")
+  printf '%s\r\n' "${lines[@]}" | head -c -2
+}
+# What the guest prints for the identities step: each process's status lines,
+# the runtime folder's listing and the core's lines of the kernel log. FAKE_*
+# change one thing each.
+identities_reply() {
+  local caps=0000000000000000 lines=()
+  [ -z "${FAKE_HELPER_CAPS:-}" ] || caps=000001ffffffffff
+  lines+=("== seat-helper" $'Uid:\t0\t0\t0\t0' $'Gid:\t0\t0\t0\t0' "Groups:"
+    "NoNewPrivs:	${FAKE_NO_NEW_PRIVS:-1}" "CapInh:	0000000000000000"
+    "CapPrm:	${caps}" "CapEff:	${caps}" "CapBnd:	${caps}"
+    "CapAmb:	0000000000000000")
+  lines+=("== display-core" "Uid:	${FAKE_CORE_UID:-100}	100	100	100"
+    $'Gid:\t100\t100\t100\t100' "Groups:	${FAKE_CORE_GROUPS:-}"
+    "CapPrm:	0000000000000000" "CapEff:	0000000000000000"
+    "CapAmb:	0000000000000000")
+  lines+=("== folder"
+    "drwxr-xr-x    4 0        0              80 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display"
+    "${FAKE_SEAT_MODE:-drwxr-x---}    2 0        100            60 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/seat"
+    "srw-rw----    1 0        100             0 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/seat/socket"
+    "drwxr-xr-x    2 100      100            60 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/core"
+    "-rw-r--r--    1 100      100           120 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/core/frame-times")
+  lines+=("== log")
+  [ -n "${FAKE_NO_KEYMAP_LOG:-}" ] \
+    || lines+=("display-core: cannot compile the keymap; using the default")
+  printf '%s\r\n' "${lines[@]}" | head -c -2
+}
 while read -r -N1 ch <&4; do
   buf+="${ch}"
   printf '%s' "${ch}" >>"${FAKE_DIR}/typed"
@@ -139,6 +196,9 @@ while read -r -N1 ch <&4; do
     *'org.solibre.gui-check/gui-check;'*'echo "files ${#f[@]}")'$'\r')
       reply "$(gui_reply)"
       ;;
+    *'keyboard layout="zz"'*$'\r') reply "$(scale_reply)" ;;
+    *'echo "== $name"'*$'\r') reply "$(identities_reply)" ;;
+    *'echo "keys '*$'\r') reply "keys ${FAKE_KEYS:-0 0}" ;;
     *'echo "status $?"'$'\r') reply "status 130" ;;
     *'cho edited'$'\001'e$'\r') reply "edited" ;;
     *'echo recalled'$'\r') reply "recalled" ;;
@@ -173,7 +233,33 @@ while read -r -N1 ch <&4; do
 done
 exec sleep 30
 QEMU
-  chmod +x "${work}/bin/brew" "${work}/bin/qemu-system-x86_64"
+  cat >"${work}/bin/docker" <<'DOCKER'
+#!/usr/bin/env bash
+echo "$*" >>"${FAKE_DIR}/docker.log"
+case "$1" in
+  run)
+    for arg in "$@"; do
+      [[ "${arg}" != *:/scratch ]] || echo "${arg%:/scratch}" >"${FAKE_DIR}/scratch"
+    done
+    echo fake-container-id
+    ;;
+  exec)
+    # exec <name> <python> -m tools.imagecmp <command> <args>...
+    case "$6" in
+      compare)
+        for name in ${FAKE_NO_MATCH:-}; do
+          [[ "$8" != */"${name}.png" ]] || exit 1
+        done
+        ;;
+      encode)
+        scratch="$(cat "${FAKE_DIR}/scratch")"
+        cp -- "${7/#\/scratch/${scratch}}" "${8/#\/scratch/${scratch}}"
+        ;;
+    esac
+    ;;
+esac
+DOCKER
+  chmod +x "${work}/bin/brew" "${work}/bin/qemu-system-x86_64" "${work}/bin/docker"
   PATH="${work}/bin:${PATH}"
   export FAKE_DIR="${fake}" TMPDIR="${work}/tmp" BUILD_DIR="${work}/build"
   # The fake guest answers at once, so the session need not look slowly.
@@ -362,7 +448,8 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
     "ls from toybox" "no /etc" "edition read-only" "process substitution"
     "job control" "line editing" "history" "terminal description"
     "orphans reaped" "shell restarts" "root listing" "console log level"
-    "sandbox" "gui" "root listing after gui" "powers off")
+    "sandbox" "gui" "root listing after gui" "display at scale 1"
+    "scene shown" "display identities" "machine keys off" "powers off")
   local previous=-1 position label
   for label in "${labels[@]}"; do
     [[ "${output}" == *"  PASS  ${label}"* ]]
@@ -753,4 +840,141 @@ wrong_reply_fails_only_after() {
   [[ "${status}" -ne 0 ]]
   [[ "${output}" == "error: UEFI firmware not found: looked for ${work}/prefix/share/qemu/edk2-i386-vars.fd" ]]
   [[ ! -e "${fake}/invocations" ]]
+}
+
+# Covers: display-core R43
+@test "the UEFI boot has a screen of 1280 x 800 and a QMP monitor" {
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  grep -q '^uefi .*-device virtio-gpu-pci,id=gpu0,xres=1280,yres=800' "${fake}/invocations"
+  grep -q '^uefi .*-chardev pipe,id=qmp,path=' "${fake}/invocations"
+  grep -q '^uefi .*-device usb-tablet' "${fake}/invocations"
+}
+
+# Covers: display-core R43, R58; filesystem-hierarchy R36
+@test "each boot runs on its own fresh copy of the built disk" {
+  run scripts/smoke-test.sh
+
+  local uefi direct
+  uefi="$(sed -n 's/^uefi .*file=\([^,]*\),if=none.*/\1/p' "${fake}/invocations")"
+  direct="$(sed -n 's/^direct .*file=\([^,]*\),if=none.*/\1/p' "${fake}/invocations")"
+  [[ -n "${uefi}" && -n "${direct}" ]]
+  [[ "${uefi}" != "${direct}" ]]
+  [[ "${uefi}" != "${work}/build/solibre.img" ]]
+  [[ "${direct}" != "${work}/build/solibre.img" ]]
+  [[ "$(cat "${work}/build/solibre.img")" == disk ]]
+}
+
+# Covers: display-core R43, R44
+@test "one container compares every screendump and is removed at the end" {
+  run scripts/smoke-test.sh
+
+  [[ "$(grep -c '^run ' "${fake}/docker.log")" -eq 1 ]]
+  [[ "$(grep -c '^rm -f ' "${fake}/docker.log")" -eq 1 ]]
+  grep -q '^exec .* compare /scratch/dump.ppm /os/tests/smoke/references/scene-light.png' \
+    "${fake}/docker.log"
+}
+
+# Covers: display-core R43
+@test "display at scale 1 writes both settings files and restarts the core" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  display at scale 1"* ]]
+  grep -qF "echo 'display scale=1' >/library/settings/machine/org.solibre.display/display.kdl;" "${fake}/typed"
+  grep -qF "echo 'keyboard layout=\"zz\"' >/library/settings/machine/org.solibre.display/keyboard.kdl;" "${fake}/typed"
+  grep -qF 'kill $old;' "${fake}/typed"
+}
+
+# Covers: display-core R43
+@test "display at scale 1 fails when no new core appears" {
+  FAKE_NEW_CORE='' run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  display at scale 1"* ]]
+  [[ "${output}" == *"  FAIL  scene shown"* ]]
+}
+
+# Covers: display-core R43, R44
+@test "scene shown fails when no screendump matches scene-light and keeps the last" {
+  FAKE_NO_MATCH=scene-light STEP_TIMEOUT=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  PASS  display at scale 1"* ]]
+  [[ "${output}" == *"  FAIL  scene shown"* ]]
+  [[ "${output}" == *"  FAIL  display identities"* ]]
+  [[ "$(cat "${work}/build/smoke/scene-light.png")" == $'P6\n1 1\n255\nabc' ]]
+}
+
+# Covers: display-core R1, R8, R13
+@test "display identities passes on the helper's and the core's status and the folder" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  display identities"* ]]
+}
+
+# Covers: display-core R8
+@test "display identities fails when the helper keeps a capability" {
+  FAKE_HELPER_CAPS=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  display identities"* ]]
+  [[ "${output}" == *"  FAIL  machine keys off"* ]]
+}
+
+# Covers: display-core R8
+@test "display identities fails when the helper may gain privileges" {
+  FAKE_NO_NEW_PRIVS=0 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  display identities"* ]]
+}
+
+# Covers: display-core R13
+@test "display identities fails when the core is not uid 100 or has a group" {
+  FAKE_CORE_UID=0 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  display identities"* ]]
+
+  FAKE_CORE_GROUPS=5 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  display identities"* ]]
+}
+
+# Covers: display-core R1
+@test "display identities fails when the seat folder has another mode" {
+  FAKE_SEAT_MODE=drwxr-xr-x run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  display identities"* ]]
+}
+
+# Covers: display-core R14
+@test "display identities fails without the core's keymap message" {
+  FAKE_NO_KEYMAP_LOG=1 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  display identities"* ]]
+}
+
+# Covers: display-core R59
+@test "machine keys off passes on keys 0 0 and types the spec's line" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  machine keys off"* ]]
+  grep -qF 'echo "keys $(</virtual/processes/sys/kernel/sysrq) $(</virtual/processes/sys/kernel/ctrl-alt-del)"' "${fake}/typed"
+}
+
+# Covers: display-core R59
+@test "machine keys off fails when either key is on" {
+  FAKE_KEYS="1 0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  machine keys off"* ]]
+
+  FAKE_KEYS="0 1" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  machine keys off"* ]]
+}
+
+# Covers: display-core R43
+@test "the whole UEFI log is checked for a failed start of the display" {
+  printf 'init: cannot start the display: boom\n' >>"${fake}/uefi.log"
+
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *'  FAIL  no "init: cannot start the"'* ]]
 }

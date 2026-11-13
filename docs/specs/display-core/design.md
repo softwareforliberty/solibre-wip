@@ -562,7 +562,10 @@ header as `"shared/<file>.h"`.
     `UPDATE_REFERENCES=1` (R42). `relative move` uses `--only`, the other
     region rows `--region`. The button's and field's boxes come from
     `tests/smoke/references/scene-boxes.txt`, the cursor's from the
-    spec's polygon.
+    spec's polygon. `keyboard hotplug` depends on a delay: events from two
+    keyboards are read in no fixed order, and Shift's state can't be seen
+    until `y` lands, so it waits 1 second after the Shift press on `gpu0`
+    and 1 second after `y`, before the Shift release.
   - `smoke-test.sh`: each boot on its own fresh scratch copy of the image
     (R43); the UEFI boot's `--screen 1280x800 --qmp`, the new
     `SESSION_STEPS` entries, and the whole-log check; then a second UEFI
@@ -619,8 +622,9 @@ header as `"shared/<file>.h"`.
 - **Job:** R51 to R53, R58, each edited in the commit of the part it
   describes: the README; console-shell's R25, R27, R28, R30, R36, Out of
   scope Ctrl-Alt-Del line, Edition layout and Smoke test; gui.md's Open
-  items and Protocol; filesystem-hierarchy's R18 and R20, each with a change
-  log row.
+  items and Protocol; filesystem-hierarchy's R18, R20, R36,
+  `make smoke-test` row and direct-boot assumption, each with a change log
+  row.
 
 ## Boundary types
 
@@ -863,7 +867,7 @@ header as `"shared/<file>.h"`.
 | R55 | KDL parser, Build (`vendor/test-data`), Gates and tests (`kdl-core`, `fuzz`) |
 | R56 | Build (`freetype-native`, `harfbuzz-native`, `CXX_LIBS_<kind>`) |
 | R57 | Display bundle files, Build (`mkdisk.sh`) |
-| R58 | Documents, Build (`MAIN_DIRS`, `DISK_INPUTS`) |
+| R58 | Documents, Build (`MAIN_DIRS`, `DISK_INPUTS`), Smoke test (`smoke-test.sh`) |
 | R59 | Kernel and QEMU, Init (`steps/console-shells.c`, `sys/pid1.c`), Smoke test, Documents |
 | Q1 | Gates and tests (gcovr, Mull, sanitizers) |
 | Q2 | Gates and tests (`fuzz`, corpora) |
@@ -955,3 +959,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Testing (To prove in the spike) | The keyboard item names the `gpu0` route. | spike-1 spec-reviewer 26. |
 | 2026-11-13 | Kernel and QEMU | The window mode adds the display option that hides the host pointer. | The user's answer to spike-1 spec-reviewer 14 (spec R40). |
 | 2026-11-13 | Kernel and QEMU | The window's option is `-display cocoa,show-cursor=off`, proved. | The fix round's host screenshot. |
+| 2026-11-13 | Smoke test, Documents | Each smoke boot gets its own fresh image copy; filesystem-hierarchy's R36 and `make smoke-test` row and console-shell's Ctrl-Alt-Del line are edited; `keyboard hotplug` waits 1 second after Shift and after `y`, noted as depending on a delay. | spike-2 spec-reviewer 1, security-reviewer 3, bug-reviewer 1. |

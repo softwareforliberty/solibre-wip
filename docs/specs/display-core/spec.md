@@ -33,8 +33,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
   tests and reference images under `tests/`, any tool under `tools/` that
   the smoke test's image comparison needs, the README, console-shell's
   sections (R52), gui.md's Open items (R53), the shipped display settings
-  (R57), filesystem-hierarchy's R18 (R58), and the SysRq and Ctrl-Alt-Del
-  keys (R59).
+  (R57), filesystem-hierarchy's R18, R20, R36, `make smoke-test` row and
+  direct-boot assumption (R58), and the SysRq and Ctrl-Alt-Del keys (R59).
 
 **Out of scope:**
 
@@ -292,7 +292,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
   `--qmp`. Its first display step, `display at scale 1`, sets the scale
   to 1 and restarts the core, so the later steps run at scale 1. It gains the steps in [Smoke test](#smoke-test) after
   `root listing after gui`, then `root listing after display`, before
-  `powers off`. Its whole-log checks gain `init: cannot start the`.
+  `powers off`. Its whole-log checks gain `init: cannot start the`. Each boot
+  runs on its own fresh scratch copy of `build/solibre.img`.
 - **R44:** A smoke step's screendump comparison polls QEMU's `screendump`
   until a screen match with its reference image or its time limit. On a
   failure, it keeps the last screendump as
@@ -372,9 +373,13 @@ tasks, and the developer through `make run` and `make smoke-test`.
   filesystem-hierarchy R26 leaves it in place.
 - **R58:** filesystem-hierarchy's R18 lists the folders `library`,
   `library/settings`, `library/settings/machine` and
-  `library/settings/machine/org.solibre.display`, and R57's file, and its
-  R20 lists `src/org.solibre.display/display.kdl` among the inputs, each
-  with a change log row naming this spec's R58.
+  `library/settings/machine/org.solibre.display`, and R57's file; its
+  R20 lists `src/org.solibre.display/display.kdl` among the inputs; its
+  R36 says each of the smoke test's boots runs on its own fresh scratch
+  copy of `build/solibre.img` (R43); its `make smoke-test` row says
+  the target boots fresh scratch copies headless; and its Assumptions line
+  on testing `poweroff` says the direct boot is the last boot, not the
+  second. Each has a change log row naming this spec's R58.
 
 ### SysRq and Ctrl-Alt-Del
 
@@ -610,7 +615,7 @@ first, then `field`.
 | --- | --- | --- |
 | `display at scale 1` | a shell line writing `display scale=1` to the display settings file and `keyboard layout="zz"` to the keyboard settings file, sending `SIGTERM` to the core, and printing the display settings file | the file's line is `display scale=1`, and a new core runs within 5 seconds |
 | `scene shown` | screendumps | `scene-light` within 60 seconds |
-| `display identities` | a shell line printing, for the processes whose `comm` is `seat-helper` and `display-core`, the `Uid`, `Gid`, `Groups`, `CapPrm`, `CapEff` and `CapAmb` lines of their status, the owner, group and mode of each runtime folder entry, and the kernel log's lines that start with `display-core:` | the helper's uids and gids are 0, with no groups. The core's are 100, with no groups and `CapPrm`, `CapEff` and `CapAmb` 0. The entries are as [Runtime folder](#runtime-folder) says. The kernel log holds R14's keymap message |
+| `display identities` | a shell line printing, for the processes whose `comm` is `seat-helper` and `display-core`, the `Uid`, `Gid`, `Groups`, `CapPrm`, `CapEff`, `CapBnd`, `CapAmb` and `NoNewPrivs` lines of their status, the owner, group and mode of each runtime folder entry, and the kernel log's lines that start with `display-core:` | the helper's uids and gids are 0, with no groups, `CapPrm`, `CapEff`, `CapBnd` and `CapAmb` 0, and `NoNewPrivs` 1 (R8). The core's are 100, with no groups and `CapPrm`, `CapEff` and `CapAmb` 0. The entries are as [Runtime folder](#runtime-folder) says. The kernel log holds R14's keymap message |
 | `machine keys off` | `echo "keys $(</virtual/processes/sys/kernel/sysrq) $(</virtual/processes/sys/kernel/ctrl-alt-del)"⏎` | a line `keys 0 0` (R59) |
 | `cursor follows` | an absolute move to (320, 200) | `cursor-moved` within 5 seconds, in the region of the cursor's bounds at the centre and at (320, 200) |
 | `relative move` | a relative move of (200, 0) to the PS/2 mouse | within 5 seconds, a screen match for `scene-light` in the region of the cursor's bounds at (320, 200), outside which it isn't compared (the cursor has left) |
@@ -809,3 +814,4 @@ None.
 | 2026-11-12 | R39, `keyboard hotplug` | The graphics device is named `gpu0`. The hotplugged keyboard is `usb-kbd,id=kbd2,display=gpu0`, the first key and the Shift go with QMP's `device` `gpu0`, and `y` goes with none. | The spike found `input-send-event`'s `device` is a graphics device's id, not a keyboard's: `kbd2` is `DeviceNotFound`. Input with no `device` goes to the newest unbound keyboard handler, and input with `device` goes to the keyboards bound to that graphics device by `display=`. This reaches one chosen keyboard (the bound USB one) and the PS/2 one separately. |
 | 2026-11-13 | R40, Assumptions | The host pointer is hidden over `make run`'s window; the assumption that the spike confirmed it is dropped; a User decision entry. | spike-1 spec-reviewer 14: the spike couldn't prove it; the user chose to require it. |
 | 2026-11-13 | R40, Assumptions | The host pointer is hidden while the window is focused; the User decision names `-display cocoa,show-cursor=off`. | spike-2 spec-reviewer 2 and 3: the spike proved the focused window only, and found the option; the user confirmed the focused-window rule. |
+| 2026-11-13 | R43, R58, Scope | Each smoke boot runs on its own fresh scratch copy of the image; R58 edits filesystem-hierarchy's R36 and `make smoke-test` row to match. | spike-2 spec-reviewer 1: the second boot needs the shipped settings, which contradicted filesystem-hierarchy's one scratch copy. |

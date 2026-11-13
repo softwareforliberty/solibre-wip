@@ -1,5 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034,SC2154 # smoke-test.sh uses what it sets; `scratch` is its.
+# shellcheck disable=SC2016 # The guest expands the variables of the lines it sends.
 #
 # The smoke test's display framework (display-core R42, R44): screendumps
 # compared with reference images in one container, and the references written
@@ -185,4 +186,118 @@ smoke::box() {
 #######################################
 smoke::cursor_region() {
   echo "$(($1 + SMOKE_CURSOR_MIN)),$(($2 + SMOKE_CURSOR_MIN)),${SMOKE_CURSOR_W},${SMOKE_CURSOR_H}"
+}
+
+# The guest's paths for the display.
+readonly DISPLAY_RUNTIME="/virtual/runtime/machine/org.solibre.display"
+readonly DISPLAY_SETTINGS="/library/settings/machine/org.solibre.display"
+# A guest function that prints the pids whose comm is its first argument.
+readonly PIDOF='pidof_() { local p c; for p in /virtual/processes/[0-9]*; do read -r c <"${p}/comm" && [ "${c}" = "$1" ] && echo "${p##*/}"; done; }'
+# What `display identities` finds in the helper's and the core's status lines
+# (R1, R8, R13): the helper is root with no groups, no capabilities and
+# no_new_privs; the core is uid and gid 100 with no groups or capabilities.
+readonly HELPER_STATUS=(
+  'Uid:[[:space:]]+0[[:space:]]+0[[:space:]]+0[[:space:]]+0'
+  'Gid:[[:space:]]+0[[:space:]]+0[[:space:]]+0[[:space:]]+0'
+  'Groups:[[:space:]]*$'
+  'CapPrm:[[:space:]]+0+$'
+  'CapEff:[[:space:]]+0+$'
+  'CapBnd:[[:space:]]+0+$'
+  'CapAmb:[[:space:]]+0+$'
+  'NoNewPrivs:[[:space:]]+1$'
+)
+readonly CORE_STATUS=(
+  'Uid:[[:space:]]+100[[:space:]]+100[[:space:]]+100[[:space:]]+100'
+  'Gid:[[:space:]]+100[[:space:]]+100[[:space:]]+100[[:space:]]+100'
+  'Groups:[[:space:]]*$'
+  'CapPrm:[[:space:]]+0+$'
+  'CapEff:[[:space:]]+0+$'
+  'CapAmb:[[:space:]]+0+$'
+)
+# The runtime folder's entries as `ls -ld` prints them: mode, owner, group and
+# the name the line ends with.
+readonly RUNTIME_LISTING=(
+  '^drwxr-xr-x +[0-9]+ 0 +0 .*org.solibre.display$'
+  '^drwxr-x--- +[0-9]+ 0 +100 .*/seat$'
+  '^srw-rw---- +[0-9]+ 0 +100 .*/seat/socket$'
+  '^drwxr-xr-x +[0-9]+ 100 +100 .*/core$'
+  '^-rw-r--r-- +[0-9]+ 100 +100 .*/core/frame-times$'
+)
+
+#######################################
+# Succeed when the text has a line for each pattern.
+# Arguments:
+#   The text, then the patterns (extended regular expressions).
+#######################################
+smoke::has_lines() {
+  local text="$1" pattern
+  shift
+  for pattern in "$@"; do
+    grep -qE -- "${pattern}" <<<"${text}" || return 1
+  done
+}
+
+#######################################
+# Print the lines of a "== <name>" section of the step's output, up to the
+# next section.
+# Arguments:
+#   The section's name.
+# Outputs:
+#   The section's lines.
+#######################################
+smoke::section() {
+  awk -v name="== $1" '/^== / { show = ($0 == name); next } show' \
+    <<<"${SESSION_OUT}"
+}
+
+# R43: scale 1 for the later steps, and a core that reads it (R14: a keyboard
+# layout that doesn't compile, so the kernel log gets the core's one message).
+step_display_scale() {
+  smoke::start_container
+  local line="${PIDOF}; old=\$(pidof_ display-core);"
+  line+=" echo 'display scale=1' >${DISPLAY_SETTINGS}/display.kdl;"
+  line+=" echo 'keyboard layout=\"zz\"' >${DISPLAY_SETTINGS}/keyboard.kdl;"
+  line+=" kill \$old; cat ${DISPLAY_SETTINGS}/display.kdl;"
+  line+=' for try in 1 2 3 4 5 6 7 8 9 10; do sleep 0.5;'
+  line+=' new=$(pidof_ display-core);'
+  line+=' [ -n "$new" ] && [ "$new" != "$old" ] && break; done;'
+  line+=' echo "pids $old $new"'
+  step_line "${line}" || return 1
+  local old new
+  read -r old new < <(sed -En 's/^pids ([0-9]+) ([0-9]+)$/\1 \2/p' \
+    <<<"${SESSION_OUT}") || return 1
+  step_has_line 'display scale=1' && [[ -n "${old}" && "${new}" != "${old}" ]]
+}
+
+# R43: the scene appears.
+step_scene_shown() {
+  smoke::screen_matches scene-light 60
+}
+
+# R1, R8, R13, R14: who runs what, what the runtime folder looks like, and the
+# core's keymap message.
+step_display_identities() {
+  local line="${PIDOF}; for name in seat-helper display-core; do"
+  line+=' echo "== $name"; pid=$(pidof_ $name);'
+  line+=' grep -E "^(Uid|Gid|Groups|CapPrm|CapEff|CapBnd|CapAmb|NoNewPrivs):"'
+  line+=' /virtual/processes/$pid/status; done; echo "== folder";'
+  line+=" ls -ld ${DISPLAY_RUNTIME} ${DISPLAY_RUNTIME}/seat"
+  line+=" ${DISPLAY_RUNTIME}/seat/socket ${DISPLAY_RUNTIME}/core"
+  line+=" ${DISPLAY_RUNTIME}/core/frame-times; echo '== log';"
+  line+=' exec 9</virtual/devices/kmsg;'
+  line+=' while read -r -t 1 -u 9 entry; do'
+  line+=' case "$entry" in *display-core:*) echo "$entry";; esac; done'
+  step_line "${line}" || return 1
+  smoke::has_lines "$(smoke::section seat-helper)" "${HELPER_STATUS[@]}" \
+    && smoke::has_lines "$(smoke::section display-core)" "${CORE_STATUS[@]}" \
+    && smoke::has_lines "$(smoke::section folder)" "${RUNTIME_LISTING[@]}" \
+    && smoke::has_lines "$(smoke::section log)" \
+      'display-core: cannot compile the keymap; using the default'
+}
+
+# R59: SysRq and Ctrl-Alt-Del are both off.
+step_machine_keys_off() {
+  local line='echo "keys $(</virtual/processes/sys/kernel/sysrq)'
+  line+=' $(</virtual/processes/sys/kernel/ctrl-alt-del)"'
+  step_line "${line}" && step_has_line 'keys 0 0'
 }
