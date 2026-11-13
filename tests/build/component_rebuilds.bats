@@ -1,4 +1,4 @@
-# Covers: console-shell R14, process-identities R20, gui-toolchain R14
+# Covers: console-shell R14, process-identities R20, gui-toolchain R14, display-core R48
 #
 # Needs `make build` first, the vendor volumes and the volume of intermediate
 # files. `make -n` names the work folders a build would remake, each by its
@@ -16,9 +16,11 @@
 forced=(
   build/obj/settings/musl build/obj/settings/bash build/obj/settings/toybox
   build/obj/init-flags build/obj/udev-flags build/obj/gui-check-flags
+  build/obj/kdl-flags build/obj/seat-helper-flags build/obj/display-flags
   build/obj/initramfs.list build/obj/boot/cmdline
   build/obj/boot/os-release build/obj/boot/loader.conf
   build/obj/boot/ukify-args build/obj/boot/boot-tools build/obj/boot/esp.map
+  build/obj/boot/main.map
   build/obj/settings/toolchain build/obj/settings/target-c.cfg
   build/obj/settings/target-cxx.cfg build/obj/settings/meson-cross.ini
   build/obj/settings/libcxx build/obj/settings/libcxx-native
@@ -49,6 +51,9 @@ xkbdata_pin=vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
 chain=(udev freetype libevdev mtdev xkbcommon harfbuzz libinput)
 
 identities=build/obj/include/solibre/identities.h
+# The KDL parser's archive follows its stamp with an empty recipe, as a digest
+# does, so it takes its stamp's time for the probe too.
+kdl_archive=build/obj/kdl/libkdl.a
 
 # Prints what `make -n` would run for the goal in `goal`, which is `_compile`,
 # the build's, by default. Takes make's own arguments, such as -W. The files
@@ -90,6 +95,8 @@ plan() {
   done
   header_time="$(stat -c %y "${identities}")"
   touch -r build/obj/stamps/identities "${identities}"
+  archive_time="$(stat -c %y "${kdl_archive}")"
+  touch -r build/obj/stamps/kdl "${kdl_archive}"
   make -n "${args[@]}" "$@" "${goal:-_compile}" 2>&1 || true
   for i in "${!stamps[@]}"; do
     touch -d "${times[i]}" "${stamps[i]}"
@@ -98,6 +105,7 @@ plan() {
     touch -d "${times[$((${#stamps[@]} + i))]}" "${digests[i]}"
   done
   touch -d "${header_time}" "${identities}"
+  touch -d "${archive_time}" "${kdl_archive}"
 }
 
 # Prints the components a build would remake, one per line, sorted, as one
@@ -106,8 +114,8 @@ plan() {
 remade() {
   local steps
   steps="$(plan "$@")"
-  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.gui-check/gui-check\.new' <<<"${steps}" \
-    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-o .*/gui-check\.new$|gui-check|; s|/sysroot$||; s|.*/||' \
+  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.(gui-check/gui-check|display/display-core|display/seat-helper)\.new' <<<"${steps}" \
+    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-o .*/(gui-check\|display-core\|seat-helper)\.new$|\1|; s|/sysroot$||; s|.*/||' \
     | LC_ALL=C sort | tr '\n' ' '
 }
 
@@ -143,15 +151,15 @@ probe() {
 }
 
 @test "the kernel's pinned version remakes the kernel headers, the toolchain, libc++, the libraries and toybox" {
-  [[ "$(remade -W "${kernel_pin}")" == "freetype gui-check harfbuzz kernel-headers libcxx libevdev libinput mtdev toolchain toybox udev xkbcommon " ]]
+  [[ "$(remade -W "${kernel_pin}")" == "display-core freetype gui-check harfbuzz kernel-headers libcxx libevdev libinput mtdev seat-helper toolchain toybox udev xkbcommon " ]]
 }
 
 @test "musl's settings remake musl and what follows from it" {
-  [[ "$(probe src/org.libc.musl/build.mk)" == "bash freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl toolchain toybox udev xkbcommon " ]]
+  [[ "$(probe src/org.libc.musl/build.mk)" == "bash display-core freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl seat-helper toolchain toybox udev xkbcommon " ]]
 }
 
 @test "musl's pinned version remakes musl and what follows from it" {
-  [[ "$(remade -W "${musl_pin}")" == "bash freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl toolchain toybox udev xkbcommon " ]]
+  [[ "$(remade -W "${musl_pin}")" == "bash display-core freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl seat-helper toolchain toybox udev xkbcommon " ]]
 }
 
 @test "a copied file remakes no component" {
@@ -172,8 +180,8 @@ probe() {
 }
 
 # Covers: process-identities R20, gui-toolchain R14
-@test "the identities file remakes gui-check alone, which reads the display identity's ids" {
-  [[ "$(probe config/identities.kdl)" == "gui-check " ]]
+@test "the identities file remakes gui-check and the seat helper alone, which read the display identity's ids" {
+  [[ "$(probe config/identities.kdl)" == "gui-check seat-helper " ]]
 }
 
 # Covers: gui-toolchain R14
@@ -200,13 +208,13 @@ probe() {
 
 # Covers: gui-toolchain R14
 @test "libc++'s settings and pinned version remake libc++ and the libraries built against it" {
-  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "freetype gui-check harfbuzz libcxx libevdev libinput mtdev udev xkbcommon " ]]
-  [[ "$(remade -W "${libcxx_pin}")" == "freetype gui-check harfbuzz libcxx libevdev libinput mtdev udev xkbcommon " ]]
+  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "display-core freetype gui-check harfbuzz libcxx libevdev libinput mtdev seat-helper udev xkbcommon " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "display-core freetype gui-check harfbuzz libcxx libevdev libinput mtdev seat-helper udev xkbcommon " ]]
 }
 
 # Covers: gui-toolchain R14, R46
 @test "the build's goal never makes the native runtime, and its own goal makes it alone" {
-  [[ "$(remade -W "${libcxx_pin}")" == "freetype gui-check harfbuzz libcxx libevdev libinput mtdev udev xkbcommon " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "display-core freetype gui-check harfbuzz libcxx libevdev libinput mtdev seat-helper udev xkbcommon " ]]
   [[ "$(goal=_libcxx-native remade -W "${libcxx_pin}")" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native probe src/org.llvm.libcxx/build.mk)" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native remade -W "${musl_pin}")" == "" ]]
@@ -215,20 +223,20 @@ probe() {
 
 # Covers: gui-toolchain R14, R34
 @test "FreeType's settings and pinned version remake FreeType and HarfBuzz, which links it" {
-  [[ "$(probe src/org.freetype/build.mk)" == "freetype gui-check harfbuzz " ]]
-  [[ "$(remade -W "${freetype_pin}")" == "freetype gui-check harfbuzz " ]]
+  [[ "$(probe src/org.freetype/build.mk)" == "display-core freetype gui-check harfbuzz " ]]
+  [[ "$(remade -W "${freetype_pin}")" == "display-core freetype gui-check harfbuzz " ]]
 }
 
 # Covers: gui-toolchain R14
 @test "HarfBuzz's settings and pinned version remake HarfBuzz alone" {
-  [[ "$(probe src/io.github.harfbuzz/build.mk)" == "gui-check harfbuzz " ]]
-  [[ "$(remade -W "${harfbuzz_pin}")" == "gui-check harfbuzz " ]]
+  [[ "$(probe src/io.github.harfbuzz/build.mk)" == "display-core gui-check harfbuzz " ]]
+  [[ "$(remade -W "${harfbuzz_pin}")" == "display-core gui-check harfbuzz " ]]
 }
 
 # Covers: gui-toolchain R14, R56
 @test "the native FreeType and HarfBuzz are made by their own goals only, on the pins, fragments and libc++" {
-  [[ "$(remade -W "${freetype_pin}")" == "freetype gui-check harfbuzz " ]]
-  [[ "$(remade -W "${harfbuzz_pin}")" == "gui-check harfbuzz " ]]
+  [[ "$(remade -W "${freetype_pin}")" == "display-core freetype gui-check harfbuzz " ]]
+  [[ "$(remade -W "${harfbuzz_pin}")" == "display-core gui-check harfbuzz " ]]
   [[ "$(goal=_harfbuzz-native remade -W "${freetype_pin}")" == "freetype-native harfbuzz-native " ]]
   [[ "$(goal=_harfbuzz-native probe src/org.freetype/build.mk)" == "freetype-native harfbuzz-native " ]]
   [[ "$(goal=_harfbuzz-native remade -W "${harfbuzz_pin}")" == "harfbuzz-native " ]]
@@ -239,20 +247,20 @@ probe() {
 
 # Covers: gui-toolchain R14
 @test "libevdev's settings and pinned version remake libevdev and libinput, which is built against it" {
-  [[ "$(probe src/org.freedesktop.libevdev/build.mk)" == "gui-check libevdev libinput " ]]
-  [[ "$(remade -W "${libevdev_pin}")" == "gui-check libevdev libinput " ]]
+  [[ "$(probe src/org.freedesktop.libevdev/build.mk)" == "display-core gui-check libevdev libinput " ]]
+  [[ "$(remade -W "${libevdev_pin}")" == "display-core gui-check libevdev libinput " ]]
 }
 
 # Covers: gui-toolchain R14
 @test "mtdev's settings and pinned version remake mtdev and libinput, which is built against it" {
-  [[ "$(probe src/org.bitmath.mtdev/build.mk)" == "gui-check libinput mtdev " ]]
-  [[ "$(remade -W "${mtdev_pin}")" == "gui-check libinput mtdev " ]]
+  [[ "$(probe src/org.bitmath.mtdev/build.mk)" == "display-core gui-check libinput mtdev " ]]
+  [[ "$(remade -W "${mtdev_pin}")" == "display-core gui-check libinput mtdev " ]]
 }
 
 # Covers: gui-toolchain R14
 @test "xkbcommon's settings and pinned version remake xkbcommon alone" {
-  [[ "$(probe src/org.xkbcommon/build.mk)" == "gui-check xkbcommon " ]]
-  [[ "$(remade -W "${xkbcommon_pin}")" == "gui-check xkbcommon " ]]
+  [[ "$(probe src/org.xkbcommon/build.mk)" == "display-core gui-check xkbcommon " ]]
+  [[ "$(remade -W "${xkbcommon_pin}")" == "display-core gui-check xkbcommon " ]]
 }
 
 # Covers: gui-toolchain R14, R37
@@ -263,23 +271,23 @@ probe() {
 
 # Covers: gui-toolchain R14, R37
 @test "libxkbcommon's fragment and pin do not remake the keymap data" {
-  [[ "$(probe src/org.xkbcommon/build.mk)" == "gui-check xkbcommon " ]]
-  [[ "$(remade -W "${xkbcommon_pin}")" == "gui-check xkbcommon " ]]
+  [[ "$(probe src/org.xkbcommon/build.mk)" == "display-core gui-check xkbcommon " ]]
+  [[ "$(remade -W "${xkbcommon_pin}")" == "display-core gui-check xkbcommon " ]]
 }
 
 # Covers: gui-toolchain R14, R17
 @test "a libudev source, its version script and its header remake libudev, and libinput built against it" {
-  [[ "$(probe src/org.solibre.udev/core/uevent.cc)" == "gui-check libinput udev " ]]
-  [[ "$(probe src/org.solibre.udev/api/device.cc)" == "gui-check libinput udev " ]]
-  [[ "$(probe src/org.solibre.udev/libudev.map)" == "gui-check libinput udev " ]]
-  [[ "$(probe src/org.solibre.udev/libudev.h)" == "gui-check libinput udev " ]]
-  [[ "$(probe src/org.solibre.udev/build.mk)" == "gui-check libinput udev " ]]
+  [[ "$(probe src/org.solibre.udev/core/uevent.cc)" == "display-core gui-check libinput udev " ]]
+  [[ "$(probe src/org.solibre.udev/api/device.cc)" == "display-core gui-check libinput udev " ]]
+  [[ "$(probe src/org.solibre.udev/libudev.map)" == "display-core gui-check libinput udev " ]]
+  [[ "$(probe src/org.solibre.udev/libudev.h)" == "display-core gui-check libinput udev " ]]
+  [[ "$(probe src/org.solibre.udev/build.mk)" == "display-core gui-check libinput udev " ]]
 }
 
 # Covers: gui-toolchain R14, R28
 @test "libinput's settings and pinned version remake libinput alone" {
-  [[ "$(probe src/org.freedesktop.libinput/build.mk)" == "gui-check libinput " ]]
-  [[ "$(remade -W "${libinput_pin}")" == "gui-check libinput " ]]
+  [[ "$(probe src/org.freedesktop.libinput/build.mk)" == "display-core gui-check libinput " ]]
+  [[ "$(remade -W "${libinput_pin}")" == "display-core gui-check libinput " ]]
 }
 
 # Covers: gui-toolchain R14, R35
@@ -298,6 +306,24 @@ probe() {
   [[ "$(probe src/org.solibre.gui-check/main.cc)" == "gui-check " ]]
   [[ "$(probe src/org.solibre.gui-check/core/lines.cc)" == "gui-check " ]]
   [[ "$(probe src/org.solibre.gui-check/manifest.kdl)" == "" ]]
+}
+
+# Covers: display-core R48
+@test "a source of the display core remakes the display core alone, one of the seat helper the helper alone, and a shared one both" {
+  [[ "$(probe src/org.solibre.display/display-core/main.cc)" == "display-core " ]]
+  [[ "$(probe src/org.solibre.display/display-core/sys/loop.cc)" == "display-core " ]]
+  [[ "$(probe src/org.solibre.kdl/core/parser.cc)" == "display-core " ]]
+  [[ "$(probe src/org.solibre.display/seat-helper/main.cc)" == "seat-helper " ]]
+  [[ "$(probe src/org.solibre.display/shared/protocol.cc)" == "display-core seat-helper " ]]
+}
+
+# Covers: display-core R48, R50, R57
+@test "the display's manifest, theme and settings remake no component" {
+  for file in src/org.solibre.display/manifest.kdl \
+    src/org.solibre.display/themes/solibre.kdl \
+    src/org.solibre.display/display.kdl; do
+    [[ "$(probe "${file}")" == "" ]]
+  done
 }
 
 # Whether a build would make the edition image if `$1` were just modified (or
@@ -380,4 +406,24 @@ image_remade() {
   [[ "$(remade -W build/obj/digests/harfbuzz)" == *"gui-check"* ]]
   [[ "$(remade -W build/obj/digests/libcxx)" == *"gui-check"* ]]
   [[ "$(remade -W build/obj/digests/toolchain)" == *"gui-check"* ]]
+}
+
+# Covers: display-core R47, R48
+@test "the edition image is remade when the display's programs, manifest or theme change" {
+  image_remade build/obj/bundles/org.solibre.display/display-core
+  image_remade build/obj/bundles/org.solibre.display/seat-helper
+  image_remade build/obj/bundles/org.solibre.display/manifest.kdl
+  image_remade build/obj/bundles/org.solibre.display/themes/solibre.kdl
+}
+
+# Covers: display-core R48
+@test "the display core is relinked when new bytes of a library it links are built, and the seat helper only when the C++ runtime's or the toolchain's are" {
+  for digest in libinput udev xkbcommon freetype harfbuzz libcxx toolchain; do
+    [[ "$(remade -W "build/obj/digests/${digest}")" == *"display-core"* ]]
+  done
+  for digest in libinput udev xkbcommon freetype harfbuzz; do
+    [[ "$(remade -W "build/obj/digests/${digest}")" != *"seat-helper"* ]]
+  done
+  [[ "$(remade -W build/obj/digests/libcxx)" == *"seat-helper"* ]]
+  [[ "$(remade -W build/obj/digests/toolchain)" == *"seat-helper"* ]]
 }

@@ -5,11 +5,12 @@
 # and the partition table (sfdisk).
 #
 # Usage: mkdisk.sh <out> <boot-partname> <main-partname> <esp-file-map>
-#                  <edition-image> <edition-dest> <dir>...
+#                  <main-file-map> <edition-image> <edition-dest> <dir>...
 #
-# The esp-file-map has a "<source> <destination>" line per boot partition
-# file. The edition image is copied to <edition-dest> in the main partition,
-# and each <dir> is made there. Both are relative to the partition's root.
+# Each file map has a "<source> <destination>" line per file of its partition:
+# the main partition's files get mode 0644. The edition image is copied to
+# <edition-dest> in the main partition, and each <dir> is made there, with
+# mode 0755. Both are relative to the partition's root.
 # The disk is written to <out>.tmp and renamed, so <out> is only ever a
 # complete disk.
 
@@ -76,15 +77,17 @@ make_esp() {
 #   tmp
 # Arguments:
 #   Path of the partition file to write.
+#   Path of the file map, with a "<source> <destination>" line per file.
 #   Path of the edition image.
 #   Destination of the edition image in the partition.
 #   The folders to make in the partition.
 #######################################
 make_btrfs() {
   _make_btrfs_img="$1"
-  _make_btrfs_edition="$2"
-  _make_btrfs_dest="$3"
-  shift 3
+  _make_btrfs_map="$2"
+  _make_btrfs_edition="$3"
+  _make_btrfs_dest="$4"
+  shift 4
   _make_btrfs_stage="${tmp}/main-stage"
   mkdir "${_make_btrfs_stage}"
   for _make_btrfs_dir in "$@"; do
@@ -92,6 +95,10 @@ make_btrfs() {
   done
   install -m 0644 "${_make_btrfs_edition}" \
     "${_make_btrfs_stage}/${_make_btrfs_dest}"
+  while read -r _make_btrfs_source _make_btrfs_place; do
+    install -m 0644 -- "${_make_btrfs_source}" \
+      "${_make_btrfs_stage}/${_make_btrfs_place}"
+  done <"${_make_btrfs_map}"
   truncate -s "$((MAIN_SIZE_MIB * MIB))" "${_make_btrfs_img}"
   mkfs.btrfs --quiet -f -U "${MAIN_FS_ID}" --rootdir "${_make_btrfs_stage}" \
     "${_make_btrfs_img}"
@@ -119,17 +126,18 @@ main() {
   boot_name="$2"
   main_name="$3"
   map="$4"
-  edition_image="$5"
-  edition_dest="$6"
-  shift 6
+  main_map="$5"
+  edition_image="$6"
+  edition_dest="$7"
+  shift 7
   umask 022
   trap cleanup EXIT
   trap 'exit 1' HUP INT TERM
   tmp="$(mktemp -d)"
 
   make_esp "${tmp}/boot.img" "${map}"
-  make_btrfs "${tmp}/main.img" "${edition_image}" "${edition_dest}" \
-    "$@"
+  make_btrfs "${tmp}/main.img" "${main_map}" "${edition_image}" \
+    "${edition_dest}" "$@"
   make_table "${out}.tmp" "${boot_name}" "${main_name}"
   dd if="${tmp}/boot.img" of="${out}.tmp" bs="${MIB}" \
     seek="${BOOT_START_MIB}" conv=notrunc status=none

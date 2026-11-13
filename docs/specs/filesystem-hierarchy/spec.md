@@ -206,18 +206,22 @@ holds whatever rules are already decided for them):
   - `loader/loader.conf`, with the two lines `default dev.efi` and
     `timeout 0`.
 - **R18:** The main partition holds exactly the directories `applications
-  components library system system/boot system/current system/editions
-  users virtual virtual/devices virtual/processes virtual/kernel
-  virtual/runtime volumes`, with mode 0755. It also holds the file
-  `system/editions/dev.img`, a byte-for-byte copy of
-  `build/obj/editions/dev.img` with mode 0644. Everything is owned by uid
-  and gid 0.
+  components library library/settings library/settings/machine
+  library/settings/machine/org.solibre.display system system/boot
+  system/current system/editions users virtual virtual/devices
+  virtual/processes virtual/kernel virtual/runtime volumes`, with mode
+  0755. It also holds the file `system/editions/dev.img`, a byte-for-byte
+  copy of `build/obj/editions/dev.img` with mode 0644, and the file
+  `library/settings/machine/org.solibre.display/display.kdl`, a
+  byte-for-byte copy of `src/org.solibre.display/display.kdl` with mode
+  0644. Everything is owned by uid and gid 0.
 - **R19:** `build/solibre.img` is a GPT disk image laid out as in
   [Disk image](#disk-image).
 - **R20:** The inputs of `build/solibre.img` are `build/bzImage`,
   `build/initramfs.cpio`, `build/obj/editions/dev.img`, the systemd-boot
   binary, the x86_64 UKI stub, `loader.conf`, the os-release, the boot
-  command line, `config/paths.kdl`, the layout in
+  command line, `config/paths.kdl`, `src/org.solibre.display/display.kdl`,
+  the layout in
   [Disk image](#disk-image), and the commands that build the UKI and
   assemble `build/solibre.img`, wherever the build keeps them. If none of
   them has changed in content since
@@ -742,4 +746,5 @@ None.
 | 2026-11-10 | R38 | A build with no change runs no artifact-building step. | User request: stop re-running `gen_init_cpio`, `ukify` and the manifest's hashing on every build. |
 | 2026-11-10 | R20, R38 | The systemd-boot binary and the UKI stub are checked by the hash of their content on every build, not by time. | bug-reviewer 3 (build-cache-1): a switch of branch could put an older image layer's files back with an older time and leave a stale boot loader in the disk. |
 | 2026-11-10 | R14, R32, Smoke test, Q1 | R14's entries come from console-shell R17; R32 starts the console shells instead of idling; the Smoke test section and Q1 are replaced by console-shell's. | console-shell R38. |
-
+| 2026-11-13 | R18 | The main partition gains the folders `library/settings`, `library/settings/machine` and `library/settings/machine/org.solibre.display`, and the file `display.kdl` in the last. | display-core R58, R57 |
+| 2026-11-13 | R20 | `src/org.solibre.display/display.kdl` is an input of `build/solibre.img`. | display-core R58, R57 |

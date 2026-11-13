@@ -1,4 +1,4 @@
-# Covers: filesystem-hierarchy R17, R18, R19
+# Covers: filesystem-hierarchy R17, R18, R19; display-core R57
 #
 # Needs `make build` first. Run in the build container with the repository
 # at /os.
@@ -74,6 +74,10 @@ timeout 0" ]]
   [[ "${output}" == "./applications
 ./components
 ./library
+./library/settings
+./library/settings/machine
+./library/settings/machine/org.solibre.display
+./library/settings/machine/org.solibre.display/display.kdl
 ./system
 ./system/boot
 ./system/current
@@ -109,8 +113,25 @@ timeout 0" ]]
   # Every inode but the file has mode 040755, and none has another owner.
   [[ "${output}" != *" uid "[1-9]* ]]
   [[ "${output}" != *" gid "[1-9]* ]]
-  [[ "$(grep -c 'mode 40755' <<<"${output}")" -ge 15 ]]
-  [[ "${output}" == *"mode 100644"* ]]
+  [[ "$(grep -c 'mode 40755' <<<"${output}")" -ge 18 ]]
+  [[ "$(grep -c 'mode 100644' <<<"${output}")" -eq 2 ]]
+}
+
+# Covers: display-core R57
+@test "the display's settings are a copy of the source file, mode 0644, in folders 0755, all owned by uid and gid 0 (R57)" {
+  fresh_disk "${work}/fresh.img"
+  disk="${work}/fresh.img" partition 129 512 "${work}/main.img"
+  local folder=library/settings/machine/org.solibre.display
+
+  mkdir "${work}/restored"
+  btrfs restore --metadata "${work}/main.img" "${work}/restored" >/dev/null
+
+  cmp "${work}/restored/${folder}/display.kdl" src/org.solibre.display/display.kdl
+  [[ "$(cat "${work}/restored/${folder}/display.kdl")" == "display scale=2" ]]
+  [[ "$(stat -c '%a %u %g' "${work}/restored/${folder}/display.kdl")" == "644 0 0" ]]
+  for path in library library/settings library/settings/machine "${folder}"; do
+    [[ "$(stat -c '%a %u %g' "${work}/restored/${path}")" == "755 0 0" ]]
+  done
 }
 
 @test "the disk is a GPT with the two partitions" {

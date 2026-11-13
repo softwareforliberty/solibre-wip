@@ -398,6 +398,8 @@ libraries/org.libc.musl/1/COPYRIGHT             file 0644
 libraries/org.libc.musl/1/ld-musl-x86_64.so.1   symlink -> libc.so
 libraries/org.libc.musl/1/libc.so               file 0755
 libraries/org.libc.musl/1/manifest.kdl          file 0644
+services/                                       dir 0755
+services/org.solibre.display/                   dir 0755 (display-core R47: display-core and seat-helper file 0755, manifest.kdl file 0644, themes/ dir 0755 with solibre.kdl file 0644)
 ```
 
 ### Console shell
@@ -761,3 +763,4 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-13 | R30 | `tty1` counts as not given up until a display failure. | display-core R52, R36 |
 | 2026-11-13 | R36 | The window shows the display, and the shell on `tty1` only after a display failure. | display-core R52, R35 |
 | 2026-11-13 | Out of scope | The Ctrl-Alt-Del line says the display's R59 turns the key off. | display-core R52, R59 |
+| 2026-11-13 | Edition layout | Added the display's bundle's entries. | display-core R52, R47 |

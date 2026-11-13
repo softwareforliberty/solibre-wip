@@ -58,8 +58,7 @@ setup_file() {
   stand_in_kdl "${template}"
   stand_in_seat_helper "${template}"
   stand_in_display_core "${template}"
-  (cd "${template}" && build && make _kdl && seat_helper && display_core) \
-    >/dev/null 2>&1
+  (cd "${template}" && build) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
   rm -rf "${TREE}"
@@ -409,7 +408,8 @@ build() {
   make _compile -o "${kernel}/.config" \
     -o "${kernel}/arch/x86/boot/bzImage" -o "${kernel}/usr/gen_init_cpio" \
     UDEV_LINK_LIBS=-nostdlib "GUICHECK_LINK_LIBS=-nostdlib -Wl,-e,main" \
-    "$@" 2>&1
+    "SEAT_LINK_LIBS=-nostdlib -Wl,-e,main" \
+    "DISPLAY_LINK_LIBS=-nostdlib -Wl,-e,main" "$@" 2>&1
 }
 
 # The seat helper links no C library here, as the stand-in has none to link,
@@ -502,6 +502,41 @@ no_steps() {
   [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
 
   run build BOOT_X64="${PWD}/boot-x64"
+  no_steps
+}
+
+# Covers: display-core R47, R50, R57
+@test "the edition holds the display's bundle at its place, and the disk its settings file" {
+  stage=build/obj/edition/services/org.solibre.display
+  [[ "$(stat -c %a "${stage}/display-core")" == 755 ]]
+  [[ "$(stat -c %a "${stage}/seat-helper")" == 755 ]]
+  [[ "$(stat -c %a "${stage}/manifest.kdl")" == 644 ]]
+  [[ "$(stat -c %a "${stage}/themes/solibre.kdl")" == 644 ]]
+  cmp build/obj/bundles/org.solibre.display/display-core "${stage}/display-core"
+  cmp src/org.solibre.display/manifest.kdl "${stage}/manifest.kdl"
+  cmp src/org.solibre.display/themes/solibre.kdl "${stage}/themes/solibre.kdl"
+  [[ ! -e "${stage}/display-probe" ]]
+  [[ "$(cat build/obj/boot/main.map)" == "src/org.solibre.display/display.kdl library/settings/machine/org.solibre.display/display.kdl" ]]
+}
+
+# Covers: display-core R57, R58
+@test "a settings file that changes in content replaces the disk, and one only touched leaves it alone" {
+  disk="$(sha256sum build/solibre.img)"
+  touch src/org.solibre.display/display.kdl
+  run build
+  [[ "${output}" != *"sh scripts/mkdisk.sh"* ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+  run build
+  no_steps
+
+  printf 'display scale=1\n' >src/org.solibre.display/display.kdl
+  run build
+
+  [[ "$(grep -c 'sh scripts/mkdisk.sh' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" != *mkfs.erofs* ]]
+  [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
+
+  run build
   no_steps
 }
 

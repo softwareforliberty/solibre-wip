@@ -1986,6 +1986,19 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     .PHONY: _display-core
     _display-core: $(DISPLAY_FILE)
 
+    # The display's bundle (R47, R50): both programs, the manifest and the
+    # shipped theme. No probe is shipped.
+    # (The manifest is copied by the rule for every bundle's.)
+    DISPLAY_FILES := $(SEAT_HELPER_COMMAND):0755 $(DISPLAY_CORE_COMMAND):0755 manifest.kdl:0644 themes/solibre.kdl:0644
+
+    $(BUNDLES)/$(DISPLAY_BUNDLE)/themes/solibre.kdl: src/$(DISPLAY_BUNDLE)/themes/solibre.kdl
+	mkdir -p $(dir $@)
+	cp $< $@.new
+	$(INSTALL_NEW)
+
+    .PHONY: _display
+    _display: $(call bundle_inputs,$(DISPLAY_BUNDLE),$(DISPLAY_FILES))
+
     # ── Edition image ─────────────────────────────────────────────────────────
     # A fresh stage holds the edition's files; the timestamp and UUID are fixed,
     # so the same inputs give the same image (R14).
@@ -1999,11 +2012,14 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     TOYBOX_DIR    := $(call edition_relative,$(call command_bundle,$(TOYBOX_BUNDLE)))
     SANDBOX_DIR   := $(call edition_relative,$(call command_bundle,$(SANDBOX_BUNDLE)))
     GUICHECK_DIR  := $(call edition_relative,$(call command_bundle,$(GUI_CHECK_BUNDLE)))
+    DISPLAY_DIR   := $(call edition_relative,$(subst {bundle},$(DISPLAY_BUNDLE),\
+        $(SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES_BUNDLE_FMT)))
     MUSL_STAGE    := $(EDITION_STAGE)/$(MUSL_DIR)
     BASH_STAGE    := $(EDITION_STAGE)/$(BASH_DIR)
     TOYBOX_STAGE  := $(EDITION_STAGE)/$(TOYBOX_DIR)
     SANDBOX_STAGE := $(EDITION_STAGE)/$(SANDBOX_DIR)
     GUICHECK_STAGE := $(EDITION_STAGE)/$(GUICHECK_DIR)
+    DISPLAY_STAGE := $(EDITION_STAGE)/$(DISPLAY_DIR)
 
     # What the image is built from, on one line (checkmake loses a rule whose
     # prerequisites continue on another).
@@ -2014,6 +2030,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(call bundle_inputs,$(SANDBOX_BUNDLE),$(SANDBOX_FILES)) \
         $(foreach b,$(GUI_LIBRARY_BUNDLES),$(call bundle_inputs,$(b),$($(b)_FILES))) \
         $(call bundle_inputs,$(GUI_CHECK_BUNDLE),$(GUICHECK_FILES)) \
+        $(call bundle_inputs,$(DISPLAY_BUNDLE),$(DISPLAY_FILES)) \
         $(FONT_DIGESTS) $(FONT_MANIFESTS) $(DIGESTS)/xkb-data
 
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
@@ -2046,6 +2063,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     define STAGE_GUI :=
 $(foreach b,$(GUI_LIBRARY_BUNDLES),$(call stage_library,$(b))$(NL))
 $(call stage_bundle,$(GUICHECK_STAGE),$(GUI_CHECK_BUNDLE),$(GUICHECK_FILES))
+$(call stage_bundle,$(DISPLAY_STAGE),$(DISPLAY_BUNDLE),$(DISPLAY_FILES))
 install -d -m 0755 $(EDITION_STAGE)/$(FONT_DIR)
 $(foreach f,$(FONT_BUNDLES),$(call stage_font,$(f))$(NL))
 rsync -r --chmod=D0755,F0644 $(XKBDATA_TREE)/ $(XKB_STAGE)/
@@ -2153,12 +2171,25 @@ $(UKI) EFI/Linux/$(EDITION).efi
 $(BOOT_OBJ)/loader.conf loader/loader.conf
     endef
 
+    # The machine settings the image ships: the display's (R57). Each line of the
+    # map names a file on the build side and its place in the main partition.
+    DISPLAY_SETTINGS_FOLDER := $(subst {bundle},$(DISPLAY_BUNDLE),\
+        $(SOLIBRE_PATH_LIBRARY_SETTINGS_MACHINE_BUNDLE_FMT))
+    DISPLAY_SETTINGS_SOURCE := src/$(DISPLAY_BUNDLE)/display.kdl
+    MAIN_FILE_MAP := $(BOOT_OBJ)/main.map
+    define MAIN_MAP :=
+$(DISPLAY_SETTINGS_SOURCE) $(patsubst /%,%,$(DISPLAY_SETTINGS_FOLDER))/display.kdl
+    endef
+
     # The folders of the main partition and the place of the edition image in it,
     # relative to its root.
     MAIN_DIRS := $(patsubst /%,%, \
         $(SOLIBRE_PATH_APPLICATIONS) \
         $(SOLIBRE_PATH_COMPONENTS) \
         $(SOLIBRE_PATH_LIBRARY) \
+        $(SOLIBRE_PATH_LIBRARY_SETTINGS) \
+        $(SOLIBRE_PATH_LIBRARY_SETTINGS_MACHINE) \
+        $(DISPLAY_SETTINGS_FOLDER) \
         $(SOLIBRE_PATH_SYSTEM) \
         $(SOLIBRE_PATH_SYSTEM_BOOT) \
         $(SOLIBRE_PATH_SYSTEM_CURRENT) \
@@ -2173,7 +2204,8 @@ $(BOOT_OBJ)/loader.conf loader/loader.conf
     EDITION_FMT  := $(SOLIBRE_PATH_SYSTEM_EDITIONS_EDITION_ID_IMG_FMT)
     EDITION_DEST := $(patsubst /%,%,$(subst {edition-id},$(EDITION),$(EDITION_FMT)))
     MKDISK_ARGS  := $(DISK_IMG) $(BOOT_PARTNAME) $(MAIN_PARTNAME) \
-        $(ESP_FILE_MAP) $(EDITION_IMG) $(EDITION_DEST) $(MAIN_DIRS)
+        $(ESP_FILE_MAP) $(MAIN_FILE_MAP) $(EDITION_IMG) $(EDITION_DEST) \
+        $(MAIN_DIRS)
     DISK_INPUTS := \
         build/bzImage \
         build/initramfs.cpio \
@@ -2186,10 +2218,16 @@ $(BOOT_OBJ)/loader.conf loader/loader.conf
         config/paths.kdl \
         scripts/mkdisk.sh \
         $(UKI) \
-        $(ESP_FILE_MAP)
+        $(ESP_FILE_MAP) \
+        $(MAIN_FILE_MAP) \
+        $(DISPLAY_SETTINGS_SOURCE)
 
     $(ESP_FILE_MAP): FORCE | $(BOOT_OBJ)
 	$(file >$@.new,$(ESP_MAP))
+	$(INSTALL_NEW)
+
+    $(MAIN_FILE_MAP): FORCE | $(BOOT_OBJ)
+	$(file >$@.new,$(MAIN_MAP))
 	$(INSTALL_NEW)
 
     $(MANIFEST): $(call stamped,$(MANIFEST))
@@ -2202,12 +2240,12 @@ $(BOOT_OBJ)/loader.conf loader/loader.conf
 		|| { rm -f $(MANIFEST).new; exit 1; }
 	$(call INSTALL_TO,$(MANIFEST)) && touch $@
 
-    $(DISK_IMG): $(MANIFEST) | $(EDITION_IMG) $(UKI) $(ESP_FILE_MAP)
+    $(DISK_IMG): $(MANIFEST) | $(EDITION_IMG) $(UKI) $(ESP_FILE_MAP) $(MAIN_FILE_MAP)
 	sh scripts/mkdisk.sh $(MKDISK_ARGS)
 
     .PHONY: _compile
     _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H) _fonts \
-        $(DIGESTS)/toolchain _libcxx _libraries _udev _gui-check
+        $(DIGESTS)/toolchain _libcxx _libraries _udev _gui-check _display
 
     .PHONY: FORCE
     FORCE:
