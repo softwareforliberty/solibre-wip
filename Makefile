@@ -621,7 +621,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	rm -rf $(REFERENCES_NEW) && mkdir -p $(REFERENCES_NEW) $(TESTDIR) tests/smoke/references
 	$(MAKE) _c-test-programs TEST_PROGRAMS=$(REFERENCES_PROGRAM) TEST_OBJ=$(REFERENCES_TEST) PRUNE_BEFORE_BUILD=
 	WRITE_REFERENCES=$(REFERENCES_NEW) $(REFERENCES_TEST)/$(REFERENCES_PROGRAM) $(TESTDIR)
-	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm tests/$(DISPLAY_BUNDLE)/references/$$(basename $$ppm .ppm).png; done
+	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm tests/$(DISPLAY_BUNDLE)/references/$$(basename $$ppm .ppm).png || exit 1; done
 	cp $(REFERENCES_NEW)/scene-boxes.txt tests/smoke/references/scene-boxes.txt
 
     .PHONY: _c-tests

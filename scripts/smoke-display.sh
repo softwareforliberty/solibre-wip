@@ -40,10 +40,16 @@ readonly FRAME_MOVE_GAP="${FRAME_MOVE_GAP:-0.05}"
 readonly FRAME_CLICK_HOLD="${FRAME_CLICK_HOLD:-0.1}"
 readonly FRAME_CLICK_GAP="${FRAME_CLICK_GAP:-0.6}"
 readonly FRAME_SETTLE="${FRAME_SETTLE:-2}"
-# The pairs of moves (two each, so 100 in all) and the clicks frame time makes,
-# which only a test makes fewer.
-readonly FRAME_MOVE_PAIRS="${FRAME_MOVE_PAIRS:-50}"
+# The pairs of moves (two each, so 120 in all) and the clicks frame time makes,
+# which only a test makes fewer. The first move after start draws a buffer's
+# whole-screen first frame, and the first press does too, so 120 moves give
+# about 119 partial frames against the 100 the step needs.
+readonly FRAME_MOVE_PAIRS="${FRAME_MOVE_PAIRS:-60}"
 readonly FRAME_CLICKS="${FRAME_CLICKS:-10}"
+# The fewest frames of each kind frame time may read (R43), so that its p95s
+# rest on enough frames.
+readonly Q3_PARTIAL_MIN_FRAMES=100
+readonly Q3_FULL_MIN_FRAMES=10
 # Q3's p95 limits in milliseconds, by the boot's factor (1: 1280 x 800 at scale
 # 1; 2: 2560 x 1600 at scale 2).
 readonly Q3_PARTIAL_P95=([1]=16.0 [2]=33.0)
@@ -422,7 +428,7 @@ step_keyboard_hotplug() {
 step_frame_time() {
   local factor="${SMOKE_FACTOR}" x y move click
   read -r x y < <(smoke::middle button) || return 1
-  for move in $(seq 1 "${FRAME_MOVE_PAIRS}"); do
+  for ((move = 0; move < FRAME_MOVE_PAIRS; move++)); do
     qmp::move_abs $((100 * factor)) $((100 * factor)) \
       "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}" || return 1
     sleep "${FRAME_MOVE_GAP}"
@@ -432,7 +438,7 @@ step_frame_time() {
   done
   qmp::move_abs "${x}" "${y}" "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}" \
     || return 1
-  for click in $(seq 1 "${FRAME_CLICKS}"); do
+  for ((click = 0; click < FRAME_CLICKS; click++)); do
     qmp::button true && sleep "${FRAME_CLICK_HOLD}" && qmp::button false \
       || return 1
     sleep "${FRAME_CLICK_GAP}"
@@ -444,13 +450,14 @@ step_frame_time() {
     <<<"${SESSION_OUT}")"
   full="$(grep -E '^full [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' <<<"${SESSION_OUT}")"
   awk -v partial="${partial}" -v full="${full}" -v factor="${factor}" \
+    -v partial_min="${Q3_PARTIAL_MIN_FRAMES}" -v full_min="${Q3_FULL_MIN_FRAMES}" \
     -v partial_limit="${Q3_PARTIAL_P95[factor]}" \
     -v full_limit="${Q3_FULL_P95[factor]}" 'BEGIN {
       split(partial, p, " ")
       split(full, f, " ")
       printf "frame times at scale %d: partial %s frames p95 %s ms, full %s frames p95 %s ms\n",
         factor, p[2], p[4], f[2], f[4]
-      exit !(p[2] >= 100 && f[2] >= 10 && p[4] <= partial_limit && f[4] <= full_limit)
+      exit !(p[2] >= partial_min && f[2] >= full_min && p[4] <= partial_limit && f[4] <= full_limit)
     }'
 }
 

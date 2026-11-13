@@ -131,6 +131,12 @@ def test_it_rejects_a_png_without_a_header_first() -> None:
         decode(data)
 
 
+def test_it_rejects_a_header_chunk_of_the_wrong_size() -> None:
+    data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", b"\x00" * 12) + chunk(b"IEND", b"")
+    with pytest.raises(ValueError, match="IHDR"):
+        decode(data)
+
+
 def test_it_rejects_pixel_data_of_the_wrong_length() -> None:
     header = struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0)
     data = (

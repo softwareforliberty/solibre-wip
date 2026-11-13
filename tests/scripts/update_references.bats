@@ -16,9 +16,9 @@ setup() {
   mkdir -p "${work}/build/obj/settings" \
     "${work}/build/obj/tests/references/display-render"
   local pin
-  for pin in org.llvm.libcxx org.freetype io.github.harfbuzz; do
-    mkdir -p "${work}/vendor/libraries/${pin}/src"
-    touch "${work}/vendor/libraries/${pin}/src/.get-version"
+  for pin in vendor/*/*/; do
+    mkdir -p "${work}/${pin}src"
+    touch "${work}/${pin}src/.get-version"
   done
 }
 
@@ -57,7 +57,22 @@ teardown() {
 }
 
 @test "neither the build nor the tests make the references" {
-  run make -n -C "${work}" _compile
+  # A dry run of the build and test goals needs a built tree, so this reads the
+  # Makefile: the variable is named by one recipe line, which belongs to the
+  # references goal alone, so no other goal (the gate's tests, the audit's
+  # programs) writes the images.
+  run bash -c "grep -n 'WRITE_REFERENCES' Makefile | grep -v ':[[:space:]]*#'"
 
-  [[ "${output}" != *"WRITE_REFERENCES"* ]]
+  [[ "${status}" -eq 0 ]]
+  [[ "${#lines[@]}" -eq 1 ]]
+  local number="${lines[0]%%:*}" goal
+  goal="$(head -n "${number}" Makefile | grep -E '^ *_[a-z-]+:' | tail -n 1)"
+  [[ "${goal}" == *"_update-references:"* ]]
+}
+
+@test "a failed encode of any reference stops update-references" {
+  run make -n -C "${work}" _update-references
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *'.png || exit 1; done'* ]]
 }

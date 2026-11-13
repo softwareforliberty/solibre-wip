@@ -572,7 +572,9 @@ control character, `↑` is `ESC [ A`.
 Over the whole UEFI log, four more checks: no line contains
 `init: error:`, `init: cannot start a shell`, `init: cannot start the`, or
 `no job control`. The
-direct boot's `no shell` check passes when no prompt appears in its log.
+direct boot's `no shell` check passes when no prompt appears in its log. The
+smoke test makes a second UEFI boot at scale 2 for `frame time at scale 2`
+(display-core R43), and the same four checks run over its log too.
 
 ## Quality requirements
 
@@ -775,3 +777,4 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-13 | Smoke test | Added the display's rows, from display-core's Smoke test, after `root listing after gui`, the `root listing after display` row, and `init: cannot start the` to the whole-log checks. | display-core R52, R43, R49 |
 | 2026-11-13 | R40, Assumptions | The README says the Bash prompt is on the serial terminal, while the window shows the display; the Ctrl-C known limit says `make run` can't interrupt a running command, as the window has no shell. | display-core R51, R52 |
 | 2026-11-13 | R36, R40, Assumptions | `make run` uses `-serial mon:stdio`: Ctrl-C reaches the guest and Ctrl-A then X quits QEMU; the Ctrl-C known limit is replaced by a User decision entry. | display-core R51, R52, decided by the user. |
+| 2026-11-13 | Smoke test | The whole-log checks also run over the second UEFI boot, display-core R43's `frame time at scale 2`. | display-core R52, rebuild-1 spec-reviewer 8. |

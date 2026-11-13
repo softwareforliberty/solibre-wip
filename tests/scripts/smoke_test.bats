@@ -1008,7 +1008,7 @@ wrong_reply_fails_only_after() {
   [[ "${output}" == *"  FAIL  display identities"* ]]
 }
 
-# Covers: display-core R1
+# Covers: display-core R2
 @test "display identities fails when the seat folder has another mode" {
   FAKE_SEAT_MODE=drwxr-xr-x run scripts/smoke-test.sh
 
@@ -1351,20 +1351,18 @@ hotplug_trace() {
 }
 
 # Covers: display-core Q3
-@test "frame time moves alternate between two points 50 ms apart and clicks ten times" {
-  FRAME_MOVE_PAIRS=50 FRAME_CLICKS=10 run scripts/smoke-test.sh
+@test "frame time moves alternate between two points 60 times each and clicks ten times" {
+  FRAME_MOVE_PAIRS=60 FRAME_CLICKS=10 run scripts/smoke-test.sh
 
-  # 100 moves to (100, 100) and (150, 100), then one to the button, per boot.
-  local moves
-  moves="$(grep -c '"type":"abs"' "${fake}/qmp.log")"
-  ((moves >= 101))
-  [[ "$(grep -c '"axis":"x","value":2560}' "${fake}/qmp.log")" -ge 50 ]]
-  [[ "$(grep -c '"axis":"x","value":3840}' "${fake}/qmp.log")" -ge 50 ]]
-  [[ "$(grep -c '"type":"btn","data":{"down":true' "${fake}/qmp.log")" -ge 11 ]]
-  [[ "$(grep -c '"axis":"x","value":2560}' "${fake}/qmp2.log")" -ge 50 ]]
-  [[ "$(grep -c '"axis":"x","value":3840}' "${fake}/qmp2.log")" -ge 50 ]]
-  [[ "$(grep -c '"type":"abs"' "${fake}/qmp2.log")" -ge 101 ]]
-  [[ "$(grep -c '"type":"btn","data":{"down":true' "${fake}/qmp2.log")" -ge 10 ]]
+  # The second boot makes only this step's input: 120 moves to (200, 200) and
+  # (300, 200), 60 to each, then one to the button, and 10 presses.
+  [[ "$(grep -c '"type":"abs"' "${fake}/qmp2.log")" -eq 121 ]]
+  [[ "$(grep -c '"axis":"x","value":2560}' "${fake}/qmp2.log")" -eq 60 ]]
+  [[ "$(grep -c '"axis":"x","value":3840}' "${fake}/qmp2.log")" -eq 60 ]]
+  [[ "$(grep -c '"type":"btn","data":{"down":true' "${fake}/qmp2.log")" -eq 10 ]]
+  # The first boot's log has the other steps' input too.
+  [[ "$(grep -c '"axis":"x","value":2560}' "${fake}/qmp.log")" -ge 60 ]]
+  [[ "$(grep -c '"axis":"x","value":3840}' "${fake}/qmp.log")" -ge 60 ]]
 }
 
 # Covers: display-core R43

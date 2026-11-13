@@ -195,8 +195,9 @@ qmp::screendump() {
   [[ "${FRAME_CLICK_GAP}" == 0.6 && "${FRAME_SETTLE}" == 2 ]]
 }
 
-@test "frame time makes 50 pairs of moves, 100 in all, and 10 clicks" {
-  [[ "${FRAME_MOVE_PAIRS}" == 50 && "${FRAME_CLICKS}" == 10 ]]
+@test "frame time makes 60 pairs of moves, 120 in all, and 10 clicks, for at least 100 partial and 10 full frames" {
+  [[ "${FRAME_MOVE_PAIRS}" == 60 && "${FRAME_CLICKS}" == 10 ]]
+  [[ "${Q3_PARTIAL_MIN_FRAMES}" == 100 && "${Q3_FULL_MIN_FRAMES}" == 10 ]]
 }
 
 @test "display falls back waits 2 seconds after each kill for init's line, and kills at most 4 times" {

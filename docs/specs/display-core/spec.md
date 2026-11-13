@@ -642,7 +642,7 @@ first, then `field`.
 | `button click` | a left press, then a release | `scene-dark` within 10 seconds |
 | `typing` | the keys of `Hi, there!`, then BackSpace | `typed` (`Hi, there`) within 5 seconds, in the region of the field's box |
 | `keyboard hotplug` | `device_add usb-kbd,id=kbd2,display=gpu0`; after 3 seconds, the key `x` sent with QMP's `device` `gpu0` (which reaches `kbd2` alone), then Shift held the same way while `y` goes with no `device` (to the PS/2 keyboard); then `device_del kbd2` and a shell line listing the core's descriptors | `typed-hotplug` (`Hi, therexY`) within 10 seconds, in the region of the field's box, then none of the core's descriptors names an input device that no longer exists |
-| `frame time` | 100 absolute moves alternating between (100, 100) and (150, 100), each at least 50 ms after the previous; then 10 clicks on the button, each a press and a release 100 ms apart, at least 500 ms after the previous click; 2 seconds later, `cat` of `core/frame-times` | `partial` counts at least 100 and `full` at least 10, within Q3 |
+| `frame time` | 120 absolute moves alternating between (100, 100) and (150, 100), each at least 50 ms after the previous; then 10 clicks on the button, each a press and a release 100 ms apart, at least 500 ms after the previous click; 2 seconds later, `cat` of `core/frame-times` | `partial` counts at least 100 and `full` at least 10, within Q3 |
 | `idle core` | a shell line that waits 2 seconds, prints the `utime` and `stime` of the core's `/virtual/processes/<pid>/stat`, waits 3 seconds and prints them again | both printings are equal (R29) |
 | `display restarts` | a shell line sending `SIGKILL` to the core | a new core within 5 seconds, then `scene-light` within 30 seconds |
 | `seat restarts` | a shell line sending `SIGTERM` to the helper | a new helper and a new core within 10 seconds, then `scene-light` within 30 seconds, and the kernel log holds `display-core: lost the seat helper` |
@@ -654,7 +654,7 @@ box from `scene-boxes.txt` is doubled:
 
 | Label | Sends | Passes when |
 | --- | --- | --- |
-| `frame time at scale 2` | a shell line that waits up to 60 seconds for `core/frame-times` to exist; then `frame time`'s moves at (200, 200) and (300, 200), and its clicks on the button, with its timings; 2 seconds later, `cat` of `core/frame-times` | `partial` counts at least 100 and `full` at least 10, within Q3's scale 2 limits |
+| `frame time at scale 2` | a shell line that waits up to 60 seconds for `core/frame-times` to exist; then `frame time`'s 120 moves at (200, 200) and (300, 200), and its clicks on the button, with its timings; 2 seconds later, `cat` of `core/frame-times` | `partial` counts at least 100 and `full` at least 10, within Q3's scale 2 limits |
 
 ## Quality requirements
 
@@ -866,3 +866,4 @@ None.
 | 2026-11-13 | R8 | R8's list of what the helper opens includes the two folders it resolves the runtime folder's entries and the devices from. | rebuild-1 spec-reviewer 7. |
 | 2026-11-13 | Messages | A failure of libudev, libinput or xkbcommon, which give no errno, prints their short description in place of `<strerror>`. | rebuild-1 spec-reviewer 5, architecture-reviewer 1. |
 | 2026-11-13 | R26 | The DRM code may zero a new buffer before its first frame. | rebuild-1 spec-reviewer 6: `Screen::Start` clears buffer 0 with a memset, which the kernel's zero fill can't be relied on to make unnecessary. |
+| 2026-11-13 | Smoke test | `frame time` and `frame time at scale 2` send 120 moves, not 100, and the minimum of 100 `partial` frames stays: the first move after start draws a whole-screen buffer, and the first press, so a perfect run gave 101 with one frame of margin. The limits of Q3 are unchanged. | rebuild-1 spec-reviewer 2, bug-reviewer 2. |
