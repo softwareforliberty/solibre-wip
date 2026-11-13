@@ -1038,6 +1038,19 @@ endian = 'little'
 needs_exe_wrapper = true
     endef
 
+    # The Meson native file for the libraries the native test programs link
+    # (R56): the build image's own compilers, the native C++ runtime's config
+    # and a link against that runtime.
+    define MESON_NATIVE_INI
+[binaries]
+c = '$(CLANG)'
+cpp = ['$(CLANGXX)', '--config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg']
+pkg-config = 'pkg-config'
+
+[built-in options]
+cpp_link_args = ['-stdlib=libc++']
+    endef
+
     $(DIGESTS) $(TOOLCHAIN):
 	mkdir -p $@
 
@@ -1057,6 +1070,10 @@ needs_exe_wrapper = true
 
     $(SETTINGS)/meson-cross.ini: FORCE | $(SETTINGS)
 	$(file >$@.new,$(MESON_CROSS_INI))
+	$(INSTALL_NEW)
+
+    $(SETTINGS)/meson-native.ini: FORCE | $(SETTINGS)
+	$(file >$@.new,$(MESON_NATIVE_INI))
 	$(INSTALL_NEW)
 
     $(SETTINGS)/toolchain: FORCE | $(SETTINGS)
@@ -1531,6 +1548,49 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     include $(foreach id,$(LIBRARIES),src/$($(id)_BUNDLE)/build.mk)
     $(foreach id,$(MESON_LIBRARIES),$(eval $(call meson_library,$(id))))
+
+    # ── Native FreeType and HarfBuzz (R56) ────────────────────────────────────
+    # The same sources and options, built for the build image with the native
+    # C++ runtime, for the native test programs that shape and rasterise text.
+    # They install straight into build/obj/<component>-native/, with
+    # -Dlibdir=lib or the install lands in lib/<triplet>, and wait for the pin,
+    # the fragment, their settings file, the native file and libcxx-native's
+    # stamp, and for the native libraries they link. Nothing in _compile
+    # depends on them, only the test programs do (R46).
+    # $(call meson_native_library,<ID>,<IDs of the native libraries it links>)
+    define meson_native_library
+    $(1)_NATIVE_NAME   := $$($(1)_NAME)-native
+    $(1)_NATIVE_WORK   := $$(OBJ)/$$($(1)_NATIVE_NAME)
+    $(1)_NATIVE_PREFIX := $$(CURDIR)/$$($(1)_NATIVE_WORK)/prefix
+    $(1)_NATIVE_OPTIONS = $$($(1)_OPTIONS) -Dlibdir=lib
+
+    $$(SETTINGS)/$$($(1)_NATIVE_NAME): FORCE | $$(SETTINGS)
+	$$(file >$$@.new,$$($(1)_NATIVE_OPTIONS))
+	$$(INSTALL_NEW)
+
+    $$(call stamped,$$($(1)_NATIVE_NAME)): $$($(1)_SRC)/.get-version \
+        src/$$($(1)_BUNDLE)/build.mk $$(SETTINGS)/$$($(1)_NATIVE_NAME) \
+        $$(SETTINGS)/meson-native.ini $$(call stamped,libcxx-native) \
+        $$(foreach d,$(2),$$(call stamped,$$($$(d)_NATIVE_NAME))) \
+        $$(call missing,$$($(1)_NATIVE_PREFIX)/lib/$$($(1)_LIB))
+	rm -rf $$($(1)_NATIVE_WORK)
+	mkdir -p $$($(1)_NATIVE_WORK) $$(dir $$@)
+	PKG_CONFIG_LIBDIR=$$(subst $$(space),:,$$(foreach d,$(2),$$($$(d)_NATIVE_PREFIX)/lib/pkgconfig)) \
+		$$(MESON) setup $$($(1)_NATIVE_WORK)/build $$($(1)_SRC) \
+		--native-file $$(SETTINGS)/meson-native.ini --buildtype=release \
+		--prefix=$$($(1)_NATIVE_PREFIX) --default-library=shared \
+		$$($(1)_NATIVE_OPTIONS) >/dev/null
+	$$(MESON) compile -C $$($(1)_NATIVE_WORK)/build >/dev/null
+	$$(MESON) install -C $$($(1)_NATIVE_WORK)/build --quiet
+	touch $$@
+    endef
+
+    $(eval $(call meson_native_library,FREETYPE))
+    $(eval $(call meson_native_library,HARFBUZZ,FREETYPE))
+
+    .PHONY: _freetype-native _harfbuzz-native
+    _freetype-native: $(call stamped,freetype-native)
+    _harfbuzz-native: $(call stamped,harfbuzz-native)
 
     # ── mtdev ─────────────────────────────────────────────────────────────────
     # Configured with the target compiler, the cross linker and the target

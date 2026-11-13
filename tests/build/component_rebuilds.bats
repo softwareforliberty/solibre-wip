@@ -23,7 +23,8 @@ forced=(
   build/obj/settings/target-cxx.cfg build/obj/settings/meson-cross.ini
   build/obj/settings/libcxx build/obj/settings/libcxx-native
   build/obj/settings/native-cxx.cfg build/obj/settings/freetype
-  build/obj/settings/harfbuzz
+  build/obj/settings/harfbuzz build/obj/settings/freetype-native
+  build/obj/settings/harfbuzz-native build/obj/settings/meson-native.ini
   build/obj/settings/libevdev build/obj/settings/libinput build/obj/settings/mtdev
   build/obj/settings/xkbcommon build/obj/settings/xkeyboard-config
 )
@@ -105,7 +106,7 @@ plan() {
 remade() {
   local steps
   steps="$(plan "$@")"
-  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|harfbuzz|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.gui-check/gui-check\.new' <<<"${steps}" \
+  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.gui-check/gui-check\.new' <<<"${steps}" \
     | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-o .*/gui-check\.new$|gui-check|; s|/sysroot$||; s|.*/||' \
     | LC_ALL=C sort | tr '\n' ' '
 }
@@ -222,6 +223,18 @@ probe() {
 @test "HarfBuzz's settings and pinned version remake HarfBuzz alone" {
   [[ "$(probe src/io.github.harfbuzz/build.mk)" == "gui-check harfbuzz " ]]
   [[ "$(remade -W "${harfbuzz_pin}")" == "gui-check harfbuzz " ]]
+}
+
+# Covers: gui-toolchain R14, R56
+@test "the native FreeType and HarfBuzz are made by their own goals only, on the pins, fragments and libc++" {
+  [[ "$(remade -W "${freetype_pin}")" == "freetype gui-check harfbuzz " ]]
+  [[ "$(remade -W "${harfbuzz_pin}")" == "gui-check harfbuzz " ]]
+  [[ "$(goal=_harfbuzz-native remade -W "${freetype_pin}")" == "freetype-native harfbuzz-native " ]]
+  [[ "$(goal=_harfbuzz-native probe src/org.freetype/build.mk)" == "freetype-native harfbuzz-native " ]]
+  [[ "$(goal=_harfbuzz-native remade -W "${harfbuzz_pin}")" == "harfbuzz-native " ]]
+  [[ "$(goal=_harfbuzz-native probe src/io.github.harfbuzz/build.mk)" == "harfbuzz-native " ]]
+  [[ "$(goal=_harfbuzz-native remade -W "${libcxx_pin}")" == "freetype-native harfbuzz-native libcxx-native " ]]
+  [[ "$(goal=_harfbuzz-native remade -W "${musl_pin}")" == "" ]]
 }
 
 # Covers: gui-toolchain R14
