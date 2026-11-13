@@ -1,0 +1,187 @@
+# Covers: display-core R42, R44, Q5
+#
+# The smoke test's display framework against a fake `docker`, which records
+# each call and answers `compare` with a match from the FAKE_MATCH_AFTERth
+# call on, and a fake screendump that copies the next of ${work}/dumps/<n>.ppm
+# (the last one for every call after them) to the file asked for.
+
+setup() {
+  export SMOKE_POLL=0.05 SMOKE_STEADY_SECONDS=0.1
+  work="$(mktemp -d)"
+  mkdir -p "${work}/bin" "${work}/scratch" "${work}/build" "${work}/dumps"
+  cat >"${work}/bin/docker" <<'DOCKER'
+#!/usr/bin/env bash
+echo "$*" >>"${FAKE_DIR}/docker.log"
+case "$1" in
+  run) echo fake-container-id ;;
+  exec)
+    # exec <name> <python> -m tools.imagecmp <command> <args>...
+    case "$6" in
+      compare)
+        echo "$*" >>"${FAKE_DIR}/compares"
+        (($(wc -l <"${FAKE_DIR}/compares") >= ${FAKE_MATCH_AFTER:-1}))
+        ;;
+      encode) cp -- "${7/#\/scratch/${FAKE_SCRATCH}}" "${8/#\/scratch/${FAKE_SCRATCH}}" ;;
+      *) exit 2 ;;
+    esac
+    ;;
+  rm) ;;
+  *) exit 2 ;;
+esac
+DOCKER
+  chmod +x "${work}/bin/docker"
+  PATH="${work}/bin:${PATH}"
+  export FAKE_DIR="${work}" FAKE_SCRATCH="${work}/scratch"
+  : >"${work}/compares"
+  printf 'P6\n1 1\n255\nabc' >"${work}/dumps/1.ppm"
+  scratch="${work}/scratch"
+  BUILD_DIR="${work}/build"
+  SMOKE_REFERENCES="${work}/references"
+  dump_count=0
+  # shellcheck source=scripts/smoke-display.sh
+  source scripts/smoke-display.sh
+}
+
+teardown() {
+  rm -rf "${work}"
+}
+
+# A screendump that copies the next prepared dump, or the last one.
+# shellcheck disable=SC2329 # The sourced script calls it.
+qmp::screendump() {
+  local prepared next
+  prepared="$(find "${work}/dumps" -name '*.ppm' | wc -l)"
+  dump_count=$((dump_count + 1))
+  next=$((dump_count < prepared ? dump_count : prepared))
+  cp -- "${work}/dumps/${next}.ppm" "$1"
+}
+
+@test "a screen that matches at once passes, with one container and one comparison" {
+  smoke::screen_matches scene-light 5
+
+  [[ "$(grep -c '^run ' "${work}/docker.log")" -eq 1 ]]
+  grep -q '^run .*--network none' "${work}/docker.log"
+  grep -q '^run .*myfoss-os-dev' "${work}/docker.log"
+  [[ "$(wc -l <"${work}/compares")" -eq 1 ]]
+  grep -q 'compare /scratch/dump.ppm /os/'"${SMOKE_REFERENCES}"'/scene-light.png' "${work}/compares"
+}
+
+@test "the comparison options go to the image tool as given" {
+  smoke::screen_matches cursor-moved 5 --region 1,2,3,4 --only 5,6,7,8
+
+  grep -q 'cursor-moved.png --region 1,2,3,4 --only 5,6,7,8$' "${work}/compares"
+}
+
+@test "it polls until a screendump matches" {
+  FAKE_MATCH_AFTER=3 smoke::screen_matches scene-light 5
+
+  [[ "$(wc -l <"${work}/compares")" -eq 3 ]]
+}
+
+@test "later steps use the same container" {
+  smoke::screen_matches scene-light 5
+  smoke::screen_matches scene-dark 5
+
+  [[ "$(grep -c '^run ' "${work}/docker.log")" -eq 1 ]]
+  [[ "$(wc -l <"${work}/compares")" -eq 2 ]]
+}
+
+@test "stopping removes the container, once" {
+  smoke::screen_matches scene-light 5
+
+  smoke::stop_container
+  smoke::stop_container
+
+  [[ "$(grep -c '^rm ' "${work}/docker.log")" -eq 1 ]]
+  grep -q '^rm -f ' "${work}/docker.log"
+}
+
+@test "a screen that never matches fails and keeps the last dump as a png" {
+  printf 'P6\n1 1\n255\nxyz' >"${work}/dumps/2.ppm"
+
+  FAKE_MATCH_AFTER=1000 run smoke::screen_matches scene-light 1
+
+  [[ "${status}" -eq 1 ]]
+  [[ "$(wc -l <"${work}/compares")" -ge 2 ]]
+  [[ "$(cat "${work}/build/smoke/scene-light.png")" == $'P6\n1 1\n255\nxyz' ]]
+}
+
+@test "a passing screen leaves no kept dump" {
+  smoke::screen_matches scene-light 5
+
+  [[ ! -e "${work}/build/smoke/scene-light.png" ]]
+}
+
+@test "a screendump that fails fails the match" {
+  qmp::screendump() { return 1; }
+
+  run smoke::screen_matches scene-light 5
+
+  [[ "${status}" -eq 1 ]]
+}
+
+@test "updating writes the reference once two dumps are equal, and compares nothing" {
+  UPDATE_REFERENCES=1 smoke::screen_matches scene-light 5
+
+  [[ "$(cat "${SMOKE_REFERENCES}/scene-light.png")" == $'P6\n1 1\n255\nabc' ]]
+  [[ ! -s "${work}/compares" ]]
+}
+
+@test "updating still compares a step that compares only a region, and writes nothing" {
+  UPDATE_REFERENCES=1 smoke::screen_matches scene-light 5 --only 1,2,3,4
+
+  [[ "$(wc -l <"${work}/compares")" -eq 1 ]]
+  [[ ! -e "${SMOKE_REFERENCES}/scene-light.png" ]]
+}
+
+@test "updating waits for the screen to be steady" {
+  printf 'P6\n1 1\n255\nold' >"${work}/dumps/1.ppm"
+  printf 'P6\n1 1\n255\nnew' >"${work}/dumps/2.ppm"
+  printf 'P6\n1 1\n255\nnew' >"${work}/dumps/3.ppm"
+
+  UPDATE_REFERENCES=1 smoke::screen_matches scene-light 5
+
+  [[ "$(cat "${SMOKE_REFERENCES}/scene-light.png")" == $'P6\n1 1\n255\nnew' ]]
+}
+
+@test "updating fails and writes nothing when the screen never steadies" {
+  local n
+  for n in $(seq 1 100); do
+    printf 'P6\n1 1\n255\n%03d' "${n}" >"${work}/dumps/${n}.ppm"
+  done
+
+  UPDATE_REFERENCES=1 run smoke::screen_matches scene-light 1
+
+  [[ "${status}" -eq 1 ]]
+  [[ ! -e "${SMOKE_REFERENCES}/scene-light.png" ]]
+}
+
+@test "a box is read from scene-boxes.txt and scaled by the boot's factor" {
+  mkdir -p "${SMOKE_REFERENCES}"
+  printf 'button 736 470 120 36\nfield 424 373 432 36\n' \
+    >"${SMOKE_REFERENCES}/scene-boxes.txt"
+
+  [[ "$(smoke::box button)" == "736 470 120 36" ]]
+  [[ "$(smoke::box field)" == "424 373 432 36" ]]
+  smoke::screen 2
+  [[ "$(smoke::box button)" == "1472 940 240 72" ]]
+}
+
+@test "an unknown box fails" {
+  mkdir -p "${SMOKE_REFERENCES}"
+  printf 'button 1 2 3 4\n' >"${SMOKE_REFERENCES}/scene-boxes.txt"
+
+  run smoke::box field
+
+  [[ "${status}" -eq 1 ]]
+}
+
+@test "the cursor's region at a point is its bounds, from (-1, -1) by 13 x 20" {
+  [[ "$(smoke::cursor_region 320 200)" == "319,199,13,20" ]]
+}
+
+@test "the screen size is 1280 x 800 times the factor" {
+  smoke::screen 2
+
+  ((SMOKE_SCREEN_W == 2560 && SMOKE_SCREEN_H == 1600 && SMOKE_FACTOR == 2))
+}
