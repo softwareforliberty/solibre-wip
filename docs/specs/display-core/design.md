@@ -772,3 +772,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-13 | Change log | The `## Change log` heading is restored. | spike-2 spec-reviewer 6, architecture-reviewer 2, bug-reviewer 2. |

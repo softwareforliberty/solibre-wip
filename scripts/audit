@@ -15,6 +15,7 @@
 # No guide: *.bats *.kdl *.md *.txt *.asc src/net.landley.toybox/config
 # No guide: libudev.map *.quirks .clang-tidy .clang-format
 # No guide: src/org.gnu.bash/termcap src/org.gnu.bash/profile
+# No guide: *.png *.ppm tests/*/fuzz/corpus/*
 # (The profile is still linted and formatted as Bash: shell_files adds it.)
 
 set -euo pipefail

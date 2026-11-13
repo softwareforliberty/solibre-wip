@@ -130,6 +130,7 @@ CODE
   tidy() { printf '%s\n' "$@" >"${BATS_TEST_TMPDIR}/args"; }
   # The lint runs clang-tidy through env, sh -c and xargs, one process per
   # file, with the flags after the script.
+  # shellcheck disable=SC2329 # The gate's lint calls this.
   dev_obj() {
     case "$1" in
       env)
@@ -156,6 +157,91 @@ CODE
 
 @test "the analysis reads the generated paths header" {
   [[ " ${CXX_INCLUDES[*]} " == *" -Ibuild/obj/include "* ]]
+}
+
+# Covers: display-core Q6
+@test "the analysis names the KDL and display folders its includes start from" {
+  [[ " ${CXX_INCLUDES[*]} " == *" -Isrc/org.solibre.kdl "* ]]
+  [[ " ${CXX_INCLUDES[*]} " == *" -Isrc/org.solibre.display "* ]]
+}
+
+# Covers: display-core Q6
+@test "the KDL and display folders are C++ folders, with their .clang-format" {
+  local folder
+  for folder in src/org.solibre.kdl src/org.solibre.display \
+    tests/org.solibre.kdl tests/org.solibre.display; do
+    [[ " ${CXX_FOLDERS[*]} " == *" ${folder} "* ]]
+    [[ -L "${repo}/${folder}/.clang-format" ]]
+    [[ -e "${repo}/${folder}/.clang-format" ]]
+  done
+}
+
+# Covers: display-core Q6
+@test "the lint and analysis list leaves out the display's library edges only" {
+  make_tree
+  local display=src/org.solibre.display
+  mkdir -p "${display}/display-core/core" "${display}/display-core/devices" \
+    "${display}/display-core/sys" "${display}/display-core/text" \
+    "${display}/seat-helper/sys" "${display}/shared" src/org.solibre.kdl/core
+  touch "${display}/display-core/core/c.cc" "${display}/display-core/devices/d.cc" \
+    "${display}/display-core/devices/d.h" "${display}/display-core/sys/s.cc" \
+    "${display}/display-core/text/t.cc" "${display}/display-core/display.cc" \
+    "${display}/display-core/main.cc" "${display}/seat-helper/main.cc" \
+    "${display}/seat-helper/sys/s.cc" "${display}/shared/p.cc" \
+    src/org.solibre.kdl/core/lexer.cc
+
+  run cxx_host_sources
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"${display}/display-core/core/c.cc"* ]]
+  [[ "${output}" == *"${display}/display-core/sys/s.cc"* ]]
+  [[ "${output}" == *"${display}/display-core/text/t.cc"* ]]
+  [[ "${output}" == *"${display}/seat-helper/main.cc"* ]]
+  [[ "${output}" == *"${display}/seat-helper/sys/s.cc"* ]]
+  [[ "${output}" == *"${display}/shared/p.cc"* ]]
+  [[ "${output}" == *src/org.solibre.kdl/core/lexer.cc* ]]
+  [[ "${output}" != *display-core/devices* ]]
+  [[ "${output}" != *display-core/display.cc* ]]
+  [[ "${output}" != *display-core/main.cc* ]]
+  run cxx_sources
+  [[ "${output}" == *"${display}/display-core/devices/d.cc"* ]]
+  [[ "${output}" == *"${display}/display-core/main.cc"* ]]
+}
+
+# Covers: display-core Q6
+@test "the lint gives each display program the include folder it names layers from" {
+  write_good
+  mkdir -p src/org.solibre.display/display-core/core \
+    src/org.solibre.display/seat-helper/core
+  local core=src/org.solibre.display/display-core/core/c.cc
+  local seat=src/org.solibre.display/seat-helper/core/s.cc
+  cp "${good}" "${core}"
+  cp "${good}" "${seat}"
+  # shellcheck disable=SC2329 # The gate's lint calls this.
+  dev_obj() {
+    case "$1" in
+      env)
+        printf '%s\n' "$2" >>"${BATS_TEST_TMPDIR}/sources"
+        printf '%s\n' "${@:7}" >>"${BATS_TEST_TMPDIR}/args"
+        printf -- '--\n' >>"${BATS_TEST_TMPDIR}/args"
+        ;;
+      *) "$@" ;;
+    esac
+  }
+
+  run cxx_lint "${good}" "${core}" "${seat}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c . "${BATS_TEST_TMPDIR}/sources")" -eq 3 ]]
+  grep -qx "SOURCES=${core}" "${BATS_TEST_TMPDIR}/sources"
+  grep -qx "SOURCES=${seat}" "${BATS_TEST_TMPDIR}/sources"
+  grep -qx "SOURCES=${good}" "${BATS_TEST_TMPDIR}/sources"
+  # The groups run in the order: other files, display-core, seat-helper.
+  [[ "$(grep -c -x -e '-Isrc/org.solibre.display/display-core' \
+    "${BATS_TEST_TMPDIR}/args")" -eq 1 ]]
+  [[ "$(grep -c -x -e '-Isrc/org.solibre.display/seat-helper' \
+    "${BATS_TEST_TMPDIR}/args")" -eq 1 ]]
+  [[ "$(grep -c -x -e '-Isrc/org.solibre.display' "${BATS_TEST_TMPDIR}/args")" -eq 3 ]]
 }
 
 # A repository with the four C++ folders and a C header beside each kind.

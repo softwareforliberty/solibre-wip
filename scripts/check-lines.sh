@@ -5,7 +5,9 @@
 #
 # Usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|
 #            arch-test|nested-include|sys-include|cxx-core-include|
-#            cxx-system-include|device-include|api-include|udev-path-io
+#            seat-core-include|cxx-system-include|device-include|api-include|
+#            udev-path-io|render-pure-include|render-layer-include|
+#            text-include|devices-include|seat-escape|display-escape
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -75,10 +77,11 @@ rule_regex() {
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+'
       printf '"[^"]*sys/'
       ;;
-    # The C++ cores include standard headers, <fnmatch.h> and their own
-    # headers: an angle include, or a quoted one with a folder. rule_allowed
-    # takes out the angle includes that may.
-    cxx-core-include)
+    # The C++ cores include standard headers, <fnmatch.h>, <kdl.h> and their
+    # own headers: an angle include, or a quoted one with a folder.
+    # rule_allowed takes out the angle includes that may. The display's
+    # seat-helper core and its renderer have their own rules below.
+    cxx-core-include | seat-core-include | render-pure-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+(<|"[^"]*/)'
       ;;
     # Outside sys/, an angle include names a standard header (no slash, no
@@ -92,6 +95,23 @@ rule_regex() {
       ;;
     api-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*api/'
+      ;;
+    # The display core's layers include none beside or above them: each rule
+    # names the folder that the files it runs over may not include.
+    render-layer-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*render/'
+      ;;
+    text-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*text/'
+      ;;
+    devices-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*devices/'
+      ;;
+    # Each display program includes only the folders of its own layers and
+    # shared/: a quoted include with any other folder. rule_allowed takes out
+    # the folders that may.
+    seat-escape | display-escape)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*/'
       ;;
     # Our libudev opens files only beneath its root descriptor (R26): no call
     # that takes a path from the process's root, and no file stream header.
@@ -112,9 +132,22 @@ rule_allowed() {
     nested-include)
       printf 'include[[:space:]]+"(\\.\\./)?((core|sys)/)?[^"/]*"'
       ;;
-    # A bare standard name, <fnmatch.h>, or a quoted name with no folder.
+    # A bare standard name, <fnmatch.h>, <kdl.h>, or a quoted name with no
+    # folder.
     cxx-core-include)
-      printf 'include[[:space:]]+(<([a-z0-9_]+|fnmatch\\.h)>|"[^"/]*")'
+      printf 'include[[:space:]]+(<([a-z0-9_]+|fnmatch\\.h|kdl\\.h)>|"[^"/]*")'
+      ;;
+    # A bare standard name, a quoted name with no folder, or one in shared/.
+    seat-core-include)
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"(shared/)?[^"/]*")'
+      ;;
+    # A bare standard name, a quoted name with no folder, or one in core/.
+    render-pure-include)
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"(core/)?[^"/]*")'
+      ;;
+    seat-escape) printf 'include[[:space:]]+"(core|sys|shared)/[^"/]*"' ;;
+    display-escape)
+      printf 'include[[:space:]]+"(core|render|text|sys|devices|shared)/[^"/]*"'
       ;;
     cxx-system-include) printf 'include[[:space:]]+<solibre/' ;;
     *) ;;
@@ -141,7 +174,7 @@ match_lines() {
 main() {
   local regex allowed
   if (($# < 1)) || ! regex="$(rule_regex "$1")"; then
-    printf 'usage: %s r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|cxx-system-include|device-include|\n\tapi-include|udev-path-io [<file>...]\n' \
+    printf 'usage: %s r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|seat-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|seat-escape|display-escape [<file>...]\n' \
       "${0##*/}" >&2
     return 2
   fi

@@ -72,6 +72,9 @@ emulated on Apple Silicon.
   vendored libraries. The font bundles are `src/me.rsms.inter/`,
   `src/io.github.notofonts.noto-sans/`, `src/com.google.noto-color-emoji/` and
   `src/com.jetbrains.mono/`.
+- `src/org.solibre.kdl/` is our KDL parser (C++23), which the display reads its
+  theme and settings with, and `src/org.solibre.display/` is the display
+  bundle: the display core and its seat helper.
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,

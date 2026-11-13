@@ -3,6 +3,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|seat-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|seat-escape|display-escape [<file>...]'
 }
 
 teardown() {
@@ -74,14 +75,14 @@ write() {
 @test "a call with no rule prints the usage line and exits 2" {
   run scripts/check-lines.sh
   [[ "${status}" -eq 2 ]]
-  [[ "${output}" == $'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|cxx-system-include|device-include|\n\tapi-include|udev-path-io [<file>...]' ]]
+  [[ "${output}" == "${usage}" ]]
 }
 
 # Covers: test-scaffolding R12
 @test "an unknown rule prints the usage line and exits 2" {
   run scripts/check-lines.sh r99 "${work}/f"
   [[ "${status}" -eq 2 ]]
-  [[ "${output}" == $'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|cxx-system-include|device-include|\n\tapi-include|udev-path-io [<file>...]' ]]
+  [[ "${output}" == "${usage}" ]]
 }
 
 # Covers: test-scaffolding R12
@@ -495,6 +496,140 @@ check_line() {
   [[ "${status}" -eq 0 ]]
 }
 
+# Covers: display-core Q6
+@test "cxx-core-include passes <kdl.h>" {
+  check_line cxx-core-include '#include <kdl.h>'
+  [[ "${status}" -eq 0 ]]
+  check_line cxx-core-include '#include <kdl.hh>'
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: display-core Q6
+@test "seat-core-include finds an angle include that is not a bare standard name" {
+  local line
+  for line in '#include <sys/stat.h>' '#include <unistd.h>' '#include <kdl.h>' \
+    '#include "core/a.h"' '#include "../shared/a.h"' '#include "shared/a/b.h"'; do
+    check_line seat-core-include "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: display-core Q6
+@test "seat-core-include passes standard names, own headers and shared headers" {
+  local line
+  for line in '#include <string>' '#include <expected>' '#include "policy.h"' \
+    '#include "shared/protocol.h"' 'int x = 1;'; do
+    check_line seat-core-include "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: display-core Q6
+@test "render-pure-include finds a system include and a folder other than core" {
+  local line
+  for line in '#include <unistd.h>' '#include <sys/mman.h>' '#include "text/fonts.h"' \
+    '#include "sys/drm.h"' '#include "../core/draw_list.h"' '#include "render/a.h"'; do
+    check_line render-pure-include "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: display-core Q6
+@test "render-pure-include passes standard names, own headers and core headers" {
+  local line
+  for line in '#include <vector>' '#include "cpu_renderer.h"' \
+    '#include "core/draw_list.h"' 'int x = 1;'; do
+    check_line render-pure-include "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: display-core Q6
+@test "render-layer-include finds a quoted include of a render/ header only" {
+  check_line render-layer-include '#include "render/cpu_renderer.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line render-layer-include '#include "../render/cpu_renderer.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line render-layer-include '#include "core/draw_list.h"'
+  [[ "${status}" -eq 0 ]]
+  check_line render-layer-include '#include "cpu_renderer.h"'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: display-core Q6
+@test "text-include finds a quoted include of a text/ header only" {
+  check_line text-include '#include "text/fonts.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line text-include '#include "../text/fonts.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line text-include '#include "render/cpu_renderer.h"'
+  [[ "${status}" -eq 0 ]]
+  check_line text-include '#include "fonts.h"'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: display-core Q6
+@test "devices-include finds a quoted include of a devices/ header only" {
+  check_line devices-include '#include "devices/input.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line devices-include '#include "../devices/input.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line devices-include '#include "sys/seat_client.h"'
+  [[ "${status}" -eq 0 ]]
+  check_line devices-include '#include "input.h"'
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: display-core Q6
+@test "seat-escape finds a quoted include of a folder other than core, sys and shared" {
+  local line
+  for line in '#include "../x.h"' '#include "display-core/a.h"' \
+    '#include "render/a.h"' '#include "core/a/b.h"' '#include "../core/a.h"'; do
+    check_line seat-escape "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: display-core Q6
+@test "seat-escape passes own, core, sys and shared headers and angle includes" {
+  local line
+  for line in '#include "x.h"' '#include "core/a.h"' '#include "sys/a.h"' \
+    '#include "shared/a.h"' '#include <sys/stat.h>' 'int x = 1;'; do
+    check_line seat-escape "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: display-core Q6
+@test "display-escape finds a quoted include of a folder outside the core's layers" {
+  local line
+  for line in '#include "../x.h"' '#include "seat-helper/a.h"' \
+    '#include "kdl/a.h"' '#include "core/a/b.h"' '#include "../core/a.h"'; do
+    check_line display-escape "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: display-core Q6
+@test "display-escape passes each layer of the core, shared headers and angle includes" {
+  local line
+  for line in '#include "x.h"' '#include "core/a.h"' '#include "render/a.h"' \
+    '#include "text/a.h"' '#include "sys/a.h"' '#include "devices/a.h"' \
+    '#include "shared/a.h"' '#include <kdl.h>' 'int x = 1;'; do
+    check_line display-escape "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: display-core Q6
+@test "the gate and the audit let the images, the corpora and the fuzz inputs go unguided" {
+  local script
+  for script in scripts/check scripts/audit; do
+    run grep -c '^# No guide:.* \*\.png \*\.ppm tests/\*/fuzz/corpus/\*' "${script}"
+    [[ "${output}" -eq 1 ]]
+  done
+}
+
 # Covers: gui-toolchain R26
 @test "udev-path-io finds a path call and the file stream headers" {
   local line
@@ -565,4 +700,16 @@ fragment_rules() {
   run grep -c 'shell_files+=(src/org.gnu.bash/profile)' scripts/check
 
   [[ "${output}" -eq 1 ]]
+}
+
+# Covers: display-core Q1
+@test "the coverage floor counts the display and the KDL parser, less the code the smoke test proves" {
+  grep -qx 'filter = src/org.solibre.kdl/' gcovr.cfg
+  grep -qx 'filter = src/org.solibre.display/' gcovr.cfg
+  local path
+  for path in display-core/sys/drm.cc display-core/devices/ \
+    display-core/display.cc display-core/main.cc seat-helper/main.cc \
+    seat-helper/sys/device_ops.cc seat-helper/sys/privileges.cc; do
+    grep -qx "exclude = src/org.solibre.display/${path}" gcovr.cfg
+  done
 }
