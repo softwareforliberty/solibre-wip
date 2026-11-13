@@ -278,3 +278,17 @@ font_pin() {
     [[ "${status}" -eq 0 ]]
   done
 }
+
+# Covers: display-core R55
+@test "the KDL conformance data is kdl-org's 2.0.0 tag, pinned by SHA-256 alone, and git ignores its sources" {
+  local pkg=vendor/test-data/dev.kdl.spec
+  [[ "$(pin "${pkg}" VERSION)" == 2.0.0 ]]
+  [[ "$(pin "${pkg}" SHA256)" == 44b6b07b37baa306b6bbf03955b89086a6d9c5f5049e60191c36a7e4595e0352 ]]
+  [[ "$(pin "${pkg}" URL)" == 'https://github.com/kdl-org/kdl/archive/refs/tags/${VERSION}.tar.gz' ]]
+  grep -q "fetch-release.sh\" \"\${HERE}\" kdl-spec \"\${VERSION}\"" "${pkg}/get.sh"
+  run grep -q 'FINGERPRINT\|\.sig\|\.asc' "${pkg}/get.sh"
+  [[ "${status}" -eq 1 ]]
+  [[ ! -e "${pkg}/signing-key.asc" ]]
+  run git check-ignore "${pkg}/src/x"
+  [[ "${status}" -eq 0 ]]
+}

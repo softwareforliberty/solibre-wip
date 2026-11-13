@@ -99,7 +99,9 @@ emulated on Apple Silicon.
   `vendor/fonts/io.github.notofonts.noto-sans-arabic/`,
   `vendor/fonts/io.github.notofonts.noto-sans-hebrew/`,
   `vendor/fonts/io.github.notofonts.noto-sans-devanagari/` and
-  `vendor/fonts/io.github.notofonts.noto-sans-thai/`.
+  `vendor/fonts/io.github.notofonts.noto-sans-thai/`. The KDL parser's
+  conformance data is `vendor/test-data/dev.kdl.spec/`, kdl-org's test cases,
+  which is only ever read by the tests.
 
 Vendor `src/` directories and intermediate build trees live in Docker volumes,
 not on the host filesystem. The kernel tree contains filenames that differ only
