@@ -1,0 +1,186 @@
+// Covers: display-core R20, R31
+//
+// The core's small files: reading a settings file with a size limit, and
+// replacing the frame times by writing `<name>.new` and renaming it. Over
+// scratch trees.
+#include "sys/files.h"
+
+#include <fcntl.h>
+
+#include <cerrno>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <sstream>
+#include <string>
+
+#include "../../../support/check.h"
+#include "../../scratch_tree.h"
+#include "failed_with.h"
+#include "open_path.h"
+#include "sys/unique_fd.h"
+
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+using solibre::display::FailedWith;
+using solibre::display::OpenPath;
+using solibre::display::ReadSmallFile;
+using solibre::display::ReplaceFile;
+using solibre::display::RunTreeCases;
+using solibre::display::ScratchTree;
+using solibre::display::UniqueFd;
+
+void Put(const ScratchTree &tree, const std::string &relative,
+         const std::string &text) {
+  std::ofstream(tree.Root() + "/" + relative) << text;
+}
+
+std::string Get(const ScratchTree &tree, const std::string &relative) {
+  const std::ifstream file(tree.Root() + "/" + relative);
+  std::ostringstream text;
+  text << file.rdbuf();
+  return text.str();
+}
+
+bool Exists(const ScratchTree &tree, const std::string &relative) {
+  return std::filesystem::exists(tree.Root() + "/" + relative);
+}
+
+UniqueFd OpenRoot(const ScratchTree &tree) {
+  return UniqueFd(OpenPath(tree.Root().c_str(), O_RDONLY | O_DIRECTORY));
+}
+
+void TestReadGivesTheFilesText(const ScratchTree &tree) {
+  Put(tree, "settings", "display scale=2\n");
+  const auto text = ReadSmallFile(tree.Root() + "/settings", 1024);
+  CHECK(text.has_value());
+  CHECK(text.has_value() && text->has_value());
+  CHECK(text.has_value() && text->value_or("") == "display scale=2\n");
+}
+
+void TestReadGivesNothingForAMissingFile(const ScratchTree &tree) {
+  const auto text = ReadSmallFile(tree.Root() + "/absent", 1024);
+  CHECK(text.has_value());
+  CHECK(text.has_value());
+  CHECK(!text->has_value());
+}
+
+void TestReadGivesAnEmptyFileAsEmptyText(const ScratchTree &tree) {
+  Put(tree, "empty", "");
+  const auto text = ReadSmallFile(tree.Root() + "/empty", 1024);
+  CHECK(text.has_value() && text->has_value());
+  CHECK(text.has_value() && text->value_or("x").empty());
+}
+
+void TestReadTakesAFileExactlyAsLongAsTheLimit(const ScratchTree &tree) {
+  Put(tree, "exact", std::string(100, 'a'));
+  const auto text = ReadSmallFile(tree.Root() + "/exact", 100);
+  CHECK(text.has_value() && text->has_value());
+  CHECK(text->value_or("").size() == 100);
+}
+
+void TestReadRefusesAFileOneByteOverTheLimit(const ScratchTree &tree) {
+  Put(tree, "long", std::string(101, 'a'));
+  const auto text = ReadSmallFile(tree.Root() + "/long", 100);
+  CHECK(FailedWith(text, EFBIG));
+}
+
+void TestReadStopsAtTheLimitOfAFileLongerThanOneRead(const ScratchTree &tree) {
+  Put(tree, "huge", std::string(100000, 'a'));
+  const auto text = ReadSmallFile(tree.Root() + "/huge", 5000);
+  CHECK(FailedWith(text, EFBIG));
+}
+
+void TestReadGivesTheErrnoForAFolder(const ScratchTree &tree) {
+  tree.Dir("folder");
+  const auto text = ReadSmallFile(tree.Root() + "/folder", 1024);
+  CHECK(FailedWith(text, EISDIR));
+}
+
+void TestReadGivesTheErrnoForAPathThroughAFile(const ScratchTree &tree) {
+  Put(tree, "file", "x");
+  const auto text = ReadSmallFile(tree.Root() + "/file/inner", 1024);
+  CHECK(FailedWith(text, ENOTDIR));
+}
+
+void TestReplaceWritesTheFile(const ScratchTree &tree) {
+  const UniqueFd directory = OpenRoot(tree);
+  CHECK(ReplaceFile(directory.Get(), "frame-times", "partial 1\n").has_value());
+  CHECK(Get(tree, "frame-times") == "partial 1\n");
+}
+
+void TestReplaceLeavesNoTemporaryFile(const ScratchTree &tree) {
+  const UniqueFd directory = OpenRoot(tree);
+  CHECK(ReplaceFile(directory.Get(), "frame-times", "a").has_value());
+  CHECK(!Exists(tree, "frame-times.new"));
+}
+
+void TestReplaceReplacesWhatWasThere(const ScratchTree &tree) {
+  Put(tree, "frame-times", "old and longer text\n");
+  const UniqueFd directory = OpenRoot(tree);
+  CHECK(ReplaceFile(directory.Get(), "frame-times", "new\n").has_value());
+  CHECK(Get(tree, "frame-times") == "new\n");
+}
+
+void TestReplaceOverwritesAStaleTemporaryFile(const ScratchTree &tree) {
+  Put(tree, "frame-times.new", "stale text that is longer than the new text");
+  const UniqueFd directory = OpenRoot(tree);
+  CHECK(ReplaceFile(directory.Get(), "frame-times", "fresh").has_value());
+  CHECK(Get(tree, "frame-times") == "fresh");
+  CHECK(!Exists(tree, "frame-times.new"));
+}
+
+void TestReplaceWritesTextLongerThanOnePipeBuffer(const ScratchTree &tree) {
+  const std::string text(200000, 'z');
+  const UniqueFd directory = OpenRoot(tree);
+  CHECK(ReplaceFile(directory.Get(), "big", text).has_value());
+  CHECK(Get(tree, "big") == text);
+}
+
+void TestReplaceGivesTheErrnoForADescriptorThatIsNoFolder(
+    const ScratchTree &tree) {
+  Put(tree, "plain", "x");
+  const UniqueFd plain(OpenPath((tree.Root() + "/plain").c_str(), O_RDONLY));
+  const auto result = ReplaceFile(plain.Get(), "frame-times", "a");
+  CHECK(FailedWith(result, ENOTDIR));
+}
+
+void TestReplaceGivesTheErrnoForANameThatIsAFolder(const ScratchTree &tree) {
+  tree.Dir("frame-times");
+  const UniqueFd directory = OpenRoot(tree);
+  const auto result = ReplaceFile(directory.Get(), "frame-times", "a");
+  CHECK(!result.has_value());
+  CHECK(!Exists(tree, "frame-times.new"));
+}
+
+void TestReplaceRefusesANameWithASlash(const ScratchTree &tree) {
+  tree.Dir("inner");
+  const UniqueFd directory = OpenRoot(tree);
+  const auto result = ReplaceFile(directory.Get(), "inner/times", "a");
+  CHECK(FailedWith(result, EINVAL));
+  CHECK(!Exists(tree, "inner/times.new"));
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main(int argc, char **argv) {
+  RunTreeCases(
+      argc, argv,
+      {TestReadGivesTheFilesText, TestReadGivesNothingForAMissingFile,
+       TestReadGivesAnEmptyFileAsEmptyText,
+       TestReadTakesAFileExactlyAsLongAsTheLimit,
+       TestReadRefusesAFileOneByteOverTheLimit,
+       TestReadStopsAtTheLimitOfAFileLongerThanOneRead,
+       TestReadGivesTheErrnoForAFolder,
+       TestReadGivesTheErrnoForAPathThroughAFile, TestReplaceWritesTheFile,
+       TestReplaceLeavesNoTemporaryFile, TestReplaceReplacesWhatWasThere,
+       TestReplaceOverwritesAStaleTemporaryFile,
+       TestReplaceWritesTextLongerThanOnePipeBuffer,
+       TestReplaceGivesTheErrnoForADescriptorThatIsNoFolder,
+       TestReplaceGivesTheErrnoForANameThatIsAFolder,
+       TestReplaceRefusesANameWithASlash});
+  return check_status();
+}

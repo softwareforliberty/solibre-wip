@@ -250,6 +250,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_seat-sys       := shared seat-helper/core seat-helper/sys
     CXX_LAYERS_display-core   := display-core/core
     CXX_LAYERS_display-text   := display-core/core display-core/text
+    CXX_LAYERS_display-sys    := display-core/core display-core/sys
     CXX_LAYERS_display-render := display-core/core display-core/text \
         display-core/render
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
@@ -263,10 +264,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_seat-sys       := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-core   := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-text   := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_display-sys    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-render := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
         kdl-core display-shared seat-core seat-sys display-core display-text \
-        display-render
+        display-sys display-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
@@ -282,6 +284,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     NATIVE_TEXT_LIBS = -L$(FREETYPE_NATIVE_PREFIX)/lib -L$(HARFBUZZ_NATIVE_PREFIX)/lib \
         -lfreetype -lharfbuzz -Wl,-rpath,$(FREETYPE_NATIVE_PREFIX)/lib \
         -Wl,-rpath,$(HARFBUZZ_NATIVE_PREFIX)/lib
+    CXX_INCLUDES_display-sys    := $(CXX_INCLUDES_display-core)
     CXX_INCLUDES_display-text   = $(CXX_INCLUDES_display-core) $(NATIVE_TEXT_INCLUDES)
     CXX_INCLUDES_display-render = $(CXX_INCLUDES_display-core) $(NATIVE_TEXT_INCLUDES)
     CXX_LIBS_display-text       = $(NATIVE_TEXT_LIBS)
@@ -291,6 +294,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Files of another bundle that a kind's programs link as well: the core
     # reads its files with the KDL parser.
     CXX_ALSO_display-core     := $(wildcard src/$(KDL_BUNDLE)/core/*.cc)
+    CXX_ALSO_display-sys      := $(CXX_ALSO_display-core) \
+        $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc)
     CXX_ALSO_display-text     := $(CXX_ALSO_display-core)
     CXX_ALSO_display-render   := $(CXX_ALSO_display-core)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
