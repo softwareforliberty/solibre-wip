@@ -81,8 +81,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
   `scale` pixels (R25).
 - **Variant:** the theme's `light` or `dark` set of colours.
 - **Frame:** one image the core draws and gives the kernel. A **full
-  frame** has damage covering the whole screen; a **partial frame** has
-  less. **Frame time:** from the moment the core starts drawing a frame to
+  frame** is one whose damage (R27) covers more than half of the screen's
+  pixels; a **partial frame** is any other. **Frame time:** from the moment the core starts drawing a frame to
   the moment the kernel has accepted it, without the wait for the display
   to show it.
 - **Offline match:** two images of the same size in which every channel of
@@ -767,3 +767,4 @@ None.
 | 2026-11-13 | Theme file | The order within one whole-file check is given. | spec-4 spec-reviewer 3. |
 | 2026-11-13 | Frame times | Frame times are rounded to 0.1 ms before ranking; a failed write is retried no sooner than 1 second later. | spike-1 resource-leak-reviewer 1 (samples grew with uptime), spec-reviewer 11 and bug-reviewer 1 (a failed write spun). |
 | 2026-11-13 | The scene | The background is drawn opaque; each text's box has a width. | spike-1 bug-reviewer 12 (a translucent background makes R28 fail), spec-reviewer 23 and bug-reviewer 13 (R19's clip had no box). |
+| 2026-11-13 | Definitions | A full frame is one whose damage covers more than half the screen. | spike-2 performance-reviewer 2: a burst's bounding rectangle, nearly the whole screen, counted as partial. |
