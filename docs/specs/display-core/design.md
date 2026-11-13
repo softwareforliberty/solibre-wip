@@ -315,6 +315,8 @@ header as `"shared/<file>.h"`.
   for rounded corners and borders, scanline coverage for polygons, and
   source-over blending of straight colours in sRGB values (see
   [Approach](#approach)). Glyph masks are blended by their coverage.
+  `Counts()` gives a read-only `RenderCounts {commands dispatched, masks
+  built}` for the last `Render`, so tests can see the fast paths below.
 - **What keeps it inside Q3** (each is required; the spike lacked the
   first two, the mask runs of the third and `Region`'s bound, and its
   scale 1 `partial` p95 had about 8% headroom):
@@ -322,7 +324,8 @@ header as `"shared/<file>.h"`.
     clip's rectangles in turn (`Region::Add` has already dropped any
     inside another) and, for each, skips every command whose `Bounds()`
     miss it before dispatching, so a frame's cost follows its damage, not
-    the draw list's length.
+    the draw list's length. A dispatched command loops only over the
+    intersection of its `Bounds()`, its clip and the rectangle.
   - **The cursor as masks:** the renderer keeps the coverage mask of the
     last `FillPolygon` and the last `StrokePolygon` it drew, built over the
     whole polygon, unclipped, and keyed by its points relative to the
@@ -544,8 +547,13 @@ header as `"shared/<file>.h"`.
     region rows `--region`. The button's and field's boxes come from
     `tests/smoke/references/scene-boxes.txt`, the cursor's from the
     spec's polygon.
-  - `smoke-test.sh`: the UEFI boot's `--screen 1280x800 --qmp`, the new
-    `SESSION_STEPS` entries, and the whole-log check.
+  - `smoke-test.sh`: each boot on its own fresh scratch copy of the image
+    (R43); the UEFI boot's `--screen 1280x800 --qmp`, the new
+    `SESSION_STEPS` entries, and the whole-log check; then a second UEFI
+    boot with `--screen 2560x1600 --qmp` whose steps are `frame time at
+    scale 2` (the `frame time` step function given a factor of 2 for its
+    points and boxes, and Q3's scale 2 limits) and `powers off`, with the
+    same whole-log check; then the direct boot, last (R43, Q3).
 
 ### Image tool: `tools/imagecmp/`
 
@@ -915,3 +923,5 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Display core (`scene`) | `Layout` takes a `ScreenGeometry` (pixels and scale) rather than a logical size; `SceneState` holds the button's state, and `Session` keeps whether a press began over the button. | The rebuild: the layout needs the scale for its device-pixel boxes, and the press is input state, not what the drawing depends on. |
 | 2026-11-13 | System edges (`drm`), Display core (`frame_pump`), Flows | `Start` checks the mode blob and shows a cleared buffer 0 with a blocking modeset commit; the first frame goes into buffer 1. | spike-1 architecture-reviewer 2, spec-reviewer 9, bug-reviewer 3: a modeset failure printed `cannot show a frame`, not R11's message. |
 | 2026-11-13 | Image tool, Smoke test, Build, Testing | `compare` gains `--only` beside `--region`; the smoke boxes come from `scene-boxes.txt`, written by `update-references` and checked by `test_cpu_renderer`. | spike-1 architecture-reviewer 7 and 8, spec-reviewer 10 and 28, bug-reviewer 4 and 14. |
+| 2026-11-13 | CPU renderer, Smoke test, Traceability | Integer blending and solid row fills; a second smoke boot at 2560x1600 runs `frame time at scale 2`. | The user's answer to spike-1 performance-reviewer 1: Q3 holds at both scales, with separate limits. |
+| 2026-11-13 | CPU renderer, Testing | `CpuRenderer::Counts()` (commands dispatched, masks built); `test_cpu_renderer` checks a cached cursor builds no mask and a missed command isn't dispatched. | design-3 architecture-reviewer 1: the fast paths don't change the output, so no unit test or Mull saw them. |

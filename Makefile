@@ -238,6 +238,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_seat-core      := shared seat-helper/core
     CXX_LAYERS_seat-sys       := shared seat-helper/core seat-helper/sys
     CXX_LAYERS_display-core   := display-core/core
+    CXX_LAYERS_display-render := display-core/core display-core/text \
+        display-core/render
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-sys       := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-device    := $(UDEV_BUNDLE)
@@ -248,17 +250,20 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_seat-core      := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-sys       := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-core   := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_display-render := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core display-shared seat-core seat-sys display-core
+        kdl-core display-shared seat-core seat-sys display-core display-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_seat-sys     := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_display-core := -Isrc/$(DISPLAY_BUNDLE)/display-core \
         -Isrc/$(KDL_BUNDLE)
+    CXX_INCLUDES_display-render := $(CXX_INCLUDES_display-core)
     # Files of another bundle that a kind's programs link as well: the core
     # reads its files with the KDL parser.
     CXX_ALSO_display-core     := $(wildcard src/$(KDL_BUNDLE)/core/*.cc)
+    CXX_ALSO_display-render   := $(CXX_ALSO_display-core)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
     cxx_kind_layer = $(lastword $(CXX_LAYERS_$(1)))
     cxx_kind_tests = tests/$(call cxx_kind_bundle,$(1))/$(call cxx_kind_layer,$(1))
@@ -555,8 +560,21 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     GCOVR_CXX_DIRS = $(addprefix $(TEST_OBJ)/,$(filter \
         $(CXX_TEST_KINDS),$(call kinds_of,$(ALL_TEST_PROGRAMS))))
     CXX_PROGRAMS_RUN = $(foreach p,$(ALL_TEST_PROGRAMS),$(if $(call is_cxx,$(p)),$(p)))
+    # The renderer's reference images, committed as PNGs, which the tests read
+    # as the PPMs that tools.imagecmp decodes from them (R41).
+    REFERENCE_PNGS := $(wildcard tests/$(DISPLAY_BUNDLE)/references/*.png)
+    REFERENCE_PPMS := $(patsubst tests/$(DISPLAY_BUNDLE)/references/%.png,\
+        $(OBJ)/references/%.ppm,$(REFERENCE_PNGS))
+    IMAGECMP_SRC := $(wildcard tools/imagecmp/*.py)
+    $(REFERENCE_PPMS): $(OBJ)/references/%.ppm: tests/$(DISPLAY_BUNDLE)/references/%.png $(IMAGECMP_SRC)
+	mkdir -p $(dir $@)
+	$(PYBIN)/python -m tools.imagecmp decode $< $@
+
+    .PHONY: _references
+    _references: $(REFERENCE_PPMS)
+
     .PHONY: _c-tests
-    _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests
+    _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests _references
 	for t in $^; do $$t $(TESTDIR) || exit 1; done
 	$(if $(GCOVR_C_DIRS),gcovr --root . $(GCOVR_C_DIRS))
 	$(if $(CXX_PROGRAMS_RUN),$(MAKE) _cxx-coverage TEST_OBJ=$(TEST_OBJ)-cov \
@@ -565,7 +583,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The C++ programs built with --coverage, run, and read by gcovr against the
     # same floor as the C ones. Made by _c-tests, with another TEST_OBJ.
     .PHONY: _cxx-coverage
-    _cxx-coverage: $(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)) | _prune-tests
+    _cxx-coverage: $(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)) | _prune-tests _references
 	for t in $^; do $$t $(TESTDIR) || exit 1; done
 	gcovr --root . --gcov-executable 'llvm-cov-18 gcov' $(GCOVR_CXX_DIRS)
 
