@@ -65,7 +65,7 @@ lacks() {
 
   has_args -vga none
   has_args -device virtio-gpu-pci,xres=2560,yres=1600
-  has_args -display cocoa
+  has_args -display cocoa,show-cursor=off
   has_args -serial stdio
 }
 
@@ -109,7 +109,7 @@ lacks() {
   has_args -kernel "${work}/bzImage"
   has_args -initrd "${work}/initramfs.cpio"
   [[ "$(arg_after -append)" == "console=ttyS0 solibre.edition=dev" ]]
-  has_args -display cocoa
+  has_args -display cocoa,show-cursor=off
   has_args -serial stdio
   lacks pflash
 }
@@ -161,7 +161,7 @@ lacks() {
 @test "the window and the serial option keep their arguments with serial-pipe unused" {
   run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
   has_args -serial stdio
-  has_args -display cocoa
+  has_args -display cocoa,show-cursor=off
   lacks pipe:
 
   run scripts/qemu.sh uefi "${disk}" --vars "${vars}" --serial "${work}/s.log"
@@ -181,4 +181,73 @@ lacks() {
   output="$(printf '%s' "${output}" | tr -d '\\\n\t')"
 
   [[ "${output}" == *"scripts/qemu.sh direct build/solibre.img --kernel build/bzImage --initrd build/initramfs.cpio --cmdline-file config/boot.cmdline"* ]]
+}
+
+# Covers: display-core R39
+@test "every boot gets a USB tablet on an xHCI controller" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
+  has_args -device qemu-xhci -device usb-tablet
+
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}" \
+    --serial-pipe "${work}/serial"
+  has_args -device qemu-xhci -device usb-tablet
+
+  run scripts/qemu.sh direct "${disk}" --kernel "${work}/bzImage" \
+    --initrd "${work}/initramfs.cpio" --cmdline-file "${work}/cmdline"
+  has_args -device qemu-xhci -device usb-tablet
+}
+
+# Covers: display-core R40
+@test "the window hides the host pointer, and the headless boots have no window" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
+  has_args -display cocoa,show-cursor=off
+
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}" \
+    --serial-pipe "${work}/serial" --screen 1280x800
+  lacks cocoa
+}
+
+# Covers: display-core R39
+@test "screen adds virtio-gpu named gpu0 at that size with no window" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}" \
+    --serial-pipe "${work}/serial" --screen 1280x800
+
+  [[ "${status}" -eq 0 ]]
+  has_args -vga none
+  has_args -device virtio-gpu-pci,id=gpu0,xres=1280,yres=800
+  has_args -display none
+  has_args -serial "pipe:${work}/serial"
+}
+
+# Covers: display-core R39
+@test "without screen the serial-pipe boot has no graphics device" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}" \
+    --serial-pipe "${work}/serial"
+
+  lacks virtio-gpu
+}
+
+# Covers: display-core R39
+@test "qmp adds a monitor on the FIFOs that start with the base" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}" \
+    --serial-pipe "${work}/serial" --qmp "${work}/qmp"
+
+  [[ "${status}" -eq 0 ]]
+  has_args -chardev "pipe,id=qmp,path=${work}/qmp"
+  has_args -mon chardev=qmp,mode=control
+}
+
+# Covers: display-core R39
+@test "without qmp there is no monitor chardev" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
+
+  lacks chardev
+}
+
+# Covers: display-core R39
+@test "the usage line names screen and qmp" {
+  run scripts/qemu.sh bogus
+
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == *"[--screen <width>x<height>] [--qmp <base>]"* ]]
 }

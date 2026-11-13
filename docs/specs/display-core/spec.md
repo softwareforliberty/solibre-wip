@@ -266,14 +266,16 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R39:** `scripts/qemu.sh` gives every boot a USB tablet on an xHCI
   controller. Its window mode keeps virtio-gpu at `QEMU_RES`. Its
   `--serial-pipe` mode gains `--screen <width>x<height>`, which adds
-  virtio-gpu at that size with no window, and `--qmp <base>`, which adds a
+  virtio-gpu, named `gpu0`, at that size with no window, and `--qmp <base>`, which adds a
   QMP monitor on the FIFOs `<base>.in` and `<base>.out` (`-chardev pipe`
   with `-mon mode=control`), as `--serial-pipe` does for the serial port.
   Its usage line names both options.
 - **R40:** `make run` ends showing the scene in the QEMU window, at the
   scale R25 reads, which is 2 from the shipped settings (R57). Moving the host pointer over the window
-  moves the cursor with it, without a click to grab. The serial terminal
-  keeps its shell.
+  moves the cursor with it, without a click to grab, and while the window
+  is focused the host pointer is hidden over it, so only the scene's cursor
+  shows.
+  The serial terminal keeps its shell.
 
 ### Testing
 
@@ -615,7 +617,7 @@ first, then `field`.
 | `button hover` | a move to the button's centre | `button-hover` within 5 seconds, in the region of the button's box |
 | `button click` | a left press, then a release | `scene-dark` within 10 seconds |
 | `typing` | the keys of `Hi, there!`, then BackSpace | `typed` (`Hi, there`) within 5 seconds, in the region of the field's box |
-| `keyboard hotplug` | `device_add usb-kbd,id=kbd2`; after 3 seconds, the key `x` to `kbd2`, then Shift held on `kbd2` while `y` goes to the PS/2 keyboard; then `device_del kbd2` and a shell line listing the core's descriptors | `typed-hotplug` (`Hi, therexY`) within 10 seconds, in the region of the field's box, then none of the core's descriptors names an input device that no longer exists |
+| `keyboard hotplug` | `device_add usb-kbd,id=kbd2,display=gpu0`; after 3 seconds, the key `x` sent with QMP's `device` `gpu0` (which reaches `kbd2` alone), then Shift held the same way while `y` goes with no `device` (to the PS/2 keyboard); then `device_del kbd2` and a shell line listing the core's descriptors | `typed-hotplug` (`Hi, therexY`) within 10 seconds, in the region of the field's box, then none of the core's descriptors names an input device that no longer exists |
 | `frame time` | 100 absolute moves alternating between (100, 100) and (150, 100), each at least 50 ms after the previous; then 10 clicks on the button, each a press and a release 100 ms apart, at least 500 ms after the previous click; 2 seconds later, `cat` of `core/frame-times` | `partial` counts at least 100 and `full` at least 10, within Q3 |
 | `idle core` | a shell line that waits 2 seconds, prints the `utime` and `stime` of the core's `/virtual/processes/<pid>/stat`, waits 3 seconds and prints them again | both printings are equal (R29) |
 | `display restarts` | a shell line sending `SIGKILL` to the core | a new core within 5 seconds, then `scene-light` within 30 seconds |
@@ -697,8 +699,7 @@ first, then `field`.
   socket needs the folder to exist first.
 - QEMU gets a USB tablet, so QMP sends absolute positions and `make run`
   needs no grab. A keyboard hotplugged with `device_add usb-kbd` proves
-  hotplug. The spike confirms that the host pointer is hidden over the
-  window.
+  hotplug.
 - The frame-time budgets in Q3 are first estimates for TCG on Apple
   Silicon. The spike measures them and proposes changes as change log rows
   for the user to approve.
@@ -752,6 +753,13 @@ first, then `field`.
   seconds, so the restart doesn't count toward a display failure. Not
   chosen: `make run` defaulting to 1280x800; the smoke test booting at
   2560x1600.
+- User decision, the host pointer (R40): it is hidden over `make run`'s
+  window, so only the scene's cursor shows, by QEMU's
+  `-display cocoa,show-cursor=off`, which the spike proved for the focused
+  window; cocoa may show the pointer over an unfocused one, so R40
+  requires it hidden only while the window is focused, as the user chose.
+  Not chosen: recording that both pointers show; requiring it hidden over
+  an unfocused window too.
 - User decision, input descriptors (R4): event devices are opened with the
   access mode libinput asks for, read-write, as systemd-logind's
   `TakeDevice` and seatd do, so libinput can set keyboard LEDs such as
@@ -798,3 +806,6 @@ None.
 | 2026-11-13 | Smoke test | The file has a line for each box, `<name> <x> <y> <width> <height>`, `button` first, then `field`. | The rebuild: the file's format was left open, and the smoke script reads it. |
 | 2026-11-13 | R59, R46, R52, Scope, Smoke test, Assumptions | SysRq is off from boot and init disables Ctrl-Alt-Del; `machine keys off` checks both; console-shell's Ctrl-Alt-Del line follows; a User decision entry. | spike-2 security-reviewer 3, decided by the user: a compromised core could write those keys into its read-write event devices. |
 | 2026-11-13 | Assumptions | The kernel log's rate limit is noted. | spike-1 spec-reviewer 30. |
+| 2026-11-12 | R39, `keyboard hotplug` | The graphics device is named `gpu0`. The hotplugged keyboard is `usb-kbd,id=kbd2,display=gpu0`, the first key and the Shift go with QMP's `device` `gpu0`, and `y` goes with none. | The spike found `input-send-event`'s `device` is a graphics device's id, not a keyboard's: `kbd2` is `DeviceNotFound`. Input with no `device` goes to the newest unbound keyboard handler, and input with `device` goes to the keyboards bound to that graphics device by `display=`. This reaches one chosen keyboard (the bound USB one) and the PS/2 one separately. |
+| 2026-11-13 | R40, Assumptions | The host pointer is hidden over `make run`'s window; the assumption that the spike confirmed it is dropped; a User decision entry. | spike-1 spec-reviewer 14: the spike couldn't prove it; the user chose to require it. |
+| 2026-11-13 | R40, Assumptions | The host pointer is hidden while the window is focused; the User decision names `-display cocoa,show-cursor=off`. | spike-2 spec-reviewer 2 and 3: the spike proved the focused window only, and found the option; the user confirmed the focused-window rule. |

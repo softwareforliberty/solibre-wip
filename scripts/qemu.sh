@@ -6,7 +6,7 @@
 # Usage:
 #   qemu.sh firmware
 #   qemu.sh uefi|direct <disk> [--vars <file>] [--serial <file>]
-#       [--serial-pipe <base>]
+#       [--serial-pipe <base>] [--screen <width>x<height>] [--qmp <base>]
 #       [--kernel <file> --initrd <file> --cmdline-file <file>
 #        [--append <words>]]
 #
@@ -17,7 +17,9 @@
 # port on the terminal, or headless with the serial port in a file when
 # --serial is given, or with the serial port on two FIFOs the caller made,
 # <base>.in to write to the guest and <base>.out to read from it, when
-# --serial-pipe is given.
+# --serial-pipe is given. Every boot has a USB tablet on an xHCI controller.
+# --screen adds virtio-gpu at that size with no window, and --qmp a QMP monitor
+# on the FIFOs <base>.in and <base>.out, both with --serial-pipe.
 
 set -euo pipefail
 
@@ -29,7 +31,8 @@ fi
 readonly FIRMWARE_FILE="share/qemu/edk2-x86_64-code.fd"
 readonly VARS_TEMPLATE="share/qemu/edk2-i386-vars.fd"
 readonly USAGE="usage: qemu.sh firmware | qemu.sh uefi|direct <disk> \
-[--vars <file>] [--serial <file>] [--serial-pipe <base>] [--kernel <file> \
+[--vars <file>] [--serial <file>] [--serial-pipe <base>] \
+[--screen <width>x<height>] [--qmp <base>] [--kernel <file> \
 --initrd <file> --cmdline-file <file> [--append <words>]]"
 
 #######################################
@@ -110,22 +113,30 @@ direct_args() {
 #######################################
 # Print the QEMU arguments for the display and the serial port: a window with
 # serial on the terminal, or headless with serial in the given file or on the
-# FIFOs <base>.in and <base>.out.
+# FIFOs <base>.in and <base>.out. The window hides the host pointer while it is
+# over it (display-core R40), since the scene draws its own cursor.
 # Globals:
 #   QEMU_RES
 # Arguments:
-#   Path of the serial file, or empty; the FIFO base, or empty.
+#   Path of the serial file, or empty; the FIFO base, or empty; the screen
+#   size for the FIFO boot, or empty.
 #######################################
 console_args() {
   local resolution="${QEMU_RES:-2560x1600}"
   if [[ -n "$1" ]]; then
     printf '%s\n' -display none -serial "file:$1" -monitor none
   elif [[ -n "$2" ]]; then
-    printf '%s\n' -display none -serial "pipe:$2" -monitor none
+    printf '%s\n' -serial "pipe:$2" -monitor none
+    if [[ -n "$3" ]]; then
+      printf '%s\n' -vga none -display none \
+        -device "virtio-gpu-pci,id=gpu0,xres=${3%x*},yres=${3#*x}"
+    else
+      printf '%s\n' -display none
+    fi
   else
     printf '%s\n' -vga none \
       -device "virtio-gpu-pci,xres=${resolution%x*},yres=${resolution#*x}" \
-      -display cocoa -serial stdio
+      -display cocoa,show-cursor=off -serial stdio
   fi
 }
 
@@ -136,7 +147,7 @@ console_args() {
 #######################################
 boot() {
   local mode="$1" disk="$2" vars="" serial="" pipe="" kernel="" initrd=""
-  local cmdline_file="" append=""
+  local cmdline_file="" append="" screen="" qmp=""
   shift 2
   while (($# > 0)); do
     (($# >= 2)) || usage
@@ -148,6 +159,8 @@ boot() {
       --initrd) initrd="$2" ;;
       --cmdline-file) cmdline_file="$2" ;;
       --append) append="$2" ;;
+      --screen) screen="$2" ;;
+      --qmp) qmp="$2" ;;
       *) usage ;;
     esac
     shift 2
@@ -169,7 +182,11 @@ boot() {
       "${append}")"
   fi
   mapfile -t -O "${#args[@]}" args <<<"${extra}"
-  mapfile -t -O "${#args[@]}" args < <(console_args "${serial}" "${pipe}")
+  mapfile -t -O "${#args[@]}" args < <(console_args "${serial}" "${pipe}" "${screen}")
+  args+=(-device qemu-xhci -device usb-tablet)
+  if [[ -n "${qmp}" ]]; then
+    args+=(-chardev "pipe,id=qmp,path=${qmp}" -mon "chardev=qmp,mode=control")
+  fi
   exec qemu-system-x86_64 "${args[@]}"
 }
 

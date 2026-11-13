@@ -535,9 +535,9 @@ header as `"shared/<file>.h"`.
 - **Job:** R38, R39, R40, R59's option.
 - **Interface:** the virtio-gpu, xHCI, USB HID and HID generic options the
   spike lists, and `CONFIG_MAGIC_SYSRQ_DEFAULT_ENABLE=0x0` (hex, as the
-  merged config writes it, since `check-kconfig.sh` matches whole lines).
-  `qemu.sh` adds `-device qemu-xhci -device usb-tablet` to
-  every boot; `--screen` adds `-display none` and virtio-gpu at that size;
+  merged config writes it, since `check-kconfig.sh` matches whole lines). `qemu.sh` adds `-device qemu-xhci -device usb-tablet` to
+  every boot; its window mode adds the QEMU display option that hides the
+  host pointer over the window (R40), as `-display cocoa,show-cursor=off`; `--screen` adds `-display none` and virtio-gpu, with id `gpu0`, at that size;
   `--qmp <base>` adds `-chardev pipe,id=qmp,path=<base>` and `-mon
   chardev=qmp,mode=control`.
 
@@ -549,7 +549,10 @@ header as `"shared/<file>.h"`.
     (the greeting, `qmp_capabilities`), `qmp::execute <json>` (waits for
     the `return` or `error` line, skipping events), and `qmp::screendump`,
     `qmp::key`, `qmp::move_abs`, `qmp::move_rel`, `qmp::button`, which
-    take an optional device id.
+    take an optional device id. That id is the graphics device's (`gpu0`),
+    never a keyboard's: QMP sends a key to the keyboards bound to that device
+    with `display=`, and a key with no id to the newest unbound keyboard
+    (the PS/2 one while nothing is hotplugged unbound).
   - `smoke-display.sh` (sourced): the [Smoke test](spec.md#smoke-test)
     rows' step functions; `screen_matches <reference> <limit>
     [compare option…]` polls screendumps into the scratch folder and runs
@@ -948,3 +951,7 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Device libraries (`Input`), Composition, Flows | `Input::Read` gives libinput's errno; the composition checks `Lost()` after each read and calls `OnReadable()` only on a failure. | spike-2 architecture-reviewer 3: `Read` couldn't report the failure the flow relied on, so the spike asked the socket after every batch. |
 | 2026-11-13 | CPU renderer | A polygon's fill takes scanline coverage, and its stroke takes the distance of each pixel's centre from the outline, with round joins. | The rebuild: the design said scanline coverage for polygons, but the stroke measures distance, as the renderer and its tests do; this differs from the spike's design on purpose. |
 | 2026-11-13 | Composition | The frame time runs from before `BuildFrame` to `Present`'s return. | design-3 architecture-reviewer 3: the span Q3's limits came from. |
+| 2026-11-12 | Kernel and QEMU, Smoke test | `--screen` names the virtio-gpu `gpu0`; the `qmp-session.sh` device id is the graphics device's. | `input-send-event`'s `device` names a graphics device, not a keyboard; see the spec's change log. |
+| 2026-11-13 | Testing (To prove in the spike) | The keyboard item names the `gpu0` route. | spike-1 spec-reviewer 26. |
+| 2026-11-13 | Kernel and QEMU | The window mode adds the display option that hides the host pointer. | The user's answer to spike-1 spec-reviewer 14 (spec R40). |
+| 2026-11-13 | Kernel and QEMU | The window's option is `-display cocoa,show-cursor=off`, proved. | The fix round's host screenshot. |
