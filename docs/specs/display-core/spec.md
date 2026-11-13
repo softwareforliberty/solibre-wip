@@ -292,8 +292,13 @@ tasks, and the developer through `make run` and `make smoke-test`.
   `--qmp`. Its first display step, `display at scale 1`, sets the scale
   to 1 and restarts the core, so the later steps run at scale 1. It gains the steps in [Smoke test](#smoke-test) after
   `root listing after gui`, then `root listing after display`, before
-  `powers off`. Its whole-log checks gain `init: cannot start the`. Each boot
-  runs on its own fresh scratch copy of `build/solibre.img`.
+  `powers off`. Its whole-log checks gain `init: cannot start the`. After
+  that boot, the smoke test makes a second UEFI boot with
+  `--screen 2560x1600` and `--qmp`, on the shipped settings (scale 2),
+  whose only steps are `frame time at scale 2` and `powers off`, and whose
+  whole log gets the first boot's whole-log checks. Console-shell's direct
+  boot runs last. Each of the three boots runs on its own fresh scratch
+  copy of `build/solibre.img`.
 - **R44:** A smoke step's screendump comparison polls QEMU's `screendump`
   until a screen match with its reference image or its time limit. On a
   failure, it keeps the last screendump as
@@ -630,6 +635,13 @@ first, then `field`.
 | `display falls back` | a shell line sending `SIGKILL` to the core, then to each new core as it appears, until R35's line appears, at most 4 times | R35's line, then within 10 seconds a `bash` whose controlling terminal is `tty1`, and no helper or core |
 | `root listing after display` | as `root listing` | as `root listing` (R49) |
 
+The second boot's step (R43), at 2560 × 1600 and scale 2, where every
+box from `scene-boxes.txt` is doubled:
+
+| Label | Sends | Passes when |
+| --- | --- | --- |
+| `frame time at scale 2` | a shell line that waits up to 60 seconds for `core/frame-times` to exist; then `frame time`'s moves at (200, 200) and (300, 200), and its clicks on the button, with its timings; 2 seconds later, `cat` of `core/frame-times` | `partial` counts at least 100 and `full` at least 10, within Q3's scale 2 limits |
+
 ## Quality requirements
 
 - **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
@@ -650,7 +662,9 @@ first, then `field`.
   seed corpus. A crash, leak, sanitizer report or timeout fails the audit.
 - **Q3:** In the smoke boot at 1280 × 800 and scale 1, the `frame time`
   step reads a `partial` p95 of at most 16.0 ms and a `full` p95 of at most
-  100.0 ms.
+  100.0 ms. In the second smoke boot at 2560 × 1600 and scale 2 (R43),
+  `frame time at scale 2` reads a `partial` p95 of at most 33.0 ms and a
+  `full` p95 of at most 150.0 ms.
 - **Q4:** The seat helper's sources and `src/org.solibre.display/shared/`
   hold at most 1,600 lines in all, counting every line that is not blank
   and not a comment line.
@@ -705,14 +719,14 @@ first, then `field`.
 - QEMU gets a USB tablet, so QMP sends absolute positions and `make run`
   needs no grab. A keyboard hotplugged with `device_add usb-kbd` proves
   hotplug.
-- The frame-time budgets in Q3 are first estimates for TCG on Apple
-  Silicon. The spike measures them and proposes changes as change log rows
-  for the user to approve.
+- The frame-time budgets in Q3 were first estimates for TCG on Apple
+  Silicon. The spike measured them, and the user settled them, as the Q3
+  User decision says.
 - The offline tolerance allows for floating-point differences between the
   gate's arm64 and amd64 builds. The smoke tolerance allows for QEMU's
   scaling and timing.
 - The core starts in the `light` variant, and there's no key repeat.
-- Spike risks, settled before the design is final: DRM dumb buffers and
+- Spike risks, which the spike settled: DRM dumb buffers and
   damage on QEMU's virtio-gpu under OVMF (simpledrm or efifb may hold
   `card0` first); the core keeping DRM master through the passed
   descriptor, and fbcon drawing nothing over the scene; QMP screendumps and
@@ -765,6 +779,16 @@ first, then `field`.
   requires it hidden only while the window is focused, as the user chose.
   Not chosen: recording that both pointers show; requiring it hidden over
   an unfocused window too.
+- User decision, frame times at `make run`'s scale (Q3, R43): Q3 keeps its
+  limits at 1280 × 800 and scale 1, and gains looser limits at 2560 × 1600
+  and scale 2, measured in a second smoke boot. The spike's last round,
+  with integer blending but without the design's cursor masks, damage
+  bound and command skipping, measured `partial` p95 12.5 to 14.8 ms and
+  `full` p95 22.9 to 24.7 ms at scale 1, and 17.2 to 18.4 ms and 49.1 to
+  51.8 ms at scale 2. The scale 1 `partial` limit of 16.0 ms then had
+  about 8% headroom, which those three are expected to widen; the user
+  chose to keep 16.0 ms. Not chosen: Q3 at scale 1 only; Q3 at scale 2
+  only; raising the scale 1 `partial` limit.
 - User decision, input descriptors (R4): event devices are opened with the
   access mode libinput asks for, read-write, as systemd-logind's
   `TakeDevice` and seatd do, so libinput can set keyboard LEDs such as
@@ -815,3 +839,7 @@ None.
 | 2026-11-13 | R40, Assumptions | The host pointer is hidden over `make run`'s window; the assumption that the spike confirmed it is dropped; a User decision entry. | spike-1 spec-reviewer 14: the spike couldn't prove it; the user chose to require it. |
 | 2026-11-13 | R40, Assumptions | The host pointer is hidden while the window is focused; the User decision names `-display cocoa,show-cursor=off`. | spike-2 spec-reviewer 2 and 3: the spike proved the focused window only, and found the option; the user confirmed the focused-window rule. |
 | 2026-11-13 | R43, R58, Scope | Each smoke boot runs on its own fresh scratch copy of the image; R58 edits filesystem-hierarchy's R36 and `make smoke-test` row to match. | spike-2 spec-reviewer 1: the second boot needs the shipped settings, which contradicted filesystem-hierarchy's one scratch copy. |
+| 2026-11-13 | Q3, R43, Smoke test, Assumptions | Q3 gains limits at 2560 × 1600 and scale 2 (`partial` p95 33.0 ms, `full` p95 150.0 ms), measured by `frame time at scale 2` in a second smoke boot; a User decision entry. | spike-1 performance-reviewer 1, spec-reviewer 29: `make run`'s scale had no limit; the user chose both scales with separate limits. |
+| 2026-11-13 | Assumptions | The Q3 User decision records the spike's last-round numbers, the scale 1 `partial` limit's thin headroom, and the user's choice to keep 16.0 ms. | spike-2 spec-reviewer 4, answered by the user. |
+| 2026-11-13 | R43, R58, Scope | The second UEFI boot gets the whole-log checks and the direct boot runs last; R58 edits filesystem-hierarchy's direct-boot assumption to match. | spec-4 spec-reviewer 1: the boot order and the second boot's checks were open. |
+| 2026-11-13 | Assumptions | The Q3 budget and spike-risk lines are in the past tense, settled by the spike. | spec-4 spec-reviewer 4. |

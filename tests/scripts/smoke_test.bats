@@ -37,10 +37,22 @@ for arg in "$@"; do
     pipe:*) pipe="${arg#pipe:}" ;;
     pipe,id=qmp,path=*) qmp="${arg#pipe,id=qmp,path=}" ;;
     -kernel) mode=direct ;;
+    virtio-gpu-pci,*xres=2560,*) scale=2 ;;
     file=*,if=none,*) disk="${arg#file=}"; disk="${disk%%,*}" ;;
   esac
 done
 mode="${mode:-uefi}"
+# The boot at 2560 x 1600 is the second UEFI boot, at scale 2: it reads its own
+# log, when the test wrote one, and its own QMP record.
+scale="${scale:-1}"
+log="${FAKE_DIR}/uefi.log"
+qmp_log="${FAKE_DIR}/qmp.log"
+typed="${FAKE_DIR}/typed"
+if [ "${scale}" = 2 ]; then
+  typed="${FAKE_DIR}/typed2"
+  [ ! -e "${FAKE_DIR}/scale2.log" ] || log="${FAKE_DIR}/scale2.log"
+  qmp_log="${FAKE_DIR}/qmp2.log"
+fi
 echo "${mode} $*" >>"${FAKE_DIR}/invocations"
 echo "$$" >"${FAKE_DIR}/${mode}.pid"
 printf 'written by a boot' >>"${disk}"
@@ -57,7 +69,7 @@ qmp_monitor() {
   printf '{"QMP": {"version": {}, "capabilities": []}}\n' >&6
   while kill -0 "${parent}" 2>/dev/null; do
     IFS= read -r -t 0.2 line <&5 || continue
-    printf '%s %s\n' "${EPOCHREALTIME}" "${line}" >>"${FAKE_DIR}/qmp.log"
+    printf '%s %s\n' "${EPOCHREALTIME}" "${line}" >>"${qmp_log}"
     case "${line}" in
       *screendump*)
         file="${line#*\"filename\":\"}"
@@ -72,7 +84,7 @@ if [ -n "${qmp:-}" ]; then
   qmp_monitor "$$" &
 fi
 exec 3>"${pipe}.out"
-cat "${FAKE_DIR}/uefi.log" >&3
+cat "${log}" >&3
 [ -z "${FAKE_NO_PROMPT:-}" ] || exec sleep 30
 exec 4<"${pipe}.in"
 prompt=$'\033[?2004hbash-5.3# '
@@ -143,6 +155,14 @@ gui_reply() {
   lines+=("status ${FAKE_GUI_USAGE_STATUS:-2}" "files ${FAKE_GUI_FILES:-0}")
   printf '%s\r\n' "${lines[@]}" | head -c -2
 }
+# What the guest prints for `cat` of the core's frame times at the boot's scale:
+# FAKE_PARTIAL_<scale> and FAKE_FULL_<scale> give the counts and times after
+# the kind's name.
+frame_times_reply() {
+  local partial="FAKE_PARTIAL_${scale}" full="FAKE_FULL_${scale}"
+  printf 'partial %s\r\nfull %s' "${!partial:-150 8.0 12.5 20.0}" \
+    "${!full:-15 20.0 25.0 30.0}"
+}
 # What the guest prints for the step that sets scale 1 and restarts the core:
 # the settings file, then the old and the new core's pids.
 scale_reply() {
@@ -176,7 +196,7 @@ identities_reply() {
 }
 while read -r -N1 ch <&4; do
   buf+="${ch}"
-  printf '%s' "${ch}" >>"${FAKE_DIR}/typed"
+  printf '%s' "${ch}" >>"${typed}"
   case "${buf}" in
     *'echo reaped; fi'$'\r') reply "reaped" ;;
     *'BASH_VERSION'*$'\r') reply "5.3.0(1)-release" ;;
@@ -199,6 +219,10 @@ while read -r -N1 ch <&4; do
     *'keyboard layout="zz"'*$'\r') reply "$(scale_reply)" ;;
     *'echo "== $name"'*$'\r') reply "$(identities_reply)" ;;
     *'echo "keys '*$'\r') reply "keys ${FAKE_KEYS:-0 0}" ;;
+    *'echo waited'$'\r') reply "waited" ;;
+    *'cat /virtual/runtime/machine/org.solibre.display/core/frame-times'$'\r')
+      reply "$(frame_times_reply)"
+      ;;
     *'echo "stale $bad"'*$'\r') reply "stale ${FAKE_STALE:-0}" ;;
     *'echo "cpu '*$'\r') reply "cpu 5 6 | 5 ${FAKE_CPU:-6}" ;;
     *'echo "status $?"'$'\r') reply "status 130" ;;
@@ -266,6 +290,10 @@ DOCKER
   export FAKE_DIR="${fake}" TMPDIR="${work}/tmp" BUILD_DIR="${work}/build"
   # The fake guest answers at once, so the session need not look slowly.
   export SESSION_POLL=0.02 JOB_SETTLE=0.05
+  # The fake monitor answers at once, so frame time need not pace its input.
+  export FRAME_MOVE_GAP=0.01 FRAME_CLICK_HOLD=0.01 FRAME_CLICK_GAP=0.01
+  export FRAME_SETTLE=0.01 FRAME_MOVE_PAIRS=2 FRAME_CLICKS=2 QMP_POLL=0.01
+  export HOTPLUG_SETTLE=0.05 HOTPLUG_ORDER_WAIT=0.05 SMOKE_POLL=0.05
   write_good_logs
 }
 
@@ -328,10 +356,10 @@ LOG
   [[ "${output}" == *"all checks passed" ]]
 }
 
-@test "boots twice on a scratch copy and never changes the built disk" {
+@test "boots three times on scratch copies and never changes the built disk" {
   run scripts/smoke-test.sh
 
-  [[ "$(wc -l <"${fake}/invocations" | tr -d ' ')" -eq 2 ]]
+  [[ "$(wc -l <"${fake}/invocations" | tr -d ' ')" -eq 3 ]]
   [[ "$(cat "${work}/build/solibre.img")" == disk ]]
   grep -q 'pflash' "${fake}/invocations"
   grep -q '^direct .* poweroff' "${fake}/invocations"
@@ -453,7 +481,7 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
     "sandbox" "gui" "root listing after gui" "display at scale 1"
     "scene shown" "display identities" "machine keys off" "cursor follows"
     "relative move" "button hover" "button click" "typing" "keyboard hotplug"
-    "idle core" "powers off")
+    "frame time" "idle core" "powers off")
   local previous=-1 position label
   for label in "${labels[@]}"; do
     [[ "${output}" == *"  PASS  ${label}"* ]]
@@ -860,12 +888,14 @@ wrong_reply_fails_only_after() {
 @test "each boot runs on its own fresh copy of the built disk" {
   run scripts/smoke-test.sh
 
-  local uefi direct
-  uefi="$(sed -n 's/^uefi .*file=\([^,]*\),if=none.*/\1/p' "${fake}/invocations")"
+  local first second direct
+  first="$(sed -n 's/^uefi .*file=\([^,]*\),if=none.*/\1/p' "${fake}/invocations" | sed -n 1p)"
+  second="$(sed -n 's/^uefi .*file=\([^,]*\),if=none.*/\1/p' "${fake}/invocations" | sed -n 2p)"
   direct="$(sed -n 's/^direct .*file=\([^,]*\),if=none.*/\1/p' "${fake}/invocations")"
-  [[ -n "${uefi}" && -n "${direct}" ]]
-  [[ "${uefi}" != "${direct}" ]]
-  [[ "${uefi}" != "${work}/build/solibre.img" ]]
+  [[ -n "${first}" && -n "${second}" && -n "${direct}" ]]
+  [[ "${first}" != "${second}" && "${second}" != "${direct}" && "${first}" != "${direct}" ]]
+  [[ "${first}" != "${work}/build/solibre.img" ]]
+  [[ "${second}" != "${work}/build/solibre.img" ]]
   [[ "${direct}" != "${work}/build/solibre.img" ]]
   [[ "$(cat "${work}/build/solibre.img")" == disk ]]
 }
@@ -1030,7 +1060,7 @@ qmp_with() {
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  button click"* ]]
-  [[ "$(qmp_with '"type":"btn"' | grep -o '"down":[a-z]*')" == $'"down":true\n"down":false' ]]
+  [[ "$(qmp_with '"type":"btn"' | grep -o '"down":[a-z]*' | head -n 2)" == $'"down":true\n"down":false' ]]
   grep -q '/scene-dark.png$' "${fake}/docker.log"
 }
 
@@ -1150,4 +1180,160 @@ hotplug_trace() {
   # Only the relative move compares, inside the old cursor's region.
   [[ "$(grep -c ' compare ' "${fake}/docker.log")" -eq 1 ]]
   grep -q ' compare .* --only 319,199,13,20$' "${fake}/docker.log"
+}
+
+# Covers: display-core R43, R58
+@test "the boots run in order: UEFI at scale 1, UEFI at scale 2, then the direct boot" {
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cut -d' ' -f1 "${fake}/invocations" | tr '\n' ' ')" == "uefi uefi direct " ]]
+  sed -n 1p "${fake}/invocations" | grep -q 'xres=1280,yres=800'
+  sed -n 2p "${fake}/invocations" | grep -q 'xres=2560,yres=1600'
+  sed -n 2p "${fake}/invocations" | grep -q -- '-chardev pipe,id=qmp,path='
+  local first second last
+  first="$(grep -n '=== smoke test: UEFI boot ===' <<<"${output}" | cut -d: -f1)"
+  second="$(grep -n '=== smoke test: UEFI boot at scale 2 ===' <<<"${output}" | cut -d: -f1)"
+  last="$(grep -n '=== smoke test: direct boot ===' <<<"${output}" | cut -d: -f1)"
+  ((first < second && second < last))
+}
+
+# Covers: display-core R43
+@test "the second boot's only steps are frame time at scale 2 and powers off" {
+  run scripts/smoke-test.sh
+
+  local section
+  section="$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -E '^  (PASS|FAIL)  ' | head -n 3)"
+  [[ "$(sed -n 1p <<<"${section}")" == "  PASS  shell prompt" ]]
+  [[ "$(sed -n 2p <<<"${section}")" == "  PASS  frame time at scale 2" ]]
+  [[ "$(sed -n 3p <<<"${section}")" == "  PASS  powers off" ]]
+  [[ "$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -c 'cursor follows')" -eq 0 ]]
+}
+
+# Covers: display-core R43
+@test "the second boot's whole log gets the first boot's whole-log checks" {
+  cp "${fake}/uefi.log" "${fake}/scale2.log"
+  printf 'init: cannot start the display: boom\n' >>"${fake}/scale2.log"
+  printf 'init: error: cannot mount tmpfs\n' >>"${fake}/scale2.log"
+
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  local scale2
+  scale2="$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}")"
+  [[ "${scale2}" == *'  FAIL  no "init: cannot start the"'* ]]
+  [[ "${scale2}" == *'  FAIL  no init error'* ]]
+  local first
+  first="$(sed -n '/=== smoke test: UEFI boot ===/,/=== smoke test: UEFI boot at scale 2 ===/p' <<<"${output}")"
+  [[ "${first}" != *FAIL* ]]
+}
+
+# Covers: display-core R43
+@test "a missing mount in the second boot's log fails the mount table" {
+  cp "${fake}/uefi.log" "${fake}/scale2.log"
+  sed -i.bak '/mount \/system\/boot/d' "${fake}/scale2.log"
+
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "$(sed -n '/at scale 2 ===/,$p' <<<"${output}")" == *"  FAIL  mount table"* ]]
+}
+
+# Covers: display-core R43
+@test "a failed run prints the scale 2 serial output too" {
+  printf 'init: error: cannot mount tmpfs\n' >>"${fake}/uefi.log"
+
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"--- scale 2 serial output ---"* ]]
+}
+
+# Covers: display-core Q3, R43
+@test "frame time passes within the scale 1 limits and prints what it read" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  frame time"$'\n'* ]]
+  [[ "${output}" == *"frame times at scale 1: partial 150 frames p95 12.5 ms, full 15 frames p95 25.0 ms"* ]]
+}
+
+# Covers: display-core Q3
+@test "frame time at scale 1 allows a partial p95 of 16.0 ms and fails 16.1" {
+  FAKE_PARTIAL_1="150 8.0 16.0 20.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  frame time"$'\n'* ]]
+
+  FAKE_PARTIAL_1="150 8.0 16.1 20.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  frame time"$'\n'* ]]
+}
+
+# Covers: display-core Q3
+@test "frame time at scale 1 allows a full p95 of 100.0 ms and fails 100.1" {
+  FAKE_FULL_1="15 8.0 100.0 120.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  frame time"$'\n'* ]]
+
+  FAKE_FULL_1="15 8.0 100.1 120.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  frame time"$'\n'* ]]
+}
+
+# Covers: display-core Q3, R43
+@test "frame time at scale 2 allows a partial p95 of 33.0 ms and fails 33.1" {
+  FAKE_PARTIAL_2="150 8.0 33.0 40.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  frame time at scale 2"* ]]
+  [[ "${output}" == *"frame times at scale 2: partial 150 frames p95 33.0 ms"* ]]
+
+  FAKE_PARTIAL_2="150 8.0 33.1 40.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  frame time at scale 2"* ]]
+}
+
+# Covers: display-core Q3, R43
+@test "frame time at scale 2 allows a full p95 of 150.0 ms and fails 150.1" {
+  FAKE_FULL_2="15 8.0 150.0 160.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  frame time at scale 2"* ]]
+
+  FAKE_FULL_2="15 8.0 150.1 160.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  frame time at scale 2"* ]]
+}
+
+# Covers: display-core Q3
+@test "the scale 2 limits don't apply at scale 1, nor the scale 1 limits at scale 2" {
+  FAKE_PARTIAL_1="150 8.0 20.0 30.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  frame time"$'\n'* ]]
+
+  FAKE_PARTIAL_2="150 8.0 20.0 30.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  frame time at scale 2"* ]]
+}
+
+# Covers: display-core R31, Q3
+@test "frame time fails with fewer than 100 partial or 10 full frames" {
+  FAKE_PARTIAL_1="99 8.0 12.5 20.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  frame time"$'\n'* ]]
+
+  FAKE_FULL_1="9 8.0 12.5 20.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  frame time"$'\n'* ]]
+
+  FAKE_PARTIAL_2="99 8.0 12.5 20.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  frame time at scale 2"* ]]
+}
+
+# Covers: display-core Q3
+@test "frame time moves alternate between two points 50 ms apart and clicks ten times" {
+  FRAME_MOVE_PAIRS=50 FRAME_CLICKS=10 run scripts/smoke-test.sh
+
+  # 100 moves to (100, 100) and (150, 100), then one to the button, per boot.
+  local moves
+  moves="$(grep -c '"type":"abs"' "${fake}/qmp.log")"
+  ((moves >= 101))
+  [[ "$(grep -c '"axis":"x","value":2560}' "${fake}/qmp.log")" -ge 50 ]]
+  [[ "$(grep -c '"axis":"x","value":3840}' "${fake}/qmp.log")" -ge 50 ]]
+  [[ "$(grep -c '"type":"btn","data":{"down":true' "${fake}/qmp.log")" -ge 11 ]]
+  [[ "$(grep -c '"axis":"x","value":2560}' "${fake}/qmp2.log")" -ge 50 ]]
+  [[ "$(grep -c '"axis":"x","value":3840}' "${fake}/qmp2.log")" -ge 50 ]]
+  [[ "$(grep -c '"type":"abs"' "${fake}/qmp2.log")" -ge 101 ]]
+  [[ "$(grep -c '"type":"btn","data":{"down":true' "${fake}/qmp2.log")" -ge 10 ]]
+}
+
+# Covers: display-core R43
+@test "frame time at scale 2 waits for core/frame-times to exist before it moves" {
+  run scripts/smoke-test.sh
+
+  grep -qF 'core/frame-times ] && break' "${fake}/typed2"
 }

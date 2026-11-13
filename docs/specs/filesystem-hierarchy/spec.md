@@ -699,7 +699,7 @@ form.
   UKI's command line is fixed, so the smoke test can't make the serial
   port the last console. Not chosen: writing through `/dev/kmsg`.
 - Unattended decision: the UEFI smoke boot is stopped at the banner, and
-  `poweroff` is tested by the direct boot, which is also the second boot.
+  `poweroff` is tested by the direct boot, which is also the last boot.
   Not chosen: a second UKI that has `poweroff`.
 - Unattended decision: the kernel's helper paths (`modprobe`,
   `poweroff_cmd`) and firmware path keep their defaults until the module
@@ -751,3 +751,4 @@ None.
 | 2026-11-13 | R20 | `src/org.solibre.display/display.kdl` is an input of `build/solibre.img`. | display-core R58, R57 |
 | 2026-11-13 | R36 | Each of the smoke test's boots runs on its own fresh scratch copy of `build/solibre.img`. | display-core R58, R43: the second smoke boot needs the shipped settings, which a copy the first boot changed doesn't have. |
 | 2026-11-13 | Make targets (`make smoke-test` row) | The row says the target boots fresh scratch copies headless and checks the logs. | display-core R58, R43. |
+| 2026-11-13 | Assumptions (`poweroff`) | The direct boot is the last boot, not the second. | display-core R58, R43: the smoke test gains a second UEFI boot before it. |

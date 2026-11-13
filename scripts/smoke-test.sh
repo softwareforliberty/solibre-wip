@@ -104,7 +104,13 @@ readonly SESSION_STEPS=(
   "button click|step_button_click"
   "typing|step_typing"
   "keyboard hotplug|step_keyboard_hotplug"
+  "frame time|step_frame_time"
   "idle core|step_idle_core"
+  "powers off|step_poweroff"
+)
+# The second boot, at 2560 x 1600 and scale 2 (display-core R43, Q3).
+readonly SCALE2_STEPS=(
+  "frame time at scale 2|step_frame_time_scale2"
   "powers off|step_poweroff"
 )
 readonly STEP_SECONDS="${STEP_TIMEOUT:-15}"
@@ -628,31 +634,39 @@ copy_image() {
 }
 
 #######################################
-# The UEFI boot: start QEMU with a screen and a QMP monitor on a fresh copy
-# of the disk, run the session, and wait for QEMU to exit.
+# A UEFI boot: start QEMU with a screen and a QMP monitor on a fresh copy of
+# the disk, run the steps, wait for QEMU to exit, and check the whole log.
 # Globals:
 #   SMOKE_SCREEN_H
 #   SMOKE_SCREEN_W
 # Arguments:
-#   The log to write.
+#   The boot's name (its files are <name>.log, <name>.img and <name>.fd), the
+#   screen's factor over 1280 x 800, then the steps, each "label|function".
 #######################################
 uefi_boot() {
-  local base="${scratch}/serial" log="$1" qmp="${scratch}/qmp"
+  local name="$1" factor="$2" base="${scratch}/serial" qmp="${scratch}/qmp"
+  local log="${scratch}/$1.log"
+  shift 2
+  smoke::screen "${factor}"
   mkfifo "${base}.in" "${base}.out" "${qmp}.in" "${qmp}.out"
-  copy_image "${scratch}/uefi.img"
-  "${QEMU_SH}" uefi "${scratch}/uefi.img" --vars "${scratch}/uefi.fd" \
+  copy_image "${scratch}/${name}.img"
+  "${QEMU_SH}" uefi "${scratch}/${name}.img" --vars "${scratch}/${name}.fd" \
     --serial-pipe "${base}" --screen "${SMOKE_SCREEN_W}x${SMOKE_SCREEN_H}" \
     --qmp "${qmp}" 2>>"${scratch}/qemu.err" &
   qemu_pid=$!
   session::open "${base}" "${log}" "${qemu_pid}"
-  if ! qmp::open "${qmp}" "${scratch}/qmp.log"; then
+  if ! qmp::open "${qmp}" "${scratch}/${name}-qmp.log"; then
     report_step "qmp session" 1
   fi
-  run_session "${SESSION_STEPS[@]}"
+  run_session "$@"
   stop_qemu
   session::close
   qmp::close
-  rm -f -- "${scratch}/uefi.img"
+  rm -f -- "${base}.in" "${base}.out" "${qmp}.in" "${qmp}.out" \
+    "${scratch}/${name}.img"
+  run_checks "${log}" "${UEFI_CHECKS[@]}"
+  check_mount_table "${log}"
+  check_absent "${log}"
 }
 
 main() {
@@ -663,10 +677,10 @@ main() {
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/solibre-smoke.XXXXXX")"
 
   echo "=== smoke test: UEFI boot ==="
-  uefi_boot "${scratch}/uefi.log"
-  run_checks "${scratch}/uefi.log" "${UEFI_CHECKS[@]}"
-  check_mount_table "${scratch}/uefi.log"
-  check_absent "${scratch}/uefi.log"
+  uefi_boot uefi 1 "${SESSION_STEPS[@]}"
+
+  echo "=== smoke test: UEFI boot at scale 2 ==="
+  uefi_boot scale2 2 "${SCALE2_STEPS[@]}"
 
   copy_image "${scratch}/direct.img"
 
@@ -691,6 +705,8 @@ main() {
   if ((failed != 0)); then
     echo "--- UEFI serial output ---"
     cat -- "${scratch}/uefi.log"
+    echo "--- scale 2 serial output ---"
+    cat -- "${scratch}/scale2.log"
     echo "--- direct serial output ---"
     cat -- "${scratch}/direct.log"
     echo "SMOKE TEST FAILED"

@@ -189,3 +189,12 @@ qmp::screendump() {
 @test "the hotplug waits default to 3 seconds before the first key and 1 second after Shift and y" {
   ((HOTPLUG_SETTLE == 3 && HOTPLUG_ORDER_WAIT == 1))
 }
+
+@test "frame time paces its input at 50 ms between moves, 100 ms per click, 600 ms between clicks and 2 seconds at the end" {
+  [[ "${FRAME_MOVE_GAP}" == 0.05 && "${FRAME_CLICK_HOLD}" == 0.1 ]]
+  [[ "${FRAME_CLICK_GAP}" == 0.6 && "${FRAME_SETTLE}" == 2 ]]
+}
+
+@test "frame time makes 50 pairs of moves, 100 in all, and 10 clicks" {
+  [[ "${FRAME_MOVE_PAIRS}" == 50 && "${FRAME_CLICKS}" == 10 ]]
+}

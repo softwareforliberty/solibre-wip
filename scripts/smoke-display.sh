@@ -33,6 +33,21 @@ readonly SMOKE_CURSOR_H=20
 # fixed order, and Shift's state can't be seen until `y` lands (0.3 flaked).
 readonly HOTPLUG_SETTLE="${HOTPLUG_SETTLE:-3}"
 readonly HOTPLUG_ORDER_WAIT="${HOTPLUG_ORDER_WAIT:-1}"
+# The seconds frame time waits between two moves, holds a click, waits between
+# two clicks and waits before it reads the frame times (a test may make them
+# shorter): at least 50 ms, 100 ms, 500 ms and 2 seconds, as the spec says.
+readonly FRAME_MOVE_GAP="${FRAME_MOVE_GAP:-0.05}"
+readonly FRAME_CLICK_HOLD="${FRAME_CLICK_HOLD:-0.1}"
+readonly FRAME_CLICK_GAP="${FRAME_CLICK_GAP:-0.6}"
+readonly FRAME_SETTLE="${FRAME_SETTLE:-2}"
+# The pairs of moves (two each, so 100 in all) and the clicks frame time makes,
+# which only a test makes fewer.
+readonly FRAME_MOVE_PAIRS="${FRAME_MOVE_PAIRS:-50}"
+readonly FRAME_CLICKS="${FRAME_CLICKS:-10}"
+# Q3's p95 limits in milliseconds, by the boot's factor (1: 1280 x 800 at scale
+# 1; 2: 2560 x 1600 at scale 2).
+readonly Q3_PARTIAL_P95=([1]=16.0 [2]=33.0)
+readonly Q3_FULL_P95=([1]=100.0 [2]=150.0)
 
 # The first boot's screen is 1280 x 800 at scale 1; the factor scales it.
 SMOKE_SCREEN_W=1280
@@ -387,6 +402,53 @@ step_keyboard_hotplug() {
   line+=' case "$target" in */input/event*) [ -e "$target" ] || bad=1;; esac;'
   line+=' done; [ $bad = 0 ] && break; sleep 0.5; done; echo "stale $bad"'
   step_line "${line}" && step_has_line 'stale 0'
+}
+
+# Q3, R31: moves between two points, clicks on the button, then the core's
+# frame times against the boot's limits. The points and the button are the first
+# boot's, scaled by the factor.
+step_frame_time() {
+  local factor="${SMOKE_FACTOR}" x y move click
+  read -r x y < <(smoke::middle button) || return 1
+  for move in $(seq 1 "${FRAME_MOVE_PAIRS}"); do
+    qmp::move_abs $((100 * factor)) $((100 * factor)) \
+      "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}" || return 1
+    sleep "${FRAME_MOVE_GAP}"
+    qmp::move_abs $((150 * factor)) $((100 * factor)) \
+      "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}" || return 1
+    sleep "${FRAME_MOVE_GAP}"
+  done
+  qmp::move_abs "${x}" "${y}" "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}" \
+    || return 1
+  for click in $(seq 1 "${FRAME_CLICKS}"); do
+    qmp::button true && sleep "${FRAME_CLICK_HOLD}" && qmp::button false \
+      || return 1
+    sleep "${FRAME_CLICK_GAP}"
+  done
+  sleep "${FRAME_SETTLE}"
+  step_line "cat ${DISPLAY_RUNTIME}/core/frame-times" || return 1
+  local partial full
+  partial="$(grep -E '^partial [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' \
+    <<<"${SESSION_OUT}")"
+  full="$(grep -E '^full [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' <<<"${SESSION_OUT}")"
+  awk -v partial="${partial}" -v full="${full}" -v factor="${factor}" \
+    -v partial_limit="${Q3_PARTIAL_P95[factor]}" \
+    -v full_limit="${Q3_FULL_P95[factor]}" 'BEGIN {
+      split(partial, p, " ")
+      split(full, f, " ")
+      printf "frame times at scale %d: partial %s frames p95 %s ms, full %s frames p95 %s ms\n",
+        factor, p[2], p[4], f[2], f[4]
+      exit !(p[2] >= 100 && f[2] >= 10 && p[4] <= partial_limit && f[4] <= full_limit)
+    }'
+}
+
+# Q3, R43: the second boot starts at scale 2: wait for the core to have written
+# its frame times, then measure.
+step_frame_time_scale2() {
+  local line='for try in $(seq 1 120); do'
+  line+=" [ -e ${DISPLAY_RUNTIME}/core/frame-times ] && break; sleep 0.5; done;"
+  line+=' echo waited'
+  step_line "${line}" 70 && step_has_line waited && step_frame_time
 }
 
 # R29: an idle core uses no CPU.

@@ -960,3 +960,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Kernel and QEMU | The window mode adds the display option that hides the host pointer. | The user's answer to spike-1 spec-reviewer 14 (spec R40). |
 | 2026-11-13 | Kernel and QEMU | The window's option is `-display cocoa,show-cursor=off`, proved. | The fix round's host screenshot. |
 | 2026-11-13 | Smoke test, Documents | Each smoke boot gets its own fresh image copy; filesystem-hierarchy's R36 and `make smoke-test` row and console-shell's Ctrl-Alt-Del line are edited; `keyboard hotplug` waits 1 second after Shift and after `y`, noted as depending on a delay. | spike-2 spec-reviewer 1, security-reviewer 3, bug-reviewer 1. |
+| 2026-11-13 | Smoke test, Documents | The second UEFI boot gets the whole-log check and the direct boot runs last; filesystem-hierarchy's direct-boot assumption is edited. | spec-4 spec-reviewer 1 (spec R43, R58). |
