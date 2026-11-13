@@ -68,9 +68,14 @@
   [[ "${text}" == *'`src/org.solibre.display/`'*"seat helper"*"display core"*"theme"* ]]
 }
 
-# Covers: console-shell R40
-@test "the README says Ctrl-C quits QEMU on the serial terminal" {
-  grep -q 'Ctrl-C quits QEMU' README.md
+# Covers: console-shell R40, display-core R51
+@test "the README says Ctrl-C interrupts the command on the serial terminal and Ctrl-A then X quits QEMU" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+
+  [[ "${text}" == *"Ctrl-C interrupts the running command"* ]]
+  [[ "${text}" == *"Ctrl-A then X quits QEMU"* ]]
+  [[ "${text}" != *"Ctrl-C quits QEMU"* ]]
 }
 
 # Covers: console-shell R40

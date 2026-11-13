@@ -114,7 +114,9 @@ direct_args() {
 # Print the QEMU arguments for the display and the serial port: a window with
 # serial on the terminal, or headless with serial in the given file or on the
 # FIFOs <base>.in and <base>.out. The window hides the host pointer while it is
-# over it (display-core R40), since the scene draws its own cursor.
+# over it (display-core R40), since the scene draws its own cursor. The serial
+# port is `mon:stdio`, so Ctrl-C reaches the guest and Ctrl-A then X quits QEMU
+# (console-shell R36).
 # Globals:
 #   QEMU_RES
 # Arguments:
@@ -136,7 +138,7 @@ console_args() {
   else
     printf '%s\n' -vga none \
       -device "virtio-gpu-pci,xres=${resolution%x*},yres=${resolution#*x}" \
-      -display cocoa,show-cursor=off -serial stdio
+      -display cocoa,show-cursor=off -serial mon:stdio
   fi
 }
 

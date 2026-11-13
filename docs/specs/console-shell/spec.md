@@ -306,7 +306,10 @@ session. The developer uses the result through `make run` and
 - **R36:** `make run` and `make run-direct` keep old R33 and R34
   unchanged. The window shows the display, and the shell on `tty1` only
   after a display failure (the display-core spec's R35); the terminal shows
-  the shell on `ttyS0`.
+  the shell on `ttyS0`. QEMU's serial port is `-serial mon:stdio`, so
+  Ctrl-C on the terminal reaches the guest and interrupts the command
+  running in the serial shell (R28). Ctrl-A then X quits QEMU, as does
+  closing the window.
 - **R37:** The smoke test's UEFI boot carries out
   [Smoke test](#smoke-test): old R36's output rules hold, the old checks
   and the mount table check still apply, and the session checks follow.
@@ -322,8 +325,9 @@ session. The developer uses the result through `make run` and
   and R20 against the built image.
 - **R40:** The README says `make run` gives a Bash prompt on the serial
   terminal, while the window shows the display (display-core R51), states
-  that on the serial terminal Ctrl-C quits QEMU, and its layout section names
-  the three new `vendor/` and `src/` folders.
+  that on the serial terminal Ctrl-C interrupts the running command, and
+  that Ctrl-A then X (or closing the window) quits QEMU. Its layout section
+  names the three new `vendor/` and `src/` folders.
 - **R41:** Init's messages reach every console for as long as init runs,
   including a console whose shell ended: the end of a session hangs the
   terminal up for every open descriptor, so a write that fails with `EIO`
@@ -667,11 +671,12 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 - Unattended decision: the pristine check runs in the audit, against the
   release record. Not chosen: a gate check, which has no vendor sources;
   downloading the release again.
-- Unattended decision: `make run`'s serial terminal is unchanged (R36).
-  Known limit: on it, Ctrl-C quits QEMU as before, and the window shows
-  the display, not a shell (display-core R52), so `make run` can't interrupt
-  a running command. Not chosen: passing Ctrl-C to the guest, which the
-  user didn't ask for.
+- User decision: `make run`'s serial port is `-serial mon:stdio` (R36), so
+  Ctrl-C on the terminal reaches the guest and interrupts a running command
+  in the serial shell, and the window shows the display, not a shell
+  (display-core R52). Ctrl-A then X quits QEMU, or closing the window does.
+  Not chosen: `-serial stdio`, where Ctrl-C quits QEMU and `make run` can't
+  interrupt a running command.
 - Unattended decision: `halt` leaves QEMU running, halted, and isn't in
   the smoke test; `reboot` ends QEMU under `-no-reboot`. Not chosen: a
   smoke check for each.
@@ -769,3 +774,4 @@ direct boot's `no shell` check passes when no prompt appears in its log.
 | 2026-11-13 | Edition layout | Added the display's bundle's entries. | display-core R52, R47 |
 | 2026-11-13 | Smoke test | Added the display's rows, from display-core's Smoke test, after `root listing after gui`, the `root listing after display` row, and `init: cannot start the` to the whole-log checks. | display-core R52, R43, R49 |
 | 2026-11-13 | R40, Assumptions | The README says the Bash prompt is on the serial terminal, while the window shows the display; the Ctrl-C known limit says `make run` can't interrupt a running command, as the window has no shell. | display-core R51, R52 |
+| 2026-11-13 | R36, R40, Assumptions | `make run` uses `-serial mon:stdio`: Ctrl-C reaches the guest and Ctrl-A then X quits QEMU; the Ctrl-C known limit is replaced by a User decision entry. | display-core R51, R52, decided by the user. |

@@ -327,13 +327,16 @@ tasks, and the developer through `make run` and `make smoke-test`.
   later, copied unchanged into the bundle.
 - **R51:** The README says `make run` shows the display's scene in the
   window, with the shell on the serial terminal, and that the window falls
-  back to a text shell when the display keeps failing. It says the image
+  back to a text shell when the display keeps failing. It says that on the
+  serial terminal Ctrl-C interrupts the running command and Ctrl-A then X
+  quits QEMU (console-shell R36, R40). It says the image
   ships `display scale=2` for the default 2560x1600, and that a different
   `QEMU_RES` needs a matching `scale` in the display settings (R25). Its
   layout section names `src/org.solibre.display/`.
 - **R52:** console-shell changes, each with a change log row naming this
   spec's R52. R36 says the window shows the display, and `tty1` only
-  after a display failure. R25, R27 and R28 point to R32 and R35 for
+  after a display failure, and that the serial port is `-serial mon:stdio`
+  so Ctrl-C reaches the guest, as R40 says. R25, R27 and R28 point to R32 and R35 for
   `tty1`, and R30 to R36. Its Out of scope line on Ctrl-Alt-Del says this
   spec's R59 turns the key off. Its
   [Edition layout](../console-shell/spec.md#edition-layout) gains this
@@ -843,3 +846,4 @@ None.
 | 2026-11-13 | R7 | R7's take-back outcome holds unless the take-back fails, as Messages says. | spec-4 spec-reviewer 2. |
 | 2026-11-13 | Theme file | The order within one whole-file check is given. | spec-4 spec-reviewer 3. |
 | 2026-11-13 | Assumptions | The Q3 budget and spike-risk lines are in the past tense, settled by the spike. | spec-4 spec-reviewer 4. |
+| 2026-11-13 | R51, R52 | `make run`'s serial port is `-serial mon:stdio`: the README says Ctrl-C interrupts the command and Ctrl-A then X quits QEMU; console-shell's R36 and R40 follow. | User decision: serial Ctrl-C goes to the guest. |

@@ -20,7 +20,8 @@ The window shows the display's themed scene (a card with a text field and a
 Dark/Light button) with a cursor that follows the host pointer, which QEMU hides
 while the window is focused, and you get a Bash prompt on the serial terminal as
 the administrator (uid 0), with the toybox commands. On the serial terminal
-Ctrl-C quits QEMU; `poweroff`, `reboot` and `halt` work in it. If the display
+Ctrl-C interrupts the running command, and Ctrl-A then X quits QEMU (closing the
+window does too); `poweroff`, `reboot` and `halt` work in it. If the display
 keeps failing, init gives up on it and the window falls back to a text shell on
 tty1.
 The guest display defaults to 2560x1600, sized for a 2x Retina screen, and the

@@ -60,13 +60,14 @@ lacks() {
   lacks -kernel
 }
 
-@test "uefi mode opens a cocoa window with serial on the terminal" {
+# Covers: console-shell R36, display-core R51
+@test "uefi mode opens a cocoa window with serial on the terminal, with the monitor behind Ctrl-A" {
   run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
 
   has_args -vga none
   has_args -device virtio-gpu-pci,xres=2560,yres=1600
   has_args -display cocoa,show-cursor=off
-  has_args -serial stdio
+  has_args -serial mon:stdio
 }
 
 @test "QEMU_RES sets the size of the window" {
@@ -110,7 +111,7 @@ lacks() {
   has_args -initrd "${work}/initramfs.cpio"
   [[ "$(arg_after -append)" == "console=ttyS0 solibre.edition=dev" ]]
   has_args -display cocoa,show-cursor=off
-  has_args -serial stdio
+  has_args -serial mon:stdio
   lacks pflash
 }
 
@@ -160,7 +161,7 @@ lacks() {
 # Covers: console-shell R36
 @test "the window and the serial option keep their arguments with serial-pipe unused" {
   run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
-  has_args -serial stdio
+  has_args -serial mon:stdio
   has_args -display cocoa,show-cursor=off
   lacks pipe:
 
