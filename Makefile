@@ -65,6 +65,14 @@ vendor: docker-image
 smoke-test: build
 	scripts/smoke-test.sh
 
+# Rewrite the renderer's reference images from the renderer as it is now, and
+# the smoke test's scene boxes from the scene's layout (R42). Run it when a
+# change to the drawing is meant, and read the images it writes in git before
+# committing them. Neither the gate nor the audit runs it.
+.PHONY: update-references
+update-references: build
+	$(DOCKER) sh -c 'exec make -C /os _update-references'
+
 # The project's tests: for now, the headless boot.
 .PHONY: check
 check: smoke-test
@@ -591,6 +599,22 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .PHONY: _references
     _references: $(REFERENCE_PPMS)
+
+    # The renderer's test, built and run with WRITE_REFERENCES, writes the PPM
+    # of each case and the smoke test's scene boxes into a folder of its own,
+    # whose images are encoded into the committed PNGs (R42). Its objects are
+    # the same as the tests the gate builds, in a folder of their own.
+    REFERENCES_NEW  := $(OBJ)/references-new
+    REFERENCES_TEST := $(OBJ)/tests/references
+    REFERENCES_PROGRAM := display-render/test_cpu_renderer
+
+    .PHONY: _update-references
+    _update-references: _libcxx-native _harfbuzz-native
+	rm -rf $(REFERENCES_NEW) && mkdir -p $(REFERENCES_NEW) $(TESTDIR) tests/smoke/references
+	$(MAKE) _c-test-programs TEST_PROGRAMS=$(REFERENCES_PROGRAM) TEST_OBJ=$(REFERENCES_TEST) PRUNE_BEFORE_BUILD=
+	WRITE_REFERENCES=$(REFERENCES_NEW) $(REFERENCES_TEST)/$(REFERENCES_PROGRAM) $(TESTDIR)
+	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm tests/$(DISPLAY_BUNDLE)/references/$$(basename $$ppm .ppm).png; done
+	cp $(REFERENCES_NEW)/scene-boxes.txt tests/smoke/references/scene-boxes.txt
 
     .PHONY: _c-tests
     _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests _references

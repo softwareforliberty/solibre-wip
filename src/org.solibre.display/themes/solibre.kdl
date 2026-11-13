@@ -1,0 +1,59 @@
+// The shipped theme: tokens with their light and dark colours, and the roles
+// the built-in scene draws with. Lengths are in logical units.
+variant "light" {
+    color "surface" "#e9edf3"
+    color "panel" "#ffffff"
+    color "line" "#c9d0dc"
+    color "ink" "#161a22"
+    color "ink-soft" "#5a6377"
+    color "input" "#f7f9fc"
+    color "accent" "#2a66e0"
+    color "accent-hover" "#4a80ec"
+    color "accent-press" "#1d52bd"
+    color "on-accent" "#ffffff"
+    color "pointer" "#ffffff"
+    color "pointer-edge" "#161a22"
+}
+variant "dark" {
+    color "surface" "#13151a"
+    color "panel" "#20242d"
+    color "line" "#384050"
+    color "ink" "#f1f3f7"
+    color "ink-soft" "#a1aabc"
+    color "input" "#191c24"
+    color "accent" "#4a80ec"
+    color "accent-hover" "#6898f2"
+    color "accent-press" "#3868d0"
+    color "on-accent" "#ffffff"
+    color "pointer" "#161a22"
+    color "pointer-edge" "#ffffff"
+}
+radius "card" 12
+radius "control" 6
+spacing "pad" 24
+spacing "gap" 12
+font "title" bundle="me.rsms.inter" file="InterVariable.ttf" size=28 weight=700
+font "body" bundle="me.rsms.inter" file="InterVariable.ttf" size=16 weight=400
+duration "quick" 120
+
+role "desktop.background" "surface"
+role "card.fill" "panel"
+role "card.border" "line"
+role "text.title" "ink"
+role "text.secondary" "ink-soft"
+role "text.body" "ink"
+role "field.fill" "input"
+role "field.border" "line"
+role "button.fill" "accent"
+role "button.fill.hover" "accent-hover"
+role "button.fill.pressed" "accent-press"
+role "button.text" "on-accent"
+role "cursor.fill" "pointer"
+role "cursor.border" "pointer-edge"
+role "card.radius" "card"
+role "field.radius" "control"
+role "button.radius" "control"
+role "card.padding" "pad"
+role "card.gap" "gap"
+role "font.title" "title"
+role "font.body" "body"

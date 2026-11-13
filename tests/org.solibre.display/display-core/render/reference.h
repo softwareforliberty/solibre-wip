@@ -116,16 +116,24 @@ inline std::optional<Image> ReadPpm(const std::string &path) {
   return image;
 }
 
+/// The folder that WRITE_REFERENCES names, when a run is to write the
+/// references instead of comparing with them.
+inline std::optional<std::string> FolderToWrite() {
+  // The tests run one after another, so no other thread changes the
+  // environment, and the folder only says where a developer's run writes.
+  // NOLINTNEXTLINE(concurrency-mt-unsafe)
+  const char *folder = std::getenv("WRITE_REFERENCES");  // flawfinder: ignore
+  if (folder == nullptr) {
+    return std::nullopt;
+  }
+  return folder;
+}
+
 /// Whether `image` is an offline match for the reference called `name`, or,
 /// when WRITE_REFERENCES names a folder, writes it there and is.
 inline bool MatchesReference(const std::string &name, const Image &image) {
-  // The tests run one after another, so no other thread changes the
-  // environment.
-  // NOLINTNEXTLINE(concurrency-mt-unsafe)
-  const char *folder = std::getenv("WRITE_REFERENCES");  // flawfinder: ignore
-  if (folder != nullptr) {
-    std::ofstream out(std::string(folder) + "/" + name + ".ppm",
-                      std::ios::binary);
+  if (const std::optional<std::string> folder = FolderToWrite()) {
+    std::ofstream out(*folder + "/" + name + ".ppm", std::ios::binary);
     out << PpmBytes(image);
     return static_cast<bool>(out);
   }

@@ -280,7 +280,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
   [Reference cases](#reference-cases). Each is an offline match for its
   committed reference image.
 - **R42:** `make update-references` rewrites the offline reference images
-  from the current renderer. `UPDATE_REFERENCES=1 make smoke-test` rewrites
+  from the current renderer, and the smoke steps' scene boxes
+  ([Smoke test](#smoke-test)) from the current layout. `UPDATE_REFERENCES=1 make smoke-test` rewrites
   the smoke reference images from that run's screendumps, each taken after
   its step's input, once two screendumps 1 second apart are equal. Neither
   runs in the gate or the audit.
@@ -583,8 +584,12 @@ Each renders through the CPU renderer into a 256 × 160 pixel image at scale
 As console-shell's [Smoke test](../console-shell/spec.md#smoke-test). The
 rows' screendump limits are given in each row. Reference images are
 `tests/smoke/references/<name>.png`, taken at 1280 × 800. QMP points are in
-screen pixels. The steps work out the button's centre from the shipped
-theme's `card.padding`.
+screen pixels. The steps take the button's and the field's boxes from
+`tests/smoke/references/scene-boxes.txt`, which `make update-references`
+writes from the scene's layout at 1280 × 800 and scale 1, and which the
+gate's `scene light` case checks against that layout. It has a line for
+each box, `<name> <x> <y> <width> <height>`, in screen pixels, `button`
+first, then `field`.
 
 | Label | Sends | Passes when |
 | --- | --- | --- |
@@ -768,3 +773,5 @@ None.
 | 2026-11-13 | Frame times | Frame times are rounded to 0.1 ms before ranking; a failed write is retried no sooner than 1 second later. | spike-1 resource-leak-reviewer 1 (samples grew with uptime), spec-reviewer 11 and bug-reviewer 1 (a failed write spun). |
 | 2026-11-13 | The scene | The background is drawn opaque; each text's box has a width. | spike-1 bug-reviewer 12 (a translucent background makes R28 fail), spec-reviewer 23 and bug-reviewer 13 (R19's clip had no box). |
 | 2026-11-13 | Definitions | A full frame is one whose damage covers more than half the screen. | spike-2 performance-reviewer 2: a burst's bounding rectangle, nearly the whole screen, counted as partial. |
+| 2026-11-13 | R42, Smoke test | The smoke steps take the button's and field's boxes from `tests/smoke/references/scene-boxes.txt`, written by `make update-references` and checked in the gate. | spike-1 architecture-reviewer 8, spec-reviewer 28, bug-reviewer 14: the field's box depends on Inter's metrics, which the smoke script can't compute. |
+| 2026-11-13 | Smoke test | The file has a line for each box, `<name> <x> <y> <width> <height>`, `button` first, then `field`. | The rebuild: the file's format was left open, and the smoke script reads it. |
