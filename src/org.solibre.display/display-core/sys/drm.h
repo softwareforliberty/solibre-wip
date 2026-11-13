@@ -31,6 +31,9 @@ class Screen {
   Screen &operator=(Screen &&) = delete;
   ~Screen();
 
+  /// What the kernel said at `Read`.
+  [[nodiscard]] const ScreenInfo &Info() const;
+
   /// Takes the connector's mode, makes two dumb buffers of its size (each
   /// created, mapped and given a framebuffer as XRGB8888), checks the mode
   /// blob, clears buffer 0 and shows it with a blocking modeset commit, so

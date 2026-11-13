@@ -24,7 +24,9 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::DescriptorFlags;
 using solibre::display::FailedWith;
+using solibre::display::OpenFolder;
 using solibre::display::OpenPath;
 using solibre::display::ReadSmallFile;
 using solibre::display::ReplaceFile;
@@ -163,6 +165,26 @@ void TestReplaceRefusesANameWithASlash(const ScratchTree &tree) {
   CHECK(!Exists(tree, "inner/times.new"));
 }
 
+void TestOpenFolderGivesAFolderThatReplaceFileAccepts(const ScratchTree &tree) {
+  const auto folder = OpenFolder(tree.Root());
+  CHECK(folder.has_value());
+  CHECK(ReplaceFile(folder->Get(), "frame-times", "a").has_value());
+  CHECK(Get(tree, "frame-times") == "a");
+}
+
+void TestOpenFolderGivesTheErrnoForAFileAndForAMissingPath(
+    const ScratchTree &tree) {
+  Put(tree, "file", "x");
+  CHECK(FailedWith(OpenFolder(tree.Root() + "/file"), ENOTDIR));
+  CHECK(FailedWith(OpenFolder(tree.Root() + "/absent"), ENOENT));
+}
+
+void TestOpenFolderGivesTheDescriptorCloseOnExec(const ScratchTree &tree) {
+  const auto folder = OpenFolder(tree.Root());
+  CHECK(folder.has_value());
+  CHECK((DescriptorFlags(folder->Get()) & FD_CLOEXEC) != 0);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -181,6 +203,9 @@ int main(int argc, char **argv) {
        TestReplaceWritesTextLongerThanOnePipeBuffer,
        TestReplaceGivesTheErrnoForADescriptorThatIsNoFolder,
        TestReplaceGivesTheErrnoForANameThatIsAFolder,
-       TestReplaceRefusesANameWithASlash});
+       TestReplaceRefusesANameWithASlash,
+       TestOpenFolderGivesAFolderThatReplaceFileAccepts,
+       TestOpenFolderGivesTheErrnoForAFileAndForAMissingPath,
+       TestOpenFolderGivesTheDescriptorCloseOnExec});
   return check_status();
 }

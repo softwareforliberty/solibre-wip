@@ -442,8 +442,8 @@ vendor_packages() {
   [[ "${lines[2]}" == *"check 'disk manifest'"* ]]
 }
 
-# Covers: gui-toolchain Q1, Q2
-@test "c++ edges runs the Makefile's lint of gui-check's target-library files, offline with the build and vendor volumes" {
+# Covers: gui-toolchain Q1, Q2; display-core Q1, Q6
+@test "c++ edges runs the Makefile's lint of the target-library files of gui-check and the display core, offline with the build and vendor volumes" {
   vendor_packages
 
   audit_function cxx_edges
@@ -454,7 +454,7 @@ vendor_packages() {
   [[ "${output}" == *"--network none"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
   [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
-  [[ "${output}" == *" make -s _lint-gui-check" ]]
+  [[ "${output}" == *" make -s _lint-gui-check _lint-display" ]]
 }
 
 # Covers: gui-toolchain Q1, Q2

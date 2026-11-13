@@ -9,12 +9,18 @@
 #include <string>
 #include <string_view>
 
+#include "sys/unique_fd.h"
+
 namespace solibre::display {
 
 /// The file's text, nothing when it doesn't exist, or the errno. A file of
 /// more than `limit` bytes is `EFBIG`.
 std::expected<std::optional<std::string>, int> ReadSmallFile(
     const std::string &path, std::size_t limit);
+
+/// A descriptor of the folder at `path`, for `ReplaceFile`, or the errno
+/// (`ENOTDIR` for a file, `ENOENT` for a path that isn't there).
+std::expected<UniqueFd, int> OpenFolder(const std::string &path);
 
 /// Writes `<name>.new` in the folder `directory` and renames it over `name`,
 /// so a reader sees the old text or the new, never a part. The errno on a

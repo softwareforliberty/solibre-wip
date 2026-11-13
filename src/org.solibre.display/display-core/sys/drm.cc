@@ -190,6 +190,8 @@ std::expected<Screen, int> Screen::Read(int fd) {
   return screen;
 }
 
+const ScreenInfo &Screen::Info() const { return info_; }
+
 Screen::Screen(Screen &&other) noexcept
     : fd_(std::exchange(other.fd_, -1)),
       info_(std::move(other.info_)),

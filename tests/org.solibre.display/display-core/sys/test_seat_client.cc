@@ -53,7 +53,7 @@ using solibre::display::SeatDevice;
 using solibre::display::UniqueFd;
 
 constexpr int kReadOnly = O_RDONLY;
-constexpr int kReadWrite = O_RDWR;
+constexpr int kReadWrite = solibre::display::kOpenReadWrite;
 
 // A descriptor to pass: some open file.
 int SomeFile() { return OpenPath("/dev/null", O_RDWR); }

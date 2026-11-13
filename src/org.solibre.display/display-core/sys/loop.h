@@ -13,13 +13,17 @@
 
 namespace solibre::display {
 
+/// Blocks SIGTERM, so that one that arrives waits for the loop's signalfd,
+/// and the core exits 0 (R20). `main` calls it before anything else.
+/// The errno on a failure.
+std::expected<void, int> BlockTermination();
+
 class EventLoop {
  public:
   using Handler = std::function<void(std::uint32_t events)>;
 
-  /// Blocks SIGTERM, which `main` has done already so that one during the
-  /// start waits for the loop, and makes the epoll, signal and timer
-  /// descriptors. The errno on a failure.
+  /// Blocks SIGTERM, which `main` has done already (`BlockTermination`), and
+  /// makes the epoll, signal and timer descriptors. The errno on a failure.
   static std::expected<std::unique_ptr<EventLoop>, int> Create();
 
   /// Calls `handler` with the epoll events whenever `fd` is readable. The

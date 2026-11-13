@@ -220,16 +220,17 @@ seat_imports() {
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _seat-imports
 }
 
-# Lints gui-check's files that need the target's libraries (Q1): the Makefile's
-# goal runs the C++ linter with the flags `make build` compiles them with and
-# Cppcheck with its include folders, in a container with the build volume and
-# the vendor volumes, which hold the libraries' headers. The gate can't compile
-# these files.
+# Lints the files of gui-check and of the display core that need the target's
+# libraries (Q1): the Makefile's goals run the C++ linter with the flags `make
+# build` compiles them with and Cppcheck with its include folders, in a
+# container with the build volume and the vendor volumes, which hold the
+# libraries' headers. The gate can't compile these files.
 cxx_edges() {
   local volumes
   mapfile -t volumes < <(vendor_volumes)
   docker run --rm --network none -v "${PWD}:/os" "${volumes[@]}" \
-    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _lint-gui-check
+    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _lint-gui-check \
+    _lint-display
 }
 
 # Runs the libFuzzer harnesses over the helper's request decoder and the KDL

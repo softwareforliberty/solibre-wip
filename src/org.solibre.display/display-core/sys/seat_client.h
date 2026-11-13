@@ -3,6 +3,8 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_SEAT_CLIENT_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_SEAT_CLIENT_H_
 
+#include <fcntl.h>
+
 #include <cstdint>
 #include <expected>
 #include <map>
@@ -12,6 +14,9 @@
 #include "sys/unique_fd.h"
 
 namespace solibre::display {
+
+/// The flags of a device the core reads and writes, as `Open` takes them.
+inline constexpr int kOpenReadWrite = O_RDWR;
 
 /// How `Connect` waits for a helper that isn't there yet.
 struct RetryPolicy {

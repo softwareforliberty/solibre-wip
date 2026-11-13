@@ -57,7 +57,9 @@ setup_file() {
   stand_in_gui_check "${template}"
   stand_in_kdl "${template}"
   stand_in_seat_helper "${template}"
-  (cd "${template}" && build && make _kdl && seat_helper) >/dev/null 2>&1
+  stand_in_display_core "${template}"
+  (cd "${template}" && build && make _kdl && seat_helper && display_core) \
+    >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
   rm -rf "${TREE}"
@@ -126,6 +128,31 @@ stand_in_seat_helper() {
   printf 'int StandInSys() { return 2; }\n' \
     >"${display}/seat-helper/sys/other.cc"
   printf 'int StandInShared() { return 3; }\n' >"${display}/shared/devices.cc"
+}
+
+# A stand-in for the display core's sources, which need the real libraries'
+# headers: a program that calls one function of each stand-in library and of
+# the KDL parser's, so the linker keeps them all, a file in each of core/ and
+# sys/ whose function nothing calls, and a file of the shared facts, which the
+# seat helper's stand-in has made already.
+stand_in_display_core() {
+  local core="$1/src/org.solibre.display/display-core"
+  rm -rf "${core:?}"
+  mkdir -p "${core}/core" "${core}/sys"
+  cat >"${core}/main.cc" <<'CC'
+extern "C" int freetype_version(void);
+extern "C" int harfbuzz_version(void);
+extern "C" int input_version(void);
+extern "C" int xkbcommon_version(void);
+extern "C" int udev_new(void);
+int StandInParse();
+int main() {
+  return freetype_version() + harfbuzz_version() + input_version() +
+         xkbcommon_version() + udev_new() + StandInParse();
+}
+CC
+  printf 'int StandInDisplayCore() { return 1; }\n' >"${core}/core/stats.cc"
+  printf 'int StandInDisplaySys() { return 2; }\n' >"${core}/sys/other.cc"
 }
 
 # A stand-in for gui-check's sources, which need the real libraries' headers:
@@ -389,6 +416,12 @@ build() {
 # and starts at main.
 seat_helper() {
   make _seat-helper "SEAT_LINK_LIBS=-nostdlib -Wl,-e,main" 2>&1
+}
+
+# The display core links no libc++ or C library here, as the stand-ins have
+# none to link, and starts at main.
+display_core() {
+  make _display-core "DISPLAY_LINK_LIBS=-nostdlib -Wl,-e,main" 2>&1
 }
 
 # Fails when the build output shows a step whose repeat is wasted work: the
@@ -1893,6 +1926,132 @@ udev_imports() {
   run seat_helper
   [[ "${status}" -eq 0 ]]
   [[ -x build/obj/bundles/org.solibre.display/seat-helper ]]
+}
+
+# Covers: display-core R9, R10, R12, R17, R47
+@test "the display core is built from its own and the shared sources with the target C++ flags, and linked with the KDL archive and its Links" {
+  flags="$(cat build/obj/display-flags)"
+  for flag in -std=c++23 -fno-exceptions -fno-rtti -Wall -Werror \
+    -Isrc/org.solibre.display/display-core -Isrc/org.solibre.display \
+    -Isrc/org.solibre.kdl -Ibuild/obj/include; do
+    [[ " ${flags} " == *" ${flag} "* ]]
+  done
+  for object in main core/stats sys/other shared/devices; do
+    [[ -f "build/obj/display/${object}.o" ]]
+    [[ -f "build/obj/display/${object}.d" ]]
+  done
+  [[ -x build/obj/bundles/org.solibre.display/display-core ]]
+  run make -n -W src/org.solibre.display/display-core/main.cc _display-core
+  [[ "${output}" == *"build/obj/kdl/libkdl.a"* ]]
+  [[ "${output}" == *" -nostdlib++ -lc++"* ]]
+  [[ "${output}" == *"-rpath"*"org.llvm.libcxx"* ]]
+  [[ "${output}" == *"libinput"* && "${output}" == *"libudev"* ]]
+}
+
+# Covers: display-core R47
+@test "a display core build with nothing changed runs none of the build steps" {
+  run display_core
+
+  [[ "${status}" -eq 0 ]]
+  no_steps
+}
+
+# Covers: display-core R47
+@test "a touched source of the display core, of its shared facts or of the KDL parser recompiles its object and relinks to the same bytes" {
+  program="$(sha256sum build/obj/bundles/org.solibre.display/display-core)"
+  touch src/org.solibre.display/display-core/sys/other.cc
+  run display_core
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/display/sys/other.o "* ]]
+  [[ "${output}" == *"display-core.new"* ]]
+
+  touch src/org.solibre.display/shared/devices.cc
+  run display_core
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/display/shared/devices.o "* ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.display/display-core)" == "${program}" ]]
+
+  touch src/org.solibre.kdl/core/other.cc
+  run display_core
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/kdl/core/other.o "* ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.display/display-core)" == "${program}" ]]
+
+  run display_core
+  no_steps
+}
+
+# Covers: display-core R47
+@test "a changed source of the KDL parser relinks the display core" {
+  program="$(sha256sum build/obj/bundles/org.solibre.display/display-core)"
+  printf 'int StandInParse() { return 9; }\n' >src/org.solibre.kdl/core/parser.cc
+
+  run display_core
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"-c -o build/obj/kdl/core/parser.o "* ]]
+  [[ "${output}" == *"display-core.new"* ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.display/display-core)" != "${program}" ]]
+}
+
+# Covers: display-core R47
+@test "a changed source of the display core changes the program, and a deleted program is made again" {
+  program="$(sha256sum build/obj/bundles/org.solibre.display/display-core)"
+  printf 'int StandInDisplayCore() { return 9; }\n' \
+    >src/org.solibre.display/display-core/core/stats.cc
+
+  run display_core
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.display/display-core)" != "${program}" ]]
+
+  rm build/obj/bundles/org.solibre.display/display-core
+  run display_core
+  [[ "${status}" -eq 0 ]]
+  [[ -x build/obj/bundles/org.solibre.display/display-core ]]
+}
+
+# Covers: display-core R47
+@test "the display core's link follows the libraries' digests, not their remakes to the same bytes, and no object follows them" {
+  touch vendor/libraries/org.freedesktop.libinput/src/.get-version
+  run display_core
+  [[ "${output}" == *"rm -rf build/obj/libinput"* ]]
+  [[ "$(grep -c ' -c -o .*build/obj/display/' <<<"${output}")" -eq 0 ]]
+  [[ "${output}" != *"display-core.new"* ]]
+
+  printf 'int input_more(void) { return 2; }\n' \
+    >>vendor/libraries/org.freedesktop.libinput/src/stand_in.c
+  touch vendor/libraries/org.freedesktop.libinput/src/.get-version
+  run display_core
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o .*build/obj/display/' <<<"${output}")" -eq 0 ]]
+  [[ "${output}" == *"display-core.new"* ]]
+}
+
+# Covers: display-core R47
+@test "the Makefile finds the dependency files with a wildcard, never a find at parse" {
+  run grep -n 'shell find' Makefile
+
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: display-core Q1, Q6
+@test "the lint of the display core's edges names clang-tidy and Cppcheck, their sources and the target flags" {
+  mkdir -p src/org.solibre.display/display-core/devices
+  touch src/org.solibre.display/display-core/display.cc \
+    src/org.solibre.display/display-core/devices/input.cc
+
+  run make -n _lint-display
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"clang-tidy-18 --quiet "*"src/org.solibre.display/display-core/main.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/display-core/display.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/display-core/devices/input.cc"* ]]
+  [[ "${output}" == *"-- --config="*"/build/obj/settings/target-cxx.cfg -std=c++23 "* ]]
+  [[ "${output}" == *"cppcheck --std=c++20 "* ]]
+  [[ "${output}" == *"-I${PWD}/build/obj/libinput/prefix/include"* ]]
+  [[ "${output}" != *"display-core/core/"* && "${output}" != *"display-core/sys/"* ]]
 }
 
 # Covers: display-core R8

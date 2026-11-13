@@ -30,13 +30,30 @@ constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000;
 
 }  // namespace
 
-std::expected<std::unique_ptr<EventLoop>, int> EventLoop::Create() {
+namespace {
+
+sigset_t TerminationSet() {
   sigset_t terminate;
   sigemptyset(&terminate);
   sigaddset(&terminate, SIGTERM);
+  return terminate;
+}
+
+}  // namespace
+
+std::expected<void, int> BlockTermination() {
+  const sigset_t terminate = TerminationSet();
   if (::sigprocmask(SIG_BLOCK, &terminate, nullptr) != 0) {
     return std::unexpected(errno);
   }
+  return {};
+}
+
+std::expected<std::unique_ptr<EventLoop>, int> EventLoop::Create() {
+  if (auto blocked = BlockTermination(); !blocked.has_value()) {
+    return std::unexpected(blocked.error());
+  }
+  const sigset_t terminate = TerminationSet();
   UniqueFd epoll(::epoll_create1(EPOLL_CLOEXEC));
   if (!epoll.Valid()) {
     return std::unexpected(errno);

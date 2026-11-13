@@ -79,6 +79,18 @@ std::expected<std::optional<std::string>, int> ReadSmallFile(
   return std::optional<std::string>(std::move(*text));
 }
 
+std::expected<UniqueFd, int> OpenFolder(const std::string &path) {
+  // open is variadic in its C declaration.
+  // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  UniqueFd folder(
+      ::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOCTTY));
+  // NOLINTEND(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  if (!folder.Valid()) {
+    return std::unexpected(errno);
+  }
+  return folder;
+}
+
 std::expected<void, int> ReplaceFile(int directory, std::string_view name,
                                      std::string_view text) {
   if (name.find('/') != std::string_view::npos) {

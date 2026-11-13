@@ -1890,6 +1890,102 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     .PHONY: _gui-check
     _gui-check: $(GUICHECK_FILE) $(BUNDLES)/$(GUI_CHECK_BUNDLE)/manifest.kdl
 
+    # ── The display core (display-core R9 to R20, R29 to R31) ─────────────────
+    # Compiled object by object with the target's C++ flags, from its own
+    # sources and the shared facts', and linked with the KDL parser's archive
+    # and the library files of its Links, with the runpath of their bundles.
+    # libevdev and mtdev are only for the linker to check what libinput
+    # needs. Its objects follow the toolchain's digest and a flags file
+    # installed only when the flags change, and the headers they read, the
+    # libraries' and libc++'s included, through their dependency files, so a
+    # library that is remade to the same bytes recompiles nothing, and are
+    # compiled after the libraries are made. The link follows the libraries'
+    # digests.
+    DISPLAY_SRC_DIR   := src/$(DISPLAY_BUNDLE)/display-core
+    DISPLAY_WORK      := $(OBJ)/display
+    DISPLAY_FILE      := $(BUNDLES)/$(DISPLAY_BUNDLE)/$(DISPLAY_CORE_COMMAND)
+    DISPLAY_LINKS     := $(UDEV_BUNDLE) $(LIBINPUT_BUNDLE) $(XKBCOMMON_BUNDLE) \
+        $(FREETYPE_BUNDLE) $(HARFBUZZ_BUNDLE) $(LIBCXX_BUNDLE)
+    # What libinput needs in turn, which the linker finds but the core does not
+    # link.
+    DISPLAY_LINK_ONLY := $(LIBEVDEV_BUNDLE) $(MTDEV_BUNDLE)
+    # The libraries by file: all the Links but libc++, which the link names with
+    # -l and which a test replaces with its own.
+    DISPLAY_LIBRARIES = $(foreach b,$(filter-out $(LIBCXX_BUNDLE),$(DISPLAY_LINKS)),\
+        $(BUNDLES)/$(b)/$(call list_file,$(firstword $($(b)_FILES))))
+    DISPLAY_LINK_LIBS ?= -nostdlib++ -lc++
+    DISPLAY_SOURCES   := $(wildcard $(DISPLAY_SRC_DIR)/*.cc $(DISPLAY_SRC_DIR)/*/*.cc)
+    DISPLAY_SHARED    := $(wildcard $(SHARED_SRC_DIR)/*.cc)
+    DISPLAY_OBJECTS   := $(patsubst $(DISPLAY_SRC_DIR)/%.cc,$(DISPLAY_WORK)/%.o,$(DISPLAY_SOURCES)) \
+        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(DISPLAY_WORK)/shared/%.o,$(DISPLAY_SHARED))
+    # The prefixes' include folders of the libraries whose headers it reads.
+    DISPLAY_LIBRARY_INCLUDES = $(UDEV_PREFIX)/include $(LIBINPUT_PREFIX)/include \
+        $(XKBCOMMON_PREFIX)/include $(FREETYPE_PREFIX)/include/freetype2 \
+        $(HARFBUZZ_PREFIX)/include/harfbuzz
+    DISPLAY_CXXFLAGS = -I$(DISPLAY_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
+        -I$(KDL_SRC_DIR) -I$(OBJ)/include \
+        $(addprefix -isystem ,$(DISPLAY_LIBRARY_INCLUDES))
+    DISPLAY_FLAGS_FILE := $(OBJ)/display-flags
+    DISPLAY_DIGESTS   = $(DIGESTS)/toolchain $(call link_digests,$(DISPLAY_LINKS))
+
+    $(DISPLAY_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(DISPLAY_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    # The audit's lint of the core's edges: the composition and the device
+    # libraries, which read the libraries' headers and which the gate cannot
+    # compile natively. Clang-tidy with the flags every object gets and the
+    # target's config, and Cppcheck with the include folders.
+    DISPLAY_EDGE_SOURCES = $(DISPLAY_SRC_DIR)/main.cc $(DISPLAY_SRC_DIR)/display.cc \
+        $(wildcard $(DISPLAY_SRC_DIR)/devices/*.cc)
+    DISPLAY_TIDY = clang-tidy-18 --quiet $(DISPLAY_EDGE_SOURCES) -- \
+        --config=$(CURDIR)/$(SETTINGS)/target-cxx.cfg $(CXX_LANGUAGE) \
+        $(CXX_WARNINGS) -O2 $(DISPLAY_CXXFLAGS)
+    # Cppcheck's check for functions nothing calls reads the whole program, which
+    # the edges alone are not: the gate runs it over the whole tree.
+    DISPLAY_CPPCHECK = cppcheck --std=c++20 --language=c++ --quiet \
+        --enable=warning,portability --inline-suppr \
+        --error-exitcode=1 -I$(DISPLAY_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
+        -I$(KDL_SRC_DIR) -I$(OBJ)/include \
+        $(addprefix -I,$(DISPLAY_LIBRARY_INCLUDES)) $(DISPLAY_EDGE_SOURCES)
+
+    .PHONY: _lint-display
+    _lint-display:
+	$(DISPLAY_TIDY)
+	$(DISPLAY_CPPCHECK)
+
+    DISPLAY_OBJECT_DEPS = $(DISPLAY_FLAGS_FILE) $(DIGESTS)/toolchain
+
+    # The libraries' digests come before an object without making it again: the
+    # headers it reads must be in place, and any that change are found in the
+    # dependency files.
+    DISPLAY_ORDER := $(PATHS_H) $(IDENTITIES_H) $(call link_digests,$(DISPLAY_LINKS))
+    $(DISPLAY_WORK)/%.o: $(DISPLAY_SRC_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    $(DISPLAY_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(DISPLAY_WORK)/*.d $(DISPLAY_WORK)/*/*.d)
+
+    $(DISPLAY_FILE): $(call stamped,display-core)
+	$(NO_COMMAND)
+
+    $(call stamped,display-core): $(DISPLAY_OBJECTS) $(KDL_LIB) $(DISPLAY_DIGESTS) \
+        $(call missing,$(DISPLAY_FILE))
+	mkdir -p $(dir $(DISPLAY_FILE)) $(dir $@)
+	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(DISPLAY_LINKS),$(DISPLAY_LINK_ONLY)) \
+		-o $(DISPLAY_FILE).new $(DISPLAY_OBJECTS) $(KDL_LIB) $(DISPLAY_LIBRARIES) \
+		$(DISPLAY_LINK_LIBS)
+	$(CROSS_COMPILE)strip --strip-unneeded $(DISPLAY_FILE).new
+	$(call INSTALL_TO,$(DISPLAY_FILE)) && touch $@
+
+    .PHONY: _display-core
+    _display-core: $(DISPLAY_FILE)
+
     # ── Edition image ─────────────────────────────────────────────────────────
     # A fresh stage holds the edition's files; the timestamp and UUID are fixed,
     # so the same inputs give the same image (R14).

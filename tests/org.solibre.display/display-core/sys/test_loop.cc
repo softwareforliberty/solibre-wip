@@ -25,6 +25,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::BlockTermination;
 using solibre::display::EventLoop;
 using solibre::display::FailedWith;
 using solibre::display::NowMs;
@@ -87,6 +88,13 @@ void TestSigtermSentBeforeTheLoopWasMadeStillEndsRun() {
   CHECK(::kill(::getpid(), SIGTERM) == 0);
   const auto loop = MakeLoop();
   CHECK(loop->Run() == 0);
+}
+
+void TestBlockTerminationBlocksSigtermWithNoLoop() {
+  CHECK(BlockTermination().has_value());
+  sigset_t blocked;
+  CHECK(::sigprocmask(SIG_BLOCK, nullptr, &blocked) == 0);
+  CHECK(::sigismember(&blocked, SIGTERM) == 1);
 }
 
 void TestCreateBlocksSigterm() {
@@ -265,6 +273,7 @@ int main() {
   TestAReadyDescriptorCallsItsHandlerWithTheEvents();
   TestSigtermEndsRunWithStatusZeroAndKillsNothing();
   TestSigtermSentBeforeTheLoopWasMadeStillEndsRun();
+  TestBlockTerminationBlocksSigtermWithNoLoop();
   TestCreateBlocksSigterm();
   TestTheTimerFiresOnceAtItsTime();
   TestATimerInThePastFiresAtOnce();
