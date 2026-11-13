@@ -304,6 +304,12 @@ cxx_lint() {
   dev_obj make -s _libcxx-native _headers >/dev/null || return 1
   flags_line="$(dev_obj make -s _print-cxx-flags)" || return 1
   read -ra flags <<<"${flags_line}"
+  # The display core's text layer, and the tests of it, read the native
+  # FreeType's and HarfBuzz's headers.
+  local text_line text_flags=()
+  text_line="$(dev_obj make -s _harfbuzz-native _print-text-includes)" \
+    || return 1
+  read -ra text_flags <<<"${text_line}"
   local program group status=0
   for program in '' "${DISPLAY_CORE_DIR}" "${SEAT_DIR}"; do
     group=()
@@ -315,9 +321,14 @@ cxx_lint() {
         group+=("${file}")
       fi
     done
-    ((${#group[@]} == 0)) \
-      || cxx_lint_group "${program}" "${flags[@]}" -- "${group[@]}" \
-      || status=1
+    ((${#group[@]} == 0)) && continue
+    if [[ "${program}" == "${DISPLAY_CORE_DIR}" ]]; then
+      cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" -- \
+        "${group[@]}" || status=1
+    else
+      cxx_lint_group "${program}" "${flags[@]}" -- "${group[@]}" \
+        || status=1
+    fi
   done
   return "${status}"
 }

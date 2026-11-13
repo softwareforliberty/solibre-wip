@@ -238,6 +238,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_seat-core      := shared seat-helper/core
     CXX_LAYERS_seat-sys       := shared seat-helper/core seat-helper/sys
     CXX_LAYERS_display-core   := display-core/core
+    CXX_LAYERS_display-text   := display-core/core display-core/text
     CXX_LAYERS_display-render := display-core/core display-core/text \
         display-core/render
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
@@ -250,19 +251,36 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_seat-core      := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-sys       := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-core   := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_display-text   := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-render := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core display-shared seat-core seat-sys display-core display-render
+        kdl-core display-shared seat-core seat-sys display-core display-text \
+        display-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_seat-sys     := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_display-core := -Isrc/$(DISPLAY_BUNDLE)/display-core \
         -Isrc/$(KDL_BUNDLE)
-    CXX_INCLUDES_display-render := $(CXX_INCLUDES_display-core)
+    # The text and render kinds also read the native FreeType and HarfBuzz
+    # (R56): their headers when they compile, their libraries and a runpath
+    # to them when they link, and their stamps first. The libraries' folders
+    # come from their own fragments, so these are read when a recipe runs.
+    NATIVE_TEXT_INCLUDES = -isystem $(FREETYPE_NATIVE_PREFIX)/include/freetype2 \
+        -isystem $(HARFBUZZ_NATIVE_PREFIX)/include/harfbuzz
+    NATIVE_TEXT_LIBS = -L$(FREETYPE_NATIVE_PREFIX)/lib -L$(HARFBUZZ_NATIVE_PREFIX)/lib \
+        -lfreetype -lharfbuzz -Wl,-rpath,$(FREETYPE_NATIVE_PREFIX)/lib \
+        -Wl,-rpath,$(HARFBUZZ_NATIVE_PREFIX)/lib
+    CXX_INCLUDES_display-text   = $(CXX_INCLUDES_display-core) $(NATIVE_TEXT_INCLUDES)
+    CXX_INCLUDES_display-render = $(CXX_INCLUDES_display-core) $(NATIVE_TEXT_INCLUDES)
+    CXX_LIBS_display-text       = $(NATIVE_TEXT_LIBS)
+    CXX_LIBS_display-render     = $(NATIVE_TEXT_LIBS)
+    CXX_DEPS_display-text       = $(call stamped,freetype-native) $(call stamped,harfbuzz-native)
+    CXX_DEPS_display-render     = $(CXX_DEPS_display-text)
     # Files of another bundle that a kind's programs link as well: the core
     # reads its files with the KDL parser.
     CXX_ALSO_display-core     := $(wildcard src/$(KDL_BUNDLE)/core/*.cc)
+    CXX_ALSO_display-text     := $(CXX_ALSO_display-core)
     CXX_ALSO_display-render   := $(CXX_ALSO_display-core)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
     cxx_kind_layer = $(lastword $(CXX_LAYERS_$(1)))
@@ -399,7 +417,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(CXX_INCLUDES_$(call test_kind,$(1))) -I$(OBJ)/include, \
         $(if $(call is_sandbox,$(1)),$(SANDBOX_CPPFLAGS), \
         $(if $(filter core,$(call test_kind,$(1))),,$(INIT_CPPFLAGS))))
-    test_deps = $(if $(call is_cxx,$(1)),$(NATIVE_CXX_DEPS) $(PATHS_H), \
+    test_deps = $(if $(call is_cxx,$(1)),$(NATIVE_CXX_DEPS) $(PATHS_H) \
+        $(CXX_DEPS_$(call test_kind,$(1))), \
         $(if $(call is_sandbox,$(1)), \
         $(SANDBOX_HEADERS) $(SUPPORT_HEADERS), \
         $(if $(filter core,$(call test_kind,$(1))),$(INIT_HEADERS), \
@@ -483,7 +502,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(patsubst %.o,%.d,$(call test_objs,$(p))))
 
     $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)): $(TEST_OBJ)/%: $$(call test_objs,$$*)
-	$(call test_compile,$*) $(if $(call is_cxx,$*),$(TEST_CXX_LINK)) -o $@ $^
+	$(call test_compile,$*) $(if $(call is_cxx,$*),$(TEST_CXX_LINK)) -o $@ $^ $(CXX_LIBS_$(call test_kind,$*))
 
     .PHONY: _c-test-programs
     _c-test-programs: $(addprefix $(TEST_OBJ)/,$(TEST_PROGRAMS))
@@ -988,6 +1007,13 @@ $(subst $(CURDIR)/,,$(TOYBOX_ARGS))
     .PHONY: _print-cxx-flags
     _print-cxx-flags:
 	$(info $(CXX_LANGUAGE) $(CXX_WARNINGS))
+	@:
+
+    # The include folders of the native FreeType and HarfBuzz, which the gate's
+    # lint of the display core reads their headers from (R56).
+    .PHONY: _print-text-includes
+    _print-text-includes:
+	$(info $(NATIVE_TEXT_INCLUDES))
 	@:
 
     # The loader every program names as its interpreter, and the flags that

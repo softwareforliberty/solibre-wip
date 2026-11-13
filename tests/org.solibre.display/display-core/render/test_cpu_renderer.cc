@@ -5,8 +5,10 @@
 // the reference images of the fill, blend and damage cases.
 #include "render/cpu_renderer.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -16,9 +18,12 @@
 #include "core/colour.h"
 #include "core/draw_list.h"
 #include "core/geometry.h"
+#include "core/glyphs.h"
+#include "core/roles.h"
 #include "core/scene.h"
 #include "core/theme.h"
 #include "reference.h"
+#include "text/fonts.h"
 
 // The numbers below are pixel coordinates and channel values of the cases.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -27,10 +32,17 @@ namespace {
 using solibre::display::Colour;
 using solibre::display::CpuRenderer;
 using solibre::display::DrawCursor;
+using solibre::display::DrawGlyphs;
 using solibre::display::DrawList;
 using solibre::display::FillPolygon;
 using solibre::display::FillRect;
 using solibre::display::FillRoundedRect;
+using solibre::display::FontRef;
+using solibre::display::FontRole;
+using solibre::display::Fonts;
+using solibre::display::FontToken;
+using solibre::display::GlyphMask;
+using solibre::display::GlyphRun;
 using solibre::display::PixelRect;
 using solibre::display::PixelTarget;
 using solibre::display::PointF;
@@ -40,6 +52,7 @@ using solibre::display::Resolve;
 using solibre::display::StrokePolygon;
 using solibre::display::StrokeRoundedRect;
 using solibre::display::Variant;
+using solibre::display::testing::FakeShaper;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::display::testing::OfflineMatch;
@@ -467,24 +480,28 @@ void TestABorderStaysInsideItsClip() {
   CHECK(image.At(8, 8) == kCanary);
 }
 
-DrawList RoundedCase() {
+RectF Scaled(const RectF &rect, double scale) {
+  return {rect.x * scale, rect.y * scale, rect.width * scale,
+          rect.height * scale};
+}
+
+DrawList RoundedCase(double scale = 1) {
   DrawList list;
-  list.emplace_back(
-      FillRect{{0, 0, 256, 160}, {236, 238, 242, 255}, std::nullopt});
-  list.emplace_back(
-      FillRoundedRect{{12, 12, 60, 40}, 0, {40, 90, 200, 255}, std::nullopt});
-  list.emplace_back(
-      FillRoundedRect{{84, 12, 60, 40}, 4, {200, 70, 50, 255}, std::nullopt});
-  list.emplace_back(
-      FillRoundedRect{{156, 12, 60, 40}, 12, {30, 140, 80, 255}, std::nullopt});
-  list.emplace_back(FillRoundedRect{
-      {12.5, 64.25, 90, 30}, 100, {120, 60, 160, 255}, std::nullopt});
-  list.emplace_back(
-      FillRoundedRect{{120, 64, 50, 50}, 25, {20, 20, 20, 128}, std::nullopt});
-  list.emplace_back(FillRoundedRect{{186.5, 70.5, 40, 70},
-                                    9.5,
-                                    {220, 160, 20, 255},
-                                    PixelRect{186, 80, 41, 40}});
+  list.emplace_back(FillRect{
+      Scaled({0, 0, 256, 160}, scale), {236, 238, 242, 255}, std::nullopt});
+  const auto add = [&](const RectF &rect, double radius, const Colour &colour,
+                       std::optional<PixelRect> clip = std::nullopt) {
+    list.emplace_back(
+        FillRoundedRect{Scaled(rect, scale), radius * scale, colour, clip});
+  };
+  add({12, 12, 60, 40}, 0, {40, 90, 200, 255});
+  add({84, 12, 60, 40}, 4, {200, 70, 50, 255});
+  add({156, 12, 60, 40}, 12, {30, 140, 80, 255});
+  add({12.5, 64.25, 90, 30}, 100, {120, 60, 160, 255});
+  add({120, 64, 50, 50}, 25, {20, 20, 20, 128});
+  add({186.5, 70.5, 40, 70}, 9.5, {220, 160, 20, 255},
+      PixelRect{static_cast<int>(186 * scale), static_cast<int>(80 * scale),
+                static_cast<int>(41 * scale), static_cast<int>(40 * scale)});
   return list;
 }
 
@@ -705,13 +722,13 @@ void TestACursorPartlyOffTheTargetIsTheWholeOneCut() {
   CHECK(cut.At(91, 97) != 0);
 }
 
-DrawList CursorCase() {
+DrawList CursorCase(double scale = 1) {
   DrawList list;
-  list.emplace_back(
-      FillRect{{0, 0, 256, 160}, {236, 238, 242, 255}, std::nullopt});
+  list.emplace_back(FillRect{
+      Scaled({0, 0, 256, 160}, scale), {236, 238, 242, 255}, std::nullopt});
   for (const PointF at :
        {PointF{120, 70}, PointF{250, 40}, PointF{60, 150}, PointF{248, 148}}) {
-    DrawList cursor = CursorList(at.x, at.y, 1);
+    DrawList cursor = CursorList(at.x * scale, at.y * scale, scale);
     std::get<FillPolygon>(cursor.at(0)).colour = {255, 255, 255, 255};
     std::get<StrokePolygon>(cursor.at(1)).colour = {20, 20, 30, 255};
     list.insert(list.end(), cursor.begin(), cursor.end());
@@ -721,6 +738,188 @@ DrawList CursorCase() {
 
 void TestTheCursorCaseMatchesItsReference() {
   CHECK(MatchesReference("cursor", Draw(CursorCase(), 256, 160)));
+}
+
+// A run of one glyph with the given mask, whose pen is at the run's origin.
+std::shared_ptr<const GlyphRun> RunOf(
+    const std::shared_ptr<const GlyphMask> &mask, int glyphs = 1) {
+  auto run = std::make_shared<GlyphRun>();
+  for (int i = 0; i < glyphs; ++i) {
+    run->glyphs.push_back({mask, 10.0 * i, 0});
+  }
+  return run;
+}
+
+std::shared_ptr<const GlyphMask> MaskOfBytes(int width, int height,
+                                             std::vector<std::uint8_t> bytes,
+                                             int bearing_x = 0,
+                                             int bearing_y = 0) {
+  auto mask = std::make_shared<GlyphMask>();
+  mask->width = width;
+  mask->height = height;
+  mask->bearing_x = bearing_x;
+  mask->bearing_y = bearing_y;
+  mask->coverage = std::move(bytes);
+  return mask;
+}
+
+DrawList GlyphsOne(std::shared_ptr<const GlyphRun> run, const PointF &origin,
+                   const Colour &colour = kWhite,
+                   std::optional<PixelRect> clip = std::nullopt) {
+  DrawList list;
+  list.emplace_back(DrawGlyphs{std::move(run), origin, colour, clip});
+  return list;
+}
+
+void TestAGlyphMaskIsPlacedFromItsPenAndBearings() {
+  // A 2 by 2 mask whose top left is 3 right of the pen and 4 above the
+  // baseline, with the pen at (10, 20): its pixels are (13, 16) to (14, 17).
+  const auto run = RunOf(MaskOfBytes(2, 2, {255, 255, 255, 255}, 3, 4));
+  const Image image = Draw(GlyphsOne(run, {10, 20}), 24, 24, kCanary);
+  CHECK(image.At(13, 16) == Rgb(255, 255, 255));
+  CHECK(image.At(14, 17) == Rgb(255, 255, 255));
+  CHECK(image.At(12, 16) == kCanary);
+  CHECK(image.At(15, 16) == kCanary);
+  CHECK(image.At(13, 15) == kCanary);
+  CHECK(image.At(13, 18) == kCanary);
+}
+
+void TestAGlyphIsBlendedByItsCoverage() {
+  const auto run = RunOf(MaskOfBytes(4, 1, {0, 64, 128, 255}));
+  const Image image = Draw(GlyphsOne(run, {0, 0}, {255, 255, 255, 255}), 4, 1);
+  CHECK(image.At(0, 0) == 0);
+  CHECK(image.At(1, 0) == Rgb(64, 64, 64));
+  CHECK(image.At(2, 0) == Rgb(128, 128, 128));
+  CHECK(image.At(3, 0) == Rgb(255, 255, 255));
+  const Image faint = Draw(GlyphsOne(run, {0, 0}, {255, 255, 255, 128}), 4, 1);
+  CHECK(faint.At(2, 0) == Rgb(64, 64, 64));
+  CHECK(faint.At(3, 0) == Rgb(128, 128, 128));
+}
+
+void TestARunOfFullCoverageIsFilledWhateverIsUnderIt() {
+  const auto run = RunOf(MaskOfBytes(6, 1, {255, 255, 255, 255, 255, 255}));
+  const Image image =
+      Draw(GlyphsOne(run, {0, 0}, {9, 8, 7, 255}), 6, 1, kCanary);
+  for (int x = 0; x < 6; ++x) {
+    CHECK(image.At(x, 0) == Rgb(9, 8, 7));
+  }
+}
+
+void TestEachGlyphOfARunIsDrawnAtItsOwnPen() {
+  FakeShaper shaper;
+  const auto run =
+      std::make_shared<const GlyphRun>(shaper.Shape(FontRole::kBody, "ab"));
+  const Image image = Draw(GlyphsOne(run, {5, 15}), 32, 20, kCanary);
+  // The fake glyphs are 8 by 10, 1 right of the pen, 10 above the baseline,
+  // and the pens are 10 apart.
+  CHECK(image.At(6, 5) == Rgb(255, 255, 255));
+  CHECK(image.At(13, 14) == Rgb(255, 255, 255));
+  CHECK(image.At(14, 5) == kCanary);
+  CHECK(image.At(16, 5) == Rgb(255, 255, 255));
+  CHECK(image.At(23, 14) == Rgb(255, 255, 255));
+  CHECK(image.At(24, 5) == kCanary);
+}
+
+void TestAPenBetweenPixelsIsRoundedToTheNearestPixel() {
+  const auto run = RunOf(MaskOfBytes(1, 1, {255}));
+  const Image down = Draw(GlyphsOne(run, {2.4, 3.6}), 8, 8, kCanary);
+  CHECK(down.At(2, 4) == Rgb(255, 255, 255));
+  const Image up = Draw(GlyphsOne(run, {2.6, 3.4}), 8, 8, kCanary);
+  CHECK(up.At(3, 3) == Rgb(255, 255, 255));
+}
+
+void TestAGlyphIsCutByItsClipTheRegionAndTheTarget() {
+  const auto run = RunOf(MaskOfBytes(8, 1, std::vector<std::uint8_t>(8, 255)));
+  const Image clipped = Draw(
+      GlyphsOne(run, {0, 0}, kWhite, PixelRect{2, 0, 3, 1}), 8, 1, kCanary);
+  CHECK(clipped.At(1, 0) == kCanary);
+  CHECK(clipped.At(2, 0) == Rgb(255, 255, 255));
+  CHECK(clipped.At(4, 0) == Rgb(255, 255, 255));
+  CHECK(clipped.At(5, 0) == kCanary);
+  const Image off = Draw(GlyphsOne(run, {-4, 0}), 6, 1, kCanary);
+  CHECK(off.At(3, 0) == Rgb(255, 255, 255));
+  CHECK(off.At(4, 0) == kCanary);
+  Image regional(8, 1, kCanary);
+  CpuRenderer renderer;
+  PixelTarget target = regional.Target();
+  renderer.Render(GlyphsOne(run, {0, 0}), Region(PixelRect{6, 0, 10, 1}),
+                  target);
+  CHECK(regional.At(5, 0) == kCanary);
+  CHECK(regional.At(6, 0) == Rgb(255, 255, 255));
+}
+
+void TestAnEmptyMaskANullMaskAndAnEmptyRunDrawNothing() {
+  auto run = std::make_shared<GlyphRun>();
+  run->glyphs.push_back({nullptr, 0, 0});
+  run->glyphs.push_back({std::make_shared<GlyphMask>(), 4, 0});
+  const Image image = Draw(GlyphsOne(run, {0, 4}), 8, 8, kCanary);
+  CHECK(image.At(0, 4) == kCanary);
+  CHECK(Draw(GlyphsOne(std::make_shared<GlyphRun>(), {0, 0}), 4, 4, kCanary)
+            .At(0, 0) == kCanary);
+  CHECK(Draw(GlyphsOne(nullptr, {0, 0}), 4, 4, kCanary).At(0, 0) == kCanary);
+}
+
+// The vendored Inter at the cases' sizes, with the one weight for both roles.
+Fonts Inter(double scale, double weight) {
+  const FontRef inter{"me.rsms.inter", "InterVariable.ttf"};
+  const std::array<FontToken, 2> tokens{FontToken{"title", inter, 24, weight},
+                                        FontToken{"body", inter, 14, weight}};
+  auto fonts = Fonts::Load(tokens, scale, [](const FontRef &ref) {
+    return "vendor/fonts/" + ref.bundle + "/src/" + ref.file;
+  });
+  CHECK(fonts.has_value());
+  return std::move(*fonts);
+}
+
+void AddText(DrawList &list, Fonts &fonts, FontRole role, const PointF &origin,
+             const Colour &colour,
+             std::optional<PixelRect> clip = std::nullopt) {
+  list.emplace_back(
+      DrawGlyphs{std::make_shared<const GlyphRun>(fonts.Shape(role, "Solibre")),
+                 origin, colour, clip});
+}
+
+// `Solibre` at 14 and 24 units in weights 400 and 700, the last cut at a
+// box's right edge.
+DrawList TextCase(double scale) {
+  Fonts regular = Inter(scale, 400);
+  Fonts bold = Inter(scale, 700);
+  const Colour ink{30, 30, 40, 255};
+  DrawList list;
+  list.emplace_back(FillRect{
+      {0, 0, 256 * scale, 160 * scale}, {248, 248, 250, 255}, std::nullopt});
+  AddText(list, regular, FontRole::kBody, {10 * scale, 30 * scale}, ink);
+  AddText(list, bold, FontRole::kBody, {110 * scale, 30 * scale}, ink);
+  AddText(list, regular, FontRole::kTitle, {10 * scale, 70 * scale}, ink);
+  AddText(list, bold, FontRole::kTitle, {130 * scale, 70 * scale}, ink);
+  list.emplace_back(FillRect{{10 * scale, 90 * scale, 70 * scale, 40 * scale},
+                             {255, 235, 200, 255},
+                             std::nullopt});
+  AddText(
+      list, bold, FontRole::kTitle, {10 * scale, 120 * scale}, ink,
+      PixelRect{static_cast<int>(10 * scale), static_cast<int>(90 * scale),
+                static_cast<int>(70 * scale), static_cast<int>(40 * scale)});
+  return list;
+}
+
+void TestTheTextCaseMatchesItsReference() {
+  CHECK(MatchesReference("text", Draw(TextCase(1), 256, 160)));
+}
+
+void TestTheScaleTwoCaseMatchesItsReference() {
+  DrawList list = RoundedCase(2);
+  const DrawList text = TextCase(2);
+  list.insert(list.end(), text.begin() + 1, text.end());
+  CHECK(MatchesReference("scale-2", Draw(list, 512, 320)));
+}
+
+void TestTheScaleOneAndAHalfCaseMatchesItsReference() {
+  DrawList list = RoundedCase(1.5);
+  const DrawList text = TextCase(1.5);
+  list.insert(list.end(), text.begin() + 1, text.end());
+  const DrawList cursor = CursorCase(1.5);
+  list.insert(list.end(), cursor.begin() + 1, cursor.end());
+  CHECK(MatchesReference("scale-1.5", Draw(list, 384, 240)));
 }
 
 }  // namespace
@@ -776,5 +975,15 @@ int main() {
   TestACursorAtAnotherPixelMatchesOneDrawnFresh();
   TestACursorPartlyOffTheTargetIsTheWholeOneCut();
   TestTheCursorCaseMatchesItsReference();
+  TestAGlyphMaskIsPlacedFromItsPenAndBearings();
+  TestAGlyphIsBlendedByItsCoverage();
+  TestARunOfFullCoverageIsFilledWhateverIsUnderIt();
+  TestEachGlyphOfARunIsDrawnAtItsOwnPen();
+  TestAPenBetweenPixelsIsRoundedToTheNearestPixel();
+  TestAGlyphIsCutByItsClipTheRegionAndTheTarget();
+  TestAnEmptyMaskANullMaskAndAnEmptyRunDrawNothing();
+  TestTheTextCaseMatchesItsReference();
+  TestTheScaleTwoCaseMatchesItsReference();
+  TestTheScaleOneAndAHalfCaseMatchesItsReference();
   return check_status();
 }

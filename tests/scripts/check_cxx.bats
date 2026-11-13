@@ -33,6 +33,9 @@ make() {
   printf '%s\n' "$*" >>"${BATS_TEST_TMPDIR}/goals"
   case "$*" in
     "-s _libcxx-native _headers") ;;
+    "-s _harfbuzz-native _print-text-includes")
+      command make -s -C "${BATS_TEST_TMPDIR}" _print-text-includes
+      ;;
     "-s _print-cxx-flags")
       command make -s -C "${BATS_TEST_TMPDIR}" _print-cxx-flags
       ;;
@@ -242,6 +245,29 @@ CODE
   [[ "$(grep -c -x -e '-Isrc/org.solibre.display/seat-helper' \
     "${BATS_TEST_TMPDIR}/args")" -eq 1 ]]
   [[ "$(grep -c -x -e '-Isrc/org.solibre.display' "${BATS_TEST_TMPDIR}/args")" -eq 3 ]]
+}
+
+# Covers: display-core R56
+@test "the lint gives the display core the native FreeType and HarfBuzz include folders" {
+  write_good
+  mkdir -p src/org.solibre.display/display-core/text
+  local text=src/org.solibre.display/display-core/text/t.cc
+  cp "${good}" "${text}"
+  # shellcheck disable=SC2329 # The gate's lint calls this.
+  dev_obj() {
+    case "$1" in
+      env) printf '%s\n' "${@:7}" >>"${BATS_TEST_TMPDIR}/args" ;;
+      *) "$@" ;;
+    esac
+  }
+
+  run cxx_lint "${good}" "${text}"
+
+  [[ "${status}" -eq 0 ]]
+  grep -qx -e '-s _harfbuzz-native _print-text-includes' "${BATS_TEST_TMPDIR}/goals"
+  [[ "$(grep -c -x -e '-isystem' "${BATS_TEST_TMPDIR}/args")" -eq 2 ]]
+  grep -qx -e '.*/include/freetype2' "${BATS_TEST_TMPDIR}/args"
+  grep -qx -e '.*/include/harfbuzz' "${BATS_TEST_TMPDIR}/args"
 }
 
 # A repository with the four C++ folders and a C header beside each kind.

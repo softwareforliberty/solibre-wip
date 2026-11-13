@@ -12,12 +12,16 @@
 #include "core/colour.h"
 #include "core/draw_list.h"
 #include "core/geometry.h"
+#include "core/glyphs.h"
 #include "coverage.h"
 #include "raster.h"
 #include "rounded.h"
 
 namespace solibre::display {
 namespace {
+
+// Far past any screen, so that a huge value can still be an `int`.
+constexpr double kLimit = 1e9;
 
 /// The overlap of the cell [cell, cell + 1) with [low, high), 0 to 1.
 double CellCoverage(double low, double high, int cell) {
@@ -96,6 +100,34 @@ void DrawStroke(PixelTarget &target, const StrokeRoundedRect &stroke,
   DrawRounded(target, area, outer, inner, stroke.colour, scratch);
 }
 
+/// A run's glyphs, each mask placed on the pixel nearest its pen, which is
+/// inside the run's bounds.
+void DrawGlyphRun(PixelTarget &target, const DrawGlyphs &glyphs,
+                  const PixelRect &area) {
+  if (glyphs.run == nullptr) {
+    return;
+  }
+  const auto pixel = [](double position) {
+    return static_cast<int>(std::clamp(std::round(position), -kLimit, kLimit));
+  };
+  for (const PlacedGlyph &glyph : glyphs.run->glyphs) {
+    if (glyph.mask == nullptr) {
+      continue;
+    }
+    const GlyphMask &mask = *glyph.mask;
+    const auto size = static_cast<std::size_t>(std::max(mask.width, 0)) *
+                      static_cast<std::size_t>(std::max(mask.height, 0));
+    if (size == 0 || mask.coverage.size() != size) {
+      continue;
+    }
+    DrawCoverage(target, area,
+                 {mask.coverage, mask.width, mask.height,
+                  pixel(glyphs.origin.x + glyph.x) + mask.bearing_x,
+                  pixel(glyphs.origin.y + glyph.y) - mask.bearing_y},
+                 glyphs.colour);
+  }
+}
+
 }  // namespace
 
 void CpuRenderer::Draw(const Command &command, const PixelRect &area,
@@ -118,6 +150,8 @@ void CpuRenderer::Draw(const Command &command, const PixelRect &area,
   } else if (const auto *outline = std::get_if<StrokePolygon>(&command)) {
     DrawPolygon(outline->points, outline->width, true, outline->colour, area,
                 target);
+  } else if (const auto *glyphs = std::get_if<DrawGlyphs>(&command)) {
+    DrawGlyphRun(target, *glyphs, area);
   }
 }
 
