@@ -3,6 +3,7 @@
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_RENDER_CPU_RENDERER_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include "core/draw_list.h"
@@ -35,6 +36,8 @@ class CpuRenderer final : public Renderer {
   RenderCounts counts_;
   // The bounds of the list's commands, kept to reuse their storage.
   std::vector<PixelRect> bounds_;
+  // The coverage of a run of edge pixels, kept to reuse its storage.
+  std::vector<std::uint8_t> scratch_;
 };
 
 }  // namespace solibre::display

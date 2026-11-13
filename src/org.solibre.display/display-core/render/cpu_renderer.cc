@@ -4,13 +4,16 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <variant>
+#include <vector>
 
 #include "core/colour.h"
 #include "core/draw_list.h"
 #include "core/geometry.h"
 #include "raster.h"
+#include "rounded.h"
 
 namespace solibre::display {
 namespace {
@@ -76,6 +79,22 @@ void DrawFillRect(PixelTarget &target, const FillRect &fill,
   }
 }
 
+/// A border of `width` inside the rectangle: the rectangle less the one
+/// that many units in, whose corners have that much less radius.
+void DrawStroke(PixelTarget &target, const StrokeRoundedRect &stroke,
+                const PixelRect &area, std::vector<std::uint8_t> &scratch) {
+  const RoundedRect outer(stroke.rect, stroke.radius);
+  std::optional<RoundedRect> inner;
+  const RectF &rect = stroke.rect;
+  if (rect.width > 2 * stroke.width && rect.height > 2 * stroke.width) {
+    inner.emplace(RectF{rect.x + stroke.width, rect.y + stroke.width,
+                        rect.width - (2 * stroke.width),
+                        rect.height - (2 * stroke.width)},
+                  std::max(outer.Radius() - stroke.width, 0.0));
+  }
+  DrawRounded(target, area, outer, inner, stroke.colour, scratch);
+}
+
 }  // namespace
 
 void CpuRenderer::Draw(const Command &command, const PixelRect &area,
@@ -83,6 +102,16 @@ void CpuRenderer::Draw(const Command &command, const PixelRect &area,
   ++counts_.commands;
   if (const auto *fill = std::get_if<FillRect>(&command)) {
     DrawFillRect(target, *fill, area);
+  } else if (const auto *rounded = std::get_if<FillRoundedRect>(&command)) {
+    if (rounded->radius <= 0) {
+      DrawFillRect(target, {rounded->rect, rounded->colour, rounded->clip},
+                   area);
+    } else {
+      DrawRounded(target, area, RoundedRect(rounded->rect, rounded->radius),
+                  std::nullopt, rounded->colour, scratch_);
+    }
+  } else if (const auto *stroke = std::get_if<StrokeRoundedRect>(&command)) {
+    DrawStroke(target, *stroke, area, scratch_);
   }
 }
 

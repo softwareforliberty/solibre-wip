@@ -36,6 +36,12 @@ inline constexpr int kByteBits = 8;
 /// colour, is a fill, which reads no pixel.
 void BlendRun(std::span<std::uint32_t> row, const Colour &colour, int coverage);
 
+/// Draws `colour` over the pixels of `row` by their own coverage, one byte
+/// each, which has as many as `row`. Runs of 255 of an opaque colour are
+/// fills.
+void BlendCoverage(std::span<std::uint32_t> row, const Colour &colour,
+                   std::span<const std::uint8_t> coverage);
+
 }  // namespace solibre::display::raster
 
 #endif  // SOLIBRE_DISPLAY_DISPLAY_CORE_RENDER_RASTER_H_

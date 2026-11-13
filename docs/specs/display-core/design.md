@@ -337,7 +337,9 @@ header as `"shared/<file>.h"`.
   - **Solid rows:** a run of pixels with full coverage in an opaque colour
     is a row fill, with no blend: fills, rounded-rectangle interiors, a
     border's straight sides, and the runs of 255 in a glyph or cursor mask
-    row, found by scanning the row.
+    row, found by scanning the row. In a row a rounded corner crosses,
+    only the pixels the curve crosses are sampled, and the span between
+    them is a solid row.
   - **Integer blending:** coverage and alpha are 0 to 255, and a product
     is divided by 255 with shifts (`(x + 128 + ((x + 128) >> 8)) >> 8`).
     Floating point is used only for the coverage of a pixel that a corner,
@@ -925,3 +927,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Image tool, Smoke test, Build, Testing | `compare` gains `--only` beside `--region`; the smoke boxes come from `scene-boxes.txt`, written by `update-references` and checked by `test_cpu_renderer`. | spike-1 architecture-reviewer 7 and 8, spec-reviewer 10 and 28, bug-reviewer 4 and 14. |
 | 2026-11-13 | CPU renderer, Smoke test, Traceability | Integer blending and solid row fills; a second smoke boot at 2560x1600 runs `frame time at scale 2`. | The user's answer to spike-1 performance-reviewer 1: Q3 holds at both scales, with separate limits. |
 | 2026-11-13 | CPU renderer, Testing | `CpuRenderer::Counts()` (commands dispatched, masks built); `test_cpu_renderer` checks a cached cursor builds no mask and a missed command isn't dispatched. | design-3 architecture-reviewer 1: the fast paths don't change the output, so no unit test or Mull saw them. |
+| 2026-11-13 | CPU renderer | A dispatched command loops only over its bounds, clip and rectangle; a corner row samples only the curve's pixels and fills the span between as a solid row. | design-3 architecture-reviewer 2. |

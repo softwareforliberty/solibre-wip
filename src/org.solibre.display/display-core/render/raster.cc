@@ -50,4 +50,26 @@ void BlendRun(std::span<std::uint32_t> row, const Colour &colour,
   }
 }
 
+void BlendCoverage(std::span<std::uint32_t> row, const Colour &colour,
+                   std::span<const std::uint8_t> coverage) {
+  const bool opaque = colour.alpha == kOpaque;
+  std::size_t at = 0;
+  while (at < row.size()) {
+    if (opaque && coverage[at] == kFull) {
+      std::size_t end = at + 1;
+      while (end < row.size() && coverage[end] == kFull) {
+        ++end;
+      }
+      std::ranges::fill(row.subspan(at, end - at), Pack(colour));
+      at = end;
+      continue;
+    }
+    const int alpha = AlphaOf(colour, coverage[at]);
+    if (alpha != 0) {
+      row[at] = BlendPixel(colour, row[at], alpha);
+    }
+    ++at;
+  }
+}
+
 }  // namespace solibre::display::raster

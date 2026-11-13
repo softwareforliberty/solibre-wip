@@ -24,9 +24,12 @@ using solibre::display::Colour;
 using solibre::display::CpuRenderer;
 using solibre::display::DrawList;
 using solibre::display::FillRect;
+using solibre::display::FillRoundedRect;
 using solibre::display::PixelRect;
 using solibre::display::PixelTarget;
+using solibre::display::RectF;
 using solibre::display::Region;
+using solibre::display::StrokeRoundedRect;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::display::testing::OfflineMatch;
@@ -283,6 +286,222 @@ void TestTheDamageCaseKeepsWhatIsOutsideTheDamage() {
   CHECK(MatchesReference("damage", full));
 }
 
+DrawList RoundedOne(double radius, const RectF &rect = {0, 0, 16, 16}) {
+  DrawList list;
+  list.emplace_back(FillRoundedRect{rect, radius, kWhite, std::nullopt});
+  return list;
+}
+
+void TestARoundedCornerIsCoveredByTheDistanceToItsArc() {
+  // The arc's centre is (4, 4); a pixel's coverage is 0.5 less its centre's
+  // distance from the arc, from 0 to 1.
+  const Image image = Draw(RoundedOne(4), 16, 16);
+  CHECK(image.At(0, 0) == 0);
+  CHECK(image.At(1, 1) == Rgb(246, 246, 246));
+  CHECK(image.At(0, 1) == Rgb(51, 51, 51));
+  CHECK(image.At(1, 0) == Rgb(51, 51, 51));
+  CHECK(image.At(0, 2) == Rgb(176, 176, 176));
+  CHECK(image.At(2, 1) == Rgb(255, 255, 255));
+  CHECK(image.At(2, 2) == Rgb(255, 255, 255));
+}
+
+void TestTheStraightSidesOfARoundedRectangleAreFilled() {
+  const Image image = Draw(RoundedOne(4), 16, 16);
+  CHECK(image.At(8, 0) == Rgb(255, 255, 255));
+  CHECK(image.At(0, 8) == Rgb(255, 255, 255));
+}
+
+void TestTheFourCornersMirrorEachOther() {
+  const Image image = Draw(RoundedOne(5), 16, 16);
+  for (int y = 0; y < 16; ++y) {
+    for (int x = 0; x < 16; ++x) {
+      CHECK(image.At(x, y) == image.At(15 - x, y));
+      CHECK(image.At(x, y) == image.At(x, 15 - y));
+    }
+  }
+}
+
+void TestARadiusOfZeroIsARectangle() {
+  const RectF rect{0.5, 0.25, 6.5, 5.5};
+  const Image rounded = Draw(RoundedOne(0, rect), 8, 8);
+  DrawList plain;
+  plain.emplace_back(FillRect{rect, kWhite, std::nullopt});
+  CHECK(rounded.pixels == Draw(plain, 8, 8).pixels);
+}
+
+void TestARadiusPastHalfTheSideMakesAPill() {
+  const Image pill = Draw(RoundedOne(100, {0, 0, 16, 8}), 16, 8);
+  const Image cut = Draw(RoundedOne(4, {0, 0, 16, 8}), 16, 8);
+  CHECK(pill.pixels == cut.pixels);
+  CHECK(pill.At(0, 0) == 0);
+  CHECK(pill.At(8, 0) == Rgb(255, 255, 255));
+  CHECK(pill.At(4, 4) == Rgb(255, 255, 255));
+}
+
+void TestARoundedRectangleStaysInsideItsClipAndRegion() {
+  const Image image = Draw(
+      [] {
+        DrawList list;
+        list.emplace_back(
+            FillRoundedRect{{0, 0, 16, 16}, 4, kWhite, PixelRect{6, 0, 4, 16}});
+        return list;
+      }(),
+      16, 16, kCanary);
+  CHECK(image.At(5, 8) == kCanary);
+  CHECK(image.At(10, 8) == kCanary);
+  CHECK(image.At(6, 8) == Rgb(255, 255, 255));
+  CHECK(image.At(9, 15) == Rgb(255, 255, 255));
+  // The clip also cuts a corner: its arc pixels fall outside the clip.
+  const Image corner = Draw(
+      [] {
+        DrawList list;
+        list.emplace_back(
+            FillRoundedRect{{0, 0, 16, 16}, 4, kWhite, PixelRect{0, 0, 3, 3}});
+        return list;
+      }(),
+      16, 16, kCanary);
+  CHECK(corner.At(0, 0) == kCanary);
+  CHECK(corner.At(2, 2) == Rgb(255, 255, 255));
+  CHECK(corner.At(3, 3) == kCanary);
+}
+
+void TestARoundedRectangleOffTheTargetIsCut() {
+  const Image image = Draw(RoundedOne(6, {-4, -4, 12, 12}), 8, 8, kCanary);
+  CHECK(image.At(0, 0) == Rgb(255, 255, 255));
+  CHECK(image.At(7, 7) == kCanary);
+  const Image far = Draw(RoundedOne(6, {4, 4, 100, 100}), 8, 8, kCanary);
+  CHECK(far.At(7, 7) == Rgb(255, 255, 255));
+  CHECK(far.At(3, 3) == kCanary);
+}
+
+void TestATranslucentRoundedRectangleBlendsItsInterior() {
+  const Image image = Draw(
+      [] {
+        DrawList list;
+        list.emplace_back(FillRoundedRect{
+            {0, 0, 16, 16}, 4, {255, 255, 255, 128}, std::nullopt});
+        return list;
+      }(),
+      16, 16);
+  CHECK(image.At(8, 8) == Rgb(128, 128, 128));
+  CHECK(image.At(0, 0) == 0);
+}
+
+DrawList BorderOne(double radius, double width,
+                   const RectF &rect = {0, 0, 16, 16}) {
+  DrawList list;
+  list.emplace_back(
+      StrokeRoundedRect{rect, radius, width, kWhite, std::nullopt});
+  return list;
+}
+
+void TestABorderIsDrawnInsideItsRectangle() {
+  const Image image = Draw(BorderOne(4, 2), 16, 16);
+  CHECK(image.At(8, 0) == Rgb(255, 255, 255));
+  CHECK(image.At(8, 1) == Rgb(255, 255, 255));
+  CHECK(image.At(8, 2) == 0);
+  CHECK(image.At(8, 8) == 0);
+  CHECK(image.At(0, 0) == 0);
+}
+
+void TestABordersSidesAreAsWideAsItsWidth() {
+  const Image image = Draw(BorderOne(4, 2), 16, 16);
+  CHECK(image.At(8, 14) == Rgb(255, 255, 255));
+  CHECK(image.At(8, 15) == Rgb(255, 255, 255));
+  CHECK(image.At(0, 8) == Rgb(255, 255, 255));
+  CHECK(image.At(1, 8) == Rgb(255, 255, 255));
+  CHECK(image.At(2, 8) == 0);
+  CHECK(image.At(14, 8) == Rgb(255, 255, 255));
+  CHECK(image.At(15, 8) == Rgb(255, 255, 255));
+}
+
+void TestABordersCornerIsTheOuterArcLessTheInnerOne() {
+  // The outer and inner arcs share a centre, (4, 4), with radii 4 and 2.
+  const Image image = Draw(BorderOne(4, 2), 16, 16);
+  CHECK(image.At(1, 1) == Rgb(246, 246, 246));
+  CHECK(image.At(1, 2) == Rgb(255, 255, 255));
+  CHECK(image.At(2, 2) == Rgb(158, 158, 158));
+  CHECK(image.At(3, 3) == 0);
+  CHECK(image.At(14, 14) == Rgb(246, 246, 246));
+}
+
+void TestAFractionalBorderIsPartlyCoveredAtItsInnerEdge() {
+  // The inner edge is at 1.5: half of row 1 is under the inside, which has
+  // 128 of coverage, and the border has the 127 that is left.
+  const Image image = Draw(BorderOne(0, 1.5), 16, 16);
+  CHECK(image.At(8, 0) == Rgb(255, 255, 255));
+  CHECK(image.At(8, 1) == Rgb(127, 127, 127));
+  CHECK(image.At(8, 2) == 0);
+}
+
+void TestABorderAsWideAsHalfTheRectangleFillsIt() {
+  const Image border = Draw(BorderOne(3, 8), 16, 16);
+  const Image fill = Draw(RoundedOne(3), 16, 16);
+  CHECK(border.pixels == fill.pixels);
+  const Image wider = Draw(BorderOne(3, 20), 16, 16);
+  CHECK(wider.pixels == fill.pixels);
+}
+
+void TestABorderStaysInsideItsClip() {
+  const Image image = Draw(
+      [] {
+        DrawList list;
+        list.emplace_back(StrokeRoundedRect{
+            {0, 0, 16, 16}, 4, 2, kWhite, PixelRect{0, 4, 16, 8}});
+        return list;
+      }(),
+      16, 16, kCanary);
+  CHECK(image.At(8, 0) == kCanary);
+  CHECK(image.At(0, 8) == Rgb(255, 255, 255));
+  CHECK(image.At(8, 8) == kCanary);
+}
+
+DrawList RoundedCase() {
+  DrawList list;
+  list.emplace_back(
+      FillRect{{0, 0, 256, 160}, {236, 238, 242, 255}, std::nullopt});
+  list.emplace_back(
+      FillRoundedRect{{12, 12, 60, 40}, 0, {40, 90, 200, 255}, std::nullopt});
+  list.emplace_back(
+      FillRoundedRect{{84, 12, 60, 40}, 4, {200, 70, 50, 255}, std::nullopt});
+  list.emplace_back(
+      FillRoundedRect{{156, 12, 60, 40}, 12, {30, 140, 80, 255}, std::nullopt});
+  list.emplace_back(FillRoundedRect{
+      {12.5, 64.25, 90, 30}, 100, {120, 60, 160, 255}, std::nullopt});
+  list.emplace_back(
+      FillRoundedRect{{120, 64, 50, 50}, 25, {20, 20, 20, 128}, std::nullopt});
+  list.emplace_back(FillRoundedRect{{186.5, 70.5, 40, 70},
+                                    9.5,
+                                    {220, 160, 20, 255},
+                                    PixelRect{186, 80, 41, 40}});
+  return list;
+}
+
+DrawList BorderCase() {
+  DrawList list;
+  list.emplace_back(
+      FillRect{{0, 0, 256, 160}, {250, 250, 250, 255}, std::nullopt});
+  list.emplace_back(StrokeRoundedRect{
+      {12, 12, 100, 60}, 12, 1, {40, 90, 200, 255}, std::nullopt});
+  list.emplace_back(StrokeRoundedRect{
+      {128, 12, 100, 60}, 12, 2, {200, 70, 50, 255}, std::nullopt});
+  list.emplace_back(StrokeRoundedRect{
+      {12.5, 88.5, 100, 60}, 20, 2, {30, 140, 80, 255}, std::nullopt});
+  list.emplace_back(StrokeRoundedRect{
+      {128, 88, 100, 60}, 0, 2, {20, 20, 20, 255}, std::nullopt});
+  list.emplace_back(StrokeRoundedRect{
+      {148, 100, 60, 36}, 6, 3, {120, 60, 160, 128}, std::nullopt});
+  return list;
+}
+
+void TestTheRoundedCaseMatchesItsReference() {
+  CHECK(MatchesReference("rounded", Draw(RoundedCase(), 256, 160)));
+}
+
+void TestTheBorderCaseMatchesItsReference() {
+  CHECK(MatchesReference("border", Draw(BorderCase(), 256, 160)));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -305,5 +524,21 @@ int main() {
   TestTheFillCaseMatchesItsReference();
   TestTheBlendCaseMatchesItsReference();
   TestTheDamageCaseKeepsWhatIsOutsideTheDamage();
+  TestARoundedCornerIsCoveredByTheDistanceToItsArc();
+  TestTheStraightSidesOfARoundedRectangleAreFilled();
+  TestTheFourCornersMirrorEachOther();
+  TestARadiusOfZeroIsARectangle();
+  TestARadiusPastHalfTheSideMakesAPill();
+  TestARoundedRectangleStaysInsideItsClipAndRegion();
+  TestARoundedRectangleOffTheTargetIsCut();
+  TestATranslucentRoundedRectangleBlendsItsInterior();
+  TestABorderIsDrawnInsideItsRectangle();
+  TestABordersSidesAreAsWideAsItsWidth();
+  TestABordersCornerIsTheOuterArcLessTheInnerOne();
+  TestAFractionalBorderIsPartlyCoveredAtItsInnerEdge();
+  TestABorderAsWideAsHalfTheRectangleFillsIt();
+  TestABorderStaysInsideItsClip();
+  TestTheRoundedCaseMatchesItsReference();
+  TestTheBorderCaseMatchesItsReference();
   return check_status();
 }
