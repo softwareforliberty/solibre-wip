@@ -136,7 +136,9 @@ header as `"shared/<file>.h"`.
       `EncodeReply` and `DecodeReply` serve both programs.
   - `devices.h`: `IsScreenDevice(subsystem, sysname)` (subsystem `drm`,
     sysname `card` and digits) and `IsEventDevice(subsystem, sysname)`
-    (the spec's event device).
+    (the spec's event device); `DeviceKind {kScreen, kInput}`;
+    `ScreenNumber(sysname) -> std::optional<unsigned>` and
+    `OrderScreens` over `(sysname, devnode)` pairs, by that number (R10).
   - `runtime_layout.h`: the [Runtime folder](spec.md#runtime-folder) table
     as data (relative path, kind, owner, group, mode), given the `display`
     ids, with the helper socket's and `frame-times`' relative paths named
@@ -153,41 +155,57 @@ header as `"shared/<file>.h"`.
     `CheckFlags(u32)` (row 1); `ResolveDevicePath(path, const LinkReader
     &)` gives the resolved path, `EACCES` or `ENOENT` (rows 2 and 3),
     walking components over a `LinkReader` port with at most 40 links;
-    `IsAllowedDevice(const DeviceFacts &)` (row 4: a character device whose
-    char link resolves to a device `shared/devices.h` allows).
+    `IsAllowedDevice(const DeviceFacts &) -> std::optional<DeviceKind>`
+    (row 4: a character device whose char link resolves to a device
+    `shared/devices.h` allows, and which kind it is).
   - `core/connection.h`: `class Connection`, over a `DeviceOps` port that
     gives only facts and descriptor actions: it is a `LinkReader`, plus
     `Describe(path) -> std::expected<DeviceFacts, int>` (the path, whether
     it is a character device, `st_rdev`, and the subsystem and sysname its
     `<kernel>/dev/char/<major>:<minor>` link resolves to, if any),
-    `Open(Handle, const DeviceFacts &, flags) -> std::expected<int, int>`
-    (a descriptor the port owns, lent until `TakeBack`) and
-    `TakeBack(Handle)`. `Handle(const Request &)` applies the `open`
-    table's rows in the spec's order through `policy.h` and the 64 limit,
-    and gives a `Reply` and, for `open`, the descriptor to send. It holds
-    at most 64 handles with their `DeviceFacts`, numbered from 1 and never
-    reused (R4, R5), and no descriptor. `TakeBackAll()` (R7).
-  - `core/messages.h`: R2's texts.
+    `Open(Handle, const DeviceFacts &, DeviceKind, flags) ->
+    std::expected<int, int>` (a descriptor the port owns, lent until
+    `TakeBack`) and `TakeBack(Handle) -> std::optional<TakeBackFailure
+    {path, errno}>`. `Handle(const Request &)` applies
+    the `open` table's rows in the spec's order through `policy.h` and the
+    64 limit, and gives a `Reply` and, for `open`, the descriptor to send. It holds at
+    most 64 handles, numbered from 1 and never reused (R4, R5), and no
+    descriptor. `TakeBackAll()` (R7). Both give back every
+    `TakeBackFailure` the port reported.
+  - `core/messages.h`: R2's texts, the helper's fatal-error line and the
+    non-fatal `cannot take back` line.
   - `sys/`: `unique_fd.h` (the helper's own, as it stands alone);
-    `listener` (bind with the socket's mode, `accept4`, `SO_PEERCRED`,
+    `listener` (`Bind` with the socket's mode and group, which needs
+    `CAP_CHOWN`, and `Listen`, which needs nothing; `accept4`, `SO_PEERCRED`,
     `recvmsg` with `MSG_TRUNC` and `MSG_CTRUNC` that closes any received
     descriptor, `sendmsg` with `SCM_RIGHTS` and `MSG_NOSIGNAL`); `lookup`
     (the `LinkReader` and `Describe` beneath a root folder descriptor:
     `lstat`, the char device's link, its `subsystem` link and sysname);
     `device_ops` (`DeviceTable`, the `DeviceOps` implementation: it owns
-    each opened descriptor as a `UniqueFd` keyed by handle; `Open` with
-    `O_NOFOLLOW | O_CLOEXEC | O_NOCTTY`, the `st_rdev` check and
-    `DRM_IOCTL_SET_MASTER` when no master is held; `TakeBack` with
-    `EVIOCREVOKE` or `DRM_IOCTL_DROP_MASTER`, then `close`; its destructor
-    takes back every descriptor it still holds); `runtime_folder`
+    each opened descriptor as a `UniqueFd` with its `DeviceKind` and path,
+    keyed by handle; `Open` with `O_NOFOLLOW | O_CLOEXEC | O_NOCTTY`, the
+    `st_rdev` check, and no `SET_MASTER` (the first opener is master, and
+    without `CAP_SYS_ADMIN` a later one could not become it); `TakeBack`
+    with `EVIOCREVOKE` for `kInput` or `DRM_IOCTL_DROP_MASTER` for
+    `kScreen`, checking the result and reporting a failure with the path
+    and errno, then `close` either way. Without `CAP_SYS_ADMIN`,
+    `DROP_MASTER` passes only because the helper opened the file, which
+    the kernel keys a file that was master to; its destructor takes back
+    every descriptor it still holds); `runtime_folder`
     (`MakeRuntimeFolder(root fd, layout)`, R2, with `openat`, `mkdirat`,
-    `fchownat` and `fchmodat`, never following a link); `stop`
-    (`StopOnSigterm()`: blocks `SIGTERM` and gives a `signalfd` for it);
-    `server` (`Serve(listener, stop fd, display uid, DeviceOps &)`: the
-    `poll` loop of R3, R6 and R7; the stop fd is `StopOnSigterm`'s in the
-    program and a pipe in tests).
-  - `main.cc`: `StopOnSigterm`, makes the runtime folder, listens, serves,
-    then removes the socket and exits 0 (R7).
+    `fchownat` and `fchmodat`, never following a link); `privileges`
+    (`DropPrivileges()`, R8: `PR_SET_NO_NEW_PRIVS`, `PR_CAPBSET_DROP` for
+    every capability, the ambient set cleared, then `capset` to empty);
+    `stop` (`StopOnSigterm()`: blocks `SIGTERM` and gives a `signalfd` for
+    it); `server` (`Serve(listener, stop fd, display uid, DeviceOps &)`:
+    the `poll` loop of R3, R6 and R7; on the stop fd it shuts the
+    connection down before `TakeBackAll`, so the core sees the helper gone
+    before any of its devices fails; it prints each `TakeBackFailure` as
+    the `cannot take back` line and carries on; the stop fd is
+    `StopOnSigterm`'s in the program and a pipe in tests).
+  - `main.cc`: `StopOnSigterm`, makes the runtime folder,
+    `Bind`s the socket, `DropPrivileges`, `Listen`s, serves, then removes the socket and exits 0
+    (R7).
 
 ### Display core: `<D>/display-core/core/`
 
@@ -324,11 +342,14 @@ header as `"shared/<file>.h"`.
 - **Job:** R10's listing, R12, R14's compile and shared state.
 - **Depends on:** `core/`, `shared/`, `sys/` (the seat client), our
   libudev, libinput, xkbcommon.
-- **Interface:** `ListScreens()` (the devices `shared/devices.h`'s
-  `IsScreenDevice` accepts, in card order, as devnodes); `Input::Open(SeatClient &,
+- **Interface:** `ListScreens()` (gathers the `(sysname, devnode)` pairs
+  `shared/devices.h`'s `IsScreenDevice` accepts and orders them with its
+  `OrderScreens`); `Input::Open(SeatClient &,
   Keymap &)`: libinput's udev backend on `seat0`, whose `open_restricted`
-  and `close_restricted` call the seat client (R12), and `Read()`, which
-  gives `core::InputEvent`s; `Keymap::Compile(KeyboardSettings)` and
+  and `close_restricted` call the seat client (R12), and `Read() ->
+  std::expected<std::vector<core::InputEvent>, int>`, which dispatches
+  libinput and gives its events, or `libinput_dispatch`'s errno;
+  `Keymap::Compile(KeyboardSettings)` and
   `Key(keycode, pressed)`, over one `xkb_state` for every keyboard (R14).
 
 ### Composition: `<D>/display-core/display.cc`, `main.cc`
@@ -559,17 +580,21 @@ header as `"shared/<file>.h"`.
 
 ## State and concurrency
 
-- **Helper:** one thread. `Connection` owns the handle table (handles and
-  `DeviceFacts`). The `DeviceTable` owns each device's descriptor, as a
-  `UniqueFd`, until its take-back, and takes back any left when it is
+- **Helper:** one thread. `Connection` owns the handle table. The
+  `DeviceTable` owns each device's descriptor, as a `UniqueFd` with its
+  `DeviceKind` and path, until its take-back, and takes back any left when it is
   destroyed, so no path leaves a descriptor open. The server owns the
   listener and the one connection, and closes extra connections at once.
 - **Core:** one thread; libinput's callbacks run inside its dispatch on
   that thread. `Session` owns the scene state, pointer and
   `DamageTracker`; `FramePump` owns the pending-flip state; `Fonts` owns
-  the mask cache, and each draw list shares the masks it carries; `SeatClient` owns the socket and the descriptor-to-handle
-  map; `Screen` owns the DRM descriptor, both buffers, their mappings and
-  framebuffers, released in reverse order; libinput owns input descriptors
+  the mask cache, and each draw list shares the masks it carries;
+  `CpuRenderer` owns the two polygon masks, and the composition keeps one
+  renderer for the core's life; `SeatClient` owns the socket and libinput's descriptor-to-handle
+  map; the composition owns the chosen screen's `SeatDevice` and gives it
+  back after its `Screen` is gone; `Screen` borrows that descriptor and
+  owns both buffers, their mappings and framebuffers, released in reverse
+  order; libinput owns input descriptors
   between `open_restricted` and `close_restricted`. A buffer is drawn only
   when no flip is pending, so the shown buffer is never drawn into (R30).
 - **Init:** single-threaded, as now; the display supervisor and console
@@ -607,26 +632,35 @@ header as `"shared/<file>.h"`.
     every file of the vendored `tests/test_cases`, R55).
   - `display-core`: one test per module: theme (every row of the problem
     table and the error order), settings, scene layout and states (R21 to
-    R24) against a fake `TextShaper`, text field, pointer, damage (R27),
-    session (R16's coalescing, R29's no frame), frame stats, output (R10's
-    and R11's choice), frame pump (R29's and R30's order).
-  - `display-shared`: `test_protocol` (every rejection), `test_devices`.
+    R24) against a fake `TextShaper`, text field, pointer, geometry (the
+    16-rectangle bound under a long burst of motion, `Area()` with
+    overlaps), damage (R27), session (R16's coalescing, R29's no frame, a
+    burst's bounding rectangle over half the screen counted full, the
+    cursor's hotspot on a whole pixel), frame stats (a failed
+    write retried 1 second later), output (R10's and R11's choice), frame
+    pump (R29's and R30's order).
+  - `display-shared`: `test_protocol` (every rejection), `test_devices`
+    (with `ScreenNumber` and `OrderScreens`).
   - `display-render`: `test_cpu_renderer` runs [Reference
     cases](spec.md#reference-cases) against the decoded references, with
-    the vendored Inter and the shipped theme (R41, R28).
+    the vendored Inter and the shipped theme (R41, R28), checks
+    `scene-boxes.txt` against the layout at 1280 × 800, and checks that a
+    cursor drawn from its cached masks at a new offset matches one drawn
+    afresh and builds no mask, and that a command whose bounds miss the
+    clip is not dispatched (both through `Counts()`).
   - `display-text`: `test_fonts` (R19: weights, glyph 0, clipping, sizes).
   - `display-sys`: `test_seat_client` (a scripted helper over a socket
     pair: retries, errno replies, close-on-exec, lost helper),
     `test_files`, `test_loop`.
   - `seat-core`: `test_policy`, `test_connection` (R4's order, R5, R7 with
-    a fake `DeviceOps`).
+    a fake `DeviceOps`, a failed take-back reported).
   - `seat-sys`: `test_listener` and `test_server` over real sockets in
     `TESTDIR` with the test's own uid as `display` (R3, R6, R7),
     `test_lookup` over fake trees, `test_runtime_folder` (R2 with the
     test's ids), `test_stop`.
   - Init: `core/test_display`, `core/test_supervisor`'s hold cases, and
     `steps/test_display` and `steps/test_console_shells` against fakes (R32
-    to R37, R46).
+    to R37, R59's call and its failure line, R46).
   - Python: `tests/imagecmp/` with pytest, coverage and mutmut, and its
     imports test.
   - Bats: `check_lines.bats` (each new rule), `check_seat_imports.bats`,
@@ -638,19 +672,22 @@ header as `"shared/<file>.h"`.
   test.
 - **Left out of the floor (Q1):** in `<D>/display-core/`, `sys/drm.cc`,
   `devices/`, `display.cc` and `main.cc`; in `<D>/seat-helper/`,
-  `main.cc` and `sys/device_ops.cc`. The smoke steps prove them.
+  `main.cc`, `sys/device_ops.cc` and `sys/privileges.cc` (dropping the
+  bounding set needs root). The smoke steps prove them.
 - **To prove in the spike:**
   - DRM: dumb buffers, atomic commits with `FB_DAMAGE_CLIPS` and flip
     events on virtio-gpu under OVMF; whether simpledrm or efifb holds
     `card0`; fbcon drawing nothing while the core is master; the
-    helper's `SET_MASTER` and `DROP_MASTER` and the core keeping master
+    helper's `DROP_MASTER` and the core keeping master
     through the passed descriptor; `EVIOCREVOKE` on a passed descriptor.
-  - QEMU: PPM screendumps; `input-send-event` to a chosen keyboard
-    (`kbd2`, the PS/2 keyboard) and the tablet; the tablet's coordinate
-    mapping; the host pointer hidden over the window (R40).
+  - QEMU: PPM screendumps; `input-send-event` to a chosen keyboard (with
+    `device` `gpu0`, the keyboard bound to it by `display=`; with none, the
+    PS/2 keyboard) and the tablet; the tablet's coordinate mapping; the
+    host pointer hidden over the window (R40, proved by a host screenshot).
   - R38's options; Q3's numbers; Q5 with the display steps.
   - libFuzzer linking against the native libc++; the native Meson builds of
-    FreeType and HarfBuzz with `libcxx-native`.
+    FreeType and HarfBuzz with `libcxx-native`. (Proved: the native Meson
+    builds pass `-Dlibdir=lib`, or the install lands in `lib/<triplet>`.)
   - Q4's line count for the helper as designed.
 
 ## Traceability
@@ -773,3 +810,5 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-13 | Change log | The `## Change log` heading is restored. | spike-2 spec-reviewer 6, architecture-reviewer 2, bug-reviewer 2. |
+| 2026-11-13 | Shared seat facts (`devices`), Seat helper (`policy`, `connection`, `device_ops`), State | `IsAllowedDevice` gives a `DeviceKind`, passed to `DeviceOps::Open`; `DeviceTable` keeps `{UniqueFd, DeviceKind}` and `Connection` only handles. | spike-1 architecture-reviewer 4: device facts kept twice, classified in an untested edge. |
+| 2026-11-13 | Shared seat facts (`devices`), Device libraries | `ScreenNumber` and `OrderScreens` in `shared/devices.h`; `ListScreens` only gathers. | spike-1 architecture-reviewer 6: R10's order sat in an untested edge. |

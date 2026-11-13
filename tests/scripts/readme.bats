@@ -124,3 +124,14 @@
   [[ "${language}" != *"libstdc++"* && "${language}" != *"For the specs to settle"* ]]
   [[ "${row}" == *"libc++ on musl"* && "${row}" != *libstdc++* ]]
 }
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: display-core R53
+@test "gui.md says the seat helper's request decoder is hand-written until scene-workers" {
+  local protocol
+  protocol="$(sed -n '/^## Protocol/,/^## Input and output/p' docs/architecture/gui.md \
+    | tr '\n' ' ' | tr -s ' ')"
+
+  [[ "${protocol}" == *"seat helper's request decoder"*"hand-written"* ]]
+  [[ "${protocol}" == *"fuzz"*"until \`scene-workers\` moves it onto the generator"* ]]
+}

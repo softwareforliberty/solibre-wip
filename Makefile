@@ -171,6 +171,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     UDEV_BUNDLE       := org.solibre.udev
     GUI_CHECK_BUNDLE  := org.solibre.gui-check
     KDL_BUNDLE        := org.solibre.kdl
+    DISPLAY_BUNDLE    := org.solibre.display
 
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
@@ -231,14 +232,16 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_udev-api       := core sys device api
     CXX_LAYERS_gui-check-core := core
     CXX_LAYERS_kdl-core       := core
+    CXX_LAYERS_display-shared := shared
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-sys       := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-device    := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-api       := $(UDEV_BUNDLE)
     CXX_BUNDLE_gui-check-core := $(GUI_CHECK_BUNDLE)
     CXX_BUNDLE_kdl-core       := $(KDL_BUNDLE)
+    CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core
+        kdl-core display-shared
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
     cxx_kind_layer = $(lastword $(CXX_LAYERS_$(1)))
     cxx_kind_tests = tests/$(call cxx_kind_bundle,$(1))/$(call cxx_kind_layer,$(1))
