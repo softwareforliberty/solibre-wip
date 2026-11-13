@@ -485,7 +485,7 @@ In logical units on a screen `W` by `H` units. Positions are rounded down.
 
 | Element | Box | Drawn with roles |
 | --- | --- | --- |
-| Background | the whole screen | `desktop.background` |
+| Background | the whole screen | `desktop.background`, drawn opaque (its alpha is ignored) |
 | Card | 480 × 260, at ((W − 480) / 2, (H − 260) / 2) | fill `card.fill`, a 1-unit border `card.border`, radius `card.radius` |
 | Title | `Solibre`, at the card's top-left inset by `p` | `font.title`, `text.title` |
 | Label | `Type something:`, `g` below the title | `font.body`, `text.secondary` |
@@ -494,7 +494,9 @@ In logical units on a screen `W` by `H` units. Positions are rounded down.
 | Cursor | the polygon (0, 0), (0, 16), (4, 12), (7, 18), (9, 17), (6, 11), (11, 11), from the hotspot; its bounds are the rectangle from (−1, −1) to (12, 19) | fill `cursor.fill`, a 1-unit border `cursor.border` |
 
 A text's box is as high as its font's ascender less its descender, and its
-baseline is the ascender below the box's top.
+baseline is the ascender below the box's top. Its width is the card's width
+less 2`p` for the title and the label, the field's width less 16 for the
+typed text, and the button's width for its label.
 
 The roles, by the kind of token each names:
 
@@ -764,3 +766,4 @@ None.
 | 2026-11-13 | Theme file | Each problem names its `<where>`. | spike-2 spec-reviewer 5: `unknown token`'s `<where>` was left open. |
 | 2026-11-13 | Theme file | The order within one whole-file check is given. | spec-4 spec-reviewer 3. |
 | 2026-11-13 | Frame times | Frame times are rounded to 0.1 ms before ranking; a failed write is retried no sooner than 1 second later. | spike-1 resource-leak-reviewer 1 (samples grew with uptime), spec-reviewer 11 and bug-reviewer 1 (a failed write spun). |
+| 2026-11-13 | The scene | The background is drawn opaque; each text's box has a width. | spike-1 bug-reviewer 12 (a translucent background makes R28 fail), spec-reviewer 23 and bug-reviewer 13 (R19's clip had no box). |

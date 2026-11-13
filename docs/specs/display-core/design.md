@@ -247,14 +247,21 @@ header as `"shared/<file>.h"`.
   - `draw_list.h`: the renderer interface (R26): `DrawList`, a vector of
     `std::variant<FillRect, FillRoundedRect, StrokeRoundedRect,
     FillPolygon, StrokePolygon, DrawGlyphs>` in device pixels, each with
-    its colour and clip; `PixelTarget` (a `std::span<std::uint32_t>`,
+    its colour, clip and `Bounds()`, the `PixelRect` it can touch;
+    `PixelTarget` (a `std::span<std::uint32_t>`,
     width, height, stride in pixels, XRGB8888); and `class Renderer {
     virtual void Render(const DrawList &, const Region &clip, PixelTarget
     &) }`.
-  - `scene.h`: `SceneLayout Layout(LogicalSize, const ResolvedTheme &,
-    TextShaper &)` ([The scene](spec.md#the-scene)'s boxes); `SceneState`
-    (variant, field text, button state, whether a press began over the
-    button); `Draw(DrawList &, …)` for the scene and `DrawCursor`.
+  - `scene.h`: `SceneLayout Layout(ScreenGeometry, const ResolvedTheme &,
+    TextShaper &)`, a `ScreenGeometry` being the screen's pixels and the
+    scale, which gives the logical size ([The scene](spec.md#the-scene)'s
+    boxes, in device pixels); `SceneState` (variant, field text, button
+    state; `Session` keeps whether a press began over the button);
+    `DrawScene(DrawList &, …)` for the scene and `DrawCursor`, which
+    puts the hotspot on the device pixel holding the pointer (its position
+    rounded down), so the cursor's two commands differ between frames only
+    by a whole-pixel offset; the cursor's damaged bounds use the same
+    pixel.
   - `text_field.h`: R23's printable rule, the 64 code point limit and
     BackSpace over UTF-8.
   - `pointer.h`: R15's motion, absolute mapping and clamping.
@@ -307,6 +314,31 @@ header as `"shared/<file>.h"`.
   for rounded corners and borders, scanline coverage for polygons, and
   source-over blending of straight colours in sRGB values (see
   [Approach](#approach)). Glyph masks are blended by their coverage.
+- **What keeps it inside Q3** (each is required; the spike lacked the
+  first two, the mask runs of the third and `Region`'s bound, and its
+  scale 1 `partial` p95 had about 8% headroom):
+  - **Per rectangle, only the commands that reach it:** `Render` draws the
+    clip's rectangles in turn (`Region::Add` has already dropped any
+    inside another) and, for each, skips every command whose `Bounds()`
+    miss it before dispatching, so a frame's cost follows its damage, not
+    the draw list's length.
+  - **The cursor as masks:** the renderer keeps the coverage mask of the
+    last `FillPolygon` and the last `StrokePolygon` it drew, built over the
+    whole polygon, unclipped, and keyed by its points relative to the
+    first point's whole pixel, that point's fraction and the width. A
+    command whose key matches at another whole-pixel offset reuses the
+    mask, as the cursor's two do after the first frame (`DrawCursor`), and
+    a mask is blended as a glyph mask is. No polygon is sampled per pixel
+    on those frames.
+  - **Solid rows:** a run of pixels with full coverage in an opaque colour
+    is a row fill, with no blend: fills, rounded-rectangle interiors, a
+    border's straight sides, and the runs of 255 in a glyph or cursor mask
+    row, found by scanning the row.
+  - **Integer blending:** coverage and alpha are 0 to 255, and a product
+    is divided by 255 with shifts (`(x + 128 + ((x + 128) >> 8)) >> 8`).
+    Floating point is used only for the coverage of a pixel that a corner,
+    a border's curve or a polygon's edge crosses, and for building a mask;
+    never for a blend, a solid row or a mask's pixel.
 
 ### Text: `<D>/display-core/text/`
 
@@ -803,7 +835,7 @@ header as `"shared/<file>.h"`.
 | R58 | Documents, Build (`MAIN_DIRS`, `DISK_INPUTS`) |
 | Q1 | Gates and tests (gcovr, Mull, sanitizers) |
 | Q2 | Gates and tests (`fuzz`, corpora) |
-| Q3 | Smoke test, Composition |
+| Q3 | Smoke test, Composition, CPU renderer, Display core (`geometry`, `scene`, `session`) |
 | Q4 | Seat helper, Shared seat facts, Gates and tests (`seat helper size`) |
 | Q5 | Smoke test (one comparison container) |
 | Q6 | Gates and tests (`# No guide`, linters) |
@@ -873,3 +905,5 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Display core (`damage`) | `DamageTracker` is made from the buffer count and the screen's rectangle, which every buffer and the kernel start with. | The rebuild: the whole screen at first needs the screen's size. |
 | 2026-11-13 | Display core (`roles`, `theme`), Text | Roles are one enum per kind with their names; `ResolvedTheme` holds arrays indexed by them; `FontToken` has its name; `Fonts::Load` takes the two font tokens and the scale. | spike-1 architecture-reviewer 3: role names were written in three places and looked up by string. |
 | 2026-11-13 | Display core (`frame_stats`), Composition, Testing | `FrameStats` counts samples by tenths of a millisecond in a map, and `Attempted` makes a failed write retry 1 second later. | spike-1 resource-leak-reviewer 1 (samples grew with uptime), spec-reviewer 11 and bug-reviewer 1 (a failed write spun at 1 kHz). |
+| 2026-11-13 | CPU renderer, Display core (`draw_list`, `scene`), Testing, Traceability | "What keeps it inside Q3": `Render` skips commands whose `Bounds()` miss each rectangle; the cursor's polygons are cached as masks, reused at whole-pixel offsets, with `DrawCursor` putting the hotspot on a whole pixel; mask runs of 255 are solid rows; floating point only for edge coverage and mask building. | spike-2 performance-reviewer 1 (the cursor was sampled per pixel), 2 (every command drawn per rectangle), 3 (the "no floating point per pixel" claim). |
+| 2026-11-13 | Display core (`scene`) | `Layout` takes a `ScreenGeometry` (pixels and scale) rather than a logical size; `SceneState` holds the button's state, and `Session` keeps whether a press began over the button. | The rebuild: the layout needs the scale for its device-pixel boxes, and the press is input state, not what the drawing depends on. |
