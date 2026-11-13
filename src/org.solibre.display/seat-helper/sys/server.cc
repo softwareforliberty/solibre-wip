@@ -1,0 +1,147 @@
+#include "sys/server.h"
+
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+
+#include <array>
+#include <cerrno>
+#include <cstring>
+#include <expected>
+#include <optional>
+#include <string_view>
+#include <utility>
+
+#include "core/connection.h"
+#include "core/messages.h"
+#include "shared/protocol.h"
+#include "sys/listener.h"
+#include "sys/unique_fd.h"
+
+// poll.h is the header musl and glibc both have; the check wants glibc's
+// <sys/poll.h>, which musl turns into a warning.
+// NOLINTBEGIN(misc-include-cleaner)
+namespace solibre::display {
+
+namespace {
+
+// The connection and the devices it holds.
+class Session {
+ public:
+  Session(UniqueFd connection_fd, DeviceOps &ops,
+          std::string_view devices_folder)
+      : fd_(std::move(connection_fd)), connection_(ops, devices_folder) {}
+
+  [[nodiscard]] int Fd() const { return fd_.Get(); }
+  Connection &Conn() { return connection_; }
+
+ private:
+  UniqueFd fd_;
+  Connection connection_;
+};
+
+void LogTakeBack(const TakeBackFailure &failure, const LogLine &log) {
+  // The helper has one thread, so strerror's buffer is not shared.
+  // NOLINTNEXTLINE(concurrency-mt-unsafe)
+  log(CannotTakeBackMessage(failure.path, std::strerror(failure.error)));
+}
+
+// Takes back every device the session holds, logging what fails.
+void TakeBackAll(Session &session, const LogLine &log) {
+  for (const TakeBackFailure &failure : session.Conn().TakeBackAll()) {
+    LogTakeBack(failure, log);
+  }
+}
+
+// Reads one message and answers it. Gives false when the connection is over:
+// the peer is gone, the message is not a request, or the reply cannot be sent.
+bool ServeMessage(Session &session, const LogLine &log) {
+  const auto incoming = Receive(session.Fd());
+  if (!incoming || incoming->closed) {
+    return false;
+  }
+  const std::optional<Request> request =
+      DecodeRequest(incoming->bytes, incoming->received);
+  if (!request) {
+    return false;
+  }
+  const Handled handled = session.Conn().Handle(*request);
+  if (handled.take_back_failure) {
+    LogTakeBack(*handled.take_back_failure, log);
+  }
+  return Send(session.Fd(), EncodeReply(handled.reply), handled.descriptor)
+      .has_value();
+}
+
+// Takes a connection from the listener and keeps it only if it is the
+// display's and none is open. Any other is closed at once, unread. Gives the
+// errno of an accept that fails for a reason that ends the loop.
+std::optional<int> AcceptOne(int listener, uid_t display_uid, DeviceOps &ops,
+                             std::string_view devices_folder,
+                             std::optional<Session> &session) {
+  auto accepted = Accept(listener);
+  if (!accepted) {
+    const bool passing = accepted.error() == EINTR ||
+                         accepted.error() == EAGAIN ||
+                         accepted.error() == ECONNABORTED;
+    return passing ? std::nullopt : std::optional(accepted.error());
+  }
+  if (accepted->uid == display_uid && !session) {
+    session.emplace(std::move(accepted->fd), ops, devices_folder);
+  }
+  return std::nullopt;
+}
+
+// The helper is told to stop. The connection is shut down first, so the core
+// sees the helper gone before any of its devices fails, and then every device
+// is taken back.
+void Stop(std::optional<Session> &session, const LogLine &log) {
+  if (!session) {
+    return;
+  }
+  ::shutdown(session->Fd(), SHUT_RDWR);
+  TakeBackAll(*session, log);
+  session.reset();
+}
+
+bool Ready(const pollfd &entry, int events) {
+  return (entry.revents & events) != 0;
+}
+
+}  // namespace
+
+std::expected<void, int> Serve(int listener, int stop_fd, uid_t display_uid,
+                               DeviceOps &ops, std::string_view devices_folder,
+                               const LogLine &log) {
+  std::optional<Session> session;
+  while (true) {
+    std::array<pollfd, 3> fds = {{{stop_fd, POLLIN, 0},
+                                  {listener, POLLIN, 0},
+                                  {session ? session->Fd() : -1, POLLIN, 0}}};
+    if (::poll(fds.data(), fds.size(), -1) < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      return std::unexpected(errno);
+    }
+    if (Ready(fds[0], POLLIN)) {
+      Stop(session, log);
+      return {};
+    }
+    if (session && Ready(fds[2], POLLIN | POLLHUP | POLLERR) &&
+        !ServeMessage(*session, log)) {
+      TakeBackAll(*session, log);
+      session.reset();
+    }
+    if (Ready(fds[1], POLLIN)) {
+      if (const std::optional<int> error =
+              AcceptOne(listener, display_uid, ops, devices_folder, session)) {
+        Stop(session, log);
+        return std::unexpected(*error);
+      }
+    }
+  }
+}
+
+}  // namespace solibre::display
+// NOLINTEND(misc-include-cleaner)

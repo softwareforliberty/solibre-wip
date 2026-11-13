@@ -316,22 +316,32 @@ header as `"shared/<file>.h"`.
   - `unique_fd.h`, `output.h` (`PrintError`), `clock.h` (monotonic
     milliseconds).
   - `seat_client.h`: `SeatClient::Connect(path, RetryPolicy)` (100 ms, 5 s
-    in the program); `Open(path, flags) -> std::expected<UniqueFd, int>`;
-    `Close(fd)` (it maps descriptors to handles); `Lost()` and `Fd()` for
-    the loop.
-  - `drm.h`: `Screen::Read(UniqueFd) -> std::expected<Screen, int>` and
-    `Info() -> core::ScreenInfo` (whether it holds master, its connectors
-    and modes, as read from the kernel); `Start(connector, mode)` sets the
-    mode with two dumb buffers, each mapped and given a framebuffer; `Target(i) -> core::PixelTarget`; `Present(i, const
-    core::Region &kernel)` (the atomic commit, non-blocking, with a
-    flip event); `ReadEvents() -> int`, the number of flip events read,
-    each passed to `FramePump::AfterFlip`; `Screen` keeps no pending-flip
-    flag.
+    in the program); `Open(path, flags) -> std::expected<SeatDevice, int>`,
+    a `SeatDevice` being a move-only `{UniqueFd, handle}` the caller owns
+    and gives back with `Close(SeatDevice)`; `OpenRestricted(path, flags)
+    -> std::expected<int, int>` and `CloseRestricted(int)` for libinput's
+    callbacks alone, through a descriptor-to-handle map that holds only
+    libinput's devices; `OnReadable() -> bool`, which reads the socket,
+    sets the lost state on a hang-up or end and returns it; `Lost()` and
+    `Fd()` for the loop.
+  - `drm.h`: `Screen::Read(int fd) -> std::expected<Screen, int>`, which
+    borrows the descriptor of a `SeatDevice` the caller keeps for the
+    `Screen`'s life, and `Info() -> core::ScreenInfo` (whether it holds
+    master, its connectors and modes, as read from the kernel);
+    `Start(connector, mode)` makes two dumb buffers, each mapped and given
+    a framebuffer, checks the mode blob, clears buffer 0 and shows it with
+    a blocking `ALLOW_MODESET` commit, so a failure there is
+    `cannot set the mode` (R11); `Target(i) -> core::PixelTarget`;
+    `Present(i, const core::Region &kernel)` (the atomic commit,
+    non-blocking, with a flip event); `ReadEvents() -> int`, the number
+    of flip events read, each passed to `FramePump::AfterFlip`; `Screen`
+    keeps no pending-flip flag.
   - `files.h`: `ReadSmallFile(path, limit) ->
     std::expected<std::optional<std::string>, int>`; `ReplaceFile(dir fd,
     name, text)` (write `<name>.new`, rename).
-  - `loop.h`: `EventLoop` over `epoll`, a `signalfd` for `SIGTERM` and a
-    `timerfd`: `Watch(fd, handler)`, `ArmTimer(at)`, `Run()` until a
+  - `loop.h`: `EventLoop` over `epoll`, a `signalfd` for `SIGTERM` (which
+    `main.cc` blocks before anything else, so a `SIGTERM` during start
+    waits for the loop and the core exits 0, R20) and a `timerfd`: `Watch(fd, handler)`, `ArmTimer(at)`, `Run()` until a
     handler stops it.
   - `locations.h`: the theme, settings, runtime folder, helper socket and
     font paths, from `paths.h` formats, `shared/runtime_layout.h`'s names
@@ -357,12 +367,19 @@ header as `"shared/<file>.h"`.
 - **Job:** R9 to R20 and R29 to R31 wired together.
 - **Interface:** `RunDisplay()` reads the settings and theme files and
   gives their text to the core, loads the fonts, connects to the helper,
-  opens every screen and keeps the one `ChooseScreen` picks (closing the
-  rest), compiles the keymap, opens input, then runs the loop: drain input
-  into the `Session`, and on input, a flip event and the timer, do what
-  `FramePump`'s step says (render into its buffer with its damage, time
-  it, present; write the stats; arm the `timerfd`); exit 1 on `Lost()`, 0
-  on `SIGTERM`. Both files include only our layers' headers. `main.cc`
+  opens every screen and keeps the `SeatDevice` of the one `ChooseScreen`
+  picks for the core's life, giving back the rest with `Close` once their
+  `Screen` is gone, compiles the keymap, opens input, then runs the loop:
+  drain input into the `Session`, and on input, a flip event and the
+  timer, do what `FramePump`'s step says (render into its buffer with its
+  damage and present, timed from before `BuildFrame` to `Present`'s
+  return, the value given to `AfterPresent`; write the stats and tell `Attempted`; arm
+  the `timerfd`); on the helper fd, `OnReadable()`; after each
+  `Input::Read`, `Lost()` (set by a libinput callback that found the
+  helper gone; no socket call); exit 1 on `Lost()`, 0 on `SIGTERM`. When
+  a `Present` fails or `Input::Read` gives an errno, it calls
+  `OnReadable()` first and prints `lost the seat helper` if the helper is
+  gone. Both files include only our layers' headers. `main.cc`
   maps the outcome to a message and the status.
 
 ### Display bundle files
@@ -826,3 +843,5 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Shared seat facts (`devices`), Device libraries | `ScreenNumber` and `OrderScreens` in `shared/devices.h`; `ListScreens` only gathers. | spike-1 architecture-reviewer 6: R10's order sat in an untested edge. |
 | 2026-11-12 | Gates and tests (`fuzz`) | The harnesses compile with `-fsanitize=fuzzer-no-link,address,undefined` and link the fuzzer archive and `libstdc++.so.6` explicitly. | The archive is built against libstdc++; `-fsanitize=fuzzer` against libc++ fails with undefined `std::__cxx11` symbols. |
 | 2026-11-13 | Seat helper (`connection`, `device_ops`, `server`, `messages`), Flows, Errors, Testing | `TakeBack` checks `EVIOCREVOKE` and `DROP_MASTER` and reports a failure, which `server` prints; `DROP_MASTER`'s reliance on the helper being the opener is noted. | spike-2 security-reviewer 2, with the spec's Messages. |
+| 2026-11-13 | System edges (`seat_client`), Composition, Seat helper (`server`), Flows | `SeatClient::OnReadable()` sets and returns the lost state; a failed `Present` or input read asks it before choosing a message; on `SIGTERM` the helper shuts the connection down before taking devices back. | spike-1 architecture-reviewer 5 (hang-up handling in the composition), bug-reviewer 8 (`Permission denied` printed instead of `lost the seat helper`). |
+| 2026-11-13 | Seat helper (`device_ops`, `listener`, `main.cc`) | The helper never calls `SET_MASTER`; the socket is bound (chown, chmod) before `DropPrivileges` and listens after it. | The fix round: `DROP_MASTER` passes `drm_master_check_perm` without `CAP_SYS_ADMIN` for a file that was master, `SET_MASTER` could not pass it otherwise, and `chown` needs `CAP_CHOWN`. |

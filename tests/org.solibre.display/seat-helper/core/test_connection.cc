@@ -9,16 +9,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <map>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "../../../support/check.h"
-#include "core/policy.h"
+#include "../fake_ops.h"
 #include "shared/devices.h"
 #include "shared/protocol.h"
 
@@ -28,122 +25,19 @@ namespace {
 
 using solibre::display::CloseRequest;
 using solibre::display::Connection;
-using solibre::display::DeviceFacts;
 using solibre::display::DeviceHandle;
 using solibre::display::DeviceKind;
-using solibre::display::DeviceLink;
-using solibre::display::DeviceOps;
 using solibre::display::Handled;
 using solibre::display::OpenRequest;
 using solibre::display::ReplyStatus;
 using solibre::display::TakeBackFailure;
 
-constexpr std::string_view kDevices = "/virtual/devices";
-constexpr std::string_view kCard = "/virtual/devices/dri/card0";
-constexpr std::string_view kEvent = "/virtual/devices/input/event3";
-constexpr std::string_view kMouse = "/virtual/devices/input/mouse0";
+constexpr std::string_view kDevices = solibre::display::kFakeDevicesFolder;
+constexpr std::string_view kCard = solibre::display::kFakeCard;
+constexpr std::string_view kEvent = solibre::display::kFakeEvent;
+constexpr std::string_view kMouse = solibre::display::kFakeMouse;
+using solibre::display::FakeOps;
 constexpr std::uint32_t kReadWrite = 2;
-
-// A port over a fixed set of devices, recording what the connection asks.
-class FakeOps : public DeviceOps {
- public:
-  FakeOps() {
-    AddDevice(kCard, DeviceLink{"drm", "card0"});
-    AddDevice(kEvent, DeviceLink{"input", "event3"});
-    AddDevice(kMouse, DeviceLink{"input", "mouse0"});
-    AddDevice("/virtual/devices/dri", std::nullopt, false);
-    paths_.insert("/virtual");
-    paths_.insert("/virtual/devices");
-    paths_.insert("/virtual/devices/input");
-    paths_.insert("/etc");
-    links_["/virtual/devices/by-name"] = "/virtual/devices/input/event3";
-    links_["/virtual/devices/out"] = "/etc";
-  }
-
-  void AddDevice(std::string_view path, std::optional<DeviceLink> link,
-                 bool character = true) {
-    DeviceFacts facts;
-    facts.path = std::string(path);
-    facts.character_device = character;
-    facts.rdev = 0x1234;
-    facts.link = std::move(link);
-    facts_[facts.path] = facts;
-    paths_.insert(facts.path);
-  }
-
-  [[nodiscard]] std::expected<std::optional<std::string>, int> ReadLink(
-      std::string_view path) const override {
-    const std::string key(path);
-    if (links_.contains(key)) {
-      return links_.at(key);
-    }
-    if (paths_.contains(key)) {
-      return std::nullopt;
-    }
-    return std::unexpected(ENOENT);
-  }
-
-  [[nodiscard]] std::expected<DeviceFacts, int> Describe(
-      std::string_view path) override {
-    described_.emplace_back(path);
-    if (describe_error_ != 0) {
-      return std::unexpected(describe_error_);
-    }
-    return facts_.at(std::string(path));
-  }
-
-  [[nodiscard]] std::expected<int, int> Open(DeviceHandle handle,
-                                             const DeviceFacts &facts,
-                                             DeviceKind kind,
-                                             std::uint32_t flags) override {
-    opened_.push_back(Call{handle, facts.path, kind, flags});
-    if (open_error_ != 0) {
-      return std::unexpected(open_error_);
-    }
-    return 100 + static_cast<int>(handle);
-  }
-
-  [[nodiscard]] std::optional<TakeBackFailure> TakeBack(
-      DeviceHandle handle) override {
-    taken_back_.push_back(handle);
-    if (take_back_errors_.contains(handle)) {
-      return TakeBackFailure{"device" + std::to_string(handle),
-                             take_back_errors_.at(handle)};
-    }
-    return std::nullopt;
-  }
-
-  struct Call {
-    DeviceHandle handle;
-    std::string path;
-    DeviceKind kind;
-    std::uint32_t flags;
-  };
-
-  [[nodiscard]] const std::vector<Call> &Opened() const { return opened_; }
-  [[nodiscard]] const std::vector<DeviceHandle> &TakenBack() const {
-    return taken_back_;
-  }
-  [[nodiscard]] const std::vector<std::string> &Described() const {
-    return described_;
-  }
-  void FailTakeBack(DeviceHandle handle, int error) {
-    take_back_errors_[handle] = error;
-  }
-  void FailDescribe(int error) { describe_error_ = error; }
-  void FailOpen(int error) { open_error_ = error; }
-
- private:
-  std::vector<Call> opened_;
-  std::vector<DeviceHandle> taken_back_;
-  std::vector<std::string> described_;
-  std::map<DeviceHandle, int> take_back_errors_;
-  int describe_error_ = 0;
-  int open_error_ = 0;
-  std::map<std::string, DeviceFacts> facts_;
-  std::set<std::string> paths_;
-  std::map<std::string, std::string> links_;
-};
 
 Handled Open(Connection &connection, std::string_view path,
              std::uint32_t flags = kReadWrite) {
