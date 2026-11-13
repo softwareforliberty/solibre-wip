@@ -278,10 +278,15 @@ header as `"shared/<file>.h"`.
     the spec's full frame: `clip.Area()` more than half the screen's
     pixels, so a burst's bounding rectangle counts by its size;
     `FrameShown(buffer)`.
-  - `frame_stats.h`: `FrameStats`: `Record(full, milliseconds)`,
-    `Text()` ([Frame times](spec.md#frame-times)), and `NextWrite(now) ->
-    std::optional<time>` (within 1 second of a frame, at most once a
-    second, none while no frame was drawn since the last write).
+  - `frame_stats.h`: `FrameStats`: `Record(full, milliseconds)`, which
+    rounds to tenths of a millisecond and counts each kind's samples in a
+    `std::map<std::int64_t, std::uint64_t>` from tenths to frames, so
+    nearest rank walks the map and the maximum is its last key; `Text()`
+    ([Frame times](spec.md#frame-times)); `Attempted(now, bool written)`
+    after every write, failed or not; and `NextWrite(now) ->
+    std::optional<time>` (within 1 second of a frame, no sooner than 1
+    second after the last attempt, none while every frame drawn has been
+    written).
   - `frame_pump.h`: `FramePump` over a `Session &` and `FrameStats &`,
     holding whether a flip is pending and the next back buffer (R29, R30):
     `AfterInput()`, `AfterFlip(now)`, `AfterTimer(now)` and
@@ -867,3 +872,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Display core (`geometry`, `session`), Testing | `Region::Area()`; `Frame::full` is damage over half the screen. | spike-2 performance-reviewer 2, with the spec's Definitions. |
 | 2026-11-13 | Display core (`damage`) | `DamageTracker` is made from the buffer count and the screen's rectangle, which every buffer and the kernel start with. | The rebuild: the whole screen at first needs the screen's size. |
 | 2026-11-13 | Display core (`roles`, `theme`), Text | Roles are one enum per kind with their names; `ResolvedTheme` holds arrays indexed by them; `FontToken` has its name; `Fonts::Load` takes the two font tokens and the scale. | spike-1 architecture-reviewer 3: role names were written in three places and looked up by string. |
+| 2026-11-13 | Display core (`frame_stats`), Composition, Testing | `FrameStats` counts samples by tenths of a millisecond in a map, and `Attempted` makes a failed write retry 1 second later. | spike-1 resource-leak-reviewer 1 (samples grew with uptime), spec-reviewer 11 and bug-reviewer 1 (a failed write spun at 1 kHz). |

@@ -535,8 +535,9 @@ full <count> <p50> <p95> <max>
 ```
 
 A kind with no frames prints `0 0.0 0.0 0.0`. The percentiles are nearest
-rank, over every frame of that kind since the core started. A write that
-fails is skipped without a message, and the next one tries again.
+rank, over every frame of that kind since the core started, each frame
+time first rounded to 0.1 ms. A write that fails is skipped without a
+message, and the next one, no sooner than 1 second later, tries again.
 
 ### Messages
 
@@ -762,3 +763,4 @@ None.
 | 2026-11-13 | Theme file | A font's bundle follows the bundle id rule and its file isn't `.` or `..`; a role may name a token defined later, and `unknown token` is a whole-file check; a role the scene doesn't use is ignored; a variant defined twice is `duplicate`, its `<where>` its name. | spike-1 security-reviewer 4 (a path outside the fonts folder), spec-reviewer 24 (rules the table left open). |
 | 2026-11-13 | Theme file | Each problem names its `<where>`. | spike-2 spec-reviewer 5: `unknown token`'s `<where>` was left open. |
 | 2026-11-13 | Theme file | The order within one whole-file check is given. | spec-4 spec-reviewer 3. |
+| 2026-11-13 | Frame times | Frame times are rounded to 0.1 ms before ranking; a failed write is retried no sooner than 1 second later. | spike-1 resource-leak-reviewer 1 (samples grew with uptime), spec-reviewer 11 and bug-reviewer 1 (a failed write spun). |
