@@ -504,7 +504,8 @@ header as `"shared/<file>.h"`.
     runpath) to the text and render kinds.
   - `update-references`: builds `display-render/test_cpu_renderer`, runs it
     with `WRITE_REFERENCES=<folder>`, then `python -m tools.imagecmp
-    encode` into `tests/org.solibre.display/references/` (R42). The test
+    encode` into `tests/org.solibre.display/references/`; the same run
+    writes `tests/smoke/references/scene-boxes.txt` (R42). The test
     reads PPMs that `python -m tools.imagecmp decode` makes from those PNGs
     under `build/obj/references/`.
   - `STAGE_EDITION` stages `services/org.solibre.display/` and `themes/`;
@@ -534,13 +535,15 @@ header as `"shared/<file>.h"`.
     `qmp::key`, `qmp::move_abs`, `qmp::move_rel`, `qmp::button`, which
     take an optional device id.
   - `smoke-display.sh` (sourced): the [Smoke test](spec.md#smoke-test)
-    rows' step functions; `screen_matches <reference> <limit> [region…]`
-    polls screendumps into the scratch folder and runs `python -m
-    tools.imagecmp compare` by `docker exec` in one container started
-    before the first display step, keeping the last dump as
+    rows' step functions; `screen_matches <reference> <limit>
+    [compare option…]` polls screendumps into the scratch folder and runs
+    `python -m tools.imagecmp compare` by `docker exec` in one container
+    started before the first display step, keeping the last dump as
     `build/smoke/<name>.png` on failure (R44) and writing references under
-    `UPDATE_REFERENCES=1` (R42). The button's centre comes from
-    `card.padding` in the shipped theme.
+    `UPDATE_REFERENCES=1` (R42). `relative move` uses `--only`, the other
+    region rows `--region`. The button's and field's boxes come from
+    `tests/smoke/references/scene-boxes.txt`, the cursor's from the
+    spec's polygon.
   - `smoke-test.sh`: the UEFI boot's `--screen 1280x800 --qmp`, the new
     `SESSION_STEPS` entries, and the whole-log check.
 
@@ -549,8 +552,10 @@ header as `"shared/<file>.h"`.
 - **Job:** R42, R44's comparison, the offline references' decode.
 - **Depends on:** the standard library (`zlib`, `struct`).
 - **Interface:** `python -m tools.imagecmp compare <image> <reference>
-  [--region x,y,w,h]…` (exit 0 on a screen match, 1 otherwise, with the
-  share of matching pixels); `decode <png> <ppm>`; `encode <ppm> <png>`.
+  [--region x,y,w,h]… [--only x,y,w,h]…` (exit 0 on a screen match, 1
+  otherwise, with the share of matching pixels): `--region` adds every
+  pixel of its rectangle to the whole image's 99.5%, and `--only`
+  compares only inside its rectangles, every pixel of them; `decode <png> <ppm>`; `encode <ppm> <png>`.
   Modules `ppm.py` (P6), `png.py` (8-bit RGB, non-interlaced, all five
   filters on read), `compare.py`.
 
@@ -817,7 +822,7 @@ header as `"shared/<file>.h"`.
 | R39 | Kernel and QEMU, Gates and tests (`qemu_boot.bats`) |
 | R40 | Kernel and QEMU, Display bundle files |
 | R41 | CPU renderer, Gates and tests (`display-render`) |
-| R42 | Build (`update-references`), Smoke test, Image tool |
+| R42 | Build (`update-references`), Smoke test, Image tool, Gates and tests (`display-render`) |
 | R43 | Smoke test |
 | R44 | Smoke test, Image tool |
 | R45 | Smoke test (`qmp-session.sh`) |
@@ -909,3 +914,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | CPU renderer, Display core (`draw_list`, `scene`), Testing, Traceability | "What keeps it inside Q3": `Render` skips commands whose `Bounds()` miss each rectangle; the cursor's polygons are cached as masks, reused at whole-pixel offsets, with `DrawCursor` putting the hotspot on a whole pixel; mask runs of 255 are solid rows; floating point only for edge coverage and mask building. | spike-2 performance-reviewer 1 (the cursor was sampled per pixel), 2 (every command drawn per rectangle), 3 (the "no floating point per pixel" claim). |
 | 2026-11-13 | Display core (`scene`) | `Layout` takes a `ScreenGeometry` (pixels and scale) rather than a logical size; `SceneState` holds the button's state, and `Session` keeps whether a press began over the button. | The rebuild: the layout needs the scale for its device-pixel boxes, and the press is input state, not what the drawing depends on. |
 | 2026-11-13 | System edges (`drm`), Display core (`frame_pump`), Flows | `Start` checks the mode blob and shows a cleared buffer 0 with a blocking modeset commit; the first frame goes into buffer 1. | spike-1 architecture-reviewer 2, spec-reviewer 9, bug-reviewer 3: a modeset failure printed `cannot show a frame`, not R11's message. |
+| 2026-11-13 | Image tool, Smoke test, Build, Testing | `compare` gains `--only` beside `--region`; the smoke boxes come from `scene-boxes.txt`, written by `update-references` and checked by `test_cpu_renderer`. | spike-1 architecture-reviewer 7 and 8, spec-reviewer 10 and 28, bug-reviewer 4 and 14. |
