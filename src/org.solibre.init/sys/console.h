@@ -106,7 +106,7 @@ void console_flush_input_from(const char *devices, const char *name);
  * R35), so keys typed into the scene don't reach the shell started there.
  * @name: The console, such as "tty1".
  *
- * A console that can't be opened is skipped.
+ * Like console_flush_input_from() for the system's console devices.
  */
 void console_flush_input(const char *name);
 

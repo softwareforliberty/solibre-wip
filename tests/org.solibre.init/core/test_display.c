@@ -39,8 +39,6 @@ static void next_starts_the_helper_and_then_the_core(void)
 	init();
 	CHECK(next(0) == DISPLAY_START);
 	CHECK(which == DISPLAY_HELPER);
-	/* The core waits until the helper runs (R32). */
-	CHECK(which == DISPLAY_HELPER);
 	display_started(&disp, DISPLAY_HELPER, HELPER_PID, 0);
 	CHECK(next(0) == DISPLAY_START);
 	CHECK(which == DISPLAY_CORE);

@@ -503,6 +503,26 @@ static void flush_input_leaves_input_typed_afterwards(void)
 	pty_close(&pty);
 }
 
+/* The descriptor the console opens is closed, whatever its number: with
+ * descriptor 0 free, it is the one opened, and must be closed again. */
+static int standard_input;
+static int restored_input;
+
+static void flush_input_closes_its_descriptor_when_it_is_zero(void)
+{
+	standard_input = dup(0);
+	if (standard_input < 0) {
+		CHECK(standard_input >= 0);
+		return;
+	}
+	close(0);
+	console_flush_input_from(DEV, "null");
+	CHECK(fcntl(0, F_GETFD) < 0);
+	restored_input = dup2(standard_input, 0);
+	CHECK(restored_input == 0);
+	close(standard_input);
+}
+
 static void flush_input_skips_a_console_that_does_not_open(void)
 {
 	console_flush_input_from(DEV, "no-such-console");
@@ -537,6 +557,7 @@ int main(int argc, char **argv)
 	writes_only_to_the_first_count_descriptors();
 	flush_input_discards_what_was_typed_and_not_read();
 	flush_input_leaves_input_typed_afterwards();
+	flush_input_closes_its_descriptor_when_it_is_zero();
 	flush_input_skips_a_console_that_does_not_open();
 	return check_status();
 }

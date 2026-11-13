@@ -30,8 +30,8 @@ void display_step_start(const struct pid1 *p, struct display *d,
  * display_step_ended() - Give an ended child to the display.
  * @p: The process state.
  * @d: The display.
- * @pid: The child.
- * @now_ms: The monotonic time.
+ * @pid: The child that ended.
+ * @now_ms: When it was reaped, on the monotonic clock.
  *
  * Prints R35's line when this end is the display failure. The display
  * prints nothing else when one of its processes ends (R33).

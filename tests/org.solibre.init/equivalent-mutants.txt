@@ -21,18 +21,18 @@ src/org.solibre.init/steps/early-boot-steps.c:327:8: cxx_lt_to_le: ground (a): t
 src/org.solibre.init/steps/early-boot-steps.c:327:25: cxx_ge_to_gt: ground (a): the format and bundle are constants of about 60 bytes, far from the 256-byte buffer, so the count never equals the size
 src/org.solibre.init/steps/early-boot-steps.c:373:23: cxx_lt_to_le: ground (c): the last step, boot_switch_root, never returns (it execs or fails), so the loop never reaches an eleventh iteration
 src/org.solibre.init/sys/blockdev.c:32:43: cxx_lt_to_le: ground (d): an empty uevent file read as 0 bytes is skipped by the DEVNAME= parse just as the -EIO is, and read_device's value is only tested for non-zero
-src/org.solibre.init/core/supervisor.c:38:13: cxx_gt_to_ge: ground (d): a due time equal to now and one before it both give a wait of 0, either as the difference or as the else branch
-src/org.solibre.init/core/supervisor.c:62:12: cxx_gt_to_ge: ground (d): a wait of 0 returned START before this test, so left is never 0 here
-src/org.solibre.init/core/supervisor.c:62:29: cxx_lt_to_le: ground (d): *wait_ms is -1 or a positive wait, never 0, so only the sign test is ever decided by it
-src/org.solibre.init/core/supervisor.c:62:41: cxx_lt_to_le: ground (d): a wait equal to the best one replaces it with the same value
-src/org.solibre.init/sys/console.c:119:10: cxx_lt_to_le: ground (a): the line always holds "init: " and a newline, so snprintf never returns 0
-src/org.solibre.init/sys/console.c:122:45: cxx_lt_to_le: ground (d): write returns 0 only for a zero length, and the line is never empty
+src/org.solibre.init/core/supervisor.c:39:13: cxx_gt_to_ge: ground (d): a due time equal to now and one before it both give a wait of 0, either as the difference or as the else branch
+src/org.solibre.init/core/supervisor.c:63:12: cxx_gt_to_ge: ground (d): a wait of 0 returned START before this test, so left is never 0 here
+src/org.solibre.init/core/supervisor.c:63:29: cxx_lt_to_le: ground (d): *wait_ms is -1 or a positive wait, never 0, so only the sign test is ever decided by it
+src/org.solibre.init/core/supervisor.c:63:41: cxx_lt_to_le: ground (d): a wait equal to the best one replaces it with the same value
+src/org.solibre.init/sys/console.c:120:10: cxx_lt_to_le: ground (a): the line always holds "init: " and a newline, so snprintf never returns 0
+src/org.solibre.init/sys/console.c:123:45: cxx_lt_to_le: ground (d): write returns 0 only for a zero length, and the line is never empty
 src/org.solibre.init/sys/events.c:35:15: cxx_lt_to_le: ground (d): sigtimedwait returns a signal number or -1, never 0, so `sig <= 0` and `sig < 0` agree
 src/org.solibre.init/sys/events.c:46:10: cxx_lt_to_le: ground (d): sigtimedwait returns a signal number or -1, never 0, so `sig <= 0` and `sig < 0` agree
-src/org.solibre.init/steps/console-shells.c:92:37: cxx_sub_to_add: ground (b): the PATH is the two bundles, a few hundred bytes in a 1024-byte buffer, so the size given to snprintf never limits it
-src/org.solibre.init/steps/console-shells.c:95:9: cxx_lt_to_le: ground (a): each piece written holds a bundle path, so snprintf never returns 0
-src/org.solibre.init/steps/console-shells.c:95:26: cxx_ge_to_gt: ground (b): the PATH is a few hundred bytes in a 1024-byte buffer, so the count never equals the room left
-src/org.solibre.init/steps/console-shells.c:95:34: cxx_sub_to_add: ground (b): the count never reaches the room left, with it as size - used or size + used
+src/org.solibre.init/steps/console-shells.c:94:37: cxx_sub_to_add: ground (b): the PATH is the two bundles, a few hundred bytes in a 1024-byte buffer, so the size given to snprintf never limits it
+src/org.solibre.init/steps/console-shells.c:97:9: cxx_lt_to_le: ground (a): each piece written holds a bundle path, so snprintf never returns 0
+src/org.solibre.init/steps/console-shells.c:97:26: cxx_ge_to_gt: ground (b): the PATH is a few hundred bytes in a 1024-byte buffer, so the count never equals the room left
+src/org.solibre.init/steps/console-shells.c:97:34: cxx_sub_to_add: ground (b): the count never reaches the room left, with it as size - used or size + used
 src/org.solibre.init/sys/process.c:52:35: cxx_lt_to_le: ground (d): signal(NSIG) fails with EINVAL and changes nothing
 src/org.solibre.init/sys/process.c:66:30: cxx_lt_to_le: ground (d): the extra dup2 onto fd 3 is undone by the loop that closes every fd from 3 up before the program runs
 src/org.solibre.init/sys/process.c:68:9: cxx_ge_to_gt: ground (d): a terminal on fd 3 stays open here, and the loop that closes every fd from 3 up before the program runs closes it
@@ -49,3 +49,13 @@ src/org.solibre.udev/sys/netlink.cc:74:11: cxx_lt_to_le: ground (d): recvmsg ret
 src/org.solibre.udev/sys/netlink.cc:77:11: cxx_lt_to_le: ground (d): recvmsg returns 0 only for an empty datagram, which none can be, so `got <= 0` and `got < 0` agree
 src/org.solibre.gui-check/core/lines.cc:31:24: cxx_gt_to_ge: ground (d): the loop only drops leading zeros so that numbers compare as digit strings; at one digit the original keeps "0" and the mutant drops it to "", and both sort before every number with a non-zero digit and equal to every zero, so no order changes
 src/org.solibre.gui-check/core/lines.cc:40:24: cxx_lt_to_le: ground (d): the comparison sits inside the branch that runs only when the two sizes differ, so `<` and `<=` give the same answer
+src/org.solibre.init/core/display.c:29:13: cxx_gt_to_ge: ground (d): a due time equal to now and one before it both give a wait of 0, either as the difference or as the else branch
+src/org.solibre.init/core/display.c:60:12: cxx_gt_to_ge: ground (d): a wait of 0 returned START before this test, so left is never 0 here
+src/org.solibre.init/core/display.c:60:29: cxx_lt_to_le: ground (d): *wait_ms is -1 here, since at most one process of the display waits at a time (the core waits only while the helper runs, and the helper only while it is down), never 0
+src/org.solibre.init/core/display.c:60:41: cxx_lt_to_ge: ground (d): *wait_ms is -1 whenever this comparison is reached, since at most one process waits at a time, so the test before it decides
+src/org.solibre.init/core/display.c:60:41: cxx_lt_to_le: ground (d): *wait_ms is -1 whenever this comparison is reached, since at most one process waits at a time, so the test before it decides
+src/org.solibre.display/display-core/render/cpu_renderer.cc:58:13: cxx_le_to_lt: ground (d): a rectangle with no width has an edge column of no coverage, which blends nothing, so it draws no pixel whether or not it returns first
+src/org.solibre.display/display-core/render/cpu_renderer.cc:58:31: cxx_le_to_lt: ground (d): a rectangle with no height has no row of any coverage, so it draws no pixel whether or not it returns first
+src/org.solibre.display/display-core/render/cpu_renderer.cc:61:26: cxx_lt_to_le: ground (d): the rectangle is cut to the area, so the row at the area's bottom has no coverage and blends nothing
+src/org.solibre.display/display-core/render/cpu_renderer.cc:63:22: cxx_gt_to_ge: ground (d): a row of no coverage blends nothing, so drawing it changes no pixel
+src/org.solibre.display/display-core/render/cpu_renderer.cc:121:25: cxx_le_to_lt: ground (d): a radius of 0 draws the same pixels through the rounded path as through the plain rectangle (a test shows it)

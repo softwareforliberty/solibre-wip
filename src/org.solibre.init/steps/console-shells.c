@@ -292,6 +292,31 @@ static void disable_ctrl_alt_del(const struct pid1 *p)
 			    strerror(-err));
 }
 
+/* Starts every shell that is due, and gives what the supervisor wants next,
+ * with the wait it gives in @wait_ms. */
+static enum supervisor_next start_due_shells(const struct pid1 *p,
+					     struct supervisor *sup,
+					     long long *wait_ms)
+{
+	size_t slot = 0;
+	enum supervisor_next what =
+		supervisor_next(sup, events_now_ms(), &slot, wait_ms);
+
+	while (what == SUPERVISOR_START) {
+		start_slot(p, sup, slot);
+		what = supervisor_next(sup, events_now_ms(), &slot, wait_ms);
+	}
+	return what;
+}
+
+/* The shorter of two waits, a negative one being none. */
+static long long shorter_wait(long long a, long long b)
+{
+	if (b >= 0 && (a < 0 || b < a))
+		return b;
+	return a;
+}
+
 void console_shells_supervise(const struct pid1 *p)
 {
 	struct supervisor sup;
@@ -305,26 +330,14 @@ void console_shells_supervise(const struct pid1 *p)
 	display_init(&disp);
 	disable_ctrl_alt_del(p);
 	for (;;) {
-		enum supervisor_next what;
 		long long wait_ms = -1;
-		long long display_wait;
-		size_t slot = 0;
+		long long display_wait = run_display(p, &sup, &disp);
 		struct event ev;
 
-		display_wait = run_display(p, &sup, &disp);
-		what = supervisor_next(&sup, events_now_ms(), &slot, &wait_ms);
-		while (what == SUPERVISOR_START) {
-			start_slot(p, &sup, slot);
-			what = supervisor_next(&sup, events_now_ms(), &slot,
-					       &wait_ms);
-		}
-		if (what == SUPERVISOR_NONE_LEFT)
+		if (start_due_shells(p, &sup, &wait_ms) == SUPERVISOR_NONE_LEFT)
 			pid1_fail(p,
 				  "no shell could be started on any console");
-		if (display_wait >= 0 &&
-		    (wait_ms < 0 || display_wait < wait_ms))
-			wait_ms = display_wait;
-		if (events_wait(wait_ms, &ev) < 0)
+		if (events_wait(shorter_wait(wait_ms, display_wait), &ev) < 0)
 			continue;
 		if (ev.kind == EVENT_CHILD)
 			reap_children(p, &sup, &disp);
