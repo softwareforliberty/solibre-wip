@@ -19,3 +19,8 @@ GO-2026-5932 exp:2027-03-01
 # with Go stdlib 1.27.3; 1.27.4 has the fix. Build-time tools only: nothing in
 # the OS image uses Go. Bump the tools once releases built with Go 1.27.4 exist.
 CVE-2026-97054 exp:2026-12-12
+
+# trivy 0.76.2, the newest release, is built with go.opentelemetry.io/otel
+# v1.46.0; 1.47.0 has the fix. A dev-only tool that never handles untrusted
+# input. Bump trivy once a release has otel 1.47.0.
+CVE-2026-128085 exp:2026-12-31
