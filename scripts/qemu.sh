@@ -7,7 +7,7 @@
 #   qemu.sh firmware
 #   qemu.sh uefi|direct <disk> [--vars <file>] [--serial <file>]
 #       [--serial-pipe <base>] [--screen <width>x<height>] [--qmp <base>]
-#       [--kernel <file> --initrd <file> --cmdline-file <file>
+#       [--title <text>] [--kernel <file> --initrd <file> --cmdline-file <file>
 #        [--append <words>]]
 #
 # `firmware` prints the UEFI firmware code file (and checks the variable
@@ -19,7 +19,8 @@
 # <base>.in to write to the guest and <base>.out to read from it, when
 # --serial-pipe is given. Every boot has a USB tablet on an xHCI controller.
 # --screen adds virtio-gpu at that size with no window, and --qmp a QMP monitor
-# on the FIFOs <base>.in and <base>.out, both with --serial-pipe.
+# on the FIFOs <base>.in and <base>.out, both with --serial-pipe. --title names
+# the QEMU process and its window (-name <text>).
 
 set -euo pipefail
 
@@ -32,8 +33,8 @@ readonly FIRMWARE_FILE="share/qemu/edk2-x86_64-code.fd"
 readonly VARS_TEMPLATE="share/qemu/edk2-i386-vars.fd"
 readonly USAGE="usage: qemu.sh firmware | qemu.sh uefi|direct <disk> \
 [--vars <file>] [--serial <file>] [--serial-pipe <base>] \
-[--screen <width>x<height>] [--qmp <base>] [--kernel <file> \
---initrd <file> --cmdline-file <file> [--append <words>]]"
+[--screen <width>x<height>] [--qmp <base>] [--title <text>] \
+[--kernel <file> --initrd <file> --cmdline-file <file> [--append <words>]]"
 
 #######################################
 # Print the usage line to stderr and exit 2.
@@ -149,7 +150,7 @@ console_args() {
 #######################################
 boot() {
   local mode="$1" disk="$2" vars="" serial="" pipe="" kernel="" initrd=""
-  local cmdline_file="" append="" screen="" qmp=""
+  local cmdline_file="" append="" screen="" qmp="" title=""
   shift 2
   while (($# > 0)); do
     (($# >= 2)) || usage
@@ -163,6 +164,7 @@ boot() {
       --append) append="$2" ;;
       --screen) screen="$2" ;;
       --qmp) qmp="$2" ;;
+      --title) title="$2" ;;
       *) usage ;;
     esac
     shift 2
@@ -186,6 +188,9 @@ boot() {
   mapfile -t -O "${#args[@]}" args <<<"${extra}"
   mapfile -t -O "${#args[@]}" args < <(console_args "${serial}" "${pipe}" "${screen}")
   args+=(-device qemu-xhci -device usb-tablet)
+  if [[ -n "${title}" ]]; then
+    args+=(-name "${title}")
+  fi
   if [[ -n "${qmp}" ]]; then
     args+=(-chardev "pipe,id=qmp,path=${qmp}" -mon "chardev=qmp,mode=control")
   fi

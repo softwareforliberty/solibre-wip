@@ -252,3 +252,39 @@ lacks() {
   [[ "${status}" -eq 2 ]]
   [[ "${output}" == *"[--screen <width>x<height>] [--qmp <base>]"* ]]
 }
+
+# Covers: parallel-checkouts R21
+@test "title adds a name to the UEFI boot and the direct boot" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}" --title "Solibre - one"
+  [[ "${status}" -eq 0 ]]
+  has_args -name "Solibre - one"
+
+  run scripts/qemu.sh direct "${disk}" --kernel "${work}/bzImage" \
+    --initrd "${work}/initramfs.cpio" --cmdline-file "${work}/cmdline" \
+    --title "Solibre - two"
+  [[ "${status}" -eq 0 ]]
+  has_args -name "Solibre - two"
+}
+
+# Covers: parallel-checkouts R21
+@test "without a title there is no name" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
+
+  lacks -name
+}
+
+# Covers: parallel-checkouts R21
+@test "a title with no value is a usage error" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}" --title
+
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == *"usage: qemu.sh"* ]]
+}
+
+# Covers: parallel-checkouts R21
+@test "the usage line names title" {
+  run scripts/qemu.sh bogus
+
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == *"[--title <text>]"* ]]
+}
