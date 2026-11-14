@@ -70,6 +70,14 @@ Alternatives considered:
   helper of another build. scene-workers replaces it with the generated,
   versioned protocol (R54). Not chosen: a version field or a `hello`
   exchange now.
+- **The kernel keeps the open inside the devices folder.**
+  `ResolveDevicePath` refuses, before it reads anything there, a place its
+  walk reaches that is neither in the folder nor above it (a `..` in the
+  request or in a link, or a link's target), and `Open` uses `openat2`
+  beneath a descriptor for the folder, so a mistake in the text checks still
+  can't open anything outside. Not chosen: text checks alone, which the
+  helper, running as root, would have to get right for every input; and
+  refusing every `..` in the request, which the walk's rule makes no safer.
 - **The helper checks a device before opening it** (`lstat`, then the sysfs
   class), then opens with `O_NOFOLLOW` and compares `fstat`'s `st_rdev`, so
   no unlisted device is ever opened (opening some, such as a watchdog, has
@@ -183,7 +191,7 @@ header as `"shared/<file>.h"`.
     `lstat`, the char device's link, its `subsystem` link and sysname);
     `device_ops` (`DeviceTable`, the `DeviceOps` implementation: it owns
     each opened descriptor as a `UniqueFd` with its `DeviceKind` and path,
-    keyed by handle; `Open` with `O_NOFOLLOW | O_CLOEXEC | O_NOCTTY`, the
+    keyed by handle; `Open` with `openat2` beneath a descriptor for the devices folder (`RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS`, so the kernel keeps the open inside the folder), `O_CLOEXEC | O_NOCTTY`, the
     `st_rdev` check, and no `SET_MASTER` (the first opener is master, and
     without `CAP_SYS_ADMIN` a later one could not become it); `TakeBack`
     with `EVIOCREVOKE` for `kInput` or `DRM_IOCTL_DROP_MASTER` for
@@ -964,3 +972,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | State | `CpuRenderer` owns the polygon masks and lives as long as the loop; `DeviceTable` keeps each descriptor's path. | design-3 architecture-reviewer 4. |
 | 2026-11-13 | Shared seat facts, Seat helper, System edges | `UniqueFd` is one header in `shared/`, which includes `<unistd.h>`; the gate's pure-core include rule leaves that file out. | rebuild-1 cleanliness-reviewer 4, jscpd: three copies of one rule. |
 | 2026-11-13 | Device libraries, Composition, Errors | `Compile`'s log level and `Key`'s text size are in the text again; `devices/` gives string descriptions; the fonts load before the core connects; `RunDisplay` is split into stages. | rebuild-1 spec-reviewer 4 and 9, architecture-reviewer 1, cleanliness-reviewer 1. |
+| 2026-11-14 | Seat helper (`policy`, `device_ops`), Decisions | `ResolveDevicePath` reads nothing that is neither in the devices folder nor above it; `DeviceTable` opens with `openat2` beneath the folder. | rebuild-2 bug-reviewer 1: the component check passed `/virtual/devices/../../root/x/...`. |

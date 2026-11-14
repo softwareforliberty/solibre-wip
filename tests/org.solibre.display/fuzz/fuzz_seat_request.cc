@@ -1,17 +1,25 @@
-// A libFuzzer harness over the seat helper's request decoder (R54, Q2): any
-// bytes give a request or a rejection, and a request that decodes encodes
-// back to a message that decodes to the same request.
+// A libFuzzer harness over the seat helper's request decoder and path check
+// (R4, R54, Q2): any bytes give a request or a rejection, a request that
+// decodes encodes back to a message that decodes to the same request, and the
+// path of an `open` never makes the resolver read a link outside the devices
+// folder (or above it), whatever the links in between say.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <expected>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <variant>
 
+#include "seat-helper/core/policy.h"
 #include "shared/protocol.h"
 
 namespace {
+
+constexpr std::string_view kDevices = "/virtual/devices";
 
 using solibre::display::CloseRequest;
 using solibre::display::DecodeRequest;
@@ -30,6 +38,27 @@ bool OpenRoundTrips(const OpenRequest &open) {
   return same != nullptr && same->flags == open.flags &&
          same->path == open.path;
 }
+
+// A tree whose reads are checked: a read outside the folder or above it ends
+// the run. A name that starts with `l` is a link to the rest of the name, with
+// `_` for `/`, so the input itself builds links that climb with `..`.
+class CheckedLinks : public solibre::display::LinkReader {
+ public:
+  [[nodiscard]] std::expected<std::optional<std::string>, int> ReadLink(
+      std::string_view path) const override {
+    const bool in = path == kDevices || path.starts_with("/virtual/devices/");
+    if (!in && path != "/" && path != "/virtual") {
+      std::abort();
+    }
+    const std::string_view name = path.substr(path.rfind('/') + 1);
+    if (!name.starts_with('l')) {
+      return std::nullopt;
+    }
+    std::string target(name.substr(1));
+    std::ranges::replace(target, '_', '/');
+    return target;
+  }
+};
 
 bool CloseRoundTrips(const CloseRequest &close) {
   const std::optional<Request> again =
@@ -51,6 +80,12 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data,
   const std::optional<Request> request = DecodeRequest(bytes, received);
   if (!request) {
     return 0;
+  }
+  if (const auto *open = std::get_if<OpenRequest>(&*request)) {
+    // Only the reads matter: CheckedLinks ends the run on a bad one.
+    const auto resolved = solibre::display::ResolveDevicePath(
+        open->path, kDevices, CheckedLinks());
+    static_cast<void>(resolved);
   }
   const bool round_trips =
       std::holds_alternative<OpenRequest>(*request)

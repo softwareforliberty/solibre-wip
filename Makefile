@@ -1407,8 +1407,12 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     endef
     $(eval $(call fuzz_program,fuzz_seat_request,\
         tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_seat_request.cc \
-        src/$(DISPLAY_BUNDLE)/shared/protocol.cc,-Isrc/$(DISPLAY_BUNDLE),\
-        $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h)))
+        src/$(DISPLAY_BUNDLE)/shared/protocol.cc \
+        src/$(DISPLAY_BUNDLE)/shared/devices.cc \
+        src/$(DISPLAY_BUNDLE)/seat-helper/core/policy.cc,\
+        -Isrc/$(DISPLAY_BUNDLE) -Isrc/$(DISPLAY_BUNDLE)/seat-helper,\
+        $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
+        src/$(DISPLAY_BUNDLE)/seat-helper/core/*.h)))
     $(eval $(call fuzz_program,fuzz_parse,\
         tests/$(KDL_BUNDLE)/fuzz/fuzz_parse.cc \
         $(wildcard src/$(KDL_BUNDLE)/core/*.cc),-Isrc/$(KDL_BUNDLE),\

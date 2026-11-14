@@ -77,7 +77,8 @@ int main() {
   if (!root) {
     return Fail(SOLIBRE_PATH_ROOT, root.error());
   }
-  DeviceTable devices(root->Get(), SOLIBRE_PATH_VIRTUAL_KERNEL);
+  DeviceTable devices(root->Get(), SOLIBRE_PATH_VIRTUAL_KERNEL,
+                      SOLIBRE_PATH_VIRTUAL_DEVICES);
   const auto served = solibre::display::Serve(
       listener->Get(), stop->Get(), kDisplay.uid, devices,
       SOLIBRE_PATH_VIRTUAL_DEVICES, solibre::display::PrintLine);

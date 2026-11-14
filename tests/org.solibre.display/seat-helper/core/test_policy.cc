@@ -4,6 +4,7 @@
 // resolved against a fake tree, and which device is allowed.
 #include "core/policy.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +15,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "../../../support/check.h"
 #include "shared/devices.h"
@@ -74,22 +76,29 @@ class FakeTree {
   std::map<std::string, int> failures_;
 };
 
-// The port over a tree, which counts the reads it is given.
+// The port over a tree, which records the reads it is given.
 class TreeReader : public LinkReader {
  public:
   explicit TreeReader(const FakeTree &tree) : tree_(tree) {}
 
   [[nodiscard]] std::expected<std::optional<std::string>, int> ReadLink(
       std::string_view path) const override {
-    ++reads_;
+    read_.emplace_back(path);
     return tree_.Read(path);
   }
 
-  [[nodiscard]] int Reads() const { return reads_; }
+  // Whether every read was of the devices folder, something in it, or a
+  // folder above it.
+  [[nodiscard]] bool ReadOnlyNearTheFolder() const {
+    return std::ranges::all_of(read_, [](const std::string &path) {
+      const bool in = path == kDevices || path.starts_with("/virtual/devices/");
+      return in || path == "/" || path == "/virtual";
+    });
+  }
 
  private:
   const FakeTree &tree_;
-  mutable int reads_ = 0;
+  mutable std::vector<std::string> read_;
 };
 
 FakeTree Devices() {
@@ -193,22 +202,52 @@ void TestAPathThatLeavesTheDevicesFolderIsRefused() {
   ExpectRefused(tree, "/virtual/devicesx", EACCES);
 }
 
-void TestAPathOutsideTheDevicesFolderIsRefusedWithNoLinkRead() {
-  FakeTree tree = Devices();
-  tree.Add("/root/x");
+void ExpectRefusedReadingNothingFarAway(const FakeTree &tree,
+                                        std::string_view path) {
   const TreeReader reader(tree);
-  // By its components it starts in /root, though `..` would bring it back.
-  const auto resolved = ResolveDevicePath(
-      "/root/x/../../virtual/devices/input/event3", kDevices, reader);
+  const auto resolved = ResolveDevicePath(path, kDevices, reader);
   CHECK(!resolved.has_value());
   if (!resolved) {
     CHECK(resolved.error() == EACCES);
   }
-  CHECK(reader.Reads() == 0);
-  CHECK(!ResolveDevicePath("/etc/passwd", kDevices, reader).has_value());
-  CHECK(!ResolveDevicePath("/virtual/devicesx", kDevices, reader).has_value());
-  CHECK(!ResolveDevicePath("/virtual", kDevices, reader).has_value());
-  CHECK(reader.Reads() == 0);
+  CHECK(reader.ReadOnlyNearTheFolder());
+}
+
+void TestAPathOutsideTheDevicesFolderIsRefusedWithNoLinkReadThere() {
+  FakeTree tree = Devices();
+  tree.Add("/root/x");
+  for (const char *path :
+       {"/root/x/../../virtual/devices/input/event3", "/etc/passwd",
+        "/virtual/devicesx", "/virtual", "/virtual/missing"}) {
+    ExpectRefusedReadingNothingFarAway(tree, path);
+  }
+}
+
+// By its components the path starts in the folder, but `..` takes it out and
+// back again: nothing outside the folder, or above it, is read on the way.
+void TestADotDotThatLeavesTheFolderReadsNothingOutsideIt() {
+  FakeTree tree = Devices();
+  tree.Add("/root/x");
+  for (const char *path :
+       {"/virtual/devices/../../root/x/../../virtual/devices/input/event3",
+        "/virtual/devices/../../root/x", "/virtual/devices/../../root/x/..",
+        "/virtual/devices/dri/../../../etc/passwd"}) {
+    ExpectRefusedReadingNothingFarAway(tree, path);
+  }
+}
+
+// A link that leads out of the folder is not followed to read what is there.
+void TestALinkThatLeadsOutsideTheFolderIsNeverRead() {
+  FakeTree tree = Devices();
+  tree.Add("/root/x");
+  tree.Link("/virtual/devices/out", "../../root/x");
+  tree.Link("/virtual/devices/abs", "/root/x/../../virtual/devices/dri");
+  tree.Link("/virtual/devices/dri/deep", "../../../root/x/../x");
+  for (const char *path :
+       {"/virtual/devices/out/card0", "/virtual/devices/abs/card0",
+        "/virtual/devices/dri/deep"}) {
+    ExpectRefusedReadingNothingFarAway(tree, path);
+  }
 }
 
 void TestAPathThatIsNotAbsoluteIsRefused() {
@@ -320,7 +359,9 @@ int main() {
   TestLinksInsideTheDevicesFolderAreFollowed();
   TestALinkToTheDevicesFolderItselfStaysInside();
   TestAPathThatLeavesTheDevicesFolderIsRefused();
-  TestAPathOutsideTheDevicesFolderIsRefusedWithNoLinkRead();
+  TestAPathOutsideTheDevicesFolderIsRefusedWithNoLinkReadThere();
+  TestADotDotThatLeavesTheFolderReadsNothingOutsideIt();
+  TestALinkThatLeadsOutsideTheFolderIsNeverRead();
   TestAPathThatIsNotAbsoluteIsRefused();
   TestTheAccessRowComesBeforeTheMissingRow();
   TestSomethingMissingInsideTheDevicesFolderIsNotFound();

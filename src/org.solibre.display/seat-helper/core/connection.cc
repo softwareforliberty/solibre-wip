@@ -18,9 +18,8 @@ namespace solibre::display {
 namespace {
 
 Handled Refused(int error) {
-  Handled handled;
-  handled.reply = Reply{ReplyStatus::kError, static_cast<std::uint32_t>(error)};
-  return handled;
+  const Reply reply{ReplyStatus::kError, static_cast<std::uint32_t>(error)};
+  return Handled{reply, std::nullopt, std::nullopt};
 }
 
 }  // namespace
@@ -59,11 +58,9 @@ Handled Connection::Open(const OpenRequest &request) {
   if (!descriptor) {
     return Refused(descriptor.error());
   }
-  Handled handled;
-  handled.reply = Reply{ReplyStatus::kOk, next_};
-  handled.descriptor = *descriptor;
-  held_.insert(next_);
-  ++next_;
+  const Handled handled{Reply{ReplyStatus::kOk, next_}, *descriptor,
+                        std::nullopt};
+  held_.insert(next_++);
   return handled;
 }
 
@@ -71,9 +68,7 @@ Handled Connection::Close(const CloseRequest &request) {
   if (held_.erase(request.handle) == 0) {
     return Refused(EBADF);
   }
-  Handled handled;
-  handled.take_back_failure = ops_->TakeBack(request.handle);
-  return handled;
+  return Handled{Reply{}, std::nullopt, ops_->TakeBack(request.handle)};
 }
 
 std::vector<TakeBackFailure> Connection::TakeBackAll() {

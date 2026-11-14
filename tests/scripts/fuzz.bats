@@ -27,6 +27,7 @@ teardown() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"tests/org.solibre.display/fuzz/fuzz_seat_request.cc"* ]]
   [[ "${output}" == *"src/org.solibre.display/shared/protocol.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/seat-helper/core/policy.cc"* ]]
   [[ "${output}" == *"tests/org.solibre.kdl/fuzz/fuzz_parse.cc"* ]]
   [[ "${output}" == *"src/org.solibre.kdl/core/parser.cc"* ]]
 }

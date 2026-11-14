@@ -11,7 +11,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include "shared/devices.h"
 
@@ -42,7 +41,7 @@ std::deque<std::string> Components(std::string_view path) {
   return parts;
 }
 
-std::string Join(const std::vector<std::string> &parts) {
+std::string Join(const std::deque<std::string> &parts) {
   std::string path;
   for (const std::string &part : parts) {
     path += '/';
@@ -51,11 +50,9 @@ std::string Join(const std::vector<std::string> &parts) {
   return path.empty() ? std::string(1, '/') : path;
 }
 
-// Whether the path's components begin with the folder's, as they are written,
-// with no link or `..` worked out.
-bool BeginsWithFolder(std::string_view path, std::string_view folder) {
-  const auto parts = Components(path);
-  const auto base = Components(folder);
+// Whether `parts` begin with `base`, as they are written.
+bool BeginsWith(const std::deque<std::string> &parts,
+                const std::deque<std::string> &base) {
   return std::ranges::mismatch(base, parts).in1 == base.end();
 }
 
@@ -63,14 +60,17 @@ bool BeginsWithFolder(std::string_view path, std::string_view folder) {
 // met. A link's target is put in front of what is left to walk.
 class Walk {
  public:
-  Walk(std::string_view path, const LinkReader &links)
-      : pending_(Components(path)), links_(&links) {}
+  Walk(std::string_view path, std::string_view folder, const LinkReader &links)
+      : pending_(Components(path)),
+        folder_(Components(folder)),
+        links_(&links) {}
 
   // The place reached so far, as an absolute path.
   [[nodiscard]] std::string Here() const { return Join(resolved_); }
 
   // Walks to the end. Gives the errno of the first component that cannot be
-  // walked: `ENOENT` for one that is missing, or what the read gave.
+  // walked: `ENOENT` for one that is missing, or what the read gave; and
+  // `EACCES` when it ends outside the folder.
   std::optional<int> Run();
 
  private:
@@ -78,7 +78,8 @@ class Walk {
   std::optional<int> Follow(const std::string &target);
 
   std::deque<std::string> pending_;
-  std::vector<std::string> resolved_;
+  std::deque<std::string> folder_;
+  std::deque<std::string> resolved_;
   const LinkReader *links_;
   std::size_t followed_ = 0;
 };
@@ -91,20 +92,22 @@ std::optional<int> Walk::Run() {
       return error;
     }
   }
-  return std::nullopt;
+  return BeginsWith(resolved_, folder_) ? std::nullopt : std::optional(EACCES);
 }
 
 std::optional<int> Walk::Step(const std::string &component) {
-  if (component == ".") {
-    return std::nullopt;
-  }
-  if (component == "..") {
-    if (!resolved_.empty()) {
+  if (component == "." || component == "..") {
+    if (component == ".." && !resolved_.empty()) {
       resolved_.pop_back();
     }
     return std::nullopt;
   }
   resolved_.push_back(component);
+  // A place that is neither in the folder nor above it is never read, however
+  // the path got there, with `..` or a link.
+  if (!BeginsWith(resolved_, folder_) && !BeginsWith(folder_, resolved_)) {
+    return EACCES;
+  }
   const auto link = links_->ReadLink(Join(resolved_));
   if (!link) {
     resolved_.pop_back();
@@ -142,15 +145,11 @@ std::optional<int> CheckFlags(std::uint32_t flags) {
 std::expected<std::string, int> ResolveDevicePath(
     std::string_view path, std::string_view devices_folder,
     const LinkReader &links) {
-  if (!path.starts_with('/') || !BeginsWithFolder(path, devices_folder)) {
+  if (!path.starts_with('/')) {
     return std::unexpected(EACCES);
   }
-  Walk walk(path, links);
-  const std::optional<int> error = walk.Run();
-  if (!BeginsWithFolder(walk.Here(), devices_folder)) {
-    return std::unexpected(EACCES);
-  }
-  if (error) {
+  Walk walk(path, devices_folder, links);
+  if (const std::optional<int> error = walk.Run()) {
     return std::unexpected(*error == ELOOP ? EACCES : *error);
   }
   return walk.Here();

@@ -3,8 +3,11 @@
 #include <drm/drm.h>
 #include <fcntl.h>
 #include <linux/input.h>
+#include <linux/openat2.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 #include <cerrno>
 #include <cstdint>
@@ -41,8 +44,11 @@ std::uint32_t TakeBackRequest(DeviceKind kind) {
   // NOLINTEND(cppcoreguidelines-pro-type-cstyle-cast,hicpp-signed-bitwise)
 }
 
-DeviceTable::DeviceTable(int root_fd, std::string_view kernel_folder)
-    : root_fd_(root_fd), lookup_(root_fd, kernel_folder) {}
+DeviceTable::DeviceTable(int root_fd, std::string_view kernel_folder,
+                         std::string_view devices_folder)
+    : root_fd_(root_fd),
+      devices_folder_(devices_folder),
+      lookup_(root_fd, kernel_folder) {}
 
 DeviceTable::~DeviceTable() {
   while (!held_.empty()) {
@@ -63,12 +69,19 @@ std::expected<int, int> DeviceTable::Open(DeviceHandle handle,
                                           const DeviceFacts &facts,
                                           DeviceKind kind,
                                           std::uint32_t flags) {
-  const int open_flags =
-      static_cast<int>(flags) | O_NOFOLLOW | O_CLOEXEC | O_NOCTTY;
-  // openat is variadic in its C declaration.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  UniqueFd fd(::openat(
-      root_fd_, std::string(RelativeToRoot(facts.path)).c_str(), open_flags));
+  // The kernel keeps the open inside the devices folder, and refuses a link.
+  // openat and syscall are variadic in their C declarations.
+  // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  const UniqueFd folder(
+      ::openat(root_fd_, std::string(RelativeToRoot(devices_folder_)).c_str(),
+               O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+  open_how how{static_cast<std::uint64_t>(flags) | O_CLOEXEC | O_NOCTTY, 0,
+               RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS};
+  const std::string below(
+      RelativeToRoot(facts.path.substr(devices_folder_.size())));
+  UniqueFd fd(static_cast<int>(
+      ::syscall(SYS_openat2, folder.Get(), below.c_str(), &how, sizeof(how))));
+  // NOLINTEND(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   if (!fd.Valid()) {
     return std::unexpected(errno);
   }

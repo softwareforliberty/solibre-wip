@@ -454,11 +454,13 @@ bytes; the byte layout is the design's.
 | Case | errno |
 | --- | --- |
 | Flags other than an access mode (`O_RDONLY`, `O_WRONLY` or `O_RDWR`) and `O_NONBLOCK` | `EINVAL` |
-| The path doesn't begin with `/virtual/devices/`, as its components read, with no link read to decide it; or the longest prefix of the path that exists, with its symlinks resolved, isn't under `/virtual/devices/` | `EACCES` |
+| The path isn't absolute; or walking it (links followed, `.` and `..` worked out) reaches a place that is neither in `/virtual/devices/` nor above it, which is refused before anything there is read; or the longest prefix of the path that exists, with its symlinks resolved, isn't under `/virtual/devices/` | `EACCES` |
 | Nothing is at the rest of the path | `ENOENT` |
 | It isn't an allowed device | `EACCES` |
 | The connection already holds 64 devices | `EMFILE` |
 | `open(2)` fails | its errno |
+
+The helper opens the device with `openat2` relative to a descriptor for `/virtual/devices/`, so the kernel refuses a path that leaves it (`RESOLVE_BENEATH`) and any symlink (`RESOLVE_NO_SYMLINKS`, `RESOLVE_NO_MAGICLINKS`), whatever the checks above say; that refusal is `open(2)` failing.
 
 ### Theme file
 
@@ -862,6 +864,7 @@ None.
 | 2026-11-13 | R16, Damage | Pointer motion that stays on one device pixel gives no frame; the Damage row says the pointer moved to another pixel; the button's state still follows the pointer. | rebuild-1 spec-reviewer 3 (the code's choice was sound and the spec silent), bug-reviewer 4 (a move within one pixel can cross a fractional button edge). |
 | 2026-11-13 | The scene | The typed text's box is cut to the field's box. | rebuild-1 bug-reviewer 3: a body font taller than the field drew outside the damage, so a partial frame differed from a full redraw. |
 | 2026-11-13 | `open` table | Row 2 first refuses a path that doesn't begin with `/virtual/devices/` by its components, before any link is read, so the helper reads nothing outside that folder as root. | rebuild-1 security-reviewer 2: `/root/x/../../virtual/devices/...` told a compromised core whether `/root/x` exists. |
+| 2026-11-14 | `open` table | Row 2 refuses a walk that reaches a place neither in `/virtual/devices/` nor above it before reading anything there (so `..` in the request, or in a link, can't make the helper read outside), in place of the check of the request's first components; the open itself is `openat2` beneath the devices folder with `RESOLVE_BENEATH`, `RESOLVE_NO_SYMLINKS` and `RESOLVE_NO_MAGICLINKS`. | rebuild-2 bug-reviewer 1: `/virtual/devices/../../root/x/../../virtual/devices/...` passed the component check and told the core whether `/root/x` exists. |
 | 2026-11-13 | R3 | The helper sends its replies without waiting, and ends a connection whose reply can't be sent. | rebuild-1 security-reviewer 1: a peer with the display's uid that never read its replies could hold the root helper in `sendmsg` and stop it honouring SIGTERM. |
 | 2026-11-13 | R8 | R8's list of what the helper opens includes the two folders it resolves the runtime folder's entries and the devices from. | rebuild-1 spec-reviewer 7. |
 | 2026-11-13 | Messages | A failure of libudev, libinput or xkbcommon, which give no errno, prints their short description in place of `<strerror>`. | rebuild-1 spec-reviewer 5, architecture-reviewer 1. |

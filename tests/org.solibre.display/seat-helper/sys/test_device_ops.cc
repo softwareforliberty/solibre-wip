@@ -68,7 +68,7 @@ DeviceFacts NullFacts(const std::string &path = kNull) {
 
 void TestOpenGivesADescriptorWithTheFlags() {
   const UniqueFd root = OpenRoot();
-  DeviceTable table(root.Get(), "sys");
+  DeviceTable table(root.Get(), "sys", "/dev");
   const auto fd = table.Open(1, NullFacts(), DeviceKind::kInput, O_RDWR);
   CHECK(fd.has_value());
   if (fd) {
@@ -79,7 +79,7 @@ void TestOpenGivesADescriptorWithTheFlags() {
 
 void TestOpenKeepsTheReadOnlyAccessItWasGiven() {
   const UniqueFd root = OpenRoot();
-  DeviceTable table(root.Get(), "sys");
+  DeviceTable table(root.Get(), "sys", "/dev");
   const auto fd = table.Open(1, NullFacts(), DeviceKind::kInput, O_RDONLY);
   CHECK(fd.has_value());
   if (fd) {
@@ -89,7 +89,7 @@ void TestOpenKeepsTheReadOnlyAccessItWasGiven() {
 
 void TestOpenRefusesADeviceThatIsNotTheOneDescribed() {
   const UniqueFd root = OpenRoot();
-  DeviceTable table(root.Get(), "sys");
+  DeviceTable table(root.Get(), "sys", "/dev");
   DeviceFacts facts = NullFacts();
   facts.rdev += 1;
   const std::size_t before = OpenDescriptors();
@@ -102,13 +102,13 @@ void TestOpenRefusesADeviceThatIsNotTheOneDescribed() {
 }
 
 void TestOpenDoesNotFollowALink(const ScratchTree &tree) {
-  tree.Link("alias", kNull);
+  tree.Link("devs/alias", kNull);
   // open is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   const UniqueFd root(::open(tree.Root().c_str(), O_RDONLY | O_DIRECTORY));
-  DeviceTable table(root.Get(), "sys");
+  DeviceTable table(root.Get(), "sys", "/devs");
   const auto fd =
-      table.Open(1, NullFacts("/alias"), DeviceKind::kInput, O_RDWR);
+      table.Open(1, NullFacts("/devs/alias"), DeviceKind::kInput, O_RDWR);
   CHECK(!fd.has_value());
   if (!fd) {
     CHECK(fd.error() == ELOOP);
@@ -117,13 +117,42 @@ void TestOpenDoesNotFollowALink(const ScratchTree &tree) {
 
 void TestOpenGivesTheErrnoOfAMissingDevice() {
   const UniqueFd root = OpenRoot();
-  DeviceTable table(root.Get(), "sys");
+  DeviceTable table(root.Get(), "sys", "/dev");
   const auto fd =
       table.Open(1, NullFacts("/dev/none-such"), DeviceKind::kInput, O_RDWR);
   CHECK(!fd.has_value());
   if (!fd) {
     CHECK(fd.error() == ENOENT);
   }
+}
+
+void ExpectOpenFails(DeviceTable &table, const std::string &path, int error) {
+  const std::size_t before = OpenDescriptors();
+  const auto fd = table.Open(1, NullFacts(path), DeviceKind::kInput, O_RDWR);
+  CHECK(!fd.has_value());
+  if (!fd) {
+    CHECK(fd.error() == error);
+  }
+  CHECK(OpenDescriptors() == before);
+}
+
+// The kernel keeps the open inside the devices folder, whatever the path
+// says: `..` leaving it, and a link on the way, are refused.
+void TestOpenStaysBeneathTheDevicesFolder() {
+  const UniqueFd root = OpenRoot();
+  DeviceTable table(root.Get(), "sys", "/dev");
+  ExpectOpenFails(table, "/dev/../dev/null", EXDEV);
+  ExpectOpenFails(table, "/dev/../etc/passwd", EXDEV);
+}
+
+void TestOpenRefusesALinkOnTheWay(const ScratchTree &tree) {
+  tree.Dir("devs/real");
+  tree.Link("devs/sub", "real");
+  // open is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  const UniqueFd root(::open(tree.Root().c_str(), O_RDONLY | O_DIRECTORY));
+  DeviceTable table(root.Get(), "sys", "/devs");
+  ExpectOpenFails(table, "/devs/sub/null", ELOOP);
 }
 
 void ExpectNotTty(
@@ -137,7 +166,7 @@ void ExpectNotTty(
 
 void ExpectTakeBackFails(DeviceKind kind) {
   const UniqueFd root = OpenRoot();
-  DeviceTable table(root.Get(), "sys");
+  DeviceTable table(root.Get(), "sys", "/dev");
   const std::size_t before = OpenDescriptors();
   CHECK(table.Open(1, NullFacts(), kind, O_RDWR).has_value());
   CHECK(OpenDescriptors() == before + 1);
@@ -165,7 +194,7 @@ void TestAScreenTakeBackChecksTheDropOfMaster() {
 
 void TestTakingBackAnUnknownHandleDoesNothing() {
   const UniqueFd root = OpenRoot();
-  DeviceTable table(root.Get(), "sys");
+  DeviceTable table(root.Get(), "sys", "/dev");
   CHECK(!table.TakeBack(7).has_value());
 }
 
@@ -173,7 +202,7 @@ void TestDestroyingTheTableClosesWhatItStillHolds() {
   const UniqueFd root = OpenRoot();
   const std::size_t before = OpenDescriptors();
   {
-    DeviceTable table(root.Get(), "sys");
+    DeviceTable table(root.Get(), "sys", "/dev");
     CHECK(table.Open(1, NullFacts(), DeviceKind::kInput, O_RDWR).has_value());
     CHECK(table.Open(2, NullFacts(), DeviceKind::kScreen, O_RDWR).has_value());
     CHECK(OpenDescriptors() == before + 2);
@@ -187,7 +216,7 @@ void TestTheTableReadsLinksAndFactsBeneathItsRoot(const ScratchTree &tree) {
   // open is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   const UniqueFd root(::open(tree.Root().c_str(), O_RDONLY | O_DIRECTORY));
-  DeviceTable table(root.Get(), "sys");
+  DeviceTable table(root.Get(), "sys", "/dev");
   const auto link = table.ReadLink("/a/link");
   CHECK(link.has_value());
   const auto facts = table.Describe("/a/plain");
@@ -204,13 +233,14 @@ int main(int argc, char **argv) {
   TestOpenKeepsTheReadOnlyAccessItWasGiven();
   TestOpenRefusesADeviceThatIsNotTheOneDescribed();
   TestOpenGivesTheErrnoOfAMissingDevice();
+  TestOpenStaysBeneathTheDevicesFolder();
   TestEachKindIsTakenBackWithItsOwnRequest();
   TestAnInputTakeBackChecksTheRevoke();
   TestAScreenTakeBackChecksTheDropOfMaster();
   TestTakingBackAnUnknownHandleDoesNothing();
   TestDestroyingTheTableClosesWhatItStillHolds();
   RunTreeCases(argc, argv,
-               {TestOpenDoesNotFollowALink,
+               {TestOpenDoesNotFollowALink, TestOpenRefusesALinkOnTheWay,
                 TestTheTableReadsLinksAndFactsBeneathItsRoot});
   return check_status();
 }

@@ -35,12 +35,9 @@ std::uint32_t WordAt(std::span<const std::byte> bytes, std::size_t offset) {
 // The path field: a path of 1 to 255 bytes, a NUL, and zeros to the end.
 std::optional<std::string> DecodePath(std::span<const std::byte> field) {
   const auto nul = std::ranges::find(field, std::byte{0});
-  if (nul == field.begin() || nul == field.end()) {
-    return std::nullopt;
-  }
-  const bool zeros_after = std::all_of(
-      nul, field.end(), [](std::byte byte) { return byte == std::byte{0}; });
-  if (!zeros_after) {
+  if (nul == field.begin() || nul == field.end() ||
+      !std::all_of(nul, field.end(),
+                   [](std::byte byte) { return byte == std::byte{0}; })) {
     return std::nullopt;
   }
   std::string path(static_cast<std::size_t>(nul - field.begin()), '\0');

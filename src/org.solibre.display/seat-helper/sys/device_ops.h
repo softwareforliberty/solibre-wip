@@ -27,8 +27,10 @@ namespace solibre::display {
 class DeviceTable : public DeviceOps {
  public:
   /// Reads and opens beneath `root_fd`, which the caller keeps open for as long
-  /// as the table is used; `kernel_folder` is as `Lookup` takes it.
-  DeviceTable(int root_fd, std::string_view kernel_folder);
+  /// as the table is used; `kernel_folder` is as `Lookup` takes it, and a
+  /// device is opened only beneath `devices_folder` (an absolute path).
+  DeviceTable(int root_fd, std::string_view kernel_folder,
+              std::string_view devices_folder);
   /// Takes back every device it still holds.
   ~DeviceTable() override;
   DeviceTable(const DeviceTable &) = delete;
@@ -41,8 +43,10 @@ class DeviceTable : public DeviceOps {
   [[nodiscard]] std::expected<DeviceFacts, int> Describe(
       std::string_view path) override;
 
-  /// Opens the device with the flags, `O_NOFOLLOW`, `O_CLOEXEC` and
-  /// `O_NOCTTY`, then checks that it is the character device the facts
+  /// Opens the device with the flags, `O_CLOEXEC` and `O_NOCTTY` through
+  /// `openat2` beneath the devices folder, which the kernel keeps it inside
+  /// (`EXDEV` for a path that leaves it, `ELOOP` for any link on the way),
+  /// then checks that it is the character device the facts
   /// describe (`st_rdev`), so a swap since `Describe` is caught. Gives the
   /// descriptor, which the table keeps, or the errno.
   [[nodiscard]] std::expected<int, int> Open(DeviceHandle handle,
@@ -70,6 +74,7 @@ class DeviceTable : public DeviceOps {
   };
 
   int root_fd_;
+  std::string devices_folder_;
   Lookup lookup_;
   std::map<DeviceHandle, Held> held_;
 };
