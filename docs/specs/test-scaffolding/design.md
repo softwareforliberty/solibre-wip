@@ -174,7 +174,7 @@ Alternatives considered, each an unattended decision:
 - **Interface:**
   - `TEST_CC ?= gcc`: the compiler and any extra flags.
   - `TEST_OBJ ?= $(OBJ)/tests/gate`: where the programs build, in the
-    `build/obj` volume. The gate passes `$(OBJ)/tests/gate-<id>` and the audit `$(OBJ)/tests/mull-<id>`, where `<id>` is `scripts/checkout-id.sh`'s id of the checkout, so checkouts sharing the volume never reuse each other's objects, and the two
+    `build/obj` volume (`myfoss-os-build-obj$S`; the checkouts sharing it are those with the same `$S`). The gate passes `$(OBJ)/tests/gate-<id>` and the audit `$(OBJ)/tests/mull-<id>`, where `<id>` is `scripts/checkout-id.sh`'s id of the checkout, so checkouts sharing the volume never reuse each other's objects, and the two
     compilers never share a folder.
   - `ALL_TEST_PROGRAMS`, every program, named `core/test_<m>`,
     `sys/test_<e>` and `steps/test_<t>` from the existing `CORE_TESTS`,
@@ -644,3 +644,4 @@ folder; programs, and each program's mutants, run one at a time.
 | 2026-11-10 | Audit, Test-program build | `dev_offline` takes `--obj-volume`; `MULL_PROGRAM` builds into `build/obj/tests/mull` with a `TEST_CC_KEY` of the config and the source's diff, and keeps the report and scratch files in a temporary folder (spec R20, R32). | User request: cache the Mull builds between audits. |
 | 2026-11-10 | Test-program build, Audit | The gate's and the audit's `TEST_OBJ` carry the checkout's id (`scripts/checkout-id.sh`). | bug-reviewer 6 (build-cache-1). |
 | 2026-11-10 | Mull config, Audit | `mull.yml` has no `gitDiffRef`/`gitProjectRoot`; the program script no longer reads a diff, and `TEST_CC_KEY` omits it (spec R18, R32). | User decision: mutate all init code. |
+| 2026-11-14 | Test-program build (`TEST_OBJ`) | `TEST_OBJ` lives in the `myfoss-os-build-obj$S` volume, and the checkouts sharing it are those with the same `$S`. | parallel-checkouts R27: each worktree has its own Docker names. |

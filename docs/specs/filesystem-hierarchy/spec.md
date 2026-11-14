@@ -104,7 +104,7 @@ holds whatever rules are already decided for them):
   value and separated by single spaces.
 - **Boot command line:** `console=ttyS0 console=tty0 fbcon=font:TER16x32
   solibre.edition=dev`.
-- **The container:** a run of the `myfoss-os-dev` image as the Makefile
+- **The container:** a run of the `myfoss-os-dev$S` image as the Makefile
   starts it.
 
 ## Requirements
@@ -163,7 +163,7 @@ holds whatever rules are already decided for them):
     amd64 hosts alike;
   - a pinned version of a Python library that parses KDL v2.
 - **R11:** Every make target that runs the container first rebuilds
-  `myfoss-os-dev` if the Dockerfile has changed since the existing image
+  `myfoss-os-dev$S` if the Dockerfile has changed since the existing image
   was built.
 - **R12:** The container runs without `--privileged`, added capabilities
   or devices. The build creates no loop device and mounts nothing.
@@ -634,9 +634,9 @@ form.
 
 ## Constraints
 
-- **Host:** macOS on Apple Silicon. Docker runs `myfoss-os-dev`, which is
+- **Host:** macOS on Apple Silicon. Docker runs `myfoss-os-dev$S`, which is
   Ubuntu 24.04 at the native arch with the `x86_64-linux-gnu-` toolchain.
-  Each vendor `src/` and `build/obj` are Docker volumes, and final
+  Each vendor `src/` (`myfoss-os-vendor-<group>-<pkg>$S`) and `build/obj` (`myfoss-os-build-obj$S`) are Docker volumes, and final
   artifacts go to `build/` on the host. QEMU 11.1 comes from Homebrew and
   runs on the host. The scripts that start QEMU need Bash 4.4 or later
   (macOS's `/bin/bash` is 3.2, so `brew install bash`); under an older
@@ -752,3 +752,4 @@ None.
 | 2026-11-13 | R36 | Each of the smoke test's boots runs on its own fresh scratch copy of `build/solibre.img`. | display-core R58, R43: the second smoke boot needs the shipped settings, which a copy the first boot changed doesn't have. |
 | 2026-11-13 | Make targets (`make smoke-test` row) | The row says the target boots fresh scratch copies headless and checks the logs. | display-core R58, R43. |
 | 2026-11-13 | Assumptions (`poweroff`) | The direct boot is the last boot, not the second. | display-core R58, R43: the smoke test gains a second UEFI boot before it. |
+| 2026-11-14 | The container, R11, Assumptions (host) | The image and volumes are given with `$S`, the checkout suffix (empty in the main checkout). | parallel-checkouts R27: each worktree has its own Docker names. |

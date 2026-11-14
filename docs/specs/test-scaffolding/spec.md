@@ -208,7 +208,7 @@ empty, so the lines printed show that the earlier steps ran.
 - **R20:** Mull's report and each program's scratch files go to a temporary
   folder in the container, fresh for each run; the check leaves no file in
   the repository. The programs' objects are not temporary: they build into
-  `build/obj/tests/mull-<id>` in the `myfoss-os-build-obj` volume, so later runs
+  `build/obj/tests/mull-<id>` in the `myfoss-os-build-obj$S` volume, so later runs
   reuse them (R32). The containers that run the programs and the listing
   are read-only, `--network none`, with `--cap-drop ALL` and
   `--security-opt no-new-privileges`, adding back only `CHOWN`, `SETUID`,
@@ -266,10 +266,10 @@ empty, so the lines printed show that the earlier steps ran.
 
 - **R30:** The C test programs are built into `TEST_OBJ`, a folder under
   `build/obj` that persists between runs, which the gate's container gets
-  from the `myfoss-os-build-obj` volume. The gate's folder is
+  from the `myfoss-os-build-obj$S` volume. The gate's folder is
   `build/obj/tests/gate-<id>`, where `<id>` is the checkout's id
   (`scripts/checkout-id.sh`: different for each path), so checkouts that
-  share the volume never reuse each other's test objects. The init's own
+  share the volume (those with the same `$S`) never reuse each other's test objects. The init's own
   objects (`build/obj/init`) and `paths.h` are shared, and rebuilt by time. A run with nothing changed
   compiles and links nothing. An edited source recompiles its own object
   only. An edited header, a change to the init's compile flags, to
@@ -518,3 +518,4 @@ None.
 | 2026-11-10 | R30 | Only the test objects are per checkout; the init objects and `paths.h` are shared and rebuilt by time. | bug-reviewer 3 (build-cache-2): R30 claimed more than the gate does. |
 | 2026-11-10 | R28 | The listed `blockdev.c` mutant is at line 32, where the source has it now. | Found by mutating the whole init: the entry was stale, as a diff-scoped Mull never looked. |
 | 2026-11-13 | R20 | The read-only containers also keep `NET_ADMIN` (already added by the audit), `MKNOD` and `SETPCAP`. | display-core fix round (display-core Q1, and its Scope): `seat-sys/test_lookup` failed its warm-up run without `MKNOD`, and `seat-sys/test_privileges` could take only one of its two outcomes without `SETPCAP`. |
+| 2026-11-14 | R20, R30 | The build objects volume is `myfoss-os-build-obj$S`, where `$S` is the checkout suffix (empty in the main checkout, `-<name>-<hash6>` in a linked worktree). | parallel-checkouts R27: each worktree has its own Docker names. |

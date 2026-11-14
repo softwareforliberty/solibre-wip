@@ -40,7 +40,9 @@ needs a matching `scale` in that file.
 | `make vendor` | Fetch vendor sources (each `get.sh` is a no-op when current) |
 | `make shell` | Interactive shell in the build container, vendor sources mounted read-only |
 | `make docker-build` | Rebuild the Docker image |
-| `make clean` | Remove `build/` and the intermediate build volume |
+| `make stop` | End this checkout's QEMU (the one booted from its `build/solibre.img`), and no other checkout's |
+| `make prune-checkouts` | Remove the Docker images and volumes of worktrees that no longer exist; `DRY_RUN=1` only lists them |
+| `make clean` | Remove `build/` and the intermediate build volume, and in a linked worktree its Docker image too |
 | `make distclean` | `clean`, plus delete the fetched vendor sources |
 
 Builds are incremental. A `make build` with nothing changed runs only the
@@ -53,6 +55,42 @@ recompile only what changed too.
 The target is x86_64. The build container runs at the host's native
 architecture and uses the `x86_64-linux-gnu` toolchain, so builds aren't
 emulated on Apple Silicon.
+
+## Several checkouts at once
+
+Every linked git worktree has its own Docker names and its own QEMU window, so
+sessions in parallel worktrees never clash. A worktree's suffix `$S` is
+`-<folder>-<hash>`, from its folder name and a six-character hash of its path
+(`sh scripts/checkout-suffix.sh` prints it); the main checkout's is empty, so
+its names are the ones it always had:
+
+| Resource | Name |
+|---|---|
+| Build image | `myfoss-os-dev$S` |
+| Build objects volume | `myfoss-os-build-obj$S` |
+| Vendor sources volume, one per package | `myfoss-os-vendor-<group>-<pkg>$S` |
+
+Docker's layer cache, and the Docker daemon's CPU and memory, are still shared by
+every checkout.
+
+- **Seeding.** `make vendor` in a worktree first seeds each package that the
+  main checkout has already fetched at the pinned version, copying it from the
+  main checkout's volume so a new worktree doesn't download it again. It only reads the main volumes (read-only, offline)
+  and checks the copy before using it; anything else is fetched as usual.
+- **`make run` and `make run-direct`** title the window `QEMU Solibre -
+  <folder>`, and **`make stop`** ends only the QEMU that this checkout booted.
+- **`make clean` and `make distclean`** remove only this checkout's names.
+  When a worktree is deleted its volumes and image stay behind;
+  `make prune-checkouts` removes them, and `make prune-checkouts DRY_RUN=1`
+  lists them first. It counts the suffixed names of another clone's worktrees on
+  the same Docker as orphaned, so don't run it when you keep several clones.
+- **Jobs.** `make build JOBS=4` (also `JOBS=4 scripts/check`) sets the job
+  count; give each checkout a lower one, such as `JOBS=2`, when several build at
+  once.
+- **Disk.** Each worktree needs about 3.8 GB for its vendor sources and 4.8 GB
+  for its build objects.
+- **Memory.** Several kernel builds, or several QEMU guests of 2 GB each, at
+  once can exhaust the memory of Docker Desktop's VM.
 
 ## Layout
 

@@ -193,3 +193,33 @@
   [[ "${items}" == *"\`core/\` (display:display, 0755"* ]]
   [[ "${items}" == *"app-facing socket"*"reconnect sockets"*"for \`scene-workers\` to settle"* ]]
 }
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: parallel-checkouts R26
+@test "the targets table has rows for stop and prune-checkouts, and clean says a worktree's image goes too" {
+  grep -q '^| `make stop` |' README.md
+  grep -q '^| `make prune-checkouts` |' README.md
+  grep -q '^| `make clean` |.*image' README.md
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: parallel-checkouts R26
+@test "the README has a section on working in several checkouts at once" {
+  local section
+  section="$(sed -n '/^## Several checkouts at once/,/^## /p' README.md | tr '\n' ' ' | tr -s ' ')"
+
+  [[ -n "${section}" ]]
+  [[ "${section}" == *"myfoss-os-dev\$S"* ]]
+  [[ "${section}" == *"myfoss-os-build-obj\$S"* ]]
+  [[ "${section}" == *"myfoss-os-vendor-<group>-<pkg>\$S"* ]]
+  [[ "${section}" == *"Docker's layer cache"* ]]
+  [[ "${section}" == *"CPU and memory"* ]]
+  [[ "${section}" == *"seeds"*"main checkout"* ]]
+  [[ "${section}" == *"make stop"* ]]
+  [[ "${section}" == *"make clean"*"make distclean"* ]]
+  [[ "${section}" == *"make prune-checkouts DRY_RUN=1"* ]]
+  [[ "${section}" == *"another clone"*"orphaned"* ]]
+  [[ "${section}" == *"JOBS=2"* ]]
+  [[ "${section}" == *"3.8 GB"*"4.8 GB"* ]]
+  [[ "${section}" == *"2 GB"*"memory"* ]]
+}
