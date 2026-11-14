@@ -75,16 +75,16 @@ ColourRole ButtonFill(ButtonState state) {
   return ColourRole::kButtonFill;
 }
 
-// Adds a shaped text with its origin on the baseline, clipped to its box.
+// Adds a shaped text with its origin on the baseline, clipped to `clip`.
 void AddText(DrawList &list, TextShaper &shaper, FontRole font,
-             std::string_view text, const RectF &box, double ascender,
-             bool centred, const Colour &colour) {
+             std::string_view text, const RectF &box, const RectF &clip,
+             double ascender, bool centred, const Colour &colour) {
   auto run = std::make_shared<const GlyphRun>(shaper.Shape(font, text));
   const double indent = centred ? (box.width - run->advance) * kHalf : 0;
   list.emplace_back(DrawGlyphs{std::move(run),
                                {box.x + indent, box.y + ascender},
                                colour,
-                               RoundOut(box)});
+                               RoundOut(clip)});
 }
 
 }  // namespace
@@ -136,10 +136,10 @@ SceneLayout Layout(const ScreenGeometry &screen, const ResolvedTheme &theme,
   layout.label =
       TextBox(inner_x, label_y, inner_width, TextHeight(label), scale);
   layout.field = Box(inner_x, field_y, inner_width, kFieldHeight, scale);
-  layout.field_text = Within(
+  layout.field_text =
       TextBox(inner_x + kFieldTextInset, text_y,
-              inner_width - 2 * kFieldTextInset, TextHeight(body), scale),
-      layout.field);
+              inner_width - 2 * kFieldTextInset, TextHeight(body), scale);
+  layout.field_text_clip = Within(layout.field_text, layout.field);
   layout.button = Box(button_x, button_y, kButtonWidth, kButtonHeight, scale);
   layout.button_text =
       TextBox(button_x, button_text_y, kButtonWidth, TextHeight(body), scale);
@@ -163,8 +163,9 @@ void DrawScene(DrawList &list, const SceneLayout &layout,
       StrokeRoundedRect{layout.card, card_radius, kBorderWidth * scale,
                         theme.At(ColourRole::kCardBorder), std::nullopt});
   AddText(list, shaper, FontRole::kTitle, kTitleText, layout.title,
-          layout.title_ascender, false, theme.At(ColourRole::kTextTitle));
-  AddText(list, shaper, FontRole::kBody, kLabelText, layout.label,
+          layout.title, layout.title_ascender, false,
+          theme.At(ColourRole::kTextTitle));
+  AddText(list, shaper, FontRole::kBody, kLabelText, layout.label, layout.label,
           layout.body_ascender, false, theme.At(ColourRole::kTextSecondary));
 
   const double field_radius = theme.At(RadiusRole::kFieldRadius) * scale;
@@ -176,7 +177,8 @@ void DrawScene(DrawList &list, const SceneLayout &layout,
                         theme.At(ColourRole::kFieldBorder), std::nullopt});
   if (!state.field_text.empty()) {
     AddText(list, shaper, FontRole::kBody, state.field_text, layout.field_text,
-            layout.body_ascender, false, theme.At(ColourRole::kTextBody));
+            layout.field_text_clip, layout.body_ascender, false,
+            theme.At(ColourRole::kTextBody));
   }
 
   list.emplace_back(FillRoundedRect{
@@ -184,7 +186,7 @@ void DrawScene(DrawList &list, const SceneLayout &layout,
       theme.At(ButtonFill(state.button)), std::nullopt});
   AddText(list, shaper, FontRole::kBody,
           state.variant == Variant::kLight ? kLightButtonText : kDarkButtonText,
-          layout.button_text, layout.body_ascender, true,
+          layout.button_text, layout.button_text, layout.body_ascender, true,
           theme.At(ColourRole::kButtonText));
 }
 

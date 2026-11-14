@@ -144,15 +144,38 @@ void TestTheFieldAndButtonAtScaleOne() {
 }
 
 // A body font taller than the field's 36 units, as a theme may give.
-void TestTheTypedTextsBoxStaysInsideTheFieldForATallFont() {
+// Whether the rectangle lies inside the outer one.
+bool IsInside(const RectF &box, const RectF &outer) {
+  return box.x >= outer.x && box.y >= outer.y &&
+         box.x + box.width <= outer.x + outer.width &&
+         box.y + box.height <= outer.y + outer.height;
+}
+
+void TestTheTypedTextsClipStaysInsideTheFieldForATallFont() {
   FakeShaper shaper(3);
   const SceneLayout layout = Layout({1280, 800, 1}, Light(), shaper);
-  CHECK(layout.field_text.y >= layout.field.y);
-  CHECK(layout.field_text.y + layout.field_text.height <=
-        layout.field.y + layout.field.height);
-  CHECK(layout.field_text.x >= layout.field.x);
-  CHECK(layout.field_text.x + layout.field_text.width <=
-        layout.field.x + layout.field.width);
+  CHECK(IsInside(layout.field_text_clip, layout.field));
+  // The text's own box is not cut, so its baseline stays where the font
+  // centres it, above the field's top for a font taller than the field.
+  CHECK(layout.field_text.y < layout.field.y);
+}
+
+void TestTheTypedTextOfATallFontKeepsItsBaselineAndIsClippedToTheField() {
+  FakeShaper shaper(3);
+  const ResolvedTheme theme = Light();
+  const SceneLayout layout = Layout({1280, 800, 1}, theme, shaper);
+  SceneState state;
+  state.field_text = "abc";
+  DrawList list;
+  DrawScene(list, layout, state, theme, shaper);
+  const auto &glyphs = std::get<DrawGlyphs>(list[7]);
+  CHECK(glyphs.origin.y == layout.field_text.y + layout.body_ascender);
+  const PixelRect clip = glyphs.clip.value_or(PixelRect{0, 0, 0, 0});
+  CHECK(IsInside(
+      {static_cast<double>(clip.x), static_cast<double>(clip.y),
+       static_cast<double>(clip.width), static_cast<double>(clip.height)},
+      layout.field));
+  CHECK(clip.width > 0);
 }
 
 void TestTheLayoutAtScaleOneAndAHalf() {
@@ -386,7 +409,8 @@ int main() {
   TestTheLogicalSizeIsThePixelsOverTheScaleRoundedDown();
   TestTheCardAndItsTextsAtScaleOne();
   TestTheFieldAndButtonAtScaleOne();
-  TestTheTypedTextsBoxStaysInsideTheFieldForATallFont();
+  TestTheTypedTextsClipStaysInsideTheFieldForATallFont();
+  TestTheTypedTextOfATallFontKeepsItsBaselineAndIsClippedToTheField();
   TestTheLayoutAtScaleOneAndAHalf();
   TestTheLayoutAtScaleTwo();
   TestTheLayoutShapesTheTitleTheLabelAndTheFontMetrics();

@@ -537,10 +537,10 @@ In logical units on a screen `W` by `H` units. Positions are rounded down.
 A text's box is as high as its font's ascender less its descender, and its
 baseline is the ascender below the box's top. Its width is the card's width
 less 2`p` for the title and the label, the field's width less 16 for the
-typed text, and the button's width for its label. The typed text's box is
-cut to the field's box where its font is taller than the field, so that
-what the text draws never lies outside the damage the field's changes make
-(R28).
+typed text, and the button's width for its label. The typed text's baseline
+stays where its box, centred on the field, puts it; where its font is taller
+than the field, only the clip is cut to the field's box, so that what the
+text draws never lies outside the damage the field's changes make (R28).
 
 The roles, by the kind of token each names:
 
@@ -874,3 +874,4 @@ None.
 | 2026-11-13 | Smoke test | `frame time` and `frame time at scale 2` send 120 moves, not 100, and the minimum of 100 `partial` frames stays: the first move after start draws a whole-screen buffer, and the first press, so a perfect run gave 101 with one frame of margin. The limits of Q3 are unchanged. | rebuild-1 spec-reviewer 2, bug-reviewer 2. |
 | 2026-11-14 | R16 | Motion within one device pixel gives no frame for the cursor; a change of the button's state still damages the button's box. | rebuild-2 spec-reviewer 1: R16 read as no frame at all, against the Damage table. |
 | 2026-11-14 | Scope | Scope lists test-scaffolding's R20 (the audit containers' capabilities), which display-core edits for Q1. | rebuild-2 spec-reviewer 2. |
+| 2026-11-14 | The scene | Only the typed text's clip is cut to the field's box; its box and so its baseline are not, and stay where the font centres them. | rebuild-2 bug-reviewer 2: cutting the box moved the typed text down when the font was taller than the field. |

@@ -37,8 +37,11 @@ struct SceneLayout {
   RectF label;
   RectF field;
   /// Where the typed text goes: inset 8 from the field's left, and as wide as
-  /// the field less 16.
+  /// the field less 16. Not cut, so the baseline stays where the font centres
+  /// the text, even for a font taller than the field.
   RectF field_text;
+  /// The part of `field_text` inside the field, which clips the typed text.
+  RectF field_text_clip;
   RectF button;
   /// The button's label box: the button's width, centred on its height.
   RectF button_text;
