@@ -186,7 +186,8 @@ header as `"shared/<file>.h"`.
   - `sys/`: `listener` (`Bind` with the socket's mode and group, which needs
     `CAP_CHOWN`, and `Listen`, which needs nothing; `accept4`, `SO_PEERCRED`,
     `recvmsg` with `MSG_TRUNC` and `MSG_CTRUNC` that closes any received
-    descriptor, `sendmsg` with `SCM_RIGHTS` and `MSG_NOSIGNAL`); `lookup`
+    descriptor, `sendmsg` with `SCM_RIGHTS`, `MSG_NOSIGNAL` and `MSG_DONTWAIT`, so a reply that
+    can't be sent at once ends the connection, R3); `lookup`
     (the `LinkReader` and `Describe` beneath a root folder descriptor:
     `lstat`, the char device's link, its `subsystem` link and sysname);
     `device_ops` (`DeviceTable`, the `DeviceOps` implementation: it owns
@@ -973,3 +974,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Shared seat facts, Seat helper, System edges | `UniqueFd` is one header in `shared/`, which includes `<unistd.h>`; the gate's pure-core include rule leaves that file out. | rebuild-1 cleanliness-reviewer 4, jscpd: three copies of one rule. |
 | 2026-11-13 | Device libraries, Composition, Errors | `Compile`'s log level and `Key`'s text size are in the text again; `devices/` gives string descriptions; the fonts load before the core connects; `RunDisplay` is split into stages. | rebuild-1 spec-reviewer 4 and 9, architecture-reviewer 1, cleanliness-reviewer 1. |
 | 2026-11-14 | Seat helper (`policy`, `device_ops`), Decisions | `ResolveDevicePath` reads nothing that is neither in the devices folder nor above it; `DeviceTable` opens with `openat2` beneath the folder. | rebuild-2 bug-reviewer 1: the component check passed `/virtual/devices/../../root/x/...`. |
+| 2026-11-14 | System edges (listener) | The listener's `sendmsg` flags include `MSG_DONTWAIT`, so a reply that can't be sent at once ends the connection (R3). | rebuild-2 spec-reviewer 3. |

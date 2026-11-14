@@ -34,7 +34,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
   the smoke test's image comparison needs, the README, console-shell's
   sections (R52), gui.md's Open items (R53), the shipped display settings
   (R57), filesystem-hierarchy's R18, R20, R36, `make smoke-test` row and
-  direct-boot assumption (R58), and the SysRq and Ctrl-Alt-Del keys (R59).
+  direct-boot assumption (R58), the SysRq and Ctrl-Alt-Del keys (R59), and
+  test-scaffolding's R20 (the audit containers' capabilities, for Q1).
 
 **Out of scope:**
 
@@ -185,7 +186,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
   frame, with its hotspot at the pointer, so screendumps show it. Pointer
   events that arrive before the next frame is drawn give one frame, at the
   latest position. Motion that leaves the pointer on the same device pixel
-  gives no frame, though the button's state still follows the pointer.
+  gives no frame for the cursor; a change of the button's state still damages
+  the button's box (a frame, as the Damage table says).
 - **R17:** At start the core loads `themes/solibre.kdl` from the display
   bundle ([Theme file](#theme-file)). An invalid theme, or a font that
   FreeType can't load, prints its message and the core exits 1.
@@ -870,3 +872,5 @@ None.
 | 2026-11-13 | Messages | A failure of libudev, libinput or xkbcommon, which give no errno, prints their short description in place of `<strerror>`. | rebuild-1 spec-reviewer 5, architecture-reviewer 1. |
 | 2026-11-13 | R26 | The DRM code may zero a new buffer before its first frame. | rebuild-1 spec-reviewer 6: `Screen::Start` clears buffer 0 with a memset, which the kernel's zero fill can't be relied on to make unnecessary. |
 | 2026-11-13 | Smoke test | `frame time` and `frame time at scale 2` send 120 moves, not 100, and the minimum of 100 `partial` frames stays: the first move after start draws a whole-screen buffer, and the first press, so a perfect run gave 101 with one frame of margin. The limits of Q3 are unchanged. | rebuild-1 spec-reviewer 2, bug-reviewer 2. |
+| 2026-11-14 | R16 | Motion within one device pixel gives no frame for the cursor; a change of the button's state still damages the button's box. | rebuild-2 spec-reviewer 1: R16 read as no frame at all, against the Damage table. |
+| 2026-11-14 | Scope | Scope lists test-scaffolding's R20 (the audit containers' capabilities), which display-core edits for Q1. | rebuild-2 spec-reviewer 2. |
