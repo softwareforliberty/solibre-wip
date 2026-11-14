@@ -17,7 +17,14 @@
 # Test: tests/scripts/smoke_display.bats
 
 readonly SMOKE_REFERENCES="${SMOKE_REFERENCES:-tests/smoke/references}"
-readonly SMOKE_IMAGE="myfoss-os-dev"
+# The image of the comparison container: the environment's, or this checkout's
+# dev image, named with the suffix of the current folder, which is the top of
+# the checkout when smoke-test.sh runs. A failed helper stops the caller's set -e.
+smoke_suffix=""
+if [[ -z "${SMOKE_IMAGE:-}" ]]; then
+  smoke_suffix="$(sh scripts/checkout-suffix.sh)"
+fi
+readonly SMOKE_IMAGE="${SMOKE_IMAGE:-myfoss-os-dev${smoke_suffix}}"
 readonly SMOKE_PYTHON="/opt/solibre-python/bin/python"
 # The seconds between two screendumps of a poll, and between the two of a
 # steady screen (a test may make them shorter).

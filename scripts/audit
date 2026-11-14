@@ -20,9 +20,6 @@
 
 set -euo pipefail
 
-readonly IMAGE="myfoss-os-dev"
-readonly IMAGE_AMD64="myfoss-os-dev-amd64"
-readonly OBJ_VOLUME="myfoss-os-build-obj"
 # The Makefile's VOLPFX: the prefix of every volume it makes.
 readonly VOLPFX="myfoss-os"
 readonly VENV="/opt/solibre-python/bin"
@@ -142,6 +139,22 @@ check() {
   sed -e 's/^/  /' "${RESULTS}"
 }
 
+# Sets the names of this checkout's images and build objects volume, from the
+# suffix that scripts/checkout-suffix.sh prints: empty for the main checkout,
+# so a worktree never shares a name with another checkout. It fails, and sets
+# no name, when the helper fails, before any docker command. Run it in
+# the top of the checkout.
+# Globals:
+#   CHECKOUT_SUFFIX, IMAGE, IMAGE_AMD64, OBJ_VOLUME (set, read-only)
+set_names() {
+  local suffix
+  suffix="$(sh scripts/checkout-suffix.sh)" || return
+  declare -gr CHECKOUT_SUFFIX="${suffix}"
+  declare -gr IMAGE="myfoss-os-dev${suffix}"
+  declare -gr IMAGE_AMD64="myfoss-os-dev-amd64${suffix}"
+  declare -gr OBJ_VOLUME="${VOLPFX}-build-obj${suffix}"
+}
+
 # Runs a command in the build image, with the repository at /os.
 dev() {
   docker run --rm -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
@@ -181,7 +194,7 @@ vendor_volumes() {
   local get pkg
   for get in vendor/*/*/get.sh; do
     pkg="${get%/get.sh}"
-    printf -- '-v\n%s\n' "${VOLPFX}-${pkg//\//-}:/os/${pkg}/src:ro"
+    printf -- '-v\n%s\n' "${VOLPFX}-${pkg//\//-}${CHECKOUT_SUFFIX}:/os/${pkg}/src:ro"
   done
 }
 
@@ -449,6 +462,7 @@ c_mutation_tests() {
 
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
+  set_names
   RESULTS="$(mktemp)"
   trap 'rm -f -- "${RESULTS}"' EXIT
 

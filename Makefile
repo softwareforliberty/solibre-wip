@@ -9,8 +9,24 @@
 SHELL := /bin/sh
 .SHELLFLAGS := -eu -c
 
-IMAGE   := myfoss-os-dev
 VOLPFX  := myfoss-os
+
+# The suffix that names this checkout's Docker images and volumes: empty for
+# the main checkout, "-<name>-<hash6>" for a linked worktree, so that checkouts
+# building at the same time never share a name. A goal that starts with _ runs
+# in the container, which has no Docker and no .git, so there the helper never
+# runs. Make 3.81 has no .SHELLSTATUS, so a failed helper shows as a "!", which
+# no suffix holds.
+ifeq ($(filter _%,$(MAKECMDGOALS)),)
+    CHECKOUT_SUFFIX := $(shell sh scripts/checkout-suffix.sh || echo !)
+    ifneq ($(findstring !,$(CHECKOUT_SUFFIX)),)
+        $(error scripts/checkout-suffix.sh failed)
+    endif
+else
+    CHECKOUT_SUFFIX :=
+endif
+
+IMAGE   := myfoss-os-dev$(CHECKOUT_SUFFIX)
 
 # Every vendor package is a directory holding a get.sh. Each one's src/ is a
 # Docker volume (case-sensitive ext4, and much faster than the host bind mount),
@@ -18,14 +34,22 @@ VOLPFX  := myfoss-os
 # build/ on the host, where QEMU picks them up. Only the vendor target mounts
 # the sources writable (R5).
 VENDOR_PKGS := $(patsubst %/get.sh,%,$(wildcard vendor/*/*/get.sh))
+# The name of a package's vendor volume, given the package and a suffix: the
+# main checkout's volume with an empty one. The one place that forms the name.
+vendor_volume = $(VOLPFX)-$(subst /,-,$(1))$(2)
 # Deferred (=) because it is called with an argument, $(1), that picks the
 # mount mode; a simple (:=) variable could not take it.
-VENDOR_VOLUMES = $(foreach p,$(VENDOR_PKGS),-v $(VOLPFX)-$(subst /,-,$(p)):/os/$(p)/src$(1))
-OBJ_VOLUME := -v $(VOLPFX)-build-obj:/os/build/obj
+VENDOR_VOLUMES = $(foreach p,$(VENDOR_PKGS),-v $(call vendor_volume,$(p),$(CHECKOUT_SUFFIX)):/os/$(p)/src$(1))
+OBJ_VOLUME_NAME := $(VOLPFX)-build-obj$(CHECKOUT_SUFFIX)
+OBJ_VOLUME := -v $(OBJ_VOLUME_NAME):/os/build/obj
 DOCKER    := docker run --rm --network none -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
 DOCKER_RW := docker run --rm -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,) $(OBJ_VOLUME) $(IMAGE)
 DOCKER_IT := docker run --rm -it -v "$(CURDIR):/os" \
     $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
+
+# The job count of the build: `make build JOBS=4`, or JOBS=4 in the
+# environment. Empty means a job for each processor of the container.
+JOBS ?=
 
 # QEMU runs natively on the host, started by scripts/qemu.sh. The guest
 # display size is QEMU's cocoa window, which maps one guest pixel to one
@@ -53,11 +77,14 @@ all: build
 # Compile inside the container; artifacts land in build/ via the bind mount.
 .PHONY: build
 build: docker-image vendor
-	$(DOCKER) sh -c 'exec make -C /os -j"$$(nproc)" _compile'
+	$(DOCKER) sh -c 'exec make -C /os -j$(or $(JOBS),"$$(nproc)") _compile'
 
-# Fetch every vendor package (each get.sh is a no-op when already current).
+# Fetch every vendor package (each get.sh is a no-op when already current). A
+# linked worktree first copies the packages that the main checkout has fetched
+# at the pinned version, so they aren't downloaded again.
 .PHONY: vendor
 vendor: docker-image
+	sh scripts/seed-vendor.sh $(IMAGE) $(foreach p,$(VENDOR_PKGS),$(p) $(call vendor_volume,$(p),) $(call vendor_volume,$(p),$(CHECKOUT_SUFFIX)))
 	$(DOCKER_RW) make -C /os _vendor
 
 # Boot headless and check that init comes up.
@@ -93,15 +120,20 @@ docker-build:
 shell: docker-image
 	$(DOCKER_IT) /bin/bash
 
+# Removes build/ and this checkout's build volume, and a linked worktree's image
+# too: the main checkout keeps its image, which the next build wants warm.
 .PHONY: clean
 clean:
 	rm -rf build
-	-docker volume rm $(VOLPFX)-build-obj
+	-docker volume rm $(OBJ_VOLUME_NAME)
+ifneq ($(CHECKOUT_SUFFIX),)
+	-docker image rm $(IMAGE)
+endif
 
 # Also drop the fetched vendor sources.
 .PHONY: distclean
 distclean: clean
-	-docker volume rm $(foreach p,$(VENDOR_PKGS),$(VOLPFX)-$(subst /,-,$(p)))
+	-docker volume rm $(foreach p,$(VENDOR_PKGS),$(call vendor_volume,$(p),$(CHECKOUT_SUFFIX)))
 
 # ── Internal — only called from inside the container ──────────────────────────
 # Make 3.81 on the host can't parse the grouped targets below, so the host

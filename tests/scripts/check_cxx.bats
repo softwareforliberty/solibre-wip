@@ -350,9 +350,12 @@ make_tree() {
   [[ "${output}" != *gui-check/core* && "${output}" != *gui-check/sys* ]]
 }
 
+# Covers: parallel-checkouts R5, R6, R7
 @test "the gate's offline objects container mounts each vendor volume read-only" {
   cd "${repo}"
   eval "${real_dev_obj}"
+  set_names
+  suffix="$(sh scripts/checkout-suffix.sh)"
   # shellcheck disable=SC2329 # The gate's function calls this.
   docker() { printf '%s\n' "$@"; }
 
@@ -361,15 +364,80 @@ make_tree() {
   [[ "${status}" -eq 0 ]]
   for get in vendor/*/*/get.sh; do
     pkg="${get%/get.sh}"
-    grep -qx "myfoss-os-${pkg//\//-}:/os/${pkg}/src:ro" <<<"${output}"
+    grep -qx "myfoss-os-${pkg//\//-}${suffix}:/os/${pkg}/src:ro" <<<"${output}"
   done
-  grep -qx 'myfoss-os-build-obj:/os/build/obj' <<<"${output}"
+  grep -qx "myfoss-os-build-obj${suffix}:/os/build/obj" <<<"${output}"
+  grep -qx "myfoss-os-dev${suffix}" <<<"${output}"
+}
+
+# Covers: parallel-checkouts R7
+@test "the gate's names carry a linked worktree's suffix, and a main checkout's none" {
+  for tree in linked main; do
+    mkdir -p "${BATS_TEST_TMPDIR}/${tree}/scripts"
+    cp "${repo}/scripts/checkout-suffix.sh" "${BATS_TEST_TMPDIR}/${tree}/scripts/"
+  done
+  printf 'gitdir: elsewhere\n' >"${BATS_TEST_TMPDIR}/linked/.git"
+  mkdir "${BATS_TEST_TMPDIR}/main/.git"
+  suffix="$(sh "${repo}/scripts/checkout-suffix.sh" "${BATS_TEST_TMPDIR}/linked")"
+
+  main_names="$(cd "${BATS_TEST_TMPDIR}/main" && set_names && echo "${IMAGE} ${OBJ_VOLUME}")"
+  linked_names="$(cd "${BATS_TEST_TMPDIR}/linked" && set_names && echo "${IMAGE} ${OBJ_VOLUME}")"
+
+  [[ "${suffix}" == -linked-* ]]
+  [[ "${main_names}" == "myfoss-os-dev myfoss-os-build-obj" ]]
+  [[ "${linked_names}" == "myfoss-os-dev${suffix} myfoss-os-build-obj${suffix}" ]]
+}
+
+# Covers: parallel-checkouts R6
+@test "a suffix helper that fails stops the gate before any name is set" {
+  mkdir -p "${BATS_TEST_TMPDIR}/broken/scripts"
+  printf '#!/bin/sh\nexit 1\n' >"${BATS_TEST_TMPDIR}/broken/scripts/checkout-suffix.sh"
+  cd "${BATS_TEST_TMPDIR}/broken"
+
+  run bash -c "set -e; source '${repo}/scripts/check'; set_names; echo named"
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" != *named* ]]
+}
+
+# Covers: parallel-checkouts R25
+@test "the gate's tests run with the job count JOBS gives, as an argument" {
+  cd "${repo}"
+  eval "${real_dev_obj}"
+  set_names
+  # shellcheck disable=SC2329 # The gate's function calls this.
+  docker() { printf '%s\n' "$@"; }
+
+  JOBS=4 run unit_tests
+
+  [[ "${status}" -eq 0 ]]
+  grep -qx -e '-j4' <<<"${output}"
+  # The script text holds no job count: the container's shell reads it.
+  script="$(grep -F 'make ' <<<"${output}")"
+  [[ "${script}" != *4* ]]
+}
+
+# Covers: parallel-checkouts R25
+@test "the gate's tests run with a job for each processor without JOBS" {
+  cd "${repo}"
+  eval "${real_dev_obj}"
+  set_names
+  # shellcheck disable=SC2329 # The gate's function calls this.
+  docker() { printf '%s\n' "$@"; }
+
+  JOBS='' run unit_tests
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" != *-j[0-9]* ]]
+  # shellcheck disable=SC2016 # The text is the container's script, as it is.
+  grep -qF 'make "${1:--j$(nproc)}" _test ' <<<"${output}"
 }
 
 # Covers: gui-toolchain Q1
 @test "the gate's offline objects container may send to a netlink socket" {
   cd "${repo}"
   eval "${real_dev_obj}"
+  set_names
   # shellcheck disable=SC2329 # The gate's function calls this.
   docker() { printf '%s\n' "$@"; }
 

@@ -9,6 +9,8 @@
 setup() {
   work="$(mktemp -d)"
   cp -R Makefile tools config src tests "${work}/"
+  mkdir "${work}/scripts"
+  cp scripts/checkout-suffix.sh "${work}/scripts/"
   # The pinned versions the native libraries wait for, and nothing else of
   # the vendor volumes, which a dry run doesn't read.
   # Folders that make writes its flag files in while it reads the Makefile,

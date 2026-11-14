@@ -23,6 +23,17 @@ key_fingerprints() {
     | awk -F: '$1 == "pub" { want = 1 } $1 == "fpr" && want { print $10; want = 0 }'
 }
 
+# Asks Git which of the given paths the .gitignore ignores, in a scratch
+# repository that holds only that file. A linked worktree's .git file points
+# outside the container, where Git can't read it, and the answer is the same.
+check_ignore() {
+  local scratch="${BATS_TEST_TMPDIR}/ignore"
+  mkdir -p "${scratch}"
+  cp .gitignore "${scratch}/"
+  git -C "${scratch}" init -q
+  (cd "${scratch}" && git check-ignore "$@")
+}
+
 @test "musl is pinned at 1.2.6 with the release's SHA-256 (R1)" {
   [[ "$(pin "${MUSL}" VERSION)" == 1.2.6 ]]
   [[ "$(pin "${MUSL}" SHA256)" == d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a ]]
@@ -69,9 +80,9 @@ key_fingerprints() {
 }
 
 @test "git tracks the keys and ignores the sources (R1)" {
-  run git check-ignore "${MUSL}/signing-key.asc" "${BASH_PKG}/signing-key.asc"
+  run check_ignore "${MUSL}/signing-key.asc" "${BASH_PKG}/signing-key.asc"
   [[ "${status}" -eq 1 ]]
-  run git check-ignore "${MUSL}/src/x" "${BASH_PKG}/src/x" "${TOYBOX}/src/x"
+  run check_ignore "${MUSL}/src/x" "${BASH_PKG}/src/x" "${TOYBOX}/src/x"
   [[ "${status}" -eq 0 ]]
   [[ "${#lines[@]}" -eq 3 ]]
 }
@@ -166,10 +177,10 @@ readonly XKEYBOARD_CONFIG=${LIBRARIES}/org.freedesktop.xkeyboard-config
 @test "git tracks the libraries' keys and ignores their sources (R7)" {
   local pkg
   for pkg in "${LLVM}" "${FREETYPE}" "${LIBEVDEV}" "${XKEYBOARD_CONFIG}"; do
-    run git check-ignore "${pkg}/signing-key.asc"
+    run check_ignore "${pkg}/signing-key.asc"
     [[ "${status}" -eq 1 ]]
   done
-  run git check-ignore "${LLVM}/src/x" "${FREETYPE}/src/x" "${HARFBUZZ}/src/x" \
+  run check_ignore "${LLVM}/src/x" "${FREETYPE}/src/x" "${HARFBUZZ}/src/x" \
     "${LIBEVDEV}/src/x" "${MTDEV}/src/x" "${LIBINPUT}/src/x" \
     "${XKBCOMMON}/src/x" "${XKEYBOARD_CONFIG}/src/x"
   [[ "${status}" -eq 0 ]]
@@ -274,7 +285,7 @@ font_pin() {
     run grep -q 'FINGERPRINT\|\.sig\|\.asc' "${pkg}/get.sh"
     [[ "${status}" -eq 1 ]]
     [[ ! -e "${pkg}/signing-key.asc" ]]
-    run git check-ignore "${pkg}/src/x"
+    run check_ignore "${pkg}/src/x"
     [[ "${status}" -eq 0 ]]
   done
 }
@@ -289,6 +300,6 @@ font_pin() {
   run grep -q 'FINGERPRINT\|\.sig\|\.asc' "${pkg}/get.sh"
   [[ "${status}" -eq 1 ]]
   [[ ! -e "${pkg}/signing-key.asc" ]]
-  run git check-ignore "${pkg}/src/x"
+  run check_ignore "${pkg}/src/x"
   [[ "${status}" -eq 0 ]]
 }

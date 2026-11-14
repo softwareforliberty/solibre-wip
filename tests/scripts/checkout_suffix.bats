@@ -1,0 +1,140 @@
+# Covers: parallel-checkouts R1, R2, R3, R4
+
+setup() {
+  # A fixed path, so that the known answer below never changes.
+  base=/tmp/pc-fixture
+  rm -rf "${base}"
+  mkdir -p "${base}"
+  helper="${PWD}/scripts/checkout-suffix.sh"
+  # The CRC of "/tmp/pc-fixture/one" and a newline, modulo 2^24, as hex:
+  # worked out by hand with `cksum` on the macOS host and in the container,
+  # which agree.
+  known_one=06aa24
+}
+
+teardown() {
+  rm -rf "${base}"
+}
+
+# Makes a folder of the given name under the fixture, with a .git file.
+linked_folder() {
+  mkdir -p "${base}/$1"
+  printf 'gitdir: elsewhere\n' >"${base}/$1/.git"
+}
+
+# Covers: parallel-checkouts R1
+@test "a folder whose .git is a folder prints nothing" {
+  mkdir -p "${base}/main/.git"
+
+  run sh "${helper}" "${base}/main"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+}
+
+# Covers: parallel-checkouts R1
+@test "a folder with no .git prints nothing" {
+  mkdir "${base}/plain"
+
+  run sh "${helper}" "${base}/plain"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+}
+
+# Covers: parallel-checkouts R1
+@test "the path defaults to the current folder" {
+  linked_folder here
+  cd "${base}/here"
+
+  run sh "${helper}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "$(sh "${helper}" "${base}/here")" ]]
+  [[ "${output}" == -here-* ]]
+}
+
+# Covers: parallel-checkouts R2
+@test "a linked folder prints its name and the hash of its path" {
+  linked_folder one
+
+  run sh "${helper}" "${base}/one"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "-one-${known_one}" ]]
+}
+
+# Covers: parallel-checkouts R2
+@test "a name with spaces and dots becomes one dash for each run" {
+  linked_folder 'Config Server.v2'
+
+  run sh "${helper}" "${base}/Config Server.v2"
+
+  [[ "${output}" =~ ^-config-server-v2-[0-9a-f]{6}$ ]]
+}
+
+# Covers: parallel-checkouts R2
+@test "a long name is cut to its first 20 characters" {
+  linked_folder a_very_long_worktree_name_2026
+
+  run sh "${helper}" "${base}/a_very_long_worktree_name_2026"
+
+  [[ "${output}" =~ ^-a-very-long-worktree-[0-9a-f]{6}$ ]]
+}
+
+# Covers: parallel-checkouts R2
+@test "dashes at the ends of a name stay" {
+  linked_folder --Feature--
+
+  run sh "${helper}" "${base}/--Feature--"
+
+  [[ "${output}" =~ ^--feature--[0-9a-f]{6}$ ]]
+}
+
+# Covers: parallel-checkouts R2
+@test "the output ends in one newline" {
+  linked_folder one
+
+  out="$(
+    sh "${helper}" "${base}/one"
+    echo x
+  )"
+
+  [[ "${out}" == "-one-${known_one}"$'\nx' ]]
+}
+
+# Covers: parallel-checkouts R3
+@test "a link to a folder gives the output of the folder" {
+  linked_folder one
+  ln -s "${base}/one" "${base}/link"
+
+  [[ "$(sh "${helper}" "${base}/link")" == "-one-${known_one}" ]]
+}
+
+# Covers: parallel-checkouts R3
+@test "two folders of one name under different parents differ in the hash" {
+  linked_folder one
+  linked_folder other/one
+
+  first="$(sh "${helper}" "${base}/one")"
+  second="$(sh "${helper}" "${base}/other/one")"
+
+  [[ "${second}" == -one-* ]]
+  [[ "${first}" != "${second}" ]]
+}
+
+# Covers: parallel-checkouts R4
+@test "two arguments print the usage line and exit 2" {
+  run --separate-stderr sh "${helper}" one two
+
+  [[ "${status}" -eq 2 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == 'usage: checkout-suffix.sh [path]' ]]
+}
+
+@test "a path that cannot be resolved prints nothing and fails" {
+  run --separate-stderr sh "${helper}" "${base}/missing"
+
+  [[ "${status}" -ne 0 ]]
+  [[ -z "${output}" ]]
+}

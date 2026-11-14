@@ -35,6 +35,7 @@ DOCKER
   : >"${work}/compares"
   printf 'P6\n1 1\n255\nabc' >"${work}/dumps/1.ppm"
   scratch="${work}/scratch"
+  suffix="$(sh scripts/checkout-suffix.sh)"
   BUILD_DIR="${work}/build"
   SMOKE_REFERENCES="${work}/references"
   dump_count=0
@@ -61,9 +62,51 @@ qmp::screendump() {
 
   [[ "$(grep -c '^run ' "${work}/docker.log")" -eq 1 ]]
   grep -q '^run .*--network none' "${work}/docker.log"
-  grep -q '^run .*myfoss-os-dev' "${work}/docker.log"
+  grep -q "^run .* myfoss-os-dev${suffix} sleep" "${work}/docker.log"
   [[ "$(wc -l <"${work}/compares")" -eq 1 ]]
   grep -q 'compare /scratch/dump.ppm /os/'"${SMOKE_REFERENCES}"'/scene-light.png' "${work}/compares"
+}
+
+# Covers: parallel-checkouts R5, R6
+@test "the image is the dev image of this checkout, with its suffix" {
+  [[ "${SMOKE_IMAGE}" == "myfoss-os-dev${suffix}" ]]
+}
+
+# Covers: parallel-checkouts R6
+@test "SMOKE_IMAGE in the environment is the image" {
+  run env SMOKE_IMAGE=custom-image bash -c "cd '${work}' && source '${BATS_TEST_DIRNAME}/../../scripts/smoke-display.sh' && echo \"\${SMOKE_IMAGE}\""
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == custom-image ]]
+}
+
+# Covers: parallel-checkouts R6
+@test "an empty SMOKE_IMAGE counts as unset" {
+  run env SMOKE_IMAGE= bash -c "source '${BATS_TEST_DIRNAME}/../../scripts/smoke-display.sh' && echo \"\${SMOKE_IMAGE}\""
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "myfoss-os-dev$(sh scripts/checkout-suffix.sh)" ]]
+}
+
+# Covers: parallel-checkouts R5, R7
+@test "in a main checkout the image has no suffix" {
+  mkdir -p "${work}/main/scripts" "${work}/main/.git"
+  cp scripts/checkout-suffix.sh "${work}/main/scripts/"
+
+  run env -u SMOKE_IMAGE bash -c "cd '${work}/main' && source '${BATS_TEST_DIRNAME}/../../scripts/smoke-display.sh' && echo \"\${SMOKE_IMAGE}\""
+
+  [[ "${output}" == myfoss-os-dev ]]
+}
+
+# Covers: parallel-checkouts R6
+@test "a helper that fails stops the framework from loading" {
+  mkdir -p "${work}/broken/scripts"
+  printf '#!/bin/sh\nexit 1\n' >"${work}/broken/scripts/checkout-suffix.sh"
+
+  run env -u SMOKE_IMAGE bash -c "set -e; cd '${work}/broken'; source '${BATS_TEST_DIRNAME}/../../scripts/smoke-display.sh'; echo loaded"
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" != *loaded* ]]
 }
 
 @test "the comparison options go to the image tool as given" {

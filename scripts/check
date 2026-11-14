@@ -21,8 +21,6 @@
 
 set -euo pipefail
 
-readonly IMAGE="myfoss-os-dev"
-readonly OBJ_VOLUME="myfoss-os-build-obj"
 # The Makefile's VOLPFX: the prefix of every volume it makes.
 readonly VOLPFX="myfoss-os"
 readonly C_FLAGS=(-Wall -Wextra -Wvla -Werror -fanalyzer)
@@ -131,6 +129,21 @@ finish_background() {
   done
 }
 
+# Sets the names of this checkout's image and build objects volume, from the
+# suffix that scripts/checkout-suffix.sh prints: empty for the main checkout,
+# so a worktree never shares a name with another checkout. It fails, and sets
+# no name, when the helper fails, before any docker command. Run it in the
+# top of the checkout.
+# Globals:
+#   CHECKOUT_SUFFIX, IMAGE, OBJ_VOLUME (set, read-only)
+set_names() {
+  local suffix
+  suffix="$(sh scripts/checkout-suffix.sh)" || return
+  declare -gr CHECKOUT_SUFFIX="${suffix}"
+  declare -gr IMAGE="myfoss-os-dev${suffix}"
+  declare -gr OBJ_VOLUME="${VOLPFX}-build-obj${suffix}"
+}
+
 # Runs the bats files at the same time, each in its own container.
 bats_in_parallel() {
   printf '%s\0' "$@" | xargs -0 -n1 -P "${BATS_JOBS}" \
@@ -150,7 +163,7 @@ vendor_volumes() {
   local get pkg
   for get in vendor/*/*/get.sh; do
     pkg="${get%/get.sh}"
-    printf -- '-v\n%s\n' "${VOLPFX}-${pkg//\//-}:/os/${pkg}/src:ro"
+    printf -- '-v\n%s\n' "${VOLPFX}-${pkg//\//-}${CHECKOUT_SUFFIX}:/os/${pkg}/src:ro"
   done
 }
 
@@ -165,6 +178,18 @@ dev_obj() {
   docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
     --cap-add NET_ADMIN -v "${PWD}:/os" "${volumes[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" "$@"
+}
+
+# Builds and runs the unit tests in the offline objects container. The job
+# count is an argument, never part of the script text: -j${JOBS} when JOBS is
+# set and not empty, and otherwise a job for each processor of the container.
+# Globals:
+#   JOBS (optional)
+unit_tests() {
+  # shellcheck disable=SC2016 # The container's shell expands these.
+  dev_obj sh -c \
+    'make "${1:--j$(nproc)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2"' \
+    sh "${JOBS:+-j${JOBS}}" "build/obj/tests/gate-$(sh scripts/checkout-id.sh)"
 }
 
 # Lists the project's own files matching the given pathspecs, tracked or
@@ -389,6 +414,7 @@ core_includes() {
 
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
+  set_names
 
   local all_files dockerfiles shell_files c_files c_format_files yaml_files
   local cxx_files cxx_host_files
@@ -556,10 +582,7 @@ main() {
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'step imports' dev_obj sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'
   check 'sandbox imports' dev_obj make -s _sandbox-imports
-  # shellcheck disable=SC2016 # The container's shell expands mktemp.
-  check 'tests' dev_obj sh -c \
-    'make -j "$(nproc)" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$1"' \
-    sh "build/obj/tests/gate-$(sh scripts/checkout-id.sh)"
+  check 'tests' unit_tests
   finish_background
 
   if ((${#failed[@]} > 0)); then

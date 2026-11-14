@@ -687,12 +687,90 @@ fragment_rules() {
   [[ -z "${output}" ]]
 }
 
-# Covers: console-shell R8
-@test "the audit's volume prefix is the Makefile's VOLPFX" {
+# The files that name Docker images and volumes, each of which gets the
+# checkout's suffix from scripts/checkout-suffix.sh.
+names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
+
+# Covers: parallel-checkouts R6
+@test "each file that names Docker images and volumes gets the suffix from the helper" {
+  local file
+  for file in "${names_files[@]}"; do
+    grep -q 'sh scripts/checkout-suffix.sh' "${file}"
+  done
+}
+
+# Covers: parallel-checkouts R6
+@test "each name in those files ends with the suffix, as the helper printed it" {
+  local file
+  for file in "${names_files[@]}"; do
+    # A line that forms a name of an image or a volume, but not a comment.
+    run grep -E '^[^#]*(myfoss-os-(dev|build-obj)|VOLPFX[})]-)' "${file}"
+    [[ "${status}" -eq 0 ]]
+    # The Makefile's vendor_volume takes the suffix as its second argument.
+    run grep -viE 'suffix|[$][(]2[)]' <<<"${output}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: parallel-checkouts R6
+@test "no file but the helper works out the suffix" {
+  local file
+  for file in "${names_files[@]}" scripts/seed-vendor.sh; do
+    run grep -nw cksum "${file}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: console-shell R8; parallel-checkouts R6
+@test "the gate's, the audit's and the smoke test's volume prefixes are the Makefile's VOLPFX" {
   make_prefix="$(sed -n 's/^VOLPFX  *:= *//p' Makefile)"
+  gate_prefix="$(sed -n 's/^readonly VOLPFX="\(.*\)"$/\1/p' scripts/check)"
   audit_prefix="$(sed -n 's/^readonly VOLPFX="\(.*\)"$/\1/p' scripts/audit)"
+  # shellcheck disable=SC2016 # The pattern holds the script's own ${...}.
+  smoke_image="$(sed -n 's/^readonly SMOKE_IMAGE="${SMOKE_IMAGE:-\(.*\)-dev${smoke_suffix}}"$/\1/p' scripts/smoke-display.sh)"
   [[ -n "${make_prefix}" ]]
+  [[ "${gate_prefix}" == "${make_prefix}" ]]
   [[ "${audit_prefix}" == "${make_prefix}" ]]
+  [[ "${smoke_image}" == "${make_prefix}" ]]
+}
+
+# Covers: parallel-checkouts R6
+@test "the Makefile runs the helper only above the line that starts the container's goals" {
+  first="$(grep -n 'checkout-suffix.sh' Makefile | head -n 1 | cut -d: -f1)"
+  last="$(grep -n 'checkout-suffix.sh' Makefile | tail -n 1 | cut -d: -f1)"
+  # shellcheck disable=SC2016 # The line holds Make's own $(...).
+  internal="$(grep -nF 'ifneq ($(filter _%,$(MAKECMDGOALS)),)' Makefile | cut -d: -f1)"
+
+  [[ -n "${first}" && -n "${internal}" ]]
+  [[ "${last}" -lt "${internal}" ]]
+}
+
+# Covers: parallel-checkouts R11
+@test "each package's get.sh has one VERSION line of letters, digits, dots, dashes and underscores" {
+  local get
+  for get in vendor/*/*/get.sh; do
+    [[ "$(grep -c '^VERSION=' "${get}")" -eq 1 ]]
+    grep -qE '^VERSION=[A-Za-z0-9._-]+$' "${get}"
+  done
+}
+
+# Covers: parallel-checkouts R16, Q3
+@test "only the pruner runs a command that removes an image or a volume, but the Makefile's clean and distclean" {
+  run grep -rnE 'docker (volume|image) rm|docker rmi|image rm|volume rm' scripts \
+    --exclude=prune-checkouts.sh
+  [[ "${status}" -eq 1 ]]
+
+  # The target of each Makefile line that removes one.
+  run awk '/^[A-Za-z_-]+:/ { target = $1 }
+    /docker (volume|image) rm|docker rmi/ { print target }' Makefile
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sort -u <<<"${output}")" == $'clean:\ndistclean:' ]]
+}
+
+# Covers: parallel-checkouts R10, Q3
+@test "the seeder never creates a volume" {
+  run grep -n 'volume create' scripts/seed-vendor.sh
+  [[ "${status}" -eq 1 ]]
 }
 
 # Covers: console-shell Q5

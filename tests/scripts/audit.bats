@@ -10,7 +10,11 @@
 setup() {
   work="$(mktemp -d)"
   mkdir -p "${work}/bin" "${work}/repo/scripts"
-  cp "${BATS_TEST_DIRNAME}/../../scripts/checkout-id.sh" "${work}/repo/scripts/"
+  cp "${BATS_TEST_DIRNAME}/../../scripts/checkout-id.sh" \
+    "${BATS_TEST_DIRNAME}/../../scripts/checkout-suffix.sh" "${work}/repo/scripts/"
+  # A linked worktree, so every name carries the suffix.
+  printf 'gitdir: elsewhere\n' >"${work}/repo/.git"
+  suffix="$(sh "${work}/repo/scripts/checkout-suffix.sh" "${work}/repo")"
   cat >"${work}/bin/docker" <<'DOCKER'
 #!/bin/sh
 echo "$*" >>"${DOCKER_LOG}"
@@ -59,7 +63,7 @@ teardown() {
 # at the top level of a `-c` shell, where `set -u` makes it fail.
 audit_function() {
   cat >"${work}/run.sh" <<'RUN'
-cd "$1" && PATH="$2/bin:$PATH" && source "$4" && RESULTS="$3" && "$5"
+cd "$1" && PATH="$2/bin:$PATH" && source "$4" && set_names && RESULTS="$3" && "$5"
 RUN
   run bash "${work}/run.sh" "${work}/repo" "${work}" "${results}" "${audit}" "$1"
 }
@@ -221,8 +225,8 @@ docker_lines() {
   export LISTING=$'udev-core/test_a src/a.cc'
   audit_function c_mutation_tests
   docker_lines ' sh udev-core/test_a '
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro "* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b:/os/vendor/libs/org.b/src:ro "* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro "* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b${suffix}:/os/vendor/libs/org.b/src:ro "* ]]
   docker_lines '_print-test-programs|check-list'
   [[ "${output}" != *"myfoss-os-vendor"* ]]
 }
@@ -263,7 +267,7 @@ docker_lines() {
   export LISTING=$'core/test_a src/a.c'
   audit_function c_mutation_tests
   docker_lines ' sh core/test_a '
-  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj "* ]]
+  [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj "* ]]
   docker_lines '_print-test-programs|check-list'
   [[ "${output}" != *"myfoss-os-build-obj"* ]]
 }
@@ -384,7 +388,7 @@ vendor_packages() {
   vendor_packages
   audit_function vendor_volumes
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == $'-v\nmyfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro\n-v\nmyfoss-os-vendor-libs-org.b:/os/vendor/libs/org.b/src:ro' ]]
+  [[ "${output}" == "-v"$'\n'"myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"$'\n-v\n'"myfoss-os-vendor-libs-org.b${suffix}:/os/vendor/libs/org.b/src:ro" ]]
 }
 
 # Covers: console-shell R8
@@ -393,9 +397,9 @@ vendor_packages() {
   audit_function build_outputs
   [[ "${status}" -eq 0 ]]
   run grep 'bats tests/build' "${DOCKER_LOG}"
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b:/os/vendor/libs/org.b/src:ro"* ]]
-  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b${suffix}:/os/vendor/libs/org.b/src:ro"* ]]
+  [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
 }
 
 # Covers: gui-toolchain R14
@@ -405,7 +409,7 @@ vendor_packages() {
   [[ "${status}" -eq 0 ]]
   run grep -nE 'touch|^make build|bats tests/build' "${DOCKER_LOG}"
   [[ "${#lines[@]}" -eq 3 ]]
-  [[ "${lines[0]}" == *"-v myfoss-os-build-obj:/os/build/obj"*"touch /os/build/obj/digests/"* ]]
+  [[ "${lines[0]}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"*"touch /os/build/obj/digests/"* ]]
   [[ "${lines[1]}" == *"make build" ]]
   [[ "${lines[2]}" == *"bats tests/build" ]]
 }
@@ -420,8 +424,8 @@ vendor_packages() {
   run grep -- '_udev-imports' "${DOCKER_LOG}"
   [[ "${#lines[@]}" -eq 1 ]]
   [[ "${output}" == *"--network none"* ]]
-  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
   [[ "${output}" == *" make -s _udev-imports" ]]
 }
 
@@ -453,8 +457,8 @@ vendor_packages() {
   run grep -- '_lint-gui-check' "${DOCKER_LOG}"
   [[ "${#lines[@]}" -eq 1 ]]
   [[ "${output}" == *"--network none"* ]]
-  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
   [[ "${output}" == *" make -s _lint-gui-check _lint-display" ]]
 }
 
@@ -501,7 +505,7 @@ display_repo() {
   [[ "${line}" == *"--network none "* ]]
   [[ "${line}" != *"--cap-add"* ]]
   [[ "${line}" == *"-v ${work}/repo:/os:ro "* ]]
-  [[ "${line}" == *"-v myfoss-os-build-obj:/os/build/obj:ro "* ]]
+  [[ "${line}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj:ro "* ]]
   [[ "${line}" == *"--tmpfs /tmp"* ]]
   [[ "${line}" == *" /os/build/obj/tests/gate-"*" udev-core/test_x udev-sys/test_y "* ]]
   [[ "${line}" != *"core/test_a"* ]]
@@ -597,7 +601,7 @@ display_script() {
   audit_function amd64_tools
   [[ "${status}" -eq 0 ]]
   run grep -- '--platform linux/amd64' "${DOCKER_LOG}"
-  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
+  [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
   [[ "${output}" == *"bats tests/build/tools.bats tests/build/sandbox_check.bats tests/build/toolchain.bats" ]]
 }
 
@@ -619,8 +623,8 @@ display_script() {
   [[ "${status}" -eq 0 ]]
   run grep vendortree "${DOCKER_LOG}"
   [[ "${output}" == *"--network none"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b:/os/vendor/libs/org.b/src:ro"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b${suffix}:/os/vendor/libs/org.b/src:ro"* ]]
   [[ "${output}" == *"-w /os "* ]]
   [[ "${output}" != *PYTHONPATH* ]]
   [[ "${output}" == *"/opt/solibre-python/bin/python -m tools.vendortree check vendor/kernel/org.a/src vendor/libs/org.b/src" ]]
@@ -703,8 +707,8 @@ MAKE
   run grep -- '_fuzz' "${DOCKER_LOG}"
   [[ "${#lines[@]}" -eq 1 ]]
   [[ "${output}" == *"--network none"* ]]
-  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
   [[ "${output}" == *" make -s _fuzz" ]]
 }
 
@@ -736,8 +740,8 @@ MAKE
   run grep -- '_seat-imports' "${DOCKER_LOG}"
   [[ "${#lines[@]}" -eq 1 ]]
   [[ "${output}" == *"--network none"* ]]
-  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
   [[ "${output}" == *" make -s _seat-imports" ]]
 }
 
@@ -757,4 +761,60 @@ MAKE
   [[ "${lines[0]}" == *"check 'udev imports' udev_imports" ]]
   [[ "${lines[1]}" == *"check 'seat imports' seat_imports" ]]
   [[ "${lines[2]}" == *"check 'c++ edges'"* ]]
+}
+
+# Covers: parallel-checkouts R5, R6, R7
+@test "the images and the build volume carry the suffix of a linked worktree" {
+  audit_function build_amd64_image
+  [[ "${status}" -eq 0 ]]
+  run grep -- '--platform linux/amd64' "${DOCKER_LOG}"
+  [[ "${output}" == *"--tag myfoss-os-dev-amd64${suffix} ."* ]]
+
+  audit_function amd64_tools
+  run grep -- 'run --rm --platform linux/amd64' "${DOCKER_LOG}"
+  [[ "${output}" == *" myfoss-os-dev-amd64${suffix} bats "* ]]
+
+  export LISTING=$'core/test_a src/a.c'
+  audit_function c_mutation_tests
+  docker_lines ' sh core/test_a '
+  [[ "${output}" == *" myfoss-os-dev${suffix} "* ]]
+}
+
+# Covers: parallel-checkouts R7
+@test "a main checkout's names have no suffix" {
+  rm -f "${work}/repo/.git"
+  mkdir "${work}/repo/.git"
+  vendor_packages
+
+  audit_function vendor_volumes
+  [[ "${output}" == "-v"$'\n'"myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"$'\n-v\n'"myfoss-os-vendor-libs-org.b:/os/vendor/libs/org.b/src:ro" ]]
+
+  audit_function build_amd64_image
+  run grep -- '--platform linux/amd64' "${DOCKER_LOG}"
+  [[ "${output}" == *"--tag myfoss-os-dev-amd64 ."* ]]
+}
+
+# Covers: parallel-checkouts R6
+@test "a suffix helper that fails stops the audit before any docker command" {
+  printf '#!/bin/sh\nexit 1\n' >"${work}/repo/scripts/checkout-suffix.sh"
+
+  audit_function vendor_volumes
+
+  [[ "${status}" -ne 0 ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+# Covers: parallel-checkouts R25
+@test "JOBS reaches the build's make through the environment" {
+  # shellcheck disable=SC2016 # The fake make expands these when it runs.
+  printf '#!/bin/sh\necho "make $* JOBS=${JOBS-unset}" >>"${DOCKER_LOG}"\n' \
+    >"${work}/bin/make"
+  vendor_packages
+  export JOBS=4
+
+  audit_function build_outputs
+
+  [[ "${status}" -eq 0 ]]
+  run grep '^make build' "${DOCKER_LOG}"
+  [[ "${output}" == "make build JOBS=4" ]]
 }
