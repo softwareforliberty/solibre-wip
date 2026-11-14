@@ -28,7 +28,7 @@ linked_folder() {
 @test "a folder whose .git is a folder prints nothing" {
   mkdir -p "${base}/main/.git"
 
-  run sh "${helper}" "${base}/main"
+  run "${TEST_SHELL:-sh}" "${helper}" "${base}/main"
 
   [[ "${status}" -eq 0 ]]
   [[ -z "${output}" ]]
@@ -38,7 +38,7 @@ linked_folder() {
 @test "a folder with no .git prints nothing" {
   mkdir "${base}/plain"
 
-  run sh "${helper}" "${base}/plain"
+  run "${TEST_SHELL:-sh}" "${helper}" "${base}/plain"
 
   [[ "${status}" -eq 0 ]]
   [[ -z "${output}" ]]
@@ -49,10 +49,10 @@ linked_folder() {
   linked_folder here
   cd "${base}/here"
 
-  run sh "${helper}"
+  run "${TEST_SHELL:-sh}" "${helper}"
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == "$(sh "${helper}" "${base}/here")" ]]
+  [[ "${output}" == "$("${TEST_SHELL:-sh}" "${helper}" "${base}/here")" ]]
   [[ "${output}" == -here-* ]]
 }
 
@@ -60,7 +60,7 @@ linked_folder() {
 @test "a linked folder prints its name and the hash of its path" {
   linked_folder one
 
-  run sh "${helper}" "${base}/one"
+  run "${TEST_SHELL:-sh}" "${helper}" "${base}/one"
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == "-one-${known_one}" ]]
@@ -70,7 +70,7 @@ linked_folder() {
 @test "a name with spaces and dots becomes one dash for each run" {
   linked_folder 'Config Server.v2'
 
-  run sh "${helper}" "${base}/Config Server.v2"
+  run "${TEST_SHELL:-sh}" "${helper}" "${base}/Config Server.v2"
 
   [[ "${output}" =~ ^-config-server-v2-[0-9a-f]{6}$ ]]
 }
@@ -79,7 +79,7 @@ linked_folder() {
 @test "a long name is cut to its first 20 characters" {
   linked_folder a_very_long_worktree_name_2026
 
-  run sh "${helper}" "${base}/a_very_long_worktree_name_2026"
+  run "${TEST_SHELL:-sh}" "${helper}" "${base}/a_very_long_worktree_name_2026"
 
   [[ "${output}" =~ ^-a-very-long-worktree-[0-9a-f]{6}$ ]]
 }
@@ -88,7 +88,7 @@ linked_folder() {
 @test "dashes at the ends of a name stay" {
   linked_folder --Feature--
 
-  run sh "${helper}" "${base}/--Feature--"
+  run "${TEST_SHELL:-sh}" "${helper}" "${base}/--Feature--"
 
   [[ "${output}" =~ ^--feature--[0-9a-f]{6}$ ]]
 }
@@ -98,7 +98,7 @@ linked_folder() {
   linked_folder one
 
   out="$(
-    sh "${helper}" "${base}/one"
+    "${TEST_SHELL:-sh}" "${helper}" "${base}/one"
     echo x
   )"
 
@@ -110,7 +110,7 @@ linked_folder() {
   linked_folder one
   ln -s "${base}/one" "${base}/link"
 
-  [[ "$(sh "${helper}" "${base}/link")" == "-one-${known_one}" ]]
+  [[ "$("${TEST_SHELL:-sh}" "${helper}" "${base}/link")" == "-one-${known_one}" ]]
 }
 
 # Covers: parallel-checkouts R3
@@ -118,8 +118,8 @@ linked_folder() {
   linked_folder one
   linked_folder other/one
 
-  first="$(sh "${helper}" "${base}/one")"
-  second="$(sh "${helper}" "${base}/other/one")"
+  first="$("${TEST_SHELL:-sh}" "${helper}" "${base}/one")"
+  second="$("${TEST_SHELL:-sh}" "${helper}" "${base}/other/one")"
 
   [[ "${second}" == -one-* ]]
   [[ "${first}" != "${second}" ]]
@@ -127,15 +127,16 @@ linked_folder() {
 
 # Covers: parallel-checkouts R4
 @test "two arguments print the usage line and exit 2" {
-  run --separate-stderr sh "${helper}" one two
+  run --separate-stderr "${TEST_SHELL:-sh}" "${helper}" one two
 
   [[ "${status}" -eq 2 ]]
   [[ -z "${output}" ]]
   [[ "${stderr}" == 'usage: checkout-suffix.sh [path]' ]]
 }
 
+# Covers: parallel-checkouts R1, R4
 @test "a path that cannot be resolved prints nothing and fails" {
-  run --separate-stderr sh "${helper}" "${base}/missing"
+  run --separate-stderr "${TEST_SHELL:-sh}" "${helper}" "${base}/missing"
 
   [[ "${status}" -ne 0 ]]
   [[ -z "${output}" ]]

@@ -65,7 +65,7 @@ teardown() {
 # Runs the host half in the scratch repository.
 host() {
   cd "${work}/repo" || return
-  run --separate-stderr sh "${script}" "$@"
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}" "$@"
 }
 
 # Makes a package in the scratch repository, pinned at the given version, with
@@ -90,7 +90,7 @@ container() {
   cd "${work}/repo" || return
   run --separate-stderr env SEED_ROOT="${work}/seed" PYTHON="${work}/python" \
     STUB_MAIN_STAMP="${work}/seed/${stamp_package:-none}/main/.get-version" \
-    sh "${script}" --copy "$@"
+    "${TEST_SHELL:-sh}" "${script}" --copy "$@"
 }
 
 # Covers: parallel-checkouts R8

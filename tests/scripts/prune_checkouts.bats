@@ -42,7 +42,7 @@ DOCKER
   # The main checkout, one live worktree and one that is gone.
   mkdir -p "${work}/main/.git" "${work}/live"
   printf 'gitdir: elsewhere\n' >"${work}/live/.git"
-  live="$(sh "${helper}" "${work}/live")"
+  live="$("${TEST_SHELL:-sh}" "${helper}" "${work}/live")"
   gone="-gone-0a1b2c"
   export WORKTREES="worktree ${work}/main
 HEAD 1111
@@ -73,7 +73,7 @@ myfoss-os-dev-amd64${gone}
 myfoss-os-dev${live}
 myfoss-os-dev"
 
-  run --separate-stderr sh "${script}"
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == "volume myfoss-os-build-obj${gone}
@@ -100,7 +100,7 @@ myfoss-os-dev-amd64
 <none>
 ubuntu"
 
-  run --separate-stderr sh "${script}"
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -eq 0 ]]
   [[ -z "${output}" ]]
@@ -116,7 +116,7 @@ myfoss-os-0a1b2c
 other-0a1b2c"
   export IMAGES=""
 
-  run --separate-stderr sh "${script}"
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ -z "${output}" ]]
   [[ ! -s "${DOCKER_LOG}" ]]
@@ -128,7 +128,7 @@ other-0a1b2c"
 myfoss-os-build-obj${gone}"
   export IMAGES=""
 
-  run --separate-stderr sh "${script}"
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${output}" == "volume myfoss-os-build-obj${gone}" ]]
   [[ "$(wc -l <"${DOCKER_LOG}")" -eq 1 ]]
@@ -139,13 +139,13 @@ myfoss-os-build-obj${gone}"
   export VOLUMES="myfoss-os-build-obj${gone}"
   export IMAGES="myfoss-os-dev${gone}"
 
-  run --separate-stderr env DRY_RUN=1 sh "${script}"
+  run --separate-stderr env DRY_RUN=1 "${TEST_SHELL:-sh}" "${script}"
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == "volume myfoss-os-build-obj${gone}
 image myfoss-os-dev${gone}" ]]
   [[ ! -s "${DOCKER_LOG}" ]]
 
-  run --separate-stderr env DRY_RUN=0 sh "${script}"
+  run --separate-stderr env DRY_RUN=0 "${TEST_SHELL:-sh}" "${script}"
   [[ "${output}" == "volume myfoss-os-build-obj${gone}
 image myfoss-os-dev${gone}" ]]
   [[ ! -s "${DOCKER_LOG}" ]]
@@ -156,7 +156,7 @@ image myfoss-os-dev${gone}" ]]
   export VOLUMES="myfoss-os-build-obj${gone}"
   export IMAGES=""
 
-  run --separate-stderr env DRY_RUN= sh "${script}"
+  run --separate-stderr env DRY_RUN= "${TEST_SHELL:-sh}" "${script}"
 
   [[ "$(<"${DOCKER_LOG}")" == "volume rm myfoss-os-build-obj${gone}" ]]
 }
@@ -166,7 +166,7 @@ image myfoss-os-dev${gone}" ]]
   export VOLUMES="myfoss-os-build-obj"
   export IMAGES="myfoss-os-dev"
 
-  run --separate-stderr sh "${script}"
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -eq 0 ]]
   [[ -z "${output}" && -z "${stderr}" ]]
@@ -176,7 +176,7 @@ image myfoss-os-dev${gone}" ]]
 @test "no names at all is no orphans" {
   export VOLUMES="" IMAGES=""
 
-  run --separate-stderr sh "${script}"
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -eq 0 ]]
   [[ -z "${output}" ]]
@@ -186,7 +186,7 @@ image myfoss-os-dev${gone}" ]]
 @test "a failing worktree list says so, removes nothing and fails" {
   export GIT_FAILS=1 VOLUMES="myfoss-os-build-obj${gone}" IMAGES=""
 
-  run --separate-stderr sh "${script}"
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -ne 0 ]]
   [[ -z "${output}" ]]
@@ -198,7 +198,7 @@ image myfoss-os-dev${gone}" ]]
 @test "a failing volume list says so, removes nothing and fails" {
   export VOLUME_LS_FAILS=1 IMAGES="myfoss-os-dev${gone}"
 
-  run --separate-stderr sh "${script}"
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -ne 0 ]]
   [[ -z "${output}" ]]
@@ -210,7 +210,7 @@ image myfoss-os-dev${gone}" ]]
 @test "a failing image list says so, removes nothing and fails, though the volumes listed" {
   export IMAGE_LS_FAILS=1 VOLUMES="myfoss-os-build-obj${gone}"
 
-  run --separate-stderr sh "${script}"
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -ne 0 ]]
   [[ -z "${output}" ]]
@@ -225,7 +225,7 @@ myfoss-os-vendor-b${gone}"
   export IMAGES="myfoss-os-dev${gone}"
   export RM_FAILS="myfoss-os-build-obj${gone}"
 
-  run --separate-stderr sh "${script}"
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == "volume myfoss-os-build-obj${gone}

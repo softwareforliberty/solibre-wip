@@ -67,6 +67,7 @@ its names are the ones it always had:
 | Resource | Name |
 |---|---|
 | Build image | `myfoss-os-dev$S` |
+| Audit's amd64 image | `myfoss-os-dev-amd64$S` |
 | Build objects volume | `myfoss-os-build-obj$S` |
 | Vendor sources volume, one per package | `myfoss-os-vendor-<group>-<pkg>$S` |
 

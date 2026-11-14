@@ -79,8 +79,9 @@ checkouts at once use the result.
 ### Checkout suffix
 
 - **R1:** `scripts/checkout-suffix.sh [path]` (path defaults to `.`)
-  prints nothing and exits 0 when `<path>/.git` is a folder or doesn't
-  exist.
+  prints nothing and exits 0 when the path is a folder and its `.git` is a
+  folder or doesn't exist. A path that can't be resolved (it doesn't exist,
+  or isn't a folder) prints nothing on stdout and exits non-zero (R4).
 - **R2:** When `<path>/.git` is a file, it prints `-<name>-<hash6>` and a
   newline, and exits 0. `<name>` is the last component of the resolved
   path, lowercased, with each run of characters outside `[a-z0-9]`
@@ -94,7 +95,9 @@ checkouts at once use the result.
   when given through a symbolic link to it; two folders with the same name
   under different parents give different `<hash6>`.
 - **R4:** Given more than one argument, it prints `usage:
-  checkout-suffix.sh [path]` to stderr and exits 2.
+  checkout-suffix.sh [path]` to stderr and exits 2. A path that can't be
+  resolved makes it exit non-zero with nothing on stdout, and every caller
+  stops then.
 
 Acceptance for R1 to R4: `tests/scripts/checkout_suffix.bats` shows each
 case.
@@ -278,8 +281,9 @@ Seeding's lines (R14) go to stdout among `make vendor`'s output.
   Acceptance: with a `docker` shim first on `PATH` that logs each command
   line and runs the real `docker`, `make build`, `scripts/check` and
   `make smoke-test` log no main name except seeding's
-  `docker volume inspect` of the main vendor volumes and its container's
-  `:ro` mounts of them.
+  `docker volume inspect` of the main vendor volumes, its container's
+  `:ro` mounts of them, and the same names as arguments to
+  `seed-vendor.sh --copy` on that container's command line.
 - **Q4:** In a linked worktree whose main checkout has built, `make build`
   creates the worktree's suffixed image and volumes, and every vendor
   package whose pin matches is seeded (R14's line) and not downloaded
@@ -338,3 +342,5 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-14 | R1, R4 | R1 covers an existing folder only; a path that can't be resolved prints nothing and exits non-zero, which R4 now says. | spec-reviewer 1 (rebuild-1): the code and the callers' `set -e` stops rely on the failure. |
+| 2026-11-14 | Q3 | The acceptance also allows the main names as arguments to `seed-vendor.sh --copy`. | spec-reviewer 4 (rebuild-1): the seeding line passes them, and only R14's line uses them. |

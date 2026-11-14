@@ -154,7 +154,7 @@ Alternatives considered:
     of `[A-Za-z0-9._-]` only, a contract a boundary rule checks; a
     package without that line is skipped. Skip the package when `main/.get-version` is missing or
     differs from the pin. Otherwise print R14's line, empty `own` with
-    `find -mindepth 1 -delete`, `cp -a` each top-level entry of `main`
+    `find -mindepth 1 -delete`, `cp -RPp` each top-level entry of `main`
     except the stamp, and run `vendortree check own`. Then copy the stamp
     only if `main`'s stamp still equals the pin. On any failure, empty
     `own` and print R14's failure line. Exit 0.
@@ -418,3 +418,4 @@ After these, run the audit and the by-hand checks for Q2 to Q5, each with
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-14 | Seeder | The copy is `cp -RPp`, as `fetch-release.sh` copies, not `cp -a`. | spec-reviewer 5 (rebuild-1): the design now describes the code. |

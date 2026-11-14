@@ -210,6 +210,7 @@
 
   [[ -n "${section}" ]]
   [[ "${section}" == *"myfoss-os-dev\$S"* ]]
+  [[ "${section}" == *"myfoss-os-dev-amd64\$S"* ]]
   [[ "${section}" == *"myfoss-os-build-obj\$S"* ]]
   [[ "${section}" == *"myfoss-os-vendor-<group>-<pkg>\$S"* ]]
   [[ "${section}" == *"Docker's layer cache"* ]]
@@ -222,4 +223,18 @@
   [[ "${section}" == *"JOBS=2"* ]]
   [[ "${section}" == *"3.8 GB"*"4.8 GB"* ]]
   [[ "${section}" == *"2 GB"*"memory"* ]]
+}
+
+# Covers: parallel-checkouts R27
+@test "the other specs give each Docker name with the suffix and log this task" {
+  local file bare
+  for file in docs/specs/test-scaffolding/spec.md \
+    docs/specs/test-scaffolding/design.md \
+    docs/specs/filesystem-hierarchy/spec.md; do
+    bare="$(grep -vE '^\|' "${file}" \
+      | grep -oE 'myfoss-os-(dev|build-obj|vendor-<group>-<pkg>)[^ `]*' \
+      | grep -vF "\$S" || true)"
+    [[ -z "${bare}" ]]
+    grep -qE '^\| [0-9-]+ \|.*parallel-checkouts R27' "${file}"
+  done
 }
