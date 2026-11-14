@@ -82,10 +82,14 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data,
     return 0;
   }
   if (const auto *open = std::get_if<OpenRequest>(&*request)) {
-    // Only the reads matter: CheckedLinks ends the run on a bad one.
+    // CheckedLinks ends the run on a read outside the folder, and a path it
+    // gives must be the folder or a place in it.
     const auto resolved = solibre::display::ResolveDevicePath(
         open->path, kDevices, CheckedLinks());
-    static_cast<void>(resolved);
+    if (resolved && *resolved != kDevices &&
+        !resolved->starts_with("/virtual/devices/")) {
+      std::abort();
+    }
   }
   const bool round_trips =
       std::holds_alternative<OpenRequest>(*request)
