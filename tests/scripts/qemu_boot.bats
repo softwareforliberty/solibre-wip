@@ -170,20 +170,6 @@ lacks() {
   lacks pipe:
 }
 
-@test "make run boots the disk with vars under build" {
-  run make -n run
-
-  [[ "${output}" == *"scripts/qemu.sh uefi build/solibre.img --vars build/edk2-vars.fd"* ]]
-}
-
-@test "make run-direct boots the built kernel and initramfs" {
-  run make -n run-direct
-  # Join the recipe's continuation lines.
-  output="$(printf '%s' "${output}" | tr -d '\\\n\t')"
-
-  [[ "${output}" == *"scripts/qemu.sh direct build/solibre.img --kernel build/bzImage --initrd build/initramfs.cpio --cmdline-file config/boot.cmdline"* ]]
-}
-
 # Covers: display-core R39
 @test "every boot gets a USB tablet on an xHCI controller" {
   run scripts/qemu.sh uefi "${disk}" --vars "${vars}"

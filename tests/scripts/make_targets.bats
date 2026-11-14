@@ -191,3 +191,113 @@ make_in() {
 
   [[ "${output}" == *"docker volume rm myfoss-os-vendor-kernel-org.a myfoss-os-vendor-libs-org.b"* ]]
 }
+
+# Covers: parallel-checkouts R20, R22
+@test "run boots the disk with absolute paths, titled by the folder" {
+  make_in linked run
+  # Join the recipe's continuation lines.
+  joined="$(printf '%s' "${output}" | tr -d '\\\n\t')"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${joined}" == *"scripts/qemu.sh uefi ${work}/linked/build/solibre.img --vars ${work}/linked/build/edk2-vars.fd --title 'Solibre - linked'"* ]]
+}
+
+# Covers: parallel-checkouts R20, R22
+@test "run-direct boots the kernel and initramfs with absolute paths, titled by the folder" {
+  make_in main run-direct
+  # Join the recipe's continuation lines.
+  joined="$(printf '%s' "${output}" | tr -d '\\\n\t')"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${joined}" == *"scripts/qemu.sh direct ${work}/main/build/solibre.img --kernel ${work}/main/build/bzImage --initrd ${work}/main/build/initramfs.cpio --cmdline-file config/boot.cmdline --title 'Solibre - main'"* ]]
+}
+
+# Covers: parallel-checkouts R22
+@test "the title is the folder's name as it is, with an ASCII hyphen-minus" {
+  mkdir "${work}/Feature.One--x"
+  make_tree "${work}/Feature.One--x"
+  mkdir "${work}/Feature.One--x/.git"
+
+  make_in Feature.One--x run
+  joined="$(printf '%s' "${output}" | tr -d '\\\n\t')"
+
+  [[ "${joined}" == *"--title 'Solibre - Feature.One--x'"* ]]
+  [[ "${joined}" != *$'\xe2'* ]]
+}
+
+# Sets pattern to what `make -n stop` hands pkill -f in the named fake
+# checkout.
+set_stop_pattern() {
+  local recipe
+  recipe="$(cd "${work}/$1" && make -n stop)"
+  pattern="$(printf '%s\n' "${recipe}" | sed -n "s/^pkill -f '\(.*\)'.*/\1/p")"
+  [[ -n "${pattern}" ]]
+}
+
+# Prints the command line a QEMU started by qemu.sh on the given disk has, as
+# pkill -f sees it: the words joined by spaces, the program name first.
+qemu_command_line() {
+  mkdir -p "${work}/bin"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s/argv"\n' "${work}" \
+    >"${work}/bin/qemu-system-x86_64"
+  chmod +x "${work}/bin/qemu-system-x86_64"
+  printf 'console=ttyS0\n' >"${work}/cmdline"
+  PATH="${work}/bin:${PATH}" "${repo}/scripts/qemu.sh" direct "$1" \
+    --kernel "${work}/bzImage" --initrd "${work}/initramfs.cpio" \
+    --cmdline-file "${work}/cmdline" --title "Solibre - t"
+  printf 'qemu-system-x86_64 %s\n' "$(tr '\n' ' ' <"${work}/argv")"
+}
+
+# Covers: parallel-checkouts R23
+@test "stop ends the QEMU whose disk is this checkout's, and a no-match status counts as success" {
+  local escaped="${work//./\\.}"
+  make_in linked stop
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "pkill -f '^([^ ]*/)?qemu-system-x86_64 .*file=${escaped}/linked/build/solibre\.img,' || [ \$? -eq 1 ]" ]]
+}
+
+# Covers: parallel-checkouts R23
+@test "stop's pattern matches this checkout's QEMU and no other" {
+  local line
+  set_stop_pattern linked
+
+  line="$(qemu_command_line "${work}/linked/build/solibre.img")"
+  [[ "${line}" =~ ${pattern} ]]
+
+  line="$(qemu_command_line "${work}/main/build/solibre.img")"
+  [[ ! "${line}" =~ ${pattern} ]]
+  line="$(qemu_command_line "${work}/linked/build/solibre.imgx")"
+  [[ ! "${line}" =~ ${pattern} ]]
+  line="$(qemu_command_line "${work}/other/linked/build/solibre.img")"
+  [[ ! "${line}" =~ ${pattern} ]]
+}
+
+# Covers: parallel-checkouts R23
+@test "stop matches the path literally, so a dot is not a wildcard" {
+  mkdir "${work}/a.b" "${work}/aXb"
+  make_tree "${work}/a.b"
+  mkdir "${work}/a.b/.git"
+  local line
+  set_stop_pattern a.b
+
+  line="$(qemu_command_line "${work}/a.b/build/solibre.img")"
+  [[ "${line}" =~ ${pattern} ]]
+  line="$(qemu_command_line "${work}/aXb/build/solibre.img")"
+  [[ ! "${line}" =~ ${pattern} ]]
+}
+
+# Covers: parallel-checkouts R23
+@test "stop does not match the processes of make stop itself" {
+  set_stop_pattern linked
+
+  [[ ! "/bin/sh -eu -c pkill -f ${pattern} || [ \$? -eq 1 ]" =~ ${pattern} ]]
+  [[ ! "make stop" =~ ${pattern} ]]
+}
+
+# Covers: parallel-checkouts R23
+@test "stop is a phony target" {
+  run grep -n -A1 '^\.PHONY: stop$' Makefile
+
+  [[ "${lines[1]}" == *"-stop:" ]]
+}

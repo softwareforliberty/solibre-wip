@@ -62,17 +62,34 @@ DRY_RUN ?=
 QEMU_RES ?= 2560x1600
 export QEMU_RES
 
+# The QEMU window's title and process name, so that checkouts running at the
+# same time can be told apart.
+WINDOW_TITLE := Solibre - $(notdir $(CURDIR))
+
 # Build in Docker, then boot the disk image under UEFI in a native QEMU window.
 .PHONY: run
 run: build
-	scripts/qemu.sh uefi build/solibre.img --vars build/edk2-vars.fd
+	scripts/qemu.sh uefi $(CURDIR)/build/solibre.img \
+		--vars $(CURDIR)/build/edk2-vars.fd --title '$(WINDOW_TITLE)'
 
 # Boot the kernel and initramfs directly, skipping the firmware and the boot
 # loader, for kernel work.
 .PHONY: run-direct
 run-direct: build
-	scripts/qemu.sh direct build/solibre.img --kernel build/bzImage \
-		--initrd build/initramfs.cpio --cmdline-file config/boot.cmdline
+	scripts/qemu.sh direct $(CURDIR)/build/solibre.img \
+		--kernel $(CURDIR)/build/bzImage --initrd $(CURDIR)/build/initramfs.cpio \
+		--cmdline-file config/boot.cmdline --title '$(WINDOW_TITLE)'
+
+# The text of $(1) with a backslash before each extended regular expression
+# metacharacter, so that it matches itself. Deferred (=) because it takes an
+# argument.
+ere_quote = $(shell printf '%s' '$(1)' | sed 's/[][\.*^$$(){}+?|]/\\&/g')
+
+# End this checkout's QEMU, the one whose disk is its build/solibre.img, and no
+# other checkout's or a smoke test's. pkill exits 1 when none is running.
+.PHONY: stop
+stop:
+	pkill -f '^([^ ]*/)?qemu-system-x86_64 .*file=$(call ere_quote,$(CURDIR)/build/solibre.img),' || [ $$? -eq 1 ]
 
 # Everything `make run` boots.
 .PHONY: all
