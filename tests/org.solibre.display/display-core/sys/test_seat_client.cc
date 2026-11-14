@@ -15,7 +15,6 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
@@ -31,6 +30,7 @@
 #include "../../../support/check.h"
 #include "../../scratch_tree.h"
 #include "failed_with.h"
+#include "monotonic_ms.h"
 #include "open_path.h"
 #include "scripted_helper.h"
 #include "shared/protocol.h"
@@ -46,6 +46,7 @@ using solibre::display::Error;
 using solibre::display::FailedWith;
 using solibre::display::HangUp;
 using solibre::display::MakeSocketPair;
+using solibre::display::MonotonicMs;
 using solibre::display::Ok;
 using solibre::display::OpenPath;
 using solibre::display::OpenRequest;
@@ -539,11 +540,11 @@ void TestConnectTriesAgainWhenTheNextTryEndsExactlyAtTheTotal(
 }
 
 void TestConnectUsesTheSystemsTimeWhenGivenNone(const ScratchTree &tree) {
-  const auto start = std::chrono::steady_clock::now();
+  const double start = MonotonicMs();
   const std::clock_t cpu_start = std::clock();
   const auto client =
       SeatClient::Connect(tree.Root() + "/absent", RetryPolicy{10, 30});
-  const auto elapsed = std::chrono::steady_clock::now() - start;
+  const double elapsed_ms = MonotonicMs() - start;
   const double cpu_ms =
       1000.0 * static_cast<double>(std::clock() - cpu_start) / CLOCKS_PER_SEC;
   CHECK(FailedWith(client, ENOENT));
@@ -551,7 +552,7 @@ void TestConnectUsesTheSystemsTimeWhenGivenNone(const ScratchTree &tree) {
   // early, so this lower bound holds on any machine. The process was asleep for
   // most of it: a wait that spins until the clock passes burns the same time
   // as CPU time.
-  CHECK(elapsed >= std::chrono::milliseconds(20));
+  CHECK(elapsed_ms >= 20);
   CHECK(cpu_ms < 10);
 }
 
