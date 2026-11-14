@@ -1,5 +1,7 @@
 # Covers: parallel-checkouts R1, R2, R3, R4
 
+bats_require_minimum_version 1.5.0
+
 setup() {
   # A fixed path, so that the known answer below never changes.
   base=/tmp/pc-fixture

@@ -51,6 +51,10 @@ DOCKER_IT := docker run --rm -it -v "$(CURDIR):/os" \
 # environment. Empty means a job for each processor of the container.
 JOBS ?=
 
+# Set to anything, even 0, to make prune-checkouts only list what it would
+# remove.
+DRY_RUN ?=
+
 # QEMU runs natively on the host, started by scripts/qemu.sh. The guest
 # display size is QEMU's cocoa window, which maps one guest pixel to one
 # physical pixel, so on a 2x Retina screen 2560x1600 opens a 1280x800-point
@@ -129,6 +133,14 @@ clean:
 ifneq ($(CHECKOUT_SUFFIX),)
 	-docker image rm $(IMAGE)
 endif
+
+# Removes the images and volumes of worktrees that no longer exist, listing
+# each first. `make prune-checkouts DRY_RUN=1` only lists them. It knows only
+# this repository's worktrees, so another clone's on the same Docker count as
+# gone.
+.PHONY: prune-checkouts
+prune-checkouts:
+	DRY_RUN='$(DRY_RUN)' sh scripts/prune-checkouts.sh
 
 # Also drop the fetched vendor sources.
 .PHONY: distclean

@@ -1,0 +1,238 @@
+# Covers: parallel-checkouts R17, R18, R19
+#
+# The pruner against a stub `git`, which lists the worktrees in WORKTREES, and
+# a stub `docker`, which lists the names in VOLUMES and IMAGES and logs every
+# other call. Live worktrees are real folders with a .git file, so the helper
+# gives their suffixes.
+
+# Each case exports its variables for the stubs the pruner runs.
+# shellcheck disable=SC2030,SC2031
+bats_require_minimum_version 1.5.0
+
+setup() {
+  work="$(mktemp -d)"
+  script="${BATS_TEST_DIRNAME}/../../scripts/prune-checkouts.sh"
+  helper="${BATS_TEST_DIRNAME}/../../scripts/checkout-suffix.sh"
+  mkdir -p "${work}/bin"
+  cat >"${work}/bin/git" <<'GIT'
+#!/bin/sh
+[ -z "${GIT_FAILS:-}" ] || exit 1
+printf '%s\n' "${WORKTREES:-}"
+GIT
+  cat >"${work}/bin/docker" <<'DOCKER'
+#!/bin/sh
+case "$1 $2" in
+  "volume ls")
+    [ -z "${VOLUME_LS_FAILS:-}" ] || exit 1
+    printf '%s\n' "${VOLUMES:-}" ;;
+  "image ls")
+    [ -z "${IMAGE_LS_FAILS:-}" ] || exit 1
+    printf '%s\n' "${IMAGES:-}" ;;
+  *)
+    printf '%s\n' "$*" >>"${DOCKER_LOG}"
+    case " ${RM_FAILS:-} " in
+      *" $3 "*) echo "docker: cannot remove $3" >&2; exit 1 ;;
+    esac ;;
+esac
+DOCKER
+  chmod +x "${work}/bin/git" "${work}/bin/docker"
+  PATH="${work}/bin:${PATH}"
+  export DOCKER_LOG="${work}/docker.log"
+  : >"${DOCKER_LOG}"
+  # The main checkout, one live worktree and one that is gone.
+  mkdir -p "${work}/main/.git" "${work}/live"
+  printf 'gitdir: elsewhere\n' >"${work}/live/.git"
+  live="$(sh "${helper}" "${work}/live")"
+  gone="-gone-0a1b2c"
+  export WORKTREES="worktree ${work}/main
+HEAD 1111
+branch refs/heads/master
+
+worktree ${work}/live
+HEAD 2222
+branch refs/heads/live
+
+worktree ${work}/gone
+HEAD 3333
+branch refs/heads/gone
+"
+}
+
+teardown() {
+  rm -rf "${work}"
+}
+
+# Covers: parallel-checkouts R17
+@test "a gone worktree's volume and image are printed and removed, volumes first, each sorted" {
+  export VOLUMES="myfoss-os-vendor-b${gone}
+myfoss-os-build-obj${gone}
+myfoss-os-build-obj${live}
+myfoss-os-build-obj"
+  export IMAGES="myfoss-os-dev${gone}
+myfoss-os-dev-amd64${gone}
+myfoss-os-dev${live}
+myfoss-os-dev"
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "volume myfoss-os-build-obj${gone}
+volume myfoss-os-vendor-b${gone}
+image myfoss-os-dev-amd64${gone}
+image myfoss-os-dev${gone}" ]]
+  [[ "$(<"${DOCKER_LOG}")" == "volume rm myfoss-os-build-obj${gone}
+volume rm myfoss-os-vendor-b${gone}
+image rm myfoss-os-dev-amd64${gone}
+image rm myfoss-os-dev${gone}" ]]
+}
+
+# Covers: parallel-checkouts R17
+@test "a live worktree's names and the main names are kept" {
+  export VOLUMES="myfoss-os-build-obj${live}
+myfoss-os-vendor-fonts-me.rsms.inter${live}
+myfoss-os-build-obj
+myfoss-os-vendor-fonts-me.rsms.inter
+unrelated-volume
+unrelated-volume-0a1b2c"
+  export IMAGES="myfoss-os-dev${live}
+myfoss-os-dev
+myfoss-os-dev-amd64
+<none>
+ubuntu"
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+# Covers: parallel-checkouts R17
+@test "a name that isn't suffixed is never removed, whatever its end" {
+  export VOLUMES="myfoss-os-build-obj-0a1b2cd
+myfoss-os-vendor-x-0A1B2C
+myfoss-os-vendor-x-0a1b2g
+myfoss-os-0a1b2c
+other-0a1b2c"
+  export IMAGES=""
+
+  run --separate-stderr sh "${script}"
+
+  [[ -z "${output}" ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+# Covers: parallel-checkouts R17
+@test "a repeated name is printed and removed once" {
+  export VOLUMES="myfoss-os-build-obj${gone}
+myfoss-os-build-obj${gone}"
+  export IMAGES=""
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${output}" == "volume myfoss-os-build-obj${gone}" ]]
+  [[ "$(wc -l <"${DOCKER_LOG}")" -eq 1 ]]
+}
+
+# Covers: parallel-checkouts R17
+@test "DRY_RUN with any value, 0 too, prints the same and removes nothing" {
+  export VOLUMES="myfoss-os-build-obj${gone}"
+  export IMAGES="myfoss-os-dev${gone}"
+
+  run --separate-stderr env DRY_RUN=1 sh "${script}"
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "volume myfoss-os-build-obj${gone}
+image myfoss-os-dev${gone}" ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+
+  run --separate-stderr env DRY_RUN=0 sh "${script}"
+  [[ "${output}" == "volume myfoss-os-build-obj${gone}
+image myfoss-os-dev${gone}" ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+# Covers: parallel-checkouts R17
+@test "an empty DRY_RUN removes" {
+  export VOLUMES="myfoss-os-build-obj${gone}"
+  export IMAGES=""
+
+  run --separate-stderr env DRY_RUN= sh "${script}"
+
+  [[ "$(<"${DOCKER_LOG}")" == "volume rm myfoss-os-build-obj${gone}" ]]
+}
+
+# Covers: parallel-checkouts R17
+@test "with no orphans nothing is printed and the exit status is 0" {
+  export VOLUMES="myfoss-os-build-obj"
+  export IMAGES="myfoss-os-dev"
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" && -z "${stderr}" ]]
+}
+
+# Covers: parallel-checkouts R17
+@test "no names at all is no orphans" {
+  export VOLUMES="" IMAGES=""
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+}
+
+# Covers: parallel-checkouts R18
+@test "a failing worktree list says so, removes nothing and fails" {
+  export GIT_FAILS=1 VOLUMES="myfoss-os-build-obj${gone}" IMAGES=""
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -ne 0 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == "prune-checkouts: cannot list the worktrees" ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+# Covers: parallel-checkouts R18
+@test "a failing volume list says so, removes nothing and fails" {
+  export VOLUME_LS_FAILS=1 IMAGES="myfoss-os-dev${gone}"
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -ne 0 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == "prune-checkouts: cannot list the Docker names" ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+# Covers: parallel-checkouts R18
+@test "a failing image list says so, removes nothing and fails, though the volumes listed" {
+  export IMAGE_LS_FAILS=1 VOLUMES="myfoss-os-build-obj${gone}"
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -ne 0 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == "prune-checkouts: cannot list the Docker names" ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+# Covers: parallel-checkouts R19
+@test "a name that can't be removed doesn't stop the others, and the exit status says so" {
+  export VOLUMES="myfoss-os-build-obj${gone}
+myfoss-os-vendor-b${gone}"
+  export IMAGES="myfoss-os-dev${gone}"
+  export RM_FAILS="myfoss-os-build-obj${gone}"
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "volume myfoss-os-build-obj${gone}
+volume myfoss-os-vendor-b${gone}
+image myfoss-os-dev${gone}" ]]
+  [[ "$(<"${DOCKER_LOG}")" == "volume rm myfoss-os-build-obj${gone}
+volume rm myfoss-os-vendor-b${gone}
+image rm myfoss-os-dev${gone}" ]]
+  [[ "${stderr}" == *"cannot remove myfoss-os-build-obj${gone}"* ]]
+}

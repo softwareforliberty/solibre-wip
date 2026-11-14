@@ -164,6 +164,27 @@ make_in() {
   [[ "${output}" != *"myfoss-os-build-obj "* ]]
 }
 
+# Covers: parallel-checkouts R17
+@test "prune-checkouts runs the pruner, with DRY_RUN as given" {
+  make_in linked prune-checkouts
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "DRY_RUN='' sh scripts/prune-checkouts.sh" ]]
+
+  make_in linked prune-checkouts DRY_RUN=1
+  [[ "${output}" == "DRY_RUN='1' sh scripts/prune-checkouts.sh" ]]
+
+  cd "${work}/linked" || return
+  run env DRY_RUN=0 make -n prune-checkouts
+  [[ "${output}" == "DRY_RUN='0' sh scripts/prune-checkouts.sh" ]]
+}
+
+# Covers: parallel-checkouts R17
+@test "prune-checkouts is a phony target, declared above its rule" {
+  run grep -n -A1 '^\.PHONY: prune-checkouts$' Makefile
+
+  [[ "${lines[1]}" == *"-prune-checkouts:" ]]
+}
+
 # Covers: parallel-checkouts R16
 @test "distclean in a main checkout removes the main vendor volumes" {
   make_in main distclean

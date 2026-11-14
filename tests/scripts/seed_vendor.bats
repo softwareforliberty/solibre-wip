@@ -6,6 +6,8 @@
 
 # Each case exports its variables for the stub docker the seeder runs.
 # shellcheck disable=SC2030,SC2031
+bats_require_minimum_version 1.5.0
+
 setup() {
   work="$(mktemp -d)"
   script="${BATS_TEST_DIRNAME}/../../scripts/seed-vendor.sh"

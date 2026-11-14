@@ -715,7 +715,7 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
 # Covers: parallel-checkouts R6
 @test "no file but the helper works out the suffix" {
   local file
-  for file in "${names_files[@]}" scripts/seed-vendor.sh; do
+  for file in "${names_files[@]}" scripts/seed-vendor.sh scripts/prune-checkouts.sh; do
     run grep -nw cksum "${file}"
     [[ "${status}" -eq 1 ]]
   done
@@ -728,10 +728,28 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
   audit_prefix="$(sed -n 's/^readonly VOLPFX="\(.*\)"$/\1/p' scripts/audit)"
   # shellcheck disable=SC2016 # The pattern holds the script's own ${...}.
   smoke_image="$(sed -n 's/^readonly SMOKE_IMAGE="${SMOKE_IMAGE:-\(.*\)-dev${smoke_suffix}}"$/\1/p' scripts/smoke-display.sh)"
+  prune_prefix="$(sed -n "s/^readonly SUFFIXED='^\(.*\)-\.\*-\[0-9a-f\]{6}\$'\$/\1/p" scripts/prune-checkouts.sh)"
   [[ -n "${make_prefix}" ]]
   [[ "${gate_prefix}" == "${make_prefix}" ]]
   [[ "${audit_prefix}" == "${make_prefix}" ]]
   [[ "${smoke_image}" == "${make_prefix}" ]]
+  [[ "${prune_prefix}" == "${make_prefix}" ]]
+}
+
+# Covers: parallel-checkouts R17
+@test "no main name is a suffixed name, so the pruner never takes one for an orphan" {
+  pattern="$(sed -n "s/^readonly SUFFIXED='\(.*\)'\$/\1/p" scripts/prune-checkouts.sh)"
+  names=(myfoss-os-dev myfoss-os-dev-amd64 myfoss-os-build-obj)
+  local get pkg name
+  for get in vendor/*/*/get.sh; do
+    pkg="${get%/get.sh}"
+    names+=("myfoss-os-${pkg//\//-}")
+  done
+  [[ -n "${pattern}" && "${#names[@]}" -gt 20 ]]
+  for name in "${names[@]}"; do
+    run grep -E "${pattern}" <<<"${name}"
+    [[ "${status}" -eq 1 ]]
+  done
 }
 
 # Covers: parallel-checkouts R6
