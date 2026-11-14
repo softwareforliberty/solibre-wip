@@ -15,8 +15,10 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -537,9 +539,20 @@ void TestConnectTriesAgainWhenTheNextTryEndsExactlyAtTheTotal(
 }
 
 void TestConnectUsesTheSystemsTimeWhenGivenNone(const ScratchTree &tree) {
+  const auto start = std::chrono::steady_clock::now();
+  const std::clock_t cpu_start = std::clock();
   const auto client =
       SeatClient::Connect(tree.Root() + "/absent", RetryPolicy{10, 30});
+  const auto elapsed = std::chrono::steady_clock::now() - start;
+  const double cpu_ms =
+      1000.0 * static_cast<double>(std::clock() - cpu_start) / CLOCKS_PER_SEC;
   CHECK(FailedWith(client, ENOENT));
+  // Two waits of 10 ms fit before the 30 ms total, and a sleep never returns
+  // early, so this lower bound holds on any machine. The process was asleep for
+  // most of it: a wait that spins until the clock passes burns the same time
+  // as CPU time.
+  CHECK(elapsed >= std::chrono::milliseconds(20));
+  CHECK(cpu_ms < 10);
 }
 
 void TestConnectGivesConnectionRefusedForASocketNobodyListensOn(
