@@ -135,7 +135,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
   `SIGTERM` it also removes the helper socket and exits 0.
 - **R8:** The helper does nothing else. It starts no process, signals none,
   opens only allowed devices, the runtime folder's entries and the folders it
-  resolves them from (the machine runtime folder and `/`), writes only
+  resolves them from (the machine runtime folder, `/` and
+  `/virtual/devices/`), writes only
   the runtime folder, and prints only its messages. It links no library
   besides musl and the C++ runtime. Once it has made the runtime folder
   (R2), and before it listens, it sets `no_new_privs` and drops every
@@ -866,12 +867,13 @@ None.
 | 2026-11-13 | R16, Damage | Pointer motion that stays on one device pixel gives no frame; the Damage row says the pointer moved to another pixel; the button's state still follows the pointer. | rebuild-1 spec-reviewer 3 (the code's choice was sound and the spec silent), bug-reviewer 4 (a move within one pixel can cross a fractional button edge). |
 | 2026-11-13 | The scene | The typed text's box is cut to the field's box. | rebuild-1 bug-reviewer 3: a body font taller than the field drew outside the damage, so a partial frame differed from a full redraw. |
 | 2026-11-13 | `open` table | Row 2 first refuses a path that doesn't begin with `/virtual/devices/` by its components, before any link is read, so the helper reads nothing outside that folder as root. | rebuild-1 security-reviewer 2: `/root/x/../../virtual/devices/...` told a compromised core whether `/root/x` exists. |
-| 2026-11-14 | `open` table | Row 2 refuses a walk that reaches a place neither in `/virtual/devices/` nor above it before reading anything there (so `..` in the request, or in a link, can't make the helper read outside), in place of the check of the request's first components; the open itself is `openat2` beneath the devices folder with `RESOLVE_BENEATH`, `RESOLVE_NO_SYMLINKS` and `RESOLVE_NO_MAGICLINKS`. | rebuild-2 bug-reviewer 1: `/virtual/devices/../../root/x/../../virtual/devices/...` passed the component check and told the core whether `/root/x` exists. |
 | 2026-11-13 | R3 | The helper sends its replies without waiting, and ends a connection whose reply can't be sent. | rebuild-1 security-reviewer 1: a peer with the display's uid that never read its replies could hold the root helper in `sendmsg` and stop it honouring SIGTERM. |
 | 2026-11-13 | R8 | R8's list of what the helper opens includes the two folders it resolves the runtime folder's entries and the devices from. | rebuild-1 spec-reviewer 7. |
 | 2026-11-13 | Messages | A failure of libudev, libinput or xkbcommon, which give no errno, prints their short description in place of `<strerror>`. | rebuild-1 spec-reviewer 5, architecture-reviewer 1. |
 | 2026-11-13 | R26 | The DRM code may zero a new buffer before its first frame. | rebuild-1 spec-reviewer 6: `Screen::Start` clears buffer 0 with a memset, which the kernel's zero fill can't be relied on to make unnecessary. |
 | 2026-11-13 | Smoke test | `frame time` and `frame time at scale 2` send 120 moves, not 100, and the minimum of 100 `partial` frames stays: the first move after start draws a whole-screen buffer, and the first press, so a perfect run gave 101 with one frame of margin. The limits of Q3 are unchanged. | rebuild-1 spec-reviewer 2, bug-reviewer 2. |
+| 2026-11-14 | `open` table | Row 2 refuses a walk that reaches a place neither in `/virtual/devices/` nor above it before reading anything there (so `..` in the request, or in a link, can't make the helper read outside), in place of the check of the request's first components; the open itself is `openat2` beneath the devices folder with `RESOLVE_BENEATH`, `RESOLVE_NO_SYMLINKS` and `RESOLVE_NO_MAGICLINKS`. | rebuild-2 bug-reviewer 1: `/virtual/devices/../../root/x/../../virtual/devices/...` passed the component check and told the core whether `/root/x` exists. |
 | 2026-11-14 | R16 | Motion within one device pixel gives no frame for the cursor; a change of the button's state still damages the button's box. | rebuild-2 spec-reviewer 1: R16 read as no frame at all, against the Damage table. |
 | 2026-11-14 | Scope | Scope lists test-scaffolding's R20 (the audit containers' capabilities), which display-core edits for Q1. | rebuild-2 spec-reviewer 2. |
 | 2026-11-14 | The scene | Only the typed text's clip is cut to the field's box; its box and so its baseline are not, and stay where the font centres them. | rebuild-2 bug-reviewer 2: cutting the box moved the typed text down when the font was taller than the field. |
+| 2026-11-14 | R8 | R8's list of folders the helper opens includes `/virtual/devices/`, which each open takes a descriptor for. | rebuild-4 spec-reviewer 1. |

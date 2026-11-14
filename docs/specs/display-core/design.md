@@ -79,7 +79,7 @@ Alternatives considered:
   helper, running as root, would have to get right for every input; and
   refusing every `..` in the request, which the walk's rule makes no safer.
 - **The helper checks a device before opening it** (`lstat`, then the sysfs
-  class), then opens with `O_NOFOLLOW` and compares `fstat`'s `st_rdev`, so
+  class), then opens with `openat2` (`RESOLVE_NO_SYMLINKS`, see above) and compares `fstat`'s `st_rdev`, so
   no unlisted device is ever opened (opening some, such as a watchdog, has
   effects) and a swap between check and open is caught. Not chosen: open,
   then check.
@@ -130,6 +130,10 @@ header as `"shared/<file>.h"`.
 - **Depends on:** the C++ standard library only (a pure layer), and `<unistd.h>` for `unique_fd.h` alone.
 - **Interface:**
   - `unique_fd.h`: the owned descriptor both programs use, one copy.
+  - `interface.h`: `Interface`, the base of a pure port (polymorphic, never
+    copied or moved). The display core's own ports, `Renderer` and
+    `TextShaper`, write the same rule out, as `core/` includes only the
+    standard library and `<kdl.h>`.
   - `protocol.h`: the byte layout, in native byte order:
     - `open`: `u32 kind = 1`, `u32 flags`, `char path[256]`, 264 bytes. The
       path ends at its first NUL, at index 1 to 255, and every byte after
@@ -380,8 +384,9 @@ header as `"shared/<file>.h"`.
 - **Interface:**
   - `output.h` (`PrintError`), `clock.h` (monotonic
     milliseconds); `UniqueFd` is `shared/unique_fd.h`'s.
-  - `seat_client.h`: `SeatClient::Connect(path, RetryPolicy)` (100 ms, 5 s
-    in the program); `Open(path, flags) -> std::expected<SeatDevice, int>`,
+  - `seat_client.h`: `SeatClient::Connect(path, RetryPolicy, Waits *)` (100 ms,
+    5 s in the program; `Waits`, the clock and the sleep, which a test replaces,
+    is the system's when null); `Open(path, flags) -> std::expected<SeatDevice, int>`,
     a `SeatDevice` being a move-only `{UniqueFd, handle}` the caller owns
     and gives back with `Close(SeatDevice)`; `OpenRestricted(path, flags)
     -> std::expected<int, int>` and `CloseRestricted(int)` for libinput's
@@ -975,3 +980,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-13 | Device libraries, Composition, Errors | `Compile`'s log level and `Key`'s text size are in the text again; `devices/` gives string descriptions; the fonts load before the core connects; `RunDisplay` is split into stages. | rebuild-1 spec-reviewer 4 and 9, architecture-reviewer 1, cleanliness-reviewer 1. |
 | 2026-11-14 | Seat helper (`policy`, `device_ops`), Decisions | `ResolveDevicePath` reads nothing that is neither in the devices folder nor above it; `DeviceTable` opens with `openat2` beneath the folder. | rebuild-2 bug-reviewer 1: the component check passed `/virtual/devices/../../root/x/...`. |
 | 2026-11-14 | System edges (listener) | The listener's `sendmsg` flags include `MSG_DONTWAIT`, so a reply that can't be sent at once ends the connection (R3). | rebuild-2 spec-reviewer 3. |
+| 2026-11-14 | Shared seat facts, Decisions | `shared/interface.h` is listed, with why the core's ports keep their own copy of its rule; `seat_client`'s entry names `Waits`; the check-before-open decision names `openat2`, not `O_NOFOLLOW`. | rebuild-4 architecture-reviewer 2, spec-reviewer 2. |
