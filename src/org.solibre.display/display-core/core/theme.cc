@@ -171,8 +171,6 @@ bool IsDefined(const Theme &theme, Kind kind, const std::string &token) {
   return false;
 }
 
-// Reads the nodes of the document one at a time, as the spec's table has
-// them, then makes the checks that need the whole file.
 // The node's argument `index` as a string, when it has exactly `count`
 // arguments and that one is a string; otherwise null.
 const std::string *StringArgument(const Node &node, std::size_t count,
@@ -181,6 +179,8 @@ const std::string *StringArgument(const Node &node, std::size_t count,
                                         : nullptr;
 }
 
+// Reads the nodes of the document one at a time, as the spec's table has
+// them, then makes the checks that need the whole file.
 class Loader {
  public:
   /// Reads the nodes, giving the first problem.

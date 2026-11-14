@@ -8,15 +8,13 @@ namespace solibre::display {
 class Interface {
  public:
   virtual ~Interface() = default;
-
- protected:
-  Interface() = default;
-
- public:
   Interface(const Interface &) = delete;
   Interface &operator=(const Interface &) = delete;
   Interface(Interface &&) = delete;
   Interface &operator=(Interface &&) = delete;
+
+ protected:
+  Interface() = default;
 };
 
 }  // namespace solibre::display

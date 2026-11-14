@@ -23,6 +23,7 @@ using pixels::CellCoverage;
 using pixels::RowAt;
 using pixels::ToByte;
 using pixels::ToInt;
+
 // A row between the arcs: a partly covered column at each end, if the edge is
 // between pixels, and whole columns between them.
 void StraightColumns(RoundedRow &row, double left, double right) {

@@ -46,17 +46,17 @@ void LogTakeBack(const TakeBackFailure &failure, const LogLine &log) {
   log(CannotTakeBackMessage(failure.path, std::strerror(failure.error)));
 }
 
-// Takes back every device the session holds, logging what fails.
-void TakeBackAll(HelperConnection &session, const LogLine &log) {
-  for (const TakeBackFailure &failure : session.Conn().TakeBackAll()) {
+// Takes back every device the connection holds, logging what fails.
+void TakeBackAll(HelperConnection &connection, const LogLine &log) {
+  for (const TakeBackFailure &failure : connection.Conn().TakeBackAll()) {
     LogTakeBack(failure, log);
   }
 }
 
 // Reads one message and answers it. Gives false when the connection is over:
 // the peer is gone, the message is not a request, or the reply cannot be sent.
-bool ServeMessage(HelperConnection &session, const LogLine &log) {
-  const auto incoming = Receive(session.Fd());
+bool ServeMessage(HelperConnection &connection, const LogLine &log) {
+  const auto incoming = Receive(connection.Fd());
   if (!incoming || incoming->closed) {
     return false;
   }
@@ -65,11 +65,11 @@ bool ServeMessage(HelperConnection &session, const LogLine &log) {
   if (!request) {
     return false;
   }
-  const Handled handled = session.Conn().Handle(*request);
+  const Handled handled = connection.Conn().Handle(*request);
   if (handled.take_back_failure) {
     LogTakeBack(*handled.take_back_failure, log);
   }
-  return Send(session.Fd(), EncodeReply(handled.reply), handled.descriptor)
+  return Send(connection.Fd(), EncodeReply(handled.reply), handled.descriptor)
       .has_value();
 }
 
@@ -78,7 +78,7 @@ bool ServeMessage(HelperConnection &session, const LogLine &log) {
 // errno of an accept that fails for a reason that ends the loop.
 std::optional<int> AcceptOne(int listener, uid_t display_uid, DeviceOps &ops,
                              std::string_view devices_folder,
-                             std::optional<HelperConnection> &session) {
+                             std::optional<HelperConnection> &connection) {
   auto accepted = Accept(listener);
   if (!accepted) {
     const bool passing = accepted.error() == EINTR ||
@@ -86,8 +86,8 @@ std::optional<int> AcceptOne(int listener, uid_t display_uid, DeviceOps &ops,
                          accepted.error() == ECONNABORTED;
     return passing ? std::nullopt : std::optional(accepted.error());
   }
-  if (accepted->uid == display_uid && !session) {
-    session.emplace(std::move(accepted->fd), ops, devices_folder);
+  if (accepted->uid == display_uid && !connection) {
+    connection.emplace(std::move(accepted->fd), ops, devices_folder);
   }
   return std::nullopt;
 }
@@ -95,13 +95,13 @@ std::optional<int> AcceptOne(int listener, uid_t display_uid, DeviceOps &ops,
 // The helper is told to stop. The connection is shut down first, so the core
 // sees the helper gone before any of its devices fails, and then every device
 // is taken back.
-void Stop(std::optional<HelperConnection> &session, const LogLine &log) {
-  if (!session) {
+void Stop(std::optional<HelperConnection> &connection, const LogLine &log) {
+  if (!connection) {
     return;
   }
-  ::shutdown(session->Fd(), SHUT_RDWR);
-  TakeBackAll(*session, log);
-  session.reset();
+  ::shutdown(connection->Fd(), SHUT_RDWR);
+  TakeBackAll(*connection, log);
+  connection.reset();
 }
 
 bool Ready(const pollfd &entry, int events) {
@@ -110,12 +110,12 @@ bool Ready(const pollfd &entry, int events) {
 
 // Answers the connection's message when it has one, and takes the devices
 // back and closes the connection when it is over.
-void ServeSession(std::optional<HelperConnection> &session, const pollfd &entry,
-                  const LogLine &log) {
-  if (session && Ready(entry, POLLIN | POLLHUP | POLLERR) &&
-      !ServeMessage(*session, log)) {
-    TakeBackAll(*session, log);
-    session.reset();
+void ServeConnection(std::optional<HelperConnection> &connection,
+                     const pollfd &entry, const LogLine &log) {
+  if (connection && Ready(entry, POLLIN | POLLHUP | POLLERR) &&
+      !ServeMessage(*connection, log)) {
+    TakeBackAll(*connection, log);
+    connection.reset();
   }
 }
 
@@ -124,23 +124,24 @@ void ServeSession(std::optional<HelperConnection> &session, const pollfd &entry,
 std::expected<void, int> Serve(int listener, int stop_fd, uid_t display_uid,
                                DeviceOps &ops, std::string_view devices_folder,
                                const LogLine &log) {
-  std::optional<HelperConnection> session;
+  std::optional<HelperConnection> connection;
   while (true) {
-    std::array<pollfd, 3> fds = {{{stop_fd, POLLIN, 0},
-                                  {listener, POLLIN, 0},
-                                  {session ? session->Fd() : -1, POLLIN, 0}}};
+    std::array<pollfd, 3> fds = {
+        {{stop_fd, POLLIN, 0},
+         {listener, POLLIN, 0},
+         {connection ? connection->Fd() : -1, POLLIN, 0}}};
     if (::poll(fds.data(), fds.size(), -1) == -1 && errno != EINTR) {
       return std::unexpected(errno);
     }
     if (Ready(fds[0], POLLIN)) {
-      Stop(session, log);
+      Stop(connection, log);
       return {};
     }
-    ServeSession(session, fds[2], log);
+    ServeConnection(connection, fds[2], log);
     if (Ready(fds[1], POLLIN)) {
-      if (const std::optional<int> error =
-              AcceptOne(listener, display_uid, ops, devices_folder, session)) {
-        Stop(session, log);
+      if (const std::optional<int> error = AcceptOne(
+              listener, display_uid, ops, devices_folder, connection)) {
+        Stop(connection, log);
         return std::unexpected(*error);
       }
     }

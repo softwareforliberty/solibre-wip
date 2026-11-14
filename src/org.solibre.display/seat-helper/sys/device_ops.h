@@ -21,7 +21,8 @@
 namespace solibre::display {
 
 /// The ioctl request that takes a device of the kind back: `EVIOCREVOKE` for an
-/// input device, `DRM_IOCTL_DROP_MASTER` for a screen.
+/// input device, `DRM_IOCTL_DROP_MASTER` for a screen. Public so that a test
+/// can see which request each kind gets.
 [[nodiscard]] std::uint32_t TakeBackRequest(DeviceKind kind);
 
 class DeviceTable : public DeviceOps {

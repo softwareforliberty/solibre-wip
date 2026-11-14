@@ -28,7 +28,8 @@ namespace solibre::display {
 namespace {
 
 // The type `ioctl` takes its request as: `int` in musl, `unsigned long` in
-// glibc, which the tests are built with.
+// glibc, which the tests are built with. Display-core's `sys/drm.cc` has the
+// same lines, as the two programs share only `shared/`; keep them alike.
 template <typename Request>
 [[maybe_unused]] Request RequestTypeOf(int (*)(int, Request, ...));
 using IoctlRequest = decltype(RequestTypeOf(&::ioctl));

@@ -32,6 +32,8 @@ constexpr std::array<std::string_view, 13> kKindNames = {"string",
                                                          "white space",
                                                          "line end",
                                                          "end of document"};
+static_assert(kKindNames.size() ==
+              static_cast<std::size_t>(TokenKind::kEnd) + 1);
 
 std::string_view Describe(TokenKind kind) {
   return kKindNames.at(static_cast<std::size_t>(kind));
