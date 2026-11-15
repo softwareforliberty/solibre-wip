@@ -533,15 +533,38 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
 
 - **Job:** R60.
 - **Interface:**
-  - `probe/core/`: the two versions' structs and schemas, and
-    `ParseCommand(args) -> std::expected<Command, Usage>`. A `set` value
-    is parsed by wrapping it as a KDL node and calling `file/fixup`'s `ReadKey`.
-    The `show` lines use `file/fixup`'s `ValueText`.
-  - `probe/sys/wait`: polls `EventFd()` with a deadline, calling
-    `Dispatch()`, until `Synced()` or a change event.
-  - `main.cc` maps the outcome to exit statuses 0 to 3.
-- **Depends on:** `config.h`, `core/`, `file/`, `kit/`, the library's
-  archive.
+  - `probe/core/` holds the whole command flow, pure:
+    - `VersionOf(args)` gives the version a command line names, and
+      `ParseCommand(args, keys) -> std::optional<Command>` takes the keys
+      of that version by `KeyId`, each a `KeySpec` (the spike: the version
+      has to be known before the keys are). A `set` value is parsed by
+      wrapping it as a KDL node and calling `file/fixup`'s `ReadKey`.
+    - `RunCommand(Command, keys, ProbeConfig &, Output &) -> int`, giving
+      the exit status 0 to 3 and every line Probe lists. The `show` lines
+      use `file/fixup`'s `ValueText`.
+    - `RunProbe(args, ProbeOpener &, Output &) -> int` is the whole run:
+      `VersionOf`, the opener's `Keys`, `ParseCommand`, the opener's
+      `Open` and `RunCommand`, in that order, so a usage error prints its
+      line with no connection made. The usage line, an open that fails
+      and every other line and status are decided here.
+    - `ProbeOpener`, a port the sys side implements: `Keys(version) ->
+      std::vector<KeySpec>`, from the version's schema with no
+      connection, and `Open(version) -> std::unique_ptr<ProbeConfig>`, or
+      none when Open fails.
+    - `ProbeConfig`, the port the sys side implements: the values by
+      `KeyId`, never the keys, `Set(path values) -> rejected paths`,
+      `WaitSynced(deadline) -> bool` and `WaitChange(deadline) ->
+      std::optional<changed paths>`.
+  - `probe/sys/`: the two versions' structs and schemas, the
+    `ProbeOpener` that gives a version's keys from its schema through
+    `sys/internal.h` and opens it, and
+    `ProbeConfig` over `Config<T>`, `sys/internal.h`'s keys by `KeyId`,
+    and one `epoll` made once that holds `EventFd()`, calling
+    `Dispatch()`.
+  - `main.cc` calls `RunProbe` with `probe/sys`'s opener and exits with
+    its status.
+- **Depends on:** `config.h`, `sys/internal.h`, `core/`, `file/`, `kit/`,
+  the library's archive.
 
 ### Bundle files
 
@@ -872,7 +895,9 @@ Every process here has one thread.
     fails the library's checks, served as the default with no drop
     (R16). `test_facade` covers
     `SchemaBuilder::Build` and `Session` through `config.h`.
-  - **`config-probe`:** command parsing and the `show` lines.
+  - **`config-probe`:** command parsing, and `RunProbe` against a fake
+    `ProbeOpener` and `ProbeConfig`: every line, the usage line (with no
+    `Open` called) and an open that fails included, and each exit status.
   - **Init:** `core/test_services` covers both policies, display-core R33
     to R37's cases kept, R56, and the notes that come together: a start
     failure that fails the group, and one that is also the third quick
@@ -1104,14 +1129,18 @@ whose name has a folder.
 | 2026-11-15 | Config core, Library | A server message that doesn't fit the schema is a lost connection; each change event carries its own values; listeners run by index over those there were when the event began | spec-reviewer 12, bug-reviewer 11 (spike 1) |
 | 2026-11-15 | Library | Open gives `limit` when its descriptors can't be made; past 256 KiB unsent the Engine drops the connection | spec-reviewer 5, resource-leak-reviewer 5 (spike 1) |
 | 2026-11-15 | Config core | `Migrate` takes the source document and keeps its other top-level nodes and properties, acting on the last node of a name | spec-reviewer 17, bug-reviewer 9 (spike 1) |
+| 2026-11-15 | Probe | The command flow is in `probe/core` over a `ProbeConfig` port; `probe/sys` holds the schemas and the one `epoll` | architecture-reviewer 13 (spike 1) |
 | 2026-11-15 | Init | One `service_row` table with `prepare`, `before_start` and `on_release` hooks; paths checked for truncation | architecture-reviewer 14 (spike 1) |
 | 2026-11-15 | Build | `libconfig.a` holds only `sys/` and the client side of `core/`; an app links it with `libservicekit.a` | architecture-reviewer 9 (spike 1) |
 | 2026-11-15 | Config core, Boundary types | Only `opened` is indexed by `KeyId` on the wire; `write`, `written` and `changed` carry key paths, turned into `KeyId`s by `ClientSession` and `Configs` | architecture-reviewer 1 (spike design 1): the KeyId sentence contradicted the protocol |
 | 2026-11-15 | Library, Boundary types | The facade's `Dispatch()` gives a `detail::Event` per change event, with its `ChangedKeys` and its values | architecture-reviewer 2 (spike design 1): the typed half couldn't get an event's values |
 | 2026-11-15 | Boundary rules | `config-lib-kdl` keeps `<kdl.h>`, `fixup` and `migrate` out of `libconfig.a`'s sources | architecture-reviewer 4 (spike design 1): nothing enforced the archive's link line |
 | 2026-11-15 | Library | `Config::Dispatch` rebuilds `T` from `Current()` after the events, so a listener's `Edit` shows | Spike 2: each event's values predate an `Edit` a listener made |
+| 2026-11-15 | Probe, Library | `VersionOf` comes before `ParseCommand(args, keys)`, and `Internal` gives each key's `KeySpec` by `KeyId` | Spike 2: the keys depend on the version, and `ReadKey` needs the constraints |
 | 2026-11-15 | Init, Build | The rows' enum is `service_index`, since `struct service_row` is the table; `_config` links an app with `libconfig.a` and `libservicekit.a` alone | Spike 2: the names clashed; R59's promise became a build step |
 | 2026-11-15 | Library, Config core, Boundary types, Flows | `Config::Edit` gives the session only the keys `fn` changed, applied over `Current()`; the session gives events one at a time, each with the edits pending at that call laid over it; listeners live in a `std::deque`. This replaces the spike-2 row's remedy, the final rebuild from `Current()`, which only hid the stale write | spec-reviewer 1 and 16, bug-reviewer 6 and 7 (spike 2): a listener's Edit during an earlier event sent keys `fn` never touched, and a listener added during an event could free a running callable |
 | 2026-11-15 | Config core | A message `DecodeServer` rejects, or naming a key path the schema lacks, is a lost connection; a value of the right kind that fails `IsValid` is held as the default, with no drop | spec-reviewer 13, bug-reviewer 4 (spike 2): R16 now says so |
 | 2026-11-15 | Config core, File core, Build, Boundary rules, Testing | `fixup` and `migrate` move to a pure `<C>/file/` with its own test kind and include rule; `libconfig.a` takes `core/` and `sys/` by wildcard and `config-lib-kdl` runs over them by folder | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list spelt twice |
+| 2026-11-15 | Probe | `RunProbe(args, ProbeOpener &, Output &)` owns the whole run, usage and a failed open included, over a `ProbeOpener` port | architecture-reviewer 4 (spike 2): the designed `main` couldn't be built |
 | 2026-11-15 | Library, Init | `detail::Session` is also a friend of `detail::Internal`; `services_init` copies the rules into `struct services` | architecture-reviewer 6 and 7 (spike 2): the lines lagged the code, and the rules had a hidden file-scope owner |
+| 2026-11-15 | Probe | `ProbeOpener` gains a connection-free `Keys(version)`; `RunProbe` runs `VersionOf`, `Keys`, `ParseCommand`, `Open` and `RunCommand` in that order; `ProbeConfig` holds only the values | architecture-reviewer 2 (spike-2 design 1): a usage error connected and wrote the probe's file first, and the keys came from two sources |

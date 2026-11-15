@@ -345,6 +345,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_config-core    := core
     CXX_LAYERS_config-file    := core file
     CXX_LAYERS_config-sys     := core sys
+    CXX_LAYERS_config-probe   := core file probe/core
     CXX_LAYERS_display-shared := shared
     CXX_LAYERS_display-protocol := shared protocol
     # The code both helpers run the same way (seat-helper-split): its tests link
@@ -417,6 +418,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_config-core    := $(CONFIG_BUNDLE)
     CXX_BUNDLE_config-file    := $(CONFIG_BUNDLE)
     CXX_BUNDLE_config-sys     := $(CONFIG_BUNDLE)
+    CXX_BUNDLE_config-probe   := $(CONFIG_BUNDLE)
     CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-protocol := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_helper-common-core := $(DISPLAY_BUNDLE)
@@ -440,7 +442,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_test-client-core := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-sys  := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core kit config-core config-file config-sys display-shared display-protocol helper-common-core \
+        kdl-core kit config-core config-file config-sys config-probe display-shared display-protocol helper-common-core \
         helper-common-sys device-helper-core device-helper-sys \
         device-helper-folder device-helper-sandboxed process-helper-core \
         process-helper-sys process-helper-process \
@@ -461,6 +463,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_process-helper-core := -Isrc/$(DISPLAY_BUNDLE)/process-helper
     CXX_INCLUDES_process-helper-sys  := -Isrc/$(DISPLAY_BUNDLE)/process-helper
     CXX_INCLUDES_process-helper-process := -Isrc/$(DISPLAY_BUNDLE)/process-helper
+    CXX_INCLUDES_config-probe := -Isrc/$(KDL_BUNDLE)
     CXX_INCLUDES_display-core := -Isrc/$(DISPLAY_BUNDLE)/display-core \
         -Isrc/$(KDL_BUNDLE) -Isrc/$(SERVICE_KIT_BUNDLE)
     # The text and render kinds also read the native FreeType and HarfBuzz
@@ -496,6 +499,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_KDL              := $(wildcard src/$(KDL_BUNDLE)/core/*.cc)
     CXX_ALSO_config-file      := $(CXX_ALSO_KDL)
     CXX_ALSO_config-sys       := $(wildcard src/$(SERVICE_KIT_BUNDLE)/kit/*.cc)
+    CXX_ALSO_config-probe     := $(CXX_ALSO_KDL)
     # The core's model checks a worker's `hello` with the generated worker
     # codec, which the shared transport comes with.
     CXX_ALSO_display-core     := $(CXX_ALSO_KDL) \
