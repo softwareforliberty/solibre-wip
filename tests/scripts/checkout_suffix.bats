@@ -141,3 +141,13 @@ linked_folder() {
   [[ "${status}" -ne 0 ]]
   [[ -z "${output}" ]]
 }
+
+# Covers: parallel-checkouts R1, R4
+@test "a path that is a file prints nothing and fails" {
+  touch "${base}/afile"
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${helper}" "${base}/afile"
+
+  [[ "${status}" -ne 0 ]]
+  [[ -z "${output}" ]]
+}

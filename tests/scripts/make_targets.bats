@@ -225,6 +225,23 @@ make_in() {
   [[ "${joined}" != *$'\xe2'* ]]
 }
 
+# Covers: parallel-checkouts R22
+@test "a folder name with a single quote is one word of the title" {
+  mkdir "${work}/it's"
+  make_tree "${work}/it's"
+  mkdir "${work}/it's/.git"
+
+  cd "${work}/it's" || return
+  for target in run run-direct; do
+    run make -n "${target}"
+    # The title ends the recipe's last line.
+    last="${output##*$'\n'}"
+    eval "set -- ${last#*--title }"
+    [[ $# -eq 1 ]]
+    [[ "$1" == "Solibre - it's" ]]
+  done
+}
+
 # Covers: parallel-checkouts R20, R22
 @test "a folder with a space in its path or its name still boots and is titled by its name" {
   mkdir -p "${work}/My Work"
@@ -305,17 +322,23 @@ qemu_command_line() {
 }
 
 # Covers: parallel-checkouts R23
-@test "stop matches a path with a comma, which qemu.sh doubles, and a quote" {
-  mkdir "${work}/a,b" "${work}/it's"
+@test "stop matches a path with a comma, as qemu.sh doubles it" {
+  mkdir "${work}/a,b"
   make_tree "${work}/a,b"
-  make_tree "${work}/it's"
-  mkdir "${work}/a,b/.git" "${work}/it's/.git"
+  mkdir "${work}/a,b/.git"
   local line
   set_stop_pattern "a,b"
 
   line="$(qemu_command_line "${work}/a,b/build/solibre.img")"
   [[ "${line}" =~ ${pattern} ]]
+}
 
+# Covers: parallel-checkouts R23
+@test "stop matches a path with a single quote" {
+  mkdir "${work}/it's"
+  make_tree "${work}/it's"
+  mkdir "${work}/it's/.git"
+  local line
   set_stop_pattern "it's"
   line="$(qemu_command_line "${work}/it's/build/solibre.img")"
   [[ "${line}" =~ ${pattern} ]]

@@ -184,7 +184,8 @@ R13: Q4.
   names and no name that isn't suffixed. With `DRY_RUN` set to any
   non-empty value, such as `1` or `0`, it prints the same lines and
   removes nothing. With no orphans it prints nothing and exits 0.
-- **R18:** When `git worktree list --porcelain` fails, `prune-checkouts`
+- **R18:** When `git worktree list --porcelain` fails, or
+  `checkout-suffix.sh` fails for a listed folder that exists, `prune-checkouts`
   prints `prune-checkouts: cannot list the worktrees` to stderr, and when
   listing Docker's volumes or images fails, `prune-checkouts: cannot list
   the Docker names`; either way it removes nothing and exits non-zero.
@@ -203,8 +204,8 @@ Acceptance for R17 to R19: tests with stubbed `docker` and `git`.
   word, so a path with a space works.
 - **R21:** `scripts/qemu.sh uefi|direct` takes `--title <text>` and then
   passes QEMU `-name guest=<text>` with each comma of the text doubled, so
-  QEMU reads the text as given; without it, no `-name`. The disk's path in
-  `-drive file=` has its commas doubled too. `--title` with no
+  QEMU reads the text as given; without it, no `-name`. The paths of the disk, the UEFI variable store
+  and the firmware code in `-drive file=` have their commas doubled too. `--title` with no
   value is a usage error (exit 2), and the usage line names it.
 - **R22:** `make run` and `make run-direct` pass `--title "Solibre -
   <folder>"`, with an ASCII hyphen-minus as the separator, `<folder>`
@@ -349,3 +350,4 @@ None.
 | 2026-11-14 | R1, R4 | R1 covers an existing folder only; a path that can't be resolved prints nothing and exits non-zero, which R4 now says. | spec-reviewer 1 (rebuild-1): the code and the callers' `set -e` stops rely on the failure. |
 | 2026-11-14 | Q3 | The acceptance also allows the main names as arguments to `seed-vendor.sh --copy`. | spec-reviewer 4 (rebuild-1): the seeding line passes them, and only R14's line uses them. |
 | 2026-11-14 | R20, R21, R22, R23 | The paths are quoted words; `-name` is `guest=<text>` with doubled commas, and the disk's commas are doubled in `-drive` and in `make stop`'s pattern. | bug-reviewer 2 and 3, security-reviewer 3 (rebuild-1): a folder with a space or a comma broke `make run`. |
+| 2026-11-15 | R18, R21 | R18 also covers a helper failure for a listed folder that exists; R21 doubles the commas of the variable store's and the firmware code's paths in `-drive` as well as the disk's. | spec-reviewer 2 and 4, bug-reviewer 1 (rebuild-2): `make run` still broke on a comma in the path, through the variable store. |

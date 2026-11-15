@@ -93,8 +93,8 @@ uefi_args() {
     }
   fi
   printf '%s\n' \
-    -drive "if=pflash,format=raw,unit=0,readonly=on,file=${code}" \
-    -drive "if=pflash,format=raw,unit=1,file=${vars}"
+    -drive "if=pflash,format=raw,unit=0,readonly=on,file=${code//,/,,}" \
+    -drive "if=pflash,format=raw,unit=1,file=${vars//,/,,}"
 }
 
 #######################################

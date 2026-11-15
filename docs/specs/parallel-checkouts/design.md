@@ -85,10 +85,12 @@ Alternatives considered:
   - `JOBS ?=`. `build` passes `-j$(or $(JOBS),"$$(nproc)")` to the
     container's make, so `make -n` shows `-j4` or the `nproc` form.
   - `run` and `run-direct` pass `$(CURDIR)/build/...` paths and
-    `--title 'Solibre - $(notdir $(CURDIR))'`.
+    `--title '<title>'`, the title `Solibre - <folder>` with each single
+    quote escaped as `'\''`, each path in double quotes.
   - `stop` runs `pkill -f '^([^ ]*/)?qemu-system-x86_64 .*file=<path>,'`,
-    where `<path>` is `$(CURDIR)/build/solibre.img` passed through an
-    `ere_quote` function that escapes each ERE metacharacter. Status 1
+    where `<path>` is `$(CURDIR)/build/solibre.img` with each comma doubled,
+    as qemu.sh writes it, passed through an `ere_quote` function that
+    escapes each ERE metacharacter and single quote. Status 1
     (no match) counts as success.
   - `clean` and `distclean` remove names that end in `$(CHECKOUT_SUFFIX)`,
     with a `-` on each `docker ... rm` line. `clean` removes the image
@@ -165,7 +167,8 @@ Alternatives considered:
 - **Depends on:** `git`, the Docker CLI, the helper.
 - **Interface:** `DRY_RUN=<any> prune-checkouts.sh`. It reads `git
   worktree list --porcelain`'s `worktree <path>` lines (R18 on failure)
-  and gets each path's live suffix from the helper. It lists `docker
+  and gets the live suffix from the helper for each folder that exists (a
+  gone one is skipped; a helper failure stops it, with R18's message). It lists `docker
   volume ls --format '{{.Name}}'` and `docker image ls --format
   '{{.Repository}}'` (R18 if either fails). It keeps the suffixed names
   (`^myfoss-os-.*-[0-9a-f]{6}$`) that end
@@ -177,7 +180,8 @@ Alternatives considered:
 ### QEMU launcher: `scripts/qemu.sh`
 
 - **Job:** R21.
-- **Interface:** `boot` takes `--title <text>` and adds `-name <text>`.
+- **Interface:** `boot` takes `--title <text>` and adds `-name guest=<text>`, with each comma of the text and of every
+  `-drive file=` path doubled.
   The `(($# >= 2)) || usage` guard already makes a bare `--title` exit 2.
   `USAGE` and the header comment name the option.
 
@@ -420,3 +424,4 @@ After these, run the audit and the by-hand checks for Q2 to Q5, each with
 | --- | --- | --- | --- |
 | 2026-11-14 | Seeder | The copy is `cp -RPp`, as `fetch-release.sh` copies, not `cp -a`. | spec-reviewer 5 (rebuild-1): the design now describes the code. |
 | 2026-11-14 | Pruner, Seeder, Makefile, qemu.sh | The pruner skips only a folder that is gone and stops on a helper failure; the seeder's copy status comes from find and a failed package never ends the others; `make run` quotes its paths; qemu.sh doubles commas. | rebuild-1 review findings. |
+| 2026-11-15 | Makefile, Pruner, qemu.sh | The design text now matches the code: quoted title and paths, doubled commas in `-name` and every `-drive file=`, the pruner's skip and stop rules. | spec-reviewer 5 (rebuild-2). |

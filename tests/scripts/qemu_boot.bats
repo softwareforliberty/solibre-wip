@@ -252,16 +252,32 @@ lacks() {
   has_args -name "guest=Solibre - two"
 }
 
-# Covers: parallel-checkouts R21, R22
-@test "a comma in the title or the disk path is doubled, as QEMU reads it" {
+# Covers: parallel-checkouts R21
+@test "a comma in the title is doubled in -name, as QEMU reads it" {
   run scripts/qemu.sh uefi "${disk}" --vars "${vars}" --title "a,b=c"
+
   [[ "${status}" -eq 0 ]]
   has_args -name "guest=a,,b=c"
+}
 
+# Covers: parallel-checkouts R21
+@test "a comma in the disk path is doubled in -drive, as QEMU reads it" {
   touch "${work}/x,y.img"
+
   run scripts/qemu.sh uefi "${work}/x,y.img" --vars "${vars}"
+
   [[ "${status}" -eq 0 ]]
   grep -qxF "file=${work}/x,,y.img,if=none,id=disk,format=raw" "${work}/argv"
+}
+
+# Covers: parallel-checkouts R21
+@test "a comma in the variable store's path is doubled in -drive" {
+  printf 'saved' >"${work}/x,y.fd"
+
+  run scripts/qemu.sh uefi "${disk}" --vars "${work}/x,y.fd"
+
+  [[ "${status}" -eq 0 ]]
+  grep -qxF "if=pflash,format=raw,unit=1,file=${work}/x,,y.fd" "${work}/argv"
 }
 
 # Covers: parallel-checkouts R21

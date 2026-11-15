@@ -65,12 +65,15 @@ export QEMU_RES
 # The QEMU window's title and process name, so that checkouts running at the
 # same time can be told apart.
 WINDOW_TITLE := Solibre - $(shell basename "$(CURDIR)")
+# The title inside single quotes: each single quote in it is closed, escaped
+# and reopened.
+WINDOW_TITLE_Q := $(subst ','\'',$(WINDOW_TITLE))
 
 # Build in Docker, then boot the disk image under UEFI in a native QEMU window.
 .PHONY: run
 run: build
 	scripts/qemu.sh uefi "$(CURDIR)/build/solibre.img" \
-		--vars "$(CURDIR)/build/edk2-vars.fd" --title '$(WINDOW_TITLE)'
+		--vars "$(CURDIR)/build/edk2-vars.fd" --title '$(WINDOW_TITLE_Q)'
 
 # Boot the kernel and initramfs directly, skipping the firmware and the boot
 # loader, for kernel work.
@@ -79,7 +82,7 @@ run-direct: build
 	scripts/qemu.sh direct "$(CURDIR)/build/solibre.img" \
 		--kernel "$(CURDIR)/build/bzImage" \
 		--initrd "$(CURDIR)/build/initramfs.cpio" \
-		--cmdline-file config/boot.cmdline --title '$(WINDOW_TITLE)'
+		--cmdline-file config/boot.cmdline --title '$(WINDOW_TITLE_Q)'
 
 # The text of $(1) with a backslash before each extended regular expression
 # metacharacter, so that it matches itself. Deferred (=) because it takes an
