@@ -37,7 +37,13 @@ case "$1" in
   *) exit 99 ;;
 esac
 DOCKER
-  chmod +x "${work}/bin/docker"
+  # Copies as cp does, or fails when STUB_CP_FAILS is set.
+  cat >"${work}/bin/cp" <<'CP'
+#!/bin/sh
+[ -z "${STUB_CP_FAILS:-}" ] || exit 1
+exec /bin/cp "$@"
+CP
+  chmod +x "${work}/bin/docker" "${work}/bin/cp"
   PATH="${work}/bin:${PATH}"
   # Stands for the image's python: records whether the volume's stamp exists
   # when the check runs, and fails or changes the main stamp on request.
@@ -311,6 +317,19 @@ container() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == "seeding vendor/libs/org.a 1.2 from myfoss-os-vendor-libs-org.a"$'\n'"seeding vendor/libs/org.a failed; it will be downloaded" ]]
   [[ -z "$(ls -A "${work}/seed/vendor/libs/org.a/own")" ]]
+}
+
+# Covers: parallel-checkouts R12, R14
+@test "a failing copy empties the volume, runs no check and writes no stamp" {
+  package vendor/libs/org.a 1.2 1.2
+  export STUB_CP_FAILS=1
+
+  container vendor/libs/org.a myfoss-os-vendor-libs-org.a
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "seeding vendor/libs/org.a 1.2 from myfoss-os-vendor-libs-org.a"$'\n'"seeding vendor/libs/org.a failed; it will be downloaded" ]]
+  [[ -z "$(ls -A "${work}/seed/vendor/libs/org.a/own")" ]]
+  [[ ! -s "${STUB_LOG}" ]]
 }
 
 # Covers: parallel-checkouts R11, R12

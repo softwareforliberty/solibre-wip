@@ -20,7 +20,7 @@
 
 set -eu
 
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 readonly HERE
 readonly SUFFIXED='^myfoss-os-.*-[0-9a-f]{6}$'
 
@@ -29,15 +29,18 @@ die() {
   exit 1
 }
 
-# Prints the suffix of each worktree that git lists and whose folder is still
-# there. The main checkout and a gone folder have none.
+# Prints the suffix of each worktree that is listed and whose folder is still
+# there. The main checkout and a gone folder have none. Fails when the helper
+# fails for a folder that is there, so that no live suffix is ever missed.
 live_suffixes() {
-  _live_paths=$(git worktree list --porcelain) \
-    || die 'cannot list the worktrees'
-  printf '%s\n' "${_live_paths}" | sed -n 's/^worktree //p' \
-    | while IFS= read -r _live_path; do
-      sh "${HERE}/checkout-suffix.sh" "${_live_path}" 2>/dev/null || true
-    done
+  _live_paths=$(git worktree list --porcelain) || return 1
+  _live_folders=$(printf '%s\n' "${_live_paths}" | sed -n 's/^worktree //p')
+  while IFS= read -r _live_path; do
+    [ -d "${_live_path}" ] || continue
+    sh "${HERE}/checkout-suffix.sh" "${_live_path}" || return 1
+  done <<EOF
+${_live_folders}
+EOF
 }
 
 # Prints the suffixed names among the given names, read from stdin, that end
@@ -45,14 +48,14 @@ live_suffixes() {
 orphans() {
   _orphans_live=$1
   grep -E "${SUFFIXED}" | while IFS= read -r _orphans_name; do
-    _orphans_kept=true
+    _orphans_is_live=false
     for _orphans_suffix in ${_orphans_live}; do
       case "${_orphans_name}" in
-        *"${_orphans_suffix}") _orphans_kept=false ;;
+        *"${_orphans_suffix}") _orphans_is_live=true ;;
         *) ;;
       esac
     done
-    if [ "${_orphans_kept}" = true ]; then
+    if [ "${_orphans_is_live}" = false ]; then
       printf '%s\n' "${_orphans_name}"
     fi
   done | LC_ALL=C sort -u
@@ -70,14 +73,17 @@ remove_all() {
 }
 
 main() {
-  suffixes=$(live_suffixes)
+  suffixes=$(live_suffixes) || die 'cannot list the worktrees'
   volumes=$(docker volume ls --format '{{.Name}}') \
     || die 'cannot list the Docker names'
   images=$(docker image ls --format '{{.Repository}}') \
     || die 'cannot list the Docker names'
 
-  failed=$(mktemp)
-  rm -f "${failed}"
+  # The scratch folder holds the failure flag, and goes on every exit.
+  scratch=$(mktemp -d)
+  trap 'rm -rf -- "${scratch}"' EXIT
+  trap 'exit 1' HUP INT TERM
+  failed="${scratch}/failed"
   printf '%s\n' "${volumes}" | orphans "${suffixes}" | remove_all volume
   printf '%s\n' "${images}" | orphans "${suffixes}" | remove_all image
   [ ! -e "${failed}" ] || exit 1

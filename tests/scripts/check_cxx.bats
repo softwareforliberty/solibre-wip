@@ -411,10 +411,15 @@ make_tree() {
   JOBS=4 run unit_tests
 
   [[ "${status}" -eq 0 ]]
-  grep -qx -e '-j4' <<<"${output}"
-  # The script text holds no job count: the container's shell reads it.
+  # The script text holds no job count: the container's shell reads it, as
+  # the arguments after its name.
   script="$(grep -F 'make ' <<<"${output}")"
   [[ "${script}" != *4* ]]
+  mapfile -t args <<<"${output}"
+  count="${#args[@]}"
+  [[ "${args[count - 3]}" == sh ]]
+  [[ "${args[count - 2]}" == -j4 ]]
+  [[ "${args[count - 1]}" == build/obj/tests/gate-* ]]
 }
 
 # Covers: parallel-checkouts R25
@@ -429,6 +434,12 @@ make_tree() {
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" != *-j[0-9]* ]]
+  # The empty job count stays an argument, so the folder is not taken for it.
+  mapfile -t args <<<"${output}"
+  count="${#args[@]}"
+  [[ "${args[count - 3]}" == sh ]]
+  [[ -z "${args[count - 2]}" ]]
+  [[ "${args[count - 1]}" == build/obj/tests/gate-* ]]
   # shellcheck disable=SC2016 # The text is the container's script, as it is.
   grep -qF 'make "${1:--j$(nproc)}" _test ' <<<"${output}"
 }

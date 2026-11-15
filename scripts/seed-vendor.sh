@@ -45,7 +45,7 @@ empty_folder() {
 # keeping modes, times and symbolic links, and checks the copy.
 copy_and_check() {
   find "$1" -mindepth 1 -maxdepth 1 ! -name "${STAMP}" \
-    -exec cp -RPp {} "$2/" ';' || return 1
+    -exec sh -c 'cp -RPp -- "$@" "$0/"' "$2" {} + || return 1
   "${PYTHON}" -m tools.vendortree check "$2" >&2
 }
 
@@ -53,23 +53,24 @@ copy_and_check() {
 # Arguments: the package dir and the name of its main volume.
 seed_package() (
   pkg=$1
+  main_volume=$2
   main="${SEED_ROOT}/${pkg}/main"
   own="${SEED_ROOT}/${pkg}/own"
   [ ! -e "${own}/${STAMP}" ] || exit 0
-  pin=$(pinned_version "${pkg}")
+  pin=$(pinned_version "${pkg}") || exit 0
   [ -n "${pin}" ] || exit 0
   [ -f "${main}/${STAMP}" ] || exit 0
   [ "$(cat "${main}/${STAMP}")" = "${pin}" ] || exit 0
 
-  printf 'seeding %s %s from %s\n' "${pkg}" "${pin}" "$2"
-  empty_folder "${own}"
+  printf 'seeding %s %s from %s\n' "${pkg}" "${pin}" "${main_volume}"
   # The stamp goes last, and only if the main volume wasn't refetched meanwhile.
-  if copy_and_check "${main}" "${own}" \
+  if empty_folder "${own}" \
+    && copy_and_check "${main}" "${own}" \
     && [ "$(cat "${main}/${STAMP}")" = "${pin}" ] \
     && cp -p "${main}/${STAMP}" "${own}/${STAMP}"; then
     exit 0
   fi
-  empty_folder "${own}"
+  empty_folder "${own}" || true
   printf 'seeding %s failed; it will be downloaded\n' "${pkg}"
 )
 
@@ -80,7 +81,9 @@ copy_all() {
     exit 2
   fi
   while [ "$#" -gt 0 ]; do
-    seed_package "$1" "$2"
+    # A failure the package itself didn't report still leaves the others.
+    seed_package "$1" "$2" \
+      || printf 'seeding %s failed; it will be downloaded\n' "$1"
     shift 2
   done
 }
@@ -100,12 +103,14 @@ is_listed() {
   printf '%s\n' "${listed}" | grep -qxF -- "$1"
 }
 
-# The host's half, given the image and the triples: finds the main volumes that
+# The host's half, in a subshell so that its variables are its own, given the
+# image and the triples: finds the main volumes that
 # exist with one inspect, then runs the container half on those packages in one
 # offline container. The repository is read-only and every main volume is
 # mounted read-only (R10, R11).
-host() {
-  if [ $((($# - 1) % 3)) -ne 0 ]; then
+host() (
+  triple_args=$(($# - 1))
+  if [ "$((triple_args % 3))" -ne 0 ]; then
     printf '%s\n' "${HOST_USAGE}" >&2
     exit 2
   fi
@@ -116,7 +121,7 @@ host() {
 
   # Its status says only that some volume doesn't exist, so it is ignored.
   set --
-  while read -r pkg main own; do
+  while read -r _ main _; do
     set -- "$@" "${main}"
   done <<EOF
 ${triples}
@@ -128,7 +133,8 @@ EOF
   set -- run --rm --network none -v "${PWD}:/os:ro" -w /os
   while read -r pkg main own; do
     if is_listed "${main}"; then
-      set -- "$@" -v "${main}:/seed/${pkg}/main:ro" -v "${own}:/seed/${pkg}/own"
+      set -- "$@" -v "${main}:/seed/${pkg}/main:ro" \
+        -v "${own}:/seed/${pkg}/own"
     fi
   done <<EOF
 ${triples}
@@ -144,7 +150,7 @@ EOF
   # The container's status is ignored: a package that isn't seeded is
   # downloaded (R12).
   docker "$@" || true
-}
+)
 
 main() {
   if [ "${1:-}" = "--copy" ]; then

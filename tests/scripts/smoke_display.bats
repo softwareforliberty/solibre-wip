@@ -72,6 +72,20 @@ qmp::screendump() {
   [[ "${SMOKE_IMAGE}" == "myfoss-os-dev${suffix}" ]]
 }
 
+# Covers: parallel-checkouts R5, R6
+@test "in a linked worktree the image carries that folder's suffix" {
+  local linked_suffix
+  mkdir -p "${work}/linked/scripts"
+  printf 'gitdir: elsewhere\n' >"${work}/linked/.git"
+  cp scripts/checkout-suffix.sh "${work}/linked/scripts/"
+  linked_suffix="$(sh scripts/checkout-suffix.sh "${work}/linked")"
+
+  run env -u SMOKE_IMAGE bash -c "cd '${work}/linked' && source '${BATS_TEST_DIRNAME}/../../scripts/smoke-display.sh' && echo \"\${SMOKE_IMAGE}\""
+
+  [[ -n "${linked_suffix}" ]]
+  [[ "${output}" == "myfoss-os-dev${linked_suffix}" ]]
+}
+
 # Covers: parallel-checkouts R6
 @test "SMOKE_IMAGE in the environment is the image" {
   run env SMOKE_IMAGE=custom-image bash -c "cd '${work}' && source '${BATS_TEST_DIRNAME}/../../scripts/smoke-display.sh' && echo \"\${SMOKE_IMAGE}\""
@@ -88,7 +102,7 @@ qmp::screendump() {
   [[ "${output}" == "myfoss-os-dev$(sh scripts/checkout-suffix.sh)" ]]
 }
 
-# Covers: parallel-checkouts R5, R7
+# Covers: parallel-checkouts R5
 @test "in a main checkout the image has no suffix" {
   mkdir -p "${work}/main/scripts" "${work}/main/.git"
   cp scripts/checkout-suffix.sh "${work}/main/scripts/"

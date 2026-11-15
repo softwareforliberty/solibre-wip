@@ -32,7 +32,9 @@ case "$1 $2" in
     printf '%s\n' "$*" >>"${DOCKER_LOG}"
     case " ${RM_FAILS:-} " in
       *" $3 "*) echo "docker: cannot remove $3" >&2; exit 1 ;;
-    esac ;;
+    esac
+    # Docker prints the name it removed.
+    printf '%s\n' "$3" ;;
 esac
 DOCKER
   chmod +x "${work}/bin/git" "${work}/bin/docker"
@@ -40,15 +42,17 @@ DOCKER
   export DOCKER_LOG="${work}/docker.log"
   : >"${DOCKER_LOG}"
   # The main checkout, one live worktree and one that is gone.
-  mkdir -p "${work}/main/.git" "${work}/live"
-  printf 'gitdir: elsewhere\n' >"${work}/live/.git"
-  live="$("${TEST_SHELL:-sh}" "${helper}" "${work}/live")"
-  gone="-gone-0a1b2c"
+  mkdir -p "${work}/main/.git" "${work}/live one" "${work}/gone"
+  printf 'gitdir: elsewhere\n' >"${work}/live one/.git"
+  printf 'gitdir: elsewhere\n' >"${work}/gone/.git"
+  live="$("${TEST_SHELL:-sh}" "${helper}" "${work}/live one")"
+  gone="$("${TEST_SHELL:-sh}" "${helper}" "${work}/gone")"
+  rm -rf "${work}/gone"
   export WORKTREES="worktree ${work}/main
 HEAD 1111
 branch refs/heads/master
 
-worktree ${work}/live
+worktree ${work}/live one
 HEAD 2222
 branch refs/heads/live
 
@@ -235,4 +239,45 @@ image myfoss-os-dev${gone}" ]]
 volume rm myfoss-os-vendor-b${gone}
 image rm myfoss-os-dev${gone}" ]]
   [[ "${stderr}" == *"cannot remove myfoss-os-build-obj${gone}"* ]]
+}
+
+# Covers: parallel-checkouts R17
+@test "an exported CDPATH doesn't make a live worktree's names orphans" {
+  export VOLUMES="myfoss-os-build-obj${live}
+myfoss-os-build-obj${gone}"
+  export IMAGES=""
+  repo="${BATS_TEST_DIRNAME}/../.."
+
+  cd "${repo}" || return
+  run --separate-stderr env CDPATH=".:${repo}" "${TEST_SHELL:-sh}" scripts/prune-checkouts.sh
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "volume myfoss-os-build-obj${gone}" ]]
+}
+
+# Covers: parallel-checkouts R17, R18
+@test "a helper failure for a folder that exists says so and removes nothing" {
+  mkdir -p "${work}/copy/scripts"
+  cp "${script}" "${work}/copy/scripts/"
+  printf '#!/bin/sh\nexit 1\n' >"${work}/copy/scripts/checkout-suffix.sh"
+  export VOLUMES="myfoss-os-build-obj${live}
+myfoss-os-build-obj${gone}" IMAGES=""
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${work}/copy/scripts/prune-checkouts.sh"
+
+  [[ "${status}" -ne 0 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == *"prune-checkouts: cannot list the worktrees" ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+# Covers: parallel-checkouts R19
+@test "a failed removal leaves nothing behind in TMPDIR" {
+  export VOLUMES="myfoss-os-build-obj${gone}" IMAGES="" RM_FAILS="myfoss-os-build-obj${gone}"
+  mkdir "${work}/tmp"
+
+  run --separate-stderr env TMPDIR="${work}/tmp" "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ -z "$(ls -A "${work}/tmp")" ]]
 }
