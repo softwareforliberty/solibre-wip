@@ -935,3 +935,4 @@ folders under their new paths.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-15 | Components (Scene worker, Seat helper, Drawing) | The spike merges `CoreSession`, `AppSession` and `RegionTracker` into `Worker`, `SeatSession` into `sys/server`, and compiles `drawing/`, `render/` and `text/` into each program instead of `libdisplay-graphics.a`; `Fonts::Load` takes a `FontBytes` overload for the worker, and `KeyPress` gains `keysym`. | The spike's shortest path. History only: the design never took these, the rebuild follows the design's split, and the departures are the rebuild plan's lessons (spike-1 architecture-reviewer 1). |

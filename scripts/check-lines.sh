@@ -5,10 +5,11 @@
 #
 # Usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|
 #            arch-test|nested-include|sys-include|cxx-core-include|
-#            seat-core-include|cxx-system-include|device-include|api-include|
-#            udev-path-io|render-pure-include|render-layer-include|
-#            text-include|devices-include|seat-escape|display-escape
-#            [<file>...]
+#            program-core-include|seat-core-include|cxx-system-include|
+#            device-include|api-include|udev-path-io|render-pure-include|
+#            render-layer-include|text-include|devices-include|seat-escape|
+#            display-escape|worker-escape|client-escape|program-protocol|
+#            sandbox-include [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
 # or when a file can't be read, whatever else matches.
@@ -49,10 +50,13 @@ rule_regex() {
       printf '(^|[[:space:];&|(])'
       printf '(curl|gpg|gpgv|sha256sum|tar|unzip)[[:space:]]'
       ;;
-    # Only pid1.c may signal other processes, stop the machine or set the
-    # console log level, so the native tests of the other edges can't
-    # signal, stop or quiet the test host.
-    pid1-only) printf '(^|[^a-z_])(kill|reboot|klogctl)[[:space:]]*\\(' ;;
+    # Only pid1.c may signal other processes (kill or pidfd_send_signal), stop
+    # the machine or set the console log level, so the native tests of the
+    # other edges can't signal, stop or quiet the test host.
+    pid1-only)
+      printf '(^|[^a-z_])(kill|reboot|klogctl|pidfd_send_signal)'
+      printf '[[:space:]]*\\('
+      ;;
     # The recipe lines that build or install the shell components or the
     # image: the expensive steps, a compile, and the components' work
     # folders (the slash keeps build/obj/toybox-applets out).
@@ -81,7 +85,8 @@ rule_regex() {
     # own headers: an angle include, or a quoted one with a folder.
     # rule_allowed takes out the angle includes that may. The display's
     # seat-helper core and its renderer have their own rules below.
-    cxx-core-include | seat-core-include | render-pure-include)
+    cxx-core-include | program-core-include | seat-core-include | \
+      render-pure-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+(<|"[^"]*/)'
       ;;
     # Outside sys/, an angle include names a standard header (no slash, no
@@ -108,10 +113,20 @@ rule_regex() {
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*devices/'
       ;;
     # Each display program includes only the folders of its own layers and
-    # shared/: a quoted include with any other folder. rule_allowed takes out
-    # the folders that may.
-    seat-escape | display-escape)
+    # shared/ and protocol/: a quoted include with any other folder.
+    # rule_allowed takes out the folders that may.
+    seat-escape | display-escape | worker-escape | client-escape)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*/'
+      ;;
+    # A program names only the interfaces it speaks: a quoted include of a
+    # protocol/ header. rule_allowed takes out the interfaces of the program
+    # whose folder the file is in.
+    program-protocol)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*protocol/'
+      ;;
+    # Only the worker's sandbox edge includes the sandbox bundle's header.
+    sandbox-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+<sandbox\\.h>'
       ;;
     # Our libudev opens files only beneath its root descriptor (R26): no call
     # that takes a path from the process's root, and no file stream header.
@@ -137,17 +152,45 @@ rule_allowed() {
     cxx-core-include)
       printf 'include[[:space:]]+(<([a-z0-9_]+|fnmatch\\.h|kdl\\.h)>|"[^"/]*")'
       ;;
-    # A bare standard name, a quoted name with no folder, or one in shared/.
+    # A bare standard name, <kdl.h>, a quoted name with no folder, or one in
+    # drawing/, one of the interfaces' codecs or shared/unique_fd.h.
+    program-core-include)
+      printf 'include[[:space:]]+(<([a-z0-9_]+|kdl\\.h)>|"[^"/]*"'
+      printf '|"drawing/[^"/]*"|"protocol/(seat|worker|app)\\.h"'
+      printf '|"shared/unique_fd\\.h")'
+      ;;
+    # A bare standard name, a quoted name with no folder, one in shared/, or
+    # the seat interface's codec.
     seat-core-include)
-      printf 'include[[:space:]]+(<[a-z0-9_]+>|"(shared/)?[^"/]*")'
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"(shared/)?[^"/]*"'
+      printf '|"protocol/seat\\.h")'
       ;;
-    # A bare standard name, a quoted name with no folder, or one in core/.
+    # A bare standard name, a quoted name with no folder, or one in drawing/.
+    # core/ stays until the drawing types move out of the display core's core/.
     render-pure-include)
-      printf 'include[[:space:]]+(<[a-z0-9_]+>|"(core/)?[^"/]*")'
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"((core|drawing)/)?[^"/]*")'
       ;;
-    seat-escape) printf 'include[[:space:]]+"(core|sys|shared)/[^"/]*"' ;;
+    seat-escape)
+      printf 'include[[:space:]]+"(core|sys|shared|protocol)/[^"/]*"'
+      ;;
     display-escape)
-      printf 'include[[:space:]]+"(core|render|text|sys|devices|shared)/[^"/]*"'
+      printf 'include[[:space:]]+"(core|render|text|sys|devices|shared'
+      printf '|drawing|protocol)/[^"/]*"'
+      ;;
+    worker-escape)
+      printf 'include[[:space:]]+"(core|sys|shared|protocol|drawing|render'
+      printf '|text)/[^"/]*"'
+      ;;
+    client-escape)
+      printf 'include[[:space:]]+"(core|sys|shared|protocol)/[^"/]*"'
+      ;;
+    # The helper speaks seat; the core seat and worker; the worker worker and
+    # app; the test client app. The match includes the file's name.
+    program-protocol)
+      printf '(^|/)seat-helper/[^:]*:[0-9]+:[^"]*"protocol/seat\\.h"'
+      printf '|(^|/)display-core/[^:]*:[0-9]+:[^"]*"protocol/(seat|worker)\\.h"'
+      printf '|(^|/)display-worker/[^:]*:[0-9]+:[^"]*"protocol/(worker|app)\\.h"'
+      printf '|(^|/)test-client/[^:]*:[0-9]+:[^"]*"protocol/app\\.h"'
       ;;
     cxx-system-include) printf 'include[[:space:]]+<solibre/' ;;
     *) ;;
@@ -174,7 +217,7 @@ match_lines() {
 main() {
   local regex allowed
   if (($# < 1)) || ! regex="$(rule_regex "$1")"; then
-    printf 'usage: %s r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|seat-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|seat-escape|display-escape [<file>...]\n' \
+    printf 'usage: %s r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|seat-core-include|\n\tcxx-system-include|device-include|api-include|udev-path-io|render-pure-include|\n\trender-layer-include|text-include|devices-include|seat-escape|display-escape|\n\tworker-escape|client-escape|program-protocol|sandbox-include [<file>...]\n' \
       "${0##*/}" >&2
     return 2
   fi

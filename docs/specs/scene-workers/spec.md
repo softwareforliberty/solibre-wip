@@ -805,8 +805,8 @@ passes only when no process then runs as `display`, `display-worker` or
 - **Q4:** The seat helper's sources and `src/org.solibre.display/shared/`
   hold at most 2,100 lines, counted by `scripts/count-code-lines.sh`;
   generated code and the shared message transport the sides' codecs use,
-  `src/org.solibre.display/shared/transport.h` and `transport.cc`, don't
-  count.
+  `src/org.solibre.display/shared/transport.h` and `transport.cc`, and its
+  sealed memory, `sealed.h` and `sealed.cc` there, don't count.
 - **Q5:** `make smoke-test` still meets console-shell Q1.
 - **Q6:** Every new or changed file passes its guide's linters; the schemas
   and startup file go on the scripts' `# No guide` lines.
@@ -905,3 +905,4 @@ None.
 | --- | --- | --- | --- |
 | 2026-11-15 | R15, R60 | The helper's bounding set is now empty, with `CAP_SETUID` and `CAP_SETGID` only permitted and effective; display-core's `display identities` row follows through R60. | Only `CAP_SETPCAP` can drop a bounding capability, so the started processes could not clear the two from theirs; found writing the design. |
 | 2026-11-15 | R15 | The helper also reads `/virtual/processes`. | R13 must find every process of `display-worker` and `app`, not only those the helper started; found writing the design. |
+| 2026-11-15 | Q4 | The sealed memory unit split from the transport is outside the count too. | spike-1 architecture-reviewer 4: the helper links only the packet transport now. |

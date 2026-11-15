@@ -39,17 +39,21 @@ readonly CXX_FOLDERS=(src/org.solibre.udev src/org.solibre.gui-check
 # target flags (c++ edges). The Makefile's GUICHECK_EDGE_SOURCES says the same.
 readonly GUI_CHECK_DIR='src/org.solibre.gui-check'
 
-# The display bundle's two programs and the facts they share. A program's file
-# names another layer of its own program as "<layer>/<file>.h", from the
-# program's folder, and a shared header as "shared/<file>.h", from the bundle's
-# folder. DISPLAY_CORE_DIR's c++ edges, which read the target's libraries
+# The display bundle's four programs and the layers they share. A program's
+# file names another layer of its own program as "<layer>/<file>.h", from the
+# program's folder, and a shared one as "shared/<file>.h", "drawing/<file>.h",
+# "render/<file>.h", "text/<file>.h" or "protocol/<interface>.h", from the
+# bundle's folder. DISPLAY_CORE_DIR's c++ edges, which read the target's libraries
 # (libinput, xkbcommon, DRM), are out of the gate's native compile: the audit
 # lints them with the target flags (c++ edges).
 readonly DISPLAY_DIR='src/org.solibre.display'
 readonly DISPLAY_CORE_DIR="${DISPLAY_DIR}/display-core"
 readonly SEAT_DIR="${DISPLAY_DIR}/seat-helper"
+readonly WORKER_DIR="${DISPLAY_DIR}/display-worker"
+readonly CLIENT_DIR="${DISPLAY_DIR}/test-client"
 readonly DISPLAY_EDGES=("${DISPLAY_CORE_DIR}/devices/*"
-  "${DISPLAY_CORE_DIR}/display.cc" "${DISPLAY_CORE_DIR}/main.cc")
+  "${DISPLAY_CORE_DIR}/display.cc" "${DISPLAY_CORE_DIR}/main.cc"
+  "${WORKER_DIR}/main.cc" "${CLIENT_DIR}/main.cc")
 
 # The native C++ runtime's config, which the build writes, and the folders the
 # C++ includes name its headers from, and the generated headers' folder.
@@ -285,14 +289,21 @@ cxx_host_sources() {
 }
 
 # The seat helper's limit on lines of code, over its sources and the facts it
-# shares with the core (Q4).
-readonly SEAT_HELPER_MAX_LINES=1600
+# shares with the core, less the shared message transport and sealed memory
+# (Q4).
+readonly SEAT_HELPER_MAX_LINES=2100
 
 # Fails when the seat helper's sources, and the shared facts, hold more than
 # SEAT_HELPER_MAX_LINES lines of code, counted by scripts/count-code-lines.sh.
 seat_helper_size() {
-  local sources lines
-  mapfile -t sources < <(files "${SEAT_DIR}/*" "${DISPLAY_DIR}/shared/*")
+  local sources lines unit
+  local excludes=()
+  for unit in transport sealed; do
+    excludes+=(":(exclude)${DISPLAY_DIR}/shared/${unit}.h"
+      ":(exclude)${DISPLAY_DIR}/shared/${unit}.cc")
+  done
+  mapfile -t sources < <(files "${SEAT_DIR}/*" "${DISPLAY_DIR}/shared/*" \
+    "${excludes[@]}")
   lines="$(scripts/count-code-lines.sh "${sources[@]}")"
   if ((lines > SEAT_HELPER_MAX_LINES)); then
     printf 'the seat helper is %d lines of code, over %d\n' "${lines}" \
@@ -336,11 +347,13 @@ cxx_lint() {
     || return 1
   read -ra text_flags <<<"${text_line}"
   local program group status=0
-  for program in '' "${DISPLAY_CORE_DIR}" "${SEAT_DIR}"; do
+  for program in '' "${DISPLAY_CORE_DIR}" "${SEAT_DIR}" "${WORKER_DIR}" \
+    "${CLIENT_DIR}"; do
     group=()
     for file in "${sources[@]}"; do
       if [[ -z "${program}" ]]; then
-        [[ "${file}" != */display-core/* && "${file}" != */seat-helper/* ]] \
+        [[ "${file}" != */display-core/* && "${file}" != */seat-helper/* &&
+          "${file}" != */display-worker/* && "${file}" != */test-client/* ]] \
           && group+=("${file}")
       elif [[ "${file}" == */"${program##*/}"/* ]]; then
         group+=("${file}")
@@ -425,7 +438,8 @@ main() {
   local udev_upper_files udev_device_files udev_files gui_core_files
   local kdl_files shared_files seat_core_files seat_files display_files
   local render_files render_dependants text_dependants devices_dependants
-  local sys_dependants display_top_files display_core_files
+  local sys_dependants display_top_files program_core_files drawing_files
+  local worker_files client_files protocol_files sandbox_files_of_display
   mapfile -t all_files < <(files)
   mapfile -t dockerfiles < <(files '*Dockerfile')
   mapfile -t shell_files < <(dev shfmt -f "${all_files[@]}")
@@ -460,19 +474,31 @@ main() {
   mapfile -t kdl_files < <(files 'src/org.solibre.kdl/*')
   # shared/unique_fd.h is the one shared file that includes <unistd.h>, for
   # `close`, so it is left out of the pure-core include rule.
+  # The transport and the sealed memory call libc and the kernel, so their
+  # sources are left out too; their headers include standard headers and
+  # unique_fd.h only.
   mapfile -t shared_files < <(files "${DISPLAY_DIR}/shared/*" \
-    ":(exclude)${DISPLAY_DIR}/shared/unique_fd.h")
+    ":(exclude)${DISPLAY_DIR}/shared/unique_fd.h" \
+    ":(exclude)${DISPLAY_DIR}/shared/transport.cc" \
+    ":(exclude)${DISPLAY_DIR}/shared/sealed.cc")
+  mapfile -t drawing_files < <(files "${DISPLAY_DIR}/drawing/*")
   mapfile -t seat_core_files < <(files "${SEAT_DIR}/core/*")
   mapfile -t seat_files < <(files "${SEAT_DIR}/*")
   mapfile -t display_files < <(files "${DISPLAY_CORE_DIR}/*")
-  mapfile -t display_core_files < <(files "${DISPLAY_CORE_DIR}/core/*")
-  mapfile -t render_files < <(files "${DISPLAY_CORE_DIR}/render/*")
+  mapfile -t worker_files < <(files "${WORKER_DIR}/*")
+  mapfile -t client_files < <(files "${CLIENT_DIR}/*")
+  mapfile -t program_core_files < <(files "${DISPLAY_CORE_DIR}/core/*" \
+    "${WORKER_DIR}/core/*" "${CLIENT_DIR}/core/*")
+  mapfile -t render_files < <(files "${DISPLAY_DIR}/render/*" \
+    "${DISPLAY_CORE_DIR}/render/*")
   cxx_core_files=("${udev_core_files[@]}" "${gui_core_files[@]}"
-    "${kdl_files[@]}" "${shared_files[@]}" "${display_core_files[@]}")
-  mapfile -t render_dependants < <(files "${DISPLAY_CORE_DIR}/core/*" \
+    "${kdl_files[@]}" "${shared_files[@]}" "${drawing_files[@]}")
+  mapfile -t render_dependants < <(files "${DISPLAY_DIR}/drawing/*" \
+    "${DISPLAY_DIR}/text/*" "${DISPLAY_CORE_DIR}/core/*" \
     "${DISPLAY_CORE_DIR}/text/*" "${DISPLAY_CORE_DIR}/sys/*" \
     "${DISPLAY_CORE_DIR}/devices/*")
-  mapfile -t text_dependants < <(files "${DISPLAY_CORE_DIR}/core/*" \
+  mapfile -t text_dependants < <(files "${DISPLAY_DIR}/drawing/*" \
+    "${DISPLAY_DIR}/render/*" "${DISPLAY_CORE_DIR}/core/*" \
     "${DISPLAY_CORE_DIR}/render/*" "${DISPLAY_CORE_DIR}/sys/*" \
     "${DISPLAY_CORE_DIR}/devices/*")
   mapfile -t devices_dependants < <(files "${DISPLAY_CORE_DIR}/core/*" \
@@ -480,9 +506,16 @@ main() {
     "${DISPLAY_CORE_DIR}/sys/*")
   mapfile -t sys_dependants < <(files "${DISPLAY_CORE_DIR}/core/*" \
     "${DISPLAY_CORE_DIR}/render/*" "${DISPLAY_CORE_DIR}/text/*" \
-    "${SEAT_DIR}/core/*" "${DISPLAY_DIR}/shared/*")
+    "${SEAT_DIR}/core/*" "${WORKER_DIR}/core/*" "${CLIENT_DIR}/core/*" \
+    "${DISPLAY_DIR}/drawing/*" "${DISPLAY_DIR}/render/*" \
+    "${DISPLAY_DIR}/text/*" "${DISPLAY_DIR}/shared/*")
   mapfile -t display_top_files < <(files "${DISPLAY_CORE_DIR}/display.cc" \
-    "${DISPLAY_CORE_DIR}/main.cc" "${SEAT_DIR}/main.cc")
+    "${DISPLAY_CORE_DIR}/main.cc" "${SEAT_DIR}/main.cc" \
+    "${WORKER_DIR}/main.cc" "${CLIENT_DIR}/main.cc")
+  # The sandbox bundle's header is for the worker's two sandbox files only.
+  mapfile -t sandbox_files_of_display < <(files "${DISPLAY_DIR}/*" \
+    ":(exclude)${WORKER_DIR}/sys/sandbox.cc" \
+    ":(exclude)${WORKER_DIR}/sys/allow_list.*")
   mapfile -t udev_edge_files < <(files 'src/org.solibre.udev/sys/*')
   mapfile -t udev_device_files < <(files 'src/org.solibre.udev/device/*')
   mapfile -t udev_upper_files < <(files 'src/org.solibre.udev/device/*' \
@@ -557,7 +590,9 @@ main() {
     scripts/check-lines.sh cxx-core-include "${cxx_core_files[@]}"
   check 'seat core includes standard and shared headers only' \
     scripts/check-lines.sh seat-core-include "${seat_core_files[@]}"
-  check 'renderer includes the core and standard headers only' \
+  check 'program cores include standard and protocol headers only' \
+    scripts/check-lines.sh program-core-include "${program_core_files[@]}"
+  check 'renderer includes drawing and standard headers only' \
     scripts/check-lines.sh render-pure-include "${render_files[@]}"
   check 'no layer includes the renderer from beside or below' \
     scripts/check-lines.sh render-layer-include "${render_dependants[@]}"
@@ -569,6 +604,16 @@ main() {
     scripts/check-lines.sh seat-escape "${seat_files[@]}"
   check 'display core includes stay in its folder' \
     scripts/check-lines.sh display-escape "${display_files[@]}"
+  check 'worker includes stay in its folder' \
+    scripts/check-lines.sh worker-escape "${worker_files[@]}"
+  check 'test client includes stay in its folder' \
+    scripts/check-lines.sh client-escape "${client_files[@]}"
+  protocol_files=("${seat_files[@]}" "${display_files[@]}" "${worker_files[@]}"
+    "${client_files[@]}")
+  check 'each program names only its own interfaces' \
+    scripts/check-lines.sh program-protocol "${protocol_files[@]}"
+  check 'only the worker'"'"'s sandbox files include the sandbox header' \
+    scripts/check-lines.sh sandbox-include "${sandbox_files_of_display[@]}"
   check 'c++ system headers only in sys' \
     scripts/check-lines.sh cxx-system-include "${cxx_edge_files[@]}"
   check 'libudev core and sys include no device layer' \
