@@ -267,6 +267,36 @@ CODE
   [[ "$(grep -c -x -e '-Isrc/org.solibre.display' "${BATS_TEST_TMPDIR}/args")" -eq 4 ]]
 }
 
+# Covers: config-server Q6
+@test "the lint gives the config bundle and its tests the include folder they name layers from" {
+  write_good
+  mkdir -p src/org.solibre.config/core tests/org.solibre.config/core
+  local library=src/org.solibre.config/core/c.cc
+  local tests=tests/org.solibre.config/core/test_c.cc
+  cp "${good}" "${library}"
+  cp "${good}" "${tests}"
+  # shellcheck disable=SC2329 # The gate's lint calls this.
+  dev_obj() {
+    case "$1" in
+      env)
+        printf '%s\n' "$2" >>"${BATS_TEST_TMPDIR}/sources"
+        printf '%s\n' "${@:7}" >>"${BATS_TEST_TMPDIR}/args"
+        printf -- '--\n' >>"${BATS_TEST_TMPDIR}/args"
+        ;;
+      *) "$@" ;;
+    esac
+  }
+
+  run cxx_lint "${good}" "${library}" "${tests}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c . "${BATS_TEST_TMPDIR}/sources")" -eq 2 ]]
+  grep -qx "SOURCES=${library} ${tests}" "${BATS_TEST_TMPDIR}/sources"
+  grep -qx "SOURCES=${good}" "${BATS_TEST_TMPDIR}/sources"
+  [[ "$(grep -c -x -e '-Isrc/org.solibre.config' \
+    "${BATS_TEST_TMPDIR}/args")" -eq 1 ]]
+}
+
 # Covers: display-core R56
 @test "the lint gives the display core and the display's text layer the native FreeType and HarfBuzz include folders" {
   write_good

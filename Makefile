@@ -271,6 +271,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PROTOGEN_TEST_SCHEMA := tests/$(DISPLAY_BUNDLE)/protocol/all-types.kdl
     PROTOGEN_TEST_HEADER := $(PROTOGEN_DIR)/all_types.h
     SERVICE_KIT_BUNDLE := org.solibre.service-kit
+    CONFIG_BUNDLE     := org.solibre.config
     DEVICE_HELPER_COMMAND := device-helper
     PROCESS_HELPER_COMMAND := process-helper
     DISPLAY_CORE_COMMAND := display-core
@@ -341,6 +342,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_gui-check-core := core
     CXX_LAYERS_kdl-core       := core
     CXX_LAYERS_kit            := kit
+    CXX_LAYERS_config-core    := core
     CXX_LAYERS_display-shared := shared
     CXX_LAYERS_display-protocol := shared protocol
     # The code both helpers run the same way (seat-helper-split): its tests link
@@ -410,6 +412,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_gui-check-core := $(GUI_CHECK_BUNDLE)
     CXX_BUNDLE_kdl-core       := $(KDL_BUNDLE)
     CXX_BUNDLE_kit            := $(SERVICE_KIT_BUNDLE)
+    CXX_BUNDLE_config-core    := $(CONFIG_BUNDLE)
     CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-protocol := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_helper-common-core := $(DISPLAY_BUNDLE)
@@ -433,7 +436,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_test-client-core := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-sys  := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core kit display-shared display-protocol helper-common-core \
+        kdl-core kit config-core display-shared display-protocol helper-common-core \
         helper-common-sys device-helper-core device-helper-sys \
         device-helper-folder device-helper-sandboxed process-helper-core \
         process-helper-sys process-helper-process \

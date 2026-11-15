@@ -193,13 +193,26 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
       `EnumNames`.
     - `Conversion`, and `MigrationOp`: a variant of Move (Rename is a
       Move), Drop, MapEnum and Convert.
+
+    Nothing else: `KeySpec`, the aggregate constraints and
+    `MigrationStep` stay in `schema.h`.
   - `names.h`: `IsAppId`, `IsConfigName` and `IsKeyName`, by the spec's
-    Definitions.
+    Definitions, `IsKeyPath` (1 to 8 key names joined by `/`) and
+    `IsUtf8`.
   - `schema.h`: `SchemaTree`, the untyped schema:
     - its version;
-    - the keys and groups in schema order, each with its path, depth,
-      `Kind`, constraints, default and, from `Build()` only, its
-      `Member`;
+    - the keys and groups in schema order, each with its path, depth and,
+      from `Build()` only, its `Member`, and each key with its `Kind`,
+      constraints and default;
+    - a `KeyId`, a key's place among the keys alone in schema order.
+      Groups have none: they exist only in the tree's structure. Every
+      boundary that carries a whole config's values (`Values`, the
+      facade's span, the typed bindings, `Diff`, and the wire's `opened`,
+      one value per key) is indexed by `KeyId`. The wire's `write`,
+      `written` and `changed` carry key paths with their values, as the
+      spec's Protocol says; `ClientSession` on the library's side and
+      `Configs` on the server's each turn a path into a `KeyId` with
+      `KeyIndex`, in that one place;
     - the `MigrateFrom` steps, sorted.
 
     `Check(const SchemaTree &) -> std::expected<void, Error>` applies
@@ -209,10 +222,12 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     ranges overlap; a tree decoded from `open` has no members, so the
     server checks the rest of rule 2 only.
     `SameShape(a, b)` is R38's comparison, ignoring defaults and
-    migrations. `KeyIndex(path)` finds a key.
-  - `validate.h`: `IsValid(const KeySpec &, const Value &)`, the
-    constraints of [Types and constraints](spec.md#types-and-constraints).
-  - `values.h`: `Values`, a vector of `Value` indexed by key. It provides
+    migrations. `KeyIndex(path)` finds a key's `KeyId`.
+    `IsValid(const KeySpec &, const Value &)` is the constraints of
+    [Types and constraints](spec.md#types-and-constraints).
+    `EncodedSchemaSize(tree)` is the schema's bytes on the wire, which rule
+    7 limits and the protocol's encoder matches.
+  - `values.h`: `Values`, a vector of `Value` indexed by `KeyId`. It provides
     `Defaults(tree)`, `Diff(a, b)` (the changed keys in schema order) and
     `EncodedSize`, for R8 and the values limit.
   - `backoff.h`: `Backoff {first, cap}`, the one wait that doubles up to a
@@ -1031,6 +1046,9 @@ whose name has a folder.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-15 | Config core, Library, Boundary types | Values are indexed by a keys-only `KeyId` at every boundary; groups have no slot | architecture-reviewer 2 (spike 1): three index spaces for one config |
+| 2026-11-15 | Library, Boundary rules | `config.h` holds only the spec's API; the socket-path seam and keys by `KeyId` live in `sys/internal.h` through a friend `detail::Internal`; `types.h` drops `KeySpec` | architecture-reviewer 4, spec-reviewer 6 (spike 1): test hooks and reflection in the public header |
+| 2026-11-15 | Config core | `validate.h` is gone; `IsValid` is in `schema.h` | spec-reviewer 20, architecture-reviewer 5 (spike 1): the spike's shape |
 | 2026-11-15 | Init | One `service_row` table with `prepare`, `before_start` and `on_release` hooks; paths checked for truncation | architecture-reviewer 14 (spike 1) |
 | 2026-11-15 | Boundary rules | `config-lib-kdl` keeps `<kdl.h>`, `fixup` and `migrate` out of `libconfig.a`'s sources | architecture-reviewer 4 (spike design 1): nothing enforced the archive's link line |
 | 2026-11-15 | Init, Build | The rows' enum is `service_index`, since `struct service_row` is the table; `_config` links an app with `libconfig.a` and `libservicekit.a` alone | Spike 2: the names clashed; R59's promise became a build step |
