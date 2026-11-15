@@ -186,6 +186,16 @@
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: config-server R69
+@test "gui.md names the config server's protocol as the one exception, hand-written and fuzzed until a later task" {
+  local protocol
+  protocol="$(sed -n '/^## Protocol/,/^## Input and output/p' docs/architecture/gui.md \
+    | tr '\n' ' ' | tr -s ' ')"
+
+  [[ "${protocol}" == *"config server's protocol"* ]]
+  [[ "${protocol}" == *"one exception"*"hand-written"*"fuzzed"*"until a later task moves it onto the generator"* ]]
+}
+
 # Covers: display-core R53, scene-workers R61
 @test "gui.md's Open items line on the runtime folder says what display-core and scene-workers settled" {
   local items

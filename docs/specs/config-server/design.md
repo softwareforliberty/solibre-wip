@@ -238,7 +238,8 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     padding to clear:
     - `ClientMessage = variant<Hello, Open, Write, Close>`;
     - `ServerMessage = variant<Welcome, Refused, Opened, Written,
-      Changed>`.
+      Changed>`, where `Written` holds each rejected key's path and the
+      value the server holds for it (R39).
 
     It provides `Encode(…)`, `DecodeClient(span) ->
     std::expected<ClientMessage, Rejection>` (the server's decoder, R45,
@@ -660,7 +661,9 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
   `SchemaData`, and `std::span<const Value>`. `sys/facade.cc` turns these
   into `SchemaTree` and `core::Values`.
 - **Library to server:** `core/protocol`'s messages, one per
-  `SOCK_SEQPACKET` packet. They are decoded once, by `DecodeClient` on the
+  `SOCK_SEQPACKET` packet: `opened` carries values by `KeyId`, and
+  `write`, `written` and `changed` key paths with values. They are
+  decoded once, by `DecodeClient` on the
   server and `DecodeServer` in the library. The server takes the caller's
   uid from `SO_PEERCRED` at `Accept`, never from a message.
 - **Server edge to core:** `ports.h`'s `Packet` and `Uid`, made in
@@ -1046,10 +1049,12 @@ whose name has a folder.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-15 | Config core | `Written` carries the server's value for each rejected key | Spike: R39 |
 | 2026-11-15 | Config core, Library, Boundary types | Values are indexed by a keys-only `KeyId` at every boundary; groups have no slot | architecture-reviewer 2 (spike 1): three index spaces for one config |
 | 2026-11-15 | Library, Boundary rules | `config.h` holds only the spec's API; the socket-path seam and keys by `KeyId` live in `sys/internal.h` through a friend `detail::Internal`; `types.h` drops `KeySpec` | architecture-reviewer 4, spec-reviewer 6 (spike 1): test hooks and reflection in the public header |
 | 2026-11-15 | Config core | `validate.h` is gone; `IsValid` is in `schema.h` | spec-reviewer 20, architecture-reviewer 5 (spike 1): the spike's shape |
 | 2026-11-15 | Init | One `service_row` table with `prepare`, `before_start` and `on_release` hooks; paths checked for truncation | architecture-reviewer 14 (spike 1) |
+| 2026-11-15 | Config core, Boundary types | Only `opened` is indexed by `KeyId` on the wire; `write`, `written` and `changed` carry key paths, turned into `KeyId`s by `ClientSession` and `Configs` | architecture-reviewer 1 (spike design 1): the KeyId sentence contradicted the protocol |
 | 2026-11-15 | Boundary rules | `config-lib-kdl` keeps `<kdl.h>`, `fixup` and `migrate` out of `libconfig.a`'s sources | architecture-reviewer 4 (spike design 1): nothing enforced the archive's link line |
 | 2026-11-15 | Init, Build | The rows' enum is `service_index`, since `struct service_row` is the table; `_config` links an app with `libconfig.a` and `libservicekit.a` alone | Spike 2: the names clashed; R59's promise became a build step |
 | 2026-11-15 | Config core, File core, Build, Boundary rules, Testing | `fixup` and `migrate` move to a pure `<C>/file/` with its own test kind and include rule; `libconfig.a` takes `core/` and `sys/` by wildcard and `config-lib-kdl` runs over them by folder | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list spelt twice |

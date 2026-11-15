@@ -1,4 +1,4 @@
-# Covers: display-core Q2, R54, R55, scene-workers Q2, seat-helper-split Q2; config-server Q2
+# Covers: display-core Q2, R54, R55, scene-workers Q2, seat-helper-split Q2; config-server Q2, R45
 # shellcheck disable=SC2016 # The patterns hold make's variables.
 #
 # The fuzzers: a private Makefile goal that builds each harness with the
@@ -21,7 +21,7 @@ teardown() {
   rm -rf "${work}"
 }
 
-@test "_fuzz builds two harnesses over the KDL parser and none over a hand-written request decoder" {
+@test "_fuzz builds two harnesses over the KDL parser, one over the config server's decoder and none over a hand-written request decoder" {
   run dry_run_fuzz
 
   [[ "${status}" -eq 0 ]]
@@ -31,6 +31,8 @@ teardown() {
   [[ "${output}" == *"src/org.solibre.kdl/core/parser.cc"* ]]
   [[ "${output}" == *"tests/org.solibre.kdl/fuzz/fuzz_kdl_round_trip.cc"* ]]
   [[ "${output}" == *"src/org.solibre.kdl/core/writer.cc"* ]]
+  [[ "${output}" == *"tests/org.solibre.config/fuzz/fuzz_client_message.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.config/core/protocol.cc"* ]]
 }
 
 # Covers: scene-workers Q2
@@ -74,6 +76,7 @@ teardown() {
   [[ "${output}" == *"cp tests/org.solibre.display/fuzz/corpus/fuzz_devices_from_core/"* ]]
   [[ "${output}" == *"cp tests/org.solibre.kdl/fuzz/corpus/fuzz_parse/"* ]]
   [[ "${output}" == *"cp tests/org.solibre.kdl/fuzz/corpus/fuzz_kdl_round_trip/"* ]]
+  [[ "${output}" == *"cp tests/org.solibre.config/fuzz/corpus/fuzz_client_message/"* ]]
   [[ "${output}" == *"-max_total_time=60 -timeout=10 "* ]]
 }
 
@@ -99,7 +102,7 @@ teardown() {
     display/fuzz/corpus/fuzz_worker_from_core display/fuzz/corpus/fuzz_worker_from_worker \
     display/fuzz/corpus/fuzz_app_from_app display/fuzz/corpus/fuzz_app_from_worker \
     display/fuzz/corpus/fuzz_devices_open_path \
-    kdl/fuzz/corpus/fuzz_kdl_round_trip; do
+    kdl/fuzz/corpus/fuzz_kdl_round_trip config/fuzz/corpus/fuzz_client_message; do
     folder="tests/org.solibre.${harness}"
     [[ -n "$(ls "${folder}")" ]]
   done

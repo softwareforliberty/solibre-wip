@@ -144,17 +144,25 @@ enum class Conversion : std::uint8_t {
 struct MoveOp {
   std::string from;
   std::string to;
+
+  bool operator==(const MoveOp &) const = default;
 };
 struct DropOp {
   std::string path;
+
+  bool operator==(const DropOp &) const = default;
 };
 struct MapEnumOp {
   std::string path;
   std::vector<std::pair<std::string, std::string>> map;
+
+  bool operator==(const MapEnumOp &) const = default;
 };
 struct ConvertOp {
   std::string path;
   Conversion conversion = Conversion::kIntToDouble;
+
+  bool operator==(const ConvertOp &) const = default;
 };
 
 /// A migration operation. `Rename` is a `MoveOp`.

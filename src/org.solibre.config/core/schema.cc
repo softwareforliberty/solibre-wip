@@ -228,7 +228,7 @@ std::size_t EntrySize(const KeySpec &spec) {
   }
   const Constraints &limits = spec.constraints;
   size += kFlagBytes + EncodedSize(spec.default_value);
-  size += limits.has_range ? kRangeBytes : 0;
+  size += limits.has_range && HasRange(spec) ? kRangeBytes : 0;
   size += spec.kind.base == Base::kString ? kMaxLengthBytes : 0;
   size += spec.kind.list ? kMaxCountBytes : 0;
   if (spec.kind.base == Base::kEnum) {

@@ -519,8 +519,8 @@ Each case here succeeds for the client, with the outcome it gives.
   format it owns; its tree lists R67's socket; and its R26 says the
   edition init then gives the two settings roots to `config` (R54).
 - **R69:** gui.md's Protocol section names the config server's protocol
-  as the second exception to the generator rule, hand-written in its
-  bundle and fuzzed until `scene-workers` moves it onto the generator.
+  as the one exception to the generator rule, hand-written in its bundle
+  and fuzzed until a later task moves it onto the generator.
 - **R70:** `docs/guides/config.md`, for app authors, has: concepts and a
   quick start; a builder reference; types and constraints; scopes;
   migrations; change events and event-loop integration; autosave, Edit and
@@ -707,7 +707,7 @@ between. The byte layout is the design's.
 | --- | --- | --- | --- |
 | `hello` | client | lowest and highest version; app id | `welcome` and the version; or `refused` (`unsupported-version`, `invalid-name`, `not-permitted`) and the end of the connection |
 | `open` | client | scope (`edition`, `machine`, or `user`, which is refused `not-permitted`); schema version; config name; schema with defaults and migrations | `opened`, a handle and the effective values; or `refused` (`invalid-name`, `invalid-schema`, `limit`) |
-| `write` | client | handle; key paths and values | `written`, the handle and the rejected key paths; or `refused` (`limit`) |
+| `write` | client | handle; key paths and values | `written`, the handle and the rejected key paths, each with the value the server holds; or `refused` (`limit`) |
 | `close` | client | handle | none |
 | `changed` | server | handle; key paths and their effective values | none |
 
@@ -937,7 +937,9 @@ None.
 | 2026-11-15 | R24, Limits | R24's 1024 entries count only the folders and files copied, and which entries are past the 1024th is unspecified; the config file limit's row adds "left out of a copy (R24)" | spec-reviewer 1 and 2 (round 3): the count's order and the row's outcome were unstated |
 | 2026-11-15 | Scope | In scope adds `src/org.solibre.service-kit/` and the display bundle's moved files, includes, test kinds and Makefile rules | architecture-reviewer 13 (design round 1): the design moves shared edges into a new bundle the scope didn't name |
 | 2026-11-15 | R56 | A run of more than 10 seconds, not 10 seconds or more, brings the wait back to 1 second | Spike: "within 10 seconds" is a quick end, so a run of exactly 10 seconds was both quick and not; display-core R35's tests keep the 10 seconds quick |
+| 2026-11-15 | Protocol | `written` carries the value the server holds for each rejected key | Spike: R39 sets the key back to the server's value, which the library can't know from the path alone |
 | 2026-11-15 | R56 | The keeps-failing line is printed again only after a run of more than 10 seconds | spec-reviewer 14 (spike 1): the two clauses disagreed on a run of exactly 10 seconds |
 | 2026-11-15 | Schema rules | Rule 6 bounds migration paths to 8 names | security-reviewer 7 (spike 1): a deep `Rename` built a document the writer can't write |
 | 2026-11-15 | Constraints | Reuse names the kit's `event_loop.h`, `unique_fd.h` and `seqpacket.h` | spec-reviewer 22 (spike 1): the move deletes the files it named |
 | 2026-11-15 | R59, R62 | Fix-up and migration are a `file/` layer of their own, apart from `core/` | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list of names spelt twice |
+| 2026-11-21 | R69 | gui.md names the config server's protocol as the one exception to the generator rule, until a later task, not `scene-workers` | port onto master: scene-workers moved the seat helper's decoder onto the generator and left this one hand-written |

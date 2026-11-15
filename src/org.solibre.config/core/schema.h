@@ -50,12 +50,16 @@ struct KeySpec {
   Value default_value;
   /// Set by `Build()` only; a schema decoded from the wire has none.
   Member member;
+
+  bool operator==(const KeySpec &) const = default;
 };
 
 /// `MigrateFrom(from, ops)`: the step from version `from`.
 struct MigrationStep {
   int from = 0;
   std::vector<MigrationOp> ops;
+
+  bool operator==(const MigrationStep &) const = default;
 };
 
 /// A schema as the library builds it and the server decodes it: its version,
@@ -79,6 +83,8 @@ struct SchemaTree {
   [[nodiscard]] const KeySpec &Key(KeyId id) const {
     return entries[key_entries[id]];
   }
+
+  bool operator==(const SchemaTree &) const = default;
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -101,11 +107,11 @@ bool IsValid(const KeySpec &spec, const Value &value);
 /// The bytes of the schema on the wire, which rule 7 limits: a header of the
 /// version, the entries and the steps (2 bytes each); each entry a depth and a
 /// kind (1 byte each) and its name (a 2-byte length and the bytes), and for a
-/// key a flag byte, the range (16 bytes) when it has one, the most bytes of a
-/// string (4), the most elements of a list (2), the names of an enum (a 2-byte
-/// count and each name as a name) and its default, as `EncodedSize` has it;
-/// each step its `from` and its operation count (2 bytes each) and each
-/// operation a tag byte and its strings and counts.
+/// key a flag byte, the range (16 bytes) when it has one and is of a number,
+/// the most bytes of a string (4), the most elements of a list (2), the names
+/// of an enum (a 2-byte count and each name as a name) and its default, as
+/// `EncodedSize` has it; each step its `from` and its operation count (2 bytes
+/// each) and each operation a tag byte and its strings and counts.
 std::size_t EncodedSchemaSize(const SchemaTree &tree);
 
 }  // namespace solibre::config
