@@ -1,12 +1,13 @@
-// Covers: display-core R3, R6, R7, R46
+// Covers: display-core R3, R6, R7, R46; scene-workers R5, R8, R13
 //
 // The helper's loop over real sockets in the test's scratch folder, with the
-// test's own uid as `display`: another uid, a second connection, a message
-// that is not a request, devices taken back when the connection ends or the
-// helper stops, and a take-back that fails.
+// test's own uid as `display`: the helper's `hello` first, another uid, a
+// second connection, a message that is not a request or comes before `hello`,
+// devices taken back and the display's processes ended when the connection
+// ends or the helper stops, with or without a connection, and a take-back that
+// fails.
 #include "sys/server.h"
 
-#include <poll.h>
 #include <signal.h>  // NOLINT(modernize-deprecated-headers)
 #include <sys/socket.h>
 #include <unistd.h>
@@ -15,38 +16,37 @@
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../../../support/check.h"
 #include "../../scratch_tree.h"
 #include "../../socket_io.h"
 #include "../fake_ops.h"
+#include "../fake_process_ops.h"
 #include "core/connection.h"
-#include "shared/protocol.h"
+#include "protocol/seat.h"
+#include "shared/transport.h"
 #include "shared/unique_fd.h"
 #include "socket_client.h"
 #include "sys/listener.h"
 
 namespace {
 
+namespace seat = solibre::display::protocol::seat;
 using solibre::display::Bind;
-using solibre::display::ClientReply;
 using solibre::display::ConnectTo;
-using solibre::display::DecodeReply;
 using solibre::display::DeviceHandle;
-using solibre::display::EncodeClose;
-using solibre::display::EncodeOpen;
 using solibre::display::FakeOps;
+using solibre::display::FakeProcessOps;
 using solibre::display::Listen;
 using solibre::display::MakePipe;
-using solibre::display::ReceiveReply;
-using solibre::display::ReplyStatus;
 using solibre::display::RunTreeCases;
 using solibre::display::ScratchTree;
 using solibre::display::SendWith;
@@ -58,6 +58,9 @@ constexpr mode_t kSocketMode = 0660;
 
 // A handle the helper never gave.
 constexpr DeviceHandle kNoSuchHandle = 999;
+
+// The flags of an `open`: read and write.
+constexpr std::uint32_t kReadWrite = 2;
 
 // A running helper: the listening socket in the tree, a stop pipe, and the
 // loop in a thread of its own.
@@ -76,7 +79,7 @@ class Helper {
     thread_ = std::thread([this, display_uid] {
       const auto served =
           Serve(listener_.Get(), stop_.read_end.Get(), display_uid, ops_,
-                solibre::display::kFakeDevicesFolder,
+                processes_, solibre::display::kFakeDevicesFolder,
                 [this](const std::string &line) {
                   const std::lock_guard<std::mutex> lock(mutex_);
                   log_.push_back(line);
@@ -102,6 +105,7 @@ class Helper {
   /// Sends a signal to the thread the loop runs in.
   void Signal(int number) { ::pthread_kill(thread_.native_handle(), number); }
   FakeOps &Ops() { return ops_; }
+  FakeProcessOps &Processes() { return processes_; }
   [[nodiscard]] bool ServedOk() const { return served_ok_; }
   [[nodiscard]] std::vector<std::string> Log() {
     const std::lock_guard<std::mutex> lock(mutex_);
@@ -110,6 +114,7 @@ class Helper {
 
  private:
   FakeOps ops_;
+  FakeProcessOps processes_;
   std::string path_;
   UniqueFd listener_;
   solibre::display::Pipe stop_;
@@ -119,40 +124,81 @@ class Helper {
   bool served_ok_ = false;
 };
 
-// Sends an open request, with the given descriptors.
+// What came back from the helper: a decoded message, or the end of the
+// connection (or a message that did not decode).
+struct Answer {
+  std::optional<seat::FromHelper> message;
+  bool closed = false;
+};
+
+Answer Next(int client) {
+  auto received = solibre::display::Receive(client, seat::kMaxSize);
+  if (!received) {
+    return Answer{std::nullopt, true};
+  }
+  std::optional<solibre::display::Incoming> incoming = *std::move(received);
+  if (!incoming) {
+    return Answer{std::nullopt, true};
+  }
+  auto message = seat::DecodeFromHelper(*std::move(incoming));
+  CHECK(message.has_value());
+  if (!message) {
+    return Answer{std::nullopt, false};
+  }
+  return Answer{std::move(*message), false};
+}
+
+// Sends a message with the descriptors given.
+template <typename Message>
+void Say(int client, const Message &message,
+         const std::vector<int> &descriptors = {}) {
+  const auto packet = seat::Encode(message);
+  CHECK(packet.has_value());
+  if (packet) {
+    CHECK(SendWith(client, packet->bytes, descriptors) > 0);
+  }
+}
+
+// The helper's `hello` has arrived with its versions.
+void ExpectHello(int client) {
+  const Answer answer = Next(client);
+  const auto *hello =
+      answer.message ? std::get_if<seat::Hello>(&*answer.message) : nullptr;
+  CHECK(hello != nullptr);
+  if (hello != nullptr) {
+    CHECK(hello->min_version == seat::kMinVersion);
+    CHECK(hello->max_version == seat::kMaxVersion);
+  }
+}
+
+// A connection that has taken the helper's `hello` and answered it.
+UniqueFd Greeted(const Helper &helper) {
+  UniqueFd client = helper.Connect();
+  CHECK(client.Valid());
+  ExpectHello(client.Get());
+  Say(client.Get(), seat::Hello{seat::kMinVersion, seat::kMaxVersion});
+  return client;
+}
+
+void ExpectReply(const Answer &answer, seat::ReplyStatus status,
+                 std::uint32_t value) {
+  const auto *reply =
+      answer.message ? std::get_if<seat::Reply>(&*answer.message) : nullptr;
+  CHECK(reply != nullptr);
+  if (reply != nullptr) {
+    CHECK(reply->status == status);
+    CHECK(reply->value == value);
+  }
+}
+
 void SendOpen(int client, std::string_view path,
               const std::vector<int> &descriptors = {}) {
-  const auto message = EncodeOpen(2, path);
-  CHECK(message.has_value());
-  if (message) {
-    CHECK(SendWith(client, *message, descriptors) > 0);
-  }
+  Say(client, seat::Open{kReadWrite, std::string(path)}, descriptors);
 }
 
-// Sends an open and gives the reply.
-ClientReply Open(int client, std::string_view path) {
-  SendOpen(client, path);
-  return ReceiveReply(client);
-}
-
-ClientReply Close(int client, DeviceHandle handle) {
-  CHECK(SendWith(client, EncodeClose(handle), {}) > 0);
-  return ReceiveReply(client);
-}
-
-void ExpectReply(const ClientReply &reply, ReplyStatus status,
-                 std::uint32_t value, bool descriptor) {
-  CHECK(!reply.closed);
-  const auto decoded = DecodeReply(reply.bytes);
-  CHECK(decoded.has_value());
-  if (decoded) {
-    CHECK(decoded->status == status);
-    CHECK(decoded->value == value);
-  }
-  CHECK(reply.descriptor.has_value() == descriptor);
-  if (reply.descriptor) {
-    ::close(*reply.descriptor);
-  }
+Answer Close(int client, DeviceHandle handle) {
+  Say(client, seat::Close{handle});
+  return Next(client);
 }
 
 // The helper has logged this one line and no other.
@@ -164,34 +210,49 @@ void ExpectOneLogLine(Helper &helper, const std::string &line) {
   }
 }
 
-// An open that the helper grants, with the handle it gives.
+// An open that the helper grants: `opened` with the handle and a descriptor.
 void ExpectOpened(const UniqueFd &client, std::string_view path,
                   std::uint32_t handle) {
-  ExpectReply(Open(client.Get(), path), ReplyStatus::kOk, handle, true);
+  SendOpen(client.Get(), path);
+  const Answer answer = Next(client.Get());
+  const auto *opened =
+      answer.message ? std::get_if<seat::Opened>(&*answer.message) : nullptr;
+  CHECK(opened != nullptr);
+  if (opened != nullptr) {
+    CHECK(opened->handle == handle);
+    CHECK(opened->descriptor.Valid());
+  }
 }
 
 // Whether the peer has closed: the next read gives end-of-file, with no reply.
 bool ClosedWithoutReply(int client) {
-  const ClientReply reply = ReceiveReply(client);
-  return reply.closed && reply.bytes.empty();
+  const Answer answer = Next(client);
+  return answer.closed && !answer.message;
 }
 
-void TestARequestGetsItsReplyAndItsDescriptor(const ScratchTree &tree) {
+void TestTheHelperSpeaksFirstAndARequestGetsItsReplyAndItsDescriptor(
+    const ScratchTree &tree) {
   const Helper helper(tree, ::getuid());
-  const UniqueFd client = helper.Connect();
+  const UniqueFd client = Greeted(helper);
   ExpectOpened(client, solibre::display::kFakeCard, 1);
   ExpectOpened(client, solibre::display::kFakeEvent, 2);
-  ExpectReply(Close(client.Get(), 1), ReplyStatus::kOk, 0, false);
-  ExpectReply(Close(client.Get(), 1), ReplyStatus::kError, EBADF, false);
-  ExpectReply(Open(client.Get(), "/etc/passwd"), ReplyStatus::kError, EACCES,
-              false);
+  ExpectReply(Close(client.Get(), 1), seat::ReplyStatus::kOk, 0);
+  ExpectReply(Close(client.Get(), 1), seat::ReplyStatus::kError, EBADF);
+  SendOpen(client.Get(), "/etc/passwd");
+  ExpectReply(Next(client.Get()), seat::ReplyStatus::kError, EACCES);
 }
 
 void TestAConnectionFromAnotherUidIsClosedUnread(const ScratchTree &tree) {
   Helper helper(tree, ::getuid() + 1);
   const UniqueFd client = helper.Connect();
   CHECK(client.Valid());
-  SendOpen(client.Get(), solibre::display::kFakeCard);
+  // The helper may have closed the connection already, so the send may fail.
+  const auto request = seat::Encode(
+      seat::Open{kReadWrite, std::string(solibre::display::kFakeCard)});
+  CHECK(request.has_value());
+  if (request) {
+    static_cast<void>(SendWith(client.Get(), request->bytes, {}));
+  }
   CHECK(ClosedWithoutReply(client.Get()));
   helper.Stop();
   CHECK(helper.Ops().Opened().empty());
@@ -200,7 +261,7 @@ void TestAConnectionFromAnotherUidIsClosedUnread(const ScratchTree &tree) {
 
 void TestASecondConnectionIsClosedAtOnce(const ScratchTree &tree) {
   const Helper helper(tree, ::getuid());
-  const UniqueFd first = helper.Connect();
+  const UniqueFd first = Greeted(helper);
   ExpectOpened(first, solibre::display::kFakeCard, 1);
   const UniqueFd second = helper.Connect();
   CHECK(second.Valid());
@@ -210,17 +271,17 @@ void TestASecondConnectionIsClosedAtOnce(const ScratchTree &tree) {
 
 void TestANewConnectionIsTakenOnceTheFirstEnds(const ScratchTree &tree) {
   const Helper helper(tree, ::getuid());
-  UniqueFd first = helper.Connect();
+  UniqueFd first = Greeted(helper);
   ExpectOpened(first, solibre::display::kFakeCard, 1);
   first.Reset();
-  const UniqueFd second = helper.Connect();
+  const UniqueFd second = Greeted(helper);
   ExpectOpened(second, solibre::display::kFakeCard, 1);
 }
 
 void TestAMessageThatIsNoRequestEndsTheConnectionWithNoReply(
     const ScratchTree &tree) {
   Helper helper(tree, ::getuid());
-  const UniqueFd client = helper.Connect();
+  const UniqueFd client = Greeted(helper);
   ExpectOpened(client, solibre::display::kFakeCard, 1);
   const std::vector<std::byte> garbage(3, std::byte{9});
   CHECK(SendWith(client.Get(), garbage, {}) == 3);
@@ -232,37 +293,68 @@ void TestAMessageThatIsNoRequestEndsTheConnectionWithNoReply(
 void TestAMessageThatCarriesADescriptorEndsTheConnection(
     const ScratchTree &tree) {
   Helper helper(tree, ::getuid());
-  const UniqueFd client = helper.Connect();
+  const UniqueFd client = Greeted(helper);
   const solibre::display::Pipe pipe = MakePipe();
   SendOpen(client.Get(), solibre::display::kFakeCard, {pipe.read_end.Get()});
   CHECK(ClosedWithoutReply(client.Get()));
   CHECK(helper.Ops().Opened().empty());
 }
 
+void TestARequestBeforeHelloEndsTheConnectionAndServesNothing(
+    const ScratchTree &tree) {
+  Helper helper(tree, ::getuid());
+  const UniqueFd client = helper.Connect();
+  ExpectHello(client.Get());
+  SendOpen(client.Get(), solibre::display::kFakeCard);
+  CHECK(ClosedWithoutReply(client.Get()));
+  CHECK(helper.Ops().Opened().empty());
+}
+
+void TestAHelloWithNoCommonVersionEndsTheConnection(const ScratchTree &tree) {
+  const Helper helper(tree, ::getuid());
+  const UniqueFd client = helper.Connect();
+  ExpectHello(client.Get());
+  Say(client.Get(), seat::Hello{seat::kMaxVersion + 1, seat::kMaxVersion + 2});
+  CHECK(ClosedWithoutReply(client.Get()));
+}
+
 void TestWhenTheConnectionEndsEveryDeviceIsTakenBack(const ScratchTree &tree) {
   Helper helper(tree, ::getuid());
-  UniqueFd client = helper.Connect();
+  UniqueFd client = Greeted(helper);
   ExpectOpened(client, solibre::display::kFakeCard, 1);
   ExpectOpened(client, solibre::display::kFakeEvent, 2);
-  ExpectReply(Close(client.Get(), 1), ReplyStatus::kOk, 0, false);
+  ExpectReply(Close(client.Get(), 1), seat::ReplyStatus::kOk, 0);
   client.Reset();
   // A new connection is taken only after the old one has been dealt with.
-  const UniqueFd next = helper.Connect();
+  const UniqueFd next = Greeted(helper);
   ExpectOpened(next, solibre::display::kFakeEvent, 1);
   CHECK(helper.Ops().TakenBack() == (std::vector<DeviceHandle>{1, 2}));
+}
+
+void TestTheDisplaysProcessesAreEndedBeforeANewConnectionIsTaken(
+    const ScratchTree &tree) {
+  Helper helper(tree, ::getuid());
+  UniqueFd client = Greeted(helper);
+  ExpectOpened(client, solibre::display::kFakeCard, 1);
+  CHECK(helper.Processes().Sweeps() == 0);
+  client.Reset();
+  const UniqueFd next = Greeted(helper);
+  CHECK(helper.Processes().Sweeps() == 1);
+  helper.Stop();
+  CHECK(helper.Processes().Sweeps() == 2);
 }
 
 void TestATakeBackThatFailsIsLoggedAndTheLoopCarriesOn(
     const ScratchTree &tree) {
   Helper helper(tree, ::getuid());
   helper.Ops().FailTakeBack(1, EPERM);
-  UniqueFd client = helper.Connect();
+  UniqueFd client = Greeted(helper);
   ExpectOpened(client, solibre::display::kFakeCard, 1);
-  ExpectReply(Close(client.Get(), 1), ReplyStatus::kOk, 0, false);
+  ExpectReply(Close(client.Get(), 1), seat::ReplyStatus::kOk, 0);
   const UniqueFd other = helper.Connect();
   CHECK(ClosedWithoutReply(other.Get()));
   client.Reset();
-  const UniqueFd next = helper.Connect();
+  const UniqueFd next = Greeted(helper);
   ExpectOpened(next, solibre::display::kFakeEvent, 1);
   ExpectOneLogLine(helper,
                    "seat-helper: cannot take back device1: Operation not "
@@ -272,7 +364,7 @@ void TestATakeBackThatFailsIsLoggedAndTheLoopCarriesOn(
 void TestAFailedTakeBackWhenTheConnectionEndsIsLogged(const ScratchTree &tree) {
   Helper helper(tree, ::getuid());
   helper.Ops().FailTakeBack(2, EIO);
-  UniqueFd client = helper.Connect();
+  UniqueFd client = Greeted(helper);
   ExpectOpened(client, solibre::display::kFakeCard, 1);
   ExpectOpened(client, solibre::display::kFakeEvent, 2);
   client.Reset();
@@ -283,28 +375,50 @@ void TestAFailedTakeBackWhenTheConnectionEndsIsLogged(const ScratchTree &tree) {
   CHECK(helper.Ops().TakenBack() == (std::vector<DeviceHandle>{1, 2}));
 }
 
-void TestStoppingWithNoConnectionReturnsOk(const ScratchTree &tree) {
+void TestProcessesThatRemainAreLoggedAndTheLoopCarriesOn(
+    const ScratchTree &tree) {
+  Helper helper(tree, ::getuid());
+  helper.Processes().LeaveSomeRemaining();
+  UniqueFd client = Greeted(helper);
+  // A reply shows the helper has read the `hello`, so the next round sees the
+  // hang-up before the next connection.
+  ExpectReply(Close(client.Get(), kNoSuchHandle), seat::ReplyStatus::kError,
+              EBADF);
+  client.Reset();
+  const UniqueFd next = Greeted(helper);
+  ExpectOneLogLine(helper,
+                   "seat-helper: display processes remain after 5 seconds");
+}
+
+void TestStoppingWithNoConnectionEndsTheProcessesAndReturnsOk(
+    const ScratchTree &tree) {
   Helper helper(tree, ::getuid());
   helper.Stop();
   CHECK(helper.ServedOk());
+  CHECK(helper.Processes().Sweeps() == 1);
+  CHECK(helper.Ops().TakenBack().empty());
 }
 
 void TestStoppingShutsTheConnectionBeforeTakingDevicesBack(
     const ScratchTree &tree) {
   Helper helper(tree, ::getuid());
-  const UniqueFd client = helper.Connect();
+  const UniqueFd client = Greeted(helper);
   ExpectOpened(client, solibre::display::kFakeCard, 1);
-  // As the first take-back starts, the client must already see the end.
+  // As the first take-back starts, the client must already see the end, and
+  // the processes must already have been ended.
   std::optional<bool> client_saw_the_end;
+  std::optional<int> sweeps_then;
   const int fd = client.Get();
   helper.Ops().OnTakeBack([&](DeviceHandle) {
     std::array<char, 1> byte{};
     client_saw_the_end =
         ::recv(fd, byte.data(), byte.size(), MSG_DONTWAIT) == 0;
+    sweeps_then = helper.Processes().Sweeps();
   });
   helper.Stop();
   CHECK(client_saw_the_end.has_value());
   CHECK(client_saw_the_end.value_or(false));
+  CHECK(sweeps_then == 1);
   CHECK(helper.Ops().TakenBack() == std::vector<DeviceHandle>{1});
   CHECK(helper.ServedOk());
 }
@@ -312,13 +426,12 @@ void TestStoppingShutsTheConnectionBeforeTakingDevicesBack(
 void TestAPeerThatHangsUpBeforeTheReplyHasItsDevicesTakenBack(
     const ScratchTree &tree) {
   Helper helper(tree, ::getuid());
-  UniqueFd client = helper.Connect();
+  UniqueFd client = Greeted(helper);
   SendOpen(client.Get(), solibre::display::kFakeCard);
   client.Reset();
   // The next connection is taken only after this one has been dealt with.
-  const UniqueFd next = helper.Connect();
-  ExpectReply(Open(next.Get(), solibre::display::kFakeEvent), ReplyStatus::kOk,
-              1, true);
+  const UniqueFd next = Greeted(helper);
+  ExpectOpened(next, solibre::display::kFakeEvent, 1);
   CHECK(helper.Ops().TakenBack() == std::vector<DeviceHandle>{1});
 }
 
@@ -327,16 +440,17 @@ void TestAPeerThatHangsUpBeforeTheReplyHasItsDevicesTakenBack(
 // served.
 void TestAPeerThatNeverReadsItsRepliesIsCutOff(const ScratchTree &tree) {
   const Helper helper(tree, ::getuid());
-  const UniqueFd client = helper.Connect();
+  const UniqueFd client = Greeted(helper);
   constexpr int kMostRequests = 100000;
+  const auto request = seat::Encode(seat::Close{kNoSuchHandle});
+  CHECK(request.has_value());
   bool cut_off = false;
-  for (int sent = 0; sent < kMostRequests && !cut_off; ++sent) {
-    cut_off = SendWith(client.Get(), EncodeClose(kNoSuchHandle), {}) < 0;
+  for (int sent = 0; sent < kMostRequests && !cut_off && request; ++sent) {
+    cut_off = SendWith(client.Get(), request->bytes, {}) < 0;
   }
   CHECK(cut_off);
-  const UniqueFd next = helper.Connect();
-  ExpectReply(Open(next.Get(), solibre::display::kFakeEvent), ReplyStatus::kOk,
-              1, true);
+  const UniqueFd next = Greeted(helper);
+  ExpectOpened(next, solibre::display::kFakeEvent, 1);
 }
 
 void NoteSignal(int /*number*/) {}
@@ -349,22 +463,21 @@ void TestASignalThatInterruptsTheWaitIsNoReasonToStop(const ScratchTree &tree) {
   struct sigaction before {};
   CHECK(::sigaction(SIGUSR1, &action, &before) == 0);
   Helper helper(tree, ::getuid());
-  const UniqueFd client = helper.Connect();
+  const UniqueFd client = Greeted(helper);
   constexpr int kRounds = 50;
   for (int round = 0; round < kRounds; ++round) {
-    ExpectReply(Close(client.Get(), kNoSuchHandle), ReplyStatus::kError, EBADF,
-                false);
+    ExpectReply(Close(client.Get(), kNoSuchHandle), seat::ReplyStatus::kError,
+                EBADF);
     helper.Signal(SIGUSR1);
   }
-  ExpectReply(Open(client.Get(), solibre::display::kFakeCard), ReplyStatus::kOk,
-              1, true);
+  ExpectOpened(client, solibre::display::kFakeCard, 1);
   helper.Stop();
   CHECK(helper.ServedOk());
   CHECK(::sigaction(SIGUSR1, &before, nullptr) == 0);
 }
 
 // A listening socket that is not one fails to accept, which ends the loop with
-// that errno.
+// that errno, after the display's processes are ended.
 void TestAnAcceptThatFailsEndsTheLoopWithItsErrno(const ScratchTree &tree) {
   std::array<int, 2> ends{-1, -1};
   CHECK(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, ends.data()) ==
@@ -375,13 +488,15 @@ void TestAnAcceptThatFailsEndsTheLoopWithItsErrno(const ScratchTree &tree) {
   CHECK(::write(other.Get(), byte.data(), byte.size()) == 1);
   const solibre::display::Pipe stop = MakePipe();
   FakeOps ops;
-  const auto served =
-      Serve(not_listening.Get(), stop.read_end.Get(), ::getuid(), ops,
-            solibre::display::kFakeDevicesFolder, [](const std::string &) {});
+  FakeProcessOps processes;
+  const auto served = Serve(
+      not_listening.Get(), stop.read_end.Get(), ::getuid(), ops, processes,
+      solibre::display::kFakeDevicesFolder, [](const std::string &) {});
   CHECK(!served.has_value());
   if (!served) {
     CHECK(served.error() == EINVAL);
   }
+  CHECK(processes.Sweeps() == 1);
   static_cast<void>(tree);
 }
 
@@ -389,16 +504,20 @@ void TestAnAcceptThatFailsEndsTheLoopWithItsErrno(const ScratchTree &tree) {
 
 int main(int argc, char **argv) {
   RunTreeCases(argc, argv,
-               {TestARequestGetsItsReplyAndItsDescriptor,
+               {TestTheHelperSpeaksFirstAndARequestGetsItsReplyAndItsDescriptor,
                 TestAConnectionFromAnotherUidIsClosedUnread,
                 TestASecondConnectionIsClosedAtOnce,
                 TestANewConnectionIsTakenOnceTheFirstEnds,
                 TestAMessageThatIsNoRequestEndsTheConnectionWithNoReply,
                 TestAMessageThatCarriesADescriptorEndsTheConnection,
+                TestARequestBeforeHelloEndsTheConnectionAndServesNothing,
+                TestAHelloWithNoCommonVersionEndsTheConnection,
                 TestWhenTheConnectionEndsEveryDeviceIsTakenBack,
+                TestTheDisplaysProcessesAreEndedBeforeANewConnectionIsTaken,
                 TestATakeBackThatFailsIsLoggedAndTheLoopCarriesOn,
                 TestAFailedTakeBackWhenTheConnectionEndsIsLogged,
-                TestStoppingWithNoConnectionReturnsOk,
+                TestProcessesThatRemainAreLoggedAndTheLoopCarriesOn,
+                TestStoppingWithNoConnectionEndsTheProcessesAndReturnsOk,
                 TestStoppingShutsTheConnectionBeforeTakingDevicesBack,
                 TestAPeerThatHangsUpBeforeTheReplyHasItsDevicesTakenBack,
                 TestAPeerThatNeverReadsItsRepliesIsCutOff,

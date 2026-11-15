@@ -134,19 +134,9 @@ header as `"shared/<file>.h"`.
     copied or moved). The display core's own ports, `Renderer` and
     `TextShaper`, write the same rule out, as `core/` includes only the
     standard library and `<kdl.h>`.
-  - `protocol.h`: the byte layout, in native byte order:
-    - `open`: `u32 kind = 1`, `u32 flags`, `char path[256]`, 264 bytes. The
-      path ends at its first NUL, at index 1 to 255, and every byte after
-      it is 0.
-    - `close`: `u32 kind = 2`, `u32 handle`, 8 bytes.
-    - reply: `u32 status` (0 `ok`, 1 `error`), `u32 value` (the handle, 0,
-      or the errno), 8 bytes; an `ok` to `open` carries one descriptor.
-    - `DecodeRequest(std::span<const std::byte>, Received)` gives
-      `std::optional<Request>`, `Request` being `std::variant<OpenRequest,
-      CloseRequest>`; `Received` says whether the message was truncated
-      (over 512 bytes) or carried control data. Every other length, kind or
-      path is a rejection (R6, R54). `EncodeOpen`, `EncodeClose`,
-      `EncodeReply` and `DecodeReply` serve both programs.
+  - the seat protocol is not here: `protocol/seat.h`, generated from the
+    `seat` schema, and `shared/transport.h` carry it, and scene-workers' design
+    gives their interface.
   - `devices.h`: `IsScreenDevice(subsystem, sysname)` (subsystem `drm`,
     sysname `card` and digits) and `IsEventDevice(subsystem, sysname)`
     (the spec's event device); `DeviceKind {kScreen, kInput}`;
@@ -618,9 +608,8 @@ header as `"shared/<file>.h"`.
   - `scripts/audit`: `c++ edges` adds `_lint-display`; `seat imports` runs
     `scripts/check-seat-imports.sh` on `seat-helper`, whose allowlist
     includes `prctl` and `capset` for `DropPrivileges`; `fuzz` runs `make
-    _fuzz`, which builds `tests/org.solibre.display/fuzz/fuzz_seat_request.cc`
-    (over `DecodeRequest`) and `tests/org.solibre.kdl/fuzz/fuzz_parse.cc`
-    (over `Parse`) with `-fsanitize=fuzzer-no-link,address,undefined`, linked
+    _fuzz`, which builds the generated decoders' harnesses (scene-workers Q2)
+    and `tests/org.solibre.kdl/fuzz/fuzz_parse.cc` (over `Parse`) with `-fsanitize=fuzzer-no-link,address,undefined`, linked
     with the driver's `libclang_rt.fuzzer` archive and `libstdc++.so.6` after
     it (the archive is built against libstdc++, so `-fsanitize=fuzzer` alone
     fails to link against libc++), and the native runtime into `build/obj/fuzz/`, and runs each for 60 seconds
@@ -642,8 +631,8 @@ header as `"shared/<file>.h"`.
 ## Boundary types
 
 - **Core to helper:** the seat protocol's messages over `SOCK_SEQPACKET`,
-  descriptors by `SCM_RIGHTS`; decoded in `shared/protocol` on both
-  sides. The peer's uid comes from `SO_PEERCRED`, never the message.
+  descriptors by `SCM_RIGHTS`; decoded by `protocol/seat.h`'s generated
+  decoders on both sides. The peer's uid comes from `SO_PEERCRED`, never the message.
 - **Kernel to helper:** `stat` results and link targets, turned into
   `DeviceFacts` (path, whether a character device, `st_rdev`, subsystem,
   sysname) in `seat-helper/sys/lookup`, which decides nothing;
@@ -770,8 +759,8 @@ header as `"shared/<file>.h"`.
     cursor's hotspot on a whole pixel), frame stats (a failed
     write retried 1 second later), output (R10's and R11's choice), frame
     pump (R29's and R30's order).
-  - `display-shared`: `test_protocol` (every rejection), `test_devices`
-    (with `ScreenNumber` and `OrderScreens`).
+  - `display-shared`: `test_devices` (with `ScreenNumber` and
+    `OrderScreens`); every rejection of the seat messages is `test_codecs`'s.
   - `display-render`: `test_cpu_renderer` runs [Reference
     cases](spec.md#reference-cases) against the decoded references, with
     the vendored Inter and the shipped theme (R41, R28), checks
@@ -981,3 +970,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-14 | Seat helper (`policy`, `device_ops`), Decisions | `ResolveDevicePath` reads nothing that is neither in the devices folder nor above it; `DeviceTable` opens with `openat2` beneath the folder. | rebuild-2 bug-reviewer 1: the component check passed `/virtual/devices/../../root/x/...`. |
 | 2026-11-14 | System edges (listener) | The listener's `sendmsg` flags include `MSG_DONTWAIT`, so a reply that can't be sent at once ends the connection (R3). | rebuild-2 spec-reviewer 3. |
 | 2026-11-14 | Shared seat facts, Decisions | `shared/interface.h` is listed, with why the core's ports keep their own copy of its rule; `seat_client`'s entry names `Waits`; the check-before-open decision names `openat2`, not `O_NOFOLLOW`. | rebuild-4 architecture-reviewer 2, spec-reviewer 2. |
+| 2026-11-15 | Shared seat facts, Boundary types, Gates and tests | `shared/protocol` and `test_protocol` are gone, and the seat messages are decoded by `protocol/seat.h`; the `fuzz` gate builds the generated decoders' harnesses in place of `fuzz_seat_request`. | scene-workers R60, R8 and Q2. |

@@ -16,20 +16,19 @@
 
 #include "../../../support/check.h"
 #include "../fake_ops.h"
+#include "protocol/seat.h"
 #include "shared/devices.h"
-#include "shared/protocol.h"
 
 // The values below are the spec's own: errnos, flags and the limit.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::display::CloseRequest;
 using solibre::display::Connection;
 using solibre::display::DeviceHandle;
 using solibre::display::DeviceKind;
 using solibre::display::Handled;
-using solibre::display::OpenRequest;
-using solibre::display::ReplyStatus;
+using solibre::display::protocol::seat::ReplyStatus;
+namespace seat = solibre::display::protocol::seat;
 using solibre::display::TakeBackFailure;
 
 constexpr std::string_view kDevices = solibre::display::kFakeDevicesFolder;
@@ -41,11 +40,11 @@ constexpr std::uint32_t kReadWrite = 2;
 
 Handled Open(Connection &connection, std::string_view path,
              std::uint32_t flags = kReadWrite) {
-  return connection.Handle(OpenRequest{flags, std::string(path)});
+  return connection.Handle(seat::Open{flags, std::string(path)});
 }
 
 Handled Close(Connection &connection, DeviceHandle handle) {
-  return connection.Handle(CloseRequest{handle});
+  return connection.Handle(seat::Close{handle});
 }
 
 void ExpectOk(const Handled &handled, std::uint32_t value, bool descriptor) {

@@ -124,8 +124,9 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R5:** For a `close` request naming a handle the connection holds, the
   helper takes that device back (R7) and replies `ok`. Any other handle gets
   `EBADF`.
-- **R6:** A message that isn't a well-formed request, including one
-  carrying descriptors, ends the connection without a reply.
+- **R6:** A message that the `seat` interface's decoder rejects
+  (scene-workers R4), or that R5 of scene-workers doesn't allow at that
+  point, ends the connection without a reply.
 - **R7:** When the connection ends, or the helper gets `SIGTERM`, it takes
   back every device it opened for that connection. On every copy of a
   taken-back input descriptor, in any process, `read` fails with `ENODEV`.
@@ -356,15 +357,16 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R53:** gui.md's Open items line on the runtime folder says what this
   task settled (the folder, `seat/` and `core/`). It leaves the app-facing
   socket and the workers' reconnect sockets to `scene-workers`. Its
-  Protocol section says the helper's request decoder is hand-written until
-  `scene-workers` moves it onto the generator (R54).
+  Protocol section said the helper's request decoder was hand-written until
+  `scene-workers` moved it onto the generator (R54); scene-workers R61
+  removes that line.
 
 ### Decoder, KDL and native libraries
 
-- **R54:** The helper's request decoder is our own hand-written C++23 in
-  `src/org.solibre.display/`. It turns any bytes into either one request
-  of [Helper requests](#helper-requests) or a rejection that ends the
-  connection (R6). `scene-workers` replaces it with a generated decoder.
+- **R54:** The helper's messages from the core are decoded by the generated
+  decoder of the `seat` interface (scene-workers R4, R8), which turns any
+  bytes into either one message or a rejection that ends the connection
+  (R6).
 - **R55:** The theme and the machine settings files are read by our own
   KDL parser in `src/`, in C++23, with no third-party KDL library. It
   implements KDL 2.0.0. Against the kdl-org/kdl repository's
@@ -448,14 +450,13 @@ Paths are relative to `/virtual/runtime/machine/`.
 
 ### Helper requests
 
-Each message is one request or one reply, and the helper replies to each
-request in order. Every field has a fixed size, and a request is at most 512
-bytes; the byte layout is the design's.
+The messages are those of the `seat` interface (scene-workers R8), and the
+helper replies to each request in order.
 
 | Request | Fields | Reply |
 | --- | --- | --- |
-| `open` | flags; a path of 1 to 255 bytes with no NUL | `ok`, a handle and one descriptor; or `error` and an errno |
-| `close` | a handle | `ok`, or `error` and `EBADF` |
+| `open` | flags; a path of 1 to 255 bytes with no NUL | `opened`, a handle and one descriptor; or `reply` with `error` and an errno |
+| `close` | a handle | `reply` with `ok`, or with `error` and `EBADF` |
 
 `open` checks these in order:
 
@@ -680,8 +681,9 @@ box from `scene-boxes.txt` is doubled:
   DRM master, R27's rectangles given to the kernel, and R30. The core's
   text code, which calls FreeType and HarfBuzz, stays under the floor
   (R56).
-- **Q2:** The audit runs a libFuzzer harness over the helper's request
-  decoder (R54) and one over the KDL parser (R55), each for 60 seconds,
+- **Q2:** The audit runs a libFuzzer harness over each generated decoder
+  (scene-workers Q2, which covers the helper's) and one over the KDL parser
+  (R55), each for 60 seconds,
   under AddressSanitizer and UndefinedBehaviorSanitizer, from a committed
   seed corpus. A crash, leak, sanitizer report or timeout fails the audit.
 - **Q3:** In the smoke boot at 1280 × 800 and scale 1, the `frame time`
@@ -883,3 +885,6 @@ None.
 | 2026-11-14 | The scene | Only the typed text's clip is cut to the field's box; its box and so its baseline are not, and stay where the font centres them. | rebuild-2 bug-reviewer 2: cutting the box moved the typed text down when the font was taller than the field. |
 | 2026-11-14 | R8 | R8's list of folders the helper opens includes `/virtual/devices/`, which each open takes a descriptor for. | rebuild-4 spec-reviewer 1. |
 | 2026-11-15 | Runtime folder, R60 | The table gains `apps/`, `apps/socket`, `workers/`, `workers/<pid>` and `core/windows`, as scene-workers' Runtime folder gives them; the helper makes `apps/` and `workers/` and empties `workers/`. | scene-workers R14 and R60. |
+| 2026-11-15 | R6, R54 | R6 and R54 point to scene-workers' R4, R5 and R8: the helper's messages are decoded by the `seat` interface's generated decoder, and a message that it rejects or that R5 doesn't allow ends the connection. | scene-workers R60. |
+| 2026-11-15 | Helper requests | The section names the `seat` interface's messages (`open`, `close`, `opened`, `reply`) in place of its own byte layout; the `open` table is unchanged. | scene-workers R60. |
+| 2026-11-15 | Q2, R53 | Q2's harness over the helper's decoder becomes scene-workers' Q2, one for each generated decoder; R53's Protocol line is removed by scene-workers R61. | scene-workers R60. |

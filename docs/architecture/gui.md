@@ -163,9 +163,7 @@ no protocol change.
 - **Defined by a schema:** our own interface description, in KDL, from
   which a generator emits the C++ encoders and decoders. Every parser of
   untrusted data comes from the one generator, so it can be reviewed and
-  fuzzed in one place. The one exception for now is the seat helper's
-  request decoder, which is hand-written C++ in the display bundle and
-  fuzzed, until `scene-workers` moves it onto the generator.
+  fuzzed in one place.
 - **Versioned interfaces:** each interface has an explicit version, and
   the two sides agree on versions when they connect.
 - **Transport:** a Unix socket for messages. Bulk data, such as images,

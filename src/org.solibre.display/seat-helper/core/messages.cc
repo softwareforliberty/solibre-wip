@@ -38,6 +38,10 @@ std::string CannotTakeBackMessage(std::string_view path,
   return Line("cannot take back ", path, ": ").append(reason);
 }
 
+std::string ProcessesRemainMessage() {
+  return Line("display processes remain after 5 seconds", "", "");
+}
+
 std::string FailureMessage(std::string_view what, std::string_view reason) {
   return Line("", what, ": ").append(reason);
 }

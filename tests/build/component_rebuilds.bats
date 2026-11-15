@@ -314,7 +314,7 @@ probe() {
   [[ "$(probe src/org.solibre.display/display-core/sys/loop.cc)" == "display-core " ]]
   [[ "$(probe src/org.solibre.kdl/core/parser.cc)" == "display-core " ]]
   [[ "$(probe src/org.solibre.display/seat-helper/main.cc)" == "seat-helper " ]]
-  [[ "$(probe src/org.solibre.display/shared/protocol.cc)" == "display-core seat-helper " ]]
+  [[ "$(probe src/org.solibre.display/shared/transport.cc)" == "display-core seat-helper " ]]
 }
 
 # Covers: display-core R48, R50, R57

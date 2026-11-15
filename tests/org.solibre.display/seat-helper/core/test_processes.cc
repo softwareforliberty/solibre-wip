@@ -14,13 +14,12 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
-#include <span>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../fake_process_ops.h"
 #include "protocol/seat.h"
 #include "shared/unique_fd.h"
 
@@ -29,61 +28,10 @@
 namespace {
 
 namespace seat = solibre::display::protocol::seat;
+using solibre::display::FakeProcessOps;
 using solibre::display::Processes;
 using solibre::display::Program;
 using solibre::display::UniqueFd;
-
-// One start the fake was asked for.
-struct StartCall {
-  Program program = Program::kWorker;
-  std::vector<int> fds;
-  std::string argument;
-};
-
-class FakeProcessOps : public solibre::display::ProcessOps {
- public:
-  [[nodiscard]] bool IsConnectedSeqpacket(int fd) override {
-    return fd != not_a_socket_;
-  }
-
-  [[nodiscard]] std::expected<std::int32_t, int> Start(
-      Program program, std::span<const int> fds,
-      std::string_view argument) override {
-    starts_.push_back(StartCall{program,
-                                std::vector<int>(fds.begin(), fds.end()),
-                                std::string(argument)});
-    if (start_error_ != 0) {
-      return std::unexpected(start_error_);
-    }
-    return next_pid_++;
-  }
-
-  [[nodiscard]] std::expected<void, int> Signal(std::int32_t pid,
-                                                int signal) override {
-    signals_.emplace_back(pid, signal);
-    if (signal_error_ != 0) {
-      return std::unexpected(signal_error_);
-    }
-    return {};
-  }
-
-  void RejectAsASocket(int fd) { not_a_socket_ = fd; }
-  void FailStartsWith(int error) { start_error_ = error; }
-  void FailSignalsWith(int error) { signal_error_ = error; }
-  [[nodiscard]] const std::vector<StartCall> &Starts() const { return starts_; }
-  [[nodiscard]] const std::vector<std::pair<std::int32_t, int>> &Signals()
-      const {
-    return signals_;
-  }
-
- private:
-  int not_a_socket_ = -2;
-  int start_error_ = 0;
-  int signal_error_ = 0;
-  std::int32_t next_pid_ = 100;
-  std::vector<StartCall> starts_;
-  std::vector<std::pair<std::int32_t, int>> signals_;
-};
 
 UniqueFd OpenDescriptor() {
   // open is variadic in its C declaration.

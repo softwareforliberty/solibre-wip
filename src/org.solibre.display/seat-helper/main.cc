@@ -1,7 +1,7 @@
 // The seat helper: the root powers the display needs, and nothing else (R1 to
 // R8). It makes the runtime folder, binds its socket, gives up every
-// privilege, listens, serves the core, and on SIGTERM takes every device back,
-// removes its socket and exits 0.
+// privilege, listens, serves the core, and on SIGTERM ends the display's
+// processes and takes every device back, removes its socket and exits 0.
 #include <solibre/identities.h>
 #include <solibre/paths.h>
 
@@ -18,6 +18,7 @@
 #include "sys/listener.h"
 #include "sys/path_join.h"
 #include "sys/privileges.h"
+#include "sys/process_ops.h"
 #include "sys/runtime_folder.h"
 #include "sys/server.h"
 #include "sys/stop.h"
@@ -82,8 +83,9 @@ int main() {
   }
   DeviceTable devices(root->Get(), SOLIBRE_PATH_VIRTUAL_KERNEL,
                       SOLIBRE_PATH_VIRTUAL_DEVICES);
+  solibre::display::ProcessTable processes;
   const auto served = solibre::display::Serve(
-      listener->Get(), stop->Get(), kDisplay.uid, devices,
+      listener->Get(), stop->Get(), kDisplay.uid, devices, processes,
       SOLIBRE_PATH_VIRTUAL_DEVICES, solibre::display::PrintLine);
   if (!served) {
     return Fail("serve", served.error());

@@ -534,7 +534,7 @@ check_line_in() {
 @test "seat-core-include passes standard names, own headers and shared headers" {
   local line
   for line in '#include <string>' '#include <expected>' '#include "policy.h"' \
-    '#include "shared/protocol.h"' '#include "protocol/seat.h"' 'int x = 1;'; do
+    '#include "shared/transport.h"' '#include "protocol/seat.h"' 'int x = 1;'; do
     check_line seat-core-include "${line}"
     [[ "${status}" -eq 0 ]]
   done

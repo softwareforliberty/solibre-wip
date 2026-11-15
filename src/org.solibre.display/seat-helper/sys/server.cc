@@ -4,17 +4,22 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstring>
 #include <expected>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 
 #include "core/connection.h"
-#include "core/messages.h"
-#include "shared/protocol.h"
+#include "core/processes.h"
+#include "core/seat_session.h"
+#include "protocol/seat.h"
+#include "shared/transport.h"
 #include "shared/unique_fd.h"
 #include "sys/listener.h"
 
@@ -25,59 +30,89 @@ namespace solibre::display {
 
 namespace {
 
-// The connection and the devices it holds.
+namespace seat = protocol::seat;
+
+// What the helper has to serve a connection with, and where it logs. None of
+// it is owned: `Serve` outlives every use.
+struct Ports {
+  DeviceOps *devices = nullptr;
+  ProcessOps *processes = nullptr;
+  std::string_view devices_folder;
+  const LogLine *log = nullptr;
+};
+
+std::string ReasonText(int error) {
+  // The helper has one thread, so strerror's buffer is not shared.
+  // NOLINTNEXTLINE(concurrency-mt-unsafe)
+  return std::strerror(error);
+}
+
+SeatSession MakeSession(const Ports &ports) {
+  return {*ports.devices, *ports.processes, ports.devices_folder, ReasonText};
+}
+
+// The connection, and its session.
 class HelperConnection {
  public:
-  HelperConnection(UniqueFd connection_fd, DeviceOps &ops,
-                   std::string_view devices_folder)
-      : fd_(std::move(connection_fd)), connection_(ops, devices_folder) {}
+  HelperConnection(UniqueFd connection_fd, const Ports &ports)
+      : fd_(std::move(connection_fd)), session_(MakeSession(ports)) {}
 
   [[nodiscard]] int Fd() const { return fd_.Get(); }
-  Connection &Conn() { return connection_; }
+  SeatSession &Session() { return session_; }
 
  private:
   UniqueFd fd_;
-  Connection connection_;
+  SeatSession session_;
 };
 
-void LogTakeBack(const TakeBackFailure &failure, const LogLine &log) {
-  // The helper has one thread, so strerror's buffer is not shared.
-  // NOLINTNEXTLINE(concurrency-mt-unsafe)
-  log(CannotTakeBackMessage(failure.path, std::strerror(failure.error)));
+// Sends one message of a step.
+bool SendMessage(int fd, const HelperMessage &message) {
+  const auto packet =
+      std::visit([](const auto &sent) { return seat::Encode(sent); }, message);
+  return packet && Send(fd, *packet).has_value();
 }
 
-// Takes back every device the connection holds, logging what fails.
-void TakeBackAll(HelperConnection &connection, const LogLine &log) {
-  for (const TakeBackFailure &failure : connection.Conn().TakeBackAll()) {
-    LogTakeBack(failure, log);
+// Prints the lines of a step and sends its messages. Gives false when the
+// connection is over: the step ends it, or a reply cannot be sent.
+bool Carry(int fd, const Step &step, const LogLine &log) {
+  for (const std::string &line : step.lines) {
+    log(line);
   }
+  if (step.end) {
+    return false;
+  }
+  return std::ranges::all_of(step.send, [fd](const HelperMessage &message) {
+    return SendMessage(fd, message);
+  });
 }
 
-// Reads one message and answers it. Gives false when the connection is over:
-// the peer is gone, the message is not a request, or the reply cannot be sent.
+// Reads one message and gives it to the session. False when the connection is
+// over: the peer is gone, the message is rejected, or the reply cannot be
+// sent.
 bool ServeMessage(HelperConnection &connection, const LogLine &log) {
-  const auto incoming = Receive(connection.Fd());
-  if (!incoming || incoming->closed) {
+  auto received = Receive(connection.Fd(), seat::kMaxSize);
+  if (!received) {
     return false;
   }
-  const std::optional<Request> request =
-      DecodeRequest(incoming->bytes, incoming->received);
-  if (!request) {
+  std::optional<Incoming> incoming = *std::move(received);
+  if (!incoming) {
     return false;
   }
-  const Handled handled = connection.Conn().Handle(*request);
-  if (handled.take_back_failure) {
-    LogTakeBack(*handled.take_back_failure, log);
+  auto message = seat::DecodeFromCore(*std::move(incoming));
+  if (!message) {
+    return false;
   }
-  return Send(connection.Fd(), EncodeReply(handled.reply), handled.descriptor)
-      .has_value();
+  return Carry(connection.Fd(),
+               connection.Session().Receive(*std::move(message)), log);
 }
 
 // Takes a connection from the listener and keeps it only if it is the
-// display's and none is open. Any other is closed at once, unread. Gives the
-// errno of an accept that fails for a reason that ends the loop.
-std::optional<int> AcceptOne(int listener, uid_t display_uid, DeviceOps &ops,
-                             std::string_view devices_folder,
+// display's and none is open. Any other is closed at once, unread. The helper
+// speaks first. Gives the errno of an accept that fails for a reason that ends
+// the loop; a connection that cannot be sent its `hello` is over, which the
+// next round finds.
+std::optional<int> AcceptOne(int listener, uid_t display_uid,
+                             const Ports &ports,
                              std::optional<HelperConnection> &connection) {
   auto accepted = Accept(listener);
   if (!accepted) {
@@ -87,20 +122,34 @@ std::optional<int> AcceptOne(int listener, uid_t display_uid, DeviceOps &ops,
     return passing ? std::nullopt : std::optional(accepted.error());
   }
   if (accepted->uid == display_uid && !connection) {
-    connection.emplace(std::move(accepted->fd), ops, devices_folder);
+    connection.emplace(std::move(accepted->fd), ports);
+    if (!Carry(connection->Fd(), SeatSession::Begin(), *ports.log)) {
+      // Its peer has gone already: the loop sees the end and closes it.
+      ::shutdown(connection->Fd(), SHUT_RDWR);
+    }
   }
   return std::nullopt;
 }
 
-// The helper is told to stop. The connection is shut down first, so the core
-// sees the helper gone before any of its devices fails, and then every device
-// is taken back.
-void Stop(std::optional<HelperConnection> &connection, const LogLine &log) {
+// R13: the actions of a session that is over, in its order, logging what it
+// says.
+void Finish(SeatSession &session, const LogLine &log) {
+  for (const std::string &line : session.Finish().lines) {
+    log(line);
+  }
+}
+
+// The connection is over, or the helper is told to stop, with or without a
+// connection (R13). The core sees the helper gone before the processes are
+// ended or any device fails.
+void End(std::optional<HelperConnection> &connection, const Ports &ports) {
   if (!connection) {
+    SeatSession idle = MakeSession(ports);
+    Finish(idle, *ports.log);
     return;
   }
   ::shutdown(connection->Fd(), SHUT_RDWR);
-  TakeBackAll(*connection, log);
+  Finish(connection->Session(), *ports.log);
   connection.reset();
 }
 
@@ -108,22 +157,13 @@ bool Ready(const pollfd &entry, int events) {
   return (entry.revents & events) != 0;
 }
 
-// Answers the connection's message when it has one, and takes the devices
-// back and closes the connection when it is over.
-void ServeConnection(std::optional<HelperConnection> &connection,
-                     const pollfd &entry, const LogLine &log) {
-  if (connection && Ready(entry, POLLIN | POLLHUP | POLLERR) &&
-      !ServeMessage(*connection, log)) {
-    TakeBackAll(*connection, log);
-    connection.reset();
-  }
-}
-
 }  // namespace
 
 std::expected<void, int> Serve(int listener, int stop_fd, uid_t display_uid,
-                               DeviceOps &ops, std::string_view devices_folder,
+                               DeviceOps &devices, ProcessOps &processes,
+                               std::string_view devices_folder,
                                const LogLine &log) {
+  const Ports ports{&devices, &processes, devices_folder, &log};
   std::optional<HelperConnection> connection;
   while (true) {
     std::array<pollfd, 3> fds = {
@@ -134,14 +174,21 @@ std::expected<void, int> Serve(int listener, int stop_fd, uid_t display_uid,
       return std::unexpected(errno);
     }
     if (Ready(fds[0], POLLIN)) {
-      Stop(connection, log);
+      End(connection, ports);
       return {};
     }
-    ServeConnection(connection, fds[2], log);
+    if (connection && Ready(fds[2], POLLIN | POLLHUP | POLLERR)) {
+      if (!ServeMessage(*connection, log)) {
+        End(connection, ports);
+      }
+      // The next round takes whatever the connection still has, a hang-up
+      // behind this message, before it takes a new one.
+      continue;
+    }
     if (Ready(fds[1], POLLIN)) {
-      if (const std::optional<int> error = AcceptOne(
-              listener, display_uid, ops, devices_folder, connection)) {
-        Stop(connection, log);
+      if (const std::optional<int> error =
+              AcceptOne(listener, display_uid, ports, connection)) {
+        End(connection, ports);
         return std::unexpected(*error);
       }
     }

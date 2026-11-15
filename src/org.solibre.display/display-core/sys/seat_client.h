@@ -1,11 +1,11 @@
-// The core's side of the seat protocol: connecting to the helper and asking
-// it for devices (R9, R12, R13).
+// The core's side of the `seat` interface: connecting to the helper, agreeing
+// a version with it, and asking it for devices (display-core R9, R12, R13;
+// scene-workers R5, R8, R16).
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_SEAT_CLIENT_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_SEAT_CLIENT_H_
 
 #include <fcntl.h>
 
-#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <map>
@@ -13,7 +13,9 @@
 #include <string>
 #include <utility>
 
+#include "protocol/seat.h"
 #include "shared/interface.h"
+#include "shared/transport.h"
 #include "shared/unique_fd.h"
 
 namespace solibre::display {
@@ -49,19 +51,23 @@ class SeatClient {
  public:
   /// Connects to the helper socket at `path`, trying again every
   /// `retry.retry_ms` for up to `retry.total_ms` while it isn't there yet
-  /// (R9). The errno of the last try on a failure. `waits` is the system's
-  /// clock and sleep when it is null.
+  /// (R9), or its connection ends before the helper's `hello` arrives (a
+  /// helper that is ending, R16). The helper speaks first: the client agrees
+  /// a version with its `hello` (R5) and answers with its own. The errno of
+  /// the last try on a failure, `EPROTO` for one that ended or disagreed at
+  /// the handshake. `waits` is the system's clock and sleep when it is null.
   static std::expected<std::unique_ptr<SeatClient>, int> Connect(
       const std::string &path, RetryPolicy retry, Waits *waits = nullptr);
 
-  /// A client over a connected socket.
+  /// A client over a connected socket whose handshake is done.
   static std::unique_ptr<SeatClient> Adopt(UniqueFd socket);
 
   /// Asks the helper to open `path` with `flags` less `O_CLOEXEC`, and
   /// gives the descriptor, close-on-exec, with its handle. The reply's errno
   /// when the helper refuses; `EINVAL` or `ENAMETOOLONG`, sending nothing,
   /// for a path the protocol can't carry; `ENODEV` when the helper is lost,
-  /// and `EPROTO` for a reply that isn't one.
+  /// and `EPROTO` for an answer that isn't one the codec accepts or that
+  /// `open` can't be answered with, which loses the helper.
   std::expected<SeatDevice, int> Open(const std::string &path, int flags);
 
   /// Gives a device back: tells the helper, waits for its reply and closes
@@ -89,7 +95,14 @@ class SeatClient {
  private:
   explicit SeatClient(UniqueFd socket) : socket_(std::move(socket)) {}
 
-  bool Send(const std::byte *bytes, std::size_t size);
+  /// Sends a packet; sets the lost state when it can't be sent.
+  bool Send(const std::expected<Outgoing, EncodeError> &packet);
+  /// Takes the helper's next message, waiting for it: `ENODEV` when the helper
+  /// is gone and `EPROTO` for a message the decoder rejects, either of which
+  /// sets the lost state.
+  std::expected<protocol::seat::FromHelper, int> Read();
+  /// R5, from the client's side.
+  bool Handshake();
   void GiveBack(std::uint32_t handle);
 
   UniqueFd socket_;

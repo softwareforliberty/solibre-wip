@@ -34,6 +34,11 @@ class ProcessOps : public Interface {
   /// Sends `signal` to a process the helper started.
   [[nodiscard]] virtual std::expected<void, int> Signal(std::int32_t pid,
                                                         int signal) = 0;
+
+  /// Ends every process of `display-worker` and `app`, those this helper
+  /// started and any other, for up to 5 seconds (R13). Gives true when some
+  /// remain.
+  [[nodiscard]] virtual bool EndDisplayProcesses() = 0;
 };
 
 /// One connection's processes: what it started and has not yet seen end.

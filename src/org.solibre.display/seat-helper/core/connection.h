@@ -14,8 +14,8 @@
 #include <vector>
 
 #include "policy.h"
+#include "protocol/seat.h"
 #include "shared/devices.h"
-#include "shared/protocol.h"
 
 namespace solibre::display {
 
@@ -52,7 +52,7 @@ class DeviceOps : public LinkReader {
 /// The reply to a request, the descriptor that goes with it (borrowed from the
 /// port until its take-back), and a take-back that failed on the way.
 struct Handled {
-  Reply reply;
+  protocol::seat::Reply reply;
   std::optional<int> descriptor;
   std::optional<TakeBackFailure> take_back_failure;
 };
@@ -64,17 +64,17 @@ class Connection {
 
   Connection(DeviceOps &ops, std::string_view devices_folder);
 
-  /// Applies the `open` table's rows in order, or the `close` rule.
-  Handled Handle(const Request &request);
+  /// Applies the `open` table's rows in order.
+  Handled Handle(const protocol::seat::Open &request);
+
+  /// Applies the `close` rule.
+  Handled Handle(const protocol::seat::Close &request);
 
   /// Takes back every device still held, in the order they were opened, and
   /// gives each failure.
   std::vector<TakeBackFailure> TakeBackAll();
 
  private:
-  Handled Open(const OpenRequest &request);
-  Handled Close(const CloseRequest &request);
-
   DeviceOps *ops_;
   std::string devices_folder_;
   std::set<DeviceHandle> held_;

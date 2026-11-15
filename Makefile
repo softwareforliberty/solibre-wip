@@ -388,8 +388,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_display-core     := $(wildcard src/$(KDL_BUNDLE)/core/*.cc)
     CXX_ALSO_display-protocol = $(PROTOGEN_DIR)/all_types.cc \
         $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .cc,$(PROTOCOLS)))
-    CXX_ALSO_display-sys      := $(CXX_ALSO_display-core) \
-        $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc)
+    # The helper's tests and the core's system tests link the generated seat
+    # codec; the shared transport comes with each kind's shared layer.
+    CXX_ALSO_seat-core        = $(PROTOGEN_DIR)/seat.cc
+    CXX_ALSO_seat-sys         = $(PROTOGEN_DIR)/seat.cc
+    CXX_ALSO_display-sys      = $(CXX_ALSO_display-core) \
+        $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc) $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_display-text     := $(CXX_ALSO_display-core)
     CXX_ALSO_display-render   := $(CXX_ALSO_display-core)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
@@ -1541,14 +1545,6 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	cd $(FUZZ_OBJ) && ./$(1) -max_total_time=$(FUZZ_TIME) -timeout=10 corpus-$(1)
 
     endef
-    $(eval $(call fuzz_program,fuzz_seat_request,\
-        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_seat_request.cc \
-        src/$(DISPLAY_BUNDLE)/shared/protocol.cc \
-        src/$(DISPLAY_BUNDLE)/shared/devices.cc \
-        src/$(DISPLAY_BUNDLE)/seat-helper/core/policy.cc,\
-        -Isrc/$(DISPLAY_BUNDLE) -Isrc/$(DISPLAY_BUNDLE)/seat-helper,\
-        $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
-        src/$(DISPLAY_BUNDLE)/seat-helper/core/*.h)))
     # One harness for each generated decoder (scene-workers Q2): the harness, the
     # shared transport and the interface's generated codec.
     define codec_fuzzer
@@ -1569,7 +1565,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         src/$(KDL_BUNDLE)/core/*.h)))
 
     .PHONY: _fuzz
-    _fuzz: _fuzz-fuzz_seat_request $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_parse
+    _fuzz: $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_parse
 
     # ── Our KDL parser (R55) ──────────────────────────────────────────────────
     # The parser's sources, compiled with the target's C++ flags and archived
@@ -1624,8 +1620,11 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(SEAT_SRC_DIR)/sys/*.cc)
     # The helper never links the sealed memory (it makes and maps no memfds).
     SEAT_SHARED       := $(filter-out %/sealed.cc,$(wildcard $(SHARED_SRC_DIR)/*.cc))
+    # The generated codecs of the interfaces it speaks, for those that have a schema.
+    SEAT_CODECS       := $(filter seat,$(PROTOCOLS))
     SEAT_OBJECTS      := $(patsubst $(SEAT_SRC_DIR)/%.cc,$(SEAT_WORK)/%.o,$(SEAT_SOURCES)) \
-        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(SEAT_WORK)/shared/%.o,$(SEAT_SHARED))
+        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(SEAT_WORK)/shared/%.o,$(SEAT_SHARED)) \
+        $(addprefix $(SEAT_WORK)/protocol/,$(addsuffix .o,$(SEAT_CODECS)))
     SEAT_LINKS        := $(LIBCXX_BUNDLE)
     SEAT_CXXFLAGS     := -I$(SEAT_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) -I$(OBJ)/include \
         -I$(PROTOGEN_OUT)
@@ -1644,6 +1643,10 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$(CXX_TARGET) $(SEAT_CXXFLAGS) -MMD -MP -c -o $@ $<
 
     $(SEAT_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(SEAT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(SEAT_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    $(SEAT_WORK)/protocol/%.o: $(PROTOGEN_DIR)/%.cc $(SEAT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
 	mkdir -p $(dir $@)
 	$(CXX_TARGET) $(SEAT_CXXFLAGS) -MMD -MP -c -o $@ $<
 
@@ -2071,8 +2074,11 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     DISPLAY_LINK_LIBS ?= -nostdlib++ -lc++
     DISPLAY_SOURCES   := $(wildcard $(DISPLAY_SRC_DIR)/*.cc $(DISPLAY_SRC_DIR)/*/*.cc)
     DISPLAY_SHARED    := $(wildcard $(SHARED_SRC_DIR)/*.cc)
+    # The generated codecs of the interfaces it speaks, for those that have a schema.
+    DISPLAY_CODECS    := $(filter seat,$(PROTOCOLS))
     DISPLAY_OBJECTS   := $(patsubst $(DISPLAY_SRC_DIR)/%.cc,$(DISPLAY_WORK)/%.o,$(DISPLAY_SOURCES)) \
-        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(DISPLAY_WORK)/shared/%.o,$(DISPLAY_SHARED))
+        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(DISPLAY_WORK)/shared/%.o,$(DISPLAY_SHARED)) \
+        $(addprefix $(DISPLAY_WORK)/protocol/,$(addsuffix .o,$(DISPLAY_CODECS)))
     # The prefixes' include folders of the libraries whose headers it reads.
     DISPLAY_LIBRARY_INCLUDES = $(UDEV_PREFIX)/include $(LIBINPUT_PREFIX)/include \
         $(XKBCOMMON_PREFIX)/include $(FREETYPE_PREFIX)/include/freetype2 \
@@ -2122,6 +2128,10 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
 
     $(DISPLAY_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    $(DISPLAY_WORK)/protocol/%.o: $(PROTOGEN_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
 	mkdir -p $(dir $@)
 	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
 

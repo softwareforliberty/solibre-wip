@@ -1,6 +1,7 @@
-// Covers: display-core R2, R7
+// Covers: display-core R2, R7; scene-workers R13
 //
-// The helper's folder messages and its take-back line, word for word.
+// The helper's folder messages, its take-back line and its line for display
+// processes that remain, word for word.
 #include "core/messages.h"
 
 #include "../../../support/check.h"
@@ -12,6 +13,7 @@ using solibre::display::CannotTakeBackMessage;
 using solibre::display::FailureMessage;
 using solibre::display::IsAFolderMessage;
 using solibre::display::NotAFolderMessage;
+using solibre::display::ProcessesRemainMessage;
 
 void TestTheFolderMessages() {
   CHECK(NotAFolderMessage("run/org.solibre.display") ==
@@ -37,6 +39,11 @@ void TestTheFailureMessageGivesWhatFailedAndWhy() {
         "seat-helper: PR_CAPBSET_DROP: Operation not permitted");
 }
 
+void TestTheProcessesRemainMessageIsFixed() {
+  CHECK(ProcessesRemainMessage() ==
+        "seat-helper: display processes remain after 5 seconds");
+}
+
 }  // namespace
 
 int main() {
@@ -44,5 +51,6 @@ int main() {
   TestTheCreateMessageGivesTheReason();
   TestTheTakeBackMessageGivesTheReason();
   TestTheFailureMessageGivesWhatFailedAndWhy();
+  TestTheProcessesRemainMessageIsFixed();
   return check_status();
 }

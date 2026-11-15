@@ -127,6 +127,9 @@ stand_in_seat_helper() {
   printf 'int StandInSys() { return 2; }\n' \
     >"${display}/seat-helper/sys/other.cc"
   printf 'int StandInShared() { return 3; }\n' >"${display}/shared/devices.cc"
+  # The generated codecs need the real headers too: with no schema, the
+  # programs link none.
+  rm -f "${display}"/protocol/*.kdl
 }
 
 # A stand-in for the display core's sources, which need the real libraries'

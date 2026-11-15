@@ -7,21 +7,20 @@
 #include <unistd.h>
 
 #include <algorithm>
-#include <array>
 #include <cerrno>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <expected>
 #include <memory>
 #include <optional>
 #include <string>
 #include <thread>
 #include <utility>
-#include <vector>
+#include <variant>
 
-#include "shared/protocol.h"
+#include "protocol/seat.h"
+#include "shared/transport.h"
 #include "shared/unique_fd.h"
 #include "sys/clock.h"
 
@@ -29,56 +28,10 @@ namespace solibre::display {
 
 namespace {
 
-/// A reply's bytes and the descriptors it carried, which the caller owns.
-struct ReplyMessage {
-  std::vector<std::byte> bytes;
-  std::vector<UniqueFd> descriptors;
-  bool damaged = false;  // Cut short, or its control data was.
-  bool closed = false;   // The helper hung up or the read failed.
-};
+namespace seat = protocol::seat;
 
-// The control buffer's room for descriptors: one more than the protocol
-// allows, so that a second one shows.
-constexpr std::size_t kMostDescriptors = 2;
-
-// The socket calls take the system's generic byte and address types and a
-// control buffer laid out by macros.
-// NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-bounds-array-to-pointer-decay,misc-include-cleaner)
-
-ReplyMessage ReceiveReply(int socket) {
-  std::array<std::byte, kReplySize + 1> buffer{};
-  alignas(cmsghdr) std::array<char, CMSG_SPACE(sizeof(int) * kMostDescriptors)>
-      control{};
-  iovec vector{buffer.data(), buffer.size()};
-  msghdr header{};
-  header.msg_iov = &vector;
-  header.msg_iovlen = 1;
-  header.msg_control = control.data();
-  header.msg_controllen = control.size();
-  ssize_t got = ::recvmsg(socket, &header, MSG_CMSG_CLOEXEC);
-  while (got == -1 && errno == EINTR) {
-    got = ::recvmsg(socket, &header, MSG_CMSG_CLOEXEC);
-  }
-  ReplyMessage received;
-  received.closed = got <= 0;
-  const auto length = static_cast<std::ptrdiff_t>(std::max<ssize_t>(got, 0));
-  received.bytes.assign(buffer.begin(), buffer.begin() + length);
-  received.damaged = (header.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) != 0;
-  // The helper sends one control message at most: the first is the one that
-  // counts, and a longer one is `damaged` by `MSG_CTRUNC`.
-  const cmsghdr *const message = CMSG_FIRSTHDR(&header);
-  if (message != nullptr && message->cmsg_level == SOL_SOCKET &&
-      message->cmsg_type == SCM_RIGHTS) {
-    std::vector<int> fds((message->cmsg_len - CMSG_LEN(0)) / sizeof(int));
-    std::memcpy(fds.data(), CMSG_DATA(message), fds.size() * sizeof(int));
-    for (const int fd : fds) {
-      received.descriptors.emplace_back(fd);
-    }
-  }
-  return received;
-}
-
-// NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-bounds-array-to-pointer-decay,misc-include-cleaner)
+// The longest path an `open` carries: the schema's `max` for its path.
+constexpr std::size_t kMaxOpenPath = 255;
 
 // The real clock, and the real sleep.
 class SystemWaits : public Waits {
@@ -110,10 +63,18 @@ std::expected<std::unique_ptr<SeatClient>, int> SeatClient::Connect(
     if (!socket.Valid()) {
       return std::unexpected(errno);
     }
+    int error = 0;
     if (::connect(socket.Get(), generic, sizeof(address)) == 0) {
-      return Adopt(std::move(socket));
+      auto client = Adopt(std::move(socket));
+      if (client->Handshake()) {
+        return client;
+      }
+      // A helper that is ending closes the connection before its `hello`:
+      // try again, as for a refusal (R16).
+      error = EPROTO;
+    } else {
+      error = errno;
     }
-    const int error = errno;
     if (clock.NowMs() + retry.retry_ms > give_up_at) {
       return std::unexpected(error);
     }
@@ -138,55 +99,86 @@ bool SeatClient::OnReadable() {
   return lost_;
 }
 
-bool SeatClient::Send(const std::byte *bytes, std::size_t size) {
-  const ssize_t put = ::send(socket_.Get(), bytes, size, MSG_NOSIGNAL);
-  if (put != static_cast<ssize_t>(size)) {
+bool SeatClient::Send(const std::expected<Outgoing, EncodeError> &packet) {
+  if (!packet || !solibre::display::Send(socket_.Get(), *packet)) {
     lost_ = true;
     return false;
   }
   return true;
 }
 
+std::expected<seat::FromHelper, int> SeatClient::Read() {
+  auto received = Receive(socket_.Get(), seat::kMaxSize);
+  // A read that a signal interrupted is read again.
+  while (!received && received.error() == EINTR) {
+    received = Receive(socket_.Get(), seat::kMaxSize);
+  }
+  if (!received) {
+    lost_ = true;
+    return std::unexpected(ENODEV);
+  }
+  std::optional<Incoming> incoming = *std::move(received);
+  if (!incoming) {
+    lost_ = true;
+    return std::unexpected(ENODEV);
+  }
+  auto message = seat::DecodeFromHelper(*std::move(incoming));
+  if (!message) {
+    lost_ = true;
+    return std::unexpected(EPROTO);
+  }
+  return std::move(*message);
+}
+
+// R5: the helper speaks first, and the core answers with its own `hello`.
+bool SeatClient::Handshake() {
+  const auto message = Read();
+  if (!message) {
+    return false;
+  }
+  const auto *hello = std::get_if<seat::Hello>(&*message);
+  if (hello == nullptr || !seat::Agree(*hello)) {
+    lost_ = true;
+    return false;
+  }
+  return Send(seat::Encode(seat::Hello{seat::kMinVersion, seat::kMaxVersion}));
+}
+
 std::expected<SeatDevice, int> SeatClient::Open(const std::string &path,
                                                 int flags) {
-  const auto request =
-      EncodeOpen(static_cast<std::uint32_t>(flags & ~O_CLOEXEC), path);
+  if (path.size() > kMaxOpenPath) {
+    return std::unexpected(ENAMETOOLONG);
+  }
+  const auto request = seat::Encode(
+      seat::Open{static_cast<std::uint32_t>(flags & ~O_CLOEXEC), path});
   if (!request) {
-    return std::unexpected(path.size() > kMaxPathLength ? ENAMETOOLONG
-                                                        : EINVAL);
+    return std::unexpected(EINVAL);
   }
-  if (lost_ || !Send(request->data(), request->size())) {
+  if (lost_ || !Send(request)) {
     return std::unexpected(ENODEV);
   }
-  ReplyMessage received = ReceiveReply(socket_.Get());
-  if (received.closed) {
-    lost_ = true;
-    return std::unexpected(ENODEV);
+  auto answer = Read();
+  if (!answer) {
+    return std::unexpected(answer.error());
   }
-  const auto reply =
-      received.damaged ? std::nullopt : DecodeReply(received.bytes);
-  if (!reply) {
-    lost_ = true;
-    return std::unexpected(EPROTO);
+  if (auto *opened = std::get_if<seat::Opened>(&*answer)) {
+    return SeatDevice{std::move(opened->descriptor), opened->handle};
   }
-  if (reply->status != ReplyStatus::kOk) {
+  const auto *reply = std::get_if<seat::Reply>(&*answer);
+  if (reply != nullptr && reply->status == seat::ReplyStatus::kError) {
     return std::unexpected(static_cast<int>(reply->value));
   }
-  if (received.descriptors.size() != 1) {
-    return std::unexpected(EPROTO);
-  }
-  return SeatDevice{std::move(received.descriptors.front()), reply->value};
+  // An `ok` where `opened` belongs, or a message of another kind.
+  lost_ = true;
+  return std::unexpected(EPROTO);
 }
 
 void SeatClient::GiveBack(std::uint32_t handle) {
-  if (lost_) {
+  if (lost_ || !Send(seat::Encode(seat::Close{handle}))) {
     return;
   }
-  const auto request = EncodeClose(handle);
-  if (!Send(request.data(), request.size())) {
-    return;
-  }
-  if (ReceiveReply(socket_.Get()).closed) {
+  const auto answer = Read();
+  if (answer && !std::holds_alternative<seat::Reply>(*answer)) {
     lost_ = true;
   }
 }

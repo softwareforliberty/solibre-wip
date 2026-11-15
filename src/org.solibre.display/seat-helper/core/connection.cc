@@ -6,19 +6,19 @@
 #include <optional>
 #include <string_view>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "policy.h"
+#include "protocol/seat.h"
 #include "shared/devices.h"
-#include "shared/protocol.h"
 
 namespace solibre::display {
 
 namespace {
 
 Handled Refused(int error) {
-  const Reply reply{ReplyStatus::kError, static_cast<std::uint32_t>(error)};
+  const protocol::seat::Reply reply{protocol::seat::ReplyStatus::kError,
+                                    static_cast<std::uint32_t>(error)};
   return Handled{reply, std::nullopt, std::nullopt};
 }
 
@@ -27,15 +27,8 @@ Handled Refused(int error) {
 Connection::Connection(DeviceOps &ops, std::string_view devices_folder)
     : ops_(&ops), devices_folder_(devices_folder) {}
 
-Handled Connection::Handle(const Request &request) {
-  if (const auto *open = std::get_if<OpenRequest>(&request)) {
-    return Open(*open);
-  }
-  return Close(std::get<CloseRequest>(request));
-}
-
 // The rows of the `open` table, in the spec's order.
-Handled Connection::Open(const OpenRequest &request) {
+Handled Connection::Handle(const protocol::seat::Open &request) {
   if (const std::optional<int> error = CheckFlags(request.flags)) {
     return Refused(*error);
   }
@@ -58,17 +51,19 @@ Handled Connection::Open(const OpenRequest &request) {
   if (!descriptor) {
     return Refused(descriptor.error());
   }
-  const Handled handled{Reply{ReplyStatus::kOk, next_}, *descriptor,
-                        std::nullopt};
+  const Handled handled{
+      protocol::seat::Reply{protocol::seat::ReplyStatus::kOk, next_},
+      *descriptor, std::nullopt};
   held_.insert(next_++);
   return handled;
 }
 
-Handled Connection::Close(const CloseRequest &request) {
+Handled Connection::Handle(const protocol::seat::Close &request) {
   if (held_.erase(request.handle) == 0) {
     return Refused(EBADF);
   }
-  return Handled{Reply{}, std::nullopt, ops_->TakeBack(request.handle)};
+  return Handled{protocol::seat::Reply{}, std::nullopt,
+                 ops_->TakeBack(request.handle)};
 }
 
 std::vector<TakeBackFailure> Connection::TakeBackAll() {

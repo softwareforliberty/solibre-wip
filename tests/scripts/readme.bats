@@ -171,15 +171,14 @@
   [[ "${row}" == *"libc++ on musl"* && "${row}" != *libstdc++* ]]
 }
 
-# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
-# Covers: display-core R53
-@test "gui.md says the seat helper's request decoder is hand-written until scene-workers" {
+# Covers: scene-workers R61
+@test "gui.md's Protocol section names no parser of untrusted data outside the generator" {
   local protocol
   protocol="$(sed -n '/^## Protocol/,/^## Input and output/p' docs/architecture/gui.md \
     | tr '\n' ' ' | tr -s ' ')"
 
-  [[ "${protocol}" == *"seat helper's request decoder"*"hand-written"* ]]
-  [[ "${protocol}" == *"fuzz"*"until \`scene-workers\` moves it onto the generator"* ]]
+  [[ "${protocol}" == *"Every parser of untrusted data comes from the one generator"* ]]
+  [[ "${protocol}" != *"hand-written"* && "${protocol}" != *"exception"* ]]
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.

@@ -21,13 +21,12 @@ teardown() {
   rm -rf "${work}"
 }
 
-@test "_fuzz builds a harness over the helper's request decoder and one over the KDL parser" {
+@test "_fuzz builds a harness over the KDL parser and none over a hand-written request decoder" {
   run dry_run_fuzz
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"tests/org.solibre.display/fuzz/fuzz_seat_request.cc"* ]]
-  [[ "${output}" == *"src/org.solibre.display/shared/protocol.cc"* ]]
-  [[ "${output}" == *"src/org.solibre.display/seat-helper/core/policy.cc"* ]]
+  [[ "${output}" != *"fuzz_seat_request"* ]]
+  [[ "${output}" != *"shared/protocol.cc"* ]]
   [[ "${output}" == *"tests/org.solibre.kdl/fuzz/fuzz_parse.cc"* ]]
   [[ "${output}" == *"src/org.solibre.kdl/core/parser.cc"* ]]
 }
@@ -62,7 +61,7 @@ teardown() {
 @test "_fuzz runs each harness for 60 seconds from a fresh copy of its corpus" {
   run dry_run_fuzz
 
-  [[ "${output}" == *"cp tests/org.solibre.display/fuzz/corpus/fuzz_seat_request/"* ]]
+  [[ "${output}" == *"cp tests/org.solibre.display/fuzz/corpus/fuzz_seat_from_core/"* ]]
   [[ "${output}" == *"cp tests/org.solibre.kdl/fuzz/corpus/fuzz_parse/"* ]]
   [[ "${output}" == *"-max_total_time=60 -timeout=10 "* ]]
 }
@@ -82,7 +81,7 @@ teardown() {
 
 @test "each harness has a committed seed corpus that the fuzzer can start from" {
   local harness folder
-  for harness in display/fuzz/corpus/fuzz_seat_request kdl/fuzz/corpus/fuzz_parse \
+  for harness in kdl/fuzz/corpus/fuzz_parse \
     display/fuzz/corpus/fuzz_seat_from_core display/fuzz/corpus/fuzz_seat_from_helper \
     display/fuzz/corpus/fuzz_worker_from_core display/fuzz/corpus/fuzz_worker_from_worker \
     display/fuzz/corpus/fuzz_app_from_app display/fuzz/corpus/fuzz_app_from_worker; do

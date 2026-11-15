@@ -32,24 +32,26 @@
 #include "failed_with.h"
 #include "monotonic_ms.h"
 #include "open_path.h"
+#include "protocol/seat.h"
 #include "scripted_helper.h"
-#include "shared/protocol.h"
 #include "shared/unique_fd.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+namespace seat = solibre::display::protocol::seat;
 using solibre::display::Answer;
-using solibre::display::CloseRequest;
 using solibre::display::DescriptorFlags;
 using solibre::display::Error;
 using solibre::display::FailedWith;
 using solibre::display::HangUp;
+using solibre::display::HelloListener;
 using solibre::display::MakeSocketPair;
 using solibre::display::MonotonicMs;
 using solibre::display::Ok;
+using solibre::display::OnConnect;
+using solibre::display::Opened;
 using solibre::display::OpenPath;
-using solibre::display::OpenRequest;
 using solibre::display::RetryPolicy;
 using solibre::display::RunTreeCases;
 using solibre::display::ScratchTree;
@@ -99,8 +101,8 @@ class Pair {
 // A helper that gives a file and handle 7 to every open and accepts every
 // close.
 Answer GivesHandleSeven(const solibre::display::Request &request) {
-  if (std::holds_alternative<OpenRequest>(request)) {
-    return Ok(7, {SomeFile()});
+  if (std::holds_alternative<seat::Open>(request)) {
+    return Opened(7, SomeFile());
   }
   return Ok(0);
 }
@@ -119,7 +121,7 @@ void TestOpenSendsTheFlagsAndThePathAsAsked() {
   CHECK(device.has_value());
   const auto requests = pair.Requests();
   CHECK(requests.size() == 1);
-  const auto &open = std::get<OpenRequest>(requests.at(0));
+  const auto &open = std::get<seat::Open>(requests.at(0));
   CHECK(open.path == "/virtual/devices/dri/card0");
   CHECK(open.flags == static_cast<std::uint32_t>(kReadWrite));
 }
@@ -131,7 +133,7 @@ void TestOpenDropsCloseOnExecFromTheFlagsButTheDescriptorHasIt() {
   CHECK(device.has_value());
   CHECK(CloseOnExec(device->fd.Get()));
   const auto requests = pair.Requests();
-  const auto &open = std::get<OpenRequest>(requests.at(0));
+  const auto &open = std::get<seat::Open>(requests.at(0));
   CHECK(open.flags == static_cast<std::uint32_t>(kReadOnly | O_NONBLOCK));
 }
 
@@ -186,7 +188,7 @@ void TestCloseSendsTheHandleAndClosesTheDescriptor() {
   pair->Close(std::move(*device));
   const auto requests = pair.Requests();
   CHECK(requests.size() == 2);
-  CHECK(std::get<CloseRequest>(requests.at(1)).handle == 7);
+  CHECK(std::get<seat::Close>(requests.at(1)).handle == 7);
   CHECK(!IsOpen(fd));
   CHECK(!pair->Lost());
 }
@@ -199,7 +201,7 @@ void TestCloseWaitsForTheHelpersReplyBeforeItReturns() {
     order.push_back(step);
   };
   Pair pair([&](const solibre::display::Request &request) {
-    if (std::holds_alternative<CloseRequest>(request)) {
+    if (std::holds_alternative<seat::Close>(request)) {
       note(1);
     }
     return GivesHandleSeven(request);
@@ -293,25 +295,29 @@ struct WatchedPipe {
 };
 // NOLINTEND(misc-include-cleaner,misc-non-private-member-variables-in-classes)
 
-void TestAnOkReplyWithTwoDescriptorsIsAProtocolErrorAndKeepsNone() {
+void TestAnOpenedWithTwoDescriptorsIsAProtocolErrorAndKeepsNone() {
   const WatchedPipe first;
   const WatchedPipe second;
   Pair pair([&](const solibre::display::Request &) {
-    return Ok(3, {first.write_end, second.write_end});
+    Answer answer = Opened(3, first.write_end);
+    answer.descriptors.push_back(second.write_end);
+    return answer;
   });
   CHECK(FailedWith(pair->Open("/virtual/devices/a", kReadOnly), EPROTO));
+  CHECK(pair->Lost());
   CHECK(first.WriteEndIsGone());
   CHECK(second.WriteEndIsGone());
 }
 
-void TestAnErrorReplyThatCarriesADescriptorStillGivesTheErrno() {
+void TestAnErrorReplyThatCarriesADescriptorIsAProtocolErrorAndKeepsNone() {
   const WatchedPipe pipe;
   Pair pair([&](const solibre::display::Request &) {
     Answer answer = Error(EACCES);
     answer.descriptors = {pipe.write_end};
     return answer;
   });
-  CHECK(FailedWith(pair->Open("/virtual/devices/a", kReadOnly), EACCES));
+  CHECK(FailedWith(pair->Open("/virtual/devices/a", kReadOnly), EPROTO));
+  CHECK(pair->Lost());
   CHECK(pipe.WriteEndIsGone());
 }
 
@@ -391,7 +397,7 @@ void TestOpenRestrictedGivesACloseOnExecDescriptor() {
   CHECK(fd.has_value());
   CHECK(CloseOnExec(*fd));
   const auto requests = pair.Requests();
-  const auto &open = std::get<OpenRequest>(requests.at(0));
+  const auto &open = std::get<seat::Open>(requests.at(0));
   CHECK(open.flags == static_cast<std::uint32_t>(kReadOnly | O_NONBLOCK));
   pair->CloseRestricted(*fd);
 }
@@ -404,8 +410,8 @@ void TestOpenRestrictedGivesTheErrnoOfAnErrorReply() {
 void TestCloseRestrictedSendsTheHandleOfThatDescriptor() {
   int next = 10;
   Pair pair([&next](const solibre::display::Request &request) {
-    if (std::holds_alternative<OpenRequest>(request)) {
-      return Ok(static_cast<std::uint32_t>(next++), {SomeFile()});
+    if (std::holds_alternative<seat::Open>(request)) {
+      return Opened(static_cast<std::uint32_t>(next++), SomeFile());
     }
     return Ok(0);
   });
@@ -416,8 +422,8 @@ void TestCloseRestrictedSendsTheHandleOfThatDescriptor() {
   pair->CloseRestricted(*first);
   const auto requests = pair.Requests();
   CHECK(requests.size() == 4);
-  CHECK(std::get<CloseRequest>(requests.at(2)).handle == 11);
-  CHECK(std::get<CloseRequest>(requests.at(3)).handle == 10);
+  CHECK(std::get<seat::Close>(requests.at(2)).handle == 11);
+  CHECK(std::get<seat::Close>(requests.at(3)).handle == 10);
   CHECK(!IsOpen(*first));
   CHECK(!IsOpen(*second));
 }
@@ -475,13 +481,6 @@ UniqueFd BindAt(const std::string &path, bool listen) {
 
 UniqueFd Listen(const std::string &path) { return BindAt(path, true); }
 
-void TestConnectReachesAHelperThatIsListening(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/socket";
-  const UniqueFd listener = Listen(path);
-  const auto client = SeatClient::Connect(path, RetryPolicy{10, 500});
-  CHECK(client.has_value());
-}
-
 // A clock that only the waits move, and the waits it was asked for, in place of
 // the real time.
 class FakeTime : public Waits {
@@ -507,13 +506,65 @@ class FakeTime : public Waits {
   std::function<void(std::size_t)> on_wait_;
 };
 
+// A helper listening at `path` that treats each connection as `action` says.
+std::unique_ptr<HelloListener> ListenAt(const std::string &path,
+                                        std::vector<OnConnect> actions) {
+  return std::make_unique<HelloListener>(Listen(path), std::move(actions));
+}
+
+void TestConnectReachesAHelperThatIsListening(const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/socket";
+  const auto helper = ListenAt(path, {OnConnect::kHello});
+  const auto client = SeatClient::Connect(path, RetryPolicy{10, 500});
+  CHECK(client.has_value());
+}
+
+void TestConnectAnswersTheHelpersHelloWithItsOwn(const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/socket";
+  const auto helper = ListenAt(path, {OnConnect::kHello});
+  const auto client = SeatClient::Connect(path, RetryPolicy{10, 500});
+  CHECK(client.has_value());
+  const auto hello = helper->ClientHello();
+  CHECK(hello.has_value());
+  if (hello) {
+    CHECK(hello->min_version == seat::kMinVersion);
+    CHECK(hello->max_version == seat::kMaxVersion);
+  }
+}
+
+void TestConnectTriesAgainWhenTheConnectionEndsBeforeTheHello(
+    const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/socket";
+  const auto helper = ListenAt(path, {OnConnect::kHangUp, OnConnect::kHello});
+  FakeTime time;
+  const auto client = SeatClient::Connect(path, RetryPolicy{20, 3000}, &time);
+  CHECK(client.has_value());
+  CHECK(time.Waited() == (std::vector<int>{20}));
+  CHECK(helper->Accepted() == 2);
+}
+
+void TestConnectGivesProtocolErrorForAHelperThatNeverGreets(
+    const ScratchTree &tree) {
+  for (const OnConnect action :
+       {OnConnect::kHangUp, OnConnect::kBadHello, OnConnect::kWrongFirst}) {
+    const std::string path =
+        tree.Root() + "/socket" + std::to_string(static_cast<int>(action));
+    const auto helper = ListenAt(path, {action});
+    FakeTime time;
+    CHECK(FailedWith(SeatClient::Connect(path, RetryPolicy{10, 30}, &time),
+                     EPROTO));
+    // It kept trying within the total, as it does for a refusal.
+    CHECK(time.Waited() == (std::vector<int>{10, 10, 10}));
+  }
+}
+
 void TestConnectRetriesUntilTheHelperAppears(const ScratchTree &tree) {
   const std::string path = tree.Root() + "/socket";
-  UniqueFd listener;
+  std::unique_ptr<HelloListener> listener;
   FakeTime time;
   time.AfterEachWait([&](std::size_t waited) {
     if (waited == 3) {
-      listener = Listen(path);
+      listener = ListenAt(path, {OnConnect::kHello});
     }
   });
   const auto client = SeatClient::Connect(path, RetryPolicy{20, 3000}, &time);
@@ -568,7 +619,7 @@ void TestConnectGivesConnectionRefusedForASocketNobodyListensOn(
 void TestConnectTriesOnceWhenTheTotalIsShorterThanTheRetry(
     const ScratchTree &tree) {
   const std::string path = tree.Root() + "/socket";
-  const UniqueFd listener = Listen(path);
+  const auto listener = ListenAt(path, {OnConnect::kHello});
   CHECK(SeatClient::Connect(path, RetryPolicy{100, 50}).has_value());
 }
 
@@ -577,7 +628,7 @@ void TestConnectTakesAPathOfTheLongestLengthAndRefusesOneByteMore(
   const std::string base = tree.Root() + "/";
   const std::size_t longest = sizeof(sockaddr_un::sun_path) - 1;
   const std::string fits = base + std::string(longest - base.size(), 's');
-  const UniqueFd listener = Listen(fits);
+  const auto listener = ListenAt(fits, {OnConnect::kHello});
   CHECK(SeatClient::Connect(fits, RetryPolicy{10, 10}).has_value());
   const std::string too_long = fits + "s";
   CHECK(FailedWith(SeatClient::Connect(too_long, RetryPolicy{10, 10}),
@@ -611,8 +662,8 @@ int main(int argc, char **argv) {
   TestCloseAfterTheHelperWasLostStillClosesTheDescriptor();
   TestAMalformedReplyIsAProtocolErrorAndLosesTheHelper();
   TestAnOkReplyWithNoDescriptorIsAProtocolError();
-  TestAnOkReplyWithTwoDescriptorsIsAProtocolErrorAndKeepsNone();
-  TestAnErrorReplyThatCarriesADescriptorStillGivesTheErrno();
+  TestAnOpenedWithTwoDescriptorsIsAProtocolErrorAndKeepsNone();
+  TestAnErrorReplyThatCarriesADescriptorIsAProtocolErrorAndKeepsNone();
   TestAPathOf255BytesWithANulIsInvalidNotTooLong();
   TestAStaleInterruptedErrnoIsNoReasonToReadAgain();
   TestAReadThatFailsForAnotherReasonLosesTheHelper();
@@ -630,6 +681,9 @@ int main(int argc, char **argv) {
   TestASeatDeviceCannotBeCopied();
   RunTreeCases(argc, argv,
                {TestConnectReachesAHelperThatIsListening,
+                TestConnectAnswersTheHelpersHelloWithItsOwn,
+                TestConnectTriesAgainWhenTheConnectionEndsBeforeTheHello,
+                TestConnectGivesProtocolErrorForAHelperThatNeverGreets,
                 TestConnectRetriesUntilTheHelperAppears,
                 TestConnectGivesTheLastErrnoAfterTheTotalTime,
                 TestConnectTriesAgainWhenTheNextTryEndsExactlyAtTheTotal,
