@@ -1,7 +1,8 @@
 // The library's logic over a schema: the server's values, the edits pending
-// over them and their merging, and what `Synced` means (R7 to R10, R74, R75).
-// It owns no socket and reads no clock: the engine tells it what arrived and
-// what time it is. Pure; no system call.
+// over them and their merging, reconnecting, the change events, and what
+// `Synced` means (R5, R7 to R10, R13, R15 to R18, R74, R75). It owns no
+// socket and reads no clock: the engine tells it what arrived and what time
+// it is. Pure; no system call.
 #ifndef SOLIBRE_CONFIG_CORE_CLIENT_H_
 #define SOLIBRE_CONFIG_CORE_CLIENT_H_
 
@@ -14,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "backoff.h"
 #include "protocol.h"
 #include "schema.h"
 #include "types.h"
@@ -38,23 +40,53 @@ struct KeyChange {
   Value value;
 };
 
+/// How far Open's wait has got.
+enum class OpenState { kWaiting, kReady, kFailed };
+
+/// What Open waits on (R5): the config's values arrived, or the server refused
+/// it. A session that stopped (R18) is ready: the Config works locally.
+struct OpenResult {
+  OpenState state = OpenState::kWaiting;
+  Error error;
+};
+
+/// One change event (R13): the key paths whose value in Get changed, in schema
+/// order, and the server's values the event leaves.
+struct ChangeEvent {
+  std::vector<std::string> paths;
+  Values values;
+};
+
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 class ClientSession {
  public:
   /// The least between two writes (R9), in milliseconds.
   static constexpr double kMergeMs = 50;
+  /// The first and the longest wait before a reconnect (R16), in milliseconds.
+  static constexpr double kReconnectFirstMs = 100;
+  static constexpr double kReconnectCapMs = 2000;
 
   ClientSession(SchemaTree tree, SessionOptions options);
 
   /// A socket is connected: the session says `hello`.
   void Connected(double now_ms);
 
-  /// A message from the server. False when it doesn't fit the session.
+  /// The connection is lost, a connect failed or Open found no server: the
+  /// reconnect is due after its next wait (R16).
+  void Lost(double now_ms);
+
+  /// A message from the server. False when it doesn't fit the schema (a value
+  /// count, a kind or a key path unlike the keys'), when nothing was applied
+  /// and the engine takes the connection as lost, with no line (R16). A value
+  /// of its key's kind that fails the key's checks is held as the default.
   [[nodiscard]] bool Received(const ServerMessage &message, double now_ms);
 
   /// Time has passed: a merged send that is due goes out.
   void Tick(double now_ms);
+
+  /// Open has returned, so a later refusal is R18's.
+  void OpenReturned() { open_returned_ = true; }
 
   /// R7, R8: applies each of `changes` that changes `Current()` and passes the
   /// key's checks, and gives the paths of those kept as they were, in schema
@@ -76,12 +108,31 @@ class ClientSession {
   /// The messages to send, in order, which this takes.
   std::vector<ClientMessage> TakeSends();
 
-  /// When `Tick` next has something to do (R9), if ever.
-  [[nodiscard]] std::optional<double> Due() const { return send_due_; }
+  /// The change events since the last call, in order, which this takes.
+  std::vector<ChangeEvent> TakeChanges();
+
+  /// An event's values with the Edits pending now laid over them, so a later
+  /// event shows an Edit that a listener of an earlier one made.
+  [[nodiscard]] Values Overlay(const ChangeEvent &event) const;
+
+  /// When `Tick` or a reconnect is next due, if ever.
+  [[nodiscard]] std::optional<double> Due() const;
+
+  /// Whether the engine should connect now (R16).
+  [[nodiscard]] bool WantsConnect(double now_ms) const;
 
   /// R74: holds the values the server sent on this connection and has
   /// answered every write sent, with no merged send due.
   [[nodiscard]] bool Synced() const;
+
+  /// What Open waits on (R5).
+  [[nodiscard]] OpenResult OpenOutcome() const { return outcome_; }
+
+  /// R18: the session stopped, and sends and gets nothing more.
+  [[nodiscard]] bool Stopped() const { return stopped_; }
+
+  /// R18's line, once, when the session stopped.
+  std::optional<std::string> TakeStopLine();
 
  private:
   enum class PendingState { kUnsaved, kMerged, kSent };
@@ -104,11 +155,14 @@ class ClientSession {
   };
 
   void Recompute();
+  void Emit(const Values &before);
   void ScheduleSend(double now_ms);
   void SendMerged(double now_ms);
-  void OnOpened(const Opened &opened, double now_ms);
-  void OnWritten(const Written &written);
-  void OnChanged(const Changed &changed);
+  void Stop(WireRefusal refusal);
+  void OnRefused(WireRefusal refusal);
+  bool OnOpened(const Opened &opened, double now_ms);
+  bool OnWritten(const Written &written);
+  bool OnChanged(const Changed &changed);
   [[nodiscard]] bool CanSend() const { return connected_ && open_ready_; }
   [[nodiscard]] std::vector<std::string> PathsOf(std::vector<KeyId> keys) const;
 
@@ -119,12 +173,19 @@ class ClientSession {
   std::map<KeyId, Pending> pending_;
   std::deque<Await> awaiting_;
   std::vector<ClientMessage> sends_;
+  std::vector<ChangeEvent> changes_;
+  Backoff backoff_{kReconnectFirstMs, kReconnectCapMs};
   std::optional<double> send_due_;
+  std::optional<double> reconnect_at_;
   std::optional<double> last_write_ms_;
+  std::optional<std::string> stop_line_;
+  OpenResult outcome_;
   std::uint64_t next_write_ = 1;
   std::uint32_t handle_ = 0;
   bool connected_ = false;
   bool open_ready_ = false;
+  bool open_returned_ = false;
+  bool stopped_ = false;
 };
 
 }  // namespace solibre::config

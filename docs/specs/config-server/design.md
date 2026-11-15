@@ -270,6 +270,16 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
       state: unsaved, merged or sent with its write's place in order. Get
       is the server's values with the pending edits over them (R15, R17,
       R75). Its reconnect wait is a `Backoff {100 ms, 2 s}` (R16).
+    - A server message `DecodeServer` rejects, or that doesn't fit its
+      schema (an `opened` or `changed` with a value count or kind unlike
+      the keys', or a `changed` or `written` naming a key path it lacks),
+      is a lost connection (R16), with no line. A value of its key's kind
+      that fails the session's own `IsValid` is held as the key's
+      default, with no drop (R16). Only a `refused` gives R18's line.
+    - Each change event from `TakeChanges()` carries the server values it
+      leaves, so two events in one Dispatch each show their own.
+      `Overlay(event)` lays the edits pending at that moment over them,
+      so a later event shows an Edit an earlier event's listener made.
 
 ### File core: `<C>/file/` (pure)
 
@@ -1056,10 +1066,12 @@ whose name has a folder.
 | 2026-11-15 | Config core, Library, Boundary types | Values are indexed by a keys-only `KeyId` at every boundary; groups have no slot | architecture-reviewer 2 (spike 1): three index spaces for one config |
 | 2026-11-15 | Library, Boundary rules | `config.h` holds only the spec's API; the socket-path seam and keys by `KeyId` live in `sys/internal.h` through a friend `detail::Internal`; `types.h` drops `KeySpec` | architecture-reviewer 4, spec-reviewer 6 (spike 1): test hooks and reflection in the public header |
 | 2026-11-15 | Config core | `validate.h` is gone; `IsValid` is in `schema.h` | spec-reviewer 20, architecture-reviewer 5 (spike 1): the spike's shape |
+| 2026-11-15 | Config core, Library | A server message that doesn't fit the schema is a lost connection; each change event carries its own values; listeners run by index over those there were when the event began | spec-reviewer 12, bug-reviewer 11 (spike 1) |
 | 2026-11-15 | Config core | `Migrate` takes the source document and keeps its other top-level nodes and properties, acting on the last node of a name | spec-reviewer 17, bug-reviewer 9 (spike 1) |
 | 2026-11-15 | Init | One `service_row` table with `prepare`, `before_start` and `on_release` hooks; paths checked for truncation | architecture-reviewer 14 (spike 1) |
 | 2026-11-15 | Config core, Boundary types | Only `opened` is indexed by `KeyId` on the wire; `write`, `written` and `changed` carry key paths, turned into `KeyId`s by `ClientSession` and `Configs` | architecture-reviewer 1 (spike design 1): the KeyId sentence contradicted the protocol |
 | 2026-11-15 | Boundary rules | `config-lib-kdl` keeps `<kdl.h>`, `fixup` and `migrate` out of `libconfig.a`'s sources | architecture-reviewer 4 (spike design 1): nothing enforced the archive's link line |
 | 2026-11-15 | Init, Build | The rows' enum is `service_index`, since `struct service_row` is the table; `_config` links an app with `libconfig.a` and `libservicekit.a` alone | Spike 2: the names clashed; R59's promise became a build step |
+| 2026-11-15 | Config core | A message `DecodeServer` rejects, or naming a key path the schema lacks, is a lost connection; a value of the right kind that fails `IsValid` is held as the default, with no drop | spec-reviewer 13, bug-reviewer 4 (spike 2): R16 now says so |
 | 2026-11-15 | Config core, File core, Build, Boundary rules, Testing | `fixup` and `migrate` move to a pure `<C>/file/` with its own test kind and include rule; `libconfig.a` takes `core/` and `sys/` by wildcard and `config-lib-kdl` runs over them by folder | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list spelt twice |
 | 2026-11-15 | Library, Init | `detail::Session` is also a friend of `detail::Internal`; `services_init` copies the rules into `struct services` | architecture-reviewer 6 and 7 (spike 2): the lines lagged the code, and the rules had a hidden file-scope owner |

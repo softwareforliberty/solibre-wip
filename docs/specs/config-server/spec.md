@@ -193,10 +193,16 @@ through `make smoke-test` and `make run`.
   received none, with its own Edits applied.
 - **R16:** Dispatch reconnects: first 100 ms after the connection is lost
   or Open found no server, then after waits that double, up to 2 seconds,
-  until it succeeds.
+  until it succeeds. The library itself drops the connection, with no
+  line, when a server message can't be decoded or doesn't fit the
+  Config's schema (a value count, kind or key path unlike its keys'), or
+  past the unsent bytes limit ([Limits](#limits)), and reconnects so. A
+  server value of its key's kind that fails the library's own checks
+  (R39) is served as the key's default, with no drop.
 - **R17:** Once reconnected, the library opens the config again and sends
   every Edit the server hasn't acknowledged, merged, so each of those keys
-  takes the Edit's value (last write wins). The server's values with every
+  takes the Edit's value (last write wins). Unsaved Edits (R10) aren't
+  sent. The server's values with every
   pending Edit applied, unsaved ones included, become Get's, and the keys
   whose value changed from what Get showed get one change event.
 - **R18:** When the server refuses a `hello` or `open` that Open isn't
@@ -735,6 +741,7 @@ breaks its rule, so no path can leave its folder), `invalid-schema`,
 | A schema, encoded with its defaults and migrations | 32 KiB | `invalid-schema` |
 | A config's values, encoded | 32 KiB | R8; a server-side write refused `limit` |
 | A config file | 256 KiB | moved aside (R27); left out of a copy (R24) |
+| Unsent bytes on one Config's connection | 256 KiB | the library drops the connection and reconnects (R16, R17) |
 
 The schema's own limits are in [Schema rules](#schema-rules) and
 [Types and constraints](#types-and-constraints).
@@ -942,10 +949,13 @@ None.
 | 2026-11-15 | Scope | In scope adds `src/org.solibre.service-kit/` and the display bundle's moved files, includes, test kinds and Makefile rules | architecture-reviewer 13 (design round 1): the design moves shared edges into a new bundle the scope didn't name |
 | 2026-11-15 | R56 | A run of more than 10 seconds, not 10 seconds or more, brings the wait back to 1 second | Spike: "within 10 seconds" is a quick end, so a run of exactly 10 seconds was both quick and not; display-core R35's tests keep the 10 seconds quick |
 | 2026-11-15 | Protocol | `written` carries the value the server holds for each rejected key | Spike: R39 sets the key back to the server's value, which the library can't know from the path alone |
+| 2026-11-15 | R17 | Unsaved Edits aren't sent on a reconnect | Spike: R17 said every unacknowledged Edit, and R10 sends an unsaved one only on Save |
 | 2026-11-15 | R17 | Get is the server's values with every pending Edit applied, unsaved ones included | spec-reviewer 15 (spike 1): the sentence read as dropping unsaved Edits from Get |
 | 2026-11-15 | R36, Migrations | A migration keeps the source's other top-level nodes and the `config` node's other properties; a path names the last node of its name, and an operation acts on that one only | spec-reviewer 17, bug-reviewer 9 (spike 1): which nodes a migration carries and which it acts on were unstated |
 | 2026-11-15 | R56 | The keeps-failing line is printed again only after a run of more than 10 seconds | spec-reviewer 14 (spike 1): the two clauses disagreed on a run of exactly 10 seconds |
 | 2026-11-15 | Schema rules | Rule 6 bounds migration paths to 8 names | security-reviewer 7 (spike 1): a deep `Rename` built a document the writer can't write |
 | 2026-11-15 | Constraints | Reuse names the kit's `event_loop.h`, `unique_fd.h` and `seqpacket.h` | spec-reviewer 22 (spike 1): the move deletes the files it named |
+| 2026-11-15 | R16, Limits | The library drops its connection, with no line, for a server message unlike its schema or past 256 KiB unsent | spec-reviewer 6 (spike spec 1): the library's own causes were undescribed and unbounded |
+| 2026-11-15 | R16 | The library also drops for a message it can't decode or naming a key path it lacks; a value of the right kind that fails the library's own checks is served as the default, with no drop | spec-reviewer 13, bug-reviewer 4 (spike 2): the library dropped for causes R16 didn't name, and an older library looped dropping a value a newer server accepts |
 | 2026-11-15 | R59, R62 | Fix-up and migration are a `file/` layer of their own, apart from `core/` | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list of names spelt twice |
 | 2026-11-21 | R69 | gui.md names the config server's protocol as the one exception to the generator rule, until a later task, not `scene-workers` | port onto master: scene-workers moved the seat helper's decoder onto the generator and left this one hand-written |

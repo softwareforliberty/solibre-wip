@@ -1,4 +1,5 @@
-// Covers: config-server R7, R8, R9, R10, R12, R74, R75
+// Covers: config-server R5, R7, R8, R9, R10, R12, R13, R15, R16,
+// Covers: config-server R17, R18, R39, R74, R75
 //
 // The library's session over scripted messages and times: the edits it
 // applies, merges and sends, what Synced means, and the pending edits that
@@ -546,6 +547,456 @@ void TestClosingAnUnconnectedSessionSendsNothing() {
   rig.ExpectNothingSent();
 }
 
+using solibre::config::ChangeEvent;
+using solibre::config::OpenState;
+using solibre::config::Refusal;
+using solibre::config::Refused;
+using solibre::config::WireRefusal;
+
+Value WrongKind() { return Value::String("not an int"); }
+
+// The values an `opened` carries for the test tree: a and b as given.
+std::vector<Value> Opened4(Value a, Value b) {
+  return {std::move(a), std::move(b), Value::Bool(false), Value::String("")};
+}
+
+void ExpectEvent(const ChangeEvent &event, const Paths &paths) {
+  Expect(event.paths == paths, "an event of the given paths");
+}
+
+// Takes the one event waiting, and says it is of `paths`.
+void ExpectOneEvent(Rig &rig, const Paths &paths) {
+  const std::vector<ChangeEvent> events = rig.Session().TakeChanges();
+  Expect(events.size() == 1, "one change event");
+  if (events.size() == 1) {
+    ExpectEvent(events.front(), paths);
+  }
+}
+
+void ExpectNoEvent(Rig &rig) {
+  Expect(rig.Session().TakeChanges().empty(), "no change event");
+}
+
+// The session takes the message, or says it doesn't fit.
+bool Takes(Rig &rig, const ServerMessage &message, double now) {
+  return rig.Session().Received(message, now);
+}
+
+void TestTheReconnectWaitsDoubleFrom100MillisecondsUpTo2Seconds() {
+  Rig rig;
+  double now = 0;
+  for (const double wait :
+       {100.0, 200.0, 400.0, 800.0, 1600.0, 2000.0, 2000.0}) {
+    rig.Session().Lost(now);
+    rig.ExpectDue(now + wait);
+    Expect(!rig.Session().WantsConnect(now + wait - 1), "not yet");
+    Expect(rig.Session().WantsConnect(now + wait), "now");
+    now += wait;
+    rig.Session().Connected(now);
+    static_cast<void>(rig.Session().TakeSends());
+  }
+}
+
+void TestAnOpenThatFindsNoServerWaitsTheFirstWaitToo() {
+  Rig rig;
+  Expect(!rig.Session().WantsConnect(1000), "nothing was lost yet");
+  rig.Session().Lost(0);
+  rig.ExpectDue(100.0);
+}
+
+void TestAnAnsweredOpenGoesBackToTheFirstWait() {
+  Rig rig;
+  rig.Session().Lost(0);
+  rig.Session().Connected(100);
+  static_cast<void>(rig.Session().TakeSends());
+  rig.Session().Lost(150);
+  rig.ExpectDue(350.0);
+  rig.Session().Connected(350);
+  static_cast<void>(rig.Session().TakeSends());
+  Expect(Takes(rig, ServerMessage(Welcome{1}), 350), "welcome");
+  static_cast<void>(rig.Session().TakeSends());
+  Expect(Takes(rig,
+               ServerMessage(
+                   Opened{kHandle, Opened4(Value::Int(1), Value::Int(2))}),
+               350),
+         "opened");
+  rig.Session().Lost(400);
+  rig.ExpectDue(500.0);
+}
+
+void TestALostConnectionIsNotSyncedAndSendsNothing() {
+  Rig rig;
+  rig.Open(0);
+  rig.Edit({Set(kA, Value::Int(9))}, 100);
+  rig.Session().Lost(110);
+  rig.ExpectSynced(false);
+  rig.ExpectNothingSent();
+  rig.ExpectValue(kA, Value::Int(9));
+  Expect(!rig.Session().WantsConnect(209), "waiting");
+}
+
+void TestAnEditWhileLostIsKeptAndSentOnReconnect() {
+  Rig rig;
+  rig.Open(0);
+  rig.Session().Lost(10);
+  rig.Edit({Set(kB, Value::Int(7))}, 20);
+  rig.ExpectNothingSent();
+  rig.ExpectValue(kB, Value::Int(7));
+  rig.Open(110);
+  rig.ExpectWrite({Pair("b", Value::Int(7))});
+}
+
+void TestEditsTheServerNeverAnsweredAreSentAgainMerged() {
+  Rig rig;
+  rig.Open(0);
+  rig.Edit({Set(kA, Value::Int(9))}, 100);
+  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.Edit({Set(kB, Value::Int(8))}, 110);
+  rig.Session().Lost(120);
+  rig.Open(220);
+  rig.ExpectWrite({Pair("a", Value::Int(9)), Pair("b", Value::Int(8))});
+}
+
+void TestUnsavedEditsAreNotSentOnReconnectButStayInGet() {
+  Rig rig(false);
+  rig.Open(0);
+  rig.Edit({Set(kA, Value::Int(9))}, 100);
+  rig.Session().Lost(110);
+  rig.Open(210, 5, 6);
+  rig.ExpectNothingSent();
+  rig.ExpectValue(kA, Value::Int(9));
+  rig.ExpectValue(kB, Value::Int(6));
+}
+
+void TestOnReconnectTheServersNewValuesGiveOneEventForTheKeysThatChanged() {
+  Rig rig;
+  rig.Open(0);
+  ExpectNoEvent(rig);
+  rig.Session().Lost(10);
+  rig.Open(110, 1, 30);
+  ExpectOneEvent(rig, Paths{"b"});
+}
+
+void TestTheFirstValuesFromTheServerAreAnEventWhenTheyDifferFromTheDefaults() {
+  Rig rig;
+  rig.Open(0, 5, 2);
+  ExpectOneEvent(rig, Paths{"a"});
+}
+
+void TestOwnEditsMakeNoEvent() {
+  Rig rig;
+  rig.Open(0);
+  rig.Edit({Set(kA, Value::Int(9))}, 100);
+  rig.Answer(110);
+  ExpectNoEvent(rig);
+}
+
+void TestAChangeFromElsewhereIsOneEventInSchemaOrder() {
+  Rig rig;
+  rig.Open(0);
+  rig.ChangedElsewhere({Pair("b", Value::Int(3)), Pair("a", Value::Int(4))},
+                       10);
+  ExpectOneEvent(rig, Paths{"a", "b"});
+}
+
+void TestAChangeThatLeavesGetAsItWasMakesNoEvent() {
+  Rig rig;
+  rig.Open(0);
+  rig.ChangedElsewhere({Pair("a", Value::Int(1))}, 10);
+  ExpectNoEvent(rig);
+}
+
+void TestAChangeToAKeyWithAnEditMakesNoEvent() {
+  Rig rig;
+  rig.Open(0);
+  rig.Edit({Set(kA, Value::Int(9))}, 100);
+  rig.ChangedElsewhere({Pair("a", Value::Int(50))}, 110);
+  ExpectNoEvent(rig);
+}
+
+void TestAKeyTheServerRejectedIsAnEvent() {
+  Rig rig;
+  rig.Open(0);
+  rig.Edit({Set(kA, Value::Int(9))}, 100);
+  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.Answer(110, {Pair("a", Value::Int(4))});
+  ExpectOneEvent(rig, Paths{"a"});
+}
+
+void TestTwoChangesInOneCallAreTwoEventsEachWithItsOwnValues() {
+  Rig rig;
+  rig.Open(0);
+  rig.ChangedElsewhere({Pair("a", Value::Int(10))}, 10);
+  rig.ChangedElsewhere({Pair("b", Value::Int(20))}, 20);
+  const std::vector<ChangeEvent> events = rig.Session().TakeChanges();
+  CHECK(events.size() == 2);
+  if (events.size() == 2) {
+    ExpectEvent(events[0], Paths{"a"});
+    ExpectEvent(events[1], Paths{"b"});
+    CHECK(events[0].values[kA] == Value::Int(10));
+    CHECK(events[0].values[kB] == Value::Int(2));
+    CHECK(events[1].values[kA] == Value::Int(10));
+    CHECK(events[1].values[kB] == Value::Int(20));
+  }
+}
+
+void TestEventsAreTakenOnce() {
+  Rig rig;
+  rig.Open(0);
+  rig.ChangedElsewhere({Pair("a", Value::Int(10))}, 10);
+  CHECK(rig.Session().TakeChanges().size() == 1);
+  ExpectNoEvent(rig);
+}
+
+void ExpectIn(const solibre::config::Values &values, KeyId key,
+              const Value &value) {
+  Expect(values[key] == value, "a value of an overlaid event");
+}
+
+void TestOverlayLaysThePendingEditsOverAnEventsValues() {
+  Rig rig;
+  rig.Open(0);
+  rig.ChangedElsewhere({Pair("a", Value::Int(10))}, 10);
+  rig.ChangedElsewhere({Pair("b", Value::Int(20))}, 20);
+  const std::vector<ChangeEvent> events = rig.Session().TakeChanges();
+  CHECK(events.size() == 2);
+  // An Edit made while the first event is handled shows in the second's.
+  rig.Edit({Set(kC, Value::Bool(true))}, 30);
+  if (events.size() == 2) {
+    const solibre::config::Values first = rig.Session().Overlay(events[0]);
+    ExpectIn(first, kA, Value::Int(10));
+    ExpectIn(first, kB, Value::Int(2));
+    ExpectIn(first, kC, Value::Bool(true));
+    const solibre::config::Values second = rig.Session().Overlay(events[1]);
+    ExpectIn(second, kA, Value::Int(10));
+    ExpectIn(second, kB, Value::Int(20));
+    ExpectIn(second, kC, Value::Bool(true));
+  }
+}
+
+void TestAnOpenedWithTheWrongNumberOfValuesDoesNotFit() {
+  Rig rig;
+  rig.Session().Connected(0);
+  static_cast<void>(rig.Session().TakeSends());
+  Expect(Takes(rig, ServerMessage(Welcome{1}), 0), "welcome");
+  static_cast<void>(rig.Session().TakeSends());
+  const bool took = Takes(
+      rig, ServerMessage(Opened{kHandle, {Value::Int(1), Value::Int(2)}}), 0);
+  CHECK(!took);
+  rig.ExpectSynced(false);
+  ExpectNoEvent(rig);
+}
+
+void TestAnOpenedValueOfAnotherKindDoesNotFit() {
+  Rig rig;
+  rig.Session().Connected(0);
+  static_cast<void>(rig.Session().TakeSends());
+  Expect(Takes(rig, ServerMessage(Welcome{1}), 0), "welcome");
+  static_cast<void>(rig.Session().TakeSends());
+  CHECK(!Takes(
+      rig, ServerMessage(Opened{kHandle, Opened4(WrongKind(), Value::Int(2))}),
+      0));
+}
+
+void TestAChangedValueOfAnotherKindOrOfAKeyTheSchemaLacksDoesNotFit() {
+  Rig rig;
+  rig.Open(0);
+  CHECK(!Takes(rig, ServerMessage(Changed{kHandle, {Pair("a", WrongKind())}}),
+               10));
+  CHECK(!Takes(
+      rig, ServerMessage(Changed{kHandle, {Pair("nope", Value::Int(1))}}), 10));
+  CHECK(!Takes(rig,
+               ServerMessage(Changed{kHandle, {Pair("g", Value::Bool(true))}}),
+               10));
+  rig.ExpectValue(kA, Value::Int(1));
+  ExpectNoEvent(rig);
+}
+
+void TestAMisfitChangedAppliesNoneOfItsKeys() {
+  Rig rig;
+  rig.Open(0);
+  CHECK(!Takes(
+      rig,
+      ServerMessage(Changed{
+          kHandle, {Pair("a", Value::Int(8)), Pair("nope", Value::Int(1))}}),
+      10));
+  rig.ExpectValue(kA, Value::Int(1));
+}
+
+void TestAWrittenNamingAKeyTheSchemaLacksDoesNotFit() {
+  Rig rig;
+  rig.Open(0);
+  rig.Edit({Set(kA, Value::Int(9))}, 100);
+  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  CHECK(!Takes(rig,
+               ServerMessage(Written{kHandle, {Pair("nope", Value::Int(1))}}),
+               110));
+  CHECK(!Takes(rig, ServerMessage(Written{kHandle, {Pair("a", WrongKind())}}),
+               110));
+}
+
+void TestAValueOfTheRightKindThatFailsTheChecksIsHeldAsTheDefault() {
+  Rig rig;
+  rig.Session().Connected(0);
+  static_cast<void>(rig.Session().TakeSends());
+  Expect(Takes(rig, ServerMessage(Welcome{1}), 0), "welcome");
+  static_cast<void>(rig.Session().TakeSends());
+  // 101 is an int, past a's range of 0 to 100.
+  CHECK(Takes(
+      rig,
+      ServerMessage(Opened{kHandle, Opened4(Value::Int(101), Value::Int(7))}),
+      0));
+  rig.ExpectValue(kA, Value::Int(1));
+  rig.ExpectValue(kB, Value::Int(7));
+  rig.ExpectSynced(true);
+  CHECK(Takes(rig, ServerMessage(Changed{kHandle, {Pair("b", Value::Int(-1))}}),
+              10));
+  rig.ExpectValue(kB, Value::Int(2));
+}
+
+void TestAFailingValueInAWrittenIsHeldAsTheDefaultToo() {
+  Rig rig;
+  rig.Open(0);
+  rig.Edit({Set(kA, Value::Int(9))}, 100);
+  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  CHECK(Takes(
+      rig, ServerMessage(Written{kHandle, {Pair("a", Value::Int(500))}}), 110));
+  rig.ExpectValue(kA, Value::Int(1));
+}
+
+Refused RefusedWith(WireRefusal refusal) { return Refused{refusal}; }
+
+// Connects and has hello answered, so the next message is open's answer.
+void AtOpen(Rig &rig) {
+  rig.Session().Connected(0);
+  static_cast<void>(rig.Session().TakeSends());
+  Expect(Takes(rig, ServerMessage(Welcome{1}), 0), "welcome");
+  static_cast<void>(rig.Session().TakeSends());
+}
+
+// The open that Open waits for is refused with `wire`: Open fails with
+// `named`, and the session neither stops nor prints a line.
+void ExpectOpenFailsWith(WireRefusal wire, Refusal named) {
+  Rig rig;
+  AtOpen(rig);
+  Expect(Takes(rig, ServerMessage(RefusedWith(wire)), 0), "refused");
+  const solibre::config::OpenResult outcome = rig.Session().OpenOutcome();
+  Expect(outcome.state == OpenState::kFailed, "the open failed");
+  Expect(outcome.error.refusal == named, "with the refusal named");
+  Expect(!rig.Session().Stopped(), "not stopped");
+  Expect(!rig.Session().TakeStopLine().has_value(), "no line");
+}
+
+void TestARefusalOfTheOpenOpenWaitsForFailsTheOpenWithThatRefusal() {
+  ExpectOpenFailsWith(WireRefusal::kInvalidName, Refusal::kInvalidName);
+  ExpectOpenFailsWith(WireRefusal::kInvalidSchema, Refusal::kInvalidSchema);
+  ExpectOpenFailsWith(WireRefusal::kNotPermitted, Refusal::kNotPermitted);
+  ExpectOpenFailsWith(WireRefusal::kLimit, Refusal::kLimit);
+}
+
+void TestARefusedHelloOpenWaitsForFailsTheOpenToo() {
+  Rig rig;
+  rig.Session().Connected(0);
+  static_cast<void>(rig.Session().TakeSends());
+  CHECK(Takes(rig, ServerMessage(RefusedWith(WireRefusal::kNotPermitted)), 0));
+  CHECK(rig.Session().OpenOutcome().state == OpenState::kFailed);
+  CHECK(rig.Session().OpenOutcome().error.refusal == Refusal::kNotPermitted);
+}
+
+void TestTheOpenIsWaitingUntilTheValuesArriveThenReady() {
+  Rig rig;
+  CHECK(rig.Session().OpenOutcome().state == OpenState::kWaiting);
+  AtOpen(rig);
+  CHECK(rig.Session().OpenOutcome().state == OpenState::kWaiting);
+  Expect(Takes(rig,
+               ServerMessage(
+                   Opened{kHandle, Opened4(Value::Int(1), Value::Int(2))}),
+               0),
+         "opened");
+  CHECK(rig.Session().OpenOutcome().state == OpenState::kReady);
+}
+
+void TestALateRefusalOfOpenPrintsTheLineOnceAndStops() {
+  Rig rig;
+  AtOpen(rig);
+  rig.Session().OpenReturned();
+  CHECK(Takes(rig, ServerMessage(RefusedWith(WireRefusal::kLimit)), 0));
+  CHECK(rig.Session().Stopped());
+  CHECK(rig.Session().TakeStopLine() ==
+        std::optional<std::string>("config: org.solibre.x settings: refused: "
+                                   "limit"));
+  CHECK(!rig.Session().TakeStopLine().has_value());
+  rig.ExpectDue(std::nullopt);
+  CHECK(!rig.Session().WantsConnect(100000));
+}
+
+void TestARefusalOnAReconnectStops() {
+  Rig rig;
+  rig.Open(0);
+  rig.Session().OpenReturned();
+  rig.Session().Lost(10);
+  rig.Session().Connected(110);
+  static_cast<void>(rig.Session().TakeSends());
+  Expect(Takes(rig, ServerMessage(Welcome{1}), 110), "welcome");
+  static_cast<void>(rig.Session().TakeSends());
+  CHECK(
+      Takes(rig, ServerMessage(RefusedWith(WireRefusal::kInvalidSchema)), 110));
+  CHECK(rig.Session().Stopped());
+  CHECK(rig.Session().TakeStopLine() ==
+        std::optional<std::string>("config: org.solibre.x settings: refused: "
+                                   "invalid-schema"));
+}
+
+void TestAWriteRefusalStops() {
+  Rig rig;
+  rig.Open(0);
+  rig.Session().OpenReturned();
+  rig.Edit({Set(kA, Value::Int(9))}, 100);
+  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  CHECK(Takes(rig, ServerMessage(RefusedWith(WireRefusal::kLimit)), 110));
+  CHECK(rig.Session().Stopped());
+  CHECK(rig.Session().TakeStopLine() ==
+        std::optional<std::string>("config: org.solibre.x settings: refused: "
+                                   "limit"));
+}
+
+void TestUnsupportedVersionStopsWhileOpenIsWaitingToo() {
+  Rig rig;
+  rig.Session().Connected(0);
+  static_cast<void>(rig.Session().TakeSends());
+  CHECK(Takes(rig, ServerMessage(RefusedWith(WireRefusal::kUnsupportedVersion)),
+              0));
+  CHECK(rig.Session().Stopped());
+  CHECK(rig.Session().TakeStopLine() ==
+        std::optional<std::string>("config: org.solibre.x settings: refused: "
+                                   "unsupported-version"));
+  // Open then returns the Config, working locally, not a failure.
+  CHECK(rig.Session().OpenOutcome().state == OpenState::kReady);
+}
+
+void TestAStoppedSessionSendsNothingAndGetsNoEventsButKeepsEditing() {
+  Rig rig;
+  rig.Open(0);
+  rig.Session().OpenReturned();
+  rig.Edit({Set(kA, Value::Int(9))}, 100);
+  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  CHECK(Takes(rig, ServerMessage(RefusedWith(WireRefusal::kLimit)), 110));
+  rig.ExpectNothingSent();
+  rig.ExpectSynced(false);
+  CHECK(rig.Edit({Set(kB, Value::Int(8))}, 200).empty());
+  rig.ExpectValue(kB, Value::Int(8));
+  rig.Session().Tick(300);
+  rig.Session().Save(310);
+  rig.ExpectNothingSent();
+  CHECK(Takes(rig, ServerMessage(Changed{kHandle, {Pair("a", Value::Int(3))}}),
+              320));
+  rig.ExpectValue(kA, Value::Int(9));
+  ExpectNoEvent(rig);
+  rig.Session().Lost(400);
+  CHECK(!rig.Session().WantsConnect(100000));
+  rig.ExpectDue(std::nullopt);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -583,5 +1034,37 @@ int main() {
   TestClosingSendsTheMergedEditsWithoutWaitingAndThenCloses();
   TestClosingDiscardsUnsavedEditsAndSendsOnlyTheClose();
   TestClosingAnUnconnectedSessionSendsNothing();
+  TestTheReconnectWaitsDoubleFrom100MillisecondsUpTo2Seconds();
+  TestAnOpenThatFindsNoServerWaitsTheFirstWaitToo();
+  TestAnAnsweredOpenGoesBackToTheFirstWait();
+  TestALostConnectionIsNotSyncedAndSendsNothing();
+  TestAnEditWhileLostIsKeptAndSentOnReconnect();
+  TestEditsTheServerNeverAnsweredAreSentAgainMerged();
+  TestUnsavedEditsAreNotSentOnReconnectButStayInGet();
+  TestOnReconnectTheServersNewValuesGiveOneEventForTheKeysThatChanged();
+  TestTheFirstValuesFromTheServerAreAnEventWhenTheyDifferFromTheDefaults();
+  TestOwnEditsMakeNoEvent();
+  TestAChangeFromElsewhereIsOneEventInSchemaOrder();
+  TestAChangeThatLeavesGetAsItWasMakesNoEvent();
+  TestAChangeToAKeyWithAnEditMakesNoEvent();
+  TestAKeyTheServerRejectedIsAnEvent();
+  TestTwoChangesInOneCallAreTwoEventsEachWithItsOwnValues();
+  TestEventsAreTakenOnce();
+  TestOverlayLaysThePendingEditsOverAnEventsValues();
+  TestAnOpenedWithTheWrongNumberOfValuesDoesNotFit();
+  TestAnOpenedValueOfAnotherKindDoesNotFit();
+  TestAChangedValueOfAnotherKindOrOfAKeyTheSchemaLacksDoesNotFit();
+  TestAMisfitChangedAppliesNoneOfItsKeys();
+  TestAWrittenNamingAKeyTheSchemaLacksDoesNotFit();
+  TestAValueOfTheRightKindThatFailsTheChecksIsHeldAsTheDefault();
+  TestAFailingValueInAWrittenIsHeldAsTheDefaultToo();
+  TestARefusalOfTheOpenOpenWaitsForFailsTheOpenWithThatRefusal();
+  TestARefusedHelloOpenWaitsForFailsTheOpenToo();
+  TestTheOpenIsWaitingUntilTheValuesArriveThenReady();
+  TestALateRefusalOfOpenPrintsTheLineOnceAndStops();
+  TestARefusalOnAReconnectStops();
+  TestAWriteRefusalStops();
+  TestUnsupportedVersionStopsWhileOpenIsWaitingToo();
+  TestAStoppedSessionSendsNothingAndGetsNoEventsButKeepsEditing();
   return check_status();
 }
