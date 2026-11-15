@@ -343,6 +343,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_kdl-core       := core
     CXX_LAYERS_kit            := kit
     CXX_LAYERS_config-core    := core
+    CXX_LAYERS_config-file    := core file
     CXX_LAYERS_display-shared := shared
     CXX_LAYERS_display-protocol := shared protocol
     # The code both helpers run the same way (seat-helper-split): its tests link
@@ -413,6 +414,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_kdl-core       := $(KDL_BUNDLE)
     CXX_BUNDLE_kit            := $(SERVICE_KIT_BUNDLE)
     CXX_BUNDLE_config-core    := $(CONFIG_BUNDLE)
+    CXX_BUNDLE_config-file    := $(CONFIG_BUNDLE)
     CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-protocol := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_helper-common-core := $(DISPLAY_BUNDLE)
@@ -436,7 +438,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_test-client-core := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-sys  := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core kit config-core display-shared display-protocol helper-common-core \
+        kdl-core kit config-core config-file display-shared display-protocol helper-common-core \
         helper-common-sys device-helper-core device-helper-sys \
         device-helper-folder device-helper-sandboxed process-helper-core \
         process-helper-sys process-helper-process \
@@ -445,6 +447,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         test-client-sys
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
+    CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
     CXX_INCLUDES_device-helper-core := -Isrc/$(DISPLAY_BUNDLE)/device-helper
     # They include the sandbox bundle's header, and link its archive. These
     # assignments are recursive (=) because SANDBOX_* is set further down.
@@ -488,6 +491,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Files of another bundle that a kind's programs link as well: the core
     # reads its files with the KDL parser.
     CXX_ALSO_KDL              := $(wildcard src/$(KDL_BUNDLE)/core/*.cc)
+    CXX_ALSO_config-file      := $(CXX_ALSO_KDL)
     # The core's model checks a worker's `hello` with the generated worker
     # codec, which the shared transport comes with.
     CXX_ALSO_display-core     := $(CXX_ALSO_KDL) \
