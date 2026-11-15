@@ -26,6 +26,10 @@ through `make smoke-test` and `make run`.
 - `src/org.solibre.config/`: the public `config.h`, the library, the
   server, the probe (R60) and the manifest; the KDL writer in
   `src/org.solibre.kdl/` (R58).
+- `src/org.solibre.service-kit/`, a new static library of the edges the
+  server, the library and the display share, moved out of
+  `src/org.solibre.display/`, with the display bundle's includes, test
+  kinds and Makefile rules changed to match and its behaviour unchanged.
 - Init: one supervisor for the config server and the display, the
   settings roots and the server's runtime folder (R54 to R57).
 - `config/identities.kdl`, `config/paths.kdl`, `config/kernel.config`, the
@@ -216,9 +220,12 @@ through `make smoke-test` and `make run`.
   is removed when the config is next opened.
 - **R21:** The server writes a config's file once 1 second has passed
   since its first change not yet written, so a change is on disk within 2
-  seconds, and a file is written at most once a second. When a client
-  closes a config, or its connection ends, the server writes that
-  config's unwritten changes at once.
+  seconds. Apart from the following writes, a file is written at most
+  once a second. These are made at once, however recently the file was
+  written: the writes an open makes before it replies (R24, R27, R28,
+  R33); a config's unwritten changes when a client closes it or its
+  connection ends; and every unwritten change on `SIGTERM` (R52). A
+  failed write is tried again as R40 says.
 - **R22:** The server opens every path under a scope root by walking from
   the root's descriptor with `openat` and `O_NOFOLLOW`, so no symlink is
   ever followed.
@@ -240,9 +247,15 @@ Each case here succeeds for the client, with the outcome it gives.
   one `config` owns, which it moves aside; a replaced folder holds a copy,
   down through its folders, of every folder and regular file it can read
   in the old one, owned by `config` with the modes of Owners and modes.
-  Entries it can't read, and symlinks and other kinds of entry, are left
-  out of the copy and stay in the moved-aside folder. Mode fixes and
-  added keys (R25) aren't logged. It creates a missing
+  The copy goes at most 16 folders deep, counting the replaced folder as
+  the first, and takes regular files of at most the config file limit
+  ([Limits](#limits)) and at most 1024 entries in all, counting only the
+  folders and files it copies. Entries it can't read, symlinks and other
+  kinds of entry, folders deeper than that, larger files and entries past
+  the 1024th are left out of the copy and stay in the moved-aside folder,
+  with no line beyond the move's. Which entries are past the 1024th is
+  unspecified. Mode
+  fixes and added keys (R25) aren't logged. It creates a missing
   file from the defaults, and moves aside a file it can neither read nor
   replace, rebuilding it from the defaults.
 - **R25:** A key missing from the file, at any depth, every key of a
@@ -716,7 +729,7 @@ breaks its rule, so no path can leave its folder), `invalid-schema`,
 | A message | 64 KiB | the connection is ended |
 | A schema, encoded with its defaults and migrations | 32 KiB | `invalid-schema` |
 | A config's values, encoded | 32 KiB | R8; a server-side write refused `limit` |
-| A config file | 256 KiB | moved aside (R27) |
+| A config file | 256 KiB | moved aside (R27); left out of a copy (R24) |
 
 The schema's own limits are in [Schema rules](#schema-rules) and
 [Types and constraints](#types-and-constraints).
@@ -917,3 +930,7 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-15 | R24 | The copy of a wrong-owned folder goes at most 16 folders deep, takes regular files of at most 256 KiB and at most 1024 entries; the rest stays in the moved-aside folder | Design author's finding: the copy had no bound on depth or size |
+| 2026-11-15 | R21 | The once-a-second spacing excepts an open's writes (R24, R27, R28, R33), the write on close or a connection's end, and `SIGTERM`'s (R52) | Design author's finding: the spacing contradicted R21's own close write and the open's writes |
+| 2026-11-15 | R24, Limits | R24's 1024 entries count only the folders and files copied, and which entries are past the 1024th is unspecified; the config file limit's row adds "left out of a copy (R24)" | spec-reviewer 1 and 2 (round 3): the count's order and the row's outcome were unstated |
+| 2026-11-15 | Scope | In scope adds `src/org.solibre.service-kit/` and the display bundle's moved files, includes, test kinds and Makefile rules | architecture-reviewer 13 (design round 1): the design moves shared edges into a new bundle the scope didn't name |
