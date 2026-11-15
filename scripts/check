@@ -59,7 +59,8 @@ readonly DISPLAY_EDGES=("${DISPLAY_CORE_DIR}/devices/*"
 # C++ includes name its headers from, and the generated headers' folder.
 readonly NATIVE_CXX_CFG="build/obj/settings/native-cxx.cfg"
 readonly CXX_INCLUDES=(-Isrc/org.solibre.udev -Isrc/org.solibre.gui-check
-  -Isrc/org.solibre.kdl -Isrc/org.solibre.display -Ibuild/obj/include)
+  -Isrc/org.solibre.kdl -Isrc/org.solibre.display -Ibuild/obj/include
+  -Ibuild/obj/protogen)
 readonly VENV="/opt/solibre-python/bin"
 
 # The init core may include only these C standard headers and its own
@@ -337,7 +338,7 @@ cxx_lint() {
     [[ "${file}" != *.cc ]] || sources+=("${file}")
   done
   ((${#sources[@]} > 0)) || return 0
-  dev_obj make -s _libcxx-native _headers >/dev/null || return 1
+  dev_obj make -s _libcxx-native _headers _protogen >/dev/null || return 1
   flags_line="$(dev_obj make -s _print-cxx-flags)" || return 1
   read -ra flags <<<"${flags_line}"
   # The display core's text layer, and the tests of it, read the native

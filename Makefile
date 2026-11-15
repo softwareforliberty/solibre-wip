@@ -260,6 +260,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PROTOCOLS    := $(patsubst src/$(DISPLAY_BUNDLE)/protocol/%.kdl,%,\
         $(wildcard src/$(DISPLAY_BUNDLE)/protocol/*.kdl))
     PROTOGEN_HEADERS := $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .h,$(PROTOCOLS)))
+    PROTOGEN_TEST_SCHEMA := tests/$(DISPLAY_BUNDLE)/protocol/all-types.kdl
+    PROTOGEN_TEST_HEADER := $(PROTOGEN_DIR)/all_types.h
     SEAT_HELPER_COMMAND  := seat-helper
     DISPLAY_CORE_COMMAND := display-core
 
@@ -376,6 +378,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Files of another bundle that a kind's programs link as well: the core
     # reads its files with the KDL parser.
     CXX_ALSO_display-core     := $(wildcard src/$(KDL_BUNDLE)/core/*.cc)
+    CXX_ALSO_display-protocol := $(PROTOGEN_DIR)/all_types.cc
     CXX_ALSO_display-sys      := $(CXX_ALSO_display-core) \
         $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc)
     CXX_ALSO_display-text     := $(CXX_ALSO_display-core)
@@ -595,7 +598,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     object_program = $(call objs_program,$*)
     test_object_flags = $(call test_cppflags,$(1)) $(call test_dep_flags,$(1))
 
-    $(TEST_OBJ)/%.o: $$(object_deps) | $(PROTOGEN_HEADERS)
+    $(TEST_OBJ)/%.o: $$(object_deps) | $(PROTOGEN_HEADERS) $(PROTOGEN_TEST_HEADER)
 	mkdir -p $(dir $@)
 	$(call test_compile,$(object_program)) $(call test_object_flags,$(object_program)) -c -o $@ $<
 
@@ -856,16 +859,25 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # changed (R2), so the stamp stands for both and the outputs have no recipe
     # of their own. The headers are order-only prerequisites of every object that
     # may include them, so a changed header recompiles through the .d files.
-    $(PROTOGEN_DIR)/%.stamp: src/$(DISPLAY_BUNDLE)/protocol/%.kdl $(PROTOGEN_SRC)
+    define protogen_run
 	mkdir -p $(PROTOGEN_DIR)
 	$(PYBIN)/python -m tools.protogen $< $(PROTOGEN_DIR)
 	touch $@
+    endef
+
+    $(PROTOGEN_DIR)/%.stamp: src/$(DISPLAY_BUNDLE)/protocol/%.kdl $(PROTOGEN_SRC)
+	$(protogen_run)
+
+    # The generator's own test schema, whose file name has a hyphen where its
+    # outputs have an underscore.
+    $(PROTOGEN_DIR)/all_types.stamp: $(PROTOGEN_TEST_SCHEMA) $(PROTOGEN_SRC)
+	$(protogen_run)
 
     $(PROTOGEN_DIR)/%.h $(PROTOGEN_DIR)/%.cc: $(PROTOGEN_DIR)/%.stamp
 	$(NO_COMMAND)
 
     .PHONY: _protogen
-    _protogen: $(PROTOGEN_HEADERS)
+    _protogen: $(PROTOGEN_HEADERS) $(PROTOGEN_TEST_HEADER)
 
     # ── Sandbox helper ───────────────────────────────────────────────────────
     # A static library that each program using it links, so it is in no

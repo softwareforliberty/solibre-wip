@@ -87,3 +87,68 @@ def test_the_header_holds_the_constants_enums_and_plain_structs() -> None:
         "struct Empty {",
     ):
         assert expected in header, expected
+
+
+# Covers: scene-workers R4, R5, R7
+def test_the_header_declares_the_codecs() -> None:
+    header = render.render_header(interface_of(EVERY))
+
+    for expected in (
+        "enum class MessageId : std::uint8_t {",
+        "kAllTypes = 1,",
+        "using FromCore = std::variant<Hello, AllTypes>;",
+        "using FromWorker = std::variant<Hello, Empty>;",
+        "DecodeFromCore(Incoming &&incoming);",
+        "DecodeFromWorker(Incoming &&incoming);",
+        "std::optional<MessageId> PeekId(std::span<const std::byte> bytes);",
+        "std::optional<std::uint16_t> Agree(const Hello &peer);",
+        "Encode(const Hello &message);",
+        "Encode(const Empty &message);",
+        "struct BorrowedMemfd {",
+    ):
+        assert expected in header, expected
+
+
+# Covers: scene-workers R7
+def test_a_message_with_descriptors_gets_an_out_struct_and_borrow() -> None:
+    header = render.render_header(interface_of(EVERY))
+
+    for expected in (
+        "struct AllTypesOut {",
+        "  int j = -1;",
+        "  BorrowedMemfd k;",
+        "AllTypesOut Borrow(const AllTypes &message);",
+        "Encode(const AllTypesOut &message);",
+    ):
+        assert expected in header, expected
+    assert "Encode(const AllTypes &message)" not in header
+    assert "struct EmptyOut" not in header
+
+
+# Covers: scene-workers R4
+def test_the_source_checks_what_the_schema_limits() -> None:
+    source = render.render_source(interface_of(EVERY))
+
+    for expected in (
+        "all-types: h out of range",
+        "all-types: k out of range",
+        "rect: x out of range",
+        "wrong number of descriptors",
+        "message all-types is not sent by worker",
+        "unknown message id",
+    ):
+        assert expected in source, expected
+
+
+# Covers: scene-workers R2
+def test_a_field_named_like_a_cpp_keyword_gains_an_underscore() -> None:
+    text = (
+        'interface "k" version=1 max-size=64 {\n side "a"\n side "b"\n'
+        ' message "m" id=1 from="a" {\n  field "signed" "u8"\n'
+        '  field "min-version" "u8"\n }\n}\n'
+    )
+
+    header = render.render_header(interface_of(text))
+
+    assert "std::uint8_t signed_ = 0;" in header
+    assert "std::uint8_t min_version = 0;" in header

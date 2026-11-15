@@ -32,7 +32,7 @@ setup() {
 make() {
   printf '%s\n' "$*" >>"${BATS_TEST_TMPDIR}/goals"
   case "$*" in
-    "-s _libcxx-native _headers") ;;
+    "-s _libcxx-native _headers _protogen") ;;
     "-s _harfbuzz-native _print-text-includes")
       command make -s -C "${BATS_TEST_TMPDIR}" _print-text-includes
       ;;
@@ -155,11 +155,17 @@ CODE
   grep -qx -e '-fno-exceptions' "${BATS_TEST_TMPDIR}/args"
   grep -qx -e '-Wdocumentation' "${BATS_TEST_TMPDIR}/args"
   grep -qx -e '-Ibuild/obj/include' "${BATS_TEST_TMPDIR}/args"
-  grep -qx -e '-s _libcxx-native _headers' "${BATS_TEST_TMPDIR}/goals"
+  grep -qx -e '-Ibuild/obj/protogen' "${BATS_TEST_TMPDIR}/args"
+  grep -qx -e '-s _libcxx-native _headers _protogen' "${BATS_TEST_TMPDIR}/goals"
 }
 
 @test "the analysis reads the generated paths header" {
   [[ " ${CXX_INCLUDES[*]} " == *" -Ibuild/obj/include "* ]]
+}
+
+# Covers: scene-workers R2
+@test "the analysis reads the generated protocol headers" {
+  [[ " ${CXX_INCLUDES[*]} " == *" -Ibuild/obj/protogen "* ]]
 }
 
 # Covers: display-core Q6

@@ -109,8 +109,8 @@ Decisions, each with what wasn't chosen:
   a `u8` message id, then each field in schema order. Integers are
   little-endian at their width, `bool` is one byte (0 or 1), an `enum` is one
   byte, a `string` is a `u16` byte count then its bytes, and a `list` is a `u16`
-  count then each struct's fields. A `memfd` is a `u32` byte count (1 to its
-  `max`). An `fd` takes no bytes. Descriptors come in field order. There is
+  count then each struct's fields. A `memfd` is a `u32` byte count (its `min`
+  to its `max`). An `fd` takes no bytes. Descriptors come in field order. There is
   no padding.
 
 ## Components
@@ -159,8 +159,12 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   `shared/transport.h`'s types.
 - **Interface,** per interface:
   - `kMinVersion`, `kMaxVersion`, `kMaxSize`; an `enum class` per enum; a
-    struct per struct and per message. An `fd` field is a `UniqueFd` and a
-    `memfd` field is a `Memfd {UniqueFd fd; std::uint32_t bytes;}`.
+    struct per struct and per message. In a decoded message an `fd` field
+    is a `UniqueFd` and a `memfd` field a `Memfd {UniqueFd fd; std::uint32_t
+    bytes;}`. A message with descriptors also gets an outgoing struct,
+    `<Message>Out`, whose fields borrow them (`int`, `BorrowedMemfd {int fd;
+    std::uint32_t bytes;}`), and `Borrow(const <Message> &)` gives one from a
+    decoded message, so a sender never wraps a descriptor it keeps.
   - `using From<Side> = std::variant<Hello, …>` for each side, holding what
     that side may send.
   - `Decode<Side>(Incoming &&) -> std::expected<From<Side>, DecodeError>`,
@@ -506,6 +510,15 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
 - **Job:** R56. A second archive, `build/obj/sandbox-musl/libsandbox.a`, is
   built from the same sources with the toolchain. The init's build is
   unchanged.
+- **Argument rules:** `sandbox.h` gains `struct sandbox_arg_rule {int
+  syscall; unsigned arg; size_t count; const unsigned long *values;}` and
+  `sandbox_enter_args(rules, count, arg_rules, arg_count)`; `sandbox_enter`
+  is that call with no argument rules, so the init's use is unchanged. An
+  argument rule's call must also have an allowing rule; the filter
+  compares both 32-bit halves of the argument with each value and kills the
+  call on no match. `sandbox.h` defines `SANDBOX_MAX_ARG_RULES` 8 and
+  `SANDBOX_MAX_ARG_VALUES` 16; `sandbox_filter_build` grows to fit them,
+  and R12's checks gain R56's cases.
 
 ### Init: `src/org.solibre.init/`
 
@@ -957,4 +970,7 @@ folders under their new paths.
 | --- | --- | --- | --- |
 | 2026-11-15 | Components (Scene worker, Seat helper, Drawing) | The spike merges `CoreSession`, `AppSession` and `RegionTracker` into `Worker`, `SeatSession` into `sys/server`, and compiles `drawing/`, `render/` and `text/` into each program instead of `libdisplay-graphics.a`; `Fonts::Load` takes a `FontBytes` overload for the worker, and `KeyPress` gains `keysym`. | The spike's shortest path. History only: the design never took these, the rebuild follows the design's split, and the departures are the rebuild plan's lessons (spike-1 architecture-reviewer 1). |
 | 2026-11-15 | Generator, Build | Both `.new` files are written before either is renamed; objects take the generated headers as order-only prerequisites. | spike-1 bug-reviewer 19 and 7. |
+| 2026-11-15 | Generated codecs, Testing (`test_codecs`) | Messages with descriptors get `Out` structs that borrow them, and `Borrow`; `Encode` takes those. | spike-1 architecture-reviewer 3: senders wrapped descriptors they kept in `UniqueFd` and released them by hand. |
 | 2026-11-15 | Approach, Shared transport, Shared sealed memory, Display core (`worker_channels` `SealText`), Scene worker (`MapText`'s write seal), Build, Gates and tests, Boundary rules, Testing | Sealed memory moves to `shared/sealed`, which the helper doesn't link; it gains `SealText` and `MapSealed`'s required seals. | spike-1 architecture-reviewer 4 (the helper's imports grew memfd and `mmap` calls), security-reviewer 2 (R28's write seal). |
+| 2026-11-15 | Approach (wire format), Sandbox for musl | A memfd's byte count runs from its `min`; the sandbox's argument rule limits are named. | The spec's R4 and R56; spec-5 spec-reviewer 1 and 5. |
+| 2026-11-15 | Change log | Rows for the codecs' `Out` and sealed memory name the components they missed; the spike departures row is marked as history. | design-3 architecture-reviewer 6. |
