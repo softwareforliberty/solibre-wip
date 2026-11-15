@@ -24,7 +24,8 @@ Every message is defined in `<D>/protocol/*.kdl`. The build runs
 self-contained header and source per interface: plain message structs, one
 `std::variant` per sending side, a decoder per receiving side and an encoder
 per message. A shared transport (`shared/transport`) moves packets and
-descriptors over `SOCK_SEQPACKET` and maps sealed memfds. The helper, core,
+descriptors over `SOCK_SEQPACKET`, and `shared/sealed` makes and maps sealed
+memfds for the programs other than the helper. The helper, core,
 worker and test client all speak through these; the helper's hand-written
 decoder goes.
 
@@ -186,13 +187,23 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     from `MSG_TRUNC` or `MSG_CTRUNC`.
   - `Send(int fd, const Outgoing &) -> std::expected<void, int>`, sent with
     `MSG_DONTWAIT | MSG_NOSIGNAL`. `EAGAIN` reaches the caller, which drops
-    the message (core, worker) or ends the connection (helper).
-  - `Mapping` (an RAII `mmap`), `MakeSealed(bytes) -> std::expected<SealedBuffer
-    {UniqueFd, Mapping}, int>` (`memfd_create` with `MFD_ALLOW_SEALING |
-    MFD_CLOEXEC`, `ftruncate`, then the shrink, grow and seal seals),
-    `MapSealed(int fd, bytes, Access) -> std::expected<Mapping,
-    std::string>` (R6: the seals include `F_SEAL_SHRINK`, the size is at least
-    `bytes`, and it maps exactly `bytes`), and `MapFile(int fd)` for fonts.
+    the message (core, worker to its app), waits (worker to the core) or
+    ends the connection (helper).
+
+### Shared sealed memory: `<D>/shared/sealed.{h,cc}`
+
+- **Job:** R6's sealed buffers and R28's write seal; outside Q4's count.
+  Linked by the core, the worker and the test client, never the helper.
+- **Depends on:** as the transport.
+- **Interface:** `Mapping` (an RAII `mmap`, empty once moved from),
+  `MakeSealed(bytes) -> std::expected<SealedBuffer {UniqueFd, Mapping}, int>`
+  (`memfd_create` with `MFD_ALLOW_SEALING | MFD_CLOEXEC`, `ftruncate`, then
+  the shrink, grow and seal seals), `SealText(std::string_view) ->
+  std::expected<UniqueFd, int>` (written with `write`, unmapped, then the
+  shrink, grow, write and seal seals), `MapSealed(int fd, bytes, Access,
+  Seals required) -> std::expected<Mapping, std::string>` (R6: the seals
+  include `F_SEAL_SHRINK` and `required`, the size is at least `bytes`, and
+  it maps exactly `bytes`), and `MapFile(int fd)` for fonts.
 
 ### Shared seat facts: `<D>/shared/`
 
@@ -525,18 +536,21 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     schema and `tools/protogen/*.py`. It runs the generator, which leaves
     unchanged outputs alone. The outputs depend on the stamp with an empty
     recipe, so only objects whose `.d` names a header that changed are
-    recompiled (R58).
+    recompiled (R58). Every object of the four programs and their tests
+    takes the generated headers as order-only prerequisites, so a clean
+    parallel build never compiles before them.
   - `graphics`: `libdisplay-graphics.a` from `drawing/`, `render/` and
     `text/`, linked by `display` and `display-worker`.
   - Stamps `display-worker` (`build/obj/display-worker/`: `<W>`,
-    `shared/transport.cc` and the `worker` and `app` codecs, linked with the
-    graphics, KDL and musl sandbox archives, FreeType, HarfBuzz and libc++) and
-    `test-client` (`<T>`, `shared/transport.cc`, the `app` codec, libc++).
-    `seat-helper` gains the `seat` codec and `shared/transport.cc`, and
-    `display` gains the `seat` and `worker` codecs alone. `INIT_CPPFLAGS` and the helper gain
+    `shared/transport.cc`, `shared/sealed.cc` and the `worker` and `app`
+    codecs, linked with the graphics, KDL and musl sandbox archives,
+    FreeType, HarfBuzz and libc++) and `test-client` (`<T>`, the two shared
+    units, the `app` codec, libc++). `seat-helper` gains the `seat` codec
+    and `shared/transport.cc` alone, and `display` gains the `seat` and
+    `worker` codecs and the two shared units. `INIT_CPPFLAGS` and the helper gain
     the two command names.
   - Test kinds: `display-drawing`, `display-render` and `display-text` (moved);
-    `display-protocol` (the codecs and `shared/transport`); `seat-process`
+    `display-protocol` (the codecs, `shared/transport` and `shared/sealed`); `seat-process`
     (`seat-helper/sys` with real processes, which the audit runs); `worker-core`,
     `worker-sys` and `worker-render`; and `test-client-core`.
   - `update-references` also runs `worker-render/test_worker_render`;
@@ -562,12 +576,15 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   Q4, Q6.
 - **Interface:**
   - `scripts/check`: the new include rules; `seat helper size` at 2,100, over
-    `<S>/` and `shared/`, leaving out `shared/transport.{h,cc}` (Q4); the
+    `<S>/` and `shared/`, leaving out `shared/transport.{h,cc}` and
+    `shared/sealed.{h,cc}` (Q4); the
     pytest, ruff and mypy gates over `tools/protogen/`; and `# No guide` lines
     for `protocol/*.kdl`, `startup.kdl` and the new corpora.
   - `scripts/check-seat-imports.sh`: the allowlist gains exactly `fork`,
     `_exit`, `setsid`, `setgroups`, `setresuid`, `setresgid`, `umask`,
-    `chdir`, `dup2`, `fcntl`, `waitid`, `read` and `getdents`. `execveat`,
+    `chdir`, `dup2`, `fcntl`, `waitid`, `read`, `getdents` and `pipe2`. No
+    memfd or `mmap` call enters, as the helper doesn't link
+    `shared/sealed`. `execveat`,
     `pidfd_open` and `pidfd_send_signal` go through `syscall`, which the
     process tests pin. `kill`, `ptrace` and `exec*` stay forbidden.
   - `scripts/audit`: `fuzz` builds the six harnesses
@@ -736,8 +753,10 @@ Every program is single-threaded, with one event loop. There are no locks.
     refusal for each field type, over `tests/org.solibre.display/protocol/all-types.kdl`,
     generated by the build. `test_codecs` covers each interface's ranges, its
     descriptor counts and its round trips over real socket pairs, including
-    truncated packets and stray control data. `test_transport` covers sealed
-    and unsealed memfds, short memfds and `EAGAIN`.
+    truncated packets and stray control data, and that each `Out` struct
+    encodes as its decoded message. `test_transport` covers `EAGAIN`, and
+    `test_sealed` sealed and unsealed memfds, short memfds, `SealText`'s
+    write seal and a `Mapping` moved from.
   - `seat-core`: `test_processes` checks R9 to R12 against a fake
     `ProcessOps`, including the limit of 16, `ESRCH` and `EINVAL`, closing
     both descriptors on every error, and that `ended` goes only to the
@@ -822,7 +841,7 @@ Every program is single-threaded, with one event loop. There are no locks.
 | R3 | Generator |
 | R4 | Generator, Generated codecs, Gates and tests (`fuzz`) |
 | R5 | Generated codecs (`Agree`), Seat helper (`seat_session`), Display core (`seat_client`, `worker_channels`), Scene worker (`core_session`, `app_session`), Test client |
-| R6 | Shared transport, Display core (`worker_channels`), Seat helper (`server`), Scene worker (`core_session` `MapText`, `sys/`) |
+| R6 | Shared transport, Shared sealed memory, Display core (`worker_channels`), Seat helper (`server`), Scene worker (`core_session` `MapText`, `sys/`, `core_channel`) |
 | R7 | Generator, Generated codecs |
 | R8 | Seat helper (`seat_session`, `server`, `connection`), Shared seat facts (`protocol` removed) |
 | R9 | Seat helper (`processes`, `process_ops`) |
@@ -844,16 +863,16 @@ Every program is single-threaded, with one event loop. There are no locks.
 | R25 | Scene worker (`tokens`), Drawing (`theme`) |
 | R26 | Scene worker (`scene_draw`, `window_buffers`, `worker`, `buffers`), Drawing, Renderer and text |
 | R27 | Scene worker (`scene_tree`, `scene_draw`, `window_buffers`), Gates and tests (`worker-render`) |
-| R28 | Display core (`display_model`, `session`, `worker_channels`), Scene worker (`core_session`, `worker`, `fonts`), Drawing (`theme` `FontFiles`), Renderer and text |
+| R28 | Display core (`display_model`, `session`, `worker_channels`), Shared sealed memory (`SealText`), Scene worker (`core_session`, `worker`, `fonts`), Drawing (`theme` `FontFiles`), Renderer and text |
 | R29 | Scene worker (`regions`) |
 | R30 | Scene worker (`worker`) |
 | R31 | Scene worker (`worker`) |
 | R32 | Scene worker (`scene_tree`, `app_session`) |
-| R33 | Scene worker (`reconnect`, `core_session`, `worker`, `buffers`) |
+| R33 | Scene worker (`reconnect`, `core_session`, `worker`, `buffers`, `core_channel`, `loop`) |
 | R34 | Display core (`windows`, `display_model`) |
 | R35 | Display core (`workers`, `worker_channels`) |
 | R36 | Display core (`session`, `decorations`), Drawing (`draw_list`), Renderer and text |
-| R37 | Display core (`display_model`, `workers`) |
+| R37 | Display core (`display_model`, `workers`, `windows`) |
 | R38 | Display core (`router`, `session`, `windows`) |
 | R39 | Display core (`router`, `display_model`) |
 | R40 | Display core (`router`, `windows`) |
@@ -886,7 +905,7 @@ Every program is single-threaded, with one event loop. There are no locks.
 | Q1 | Gates and tests (gcovr, Mull, sanitizers), Testing |
 | Q2 | Gates and tests (`fuzz`, corpora), Build (`update-fuzz-seeds`) |
 | Q3 | Smoke test, Renderer and text (`DrawImage`), Display core (`session`) |
-| Q4 | Gates and tests (`seat helper size`), Seat helper, Shared transport |
+| Q4 | Gates and tests (`seat helper size`), Seat helper, Shared transport, Shared sealed memory |
 | Q5 | Smoke test |
 | Q6 | Gates and tests |
 
@@ -898,8 +917,8 @@ folders under their new paths.
 
 - **Pure layers include only standard headers and their own:**
   `cxx-core-include` covers `<D>/drawing/` and `shared/`. It leaves out
-  `unique_fd.h` and `transport.cc`, and `transport.h` must include only
-  standard headers and `unique_fd.h`.
+  `unique_fd.h`, `transport.cc` and `sealed.cc`, and `transport.h` and
+  `sealed.h` must include only standard headers and `unique_fd.h`.
 - **Program cores** (new rule `program-core-include`, over `<C>/core/`,
   `<W>/core/` and `<T>/core/`): an angle include must be a bare standard name
   or `<kdl.h>`, and a quoted include must have no folder or be `drawing/…`,
@@ -936,3 +955,4 @@ folders under their new paths.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-15 | Components (Scene worker, Seat helper, Drawing) | The spike merges `CoreSession`, `AppSession` and `RegionTracker` into `Worker`, `SeatSession` into `sys/server`, and compiles `drawing/`, `render/` and `text/` into each program instead of `libdisplay-graphics.a`; `Fonts::Load` takes a `FontBytes` overload for the worker, and `KeyPress` gains `keysym`. | The spike's shortest path. History only: the design never took these, the rebuild follows the design's split, and the departures are the rebuild plan's lessons (spike-1 architecture-reviewer 1). |
+| 2026-11-15 | Approach, Shared transport, Shared sealed memory, Display core (`worker_channels` `SealText`), Scene worker (`MapText`'s write seal), Build, Gates and tests, Boundary rules, Testing | Sealed memory moves to `shared/sealed`, which the helper doesn't link; it gains `SealText` and `MapSealed`'s required seals. | spike-1 architecture-reviewer 4 (the helper's imports grew memfd and `mmap` calls), security-reviewer 2 (R28's write seal). |

@@ -128,7 +128,7 @@ std::expected<Accepted, int> Accept(int listener) {
   return Accepted{std::move(fd), peer.uid};
 }
 
-std::expected<Incoming, int> Receive(int fd) {
+std::expected<Packet, int> Receive(int fd) {
   std::array<std::byte, kMaxRequestSize> buffer{};
   iovec vector{buffer.data(), buffer.size()};
   std::array<char, CMSG_SPACE(sizeof(int) * kControlDescriptors)> control{};
@@ -142,7 +142,7 @@ std::expected<Incoming, int> Receive(int fd) {
   if (length < 0) {
     return std::unexpected(errno);
   }
-  Incoming incoming;
+  Packet incoming;
   incoming.closed = length == 0;
   incoming.bytes.assign(buffer.begin(), buffer.begin() + length);
   incoming.received.truncated = (header.msg_flags & MSG_TRUNC) != 0;

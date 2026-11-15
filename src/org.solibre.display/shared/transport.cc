@@ -1,0 +1,113 @@
+#include "transport.h"
+
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <sys/uio.h>
+
+#include <algorithm>
+#include <array>
+#include <cerrno>
+#include <cstddef>
+#include <cstring>
+#include <expected>
+#include <optional>
+#include <utility>
+
+namespace solibre::display {
+
+namespace {
+
+// The control buffer of one packet, aligned for `cmsghdr`, with room for the
+// most descriptors a packet carries.
+struct alignas(cmsghdr) Control {
+  std::array<char, CMSG_SPACE(sizeof(int) * kMaxDescriptors)> bytes{};
+};
+
+// The control messages are laid out by the C library's macros, which do
+// pointer arithmetic, and take their constants from headers the checks don't
+// see the symbols in. musl's CMSG_NXTHDR also compares an unsigned length with
+// a pointer difference.
+// NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic,misc-include-cleaner)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wsign-compare"
+
+// Takes the descriptors of the control messages as `UniqueFd`s, so that a
+// packet that is rejected closes them, and notes any other control message.
+void TakeDescriptors(msghdr &header, Incoming &incoming) {
+  for (cmsghdr *c = CMSG_FIRSTHDR(&header); c != nullptr;
+       c = CMSG_NXTHDR(&header, c)) {
+    if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) {
+      incoming.other_control = true;
+      continue;
+    }
+    const std::size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+    for (std::size_t i = 0; i < count; ++i) {
+      int fd = -1;
+      std::memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof(int));
+      incoming.fds.emplace_back(fd);
+    }
+  }
+}
+
+#pragma clang diagnostic pop
+// NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic,misc-include-cleaner)
+
+}  // namespace
+
+std::expected<std::optional<Incoming>, int> Receive(int fd,
+                                                    std::size_t max_size) {
+  Incoming incoming;
+  // One byte more than the limit, so that a longer packet shows itself.
+  incoming.bytes.resize(max_size + 1);
+  iovec vec{incoming.bytes.data(), incoming.bytes.size()};
+  Control control;
+  msghdr header{};
+  header.msg_iov = &vec;
+  header.msg_iovlen = 1;
+  header.msg_control = control.bytes.data();
+  // Room for exactly the most descriptors: the padding that `CMSG_SPACE` adds
+  // would hold a sixth, and a packet with too many must set `MSG_CTRUNC`.
+  header.msg_controllen = CMSG_LEN(sizeof(int) * kMaxDescriptors);
+  const ssize_t got = ::recvmsg(fd, &header, MSG_CMSG_CLOEXEC);
+  if (got < 0) {
+    return std::unexpected(errno);
+  }
+  TakeDescriptors(header, incoming);
+  if (got == 0 && incoming.fds.empty()) {
+    return std::optional<Incoming>();
+  }
+  const auto size = static_cast<std::size_t>(got);
+  incoming.truncated =
+      (header.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) != 0 || size > max_size;
+  incoming.bytes.resize(std::min(size, max_size));
+  return std::optional<Incoming>(std::move(incoming));
+}
+
+// NOLINTBEGIN(misc-include-cleaner)
+std::expected<void, int> Send(int fd, const Outgoing &outgoing) {
+  // `sendmsg` takes a writable buffer it never writes.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+  iovec vec{const_cast<std::byte *>(outgoing.bytes.data()),
+            outgoing.bytes.size()};
+  Control control;
+  msghdr header{};
+  header.msg_iov = &vec;
+  header.msg_iovlen = 1;
+  if (!outgoing.fds.empty()) {
+    const std::size_t bytes = sizeof(int) * outgoing.fds.size();
+    header.msg_control = control.bytes.data();
+    header.msg_controllen = static_cast<socklen_t>(CMSG_SPACE(bytes));
+    cmsghdr *c = CMSG_FIRSTHDR(&header);
+    c->cmsg_level = SOL_SOCKET;
+    c->cmsg_type = SCM_RIGHTS;
+    c->cmsg_len = static_cast<socklen_t>(CMSG_LEN(bytes));
+    std::memcpy(CMSG_DATA(c), outgoing.fds.data(), bytes);
+  }
+  if (::sendmsg(fd, &header, MSG_DONTWAIT | MSG_NOSIGNAL) < 0) {
+    return std::unexpected(errno);
+  }
+  return {};
+}
+// NOLINTEND(misc-include-cleaner)
+
+}  // namespace solibre::display

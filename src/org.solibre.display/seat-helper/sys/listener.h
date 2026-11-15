@@ -36,7 +36,7 @@ struct Accepted {
 [[nodiscard]] std::expected<Accepted, int> Accept(int listener);
 
 /// One message read from a connection.
-struct Incoming {
+struct Packet {
   std::vector<std::byte> bytes;
   Received received;
   /// Nothing was read: the peer closed the connection.
@@ -46,7 +46,7 @@ struct Incoming {
 /// Reads one message of at most `kMaxRequestSize` bytes. A longer message is
 /// cut and marked truncated. Every descriptor the message carries is closed,
 /// and the message is marked as carrying control data.
-[[nodiscard]] std::expected<Incoming, int> Receive(int fd);
+[[nodiscard]] std::expected<Packet, int> Receive(int fd);
 
 /// Sends one message, with one descriptor when `descriptor` is given. It never
 /// raises `SIGPIPE`, and never waits: a peer that does not read its replies

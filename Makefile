@@ -318,6 +318,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_gui-check-core := core
     CXX_LAYERS_kdl-core       := core
     CXX_LAYERS_display-shared := shared
+    CXX_LAYERS_display-protocol := shared protocol
     CXX_LAYERS_seat-core      := shared seat-helper/core
     CXX_LAYERS_seat-sys       := shared seat-helper/core seat-helper/sys
     CXX_LAYERS_display-core   := display-core/core
@@ -332,6 +333,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_gui-check-core := $(GUI_CHECK_BUNDLE)
     CXX_BUNDLE_kdl-core       := $(KDL_BUNDLE)
     CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_display-protocol := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-core      := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-sys       := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-core   := $(DISPLAY_BUNDLE)
@@ -339,8 +341,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_display-sys    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-render := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core display-shared seat-core seat-sys display-core display-text \
-        display-sys display-render
+        kdl-core display-shared display-protocol seat-core seat-sys \
+        display-core display-text display-sys display-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
@@ -1545,7 +1547,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     SEAT_FILE         := $(BUNDLES)/$(DISPLAY_BUNDLE)/$(SEAT_HELPER_COMMAND)
     SEAT_SOURCES      := $(SEAT_SRC_DIR)/main.cc $(wildcard $(SEAT_SRC_DIR)/core/*.cc \
         $(SEAT_SRC_DIR)/sys/*.cc)
-    SEAT_SHARED       := $(wildcard $(SHARED_SRC_DIR)/*.cc)
+    # The helper never links the sealed memory (it makes and maps no memfds).
+    SEAT_SHARED       := $(filter-out %/sealed.cc,$(wildcard $(SHARED_SRC_DIR)/*.cc))
     SEAT_OBJECTS      := $(patsubst $(SEAT_SRC_DIR)/%.cc,$(SEAT_WORK)/%.o,$(SEAT_SOURCES)) \
         $(patsubst $(SHARED_SRC_DIR)/%.cc,$(SEAT_WORK)/shared/%.o,$(SEAT_SHARED))
     SEAT_LINKS        := $(LIBCXX_BUNDLE)

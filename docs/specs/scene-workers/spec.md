@@ -269,8 +269,9 @@ the developer through `make run` and `make smoke-test`.
 - **R27:** A frame the worker draws from damage is an offline match for a
   full redraw of the same tree.
 - **R28:** The core sends each worker `theme`, carrying the theme file's
-  text as a sealed buffer, the variant, the scale and the number of font
-  files, then one `font` with a read-only descriptor of each distinct font
+  text as a sealed buffer also sealed against writes (`F_SEAL_WRITE`; a
+  worker treats one without it as a protocol error), the variant, the
+  scale and the number of font files, then one `font` with a read-only descriptor of each distinct font
   file the theme's font tokens name, in the order they first name them,
   once after `hello` (and `start`), and `variant` on each switch
   (display-core R22). On `variant`, the worker
@@ -905,4 +906,5 @@ None.
 | --- | --- | --- | --- |
 | 2026-11-15 | R15, R60 | The helper's bounding set is now empty, with `CAP_SETUID` and `CAP_SETGID` only permitted and effective; display-core's `display identities` row follows through R60. | Only `CAP_SETPCAP` can drop a bounding capability, so the started processes could not clear the two from theirs; found writing the design. |
 | 2026-11-15 | R15 | The helper also reads `/virtual/processes`. | R13 must find every process of `display-worker` and `app`, not only those the helper started; found writing the design. |
+| 2026-11-15 | R28 | The theme's buffer is also sealed against writes. | spike-1 security-reviewer 2: a worker could rewrite the theme the later workers parse. |
 | 2026-11-15 | Q4 | The sealed memory unit split from the transport is outside the count too. | spike-1 architecture-reviewer 4: the helper links only the packet transport now. |

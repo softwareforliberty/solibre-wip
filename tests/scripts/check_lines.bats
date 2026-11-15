@@ -949,3 +949,11 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
     src/org.solibre.display/seat-helper/sys/runtime_folder.cc
   [[ "${status}" -eq 1 ]]
 }
+
+# Covers: scene-workers Q4, R6
+@test "the seat helper links the shared units but the sealed memory" {
+  run grep -n '^    SEAT_SHARED ' Makefile
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *'filter-out'*'/sealed.cc'* ]]
+}

@@ -133,9 +133,8 @@ void TestListenFailsOnASocketThatIsNoListener(
   CHECK(!result.has_value());
 }
 
-void ExpectReceived(
-    const std::expected<solibre::display::Incoming, int> &message,
-    const std::vector<std::byte> &sent) {
+void ExpectReceived(const std::expected<solibre::display::Packet, int> &message,
+                    const std::vector<std::byte> &sent) {
   CHECK(message.has_value());
   if (message) {
     CHECK(message->bytes == sent);
