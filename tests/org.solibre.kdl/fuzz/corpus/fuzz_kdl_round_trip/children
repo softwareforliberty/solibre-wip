@@ -1,0 +1,9 @@
+empty {}
+full {
+    child 1
+    group {
+        leaf a=1
+        void {}
+    }
+}
+last

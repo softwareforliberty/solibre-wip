@@ -1746,6 +1746,12 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(KDL_BUNDLE),$(wildcard src/$(KDL_BUNDLE)/*.h \
         src/$(KDL_BUNDLE)/core/*.h)))
 
+    $(eval $(call fuzz_program,fuzz_kdl_round_trip,\
+        tests/$(KDL_BUNDLE)/fuzz/fuzz_kdl_round_trip.cc \
+        $(wildcard src/$(KDL_BUNDLE)/core/*.cc),-Isrc/$(KDL_BUNDLE),\
+        $(KDL_BUNDLE),$(wildcard src/$(KDL_BUNDLE)/*.h \
+        src/$(KDL_BUNDLE)/core/*.h tests/$(KDL_BUNDLE)/equal.h)))
+
     # The device helper's check of an `open` path, over what the devices decoder
     # accepts (scene-workers Q2, R15). It starts from the seeds of
     # fuzz_devices_from_core, which hold an `open`.
@@ -1761,7 +1767,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     .PHONY: _fuzz
     _fuzz: $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_devices_open_path \
-        _fuzz-fuzz_parse
+        _fuzz-fuzz_parse _fuzz-fuzz_kdl_round_trip
 
     # ── Our KDL parser (R55) ──────────────────────────────────────────────────
     # The parser's sources, compiled with the target's C++ flags and archived

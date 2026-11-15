@@ -1,0 +1,2 @@
+(node-type)item (u8)7 key=(str)"v" "quoted key"=(f64)1.5
+("two words")other 1

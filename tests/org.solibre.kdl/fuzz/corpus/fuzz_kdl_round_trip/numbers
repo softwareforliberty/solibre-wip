@@ -1,0 +1,7 @@
+settings {
+    width 1_920 -0 +5 0xFF 0o17 0b1_01
+    scale 1.5 -0.0 1e3 1.25E-2
+    flags #true #false #null
+    big 18446744073709551616 0x1_0000_0000_0000_0000
+    limits #inf #-inf #nan
+}

@@ -1,0 +1,3 @@
+text "café ñ 日本語 😀"
+mixed "a\u{e9}b" "\u{1F600}"
+caf "x"

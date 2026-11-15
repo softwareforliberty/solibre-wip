@@ -1,5 +1,5 @@
-// A KDL v2 parser: the one public header of the KDL library. Pure; no
-// system call and no exception.
+// A KDL v2 parser and writer: the one public header of the KDL library. Pure;
+// no system call and no exception.
 #ifndef SOLIBRE_KDL_KDL_H_
 #define SOLIBRE_KDL_KDL_H_
 
@@ -67,6 +67,17 @@ struct ParseError {
 /// Parses a whole document of KDL 2.0.0, or says where and why it can't.
 /// Nesting deeper than 64 is the problem `nested too deeply`.
 std::expected<Document, ParseError> Parse(std::string_view text);
+
+/// Why a document can't be written.
+struct WriteError {
+  std::string problem;
+};
+
+/// Writes a document as KDL v2 text, or says why it can't: `not UTF-8` for a
+/// string that isn't, and `nested too deeply` for children blocks deeper than
+/// 64 (config-server R58). It writes no comments, and its layout is its own.
+/// `Parse(Write(d))` equals `d`, positions apart.
+std::expected<std::string, WriteError> Write(const Document &document);
 
 }  // namespace solibre::kdl
 
