@@ -18,6 +18,17 @@ inline constexpr std::string_view kSocketPath =
 inline constexpr std::string_view kCoreFolder = "org.solibre.display/core";
 inline constexpr std::string_view kFrameTimesPath =
     "org.solibre.display/core/frame-times";
+/// The file the core writes its window list to (display-core's table row).
+inline constexpr std::string_view kWindowsPath =
+    "org.solibre.display/core/windows";
+/// The app socket's folder, which the helper makes and the core binds in.
+inline constexpr std::string_view kAppsFolder = "org.solibre.display/apps";
+inline constexpr std::string_view kAppSocketPath =
+    "org.solibre.display/apps/socket";
+/// The workers' folder, which the helper makes and empties: each worker binds
+/// its reconnect socket `<pid>` in it.
+inline constexpr std::string_view kWorkersFolder =
+    "org.solibre.display/workers";
 
 /// The helper socket's mode: its owner and group may use it.
 inline constexpr std::uint32_t kSocketMode = 0660;
@@ -30,6 +41,8 @@ struct LayoutEntry {
   std::uint32_t uid = 0;
   std::uint32_t gid = 0;
   std::uint32_t mode = 0;
+  /// A folder the helper empties each time it makes it (R14).
+  bool emptied = false;
 };
 
 /// The user and group `display` runs as.
@@ -38,8 +51,17 @@ struct DisplayIds {
   std::uint32_t gid = 0;
 };
 
-/// The spec's runtime folder table, a parent before its children.
-std::vector<LayoutEntry> RuntimeLayout(DisplayIds display);
+/// The ids of the three identities the table names.
+struct LayoutIds {
+  DisplayIds display;
+  DisplayIds worker;
+  DisplayIds app;
+};
+
+/// The rows of the spec's runtime folder table that the helper makes, a parent
+/// before its children. The entries the core and the workers bind or write
+/// (`apps/socket`, `workers/<pid>`, `core/windows`) are named above only.
+std::vector<LayoutEntry> RuntimeLayout(const LayoutIds &ids);
 
 }  // namespace solibre::display
 

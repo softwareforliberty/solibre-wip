@@ -30,6 +30,9 @@ using solibre::display::LayoutEntry;
 
 constexpr DisplayIds kDisplay{SOLIBRE_IDENTITY_DISPLAY_UID,
                               SOLIBRE_IDENTITY_DISPLAY_GID};
+constexpr DisplayIds kWorker{SOLIBRE_IDENTITY_DISPLAY_WORKER_UID,
+                             SOLIBRE_IDENTITY_DISPLAY_WORKER_GID};
+constexpr DisplayIds kApp{SOLIBRE_IDENTITY_APP_UID, SOLIBRE_IDENTITY_APP_GID};
 
 // Prints the helper's line for a failed step and gives the exit status.
 int Fail(std::string_view what, int error) {
@@ -51,7 +54,7 @@ int main() {
     return Fail(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, machine.error());
   }
   const std::vector<LayoutEntry> layout =
-      solibre::display::RuntimeLayout(kDisplay);
+      solibre::display::RuntimeLayout({kDisplay, kWorker, kApp});
   if (const auto error = solibre::display::MakeRuntimeFolder(
           machine->Get(), SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, layout)) {
     solibre::display::PrintLine(error->Message());

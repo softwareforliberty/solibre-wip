@@ -440,6 +440,11 @@ Paths are relative to `/virtual/runtime/machine/`.
 | `org.solibre.display/seat/socket` | `SOCK_SEQPACKET` socket | `root:display` | 0660 | helper |
 | `org.solibre.display/core/` | folder | `display:display` | 0755 | helper |
 | `org.solibre.display/core/frame-times` | file | `display:display` | 0644 | core |
+| `org.solibre.display/core/windows` | file | `display:display` | 0644 | core |
+| `org.solibre.display/apps/` | folder | `display:app` | 2750 | helper |
+| `org.solibre.display/apps/socket` | `SOCK_SEQPACKET` socket | `display:app` | 0660 | core |
+| `org.solibre.display/workers/` | folder | `display-worker:display` | 2770 | helper |
+| `org.solibre.display/workers/<pid>` | `SOCK_SEQPACKET` socket | `display-worker:display` | 0660 | worker |
 
 ### Helper requests
 
@@ -877,3 +882,4 @@ None.
 | 2026-11-14 | Scope | Scope lists test-scaffolding's R20 (the audit containers' capabilities), which display-core edits for Q1. | rebuild-2 spec-reviewer 2. |
 | 2026-11-14 | The scene | Only the typed text's clip is cut to the field's box; its box and so its baseline are not, and stay where the font centres them. | rebuild-2 bug-reviewer 2: cutting the box moved the typed text down when the font was taller than the field. |
 | 2026-11-14 | R8 | R8's list of folders the helper opens includes `/virtual/devices/`, which each open takes a descriptor for. | rebuild-4 spec-reviewer 1. |
+| 2026-11-15 | Runtime folder, R60 | The table gains `apps/`, `apps/socket`, `workers/`, `workers/<pid>` and `core/windows`, as scene-workers' Runtime folder gives them; the helper makes `apps/` and `workers/` and empties `workers/`. | scene-workers R14 and R60. |

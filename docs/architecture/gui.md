@@ -284,7 +284,9 @@ Each is one vibe, merged before the next starts.
 - The exact owners and modes in the display's runtime folder, which the
   seat helper creates. `display-core` settled `org.solibre.display/` (root,
   0755), `seat/` (root:display, 0750, holding the helper socket) and `core/`
-  (display:display, 0755, the core's own files). The core's app-facing
-  socket, which `app` must reach with no supplementary groups, and the
-  reconnect sockets `display-worker` publishes are for `scene-workers` to
-  settle.
+  (display:display, 0755, the core's own files). `scene-workers` settled the
+  rest: `apps/` (display:app, 2750) holds the core's app socket, which `app`
+  reaches through its own gid with no supplementary group; `workers/`
+  (display-worker:display, 2770), which the helper empties at each start,
+  holds the reconnect socket each `display-worker` binds as `<pid>`; and the
+  core's `windows` file sits in `core/`.

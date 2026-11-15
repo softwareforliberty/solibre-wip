@@ -1,4 +1,4 @@
-// Covers: display-core R2
+// Covers: display-core R2; scene-workers R14
 //
 // The runtime folder made beneath a root descriptor, with the test's own ids:
 // created, repaired, refused when a link or a file is in the way, and the
@@ -27,6 +27,7 @@ namespace {
 
 using solibre::display::DisplayIds;
 using solibre::display::LayoutEntry;
+using solibre::display::LayoutIds;
 using solibre::display::MakeRuntimeFolder;
 using solibre::display::RuntimeFolderError;
 using solibre::display::RuntimeLayout;
@@ -39,12 +40,15 @@ constexpr const char *kRuntime = "org.solibre.display";
 constexpr const char *kSeat = "org.solibre.display/seat";
 constexpr const char *kSocket = "org.solibre.display/seat/socket";
 constexpr const char *kCore = "org.solibre.display/core";
+constexpr const char *kApps = "org.solibre.display/apps";
+constexpr const char *kWorkers = "org.solibre.display/workers";
 
 // The spec's table, every owner this process's own, as a test may chown only
 // to itself.
 std::vector<LayoutEntry> OwnLayout() {
-  std::vector<LayoutEntry> layout =
-      RuntimeLayout(DisplayIds{::getuid(), ::getgid()});
+  std::vector<LayoutEntry> layout = RuntimeLayout(LayoutIds{
+      DisplayIds{::getuid(), ::getgid()}, DisplayIds{::getuid(), ::getgid()},
+      DisplayIds{::getuid(), ::getgid()}});
   for (LayoutEntry &entry : layout) {
     entry.uid = ::getuid();
     entry.gid = ::getgid();
@@ -112,12 +116,15 @@ void TestEveryFolderOfTheTableIsMadeWithItsModeAndOwner(
   ExpectFolder(tree, kRuntime, 0755);
   ExpectFolder(tree, kSeat, 0750);
   ExpectFolder(tree, kCore, 0755);
+  ExpectFolder(tree, kApps, 02750);
+  ExpectFolder(tree, kWorkers, 02770);
 }
 
 void TestNothingElseIsMade(const ScratchTree &tree) {
   CHECK(!Make(tree).has_value());
   CHECK(!Stat(tree, kSocket).has_value());
   CHECK(!Stat(tree, "org.solibre.display/core/frame-times").has_value());
+  CHECK(!Stat(tree, "org.solibre.display/apps/socket").has_value());
 }
 
 void TestAFolderThatExistsHasItsModeSet(const ScratchTree &tree) {
@@ -132,6 +139,71 @@ void TestAFolderThatExistsHasItsModeSet(const ScratchTree &tree) {
 
 // An existing folder with another group has its group set, where the test may
 // give it one; the others, which are this process's own, show nothing.
+void TestEveryEntryInTheWorkersFolderIsRemoved(const ScratchTree &tree) {
+  tree.File("org.solibre.display/workers/123");
+  tree.File("org.solibre.display/workers/.hidden");
+  tree.Fifo("org.solibre.display/workers/fifo");
+  tree.File("org.solibre.display/workers/sub/deeper/file");
+  tree.File("org.solibre.display/workers/sub/.dot");
+  tree.File("precious");
+  tree.Link("org.solibre.display/workers/link", "../../precious");
+  CHECK(!Make(tree).has_value());
+  ExpectFolder(tree, kWorkers, 02770);
+  CHECK(std::filesystem::is_empty(tree.Root() + "/" + kWorkers));
+  CHECK(Stat(tree, "precious").has_value());
+}
+
+void TestAFolderLinkInTheWorkersFolderIsRemovedAndNotFollowed(
+    const ScratchTree &tree) {
+  tree.File("elsewhere/kept");
+  tree.Link("org.solibre.display/workers/folder", "../../elsewhere");
+  CHECK(!Make(tree).has_value());
+  CHECK(std::filesystem::is_empty(tree.Root() + "/" + kWorkers));
+  CHECK(Stat(tree, "elsewhere/kept").has_value());
+}
+
+void TestNoOtherFolderIsEmptied(const ScratchTree &tree) {
+  tree.File("org.solibre.display/apps/leftover");
+  tree.File("org.solibre.display/seat/leftover");
+  tree.File("org.solibre.display/core/leftover");
+  CHECK(!Make(tree).has_value());
+  CHECK(Stat(tree, "org.solibre.display/apps/leftover").has_value());
+  CHECK(Stat(tree, "org.solibre.display/seat/leftover").has_value());
+  CHECK(Stat(tree, "org.solibre.display/core/leftover").has_value());
+}
+
+void TestAnEmptyingFailureNamesThePathAndTheErrno(const ScratchTree &tree) {
+  // A folder cannot be emptied beneath one that cannot be searched.
+  tree.File("org.solibre.display/workers/sub/file");
+  tree.SetMode("org.solibre.display/workers/sub", std::filesystem::perms::none);
+  const auto error = Make(tree);
+  tree.SetMode("org.solibre.display/workers/sub",
+               std::filesystem::perms::owner_all);
+  if (::getuid() == 0) {
+    std::puts("skipped: root may search any folder");
+    return;
+  }
+  ExpectError(error, RuntimeFolderError::Kind::kCannotCreate,
+              "run/org.solibre.display/workers");
+  if (error) {
+    CHECK(error->error == EACCES);
+  }
+}
+
+void TestATreeTooDeepToBeAWorkersIsRefused(const ScratchTree &tree) {
+  std::string deep = std::string(kWorkers);
+  for (int level = 0; level < 20; ++level) {
+    deep += "/d";
+  }
+  tree.Dir(deep);
+  const auto error = Make(tree);
+  ExpectError(error, RuntimeFolderError::Kind::kCannotCreate,
+              "run/org.solibre.display/workers");
+  if (error) {
+    CHECK(error->error == ELOOP);
+  }
+}
+
 void TestAFolderThatExistsHasItsOwnerSet(const ScratchTree &tree) {
   tree.Dir(kSeat);
   const UniqueFd seat(OpenFolder(tree, kSeat));
@@ -247,6 +319,10 @@ int main(int argc, char **argv) {
       argc, argv,
       {TestEveryFolderOfTheTableIsMadeWithItsModeAndOwner,
        TestNothingElseIsMade, TestAFolderThatExistsHasItsModeSet,
+       TestEveryEntryInTheWorkersFolderIsRemoved,
+       TestAFolderLinkInTheWorkersFolderIsRemovedAndNotFollowed,
+       TestNoOtherFolderIsEmptied, TestAnEmptyingFailureNamesThePathAndTheErrno,
+       TestATreeTooDeepToBeAWorkersIsRefused,
        TestAFolderThatExistsHasItsOwnerSet,
        TestAnExistingTreeIsKeptAndTheCallCanBeRepeated,
        TestALinkAtTheRuntimeFolderIsRefusedAndNotFollowed,

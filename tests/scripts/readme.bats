@@ -183,15 +183,17 @@
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
-# Covers: display-core R53
-@test "gui.md's Open items line on the runtime folder says what display-core settled and what scene-workers keeps" {
+# Covers: display-core R53, scene-workers R61
+@test "gui.md's Open items line on the runtime folder says what display-core and scene-workers settled" {
   local items
   items="$(sed -n '/^## Open items/,$p' docs/architecture/gui.md | tr '\n' ' ' | tr -s ' ')"
 
   [[ "${items}" == *"\`org.solibre.display/\` (root, 0755)"* ]]
   [[ "${items}" == *"\`seat/\` (root:display, 0750"*"helper socket"* ]]
   [[ "${items}" == *"\`core/\` (display:display, 0755"* ]]
-  [[ "${items}" == *"app-facing socket"*"reconnect sockets"*"for \`scene-workers\` to settle"* ]]
+  [[ "${items}" == *"\`apps/\` (display:app, 2750)"*"app socket"* ]]
+  [[ "${items}" == *"\`workers/\` (display-worker:display, 2770)"*"reconnect socket"* ]]
+  [[ "${items}" != *"for \`scene-workers\` to settle"* ]]
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
