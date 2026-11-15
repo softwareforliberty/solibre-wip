@@ -500,10 +500,11 @@ max-size=<bytes>` holding two `side "<name>"` nodes, then any `enum`,
 | `enum "<name>" { value "<name>" <n> … }` | 1 to 256 values, numbers 0 to 255, unique |
 | `struct "<name>" { field … }` | fields as below, no `fd` or `memfd` |
 | `message "<name>" id=<n> from="<side>" { field … }` | `id` 1 to 255, unique; `from` one of the sides; at most 4 `fd` and `memfd` fields, and it always carries exactly one descriptor for each, so none is optional; its largest encoding at most `max-size` |
-| `field "<name>" "<type>" …` | types `u8`, `u16`, `u32`, `i32`, `u64`, `bool`; `enum of="<enum>"`; `string max=<bytes>`; `list of="<struct>" max=<n>`; `fd`; `memfd max=<bytes>`. Integers take optional `min` and `max` |
+| `field "<name>" "<type>" …` | types `u8`, `u16`, `u32`, `i32`, `u64`, `bool`; `enum of="<enum>"`; `string max=<bytes>`; `list of="<struct>" max=<n>`; `fd`; `memfd max=<bytes>`. Integers take optional `min` and `max`; strings and lists an optional `min` (default 0), and a memfd one (default 1) on the byte count its message states |
 
-Names match `[a-z][a-z0-9]*(-[a-z0-9]+)*` and are unique within their kind
-and message. The generator adds `hello` (id 0, either side, `min-version`
+Names match `[a-z][a-z0-9]*(-[a-z0-9]+)*`. Enum, struct and message names
+are unique across all three, and value and field names within their enum,
+struct or message. The generator adds `hello` (id 0, either side, `min-version`
 and `max-version`, `u16`). An error's `<where>` is the offending name, or
 `node <n>` as display-core's Theme file counts. Problems: `malformed node`,
 `invalid name`, `duplicate`, `unknown type`, `unknown enum`, `unknown
@@ -561,7 +562,7 @@ order; `ended` may come between them.
 | `create-window` | app | `window`; `title`, 1 to 128 bytes; `width`, `height` |
 | `destroy-window` | app | `window` |
 | `node-add` | app | `window`; `node`; `parent`; `kind` |
-| `set-box`, `set-text`, `set-surface`, `set-region` | app | `window`; `node`; then `x`, `y`, `width`, `height`, `role`, `label` and the kind's properties ([Scene nodes](#scene-nodes)), replacing all of the node's; `set-surface`'s pixels are a `memfd` with their `width`, `height` and `stride` |
+| `set-box`, `set-text`, `set-surface`, `set-region` | app | `window`; `node`; then `x`, `y`, `width`, `height`, `role`, `label` and the kind's properties ([Scene nodes](#scene-nodes)), replacing all of the node's; `set-surface`'s pixels are a `memfd` with their `pixel-width`, `pixel-height` and `stride` |
 | `node-remove` | app | `window`; `node`, which removes its subtree |
 | `commit` | app | none |
 | `region` | worker | `window`; `region`; `kind` (`pressed`, `released`, `clicked`) |
@@ -906,5 +907,8 @@ None.
 | --- | --- | --- | --- |
 | 2026-11-15 | R15, R60 | The helper's bounding set is now empty, with `CAP_SETUID` and `CAP_SETGID` only permitted and effective; display-core's `display identities` row follows through R60. | Only `CAP_SETPCAP` can drop a bounding capability, so the started processes could not clear the two from theirs; found writing the design. |
 | 2026-11-15 | R15 | The helper also reads `/virtual/processes`. | R13 must find every process of `display-worker` and `app`, not only those the helper started; found writing the design. |
+| 2026-11-15 | Schema files, Interfaces | Strings, lists and memfds take an optional `min`; enums, structs and messages share one namespace; `set-surface` names its pixel size `pixel-width` and `pixel-height`. | The tables already give minimum lengths (a title of 1 to 128 bytes); `width` and `height` are the node's box. Found writing the generator. |
 | 2026-11-15 | R28 | The theme's buffer is also sealed against writes. | spike-1 security-reviewer 2: a worker could rewrite the theme the later workers parse. |
 | 2026-11-15 | Q4 | The sealed memory unit split from the transport is outside the count too. | spike-1 architecture-reviewer 4: the helper links only the packet transport now. |
+| 2026-11-15 | R4, Schema files | The decoder rejects a string or list shorter than its `min` and a memfd whose stated size is outside its `min` to `max`. | spec-5 spec-reviewer 1. |
+| 2026-11-15 | Schema files | Enum, struct and message names are unique across all three, value and field names within their parent. | spec-5 spec-reviewer 2. |

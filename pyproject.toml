@@ -2,6 +2,7 @@
 pythonpath = [".", "tests"]
 testpaths = [
   "tests/pathgen",
+  "tests/protogen",
   "tests/identgen",
   "tests/kdlnodes",
   "tests/vendortree",
@@ -58,6 +59,7 @@ min_confidence = 60
 branch = true
 source = [
   "tools/pathgen",
+  "tools/protogen",
   "tools/identgen",
   "tools/kdlnodes",
   "tools/vendortree",
