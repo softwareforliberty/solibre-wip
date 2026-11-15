@@ -450,6 +450,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
+    CXX_INCLUDES_config-sys   := -Isrc/$(SERVICE_KIT_BUNDLE)
     CXX_INCLUDES_device-helper-core := -Isrc/$(DISPLAY_BUNDLE)/device-helper
     # They include the sandbox bundle's header, and link its archive. These
     # assignments are recursive (=) because SANDBOX_* is set further down.
@@ -494,6 +495,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # reads its files with the KDL parser.
     CXX_ALSO_KDL              := $(wildcard src/$(KDL_BUNDLE)/core/*.cc)
     CXX_ALSO_config-file      := $(CXX_ALSO_KDL)
+    CXX_ALSO_config-sys       := $(wildcard src/$(SERVICE_KIT_BUNDLE)/kit/*.cc)
     # The core's model checks a worker's `hello` with the generated worker
     # codec, which the shared transport comes with.
     CXX_ALSO_display-core     := $(CXX_ALSO_KDL) \
@@ -1868,6 +1870,63 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     .PHONY: _service-kit
     _service-kit: $(KIT_LIB)
+
+    # ── The config library (config-server R59) ────────────────────────────────
+    # libconfig.a, the client side of the config bundle: its core and sys
+    # layers, which include no KDL, compiled with the target's C++ flags and
+    # archived as the service kit is. An app links it, then libservicekit.a,
+    # and nothing else; a small app (tests/<bundle>/link/app.cc) is linked
+    # that way, and the link is the check. The flags go in a file installed
+    # only when they change, so an object follows them and the toolchain's and
+    # libc++'s digests.
+    CONFIG_SRC_DIR    := src/$(CONFIG_BUNDLE)
+    CONFIG_WORK       := $(OBJ)/config
+    CONFIG_LINKS      := $(LIBCXX_BUNDLE)
+    CONFIG_LIB        := $(CONFIG_WORK)/libconfig.a
+    CONFIG_SOURCES    := $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
+    CONFIG_OBJECTS    := $(patsubst $(CONFIG_SRC_DIR)/%.cc,$(CONFIG_WORK)/%.o,$(CONFIG_SOURCES))
+    CONFIG_CXXFLAGS   := -I$(CONFIG_SRC_DIR) -I$(KIT_SRC_DIR) -I$(OBJ)/include
+    CONFIG_FLAGS_FILE := $(OBJ)/config-flags
+    CONFIG_LINK_LIBS  ?= -nostdlib++ -lc++
+
+    $(CONFIG_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(CONFIG_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    CONFIG_OBJECT_DEPS := $(CONFIG_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(CONFIG_WORK)/%.o: $(CONFIG_SRC_DIR)/%.cc $(CONFIG_OBJECT_DEPS) | $(PATHS_H)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(CONFIG_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(CONFIG_WORK)/*/*.d)
+
+    $(CONFIG_LIB): $(call stamped,config-lib)
+	$(NO_COMMAND)
+
+    $(call stamped,config-lib): $(CONFIG_OBJECTS) $(call missing,$(CONFIG_LIB))
+	mkdir -p $(dir $@) $(CONFIG_WORK)
+	rm -f $(CONFIG_LIB).new
+	$(CROSS_COMPILE)ar rcsD $(CONFIG_LIB).new $(CONFIG_OBJECTS)
+	$(call INSTALL_TO,$(CONFIG_LIB)) && touch $@
+
+    CONFIG_APP_SRC  := tests/$(CONFIG_BUNDLE)/link/app.cc
+    CONFIG_APP_OBJ  := $(CONFIG_WORK)/link-app.o
+    CONFIG_APP_FILE := $(CONFIG_WORK)/link-app
+
+    $(CONFIG_APP_OBJ): $(CONFIG_APP_SRC) $(CONFIG_OBJECT_DEPS) | $(PATHS_H)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(CONFIG_CXXFLAGS) -c -o $@ $<
+
+    CONFIG_APP_INPUTS = $(CONFIG_APP_OBJ) $(CONFIG_LIB) $(KIT_LIB) $(call link_digests,$(CONFIG_LINKS))
+
+    $(CONFIG_APP_FILE): $(CONFIG_APP_INPUTS)
+	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CONFIG_LINKS)) -o $@ \
+		$(CONFIG_APP_OBJ) $(CONFIG_LIB) $(KIT_LIB) $(CONFIG_LINK_LIBS)
+
+    .PHONY: _config
+    _config: $(CONFIG_APP_FILE)
 
     # ── The sandbox helper for musl (scene-workers R56) ───────────────────────
     # The same sources as the init's archive, compiled with the target

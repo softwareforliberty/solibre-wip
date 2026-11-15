@@ -118,9 +118,11 @@ through `make smoke-test` and `make run`.
 - **R4:** `Config<T>::Open(options, schema)` returns a Config, or a
   refusal: `invalid-name` for an app id or config name that breaks its
   rule, without contacting the server, or `invalid-schema`,
-  `not-permitted` or `limit` when the server refuses the open. It fails
-  for nothing else: not for an unreachable server, a file in any state, or
-  a disk error.
+  `not-permitted` or `limit` when the server refuses the open, or `limit`
+  when the process can't make the descriptors behind `EventFd()` (R14). A
+  connection socket it can't make counts as an unreachable server (R5,
+  R15). It fails for nothing else: not for an unreachable server, a file
+  in any state, or a disk error.
 - **R5:** When the server's socket accepts the connection, Open returns
   once the config's effective values have arrived, or after 1 second,
   whichever is first; in the second case they arrive later as R17 says.
@@ -472,7 +474,8 @@ Each case here succeeds for the client, with the outcome it gives.
 ### Library and bundle form
 
 - **R59:** The library is the public header `src/org.solibre.config/config.h`
-  and a static library each client links, in namespace `solibre::config`,
+  and the static library `libconfig.a`, which each client links with the
+  service kit's `libservicekit.a`, in namespace `solibre::config`,
   C++23 without exceptions or RTTI, with errors as `std::expected`. The
   bundle's layers are `core/` (schema, validation, diff, the protocol and
   the library's session; pure), `file/` (the config file's fix-up and
@@ -950,11 +953,14 @@ None.
 | 2026-11-15 | R56 | A run of more than 10 seconds, not 10 seconds or more, brings the wait back to 1 second | Spike: "within 10 seconds" is a quick end, so a run of exactly 10 seconds was both quick and not; display-core R35's tests keep the 10 seconds quick |
 | 2026-11-15 | Protocol | `written` carries the value the server holds for each rejected key | Spike: R39 sets the key back to the server's value, which the library can't know from the path alone |
 | 2026-11-15 | R17 | Unsaved Edits aren't sent on a reconnect | Spike: R17 said every unacknowledged Edit, and R10 sends an unsaved one only on Save |
+| 2026-11-15 | R4 | Open is refused `limit` when the process can't make the Config's own descriptors | spec-reviewer 5, bug-reviewer 12 (spike 1): R4's closed list didn't cover descriptor exhaustion |
 | 2026-11-15 | R17 | Get is the server's values with every pending Edit applied, unsaved ones included | spec-reviewer 15 (spike 1): the sentence read as dropping unsaved Edits from Get |
 | 2026-11-15 | R36, Migrations | A migration keeps the source's other top-level nodes and the `config` node's other properties; a path names the last node of its name, and an operation acts on that one only | spec-reviewer 17, bug-reviewer 9 (spike 1): which nodes a migration carries and which it acts on were unstated |
 | 2026-11-15 | R56 | The keeps-failing line is printed again only after a run of more than 10 seconds | spec-reviewer 14 (spike 1): the two clauses disagreed on a run of exactly 10 seconds |
+| 2026-11-15 | R59 | A client links `libconfig.a` with `libservicekit.a` | architecture-reviewer 9 (spike 1): an app's link line needs the kit |
 | 2026-11-15 | Schema rules | Rule 6 bounds migration paths to 8 names | security-reviewer 7 (spike 1): a deep `Rename` built a document the writer can't write |
 | 2026-11-15 | Constraints | Reuse names the kit's `event_loop.h`, `unique_fd.h` and `seqpacket.h` | spec-reviewer 22 (spike 1): the move deletes the files it named |
+| 2026-11-15 | R4 | `limit` covers the descriptors behind `EventFd()`; a socket that can't be made is an unreachable server | spec-reviewer 3 (spike spec 1): R14 names one descriptor, and the socket's failure read two ways |
 | 2026-11-15 | R16, Limits | The library drops its connection, with no line, for a server message unlike its schema or past 256 KiB unsent | spec-reviewer 6 (spike spec 1): the library's own causes were undescribed and unbounded |
 | 2026-11-15 | R16 | The library also drops for a message it can't decode or naming a key path it lacks; a value of the right kind that fails the library's own checks is served as the default, with no drop | spec-reviewer 13, bug-reviewer 4 (spike 2): the library dropped for causes R16 didn't name, and an older library looped dropping a value a newer server accepts |
 | 2026-11-15 | R59, R62 | Fix-up and migration are a `file/` layer of their own, apart from `core/` | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list of names spelt twice |

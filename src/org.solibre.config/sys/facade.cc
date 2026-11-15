@@ -1,16 +1,25 @@
-// The facade: `config.h`'s non-template classes, over the untyped schema.
+// The facade: `config.h`'s non-template classes, over the untyped schema and
+// the engine, which stay private to the library.
+#include <solibre/paths.h>
+
 #include <algorithm>
 #include <cstddef>
+#include <deque>
 #include <expected>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "config.h"
+#include "core/client.h"
 #include "core/schema.h"
 #include "core/types.h"
+#include "core/values.h"
+#include "engine.h"
 #include "internal.h"
 
 namespace solibre::config::detail {
@@ -119,5 +128,86 @@ std::expected<std::shared_ptr<const SchemaData>, Error> SchemaBuilder::Build(
 }
 
 SchemaTree TreeOf(const SchemaData &data) { return data.tree; }
+
+namespace {
+
+// The server's socket: its bundle's folder in the machine's runtime, and the
+// file's name (R50). The bundle is the server's own id (the Makefile's
+// CONFIG_BUNDLE).
+constexpr std::string_view kBundle = "org.solibre.config";
+constexpr std::string_view kSocketName = "socket";
+
+std::string DefaultSocketPath() {
+  return std::string(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE) + '/' +
+         std::string(kBundle) + '/' + std::string(kSocketName);
+}
+
+}  // namespace
+
+struct Session::Impl {
+  std::unique_ptr<Engine> engine;
+  /// The change events the last `Dispatch` brought, not yet given out.
+  std::deque<ChangeEvent> events;
+  /// The values the last event given out leaves, which its `Event` points at.
+  Values shown;
+};
+
+Session::Session(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+Session::~Session() = default;
+Session::Session(Session &&) noexcept = default;
+Session &Session::operator=(Session &&) noexcept = default;
+
+std::expected<Session, Error> Session::Open(
+    const std::shared_ptr<const SchemaData> &schema, const Options &options) {
+  return OpenAt(schema, options, DefaultSocketPath());
+}
+
+std::expected<Session, Error> Session::OpenAt(
+    const std::shared_ptr<const SchemaData> &schema, const Options &options,
+    const std::string &socket_path) {
+  auto engine = Engine::Open(schema->tree, options, socket_path);
+  if (!engine.has_value()) {
+    return std::unexpected(engine.error());
+  }
+  auto impl = std::make_unique<Impl>();
+  impl->engine = std::move(*engine);
+  return Session(std::move(impl));
+}
+
+std::vector<std::string> Session::Edit(
+    std::span<const std::pair<KeyId, Value>> changes) {
+  std::vector<KeyChange> keys;
+  keys.reserve(changes.size());
+  for (const auto &[key, value] : changes) {
+    keys.push_back(KeyChange{.key = key, .value = value});
+  }
+  return impl_->engine->Edit(keys);
+}
+
+std::span<const Value> Session::Current() const {
+  return impl_->engine->Current();
+}
+
+void Session::Dispatch() {
+  for (ChangeEvent &event : impl_->engine->Dispatch()) {
+    impl_->events.push_back(std::move(event));
+  }
+}
+
+std::optional<Event> Session::NextEvent() {
+  if (impl_->events.empty()) {
+    return std::nullopt;
+  }
+  const ChangeEvent event = std::move(impl_->events.front());
+  impl_->events.pop_front();
+  impl_->shown = impl_->engine->Overlay(event);
+  return Event{.changed = ChangedKeys(event.paths), .values = impl_->shown};
+}
+
+int Session::EventFd() const { return impl_->engine->EventFd(); }
+
+bool Session::Synced() const { return impl_->engine->Synced(); }
+
+void Session::Save() { impl_->engine->Save(); }
 
 }  // namespace solibre::config::detail

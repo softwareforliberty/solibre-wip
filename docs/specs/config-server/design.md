@@ -321,6 +321,12 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     - Concepts give R2's compile errors: a `ConfigMember` per type, a
       constraint that fits it, enums needing `OneOf`, vectors needing
       `MaxCount`, and the `Edit` and `OnChange` callables.
+    - Nothing else is public: no test hook, no access to keys by index,
+      and no global state. `Schema<T>`, `Config<T>` and `detail::Session`
+      (for its private `OpenAt`) name `detail::Internal` as a friend, which `config.h` declares and never
+      defines. `sys/internal.h` defines it, for the probe and the tests
+      only: `Open(options, schema, socket path)`, each key's `KeySpec` by `KeyId`,
+      and each key's `Value` read from or written to a `T` by `KeyId`.
     - The facade, non-template, declared here and defined in
       `sys/facade.cc`:
       - `detail::SchemaBuilder` adds keys (path, `Kind`, constraints,
@@ -333,29 +339,46 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
         where `SchemaData` is an incomplete type here, holding the
         `SchemaTree`.
       - `detail::Session` is a pimpl over the `Engine`. It has `Open(schema
-        data, Options)`, `Edit(std::span<const Value>)` giving the rejected
-        paths, `Current()` giving the values as `std::span<const Value>`,
-        `Dispatch()` giving one `ChangedKeys` per change event,
+        data, Options)`, `Edit` taking only the changed keys as `{KeyId,
+        Value}` pairs and giving the rejected paths, `Current()` giving
+        the values as `std::span<const Value>`, `Dispatch()`, then
+        `NextEvent()` giving one `detail::Event` at a time, or none once
+        they are done: its `ChangedKeys` and the values it leaves as a
+        `std::span<const Value>` indexed by `KeyId`, which are the event's
+        server values with the edits pending at that call laid over them
+        (`ClientSession::Overlay`), valid until the next call. Also
         `EventFd()`, `Synced()` and `Save()`.
     - `Schema<T>` holds the shared `SchemaData` and a shared vector of
       `Binding<T> {read: Value(const T&), write: void(T&, const Value&)}`.
       `Group` composes the inner builder's bindings with the group's
       member pointer.
     - `Config<T>` holds `T`, its listeners and a `detail::Session`.
-    - `Edit` copies `T`, calls `fn`, reads the bindings into a vector of
-      `Value`, gives it to the session, and rebuilds `T` from `T{}` and
-      `Current()`. `Dispatch` runs the session's, rebuilds `T`, and calls
-      each listener once per change event (R13).
+    - `Edit` copies `T`, reads every binding of the copy before and after
+      calling `fn`, gives the session only the keys whose value `fn`
+      changed (R7), and rebuilds `T` from `T{}` and `Current()`. So an
+      Edit made while `T` shows an earlier event's values sends none of
+      the keys it didn't touch.
+    - `Dispatch` runs the session's, and for each event `NextEvent()`
+      gives, rebuilds `T` from that event's values and calls each listener
+      once (R13), then rebuilds `T` from `Current()`. It calls the
+      listeners there were when the event began, by index. They are kept
+      in storage that adding one doesn't move (a `std::deque`), so a
+      listener that calls `OnChange` changes nothing for that event and
+      destroys no callable that is running.
   - `sys/facade.cc`: the facade's definitions, over `core/schema` and the
     `Engine`. `SchemaTree`, `Values`, `ClientSession` and the `Engine`
     stay private to `core/` and `sys/`.
   - `sys/engine.{h,cc}`: the `Engine`, over a `ClientSession`:
-    - `Open` checks names first (`invalid-name`, R4). It connects with
-      `kit::Connect`, and sends `hello` and `open`. It then polls the
-      socket until the session's `OpenOutcome()` or 1 second (R5).
+    - `Open` checks names first (`invalid-name`, R4). It makes its
+      `epoll` and `timerfd`, giving `limit` when either fails (R4). It
+      connects with `kit::Connect`, and sends `hello` and `open`. It then
+      polls the socket until the session's `OpenOutcome()` or 1 second
+      (R5). The socket's path is the real one, or the one
+      `sys/internal.h`'s `Open` passes.
     - `Dispatch()` takes `epoll_wait` with a zero timeout, then reads the
       socket, fires the timer, connects, and sends until `EAGAIN`, whose
-      bytes it keeps for `EPOLLOUT`.
+      bytes it keeps for `EPOLLOUT`. Past 256 KiB kept, it drops the
+      connection, which reconnects and re-sends merged (R16, R17).
     - It prints R18's line, and destruction does R12's last send.
     - It uses the monotonic clock.
 
@@ -600,6 +623,10 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
 
     The seat helper and display-core rules link `libservicekit.a`.
     `STAGE_EDITION` stages `services/org.solibre.config/`.
+
+    `_config` also links a small app (`tests/org.solibre.config/link/app.cc`)
+    with `libconfig.a` then `libservicekit.a` and nothing else, so R59's
+    promise is a build step and not only a rule.
   - **Test kinds:**
 
     | Kind | Layers |
@@ -671,7 +698,9 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
   typed bindings in `config.h` turn `T` into a list of `Value`s and back,
   and nowhere else does.
 - **Typed half to untyped half:** the facade's `SchemaBuilder` calls,
-  `SchemaData`, and `std::span<const Value>`. `sys/facade.cc` turns these
+  `SchemaData`, `std::span<const Value>` indexed by `KeyId`, an Edit's
+  changed keys as `{KeyId, Value}` pairs, and `detail::Event`.
+  `sys/facade.cc` turns these
   into `SchemaTree` and `core::Values`.
 - **Library to server:** `core/protocol`'s messages, one per
   `SOCK_SEQPACKET` packet: `opened` carries values by `KeyId`, and
@@ -709,9 +738,10 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
   4. `Effective` gives the values, logging each invalid key. `Watch`
      starts, and the `Hub` sends `opened`.
 - **Edit** (R7 to R10, R37, R39, R75):
-  1. `Config::Edit` copies `T`, calls `fn` on the copy, and turns it into
-     a list of `Value`s for `Session::Edit`. `ClientSession::Edit`
-     validates them, applies the R8 limit
+  1. `Config::Edit` copies `T`, calls `fn` on the copy, and gives
+     `Session::Edit` the keys whose value `fn` changed.
+     `ClientSession::Edit` validates them over `Current()`, applies the
+     R8 limit
      and marks the keys pending. A merged send goes out after 50 ms.
   2. The `Hub` sends the `write` to `Configs::Write`, which validates each
      key, applies it to the document, records the written keys and starts
@@ -835,7 +865,12 @@ Every process here has one thread.
     What it leaves out needs init or QEMU: R49, R51 and R53.
   - **`config-sys`:** `test_engine` against a scripted server on a socket
     pair. It covers `EventFd` readiness, Open's 1 second wait, the
-    non-blocking sends and R18's line. `test_facade` covers
+    non-blocking sends and R18's line; two `changed` in one Dispatch
+    whose first listener edits another key, so the second listener sees
+    that Edit and the write carries that key alone; a one-capture
+    listener that calls `OnChange`; and a value of the right kind that
+    fails the library's checks, served as the default with no drop
+    (R16). `test_facade` covers
     `SchemaBuilder::Build` and `Session` through `config.h`.
   - **`config-probe`:** command parsing and the `show` lines.
   - **Init:** `core/test_services` covers both policies, display-core R33
@@ -1067,11 +1102,16 @@ whose name has a folder.
 | 2026-11-15 | Library, Boundary rules | `config.h` holds only the spec's API; the socket-path seam and keys by `KeyId` live in `sys/internal.h` through a friend `detail::Internal`; `types.h` drops `KeySpec` | architecture-reviewer 4, spec-reviewer 6 (spike 1): test hooks and reflection in the public header |
 | 2026-11-15 | Config core | `validate.h` is gone; `IsValid` is in `schema.h` | spec-reviewer 20, architecture-reviewer 5 (spike 1): the spike's shape |
 | 2026-11-15 | Config core, Library | A server message that doesn't fit the schema is a lost connection; each change event carries its own values; listeners run by index over those there were when the event began | spec-reviewer 12, bug-reviewer 11 (spike 1) |
+| 2026-11-15 | Library | Open gives `limit` when its descriptors can't be made; past 256 KiB unsent the Engine drops the connection | spec-reviewer 5, resource-leak-reviewer 5 (spike 1) |
 | 2026-11-15 | Config core | `Migrate` takes the source document and keeps its other top-level nodes and properties, acting on the last node of a name | spec-reviewer 17, bug-reviewer 9 (spike 1) |
 | 2026-11-15 | Init | One `service_row` table with `prepare`, `before_start` and `on_release` hooks; paths checked for truncation | architecture-reviewer 14 (spike 1) |
+| 2026-11-15 | Build | `libconfig.a` holds only `sys/` and the client side of `core/`; an app links it with `libservicekit.a` | architecture-reviewer 9 (spike 1) |
 | 2026-11-15 | Config core, Boundary types | Only `opened` is indexed by `KeyId` on the wire; `write`, `written` and `changed` carry key paths, turned into `KeyId`s by `ClientSession` and `Configs` | architecture-reviewer 1 (spike design 1): the KeyId sentence contradicted the protocol |
+| 2026-11-15 | Library, Boundary types | The facade's `Dispatch()` gives a `detail::Event` per change event, with its `ChangedKeys` and its values | architecture-reviewer 2 (spike design 1): the typed half couldn't get an event's values |
 | 2026-11-15 | Boundary rules | `config-lib-kdl` keeps `<kdl.h>`, `fixup` and `migrate` out of `libconfig.a`'s sources | architecture-reviewer 4 (spike design 1): nothing enforced the archive's link line |
+| 2026-11-15 | Library | `Config::Dispatch` rebuilds `T` from `Current()` after the events, so a listener's `Edit` shows | Spike 2: each event's values predate an `Edit` a listener made |
 | 2026-11-15 | Init, Build | The rows' enum is `service_index`, since `struct service_row` is the table; `_config` links an app with `libconfig.a` and `libservicekit.a` alone | Spike 2: the names clashed; R59's promise became a build step |
+| 2026-11-15 | Library, Config core, Boundary types, Flows | `Config::Edit` gives the session only the keys `fn` changed, applied over `Current()`; the session gives events one at a time, each with the edits pending at that call laid over it; listeners live in a `std::deque`. This replaces the spike-2 row's remedy, the final rebuild from `Current()`, which only hid the stale write | spec-reviewer 1 and 16, bug-reviewer 6 and 7 (spike 2): a listener's Edit during an earlier event sent keys `fn` never touched, and a listener added during an event could free a running callable |
 | 2026-11-15 | Config core | A message `DecodeServer` rejects, or naming a key path the schema lacks, is a lost connection; a value of the right kind that fails `IsValid` is held as the default, with no drop | spec-reviewer 13, bug-reviewer 4 (spike 2): R16 now says so |
 | 2026-11-15 | Config core, File core, Build, Boundary rules, Testing | `fixup` and `migrate` move to a pure `<C>/file/` with its own test kind and include rule; `libconfig.a` takes `core/` and `sys/` by wildcard and `config-lib-kdl` runs over them by folder | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list spelt twice |
 | 2026-11-15 | Library, Init | `detail::Session` is also a friend of `detail::Internal`; `services_init` copies the rules into `struct services` | architecture-reviewer 6 and 7 (spike 2): the lines lagged the code, and the rules had a hidden file-scope owner |

@@ -9,15 +9,18 @@
 #ifndef SOLIBRE_CONFIG_CONFIG_H_
 #define SOLIBRE_CONFIG_CONFIG_H_
 
+#include <algorithm>
 #include <bit>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <expected>
 #include <functional>
 #include <initializer_list>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -39,6 +42,28 @@ struct Options {
   /// Whether Edit sends at once (merged, at most every 50 ms), or waits for
   /// Save.
   bool autosave = true;
+};
+
+/// The keys one change event is for, in schema order.
+class ChangedKeys {
+ public:
+  ChangedKeys() = default;
+  explicit ChangedKeys(std::vector<std::string> paths)
+      : paths_(std::move(paths)) {}
+
+  /// Whether the key at `path`, such as `initial-states/color`, changed.
+  [[nodiscard]] bool Contains(std::string_view path) const {
+    return std::ranges::find(paths_, path) != paths_.end();
+  }
+  // The names a range-based for needs.
+  // NOLINTBEGIN(readability-identifier-naming)
+  [[nodiscard]] auto begin() const { return paths_.begin(); }
+  [[nodiscard]] auto end() const { return paths_.end(); }
+  // NOLINTEND(readability-identifier-naming)
+  [[nodiscard]] std::size_t Size() const { return paths_.size(); }
+
+ private:
+  std::vector<std::string> paths_;
 };
 
 /// The values of an enum key, each with its name in the file.
@@ -101,6 +126,13 @@ struct SchemaData;
 /// Declared here and defined only in `sys/internal.h`.
 struct Internal;
 
+/// One change event: the keys that changed, and the values it leaves by
+/// `KeyId`, which stay valid until the next call that gives an event.
+struct Event {
+  ChangedKeys changed;
+  std::span<const Value> values;
+};
+
 /// A key's constraints in the vocabulary of `core/types.h`, as the typed
 /// half passes them to the facade.
 struct Limits {
@@ -137,6 +169,43 @@ class SchemaBuilder {
 
  private:
   struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+/// One Config's engine and session; defined in the library.
+class Session {
+ public:
+  static std::expected<Session, Error> Open(
+      const std::shared_ptr<const SchemaData> &schema, const Options &options);
+  ~Session();
+  Session(Session &&) noexcept;
+  Session &operator=(Session &&) noexcept;
+  Session(const Session &) = delete;
+  Session &operator=(const Session &) = delete;
+
+  /// Applies the keys of `changes`, and gives the paths that kept their
+  /// value.
+  std::vector<std::string> Edit(
+      std::span<const std::pair<KeyId, Value>> changes);
+  /// The values Get serves, one for each key by `KeyId`.
+  [[nodiscard]] std::span<const Value> Current() const;
+  /// Does the work that is due, and holds the change events it brought.
+  void Dispatch();
+  /// The next change event, or none once they are done.
+  std::optional<Event> NextEvent();
+  [[nodiscard]] int EventFd() const;
+  [[nodiscard]] bool Synced() const;
+  void Save();
+
+ private:
+  friend struct Internal;
+  /// Opens at `socket_path`, which only `Internal` names.
+  static std::expected<Session, Error> OpenAt(
+      const std::shared_ptr<const SchemaData> &schema, const Options &options,
+      const std::string &socket_path);
+
+  struct Impl;
+  explicit Session(std::unique_ptr<Impl> impl);
   std::unique_ptr<Impl> impl_;
 };
 
@@ -518,6 +587,119 @@ class Schema {
   friend struct detail::Internal;
 
   std::shared_ptr<const detail::SchemaData> data_;
+  std::shared_ptr<const std::vector<detail::Binding<T>>> bindings_;
+};
+
+/// One open config: `T`'s values, always valid.
+template <class T>
+class Config {
+ public:
+  using Listener = std::function<void(const T &, const ChangedKeys &)>;
+
+  /// Opens the config. It fails only for a name that breaks its rule, and for
+  /// a schema, a permission or a limit the server refuses, or no descriptor
+  /// for the event loop (R4).
+  static std::expected<Config, Error> Open(const Options &options,
+                                           const Schema<T> &schema) {
+    auto session = detail::Session::Open(schema.data_, options);
+    if (!session.has_value()) {
+      return std::unexpected(session.error());
+    }
+    return Config(std::move(*session), schema.bindings_);
+  }
+
+  /// The current values, with every bound key valid. Does no I/O.
+  [[nodiscard]] const T &Get() const { return value_; }
+
+  /// Whether the server holds what this Config holds (R74).
+  [[nodiscard]] bool Synced() const { return session_.Synced(); }
+
+  /// Calls `fn` once on a copy of the values, and applies the keys it changed.
+  /// Returns the key paths that kept their old value.
+  template <class F>
+    requires std::invocable<F, T &>
+  std::vector<std::string> Edit(F &&fn) {
+    T copy = value_;
+    const std::vector<Value> before = ReadAll(copy);
+    std::forward<F>(fn)(copy);
+    const std::vector<Value> after = ReadAll(copy);
+    std::vector<std::pair<KeyId, Value>> changes;
+    for (KeyId key = 0; key < after.size(); ++key) {
+      if (!(before[key] == after[key])) {
+        changes.emplace_back(key, after[key]);
+      }
+    }
+    std::vector<std::string> kept = session_.Edit(changes);
+    Rebuild(session_.Current());
+    return kept;
+  }
+
+  /// Sends every Edit since the last Save.
+  void Save() { session_.Save(); }
+
+  /// An Edit that sets every bound key to its default.
+  void Reset() {
+    Edit([](T &values) { values = T{}; });
+  }
+
+  /// Adds a listener for changes from elsewhere.
+  template <class F>
+    requires std::invocable<F, const T &, const ChangedKeys &>
+  void OnChange(F &&listener) {
+    listeners_.emplace_back(std::forward<F>(listener));
+  }
+
+  /// A descriptor that is readable while `Dispatch` has work, for as long as
+  /// the Config lives.
+  [[nodiscard]] int EventFd() const { return session_.EventFd(); }
+
+  /// Does the work that is due, without blocking, and calls the listeners.
+  void Dispatch() {
+    session_.Dispatch();
+    while (std::optional<detail::Event> event = session_.NextEvent()) {
+      Rebuild(event->values);
+      // Each listener there was when the event began, by index: one that adds
+      // a listener changes nothing for this event, and the deque keeps the
+      // callables where they are.
+      const std::size_t count = listeners_.size();
+      for (std::size_t i = 0; i < count; ++i) {
+        listeners_[i](value_, event->changed);
+      }
+    }
+    Rebuild(session_.Current());
+  }
+
+ private:
+  friend struct detail::Internal;
+
+  Config(detail::Session session,
+         std::shared_ptr<const std::vector<detail::Binding<T>>> bindings)
+      : session_(std::move(session)), bindings_(std::move(bindings)) {
+    Rebuild(session_.Current());
+  }
+
+  [[nodiscard]] std::vector<Value> ReadAll(const T &values) const {
+    std::vector<Value> read;
+    read.reserve(bindings_->size());
+    for (const detail::Binding<T> &binding : *bindings_) {
+      read.push_back(binding.read(values));
+    }
+    return read;
+  }
+
+  // `T` rebuilt from its defaults and `values`, so a member the schema
+  // doesn't bind always reads its own default (R3).
+  void Rebuild(std::span<const Value> values) {
+    T fresh{};
+    for (std::size_t i = 0; i < bindings_->size(); ++i) {
+      (*bindings_)[i].write(fresh, values[i]);
+    }
+    value_ = std::move(fresh);
+  }
+
+  T value_{};
+  std::deque<Listener> listeners_;
+  detail::Session session_;
   std::shared_ptr<const std::vector<detail::Binding<T>>> bindings_;
 };
 

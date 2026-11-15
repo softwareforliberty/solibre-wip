@@ -57,6 +57,7 @@ setup_file() {
   stand_in_gui_check "${template}"
   stand_in_kdl "${template}"
   stand_in_service_kit "${template}"
+  stand_in_config "${template}"
   stand_in_shared "${template}"
   stand_in_device_helper "${template}"
   stand_in_process_helper "${template}"
@@ -135,6 +136,23 @@ stand_in_service_kit() {
   mkdir -p "${kit}/kit"
   printf 'int StandInKit() { return 1; }\n' >"${kit}/kit/seqpacket.cc"
   printf 'int StandInKitOther() { return 2; }\n' >"${kit}/kit/other.cc"
+}
+
+# A stand-in for the config library's sources, which need the real C++
+# headers: a file in each of core/ and sys/ that defines a function, and the
+# small app that is linked with libconfig.a then libservicekit.a, which calls
+# one function of each.
+stand_in_config() {
+  local config="$1/src/org.solibre.config"
+  local link="$1/tests/org.solibre.config/link"
+  rm -rf "${config:?}/core" "${config}/sys"
+  mkdir -p "${config}/core" "${config}/sys" "${link}"
+  printf 'int StandInClient() { return 1; }\n' >"${config}/core/client.cc"
+  printf 'int StandInConfigOther() { return 2; }\n' >"${config}/core/other.cc"
+  printf 'int StandInEngine() { return 3; }\n' >"${config}/sys/engine.cc"
+  printf 'int StandInClient();\nint StandInKit();\n' >"${link}/app.cc"
+  printf 'int main() { return StandInClient() + StandInKit(); }\n' \
+    >>"${link}/app.cc"
 }
 
 # A stand-in for the facts the display's programs share, which need the real
@@ -564,6 +582,12 @@ display_worker() {
 # none to link, and starts at main.
 test_client() {
   make _test-client "CLIENT_LINK_LIBS=-nostdlib -Wl,-e,main" 2>&1
+}
+
+# The config library's app links no libc++ or C library here, as the stand-ins
+# have none to link, and starts at main.
+config_app() {
+  make _config "CONFIG_LINK_LIBS=-nostdlib -Wl,-e,main" 2>&1
 }
 
 # Fails when the build output shows a step whose repeat is wasted work: the
@@ -2135,6 +2159,89 @@ udev_imports() {
   [[ "${output}" == *"-c -o build/obj/service-kit/kit/seqpacket.o "* ]]
   [[ "${output}" == *"display-core.new"* ]]
   [[ "$(sha256sum build/obj/bundles/org.solibre.display/display-core)" != "${core}" ]]
+}
+
+# Covers: config-server R59
+@test "the config library's core and sys objects are archived into libconfig.a, and an app links it then the service kit's archive" {
+  run config_app
+
+  [[ "${status}" -eq 0 ]]
+  flags="$(cat build/obj/config-flags)"
+  for flag in -std=c++23 -fno-exceptions -fno-rtti -Isrc/org.solibre.config \
+    -Isrc/org.solibre.service-kit -Ibuild/obj/include; do
+    [[ "${flags}" == *"${flag}"* ]]
+  done
+  for object in core/client core/other sys/engine; do
+    [[ -f "build/obj/config/${object}.o" && -f "build/obj/config/${object}.d" ]]
+  done
+  run ar t build/obj/config/libconfig.a
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *client.o* && "${output}" == *other.o* ]]
+  [[ "${output}" == *engine.o* ]]
+  [[ -x build/obj/config/link-app ]]
+  run make -n -W tests/org.solibre.config/link/app.cc _config
+  [[ "${output}" == *"build/obj/config/libconfig.a build/obj/service-kit/libservicekit.a -nostdlib++ -lc++"* ]]
+}
+
+# Covers: config-server R59
+@test "a config library build with nothing changed runs none of the build steps" {
+  config_app >/dev/null
+
+  run config_app
+
+  [[ "${status}" -eq 0 ]]
+  no_steps
+}
+
+# Covers: config-server R59
+@test "a touched config source recompiles its object and archives to the same bytes" {
+  config_app >/dev/null
+  archive="$(sha256sum build/obj/config/libconfig.a)"
+  touch src/org.solibre.config/sys/engine.cc
+
+  run config_app
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/config/sys/engine.o "* ]]
+  [[ "${output}" == *"build/obj/config/libconfig.a.new"* ]]
+  [[ "$(sha256sum build/obj/config/libconfig.a)" == "${archive}" ]]
+
+  run config_app
+  no_steps
+}
+
+# Covers: config-server R59
+@test "a changed config source changes the archive and relinks the app, and a deleted archive is made again" {
+  config_app >/dev/null
+  archive="$(sha256sum build/obj/config/libconfig.a)"
+  app="$(sha256sum build/obj/config/link-app)"
+  printf 'int StandInClient() { return 9; }\n' \
+    >src/org.solibre.config/core/client.cc
+
+  run config_app
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/config/libconfig.a)" != "${archive}" ]]
+  [[ "$(sha256sum build/obj/config/link-app)" != "${app}" ]]
+
+  rm build/obj/config/libconfig.a
+  run config_app
+  [[ "${status}" -eq 0 ]]
+  [[ -f build/obj/config/libconfig.a ]]
+}
+
+# Covers: config-server R59
+@test "a changed source of the service kit relinks the config app" {
+  config_app >/dev/null
+  app="$(sha256sum build/obj/config/link-app)"
+  printf 'int StandInKit() { return 9; }\n' \
+    >src/org.solibre.service-kit/kit/seqpacket.cc
+
+  run config_app
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/config/link-app)" != "${app}" ]]
 }
 
 # Covers: scene-workers R26, R36
