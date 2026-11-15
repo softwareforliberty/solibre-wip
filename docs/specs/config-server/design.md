@@ -518,14 +518,24 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
       The steps print each one set, in that order.
     - `services_signalled`, `services_released` and `services_stop` (R56's
       shutdown, display-core R37) complete the set.
-  - `steps/services.{h,c}` replaces `steps/display.{h,c}`. It holds the
-    table of rows in order: config server, seat helper, display core. Each
-    row gives its program and bundle, its identity, its texts, its argv
-    (the config server's is the edition id), and an optional `before_start`
-    (R55's folder, whose failure is a start failure).
-    `services_step_prepare(p, edition)` does R54 once, printing a failure
-    and going on. It also has the start, signal and release steps, the
-    release flushing `tty1` as now.
+  - `steps/services.{h,c}` replaces `steps/display.{h,c}`. It holds one
+    table of `struct service_row`, in order: config server, seat helper,
+    display core. Each row gives its `service_rule`, its program and
+    bundle, its identity, its texts, its argv (the config server's is the
+    edition id), and three optional hooks. `services_init` copies the
+    table's rules into `struct services`, which the loop's frame owns, so
+    no file-scope state holds them, and the enum that names the rows is
+    `service_index`:
+    - `prepare`, run once per boot before the loop by
+      `services_step_prepare(p, edition)`: the config server's does R54,
+      printing a failure and going on;
+    - `before_start`: the config server's makes R55's folder, and its
+      failure is a start failure;
+    - `on_release`: the display group's flushes `tty1` as now.
+
+    The generic start, signal and release steps name no service, and
+    every path a step builds with `snprintf` is checked for truncation,
+    a truncated one being a failure.
   - `sys/owners.{h,c}`: `owners_give(path, uid, gid, mode)` (R54) opens
     the path with `O_DIRECTORY | O_NOFOLLOW`, then `fchown`s and `fchmod`s
     it. `owners_make_folder(path, uid, gid, mode)` (R55) removes a
@@ -1021,5 +1031,8 @@ whose name has a folder.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-15 | Init | One `service_row` table with `prepare`, `before_start` and `on_release` hooks; paths checked for truncation | architecture-reviewer 14 (spike 1) |
 | 2026-11-15 | Boundary rules | `config-lib-kdl` keeps `<kdl.h>`, `fixup` and `migrate` out of `libconfig.a`'s sources | architecture-reviewer 4 (spike design 1): nothing enforced the archive's link line |
+| 2026-11-15 | Init, Build | The rows' enum is `service_index`, since `struct service_row` is the table; `_config` links an app with `libconfig.a` and `libservicekit.a` alone | Spike 2: the names clashed; R59's promise became a build step |
 | 2026-11-15 | Config core, File core, Build, Boundary rules, Testing | `fixup` and `migrate` move to a pure `<C>/file/` with its own test kind and include rule; `libconfig.a` takes `core/` and `sys/` by wildcard and `config-lib-kdl` runs over them by folder | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list spelt twice |
+| 2026-11-15 | Library, Init | `detail::Session` is also a friend of `detail::Internal`; `services_init` copies the rules into `struct services` | architecture-reviewer 6 and 7 (spike 2): the lines lagged the code, and the rules had a hidden file-scope owner |

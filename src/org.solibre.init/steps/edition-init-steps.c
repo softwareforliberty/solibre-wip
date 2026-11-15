@@ -130,7 +130,7 @@ void session_finish(struct session *s)
 		pid1_finish(&s->pid1);
 	}
 	console_shells_prepare(&s->pid1);
-	console_shells_supervise(&s->pid1);
+	console_shells_supervise(&s->pid1, s->edition);
 }
 
 static void (*const STEPS[])(struct session *) = {

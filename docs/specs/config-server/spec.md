@@ -435,10 +435,10 @@ Each case here succeeds for the client, with the outcome it gives.
   waiting for it. When it ends, init starts it again no sooner than the
   wait after its previous start. The first restart after an end within
   10 seconds of its start (a quick end) waits 1 second, and each further
-  quick end in a row doubles the wait, up to 60 seconds; a run of 10
-  seconds or more brings it back to 1 second. At the third such quick end in a row, init prints
-  `init: the config server keeps failing`, once until it next runs 10
-  seconds. A start failure counts as a quick end, and the first in such a
+  quick end in a row doubles the wait, up to 60 seconds; a run of more
+  than 10 seconds brings it back to 1 second. At the third such quick end in a row, init prints
+  `init: the config server keeps failing`, once until a run of more than
+  10 seconds. A start failure counts as a quick end, and the first in such a
   run prints `init: cannot start the config server: <strerror>`. Init
   prints nothing else when it starts or ends, reaps it as
   console-shell R32 says, and on a shutdown request signals it as every
@@ -936,5 +936,7 @@ None.
 | 2026-11-15 | R21 | The once-a-second spacing excepts an open's writes (R24, R27, R28, R33), the write on close or a connection's end, and `SIGTERM`'s (R52) | Design author's finding: the spacing contradicted R21's own close write and the open's writes |
 | 2026-11-15 | R24, Limits | R24's 1024 entries count only the folders and files copied, and which entries are past the 1024th is unspecified; the config file limit's row adds "left out of a copy (R24)" | spec-reviewer 1 and 2 (round 3): the count's order and the row's outcome were unstated |
 | 2026-11-15 | Scope | In scope adds `src/org.solibre.service-kit/` and the display bundle's moved files, includes, test kinds and Makefile rules | architecture-reviewer 13 (design round 1): the design moves shared edges into a new bundle the scope didn't name |
+| 2026-11-15 | R56 | A run of more than 10 seconds, not 10 seconds or more, brings the wait back to 1 second | Spike: "within 10 seconds" is a quick end, so a run of exactly 10 seconds was both quick and not; display-core R35's tests keep the 10 seconds quick |
+| 2026-11-15 | R56 | The keeps-failing line is printed again only after a run of more than 10 seconds | spec-reviewer 14 (spike 1): the two clauses disagreed on a run of exactly 10 seconds |
 | 2026-11-15 | Constraints | Reuse names the kit's `event_loop.h`, `unique_fd.h` and `seqpacket.h` | spec-reviewer 22 (spike 1): the move deletes the files it named |
 | 2026-11-15 | R59, R62 | Fix-up and migration are a `file/` layer of their own, apart from `core/` | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list of names spelt twice |

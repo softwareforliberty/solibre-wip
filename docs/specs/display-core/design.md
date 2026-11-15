@@ -458,25 +458,27 @@ header as `"shared/<file>.h"`.
 
 - **Job:** R32 to R37 and R59's call, in C99.
 - **Interface:**
-  - `core/display.c`: `struct display`, the two processes' pids, last
-    starts and counts of quick ends. `display_next(d, now, &which,
+  - `core/services.c`, which replaced `core/display.c`: a table of rows
+    with their pids, last starts and counts of quick ends, the display's
+    two being rows that fail their group. `services_next(s, now, &which,
     &wait_ms)` gives `START` (helper before core, no sooner than 1 s after
     its last start), `SIGNAL` (after a display failure, each one running),
-    `RELEASE_TTY1` (failed, neither running), or `WAIT`.
-    `display_started`, `display_start_failed`, `display_ended(d, pid,
-    now)` (which says whether the pid was the display's and whether this
-    end is a display failure), `display_signalled`, `display_released`,
-    `display_stop` (R37).
+    `RELEASE` (the failed group, none running), or `WAIT`.
+    `services_started`, `services_start_failed`, `services_ended(s, pid,
+    now)` (which says whether the pid was a row's and whether this end is a
+    display failure), `services_signalled`, `services_released`,
+    `services_stop` (R37).
   - `core/supervisor.c`: `supervisor_hold(sup, name)` and
     `supervisor_release(sup, name)`. A held slot isn't started and isn't
     given up (R32, R36).
-  - `steps/display.c`: each start as a service start (R1, R13) with the
+  - `steps/services.c`, which replaced `steps/display.c`: each start as a
+    service start (R1, R13) with the
     paths and ids from the macros and `identities.h`, R34's and R35's
     lines, the signal, and the release: `console_flush_input("tty1")`
     when `tty1` is a console, then `supervisor_release`.
   - `steps/console-shells.c`: the loop asks both supervisors, waits for
-    the earlier, gives each ended pid to `display_ended` first, and calls
-    `display_stop` on shutdown. Without `poweroff` it holds `tty1`, calls
+    the earlier, gives each ended pid to `services_ended` first, and calls
+    `services_stop` on shutdown. Without `poweroff` it holds `tty1`, calls
     `pid1_disable_cad()` (printing R59's line on a failure) and starts the
     display.
   - `sys/pid1.c`: `pid1_signal(pid, sig)`, so it stays the only caller of
@@ -777,8 +779,8 @@ header as `"shared/<file>.h"`.
     `TESTDIR` with the test's own uid as `display` (R3, R6, R7),
     `test_lookup` over fake trees, `test_runtime_folder` (R2 with the
     test's ids), `test_stop`.
-  - Init: `core/test_display`, `core/test_supervisor`'s hold cases, and
-    `steps/test_display` and `steps/test_console_shells` against fakes (R32
+  - Init: `core/test_services`, `core/test_supervisor`'s hold cases, and
+    `steps/test_services` and `steps/test_console_shells` against fakes (R32
     to R37, R59's call and its failure line, R46).
   - Python: `tests/imagecmp/` with pytest, coverage and mutmut, and its
     imports test.
@@ -813,7 +815,7 @@ header as `"shared/<file>.h"`.
 
 | Id | Components |
 | --- | --- |
-| R1 | Init (`steps/display.c`) |
+| R1 | Init (`steps/services.c`) |
 | R2 | Shared seat facts (`runtime_layout`), Seat helper (`runtime_folder`, `messages`) |
 | R3 | Seat helper (`server`, `listener`) |
 | R4 | Shared seat facts (`devices`), Seat helper (`policy`, `connection`, `lookup`, `device_ops`) |
@@ -825,7 +827,7 @@ header as `"shared/<file>.h"`.
 | R10 | Shared seat facts (`devices`), Display core (`output`), Device libraries (`ListScreens`), System edges (`drm`), Composition |
 | R11 | Display core (`output`), System edges (`drm`) |
 | R12 | Device libraries (`Input`), System edges (`seat_client`) |
-| R13 | Init (`steps/display.c`), System edges (`seat_client`) |
+| R13 | Init (`steps/services.c`), System edges (`seat_client`) |
 | R14 | Display core (`settings`), Device libraries (`Keymap`) |
 | R15 | Display core (`pointer`, `session`) |
 | R16 | Display core (`scene`, `session`), Composition |
@@ -845,11 +847,11 @@ header as `"shared/<file>.h"`.
 | R30 | Display core (`frame_pump`), System edges (`drm`), Composition |
 | R31 | Display core (`frame_stats`), System edges (`files`) |
 | R32 | Init (`steps/console-shells.c`, `core/supervisor.c`) |
-| R33 | Init (`core/display.c`) |
-| R34 | Init (`steps/display.c`) |
-| R35 | Init (`core/display.c`, `steps/display.c`, `sys/pid1.c`, `sys/console.c`) |
+| R33 | Init (`core/services.c`) |
+| R34 | Init (`steps/services.c`) |
+| R35 | Init (`core/services.c`, `steps/services.c`, `sys/pid1.c`, `sys/console.c`) |
 | R36 | Init (`core/supervisor.c`) |
-| R37 | Init (`core/display.c`, `steps/console-shells.c`) |
+| R37 | Init (`core/services.c`, `steps/console-shells.c`) |
 | R38 | Kernel and QEMU |
 | R39 | Kernel and QEMU, Gates and tests (`qemu_boot.bats`) |
 | R40 | Kernel and QEMU, Display bundle files |
@@ -972,3 +974,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-15 | Shared seat facts, Boundary types, Gates and tests | `shared/protocol` and `test_protocol` are gone, and the seat messages are decoded by `protocol/seat.h`; the `fuzz` gate builds the generated decoders' harnesses in place of `fuzz_seat_request`. | scene-workers R60, R8 and Q2. |
 | 2026-11-15 | System edges (stop, server, main) | `StopOnSigterm` becomes `WatchSignals`, which also takes `SIGCHLD`, with `TakeSignals`; `Serve` reads its signal descriptor. | scene-workers R12: the helper reaps its children when `SIGCHLD` arrives. |
 | 2026-11-15 | Shared seat facts, System edges (listener, loop, clock), Testing | `unique_fd.h`, the core's `clock.h` and `loop.h` and the helper's `listener` move to `src/org.solibre.service-kit/kit/` as `unique_fd.h`, `clock.h`, `event_loop.h` and `seqpacket.h`, in `solibre::kit`; the loop gains `Unwatch` and `SetWritable`, the socket calls `Connect` and a `Receive` with its limit that tells an empty message from a hang-up; `test_loop`, `test_clock` and `test_listener` move with them as the kit's `test_event_loop`, `test_clock` and `test_seqpacket`; the display behaves as before. | config-server: the display's shared edges moved into the service kit. |
+| 2026-11-15 | Init | `core/display.c` and `steps/display.c` are replaced by `core/services.c` and `steps/services.c`, which run the display's two processes as two rows of a table, and the config server as another that backs off; the display's cases and tests are kept as they were, and R33 to R37 hold unchanged. | config-server R57: one supervisor for both services. |

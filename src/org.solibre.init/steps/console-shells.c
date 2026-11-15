@@ -7,7 +7,7 @@
 #include <solibre/paths.h>
 
 #include "../core/array.h"
-#include "../core/display.h"
+#include "../core/services.h"
 #include "../core/supervisor.h"
 #include "../core/ttys.h"
 #include "../sys/console.h"
@@ -16,7 +16,7 @@
 #include "../sys/process.h"
 #include "../sys/rootfs.h"
 #include "console-shells.h"
-#include "display.h"
+#include "services.h"
 
 #define PATH_BYTES 128 // a bundle or the temp folder
 #define FILE_BYTES 256 // a file in a bundle
@@ -192,42 +192,43 @@ static void start_slot(const struct pid1 *p, struct supervisor *sup,
 }
 
 /*
- * Reaps every child that has ended: the display's processes are given to the
- * display, the shells among the rest are noted.
+ * Reaps every child that has ended: the services' processes are given to the
+ * services, the shells among the rest are noted.
  */
 static void reap_children(const struct pid1 *p, struct supervisor *sup,
-			  struct display *disp)
+			  struct services *svc)
 {
 	pid_t pid;
 	int signal = 0;
 
 	while (process_reap_signal(&pid, &signal) == 1) {
-		if (!display_step_ended(p, disp, pid, signal, events_now_ms()))
+		if (!services_step_ended(p, svc, pid, signal, events_now_ms()))
 			supervisor_ended(sup, (long)pid);
 	}
 }
 
 /*
- * Carries out what the display supervisor decides until nothing is due.
+ * Carries out what the services supervisor decides until nothing is due.
  * Return: the wait until the next start, or -1.
  */
-static long long run_display(const struct pid1 *p, struct supervisor *sup,
-			     struct display *disp)
+static long long run_services(const struct pid1 *p, struct supervisor *sup,
+			      struct services *svc, const char *edition)
 {
 	for (;;) {
-		enum display_which which = DISPLAY_DEVICE_HELPER;
+		size_t which = 0;
 		long long wait_ms = -1;
-		enum display_next what =
-			display_next(disp, events_now_ms(), &which, &wait_ms);
+		enum services_next what =
+			services_next(svc, events_now_ms(), &which, &wait_ms);
 
-		if (what == DISPLAY_START)
-			display_step_start(p, disp, which, events_now_ms());
-		else if (what == DISPLAY_SIGNAL)
-			display_step_signal(disp, which);
-		else if (what == DISPLAY_END_LEFTOVERS)
-			display_step_end_leftovers(p, disp, events_now_ms());
-		else if (what == DISPLAY_RELEASE_TTY1)
-			display_step_release(disp, sup);
+		if (what == SERVICES_START)
+			services_step_start(p, svc, which, events_now_ms(),
+					    edition);
+		else if (what == SERVICES_SIGNAL)
+			services_step_signal(svc, which);
+		else if (what == SERVICES_END_LEFTOVERS)
+			services_step_end_leftovers(p, svc, events_now_ms());
+		else if (what == SERVICES_RELEASE)
+			services_step_release(svc, which, sup);
 		else
 			return wait_ms;
 	}
@@ -262,11 +263,11 @@ static void reap_until_none_left(long long started_ms)
  * and HUP to the rest, a grace period, KILL, then the machine.
  */
 static void shut_down(const struct pid1 *p, struct supervisor *sup,
-		      struct display *disp, const struct shutdown_row *row)
+		      struct services *svc, const struct shutdown_row *row)
 {
 	console_say(&p->con, "%s", row->message);
 	supervisor_stop(sup);
-	display_stop(disp);
+	services_stop(svc);
 	pid1_signal_others(SIGTERM);
 	pid1_signal_others(SIGHUP);
 	reap_until_none_left(events_now_ms());
@@ -277,11 +278,11 @@ static void shut_down(const struct pid1 *p, struct supervisor *sup,
 
 /* A shutdown request starts the shutdown; any other signal is dropped. */
 static void handle_signal(const struct pid1 *p, struct supervisor *sup,
-			  struct display *disp, int sig)
+			  struct services *svc, int sig)
 {
 	for (size_t i = 0; i < ARRAY_SIZE(SHUTDOWN); i++) {
 		if (SHUTDOWN[i].signal == sig)
-			shut_down(p, sup, disp, &SHUTDOWN[i]);
+			shut_down(p, sup, svc, &SHUTDOWN[i]);
 	}
 }
 
@@ -320,31 +321,32 @@ static long long shorter_wait(long long a, long long b)
 	return a;
 }
 
-void console_shells_supervise(const struct pid1 *p)
+void console_shells_supervise(const struct pid1 *p, const char *edition)
 {
 	struct supervisor sup;
-	struct display disp;
+	struct services svc;
 	const char *names[CONSOLE_MAX];
 
 	for (size_t i = 0; i < p->con.named; i++)
 		names[i] = p->con.names[i];
 	supervisor_init(&sup, names, p->con.named);
 	supervisor_hold(&sup, "tty1"); // the display has tty1 until it fails
-	display_init(&disp);
+	services_step_init(&svc);
 	disable_ctrl_alt_del(p);
+	services_step_prepare(p, edition);
 	for (;;) {
 		long long wait_ms = -1;
-		long long display_wait = run_display(p, &sup, &disp);
+		long long services_wait = run_services(p, &sup, &svc, edition);
 		struct event ev;
 
 		if (start_due_shells(p, &sup, &wait_ms) == SUPERVISOR_NONE_LEFT)
 			pid1_fail(p,
 				  "no shell could be started on any console");
-		if (events_wait(shorter_wait(wait_ms, display_wait), &ev) < 0)
+		if (events_wait(shorter_wait(wait_ms, services_wait), &ev) < 0)
 			continue;
 		if (ev.kind == EVENT_CHILD)
-			reap_children(p, &sup, &disp);
+			reap_children(p, &sup, &svc);
 		else if (ev.kind == EVENT_SIGNAL)
-			handle_signal(p, &sup, &disp, ev.signal);
+			handle_signal(p, &sup, &svc, ev.signal);
 	}
 }

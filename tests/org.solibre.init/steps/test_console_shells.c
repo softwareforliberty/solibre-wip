@@ -90,7 +90,7 @@ static void fresh_serial(void)
 static void supervise(void *unused)
 {
 	(void)unused;
-	console_shells_supervise(&pid1);
+	console_shells_supervise(&pid1, "edition-test");
 }
 
 /* Puts an event on the fake clock's script. */

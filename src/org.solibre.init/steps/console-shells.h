@@ -23,12 +23,14 @@ void console_shells_prepare(const struct pid1 *p);
 /**
  * console_shells_supervise() - Run the supervisor loop.
  * @p: The process state, whose consoles name the shells' terminals.
+ * @edition: The edition id, which the services that take it are given.
  *
- * Starts a shell on each console, starts it again when it ends, and reaps
- * every child (R27 to R32).
+ * Starts a shell on each console, starts it again when it ends, runs the
+ * services (R56, R57), and reaps every child (R27 to R32).
  *
  * Context: Never returns.
  */
-void console_shells_supervise(const struct pid1 *p) __attribute__((noreturn));
+void console_shells_supervise(const struct pid1 *p, const char *edition)
+	__attribute__((noreturn));
 
 #endif /* STEPS_CONSOLE_SHELLS_H */

@@ -48,11 +48,19 @@ src/org.solibre.udev/sys/netlink.cc:74:11: cxx_lt_to_le: ground (d): recvmsg ret
 src/org.solibre.udev/sys/netlink.cc:77:11: cxx_lt_to_le: ground (d): recvmsg returns 0 only for an empty datagram, which none can be, so `got <= 0` and `got < 0` agree
 src/org.solibre.gui-check/core/lines.cc:31:24: cxx_gt_to_ge: ground (d): the loop only drops leading zeros so that numbers compare as digit strings; at one digit the original keeps "0" and the mutant drops it to "", and both sort before every number with a non-zero digit and equal to every zero, so no order changes
 src/org.solibre.gui-check/core/lines.cc:40:24: cxx_lt_to_le: ground (d): the comparison sits inside the branch that runs only when the two sizes differ, so `<` and `<=` give the same answer
-src/org.solibre.init/core/display.c:29:13: cxx_gt_to_ge: ground (d): a due time equal to now and one before it both give a wait of 0, either as the difference or as the else branch
-src/org.solibre.init/core/display.c:82:12: cxx_gt_to_ge: ground (d): a wait of 0 returned START before this test, so left is never 0 here
-src/org.solibre.init/core/display.c:82:29: cxx_lt_to_le: ground (d): *wait_ms is -1 here, since at most one process of the display waits at a time (the core waits only while the helper runs, and the helper only while it is down), never 0
-src/org.solibre.init/core/display.c:82:41: cxx_lt_to_ge: ground (d): *wait_ms is -1 whenever this comparison is reached, since at most one process waits at a time, so the test before it decides
-src/org.solibre.init/core/display.c:82:41: cxx_lt_to_le: ground (d): *wait_ms is -1 whenever this comparison is reached, since at most one process waits at a time, so the test before it decides
+src/org.solibre.init/core/services.c:10:19: cxx_lt_to_le: ground (d): the table's rows are clamped to SERVICES_MAX, and a count equal to it gives SERVICES_MAX either way
+src/org.solibre.init/core/services.c:27:23: cxx_lt_to_le: ground (d): the row after the last has no pid and a group that is none of the groups asked for, so it never makes a group count as running
+src/org.solibre.init/core/services.c:51:13: cxx_gt_to_ge: ground (d): a due time equal to now and one before it both give a wait of 0, either as the difference or as the else branch
+src/org.solibre.init/core/services.c:94:12: cxx_gt_to_ge: ground (d): a wait of 0 returned START before this test, so left is never 0 here
+src/org.solibre.init/core/services.c:94:29: cxx_lt_to_le: ground (d): *wait_ms is -1 or a wait above 0 here, never 0
+src/org.solibre.init/core/services.c:94:41: cxx_lt_to_le: ground (d): two waits that are equal give the same wait, whichever the test takes
+src/org.solibre.init/core/services.c:119:26: cxx_gt_to_ge: ground (a): the wait starts at 1000 and doubles, and 60000 is not 1000 times a power of two, so a doubled wait is never exactly the cap
+src/org.solibre.init/core/services.c:182:35: cxx_lt_to_le: ground (d): the row after the last has no pid, and the loop runs only for a pid that is not 0, so it never matches
+src/org.solibre.init/steps/services.c:60:40: cxx_post_inc_to_post_dec: ground (a): the loop then copies the first rule only, and the second is the display core's, which is all zeros (group 0, needs row 0, fails its group) as the zeroed copy holds
+src/org.solibre.init/steps/services.c:67:23: cxx_lt_to_ge: ground (a): no row has a prepare hook yet, so the loop does nothing whether or not it runs
+src/org.solibre.init/steps/services.c:67:40: cxx_post_inc_to_post_dec: ground (a): no row has a prepare hook yet, so the loop does nothing whichever rows it visits
+src/org.solibre.init/steps/services.c:83:8: cxx_lt_to_le: ground (a): snprintf of a format with a bundle name gives 0 only for an empty name, and no row's bundle is empty
+src/org.solibre.init/steps/services.c:176:40: cxx_post_inc_to_post_dec: ground (a): the loop then visits the seat helper's row only, and the display core's has no release hook
 src/org.solibre.display/render/cpu_renderer.cc:58:13: cxx_le_to_lt: ground (d): a rectangle with no width has an edge column of no coverage, which blends nothing, so it draws no pixel whether or not it returns first
 src/org.solibre.display/render/cpu_renderer.cc:58:31: cxx_le_to_lt: ground (d): a rectangle with no height has no row of any coverage, so it draws no pixel whether or not it returns first
 src/org.solibre.display/render/cpu_renderer.cc:61:26: cxx_lt_to_le: ground (d): the rectangle is cut to the area, so the row at the area's bottom has no coverage and blends nothing

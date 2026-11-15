@@ -871,11 +871,11 @@ backdate_identities_stamp() {
   run build
 
   [[ "${status}" -eq 0 ]]
-  # The probe's object, the display step, which names the display's ids, and
+  # The probe's object, the services step, which names the display's ids, and
   # the sweep, which names the sweeper's.
   [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 3 ]]
   [[ "${output}" == *"-c -o build/obj/init/core/words.o "* ]]
-  [[ "${output}" == *"-c -o build/obj/init/steps/display.o "* ]]
+  [[ "${output}" == *"-c -o build/obj/init/steps/services.o "* ]]
   [[ "${output}" == *"-c -o build/obj/init/sys/sweep.o "* ]]
   run build
   no_steps
