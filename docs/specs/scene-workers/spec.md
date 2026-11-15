@@ -1,0 +1,904 @@
+# Spec: scene-workers
+
+## Summary
+
+The display server gains its per-app scene workers, built to
+`docs/architecture/gui.md` ("Layers", "Scene and theme model",
+"Isolation, uids and crash survival", "Protocol", "Input and output",
+"Language and code"). When an app connects to the core's app-facing
+socket, the core has the seat helper start a scene worker as
+`display-worker` and hands it the app's connection, so the app never
+talks to the core. The worker sets up, drops into a seccomp sandbox, keeps
+its app's retained scene tree with atomic commits, resolves theme tokens
+against the theme the core sends, and draws the app's windows into shared
+memory buffers. The core trusts no worker: it validates every message,
+keeps its allocations bounded, composites the windows with damage
+tracking, draws themed decorations with a close button, routes input, and
+runs a watchdog that marks, kills and restarts a stuck worker while the
+window keeps its last frame. Every message is defined in a KDL schema,
+from which a generator emits the C++ encoders and decoders, the seat
+helper's included. The seat helper gains its process side, and init ends
+the display identities' leftover processes when it restarts the display.
+A small test client proves the whole path. The users are `toolkit-demo`,
+which builds the toolkit on the app interface, M2's crash survival, and
+the developer through `make run` and `make smoke-test`.
+
+## Scope
+
+**In scope:**
+
+- `src/org.solibre.display/`: the schema (R1), `display-worker`, the test
+  client, the helper's process side, and the core's app socket,
+  compositing, decorations, input routing and watchdog;
+  `tools/protogen/`; the sandbox helper built for musl (R56); the init's
+  ending of leftover processes (R52 to R54).
+- The Makefile, `scripts/check`, `scripts/audit`, the smoke test, the tests
+  and references under `tests/`, the README, the shipped theme and startup
+  file, and the edits to display-core, filesystem-hierarchy and gui.md that
+  R57, R60 and R61 name.
+
+**Out of scope:**
+
+- Layout, line breaking, bidi, font fallback, hover and pressed states,
+  scrolling, animations, text editing, bindings, the clipboard, drag and
+  drop, the toolkit and the demo app (`toolkit-demo`).
+- Shapes and images as scene nodes (only boxes, text, surfaces and regions,
+  [Scene nodes](#scene-nodes)); roles and labels are kept, not used.
+- Resizing windows, minimising, snapping, tiling and more than one screen.
+- The not-responding timeout for apps (gui.md's open item): an app that
+  doesn't answer is only seen when its window's close is forced (R41).
+- M2: re-adopting workers after a core crash and reading the state record.
+  This task builds only what M2 needs from M1 (R33, R43, R48).
+- Loading another theme while running: the variant switch (R28) uses the
+  theme loaded at start.
+- Starting any app other than the test client (R10).
+
+## Definitions
+
+- **gui.md, process-identities, gui-toolchain, display-core,
+  filesystem-hierarchy:** as in display-core; "display-core R8" is its R8.
+- **Display bundle, helper, core, runtime folder, helper socket, message,
+  logical unit, variant, frame, full frame, partial frame, offline match,
+  screen match, display failure, service start:** as display-core defines
+  them. **The card:** display-core's
+  [scene](../display-core/spec.md#the-scene) less the cursor.
+- **Worker:** the program `display-worker` in the display bundle, one
+  process per app connection. **Test client:** the program `test-client`
+  there (R49).
+- **App connection:** a connection an app made to the app socket.
+  **Core channel:** the connection between the core and one worker.
+  **App socket:** `apps/socket` in the runtime folder. **Reconnect
+  socket:** a worker's `workers/<pid>` there. Paths in the runtime folder are
+  in [Runtime folder](#runtime-folder).
+- **Started process:** a process the helper starts, which runs the given
+  program with real, effective, saved and filesystem uid and gid of the
+  given identity from `config/identities.kdl`, no supplementary groups, no
+  capability in any set, `no_new_privs` set, in a session and process group
+  of its own with no controlling terminal, an empty environment, working
+  folder `/`, umask 022, no blocked or ignored signal, and only the
+  descriptors its requirement names besides fds 0 to 2, which are the
+  helper's (the kernel log).
+- **End the processes of an identity:** send `SIGKILL` to every process
+  whose real uid is that identity's, and wait until none remains, at most 5
+  seconds; if some remain then, print the line its requirement gives and
+  carry on.
+- **Interface:** one schema file's set of messages between two **sides**:
+  `seat` (core and helper), `worker` (core and worker) and `app` (app and
+  worker).
+- **Protocol error:** a message the receiver's decoder rejects (R4), or a
+  valid one that breaks a rule of [Limits](#limits) or a requirement.
+  - **In the core, from a worker:** the core prints
+    `display-core: worker <pid>: <problem>`, has the helper send the worker
+    `SIGKILL`, and handles its end as a crash (R47).
+  - **In a worker, from its app:** the worker prints
+    `display-worker: app: <problem>` and exits 2; **from the core:**
+    `display-worker: core: <problem>` and exits 1.
+  - **In the helper:** display-core R6: the connection ends without a reply.
+  - **In the test client:** it prints `test-client: <problem>` and exits 1.
+- **Sealed buffer:** a memfd whose seals include `F_SEAL_SHRINK` and whose
+  size is at least the bytes the message that carries it says it holds.
+- **Window:** a window an app created through its worker. Its **content
+  box** is its logical width and height at its position; its **frame** is
+  the content box with the title bar above it and a 1-unit border round
+  both ([Decorations](#decorations)).
+- **Unresponsive:** the state of a window whose worker missed a deadline
+  (R45) or crashed (R47), or whose app has gone (R31). The core draws it
+  with the unresponsive mark ([Decorations](#decorations)).
+- **Sync and deadline:** after the core sends a worker any message other
+  than `sync` and `release` while no sync is outstanding to it, it sends
+  `sync <n>`. The sync is outstanding until the worker answers
+  `synced <n>`; its **deadline** is 1 second after it was sent. When
+  `synced <n>` arrives and the core has sent such a message since
+  `sync <n>`, it sends the next sync at once.
+
+## Requirements
+
+### Protocol schema and generator
+
+- **R1:** `src/org.solibre.display/protocol/` holds `seat.kdl`,
+  `worker.kdl` and `app.kdl`, one interface each, version 1, in the format
+  [Schema files](#schema-files) gives, with the messages of
+  [Interfaces and messages](#interfaces-and-messages).
+- **R2:** `python -m tools.protogen <schema> <output folder>` writes
+  `<interface>.h` and `<interface>.cc` there, C++23 that compiles with
+  gui-toolchain's flags, with an encoder and a decoder for every message,
+  and replaces each file only when its bytes change. The build runs it into
+  `build/obj` for each schema; the output is never committed or edited.
+- **R3:** A schema that breaks a rule of [Schema files](#schema-files)
+  makes the generator print `<schema>: <where>: <problem>` to stderr, exit
+  1 and leave its outputs as they were. A schema that can't be read, or
+  isn't valid KDL, prints `<schema>: ` and the strerror or the parser's
+  message, the same way. Other arguments print
+  `usage: python -m tools.protogen <schema> <output folder>` and exit 2.
+- **R4:** A generated decoder turns any bytes, with the descriptors that
+  came with them, into either one message the other side may send in the
+  agreed version, or a rejection naming the problem. It rejects: an unknown
+  message id, or one the receiving side sends; a length other than the
+  one its fields' encoding gives; an integer or enum outside its field's range; a string that
+  isn't UTF-8, holds a NUL or is longer than its `max`; a list longer than
+  its `max`; a count of descriptors other than the message's `fd` and
+  `memfd` fields; and a message that was truncated or carried control data
+  other than descriptors. Every descriptor of a rejected message is closed.
+- **R5:** Each side's first message is `hello`, giving the lowest and
+  highest version of the interface it speaks. Both then use the highest
+  version both speak. Any other first message, or no common version, is a
+  protocol error for the receiver, with the problem `no common version` for
+  the latter. R23 gives the `app` interface's handshake, which a restart
+  repeats, and replaces this first-message rule for what a worker receives
+  from its app.
+- **R6:** Every connection is a `SOCK_SEQPACKET` Unix socket carrying one
+  message per packet, with descriptors passed by `SCM_RIGHTS`. Bulk data
+  (the theme's text, window buffers and surface pixels) travels as sealed
+  buffers; a receiver that maps a memfd that isn't one treats it as a
+  protocol error, and never maps one past the size it checked. The core and
+  the helper never wait to send: a message the core can't send to a worker
+  at once is dropped (R45 catches a worker that stops reading), and the
+  helper ends a connection as display-core R3 says. A worker drops a message
+  it can't send to its app at once.
+- **R7:** A generated encoder refuses a value its field doesn't allow,
+  giving an error instead of a message, so no side sends what R4 rejects.
+
+### Seat helper
+
+- **R8:** The helper's requests and replies are the `seat` interface's.
+  display-core R3 to R7 hold for its connection, `open` and `close`, except
+  that `start-worker` carries exactly two descriptors.
+- **R9:** For `start-worker`, whose descriptors are each a connected
+  `AF_UNIX` `SOCK_SEQPACKET` socket, the helper starts the worker as
+  `display-worker` (a started process), with the first descriptor, the app
+  connection, as fd 3 and the second, the core channel, as fd 4, and
+  replies `ok` with its pid. Other descriptors give `EINVAL`, 16 workers
+  started and not yet ended on this connection give `EAGAIN`, and a start
+  that fails gives its errno; in each case it closes both descriptors.
+- **R10:** For `start-app`, the helper starts the test client as `app` (a
+  started process) with its one argument the request's title, and replies
+  `ok` with its pid; 16 apps started and not yet ended give `EAGAIN`, and a
+  start that fails gives its errno. It starts no other program.
+- **R11:** For `signal`, naming a pid that this connection started and the
+  helper hasn't yet reported ended, and `SIGTERM` or `SIGKILL`, the helper
+  sends that signal to that process and replies `ok`. Another pid gives
+  `ESRCH`, another signal `EINVAL`.
+- **R12:** When the helper reaps a process it started, it sends the
+  connection one `ended` with the pid and how it ended (its exit status or
+  its signal).
+- **R13:** When the connection ends, and on `SIGTERM`, the helper ends the
+  processes of `display-worker` and `app`, every one and not only those it
+  started, before it accepts another connection or exits, printing
+  `seat-helper: display processes remain after 5 seconds` when some
+  remain; display-core R7's take-back follows.
+- **R14:** Before it listens, the helper makes the runtime folder entries
+  that [Runtime folder](#runtime-folder) gives it, as display-core R2 says,
+  and removes everything inside `workers/`.
+- **R15:** display-core R8 holds, with these changes: the helper starts
+  only R9's and R10's processes and signals only as R11 and R13 say, it
+  also opens the two programs they run from the display bundle, and after
+  R14 its bounding, permitted and effective sets hold exactly
+  `CAP_SETUID` and `CAP_SETGID`, its inheritable and ambient sets none.
+
+### App socket and handoff
+
+- **R16:** At start, once the helper's `hello` arrives, the core removes
+  every entry in `workers/` (the helper has ended the old workers, R13),
+  replaces whatever is at the app socket's path with its own listening
+  socket, with the owner and mode [Runtime folder](#runtime-folder) gives,
+  and only then asks for any app (R20).
+- **R17:** The core takes an app connection only from a peer whose uid is
+  `app`'s, while it holds fewer than 16; it closes any other at once,
+  unread. It never reads from or writes to an app connection.
+- **R18:** For each app connection it takes, the core makes a core channel
+  and sends `start-worker` with the app connection and the channel's other
+  end. An error reply prints `cannot start a worker` and closes the app
+  connection. The core keeps its own copy of the app connection, only to
+  give a restarted worker (R47), until R47 closes it.
+- **R19:** display-core R13 holds, except that the core also holds the app
+  socket, app connections, core channels, and the descriptors workers send
+  it, each within [Limits](#limits) and each closed when its window, buffer
+  or worker is gone.
+- **R20:** At start, after R16, the core starts the test client once for
+  each node of [Startup file](#startup-file), in file order, through
+  `start-app`, each once the previous one's first window is shown or 5
+  seconds after it was started. A missing file starts none. An invalid one
+  prints its message and starts none. An error reply prints
+  `cannot start the test client`.
+
+### Scene worker
+
+- **R21:** Before it reads anything from its app connection, the worker
+  agrees a version with the core (R5), receives `start` and the theme
+  (R23, R28), binds its reconnect socket (R33), makes itself non-dumpable
+  (`PR_SET_DUMPABLE` 0), and enters its sandbox through
+  `src/org.solibre.sandbox`. Its allow-list holds no call that opens a
+  path, creates a socket other than by accepting on its reconnect socket,
+  creates a process or a thread, executes a program,
+  connects, binds, traces, signals another process, or reads or writes
+  another process's memory, and no `ioctl`. Under it, any call off the list
+  is killed by the sandbox (process-identities' definition).
+- **R22:** A worker opens no file. Besides fds 0 to 2 it holds only its
+  app connection, its core channel, its reconnect socket, connections on it
+  until it closes them, the memfds it made or was sent, the font files the
+  core sent (R28), and the descriptors of its own event loop.
+- **R23:** On its first core channel, the core sends the worker `start`
+  after `hello`, with `session` the number of workers it started before
+  this one for the same app connection (R47), 0 for the first. The worker
+  sends its app `hello`, then `session` with that number. The app answers
+  each `session` with `hello`, agreeing the version afresh, then at once
+  `join` with the same number. Until that `join`, the worker decodes only
+  `hello` and `join` and skips every other app message undecoded, closing
+  its descriptors; a `hello` or `join` the decoder rejects is a protocol
+  error, and a `join` with another number is skipped. The version is the
+  one the `hello` just before the matching `join` agrees; a matching
+  `join` not just after a `hello` is a protocol error.
+- **R24:** The worker keeps one scene tree per window, as
+  [Scene nodes](#scene-nodes) says. `create-window`, `destroy-window`,
+  `node-add`, the `set-` messages and `node-remove` change a pending copy;
+  `commit` makes every pending change of every window visible at once. A
+  window never shows a pending change, and a change that breaks a rule of
+  [Tree rules](#tree-rules) is a protocol error before any of its
+  transaction is shown. The worker sends the core `window` at the commit
+  that creates a window and `window-gone` at the one that destroys it.
+- **R25:** The worker resolves each colour, radius and font property as
+  [Tokens](#tokens) says, against the theme and variant the core last sent.
+- **R26:** The worker draws each window's committed tree through the
+  renderer interface (display-core R26) into a sealed buffer it shares with
+  the core, at the core's scale, opaque, filling the window with
+  `window.background` before it draws node 0. After a commit or a variant
+  it redraws only what changed, and sends `frame` with the damaged
+  rectangles. It draws only into a buffer the core has never held
+  or has released (`release`).
+- **R27:** A frame the worker draws from damage is an offline match for a
+  full redraw of the same tree.
+- **R28:** The core sends each worker `theme`, carrying the theme file's
+  text as a sealed buffer, the variant, the scale and the number of font
+  files, then one `font` with a read-only descriptor of each distinct font
+  file the theme's font tokens name, in the order they first name them,
+  once after `hello` (and `start`), and `variant` on each switch
+  (display-core R22). On `variant`, the worker
+  redraws every window in the new variant, whether or not its app sends
+  anything or still exists.
+- **R29:** The worker turns the core's pointer events into region events
+  for its app: a left press over a region, the region being the last in tree
+  order that holds the point, gives `pressed`; its release gives `released`
+  to the same region, then `clicked` when the pointer is over that region
+  again. It passes `key`, `focus` and `close` to its app unchanged.
+- **R30:** The worker answers each `sync` once it has sent the frames for
+  every message before it.
+- **R31:** When its app connection ends, the worker sends `app-gone`, keeps
+  its windows and their trees, and still answers syncs, variants and
+  closes; a `close` then removes the window at once (`window-gone`). With no
+  window left and no app, it exits 0.
+- **R32:** The worker validates every app message by [Limits](#limits); a
+  violation is a protocol error.
+- **R33:** The worker binds its reconnect socket, removing any stale entry
+  at its path first. It takes a connection there only from a peer whose uid
+  is `display`'s while it has no core channel; that connection becomes its
+  core channel, and starts with `hello` and the theme as at start, with no
+  `start`. The worker then treats every buffer as released and, when the
+  new theme's scale differs from the last, closes its buffers and makes
+  new ones of each window's size at the new scale. It sends, for each
+  window, `window`, a `buffer` for each buffer it then holds, and a full
+  frame drawn at the new scale, then `app-gone` if its app has gone. It closes any other connection at once. When its core channel ends, it keeps running and waits on its
+  reconnect socket.
+
+### Compositing, decorations and input
+
+- **R34:** When a worker sends `window`, the core places the window
+  ([Placement](#placement)), raises it, focuses it, and draws its frame,
+  with its content box in `window.background` until its first `frame`.
+- **R35:** The core validates every worker message by [Limits](#limits);
+  a violation is a protocol error. It handles at most 64 messages from one
+  worker before it serves its other descriptors, so a flooding worker
+  doesn't stop the cursor or other windows.
+- **R36:** Each frame draws the card, then each window bottom to top, then
+  the cursor. A window's content box shows its last `frame`'s buffer, and
+  its decorations are drawn as [Decorations](#decorations) says. display-core
+  R27 to R30 hold with windows, the changes of [Damage](#damage) included.
+- **R37:** The core reads a buffer only between the `frame` that names it
+  and the `release` it sends once a later `frame` of that window is drawn
+  or the window is gone, and keeps no copy of its pixels.
+- **R38:** The pointer is over a window when it is in its frame, the
+  topmost one. In the content box, the core sends that window's worker
+  `pointer` events in points relative to the content box: `enter`,
+  `motion` and `leave` with the button `none`, and `press` and `release`
+  with the button. The core ignores buttons other than left, right and
+  middle. From a press in the content box until the release of every
+  button, the window that took the press gets every pointer event,
+  wherever the pointer is. Over no window, the
+  pointer drives the card as display-core R21 and R22 say.
+- **R39:** A press over a window raises and focuses it; a press over no
+  window leaves no window focused. Key presses and releases go only to the
+  focused window's worker, as `key` with the keysym and xkbcommon's text,
+  and with no window focused they go to the card (display-core R23). A
+  focus change sends `focus` to the workers it concerns.
+- **R40:** A left press and release over a window's close button sends its
+  worker `close`; a left press over its title bar elsewhere, then motion,
+  moves the window by the pointer's motion until the left release, keeping
+  at least 32 logical units of the title bar on screen. Until that release,
+  no worker gets pointer events.
+- **R41:** A window still there 3 seconds after its `close` was sent is
+  removed by the core. Whenever such a removal leaves a worker with no
+  window the core holds, or the core holds no window of a worker that has
+  sent `app-gone` (R31), the core has the helper send it `SIGKILL` and
+  closes its copy of the app connection.
+- **R42:** The core draws a window's unresponsive mark from R45's missed
+  deadline until the `synced`, from R47's crash until the new worker's
+  first `frame` for it, and from `app-gone` (R31) until it is removed.
+- **R43:** The core keeps `core/windows` as [Window record](#window-record)
+  says.
+
+### Watchdog and restarts
+
+- **R44:** The core sends syncs as [Definitions](#definitions) says, and
+  arms no timer while no sync is outstanding, so display-core R29 holds.
+- **R45:** A worker that misses a deadline makes its windows unresponsive
+  and prints `worker <pid> is not responding`. If the sync is still
+  outstanding 3 seconds later, the core prints
+  `worker <pid> missed its frame deadlines; restarting it`, has the helper
+  send it `SIGKILL`, and handles its end as a crash (R47).
+- **R46:** Neither a stuck nor a crashed worker delays the core: the
+  cursor, the card and every other window go on as before.
+- **R47:** When a worker's core channel ends before the helper reports
+  the worker ended, the core closes its end and has the helper send the
+  worker `SIGKILL`, printing nothing. When the helper reports a worker
+  ended, the core removes its reconnect socket. A worker R41 killed ends
+  with no line and no new worker. An exit with status 0 removes its
+  windows and closes the core's copy of the app connection. Any other end,
+  R45's and a protocol error's kills included, is a crash, which
+  prints `worker <pid> ended: <how>`: its windows keep their last frames and
+  become unresponsive, and the core starts a new worker (R18) with its copy
+  of the app connection. A window the new worker's app doesn't create again
+  with the same id within 5 seconds is removed; one it does keeps its place,
+  stacking and focus. A fourth crash within 60 seconds of the first of three
+  removes the windows, closes the copy and starts no worker, printing
+  `worker for app <pid> keeps failing`.
+- **R48:** When the core ends, the helper ends every worker and app (R13);
+  a new core starts the apps again (R20).
+
+### Test client
+
+- **R49:** The test client takes one argument, its title (1 to 64 bytes);
+  other arguments print `usage: test-client <title>` and exit 2. It
+  connects to the app socket, agrees a version (R23), creates window 1
+  with that title, adds [Test client window](#test-client-window)'s nodes
+  and commits them in one transaction.
+- **R50:** On `clicked` in its button region it adds 1 to its count and
+  commits the new count text and the button's fill together; on a `key`
+  press whose text is printable (display-core R23's rule) it appends the
+  text, up to 32 code points, and on BackSpace removes the last code point,
+  committing the field's text. On `close` it removes its window and exits
+  0. It answers each `session` as R23 says, and on one other than 0 it
+  creates its window again with its current count and text, in one
+  transaction. When its connection ends, it exits 0.
+
+### Init
+
+- **R51:** Init's display supervision holds as display-core R32 to R37 say,
+  with R52 to R54 added.
+- **R52:** Before each start of the core after its first in the boot, init
+  ends the processes of `display`.
+- **R53:** Before each start of the helper after its first in the boot,
+  and before it releases `tty1` after a display failure (display-core R35),
+  init ends the processes of `display`, `display-worker` and `app`.
+- **R54:** When R52's or R53's processes remain after 5 seconds, init prints
+  `init: display processes remain after 5 seconds` and carries on.
+
+### Build, edition and documents
+
+- **R55:** The edition image gains exactly the entries in
+  [Edition layout](#edition-layout); `display-worker` and `test-client`
+  meet gui-toolchain R40. `tests/build/edition_image.bats` checks them.
+- **R56:** `src/org.solibre.sandbox` is also built for musl with the
+  toolchain, as a static archive the worker links; the init's build of it
+  is unchanged.
+- **R57:** `build/solibre.img`'s main partition holds
+  `/library/settings/machine/org.solibre.display/startup.kdl`, whose only
+  node is `test-client "Solibre"`, a copy of
+  `src/org.solibre.display/startup.kdl`, as display-core R57 holds
+  `display.kdl`; filesystem-hierarchy's R18 and R20 list it, each with a
+  change log row naming this spec's R57.
+- **R58:** A no-change build runs no step of the generator, the worker, the
+  test client, the helper or the core. Editing a schema regenerates its
+  outputs and recompiles only what includes them; editing the worker
+  recompiles only it. `make_noop_build.bats`, `component_rebuilds.bats` and
+  the audit's `no-change build` check cover them.
+- **R59:** display-core's [Theme file](../display-core/spec.md#theme-file)
+  rules hold, and every role in [Decorations](#decorations) must appear as
+  every role of the scene does. Two rules are added: a file over 64 KiB
+  prints `display-core: <file>: too large`, and font tokens naming more
+  than 8 distinct files print `too many fonts` with `<where>` the token
+  that names the ninth. `themes/solibre.kdl` defines them.
+- **R60:** display-core's spec changes, each with a change log row naming
+  this spec's R60: R6, R8, R13 and R54 point to this spec's R8, R15, R19
+  and R4; its Helper requests section gives way to the `seat` interface;
+  its Runtime folder table gains this spec's rows; Q2's harness becomes
+  this spec's Q2; Q4 follows this spec's Q4; its `display identities` row
+  expects R15's capabilities; and its smoke rows run with the startup's
+  windows (R66).
+- **R61:** gui.md's Protocol section no longer names the helper's decoder
+  as an exception; its Open items line on the runtime folder says what
+  this task settled; "Isolation, uids and crash survival" says that in M1
+  the helper ends the workers and apps when the core ends (R13) and init
+  ends the display identities' leftover processes (R52, R53).
+- **R62:** The README says `make run` shows the test client's window over
+  the card, and its layout section names `src/org.solibre.display/protocol/`
+  and `tools/protogen/`.
+- **R63:** `make run` ends showing the test client's window, titled
+  `Solibre`, with its decorations, over the card, with a cursor that
+  follows the host pointer (display-core R40); clicking its button counts,
+  typing into it shows, and its close button closes it.
+
+### Testing
+
+- **R64:** Native tests cover the generator and every generated codec
+  (R2 to R7) over socket pairs, the helper's process side (R8 to R15) as a
+  non-root uid with only `CAP_SETUID` and `CAP_SETGID` in the audit's
+  container, the core's app socket, peer check, connection limit, handoff
+  and startup file with its errors (R16 to R20), the worker's tree,
+  commits, tokens, regions, syncs and reconnect (R23 to R33), its
+  allow-list against R21's list, the core's validation, placement,
+  routing, decorations, damage, watchdog and restarts (R34 to R47) against
+  fake workers and a fake clock, the test client's arguments and state
+  (R49, R50), and the init's R52 to R54 against its fakes.
+- **R65:** The gate runs [Reference cases](#reference-cases) natively, each
+  an offline match for its committed image; `make update-references`
+  rewrites them (display-core R42).
+- **R66:** The smoke test's first display step also writes
+  [Startup file](#startup-file) with `test-client "One"` then
+  `test-client "Two"`, and its other display steps run with both windows.
+  It gains the rows in [Smoke test](#smoke-test), after `idle core`, and
+  its `frame time` steps, after their clicks on the card's button, also
+  click the button of the window on top (`Two`, and `Solibre` in the
+  second boot) 10 times, each a press and a release 100 ms apart, 500 ms
+  after the previous one, so that window ends focused (R39).
+
+## Interfaces
+
+### Runtime folder
+
+display-core's table gains, relative to `/virtual/runtime/machine/`:
+
+| Path | Type | Owner:group | Mode | Made by |
+| --- | --- | --- | --- | --- |
+| `org.solibre.display/apps/` | folder | `display:app` | 2750 | helper |
+| `org.solibre.display/apps/socket` | `SOCK_SEQPACKET` socket | `display:app` | 0660 | core |
+| `org.solibre.display/workers/` | folder | `display-worker:display` | 2770 | helper |
+| `org.solibre.display/workers/<pid>` | `SOCK_SEQPACKET` socket | `display-worker:display` | 0660 | worker |
+| `org.solibre.display/core/windows` | file | `display:display` | 0644 | core |
+
+`app` reaches the app socket through its own gid, with no supplementary
+group; `display-worker` and other uids can't search `apps/`.
+
+### Schema files
+
+KDL v2. The one top node is `interface "<name>" version=<n>
+max-size=<bytes>` holding two `side "<name>"` nodes, then any `enum`,
+`struct` and `message` nodes:
+
+| Node | Rules |
+| --- | --- |
+| `enum "<name>" { value "<name>" <n> … }` | 1 to 256 values, numbers 0 to 255, unique |
+| `struct "<name>" { field … }` | fields as below, no `fd` or `memfd` |
+| `message "<name>" id=<n> from="<side>" { field … }` | `id` 1 to 255, unique; `from` one of the sides; at most 4 `fd` and `memfd` fields, and it always carries exactly one descriptor for each, so none is optional; its largest encoding at most `max-size` |
+| `field "<name>" "<type>" …` | types `u8`, `u16`, `u32`, `i32`, `u64`, `bool`; `enum of="<enum>"`; `string max=<bytes>`; `list of="<struct>" max=<n>`; `fd`; `memfd max=<bytes>`. Integers take optional `min` and `max` |
+
+Names match `[a-z][a-z0-9]*(-[a-z0-9]+)*` and are unique within their kind
+and message. The generator adds `hello` (id 0, either side, `min-version`
+and `max-version`, `u16`). An error's `<where>` is the offending name, or
+`node <n>` as display-core's Theme file counts. Problems: `malformed node`,
+`invalid name`, `duplicate`, `unknown type`, `unknown enum`, `unknown
+struct`, `unknown side`, `missing max`, `out of range`, `too many
+descriptors`, `too large`.
+
+### Interfaces and messages
+
+Lengths are in logical units, points in 1/256 logical units, as `i32`.
+Windows' and nodes' positions and sizes are lengths; `pointer`'s `x` and
+`y` are points. Strings are UTF-8. No message carries more than two
+descriptors.
+
+`seat` (sides `core` and `helper`), `max-size` 512. The helper answers each
+request with one `reply`, or `opened` for an `open` that succeeds, in
+order; `ended` may come between them.
+
+| Message | From | Fields |
+| --- | --- | --- |
+| `open` | core | `flags`; `path`, 1 to 255 bytes |
+| `close` | core | `handle` |
+| `start-worker` | core | none; two `fd`s (R9) |
+| `start-app` | core | `title`, 1 to 64 bytes |
+| `signal` | core | `pid`; `signal`, a signal number from 1 to 64 (R11 refuses all but `SIGTERM` and `SIGKILL`) |
+| `reply` | helper | `status` (`ok`, `error`); `value`: a pid, 0 or errno |
+| `opened` | helper | `handle`; one `fd` |
+| `ended` | helper | `pid`; `exited` and its status, or `killed` and its signal |
+
+`worker` (sides `core` and `worker`), `max-size` 4096:
+
+| Message | From | Fields |
+| --- | --- | --- |
+| `start` | core | `session` (R23) |
+| `theme` | core | `text` (`memfd`, at most 64 KiB); `variant`; `scale` (in 1/256); `fonts`, 1 to 8 |
+| `font` | core | one `fd`; exactly `fonts` of them follow `theme` (R28) |
+| `variant` | core | `variant` |
+| `pointer` | core | `window`; `kind` (`enter`, `motion`, `press`, `release`, `leave`); `button` (`none`, `left`, `right`, `middle`); `x`, `y` |
+| `key` | core | `window`; `keysym`; `text`, at most 32 bytes; `pressed` |
+| `focus` | core | `window`; `focused` |
+| `close` | core | `window` |
+| `sync`, `synced` | core, worker | `serial` |
+| `release` | core | `buffer` |
+| `window` | worker | `window`; `title`, at most 128 bytes; `width`, `height` |
+| `window-gone` | worker | `window` |
+| `buffer` | worker | `window`; `buffer`, 1 to 2³¹ − 1; `pixels` (`memfd`); `width`, `height` in device pixels; `stride` in bytes |
+| `frame` | worker | `window`; `buffer`; `damage`, 1 to 16 rectangles in device pixels |
+| `app-gone` | worker | none |
+
+`app` (sides `app` and `worker`), `max-size` 16384:
+
+| Message | From | Fields |
+| --- | --- | --- |
+| `session` | worker | `session` (R23) |
+| `join` | app | `session` (R23) |
+| `create-window` | app | `window`; `title`, 1 to 128 bytes; `width`, `height` |
+| `destroy-window` | app | `window` |
+| `node-add` | app | `window`; `node`; `parent`; `kind` |
+| `set-box`, `set-text`, `set-surface`, `set-region` | app | `window`; `node`; then `x`, `y`, `width`, `height`, `role`, `label` and the kind's properties ([Scene nodes](#scene-nodes)), replacing all of the node's; `set-surface`'s pixels are a `memfd` with their `width`, `height` and `stride` |
+| `node-remove` | app | `window`; `node`, which removes its subtree |
+| `commit` | app | none |
+| `region` | worker | `window`; `region`; `kind` (`pressed`, `released`, `clicked`) |
+| `key`, `focus`, `close` | worker | as the `worker` interface's |
+
+A worker's `window` ids are its app's, so the app, the worker and the core
+name a window alike.
+
+### Limits
+
+Each limit applies to one connection's sender; going past it is a protocol
+error, except where the row says.
+
+| Limit | Value |
+| --- | --- |
+| Windows of one app connection | 8 |
+| A window's width and height | 64 to 4096 units, and at most 8192 device pixels |
+| Window and node ids | 1 to 2³¹ − 1; node 0 is each window's root, the content box |
+| Nodes per window | 4096, pending ones counted |
+| Tree depth below the root | 32 |
+| Pending changes before `commit` | 4096 |
+| Buffers per window | 2, each checked when its `buffer` arrives: a window that has had `window` and isn't gone, exactly its size in device pixels, a stride from width × 4 to width × 4 + 256, and an id none of the worker's buffers holds; a window's buffers are closed when it goes, freeing their ids |
+| Surface pixels | 1 to 2048 by 1 to 2048, stride as for buffers |
+| A `frame`'s buffer | one of that window's, that the core has released or never held |
+| A `frame` before the window's `window` | not allowed |
+| A `window` | its id not one this worker has sent `window` for without a later `window-gone` |
+| A `window-gone` | its id one this worker has sent `window` for without a later `window-gone` |
+| A window the core removed (R41) | the worker's `buffer`s and `frame`s for it are ignored, closing their descriptors; its next `window-gone` is accepted, frees its id and changes nothing on screen; this row takes precedence over the `buffer` and `frame` rows |
+| A `synced` | its serial the outstanding sync's |
+| App connections the core holds | 16; the 17th is closed (R17) |
+| Workers and apps the helper holds | 16 each; then `EAGAIN` (R9, R10) |
+| Restarts | R47's |
+
+### Scene nodes
+
+Each node has an `x`, `y`, `width` and `height` (0 to 8192 units)
+relative to its parent's top-left, a `role` (at most 32 bytes) and a
+`label` (at most 256 bytes), which aren't drawn. Only a `box` has
+children; they draw after it, in order, clipped to the window. Each
+window's node 0 is a `box` that `create-window` makes, whose box is
+always the content box (`set-box` ignores its `x`, `y`, `width` and
+`height`). The colour, radius and font properties are strings of at most
+64 bytes, resolved as [Tokens](#tokens) says. Before any `set-`, a node's
+numbers are 0, its strings empty, `clip` false, `align` `start` and a
+surface has no pixels.
+
+| Kind | Properties | Draws |
+| --- | --- | --- |
+| `box` | `fill`, `border` (colours), `border-width` (0 to 64), `radius`, `clip` (clips its children to it) | its fill, then its border inside its box |
+| `text` | `text` (at most 1024 bytes), `font`, `colour`, `align` (`start`, `centre`) | one line, as display-core R19, clipped to its box: its line, as high as the font's ascender less its descender, is centred on the box's height with its baseline the ascender below the line's top; `start` begins it at the box's left, `centre` centres its advance width on the box's width |
+| `surface` | its pixels, XRGB8888 | its pixels scaled to its box, nearest neighbour; nothing with no pixels |
+| `region` | none | nothing; R29's target |
+
+### Tree rules
+
+Each of these is a protocol error (R24). "In use" counts the pending
+tree, so an id is free again once its removal is pending.
+
+| Change | Breaks the rule when |
+| --- | --- |
+| `create-window` | its id is in use, or the app would have more than [Limits](#limits)' windows |
+| `destroy-window`, `node-add`, a `set-`, `node-remove` | its window isn't in use |
+| `node-add` | its node is 0 or in use, or its parent isn't in use or isn't a `box`, or a limit of [Limits](#limits) is passed |
+| A `set-` | its node isn't in use, or is of another kind |
+| `node-remove` | its node is 0 or isn't in use |
+| Any change | it would pass the pending changes limit |
+
+### Tokens
+
+A property value is resolved in this order, at drawing time:
+
+1. A role of the theme that names a token of the property's kind: that
+   token. A role naming no such token falls to the next steps.
+2. A token of that kind.
+3. For a colour, `#rrggbb` or `#rrggbbaa`; for a radius, a decimal from 0
+   to 1000: that value (gui.md's opt-out).
+4. Anything else: a transparent colour, a radius of 0, or role `font.body`.
+
+### Decorations
+
+In logical units, for a content box at (x, y), w by h.
+
+| Part | Box | Drawn with roles |
+| --- | --- | --- |
+| Title bar | (x, y − 28), w × 28 | `window.title.fill` when focused, `window.title.fill.inactive` when not, `window.title.fill.unresponsive` when unresponsive, focused or not |
+| Title | the title, centred in the title bar, clipped to w − 64 | `font.window.title`, `window.title.text` |
+| Close button | a circle of diameter 12 centred at (x + 16, y − 14); it takes presses in the 20 × 20 square round that centre | `window.close.fill`, `window.close.fill.hover` while the pointer is in that square |
+| Border | 1 unit round the title bar and content box together | `window.border` |
+| Unresponsive mark | the content box | `window.unresponsive.overlay` blended over the content |
+
+The colour roles are those above and `window.background`; the font role
+`font.window.title`.
+
+### Placement
+
+The first window's content box is at (40, 72); each next one is 32 right
+and 32 down from the last one placed, back at (40, 72) when its frame
+would leave the screen. A window created again after a restart keeps its
+place (R47).
+
+### Damage
+
+display-core's [Damage](../display-core/spec.md#damage) table gains:
+
+| Change | Damaged rectangles |
+| --- | --- |
+| A window shown, removed, raised or becoming unresponsive or responsive | its frame |
+| A window moved | its frame before and after |
+| A focus change | the title bars of both windows |
+| A `frame` | its rectangles, offset to the window, cut to the content box |
+| The close button's hover changed | the button's square |
+
+### Startup file
+
+`/library/settings/machine/org.solibre.display/startup.kdl`, KDL v2, read
+once at the core's start. Each node is `test-client "<title>"` (1 to 64
+bytes), with no other argument, property, children or annotation; at most
+8. Anything else makes the file invalid, printing
+`display-core: <file>: <problem>`, `<problem>` being the parser's message
+or `invalid startup file`.
+
+### Window record
+
+`core/windows` is replaced (a new file, then a rename) within 1 second of
+any change to a window's place, stacking, focus or state, with one
+line per window, bottom to top:
+
+```text
+<worker pid> <window id> <x> <y> <width> <height> <focused> <state> <title>
+```
+
+`x`, `y`, `width` and `height` are the content box's in screen pixels,
+`focused` is `0` or `1`, and `state` is `ok` or `unresponsive`. Control
+bytes in the title are written as gui-toolchain's escaping.
+
+### Test client window
+
+320 × 200 units, root fill role `card.fill`.
+
+| Node | Box | Properties |
+| --- | --- | --- |
+| Heading | (16, 16), 288 × 24 | text `Hello from <title>`, `font.body`, `text.title` |
+| Button | (16, 56), 120 × 36, with a `region` of the same box | fill `button.fill` for an even count, `button.fill.pressed` for an odd one, radius `button.radius`; a child text `Click` at (0, 0), 120 × 36, `align` `centre`, `font.body`, `button.text` |
+| Count | (152, 62), 152 × 24 | text `Clicks: <count>`, `font.body`, `text.secondary` |
+| Field | (16, 108), 288 × 36 | fill `field.fill`, border `field.border` 1, radius `field.radius`; a child text at (8, 6), 272 × 24, of the typed text, `font.body`, `text.body` |
+| Swatch | (240, 152), 64 × 32 | a `surface` of 64 × 32 pixels: four 16-pixel columns of `#e04040`, `#40a040`, `#4060e0` and `#202020` |
+
+### Edition layout
+
+Owned by uid and gid 0. `display-worker` links FreeType, HarfBuzz and the
+C++ runtime, and the sandbox and KDL archives statically; `test-client`
+links only the C++ runtime.
+
+```text
+services/org.solibre.display/display-worker       file 0755
+services/org.solibre.display/test-client          file 0755
+```
+
+### Messages
+
+New lines; each prints to the kernel log, as display-core's do.
+
+| Program | Text | Then |
+| --- | --- | --- |
+| core | `display-core: worker <pid>: <problem>` | a protocol error |
+| core | `display-core: worker <pid> is not responding` | R45 |
+| core | `display-core: worker <pid> missed its frame deadlines; restarting it` | R45 |
+| core | `display-core: worker <pid> ended: exited <status>` or `killed by signal <n>` | R47 |
+| core | `display-core: worker for app <pid> keeps failing` | R47 |
+| core | `display-core: cannot start a worker: <strerror>` | closes the app connection |
+| core | `display-core: cannot start the test client "<title>": <strerror>` | carries on |
+| core | `display-core: <startup file>: <problem>` | starts no app |
+| worker | `display-worker: app: <problem>`, `display-worker: core: <problem>` | a protocol error |
+| worker | `display-worker: <what failed>: <strerror>` | exits 1 |
+| test client | `test-client: <problem>`, `test-client: <what failed>: <strerror>` | exits 1 |
+| helper | `seat-helper: display processes remain after 5 seconds` | carries on (R13) |
+| init | `init: display processes remain after 5 seconds` | carries on |
+
+### Reference cases
+
+As display-core's, at scale 1 unless the row says.
+
+| Case | Draws |
+| --- | --- |
+| `decorations` | 512 × 320: a focused, an unfocused and an unresponsive window, one with its close button hovered |
+| `composite` | 640 × 400: two overlapping windows from canned buffers, then a frame from damage over a canary, as display-core's `damage` case checks |
+| `client light`, `client dark` | the test client's window as its worker draws it, count 1, typed text `Hi`, 320 × 200 |
+| `client scale 1.5` | the same at scale 1.5, 480 × 300 |
+| `tokens` | 256 × 160: boxes whose fills are a role, a token, a concrete value and an unknown name |
+
+### Smoke test
+
+As display-core's [Smoke test](../display-core/spec.md#smoke-test). `One`
+and `Two` are the windows of those titles; their boxes, states and worker
+pids come from `core/windows` (the record), and their buttons, fields and
+close buttons from
+[Test client window](#test-client-window) and
+[Decorations](#decorations). References are taken at 1280 × 800, scale 1.
+The rows from `windows shown` to `worker stuck` run in `dark`, as their
+references show: display-core's `frame time` clicks the card's button an
+even number of times after its `button click`.
+
+| Label | Sends | Passes when |
+| --- | --- | --- |
+| `windows shown` | a shell line printing the record | it lists `One` then `Two`, `Two` focused (`scene shown`'s `scene-light` already shows both windows with count 0; `frame time` has since made `Two`'s count 10) |
+| `worker identities` | a shell line printing, for each `display-worker` and `test-client` process, its status's `Uid`, `Gid`, `Groups`, `CapPrm`, `CapEff`, `CapBnd`, `CapAmb`, `NoNewPrivs` and `Seccomp` lines, the owner of its `status` file, and the targets of its `fd` entries; and the owner, group and mode of each new [Runtime folder](#runtime-folder) entry | workers: 101, no groups, capabilities 0, `NoNewPrivs` 1, `Seccomp` 2, `status` owned by 0, and every descriptor the kernel log, a socket, a memfd, an anonymous inode or a font under `/system/current/fonts/` (R22). Test clients: 102, no groups, capabilities 0. The entries as the table says |
+| `window click` | a click on `Two`'s button | `window-click` (count 11) within 5 seconds, in `Two`'s frame |
+| `key routing` | the keys `ok` | `key-routing` (`Two`'s field `ok`) within 5 seconds, in both frames (`One` unchanged) |
+| `focus by click` | a click at (8, 100) in `One`'s content box, left of `Two`'s frame and clear of `One`'s button and field, then the key `x` | `focus-click` within 5 seconds: `One` on top and focused, its field `x` |
+| `window move` | a press on `One`'s title bar, moves to 300 pixels lower in 10 steps, a release | `window-moved` within 5 seconds; the record gives `One` 300 pixels lower |
+| `worker killed` | `SIGKILL` to `One`'s worker; once the record shows `One` unresponsive, a click on `Two`'s button | within 2 seconds `One` unresponsive and `worker-killed` in its frame; `killed-click` (`Two`'s count 12) within 5 seconds, in `Two`'s frame; within 10 seconds `One` `ok` with a new worker pid and `worker-restored` (its field still `x`) in its frame; the core's pid unchanged |
+| `worker stuck` | `SIGSTOP` to `Two`'s worker, then a click on `Two`'s button, then a click on `One`'s button | within 3 seconds `Two` unresponsive; `stuck-click` (`One`'s count 1) within 5 seconds, in `One`'s frame; within 10 seconds `Two` `ok` with a new worker pid and `stuck-restored` (its count still 12: the click the stuck worker held is lost) in its frame, and no process has the old pid; the core's pid unchanged |
+| `theme to a stopped app` | `SIGSTOP` to `Two`'s test client, then a click on the card's button | `stopped-light` within 10 seconds: both windows and the card in `light` |
+| `app killed` | `SIGKILL` to `One`'s test client; then a click on `One`'s close button | `One` unresponsive within 5 seconds and still drawn; after the click, `One` gone from the record and its worker ended within 5 seconds |
+| `forced close` | a click on `Two`'s close button (its app still stopped); then `SIGCONT` to its test client | `Two` gone from the record within 5 seconds, and its worker ended; then its test client ended within 5 seconds |
+| `windows return` | `SIGKILL` to the core | a new core within 5 seconds; no old worker or test client remains; `scene-light` within 30 seconds |
+| `window close` | a click on `One`'s close button | `One` gone within 5 seconds and its test client ended with status 0 |
+
+display-core's `display restarts` and `seat restarts` rows also pass only
+when no worker or test client from before the restart remains; their
+`scene-light` shows both windows again. Its `display falls back` row
+passes only when no process then runs as `display`, `display-worker` or
+`app`.
+
+## Quality requirements
+
+- **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
+  or limit lowered: Mull's 80% and the 80% gcovr branch floor over our new
+  and changed C++, every C++ test program run under AddressSanitizer and
+  UndefinedBehaviorSanitizer, and the Python gates over `tools/protogen/`.
+  Code left out of the floor is only code that needs a real screen, input
+  device or QEMU, as display-core Q1 says, and the design names it.
+- **Q2:** The audit runs a libFuzzer harness over each generated decoder,
+  one per interface and receiving side (six), plus display-core's KDL
+  harness, each for 60 seconds under AddressSanitizer and
+  UndefinedBehaviorSanitizer from a committed seed corpus. A crash, leak,
+  sanitizer report or timeout fails the audit. No hand-written decoder of
+  untrusted data remains.
+- **Q3:** display-core Q3's limits hold in both smoke boots with the
+  startup's windows on screen and R66's clicks on their buttons, the
+  frames that composite them included.
+- **Q4:** The seat helper's sources and `src/org.solibre.display/shared/`
+  hold at most 2,100 lines, counted by `scripts/count-code-lines.sh`;
+  generated code and the shared message transport the sides' codecs use,
+  `src/org.solibre.display/shared/transport.h` and `transport.cc`, don't
+  count.
+- **Q5:** `make smoke-test` still meets console-shell Q1.
+- **Q6:** Every new or changed file passes its guide's linters; the schemas
+  and startup file go on the scripts' `# No guide` lines.
+
+## Constraints
+
+- **Vendor rule, zero legacy folders, incremental builds, C++ and
+  earlier tasks** as display-core's Constraints say: C++23 on musl with
+  `-fno-exceptions`, `-fno-rtti` and `std::expected` errors; identities from
+  `config/identities.kdl`; the sandbox helper `src/org.solibre.sandbox`;
+  our libudev `src/org.solibre.udev`; Python tools import as
+  `tools.<pkg>` and run as `python -m tools.<pkg>`.
+- **Init:** C99, static, on the container's glibc; only `sys/pid1.c`
+  signals processes.
+- **Generator:** Python, reading KDL through `tools/kdlnodes`.
+- **Host:** as display-core.
+
+## Assumptions
+
+- The core keeps a copy of each app connection but never reads or writes
+  it, so a restarted worker can take over the connection and the app keeps
+  its own state (R18, R47). gui.md's "apps never hold a connection to the
+  core" holds: nothing the app sends reaches the core.
+- A restarted worker learns the scene again from its app (`session`,
+  R23, R50); the session number lets it skip what the app sent the old
+  worker. A dead or stuck app's window keeps the frame it had.
+- The watchdog's times (a 1-second deadline, a kill 3 seconds later, 3
+  restarts a minute, a 3-second forced close) are first estimates; the
+  spike checks them against the smoke steps. Syncs follow only what the
+  core sends, so an idle worker is never woken (R44).
+- A window is moved by its title bar but not resized: without layout
+  (`toolkit-demo`) the app couldn't fill a new size.
+- A new window takes focus, so keys go to the card's field only after a
+  press over no window; display-core's `typing` step follows its `button
+  click` step and so still types into the field.
+- The core starts the test clients one after another (R20) so their
+  placement and stacking are the same on every boot.
+- The worker is single-threaded, so its allow-list needs no `clone`, and a
+  compromised worker can't start a process (R21).
+- Windows are opaque XRGB8888; translucent windows and surfaces come later.
+- The smoke test gains 13 steps; the spike measures whether Q5 still holds.
+- Spike risks, per the task: the socket handoff from the core through the
+  helper to the worker; seccomp under `display-worker` with the worker
+  still drawing into sealed buffers; the generated decoders under the
+  fuzzer.
+- User decision, the helper's lines (Q4): Q4 rises from 1,600 to 2,100,
+  with generated code and the shared transport outside the count, as the
+  fuzzer covers the decoders. The helper and `shared/` were 1,599 lines;
+  the process side adds an estimated 500 to 600 and the generator removes
+  about 139 to 214. Not chosen: 2,000 with the transport move required; a
+  separate 600-line limit for the process side; a second root program.
+- User decision, the app socket (R16, R17, [Runtime folder](#runtime-folder)):
+  `apps/` `display:app` 2750 made by the helper, `apps/socket` `display:app`
+  0660 bound by the core, and the core takes only `app`'s uid, so only
+  `display` and `app` reach it. Not chosen: a 0666 socket in `core/`
+  relying on the peer check alone; the helper binding it for the core.
+- User decision, the reconnect sockets (R14, R16, R33, R47): `workers/`
+  `display-worker:display` 2770, made and emptied by the helper at its
+  start; each worker binds `workers/<pid>` `display-worker:display` 0660
+  before its sandbox and takes only a `display` peer while it has no core
+  channel; the core removes ended workers' sockets. Workers share a uid,
+  but none can bind, unlink or connect once sandboxed. Not chosen: a
+  `root:display` folder per worker, which needs `CAP_CHOWN`; closing every
+  reconnect until M2.
+- User decision, the helper's capabilities (R15): exactly `CAP_SETUID` and
+  `CAP_SETGID`, which starting processes as `display-worker` and `app`
+  needs; the helper signals as the target's uid. A decoder bug could then
+  act as any non-root uid as well as uid 0. Not chosen: also `CAP_KILL`;
+  one spawner per identity forked before the drop.
+- User decision, leftover processes (R13, R52, R53; display-core spike-1
+  security-reviewer 1): the helper ends every `display-worker` and `app`
+  process when the core's connection ends; init ends `display`'s processes
+  before restarting the core, and all three identities' before restarting
+  the helper and before giving `tty1` a shell. M2 then changes only R13.
+  Not chosen: the helper ending only what it started; M2's policy of
+  workers outliving the core now.
+- User decision, starting the test client (R10, R20, R57): the core starts
+  the clients named in `startup.kdl` in machine settings, and the helper
+  starts only `test-client` from the display bundle as `app`;
+  `toolkit-demo` widens it to app bundles once manifests exist. Not
+  chosen: one test client connecting twice; init starting the clients.
+- User decision, the card (R28, R36, R38, R39): the card stays as the
+  desktop under the windows; its button also sends every worker `variant`,
+  proving a stopped app's window follows the theme; keys go to the card's
+  field only when no window is focused. Not chosen: removing the card,
+  which would leave the live switch to `toolkit-demo` and display-core's
+  card steps and Q3's full frames without triggers.
+
+## Open questions
+
+None.
+
+## Change log
+
+| Date | Ids | Change | Why |
+| --- | --- | --- | --- |
