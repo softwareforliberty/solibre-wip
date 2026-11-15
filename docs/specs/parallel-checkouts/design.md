@@ -419,3 +419,4 @@ After these, run the audit and the by-hand checks for Q2 to Q5, each with
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-14 | Seeder | The copy is `cp -RPp`, as `fetch-release.sh` copies, not `cp -a`. | spec-reviewer 5 (rebuild-1): the design now describes the code. |
+| 2026-11-14 | Pruner, Seeder, Makefile, qemu.sh | The pruner skips only a folder that is gone and stops on a helper failure; the seeder's copy status comes from find and a failed package never ends the others; `make run` quotes its paths; qemu.sh doubles commas. | rebuild-1 review findings. |

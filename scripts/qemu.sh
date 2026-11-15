@@ -173,7 +173,7 @@ boot() {
   local extra
   local -a args=(
     -machine q35 -cpu max -smp 2 -m 2G -no-reboot
-    -drive "file=${disk},if=none,id=disk,format=raw"
+    -drive "file=${disk//,/,,},if=none,id=disk,format=raw"
     -device "virtio-blk-pci,drive=disk"
   )
   if [[ "${mode}" == uefi ]]; then
@@ -189,7 +189,7 @@ boot() {
   mapfile -t -O "${#args[@]}" args < <(console_args "${serial}" "${pipe}" "${screen}")
   args+=(-device qemu-xhci -device usb-tablet)
   if [[ -n "${title}" ]]; then
-    args+=(-name "${title}")
+    args+=(-name "guest=${title//,/,,}")
   fi
   if [[ -n "${qmp}" ]]; then
     args+=(-chardev "pipe,id=qmp,path=${qmp}" -mon "chardev=qmp,mode=control")

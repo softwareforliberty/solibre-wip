@@ -199,7 +199,7 @@ make_in() {
   joined="$(printf '%s' "${output}" | tr -d '\\\n\t')"
 
   [[ "${status}" -eq 0 ]]
-  [[ "${joined}" == *"scripts/qemu.sh uefi ${work}/linked/build/solibre.img --vars ${work}/linked/build/edk2-vars.fd --title 'Solibre - linked'"* ]]
+  [[ "${joined}" == *"scripts/qemu.sh uefi \"${work}/linked/build/solibre.img\" --vars \"${work}/linked/build/edk2-vars.fd\" --title 'Solibre - linked'"* ]]
 }
 
 # Covers: parallel-checkouts R20, R22
@@ -209,7 +209,7 @@ make_in() {
   joined="$(printf '%s' "${output}" | tr -d '\\\n\t')"
 
   [[ "${status}" -eq 0 ]]
-  [[ "${joined}" == *"scripts/qemu.sh direct ${work}/main/build/solibre.img --kernel ${work}/main/build/bzImage --initrd ${work}/main/build/initramfs.cpio --cmdline-file config/boot.cmdline --title 'Solibre - main'"* ]]
+  [[ "${joined}" == *"scripts/qemu.sh direct \"${work}/main/build/solibre.img\" --kernel \"${work}/main/build/bzImage\" --initrd \"${work}/main/build/initramfs.cpio\" --cmdline-file config/boot.cmdline --title 'Solibre - main'"* ]]
 }
 
 # Covers: parallel-checkouts R22
@@ -225,12 +225,29 @@ make_in() {
   [[ "${joined}" != *$'\xe2'* ]]
 }
 
+# Covers: parallel-checkouts R20, R22
+@test "a folder with a space in its path or its name still boots and is titled by its name" {
+  mkdir -p "${work}/My Work"
+  mkdir "${work}/My Work/Config Server.v2"
+  make_tree "${work}/My Work/Config Server.v2"
+  mkdir "${work}/My Work/Config Server.v2/.git"
+
+  cd "${work}/My Work/Config Server.v2" || return
+  run make -n run
+  joined="$(printf '%s' "${output}" | tr -d '\\\n\t')"
+
+  [[ "${joined}" == *"scripts/qemu.sh uefi \"${work}/My Work/Config Server.v2/build/solibre.img\" "* ]]
+  [[ "${joined}" == *"--title 'Solibre - Config Server.v2'"* ]]
+}
+
 # Sets pattern to what `make -n stop` hands pkill -f in the named fake
 # checkout.
 set_stop_pattern() {
-  local recipe
+  local recipe word
   recipe="$(cd "${work}/$1" && make -n stop)"
-  pattern="$(printf '%s\n' "${recipe}" | sed -n "s/^pkill -f '\(.*\)'.*/\1/p")"
+  word="${recipe#pkill -f }"
+  word="${word%% || \[*}"
+  eval "pattern=${word}"
   [[ -n "${pattern}" ]]
 }
 
@@ -285,6 +302,23 @@ qemu_command_line() {
   [[ "${line}" =~ ${pattern} ]]
   line="$(qemu_command_line "${work}/aXb/build/solibre.img")"
   [[ ! "${line}" =~ ${pattern} ]]
+}
+
+# Covers: parallel-checkouts R23
+@test "stop matches a path with a comma, which qemu.sh doubles, and a quote" {
+  mkdir "${work}/a,b" "${work}/it's"
+  make_tree "${work}/a,b"
+  make_tree "${work}/it's"
+  mkdir "${work}/a,b/.git" "${work}/it's/.git"
+  local line
+  set_stop_pattern "a,b"
+
+  line="$(qemu_command_line "${work}/a,b/build/solibre.img")"
+  [[ "${line}" =~ ${pattern} ]]
+
+  set_stop_pattern "it's"
+  line="$(qemu_command_line "${work}/it's/build/solibre.img")"
+  [[ "${line}" =~ ${pattern} ]]
 }
 
 # Covers: parallel-checkouts R23

@@ -243,13 +243,25 @@ lacks() {
 @test "title adds a name to the UEFI boot and the direct boot" {
   run scripts/qemu.sh uefi "${disk}" --vars "${vars}" --title "Solibre - one"
   [[ "${status}" -eq 0 ]]
-  has_args -name "Solibre - one"
+  has_args -name "guest=Solibre - one"
 
   run scripts/qemu.sh direct "${disk}" --kernel "${work}/bzImage" \
     --initrd "${work}/initramfs.cpio" --cmdline-file "${work}/cmdline" \
     --title "Solibre - two"
   [[ "${status}" -eq 0 ]]
-  has_args -name "Solibre - two"
+  has_args -name "guest=Solibre - two"
+}
+
+# Covers: parallel-checkouts R21, R22
+@test "a comma in the title or the disk path is doubled, as QEMU reads it" {
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}" --title "a,b=c"
+  [[ "${status}" -eq 0 ]]
+  has_args -name "guest=a,,b=c"
+
+  touch "${work}/x,y.img"
+  run scripts/qemu.sh uefi "${work}/x,y.img" --vars "${vars}"
+  [[ "${status}" -eq 0 ]]
+  grep -qxF "file=${work}/x,,y.img,if=none,id=disk,format=raw" "${work}/argv"
 }
 
 # Covers: parallel-checkouts R21

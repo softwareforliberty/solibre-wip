@@ -199,15 +199,19 @@ Acceptance for R17 to R19: tests with stubbed `docker` and `git`.
 
 - **R20:** `make run` and `make run-direct` pass `scripts/qemu.sh` every
   file under `build/` as an absolute path, `$(CURDIR)/build/<file>`: the
-  disk, the UEFI variable store, the kernel and the initramfs.
+  disk, the UEFI variable store, the kernel and the initramfs, each as one
+  word, so a path with a space works.
 - **R21:** `scripts/qemu.sh uefi|direct` takes `--title <text>` and then
-  passes QEMU `-name <text>`; without it, no `-name`. `--title` with no
+  passes QEMU `-name guest=<text>` with each comma of the text doubled, so
+  QEMU reads the text as given; without it, no `-name`. The disk's path in
+  `-drive file=` has its commas doubled too. `--title` with no
   value is a usage error (exit 2), and the usage line names it.
 - **R22:** `make run` and `make run-direct` pass `--title "Solibre -
   <folder>"`, with an ASCII hyphen-minus as the separator, `<folder>`
   being the last component of `$(CURDIR)`, as it is.
 - **R23:** `make stop` ends, with `pkill -f`, every QEMU process whose
-  command line contains `file=$(CURDIR)/build/solibre.img,`, matched
+  command line contains `file=$(CURDIR)/build/solibre.img,` (with each
+  comma of the path doubled, as qemu.sh writes it), matched
   literally rather than as a pattern: this checkout's `make run` and
   `make run-direct` QEMU, and no other process, including another
   checkout's or a smoke test's QEMU and `make stop`'s own processes. With
@@ -344,3 +348,4 @@ None.
 | --- | --- | --- | --- |
 | 2026-11-14 | R1, R4 | R1 covers an existing folder only; a path that can't be resolved prints nothing and exits non-zero, which R4 now says. | spec-reviewer 1 (rebuild-1): the code and the callers' `set -e` stops rely on the failure. |
 | 2026-11-14 | Q3 | The acceptance also allows the main names as arguments to `seed-vendor.sh --copy`. | spec-reviewer 4 (rebuild-1): the seeding line passes them, and only R14's line uses them. |
+| 2026-11-14 | R20, R21, R22, R23 | The paths are quoted words; `-name` is `guest=<text>` with doubled commas, and the disk's commas are doubled in `-drive` and in `make stop`'s pattern. | bug-reviewer 2 and 3, security-reviewer 3 (rebuild-1): a folder with a space or a comma broke `make run`. |
