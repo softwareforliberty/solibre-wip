@@ -12,8 +12,8 @@
 #include <string>
 #include <utility>
 
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -65,8 +65,8 @@ class HelperLink {
 
  private:
   std::string path_;
-  UniqueFd socket_;
-  UniqueFd pidfd_;
+  kit::UniqueFd socket_;
+  kit::UniqueFd pidfd_;
 };
 
 }  // namespace solibre::display

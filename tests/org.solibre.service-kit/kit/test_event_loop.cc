@@ -1,8 +1,8 @@
-// Covers: display-core R20, R29
+// Covers: display-core R20, R29; config-server R52, R53
 //
-// The core's event loop: descriptors, SIGTERM through a signalfd and a
+// The event loop: descriptors, SIGTERM through a signalfd and a
 // timer, with every start failure reported.
-#include "sys/loop.h"
+#include "kit/event_loop.h"
 
 #include <fcntl.h>
 // kill, sigemptyset, sigaddset, sigprocmask and sigismember are POSIX.
@@ -16,22 +16,22 @@
 #include <memory>
 #include <utility>
 
-#include "../../../support/check.h"
-#include "../../child_process.h"
-#include "failed_with.h"
-#include "open_path.h"
-#include "shared/unique_fd.h"
-#include "sys/clock.h"
+#include "../../support/check.h"
+#include "../../support/cxx/child_process.h"
+#include "../../support/cxx/failed_with.h"
+#include "../../support/cxx/open_path.h"
+#include "kit/clock.h"
+#include "kit/unique_fd.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::display::BlockTermination;
-using solibre::display::EventLoop;
-using solibre::display::FailedWith;
-using solibre::display::NowMs;
-using solibre::display::OpenPath;
-using solibre::display::UniqueFd;
+using solibre::kit::BlockTermination;
+using solibre::kit::EventLoop;
+using solibre::kit::NowMs;
+using solibre::kit::UniqueFd;
+using solibre::testing::FailedWith;
+using solibre::testing::OpenPath;
 
 struct Pipe {
   UniqueFd read_end;
@@ -101,7 +101,7 @@ bool TermIsBlocked() {
 // tests before this one left in the mask, and gives its exit status: 0 when
 // SIGTERM is blocked afterwards by what the call did.
 int InChildWithSigtermUnblocked(bool (*checks)()) {
-  return solibre::display::RunInChild([checks] {
+  return solibre::testing::RunInChild([checks] {
     sigset_t set;
     sigemptyset(&set);
     sigaddset(&set, SIGTERM);
@@ -358,6 +358,180 @@ void TestASecondLoopGetsItsOwnDescriptors() {
   CHECK(first != nullptr && second != nullptr);
 }
 
+void TestAHangUpIsGivenToTheHandler() {
+  const auto loop = MakeLoop();
+  Pipe pipe = MakePipe();
+  std::uint32_t seen = 0;
+  CHECK(loop->Watch(pipe.read_end.Get(),
+                    [&](std::uint32_t events) {
+                      seen = events;
+                      loop->Stop(0);
+                    })
+            .has_value());
+  pipe.write_end.Reset();
+  CHECK(loop->Run() == 0);
+  CHECK((seen & EPOLLHUP) != 0);
+}
+
+void TestUnwatchStopsTheHandlerBeingCalled() {
+  const auto loop = MakeLoop();
+  const Pipe watched = MakePipe();
+  const Pipe other = MakePipe();
+  int calls = 0;
+  CHECK(loop->Watch(watched.read_end.Get(), [&](std::uint32_t) { ++calls; })
+            .has_value());
+  CHECK(loop->Watch(other.read_end.Get(),
+                    [&](std::uint32_t) {
+                      Drain(other);
+                      loop->Stop(0);
+                    })
+            .has_value());
+  loop->Unwatch(watched.read_end.Get());
+  Poke(watched);
+  Poke(other);
+  CHECK(loop->Run() == 0);
+  CHECK(calls == 0);
+}
+
+void TestAHandlerMayUnwatchItself() {
+  const auto loop = MakeLoop();
+  const Pipe pipe = MakePipe();
+  int calls = 0;
+  CHECK(loop->Watch(pipe.read_end.Get(),
+                    [&](std::uint32_t) {
+                      ++calls;
+                      loop->Unwatch(pipe.read_end.Get());
+                      // The handler's own captures stay valid after it.
+                      loop->Stop(calls);
+                    })
+            .has_value());
+  Poke(pipe);
+  CHECK(loop->Run() == 1);
+  CHECK(calls == 1);
+}
+
+void TestUnwatchingADescriptorWaitingInTheSameBatchSkipsItsHandler() {
+  const auto loop = MakeLoop();
+  const Pipe first = MakePipe();
+  const Pipe second = MakePipe();
+  int calls = 0;
+  // Whichever handler runs first unwatches the other, whose event is ready in
+  // the same batch, so that one finds no handler.
+  CHECK(loop->Watch(first.read_end.Get(),
+                    [&](std::uint32_t) {
+                      ++calls;
+                      Drain(first);
+                      loop->Unwatch(second.read_end.Get());
+                    })
+            .has_value());
+  CHECK(loop->Watch(second.read_end.Get(),
+                    [&](std::uint32_t) {
+                      ++calls;
+                      Drain(second);
+                      loop->Unwatch(first.read_end.Get());
+                    })
+            .has_value());
+  loop->OnTimer([&] { loop->Stop(0); });
+  Poke(first);
+  Poke(second);
+  loop->ArmTimer(NowMs() + 30);
+  CHECK(loop->Run() == 0);
+  CHECK(calls == 1);
+}
+
+void TestUnwatchOfADescriptorNotWatchedChangesNothing() {
+  const auto loop = MakeLoop();
+  const Pipe pipe = MakePipe();
+  loop->Unwatch(pipe.read_end.Get());
+  loop->Unwatch(-1);
+  CHECK(loop->Watch(pipe.read_end.Get(),
+                    [&](std::uint32_t) {
+                      Drain(pipe);
+                      loop->Stop(6);
+                    })
+            .has_value());
+  Poke(pipe);
+  CHECK(loop->Run() == 6);
+}
+
+void TestAnUnwatchedDescriptorCanBeWatchedAgain() {
+  const auto loop = MakeLoop();
+  const Pipe pipe = MakePipe();
+  CHECK(loop->Watch(pipe.read_end.Get(), [](std::uint32_t) {}).has_value());
+  loop->Unwatch(pipe.read_end.Get());
+  int calls = 0;
+  CHECK(loop->Watch(pipe.read_end.Get(),
+                    [&](std::uint32_t) {
+                      ++calls;
+                      Drain(pipe);
+                      loop->Stop(0);
+                    })
+            .has_value());
+  Poke(pipe);
+  CHECK(loop->Run() == 0);
+  CHECK(calls == 1);
+}
+
+// A pipe's write end is writable until the pipe is full, which makes it a
+// descriptor that is ready for EPOLLOUT at once.
+void TestSetWritableMakesAWritableDescriptorReady() {
+  const auto loop = MakeLoop();
+  const Pipe pipe = MakePipe();
+  std::uint32_t seen = 0;
+  CHECK(loop->Watch(pipe.write_end.Get(),
+                    [&](std::uint32_t events) {
+                      seen = events;
+                      loop->Stop(0);
+                    })
+            .has_value());
+  loop->SetWritable(pipe.write_end.Get(), true);
+  CHECK(loop->Run() == 0);
+  CHECK((seen & EPOLLOUT) != 0);
+}
+
+void TestWatchAloneWaitsForReadingNotWriting() {
+  const auto loop = MakeLoop();
+  const Pipe pipe = MakePipe();
+  bool called = false;
+  CHECK(loop->Watch(pipe.write_end.Get(), [&](std::uint32_t) { called = true; })
+            .has_value());
+  loop->OnTimer([&] { loop->Stop(0); });
+  loop->ArmTimer(NowMs() + 30);
+  CHECK(loop->Run() == 0);
+  CHECK(!called);
+}
+
+void TestSetWritableFalseDropsWritingAndKeepsReading() {
+  const auto loop = MakeLoop();
+  const Pipe pipe = MakePipe();
+  int writable_calls = 0;
+  int readable_calls = 0;
+  CHECK(loop->Watch(pipe.read_end.Get(),
+                    [&](std::uint32_t events) {
+                      writable_calls += (events & EPOLLOUT) != 0 ? 1 : 0;
+                      readable_calls += (events & EPOLLIN) != 0 ? 1 : 0;
+                      Drain(pipe);
+                      loop->Stop(0);
+                    })
+            .has_value());
+  loop->SetWritable(pipe.read_end.Get(), true);
+  loop->SetWritable(pipe.read_end.Get(), false);
+  Poke(pipe);
+  CHECK(loop->Run() == 0);
+  CHECK(writable_calls == 0);
+  CHECK(readable_calls == 1);
+}
+
+void TestSetWritableOnADescriptorNotWatchedChangesNothing() {
+  const auto loop = MakeLoop();
+  const Pipe pipe = MakePipe();
+  loop->SetWritable(pipe.write_end.Get(), true);
+  loop->SetWritable(-1, false);
+  loop->OnTimer([&] { loop->Stop(2); });
+  loop->ArmTimer(NowMs() + 10);
+  CHECK(loop->Run() == 2);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -383,5 +557,15 @@ int main() {
   TestSigtermIsReadSoALaterLoopDoesNotSeeItAgain();
   TestARunThatIsAlreadyStoppedReturnsItsStatus();
   TestASecondLoopGetsItsOwnDescriptors();
+  TestAHangUpIsGivenToTheHandler();
+  TestUnwatchStopsTheHandlerBeingCalled();
+  TestAHandlerMayUnwatchItself();
+  TestUnwatchingADescriptorWaitingInTheSameBatchSkipsItsHandler();
+  TestUnwatchOfADescriptorNotWatchedChangesNothing();
+  TestAnUnwatchedDescriptorCanBeWatchedAgain();
+  TestSetWritableMakesAWritableDescriptorReady();
+  TestWatchAloneWaitsForReadingNotWriting();
+  TestSetWritableFalseDropsWritingAndKeepsReading();
+  TestSetWritableOnADescriptorNotWatchedChangesNothing();
   return check_status();
 }

@@ -11,8 +11,8 @@
 #include <utility>
 
 #include "helper-common/sys/path_join.h"
+#include "kit/unique_fd.h"
 #include "shared/runtime_layout.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -22,17 +22,17 @@ constexpr std::string_view kDriName = "dri";
 constexpr std::string_view kInputName = "input";
 
 // A device folder: an invalid descriptor when it is missing.
-std::expected<UniqueFd, int> OpenDeviceFolder(int root_fd,
-                                              std::string_view path) {
+std::expected<kit::UniqueFd, int> OpenDeviceFolder(int root_fd,
+                                                   std::string_view path) {
   auto folder = OpenFolderAt(root_fd, RelativeToRoot(path));
   return !folder && folder.error() == ENOENT
-             ? std::expected<UniqueFd, int>(UniqueFd())
+             ? std::expected<kit::UniqueFd, int>(kit::UniqueFd())
              : std::move(folder);
 }
 
 // The folder's own path when the node is beneath it and it was made after the
 // start: it was missing then, or has been removed since.
-std::optional<std::string> MadeLater(const UniqueFd &kept,
+std::optional<std::string> MadeLater(const kit::UniqueFd &kept,
                                      const std::string &path,
                                      std::string_view node) {
   const bool beneath = !path.empty() && node.size() > path.size() &&
@@ -46,13 +46,13 @@ std::optional<std::string> MadeLater(const UniqueFd &kept,
 }  // namespace
 
 // An `O_PATH` descriptor of the folder `relative` names beneath `base_fd`.
-std::expected<UniqueFd, int> OpenFolderAt(int base_fd,
-                                          std::string_view relative) {
+std::expected<kit::UniqueFd, int> OpenFolderAt(int base_fd,
+                                               std::string_view relative) {
   const std::string name(relative);
   // openat is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  UniqueFd folder(::openat(base_fd, name.c_str(),
-                           O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+  kit::UniqueFd folder(::openat(base_fd, name.c_str(),
+                                O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
   if (!folder.Valid()) {
     return std::unexpected(errno);
   }

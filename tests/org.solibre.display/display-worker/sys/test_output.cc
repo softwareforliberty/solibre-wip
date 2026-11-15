@@ -24,11 +24,11 @@
 #include "core/window_buffers.h"
 #include "drawing/draw_list.h"
 #include "drawing/theme.h"
+#include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "script.h"
 #include "shared/sealed.h"
-#include "shared/unique_fd.h"
 #include "sys/buffers.h"
 #include "sys/core_channel.h"
 
@@ -41,7 +41,6 @@ using solibre::display::Buffers;
 using solibre::display::CoreChannel;
 using solibre::display::Output;
 using solibre::display::Theme;
-using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
 using solibre::display::testing::Is;
 using solibre::display::testing::MakeSocketPair;
@@ -49,6 +48,7 @@ using solibre::display::testing::MemfdOf;
 using solibre::display::testing::NextToApp;
 using solibre::display::testing::NextToCore;
 using solibre::display::testing::SocketPair;
+using solibre::kit::UniqueFd;
 namespace app = solibre::display::protocol::app;
 namespace worker = solibre::display::protocol::worker;
 

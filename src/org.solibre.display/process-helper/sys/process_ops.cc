@@ -34,8 +34,8 @@
 
 #include "core/processes.h"
 #include "helper-common/sys/path_join.h"
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
-#include "shared/unique_fd.h"
 #include "sys/dir_names.h"
 
 // The PR_ constants and the system call numbers come from the kernel's
@@ -168,7 +168,7 @@ int SocketOption(int fd, int option) {
 std::optional<uid_t> ReadStatus(const std::string &path) {
   // open is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  const UniqueFd file(::open(path.c_str(), O_RDONLY | O_CLOEXEC));
+  const kit::UniqueFd file(::open(path.c_str(), O_RDONLY | O_CLOEXEC));
   std::array<char, kStatusRead> buffer{};
   const ssize_t got =
       file.Valid() ? ::read(file.Get(), buffer.data(), buffer.size()) : -1;
@@ -224,7 +224,7 @@ std::expected<void, int> SignalAs(int pidfd, uid_t uid, int signal) {
 std::optional<std::vector<std::string>> ProcessNames(
     const std::string &folder) {
   // open is variadic in its C declaration.
-  const UniqueFd opened(
+  const kit::UniqueFd opened(
       // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
       ::open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
   if (!opened.Valid()) {
@@ -275,9 +275,9 @@ std::optional<siginfo_t> ChildChange(pid_t child) {
 
 }  // namespace
 
-ProcessTable::ProcessTable(UniqueFd worker_program,
-                           UniqueFd test_client_program, Ids worker, Ids app,
-                           std::string_view processes_folder,
+ProcessTable::ProcessTable(kit::UniqueFd worker_program,
+                           kit::UniqueFd test_client_program, Ids worker,
+                           Ids app, std::string_view processes_folder,
                            PidfdOpener open_pidfd, EveryoneEnder end_everyone,
                            std::chrono::milliseconds sweep_time)
     : worker_program_(std::move(worker_program)),
@@ -304,7 +304,7 @@ bool EndEveryProcessWith(uid_t uid, SweepChild child_does) {
     return false;
   }
   // The child is not reaped yet, so its pid cannot be another process's.
-  const UniqueFd pidfd(OpenPidfd(child));
+  const kit::UniqueFd pidfd(OpenPidfd(child));
   const std::optional<siginfo_t> change = ChildChange(child);
   if (change && change->si_code == CLD_EXITED) {
     return change->si_status == 0;
@@ -353,8 +353,8 @@ std::expected<std::int32_t, int> ProcessTable::Start(
   if (::pipe2(ends.data(), O_CLOEXEC) != 0) {
     return std::unexpected(errno);
   }
-  UniqueFd gate_read(ends.at(0));
-  UniqueFd gate_write(ends.at(1));
+  kit::UniqueFd gate_read(ends.at(0));
+  kit::UniqueFd gate_write(ends.at(1));
   const pid_t pid = ::fork();
   if (pid < 0) {
     return std::unexpected(errno);
@@ -367,9 +367,9 @@ std::expected<std::int32_t, int> ProcessTable::Start(
 }
 
 std::expected<std::int32_t, int> ProcessTable::Adopt(pid_t pid,
-                                                     UniqueFd gate_write,
+                                                     kit::UniqueFd gate_write,
                                                      uid_t uid) {
-  UniqueFd pidfd(open_pidfd_(pid));
+  kit::UniqueFd pidfd(open_pidfd_(pid));
   if (!pidfd.Valid()) {
     // The write end closes unwritten: the child reads end-of-file and ends
     // before it runs anything. It is not in `children_`, so `Reap` collects
@@ -473,7 +473,7 @@ std::optional<ProcessTable::Child> ProcessTable::Verify(
   }
   // The pid can be reused before the pidfd exists. A read after it, and a
   // pidfd still alive after the read, show that the read was of its process.
-  UniqueFd pidfd(open_pidfd_(pid));
+  kit::UniqueFd pidfd(open_pidfd_(pid));
   if (!pidfd.Valid()) {
     return std::nullopt;
   }

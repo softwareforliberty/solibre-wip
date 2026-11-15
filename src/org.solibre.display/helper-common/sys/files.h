@@ -7,13 +7,14 @@
 #include <string>
 #include <string_view>
 
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 
 /// Opens the folder at `path`, which is not a link, for reading beneath;
 /// or the errno.
-[[nodiscard]] std::expected<UniqueFd, int> OpenFolder(std::string_view path);
+[[nodiscard]] std::expected<kit::UniqueFd, int> OpenFolder(
+    std::string_view path);
 
 /// Removes the file at `path`, which is done when none is there; or the errno.
 [[nodiscard]] std::expected<void, int> RemoveFile(std::string_view path);

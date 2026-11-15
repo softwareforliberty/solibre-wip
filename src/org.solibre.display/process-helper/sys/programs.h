@@ -6,14 +6,15 @@
 #include <expected>
 #include <string_view>
 
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 
 /// Opens the program at `path` for a start by `execveat` later, with
 /// `O_PATH | O_CLOEXEC`, so the helper can run it after it has given up the
 /// privileges to find it; or the errno.
-[[nodiscard]] std::expected<UniqueFd, int> OpenProgram(std::string_view path);
+[[nodiscard]] std::expected<kit::UniqueFd, int> OpenProgram(
+    std::string_view path);
 
 }  // namespace solibre::display
 

@@ -15,10 +15,10 @@
 #include <utility>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
 #include "../../socket_client.h"
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 // The modes are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -27,10 +27,10 @@ namespace {
 using solibre::display::AcceptCore;
 using solibre::display::BindReconnect;
 using solibre::display::ConnectWithLimit;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
-using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 std::string PathOf(const ScratchTree &tree) {
   return tree.Root() + '/' + std::to_string(::getpid());

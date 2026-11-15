@@ -14,15 +14,15 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../scratch_tree.h"
-#include "shared/unique_fd.h"
+#include "../../../support/cxx/scratch_tree.h"
+#include "kit/unique_fd.h"
 
 namespace {
 
 using solibre::display::NamesIn;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
-using solibre::display::UniqueFd;
+using solibre::kit::UniqueFd;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 // More names than one read of the kernel's records holds.
 constexpr int kManyNames = 600;

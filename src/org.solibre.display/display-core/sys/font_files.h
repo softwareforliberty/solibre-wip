@@ -13,8 +13,8 @@
 #include <vector>
 
 #include "drawing/theme.h"
+#include "kit/unique_fd.h"
 #include "shared/sealed.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -37,7 +37,7 @@ class FontFileSet final {
       const std::vector<FontRef> &files, const PathOf &path_of);
 
   /// The descriptors, in the same order, for the workers; given once.
-  [[nodiscard]] std::vector<UniqueFd> TakeDescriptors() {
+  [[nodiscard]] std::vector<kit::UniqueFd> TakeDescriptors() {
     return std::exchange(descriptors_, {});
   }
 
@@ -51,7 +51,7 @@ class FontFileSet final {
 
   std::vector<std::string> paths_;
   std::vector<Mapping> mappings_;
-  std::vector<UniqueFd> descriptors_;
+  std::vector<kit::UniqueFd> descriptors_;
 };
 
 }  // namespace solibre::display

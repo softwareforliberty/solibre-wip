@@ -20,8 +20,8 @@
 #include "core/worker_output.h"
 #include "drawing/theme.h"
 #include "fake_output.h"
+#include "kit/unique_fd.h"
 #include "protocol/worker.h"
-#include "shared/unique_fd.h"
 
 // The numbers are the sample theme's and the cases' descriptors.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -29,11 +29,11 @@ namespace {
 
 using solibre::display::CoreHandshake;
 using solibre::display::CoreSession;
-using solibre::display::UniqueFd;
 using solibre::display::Variant;
 using solibre::display::WorkerOutput;
 using solibre::display::protocol::worker::FromCore;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
 namespace worker = solibre::display::protocol::worker;
 
 using solibre::display::testing::FakeWorkerOutput;

@@ -19,24 +19,24 @@
 #include <string>
 
 #include "../../../support/check.h"
-#include "../../scratch_tree.h"
-#include "failed_with.h"
-#include "open_path.h"
-#include "shared/unique_fd.h"
+#include "../../../support/cxx/failed_with.h"
+#include "../../../support/cxx/open_path.h"
+#include "../../../support/cxx/scratch_tree.h"
+#include "kit/unique_fd.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::display::DescriptorFlags;
 using solibre::display::EmptyFolder;
-using solibre::display::FailedWith;
 using solibre::display::OpenFolder;
-using solibre::display::OpenPath;
 using solibre::display::ReadSmallFile;
 using solibre::display::ReplaceFile;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
-using solibre::display::UniqueFd;
+using solibre::kit::UniqueFd;
+using solibre::testing::DescriptorFlags;
+using solibre::testing::FailedWith;
+using solibre::testing::OpenPath;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 void Put(const ScratchTree &tree, const std::string &relative,
          const std::string &text) {

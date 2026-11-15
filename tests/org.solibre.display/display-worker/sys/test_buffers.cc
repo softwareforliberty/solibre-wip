@@ -18,10 +18,10 @@
 
 #include "../../../support/check.h"
 #include "../../expect.h"
+#include "kit/unique_fd.h"
 #include "protocol/worker.h"
 #include "shared/sealed.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/core_channel.h"
 
 // The sizes are the cases' own.
@@ -30,8 +30,8 @@ namespace {
 
 using solibre::display::Buffers;
 using solibre::display::CoreChannel;
-using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
 namespace worker = solibre::display::protocol::worker;
 
 // A buffers over one end of a socket pair, and the other end to read what it

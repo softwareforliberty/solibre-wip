@@ -7,8 +7,8 @@
 #include <string>
 #include <utility>
 
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -23,7 +23,7 @@ constexpr int kListenBacklog = 16;
 
 }  // namespace
 
-std::expected<UniqueFd, int> BindAppSocket(const std::string &path) {
+std::expected<kit::UniqueFd, int> BindAppSocket(const std::string &path) {
   return ListenAt(path, kAppSocketUmask, kListenBacklog);
 }
 

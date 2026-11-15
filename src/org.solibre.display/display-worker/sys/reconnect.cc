@@ -8,8 +8,8 @@
 #include <string_view>
 #include <utility>
 
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -23,19 +23,20 @@ constexpr int kListenBacklog = 1;
 
 }  // namespace
 
-std::expected<UniqueFd, int> BindReconnect(std::string_view folder, pid_t pid) {
+std::expected<kit::UniqueFd, int> BindReconnect(std::string_view folder,
+                                                pid_t pid) {
   return ListenAt(std::string(folder) + '/' + std::to_string(pid),
                   kReconnectUmask, kListenBacklog);
 }
 
-std::expected<UniqueFd, int> AcceptCore(int listener, uid_t display_uid) {
+std::expected<kit::UniqueFd, int> AcceptCore(int listener, uid_t display_uid) {
   auto accepted = AcceptPeer(listener);
   if (!accepted) {
     return std::unexpected(accepted.error());
   }
   std::optional<Peer> peer = *std::move(accepted);
   if (!peer || peer->uid != display_uid) {
-    return UniqueFd();
+    return kit::UniqueFd();
   }
   return std::move(peer->fd);
 }

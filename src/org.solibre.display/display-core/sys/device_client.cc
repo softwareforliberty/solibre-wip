@@ -14,9 +14,9 @@
 #include <utility>
 #include <variant>
 
+#include "kit/unique_fd.h"
 #include "protocol/devices.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/helper_connection.h"
 #include "sys/helper_read.h"
 #include "sys/pending_change.h"

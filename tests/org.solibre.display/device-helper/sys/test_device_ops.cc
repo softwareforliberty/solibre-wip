@@ -22,12 +22,12 @@
 #include <utility>
 
 #include "../../../support/check.h"
-#include "../../scratch_tree.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "core/connection.h"
 #include "core/policy.h"
+#include "kit/unique_fd.h"
 #include "shared/devices.h"
 #include "shared/runtime_layout.h"
-#include "shared/unique_fd.h"
 #include "sys/sandbox_folders.h"
 
 namespace {
@@ -36,10 +36,10 @@ using solibre::display::DeviceFacts;
 using solibre::display::DeviceHandle;
 using solibre::display::DeviceKind;
 using solibre::display::DeviceTable;
-using solibre::display::RunTreeCases;
 using solibre::display::SandboxFolders;
-using solibre::display::ScratchTree;
-using solibre::display::UniqueFd;
+using solibre::kit::UniqueFd;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 constexpr const char *kNull = "/dev/null";
 

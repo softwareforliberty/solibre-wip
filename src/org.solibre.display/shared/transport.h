@@ -21,7 +21,7 @@ namespace solibre::display {
 /// what the kernel says was cut off or sent besides descriptors.
 struct Incoming {
   std::vector<std::byte> bytes;
-  std::vector<UniqueFd> fds;
+  std::vector<kit::UniqueFd> fds;
   bool truncated = false;
   bool other_control = false;
 };
@@ -62,26 +62,26 @@ inline constexpr std::size_t kMaxDescriptors = 5;
 /// `path`, which must not exist; not waiting when `non_blocking`.
 /// `ENAMETOOLONG` when the path does not fit an address, else the errno of the
 /// bind.
-[[nodiscard]] std::expected<UniqueFd, int> BindAt(std::string_view path,
-                                                  bool non_blocking);
+[[nodiscard]] std::expected<kit::UniqueFd, int> BindAt(std::string_view path,
+                                                       bool non_blocking);
 
 /// A `SOCK_SEQPACKET` socket, close-on-exec, connected to the socket at
 /// `path`, not waiting when `non_blocking`; the errno when it cannot be.
-[[nodiscard]] std::expected<UniqueFd, int> ConnectTo(std::string_view path,
-                                                     bool non_blocking = false);
+[[nodiscard]] std::expected<kit::UniqueFd, int> ConnectTo(
+    std::string_view path, bool non_blocking = false);
 
 /// A listening `SOCK_SEQPACKET` socket at `path`, close-on-exec and not
 /// waiting, that replaces whatever is at `path`. It is bound under `umask`,
 /// which is the caller's again afterwards, and waits for `backlog`
 /// connections. The errno on a failure.
-[[nodiscard]] std::expected<UniqueFd, int> ListenAt(std::string_view path,
-                                                    std::uint32_t umask,
-                                                    int backlog);
+[[nodiscard]] std::expected<kit::UniqueFd, int> ListenAt(std::string_view path,
+                                                         std::uint32_t umask,
+                                                         int backlog);
 
 /// A connection taken from a listening socket, and what the kernel says of its
 /// peer (`SO_PEERCRED`).
 struct Peer {
-  UniqueFd fd;
+  kit::UniqueFd fd;
   std::uint32_t uid = 0;
   std::int32_t pid = 0;
 };

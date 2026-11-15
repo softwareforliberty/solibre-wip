@@ -1,13 +1,13 @@
-// An owned file descriptor, closed when it goes out of scope. The one copy for
-// both programs of the display bundle, which share only `shared/`.
-#ifndef SOLIBRE_DISPLAY_SHARED_UNIQUE_FD_H_
-#define SOLIBRE_DISPLAY_SHARED_UNIQUE_FD_H_
+// An owned file descriptor, closed when it goes out of scope. The one copy
+// for the display, the config server and the config library.
+#ifndef SOLIBRE_SERVICE_KIT_KIT_UNIQUE_FD_H_
+#define SOLIBRE_SERVICE_KIT_KIT_UNIQUE_FD_H_
 
 #include <unistd.h>
 
 #include <utility>
 
-namespace solibre::display {
+namespace solibre::kit {
 
 /// Owns a descriptor, or none (-1).
 class UniqueFd {
@@ -46,6 +46,6 @@ class UniqueFd {
   int fd_ = -1;
 };
 
-}  // namespace solibre::display
+}  // namespace solibre::kit
 
-#endif  // SOLIBRE_DISPLAY_SHARED_UNIQUE_FD_H_
+#endif  // SOLIBRE_SERVICE_KIT_KIT_UNIQUE_FD_H_

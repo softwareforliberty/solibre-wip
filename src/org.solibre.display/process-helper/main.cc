@@ -22,8 +22,8 @@
 #include "helper-common/sys/serve.h"
 #include "helper-common/sys/signals.h"
 #include "helper-common/sys/socket.h"
+#include "kit/unique_fd.h"
 #include "shared/runtime_layout.h"
-#include "shared/unique_fd.h"
 #include "sys/process_ops.h"
 #include "sys/programs.h"
 #include "sys/seat_wait.h"
@@ -59,8 +59,8 @@ int Fail(std::string_view what, int error) {
 
 // The two programs the helper starts, as opened files.
 struct Programs {
-  solibre::display::UniqueFd worker;
-  solibre::display::UniqueFd client;
+  solibre::kit::UniqueFd worker;
+  solibre::kit::UniqueFd client;
 };
 
 // The wait for `seat/` (R8), the programs opened while the privileges that

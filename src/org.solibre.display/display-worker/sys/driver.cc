@@ -12,11 +12,11 @@
 #include <system_error>
 #include <utility>
 
+#include "kit/event_loop.h"
+#include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
-#include "sys/loop.h"
 #include "sys/reconnect.h"
 
 // poll.h is the header musl and glibc both have; the check wants glibc's
@@ -137,7 +137,7 @@ void Driver::OnChannelLost() {
   Finish();
 }
 
-UniqueFd Driver::TakeReconnect() {
+kit::UniqueFd Driver::TakeReconnect() {
   auto taken = AcceptCore(listener_, display_uid_);
   if (!taken) {
     print_(std::string(kPrefix) +

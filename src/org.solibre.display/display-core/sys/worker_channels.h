@@ -17,9 +17,9 @@
 #include "core/display_model.h"
 #include "core/pixels.h"
 #include "core/windows.h"
+#include "kit/event_loop.h"
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
-#include "shared/unique_fd.h"
-#include "sys/loop.h"
 #include "sys/process_requests.h"
 
 namespace solibre::display {
@@ -27,17 +27,18 @@ namespace solibre::display {
 /// What every worker is sent after `hello` (R28): the theme's text in a sealed
 /// memfd, the scale in 1/256 and the font files, in `FontFiles` order.
 struct ThemeParcel {
-  UniqueFd text;
+  kit::UniqueFd text;
   std::uint32_t bytes = 0;
   std::uint32_t scale = 0;
-  std::vector<UniqueFd> fonts;
+  std::vector<kit::UniqueFd> fonts;
 };
 
 /// Seals `text` against writes and keeps the fonts: `E2BIG` for text of more
 /// than 64 KiB, `EINVAL` for none, or for no font or more than 8, which the
 /// `theme` message can't carry, or the errno of the memfd.
 [[nodiscard]] std::expected<ThemeParcel, int> MakeThemeParcel(
-    std::string_view text, std::uint32_t scale, std::vector<UniqueFd> fonts);
+    std::string_view text, std::uint32_t scale,
+    std::vector<kit::UniqueFd> fonts);
 
 /// Where the channels write and remove files.
 struct RuntimePlaces {
@@ -52,8 +53,8 @@ class WorkerChannels final : public CoreOutput, public PixelMapper {
   /// (R35).
   static constexpr int kBatch = 64;
 
-  WorkerChannels(ProcessRequests &helper, EventLoop &loop, ThemeParcel parcel,
-                 RuntimePlaces places);
+  WorkerChannels(ProcessRequests &helper, kit::EventLoop &loop,
+                 ThemeParcel parcel, RuntimePlaces places);
 
   /// Where what workers send goes. Set before the loop runs.
   void SetEvents(WorkerEvents &events) { events_ = &events; }
@@ -62,7 +63,7 @@ class WorkerChannels final : public CoreOutput, public PixelMapper {
   void SetAfter(std::function<void()> after) { after_ = std::move(after); }
 
   /// Keeps the app's connection, the core's own copy (R18).
-  void Adopt(AppId app, UniqueFd connection);
+  void Adopt(AppId app, kit::UniqueFd connection);
 
   /// Takes up to `kBatch` packets from the worker's channel, giving each to
   /// the events; one that ends or that the decoder refuses closes it.
@@ -96,13 +97,13 @@ class WorkerChannels final : public CoreOutput, public PixelMapper {
   void Serve(WorkerId id, int fd);
 
   ProcessRequests *helper_;
-  EventLoop *loop_;
+  kit::EventLoop *loop_;
   WorkerEvents *events_ = nullptr;
   std::function<void()> after_;
   ThemeParcel parcel_;
   RuntimePlaces places_;
-  std::map<AppId, UniqueFd> apps_;
-  std::map<WorkerId, UniqueFd> channels_;
+  std::map<AppId, kit::UniqueFd> apps_;
+  std::map<WorkerId, kit::UniqueFd> channels_;
 };
 
 }  // namespace solibre::display

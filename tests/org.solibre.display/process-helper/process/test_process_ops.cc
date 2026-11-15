@@ -53,8 +53,8 @@
 
 #include "../../../support/check.h"
 #include "core/processes.h"
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
-#include "shared/unique_fd.h"
 
 // The wait options and the system call numbers come from headers behind
 // <sys/wait.h> and <sys/syscall.h>.
@@ -71,7 +71,7 @@ using solibre::display::ProcessTable;
 using solibre::display::Program;
 using solibre::display::ReapedProcess;
 using solibre::display::SweepChild;
-using solibre::display::UniqueFd;
+using solibre::kit::UniqueFd;
 
 constexpr Ids kWorkerIds{SOLIBRE_IDENTITY_DISPLAY_WORKER_UID,
                          SOLIBRE_IDENTITY_DISPLAY_WORKER_GID};

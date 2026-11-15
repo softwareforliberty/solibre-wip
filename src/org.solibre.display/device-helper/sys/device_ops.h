@@ -14,8 +14,8 @@
 
 #include "core/connection.h"
 #include "core/policy.h"
+#include "kit/unique_fd.h"
 #include "shared/devices.h"
-#include "shared/unique_fd.h"
 #include "sys/lookup.h"
 #include "sys/sandbox_folders.h"
 
@@ -71,7 +71,7 @@ class DeviceTable : public DeviceOps {
   std::optional<TakeBackFailure> TakeBackOne(DeviceHandle handle);
 
   struct Held {
-    UniqueFd fd;
+    kit::UniqueFd fd;
     DeviceKind kind;
     std::string path;
   };

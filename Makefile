@@ -270,6 +270,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PROTOGEN_HEADERS := $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .h,$(PROTOCOLS)))
     PROTOGEN_TEST_SCHEMA := tests/$(DISPLAY_BUNDLE)/protocol/all-types.kdl
     PROTOGEN_TEST_HEADER := $(PROTOGEN_DIR)/all_types.h
+    SERVICE_KIT_BUNDLE := org.solibre.service-kit
     DEVICE_HELPER_COMMAND := device-helper
     PROCESS_HELPER_COMMAND := process-helper
     DISPLAY_CORE_COMMAND := display-core
@@ -339,6 +340,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_udev-api       := core sys device api
     CXX_LAYERS_gui-check-core := core
     CXX_LAYERS_kdl-core       := core
+    CXX_LAYERS_kit            := kit
     CXX_LAYERS_display-shared := shared
     CXX_LAYERS_display-protocol := shared protocol
     # The code both helpers run the same way (seat-helper-split): its tests link
@@ -407,6 +409,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_udev-api       := $(UDEV_BUNDLE)
     CXX_BUNDLE_gui-check-core := $(GUI_CHECK_BUNDLE)
     CXX_BUNDLE_kdl-core       := $(KDL_BUNDLE)
+    CXX_BUNDLE_kit            := $(SERVICE_KIT_BUNDLE)
     CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-protocol := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_helper-common-core := $(DISPLAY_BUNDLE)
@@ -430,7 +433,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_test-client-core := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-sys  := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core display-shared display-protocol helper-common-core \
+        kdl-core kit display-shared display-protocol helper-common-core \
         helper-common-sys device-helper-core device-helper-sys \
         device-helper-folder device-helper-sandboxed process-helper-core \
         process-helper-sys process-helper-process \
@@ -450,7 +453,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_process-helper-sys  := -Isrc/$(DISPLAY_BUNDLE)/process-helper
     CXX_INCLUDES_process-helper-process := -Isrc/$(DISPLAY_BUNDLE)/process-helper
     CXX_INCLUDES_display-core := -Isrc/$(DISPLAY_BUNDLE)/display-core \
-        -Isrc/$(KDL_BUNDLE)
+        -Isrc/$(KDL_BUNDLE) -Isrc/$(SERVICE_KIT_BUNDLE)
     # The text and render kinds also read the native FreeType and HarfBuzz
     # (R56): their headers when they compile, their libraries and a runpath
     # to them when they link, and their stamps first. The libraries' folders
@@ -506,7 +509,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_process-helper-sys  = $(PROTOGEN_DIR)/processes.cc
     CXX_ALSO_process-helper-process = $(PROTOGEN_DIR)/processes.cc
     CXX_ALSO_display-sys      = $(CXX_ALSO_display-core) \
-        $(PROTOGEN_DIR)/devices.cc $(PROTOGEN_DIR)/processes.cc
+        $(PROTOGEN_DIR)/devices.cc $(PROTOGEN_DIR)/processes.cc \
+        $(wildcard src/$(SERVICE_KIT_BUNDLE)/kit/*.cc)
     CXX_ALSO_display-drawing  := $(CXX_ALSO_KDL)
     CXX_ALSO_worker-core      = $(CXX_ALSO_KDL) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
@@ -672,6 +676,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # A C++ test takes its bundle's folder, which its includes start from, and
     # the generated headers' (<solibre/paths.h>).
     test_cppflags = $(if $(call is_cxx,$(1)),-Isrc/$(call cxx_bundle,$(1)) \
+        -Isrc/$(SERVICE_KIT_BUNDLE) \
         $(CXX_INCLUDES_$(call test_kind,$(1))) -I$(OBJ)/include \
         -I$(PROTOGEN_OUT), \
         $(if $(call is_sandbox,$(1)),$(SANDBOX_CPPFLAGS), \
@@ -1797,6 +1802,45 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     .PHONY: _kdl
     _kdl: $(KDL_LIB)
 
+    # ── The service kit (config-server R42, R45, R46, R52, R53) ───────────────
+    # The edges the display core and the config server share,
+    # compiled with the target's C++ flags and archived into libservicekit.a,
+    # as the KDL parser is. Its objects follow the toolchain's and libc++'s
+    # digests, whose headers they read, and a flags file installed only when
+    # the flags change.
+    KIT_SRC_DIR    := src/$(SERVICE_KIT_BUNDLE)
+    KIT_WORK       := $(OBJ)/service-kit
+    KIT_LIB        := $(KIT_WORK)/libservicekit.a
+    KIT_SOURCES    := $(wildcard $(KIT_SRC_DIR)/kit/*.cc)
+    KIT_OBJECTS    := $(patsubst $(KIT_SRC_DIR)/%.cc,$(KIT_WORK)/%.o,$(KIT_SOURCES))
+    KIT_CXXFLAGS   := -I$(KIT_SRC_DIR)
+    KIT_FLAGS_FILE := $(OBJ)/service-kit-flags
+
+    $(KIT_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(KIT_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    KIT_OBJECT_DEPS := $(KIT_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(KIT_WORK)/%.o: $(KIT_SRC_DIR)/%.cc $(KIT_OBJECT_DEPS)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(KIT_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(KIT_WORK)/*/*.d)
+
+    $(KIT_LIB): $(call stamped,service-kit)
+	$(NO_COMMAND)
+
+    $(call stamped,service-kit): $(KIT_OBJECTS) $(call missing,$(KIT_LIB))
+	mkdir -p $(dir $@) $(KIT_WORK)
+	rm -f $(KIT_LIB).new
+	$(CROSS_COMPILE)ar rcsD $(KIT_LIB).new $(KIT_OBJECTS)
+	$(call INSTALL_TO,$(KIT_LIB)) && touch $@
+
+    .PHONY: _service-kit
+    _service-kit: $(KIT_LIB)
+
     # ── The sandbox helper for musl (scene-workers R56) ───────────────────────
     # The same sources as the init's archive, compiled with the target
     # toolchain, for the display worker to link. The init's build above is
@@ -1862,7 +1906,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     # Each function has a section of its own and the link drops those nothing
     # reaches, so that a helper imports nothing of the shared transport that it
     # does not call (the transport also connects, which a helper never does).
-    $(2)_CXXFLAGS     := -I$$($(2)_SRC_DIR) -Isrc/$$(DISPLAY_BUNDLE) $(6) -I$$(OBJ)/include \
+    $(2)_CXXFLAGS     := -I$$($(2)_SRC_DIR) -Isrc/$$(DISPLAY_BUNDLE) \
+        -Isrc/$$(SERVICE_KIT_BUNDLE) $(6) -I$$(OBJ)/include \
         -I$$(PROTOGEN_OUT) -ffunction-sections
     $(2)_FLAGS_FILE   := $$(OBJ)/$(1)-flags
     $(2)_LINK_LIBS    ?= -nostdlib++ -lc++
@@ -2333,7 +2378,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(XKBCOMMON_PREFIX)/include $(FREETYPE_PREFIX)/include/freetype2 \
         $(HARFBUZZ_PREFIX)/include/harfbuzz
     DISPLAY_CXXFLAGS = -I$(DISPLAY_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
-        -I$(KDL_SRC_DIR) -I$(OBJ)/include -I$(PROTOGEN_OUT) \
+        -Isrc/$(SERVICE_KIT_BUNDLE) -I$(KDL_SRC_DIR) -I$(OBJ)/include \
+        -I$(PROTOGEN_OUT) \
         $(addprefix -isystem ,$(DISPLAY_LIBRARY_INCLUDES))
     DISPLAY_FLAGS_FILE := $(OBJ)/display-flags
     DISPLAY_DIGESTS   = $(DIGESTS)/toolchain $(call link_digests,$(DISPLAY_LINKS))
@@ -2357,7 +2403,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     DISPLAY_CPPCHECK = cppcheck --std=c++20 --language=c++ --quiet \
         --enable=warning,portability --inline-suppr \
         --error-exitcode=1 -I$(DISPLAY_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
-        -I$(KDL_SRC_DIR) -I$(OBJ)/include \
+        -Isrc/$(SERVICE_KIT_BUNDLE) -I$(KDL_SRC_DIR) -I$(OBJ)/include \
         $(addprefix -I,$(DISPLAY_LIBRARY_INCLUDES)) $(DISPLAY_EDGE_SOURCES)
 
     .PHONY: _lint-display
@@ -2390,7 +2436,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(addsuffix /*.cc,drawing render text)))
     GRAPHICS_OBJECTS := $(patsubst $(GRAPHICS_SRC_DIR)/%.cc,$(GRAPHICS_WORK)/%.o,\
         $(GRAPHICS_SOURCES))
-    GRAPHICS_CXXFLAGS = -I$(GRAPHICS_SRC_DIR) -I$(KDL_SRC_DIR) \
+    GRAPHICS_CXXFLAGS = -I$(GRAPHICS_SRC_DIR) -Isrc/$(SERVICE_KIT_BUNDLE) -I$(KDL_SRC_DIR) \
         $(addprefix -isystem ,$(FREETYPE_PREFIX)/include/freetype2 \
         $(HARFBUZZ_PREFIX)/include/harfbuzz)
     GRAPHICS_FLAGS_FILE := $(OBJ)/display-graphics-flags
@@ -2433,11 +2479,11 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     $(DISPLAY_FILE): $(call stamped,display-core)
 	$(NO_COMMAND)
 
-    $(call stamped,display-core): $(DISPLAY_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) $(DISPLAY_DIGESTS) \
+    $(call stamped,display-core): $(DISPLAY_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) $(KIT_LIB) $(DISPLAY_DIGESTS) \
         $(call missing,$(DISPLAY_FILE))
 	mkdir -p $(dir $(DISPLAY_FILE)) $(dir $@)
 	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(DISPLAY_LINKS),$(DISPLAY_LINK_ONLY)) \
-		-o $(DISPLAY_FILE).new $(DISPLAY_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) $(DISPLAY_LIBRARIES) \
+		-o $(DISPLAY_FILE).new $(DISPLAY_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) $(KIT_LIB) $(DISPLAY_LIBRARIES) \
 		$(DISPLAY_LINK_LIBS)
 	$(CROSS_COMPILE)strip --strip-unneeded $(DISPLAY_FILE).new
 	$(call INSTALL_TO,$(DISPLAY_FILE)) && touch $@
@@ -2464,7 +2510,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     WORKER_OBJECTS    := $(patsubst $(WORKER_SRC_DIR)/%.cc,$(WORKER_WORK)/%.o,$(WORKER_SOURCES)) \
         $(patsubst $(SHARED_SRC_DIR)/%.cc,$(WORKER_WORK)/shared/%.o,$(wildcard $(SHARED_SRC_DIR)/*.cc)) \
         $(addprefix $(WORKER_WORK)/protocol/,$(addsuffix .o,$(WORKER_CODECS)))
-    WORKER_CXXFLAGS   := -I$(WORKER_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) -I$(KDL_SRC_DIR) \
+    WORKER_CXXFLAGS   := -I$(WORKER_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
+        -Isrc/$(SERVICE_KIT_BUNDLE) -I$(KDL_SRC_DIR) \
         -I$(SANDBOX_SRC_DIR) -I$(OBJ)/include -I$(PROTOGEN_OUT)
     WORKER_FLAGS_FILE := $(OBJ)/display-worker-flags
 
@@ -2521,6 +2568,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(patsubst $(SHARED_SRC_DIR)/%.cc,$(CLIENT_WORK)/shared/%.o,$(wildcard $(SHARED_SRC_DIR)/*.cc)) \
         $(addprefix $(CLIENT_WORK)/protocol/,$(addsuffix .o,$(CLIENT_CODECS)))
     CLIENT_CXXFLAGS   := -I$(CLIENT_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
+        -Isrc/$(SERVICE_KIT_BUNDLE) \
         -I$(OBJ)/include -I$(PROTOGEN_OUT)
     CLIENT_FLAGS_FILE := $(OBJ)/test-client-flags
 

@@ -594,7 +594,7 @@ check_line_in() {
   local line
   for line in '#include "x.h"' '#include "core/a.h"' '#include "render/a.h"' \
     '#include "text/a.h"' '#include "sys/a.h"' '#include "devices/a.h"' \
-    '#include "shared/a.h"' '#include "drawing/a.h"' '#include "protocol/worker.h"' \
+    '#include "shared/a.h"' '#include "kit/a.h"' '#include "drawing/a.h"' '#include "protocol/worker.h"' \
     '#include <kdl.h>' 'int x = 1;'; do
     check_line display-escape "${line}"
     [[ "${status}" -eq 0 ]]
@@ -664,7 +664,7 @@ check_line_in() {
     '#include "windows.h"' '#include "drawing/geometry.h"' \
     '#include "protocol/worker.h"' \
     '#include "protocol/app.h"' '#include "protocol/devices.h"' \
-    '#include "protocol/processes.h"' '#include "shared/unique_fd.h"' 'int x = 1;'; do
+    '#include "protocol/processes.h"' '#include "kit/unique_fd.h"' 'int x = 1;'; do
     check_line program-core-include "${line}"
     [[ "${status}" -eq 0 ]]
   done
@@ -1295,4 +1295,19 @@ ${work}/f:3:#include \"sys/b.h\"" ]]
   for path in server/main.cc server/sandbox_rules.cc probe/main.cc; do
     grep -qx "exclude = src/org.solibre.config/${path}" gcovr.cfg
   done
+}
+
+# Covers: config-server Q6
+@test "the service kit's files are moved out of the display, and the gate names no file of shared/ for unique_fd" {
+  local moved
+  for moved in shared/unique_fd.h display-core/sys/loop.h \
+    display-core/sys/loop.cc display-core/sys/clock.h; do
+    [[ ! -e "src/org.solibre.display/${moved}" ]]
+  done
+  for moved in clock.h event_loop.cc event_loop.h seqpacket.cc seqpacket.h \
+    unique_fd.h; do
+    [[ -f "src/org.solibre.service-kit/kit/${moved}" ]]
+  done
+  run grep -n 'unique_fd' scripts/check
+  [[ "${status}" -eq 1 ]]
 }

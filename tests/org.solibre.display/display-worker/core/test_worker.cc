@@ -17,18 +17,18 @@
 #include "../../../support/check.h"
 #include "../../expect.h"
 #include "fake_output.h"
+#include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
-#include "shared/unique_fd.h"
 
 // The numbers are the cases' ids, sizes and scales.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::display::UniqueFd;
 using solibre::display::Worker;
 using solibre::display::testing::Expect;
 using solibre::display::testing::FakeWorkerOutput;
+using solibre::kit::UniqueFd;
 namespace app = solibre::display::protocol::app;
 namespace worker = solibre::display::protocol::worker;
 

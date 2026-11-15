@@ -11,8 +11,8 @@
 #include <vector>
 
 #include "drawing/theme.h"
+#include "kit/unique_fd.h"
 #include "protocol/worker.h"
-#include "shared/unique_fd.h"
 #include "worker_output.h"
 
 namespace solibre::display {
@@ -26,7 +26,7 @@ struct CoreHandshake {
   Variant variant = Variant::kLight;
   /// The core's scale, `theme`'s 256ths of it divided out.
   double scale = 1;
-  std::vector<UniqueFd> fonts;
+  std::vector<kit::UniqueFd> fonts;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

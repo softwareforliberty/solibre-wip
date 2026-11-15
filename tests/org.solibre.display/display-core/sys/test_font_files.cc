@@ -18,20 +18,20 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/open_path.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
 #include "drawing/theme.h"
-#include "open_path.h"
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
 using solibre::display::FontFileSet;
 using solibre::display::FontRef;
-using solibre::display::ScratchTree;
-using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
+using solibre::testing::ScratchTree;
 
 void Put(const ScratchTree &tree, const std::string &name,
          const std::string &text) {
@@ -80,7 +80,7 @@ void TestTheDescriptorsAreTheSameFilesReadOnlyAndCloseOnExec(
   Expect(::pread(fds.at(1).Get(), text.data(), text.size(), 0) == 6);
   Expect(std::string(text.data(), 6) == "second");
   Expect(::write(fds.at(0).Get(), "x", 1) == -1);
-  Expect((solibre::display::DescriptorFlags(fds.at(0).Get()) & FD_CLOEXEC) !=
+  Expect((solibre::testing::DescriptorFlags(fds.at(0).Get()) & FD_CLOEXEC) !=
          0);
   // The mapping stays valid once the descriptors are gone to the workers.
   Expect(Text((*set)->Bytes(0)) == "first font");
@@ -127,7 +127,7 @@ void TestNoFilesIsAnEmptySet(const ScratchTree &tree) {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main(int argc, char **argv) {
-  solibre::display::RunTreeCases(
+  solibre::testing::RunTreeCases(
       argc, argv,
       {TestEachFileIsOpenedAndMappedInTheOrderGiven,
        TestTheDescriptorsAreTheSameFilesReadOnlyAndCloseOnExec,

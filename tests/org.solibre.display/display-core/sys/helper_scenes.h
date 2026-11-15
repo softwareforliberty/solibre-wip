@@ -10,10 +10,10 @@
 
 #include "../../expect.h"
 #include "forked_helper.h"
+#include "kit/clock.h"
+#include "kit/unique_fd.h"
 #include "listening_helper.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
-#include "sys/clock.h"
 #include "sys/helper_connection.h"
 #include "sys/helper_read.h"
 
@@ -26,7 +26,7 @@ HelperBody GreetsThen(Then then) {
   return [then](const ListeningHelper &helper) {
     // `then` may take the connection non-const, to close it.
     // NOLINTNEXTLINE(misc-const-correctness)
-    UniqueFd connection = AcceptCore(helper);
+    kit::UniqueFd connection = AcceptCore(helper);
     Greet<Iface>(connection);
     then(connection);
   };
@@ -35,7 +35,7 @@ HelperBody GreetsThen(Then then) {
 /// As `GreetsThen`, and runs on after `then` until it is killed.
 template <typename Iface, typename Then>
 HelperBody GreetsThenRunsOn(Then then) {
-  return GreetsThen<Iface>([then](UniqueFd &connection) {
+  return GreetsThen<Iface>([then](kit::UniqueFd &connection) {
     then(connection);
     RunOn();
   });

@@ -27,13 +27,13 @@
 #include <vector>
 
 #include "../../support/check.h"
+#include "kit/unique_fd.h"
 #include "packet_ends.h"
 #include "protocol/app.h"
 #include "protocol/devices.h"
 #include "protocol/processes.h"
 #include "protocol/worker.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 // The values below are test data: the limits of the schemas, byte counts and
 // the socket constants.
@@ -47,10 +47,10 @@ namespace app = solibre::display::protocol::app;
 using solibre::display::Incoming;
 using solibre::display::Outgoing;
 using solibre::display::Send;
-using solibre::display::UniqueFd;
 using solibre::display::testing::MakePacketEnds;
 using solibre::display::testing::PacketEnds;
 using solibre::display::testing::TakePacket;
+using solibre::kit::UniqueFd;
 using Bytes = std::vector<std::byte>;
 
 // A check that takes no branch of its own, so a table of limits stays one

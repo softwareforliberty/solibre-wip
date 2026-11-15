@@ -12,8 +12,8 @@
 #include <optional>
 #include <utility>
 
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 // The socket constants come from headers behind <sys/socket.h>.
 // NOLINTBEGIN(misc-include-cleaner)
@@ -38,7 +38,7 @@ std::expected<void, int> HelperLink::TryConnect() {
     return std::unexpected(errno);
   }
   socket_ = *std::move(socket);
-  pidfd_ = UniqueFd(pidfd);
+  pidfd_ = kit::UniqueFd(pidfd);
   return {};
 }
 

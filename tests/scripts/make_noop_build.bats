@@ -56,6 +56,7 @@ setup_file() {
   stand_in_xkb_data "${template}"
   stand_in_gui_check "${template}"
   stand_in_kdl "${template}"
+  stand_in_service_kit "${template}"
   stand_in_shared "${template}"
   stand_in_device_helper "${template}"
   stand_in_process_helper "${template}"
@@ -124,6 +125,16 @@ stand_in_kdl() {
   mkdir -p "${kdl}/core"
   printf 'int StandInParse() { return 1; }\n' >"${kdl}/core/parser.cc"
   printf 'int StandInOther() { return 2; }\n' >"${kdl}/core/other.cc"
+}
+
+# A stand-in for the service kit's sources, which need the real C++ headers:
+# two files in kit/ that define a function each, one of which nothing calls.
+stand_in_service_kit() {
+  local kit="$1/src/org.solibre.service-kit"
+  rm -rf "${kit:?}/kit"
+  mkdir -p "${kit}/kit"
+  printf 'int StandInKit() { return 1; }\n' >"${kit}/kit/seqpacket.cc"
+  printf 'int StandInKitOther() { return 2; }\n' >"${kit}/kit/other.cc"
 }
 
 # A stand-in for the facts the display's programs share, which need the real
@@ -206,8 +217,8 @@ CC
 
 # A stand-in for the display core's sources, which need the real libraries'
 # headers: a program that calls one function of each stand-in library and of
-# the KDL parser's, so the linker keeps them all, a file in each of core/ and
-# sys/ whose function nothing calls, and a file of the shared facts, which the
+# the KDL parser's and of the service kit's, so the linker keeps them all, a
+# file in each of core/ and sys/ whose function nothing calls, and a file of the shared facts, which the
 # shared stand-in has made already. The drawing, render and text layers
 # the programs share get one file each, for the archive they are built into.
 stand_in_display_core() {
@@ -226,9 +237,10 @@ extern "C" int input_version(void);
 extern "C" int xkbcommon_version(void);
 extern "C" int udev_new(void);
 int StandInParse();
+int StandInKit();
 int main() {
   return freetype_version() + harfbuzz_version() + input_version() +
-         xkbcommon_version() + udev_new() + StandInParse();
+         xkbcommon_version() + udev_new() + StandInParse() + StandInKit();
 }
 CC
   printf 'int StandInDisplayCore() { return 1; }\n' >"${core}/core/stats.cc"
@@ -2057,6 +2069,74 @@ udev_imports() {
   [[ -f build/obj/kdl/libkdl.a ]]
 }
 
+# Covers: config-server R59
+@test "the service kit's objects are built with the target C++ flags and archived into libservicekit.a" {
+  flags="$(cat build/obj/service-kit-flags)"
+  for flag in -std=c++23 -fno-exceptions -fno-rtti -Isrc/org.solibre.service-kit; do
+    [[ "${flags}" == *"${flag}"* ]]
+  done
+  [[ -f build/obj/service-kit/kit/seqpacket.o && -f build/obj/service-kit/kit/seqpacket.d ]]
+  [[ -f build/obj/service-kit/kit/other.o ]]
+  run ar t build/obj/service-kit/libservicekit.a
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *seqpacket.o* && "${output}" == *other.o* ]]
+}
+
+# Covers: config-server R59
+@test "a build of the service kit with nothing changed runs none of the build steps" {
+  run make _service-kit 2>&1
+
+  [[ "${status}" -eq 0 ]]
+  no_steps
+}
+
+# Covers: config-server R59
+@test "a touched service kit source recompiles its object and archives to the same bytes" {
+  archive="$(sha256sum build/obj/service-kit/libservicekit.a)"
+  touch src/org.solibre.service-kit/kit/other.cc
+
+  run make _service-kit 2>&1
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/service-kit/kit/other.o "* ]]
+  [[ "${output}" == *"build/obj/service-kit/libservicekit.a.new"* ]]
+  [[ "$(sha256sum build/obj/service-kit/libservicekit.a)" == "${archive}" ]]
+
+  run make _service-kit 2>&1
+  no_steps
+}
+
+# Covers: config-server R59
+@test "a changed service kit source changes the archive, and a deleted archive is made again" {
+  archive="$(sha256sum build/obj/service-kit/libservicekit.a)"
+  printf 'int StandInKitOther() { return 3; }\n' \
+    >src/org.solibre.service-kit/kit/other.cc
+
+  run make _service-kit 2>&1
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/service-kit/libservicekit.a)" != "${archive}" ]]
+
+  rm build/obj/service-kit/libservicekit.a
+  run make _service-kit 2>&1
+  [[ "${status}" -eq 0 ]]
+  [[ -f build/obj/service-kit/libservicekit.a ]]
+}
+
+# Covers: config-server R59
+@test "a changed source of the service kit relinks the display core" {
+  core="$(sha256sum build/obj/bundles/org.solibre.display/display-core)"
+  printf 'int StandInKit() { return 9; }\n' \
+    >src/org.solibre.service-kit/kit/seqpacket.cc
+
+  run display_core
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"-c -o build/obj/service-kit/kit/seqpacket.o "* ]]
+  [[ "${output}" == *"display-core.new"* ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.display/display-core)" != "${core}" ]]
+}
+
 # Covers: scene-workers R26, R36
 @test "the drawing, render and text layers are built once with the target C++ flags into libdisplay-graphics.a, which the display core links" {
   flags="$(cat build/obj/display-graphics-flags)"
@@ -2387,7 +2467,7 @@ udev_imports() {
   flags="$(cat build/obj/display-flags)"
   for flag in -std=c++23 -fno-exceptions -fno-rtti -Wall -Werror \
     -Isrc/org.solibre.display/display-core -Isrc/org.solibre.display \
-    -Isrc/org.solibre.kdl -Ibuild/obj/include; do
+    -Isrc/org.solibre.service-kit -Isrc/org.solibre.kdl -Ibuild/obj/include; do
     [[ " ${flags} " == *" ${flag} "* ]]
   done
   for object in main core/stats sys/other shared/devices; do
@@ -2397,6 +2477,7 @@ udev_imports() {
   [[ -x build/obj/bundles/org.solibre.display/display-core ]]
   run make -n -W src/org.solibre.display/display-core/main.cc _display-core
   [[ "${output}" == *"build/obj/kdl/libkdl.a"* ]]
+  [[ "${output}" == *"build/obj/service-kit/libservicekit.a"* ]]
   [[ "${output}" == *" -nostdlib++ -lc++"* ]]
   [[ "${output}" == *"-rpath"*"org.llvm.libcxx"* ]]
   [[ "${output}" == *"libinput"* && "${output}" == *"libudev"* ]]

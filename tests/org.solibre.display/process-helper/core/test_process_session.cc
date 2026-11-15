@@ -21,8 +21,8 @@
 #include "../fake_process_ops.h"
 #include "core/messages.h"
 #include "helper-common/core/step.h"
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
-#include "shared/unique_fd.h"
 
 // The values below are the spec's own: pids, signals and versions.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -34,7 +34,7 @@ using solibre::display::ProcessesRemainMessage;
 using solibre::display::ProcessMessage;
 using solibre::display::ProcessSession;
 using solibre::display::Step;
-using solibre::display::UniqueFd;
+using solibre::kit::UniqueFd;
 
 using ProcessStep = Step<ProcessMessage>;
 

@@ -14,8 +14,8 @@
 #include <vector>
 
 #include "helper-common/sys/signals.h"
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 // poll.h is the header musl and glibc both have; the check wants glibc's
 // <sys/poll.h>, which musl turns into a warning.
@@ -195,7 +195,7 @@ class Loop {
 
   Service *service_;
   const LogLine *log_;
-  UniqueFd fd_;
+  kit::UniqueFd fd_;
   bool fatal_ = false;
 };
 

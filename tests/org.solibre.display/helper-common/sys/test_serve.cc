@@ -23,14 +23,14 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
 #include "../../socket_client.h"
 #include "../../socket_io.h"
 #include "helper-common/sys/signals.h"
 #include "helper-common/sys/socket.h"
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 namespace {
 
@@ -43,16 +43,16 @@ using solibre::display::Outgoing;
 using solibre::display::Pipe;
 using solibre::display::Reaction;
 using solibre::display::Receive;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
 using solibre::display::Send;
 using solibre::display::Serve;
 using solibre::display::ServeEnd;
 using solibre::display::Service;
 using solibre::display::TakeStop;
-using solibre::display::UniqueFd;
 using solibre::display::WatchStop;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 constexpr std::size_t kLargest = 512;
 

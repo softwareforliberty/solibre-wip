@@ -4,14 +4,14 @@
 
 #include <expected>
 
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 
 /// Blocks `SIGTERM` in the calling thread and gives a non-blocking,
 /// close-on-exec descriptor that becomes readable when it arrives; or the
 /// errno. The process helper's `SIGCHLD` is its own.
-[[nodiscard]] std::expected<UniqueFd, int> WatchStop();
+[[nodiscard]] std::expected<kit::UniqueFd, int> WatchStop();
 
 /// Takes every signal waiting on `fd`, a descriptor `WatchStop` gave, and says
 /// whether a `SIGTERM` was among them.

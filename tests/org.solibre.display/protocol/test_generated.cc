@@ -20,8 +20,8 @@
 #include <vector>
 
 #include "../../support/check.h"
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 // The values below are test data: byte values, counts and the range limits of
 // the schema.
@@ -31,7 +31,7 @@ namespace {
 namespace proto = solibre::display::protocol::all_types;
 using solibre::display::DecodeError;
 using solibre::display::Incoming;
-using solibre::display::UniqueFd;
+using solibre::kit::UniqueFd;
 using Bytes = std::vector<std::byte>;
 
 Bytes Raw(std::initializer_list<int> values) {

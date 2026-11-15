@@ -9,13 +9,13 @@
 #include <string>
 #include <string_view>
 
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 
 /// An `O_PATH` descriptor of the folder `relative` names beneath `base_fd`,
 /// which is not a link; or the errno.
-[[nodiscard]] std::expected<UniqueFd, int> OpenFolderAt(
+[[nodiscard]] std::expected<kit::UniqueFd, int> OpenFolderAt(
     int base_fd, std::string_view relative);
 
 /// The descriptors of `dri/`, `input/` and `seat/`, and the paths of the two
@@ -23,9 +23,9 @@ namespace solibre::display {
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that the helper's `main.cc` and the sandbox read.
 struct SandboxFolders {
-  UniqueFd dri;
-  UniqueFd input;
-  UniqueFd seat;
+  kit::UniqueFd dri;
+  kit::UniqueFd input;
+  kit::UniqueFd seat;
   std::string dri_path;
   std::string input_path;
 };

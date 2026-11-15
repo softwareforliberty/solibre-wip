@@ -10,7 +10,7 @@
 #include <expected>
 #include <utility>
 
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 // The clock's name comes from the headers behind <sys/timerfd.h>.
 // NOLINTBEGIN(misc-include-cleaner)
@@ -24,7 +24,8 @@ constexpr std::int64_t kNanosPerMilli = 1000000;
 }  // namespace
 
 std::expected<Timer, int> Timer::Create() {
-  UniqueFd fd(::timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK));
+  kit::UniqueFd fd(
+      ::timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK));
   if (!fd.Valid()) {
     return std::unexpected(errno);
   }

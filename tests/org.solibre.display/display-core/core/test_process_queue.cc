@@ -19,8 +19,8 @@
 #include "../../../support/check.h"
 #include "../../expect.h"
 #include "core/windows.h"
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
-#include "shared/unique_fd.h"
 
 // The ids are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -34,8 +34,8 @@ using solibre::display::StartAppRequest;
 using solibre::display::StartsTestClient;
 using solibre::display::StartsWorker;
 using solibre::display::StartWorkerRequest;
-using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
 
 UniqueFd Open() {
   // open is variadic in its C declaration.

@@ -5,12 +5,12 @@
 
 #include "core/messages.h"
 #include "display.h"
-#include "sys/loop.h"
+#include "kit/event_loop.h"
 #include "sys/output.h"
 
 int main() {
   using solibre::display::PrintError;
-  if (const auto blocked = solibre::display::BlockTermination(); !blocked) {
+  if (const auto blocked = solibre::kit::BlockTermination(); !blocked) {
     PrintError(solibre::display::FatalMessage("cannot block SIGTERM",
                                               std::strerror(blocked.error())));
     return 1;

@@ -13,8 +13,8 @@
 #include <utility>
 
 #include "expect.h"
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "socket_io.h"
 
 namespace solibre::display::testing {
@@ -48,8 +48,8 @@ inline std::optional<Incoming> ReceivedByTheCore(const Outgoing &sent) {
   std::array<int, 2> pair{};
   Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair.data()) ==
          0);
-  const UniqueFd helper(pair[0]);
-  const UniqueFd core(pair[1]);
+  const kit::UniqueFd helper(pair[0]);
+  const kit::UniqueFd core(pair[1]);
   Expect(Send(helper.Get(), sent).has_value());
   auto received = ReceivePacket(core.Get(), kLargestPacket);
   Expect(received.has_value());

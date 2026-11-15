@@ -1,5 +1,5 @@
 // The event loop's system calls.
-#include "sys/loop.h"
+#include "kit/event_loop.h"
 
 // sigemptyset, sigaddset and sigprocmask are POSIX, not in <csignal>.
 #include <signal.h>  // NOLINT(modernize-deprecated-headers)
@@ -18,10 +18,10 @@
 #include <span>
 #include <utility>
 
-#include "shared/unique_fd.h"
-#include "sys/clock.h"
+#include "kit/clock.h"
+#include "kit/unique_fd.h"
 
-namespace solibre::display {
+namespace solibre::kit {
 
 namespace {
 
@@ -60,7 +60,7 @@ std::expected<std::unique_ptr<EventLoop>, int> EventLoop::Create() {
   if (!signals.Valid()) {
     return std::unexpected(errno);
   }
-  // CLOCK_MONOTONIC comes with <time.h>, which `sys/clock.h` includes.
+  // CLOCK_MONOTONIC comes with <time.h>, which `kit/clock.h` includes.
   // NOLINTNEXTLINE(misc-include-cleaner)
   UniqueFd timer(::timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK));
   if (!timer.Valid()) {
@@ -89,14 +89,20 @@ std::expected<void, int> EventLoop::Watch(int fd, Handler handler) {
   if (::epoll_ctl(epoll_.Get(), EPOLL_CTL_ADD, fd, &event) != 0) {
     return std::unexpected(errno);
   }
-  handlers_[fd] = std::make_shared<Handler>(std::move(handler));
+  handlers_[fd] = std::make_shared<const Handler>(std::move(handler));
   return {};
 }
 
 void EventLoop::Unwatch(int fd) {
-  if (handlers_.erase(fd) != 0) {
-    ::epoll_ctl(epoll_.Get(), EPOLL_CTL_DEL, fd, nullptr);
-  }
+  ::epoll_ctl(epoll_.Get(), EPOLL_CTL_DEL, fd, nullptr);
+  handlers_.erase(fd);
+}
+
+void EventLoop::SetWritable(int fd, bool writable) {
+  epoll_event event{};
+  event.events = writable ? (EPOLLIN | EPOLLOUT) : EPOLLIN;
+  event.data.fd = fd;
+  ::epoll_ctl(epoll_.Get(), EPOLL_CTL_MOD, fd, &event);
 }
 
 void EventLoop::ArmTimer(double at_ms) {
@@ -143,8 +149,8 @@ int EventLoop::Run() {
       }
       const auto found = handlers_.find(event.data.fd);
       if (found != handlers_.end()) {
-        // Held here, so a handler may unwatch its own descriptor.
-        const std::shared_ptr<Handler> handler = found->second;
+        // Held for the call, so the handler may unwatch its own descriptor.
+        const std::shared_ptr<const Handler> handler = found->second;
         (*handler)(event.events);
       }
     }
@@ -152,4 +158,4 @@ int EventLoop::Run() {
   return status_;
 }
 
-}  // namespace solibre::display
+}  // namespace solibre::kit

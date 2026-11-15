@@ -5,8 +5,8 @@
 #include <cerrno>
 #include <utility>
 
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 // poll.h is the header musl and glibc both have; the check wants glibc's
 // <sys/poll.h>, which musl turns into a warning.
@@ -29,7 +29,7 @@ bool WaitWritable(int fd) {
 
 }  // namespace
 
-void CoreChannel::Use(UniqueFd channel) {
+void CoreChannel::Use(kit::UniqueFd channel) {
   fd_ = std::move(channel);
   lost_ = false;
 }

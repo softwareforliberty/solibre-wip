@@ -23,8 +23,8 @@
 #include "../../../support/check.h"
 #include "../fake_process_ops.h"
 #include "core/messages.h"
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
-#include "shared/unique_fd.h"
 
 // The values below are the spec's own: errnos, signals and the limit.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -36,7 +36,7 @@ using solibre::display::Processes;
 using solibre::display::ProcessesRemainMessage;
 using solibre::display::Program;
 using solibre::display::Sweep;
-using solibre::display::UniqueFd;
+using solibre::kit::UniqueFd;
 
 UniqueFd OpenDescriptor() {
   // open is variadic in its C declaration.

@@ -16,9 +16,9 @@
 #include <string>
 #include <utility>
 
+#include "kit/unique_fd.h"
 #include "protocol/devices.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/helper_connection.h"
 #include "sys/helper_read.h"
 #include "sys/pending_change.h"
@@ -35,7 +35,7 @@ inline constexpr int kOpenReadWrite = O_RDWR;
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that the caller holds.
 struct DeviceHandle {
-  UniqueFd fd;
+  kit::UniqueFd fd;
   std::uint32_t handle = 0;
   std::uint64_t generation = 0;
 };

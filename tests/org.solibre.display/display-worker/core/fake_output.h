@@ -83,9 +83,9 @@ class FakeWorkerOutput final : public WorkerOutput {
   }
   std::expected<void, std::string> UseTheme(
       const Theme & /*theme*/, double scale,
-      std::vector<UniqueFd> &&fonts) override {
+      std::vector<kit::UniqueFd> &&fonts) override {
     scale_ = scale;
-    const std::vector<UniqueFd> taken(std::move(fonts));
+    const std::vector<kit::UniqueFd> taken(std::move(fonts));
     fonts_ = taken.size();
     log_.push_back("theme scale " + std::to_string(scale));
     if (!theme_problem_.empty()) {

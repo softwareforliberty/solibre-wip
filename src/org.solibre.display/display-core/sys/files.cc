@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 
@@ -67,7 +67,7 @@ std::expected<std::optional<std::string>, int> ReadSmallFile(
     const std::string &path, std::size_t limit) {
   // open is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  const UniqueFd fd(::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOCTTY));
+  const kit::UniqueFd fd(::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOCTTY));
   if (!fd.Valid()) {
     if (errno == ENOENT) {
       return std::optional<std::string>();
@@ -81,10 +81,10 @@ std::expected<std::optional<std::string>, int> ReadSmallFile(
   return std::optional<std::string>(std::move(*text));
 }
 
-std::expected<UniqueFd, int> OpenFolder(const std::string &path) {
+std::expected<kit::UniqueFd, int> OpenFolder(const std::string &path) {
   // open is variadic in its C declaration.
   // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  UniqueFd folder(
+  kit::UniqueFd folder(
       ::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOCTTY));
   // NOLINTEND(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   if (!folder.Valid()) {
@@ -100,7 +100,7 @@ std::expected<std::vector<std::string>, int> NamesInFolder(int directory) {
   // `fdopendir` keeps the descriptor it is given, so it is given a copy.
   // fcntl is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  UniqueFd copy(::fcntl(directory, F_DUPFD_CLOEXEC, 0));
+  kit::UniqueFd copy(::fcntl(directory, F_DUPFD_CLOEXEC, 0));
   if (!copy.Valid()) {
     return std::unexpected(errno);
   }
@@ -161,7 +161,7 @@ std::expected<void, int> ReplaceFile(int directory, std::string_view name,
   {
     // open is variadic in its C declaration.
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-    const UniqueFd fd(::openat(
+    const kit::UniqueFd fd(::openat(
         directory, temporary.c_str(),
         O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, kFileMode));
     if (!fd.Valid()) {

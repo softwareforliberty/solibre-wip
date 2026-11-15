@@ -1,11 +1,11 @@
 // Opening a file and reading a descriptor's flags in the tests of the core's
 // system calls, where the C declarations of `open` and `fcntl` are variadic.
-#ifndef SOLIBRE_DISPLAY_TESTS_OPEN_PATH_H_
-#define SOLIBRE_DISPLAY_TESTS_OPEN_PATH_H_
+#ifndef SOLIBRE_TESTS_SUPPORT_OPEN_PATH_H_
+#define SOLIBRE_TESTS_SUPPORT_OPEN_PATH_H_
 
 #include <fcntl.h>
 
-namespace solibre::display {
+namespace solibre::testing {
 
 /// `open(2)` of `path` with `flags`; -1 on a failure.
 inline int OpenPath(const char *path, int flags) {
@@ -21,6 +21,6 @@ inline int DescriptorFlags(int fd) {
   return ::fcntl(fd, F_GETFD);
 }
 
-}  // namespace solibre::display
+}  // namespace solibre::testing
 
-#endif  // SOLIBRE_DISPLAY_TESTS_OPEN_PATH_H_
+#endif  // SOLIBRE_TESTS_SUPPORT_OPEN_PATH_H_

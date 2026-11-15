@@ -1,17 +1,17 @@
 // Running checks in a child process, for the tests that change what only a
 // process of their own may: the signal mask, the capabilities. Also waiting for
 // a child, and killing it when it hangs.
-#ifndef SOLIBRE_DISPLAY_TESTS_CHILD_PROCESS_H_
-#define SOLIBRE_DISPLAY_TESTS_CHILD_PROCESS_H_
+#ifndef SOLIBRE_TESTS_SUPPORT_CHILD_PROCESS_H_
+#define SOLIBRE_TESTS_SUPPORT_CHILD_PROCESS_H_
 
 #include <signal.h>  // NOLINT(modernize-deprecated-headers): kill is POSIX
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "../support/check.h"
+#include "../check.h"
 #include "expect.h"
 
-namespace solibre::display {
+namespace solibre::testing {
 
 /// Forks, runs `body` (which gives an exit status) in the child, and gives the
 /// status the child ended with. A child that did not exit fails the check and
@@ -42,7 +42,7 @@ inline int WaitForChild(::pid_t child, int waits, int wait_ms) {
   constexpr int kMicrosecondsPerMillisecond = 1000;
   // A child that was never started is nobody's: waitpid(-1) and kill(-1) would
   // reap and signal every process there is.
-  testing::Expect(child > 0);
+  Expect(child > 0);
   if (child <= 0) {
     return -1;
   }
@@ -58,13 +58,13 @@ inline int WaitForChild(::pid_t child, int waits, int wait_ms) {
     ::kill(child, SIGKILL);
     ::waitpid(child, &status, 0);
   }
-  testing::Expect(done == child);
+  Expect(done == child);
   // The wait macros come from headers behind <sys/wait.h>.
   // NOLINTBEGIN(misc-include-cleaner)
   return WIFEXITED(status) ? WEXITSTATUS(status) : -WTERMSIG(status);
   // NOLINTEND(misc-include-cleaner)
 }
 
-}  // namespace solibre::display
+}  // namespace solibre::testing
 
-#endif  // SOLIBRE_DISPLAY_TESTS_CHILD_PROCESS_H_
+#endif  // SOLIBRE_TESTS_SUPPORT_CHILD_PROCESS_H_

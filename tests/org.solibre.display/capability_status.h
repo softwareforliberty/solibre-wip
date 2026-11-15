@@ -13,7 +13,7 @@
 #include <string>
 
 #include "../support/check.h"
-#include "child_process.h"
+#include "../support/cxx/child_process.h"
 #include "helper-common/sys/capabilities.h"
 
 namespace solibre::display::testing {

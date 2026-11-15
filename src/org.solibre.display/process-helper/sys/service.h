@@ -11,8 +11,8 @@
 
 #include "core/process_session.h"
 #include "helper-common/sys/serve.h"
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/process_ops.h"
 
 namespace solibre::display {
@@ -20,12 +20,12 @@ namespace solibre::display {
 /// Blocks `SIGCHLD` in the calling thread and gives a non-blocking,
 /// close-on-exec descriptor that becomes readable when a child ends; or the
 /// errno. The process helper's own, since `WatchStop` serves `SIGTERM` alone.
-[[nodiscard]] std::expected<UniqueFd, int> WatchChildren();
+[[nodiscard]] std::expected<kit::UniqueFd, int> WatchChildren();
 
 class ProcessService final : public Service {
  public:
   /// `children` is `WatchChildren`'s descriptor, which the service reads.
-  ProcessService(ProcessTable &table, UniqueFd children);
+  ProcessService(ProcessTable &table, kit::UniqueFd children);
 
   Reaction Hello() override;
   Reaction Receive(Incoming &&incoming) override;
@@ -42,7 +42,7 @@ class ProcessService final : public Service {
   [[nodiscard]] Reaction OnChildren();
 
   ProcessTable *table_;
-  UniqueFd children_;
+  kit::UniqueFd children_;
   std::optional<ProcessSession> session_;
 };
 

@@ -1,10 +1,10 @@
-// The monotonic clock, in milliseconds (R30).
-#ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_CLOCK_H_
-#define SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_CLOCK_H_
+// The monotonic clock, in milliseconds.
+#ifndef SOLIBRE_SERVICE_KIT_KIT_CLOCK_H_
+#define SOLIBRE_SERVICE_KIT_KIT_CLOCK_H_
 
 #include <time.h>
 
-namespace solibre::display {
+namespace solibre::kit {
 
 inline constexpr double kMillisecondsPerSecond = 1000.0;
 inline constexpr double kNanosecondsPerMillisecond = 1.0e6;
@@ -17,6 +17,6 @@ inline double NowMs() {
          static_cast<double>(now.tv_nsec) / kNanosecondsPerMillisecond;
 }
 
-}  // namespace solibre::display
+}  // namespace solibre::kit
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_CLOCK_H_
+#endif  // SOLIBRE_SERVICE_KIT_KIT_CLOCK_H_

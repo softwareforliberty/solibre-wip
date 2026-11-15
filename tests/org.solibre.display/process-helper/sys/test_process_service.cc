@@ -27,9 +27,9 @@
 #include "../../service_packets.h"
 #include "core/messages.h"
 #include "helper-common/sys/serve.h"
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/process_ops.h"
 
 // The values below are the spec's own: signals and versions.
@@ -46,8 +46,8 @@ using solibre::display::ProcessesRemainMessage;
 using solibre::display::ProcessService;
 using solibre::display::ProcessTable;
 using solibre::display::Reaction;
-using solibre::display::UniqueFd;
 using solibre::display::WatchChildren;
+using solibre::kit::UniqueFd;
 
 // The packet the core would send for a message.
 template <typename Message>

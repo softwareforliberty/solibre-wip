@@ -9,15 +9,15 @@
 #include <string>
 #include <string_view>
 
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 
-std::expected<UniqueFd, int> OpenFolder(std::string_view path) {
+std::expected<kit::UniqueFd, int> OpenFolder(std::string_view path) {
   const std::string file(path);
   // open is variadic in its C declaration.
   // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  UniqueFd fd(
+  kit::UniqueFd fd(
       ::open(file.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
   // NOLINTEND(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   if (!fd.Valid()) {

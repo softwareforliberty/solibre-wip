@@ -13,8 +13,8 @@
 #include <vector>
 
 #include "drawing/theme.h"
+#include "kit/unique_fd.h"
 #include "shared/sealed.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -26,7 +26,7 @@ std::expected<std::unique_ptr<FontFileSet>, FontFileError> FontFileSet::Open(
     std::string path = path_of(ref);
     // open is variadic in its C declaration.
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-    UniqueFd fd(::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOCTTY));
+    kit::UniqueFd fd(::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOCTTY));
     if (!fd.Valid()) {
       return std::unexpected(FontFileError{index, std::move(path), errno});
     }

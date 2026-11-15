@@ -20,11 +20,11 @@
 #include <utility>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/failed_with.h"
+#include "../../../support/cxx/open_path.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
-#include "failed_with.h"
-#include "open_path.h"
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
@@ -32,11 +32,11 @@ namespace {
 using solibre::display::AcceptApp;
 using solibre::display::AppConnection;
 using solibre::display::BindAppSocket;
-using solibre::display::DescriptorFlags;
-using solibre::display::FailedWith;
-using solibre::display::ScratchTree;
-using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
+using solibre::testing::DescriptorFlags;
+using solibre::testing::FailedWith;
+using solibre::testing::ScratchTree;
 
 // A client's connection to the socket at `path`.
 UniqueFd Connect(const std::string &path) {
@@ -147,7 +147,7 @@ void TestAListenerThatIsNotOneGivesTheErrno(const ScratchTree & /*tree*/) {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main(int argc, char **argv) {
-  solibre::display::RunTreeCases(
+  solibre::testing::RunTreeCases(
       argc, argv,
       {TestTheSocketIsBoundWithModeZeroSixSixtyWhateverTheUmask,
        TestTheListenerIsCloseOnExecAndDoesNotWait, TestAStaleEntryIsReplaced,

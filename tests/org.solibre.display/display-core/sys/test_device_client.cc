@@ -21,17 +21,17 @@
 #include <variant>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/failed_with.h"
+#include "../../../support/cxx/open_path.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
-#include "failed_with.h"
 #include "forked_helper.h"
 #include "helper_scenes.h"
+#include "kit/clock.h"
+#include "kit/unique_fd.h"
 #include "listening_helper.h"
-#include "open_path.h"
 #include "protocol/devices.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
-#include "sys/clock.h"
 #include "sys/helper_connection.h"
 #include "sys/helper_read.h"
 
@@ -40,21 +40,21 @@
 namespace {
 
 namespace devices = solibre::display::protocol::devices;
-using solibre::display::DescriptorFlags;
 using solibre::display::DeviceClient;
 using solibre::display::DevicesInterface;
-using solibre::display::FailedWith;
 using solibre::display::ForkedHelper;
 using solibre::display::Greet;
 using solibre::display::GreetsThen;
 using solibre::display::GreetsThenRunsOn;
 using solibre::display::HelperBody;
 using solibre::display::HelperChange;
-using solibre::display::OpenPath;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
-using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
+using solibre::testing::DescriptorFlags;
+using solibre::testing::FailedWith;
+using solibre::testing::OpenPath;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 using Change = HelperChange::Kind;
 using Clock = std::chrono::steady_clock;
@@ -195,7 +195,7 @@ std::unique_ptr<DeviceClient> Connected(const std::string &path) {
   if (!client) {
     return nullptr;
   }
-  Expect((*client)->ConnectAtStart(solibre::display::NowMs()).has_value());
+  Expect((*client)->ConnectAtStart(solibre::kit::NowMs()).has_value());
   return *std::move(client);
 }
 
@@ -237,8 +237,7 @@ void TestAHelloOfAnotherVersionAtTheStartIsAProtocolError(
   if (!client) {
     return;
   }
-  Expect(
-      FailedWith((*client)->ConnectAtStart(solibre::display::NowMs()), EPROTO));
+  Expect(FailedWith((*client)->ConnectAtStart(solibre::kit::NowMs()), EPROTO));
   solibre::display::ExpectProtocolError((*client)->TakeChange());
 }
 

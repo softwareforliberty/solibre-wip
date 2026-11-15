@@ -24,10 +24,10 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "kit/unique_fd.h"
 #include "listening_helper.h"
 #include "protocol/devices.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/helper_read.h"
 
 namespace solibre::display {
@@ -42,8 +42,8 @@ class ForkedHelper {
   ForkedHelper(const std::string &path, int backlog, const HelperBody &body) {
     std::array<int, 2> ends{-1, -1};
     CHECK(::pipe2(ends.data(), O_CLOEXEC) == 0);
-    const UniqueFd ready_read(ends[0]);
-    UniqueFd ready_write(ends[1]);
+    const kit::UniqueFd ready_read(ends[0]);
+    kit::UniqueFd ready_write(ends[1]);
     pid_ = ::fork();
     CHECK(pid_ >= 0);
     if (pid_ == 0) {
@@ -113,14 +113,14 @@ inline void WaitReadable(int fd) {
 }
 
 /// The first connection, waiting for it as long as the helper lives.
-inline UniqueFd AcceptCore(const ListeningHelper &helper) {
+inline kit::UniqueFd AcceptCore(const ListeningHelper &helper) {
   return helper.Accept(static_cast<int>(ForkedHelper::kGiveUpSeconds) *
                        kMillisPerSecond);
 }
 
 /// The helper's `hello`, then the core's, which is read and not looked at.
 template <typename Iface>
-void Greet(const UniqueFd &connection) {
+void Greet(const kit::UniqueFd &connection) {
   const auto hello = Iface::OurHello();
   CHECK(hello.has_value());
   CHECK(hello && Send(connection.Get(), *hello).has_value());
@@ -131,7 +131,7 @@ void Greet(const UniqueFd &connection) {
 /// The core's next packet, waiting for it; nothing at the end of the
 /// connection.
 template <typename Decode>
-auto NextRequest(const UniqueFd &connection, Decode decode)
+auto NextRequest(const kit::UniqueFd &connection, Decode decode)
     -> std::optional<
         std::decay_t<decltype(decode(std::declval<Incoming>()).value())>> {
   WaitReadable(connection.Get());
@@ -151,12 +151,13 @@ auto NextRequest(const UniqueFd &connection, Decode decode)
 }
 
 /// Sends a packet that a body made.
-inline void SendOutgoing(const UniqueFd &connection, const Outgoing &packet) {
+inline void SendOutgoing(const kit::UniqueFd &connection,
+                         const Outgoing &packet) {
   CHECK(Send(connection.Get(), packet).has_value());
 }
 
 /// Sends a packet that a codec made, which a body must have encoded.
-inline void SendPacket(const UniqueFd &connection,
+inline void SendPacket(const kit::UniqueFd &connection,
                        const std::expected<Outgoing, EncodeError> &packet) {
   CHECK(packet.has_value());
   CHECK(packet && Send(connection.Get(), *packet).has_value());

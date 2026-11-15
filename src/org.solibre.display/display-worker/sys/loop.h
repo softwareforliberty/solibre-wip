@@ -6,8 +6,8 @@
 
 #include <expected>
 
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/core_channel.h"
 
 namespace solibre::display {
@@ -35,19 +35,19 @@ class LoopHandler {
   /// A connection waits on the reconnect listener: the one to use as the
   /// core's channel, or none when it isn't the display's (R33). The loop keeps
   /// it only while there is no channel, and closes it otherwise.
-  virtual UniqueFd TakeReconnect() = 0;
+  virtual kit::UniqueFd TakeReconnect() = 0;
   /// The core's channel is the connection `TakeReconnect` gave.
   virtual void OnReconnected() = 0;
 };
 
 /// Makes the `epoll` descriptor, which can't be made once sandboxed.
-[[nodiscard]] std::expected<UniqueFd, int> MakeEpoll();
+[[nodiscard]] std::expected<kit::UniqueFd, int> MakeEpoll();
 
 class Loop {
  public:
   /// The core channel's descriptor, now and after each reconnect, is watched
   /// as the loop finds it in `core`.
-  Loop(UniqueFd epoll, CoreChannel &core, LoopHandler &handler);
+  Loop(kit::UniqueFd epoll, CoreChannel &core, LoopHandler &handler);
 
   /// Starts watching; the errno when the kernel refuses.
   [[nodiscard]] std::expected<void, int> WatchApp(int fd);
@@ -69,7 +69,7 @@ class Loop {
   void CheckLost();
   void Unwatch(int fd);
 
-  UniqueFd epoll_;
+  kit::UniqueFd epoll_;
   CoreChannel *core_;
   LoopHandler *handler_;
   int app_fd_ = -1;

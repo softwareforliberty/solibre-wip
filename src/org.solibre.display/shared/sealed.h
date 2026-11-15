@@ -50,14 +50,14 @@ inline constexpr Seals kSealWrite = 8;
 /// A memfd of the given size, sealed against shrinking, growing and further
 /// sealing, and mapped read-write by its maker.
 struct SealedBuffer {
-  UniqueFd fd;
+  kit::UniqueFd fd;
   Mapping mapping;
 };
 [[nodiscard]] std::expected<SealedBuffer, int> MakeSealed(std::size_t bytes);
 
 /// A memfd holding `text`, sealed against writing, shrinking, growing and
 /// further sealing, so no holder of the descriptor can change it.
-[[nodiscard]] std::expected<UniqueFd, int> SealText(std::string_view text);
+[[nodiscard]] std::expected<kit::UniqueFd, int> SealText(std::string_view text);
 
 /// Maps the first `bytes` of `fd` after checking (R6) that it is a memfd
 /// sealed against shrinking and with the `required` seals, and holds at least

@@ -10,12 +10,12 @@
 #include <utility>
 
 #include "core/worker.h"
+#include "kit/event_loop.h"
+#include "kit/unique_fd.h"
 #include "shared/runtime_layout.h"
-#include "shared/unique_fd.h"
 #include "sys/buffers.h"
 #include "sys/core_channel.h"
 #include "sys/driver.h"
-#include "sys/loop.h"
 #include "sys/output.h"
 #include "sys/process.h"
 #include "sys/reconnect.h"
@@ -39,9 +39,9 @@ int Fail(std::string_view what, int error) {
 
 int main() {
   solibre::display::CoreChannel core;
-  core.Use(solibre::display::UniqueFd(kCoreFd));
+  core.Use(solibre::kit::UniqueFd(kCoreFd));
   solibre::display::Buffers buffers(core);
-  solibre::display::Output output(solibre::display::UniqueFd(kAppFd), core,
+  solibre::display::Output output(solibre::kit::UniqueFd(kAppFd), core,
                                   buffers);
   solibre::display::Worker worker(output);
   solibre::display::Driver driver(worker, output, core,

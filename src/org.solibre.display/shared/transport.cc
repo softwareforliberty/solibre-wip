@@ -40,7 +40,7 @@ struct alignas(cmsghdr) Control {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wsign-compare"
 
-// Takes the descriptors of the control messages as `UniqueFd`s, so that a
+// Takes the descriptors of the control messages as `kit::UniqueFd`s, so that a
 // packet that is rejected closes them, and notes any other control message.
 void TakeDescriptors(msghdr &header, Incoming &incoming) {
   for (cmsghdr *c = CMSG_FIRSTHDR(&header); c != nullptr;
@@ -89,21 +89,21 @@ std::expected<sockaddr_un, int> AddressOf(std::string_view path) {
 }
 
 // A new `SOCK_SEQPACKET` socket, close-on-exec, with the other flags given.
-UniqueFd NewSocket(int flags) {
-  return UniqueFd(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | flags, 0));
+kit::UniqueFd NewSocket(int flags) {
+  return kit::UniqueFd(
+      ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | flags, 0));
 }
 
 // A new socket given the address of `path` by `apply`, `::bind` or
 // `::connect`; closed again when `apply` fails.
-std::expected<UniqueFd, int> OpenAndApply(std::string_view path,
-                                          bool non_blocking,
-                                          int (*apply)(int, const sockaddr *,
-                                                       socklen_t)) {
+std::expected<kit::UniqueFd, int> OpenAndApply(
+    std::string_view path, bool non_blocking,
+    int (*apply)(int, const sockaddr *, socklen_t)) {
   const auto address = AddressOf(path);
   if (!address) {
     return std::unexpected(address.error());
   }
-  UniqueFd socket = NewSocket(non_blocking ? SOCK_NONBLOCK : 0);
+  kit::UniqueFd socket = NewSocket(non_blocking ? SOCK_NONBLOCK : 0);
   if (!socket.Valid()) {
     return std::unexpected(errno);
   }
@@ -175,17 +175,18 @@ std::expected<void, int> Send(int fd, const Outgoing &outgoing) {
 }
 // NOLINTEND(misc-include-cleaner)
 
-std::expected<UniqueFd, int> BindAt(std::string_view path, bool non_blocking) {
+std::expected<kit::UniqueFd, int> BindAt(std::string_view path,
+                                         bool non_blocking) {
   return OpenAndApply(path, non_blocking, ::bind);
 }
 
-std::expected<UniqueFd, int> ConnectTo(std::string_view path,
-                                       bool non_blocking) {
+std::expected<kit::UniqueFd, int> ConnectTo(std::string_view path,
+                                            bool non_blocking) {
   return OpenAndApply(path, non_blocking, ::connect);
 }
 
-std::expected<UniqueFd, int> ListenAt(std::string_view path,
-                                      std::uint32_t umask, int backlog) {
+std::expected<kit::UniqueFd, int> ListenAt(std::string_view path,
+                                           std::uint32_t umask, int backlog) {
   if (::unlink(std::string(path).c_str()) != 0 && errno != ENOENT) {
     return std::unexpected(errno);
   }
@@ -198,7 +199,7 @@ std::expected<UniqueFd, int> ListenAt(std::string_view path,
 }
 
 std::expected<std::optional<Peer>, int> AcceptPeer(int listener) {
-  UniqueFd fd(::accept4(listener, nullptr, nullptr, SOCK_CLOEXEC));
+  kit::UniqueFd fd(::accept4(listener, nullptr, nullptr, SOCK_CLOEXEC));
   if (!fd.Valid()) {
     const int error = errno;
     if (error == EAGAIN || error == EINTR || error == ECONNABORTED) {

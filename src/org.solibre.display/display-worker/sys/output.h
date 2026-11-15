@@ -13,8 +13,8 @@
 #include <vector>
 
 #include "core/worker_output.h"
+#include "kit/unique_fd.h"
 #include "render/cpu_renderer.h"
-#include "shared/unique_fd.h"
 #include "sys/buffers.h"
 #include "sys/core_channel.h"
 #include "sys/fonts.h"
@@ -26,7 +26,7 @@ class Output final : public WorkerOutput {
  public:
   /// Sends to the app on `app`, which this owns, to the core on `core`, and
   /// keeps buffers in `buffers`; the last two outlive this.
-  Output(UniqueFd app, CoreChannel &core, Buffers &buffers)
+  Output(kit::UniqueFd app, CoreChannel &core, Buffers &buffers)
       : app_(std::move(app)), core_(&core), buffers_(&buffers) {}
 
   void ToCore(const ToCoreMessage &message) override;
@@ -37,7 +37,8 @@ class Output final : public WorkerOutput {
       protocol::app::Memfd &&pixels, int width, int height,
       int stride) override;
   [[nodiscard]] std::expected<void, std::string> UseTheme(
-      const Theme &theme, double scale, std::vector<UniqueFd> &&fonts) override;
+      const Theme &theme, double scale,
+      std::vector<kit::UniqueFd> &&fonts) override;
   [[nodiscard]] TextShaper &Shaper() override;
   [[nodiscard]] std::expected<BufferId, int> MakeBuffer(int width,
                                                         int height) override;
@@ -57,7 +58,7 @@ class Output final : public WorkerOutput {
   [[nodiscard]] std::optional<int> ExitStatus() const { return exit_; }
 
  private:
-  UniqueFd app_;
+  kit::UniqueFd app_;
   CoreChannel *core_;
   Buffers *buffers_;
   CpuRenderer renderer_;

@@ -9,9 +9,9 @@
 #include <string>
 #include <string_view>
 
+#include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display {
 

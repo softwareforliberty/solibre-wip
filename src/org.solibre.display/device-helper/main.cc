@@ -22,8 +22,8 @@
 #include "helper-common/sys/serve.h"
 #include "helper-common/sys/signals.h"
 #include "helper-common/sys/socket.h"
+#include "kit/unique_fd.h"
 #include "shared/runtime_layout.h"
-#include "shared/unique_fd.h"
 #include "sys/device_ops.h"
 #include "sys/runtime_folder.h"
 #include "sys/sandbox.h"
@@ -59,9 +59,9 @@ int Fail(std::string_view what, int error) {
 // What the helper holds once its folder is made and its socket is bound: the
 // stop signal, the machine runtime folder, the listener and its path.
 struct Bound {
-  solibre::display::UniqueFd stop;
-  solibre::display::UniqueFd machine;
-  solibre::display::UniqueFd listener;
+  solibre::kit::UniqueFd stop;
+  solibre::kit::UniqueFd machine;
+  solibre::kit::UniqueFd listener;
   std::string socket_path;
 };
 

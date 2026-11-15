@@ -21,19 +21,19 @@
 #include <utility>
 
 #include "../../../support/check.h"
-#include "../../child_process.h"
+#include "../../../support/cxx/child_process.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
 #include "../../socket_client.h"
 #include "../sys/script.h"
 #include "core/worker.h"
+#include "kit/event_loop.h"
+#include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
-#include "shared/unique_fd.h"
 #include "sys/buffers.h"
 #include "sys/core_channel.h"
 #include "sys/driver.h"
-#include "sys/loop.h"
 #include "sys/output.h"
 #include "sys/process.h"
 #include "sys/reconnect.h"
@@ -52,9 +52,6 @@ using solibre::display::EnterSandbox;
 using solibre::display::Loop;
 using solibre::display::Output;
 using solibre::display::PrintLine;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
-using solibre::display::UniqueFd;
 using solibre::display::Worker;
 using solibre::display::testing::Expect;
 using solibre::display::testing::Is;
@@ -63,6 +60,9 @@ using solibre::display::testing::NextToCore;
 using solibre::display::testing::SendHandshake;
 using solibre::display::testing::SendTo;
 using solibre::display::testing::SocketPair;
+using solibre::kit::UniqueFd;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 namespace app = solibre::display::protocol::app;
 namespace worker = solibre::display::protocol::worker;
 
@@ -137,7 +137,7 @@ bool Await(int fd) {
 // How a child ended: its exit status, or -signal. A child still running after
 // the wait is killed, so that a failure is reported and never hangs.
 int Wait(::pid_t child) {
-  return solibre::display::WaitForChild(child, kWaits, kWaitMs);
+  return solibre::testing::WaitForChild(child, kWaits, kWaitMs);
 }
 
 void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {

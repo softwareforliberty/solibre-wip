@@ -13,7 +13,7 @@
 #include <cerrno>
 
 #include "../../../support/check.h"
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace {
 

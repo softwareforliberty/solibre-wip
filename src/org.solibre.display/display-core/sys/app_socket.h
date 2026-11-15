@@ -9,8 +9,8 @@
 #include <optional>
 #include <string>
 
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -18,7 +18,7 @@ namespace solibre::display {
 /// not waiting. It is bound under a umask of 0117, so that in the setgid
 /// folder it is `display:app` with mode 0660, and the caller's umask is
 /// restored. The errno on a failure.
-[[nodiscard]] std::expected<UniqueFd, int> BindAppSocket(
+[[nodiscard]] std::expected<kit::UniqueFd, int> BindAppSocket(
     const std::string &path);
 
 /// A connection taken from the socket, and what the kernel says of its peer.

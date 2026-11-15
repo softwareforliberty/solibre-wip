@@ -16,7 +16,7 @@
 forced=(
   build/obj/settings/musl build/obj/settings/bash build/obj/settings/toybox
   build/obj/init-flags build/obj/udev-flags build/obj/gui-check-flags
-  build/obj/kdl-flags build/obj/device-helper-flags
+  build/obj/kdl-flags build/obj/service-kit-flags build/obj/device-helper-flags
   build/obj/process-helper-flags
   build/obj/display-flags
   build/obj/sandbox-musl-flags build/obj/display-graphics-flags
@@ -55,11 +55,12 @@ xkbdata_pin=vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
 chain=(udev freetype libevdev mtdev xkbcommon harfbuzz libinput)
 
 identities=build/obj/include/solibre/identities.h
-# The KDL parser's archive and the display's graphics archive follow their
+# The KDL parser's, the service kit's and the display's graphics archives follow their
 # stamps with an empty recipe, as a digest does, so each takes its stamp's time
 # for the probe too: "archive stamp" pairs.
 archives=(
   "build/obj/kdl/libkdl.a build/obj/stamps/kdl"
+  "build/obj/service-kit/libservicekit.a build/obj/stamps/service-kit"
   "build/obj/display-graphics/libdisplay-graphics.a build/obj/stamps/display-graphics"
 )
 
@@ -344,7 +345,7 @@ probe() {
 # Covers: display-core R48
 @test "a source of the display core remakes the display core alone, one of a helper that helper alone, one of helper-common both helpers, and a shared one every program that links it" {
   [[ "$(probe src/org.solibre.display/display-core/main.cc)" == "display-core " ]]
-  [[ "$(probe src/org.solibre.display/display-core/sys/loop.cc)" == "display-core " ]]
+  [[ "$(probe src/org.solibre.service-kit/kit/event_loop.cc)" == "display-core " ]]
   [[ "$(probe src/org.solibre.kdl/core/parser.cc)" == "display-core display-worker " ]]
   [[ "$(probe src/org.solibre.display/device-helper/main.cc)" == "device-helper " ]]
   [[ "$(probe src/org.solibre.display/device-helper/sys/service.cc)" == "device-helper " ]]

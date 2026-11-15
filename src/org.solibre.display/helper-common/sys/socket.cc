@@ -11,9 +11,9 @@
 #include <string_view>
 #include <utility>
 
+#include "kit/unique_fd.h"
 #include "shared/runtime_layout.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -46,7 +46,8 @@ std::expected<void, SocketError> Clear(const std::string &path) {
 
 }  // namespace
 
-std::expected<UniqueFd, SocketError> BindHelperSocket(std::string_view path) {
+std::expected<kit::UniqueFd, SocketError> BindHelperSocket(
+    std::string_view path) {
   if (const auto cleared = Clear(std::string(path)); !cleared) {
     return std::unexpected(cleared.error());
   }

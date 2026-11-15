@@ -16,8 +16,8 @@
 #include "core/messages.h"
 #include "helper-common/sys/files.h"
 #include "helper-common/sys/path_join.h"
+#include "kit/unique_fd.h"
 #include "shared/runtime_layout.h"
-#include "shared/unique_fd.h"
 #include "sys/sandbox_folders.h"
 
 namespace solibre::display {
@@ -68,7 +68,7 @@ class Maker {
   std::string machine_path_;
   // An `O_PATH` descriptor of each folder made, which names it for its
   // children without any access to it.
-  std::map<std::string, UniqueFd> folders_;
+  std::map<std::string, kit::UniqueFd> folders_;
 };
 
 std::optional<RuntimeFolderError> Maker::Make(const LayoutEntry &entry) {

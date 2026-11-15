@@ -16,8 +16,8 @@
 #include "../../socket_ends.h"
 #include "../../standard_error.h"
 #include "core/client.h"
+#include "kit/unique_fd.h"
 #include "protocol/app.h"
-#include "shared/unique_fd.h"
 #include "sys/connection.h"
 #include "sys/console.h"
 

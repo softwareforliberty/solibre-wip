@@ -26,14 +26,14 @@
 #include "core/windows.h"
 #include "drawing/draw_list.h"
 #include "drawing/theme.h"
+#include "kit/clock.h"
+#include "kit/event_loop.h"
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
 #include "protocol/worker.h"
 #include "shared/sealed.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
-#include "sys/clock.h"
 #include "sys/files.h"
-#include "sys/loop.h"
 #include "sys/output.h"
 #include "sys/process_requests.h"
 
@@ -77,9 +77,9 @@ bool SendOn(int fd, const Message &message) {
 
 }  // namespace
 
-std::expected<ThemeParcel, int> MakeThemeParcel(std::string_view text,
-                                                std::uint32_t scale,
-                                                std::vector<UniqueFd> fonts) {
+std::expected<ThemeParcel, int> MakeThemeParcel(
+    std::string_view text, std::uint32_t scale,
+    std::vector<kit::UniqueFd> fonts) {
   if (text.size() > kMaxThemeBytes) {
     return std::unexpected(E2BIG);
   }
@@ -95,14 +95,14 @@ std::expected<ThemeParcel, int> MakeThemeParcel(std::string_view text,
                      std::move(fonts)};
 }
 
-WorkerChannels::WorkerChannels(ProcessRequests &helper, EventLoop &loop,
+WorkerChannels::WorkerChannels(ProcessRequests &helper, kit::EventLoop &loop,
                                ThemeParcel parcel, RuntimePlaces places)
     : helper_(&helper),
       loop_(&loop),
       parcel_(std::move(parcel)),
       places_(std::move(places)) {}
 
-void WorkerChannels::Adopt(AppId app, UniqueFd connection) {
+void WorkerChannels::Adopt(AppId app, kit::UniqueFd connection) {
   apps_[app] = std::move(connection);
 }
 
@@ -117,8 +117,8 @@ std::expected<void, int> WorkerChannels::StartWorker(AppId app,
       0) {
     return std::unexpected(errno);
   }
-  UniqueFd ours(pair[0]);
-  UniqueFd theirs(pair[1]);
+  kit::UniqueFd ours(pair[0]);
+  kit::UniqueFd theirs(pair[1]);
   // The core never waits on its end (R6).
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   if (::fcntl(ours.Get(), F_SETFL, O_NONBLOCK) != 0) {
@@ -126,7 +126,7 @@ std::expected<void, int> WorkerChannels::StartWorker(AppId app,
   }
   // The helper gets a copy: the core keeps its own for a restart (R18, R47).
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  UniqueFd app_copy(::fcntl(copy->second.Get(), F_DUPFD_CLOEXEC, 0));
+  kit::UniqueFd app_copy(::fcntl(copy->second.Get(), F_DUPFD_CLOEXEC, 0));
   if (!app_copy.Valid()) {
     return std::unexpected(errno);
   }
@@ -192,7 +192,7 @@ void WorkerChannels::Serve(WorkerId id, int fd) {
       return;
     }
     events_->OnWorker(id, *std::move(message),
-                      static_cast<std::int64_t>(NowMs()));
+                      static_cast<std::int64_t>(kit::NowMs()));
     // The model may have closed the channel, and `fd` with it: a descriptor
     // number it freed could be another file's by the next read.
     if (!channels_.contains(id)) {
@@ -224,7 +224,7 @@ void WorkerChannels::SendTheme(WorkerId worker, wire::ThemeVariant variant) {
   if (!SendOn(fd, theme)) {
     return;
   }
-  for (const UniqueFd &font : parcel_.fonts) {
+  for (const kit::UniqueFd &font : parcel_.fonts) {
     if (!SendOn(fd, wire::FontOut{font.Get()})) {
       return;
     }

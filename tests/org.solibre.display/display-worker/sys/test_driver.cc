@@ -17,19 +17,19 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
 #include "../../socket_client.h"
 #include "../../syscall_faults.h"
 #include "core/worker.h"
+#include "kit/event_loop.h"
+#include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "script.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/buffers.h"
 #include "sys/core_channel.h"
-#include "sys/loop.h"
 #include "sys/output.h"
 #include "sys/reconnect.h"
 
@@ -45,9 +45,6 @@ using solibre::display::Incoming;
 using solibre::display::Loop;
 using solibre::display::LoopHandler;
 using solibre::display::Output;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
-using solibre::display::UniqueFd;
 using solibre::display::Worker;
 using solibre::display::testing::Call;
 using solibre::display::testing::Expect;
@@ -60,6 +57,9 @@ using solibre::display::testing::SendHandshake;
 using solibre::display::testing::SendTo;
 using solibre::display::testing::SocketPair;
 using solibre::display::testing::SyscallFaults;
+using solibre::kit::UniqueFd;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 namespace app = solibre::display::protocol::app;
 namespace worker = solibre::display::protocol::worker;
 

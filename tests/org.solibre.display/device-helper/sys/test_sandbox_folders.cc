@@ -17,18 +17,18 @@
 #include <system_error>
 
 #include "../../../support/check.h"
-#include "../../scratch_tree.h"
+#include "../../../support/cxx/scratch_tree.h"
+#include "kit/unique_fd.h"
 #include "shared/runtime_layout.h"
-#include "shared/unique_fd.h"
 
 namespace {
 
 using solibre::display::FolderMadeLater;
 using solibre::display::OpenSandboxFolders;
-using solibre::display::RunTreeCases;
 using solibre::display::SandboxFolders;
-using solibre::display::ScratchTree;
-using solibre::display::UniqueFd;
+using solibre::kit::UniqueFd;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 // The tree's own names: the devices folder, as the helper is given it, and the
 // machine runtime folder that holds `seat/`.

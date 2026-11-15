@@ -16,19 +16,19 @@
 #include <thread>
 
 #include "../../../support/check.h"
-#include "../../scratch_tree.h"
+#include "../../../support/cxx/scratch_tree.h"
+#include "kit/unique_fd.h"
 #include "shared/runtime_layout.h"
-#include "shared/unique_fd.h"
 
 // The values are the spec's own: a mode, and the times of its wait.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
 using solibre::display::LayoutEntry;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
-using solibre::display::UniqueFd;
 using solibre::display::WaitForSeat;
+using solibre::kit::UniqueFd;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 namespace fs = std::filesystem;
 

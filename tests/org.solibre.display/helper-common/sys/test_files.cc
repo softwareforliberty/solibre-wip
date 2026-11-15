@@ -13,7 +13,7 @@
 #include <string>
 
 #include "../../../support/check.h"
-#include "../../scratch_tree.h"
+#include "../../../support/cxx/scratch_tree.h"
 
 namespace {
 
@@ -21,8 +21,8 @@ using solibre::display::ErrorText;
 using solibre::display::OpenFolder;
 using solibre::display::PrintLine;
 using solibre::display::RemoveFile;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 void TestOpenFolderGivesAFolder(const ScratchTree &tree) {
   tree.Dir("folder");

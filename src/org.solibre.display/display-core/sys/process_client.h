@@ -16,9 +16,9 @@
 #include <vector>
 
 #include "core/process_queue.h"
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/helper_connection.h"
 #include "sys/helper_read.h"
 #include "sys/pending_change.h"
@@ -59,8 +59,8 @@ class ProcessClient final : public ProcessRequests {
   /// request waits until it arrives.
   void Claim(const protocol::processes::Claim &claim);
 
-  void StartWorker(const ProcessPurpose &purpose, UniqueFd app,
-                   UniqueFd channel) override;
+  void StartWorker(const ProcessPurpose &purpose, kit::UniqueFd app,
+                   kit::UniqueFd channel) override;
   void Signal(const ProcessPurpose &purpose,
               const protocol::processes::Signal &signal) override;
   [[nodiscard]] std::expected<void, int> StartApp(

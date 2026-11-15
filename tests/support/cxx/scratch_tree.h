@@ -1,7 +1,7 @@
 // A scratch tree for the helper's system tests: files, folders, links and
 // devices under the test's scratch folder, removed when it goes out of scope.
-#ifndef SOLIBRE_DISPLAY_TESTS_SCRATCH_TREE_H_
-#define SOLIBRE_DISPLAY_TESTS_SCRATCH_TREE_H_
+#ifndef SOLIBRE_TESTS_SUPPORT_SCRATCH_TREE_H_
+#define SOLIBRE_TESTS_SUPPORT_SCRATCH_TREE_H_
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -16,9 +16,9 @@
 #include <string>
 #include <system_error>
 
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
-namespace solibre::display {
+namespace solibre::testing {
 
 // The mode of the nodes the tests make: their owner's alone.
 inline constexpr mode_t kOwnerOnly = 0600;
@@ -44,11 +44,11 @@ class ScratchTree {
   [[nodiscard]] std::string Root() const { return root_.string(); }
 
   /// The folder at `relative`, opened for reading; invalid when it is not one.
-  [[nodiscard]] UniqueFd OpenFolder(const std::string &relative) const {
+  [[nodiscard]] kit::UniqueFd OpenFolder(const std::string &relative) const {
     const std::string path = root_.string() + "/" + relative;
     // open is variadic in its C declaration.
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-    return UniqueFd(::open(path.c_str(), O_RDONLY | O_DIRECTORY));
+    return kit::UniqueFd(::open(path.c_str(), O_RDONLY | O_DIRECTORY));
   }
 
   void File(const std::string &relative) const {
@@ -123,6 +123,6 @@ inline void RunTreeCases(int argc, char **argv,
   }
 }
 
-}  // namespace solibre::display
+}  // namespace solibre::testing
 
-#endif  // SOLIBRE_DISPLAY_TESTS_SCRATCH_TREE_H_
+#endif  // SOLIBRE_TESTS_SUPPORT_SCRATCH_TREE_H_

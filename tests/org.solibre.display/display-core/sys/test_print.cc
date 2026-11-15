@@ -11,14 +11,14 @@
 #include <string>
 
 #include "../../../support/check.h"
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace {
 
 constexpr std::size_t kBufferSize = 256;
 
 using solibre::display::PrintError;
-using solibre::display::UniqueFd;
+using solibre::kit::UniqueFd;
 
 // What PrintError writes to standard error while `print` runs.
 template <typename Print>

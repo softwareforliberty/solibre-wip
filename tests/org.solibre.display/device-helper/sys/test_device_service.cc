@@ -20,9 +20,9 @@
 #include "../../service_packets.h"
 #include "../fake_ops.h"
 #include "helper-common/sys/serve.h"
+#include "kit/unique_fd.h"
 #include "protocol/devices.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 // The values below are the spec's own: errnos and flags.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

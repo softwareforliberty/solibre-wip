@@ -32,18 +32,18 @@
 #include "devices/screens.h"
 #include "drawing/draw_list.h"
 #include "drawing/theme.h"
+#include "kit/clock.h"
+#include "kit/event_loop.h"
 #include "protocol/processes.h"
 #include "render/cpu_renderer.h"
 #include "shared/devices.h"
 #include "sys/app_socket.h"
-#include "sys/clock.h"
 #include "sys/device_client.h"
 #include "sys/drm.h"
 #include "sys/files.h"
 #include "sys/font_files.h"
 #include "sys/helper_connection.h"
 #include "sys/locations.h"
-#include "sys/loop.h"
 #include "sys/output.h"
 #include "sys/process_client.h"
 #include "sys/worker_channels.h"
@@ -222,7 +222,7 @@ class Core {
  public:
   Core(DeviceClient &devices, ProcessClient &processes, Screen &screen,
        int screen_fd, DisplayModel &model, WorkerChannels &channels,
-       int app_listener, Input &input, EventLoop &loop)
+       int app_listener, Input &input, kit::EventLoop &loop)
       : devices_(devices),
         processes_(processes),
         screen_(screen),
@@ -284,7 +284,7 @@ class Core {
   }
 
   static FrameStats::Millis Now() {
-    return static_cast<FrameStats::Millis>(NowMs());
+    return static_cast<FrameStats::Millis>(kit::NowMs());
   }
 
   void Fail(std::string message) {
@@ -487,12 +487,12 @@ class Core {
   // is built to the return of `Present` (Q3). `step` becomes what the pump
   // says next. False when the core must stop.
   bool Draw(std::size_t buffer, PumpStep &step) {
-    const double started = NowMs();
+    const double started = kit::NowMs();
     const Frame frame = model_.BuildFrame(buffer);
     PixelTarget target = screen_.Target(buffer);
     renderer_.Render(frame.list, frame.clip, target);
     const auto shown = screen_.Present(buffer, frame.kernel);
-    const double elapsed = NowMs() - started;
+    const double elapsed = kit::NowMs() - started;
     if (!shown) {
       FailOr(FatalMessage("cannot show a frame", Reason(shown.error())));
       return false;
@@ -521,7 +521,7 @@ class Core {
   WorkerChannels &channels_;
   int app_listener_;
   Input &input_;
-  EventLoop &loop_;
+  kit::EventLoop &loop_;
   CpuRenderer renderer_;
   FrameStats stats_;
   FramePump pump_;
@@ -634,7 +634,7 @@ std::vector<std::string> ReadStartup() {
 // What the process helper's first claim lets the core do (R21): empty
 // `workers/`, whose workers the helper has ended, and bind the app socket. The
 // fatal message, or the socket.
-std::expected<UniqueFd, std::string> OpenAppSocket() {
+std::expected<kit::UniqueFd, std::string> OpenAppSocket() {
   const auto workers = OpenFolder(WorkersFolder());
   if (!workers) {
     return std::unexpected(
@@ -681,7 +681,7 @@ std::optional<std::string> RunOn(DeviceClient &devices,
   if (!input) {
     return FatalMessage("input", input.error());
   }
-  auto loop = EventLoop::Create();
+  auto loop = kit::EventLoop::Create();
   if (!loop) {
     return FatalMessage("event loop", Reason(loop.error()));
   }
@@ -722,7 +722,7 @@ std::optional<std::string> ConnectHelpers(DeviceClient &devices,
 
 std::optional<std::string> RunDisplay() {
   // R15: both helpers are tried for 10 seconds from here.
-  const double started_at = NowMs();
+  const double started_at = kit::NowMs();
   RunInputs inputs;
   inputs.scale = RoundedScale(LoadScale());
   inputs.keyboard = LoadKeyboardSettings();

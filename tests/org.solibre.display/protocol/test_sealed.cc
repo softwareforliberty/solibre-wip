@@ -20,7 +20,7 @@
 #include <utility>
 
 #include "../../support/check.h"
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 // The values below are test data: sizes and seal bits, and the kernel's
 // constants come from headers the checks don't see them in.
@@ -37,7 +37,7 @@ using solibre::display::MapSealed;
 using solibre::display::Protection;
 using solibre::display::SealedBuffer;
 using solibre::display::SealText;
-using solibre::display::UniqueFd;
+using solibre::kit::UniqueFd;
 
 constexpr std::size_t kPage = 4096;
 

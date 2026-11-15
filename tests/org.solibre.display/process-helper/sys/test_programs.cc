@@ -9,13 +9,13 @@
 #include <cerrno>
 
 #include "../../../support/check.h"
-#include "../../scratch_tree.h"
+#include "../../../support/cxx/scratch_tree.h"
 
 namespace {
 
 using solibre::display::OpenProgram;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 void TestOpenProgramGivesAPathDescriptorThatCloses(const ScratchTree &tree) {
   tree.File("program");

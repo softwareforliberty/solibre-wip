@@ -17,8 +17,8 @@
 #include <string>
 #include <vector>
 
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "socket_io.h"
 
 namespace solibre::display {
@@ -31,7 +31,7 @@ inline constexpr time_t kReceiveLimitSeconds = 3;
 
 /// Connects to the socket at `path`, with a limit on how long a read waits; an
 /// invalid descriptor on failure.
-inline UniqueFd ConnectWithLimit(const std::string &path) {
+inline kit::UniqueFd ConnectWithLimit(const std::string &path) {
   auto fd = ConnectTo(path);
   if (!fd) {
     return {};
@@ -45,8 +45,8 @@ inline UniqueFd ConnectWithLimit(const std::string &path) {
 /// A pipe: `read_end` shows end-of-file once every copy of `write_end` is
 /// closed.
 struct Pipe {
-  UniqueFd read_end;
-  UniqueFd write_end;
+  kit::UniqueFd read_end;
+  kit::UniqueFd write_end;
 };
 
 inline Pipe MakePipe() {
@@ -54,7 +54,7 @@ inline Pipe MakePipe() {
   if (::pipe2(ends.data(), O_CLOEXEC | O_NONBLOCK) != 0) {
     return {};
   }
-  return Pipe{UniqueFd(ends[0]), UniqueFd(ends[1])};
+  return Pipe{kit::UniqueFd(ends[0]), kit::UniqueFd(ends[1])};
 }
 
 // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-type-const-cast,cppcoreguidelines-pro-bounds-array-to-pointer-decay)

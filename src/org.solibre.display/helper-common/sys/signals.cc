@@ -8,18 +8,18 @@
 #include <cerrno>
 #include <expected>
 
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 
-std::expected<UniqueFd, int> WatchStop() {
+std::expected<kit::UniqueFd, int> WatchStop() {
   sigset_t watched;
   sigemptyset(&watched);
   sigaddset(&watched, SIGTERM);
   if (const int error = pthread_sigmask(SIG_BLOCK, &watched, nullptr)) {
     return std::unexpected(error);
   }
-  UniqueFd fd(::signalfd(-1, &watched, SFD_CLOEXEC | SFD_NONBLOCK));
+  kit::UniqueFd fd(::signalfd(-1, &watched, SFD_CLOEXEC | SFD_NONBLOCK));
   if (!fd.Valid()) {
     return std::unexpected(errno);
   }

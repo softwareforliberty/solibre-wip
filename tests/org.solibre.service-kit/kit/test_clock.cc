@@ -1,16 +1,16 @@
-// Covers: display-core R46
+// Covers: display-core R46; config-server R53
 //
 // The monotonic clock the frame times and the timer are read from.
-#include "sys/clock.h"
+#include "kit/clock.h"
 
 #include <unistd.h>
 
-#include "../../../support/check.h"
+#include "../../support/check.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::display::NowMs;
+using solibre::kit::NowMs;
 
 void TestTimeDoesNotGoBack() {
   const double first = NowMs();

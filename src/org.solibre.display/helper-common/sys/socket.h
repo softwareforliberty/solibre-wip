@@ -5,7 +5,7 @@
 #include <expected>
 #include <string_view>
 
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 
@@ -27,7 +27,7 @@ struct SocketError {
 /// (mode 0660), after removing whatever is there but a folder. The folder it
 /// is in is set-group-id, which gives the socket that folder's group. The
 /// caller's umask is put back.
-[[nodiscard]] std::expected<UniqueFd, SocketError> BindHelperSocket(
+[[nodiscard]] std::expected<kit::UniqueFd, SocketError> BindHelperSocket(
     std::string_view path);
 
 /// Starts the socket listening, for one connection; or the errno.

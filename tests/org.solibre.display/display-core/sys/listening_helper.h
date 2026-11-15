@@ -16,9 +16,9 @@
 #include <utility>
 
 #include "../../../support/check.h"
+#include "kit/unique_fd.h"
 #include "protocol/devices.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -42,7 +42,8 @@ class ListeningHelper {
   [[nodiscard]] const std::string &Path() const { return path_; }
 
   /// The connection that waits, waiting up to `wait_millis` for it.
-  [[nodiscard]] UniqueFd Accept(int wait_millis = kAcceptWaitMillis) const {
+  [[nodiscard]] kit::UniqueFd Accept(
+      int wait_millis = kAcceptWaitMillis) const {
     pollfd waiting{listener_.Get(), POLLIN, 0};
     ::poll(&waiting, 1, wait_millis);
     auto accepted = AcceptPeer(listener_.Get());
@@ -60,7 +61,7 @@ class ListeningHelper {
 
  private:
   std::string path_;
-  UniqueFd listener_;
+  kit::UniqueFd listener_;
 };
 
 /// The packet of the devices interface's `hello`.

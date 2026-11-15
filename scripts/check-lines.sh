@@ -225,19 +225,20 @@ rule_allowed() {
       printf 'include[[:space:]]+(<([a-z0-9_]+|fnmatch\\.h|kdl\\.h)>|"[^"/]*")'
       ;;
     # A bare standard name, <kdl.h>, a quoted name with no folder, or one in
-    # drawing/, one of the interfaces' codecs or shared/unique_fd.h.
+    # drawing/, one of the interfaces' codecs or kit/unique_fd.h.
     program-core-include)
       printf 'include[[:space:]]+(<([a-z0-9_]+|kdl\\.h)>|"[^"/]*"'
       printf '|"drawing/[^"/]*"'
       printf '|"protocol/(worker|app|devices|processes)\\.h"'
-      printf '|"shared/unique_fd\\.h")'
+      printf '|"kit/unique_fd\\.h")'
       ;;
     # A bare standard name, a quoted name with no folder, one in shared/ or
     # helper-common/core/, the helper's own core/ or a protocol/ header, whose
     # interface program-protocol checks.
     helper-core-include)
       printf 'include[[:space:]]+(<[a-z0-9_]+>|"(shared/|core/)?[^"/]*"'
-      printf '|"helper-common/core/[^"/]*"|"protocol/(devices|processes)\\.h")'
+      printf '|"helper-common/core/[^"/]*"|"protocol/(devices|processes)\\.h"'
+      printf '|"kit/unique_fd\\.h")'
       ;;
     # A bare standard name, a quoted name with no folder, or one in drawing/.
     render-pure-include)
@@ -246,23 +247,23 @@ rule_allowed() {
     # A helper's own core/ or sys/, helper-common/'s core/ or sys/, shared/ or
     # a protocol/ header.
     device-helper-escape | process-helper-escape)
-      printf 'include[[:space:]]+"((core|sys|shared|protocol)/'
+      printf 'include[[:space:]]+"((core|sys|shared|protocol|kit)/'
       printf '|helper-common/(core|sys)/)[^"/]*"'
       ;;
     # helper-common/ names its own two layers by their full path, and shared/.
     helper-common-escape)
-      printf 'include[[:space:]]+"(helper-common/(core|sys)|shared)/[^"/]*"'
+      printf 'include[[:space:]]+"(helper-common/(core|sys)|shared|kit)/[^"/]*"'
       ;;
     display-escape)
       printf 'include[[:space:]]+"(core|render|text|sys|devices|shared'
-      printf '|drawing|protocol)/[^"/]*"'
+      printf '|drawing|protocol|kit)/[^"/]*"'
       ;;
     worker-escape)
       printf 'include[[:space:]]+"(core|sys|shared|protocol|drawing|render'
-      printf '|text)/[^"/]*"'
+      printf '|text|kit)/[^"/]*"'
       ;;
     client-escape)
-      printf 'include[[:space:]]+"(core|sys|shared|protocol)/[^"/]*"'
+      printf 'include[[:space:]]+"(core|sys|shared|protocol|kit)/[^"/]*"'
       ;;
     # The device helper speaks devices, the process helper processes, and
     # helper-common/ no interface; the core speaks devices, processes and

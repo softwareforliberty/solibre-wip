@@ -22,11 +22,11 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
 #include "helper-common/sys/socket.h"
+#include "kit/unique_fd.h"
 #include "shared/runtime_layout.h"
-#include "shared/unique_fd.h"
 
 // The values below are the spec's own: the table's modes and ids.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -38,10 +38,10 @@ using solibre::display::LayoutIds;
 using solibre::display::MakeRuntimeFolder;
 using solibre::display::RuntimeFolderError;
 using solibre::display::RuntimeLayout;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
-using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 constexpr const char *kRootPath = "run";
 constexpr const char *kRuntime = "org.solibre.display";

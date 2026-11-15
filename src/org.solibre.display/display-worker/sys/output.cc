@@ -22,11 +22,11 @@
 #include "drawing/geometry.h"
 #include "drawing/glyphs.h"
 #include "drawing/theme.h"
+#include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "shared/sealed.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/fonts.h"
 #include "sys/process.h"
 #include "text/fonts.h"
@@ -131,7 +131,7 @@ std::expected<SurfacePixels, std::string> Output::MapPixels(
 }
 
 std::expected<void, std::string> Output::UseTheme(
-    const Theme &theme, double scale, std::vector<UniqueFd> &&fonts) {
+    const Theme &theme, double scale, std::vector<kit::UniqueFd> &&fonts) {
   // The old fonts read the old files, so they go first.
   fonts_.reset();
   files_ = std::make_unique<DescriptorFonts>(std::move(fonts));

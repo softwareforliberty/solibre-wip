@@ -4,8 +4,8 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_CORE_CHANNEL_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_CORE_CHANNEL_H_
 
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -13,7 +13,7 @@ class CoreChannel {
  public:
   /// Takes the next channel (the first, or an accepted reconnect), which ends
   /// any loss.
-  void Use(UniqueFd channel);
+  void Use(kit::UniqueFd channel);
 
   /// The channel's descriptor to read and to watch, or -1 with none.
   [[nodiscard]] int Fd() const { return fd_.Get(); }
@@ -37,7 +37,7 @@ class CoreChannel {
   bool TakeLost();
 
  private:
-  UniqueFd fd_;
+  kit::UniqueFd fd_;
   bool lost_ = false;
 };
 

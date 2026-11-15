@@ -127,9 +127,8 @@ header as `"shared/<file>.h"`.
 - **Job:** R54, R6's layout, and the facts both programs use, written
   once: the screen and event device rules (R4, R10) and the runtime
   folder's names (R2, R9, R31).
-- **Depends on:** the C++ standard library only (a pure layer), and `<unistd.h>` for `unique_fd.h` alone.
+- **Depends on:** the C++ standard library only (a pure layer).
 - **Interface:**
-  - `unique_fd.h`: the owned descriptor both programs use, one copy.
   - `interface.h`: `Interface`, the base of a pure port (polymorphic, never
     copied or moved). The display core's own ports, `Renderer` and
     `TextShaper`, write the same rule out, as `core/` includes only the
@@ -177,7 +176,7 @@ header as `"shared/<file>.h"`.
     `TakeBackFailure` the port reported.
   - `core/messages.h`: R2's texts, the helper's fatal-error line and the
     non-fatal `cannot take back` line.
-  - `sys/`: `listener` (`Bind` with the socket's mode and group, which needs
+  - `sys/`: the socket calls of `kit/seqpacket.h` (`Bind` with the socket's mode and group, which needs
     `CAP_CHOWN`, and `Listen`, which needs nothing; `accept4`, `SO_PEERCRED`,
     `recvmsg` with `MSG_TRUNC` and `MSG_CTRUNC` that closes any received
     descriptor, `sendmsg` with `SCM_RIGHTS`, `MSG_NOSIGNAL` and `MSG_DONTWAIT`, so a reply that
@@ -372,8 +371,8 @@ header as `"shared/<file>.h"`.
 - **Depends on:** `core/`, `shared/`, libc, the kernel's UAPI headers (DRM
   included), `<solibre/paths.h>`.
 - **Interface:**
-  - `output.h` (`PrintError`), `clock.h` (monotonic
-    milliseconds); `UniqueFd` is `shared/unique_fd.h`'s.
+  - `output.h` (`PrintError`); `kit/clock.h` (monotonic milliseconds) and
+    `UniqueFd` (`kit/unique_fd.h`) are the service kit's.
   - `seat_client.h`: `SeatClient::Connect(path, RetryPolicy, Waits *)` (100 ms,
     5 s in the program; `Waits`, the clock and the sleep, which a test replaces,
     is the system's when null); `Open(path, flags) -> std::expected<SeatDevice, int>`,
@@ -399,7 +398,7 @@ header as `"shared/<file>.h"`.
   - `files.h`: `ReadSmallFile(path, limit) ->
     std::expected<std::optional<std::string>, int>`; `ReplaceFile(dir fd,
     name, text)` (write `<name>.new`, rename).
-  - `loop.h`: `EventLoop` over `epoll`, a `signalfd` for `SIGTERM` (which
+  - `kit/event_loop.h`: `EventLoop` over `epoll`, a `signalfd` for `SIGTERM` (which
     `main.cc` blocks before anything else, so a `SIGTERM` during start
     waits for the loop and the core exits 0, R20) and a `timerfd`: `Watch(fd, handler)`, `ArmTimer(at)`, `Run()` until a
     handler stops it.
@@ -771,10 +770,10 @@ header as `"shared/<file>.h"`.
   - `display-text`: `test_fonts` (R19: weights, glyph 0, clipping, sizes).
   - `display-sys`: `test_seat_client` (a scripted helper over a socket
     pair: retries, errno replies, close-on-exec, lost helper),
-    `test_files`, `test_loop`.
+    `test_files`.
   - `seat-core`: `test_policy`, `test_connection` (R4's order, R5, R7 with
     a fake `DeviceOps`, a failed take-back reported).
-  - `seat-sys`: `test_listener` and `test_server` over real sockets in
+  - `seat-sys`: `test_server` over real sockets in
     `TESTDIR` with the test's own uid as `display` (R3, R6, R7),
     `test_lookup` over fake trees, `test_runtime_folder` (R2 with the
     test's ids), `test_stop`.
@@ -972,3 +971,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-14 | Shared seat facts, Decisions | `shared/interface.h` is listed, with why the core's ports keep their own copy of its rule; `seat_client`'s entry names `Waits`; the check-before-open decision names `openat2`, not `O_NOFOLLOW`. | rebuild-4 architecture-reviewer 2, spec-reviewer 2. |
 | 2026-11-15 | Shared seat facts, Boundary types, Gates and tests | `shared/protocol` and `test_protocol` are gone, and the seat messages are decoded by `protocol/seat.h`; the `fuzz` gate builds the generated decoders' harnesses in place of `fuzz_seat_request`. | scene-workers R60, R8 and Q2. |
 | 2026-11-15 | System edges (stop, server, main) | `StopOnSigterm` becomes `WatchSignals`, which also takes `SIGCHLD`, with `TakeSignals`; `Serve` reads its signal descriptor. | scene-workers R12: the helper reaps its children when `SIGCHLD` arrives. |
+| 2026-11-15 | Shared seat facts, System edges (listener, loop, clock), Testing | `unique_fd.h`, the core's `clock.h` and `loop.h` and the helper's `listener` move to `src/org.solibre.service-kit/kit/` as `unique_fd.h`, `clock.h`, `event_loop.h` and `seqpacket.h`, in `solibre::kit`; the loop gains `Unwatch` and `SetWritable`, the socket calls `Connect` and a `Receive` with its limit that tells an empty message from a hang-up; `test_loop`, `test_clock` and `test_listener` move with them as the kit's `test_event_loop`, `test_clock` and `test_seqpacket`; the display behaves as before. | config-server: the display's shared edges moved into the service kit. |

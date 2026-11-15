@@ -11,8 +11,8 @@
 #include <utility>
 
 #include "../../support/check.h"
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display::testing {
 
@@ -21,8 +21,8 @@ namespace solibre::display::testing {
 
 /// Two descriptors: what one end sends, the other receives.
 struct PacketEnds {
-  UniqueFd left;
-  UniqueFd right;
+  kit::UniqueFd left;
+  kit::UniqueFd right;
 };
 
 /// A `SOCK_SEQPACKET` pair that never blocks.
@@ -30,7 +30,7 @@ inline PacketEnds MakePacketEnds() {
   std::array<int, 2> fds{};
   CHECK(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK, 0, fds.data()) ==
         0);
-  return {UniqueFd(fds[0]), UniqueFd(fds[1])};
+  return {kit::UniqueFd(fds[0]), kit::UniqueFd(fds[1])};
 }
 
 /// The packet that waits at `fd`, of at most `max_size` bytes; an empty one,

@@ -12,17 +12,17 @@
 #include <string>
 
 #include "../../../support/check.h"
-#include "../../scratch_tree.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "core/policy.h"
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace {
 
 using solibre::display::DeviceFacts;
 using solibre::display::Lookup;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
-using solibre::display::UniqueFd;
+using solibre::kit::UniqueFd;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 constexpr const char *kKernel = "kernel";
 constexpr unsigned kMajor = 226;

@@ -30,21 +30,21 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/failed_with.h"
+#include "../../../support/cxx/open_path.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
 #include "../../socket_io.h"
 #include "core/display_model.h"
 #include "core/pixels.h"
 #include "core/process_queue.h"
 #include "core/windows.h"
-#include "failed_with.h"
-#include "open_path.h"
+#include "kit/event_loop.h"
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
 #include "protocol/worker.h"
 #include "shared/sealed.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
-#include "sys/loop.h"
 #include "sys/process_requests.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
@@ -52,22 +52,22 @@ namespace {
 
 using solibre::display::AppId;
 using solibre::display::CoreMessage;
-using solibre::display::EventLoop;
-using solibre::display::FailedWith;
 using solibre::display::MakeSealed;
 using solibre::display::MakeThemeParcel;
 using solibre::display::PixelSize;
 using solibre::display::ProcessPurpose;
 using solibre::display::ProcessRequests;
-using solibre::display::ScratchTree;
 using solibre::display::SignalsWorker;
 using solibre::display::StartsTestClient;
 using solibre::display::StartsWorker;
-using solibre::display::UniqueFd;
 using solibre::display::WorkerChannels;
 using solibre::display::WorkerEvents;
 using solibre::display::WorkerId;
 using solibre::display::testing::Expect;
+using solibre::kit::EventLoop;
+using solibre::kit::UniqueFd;
+using solibre::testing::FailedWith;
+using solibre::testing::ScratchTree;
 namespace processes = solibre::display::protocol::processes;
 namespace worker = solibre::display::protocol::worker;
 
@@ -295,7 +295,7 @@ void TestAStartedWorkerHasAChannelAndAHelperRequestWithItsPurpose(
   Expect(rig.channels.ChannelCount() == 1);
   Expect(rig.helper.purposes.size() == 1);
   Expect(std::get<StartsWorker>(rig.helper.purposes.at(0)).worker == 7);
-  Expect((solibre::display::DescriptorFlags(rig.helper.channels.at(0).Get()) &
+  Expect((solibre::testing::DescriptorFlags(rig.helper.channels.at(0).Get()) &
           FD_CLOEXEC) != 0);
 }
 
@@ -311,7 +311,7 @@ void TestTheHelperGetsACopyOfTheAppAndTheCoreKeepsItsOwn(
   struct stat copy_info {};
   Expect(::fstat(copy, &copy_info) == 0);
   Expect(copy_info.st_ino == app_info.st_ino);
-  Expect((solibre::display::DescriptorFlags(copy) & FD_CLOEXEC) != 0);
+  Expect((solibre::testing::DescriptorFlags(copy) & FD_CLOEXEC) != 0);
   rig.helper.apps.clear();
   Expect(rig.channels.AppCount() == 1);
 }
@@ -612,7 +612,7 @@ void TestTheRecordReplacesTheFileAndSaysWhetherItWasWritten(
   Rig rig(place);
   Expect(rig.channels.WriteRecord("one\n"));
   Expect(rig.channels.WriteRecord("two\n"));
-  const UniqueFd file(solibre::display::OpenPath(
+  const UniqueFd file(solibre::testing::OpenPath(
       (place.Root() + "/core/windows").c_str(), O_RDONLY));
   std::array<char, 16> text{};
   Expect(::read(file.Get(), text.data(), text.size()) == 4);
@@ -698,7 +698,7 @@ void TestAThemeParcelsLimitsAreChecked(const ScratchTree & /*place*/) {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
 int main(int argc, char **argv) {
-  solibre::display::RunTreeCases(
+  solibre::testing::RunTreeCases(
       argc, argv,
       {TestAStartedWorkerHasAChannelAndAHelperRequestWithItsPurpose,
        TestTheHelperGetsACopyOfTheAppAndTheCoreKeepsItsOwn,

@@ -35,8 +35,8 @@ int GetSeals(int fd) {
 }
 
 // A memfd that takes seals, of `bytes` bytes.
-std::expected<UniqueFd, int> MakeMemfd(std::size_t bytes) {
-  UniqueFd fd(::memfd_create("solibre", MFD_ALLOW_SEALING | MFD_CLOEXEC));
+std::expected<kit::UniqueFd, int> MakeMemfd(std::size_t bytes) {
+  kit::UniqueFd fd(::memfd_create("solibre", MFD_ALLOW_SEALING | MFD_CLOEXEC));
   if (!fd.Valid()) {
     return std::unexpected(errno);
   }
@@ -86,7 +86,7 @@ std::expected<SealedBuffer, int> MakeSealed(std::size_t bytes) {
   return SealedBuffer{std::move(*fd), std::move(mapping)};
 }
 
-std::expected<UniqueFd, int> SealText(std::string_view text) {
+std::expected<kit::UniqueFd, int> SealText(std::string_view text) {
   auto fd = MakeMemfd(0);
   if (!fd.has_value()) {
     return fd;

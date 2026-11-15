@@ -22,14 +22,14 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/failed_with.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
-#include "failed_with.h"
 #include "forked_helper.h"
 #include "helper_scenes.h"
+#include "kit/unique_fd.h"
 #include "listening_helper.h"
 #include "protocol/devices.h"
-#include "shared/unique_fd.h"
 #include "sys/helper_link.h"
 #include "sys/helper_read.h"
 
@@ -41,7 +41,6 @@ namespace {
 namespace devices = solibre::display::protocol::devices;
 using solibre::display::Clock;
 using solibre::display::DevicesInterface;
-using solibre::display::FailedWith;
 using solibre::display::FakeClock;
 using solibre::display::ForkedHelper;
 using solibre::display::GreetsThen;
@@ -52,10 +51,11 @@ using solibre::display::HelperConnection;
 using solibre::display::HelperLink;
 using solibre::display::OpenDescriptorCount;
 using solibre::display::Reached;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
-using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
+using solibre::testing::FailedWith;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 using Connection = HelperConnection<DevicesInterface>;
 using Kind = Reached::Kind;

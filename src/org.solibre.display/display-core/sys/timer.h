@@ -6,7 +6,7 @@
 #include <expected>
 #include <utility>
 
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 
@@ -24,9 +24,9 @@ class Timer {
   [[nodiscard]] int Fd() const { return fd_.Get(); }
 
  private:
-  explicit Timer(UniqueFd fd) : fd_(std::move(fd)) {}
+  explicit Timer(kit::UniqueFd fd) : fd_(std::move(fd)) {}
 
-  UniqueFd fd_;
+  kit::UniqueFd fd_;
 };
 
 }  // namespace solibre::display

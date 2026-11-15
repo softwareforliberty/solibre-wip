@@ -13,9 +13,9 @@
 #include <utility>
 
 #include "core/worker.h"
-#include "shared/unique_fd.h"
+#include "kit/event_loop.h"
+#include "kit/unique_fd.h"
 #include "sys/core_channel.h"
-#include "sys/loop.h"
 #include "sys/output.h"
 
 namespace solibre::display {
@@ -47,7 +47,7 @@ class Driver final : public LoopHandler {
   void OnAppPacket(Incoming &&packet) override;
   void OnAppEnded() override;
   void OnChannelLost() override;
-  UniqueFd TakeReconnect() override;
+  kit::UniqueFd TakeReconnect() override;
   void OnReconnected() override;
 
  private:

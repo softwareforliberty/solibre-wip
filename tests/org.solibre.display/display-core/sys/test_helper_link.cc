@@ -17,13 +17,13 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
 #include "helper_scenes.h"
+#include "kit/unique_fd.h"
 #include "listening_helper.h"
 #include "protocol/devices.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/helper_read.h"
 
 // The times are the spec's own: 100 ms for a `hello`.
@@ -39,11 +39,11 @@ using solibre::display::HelperLink;
 using solibre::display::ListeningHelper;
 using solibre::display::OpenDescriptorCount;
 using solibre::display::ReadFrom;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
 using solibre::display::StoppingPacket;
-using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 using std::chrono::milliseconds;
 using Clock = std::chrono::steady_clock;

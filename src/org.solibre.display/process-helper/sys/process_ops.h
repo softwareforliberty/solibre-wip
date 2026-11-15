@@ -18,7 +18,7 @@
 #include <vector>
 
 #include "core/processes.h"
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 
@@ -67,7 +67,7 @@ class ProcessTable final : public ProcessOps {
   /// `worker_program` and `test_client_program` are `O_PATH` descriptors of
   /// the two programs, opened before the helper drops its privileges, and
   /// `processes_folder` is the folder the sweep reads (`/virtual/processes`).
-  ProcessTable(UniqueFd worker_program, UniqueFd test_client_program,
+  ProcessTable(kit::UniqueFd worker_program, kit::UniqueFd test_client_program,
                Ids worker, Ids app, std::string_view processes_folder,
                PidfdOpener open_pidfd = OpenPidfd,
                EveryoneEnder end_everyone = EndEveryProcessOf,
@@ -120,14 +120,14 @@ class ProcessTable final : public ProcessOps {
 
  private:
   struct Child {
-    UniqueFd pidfd;
+    kit::UniqueFd pidfd;
     uid_t uid = 0;
-    UniqueFd gate;  // The write end, while the process waits at its gate.
+    kit::UniqueFd gate;  // The write end, while the process waits at its gate.
   };
 
   // Takes the child the fork made once it has a pidfd.
   [[nodiscard]] std::expected<std::int32_t, int> Adopt(pid_t pid,
-                                                       UniqueFd gate_write,
+                                                       kit::UniqueFd gate_write,
                                                        uid_t uid);
   // One round of SIGKILL over the identities' processes: how many it found
   // alive, or nothing when the folder cannot be read.
@@ -142,8 +142,8 @@ class ProcessTable final : public ProcessOps {
   // gives whether it was.
   [[nodiscard]] bool EndIfOurs(const std::string &name) const;
 
-  UniqueFd worker_program_;
-  UniqueFd test_client_program_;
+  kit::UniqueFd worker_program_;
+  kit::UniqueFd test_client_program_;
   Ids worker_;
   Ids app_;
   std::string processes_folder_;

@@ -22,9 +22,9 @@
 #include <vector>
 
 #include "../../support/check.h"
-#include "../scratch_tree.h"
+#include "../../support/cxx/scratch_tree.h"
+#include "kit/unique_fd.h"
 #include "packet_ends.h"
-#include "shared/unique_fd.h"
 
 // The values below are test data: byte counts and descriptor counts, and the
 // socket constants come from headers the checks don't see them in.
@@ -39,12 +39,12 @@ using solibre::display::ListenAt;
 using solibre::display::Outgoing;
 using solibre::display::Peer;
 using solibre::display::Receive;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
 using solibre::display::Send;
-using solibre::display::UniqueFd;
 using solibre::display::testing::MakePacketEnds;
 using solibre::display::testing::TakePacket;
+using solibre::kit::UniqueFd;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 constexpr std::size_t kMax = 64;
 constexpr std::size_t kMostDescriptors = 5;

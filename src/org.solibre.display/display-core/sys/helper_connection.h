@@ -112,7 +112,7 @@ class HelperConnectionBase {
   [[nodiscard]] int TimerFd() const { return timer_.Fd(); }
 
   /// An ended socket or a judged pidfd stays open, unused, until the loop has
-  /// unwatched it and calls one of these (`EventLoop::Watch`'s contract).
+  /// unwatched it and calls one of these (`kit::EventLoop::Watch`'s contract).
   void SocketUnwatched() { link_.CloseSocket(); }
   void PidFdUnwatched() { link_.ClosePidFd(); }
 

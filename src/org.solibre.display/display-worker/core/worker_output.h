@@ -13,10 +13,10 @@
 #include "drawing/geometry.h"
 #include "drawing/glyphs.h"
 #include "drawing/theme.h"
+#include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene_tree.h"
-#include "shared/unique_fd.h"
 #include "window_buffers.h"
 
 namespace solibre::display {
@@ -56,7 +56,7 @@ class WorkerOutput {
   /// Opens the theme's fonts, from the descriptors in `FontFiles` order, at
   /// the scale; the problem to print as the core's.
   [[nodiscard]] virtual std::expected<void, std::string> UseTheme(
-      const Theme &theme, double scale, std::vector<UniqueFd> &&fonts) = 0;
+      const Theme &theme, double scale, std::vector<kit::UniqueFd> &&fonts) = 0;
   /// The shaper of the fonts `UseTheme` opened.
   [[nodiscard]] virtual TextShaper &Shaper() = 0;
 

@@ -1,4 +1,4 @@
-#include "sys/loop.h"
+#include "kit/event_loop.h"
 
 #include <sys/epoll.h>
 
@@ -10,10 +10,10 @@
 #include <optional>
 #include <utility>
 
+#include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/core_channel.h"
 
 namespace solibre::display {
@@ -68,15 +68,15 @@ Reading ReadPacket(int fd) {
 
 }  // namespace
 
-std::expected<UniqueFd, int> MakeEpoll() {
-  UniqueFd epoll(::epoll_create1(EPOLL_CLOEXEC));
+std::expected<kit::UniqueFd, int> MakeEpoll() {
+  kit::UniqueFd epoll(::epoll_create1(EPOLL_CLOEXEC));
   if (!epoll.Valid()) {
     return std::unexpected(errno);
   }
   return epoll;
 }
 
-Loop::Loop(UniqueFd epoll, CoreChannel &core, LoopHandler &handler)
+Loop::Loop(kit::UniqueFd epoll, CoreChannel &core, LoopHandler &handler)
     : epoll_(std::move(epoll)), core_(&core), handler_(&handler) {}
 
 std::expected<void, int> Loop::WatchApp(int fd) {
@@ -165,7 +165,7 @@ void Loop::ServeCore() {
 }
 
 void Loop::ServeListener() {
-  UniqueFd connection = handler_->TakeReconnect();
+  kit::UniqueFd connection = handler_->TakeReconnect();
   // Only a worker with no core channel takes one (R33); any other connection
   // is closed here, unread.
   if (!connection.Valid() || core_->Valid()) {

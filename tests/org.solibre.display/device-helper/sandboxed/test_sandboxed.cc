@@ -35,20 +35,20 @@
 #include <variant>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/child_process.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "../../capability_status.h"
-#include "../../child_process.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
 #include "../../socket_client.h"
 #include "../../socket_io.h"
 #include "helper-common/sys/files.h"
 #include "helper-common/sys/serve.h"
 #include "helper-common/sys/signals.h"
 #include "helper-common/sys/socket.h"
+#include "kit/unique_fd.h"
 #include "protocol/devices.h"
 #include "shared/runtime_layout.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/device_ops.h"
 #include "sys/lookup.h"
 #include "sys/sandbox.h"
@@ -73,14 +73,14 @@ using solibre::display::MakePipe;
 using solibre::display::OpenSandboxFolders;
 using solibre::display::Pipe;
 using solibre::display::RemoveFile;
-using solibre::display::RunTreeCases;
 using solibre::display::SandboxFolders;
-using solibre::display::ScratchTree;
 using solibre::display::Serve;
 using solibre::display::ServeEnd;
-using solibre::display::UniqueFd;
 using solibre::display::WatchStop;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 // How a child ends when the kernel has no Landlock: its cases are skipped.
 constexpr int kUnsupported = 99;
@@ -200,7 +200,7 @@ bool Enter(const ScratchTree &tree, Machine &machine, int &status) {
 // How a child ended: its exit status, or -signal. A child still running after
 // the wait is killed, so that a failure is reported and never hangs.
 int Wait(::pid_t child) {
-  return solibre::display::WaitForChild(child, kWaits, kWaitMs);
+  return solibre::testing::WaitForChild(child, kWaits, kWaitMs);
 }
 
 // Whether a case's outcome is the kernel having no Landlock, which fails the

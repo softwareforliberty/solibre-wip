@@ -844,9 +844,10 @@ services/org.solibre.config/manifest.kdl      file 0644
   reflection: the builder binds members explicitly. No third-party
   library. Hierarchy paths come from `paths.h`, identities from
   `identities.h`, and bundle ids from the Makefile.
-- **Reuse:** the server builds on display-core's event loop
-  (`display-core/sys/loop.h`), `shared/unique_fd.h`, the seat helper's
-  listener and its runtime-folder repair model, and the library's defaults
+- **Reuse:** the server builds on display-core's event loop, `UniqueFd`
+  and the seat helper's listener, moved into the service kit as
+  `kit/event_loop.h`, `kit/unique_fd.h` and `kit/seqpacket.h`, and on the
+  seat helper's runtime-folder repair model, and the library's defaults
   follow `display-core/core/settings.h`'s pattern; the design decides
   where shared code lives.
 - **Init:** C99, static, on the container's glibc; its step-import
@@ -935,4 +936,5 @@ None.
 | 2026-11-15 | R21 | The once-a-second spacing excepts an open's writes (R24, R27, R28, R33), the write on close or a connection's end, and `SIGTERM`'s (R52) | Design author's finding: the spacing contradicted R21's own close write and the open's writes |
 | 2026-11-15 | R24, Limits | R24's 1024 entries count only the folders and files copied, and which entries are past the 1024th is unspecified; the config file limit's row adds "left out of a copy (R24)" | spec-reviewer 1 and 2 (round 3): the count's order and the row's outcome were unstated |
 | 2026-11-15 | Scope | In scope adds `src/org.solibre.service-kit/` and the display bundle's moved files, includes, test kinds and Makefile rules | architecture-reviewer 13 (design round 1): the design moves shared edges into a new bundle the scope didn't name |
+| 2026-11-15 | Constraints | Reuse names the kit's `event_loop.h`, `unique_fd.h` and `seqpacket.h` | spec-reviewer 22 (spike 1): the move deletes the files it named |
 | 2026-11-15 | R59, R62 | Fix-up and migration are a `file/` layer of their own, apart from `core/` | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list of names spelt twice |

@@ -10,7 +10,7 @@
 #include <utility>
 
 #include "core/helper_state.h"
-#include "sys/clock.h"
+#include "kit/clock.h"
 #include "sys/timer.h"
 
 namespace solibre::display {
@@ -20,7 +20,7 @@ namespace {
 // The real clock, and the real sleep.
 class RealClock final : public Clock {
  public:
-  double NowMs() override { return solibre::display::NowMs(); }
+  double NowMs() override { return solibre::kit::NowMs(); }
   void SleepMs(double milliseconds) override {
     std::this_thread::sleep_for(
         std::chrono::duration<double, std::milli>(milliseconds));

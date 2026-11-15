@@ -19,9 +19,9 @@
 #include "../../expect.h"
 #include "../../socket_ends.h"
 #include "../../syscall_faults.h"
+#include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 // The sizes are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)

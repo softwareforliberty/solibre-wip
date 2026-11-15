@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 
@@ -36,7 +36,7 @@ ssize_t ReadRecords(int folder, dirent *first, std::size_t size) {
 
 std::expected<std::vector<std::string>, int> NamesIn(int folder) {
   // openat is variadic in its C declaration.
-  const UniqueFd again(
+  const kit::UniqueFd again(
       // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
       ::openat(folder, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
   if (!again.Valid()) {

@@ -13,15 +13,15 @@
 
 #include "../../../support/check.h"
 #include "../../expect.h"
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 // The contents are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 namespace {
 
 using solibre::display::DescriptorFonts;
-using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
 
 // A memfd holding the text.
 UniqueFd FileHolding(const std::string &text) {

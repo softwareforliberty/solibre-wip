@@ -14,8 +14,8 @@
 #include <variant>
 #include <vector>
 
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
-#include "shared/unique_fd.h"
 #include "windows.h"
 
 namespace solibre::display {
@@ -43,8 +43,8 @@ using ProcessPurpose =
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // Plain values that the process client sends.
 struct StartWorkerRequest {
-  UniqueFd app;
-  UniqueFd channel;
+  kit::UniqueFd app;
+  kit::UniqueFd channel;
 };
 
 struct StartAppRequest {

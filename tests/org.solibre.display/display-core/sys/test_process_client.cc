@@ -26,18 +26,18 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/failed_with.h"
+#include "../../../support/cxx/open_path.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
 #include "core/process_queue.h"
-#include "failed_with.h"
 #include "forked_helper.h"
 #include "helper_scenes.h"
+#include "kit/clock.h"
+#include "kit/unique_fd.h"
 #include "listening_helper.h"
-#include "open_path.h"
 #include "protocol/processes.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
-#include "sys/clock.h"
 #include "sys/helper_connection.h"
 #include "sys/helper_read.h"
 
@@ -46,7 +46,6 @@
 namespace {
 
 namespace processes = solibre::display::protocol::processes;
-using solibre::display::FailedWith;
 using solibre::display::ForkedHelper;
 using solibre::display::GreetsThen;
 using solibre::display::GreetsThenRunsOn;
@@ -56,12 +55,13 @@ using solibre::display::ProcessClient;
 using solibre::display::ProcessesInterface;
 using solibre::display::ProcessEvent;
 using solibre::display::Reached;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
 using solibre::display::StartsTestClient;
 using solibre::display::StartsWorker;
-using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
+using solibre::testing::FailedWith;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 using Change = HelperChange::Kind;
 using Clock = std::chrono::steady_clock;
@@ -272,7 +272,7 @@ std::unique_ptr<ProcessClient> Started(const std::string &path) {
   if (!client) {
     return nullptr;
   }
-  Expect((*client)->StartAtStart(solibre::display::NowMs()).has_value());
+  Expect((*client)->StartAtStart(solibre::kit::NowMs()).has_value());
   return *std::move(client);
 }
 
@@ -290,7 +290,7 @@ struct Scene {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
-bool IsOpen(int fd) { return solibre::display::DescriptorFlags(fd) != -1; }
+bool IsOpen(int fd) { return solibre::testing::DescriptorFlags(fd) != -1; }
 
 // Reads what the helper said, as the loop does when the socket is readable;
 // waits for the socket first.
@@ -361,8 +361,8 @@ void TestAWorkerRequestCarriesItsTwoDescriptorsAndTheyAreClosedWhenAnswered(
     const ScratchTree &tree) {
   const Scene scene(tree, Serves());
   const auto &client = scene.client;
-  UniqueFd app(solibre::display::OpenPath("/dev/null", O_RDONLY));
-  UniqueFd channel(solibre::display::OpenPath("/dev/null", O_RDONLY));
+  UniqueFd app(solibre::testing::OpenPath("/dev/null", O_RDONLY));
+  UniqueFd channel(solibre::testing::OpenPath("/dev/null", O_RDONLY));
   const int app_fd = app.Get();
   const int channel_fd = channel.Get();
   client->StartWorker(StartsWorker{3}, std::move(app), std::move(channel));
@@ -540,8 +540,7 @@ void TestAClaimReplyOtherThanOkAtTheStartIsEprotoAtOnce(
   auto client = ProcessClient::Create(path);
   Expect(client.has_value());
   const auto start = Clock::now();
-  Expect(
-      FailedWith((*client)->StartAtStart(solibre::display::NowMs()), EPROTO));
+  Expect(FailedWith((*client)->StartAtStart(solibre::kit::NowMs()), EPROTO));
   Expect(Clock::now() - start < std::chrono::milliseconds(900));
   const HelperChange change = (*client)->TakeChange();
   Expect(change.kind == Change::kProtocolError);
@@ -553,8 +552,7 @@ void TestADecoderRejectionAtTheStartIsEprotoAtOnce(const ScratchTree &tree) {
   const ForkedHelper helper(path, 4, AnswersTheClaimWithGarbage());
   auto client = ProcessClient::Create(path);
   Expect(client.has_value());
-  Expect(
-      FailedWith((*client)->StartAtStart(solibre::display::NowMs()), EPROTO));
+  Expect(FailedWith((*client)->StartAtStart(solibre::kit::NowMs()), EPROTO));
   Expect((*client)->TakeChange().kind == Change::kProtocolError);
 }
 
@@ -564,7 +562,7 @@ void TestAnEndBeforeTheStartsClaimReplyIsATryNotMadeAndIsTriedAgain(
   const ForkedHelper helper(path, 4, EndsTheFirstTryAfterItsClaim());
   auto client = ProcessClient::Create(path);
   Expect(client.has_value());
-  Expect((*client)->StartAtStart(solibre::display::NowMs()).has_value());
+  Expect((*client)->StartAtStart(solibre::kit::NowMs()).has_value());
   // The second try is the connection that is served.
   ExpectTheFirstRequestIsServed(**client);
 }
@@ -576,7 +574,7 @@ void TestAStopAtTheStartsClaimIsATryNotMadeAndIsTriedAgain(
   auto client = ProcessClient::Create(path);
   Expect(client.has_value());
   // Not a protocol error: the second try is the connection that is served.
-  Expect((*client)->StartAtStart(solibre::display::NowMs()).has_value());
+  Expect((*client)->StartAtStart(solibre::kit::NowMs()).has_value());
   Expect((*client)->TakeChange().kind == Change::kNone);
   ExpectTheFirstRequestIsServed(**client);
 }

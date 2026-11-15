@@ -16,9 +16,9 @@
 
 #include "core/helper_state.h"
 #include "core/process_queue.h"
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/helper_connection.h"
 #include "sys/helper_link.h"
 #include "sys/helper_read.h"
@@ -129,8 +129,8 @@ void ProcessClient::SendNewest() {
   }
 }
 
-void ProcessClient::StartWorker(const ProcessPurpose &purpose, UniqueFd app,
-                                UniqueFd channel) {
+void ProcessClient::StartWorker(const ProcessPurpose &purpose,
+                                kit::UniqueFd app, kit::UniqueFd channel) {
   if (queue_.Add(purpose,
                  StartWorkerRequest{std::move(app), std::move(channel)})) {
     SendNewest();

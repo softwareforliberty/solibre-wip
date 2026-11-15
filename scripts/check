@@ -33,7 +33,7 @@ readonly CXX_FOLDERS=(src/org.solibre.udev src/org.solibre.gui-check
   src/org.solibre.service-kit
   tests/org.solibre.udev tests/org.solibre.gui-check
   tests/org.solibre.kdl tests/org.solibre.display tests/org.solibre.config
-  tests/org.solibre.service-kit)
+  tests/org.solibre.service-kit tests/support/cxx)
 
 # gui-check's core is the folder src/org.solibre.gui-check/core/. Everything
 # else of gui-check is an edge: it includes the target's libraries' headers,
@@ -69,7 +69,7 @@ readonly DISPLAY_EDGES=("${DISPLAY_CORE_DIR}/devices/*"
 readonly NATIVE_CXX_CFG="build/obj/settings/native-cxx.cfg"
 readonly CXX_INCLUDES=(-Isrc/org.solibre.udev -Isrc/org.solibre.gui-check
   -Isrc/org.solibre.kdl -Isrc/org.solibre.display -Isrc/org.solibre.sandbox
-  -Ibuild/obj/include -Ibuild/obj/protogen)
+  -Isrc/org.solibre.service-kit -Ibuild/obj/include -Ibuild/obj/protogen)
 readonly VENV="/opt/solibre-python/bin"
 
 # The init core may include only these C standard headers and its own
@@ -498,15 +498,12 @@ main() {
   # The display's pure layers: the core's, the facts both programs share and
   # the KDL parser, which include standard headers and their own only.
   mapfile -t kdl_files < <(files 'src/org.solibre.kdl/*')
-  # shared/unique_fd.h is the one shared file that includes <unistd.h>, for
-  # `close`, so it is left out of the pure-core include rule.
   # The transport and the sealed memory call libc and the kernel, so their
-  # sources are left out too; their headers include standard headers and
-  # unique_fd.h only.
+  # files are left out of the pure-core include rule; they include standard
+  # headers and the kit's descriptor only.
   mapfile -t shared_files < <(files "${DISPLAY_DIR}/shared/*" \
-    ":(exclude)${DISPLAY_DIR}/shared/unique_fd.h" \
-    ":(exclude)${DISPLAY_DIR}/shared/transport.cc" \
-    ":(exclude)${DISPLAY_DIR}/shared/sealed.cc")
+    ":(exclude)${DISPLAY_DIR}/shared/transport.*" \
+    ":(exclude)${DISPLAY_DIR}/shared/sealed.*")
   mapfile -t drawing_files < <(files "${DISPLAY_DIR}/drawing/*")
   mapfile -t device_files < <(files "${DEVICE_DIR}/*")
   mapfile -t process_files < <(files "${PROCESS_DIR}/*")

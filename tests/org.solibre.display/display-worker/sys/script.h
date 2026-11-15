@@ -24,11 +24,11 @@
 #include "../../socket_io.h"
 #include "../../text/font_files.h"
 #include "drawing/theme.h"
+#include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "shared/sealed.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display::testing {
 
@@ -38,8 +38,8 @@ namespace solibre::display::testing {
 /// A socket pair: `mine` is the worker's end, `peer` the test's, which never
 /// blocks.
 struct SocketPair {
-  UniqueFd mine;
-  UniqueFd peer;
+  kit::UniqueFd mine;
+  kit::UniqueFd peer;
 };
 
 inline SocketPair MakeSocketPair() {
@@ -49,12 +49,12 @@ inline SocketPair MakeSocketPair() {
   // fcntl is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   ::fcntl(fds[1], F_SETFL, O_NONBLOCK);
-  return {UniqueFd(fds[0]), UniqueFd(fds[1])};
+  return {kit::UniqueFd(fds[0]), kit::UniqueFd(fds[1])};
 }
 
 /// A memfd holding the bytes.
-inline UniqueFd MemfdOf(const std::vector<std::uint8_t> &bytes) {
-  UniqueFd fd(::memfd_create("script", MFD_CLOEXEC));
+inline kit::UniqueFd MemfdOf(const std::vector<std::uint8_t> &bytes) {
+  kit::UniqueFd fd(::memfd_create("script", MFD_CLOEXEC));
   Expect(fd.Valid());
   Expect(::write(fd.Get(), bytes.data(), bytes.size()) ==
          static_cast<ssize_t>(bytes.size()));
@@ -109,7 +109,7 @@ inline void SendHandshake(int fd, bool first, std::uint32_t scale = 256,
   out.fonts = static_cast<std::uint8_t>(files.size());
   SendTo(fd, out);
   for (const FontRef &ref : files) {
-    const UniqueFd font = MemfdOf(ReadVendored(ref));
+    const kit::UniqueFd font = MemfdOf(ReadVendored(ref));
     SendTo(fd, worker::FontOut{font.Get()});
   }
 }

@@ -7,15 +7,15 @@
 #include <utility>
 #include <vector>
 
+#include "kit/unique_fd.h"
 #include "shared/sealed.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
-DescriptorFonts::DescriptorFonts(std::vector<UniqueFd> files)
+DescriptorFonts::DescriptorFonts(std::vector<kit::UniqueFd> files)
     : files_(std::move(files)) {
   maps_.reserve(files_.size());
-  for (const UniqueFd &file : files_) {
+  for (const kit::UniqueFd &file : files_) {
     auto mapped = MapFile(file.Get());
     maps_.push_back(mapped ? *std::move(mapped) : Mapping());
   }

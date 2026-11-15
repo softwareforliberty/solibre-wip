@@ -20,8 +20,8 @@
 #include "core/connection.h"
 #include "core/policy.h"
 #include "helper-common/sys/path_join.h"
+#include "kit/unique_fd.h"
 #include "shared/devices.h"
-#include "shared/unique_fd.h"
 #include "sys/sandbox_folders.h"
 
 namespace solibre::display {
@@ -70,14 +70,14 @@ std::expected<int, OpenRefused> DeviceTable::Open(DeviceHandle handle,
   // The kernel keeps the open inside the devices folder, and refuses a link.
   // openat and syscall are variadic in their C declarations.
   // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  const UniqueFd folder(
+  const kit::UniqueFd folder(
       ::openat(root_fd_, std::string(RelativeToRoot(devices_folder_)).c_str(),
                O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
   open_how how{static_cast<std::uint64_t>(flags) | O_CLOEXEC | O_NOCTTY, 0,
                RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS};
   const std::string below(
       RelativeToRoot(facts.path.substr(devices_folder_.size())));
-  UniqueFd fd(static_cast<int>(
+  kit::UniqueFd fd(static_cast<int>(
       ::syscall(SYS_openat2, folder.Get(), below.c_str(), &how, sizeof(how))));
   // NOLINTEND(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   if (!fd.Valid()) {

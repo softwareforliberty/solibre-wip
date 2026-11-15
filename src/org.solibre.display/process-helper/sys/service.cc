@@ -15,9 +15,9 @@
 #include "helper-common/core/step.h"
 #include "helper-common/sys/carry.h"
 #include "helper-common/sys/serve.h"
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 #include "sys/process_ops.h"
 
 namespace solibre::display {
@@ -39,21 +39,21 @@ void TakeChildSignals(int fd) {
 
 }  // namespace
 
-std::expected<UniqueFd, int> WatchChildren() {
+std::expected<kit::UniqueFd, int> WatchChildren() {
   sigset_t children;
   sigemptyset(&children);
   sigaddset(&children, SIGCHLD);
   if (::pthread_sigmask(SIG_BLOCK, &children, nullptr) != 0) {
     return std::unexpected(errno);
   }
-  UniqueFd fd(::signalfd(-1, &children, SFD_NONBLOCK | SFD_CLOEXEC));
+  kit::UniqueFd fd(::signalfd(-1, &children, SFD_NONBLOCK | SFD_CLOEXEC));
   if (!fd.Valid()) {
     return std::unexpected(errno);
   }
   return fd;
 }
 
-ProcessService::ProcessService(ProcessTable &table, UniqueFd children)
+ProcessService::ProcessService(ProcessTable &table, kit::UniqueFd children)
     : table_(&table), children_(std::move(children)) {}
 
 Reaction ProcessService::Hello() {

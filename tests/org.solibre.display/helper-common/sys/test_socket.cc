@@ -14,10 +14,10 @@
 #include <string>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/scratch_tree.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
+#include "kit/unique_fd.h"
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
 
 // The values below are the spec's own: the socket's modes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -26,11 +26,11 @@ namespace {
 using solibre::display::BindHelperSocket;
 using solibre::display::ConnectTo;
 using solibre::display::Listen;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
 using solibre::display::SocketError;
-using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
+using solibre::kit::UniqueFd;
+using solibre::testing::RunTreeCases;
+using solibre::testing::ScratchTree;
 
 mode_t ModeOf(const std::string &path) {
   struct stat info {};

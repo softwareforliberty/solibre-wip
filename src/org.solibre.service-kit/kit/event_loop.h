@@ -1,7 +1,7 @@
-// The core's one event loop: epoll over descriptors, SIGTERM through a
-// signalfd and a timerfd (R20, R29).
-#ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_LOOP_H_
-#define SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_LOOP_H_
+// A service's one event loop: epoll over descriptors, SIGTERM through a
+// signalfd and a timerfd.
+#ifndef SOLIBRE_SERVICE_KIT_KIT_EVENT_LOOP_H_
+#define SOLIBRE_SERVICE_KIT_KIT_EVENT_LOOP_H_
 
 #include <cstdint>
 #include <expected>
@@ -9,12 +9,12 @@
 #include <map>
 #include <memory>
 
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
-namespace solibre::display {
+namespace solibre::kit {
 
 /// Blocks SIGTERM, so that one that arrives waits for the loop's signalfd,
-/// and the core exits 0 (R20). `main` calls it before anything else.
+/// and the service exits 0. `main` calls it before anything else.
 /// The errno on a failure.
 std::expected<void, int> BlockTermination();
 
@@ -32,9 +32,14 @@ class EventLoop {
   /// already, whose handler stays.
   std::expected<void, int> Watch(int fd, Handler handler);
 
-  /// Stops watching `fd`, from any handler, its own included, and before it
-  /// is closed. Nothing happens for one that isn't watched.
+  /// Stops watching `fd` and forgets its handler, for a connection the
+  /// service closes. Safe from inside any handler, `fd`'s own included, and
+  /// harmless for a descriptor not watched.
   void Unwatch(int fd);
+
+  /// Adds or drops `EPOLLOUT` for a watched descriptor, for a send that gave
+  /// `EAGAIN`. `Watch` still waits for `EPOLLIN` only.
+  void SetWritable(int fd, bool writable);
 
   /// Calls the timer's handler once at `at_ms`, on the monotonic clock of
   /// `NowMs`, or at once for a time that has passed. Arming again moves it.
@@ -65,12 +70,12 @@ class EventLoop {
   UniqueFd epoll_;
   UniqueFd signals_;
   UniqueFd timer_;
-  std::map<int, std::shared_ptr<Handler>> handlers_;
+  std::map<int, std::shared_ptr<const Handler>> handlers_;
   std::function<void()> timer_handler_;
   int status_ = 0;
   bool stopped_ = false;
 };
 
-}  // namespace solibre::display
+}  // namespace solibre::kit
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_LOOP_H_
+#endif  // SOLIBRE_SERVICE_KIT_KIT_EVENT_LOOP_H_

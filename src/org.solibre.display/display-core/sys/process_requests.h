@@ -10,9 +10,9 @@
 #include <string>
 
 #include "core/process_queue.h"
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
 #include "shared/interface.h"
-#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -21,8 +21,8 @@ class ProcessRequests : public Interface {
   /// Sends `start-worker` with the app's connection and the worker's end of
   /// its channel, to be answered with `purpose`; the descriptors are the
   /// client's until the reply.
-  virtual void StartWorker(const ProcessPurpose &purpose, UniqueFd app,
-                           UniqueFd channel) = 0;
+  virtual void StartWorker(const ProcessPurpose &purpose, kit::UniqueFd app,
+                           kit::UniqueFd channel) = 0;
 
   /// Sends `signal`, to be answered with `purpose`.
   virtual void Signal(const ProcessPurpose &purpose,

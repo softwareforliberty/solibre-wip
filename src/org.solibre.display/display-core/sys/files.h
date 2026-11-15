@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 
@@ -20,7 +20,7 @@ std::expected<std::optional<std::string>, int> ReadSmallFile(
 
 /// A descriptor of the folder at `path`, for `ReplaceFile`, or the errno
 /// (`ENOTDIR` for a file, `ENOENT` for a path that isn't there).
-std::expected<UniqueFd, int> OpenFolder(const std::string &path);
+std::expected<kit::UniqueFd, int> OpenFolder(const std::string &path);
 
 /// Removes every entry of the folder `directory` (R16): files, sockets and
 /// links (never followed) with `unlinkat`, and empty folders. The folder stays.
