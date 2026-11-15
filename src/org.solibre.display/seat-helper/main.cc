@@ -45,7 +45,7 @@ int Fail(std::string_view what, int error) {
 }  // namespace
 
 int main() {
-  const auto stop = solibre::display::StopOnSigterm();
+  const auto stop = solibre::display::WatchSignals();
   if (!stop) {
     return Fail("signalfd", stop.error());
   }
@@ -83,7 +83,10 @@ int main() {
   }
   DeviceTable devices(root->Get(), SOLIBRE_PATH_VIRTUAL_KERNEL,
                       SOLIBRE_PATH_VIRTUAL_DEVICES);
-  solibre::display::ProcessTable processes;
+  // The programs' descriptors are opened with the privileges, in 2.6; until
+  // then a start finds no program and its child ends with 127.
+  solibre::display::ProcessTable processes({}, {}, {kWorker.uid, kWorker.gid},
+                                           {kApp.uid, kApp.gid});
   const auto served = solibre::display::Serve(
       listener->Get(), stop->Get(), kDisplay.uid, devices, processes,
       SOLIBRE_PATH_VIRTUAL_DEVICES, solibre::display::PrintLine);

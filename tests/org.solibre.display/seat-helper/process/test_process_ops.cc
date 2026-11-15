@@ -1,0 +1,564 @@
+// Covers: scene-workers R9, R10, R12
+//
+// The helper's real children. The test program is its own child: the table
+// starts it as `display-worker` or `test-client`, and in that role it writes
+// what it finds about itself to descriptor 3, for the parent to check:
+// identity, groups, capabilities, session, umask, folder, environment,
+// arguments and descriptors. A failure before the program runs, a
+// `pidfd_open` that fails, a child that ends with no one watching and the
+// descriptor check run here too. The gate runs it as root; the audit runs it
+// as a user holding only CAP_SETUID and CAP_SETGID.
+#include "sys/process_ops.h"
+
+#include <fcntl.h>
+#include <linux/capability.h>
+#include <solibre/identities.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <signal.h>  // NOLINT(modernize-deprecated-headers)
+#include <algorithm>
+#include <array>
+#include <cerrno>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <expected>
+#include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
+#include <map>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <thread>
+#include <vector>
+
+#include "../../../support/check.h"
+#include "core/processes.h"
+#include "protocol/seat.h"
+#include "shared/unique_fd.h"
+
+// The wait options and the system call numbers come from headers behind
+// <sys/wait.h> and <sys/syscall.h>.
+// NOLINTBEGIN(misc-include-cleaner)
+namespace {
+
+namespace seat = solibre::display::protocol::seat;
+using solibre::display::Ids;
+using solibre::display::OpenPidfd;
+using solibre::display::PidfdOpener;
+using solibre::display::ProcessTable;
+using solibre::display::Program;
+using solibre::display::ReapedProcess;
+using solibre::display::UniqueFd;
+
+constexpr Ids kWorkerIds{SOLIBRE_IDENTITY_DISPLAY_WORKER_UID,
+                         SOLIBRE_IDENTITY_DISPLAY_WORKER_GID};
+constexpr Ids kAppIds{SOLIBRE_IDENTITY_APP_UID, SOLIBRE_IDENTITY_APP_GID};
+
+constexpr unsigned kGiveUpSeconds = 20;
+constexpr int kExecFailed = 127;
+constexpr int kReapTries = 2000;
+constexpr auto kReapWait = std::chrono::milliseconds(5);
+constexpr int kChildExitCode = 3;
+constexpr int kReportFd = 3;
+constexpr int kOtherFd = 4;
+constexpr mode_t kChildUmask = 022;
+constexpr std::size_t kReadSize = 512;
+
+// ---- The program as its own child ----
+
+// Adds a `name=value` line for the parent.
+void Say(std::string &out, const std::string &name, const std::string &value) {
+  out += name + '=' + value + '\n';
+}
+
+// The value of `name:` in /proc/self/status, with its blanks trimmed.
+std::string StatusField(const std::string &name) {
+  std::ifstream status("/proc/self/status");
+  std::string line;
+  while (std::getline(status, line)) {
+    if (line.starts_with(name + ":")) {
+      const std::size_t start = line.find_first_not_of(" \t", name.size() + 1);
+      return start == std::string::npos ? "" : line.substr(start);
+    }
+  }
+  return "";
+}
+
+std::string KindOf(int fd) {
+  struct stat info {};
+  if (::fstat(fd, &info) != 0) {
+    return "none";
+  }
+  if (S_ISFIFO(info.st_mode)) {
+    return "fifo";
+  }
+  return S_ISSOCK(info.st_mode) ? "socket" : "other";
+}
+
+// The open descriptors, as a comma list, leaving out the one that reads the
+// folder.
+std::string OpenDescriptors() {
+  std::vector<int> found;
+  for (const auto &entry :
+       std::filesystem::directory_iterator("/proc/self/fd")) {
+    std::error_code error;
+    const auto target = std::filesystem::read_symlink(entry.path(), error);
+    if (!error && !target.string().starts_with("/proc/")) {
+      found.push_back(std::atoi(entry.path().filename().c_str()));
+    }
+  }
+  std::ranges::sort(found);
+  std::string text;
+  for (const int fd : found) {
+    text += (text.empty() ? "" : ",") + std::to_string(fd);
+  }
+  return text;
+}
+
+// The bytes of the environment, which an empty one has none of.
+std::size_t EnvironmentSize() {
+  std::ifstream environment("/proc/self/environ", std::ios::binary);
+  return static_cast<std::size_t>(
+      std::distance(std::istreambuf_iterator<char>(environment),
+                    std::istreambuf_iterator<char>()));
+}
+
+// What a started program says about itself; it never returns.
+int ReportAsChild(std::span<char *> args) {
+  std::string out;
+  std::array<uid_t, 3> uids{};
+  std::array<gid_t, 3> gids{};
+  ::getresuid(uids.data(), &uids.at(1), &uids.at(2));
+  ::getresgid(gids.data(), &gids.at(1), &gids.at(2));
+  Say(out, "uid",
+      std::to_string(uids[0]) + " " + std::to_string(uids[1]) + " " +
+          std::to_string(uids[2]));
+  Say(out, "gid",
+      std::to_string(gids[0]) + " " + std::to_string(gids[1]) + " " +
+          std::to_string(gids[2]));
+  Say(out, "groups", std::to_string(::getgroups(0, nullptr)));
+  for (const char *name :
+       {"CapInh", "CapPrm", "CapEff", "CapAmb", "NoNewPrivs"}) {
+    Say(out, name, StatusField(name));
+  }
+  Say(out, "session_leader", ::getsid(0) == ::getpid() ? "yes" : "no");
+  const mode_t mask = ::umask(0);
+  Say(out, "umask", std::to_string(mask));
+  Say(out, "cwd", std::filesystem::current_path().string());
+  Say(out, "env_bytes", std::to_string(EnvironmentSize()));
+  Say(out, "argc", std::to_string(args.size()));
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    Say(out, "arg" + std::to_string(i), args[i]);
+  }
+  Say(out, "fds", OpenDescriptors());
+  Say(out, "fd3", KindOf(kReportFd));
+  Say(out, "fd4", KindOf(kOtherFd));
+  CHECK(::write(kReportFd, out.data(), out.size()) ==
+        static_cast<ssize_t>(out.size()));
+  // No exit handlers: the sanitizers and the coverage counters belong to the
+  // parent's run.
+  ::_exit(kChildExitCode);
+}
+
+bool IsStartedAsAProgram(std::string_view name) {
+  return name == "display-worker" || name == "test-client";
+}
+
+// ---- The parent ----
+
+UniqueFd SelfProgram() {
+  // open is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  return UniqueFd(::open("/proc/self/exe", O_PATH | O_CLOEXEC));
+}
+
+UniqueFd ProgramAt(const char *path) {
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  return UniqueFd(::open(path, O_PATH | O_CLOEXEC));
+}
+
+using Report = std::map<std::string, std::string>;
+
+struct Pipe {
+  UniqueFd read_end;
+  UniqueFd write_end;
+};
+
+Pipe MakePipe() {
+  std::array<int, 2> ends{-1, -1};
+  CHECK(::pipe2(ends.data(), O_CLOEXEC) == 0);
+  return Pipe{UniqueFd(ends[0]), UniqueFd(ends[1])};
+}
+
+// Everything the descriptor gives until its end.
+std::string ReadAll(int fd) {
+  std::string text;
+  std::array<char, kReadSize> buffer{};
+  ssize_t got = 0;
+  while ((got = ::read(fd, buffer.data(), buffer.size())) > 0) {
+    text.append(buffer.data(), static_cast<std::size_t>(got));
+  }
+  return text;
+}
+
+Report Parse(const std::string &text) {
+  Report report;
+  std::size_t at = 0;
+  while (at < text.size()) {
+    const std::size_t end = std::min(text.find('\n', at), text.size());
+    const std::string line = text.substr(at, end - at);
+    const std::size_t equals = line.find('=');
+    if (equals != std::string::npos) {
+      report[line.substr(0, equals)] = line.substr(equals + 1);
+    }
+    at = end + 1;
+  }
+  return report;
+}
+
+// Reaps until the table reports `pid`, or gives up.
+std::optional<ReapedProcess> AwaitEnd(ProcessTable &table, std::int32_t pid) {
+  for (int tries = 0; tries < kReapTries; ++tries) {
+    for (const ReapedProcess &ended : table.Reap()) {
+      if (ended.pid == pid) {
+        return ended;
+      }
+    }
+    std::this_thread::sleep_for(kReapWait);
+  }
+  return std::nullopt;
+}
+
+struct Run {
+  std::int32_t pid = 0;
+  Report report;
+  std::optional<ReapedProcess> ended;
+};
+
+// Starts `program` with the report pipe as descriptor 3 and a pipe's read end
+// as 4, reads what it says and waits for its end.
+std::optional<Run> RunProgram(ProcessTable &table, Program program,
+                              std::string_view argument) {
+  Pipe report = MakePipe();
+  const Pipe other = MakePipe();
+  const std::array<int, 2> fds{report.write_end.Get(), other.read_end.Get()};
+  const auto started = table.Start(program, fds, argument);
+  CHECK(started.has_value());
+  if (!started) {
+    return std::nullopt;
+  }
+  report.write_end.Reset();
+  Run run;
+  run.pid = *started;
+  run.report = Parse(ReadAll(report.read_end.Get()));
+  run.ended = AwaitEnd(table, *started);
+  return run;
+}
+
+void ExpectNoChildLeft() {
+  siginfo_t info{};
+  CHECK(::waitid(P_ALL, 0, &info, WEXITED | WNOHANG) == -1);
+  CHECK(errno == ECHILD);
+}
+
+// The value a child reported, or nothing when it said none.
+std::string Field(const Report &report, const std::string &name) {
+  const auto found = report.find(name);
+  return found == report.end() ? "" : found->second;
+}
+
+std::string Ids3(Ids ids) {
+  return std::to_string(ids.uid) + " " + std::to_string(ids.uid) + " " +
+         std::to_string(ids.uid);
+}
+
+std::string Gids3(Ids ids) {
+  return std::to_string(ids.gid) + " " + std::to_string(ids.gid) + " " +
+         std::to_string(ids.gid);
+}
+
+constexpr std::string_view kNoCapabilities = "0000000000000000";
+
+void ExpectField(const Report &report, const std::string &name,
+                 std::string_view wanted) {
+  CHECK(Field(report, name) == wanted);
+}
+
+// R9, R10: its identity alone, with no group and no capability.
+void ExpectTheIdentity(const Report &report, Ids ids) {
+  ExpectField(report, "uid", Ids3(ids));
+  ExpectField(report, "gid", Gids3(ids));
+  ExpectField(report, "groups", "0");
+  for (const char *name : {"CapInh", "CapPrm", "CapEff", "CapAmb"}) {
+    ExpectField(report, name, kNoCapabilities);
+  }
+  ExpectField(report, "NoNewPrivs", "1");
+}
+
+// R9, R10: a session of its own, the umask, the folder, no environment, and
+// descriptors 0 to 4 with the two it was given as 3 and 4.
+void ExpectTheSurroundings(const Report &report) {
+  ExpectField(report, "session_leader", "yes");
+  ExpectField(report, "umask", std::to_string(kChildUmask));
+  ExpectField(report, "cwd", "/");
+  ExpectField(report, "env_bytes", "0");
+  ExpectField(report, "fds", "0,1,2,3,4");
+  ExpectField(report, "fd3", "fifo");
+  ExpectField(report, "fd4", "fifo");
+}
+
+// R12: the table reaped it and says how it ended.
+void ExpectTheEnd(const Run &run) {
+  CHECK(run.ended.has_value());
+  if (run.ended) {
+    CHECK(run.ended->pid == run.pid);
+    CHECK(run.ended->how == seat::EndedHow::kExited);
+    CHECK(run.ended->value == kChildExitCode);
+  }
+}
+
+void ExpectTheProcessIsAsRequired(const Run &run, Ids ids) {
+  ExpectTheIdentity(run.report, ids);
+  ExpectTheSurroundings(run.report);
+  ExpectTheEnd(run);
+}
+
+void TestAWorkerRunsAsItsIdentityWithNothingElse() {
+  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds);
+  const auto run = RunProgram(table, Program::kWorker, "");
+  CHECK(run.has_value());
+  if (!run) {
+    return;
+  }
+  ExpectTheProcessIsAsRequired(*run, kWorkerIds);
+  ExpectField(run->report, "argc", "1");
+  ExpectField(run->report, "arg0", "display-worker");
+}
+
+void TestATestClientRunsAsAppWithItsTitle() {
+  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds);
+  const auto run = RunProgram(table, Program::kTestClient, "A title");
+  CHECK(run.has_value());
+  if (!run) {
+    return;
+  }
+  ExpectTheProcessIsAsRequired(*run, kAppIds);
+  ExpectField(run->report, "argc", "2");
+  ExpectField(run->report, "arg0", "test-client");
+  ExpectField(run->report, "arg1", "A title");
+}
+
+// The two descriptors the parent holds as 4 and 3 arrive as 3 and 4.
+void TestDescriptorsThatSitOnTheTargetsAreMovedWithoutLosingEither() {
+  Pipe report = MakePipe();
+  const Pipe other = MakePipe();
+  // Only when 3 and 4 are free to take, which they are in a plain test run.
+  // fcntl is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  if (::fcntl(kReportFd, F_GETFD) != -1 || ::fcntl(kOtherFd, F_GETFD) != -1) {
+    return;
+  }
+  UniqueFd on_four(::dup3(report.write_end.Get(), kOtherFd, O_CLOEXEC));
+  UniqueFd on_three(::dup3(other.read_end.Get(), kReportFd, O_CLOEXEC));
+  report.write_end.Reset();
+  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds);
+  const std::array<int, 2> fds{on_four.Get(), on_three.Get()};
+  const auto started = table.Start(Program::kWorker, fds, "");
+  CHECK(started.has_value());
+  on_four.Reset();
+  on_three.Reset();
+  if (!started) {
+    return;
+  }
+  const Report said = Parse(ReadAll(report.read_end.Get()));
+  CHECK(said.contains("fd3"));
+  CHECK(said.contains("fd4"));
+  CHECK(AwaitEnd(table, *started).has_value());
+}
+
+// A failure in the new process before it runs the program is an `ended`
+// exited 127 after the `ok` (R9, R10).
+void TestAProgramThatCannotRunEndsWith127() {
+  // A folder cannot be executed.
+  ProcessTable table(ProgramAt("/"), ProgramAt("/"), kWorkerIds, kAppIds);
+  const auto run = RunProgram(table, Program::kWorker, "");
+  CHECK(run.has_value());
+  if (!run) {
+    return;
+  }
+  CHECK(run->report.empty());
+  CHECK(run->ended.has_value());
+  if (run->ended) {
+    CHECK(run->ended->how == seat::EndedHow::kExited);
+    CHECK(run->ended->value == kExecFailed);
+  }
+}
+
+// The start gave `errno_value` and no pid.
+void ExpectStartFailed(const std::expected<std::int32_t, int> &started,
+                       int errno_value) {
+  CHECK(!started.has_value());
+  if (!started) {
+    CHECK(started.error() == errno_value);
+  }
+}
+
+int FailingPidfdOpen(pid_t /*pid*/) {
+  errno = EMFILE;
+  return -1;
+}
+
+// A start whose `pidfd_open` fails: the child the fork made reads
+// end-of-file on the gate and ends with 127 before it runs anything, the
+// reaper never reports it, and no child waits for ever.
+void TestAFailedPidfdOpenEndsTheChildAndReportsNothing() {
+  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
+                     FailingPidfdOpen);
+  // A hang here is the bug: the alarm of `main` turns it into a failed run.
+  ExpectStartFailed(table.Start(Program::kWorker, {}, ""), EMFILE);
+  siginfo_t info{};
+  CHECK(::waitid(P_ALL, 0, &info, WEXITED | WNOWAIT) == 0);
+  CHECK(info.si_code == CLD_EXITED);
+  CHECK(info.si_status == kExecFailed);
+  CHECK(table.Reap().empty());
+  ExpectNoChildLeft();
+}
+
+// Opens the pidfd as the system does, after the child has been killed and has
+// gone, so the child's end of the gate is closed when the byte is written.
+int OpenAfterTheChildIsGone(pid_t pid) {
+  ::kill(pid, SIGKILL);
+  siginfo_t info{};
+  ::waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOWAIT);
+  return OpenPidfd(pid);
+}
+
+bool SigpipeIsPending() {
+  sigset_t pending;
+  sigemptyset(&pending);
+  sigpending(&pending);
+  return sigismember(&pending, SIGPIPE) == 1;
+}
+
+bool SigpipeIsBlocked() {
+  sigset_t current;
+  sigemptyset(&current);
+  pthread_sigmask(SIG_BLOCK, nullptr, &current);
+  return sigismember(&current, SIGPIPE) == 1;
+}
+
+// The byte written to a gate whose child has gone raises SIGPIPE, which the
+// start must not let end the helper, nor leave pending, nor leave blocked.
+void TestAChildThatIsGoneBeforeTheGateOpensIsAnErrorAndLeavesNoSignal() {
+  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
+                     OpenAfterTheChildIsGone);
+  CHECK(!SigpipeIsBlocked());
+  ExpectStartFailed(table.Start(Program::kWorker, {}, ""), EPIPE);
+  CHECK(!SigpipeIsPending());
+  CHECK(!SigpipeIsBlocked());
+  // It was never the table's: nothing is reported, and nothing is left.
+  CHECK(table.Reap().empty());
+  ExpectNoChildLeft();
+}
+
+// A child the table did not start is reaped and not reported (R12).
+void TestAChildTheTableDidNotStartIsReapedAndNotReported() {
+  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds);
+  const pid_t other = ::fork();
+  if (other == 0) {
+    ::_exit(0);
+  }
+  CHECK(other > 0);
+  siginfo_t info{};
+  CHECK(::waitid(P_PID, static_cast<id_t>(other), &info, WEXITED | WNOWAIT) ==
+        0);
+  CHECK(table.Reap().empty());
+  ExpectNoChildLeft();
+}
+
+// A pair of connected sockets of `type`, which a test closes by letting go.
+struct SocketPair {
+  UniqueFd first;
+  UniqueFd second;
+};
+
+SocketPair MakeSocketPair(int type) {
+  std::array<int, 2> ends{-1, -1};
+  CHECK(::socketpair(AF_UNIX, type | SOCK_CLOEXEC, 0, ends.data()) == 0);
+  return SocketPair{UniqueFd(ends[0]), UniqueFd(ends[1])};
+}
+
+void TestAConnectedSeqpacketSocketIsAccepted() {
+  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds);
+  const SocketPair pair = MakeSocketPair(SOCK_SEQPACKET);
+  CHECK(table.IsConnectedSeqpacket(pair.first.Get()));
+  CHECK(table.IsConnectedSeqpacket(pair.second.Get()));
+}
+
+void TestNothingElseIsAcceptedAsAWorkersSocket() {
+  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds);
+  const UniqueFd unconnected(
+      ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0));
+  CHECK(!table.IsConnectedSeqpacket(unconnected.Get()));
+  const SocketPair stream = MakeSocketPair(SOCK_STREAM);
+  CHECK(!table.IsConnectedSeqpacket(stream.first.Get()));
+  const SocketPair datagram = MakeSocketPair(SOCK_DGRAM);
+  CHECK(!table.IsConnectedSeqpacket(datagram.first.Get()));
+  const UniqueFd inet(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0));
+  CHECK(!table.IsConnectedSeqpacket(inet.Get()));
+  const Pipe pipe = MakePipe();
+  CHECK(!table.IsConnectedSeqpacket(pipe.read_end.Get()));
+  CHECK(!table.IsConnectedSeqpacket(-1));
+}
+
+// The audit's launcher makes CAP_SETUID and CAP_SETGID inheritable and ambient,
+// so that they reach this program through an exec. A program the helper starts
+// would keep them; the helper's inheritable and ambient sets are empty (R15),
+// so this program empties them (which also empties the ambient set) and keeps
+// what it has permitted and effective.
+void GiveUpInheritableCapabilities() {
+  __user_cap_header_struct header{};
+  header.version = _LINUX_CAPABILITY_VERSION_3;
+  std::array<__user_cap_data_struct, _LINUX_CAPABILITY_U32S_3> data{};
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  CHECK(::syscall(SYS_capget, &header, data.data()) == 0);
+  for (auto &part : data) {
+    part.inheritable = 0;
+  }
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  CHECK(::syscall(SYS_capset, &header, data.data()) == 0);
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  const std::span<char *> args(argv, static_cast<std::size_t>(argc));
+  if (!args.empty() && IsStartedAsAProgram(args[0])) {
+    return ReportAsChild(args);
+  }
+  GiveUpInheritableCapabilities();
+  ::alarm(kGiveUpSeconds * 2);
+  TestAWorkerRunsAsItsIdentityWithNothingElse();
+  TestATestClientRunsAsAppWithItsTitle();
+  TestDescriptorsThatSitOnTheTargetsAreMovedWithoutLosingEither();
+  TestAProgramThatCannotRunEndsWith127();
+  TestAFailedPidfdOpenEndsTheChildAndReportsNothing();
+  TestAChildThatIsGoneBeforeTheGateOpensIsAnErrorAndLeavesNoSignal();
+  TestAChildTheTableDidNotStartIsReapedAndNotReported();
+  TestAConnectedSeqpacketSocketIsAccepted();
+  TestNothingElseIsAcceptedAsAWorkersSocket();
+  return check_status();
+}
+// NOLINTEND(misc-include-cleaner)

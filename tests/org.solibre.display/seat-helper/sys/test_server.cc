@@ -36,6 +36,7 @@
 #include "shared/unique_fd.h"
 #include "socket_client.h"
 #include "sys/listener.h"
+#include "sys/stop.h"
 
 namespace {
 
@@ -52,6 +53,7 @@ using solibre::display::ScratchTree;
 using solibre::display::SendWith;
 using solibre::display::Serve;
 using solibre::display::UniqueFd;
+using solibre::display::WatchSignals;
 
 // The mode of the helper socket.
 constexpr mode_t kSocketMode = 0660;
@@ -59,11 +61,19 @@ constexpr mode_t kSocketMode = 0660;
 // A handle the helper never gave.
 constexpr DeviceHandle kNoSuchHandle = 999;
 
+// The pid the fake process port gives its first start, and one it never gave.
+constexpr std::int32_t kFirstPid = 100;
+constexpr std::int32_t kStrangerPid = 555;
+
+// What a reaped process that a signal ended carries.
+constexpr std::int32_t kKilledBySignal = 9;
+
 // The flags of an `open`: read and write.
 constexpr std::uint32_t kReadWrite = 2;
 
-// A running helper: the listening socket in the tree, a stop pipe, and the
-// loop in a thread of its own.
+// A running helper: the listening socket in the tree, the signals it watches,
+// and the loop in a thread of its own. Stopping it and reaping a child are
+// signals to the test's process, as they are to the helper.
 class Helper {
  public:
   Helper(const ScratchTree &tree, uid_t display_uid) {
@@ -74,12 +84,16 @@ class Helper {
     if (bound) {
       listener_ = std::move(*bound);
     }
-    stop_ = MakePipe();
+    auto signals = WatchSignals();
+    CHECK(signals.has_value());
+    if (signals) {
+      signals_ = std::move(*signals);
+    }
     ops_.UseRealDescriptors();
     thread_ = std::thread([this, display_uid] {
       const auto served =
-          Serve(listener_.Get(), stop_.read_end.Get(), display_uid, ops_,
-                processes_, solibre::display::kFakeDevicesFolder,
+          Serve(listener_.Get(), signals_.Get(), display_uid, ops_, processes_,
+                solibre::display::kFakeDevicesFolder,
                 [this](const std::string &line) {
                   const std::lock_guard<std::mutex> lock(mutex_);
                   log_.push_back(line);
@@ -95,11 +109,15 @@ class Helper {
 
   void Stop() {
     if (thread_.joinable()) {
-      const std::array<char, 1> byte{'x'};
-      CHECK(::write(stop_.write_end.Get(), byte.data(), byte.size()) == 1);
+      CHECK(::kill(::getpid(), SIGTERM) == 0);
       thread_.join();
     }
   }
+
+  /// Sends the process the signal a child's end gives; what `Reap` returns is
+  /// read when the loop takes it. It is for the process, not the calling
+  /// thread, so that the loop's thread reads it.
+  static void ChildEnded() { CHECK(::kill(::getpid(), SIGCHLD) == 0); }
 
   [[nodiscard]] UniqueFd Connect() const { return ConnectTo(path_); }
   /// Sends a signal to the thread the loop runs in.
@@ -117,7 +135,7 @@ class Helper {
   FakeProcessOps processes_;
   std::string path_;
   UniqueFd listener_;
-  solibre::display::Pipe stop_;
+  UniqueFd signals_;
   std::thread thread_;
   std::mutex mutex_;
   std::vector<std::string> log_;
@@ -500,6 +518,56 @@ void TestAnAcceptThatFailsEndsTheLoopWithItsErrno(const ScratchTree &tree) {
   static_cast<void>(tree);
 }
 
+// R12: a process this connection started that has been reaped is sent as
+// `ended`, before the reply to the request that follows.
+void TestAReapedProcessTheConnectionStartedIsSentAsEnded(
+    const ScratchTree &tree) {
+  Helper helper(tree, ::getuid());
+  const UniqueFd client = Greeted(helper);
+  Say(client.Get(), seat::StartApp{"One"});
+  ExpectReply(Next(client.Get()), seat::ReplyStatus::kOk, kFirstPid);
+  helper.Processes().QueueReaped(
+      {kFirstPid, seat::EndedHow::kKilled, kKilledBySignal});
+  Helper::ChildEnded();
+  const Answer ended = Next(client.Get());
+  const auto *sent =
+      ended.message ? std::get_if<seat::Ended>(&*ended.message) : nullptr;
+  CHECK(sent != nullptr);
+  if (sent != nullptr) {
+    CHECK(sent->pid == kFirstPid);
+    CHECK(sent->how == seat::EndedHow::kKilled);
+    CHECK(sent->value == kKilledBySignal);
+  }
+  helper.Stop();
+  CHECK(helper.ServedOk());
+}
+
+// R12: a reaped process the connection did not start is not reported to it,
+// and the loop carries on.
+void TestAReapedProcessOfAnotherConnectionIsNotSent(const ScratchTree &tree) {
+  Helper helper(tree, ::getuid());
+  const UniqueFd client = Greeted(helper);
+  helper.Processes().QueueReaped({kStrangerPid, seat::EndedHow::kExited, 0});
+  Helper::ChildEnded();
+  ExpectReply(Close(client.Get(), kNoSuchHandle), seat::ReplyStatus::kError,
+              EBADF);
+  helper.Stop();
+  CHECK(helper.ServedOk());
+}
+
+// A child that ends with no connection open is reaped all the same.
+void TestAChildThatEndsWithNoConnectionIsReaped(const ScratchTree &tree) {
+  Helper helper(tree, ::getuid());
+  helper.Processes().QueueReaped({kStrangerPid, seat::EndedHow::kExited, 0});
+  Helper::ChildEnded();
+  // A connection that is served after the signal shows the loop has run it.
+  const UniqueFd client = Greeted(helper);
+  ExpectReply(Close(client.Get(), kNoSuchHandle), seat::ReplyStatus::kError,
+              EBADF);
+  helper.Stop();
+  CHECK(helper.Processes().Reaps() >= 1);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -522,6 +590,9 @@ int main(int argc, char **argv) {
                 TestAPeerThatHangsUpBeforeTheReplyHasItsDevicesTakenBack,
                 TestAPeerThatNeverReadsItsRepliesIsCutOff,
                 TestASignalThatInterruptsTheWaitIsNoReasonToStop,
-                TestAnAcceptThatFailsEndsTheLoopWithItsErrno});
+                TestAnAcceptThatFailsEndsTheLoopWithItsErrno,
+                TestAReapedProcessTheConnectionStartedIsSentAsEnded,
+                TestAReapedProcessOfAnotherConnectionIsNotSent,
+                TestAChildThatEndsWithNoConnectionIsReaped});
   return check_status();
 }

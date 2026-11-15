@@ -199,14 +199,14 @@ header as `"shared/<file>.h"`.
     `fchownat` and `fchmodat`, never following a link); `privileges`
     (`DropPrivileges()`, R8: `PR_SET_NO_NEW_PRIVS`, `PR_CAPBSET_DROP` for
     every capability, the ambient set cleared, then `capset` to empty);
-    `stop` (`StopOnSigterm()`: blocks `SIGTERM` and gives a `signalfd` for
-    it); `server` (`Serve(listener, stop fd, display uid, DeviceOps &)`:
+    `stop` (`WatchSignals()`: blocks `SIGTERM` and `SIGCHLD` and gives a
+    `signalfd` for them; `TakeSignals(fd)` reads which arrived); `server` (`Serve(listener, stop fd, display uid, DeviceOps &)`:
     the `poll` loop of R3, R6 and R7; on the stop fd it shuts the
     connection down before `TakeBackAll`, so the core sees the helper gone
     before any of its devices fails; it prints each `TakeBackFailure` as
-    the `cannot take back` line and carries on; the stop fd is
-    `StopOnSigterm`'s in the program and a pipe in tests).
-  - `main.cc`: `StopOnSigterm`, makes the runtime folder,
+    the `cannot take back` line and carries on; the signal fd is
+    `WatchSignals`'s, in the program and in tests).
+  - `main.cc`: `WatchSignals`, makes the runtime folder,
     `Bind`s the socket, `DropPrivileges`, `Listen`s, serves, then removes the socket and exits 0
     (R7).
 
@@ -971,3 +971,4 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-14 | System edges (listener) | The listener's `sendmsg` flags include `MSG_DONTWAIT`, so a reply that can't be sent at once ends the connection (R3). | rebuild-2 spec-reviewer 3. |
 | 2026-11-14 | Shared seat facts, Decisions | `shared/interface.h` is listed, with why the core's ports keep their own copy of its rule; `seat_client`'s entry names `Waits`; the check-before-open decision names `openat2`, not `O_NOFOLLOW`. | rebuild-4 architecture-reviewer 2, spec-reviewer 2. |
 | 2026-11-15 | Shared seat facts, Boundary types, Gates and tests | `shared/protocol` and `test_protocol` are gone, and the seat messages are decoded by `protocol/seat.h`; the `fuzz` gate builds the generated decoders' harnesses in place of `fuzz_seat_request`. | scene-workers R60, R8 and Q2. |
+| 2026-11-15 | System edges (stop, server, main) | `StopOnSigterm` becomes `WatchSignals`, which also takes `SIGCHLD`, with `TakeSignals`; `Serve` reads its signal descriptor. | scene-workers R12: the helper reaps its children when `SIGCHLD` arrives. |

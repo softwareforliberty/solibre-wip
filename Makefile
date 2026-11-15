@@ -339,6 +339,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_display-protocol := shared protocol
     CXX_LAYERS_seat-core      := shared seat-helper/core
     CXX_LAYERS_seat-sys       := shared seat-helper/core seat-helper/sys
+    # Its programs start real processes, so they sit apart from the sys
+    # tests that the layer names; the audit runs them as an unprivileged user.
+    CXX_LAYERS_seat-process   := shared seat-helper/core seat-helper/sys
+    CXX_TESTS_seat-process    := tests/$(DISPLAY_BUNDLE)/seat-helper/process
     CXX_LAYERS_display-core   := display-core/core
     CXX_LAYERS_display-text   := display-core/core display-core/text
     CXX_LAYERS_display-sys    := display-core/core display-core/sys
@@ -354,17 +358,19 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_display-protocol := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-core      := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-sys       := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_seat-process   := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-core   := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-text   := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-sys    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-render := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core display-shared display-protocol seat-core seat-sys \
+        kdl-core display-shared display-protocol seat-core seat-sys seat-process \
         display-core display-text display-sys display-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_seat-sys     := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
+    CXX_INCLUDES_seat-process := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_display-core := -Isrc/$(DISPLAY_BUNDLE)/display-core \
         -Isrc/$(KDL_BUNDLE)
     # The text and render kinds also read the native FreeType and HarfBuzz
@@ -392,13 +398,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # codec; the shared transport comes with each kind's shared layer.
     CXX_ALSO_seat-core        = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_seat-sys         = $(PROTOGEN_DIR)/seat.cc
+    CXX_ALSO_seat-process     = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_display-sys      = $(CXX_ALSO_display-core) \
         $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc) $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_display-text     := $(CXX_ALSO_display-core)
     CXX_ALSO_display-render   := $(CXX_ALSO_display-core)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
     cxx_kind_layer = $(lastword $(CXX_LAYERS_$(1)))
-    cxx_kind_tests = tests/$(call cxx_kind_bundle,$(1))/$(call cxx_kind_layer,$(1))
+    cxx_kind_tests = $(or $(CXX_TESTS_$(1)),tests/$(call cxx_kind_bundle,$(1))/$(call cxx_kind_layer,$(1)))
     CXX_TEST_PROGRAMS := $(foreach k,$(CXX_TEST_KINDS),$(patsubst \
         $(call cxx_kind_tests,$(k))/test_%.cc,$(k)/test_%,$(wildcard \
         $(call cxx_kind_tests,$(k))/test_*.cc)))

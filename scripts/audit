@@ -402,6 +402,45 @@ readonly DISPLAY_TESTS='folder="$1"
   done
   exit "${status}"'
 
+# The container's script for the helper's real-process programs: each runs as
+# an unprivileged user (65534) holding only CAP_SETUID and CAP_SETGID, as
+# permitted, effective and ambient capabilities, which is what the helper
+# holds when it starts its children. The folder, then the programs.
+# shellcheck disable=SC2016 # The container's shell expands these.
+readonly SEAT_PROCESS_TESTS='folder="$1"
+  shift
+  status=0
+  for program in "$@"; do
+    scratch="$(mktemp -d)"
+    chmod 777 "${scratch}"
+    setpriv --reuid=65534 --regid=65534 --clear-groups \
+      --bounding-set=-all,+setuid,+setgid --inh-caps=-all,+setuid,+setgid \
+      --ambient-caps=-all,+setuid,+setgid \
+      "${folder}/${program}" "${scratch}" || status=1
+  done
+  exit "${status}"'
+
+# Runs the seat helper's real-process test programs, the gate's build of them,
+# as that user in a read-only container that has dropped every capability but
+# the three the launcher needs (CAP_SETPCAP to limit the bounding set), offline.
+seat_process_tests() {
+  local listing program programs=() scope
+  listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1
+  while read -r program _; do
+    [[ "${program}" != seat-process/* ]] || programs+=("${program}")
+  done <<<"${listing}"
+  if ((${#programs[@]} == 0)); then
+    echo "no seat-process test program"
+    return 1
+  fi
+  scope="$(sh scripts/checkout-id.sh)" || return 1
+  docker run --rm --network none --cap-drop ALL --cap-add SETUID \
+    --cap-add SETGID --cap-add SETPCAP --tmpfs /tmp:rw,mode=1777 \
+    -v "${PWD}:/os:ro" -v "${OBJ_VOLUME}:/os/build/obj:ro" -w /os "${IMAGE}" \
+    sh -c "${SEAT_PROCESS_TESTS}" sh "/os/build/obj/tests/gate-${scope}" \
+    "${programs[@]}"
+}
+
 # Runs our libudev's test programs as the non-root identity, the gate's build
 # of them, in a read-only container that has dropped every capability, offline.
 udev_tests_as_display() {
@@ -492,6 +531,7 @@ main() {
   check 'shell coverage' shell_coverage
   check 'c mutation tests' c_mutation_tests
   check 'udev tests as display' udev_tests_as_display
+  check 'seat process tests' seat_process_tests
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2

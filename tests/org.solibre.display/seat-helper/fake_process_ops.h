@@ -54,6 +54,16 @@ class FakeProcessOps : public ProcessOps {
     return some_remain_;
   }
 
+  [[nodiscard]] std::vector<ReapedProcess> Reap() override {
+    ++reaps_;
+    return std::exchange(reaped_, {});
+  }
+
+  /// What the next `Reap` gives.
+  void QueueReaped(const ReapedProcess &process) { reaped_.push_back(process); }
+  /// How many times children were reaped.
+  [[nodiscard]] int Reaps() const { return reaps_; }
+
   void RejectAsASocket(int fd) { not_a_socket_ = fd; }
   void FailStartsWith(int error) { start_error_ = error; }
   void FailSignalsWith(int error) { signal_error_ = error; }
@@ -73,6 +83,8 @@ class FakeProcessOps : public ProcessOps {
   int signal_error_ = 0;
   bool some_remain_ = false;
   int sweeps_ = 0;
+  int reaps_ = 0;
+  std::vector<ReapedProcess> reaped_;
   std::int32_t next_pid_ = 100;
   std::vector<StartCall> starts_;
   std::vector<std::pair<std::int32_t, int>> signals_;

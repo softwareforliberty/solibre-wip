@@ -10,6 +10,7 @@
 #include <set>
 #include <span>
 #include <string_view>
+#include <vector>
 
 #include "protocol/seat.h"
 #include "shared/interface.h"
@@ -18,6 +19,14 @@ namespace solibre::display {
 
 /// The two programs the helper starts (R9, R10).
 enum class Program { kWorker, kTestClient };
+
+/// A process the helper started that has ended: how, and its exit status or
+/// the signal that killed it.
+struct ReapedProcess {
+  std::int32_t pid = 0;
+  protocol::seat::EndedHow how = protocol::seat::EndedHow::kExited;
+  std::int32_t value = 0;
+};
 
 /// What the helper asks of the system about processes.
 class ProcessOps : public Interface {
@@ -30,6 +39,11 @@ class ProcessOps : public Interface {
   /// pid, or the errno; a failure leaves no process.
   [[nodiscard]] virtual std::expected<std::int32_t, int> Start(
       Program program, std::span<const int> fds, std::string_view argument) = 0;
+
+  /// Collects every child that has ended since the last call, and gives those
+  /// the helper started. A child it did not start, or whose start failed, is
+  /// collected and not given (R12).
+  [[nodiscard]] virtual std::vector<ReapedProcess> Reap() = 0;
 
   /// Sends `signal` to a process the helper started.
   [[nodiscard]] virtual std::expected<void, int> Signal(std::int32_t pid,

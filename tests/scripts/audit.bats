@@ -33,6 +33,7 @@ case "$*" in
   *_lint-gui-check*) [ -z "${CXX_EDGES_FAIL:-}" ] || exit 1 ;;
   *_fuzz*) [ -z "${FUZZ_FAILS:-}" ] || exit 1 ;;
   *_seat-imports*) [ -z "${SEAT_IMPORTS_FAIL:-}" ] || exit 1 ;;
+  *setpriv*) [ -z "${SEAT_PROCESS_FAILS:-}" ] || exit 1 ;;
   *--user*) [ -z "${DISPLAY_FAILS:-}" ] || exit 1 ;;
   *coverage_summary*) echo "shell coverage: 90.0% of 10 lines" ;;
 esac
@@ -594,6 +595,92 @@ display_script() {
   run grep -nE "^  check '(c mutation tests|udev tests as display)'" scripts/audit
   [[ "${lines[0]}" == *"check 'c mutation tests' c_mutation_tests" ]]
   [[ "${lines[1]}" == *"check 'udev tests as display' udev_tests_as_display" ]]
+}
+
+# Covers: scene-workers R9, R10, R12
+@test "the seat-process programs run in a container with only the launcher's capabilities, from the gate's build" {
+  export LISTING=$'core/test_a src/a.c\nseat-process/test_p src/p.cc\nseat-sys/test_q src/q.cc'
+
+  audit_function seat_process_tests
+
+  [[ "${status}" -eq 0 ]]
+  docker_lines 'setpriv'
+  [[ "${#lines[@]}" -eq 1 ]]
+  line="${lines[0]}"
+  [[ "${line}" == *"--cap-drop ALL "* ]]
+  [[ "${line}" == *"--cap-add SETUID "* ]]
+  [[ "${line}" == *"--cap-add SETGID "* ]]
+  [[ "${line}" == *"--cap-add SETPCAP "* ]]
+  [[ "${line}" == *"--network none "* ]]
+  [[ "${line}" != *"--user"* ]]
+  [[ "${line}" == *"-v ${work}/repo:/os:ro "* ]]
+  [[ "${line}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj:ro "* ]]
+  [[ "${line}" == *" /os/build/obj/tests/gate-"*" seat-process/test_p "* ]]
+  [[ "${line}" != *"seat-sys/test_q"* ]]
+}
+
+# Covers: scene-workers R9, R10, R12
+@test "a seat-process program that fails fails the check" {
+  export LISTING=$'seat-process/test_p src/p.cc' SEAT_PROCESS_FAILS=1
+
+  audit_function seat_process_tests
+
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: scene-workers R9, R10, R12
+@test "no seat-process program to run fails the check and says so" {
+  export LISTING=$'core/test_a src/a.c'
+
+  audit_function seat_process_tests
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"no seat-process test program"* ]]
+}
+
+# The container's script, with a `setpriv` that records its options and runs
+# the program, on programs that report what they were given.
+seat_process_script() {
+  mkdir -p "${work}/programs/seat-process" "${work}/fake"
+  cat >"${work}/fake/setpriv" <<'SETPRIV'
+#!/bin/sh
+echo "$*" >>"${SETPRIV_LOG}"
+while [ "${1#--}" != "$1" ]; do shift; done
+exec "$@"
+SETPRIV
+  # shellcheck disable=SC2016 # The program's shell expands these.
+  printf '#!/bin/sh\n[ -d "$1" ] && [ -w "$1" ] || exit 3\n' \
+    >"${work}/programs/seat-process/test_ok"
+  printf '#!/bin/sh\nexit 1\n' >"${work}/programs/seat-process/test_bad"
+  chmod +x "${work}/fake/setpriv" "${work}"/programs/seat-process/test_*
+  export SETPRIV_LOG="${work}/setpriv.log"
+  # shellcheck disable=SC1090
+  (source "${audit}" && PATH="${work}/fake:${PATH}" sh -c "${SEAT_PROCESS_TESTS}" sh "${work}/programs" "$@")
+}
+
+# Covers: scene-workers R9, R10, R12
+@test "the seat-process container's script runs each program as 65534 with only CAP_SETUID and CAP_SETGID, in a scratch folder anyone may write" {
+  run seat_process_script seat-process/test_bad seat-process/test_ok
+
+  [[ "${status}" -eq 1 ]]
+  [[ "$(wc -l <"${work}/setpriv.log")" -eq 2 ]]
+  run sort -u "${work}/setpriv.log"
+  [[ "${#lines[@]}" -eq 2 ]]
+  [[ "${lines[0]}" == "--reuid=65534 --regid=65534 --clear-groups --bounding-set=-all,+setuid,+setgid --inh-caps=-all,+setuid,+setgid --ambient-caps=-all,+setuid,+setgid "* ]]
+}
+
+# Covers: scene-workers R9, R10, R12
+@test "the seat-process container's script passes when every program does" {
+  run seat_process_script seat-process/test_ok
+
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: scene-workers R9, R10, R12
+@test "the seat-process programs run as the last check, after the libudev programs" {
+  run grep -nE "^  check '(udev tests as display|seat process tests)'" scripts/audit
+  [[ "${lines[0]}" == *"check 'udev tests as display' udev_tests_as_display" ]]
+  [[ "${lines[1]}" == *"check 'seat process tests' seat_process_tests" ]]
 }
 
 # Covers: process-identities R18, gui-toolchain R42

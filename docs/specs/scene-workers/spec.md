@@ -170,11 +170,15 @@ the developer through `make run` and `make smoke-test`.
   connection, as fd 3 and the second, the core channel, as fd 4, and
   replies `ok` with its pid. Other descriptors give `EINVAL`, 16 workers
   started and not yet ended on this connection give `EAGAIN`, and a start
-  that fails gives its errno; in each case it closes both descriptors.
+  that fails gives its errno; in each case it closes both descriptors. A
+  failure in the new process before it runs the program gives `ok`, then
+  `ended` with exit status 127.
 - **R10:** For `start-app`, the helper starts the test client as `app` (a
   started process) with its one argument the request's title, and replies
-  `ok` with its pid; 16 apps started and not yet ended give `EAGAIN`, and a
-  start that fails gives its errno. It starts no other program.
+  `ok` with its pid; 16 apps started and not yet ended give `EAGAIN`, a
+  start that fails gives its errno, and a failure in the new process before
+  it runs the program gives `ok`, then `ended` with exit status 127, as in
+  R9. It starts no other program.
 - **R11:** For `signal`, naming a pid that this connection started and the
   helper hasn't yet reported ended, and `SIGTERM` or `SIGKILL`, the helper
   sends that signal to that process and replies `ok`. Another pid gives
@@ -914,3 +918,5 @@ None.
 | 2026-11-15 | Q4 | The sealed memory unit split from the transport is outside the count too. | spike-1 architecture-reviewer 4: the helper links only the packet transport now. |
 | 2026-11-15 | R4, Schema files | The decoder rejects a string or list shorter than its `min` and a memfd whose stated size is outside its `min` to `max`. | spec-5 spec-reviewer 1. |
 | 2026-11-15 | Schema files | Enum, struct and message names are unique across all three, value and field names within their parent. | spec-5 spec-reviewer 2. |
+| 2026-11-15 | R9, R10 | A failure in the new process before it runs the program gives `ok`, then `ended` exited 127. | spike-1 spec-reviewer 29. |
+| 2026-11-15 | R10 | The 127 rule is stated without R9's closing of descriptors. | spec-5 spec-reviewer 4. |

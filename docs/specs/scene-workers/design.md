@@ -293,9 +293,19 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
       them, `umask(022)`, `chdir("/")`, `setgroups(0)`, `setresgid`,
       `setresuid` and `PR_SET_NO_NEW_PRIVS`, with an empty environment. It
       `_exit`s 127 on a failure, which the reaper reports.
+    - Before `setsid` the child closes its copy of a close-on-exec pipe's
+      write end, then reads one byte from the read end. The parent closes
+      the read end once `fork` returns, and writes the byte once
+      `pidfd_open` has given the child's pidfd; if that fails, the parent
+      closes the write end unwritten, so the child reads end-of-file and
+      `_exit`s before it runs anything, and `Start` gives the errno. No
+      started process is ever left without a pidfd. `ProcessTable` takes
+      its `pidfd_open` call as a seam, so a test can make it fail.
     - `Signal` and the sweep work as [Approach](#approach) says.
     - `Reap()` drains `waitid(WNOHANG)` after the `signalfd` reports
-      `SIGCHLD`.
+      `SIGCHLD`. It reports `ended` only for a child in the table, and reaps
+      any other unreported, such as a gated child whose `Start` gave the
+      errno, so the core never hears of a pid it had no `ok` for (R12).
   - `sys/stop`: the `signalfd` takes `SIGCHLD` too.
   - `sys/privileges`: `DropPrivileges` drops every capability from the
     bounding set, clears the ambient set, and keeps `CAP_SETUID` and
@@ -809,7 +819,9 @@ Every program is single-threaded, with one event loop. There are no locks.
   audit's launcher. It starts real children and checks each one's `status`,
   descriptors, session, umask, folder and environment. It also covers
   signalling through pidfds and ending the identities' processes, R13
-  included. The audit also runs `fuzz` (Q2), `component_rebuilds.bats`
+  included, and a `pidfd_open` forced to fail through `ProcessTable`'s
+  seam: `Start` gives the errno, and the child exits without running the
+  program, leaving no process. The audit also runs `fuzz` (Q2), `component_rebuilds.bats`
   (R58), Mull, the edge lint and the smoke test.
 - **Left out of the floor (Q1):** these need root, a real sandbox or QEMU,
   so the smoke rows prove them: `<S>/sys/process_ops.cc`'s child side
@@ -974,3 +986,6 @@ folders under their new paths.
 | 2026-11-15 | Approach, Shared transport, Shared sealed memory, Display core (`worker_channels` `SealText`), Scene worker (`MapText`'s write seal), Build, Gates and tests, Boundary rules, Testing | Sealed memory moves to `shared/sealed`, which the helper doesn't link; it gains `SealText` and `MapSealed`'s required seals. | spike-1 architecture-reviewer 4 (the helper's imports grew memfd and `mmap` calls), security-reviewer 2 (R28's write seal). |
 | 2026-11-15 | Approach (wire format), Sandbox for musl | A memfd's byte count runs from its `min`; the sandbox's argument rule limits are named. | The spec's R4 and R56; spec-5 spec-reviewer 1 and 5. |
 | 2026-11-15 | Change log | Rows for the codecs' `Out` and sealed memory name the components they missed; the spike departures row is marked as history. | design-3 architecture-reviewer 6. |
+| 2026-11-15 | Seat helper (`process_ops`), Gates and tests | The child waits on a pipe until its pidfd exists; the imports gain `pipe2`. | spike-1 security-reviewer 3, resource-leak-reviewer 2: a failed `pidfd_open` left an untracked worker. |
+| 2026-11-15 | Seat helper (`process_ops`), Testing (audit `seat-process`) | The child closes the pipe's write end before it reads, the parent the read end after `fork`; `pidfd_open` is a seam, and the audit forces it to fail. | design-3 architecture-reviewer 4: a child holding the write end never saw end-of-file. |
+| 2026-11-15 | Seat helper (`process_ops` `Reap`) | `Reap()` reports `ended` only for a child in the table and reaps any other unreported. | spike-2 architecture-reviewer 2: the pipe gate relies on this rule, which the design didn't state. |

@@ -22,6 +22,7 @@
 #include "shared/transport.h"
 #include "shared/unique_fd.h"
 #include "sys/listener.h"
+#include "sys/stop.h"
 
 // poll.h is the header musl and glibc both have; the check wants glibc's
 // <sys/poll.h>, which musl turns into a warning.
@@ -88,11 +89,12 @@ bool Carry(int fd, const Step &step, const LogLine &log) {
 
 // Reads one message and gives it to the session. False when the connection is
 // over: the peer is gone, the message is rejected, or the reply cannot be
-// sent.
+// sent. A receive that is interrupted, or finds nothing after all, leaves the
+// connection as it is: ending it would end every worker and app (R13).
 bool ServeMessage(HelperConnection &connection, const LogLine &log) {
   auto received = Receive(connection.Fd(), seat::kMaxSize);
   if (!received) {
-    return false;
+    return received.error() == EINTR || received.error() == EAGAIN;
   }
   std::optional<Incoming> incoming = *std::move(received);
   if (!incoming) {
@@ -153,13 +155,27 @@ void End(std::optional<HelperConnection> &connection, const Ports &ports) {
   connection.reset();
 }
 
+// R12: every child that has ended is reaped, and the connection hears of those
+// it started. Ends the connection when an `ended` cannot be sent.
+void ReapChildren(std::optional<HelperConnection> &connection,
+                  const Ports &ports) {
+  for (const ReapedProcess &ended : ports.processes->Reap()) {
+    if (connection &&
+        !Carry(connection->Fd(),
+               connection->Session().Reaped(ended.pid, ended.how, ended.value),
+               *ports.log)) {
+      End(connection, ports);
+    }
+  }
+}
+
 bool Ready(const pollfd &entry, int events) {
   return (entry.revents & events) != 0;
 }
 
 }  // namespace
 
-std::expected<void, int> Serve(int listener, int stop_fd, uid_t display_uid,
+std::expected<void, int> Serve(int listener, int signal_fd, uid_t display_uid,
                                DeviceOps &devices, ProcessOps &processes,
                                std::string_view devices_folder,
                                const LogLine &log) {
@@ -167,15 +183,21 @@ std::expected<void, int> Serve(int listener, int stop_fd, uid_t display_uid,
   std::optional<HelperConnection> connection;
   while (true) {
     std::array<pollfd, 3> fds = {
-        {{stop_fd, POLLIN, 0},
+        {{signal_fd, POLLIN, 0},
          {listener, POLLIN, 0},
          {connection ? connection->Fd() : -1, POLLIN, 0}}};
     if (::poll(fds.data(), fds.size(), -1) == -1 && errno != EINTR) {
       return std::unexpected(errno);
     }
     if (Ready(fds[0], POLLIN)) {
-      End(connection, ports);
-      return {};
+      const Signals signals = TakeSignals(signal_fd);
+      if (signals.terminate) {
+        End(connection, ports);
+        return {};
+      }
+      if (signals.child_ended) {
+        ReapChildren(connection, ports);
+      }
     }
     if (connection && Ready(fds[2], POLLIN | POLLHUP | POLLERR)) {
       if (!ServeMessage(*connection, log)) {
