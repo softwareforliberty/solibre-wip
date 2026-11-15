@@ -128,7 +128,8 @@ the developer through `make run` and `make smoke-test`.
   makes the generator print `<schema>: <where>: <problem>` to stderr, exit
   1 and leave its outputs as they were. A schema that can't be read, or
   isn't valid KDL, prints `<schema>: ` and the strerror or the parser's
-  message, the same way. Other arguments print
+  message, the same way. An output it can't write prints
+  `<output folder>: <strerror>` and exits 1. Other arguments print
   `usage: python -m tools.protogen <schema> <output folder>` and exit 2.
 - **R4:** A generated decoder turns any bytes, with the descriptors that
   came with them, into either one message the other side may send in the
@@ -908,6 +909,7 @@ None.
 | 2026-11-15 | R15, R60 | The helper's bounding set is now empty, with `CAP_SETUID` and `CAP_SETGID` only permitted and effective; display-core's `display identities` row follows through R60. | Only `CAP_SETPCAP` can drop a bounding capability, so the started processes could not clear the two from theirs; found writing the design. |
 | 2026-11-15 | R15 | The helper also reads `/virtual/processes`. | R13 must find every process of `display-worker` and `app`, not only those the helper started; found writing the design. |
 | 2026-11-15 | Schema files, Interfaces | Strings, lists and memfds take an optional `min`; enums, structs and messages share one namespace; `set-surface` names its pixel size `pixel-width` and `pixel-height`. | The tables already give minimum lengths (a title of 1 to 128 bytes); `width` and `height` are the node's box. Found writing the generator. |
+| 2026-11-15 | R3 | An output the generator can't write prints `<output folder>: <strerror>` and exits 1. | spike-1 spec-reviewer 37. |
 | 2026-11-15 | R28 | The theme's buffer is also sealed against writes. | spike-1 security-reviewer 2: a worker could rewrite the theme the later workers parse. |
 | 2026-11-15 | Q4 | The sealed memory unit split from the transport is outside the count too. | spike-1 architecture-reviewer 4: the helper links only the packet transport now. |
 | 2026-11-15 | R4, Schema files | The decoder rejects a string or list shorter than its `min` and a memfd whose stated size is outside its `min` to `max`. | spec-5 spec-reviewer 1. |

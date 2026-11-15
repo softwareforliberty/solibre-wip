@@ -252,6 +252,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     GUI_CHECK_BUNDLE  := org.solibre.gui-check
     KDL_BUNDLE        := org.solibre.kdl
     DISPLAY_BUNDLE    := org.solibre.display
+    # The protocol codecs (scene-workers R2): one stamp per schema, and the
+    # header and source it makes, in the folder the programs include them from.
+    PROTOGEN_SRC := $(wildcard tools/protogen/*.py) $(KDLNODES_SRC)
+    PROTOGEN_OUT := $(OBJ)/protogen
+    PROTOGEN_DIR := $(PROTOGEN_OUT)/protocol
+    PROTOCOLS    := $(patsubst src/$(DISPLAY_BUNDLE)/protocol/%.kdl,%,\
+        $(wildcard src/$(DISPLAY_BUNDLE)/protocol/*.kdl))
+    PROTOGEN_HEADERS := $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .h,$(PROTOCOLS)))
     SEAT_HELPER_COMMAND  := seat-helper
     DISPLAY_CORE_COMMAND := display-core
 
@@ -434,7 +442,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # ── Paths ─────────────────────────────────────────────────────────────────
     # Precious, so .DELETE_ON_ERROR keeps the last good outputs when the generator
     # fails (R7).
-    .PRECIOUS: $(PATHS_H) $(PATHS_MK)
+    # The protocol stamps are precious too: they stand between a schema and its
+    # outputs, and make would delete them as intermediates.
+    .PRECIOUS: $(PATHS_H) $(PATHS_MK) $(PROTOGEN_DIR)/%.stamp
     .PHONY: _paths
     _paths: $(PATHS_H) $(PATHS_MK)
 
@@ -504,7 +514,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # A C++ test takes its bundle's folder, which its includes start from, and
     # the generated headers' (<solibre/paths.h>).
     test_cppflags = $(if $(call is_cxx,$(1)),-Isrc/$(call cxx_bundle,$(1)) \
-        $(CXX_INCLUDES_$(call test_kind,$(1))) -I$(OBJ)/include, \
+        $(CXX_INCLUDES_$(call test_kind,$(1))) -I$(OBJ)/include \
+        -I$(PROTOGEN_OUT), \
         $(if $(call is_sandbox,$(1)),$(SANDBOX_CPPFLAGS), \
         $(if $(filter core,$(call test_kind,$(1))),,$(INIT_CPPFLAGS))))
     test_deps = $(if $(call is_cxx,$(1)),$(NATIVE_CXX_DEPS) $(PATHS_H) \
@@ -584,7 +595,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     object_program = $(call objs_program,$*)
     test_object_flags = $(call test_cppflags,$(1)) $(call test_dep_flags,$(1))
 
-    $(TEST_OBJ)/%.o: $$(object_deps)
+    $(TEST_OBJ)/%.o: $$(object_deps) | $(PROTOGEN_HEADERS)
 	mkdir -p $(dir $@)
 	$(call test_compile,$(object_program)) $(call test_object_flags,$(object_program)) -c -o $@ $<
 
@@ -840,6 +851,21 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Both generated headers, for the gate's C checks.
     .PHONY: _headers
     _headers: $(PATHS_H) $(IDENTITIES_H)
+
+    # One run makes both outputs of a schema and rewrites only those whose bytes
+    # changed (R2), so the stamp stands for both and the outputs have no recipe
+    # of their own. The headers are order-only prerequisites of every object that
+    # may include them, so a changed header recompiles through the .d files.
+    $(PROTOGEN_DIR)/%.stamp: src/$(DISPLAY_BUNDLE)/protocol/%.kdl $(PROTOGEN_SRC)
+	mkdir -p $(PROTOGEN_DIR)
+	$(PYBIN)/python -m tools.protogen $< $(PROTOGEN_DIR)
+	touch $@
+
+    $(PROTOGEN_DIR)/%.h $(PROTOGEN_DIR)/%.cc: $(PROTOGEN_DIR)/%.stamp
+	$(NO_COMMAND)
+
+    .PHONY: _protogen
+    _protogen: $(PROTOGEN_HEADERS)
 
     # ── Sandbox helper ───────────────────────────────────────────────────────
     # A static library that each program using it links, so it is in no
@@ -1552,7 +1578,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     SEAT_OBJECTS      := $(patsubst $(SEAT_SRC_DIR)/%.cc,$(SEAT_WORK)/%.o,$(SEAT_SOURCES)) \
         $(patsubst $(SHARED_SRC_DIR)/%.cc,$(SEAT_WORK)/shared/%.o,$(SEAT_SHARED))
     SEAT_LINKS        := $(LIBCXX_BUNDLE)
-    SEAT_CXXFLAGS     := -I$(SEAT_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) -I$(OBJ)/include
+    SEAT_CXXFLAGS     := -I$(SEAT_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) -I$(OBJ)/include \
+        -I$(PROTOGEN_OUT)
     SEAT_FLAGS_FILE   := $(OBJ)/seat-helper-flags
     SEAT_LINK_LIBS    ?= -nostdlib++ -lc++
 
@@ -1563,11 +1590,11 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     SEAT_OBJECT_DEPS := $(SEAT_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
 
-    $(SEAT_WORK)/%.o: $(SEAT_SRC_DIR)/%.cc $(SEAT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H)
+    $(SEAT_WORK)/%.o: $(SEAT_SRC_DIR)/%.cc $(SEAT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
 	mkdir -p $(dir $@)
 	$(CXX_TARGET) $(SEAT_CXXFLAGS) -MMD -MP -c -o $@ $<
 
-    $(SEAT_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(SEAT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H)
+    $(SEAT_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(SEAT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
 	mkdir -p $(dir $@)
 	$(CXX_TARGET) $(SEAT_CXXFLAGS) -MMD -MP -c -o $@ $<
 
@@ -2002,7 +2029,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(XKBCOMMON_PREFIX)/include $(FREETYPE_PREFIX)/include/freetype2 \
         $(HARFBUZZ_PREFIX)/include/harfbuzz
     DISPLAY_CXXFLAGS = -I$(DISPLAY_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
-        -I$(KDL_SRC_DIR) -I$(OBJ)/include \
+        -I$(KDL_SRC_DIR) -I$(OBJ)/include -I$(PROTOGEN_OUT) \
         $(addprefix -isystem ,$(DISPLAY_LIBRARY_INCLUDES))
     DISPLAY_FLAGS_FILE := $(OBJ)/display-flags
     DISPLAY_DIGESTS   = $(DIGESTS)/toolchain $(call link_digests,$(DISPLAY_LINKS))
@@ -2039,7 +2066,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     # The libraries' digests come before an object without making it again: the
     # headers it reads must be in place, and any that change are found in the
     # dependency files.
-    DISPLAY_ORDER := $(PATHS_H) $(IDENTITIES_H) $(call link_digests,$(DISPLAY_LINKS))
+    DISPLAY_ORDER := $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS) \
+        $(call link_digests,$(DISPLAY_LINKS))
     $(DISPLAY_WORK)/%.o: $(DISPLAY_SRC_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
 	mkdir -p $(dir $@)
 	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<

@@ -149,7 +149,8 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     `render_source(interface) -> str`, both deterministic.
   - `__main__.py`: `main(argv) -> int` handles R3's usage, read and parse
     errors. It renders both files before writing either, and writes each
-    through `<name>.new` and a rename, only when its bytes differ (R2).
+    through `<name>.new` and a rename, only when its bytes differ (R2),
+    writing both `.new` files before renaming either.
 
 ### Generated codecs: `build/obj/protogen/protocol/<interface>.{h,cc}`
 
@@ -955,4 +956,5 @@ folders under their new paths.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-15 | Components (Scene worker, Seat helper, Drawing) | The spike merges `CoreSession`, `AppSession` and `RegionTracker` into `Worker`, `SeatSession` into `sys/server`, and compiles `drawing/`, `render/` and `text/` into each program instead of `libdisplay-graphics.a`; `Fonts::Load` takes a `FontBytes` overload for the worker, and `KeyPress` gains `keysym`. | The spike's shortest path. History only: the design never took these, the rebuild follows the design's split, and the departures are the rebuild plan's lessons (spike-1 architecture-reviewer 1). |
+| 2026-11-15 | Generator, Build | Both `.new` files are written before either is renamed; objects take the generated headers as order-only prerequisites. | spike-1 bug-reviewer 19 and 7. |
 | 2026-11-15 | Approach, Shared transport, Shared sealed memory, Display core (`worker_channels` `SealText`), Scene worker (`MapText`'s write seal), Build, Gates and tests, Boundary rules, Testing | Sealed memory moves to `shared/sealed`, which the helper doesn't link; it gains `SealText` and `MapSealed`'s required seals. | spike-1 architecture-reviewer 4 (the helper's imports grew memfd and `mmap` calls), security-reviewer 2 (R28's write seal). |
