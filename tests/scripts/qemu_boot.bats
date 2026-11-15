@@ -281,6 +281,18 @@ lacks() {
 }
 
 # Covers: parallel-checkouts R21
+@test "a comma in the firmware code's path is doubled in -drive" {
+  mkdir -p "${work}/p,q/share/qemu"
+  cp "${firmware}" "${template}" "${work}/p,q/share/qemu/"
+  printf '#!/bin/sh\necho "%s"\n' "${work}/p,q" >"${work}/bin/brew"
+
+  run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
+
+  [[ "${status}" -eq 0 ]]
+  grep -qxF "if=pflash,format=raw,unit=0,readonly=on,file=${work}/p,,q/share/qemu/edk2-x86_64-code.fd" "${work}/argv"
+}
+
+# Covers: parallel-checkouts R21
 @test "without a title there is no name" {
   run scripts/qemu.sh uefi "${disk}" --vars "${vars}"
 

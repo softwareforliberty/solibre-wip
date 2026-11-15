@@ -49,6 +49,11 @@ copy_and_check() {
   "${PYTHON}" -m tools.vendortree check "$2" >&2
 }
 
+# Says that seeding a package failed, so that it will be downloaded.
+report_failed() {
+  printf 'seeding %s failed; it will be downloaded\n' "$1"
+}
+
 # Seeds one package, in a subshell, so that its variables are its own.
 # Arguments: the package dir and the name of its main volume.
 seed_package() (
@@ -71,7 +76,7 @@ seed_package() (
     exit 0
   fi
   empty_folder "${own}" || true
-  printf 'seeding %s failed; it will be downloaded\n' "${pkg}"
+  report_failed "${pkg}"
 )
 
 # The container's half: seeds each <package dir> <main volume> pair, in turn.
@@ -83,7 +88,7 @@ copy_all() {
   while [ "$#" -gt 0 ]; do
     # A failure the package itself didn't report still leaves the others.
     seed_package "$1" "$2" \
-      || printf 'seeding %s failed; it will be downloaded\n' "$1"
+      || report_failed "$1"
     shift 2
   done
 }
@@ -104,9 +109,8 @@ is_listed() {
 }
 
 # The host's half, in a subshell so that its variables are its own, given the
-# image and the triples: finds the main volumes that
-# exist with one inspect, then runs the container half on those packages in one
-# offline container. The repository is read-only and every main volume is
+# image and the triples: finds the main volumes that exist with one inspect,
+# then runs the container half on those packages in one offline container. The repository is read-only and every main volume is
 # mounted read-only (R10, R11).
 host() (
   triple_args=$(($# - 1))

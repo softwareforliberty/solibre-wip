@@ -89,8 +89,9 @@ Alternatives considered:
     quote escaped as `'\''`, each path in double quotes.
   - `stop` runs `pkill -f '^([^ ]*/)?qemu-system-x86_64 .*file=<path>,'`,
     where `<path>` is `$(CURDIR)/build/solibre.img` with each comma doubled,
-    as qemu.sh writes it, passed through an `ere_quote` function that
-    escapes each ERE metacharacter and single quote. Status 1
+    as qemu.sh writes it. `ere_quote` escapes each ERE metacharacter, and
+    the single quotes are escaped both in its shell argument and in
+    `STOP_DISK`. Status 1
     (no match) counts as success.
   - `clean` and `distclean` remove names that end in `$(CHECKOUT_SUFFIX)`,
     with a `-` on each `docker ... rm` line. `clean` removes the image

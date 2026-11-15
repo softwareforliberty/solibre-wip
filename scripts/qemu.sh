@@ -45,6 +45,16 @@ usage() {
 }
 
 #######################################
+# Print the argument with each comma doubled, as QEMU reads a literal comma
+# in an option's value.
+# Arguments:
+#   The text to escape.
+#######################################
+qemu_escape() {
+  printf '%s\n' "${1//,/,,}"
+}
+
+#######################################
 # Print the Homebrew QEMU prefix, or the UEFI firmware error and exit 1.
 #######################################
 qemu_prefix() {
@@ -93,8 +103,8 @@ uefi_args() {
     }
   fi
   printf '%s\n' \
-    -drive "if=pflash,format=raw,unit=0,readonly=on,file=${code//,/,,}" \
-    -drive "if=pflash,format=raw,unit=1,file=${vars//,/,,}"
+    -drive "if=pflash,format=raw,unit=0,readonly=on,file=$(qemu_escape "${code}")" \
+    -drive "if=pflash,format=raw,unit=1,file=$(qemu_escape "${vars}")"
 }
 
 #######################################
@@ -173,7 +183,7 @@ boot() {
   local extra
   local -a args=(
     -machine q35 -cpu max -smp 2 -m 2G -no-reboot
-    -drive "file=${disk//,/,,},if=none,id=disk,format=raw"
+    -drive "file=$(qemu_escape "${disk}"),if=none,id=disk,format=raw"
     -device "virtio-blk-pci,drive=disk"
   )
   if [[ "${mode}" == uefi ]]; then
@@ -189,7 +199,7 @@ boot() {
   mapfile -t -O "${#args[@]}" args < <(console_args "${serial}" "${pipe}" "${screen}")
   args+=(-device qemu-xhci -device usb-tablet)
   if [[ -n "${title}" ]]; then
-    args+=(-name "guest=${title//,/,,}")
+    args+=(-name "guest=$(qemu_escape "${title}")")
   fi
   if [[ -n "${qmp}" ]]; then
     args+=(-chardev "pipe,id=qmp,path=${qmp}" -mon "chardev=qmp,mode=control")
