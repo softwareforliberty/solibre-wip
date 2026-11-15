@@ -64,7 +64,8 @@ bool Overlap(const Member &a, const Member &b) {
 
 // Rule 2: each name follows the key name rule and is unique among its
 // siblings, and no member is bound twice. A group holds the members of its
-// keys, so groups and keys are compared only with their own kind.
+// keys and groups, so groups and keys are compared only with their own kind,
+// and a group never with those that hold it.
 Checked CheckNames(const SchemaTree &tree) {
   std::set<std::string> paths;
   for (std::size_t i = 0; i < tree.entries.size(); ++i) {
@@ -79,6 +80,7 @@ Checked CheckNames(const SchemaTree &tree) {
     if (std::any_of(tree.entries.begin(), earlier,
                     [&spec](const KeySpec &other) {
                       return other.is_group == spec.is_group &&
+                             !spec.path.starts_with(other.path + '/') &&
                              Overlap(other.member, spec.member);
                     })) {
       return Broken(spec.path, kNameRule, "the member is bound twice");

@@ -344,6 +344,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_kit            := kit
     CXX_LAYERS_config-core    := core
     CXX_LAYERS_config-file    := core file
+    CXX_LAYERS_config-sys     := core sys
     CXX_LAYERS_display-shared := shared
     CXX_LAYERS_display-protocol := shared protocol
     # The code both helpers run the same way (seat-helper-split): its tests link
@@ -415,6 +416,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_kit            := $(SERVICE_KIT_BUNDLE)
     CXX_BUNDLE_config-core    := $(CONFIG_BUNDLE)
     CXX_BUNDLE_config-file    := $(CONFIG_BUNDLE)
+    CXX_BUNDLE_config-sys     := $(CONFIG_BUNDLE)
     CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-protocol := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_helper-common-core := $(DISPLAY_BUNDLE)
@@ -438,7 +440,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_test-client-core := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-sys  := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core kit config-core config-file display-shared display-protocol helper-common-core \
+        kdl-core kit config-core config-file config-sys display-shared display-protocol helper-common-core \
         helper-common-sys device-helper-core device-helper-sys \
         device-helper-folder device-helper-sandboxed process-helper-core \
         process-helper-sys process-helper-process \
@@ -1616,6 +1618,13 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     .PHONY: _libcxx-native
     _libcxx-native: $(call stamped,libcxx-native) $(SETTINGS)/native-cxx.cfg
+
+    # config-server R2, R62: each file of tests/<bundle>/compile-fail/ must fail
+    # to compile, with a diagnostic that names what its `expect:` line says.
+    .PHONY: _compile-fail
+    _compile-fail: $(NATIVE_CXX_DEPS) $(PATHS_H)
+	sh scripts/check-compile-fail.sh tests/$(CONFIG_BUNDLE)/compile-fail \
+		$(TEST_CXX) $(TEST_CXXFLAGS) -Isrc/$(CONFIG_BUNDLE)
 
     .PHONY: _libcxx
     _libcxx: $(LIBCXX_DIGEST) $(LIBCXX_OUTPUTS) $(call licence_files,LIBCXX) \

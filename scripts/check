@@ -290,7 +290,8 @@ cxx_sources() {
 # files of gui-check and the display that read the target's libraries, which
 # the audit lints with the target's flags (c++ edges).
 cxx_host_sources() {
-  local edge excludes=(":(exclude)${GUI_CHECK_DIR}/*")
+  local edge excludes=(":(exclude)${GUI_CHECK_DIR}/*"
+    ":(exclude)tests/org.solibre.config/compile-fail/*")
   for edge in "${DISPLAY_EDGES[@]}"; do
     excludes+=(":(exclude)${edge}")
   done
@@ -689,6 +690,7 @@ main() {
     scripts/check-lines.sh config-server-escape "${config_server_files[@]}"
   check 'service kit includes stay in its folder' \
     scripts/check-lines.sh kit-escape "${kit_files[@]}"
+  check 'config compile-fail cases' dev_obj make -s _compile-fail
   check 'config server opens nothing by path' \
     scripts/check-lines.sh config-path-io "${config_server_files[@]}"
   check 'the config library holds no KDL' \

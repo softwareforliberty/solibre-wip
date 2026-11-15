@@ -161,6 +161,17 @@ void TestRule2AGroupMayHoldTheMembersOfItsKeys() {
   CHECK(Check(tree).has_value());
 }
 
+void TestRule2AGroupMayHoldAGroupWithItsOwnMembers() {
+  SchemaTree tree = TreeOf(
+      {Group("g"), Group("g/h"), Number("g/h/a"), Number("g/b"), Number("c")});
+  tree.entries[0].member = Member{0, 24};
+  tree.entries[1].member = Member{0, 16};
+  tree.entries[2].member = Member{0, 8};
+  tree.entries[3].member = Member{16, 8};
+  tree.entries[4].member = Member{24, 8};
+  CHECK(Check(tree).has_value());
+}
+
 void TestRule2AGroupBoundTwiceIsCaught() {
   SchemaTree tree =
       TreeOf({Group("g"), Group("h"), Number("g/a"), Number("h/a")});
@@ -656,6 +667,7 @@ int main() {
   TestRule2ANameIsUniqueAmongItsSiblings();
   TestRule2NoMemberIsBoundTwice();
   TestRule2AGroupMayHoldTheMembersOfItsKeys();
+  TestRule2AGroupMayHoldAGroupWithItsOwnMembers();
   TestRule2AGroupBoundTwiceIsCaught();
   TestRule2AMemberOfNoSizeIsNotBound();
   TestRule3AtMost512KeysAndGroups();

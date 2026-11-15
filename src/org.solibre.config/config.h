@@ -1,0 +1,526 @@
+// The config library: the one header an app includes. An app declares its
+// settings as a plain struct whose member initialisers are the defaults, binds
+// members to keys with a typed builder, and opens a config by app id, name and
+// scope. From then on it reads values that are always valid, edits them, and
+// gets typed change events through its own event loop. It never sees a file
+// path or a format, and never handles a config error.
+//
+// No exceptions, no threads. A Config is used from one thread.
+#ifndef SOLIBRE_CONFIG_CONFIG_H_
+#define SOLIBRE_CONFIG_CONFIG_H_
+
+#include <bit>
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <initializer_list>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "core/types.h"
+
+namespace solibre::config {
+
+/// What an app opens a config with.
+struct Options {
+  /// The app id, such as `org.solibre.paint`.
+  std::string_view app;
+  /// The config name, such as `settings`.
+  std::string_view name;
+  Scope scope = Scope::kEdition;
+  /// Whether Edit sends at once (merged, at most every 50 ms), or waits for
+  /// Save.
+  bool autosave = true;
+};
+
+/// The values of an enum key, each with its name in the file.
+template <class E>
+class OneOf {
+ public:
+  OneOf(std::initializer_list<std::pair<E, std::string_view>> list) {
+    for (const auto &[value, name] : list) {
+      entries_.emplace_back(value, std::string(name));
+    }
+  }
+
+  [[nodiscard]] const std::vector<std::pair<E, std::string>> &Entries() const {
+    return entries_;
+  }
+
+ private:
+  std::vector<std::pair<E, std::string>> entries_;
+};
+
+/// Moves the node at `from`, a key or a whole group, to `to`, making the
+/// groups along `to`.
+inline MigrationOp Rename(std::string_view from, std::string_view to) {
+  return MoveOp{.from = std::string(from), .to = std::string(to)};
+}
+
+/// The same as `Rename`.
+inline MigrationOp Move(std::string_view from, std::string_view to) {
+  return Rename(from, to);
+}
+
+/// Removes the node at `path`.
+inline MigrationOp Drop(std::string_view path) {
+  return DropOp{.path = std::string(path)};
+}
+
+/// Replaces each string value, or element of a list of strings, that equals an
+/// old name with its new one.
+inline MigrationOp MapEnum(
+    std::string_view path,
+    std::initializer_list<std::pair<std::string_view, std::string_view>> map) {
+  MapEnumOp op{.path = std::string(path), .map = {}};
+  for (const auto &[from, to] : map) {
+    op.map.emplace_back(std::string(from), std::string(to));
+  }
+  return op;
+}
+
+/// Converts the value at `path` as the spec's Migrations say.
+inline MigrationOp Convert(std::string_view path, Conversion conversion) {
+  return ConvertOp{.path = std::string(path), .conversion = conversion};
+}
+
+namespace detail {
+
+/// The untyped schema; defined in the library.
+struct SchemaData;
+
+/// A friend of `Schema`, `Config` and `Session` for the probe and the tests.
+/// Declared here and defined only in `sys/internal.h`.
+struct Internal;
+
+/// A key's constraints in the vocabulary of `core/types.h`, as the typed
+/// half passes them to the facade.
+struct Limits {
+  std::optional<Range<std::int64_t>> int_range;
+  std::optional<Range<double>> double_range;
+  std::optional<MaxLength> max_length;
+  std::optional<MaxCount> max_count;
+  EnumNames enum_names;
+};
+
+/// The typed builder's calls into the untyped schema.
+class SchemaBuilder {
+ public:
+  SchemaBuilder();
+  ~SchemaBuilder();
+  SchemaBuilder(SchemaBuilder &&) noexcept;
+  SchemaBuilder &operator=(SchemaBuilder &&) noexcept;
+  SchemaBuilder(const SchemaBuilder &) = delete;
+  SchemaBuilder &operator=(const SchemaBuilder &) = delete;
+
+  /// Adds the key `name` to the group being built, or to the top.
+  void AddKey(std::string_view name, Kind kind, const Limits &limits,
+              Value default_value, Member member);
+  /// Starts the group `name`, whose keys the next calls add.
+  void BeginGroup(std::string_view name, Member member);
+  void EndGroup();
+  void AddStep(int from, std::vector<MigrationOp> ops);
+  /// Records a rule 4 the typed half saw the key `name` break, which `Build`
+  /// reports.
+  void Fail(std::string_view name, std::string_view problem);
+  /// The schema of version `version`, or `invalid-schema` naming the key path
+  /// and the first rule the schema breaks.
+  std::expected<std::shared_ptr<const SchemaData>, Error> Build(int version);
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+// ── The member types a key can bind ─────────────────────────────────────────
+
+template <class M>
+concept ConfigScalar = std::same_as<M, bool> || std::same_as<M, std::int64_t> ||
+                       std::same_as<M, double> ||
+                       std::same_as<M, std::string> || std::same_as<M, Colour>;
+
+template <class M>
+concept ConfigEnum = std::is_enum_v<M>;
+
+template <class M>
+concept ConfigElement = ConfigScalar<M> || ConfigEnum<M>;
+
+/// A list member's element type, and whether `M` is a list.
+template <class M>
+struct ListOf {
+  static constexpr bool kIs = false;
+  using Element = M;
+};
+template <class S>
+struct ListOf<std::vector<S>> {
+  static constexpr bool kIs = true;
+  using Element = S;
+};
+
+/// A member type a key can bind: a scalar, an enum or a list of either.
+template <class M>
+concept ConfigMember = ConfigElement<typename ListOf<M>::Element>;
+
+/// A member type a group can bind: a struct that is none of those.
+template <class M>
+concept ConfigGroup = std::is_class_v<M> && !ConfigMember<M> &&
+                      std::is_default_constructible_v<M>;
+
+template <class C>
+struct IsOneOf : std::false_type {};
+template <class E>
+struct IsOneOf<OneOf<E>> : std::true_type {};
+
+/// Whether the constraint `C` fits a key whose element type is `Element`.
+template <class C, class Element, bool kIsList>
+struct Fits : std::false_type {};
+template <class V, class Element, bool kIsList>
+struct Fits<Range<V>, Element, kIsList>
+    : std::bool_constant<
+          (std::same_as<Element, std::int64_t> && std::integral<V>) ||
+          (std::same_as<Element, double> && std::is_arithmetic_v<V>)> {};
+template <class Element, bool kIsList>
+struct Fits<MaxLength, Element, kIsList>
+    : std::bool_constant<std::same_as<Element, std::string>> {};
+template <class Element, bool kIsList>
+struct Fits<MaxCount, Element, kIsList> : std::bool_constant<kIsList> {};
+template <class E, class Element, bool kIsList>
+struct Fits<OneOf<E>, Element, kIsList>
+    : std::bool_constant<std::is_enum_v<Element> && std::same_as<E, Element>> {
+};
+
+template <class C, class M>
+concept FitsKey = Fits<C, typename ListOf<M>::Element, ListOf<M>::kIs>::value;
+
+/// Every constraint fits the member's type.
+template <class M, class... Cs>
+concept EveryConstraintFits = (FitsKey<Cs, M> && ...);
+
+/// An enum member names its values with a `OneOf`.
+template <class M, class... Cs>
+concept EnumHasOneOf =
+    !ConfigEnum<typename ListOf<M>::Element> || (IsOneOf<Cs>::value || ...);
+
+/// A list member bounds its length with a `MaxCount`.
+template <class M, class... Cs>
+concept ListHasMaxCount =
+    !ListOf<M>::kIs || (std::same_as<Cs, MaxCount> || ...);
+
+/// A group's callback takes the builder of the group's struct.
+template <class F, class G>
+concept GroupCallback = std::invocable<F, G &>;
+
+// ── Between a member and a `Value` ──────────────────────────────────────────
+
+/// An enum's values by their integers, and their names.
+using EnumTable = std::vector<std::pair<std::int64_t, std::string>>;
+
+template <class X>
+constexpr Base BaseOf() {
+  if constexpr (std::same_as<X, bool>) {
+    return Base::kBool;
+  } else if constexpr (std::same_as<X, std::int64_t>) {
+    return Base::kInt;
+  } else if constexpr (std::same_as<X, double>) {
+    return Base::kDouble;
+  } else if constexpr (std::same_as<X, std::string>) {
+    return Base::kString;
+  } else if constexpr (std::same_as<X, Colour>) {
+    return Base::kColour;
+  } else {
+    return Base::kEnum;
+  }
+}
+
+template <class X>
+Scalar ToScalar(const X &element, const EnumTable &table) {
+  if constexpr (std::is_enum_v<X>) {
+    const auto number = static_cast<std::int64_t>(element);
+    for (const auto &[value, name] : table) {
+      if (value == number) {
+        return name;
+      }
+    }
+    return std::string();
+  } else {
+    return element;
+  }
+}
+
+template <class X>
+void FromScalar(X &element, const Scalar &scalar, const EnumTable &table) {
+  if constexpr (std::is_enum_v<X>) {
+    if (const auto *name = std::get_if<std::string>(&scalar)) {
+      for (const auto &[value, text] : table) {
+        if (text == *name) {
+          element = static_cast<X>(value);
+          return;
+        }
+      }
+    }
+  } else if (const auto *held = std::get_if<X>(&scalar)) {
+    element = *held;
+  }
+}
+
+template <class M>
+Value ToValue(const M &member, const EnumTable &table) {
+  using Element = typename ListOf<M>::Element;
+  if constexpr (ListOf<M>::kIs) {
+    std::vector<Scalar> list;
+    list.reserve(member.size());
+    for (const Element &element : member) {
+      list.push_back(ToScalar<Element>(element, table));
+    }
+    return Value::List(std::move(list));
+  } else {
+    return std::visit([](const auto &held) { return Value{held}; },
+                      ToScalar<Element>(member, table));
+  }
+}
+
+template <class M>
+void FromValue(M &member, const Value &value, const EnumTable &table) {
+  using Element = typename ListOf<M>::Element;
+  if constexpr (ListOf<M>::kIs) {
+    if (const auto *list = std::get_if<std::vector<Scalar>>(&value.data)) {
+      member.clear();
+      for (const Scalar &scalar : *list) {
+        Element element{};
+        FromScalar<Element>(element, scalar, table);
+        member.push_back(std::move(element));
+      }
+    }
+  } else {
+    std::visit(
+        [&member, &table](const auto &held) {
+          using Held = std::decay_t<decltype(held)>;
+          if constexpr (!std::is_same_v<Held, std::vector<Scalar>>) {
+            FromScalar<Element>(member, Scalar(held), table);
+          }
+        },
+        value.data);
+  }
+}
+
+/// How one key of `S` is read into a `Value` and written back. A struct's
+/// bindings are one per key, by `KeyId`; groups have none.
+template <class S>
+struct Binding {
+  std::function<Value(const S &)> read;
+  std::function<void(S &, const Value &)> write;
+};
+
+/// The byte offset of a member of `S` within it, taken from a default-made one.
+template <class S, class M>
+std::size_t OffsetOf(M S::*member) {
+  const S sample{};
+  return std::bit_cast<std::uintptr_t>(&(sample.*member)) -
+         std::bit_cast<std::uintptr_t>(&sample);
+}
+
+// ── A constraint into the facade's `Limits` ─────────────────────────────────
+
+template <class V>
+void ApplyConstraint(Limits &limits, bool is_int, const Range<V> &range) {
+  if (is_int) {
+    limits.int_range =
+        Range<std::int64_t>{static_cast<std::int64_t>(range.min),
+                            static_cast<std::int64_t>(range.max)};
+  } else {
+    limits.double_range = Range<double>{static_cast<double>(range.min),
+                                        static_cast<double>(range.max)};
+  }
+}
+
+inline void ApplyConstraint(Limits &limits, bool /*is_int*/,
+                            const MaxLength &length) {
+  limits.max_length = length;
+}
+
+inline void ApplyConstraint(Limits &limits, bool /*is_int*/,
+                            const MaxCount &count) {
+  limits.max_count = count;
+}
+
+/// A `OneOf` names each value and name once; the `EnumTable` serves the
+/// conversions, and the names go to `limits`. False when one repeats.
+/// What a key's constraints give: the facade's `Limits`, the enum table for
+/// the conversions, and whether a `OneOf` kept to one name and value each.
+struct Applied {
+  Limits limits;
+  EnumTable table;
+  bool unique = true;
+};
+
+template <class V>
+void Apply(Applied &applied, bool is_int, const Range<V> &range) {
+  ApplyConstraint(applied.limits, is_int, range);
+}
+
+inline void Apply(Applied &applied, bool is_int, const MaxLength &length) {
+  ApplyConstraint(applied.limits, is_int, length);
+}
+
+inline void Apply(Applied &applied, bool is_int, const MaxCount &count) {
+  ApplyConstraint(applied.limits, is_int, count);
+}
+
+template <class E>
+void Apply(Applied &applied, bool /*is_int*/, const OneOf<E> &names) {
+  for (const auto &[value, name] : names.Entries()) {
+    const auto number = static_cast<std::int64_t>(value);
+    for (const auto &[seen_value, seen_name] : applied.table) {
+      applied.unique =
+          applied.unique && seen_value != number && seen_name != name;
+    }
+    applied.table.emplace_back(number, name);
+    applied.limits.enum_names.push_back(name);
+  }
+}
+
+template <class Element, class... Cs>
+Applied ApplyAll(const Cs &...constraints) {
+  Applied applied;
+  (Apply(applied, std::same_as<Element, std::int64_t>, constraints), ...);
+  return applied;
+}
+
+template <class S>
+class GroupBuilder;
+
+/// The calls `Key` and `Group` share, for a struct `S` and the builder
+/// `Derived` that returns itself so the calls chain.
+template <class S, class Derived>
+class BuilderCore {
+ public:
+  /// Binds the member `member` of `S` to the key `name`, with its constraints.
+  template <class M, class... Cs>
+    requires ConfigMember<M> && EveryConstraintFits<M, Cs...> &&
+             EnumHasOneOf<M, Cs...> && ListHasMaxCount<M, Cs...>
+  Derived &Key(std::string_view name, M S::*member, Cs... constraints) {
+    using Element = typename ListOf<M>::Element;
+    Applied applied = ApplyAll<Element>(constraints...);
+    if (!applied.unique) {
+      facade_->Fail(name, "OneOf names or values a name or a value twice");
+    }
+    const S sample{};
+    facade_->AddKey(name, Kind{BaseOf<Element>(), ListOf<M>::kIs},
+                    applied.limits, ToValue<M>(sample.*member, applied.table),
+                    Member{base_ + OffsetOf<S, M>(member), sizeof(M)});
+    auto shared = std::make_shared<const EnumTable>(std::move(applied.table));
+    bindings_.push_back({[member, shared](const S &s) {
+                           return ToValue<M>(s.*member, *shared);
+                         },
+                         [member, shared](S &s, const Value &value) {
+                           FromValue<M>(s.*member, value, *shared);
+                         }});
+    return Self();
+  }
+
+  /// Binds the struct member `member` of `S` to the group `name`; `fn`
+  /// receives the builder of the group's struct.
+  template <class G, class F>
+    requires ConfigGroup<G> && GroupCallback<F, GroupBuilder<G>>
+  Derived &Group(std::string_view name, G S::*member, F fn) {
+    const std::size_t offset = base_ + OffsetOf<S, G>(member);
+    facade_->BeginGroup(name, Member{offset, sizeof(G)});
+    GroupBuilder<G> inner(facade_, offset);
+    fn(inner);
+    facade_->EndGroup();
+    for (const Binding<G> &bound : inner.Bindings()) {
+      bindings_.push_back(
+          {[member, read = bound.read](const S &s) { return read(s.*member); },
+           [member, write = bound.write](S &s, const Value &value) {
+             write(s.*member, value);
+           }});
+    }
+    return Self();
+  }
+
+  /// The bindings of the keys added so far, by `KeyId`.
+  [[nodiscard]] const std::vector<Binding<S>> &Bindings() const {
+    return bindings_;
+  }
+
+ protected:
+  BuilderCore(SchemaBuilder *facade, std::size_t base)
+      : facade_(facade), base_(base) {}
+
+ private:
+  Derived &Self() { return static_cast<Derived &>(*this); }
+
+  SchemaBuilder *facade_;
+  std::size_t base_;
+  std::vector<Binding<S>> bindings_;
+};
+
+/// The builder a group's callback receives.
+template <class S>
+class GroupBuilder : public BuilderCore<S, GroupBuilder<S>> {
+ public:
+  GroupBuilder(SchemaBuilder *facade, std::size_t base)
+      : BuilderCore<S, GroupBuilder<S>>(facade, base) {}
+};
+
+}  // namespace detail
+
+template <class T>
+class Config;
+
+/// A schema of `T`: its keys, their constraints, its migrations. Cheap to
+/// copy; it holds nothing about where it is opened.
+template <class T>
+class Schema {
+ public:
+  /// Builds a schema of version `version`: `Key`, `Group` and `MigrateFrom`
+  /// calls, then `Build`.
+  class Builder : public detail::BuilderCore<T, Builder> {
+   public:
+    explicit Builder(int version)
+        : detail::BuilderCore<T, Builder>(&facade_, 0), version_(version) {}
+
+    /// The step from version `n` to the next, as the spec's Migrations say.
+    Builder &MigrateFrom(int n, std::initializer_list<MigrationOp> ops) {
+      facade_.AddStep(n, std::vector<MigrationOp>(ops));
+      return *this;
+    }
+
+    /// The schema, or `invalid-schema` naming the key path and the rule.
+    std::expected<Schema, Error> Build() {
+      auto data = facade_.Build(version_);
+      if (!data.has_value()) {
+        return std::unexpected(data.error());
+      }
+      Schema schema;
+      schema.data_ = std::move(*data);
+      schema.bindings_ =
+          std::make_shared<const std::vector<detail::Binding<T>>>(
+              this->Bindings());
+      return schema;
+    }
+
+   private:
+    detail::SchemaBuilder facade_;
+    int version_;
+  };
+
+ private:
+  friend class Config<T>;
+  friend struct detail::Internal;
+
+  std::shared_ptr<const detail::SchemaData> data_;
+  std::shared_ptr<const std::vector<detail::Binding<T>>> bindings_;
+};
+
+}  // namespace solibre::config
+
+#endif  // SOLIBRE_CONFIG_CONFIG_H_
