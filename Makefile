@@ -378,7 +378,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Files of another bundle that a kind's programs link as well: the core
     # reads its files with the KDL parser.
     CXX_ALSO_display-core     := $(wildcard src/$(KDL_BUNDLE)/core/*.cc)
-    CXX_ALSO_display-protocol := $(PROTOGEN_DIR)/all_types.cc
+    CXX_ALSO_display-protocol = $(PROTOGEN_DIR)/all_types.cc \
+        $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .cc,$(PROTOCOLS)))
     CXX_ALSO_display-sys      := $(CXX_ALSO_display-core) \
         $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc)
     CXX_ALSO_display-text     := $(CXX_ALSO_display-core)

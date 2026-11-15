@@ -1,0 +1,98 @@
+// The worker interface: the core and one scene worker (scene-workers R1).
+interface "worker" version=1 max-size=4096 {
+  side "core"
+  side "worker"
+
+  enum "theme-variant" {
+    value "light" 0
+    value "dark" 1
+  }
+  enum "pointer-kind" {
+    value "enter" 0
+    value "motion" 1
+    value "press" 2
+    value "release" 3
+    value "leave" 4
+  }
+  enum "button" {
+    value "none" 0
+    value "left" 1
+    value "right" 2
+    value "middle" 3
+  }
+  struct "rect" {
+    field "x" "i32" min=0 max=8192
+    field "y" "i32" min=0 max=8192
+    field "width" "i32" min=1 max=8192
+    field "height" "i32" min=1 max=8192
+  }
+
+  message "start" id=1 from="core" {
+    field "session" "u32"
+  }
+  message "theme" id=2 from="core" {
+    field "text" "memfd" max=65536
+    field "variant" "enum" of="theme-variant"
+    field "scale" "u32" min=1 max=4096
+    field "fonts" "u8" min=1 max=8
+  }
+  message "font" id=3 from="core" {
+    field "font" "fd"
+  }
+  message "variant" id=4 from="core" {
+    field "variant" "enum" of="theme-variant"
+  }
+  message "pointer" id=5 from="core" {
+    field "window" "u32" min=1 max=2147483647
+    field "kind" "enum" of="pointer-kind"
+    field "button" "enum" of="button"
+    field "x" "i32"
+    field "y" "i32"
+  }
+  message "key" id=6 from="core" {
+    field "window" "u32" min=1 max=2147483647
+    field "keysym" "u32"
+    field "text" "string" max=32
+    field "pressed" "bool"
+  }
+  message "focus" id=7 from="core" {
+    field "window" "u32" min=1 max=2147483647
+    field "focused" "bool"
+  }
+  message "close" id=8 from="core" {
+    field "window" "u32" min=1 max=2147483647
+  }
+  message "sync" id=9 from="core" {
+    field "serial" "u32"
+  }
+  message "synced" id=10 from="worker" {
+    field "serial" "u32"
+  }
+  message "release" id=11 from="core" {
+    field "buffer" "u32" min=1 max=2147483647
+  }
+  message "window" id=12 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "title" "string" max=128
+    field "width" "i32" min=64 max=4096
+    field "height" "i32" min=64 max=4096
+  }
+  message "window-gone" id=13 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+  }
+  message "buffer" id=14 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "buffer" "u32" min=1 max=2147483647
+    field "pixels" "memfd" max=270532608
+    field "width" "u32" min=1 max=8192
+    field "height" "u32" min=1 max=8192
+    field "stride" "u32" min=4 max=33024
+  }
+  message "frame" id=15 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "buffer" "u32" min=1 max=2147483647
+    field "damage" "list" of="rect" min=1 max=16
+  }
+  message "app-gone" id=16 from="worker" {
+  }
+}

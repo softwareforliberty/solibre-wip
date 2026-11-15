@@ -1,0 +1,120 @@
+// The app interface: an app and its scene worker (scene-workers R1).
+interface "app" version=1 max-size=16384 {
+  side "app"
+  side "worker"
+
+  enum "node-kind" {
+    value "box" 0
+    value "text" 1
+    value "surface" 2
+    value "region" 3
+  }
+  enum "text-align" {
+    value "start" 0
+    value "centre" 1
+  }
+  enum "region-kind" {
+    value "pressed" 0
+    value "released" 1
+    value "clicked" 2
+  }
+
+  message "session" id=1 from="worker" {
+    field "session" "u32"
+  }
+  message "join" id=2 from="app" {
+    field "session" "u32"
+  }
+  message "create-window" id=3 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "title" "string" min=1 max=128
+    field "width" "i32" min=64 max=4096
+    field "height" "i32" min=64 max=4096
+  }
+  message "destroy-window" id=4 from="app" {
+    field "window" "u32" min=1 max=2147483647
+  }
+  message "node-add" id=5 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "parent" "u32" min=0 max=2147483647
+    field "kind" "enum" of="node-kind"
+  }
+  message "set-box" id=6 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "x" "i32" min=0 max=8192
+    field "y" "i32" min=0 max=8192
+    field "width" "i32" min=0 max=8192
+    field "height" "i32" min=0 max=8192
+    field "role" "string" max=32
+    field "label" "string" max=256
+    field "fill" "string" max=64
+    field "border" "string" max=64
+    field "border-width" "u8" min=0 max=64
+    field "radius" "string" max=64
+    field "clip" "bool"
+  }
+  message "set-text" id=7 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "x" "i32" min=0 max=8192
+    field "y" "i32" min=0 max=8192
+    field "width" "i32" min=0 max=8192
+    field "height" "i32" min=0 max=8192
+    field "role" "string" max=32
+    field "label" "string" max=256
+    field "text" "string" max=1024
+    field "font" "string" max=64
+    field "colour" "string" max=64
+    field "align" "enum" of="text-align"
+  }
+  message "set-surface" id=8 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "x" "i32" min=0 max=8192
+    field "y" "i32" min=0 max=8192
+    field "width" "i32" min=0 max=8192
+    field "height" "i32" min=0 max=8192
+    field "role" "string" max=32
+    field "label" "string" max=256
+    field "pixels" "memfd" max=17301504
+    field "pixel-width" "u32" min=1 max=2048
+    field "pixel-height" "u32" min=1 max=2048
+    field "stride" "u32" min=4 max=8448
+  }
+  message "set-region" id=9 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "x" "i32" min=0 max=8192
+    field "y" "i32" min=0 max=8192
+    field "width" "i32" min=0 max=8192
+    field "height" "i32" min=0 max=8192
+    field "role" "string" max=32
+    field "label" "string" max=256
+  }
+  message "node-remove" id=10 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+  }
+  message "commit" id=11 from="app" {
+  }
+  message "region" id=12 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "region" "u32" min=0 max=2147483647
+    field "kind" "enum" of="region-kind"
+  }
+  message "key" id=13 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "keysym" "u32"
+    field "text" "string" max=32
+    field "pressed" "bool"
+  }
+  message "focus" id=14 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "focused" "bool"
+  }
+  message "close" id=15 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+  }
+}
