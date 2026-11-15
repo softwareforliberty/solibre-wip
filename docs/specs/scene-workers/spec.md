@@ -191,9 +191,10 @@ the developer through `make run` and `make smoke-test`.
   and removes everything inside `workers/`.
 - **R15:** display-core R8 holds, with these changes: the helper starts
   only R9's and R10's processes and signals only as R11 and R13 say, it
-  also opens the two programs they run from the display bundle, and after
-  R14 its bounding, permitted and effective sets hold exactly
-  `CAP_SETUID` and `CAP_SETGID`, its inheritable and ambient sets none.
+  also opens the two programs they run from the display bundle and reads
+  `/virtual/processes` to find R13's processes, and after R14 its
+  permitted and effective sets hold exactly `CAP_SETUID` and `CAP_SETGID`,
+  its bounding, inheritable and ambient sets none.
 
 ### App socket and handoff
 
@@ -902,3 +903,5 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-15 | R15, R60 | The helper's bounding set is now empty, with `CAP_SETUID` and `CAP_SETGID` only permitted and effective; display-core's `display identities` row follows through R60. | Only `CAP_SETPCAP` can drop a bounding capability, so the started processes could not clear the two from theirs; found writing the design. |
+| 2026-11-15 | R15 | The helper also reads `/virtual/processes`. | R13 must find every process of `display-worker` and `app`, not only those the helper started; found writing the design. |

@@ -1,0 +1,937 @@
+# Design: scene-workers
+
+## Kind of software
+
+Kinds and conventions as in `docs/specs/display-core/design.md` (stamps,
+digests, flags files, `<bundle>-<layer>` test kinds, `check-lines.sh` rules,
+the audit's Mull, fuzz and edge lint), which this design extends:
+
+- **OS components** (the OS components guide): the seat helper, the display
+  core and the scene worker are system services, each a pure core with thin
+  edges and one single-threaded event loop; the helper is still the small
+  privileged half of the privilege split, and the worker the sandboxed one.
+  The test client is a small program of the same shape. Init's display
+  supervision extends its C core, steps and sys edges.
+- **A code generator** (`tools/protogen/`, Python), scaled to a small tool:
+  pure parse, check and render functions, with the file I/O in `__main__`.
+- **Build tooling, test tooling and gates:** the generated sources, the new
+  programs and archives, the smoke rows, the fuzz harnesses and checks.
+
+## Approach
+
+Every message is defined in `<D>/protocol/*.kdl`. The build runs
+`tools.protogen` on each into `build/obj/protogen/protocol/`, giving one
+self-contained header and source per interface: plain message structs, one
+`std::variant` per sending side, a decoder per receiving side and an encoder
+per message. A shared transport (`shared/transport`) moves packets and
+descriptors over `SOCK_SEQPACKET` and maps sealed memfds. The helper, core,
+worker and test client all speak through these; the helper's hand-written
+decoder goes.
+
+When an app connects, the core makes a socket pair and asks the helper
+(`start-worker`) to start `display-worker` with the app connection as fd 3 and
+the pair's other end as fd 4; the core keeps a copy of the app connection,
+never polled, for a restart. The helper forks, becomes the identity, and
+`execveat`s a program descriptor it opened at start. The worker agrees
+versions, takes the theme and fonts, binds its reconnect socket, drops into
+its seccomp allow-list, then serves its app: a pending and a committed scene
+tree per window, drawn with the same `DrawList` and `CpuRenderer` as the core
+into two sealed memfd buffers per window, damage only. The core's pure
+`DisplayModel` validates each decoded worker message by
+[Limits](spec.md#limits), keeps windows, routes input, composites buffers
+under themed decorations, and runs the syncs and the watchdog on the clock
+the composition gives it.
+
+Decisions, each with what wasn't chosen:
+
+- **The helper's bounding set is empty; its permitted and effective sets
+  hold `CAP_SETUID` and `CAP_SETGID`.** A started process must have no
+  capability in any set, and only `CAP_SETPCAP` can drop a bounding
+  capability, so a child of a helper whose bounding set still held the two
+  could never clear them. Dropping a capability from the bounding set leaves
+  it permitted, as R15 says. Not chosen: keeping `CAP_SETPCAP` as well.
+- **The helper signals as the target's uid, through pidfds.** For `signal`
+  it holds a pidfd for each process it started (`pidfd_open` right after
+  `fork`, before any reap, so the pid can't be reused), sets only its
+  effective uid to the target's, calls `pidfd_send_signal`, and sets it back.
+  Its real and saved uids stay 0, so no process of that identity can signal
+  it, and the effective set is restored from the permitted one. Not chosen:
+  `CAP_KILL` (the user's decision); `kill` by pid, which races pid reuse.
+- **Ending an identity's processes reads `/virtual/processes`.** Each round
+  lists the pids whose `status` gives that real uid and isn't a zombie, opens
+  a pidfd for each, reads the `status` again and checks the pidfd is still
+  alive (so the second read was that process), then signals it as above. It
+  repeats every 50 ms, reaping the helper's own children, until none remains
+  or 5 seconds pass. Not chosen: a sweeper child calling `kill(-1, SIGKILL)`
+  as the identity, since `kill(-1, 0)` succeeds while any other process
+  exists, so it can't tell when none remains.
+- **`fork`, then `pidfd_open`.** Not chosen: `clone3` with `CLONE_PIDFD`
+  through `syscall`, which musl doesn't know about, so the child would run in
+  a libc whose state is wrong.
+- **The codecs are generated in full, with no hand-written wire runtime.**
+  Every check of untrusted bytes then comes from one generator, is fuzzed in
+  one place, and stays outside Q4. Not chosen: a reader and writer in
+  `shared/`, which would count against Q4 and split the reviewed code in two.
+- **The cores take the generated message types.** They are plain values
+  that the decoder has already checked. Not chosen: hand-written mirror types
+  in each core, which would write each schema out a second time.
+- **The drawing code both programs use moves out of `display-core/`:**
+  `<D>/drawing/` (the pure types: geometry, colour, roles, theme, glyphs,
+  draw list, damage, one text line) and `<D>/render/` and `<D>/text/`, built
+  once into `libdisplay-graphics.a`. The core's `"render/…"` and `"text/…"`
+  includes stay as they are. Not chosen: `shared/`, which Q4 counts; the
+  worker compiling `display-core/`'s folders, whose `core/` and `sys/` clash
+  with its own.
+- **The core holds a window's pixels through a port it owns.** A `PixelLease`
+  keeps a mapping alive, so the pure model owns each buffer's lifetime and the
+  edge does the `mmap`. Not chosen: the edge keeping buffers by id beside the
+  model, which would give each buffer two owners.
+- **The worker draws pixels into the buffers the core composites** (gui.md's
+  "pixels now"). Not chosen: sending draw lists to the core.
+- **Two buffers per window**, each with its own damage since it was last
+  drawn, as the core's screen buffers have. With both held, the worker waits
+  for a `release` and holds back its syncs (R30). Not chosen: three buffers.
+- **The seat client becomes asynchronous, with each request tagged.** The
+  model sends each request with a `SeatPurpose` saying what it is for, and
+  gets each `reply` back with that purpose. A pure `SeatQueue` that
+  `SeatClient` owns matches replies to requests in send order. libinput's
+  `open_restricted` and `close_restricted` still wait for their own reply,
+  queued with no purpose, and keep the replies and `ended`s that come before
+  it for the loop. Not chosen: a second connection to the helper, which
+  display-core R3 refuses; the model keeping its own queue of requests
+  beside the client's, which would give their order two owners.
+- **Init's leftover sweep is a state of the display supervisor**, a round of
+  `SIGKILL`s every 100 ms until none remains or 5 s pass, so init's loop never
+  blocks. Not chosen: a 5-second wait inside one step, which would stall the
+  shells.
+- **A wire format** (the codecs' contract, so it is given here): each packet is
+  a `u8` message id, then each field in schema order. Integers are
+  little-endian at their width, `bool` is one byte (0 or 1), an `enum` is one
+  byte, a `string` is a `u16` byte count then its bytes, and a `list` is a `u16`
+  count then each struct's fields. A `memfd` is a `u32` byte count (1 to its
+  `max`). An `fd` takes no bytes. Descriptors come in field order. There is
+  no padding.
+
+## Components
+
+`<D>` is `src/org.solibre.display`; `<C>`, `<S>`, `<W>` and `<T>` are its
+`display-core/`, `seat-helper/`, `display-worker/` and `test-client/`. All C++
+is in `solibre::display`, the generated codecs in
+`solibre::display::protocol::<interface>`. Each program compiles with `-I` of
+its own folder, of `<D>` and of `build/obj/protogen`, so a file names its own
+layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
+`"drawing/…"`, `"render/…"`, `"text/…"` and `"protocol/<interface>.h"`.
+
+### Schemas: `<D>/protocol/`
+
+- **Job:** R1. `seat.kdl`, `worker.kdl` and `app.kdl`, version 1, with the
+  [Interfaces and messages](spec.md#interfaces-and-messages) tables written
+  out as `message` nodes, and their ranges and `max`es as properties.
+
+### Generator: `tools/protogen/`
+
+- **Job:** R2, R3, and the generated side of R4, R5 and R7.
+- **Depends on:** `tools.kdlnodes` and the standard library.
+- **Interface:**
+  - `model.py`: frozen dataclasses `Interface` (name, version, max size,
+    sides, enums, structs, messages, with `hello` added), `Message` (name,
+    id, sender, fields), `Field` (name, `FieldType`, min, max). `FieldType` is
+    one of the integer types, `bool`, an enum, a string, a list, an fd or a
+    memfd.
+  - `schema.py`: `check(nodes: Sequence[RawNode]) -> Interface`, which raises
+    `SchemaError(where, problem)` for the first rule of
+    [Schema files](spec.md#schema-files) that a node breaks, working through
+    the nodes in order.
+  - `layout.py`: `largest_size(message)` and `descriptor_count(message)`,
+    which `schema.py` checks against the `max-size` and 4 limits.
+  - `render.py`: `render_header(interface) -> str` and
+    `render_source(interface) -> str`, both deterministic.
+  - `__main__.py`: `main(argv) -> int` handles R3's usage, read and parse
+    errors. It renders both files before writing either, and writes each
+    through `<name>.new` and a rename, only when its bytes differ (R2).
+
+### Generated codecs: `build/obj/protogen/protocol/<interface>.{h,cc}`
+
+- **Job:** R4, R5's agreement, R7; never committed or edited.
+- **Depends on:** the standard library, `shared/unique_fd.h` and
+  `shared/transport.h`'s types.
+- **Interface,** per interface:
+  - `kMinVersion`, `kMaxVersion`, `kMaxSize`; an `enum class` per enum; a
+    struct per struct and per message. An `fd` field is a `UniqueFd` and a
+    `memfd` field is a `Memfd {UniqueFd fd; std::uint32_t bytes;}`.
+  - `using From<Side> = std::variant<Hello, …>` for each side, holding what
+    that side may send.
+  - `Decode<Side>(Incoming &&) -> std::expected<From<Side>, DecodeError>`,
+    one per sending side, applies every rejection of R4 in a fixed order,
+    and the descriptors it owns are closed on rejection. `PeekId(bytes) ->
+    std::optional<MessageId>` serves R23's skipping.
+  - `Encode(const M &) -> std::expected<Outgoing, EncodeError>`, one overload
+    per message, which borrows the descriptors and refuses what R4 would
+    reject (R7).
+  - `Agree(const Hello &) -> std::optional<std::uint16_t>`, the highest
+    version both sides speak (R5).
+
+### Shared transport: `<D>/shared/transport.{h,cc}`
+
+- **Job:** R6's mechanics; outside Q4's count.
+- **Depends on:** `unique_fd.h`. The `.cc` also uses libc and the kernel's
+  headers; the header includes only standard headers.
+- **Interface:**
+  - `Incoming {std::vector<std::byte> bytes; std::vector<UniqueFd> fds; bool
+    truncated; bool other_control;}`, `Outgoing {bytes; std::vector<int>
+    fds;}`, `DecodeError {std::string problem;}` and `EncodeError`.
+  - `Receive(int fd, std::size_t max_size) -> std::expected<std::optional<Incoming>,
+    int>`, where an empty optional means the peer has gone. It uses
+    `MSG_CMSG_CLOEXEC`, reads room for 5 descriptors, and sets `truncated`
+    from `MSG_TRUNC` or `MSG_CTRUNC`.
+  - `Send(int fd, const Outgoing &) -> std::expected<void, int>`, sent with
+    `MSG_DONTWAIT | MSG_NOSIGNAL`. `EAGAIN` reaches the caller, which drops
+    the message (core, worker) or ends the connection (helper).
+  - `Mapping` (an RAII `mmap`), `MakeSealed(bytes) -> std::expected<SealedBuffer
+    {UniqueFd, Mapping}, int>` (`memfd_create` with `MFD_ALLOW_SEALING |
+    MFD_CLOEXEC`, `ftruncate`, then the shrink, grow and seal seals),
+    `MapSealed(int fd, bytes, Access) -> std::expected<Mapping,
+    std::string>` (R6: the seals include `F_SEAL_SHRINK`, the size is at least
+    `bytes`, and it maps exactly `bytes`), and `MapFile(int fd)` for fonts.
+
+### Shared seat facts: `<D>/shared/`
+
+- **Job:** R14's names. `protocol.{h,cc}` is removed (R8, Q2).
+- **Interface:** `runtime_layout` gains the [Runtime folder](spec.md#runtime-folder)
+  rows for `apps/` and `workers/`, given all three identities' ids. It also
+  names `apps/socket`, `workers/` and `core/windows`, and notes which entries
+  the helper makes and which the core and worker bind.
+
+### Drawing: `<D>/drawing/`
+
+- **Job:** the pure drawing types both programs share; R25's and R59's
+  theme rules.
+- **Depends on:** the standard library and `<kdl.h>`.
+- **Interface:** moved from `<C>/core/`, unchanged except as said here:
+  `geometry`, `colour`, `glyphs`, `draw_list`, `damage`, `roles` and `theme`.
+  - `roles` gains the colour and font roles of
+    [Decorations](spec.md#decorations).
+  - `theme`'s `LoadTheme` adds R59's two rules. `Theme::fonts` keeps its
+    sorted names, so a `FontId` (the index of a token there) names a token
+    in both programs. `FontFiles(const Theme &) -> std::vector<FontRef>`
+    gives the distinct font files in R28's order, the one order the core
+    sends the `font`s in and the worker pairs them by.
+  - `draw_list` gains `DrawImage {PixelView source; PixelRect dest; clip}`,
+    where `PixelView` is a `std::span<const std::uint32_t>` with width, height
+    and stride. It draws nearest neighbour, as a row copy when the sizes match.
+  - `glyphs`' `TextShaper` shapes by `FontId`.
+  - `text_line.h`: `DrawTextLine(DrawList &, const GlyphRun &, box, Align,
+    Colour, clip)`, the one-line rule of [Scene nodes](spec.md#scene-nodes)
+    and display-core R19, used by the card, the title and text nodes.
+
+### Renderer and text: `<D>/render/`, `<D>/text/`
+
+- **Job:** as in display-core, for both programs; `DrawImage` (R26, R36).
+- **Interface:** `CpuRenderer` gains `DrawImage`, with the Q3 rules
+  display-core gives. `Fonts::Load(const Theme &, scale, FontSource &) ->
+  std::expected<Fonts, FontError>` opens a FreeType memory face for each
+  file of `FontFiles` up front (at most 8, R59), so a font FreeType can't
+  load is met there, before any frame; only the sized faces are made lazily,
+  from faces already open. It reads the files' bytes from a `FontSource`
+  port, by their index in `FontFiles`: the core maps the font files it
+  opened, and the worker maps the descriptors it was sent. The core prints
+  a `FontError` and exits 1 as display-core R17 says; the worker treats it
+  as a protocol error of the core's `font`, printing `display-worker: core:
+  <problem>` and exiting 1.
+
+### Seat helper: `<S>/`
+
+- **Job:** R8 to R15; Q4.
+- **Depends on:** as in display-core, plus `protocol/seat.h` and
+  `shared/transport.h`.
+- **Interface:**
+  - `core/processes.h`: `ProcessOps`, a port that is an `Interface`:
+    - `IsConnectedSeqpacket(int fd) -> bool`;
+    - `Start(Program, std::span<const int> fds, std::string_view argument) ->
+      std::expected<pid_t, int>`, where `Program` is `kWorker` or `kTestClient`;
+    - `Signal(pid_t, int sig) -> std::expected<void, int>`;
+    - `EndDisplayProcesses() -> bool`, true when some remain.
+  - `core/processes.h` also has `class Processes`, for one connection's
+    processes. `Handle(const StartWorker &)`, `Handle(const StartApp &)` and
+    `Handle(const Signal &)` give a `seat::Reply`, applying R9's checks,
+    R9's and R10's limit of 16 and R11's rules, and closing both descriptors
+    on every error. `Ended(pid, how) -> std::optional<seat::Ended>` reports
+    only pids this connection started (R12).
+  - `core/connection.h`: `Connection::Handle` takes `seat::Open` and
+    `seat::Close`.
+  - `core/seat_session.h`: `SeatSession`, one connection's protocol and
+    ordering, owning its `Connection` and `Processes`. It takes each decoded
+    `seat::FromCore` (`hello` first, the version agreed through `Agree`,
+    R5), each reaped end, and the connection's end or `SIGTERM`. It gives
+    the messages to send (the replies, `opened`, R12's `ended`s), whether
+    the connection ends (display-core R6), and the ordered actions of R13:
+    end the display processes, then take back every device, with the lines
+    to print.
+  - `sys/process_ops`: `ProcessTable`, the `ProcessOps` implementation. It
+    takes the two program descriptors (`O_PATH | O_CLOEXEC`, opened by
+    `main.cc` at start) and the identities' ids, and keeps a pidfd for each
+    child.
+    - `Start` forks. Between `fork` and `execveat(…, AT_EMPTY_PATH)` the child
+      makes only async-signal-safe calls, in this order: `setsid`, an empty
+      signal mask, moving the given descriptors clear of 3 and 4 and then onto
+      them, `umask(022)`, `chdir("/")`, `setgroups(0)`, `setresgid`,
+      `setresuid` and `PR_SET_NO_NEW_PRIVS`, with an empty environment. It
+      `_exit`s 127 on a failure, which the reaper reports.
+    - `Signal` and the sweep work as [Approach](#approach) says.
+    - `Reap()` drains `waitid(WNOHANG)` after the `signalfd` reports
+      `SIGCHLD`.
+  - `sys/stop`: the `signalfd` takes `SIGCHLD` too.
+  - `sys/privileges`: `DropPrivileges` drops every capability from the
+    bounding set, clears the ambient set, and keeps `CAP_SETUID` and
+    `CAP_SETGID` permitted and effective.
+  - `sys/server`: the `poll`, receive, decode, send and `accept` loop. It
+    gives `SeatSession` what happens and carries out what it gives,
+    accepting again only once its R13 actions are done.
+  - `main.cc`: also opens the two programs, at the start, before it drops its
+    privileges.
+
+### Display core: `<C>/core/` (pure)
+
+- **Job:** the core's rules of R16 to R20 and R34 to R47.
+- **Depends on:** the standard library, `<kdl.h>`, `drawing/`,
+  `protocol/seat.h`, `protocol/worker.h` and `shared/unique_fd.h`.
+- **Interface:**
+  - `pixels.h`: the port the model holds pixels through: `PixelLease`
+    (keeps a mapping alive and gives its `PixelView`) and `PixelMapper`
+    (`Map(Memfd &&, PixelSize) -> std::expected<std::unique_ptr<PixelLease>,
+    std::string>`). `windows.h` and `display_model.h` both include it.
+  - `windows.h`: `WindowStack` holds `Window`s, each keyed by its
+    `(AppId, window id)`, so a window outlives the worker that made it
+    (app, id, title, content box, state, current `PixelLease`). It does `Place` ([Placement](spec.md#placement)),
+    `Raise`, `Focus`, `MoveBy` (keeping at least 32 units of the title bar on
+    screen), `Remove`, `At(point) -> Hit` (`{window, part}`, where the part is
+    the content box, the close square, the title bar or the border), and
+    `BottomToTop()`.
+  - `decorations.h`: `FrameGeometry(content box)` (the boxes of
+    [Decorations](spec.md#decorations)) and `DrawDecorations(DrawList &,
+    const Window &, focused, hovered, const ResolvedTheme &, TextShaper &,
+    scale)`.
+  - `apps.h`: `AppTable` holds an `AppState` for each app connection, keyed
+    by the model's `AppId`, for as long as the core keeps that connection:
+    R23's session number (the workers started for it so far), R47's crash
+    times, its current `WorkerId`, and the window ids awaiting re-creation
+    with their 5-second deadline. The model holds only the `AppId`;
+    `WorkerChannels` alone holds the connection's descriptor.
+  - `workers.h`: `WorkerTable` holds a `WorkerState` for each live worker,
+    keyed by the model's `WorkerId`: its `AppId`, its pid once the helper
+    replies, and the windows it has sent. `WorkerState` has:
+    - `Check(const worker::FromWorker &) -> std::optional<std::string>`, the
+      [Limits](spec.md#limits) rows and R24's `window` and `window-gone` rules;
+    - a buffer table (ids, sizes, held or released);
+    - `SyncClock` for R44 and R45: `AfterSend(now) -> std::optional<serial>`,
+      `Synced(serial, now)` and `Deadline()`.
+  - `router.h`: `InputRouter` decides where each `InputEvent` goes (R38 to
+    R40): to the card, to a worker as a `worker::Pointer`, `Key`, `Focus` or
+    `Close`, or to a move or a close click. It keeps no pointer of its own:
+    it takes the position `Session` gives, and tracks the grab, the content
+    box the pointer is in, and the close button's hover.
+  - `seat_queue.h`: `SeatPurpose`, what a seat request is for (`std::variant`
+    of starting a worker by `WorkerId`, starting the test client by its
+    startup entry, and signalling a worker by `WorkerId`), and `SeatQueue`,
+    the FIFO of the requests sent: `Sent(std::optional<SeatPurpose>)`, empty
+    for libinput's `open` and `close`, and `Answered() ->
+    std::optional<SeatPurpose>` for each `reply` or `opened`.
+  - `startup.h`: `ReadStartupFile(std::optional<std::string_view>) ->
+    std::expected<std::vector<std::string>, std::string>`, and
+    `StartupQueue` (R20's next start: after the last first window, or 5 s).
+  - `window_record.h`: `WindowRecord::Text(const WindowStack &)`, and when to
+    write it (R43), as `FrameStats` decides its writes; its next write joins
+    the model's `NextDeadline`.
+  - `display_model.h`: `DisplayModel`, which owns the `Session` and is made
+    from the theme, a `TextShaper &`, a `PixelMapper &` and a
+    `CoreOutput &`. That port has `Send(WorkerId, message)`,
+    `SendTheme(WorkerId)` (the `theme` and every `font`),
+    `Request(SeatPurpose, seat request)`, `StartWorker(AppId, WorkerId)`
+    (which sends `start-worker` with the purpose of starting that worker),
+    `CloseApp(AppId)`, `Print(line)` and `RecordChanged()`. It implements
+    `FrameSource`. Its handlers are:
+    - `OnAppConnection() -> std::optional<AppId>` (R17's limit of 16, which
+      the model alone counts, and the new `AppId`; empty when the limit is
+      reached, and the edge then closes the connection unread; the uid
+      check is the edge's);
+    - `OnSeatReply(SeatPurpose, const seat::Reply &)` (R18's error, R20's
+      next start, a worker's pid) and `OnEnded(const seat::Ended &)` (R47);
+    - `OnWorker(WorkerId, worker::FromWorker, now)` (R34, R35, R37, R41);
+    - `OnChannelClosed(WorkerId)`;
+    - `OnInput(InputEvent, now)`;
+    - `OnTime(now)` (R41, R45, R47's 5 s, R20, R43's write);
+    - `NextDeadline()`, the earliest of the syncs', the watchdog's, the
+      re-creation deadlines', the startup queue's and the record's, empty
+      when nothing is pending (R44, display-core R29);
+    - `BuildFrame(buffer)`, the only way to `Session::BuildFrame`, which
+      sends the `release`s the frame allows (R37).
+  - `frame_pump.h`: `FramePump` is built over a `FrameSource &` (the
+    `WantsFrame`, `BuildFrame`, `FrameShown`, `OnTime` and `NextDeadline`
+    that `DisplayModel` implements) and the `FrameStats`, instead of a
+    `Session &`. `AfterTimer(now)` gives the time to the source first.
+    `PumpStep::timer` is the one next timer, the earlier of the source's
+    `NextDeadline` and the stats' write, so the composition only arms it.
+  - `session.h`: `Session` keeps the card, the pointer (R15, as now), the
+    cursor and the damage. Every motion goes to `Session::MovePointer`,
+    which applies R15, moves the cursor and gives the position; the model
+    gives that position to the router, and tells `Session` whether the card
+    is under the pointer, for its button's hover. `Session::Handle` takes
+    only the button and key events the router gives the card, and reports
+    whether the variant changed; the model then sends `variant` to every
+    worker and damages every window's decorations. `BuildFrame` takes the
+    `WindowStack` and draws the card, then each window's `DrawImage` and its
+    decorations from bottom to top, then the cursor (R36).
+    [Damage](spec.md#damage)'s rows are added through `Session::Damage`.
+  - `messages.h`: the core's new lines of [Messages](spec.md#messages).
+
+### Display core: `<C>/sys/` and composition
+
+- **Job:** R16 to R19's descriptors, R35's batching, R43's file.
+- **Interface:**
+  - `app_socket`: `BindAppSocket(dir fd)`, which removes the old entry and
+    binds under `umask(0117)`, so the setgid folder gives group `app` and the
+    mode is 0660. `Accept() -> std::optional<std::pair<UniqueFd, uid_t>>`
+    reads the peer's uid from `SO_PEERCRED`.
+  - `worker_channels`: `WorkerChannels` is the edge of every worker. It owns
+    each channel and app-connection copy, makes the socket pair for
+    `StartWorker`, receives and decodes at most 64 packets per readiness
+    (R35), encodes and sends, and keeps the theme's sealed memfd and the font
+    descriptors, in `FontFiles` order, for `SendTheme`. It implements `CoreOutput`'s I/O and
+    `PixelMapper` over `MapSealed`.
+  - `seat_client`: the asynchronous client of [Approach](#approach), over
+    `protocol/seat.h` and its `SeatQueue`. It gives the loop each `reply`
+    with the purpose `SeatQueue` matched to it, for `OnSeatReply`, and each
+    `ended`, for `OnEnded`.
+  - `loop`: `Unwatch(fd)`; the timer is armed at `PumpStep::timer` alone.
+  - `locations`: the startup file, `apps/`, `workers/` and `core/windows`.
+  - `display.cc`: start-up as before. Then, at the helper's `hello`, it
+    empties `workers/`, binds the app socket and reads the startup file
+    (R16, R20). It wires the model to the loop.
+
+### Scene worker: `<W>/`
+
+- **Job:** R21 to R33.
+- **Depends on:** `core/` on the standard library, `<kdl.h>`, `drawing/`,
+  `protocol/worker.h`, `protocol/app.h` and `shared/unique_fd.h`; `sys/` on
+  them, `render/`, `text/`, `shared/transport.h`, libc, the kernel headers and
+  `<sandbox.h>`; `main.cc` on `<solibre/paths.h>` and `<solibre/identities.h>`.
+- **Interface:**
+  - `core/scene_tree.h`: `SceneTrees`, one tree per window with a pending
+    copy and a committed copy. `Apply(const app::FromApp &) ->
+    std::expected<void, std::string>` enforces [Tree rules](spec.md#tree-rules)
+    and the counts of [Limits](spec.md#limits). `Commit() -> CommitResult`
+    gives the windows created and destroyed, and each node changed, with its
+    old and new boxes.
+  - `core/app_session.h`: `AppSession` keeps R23's state, telling the loop
+    whether to skip a packet by its `PeekId`, and checks the version.
+  - `core/core_session.h`: `CoreSession`, made over `Worker`'s
+    `WorkerOutput &`, the handshake of every core channel, the first and each reconnect: `hello` and version agreement
+    (R5), `start` on the first channel alone (R23, R33), then `theme` and
+    exactly `fonts` `font`s (R28). It maps `theme`'s memfd through
+    `WorkerOutput::MapText` and parses the text with `LoadTheme`, reporting
+    a map or parse failure as a protocol error of the core's `theme`. It
+    reports a protocol error, or the parsed theme with its font descriptors
+    once the last `font` arrives.
+  - `core/tokens.h`: `ResolveColour`, `ResolveRadius` and `ResolveFont`
+    against a `Theme` and `Variant` ([Tokens](spec.md#tokens), R25).
+  - `core/scene_draw.h`: `DrawWindow(DrawList &, const Tree &, const Theme
+    &, Variant, TextShaper &, scale)`, which fills `window.background` and then
+    draws the nodes in order, with each `box`'s clip. `NodeBounds` gives the
+    damage.
+  - `core/regions.h`: `RegionTracker` turns pointer events into region
+    events (R29).
+  - `core/window_buffers.h`: two buffer slots per window, each held or
+    released, each with a `DamageTracker`. `Pick()` gives a released slot.
+  - `core/worker.h`: `Worker`, the coordinator, over a `WorkerOutput` port.
+    That port has `ToCore`, `ToApp`, `MapText(Memfd &&) ->
+    std::expected<std::string, std::string>` (R6's checks through
+    `MapSealed`, then the bytes copied out), `UseTheme(const Theme &, scale, font
+    descriptors) -> std::expected<void, std::string>` (the edge's
+    `Fonts::Load`), `MakeBuffer(PixelSize) -> std::expected<BufferId, int>`,
+    which only makes the buffer, `SendBuffer(BufferId, window)`, which sends
+    `buffer` with its memfd on the current core channel, `DropBuffer(BufferId)`,
+    which closes its memfd and mapping, `Draw(BufferId, const DrawList &,
+    const Region &)` and `Exit(status)`. `Worker` thus decides every
+    `buffer` send and its order: after its window's `window`, and before the
+    `frame` that names it. It drops a window's buffers when the window goes
+    and on R33's rescale, and sends `buffer` again for each it holds after a
+    reconnect. It owns a `CoreSession` for each core channel. Its handlers
+    are `OnCore(worker::FromCore)` and `OnApp(app::FromApp)`, `OnAppGone()`,
+    `OnChannelLost()`, `OnReconnected()` and `Ready()`, true once the first
+    channel's theme is in use. It answers each sync once nothing it must
+    draw is waiting for a buffer (R30), and does R31's and R33's state.
+  - `sys/allow_list.h`: `kAllowList`, a `std::span<const sandbox_rule>` of
+    the calls the worker makes once sandboxed, and `kForbidden`, R21's
+    classes as `SYS_*` numbers, so a test can check that the two don't meet.
+  - `sys/sandbox`: `EnterSandbox()`: `PR_SET_DUMPABLE` 0, then
+    `sandbox_enter(kAllowList)`.
+  - `sys/reconnect`: `BindReconnect(dir fd, pid)` unlinks any stale entry,
+    then binds under `umask(0117)` (R33). `AcceptCore(display uid)` takes a
+    connection only from a peer whose uid is `display`'s.
+  - `sys/buffers`: makes each buffer's memfd, mapping and `PixelTarget` with
+    `MakeSealed`, encodes its `buffer` only when `SendBuffer` asks, and
+    closes it on `DropBuffer`; `sys/fonts` is a `FontSource` over the sent
+    descriptors, by their index in `FontFiles`.
+  - `sys/loop`: a small `epoll` loop over fd 3, fd 4, the reconnect listener
+    and an accepted connection. It has no timer: the worker has no deadline of
+    its own.
+  - `main.cc`: R21's order: it feeds the first channel's packets to
+    `Worker` until `Ready()`, then binds the reconnect socket, enters the
+    sandbox and runs the loop; it writes no protocol rule of its own. On an
+    error it prints the [Messages](spec.md#messages) line and exits.
+
+### Test client: `<T>/`
+
+- **Job:** R49, R50.
+- **Interface:** `core/client.h`: `Client(title)` gives the messages of
+  [Test client window](spec.md#test-client-window), and `Handle(app::FromWorker)`
+  gives the next transaction (R50) or the exit. `main.cc` checks the
+  arguments, connects, makes the swatch's sealed buffer, and runs a `poll`
+  loop over the one socket. It links only the C++ runtime.
+
+### Sandbox for musl: `src/org.solibre.sandbox`
+
+- **Job:** R56. A second archive, `build/obj/sandbox-musl/libsandbox.a`, is
+  built from the same sources with the toolchain. The init's build is
+  unchanged.
+
+### Init: `src/org.solibre.init/`
+
+- **Job:** R51 to R54.
+- **Interface:**
+  - `core/display.c`: `display_next` gives `DISPLAY_END_LEFTOVERS`, with the
+    identities to end, before a later start of the core (R52), before a later
+    start of the helper, and before `RELEASE_TTY1` (R53). Then
+    `display_leftovers(d, remaining, now_ms)` records each round, and gives
+    `WAIT` 100 ms until none remains or 5 s pass, then whether to print
+    R54's line.
+  - `sys/pid1.c`: `pid1_end_uids(const uid_t *, n) -> int`, the number still
+    alive after one round of `SIGKILL` over `/virtual/processes`, with the
+    pidfd recheck of [Approach](#approach). It stays the only signaller.
+  - `steps/display.c`: runs the rounds and prints R54's line.
+
+### Bundle files
+
+- **Job:** R57, R59.
+- `themes/solibre.kdl` gains the decoration roles and their tokens.
+  `startup.kdl` holds `test-client "Solibre"`. `manifest.kdl` names the two
+  new programs.
+
+### Build: the Makefile, `scripts/mkdisk.sh`
+
+- **Job:** R2's build, R55 to R58.
+- **Interface:**
+  - `protogen`: a stamp per schema, `build/obj/protogen/<iface>.stamp`, on the
+    schema and `tools/protogen/*.py`. It runs the generator, which leaves
+    unchanged outputs alone. The outputs depend on the stamp with an empty
+    recipe, so only objects whose `.d` names a header that changed are
+    recompiled (R58).
+  - `graphics`: `libdisplay-graphics.a` from `drawing/`, `render/` and
+    `text/`, linked by `display` and `display-worker`.
+  - Stamps `display-worker` (`build/obj/display-worker/`: `<W>`,
+    `shared/transport.cc` and the `worker` and `app` codecs, linked with the
+    graphics, KDL and musl sandbox archives, FreeType, HarfBuzz and libc++) and
+    `test-client` (`<T>`, `shared/transport.cc`, the `app` codec, libc++).
+    `seat-helper` gains the `seat` codec and `shared/transport.cc`, and
+    `display` gains the `seat` and `worker` codecs alone. `INIT_CPPFLAGS` and the helper gain
+    the two command names.
+  - Test kinds: `display-drawing`, `display-render` and `display-text` (moved);
+    `display-protocol` (the codecs and `shared/transport`); `seat-process`
+    (`seat-helper/sys` with real processes, which the audit runs); `worker-core`,
+    `worker-sys` and `worker-render`; and `test-client-core`.
+  - `update-references` also runs `worker-render/test_worker_render`;
+    `update-fuzz-seeds` runs `display-protocol/test_codecs` with
+    `WRITE_SEEDS=<folder>` into the committed corpora.
+  - `STAGE_EDITION` adds the two programs (R55). `mkdisk.sh`'s main-partition
+    map adds `startup.kdl`, and `DISK_INPUTS` adds its source (R57).
+
+### Smoke test: `scripts/smoke-test.sh`, `scripts/smoke-display.sh`
+
+- **Job:** R66, Q3, Q5.
+- **Interface:** the first display step also writes the startup file and
+  restarts the display, so both windows open. `window_box <title>
+  <part>` reads `core/windows` through the serial shell and adds the parts
+  of [Test client window](spec.md#test-client-window) and
+  [Decorations](spec.md#decorations). Each row of [Smoke test](spec.md#smoke-test)
+  is a step function in table order. `frame time` gains the clicks on the top
+  window's button.
+
+### Gates and tests
+
+- **Job:** [Testing](#testing), [Boundary rules](#boundary-rules), Q1, Q2,
+  Q4, Q6.
+- **Interface:**
+  - `scripts/check`: the new include rules; `seat helper size` at 2,100, over
+    `<S>/` and `shared/`, leaving out `shared/transport.{h,cc}` (Q4); the
+    pytest, ruff and mypy gates over `tools/protogen/`; and `# No guide` lines
+    for `protocol/*.kdl`, `startup.kdl` and the new corpora.
+  - `scripts/check-seat-imports.sh`: the allowlist gains exactly `fork`,
+    `_exit`, `setsid`, `setgroups`, `setresuid`, `setresgid`, `umask`,
+    `chdir`, `dup2`, `fcntl`, `waitid`, `read` and `getdents`. `execveat`,
+    `pidfd_open` and `pidfd_send_signal` go through `syscall`, which the
+    process tests pin. `kill`, `ptrace` and `exec*` stay forbidden.
+  - `scripts/audit`: `fuzz` builds the six harnesses
+    `tests/org.solibre.display/fuzz/fuzz_<iface>_from_<side>.cc` and runs
+    each for 60 s from `fuzz/corpus/<harness>/`. Each is a few lines over
+    `fuzz_codec.h`, a template that decodes the input with the descriptor
+    count its first byte gives, re-encodes what it accepts and compares the
+    bytes, and checks that a rejection closed its descriptors (Q2). The audit
+    also runs the `seat-process` kind, and Mull and the edge lint cover the new
+    C++.
+
+### Documents
+
+- **Job:** R60 to R62, and R57's filesystem-hierarchy rows, each edited in
+  the commit of the part it describes, with change log rows as the spec
+  says.
+
+## Boundary types
+
+- **Any side to any side:** one packet in the wire format, with descriptors
+  by `SCM_RIGHTS`. It is decoded into generated message structs at once, in
+  the receiving program's edge. The peer's uid always comes from
+  `SO_PEERCRED`, never from a message.
+- **Worker messages into the core's model:** `worker::FromWorker` values. A
+  `buffer`'s `Memfd` goes, once `WorkerState::Check` passes it, to
+  `PixelMapper`, which gives a `PixelLease` holding a `PixelView`. A
+  `DrawImage` borrows that view, and the lease outlives the frame that
+  reads it.
+- **The core's model to the edge:** `CoreOutput` calls. `WorkerId` and
+  `AppId` are the model's own; the pid is only a field, as the helper reports
+  it.
+- **App messages into the worker:** `app::FromApp`, then `SceneTrees`' own
+  node type. Property strings are resolved at drawing time (R25).
+- **The worker to its buffers:** `DrawList` and `Region` into a
+  `PixelTarget` over the buffer's mapping.
+- **The kernel to the helper:** `/virtual/processes` text, read in
+  `sys/process_ops` alone; `Processes` sees only pids, statuses and errnos.
+- **The schema to the generator:** `RawNode`s into `Interface`, in
+  `schema.py`.
+
+## Flows
+
+- **Handoff** (R16 to R18, R9, R21, R23): an app connects, and `Accept`
+  checks the uid. `OnAppConnection` checks the count, adds the app to
+  `AppTable` under a new `AppId` and calls `StartWorker(app, worker)`; when
+  it gives no `AppId`, the edge closes the connection unread. The edge
+  makes a socket pair and asks the helper for `start-worker` with the app
+  connection and one end, then closes that end. `Processes` checks both
+  descriptors, and `ProcessTable::Start` forks and `execveat`s
+  `display-worker` with them as fd 3 and fd 4, and the helper replies `ok`
+  with the pid, which `OnSeatReply` gives that worker. The core sends
+  `hello`, `start`, `theme` and `font`s, which the worker's `CoreSession`
+  takes. The worker binds `workers/<pid>`, enters its sandbox, and sends the app `hello`
+  and `session 0`. The app answers `hello` and `join 0`, then sends its
+  scene, which may have been waiting in the socket since before the worker
+  started.
+- **Commit to screen** (R24 to R27, R34, R36, R37): `commit` →
+  `SceneTrees::Commit` → `window` for new windows → `MakeBuffer` and
+  `SendBuffer` for each → `DrawWindow` → render into the slot `Pick()` gives, clipped to
+  its damage → `frame`. The core checks it, `Map`s the buffer, sets the
+  window's lease and adds the damage. Its next `BuildFrame` draws the window
+  and sends `release` for the window's previous buffer.
+- **Input** (R38 to R40, R29): the libinput event goes to
+  `DisplayModel::OnInput`. A motion moves `Session`'s pointer first. Then
+  `InputRouter`, given the position, sends the event to the
+  card, to a worker (`pointer`, `key`, `focus` or `close`), or to a move. In
+  the worker, `RegionTracker` turns it into a `region` for the app. The app
+  commits, and the frame follows.
+- **Theme switch** (R28): the card's button changes the variant, which
+  `Session::Handle` reports. The model sends `variant` to every worker, which
+  redraws every window in full, and redraws the decorations.
+- **Watchdog** (R44 to R46): a send through `CoreOutput` makes `SyncClock`
+  send `sync`. `OnTime` at the deadline marks the windows unresponsive. At 3
+  s more, the model requests `signal SIGKILL`; the channel closes, and the
+  helper sends `ended`, which `OnEnded` turns into R47's crash.
+- **Crash and restart** (R47, R23, R50): `ended` with a status other than 0
+  gives the crash line, keeps the windows' leases, records the crash in the
+  app's `AppState`, and starts a new worker with the same app connection and
+  the `AppState`'s next session number. The app answers
+  `session n` with `hello` and `join n`, and creates its window again. The
+  model matches it by id within 5 s, keeping its place and stacking.
+- **Close** (R40, R41, R31): a click on the close button sends `close`. The
+  app removes the window and commits, and the worker sends `window-gone`. If
+  the window is still there after 3 s, the model removes it and kills a
+  worker left with none.
+- **Core ends** (R13, R48): the helper sees its connection end.
+  `SeatSession` ends every `display-worker` and `app` process, then takes
+  the devices back (R13's order), before its next `accept`. A new core starts the apps again.
+- **Display restarts** (R52 to R54): init's loop gets `END_LEFTOVERS`, runs a
+  round of `pid1_end_uids`, and waits, then starts the process.
+- **Generation** (R2, R3, R58): the schema's stamp runs `protogen`, which
+  writes only the outputs that changed, so only their includers recompile.
+
+## State and concurrency
+
+Every program is single-threaded, with one event loop. There are no locks.
+
+- **Helper:** `SeatSession` owns one connection's `Connection` and
+  `Processes`. `Processes` owns that connection's started pids and counts.
+  `ProcessTable` owns the pidfds and the program descriptors, and closes a
+  pidfd when it reaps the child. The descriptors a request carries are owned
+  by its decoded message until they reach the child, and the helper closes its
+  copies after the fork. Every descriptor the helper holds is close-on-exec,
+  so a child gets only fds 0 to 4.
+- **Core:** `DisplayModel` owns `WindowStack`, `AppTable`, `WorkerTable`,
+  `InputRouter`, `StartupQueue` and `Session`; `FramePump` holds it as its
+  `FrameSource`. An `AppState` lives as long as the core's copy of its app
+  connection, a `WorkerState` as long as one worker. Each window owns the `PixelLease` it shows,
+  and a worker's buffer table owns the rest of its leases. A lease is dropped
+  when its buffer is released and replaced, or when its window goes, so a
+  window keeps the last frame of a worker that has died. `WorkerChannels`
+  owns the channels, the copies of the app connections, the theme memfd and
+  the font descriptors. `SeatClient` owns the helper socket and its
+  `SeatQueue`.
+- **Worker:** `Worker` owns `SceneTrees`, `AppSession`, the current
+  `CoreSession`, `RegionTracker` and the `WindowBuffers` states. `sys/buffers` owns each buffer's memfd and
+  mapping from `MakeBuffer` to `DropBuffer`, `sys/fonts` the font mappings, and the loop the sockets.
+  `Fonts`' faces live as long as the theme that made them. A reconnect
+  replaces the theme, and the fonts with it.
+- **Init:** the display supervisor gains its sweep fields (the identities,
+  when the rounds started, when the next is due). It is still a plain struct
+  in the loop's frame.
+
+## Errors
+
+- **Generator:** `SchemaError`, and the parser's `KdlInputError`, are caught
+  in `main` alone. They print R3's line, and nothing is written.
+- **Codecs:** `DecodeError` and `EncodeError` hold the problem text that the
+  protocol error lines print. An encode error in our own code is a bug, so
+  `assert`s catch it in tests. A program that meets one in use treats it as
+  a protocol error of its own side's message, printing it and dropping the
+  message.
+- **Helper:** request errors are errno replies. A protocol error ends the
+  connection (display-core R6), and the `ended` reports carry the children's
+  statuses. Only `main.cc` and `server` print, the latter the lines
+  `SeatSession` gives, R13's among them.
+- **Core:** a worker's protocol error comes from `Check`, a decoder or
+  `PixelMapper`. The model prints `worker <pid>: <problem>` through `Print`
+  and requests `SIGKILL`. Edge failures on a worker's channel close it
+  (R47). Only `display.cc` and `main.cc` turn start-up errors into exit
+  statuses, as before.
+- **Worker:** `Worker` gives `Exit(2)` with the `app:` line, or `Exit(1)`
+  with the `core:` line. The edges give errnos, and `main.cc` prints
+  `<what failed>: <strerror>` and exits 1. A call off the allow-list kills
+  the process (`SIGSYS`), which the core sees as a crash.
+- **Test client:** `test-client: <problem>` and exit 1, or exit 2 for usage.
+- **Init:** negative errnos as now. R54's line goes through `console_say`.
+
+## Dependencies
+
+- None new. The worker uses FreeType, HarfBuzz, libc++, our KDL archive and
+  the sandbox archive, built as gui-toolchain and process-identities build
+  them; the fuzzing uses libFuzzer, ASan and UBSan, as display-core does.
+- **Guides:** none beyond the brief's. KDL has no guide, so the schemas and
+  startup file are on the scripts' `# No guide` lines (Q6).
+
+## Testing
+
+- **Gate (native, under ASan and UBSan, and again for coverage):**
+  - Python, `tests/protogen/`: every problem and rule of R3 (one case schema
+    for each), the usage and read errors, that nothing is written on a
+    failure, that outputs aren't rewritten unchanged, and the renderer's
+    output for a schema with every field type (compiled by the C++ test
+    below), with mutmut and the imports test.
+  - `display-protocol`: `test_generated` covers every R4 rejection and R7
+    refusal for each field type, over `tests/org.solibre.display/protocol/all-types.kdl`,
+    generated by the build. `test_codecs` covers each interface's ranges, its
+    descriptor counts and its round trips over real socket pairs, including
+    truncated packets and stray control data. `test_transport` covers sealed
+    and unsealed memfds, short memfds and `EAGAIN`.
+  - `seat-core`: `test_processes` checks R9 to R12 against a fake
+    `ProcessOps`, including the limit of 16, `ESRCH` and `EINVAL`, closing
+    both descriptors on every error, and that `ended` goes only to the
+    connection that started the process. `test_seat_session` checks the
+    `hello` exchange and version agreement, the dispatch, the `ended`s and
+    R13's order, against fake ports.
+  - `display-core`: one test each for `windows`, `decorations`, `router`,
+    `apps`, `workers` (every Limits row, `SyncClock`), `seat_queue`
+    (purposes matched in order around libinput's own requests), `startup`,
+    `window_record`, `frame_pump` (the one next timer) and
+    `display_model`, the last against a fake `CoreOutput`, a fake
+    `PixelMapper` and a fake clock (R17's 17th connection refused, R34 to
+    R47).
+  - `display-sys`: `test_app_socket` (the test's uid as `app`, another uid
+    refused), `test_worker_channels` (64 messages per
+    turn, drops on `EAGAIN`) and `test_seat_client` (replies interleaved with
+    `ended`).
+  - `worker-core`: `test_scene_tree`, `test_app_session`,
+    `test_core_session` (the handshake's protocol errors, a `theme` that
+    fails to map or parse, R28's fonts count, no `start` on a reconnect), `test_tokens`, `test_regions`,
+    `test_window_buffers` and `test_worker` (R30's order, R31, R33's rescale
+    and resent `buffer`s, every buffer dropped when its window goes),
+    against a fake `WorkerOutput`.
+  - `worker-sys`: `test_allow_list` checks that `kAllowList` and `kForbidden`
+    don't meet and that `ioctl` is absent, `test_reconnect` covers the peer
+    check and stale entries, and `test_sandboxed` is the spike's sandboxed
+    session, without sanitizers.
+  - `worker-render` and `display-render`: the [Reference cases](spec.md#reference-cases),
+    and R27's damage frames, which must match full redraws.
+  - `test-client-core`, init's `core/test_display` and `steps/test_display`
+    with their fakes (R52 to R54), and the bats cases for the new
+    `check-lines.sh` rules, the imports, `smoke_test.bats`,
+    `make_noop_build.bats` and `edition_image.bats`.
+- **Audit:** `seat-process` runs in its container as a non-root uid holding
+  only `CAP_SETUID` and `CAP_SETGID`, set as ambient capabilities by the
+  audit's launcher. It starts real children and checks each one's `status`,
+  descriptors, session, umask, folder and environment. It also covers
+  signalling through pidfds and ending the identities' processes, R13
+  included. The audit also runs `fuzz` (Q2), `component_rebuilds.bats`
+  (R58), Mull, the edge lint and the smoke test.
+- **Left out of the floor (Q1):** these need root, a real sandbox or QEMU,
+  so the smoke rows prove them: `<S>/sys/process_ops.cc`'s child side
+  between `fork` and `execveat`; `<W>/main.cc` and `<W>/sys/sandbox.cc`;
+  `<T>/main.cc`; and `<C>/display.cc`, as before.
+- **To prove in the spike** (the three risks first):
+  1. **The socket handoff through the helper.** In QEMU, an app's messages
+     sent before its worker exists reach that worker intact. The worker runs
+     as 101 with no groups, `CapBnd` 0 (the empty bounding set) and only fds
+     0 to 4 at its start. A worker killed in the middle of a stream hands
+     over to a new one through the core's copy, and `session` skips what the
+     old one left. The helper signals through pidfds and its effective uid
+     without `CAP_KILL`. R13's sweep over `/virtual/processes` ends every
+     process of the two identities and nothing else.
+  2. **Seccomp under `display-worker`, still drawing into sealed buffers.**
+     `test_sandboxed` forks a worker as a non-root uid, enters `kAllowList`
+     and runs a scripted session. The session makes new memfds after the
+     sandbox (R33's rescale), loads a reconnect's fonts and draws text with
+     lazily sized FreeType faces,
+     sends frames with `SCM_RIGHTS`, accepts on its reconnect socket and
+     redraws on `variant`, with no `SIGSYS`. The smoke row `worker
+     identities` shows `Seccomp: 2`. Every call `kAllowList` holds is one
+     the spike saw the worker make.
+  3. **The generated decoders under the fuzzer.** The six harnesses link
+     the generated sources from `build/obj/protogen` against the native
+     libc++, as display-core's `fuzz` does. They reach every message from
+     the seeds, and run 60 s each without a leak, a descriptor left open or
+     a timeout. The spike records their execution rates, and checks that
+     the round-trip oracle finds no message the decoder accepts and the
+     encoder refuses.
+  - Also: Q4's count (about 1,950 expected: 1,599, less about 140 for
+    `protocol.*`, plus about 500 for the process side); whether Mull and
+    gcovr reach their floors over the generated codecs; Q3 with the
+    windows composited; Q5 with the 13 new steps; the watchdog's times
+    against the smoke rows; and the audit launcher's ambient capabilities.
+
+## Traceability
+
+| Id | Components |
+| --- | --- |
+| R1 | Schemas |
+| R2 | Generator, Build (`protogen`) |
+| R3 | Generator |
+| R4 | Generator, Generated codecs, Gates and tests (`fuzz`) |
+| R5 | Generated codecs (`Agree`), Seat helper (`seat_session`), Display core (`seat_client`, `worker_channels`), Scene worker (`core_session`, `app_session`), Test client |
+| R6 | Shared transport, Display core (`worker_channels`), Seat helper (`server`), Scene worker (`core_session` `MapText`, `sys/`) |
+| R7 | Generator, Generated codecs |
+| R8 | Seat helper (`seat_session`, `server`, `connection`), Shared seat facts (`protocol` removed) |
+| R9 | Seat helper (`processes`, `process_ops`) |
+| R10 | Seat helper (`processes`, `process_ops`) |
+| R11 | Seat helper (`processes`, `process_ops`) |
+| R12 | Seat helper (`processes`, `seat_session`, `process_ops`, `stop`) |
+| R13 | Seat helper (`seat_session`, `process_ops`, `server`) |
+| R14 | Shared seat facts (`runtime_layout`), Seat helper (`runtime_folder`) |
+| R15 | Seat helper (`privileges`, `main.cc`, `process_ops`), Gates and tests (`check-seat-imports.sh`) |
+| R16 | Display core (`display.cc`, `app_socket`, `locations`) |
+| R17 | Display core (`app_socket`, `display_model`, `apps`) |
+| R18 | Display core (`display_model`, `seat_queue`, `seat_client`, `worker_channels`) |
+| R19 | Display core (`worker_channels`, `workers`, `windows`) |
+| R20 | Display core (`startup`, `seat_queue`, `display_model`, `display.cc`) |
+| R21 | Scene worker (`main.cc`, `core_session`, `sandbox`, `allow_list`), Sandbox for musl |
+| R22 | Scene worker (`main.cc`, `sys/`) |
+| R23 | Scene worker (`app_session`, `core_session`, `worker`), Display core (`apps`), Test client |
+| R24 | Scene worker (`scene_tree`, `worker`) |
+| R25 | Scene worker (`tokens`), Drawing (`theme`) |
+| R26 | Scene worker (`scene_draw`, `window_buffers`, `worker`, `buffers`), Drawing, Renderer and text |
+| R27 | Scene worker (`scene_tree`, `scene_draw`, `window_buffers`), Gates and tests (`worker-render`) |
+| R28 | Display core (`display_model`, `session`, `worker_channels`), Scene worker (`core_session`, `worker`, `fonts`), Drawing (`theme` `FontFiles`), Renderer and text |
+| R29 | Scene worker (`regions`) |
+| R30 | Scene worker (`worker`) |
+| R31 | Scene worker (`worker`) |
+| R32 | Scene worker (`scene_tree`, `app_session`) |
+| R33 | Scene worker (`reconnect`, `core_session`, `worker`, `buffers`) |
+| R34 | Display core (`windows`, `display_model`) |
+| R35 | Display core (`workers`, `worker_channels`) |
+| R36 | Display core (`session`, `decorations`), Drawing (`draw_list`), Renderer and text |
+| R37 | Display core (`display_model`, `workers`) |
+| R38 | Display core (`router`, `session`, `windows`) |
+| R39 | Display core (`router`, `display_model`) |
+| R40 | Display core (`router`, `windows`) |
+| R41 | Display core (`display_model`) |
+| R42 | Display core (`decorations`, `windows`) |
+| R43 | Display core (`window_record`, `frame_pump`, `locations`) |
+| R44 | Display core (`workers` `SyncClock`, `display_model`, `frame_pump`, `loop`) |
+| R45 | Display core (`workers`, `display_model`) |
+| R46 | Display core (`worker_channels`, `display_model`) |
+| R47 | Display core (`display_model`, `apps`, `workers`, `windows`, `worker_channels`) |
+| R48 | Seat helper (`seat_session`, `server`), Display core (`startup`) |
+| R49 | Test client |
+| R50 | Test client |
+| R51 | Init |
+| R52 | Init (`core/display.c`, `sys/pid1.c`) |
+| R53 | Init (`core/display.c`, `sys/pid1.c`) |
+| R54 | Init (`core/display.c`, `steps/display.c`) |
+| R55 | Build, Gates and tests (`edition_image.bats`) |
+| R56 | Sandbox for musl, Build |
+| R57 | Bundle files, Build (`mkdisk.sh`), Documents |
+| R58 | Build (`protogen`, stamps), Gates and tests |
+| R59 | Drawing (`theme`, `roles`), Bundle files |
+| R60 | Documents |
+| R61 | Documents |
+| R62 | Documents |
+| R63 | Bundle files, Display core, Scene worker, Test client |
+| R64 | Gates and tests, Testing |
+| R65 | Gates and tests (`worker-render`, `display-render`), Build (`update-references`) |
+| R66 | Smoke test |
+| Q1 | Gates and tests (gcovr, Mull, sanitizers), Testing |
+| Q2 | Gates and tests (`fuzz`, corpora), Build (`update-fuzz-seeds`) |
+| Q3 | Smoke test, Renderer and text (`DrawImage`), Display core (`session`) |
+| Q4 | Gates and tests (`seat helper size`), Seat helper, Shared transport |
+| Q5 | Smoke test |
+| Q6 | Gates and tests |
+
+## Boundary rules
+
+Each is checked in `scripts/check` by `check-lines.sh`, unless it says
+otherwise. display-core's rules stand, and they now apply to the moved
+folders under their new paths.
+
+- **Pure layers include only standard headers and their own:**
+  `cxx-core-include` covers `<D>/drawing/` and `shared/`. It leaves out
+  `unique_fd.h` and `transport.cc`, and `transport.h` must include only
+  standard headers and `unique_fd.h`.
+- **Program cores** (new rule `program-core-include`, over `<C>/core/`,
+  `<W>/core/` and `<T>/core/`): an angle include must be a bare standard name
+  or `<kdl.h>`, and a quoted include must have no folder or be `drawing/…`,
+  `protocol/<interface>.h` or `shared/unique_fd.h`. `seat-core-include` also
+  allows `protocol/seat.h`.
+- **Each program speaks only its interfaces** (new rule `program-protocol`,
+  over each program's whole folder): `<S>/` names only `protocol/seat.h`,
+  `<C>/` never `protocol/app.h`, `<W>/` never `protocol/seat.h`, and `<T>/`
+  only `protocol/app.h`. The Makefile links each program with only those
+  codecs.
+- **Generated codecs are pure:** the generator's test checks that the
+  rendered includes are only standard headers and those two shared headers.
+- **The renderer sees only drawing:** `render-pure-include` over `<D>/render/`
+  allows quoted `drawing/` alone. `text-include` and `render-layer-include`
+  keep `drawing/` and `<C>/core/` from including `render/` or `text/`.
+- **Each program stays in its folder** (`seat-escape`, `display-escape`, and
+  the new `worker-escape` and `client-escape`): a quoted include may name only
+  that program's `core/` or `sys/`, or `shared/`, `protocol/` and, except
+  for the helper and the test client, `drawing/`, `render/` and `text/`.
+- **Only the worker's edges see the sandbox:** `<sandbox.h>` appears only
+  in `<W>/sys/sandbox.cc` and `<W>/sys/allow_list.*`.
+- **System and library headers only in edges:** `cxx-system-include` adds
+  `<W>/main.cc` and `<T>/main.cc`.
+- **The helper imports only what its job needs** (audit):
+  `check-seat-imports.sh`, with the allowlist given above.
+- **The helper and the test client link only libc and libc++** (audit):
+  `edition_image.bats`, from `NEEDED`.
+- **Only `pid1.c` signals in init:** `pid1-only` also matches `pidfd_send_signal`.
+- **The helper stays small** (Q4): `seat helper size`.
+- **No path literal:** the opengrep rule covers the new C++.
+
+## Change log
+
+| Date | Components | Change | Why |
+| --- | --- | --- | --- |
