@@ -810,7 +810,7 @@ passes only when no process then runs as `display`, `display-worker` or
   startup's windows on screen and R66's clicks on their buttons, the
   frames that composite them included.
 - **Q4:** The seat helper's sources and `src/org.solibre.display/shared/`
-  hold at most 2,100 lines, counted by `scripts/count-code-lines.sh`;
+  hold at most 2,250 lines, counted by `scripts/count-code-lines.sh`;
   generated code and the shared message transport the sides' codecs use,
   `src/org.solibre.display/shared/transport.h` and `transport.cc`, and its
   sealed memory, `sealed.h` and `sealed.cc` there, don't count.
@@ -865,6 +865,12 @@ passes only when no process then runs as `display`, `display-worker` or
   the process side adds an estimated 500 to 600 and the generator removes
   about 139 to 214. Not chosen: 2,000 with the transport move required; a
   separate 600-line limit for the process side; a second root program.
+- User decision, the helper's lines again (Q4): Q4 rises from 2,100 to 2,250,
+  after the process side and the plain `openat` and `getdents` listing the
+  imports allow took the helper past 2,100 when it was written without
+  `std::filesystem`, streams or recursion. Not chosen: keeping 2,100 by
+  writing the root helper with `std::filesystem` and `ifstream`, which the
+  imports check does not allow.
 - User decision, the app socket (R16, R17, [Runtime folder](#runtime-folder)):
   `apps/` `display:app` 2750 made by the helper, `apps/socket` `display:app`
   0660 bound by the core, and the core takes only `app`'s uid, so only
@@ -916,6 +922,7 @@ None.
 | 2026-11-15 | R3 | An output the generator can't write prints `<output folder>: <strerror>` and exits 1. | spike-1 spec-reviewer 37. |
 | 2026-11-15 | R28 | The theme's buffer is also sealed against writes. | spike-1 security-reviewer 2: a worker could rewrite the theme the later workers parse. |
 | 2026-11-15 | Q4 | The sealed memory unit split from the transport is outside the count too. | spike-1 architecture-reviewer 4: the helper links only the packet transport now. |
+| 2026-11-15 | Q4 | Q4 rises from 2,100 to 2,250 lines; a User decision entry. | user decision during the rebuild: the helper written to the design's imports needs more than 2,100 lines. |
 | 2026-11-15 | R4, Schema files | The decoder rejects a string or list shorter than its `min` and a memfd whose stated size is outside its `min` to `max`. | spec-5 spec-reviewer 1. |
 | 2026-11-15 | Schema files | Enum, struct and message names are unique across all three, value and field names within their parent. | spec-5 spec-reviewer 2. |
 | 2026-11-15 | R9, R10 | A failure in the new process before it runs the program gives `ok`, then `ended` exited 127. | spike-1 spec-reviewer 29. |

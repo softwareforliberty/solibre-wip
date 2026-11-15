@@ -485,11 +485,11 @@ make_tree() {
 }
 
 # Covers: scene-workers Q4
-@test "the seat helper size passes at 2,100 lines of code over its sources and the shared facts" {
+@test "the seat helper size passes at 2,250 lines of code over its sources and the shared facts" {
   make_tree
   mkdir -p scripts src/org.solibre.display/seat-helper/sys src/org.solibre.display/shared
   cp "${repo}/scripts/count-code-lines.sh" scripts/
-  seq 1 1500 | sed 's/.*/int a&;/' >src/org.solibre.display/seat-helper/sys/a.cc
+  seq 1 1650 | sed 's/.*/int a&;/' >src/org.solibre.display/seat-helper/sys/a.cc
   seq 1 600 | sed 's/.*/int b&;/' >src/org.solibre.display/shared/b.cc
 
   run seat_helper_size
@@ -498,17 +498,17 @@ make_tree() {
 }
 
 # Covers: scene-workers Q4
-@test "the seat helper size fails at 2,101 lines and says how many" {
+@test "the seat helper size fails at 2,251 lines and says how many" {
   make_tree
   mkdir -p scripts src/org.solibre.display/seat-helper/core src/org.solibre.display/shared
   cp "${repo}/scripts/count-code-lines.sh" scripts/
-  seq 1 1500 | sed 's/.*/int a&;/' >src/org.solibre.display/seat-helper/core/a.cc
+  seq 1 1650 | sed 's/.*/int a&;/' >src/org.solibre.display/seat-helper/core/a.cc
   seq 1 601 | sed 's/.*/int b&;/' >src/org.solibre.display/shared/b.cc
 
   run seat_helper_size
 
   [[ "${status}" -ne 0 ]]
-  [[ "${output}" == *"2101"* && "${output}" == *"2100"* ]]
+  [[ "${output}" == *"2251"* && "${output}" == *"2250"* ]]
 }
 
 # Covers: scene-workers Q4

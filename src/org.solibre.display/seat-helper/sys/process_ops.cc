@@ -16,17 +16,14 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <ctime>
 #include <expected>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <span>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -37,6 +34,7 @@
 #include "core/processes.h"
 #include "protocol/seat.h"
 #include "shared/unique_fd.h"
+#include "sys/dir_names.h"
 #include "sys/path_join.h"
 
 // The PR_ constants and the system call numbers come from the kernel's
@@ -59,7 +57,8 @@ constexpr int kSweepMillis = 50;
 constexpr int kSweepRounds = 100;
 // The status of a helper that cannot get its own identity back.
 constexpr int kCannotRestoreIdentity = 1;
-// A process's status file is read up to this size.
+// A process's status file is read once, up to this size.
+constexpr std::size_t kStatusRead = 1024;
 // The lengths of the names of the two status lines read.
 constexpr int kDecimal = 10;
 constexpr std::size_t kStateName = 8;  // After the newline and the tab.
@@ -160,15 +159,29 @@ int SocketOption(int fd, int option) {
 
 // The real uid of the process whose status file is `path`, or nothing when it
 // is gone, unreadable or a zombie. The kernel writes its lines as
-// `Name:<tab>value`.
+// `Name:<tab>value`; the two read come well before the first thousand bytes.
 std::optional<uid_t> ReadStatus(const std::string &path) {
-  std::ifstream file(path);
-  const std::string text(std::istreambuf_iterator<char>{file}, {});
+  // open is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  const UniqueFd file(::open(path.c_str(), O_RDONLY | O_CLOEXEC));
+  std::array<char, kStatusRead> buffer{};
+  const ssize_t got =
+      file.Valid() ? ::read(file.Get(), buffer.data(), buffer.size()) : -1;
+  if (got <= 0) {
+    return std::nullopt;
+  }
+  const std::string_view text(buffer.data(), static_cast<std::size_t>(got));
   const std::size_t state = text.find("\nState:\t");
   const std::size_t uids = text.find("\nUid:\t");
+  if (state == std::string_view::npos || uids == std::string_view::npos ||
+      text.size() <= state + kStateName) {
+    return std::nullopt;
+  }
   uid_t uid = 0;
-  if (state == std::string::npos || uids == std::string::npos ||
-      !(std::istringstream(text.substr(uids + kUidName)) >> uid)) {
+  const std::string_view number = text.substr(uids + kUidName);
+  const auto parsed =
+      std::from_chars(number.data(), number.data() + number.size(), uid);
+  if (parsed.ec != std::errc()) {
     return std::nullopt;
   }
   return text[state + kStateName] == 'Z' ? std::nullopt : std::optional(uid);
@@ -198,15 +211,21 @@ std::expected<void, int> SignalAs(int pidfd, uid_t uid, int signal) {
 // when it cannot be listed.
 std::optional<std::vector<std::string>> ProcessNames(
     const std::string &folder) {
-  std::error_code error;
-  std::vector<std::string> names;
-  for (const auto &entry : std::filesystem::directory_iterator(folder, error)) {
-    const std::string name = entry.path().filename().string();
-    if (name.find_first_not_of("0123456789") == std::string::npos) {
-      names.push_back(name);
-    }
+  // open is variadic in its C declaration.
+  const UniqueFd opened(
+      // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+      ::open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+  if (!opened.Valid()) {
+    return std::nullopt;
   }
-  return error ? std::nullopt : std::optional(names);
+  auto names = NamesIn(opened.Get());
+  if (!names) {
+    return std::nullopt;
+  }
+  std::erase_if(*names, [](const std::string &name) {
+    return name.find_first_not_of("0123456789") != std::string::npos;
+  });
+  return std::move(*names);
 }
 
 }  // namespace

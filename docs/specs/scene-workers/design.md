@@ -599,7 +599,7 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
 - **Job:** [Testing](#testing), [Boundary rules](#boundary-rules), Q1, Q2,
   Q4, Q6.
 - **Interface:**
-  - `scripts/check`: the new include rules; `seat helper size` at 2,100, over
+  - `scripts/check`: the new include rules; `seat helper size` at 2,250, over
     `<S>/` and `shared/`, leaving out `shared/transport.{h,cc}` and
     `shared/sealed.{h,cc}` (Q4); the
     pytest, ruff and mypy gates over `tools/protogen/`; and `# No guide` lines

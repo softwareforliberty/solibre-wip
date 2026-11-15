@@ -1,14 +1,11 @@
 #include "sys/runtime_folder.h"
 
-#include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include <cerrno>
 #include <cstring>
-#include <filesystem>
-#include <iterator>
 #include <map>
 #include <optional>
 #include <string>
@@ -19,6 +16,7 @@
 #include "core/messages.h"
 #include "shared/runtime_layout.h"
 #include "shared/unique_fd.h"
+#include "sys/dir_names.h"
 #include "sys/path_join.h"
 
 namespace solibre::display {
@@ -29,78 +27,94 @@ namespace {
 // set.
 constexpr mode_t kPrivateMode = 0700;
 
-constexpr std::size_t kMaxEmptyDepth = 16;
-
-// The names inside a folder, other than "." and "..", or the errno.
-// Descriptors are closed on every path: the duplicate by `again` until
-// `fdopendir` owns it.
-int NamesIn(int folder, std::vector<std::string> &names) {
-  // openat is variadic in its C declaration.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  UniqueFd again(::openat(folder, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
-  if (!again.Valid()) {
-    return errno;
-  }
-  DIR *dir = ::fdopendir(again.Get());
-  if (dir == nullptr) {
-    return errno;
-  }
-  static_cast<void>(again.Release());
-  int error = 0;
-  while (true) {
-    errno = 0;
-    const dirent *entry = ::readdir(dir);
-    if (entry == nullptr) {
-      error = errno;
-      break;
-    }
-    const std::string name(std::data(entry->d_name));
-    if (name != "." && name != "..") {
-      names.push_back(name);
-    }
-  }
-  ::closedir(dir);
-  return error;
+// The folder that holds an entry: the path before its last slash, or nothing
+// for an entry in the root.
+std::string_view ParentOf(std::string_view path) {
+  const std::size_t slash = path.rfind('/');
+  return slash == std::string_view::npos ? std::string_view()
+                                         : path.substr(0, slash);
 }
+
+std::string_view NameOf(std::string_view path) {
+  return path.substr(path.rfind('/') + 1);
+}
+
+// The deepest subfolder of an emptied folder the helper follows down; a worker
+// makes none, so a deeper tree is not one it left.
+constexpr std::size_t kMaxEmptyDepth = 16;
 
 // A folder being emptied: its descriptor (owned unless it is the first), its
 // name in the folder above, and the names still to remove.
-// Removes everything inside `folder`, folders and their contents included,
-// never following a link. Gives the errno of the first failure, or 0. The
-// depth it will go to is bounded by `levels`, which is what makes the
-// recursion safe on a tree somebody else controls.
-// NOLINTNEXTLINE(misc-no-recursion)
-int EmptyFolder(int folder, std::size_t levels) {
+struct Level {
+  UniqueFd owned;
+  int fd = -1;
+  std::string name;
   std::vector<std::string> names;
-  if (const int error = NamesIn(folder, names); error != 0) {
-    return error;
+};
+
+// Opens a subfolder of a level for emptying, without following a link.
+int Descend(const Level &above, const std::string &name,
+            std::vector<Level> &stack) {
+  // openat is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  UniqueFd inner(::openat(above.fd, name.c_str(),
+                          O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+  if (!inner.Valid()) {
+    return errno;
   }
-  for (const std::string &name : names) {
-    if (::unlinkat(folder, name.c_str(), 0) == 0) {
+  Level level;
+  level.fd = inner.Get();
+  level.name = name;
+  auto names = NamesIn(level.fd);
+  if (!names) {
+    return names.error();
+  }
+  level.names = std::move(*names);
+  level.owned = std::move(inner);
+  stack.push_back(std::move(level));
+  return 0;
+}
+
+// Removes every entry of a folder, whatever its name and kind, and what is in
+// each subfolder; a link is removed itself and not followed. Gives an errno, or
+// 0 (R14). It keeps its place in a list and not on the call stack, so a deep
+// tree cannot overflow it.
+int EmptyFolder(int folder) {
+  std::vector<Level> stack(1);
+  stack.back().fd = folder;
+  auto names = NamesIn(folder);
+  if (!names) {
+    return names.error();
+  }
+  stack.back().names = std::move(*names);
+  while (true) {
+    Level &top = stack.back();
+    if (top.names.empty()) {
+      if (stack.size() == 1) {
+        return 0;
+      }
+      const std::string name = top.name;
+      stack.pop_back();
+      if (::unlinkat(stack.back().fd, name.c_str(), AT_REMOVEDIR) != 0) {
+        return errno;
+      }
+      continue;
+    }
+    const std::string name = top.names.back();
+    top.names.pop_back();
+    if (::unlinkat(top.fd, name.c_str(), 0) == 0) {
       continue;
     }
     if (errno != EISDIR) {
       return errno;
     }
-    if (levels == 0) {
+    if (stack.size() > kMaxEmptyDepth) {
       return ELOOP;
     }
-    // openat is variadic in its C declaration.
-    const UniqueFd inner(
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-        ::openat(folder, name.c_str(),
-                 O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-    if (!inner.Valid()) {
-      return errno;
-    }
-    if (const int error = EmptyFolder(inner.Get(), levels - 1); error != 0) {
+    if (const int error = Descend(top, name, stack); error != 0) {
       return error;
     }
-    if (::unlinkat(folder, name.c_str(), AT_REMOVEDIR) != 0) {
-      return errno;
-    }
   }
-  return 0;
 }
 
 class Maker {
@@ -141,8 +155,7 @@ std::optional<RuntimeFolderError> Maker::Make(const LayoutEntry &entry) {
   if (entry.kind == EntryKind::kFile) {
     return std::nullopt;
   }
-  const int parent =
-      FolderFd(std::filesystem::path(entry.path).parent_path().string());
+  const int parent = FolderFd(ParentOf(entry.path));
   if (parent == -1) {
     return Failure(RuntimeFolderError::Kind::kCannotCreate, entry.path, ENOENT);
   }
@@ -154,8 +167,7 @@ std::optional<RuntimeFolderError> Maker::Make(const LayoutEntry &entry) {
 // sets its owner and mode through the descriptor.
 std::optional<RuntimeFolderError> Maker::MakeFolder(const LayoutEntry &entry,
                                                     int parent) {
-  const std::string name =
-      std::filesystem::path(entry.path).filename().string();
+  const std::string name(NameOf(entry.path));
   if (::mkdirat(parent, name.c_str(), kPrivateMode) != 0 && errno != EEXIST) {
     return Failure(RuntimeFolderError::Kind::kCannotCreate, entry.path, errno);
   }
@@ -176,8 +188,7 @@ std::optional<RuntimeFolderError> Maker::MakeFolder(const LayoutEntry &entry,
     return Failure(RuntimeFolderError::Kind::kCannotCreate, entry.path, errno);
   }
   if (entry.emptied) {
-    if (const int error = EmptyFolder(folder.Get(), kMaxEmptyDepth);
-        error != 0) {
+    if (const int error = EmptyFolder(folder.Get()); error != 0) {
       return Failure(RuntimeFolderError::Kind::kCannotCreate, entry.path,
                      error);
     }
@@ -190,8 +201,7 @@ std::optional<RuntimeFolderError> Maker::MakeFolder(const LayoutEntry &entry,
 // unless it is a folder.
 std::optional<RuntimeFolderError> Maker::ClearSocket(const LayoutEntry &entry,
                                                      int parent) {
-  const std::string name =
-      std::filesystem::path(entry.path).filename().string();
+  const std::string name(NameOf(entry.path));
   struct stat info {};
   if (::fstatat(parent, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) != 0) {
     return errno == ENOENT
