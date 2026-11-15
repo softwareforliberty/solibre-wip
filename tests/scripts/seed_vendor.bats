@@ -99,6 +99,13 @@ container() {
     "${TEST_SHELL:-sh}" "${script}" --copy "$@"
 }
 
+# Asserts the seed of vendor/libs/org.a failed softly and left its volume empty.
+seed_failed_and_emptied() {
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "seeding vendor/libs/org.a 1.2 from myfoss-os-vendor-libs-org.a"$'\n'"seeding vendor/libs/org.a failed; it will be downloaded" ]]
+  [[ -z "$(ls -A "${work}/seed/vendor/libs/org.a/own")" ]]
+}
+
 # Covers: parallel-checkouts R8
 @test "no docker call is made when every pair names one volume twice" {
   host img vendor/a vol-a vol-a vendor/b vol-b vol-b
@@ -314,9 +321,7 @@ container() {
 
   container vendor/libs/org.a myfoss-os-vendor-libs-org.a
 
-  [[ "${status}" -eq 0 ]]
-  [[ "${output}" == "seeding vendor/libs/org.a 1.2 from myfoss-os-vendor-libs-org.a"$'\n'"seeding vendor/libs/org.a failed; it will be downloaded" ]]
-  [[ -z "$(ls -A "${work}/seed/vendor/libs/org.a/own")" ]]
+  seed_failed_and_emptied
 }
 
 # Covers: parallel-checkouts R12, R14
@@ -326,9 +331,7 @@ container() {
 
   container vendor/libs/org.a myfoss-os-vendor-libs-org.a
 
-  [[ "${status}" -eq 0 ]]
-  [[ "${output}" == "seeding vendor/libs/org.a 1.2 from myfoss-os-vendor-libs-org.a"$'\n'"seeding vendor/libs/org.a failed; it will be downloaded" ]]
-  [[ -z "$(ls -A "${work}/seed/vendor/libs/org.a/own")" ]]
+  seed_failed_and_emptied
   [[ ! -s "${STUB_LOG}" ]]
 }
 
