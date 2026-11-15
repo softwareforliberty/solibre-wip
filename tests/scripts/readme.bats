@@ -5,7 +5,7 @@
 }
 
 @test "the targets table lists every public target" {
-  for target in run run-direct build smoke-test update-references vendor shell \
+  for target in run run-direct build smoke-test update-references update-fuzz-seeds vendor shell \
     docker-build clean distclean; do
     grep -q "^| \`make ${target}\` |" README.md
   done

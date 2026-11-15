@@ -1,4 +1,4 @@
-# Covers: display-core Q2, R54, R55
+# Covers: display-core Q2, R54, R55, scene-workers Q2
 # shellcheck disable=SC2016 # The patterns hold make's variables.
 #
 # The fuzzers: a private Makefile goal that builds each harness with the
@@ -30,6 +30,23 @@ teardown() {
   [[ "${output}" == *"src/org.solibre.display/seat-helper/core/policy.cc"* ]]
   [[ "${output}" == *"tests/org.solibre.kdl/fuzz/fuzz_parse.cc"* ]]
   [[ "${output}" == *"src/org.solibre.kdl/core/parser.cc"* ]]
+}
+
+# Covers: scene-workers Q2
+@test "_fuzz builds a harness over each generated decoder, with the transport and its codec" {
+  run dry_run_fuzz
+
+  [[ "${status}" -eq 0 ]]
+  local harness
+  for harness in fuzz_seat_from_core fuzz_seat_from_helper \
+    fuzz_worker_from_core fuzz_worker_from_worker \
+    fuzz_app_from_app fuzz_app_from_worker; do
+    [[ "${output}" == *"tests/org.solibre.display/fuzz/${harness}.cc"* ]]
+  done
+  [[ "${output}" == *"src/org.solibre.display/shared/transport.cc"* ]]
+  [[ "${output}" == *"build/obj/protogen/protocol/seat.cc"* ]]
+  [[ "${output}" == *"build/obj/protogen/protocol/worker.cc"* ]]
+  [[ "${output}" == *"build/obj/protogen/protocol/app.cc"* ]]
 }
 
 @test "_fuzz compiles with the fuzzer's instrumentation and the sanitizers, and links the fuzzer archive then libstdc++" {
@@ -65,8 +82,26 @@ teardown() {
 
 @test "each harness has a committed seed corpus that the fuzzer can start from" {
   local harness folder
-  for harness in display/fuzz/corpus/fuzz_seat_request kdl/fuzz/corpus/fuzz_parse; do
+  for harness in display/fuzz/corpus/fuzz_seat_request kdl/fuzz/corpus/fuzz_parse \
+    display/fuzz/corpus/fuzz_seat_from_core display/fuzz/corpus/fuzz_seat_from_helper \
+    display/fuzz/corpus/fuzz_worker_from_core display/fuzz/corpus/fuzz_worker_from_worker \
+    display/fuzz/corpus/fuzz_app_from_app display/fuzz/corpus/fuzz_app_from_worker; do
     folder="tests/org.solibre.${harness}"
     [[ -n "$(ls "${folder}")" ]]
+  done
+}
+
+# Covers: scene-workers Q2
+@test "each generated decoder's corpus holds a seed for every message the side sends" {
+  # The codecs' test writes an id_<n> file for each message a side sends, and
+  # for `hello`: the counts are those of the schemas' tables.
+  local expected=(seat_from_core:6 seat_from_helper:4 worker_from_core:11
+    worker_from_worker:7 app_from_app:11 app_from_worker:6)
+  local entry harness count seeds
+  for entry in "${expected[@]}"; do
+    harness="${entry%%:*}"
+    count="${entry##*:}"
+    seeds=("tests/org.solibre.display/fuzz/corpus/fuzz_${harness}"/*)
+    [[ "${#seeds[@]}" -eq "${count}" ]]
   done
 }

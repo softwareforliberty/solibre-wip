@@ -249,11 +249,11 @@ cxx_edges() {
     _lint-display
 }
 
-# Runs the libFuzzer harnesses over the helper's request decoder and the KDL
-# parser (Q2), 60 seconds each: the Makefile's private goal builds them with
-# the fuzzer's instrumentation and runs each from a fresh copy of its corpus,
-# in a container with the build volume and the vendor volumes the native C++
-# runtime's stamps read.
+# Runs the libFuzzer harnesses over the helper's request decoder, the six
+# generated decoders and the KDL parser (Q2), 60 seconds each: the Makefile's
+# private goal builds them with the fuzzer's instrumentation and runs each from
+# a fresh copy of its corpus, in a container with the build volume and the
+# vendor volumes the native C++ runtime's stamps read.
 fuzz() {
   local volumes
   mapfile -t volumes < <(vendor_volumes)

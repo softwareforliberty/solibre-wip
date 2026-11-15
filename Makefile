@@ -132,6 +132,14 @@ smoke-test: build
 update-references: build
 	$(DOCKER) sh -c 'exec make -C /os _update-references'
 
+# Rewrite the fuzzers' seed corpora from the codecs' tests: one real message
+# for each id of each generated decoder (scene-workers Q2). Run it when a schema
+# changes, and read what it wrote in git before committing it. Neither the gate
+# nor the audit runs it.
+.PHONY: update-fuzz-seeds
+update-fuzz-seeds: build
+	$(DOCKER) sh -c 'exec make -C /os _update-fuzz-seeds'
+
 # The project's tests: for now, the headless boot.
 .PHONY: check
 check: smoke-test
@@ -712,6 +720,21 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	WRITE_REFERENCES=$(REFERENCES_NEW) $(REFERENCES_TEST)/$(REFERENCES_PROGRAM) $(TESTDIR)
 	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm tests/$(DISPLAY_BUNDLE)/references/$$(basename $$ppm .ppm).png || exit 1; done
 	cp $(REFERENCES_NEW)/scene-boxes.txt tests/smoke/references/scene-boxes.txt
+
+    # The codecs' test, built and run with WRITE_SEEDS, writes a folder for each
+    # generated decoder's harness; each replaces the committed corpus of the same
+    # name (scene-workers Q2). The other harnesses' corpora stay as they are.
+    SEEDS_NEW     := $(OBJ)/fuzz-seeds-new
+    SEEDS_TEST    := $(OBJ)/tests/fuzz-seeds
+    SEEDS_PROGRAM := display-protocol/test_codecs
+    SEEDS_CORPORA := tests/$(DISPLAY_BUNDLE)/fuzz/corpus
+
+    .PHONY: _update-fuzz-seeds
+    _update-fuzz-seeds: _libcxx-native
+	rm -rf $(SEEDS_NEW) && mkdir -p $(SEEDS_NEW) $(TESTDIR)
+	$(MAKE) _c-test-programs TEST_PROGRAMS=$(SEEDS_PROGRAM) TEST_OBJ=$(SEEDS_TEST) PRUNE_BEFORE_BUILD=
+	WRITE_SEEDS=$(SEEDS_NEW) $(SEEDS_TEST)/$(SEEDS_PROGRAM) $(TESTDIR)
+	for harness in $(SEEDS_NEW)/*; do rm -rf $(SEEDS_CORPORA)/$$(basename $$harness) && cp -R $$harness $(SEEDS_CORPORA)/ || exit 1; done
 
     .PHONY: _c-tests
     _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests _references
@@ -1526,6 +1549,19 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         -Isrc/$(DISPLAY_BUNDLE) -Isrc/$(DISPLAY_BUNDLE)/seat-helper,\
         $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
         src/$(DISPLAY_BUNDLE)/seat-helper/core/*.h)))
+    # One harness for each generated decoder (scene-workers Q2): the harness, the
+    # shared transport and the interface's generated codec.
+    define codec_fuzzer
+    $(eval $(call fuzz_program,fuzz_$(1)_from_$(2),\
+        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_$(1)_from_$(2).cc \
+        src/$(DISPLAY_BUNDLE)/shared/transport.cc $(PROTOGEN_DIR)/$(1).cc,\
+        -Isrc/$(DISPLAY_BUNDLE) -Itests/$(DISPLAY_BUNDLE)/fuzz -I$(PROTOGEN_OUT),\
+        $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
+        tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/$(1).h))
+    endef
+    CODEC_FUZZERS := seat_from_core seat_from_helper worker_from_core \
+        worker_from_worker app_from_app app_from_worker
+    $(foreach f,$(CODEC_FUZZERS),$(eval $(call codec_fuzzer,$(firstword $(subst _from_, ,$(f))),$(lastword $(subst _from_, ,$(f))))))
     $(eval $(call fuzz_program,fuzz_parse,\
         tests/$(KDL_BUNDLE)/fuzz/fuzz_parse.cc \
         $(wildcard src/$(KDL_BUNDLE)/core/*.cc),-Isrc/$(KDL_BUNDLE),\
@@ -1533,7 +1569,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         src/$(KDL_BUNDLE)/core/*.h)))
 
     .PHONY: _fuzz
-    _fuzz: _fuzz-fuzz_seat_request _fuzz-fuzz_parse
+    _fuzz: _fuzz-fuzz_seat_request $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_parse
 
     # ── Our KDL parser (R55) ──────────────────────────────────────────────────
     # The parser's sources, compiled with the target's C++ flags and archived

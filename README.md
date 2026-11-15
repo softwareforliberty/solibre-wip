@@ -37,6 +37,7 @@ needs a matching `scale` in that file.
 | `make build` | Build only; `build/bzImage`, `build/initramfs.cpio` and `build/solibre.img` land in `build/` |
 | `make smoke-test` | Build, boot fresh scratch copies of the image headless (UEFI with a typed Bash session and the display's steps, UEFI again at 2560x1600 for the frame times, then direct), and check the logs; `UPDATE_REFERENCES=1 make smoke-test` rewrites its reference images from the screen |
 | `make update-references` | Rewrite the display's offline reference images and the smoke test's scene boxes from the renderer as it is now |
+| `make update-fuzz-seeds` | Rewrite the fuzzers' seed corpora for the generated decoders from the codecs' test, one real message per id |
 | `make vendor` | Fetch vendor sources (each `get.sh` is a no-op when current) |
 | `make shell` | Interactive shell in the build container, vendor sources mounted read-only |
 | `make docker-build` | Rebuild the Docker image |
