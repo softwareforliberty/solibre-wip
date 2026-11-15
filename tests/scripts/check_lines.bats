@@ -3,7 +3,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|\n\thelper-core-include|cxx-system-include|device-include|api-include|udev-path-io|\n\trender-pure-include|render-layer-include|text-include|devices-include|\n\tdevice-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|display-escape|worker-escape|\n\tclient-escape|program-protocol|sandbox-include [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files [<file>...]'
 }
 
 teardown() {
@@ -1014,4 +1014,285 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
   [[ "${status}" -eq 1 ]]
   check_line process-helper-neighbour '#include "process-helper/core/a.h"'
   [[ "${status}" -eq 0 ]]
+}
+
+# Prints the line to a file at the given path under the work folder, and runs
+# the rule over it.
+check_line_at() {
+  mkdir -p "${work}/${2%/*}"
+  printf '%s\n' "$3" >"${work}/$2"
+  run scripts/check-lines.sh "$1" "${work}/$2"
+}
+
+# Covers: config-server R59
+@test "config-file-include finds a system or kit header and a folder other than core" {
+  local line
+  for line in '#include <sys/stat.h>' '#include <unistd.h>' \
+    '#include "server/core/a.h"' '#include "file/a.h"' '#include "../core/a.h"' \
+    '#include "core/a/b.h"' '#include "kit/a.h"'; do
+    check_line config-file-include "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "config-file-include passes standard names, kdl.h, own headers and core headers" {
+  local line
+  for line in '#include <string>' '#include <kdl.h>' '#include "a.h"' \
+    '#include "core/a.h"' 'int x = 1;'; do
+    check_line config-file-include "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "config-server-core-include finds a header of a folder other than core and file" {
+  local line
+  for line in '#include <sys/stat.h>' '#include "server/sys/a.h"' \
+    '#include "sys/a.h"' '#include "kit/a.h"' '#include "../file/a.h"' \
+    '#include "file/a/b.h"'; do
+    check_line config-server-core-include "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "config-server-core-include passes standard names, kdl.h, own, core and file headers" {
+  local line
+  for line in '#include <vector>' '#include <kdl.h>' '#include "a.h"' \
+    '#include "core/a.h"' '#include "file/a.h"' 'int x = 1;'; do
+    check_line config-server-core-include "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "config-public-include finds any include but a standard name and core/types.h" {
+  local line
+  for line in '#include <kdl.h>' '#include <sys/stat.h>' '#include "a.h"' \
+    '#include "core/values.h"' '#include "sys/internal.h"' \
+    '#include "../core/types.h"'; do
+    check_line config-public-include "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "config-public-include passes standard names and core/types.h" {
+  local line
+  for line in '#include <string>' '#include <expected>' \
+    '#include "core/types.h"' 'int x = 1;'; do
+    check_line config-public-include "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "config-client-escape finds a server, file or other header from the library's sys and core" {
+  local line
+  for line in '#include "server/core/a.h"' '#include "server/sys/a.h"' \
+    '#include "file/a.h"' '#include "sys/internal.h"' '#include "../core/a.h"' \
+    '#include "core/a/b.h"' '#include "display/a.h"'; do
+    check_line_at config-client-escape sys/f "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "config-client-escape passes core, kit and probe headers, config.h and own headers" {
+  local line
+  for line in '#include "core/a.h"' '#include "kit/a.h"' \
+    '#include "probe/core/a.h"' '#include "probe/sys/a.h"' \
+    '#include "config.h"' '#include "a.h"' '#include <sys/stat.h>'; do
+    check_line_at config-client-escape sys/f "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "config-client-escape lets only the probe reach the file layer, and its sys the internal header" {
+  check_line_at config-client-escape probe/core/f '#include "file/fixup.h"'
+  [[ "${status}" -eq 0 ]]
+  check_line_at config-client-escape probe/sys/f '#include "file/fixup.h"'
+  [[ "${status}" -eq 0 ]]
+  check_line_at config-client-escape probe/sys/f '#include "sys/internal.h"'
+  [[ "${status}" -eq 0 ]]
+  check_line_at config-client-escape probe/core/f '#include "sys/internal.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line_at config-client-escape probe/f '#include "server/core/a.h"'
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: config-server R59
+@test "config-registry-wire finds the protocol header" {
+  local line
+  for line in '#include "core/protocol.h"' '#include "../core/protocol.h"' \
+    '#include "protocol.h"'; do
+    check_line config-registry-wire "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "config-registry-wire passes other headers" {
+  local line
+  for line in '#include "core/schema.h"' '#include "protocol_x.h"' \
+    '#include <string>' 'int protocol = 1;'; do
+    check_line config-registry-wire "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "config-server-escape finds the client's headers and any other folder" {
+  local line
+  for line in '#include "core/client.h"' '#include "sys/engine.h"' \
+    '#include "probe/core/a.h"' '#include "../x.h"' '#include "core/a/b.h"' \
+    '#include "server/a.h"'; do
+    check_line config-server-escape "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "config-server-escape passes the core, file, server and kit headers" {
+  local line
+  for line in '#include "core/protocol.h"' '#include "file/fixup.h"' \
+    '#include "server/core/a.h"' '#include "server/sys/a.h"' \
+    '#include "kit/a.h"' '#include "a.h"' '#include <sys/stat.h>'; do
+    check_line config-server-escape "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "config-server-escape prints the client header's line among others in line order" {
+  write f '#include "core/client.h"\n#include "core/a.h"\n#include "sys/b.h"\n'
+  run scripts/check-lines.sh config-server-escape "${work}/f"
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "${work}/f:1:#include \"core/client.h\"
+${work}/f:3:#include \"sys/b.h\"" ]]
+}
+
+# Covers: config-server R59
+@test "kit-escape finds any quoted folder but kit" {
+  local line
+  for line in '#include "core/a.h"' '#include "../x.h"' '#include "kit/a/b.h"' \
+    '#include "display/a.h"' '#include "../kit/a.h"'; do
+    check_line kit-escape "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "kit-escape passes kit headers, own headers and angle includes" {
+  local line
+  for line in '#include "kit/a.h"' '#include "a.h"' '#include <sys/stat.h>' \
+    'int x = 1;'; do
+    check_line kit-escape "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: config-server R22
+@test "config-path-io finds a path call and the file stream headers" {
+  local line
+  for line in '  int fd = open(path, O_RDONLY);' 'FILE *f = fopen(p, "r");' \
+    'DIR *d = opendir(p);' 'if (stat(p, &st)) {' 'lstat (p, &st);' \
+    'ok = access(p, R_OK);' 'q = realpath(p, nullptr);' 'chmod(p, 0600);' \
+    '::chown(p, 1, 2);' 'unlink(p);' 'std::rename(a, b);' 'mkdir(p, 0700);' \
+    '#include <filesystem>' '#include <fstream>'; do
+    check_line config-path-io "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: config-server R22
+@test "config-path-io passes the calls relative to a descriptor and similar names" {
+  local line
+  for line in 'int fd = openat(dir, rel, O_RDONLY);' 'fstatat(fd, p, &st, 0);' \
+    'fchmodat(fd, p, 0600, 0);' 'fchownat(fd, p, 1, 2, 0);' \
+    'unlinkat(fd, p, 0);' 'renameat(a, p, b, q);' 'mkdirat(fd, p, 0700);' \
+    'fstat(fd, &st);' 'inotify_add_watch(fd, p, mask);' 'ReadFile(path);' \
+    'bool reopen(int x);' '#include <string>'; do
+    check_line config-path-io "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: config-server R19
+@test "config-client-files finds the path calls and every call that makes or changes a file" {
+  local line
+  for line in 'int fd = open(path, O_RDONLY);' 'unlink(p);' 'mkdir(p, 0700);' \
+    '#include <fstream>' 'openat(dir, rel, O_CREAT);' 'mkdirat(fd, p, 0700);' \
+    'renameat(a, p, b, q);' 'renameat2(a, p, b, q, 0);' 'unlinkat(fd, p, 0);'; do
+    check_line config-client-files "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: config-server R19
+@test "config-client-files passes the calls a client makes and similar names" {
+  local line
+  for line in 'connect(fd, addr, len);' 'fstat(fd, &st);' 'ReadFile(path);' \
+    'bool reopen(int x);' 'int fd = Open(name);' '#include <string>'; do
+    check_line config-client-files "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "config-lib-kdl finds an include of the KDL header or of a file layer header" {
+  local line
+  for line in '#include <kdl.h>' '  #  include <kdl.h>' \
+    '#include "file/fixup.h"' '#include "../file/migrate.h"'; do
+    check_line config-lib-kdl "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: config-server R59
+@test "config-lib-kdl passes the includes of the library's own files" {
+  local line
+  for line in '#include "core/client.h"' '#include <vector>' \
+    '#include "kit/clock.h"' '#include "migrate.h"' '#include <kdl.hh>' \
+    '#include "profile/a.h"'; do
+    check_line config-lib-kdl "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: config-server Q1, Q6
+@test "the gate runs every config rule, each over its own folder" {
+  local rule
+  for rule in config-file-include config-server-core-include \
+    config-public-include config-client-escape config-registry-wire \
+    config-server-escape kit-escape config-path-io config-lib-kdl \
+    config-client-files; do
+    run grep -c "scripts/check-lines.sh ${rule} " scripts/check
+    [[ "${output}" -eq 1 ]]
+  done
+  run grep -c 'scripts/check-lines.sh cxx-core-include' scripts/check
+  [[ "${output}" -eq 1 ]]
+  run grep -c 'scripts/check-lines.sh cxx-system-include' scripts/check
+  [[ "${output}" -eq 1 ]]
+}
+
+# Covers: config-server Q1, Q6
+@test "the gate formats and lints the config and kit bundles and the coverage floor counts them" {
+  local folder
+  for folder in src/org.solibre.config src/org.solibre.service-kit \
+    tests/org.solibre.config tests/org.solibre.service-kit; do
+    run grep -cE "^  .*${folder}([ )]|$)" scripts/check
+    [[ "${output}" -ge 1 ]]
+    [[ -L "${folder}/.clang-format" ]]
+  done
+  grep -q 'org\\.solibre\\.(.*config.*service-kit.*)' .clang-tidy
+  grep -qx 'filter = src/org.solibre.config/' gcovr.cfg
+  grep -qx 'filter = src/org.solibre.service-kit/' gcovr.cfg
+  grep -qx 'filter = src/org.solibre.kdl/' gcovr.cfg
+  local path
+  for path in server/main.cc server/sandbox_rules.cc probe/main.cc; do
+    grep -qx "exclude = src/org.solibre.config/${path}" gcovr.cfg
+  done
 }

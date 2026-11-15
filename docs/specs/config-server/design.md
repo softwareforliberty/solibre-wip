@@ -78,7 +78,7 @@ Alternatives considered:
   whole, and changes only the nodes clients write or the server adds, so
   unknown and invalid nodes survive (R23, R26, R29). Not chosen: storing
   `Values` and re-rendering, which loses those nodes.
-- **Migrations run on KDL nodes** in `core/migrate`, before the fix-up, so
+- **Migrations run on KDL nodes** in `file/migrate`, before the fix-up, so
   a `Rename` carries a whole group with its unknown nodes (R36). Not
   chosen: migrating `Values`, which only holds known keys.
 - **Own writes are told from hand edits by a file stamp** (device, inode,
@@ -114,8 +114,8 @@ with `solibre::kit` for the kit, and compiles with gui-toolchain's flags.
 It uses no exceptions and no RTTI. `<C>`'s files compile with `-I<C>`,
 `-I<K>` and `-Isrc/org.solibre.kdl`. A file names a header in its own
 folder with no folder, and any other header by its folder from the bundle
-root: `"core/…"`, `"server/core/…"`, `"server/sys/…"`, `"probe/core/…"`,
-or `"kit/…"` for the kit.
+root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
+`"probe/core/…"`, or `"kit/…"` for the kit.
 
 ### KDL writer: `src/org.solibre.kdl/`
 
@@ -174,11 +174,11 @@ or `"kit/…"` for the kit.
 
 ### Config core: `<C>/core/` (pure)
 
-- **Job:** schema, validation and fix-up, diff, migration, the protocol,
-  and the library's session logic: R1's checks, R4's names, R5 to R18's
-  decisions, R25, R26, R29, R33 to R36's transformations, R38's
-  comparison, R44, R45, R48's encodings, R74 and R75.
-- **Depends on:** the C++ standard library and `<kdl.h>`.
+- **Job:** schema, validation, diff, the protocol, and the library's
+  session logic: R1's checks, R4's names, R5 to R18's decisions, R38's
+  comparison, R44, R45, R48's encodings, R74 and R75. Every file here goes
+  into `libconfig.a`.
+- **Depends on:** the C++ standard library only.
 - **Interface:**
   - `types.h`, the vocabulary `config.h` re-exports:
     - `Scope`, `Refusal`, `Error`, `Colour`.
@@ -215,25 +215,10 @@ or `"kit/…"` for the kit.
   - `values.h`: `Values`, a vector of `Value` indexed by key. It provides
     `Defaults(tree)`, `Diff(a, b)` (the changed keys in schema order) and
     `EncodedSize`, for R8 and the values limit.
-  - `fixup.h`: the file's side of the type table:
-    - `ReadKey(const KeySpec &, const kdl::Node *)` gives `Valid(Value)`,
-      `Missing` or `Invalid`. It covers shape, type and constraints.
-    - `Effective(const kdl::Node &config, tree)` gives `{Values, invalid
-      paths, missing paths}`. It uses the last node of a name (R29), and a
-      group whose node isn't a group makes its keys invalid.
-    - `KeyNode(name, Value)` makes the node the server writes.
-    - `ValueText(Value)` is the value as the file writes it: integers in
-      decimal, doubles in the shortest form with a `.` or an exponent,
-      colours as lower-case `#rrggbb` or `#rrggbbaa`.
   - `backoff.h`: `Backoff {first, cap}`, the one wait that doubles up to a
     cap. `Next()` gives the current wait and doubles it, and `Reset()`
     goes back to `first`. `ClientSession` (R16) and `Configs` (R40, R41)
     use it.
-  - `migrate.h`: `Migrate(kdl::Node config, const SchemaTree &, int
-    stored) -> MigrateResult {node, failures (operation, key path), bool
-    no_step}`. It runs R34's chain over the nodes, each operation by
-    [Migrations](spec.md#migrations). Nodes no operation touches stay
-    (R36).
   - `protocol.h`: version 1's messages as plain structs, which leaves no
     padding to clear:
     - `ClientMessage = variant<Hello, Open, Write, Close>`;
@@ -268,6 +253,29 @@ or `"kit/…"` for the kit.
       state: unsaved, merged or sent with its write's place in order. Get
       is the server's values with the pending edits over them (R15, R17,
       R75). Its reconnect wait is a `Backoff {100 ms, 2 s}` (R16).
+
+### File core: `<C>/file/` (pure)
+
+- **Job:** the config file's side of the types and migration: R25, R26,
+  R29 and R33 to R36's transformations. None of it goes into
+  `libconfig.a`; the server and the probe compile it.
+- **Depends on:** `core/`, the C++ standard library and `<kdl.h>`.
+- **Interface:**
+  - `fixup.h`: the file's side of the type table:
+    - `ReadKey(const KeySpec &, const kdl::Node *)` gives `Valid(Value)`,
+      `Missing` or `Invalid`. It covers shape, type and constraints.
+    - `Effective(const kdl::Node &config, tree)` gives `{Values, invalid
+      paths, missing paths}`. It uses the last node of a name (R29), and a
+      group whose node isn't a group makes its keys invalid.
+    - `KeyNode(name, Value)` makes the node the server writes.
+    - `ValueText(Value)` is the value as the file writes it: integers in
+      decimal, doubles in the shortest form with a `.` or an exponent,
+      colours as lower-case `#rrggbb` or `#rrggbbaa`.
+  - `migrate.h`: `Migrate(kdl::Node config, const SchemaTree &, int
+    stored) -> MigrateResult {node, failures (operation, key path), bool
+    no_step}`. It runs R34's chain over the nodes, each operation by
+    [Migrations](spec.md#migrations). Nodes no operation touches stay
+    (R36).
 
 ### Library: `<C>/config.h`, `<C>/sys/`
 
@@ -326,7 +334,7 @@ or `"kit/…"` for the kit.
 
 - **Job:** every decision the server makes: R21, R23 to R48 and R76's
   rules, R52's flush and R53's timer.
-- **Depends on:** `core/`, the standard library and `<kdl.h>`.
+- **Depends on:** `core/`, `file/`, the standard library and `<kdl.h>`.
 - **Interface:**
   - `ports.h`, the ports `server/sys` implements:
     - `Address {scope, app, version, name}`. `Stamp {dev, ino, size,
@@ -404,7 +412,7 @@ or `"kit/…"` for the kit.
 
 - **Job:** R20, R22, R24's and R28's file operations, R30's inotify, R46's
   sends, R50, R51.
-- **Depends on:** `core/`, `server/core/`, `kit/`, libc, the kernel's
+- **Depends on:** `core/`, `file/`, `server/core/`, `kit/`, libc, the kernel's
   UAPI, and `<sandbox.h>`.
 - **Interface:**
   - `tree.{h,cc}`: walks from a scope root's descriptor with `openat`,
@@ -475,12 +483,13 @@ or `"kit/…"` for the kit.
 - **Interface:**
   - `probe/core/`: the two versions' structs and schemas, and
     `ParseCommand(args) -> std::expected<Command, Usage>`. A `set` value
-    is parsed by wrapping it as a KDL node and calling `core::ReadKey`.
-    The `show` lines use `core::ValueText`.
+    is parsed by wrapping it as a KDL node and calling `file/fixup`'s `ReadKey`.
+    The `show` lines use `file/fixup`'s `ValueText`.
   - `probe/sys/wait`: polls `EventFd()` with a deadline, calling
     `Dispatch()`, until `Synced()` or a change event.
   - `main.cc` maps the outcome to exit statuses 0 to 3.
-- **Depends on:** `config.h`, `core/`, `kit/`, the library's archive.
+- **Depends on:** `config.h`, `core/`, `file/`, `kit/`, the library's
+  archive.
 
 ### Bundle files
 
@@ -541,10 +550,13 @@ or `"kit/…"` for the kit.
   - **Stamp rules,** each with its work folder, flags file and the
     toolchain's digests, as `kdl` has:
     - `service-kit`: `libservicekit.a`.
-    - `config-lib`: `libconfig.a`, from `core/` and `sys/`.
-    - `config-server`: `server/`, `core/`, `libkdl.a`, `libservicekit.a`
-      and `libsandbox.a`, linked with libc++ only.
-    - `config-probe`: `probe/`, `libconfig.a`, `libkdl.a` and
+    - `config-lib`: `libconfig.a`, from every `core/*.cc` and `sys/*.cc`
+      by wildcard, with no list of names. An app links `libconfig.a` then
+      `libservicekit.a`, and nothing else. `file/` is compiled into the
+      server and the probe only.
+    - `config-server`: `server/`, `core/`, `file/`, `libkdl.a`,
+      `libservicekit.a` and `libsandbox.a`, linked with libc++ only.
+    - `config-probe`: `probe/`, `file/`, `libconfig.a`, `libkdl.a` and
       `libservicekit.a`.
 
     The seat helper and display-core rules link `libservicekit.a`.
@@ -555,11 +567,12 @@ or `"kit/…"` for the kit.
     | --- | --- |
     | `kit` | `kit` |
     | `config-core` | `core` |
+    | `config-file` | `core`, `file` |
     | `config-sys` | `core`, `sys` |
-    | `config-server-core` | `core`, `server/core` |
-    | `config-server-sys` | `core`, `server/core`, `server/sys` |
-    | `config-integration` | all four |
-    | `config-probe` | `core`, `probe/core` |
+    | `config-server-core` | `core`, `file`, `server/core` |
+    | `config-server-sys` | `core`, `file`, `server/core`, `server/sys` |
+    | `config-integration` | all five |
+    | `config-probe` | `core`, `file`, `probe/core` |
 
     `CXX_ALSO_<kind>` adds the KDL sources and the kit.
     `kdl-core` gains `test_writer`. `_compile-fail` compiles each
@@ -630,7 +643,7 @@ or `"kit/…"` for the kit.
   addresses from the watcher, and `Stamp`, text and errno from the
   `Files` port. No kit type reaches `server/core/`.
 - **Text to document to values:** `document.h`'s `CheckFile` turns text
-  into a `kdl::Document`, and `core/fixup` turns its `config` node into
+  into a `kdl::Document`, and `file/fixup` turns its `config` node into
   `Values`. `Render` and `kdl::Write` go the other way.
 - **Kernel to watcher:** inotify events, which become `Address`es in
   `watcher.cc`, which decides nothing more.
@@ -752,12 +765,12 @@ Every process here has one thread.
     - each type's validity;
     - `Diff`'s order;
     - `Backoff`'s doubling, cap and reset;
-    - each row of the type table, read and written;
-    - each migration and conversion row, and R34's chain, including
-      versions 1 and 3 stored and 2 asked for;
     - every protocol message, encoded and decoded, and every rejection;
     - `ClientSession` over scripted messages and times: R5, R7 to R18, R74
       and R75 with two sessions.
+  - **`config-file`:** each row of the type table, read and written;
+    each migration and conversion row, and R34's chain, including
+    versions 1 and 3 stored and 2 asked for.
   - **`config-server-core`:** `repair`, `aside`, `access` and `document`
     (R23, R25 to R27, R29, R31), each on its own. `Configs` and `Hub` run
     against fake `Files`, `Watches` and `Log`. They cover R21's timing,
@@ -875,18 +888,18 @@ Every process here has one thread.
 | R22 | Server edges (`tree`, `config_files`), Boundary rules |
 | R23 | Server core (`document`), KDL writer |
 | R24 | Server core (`repair`, `aside`, `messages`), Server edges (`tree`, `copy`) |
-| R25 | Config core (`fixup`), Server core (`document`, `configs`) |
-| R26 | Config core (`fixup`), Server core (`document`, `configs`, `messages`) |
+| R25 | File core (`fixup`), Server core (`document`, `configs`) |
+| R26 | File core (`fixup`), Server core (`document`, `configs`, `messages`) |
 | R27 | Server core (`document`, `aside`), Server edges (`config_files`) |
 | R28 | Server core (`repair`), Server edges (`tree`) |
-| R29 | Config core (`fixup`), Server core (`document`) |
+| R29 | File core (`fixup`), Server core (`document`) |
 | R30 | Server edges (`watcher`), Server core (`configs`, `hub`) |
 | R31 | Server core (`configs`, `document`), Server edges (`config_files`) |
 | R32 | Server core (`configs`) |
-| R33 | Server core (`configs`), Server edges (`config_files`), Config core (`migrate`) |
-| R34 | Config core (`migrate`), Server core (`messages`) |
-| R35 | Config core (`migrate`), Server core (`messages`) |
-| R36 | Config core (`migrate`) |
+| R33 | Server core (`configs`), Server edges (`config_files`), File core (`migrate`) |
+| R34 | File core (`migrate`), Server core (`messages`) |
+| R35 | File core (`migrate`), Server core (`messages`) |
+| R36 | File core (`migrate`) |
 | R37 | Server core (`configs`, `hub`) |
 | R38 | Config core (`schema`), Server core (`configs`) |
 | R39 | Server core (`configs`), Config core (`client`) |
@@ -943,19 +956,25 @@ whose name has a folder.
 
 - **Pure layers include only standard headers and their own:** the
   existing `cxx-core-include` runs over `<C>/core/`. The new
-  `config-server-core-include` runs over `<C>/server/core/`: a bare
-  standard name, `<kdl.h>`, or a quoted name with no folder or the folder
-  `core/`.
+  `config-file-include` runs over `<C>/file/`: a bare standard name,
+  `<kdl.h>`, or a quoted name with no folder or the folder `core/`. The
+  new `config-server-core-include` runs over `<C>/server/core/`: the
+  same, and also the folder `file/`.
 - **The public header pulls in nothing internal but the vocabulary:** the
   new `config-public-include` runs over `<C>/config.h`. It allows only
   bare standard names and `"core/types.h"`.
 - **The client never sees the server:** the new `config-client-escape`
   runs over `<C>/sys/` and `<C>/probe/`. It allows quoted folders `core/`,
-  `kit/`, `probe/core/` and `probe/sys/`, and the name `config.h`. So no
-  `server/` header is reached, and the probe reaches the library only
-  through `config.h`.
+  `kit/`, `probe/core/` and `probe/sys/`, the name `config.h`, over
+  `<C>/probe/` the folder `file/`, and over `<C>/probe/sys/` the name
+  `sys/internal.h`. So no `server/` header is
+  reached, and the probe reaches the library only through `config.h` and
+  `sys/internal.h`.
+- **The registry knows no wire:** the new `config-registry-wire` runs
+  over `<C>/server/core/configs.*` and `load.*`, and fails on
+  `"core/protocol.h"`.
 - **The server never sees the client:** the new `config-server-escape`
-  runs over `<C>/server/`. It allows quoted folders `core/`,
+  runs over `<C>/server/`. It allows quoted folders `core/`, `file/`,
   `server/core/`, `server/sys/` and `kit/`, and rejects
   `"core/client.h"`, so no `sys/`, `probe/` or client-session header is
   reached.
@@ -974,8 +993,13 @@ whose name has a folder.
   `<fstream>`, as `udev-path-io` does. Only the `*at` forms remain.
   `inotify_add_watch` takes a path by design, and the kit's `Bind` its
   socket.
+- **The library's archive holds no KDL (R59):** the new `config-lib-kdl`
+  runs over every file in `<C>/core/` and `<C>/sys/`, found by folder,
+  with no list of names. It fails on `<kdl.h>` and any quoted `file/`
+  name, so `libconfig.a` and `libservicekit.a` alone link an app, and a
+  new file in either folder is held to it.
 - **The library writes no file (R19):** the new `config-client-files`
-  runs over `<C>/core/`, `<C>/sys/` and `<C>/config.h`. It fails on the
+  runs over `<C>/core/`, `<C>/file/`, `<C>/sys/` and `<C>/config.h`. It fails on the
   `config-path-io` patterns, plus `openat(`, `mkdirat(`, `renameat` and
   `unlinkat(`.
 - **System headers only in edges:** `cxx-system-include` runs over
@@ -997,3 +1021,5 @@ whose name has a folder.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-15 | Boundary rules | `config-lib-kdl` keeps `<kdl.h>`, `fixup` and `migrate` out of `libconfig.a`'s sources | architecture-reviewer 4 (spike design 1): nothing enforced the archive's link line |
+| 2026-11-15 | Config core, File core, Build, Boundary rules, Testing | `fixup` and `migrate` move to a pure `<C>/file/` with its own test kind and include rule; `libconfig.a` takes `core/` and `sys/` by wildcard and `config-lib-kdl` runs over them by folder | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list spelt twice |

@@ -466,7 +466,8 @@ Each case here succeeds for the client, with the outcome it gives.
 - **R59:** The library is the public header `src/org.solibre.config/config.h`
   and a static library each client links, in namespace `solibre::config`,
   C++23 without exceptions or RTTI, with errors as `std::expected`. The
-  bundle's layers are `core/` (schema, validation and fix-up, diff,
+  bundle's layers are `core/` (schema, validation, diff, the protocol and
+  the library's session; pure), `file/` (the config file's fix-up and
   migration; pure), `sys/` (the socket client), and `server/core/` (pure)
   and `server/sys/` (files, inotify, repairs, event loop, sandbox). The
   gate's boundary checks enforce them, and the bundle is in `.clang-tidy`'s
@@ -480,7 +481,7 @@ Each case here succeeds for the client, with the outcome it gives.
   [Smoke test](#smoke-test) after `display falls back` and before
   `root listing after display`, and its whole-log checks gain
   `init: the config server keeps failing`.
-- **R62:** The gate runs unit tests of `core/`, `server/core/` and the KDL
+- **R62:** The gate runs unit tests of `core/`, `file/`, `server/core/` and the KDL
   writer; a server integration test that runs the server against a
   temporary scope root and socket and covers R4 to R48, R52 and R74 to
   R76, except what the design names as needing init, uids or QEMU, among
@@ -934,3 +935,4 @@ None.
 | 2026-11-15 | R21 | The once-a-second spacing excepts an open's writes (R24, R27, R28, R33), the write on close or a connection's end, and `SIGTERM`'s (R52) | Design author's finding: the spacing contradicted R21's own close write and the open's writes |
 | 2026-11-15 | R24, Limits | R24's 1024 entries count only the folders and files copied, and which entries are past the 1024th is unspecified; the config file limit's row adds "left out of a copy (R24)" | spec-reviewer 1 and 2 (round 3): the count's order and the row's outcome were unstated |
 | 2026-11-15 | Scope | In scope adds `src/org.solibre.service-kit/` and the display bundle's moved files, includes, test kinds and Makefile rules | architecture-reviewer 13 (design round 1): the design moves shared edges into a new bundle the scope didn't name |
+| 2026-11-15 | R59, R62 | Fix-up and migration are a `file/` layer of their own, apart from `core/` | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list of names spelt twice |

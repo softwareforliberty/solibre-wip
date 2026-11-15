@@ -11,7 +11,11 @@
 #            helper-core-include|device-helper-escape|process-helper-escape|
 #            helper-common-escape|device-helper-neighbour|
 #            process-helper-neighbour|display-escape|worker-escape|
-#            client-escape|program-protocol|sandbox-include [<file>...]
+#            client-escape|program-protocol|sandbox-include|
+#            config-file-include|config-server-core-include|
+#            config-public-include|config-client-escape|config-registry-wire|
+#            config-server-escape|kit-escape|config-path-io|config-lib-kdl|
+#            config-client-files [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
 # or when a file can't be read, whatever else matches.
@@ -20,6 +24,21 @@
 # Test: tests/scripts/check_lines.bats
 
 set -euo pipefail
+
+# The usage line, which lists every rule.
+USAGE="usage: ${0##*/} r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|"
+USAGE+=$'\n\tnested-include|sys-include|cxx-core-include|program-core-include|'
+USAGE+=$'helper-core-include|cxx-system-include|\n\tdevice-include|api-include|'
+USAGE+=$'udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|'
+USAGE+=$'devices-include|device-helper-escape|process-helper-escape|'
+USAGE+=$'helper-common-escape|\n\tdevice-helper-neighbour|'
+USAGE+=$'process-helper-neighbour|display-escape|worker-escape|client-escape|'
+USAGE+=$'\n\tprogram-protocol|sandbox-include|config-file-include|'
+USAGE+=$'config-server-core-include|config-public-include|\n\t'
+USAGE+=$'config-client-escape|config-registry-wire|config-server-escape|'
+USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files '
+USAGE+='[<file>...]'
+readonly USAGE
 
 # The hierarchy paths that the Makefile must not spell out (R9 of the old
 # spec). The first and last slash of a path belong to the pattern.
@@ -36,6 +55,14 @@ r12_regex() {
   local not_name='[^a-z_-]'
   printf '^%s(.*(%s)|(.*%s)?(%s)(%s|$))' \
     "${tab}" "${flags}" "${not_name}" "${words}" "${not_name}"
+}
+
+# Prints the extended regex of the path calls that the server and the library
+# make none of, whatever other calls a rule adds.
+config_path_io_regex() {
+  printf '(^|[^A-Za-z0-9_])(open|fopen|opendir|stat|lstat|access|realpath'
+  printf '|chmod|chown|unlink|rename|mkdir)[[:space:]]*\\('
+  printf '|^[[:space:]]*#[[:space:]]*include[[:space:]]+<(filesystem|fstream)>'
 }
 
 # Prints the extended regex of a rule, or fails for an unknown rule.
@@ -143,12 +170,49 @@ rule_regex() {
       printf '|access|realpath)[[:space:]]*\\('
       printf '|^[[:space:]]*#[[:space:]]*include[[:space:]]+<(filesystem|fstream)>'
       ;;
+    # The config bundle's layers. The pure ones include a standard name,
+    # <kdl.h> or a header of the folders below them, so any angle include
+    # and any quoted one with a folder is a match, less what rule_allowed
+    # lets through.
+    config-file-include | config-server-core-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+(<|"[^"]*/)'
+      ;;
+    # The public header includes a standard name and core/types.h only.
+    config-public-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
+      ;;
+    # Quoted includes with a folder, less the folders each rule allows.
+    config-client-escape | config-server-escape | kit-escape)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*/'
+      ;;
+    # The registry (R59) names no wire header.
+    config-registry-wire)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"([^"]*/)?protocol\\.h"'
+      ;;
+    # The server reaches files by descriptor only (R22): none of the calls
+    # that take a path from the process's root, and no file stream header.
+    config-path-io) config_path_io_regex ;;
+    # The library writes no file (R19): the path calls and the *at calls.
+    config-client-files)
+      config_path_io_regex
+      printf '|(^|[^A-Za-z0-9_])(openat|mkdirat|unlinkat)[[:space:]]*\\('
+      printf '|(^|[^A-Za-z0-9_])renameat'
+      ;;
+    # The library's archive holds no KDL (R59): neither the KDL header nor a
+    # header of the file layer, which needs it.
+    config-lib-kdl)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+'
+      printf '(<kdl\\.h>|"([^"]*/)?file/[^"]*")'
+      ;;
     *) return 1 ;;
   esac
 }
 
-# Prints the extended regex of the lines a rule lets through, or nothing.
-# A rule with one can't be written as a single pattern without lookahead.
+# Prints the extended regex of the lines a rule lets through, or nothing,
+# for the given file. A rule with one can't be written as a single pattern
+# without lookahead. The config bundle's escape rules run over several
+# folders at once, and a folder may allow a header another does not, so they
+# look at where the file is.
 rule_allowed() {
   case "$1" in
     # A name that is ../, core/, sys/, ../core/ or ../sys/ then a file.
@@ -213,20 +277,62 @@ rule_allowed() {
       printf '|(^|/)test-client/[^:]*:[0-9]+:[^"]*"protocol/app\\.h"'
       ;;
     cxx-system-include) printf 'include[[:space:]]+<solibre/' ;;
+    # A bare standard name, <kdl.h>, or a quoted name with no folder or the
+    # folder core/ (and, for the server's core, file/).
+    config-file-include)
+      printf 'include[[:space:]]+(<([a-z0-9_]+|kdl\\.h)>|"[^"/]*"|"core/[^"/]*")'
+      ;;
+    config-server-core-include)
+      printf 'include[[:space:]]+'
+      printf '(<([a-z0-9_]+|kdl\\.h)>|"[^"/]*"|"(core|file)/[^"/]*")'
+      ;;
+    config-public-include)
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"core/types\\.h")'
+      ;;
+    config-client-escape) config_client_allowed "$2" ;;
+    config-server-escape)
+      printf 'include[[:space:]]+"(core|file|server/core|server/sys|kit)/[^"/]*"'
+      ;;
+    kit-escape) printf 'include[[:space:]]+"kit/[^"/]*"' ;;
+    *) ;;
+  esac
+}
+
+# Prints the regex of the includes of a file of the config library or the
+# probe: the folders of the client's side, the file layer for the probe, and
+# the library's internal header for the probe's own edge.
+config_client_allowed() {
+  local names='(core|kit|probe/core|probe/sys)/[^"/]*'
+  case "$1" in
+    */probe/sys/*) names+='|file/[^"/]*|sys/internal\.h' ;;
+    */probe/*) names+='|file/[^"/]*' ;;
+    *) ;;
+  esac
+  printf 'include[[:space:]]+"(%s)"' "${names}"
+}
+
+# Prints the extended regex of the lines a rule fails whatever it lets
+# through, or nothing.
+rule_denied() {
+  case "$1" in
+    # The server includes the core's files but the client's session.
+    config-server-escape) printf 'include[[:space:]]+"core/client\\.h"' ;;
     *) ;;
   esac
 }
 
 # Prints the lines of a file that match the regex and not the allowed regex
-# (when there is one), with grep's status of the first search: 0 when a line
-# remains, 1 when none does, 2 when it can't read the file. The filter runs
-# only when the first search found lines, so its status never hides an error.
+# (when there is one), and the lines that match the denied regex (when there
+# is one) whatever the allowed regex says, with grep's status of the first
+# search: 0 when a line remains, 1 when none does, 2 when it can't read the
+# file. The filters run only when the first search found lines, so their
+# status never hides an error.
 match_lines() {
-  local regex="$1" allowed="$2" file="$3" lines status=0
+  local regex="$1" allowed="$2" denied="$3" file="$4" lines status=0
   lines="$(LC_ALL=C grep -nHE -e "${regex}" -- "${file}" 2>/dev/null)" \
     || status=$?
   if ((status == 0)) && [[ -n "${allowed}" ]]; then
-    lines="$(LC_ALL=C grep -vE -e "${allowed}" <<<"${lines}")" || status=$?
+    lines="$(filter_lines "${allowed}" "${denied}" "${lines}")" || status=$?
   fi
   if ((status == 0)); then
     printf '%s\n' "${lines}"
@@ -234,21 +340,37 @@ match_lines() {
   return "${status}"
 }
 
+# Prints the lines that don't match the allowed regex, and those that match
+# the denied one, in line order. Fails when it prints none.
+filter_lines() {
+  local allowed="$1" denied="$2" lines="$3" kept status=0
+  kept="$(LC_ALL=C grep -vE -e "${allowed}" <<<"${lines}")" || status=$?
+  if [[ -n "${denied}" ]]; then
+    kept+=$'\n'"$(LC_ALL=C grep -E -e "${denied}" <<<"${lines}" || true)"
+    kept="$(sed '/^$/d' <<<"${kept}" | sort -t: -k2,2n -u)"
+    status=0
+    [[ -n "${kept}" ]] || status=1
+  fi
+  ((status == 0)) || return "${status}"
+  printf '%s\n' "${kept}"
+}
+
 main() {
-  local regex allowed
+  local regex denied
   if (($# < 1)) || ! regex="$(rule_regex "$1")"; then
-    printf 'usage: %s r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|\n\thelper-core-include|cxx-system-include|device-include|api-include|udev-path-io|\n\trender-pure-include|render-layer-include|text-include|devices-include|\n\tdevice-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|display-escape|worker-escape|\n\tclient-escape|program-protocol|sandbox-include [<file>...]\n' \
-      "${0##*/}" >&2
+    printf '%s\n' "${USAGE}" >&2
     return 2
   fi
-  allowed="$(rule_allowed "$1")"
+  local rule="$1"
+  denied="$(rule_denied "${rule}")"
   shift
 
-  local file matched=0 failed=0 status
+  local file allowed matched=0 failed=0 status
   for file in "$@"; do
     status=0
     if [[ -f "${file}" ]]; then
-      match_lines "${regex}" "${allowed}" "${file}" || status=$?
+      allowed="$(rule_allowed "${rule}" "${file}")"
+      match_lines "${regex}" "${allowed}" "${denied}" "${file}" || status=$?
     else
       status=2
     fi

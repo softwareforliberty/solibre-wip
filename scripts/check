@@ -25,13 +25,15 @@ set -euo pipefail
 readonly VOLPFX="myfoss-os"
 readonly C_FLAGS=(-Wall -Wextra -Wvla -Werror -fanalyzer)
 
-# The folders of C++: our libudev's, gui-check's, the KDL parser's and the
-# display's sources and tests. They are formatted to their own .clang-format
-# and kept out of the C checks.
+# The folders of C++: our libudev's, gui-check's, the KDL parser's, the
+# display's, the config server's and the service kit's sources and tests. They
+# are formatted to their own .clang-format and kept out of the C checks.
 readonly CXX_FOLDERS=(src/org.solibre.udev src/org.solibre.gui-check
-  src/org.solibre.kdl src/org.solibre.display
+  src/org.solibre.kdl src/org.solibre.display src/org.solibre.config
+  src/org.solibre.service-kit
   tests/org.solibre.udev tests/org.solibre.gui-check
-  tests/org.solibre.kdl tests/org.solibre.display)
+  tests/org.solibre.kdl tests/org.solibre.display tests/org.solibre.config
+  tests/org.solibre.service-kit)
 
 # gui-check's core is the folder src/org.solibre.gui-check/core/. Everything
 # else of gui-check is an edge: it includes the target's libraries' headers,
@@ -53,6 +55,11 @@ readonly PROCESS_DIR="${DISPLAY_DIR}/process-helper"
 readonly COMMON_DIR="${DISPLAY_DIR}/helper-common"
 readonly WORKER_DIR="${DISPLAY_DIR}/display-worker"
 readonly CLIENT_DIR="${DISPLAY_DIR}/test-client"
+# The config server's bundle and the service kit's, which the display and the
+# config server share. A file of the config bundle names a header of its own
+# folder with no folder, and another by its folder from the bundle's.
+readonly CONFIG_DIR='src/org.solibre.config'
+readonly KIT_DIR='src/org.solibre.service-kit'
 readonly DISPLAY_EDGES=("${DISPLAY_CORE_DIR}/devices/*"
   "${DISPLAY_CORE_DIR}/display.cc" "${DISPLAY_CORE_DIR}/main.cc"
   "${WORKER_DIR}/main.cc" "${CLIENT_DIR}/main.cc")
@@ -456,6 +463,9 @@ main() {
   local render_files render_dependants text_dependants devices_dependants
   local sys_dependants display_top_files program_core_files drawing_files
   local worker_files client_files protocol_files sandbox_files_of_display
+  local config_core_files config_file_files config_server_core_files
+  local config_client_files config_server_files config_registry_files
+  local config_lib_folders config_header config_top_files kit_files
   mapfile -t all_files < <(files)
   mapfile -t dockerfiles < <(files '*Dockerfile')
   mapfile -t shell_files < <(dev shfmt -f "${all_files[@]}")
@@ -511,7 +521,8 @@ main() {
   mapfile -t render_files < <(files "${DISPLAY_DIR}/render/*" \
     "${DISPLAY_CORE_DIR}/render/*")
   cxx_core_files=("${udev_core_files[@]}" "${gui_core_files[@]}"
-    "${kdl_files[@]}" "${shared_files[@]}" "${drawing_files[@]}")
+    "${kdl_files[@]}" "${shared_files[@]}" "${drawing_files[@]}"
+    "${config_core_files[@]}")
   mapfile -t render_dependants < <(files "${DISPLAY_DIR}/drawing/*" \
     "${DISPLAY_DIR}/text/*" "${DISPLAY_CORE_DIR}/core/*" \
     "${DISPLAY_CORE_DIR}/text/*" "${DISPLAY_CORE_DIR}/sys/*" \
@@ -540,12 +551,30 @@ main() {
     ":(exclude)${WORKER_DIR}/sys/allow_list.*" \
     ":(exclude)${DEVICE_DIR}/sys/sandbox.cc" \
     ":(exclude)${DEVICE_DIR}/sys/allow_list.*")
+  # The config bundle's layers. The library's archive is every file of
+  # core/ and sys/, found by folder, and its public header is held to the
+  # same rule as they are (R59).
+  mapfile -t config_core_files < <(files "${CONFIG_DIR}/core/*")
+  mapfile -t config_file_files < <(files "${CONFIG_DIR}/file/*")
+  mapfile -t config_server_core_files < <(files "${CONFIG_DIR}/server/core/*")
+  mapfile -t config_registry_files < <(files \
+    "${CONFIG_DIR}/server/core/configs.*" "${CONFIG_DIR}/server/core/load.*")
+  mapfile -t config_server_files < <(files "${CONFIG_DIR}/server/*")
+  mapfile -t config_client_files < <(files "${CONFIG_DIR}/sys/*" \
+    "${CONFIG_DIR}/probe/*")
+  mapfile -t config_lib_folders < <(files "${CONFIG_DIR}/core/*" \
+    "${CONFIG_DIR}/sys/*")
+  mapfile -t config_header < <(files "${CONFIG_DIR}/config.h")
+  mapfile -t config_top_files < <(files "${CONFIG_DIR}/server/main.cc" \
+    "${CONFIG_DIR}/probe/main.cc")
+  mapfile -t kit_files < <(files "${KIT_DIR}/*")
   mapfile -t udev_edge_files < <(files 'src/org.solibre.udev/sys/*')
   mapfile -t udev_device_files < <(files 'src/org.solibre.udev/device/*')
   mapfile -t udev_upper_files < <(files 'src/org.solibre.udev/device/*' \
     'src/org.solibre.udev/api/*')
   mapfile -t cxx_edge_files < <(gui_check_top_files)
-  cxx_edge_files+=("${udev_upper_files[@]}" "${display_top_files[@]}")
+  cxx_edge_files+=("${udev_upper_files[@]}" "${display_top_files[@]}"
+    "${config_top_files[@]}")
   mapfile -t udev_files < <(files 'src/org.solibre.udev/*')
   mapfile -t make_files < <(files Makefile scripts/mkdisk.sh 'src/*/build.mk')
   mapfile -t get_files < <(files 'vendor/*/*/get.sh')
@@ -647,6 +676,28 @@ main() {
     scripts/check-lines.sh program-protocol "${protocol_files[@]}"
   check 'only the worker'"'"'s and device helper'"'"'s sandbox files include the sandbox header' \
     scripts/check-lines.sh sandbox-include "${sandbox_files_of_display[@]}"
+  check 'config file layer includes standard headers and core only' \
+    scripts/check-lines.sh config-file-include "${config_file_files[@]}"
+  check 'config server core includes standard headers, core and file only' \
+    scripts/check-lines.sh config-server-core-include \
+    "${config_server_core_files[@]}"
+  check 'config.h includes only standard headers and the vocabulary' \
+    scripts/check-lines.sh config-public-include "${config_header[@]}"
+  check 'config client includes stay on its side' \
+    scripts/check-lines.sh config-client-escape "${config_client_files[@]}"
+  check 'config registry knows no wire' \
+    scripts/check-lines.sh config-registry-wire "${config_registry_files[@]}"
+  check 'config server includes stay on its side' \
+    scripts/check-lines.sh config-server-escape "${config_server_files[@]}"
+  check 'service kit includes stay in its folder' \
+    scripts/check-lines.sh kit-escape "${kit_files[@]}"
+  check 'config server opens nothing by path' \
+    scripts/check-lines.sh config-path-io "${config_server_files[@]}"
+  check 'the config library holds no KDL' \
+    scripts/check-lines.sh config-lib-kdl "${config_lib_folders[@]}"
+  check 'the config library writes no file' \
+    scripts/check-lines.sh config-client-files "${config_lib_folders[@]}" \
+    "${config_file_files[@]}" "${config_header[@]}"
   check 'c++ system headers only in sys' \
     scripts/check-lines.sh cxx-system-include "${cxx_edge_files[@]}"
   check 'libudev core and sys include no device layer' \
