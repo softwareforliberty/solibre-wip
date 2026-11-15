@@ -133,25 +133,19 @@ std::optional<int> AcceptOne(int listener, uid_t display_uid,
   return std::nullopt;
 }
 
-// R13: the actions of a session that is over, in its order, logging what it
-// says.
-void Finish(SeatSession &session, const LogLine &log) {
-  for (const std::string &line : session.Finish().lines) {
-    log(line);
-  }
-}
-
 // The connection is over, or the helper is told to stop, with or without a
 // connection (R13). The core sees the helper gone before the processes are
-// ended or any device fails.
+// ended or any device fails; the session's actions are carried out in its
+// order, and what it says is logged.
 void End(std::optional<HelperConnection> &connection, const Ports &ports) {
-  if (!connection) {
-    SeatSession idle = MakeSession(ports);
-    Finish(idle, *ports.log);
-    return;
+  SeatSession idle = MakeSession(ports);
+  if (connection) {
+    ::shutdown(connection->Fd(), SHUT_RDWR);
   }
-  ::shutdown(connection->Fd(), SHUT_RDWR);
-  Finish(connection->Session(), *ports.log);
+  SeatSession &session = connection ? connection->Session() : idle;
+  for (const std::string &line : session.Finish().lines) {
+    (*ports.log)(line);
+  }
   connection.reset();
 }
 

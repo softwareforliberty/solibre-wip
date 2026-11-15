@@ -1,15 +1,18 @@
-// The helper's processes (R9 to R12): starting a program as an identity and
-// collecting the children that end. The one place the helper forks. Signalling
-// and ending the identities' processes are not here yet.
+// The helper's processes (R9 to R13): starting a program as an identity,
+// signalling it through its pidfd, collecting the children that end and ending
+// every process of the two identities. The one place the helper forks.
 #ifndef SOLIBRE_DISPLAY_SEAT_HELPER_SYS_PROCESS_OPS_H_
 #define SOLIBRE_DISPLAY_SEAT_HELPER_SYS_PROCESS_OPS_H_
 
 #include <sys/types.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <map>
+#include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -34,9 +37,11 @@ int OpenPidfd(pid_t pid);
 class ProcessTable final : public ProcessOps {
  public:
   /// `worker_program` and `test_client_program` are `O_PATH` descriptors of
-  /// the two programs, opened before the helper drops its privileges.
+  /// the two programs, opened before the helper drops its privileges, and
+  /// `processes_folder` is the folder the sweep reads (`/virtual/processes`).
   ProcessTable(UniqueFd worker_program, UniqueFd test_client_program,
-               Ids worker, Ids app, PidfdOpener open_pidfd = OpenPidfd);
+               Ids worker, Ids app, std::string_view processes_folder,
+               PidfdOpener open_pidfd = OpenPidfd);
 
   [[nodiscard]] bool IsConnectedSeqpacket(int fd) override;
 
@@ -51,11 +56,16 @@ class ProcessTable final : public ProcessOps {
 
   [[nodiscard]] std::vector<ReapedProcess> Reap() override;
 
-  /// Signals nothing yet: no process is this helper's, so `ESRCH`.
+  /// Sends `signal` to a child in the table through its pidfd, as that
+  /// child's identity (R11): only the effective uid is set to it, and set
+  /// back. A pid that is not in the table gives `ESRCH`.
   [[nodiscard]] std::expected<void, int> Signal(std::int32_t pid,
                                                 int signal) override;
 
-  /// Nothing is ended yet, and nothing remains.
+  /// Kills every process whose real uid is one of the two identities, every
+  /// 50 ms and reaping its own children, until none remains or 5 seconds have
+  /// passed (R13). Gives true when some remain, or when the processes cannot
+  /// be read.
   [[nodiscard]] bool EndDisplayProcesses() override;
 
  private:
@@ -64,10 +74,18 @@ class ProcessTable final : public ProcessOps {
     uid_t uid = 0;
   };
 
+  // One round of SIGKILL over the identities' processes: how many it found
+  // alive, or nothing when the folder cannot be read.
+  [[nodiscard]] std::optional<std::size_t> KillRound() const;
+  // Kills the process `name` in the folder when it is an identity's and alive;
+  // gives whether it was.
+  [[nodiscard]] bool EndIfOurs(const std::string &name) const;
+
   UniqueFd worker_program_;
   UniqueFd test_client_program_;
   Ids worker_;
   Ids app_;
+  std::string processes_folder_;
   PidfdOpener open_pidfd_;
   std::map<pid_t, Child> children_;
 };

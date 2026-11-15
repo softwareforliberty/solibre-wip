@@ -2,6 +2,7 @@
 
 #include <fcntl.h>
 #include <grp.h>
+#include <poll.h>
 #include <solibre/paths.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
@@ -12,21 +13,31 @@
 #include <unistd.h>
 
 #include <signal.h>  // NOLINT(modernize-deprecated-headers)
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <ctime>
 #include <expected>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include "core/processes.h"
 #include "protocol/seat.h"
 #include "shared/unique_fd.h"
+#include "sys/path_join.h"
 
 // The PR_ constants and the system call numbers come from the kernel's
 // headers behind <sys/prctl.h> and <sys/syscall.h>.
@@ -43,6 +54,16 @@ constexpr int kClearOfPassedFds = 10;
 constexpr mode_t kStartedUmask = 022;
 // The status of a child that fails before it runs its program.
 constexpr int kExecFailed = 127;
+// The sweep (R13): a round every 50 milliseconds, for 5 seconds.
+constexpr int kSweepMillis = 50;
+constexpr int kSweepRounds = 100;
+// The status of a helper that cannot get its own identity back.
+constexpr int kCannotRestoreIdentity = 1;
+// A process's status file is read up to this size.
+// The lengths of the names of the two status lines read.
+constexpr int kDecimal = 10;
+constexpr std::size_t kStateName = 8;  // After the newline and the tab.
+constexpr std::size_t kUidName = 6;
 
 // The child waits for the parent's byte, so it never runs before its pidfd
 // exists. End-of-file (the parent gave up) or an error: nothing to run.
@@ -61,23 +82,19 @@ bool AwaitParent(int gate_read) {
 // back; -1 when a call fails.
 int PlaceDescriptors(int program, std::span<const int> fds) {
   // fcntl is variadic in its C declaration.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   const int image = ::fcntl(program, F_DUPFD_CLOEXEC, kClearOfPassedFds);
   std::array<int, kMostDescriptors> moved{-1, -1};
-  for (std::size_t i = 0; image >= 0 && i < fds.size(); ++i) {
-    // fcntl is variadic in its C declaration.
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  bool ok = image >= 0;
+  for (std::size_t i = 0; ok && i < fds.size(); ++i) {
     moved.at(i) = ::fcntl(fds[i], F_DUPFD_CLOEXEC, kClearOfPassedFds);
-    if (moved.at(i) < 0) {
-      return -1;
-    }
+    ok = moved.at(i) >= 0;
   }
-  for (std::size_t i = 0; image >= 0 && i < fds.size(); ++i) {
-    if (::dup2(moved.at(i), kFirstPassedFd + static_cast<int>(i)) < 0) {
-      return -1;
-    }
+  // NOLINTEND(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  for (std::size_t i = 0; ok && i < fds.size(); ++i) {
+    ok = ::dup2(moved.at(i), kFirstPassedFd + static_cast<int>(i)) >= 0;
   }
-  return image;
+  return ok ? image : -1;
 }
 
 // The calls that give the child its identity, in R15's order.
@@ -121,9 +138,8 @@ std::expected<void, int> OpenGate(int gate_write) {
   sigemptyset(&pipe_only);
   sigaddset(&pipe_only, SIGPIPE);
   sigset_t before;
-  if (const int error = pthread_sigmask(SIG_BLOCK, &pipe_only, &before)) {
-    return std::unexpected(error);
-  }
+  // Blocking a signal in this thread cannot fail for a valid set.
+  pthread_sigmask(SIG_BLOCK, &pipe_only, &before);
   const char go = 'g';
   const bool written = ::write(gate_write, &go, 1) == 1;
   const int error = errno;
@@ -132,21 +148,78 @@ std::expected<void, int> OpenGate(int gate_write) {
     sigtimedwait(&pipe_only, nullptr, &no_wait);
   }
   pthread_sigmask(SIG_SETMASK, &before, nullptr);
-  if (!written) {
-    return std::unexpected(error);
+  return written ? std::expected<void, int>() : std::unexpected(error);
+}
+
+// The value of a socket option, or -1.
+int SocketOption(int fd, int option) {
+  int value = -1;
+  socklen_t size = sizeof value;
+  return ::getsockopt(fd, SOL_SOCKET, option, &value, &size) == 0 ? value : -1;
+}
+
+// The real uid of the process whose status file is `path`, or nothing when it
+// is gone, unreadable or a zombie. The kernel writes its lines as
+// `Name:<tab>value`.
+std::optional<uid_t> ReadStatus(const std::string &path) {
+  std::ifstream file(path);
+  const std::string text(std::istreambuf_iterator<char>{file}, {});
+  const std::size_t state = text.find("\nState:\t");
+  const std::size_t uids = text.find("\nUid:\t");
+  uid_t uid = 0;
+  if (state == std::string::npos || uids == std::string::npos ||
+      !(std::istringstream(text.substr(uids + kUidName)) >> uid)) {
+    return std::nullopt;
   }
-  return {};
+  return text[state + kStateName] == 'Z' ? std::nullopt : std::optional(uid);
+}
+
+std::expected<void, int> SignalAs(int pidfd, uid_t uid, int signal) {
+  // Only the effective uid changes, so no process of that identity can signal
+  // the helper, whose real and saved uids stay as they were.
+  const uid_t before = ::geteuid();
+  constexpr auto kUnchanged = static_cast<uid_t>(-1);
+  if (::setresuid(kUnchanged, uid, kUnchanged) != 0) {
+    return std::unexpected(errno);
+  }
+  // syscall is variadic in its C declaration.
+  // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg,google-runtime-int)
+  const long result =
+      ::syscall(SYS_pidfd_send_signal, pidfd, signal, nullptr, 0);
+  // NOLINTEND(cppcoreguidelines-pro-type-vararg,hicpp-vararg,google-runtime-int)
+  const int error = errno;
+  if (::setresuid(kUnchanged, before, kUnchanged) != 0) {
+    ::_exit(kCannotRestoreIdentity);  // Nothing safe is left to do.
+  }
+  return result == 0 ? std::expected<void, int>() : std::unexpected(error);
+}
+
+// The names of the processes under `folder` (the numeric ones), or nothing
+// when it cannot be listed.
+std::optional<std::vector<std::string>> ProcessNames(
+    const std::string &folder) {
+  std::error_code error;
+  std::vector<std::string> names;
+  for (const auto &entry : std::filesystem::directory_iterator(folder, error)) {
+    const std::string name = entry.path().filename().string();
+    if (name.find_first_not_of("0123456789") == std::string::npos) {
+      names.push_back(name);
+    }
+  }
+  return error ? std::nullopt : std::optional(names);
 }
 
 }  // namespace
 
 ProcessTable::ProcessTable(UniqueFd worker_program,
                            UniqueFd test_client_program, Ids worker, Ids app,
+                           std::string_view processes_folder,
                            PidfdOpener open_pidfd)
     : worker_program_(std::move(worker_program)),
       test_client_program_(std::move(test_client_program)),
       worker_(worker),
       app_(app),
+      processes_folder_(processes_folder),
       open_pidfd_(open_pidfd) {}
 
 int OpenPidfd(pid_t pid) {
@@ -156,26 +229,15 @@ int OpenPidfd(pid_t pid) {
 }
 
 bool ProcessTable::IsConnectedSeqpacket(int fd) {
-  int type = 0;
-  socklen_t size = sizeof type;
-  if (::getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &size) != 0 ||
-      type != SOCK_SEQPACKET) {
-    return false;
-  }
-  int domain = 0;
-  size = sizeof domain;
-  if (::getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &size) != 0 ||
-      domain != AF_UNIX) {
-    return false;
-  }
   // A socket that has a peer is connected; one that listens, or has not
   // connected, has none.
   sockaddr_storage peer{};
-  socklen_t peer_size = sizeof peer;
-  // getpeername takes the generic address type.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-  return ::getpeername(fd, reinterpret_cast<sockaddr *>(&peer), &peer_size) ==
-         0;
+  socklen_t size = sizeof peer;
+  return SocketOption(fd, SO_TYPE) == SOCK_SEQPACKET &&
+         SocketOption(fd, SO_DOMAIN) == AF_UNIX &&
+         // getpeername takes the generic address type.
+         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+         ::getpeername(fd, reinterpret_cast<sockaddr *>(&peer), &size) == 0;
 }
 
 std::expected<std::int32_t, int> ProcessTable::Start(
@@ -240,12 +302,65 @@ std::vector<ReapedProcess> ProcessTable::Reap() {
   }
 }
 
-std::expected<void, int> ProcessTable::Signal(std::int32_t /*pid*/,
-                                              int /*signal*/) {
-  return std::unexpected(ESRCH);
+std::expected<void, int> ProcessTable::Signal(std::int32_t pid, int signal) {
+  const auto child = children_.find(pid);
+  if (child == children_.end()) {
+    return std::unexpected(ESRCH);
+  }
+  return SignalAs(child->second.pidfd.Get(), child->second.uid, signal);
 }
 
-bool ProcessTable::EndDisplayProcesses() { return false; }
+bool ProcessTable::EndIfOurs(const std::string &name) const {
+  const std::string path = JoinPath({processes_folder_, name, "status"});
+  const auto ours = [this](const std::optional<uid_t> &uid) {
+    return uid && (*uid == worker_.uid || *uid == app_.uid);
+  };
+  const auto before = ReadStatus(path);
+  const UniqueFd pidfd(ours(before)
+                           ? open_pidfd_(static_cast<pid_t>(
+                                 std::strtol(name.c_str(), nullptr, kDecimal)))
+                           : -1);
+  if (!pidfd.Valid()) {
+    return false;
+  }
+  // The pid can be reused before the pidfd exists. A read after it, and a
+  // pidfd still alive after the read, show that the read was of its process.
+  const auto after = ReadStatus(path);
+  pollfd exited{pidfd.Get(), POLLIN, 0};
+  if (!after || after != before || ::poll(&exited, 1, 0) != 0) {
+    return false;
+  }
+  // A signal that fails leaves the process, which the next round finds.
+  std::ignore = SignalAs(pidfd.Get(), *after, SIGKILL);
+  return true;
+}
+
+std::optional<std::size_t> ProcessTable::KillRound() const {
+  const auto names = ProcessNames(processes_folder_);
+  if (!names) {
+    return std::nullopt;
+  }
+  return static_cast<std::size_t>(std::ranges::count_if(
+      *names, [this](const std::string &name) { return EndIfOurs(name); }));
+}
+
+bool ProcessTable::EndDisplayProcesses() {
+  for (int round = 0; round < kSweepRounds; ++round) {
+    const std::optional<std::size_t> found = KillRound();
+    // The connection is over: what ended is not reported.
+    static_cast<void>(Reap());
+    if (!found) {
+      return true;
+    }
+    if (*found == 0) {
+      return false;
+    }
+    ::poll(nullptr, 0, kSweepMillis);
+  }
+  const std::optional<std::size_t> last = KillRound();
+  static_cast<void>(Reap());
+  return !last || *last != 0;
+}
 
 }  // namespace solibre::display
 // NOLINTEND(misc-include-cleaner)

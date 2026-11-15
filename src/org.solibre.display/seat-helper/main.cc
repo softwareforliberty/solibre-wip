@@ -86,7 +86,8 @@ int main() {
   // The programs' descriptors are opened with the privileges, in 2.6; until
   // then a start finds no program and its child ends with 127.
   solibre::display::ProcessTable processes({}, {}, {kWorker.uid, kWorker.gid},
-                                           {kApp.uid, kApp.gid});
+                                           {kApp.uid, kApp.gid},
+                                           SOLIBRE_PATH_VIRTUAL_PROCESSES);
   const auto served = solibre::display::Serve(
       listener->Get(), stop->Get(), kDisplay.uid, devices, processes,
       SOLIBRE_PATH_VIRTUAL_DEVICES, solibre::display::PrintLine);
