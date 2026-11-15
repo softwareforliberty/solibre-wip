@@ -321,7 +321,9 @@ Each case here succeeds for the client, with the outcome it gives.
   keys it touches to take their defaults, and is logged; the other
   operations still run.
 - **R36:** A node of the source that no operation moves or drops and the
-  schema doesn't have is kept as an unknown node.
+  schema doesn't have is kept as an unknown node, as are the source
+  file's other top-level nodes and its `config` node's properties other
+  than `schema`.
 
 ### Several clients
 
@@ -634,8 +636,10 @@ block.
 
 ### Migrations
 
-An operation whose source path holds nothing does nothing. "Touches"
-(R35) means the paths the operation names.
+A path names, at each level, the last node of its name (R29); an
+operation acts on that node only, and earlier nodes of the name stay as
+unknown nodes. An operation whose source path holds nothing does
+nothing. "Touches" (R35) means the paths the operation names.
 
 | Operation | Does | Fails when |
 | --- | --- | --- |
@@ -938,6 +942,7 @@ None.
 | 2026-11-15 | Scope | In scope adds `src/org.solibre.service-kit/` and the display bundle's moved files, includes, test kinds and Makefile rules | architecture-reviewer 13 (design round 1): the design moves shared edges into a new bundle the scope didn't name |
 | 2026-11-15 | R56 | A run of more than 10 seconds, not 10 seconds or more, brings the wait back to 1 second | Spike: "within 10 seconds" is a quick end, so a run of exactly 10 seconds was both quick and not; display-core R35's tests keep the 10 seconds quick |
 | 2026-11-15 | Protocol | `written` carries the value the server holds for each rejected key | Spike: R39 sets the key back to the server's value, which the library can't know from the path alone |
+| 2026-11-15 | R36, Migrations | A migration keeps the source's other top-level nodes and the `config` node's other properties; a path names the last node of its name, and an operation acts on that one only | spec-reviewer 17, bug-reviewer 9 (spike 1): which nodes a migration carries and which it acts on were unstated |
 | 2026-11-15 | R56 | The keeps-failing line is printed again only after a run of more than 10 seconds | spec-reviewer 14 (spike 1): the two clauses disagreed on a run of exactly 10 seconds |
 | 2026-11-15 | Schema rules | Rule 6 bounds migration paths to 8 names | security-reviewer 7 (spike 1): a deep `Rename` built a document the writer can't write |
 | 2026-11-15 | Constraints | Reuse names the kit's `event_loop.h`, `unique_fd.h` and `seqpacket.h` | spec-reviewer 22 (spike 1): the move deletes the files it named |

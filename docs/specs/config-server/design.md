@@ -287,11 +287,13 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     - `ValueText(Value)` is the value as the file writes it: integers in
       decimal, doubles in the shortest form with a `.` or an exponent,
       colours as lower-case `#rrggbb` or `#rrggbbaa`.
-  - `migrate.h`: `Migrate(kdl::Node config, const SchemaTree &, int
-    stored) -> MigrateResult {node, failures (operation, key path), bool
-    no_step}`. It runs R34's chain over the nodes, each operation by
-    [Migrations](spec.md#migrations). Nodes no operation touches stay
-    (R36).
+  - `migrate.h`: `Migrate(kdl::Document source, const SchemaTree &, int
+    stored) -> MigrateResult {document, failures (operation, key path),
+    bool no_step}`. It runs R34's chain over the `config` node, each
+    operation by [Migrations](spec.md#migrations), on the last node of a
+    name only. Nodes no operation touches stay, and so do the source's
+    other top-level nodes and the `config` node's other properties (R36);
+    only `schema` changes.
 
 ### Library: `<C>/config.h`, `<C>/sys/`
 
@@ -1053,6 +1055,7 @@ whose name has a folder.
 | 2026-11-15 | Config core, Library, Boundary types | Values are indexed by a keys-only `KeyId` at every boundary; groups have no slot | architecture-reviewer 2 (spike 1): three index spaces for one config |
 | 2026-11-15 | Library, Boundary rules | `config.h` holds only the spec's API; the socket-path seam and keys by `KeyId` live in `sys/internal.h` through a friend `detail::Internal`; `types.h` drops `KeySpec` | architecture-reviewer 4, spec-reviewer 6 (spike 1): test hooks and reflection in the public header |
 | 2026-11-15 | Config core | `validate.h` is gone; `IsValid` is in `schema.h` | spec-reviewer 20, architecture-reviewer 5 (spike 1): the spike's shape |
+| 2026-11-15 | Config core | `Migrate` takes the source document and keeps its other top-level nodes and properties, acting on the last node of a name | spec-reviewer 17, bug-reviewer 9 (spike 1) |
 | 2026-11-15 | Init | One `service_row` table with `prepare`, `before_start` and `on_release` hooks; paths checked for truncation | architecture-reviewer 14 (spike 1) |
 | 2026-11-15 | Config core, Boundary types | Only `opened` is indexed by `KeyId` on the wire; `write`, `written` and `changed` carry key paths, turned into `KeyId`s by `ClientSession` and `Configs` | architecture-reviewer 1 (spike design 1): the KeyId sentence contradicted the protocol |
 | 2026-11-15 | Boundary rules | `config-lib-kdl` keeps `<kdl.h>`, `fixup` and `migrate` out of `libconfig.a`'s sources | architecture-reviewer 4 (spike design 1): nothing enforced the archive's link line |

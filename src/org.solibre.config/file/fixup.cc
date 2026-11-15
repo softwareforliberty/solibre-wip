@@ -350,6 +350,13 @@ kdl::Node KeyNode(const std::string &name, const Value &value) {
   return node;
 }
 
+kdl::Node GroupNode(const std::string &name) {
+  kdl::Node node;
+  node.name = name;
+  node.has_children = true;
+  return node;
+}
+
 std::string ValueText(const Value &value) {
   kdl::Document document;
   document.nodes.push_back(KeyNode("k", value));

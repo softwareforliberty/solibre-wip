@@ -62,6 +62,9 @@ EffectiveResult Effective(const kdl::Node &config, const SchemaTree &tree);
 /// else one, with no properties, children or annotation.
 kdl::Node KeyNode(const std::string &name, const Value &value);
 
+/// The node the server writes for a group, with no children yet.
+kdl::Node GroupNode(const std::string &name);
+
 /// An integer as KDL writes it (decimal, hex, octal or binary, with `_`
 /// between digits) as an int64 with every digit kept, or nothing when it
 /// doesn't fit or isn't one.
