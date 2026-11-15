@@ -257,8 +257,9 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     isn't UTF-8, or more than 64 KiB.
   - `client.h`: `ClientSession`, the library's logic over a
     `SchemaTree`:
-    - The calls into it are `Edit(Values proposed, now) -> rejected
-      paths` (R7, R8), `Save()`, `Connected(now)`, `Received(ServerMessage,
+    - The calls into it are `Edit(changed keys as {KeyId, Value}, now) ->
+      rejected paths` (R7, R8), which applies only those keys over
+      `Current()`, `Save()`, `Connected(now)`, `Received(ServerMessage,
       now)`, `Lost(now)` and `Tick(now)`.
     - What it gives back is `Current()`, `TakeSends()`, `TakeChanges()`
       (each a changed-keys list for one change event), `Due()` (a merged

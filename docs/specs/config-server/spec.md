@@ -196,9 +196,9 @@ through `make smoke-test` and `make run`.
   until it succeeds.
 - **R17:** Once reconnected, the library opens the config again and sends
   every Edit the server hasn't acknowledged, merged, so each of those keys
-  takes the Edit's value (last write wins). The server's values with
-  those Edits applied become Get's, and the keys whose value changed from
-  what Get showed get one change event.
+  takes the Edit's value (last write wins). The server's values with every
+  pending Edit applied, unsaved ones included, become Get's, and the keys
+  whose value changed from what Get showed get one change event.
 - **R18:** When the server refuses a `hello` or `open` that Open isn't
   waiting for (on a reconnect, or once Open has returned after its 1
   second), or a `write`, or refuses `hello` with `unsupported-version` at
@@ -942,6 +942,7 @@ None.
 | 2026-11-15 | Scope | In scope adds `src/org.solibre.service-kit/` and the display bundle's moved files, includes, test kinds and Makefile rules | architecture-reviewer 13 (design round 1): the design moves shared edges into a new bundle the scope didn't name |
 | 2026-11-15 | R56 | A run of more than 10 seconds, not 10 seconds or more, brings the wait back to 1 second | Spike: "within 10 seconds" is a quick end, so a run of exactly 10 seconds was both quick and not; display-core R35's tests keep the 10 seconds quick |
 | 2026-11-15 | Protocol | `written` carries the value the server holds for each rejected key | Spike: R39 sets the key back to the server's value, which the library can't know from the path alone |
+| 2026-11-15 | R17 | Get is the server's values with every pending Edit applied, unsaved ones included | spec-reviewer 15 (spike 1): the sentence read as dropping unsaved Edits from Get |
 | 2026-11-15 | R36, Migrations | A migration keeps the source's other top-level nodes and the `config` node's other properties; a path names the last node of its name, and an operation acts on that one only | spec-reviewer 17, bug-reviewer 9 (spike 1): which nodes a migration carries and which it acts on were unstated |
 | 2026-11-15 | R56 | The keeps-failing line is printed again only after a run of more than 10 seconds | spec-reviewer 14 (spike 1): the two clauses disagreed on a run of exactly 10 seconds |
 | 2026-11-15 | Schema rules | Rule 6 bounds migration paths to 8 names | security-reviewer 7 (spike 1): a deep `Rename` built a document the writer can't write |
