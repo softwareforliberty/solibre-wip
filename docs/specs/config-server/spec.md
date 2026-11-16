@@ -427,12 +427,14 @@ Each case here succeeds for the client, with the outcome it gives.
 - **R45:** The server's decoder is hand-written C++23 in the bundle. It
   turns any bytes into one message of [Protocol](#protocol) or a
   rejection. A rejected message, a message before `hello`, a second
-  `hello`, a handle the connection doesn't hold, or a message carrying
-  descriptors ends the connection without a reply, and is logged.
+  `hello`, a handle the connection doesn't hold, a write naming a key path
+  the schema it opened the config with lacks (R39), or a message carrying
+  descriptors ends
+  the connection without a reply, and is logged.
 - **R46:** The server never waits for a client. When a connection can't
   take a message, the server holds it, merging a config's held change
   events into one with each key's latest value. A connection with more
-  than 64 held replies is ended.
+  than 64 held replies, or more than 256 KiB held, is ended.
 - **R47:** A connection that sends no `hello` within 5 seconds of being
   accepted is ended.
 - **R48:** The server and the library keep to [Limits](#limits); going
@@ -769,6 +771,7 @@ breaks its rule, so no path can leave its folder), `invalid-schema`,
 | Limit | Value | Past it |
 | --- | --- | --- |
 | Connections at once | 128 | the new one is closed at once |
+| Connections at once from `app` (102) and every uid [Access](#access) gives no app id, together | 96, so 32 stay for root and `display` | the new one is closed at once |
 | Configs open on one connection | 16 | `open` refused `limit` |
 | Configs open for one app id, all connections | 64 | `open` refused `limit` |
 | Config names stored per app id, scope and version | 64 | `open` of a new name refused `limit` |
@@ -1026,7 +1029,9 @@ None.
 | 2026-11-15 | R24, R28, R33 | A missing file, a hand-deleted one included, is built as R33 says; a file moved aside is rebuilt from the defaults, not migrated | bug-reviewer 7 (spike 1): R24's "from the defaults" and R33's migration overlapped |
 | 2026-11-15 | R36, Migrations | A migration keeps the source's other top-level nodes and the `config` node's other properties; a path names the last node of its name, and an operation acts on that one only | spec-reviewer 17, bug-reviewer 9 (spike 1): which nodes a migration carries and which it acts on were unstated |
 | 2026-11-15 | R38 | A config's schema is set afresh only once its unwritten changes are written | bug-reviewer 8 (spike 1): a reset dropped changes R40 still promised to write |
+| 2026-11-15 | R39, R45 | A write naming a key path the schema lacks ends the connection, rather than being rejected with a value | spec-reviewer 16, security-reviewer 2 (spike 1): the server holds no value for such a path, and echoing paths let a client inflate held replies |
 | 2026-11-15 | R40 | A scope root missing on a reload keeps the values held and retries; R30's repair covers the app and version folders only | bug-reviewer 6 (spike 1): R30 and R40 disagreed when the root went |
+| 2026-11-15 | R46, Limits | A connection holding more than 256 KiB is ended; `app` may hold at most 96 of the 128 connections | security-reviewer 2 (spike 1): held replies were bounded by count only, and one uid could take every connection |
 | 2026-11-15 | R56 | The keeps-failing line is printed again only after a run of more than 10 seconds | spec-reviewer 14 (spike 1): the two clauses disagreed on a run of exactly 10 seconds |
 | 2026-11-15 | R59 | A client links `libconfig.a` with `libservicekit.a` | architecture-reviewer 9 (spike 1): an app's link line needs the kit |
 | 2026-11-15 | Schema rules | Rule 6 bounds migration paths to 8 names | security-reviewer 7 (spike 1): a deep `Rename` built a document the writer can't write |
@@ -1045,6 +1050,7 @@ None.
 | 2026-11-15 | R40 | A config with no client is kept only while keys clients wrote are unwritten | bug-reviewer 3 (spike 2): an unreachable load kept configs nobody had written, filling the cap |
 | 2026-11-15 | R41 | A read failing after the first keeps serving the values held, not the defaults | bug-reviewer 8 (spike 2): a passing `EIO` would have sent every client the defaults |
 | 2026-11-15 | R59, R62 | Fix-up and migration are a `file/` layer of their own, apart from `core/` | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list of names spelt twice |
+| 2026-11-15 | Limits | Uids Access gives no app id share `app`'s 96 connections, so 32 stay for root and `display` | security-reviewer 2 (spike 2): `display-worker` could hold the other 32 |
 | 2026-11-15 | R4, R40, Limits, Assumptions | The cap counts configs with unwritten client keys, open or kept; a close never drops changes, so more than 64 may be kept, bounded by the open limits | resource-leak-reviewer 1 (spike 2): closes during a fault kept configs past 64 unchecked; user decision |
 | 2026-11-15 | R40, Limits, Assumptions | Each such config counts for the uid of the last write that left it so; `app` fills at most 48 of the 64, and uid 0 and `display` are never refused for it | security-reviewer 1 (spike 2): one app could fill the pool and lock out root and the display; user decision |
 | 2026-11-15 | Assumptions | The kept-configs decision states the cap as R40 does: failing configs, open or kept, counted at each open | spec-reviewer 1 (spike-2 spec 1): the entry still said at most 64 kept, against R40 and Limits |

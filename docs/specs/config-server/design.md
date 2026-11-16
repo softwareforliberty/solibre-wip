@@ -554,18 +554,26 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     64, bounded by the open limits.
   - `outbox.h`: `Outbox`, one per connection. It holds unsent replies,
     merging a handle's held `changed` events by key (R46), and says when
-    more than 64 are held.
+    more than 64 or more than 256 KiB are held.
   - `hub.h`: `Hub(Configs &, AccessPolicy, Log &)`:
-    - The events it takes are `Accepted(conn, Uid, now) -> bool` (false
-      past 128 connections), `Received(conn, Packet, now)`,
-      `Writable(conn)`, `HungUp(conn, now)`, `FileChanged(Address, now)`
-      and `Tick(now)`. `FileChanged` calls `Configs::FileEvent` and
-      queues the `changed` messages it gives (R30).
+    - The events it takes, each with the time but `Closed`, are
+      `Accepted(conn, Uid, now) -> bool` (false past 128 connections, or
+      past 96 from `app` and the uids `AccessPolicy` gives no app id,
+      counted together), `Received(conn, Packet, now)`, `HungUp(conn,
+      now)`, `Flushed(conn, now)` (the edge sent what it could, so R46's
+      limits are checked), `Closed(conn)`, `FileChanged(Address, now)`
+      and `Tick(now)`. `FileChanged` calls `Configs::FileEvent`, which
+      only marks the reload; the `changed` messages come from `Tick`
+      after the settle (R30).
     - It gives back `Front` and `Pop` of a connection's outbox,
+      `TakeDirty()` (the connections with something new to send),
       `TakeEnded()` and `NextDue()`.
     - It applies R42 to R48: `hello` first and within 5 s, the version,
-      access, handles, the per-connection and per-app limits, and 1000
-      writes a second.
+      access, handles (asking `Configs::Holds`), the per-connection
+      limits, and 1000 writes a second. It passes `Configs::Open` the
+      connection's `ClassOf(uid)`, kept with its uid. It maps `Configs`' problems to
+      refusals, or for an unknown key to the end of the connection
+      (R39), and the protocol's `KeyValue`s to `PathValue`s.
   - `messages.h`: every line of [Messages](spec.md#messages). It is the
     one place client text enters a line, and writes an app id that isn't
     one as `an invalid app id`.
@@ -912,10 +920,16 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
 Every process here has one thread.
 
 - **Server:**
-  - `Hub` owns each connection's state: its uid, app id, version, handles,
-    hello deadline, write rate and `Outbox`.
-  - `Configs` owns every open config's state. `Watcher` owns the inotify
-    descriptor and its watch table.
+  - `Hub` owns each connection's state: its uid, app id, version, hello
+    deadline, write rate and `Outbox`. It keeps no handle map: it asks
+    `Configs::Holds`, and gets a connection's open count from `OpenOn`.
+  - `Configs` owns every open config's state and which client has which
+    config open. `Watcher` owns the inotify descriptor and its watch
+    table.
+  - Writes run on the loop's one thread, each with two `fsync`s, so a
+    burst of due writes delays every reply by their sum. That stall is
+    accepted for the handful of configs a session writes at once; no
+    worker thread is added.
   - `server.cc` owns each connection's `UniqueFd` and the listener.
   - `ConfigFiles` holds no descriptor between calls: each call opens what
     it walks, and `UniqueFd`s close it.
@@ -939,7 +953,8 @@ Every process here has one thread.
 - **Edges:** sys code gives `std::expected<T, int>` errnos, and names the
   failing step when it logs.
 - **Log lines:** composed only in `messages.h`, and written through the
-  `Log` port by `Configs`, the `Hub` and `server/sys/tree`.
+  `Log` port by every part given it: `Loader`, `Configs`, the `Hub`,
+  `server/sys/tree`, `config_files` and `socket`.
 - **The `Hub`:** the only place a problem becomes a refusal or the end of
   a connection. No other refusal leaves the server (R48).
 - **The library:** Open's `std::expected<Config, Error>` is its only
@@ -1264,6 +1279,7 @@ whose name has a folder.
 | 2026-11-15 | Config core | `Migrate` takes the source document and keeps its other top-level nodes and properties, acting on the last node of a name | spec-reviewer 17, bug-reviewer 9 (spike 1) |
 | 2026-11-15 | Server core | `Loader` gets every document; `Configs` entries have the states `current`, `read-failing` and `unreachable`, each with its own due times; a write takes `StampOf`, not a repair walk; calls return outcomes, with `Configs`' own problem and key types; `Configs` owns which client has which config | architecture-reviewer 1, 3, 5, 8 and 11 (spike 1) |
 | 2026-11-15 | Server core | `Files` gives `std::expected<…, FileFailure>` for every call and has no `PathOf`; `layout.h` spells the layout and the staging names (`.kdl.new`, `.Copy`); `repair.h` decides a failed copy's outcome; `Prune` counts exact names only; `Render` can fail | architecture-reviewer 6, 7, 10, bug-reviewer 4, security-reviewer 4 and 7 (spike 1) |
+| 2026-11-15 | Server core | The Hub's contract is `Flushed(conn, now)`, `Closed`, `TakeDirty`, `Front` and `Pop`; it limits `app` to 96 connections and maps `Configs`' problems to refusals; the outbox ends a connection past 256 KiB; `messages.h` alone puts client text in a line | architecture-reviewer 1 and 5, security-reviewer 1 and 2 (spike 1) |
 | 2026-11-15 | Probe | The command flow is in `probe/core` over a `ProbeConfig` port; `probe/sys` holds the schemas and the one `epoll` | architecture-reviewer 13 (spike 1) |
 | 2026-11-15 | Init | One `service_row` table with `prepare`, `before_start` and `on_release` hooks; paths checked for truncation | architecture-reviewer 14 (spike 1) |
 | 2026-11-15 | Build | `libconfig.a` holds only `sys/` and the client side of `core/`; an app links it with `libservicekit.a` | architecture-reviewer 9 (spike 1) |
@@ -1271,6 +1287,7 @@ whose name has a folder.
 | 2026-11-15 | Server core | `Configs` keeps each client in conflict's own schema and checks a write's paths against its client's schema | spec-reviewer 2 (spike spec 1): R39 and R45 now check against the schema the client opened with |
 | 2026-11-15 | Config core, Boundary types | Only `opened` is indexed by `KeyId` on the wire; `write`, `written` and `changed` carry key paths, turned into `KeyId`s by `ClientSession` and `Configs` | architecture-reviewer 1 (spike design 1): the KeyId sentence contradicted the protocol |
 | 2026-11-15 | Library, Boundary types | The facade's `Dispatch()` gives a `detail::Event` per change event, with its `ChangedKeys` and its values | architecture-reviewer 2 (spike design 1): the typed half couldn't get an event's values |
+| 2026-11-15 | State and concurrency, Errors | The Hub keeps no handle map; every `Log` user is listed | architecture-reviewer 3 (spike design 1): two sections lagged the corrections |
 | 2026-11-15 | Boundary rules | `config-lib-kdl` keeps `<kdl.h>`, `fixup` and `migrate` out of `libconfig.a`'s sources | architecture-reviewer 4 (spike design 1): nothing enforced the archive's link line |
 | 2026-11-15 | Server core | An `unreachable` entry loads before its write retry; a failed write leaves its changes unwritten; a scope root gone is a failed write for an open or a write and a failed read for a file event | Spike 2: the retry wrote with no walk and failed for ever when the root came back without its folders (`test_configs`); R40's Messages row |
 | 2026-11-15 | Library | `Config::Dispatch` rebuilds `T` from `Current()` after the events, so a listener's `Edit` shows | Spike 2: each event's values predate an `Edit` a listener made |
@@ -1282,6 +1299,7 @@ whose name has a folder.
 | 2026-11-15 | Server core, Flows | `Prepare` gives a stamp, `missing` or `moved aside`, and `Loader` builds a moved-aside file from the defaults; a failed `MoveAside` is a `read-failed` load | spec-reviewer 3, bug-reviewer 2 and 5 (spike 2): a moved-aside file was migrated, and a failed move logged an empty name then wrote over the broken file |
 | 2026-11-15 | Server core, Server edges | Each `Entry` owns its state, due times and backoffs with one `Due()`, `Act(now)` and `FileEvent(now)`; every load goes through one step with a `LoadCause` that decides the read, the log wording and what a failed read serves; that step calls `Watch` after every load that walks the tree; unwritten changes are clients' keys, and while a client holds the entry R25's keys and a built document; an `unreachable` retry writes only while changes are unwritten. This extends the spike-2 row's failed read for a file event to its retries | spec-reviewer 6 and 16, bug-reviewer 1, 3 and 8, architecture-reviewer 2 and 3 (spike 2): the reload case retried as a write, a write's load never re-watched, every unreachable load counted as unwritten, and the cause was carried by loose flags |
 | 2026-11-15 | Server core, Server edges, Server program | `main.cc` makes one `Layout` from `ScopeRoots` for `ConfigFiles`, `Watcher`, `Loader` and `Configs`, and `messages.h` takes paths from it | architecture-reviewer 1 (spike 2): the core had no designed way to get a path for its lines |
+| 2026-11-15 | Server core | `Accepted` counts `app` and the uids Access gives no app id together against the 96; `FileChanged` only marks the reload | security-reviewer 2, architecture-reviewer 6 (spike 2) |
 | 2026-11-15 | Config core, File core, Build, Boundary rules, Testing | `fixup` and `migrate` move to a pure `<C>/file/` with its own test kind and include rule; `libconfig.a` takes `core/` and `sys/` by wildcard and `config-lib-kdl` runs over them by folder | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list spelt twice |
 | 2026-11-15 | Probe | `RunProbe(args, ProbeOpener &, Output &)` owns the whole run, usage and a failed open included, over a `ProbeOpener` port | architecture-reviewer 4 (spike 2): the designed `main` couldn't be built |
 | 2026-11-15 | Server core, Testing | `Configs` counts entries with unwritten client keys, held or kept, each by the uid of the last write that left it so; `Open` takes the caller's uid and gives `too many kept` at 64 in all or 48 for `app`, never for uid 0 or `display`; `Close` never drops changes | resource-leak-reviewer 1, security-reviewer 1 (spike 2); user decisions |
