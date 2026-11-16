@@ -3,16 +3,20 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <variant>
 
+#include "decorations.h"
 #include "drawing/damage.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/glyphs.h"
+#include "drawing/roles.h"
 #include "drawing/theme.h"
 #include "input_events.h"
 #include "scene.h"
+#include "windows.h"
 
 namespace solibre::display {
 namespace {
@@ -51,19 +55,32 @@ void Session::Damage(const PixelRect &rect) {
   damage_.Add(Region(Intersect(rect, screen_rect_)));
 }
 
-void Session::Handle(const InputEvent &event) {
-  std::visit(Overloaded{
-                 [this](const KeyPress &key) { HandleKey(key); },
-                 [](const KeyRelease &) {},
-                 [this](const PointerMotion &motion) {
-                   MovePointer(motion.dx, motion.dy, false);
-                 },
-                 [this](const PointerAbsolute &absolute) {
-                   MovePointer(absolute.x, absolute.y, true);
-                 },
-                 [this](const PointerButton &button) { HandleButton(button); },
-             },
-             event);
+void Session::DamageUnits(const PixelRect &units) {
+  const RectF box{static_cast<double>(units.x), static_cast<double>(units.y),
+                  static_cast<double>(units.width),
+                  static_cast<double>(units.height)};
+  Damage(RoundOut(ToDevice(box, screen_.scale)));
+}
+
+bool Session::Handle(const InputEvent &event) {
+  return std::visit(
+      Overloaded{
+          [this](const KeyPress &key) {
+            HandleKey(key);
+            return false;
+          },
+          [](const KeyRelease &) { return false; },
+          [this](const PointerMotion &motion) {
+            MovePointer(motion);
+            return false;
+          },
+          [this](const PointerAbsolute &absolute) {
+            MovePointer(absolute);
+            return false;
+          },
+          [this](const PointerButton &button) { return HandleButton(button); },
+      },
+      event);
 }
 
 void Session::HandleKey(const KeyPress &key) {
@@ -76,13 +93,19 @@ void Session::HandleKey(const KeyPress &key) {
   }
 }
 
-void Session::MovePointer(double x, double y, bool absolute) {
+PointF Session::MovePointer(const PointerMotion &motion) {
   const PointF before = pointer_.Position();
-  if (absolute) {
-    pointer_.MoveToFraction(x, y);
-  } else {
-    pointer_.MoveBy(x, y);
-  }
+  pointer_.MoveBy(motion.dx, motion.dy);
+  return AfterMove(before);
+}
+
+PointF Session::MovePointer(const PointerAbsolute &absolute) {
+  const PointF before = pointer_.Position();
+  pointer_.MoveToFraction(absolute.x, absolute.y);
+  return AfterMove(before);
+}
+
+PointF Session::AfterMove(const PointF &before) {
   const PointF after = pointer_.Position();
   if (!SamePixel(before, after)) {
     Damage(CursorBounds(before, screen_.scale));
@@ -90,16 +113,23 @@ void Session::MovePointer(double x, double y, bool absolute) {
   }
   // A move within one pixel can still cross the button's fractional edge.
   ShowButton();
+  return after;
+}
+
+void Session::SetCardUnderPointer(bool under) {
+  card_under_pointer_ = under;
+  ShowButton();
 }
 
 bool Session::OverButton() const {
-  return Contains(layout_.button, pointer_.Position());
+  return card_under_pointer_ && Contains(layout_.button, pointer_.Position());
 }
 
-void Session::HandleButton(const PointerButton &button) {
+bool Session::HandleButton(const PointerButton &button) {
   if (button.button != Button::kLeft) {
-    return;
+    return false;
   }
+  bool switched = false;
   left_held_ = button.pressed;
   if (button.pressed) {
     press_began_over_button_ = OverButton();
@@ -108,9 +138,11 @@ void Session::HandleButton(const PointerButton &button) {
     press_began_over_button_ = false;
     if (clicked) {
       SwitchVariant();
+      switched = true;
     }
   }
   ShowButton();
+  return switched;
 }
 
 void Session::SwitchVariant() {
@@ -139,7 +171,32 @@ void Session::ShowButton() {
 
 bool Session::WantsFrame() const { return !damage_.ForKernel().Empty(); }
 
-Frame Session::BuildFrame(std::size_t buffer) {
+void Session::DrawWindows(DrawList &list, const WindowStack &stack,
+                          const std::optional<WindowKey> &close_hovered) {
+  const double scale = screen_.scale;
+  for (const Window &window : stack.BottomToTop()) {
+    const PixelRect &box = window.content;
+    if (window.shown) {
+      list.emplace_back(DrawImage{
+          window.shown->View(),
+          {DevicePixels(box.x, scale), DevicePixels(box.y, scale),
+           DevicePixels(box.width, scale), DevicePixels(box.height, scale)},
+          std::nullopt});
+    } else {
+      list.emplace_back(FillRect{
+          ToDevice(
+              {static_cast<double>(box.x), static_cast<double>(box.y),
+               static_cast<double>(box.width), static_cast<double>(box.height)},
+              scale),
+          resolved_.At(ColourRole::kWindowBackground), std::nullopt});
+    }
+    DrawDecorations(list, window, stack.Focused() == window.key,
+                    close_hovered == window.key, resolved_, *shaper_, scale);
+  }
+}
+
+Frame Session::BuildFrame(std::size_t buffer, const WindowStack &stack,
+                          const std::optional<WindowKey> &close_hovered) {
   if (scene_stale_) {
     scene_list_.clear();
     DrawScene(scene_list_, layout_, state_, resolved_, *shaper_);
@@ -147,6 +204,7 @@ Frame Session::BuildFrame(std::size_t buffer) {
   }
   Frame frame;
   frame.list = scene_list_;
+  DrawWindows(frame.list, stack, close_hovered);
   DrawCursor(frame.list, pointer_.Position(), screen_.scale, resolved_);
   frame.clip = damage_.ForBuffer(buffer);
   frame.kernel = damage_.ForKernel();

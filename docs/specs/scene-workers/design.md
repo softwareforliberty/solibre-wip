@@ -397,19 +397,28 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   - `frame_pump.h`: `FramePump` is built over a `FrameSource &` (the
     `WantsFrame`, `BuildFrame`, `FrameShown`, `OnTime` and `NextDeadline`
     that `DisplayModel` implements) and the `FrameStats`, instead of a
-    `Session &`. `AfterTimer(now)` gives the time to the source first.
+    `Session &`. `AfterTimer(now)` gives the time to the source first, and
+    then gives the next draw as `AfterInput(now)` does, so damage that
+    `OnTime` makes (R41, R42, R45, R47) is drawn without another event.
     `PumpStep::timer` is the one next timer, the earlier of the source's
-    `NextDeadline` and the stats' write, so the composition only arms it.
+    `NextDeadline` and the stats' write, so the composition only arms it;
+    every step carries it, and `AfterWrite(now)` is the step after the frame
+    times were written.
   - `session.h`: `Session` keeps the card, the pointer (R15, as now), the
-    cursor and the damage. Every motion goes to `Session::MovePointer`,
-    which applies R15, moves the cursor and gives the position; the model
-    gives that position to the router, and tells `Session` whether the card
-    is under the pointer, for its button's hover. `Session::Handle` takes
+    cursor and the damage. Every motion goes to `Session::MovePointer`
+    (one overload for each kind of motion), which applies R15, moves the
+    cursor and gives the position; the model gives that position to the
+    router, and tells `Session` through `SetCardUnderPointer` whether the
+    card is under the pointer, for its button's hover. `DamageUnits` adds a
+    rectangle in logical units, rounded out to device pixels and cut to the
+    screen, for the rows below. `Session::Handle` takes
     only the button and key events the router gives the card, and reports
     whether the variant changed; the model then sends `variant` to every
     worker and damages every window's decorations. `BuildFrame` takes the
-    `WindowStack` and draws the card, then each window's `DrawImage` and its
-    decorations from bottom to top, then the cursor (R36).
+    `WindowStack` and the window whose close button is hovered, and draws the
+    card, then each window's `DrawImage` (its `window.background` fill until
+    it has a frame) and its decorations from bottom to top, then the cursor
+    (R36).
     [Damage](spec.md#damage)'s rows are added through `Session::Damage`.
   - `messages.h`: the core's new lines of [Messages](spec.md#messages).
 
@@ -1097,3 +1106,4 @@ folders under their new paths.
 | 2026-11-16 | Display core (`workers`, `apps`) | `WorkerState` owns its `SyncClock` and gives `Ignores` (a `buffer` or `frame` for a window the core removed, R41) beside `Check`, `OnWindow`, `OnWindowGone`, `RemoveWindow`, `OnBuffer`, `OnFrame` (which gives the earlier pending buffer to release), `TakePending` and `Returned`; `WorkerTable` gives each worker its `WorkerId`. `AppTable` holds the 16-app limit (R17), `NextSession`, `RecordCrash` (the last four times only), and the awaited windows with their 5 s deadlines. | Building 4.9: the design named the tables' contents, not the calls the model makes on them. |
 | 2026-11-16 | Display core (`seat_queue`, `startup`) | `SeatPurpose` is a variant of `StartsWorker`, `StartsTestClient` (a startup entry's index) and `SignalsWorker`; `SeatQueue::Waiting()` tells an answer with no request waiting from one for a request sent with no purpose. `StartupQueue::Next(now)` gives the next entry's index and title when its turn has come, `FirstWindowShown()` ends the wait for the one started last, and `NextDeadline()` is the time its 5 seconds end. | Building 5.1: the design named the calls, not their shapes. |
 | 2026-11-16 | Display core (`window_record`) | `WindowRecord::Text(stack, pid_of, scale)` is static and takes the worker pids from a `PidOf` function (0 for a worker with none); `Changed()`, `Attempted(now, written)` and `NextWrite(now)` decide the writes as `FrameStats` does, so a change while a write waits never pushes it back. | Building 5.2: the stack holds a `WorkerId`, not a pid, and the model owns the pids. |
+| 2026-11-16 | Display core (`frame_pump`, `session`) | `FrameSource` is `WantsFrame`, `BuildFrame(buffer)`, `FrameShown`, `OnTime(now)` and `NextDeadline()`. Every `FramePump` step carries the one next timer, `AfterInput` takes the time, `AfterTimer` gives the time to the source and then the next draw, and `AfterWrite(now)` follows a write of the frame times. `Session` has `MovePointer` for each motion, `SetCardUnderPointer`, `DamageUnits`, a `Handle` that says whether the variant changed, and a `BuildFrame` over the `WindowStack`. | Building 5.3: the design named the calls, not their shapes; `AfterTimer` gives the next draw (spike-1 bug-reviewer 2: damage from `OnTime` waited for another event) and the timer comes from the source (spike-1 architecture-reviewer 1). |

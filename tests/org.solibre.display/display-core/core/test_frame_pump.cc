@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <vector>
 
 #include "../../../support/check.h"
 #include "../../drawing/fixtures.h"
@@ -14,19 +15,58 @@
 #include "core/input_events.h"
 #include "core/scene.h"
 #include "core/session.h"
+#include "core/windows.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::Frame;
 using solibre::display::FramePump;
+using solibre::display::FrameSource;
 using solibre::display::FrameStats;
 using solibre::display::KeyPress;
 using solibre::display::PointerMotion;
 using solibre::display::PumpStep;
 using solibre::display::ScreenGeometry;
 using solibre::display::Session;
+using solibre::display::WindowStack;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::SampleTheme;
+
+// What the pump pumps: a session with no windows, a time handler that notes
+// the time it was given and may damage the screen, and a deadline to set.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+class SessionSource final : public FrameSource {
+ public:
+  explicit SessionSource(Session &session) : session_(&session) {}
+
+  [[nodiscard]] bool WantsFrame() const override {
+    return session_->WantsFrame();
+  }
+  Frame BuildFrame(std::size_t buffer) override {
+    return session_->BuildFrame(buffer, stack_);
+  }
+  void FrameShown(std::size_t buffer) override { session_->FrameShown(buffer); }
+  void OnTime(FrameStats::Millis now) override {
+    times.push_back(now);
+    if (move_on_time) {
+      session_->Handle(PointerMotion{5, 5});
+    }
+  }
+  [[nodiscard]] std::optional<FrameStats::Millis> NextDeadline()
+      const override {
+    return deadline;
+  }
+
+  std::vector<FrameStats::Millis> times;
+  bool move_on_time = false;
+  std::optional<FrameStats::Millis> deadline;
+
+ private:
+  Session *session_;
+  WindowStack stack_{1280, 800};
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
 // A session, its stats and the pump over them.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -40,21 +80,22 @@ class Fixture {
                    FrameStats::Millis now) {
     CHECK(step.draw.has_value());
     const std::size_t buffer = step.draw.value_or(0);
-    const auto frame = session.BuildFrame(buffer);
+    const auto frame = source.BuildFrame(buffer);
     CHECK(!frame.list.empty());
     return pump.AfterPresent(buffer, full, milliseconds, now);
   }
 
   FakeShaper shaper{1};
   Session session;
+  SessionSource source{session};
   FrameStats stats;
-  FramePump pump{session, stats};
+  FramePump pump{source, stats};
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 void TestTheFirstFrameGoesToBufferOne() {
   const Fixture f;
-  const PumpStep step = f.pump.AfterInput();
+  const PumpStep step = f.pump.AfterInput(0);
   CHECK(step.draw == 1);
   CHECK(!step.write_stats);
   CHECK(!step.timer);
@@ -62,28 +103,28 @@ void TestTheFirstFrameGoesToBufferOne() {
 
 void TestNothingIsDrawnWhileNothingChanged() {
   Fixture f;
-  const PumpStep first = f.pump.AfterInput();
+  const PumpStep first = f.pump.AfterInput(0);
   f.Present(first, 2.0, true, 10);
   CHECK(!f.pump.AfterFlip(20).draw);
-  CHECK(!f.pump.AfterInput().draw);
+  CHECK(!f.pump.AfterInput(0).draw);
   CHECK(!f.pump.AfterTimer(30).draw);
 }
 
 void TestNothingIsDrawnWhileAFlipIsPending() {
   Fixture f;
-  f.Present(f.pump.AfterInput(), 2.0, true, 10);
+  f.Present(f.pump.AfterInput(0), 2.0, true, 10);
   f.session.Handle(PointerMotion{5, 5});
   CHECK(f.session.WantsFrame());
-  CHECK(!f.pump.AfterInput().draw);
+  CHECK(!f.pump.AfterInput(0).draw);
   CHECK(!f.pump.AfterTimer(500).draw);
 }
 
 void TestTheFlipEventReleasesTheWaitingFrameIntoTheOtherBuffer() {
   Fixture f;
-  f.Present(f.pump.AfterInput(), 2.0, true, 10);
+  f.Present(f.pump.AfterInput(0), 2.0, true, 10);
   f.session.Handle(PointerMotion{5, 5});
   f.session.Handle(PointerMotion{5, 5});
-  CHECK(!f.pump.AfterInput().draw);
+  CHECK(!f.pump.AfterInput(0).draw);
   const PumpStep step = f.pump.AfterFlip(20);
   CHECK(step.draw == 0);
 }
@@ -93,7 +134,7 @@ void TestTheBuffersAlternate() {
   std::size_t expected = 1;
   for (int i = 0; i < 6; ++i) {
     f.session.Handle(PointerMotion{5, 5});
-    const PumpStep step = i == 0 ? f.pump.AfterInput() : f.pump.AfterFlip(i);
+    const PumpStep step = i == 0 ? f.pump.AfterInput(0) : f.pump.AfterFlip(i);
     CHECK(step.draw == expected);
     if (!step.draw) {
       return;
@@ -105,7 +146,7 @@ void TestTheBuffersAlternate() {
 
 void TestAFlipWithNothingWaitingDrawsNothing() {
   Fixture f;
-  f.Present(f.pump.AfterInput(), 2.0, true, 10);
+  f.Present(f.pump.AfterInput(0), 2.0, true, 10);
   const PumpStep step = f.pump.AfterFlip(20);
   CHECK(!step.draw);
   // The first write is due at the first present's time.
@@ -114,7 +155,7 @@ void TestAFlipWithNothingWaitingDrawsNothing() {
 
 void TestPresentingRecordsTheFrameAndArmsTheWrite() {
   Fixture f;
-  const PumpStep presented = f.Present(f.pump.AfterInput(), 12.34, true, 100);
+  const PumpStep presented = f.Present(f.pump.AfterInput(0), 12.34, true, 100);
   CHECK(!presented.draw);
   CHECK(!presented.write_stats);
   CHECK(presented.timer == 100);
@@ -123,7 +164,7 @@ void TestPresentingRecordsTheFrameAndArmsTheWrite() {
 
 void TestTheTimerWritesWhenTheWriteIsDue() {
   Fixture f;
-  f.Present(f.pump.AfterInput(), 2.0, false, 100);
+  f.Present(f.pump.AfterInput(0), 2.0, false, 100);
   const PumpStep due = f.pump.AfterTimer(100);
   CHECK(due.write_stats);
   CHECK(!due.draw);
@@ -134,11 +175,11 @@ void TestTheTimerWritesWhenTheWriteIsDue() {
 
 void TestATimerBeforeTheWriteIsDueArmsItAgain() {
   Fixture f;
-  f.Present(f.pump.AfterInput(), 2.0, false, 100);
+  f.Present(f.pump.AfterInput(0), 2.0, false, 100);
   f.stats.Attempted(100, true);
   f.session.Handle(PointerMotion{5, 5});
   CHECK(f.pump.AfterFlip(150).draw == 0);
-  f.Present(f.pump.AfterInput(), 2.0, false, 150);
+  f.Present(f.pump.AfterInput(0), 2.0, false, 150);
   const PumpStep early = f.pump.AfterTimer(500);
   CHECK(!early.write_stats);
   CHECK(early.timer == 1100);
@@ -147,7 +188,7 @@ void TestATimerBeforeTheWriteIsDueArmsItAgain() {
 
 void TestAFailedWriteIsRetriedOneSecondLater() {
   Fixture f;
-  f.Present(f.pump.AfterInput(), 2.0, false, 100);
+  f.Present(f.pump.AfterInput(0), 2.0, false, 100);
   CHECK(f.pump.AfterTimer(100).write_stats);
   f.stats.Attempted(100, false);
   const PumpStep waiting = f.pump.AfterTimer(150);
@@ -160,23 +201,93 @@ void TestAFailedWriteIsRetriedOneSecondLater() {
 
 void TestAfterTheLastWriteTheLoopHasNothingToDo() {
   Fixture f;
-  f.Present(f.pump.AfterInput(), 2.0, false, 100);
+  f.Present(f.pump.AfterInput(0), 2.0, false, 100);
   f.stats.Attempted(100, true);
   const PumpStep flip = f.pump.AfterFlip(110);
   CHECK(!flip.draw);
   CHECK(!flip.write_stats);
   CHECK(!flip.timer);
-  CHECK(!f.pump.AfterInput().draw);
+  CHECK(!f.pump.AfterInput(0).draw);
   CHECK(!f.pump.AfterTimer(5000).write_stats);
   CHECK(!f.pump.AfterTimer(5000).timer);
 }
 
 void TestATypedKeyIsDrawnLikeAnyChange() {
   Fixture f;
-  f.Present(f.pump.AfterInput(), 2.0, false, 100);
+  f.Present(f.pump.AfterInput(0), 2.0, false, 100);
   CHECK(!f.pump.AfterFlip(110).draw);
   f.session.Handle(KeyPress{"a", 0x61});
-  CHECK(f.pump.AfterInput().draw == 0);
+  CHECK(f.pump.AfterInput(0).draw == 0);
+}
+
+void TestTheTimerGivesTheTimeToTheSourceFirstAndDrawsWhatItDamaged() {
+  Fixture f;
+  f.Present(f.pump.AfterInput(0), 2.0, false, 100);
+  f.stats.Attempted(100, true);
+  CHECK(!f.pump.AfterFlip(110).draw);
+  f.source.move_on_time = true;
+  const PumpStep step = f.pump.AfterTimer(500);
+  CHECK(f.source.times == std::vector<FrameStats::Millis>{500});
+  CHECK(step.draw == 0);
+}
+
+void TestAWriteDueAndADrawWantedAreOneStep() {
+  Fixture f;
+  f.Present(f.pump.AfterInput(0), 2.0, false, 100);
+  CHECK(!f.pump.AfterFlip(110).draw);
+  f.source.move_on_time = true;
+  const PumpStep step = f.pump.AfterTimer(200);
+  CHECK(step.write_stats);
+  CHECK(step.draw == 0);
+}
+
+void TestTheDrawIsHeldWhileAFlipIsPendingAfterTheTimer() {
+  Fixture f;
+  f.Present(f.pump.AfterInput(0), 2.0, false, 100);
+  f.stats.Attempted(100, true);
+  f.source.move_on_time = true;
+  CHECK(!f.pump.AfterTimer(500).draw);
+  CHECK(f.source.times.size() == 1);
+  CHECK(f.pump.AfterFlip(510).draw == 0);
+}
+
+void TestTheOneTimerIsTheEarlierOfTheSourcesDeadlineAndTheWrite() {
+  Fixture f;
+  f.source.deadline = 700;
+  const PumpStep presented = f.Present(f.pump.AfterInput(0), 2.0, false, 100);
+  CHECK(presented.timer == 100);
+  f.stats.Attempted(100, true);
+  CHECK(f.pump.AfterFlip(110).timer == 700);
+  f.source.deadline = 5000;
+  CHECK(f.pump.AfterInput(120).timer == 5000);
+  f.stats.Record(false, 1.0);
+  CHECK(f.pump.AfterInput(130).timer == 1100);
+  f.source.deadline = std::nullopt;
+  CHECK(f.pump.AfterInput(130).timer == 1100);
+}
+
+void TestTheSourcesDeadlineArmsTheTimerAfterEveryStep() {
+  Fixture f;
+  f.source.deadline = 900;
+  CHECK(f.pump.AfterInput(0).timer == 900);
+  CHECK(f.pump.AfterTimer(10).timer == 900);
+  f.Present(f.pump.AfterInput(0), 2.0, false, 100);
+  f.stats.Attempted(100, true);
+  CHECK(f.pump.AfterFlip(110).timer == 900);
+}
+
+void TestAfterAWriteTheTimerIsTheNextOne() {
+  Fixture f;
+  f.Present(f.pump.AfterInput(0), 2.0, false, 100);
+  CHECK(f.pump.AfterTimer(100).write_stats);
+  f.stats.Attempted(100, true);
+  f.source.deadline = 450;
+  const PumpStep after = f.pump.AfterWrite(100);
+  CHECK(!after.draw);
+  CHECK(!after.write_stats);
+  CHECK(after.timer == 450);
+  f.source.deadline = std::nullopt;
+  CHECK(!f.pump.AfterWrite(100).timer);
 }
 
 }  // namespace
@@ -195,5 +306,11 @@ int main() {
   TestAFailedWriteIsRetriedOneSecondLater();
   TestAfterTheLastWriteTheLoopHasNothingToDo();
   TestATypedKeyIsDrawnLikeAnyChange();
+  TestTheTimerGivesTheTimeToTheSourceFirstAndDrawsWhatItDamaged();
+  TestAWriteDueAndADrawWantedAreOneStep();
+  TestTheDrawIsHeldWhileAFlipIsPendingAfterTheTimer();
+  TestTheOneTimerIsTheEarlierOfTheSourcesDeadlineAndTheWrite();
+  TestTheSourcesDeadlineArmsTheTimerAfterEveryStep();
+  TestAfterAWriteTheTimerIsTheNextOne();
   return check_status();
 }

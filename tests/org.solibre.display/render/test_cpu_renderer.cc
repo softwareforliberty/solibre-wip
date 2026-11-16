@@ -23,7 +23,9 @@
 #include "../drawing/fixtures.h"
 #include "../text/font_files.h"
 #include "display-core/core/decorations.h"
+#include "display-core/core/pixels.h"
 #include "display-core/core/scene.h"
+#include "display-core/core/session.h"
 #include "display-core/core/windows.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
@@ -53,22 +55,29 @@ using solibre::display::FillRect;
 using solibre::display::FillRoundedRect;
 using solibre::display::Fonts;
 using solibre::display::FontToken;
+using solibre::display::Frame;
+using solibre::display::FrameOf;
 using solibre::display::GlyphRun;
 using solibre::display::Layout;
 using solibre::display::LoadTheme;
+using solibre::display::PixelLease;
 using solibre::display::PixelRect;
 using solibre::display::PixelTarget;
+using solibre::display::PixelView;
 using solibre::display::PointF;
 using solibre::display::RectF;
 using solibre::display::Region;
 using solibre::display::Resolve;
 using solibre::display::ResolvedTheme;
 using solibre::display::SceneLayout;
+using solibre::display::Session;
 using solibre::display::StrokePolygon;
 using solibre::display::StrokeRoundedRect;
 using solibre::display::Theme;
 using solibre::display::Variant;
 using solibre::display::Window;
+using solibre::display::WindowKey;
+using solibre::display::WindowStack;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
@@ -1169,6 +1178,80 @@ DrawList OneImage(const std::vector<std::uint32_t> &pixels, int width,
   return list;
 }
 
+// A window's canned pixels, which say where each of them is.
+class CannedPixels final : public PixelLease {
+ public:
+  CannedPixels(int width, int height)
+      : pixels_(Gradient(width, height, width)),
+        width_(width),
+        height_(height) {}
+  [[nodiscard]] PixelView View() const override {
+    return {pixels_, width_, height_, width_};
+  }
+
+ private:
+  std::vector<std::uint32_t> pixels_;
+  int width_;
+  int height_;
+};
+
+// R65's `composite` case: the card and two overlapping windows from canned
+// buffers, 640 by 400, the second one focused. Then the first is raised and
+// focused, and the frame drawn from that damage over a canary is, inside the
+// damage, a full redraw's, and outside it the canary.
+void TestTheCompositeCaseMatchesItsReference() {
+  const Theme source = ShippedTheme();
+  MemoryFonts files = MemoryFonts::Vendored(source);
+  auto fonts = Fonts::Load(source, 1, files);
+  CHECK(fonts.has_value());
+  if (!fonts) {
+    return;
+  }
+  Session session({640, 400, 1}, source, *fonts);
+  WindowStack stack(640, 400);
+  const WindowKey back{1, 1};
+  const WindowKey front{1, 2};
+  stack.Place(back, "Back", 240, 140);
+  stack.Place(front, "Front", 240, 140);
+  stack.Find(back)->shown = std::make_unique<CannedPixels>(240, 140);
+  stack.Find(front)->shown = std::make_unique<CannedPixels>(240, 140);
+  const Frame first = session.BuildFrame(1, stack);
+  CHECK(MatchesReference("composite", Draw(first.list, 640, 400)));
+  session.FrameShown(1);
+  static_cast<void>(session.BuildFrame(0, stack));
+  session.FrameShown(0);
+
+  const PixelRect back_frame = FrameOf(stack.Find(back)->content);
+  const PixelRect front_frame = FrameOf(stack.Find(front)->content);
+  stack.Raise(back);
+  stack.Focus(back);
+  session.DamageUnits(back_frame);
+  session.DamageUnits(front_frame);
+  const Frame second = session.BuildFrame(1, stack);
+  const Image full = Draw(second.list, 640, 400);
+  Image partial(640, 400, kCanary);
+  CpuRenderer renderer;
+  PixelTarget target = partial.Target();
+  renderer.Render(second.list, second.clip, target);
+  bool outside_kept = true;
+  bool inside_matches = true;
+  for (int y = 0; y < 400; ++y) {
+    for (int x = 0; x < 640; ++x) {
+      if (second.clip.Covers({x, y, 1, 1})) {
+        inside_matches =
+            inside_matches && OfflineMatch(Image(1, 1, partial.At(x, y)),
+                                           Image(1, 1, full.At(x, y)));
+      } else {
+        outside_kept = outside_kept && partial.At(x, y) == kCanary;
+      }
+    }
+  }
+  CHECK(inside_matches);
+  CHECK(outside_kept);
+  // Only the two windows' frames were drawn: nothing of the card's corners.
+  CHECK(!second.clip.Covers({0, 0, 1, 1}));
+}
+
 void TestAnImageOfTheSizeOfItsBoxIsCopiedPixelForPixel() {
   const std::vector<std::uint32_t> pixels = Gradient(3, 2, 3);
   const Image image =
@@ -1367,6 +1450,7 @@ int main() {
   TestTheScaleOneAndAHalfCaseMatchesItsReference();
   TestTheSceneCasesMatchTheirReferences();
   TestTheDecorationsCaseMatchesItsReference();
+  TestTheCompositeCaseMatchesItsReference();
   TestTheSmokeTestsBoxesAreTheLayoutsAtScaleOne();
   TestATypedCharacterFromDamageMatchesAFullRedraw();
   return check_status();

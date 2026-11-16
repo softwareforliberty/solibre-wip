@@ -4,6 +4,7 @@
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_SESSION_H_
 
 #include <cstddef>
+#include <optional>
 
 #include "drawing/damage.h"
 #include "drawing/draw_list.h"
@@ -14,6 +15,7 @@
 #include "pointer.h"
 #include "scene.h"
 #include "text_field.h"
+#include "windows.h"
 
 namespace solibre::display {
 
@@ -36,17 +38,37 @@ class Session {
   /// button idle and the pointer at the centre. Everything is damaged.
   Session(const ScreenGeometry &screen, Theme theme, TextShaper &shaper);
 
-  /// Applies an event (R15, R21 to R23) and adds the damage it makes.
-  void Handle(const InputEvent &event);
+  /// Applies an event (R15, R21 to R23) and adds the damage it makes. True
+  /// when it switched the variant, which the model sends to the workers.
+  bool Handle(const InputEvent &event);
+
+  /// Applies R15 to a motion, moves the cursor, adds the damage it makes and
+  /// gives the new position, which the model gives the router (R38).
+  PointF MovePointer(const PointerMotion &motion);
+  PointF MovePointer(const PointerAbsolute &absolute);
+
+  /// Whether the card is under the pointer: it isn't while a window is. The
+  /// button hovers and takes presses only while it is.
+  void SetCardUnderPointer(bool under);
+
+  /// Damages a rectangle in logical units, rounded out to device pixels and
+  /// cut to the screen: the rows of the spec's Damage table that the model
+  /// works out for its windows.
+  void DamageUnits(const PixelRect &units);
 
   /// Whether anything changed since the frame on screen (R29).
   [[nodiscard]] bool WantsFrame() const;
 
-  /// The frame for `buffer`. The scene's commands and their shaped text are
-  /// kept from one frame to the next, and made again only when the field, the
-  /// button or the variant changed, so a frame of pointer motion alone makes
-  /// only the cursor's.
-  [[nodiscard]] Frame BuildFrame(std::size_t buffer);
+  /// The frame for `buffer` (R36): the card, then each window of the stack
+  /// bottom to top (its last frame's pixels, or `window.background` until it
+  /// has one, and its decorations, with the close button hovered for
+  /// `close_hovered`), then the cursor. The card's commands and their shaped
+  /// text are kept from one frame to the next, and made again only when the
+  /// field, the button or the variant changed, so a frame of pointer motion
+  /// alone makes only the cursor's.
+  [[nodiscard]] Frame BuildFrame(
+      std::size_t buffer, const WindowStack &stack,
+      const std::optional<WindowKey> &close_hovered = std::nullopt);
 
   /// `buffer` now holds the current state and is the frame on its way to the
   /// screen.
@@ -58,8 +80,10 @@ class Session {
  private:
   void Damage(const PixelRect &rect);
   void HandleKey(const KeyPress &key);
-  void HandleButton(const PointerButton &button);
-  void MovePointer(double x, double y, bool absolute);
+  bool HandleButton(const PointerButton &button);
+  PointF AfterMove(const PointF &before);
+  void DrawWindows(DrawList &list, const WindowStack &stack,
+                   const std::optional<WindowKey> &close_hovered);
   void ShowButton();
   [[nodiscard]] bool OverButton() const;
   void SwitchVariant();
@@ -76,6 +100,7 @@ class Session {
   DamageTracker damage_;
   DrawList scene_list_;
   bool scene_stale_ = true;
+  bool card_under_pointer_ = true;
   bool left_held_ = false;
   bool press_began_over_button_ = false;
 };

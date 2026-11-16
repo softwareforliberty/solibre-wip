@@ -7,12 +7,18 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <optional>
 #include <string>
+#include <variant>
+#include <vector>
 
 #include "../../../support/check.h"
 #include "../../drawing/fixtures.h"
 #include "core/input_events.h"
+#include "core/pixels.h"
 #include "core/scene.h"
+#include "core/windows.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
@@ -29,13 +35,17 @@ using solibre::display::Button;
 using solibre::display::ButtonState;
 using solibre::display::ColourRole;
 using solibre::display::DrawGlyphs;
+using solibre::display::DrawImage;
 using solibre::display::FillPolygon;
+using solibre::display::FillRect;
 using solibre::display::FillRoundedRect;
 using solibre::display::Frame;
 using solibre::display::InputEvent;
 using solibre::display::KeyPress;
 using solibre::display::KeyRelease;
+using solibre::display::PixelLease;
 using solibre::display::PixelRect;
+using solibre::display::PixelView;
 using solibre::display::PointerAbsolute;
 using solibre::display::PointerButton;
 using solibre::display::PointerMotion;
@@ -43,12 +53,16 @@ using solibre::display::Region;
 using solibre::display::ScreenGeometry;
 using solibre::display::Session;
 using solibre::display::Variant;
+using solibre::display::Window;
+using solibre::display::WindowKey;
+using solibre::display::WindowStack;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleTheme;
 
 constexpr ScreenGeometry kScreen{1280, 800, 1};
 constexpr std::int64_t kPixels = std::int64_t{1280} * 800;
+const WindowStack kNoWindows(1280, 800);
 constexpr PixelRect kButton{736, 470, 120, 36};
 constexpr PixelRect kField{424, 346, 432, 36};
 
@@ -65,7 +79,7 @@ class Fixture {
 
   // Builds a frame into the buffer and shows it.
   Frame Show(std::size_t buffer) {
-    Frame frame = session.BuildFrame(buffer);
+    Frame frame = session.BuildFrame(buffer, kNoWindows);
     session.FrameShown(buffer);
     return frame;
   }
@@ -98,7 +112,7 @@ void TestTheFirstFrameIsTheWholeScene() {
   FakeShaper shaper(1);
   Session session(kScreen, SampleTheme(), shaper);
   CHECK(session.WantsFrame());
-  const Frame frame = session.BuildFrame(1);
+  const Frame frame = session.BuildFrame(1, kNoWindows);
   CHECK(frame.list.size() == 9 + 2);
   CHECK(frame.clip.Rects().size() == 1);
   CHECK(frame.clip.Covers({0, 0, 1280, 800}));
@@ -109,7 +123,7 @@ void TestTheFirstFrameIsTheWholeScene() {
 void TestTheSessionStartsAsTheSpecSays() {
   FakeShaper shaper(1);
   Session session(kScreen, SampleTheme(), shaper);
-  const Frame frame = session.BuildFrame(1);
+  const Frame frame = session.BuildFrame(1, kNoWindows);
   CHECK(IsPoint(Hotspot(frame), 640, 400));
   CHECK(session.State().variant == Variant::kLight);
   CHECK(session.State().field_text.empty());
@@ -119,7 +133,7 @@ void TestTheSessionStartsAsTheSpecSays() {
 void TestNothingIsWantedOnceTheFrameIsShown() {
   FakeShaper shaper(1);
   Session session(kScreen, SampleTheme(), shaper);
-  const Frame frame = session.BuildFrame(1);
+  const Frame frame = session.BuildFrame(1, kNoWindows);
   CHECK(!frame.list.empty());
   session.FrameShown(1);
   CHECK(!session.WantsFrame());
@@ -181,7 +195,7 @@ void TestMotionDamagesTheCursorBeforeAndAfter() {
   Fixture f;
   f.Move(100, 50);
   CHECK(f.session.WantsFrame());
-  const Frame frame = f.session.BuildFrame(1);
+  const Frame frame = f.session.BuildFrame(1, kNoWindows);
   // The hotspot was (640, 400) and is (740, 450); the cursor's bounds run
   // from (-1, -1) to (12, 19) around it.
   CHECK(frame.clip.Rects().size() == 2);
@@ -214,7 +228,7 @@ void TestAbsoluteMotionMapsTheRangeOntoTheScreen() {
 
 void TestACursorOnlyFrameMakesNoSceneCommandsAndShapesNothing() {
   Fixture f;
-  const Frame before = f.session.BuildFrame(1);
+  const Frame before = f.session.BuildFrame(1, kNoWindows);
   f.session.FrameShown(1);
   f.Move(30, 30);
   f.shaper.ForgetCalls();
@@ -253,7 +267,7 @@ void TestALongBurstKeepsEveryRegionWithinSixteenRectangles() {
   Fixture f;
   for (int i = 0; i < 300; ++i) {
     f.Move(i % 2 == 0 ? 17 : -9, i % 3 == 0 ? 11 : -5);
-    const Frame frame = f.session.BuildFrame(0);
+    const Frame frame = f.session.BuildFrame(0, kNoWindows);
     CHECK(frame.clip.Rects().size() <= Region::kMaxRects);
     CHECK(frame.kernel.Rects().size() <= Region::kMaxRects);
   }
@@ -266,10 +280,10 @@ void TestEachBufferRedrawsWhatItMissed() {
   CHECK(first.clip.Covers(kField));
   CHECK(first.kernel.Covers(kField));
   CHECK(!f.session.WantsFrame());
-  const Frame other = f.session.BuildFrame(0);
+  const Frame other = f.session.BuildFrame(0, kNoWindows);
   CHECK(other.clip.Covers(kField));
   f.session.FrameShown(0);
-  CHECK(f.session.BuildFrame(0).clip.Empty());
+  CHECK(f.session.BuildFrame(0, kNoWindows).clip.Empty());
 }
 
 void TestTheKernelIsToldOnlyTheChangesSinceTheFrameOnScreen() {
@@ -277,7 +291,7 @@ void TestTheKernelIsToldOnlyTheChangesSinceTheFrameOnScreen() {
   f.Type("a");
   f.Show(1);
   f.Move(0, 100);
-  const Frame frame = f.session.BuildFrame(0);
+  const Frame frame = f.session.BuildFrame(0, kNoWindows);
   CHECK(frame.kernel.Rects().size() == 2);
   CHECK(!frame.kernel.Covers(kField));
   CHECK(frame.clip.Covers(kField));
@@ -427,6 +441,242 @@ void TestTextBeyondTheLimitChangesNothing() {
   CHECK(f.session.State().field_text.size() == 64);
 }
 
+// A window's pixels: a buffer of the one colour.
+class Pixels final : public PixelLease {
+ public:
+  Pixels(int width, int height, std::uint32_t colour)
+      : pixels_(
+            static_cast<std::size_t>(width) * static_cast<std::size_t>(height),
+            colour),
+        width_(width),
+        height_(height) {}
+  [[nodiscard]] PixelView View() const override {
+    return {pixels_, width_, height_, width_};
+  }
+
+ private:
+  std::vector<std::uint32_t> pixels_;
+  int width_;
+  int height_;
+};
+
+bool HasFill(const solibre::display::DrawList &list,
+             const solibre::display::Colour &colour) {
+  for (const auto &command : list) {
+    if (const auto *fill = std::get_if<FillRect>(&command)) {
+      if (fill->colour == colour) {
+        return true;
+      }
+    }
+    if (const auto *rounded = std::get_if<FillRoundedRect>(&command)) {
+      if (rounded->colour == colour) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+solibre::display::Colour Role(ColourRole role) {
+  return solibre::display::Resolve(SampleTheme(), Variant::kLight).At(role);
+}
+
+// A window of 200 by 100 units, at (40, 72), that shows pixels of its size.
+Window *ShowingWindow(WindowStack &stack, std::uint32_t id, double scale) {
+  Window *window = stack.Place(WindowKey{1, id}, "w", 200, 100);
+  const int width = static_cast<int>(200 * scale);
+  const int height = static_cast<int>(100 * scale);
+  window->shown = std::make_unique<Pixels>(width, height, 0xff102030U);
+  return window;
+}
+
+// The index of the first image in a frame's list, or the list's size.
+std::size_t FirstImage(const Frame &frame) {
+  for (std::size_t i = 0; i < frame.list.size(); ++i) {
+    if (std::holds_alternative<DrawImage>(frame.list[i])) {
+      return i;
+    }
+  }
+  return frame.list.size();
+}
+
+void TestAWindowIsDrawnOverTheCardAndUnderItsDecorationsAndTheCursor() {
+  FakeShaper shaper(1);
+  Session session(kScreen, SampleTheme(), shaper);
+  WindowStack stack(1280, 800);
+  ShowingWindow(stack, 1, 1);
+  const Frame frame = session.BuildFrame(1, stack);
+  CHECK(frame.list.size() > 9 + 1 + 2);
+  CHECK(FirstImage(frame) == 9);
+  // The decorations follow the image and the cursor ends the list.
+  CHECK(HasFill(frame.list, Role(ColourRole::kWindowTitleFill)));
+  CHECK(IsPoint(Hotspot(frame), 640, 400));
+}
+
+void TestAWindowsImageIsItsLastFramesPixelsInItsContentBox() {
+  FakeShaper shaper(1);
+  Session session(kScreen, SampleTheme(), shaper);
+  WindowStack stack(1280, 800);
+  const Window *window = ShowingWindow(stack, 1, 1);
+  const Frame frame = session.BuildFrame(1, stack);
+  const auto &image = std::get<DrawImage>(frame.list[9]);
+  CHECK(image.dest.x == 40);
+  CHECK(image.dest.y == 72);
+  CHECK(image.dest.width == 200);
+  CHECK(image.dest.height == 100);
+  CHECK(image.source.pixels.data() == window->shown->View().pixels.data());
+}
+
+void TestAWindowIsDrawnInDevicePixelsAtTheScale() {
+  FakeShaper shaper(2);
+  Session session(ScreenGeometry{1280, 800, 2}, SampleTheme(), shaper);
+  WindowStack stack(640, 400);
+  ShowingWindow(stack, 1, 2);
+  const Frame frame = session.BuildFrame(1, stack);
+  const auto &image = std::get<DrawImage>(frame.list[FirstImage(frame)]);
+  CHECK(image.dest.x == 80);
+  CHECK(image.dest.y == 144);
+  CHECK(image.dest.width == 400);
+  CHECK(image.dest.height == 200);
+}
+
+void TestAWindowWithNoFrameYetShowsItsBackground() {
+  FakeShaper shaper(1);
+  Session session(kScreen, SampleTheme(), shaper);
+  WindowStack stack(1280, 800);
+  stack.Place(WindowKey{1, 1}, "w", 200, 100);
+  const Frame frame = session.BuildFrame(1, stack);
+  CHECK(FirstImage(frame) == frame.list.size());
+  const auto &fill = std::get<FillRect>(frame.list[9]);
+  CHECK(fill.colour == Role(ColourRole::kWindowBackground));
+  CHECK(fill.rect.x == 40);
+  CHECK(fill.rect.y == 72);
+  CHECK(fill.rect.width == 200);
+  CHECK(fill.rect.height == 100);
+}
+
+void TestWindowsAreDrawnBottomToTop() {
+  FakeShaper shaper(1);
+  Session session(kScreen, SampleTheme(), shaper);
+  WindowStack stack(1280, 800);
+  ShowingWindow(stack, 1, 1);
+  ShowingWindow(stack, 2, 1);
+  stack.Raise(WindowKey{1, 1});
+  const Frame frame = session.BuildFrame(1, stack);
+  std::vector<int> xs;
+  for (const auto &command : frame.list) {
+    if (const auto *image = std::get_if<DrawImage>(&command)) {
+      xs.push_back(image->dest.x);
+    }
+  }
+  // Window 2 was placed 32 units down and right of window 1.
+  CHECK((xs == std::vector<int>{72, 40}));
+}
+
+void TestOnlyTheFocusedWindowHasTheFocusedTitleBar() {
+  FakeShaper shaper(1);
+  Session session(kScreen, SampleTheme(), shaper);
+  WindowStack stack(1280, 800);
+  ShowingWindow(stack, 1, 1);
+  stack.Focus(std::nullopt);
+  const Frame none = session.BuildFrame(1, stack);
+  CHECK(!HasFill(none.list, Role(ColourRole::kWindowTitleFill)));
+  CHECK(HasFill(none.list, Role(ColourRole::kWindowTitleFillInactive)));
+  stack.Focus(WindowKey{1, 1});
+  const Frame focused = session.BuildFrame(1, stack);
+  CHECK(HasFill(focused.list, Role(ColourRole::kWindowTitleFill)));
+}
+
+void TestTheHoveredCloseButtonIsDrawnHovered() {
+  FakeShaper shaper(1);
+  Session session(kScreen, SampleTheme(), shaper);
+  WindowStack stack(1280, 800);
+  ShowingWindow(stack, 1, 1);
+  const Frame idle = session.BuildFrame(1, stack);
+  CHECK(!HasFill(idle.list, Role(ColourRole::kWindowCloseFillHover)));
+  const Frame hovered = session.BuildFrame(1, stack, WindowKey{1, 1});
+  CHECK(HasFill(hovered.list, Role(ColourRole::kWindowCloseFillHover)));
+  const Frame other = session.BuildFrame(1, stack, WindowKey{1, 2});
+  CHECK(!HasFill(other.list, Role(ColourRole::kWindowCloseFillHover)));
+}
+
+void TestDamageInUnitsIsDamageInDevicePixels() {
+  FakeShaper shaper(2);
+  Session session(ScreenGeometry{1280, 800, 2}, SampleTheme(), shaper);
+  const WindowStack stack(640, 400);
+  session.FrameShown(1);
+  session.FrameShown(0);
+  CHECK(!session.WantsFrame());
+  session.DamageUnits({10, 20, 30, 40});
+  CHECK(session.WantsFrame());
+  const Frame frame = session.BuildFrame(1, stack);
+  CHECK(frame.clip.Rects().size() == 1);
+  CHECK(frame.clip.Covers({20, 40, 60, 80}));
+  CHECK(frame.kernel.Covers({20, 40, 60, 80}));
+  CHECK(frame.clip.Area() == 4800);
+}
+
+void TestDamageInUnitsIsCutToTheScreen() {
+  FakeShaper shaper(2);
+  Session session(ScreenGeometry{1280, 800, 2}, SampleTheme(), shaper);
+  const WindowStack stack(640, 400);
+  session.FrameShown(1);
+  session.FrameShown(0);
+  session.DamageUnits({600, 380, 100, 100});
+  const Frame edge = session.BuildFrame(1, stack);
+  CHECK(edge.clip.Covers({1200, 760, 80, 40}));
+  CHECK(edge.clip.Area() == 3200);
+}
+
+void TestAMoveGivesTheNewPositionAndDamagesLikeHandle() {
+  Fixture f;
+  const auto after = f.session.MovePointer(PointerMotion{100, 50});
+  CHECK(IsPoint(after, 740, 450));
+  CHECK(f.session.WantsFrame());
+  const auto absolute = f.session.MovePointer(PointerAbsolute{0.5, 0.25});
+  CHECK(IsPoint(absolute, 640, 200));
+  CHECK(IsPoint(f.session.PointerPosition(), 640, 200));
+}
+
+void TestHandleSaysWhetherTheVariantChanged() {
+  Fixture f;
+  f.MoveToButton();
+  CHECK(!f.session.Handle(PointerButton{Button::kLeft, true}));
+  CHECK(f.session.Handle(PointerButton{Button::kLeft, false}));
+  CHECK(f.session.State().variant == Variant::kDark);
+  CHECK(!f.session.Handle(KeyPress{"a", 0}));
+  CHECK(!f.session.Handle(KeyRelease{}));
+  CHECK(!f.session.Handle(PointerMotion{1, 1}));
+  CHECK(!f.session.Handle(PointerButton{Button::kRight, true}));
+}
+
+void TestTheCardUnderTheWindowsIsNotHoveredOrClicked() {
+  Fixture f;
+  f.MoveToButton();
+  CHECK(f.session.State().button == ButtonState::kHovered);
+  f.session.SetCardUnderPointer(false);
+  CHECK(f.session.State().button == ButtonState::kIdle);
+  CHECK(!f.session.Handle(PointerButton{Button::kLeft, true}));
+  CHECK(!f.session.Handle(PointerButton{Button::kLeft, false}));
+  CHECK(f.session.State().variant == Variant::kLight);
+  f.session.SetCardUnderPointer(true);
+  CHECK(f.session.State().button == ButtonState::kHovered);
+}
+
+void TestTheButtonsChangeFromTheCardsHoverIsDamaged() {
+  Fixture f;
+  f.MoveToButton();
+  f.Show(1);
+  f.Show(0);
+  f.session.SetCardUnderPointer(false);
+  const Frame frame = f.session.BuildFrame(1, kNoWindows);
+  CHECK(frame.clip.Covers(kButton));
+  f.session.SetCardUnderPointer(false);
+  f.Show(1);
+  f.Show(0);
+  CHECK(!f.session.WantsFrame());
+}
+
 void TestARestartedSessionStartsAsTheFirst() {
   FakeShaper shaper(1);
   Session used(kScreen, SampleTheme(), shaper);
@@ -438,7 +688,7 @@ void TestARestartedSessionStartsAsTheFirst() {
   CHECK(fresh.State().variant == Variant::kLight);
   CHECK(fresh.State().field_text.empty());
   CHECK(IsPoint(fresh.PointerPosition(), 640, 400));
-  const Frame frame = fresh.BuildFrame(1);
+  const Frame frame = fresh.BuildFrame(1, kNoWindows);
   CHECK(frame.list.size() == 11);
   CHECK(frame.full);
 }
@@ -447,7 +697,7 @@ void TestTheSessionWorksAtAnotherScale() {
   FakeShaper shaper(2);
   Session session(ScreenGeometry{1280, 800, 2}, SampleTheme(), shaper);
   session.Handle(PointerMotion{10, 10});
-  const Frame frame = session.BuildFrame(1);
+  const Frame frame = session.BuildFrame(1, kNoWindows);
   CHECK(IsPoint(Hotspot(frame), 650, 410));
   // The cursor's polygon is twice the size.
   const auto &cursor = std::get<FillPolygon>(frame.list[frame.list.size() - 2]);
@@ -486,5 +736,18 @@ int main() {
   TestTextBeyondTheLimitChangesNothing();
   TestARestartedSessionStartsAsTheFirst();
   TestTheSessionWorksAtAnotherScale();
+  TestAWindowIsDrawnOverTheCardAndUnderItsDecorationsAndTheCursor();
+  TestAWindowsImageIsItsLastFramesPixelsInItsContentBox();
+  TestAWindowIsDrawnInDevicePixelsAtTheScale();
+  TestAWindowWithNoFrameYetShowsItsBackground();
+  TestWindowsAreDrawnBottomToTop();
+  TestOnlyTheFocusedWindowHasTheFocusedTitleBar();
+  TestTheHoveredCloseButtonIsDrawnHovered();
+  TestDamageInUnitsIsDamageInDevicePixels();
+  TestDamageInUnitsIsCutToTheScreen();
+  TestAMoveGivesTheNewPositionAndDamagesLikeHandle();
+  TestHandleSaysWhetherTheVariantChanged();
+  TestTheCardUnderTheWindowsIsNotHoveredOrClicked();
+  TestTheButtonsChangeFromTheCardsHoverIsDamaged();
   return check_status();
 }

@@ -21,6 +21,7 @@
 #include "core/output.h"
 #include "core/session.h"
 #include "core/settings.h"
+#include "core/windows.h"
 #include "devices/input.h"
 #include "devices/keymap.h"
 #include "devices/screens.h"
@@ -166,18 +167,44 @@ class KeptScreen {
   Candidate candidate_;
 };
 
+// What the pump pumps until the display model takes the session over: the
+// session alone, with no windows and nothing to wait for.
+class SessionSource final : public FrameSource {
+ public:
+  SessionSource(Session &session, int width, int height)
+      : session_(&session), stack_(width, height) {}
+
+  [[nodiscard]] bool WantsFrame() const override {
+    return session_->WantsFrame();
+  }
+  [[nodiscard]] Frame BuildFrame(std::size_t buffer) override {
+    return session_->BuildFrame(buffer, stack_);
+  }
+  void FrameShown(std::size_t buffer) override { session_->FrameShown(buffer); }
+  void OnTime(FrameStats::Millis /*now*/) override {}
+  [[nodiscard]] std::optional<FrameStats::Millis> NextDeadline()
+      const override {
+    return std::nullopt;
+  }
+
+ private:
+  Session *session_;
+  WindowStack stack_;
+};
+
 // What runs: the loop's handlers and the frames they ask for.
 class Core {
  public:
   Core(SeatClient &client, Screen &screen, int screen_fd, Session &session,
-       Input &input, EventLoop &loop)
+       const ScreenGeometry &geometry, Input &input, EventLoop &loop)
       : client_(client),
         screen_(screen),
         screen_fd_(screen_fd),
         session_(session),
         input_(input),
         loop_(loop),
-        pump_(session, stats_) {}
+        source_(session, geometry.LogicalWidth(), geometry.LogicalHeight()),
+        pump_(source_, stats_) {}
 
   /// Watches the descriptors and shows the first frame; the errno of a
   /// `Watch` that failed.
@@ -192,7 +219,7 @@ class Core {
       return watching;
     }
     loop_.OnTimer([this] { Apply(pump_.AfterTimer(Now())); });
-    Apply(pump_.AfterInput());
+    Apply(pump_.AfterInput(Now()));
     return {};
   }
 
@@ -247,7 +274,7 @@ class Core {
       Fail(LostHelperMessage());
       return;
     }
-    Apply(pump_.AfterInput());
+    Apply(pump_.AfterInput(Now()));
   }
 
   // Does what a step says: draws, writes, arms the timer.
@@ -256,7 +283,8 @@ class Core {
       return;
     }
     if (step.write_stats) {
-      step.timer = Write();
+      Write();
+      step = pump_.AfterWrite(Now());
     }
     if (step.timer) {
       loop_.ArmTimer(static_cast<double>(*step.timer));
@@ -268,7 +296,7 @@ class Core {
   // says next. False when the core must stop.
   bool Draw(std::size_t buffer, PumpStep &step) {
     const double started = NowMs();
-    const Frame frame = session_.BuildFrame(buffer);
+    const Frame frame = source_.BuildFrame(buffer);
     PixelTarget target = screen_.Target(buffer);
     renderer_.Render(frame.list, frame.clip, target);
     const auto shown = screen_.Present(buffer, frame.kernel);
@@ -282,7 +310,7 @@ class Core {
   }
 
   // Writes the frame times and tells the stats, which time the next try.
-  std::optional<FrameStats::Millis> Write() {
+  void Write() {
     const FrameStats::Millis now = Now();
     bool written = false;
     const auto folder = OpenFolder(CoreFolder());
@@ -291,7 +319,6 @@ class Core {
                     .has_value();
     }
     stats_.Attempted(now, written);
-    return stats_.NextWrite(now);
   }
 
   SeatClient &client_;
@@ -302,6 +329,7 @@ class Core {
   EventLoop &loop_;
   CpuRenderer renderer_;
   FrameStats stats_;
+  SessionSource source_;
   FramePump pump_;
   std::optional<std::string> failure_;
 };
@@ -444,9 +472,9 @@ std::optional<std::string> RunOn(SeatClient &client, KeptScreen &kept,
     return FatalMessage("event loop", Reason(loop.error()));
   }
   const PixelTarget first = screen.Target(0);
-  Session session({first.width, first.height, inputs.scale}, std::move(theme),
-                  fonts);
-  Core core(client, screen, kept.Fd(), session, **input, **loop);
+  const ScreenGeometry geometry{first.width, first.height, inputs.scale};
+  Session session(geometry, std::move(theme), fonts);
+  Core core(client, screen, kept.Fd(), session, geometry, **input, **loop);
   if (const auto started = core.Start(); !started) {
     return FatalMessage("event loop", Reason(started.error()));
   }
