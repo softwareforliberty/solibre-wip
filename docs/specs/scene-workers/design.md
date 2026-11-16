@@ -349,7 +349,8 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     replies, and the windows it has sent. `WorkerState` has:
     - `Check(const worker::FromWorker &) -> std::optional<std::string>`, the
       [Limits](spec.md#limits) rows and R24's `window` and `window-gone` rules;
-    - a buffer table (ids, sizes, held or released);
+    - a buffer table (ids, sizes, held or released, each mapped buffer's
+      lease, and the lease pending for each window, R37);
     - `SyncClock` for R44 and R45: `AfterSend(now) -> std::optional<serial>`,
       `Synced(serial, now)` and `Deadline()`.
   - `router.h`: `InputRouter` decides where each `InputEvent` goes (R38 to
@@ -745,7 +746,10 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   `Session::Handle` reports. The model sends `variant` to every worker, which
   redraws every window in full, and redraws the decorations.
 - **Watchdog** (R44 to R46): a send through `CoreOutput` makes `SyncClock`
-  send `sync`. `OnTime` at the deadline marks the windows unresponsive. At 3
+  send `sync`. The opening messages (`hello`, `start`, then `SendTheme`'s)
+  are one send for `SyncClock`, its sync after the last `font`; `focus` and
+  every later message go through it too. `OnTime` at the deadline marks the
+  windows unresponsive. At 3
   s more, the model requests `signal SIGKILL`; the channel closes, and the
   helper sends `ended`, which `OnEnded` turns into R47's crash.
 - **Crash and restart** (R47, R23, R50): `ended` with a status other than 0
@@ -1089,3 +1093,5 @@ folders under their new paths.
 | 2026-11-16 | Build (test kinds), Testing (`worker-sandboxed`) | `test_sandboxed` has a test kind of its own, `worker-sandboxed`: the `worker-sys` layers, built without the sanitizers (the Makefile's `CXX_UNSANITIZED_KINDS`) and linked with `-z now`, so no symbol is resolved after the sandbox. It forks a child that drops to `nobody` when the test runs as root, enters the real `EnterSandbox` and runs the real `Driver` and `Loop`. | Building 4.4: the sanitizers' runtimes make calls the allow-list lacks, and one global flag set built every kind with them. |
 | 2026-11-15 | Approach, Display core (`seat_client`, `router`) | `Connect` retries a connection that ends before `hello`; the loop takes queued seat events after input; a card press grabs. | spike-1 spec-reviewer 22, bug-reviewer 9 and 16. |
 | 2026-11-16 | Display core (`router`, `input_events`) | `InputRouter::Route(event, position, stack)` returns `ToCard`, `ToWorker` (a window's key and a `Pointer`, `Key`, `Focus` or `Close`) and `Redraw` (a window's frame, in logical units, when a press raised or focused it, a drag moved it or the close button's hover changed); it raises, focuses and moves on the `WindowStack` itself, and `Forget` drops a removed window. `KeyPress` and `KeyRelease` carry the keysym, which replaces `KeyPress::backspace`, and `PointerButton` carries a `Button` (left, right, middle or other), so the libinput edge hands the router what R38 to R40 need. | Building 4.8: the design named the router's decisions, not the shape it returns, and the input events could not carry the keysym on a release or a right or middle button. |
+| 2026-11-15 | Flows (Commit to screen, Watchdog) | R37's frames off screen and replaced frames; the opening messages take one sync. | The spec's R37 and Definitions changes; spike-1 spec-reviewer 12 and 30, bug-reviewer 6. |
+| 2026-11-16 | Display core (`workers`, `apps`) | `WorkerState` owns its `SyncClock` and gives `Ignores` (a `buffer` or `frame` for a window the core removed, R41) beside `Check`, `OnWindow`, `OnWindowGone`, `RemoveWindow`, `OnBuffer`, `OnFrame` (which gives the earlier pending buffer to release), `TakePending` and `Returned`; `WorkerTable` gives each worker its `WorkerId`. `AppTable` holds the 16-app limit (R17), `NextSession`, `RecordCrash` (the last four times only), and the awaited windows with their 5 s deadlines. | Building 4.9: the design named the tables' contents, not the calls the model makes on them. |

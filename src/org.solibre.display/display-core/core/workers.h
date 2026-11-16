@@ -1,0 +1,173 @@
+// What the core keeps of each live worker: the windows it has sent, its
+// buffers and which lease each holds, and the sync it waits on (R35, R37,
+// R44, R45). It checks every worker message by [Limits](spec.md#limits) and
+// R24's `window` and `window-gone` rules. Pure.
+#ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_WORKERS_H_
+#define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_WORKERS_H_
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+
+#include "pixels.h"
+#include "protocol/worker.h"
+#include "windows.h"
+
+namespace solibre::display {
+
+/// The sync of [Definitions](spec.md#definitions) for one worker: the core
+/// sends `sync` after any message but `sync` and `release` while none is
+/// outstanding, and the next at once when the answer arrives and such a message
+/// was sent since. A channel's opening messages, `hello` to the last `font`,
+/// count as one send.
+class SyncClock {
+ public:
+  using Millis = std::int64_t;
+
+  /// How long a worker has to answer a sync.
+  static constexpr Millis kDeadline = 1000;
+
+  /// A message other than `sync` and `release` was sent at `now`: the serial
+  /// of the `sync` to send now, or nothing when one is outstanding.
+  [[nodiscard]] std::optional<std::uint32_t> AfterSend(Millis now);
+
+  /// The worker answered: the serial of the next `sync` to send now, when a
+  /// message was sent since the answered one. Nothing for a serial that isn't
+  /// the outstanding one.
+  [[nodiscard]] std::optional<std::uint32_t> Synced(std::uint32_t serial,
+                                                    Millis now);
+
+  [[nodiscard]] std::optional<std::uint32_t> Outstanding() const {
+    return outstanding_;
+  }
+
+  /// When the outstanding sync is due; nothing while none is.
+  [[nodiscard]] std::optional<Millis> Deadline() const;
+
+ private:
+  [[nodiscard]] std::uint32_t Send(Millis now);
+
+  std::uint32_t last_ = 0;
+  std::optional<std::uint32_t> outstanding_;
+  Millis sent_at_ = 0;
+  bool sent_since_ = false;
+};
+
+class WorkerState {
+ public:
+  /// Windows one worker may hold, and the most device pixels a window and a
+  /// buffer have along an edge.
+  static constexpr std::size_t kMaxWindows = 8;
+  static constexpr int kMaxDevicePixels = 8192;
+  static constexpr std::size_t kMaxBuffersPerWindow = 2;
+  static constexpr std::uint32_t kStrideSlack = 256;
+
+  /// A worker of the app, over a screen drawn at `scale`.
+  WorkerState(WorkerId id, AppId app, double scale)
+      : id_(id), app_(app), scale_(scale) {}
+
+  [[nodiscard]] WorkerId Id() const { return id_; }
+  [[nodiscard]] AppId App() const { return app_; }
+  [[nodiscard]] SyncClock &Clock() { return clock_; }
+
+  /// What is wrong with the message, by Limits and R24, or nothing. A message
+  /// `Ignores` isn't checked.
+  [[nodiscard]] std::optional<std::string> Check(
+      const protocol::worker::FromWorker &message) const;
+
+  /// Whether the message is a `buffer` or `frame` for a window the core
+  /// removed (R41), which the core drops with its descriptors.
+  [[nodiscard]] bool Ignores(const protocol::worker::FromWorker &message) const;
+
+  /// The worker sent a checked `window`.
+  void OnWindow(const protocol::worker::Window &window);
+
+  /// The worker sent a checked `window-gone`: its id is free again and its
+  /// buffers are closed.
+  void OnWindowGone(std::uint32_t window);
+
+  /// The core removed the window (R41): its buffers are closed, and its id is
+  /// kept until the worker's `window-gone`.
+  void RemoveWindow(std::uint32_t window);
+
+  /// Whether the worker holds the window, and how many it holds.
+  [[nodiscard]] bool HasWindow(std::uint32_t window) const;
+  [[nodiscard]] std::size_t WindowCount() const { return windows_.size(); }
+
+  /// Keeps a checked `buffer` and the lease the core mapped for it.
+  void OnBuffer(const protocol::worker::Buffer &buffer,
+                std::unique_ptr<PixelLease> lease);
+
+  /// A checked `frame` names its buffer, which is now pending for its window.
+  /// An earlier pending one is no longer wanted: its id is given, and it is
+  /// released.
+  [[nodiscard]] std::optional<std::uint32_t> OnFrame(
+      const protocol::worker::Frame &frame);
+
+  /// The window's pending buffer, its lease taken for the window to show.
+  struct Shown {
+    std::uint32_t buffer = 0;
+    std::unique_ptr<PixelLease> lease;
+  };
+  [[nodiscard]] std::optional<Shown> TakePending(std::uint32_t window);
+  [[nodiscard]] bool HasPending(std::uint32_t window) const {
+    return pending_.contains(window);
+  }
+
+  /// A window's earlier shown lease comes back as its buffer is released: the
+  /// buffer is free to be named in a `frame` again.
+  void Returned(std::uint32_t buffer, std::unique_ptr<PixelLease> lease);
+
+  /// How many buffers the worker holds, whichever window they belong to.
+  [[nodiscard]] std::size_t BufferCount() const { return buffers_.size(); }
+
+ private:
+  enum class State { kFree, kPending, kShown };
+  struct Buffer {
+    std::uint32_t window = 0;
+    State state = State::kFree;
+    std::unique_ptr<PixelLease> lease;
+  };
+  struct Open {
+    int width = 0;
+    int height = 0;
+    bool removed = false;
+  };
+
+  [[nodiscard]] std::optional<std::string> CheckWindow(
+      const protocol::worker::Window &window) const;
+  [[nodiscard]] std::optional<std::string> CheckBuffer(
+      const protocol::worker::Buffer &buffer) const;
+  [[nodiscard]] std::optional<std::string> CheckFrame(
+      const protocol::worker::Frame &frame) const;
+  void DropBuffers(std::uint32_t window);
+
+  WorkerId id_;
+  AppId app_;
+  double scale_;
+  SyncClock clock_;
+  std::map<std::uint32_t, Open> windows_;
+  std::map<std::uint32_t, Buffer> buffers_;
+  std::map<std::uint32_t, std::uint32_t> pending_;
+};
+
+/// The live workers, by id.
+class WorkerTable {
+ public:
+  /// Adds a worker for the app and gives it the next id.
+  WorkerState &Add(AppId app, double scale);
+  [[nodiscard]] WorkerState *Find(WorkerId id);
+  void Remove(WorkerId id) { workers_.erase(id); }
+  [[nodiscard]] std::size_t Size() const { return workers_.size(); }
+
+ private:
+  WorkerId next_ = 1;
+  std::map<WorkerId, WorkerState> workers_;
+};
+
+}  // namespace solibre::display
+
+#endif  // SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_WORKERS_H_

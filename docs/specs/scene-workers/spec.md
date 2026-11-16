@@ -110,9 +110,11 @@ the developer through `make run` and `make smoke-test`.
   `sync <n>`. The sync is outstanding until the worker answers
   `synced <n>`; its **deadline** is 1 second after it was sent. When
   `synced <n>` arrives and the core has sent such a message since
-  `sync <n>`, it sends the next sync at once.
-- **Scale and device pixels:** the scale is display-core R25's, rounded
-  to the nearest 1/256; the core draws the card and the windows at it and
+  `sync <n>`, it sends the next sync at once. A core channel's opening
+  messages, from `hello` to the last `font` (R23, R28, R33), count as one:
+  their sync follows the last `font`.
+- **Scale and device pixels:** the scale is display-core R25's, rounded to
+  the nearest 1/256; the core draws the card and the windows at it and
   sends it in `theme`. A length in device pixels is its logical units
   times the scale, rounded to the nearest pixel, halves up.
 
@@ -327,8 +329,12 @@ the developer through `make run` and `make smoke-test`.
   its decorations are drawn as [Decorations](#decorations) says. display-core
   R27 to R30 hold with windows, the changes of [Damage](#damage) included.
 - **R37:** The core reads a buffer only between the `frame` that names it
-  and the `release` it sends once a later `frame` of that window is drawn
-  or the window is gone, and keeps no copy of its pixels.
+  and the `release` it sends once the window shows a later `frame`'s buffer
+  or is gone, and keeps no copy of its pixels. A window shows a `frame`'s
+  buffer from the next frame the core draws, or at once when none of the
+  `frame`'s damage is on screen. A buffer whose `frame` a later one
+  replaces before the window shows it is released when the later one
+  arrives.
 - **R38:** The pointer is over a window when it is in its frame, the
   topmost one. In the content box, the core sends that window's worker
   `pointer` events in points relative to the content box: `enter`,
@@ -950,3 +956,5 @@ None.
 | 2026-11-16 | Limits (buffers, surface pixels) | A buffer's or surface's stride must also be a multiple of 4. | Decided during the rebuild (a narrowing of our own rule, not of what the user asked): the core reads pixels through `PixelView`, whose strides are in pixels, so it cannot read an odd byte stride. |
 | 2026-11-15 | R6 | A worker waits to send to the core. | spike-1 spec-reviewer 36: a dropped `frame` left its buffer held forever. |
 | 2026-11-15 | R38 | A press over no window gives the card every pointer event until the release. | spike-1 bug-reviewer 16: a card press released over a window left the button pressed. |
+| 2026-11-15 | Definitions | A core channel's opening messages take one sync, after the last `font`. | spike-1 spec-reviewer 12: a sync between them would break the worker's handshake, and none at all left a hung handshake uncaught. |
+| 2026-11-15 | R37 | A frame with no damage on screen is shown at once; a buffer replaced before it was shown is released when the next `frame` arrives. | spike-1 spec-reviewer 30, bug-reviewer 6: a frame off screen was never shown, so its worker ran out of buffers and was killed. |

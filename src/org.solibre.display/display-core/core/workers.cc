@@ -1,0 +1,244 @@
+#include "workers.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <variant>
+
+#include "drawing/geometry.h"
+#include "pixels.h"
+#include "protocol/worker.h"
+#include "windows.h"
+
+namespace solibre::display {
+
+namespace {
+
+namespace worker = protocol::worker;
+
+std::string Number(std::uint32_t value) { return std::to_string(value); }
+
+}  // namespace
+
+std::uint32_t SyncClock::Send(Millis now) {
+  outstanding_ = ++last_;
+  sent_at_ = now;
+  sent_since_ = false;
+  return last_;
+}
+
+std::optional<std::uint32_t> SyncClock::AfterSend(Millis now) {
+  if (outstanding_) {
+    sent_since_ = true;
+    return std::nullopt;
+  }
+  return Send(now);
+}
+
+std::optional<std::uint32_t> SyncClock::Synced(std::uint32_t serial,
+                                               Millis now) {
+  if (outstanding_ != serial) {
+    return std::nullopt;
+  }
+  outstanding_.reset();
+  if (!sent_since_) {
+    return std::nullopt;
+  }
+  return Send(now);
+}
+
+std::optional<SyncClock::Millis> SyncClock::Deadline() const {
+  if (!outstanding_) {
+    return std::nullopt;
+  }
+  return sent_at_ + kDeadline;
+}
+
+std::optional<std::string> WorkerState::CheckWindow(
+    const worker::Window &window) const {
+  if (windows_.contains(window.window)) {
+    return "window " + Number(window.window) + " is open already";
+  }
+  if (windows_.size() >= kMaxWindows) {
+    return "more than 8 windows";
+  }
+  if (DevicePixels(window.width, scale_) > kMaxDevicePixels ||
+      DevicePixels(window.height, scale_) > kMaxDevicePixels) {
+    return "window " + Number(window.window) +
+           " is more than 8192 device pixels across";
+  }
+  return std::nullopt;
+}
+
+std::optional<std::string> WorkerState::CheckBuffer(
+    const worker::Buffer &buffer) const {
+  const auto found = windows_.find(buffer.window);
+  if (found == windows_.end()) {
+    return "buffer " + Number(buffer.buffer) + " is for window " +
+           Number(buffer.window) + ", which is not open";
+  }
+  const auto wide =
+      static_cast<std::uint32_t>(DevicePixels(found->second.width, scale_));
+  const auto high =
+      static_cast<std::uint32_t>(DevicePixels(found->second.height, scale_));
+  if (buffer.width != wide || buffer.height != high) {
+    return "buffer " + Number(buffer.buffer) +
+           " is not its window's size in device pixels";
+  }
+  const std::uint32_t row = buffer.width * 4;
+  if (buffer.stride < row || buffer.stride > row + kStrideSlack ||
+      buffer.stride % 4 != 0) {
+    return "buffer " + Number(buffer.buffer) +
+           " has a stride that is not a multiple of 4 from its width in "
+           "bytes to 256 more";
+  }
+  if (buffers_.contains(buffer.buffer)) {
+    return "buffer " + Number(buffer.buffer) + " is in use";
+  }
+  const auto of_window = static_cast<std::size_t>(std::ranges::count_if(
+      buffers_,
+      [&](const auto &entry) { return entry.second.window == buffer.window; }));
+  if (of_window >= kMaxBuffersPerWindow) {
+    return "window " + Number(buffer.window) + " has 2 buffers already";
+  }
+  return std::nullopt;
+}
+
+std::optional<std::string> WorkerState::CheckFrame(
+    const worker::Frame &frame) const {
+  if (!windows_.contains(frame.window)) {
+    return "frame for window " + Number(frame.window) + ", which is not open";
+  }
+  const auto buffer = buffers_.find(frame.buffer);
+  if (buffer == buffers_.end() || buffer->second.window != frame.window) {
+    return "frame names buffer " + Number(frame.buffer) +
+           ", which is not one of its window's";
+  }
+  if (buffer->second.state != State::kFree) {
+    return "frame names buffer " + Number(frame.buffer) +
+           ", which the core holds";
+  }
+  return std::nullopt;
+}
+
+std::optional<std::string> WorkerState::Check(
+    const worker::FromWorker &message) const {
+  if (const auto *window = std::get_if<worker::Window>(&message)) {
+    return CheckWindow(*window);
+  }
+  if (const auto *gone = std::get_if<worker::WindowGone>(&message)) {
+    if (!windows_.contains(gone->window)) {
+      return "window " + Number(gone->window) + " is not open";
+    }
+  } else if (const auto *buffer = std::get_if<worker::Buffer>(&message)) {
+    return CheckBuffer(*buffer);
+  } else if (const auto *frame = std::get_if<worker::Frame>(&message)) {
+    return CheckFrame(*frame);
+  } else if (const auto *synced = std::get_if<worker::Synced>(&message)) {
+    if (clock_.Outstanding() != synced->serial) {
+      return "synced " + Number(synced->serial) +
+             " is not the outstanding sync";
+    }
+  }
+  return std::nullopt;
+}
+
+bool WorkerState::Ignores(const worker::FromWorker &message) const {
+  std::uint32_t window = 0;
+  if (const auto *buffer = std::get_if<worker::Buffer>(&message)) {
+    window = buffer->window;
+  } else if (const auto *frame = std::get_if<worker::Frame>(&message)) {
+    window = frame->window;
+  } else {
+    return false;
+  }
+  const auto found = windows_.find(window);
+  return found != windows_.end() && found->second.removed;
+}
+
+void WorkerState::OnWindow(const worker::Window &window) {
+  windows_[window.window] = Open{window.width, window.height, false};
+}
+
+void WorkerState::DropBuffers(std::uint32_t window) {
+  for (auto it = buffers_.begin(); it != buffers_.end();) {
+    it = it->second.window == window ? buffers_.erase(it) : std::next(it);
+  }
+  pending_.erase(window);
+}
+
+void WorkerState::OnWindowGone(std::uint32_t window) {
+  DropBuffers(window);
+  windows_.erase(window);
+}
+
+void WorkerState::RemoveWindow(std::uint32_t window) {
+  const auto found = windows_.find(window);
+  if (found == windows_.end()) {
+    return;
+  }
+  DropBuffers(window);
+  found->second.removed = true;
+}
+
+bool WorkerState::HasWindow(std::uint32_t window) const {
+  const auto found = windows_.find(window);
+  return found != windows_.end() && !found->second.removed;
+}
+
+void WorkerState::OnBuffer(const worker::Buffer &buffer,
+                           std::unique_ptr<PixelLease> lease) {
+  buffers_[buffer.buffer] =
+      Buffer{buffer.window, State::kFree, std::move(lease)};
+}
+
+std::optional<std::uint32_t> WorkerState::OnFrame(const worker::Frame &frame) {
+  std::optional<std::uint32_t> replaced;
+  if (const auto earlier = pending_.find(frame.window);
+      earlier != pending_.end()) {
+    replaced = earlier->second;
+    buffers_[earlier->second].state = State::kFree;
+  }
+  buffers_[frame.buffer].state = State::kPending;
+  pending_[frame.window] = frame.buffer;
+  return replaced;
+}
+
+std::optional<WorkerState::Shown> WorkerState::TakePending(
+    std::uint32_t window) {
+  const auto pending = pending_.find(window);
+  if (pending == pending_.end()) {
+    return std::nullopt;
+  }
+  Buffer &buffer = buffers_[pending->second];
+  buffer.state = State::kShown;
+  Shown shown{pending->second, std::move(buffer.lease)};
+  pending_.erase(pending);
+  return shown;
+}
+
+void WorkerState::Returned(std::uint32_t buffer,
+                           std::unique_ptr<PixelLease> lease) {
+  if (const auto found = buffers_.find(buffer); found != buffers_.end()) {
+    found->second.state = State::kFree;
+    found->second.lease = std::move(lease);
+  }
+}
+
+WorkerState &WorkerTable::Add(AppId app, double scale) {
+  const WorkerId id = next_++;
+  return workers_.try_emplace(id, id, app, scale).first->second;
+}
+
+WorkerState *WorkerTable::Find(WorkerId id) {
+  const auto found = workers_.find(id);
+  return found == workers_.end() ? nullptr : &found->second;
+}
+
+}  // namespace solibre::display
