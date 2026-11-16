@@ -16,7 +16,8 @@ setup() {
   # Folders that make writes its flag files in while it reads the Makefile,
   # which a dry run doesn't make.
   mkdir -p "${work}/build/obj/settings" \
-    "${work}/build/obj/tests/references/display-render"
+    "${work}/build/obj/tests/references/display-render" \
+    "${work}/build/obj/tests/references/worker-render"
   local pin
   for pin in vendor/*/*/; do
     mkdir -p "${work}/${pin}src"
@@ -34,6 +35,15 @@ teardown() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"WRITE_REFERENCES=build/obj/references-new "* ]]
   [[ "${output}" == *"display-render/test_cpu_renderer"* ]]
+}
+
+# Covers: scene-workers R65
+@test "update-references also runs the worker's drawing test, which writes its images beside the renderer's" {
+  run make -n -C "${work}" _update-references
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"worker-render/test_worker_render"* ]]
+  [[ "${output}" == *"for p in display-render/test_cpu_renderer worker-render/test_worker_render; do WRITE_REFERENCES=build/obj/references-new "* ]]
 }
 
 @test "update-references encodes each image into the tests' references folder" {

@@ -1,0 +1,283 @@
+// Covers: scene-workers R25, R26, R27, R65
+//
+// The worker's drawing against reference images: the test client's window as
+// its worker draws it, light and dark and at scale 1.5, boxes whose values
+// are a role, a token, a concrete value and an unknown name, and the check
+// that a frame drawn from damage matches a full redraw (R27).
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "../../../support/check.h"
+#include "../../expect.h"
+#include "../../render/reference.h"
+#include "../../text/font_files.h"
+#include "core/scene_draw.h"
+#include "core/scene_tree.h"
+#include "drawing/draw_list.h"
+#include "drawing/geometry.h"
+#include "drawing/theme.h"
+#include "protocol/app.h"
+#include "render/cpu_renderer.h"
+#include "test-client/core/client.h"
+#include "text/fonts.h"
+
+// The numbers are the cases' sizes, boxes and counts.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+using solibre::display::ChangeDamage;
+using solibre::display::Client;
+using solibre::display::ClientMessage;
+using solibre::display::CpuRenderer;
+using solibre::display::DrawList;
+using solibre::display::Fonts;
+using solibre::display::LoadTheme;
+using solibre::display::PixelRect;
+using solibre::display::PixelTarget;
+using solibre::display::Region;
+using solibre::display::SceneTrees;
+using solibre::display::Theme;
+using solibre::display::Variant;
+using solibre::display::testing::Expect;
+using solibre::display::testing::Image;
+using solibre::display::testing::MatchesReference;
+using solibre::display::testing::MemoryFonts;
+namespace app = solibre::display::protocol::app;
+
+// The shipped theme, read from the source tree, which a test runs in.
+Theme ShippedTheme() {
+  std::ifstream file("src/org.solibre.display/themes/solibre.kdl");
+  const std::string text((std::istreambuf_iterator<char>(file)),
+                         std::istreambuf_iterator<char>());
+  auto theme = LoadTheme(text);
+  Expect(theme.has_value());
+  return theme.value_or(Theme{});
+}
+
+// What the worker draws with: the shipped theme, Inter at the scale, and the
+// files Inter is read from.
+class Drawing {
+ public:
+  Drawing(Variant variant, double scale)
+      : variant_(variant),
+        scale_(scale),
+        theme_(ShippedTheme()),
+        files_(MemoryFonts::Vendored(theme_)),
+        fonts_(Open(theme_, scale, files_)) {}
+
+  // The tree drawn whole into a new image of the window's buffer size.
+  [[nodiscard]] Image Whole(const solibre::display::Tree &tree) {
+    const PixelRect size = solibre::display::BufferSize(tree, scale_);
+    Image image(size.width, size.height, 0);
+    Render(tree, Region(size), image);
+    return image;
+  }
+
+  // The tree drawn into `image` over `region` alone.
+  void Render(const solibre::display::Tree &tree, const Region &region,
+              Image &image) {
+    DrawList list;
+    solibre::display::DrawWindow(list, tree, theme_, variant_, fonts_, scale_);
+    CpuRenderer renderer;
+    PixelTarget target = image.Target();
+    renderer.Render(list, region, target);
+  }
+
+ private:
+  static Fonts Open(const Theme &theme, double scale, MemoryFonts &files) {
+    auto fonts = Fonts::Load(theme, scale, files);
+    Expect(fonts.has_value());
+    return std::move(*fonts);
+  }
+
+  Variant variant_;
+  double scale_;
+  Theme theme_;
+  MemoryFonts files_;
+  Fonts fonts_;
+};
+
+// A message the client sent, as the worker's scene trees take it; the swatch's
+// pixels are the client's.
+void Take(SceneTrees &trees, const ClientMessage &message) {
+  if (const auto *surface = std::get_if<app::SetSurfaceOut>(&message)) {
+    app::SetSurface owned;
+    owned.window = surface->window;
+    owned.node = surface->node;
+    owned.x = surface->x;
+    owned.y = surface->y;
+    owned.width = surface->width;
+    owned.height = surface->height;
+    owned.pixels.bytes = surface->pixels.bytes;
+    owned.pixel_width = surface->pixel_width;
+    owned.pixel_height = surface->pixel_height;
+    owned.stride = surface->stride;
+    Expect(trees
+               .Apply(std::move(owned),
+                      std::make_shared<const std::vector<std::uint32_t>>(
+                          solibre::display::SwatchPixels()))
+               .has_value());
+  } else if (std::holds_alternative<app::Commit>(message)) {
+    return;
+  } else if (!std::holds_alternative<app::Hello>(message) &&
+             !std::holds_alternative<app::Join>(message)) {
+    std::visit(
+        [&](const auto &one) {
+          if constexpr (requires { app::FromApp(one); }) {
+            Expect(trees.Apply(app::FromApp(one)).has_value());
+          }
+        },
+        message);
+  }
+}
+
+// Feeds a client's messages to the trees, committing at each `commit`, and
+// gives what the last commit changed.
+solibre::display::CommitResult Feed(SceneTrees &trees,
+                                    const std::vector<ClientMessage> &sent) {
+  solibre::display::CommitResult result;
+  for (const ClientMessage &message : sent) {
+    Take(trees, message);
+    if (std::holds_alternative<app::Commit>(message)) {
+      result = trees.Commit();
+    }
+  }
+  return result;
+}
+
+// The test client's window as at the cases: count 1 and `Hi` typed.
+class ClientScene {
+ public:
+  ClientScene() : trees_(1), client_("Notes", 3) {
+    Feed(trees_, client_.Handle(app::Session{0}).send);
+    Feed(trees_, client_
+                     .Handle(app::Region{1, solibre::display::kButtonRegion,
+                                         app::RegionKind::kClicked})
+                     .send);
+    Feed(trees_, client_.Handle(app::Key{1, 0x48, "H", true}).send);
+    Feed(trees_, client_.Handle(app::Key{1, 0x69, "i", true}).send);
+  }
+
+  [[nodiscard]] const solibre::display::Tree &Tree() const {
+    return trees_.Committed(1)->tree;
+  }
+  SceneTrees &Trees() { return trees_; }
+
+ private:
+  SceneTrees trees_;
+  Client client_;
+};
+
+void TestTheClientsWindowMatchesItsLightReference() {
+  const ClientScene scene;
+  Drawing drawing(Variant::kLight, 1);
+  Expect(MatchesReference("client-light", drawing.Whole(scene.Tree())));
+}
+
+void TestTheClientsWindowMatchesItsDarkReference() {
+  const ClientScene scene;
+  Drawing drawing(Variant::kDark, 1);
+  Expect(MatchesReference("client-dark", drawing.Whole(scene.Tree())));
+}
+
+void TestTheClientsWindowMatchesItsReferenceAtScaleOneAndAHalf() {
+  ClientScene scene;
+  scene.Trees().SetScale(1.5);
+  Drawing drawing(Variant::kLight, 1.5);
+  const Image image = drawing.Whole(scene.Tree());
+  Expect(image.width == 480);
+  Expect(image.height == 300);
+  Expect(MatchesReference("client-scale-1.5", image));
+}
+
+// A window of boxes whose fills and radii are named four ways: a role, a
+// token, a concrete value and a name nothing has.
+void TestTheTokensCaseMatchesItsReference() {
+  SceneTrees trees(1);
+  Expect(trees.Apply(app::CreateWindow{1, "tokens", 256, 160}).has_value());
+  const std::vector<std::string> fills = {"button.fill", "accent", "#e04040",
+                                          "mystery"};
+  const std::vector<std::string> radii = {"button.radius", "card", "12",
+                                          "mystery"};
+  for (std::uint32_t i = 0; i < 4; ++i) {
+    app::SetBox box;
+    box.window = 1;
+    box.node = i + 1;
+    box.x = 8 + (static_cast<std::int32_t>(i) * 62);
+    box.y = 8;
+    box.width = 56;
+    box.height = 56;
+    box.fill = fills.at(i);
+    box.border = "line";
+    box.border_width = 2;
+    box.radius = radii.at(i);
+    Expect(trees.Apply(app::NodeAdd{1, i + 1, 0, app::NodeKind::kBox})
+               .has_value());
+    Expect(trees.Apply(box).has_value());
+  }
+  (void)trees.Commit();
+  Drawing drawing(Variant::kLight, 1);
+  Expect(MatchesReference("tokens", drawing.Whole(trees.Committed(1)->tree)));
+}
+
+// A frame drawn from the damage of a commit is an offline match for a full
+// redraw of the same tree (R27): draws the first state whole, then each
+// change over it from its damage alone.
+void ExpectDamageFramesMatch(Variant variant, double scale) {
+  SceneTrees trees(scale);
+  Client client("Notes", 3);
+  Feed(trees, client.Handle(app::Session{0}).send);
+  Drawing drawing(variant, scale);
+  Image held = drawing.Whole(trees.Committed(1)->tree);
+  const std::vector<app::FromWorker> events = {
+      app::Region{1, solibre::display::kButtonRegion,
+                  app::RegionKind::kClicked},
+      app::Key{1, 0x48, "H", true},
+      app::Key{1, 0x69, "i", true},
+      app::Region{1, solibre::display::kButtonRegion,
+                  app::RegionKind::kClicked},
+      app::Key{1, 0xFF08, "\b", true},
+  };
+  for (const app::FromWorker &event : events) {
+    const solibre::display::CommitResult result =
+        Feed(trees, client.Handle(event).send);
+    Expect(result.changed.size() == 1);
+    if (result.changed.size() != 1) {
+      return;
+    }
+    const solibre::display::Tree &tree = trees.Committed(1)->tree;
+    const Region damage =
+        ChangeDamage(result.changed.at(0), scale)
+            .Intersect(solibre::display::BufferSize(tree, scale));
+    drawing.Render(tree, damage, held);
+    Expect(solibre::display::testing::OfflineMatch(held, drawing.Whole(tree)));
+  }
+}
+
+void TestEveryDamageFrameOfTheClientMatchesAFullRedraw() {
+  ExpectDamageFramesMatch(Variant::kLight, 1);
+}
+
+void TestEveryDamageFrameOfTheClientMatchesAFullRedrawAtScaleOneAndAHalf() {
+  ExpectDamageFramesMatch(Variant::kDark, 1.5);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestTheClientsWindowMatchesItsLightReference();
+  TestTheClientsWindowMatchesItsDarkReference();
+  TestTheClientsWindowMatchesItsReferenceAtScaleOneAndAHalf();
+  TestTheTokensCaseMatchesItsReference();
+  TestEveryDamageFrameOfTheClientMatchesAFullRedraw();
+  TestEveryDamageFrameOfTheClientMatchesAFullRedrawAtScaleOneAndAHalf();
+  return check_status();
+}

@@ -355,6 +355,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The worker's pure layer, which reads the generated codecs of its two
     # interfaces and the drawing types.
     CXX_LAYERS_worker-core    := shared drawing display-worker/core
+    # The worker's drawing against reference images: its core, the renderer and
+    # the text layer, and the test client's pure layer, which makes the window.
+    # display-worker/render is the folder its tests are in and holds no source.
+    CXX_LAYERS_worker-render  := shared drawing text render test-client/core \
+        display-worker/core display-worker/render
     # The test client's pure layer reads only the app interface's codec.
     CXX_LAYERS_test-client-core := shared test-client/core
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
@@ -374,11 +379,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_display-sys    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-render := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-core    := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-core := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
         kdl-core display-shared display-protocol seat-core seat-sys seat-process \
         display-drawing display-core display-text display-sys display-render \
-        worker-core test-client-core
+        worker-core worker-render test-client-core
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
@@ -400,12 +406,16 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_worker-core    := -Isrc/$(DISPLAY_BUNDLE)/display-worker \
         -Isrc/$(KDL_BUNDLE)
     CXX_INCLUDES_test-client-core := -Isrc/$(DISPLAY_BUNDLE)/test-client
+    CXX_INCLUDES_worker-render  = -Isrc/$(DISPLAY_BUNDLE)/display-worker \
+        -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES)
     CXX_INCLUDES_display-text   = -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES)
     CXX_INCLUDES_display-render = -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES)
     CXX_LIBS_display-text       = $(NATIVE_TEXT_LIBS)
+    CXX_LIBS_worker-render      = $(NATIVE_TEXT_LIBS)
     CXX_LIBS_display-render     = $(NATIVE_TEXT_LIBS)
     CXX_DEPS_display-text       = $(call stamped,freetype-native) $(call stamped,harfbuzz-native)
     CXX_DEPS_display-render     = $(CXX_DEPS_display-text)
+    CXX_DEPS_worker-render      = $(CXX_DEPS_display-text)
     # Files of another bundle that a kind's programs link as well: the core
     # reads its files with the KDL parser.
     CXX_ALSO_display-core     := $(wildcard src/$(KDL_BUNDLE)/core/*.cc)
@@ -422,6 +432,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_worker-core      = $(CXX_ALSO_display-core) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
     CXX_ALSO_test-client-core = $(PROTOGEN_DIR)/app.cc
+    CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
     CXX_ALSO_display-text     := $(CXX_ALSO_display-core)
     CXX_ALSO_display-render   := $(CXX_ALSO_display-core)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
@@ -743,13 +754,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # the same as the tests the gate builds, in a folder of their own.
     REFERENCES_NEW  := $(OBJ)/references-new
     REFERENCES_TEST := $(OBJ)/tests/references
-    REFERENCES_PROGRAM := display-render/test_cpu_renderer
+    REFERENCES_PROGRAMS := display-render/test_cpu_renderer \
+        worker-render/test_worker_render
 
     .PHONY: _update-references
     _update-references: _libcxx-native _harfbuzz-native
 	rm -rf $(REFERENCES_NEW) && mkdir -p $(REFERENCES_NEW) $(TESTDIR) tests/smoke/references
-	$(MAKE) _c-test-programs TEST_PROGRAMS=$(REFERENCES_PROGRAM) TEST_OBJ=$(REFERENCES_TEST) PRUNE_BEFORE_BUILD=
-	WRITE_REFERENCES=$(REFERENCES_NEW) $(REFERENCES_TEST)/$(REFERENCES_PROGRAM) $(TESTDIR)
+	$(MAKE) _c-test-programs 'TEST_PROGRAMS=$(REFERENCES_PROGRAMS)' TEST_OBJ=$(REFERENCES_TEST) PRUNE_BEFORE_BUILD=
+	for p in $(REFERENCES_PROGRAMS); do WRITE_REFERENCES=$(REFERENCES_NEW) $(REFERENCES_TEST)/$$p $(TESTDIR) || exit 1; done
 	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm tests/$(DISPLAY_BUNDLE)/references/$$(basename $$ppm .ppm).png || exit 1; done
 	cp $(REFERENCES_NEW)/scene-boxes.txt tests/smoke/references/scene-boxes.txt
 

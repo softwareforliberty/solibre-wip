@@ -468,8 +468,11 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     against a `Theme` and `Variant` ([Tokens](spec.md#tokens), R25).
   - `core/scene_draw.h`: `DrawWindow(DrawList &, const Tree &, const Theme
     &, Variant, TextShaper &, scale)`, which fills `window.background` and then
-    draws the nodes in order, with each `box`'s clip. `NodeBounds` gives the
-    damage.
+    draws the nodes in order, with each `box`'s clip. `NodeBounds` gives a
+    node's device pixels, `DeviceBounds` those of a box in logical units,
+    `BufferSize` the window's buffer, and `ChangeDamage(const ChangedWindow &,
+    scale) -> Region` the damage of a commit: each changed node's old and new
+    box.
   - `core/regions.h`: `RegionTracker` turns pointer events into region
     events (R29).
   - `core/window_buffers.h`: two buffer slots per window, each held or
@@ -1019,3 +1022,4 @@ folders under their new paths.
 | 2026-11-16 | Scene worker (`allow_list`, `sandbox`), Testing (`test_allow_list`) | `kArgRules` holds the `fcntl` argument rule, and `EnterSandbox` calls `sandbox_enter_args`; the test checks each rule's call has an `err` 0 rule. | design-3 architecture-reviewer 3: `kAllowList` couldn't carry the argument rule. |
 | 2026-11-16 | Scene worker (`scene_tree`, `WorkerOutput`) | `Apply` takes a `set-surface`'s pixels as `SurfacePixels`, which `Worker` copies out of the memfd through a new `WorkerOutput::MapPixels(Memfd &&, width, height, stride) -> std::expected<SurfacePixels, std::string>`; the pure tree maps nothing. | Building 3.4: `Apply(const app::FromApp &)` alone gave the pure layer no way to read the app's memfd. |
 | 2026-11-16 | Test client (`core/client.h`) | `Client` takes the swatch's descriptor, `Window()` gives the window's messages, and `Handle` gives a `ClientStep`; the messages are `ClientMessage`s, which carry `set-surface` in its borrowed form. | Building 3.6: the pure client must emit `set-surface` without owning a descriptor, and `Client(title)` alone had nowhere to get the descriptor from. |
+| 2026-11-16 | Scene worker (`scene_draw`) | `scene_draw.h` also gives `DeviceBounds`, `BufferSize` and `ChangeDamage`, which turn a commit's old and new boxes into the damage `Worker` draws. | Building 3.7: the damage conversion belongs with the drawing it must match (R27), not in `Worker`. |
