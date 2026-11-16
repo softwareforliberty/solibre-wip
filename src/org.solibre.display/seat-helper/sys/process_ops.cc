@@ -19,7 +19,6 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <ctime>
 #include <expected>
 #include <optional>
@@ -60,7 +59,6 @@ constexpr int kCannotRestoreIdentity = 1;
 // A process's status file is read once, up to this size.
 constexpr std::size_t kStatusRead = 1024;
 // The lengths of the names of the two status lines read.
-constexpr int kDecimal = 10;
 constexpr std::size_t kStateName = 8;  // After the newline and the tab.
 constexpr std::size_t kUidName = 6;
 
@@ -117,7 +115,7 @@ bool BecomeIdentity(Ids ids) {
   ::close(gate.at(1));
   int image = -1;
   bool ok = AwaitParent(gate.at(0)) && ::setsid() >= 0 &&
-            ::sigprocmask(SIG_SETMASK, &none, nullptr) == 0 &&
+            ::pthread_sigmask(SIG_SETMASK, &none, nullptr) == 0 &&
             (image = PlaceDescriptors(program, fds)) >= 0;
   ::umask(kStartedUmask);
   ok = ok && ::chdir(SOLIBRE_PATH_ROOT) == 0 && BecomeIdentity(ids);
@@ -185,6 +183,15 @@ std::optional<uid_t> ReadStatus(const std::string &path) {
     return std::nullopt;
   }
   return text[state + kStateName] == 'Z' ? std::nullopt : std::optional(uid);
+}
+
+// The pid a process folder's name gives; the names are digits alone.
+pid_t PidOf(const std::string &name) {
+  pid_t pid = -1;
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+  const char *const end = name.data() + name.size();
+  static_cast<void>(std::from_chars(name.data(), end, pid));
+  return pid;
 }
 
 std::expected<void, int> SignalAs(int pidfd, uid_t uid, int signal) {
@@ -270,7 +277,7 @@ std::expected<std::int32_t, int> ProcessTable::Start(
       is_worker ? worker_program_.Get() : test_client_program_.Get();
   // Everything the child needs is made before the fork, which leaves it
   // nothing to allocate.
-  std::string name = is_worker ? "display-worker" : "test-client";
+  std::string name(is_worker ? kWorkerCommand : kTestClientCommand);
   std::string text(argument);
   const std::array<char *, 3> argv{
       name.data(), text.empty() ? nullptr : text.data(), nullptr};
@@ -335,10 +342,7 @@ bool ProcessTable::EndIfOurs(const std::string &name) const {
     return uid && (*uid == worker_.uid || *uid == app_.uid);
   };
   const auto before = ReadStatus(path);
-  const UniqueFd pidfd(ours(before)
-                           ? open_pidfd_(static_cast<pid_t>(
-                                 std::strtol(name.c_str(), nullptr, kDecimal)))
-                           : -1);
+  const UniqueFd pidfd(ours(before) ? open_pidfd_(PidOf(name)) : -1);
   if (!pidfd.Valid()) {
     return false;
   }

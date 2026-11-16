@@ -21,6 +21,11 @@
 
 namespace solibre::display {
 
+/// The two programs the helper starts (R9, R10), by their names in the display
+/// bundle, which are also the names they are started under.
+inline constexpr std::string_view kWorkerCommand = "display-worker";
+inline constexpr std::string_view kTestClientCommand = "test-client";
+
 /// An identity's ids, from config/identities.kdl.
 struct Ids {
   uid_t uid = 0;

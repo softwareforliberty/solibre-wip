@@ -134,15 +134,16 @@ tasks, and the developer through `make run` and `make smoke-test`.
   opener of that device gets it, unless the take-back fails, as
   [Messages](#messages) says. The helper then keeps no copy. After
   `SIGTERM` it also removes the helper socket and exits 0.
-- **R8:** The helper does nothing else. It starts no process, signals none,
-  opens only allowed devices, the runtime folder's entries and the folders it
-  resolves them from (the machine runtime folder, `/` and
-  `/virtual/devices/`), writes only
+- **R8:** The helper does nothing else. It starts and signals processes only
+  as scene-workers' R15 says, opens only allowed devices, the runtime
+  folder's entries, the two programs scene-workers' R15 names and the
+  folders it resolves them from (the machine runtime folder, `/`,
+  `/virtual/devices/` and `/virtual/processes`), writes only
   the runtime folder, and prints only its messages. It links no library
   besides musl and the C++ runtime. Once it has made the runtime folder
   (R2), and before it listens, it sets `no_new_privs` and drops every
-  capability from its bounding, permitted, effective, inheritable and
-  ambient sets.
+  capability from its bounding, inheritable and ambient sets, and from its
+  permitted and effective sets all but the two scene-workers' R15 keeps.
 
 ### Display core
 
@@ -645,7 +646,7 @@ first, then `field`.
 | --- | --- | --- |
 | `display at scale 1` | a shell line writing `display scale=1` to the display settings file and `keyboard layout="zz"` to the keyboard settings file, sending `SIGTERM` to the core, and printing the display settings file | the file's line is `display scale=1`, and a new core runs within 5 seconds |
 | `scene shown` | screendumps | `scene-light` within 60 seconds |
-| `display identities` | a shell line printing, for the processes whose `comm` is `seat-helper` and `display-core`, the `Uid`, `Gid`, `Groups`, `CapPrm`, `CapEff`, `CapBnd`, `CapAmb` and `NoNewPrivs` lines of their status, the owner, group and mode of each runtime folder entry, and the kernel log's lines that start with `display-core:` | the helper's uids and gids are 0, with no groups, `CapPrm`, `CapEff`, `CapBnd` and `CapAmb` 0, and `NoNewPrivs` 1 (R8). The core's are 100, with no groups and `CapPrm`, `CapEff` and `CapAmb` 0. The entries are as [Runtime folder](#runtime-folder) says. The kernel log holds R14's keymap message |
+| `display identities` | a shell line printing, for the processes whose `comm` is `seat-helper` and `display-core`, the `Uid`, `Gid`, `Groups`, `CapPrm`, `CapEff`, `CapBnd`, `CapAmb` and `NoNewPrivs` lines of their status, the owner, group and mode of each runtime folder entry, and the kernel log's lines that start with `display-core:` | the helper's uids and gids are 0, with no groups, `CapPrm` and `CapEff` `00000000000000c0` (`CAP_SETUID` and `CAP_SETGID`, scene-workers' R15), `CapBnd` and `CapAmb` 0, and `NoNewPrivs` 1 (R8). The core's are 100, with no groups and `CapPrm`, `CapEff` and `CapAmb` 0. The entries are as [Runtime folder](#runtime-folder) says. The kernel log holds R14's keymap message |
 | `machine keys off` | `echo "keys $(</virtual/processes/sys/kernel/sysrq) $(</virtual/processes/sys/kernel/ctrl-alt-del)"⏎` | a line `keys 0 0` (R59) |
 | `cursor follows` | an absolute move to (320, 200) | `cursor-moved` within 5 seconds, in the region of the cursor's bounds at the centre and at (320, 200) |
 | `relative move` | a relative move of (200, 0) to the PS/2 mouse | within 5 seconds, a screen match for `scene-light` in the region of the cursor's bounds at (320, 200), outside which it isn't compared (the cursor has left) |
@@ -692,8 +693,8 @@ box from `scene-boxes.txt` is doubled:
   `frame time at scale 2` reads a `partial` p95 of at most 33.0 ms and a
   `full` p95 of at most 150.0 ms.
 - **Q4:** The seat helper's sources and `src/org.solibre.display/shared/`
-  hold at most 1,600 lines in all, counting every line that is not blank
-  and not a comment line.
+  hold at most the lines scene-workers' Q4 gives, counting every line that
+  is not blank and not a comment line.
 - **Q5:** `make smoke-test` still meets console-shell Q1.
 - **Q6:** Every new or changed file passes its guide's linters. Kinds with
   no guide, such as the theme, the reference images and the seed corpus,
@@ -887,4 +888,6 @@ None.
 | 2026-11-15 | Runtime folder, R60 | The table gains `apps/`, `apps/socket`, `workers/`, `workers/<pid>` and `core/windows`, as scene-workers' Runtime folder gives them; the helper makes `apps/` and `workers/` and empties `workers/`. | scene-workers R14 and R60. |
 | 2026-11-15 | R6, R54 | R6 and R54 point to scene-workers' R4, R5 and R8: the helper's messages are decoded by the `seat` interface's generated decoder, and a message that it rejects or that R5 doesn't allow ends the connection. | scene-workers R60. |
 | 2026-11-15 | Helper requests | The section names the `seat` interface's messages (`open`, `close`, `opened`, `reply`) in place of its own byte layout; the `open` table is unchanged. | scene-workers R60. |
+| 2026-11-15 | R8, `display identities` | R8 points to scene-workers' R15 for what the helper starts, signals and opens, and for the two capabilities it keeps; the `display identities` row expects `CapPrm` and `CapEff` `00000000000000c0`. | scene-workers R60. |
+| 2026-11-15 | Q4 | Q4's limit is the one scene-workers' Q4 gives. | scene-workers R60, and the user's decision to raise it to 2,250. |
 | 2026-11-15 | Q2, R53 | Q2's harness over the helper's decoder becomes scene-workers' Q2, one for each generated decoder; R53's Protocol line is removed by scene-workers R61. | scene-workers R60. |

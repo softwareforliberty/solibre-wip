@@ -1,6 +1,6 @@
 // The helper gives up everything root could do once it has made the runtime
-// folder and bound its socket (R8): no new privileges, and no capability in
-// any set.
+// folder and bound its socket (R8, R15): no new privileges, and no capability
+// but CAP_SETUID and CAP_SETGID, which are permitted and effective.
 #ifndef SOLIBRE_DISPLAY_SEAT_HELPER_SYS_PRIVILEGES_H_
 #define SOLIBRE_DISPLAY_SEAT_HELPER_SYS_PRIVILEGES_H_
 
@@ -19,9 +19,10 @@ struct PrivilegeError {
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// Sets `no_new_privs`, drops every capability from the bounding set (until the
-/// kernel refuses one it does not have), clears the ambient set, and then
-/// empties the permitted, effective and inheritable sets with `capset`. Gives
-/// the step that failed, or nothing.
+/// kernel refuses one it does not have), clears the ambient set, and then,
+/// with `capset`, leaves CAP_SETUID and CAP_SETGID alone in the permitted and
+/// effective sets and empties the inheritable set. Gives the step that failed,
+/// or nothing.
 [[nodiscard]] std::optional<PrivilegeError> DropPrivileges();
 
 }  // namespace solibre::display

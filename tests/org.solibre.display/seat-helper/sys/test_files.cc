@@ -19,6 +19,7 @@ namespace {
 
 using solibre::display::ErrorText;
 using solibre::display::OpenFolder;
+using solibre::display::OpenProgram;
 using solibre::display::PrintLine;
 using solibre::display::RemoveFile;
 using solibre::display::RunTreeCases;
@@ -53,6 +54,29 @@ void TestOpenFolderRefusesAFileALinkAndAMissingPath(const ScratchTree &tree) {
   ExpectOpenFolderFails(tree.Root() + "/plain", ENOTDIR);
   ExpectOpenFolderFails(tree.Root() + "/link", ELOOP, ENOTDIR);
   ExpectOpenFolderFails(tree.Root() + "/none", ENOENT);
+}
+
+void TestOpenProgramGivesAPathDescriptorThatCloses(const ScratchTree &tree) {
+  tree.File("program");
+  const auto program = OpenProgram(tree.Root() + "/program");
+  CHECK(program.has_value());
+  if (program) {
+    // fcntl is variadic in its C declaration.
+    // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+    const int flags = ::fcntl(program->Get(), F_GETFL);
+    CHECK((flags & O_PATH) != 0);
+    CHECK((::fcntl(program->Get(), F_GETFD) & FD_CLOEXEC) != 0);
+    // NOLINTEND(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  }
+}
+
+void TestOpenProgramGivesTheErrnoOfAPathThatIsNotThere(
+    const ScratchTree &tree) {
+  const auto program = OpenProgram(tree.Root() + "/none");
+  CHECK(!program.has_value());
+  if (!program) {
+    CHECK(program.error() == ENOENT);
+  }
 }
 
 void TestRemoveFileRemovesAFileAndAFileOnly(const ScratchTree &tree) {
@@ -108,6 +132,8 @@ int main(int argc, char **argv) {
   RunTreeCases(argc, argv,
                {TestOpenFolderGivesAFolder,
                 TestOpenFolderRefusesAFileALinkAndAMissingPath,
+                TestOpenProgramGivesAPathDescriptorThatCloses,
+                TestOpenProgramGivesTheErrnoOfAPathThatIsNotThere,
                 TestRemoveFileRemovesAFileAndAFileOnly,
                 TestErrorTextSaysWhatTheErrnoMeans,
                 TestPrintLineWritesTheLineAndANewline});

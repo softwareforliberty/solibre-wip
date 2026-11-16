@@ -21,6 +21,17 @@ namespace {
 // One read of the kernel's records; a folder of more names takes several.
 constexpr std::size_t kReadSize = 4096;
 
+// The kernel's records for the folder, as many as fit `size` bytes, or -1.
+// musl calls the system call getdents, and glibc, which the gate's tests
+// link, getdents64; the records are the same.
+ssize_t ReadRecords(int folder, dirent *first, std::size_t size) {
+#ifdef __GLIBC__
+  return ::getdents64(folder, first, size);
+#else
+  return ::getdents(folder, first, size);
+#endif
+}
+
 }  // namespace
 
 std::expected<std::vector<std::string>, int> NamesIn(int folder) {
@@ -37,7 +48,7 @@ std::expected<std::vector<std::string>, int> NamesIn(int folder) {
     // The records are the kernel's, laid one after another.
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     auto *first = reinterpret_cast<dirent *>(records.data());
-    const ssize_t got = ::getdents64(again.Get(), first, records.size());
+    const ssize_t got = ReadRecords(again.Get(), first, records.size());
     if (got < 0) {
       return std::unexpected(errno);
     }

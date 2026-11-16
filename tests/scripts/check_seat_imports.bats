@@ -1,4 +1,4 @@
-# Covers: display-core R8
+# Covers: display-core R8; scene-workers R15
 
 # A stand-in for nm that prints the symbols in the file named by the program
 # argument, one per line, in nm's format for undefined symbols, and records its
@@ -26,11 +26,13 @@ real_imports() {
     _ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6appendEPKc \
     _ZNSt3__122__libcpp_verbose_abortEPKcz _ZNSt3__19to_stringEj _ZSt7nothrow \
     _ZdlPv _Znwm _ZnwmRKSt9nothrow_t __cxa_finalize __errno_location \
-    __libc_start_main accept4 bcmp bind close fchmod fchmodat fchown fchownat \
-    fstat fstatat getsockopt ioctl listen memchr memcmp memcpy memmove memset \
-    mkdirat open openat poll prctl pthread_sigmask readlinkat recvmsg sendmsg \
-    shutdown sigaddset sigemptyset signalfd socket strerror strlen syscall \
-    unlink unlinkat write
+    __libc_start_main _exit accept4 bcmp bind chdir close dup2 fchmod fchmodat \
+    fchown fchownat fcntl fork fstat fstatat getdents geteuid getpeername \
+    getsockopt ioctl listen memchr memcmp memcpy memmove memset mkdirat open \
+    openat pipe2 poll prctl pthread_sigmask read readlinkat recvmsg sendmsg \
+    setgroups setresgid setresuid setsid shutdown sigaddset sigemptyset \
+    signalfd sigtimedwait socket strerror strlen syscall umask unlink unlinkat \
+    waitid write
 }
 
 check() {
@@ -82,9 +84,34 @@ check() {
 
 @test "whatever starts, signals or traces a process fails, each named" {
   local name
-  for name in fork vfork clone clone3 execve execv execvp execl execlp fexecve \
+  for name in vfork clone clone3 execve execv execvp execl execlp fexecve \
     posix_spawn posix_spawnp system popen kill killpg raise tgkill tkill \
     ptrace pthread_kill waitpid wait4 prlimit; do
+    printf '%s\n' "${name}" >"${program}"
+
+    run check
+
+    [[ "${status}" -eq 1 ]]
+    [[ "${output}" == "${program}: imports ${name}" ]]
+  done
+}
+
+# Covers: scene-workers R15
+@test "the process side's calls pass: starting, the child's identity and the sweep" {
+  printf '%s\n' fork _exit setsid setgroups setresuid setresgid umask chdir \
+    dup2 fcntl waitid read getdents pipe2 geteuid getpeername sigtimedwait \
+    >"${program}"
+
+  run check
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+}
+
+# Covers: scene-workers R15
+@test "memfd and mapping calls fail, as the helper links no sealed memory" {
+  local name
+  for name in memfd_create mmap munmap ftruncate mremap; do
     printf '%s\n' "${name}" >"${program}"
 
     run check
@@ -97,7 +124,7 @@ check() {
 @test "stdio, the environment and the allocator of the C library fail" {
   local name
   for name in printf puts fprintf fopen fwrite getenv setenv malloc free exit \
-    abort atexit _exit; do
+    abort atexit strtol sigprocmask; do
     printf '%s\n' "${name}" >"${program}"
 
     run check
@@ -121,12 +148,12 @@ check() {
 }
 
 @test "every import that fails is named" {
-  printf '%s\n' memcpy fork write ptrace strlen >"${program}"
+  printf '%s\n' memcpy vfork write ptrace strlen >"${program}"
 
   run check
 
   [[ "${status}" -eq 1 ]]
-  [[ "${lines[0]}" == "${program}: imports fork" ]]
+  [[ "${lines[0]}" == "${program}: imports vfork" ]]
   [[ "${lines[1]}" == "${program}: imports ptrace" ]]
   [[ "${#lines[@]}" -eq 2 ]]
 }
@@ -165,11 +192,11 @@ check() {
 }
 
 @test "the real nm finds a forbidden import in an actual shared library" {
-  printf 'int fork(void);\nint answer(void) { return fork(); }\n' >"${work}/a.c"
+  printf 'int vfork(void);\nint answer(void) { return vfork(); }\n' >"${work}/a.c"
   cc -shared -nostdlib -o "${work}/seat-helper" "${work}/a.c"
 
   run scripts/check-seat-imports.sh nm "${work}/seat-helper"
 
   [[ "${status}" -eq 1 ]]
-  [[ "${output}" == *"imports fork"* ]]
+  [[ "${output}" == *"imports vfork"* ]]
 }

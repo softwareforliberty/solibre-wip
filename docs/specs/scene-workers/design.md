@@ -606,7 +606,9 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     for `protocol/*.kdl`, `startup.kdl` and the new corpora.
   - `scripts/check-seat-imports.sh`: the allowlist gains exactly `fork`,
     `_exit`, `setsid`, `setgroups`, `setresuid`, `setresgid`, `umask`,
-    `chdir`, `dup2`, `fcntl`, `waitid`, `read`, `getdents` and `pipe2`. No
+    `chdir`, `dup2`, `fcntl`, `waitid`, `read`, `getdents`, `pipe2`,
+    `getpeername` (R9's connected-socket check), `geteuid` (the effective uid
+    `Signal` restores) and `sigtimedwait` (the gate's pending `SIGPIPE`). No
     memfd or `mmap` call enters, as the helper doesn't link
     `shared/sealed`. `execveat`,
     `pidfd_open` and `pidfd_send_signal` go through `syscall`, which the
@@ -987,5 +989,6 @@ folders under their new paths.
 | 2026-11-15 | Approach (wire format), Sandbox for musl | A memfd's byte count runs from its `min`; the sandbox's argument rule limits are named. | The spec's R4 and R56; spec-5 spec-reviewer 1 and 5. |
 | 2026-11-15 | Change log | Rows for the codecs' `Out` and sealed memory name the components they missed; the spike departures row is marked as history. | design-3 architecture-reviewer 6. |
 | 2026-11-15 | Seat helper (`process_ops`), Gates and tests | The child waits on a pipe until its pidfd exists; the imports gain `pipe2`. | spike-1 security-reviewer 3, resource-leak-reviewer 2: a failed `pidfd_open` left an untracked worker. |
+| 2026-11-15 | Gates and tests (`check-seat-imports.sh`) | The allowlist also names `getpeername`, `geteuid` and `sigtimedwait`, which R9, R11 and the pipe gate call and the first list left out. | found building the imports check against the built helper (2.6). |
 | 2026-11-15 | Seat helper (`process_ops`), Testing (audit `seat-process`) | The child closes the pipe's write end before it reads, the parent the read end after `fork`; `pidfd_open` is a seam, and the audit forces it to fail. | design-3 architecture-reviewer 4: a child holding the write end never saw end-of-file. |
 | 2026-11-15 | Seat helper (`process_ops` `Reap`) | `Reap()` reports `ended` only for a child in the table and reaps any other unreported. | spike-2 architecture-reviewer 2: the pipe gate relies on this rule, which the design didn't state. |

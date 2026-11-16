@@ -239,14 +239,15 @@ readonly FALLBACK_WAIT="${FALLBACK_WAIT:-2}"
 # that is tty1's.
 readonly TTY1=1025
 # What `display identities` finds in the helper's and the core's status lines
-# (R1, R8, R13): the helper is root with no groups, no capabilities and
-# no_new_privs; the core is uid and gid 100 with no groups or capabilities.
+# (R1, R8, R13, scene-workers R15): the helper is root with no groups, only
+# CAP_SETUID and CAP_SETGID (0xc0) permitted and effective and no_new_privs;
+# the core is uid and gid 100 with no groups or capabilities.
 readonly HELPER_STATUS=(
   'Uid:[[:space:]]+0[[:space:]]+0[[:space:]]+0[[:space:]]+0'
   'Gid:[[:space:]]+0[[:space:]]+0[[:space:]]+0[[:space:]]+0'
   'Groups:[[:space:]]*$'
-  'CapPrm:[[:space:]]+0+$'
-  'CapEff:[[:space:]]+0+$'
+  'CapPrm:[[:space:]]+0+c0$'
+  'CapEff:[[:space:]]+0+c0$'
   'CapBnd:[[:space:]]+0+$'
   'CapAmb:[[:space:]]+0+$'
   'NoNewPrivs:[[:space:]]+1$'

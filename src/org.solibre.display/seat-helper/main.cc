@@ -1,6 +1,7 @@
 // The seat helper: the root powers the display needs, and nothing else (R1 to
-// R8). It makes the runtime folder, binds its socket, gives up every
-// privilege, listens, serves the core, and on SIGTERM ends the display's
+// R8, R15). It makes the runtime folder, binds its socket, opens the two
+// programs it starts, gives up every privilege but the two it signals and
+// starts with, listens, serves the core, and on SIGTERM ends the display's
 // processes and takes every device back, removes its socket and exits 0.
 #include <solibre/identities.h>
 #include <solibre/paths.h>
@@ -8,6 +9,7 @@
 #include <cerrno>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/messages.h"
@@ -34,6 +36,9 @@ constexpr DisplayIds kDisplay{SOLIBRE_IDENTITY_DISPLAY_UID,
 constexpr DisplayIds kWorker{SOLIBRE_IDENTITY_DISPLAY_WORKER_UID,
                              SOLIBRE_IDENTITY_DISPLAY_WORKER_GID};
 constexpr DisplayIds kApp{SOLIBRE_IDENTITY_APP_UID, SOLIBRE_IDENTITY_APP_GID};
+
+// The bundle the two programs are in.
+constexpr std::string_view kDisplayBundle = "org.solibre.display";
 
 // Prints the helper's line for a failed step and gives the exit status.
 int Fail(std::string_view what, int error) {
@@ -70,6 +75,20 @@ int main() {
   if (!listener) {
     return Fail("bind", listener.error());
   }
+  // The programs are opened while the privileges that find them remain.
+  const std::string programs = solibre::display::JoinPath(
+      {SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES, kDisplayBundle});
+  auto worker_program = solibre::display::OpenProgram(
+      solibre::display::JoinPath({programs, solibre::display::kWorkerCommand}));
+  if (!worker_program) {
+    return Fail(solibre::display::kWorkerCommand, worker_program.error());
+  }
+  auto client_program =
+      solibre::display::OpenProgram(solibre::display::JoinPath(
+          {programs, solibre::display::kTestClientCommand}));
+  if (!client_program) {
+    return Fail(solibre::display::kTestClientCommand, client_program.error());
+  }
   if (const auto error = solibre::display::DropPrivileges()) {
     return Fail(error->what, error->error);
   }
@@ -83,11 +102,10 @@ int main() {
   }
   DeviceTable devices(root->Get(), SOLIBRE_PATH_VIRTUAL_KERNEL,
                       SOLIBRE_PATH_VIRTUAL_DEVICES);
-  // The programs' descriptors are opened with the privileges, in 2.6; until
-  // then a start finds no program and its child ends with 127.
-  solibre::display::ProcessTable processes({}, {}, {kWorker.uid, kWorker.gid},
-                                           {kApp.uid, kApp.gid},
-                                           SOLIBRE_PATH_VIRTUAL_PROCESSES);
+  solibre::display::ProcessTable processes(
+      std::move(*worker_program), std::move(*client_program),
+      {kWorker.uid, kWorker.gid}, {kApp.uid, kApp.gid},
+      SOLIBRE_PATH_VIRTUAL_PROCESSES);
   const auto served = solibre::display::Serve(
       listener->Get(), stop->Get(), kDisplay.uid, devices, processes,
       SOLIBRE_PATH_VIRTUAL_DEVICES, solibre::display::PrintLine);

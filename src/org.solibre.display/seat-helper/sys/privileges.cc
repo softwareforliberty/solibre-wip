@@ -32,12 +32,17 @@ std::optional<PrivilegeError> DropBoundingSet() {
   }
 }
 
-// Empties the permitted, effective and inheritable sets. musl has no wrapper
-// for capset, so this is the system call itself.
-std::optional<PrivilegeError> EmptyCapabilitySets() {
+// Leaves CAP_SETUID and CAP_SETGID permitted and effective, which the helper
+// signals and starts as the two identities with (R15), and empties the
+// inheritable set and every other. musl has no wrapper for capset, so this is
+// the system call itself. Both capabilities are in the first 32.
+std::optional<PrivilegeError> KeepSetuidAndSetgid() {
   __user_cap_header_struct header{};
   header.version = _LINUX_CAPABILITY_VERSION_3;
   std::array<__user_cap_data_struct, _LINUX_CAPABILITY_U32S_3> data{};
+  constexpr std::uint32_t kKept = (1U << CAP_SETUID) | (1U << CAP_SETGID);
+  data.at(0).permitted = kKept;
+  data.at(0).effective = kKept;
   // syscall is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   if (::syscall(SYS_capset, &header, data.data()) != 0) {
@@ -61,7 +66,7 @@ std::optional<PrivilegeError> DropPrivileges() {
   if (::prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) != 0) {
     return Failure("PR_CAP_AMBIENT_CLEAR_ALL");
   }
-  return EmptyCapabilitySets();
+  return KeepSetuidAndSetgid();
 }
 
 }  // namespace solibre::display

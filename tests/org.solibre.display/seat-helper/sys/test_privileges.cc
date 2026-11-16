@@ -1,7 +1,8 @@
-// Covers: display-core R8
+// Covers: display-core R8; scene-workers R15
 //
 // DropPrivileges in a child process, read back from /proc. With CAP_SETPCAP
-// every capability set is empty afterwards and `no_new_privs` is set. Without
+// the permitted and effective sets hold CAP_SETUID and CAP_SETGID alone, the
+// others are empty, and `no_new_privs` is set. Without
 // it the bounding set cannot be dropped: the call says so, `no_new_privs` was
 // set before that, and the bounding set is as it was.
 #include "sys/privileges.h"
@@ -31,6 +32,8 @@ using solibre::display::RunInChild;
 
 // CAP_SETPCAP's number: the capability that dropping the bounding set needs.
 constexpr unsigned kCapSetPcap = 8;
+// The two capabilities the helper keeps, CAP_SETGID (6) and CAP_SETUID (7).
+constexpr std::uint64_t kKept = (1U << 6) | (1U << 7);
 
 // The hexadecimal value on the /proc/self/status line that starts with
 // `field`, or nothing.
@@ -77,10 +80,10 @@ int WithSetPcapChecks() {
     return 2;
   }
   const auto error = DropPrivileges();
-  const bool all_empty = StatusIs("CapInh:", 0) && StatusIs("CapPrm:", 0) &&
-                         StatusIs("CapEff:", 0) && StatusIs("CapBnd:", 0) &&
-                         StatusIs("CapAmb:", 0);
-  return !error && all_empty && StatusValue("NoNewPrivs:") == 1 ? 0 : 1;
+  const bool only_kept = StatusIs("CapInh:", 0) && StatusIs("CapBnd:", 0) &&
+                         StatusIs("CapAmb:", 0) && StatusIs("CapPrm:", kKept) &&
+                         StatusIs("CapEff:", kKept);
+  return !error && only_kept && StatusValue("NoNewPrivs:") == 1 ? 0 : 1;
 }
 
 int WithoutSetPcapChecks() {
@@ -109,7 +112,7 @@ void ExpectOutcome(const char *name, int status) {
   CHECK(status == 0);
 }
 
-void TestWithSetPcapEveryCapabilitySetIsEmptyAndNoNewPrivsIsSet() {
+void TestWithSetPcapOnlySetuidAndSetgidAreKeptAndNoNewPrivsIsSet() {
   ExpectOutcome("with CAP_SETPCAP", RunInChild(WithSetPcapChecks));
 }
 
@@ -120,7 +123,7 @@ void TestWithoutSetPcapTheBoundingSetStaysAndNoNewPrivsWasSet() {
 }  // namespace
 
 int main() {
-  TestWithSetPcapEveryCapabilitySetIsEmptyAndNoNewPrivsIsSet();
+  TestWithSetPcapOnlySetuidAndSetgidAreKeptAndNoNewPrivsIsSet();
   TestWithoutSetPcapTheBoundingSetStaysAndNoNewPrivsWasSet();
   return check_status();
 }

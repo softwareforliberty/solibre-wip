@@ -197,11 +197,12 @@ scale_reply() {
 # the runtime folder's listing and the core's lines of the kernel log. FAKE_*
 # change one thing each.
 identities_reply() {
-  local caps=0000000000000000 lines=()
-  [ -z "${FAKE_HELPER_CAPS:-}" ] || caps=000001ffffffffff
+  local caps=00000000000000c0 bounding=0000000000000000 lines=()
+  [ -z "${FAKE_HELPER_CAPS:-}" ] || caps=000001ffffffffff bounding=${caps}
+  [ -z "${FAKE_HELPER_LOST:-}" ] || caps=0000000000000000
   lines+=("== seat-helper" $'Uid:\t0\t0\t0\t0' $'Gid:\t0\t0\t0\t0' "Groups:"
     "NoNewPrivs:	${FAKE_NO_NEW_PRIVS:-1}" "CapInh:	0000000000000000"
-    "CapPrm:	${caps}" "CapEff:	${caps}" "CapBnd:	${caps}"
+    "CapPrm:	${caps}" "CapEff:	${caps}" "CapBnd:	${bounding}"
     "CapAmb:	0000000000000000")
   lines+=("== display-core" "Uid:	${FAKE_CORE_UID:-100}	100	100	100"
     $'Gid:\t100\t100\t100\t100' "Groups:	${FAKE_CORE_GROUPS:-}"
@@ -990,6 +991,14 @@ wrong_reply_fails_only_after() {
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"  FAIL  display identities"* ]]
   [[ "${output}" == *"  FAIL  machine keys off"* ]]
+}
+
+# Covers: scene-workers R15
+@test "display identities fails when the helper has lost CAP_SETUID and CAP_SETGID" {
+  FAKE_HELPER_LOST=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  display identities"* ]]
 }
 
 # Covers: display-core R8
