@@ -1,0 +1,195 @@
+#include "sys/loop.h"
+
+#include <sys/epoll.h>
+
+#include <array>
+#include <cerrno>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <utility>
+
+#include "protocol/app.h"
+#include "protocol/worker.h"
+#include "shared/transport.h"
+#include "shared/unique_fd.h"
+#include "sys/core_channel.h"
+
+namespace solibre::display {
+
+namespace {
+
+// What an event is for, kept in the event rather than its descriptor, which a
+// reconnect can reuse within one round of events.
+constexpr std::uint32_t kAppTag = 1;
+constexpr std::uint32_t kCoreTag = 2;
+constexpr std::uint32_t kListenerTag = 3;
+
+constexpr int kEventsPerWait = 4;
+
+// The largest packet either interface sends.
+constexpr std::size_t kMaxPacket =
+    protocol::app::kMaxSize > protocol::worker::kMaxSize
+        ? protocol::app::kMaxSize
+        : protocol::worker::kMaxSize;
+
+std::expected<void, int> Add(int epoll, int fd, std::uint32_t tag) {
+  epoll_event event{.events = EPOLLIN, .data = {.u32 = tag}};
+  if (::epoll_ctl(epoll, EPOLL_CTL_ADD, fd, &event) != 0) {
+    return std::unexpected(errno);
+  }
+  return {};
+}
+
+// What a read of a descriptor found: a packet, nothing (a read that was
+// interrupted, or found nothing after all), or that the descriptor has ended,
+// which is a peer that closed or an error.
+enum class Read { kNothing, kEnded, kPacket };
+
+struct Reading {
+  Read kind = Read::kNothing;
+  Incoming packet;
+};
+
+Reading ReadPacket(int fd) {
+  auto received = Receive(fd, kMaxPacket);
+  if (!received) {
+    const bool passing =
+        received.error() == EINTR || received.error() == EAGAIN;
+    return {passing ? Read::kNothing : Read::kEnded, {}};
+  }
+  std::optional<Incoming> incoming = *std::move(received);
+  if (!incoming) {
+    return {Read::kEnded, {}};
+  }
+  return {Read::kPacket, *std::move(incoming)};
+}
+
+}  // namespace
+
+std::expected<UniqueFd, int> MakeEpoll() {
+  UniqueFd epoll(::epoll_create1(EPOLL_CLOEXEC));
+  if (!epoll.Valid()) {
+    return std::unexpected(errno);
+  }
+  return epoll;
+}
+
+Loop::Loop(UniqueFd epoll, CoreChannel &core, LoopHandler &handler)
+    : epoll_(std::move(epoll)), core_(&core), handler_(&handler) {}
+
+std::expected<void, int> Loop::WatchApp(int fd) {
+  app_fd_ = fd;
+  return Add(epoll_.Get(), fd, kAppTag);
+}
+
+std::expected<void, int> Loop::WatchCore() {
+  return Add(epoll_.Get(), core_->Fd(), kCoreTag);
+}
+
+std::expected<void, int> Loop::WatchListener(int fd) {
+  listener_fd_ = fd;
+  return Add(epoll_.Get(), fd, kListenerTag);
+}
+
+void Loop::Stop(int status) {
+  stopped_ = true;
+  status_ = status;
+}
+
+void Loop::Unwatch(int fd) {
+  ::epoll_ctl(epoll_.Get(), EPOLL_CTL_DEL, fd, nullptr);
+}
+
+int Loop::Run() {
+  std::array<epoll_event, kEventsPerWait> events{};
+  while (!stopped_) {
+    const int ready =
+        ::epoll_pwait(epoll_.Get(), events.data(), kEventsPerWait, -1, nullptr);
+    if (ready < 0 && errno != EINTR) {
+      return 1;
+    }
+    for (int i = 0; i < ready && !stopped_; ++i) {
+      Serve(static_cast<int>(events.at(static_cast<std::size_t>(i)).data.u32));
+    }
+  }
+  return status_;
+}
+
+void Loop::Serve(int tag) {
+  if (tag == static_cast<int>(kAppTag)) {
+    ServeApp();
+  } else if (tag == static_cast<int>(kCoreTag)) {
+    ServeCore();
+  } else {
+    ServeListener();
+  }
+  CheckLost();
+}
+
+void Loop::ServeApp() {
+  if (app_fd_ < 0) {
+    return;
+  }
+  Reading reading = ReadPacket(app_fd_);
+  switch (reading.kind) {
+    case Read::kPacket:
+      handler_->OnAppPacket(std::move(reading.packet));
+      break;
+    case Read::kEnded:
+      Unwatch(app_fd_);
+      app_fd_ = -1;
+      handler_->OnAppEnded();
+      break;
+    case Read::kNothing:
+      break;
+  }
+}
+
+void Loop::ServeCore() {
+  if (!core_->Valid()) {
+    return;
+  }
+  Reading reading = ReadPacket(core_->Fd());
+  switch (reading.kind) {
+    case Read::kPacket:
+      handler_->OnCorePacket(std::move(reading.packet));
+      break;
+    case Read::kEnded:
+      core_->MarkLost();
+      break;
+    case Read::kNothing:
+      break;
+  }
+}
+
+void Loop::ServeListener() {
+  UniqueFd connection = handler_->TakeReconnect();
+  // Only a worker with no core channel takes one (R33); any other connection
+  // is closed here, unread.
+  if (!connection.Valid() || core_->Valid()) {
+    return;
+  }
+  core_->Use(std::move(connection));
+  if (!WatchCore()) {
+    core_->MarkLost();
+    return;
+  }
+  handler_->OnReconnected();
+}
+
+// After each handler: a channel that ended, whether the read found it or a
+// send did, is no longer watched or read, then is closed, then the worker is
+// told once (R33), so no handler is re-entered from its own send.
+void Loop::CheckLost() {
+  const int fd = core_->Fd();
+  if (!core_->Lost() || fd < 0) {
+    return;
+  }
+  Unwatch(fd);
+  core_->TakeLost();
+  handler_->OnChannelLost();
+}
+
+}  // namespace solibre::display

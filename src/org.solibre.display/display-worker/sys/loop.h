@@ -1,0 +1,83 @@
+// The worker's event loop: an `epoll` over the app connection, the core
+// channel and the reconnect listener, with no timer, as the worker has no
+// deadline of its own (R21, R33). It alone adds and removes watches.
+#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_LOOP_H_
+#define SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_LOOP_H_
+
+#include <expected>
+
+#include "shared/transport.h"
+#include "shared/unique_fd.h"
+#include "sys/core_channel.h"
+
+namespace solibre::display {
+
+/// What the loop gives each event to. The worker's driver implements it; a
+/// handler that stops the loop calls `Loop::Stop`.
+class LoopHandler {
+ public:
+  LoopHandler() = default;
+  LoopHandler(const LoopHandler &) = delete;
+  LoopHandler &operator=(const LoopHandler &) = delete;
+  LoopHandler(LoopHandler &&) = delete;
+  LoopHandler &operator=(LoopHandler &&) = delete;
+  virtual ~LoopHandler() = default;
+
+  /// One packet of the core's current channel.
+  virtual void OnCorePacket(Incoming &&packet) = 0;
+  /// One packet of the app's connection.
+  virtual void OnAppPacket(Incoming &&packet) = 0;
+  /// The app's connection ended; it is no longer watched.
+  virtual void OnAppEnded() = 0;
+  /// The core's channel ended, after the loop stopped watching it and closed
+  /// it, and after the handler that found it ended returned (R33).
+  virtual void OnChannelLost() = 0;
+  /// A connection waits on the reconnect listener: the one to use as the
+  /// core's channel, or none when it isn't the display's (R33). The loop keeps
+  /// it only while there is no channel, and closes it otherwise.
+  virtual UniqueFd TakeReconnect() = 0;
+  /// The core's channel is the connection `TakeReconnect` gave.
+  virtual void OnReconnected() = 0;
+};
+
+/// Makes the `epoll` descriptor, which can't be made once sandboxed.
+[[nodiscard]] std::expected<UniqueFd, int> MakeEpoll();
+
+class Loop {
+ public:
+  /// The core channel's descriptor, now and after each reconnect, is watched
+  /// as the loop finds it in `core`.
+  Loop(UniqueFd epoll, CoreChannel &core, LoopHandler &handler);
+
+  /// Starts watching; the errno when the kernel refuses.
+  [[nodiscard]] std::expected<void, int> WatchApp(int fd);
+  [[nodiscard]] std::expected<void, int> WatchCore();
+  [[nodiscard]] std::expected<void, int> WatchListener(int fd);
+
+  /// Ends `Run` after the handler that called it returns.
+  void Stop(int status);
+
+  /// Waits for events and hands them out one packet at a time, until `Stop`;
+  /// the status it was given, or 1 when waiting fails.
+  [[nodiscard]] int Run();
+
+ private:
+  void Serve(int tag);
+  void ServeApp();
+  void ServeCore();
+  void ServeListener();
+  void CheckLost();
+  void Unwatch(int fd);
+
+  UniqueFd epoll_;
+  CoreChannel *core_;
+  LoopHandler *handler_;
+  int app_fd_ = -1;
+  int listener_fd_ = -1;
+  bool stopped_ = false;
+  int status_ = 0;
+};
+
+}  // namespace solibre::display
+
+#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_LOOP_H_

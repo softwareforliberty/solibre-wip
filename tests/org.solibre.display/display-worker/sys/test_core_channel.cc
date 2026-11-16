@@ -1,0 +1,354 @@
+// Covers: scene-workers R6, R33
+//
+// The one sender to the core and the loop that owns the watches, over socket
+// pairs: a full channel is waited for, a channel that ends during the wait is
+// lost, and the loop tells the worker once, after the handler that sent has
+// returned, with none of the lost channel's queued packets.
+#include "sys/core_channel.h"
+
+#include <fcntl.h>
+#include <sys/socket.h>
+
+#include <array>
+#include <chrono>
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "../../../support/check.h"
+#include "../../expect.h"
+#include "shared/transport.h"
+#include "shared/unique_fd.h"
+#include "sys/loop.h"
+
+// The sizes and delays are the cases' own.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
+namespace {
+
+using solibre::display::CoreChannel;
+using solibre::display::Incoming;
+using solibre::display::Loop;
+using solibre::display::LoopHandler;
+using solibre::display::Outgoing;
+using solibre::display::UniqueFd;
+using solibre::display::testing::Expect;
+
+struct Pair {
+  UniqueFd mine;
+  UniqueFd peer;
+};
+
+Pair MakePair() {
+  std::array<int, 2> fds{};
+  Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds.data()) ==
+         0);
+  // The test's own end never blocks, so a read of an empty queue returns.
+  // fcntl is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  ::fcntl(fds[1], F_SETFL, O_NONBLOCK);
+  return {UniqueFd(fds[0]), UniqueFd(fds[1])};
+}
+
+Outgoing Packet(std::size_t bytes, char fill = 'x') {
+  Outgoing outgoing;
+  outgoing.bytes.assign(bytes, static_cast<std::byte>(fill));
+  return outgoing;
+}
+
+// Sends until the channel is full, so the next send has to wait.
+int Fill(CoreChannel &channel, int fd) {
+  const int small = 4096;
+  ::setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &small, sizeof small);
+  int sent = 0;
+  while (solibre::display::Send(fd, Packet(1024))) {
+    ++sent;
+  }
+  Expect(sent > 0);
+  Expect(channel.Valid());
+  return sent;
+}
+
+// Reads what is queued for the peer and counts it.
+int Drain(int fd) {
+  int count = 0;
+  while (true) {
+    auto received = solibre::display::Receive(fd, 4096);
+    if (!received || !*received) {
+      return count;
+    }
+    ++count;
+  }
+}
+
+void TestASendToAFullChannelWaitsUntilThePeerReads() {
+  Pair pair = MakePair();
+  const int peer = pair.peer.Get();
+  CoreChannel channel;
+  channel.Use(std::move(pair.mine));
+  const int queued = Fill(channel, channel.Fd());
+  int read = 0;
+  std::thread reader([peer, &read] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    read = Drain(peer);
+  });
+  channel.Send(Packet(1024, 'z'));
+  reader.join();
+  Expect(channel.Valid());
+  Expect(!channel.Lost());
+  // Every packet that was queued came out, and the one that waited too.
+  Expect(read + Drain(peer) == queued + 1);
+}
+
+void TestAPeerThatClosesDuringTheWaitLosesTheChannel() {
+  Pair pair = MakePair();
+  CoreChannel channel;
+  channel.Use(std::move(pair.mine));
+  Fill(channel, channel.Fd());
+  std::thread closer([peer = std::move(pair.peer)]() mutable {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    peer.Reset();
+  });
+  channel.Send(Packet(1024));
+  closer.join();
+  Expect(channel.Lost());
+  Expect(!channel.Valid());
+  // A later send is dropped: it returns at once and changes nothing.
+  channel.Send(Packet(8));
+  Expect(channel.Lost());
+  Expect(channel.TakeLost());
+  Expect(channel.Fd() == -1);
+  Expect(!channel.TakeLost());
+  Expect(channel.Lost());
+}
+
+void TestASendToAClosedPeerLosesTheChannelAtOnce() {
+  Pair pair = MakePair();
+  CoreChannel channel;
+  channel.Use(std::move(pair.mine));
+  pair.peer.Reset();
+  channel.Send(Packet(8));
+  Expect(channel.Lost());
+}
+
+void TestASendWithNoChannelIsDropped() {
+  CoreChannel channel;
+  channel.Send(Packet(8));
+  Expect(!channel.Valid());
+  Expect(!channel.Lost());
+  Expect(channel.Fd() == -1);
+}
+
+void TestTheNextChannelEndsTheLoss() {
+  Pair first = MakePair();
+  CoreChannel channel;
+  channel.Use(std::move(first.mine));
+  channel.MarkLost();
+  Expect(channel.Lost());
+  Pair second = MakePair();
+  channel.Use(std::move(second.mine));
+  Expect(!channel.Lost());
+  Expect(channel.Valid());
+}
+
+// Plain records that the cases read and set, and a handler that takes a packet
+// by reference to look at, not to keep.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,cppcoreguidelines-rvalue-reference-param-not-moved)
+
+// Records what the loop gives it, and does what the case says on the first
+// app packet.
+class Recorder : public LoopHandler {
+ public:
+  Recorder(Loop *&loop, CoreChannel &channel)
+      : loop_(loop), channel_(channel) {}
+
+  void OnCorePacket(Incoming &&packet) override {
+    events.push_back("core " + std::to_string(packet.bytes.size()));
+    if (stop_on_core) {
+      loop_->Stop(7);
+    }
+  }
+  void OnAppPacket(Incoming &&packet) override {
+    events.push_back("app " + std::to_string(packet.bytes.size()));
+    ++apps;
+    if (send_on_app) {
+      channel_.Send(Packet(8));
+      events.emplace_back(channel_.Lost() ? "sent, lost" : "sent");
+    }
+    if (apps == stop_at_app) {
+      loop_->Stop(8);
+    }
+  }
+  void OnAppEnded() override { events.emplace_back("app ended"); }
+  void OnChannelLost() override {
+    events.emplace_back("lost");
+    lost_fd = channel_.Fd();
+    if (stop_on_lost) {
+      loop_->Stop(3);
+    }
+  }
+  UniqueFd TakeReconnect() override {
+    events.emplace_back("take");
+    return std::move(reconnect);
+  }
+  void OnReconnected() override {
+    events.emplace_back("reconnected");
+    loop_->Stop(4);
+  }
+
+  std::vector<std::string> events;
+  bool send_on_app = false;
+  bool stop_on_core = false;
+  bool stop_on_lost = true;
+  std::size_t stop_at_app = 0;
+  std::size_t apps = 0;
+  int lost_fd = 0;
+  UniqueFd reconnect;
+
+ private:
+  Loop *&loop_;
+  CoreChannel &channel_;
+};
+
+struct Rig {
+  Pair app = MakePair();
+  Pair core = MakePair();
+  CoreChannel channel;
+  Loop *loop = nullptr;
+  Recorder recorder{loop, channel};
+  std::optional<Loop> storage;
+
+  Rig() {
+    auto epoll = solibre::display::MakeEpoll();
+    Expect(epoll.has_value());
+    channel.Use(std::move(core.mine));
+    storage.emplace(*std::move(epoll), channel, recorder);
+    loop = &*storage;
+    Expect(loop->WatchApp(app.mine.Get()).has_value());
+    Expect(loop->WatchCore().has_value());
+  }
+};
+
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,cppcoreguidelines-rvalue-reference-param-not-moved)
+
+void TestThePacketsOfEachDescriptorReachTheHandlerOnePerWake() {
+  Rig rig;
+  rig.recorder.stop_on_core = true;
+  Expect(solibre::display::Send(rig.app.peer.Get(), Packet(5)).has_value());
+  Expect(solibre::display::Send(rig.core.peer.Get(), Packet(6)).has_value());
+  Expect(rig.loop->Run() == 7);
+  Expect(rig.recorder.events.size() == 2);
+  Expect(rig.recorder.events.front() == "app 5");
+  Expect(rig.recorder.events.back() == "core 6");
+}
+
+void TestAnAppThatEndsIsReportedOnceAndNoLongerWatched() {
+  Rig rig;
+  rig.app.peer.Reset();
+  Expect(solibre::display::Send(rig.core.peer.Get(), Packet(2)).has_value());
+  rig.recorder.stop_on_core = true;
+  Expect(rig.loop->Run() == 7);
+  std::size_t ended = 0;
+  for (const std::string &event : rig.recorder.events) {
+    ended += event == "app ended" ? 1 : 0;
+  }
+  Expect(ended == 1);
+}
+
+void TestAChannelThatEndsDuringAHandlerIsLostAfterItReturnsWithNoPacketsAfter() {
+  Rig rig;
+  rig.recorder.send_on_app = true;
+  rig.recorder.stop_on_lost = false;
+  rig.recorder.stop_at_app = 2;
+  // The app's packet is read first. The core has gone, leaving a packet that
+  // the worker never reads, in the same round of events as the app's.
+  Expect(solibre::display::Send(rig.app.peer.Get(), Packet(5)).has_value());
+  Expect(solibre::display::Send(rig.core.peer.Get(), Packet(3)).has_value());
+  rig.core.peer.Reset();
+  Expect(solibre::display::Send(rig.app.peer.Get(), Packet(6)).has_value());
+  Expect(rig.loop->Run() == 8);
+  const std::vector<std::string> wanted{"app 5", "sent, lost", "lost", "app 6",
+                                        "sent, lost"};
+  Expect(rig.recorder.events == wanted);
+  Expect(rig.recorder.lost_fd == -1);
+  Expect(rig.channel.Lost());
+  Expect(!rig.channel.Valid());
+}
+
+void TestAChannelThatEndsWhenReadIsLostOnceWithNoPacketsAfter() {
+  Rig rig;
+  rig.core.peer.Reset();
+  Expect(rig.loop->Run() == 3);
+  Expect(rig.recorder.events.size() == 1);
+  Expect(rig.recorder.events.front() == "lost");
+}
+
+void TestAReconnectAfterTheLossGivesTheHandlerTheNewChannel() {
+  Rig rig;
+  const Pair listener = MakePair();
+  Pair next = MakePair();
+  Expect(rig.loop->WatchListener(listener.mine.Get()).has_value());
+  rig.recorder.reconnect = std::move(next.mine);
+  rig.recorder.stop_on_lost = false;
+  const int next_peer = next.peer.Get();
+  rig.core.peer.Reset();
+  Expect(solibre::display::Send(listener.peer.Get(), Packet(1)).has_value());
+  Expect(rig.loop->Run() == 4);
+  const std::vector<std::string> wanted{"lost", "take", "reconnected"};
+  Expect(rig.recorder.events == wanted);
+  Expect(rig.channel.Valid());
+  // The new channel carries the worker's sends.
+  rig.channel.Send(Packet(9));
+  auto received = solibre::display::Receive(next_peer, 4096);
+  Expect(received.has_value() && received->has_value());
+}
+
+void TestAConnectionWhileTheChannelIsUpIsClosed() {
+  Rig rig;
+  const Pair listener = MakePair();
+  Pair next = MakePair();
+  Expect(rig.loop->WatchListener(listener.mine.Get()).has_value());
+  rig.recorder.reconnect = std::move(next.mine);
+  const int core_fd = rig.channel.Fd();
+  Expect(solibre::display::Send(listener.peer.Get(), Packet(1)).has_value());
+  Expect(solibre::display::Send(rig.core.peer.Get(), Packet(2)).has_value());
+  rig.recorder.stop_on_core = true;
+  Expect(rig.loop->Run() == 7);
+  Expect(rig.channel.Fd() == core_fd);
+  // The refused connection is closed: its peer sees the end.
+  auto received = solibre::display::Receive(next.peer.Get(), 4096);
+  Expect(received.has_value() && !received->has_value());
+}
+
+void TestARefusedReconnectChangesNothing() {
+  Rig rig;
+  const Pair listener = MakePair();
+  Expect(rig.loop->WatchListener(listener.mine.Get()).has_value());
+  Expect(solibre::display::Send(listener.peer.Get(), Packet(1)).has_value());
+  Expect(solibre::display::Send(rig.core.peer.Get(), Packet(2)).has_value());
+  rig.recorder.stop_on_core = true;
+  Expect(rig.loop->Run() == 7);
+  Expect(rig.recorder.events.front() == "take");
+  Expect(rig.channel.Valid());
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
+
+int main() {
+  TestASendToAFullChannelWaitsUntilThePeerReads();
+  TestAPeerThatClosesDuringTheWaitLosesTheChannel();
+  TestASendToAClosedPeerLosesTheChannelAtOnce();
+  TestASendWithNoChannelIsDropped();
+  TestTheNextChannelEndsTheLoss();
+  TestThePacketsOfEachDescriptorReachTheHandlerOnePerWake();
+  TestAnAppThatEndsIsReportedOnceAndNoLongerWatched();
+  TestAChannelThatEndsDuringAHandlerIsLostAfterItReturnsWithNoPacketsAfter();
+  TestAChannelThatEndsWhenReadIsLostOnceWithNoPacketsAfter();
+  TestAReconnectAfterTheLossGivesTheHandlerTheNewChannel();
+  TestAConnectionWhileTheChannelIsUpIsClosed();
+  TestARefusedReconnectChangesNothing();
+  return check_status();
+}

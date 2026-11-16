@@ -511,12 +511,26 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     then binds under `umask(0117)` (R33). `AcceptCore(display uid)` takes a
     connection only from a peer whose uid is `display`'s.
   - `sys/buffers`: makes each buffer's memfd, mapping and `PixelTarget` with
-    `MakeSealed`, encodes its `buffer` only when `SendBuffer` asks, and
-    closes it on `DropBuffer`; `sys/fonts` is a `FontSource` over the sent
-    descriptors, by their index in `FontFiles`.
-  - `sys/loop`: a small `epoll` loop over fd 3, fd 4, the reconnect listener
-    and an accepted connection. It has no timer: the worker has no deadline of
-    its own.
+    `MakeSealed`, encodes its `buffer` only when `SendBuffer` asks and sends
+    it through `sys/core_channel`, and closes it on `DropBuffer`;
+    `sys/fonts` is a `FontSource` over the sent descriptors, by their index
+    in `FontFiles`.
+  - `sys/core_channel`: `CoreChannel`, the one sender to the core, which
+    `ToCore` and `SendBuffer` both use. It holds the current core channel
+    (fd 4, or the accepted reconnect). A send that gives `EAGAIN` waits, with
+    `ppoll` on that channel alone, until it is sent (R6). If the channel ends
+    before or during a send, `CoreChannel` marks itself lost and returns,
+    and drops every later send until the loop gives it the next channel.
+    `Lost()` is its one loss state: true from then until the next channel,
+    and a lost channel is not `Valid()`. It never calls `Worker`.
+  - `sys/loop`: a small `epoll` loop over fd 3, the core channel, the
+    reconnect listener and an accepted connection. It has no timer: the
+    worker has no deadline of its own. After each `Worker` handler returns,
+    it checks `Lost()`. If the channel was lost, it hands `Worker` no more
+    of that channel's packets, removes the channel's watch, then has
+    `CoreChannel` close it (`TakeLost`), and calls `OnChannelLost()` once,
+    so no handler is re-entered from its own port. The loop alone adds and
+    removes watches.
   - `main.cc`: R21's order: it feeds the first channel's packets to
     `Worker` until `Ready()`, then binds the reconnect socket, enters the
     sandbox and runs the loop; it writes no protocol rule of its own. On an
@@ -749,7 +763,8 @@ Every program is single-threaded, with one event loop. There are no locks.
   `SeatQueue`.
 - **Worker:** `Worker` owns `SceneTrees`, `AppSession`, the current
   `CoreSession`, `RegionTracker` and the `WindowBuffers` states. `sys/buffers` owns each buffer's memfd and
-  mapping from `MakeBuffer` to `DropBuffer`, `sys/fonts` the font mappings, and the loop the sockets.
+  mapping from `MakeBuffer` to `DropBuffer`, `sys/fonts` the font mappings,
+  `CoreChannel` the current core channel, and the loop the other sockets.
   `Fonts`' faces live as long as the theme that made them. A reconnect
   replaces the theme, and the fonts with it.
 - **Init:** the display supervisor gains its sweep fields (the identities,
@@ -831,7 +846,12 @@ Every program is single-threaded, with one event loop. There are no locks.
   - `worker-sys`: `test_allow_list` checks that `kAllowList` and `kForbidden`
     don't meet, that `ioctl` is absent, and that `kArgRules` keeps within
     R56's limits and each of its calls has an `err` 0 rule in `kAllowList`;
-    `test_reconnect` covers the peer
+    `test_core_channel` checks, over a socket pair, that a send to a full
+    channel waits until the peer reads, and that a peer closing during the
+    wait marks the channel lost and drops the later sends, with the loop
+    calling `OnChannelLost()` once, after the handler that sent has
+    returned, handing `Worker` none of the lost channel's queued packets,
+    and removing its watch before it is closed; `test_reconnect` covers the peer
     check and stale entries, and `test_sandboxed` is the spike's sandboxed
     session, without sanitizers, which also checks that `fcntl` with
     `F_SETOWN`, `F_SETSIG` or `F_SETFL` dies with `SIGSYS`.
@@ -1026,3 +1046,7 @@ folders under their new paths.
 | 2026-11-16 | Scene worker (`scene_draw`) | `scene_draw.h` also gives `DeviceBounds`, `BufferSize` and `ChangeDamage`, which turn a commit's old and new boxes into the damage `Worker` draws. | Building 3.7: the damage conversion belongs with the drawing it must match (R27), not in `Worker`. |
 | 2026-11-16 | Scene worker (`worker_output.h`, `worker.h`) | `WorkerOutput` also has `Shaper()`, which gives `Worker` the shaper of the fonts the edge opened; `ToCore` takes every message less `buffer`; a failed `MakeBuffer` is printed by the edge and then `Worker` calls `Exit(1)`; a `release` of a buffer the core doesn't hold is ignored. | Building 3.8: `DrawWindow` needs a shaper and the port had none; R33 and R6 say nothing of a bad `release`. |
 | 2026-11-16 | Build (test kinds), Gates and tests | The `worker-sys` tests link `build/obj/sandbox-native/libsandbox.a`, the sandbox's sources built with the build image's own compiler, and the gate's C++ lint and analysis read `<sandbox.h>` from `src/org.solibre.sandbox`. `EnterSandbox` carries a `cppcheck-suppress` for `unusedFunction`, as `main.cc` is the edge that calls it. | Building 4.1: the target's archive can't link into a native test, and every test of a kind links the whole layer, `sys/sandbox.cc` included. |
+| 2026-11-15 | Scene worker (`sys/loop`) | A send to the core waits for the channel with `ppoll`. | The spec's R6; spike-1 spec-reviewer 36. |
+| 2026-11-15 | Scene worker (`sys/core_channel`, `sys/buffers`, `sys/loop`), State and concurrency, Testing (`test_core_channel`), Traceability (R6, R33) | `CoreChannel` is the one sender to the core, for `ToCore` and `SendBuffer`; it waits with `ppoll`, marks a channel that ends as lost and drops later sends, and the loop calls `OnChannelLost()` once the handler has returned. | design-3 architecture-reviewer 1: the wait would have re-entered `Worker` from its own port, and the two senders could split R6's rule. |
+| 2026-11-15 | Scene worker (`sys/core_channel`, `sys/loop`), Testing (`test_core_channel`) | `Lost()` is `CoreChannel`'s one loss state and a lost channel isn't `Valid()`; the loop stops reading a lost channel and removes its watch before `TakeLost` closes it, and alone adds and removes watches. | spike-2 architecture-reviewer 1: `Valid()` stayed true while lost, and the watch went only as a side effect of the close. |
+| 2026-11-16 | Scene worker (`sys/loop`, `sys/core_channel`) | `Loop` gives each event to a `LoopHandler` (a core packet, an app packet, the app's end, the channel's loss, a connection on the reconnect listener, and the reconnect) so the worker's driver, not the loop, decodes and calls `Worker`; `MakeEpoll()` makes the descriptor before the sandbox; the loop keeps a connection from the listener only while the channel is lost (R33) and closes any other at once; `TakeLost()` closes a lost channel once and `Lost()` stays true until the next `Use`. | Building 4.2: the loop must be testable without a `Worker`, and R33 admits a connection only while there is no channel.

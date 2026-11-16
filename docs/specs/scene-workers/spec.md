@@ -160,7 +160,8 @@ the developer through `make run` and `make smoke-test`.
   the helper never wait to send: a message the core can't send to a worker
   at once is dropped (R45 catches a worker that stops reading), and the
   helper ends a connection as display-core R3 says. A worker drops a message
-  it can't send to its app at once.
+  it can't send to its app at once, and waits until a message to the core
+  is sent.
 - **R7:** A generated encoder refuses a value its field doesn't allow,
   giving an error instead of a message, so no side sends what R4 rejects.
 
@@ -946,3 +947,4 @@ None.
 | 2026-11-16 | R56 | Argument rules' limits (8 rules, arguments 0 to 5, 1 to 16 values) and `-EINVAL` cases are named. | spec-5 spec-reviewer 5. |
 | 2026-11-15 | Definitions, R60 | The scale is rounded to 1/256 for the card and windows alike, and device pixels round halves up. | spike-1 bug-reviewer 4: the core and the worker sized buffers with different scales. |
 | 2026-11-16 | Limits (buffers, surface pixels) | A buffer's or surface's stride must also be a multiple of 4. | Decided during the rebuild (a narrowing of our own rule, not of what the user asked): the core reads pixels through `PixelView`, whose strides are in pixels, so it cannot read an odd byte stride. |
+| 2026-11-15 | R6 | A worker waits to send to the core. | spike-1 spec-reviewer 36: a dropped `frame` left its buffer held forever. |
