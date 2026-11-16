@@ -604,8 +604,8 @@ error, except where the row says.
 | Nodes per window | 4096, pending ones counted |
 | Tree depth below the root | 32 |
 | Pending changes before `commit` | 4096 |
-| Buffers per window | 2, each checked when its `buffer` arrives: a window that has had `window` and isn't gone, exactly its size in device pixels, a stride from width × 4 to width × 4 + 256, and an id none of the worker's buffers holds; a window's buffers are closed when it goes, freeing their ids |
-| Surface pixels | 1 to 2048 by 1 to 2048, stride as for buffers |
+| Buffers per window | 2, each checked when its `buffer` arrives: a window that has had `window` and isn't gone, exactly its size in device pixels, a stride from width × 4 to width × 4 + 256 and a multiple of 4, and an id none of the worker's buffers holds; a window's buffers are closed when it goes, freeing their ids |
+| Surface pixels | 1 to 2048 by 1 to 2048, stride as for buffers (a multiple of 4, from width × 4 to width × 4 + 256) |
 | A `frame`'s buffer | one of that window's, that the core has released or never held |
 | A `frame` before the window's `window` | not allowed |
 | A `window` | its id not one this worker has sent `window` for without a later `window-gone` |
@@ -945,3 +945,4 @@ None.
 | 2026-11-16 | Scope, R21, R56 | The allow-list takes `fcntl` only with `F_GET_SEALS` and `F_ADD_SEALS`, through argument rules the sandbox gains. | spike-1 security-reviewer 1: `F_SETOWN` with `O_ASYNC` let a worker signal every other worker. |
 | 2026-11-16 | R56 | Argument rules' limits (8 rules, arguments 0 to 5, 1 to 16 values) and `-EINVAL` cases are named. | spec-5 spec-reviewer 5. |
 | 2026-11-15 | Definitions, R60 | The scale is rounded to 1/256 for the card and windows alike, and device pixels round halves up. | spike-1 bug-reviewer 4: the core and the worker sized buffers with different scales. |
+| 2026-11-16 | Limits (buffers, surface pixels) | A buffer's or surface's stride must also be a multiple of 4. | Decided during the rebuild (a narrowing of our own rule, not of what the user asked): the core reads pixels through `PixelView`, whose strides are in pixels, so it cannot read an odd byte stride. |

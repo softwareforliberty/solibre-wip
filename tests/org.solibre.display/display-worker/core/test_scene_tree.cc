@@ -442,9 +442,15 @@ void TestASurfaceNeedsItsStrideItsBytesAndItsPixels() {
   Expect(Takes(trees, Surface(5, 3, 2, 12, 24), six));
   Expect(Takes(trees, Surface(5, 3, 2, 12 + 256, 12 + 256 + 12), six));
   Expect(Says(trees, Surface(5, 3, 2, 11, 24), six) ==
-         "surface stride 11 is not from its width in bytes to 256 more");
+         "surface stride 11 is not a multiple of 4 from its width in bytes to "
+         "256 more");
   Expect(Says(trees, Surface(5, 3, 2, 269, 300), six) ==
-         "surface stride 269 is not from its width in bytes to 256 more");
+         "surface stride 269 is not a multiple of 4 from its width in bytes to "
+         "256 more");
+  // A stride in the range but not a multiple of 4 cannot be read in pixels.
+  Expect(Says(trees, Surface(5, 3, 2, 14, 30), six) ==
+         "surface stride 14 is not a multiple of 4 from its width in bytes to "
+         "256 more");
   // The last row needs only its width, not a whole stride.
   Expect(Takes(trees, Surface(5, 3, 2, 16, 16 + 12), six));
   Expect(Says(trees, Surface(5, 3, 2, 16, 27), six) ==

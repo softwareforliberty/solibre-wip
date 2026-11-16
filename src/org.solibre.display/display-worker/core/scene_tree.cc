@@ -286,9 +286,11 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Problem("surface is not from 1 by 1 to 2048 by 2048 pixels");
   }
   const std::uint32_t row = m.pixel_width * kBytesPerPixel;
-  if (m.stride < row || m.stride > row + kMaxStridePadding) {
-    return Problem("surface stride " + Number(m.stride) +
-                   " is not from its width in bytes to 256 more");
+  if (m.stride < row || m.stride > row + kMaxStridePadding ||
+      m.stride % kBytesPerPixel != 0) {
+    return Problem(
+        "surface stride " + Number(m.stride) +
+        " is not a multiple of 4 from its width in bytes to 256 more");
   }
   const std::uint64_t needed =
       (static_cast<std::uint64_t>(m.pixel_height - 1) * m.stride) + row;
