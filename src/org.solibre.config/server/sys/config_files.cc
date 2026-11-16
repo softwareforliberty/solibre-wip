@@ -211,14 +211,17 @@ std::expected<Stamp, FileFailure> ConfigFiles::Write(const Address &address,
     ::unlinkat(folder->Get(), staging.c_str(), 0);
     return std::unexpected(FileFailure{written.error()});
   }
+  // The stamp is taken as soon as the file is in place, before the folder's
+  // slow `fsync`: a hand edit made after it must differ from it, or the
+  // server would take the edit for its own write (R30).
+  struct stat info {};
+  if (::fstat(file.Get(), &info) != 0) {
+    return std::unexpected(FileFailure{errno});
+  }
   // The rename is only durable once the folder is, so a failed `fsync` of
   // the folder is a failed write.
   if (auto synced = Sync(folder->Get()); !synced.has_value()) {
     return std::unexpected(FileFailure{synced.error()});
-  }
-  struct stat info {};
-  if (::fstat(file.Get(), &info) != 0) {
-    return std::unexpected(FileFailure{errno});
   }
   return ToStamp(info);
 }

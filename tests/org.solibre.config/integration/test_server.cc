@@ -466,6 +466,9 @@ void TestAHandEditMakesAChangeEventAndIsRepaired() {
   config.Edit([](SettingsV1 &values) { values.count = 5; });
   // Written, so that the hand edit is not mistaken for the server's own.
   CHECK(FileHolds(h.File(1), "count 5", 3000, settle));
+  // The server is done with its own write, folder sync included.
+  ::usleep(500000);
+  settle();
   Seen seen;
   seen.Listen(config);
   // A change in place.
