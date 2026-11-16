@@ -41,8 +41,7 @@ holds whatever rules are already decided for them):
 - Accounts, the secrets store, and user and group lookups.
 - The manifest format, applications and installing `.app` bundles.
 - Component indexes, lookup across scopes, and resolving name clashes.
-- The settings API, and per-user runtime folders, since no users exist
-  yet.
+- Per-user runtime folders, since no users exist yet.
 - Boot counting and automatic fallback, and testing them.
 - Live USB, Secure Boot and localised display names.
 - Verifying the edition image before it's mounted, such as with dm-verity
@@ -304,7 +303,9 @@ holds whatever rules are already decided for them):
   - `/library/caches/editions/<edition-id>`;
   - `/library/logs`.
 
-  A failure is the boot failure `cannot create <path>: <strerror>`.
+  A failure is the boot failure `cannot create <path>: <strerror>`. The
+  edition init then gives the two settings roots to `config`
+  (config-server R54).
 - **R27:** The stage mounts a tmpfs, mode 0755, at `/virtual/runtime`, and
   creates `machine` and `users` in it. A failure to create either is
   R26's boot failure `cannot create <path>: <strerror>`.
@@ -446,7 +447,9 @@ only what the requirements above say.
   - **Runtime:** `/virtual/runtime/users/{user}/` is private to that user:
     no other user can read or write it.
 - **Formats:** files people write, such as manifests and `paths.kdl`, are
-  KDL v2. The settings API decides how program-written data is stored.
+  KDL v2. The config server stores program-written settings at
+  `<scope root>/{bundle}/<schema-version>/<config-name>.kdl`, in a
+  format it owns.
 - **Names:**
   - The fixed segments of hierarchy paths follow the naming rule.
     Placeholder values follow their own rules: `{bundle}` and
@@ -488,6 +491,7 @@ fonts/{bundle}/      plugins/{host-bundle}/{bundle}/   drivers/{edition-id}/{bun
 /users/{user}/library/logs/{bundle}/
 /virtual/devices/  /virtual/processes/  /virtual/kernel/   devtmpfs, proc, sysfs
 /virtual/runtime/machine/{bundle}/     tmpfs
+/virtual/runtime/machine/{bundle}/socket   the config server's socket
 /virtual/runtime/users/{user}/{bundle}/
 /virtual/runtime/users/{user}/temp/
 /volumes/{volume}/                     mounted disks and removable media
@@ -757,3 +761,4 @@ None.
 | 2026-11-14 | The container, R11, Assumptions (host) | The image and volumes are given with `$S`, the checkout suffix (empty in the main checkout). | parallel-checkouts R27: each worktree has its own Docker names. |
 | 2026-11-16 | R18 | The main partition also holds the file `library/settings/machine/org.solibre.display/startup.kdl`, a copy of `src/org.solibre.display/startup.kdl`, mode 0644. | scene-workers R57. |
 | 2026-11-16 | R20 | `src/org.solibre.display/startup.kdl` is an input of `build/solibre.img`. | scene-workers R57. |
+| 2026-11-15 | Out of scope, Formats, tree, R26 | The settings API leaves Out of scope; the config server stores program-written settings; the tree lists `/virtual/runtime/machine/{bundle}/socket`; R26's roots go to `config`. | config-server R68. |

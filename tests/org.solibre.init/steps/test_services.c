@@ -30,6 +30,25 @@
 
 #define KEEPS_FAILING "the display keeps failing; starting a shell on tty1\n"
 
+#define CONFIG_KEEPS_FAILING "the config server keeps failing\n"
+#define EDITION_ROOT SOLIBRE_PATH_LIBRARY_SETTINGS_EDITIONS "/" EDITION
+#define MACHINE_ROOT SOLIBRE_PATH_LIBRARY_SETTINGS_MACHINE
+#define RUNTIME_DIR \
+	SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE "/" SOLIBRE_CONFIG_BUNDLE
+#define CONFIG_IDS "uid=104 gid=104 "
+
+/* An event of the fake owners: a folder given or made, to `config` at 0755. */
+#define GIVE(path) "give " path " " CONFIG_IDS "0755\n"
+#define MAKE_FOLDER(path) "make-folder " path " " CONFIG_IDS "0755\n"
+
+/* The spawn of the config server: the edition id is its one argument. */
+#define CONFIG_SPAWN                                                     \
+	"spawn " KMSG " " SERVICES_DIR_OF(                               \
+		SOLIBRE_CONFIG_BUNDLE) "/" SOLIBRE_CONFIG_SERVER_COMMAND \
+				       " " SOLIBRE_CONFIG_SERVER_COMMAND \
+				       " " EDITION                       \
+				       " |  / 022 uid=104 gid=104 service\n"
+
 static struct pid1 pid1;
 static struct services svc;
 
@@ -227,13 +246,17 @@ static void leaves_tty1_alone_when_it_is_no_console(void)
 	CHECK(svc.released[SERVICE_GROUP_DISPLAY]);
 }
 
-static void starts_the_helpers_before_the_display_core(void)
+static void
+starts_the_config_server_then_the_helpers_then_the_display_core(void)
 {
 	size_t which = SERVICE_ROWS;
 	long long wait_ms = 0;
 
 	fresh();
 
+	CHECK(services_next(&svc, 0, &which, &wait_ms) == SERVICES_START);
+	CHECK(which == SERVICE_CONFIG);
+	services_started(&svc, SERVICE_CONFIG, 66, 0);
 	CHECK(services_next(&svc, 0, &which, &wait_ms) == SERVICES_START);
 	CHECK(which == SERVICE_DEVICE_HELPER);
 	services_started(&svc, SERVICE_DEVICE_HELPER, 77, 0);
@@ -356,7 +379,10 @@ static void copies_the_tables_rules_into_the_services(void)
 	fresh();
 
 	CHECK(svc.count == SERVICE_ROWS);
-	for (size_t row = 0; row < SERVICE_DISPLAY_CORE; row++) {
+	CHECK(svc.rules[SERVICE_CONFIG].policy == SERVICE_BACKS_OFF);
+	CHECK(!svc.rules[SERVICE_CONFIG].sweeps);
+	for (size_t row = SERVICE_DEVICE_HELPER; row < SERVICE_DISPLAY_CORE;
+	     row++) {
 		CHECK(svc.rules[row].group == SERVICE_GROUP_DISPLAY);
 		CHECK(svc.rules[row].needs == 0);
 		CHECK(svc.rules[row].policy == SERVICE_FAILS_GROUP);
@@ -370,14 +396,115 @@ static void copies_the_tables_rules_into_the_services(void)
 	CHECK(svc.rules[SERVICE_DISPLAY_CORE].sweeps);
 }
 
-static void prepares_nothing_when_no_row_has_anything_to_prepare(void)
+static void gives_both_settings_roots_to_config(void)
 {
 	fresh();
 
 	services_step_prepare(&pid1, EDITION);
 
-	CHECK_STR(fake.events, "");
+	CHECK_STR(fake.events, GIVE(EDITION_ROOT) GIVE(MACHINE_ROOT));
 	CHECK_STR(fake.said, "");
+}
+
+static void says_which_root_it_could_not_give_and_gives_the_other(void)
+{
+	fresh();
+	fake.fail_give_at = EDITION_ROOT;
+	fake.give_err = -EIO;
+
+	services_step_prepare(&pid1, EDITION);
+
+	CHECK_STR(fake.calls, GIVE(EDITION_ROOT) GIVE(MACHINE_ROOT));
+	CHECK_STR(fake.said, "cannot give " EDITION_ROOT
+			     " to the config server: Input/output error\n");
+}
+
+static void says_a_root_that_is_no_folder_is_not_one(void)
+{
+	fresh();
+	fake.fail_give_at = MACHINE_ROOT;
+	fake.give_err = -ENOTDIR;
+
+	services_step_prepare(&pid1, EDITION);
+
+	CHECK_STR(fake.said, "cannot give " MACHINE_ROOT
+			     " to the config server: Not a directory\n");
+}
+
+static void says_a_root_that_does_not_fit_with_the_path_it_could_hold(void)
+{
+	char edition[400];
+
+	fresh();
+	memset(edition, 'e', sizeof(edition) - 1);
+	edition[sizeof(edition) - 1] = '\0';
+
+	services_step_prepare(&pid1, edition);
+
+	/* The machine's root is still given, the edition's never tried. */
+	CHECK_STR(fake.calls, GIVE(MACHINE_ROOT));
+	CHECK(strstr(fake.said,
+		     "cannot give " SOLIBRE_PATH_LIBRARY_SETTINGS_EDITIONS
+		     "/eeee") == fake.said);
+	CHECK(strstr(fake.said,
+		     " to the config server: File name too long\n") != NULL);
+}
+
+static void makes_the_runtime_folder_then_starts_the_config_server(void)
+{
+	fresh();
+
+	services_step_start(&pid1, &svc, SERVICE_CONFIG, 500, EDITION);
+
+	CHECK_STR(fake.events, MAKE_FOLDER(RUNTIME_DIR) CONFIG_SPAWN);
+	CHECK(svc.procs[SERVICE_CONFIG].pid == FAKE_FIRST_PID);
+	CHECK_STR(fake.said, "");
+}
+
+static void a_runtime_folder_that_cannot_be_made_is_a_start_failure(void)
+{
+	fresh();
+	fake.folder_err = -EACCES;
+
+	services_step_start(&pid1, &svc, SERVICE_CONFIG, 0, EDITION);
+
+	CHECK_STR(fake.calls, MAKE_FOLDER(RUNTIME_DIR));
+	CHECK_STR(fake.said,
+		  "cannot start the config server: Permission denied\n");
+	CHECK(svc.procs[SERVICE_CONFIG].pid == 0);
+	CHECK(svc.procs[SERVICE_CONFIG].quick_ends == 1);
+	CHECK(!svc.failed[0]);
+}
+
+static void says_why_the_config_server_did_not_start_once_per_run(void)
+{
+	fresh();
+	fake.spawn_err[0] = -ENOENT;
+	fake.spawn_err[1] = -ENOENT;
+
+	services_step_start(&pid1, &svc, SERVICE_CONFIG, 0, EDITION);
+	services_step_start(&pid1, &svc, SERVICE_CONFIG, 1000, EDITION);
+
+	CHECK_STR(fake.said, "cannot start the config server: "
+			     "No such file or directory\n");
+}
+
+static void says_the_config_server_keeps_failing_at_the_third_quick_end(void)
+{
+	fresh();
+	services_started(&svc, SERVICE_CONFIG, 1, 0);
+	CHECK(services_step_ended(&pid1, &svc, 1, 10));
+	services_started(&svc, SERVICE_CONFIG, 2, 1000);
+	CHECK(services_step_ended(&pid1, &svc, 2, 1010));
+	CHECK_STR(fake.said, "");
+	services_started(&svc, SERVICE_CONFIG, 3, 3000);
+
+	CHECK(services_step_ended(&pid1, &svc, 3, 3010));
+
+	CHECK_STR(fake.said, CONFIG_KEEPS_FAILING);
+	/* It fails no group: it is started again, after a longer wait. */
+	CHECK(!svc.failed[0]);
+	CHECK(!svc.failed[SERVICE_GROUP_DISPLAY]);
 }
 
 /* The program path of a row whose bundle has this many characters. */
@@ -418,7 +545,7 @@ int main(void)
 	the_line_is_said_once_5_seconds_pass_with_some_left();
 	flushes_tty1_and_releases_its_shell_when_tty1_is_a_console();
 	leaves_tty1_alone_when_it_is_no_console();
-	starts_the_helpers_before_the_display_core();
+	starts_the_config_server_then_the_helpers_then_the_display_core();
 	writes_the_line_of_a_helper_ended_by_a_signal_to_the_kernel_log();
 	writes_the_line_of_a_core_ended_by_a_signal_to_the_kernel_log();
 	writes_no_line_for_an_exit_whatever_its_status();
@@ -427,7 +554,14 @@ int main(void)
 	a_program_path_fits_exactly_its_length_and_its_nul();
 	a_bundle_that_does_not_fit_its_folder_is_a_failure();
 	copies_the_tables_rules_into_the_services();
-	prepares_nothing_when_no_row_has_anything_to_prepare();
+	gives_both_settings_roots_to_config();
+	says_which_root_it_could_not_give_and_gives_the_other();
+	says_a_root_that_is_no_folder_is_not_one();
+	says_a_root_that_does_not_fit_with_the_path_it_could_hold();
+	makes_the_runtime_folder_then_starts_the_config_server();
+	a_runtime_folder_that_cannot_be_made_is_a_start_failure();
+	says_why_the_config_server_did_not_start_once_per_run();
+	says_the_config_server_keeps_failing_at_the_third_quick_end();
 	a_bundle_folder_of_exactly_the_buffers_size_is_cut_and_refused();
 	return check_status();
 }

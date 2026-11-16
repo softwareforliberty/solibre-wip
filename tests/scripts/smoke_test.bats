@@ -1,6 +1,6 @@
 # Covers: filesystem-hierarchy R35, R36, R37; console-shell R37;
 # process-identities R19; gui-toolchain R41; display-core R1, R8, R13, R25,
-# R43, R58, R59
+# R43, R58, R59; config-server R61, Q3
 #
 # The smoke test runs against a fake `brew` and a fake QEMU. The fake QEMU
 # records its command line and its pid. A direct boot writes a scripted
@@ -343,6 +343,69 @@ worker_identities_reply() {
   [ -z "${FAKE_SECOND_SOCKET_GROUP:-}" ] || lines+=("srw-rw----    1 101      ${FAKE_SECOND_SOCKET_GROUP}             0 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/workers/84")
   printf '%s\r\n' "${lines[@]}" | head -c -2
 }
+# What the guest prints for the config server step: the status lines of the
+# server, the entries it owns and its cpu times twice. FAKE_CFG_* change one
+# thing each.
+config_server_reply() {
+  local caps=0000000000000000 lines=()
+  [ -z "${FAKE_CFG_CAPS:-}" ] || caps=0000000000000400
+  lines+=($'Uid:\t104\t104\t104\t104' $'Gid:\t104\t104\t104\t104' "Groups:"
+    "CapPrm:	0000000000000000" "CapEff:	${caps}"
+    "CapAmb:	0000000000000000" "NoNewPrivs:	1" "Seccomp:	2"
+    "owner 104:104 755 /library/settings/editions/dev"
+    "owner 104:104 755 /library/settings/machine"
+    "owner 104:104 755 /virtual/runtime/machine/org.solibre.config"
+    "owner 104:104 666 /virtual/runtime/machine/org.solibre.config/socket"
+    "cpu 3 4 | 3 ${FAKE_CFG_CPU:-4}")
+  printf '%s\r\n' "${lines[@]}" | head -c -2
+}
+# The seven values of version 1 that the probe shows: the count and the tool
+# are given.
+config_values() {
+  local lines=("count $1" 'title "probe"' "tool \"$2\"" "view/zoom 1.0"
+    'view/tint "#ff0000"' 'tags "a"' "enabled #true")
+  printf '%s\r\n' "${lines[@]}"
+}
+# What the guest prints for `config fresh defaults`.
+config_fresh_reply() {
+  { config_values 1 brush
+    printf '%s\r\n' "ms ${FAKE_CFG_MS:-120}" "status 0" \
+      "104 104 ${FAKE_CFG_MODE:-644}"; } | head -c -2
+}
+# What the guest prints for `config survives restart`.
+config_restart_reply() {
+  { printf '%s\r\n' "ms 90" "status 0" "pids ${FAKE_CFG_PIDS-changed}" "ms 100"
+    config_values 7 pen
+    printf '%s\r\n' "status 0"; } | head -c -2
+}
+# What the guest prints for `config heals`: the seven values, the modes, the
+# file as it is then, and the kernel log's line.
+config_heals_reply() {
+  local log="<4>config-server: /library/settings/editions/dev/org.solibre.config-probe/1/probe.kdl: count: invalid value; serving the default"
+  [ -z "${FAKE_CFG_NO_LOG:-}" ] || log="<6>nothing"
+  { config_values 1 pen
+    [ -z "${FAKE_CFG_EXTRA:-}" ] || printf 'count 5\r\n'
+    printf '%s\r\n' "ms 110" "status 0" "mode 755 644" \
+      "// Written by the config server" "config schema=1 {" '    count "lots"' \
+      '    title "probe"' "}" "${log}"; } | head -c -2
+}
+# What the guest prints for `config hand edit`.
+config_hand_edit_reply() {
+  { printf '%s\r\n' "ms ${FAKE_CFG_MS_EDIT:-600}" "watching"
+    [ -n "${FAKE_CFG_NO_EVENT:-}" ] || printf '%s\r\n' "changed count"
+    config_values 9 pen
+    printf '%s\r\n' "status 0" "104 104 644"; } | head -c -2
+}
+# What the guest prints for `config migrates`: the sum before and after, the
+# values of version 2, and the folders.
+config_migrates_reply() {
+  local sum=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  local file=/library/settings/editions/dev/org.solibre.config-probe/1/probe.kdl
+  printf '%s\r\n' "${sum}  ${file}" "count 9" 'title "probe"' "view/zoom 1.0" \
+    'view/tint "#ff0000"' 'view/tool "pen"' "view/grid #false" 'tags "a"' \
+    "enabled #true" "ms 130" "${FAKE_CFG_SUM_AFTER:-${sum}}  ${file}" "1 2" \
+    | head -c -2
+}
 while read -r -N1 ch <&4; do
   buf+="${ch}"
   printf '%s' "${ch}" >>"${typed}"
@@ -433,6 +496,14 @@ while read -r -N1 ch <&4; do
     *'kill -9 $core;'*$'\r') reply "$(fall_back_reply)" ;;
     *'echo "bashtty $t"'*$'\r') reply "$(fallen_back_reply)" ;;
     *'echo "stale $bad"'*$'\r') reply "stale ${FAKE_STALE:-0}" ;;
+    *'config-server'*'echo "cpu $a | $b"'$'\r') reply "$(config_server_reply)" ;;
+    *'config-probe show 1; echo "status $?"; for t'*$'\r')
+      reply "$(config_fresh_reply)"
+      ;;
+    *'config-probe set 1 count=7'*$'\r') reply "$(config_restart_reply)" ;;
+    *'chmod 777 $P/1;'*$'\r') reply "$(config_heals_reply)" ;;
+    *'config-probe watch 1 10;'*$'\r') reply "$(config_hand_edit_reply)" ;;
+    *'config-probe show 2;'*$'\r') reply "$(config_migrates_reply)" ;;
     *'echo "cpu '*$'\r') reply "cpu 5 6 | 5 ${FAKE_CPU:-6}" ;;
     *'echo "status $?"'$'\r') reply "status 130" ;;
     *'cho edited'$'\001'e$'\r') reply "edited" ;;
@@ -704,7 +775,9 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
     "scene shown" "display identities" "machine keys off" "cursor follows"
     "relative move" "button hover" "button click" "typing" "keyboard hotplug"
     "frame time" "idle core" "display restarts" "seat restarts"
-    "display falls back" "root listing after display" "powers off")
+    "display falls back" "config server" "config fresh defaults"
+    "config survives restart" "config heals" "config hand edit"
+    "config migrates" "root listing after display" "powers off")
   # jscpd:ignore-start: the order check that the helper rows case repeats with its own labels
   local previous=-1 position label
   for label in "${labels[@]}"; do
@@ -1461,6 +1534,86 @@ hotplug_trace() {
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"  FAIL  idle core"* ]]
+}
+
+# Covers: config-server R61
+@test "config server fails when the server holds a capability" {
+  FAKE_CFG_CAPS=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  config server"* ]]
+}
+
+# Covers: config-server R61
+@test "config server fails when its cpu time grew while it was idle" {
+  FAKE_CFG_CPU=5 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  config server"* ]]
+}
+
+# Covers: config-server R61
+@test "config fresh defaults fails when the file's mode is not 644" {
+  FAKE_CFG_MODE=600 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  config fresh defaults"* ]]
+}
+
+# Covers: config-server R61
+@test "config fresh defaults fails when the probe took 3 seconds" {
+  FAKE_CFG_MS=3000 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  config fresh defaults"* ]]
+}
+
+# Covers: config-server R61
+@test "config survives restart fails when the server's pid did not change" {
+  FAKE_CFG_PIDS='' run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  config survives restart"* ]]
+}
+
+# Covers: config-server R61
+@test "config heals fails when the probe showed an eighth value line" {
+  FAKE_CFG_EXTRA=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  config heals"* ]]
+}
+
+# Covers: config-server R61
+@test "config heals fails when the kernel log has no line for the invalid value" {
+  FAKE_CFG_NO_LOG=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  config heals"* ]]
+}
+
+# Covers: config-server R61
+@test "config hand edit fails when no change event came" {
+  FAKE_CFG_NO_EVENT=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  config hand edit"* ]]
+}
+
+# Covers: config-server R61
+@test "config hand edit fails when the event took 3 seconds" {
+  FAKE_CFG_MS_EDIT=3000 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  config hand edit"* ]]
+}
+
+# Covers: config-server R61
+@test "config migrates fails when version 1's file changed" {
+  FAKE_CFG_SUM_AFTER=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  config migrates"* ]]
 }
 
 # Covers: display-core R42

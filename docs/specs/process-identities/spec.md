@@ -221,6 +221,7 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
 | `display-worker` | 101 | 101 | every scene worker |
 | `app` | 102 | 102 | every app |
 | `display-sweeper` | 103 | 103 | the short-lived children that end every process of the other three (scene-workers R13, R52, R53), and nothing else |
+| `config` | 104 | 104 | the config server |
 
 ### Identities file
 
@@ -427,3 +428,4 @@ None.
 | 2026-11-16 | R12 | `sandbox_enter_args` returns `-EINVAL` for a bad argument rule, naming each case. | scene-workers R56 and spike-2 spec-reviewer 3. |
 | 2026-11-18 | Identities | The table gains `display-sweeper` (103, 103), the identity of the kill-all children of scene-workers R13, R52 and R53. | scene-workers: the user's decision of 2026-11-18 (rebuild review 3 security-reviewer 1): a process of the swept identity could stop a child that held that identity's ids. |
 | 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |
+| 2026-11-15 | Identities | The table gains `config` 104 104, the config server. | config-server R66, and its port onto the master that gave 103 to `display-sweeper`. |

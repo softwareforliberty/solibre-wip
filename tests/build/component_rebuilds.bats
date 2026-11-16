@@ -16,7 +16,8 @@
 forced=(
   build/obj/settings/musl build/obj/settings/bash build/obj/settings/toybox
   build/obj/init-flags build/obj/udev-flags build/obj/gui-check-flags
-  build/obj/kdl-flags build/obj/service-kit-flags build/obj/device-helper-flags
+  build/obj/kdl-flags build/obj/service-kit-flags build/obj/config-flags
+  build/obj/device-helper-flags
   build/obj/process-helper-flags
   build/obj/display-flags
   build/obj/sandbox-musl-flags build/obj/display-graphics-flags
@@ -55,12 +56,13 @@ xkbdata_pin=vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
 chain=(udev freetype libevdev mtdev xkbcommon harfbuzz libinput)
 
 identities=build/obj/include/solibre/identities.h
-# The KDL parser's, the service kit's and the display's graphics archives follow their
-# stamps with an empty recipe, as a digest does, so each takes its stamp's time
+# The KDL parser's, the service kit's, the config library's and the display's
+# graphics archives follow their stamps with an empty recipe, as a digest does, so each takes its stamp's time
 # for the probe too: "archive stamp" pairs.
 archives=(
   "build/obj/kdl/libkdl.a build/obj/stamps/kdl"
   "build/obj/service-kit/libservicekit.a build/obj/stamps/service-kit"
+  "build/obj/config/libconfig.a build/obj/stamps/config-lib"
   "build/obj/display-graphics/libdisplay-graphics.a build/obj/stamps/display-graphics"
 )
 
@@ -145,8 +147,8 @@ plan() {
 remade() {
   local steps
   steps="$(plan "$@")"
-  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.(gui-check/gui-check|display/device-helper|display/display-core|display/process-helper|display/display-worker|display/test-client)\.new' <<<"${steps}" \
-    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-o .*/(gui-check\|device-helper\|display-core\|process-helper\|display-worker\|test-client)\.new$|\1|; s|/sysroot$||; s|.*/||' \
+  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.(gui-check/gui-check|display/device-helper|display/display-core|display/process-helper|display/display-worker|display/test-client|config/config-server|config/config-probe)\.new' <<<"${steps}" \
+    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-o .*/(gui-check\|device-helper\|display-core\|process-helper\|display-worker\|test-client\|config-server\|config-probe)\.new$|\1|; s|/sysroot$||; s|.*/||' \
     | LC_ALL=C sort | tr '\n' ' '
 }
 
@@ -214,8 +216,8 @@ probe() {
 }
 
 # Covers: process-identities R20, gui-toolchain R14
-@test "the identities file remakes gui-check, the helpers, the display core and the worker alone, which read the display identities' ids" {
-  [[ "$(probe config/identities.kdl)" == "device-helper display-core display-worker gui-check process-helper " ]]
+@test "the identities file remakes gui-check, the helpers, the display core, the worker and the config server alone, which read the identities' ids" {
+  [[ "$(probe config/identities.kdl)" == "config-server device-helper display-core display-worker gui-check process-helper " ]]
 }
 
 # Covers: gui-toolchain R14
@@ -345,8 +347,8 @@ probe() {
 # Covers: display-core R48
 @test "a source of the display core remakes the display core alone, one of a helper that helper alone, one of helper-common both helpers, and a shared one every program that links it" {
   [[ "$(probe src/org.solibre.display/display-core/main.cc)" == "display-core " ]]
-  [[ "$(probe src/org.solibre.service-kit/kit/event_loop.cc)" == "display-core " ]]
-  [[ "$(probe src/org.solibre.kdl/core/parser.cc)" == "display-core display-worker " ]]
+  [[ "$(probe src/org.solibre.service-kit/kit/event_loop.cc)" == "config-probe config-server display-core " ]]
+  [[ "$(probe src/org.solibre.kdl/core/parser.cc)" == "config-probe config-server display-core display-worker " ]]
   [[ "$(probe src/org.solibre.display/device-helper/main.cc)" == "device-helper " ]]
   [[ "$(probe src/org.solibre.display/device-helper/sys/service.cc)" == "device-helper " ]]
   [[ "$(probe src/org.solibre.display/process-helper/main.cc)" == "process-helper " ]]
@@ -381,6 +383,17 @@ probe() {
 @test "a shared source remakes the programs that link it, and a drawing source those that draw" {
   [[ "$(probe src/org.solibre.display/shared/runtime_layout.cc)" == "device-helper display-core display-worker process-helper test-client " ]]
   [[ "$(probe src/org.solibre.display/drawing/geometry.cc)" == "display-core display-worker " ]]
+}
+
+# Covers: config-server R64
+@test "a source of the server remakes the server alone, one of the probe the probe alone, and a core one both, with the library's" {
+  [[ "$(probe src/org.solibre.config/server/main.cc)" == "config-server " ]]
+  [[ "$(probe src/org.solibre.config/server/sys/server.cc)" == "config-server " ]]
+  [[ "$(probe src/org.solibre.config/probe/main.cc)" == "config-probe " ]]
+  [[ "$(probe src/org.solibre.config/probe/sys/opener.cc)" == "config-probe " ]]
+  [[ "$(probe src/org.solibre.config/core/client.cc)" == "config-probe config-server " ]]
+  [[ "$(probe src/org.solibre.config/file/fixup.cc)" == "config-probe config-server " ]]
+  [[ "$(probe src/org.solibre.config/manifest.kdl)" == "" ]]
 }
 
 # Covers: display-core R48, R50, R57

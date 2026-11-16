@@ -67,6 +67,10 @@ namespace solibre::config::messages {
 [[nodiscard]] std::string Ended(Uid uid, std::string_view problem);
 /// R50.
 [[nodiscard]] std::string CannotCreate(std::string_view path, int error);
+/// R49: the server's arguments aren't one edition id.
+[[nodiscard]] std::string Usage();
+/// Any other fatal error: `<what failed>: <strerror>`.
+[[nodiscard]] std::string Fatal(std::string_view what, int error);
 
 }  // namespace solibre::config::messages
 

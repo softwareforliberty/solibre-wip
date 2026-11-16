@@ -67,9 +67,14 @@ readonly DISPLAY_EDGES=("${DISPLAY_CORE_DIR}/devices/*"
 # The native C++ runtime's config, which the build writes, and the folders the
 # C++ includes name its headers from, and the generated headers' folder.
 readonly NATIVE_CXX_CFG="build/obj/settings/native-cxx.cfg"
+# The config server's main reads the sandbox's header, and the bundle ids the
+# Makefile gives it (CONFIG_BUNDLE, DISPLAY_BUNDLE and ACCOUNTS_BUNDLE).
 readonly CXX_INCLUDES=(-Isrc/org.solibre.udev -Isrc/org.solibre.gui-check
   -Isrc/org.solibre.kdl -Isrc/org.solibre.display -Isrc/org.solibre.sandbox
-  -Isrc/org.solibre.service-kit -Ibuild/obj/include -Ibuild/obj/protogen)
+  -Isrc/org.solibre.service-kit -Ibuild/obj/include -Ibuild/obj/protogen
+  '-DSOLIBRE_CONFIG_BUNDLE="org.solibre.config"'
+  '-DSOLIBRE_DISPLAY_BUNDLE="org.solibre.display"'
+  '-DSOLIBRE_ACCOUNTS_BUNDLE="org.solibre.accounts"')
 readonly VENV="/opt/solibre-python/bin"
 
 # The init core may include only these C standard headers and its own

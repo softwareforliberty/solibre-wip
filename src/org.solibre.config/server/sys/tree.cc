@@ -115,6 +115,8 @@ std::expected<std::string, ReplaceError> ReplaceByCopy(
 
 }  // namespace
 
+Owner ProcessOwner() { return Owner{::geteuid(), ::getegid()}; }
+
 Stamp ToStamp(const struct stat &info) {
   Stamp stamp;
   stamp.dev = static_cast<std::uint64_t>(info.st_dev);

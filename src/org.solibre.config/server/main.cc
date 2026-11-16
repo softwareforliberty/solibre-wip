@@ -1,0 +1,104 @@
+// The config server (R49 to R52): the steps in order, and nothing else.
+#include <solibre/identities.h>
+
+#include <algorithm>
+#include <csignal>
+#include <cstddef>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "kit/event_loop.h"
+#include "server/core/access.h"
+#include "server/core/configs.h"
+#include "server/core/hub.h"
+#include "server/core/layout.h"
+#include "server/core/messages.h"
+#include "server/sys/config_files.h"
+#include "server/sys/locations.h"
+#include "server/sys/log.h"
+#include "server/sys/sandbox.h"
+#include "server/sys/server.h"
+#include "server/sys/socket.h"
+#include "server/sys/tree.h"
+#include "server/sys/watcher.h"
+
+namespace {
+
+namespace config = solibre::config;
+namespace kit = solibre::kit;
+
+using config::StderrLog;
+
+// Logs a fatal error and gives the exit status.
+int Fatal(StderrLog &log, const std::string &what, int error) {
+  log.Line(config::messages::Fatal(what, error));
+  return 1;
+}
+
+// What `app` and the display may use, and which ids are reserved (R42, R76).
+config::AccessPolicy Policy() {
+  config::AccessPolicy policy;
+  policy.display_uid = SOLIBRE_IDENTITY_DISPLAY_UID;
+  policy.app_uid = SOLIBRE_IDENTITY_APP_UID;
+  policy.display_bundle = SOLIBRE_DISPLAY_BUNDLE;
+  policy.reserved = {SOLIBRE_DISPLAY_BUNDLE, SOLIBRE_ACCOUNTS_BUNDLE};
+  return policy;
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  StderrLog log;
+  // 1. SIGTERM waits for the loop, and SIGHUP, which console-shell sends
+  // straight after it, is ignored (R52).
+  if (auto blocked = kit::BlockTermination(); !blocked.has_value()) {
+    return Fatal(log, "block SIGTERM", blocked.error());
+  }
+  // SIGHUP comes with <csignal>, which the include check doesn't know.
+  // NOLINTNEXTLINE(misc-include-cleaner)
+  std::signal(SIGHUP, SIG_IGN);
+  // 2. The one argument is the edition id (R49).
+  const std::span<char *> args(argv, static_cast<std::size_t>(argc));
+  if (args.size() != 2 || !config::IsEditionId(args[1])) {
+    log.Line(config::messages::Usage());
+    return 1;
+  }
+  // 3. The layout, the access rules and the owner of what the server makes.
+  const config::Layout layout(config::SettingsRoots(args[1]));
+  const config::AccessPolicy policy = Policy();
+  const config::Tree tree(
+      layout, config::ProcessOwner(),
+      [&policy](std::string_view app) {
+        return std::ranges::find(policy.reserved, app) != policy.reserved.end();
+      },
+      log);
+  config::ConfigFiles files(layout, tree);
+  // 4. The loop and the watcher.
+  auto watcher = config::Watcher::Create(layout);
+  if (!watcher.has_value()) {
+    return Fatal(log, "inotify", watcher.error());
+  }
+  auto loop = kit::EventLoop::Create();
+  if (!loop.has_value()) {
+    return Fatal(log, "event loop", loop.error());
+  }
+  config::Configs configs(files, **watcher, log, layout);
+  config::Hub hub(configs, policy, log);
+  // 5. Bind and listen (R50), which logs its own failure.
+  const std::string socket = config::SocketPath(SOLIBRE_CONFIG_BUNDLE);
+  auto listener = config::OpenSocket(socket, log);
+  if (!listener.has_value()) {
+    return 1;
+  }
+  // 6. The sandbox (R51).
+  if (auto entered = config::EnterSandbox(); !entered.has_value()) {
+    return Fatal(log, "sandbox", entered.error());
+  }
+  // 7. Serve until SIGTERM.
+  config::Server server(**loop, std::move(*listener), hub, configs, **watcher,
+                        socket);
+  return server.Run();
+}

@@ -145,7 +145,7 @@ data_listing() {
 new_elf_files() {
   local entry folder file
   local -a folders=("${tree}/commands/org.solibre.gui-check"
-    "${tree}/services/org.solibre.display")
+    "${tree}/services/org.solibre.display" "${tree}/services/org.solibre.config")
   for entry in "${library_bundles[@]}"; do
     folders+=("${tree}/libraries/${entry%%:*}")
   done
@@ -229,6 +229,10 @@ expected_listing() {
     'libraries/org.libc.musl/1/libc.so f 755' \
     'libraries/org.libc.musl/1/manifest.kdl f 644' \
     'services d 755' \
+    'services/org.solibre.config d 755' \
+    'services/org.solibre.config/config-probe f 755' \
+    'services/org.solibre.config/config-server f 755' \
+    'services/org.solibre.config/manifest.kdl f 644' \
     'services/org.solibre.display d 755' \
     'services/org.solibre.display/device-helper f 755' \
     'services/org.solibre.display/display-core f 755' \
@@ -310,6 +314,31 @@ expected_listing() {
   [[ "$(new_elf_files)" == *"${folder}/process-helper"* ]]
   [[ ! -e "${folder}/seat-helper" ]]
   [[ ! -e "${folder}/display-probe" ]]
+}
+
+# Covers: config-server R63
+@test "the config bundle holds the server, the probe and a copy of its manifest (R63)" {
+  extract
+  local folder="${tree}/services/org.solibre.config"
+
+  cmp "${folder}/manifest.kdl" src/org.solibre.config/manifest.kdl
+  cmp "${folder}/config-server" build/obj/bundles/org.solibre.config/config-server
+  cmp "${folder}/config-probe" build/obj/bundles/org.solibre.config/config-probe
+  [[ "$(new_elf_files)" == *"${folder}/config-server"* ]]
+  [[ "$(new_elf_files)" == *"${folder}/config-probe"* ]]
+}
+
+# Covers: config-server R51, R63
+@test "the config server and the probe need the C++ runtime and the C library alone (R51)" {
+  extract
+  local program needed
+
+  for program in config-server config-probe; do
+    run readelf -d "${tree}/services/org.solibre.config/${program}"
+    needed="$(sed -n 's/.*(NEEDED).*Shared library: \[\(.*\)\]/\1/p' <<<"${output}" | LC_ALL=C sort)"
+    [[ "${needed}" == "libc++.so.1
+libc.so" ]]
+  done
 }
 
 # Covers: gui-toolchain R37
@@ -398,7 +427,8 @@ expected_listing() {
   while IFS= read -r file; do
     run readelf -lW "${file}"
     if [[ "${file}" == */commands/org.solibre.gui-check/gui-check ||
-      "${file}" == */services/org.solibre.display/* ]]; then
+      "${file}" == */services/org.solibre.display/* ||
+      "${file}" == */services/org.solibre.config/* ]]; then
       programs=$((programs + 1))
       [[ "${output}" == *"Requesting program interpreter: ${loader}]"* ]]
     else
@@ -406,7 +436,7 @@ expected_listing() {
       [[ "${output}" != *"Requesting program interpreter"* ]]
     fi
   done < <(new_elf_files)
-  [[ "${programs}" -eq 6 ]]
+  [[ "${programs}" -eq 8 ]]
 }
 
 # Covers: display-core R8, R47; gui-toolchain R40; seat-helper-split R28

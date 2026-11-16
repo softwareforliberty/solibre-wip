@@ -142,4 +142,10 @@ std::string CannotCreate(std::string_view path, int error) {
   return Line({"cannot create ", path, ": ", ErrorText(error)});
 }
 
+std::string Usage() { return Line({"usage: config-server <edition-id>"}); }
+
+std::string Fatal(std::string_view what, int error) {
+  return Line({what, ": ", ErrorText(error)});
+}
+
 }  // namespace solibre::config::messages

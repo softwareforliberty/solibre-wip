@@ -152,6 +152,13 @@ void TestToStampGivesWhatFstatFound(const ScratchTree &tree) {
             info.st_ctim.tv_nsec);
 }
 
+void TestTheProcessOwnerIsTheEffectiveUserAndGroup(
+    const ScratchTree & /*tree*/) {
+  const Owner owner = solibre::config::ProcessOwner();
+  CHECK(owner.uid == ::geteuid());
+  CHECK(owner.gid == ::getegid());
+}
+
 void TestAFolderOpensButALinkOrAFileDoesNot(const ScratchTree &tree) {
   const fs::path root = tree.Root();
   tree.Dir("real");
@@ -522,6 +529,7 @@ void TestAStagingFileStillTakenFailsTheWalkAndKeepsTheOldFile(
 int main(int argc, char **argv) {
   RunTreeCases(argc, argv,
                {TestToStampGivesWhatFstatFound,
+                TestTheProcessOwnerIsTheEffectiveUserAndGroup,
                 TestAFolderOpensButALinkOrAFileDoesNot,
                 TestARegularFileOpensAndAnythingElseIsUnreadable,
                 TestAFileSwappedAfterTheWalkIsUnreadable,

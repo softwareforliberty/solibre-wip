@@ -18,6 +18,7 @@
 
 /* The rows of the table, which is also the start order. */
 enum service_index {
+	SERVICE_CONFIG,
 	SERVICE_DEVICE_HELPER,
 	SERVICE_PROCESS_HELPER,
 	SERVICE_DISPLAY_CORE,
@@ -25,7 +26,7 @@ enum service_index {
 };
 
 /* The group the display's three processes share. */
-#define SERVICE_GROUP_DISPLAY 0
+#define SERVICE_GROUP_DISPLAY 1
 
 /**
  * struct service_row - One service: what to decide by, what to run and say.

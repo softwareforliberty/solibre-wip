@@ -164,7 +164,9 @@ dir "virtual" id="virtual" {
     dir "kernel" id="virtual-kernel"
     dir "runtime" id="virtual-runtime" {
         dir "machine" id="virtual-runtime-machine" {
-            dir "{bundle}" id="virtual-runtime-machine-bundle"
+            dir "{bundle}" id="virtual-runtime-machine-bundle" {
+                file "socket" id="virtual-runtime-machine-bundle-socket"
+            }
         }
         dir "users" id="virtual-runtime-users" {
             dir "{user}" id="virtual-runtime-users-user" {

@@ -237,10 +237,10 @@ session. The developer uses the result through `make run` and
   R26's boot failure `cannot create <path>: <strerror>`), sets up the
   handling of shutdown requests (a failure is the boot failure
   `cannot set up shutdown: <strerror>`), lowers the kernel's console log
-  level (R42), then starts the display's seat helper and core (the
-  display-core spec's R32) and a console shell on each console but `tty1`,
-  in the order R27 gives. The shell for `tty1` starts only after a display
-  failure (the display-core spec's R35).
+  level (R42), then starts the config server, the display's seat helper
+  and core (the display-core spec's R32) and a console shell on each
+  console but `tty1`, in the order R27 gives. The shell for `tty1` starts
+  only after a display failure (the display-core spec's R35).
   Now: seat-helper-split R22.
 - **R26:** With `poweroff` on the command line, the edition init behaves
   as old R32 says: it prints `init: powering off`, syncs and powers off,
@@ -405,6 +405,10 @@ libraries/org.libc.musl/1/libc.so               file 0755
 libraries/org.libc.musl/1/manifest.kdl          file 0644
 services/                                       dir 0755
 services/org.solibre.display/                   dir 0755 (display-core R47: display-core, device-helper and process-helper file 0755, manifest.kdl file 0644, themes/ dir 0755 with solibre.kdl file 0644)
+services/org.solibre.config/                    dir 0755
+services/org.solibre.config/config-server       file 0755
+services/org.solibre.config/config-probe        file 0755
+services/org.solibre.config/manifest.kdl        file 0644
 ```
 
 ### Console shell
@@ -781,3 +785,4 @@ smoke test makes a second UEFI boot at scale 2 for `frame time at scale 2`
 | 2026-11-13 | R36, R40, Assumptions | `make run` uses `-serial mon:stdio`: Ctrl-C reaches the guest and Ctrl-A then X quits QEMU; the Ctrl-C known limit is replaced by a User decision entry. | display-core R51, R52, decided by the user. |
 | 2026-11-13 | Smoke test | The whole-log checks also run over the second UEFI boot, display-core R43's `frame time at scale 2`. | display-core R52, rebuild-1 spec-reviewer 8. |
 | 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |
+| 2026-11-15 | R25, Edition layout | Init starts the config server before the seat helper; the layout gains the config bundle's entries. | config-server R71. |

@@ -12,6 +12,7 @@
 #include "../../../src/org.solibre.init/sys/efi.h"
 #include "../../../src/org.solibre.init/sys/events.h"
 #include "../../../src/org.solibre.init/sys/files.h"
+#include "../../../src/org.solibre.init/sys/owners.h"
 #include "../../../src/org.solibre.init/sys/pid1.h"
 #include "../../../src/org.solibre.init/sys/process.h"
 #include "../../../src/org.solibre.init/sys/rootfs.h"
@@ -295,6 +296,22 @@ int rootfs_move_mount(const char *from, const char *to)
 	if (fake.fail_move_at && !strcmp(from, fake.fail_move_at))
 		return fake.move_err;
 	return 0;
+}
+
+int owners_give(const char *path, uid_t uid, gid_t gid, mode_t mode)
+{
+	record("give %s uid=%u gid=%u %#o", path, (unsigned int)uid,
+	       (unsigned int)gid, (unsigned int)mode);
+	if (fake.fail_give_at && !strcmp(path, fake.fail_give_at))
+		return fake.give_err;
+	return 0;
+}
+
+int owners_make_folder(const char *path, uid_t uid, gid_t gid, mode_t mode)
+{
+	record("make-folder %s uid=%u gid=%u %#o", path, (unsigned int)uid,
+	       (unsigned int)gid, (unsigned int)mode);
+	return fake.folder_err;
 }
 
 int rootfs_delete_initramfs(char *failed, size_t size)

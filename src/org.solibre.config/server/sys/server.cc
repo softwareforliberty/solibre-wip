@@ -1,0 +1,198 @@
+#include "server/sys/server.h"
+
+#include <fcntl.h>
+#include <sys/epoll.h>  // NOLINT(misc-include-cleaner)
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
+
+#include "core/protocol.h"
+#include "kit/clock.h"
+#include "kit/event_loop.h"
+#include "kit/seqpacket.h"
+#include "kit/unique_fd.h"
+#include "server/core/configs.h"
+#include "server/core/hub.h"
+#include "server/core/ports.h"
+#include "server/sys/watcher.h"
+
+namespace solibre::config {
+
+namespace {
+
+// The most messages one connection has taken in a turn, so that a client that
+// never stops sending can't keep the others waiting (R46): the rest are read
+// the next time the loop finds the socket readable.
+constexpr int kMessagesPerTurn = 64;
+// What a send leaves to close, or a close leaves to send, settles in a few
+// rounds: a refusal goes out before the connection ends.
+constexpr int kSettleRounds = 4;
+
+}  // namespace
+
+Server::Server(kit::EventLoop &loop, kit::UniqueFd listener, Hub &hub,
+               Configs &configs, Watcher &watcher, std::string socket_path)
+    : loop_(loop),
+      listener_(std::move(listener)),
+      hub_(hub),
+      configs_(configs),
+      watcher_(watcher),
+      socket_path_(std::move(socket_path)) {}
+
+int Server::Run() {
+  if (!loop_.Watch(listener_.Get(), [this](std::uint32_t) { OnAccept(); })
+           .has_value() ||
+      !loop_.Watch(watcher_.Fd(), [this](std::uint32_t) { OnWatch(); })
+           .has_value()) {
+    return 1;
+  }
+  loop_.OnTimer([this] { OnTimer(); });
+  Settle();
+  const int status = loop_.Run();
+  // R52: every unwritten change, then the socket.
+  configs_.FlushAll(kit::NowMs());
+  ::unlinkat(AT_FDCWD, socket_path_.c_str(), 0);
+  return status;
+}
+
+void Server::OnAccept() {
+  // One connection a turn: the listener is level-triggered, so the loop comes
+  // back for the next, and never waits for one that isn't there.
+  auto accepted = kit::Accept(listener_.Get());
+  if (!accepted.has_value()) {
+    return;
+  }
+  const ConnId conn = next_++;
+  if (!hub_.Accepted(conn, accepted->uid, kit::NowMs())) {
+    return;
+  }
+  const int fd = accepted->fd.Get();
+  connections_.emplace(conn, Connection{std::move(accepted->fd), false});
+  if (!loop_
+           .Watch(fd, [this, conn](
+                          std::uint32_t events) { OnConnection(conn, events); })
+           .has_value()) {
+    // A connection the loop can't watch can't be served.
+    hub_.HungUp(conn, kit::NowMs());
+    connections_.erase(conn);
+    return;
+  }
+  // The connection's hello is due (R47), which the timer must know.
+  Settle();
+}
+
+void Server::OnConnection(ConnId conn, std::uint32_t events) {
+  if ((events & EPOLLOUT) != 0) {
+    Flush(conn);
+  }
+  if ((events & (EPOLLIN | EPOLLHUP | EPOLLERR)) != 0) {
+    Receive(conn);
+  }
+  Settle();
+}
+
+void Server::Receive(ConnId conn) {
+  for (int taken = 0; taken < kMessagesPerTurn; ++taken) {
+    const auto found = connections_.find(conn);
+    if (found == connections_.end()) {
+      return;
+    }
+    auto incoming = kit::Receive(found->second.fd.Get(), kMaxMessageBytes);
+    if (!incoming.has_value()) {
+      if (incoming.error() != EAGAIN) {
+        hub_.HungUp(conn, kit::NowMs());
+        Close(conn);
+      }
+      return;
+    }
+    Packet packet;
+    packet.bytes = std::move(incoming->bytes);
+    packet.truncated = incoming->truncated;
+    packet.had_control = incoming->had_control;
+    packet.closed = incoming->closed;
+    hub_.Received(conn, packet, kit::NowMs());
+    if (packet.closed) {
+      Close(conn);
+      return;
+    }
+  }
+}
+
+void Server::OnWatch() {
+  for (const Address &address : watcher_.Drain()) {
+    hub_.FileChanged(address, kit::NowMs());
+  }
+  Settle();
+}
+
+void Server::OnTimer() {
+  hub_.Tick(kit::NowMs());
+  Settle();
+}
+
+void Server::Flush(ConnId conn) {
+  const auto found = connections_.find(conn);
+  if (found == connections_.end()) {
+    return;
+  }
+  const int fd = found->second.fd.Get();
+  bool blocked = false;
+  while (const auto front = hub_.Front(conn)) {
+    const auto sent = kit::Send(fd, *front, std::nullopt);
+    if (sent.has_value()) {
+      hub_.Pop(conn);
+    } else if (sent.error() == EAGAIN) {
+      blocked = true;
+      break;
+    } else {
+      hub_.HungUp(conn, kit::NowMs());
+      Close(conn);
+      return;
+    }
+  }
+  if (blocked != found->second.writable) {
+    loop_.SetWritable(fd, blocked);
+    found->second.writable = blocked;
+  }
+  hub_.Flushed(conn, kit::NowMs());
+}
+
+void Server::Close(ConnId conn) {
+  const auto found = connections_.find(conn);
+  if (found == connections_.end()) {
+    return;
+  }
+  loop_.Unwatch(found->second.fd.Get());
+  connections_.erase(found);
+}
+
+void Server::Settle() {
+  for (int round = 0; round < kSettleRounds; ++round) {
+    const auto dirty = hub_.TakeDirty();
+    const auto ended = hub_.TakeEnded();
+    if (dirty.empty() && ended.empty()) {
+      break;
+    }
+    for (const ConnId conn : dirty) {
+      Flush(conn);
+    }
+    // A connection the hub ended gets one last try to send what it holds,
+    // such as the refusal that ended it.
+    for (const ConnId conn : ended) {
+      Flush(conn);
+      Close(conn);
+      hub_.Closed(conn);
+    }
+  }
+  if (const auto due = hub_.NextDue(); due.has_value()) {
+    loop_.ArmTimer(*due);
+  } else {
+    loop_.DisarmTimer();
+  }
+}
+
+}  // namespace solibre::config

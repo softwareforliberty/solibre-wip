@@ -58,6 +58,10 @@ struct fake {
 	int exec_err; // what pid1_exec returns: it only returns on failure
 	const char *fail_mount_at; // target whose mount fails with mount_err
 	int mount_err;		   // a negative errno
+	const char
+		*fail_give_at; // folder whose owners_give fails with give_err
+	int give_err;	       // a negative errno
+	int folder_err;	       // what owners_make_folder returns, negative or 0
 
 	long long now_ms; // the fake clock; events_wait() advances it
 	struct fake_event script[FAKE_SCRIPT]; // what events_wait() returns

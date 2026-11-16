@@ -23,6 +23,9 @@
 
 namespace solibre::config {
 
+/// The owner and group the server's entries have: its own effective ones.
+[[nodiscard]] Owner ProcessOwner();
+
 /// The stamp of what `fstat` found.
 [[nodiscard]] Stamp ToStamp(const struct stat &info);
 

@@ -33,7 +33,8 @@ struct Accepted {
   uid_t uid = 0;
 };
 
-/// Takes the connection that is waiting.
+/// Takes the connection that is waiting. The connection never blocks: a read
+/// with nothing to read gives `EAGAIN`.
 [[nodiscard]] std::expected<Accepted, int> Accept(int listener);
 
 /// Connects to the socket at `path` without waiting. The socket is

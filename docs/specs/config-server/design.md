@@ -1100,7 +1100,7 @@ Every process here has one thread.
      `config`-owned folder; copy what's readable; and rebuild a root-owned
      file of mode 0600 from the defaults. Also check the case after
      `sed -i` as root leaves `probe.kdl` root-owned (`config hand edit`'s
-     `103 103 644`).
+     `104 104 644`).
   2. **Modes:** `fchmodat2` with `AT_SYMLINK_NOFOLLOW` on a mode-0000
      file owned by `config`, through musl 1.2.6, falling back to the raw
      syscall if musl's wrapper needs `/proc`. Also `fchmod` on a 0777
@@ -1131,11 +1131,13 @@ Every process here has one thread.
      `close`, `openat`, `newfstatat`, `fstat`, `getdents64`, `mkdirat`,
      `unlinkat`, `renameat`, `renameat2`, `fchmod`, `fchmodat2`, `fsync`,
      `lseek`, `dup`, `fcntl`, `epoll_wait`, `epoll_pwait`, `epoll_ctl`,
-     `timerfd_settime`, `accept4`, `recvmsg`, `sendmsg`, `getsockopt`,
+     `timerfd_settime`, `accept4`, `recvmsg`, `recvfrom`, `sendmsg`,
+     `getsockopt`,
      `inotify_add_watch`, `inotify_rm_watch`, `clock_gettime`, `mmap`,
      `munmap`, `mremap`, `brk`, `madvise`, `rt_sigprocmask`, `exit_group`,
      and `ioctl` failing with `ENOTTY`. A trace build (a SIGSYS handler
-     instead of the kill) found no other call over the whole smoke test.
+     instead of the kill) found no other call over the whole smoke test;
+     the rebuild adds `recvfrom` (see the change log).
   5. **Hand-edit events end to end** within Q3, and the probe's runs
      within 3 seconds.
   6. **Q4 on btrfs in QEMU:** 64 writes with two `fsync`s each inside 2
@@ -1357,3 +1359,4 @@ whose name has a folder.
 | 2026-11-15 | Server core, Traceability | `AccessPolicy::ClassOf(uid)` gives a `CapClass`, which the `Hub` passes to `Configs::Open` and `Configs` keeps per client for `Write`; the cap is counted afresh from the entries at each `Open`, with no running counter | architecture-reviewer 3 (spike-2 design 1): `Configs` would have decided the identity rule apart from `AccessPolicy`, and a counter would have been a second owner of the unwritten state |
 | 2026-11-15 | Server core, Testing | The cap counts only `Entry::Failing()`, derived from client keys unwritten and a `last_write_failed` flag or a state other than `current`; a debounce on a healthy disk counts nothing | spec-reviewer 3 (spike-2 spec 1): R40 now counts only failing configs; user decision |
 | 2026-11-15 | Server edges | Folder removal's 64 levels cover R20's leftover `.kdl.new`; a staging name still taken fails the write or `Prepare` that needs it | spec-reviewer 4 (spike-2 spec 1): the spec's row now names them |
+| 2026-11-16 | Testing | The final sandbox list gains `recvfrom`, which `Receive` makes when it peeks to tell a hang-up from an empty message | Rebuild 4.8: the smoke test's server was killed on call 45 once a client hung up; the spike's kit peeked another way |

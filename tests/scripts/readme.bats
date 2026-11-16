@@ -175,14 +175,25 @@
   [[ "${row}" == *"libc++ on musl"* && "${row}" != *libstdc++* ]]
 }
 
-# Covers: scene-workers R61
-@test "gui.md's Protocol section names no parser of untrusted data outside the generator" {
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: config-server R73
+@test "the README's layout names the config bundle and its guide" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+
+  [[ "${text}" == *'`src/org.solibre.config/` is the config server'* ]]
+  [[ "${text}" == *'guide for app authors is `docs/guides/config.md`'* ]]
+  [[ -f docs/guides/config.md ]]
+}
+
+# Covers: scene-workers R61; config-server R69
+@test "gui.md's Protocol section names no parser of untrusted data outside the generator but the config server's" {
   local protocol
   protocol="$(sed -n '/^## Protocol/,/^## Input and output/p' docs/architecture/gui.md \
     | tr '\n' ' ' | tr -s ' ')"
 
   [[ "${protocol}" == *"Every parser of untrusted data comes from the one generator"* ]]
-  [[ "${protocol}" != *"hand-written"* && "${protocol}" != *"exception"* ]]
+  [[ "${protocol}" != *"seat helper"* ]]
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.

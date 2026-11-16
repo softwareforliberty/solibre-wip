@@ -119,6 +119,7 @@ EXPANDED_TREE = [
     "/virtual/runtime",
     "/virtual/runtime/machine",
     "/virtual/runtime/machine/{bundle}",
+    "/virtual/runtime/machine/{bundle}/socket",
     "/virtual/runtime/users",
     "/virtual/runtime/users/{user}",
     "/virtual/runtime/users/{user}/{bundle}",
@@ -126,7 +127,10 @@ EXPANDED_TREE = [
     "/volumes",
     "/volumes/{volume}",
 ]
-FILES = ["/system/editions/{edition-id}.img"]
+FILES = [
+    "/system/editions/{edition-id}.img",
+    "/virtual/runtime/machine/{bundle}/socket",
+]
 
 
 def convention(path: str) -> str:
@@ -168,8 +172,8 @@ def test_every_id_follows_the_id_convention() -> None:
     ]
 
 
-# Covers: filesystem-hierarchy R3
-def test_only_the_edition_image_is_a_file() -> None:
+# Covers: filesystem-hierarchy R3; config-server R67
+def test_only_the_edition_image_and_the_config_servers_socket_are_files() -> None:
     nodes = parse(PATHS_FILE.read_text(encoding="utf-8"))
 
     assert files_of(nodes, "/") == FILES

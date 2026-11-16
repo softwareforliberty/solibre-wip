@@ -138,21 +138,41 @@ stand_in_service_kit() {
   printf 'int StandInKitOther() { return 2; }\n' >"${kit}/kit/other.cc"
 }
 
-# A stand-in for the config library's sources, which need the real C++
-# headers: a file in each of core/ and sys/ that defines a function, and the
+# A stand-in for the config bundle's sources, which need the real C++
+# headers: a file in each of core/, sys/ and file/ that defines a function, the
 # small app that is linked with libconfig.a then libservicekit.a, which calls
-# one function of each.
+# one function of each, and the server's and the probe's programs, which call
+# a function of the libraries they link, with a file in each of their layers.
 stand_in_config() {
   local config="$1/src/org.solibre.config"
   local link="$1/tests/org.solibre.config/link"
-  rm -rf "${config:?}/core" "${config}/sys"
-  mkdir -p "${config}/core" "${config}/sys" "${link}"
+  rm -rf "${config:?}/core" "${config}/sys" "${config}/file" \
+    "${config}/server" "${config}/probe"
+  mkdir -p "${config}/core" "${config}/sys" "${config}/file" \
+    "${config}/server/core" "${config}/server/sys" "${config}/probe/core" \
+    "${config}/probe/sys" "${link}"
   printf 'int StandInClient() { return 1; }\n' >"${config}/core/client.cc"
   printf 'int StandInConfigOther() { return 2; }\n' >"${config}/core/other.cc"
   printf 'int StandInEngine() { return 3; }\n' >"${config}/sys/engine.cc"
+  printf 'int StandInFile() { return 4; }\n' >"${config}/file/fixup.cc"
   printf 'int StandInClient();\nint StandInKit();\n' >"${link}/app.cc"
   printf 'int main() { return StandInClient() + StandInKit(); }\n' \
     >>"${link}/app.cc"
+  local program='int StandInClient();\nint StandInKit();\nint StandInParse();\n'
+  program+='int StandInFile();\nint main() {\n  return StandInClient() + '
+  program+='StandInKit() + StandInParse() + StandInFile();\n}\n'
+  printf '%b' "${program}" >"${config}/server/main.cc"
+  printf '%b' "${program}" >"${config}/probe/main.cc"
+  printf 'int StandInRules() { return 5; }\n' \
+    >"${config}/server/sandbox_rules.cc"
+  printf 'int StandInServerCore() { return 6; }\n' \
+    >"${config}/server/core/hub.cc"
+  printf 'int StandInServerSys() { return 7; }\n' \
+    >"${config}/server/sys/server.cc"
+  printf 'int StandInProbeCore() { return 8; }\n' \
+    >"${config}/probe/core/commands.cc"
+  printf 'int StandInProbeSys() { return 9; }\n' \
+    >"${config}/probe/sys/opener.cc"
 }
 
 # A stand-in for the facts the display's programs share, which need the real
@@ -549,6 +569,7 @@ build() {
     UDEV_LINK_LIBS=-nostdlib "GUICHECK_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "DEVICE_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "PROCESS_LINK_LIBS=-nostdlib -Wl,-e,main" \
+    "CONFIG_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "DISPLAY_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "WORKER_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "CLIENT_LINK_LIBS=-nostdlib -Wl,-e,main" "$@" 2>&1
@@ -2694,4 +2715,38 @@ udev_imports() {
   [[ "${output}" == *"cppcheck --std=c++20 "* ]]
   [[ "${output}" == *"-I${PWD}/build/obj/libinput/prefix/include"* ]]
   [[ "${output}" != *"display-core/core/"* && "${output}" != *"display-core/sys/"* ]]
+}
+# Covers: config-server R64
+@test "a changed source of the server relinks the server alone, and one of the probe the probe alone" {
+  config_app >/dev/null
+  server="$(sha256sum build/obj/bundles/org.solibre.config/config-server)"
+  probe="$(sha256sum build/obj/bundles/org.solibre.config/config-probe)"
+  printf 'int StandInServerSys() { return 9; }\n' \
+    >src/org.solibre.config/server/sys/server.cc
+
+  run config_app
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.config/config-server)" != "${server}" ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.config/config-probe)" == "${probe}" ]]
+  server="$(sha256sum build/obj/bundles/org.solibre.config/config-server)"
+  printf 'int StandInProbeSys() { return 8; }\n' \
+    >src/org.solibre.config/probe/sys/opener.cc
+
+  run config_app
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.config/config-server)" == "${server}" ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.config/config-probe)" != "${probe}" ]]
+}
+
+# Covers: config-server R64
+@test "a build with nothing changed runs no step of the config bundle" {
+  build >/dev/null
+
+  run build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" != *config-server* && "${output}" != *config-probe* ]]
+  no_steps
 }

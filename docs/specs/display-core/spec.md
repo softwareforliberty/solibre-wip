@@ -269,8 +269,9 @@ tasks, and the developer through `make run` and `make smoke-test`.
 ### Init
 
 - **R32:** After console-shell R25's setup, unless the command line has
-  `poweroff`, init starts the helper, then the core, then a console shell on
-  each console other than `tty1`.
+  `poweroff`, init starts the config server (config-server R56), then the
+  helper, then the core, then a console shell on each console other than
+  `tty1`.
   Now: seat-helper-split R22 to R25.
 - **R33:** When the helper or the core ends, init starts it again, no
   sooner than 1 second after its previous start. Init prints nothing when
@@ -946,3 +947,4 @@ None.
 | 2026-11-16 | R25 | The core rounds the scale to the nearest 1/256 once, and the card, the windows and the `theme` message use the rounded scale. | scene-workers R60, and the Definitions' scale. |
 | 2026-11-17 | Smoke test | The rows run with scene-workers' startup windows; the restart rows check that no worker or test client remains, and `display falls back` that no process runs as a display identity; rows that end the core or the helper wait as scene-workers says. | scene-workers R60 and R66. |
 | 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |
+| 2026-11-15 | R32 | Init starts the config server before the seat helper. | config-server R71. |

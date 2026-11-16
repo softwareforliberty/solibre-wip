@@ -38,6 +38,8 @@ void TestEveryLineBeginsWithTheServersName() {
   CHECK(messages::NotA("/x", "folder", "x.broken-1")
             .starts_with("config-server: "));
   CHECK(messages::CannotCreate("/x", ENOENT).starts_with("config-server: "));
+  CHECK(messages::Usage().starts_with("config-server: "));
+  CHECK(messages::Fatal("x", ENOENT).starts_with("config-server: "));
 }
 
 void TestARepairLineNamesThePathAndWhereTheEntryWent() {
@@ -105,6 +107,13 @@ void TestARefusalAndAnEndNameTheUid() {
         "hello");
 }
 
+void TestTheUsageAndAnyOtherFatalLineAreTheSpecsTexts() {
+  CHECK(messages::Usage() ==
+        "config-server: usage: config-server <edition-id>");
+  CHECK(messages::Fatal("event loop", ENOMEM) ==
+        "config-server: event loop: Cannot allocate memory");
+}
+
 void TestTheSocketLineGivesTheReason() {
   CHECK(messages::CannotCreate("/s", EADDRINUSE) ==
         "config-server: cannot create /s: Address already in use");
@@ -149,6 +158,7 @@ int main() {
   TestASchemaConflictNamesTheAddress();
   TestAFailedWriteOrReadNamesTheConfigFileAndTheRetry();
   TestARefusalAndAnEndNameTheUid();
+  TestTheUsageAndAnyOtherFatalLineAreTheSpecsTexts();
   TestTheSocketLineGivesTheReason();
   TestARefusalNeverWritesAnAppIdThatIsNotOne();
   TestALineAboutAnAddressNeverWritesAnAppIdThatIsNotOne();

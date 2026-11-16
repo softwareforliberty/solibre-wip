@@ -272,6 +272,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PROTOGEN_TEST_HEADER := $(PROTOGEN_DIR)/all_types.h
     SERVICE_KIT_BUNDLE := org.solibre.service-kit
     CONFIG_BUNDLE     := org.solibre.config
+    CONFIG_SERVER_COMMAND := config-server
+    CONFIG_PROBE_COMMAND := config-probe
+    ACCOUNTS_BUNDLE   := org.solibre.accounts
     DEVICE_HELPER_COMMAND := device-helper
     PROCESS_HELPER_COMMAND := process-helper
     DISPLAY_CORE_COMMAND := display-core
@@ -293,6 +296,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
                      -DSOLIBRE_DEVICE_HELPER_COMMAND='"$(DEVICE_HELPER_COMMAND)"' \
                      -DSOLIBRE_PROCESS_HELPER_COMMAND='"$(PROCESS_HELPER_COMMAND)"' \
                      -DSOLIBRE_DISPLAY_CORE_COMMAND='"$(DISPLAY_CORE_COMMAND)"' \
+                     -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
+                     -DSOLIBRE_CONFIG_SERVER_COMMAND='"$(CONFIG_SERVER_COMMAND)"' \
                      -DSOLIBRE_SHELL_PATH_BUNDLES='$(SHELL_PATH_INIT_LIST)'
 
     # The flags in a file, so that editing a constant recompiles every object
@@ -348,6 +353,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_config-probe   := core file probe/core
     CXX_LAYERS_config-server-core := core file server/core
     CXX_LAYERS_config-server-sys := core file server/core server/sys
+    CXX_LAYERS_config-integration := core file sys server/core server/sys \
+        probe/core probe/sys integration
     CXX_LAYERS_display-shared := shared
     CXX_LAYERS_display-protocol := shared protocol
     # The code both helpers run the same way (seat-helper-split): its tests link
@@ -423,6 +430,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_config-probe   := $(CONFIG_BUNDLE)
     CXX_BUNDLE_config-server-core := $(CONFIG_BUNDLE)
     CXX_BUNDLE_config-server-sys := $(CONFIG_BUNDLE)
+    CXX_BUNDLE_config-integration := $(CONFIG_BUNDLE)
     CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-protocol := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_helper-common-core := $(DISPLAY_BUNDLE)
@@ -446,7 +454,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_test-client-core := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-sys  := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core kit config-core config-file config-sys config-probe config-server-core config-server-sys display-shared display-protocol helper-common-core \
+        kdl-core kit config-core config-file config-sys config-probe config-server-core config-server-sys config-integration display-shared display-protocol helper-common-core \
         helper-common-sys device-helper-core device-helper-sys \
         device-helper-folder device-helper-sandboxed process-helper-core \
         process-helper-sys process-helper-process \
@@ -471,6 +479,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_config-server-core := -Isrc/$(KDL_BUNDLE)
     CXX_INCLUDES_config-server-sys := -Isrc/$(KDL_BUNDLE) \
         -Isrc/$(SERVICE_KIT_BUNDLE)
+    CXX_INCLUDES_config-integration := $(CXX_INCLUDES_config-server-sys)
     CXX_INCLUDES_display-core := -Isrc/$(DISPLAY_BUNDLE)/display-core \
         -Isrc/$(KDL_BUNDLE) -Isrc/$(SERVICE_KIT_BUNDLE)
     # The text and render kinds also read the native FreeType and HarfBuzz
@@ -510,6 +519,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_config-server-core := $(CXX_ALSO_KDL)
     CXX_ALSO_config-server-sys := $(CXX_ALSO_KDL) \
         $(wildcard src/$(SERVICE_KIT_BUNDLE)/kit/*.cc)
+    CXX_ALSO_config-integration := $(CXX_ALSO_config-server-sys)
     # The core's model checks a worker's `hello` with the generated worker
     # codec, which the shared transport comes with.
     CXX_ALSO_display-core     := $(CXX_ALSO_KDL) \
@@ -1899,7 +1909,11 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     CONFIG_LIB        := $(CONFIG_WORK)/libconfig.a
     CONFIG_SOURCES    := $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
     CONFIG_OBJECTS    := $(patsubst $(CONFIG_SRC_DIR)/%.cc,$(CONFIG_WORK)/%.o,$(CONFIG_SOURCES))
-    CONFIG_CXXFLAGS   := -I$(CONFIG_SRC_DIR) -I$(KIT_SRC_DIR) -I$(OBJ)/include
+    CONFIG_CXXFLAGS   := -I$(CONFIG_SRC_DIR) -I$(KDL_SRC_DIR) -I$(KIT_SRC_DIR) \
+        -I$(SANDBOX_SRC_DIR) -I$(OBJ)/include \
+        -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
+        -DSOLIBRE_DISPLAY_BUNDLE='"$(DISPLAY_BUNDLE)"' \
+        -DSOLIBRE_ACCOUNTS_BUNDLE='"$(ACCOUNTS_BUNDLE)"'
     CONFIG_FLAGS_FILE := $(OBJ)/config-flags
     CONFIG_LINK_LIBS  ?= -nostdlib++ -lc++
 
@@ -1910,11 +1924,11 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     CONFIG_OBJECT_DEPS := $(CONFIG_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
 
-    $(CONFIG_WORK)/%.o: $(CONFIG_SRC_DIR)/%.cc $(CONFIG_OBJECT_DEPS) | $(PATHS_H)
+    $(CONFIG_WORK)/%.o: $(CONFIG_SRC_DIR)/%.cc $(CONFIG_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H)
 	mkdir -p $(dir $@)
 	$(CXX_TARGET) $(CONFIG_CXXFLAGS) -MMD -MP -c -o $@ $<
 
-    -include $(wildcard $(CONFIG_WORK)/*/*.d)
+    -include $(wildcard $(CONFIG_WORK)/*/*.d $(CONFIG_WORK)/*/*/*.d)
 
     $(CONFIG_LIB): $(call stamped,config-lib)
 	$(NO_COMMAND)
@@ -1939,8 +1953,56 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CONFIG_LINKS)) -o $@ \
 		$(CONFIG_APP_OBJ) $(CONFIG_LIB) $(KIT_LIB) $(CONFIG_LINK_LIBS)
 
+    # The server and the probe (R49 to R51, R60, R63). The server links the
+    # core, the file layer and its own layers with the KDL parser, the kit and
+    # the sandbox, and libc++ alone. The probe links the library and the kit as
+    # an app does, with the file layer its commands need and the KDL parser
+    # that layer reads with.
+    config_objects = $(patsubst $(CONFIG_SRC_DIR)/%.cc,$(CONFIG_WORK)/%.o,$(1))
+    CONFIG_CORE_OBJECTS   := $(call config_objects,$(wildcard $(CONFIG_SRC_DIR)/core/*.cc))
+    CONFIG_FILE_OBJECTS   := $(call config_objects,$(wildcard $(CONFIG_SRC_DIR)/file/*.cc))
+    CONFIG_SERVER_OBJECTS := $(call config_objects,$(CONFIG_SRC_DIR)/server/main.cc \
+        $(CONFIG_SRC_DIR)/server/sandbox_rules.cc \
+        $(wildcard $(CONFIG_SRC_DIR)/server/core/*.cc \
+        $(CONFIG_SRC_DIR)/server/sys/*.cc))
+    CONFIG_PROBE_OBJECTS  := $(call config_objects,$(CONFIG_SRC_DIR)/probe/main.cc \
+        $(wildcard $(CONFIG_SRC_DIR)/probe/core/*.cc \
+        $(CONFIG_SRC_DIR)/probe/sys/*.cc))
+    CONFIG_SERVER_FILE    := $(BUNDLES)/$(CONFIG_BUNDLE)/$(CONFIG_SERVER_COMMAND)
+    CONFIG_PROBE_FILE     := $(BUNDLES)/$(CONFIG_BUNDLE)/$(CONFIG_PROBE_COMMAND)
+
+    $(CONFIG_SERVER_FILE): $(call stamped,config-server)
+	$(NO_COMMAND)
+
+    $(call stamped,config-server): $(CONFIG_SERVER_OBJECTS) $(CONFIG_CORE_OBJECTS) \
+        $(CONFIG_FILE_OBJECTS) $(KDL_LIB) $(KIT_LIB) $(SANDBOX_LIB) \
+        $(call link_digests,$(CONFIG_LINKS)) $(call missing,$(CONFIG_SERVER_FILE))
+	mkdir -p $(dir $(CONFIG_SERVER_FILE)) $(dir $@)
+	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CONFIG_LINKS)) \
+		-o $(CONFIG_SERVER_FILE).new $(CONFIG_SERVER_OBJECTS) \
+		$(CONFIG_CORE_OBJECTS) $(CONFIG_FILE_OBJECTS) $(KDL_LIB) $(KIT_LIB) \
+		$(SANDBOX_LIB) $(CONFIG_LINK_LIBS)
+	$(CROSS_COMPILE)strip --strip-unneeded $(CONFIG_SERVER_FILE).new
+	$(call INSTALL_TO,$(CONFIG_SERVER_FILE)) && touch $@
+
+    $(CONFIG_PROBE_FILE): $(call stamped,config-probe)
+	$(NO_COMMAND)
+
+    $(call stamped,config-probe): $(CONFIG_PROBE_OBJECTS) $(CONFIG_FILE_OBJECTS) \
+        $(CONFIG_LIB) $(KDL_LIB) $(KIT_LIB) $(call link_digests,$(CONFIG_LINKS)) \
+        $(call missing,$(CONFIG_PROBE_FILE))
+	mkdir -p $(dir $(CONFIG_PROBE_FILE)) $(dir $@)
+	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CONFIG_LINKS)) \
+		-o $(CONFIG_PROBE_FILE).new $(CONFIG_PROBE_OBJECTS) \
+		$(CONFIG_FILE_OBJECTS) $(CONFIG_LIB) $(KDL_LIB) $(KIT_LIB) \
+		$(CONFIG_LINK_LIBS)
+	$(CROSS_COMPILE)strip --strip-unneeded $(CONFIG_PROBE_FILE).new
+	$(call INSTALL_TO,$(CONFIG_PROBE_FILE)) && touch $@
+
+    CONFIG_FILES := $(CONFIG_SERVER_COMMAND):0755 $(CONFIG_PROBE_COMMAND):0755 manifest.kdl:0644
+
     .PHONY: _config
-    _config: $(CONFIG_APP_FILE)
+    _config: $(call bundle_inputs,$(CONFIG_BUNDLE),$(CONFIG_FILES)) $(CONFIG_APP_FILE)
 
     # ── The sandbox helper for musl (scene-workers R56) ───────────────────────
     # The same sources as the init's archive, compiled with the target
@@ -2743,6 +2805,9 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     SANDBOX_STAGE := $(EDITION_STAGE)/$(SANDBOX_DIR)
     GUICHECK_STAGE := $(EDITION_STAGE)/$(GUICHECK_DIR)
     DISPLAY_STAGE := $(EDITION_STAGE)/$(DISPLAY_DIR)
+    CONFIG_BUNDLE_DIR := $(call edition_relative,$(subst {bundle},$(CONFIG_BUNDLE),\
+        $(SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES_BUNDLE_FMT)))
+    CONFIG_STAGE  := $(EDITION_STAGE)/$(CONFIG_BUNDLE_DIR)
 
     # What the image is built from, on one line (checkmake loses a rule whose
     # prerequisites continue on another).
@@ -2754,6 +2819,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(foreach b,$(GUI_LIBRARY_BUNDLES),$(call bundle_inputs,$(b),$($(b)_FILES))) \
         $(call bundle_inputs,$(GUI_CHECK_BUNDLE),$(GUICHECK_FILES)) \
         $(call bundle_inputs,$(DISPLAY_BUNDLE),$(DISPLAY_FILES)) \
+        $(call bundle_inputs,$(CONFIG_BUNDLE),$(CONFIG_FILES)) \
         $(FONT_DIGESTS) $(FONT_MANIFESTS) $(DIGESTS)/xkb-data
 
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
@@ -2787,6 +2853,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 $(foreach b,$(GUI_LIBRARY_BUNDLES),$(call stage_library,$(b))$(NL))
 $(call stage_bundle,$(GUICHECK_STAGE),$(GUI_CHECK_BUNDLE),$(GUICHECK_FILES))
 $(call stage_bundle,$(DISPLAY_STAGE),$(DISPLAY_BUNDLE),$(DISPLAY_FILES))
+$(call stage_bundle,$(CONFIG_STAGE),$(CONFIG_BUNDLE),$(CONFIG_FILES))
 install -d -m 0755 $(EDITION_STAGE)/$(FONT_DIR)
 $(foreach f,$(FONT_BUNDLES),$(call stage_font,$(f))$(NL))
 rsync -r --chmod=D0755,F0644 $(XKBDATA_TREE)/ $(XKB_STAGE)/
@@ -2971,7 +3038,7 @@ $(STARTUP_SOURCE) $(patsubst /%,%,$(DISPLAY_SETTINGS_FOLDER))/startup.kdl
 
     .PHONY: _compile
     _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H) _fonts \
-        $(DIGESTS)/toolchain _libcxx _libraries _udev _gui-check _display
+        $(DIGESTS)/toolchain _libcxx _libraries _udev _gui-check _display _config
 
     .PHONY: FORCE
     FORCE:

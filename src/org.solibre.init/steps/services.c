@@ -9,6 +9,7 @@
 #include "../core/array.h"
 #include "../core/path.h"
 #include "../sys/console.h"
+#include "../sys/owners.h"
 #include "../sys/pid1.h"
 #include "../sys/process.h"
 #include "../sys/sweep.h"
@@ -19,6 +20,11 @@
 #define KMSG_NAME "kmsg" // the kernel log, under the devices folder
 #define MS_PER_SECOND 1000
 
+#define SETTINGS_MODE 0755 // R54, the spec's Owners and modes
+#define RUNTIME_MODE 0755  // R55
+
+static void give_config_roots(const struct pid1 *p, const char *edition);
+static int make_runtime_folder(const struct service_row *row);
 static void flush_tty1(struct supervisor *sup);
 
 #define DISPLAY_FAILING "the display keeps failing; starting a shell on tty1"
@@ -30,6 +36,19 @@ static void flush_tty1(struct supervisor *sup);
  * back, and the core starts only while both helpers run (R22).
  */
 static const struct service_row ROWS[SERVICE_ROWS] = {
+	/* The config server backs off (R56), takes the edition id (R49), has its
+	 * roots given once (R54) and its runtime folder made each start (R55). */
+	[SERVICE_CONFIG] = { { 0, 0, SERVICE_BACKS_OFF, false },
+			     SOLIBRE_CONFIG_BUNDLE,
+			     SOLIBRE_CONFIG_SERVER_COMMAND,
+			     "the config server",
+			     "the config server keeps failing",
+			     SOLIBRE_IDENTITY_CONFIG_UID,
+			     SOLIBRE_IDENTITY_CONFIG_GID,
+			     true,
+			     give_config_roots,
+			     make_runtime_folder,
+			     NULL },
 	[SERVICE_DEVICE_HELPER] = { { SERVICE_GROUP_DISPLAY, 0,
 				      SERVICE_FAILS_GROUP, false },
 				    SOLIBRE_DISPLAY_BUNDLE,
@@ -70,6 +89,53 @@ static const struct service_row ROWS[SERVICE_ROWS] = {
 				   NULL,
 				   NULL },
 };
+
+/* Formats a path from a paths.h format and one argument. The text is cut to
+ * fit; the result is -ENAMETOOLONG when it was cut. */
+static int format_path(char *out, size_t size, const char *format,
+		       const char *arg)
+{
+	/* The format is a literal from paths.h. */
+	int n = snprintf(out, size, format, arg); // Flawfinder: ignore
+
+	return n < 0 || (size_t)n >= size ? -ENAMETOOLONG : 0;
+}
+
+/* R54: gives one settings root to `config`, unless its path was cut. A
+ * failure prints one line. */
+static void give_root(const struct pid1 *p, const char *path, int err)
+{
+	if (!err)
+		err = owners_give(path, SOLIBRE_IDENTITY_CONFIG_UID,
+				  SOLIBRE_IDENTITY_CONFIG_GID, SETTINGS_MODE);
+	if (err)
+		console_say(&p->con, "cannot give %s to the config server: %s",
+			    path, strerror(-err));
+}
+
+/* R54: the edition's and the machine's settings roots, which `config` owns. */
+static void give_config_roots(const struct pid1 *p, const char *edition)
+{
+	char path[PATH_BYTES];
+	int err = format_path(
+		path, sizeof(path),
+		SOLIBRE_PATH_LIBRARY_SETTINGS_EDITIONS_EDITION_ID_FMT, edition);
+
+	give_root(p, path, err);
+	give_root(p, SOLIBRE_PATH_LIBRARY_SETTINGS_MACHINE, 0);
+}
+
+/* R55: the runtime folder, made before each start. */
+static int make_runtime_folder(const struct service_row *row)
+{
+	char path[PATH_BYTES];
+	int err = format_path(path, sizeof(path),
+			      SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE_BUNDLE_FMT,
+			      row->bundle);
+
+	return err ? err :
+		     owners_make_folder(path, row->uid, row->gid, RUNTIME_MODE);
+}
 
 void services_step_init(struct services *s)
 {

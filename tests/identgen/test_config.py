@@ -17,4 +17,5 @@ def test_the_file_declares_exactly_the_four_identities_in_order() -> None:
         Identity("display-worker", 101, 101),
         Identity("app", 102, 102),
         Identity("display-sweeper", 103, 103),
+        Identity("config", 104, 104),
     ]

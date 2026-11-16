@@ -264,11 +264,12 @@ static void fails_when_the_kernel_version_cannot_be_read(void)
 
 /*
  * The events that start the console shells: the folder, the handling, then
- * the display's Ctrl-Alt-Del call and first start (display-core R59, R32).
+ * the display's Ctrl-Alt-Del call, then the config server's roots given
+ * (display-core R59, config-server R54).
  */
 #define SHELL_START_EVENTS                                                    \
 	"mkdir " SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE "/" SOLIBRE_BASH_BUNDLE \
-	" 0700\nevents-setup 12 15 10\nconsole-level 4\ndisable-cad\nspawn "
+	" 0700\nevents-setup 12 15 10\nconsole-level 4\ndisable-cad\ngive "
 
 static bool starts_with(const char *text, const char *prefix)
 {

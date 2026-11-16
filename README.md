@@ -139,8 +139,9 @@ every checkout.
 - `src/org.solibre.config/` is the config server (`config-server`, running as
   `config`, which owns every app's and component's settings and watches
   their files), the C++23 client library apps link (`config.h`, namespace
-  `solibre::config`) and `config-probe`, the test client.
-  `src/org.solibre.service-kit/` holds the edges the services share.
+  `solibre::config`) and `config-probe`, the test client; its guide for app
+  authors is `docs/guides/config.md`. `src/org.solibre.service-kit/` holds
+  the edges the services share.
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,

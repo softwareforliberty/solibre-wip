@@ -32,6 +32,8 @@ source "${HERE}/qmp-session.sh"
 source "${HERE}/smoke-display.sh"
 # shellcheck source=smoke-windows.sh disable=SC1091
 source "${HERE}/smoke-windows.sh"
+# shellcheck source=smoke-config.sh disable=SC1091
+source "${HERE}/smoke-config.sh"
 readonly CMDLINE_FILE="${HERE}/../config/boot.cmdline"
 
 # Each check is "label|needle". A needle that starts with "=" must be a whole
@@ -65,6 +67,7 @@ init: mount /virtual/runtime tmpfs rw"
 readonly UEFI_ABSENT=(
   "init: cannot start a shell"
   "init: cannot start the"
+  "init: the config server keeps failing"
   "no job control"
 )
 readonly DIRECT_STOP='init: error:|Kernel panic'
@@ -126,6 +129,12 @@ readonly SESSION_STEPS=(
   "display restarts|step_display_restarts"
   "seat restarts|step_seat_restarts"
   "display falls back|step_display_falls_back"
+  "config server|step_config_server"
+  "config fresh defaults|step_config_fresh_defaults"
+  "config survives restart|step_config_survives_restart"
+  "config heals|step_config_heals"
+  "config hand edit|step_config_hand_edit"
+  "config migrates|step_config_migrates"
   "root listing after display|step_root_listing"
   "powers off|step_poweroff"
 )

@@ -3,7 +3,9 @@
 #include <solibre/paths.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
+#include <cstdio>
 #include <deque>
 #include <expected>
 #include <memory>
@@ -131,15 +133,19 @@ SchemaTree TreeOf(const SchemaData &data) { return data.tree; }
 
 namespace {
 
-// The server's socket: its bundle's folder in the machine's runtime, and the
-// file's name (R50). The bundle is the server's own id (the Makefile's
-// CONFIG_BUNDLE).
-constexpr std::string_view kBundle = "org.solibre.config";
-constexpr std::string_view kSocketName = "socket";
+// Room for the socket's path.
+constexpr std::size_t kPathBytes = 256;
 
+// The server's socket (R50, R67), in its bundle's runtime folder. The bundle
+// is the server's own id, the config bundle's.
 std::string DefaultSocketPath() {
-  return std::string(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE) + '/' +
-         std::string(kBundle) + '/' + std::string(kSocketName);
+  std::array<char, kPathBytes> path{};
+  // The format is the generated header's literal; snprintf is variadic.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  std::snprintf(path.data(), path.size(),  // Flawfinder: ignore
+                SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE_BUNDLE_SOCKET_FMT,
+                "org.solibre.config");
+  return path.data();
 }
 
 }  // namespace

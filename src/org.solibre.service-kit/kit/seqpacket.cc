@@ -136,7 +136,8 @@ std::expected<void, int> Listen(int socket) {
 }
 
 std::expected<Accepted, int> Accept(int listener) {
-  UniqueFd fd(::accept4(listener, nullptr, nullptr, SOCK_CLOEXEC));
+  UniqueFd fd(
+      ::accept4(listener, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
   if (!fd.Valid()) {
     return std::unexpected(errno);
   }

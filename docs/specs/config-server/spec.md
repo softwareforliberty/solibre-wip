@@ -552,9 +552,9 @@ Each case here succeeds for the client, with the outcome it gives.
 - **R65:** `src/org.solibre.config/manifest.kdl` is a valid KDL v2 document
   whose only content is a comment saying the manifest format is designed
   later, copied unchanged into the bundle.
-- **R66:** `config/identities.kdl` gains `identity "config" uid=103
-  gid=103` last, and process-identities' [Identities](../process-identities/spec.md#identities)
-  table its row, `config` 103 103 "the config server", with a change log
+- **R66:** `config/identities.kdl` gains `identity "config" uid=104
+  gid=104` last, and process-identities' [Identities](../process-identities/spec.md#identities)
+  table its row, `config` 104 104 "the config server", with a change log
   row naming this spec's R66.
 - **R67:** `config/paths.kdl` gains the file `socket` under
   `/virtual/runtime/machine/{bundle}/`, id
@@ -838,8 +838,8 @@ with two schemas:
 | `config-probe set <version> <path>=<value>…` | once `Synced()`, applies one Edit, values written as in the file; prints `rejected <path>` per rejected key; exits 0 once `Synced()` again |
 | `config-probe watch <version> <seconds>` | prints `watching` once `Synced()`; at the first change event prints `changed <path>` per changed key, then `show`'s lines, and exits 0; exits 1 when the seconds pass first |
 
-Each exits 3, printing `config-probe: no server`, when a wait for
-`Synced()` passes 5 seconds, and 2, printing
+Each exits 3, printing `config-probe: no server`, when Open fails or a
+wait for `Synced()` passes 5 seconds, and 2, printing
 `usage: config-probe show|set|watch <version> [...]`, for any other
 arguments, a version other than 1 and 2, or a `set` path the version's
 schema lacks or value that doesn't parse as its key's type.
@@ -852,11 +852,11 @@ is the probe's path and `P` is
 
 | Label | Sends | Passes when |
 | --- | --- | --- |
-| `config server` | a shell line printing, for the process whose `comm` is `config-server`, the `Uid`, `Gid`, `Groups`, `CapPrm`, `CapEff`, `CapAmb`, `NoNewPrivs` and `Seccomp` lines of its status; the owner, group and mode of each entry of [Owners and modes](#owners-and-modes) that exists; then its `utime` and `stime` twice, 3 seconds apart | uids and gids 103, no groups, the capabilities 0, `NoNewPrivs` 1 and `Seccomp` 2; the entries as the table says; both printings equal (R53) |
-| `config fresh defaults` | `C show 1`, then a line waiting up to 3 seconds for `$P/1/probe.kdl` and printing its owner, group and mode | the seven defaults of version 1 in order, status 0, then `103 103 644` |
+| `config server` | a shell line printing, for the process whose `comm` is `config-server`, the `Uid`, `Gid`, `Groups`, `CapPrm`, `CapEff`, `CapAmb`, `NoNewPrivs` and `Seccomp` lines of its status; the owner, group and mode of each entry of [Owners and modes](#owners-and-modes) that exists; then its `utime` and `stime` twice, 3 seconds apart | uids and gids 104, no groups, the capabilities 0, `NoNewPrivs` 1 and `Seccomp` 2; the entries as the table says; both printings equal (R53) |
+| `config fresh defaults` | `C show 1`, then a line waiting up to 3 seconds for `$P/1/probe.kdl` and printing its owner, group and mode | the seven defaults of version 1 in order, status 0, then `104 104 644` |
 | `config survives restart` | `C set 1 count=7 tool="pen"`; a line sending `SIGTERM` to the server and waiting up to 5 seconds for a new one; `C show 1` | no `rejected` line, status 0; a new server; `count 7` and `tool "pen"` |
 | `config heals` | a line that removes the file's `title` node and makes its `count` node `count "lots"` by rewriting the file in place, then sets the file's mode to 0000 and `$P/1`'s to 0777; `C show 1 2>&1`; a line waiting up to 3 seconds for the file to hold a `title` node, then printing `$P/1`'s mode, then the file's, then the file, then the kernel log's lines holding `invalid value` | only `show`'s seven lines, among them `count 1`, `title "probe"` and `tool "pen"`, and status 0; `755`, then `644`; the file holds `count "lots"` and a `title "probe"` node; the log holds R26's line for `count` |
-| `config hand edit` | a line that starts `C watch 1 10` in the background, waits for `watching`, replaces `count "lots"` with `count 9` by `sed -i`, waits for the job, and prints its output and status, then the file's owner, group and mode | `changed count`, then `count 9`, status 0, within Q3; then `103 103 644` (R24) |
+| `config hand edit` | a line that starts `C watch 1 10` in the background, waits for `watching`, replaces `count "lots"` with `count 9` by `sed -i`, waits for the job, and prints its output and status, then the file's owner, group and mode | `changed count`, then `count 9`, status 0, within Q3; then `104 104 644` (R24) |
 | `config migrates` | a line printing `sha256sum` of `$P/1/probe.kdl`, then `C show 2`, then the sum again, then `ls $P` | `show` holds `count 9`, `view/tool "pen"` and `view/grid #false`; the two sums are equal; `1 2` |
 
 ### Edition layout
@@ -888,8 +888,9 @@ services/org.solibre.config/manifest.kdl      file 0644
   seconds, and `config hand edit`'s change event arrives within 3 seconds
   of the edit.
 - **Q4:** On `SIGTERM` followed at once by `SIGHUP`, with 64 configs'
-  changes unwritten, the server
-  exits within 2 seconds, inside console-shell R33's 3.
+  changes unwritten, each of another app id (a single app id holds at
+  most 64 config names), the server exits within 2 seconds, inside
+  console-shell R33's 3.
 - **Q5:** `make smoke-test` still meets console-shell Q1.
 - **Q6:** Every new or changed file passes its guide's linters; kinds with
   no guide, such as the seed corpora, go on the scripts' `# No guide`
@@ -1025,6 +1026,7 @@ None.
 | 2026-11-15 | Scope | In scope adds `src/org.solibre.service-kit/` and the display bundle's moved files, includes, test kinds and Makefile rules | architecture-reviewer 13 (design round 1): the design moves shared edges into a new bundle the scope didn't name |
 | 2026-11-15 | R56 | A run of more than 10 seconds, not 10 seconds or more, brings the wait back to 1 second | Spike: "within 10 seconds" is a quick end, so a run of exactly 10 seconds was both quick and not; display-core R35's tests keep the 10 seconds quick |
 | 2026-11-15 | Protocol | `written` carries the value the server holds for each rejected key | Spike: R39 sets the key back to the server's value, which the library can't know from the path alone |
+| 2026-11-15 | Q4 | The 64 configs are of 64 app ids | Spike: the limit of 64 config names for one app id, which the probe's own `probe` counts in, refused the 64th |
 | 2026-11-15 | R17 | Unsaved Edits aren't sent on a reconnect | Spike: R17 said every unacknowledged Edit, and R10 sends an unsaved one only on Save |
 | 2026-11-15 | R4 | Open is refused `limit` when the process can't make the Config's own descriptors | spec-reviewer 5, bug-reviewer 12 (spike 1): R4's closed list didn't cover descriptor exhaustion |
 | 2026-11-15 | R17 | Get is the server's values with every pending Edit applied, unsaved ones included | spec-reviewer 15 (spike 1): the sentence read as dropping unsaved Edits from Get |
@@ -1066,4 +1068,6 @@ None.
 | 2026-11-15 | R4, R40, Limits, Assumptions | The cap counts only failing configs: client keys unwritten and the last write failed, or a failed walk or R41's failing read holding writes back, until a write succeeds; configs waiting out R21's 1 second don't count, so a healthy disk never refuses an open | spec-reviewer 3 (spike-2 spec 1): a burst within the debounce filled the cap with no disk fault; user decision |
 | 2026-11-15 | Change log | This round's interim rows now record the committed wording, and a superseded R40 row is dropped | spec-reviewer 1 (spike-2 spec 2): three rows contradicted the spec |
 | 2026-11-15 | R38 | An open with another schema is in conflict while the config is failing (R40), not only while a write fails | spec-reviewer 2 (spike-2 spec 2): R40's failing also covers writes a failed walk or read holds back |
+| 2026-11-16 | Probe | The probe prints `config-probe: no server` and exits 3 also when Open fails | Rebuild batch 2: the probe's failed Open had no stated outcome |
 | 2026-11-21 | R69 | gui.md names the config server's protocol as the one exception to the generator rule, until a later task, not `scene-workers` | port onto master: scene-workers moved the seat helper's decoder onto the generator and left this one hand-written |
+| 2026-11-21 | R66, smoke rows | The `config` identity is 104 104, not 103 103 | port onto master: scene-workers gave 103 to `display-sweeper` |
