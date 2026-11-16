@@ -111,6 +111,10 @@ the developer through `make run` and `make smoke-test`.
   `synced <n>`; its **deadline** is 1 second after it was sent. When
   `synced <n>` arrives and the core has sent such a message since
   `sync <n>`, it sends the next sync at once.
+- **Scale and device pixels:** the scale is display-core R25's, rounded
+  to the nearest 1/256; the core draws the card and the windows at it and
+  sends it in `theme`. A length in device pixels is its logical units
+  times the scale, rounded to the nearest pixel, halves up.
 
 ## Requirements
 
@@ -445,7 +449,8 @@ the developer through `make run` and `make smoke-test`.
   that names the ninth. `themes/solibre.kdl` defines them.
 - **R60:** display-core's spec changes, each with a change log row naming
   this spec's R60: R6, R8, R13 and R54 point to this spec's R8, R15, R19
-  and R4; its Helper requests section gives way to the `seat` interface;
+  and R4; R25 rounds the scale as [Definitions](#definitions) says; its
+  Helper requests section gives way to the `seat` interface;
   its Runtime folder table gains this spec's rows; Q2's harness becomes
   this spec's Q2; Q4 follows this spec's Q4; its `display identities` row
   expects R15's capabilities; and its smoke rows run with the startup's
@@ -939,3 +944,4 @@ None.
 | 2026-11-15 | R10 | The 127 rule is stated without R9's closing of descriptors. | spec-5 spec-reviewer 4. |
 | 2026-11-16 | Scope, R21, R56 | The allow-list takes `fcntl` only with `F_GET_SEALS` and `F_ADD_SEALS`, through argument rules the sandbox gains. | spike-1 security-reviewer 1: `F_SETOWN` with `O_ASYNC` let a worker signal every other worker. |
 | 2026-11-16 | R56 | Argument rules' limits (8 rules, arguments 0 to 5, 1 to 16 values) and `-EINVAL` cases are named. | spec-5 spec-reviewer 5. |
+| 2026-11-15 | Definitions, R60 | The scale is rounded to 1/256 for the card and windows alike, and device pixels round halves up. | spike-1 bug-reviewer 4: the core and the worker sized buffers with different scales. |

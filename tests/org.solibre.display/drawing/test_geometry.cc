@@ -1,4 +1,4 @@
-// Covers: display-core R25, R27
+// Covers: display-core R25, R27; scene-workers R60
 //
 // Whole-pixel rectangles, rounding out, scaling, and the region of at most
 // 16 rectangles that damage is kept in.
@@ -13,11 +13,13 @@
 namespace {
 
 using solibre::display::Bounding;
+using solibre::display::DevicePixels;
 using solibre::display::Intersect;
 using solibre::display::PixelRect;
 using solibre::display::RectF;
 using solibre::display::Region;
 using solibre::display::RoundOut;
+using solibre::display::RoundScale;
 using solibre::display::ToDevice;
 
 void TestRoundOutHoldsTheWholeRectangle() {
@@ -32,6 +34,38 @@ void TestToDeviceMultipliesEveryLength() {
   CHECK(device.y == 3);
   CHECK(device.width == 4.5);
   CHECK(device.height == 6);
+}
+
+void TestTheScaleIsRoundedToTheNearest256th() {
+  CHECK(RoundScale(1) == 1);
+  CHECK(RoundScale(1.5) == 1.5);
+  CHECK(RoundScale(2.25) == 2.25);
+  // A 256th is 0.00390625: below half of it rounds down, half and over up.
+  CHECK(RoundScale(1.001) == 1);
+  CHECK(RoundScale(1.0019) == 1);
+  CHECK(RoundScale(1.0020) == 1 + (1.0 / 256));
+}
+
+void TestTheScaleRoundsToTheNearestStepWhateverItsWhole() {
+  CHECK(RoundScale(1.0 + (1.0 / 256) + 0.0019) == 1 + (1.0 / 256));
+  CHECK(RoundScale(1.0 + (1.0 / 256) + 0.0020) == 1 + (2.0 / 256));
+  CHECK(RoundScale(1.3333333333) == 341.0 / 256);
+}
+
+void TestALengthInDevicePixelsIsItsUnitsTimesTheScale() {
+  CHECK(DevicePixels(10, 1) == 10);
+  CHECK(DevicePixels(10, 2) == 20);
+  CHECK(DevicePixels(0, 3) == 0);
+  CHECK(DevicePixels(4096, 2) == 8192);
+}
+
+void TestALengthInDevicePixelsIsRoundedToTheNearestPixelHalvesUp() {
+  CHECK(DevicePixels(3, 1.5) == 5);   // 4.5
+  CHECK(DevicePixels(5, 1.5) == 8);   // 7.5
+  CHECK(DevicePixels(1, 0.5) == 1);   // 0.5
+  CHECK(DevicePixels(3, 0.5) == 2);   // 1.5
+  CHECK(DevicePixels(1, 0.25) == 0);  // 0.25
+  CHECK(DevicePixels(3, 0.25) == 1);  // 0.75
 }
 
 void TestIntersectAndBounding() {
@@ -158,6 +192,10 @@ void TestARegionOfOneFullScreenRectangle() {
 int main() {
   TestRoundOutHoldsTheWholeRectangle();
   TestToDeviceMultipliesEveryLength();
+  TestTheScaleIsRoundedToTheNearest256th();
+  TestTheScaleRoundsToTheNearestStepWhateverItsWhole();
+  TestALengthInDevicePixelsIsItsUnitsTimesTheScale();
+  TestALengthInDevicePixelsIsRoundedToTheNearestPixelHalvesUp();
   TestIntersectAndBounding();
   TestContains();
   TestAddDropsWhatIsInsideAndReplacesWhatItHolds();

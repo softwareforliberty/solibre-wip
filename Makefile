@@ -352,6 +352,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_display-text   := drawing text
     CXX_LAYERS_display-sys    := drawing display-core/core display-core/sys
     CXX_LAYERS_display-render := display-core/core drawing text render
+    # The worker's pure layer, which reads the generated codecs of its two
+    # interfaces and the drawing types.
+    CXX_LAYERS_worker-core    := shared drawing display-worker/core
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-sys       := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-device    := $(UDEV_BUNDLE)
@@ -368,9 +371,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_display-text   := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-sys    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-render := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_worker-core    := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
         kdl-core display-shared display-protocol seat-core seat-sys seat-process \
-        display-drawing display-core display-text display-sys display-render
+        display-drawing display-core display-text display-sys display-render \
+        worker-core
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
@@ -389,6 +394,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -Wl,-rpath,$(HARFBUZZ_NATIVE_PREFIX)/lib
     CXX_INCLUDES_display-sys    := $(CXX_INCLUDES_display-core)
     CXX_INCLUDES_display-drawing := -Isrc/$(KDL_BUNDLE)
+    CXX_INCLUDES_worker-core    := -Isrc/$(DISPLAY_BUNDLE)/display-worker \
+        -Isrc/$(KDL_BUNDLE)
     CXX_INCLUDES_display-text   = -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES)
     CXX_INCLUDES_display-render = -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES)
     CXX_LIBS_display-text       = $(NATIVE_TEXT_LIBS)
@@ -408,6 +415,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_display-sys      = $(CXX_ALSO_display-core) \
         $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc) $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_display-drawing  := $(CXX_ALSO_display-core)
+    CXX_ALSO_worker-core      = $(CXX_ALSO_display-core) \
+        $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
     CXX_ALSO_display-text     := $(CXX_ALSO_display-core)
     CXX_ALSO_display-render   := $(CXX_ALSO_display-core)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))

@@ -52,6 +52,14 @@ struct PixelRect {
 /// `rect`, a length in logical units, in device pixels.
 [[nodiscard]] RectF ToDevice(const RectF &rect, double scale);
 
+/// The scale rounded to the nearest 1/256, which both programs use for every
+/// length they draw or size (scene-workers Definitions).
+[[nodiscard]] double RoundScale(double scale);
+
+/// `units` logical units in device pixels at `scale`: rounded to the nearest
+/// pixel, halves up.
+[[nodiscard]] int DevicePixels(int units, double scale);
+
 /// A set of pixels kept as at most 16 rectangles, which may overlap. A frame
 /// drawn once per rectangle gives the same pixels where they overlap.
 class Region {

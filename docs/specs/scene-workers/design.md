@@ -443,11 +443,17 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   `<sandbox.h>`; `main.cc` on `<solibre/paths.h>` and `<solibre/identities.h>`.
 - **Interface:**
   - `core/scene_tree.h`: `SceneTrees`, one tree per window with a pending
-    copy and a committed copy. `Apply(const app::FromApp &) ->
-    std::expected<void, std::string>` enforces [Tree rules](spec.md#tree-rules)
-    and the counts of [Limits](spec.md#limits). `Commit() -> CommitResult`
-    gives the windows created and destroyed, and each node changed, with its
-    old and new boxes.
+    copy and a committed copy. `Apply(const app::FromApp &, const
+    SurfacePixels & = {}) -> std::expected<void, std::string>` enforces
+    [Tree rules](spec.md#tree-rules) and the counts of
+    [Limits](spec.md#limits), checking `create-window` against 8192 device
+    pixels at the scale `SetScale` gave ([Definitions](spec.md#definitions)).
+    A `set-surface`'s pixels come with it as `SurfacePixels`, which `Worker`
+    copied out of the app's memfd through `WorkerOutput::MapPixels` after
+    `MapSealed`'s checks, so the pure layer never maps a descriptor.
+    `Commit() -> CommitResult` gives the windows created and destroyed, and
+    each node changed, with its old and new boxes, in logical units: a change
+    that moves or re-clips a node gives every node below it too.
   - `core/app_session.h`: `AppSession` keeps R23's state, telling the loop
     whether to skip a packet by its `PeekId`, and checks the version.
   - `core/core_session.h`: `CoreSession`, made over `Worker`'s
@@ -471,7 +477,10 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   - `core/worker.h`: `Worker`, the coordinator, over a `WorkerOutput` port.
     That port has `ToCore`, `ToApp`, `MapText(Memfd &&) ->
     std::expected<std::string, std::string>` (R6's checks through
-    `MapSealed`, then the bytes copied out), `UseTheme(const Theme &, scale, font
+    `MapSealed`, then the bytes copied out), `MapPixels(Memfd &&, width,
+    height, stride) -> std::expected<SurfacePixels, std::string>` (the same
+    checks, then the rows copied out with no padding), `UseTheme(const Theme &,
+    scale, font
     descriptors) -> std::expected<void, std::string>` (the edge's
     `Fonts::Load`), `MakeBuffer(PixelSize) -> std::expected<BufferId, int>`,
     which only makes the buffer, `SendBuffer(BufferId, window)`, which sends
@@ -1003,3 +1012,4 @@ folders under their new paths.
 | 2026-11-15 | Seat helper (`process_ops` `Reap`) | `Reap()` reports `ended` only for a child in the table and reaps any other unreported. | spike-2 architecture-reviewer 2: the pipe gate relies on this rule, which the design didn't state. |
 | 2026-11-16 | Sandbox for musl, Scene worker (`allow_list`), Testing, Documents | The sandbox gains argument rules, and `fcntl` runs only with `F_GET_SEALS` and `F_ADD_SEALS`. | spike-1 security-reviewer 1: `F_SETOWN` with `O_ASYNC` let a worker signal other workers. |
 | 2026-11-16 | Scene worker (`allow_list`, `sandbox`), Testing (`test_allow_list`) | `kArgRules` holds the `fcntl` argument rule, and `EnterSandbox` calls `sandbox_enter_args`; the test checks each rule's call has an `err` 0 rule. | design-3 architecture-reviewer 3: `kAllowList` couldn't carry the argument rule. |
+| 2026-11-16 | Scene worker (`scene_tree`, `WorkerOutput`) | `Apply` takes a `set-surface`'s pixels as `SurfacePixels`, which `Worker` copies out of the memfd through a new `WorkerOutput::MapPixels(Memfd &&, width, height, stride) -> std::expected<SurfacePixels, std::string>`; the pure tree maps nothing. | Building 3.4: `Apply(const app::FromApp &)` alone gave the pure layer no way to read the app's memfd. |

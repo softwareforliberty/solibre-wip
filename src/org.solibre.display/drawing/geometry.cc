@@ -25,7 +25,18 @@ std::int64_t UnionLength(std::vector<std::pair<int, int>> spans) {
   return length;
 }
 
+constexpr double kScaleSteps = 256;
+constexpr double kHalf = 0.5;
+
 }  // namespace
+
+double RoundScale(double scale) {
+  return std::round(scale * kScaleSteps) / kScaleSteps;
+}
+
+int DevicePixels(int units, double scale) {
+  return static_cast<int>(std::floor((units * scale) + kHalf));
+}
 
 bool PixelRect::Contains(const PixelRect &other) const {
   return other.Empty() ||
