@@ -328,7 +328,7 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     std::string>`). `windows.h` and `display_model.h` both include it.
   - `windows.h`: `WindowStack` holds `Window`s, each keyed by its
     `(AppId, window id)`, so a window outlives the worker that made it
-    (app, id, title, content box, state, current `PixelLease`). It does `Place` ([Placement](spec.md#placement)),
+    (app, id, title, content box, state, shown `PixelLease`). It does `Place` ([Placement](spec.md#placement)),
     `Raise`, `Focus`, `MoveBy` (keeping at least 32 units of the title bar on
     screen), `Remove`, `At(point) -> Hit` (`{window, part}`, where the part is
     the content box, the close square, the title bar or the border), and
@@ -723,9 +723,14 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
 - **Commit to screen** (R24 to R27, R34, R36, R37): `commit` →
   `SceneTrees::Commit` → `window` for new windows → `MakeBuffer` and
   `SendBuffer` for each → `DrawWindow` → render into the slot `Pick()` gives, clipped to
-  its damage → `frame`. The core checks it, `Map`s the buffer, sets the
-  window's lease and adds the damage. Its next `BuildFrame` draws the window
-  and sends `release` for the window's previous buffer.
+  its damage → `frame`. The core checks it and adds the damage. The
+  buffer's lease, mapped at its `buffer` ([Boundary types](#boundary-types)),
+  stays in its worker's buffer table, which marks it pending for its window
+  and releases any earlier pending one then. The next `BuildFrame`, or the
+  `frame` itself when none of its damage is on screen, moves the pending
+  lease into the window as its shown lease. The window's previous lease goes
+  back to its worker's table with `release` while that worker lives, and is
+  dropped if it doesn't (R37).
 - **Input** (R38 to R40, R29): the libinput event goes to
   `DisplayModel::OnInput`. A motion moves `Session`'s pointer first. Then
   `InputRouter`, given the position, sends the event to the
@@ -774,7 +779,11 @@ Every program is single-threaded, with one event loop. There are no locks.
   connection, a `WorkerState` as long as one worker. Each window owns the `PixelLease` it shows,
   and a worker's buffer table owns the rest of its leases. A lease is dropped
   when its buffer is released and replaced, or when its window goes, so a
-  window keeps the last frame of a worker that has died. `WorkerChannels`
+  window keeps the last frame of a worker that has died. A window's shown
+  lease records the `WorkerId` and buffer id it came from, and the window
+  keeps no other buffer state. Replacing it sends `release` only when that
+  worker is still live, and a crash just drops the dead worker's table, so
+  a new worker's buffer ids never meet an old one's. `WorkerChannels`
   owns the channels, the copies of the app connections, the theme memfd and
   the font descriptors. `SeatClient` owns the helper socket and its
   `SeatQueue`.
@@ -1069,4 +1078,6 @@ folders under their new paths.
 | 2026-11-16 | Scene worker (`sys/loop`, `sys/core_channel`) | `Loop` gives each event to a `LoopHandler` (a core packet, an app packet, the app's end, the channel's loss, a connection on the reconnect listener, and the reconnect) so the worker's driver, not the loop, decodes and calls `Worker`; `MakeEpoll()` makes the descriptor before the sandbox; the loop keeps a connection from the listener only while the channel is lost (R33) and closes any other at once; `TakeLost()` closes a lost channel once and `Lost()` stays true until the next `Use`. | Building 4.2: the loop must be testable without a `Worker`, and R33 admits a connection only while there is no channel.
 | 2026-11-16 | Scene worker (`sys/reconnect`, `sys/fonts`) | `BindReconnect` takes the workers' folder as a path, not a directory descriptor (R22: the worker holds no descriptor of a folder), and the listener is non-blocking; `DescriptorFonts` keeps the descriptors it maps. | Building 4.3. |
 | 2026-11-16 | Scene worker (`sys/output`, `sys/driver`), Testing (`worker-sys`) | `Output` implements `WorkerOutput` and `Driver` implements `LoopHandler`, so `main.cc` only composes them; their tests (`test_output`, `test_driver`) run the real parts over socket pairs, and the `worker-sys` kind also links the text and render layers. | Building 4.4: the design gave `main.cc` the composition but named no owner of the `WorkerOutput` port or of the decoding and printing. |
+| 2026-11-15 | State and concurrency | A window's shown lease records its worker and buffer id; `release` goes only to a live worker. | spike-1 bug-reviewer 1: after a crash the old and new workers' buffer ids collided. |
+| 2026-11-15 | Flows (Commit to screen), Display core (`windows`, `workers`), Traceability (R37) | A `frame`'s lease stays in its worker's buffer table, pending for its window, until `BuildFrame` or an off-screen `frame` moves it into the window as its shown lease; the previous one goes back to its worker's table with `release`, or is dropped. | design-3 architecture-reviewer 2: the flow put the pending lease in the window, giving it two owners. |
 | 2026-11-16 | Test client (`sys/connection`, `sys/console`), Scene worker (`sys/process`), Testing | The test client's and the worker's `main.cc` get their system calls from `sys/`: `ConnectTo`, `SendPacket` and `NextMessage`, and `PrintLine` and `FailureText` for the client; `ProcessId`, `PrintLine` and `FailureText` for the worker. The `test-client-sys` kind tests the client's. | Building 4.4 and 4.5: the gate's `c++ system headers only in sys` rule applies to `main.cc`. |
