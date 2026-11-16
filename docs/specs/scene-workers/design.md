@@ -374,12 +374,12 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   - `display_model.h`: `DisplayModel`, which owns the `Session` and is made
     from the theme, a `TextShaper &`, a `PixelMapper &` and a
     `CoreOutput &`. That port has `Send(WorkerId, message)` (a message with no
-    descriptor), `SendTheme(WorkerId)` (the `theme` and every `font`),
+    descriptor), `SendTheme(WorkerId, ThemeVariant)` (the `theme`, in the variant the card is in, and every `font`),
     `Request(SeatPurpose, const seat::Signal &)`, `StartWorker(AppId,
     WorkerId) -> std::expected<void, int>` (which sends `start-worker` with
     the purpose of starting that worker, over the app's adopted copy, and
     gives the errno when it can't make the channel or the request, which the
-    model handles as R18's error reply), `CloseApp(AppId)`, `Print(line)`,
+    model handles as R18's error reply), `CloseApp(AppId)`, `CloseChannel(WorkerId)` (R19: the model closes a worker's channel when the worker is removed), `Print(line)`,
     `WriteRecord(text) -> bool` (R43) and `Reason(errno)`. It implements
     `FrameSource`. Its handlers are:
     - `OnAppConnection(pid) -> std::optional<AppId>` (R17's limit of 16,
@@ -432,23 +432,36 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
 
 - **Job:** R16 to R19's descriptors, R35's batching, R43's file.
 - **Interface:**
-  - `app_socket`: `BindAppSocket(dir fd)`, which removes the old entry and
+  - `app_socket`: `BindAppSocket(path)`, which removes the old entry and
     binds under `umask(0117)`, so the setgid folder gives group `app` and the
-    mode is 0660. `Accept() -> std::optional<std::pair<UniqueFd, uid_t>>`
-    reads the peer's uid from `SO_PEERCRED`.
-  - `worker_channels`: `WorkerChannels` is the edge of every worker. It owns
-    each channel and app-connection copy, makes the socket pair for
-    `StartWorker`, receives and decodes at most 64 packets per readiness
-    (R35), encodes and sends, and keeps the theme's sealed memfd and the font
-    descriptors, in `FontFiles` order, for `SendTheme`. It implements `CoreOutput`'s I/O and
-    `PixelMapper` over `MapSealed`.
+    mode is 0660, giving a listener that is close-on-exec and never waits.
+    `AcceptApp(listener, app_uid) -> std::expected<std::optional<
+    AppConnection {fd, uid, pid}>, int>` reads the peer's uid and pid from
+    `SO_PEERCRED`, and closes a connection from any other uid unread (R17),
+    as `AcceptCore` does for the core's own socket.
+  - `worker_channels`: `WorkerChannels` is the edge of every worker. It
+    implements `CoreOutput` whole and `PixelMapper` over `MapSealed`. It owns
+    each app connection (`Adopt`) and each worker's channel, makes the socket
+    pair for `StartWorker` (its own end non-blocking and watched by the loop,
+    the other end and a `F_DUPFD_CLOEXEC` copy of the app connection given to
+    the `HelperRequests` port, the seat client's side of `start-worker`; each
+    failure is the errno that becomes R18's error reply, and leaves nothing
+    open), and, at each readiness, takes at most 64 packets (R35), decoding
+    each and giving it to a `WorkerEvents` (which `DisplayModel` implements:
+    `OnWorker`, `OnProtocolError` for a packet the decoder refuses, and
+    `OnChannelClosed`). A channel that ends or is refused is closed
+    and unwatched at once (R19), so the loop never serves it again.
+    A message that can't be encoded or sent at once is dropped (R6). It keeps
+    a `ThemeParcel` (`MakeThemeParcel`: the theme's text from `SealText`, the
+    scale and the font descriptors, in `FontFiles` order) for `SendTheme`, and
+    `RuntimePlaces` for the reconnect sockets and `core/windows`.
   - `seat_client`: the asynchronous client of [Approach](#approach), over
     `protocol/seat.h` and its `SeatQueue`. It gives the loop each `reply`
     with the purpose `SeatQueue` matched to it, for `OnSeatReply`, and each
     `ended`, for `OnEnded`. `Connect` treats a connection that ends before
     the helper's `hello` as a refused one, within display-core R9's retry
     (R16).
-  - `loop`: `Unwatch(fd)`; the timer is armed at `PumpStep::timer` alone.
+  - `loop`: `Unwatch(fd)`, which a handler may call for its own descriptor; the timer is armed at `PumpStep::timer` alone.
   - `locations`: the startup file, `apps/`, `workers/` and `core/windows`.
   - `display.cc`: start-up as before. Then, at the helper's `hello`, it
     empties `workers/`, binds the app socket and reads the startup file
@@ -1117,6 +1130,7 @@ folders under their new paths.
 | 2026-11-16 | Display core (`frame_pump`, `session`) | `FrameSource` is `WantsFrame`, `BuildFrame(buffer)`, `FrameShown`, `OnTime(now)` and `NextDeadline()`. Every `FramePump` step carries the one next timer, `AfterInput` takes the time, `AfterTimer` gives the time to the source and then the next draw, and `AfterWrite(now)` follows a write of the frame times. `Session` has `MovePointer` for each motion, `SetCardUnderPointer`, `DamageUnits`, a `Handle` that says whether the variant changed, and a `BuildFrame` over the `WindowStack`. | Building 5.3: the design named the calls, not their shapes; `AfterTimer` gives the next draw (spike-1 bug-reviewer 2: damage from `OnTime` waited for another event) and the timer comes from the source (spike-1 architecture-reviewer 1). |
 | 2026-11-16 | Display core (`OnAppConnection`, `OnAppAdopted`, `StartWorker`, `app_socket`, `worker_channels`), Flows (Handoff) | The model reserves the `AppId` (keeping the peer's pid), the edge adopts the connection under it, then the model starts the worker; `StartWorker` reports a failure as an errno; `Accept` gives the peer's pid. | spike-1 architecture-reviewer 7 (a staged descriptor), bug-reviewer 13 and resource-leak-reviewer 7 (R18's failures), spec-reviewer 28 (R47's pid). |
 | 2026-11-16 | Display core (`display_model`) | `CoreOutput` sends only messages without a descriptor through `Send`, asks the helper to signal through `Request(SeatPurpose, seat::Signal)`, writes the window record through `WriteRecord` and words an errno through `Reason`; it has no `RecordChanged`, as the model decides the record's writes. The model checks a worker's first message and its `hello` with the generated `Agree`, so the core links the worker codec. A worker killed for a protocol error is marked, and its end is R47's crash (5.6). | Building 5.4: the design named the calls, not their shapes. |
+| 2026-11-16 | Display core (`worker_channels`, `app_socket`, `loop`, `display_model`) | `AcceptApp(listener, app_uid)` makes the uid check (R17) and gives the peer's pid; `BindAppSocket` takes the path. `WorkerChannels` implements all of `CoreOutput`, takes the helper through a `HelperRequests` port and the model through `WorkerEvents`, and closes a channel that ends or is refused. `SendTheme` takes the variant (a worker started after a switch must get the variant the card is in), the model closes a removed worker's channel through `CloseChannel` (R19) and takes a refused packet through `OnProtocolError`, and `Unwatch` is built here, not with the composition. | The edge's tests (5.7). |
 | 2026-11-16 | Display core (`display_model`, `router`) | `OnInput` applies a motion to the `Session` first, tells it whether the card is under the pointer, then hands the router's events on: a `ToCard` key or button goes to `Session::Handle` (a motion was applied already), a `ToWorker` `Close` goes to `CloseWindow` so its 3 seconds are kept, and a `Redraw` is damage. `InputRouter::CloseHovered()` gives the hover `BuildFrame` draws. The model marks the window record by comparing its text with the last marked, so a hover marks nothing. The watchdog marks a worker's windows at its sync's deadline and kills it 3 seconds after that deadline; a `synced` makes the windows responsive again unless the app is gone. | Building 5.5: the design named the handlers, not their order or the record's trigger. |
 | 2026-11-15 | Flows (Crash and restart) | The core starts the new worker 3 s after the crash (`AppState` holds the time), as the spec's R47 now says. | As the spec's change log. |
 | 2026-11-15 | Flows (Crash and restart) | The 3 s delay is reverted: `OnEnded` starts the new worker at once, and `AppState` keeps no restart time. | The user's answer after the spike, as the spec's change log; spike-1 architecture-reviewer 5, bug-reviewer 8. |

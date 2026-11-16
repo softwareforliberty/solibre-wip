@@ -84,6 +84,7 @@ void DisplayModel::StartWorkerFor(AppId app) {
 }
 
 void DisplayModel::FailStart(AppId app, WorkerId id) {
+  output_->CloseChannel(id);
   workers_.Remove(id);
   processes_.erase(id);
   RemoveAppWindows(app);
@@ -122,7 +123,7 @@ void DisplayModel::OnSeatReply(const SeatPurpose &purpose,
   // The opening messages are one send for the sync.
   output_->Send(id, worker::Hello{1, worker::kMaxVersion});
   output_->Send(id, worker::Start{apps_.NextSession(state->App())});
-  output_->SendTheme(id);
+  output_->SendTheme(id, CurrentVariant());
   SyncAfterSend(*state);
 }
 
@@ -155,7 +156,10 @@ void DisplayModel::KillWorker(WorkerId id, Kill kind) {
   }
 }
 
-void DisplayModel::ProtocolError(WorkerId id, const std::string &problem) {
+void DisplayModel::OnProtocolError(WorkerId id, const std::string &problem) {
+  if (!processes_.contains(id)) {
+    return;
+  }
   output_->Print(WorkerProblemMessage(processes_[id].pid, problem));
   KillWorker(id, Kill::kCrash);
 }
@@ -193,6 +197,7 @@ void DisplayModel::OnEnded(const seat::Ended &ended, Millis now) {
   const Kill kill = found->second.kill;
   const AppId app = workers_.Find(id)->App();
   output_->RemoveReconnectSocket(ended.pid);
+  output_->CloseChannel(id);
   workers_.Remove(id);
   processes_.erase(found);
   if (kill == Kill::kQuiet) {
@@ -240,9 +245,9 @@ void DisplayModel::OnWorker(WorkerId id, worker::FromWorker message,
   const auto *hello = std::get_if<worker::Hello>(&message);
   if (!found->second.hello) {
     if (hello == nullptr) {
-      ProtocolError(id, "first message is not hello");
+      OnProtocolError(id, "first message is not hello");
     } else if (!worker::Agree(*hello)) {
-      ProtocolError(id, "no common version");
+      OnProtocolError(id, "no common version");
     } else {
       found->second.hello = true;
     }
@@ -252,7 +257,7 @@ void DisplayModel::OnWorker(WorkerId id, worker::FromWorker message,
     return;
   }
   if (const auto problem = state->Check(message)) {
-    ProtocolError(id, *problem);
+    OnProtocolError(id, *problem);
     return;
   }
   Dispatch(*state, message);
@@ -334,7 +339,7 @@ void DisplayModel::Handle(WorkerState &state, worker::Buffer &buffer) {
       PixelSize{static_cast<int>(buffer.width), static_cast<int>(buffer.height),
                 static_cast<int>(buffer.stride)});
   if (!lease) {
-    ProtocolError(state.Id(), lease.error());
+    OnProtocolError(state.Id(), lease.error());
     return;
   }
   state.OnBuffer(buffer, std::move(*lease));
@@ -492,10 +497,14 @@ void DisplayModel::OnRouted(const Routed &routed) {
       routed);
 }
 
+worker::ThemeVariant DisplayModel::CurrentVariant() const {
+  return session_.State().variant == Variant::kDark
+             ? worker::ThemeVariant::kDark
+             : worker::ThemeVariant::kLight;
+}
+
 void DisplayModel::SendVariant() {
-  const worker::ThemeVariant variant =
-      session_.State().variant == Variant::kDark ? worker::ThemeVariant::kDark
-                                                 : worker::ThemeVariant::kLight;
+  const worker::ThemeVariant variant = CurrentVariant();
   for (const auto &[id, process] : processes_) {
     if (process.pid != 0) {
       SendTo(id, worker::Variant{variant});

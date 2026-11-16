@@ -89,8 +89,14 @@ std::expected<void, int> EventLoop::Watch(int fd, Handler handler) {
   if (::epoll_ctl(epoll_.Get(), EPOLL_CTL_ADD, fd, &event) != 0) {
     return std::unexpected(errno);
   }
-  handlers_[fd] = std::move(handler);
+  handlers_[fd] = std::make_shared<Handler>(std::move(handler));
   return {};
+}
+
+void EventLoop::Unwatch(int fd) {
+  if (handlers_.erase(fd) != 0) {
+    ::epoll_ctl(epoll_.Get(), EPOLL_CTL_DEL, fd, nullptr);
+  }
 }
 
 void EventLoop::ArmTimer(double at_ms) {
@@ -137,7 +143,9 @@ int EventLoop::Run() {
       }
       const auto found = handlers_.find(event.data.fd);
       if (found != handlers_.end()) {
-        found->second(event.events);
+        // Held here, so a handler may unwatch its own descriptor.
+        const std::shared_ptr<Handler> handler = found->second;
+        (*handler)(event.events);
       }
     }
   }

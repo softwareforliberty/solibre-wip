@@ -234,6 +234,78 @@ void TestWatchingADescriptorTwiceIsAnErrorThatKeepsTheFirstHandler() {
   CHECK(second == 0);
 }
 
+void TestAnUnwatchedDescriptorIsNotServedAndMayBeWatchedAgain() {
+  const auto loop = MakeLoop();
+  const Pipe gone = MakePipe();
+  const Pipe live = MakePipe();
+  int served = 0;
+  CHECK(loop->Watch(gone.read_end.Get(), [&](std::uint32_t) { ++served; })
+            .has_value());
+  loop->Unwatch(gone.read_end.Get());
+  CHECK(loop->Watch(live.read_end.Get(),
+                    [&](std::uint32_t) {
+                      Drain(live);
+                      loop->Stop(3);
+                    })
+            .has_value());
+  Poke(gone);
+  Poke(live);
+  CHECK(loop->Run() == 3);
+  CHECK(served == 0);
+  CHECK(loop->Watch(gone.read_end.Get(), [&](std::uint32_t) { ++served; })
+            .has_value());
+}
+
+void TestUnwatchingADescriptorNotWatchedChangesNothing() {
+  const auto loop = MakeLoop();
+  const Pipe pipe = MakePipe();
+  loop->Unwatch(pipe.read_end.Get());
+  loop->Unwatch(-1);
+  CHECK(loop->Watch(pipe.read_end.Get(), [](std::uint32_t) {}).has_value());
+}
+
+void TestAHandlerMayUnwatchItsOwnDescriptor() {
+  const auto loop = MakeLoop();
+  const Pipe pipe = MakePipe();
+  int calls = 0;
+  int seen = 0;
+  CHECK(loop->Watch(pipe.read_end.Get(),
+                    [&, fd = pipe.read_end.Get()](std::uint32_t events) {
+                      loop->Unwatch(fd);
+                      Drain(pipe);
+                      ++calls;
+                      seen = static_cast<int>(events);
+                      loop->Stop(4);
+                    })
+            .has_value());
+  Poke(pipe);
+  CHECK(loop->Run() == 4);
+  CHECK(calls == 1);
+  CHECK(seen != 0);
+}
+
+void TestAHandlerMayUnwatchADescriptorReadyInTheSameBatch() {
+  const auto loop = MakeLoop();
+  const Pipe a = MakePipe();
+  const Pipe b = MakePipe();
+  int served = 0;
+  // Whichever of the two is served first unwatches the other.
+  auto serve = [&](const Pipe &mine, const Pipe &other) {
+    return [&](std::uint32_t) {
+      ++served;
+      loop->Unwatch(other.read_end.Get());
+      Drain(mine);
+      loop->Stop(5);
+    };
+  };
+  CHECK(loop->Watch(a.read_end.Get(), serve(a, b)).has_value());
+  CHECK(loop->Watch(b.read_end.Get(), serve(b, a)).has_value());
+  Poke(a);
+  Poke(b);
+  CHECK(loop->Run() == 5);
+  CHECK(served == 1);
+}
+
 void TestStopEndsTheBatchAtOnce() {
   const auto loop = MakeLoop();
   const Pipe a = MakePipe();
@@ -303,6 +375,10 @@ int main() {
   TestWatchReportsADescriptorEpollRefuses();
   TestWatchReportsAFileEpollCannotWatch();
   TestWatchingADescriptorTwiceIsAnErrorThatKeepsTheFirstHandler();
+  TestAnUnwatchedDescriptorIsNotServedAndMayBeWatchedAgain();
+  TestUnwatchingADescriptorNotWatchedChangesNothing();
+  TestAHandlerMayUnwatchItsOwnDescriptor();
+  TestAHandlerMayUnwatchADescriptorReadyInTheSameBatch();
   TestStopEndsTheBatchAtOnce();
   TestSigtermIsReadSoALaterLoopDoesNotSeeItAgain();
   TestARunThatIsAlreadyStoppedReturnsItsStatus();

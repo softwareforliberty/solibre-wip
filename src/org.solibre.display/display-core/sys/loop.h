@@ -32,6 +32,10 @@ class EventLoop {
   /// already, whose handler stays.
   std::expected<void, int> Watch(int fd, Handler handler);
 
+  /// Stops watching `fd`, from any handler, its own included, and before it
+  /// is closed. Nothing happens for one that isn't watched.
+  void Unwatch(int fd);
+
   /// Calls the timer's handler once at `at_ms`, on the monotonic clock of
   /// `NowMs`, or at once for a time that has passed. Arming again moves it.
   void ArmTimer(double at_ms);
@@ -61,7 +65,7 @@ class EventLoop {
   UniqueFd epoll_;
   UniqueFd signals_;
   UniqueFd timer_;
-  std::map<int, Handler> handlers_;
+  std::map<int, std::shared_ptr<Handler>> handlers_;
   std::function<void()> timer_handler_;
   int status_ = 0;
   bool stopped_ = false;

@@ -53,8 +53,10 @@ class CoreOutput {
   /// Sends a message to a worker's channel; one that can't be sent is dropped
   /// by the edge (R6).
   virtual void Send(WorkerId worker, const CoreMessage &message) = 0;
-  /// Sends the `theme` and then each `font` of R28.
-  virtual void SendTheme(WorkerId worker) = 0;
+  /// Sends the `theme`, in the variant the card is in, and then each `font`
+  /// of R28.
+  virtual void SendTheme(WorkerId worker,
+                         protocol::worker::ThemeVariant variant) = 0;
   /// Makes the worker's channel and asks the helper for `start-worker` with
   /// the app's connection, answering for it with the purpose of starting
   /// that worker; the reason, if either step fails (R18).
@@ -64,6 +66,8 @@ class CoreOutput {
                        const protocol::seat::Signal &signal) = 0;
   /// Closes the core's copy of the app's connection (R41, R47).
   virtual void CloseApp(AppId app) = 0;
+  /// Closes the worker's core channel, if it is still open (R19).
+  virtual void CloseChannel(WorkerId worker) = 0;
   /// Removes the worker's reconnect socket (R47).
   virtual void RemoveReconnectSocket(std::int32_t pid) = 0;
   /// Writes a line to the kernel log.
@@ -74,7 +78,28 @@ class CoreOutput {
   [[nodiscard]] virtual std::string Reason(int error) const = 0;
 };
 
-class DisplayModel final : public FrameSource {
+/// What the edge tells the model of a worker's core channel: each message the
+/// decoder accepted, a packet it refused, and the channel's end.
+class WorkerEvents {
+ public:
+  WorkerEvents() = default;
+  WorkerEvents(const WorkerEvents &) = delete;
+  WorkerEvents &operator=(const WorkerEvents &) = delete;
+  WorkerEvents(WorkerEvents &&) = delete;
+  WorkerEvents &operator=(WorkerEvents &&) = delete;
+  virtual ~WorkerEvents() = default;
+
+  /// A worker sent a message.
+  virtual void OnWorker(WorkerId id, protocol::worker::FromWorker message,
+                        std::int64_t now) = 0;
+  /// A packet from the worker's channel that its decoder refused, or one that
+  /// R6 forbids: a protocol error (R4, R35).
+  virtual void OnProtocolError(WorkerId id, const std::string &problem) = 0;
+  /// A worker's core channel ended before the helper said it ended (R47).
+  virtual void OnChannelClosed(WorkerId id) = 0;
+};
+
+class DisplayModel final : public FrameSource, public WorkerEvents {
  public:
   using Millis = std::int64_t;
 
@@ -94,12 +119,12 @@ class DisplayModel final : public FrameSource {
   /// The helper answered the request the purpose names.
   void OnSeatReply(const SeatPurpose &purpose,
                    const protocol::seat::Reply &reply, Millis now);
-  /// A worker's core channel ended before the helper said it ended (R47).
-  void OnChannelClosed(WorkerId id);
   /// The helper says a process ended.
   void OnEnded(const protocol::seat::Ended &ended, Millis now);
-  /// A worker sent a message.
-  void OnWorker(WorkerId id, protocol::worker::FromWorker message, Millis now);
+  void OnProtocolError(WorkerId id, const std::string &problem) override;
+  void OnChannelClosed(WorkerId id) override;
+  void OnWorker(WorkerId id, protocol::worker::FromWorker message,
+                Millis now) override;
   /// An input event: the pointer moves first, then the router sends the event
   /// to the card, to a window's worker, or to a move or a close (R38 to R40).
   void OnInput(const InputEvent &event, Millis now);
@@ -143,7 +168,6 @@ class DisplayModel final : public FrameSource {
   void SyncAfterSend(WorkerState &state);
   void SendTo(WorkerId id, const CoreMessage &message);
   void KillWorker(WorkerId id, Kill kind);
-  void ProtocolError(WorkerId id, const std::string &problem);
   /// R41: kills a worker left with no window and closes its app connection.
   void EndWorker(WorkerId id);
   void Dispatch(WorkerState &state, protocol::worker::FromWorker &message);
@@ -154,6 +178,7 @@ class DisplayModel final : public FrameSource {
   void OnAppGone(WorkerState &state);
   void OnRouted(const Routed &routed);
   void SendVariant();
+  [[nodiscard]] protocol::worker::ThemeVariant CurrentVariant() const;
   void CheckWatchdog(WorkerId id, Process &process);
   void SetUnresponsive(WorkerId id, bool unresponsive);
   void MarkRecord();

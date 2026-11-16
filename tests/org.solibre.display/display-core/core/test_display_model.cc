@@ -80,7 +80,10 @@ class FakeOutput final : public CoreOutput {
   void Send(WorkerId id, const CoreMessage &message) override {
     sent.push_back({id, message});
   }
-  void SendTheme(WorkerId id) override { themes.push_back(id); }
+  void SendTheme(WorkerId id, worker::ThemeVariant variant) override {
+    themes.push_back(id);
+    theme_variants.push_back(variant);
+  }
   std::expected<void, int> StartWorker(AppId app, WorkerId id) override {
     if (fail_start) {
       return std::unexpected(12);
@@ -92,6 +95,7 @@ class FakeOutput final : public CoreOutput {
     requests.push_back({purpose, signal});
   }
   void CloseApp(AppId app) override { closed.push_back(app); }
+  void CloseChannel(WorkerId id) override { closed_channels.push_back(id); }
   void RemoveReconnectSocket(std::int32_t pid) override {
     removed_sockets.push_back(pid);
   }
@@ -131,6 +135,8 @@ class FakeOutput final : public CoreOutput {
 
   std::vector<Sent> sent;
   std::vector<WorkerId> themes;
+  std::vector<worker::ThemeVariant> theme_variants;
+  std::vector<WorkerId> closed_channels;
   std::vector<std::pair<AppId, WorkerId>> starts;
   std::vector<Requested> requests;
   std::vector<AppId> closed;
@@ -361,6 +367,16 @@ void TestTheOpeningMessagesAreOneSendWithOneSync() {
   CHECK(rig.output.themes == std::vector<WorkerId>{id});
   CHECK(rig.output.Of<worker::Sync>().size() == 1);
   CHECK(rig.output.Of<worker::Sync>().at(0).serial == 1);
+}
+
+void TestTheThemeCarriesTheVariantTheCardIsIn() {
+  Rig rig;
+  static_cast<void>(rig.Connect(5));
+  rig.Click(796, 488);
+  static_cast<void>(rig.Connect(6));
+  CHECK(rig.output.theme_variants.size() == 2);
+  CHECK(rig.output.theme_variants.at(0) == worker::ThemeVariant::kLight);
+  CHECK(rig.output.theme_variants.at(1) == worker::ThemeVariant::kDark);
 }
 
 void TestAMessageBeforeHelloIsAProtocolError() {
@@ -1194,6 +1210,36 @@ void TestTheOldWorkersBuffersAreNeverReleasedToTheNewOne() {
   CHECK(rig.mapper.alive == 1);
 }
 
+void TestAnEndedWorkersChannelIsClosed() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  CHECK(rig.output.closed_channels.empty());
+  static_cast<void>(rig.Crash(id, 10));
+  CHECK(rig.output.closed_channels == std::vector<WorkerId>{id});
+}
+
+void TestAnErrorReplyClosesTheWorkersChannel() {
+  Rig rig;
+  const auto app = rig.model.OnAppConnection(5);
+  rig.model.OnAppAdopted(app.value_or(0), 0);
+  const WorkerId id = rig.output.starts.at(0).second;
+  rig.model.OnSeatReply(StartsWorker{id},
+                        seat::Reply{seat::ReplyStatus::kError, 11}, 0);
+  CHECK(rig.output.closed_channels == std::vector<WorkerId>{id});
+}
+
+void TestAPacketTheDecoderRefusedIsAProtocolErrorWithItsProblem() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.model.OnProtocolError(id, "packet too short");
+  CHECK(rig.output.printed ==
+        std::vector<std::string>{"display-core: worker 101: packet too short"});
+  CHECK(rig.output.requests.size() == 1);
+  CHECK(rig.output.requests.at(0).signal.pid == 101);
+  rig.model.OnProtocolError(id, "again");
+  CHECK(rig.output.requests.size() == 1);
+}
+
 void TestARestartThatCannotStartRemovesTheAppsWindows() {
   Rig rig;
   const WorkerId id = rig.Connect(5);
@@ -1216,6 +1262,7 @@ int main() {
   TestAWorkerThatCannotBeStartedIsAnErrorReply();
   TestTheHelpersErrorReplyClosesTheAppToo();
   TestTheOpeningMessagesAreOneSendWithOneSync();
+  TestTheThemeCarriesTheVariantTheCardIsIn();
   TestAMessageBeforeHelloIsAProtocolError();
   TestHelloWithNoCommonVersionIsAProtocolError();
   TestAProtocolErrorKillsTheWorkerOnce();
@@ -1276,6 +1323,9 @@ int main() {
   TestAnEndOfAProcessTheCoreDoesNotKnowChangesNothing();
   TestTheOldWorkersBuffersAreNeverReleasedToTheNewOne();
   TestARestartThatCannotStartRemovesTheAppsWindows();
+  TestAnEndedWorkersChannelIsClosed();
+  TestAnErrorReplyClosesTheWorkersChannel();
+  TestAPacketTheDecoderRefusedIsAProtocolErrorWithItsProblem();
   TestARecreatedWindowTakesTheNewSizeAndTheFocusIsSentToItsWorker();
   TestAFrameFromAStuckRestartedWorkerDoesNotMakeItsWindowResponsive();
   TestAFrameFromARestartedWorkerWhoseAppIsGoneKeepsTheMark();

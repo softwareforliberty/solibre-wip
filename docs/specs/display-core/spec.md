@@ -171,7 +171,7 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R13:** Init service-starts the core as `display`'s uid and gid, with no
   supplementary groups and no capability. Other than fds 0 to 2, the core
   holds no descriptor that it didn't open itself or receive from the
-  helper.
+  helper, except those scene-workers' R19 gives.
 - **R14:** The core compiles one keymap at start from the
   [keyboard settings](#machine-settings), or from rules `evdev`, model
   `pc105` and layout `us` when the file is missing. A settings file that
@@ -891,3 +891,4 @@ None.
 | 2026-11-15 | R8, `display identities` | R8 points to scene-workers' R15 for what the helper starts, signals and opens, and for the two capabilities it keeps; the `display identities` row expects `CapPrm` and `CapEff` `00000000000000c0`. | scene-workers R60. |
 | 2026-11-15 | Q4 | Q4's limit is the one scene-workers' Q4 gives. | scene-workers R60, and the user's decision to raise it to 2,250. |
 | 2026-11-15 | Q2, R53 | Q2's harness over the helper's decoder becomes scene-workers' Q2, one for each generated decoder; R53's Protocol line is removed by scene-workers R61. | scene-workers R60. |
+| 2026-11-16 | R13 | R13 points to scene-workers' R19: the core also holds the app socket, app connections, core channels and the descriptors workers send it. | scene-workers R60. |

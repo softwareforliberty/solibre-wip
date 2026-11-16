@@ -1,0 +1,108 @@
+// The core's edge to its workers (R18, R19, R35, R46): the app connections it
+// keeps, the core channel of each worker, the theme and font descriptors every
+// worker is sent, and the mapping of the buffers workers send.
+#ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_WORKER_CHANNELS_H_
+#define SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_WORKER_CHANNELS_H_
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "core/display_model.h"
+#include "core/pixels.h"
+#include "core/windows.h"
+#include "protocol/seat.h"
+#include "shared/unique_fd.h"
+#include "sys/helper_requests.h"
+#include "sys/loop.h"
+
+namespace solibre::display {
+
+/// What every worker is sent after `hello` (R28): the theme's text in a sealed
+/// memfd, the scale in 1/256 and the font files, in `FontFiles` order.
+struct ThemeParcel {
+  UniqueFd text;
+  std::uint32_t bytes = 0;
+  std::uint32_t scale = 0;
+  std::vector<UniqueFd> fonts;
+};
+
+/// Seals `text` against writes and keeps the fonts: `E2BIG` for text of more
+/// than 64 KiB, `EINVAL` for none, or for no font or more than 8, which the
+/// `theme` message can't carry, or the errno of the memfd.
+[[nodiscard]] std::expected<ThemeParcel, int> MakeThemeParcel(
+    std::string_view text, std::uint32_t scale, std::vector<UniqueFd> fonts);
+
+/// Where the channels write and remove files.
+struct RuntimePlaces {
+  std::string workers_folder;  // the workers' reconnect sockets (R47)
+  std::string record_folder;   // the folder of `core/windows` (R43)
+  std::string record_file;     // its name
+};
+
+class WorkerChannels final : public CoreOutput, public PixelMapper {
+ public:
+  /// The most packets taken from one worker's channel for one readiness
+  /// (R35).
+  static constexpr int kBatch = 64;
+
+  WorkerChannels(HelperRequests &helper, EventLoop &loop, ThemeParcel parcel,
+                 RuntimePlaces places);
+
+  /// Where what workers send goes. Set before the loop runs.
+  void SetEvents(WorkerEvents &events) { events_ = &events; }
+  /// Called after each channel is served, for the composition to draw what
+  /// that changed.
+  void SetAfter(std::function<void()> after) { after_ = std::move(after); }
+
+  /// Keeps the app's connection, the core's own copy (R18).
+  void Adopt(AppId app, UniqueFd connection);
+
+  /// Takes up to `kBatch` packets from the worker's channel, giving each to
+  /// the events; one that ends or that the decoder refuses closes it.
+  void OnReadable(WorkerId id);
+
+  [[nodiscard]] std::size_t AppCount() const { return apps_.size(); }
+  [[nodiscard]] std::size_t ChannelCount() const { return channels_.size(); }
+
+  // CoreOutput.
+  void Send(WorkerId worker, const CoreMessage &message) override;
+  void SendTheme(WorkerId worker,
+                 protocol::worker::ThemeVariant variant) override;
+  std::expected<void, int> StartWorker(AppId app, WorkerId worker) override;
+  void Request(SeatPurpose purpose,
+               const protocol::seat::Signal &signal) override;
+  void CloseApp(AppId app) override { apps_.erase(app); }
+  void CloseChannel(WorkerId worker) override;
+  void RemoveReconnectSocket(std::int32_t pid) override;
+  void Print(const std::string &line) override;
+  bool WriteRecord(const std::string &text) override;
+  [[nodiscard]] std::string Reason(int error) const override;
+
+  // PixelMapper.
+  [[nodiscard]] std::expected<std::unique_ptr<PixelLease>, std::string> Map(
+      protocol::worker::Memfd &&buffer, const PixelSize &size) override;
+
+ private:
+  /// Takes packets from the channel `fd` of the worker, up to the batch.
+  void Serve(WorkerId id, int fd);
+
+  HelperRequests *helper_;
+  EventLoop *loop_;
+  WorkerEvents *events_ = nullptr;
+  std::function<void()> after_;
+  ThemeParcel parcel_;
+  RuntimePlaces places_;
+  std::map<AppId, UniqueFd> apps_;
+  std::map<WorkerId, UniqueFd> channels_;
+};
+
+}  // namespace solibre::display
+
+#endif  // SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_WORKER_CHANNELS_H_
