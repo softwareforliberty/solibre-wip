@@ -1,0 +1,333 @@
+// Covers: scene-workers R38, R39, R40
+//
+// Where each input event goes: to the card, to a worker, or to a move, with
+// the grab, the content box the pointer is in and the close button's hover.
+#include "core/router.h"
+
+#include <cstddef>
+#include <optional>
+#include <variant>
+#include <vector>
+
+#include "../../../support/check.h"
+#include "../../expect.h"
+#include "core/input_events.h"
+#include "core/windows.h"
+#include "drawing/geometry.h"
+#include "protocol/worker.h"
+
+// The positions and sizes are the cases' own.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+using solibre::display::Button;
+using solibre::display::InputEvent;
+using solibre::display::InputRouter;
+using solibre::display::KeyPress;
+using solibre::display::KeyRelease;
+using solibre::display::PointerAbsolute;
+using solibre::display::PointerButton;
+using solibre::display::PointerMotion;
+using solibre::display::PointF;
+using solibre::display::Redraw;
+using solibre::display::Routed;
+using solibre::display::ToCard;
+using solibre::display::ToWorker;
+using solibre::display::WindowKey;
+using solibre::display::WindowStack;
+using solibre::display::testing::Expect;
+namespace worker = solibre::display::protocol::worker;
+
+// A stack with one window and a router over it.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain record of the test's own state.
+struct Rig {
+  WindowStack stack{1000, 800};
+  InputRouter router;
+  WindowKey first{1, 1};
+  WindowKey second{1, 2};
+  solibre::display::PixelRect box;
+
+  Rig() { box = stack.Place(first, "one", 200, 100)->content; }
+
+  std::vector<Routed> At(double x, double y, const InputEvent &event) {
+    return router.Route(event, PointF{x, y}, stack);
+  }
+  std::vector<Routed> Move(double x, double y) {
+    return At(x, y, PointerMotion{0, 0});
+  }
+  std::vector<Routed> Press(double x, double y, Button button = Button::kLeft) {
+    return At(x, y, PointerButton{button, true});
+  }
+  std::vector<Routed> Release(double x, double y,
+                              Button button = Button::kLeft) {
+    return At(x, y, PointerButton{button, false});
+  }
+  // Inside the content box, `dx` and `dy` from its top left.
+  [[nodiscard]] PointF In(double dx, double dy) const {
+    return {box.x + dx, box.y + dy};
+  }
+  [[nodiscard]] PointF TitleBar() const {
+    return {box.x + 100.0, box.y - 10.0};
+  }
+  [[nodiscard]] PointF CloseButton() const {
+    return {box.x + 16.0, box.y - 14.0};
+  }
+  [[nodiscard]] PointF Border() const { return {box.x - 0.5, box.y + 50.0}; }
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+template <typename Message>
+std::vector<Message> Workers(const std::vector<Routed> &routed) {
+  std::vector<Message> found;
+  for (const Routed &item : routed) {
+    if (const auto *to = std::get_if<ToWorker>(&item)) {
+      if (const auto *message = std::get_if<Message>(&to->message)) {
+        found.push_back(*message);
+      }
+    }
+  }
+  return found;
+}
+
+std::size_t Cards(const std::vector<Routed> &routed) {
+  std::size_t count = 0;
+  for (const Routed &item : routed) {
+    count += std::holds_alternative<ToCard>(item) ? 1 : 0;
+  }
+  return count;
+}
+
+std::size_t Redraws(const std::vector<Routed> &routed) {
+  std::size_t count = 0;
+  for (const Routed &item : routed) {
+    count += std::holds_alternative<Redraw>(item) ? 1 : 0;
+  }
+  return count;
+}
+
+void TestMotionOverNoWindowIsTheCards() {
+  Rig rig;
+  const auto routed = rig.Move(900, 700);
+
+  Expect(Cards(routed) == 1);
+  Expect(routed.size() == 1);
+}
+
+void TestEnteringAContentBoxSendsEnterThenMotionThenLeave() {
+  Rig rig;
+  const PointF inside = rig.In(10.5, 20.5);
+  auto routed = rig.Move(inside.x, inside.y);
+  const auto enter = Workers<worker::Pointer>(routed);
+  Expect(enter.size() == 1);
+  Expect(enter.at(0).kind == worker::PointerKind::kEnter);
+  Expect(enter.at(0).window == 1);
+  Expect(enter.at(0).x == 10 && enter.at(0).y == 20);
+  Expect(enter.at(0).button == worker::Button::kNone);
+  Expect(Cards(routed) == 0);
+  routed = rig.Move(inside.x + 5, inside.y);
+  const auto motion = Workers<worker::Pointer>(routed);
+  Expect(motion.size() == 1);
+  Expect(motion.at(0).kind == worker::PointerKind::kMotion);
+  Expect(motion.at(0).x == 15);
+  routed = rig.Move(900, 700);
+  const auto leave = Workers<worker::Pointer>(routed);
+  Expect(leave.size() == 1);
+  Expect(leave.at(0).kind == worker::PointerKind::kLeave);
+  Expect(Cards(routed) == 1);
+}
+
+void TestAPressInTheContentRaisesFocusesAndGrabsUntilEveryButtonIsUp() {
+  Rig rig;
+  rig.stack.Place(rig.second, "two", 100, 80);
+  const PointF inside = rig.In(1, 1);
+  Expect(rig.stack.Focused() == rig.second);
+  auto routed = rig.Press(inside.x, inside.y);
+  Expect(rig.stack.Focused() == rig.first);
+  Expect(rig.stack.BottomToTop().back().key == rig.first);
+  const auto focus = Workers<worker::Focus>(routed);
+  Expect(focus.size() == 2);
+  Expect(focus.at(0).window == 2 && !focus.at(0).focused);
+  Expect(focus.at(1).window == 1 && focus.at(1).focused);
+  Expect(Redraws(routed) == 2);
+  const auto press = Workers<worker::Pointer>(routed);
+  Expect(press.size() == 1);
+  Expect(press.at(0).kind == worker::PointerKind::kPress);
+  Expect(press.at(0).button == worker::Button::kLeft);
+  // A right press joins the grab, and the pointer far away is still the
+  // window's until both are up.
+  routed = rig.Press(inside.x, inside.y, Button::kRight);
+  Expect(Workers<worker::Pointer>(routed).at(0).button ==
+         worker::Button::kRight);
+  routed = rig.Move(900, 700);
+  Expect(Workers<worker::Pointer>(routed).at(0).kind ==
+         worker::PointerKind::kMotion);
+  Expect(Workers<worker::Pointer>(routed).at(0).x > 200);
+  Expect(Cards(routed) == 0);
+  routed = rig.Release(900, 700);
+  Expect(Workers<worker::Pointer>(routed).size() == 1);
+  routed = rig.Move(900, 700);
+  Expect(Workers<worker::Pointer>(routed).at(0).kind ==
+         worker::PointerKind::kMotion);
+  routed = rig.Release(900, 700, Button::kRight);
+  const auto last = Workers<worker::Pointer>(routed);
+  Expect(last.size() == 2);
+  Expect(last.at(0).kind == worker::PointerKind::kRelease);
+  Expect(last.at(0).button == worker::Button::kRight);
+  Expect(last.at(1).kind == worker::PointerKind::kEnter ||
+         last.at(1).kind == worker::PointerKind::kLeave);
+  // Free again: the card gets motion over nothing.
+  Expect(Cards(rig.Move(901, 700)) == 1);
+}
+
+void TestAMiddlePressIsRoutedAndOtherButtonsAreIgnored() {
+  Rig rig;
+  const PointF inside = rig.In(1, 1);
+  auto routed = rig.Press(inside.x, inside.y, Button::kMiddle);
+  Expect(Workers<worker::Pointer>(routed).at(0).button ==
+         worker::Button::kMiddle);
+  routed = rig.Release(inside.x, inside.y, Button::kMiddle);
+  Expect(Workers<worker::Pointer>(routed).at(0).kind ==
+         worker::PointerKind::kRelease);
+  Expect(rig.Press(inside.x, inside.y, Button::kOther).empty());
+  Expect(rig.Release(inside.x, inside.y, Button::kOther).empty());
+}
+
+void TestAPressOverNoWindowGivesTheCardEverythingUntilTheRelease() {
+  Rig rig;
+  rig.Press(rig.In(1, 1).x, rig.In(1, 1).y);
+  rig.Release(rig.In(1, 1).x, rig.In(1, 1).y);
+  Expect(rig.stack.Focused() == rig.first);
+  rig.Move(900, 700);
+  auto routed = rig.Press(900, 700);
+  Expect(!rig.stack.Focused());
+  const auto lost = Workers<worker::Focus>(routed);
+  Expect(lost.size() == 1 && !lost.at(0).focused);
+  Expect(Cards(routed) == 1);
+  // Over the window now, still the card's.
+  routed = rig.Move(rig.In(5, 5).x, rig.In(5, 5).y);
+  Expect(Cards(routed) == 1);
+  Expect(Workers<worker::Pointer>(routed).empty());
+  routed = rig.Release(rig.In(5, 5).x, rig.In(5, 5).y);
+  Expect(Cards(routed) == 1);
+  Expect(Workers<worker::Pointer>(routed).size() == 1);
+}
+
+void TestALeftPressOnTheTitleBarMovesTheWindowAndNoWorkerHearsIt() {
+  Rig rig;
+  const PointF bar = rig.TitleBar();
+  auto routed = rig.Press(bar.x, bar.y);
+  Expect(Workers<worker::Pointer>(routed).empty());
+  Expect(rig.stack.Focused() == rig.first);
+  routed = rig.Move(bar.x + 30, bar.y + 12);
+  Expect(Workers<worker::Pointer>(routed).empty());
+  Expect(Redraws(routed) == 2);
+  Expect(rig.stack.Find(rig.first)->content.x == rig.box.x + 30);
+  Expect(rig.stack.Find(rig.first)->content.y == rig.box.y + 12);
+  // Over the content box now, a move gives no worker an enter.
+  routed = rig.Move(bar.x + 30, bar.y + 40);
+  Expect(Workers<worker::Pointer>(routed).empty());
+  rig.Release(bar.x + 30, bar.y + 40);
+  Expect(rig.stack.Find(rig.first)->content.x == rig.box.x + 30);
+  // After the release the motion is the window's again.
+  const auto after = rig.Move(bar.x + 30, bar.y + 70);
+  Expect(Workers<worker::Pointer>(after).size() == 1);
+}
+
+void TestARightPressOnTheTitleBarOrAPressOnTheBorderMovesNothing() {
+  Rig rig;
+  const PointF bar = rig.TitleBar();
+  rig.Press(bar.x, bar.y, Button::kRight);
+  rig.Move(bar.x + 30, bar.y + 12);
+  Expect(rig.stack.Find(rig.first)->content.x == rig.box.x);
+  rig.Release(bar.x + 30, bar.y + 12, Button::kRight);
+  rig.Press(900, 700);
+  rig.Release(900, 700);
+  const PointF edge = rig.Border();
+  const auto routed = rig.Press(edge.x, edge.y);
+  Expect(rig.stack.Focused() == rig.first);
+  Expect(Workers<worker::Pointer>(routed).empty());
+  rig.Move(edge.x + 30, edge.y + 12);
+  Expect(rig.stack.Find(rig.first)->content.x == rig.box.x);
+}
+
+void TestAClickOnTheCloseButtonSendsCloseOnlyWhenTheReleaseIsOverIt() {
+  Rig rig;
+  const PointF close = rig.CloseButton();
+  auto routed = rig.Move(close.x, close.y);
+  Expect(Redraws(routed) == 1);
+  Expect(Cards(routed) == 0);
+  routed = rig.Press(close.x, close.y);
+  Expect(Workers<worker::Close>(routed).empty());
+  routed = rig.Release(close.x, close.y);
+  Expect(Workers<worker::Close>(routed).size() == 1);
+  Expect(Workers<worker::Close>(routed).at(0).window == 1);
+  // Pressed there and released elsewhere is no click, and the hover ends.
+  rig.Press(close.x, close.y);
+  routed = rig.Release(rig.TitleBar().x, rig.TitleBar().y);
+  Expect(Workers<worker::Close>(routed).empty());
+  Expect(Redraws(routed) == 1);
+  // A right click on it does nothing.
+  rig.Press(close.x, close.y, Button::kRight);
+  Expect(Workers<worker::Close>(rig.Release(close.x, close.y, Button::kRight))
+             .empty());
+}
+
+void TestKeysGoToTheFocusedWorkerOrTheCard() {
+  Rig rig;
+  rig.Press(900, 700);
+  rig.Release(900, 700);
+  auto routed = rig.At(0, 0, KeyPress{"a", 0x61});
+  Expect(Cards(routed) == 1);
+  routed = rig.At(0, 0, KeyRelease{0x61});
+  Expect(Cards(routed) == 1);
+  const PointF inside = rig.In(1, 1);
+  rig.Press(inside.x, inside.y);
+  rig.Release(inside.x, inside.y);
+  routed = rig.At(0, 0, KeyPress{"a", 0x61});
+  const auto down = Workers<worker::Key>(routed);
+  Expect(down.size() == 1);
+  Expect(down.at(0).window == 1 && down.at(0).keysym == 0x61 &&
+         down.at(0).text == "a" && down.at(0).pressed);
+  Expect(Cards(routed) == 0);
+  routed = rig.At(0, 0, KeyRelease{0x61});
+  const auto up = Workers<worker::Key>(routed);
+  Expect(up.size() == 1);
+  Expect(up.at(0).keysym == 0x61 && up.at(0).text.empty());
+  Expect(!up.at(0).pressed);
+}
+
+void TestAForgottenWindowEndsItsGrabAndHover() {
+  Rig rig;
+  const PointF inside = rig.In(1, 1);
+  rig.Press(inside.x, inside.y);
+  rig.stack.Remove(rig.first);
+  rig.router.Forget(rig.first);
+  const auto routed = rig.Move(900, 700);
+  Expect(Cards(routed) == 1);
+  Expect(Workers<worker::Pointer>(routed).empty());
+}
+
+void TestAbsoluteMotionIsRoutedLikeRelativeMotion() {
+  Rig rig;
+  const auto routed = rig.At(900, 700, PointerAbsolute{0.9, 0.9});
+  Expect(Cards(routed) == 1);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestMotionOverNoWindowIsTheCards();
+  TestEnteringAContentBoxSendsEnterThenMotionThenLeave();
+  TestAPressInTheContentRaisesFocusesAndGrabsUntilEveryButtonIsUp();
+  TestAMiddlePressIsRoutedAndOtherButtonsAreIgnored();
+  TestAPressOverNoWindowGivesTheCardEverythingUntilTheRelease();
+  TestALeftPressOnTheTitleBarMovesTheWindowAndNoWorkerHearsIt();
+  TestARightPressOnTheTitleBarOrAPressOnTheBorderMovesNothing();
+  TestAClickOnTheCloseButtonSendsCloseOnlyWhenTheReleaseIsOverIt();
+  TestKeysGoToTheFocusedWorkerOrTheCard();
+  TestAForgottenWindowEndsItsGrabAndHover();
+  TestAbsoluteMotionIsRoutedLikeRelativeMotion();
+  return check_status();
+}

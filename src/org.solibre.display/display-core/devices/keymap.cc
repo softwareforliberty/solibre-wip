@@ -80,17 +80,16 @@ std::expected<std::unique_ptr<Keymap>, std::string> Keymap::Compile(
   return std::unique_ptr<Keymap>(new Keymap(std::move(impl)));
 }
 
-std::optional<KeyPress> Keymap::Key(std::uint32_t evdev_code, bool pressed) {
+InputEvent Keymap::Key(std::uint32_t evdev_code, bool pressed) {
   xkb_state *const state = impl_->state.get();
   const xkb_keycode_t code = evdev_code + kEvdevOffset;
-  std::optional<KeyPress> press;
+  const std::uint32_t keysym = xkb_state_key_get_one_sym(state, code);
+  InputEvent event = KeyRelease{keysym};
   if (pressed) {
-    press =
-        KeyPress{TextOf(state, code),
-                 xkb_state_key_get_one_sym(state, code) == XKB_KEY_BackSpace};
+    event = KeyPress{TextOf(state, code), keysym};
   }
   xkb_state_update_key(state, code, pressed ? XKB_KEY_DOWN : XKB_KEY_UP);
-  return press;
+  return event;
 }
 
 }  // namespace solibre::display

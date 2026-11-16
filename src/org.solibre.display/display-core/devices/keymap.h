@@ -29,9 +29,10 @@ class Keymap {
   Keymap &operator=(Keymap &&) = delete;
   ~Keymap();
 
-  /// Updates the shared state with a key of an evdev code and gives the
-  /// press, with the text xkbcommon has for it, or nothing for a release.
-  std::optional<KeyPress> Key(std::uint32_t evdev_code, bool pressed);
+  /// Updates the shared state with a key of an evdev code and gives the press,
+  /// with the text xkbcommon has for it, or the release; both carry the
+  /// keysym the key had.
+  InputEvent Key(std::uint32_t evdev_code, bool pressed);
 
  private:
   struct Impl;

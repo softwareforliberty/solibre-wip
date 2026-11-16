@@ -87,6 +87,20 @@ int Input::Fd() const { return libinput_get_fd(impl_->input.get()); }
 
 namespace {
 
+// The core's button for a Linux button code.
+Button ButtonOf(std::uint32_t code) {
+  switch (code) {
+    case BTN_LEFT:
+      return Button::kLeft;
+    case BTN_RIGHT:
+      return Button::kRight;
+    case BTN_MIDDLE:
+      return Button::kMiddle;
+    default:
+      return Button::kOther;
+  }
+}
+
 // The session's event for one libinput event, or nothing for a kind it
 // doesn't use.
 std::optional<InputEvent> Translate(libinput_event *event, Keymap &keymap) {
@@ -95,11 +109,7 @@ std::optional<InputEvent> Translate(libinput_event *event, Keymap &keymap) {
       libinput_event_keyboard *key = libinput_event_get_keyboard_event(event);
       const bool pressed = libinput_event_keyboard_get_key_state(key) ==
                            LIBINPUT_KEY_STATE_PRESSED;
-      if (auto press =
-              keymap.Key(libinput_event_keyboard_get_key(key), pressed)) {
-        return InputEvent(std::move(*press));
-      }
-      return InputEvent(KeyRelease{});
+      return keymap.Key(libinput_event_keyboard_get_key(key), pressed);
     }
     case LIBINPUT_EVENT_POINTER_MOTION: {
       libinput_event_pointer *pointer = libinput_event_get_pointer_event(event);
@@ -120,7 +130,7 @@ std::optional<InputEvent> Translate(libinput_event *event, Keymap &keymap) {
     case LIBINPUT_EVENT_POINTER_BUTTON: {
       libinput_event_pointer *pointer = libinput_event_get_pointer_event(event);
       return InputEvent(
-          PointerButton{libinput_event_pointer_get_button(pointer) == BTN_LEFT,
+          PointerButton{ButtonOf(libinput_event_pointer_get_button(pointer)),
                         libinput_event_pointer_get_button_state(pointer) ==
                             LIBINPUT_BUTTON_STATE_PRESSED});
     }

@@ -336,7 +336,8 @@ the developer through `make run` and `make smoke-test`.
   with the button. The core ignores buttons other than left, right and
   middle. From a press in the content box until the release of every
   button, the window that took the press gets every pointer event,
-  wherever the pointer is. Over no window, the
+  wherever the pointer is; from a press over no window, the card does
+  likewise. Over no window, the
   pointer drives the card as display-core R21 and R22 say.
 - **R39:** A press over a window raises and focuses it; a press over no
   window leaves no window focused. Key presses and releases go only to the
@@ -948,3 +949,4 @@ None.
 | 2026-11-15 | Definitions, R60 | The scale is rounded to 1/256 for the card and windows alike, and device pixels round halves up. | spike-1 bug-reviewer 4: the core and the worker sized buffers with different scales. |
 | 2026-11-16 | Limits (buffers, surface pixels) | A buffer's or surface's stride must also be a multiple of 4. | Decided during the rebuild (a narrowing of our own rule, not of what the user asked): the core reads pixels through `PixelView`, whose strides are in pixels, so it cannot read an odd byte stride. |
 | 2026-11-15 | R6 | A worker waits to send to the core. | spike-1 spec-reviewer 36: a dropped `frame` left its buffer held forever. |
+| 2026-11-15 | R38 | A press over no window gives the card every pointer event until the release. | spike-1 bug-reviewer 16: a card press released over a window left the button pressed. |

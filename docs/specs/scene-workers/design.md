@@ -98,7 +98,8 @@ Decisions, each with what wasn't chosen:
   `SeatClient` owns matches replies to requests in send order. libinput's
   `open_restricted` and `close_restricted` still wait for their own reply,
   queued with no purpose, and keep the replies and `ended`s that come before
-  it for the loop. Not chosen: a second connection to the helper, which
+  it for the loop, which takes them after every input dispatch as after a
+  read of the helper socket. Not chosen: a second connection to the helper, which
   display-core R3 refuses; the model keeping its own queue of requests
   beside the client's, which would give their order two owners.
 - **Init's leftover sweep is a state of the display supervisor**, a round of
@@ -354,8 +355,9 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   - `router.h`: `InputRouter` decides where each `InputEvent` goes (R38 to
     R40): to the card, to a worker as a `worker::Pointer`, `Key`, `Focus` or
     `Close`, or to a move or a close click. It keeps no pointer of its own:
-    it takes the position `Session` gives, and tracks the grab, the content
-    box the pointer is in, and the close button's hover.
+    it takes the position `Session` gives, and tracks the grab (a window's,
+    or the card's after a press over no window, R38), the content box the
+    pointer is in, and the close button's hover.
   - `seat_queue.h`: `SeatPurpose`, what a seat request is for (`std::variant`
     of starting a worker by `WorkerId`, starting the test client by its
     startup entry, and signalling a worker by `WorkerId`), and `SeatQueue`,
@@ -427,7 +429,9 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   - `seat_client`: the asynchronous client of [Approach](#approach), over
     `protocol/seat.h` and its `SeatQueue`. It gives the loop each `reply`
     with the purpose `SeatQueue` matched to it, for `OnSeatReply`, and each
-    `ended`, for `OnEnded`.
+    `ended`, for `OnEnded`. `Connect` treats a connection that ends before
+    the helper's `hello` as a refused one, within display-core R9's retry
+    (R16).
   - `loop`: `Unwatch(fd)`; the timer is armed at `PumpStep::timer` alone.
   - `locations`: the startup file, `apps/`, `workers/` and `core/windows`.
   - `display.cc`: start-up as before. Then, at the helper's `hello`, it
@@ -1083,3 +1087,5 @@ folders under their new paths.
 | 2026-11-15 | Flows (Commit to screen), Display core (`windows`, `workers`), Traceability (R37) | A `frame`'s lease stays in its worker's buffer table, pending for its window, until `BuildFrame` or an off-screen `frame` moves it into the window as its shown lease; the previous one goes back to its worker's table with `release`, or is dropped. | design-3 architecture-reviewer 2: the flow put the pending lease in the window, giving it two owners. |
 | 2026-11-16 | Test client (`sys/connection`, `sys/console`), Scene worker (`sys/process`), Testing | The test client's and the worker's `main.cc` get their system calls from `sys/`: `ConnectTo`, `SendPacket` and `NextMessage`, and `PrintLine` and `FailureText` for the client; `ProcessId`, `PrintLine` and `FailureText` for the worker. The `test-client-sys` kind tests the client's. | Building 4.4 and 4.5: the gate's `c++ system headers only in sys` rule applies to `main.cc`. |
 | 2026-11-16 | Build (test kinds), Testing (`worker-sandboxed`) | `test_sandboxed` has a test kind of its own, `worker-sandboxed`: the `worker-sys` layers, built without the sanitizers (the Makefile's `CXX_UNSANITIZED_KINDS`) and linked with `-z now`, so no symbol is resolved after the sandbox. It forks a child that drops to `nobody` when the test runs as root, enters the real `EnterSandbox` and runs the real `Driver` and `Loop`. | Building 4.4: the sanitizers' runtimes make calls the allow-list lacks, and one global flag set built every kind with them. |
+| 2026-11-15 | Approach, Display core (`seat_client`, `router`) | `Connect` retries a connection that ends before `hello`; the loop takes queued seat events after input; a card press grabs. | spike-1 spec-reviewer 22, bug-reviewer 9 and 16. |
+| 2026-11-16 | Display core (`router`, `input_events`) | `InputRouter::Route(event, position, stack)` returns `ToCard`, `ToWorker` (a window's key and a `Pointer`, `Key`, `Focus` or `Close`) and `Redraw` (a window's frame, in logical units, when a press raised or focused it, a drag moved it or the close button's hover changed); it raises, focuses and moves on the `WindowStack` itself, and `Forget` drops a removed window. `KeyPress` and `KeyRelease` carry the keysym, which replaces `KeyPress::backspace`, and `PointerButton` carries a `Button` (left, right, middle or other), so the libinput edge hands the router what R38 to R40 need. | Building 4.8: the design named the router's decisions, not the shape it returns, and the input events could not carry the keysym on a release or a right or middle button. |

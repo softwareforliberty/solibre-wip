@@ -25,6 +25,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::Button;
 using solibre::display::ButtonState;
 using solibre::display::ColourRole;
 using solibre::display::DrawGlyphs;
@@ -71,9 +72,9 @@ class Fixture {
 
   void Move(double dx, double dy) { session.Handle(PointerMotion{dx, dy}); }
   void MoveToButton() { Move(156, 88); }
-  void Press() { session.Handle(PointerButton{true, true}); }
-  void Release() { session.Handle(PointerButton{true, false}); }
-  void Type(const std::string &text) { session.Handle(KeyPress{text, false}); }
+  void Press() { session.Handle(PointerButton{Button::kLeft, true}); }
+  void Release() { session.Handle(PointerButton{Button::kLeft, false}); }
+  void Type(const std::string &text) { session.Handle(KeyPress{text, 0}); }
 
   FakeShaper shaper{1};
   Session session;
@@ -127,11 +128,11 @@ void TestNothingIsWantedOnceTheFrameIsShown() {
 void TestInputThatChangesNothingWantsNoFrame() {
   Fixture f;
   f.session.Handle(KeyRelease{});
-  f.session.Handle(PointerButton{false, true});
-  f.session.Handle(PointerButton{false, false});
-  f.session.Handle(KeyPress{"", false});
-  f.session.Handle(KeyPress{"\x01", false});
-  f.session.Handle(KeyPress{"", true});
+  f.session.Handle(PointerButton{Button::kRight, true});
+  f.session.Handle(PointerButton{Button::kRight, false});
+  f.session.Handle(KeyPress{"", 0});
+  f.session.Handle(KeyPress{"\x01", 0});
+  f.session.Handle(KeyPress{"", solibre::display::kKeysymBackSpace});
   CHECK(!f.session.WantsFrame());
 }
 
@@ -387,8 +388,8 @@ void TestOnlyTheLeftButtonCounts() {
   f.MoveToButton();
   f.Show(1);
   f.Show(0);
-  f.session.Handle(PointerButton{false, true});
-  f.session.Handle(PointerButton{false, false});
+  f.session.Handle(PointerButton{Button::kRight, true});
+  f.session.Handle(PointerButton{Button::kRight, false});
   CHECK(f.session.State().button == ButtonState::kHovered);
   CHECK(f.session.State().variant == Variant::kLight);
   CHECK(!f.session.WantsFrame());
@@ -411,7 +412,7 @@ void TestTypedTextAppearsInTheFieldAndDamagesIt() {
 void TestBackspaceRemovesTheLastCodePoint() {
   Fixture f;
   f.Type("ab");
-  f.session.Handle(KeyPress{"", true});
+  f.session.Handle(KeyPress{"", solibre::display::kKeysymBackSpace});
   CHECK(f.session.State().field_text == "a");
   CHECK(f.session.WantsFrame());
 }
@@ -429,10 +430,10 @@ void TestTextBeyondTheLimitChangesNothing() {
 void TestARestartedSessionStartsAsTheFirst() {
   FakeShaper shaper(1);
   Session used(kScreen, SampleTheme(), shaper);
-  used.Handle(KeyPress{"a", false});
+  used.Handle(KeyPress{"a", 0});
   used.Handle(PointerMotion{156, 88});
-  used.Handle(PointerButton{true, true});
-  used.Handle(PointerButton{true, false});
+  used.Handle(PointerButton{Button::kLeft, true});
+  used.Handle(PointerButton{Button::kLeft, false});
   Session fresh(kScreen, SampleTheme(), shaper);
   CHECK(fresh.State().variant == Variant::kLight);
   CHECK(fresh.State().field_text.empty());

@@ -10,6 +10,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::Button;
 using solibre::display::InputEvent;
 using solibre::display::KeyPress;
 using solibre::display::KeyRelease;
@@ -17,12 +18,14 @@ using solibre::display::PointerAbsolute;
 using solibre::display::PointerButton;
 using solibre::display::PointerMotion;
 
-void TestAKeyPressKeepsItsTextAndWhetherItIsBackspace() {
-  const InputEvent press = KeyPress{"a", false};
-  const InputEvent back = KeyPress{"", true};
+void TestAKeyPressAndAReleaseKeepTheirKeysym() {
+  const InputEvent press = KeyPress{"a", 0x61};
+  const InputEvent back = KeyPress{"", solibre::display::kKeysymBackSpace};
+  const InputEvent release = KeyRelease{0x61};
   CHECK(std::get<KeyPress>(press).text == "a");
-  CHECK(!std::get<KeyPress>(press).backspace);
-  CHECK(std::get<KeyPress>(back).backspace);
+  CHECK(std::get<KeyPress>(press).keysym == 0x61);
+  CHECK(std::get<KeyPress>(back).keysym == 0xFF08);
+  CHECK(std::get<KeyRelease>(release).keysym == 0x61);
 }
 
 void TestPointerEventsKeepTheirCoordinates() {
@@ -35,8 +38,8 @@ void TestPointerEventsKeepTheirCoordinates() {
 }
 
 void TestAButtonEventKeepsWhichButtonAndItsState() {
-  const InputEvent button = PointerButton{true, true};
-  CHECK(std::get<PointerButton>(button).left);
+  const InputEvent button = PointerButton{Button::kMiddle, true};
+  CHECK(std::get<PointerButton>(button).button == Button::kMiddle);
   CHECK(std::get<PointerButton>(button).pressed);
 }
 
@@ -51,7 +54,7 @@ void TestTheKindsAreDistinct() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestAKeyPressKeepsItsTextAndWhetherItIsBackspace();
+  TestAKeyPressAndAReleaseKeepTheirKeysym();
   TestPointerEventsKeepTheirCoordinates();
   TestAButtonEventKeepsWhichButtonAndItsState();
   TestTheKindsAreDistinct();

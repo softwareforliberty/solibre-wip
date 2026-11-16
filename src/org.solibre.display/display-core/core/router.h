@@ -1,0 +1,87 @@
+// Where each input event goes (R38 to R40): to the card, to a worker as a
+// pointer, key, focus or close message, or to a move, which the router does
+// itself on the window stack. It keeps no pointer of its own: it takes the
+// position the session gives, and tracks the grab, the content box the pointer
+// is in and the close button's hover. Pure.
+#ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_ROUTER_H_
+#define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_ROUTER_H_
+
+#include <optional>
+#include <variant>
+#include <vector>
+
+#include "drawing/geometry.h"
+#include "input_events.h"
+#include "protocol/worker.h"
+#include "windows.h"
+
+namespace solibre::display {
+
+/// The messages the router gives a worker, which the model sends to the
+/// window's worker.
+using WorkerInput =
+    std::variant<protocol::worker::Pointer, protocol::worker::Key,
+                 protocol::worker::Focus, protocol::worker::Close>;
+
+/// The event is the card's: the session handles it.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// Plain values that the model reads.
+struct ToCard {
+  InputEvent event;
+};
+
+/// The message is for the worker of the window `window.app` owns.
+struct ToWorker {
+  WindowKey window;
+  WorkerInput message;
+};
+
+/// A box in logical units whose look changed: a window raised, focused,
+/// moved, or its close button hovered.
+struct Redraw {
+  PixelRect area;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+using Routed = std::variant<ToCard, ToWorker, Redraw>;
+
+class InputRouter {
+ public:
+  /// Routes the event, with the pointer at `position` once the event is
+  /// applied, over `stack`, which a press raises and focuses on and a drag
+  /// moves in.
+  [[nodiscard]] std::vector<Routed> Route(const InputEvent &event,
+                                          const PointF &position,
+                                          WindowStack &stack);
+
+  /// Forgets a window that is gone, so no grab or hover names it.
+  void Forget(const WindowKey &key);
+
+ private:
+  enum class Grab { kNone, kWindow, kCard, kMove, kClose };
+
+  void OnMotion(const InputEvent &event, const PointF &position,
+                WindowStack &stack, std::vector<Routed> &out);
+  void OnButton(const InputEvent &event, const PointerButton &button,
+                const PointF &position, WindowStack &stack,
+                std::vector<Routed> &out);
+  void Press(const PointerButton &button, const PointF &position,
+             WindowStack &stack, std::vector<Routed> &out);
+  void Release(const PointerButton &button, const PointF &position,
+               WindowStack &stack, std::vector<Routed> &out);
+  void Cross(const PointF &position, const WindowStack &stack,
+             std::vector<Routed> &out);
+  void Hover(const std::optional<WindowKey> &now, const WindowStack &stack,
+             std::vector<Routed> &out);
+
+  Grab grab_ = Grab::kNone;
+  WindowKey grabbed_;
+  PointF last_;
+  int held_ = 0;
+  std::optional<WindowKey> inside_;
+  std::optional<WindowKey> hovered_;
+};
+
+}  // namespace solibre::display
+
+#endif  // SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_ROUTER_H_

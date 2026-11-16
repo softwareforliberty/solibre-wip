@@ -175,7 +175,7 @@ void TestATypedKeyIsDrawnLikeAnyChange() {
   Fixture f;
   f.Present(f.pump.AfterInput(), 2.0, false, 100);
   CHECK(!f.pump.AfterFlip(110).draw);
-  f.session.Handle(KeyPress{"a", false});
+  f.session.Handle(KeyPress{"a", 0x61});
   CHECK(f.pump.AfterInput().draw == 0);
 }
 

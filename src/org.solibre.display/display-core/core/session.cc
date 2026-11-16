@@ -67,8 +67,8 @@ void Session::Handle(const InputEvent &event) {
 }
 
 void Session::HandleKey(const KeyPress &key) {
-  const bool changed =
-      key.backspace ? field_.Backspace() : field_.Append(key.text);
+  const bool changed = key.keysym == kKeysymBackSpace ? field_.Backspace()
+                                                      : field_.Append(key.text);
   if (changed) {
     state_.field_text = field_.Text();
     scene_stale_ = true;
@@ -97,7 +97,7 @@ bool Session::OverButton() const {
 }
 
 void Session::HandleButton(const PointerButton &button) {
-  if (!button.left) {
+  if (button.button != Button::kLeft) {
     return;
   }
   left_held_ = button.pressed;

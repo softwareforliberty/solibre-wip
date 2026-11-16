@@ -2,19 +2,26 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_INPUT_EVENTS_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_INPUT_EVENTS_H_
 
+#include <cstdint>
 #include <string>
 #include <variant>
 
 namespace solibre::display {
 
+/// The keysym xkbcommon gives BackSpace.
+inline constexpr std::uint32_t kKeysymBackSpace = 0xFF08;
+
 /// A key press: the UTF-8 text xkbcommon gives for it, which may be empty,
-/// and whether the key is BackSpace.
+/// and its keysym.
 struct KeyPress {
   std::string text;
-  bool backspace = false;
+  std::uint32_t keysym = 0;
 };
 
-struct KeyRelease {};
+/// A key release, with the keysym the key had.
+struct KeyRelease {
+  std::uint32_t keysym = 0;
+};
 
 /// Relative motion by libinput's accelerated delta, in pixels.
 struct PointerMotion {
@@ -28,8 +35,11 @@ struct PointerAbsolute {
   double y = 0;
 };
 
+/// The buttons the core tells apart; any other is `kOther` (R38 ignores it).
+enum class Button { kLeft, kRight, kMiddle, kOther };
+
 struct PointerButton {
-  bool left = false;
+  Button button = Button::kOther;
   bool pressed = false;
 };
 

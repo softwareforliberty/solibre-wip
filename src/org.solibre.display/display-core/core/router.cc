@@ -1,0 +1,313 @@
+#include "router.h"
+
+#include <cmath>
+#include <cstdint>
+#include <optional>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "drawing/geometry.h"
+#include "input_events.h"
+#include "protocol/worker.h"
+#include "windows.h"
+
+namespace solibre::display {
+
+namespace {
+
+namespace worker = protocol::worker;
+
+worker::Button ButtonOf(Button button) {
+  switch (button) {
+    case Button::kLeft:
+      return worker::Button::kLeft;
+    case Button::kRight:
+      return worker::Button::kRight;
+    case Button::kMiddle:
+      return worker::Button::kMiddle;
+    case Button::kOther:
+      break;
+  }
+  return worker::Button::kNone;
+}
+
+// The pointer's place in points from the window's content box.
+worker::Pointer PointerAt(const Window &window, worker::PointerKind kind,
+                          worker::Button button, const PointF &position) {
+  return {window.key.id, kind, button,
+          static_cast<std::int32_t>(std::floor(position.x - window.content.x)),
+          static_cast<std::int32_t>(std::floor(position.y - window.content.y))};
+}
+
+void Send(std::vector<Routed> &out, const WindowKey &window,
+          WorkerInput message) {
+  out.emplace_back(ToWorker{window, std::move(message)});
+}
+
+void AddRedraw(std::vector<Routed> &out, const WindowStack &stack,
+               const std::optional<WindowKey> &key) {
+  if (const Window *window = key ? stack.Find(*key) : nullptr) {
+    out.emplace_back(Redraw{FrameOf(window->content)});
+  }
+}
+
+// Raises and focuses a window a press is over, telling the workers whose focus
+// changed, and asks for the redraw of what changed.
+void Take(const WindowKey &key, WindowStack &stack, std::vector<Routed> &out) {
+  const auto &windows = stack.BottomToTop();
+  const bool topmost = !windows.empty() && windows.back().key == key;
+  const auto before = stack.Focused();
+  stack.Focus(key);
+  stack.Raise(key);
+  const bool changed = before != key;
+  if (changed && before) {
+    Send(out, *before, worker::Focus{before->id, false});
+    AddRedraw(out, stack, before);
+  }
+  if (changed) {
+    Send(out, key, worker::Focus{key.id, true});
+  }
+  if (changed || !topmost) {
+    AddRedraw(out, stack, key);
+  }
+}
+
+}  // namespace
+
+std::vector<Routed> InputRouter::Route(const InputEvent &event,
+                                       const PointF &position,
+                                       WindowStack &stack) {
+  std::vector<Routed> out;
+  if (const auto *press = std::get_if<KeyPress>(&event)) {
+    if (const auto focused = stack.Focused()) {
+      Send(out, *focused,
+           worker::Key{focused->id, press->keysym, press->text, true});
+    } else {
+      out.emplace_back(ToCard{event});
+    }
+  } else if (const auto *release = std::get_if<KeyRelease>(&event)) {
+    if (const auto focused = stack.Focused()) {
+      Send(out, *focused, worker::Key{focused->id, release->keysym, "", false});
+    } else {
+      out.emplace_back(ToCard{event});
+    }
+  } else if (const auto *button = std::get_if<PointerButton>(&event)) {
+    OnButton(event, *button, position, stack, out);
+  } else {
+    OnMotion(event, position, stack, out);
+  }
+  return out;
+}
+
+void InputRouter::Forget(const WindowKey &key) {
+  if (grab_ != Grab::kNone && grab_ != Grab::kCard && grabbed_ == key) {
+    grab_ = Grab::kNone;
+  }
+  if (inside_ == key) {
+    inside_.reset();
+  }
+  if (hovered_ == key) {
+    hovered_.reset();
+  }
+}
+
+void InputRouter::OnMotion(const InputEvent &event, const PointF &position,
+                           WindowStack &stack, std::vector<Routed> &out) {
+  switch (grab_) {
+    case Grab::kMove: {
+      const int dx = static_cast<int>(std::lround(position.x - last_.x));
+      const int dy = static_cast<int>(std::lround(position.y - last_.y));
+      if (const Window *window = stack.Find(grabbed_);
+          window != nullptr && (dx != 0 || dy != 0)) {
+        const PixelRect before = FrameOf(window->content);
+        stack.MoveBy(grabbed_, dx, dy);
+        out.emplace_back(Redraw{before});
+        AddRedraw(out, stack, grabbed_);
+        last_.x += dx;
+        last_.y += dy;
+      }
+      return;
+    }
+    case Grab::kWindow:
+      if (const Window *window = stack.Find(grabbed_)) {
+        Send(out, grabbed_,
+             PointerAt(*window, worker::PointerKind::kMotion,
+                       worker::Button::kNone, position));
+      }
+      return;
+    case Grab::kCard:
+      out.emplace_back(ToCard{event});
+      return;
+    case Grab::kClose:
+      return;
+    case Grab::kNone:
+      break;
+  }
+  const bool entered = [&] {
+    const auto before = inside_;
+    Cross(position, stack, out);
+    return inside_ && inside_ != before;
+  }();
+  if (!stack.At(position)) {
+    out.emplace_back(ToCard{event});
+  } else if (inside_ && !entered) {
+    if (const Window *window = stack.Find(*inside_)) {
+      Send(out, *inside_,
+           PointerAt(*window, worker::PointerKind::kMotion,
+                     worker::Button::kNone, position));
+    }
+  }
+}
+
+// Sends `leave` and `enter` as the pointer crosses into and out of content
+// boxes, and moves the close button's hover.
+void InputRouter::Cross(const PointF &position, const WindowStack &stack,
+                        std::vector<Routed> &out) {
+  const auto hit = stack.At(position);
+  std::optional<WindowKey> now;
+  std::optional<WindowKey> over_close;
+  if (hit && hit->part == Part::kContent) {
+    now = hit->window;
+  }
+  if (hit && hit->part == Part::kCloseButton) {
+    over_close = hit->window;
+  }
+  if (now != inside_) {
+    if (inside_) {
+      if (const Window *old = stack.Find(*inside_)) {
+        Send(out, *inside_,
+             PointerAt(*old, worker::PointerKind::kLeave, worker::Button::kNone,
+                       position));
+      }
+    }
+    if (now) {
+      if (const Window *entered = stack.Find(*now)) {
+        Send(out, *now,
+             PointerAt(*entered, worker::PointerKind::kEnter,
+                       worker::Button::kNone, position));
+      }
+    }
+    inside_ = now;
+  }
+  Hover(over_close, stack, out);
+}
+
+void InputRouter::Hover(const std::optional<WindowKey> &now,
+                        const WindowStack &stack, std::vector<Routed> &out) {
+  if (now == hovered_) {
+    return;
+  }
+  AddRedraw(out, stack, hovered_);
+  AddRedraw(out, stack, now);
+  hovered_ = now;
+}
+
+void InputRouter::OnButton(const InputEvent &event, const PointerButton &button,
+                           const PointF &position, WindowStack &stack,
+                           std::vector<Routed> &out) {
+  if (button.button == Button::kOther) {
+    return;
+  }
+  if (button.pressed) {
+    if (grab_ != Grab::kNone) {
+      ++held_;
+      if (const Window *window =
+              grab_ == Grab::kWindow ? stack.Find(grabbed_) : nullptr) {
+        Send(out, grabbed_,
+             PointerAt(*window, worker::PointerKind::kPress,
+                       ButtonOf(button.button), position));
+      } else if (grab_ == Grab::kCard) {
+        out.emplace_back(ToCard{event});
+      }
+      return;
+    }
+    Press(button, position, stack, out);
+  } else {
+    Release(button, position, stack, out);
+  }
+}
+
+void InputRouter::Press(const PointerButton &button, const PointF &position,
+                        WindowStack &stack, std::vector<Routed> &out) {
+  const auto hit = stack.At(position);
+  if (!hit) {
+    const auto before = stack.Focused();
+    stack.Focus(std::nullopt);
+    if (before) {
+      Send(out, *before, worker::Focus{before->id, false});
+      AddRedraw(out, stack, before);
+    }
+    grab_ = Grab::kCard;
+    held_ = 1;
+    out.emplace_back(ToCard{PointerButton{button.button, true}});
+    return;
+  }
+  Take(hit->window, stack, out);
+  const bool left = button.button == Button::kLeft;
+  if (hit->part == Part::kContent) {
+    grab_ = Grab::kWindow;
+    held_ = 1;
+    grabbed_ = hit->window;
+    inside_ = hit->window;
+    if (const Window *window = stack.Find(hit->window)) {
+      Send(out, hit->window,
+           PointerAt(*window, worker::PointerKind::kPress,
+                     ButtonOf(button.button), position));
+    }
+  } else if (left && hit->part == Part::kTitleBar) {
+    grab_ = Grab::kMove;
+    held_ = 1;
+    grabbed_ = hit->window;
+    last_ = position;
+  } else if (left && hit->part == Part::kCloseButton) {
+    grab_ = Grab::kClose;
+    held_ = 1;
+    grabbed_ = hit->window;
+  }
+}
+
+void InputRouter::Release(const PointerButton &button, const PointF &position,
+                          WindowStack &stack, std::vector<Routed> &out) {
+  if (held_ > 0) {
+    --held_;
+  }
+  const bool left = button.button == Button::kLeft;
+  switch (grab_) {
+    case Grab::kNone:
+      if (!stack.At(position)) {
+        out.emplace_back(ToCard{PointerButton{button.button, false}});
+      }
+      return;
+    case Grab::kCard:
+      out.emplace_back(ToCard{PointerButton{button.button, false}});
+      break;
+    case Grab::kWindow:
+      if (const Window *window = stack.Find(grabbed_)) {
+        Send(out, grabbed_,
+             PointerAt(*window, worker::PointerKind::kRelease,
+                       ButtonOf(button.button), position));
+      }
+      break;
+    case Grab::kMove:
+      if (left) {
+        held_ = 0;
+      }
+      break;
+    case Grab::kClose:
+      if (left) {
+        const auto hit = stack.At(position);
+        if (hit && hit->window == grabbed_ && hit->part == Part::kCloseButton) {
+          Send(out, grabbed_, worker::Close{grabbed_.id});
+        }
+        held_ = 0;
+      }
+      break;
+  }
+  if (held_ == 0) {
+    grab_ = Grab::kNone;
+    Cross(position, stack, out);
+  }
+}
+
+}  // namespace solibre::display
