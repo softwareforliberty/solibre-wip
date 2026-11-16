@@ -1,14 +1,17 @@
-// Covers: scene-workers R17, R18, R19, R34, R35, R37, R41
+// Covers: scene-workers R17, R18, R19, R28, R34, R35, R37, R39, R40, R41,
+// R42, R44, R45, R46, R47
 //
 // The model over a fake output, mapper and shaper: the 16-app limit, the
 // worker started for each app, each message a worker sends, the buffers and
-// frames, and a window closed, gone or left without a worker.
+// frames, a window closed, gone or left without a worker, input, the variant,
+// the syncs and the watchdog.
 #include "core/display_model.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -18,12 +21,16 @@
 
 #include "../../../support/check.h"
 #include "../../drawing/fixtures.h"
+#include "core/input_events.h"
 #include "core/pixels.h"
 #include "core/scene.h"
 #include "core/seat_queue.h"
 #include "core/session.h"
 #include "core/windows.h"
+#include "drawing/colour.h"
 #include "drawing/draw_list.h"
+#include "drawing/roles.h"
+#include "drawing/theme.h"
 #include "protocol/seat.h"
 #include "protocol/worker.h"
 
@@ -32,14 +39,19 @@
 namespace {
 
 using solibre::display::AppId;
+using solibre::display::Button;
 using solibre::display::CoreMessage;
 using solibre::display::CoreOutput;
 using solibre::display::DisplayModel;
 using solibre::display::DrawImage;
+using solibre::display::InputEvent;
+using solibre::display::KeyPress;
 using solibre::display::PixelLease;
 using solibre::display::PixelMapper;
 using solibre::display::PixelSize;
 using solibre::display::PixelView;
+using solibre::display::PointerAbsolute;
+using solibre::display::PointerButton;
 using solibre::display::ScreenGeometry;
 using solibre::display::SeatPurpose;
 using solibre::display::SignalsWorker;
@@ -80,6 +92,9 @@ class FakeOutput final : public CoreOutput {
     requests.push_back({purpose, signal});
   }
   void CloseApp(AppId app) override { closed.push_back(app); }
+  void RemoveReconnectSocket(std::int32_t pid) override {
+    removed_sockets.push_back(pid);
+  }
   void Print(const std::string &line) override { printed.push_back(line); }
   bool WriteRecord(const std::string &text) override {
     records.push_back(text);
@@ -101,11 +116,25 @@ class FakeOutput final : public CoreOutput {
     return found;
   }
 
+  // The messages of type T sent to one worker.
+  template <typename T>
+  [[nodiscard]] std::vector<T> To(WorkerId id) const {
+    std::vector<T> found;
+    for (const Sent &item : sent) {
+      if (const auto *message = std::get_if<T>(&item.message);
+          message != nullptr && item.worker == id) {
+        found.push_back(*message);
+      }
+    }
+    return found;
+  }
+
   std::vector<Sent> sent;
   std::vector<WorkerId> themes;
   std::vector<std::pair<AppId, WorkerId>> starts;
   std::vector<Requested> requests;
   std::vector<AppId> closed;
+  std::vector<std::int32_t> removed_sockets;
   std::vector<std::string> printed;
   std::vector<std::string> records;
   bool fail_start = false;
@@ -155,7 +184,7 @@ class FakeMapper final : public PixelMapper {
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
 // A model over the fakes, with each worker at pid 100 plus its id.
-// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 class Rig {
  public:
   Rig()
@@ -163,8 +192,8 @@ class Rig {
               output) {}
 
   // An app that connects and is adopted, and its worker, started with the
-  // helper's reply and sent its `hello`.
-  WorkerId Connect(std::int32_t peer) {
+  // helper's reply and sent its `hello`; with `settle`, its syncs answered.
+  WorkerId Connect(std::int32_t peer, bool settle = true) {
     const auto app = model.OnAppConnection(peer);
     CHECK(app.has_value());
     model.OnAppAdopted(app.value_or(0), 0);
@@ -174,11 +203,55 @@ class Rig {
                                   static_cast<std::uint32_t>(100 + id)},
                       0);
     model.OnWorker(id, worker::Hello{1, 1}, 0);
+    if (settle) {
+      Settle(id);
+    }
     return id;
   }
 
+  // Answers the syncs the worker has been sent, until none is outstanding,
+  // so that no deadline is pending for it.
+  void Settle(WorkerId id, std::int64_t now = 0) {
+    for (int round = 0; round < 4; ++round) {
+      const auto syncs = output.To<worker::Sync>(id);
+      if (syncs.empty() || syncs.back().serial == answered_[id]) {
+        return;
+      }
+      answered_[id] = syncs.back().serial;
+      model.OnWorker(id, worker::Synced{answered_[id]}, now);
+    }
+  }
+
+  // Opens a window, and settles its worker.
   void Open(WorkerId id, std::uint32_t window, std::int64_t now = 0) {
     model.OnWorker(id, worker::Window{window, "w", 200, 100}, now);
+    Settle(id, now);
+  }
+
+  // The helper says the worker was killed by a signal; the new worker, if
+  // one was started, is given its pid and its `hello`.
+  WorkerId Crash(WorkerId id, std::int64_t now = 0) {
+    const std::size_t starts = output.starts.size();
+    model.OnEnded(seat::Ended{static_cast<std::int32_t>(100 + id),
+                              seat::EndedHow::kKilled, 11},
+                  now);
+    if (output.starts.size() == starts) {
+      return 0;
+    }
+    const WorkerId next = output.starts.back().second;
+    model.OnSeatReply(StartsWorker{next},
+                      seat::Reply{seat::ReplyStatus::kOk,
+                                  static_cast<std::uint32_t>(100 + next)},
+                      now);
+    model.OnWorker(next, worker::Hello{1, 1}, now);
+    Settle(next, now);
+    return next;
+  }
+
+  // Closes a window, and settles its worker.
+  void Close(const WindowKey &key, std::int64_t now = 0) {
+    model.CloseWindow(key, now);
+    Settle(model.Windows().Find(key)->worker, now);
   }
 
   void Buffer(WorkerId id, std::uint32_t window, std::uint32_t buffer) {
@@ -196,12 +269,25 @@ class Rig {
     model.OnWorker(id, worker::Frame{window, buffer, {damage}}, 0);
   }
 
+  // The pointer to the point, in logical units, and a left press and release.
+  void MoveTo(double x, double y, std::int64_t now = 0) {
+    model.OnInput(PointerAbsolute{x / 1280, y / 800}, now);
+  }
+  void Click(double x, double y, std::int64_t now = 0) {
+    MoveTo(x, y, now);
+    model.OnInput(PointerButton{Button::kLeft, true}, now);
+    model.OnInput(PointerButton{Button::kLeft, false}, now);
+  }
+
   FakeShaper shaper{1};
   FakeMapper mapper;
   FakeOutput output;
   DisplayModel model;
+
+ private:
+  std::map<WorkerId, std::uint32_t> answered_;
 };
-// NOLINTEND(misc-non-private-member-variables-in-classes)
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
 bool HasImage(const solibre::display::Frame &frame) {
   return std::ranges::any_of(frame.list, [](const auto &command) {
@@ -463,7 +549,7 @@ void TestAWindowStillThereThreeSecondsAfterCloseIsRemoved() {
   rig.Open(id, 1);
   rig.Open(id, 2);
   rig.model.OnTime(50);
-  rig.model.CloseWindow(WindowKey{1, 1}, 100);
+  rig.Close(WindowKey{1, 1}, 100);
   CHECK(rig.output.Of<worker::Close>().size() == 1);
   CHECK(rig.output.Of<worker::Close>().at(0).window == 1);
   CHECK(rig.model.NextDeadline() == 3100);
@@ -481,7 +567,7 @@ void TestARemovedWindowsBuffersAndFramesAreIgnored() {
   rig.Open(id, 1);
   rig.Open(id, 2);
   rig.Buffer(id, 1, 1);
-  rig.model.CloseWindow(WindowKey{1, 1}, 0);
+  rig.Close(WindowKey{1, 1}, 0);
   rig.model.OnTime(3000);
   CHECK(rig.mapper.alive == 0);
   rig.Buffer(id, 1, 2);
@@ -497,7 +583,7 @@ void TestTheLastWindowRemovedKillsTheWorkerQuietlyAndClosesTheCopy() {
   Rig rig;
   const WorkerId id = rig.Connect(5);
   rig.Open(id, 1);
-  rig.model.CloseWindow(WindowKey{1, 1}, 0);
+  rig.Close(WindowKey{1, 1}, 0);
   rig.model.OnTime(3000);
   CHECK(rig.output.requests.size() == 1);
   CHECK(rig.output.requests.at(0).signal.pid == 101);
@@ -556,8 +642,8 @@ void TestACloseSentTwiceIsOneCloseAndKeepsTheFirstDeadline() {
   const WorkerId id = rig.Connect(5);
   rig.Open(id, 1);
   rig.Open(id, 2);
-  rig.model.CloseWindow(WindowKey{1, 1}, 100);
-  rig.model.CloseWindow(WindowKey{1, 1}, 2000);
+  rig.Close(WindowKey{1, 1}, 100);
+  rig.Close(WindowKey{1, 1}, 2000);
   CHECK(rig.output.Of<worker::Close>().size() == 1);
   rig.model.OnTime(3100);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1}) == nullptr);
@@ -569,7 +655,7 @@ void TestAWindowGoneAfterACloseLeavesNothingWaiting() {
   rig.Open(id, 1);
   rig.Open(id, 2);
   rig.model.OnTime(50);
-  rig.model.CloseWindow(WindowKey{1, 1}, 100);
+  rig.Close(WindowKey{1, 1}, 100);
   rig.model.OnWorker(id, worker::WindowGone{1}, 150);
   // Only the record of the removal is left to write.
   rig.model.OnTime(2000);
@@ -592,14 +678,6 @@ void TestAWorkerEndedByTheCoreIsNotKilledAndClosedTwice() {
   rig.model.OnWorker(id, worker::AppGone{}, 1);
   CHECK(rig.output.requests.size() == 1);
   CHECK(rig.output.closed.size() == 1);
-}
-
-void TestAnEndOfAWorkerTheCoreDidNotKillChangesNothingYet() {
-  Rig rig;
-  static_cast<void>(rig.Connect(5));
-  rig.model.OnEnded(seat::Ended{101, seat::EndedHow::kExited, 0}, 10);
-  CHECK(rig.model.AppCount() == 1);
-  CHECK(rig.model.WorkerCount() == 1);
 }
 
 void TestAFramesDamageIsOffsetToTheWindowAndWanted() {
@@ -626,6 +704,507 @@ void TestAFocusChangeDamagesTheTitleBarOfTheWindowThatLostIt() {
   rig.Open(id, 2);
   const auto frame = rig.model.BuildFrame(1);
   CHECK(frame.clip.Covers({40, 44, 200, 28}));
+}
+
+void TestAKeyGoesOnlyToTheFocusedWindowsWorker() {
+  Rig rig;
+  const WorkerId first = rig.Connect(5);
+  const WorkerId second = rig.Connect(6);
+  rig.Open(first, 1);
+  rig.Open(second, 1);
+  rig.model.OnInput(KeyPress{"a", 0x61}, 10);
+  CHECK(rig.output.To<worker::Key>(first).empty());
+  CHECK(rig.output.To<worker::Key>(second).size() == 1);
+  CHECK(rig.output.To<worker::Key>(second).at(0).text == "a");
+  CHECK(rig.model.Card().field_text.empty());
+}
+
+void TestAKeyWithNoWindowFocusedGoesToTheCard() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.Click(900, 700);
+  CHECK(!rig.model.Windows().Focused().has_value());
+  rig.model.OnInput(KeyPress{"a", 0x61}, 10);
+  CHECK(rig.output.Of<worker::Key>().empty());
+  CHECK(rig.model.Card().field_text == "a");
+}
+
+void TestAPressOverAWindowRaisesAndFocusesItAndTellsBothWorkers() {
+  Rig rig;
+  const WorkerId first = rig.Connect(5);
+  const WorkerId second = rig.Connect(6);
+  rig.Open(first, 1);
+  rig.Open(second, 1);
+  rig.Click(50, 80, 20);
+  CHECK(rig.model.Windows().Focused() == (WindowKey{1, 1}));
+  CHECK(rig.model.Windows().BottomToTop().back().key == (WindowKey{1, 1}));
+  CHECK(!rig.output.To<worker::Focus>(second).back().focused);
+  CHECK(rig.output.To<worker::Focus>(first).back().focused);
+  CHECK(rig.output.To<worker::Pointer>(first).size() >= 2);
+}
+
+void TestAClickOnTheCloseButtonClosesTheWindowAndWaitsThreeSeconds() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.model.OnTime(50);
+  rig.Click(56, 58, 100);
+  rig.Settle(id, 100);
+  CHECK(rig.output.Of<worker::Close>().size() == 1);
+  CHECK(rig.output.Of<worker::Close>().at(0).window == 1);
+  CHECK(rig.model.NextDeadline() == 3100);
+}
+
+bool HasFillOf(const solibre::display::Frame &frame,
+               const solibre::display::Colour &colour) {
+  return std::ranges::any_of(frame.list, [&](const auto &command) {
+    const auto *fill = std::get_if<solibre::display::FillRoundedRect>(&command);
+    return fill != nullptr && fill->colour == colour;
+  });
+}
+
+void TestTheCloseButtonUnderThePointerIsDrawnHovered() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  const auto hover =
+      solibre::display::Resolve(SampleTheme(),
+                                solibre::display::Variant::kLight)
+          .At(solibre::display::ColourRole::kWindowCloseFillHover);
+  CHECK(!HasFillOf(rig.model.BuildFrame(1), hover));
+  rig.MoveTo(56, 58);
+  CHECK(rig.model.CloseHovered() == (WindowKey{1, 1}));
+  CHECK(HasFillOf(rig.model.BuildFrame(0), hover));
+  rig.MoveTo(900, 700);
+  CHECK(!rig.model.CloseHovered().has_value());
+}
+
+void TestARemovedWindowIsNoLongerHovered() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.MoveTo(56, 58);
+  rig.model.OnWorker(id, worker::WindowGone{1}, 10);
+  CHECK(!rig.model.CloseHovered().has_value());
+}
+
+void TestARelativeMotionMovesThePointerOnce() {
+  Rig rig;
+  rig.model.OnInput(solibre::display::PointerMotion{78, 44}, 0);
+  CHECK(rig.model.Card().button == solibre::display::ButtonState::kIdle);
+  rig.model.OnInput(solibre::display::PointerMotion{78, 44}, 0);
+  CHECK(rig.model.Card().button == solibre::display::ButtonState::kHovered);
+}
+
+void TestTheCardsButtonUnderAWindowIsNotHovered() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.model.OnWorker(id, worker::Window{1, "big", 1200, 700}, 0);
+  rig.Settle(id);
+  rig.MoveTo(796, 488);
+  CHECK(rig.model.Card().button == solibre::display::ButtonState::kIdle);
+}
+
+void TestAStuckWorkersWindowsStayMarkedWhenItsAppIsGone() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5, false);
+  rig.model.OnWorker(id, worker::Window{1, "w", 200, 100}, 0);
+  rig.model.OnTime(1000);
+  rig.model.OnWorker(id, worker::AppGone{}, 1100);
+  rig.model.OnWorker(id, worker::Synced{1}, 1200);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+}
+
+void TestADragMovesTheWindowAndTheRecordSaysSo() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.model.OnTime(50);
+  CHECK(rig.output.records.size() == 1);
+  rig.MoveTo(100, 58, 100);
+  rig.model.OnInput(PointerButton{Button::kLeft, true}, 100);
+  rig.MoveTo(130, 78, 100);
+  rig.model.OnInput(PointerButton{Button::kLeft, false}, 100);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->content.x == 70);
+  rig.model.OnTime(1200);
+  CHECK(rig.output.records.size() == 2);
+  CHECK(rig.output.records.back() == "101 1 70 92 200 100 1 ok w\n");
+}
+
+void TestAClickOnTheCardSwitchesTheVariantForEveryWorker() {
+  Rig rig;
+  const WorkerId first = rig.Connect(5);
+  const WorkerId second = rig.Connect(6);
+  rig.Click(796, 488);
+  CHECK(rig.model.Card().variant == solibre::display::Variant::kDark);
+  CHECK(rig.output.To<worker::Variant>(first).size() == 1);
+  CHECK(rig.output.To<worker::Variant>(second).size() == 1);
+  CHECK(rig.output.To<worker::Variant>(first).at(0).variant ==
+        worker::ThemeVariant::kDark);
+}
+
+void TestAWorkerNotStartedYetGetsNoVariant() {
+  Rig rig;
+  const auto app = rig.model.OnAppConnection(5);
+  rig.model.OnAppAdopted(app.value_or(0), 0);
+  rig.Click(796, 488);
+  CHECK(rig.output.Of<worker::Variant>().empty());
+}
+
+void TestAWindowOverTheCardButtonTakesTheClick() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  // A window 200 by 100 placed over the button: drag it there by its title.
+  rig.Click(796, 488);
+  CHECK(rig.model.Card().variant == solibre::display::Variant::kDark);
+  rig.model.OnWorker(id, worker::Window{2, "big", 1200, 700}, 0);
+  rig.Click(796, 488);
+  CHECK(rig.model.Card().variant == solibre::display::Variant::kDark);
+}
+
+void TestOnlyMessagesOtherThanSyncAndReleaseArmASync() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5, false);
+  rig.model.OnWorker(id, worker::Synced{1}, 10);
+  CHECK(rig.output.Of<worker::Sync>().size() == 1);
+  rig.model.OnWorker(id, worker::Window{1, "w", 200, 100}, 20);
+  CHECK(rig.output.Of<worker::Sync>().size() == 2);
+  rig.model.OnWorker(id, worker::Synced{2}, 30);
+  rig.Buffer(id, 1, 1);
+  rig.Buffer(id, 1, 2);
+  rig.Frame(id, 1, 1);
+  rig.Frame(id, 1, 2);
+  CHECK(rig.output.Of<worker::Release>().size() == 1);
+  CHECK(rig.output.Of<worker::Sync>().size() == 2);
+  rig.model.CloseWindow(WindowKey{1, 1}, 40);
+  CHECK(rig.output.Of<worker::Sync>().size() == 3);
+}
+
+void TestAnAnswerSendsTheNextSyncWhenMessagesWereSentSince() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5, false);
+  rig.model.OnWorker(id, worker::Window{1, "w", 200, 100}, 20);
+  CHECK(rig.output.Of<worker::Sync>().size() == 1);
+  rig.model.OnWorker(id, worker::Synced{1}, 30);
+  CHECK(rig.output.Of<worker::Sync>().size() == 2);
+  CHECK(rig.output.Of<worker::Sync>().at(1).serial == 2);
+}
+
+void TestASyncNotAnsweredInASecondMarksOnlyTheStuckWorkersWindows() {
+  Rig rig;
+  const WorkerId stuck = rig.Connect(5, false);
+  const WorkerId fine = rig.Connect(6);
+  rig.model.OnWorker(stuck, worker::Window{1, "w", 200, 100}, 0);
+  rig.Open(fine, 1);
+  rig.model.OnTime(10);
+  CHECK(rig.model.NextDeadline() == 1000);
+  rig.model.OnTime(999);
+  CHECK(!rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+  rig.model.OnTime(1000);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+  CHECK(!rig.model.Windows().Find(WindowKey{2, 1})->unresponsive);
+  CHECK(rig.output.printed ==
+        std::vector<std::string>{"display-core: worker 101 is not responding"});
+}
+
+void TestAWorkerStillSilentThreeSecondsLaterIsKilledOnce() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5, false);
+  rig.model.OnWorker(id, worker::Window{1, "w", 200, 100}, 0);
+  rig.model.OnTime(1000);
+  rig.model.OnTime(2100);
+  CHECK(rig.model.NextDeadline() == 4000);
+  rig.model.OnTime(3999);
+  CHECK(rig.output.requests.empty());
+  rig.model.OnTime(4000);
+  CHECK(rig.output.printed.at(1) ==
+        "display-core: worker 101 missed its frame deadlines; restarting it");
+  CHECK(rig.output.requests.size() == 1);
+  CHECK(rig.output.requests.at(0).signal.pid == 101);
+  CHECK(!rig.model.NextDeadline().has_value());
+  rig.model.OnTime(9000);
+  CHECK(rig.output.printed.size() == 2);
+  CHECK(rig.output.requests.size() == 1);
+}
+
+void TestTheAnswerMakesTheWindowsResponsiveAgain() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5, false);
+  rig.model.OnWorker(id, worker::Window{1, "w", 200, 100}, 0);
+  rig.model.OnTime(1000);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+  rig.model.OnWorker(id, worker::Synced{1}, 1500);
+  CHECK(!rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+  rig.Settle(id, 1500);
+  rig.model.OnTime(9000);
+  CHECK(rig.output.requests.empty());
+  CHECK(rig.output.printed.size() == 1);
+}
+
+void TestAWorkerWithNoSyncOutstandingIsNotChecked() {
+  Rig rig;
+  static_cast<void>(rig.Connect(5));
+  rig.model.OnTime(5000);
+  CHECK(rig.output.printed.empty());
+  CHECK(!rig.model.NextDeadline().has_value());
+}
+
+void TestAnExitOfZeroRemovesTheWindowsAndClosesTheCopy() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.model.OnEnded(seat::Ended{101, seat::EndedHow::kExited, 0}, 10);
+  CHECK(rig.model.Windows().BottomToTop().empty());
+  CHECK(rig.output.closed == std::vector<AppId>{1});
+  CHECK(rig.model.AppCount() == 0);
+  CHECK(rig.model.WorkerCount() == 0);
+  CHECK(rig.output.printed.empty());
+  CHECK(rig.output.starts.size() == 1);
+}
+
+void TestACrashPrintsItsLineAndStartsANewWorkerAtOnce() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  const WorkerId next = rig.Crash(id, 10);
+  CHECK(next != 0);
+  CHECK(rig.output.printed ==
+        std::vector<std::string>{
+            "display-core: worker 101 ended: killed by signal 11"});
+  CHECK(rig.output.starts.size() == 2);
+  CHECK(rig.output.starts.at(1).first == 1);
+  CHECK(rig.output.Of<worker::Start>().size() == 2);
+  CHECK(rig.output.Of<worker::Start>().at(1).session == 1);
+  CHECK(rig.output.closed.empty());
+}
+
+void TestAnExitWithAStatusIsACrashToo() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.model.OnEnded(seat::Ended{101, seat::EndedHow::kExited, 3}, 10);
+  CHECK(rig.output.printed ==
+        std::vector<std::string>{"display-core: worker 101 ended: exited 3"});
+  CHECK(rig.output.starts.size() == 2);
+  CHECK(id == 1);
+}
+
+void TestACrashedWorkersWindowKeepsItsLastFrameAndIsUnresponsive() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.Buffer(id, 1, 1);
+  rig.Frame(id, 1, 1);
+  static_cast<void>(Draw(rig, 1));
+  static_cast<void>(rig.Crash(id, 10));
+  const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
+  CHECK(window != nullptr);
+  if (window == nullptr) {
+    return;
+  }
+  CHECK(window->unresponsive);
+  CHECK(window->shown != nullptr);
+  CHECK(rig.mapper.alive == 1);
+}
+
+void TestAWindowCreatedAgainKeepsItsPlaceStackingAndFocus() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.Open(id, 2);
+  rig.Click(50, 80);
+  const auto top = rig.model.Windows().BottomToTop().back().content;
+  CHECK(rig.model.Windows().BottomToTop().back().key == (WindowKey{1, 1}));
+  const WorkerId next = rig.Crash(id, 100);
+  rig.model.OnWorker(next, worker::Window{1, "again", 150, 90}, 200);
+  const auto &after = rig.model.Windows().BottomToTop();
+  CHECK(after.size() == 2);
+  CHECK(after.back().key == (WindowKey{1, 1}));
+  CHECK(after.back().content.x == top.x);
+  CHECK(after.back().content.y == top.y);
+  CHECK(after.back().title == "again");
+  CHECK(after.back().worker == next);
+  CHECK(rig.model.Windows().Focused() == (WindowKey{1, 1}));
+}
+
+void TestARecreatedWindowTakesTheNewSizeAndTheFocusIsSentToItsWorker() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  const WorkerId next = rig.Crash(id, 100);
+  rig.model.OnWorker(next, worker::Window{1, "again", 150, 90}, 200);
+  const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
+  CHECK(window != nullptr);
+  if (window == nullptr) {
+    return;
+  }
+  CHECK(window->content.width == 150);
+  CHECK(window->content.height == 90);
+  CHECK(rig.output.To<worker::Focus>(next).size() == 1);
+  CHECK(rig.output.To<worker::Focus>(next).at(0).focused);
+}
+
+void TestAFrameFromAStuckRestartedWorkerDoesNotMakeItsWindowResponsive() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  const WorkerId next = rig.Crash(id, 100);
+  rig.model.OnWorker(next, worker::Window{1, "w", 200, 100}, 200);
+  rig.Buffer(next, 1, 1);
+  rig.model.OnTime(1300);
+  CHECK(rig.output.printed.back().ends_with("is not responding"));
+  rig.Frame(next, 1, 1);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+}
+
+void TestAFrameFromARestartedWorkerWhoseAppIsGoneKeepsTheMark() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  const WorkerId next = rig.Crash(id, 100);
+  rig.Open(next, 1, 200);
+  rig.model.OnWorker(next, worker::AppGone{}, 300);
+  rig.Buffer(next, 1, 1);
+  rig.Frame(next, 1, 1);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+}
+
+void TestAnExitOfZeroAfterTheCoreKilledTheWorkerIsStillACrash() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.model.OnWorker(id, worker::WindowGone{9}, 0);
+  rig.model.OnEnded(seat::Ended{101, seat::EndedHow::kExited, 0}, 10);
+  CHECK(rig.output.printed.back() ==
+        "display-core: worker 101 ended: exited 0");
+  CHECK(rig.output.starts.size() == 2);
+}
+
+void TestARecreatedWindowIsResponsiveFromItsFirstFrame() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  const WorkerId next = rig.Crash(id, 100);
+  rig.Open(next, 1, 200);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+  rig.Buffer(next, 1, 1);
+  rig.Frame(next, 1, 1);
+  CHECK(!rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+  rig.model.OnTime(2000);
+  CHECK(!rig.model.NextDeadline().has_value());
+}
+
+void TestAWindowNotCreatedAgainInFiveSecondsIsRemoved() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.Open(id, 2);
+  const WorkerId next = rig.Crash(id, 100);
+  rig.Open(next, 2, 200);
+  rig.model.OnTime(1500);
+  CHECK(rig.model.NextDeadline() == 5100);
+  rig.model.OnTime(5099);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1}) != nullptr);
+  rig.model.OnTime(5100);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1}) == nullptr);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 2}) != nullptr);
+}
+
+void TestTheFourthCrashInAMinuteRemovesTheWindowsAndStartsNoWorker() {
+  Rig rig;
+  WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  id = rig.Crash(id, 10000);
+  id = rig.Crash(id, 20000);
+  id = rig.Crash(id, 30000);
+  CHECK(rig.output.starts.size() == 4);
+  CHECK(rig.Crash(id, 40000) == 0);
+  CHECK(rig.output.starts.size() == 4);
+  CHECK(rig.output.printed.back() ==
+        "display-core: worker for app 5 keeps failing");
+  CHECK(rig.model.Windows().BottomToTop().empty());
+  CHECK(rig.output.closed == std::vector<AppId>{1});
+  CHECK(rig.model.AppCount() == 0);
+}
+
+void TestCrashesFarApartAreNotTooMany() {
+  Rig rig;
+  WorkerId id = rig.Connect(5);
+  for (std::int64_t at = 10000; at <= 120000; at += 30000) {
+    id = rig.Crash(id, at);
+    CHECK(id != 0);
+  }
+  CHECK(rig.output.closed.empty());
+}
+
+void TestAChannelEndingFirstKillsTheWorkerWithoutALine() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.model.OnChannelClosed(id);
+  CHECK(rig.output.requests.size() == 1);
+  CHECK(rig.output.requests.at(0).signal.pid == 101);
+  CHECK(rig.output.printed.empty());
+  static_cast<void>(rig.Crash(id, 10));
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.output.starts.size() == 2);
+}
+
+void TestAProtocolErrorsKillIsACrash() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.model.OnWorker(id, worker::WindowGone{9}, 0);
+  static_cast<void>(rig.Crash(id, 10));
+  CHECK(rig.output.printed.size() == 2);
+  CHECK(rig.output.starts.size() == 2);
+}
+
+void TestEveryEndRemovesTheReconnectSocket() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.model.OnWorker(id, worker::AppGone{}, 0);
+  rig.model.OnEnded(seat::Ended{101, seat::EndedHow::kKilled, 9}, 10);
+  CHECK(rig.output.removed_sockets == std::vector<std::int32_t>{101});
+  const WorkerId other = rig.Connect(6);
+  static_cast<void>(rig.Crash(other, 20));
+  CHECK(rig.output.removed_sockets.back() == 102);
+}
+
+void TestAnEndOfAProcessTheCoreDoesNotKnowChangesNothing() {
+  Rig rig;
+  static_cast<void>(rig.Connect(5));
+  rig.model.OnEnded(seat::Ended{999, seat::EndedHow::kKilled, 9}, 10);
+  CHECK(rig.output.removed_sockets.empty());
+  CHECK(rig.output.printed.empty());
+  CHECK(rig.model.WorkerCount() == 1);
+}
+
+void TestTheOldWorkersBuffersAreNeverReleasedToTheNewOne() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.Buffer(id, 1, 1);
+  rig.Frame(id, 1, 1);
+  static_cast<void>(Draw(rig, 1));
+  const WorkerId next = rig.Crash(id, 100);
+  rig.Open(next, 1, 200);
+  rig.Buffer(next, 1, 1);
+  rig.Frame(next, 1, 1);
+  static_cast<void>(Draw(rig, 0));
+  CHECK(rig.output.Of<worker::Release>().empty());
+  CHECK(rig.mapper.alive == 1);
+}
+
+void TestARestartThatCannotStartRemovesTheAppsWindows() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.output.fail_start = true;
+  CHECK(rig.Crash(id, 10) == 0);
+  CHECK(rig.output.printed.back() ==
+        "display-core: cannot start a worker: error 12");
+  CHECK(rig.model.Windows().BottomToTop().empty());
+  CHECK(rig.output.closed == std::vector<AppId>{1});
+  CHECK(rig.model.AppCount() == 0);
 }
 
 }  // namespace
@@ -661,8 +1240,45 @@ int main() {
   TestAWindowGoneAfterACloseLeavesNothingWaiting();
   TestTheLastWindowGoneOfAWorkerWhoseAppIsThereKillsNothing();
   TestAWorkerEndedByTheCoreIsNotKilledAndClosedTwice();
-  TestAnEndOfAWorkerTheCoreDidNotKillChangesNothingYet();
   TestAFramesDamageIsOffsetToTheWindowAndWanted();
   TestAFocusChangeDamagesTheTitleBarOfTheWindowThatLostIt();
+  TestAKeyGoesOnlyToTheFocusedWindowsWorker();
+  TestAKeyWithNoWindowFocusedGoesToTheCard();
+  TestAPressOverAWindowRaisesAndFocusesItAndTellsBothWorkers();
+  TestAClickOnTheCloseButtonClosesTheWindowAndWaitsThreeSeconds();
+  TestTheCloseButtonUnderThePointerIsDrawnHovered();
+  TestADragMovesTheWindowAndTheRecordSaysSo();
+  TestAClickOnTheCardSwitchesTheVariantForEveryWorker();
+  TestAWorkerNotStartedYetGetsNoVariant();
+  TestAWindowOverTheCardButtonTakesTheClick();
+  TestOnlyMessagesOtherThanSyncAndReleaseArmASync();
+  TestAnAnswerSendsTheNextSyncWhenMessagesWereSentSince();
+  TestASyncNotAnsweredInASecondMarksOnlyTheStuckWorkersWindows();
+  TestAWorkerStillSilentThreeSecondsLaterIsKilledOnce();
+  TestTheAnswerMakesTheWindowsResponsiveAgain();
+  TestAWorkerWithNoSyncOutstandingIsNotChecked();
+  TestARemovedWindowIsNoLongerHovered();
+  TestARelativeMotionMovesThePointerOnce();
+  TestTheCardsButtonUnderAWindowIsNotHovered();
+  TestAStuckWorkersWindowsStayMarkedWhenItsAppIsGone();
+  TestAnExitOfZeroRemovesTheWindowsAndClosesTheCopy();
+  TestACrashPrintsItsLineAndStartsANewWorkerAtOnce();
+  TestAnExitWithAStatusIsACrashToo();
+  TestACrashedWorkersWindowKeepsItsLastFrameAndIsUnresponsive();
+  TestAWindowCreatedAgainKeepsItsPlaceStackingAndFocus();
+  TestARecreatedWindowIsResponsiveFromItsFirstFrame();
+  TestAWindowNotCreatedAgainInFiveSecondsIsRemoved();
+  TestTheFourthCrashInAMinuteRemovesTheWindowsAndStartsNoWorker();
+  TestCrashesFarApartAreNotTooMany();
+  TestAChannelEndingFirstKillsTheWorkerWithoutALine();
+  TestAProtocolErrorsKillIsACrash();
+  TestEveryEndRemovesTheReconnectSocket();
+  TestAnEndOfAProcessTheCoreDoesNotKnowChangesNothing();
+  TestTheOldWorkersBuffersAreNeverReleasedToTheNewOne();
+  TestARestartThatCannotStartRemovesTheAppsWindows();
+  TestARecreatedWindowTakesTheNewSizeAndTheFocusIsSentToItsWorker();
+  TestAFrameFromAStuckRestartedWorkerDoesNotMakeItsWindowResponsive();
+  TestAFrameFromARestartedWorkerWhoseAppIsGoneKeepsTheMark();
+  TestAnExitOfZeroAfterTheCoreKilledTheWorkerIsStillACrash();
   return check_status();
 }

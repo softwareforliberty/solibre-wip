@@ -241,4 +241,9 @@ WorkerState *WorkerTable::Find(WorkerId id) {
   return found == workers_.end() ? nullptr : &found->second;
 }
 
+const WorkerState *WorkerTable::Find(WorkerId id) const {
+  const auto found = workers_.find(id);
+  return found == workers_.end() ? nullptr : &found->second;
+}
+
 }  // namespace solibre::display

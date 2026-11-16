@@ -9,6 +9,7 @@
 #include <expected>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -16,9 +17,12 @@
 #include "apps.h"
 #include "drawing/theme.h"
 #include "frame_pump.h"
+#include "input_events.h"
 #include "pixels.h"
 #include "protocol/seat.h"
 #include "protocol/worker.h"
+#include "router.h"
+#include "scene.h"
 #include "seat_queue.h"
 #include "session.h"
 #include "window_record.h"
@@ -60,6 +64,8 @@ class CoreOutput {
                        const protocol::seat::Signal &signal) = 0;
   /// Closes the core's copy of the app's connection (R41, R47).
   virtual void CloseApp(AppId app) = 0;
+  /// Removes the worker's reconnect socket (R47).
+  virtual void RemoveReconnectSocket(std::int32_t pid) = 0;
   /// Writes a line to the kernel log.
   virtual void Print(const std::string &line) = 0;
   /// Replaces `core/windows` with the text; whether it was written (R43).
@@ -72,8 +78,10 @@ class DisplayModel final : public FrameSource {
  public:
   using Millis = std::int64_t;
 
-  /// How long a worker has to close a window after `close` is sent.
+  /// How long a worker has to close a window after `close` is sent, and how
+  /// long one that missed its sync deadline has to answer before it is killed.
   static constexpr Millis kCloseWait = 3000;
+  static constexpr Millis kKillWait = 3000;
 
   DisplayModel(const ScreenGeometry &screen, Theme theme, TextShaper &shaper,
                PixelMapper &mapper, CoreOutput &output);
@@ -86,10 +94,15 @@ class DisplayModel final : public FrameSource {
   /// The helper answered the request the purpose names.
   void OnSeatReply(const SeatPurpose &purpose,
                    const protocol::seat::Reply &reply, Millis now);
+  /// A worker's core channel ended before the helper said it ended (R47).
+  void OnChannelClosed(WorkerId id);
   /// The helper says a process ended.
   void OnEnded(const protocol::seat::Ended &ended, Millis now);
   /// A worker sent a message.
   void OnWorker(WorkerId id, protocol::worker::FromWorker message, Millis now);
+  /// An input event: the pointer moves first, then the router sends the event
+  /// to the card, to a window's worker, or to a move or a close (R38 to R40).
+  void OnInput(const InputEvent &event, Millis now);
   /// Sends `close` to the window's worker, and removes the window if it is
   /// still there 3 seconds later (R41).
   void CloseWindow(const WindowKey &key, Millis now);
@@ -101,6 +114,10 @@ class DisplayModel final : public FrameSource {
   [[nodiscard]] std::optional<Millis> NextDeadline() const override;
 
   [[nodiscard]] const WindowStack &Windows() const { return stack_; }
+  [[nodiscard]] const SceneState &Card() const { return session_.State(); }
+  [[nodiscard]] std::optional<WindowKey> CloseHovered() const {
+    return router_.CloseHovered();
+  }
   [[nodiscard]] std::size_t AppCount() const { return apps_.Size(); }
   [[nodiscard]] std::size_t WorkerCount() const { return workers_.Size(); }
 
@@ -112,11 +129,17 @@ class DisplayModel final : public FrameSource {
     std::int32_t pid = 0;
     bool hello = false;
     bool app_gone = false;
+    bool unresponsive = false;
     Kill kill = Kill::kNone;
   };
   // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-  void FailStart(AppId app, WorkerId worker);
+  void StartWorkerFor(AppId app);
+  void FailStart(AppId app, WorkerId id);
+  void OnCrash(AppId app, const protocol::seat::Ended &ended);
+  void RemoveAppWindows(AppId app);
+  void Recreate(WorkerState &state, Window &window,
+                const protocol::worker::Window &opened);
   void SyncAfterSend(WorkerState &state);
   void SendTo(WorkerId id, const CoreMessage &message);
   void KillWorker(WorkerId id, Kill kind);
@@ -129,10 +152,17 @@ class DisplayModel final : public FrameSource {
   void Handle(WorkerState &state, protocol::worker::Buffer &buffer);
   void Handle(WorkerState &state, const protocol::worker::Frame &frame);
   void OnAppGone(WorkerState &state);
+  void OnRouted(const Routed &routed);
+  void SendVariant();
+  void CheckWatchdog(WorkerId id, Process &process);
+  void SetUnresponsive(WorkerId id, bool unresponsive);
+  void MarkRecord();
+  [[nodiscard]] WindowRecord::PidOf PidOf() const;
   void RemoveWindow(const WindowKey &key);
   void ShowPending(Window &window);
   [[nodiscard]] bool HoldsWindowOf(WorkerId id) const;
   [[nodiscard]] std::vector<WindowKey> KeysOf(WorkerId id) const;
+  [[nodiscard]] std::vector<WindowKey> KeysOfApp(AppId app) const;
 
   ScreenGeometry screen_;
   CoreOutput *output_;
@@ -141,9 +171,14 @@ class DisplayModel final : public FrameSource {
   WindowStack stack_;
   AppTable apps_;
   WorkerTable workers_;
+  InputRouter router_;
   WindowRecord record_;
+  std::string record_text_;
   std::map<WorkerId, Process> processes_;
   std::map<WindowKey, Millis> closing_;
+  /// Windows of a crashed worker that the new worker has yet to show a frame
+  /// for (R42).
+  std::set<WindowKey> restarting_;
   Millis now_ = 0;
 };
 

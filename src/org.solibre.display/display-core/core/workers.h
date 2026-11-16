@@ -72,6 +72,7 @@ class WorkerState {
   [[nodiscard]] WorkerId Id() const { return id_; }
   [[nodiscard]] AppId App() const { return app_; }
   [[nodiscard]] SyncClock &Clock() { return clock_; }
+  [[nodiscard]] const SyncClock &Clock() const { return clock_; }
 
   /// What is wrong with the message, by Limits and R24, or nothing. A message
   /// `Ignores` isn't checked.
@@ -160,6 +161,7 @@ class WorkerTable {
   /// Adds a worker for the app and gives it the next id.
   WorkerState &Add(AppId app, double scale);
   [[nodiscard]] WorkerState *Find(WorkerId id);
+  [[nodiscard]] const WorkerState *Find(WorkerId id) const;
   void Remove(WorkerId id) { workers_.erase(id); }
   [[nodiscard]] std::size_t Size() const { return workers_.size(); }
 

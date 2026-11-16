@@ -2,12 +2,16 @@
 //
 // The core's texts of the spec's Messages table, word for word.
 #include "core/messages.h"
+#include "protocol/seat.h"
 
 #include "../../../support/check.h"
 
 namespace {
 
 using solibre::display::CannotReachHelperMessage;
+using solibre::display::KeepsFailingMessage;
+using solibre::display::WorkerEndedMessage;
+using EndedHow = solibre::display::protocol::seat::EndedHow;
 using solibre::display::CannotSetModeMessage;
 using solibre::display::CannotStartWorkerMessage;
 using solibre::display::FatalMessage;
@@ -16,6 +20,8 @@ using solibre::display::FontMessage;
 using solibre::display::KeymapFallbackMessage;
 using solibre::display::LostHelperMessage;
 using solibre::display::NoScreenMessage;
+using solibre::display::WorkerMissedDeadlinesMessage;
+using solibre::display::WorkerNotRespondingMessage;
 using solibre::display::WorkerProblemMessage;
 
 void TestTheMessagesWithNoReason() {
@@ -38,6 +44,16 @@ void TestTheMessagesThatGiveAReason() {
 void TestTheWorkerMessages() {
   CHECK(WorkerProblemMessage(321, "no common version") ==
         "display-core: worker 321: no common version");
+  CHECK(WorkerNotRespondingMessage(321) ==
+        "display-core: worker 321 is not responding");
+  CHECK(WorkerMissedDeadlinesMessage(321) ==
+        "display-core: worker 321 missed its frame deadlines; restarting it");
+  CHECK(WorkerEndedMessage(321, EndedHow::kExited, 3) ==
+        "display-core: worker 321 ended: exited 3");
+  CHECK(WorkerEndedMessage(321, EndedHow::kKilled, 11) ==
+        "display-core: worker 321 ended: killed by signal 11");
+  CHECK(KeepsFailingMessage(654) ==
+        "display-core: worker for app 654 keeps failing");
   CHECK(CannotStartWorkerMessage("Cannot allocate memory") ==
         "display-core: cannot start a worker: Cannot allocate memory");
 }

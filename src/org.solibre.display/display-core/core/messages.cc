@@ -4,6 +4,8 @@
 #include <string>
 #include <string_view>
 
+#include "protocol/seat.h"
+
 namespace solibre::display {
 namespace {
 
@@ -46,6 +48,30 @@ std::string KeymapFallbackMessage() {
 std::string WorkerProblemMessage(std::int32_t pid, std::string_view problem) {
   return std::string(kPrefix) + "worker " + std::to_string(pid) + ": " +
          std::string(problem);
+}
+
+std::string WorkerNotRespondingMessage(std::int32_t pid) {
+  return std::string(kPrefix) + "worker " + std::to_string(pid) +
+         " is not responding";
+}
+
+std::string WorkerMissedDeadlinesMessage(std::int32_t pid) {
+  return std::string(kPrefix) + "worker " + std::to_string(pid) +
+         " missed its frame deadlines; restarting it";
+}
+
+std::string WorkerEndedMessage(std::int32_t pid, protocol::seat::EndedHow how,
+                               std::int32_t value) {
+  const std::string what = how == protocol::seat::EndedHow::kExited
+                               ? "exited " + std::to_string(value)
+                               : "killed by signal " + std::to_string(value);
+  return std::string(kPrefix) + "worker " + std::to_string(pid) +
+         " ended: " + what;
+}
+
+std::string KeepsFailingMessage(std::int32_t peer_pid) {
+  return std::string(kPrefix) + "worker for app " + std::to_string(peer_pid) +
+         " keeps failing";
 }
 
 std::string CannotStartWorkerMessage(std::string_view reason) {

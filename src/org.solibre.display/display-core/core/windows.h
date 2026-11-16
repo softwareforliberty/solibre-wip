@@ -63,6 +63,9 @@ struct Window {
   std::unique_ptr<PixelLease> shown;
   WorkerId worker = 0;
   std::uint32_t buffer = 0;
+  /// The worker whose buffer `shown` is, which is not `worker` after a
+  /// restart until the new worker's first frame is shown.
+  WorkerId shown_worker = 0;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

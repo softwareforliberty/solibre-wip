@@ -17,10 +17,12 @@
 #include "drawing/geometry.h"
 #include "drawing/glyphs.h"
 #include "drawing/theme.h"
+#include "input_events.h"
 #include "messages.h"
 #include "pixels.h"
 #include "protocol/seat.h"
 #include "protocol/worker.h"
+#include "router.h"
 #include "scene.h"
 #include "seat_queue.h"
 #include "session.h"
@@ -68,6 +70,10 @@ std::optional<AppId> DisplayModel::OnAppConnection(std::int32_t peer_pid) {
 
 void DisplayModel::OnAppAdopted(AppId app, Millis now) {
   now_ = now;
+  StartWorkerFor(app);
+}
+
+void DisplayModel::StartWorkerFor(AppId app) {
   const WorkerId id = workers_.Add(app, screen_.scale).Id();
   apps_.Find(app)->worker = id;
   processes_[id] = Process{};
@@ -77,11 +83,18 @@ void DisplayModel::OnAppAdopted(AppId app, Millis now) {
   }
 }
 
-void DisplayModel::FailStart(AppId app, WorkerId worker) {
-  workers_.Remove(worker);
-  processes_.erase(worker);
+void DisplayModel::FailStart(AppId app, WorkerId id) {
+  workers_.Remove(id);
+  processes_.erase(id);
+  RemoveAppWindows(app);
   apps_.Remove(app);
   output_->CloseApp(app);
+}
+
+void DisplayModel::RemoveAppWindows(AppId app) {
+  for (const WindowKey &key : KeysOfApp(app)) {
+    RemoveWindow(key);
+  }
 }
 
 void DisplayModel::OnSeatReply(const SeatPurpose &purpose,
@@ -162,18 +175,58 @@ bool DisplayModel::HoldsWindowOf(WorkerId id) const {
   });
 }
 
+void DisplayModel::OnChannelClosed(WorkerId id) {
+  if (processes_.contains(id)) {
+    KillWorker(id, Kill::kCrash);
+  }
+}
+
 void DisplayModel::OnEnded(const seat::Ended &ended, Millis now) {
   now_ = now;
   const auto found = std::ranges::find_if(processes_, [&](const auto &entry) {
     return entry.second.pid == ended.pid;
   });
-  if (found == processes_.end() || found->second.kill != Kill::kQuiet) {
+  if (found == processes_.end()) {
     return;
   }
   const WorkerId id = found->first;
-  apps_.Remove(workers_.Find(id)->App());
+  const Kill kill = found->second.kill;
+  const AppId app = workers_.Find(id)->App();
+  output_->RemoveReconnectSocket(ended.pid);
   workers_.Remove(id);
   processes_.erase(found);
+  if (kill == Kill::kQuiet) {
+    apps_.Remove(app);
+  } else if (kill == Kill::kNone && ended.how == seat::EndedHow::kExited &&
+             ended.value == 0) {
+    RemoveAppWindows(app);
+    apps_.Remove(app);
+    output_->CloseApp(app);
+  } else {
+    OnCrash(app, ended);
+  }
+}
+
+void DisplayModel::OnCrash(AppId app, const seat::Ended &ended) {
+  output_->Print(WorkerEndedMessage(ended.pid, ended.how, ended.value));
+  if (apps_.RecordCrash(app, now_)) {
+    output_->Print(KeepsFailingMessage(apps_.Find(app)->peer_pid));
+    RemoveAppWindows(app);
+    apps_.Remove(app);
+    output_->CloseApp(app);
+    return;
+  }
+  std::vector<std::uint32_t> awaited;
+  for (const WindowKey &key : KeysOfApp(app)) {
+    Window *window = stack_.Find(key);
+    window->unresponsive = true;
+    session_.DamageUnits(FrameOf(window->content));
+    restarting_.insert(key);
+    awaited.push_back(key.id);
+  }
+  apps_.AwaitWindows(app, awaited, now_);
+  MarkRecord();
+  StartWorkerFor(app);
 }
 
 void DisplayModel::OnWorker(WorkerId id, worker::FromWorker message,
@@ -213,6 +266,7 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
             if (const auto next = state.Clock().Synced(synced.serial, now_)) {
               output_->Send(state.Id(), worker::Sync{*next});
             }
+            SetUnresponsive(state.Id(), false);
           },
           [&](const worker::Window &window) { Handle(state, window); },
           [&](const worker::WindowGone &gone) { Handle(state, gone); },
@@ -225,16 +279,20 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
 
 void DisplayModel::Handle(WorkerState &state, const worker::Window &opened) {
   const WorkerId id = state.Id();
+  const WindowKey key{state.App(), opened.window};
+  if (Window *existing = stack_.Find(key)) {
+    Recreate(state, *existing, opened);
+    return;
+  }
   const std::optional<WindowKey> before = stack_.Focused();
-  Window *window = stack_.Place(WindowKey{state.App(), opened.window},
-                                opened.title, opened.width, opened.height);
+  Window *window = stack_.Place(key, opened.title, opened.width, opened.height);
   if (window == nullptr) {
     return;
   }
   window->worker = id;
   state.OnWindow(opened);
   session_.DamageUnits(FrameOf(window->content));
-  record_.Changed();
+  MarkRecord();
   if (before) {
     if (const Window *lost = stack_.Find(*before)) {
       session_.DamageUnits(FrameGeometry(lost->content).title_bar);
@@ -242,6 +300,23 @@ void DisplayModel::Handle(WorkerState &state, const worker::Window &opened) {
     }
   }
   SendTo(id, worker::Focus{opened.window, true});
+}
+
+void DisplayModel::Recreate(WorkerState &state, Window &window,
+                            const worker::Window &opened) {
+  session_.DamageUnits(FrameOf(window.content));
+  window.worker = state.Id();
+  window.title = opened.title;
+  window.content.width = opened.width;
+  window.content.height = opened.height;
+  window.buffer = 0;
+  state.OnWindow(opened);
+  apps_.Recreated(state.App(), opened.window);
+  session_.DamageUnits(FrameOf(window.content));
+  if (stack_.Focused() == window.key) {
+    SendTo(state.Id(), worker::Focus{opened.window, true});
+  }
+  MarkRecord();
 }
 
 void DisplayModel::Handle(WorkerState &state, const worker::WindowGone &gone) {
@@ -273,6 +348,13 @@ void DisplayModel::Handle(WorkerState &state, const worker::Frame &frame) {
   if (const auto replaced = state.OnFrame(frame)) {
     SendTo(state.Id(), worker::Release{*replaced});
   }
+  if (restarting_.erase(window->key) > 0 &&
+      !processes_[state.Id()].unresponsive &&
+      !processes_[state.Id()].app_gone) {
+    window->unresponsive = false;
+    session_.DamageUnits(FrameOf(window->content));
+    MarkRecord();
+  }
   const PixelRect box = DeviceBox(window->content, screen_.scale);
   Region above;
   const auto &stacked = stack_.BottomToTop();
@@ -302,7 +384,7 @@ void DisplayModel::OnAppGone(WorkerState &state) {
     Window *window = stack_.Find(key);
     window->unresponsive = true;
     session_.DamageUnits(FrameOf(window->content));
-    record_.Changed();
+    MarkRecord();
   }
   if (!HoldsWindowOf(id)) {
     EndWorker(id);
@@ -319,15 +401,27 @@ std::vector<WindowKey> DisplayModel::KeysOf(WorkerId id) const {
   return keys;
 }
 
+std::vector<WindowKey> DisplayModel::KeysOfApp(AppId app) const {
+  std::vector<WindowKey> keys;
+  for (const Window &window : stack_.BottomToTop()) {
+    if (window.key.app == app) {
+      keys.push_back(window.key);
+    }
+  }
+  return keys;
+}
+
 void DisplayModel::RemoveWindow(const WindowKey &key) {
   const Window *window = stack_.Find(key);
   if (window == nullptr) {
     return;
   }
+  router_.Forget(key);
   session_.DamageUnits(FrameOf(window->content));
   stack_.Remove(key);
   closing_.erase(key);
-  record_.Changed();
+  restarting_.erase(key);
+  MarkRecord();
 }
 
 void DisplayModel::ShowPending(Window &window) {
@@ -341,11 +435,114 @@ void DisplayModel::ShowPending(Window &window) {
   }
   std::unique_ptr<PixelLease> previous = std::move(window.shown);
   const std::uint32_t previous_buffer = window.buffer;
+  // A buffer of a worker that is gone is dropped, as its id may be one the
+  // new worker uses.
+  const bool previous_is_ours = window.shown_worker == window.worker;
   window.shown = std::move(shown->lease);
   window.buffer = shown->buffer;
-  if (previous) {
+  window.shown_worker = window.worker;
+  if (previous && previous_is_ours) {
     state->Returned(previous_buffer, std::move(previous));
     SendTo(window.worker, worker::Release{previous_buffer});
+  }
+}
+
+void DisplayModel::OnInput(const InputEvent &event, Millis now) {
+  now_ = now;
+  PointF position = session_.PointerPosition();
+  if (const auto *motion = std::get_if<PointerMotion>(&event)) {
+    position = session_.MovePointer(*motion);
+  } else if (const auto *absolute = std::get_if<PointerAbsolute>(&event)) {
+    position = session_.MovePointer(*absolute);
+  }
+  session_.SetCardUnderPointer(!stack_.At(position).has_value());
+  for (const Routed &routed : router_.Route(event, position, stack_)) {
+    OnRouted(routed);
+  }
+  session_.SetCardUnderPointer(!stack_.At(position).has_value());
+  MarkRecord();
+}
+
+void DisplayModel::OnRouted(const Routed &routed) {
+  std::visit(
+      Overloaded{
+          [this](const ToCard &card) {
+            // A motion was applied to the session before it was routed.
+            if (!std::holds_alternative<PointerMotion>(card.event) &&
+                !std::holds_alternative<PointerAbsolute>(card.event) &&
+                session_.Handle(card.event)) {
+              SendVariant();
+            }
+          },
+          [this](const ToWorker &to) {
+            const Window *window = stack_.Find(to.window);
+            if (window == nullptr) {
+              return;
+            }
+            if (std::holds_alternative<worker::Close>(to.message)) {
+              CloseWindow(to.window, now_);
+              return;
+            }
+            std::visit(
+                [&](const auto &message) { SendTo(window->worker, message); },
+                to.message);
+          },
+          [this](const Redraw &redraw) { session_.DamageUnits(redraw.area); },
+      },
+      routed);
+}
+
+void DisplayModel::SendVariant() {
+  const worker::ThemeVariant variant =
+      session_.State().variant == Variant::kDark ? worker::ThemeVariant::kDark
+                                                 : worker::ThemeVariant::kLight;
+  for (const auto &[id, process] : processes_) {
+    if (process.pid != 0) {
+      SendTo(id, worker::Variant{variant});
+    }
+  }
+}
+
+void DisplayModel::SetUnresponsive(WorkerId id, bool unresponsive) {
+  Process &process = processes_[id];
+  if (process.unresponsive == unresponsive) {
+    return;
+  }
+  process.unresponsive = unresponsive;
+  // A window of a worker whose app is gone stays marked until it is removed.
+  if (!unresponsive && process.app_gone) {
+    return;
+  }
+  for (const WindowKey &key : KeysOf(id)) {
+    Window *window = stack_.Find(key);
+    window->unresponsive = unresponsive;
+    session_.DamageUnits(FrameOf(window->content));
+  }
+  MarkRecord();
+}
+
+void DisplayModel::CheckWatchdog(WorkerId id, Process &process) {
+  const WorkerState *state = workers_.Find(id);
+  const auto deadline =
+      state == nullptr ? std::nullopt : state->Clock().Deadline();
+  if (!deadline || process.kill != Kill::kNone || now_ < *deadline) {
+    return;
+  }
+  if (!process.unresponsive) {
+    SetUnresponsive(id, true);
+    output_->Print(WorkerNotRespondingMessage(process.pid));
+  }
+  if (now_ >= *deadline + kKillWait) {
+    output_->Print(WorkerMissedDeadlinesMessage(process.pid));
+    KillWorker(id, Kill::kCrash);
+  }
+}
+
+void DisplayModel::MarkRecord() {
+  const std::string text = WindowRecord::Text(stack_, PidOf(), screen_.scale);
+  if (text != record_text_) {
+    record_text_ = text;
+    record_.Changed();
   }
 }
 
@@ -381,16 +578,24 @@ void DisplayModel::OnTime(Millis now) {
       EndWorker(id);
     }
   }
+  for (const AppTable::Expired &lapsed : apps_.TakeExpired(now)) {
+    RemoveWindow(WindowKey{lapsed.app, lapsed.window});
+  }
+  for (auto &[id, process] : processes_) {
+    CheckWatchdog(id, process);
+  }
   if (const auto due = record_.NextWrite(now); due && *due <= now) {
-    const bool written = output_->WriteRecord(WindowRecord::Text(
-        stack_,
-        [this](WorkerId id) {
-          const auto found = processes_.find(id);
-          return found == processes_.end() ? 0 : found->second.pid;
-        },
-        screen_.scale));
+    const bool written = output_->WriteRecord(
+        WindowRecord::Text(stack_, PidOf(), screen_.scale));
     record_.Attempted(now, written);
   }
+}
+
+WindowRecord::PidOf DisplayModel::PidOf() const {
+  return [this](WorkerId id) {
+    const auto found = processes_.find(id);
+    return found == processes_.end() ? 0 : found->second.pid;
+  };
 }
 
 bool DisplayModel::WantsFrame() const { return session_.WantsFrame(); }
@@ -402,7 +607,7 @@ Frame DisplayModel::BuildFrame(std::size_t buffer) {
       ShowPending(*stack_.Find(window.key));
     }
   }
-  return session_.BuildFrame(buffer, stack_);
+  return session_.BuildFrame(buffer, stack_, router_.CloseHovered());
 }
 
 void DisplayModel::FrameShown(std::size_t buffer) {
@@ -411,9 +616,23 @@ void DisplayModel::FrameShown(std::size_t buffer) {
 
 std::optional<DisplayModel::Millis> DisplayModel::NextDeadline() const {
   std::optional<Millis> earliest = record_.NextWrite(now_);
+  const auto consider = [&earliest](Millis time) {
+    if (!earliest || time < *earliest) {
+      earliest = time;
+    }
+  };
   for (const auto &entry : closing_) {
-    if (!earliest || entry.second < *earliest) {
-      earliest = entry.second;
+    consider(entry.second);
+  }
+  if (const auto awaited = apps_.NextDeadline()) {
+    consider(*awaited);
+  }
+  for (const auto &[id, process] : processes_) {
+    const WorkerState *state = workers_.Find(id);
+    const auto deadline =
+        state == nullptr ? std::nullopt : state->Clock().Deadline();
+    if (deadline && process.kill == Kill::kNone) {
+      consider(process.unresponsive ? *deadline + kKillWait : *deadline);
     }
   }
   return earliest;

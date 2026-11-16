@@ -385,12 +385,13 @@ the developer through `make run` and `make smoke-test`.
   windows and closes the core's copy of the app connection. Any other end,
   R45's and a protocol error's kills included, is a crash, which
   prints `worker <pid> ended: <how>`: its windows keep their last frames and
-  become unresponsive, and the core starts a new worker (R18) with its copy
-  of the app connection. A window the new worker's app doesn't create again
-  with the same id within 5 seconds is removed; one it does keeps its place,
-  stacking and focus. A fourth crash within 60 seconds of the first of three
-  removes the windows, closes the copy and starts no worker, printing
-  `worker for app <pid> keeps failing`.
+  become unresponsive, and the core at once starts a new worker (R18) with
+  its copy of the app connection. A window the new worker's app doesn't
+  create again with the same id within 5 seconds is removed; one it does
+  keeps its place, stacking and focus. A fourth crash within 60 seconds of
+  the first of three removes the windows, closes the copy and starts no
+  worker, printing `worker for app <pid> keeps failing`, with the pid the
+  app connection's peer credentials gave (R17).
 - **R48:** When the core ends, the helper ends every worker and app (R13);
   a new core starts the apps again (R20).
 
@@ -804,7 +805,7 @@ even number of times after its `button click`.
 | `key routing` | the keys `ok` | `key-routing` (`Two`'s field `ok`) within 5 seconds, in both frames (`One` unchanged) |
 | `focus by click` | a click at (8, 100) in `One`'s content box, left of `Two`'s frame and clear of `One`'s button and field, then the key `x` | `focus-click` within 5 seconds: `One` on top and focused, its field `x` |
 | `window move` | a press on `One`'s title bar, moves to 300 pixels lower in 10 steps, a release | `window-moved` within 5 seconds; the record gives `One` 300 pixels lower |
-| `worker killed` | `SIGKILL` to `One`'s worker; once the record shows `One` unresponsive, a click on `Two`'s button | within 2 seconds `One` unresponsive and `worker-killed` in its frame; `killed-click` (`Two`'s count 12) within 5 seconds, in `Two`'s frame; within 10 seconds `One` `ok` with a new worker pid and `worker-restored` (its field still `x`) in its frame; the core's pid unchanged |
+| `worker killed` | `SIGKILL` to `One`'s worker, then at once a click on `Two`'s button | within 2 seconds the kernel log holds `display-core: worker <pid> ended: killed by signal 9` with `One`'s old worker pid; `killed-click` (`Two`'s count 12) within 5 seconds, in `Two`'s frame; within 10 seconds `One` `ok` with a new worker pid and `worker-restored` (its field still `x`) in its frame; the core's pid unchanged |
 | `worker stuck` | `SIGSTOP` to `Two`'s worker, then a click on `Two`'s button, then a click on `One`'s button | within 3 seconds `Two` unresponsive; `stuck-click` (`One`'s count 1) within 5 seconds, in `One`'s frame; within 10 seconds `Two` `ok` with a new worker pid and `stuck-restored` (its count still 12: the click the stuck worker held is lost) in its frame, and no process has the old pid; the core's pid unchanged |
 | `theme to a stopped app` | `SIGSTOP` to `Two`'s test client, then a click on the card's button | `stopped-light` within 10 seconds: both windows and the card in `light` |
 | `app killed` | `SIGKILL` to `One`'s test client; then a click on `One`'s close button | `One` unresponsive within 5 seconds and still drawn; after the click, `One` gone from the record and its worker ended within 5 seconds |
@@ -933,6 +934,10 @@ passes only when no process then runs as `display`, `display-worker` or
   field only when no window is focused. Not chosen: removing the card,
   which would leave the live switch to `toolkit-demo` and display-core's
   card steps and Q3's full frames without triggers.
+- User decision, the restart (R47, spike): a crashed worker's replacement
+  starts at once, and the smoke test sees the crash in the kernel log, not
+  on screen. Not chosen: a 3-second delay, which the spike tried so that a
+  screen reference could catch the window unresponsive.
 
 ## Open questions
 
@@ -964,3 +969,6 @@ None.
 | 2026-11-15 | Window record | The worker pid is 0 while a window's worker has none. | spike-1 spec-reviewer 27. |
 | 2026-11-15 | Window record | The record's numbers are device pixels. | spec-5 spec-reviewer 3. |
 | 2026-11-16 | R18 | A failure to make the channel or the request is handled as an error reply. | spike-1 bug-reviewer 13, resource-leak-reviewer 7. |
+| 2026-11-15 | R47, Assumptions | A crashed worker's replacement starts 3 seconds after the crash is seen. | The spike's restart took under 0.5 seconds, so a window was unresponsive too briefly for the smoke steps (and a user) to see it; the delay also paces a crash loop. |
+| 2026-11-15 | R47, Smoke test, Assumptions | The 3-second delay is reverted: the replacement starts at once. `worker killed` clicks `Two`'s button at once and sees the crash in the kernel log; the `worker-killed` reference goes. A User decision entry. | The user's answer after the spike; spike-1 spec-reviewer 1 and 2, architecture-reviewer 5, bug-reviewer 8: with an immediate restart the record and the screen can't catch the window unresponsive. |
+| 2026-11-15 | R47 | `keeps failing` names the app's pid from its peer credentials. | spike-1 spec-reviewer 28. |

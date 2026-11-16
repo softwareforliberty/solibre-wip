@@ -8,6 +8,8 @@
 #include <string>
 #include <string_view>
 
+#include "protocol/seat.h"
+
 namespace solibre::display {
 
 /// `display-core: cannot reach the seat helper: <reason>`
@@ -38,6 +40,22 @@ namespace solibre::display {
 /// `display-core: worker <pid>: <problem>`, for a protocol error (R35).
 [[nodiscard]] std::string WorkerProblemMessage(std::int32_t pid,
                                                std::string_view problem);
+
+/// `display-core: worker <pid> is not responding` (R45).
+[[nodiscard]] std::string WorkerNotRespondingMessage(std::int32_t pid);
+
+/// `display-core: worker <pid> missed its frame deadlines; restarting it`
+/// (R45).
+[[nodiscard]] std::string WorkerMissedDeadlinesMessage(std::int32_t pid);
+
+/// `display-core: worker <pid> ended: exited <status>` or `killed by signal
+/// <n>` (R47).
+[[nodiscard]] std::string WorkerEndedMessage(std::int32_t pid,
+                                             protocol::seat::EndedHow how,
+                                             std::int32_t value);
+
+/// `display-core: worker for app <pid> keeps failing` (R47).
+[[nodiscard]] std::string KeepsFailingMessage(std::int32_t peer_pid);
 
 /// `display-core: cannot start a worker: <reason>` (R18).
 [[nodiscard]] std::string CannotStartWorkerMessage(std::string_view reason);

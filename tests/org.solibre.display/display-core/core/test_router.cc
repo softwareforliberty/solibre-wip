@@ -251,6 +251,16 @@ void TestARightPressOnTheTitleBarOrAPressOnTheBorderMovesNothing() {
   Expect(rig.stack.Find(rig.first)->content.x == rig.box.x);
 }
 
+void TestTheRouterSaysWhichWindowsCloseButtonIsHovered() {
+  Rig rig;
+  Expect(!rig.router.CloseHovered().has_value());
+  const PointF close = rig.CloseButton();
+  static_cast<void>(rig.Move(close.x, close.y));
+  Expect(rig.router.CloseHovered() == rig.first);
+  static_cast<void>(rig.Move(900, 700));
+  Expect(!rig.router.CloseHovered().has_value());
+}
+
 void TestAClickOnTheCloseButtonSendsCloseOnlyWhenTheReleaseIsOverIt() {
   Rig rig;
   const PointF close = rig.CloseButton();
@@ -325,6 +335,7 @@ int main() {
   TestAPressOverNoWindowGivesTheCardEverythingUntilTheRelease();
   TestALeftPressOnTheTitleBarMovesTheWindowAndNoWorkerHearsIt();
   TestARightPressOnTheTitleBarOrAPressOnTheBorderMovesNothing();
+  TestTheRouterSaysWhichWindowsCloseButtonIsHovered();
   TestAClickOnTheCloseButtonSendsCloseOnlyWhenTheReleaseIsOverIt();
   TestKeysGoToTheFocusedWorkerOrTheCard();
   TestAForgottenWindowEndsItsGrabAndHover();

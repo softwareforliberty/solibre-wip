@@ -54,6 +54,11 @@ class InputRouter {
                                           const PointF &position,
                                           WindowStack &stack);
 
+  /// The window whose close button the pointer is over.
+  [[nodiscard]] std::optional<WindowKey> CloseHovered() const {
+    return hovered_;
+  }
+
   /// Forgets a window that is gone, so no grab or hover names it.
   void Forget(const WindowKey &key);
 
