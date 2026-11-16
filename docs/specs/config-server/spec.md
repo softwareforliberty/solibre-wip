@@ -123,7 +123,7 @@ through `make smoke-test` and `make run`.
   when the process can't make the descriptors behind `EventFd()` (R14). A
   connection socket it can't make counts as an unreachable server (R5,
   R15). It fails for nothing else: not for an unreachable server, a file
-  in any state, or a disk error.
+  in any state, or a disk error, except R40's limit on failing configs.
 - **R5:** When the server's socket accepts the connection, Open returns
   once the config's effective values have arrived, or after 1 second,
   whichever is first; in the second case they arrive later as R17 says.
@@ -269,7 +269,7 @@ Each case here succeeds for the client, with the outcome it gives.
   with no line beyond the move's. Which entries are past the 1024th is
   unspecified. Mode
   fixes and added keys (R25) aren't logged. It creates a missing
-  file from the defaults, and moves aside a file it can neither read nor
+  file as R33 says, and moves aside a file it can neither read nor
   replace, rebuilding it from the defaults.
 - **R25:** A key missing from the file, at any depth, every key of a
   missing group included, is served its default, and the server adds it
@@ -285,8 +285,8 @@ Each case here succeeds for the client, with the outcome it gives.
   rebuilt from the defaults.
 - **R28:** At an app or version folder's path, anything other than a
   folder, and at a config file's path, anything other than a regular
-  file, symlinks included, is moved aside, and the entry is created as
-  R24 says.
+  file, symlinks included, is moved aside; a folder is then created as
+  R24 says, and a file rebuilt from the defaults.
 - **R29:** Unknown nodes are ignored when the file is read and kept when
   it is written (R23): a node whose name the schema doesn't have at that
   level, and, of several nodes with one name, every one but the last.
@@ -311,7 +311,8 @@ Each case here succeeds for the client, with the outcome it gives.
 - **R32:** When the requested version's config file exists, the server
   uses it, whatever other versions are stored. It never migrates from a
   higher version to a lower one.
-- **R33:** Otherwise the server takes the newest version below the
+- **R33:** Otherwise, the file being missing, deleted by hand (R30)
+  included, the server takes the newest version below the
   requested one whose version folder holds that config's file, as a
   regular file not reached through a symlink, and migrates it as R34 says.
   It checks the result against the schema: a missing key takes its
@@ -323,7 +324,8 @@ Each case here succeeds for the client, with the outcome it gives.
   migrates from version 1. The source is read
   whatever its owner and mode. When it can't be read, or R27 would move
   it aside, it isn't touched, and the config starts from the defaults,
-  logged.
+  logged. A file R24, R27 or R28 moves aside is rebuilt from the
+  defaults, not migrated.
 - **R34:** `MigrateFrom(n, ops)` is the step from version `n` to the next
   higher `n` the schema declares, or to the schema's own version when
   there is none. From stored version `s`, the server runs the steps from
@@ -351,12 +353,15 @@ Each case here succeeds for the client, with the outcome it gives.
   served its own defaults; its writes are acknowledged but neither stored
   nor sent on, it gets no change events, and the conflict is logged. A
   client stays in conflict until it closes the config. Once the last
-  client that opened it with its schema has closed it, the next open sets
-  its schema afresh.
+  client that opened it with its schema has closed it and its changes are
+  written, the next open sets its schema afresh; while the config is
+  failing (R40), an open with another schema is in conflict.
 - **R39:** When the server rejects a key of a write, which happens only
   when a client's checks differ from the server's, its reply names the
   key, and the library sets the key back to the server's value with a
-  change event. A key path the config's schema lacks is rejected so.
+  change event. A write naming a key path the schema its client opened
+  the config with lacks, in conflict (R38) or not, ends the connection as
+  R45 says.
 
 ### Disk failures
 
@@ -364,10 +369,33 @@ Each case here succeeds for the client, with the outcome it gives.
   scope root that is missing or not a folder, or any I/O error, the server
   keeps the values in memory, serves them, replies with success and logs
   the failure. It tries again after 1 second, the wait doubling after
-  each failure up to 60 seconds, until a write succeeds.
+  each failure up to 60 seconds, until a write succeeds. When the scope
+  root is missing or not a folder as the server reads a file again
+  (R30), it likewise keeps and serves the values it holds, logs it, and
+  tries the read again so; R30's repair of a deletion covers the app and version
+  folders, not the scope root. A config no client has open is kept while
+  it has unwritten changes, counting only keys clients wrote, and is
+  dropped otherwise. A config, open or kept, is **failing** while it
+  holds keys clients wrote unwritten and either its last write failed or
+  a fault holds its writes back: a folder walk failing as above, or R41's
+  failing read. A write that succeeds ends it; a config merely waiting
+  out R21's 1 second is not failing. Each failing config counts
+  for the uid of the last client write it holds unwritten. While 64
+  failing configs exist, or 48 counted for `app`, an `open` by `app` of a
+  config the server doesn't already hold is refused `limit` (Limits):
+  the one case where a disk fault reaches an app, so a healthy disk never
+  refuses an open for this. While 64 exist, such
+  an open by any other uid but 0 and `display` is refused the same; uid
+  0 and `display` are never refused for this. A close never drops
+  changes, so more than 64 configs may be kept, as many as the open
+  limits let clients hold.
 - **R41:** When a config file exists but can't be read for an I/O error,
-  the server serves the defaults with clients' writes applied, logs it,
-  doesn't write the file, and tries the read again as R40 retries writes.
+  the server logs it, doesn't write the file, and tries the read again as
+  R40 retries writes. Meanwhile it serves, with clients' writes applied,
+  the defaults when the server held no values for the config under its
+  schema yet (a config it didn't hold, one dropped and opened again
+  included, or one whose schema R38 sets afresh), and the values it holds
+  otherwise, whatever caused the read, another client's open included.
   Once a read succeeds, the writes are merged as R31 says, and the keys
   whose values changed get change events.
 
@@ -744,6 +772,7 @@ breaks its rule, so no path can leave its folder), `invalid-schema`,
 | Configs open on one connection | 16 | `open` refused `limit` |
 | Configs open for one app id, all connections | 64 | `open` refused `limit` |
 | Config names stored per app id, scope and version | 64 | `open` of a new name refused `limit` |
+| Failing configs (R40), open or kept, all app ids | 64, at most 48 counted for `app` | `open` of a config not held refused `limit` (R40), never for uid 0 or `display`; a close past it still keeps its config |
 | Writes on one connection | 1000 a second | `write` refused `limit` |
 | A message | 64 KiB | the connection is ended |
 | A schema, encoded with its defaults and migrations | 32 KiB | `invalid-schema` |
@@ -756,7 +785,11 @@ The schema's own limits are in [Schema rules](#schema-rules) and
 
 ### Messages
 
-Server lines begin `config-server: `; `<path>` is absolute.
+Server lines begin `config-server: `; `<path>` is absolute, and in the
+`cannot write` and `cannot read` rows it is the config file's, whatever
+part of the path failed. A line holds
+a client's app id, config name or key path only once it meets its rule;
+an app id that doesn't is written `an invalid app id`.
 
 | Text | When |
 | --- | --- |
@@ -771,10 +804,11 @@ Server lines begin `config-server: `; `<path>` is absolute.
 | `<path>: no migration from version <s>; using the defaults` | R34 |
 | `<app-id> <config-name> <version>: schema conflict; the later client gets its own defaults` | R38 |
 | `cannot write <path>: <strerror>; retrying in <n> s` | R40 |
-| `cannot read <path>: <strerror>; retrying in <n> s` | R41 |
+| `cannot read <path>: <strerror>; retrying in <n> s` | R40's missing scope root on a reload, R41 |
 | `uid <uid>: refused <app-id>: <refusal>` | R42, R48 |
 | `uid <uid>: ended the connection: <problem>` | R45, R46, R47 |
 | `cannot create <path>: <strerror>` | R50; exits 1 |
+| `usage: config-server <edition-id>` | the server's arguments aren't one edition id; exits 1 |
 | `<what failed>: <strerror>` | any other fatal error; exits 1 |
 
 ### Probe
@@ -949,6 +983,27 @@ services/org.solibre.config/manifest.kdl      file 0644
   it. This is revisited when accounts arrive. Not chosen: sticky
   `root:config 1775` roots, which would stop R24 replacing a wrong-owned
   app folder, or moving system components' settings out of the roots.
+- User decision, configs kept for a failing disk (R40, Limits): only
+  failing configs, open or kept, whose last write failed or whose writes
+  a failed walk or failing read holds back, are counted at each open; configs merely waiting out
+  R21's 1 second don't count, so a healthy disk never triggers the cap.
+  Past it an `open` of a config the server doesn't hold is refused
+  `limit`, the one exception to "the app still gets success" during a
+  disk fault. Not chosen: dropping the oldest one's changes, no cap, or
+  counting every config with unwritten client keys, which a burst of
+  writes on a healthy disk would fill.
+- User decision, closes past the cap (R40, Limits): the open check
+  counts failing configs whether open or kept, and a
+  close never drops changes, so more than 64 may be kept, bounded by the
+  open limits, which already bound them while held; apps see nothing
+  new. Not chosen: refusing a `write` that would make a 65th, which under
+  R18 stops that Config for good, or dropping the oldest kept changes.
+- User decision, who fills the cap (R40, Limits): each failing config
+  counts for the uid of the last client write it holds unwritten; `app`
+  may fill at most 48 of the 64, and uid 0 and `display` are never
+  refused for it, so one app can't lock system components out. Not
+  chosen: one pool for every uid, or exempting uid 0 and `display` with
+  no share for `app`.
 
 ## Open questions
 
@@ -968,15 +1023,34 @@ None.
 | 2026-11-15 | R4 | Open is refused `limit` when the process can't make the Config's own descriptors | spec-reviewer 5, bug-reviewer 12 (spike 1): R4's closed list didn't cover descriptor exhaustion |
 | 2026-11-15 | R17 | Get is the server's values with every pending Edit applied, unsaved ones included | spec-reviewer 15 (spike 1): the sentence read as dropping unsaved Edits from Get |
 | 2026-11-15 | R19, Definitions | No name the server makes for itself is a valid app id, version or config file name; only a name of exactly the moved-aside shape is a moved-aside copy | bug-reviewer 4, security-reviewer 4 (spike 1): `<app>.new` and `org.example.broken-…` were other apps' folders |
+| 2026-11-15 | R24, R28, R33 | A missing file, a hand-deleted one included, is built as R33 says; a file moved aside is rebuilt from the defaults, not migrated | bug-reviewer 7 (spike 1): R24's "from the defaults" and R33's migration overlapped |
 | 2026-11-15 | R36, Migrations | A migration keeps the source's other top-level nodes and the `config` node's other properties; a path names the last node of its name, and an operation acts on that one only | spec-reviewer 17, bug-reviewer 9 (spike 1): which nodes a migration carries and which it acts on were unstated |
+| 2026-11-15 | R38 | A config's schema is set afresh only once its unwritten changes are written | bug-reviewer 8 (spike 1): a reset dropped changes R40 still promised to write |
+| 2026-11-15 | R40 | A scope root missing on a reload keeps the values held and retries; R30's repair covers the app and version folders only | bug-reviewer 6 (spike 1): R30 and R40 disagreed when the root went |
 | 2026-11-15 | R56 | The keeps-failing line is printed again only after a run of more than 10 seconds | spec-reviewer 14 (spike 1): the two clauses disagreed on a run of exactly 10 seconds |
 | 2026-11-15 | R59 | A client links `libconfig.a` with `libservicekit.a` | architecture-reviewer 9 (spike 1): an app's link line needs the kit |
 | 2026-11-15 | Schema rules | Rule 6 bounds migration paths to 8 names | security-reviewer 7 (spike 1): a deep `Rename` built a document the writer can't write |
+| 2026-11-15 | Messages | A client's app id, config name or key path is logged only once it meets its rule; the server's usage line is listed | security-reviewer 1, spec-reviewer 13 (spike 1): forged log lines and an unlisted line |
 | 2026-11-15 | Constraints | Reuse names the kit's `event_loop.h`, `unique_fd.h` and `seqpacket.h` | spec-reviewer 22 (spike 1): the move deletes the files it named |
 | 2026-11-15 | Assumptions | `config` keeps both scope roots; R76 is enforced by the server's code only, revisited with accounts | security-reviewer 3 (spike 1); user decision |
+| 2026-11-15 | R40, Limits, Assumptions | At most 64 configs with unwritten changes and no client are kept; past that an `open` of a config not held is refused `limit` | resource-leak-reviewer 1 (spike 1): kept configs had no bound; user decision |
 | 2026-11-15 | R19 | A name the server makes in a folder is no valid name for that folder's own entries, level by level | spec-reviewer 1 (spike spec 1): `probe.kdl.new` is a valid app id, so the rule as written contradicted R20 |
+| 2026-11-15 | R39, R45 | A write is checked against the schema its client opened the config with, in conflict or not | spec-reviewer 2 (spike spec 1): R45 ended a client in conflict on every write, and R39 acknowledged it |
 | 2026-11-15 | R4 | `limit` covers the descriptors behind `EventFd()`; a socket that can't be made is an unreachable server | spec-reviewer 3 (spike spec 1): R14 names one descriptor, and the socket's failure read two ways |
+| 2026-11-15 | R4 | Open's "no disk error" excepts R40's limit on kept configs | spec-reviewer 4 (spike spec 1): R4 and R40 disagreed on their face |
+| 2026-11-15 | R40, Messages | A scope root missing on a reload is logged with the `cannot read` line | spec-reviewer 5 (spike spec 1): whether it was logged was unstated |
 | 2026-11-15 | R16, Limits | The library drops its connection, with no line, for a server message unlike its schema or past 256 KiB unsent | spec-reviewer 6 (spike spec 1): the library's own causes were undescribed and unbounded |
+| 2026-11-15 | Messages | In the `cannot write` and `cannot read` rows `<path>` is the config file's | spec-reviewer 1 (spike spec 2): which path a missing scope root logged was unstated |
 | 2026-11-15 | R16 | The library also drops for a message it can't decode or naming a key path it lacks; a value of the right kind that fails the library's own checks is served as the default, with no drop | spec-reviewer 13, bug-reviewer 4 (spike 2): the library dropped for causes R16 didn't name, and an older library looped dropping a value a newer server accepts |
+| 2026-11-15 | R40 | A config with no client is kept only while keys clients wrote are unwritten | bug-reviewer 3 (spike 2): an unreachable load kept configs nobody had written, filling the cap |
+| 2026-11-15 | R41 | A read failing after the first keeps serving the values held, not the defaults | bug-reviewer 8 (spike 2): a passing `EIO` would have sent every client the defaults |
 | 2026-11-15 | R59, R62 | Fix-up and migration are a `file/` layer of their own, apart from `core/` | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list of names spelt twice |
+| 2026-11-15 | R4, R40, Limits, Assumptions | The cap counts configs with unwritten client keys, open or kept; a close never drops changes, so more than 64 may be kept, bounded by the open limits | resource-leak-reviewer 1 (spike 2): closes during a fault kept configs past 64 unchecked; user decision |
+| 2026-11-15 | R40, Limits, Assumptions | Each such config counts for the uid of the last write that left it so; `app` fills at most 48 of the 64, and uid 0 and `display` are never refused for it | security-reviewer 1 (spike 2): one app could fill the pool and lock out root and the display; user decision |
+| 2026-11-15 | Assumptions | The kept-configs decision states the cap as R40 does: failing configs, open or kept, counted at each open | spec-reviewer 1 (spike-2 spec 1): the entry still said at most 64 kept, against R40 and Limits |
+| 2026-11-15 | R41 | A failed read serves the defaults only when the server held no values for the config under its schema yet, whatever caused the read | spec-reviewer 2 (spike-2 spec 1), architecture-reviewer 1 (spike-2 design 1): "the config's first read" let a second client's open with a passing `EIO` reset every client to the defaults |
+| 2026-11-15 | R4 | R4 names R40's limit on failing configs | spec-reviewer 5 (spike-2 spec 1): R4's wording lagged R40's |
+| 2026-11-15 | R4, R40, Limits, Assumptions | The cap counts only failing configs: client keys unwritten and the last write failed, or a failed walk or R41's failing read holding writes back, until a write succeeds; configs waiting out R21's 1 second don't count, so a healthy disk never refuses an open | spec-reviewer 3 (spike-2 spec 1): a burst within the debounce filled the cap with no disk fault; user decision |
+| 2026-11-15 | Change log | This round's interim rows now record the committed wording, and a superseded R40 row is dropped | spec-reviewer 1 (spike-2 spec 2): three rows contradicted the spec |
+| 2026-11-15 | R38 | An open with another schema is in conflict while the config is failing (R40), not only while a write fails | spec-reviewer 2 (spike-2 spec 2): R40's failing also covers writes a failed walk or read holds back |
 | 2026-11-21 | R69 | gui.md names the config server's protocol as the one exception to the generator rule, until a later task, not `scene-workers` | port onto master: scene-workers moved the seat helper's decoder onto the generator and left this one hand-written |

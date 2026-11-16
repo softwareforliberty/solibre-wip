@@ -394,18 +394,23 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     - `Uid`, a `std::uint32_t`, and `Packet {bytes, truncated,
       had_control, closed}`, the core's own form of what a connection
       received. `server.cc` makes it from `kit::Incoming`.
-    - `Files` has these operations:
-      - `Prepare(Address) -> std::expected<std::optional<Stamp>,
-        FileFailure>`: R20's leftover, R24, R28 and R76 for the folders
-        and the file's entry. It gives the file's stamp, or none when
-        missing.
-      - `Read(Address) -> ReadResult`: the text, read up to the file
-        limit and one byte, with its stamp, or the errno.
+    - `Files` has these operations, each giving `std::expected<…,
+      FileFailure>`, a `FileFailure` being the errno:
+      - `Prepare(Address) -> Prepared`: R20's leftover, a leftover
+        staging copy, R24, R28 and R76 for the folders and the file's
+        entry. `Prepared` is one of the file's `Stamp`, `missing`, or
+        `moved aside` (R24's file it can neither read nor replace, R28's
+        wrong kind), so a file moved aside is never taken for a missing
+        one (R33).
+      - `Read(Address) -> {text, Stamp}`: the text, read up to the file
+        limit and one byte.
       - `MoveAside(Address) -> std::string`: R27; it gives the new name.
       - `FindSource(Address) -> std::optional<Source {version, text or
         errno}>`: R33's newest regular file below.
-      - `Write(Address, text) -> std::expected<Stamp, int>`: R20.
-      - `StampOf(Address)`, for R31.
+      - `Write(Address, text) -> Stamp`: R20, a failed `fsync` of the
+        file or the folder included.
+      - `StampOf(Address) -> std::optional<Stamp>`, with no repair, for
+        R31 before a write.
       - `StoredNames(Address)`, for the names limit.
     - `Watches`: `Watch(Address)`, `Unwatch(Address)`.
     - `Log`: `Line(text)`.
@@ -430,7 +435,9 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     copies past the newest 3, counting only names of exactly that shape.
   - `access.h`: `AccessPolicy {display uid and bundle, app uid, reserved
     ids}`, built in `main.cc` from `identities.h` and the bundle macros.
-    `MayUse(uid, app_id)` is the [Access](spec.md#access) table and R76.
+    `MayUse(uid, app_id)` is the [Access](spec.md#access) table and R76,
+    and `ClassOf(uid) -> CapClass` is R40's cap class, the one place the
+    cap's identity rule is decided.
   - `document.h`: the config file as a `kdl::Document`:
     - `CheckFile(text, version) -> std::expected<kdl::Document, Problem>`
       is R27: KDL, UTF-8, the size, and the last top-level `config` node
@@ -441,20 +448,110 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
       groups and keys in schema order.
     - `Rebase(new doc, written keys and values)` is R31's merge.
     - `Defaults(tree, version)` makes a fresh document.
-    - `Render(doc, app, name)` writes the two header lines, then
-      `kdl::Write`.
-  - `configs.h`: `Configs`, the registry by `Address`. Each entry holds:
+    - `Render(doc, app, name) -> std::expected<std::string, Problem>`
+      writes the two header lines, then `kdl::Write`. A failure is a
+      failed write (R40), never a file of the header alone.
+  - `load.h`: `Loader(Files &, const Layout &, Log &)`, the one way a
+    document is got, for an open and every reload alike. `Load(Address,
+    const SchemaTree &, last stamp or none) -> LoadOutcome {kind,
+    document, stamp, write_now, errno}` runs `Prepare`, then:
+    - for a stamp, `Read` and `CheckFile` when the stamp is new or none
+      was given, and R27's `MoveAside` then `Defaults` for a broken file.
+      A `MoveAside` that fails makes the load `read-failed`, so nothing
+      is written over the broken file and R41's retry follows;
+    - for `missing`, `FindSource` and `Migrate` or `Defaults` (R33);
+    - for `moved aside`, `Defaults` (R24, R28), never a migration.
+
+    It logs their lines. Its kind is `unchanged`, `read`, `built` (made,
+    so `write_now`), `read-failed` (R41) or `unreachable` (`Prepare`
+    failed, R40).
+  - `configs.h`: `Configs`, the registry by `Address`, the clients and
+    the limits. It owns which client (`ClientRef {conn, handle}`) has
+    which address open. Each entry is an `Entry`, which holds:
     - the schema and the clients that opened it with it, and the clients
-      in conflict (R38);
+      in conflict (R38), each with the schema it opened with. A write's
+      paths are checked against its client's own schema, and one it lacks
+      is `unknown key` (R39, R45);
     - the document, its stamp and its `Effective` values;
     - the keys written since the last read;
-    - its due times: the debounce (R21), the write retry and read retry,
-      each a `core::Backoff {1 s, 60 s}` (R40, R41), and the reload settle
-      (R30).
+    - whether it has unwritten changes: keys a client wrote that aren't
+      on disk, and, while a client holds it, keys R25 adds and a document
+      an open built (`write_now`). Nothing else, a failed load included,
+      makes changes unwritten, and once no client holds it only clients'
+      keys count, so `Close` drops an entry with none (R40);
+    - its state, and the due times that state acts on, each retry a
+      `core::Backoff {1 s, 60 s}`:
 
-    `Open`, `Write`, `Close`, `FileEvent`, `Tick`, `FlushAll` (R52) and
-    `NextDue`. Each gives back the change events to send. An entry lives
-    while a client has it open or it holds unwritten changes.
+      | State | Document | Due |
+      | --- | --- | --- |
+      | `current` | the file as last read or written | the debounce or write retry while changes are unwritten (R21, R40); the reload settle after a file event (R30) |
+      | `read-failing` | after a `first` load, the defaults with the written keys; after any other, the values held with them (R41) | the read retry only; no write |
+      | `unreachable` | the values held, served unchanged (R40) | the retry: a load, then a write only while changes are unwritten |
+
+    `Entry` owns its state, its due times and its backoffs, with one
+    `Due()`, one `Act(now)` and one `FileEvent(now)`, given the ports
+    they need. `Configs::Tick` and `NextDue` only loop over the entries,
+    so `NextDue` counts exactly the times `Tick` acts on, and no past
+    time is left (R53).
+
+    Every load goes through one step, `Load(LoadCause, now)`, with
+    `LoadCause {first, open, file event, read retry, write}`. `first` is
+    an open for which `Configs` makes the entry, or sets its schema
+    afresh (R38); `open` is any other open, a client in conflict's
+    included; `write` is the debounce, a close, `FlushAll` or a write
+    retry; and an `unreachable` entry's retry is `write` while changes
+    are unwritten and `read retry` otherwise. The cause decides three
+    things:
+    - the read: `first`, `open` and `read retry` pass no last stamp, so
+      the file is read whatever its stamp, and the others read only a new
+      stamp;
+    - a scope root gone: logged as a failed write for `first`, `open` and
+      `write`, and as a failed read for `file event` and `read retry`
+      (R40);
+    - a read that fails: `first` serves the defaults with the written
+      keys, and every other cause keeps the values held (R41).
+
+    An `open` load that changes the effective values sends `changed` to
+    the clients already holding the entry, for the keys that changed, as
+    a reload does (R30, R41).
+
+    After every load that walked the tree, any kind but `unreachable`,
+    whatever its cause, the step calls `Watch` for the address when a
+    client holds it, since the load may have made its folders again
+    (R30). A load's kind sets the state: `read-failed` gives
+    `read-failing`, `unreachable` gives `unreachable`, and the rest
+    `current`. A write first takes `StampOf`; a stamp unlike the last,
+    none included, means a load first (R31), and an `unreachable` entry
+    always loads first, since the walk is what it lacks (the spike found
+    a retry that wrote with no walk and failed for ever). The write goes
+    ahead only when the load leaves the entry `current` and changes are
+    unwritten. A write that fails leaves the changes unwritten and the
+    entry `current`, with the write retry due.
+
+    `Open`, `Write`, `Close`, `CloseAll(conn)`, `Holds(ClientRef)`,
+    `OpenOn(conn)`, `FileEvent`, `Tick`, `FlushAll` (R52) and `NextDue`.
+    Each call returns its outcome with the `changed` notices it caused,
+    with no out parameter. Its types are its own: keys as `PathValue
+    {path, Value}`, and problems as `OpenProblem {too many for the app,
+    too many names, too many kept}` and `WriteProblem {values too large,
+    unknown key}`, never the protocol's types. An entry lives while a
+    client has it open or it holds unwritten changes, and is unwatched
+    once no client has it open. `Configs` never sees a uid: `Open` takes
+    the caller's `CapClass {app, exempt, other}`, which the `Hub` gets
+    from `AccessPolicy::ClassOf(uid)` (`exempt` being uid 0 and
+    `display`), and `Configs` keeps it with the client's `ClientRef` for
+    `Write`. Each `Entry` records the class of the last client write it
+    holds unwritten, and a `last_write_failed` flag that a failed write
+    sets and a successful one clears. `Entry::Failing()` (R40) is
+    derived, never stored: client keys unwritten, and `last_write_failed`
+    or a state other than `current` (`unreachable`'s failed walk,
+    `read-failing`'s failed read). A `current` entry waiting out the
+    debounce with no failed write is not failing. `Open` of an
+    address it doesn't hold counts the failing entries afresh, with no
+    running counter, and gives `too many kept` (R40) at 64 in all, or at
+    48 recorded `app` when an `app` client opens, and never for
+    `exempt`. `Close` never drops changes, so the kept entries may pass
+    64, bounded by the open limits.
   - `outbox.h`: `Outbox`, one per connection. It holds unsent replies,
     merging a handle's held `changed` events by key (R46), and says when
     more than 64 are held.
@@ -469,7 +566,9 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     - It applies R42 to R48: `hello` first and within 5 s, the version,
       access, handles, the per-connection and per-app limits, and 1000
       writes a second.
-  - `messages.h`: every line of [Messages](spec.md#messages).
+  - `messages.h`: every line of [Messages](spec.md#messages). It is the
+    one place client text enters a line, and writes an app id that isn't
+    one as `an invalid app id`.
 
 ### Server edges: `<C>/server/sys/`
 
@@ -765,10 +864,14 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
      `Hub` checks access and sends `welcome`.
   2. The library sends `open`. The `Hub` checks the names, the schema and
      the limits.
-  3. `Configs::Open` calls `Files::Prepare`. A file whose stamp is new is
-     read and checked with `CheckFile`. A broken file is moved aside and
-     the defaults used. With no file, `FindSource` then `Migrate`, or the
-     defaults, then an immediate `Write`.
+  3. `Configs::Open` loads with the cause `first` for an address it
+     doesn't hold or whose schema it sets afresh, and `open` otherwise,
+     so a held config's failed read keeps the values held (R41).
+     `Loader::Load` calls `Files::Prepare`.
+     A file whose stamp is new is read and checked with `CheckFile`. A
+     broken file is moved aside and the defaults used, and so is a file
+     `Prepare` moved aside. With no file, `FindSource` then `Migrate`, or
+     the defaults. Either way an immediate `Write` follows.
   4. `Effective` gives the values, logging each invalid key. `Watch`
      starts, and the `Hub` sends `opened`.
 - **Edit** (R7 to R10, R37, R39, R75):
@@ -782,13 +885,14 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
      the debounce.
   3. A `changed` goes to every other client, and `written` goes back with
      the rejected keys.
-- **Write to disk** (R20, R21, R31, R40): the timer calls `Configs::Tick`.
-  A `StampOf` unlike the last stamp means read, `CheckFile`, then `Rebase`
-  the written keys. Then `Render` and `Write`. A failure starts the
-  backoff.
+- **Write to disk** (R20, R21, R31, R40, R41): the timer calls
+  `Configs::Tick` for a `current` entry. A `StampOf` unlike the last
+  stamp means `Load` then `Rebase` the written keys, and no write unless
+  the entry is still `current`. Then `Render` and `Write`, with no repair
+  walk. A failure starts the backoff.
 - **Hand edit** (R30, Q3): the watcher's event reaches `Hub::FileChanged`,
   which marks the config, with a reload due 200 ms later, so a burst such as `sed -i`'s gives one reload.
-  `Prepare` repairs, and a new stamp leads to `Read`, `Effective` and
+  `Load` repairs, and a new stamp leads to `Read`, `Effective` and
   `Diff`. Each client gets one `changed`. The server's own renames give its
   own stamp, so they make no event.
 - **Reconnect** (R15 to R18): the socket is lost and the session waits
@@ -876,10 +980,28 @@ Every process here has one thread.
   - **`config-file`:** each row of the type table, read and written;
     each migration and conversion row, and R34's chain, including
     versions 1 and 3 stored and 2 asked for.
-  - **`config-server-core`:** `repair`, `aside`, `access` and `document`
-    (R23, R25 to R27, R29, R31), each on its own. `Configs` and `Hub` run
-    against fake `Files`, `Watches` and `Log`. They cover R21's timing,
-    R37 to R48, R76, the backoff and `FlushAll`.
+  - **`config-server-core`:** `repair`, `aside`, `access`, `layout` and
+    `document` (R23, R25 to R27, R29, R31), each on its own. `Loader`,
+    `Configs` and `Hub` run against fake `Files`, `Watches` and `Log`.
+    They cover each load kind, each `Prepared` outcome (a moved-aside
+    file with an older version stored is built from the defaults) and a
+    failed `MoveAside`; each state's transitions and each `LoadCause`,
+    `first` included; an `open` of a held config whose read fails with
+    `EIO`, which keeps serving every client the values held, and one
+    whose read finds new values, which sends `changed` to the clients
+    already holding it; the cap counted afresh from the entries' classes;
+    64 configs written within one debounce on a healthy disk refusing no
+    open, and an entry counting from its first failed write, or from
+    becoming `unreachable` or `read-failing` with client keys unwritten,
+    until a write succeeds;
+    `NextDue` never giving a past time twice; `Watch` after a write's or
+    a retry's load that made the folders again; a reload's unreachable
+    retry past the root's return, with no write and no `cannot write`;
+    64 opens and closes during an outage with nothing written, leaving
+    none kept; configs held and written during an outage counting at the
+    next open, closes past 64 keeping every change, `app` refused at 48
+    by `app`'s writes while root and `display` still open; R21's timing, R37 to R48, R76, the backoff and
+    `FlushAll`.
   - **`config-server-sys`:** `test_tree`, `test_copy`, `test_config_files`
     and `test_watcher`, on real files in `TESTDIR`. The test runs as root
     and makes entries owned by other uids. `test_watcher` covers in-place
@@ -1002,21 +1124,21 @@ Every process here has one thread.
 | R24 | Server core (`repair`, `aside`, `messages`, `layout`, `load`), Server edges (`tree`, `copy`, `config_files`) |
 | R25 | File core (`fixup`), Server core (`document`, `configs`) |
 | R26 | File core (`fixup`), Server core (`document`, `configs`, `messages`) |
-| R27 | Server core (`document`, `aside`), Server edges (`config_files`) |
+| R27 | Server core (`document`, `load`, `aside`), Server edges (`config_files`) |
 | R28 | Server core (`repair`), Server edges (`tree`) |
 | R29 | File core (`fixup`), Server core (`document`) |
 | R30 | Server edges (`watcher`), Server core (`configs`, `hub`) |
-| R31 | Server core (`configs`, `document`), Server edges (`config_files`) |
-| R32 | Server core (`configs`) |
-| R33 | Server core (`configs`), Server edges (`config_files`), File core (`migrate`) |
+| R31 | Server core (`configs`, `load`, `document`), Server edges (`config_files`) |
+| R32 | Server core (`load`) |
+| R33 | Server core (`load`), Server edges (`config_files`), File core (`migrate`) |
 | R34 | File core (`migrate`), Server core (`messages`) |
 | R35 | File core (`migrate`), Server core (`messages`) |
 | R36 | File core (`migrate`) |
 | R37 | Server core (`configs`, `hub`) |
 | R38 | Config core (`schema`), Server core (`configs`) |
 | R39 | Server core (`configs`), Config core (`client`) |
-| R40 | Server core (`configs`), Config core (`backoff`), Server edges (`config_files`) |
-| R41 | Server core (`configs`), Config core (`backoff`) |
+| R40 | Server core (`configs`, `load`, `access`, `hub`), Config core (`backoff`), Server edges (`config_files`, `copy`) |
+| R41 | Server core (`configs`, `load`), Config core (`backoff`) |
 | R42 | Server core (`access`, `hub`), Service kit (`seqpacket`) |
 | R43 | Server core (`access`), Documents |
 | R44 | Config core (`protocol`), Server core (`hub`) |
@@ -1140,20 +1262,31 @@ whose name has a folder.
 | 2026-11-15 | Config core, Library | A server message that doesn't fit the schema is a lost connection; each change event carries its own values; listeners run by index over those there were when the event began | spec-reviewer 12, bug-reviewer 11 (spike 1) |
 | 2026-11-15 | Library | Open gives `limit` when its descriptors can't be made; past 256 KiB unsent the Engine drops the connection | spec-reviewer 5, resource-leak-reviewer 5 (spike 1) |
 | 2026-11-15 | Config core | `Migrate` takes the source document and keeps its other top-level nodes and properties, acting on the last node of a name | spec-reviewer 17, bug-reviewer 9 (spike 1) |
+| 2026-11-15 | Server core | `Loader` gets every document; `Configs` entries have the states `current`, `read-failing` and `unreachable`, each with its own due times; a write takes `StampOf`, not a repair walk; calls return outcomes, with `Configs`' own problem and key types; `Configs` owns which client has which config | architecture-reviewer 1, 3, 5, 8 and 11 (spike 1) |
 | 2026-11-15 | Server core | `Files` gives `std::expected<…, FileFailure>` for every call and has no `PathOf`; `layout.h` spells the layout and the staging names (`.kdl.new`, `.Copy`); `repair.h` decides a failed copy's outcome; `Prune` counts exact names only; `Render` can fail | architecture-reviewer 6, 7, 10, bug-reviewer 4, security-reviewer 4 and 7 (spike 1) |
 | 2026-11-15 | Probe | The command flow is in `probe/core` over a `ProbeConfig` port; `probe/sys` holds the schemas and the one `epoll` | architecture-reviewer 13 (spike 1) |
 | 2026-11-15 | Init | One `service_row` table with `prepare`, `before_start` and `on_release` hooks; paths checked for truncation | architecture-reviewer 14 (spike 1) |
 | 2026-11-15 | Build | `libconfig.a` holds only `sys/` and the client side of `core/`; an app links it with `libservicekit.a` | architecture-reviewer 9 (spike 1) |
+| 2026-11-15 | Server core | `Configs` counts the entries kept with no client, and `Open` of a new address past 64 gives `too many kept`, which the Hub refuses `limit` | resource-leak-reviewer 1 (spike 1); user decision |
+| 2026-11-15 | Server core | `Configs` keeps each client in conflict's own schema and checks a write's paths against its client's schema | spec-reviewer 2 (spike spec 1): R39 and R45 now check against the schema the client opened with |
 | 2026-11-15 | Config core, Boundary types | Only `opened` is indexed by `KeyId` on the wire; `write`, `written` and `changed` carry key paths, turned into `KeyId`s by `ClientSession` and `Configs` | architecture-reviewer 1 (spike design 1): the KeyId sentence contradicted the protocol |
 | 2026-11-15 | Library, Boundary types | The facade's `Dispatch()` gives a `detail::Event` per change event, with its `ChangedKeys` and its values | architecture-reviewer 2 (spike design 1): the typed half couldn't get an event's values |
 | 2026-11-15 | Boundary rules | `config-lib-kdl` keeps `<kdl.h>`, `fixup` and `migrate` out of `libconfig.a`'s sources | architecture-reviewer 4 (spike design 1): nothing enforced the archive's link line |
+| 2026-11-15 | Server core | An `unreachable` entry loads before its write retry; a failed write leaves its changes unwritten; a scope root gone is a failed write for an open or a write and a failed read for a file event | Spike 2: the retry wrote with no walk and failed for ever when the root came back without its folders (`test_configs`); R40's Messages row |
 | 2026-11-15 | Library | `Config::Dispatch` rebuilds `T` from `Current()` after the events, so a listener's `Edit` shows | Spike 2: each event's values predate an `Edit` a listener made |
 | 2026-11-15 | Probe, Library | `VersionOf` comes before `ParseCommand(args, keys)`, and `Internal` gives each key's `KeySpec` by `KeyId` | Spike 2: the keys depend on the version, and `ReadKey` needs the constraints |
 | 2026-11-15 | Init, Build | The rows' enum is `service_index`, since `struct service_row` is the table; `_config` links an app with `libconfig.a` and `libservicekit.a` alone | Spike 2: the names clashed; R59's promise became a build step |
 | 2026-11-15 | Traceability | R24's row adds `layout`, `load` and `config_files`; R45's adds `configs` | architecture-reviewer 1 (spike design 2): the rows lagged the round's corrections |
 | 2026-11-15 | Library, Config core, Boundary types, Flows | `Config::Edit` gives the session only the keys `fn` changed, applied over `Current()`; the session gives events one at a time, each with the edits pending at that call laid over it; listeners live in a `std::deque`. This replaces the spike-2 row's remedy, the final rebuild from `Current()`, which only hid the stale write | spec-reviewer 1 and 16, bug-reviewer 6 and 7 (spike 2): a listener's Edit during an earlier event sent keys `fn` never touched, and a listener added during an event could free a running callable |
 | 2026-11-15 | Config core | A message `DecodeServer` rejects, or naming a key path the schema lacks, is a lost connection; a value of the right kind that fails `IsValid` is held as the default, with no drop | spec-reviewer 13, bug-reviewer 4 (spike 2): R16 now says so |
+| 2026-11-15 | Server core, Flows | `Prepare` gives a stamp, `missing` or `moved aside`, and `Loader` builds a moved-aside file from the defaults; a failed `MoveAside` is a `read-failed` load | spec-reviewer 3, bug-reviewer 2 and 5 (spike 2): a moved-aside file was migrated, and a failed move logged an empty name then wrote over the broken file |
+| 2026-11-15 | Server core, Server edges | Each `Entry` owns its state, due times and backoffs with one `Due()`, `Act(now)` and `FileEvent(now)`; every load goes through one step with a `LoadCause` that decides the read, the log wording and what a failed read serves; that step calls `Watch` after every load that walks the tree; unwritten changes are clients' keys, and while a client holds the entry R25's keys and a built document; an `unreachable` retry writes only while changes are unwritten. This extends the spike-2 row's failed read for a file event to its retries | spec-reviewer 6 and 16, bug-reviewer 1, 3 and 8, architecture-reviewer 2 and 3 (spike 2): the reload case retried as a write, a write's load never re-watched, every unreachable load counted as unwritten, and the cause was carried by loose flags |
+| 2026-11-15 | Server core, Server edges, Server program | `main.cc` makes one `Layout` from `ScopeRoots` for `ConfigFiles`, `Watcher`, `Loader` and `Configs`, and `messages.h` takes paths from it | architecture-reviewer 1 (spike 2): the core had no designed way to get a path for its lines |
 | 2026-11-15 | Config core, File core, Build, Boundary rules, Testing | `fixup` and `migrate` move to a pure `<C>/file/` with its own test kind and include rule; `libconfig.a` takes `core/` and `sys/` by wildcard and `config-lib-kdl` runs over them by folder | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list spelt twice |
 | 2026-11-15 | Probe | `RunProbe(args, ProbeOpener &, Output &)` owns the whole run, usage and a failed open included, over a `ProbeOpener` port | architecture-reviewer 4 (spike 2): the designed `main` couldn't be built |
+| 2026-11-15 | Server core, Testing | `Configs` counts entries with unwritten client keys, held or kept, each by the uid of the last write that left it so; `Open` takes the caller's uid and gives `too many kept` at 64 in all or 48 for `app`, never for uid 0 or `display`; `Close` never drops changes | resource-leak-reviewer 1, security-reviewer 1 (spike 2); user decisions |
 | 2026-11-15 | Library, Init | `detail::Session` is also a friend of `detail::Internal`; `services_init` copies the rules into `struct services` | architecture-reviewer 6 and 7 (spike 2): the lines lagged the code, and the rules had a hidden file-scope owner |
+| 2026-11-15 | Server core, Flows, Testing | `LoadCause` gains `first`, for an open that makes the entry or sets its schema afresh; only `first` serves the defaults on a failed read; an `open` of a held entry reads whatever the stamp and sends `changed` to the clients already holding it for the keys it changes | architecture-reviewer 1 (spike-2 design 1), spec-reviewer 2 (spike-2 spec 1): every open was treated as a first load, so a second client's open during an `EIO` reset every client to the defaults |
 | 2026-11-15 | Probe | `ProbeOpener` gains a connection-free `Keys(version)`; `RunProbe` runs `VersionOf`, `Keys`, `ParseCommand`, `Open` and `RunCommand` in that order; `ProbeConfig` holds only the values | architecture-reviewer 2 (spike-2 design 1): a usage error connected and wrote the probe's file first, and the keys came from two sources |
+| 2026-11-15 | Server core, Traceability | `AccessPolicy::ClassOf(uid)` gives a `CapClass`, which the `Hub` passes to `Configs::Open` and `Configs` keeps per client for `Write`; the cap is counted afresh from the entries at each `Open`, with no running counter | architecture-reviewer 3 (spike-2 design 1): `Configs` would have decided the identity rule apart from `AccessPolicy`, and a counter would have been a second owner of the unwritten state |
+| 2026-11-15 | Server core, Testing | The cap counts only `Entry::Failing()`, derived from client keys unwritten and a `last_write_failed` flag or a state other than `current`; a debounce on a healthy disk counts nothing | spec-reviewer 3 (spike-2 spec 1): R40 now counts only failing configs; user decision |
