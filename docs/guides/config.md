@@ -163,7 +163,11 @@ that changes nothing sends nothing.
 - `Open` returns a Config. It fails for nothing but a name that breaks its rule
   (`invalid-name`) and a schema, permission or limit the server refuses
   (`invalid-schema`, `not-permitted`, `limit`). It doesn't fail for an unreachable
-  server, a file in any state or a disk error.
+  server or a file in any state. It fails with `limit` when the process can't
+  make the Config's descriptors, and the server refuses `limit` when too many
+  configs are failing to write or read their files, which is the one way a disk
+  fault reaches an app: an `app` is refused a new open at 64 failing configs in
+  all, or 48 counted for `app`.
 - When the server's socket answers, `Open` returns once your values have arrived,
   or after 1 second, whichever is first. When the socket is missing, it returns at
   once and your values arrive later as a change event.
@@ -184,11 +188,14 @@ that changes nothing sends nothing.
 
 | Limit | Value |
 | --- | --- |
-| Connections to the server at once | 128 |
+| Connections to the server at once | 128, of which `app` and the other uids may hold 96 |
 | Configs open on one connection | 16 |
 | Configs open for one app id | 64 |
 | Config names stored per app id, scope and version | 64 |
 | Writes on one connection | 1000 a second |
+| Failing configs, open or kept | 64 in all, 48 of them counted for `app` (a new open is refused `limit`) |
+| A message | 64 KiB (the connection is ended) |
+| Unsent bytes on a connection | 256 KiB (the library reconnects; the server ends a connection holding more) |
 | A schema, encoded | 32 KiB |
 | A config's values, encoded | 32 KiB (an `Edit` past it applies none of its keys) |
 | A config file | 256 KiB |

@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -48,12 +50,26 @@ std::optional<int> SecondsOf(std::string_view text) {
   return seconds;
 }
 
+// The key with no constraint, so that a value is read for its type alone: an
+// enum is read as the string it is, and the library's Edit rejects what fails
+// the constraints (R60).
+KeySpec TypeOnly(KeySpec spec) {
+  spec.constraints.has_range = false;
+  spec.constraints.max_length = std::numeric_limits<std::uint32_t>::max();
+  spec.constraints.max_count = std::numeric_limits<std::uint32_t>::max();
+  if (spec.kind.base == Base::kEnum) {
+    spec.kind.base = Base::kString;
+  }
+  return spec;
+}
+
 // Parses a `set` value as the key's type, by wrapping it as a KDL node.
-std::optional<Value> ParseValue(const KeySpec &spec, std::string_view text) {
+std::optional<Value> ParseValue(const KeySpec &key, std::string_view text) {
   const auto parsed = kdl::Parse("k " + std::string(text));
   if (!parsed.has_value() || parsed->nodes.size() != 1) {
     return std::nullopt;
   }
+  const KeySpec spec = TypeOnly(key);
   ReadResult read = ReadKey(spec, parsed->nodes.data());
   if (read.state != ReadState::kValid) {
     return std::nullopt;

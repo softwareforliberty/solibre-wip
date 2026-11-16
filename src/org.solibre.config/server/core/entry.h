@@ -196,6 +196,13 @@ class Entry {
   void ScheduleRetry(Ports &ports, LoadCause cause, int error, double now);
   /// The defaults, for an entry that has no values yet.
   void StartFromDefaults();
+  /// Records a failed walk or read, and schedules its retry.
+  void NoteFailure(Ports &ports, EntryState failed, LoadCause cause, int error,
+                   double now);
+  /// Takes the document a load gave: R31's rebase, R25's added keys, and the
+  /// change events.
+  void AdoptDocument(Ports &ports, LoadOutcome &loaded, double now,
+                     std::vector<Notice> &notices);
 
   Address address_;
   SchemaTree tree_;

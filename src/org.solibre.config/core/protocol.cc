@@ -18,6 +18,22 @@
 
 namespace solibre::config {
 
+const char *RefusalName(WireRefusal refusal) {
+  switch (refusal) {
+    case WireRefusal::kUnsupportedVersion:
+      return "unsupported-version";
+    case WireRefusal::kInvalidName:
+      return "invalid-name";
+    case WireRefusal::kInvalidSchema:
+      return "invalid-schema";
+    case WireRefusal::kNotPermitted:
+      return "not-permitted";
+    case WireRefusal::kLimit:
+      break;
+  }
+  return "limit";
+}
+
 namespace {
 
 // The kinds of message: the client's from 1 and the server's from 0x81.

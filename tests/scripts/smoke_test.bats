@@ -383,9 +383,11 @@ config_restart_reply() {
 config_heals_reply() {
   local log="<4>config-server: /library/settings/editions/dev/org.solibre.config-probe/1/probe.kdl: count: invalid value; serving the default"
   [ -z "${FAKE_CFG_NO_LOG:-}" ] || log="<6>nothing"
-  { config_values 1 pen
+  { printf '%s\r\n' "show begin"
+    config_values 1 pen
     [ -z "${FAKE_CFG_EXTRA:-}" ] || printf 'count 5\r\n'
-    printf '%s\r\n' "ms 110" "status 0" "mode 755 644" \
+    [ -z "${FAKE_CFG_STRAY:-}" ] || printf 'config-probe: stray\r\n'
+    printf '%s\r\n' "status 0" "ms 110" "mode 755 644" \
       "// Written by the config server" "config schema=1 {" '    count "lots"' \
       '    title "probe"' "}" "${log}"; } | head -c -2
 }
@@ -403,8 +405,10 @@ config_migrates_reply() {
   local file=/library/settings/editions/dev/org.solibre.config-probe/1/probe.kdl
   printf '%s\r\n' "${sum}  ${file}" "count 9" 'title "probe"' "view/zoom 1.0" \
     'view/tint "#ff0000"' 'view/tool "pen"' "view/grid #false" 'tags "a"' \
-    "enabled #true" "ms 130" "${FAKE_CFG_SUM_AFTER:-${sum}}  ${file}" "1 2" \
-    | head -c -2
+    "enabled #true" "ms 130"
+  [ -n "${FAKE_CFG_NO_SUM_AFTER:-}" ] \
+    || printf '%s\r\n' "${FAKE_CFG_SUM_AFTER:-${sum}}  ${file}"
+  printf '%s' "1 2"
 }
 while read -r -N1 ch <&4; do
   buf+="${ch}"
@@ -1124,6 +1128,16 @@ wrong_reply_fails_only_after() {
   [[ "${output}" == *"  FAIL  bash 5.3 unpatched"* ]]
 }
 
+# Covers: config-server R61
+@test "the whole UEFI log is checked for the config server giving up" {
+  printf 'init: the config server keeps failing\n' >>"${fake}/uefi.log"
+
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *'  FAIL  no "init: the config server keeps failing"'* ]]
+}
+
 # Covers: console-shell R37
 @test "the whole UEFI log is checked for a start failure and for no job control" {
   printf 'init: cannot start a shell on ttyS0: boom\n' >>"${fake}/uefi.log"
@@ -1590,6 +1604,22 @@ hotplug_trace() {
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"  FAIL  config heals"* ]]
+}
+
+# Covers: config-server R61
+@test "config heals fails when the probe printed a line besides the seven" {
+  FAKE_CFG_STRAY=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  config heals"* ]]
+}
+
+# Covers: config-server R61
+@test "config migrates fails when the second sum is missing" {
+  FAKE_CFG_NO_SUM_AFTER=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  config migrates"* ]]
 }
 
 # Covers: config-server R61

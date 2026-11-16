@@ -135,6 +135,12 @@ class Peer {
     Expect(sent.has_value(), "the server sends a message");
   }
 
+  // Bytes that need not be a message of the protocol.
+  void SendRaw(std::vector<std::byte> bytes) {
+    const auto sent = kit::Send(fd_.Get(), bytes, std::nullopt);
+    Expect(sent.has_value(), "the server sends bytes");
+  }
+
   // Whether the client closes, whatever it sends before.
   bool Closed(int wait_ms) {
     while (Readable(fd_.Get(), wait_ms)) {
@@ -564,6 +570,121 @@ void TestAMessageThatDoesNotFitTheSchemaDropsTheConnectionAndReconnects() {
   CHECK(server.Finished());
 }
 
+void TestListenersRunInTheOrderTheyWereAdded() {
+  const ScratchTree tree(Scratch());
+  ScriptedServer server(SocketIn(tree), [](int listener) {
+    auto peer = AcceptWithin(listener, 3000);
+    if (!peer.has_value() || !Handshake(*peer)) {
+      return false;
+    }
+    SendChanged(*peer, {KeyValue{"a", Value::Int(10)}});
+    SendChanged(*peer, {KeyValue{"a", Value::Int(11)}});
+    return peer->Closed(3000);
+  });
+  auto config = OpenAt(SocketIn(tree));
+  Expect(config.has_value(), "Open succeeds");
+  if (!config.has_value()) {
+    return;
+  }
+  std::vector<int> order;
+  config->OnChange(
+      [&order](const Settings &, const ChangedKeys &) { order.push_back(1); });
+  config->OnChange(
+      [&order](const Settings &, const ChangedKeys &) { order.push_back(2); });
+  CHECK(DispatchUntil(*config, 3000, [&] { return order.size() == 4; }));
+  CHECK((order == std::vector<int>{1, 2, 1, 2}));
+  config = std::unexpected(Error{});
+  CHECK(server.Finished());
+}
+
+void TestAServerMessageTheLibraryCantDecodeDropsTheConnectionAndReconnects() {
+  const ScratchTree tree(Scratch());
+  ScriptedServer server(SocketIn(tree), [](int listener) {
+    auto first = AcceptWithin(listener, 3000);
+    if (!first.has_value() || !Handshake(*first)) {
+      return false;
+    }
+    // A changed message cut short.
+    std::vector<std::byte> bytes = solibre::config::Encode(ServerMessage(
+        solibre::config::Changed{1, {KeyValue{"a", Value::Int(10)}}}));
+    bytes.resize(bytes.size() - 3);
+    first->SendRaw(std::move(bytes));
+    if (!first->Closed(3000)) {
+      return false;
+    }
+    auto second = AcceptWithin(listener, 3000);
+    return second.has_value() &&
+           Handshake(*second,
+                     Values{Value::Int(4), Value::Int(2), Value::Int(3)}) &&
+           second->Closed(3000);
+  });
+  auto config = OpenAt(SocketIn(tree));
+  Expect(config.has_value(), "Open succeeds");
+  if (!config.has_value()) {
+    return;
+  }
+  CHECK(DispatchUntil(*config, 4000, [&] { return config->Get().a == 4; }));
+  config = std::unexpected(Error{});
+  CHECK(server.Finished());
+}
+
+struct Nested {
+  std::int64_t top = 1;
+  struct Inner {
+    std::int64_t deep = 2;
+  } inner;
+  std::int64_t unbound = 7;
+};
+
+// The server of the Reset test: it holds top 5 and inner/deep 6, and wants one
+// write that sets both to their defaults, and then nothing.
+bool ResetScript(int listener) {
+  auto peer = AcceptWithin(listener, 3000);
+  if (!peer.has_value() ||
+      !Handshake(*peer, Values{Value::Int(5), Value::Int(6)})) {
+    return false;
+  }
+  const auto write = NextWrite(*peer, 3000);
+  if (!write.has_value()) {
+    return false;
+  }
+  const std::vector<KeyValue> wanted = {KeyValue{"top", Value::Int(1)},
+                                        KeyValue{"inner/deep", Value::Int(2)}};
+  // Everything is at its default now: the second Reset sends nothing.
+  return write->keys == wanted && !peer->Next(400).has_value() &&
+         peer->Closed(3000);
+}
+
+void TestResetSendsOneWriteOfTheKeysThatDifferFromTheirDefaults() {
+  const ScratchTree tree(Scratch());
+  ScriptedServer server(SocketIn(tree), ResetScript);
+  auto schema = Schema<Nested>::Builder(1)
+                    .Key("top", &Nested::top)
+                    .Group("inner", &Nested::inner,
+                           [](auto &g) { g.Key("deep", &Nested::Inner::deep); })
+                    .Build();
+  CHECK(schema.has_value());
+  auto config = Internal::Open(kOptions, *schema, SocketIn(tree));
+  Expect(config.has_value(), "Open succeeds");
+  if (!config.has_value()) {
+    return;
+  }
+  int events = 0;
+  config->OnChange(
+      [&events](const Nested &, const ChangedKeys &) { ++events; });
+  config->Edit([](Nested &values) { values.unbound = 9; });
+  config->Reset();
+  CHECK(config->Get().top == 1);
+  CHECK(config->Get().inner.deep == 2);
+  // Not bound, so not the schema's to reset.
+  CHECK(config->Get().unbound == 7);
+  config->Reset();
+  CHECK(DispatchUntil(*config, 600, [&] { return events > 0; }) == false);
+  CHECK(events == 0);
+  config = std::unexpected(Error{});
+  CHECK(server.Finished());
+}
+
 // ── Sends that wait, and R18's line ─────────────────────────────────────────
 
 struct Blobs {
@@ -756,6 +877,9 @@ int main() {
   TestAListenerThatAddsAListenerChangesNothingForTheEventRunning();
   TestAValueThatFailsTheLibrarysChecksIsServedAsTheDefaultWithNoDrop();
   TestAMessageThatDoesNotFitTheSchemaDropsTheConnectionAndReconnects();
+  TestAServerMessageTheLibraryCantDecodeDropsTheConnectionAndReconnects();
+  TestListenersRunInTheOrderTheyWereAdded();
+  TestResetSendsOneWriteOfTheKeysThatDifferFromTheirDefaults();
   TestASocketThatStopsReadingIsDroppedPast256KiBAndTheEditsGoAgainMerged();
   TestARefusedWritePrintsR18sLineOnceAndStopsTheConfig();
   TestAReconnectFindsAServerThatCameUpLater();

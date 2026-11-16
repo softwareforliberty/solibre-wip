@@ -1,4 +1,4 @@
-// Covers: config-server R30, R72
+// Covers: config-server R30
 //
 // The watcher over scratch trees: what a hand edit, a rename, a delete and a
 // folder's own move or delete tell it, and that each descriptor and path is
@@ -228,7 +228,9 @@ void TestALostEventGivesEveryWatchedAddress(const ScratchTree &tree) {
   rig.watcher->Watch(first);
   rig.watcher->Watch(second);
   // More events than the kernel queues, each different so none is merged.
-  for (int index = 0; index < 20000; ++index) {
+  std::size_t queued = 16384;
+  std::ifstream("/proc/sys/fs/inotify/max_queued_events") >> queued;
+  for (std::size_t index = 0; index <= queued; ++index) {
     Put(rig.Folder() / ("n" + std::to_string(index)), "");
   }
   const std::vector<Address> touched = rig.watcher->Drain();

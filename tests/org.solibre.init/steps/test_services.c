@@ -1,4 +1,4 @@
-/* Covers: display-core R1, R13, R33, R34, R35, R37, R46; config-server R56, R57; scene-workers R52, R53, R54 */
+/* Covers: display-core R1, R13, R33, R34, R35, R37, R46; config-server R49, R54, R55, R56, R57; scene-workers R52, R53, R54 */
 /* Covers: seat-helper-split R22, R23, R24 */
 #include <errno.h>
 #include <signal.h>

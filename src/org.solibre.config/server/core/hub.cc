@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
 #include <iterator>
 #include <optional>
 #include <set>
@@ -28,25 +27,7 @@ namespace solibre::config {
 
 namespace {
 
-// The protocol version the server speaks (R44).
-constexpr std::uint16_t kProtocolVersion = 1;
 constexpr double kWriteWindowMs = 1000;
-
-std::string_view RefusalName(WireRefusal refusal) {
-  switch (refusal) {
-    case WireRefusal::kUnsupportedVersion:
-      return "unsupported-version";
-    case WireRefusal::kInvalidName:
-      return "invalid-name";
-    case WireRefusal::kInvalidSchema:
-      return "invalid-schema";
-    case WireRefusal::kNotPermitted:
-      return "not-permitted";
-    case WireRefusal::kLimit:
-      return "limit";
-  }
-  return "limit";
-}
 
 std::vector<PathValue> PathValues(const std::vector<KeyValue> &keys) {
   std::vector<PathValue> paths;

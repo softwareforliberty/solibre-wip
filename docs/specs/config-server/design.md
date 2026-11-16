@@ -419,7 +419,7 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     `<name>.kdl.new` for a file and `<name>.Copy` for a folder, whose
     capital letter no app id or version has (R19). `Files` has no
     `PathOf`.
-  - `repair.h`: `Decide(EntryFacts {kind, uid, gid, mode, exists},
+  - `repair.h`: `Decide(EntryFacts {kind, uid, gid, mode},
     EntryRule {kind, mode}, Owner, bool reserved_app_folder) -> Repair`.
     A `Repair` is none, create, chmod, replace by copy, move aside then
     create, or leave. The rules come from the spec's
@@ -444,14 +444,14 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
       replacing a non-group node along the path, and appends missing
       groups and keys in schema order.
     - `Rebase(new doc, written keys and values)` is R31's merge.
-    - `Defaults(tree, version)` makes a fresh document.
+    - `DefaultDocument(tree)` makes a fresh document.
     - `Render(doc, app, name) -> std::expected<std::string, Problem>`
       writes the two header lines, then `kdl::Write`. A failure is a
       failed write (R40), never a file of the header alone.
   - `load.h`: `Loader(Files &, const Layout &, Log &)`, the one way a
     document is got, for an open and every reload alike. `Load(Address,
     const SchemaTree &, last stamp or none) -> LoadOutcome {kind,
-    document, stamp, write_now, errno}` runs `Prepare`, then:
+    document, stamp, errno}` runs `Prepare`, then:
     - for a stamp, `Read` and `CheckFile` when the stamp is new or none
       was given, and R27's `MoveAside` then `Defaults` for a broken file.
       A `MoveAside` that fails makes the load `read-failed`, so nothing
@@ -613,8 +613,9 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     a file it can't read, so another uid's folder can't stall the loop
     with a FIFO or a growing file.
   - `config_files.{h,cc}`: `ConfigFiles`, the `Files` port:
-    - It is made from the `Layout`, the `Owner`, the clock and the
-      `Log`. It opens the root afresh on each call, so a root
+    - It is made from the `Layout` and a `Tree`, which holds the `Owner`,
+      the clock, the reserved-app test and the `Log`. It opens the root afresh
+      on each call, so a root
       that comes back is found (R40).
     - `Write` creates `<name>.kdl.new` with `O_CREAT | O_EXCL |
       O_NOFOLLOW`, mode 0644, then writes it, `fsync`s it, renames it over
@@ -1265,7 +1266,7 @@ whose name has a folder.
   reached, and the probe reaches the library only through `config.h` and
   `sys/internal.h`.
 - **The registry knows no wire:** the new `config-registry-wire` runs
-  over `<C>/server/core/configs.*` and `load.*`, and fails on
+  over `<C>/server/core/configs.*`, `entry.*` and `load.*`, and fails on
   `"core/protocol.h"`.
 - **The server never sees the client:** the new `config-server-escape`
   runs over `<C>/server/`. It allows quoted folders `core/`, `file/`,
@@ -1360,3 +1361,5 @@ whose name has a folder.
 | 2026-11-15 | Server core, Testing | The cap counts only `Entry::Failing()`, derived from client keys unwritten and a `last_write_failed` flag or a state other than `current`; a debounce on a healthy disk counts nothing | spec-reviewer 3 (spike-2 spec 1): R40 now counts only failing configs; user decision |
 | 2026-11-15 | Server edges | Folder removal's 64 levels cover R20's leftover `.kdl.new`; a staging name still taken fails the write or `Prepare` that needs it | spec-reviewer 4 (spike-2 spec 1): the spec's row now names them |
 | 2026-11-16 | Testing | The final sandbox list gains `recvfrom`, which `Receive` makes when it peeks to tell a hang-up from an empty message | Rebuild 4.8: the smoke test's server was killed on call 45 once a client hung up; the spike's kit peeked another way |
+| 2026-11-16 | Server core | `Entry` lives in `entry.{h,cc}` and `CapClass` in `ports.h`; the server's registry result is `OpenedConfig` (the library's `OpenResult` shares its namespace); `config-registry-wire` covers `entry.*` | architecture-reviewer 1 and 4, spec-reviewer 10 (rebuild 1): the design lagged the names the build chose |
+| 2026-11-16 | Server core | A connection is ended as soon as its outbox is overfull, in `Hub::Push` and `Hub::Deliver`; the outbox merges into the newest held change event of the handle, never across a reply, and counts replies only against 64 | security-reviewer 1, bug-reviewer 6 (rebuild 1) |

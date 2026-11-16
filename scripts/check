@@ -562,7 +562,8 @@ main() {
   mapfile -t config_file_files < <(files "${CONFIG_DIR}/file/*")
   mapfile -t config_server_core_files < <(files "${CONFIG_DIR}/server/core/*")
   mapfile -t config_registry_files < <(files \
-    "${CONFIG_DIR}/server/core/configs.*" "${CONFIG_DIR}/server/core/load.*")
+    "${CONFIG_DIR}/server/core/configs.*" "${CONFIG_DIR}/server/core/load.*" \
+    "${CONFIG_DIR}/server/core/entry.*")
   mapfile -t config_server_files < <(files "${CONFIG_DIR}/server/*")
   mapfile -t config_client_files < <(files "${CONFIG_DIR}/sys/*" \
     "${CONFIG_DIR}/probe/*")

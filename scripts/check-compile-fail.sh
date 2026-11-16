@@ -12,6 +12,7 @@ main() {
   shift
   status=0
   for file in "${folder}"/*.cc; do
+    [ -e "${file}" ] || continue
     want="$(sed -n 's|^// expect: ||p' "${file}")"
     if [ -z "${want}" ]; then
       echo "check-compile-fail: ${file} has no expect line" >&2

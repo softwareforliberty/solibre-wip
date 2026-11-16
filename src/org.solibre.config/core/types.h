@@ -12,6 +12,9 @@
 
 namespace solibre::config {
 
+/// The most a config's values take, encoded (R8, the spec's Limits).
+inline constexpr std::size_t kValuesLimit = std::size_t{32} * 1024;
+
 // Plain values: their members are their interface.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 

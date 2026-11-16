@@ -46,7 +46,7 @@ enabled #true'
 #######################################
 config_within_q3() {
   local ms
-  while read -r ms; do
+  while IFS= read -r ms; do
     if ((ms >= CONFIG_PROBE_MS)); then
       return 1
     fi
@@ -61,6 +61,18 @@ config_within_q3() {
 config_value_lines() {
   grep -E '^(count|title|tool|view/|tags|enabled|rejected)' \
     <<<"${SESSION_OUT}" || true
+}
+
+#######################################
+# Print everything the probe's show printed, standard error included: the
+# lines between the guest line's `show begin` and its `status`, so that a stray
+# line is seen as one.
+# Globals:
+#   SESSION_OUT
+#######################################
+config_show_output() {
+  sed -n -e '/^show begin$/,/^status /p' <<<"${SESSION_OUT}" \
+    | sed -e '1d' -e '$d'
 }
 
 #######################################
@@ -104,7 +116,8 @@ step_config_server() {
     "owner 104:104 666 ${CONFIG_RUNTIME}/socket"; do
     grep -qxF -- "${entry}" <<<"${out}" || return 1
   done
-  [[ "$(grep -E '^cpu ' <<<"${out}")" =~ ^cpu\ ([0-9]+\ [0-9]+)\ \|\ ([0-9]+\ [0-9]+)$ ]] \
+  local -r cpu='^cpu ([0-9]+ [0-9]+) \| ([0-9]+ [0-9]+)$'
+  [[ "$(grep -E '^cpu ' <<<"${out}")" =~ ${cpu} ]] \
     && [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]
 }
 
@@ -144,12 +157,13 @@ step_config_heals() {
   local line="${CONFIG_TIMED}; F=${CONFIG_FILE}; P=${CONFIG_FOLDER};"
   line+=" c=\$(sed -e '/^ *title /d' -e 's/^\\( *count\\).*/\\1 \"lots\"/' \$F);"
   line+=' printf "%s\n" "$c" >$F; chmod 0 $F; chmod 777 $P/1;'
-  line+=" cfg ${CONFIG_PROBE} show 1 2>&1; echo \"status \$?\";"
+  line+=" echo 'show begin'; cfg ${CONFIG_PROBE} show 1 2>&1;"
+  line+=" echo \"status \$?\";"
   line+=' for t in 1 2 3 4 5 6; do grep -q "^ *title " $F && break; sleep 0.5;'
   line+=' done; echo "mode $(stat -c %a $P/1) $(stat -c %a $F)"; cat $F;'
   line+=' timeout 2 cat /virtual/devices/kmsg | grep "invalid value"'
   step_line "${line}" 30 || return 1
-  [[ "$(config_value_lines)" == "${CONFIG_HEALED}" ]] \
+  [[ "$(config_show_output)" == "${CONFIG_HEALED}" ]] \
     && step_has_line 'status 0' && step_has_line 'mode 755 644' \
     && step_has_part 'count "lots"' && step_has_part 'title "probe"' \
     && step_has_part ': count: invalid value; serving the default' \
@@ -180,10 +194,13 @@ step_config_migrates() {
   line+=" sha256sum \$F; cfg ${CONFIG_PROBE} show 2; sha256sum \$F;"
   line+=" echo \$(ls ${CONFIG_FOLDER})"
   step_line "${line}" 20 || return 1
-  local sums
-  sums="$(grep -oE '[0-9a-f]{64}  /library' <<<"${SESSION_OUT}" | sort -u \
-    | wc -l | tr -d ' ')"
+  # The sum is printed twice, and both must be there and equal: one line alone
+  # would be a file the open of version 2 moved aside or removed.
+  local sums found
+  found="$(grep -oE '[0-9a-f]{64}  /library' <<<"${SESSION_OUT}")"
+  sums="$(sort -u <<<"${found}" | wc -l | tr -d ' ')"
   step_has_line 'count 9' && step_has_line 'view/tool "pen"' \
     && step_has_line 'view/grid #false' && [[ "${sums}" == 1 ]] \
+    && [[ "$(wc -l <<<"${found}" | tr -d ' ')" == 2 ]] \
     && step_has_line '1 2' && config_within_q3
 }

@@ -249,6 +249,48 @@ std::expected<std::string, int> MoveAsideEntry(int folder,
   return aside;
 }
 
+std::expected<bool, FileFailure> Tree::RepairFolder(int parent,
+                                                    const std::string &name,
+                                                    const std::string &path,
+                                                    const EntryFacts &facts,
+                                                    Repair repair) const {
+  switch (repair) {
+    case Repair::kNone:
+    case Repair::kLeave:
+      return true;
+    case Repair::kCreate:
+      if (::mkdirat(parent, name.c_str(), kPrivateMode) != 0 &&
+          errno != EEXIST) {
+        return std::unexpected(FileFailure{errno});
+      }
+      [[fallthrough]];
+    case Repair::kChmod:
+      if (auto changed = ChangeMode(parent, name, kFolderMode);
+          !changed.has_value()) {
+        return std::unexpected(FileFailure{changed.error()});
+      }
+      return false;
+    case Repair::kMoveAsideThenCreate: {
+      const auto moved = MoveAsideEntry(parent, name);
+      if (!moved.has_value()) {
+        return std::unexpected(FileFailure{moved.error()});
+      }
+      log_.Line(messages::NotA(path, "folder", *moved));
+      return false;
+    }
+    case Repair::kReplaceByCopy: {
+      const auto replaced =
+          ReplaceByCopy(parent, name, Layout::StagingFolder(name), true);
+      if (!replaced.has_value()) {
+        return std::unexpected(FileFailure{replaced.error().error});
+      }
+      log_.Line(messages::WrongOwner(path, facts.uid, facts.gid, *replaced));
+      return false;
+    }
+  }
+  return false;
+}
+
 std::expected<kit::UniqueFd, FileFailure> Tree::EnsureFolder(
     int parent, const std::string &name, const std::string &path,
     bool reserved) const {
@@ -258,44 +300,16 @@ std::expected<kit::UniqueFd, FileFailure> Tree::EnsureFolder(
     const EntryFacts facts = FactsOf(parent, name);
     const Repair repair = Decide(
         facts, EntryRule{EntryKind::kFolder, kFolderMode}, owner_, reserved);
-    switch (repair) {
-      case Repair::kNone:
-      case Repair::kLeave: {
-        auto opened = OpenFolder(parent, name);
-        if (!opened.has_value()) {
-          return std::unexpected(FileFailure{opened.error()});
-        }
-        return std::move(*opened);
+    const auto repaired = RepairFolder(parent, name, path, facts, repair);
+    if (!repaired.has_value()) {
+      return std::unexpected(repaired.error());
+    }
+    if (*repaired) {
+      auto opened = OpenFolder(parent, name);
+      if (!opened.has_value()) {
+        return std::unexpected(FileFailure{opened.error()});
       }
-      case Repair::kCreate:
-        if (::mkdirat(parent, name.c_str(), kPrivateMode) != 0 &&
-            errno != EEXIST) {
-          return std::unexpected(FileFailure{errno});
-        }
-        [[fallthrough]];
-      case Repair::kChmod:
-        if (auto changed = ChangeMode(parent, name, kFolderMode);
-            !changed.has_value()) {
-          return std::unexpected(FileFailure{changed.error()});
-        }
-        break;
-      case Repair::kMoveAsideThenCreate: {
-        const auto moved = MoveAsideEntry(parent, name);
-        if (!moved.has_value()) {
-          return std::unexpected(FileFailure{moved.error()});
-        }
-        log_.Line(messages::NotA(path, "folder", *moved));
-        break;
-      }
-      case Repair::kReplaceByCopy: {
-        const auto replaced =
-            ReplaceByCopy(parent, name, Layout::StagingFolder(name), true);
-        if (!replaced.has_value()) {
-          return std::unexpected(FileFailure{replaced.error().error});
-        }
-        log_.Line(messages::WrongOwner(path, facts.uid, facts.gid, *replaced));
-        break;
-      }
+      return std::move(*opened);
     }
   }
   return std::unexpected(FileFailure{EIO});
@@ -310,6 +324,41 @@ std::expected<kit::UniqueFd, FileFailure> Tree::EnsureFolders(
   }
   return EnsureFolder(app->Get(), Layout::VersionFolder(address.version),
                       layout_.VersionPath(address), false);
+}
+
+std::expected<std::optional<Prepared>, FileFailure> Tree::FinishFile(
+    int folder, const std::string &name, const std::string &path, Repair repair,
+    std::optional<int> copy_error) const {
+  switch (repair) {
+    case Repair::kCreate:
+    case Repair::kLeave:
+    case Repair::kReplaceByCopy:
+      return Prepared{Missing{}};
+    case Repair::kNone: {
+      struct stat info {};
+      if (::fstatat(folder, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) != 0) {
+        return std::unexpected(FileFailure{errno});
+      }
+      return Prepared{ToStamp(info)};
+    }
+    case Repair::kChmod:
+      if (auto changed = ChangeMode(folder, name, kFileMode);
+          !changed.has_value()) {
+        return std::unexpected(FileFailure{changed.error()});
+      }
+      return std::nullopt;
+    case Repair::kMoveAsideThenCreate: {
+      const auto moved = MoveAsideEntry(folder, name);
+      if (!moved.has_value()) {
+        return std::unexpected(FileFailure{moved.error()});
+      }
+      log_.Line(copy_error.has_value()
+                    ? messages::CannotReadOrReplace(path, *copy_error, *moved)
+                    : messages::NotA(path, "file", *moved));
+      return Prepared{MovedAside{}};
+    }
+  }
+  return std::nullopt;
 }
 
 std::expected<Prepared, FileFailure> Tree::EnsureFile(
@@ -336,34 +385,12 @@ std::expected<Prepared, FileFailure> Tree::EnsureFile(
       repair = AfterFailedCopy(repair);
       copy_error = replaced.error().error;
     }
-    switch (repair) {
-      case Repair::kCreate:
-      case Repair::kLeave:
-      case Repair::kReplaceByCopy:
-        return Prepared{Missing{}};
-      case Repair::kNone: {
-        struct stat info {};
-        if (::fstatat(folder, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) != 0) {
-          return std::unexpected(FileFailure{errno});
-        }
-        return Prepared{ToStamp(info)};
-      }
-      case Repair::kChmod:
-        if (auto changed = ChangeMode(folder, name, kFileMode);
-            !changed.has_value()) {
-          return std::unexpected(FileFailure{changed.error()});
-        }
-        break;
-      case Repair::kMoveAsideThenCreate: {
-        const auto moved = MoveAsideEntry(folder, name);
-        if (!moved.has_value()) {
-          return std::unexpected(FileFailure{moved.error()});
-        }
-        log_.Line(copy_error.has_value()
-                      ? messages::CannotReadOrReplace(path, *copy_error, *moved)
-                      : messages::NotA(path, "file", *moved));
-        return Prepared{MovedAside{}};
-      }
+    auto done = FinishFile(folder, name, path, repair, copy_error);
+    if (!done.has_value()) {
+      return std::unexpected(done.error());
+    }
+    if (const std::optional<Prepared> &prepared = *done; prepared.has_value()) {
+      return *prepared;
     }
   }
   return std::unexpected(FileFailure{EIO});

@@ -3,6 +3,7 @@
 #include <kdl.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstddef>
 #include <expected>
@@ -27,14 +28,17 @@ namespace solibre::config {
 
 namespace {
 
-// The most a config's values take on the wire (R8, the spec's Limits).
-constexpr std::size_t kValuesLimit = std::size_t{32} * 1024;
 constexpr double kMsPerSecond = 1000;
-// The errno of a document the writer can't write: EINVAL.
-constexpr int kUnwritableDocument = 22;
 
 int Seconds(double ms) {
   return static_cast<int>(std::lround(ms / kMsPerSecond));
+}
+
+// Whether a load of this cause reads the file whatever its stamp: an open and
+// a read retry do, the others only a new one.
+bool ReadsAnyStamp(LoadCause cause) {
+  return cause == LoadCause::kFirst || cause == LoadCause::kOpen ||
+         cause == LoadCause::kReadRetry;
 }
 
 // Whether the cause is one whose scope root gone is worded as a failed write
@@ -134,39 +138,51 @@ void Entry::ScheduleRetry(Ports &ports, LoadCause cause, int error,
           : messages::CannotRead(ports.layout, address_, error, Seconds(wait)));
 }
 
+void Entry::NoteFailure(Ports &ports, EntryState failed, LoadCause cause,
+                        int error, double now) {
+  if (state_ != failed) {
+    state_ = failed;
+    retry_due_ = now;
+  }
+  ScheduleRetry(ports, cause, error, now);
+  // An entry with no values yet serves the defaults.
+  if (cause == LoadCause::kFirst) {
+    StartFromDefaults();
+  }
+}
+
+void Entry::AdoptDocument(Ports &ports, LoadOutcome &loaded, double now,
+                          std::vector<Notice> &notices) {
+  const Values before = values_;
+  // R31: the keys clients wrote since the last read take their values.
+  Rebase(loaded.document, tree_, written_);
+  doc_ = std::move(loaded.document);
+  const EffectiveResult found = Effective(ConfigNode(doc_), tree_);
+  for (const std::string &path : found.invalid) {
+    ports.log.Line(messages::InvalidValue(ports.layout, address_, path));
+  }
+  // R25: the keys the file lacks are added with their defaults.
+  const bool added = ApplyWrites(doc_, tree_, {}, true);
+  values_ = found.values;
+  if (added || !written_.empty() || loaded.kind == LoadOutcome::Kind::kBuilt) {
+    MarkUnwritten(now);
+  }
+  Publish(before, notices);
+}
+
 bool Entry::Load(Ports &ports, LoadCause cause, double now,
                  std::vector<Notice> &notices) {
   using Kind = LoadOutcome::Kind;
-  // An open and a read retry read the file whatever its stamp; the others only
-  // a new one.
-  const bool reads_any = cause == LoadCause::kFirst ||
-                         cause == LoadCause::kOpen ||
-                         cause == LoadCause::kReadRetry;
-  LoadOutcome loaded =
-      ports.loader.Load(address_, tree_, reads_any ? std::nullopt : stamp_);
+  LoadOutcome loaded = ports.loader.Load(
+      address_, tree_, ReadsAnyStamp(cause) ? std::nullopt : stamp_);
   switch (loaded.kind) {
     case Kind::kUnreachable:
-      // R40: the values held are served, and the walk is tried again. An
-      // entry with no values yet serves the defaults.
-      if (state_ != EntryState::kUnreachable) {
-        state_ = EntryState::kUnreachable;
-        retry_due_ = now;
-      }
-      ScheduleRetry(ports, cause, loaded.error, now);
-      if (cause == LoadCause::kFirst) {
-        StartFromDefaults();
-      }
+      // R40: the values held are served, and the walk is tried again.
+      NoteFailure(ports, EntryState::kUnreachable, cause, loaded.error, now);
       return false;
     case Kind::kReadFailed:
       // R41: the file exists and can't be read. Nothing is written over it.
-      if (state_ != EntryState::kReadFailing) {
-        state_ = EntryState::kReadFailing;
-        retry_due_ = now;
-      }
-      ScheduleRetry(ports, cause, loaded.error, now);
-      if (cause == LoadCause::kFirst) {
-        StartFromDefaults();
-      }
+      NoteFailure(ports, EntryState::kReadFailing, cause, loaded.error, now);
       break;
     case Kind::kUnchanged:
       state_ = EntryState::kCurrent;
@@ -180,28 +196,12 @@ bool Entry::Load(Ports &ports, LoadCause cause, double now,
       stamp_.reset();
       break;
   }
-  const bool new_document =
-      loaded.kind == Kind::kRead || loaded.kind == Kind::kBuilt;
   if (state_ == EntryState::kCurrent) {
     write_backoff_.Reset();
     read_backoff_.Reset();
   }
-  if (new_document) {
-    const Values before = values_;
-    // R31: the keys clients wrote since the last read take their values.
-    Rebase(loaded.document, tree_, written_);
-    doc_ = std::move(loaded.document);
-    const EffectiveResult found = Effective(ConfigNode(doc_), tree_);
-    for (const std::string &path : found.invalid) {
-      ports.log.Line(messages::InvalidValue(ports.layout, address_, path));
-    }
-    // R25: the keys the file lacks are added with their defaults.
-    const bool added = ApplyWrites(doc_, tree_, {}, true);
-    values_ = found.values;
-    if (added || !written_.empty() || loaded.kind == Kind::kBuilt) {
-      MarkUnwritten(now);
-    }
-    Publish(before, notices);
+  if (loaded.kind == Kind::kRead || loaded.kind == Kind::kBuilt) {
+    AdoptDocument(ports, loaded, now, notices);
   }
   // The walk may have made the folders again (R30).
   if (HasClients() || cause == LoadCause::kFirst) {
@@ -276,10 +276,9 @@ void Entry::WriteNow(Ports &ports, double now, std::vector<Notice> &notices) {
     }
   }
   const auto rendered = Render(doc_, address_.app, address_.name);
-  const auto written =
-      rendered.has_value()
-          ? ports.files.Write(address_, *rendered)
-          : std::unexpected(FileFailure{.error = kUnwritableDocument});
+  const auto written = rendered.has_value()
+                           ? ports.files.Write(address_, *rendered)
+                           : std::unexpected(FileFailure{.error = EINVAL});
   if (!written.has_value()) {
     last_write_failed_ = true;
     const double wait = write_backoff_.Next();

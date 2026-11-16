@@ -21,31 +21,8 @@ namespace solibre::config {
 
 namespace {
 
-// The most a config's values take on the wire (R8, Limits).
-constexpr std::size_t kValuesLimit = std::size_t{32} * 1024;
-
-// The one protocol version the library speaks (R44).
-constexpr std::uint16_t kProtocolVersion = 1;
-
 WireScope WireScopeOf(Scope scope) {
   return scope == Scope::kMachine ? WireScope::kMachine : WireScope::kEdition;
-}
-
-// What R18's line and Open's error call a refusal.
-const char *RefusalName(WireRefusal refusal) {
-  switch (refusal) {
-    case WireRefusal::kUnsupportedVersion:
-      return "unsupported-version";
-    case WireRefusal::kInvalidName:
-      return "invalid-name";
-    case WireRefusal::kInvalidSchema:
-      return "invalid-schema";
-    case WireRefusal::kNotPermitted:
-      return "not-permitted";
-    case WireRefusal::kLimit:
-      break;
-  }
-  return "limit";
 }
 
 // The refusal Open can fail with; `unsupported-version` is R18's alone.

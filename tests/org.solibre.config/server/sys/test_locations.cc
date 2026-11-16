@@ -1,4 +1,4 @@
-// Covers: config-server R50, R67
+// Covers: config-server R67
 //
 // Where the server's roots and socket are, from the generated paths header,
 // and what may be an edition id.

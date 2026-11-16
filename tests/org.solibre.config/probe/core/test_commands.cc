@@ -196,10 +196,13 @@ void TestSetTakesPathsAndValuesAsTheFileWritesThem() {
 }
 
 void TestASetValueIsReadWithTheKeysChecks() {
-  ExpectNoCommand(Args{"set", "1", "count=101"});
+  // A value of the key's type that fails its constraints is the library's to
+  // reject, and prints `rejected <path>` (R60), so it parses.
+  for (const char *over : {"count=101", "view/tool=\"eraser\"", "count=999",
+                           R"(tags="a" "b" "c" "d" "e")"}) {
+    CHECK(Parse(Args{"set", "2", over}).has_value());
+  }
   ExpectNoCommand(Args{"set", "1", "count=\"seven\""});
-  ExpectNoCommand(Args{"set", "1", "view/tool=\"eraser\""});
-  ExpectNoCommand(Args{"set", "1", R"(tags="a" "b" "c")"});
   ExpectNoCommand(Args{"set", "1", "on=maybe"});
   ExpectNoCommand(Args{"set", "1", "count="});
 }
@@ -333,7 +336,6 @@ void TestAUsageErrorPrintsTheUsageLineAndOpensNothing() {
       {"list", "1"},
       {"show", "1", "extra"},
       {"set", "1", "nope=1"},
-      {"set", "1", "count=999"},
       {"watch", "1", "soon"},
   };
   for (const Args &args : bad) {

@@ -101,6 +101,16 @@ class Tree {
   [[nodiscard]] std::expected<kit::UniqueFd, FileFailure> EnsureFolder(
       int parent, const std::string &name, const std::string &path,
       bool reserved) const;
+  /// One repair of a folder's entry: whether the folder is as it should be,
+  /// or the entry was changed and is looked at again.
+  [[nodiscard]] std::expected<bool, FileFailure> RepairFolder(
+      int parent, const std::string &name, const std::string &path,
+      const EntryFacts &facts, Repair repair) const;
+  /// The end of one round for the config file: what is there afterwards, or
+  /// nothing when the entry was changed and is looked at again.
+  [[nodiscard]] std::expected<std::optional<Prepared>, FileFailure> FinishFile(
+      int folder, const std::string &name, const std::string &path,
+      Repair repair, std::optional<int> copy_error) const;
 
   // The layout and the log outlive the walk, which `main.cc` makes from them.
   // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members)

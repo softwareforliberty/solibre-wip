@@ -165,6 +165,22 @@ void TestMoreThan256KiBHeldIsOverfull() {
   CHECK(outbox.Overfull());
 }
 
+void TestExactly256KiBHeldIsNotOverfullAndOneByteMoreIs() {
+  Outbox outbox;
+  outbox.PushChanged(1, {Pair("s", Value::String(""))}, false);
+  const std::size_t empty = outbox.Bytes();
+  outbox.Pop();
+  // A string of n bytes makes the message n bytes longer.
+  outbox.PushChanged(
+      1,
+      {Pair("s", Value::String(std::string(Outbox::kMaxBytes - empty, 'v')))},
+      false);
+  CHECK(outbox.Bytes() == Outbox::kMaxBytes);
+  CHECK(!outbox.Overfull());
+  outbox.PushChanged(2, {Pair("s", Value::String(""))}, false);
+  CHECK(outbox.Overfull());
+}
+
 void TestAMergeThatGrowsTheHeldBytesPastTheLimitIsOverfull() {
   Outbox outbox;
   const std::string big(60000, 'v');
@@ -192,6 +208,7 @@ int main() {
   TestTheBytesAreCountedOnPushMergeAndPop();
   TestMoreThan64MessagesHeldIsOverfull();
   TestMoreThan256KiBHeldIsOverfull();
+  TestExactly256KiBHeldIsNotOverfullAndOneByteMoreIs();
   TestAMergeThatGrowsTheHeldBytesPastTheLimitIsOverfull();
   return check_status();
 }

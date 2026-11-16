@@ -469,7 +469,11 @@ void TestThe1001stWriteInASecondIsRefusedLimitAndTheWindowThenResets() {
   rig.now = 600;
   rig.Send(1, Write{.handle = handle, .keys = {}});
   CHECK(Rig::RefusalOf(rig.Drain(1)) == WireRefusal::kLimit);
-  rig.now = 1010;
+  // The window runs from the first write, at 0, to just before 1000.
+  rig.now = 999;
+  rig.Send(1, Write{.handle = handle, .keys = {}});
+  CHECK(Rig::RefusalOf(rig.Drain(1)) == WireRefusal::kLimit);
+  rig.now = 1000;
   rig.Send(1, Write{.handle = handle, .keys = {}});
   const auto replies = rig.Drain(1);
   CHECK(IsWritten(replies));
@@ -643,8 +647,19 @@ void TestAFileChangeIsPassedToTheRegistry() {
   Rig rig;
   rig.Join(1);
   rig.OpenConfig(1);
+  rig.Drain(1);
+  static_cast<void>(rig.hub.TakeDirty());
+  rig.files.Edit(
+      solibre::config::testing::SettingsAddress(),
+      "config schema=2 {\n a \"hand\"\n n 3\n g {\n  b #true\n }\n}\n");
   rig.hub.FileChanged(solibre::config::testing::SettingsAddress(), 100);
-  CHECK(rig.hub.NextDue().has_value());
+  CHECK(rig.hub.NextDue() == 300.0);
+  rig.hub.Tick(300);
+  const auto events = rig.Drain(1);
+  CHECK(events.size() == 1);
+  if (!events.empty() && std::holds_alternative<Changed>(events[0])) {
+    CHECK(!std::get<Changed>(events[0]).changed.empty());
+  }
 }
 
 }  // namespace

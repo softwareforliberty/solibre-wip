@@ -23,6 +23,9 @@ namespace solibre::config {
 /// The most bytes of a message (the spec's Limits); a longer one is rejected.
 inline constexpr std::size_t kMaxMessageBytes = std::size_t{64} * 1024;
 
+/// The one protocol version the library and the server speak (R44).
+inline constexpr std::uint16_t kProtocolVersion = 1;
+
 /// The scope of an `open`. `user` is reserved: the server refuses it.
 enum class WireScope : std::uint8_t { kEdition = 0, kMachine = 1, kUser = 2 };
 
@@ -34,6 +37,9 @@ enum class WireRefusal : std::uint8_t {
   kNotPermitted,
   kLimit
 };
+
+/// What R18's line, Open's error and the server's log call a refusal.
+[[nodiscard]] const char *RefusalName(WireRefusal refusal);
 
 /// A key path and a value, as `write`, `written` and `changed` carry them.
 struct KeyValue {
