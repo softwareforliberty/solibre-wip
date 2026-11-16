@@ -155,6 +155,12 @@ the app's job, so a hung app's button lights up but does nothing.
     fresh frame;
   - each window comes back in place, with its app still running.
 
+- **Leftovers in M1:** until M2 lets workers outlive the core, the seat
+  helper ends every `display-worker` and `app` process when the core's
+  connection ends, and init ends the `display` identity's processes before it
+  restarts the core, and all three identities' before it restarts the helper
+  or gives `tty1` a shell.
+
 M1 already does the socket handoff and has the runtime folder, so M2 needs
 no protocol change.
 

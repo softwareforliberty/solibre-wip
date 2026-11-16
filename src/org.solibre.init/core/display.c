@@ -29,9 +29,27 @@ static long long wait_for(const struct display *d, enum display_which which,
 	return due > now_ms ? due - now_ms : 0;
 }
 
-/* What follows a display failure: signal what runs, then hand tty1 back. */
+/* The next round of ending leftovers, or the wait until it is due. */
+static enum display_next sweep_round(const struct display *d, long long now_ms,
+				     long long *wait_ms)
+{
+	long long due = d->sweep_round_ms + DISPLAY_SWEEP_ROUND_MS;
+
+	if (d->sweeping && due > now_ms) {
+		*wait_ms = due - now_ms;
+		return DISPLAY_WAIT;
+	}
+	return DISPLAY_END_LEFTOVERS;
+}
+
+/*
+ * What follows a display failure: signal what runs, end the leftovers, then
+ * hand tty1 back.
+ */
 static enum display_next after_failure(const struct display *d,
-				       enum display_which *which)
+				       long long now_ms,
+				       enum display_which *which,
+				       long long *wait_ms)
 {
 	for (int i = 0; i < DISPLAY_COUNT; i++) {
 		if (d->procs[i].pid && !d->procs[i].signalled) {
@@ -39,9 +57,11 @@ static enum display_next after_failure(const struct display *d,
 			return DISPLAY_SIGNAL;
 		}
 	}
-	if (!running(d) && !d->released)
-		return DISPLAY_RELEASE_TTY1;
-	return DISPLAY_WAIT;
+	if (running(d) || d->released)
+		return DISPLAY_WAIT;
+	if (!d->swept)
+		return sweep_round(d, now_ms, wait_ms);
+	return DISPLAY_RELEASE_TTY1;
 }
 
 enum display_next display_next(const struct display *d, long long now_ms,
@@ -49,18 +69,41 @@ enum display_next display_next(const struct display *d, long long now_ms,
 {
 	*wait_ms = -1;
 	if (d->failed && !d->stopping)
-		return after_failure(d, which);
+		return after_failure(d, now_ms, which, wait_ms);
 	for (int i = 0; i < DISPLAY_COUNT; i++) {
 		long long left = wait_for(d, (enum display_which)i, now_ms);
 
 		if (left == 0) {
 			*which = (enum display_which)i;
+			if (d->procs[i].ever_started && !d->swept)
+				return sweep_round(d, now_ms, wait_ms);
 			return DISPLAY_START;
 		}
 		if (left > 0 && (*wait_ms < 0 || left < *wait_ms))
 			*wait_ms = left;
 	}
 	return DISPLAY_WAIT;
+}
+
+bool display_end_all(const struct display *d, enum display_which which)
+{
+	return d->failed || which == DISPLAY_HELPER;
+}
+
+bool display_leftovers(struct display *d, long remaining, long long now_ms)
+{
+	if (!d->sweeping)
+		d->sweep_began_ms = now_ms;
+	d->sweeping = true;
+	d->sweep_round_ms = now_ms;
+	if (remaining <= 0) {
+		d->swept = true;
+		return false;
+	}
+	if (now_ms - d->sweep_began_ms < DISPLAY_SWEEP_MS)
+		return false;
+	d->swept = true;
+	return true;
 }
 
 void display_started(struct display *d, enum display_which which, long pid,
@@ -72,11 +115,21 @@ void display_started(struct display *d, enum display_which which, long pid,
 	p->started_ms = now_ms;
 	p->ever_started = true;
 	p->signalled = false;
+	d->sweeping = false;
+	d->swept = false;
+}
+
+/* A display failure begins its own rounds of ending leftovers (R53). */
+static void fail(struct display *d)
+{
+	d->failed = true;
+	d->sweeping = false;
+	d->swept = false;
 }
 
 void display_start_failed(struct display *d)
 {
-	d->failed = true;
+	fail(d);
 }
 
 /* Counts an end of @p, and says whether it makes the display fail. */
@@ -100,7 +153,7 @@ enum display_end display_ended(struct display *d, long pid, long long now_ms)
 		p->pid = 0;
 		if (was_failed || !is_failing_end(p, now_ms))
 			return DISPLAY_ENDED;
-		d->failed = true;
+		fail(d);
 		return DISPLAY_FAILED;
 	}
 	return DISPLAY_NOT_OURS;

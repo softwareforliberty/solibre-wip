@@ -478,6 +478,10 @@ static void says_so_and_carries_on_when_ctrl_alt_del_cannot_be_disabled(void)
 				       "ttyS0", "vt100") "wait -1\nidle\n");
 }
 
+/* The rounds that end leftovers, as the fake's end-uids lines record them. */
+#define END_ALL "end-uids 100 101 102\n"
+#define END_DISPLAY "end-uids 100\n"
+
 static void restarts_the_helper_no_sooner_than_a_second_after_its_start(void)
 {
 	fresh_serial();
@@ -486,12 +490,13 @@ static void restarts_the_helper_no_sooner_than_a_second_after_its_start(void)
 	fake.reaped_len = 1;
 
 	CHECK(fake_boot_fails(supervise, NULL));
-	CHECK_STR(fake.events,
-		  DISPLAY_UP SPAWN(
-			  "ttyS0",
-			  "vt100") "wait -1\n"
-				   "reap 100\nreap none\nwait 600\n" HELPER
-				   "wait -1\nidle\n");
+	CHECK_STR(
+		fake.events,
+		DISPLAY_UP SPAWN(
+			"ttyS0",
+			"vt100") "wait -1\n"
+				 "reap 100\nreap none\nwait 600\n" END_ALL HELPER
+				 "wait -1\nidle\n");
 	CHECK_STR(fake.said, "");
 	CHECK(fake.now_ms == 1000);
 }
@@ -506,10 +511,11 @@ static void restarts_the_core_no_sooner_than_a_second_after_its_start(void)
 	CHECK(fake_boot_fails(supervise, NULL));
 	CHECK_STR(
 		fake.events,
-		DISPLAY_UP SPAWN("ttyS0",
-				 "vt100") "wait -1\n"
-					  "reap 101\nreap none\nwait 600\n" CORE
-					  "wait -1\nidle\n");
+		DISPLAY_UP SPAWN(
+			"ttyS0",
+			"vt100") "wait -1\n"
+				 "reap 101\nreap none\nwait 600\n" END_DISPLAY CORE
+				 "wait -1\nidle\n");
 	CHECK_STR(fake.said, "");
 }
 
@@ -537,13 +543,14 @@ static void falls_back_to_a_shell_on_tty1_after_three_quick_core_ends(void)
 		DISPLAY_UP SPAWN(
 			"ttyS0",
 			"vt100") "wait -1\n"
-				 "reap 101\nreap none\nwait 900\n" CORE
+				 "reap 101\nreap none\nwait 900\n" END_DISPLAY CORE
 				 "wait -1\n"
-				 "reap 103\nreap none\nwait 900\n" CORE
+				 "reap 103\nreap none\nwait 900\n" END_DISPLAY CORE
 				 "wait -1\n"
 				 "reap 104\nsay " KEEPS_FAILING "reap none\n"
 				 "signal 100 15\nwait -1\n"
-				 "reap 100\nreap none\nflush-input tty1\n" SPAWN(
+				 "reap 100\nreap none\n" END_ALL
+				 "flush-input tty1\n" SPAWN(
 					 "tty1", "linux") "wait -1\nidle\n");
 	CHECK_STR(fake.said, KEEPS_FAILING);
 }
@@ -558,7 +565,7 @@ static void falls_back_to_tty1_when_the_helper_cannot_be_started(void)
 			     "No such file or directory\n" KEEPS_FAILING);
 	CHECK_STR(fake.events,
 		  "disable-cad\n" HELPER "say cannot start the seat helper: "
-		  "No such file or directory\nsay " KEEPS_FAILING
+		  "No such file or directory\nsay " KEEPS_FAILING END_ALL
 		  "flush-input tty1\n" SPAWN("ttyS0", "vt100")
 			  SPAWN("tty1", "linux") "wait -1\nidle\n");
 }

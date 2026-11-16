@@ -6,6 +6,7 @@
 #define SYS_PID1_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <sys/types.h>
 #include <sys/utsname.h>
 
@@ -73,6 +74,22 @@ int pid1_signal_others(int sig);
  * Return: 0, or a negative errno.
  */
 int pid1_signal(pid_t pid, int sig);
+
+/**
+ * pid1_end_uids() - End every live process of some users (scene-workers R52,
+ * R53).
+ * @uids: The real uids.
+ * @n: How many.
+ *
+ * One round: SIGKILL to each process in the virtual processes folder whose
+ * real uid is listed and which is no zombie, through a pidfd, so the process
+ * signalled is the one whose uid was read. The only caller of
+ * pidfd_send_signal.
+ *
+ * Return: How many such processes are still alive after the round. A zombie
+ * counts as gone: init reaps its own children.
+ */
+int pid1_end_uids(const uid_t *uids, size_t n);
 
 /**
  * pid1_disable_cad() - Make Ctrl-Alt-Del send init SIGINT, not restart the

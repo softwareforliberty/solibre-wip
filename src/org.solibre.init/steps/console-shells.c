@@ -223,6 +223,9 @@ static long long run_display(const struct pid1 *p, struct supervisor *sup,
 			display_step_start(p, disp, which, events_now_ms());
 		else if (what == DISPLAY_SIGNAL)
 			display_step_signal(disp, which);
+		else if (what == DISPLAY_END_LEFTOVERS)
+			display_step_end_leftovers(p, disp, which,
+						   events_now_ms());
 		else if (what == DISPLAY_RELEASE_TTY1)
 			display_step_release(disp, sup);
 		else

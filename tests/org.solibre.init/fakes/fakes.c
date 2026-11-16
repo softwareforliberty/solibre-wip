@@ -155,6 +155,21 @@ int pid1_signal(pid_t pid, int sig)
 	return 0;
 }
 
+int pid1_end_uids(const uid_t *uids, size_t n)
+{
+	char list[64] = "";
+
+	for (size_t i = 0; i < n; i++) {
+		size_t used = strlen(list);
+
+		/* Flawfinder: ignore */
+		snprintf(list + used, sizeof(list) - used, " %u",
+			 (unsigned)uids[i]);
+	}
+	record("end-uids%s", list);
+	return fake.remaining[fake.end_rounds++ % FAKE_SCRIPT];
+}
+
 int pid1_disable_cad(void)
 {
 	record("disable-cad");

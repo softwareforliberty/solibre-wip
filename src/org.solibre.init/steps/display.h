@@ -49,6 +49,21 @@ bool display_step_ended(const struct pid1 *p, struct display *d, pid_t pid,
 void display_step_signal(struct display *d, enum display_which which);
 
 /**
+ * display_step_end_leftovers() - One round of ending leftover processes (R52,
+ * R53, R54).
+ * @p: The process state.
+ * @d: The display.
+ * @which: The process whose start, or the failure after it, waits.
+ * @now_ms: The monotonic time.
+ *
+ * Ends the processes of `display`, and when display_end_all() says so of
+ * `display-worker` and `app` too. Prints R54's line when some remain after 5
+ * seconds.
+ */
+void display_step_end_leftovers(const struct pid1 *p, struct display *d,
+				enum display_which which, long long now_ms);
+
+/**
  * display_step_release() - Hand tty1 back after a display failure (R35).
  * @d: The display.
  * @sup: The supervisor, whose tty1 slot is held.

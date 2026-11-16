@@ -1,4 +1,4 @@
-/* Covers: display-core R1, R13, R33, R34, R35, R37, R46 */
+/* Covers: display-core R1, R13, R33, R34, R35, R37, R46; scene-workers R52, R53, R54 */
 #include <errno.h>
 #include <signal.h>
 #include <string.h>
@@ -129,6 +129,51 @@ static void signals_a_running_process_with_sigterm_once(void)
 	CHECK(disp.procs[DISPLAY_CORE].signalled);
 }
 
+static void a_core_restart_ends_the_display_identity_only(void)
+{
+	fresh();
+
+	display_step_end_leftovers(&pid1, &disp, DISPLAY_CORE, 0);
+
+	CHECK_STR(fake.events, "end-uids 100\n");
+	CHECK(disp.swept);
+	CHECK_STR(fake.said, "");
+}
+
+static void a_helper_restart_ends_the_three_identities(void)
+{
+	fresh();
+
+	display_step_end_leftovers(&pid1, &disp, DISPLAY_HELPER, 0);
+
+	CHECK_STR(fake.events, "end-uids 100 101 102\n");
+}
+
+static void a_display_failure_ends_the_three_identities(void)
+{
+	fresh();
+	display_start_failed(&disp);
+
+	display_step_end_leftovers(&pid1, &disp, DISPLAY_CORE, 0);
+
+	CHECK_STR(fake.events, "end-uids 100 101 102\n");
+}
+
+static void the_line_is_said_once_5_seconds_pass_with_some_left(void)
+{
+	fresh();
+	fake.remaining[0] = 1;
+	fake.remaining[1] = 1;
+
+	display_step_end_leftovers(&pid1, &disp, DISPLAY_CORE, 0);
+	CHECK(!disp.swept);
+	CHECK_STR(fake.said, "");
+	display_step_end_leftovers(&pid1, &disp, DISPLAY_CORE, 5000);
+
+	CHECK(disp.swept);
+	CHECK_STR(fake.said, "display processes remain after 5 seconds\n");
+}
+
 static void flushes_tty1_and_releases_its_shell_when_tty1_is_a_console(void)
 {
 	struct supervisor sup;
@@ -169,6 +214,10 @@ int main(void)
 	reports_a_pid_that_is_not_the_displays_as_not_its();
 	announces_the_failure_when_the_third_quick_end_is_found();
 	signals_a_running_process_with_sigterm_once();
+	a_core_restart_ends_the_display_identity_only();
+	a_helper_restart_ends_the_three_identities();
+	a_display_failure_ends_the_three_identities();
+	the_line_is_said_once_5_seconds_pass_with_some_left();
 	flushes_tty1_and_releases_its_shell_when_tty1_is_a_console();
 	leaves_tty1_alone_when_it_is_no_console();
 	return check_status();

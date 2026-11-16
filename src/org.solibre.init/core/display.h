@@ -1,7 +1,8 @@
 /*
  * The display supervisor's decisions (display-core R32 to R37): when to start
  * the seat helper and the display core, when a run of quick ends is a display
- * failure, and what follows one. Pure: no I/O, no clock, no allocation.
+ * failure, what follows one, and when to end the leftover processes of the
+ * display identities (scene-workers R52 to R54). Pure: no I/O, no clock, no allocation.
  */
 #ifndef CORE_DISPLAY_H
 #define CORE_DISPLAY_H
@@ -11,6 +12,9 @@
 #define DISPLAY_RESTART_MS 1000 // R33: the least between two starts
 #define DISPLAY_QUICK_MS 10000	// an end this soon after a start is quick
 #define DISPLAY_QUICK_ENDS 3	// R35: quick ends in a row that fail it
+#define DISPLAY_SWEEP_ROUND_MS \
+	100		      // R54: between two rounds of ending leftovers
+#define DISPLAY_SWEEP_MS 5000 // R54: how long the rounds go on at most
 
 enum display_which {
 	DISPLAY_HELPER,
@@ -40,19 +44,30 @@ struct display_proc {
  * @failed: Set by a start failure or by too many quick ends (R35).
  * @released: Set once tty1 was handed back (R35).
  * @stopping: Set by display_stop() (R37).
+ * @sweeping: Set once a round of ending leftovers (R52, R53) was recorded.
+ * @swept: Set once the leftovers are ended or given up on, so the start or the
+ * release of tty1 that waited for them may go on. Cleared by display_started()
+ * and by a display failure.
+ * @sweep_began_ms: The time of the first round.
+ * @sweep_round_ms: The time of the last round.
  */
 struct display {
 	struct display_proc procs[DISPLAY_COUNT];
 	bool failed;
 	bool released;
 	bool stopping;
+	bool sweeping;
+	bool swept;
+	long long sweep_began_ms;
+	long long sweep_round_ms;
 };
 
 enum display_next {
-	DISPLAY_START,	      // start *which now
-	DISPLAY_SIGNAL,	      // send SIGTERM to *which (R35)
-	DISPLAY_RELEASE_TTY1, // neither runs after a failure: hand tty1 back
-	DISPLAY_WAIT,	      // nothing is due; *wait_ms until the next, or -1
+	DISPLAY_START,	       // start *which now
+	DISPLAY_SIGNAL,	       // send SIGTERM to *which (R35)
+	DISPLAY_END_LEFTOVERS, // one round of ending leftovers (R52, R53)
+	DISPLAY_RELEASE_TTY1,  // neither runs after a failure: hand tty1 back
+	DISPLAY_WAIT,	       // nothing is due; *wait_ms until the next, or -1
 };
 
 enum display_end {
@@ -79,10 +94,40 @@ void display_init(struct display *d);
  * starts: each process running is signalled once, then tty1 is released once
  * neither runs (R35).
  *
+ * Before a start after that process's first (R52, R53), and before tty1 is
+ * released, it gives DISPLAY_END_LEFTOVERS until display_leftovers() says the
+ * leftovers are done; *which is the process whose start waits. Between two
+ * rounds it gives DISPLAY_WAIT, with *wait_ms the time to the next.
+ *
  * Return: What to do now.
  */
 enum display_next display_next(const struct display *d, long long now_ms,
 			       enum display_which *which, long long *wait_ms);
+
+/**
+ * display_end_all() - Which identities a round of ending leftovers ends.
+ * @d: The display.
+ * @which: The process DISPLAY_END_LEFTOVERS was given for.
+ *
+ * Return: true for the processes of `display`, `display-worker` and `app`
+ * (R53: before the helper starts, and after a display failure), false for
+ * `display`'s alone (R52).
+ */
+bool display_end_all(const struct display *d, enum display_which which);
+
+/**
+ * display_leftovers() - Record a round of ending leftovers (R54).
+ * @d: The display.
+ * @remaining: How many processes were still alive after the round.
+ * @now_ms: The monotonic time.
+ *
+ * None remaining, or DISPLAY_SWEEP_MS since the first round, ends the rounds:
+ * the start or the release that waited goes on.
+ *
+ * Return: Whether to print that processes remain: some do, and the time ran
+ * out.
+ */
+bool display_leftovers(struct display *d, long remaining, long long now_ms);
 
 /**
  * display_started() - Record that a process runs.

@@ -101,6 +101,22 @@ void display_step_signal(struct display *d, enum display_which which)
 	display_signalled(d, which);
 }
 
+void display_step_end_leftovers(const struct pid1 *p, struct display *d,
+				enum display_which which, long long now_ms)
+{
+	static const uid_t DISPLAY_ONLY[] = { SOLIBRE_IDENTITY_DISPLAY_UID };
+	static const uid_t ALL[] = { SOLIBRE_IDENTITY_DISPLAY_UID,
+				     SOLIBRE_IDENTITY_DISPLAY_WORKER_UID,
+				     SOLIBRE_IDENTITY_APP_UID };
+	bool all = display_end_all(d, which);
+	int remaining = all ? pid1_end_uids(ALL, sizeof(ALL) / sizeof(ALL[0])) :
+			      pid1_end_uids(DISPLAY_ONLY, 1);
+
+	if (display_leftovers(d, remaining, now_ms))
+		console_say(&p->con,
+			    "display processes remain after 5 seconds");
+}
+
 void display_step_release(struct display *d, struct supervisor *sup)
 {
 	if (supervisor_release(sup, "tty1"))

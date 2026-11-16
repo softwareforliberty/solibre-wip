@@ -1,4 +1,4 @@
-/* Covers: display-core R32, R33, R35, R36, R37, R46 */
+/* Covers: display-core R32, R33, R35, R36, R37, R46; scene-workers R52, R53, R54 */
 #include "../../support/check.h"
 #include "../../../src/org.solibre.init/core/display.h"
 
@@ -34,6 +34,13 @@ static void end_quickly(long pid, long long started_ms)
 	CHECK(display_ended(&disp, pid, started_ms + 50) == DISPLAY_ENDED);
 }
 
+/* Takes the one round that finds nothing left, as a start that waits needs. */
+static void clean_round(long long now_ms)
+{
+	CHECK(next(now_ms) == DISPLAY_END_LEFTOVERS);
+	CHECK(!display_leftovers(&disp, 0, now_ms));
+}
+
 static void next_starts_the_helper_and_then_the_core(void)
 {
 	init();
@@ -55,6 +62,7 @@ static void next_does_not_start_the_core_while_the_helper_is_down(void)
 	CHECK(which == DISPLAY_HELPER);
 	display_started(&disp, DISPLAY_HELPER, HELPER_PID, 0);
 	CHECK(display_ended(&disp, CORE_PID, 20000) == DISPLAY_ENDED);
+	clean_round(20000);
 	CHECK(next(20000) == DISPLAY_START);
 	CHECK(which == DISPLAY_CORE);
 }
@@ -64,6 +72,7 @@ static void next_restarts_one_that_ended_1000_ms_after_its_start(void)
 	init();
 	start_both(5000);
 	CHECK(display_ended(&disp, CORE_PID, 20000) == DISPLAY_ENDED);
+	clean_round(20000);
 	CHECK(next(20000) == DISPLAY_START);
 	CHECK(which == DISPLAY_CORE);
 
@@ -73,6 +82,7 @@ static void next_restarts_one_that_ended_1000_ms_after_its_start(void)
 	CHECK(wait_ms == 600);
 	CHECK(next(20999) == DISPLAY_WAIT);
 	CHECK(wait_ms == 1);
+	clean_round(21000);
 	CHECK(next(21000) == DISPLAY_START);
 	CHECK(which == DISPLAY_CORE);
 }
@@ -84,9 +94,11 @@ static void next_restarts_the_helper_before_the_core(void)
 	display_started(&disp, DISPLAY_CORE, CORE_PID, 300);
 	CHECK(display_ended(&disp, HELPER_PID, 20000) == DISPLAY_ENDED);
 	CHECK(display_ended(&disp, CORE_PID, 20000) == DISPLAY_ENDED);
+	clean_round(20000);
 	CHECK(next(20000) == DISPLAY_START);
 	CHECK(which == DISPLAY_HELPER);
 	display_started(&disp, DISPLAY_HELPER, 102, 20000);
+	clean_round(20000);
 	CHECK(next(20000) == DISPLAY_START);
 	CHECK(which == DISPLAY_CORE);
 }
@@ -156,6 +168,7 @@ static void a_start_failure_is_a_display_failure(void)
 {
 	init();
 	display_start_failed(&disp);
+	clean_round(0);
 	CHECK(next(0) == DISPLAY_RELEASE_TTY1);
 }
 
@@ -193,6 +206,7 @@ static void the_tty1_is_released_once_neither_runs(void)
 	CHECK(display_ended(&disp, HELPER_PID, 50) == DISPLAY_ENDED);
 	CHECK(next(50) == DISPLAY_WAIT);
 	CHECK(display_ended(&disp, CORE_PID, 60) == DISPLAY_ENDED);
+	clean_round(60);
 	CHECK(next(60) == DISPLAY_RELEASE_TTY1);
 	display_released(&disp);
 	CHECK(next(60) == DISPLAY_WAIT);
@@ -203,6 +217,7 @@ static void nothing_starts_again_after_a_failure(void)
 {
 	init();
 	display_start_failed(&disp);
+	clean_round(0);
 	CHECK(next(0) == DISPLAY_RELEASE_TTY1);
 	display_released(&disp);
 	CHECK(next(5000000) == DISPLAY_WAIT);
@@ -249,8 +264,91 @@ static void stop_after_a_failure_releases_nothing(void)
 	CHECK(next(0) == DISPLAY_WAIT);
 }
 
+static void a_start_in_the_boot_finds_no_leftovers_to_end(void)
+{
+	init();
+	CHECK(next(0) == DISPLAY_START);
+	CHECK(which == DISPLAY_HELPER);
+	display_started(&disp, DISPLAY_HELPER, HELPER_PID, 0);
+	CHECK(next(0) == DISPLAY_START);
+	CHECK(which == DISPLAY_CORE);
+}
+
+static void a_core_restart_ends_the_display_identity_alone(void)
+{
+	init();
+	start_both(0);
+	CHECK(display_ended(&disp, CORE_PID, 20000) == DISPLAY_ENDED);
+	CHECK(next(20000) == DISPLAY_END_LEFTOVERS);
+	CHECK(which == DISPLAY_CORE);
+	CHECK(!display_end_all(&disp, which));
+}
+
+static void a_helper_restart_ends_all_three_identities(void)
+{
+	init();
+	start_both(0);
+	CHECK(display_ended(&disp, HELPER_PID, 20000) == DISPLAY_ENDED);
+	CHECK(next(20000) == DISPLAY_END_LEFTOVERS);
+	CHECK(which == DISPLAY_HELPER);
+	CHECK(display_end_all(&disp, which));
+}
+
+static void a_failure_ends_all_three_before_tty1_is_released(void)
+{
+	init();
+	display_started(&disp, DISPLAY_CORE, CORE_PID, 0);
+	CHECK(display_ended(&disp, CORE_PID, 10) == DISPLAY_ENDED);
+	display_start_failed(&disp);
+	CHECK(next(10) == DISPLAY_END_LEFTOVERS);
+	CHECK(display_end_all(&disp, which));
+	CHECK(!display_leftovers(&disp, 0, 10));
+	CHECK(next(10) == DISPLAY_RELEASE_TTY1);
+}
+
+static void rounds_come_100_ms_apart_while_some_remain(void)
+{
+	init();
+	start_both(0);
+	CHECK(display_ended(&disp, CORE_PID, 20000) == DISPLAY_ENDED);
+	CHECK(next(20000) == DISPLAY_END_LEFTOVERS);
+	CHECK(!display_leftovers(&disp, 2, 20000));
+	CHECK(next(20030) == DISPLAY_WAIT);
+	CHECK(wait_ms == 70);
+	CHECK(next(20100) == DISPLAY_END_LEFTOVERS);
+	CHECK(!display_leftovers(&disp, 1, 20100));
+	CHECK(next(20200) == DISPLAY_END_LEFTOVERS);
+	CHECK(!display_leftovers(&disp, 0, 20200));
+	CHECK(next(20200) == DISPLAY_START);
+}
+
+static void the_line_comes_at_5_seconds_and_the_start_carries_on(void)
+{
+	init();
+	start_both(0);
+	CHECK(display_ended(&disp, CORE_PID, 20000) == DISPLAY_ENDED);
+	CHECK(next(20000) == DISPLAY_END_LEFTOVERS);
+	CHECK(!display_leftovers(&disp, 1, 20000));
+	CHECK(next(24900) == DISPLAY_END_LEFTOVERS);
+	CHECK(!display_leftovers(&disp, 1, 24900));
+	CHECK(next(25000) == DISPLAY_END_LEFTOVERS);
+	CHECK(display_leftovers(&disp, 1, 25000));
+	CHECK(next(25000) == DISPLAY_START);
+	display_started(&disp, DISPLAY_CORE, 102, 25000);
+	/* A later restart begins its own five seconds. */
+	CHECK(display_ended(&disp, 102, 40000) == DISPLAY_ENDED);
+	CHECK(next(41000) == DISPLAY_END_LEFTOVERS);
+	CHECK(!display_leftovers(&disp, 1, 41000));
+}
+
 int main(void)
 {
+	a_start_in_the_boot_finds_no_leftovers_to_end();
+	a_core_restart_ends_the_display_identity_alone();
+	a_helper_restart_ends_all_three_identities();
+	a_failure_ends_all_three_before_tty1_is_released();
+	rounds_come_100_ms_apart_while_some_remain();
+	the_line_comes_at_5_seconds_and_the_start_carries_on();
 	next_starts_the_helper_and_then_the_core();
 	next_does_not_start_the_core_while_the_helper_is_down();
 	next_restarts_one_that_ended_1000_ms_after_its_start();
