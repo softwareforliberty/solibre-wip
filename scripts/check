@@ -59,8 +59,8 @@ readonly DISPLAY_EDGES=("${DISPLAY_CORE_DIR}/devices/*"
 # C++ includes name its headers from, and the generated headers' folder.
 readonly NATIVE_CXX_CFG="build/obj/settings/native-cxx.cfg"
 readonly CXX_INCLUDES=(-Isrc/org.solibre.udev -Isrc/org.solibre.gui-check
-  -Isrc/org.solibre.kdl -Isrc/org.solibre.display -Ibuild/obj/include
-  -Ibuild/obj/protogen)
+  -Isrc/org.solibre.kdl -Isrc/org.solibre.display -Isrc/org.solibre.sandbox
+  -Ibuild/obj/include -Ibuild/obj/protogen)
 readonly VENV="/opt/solibre-python/bin"
 
 # The init core may include only these C standard headers and its own

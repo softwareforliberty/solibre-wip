@@ -360,6 +360,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # display-worker/render is the folder its tests are in and holds no source.
     CXX_LAYERS_worker-render  := shared drawing text render test-client/core \
         display-worker/core display-worker/render
+    # The worker's system layer: the allow-list, the sandbox and the edges. It
+    # includes the sandbox bundle's header.
+    CXX_LAYERS_worker-sys     := shared drawing display-worker/core \
+        display-worker/sys
     # The test client's pure layer reads only the app interface's codec.
     CXX_LAYERS_test-client-core := shared test-client/core
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
@@ -380,11 +384,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_display-render := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-core    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-core := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
         kdl-core display-shared display-protocol seat-core seat-sys seat-process \
         display-drawing display-core display-text display-sys display-render \
-        worker-core worker-render test-client-core
+        worker-core worker-render worker-sys test-client-core
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
@@ -405,6 +410,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_display-drawing := -Isrc/$(KDL_BUNDLE)
     CXX_INCLUDES_worker-core    := -Isrc/$(DISPLAY_BUNDLE)/display-worker \
         -Isrc/$(KDL_BUNDLE)
+    CXX_INCLUDES_worker-sys     := -Isrc/$(DISPLAY_BUNDLE)/display-worker \
+        -Isrc/$(KDL_BUNDLE) -I$(SANDBOX_SRC_DIR)
     CXX_INCLUDES_test-client-core := -Isrc/$(DISPLAY_BUNDLE)/test-client
     CXX_INCLUDES_worker-render  = -Isrc/$(DISPLAY_BUNDLE)/display-worker \
         -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES)
@@ -433,6 +440,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
     CXX_ALSO_test-client-core = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
+    CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)
+    # Its tests link the sandbox's C sources as the native archive built below.
+    CXX_LIBS_worker-sys       = $(SANDBOX_NATIVE_LIB)
+    CXX_DEPS_worker-sys       = $(SANDBOX_NATIVE_LIB)
     CXX_ALSO_display-text     := $(CXX_ALSO_display-core)
     CXX_ALSO_display-render   := $(CXX_ALSO_display-core)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
@@ -971,6 +982,20 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(CROSS_COMPILE)ar rcsD $@ $^
 
     -include $(wildcard $(BUILD_SANDBOX)/*.d $(BUILD_SANDBOX)/*/*.d)
+
+    # The same sources built with the build image's own compiler, for the
+    # worker's native tests to link: the archive above is the target's.
+    SANDBOX_NATIVE_WORK := $(OBJ)/sandbox-native
+    SANDBOX_NATIVE_LIB  := $(SANDBOX_NATIVE_WORK)/libsandbox.a
+    SANDBOX_NATIVE_OBJS := $(patsubst $(BUILD_SANDBOX)/%,$(SANDBOX_NATIVE_WORK)/%,$(SANDBOX_OBJS))
+
+    $(SANDBOX_NATIVE_WORK)/%.o: $(SANDBOX_SRC_DIR)/%.c $(SANDBOX_HEADERS)
+	mkdir -p $(dir $@)
+	$(TEST_CC) -Wall -Wextra -Werror -O2 $(SANDBOX_CPPFLAGS) $(SANDBOX_INCLUDE) -c -o $@ $<
+
+    $(SANDBOX_NATIVE_LIB): $(SANDBOX_NATIVE_OBJS)
+	rm -f $@
+	ar rcsD $@ $^
 
     # The helper may call only these libc functions, and name only its own
     # symbols (R15), checked on the objects the build made.
