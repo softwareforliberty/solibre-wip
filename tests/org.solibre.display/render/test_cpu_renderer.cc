@@ -22,11 +22,14 @@
 #include "../../support/check.h"
 #include "../drawing/fixtures.h"
 #include "../text/font_files.h"
+#include "display-core/core/decorations.h"
 #include "display-core/core/scene.h"
+#include "display-core/core/windows.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/glyphs.h"
+#include "drawing/roles.h"
 #include "drawing/theme.h"
 #include "reference.h"
 #include "text/fonts.h"
@@ -37,8 +40,10 @@ namespace {
 
 using solibre::display::ButtonState;
 using solibre::display::Colour;
+using solibre::display::ColourRole;
 using solibre::display::CpuRenderer;
 using solibre::display::DrawCursor;
+using solibre::display::DrawDecorations;
 using solibre::display::DrawGlyphs;
 using solibre::display::DrawImage;
 using solibre::display::DrawList;
@@ -63,6 +68,7 @@ using solibre::display::StrokePolygon;
 using solibre::display::StrokeRoundedRect;
 using solibre::display::Theme;
 using solibre::display::Variant;
+using solibre::display::Window;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
@@ -1037,6 +1043,55 @@ void TestTheSceneCasesMatchTheirReferences() {
       Draw(dark.Frame("Hi", ButtonState::kIdle, {640, 400}), 1280, 800)));
 }
 
+// R42's `decorations` case: 512 by 320, a focused window, an unfocused one, an
+// unresponsive one and a focused one whose close button is hovered, each with
+// a stand-in for its content in `window.background`.
+void TestTheDecorationsCaseMatchesItsReference() {
+  const Theme source = ShippedTheme();
+  const ResolvedTheme theme = Resolve(source, Variant::kLight);
+  MemoryFonts files = MemoryFonts::Vendored(source);
+  auto fonts = Fonts::Load(source, 1, files);
+  CHECK(fonts.has_value());
+  if (!fonts) {
+    return;
+  }
+  DrawList list;
+  list.emplace_back(FillRect{{0, 0, 512, 320},
+                             theme.At(ColourRole::kDesktopBackground),
+                             std::nullopt});
+  // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+  // A plain record of the case.
+  struct Case {
+    PixelRect content;
+    const char *title = "";
+    bool focused = false;
+    bool hovered = false;
+    bool unresponsive = false;
+  };
+  // NOLINTEND(misc-non-private-member-variables-in-classes)
+  const std::array<Case, 4> windows = {{
+      {{16, 40, 220, 100}, "Focused", true, false, false},
+      {{268, 40, 220, 100}, "Inactive", false, false, false},
+      {{16, 192, 220, 100}, "Unresponsive", false, false, true},
+      {{268, 192, 220, 100}, "Close hovered", true, true, false},
+  }};
+  for (const Case &entry : windows) {
+    Window window;
+    window.title = entry.title;
+    window.content = entry.content;
+    window.unresponsive = entry.unresponsive;
+    list.emplace_back(FillRect{{static_cast<double>(entry.content.x),
+                                static_cast<double>(entry.content.y),
+                                static_cast<double>(entry.content.width),
+                                static_cast<double>(entry.content.height)},
+                               theme.At(ColourRole::kWindowBackground),
+                               std::nullopt});
+    DrawDecorations(list, window, entry.focused, entry.hovered, theme, *fonts,
+                    1);
+  }
+  CHECK(MatchesReference("decorations", Draw(list, 512, 320)));
+}
+
 bool IsWhole(const RectF &box) {
   return box.x == std::floor(box.x) && box.y == std::floor(box.y) &&
          box.width == std::floor(box.width) &&
@@ -1311,6 +1366,7 @@ int main() {
   TestTheScaleTwoCaseMatchesItsReference();
   TestTheScaleOneAndAHalfCaseMatchesItsReference();
   TestTheSceneCasesMatchTheirReferences();
+  TestTheDecorationsCaseMatchesItsReference();
   TestTheSmokeTestsBoxesAreTheLayoutsAtScaleOne();
   TestATypedCharacterFromDamageMatchesAFullRedraw();
   return check_status();
