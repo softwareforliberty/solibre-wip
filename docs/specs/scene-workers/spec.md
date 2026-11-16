@@ -722,7 +722,10 @@ line per window, bottom to top:
 <worker pid> <window id> <x> <y> <width> <height> <focused> <state> <title>
 ```
 
-`x`, `y`, `width` and `height` are the content box's in screen pixels,
+`<worker pid>` is 0 while the window's current worker has no pid from the
+helper (after a crash, until the new worker's `ok`).
+`x`, `y`, `width` and `height` are the content box's in device pixels, rounded as
+[Definitions](#definitions) says,
 `focused` is `0` or `1`, and `state` is `ok` or `unresponsive`. Control
 bytes in the title are written as gui-toolchain's escaping.
 
@@ -958,3 +961,5 @@ None.
 | 2026-11-15 | R38 | A press over no window gives the card every pointer event until the release. | spike-1 bug-reviewer 16: a card press released over a window left the button pressed. |
 | 2026-11-15 | Definitions | A core channel's opening messages take one sync, after the last `font`. | spike-1 spec-reviewer 12: a sync between them would break the worker's handshake, and none at all left a hung handshake uncaught. |
 | 2026-11-15 | R37 | A frame with no damage on screen is shown at once; a buffer replaced before it was shown is released when the next `frame` arrives. | spike-1 spec-reviewer 30, bug-reviewer 6: a frame off screen was never shown, so its worker ran out of buffers and was killed. |
+| 2026-11-15 | Window record | The worker pid is 0 while a window's worker has none. | spike-1 spec-reviewer 27. |
+| 2026-11-15 | Window record | The record's numbers are device pixels. | spec-5 spec-reviewer 3. |
