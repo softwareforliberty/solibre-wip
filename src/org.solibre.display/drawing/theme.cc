@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <expected>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <span>
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include "colour.h"
+#include "glyphs.h"
 #include "roles.h"
 
 namespace solibre::display {
@@ -494,6 +496,8 @@ ResolvedTheme Resolve(const Theme &theme, Variant variant) {
   }
   for (std::size_t i = 0; i < kFontRoleNames.size(); ++i) {
     resolved.fonts.at(i) = Lookup(theme.fonts, theme, kFontRoleNames.at(i));
+    resolved.font_ids.at(i) = static_cast<FontId>(std::distance(
+        theme.fonts.begin(), theme.fonts.find(resolved.fonts.at(i).name)));
   }
   return resolved;
 }

@@ -22,6 +22,7 @@ using solibre::display::BoundsOf;
 using solibre::display::Colour;
 using solibre::display::Command;
 using solibre::display::DrawGlyphs;
+using solibre::display::DrawImage;
 using solibre::display::DrawList;
 using solibre::display::FillPolygon;
 using solibre::display::FillRect;
@@ -30,6 +31,7 @@ using solibre::display::GlyphMask;
 using solibre::display::GlyphRun;
 using solibre::display::PixelRect;
 using solibre::display::PixelTarget;
+using solibre::display::PixelView;
 using solibre::display::Region;
 using solibre::display::Renderer;
 using solibre::display::StrokePolygon;
@@ -115,6 +117,19 @@ void TestAnEmptyRunHasNoBounds() {
   CHECK(skipped.Bounds().Empty());
 }
 
+void TestAnImageCanTouchItsDestinationCutByItsClip() {
+  const std::vector<std::uint32_t> pixels(4, 0);
+  const PixelView view{pixels, 2, 2, 2};
+  const DrawImage image{view, {5, 6, 20, 10}, std::nullopt};
+  CHECK(image.Bounds() == (PixelRect{5, 6, 20, 10}));
+  const DrawImage clipped{view, {5, 6, 20, 10}, PixelRect{10, 0, 100, 8}};
+  CHECK(clipped.Bounds() == (PixelRect{10, 6, 15, 2}));
+  const DrawImage outside{view, {5, 6, 20, 10}, PixelRect{100, 100, 5, 5}};
+  CHECK(outside.Bounds().Empty());
+  const DrawImage nothing{view, {5, 6, 0, 10}, std::nullopt};
+  CHECK(nothing.Bounds().Empty());
+}
+
 void TestBoundsOfAskTheCommand() {
   const Command fill = FillRect{{0, 0, 4, 4}, kInk, std::nullopt};
   const Command stroke = StrokePolygon{{{0, 0}, {4, 4}}, 1, kInk, std::nullopt};
@@ -164,6 +179,7 @@ int main() {
   TestGlyphsCanTouchTheirMasksRectangles();
   TestGlyphsAreCutByTheirClip();
   TestAnEmptyRunHasNoBounds();
+  TestAnImageCanTouchItsDestinationCutByItsClip();
   TestBoundsOfAskTheCommand();
   TestARendererIsDrivenThroughThePort();
   return check_status();

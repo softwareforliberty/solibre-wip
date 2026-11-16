@@ -83,10 +83,29 @@ struct DrawGlyphs {
   [[nodiscard]] PixelRect Bounds() const;
 };
 
+/// Read-only XRGB8888 pixels of another owner, such as a window's buffer.
+struct PixelView {
+  std::span<const std::uint32_t> pixels;
+  int width = 0;
+  int height = 0;
+  /// The distance between rows, in pixels.
+  int stride = 0;
+};
+
+/// A view's pixels copied into `dest`, scaled to it by nearest neighbour (a
+/// row copy when the sizes match). The view must outlive the draw list.
+struct DrawImage {
+  PixelView source;
+  PixelRect dest;
+  std::optional<PixelRect> clip;
+
+  [[nodiscard]] PixelRect Bounds() const;
+};
+
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 using Command = std::variant<FillRect, FillRoundedRect, StrokeRoundedRect,
-                             FillPolygon, StrokePolygon, DrawGlyphs>;
+                             FillPolygon, StrokePolygon, DrawGlyphs, DrawImage>;
 using DrawList = std::vector<Command>;
 
 /// What `Command`'s alternative can touch.

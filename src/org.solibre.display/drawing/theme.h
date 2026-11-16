@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "colour.h"
+#include "glyphs.h"
 #include "roles.h"
 
 namespace solibre::display {
@@ -57,6 +58,8 @@ struct ResolvedTheme {
   std::array<double, kRadiusRoleNames.size()> radii{};
   std::array<double, kSpacingRoleNames.size()> spacings{};
   std::array<FontToken, kFontRoleNames.size()> fonts;
+  /// Each font role's token's place among the theme's sorted token names.
+  std::array<FontId, kFontRoleNames.size()> font_ids{};
 
   [[nodiscard]] const Colour &At(ColourRole role) const {
     return colours.at(IndexOf(role));
@@ -69,6 +72,10 @@ struct ResolvedTheme {
   }
   [[nodiscard]] const FontToken &At(FontRole role) const {
     return fonts.at(IndexOf(role));
+  }
+  /// The id a `TextShaper` knows the role's font by.
+  [[nodiscard]] FontId IdOf(FontRole role) const {
+    return font_ids.at(IndexOf(role));
   }
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)

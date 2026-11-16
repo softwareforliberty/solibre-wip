@@ -661,6 +661,26 @@ void TestTheSameFileInTwoBundlesIsTwoFiles() {
   }
 }
 
+void TestResolveGivesEachFontRoleItsTokensIdAmongTheSortedNames() {
+  // The tokens sorted by name are alpha, plain, zeta: ids 0, 1 and 2, whatever
+  // order the file names them in.
+  Lines lines = Replaced(RoleLine("font.title", "plain"),
+                         RoleLine("font.title", "alpha"));
+  lines = Replaced(RoleLine("font.body", "plain"),
+                   RoleLine("font.body", "zeta"), lines);
+  lines.push_back(FontFile("zeta", "z.ttf"));
+  lines.push_back(FontFile("alpha", "a.ttf"));
+  const auto theme = LoadTheme(Join(lines));
+  CHECK(theme.has_value());
+  if (theme.has_value()) {
+    const auto light = Resolve(*theme, Variant::kLight);
+    CHECK(light.IdOf(FontRole::kTitle) == 0);
+    CHECK(light.IdOf(FontRole::kWindowTitle) == 1);
+    CHECK(light.IdOf(FontRole::kBody) == 2);
+    CHECK(light.At(FontRole::kBody).name == "zeta");
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -696,6 +716,7 @@ int main() {
   TestResolveGivesEachColourRoleTheTokenForTheVariant();
   TestResolveGivesEachRadiusAndSpacingRoleItsToken();
   TestResolveGivesEachFontRoleItsToken();
+  TestResolveGivesEachFontRoleItsTokensIdAmongTheSortedNames();
   TestAFileOver64KiBIsTooLargeWhateverItHolds();
   TestTheNinthDistinctFontFileIsTooMany();
   TestTheFilesAreGivenInTheOrderTheirTokensFirstNameThem();

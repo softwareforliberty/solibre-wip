@@ -45,9 +45,6 @@ struct SceneLayout {
   RectF button;
   /// The button's label box: the button's width, centred on its height.
   RectF button_text;
-  /// The fonts' ascenders, which place each baseline.
-  double title_ascender = 0;
-  double body_ascender = 0;
 };
 
 enum class ButtonState { kIdle, kHovered, kPressed };

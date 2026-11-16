@@ -74,6 +74,8 @@ PixelRect DrawGlyphs::Bounds() const {
   return Clipped(bounds, clip);
 }
 
+PixelRect DrawImage::Bounds() const { return Clipped(dest, clip); }
+
 PixelRect BoundsOf(const Command &command) {
   return std::visit([](const auto &shape) { return shape.Bounds(); }, command);
 }

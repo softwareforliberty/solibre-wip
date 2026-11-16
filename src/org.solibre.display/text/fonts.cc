@@ -8,7 +8,6 @@
 #include <hb.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -21,7 +20,6 @@
 #include <vector>
 
 #include "drawing/glyphs.h"
-#include "drawing/roles.h"
 #include "drawing/theme.h"
 
 namespace solibre::display {
@@ -75,13 +73,18 @@ void SetWeight(FT_Library library, FT_Face face, double weight) {
 
 }  // namespace
 
-// What is behind a `Fonts`: the library, which outlives its faces, and for
-// each role its face, its HarfBuzz font, and the masks made so far, indexed
-// by glyph id.
+// What is behind a `Fonts`: the library, which outlives its faces, the face
+// opened up front for each file, and for each token its sized face, its
+// HarfBuzz font, and the masks made so far, indexed by glyph id. The sized
+// faces are made the first time their token shapes text.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // Plain state that `Fonts` alone reads.
 struct Fonts::Impl {
-  struct Role {
+  struct Token {
+    FontToken spec;
+    /// The place of the token's file in `FontFiles`.
+    std::size_t file = 0;
+    bool made = false;
     Face face{nullptr, FT_Done_Face};
     HbFont font{nullptr, hb_font_destroy};
     std::vector<std::shared_ptr<const GlyphMask>> masks;
@@ -89,18 +92,58 @@ struct Fonts::Impl {
 
   Library library{nullptr, FT_Done_FreeType};
   HbBuffer buffer{nullptr, hb_buffer_destroy};
-  std::array<Role, kFontRoleNames.size()> roles;
+  double scale = 1;
+  /// The files' bytes, which the source keeps, and the face of each, which
+  /// proved FreeType can load it.
+  std::vector<std::span<const std::uint8_t>> bytes;
+  std::vector<Face> opened;
+  /// By `FontId`.
+  std::vector<Token> tokens;
   std::shared_ptr<const GlyphMask> empty = std::make_shared<GlyphMask>();
 
-  // The mask of glyph `glyph` of `role`, made the first time it is asked.
-  std::shared_ptr<const GlyphMask> MaskOf(Role &role,
+  // The token's sized face, made from its file's bytes the first time it is
+  // asked, or nothing when `font` names no token or the face can't be made.
+  Token *Ready(FontId font) {
+    if (font >= tokens.size()) {
+      return nullptr;
+    }
+    Token &token = tokens.at(font);
+    if (!token.made && !Make(token)) {
+      return nullptr;
+    }
+    return &token;
+  }
+
+  bool Make(Token &token) {
+    const std::span<const std::uint8_t> file = bytes.at(token.file);
+    FT_Face face = nullptr;
+    if (FT_New_Memory_Face(library.get(), file.data(),
+                           static_cast<FT_Long>(file.size()), 0, &face) != 0) {
+      return false;
+    }
+    token.face.reset(face);
+    if (FT_Set_Char_Size(face, 0,
+                         std::lround(token.spec.size * scale * kSubpixels),
+                         kResolution, kResolution) != 0) {
+      return false;
+    }
+    SetWeight(library.get(), face, token.spec.weight);
+    token.font.reset(hb_ft_font_create_referenced(face));
+    hb_ft_font_set_load_flags(token.font.get(), kLoadFlags);
+    token.masks.resize(static_cast<std::size_t>(face->num_glyphs));
+    token.made = true;
+    return true;
+  }
+
+  // The mask of glyph `glyph` of `token`, made the first time it is asked.
+  std::shared_ptr<const GlyphMask> MaskOf(Token &token,
                                           hb_codepoint_t glyph) const {
-    if (glyph >= role.masks.size()) {
+    if (glyph >= token.masks.size()) {
       glyph = 0;
     }
-    std::shared_ptr<const GlyphMask> &held = role.masks.at(glyph);
+    std::shared_ptr<const GlyphMask> &held = token.masks.at(glyph);
     if (held == nullptr) {
-      held = Render(*role.face, glyph);
+      held = Render(*token.face, glyph);
     }
     return held;
   }
@@ -143,9 +186,33 @@ Fonts &Fonts::operator=(Fonts &&other) noexcept {
 }
 Fonts::~Fonts() = default;
 
-std::expected<Fonts, FontError> Fonts::Load(
-    const std::array<FontToken, kFontRoleNames.size()> &fonts, double scale,
-    const FontLocator &locator) {
+namespace {
+
+// The first token the file names, in the order the theme's file names them.
+std::string FirstTokenOf(const Theme &theme, const FontRef &file) {
+  for (const std::string &name : theme.font_order) {
+    const FontRef &ref = theme.fonts.at(name).ref;
+    if (ref.bundle == file.bundle && ref.file == file.file) {
+      return name;
+    }
+  }
+  return {};
+}
+
+// The place of the file in the list, which holds every file a token names.
+std::size_t IndexOf(const std::vector<FontRef> &files, const FontRef &file) {
+  std::size_t index = 0;
+  while (index < files.size() && !(files.at(index).bundle == file.bundle &&
+                                   files.at(index).file == file.file)) {
+    ++index;
+  }
+  return index;
+}
+
+}  // namespace
+
+std::expected<Fonts, FontError> Fonts::Load(const Theme &theme, double scale,
+                                            FontSource &source) {
   auto impl = std::make_unique<Impl>();
   FT_Library library = nullptr;
   if (const FT_Error error = FT_Init_FreeType(&library); error != 0) {
@@ -153,34 +220,37 @@ std::expected<Fonts, FontError> Fonts::Load(
   }
   impl->library.reset(library);
   impl->buffer.reset(hb_buffer_create());
-  for (std::size_t i = 0; i < fonts.size(); ++i) {
-    const FontToken &token = fonts.at(i);
-    const std::string path = locator(token.ref);
+  impl->scale = scale;
+  const std::vector<FontRef> files = FontFiles(theme);
+  for (std::size_t i = 0; i < files.size(); ++i) {
+    const std::span<const std::uint8_t> bytes = source.Bytes(i);
     FT_Face face = nullptr;
-    if (const FT_Error error = FT_New_Face(library, path.c_str(), 0, &face);
+    if (const FT_Error error =
+            FT_New_Memory_Face(library, bytes.data(),
+                               static_cast<FT_Long>(bytes.size()), 0, &face);
         error != 0) {
-      return std::unexpected(FontError{token.name, path, Reason(error)});
+      return std::unexpected(FontError{FirstTokenOf(theme, files.at(i)),
+                                       source.Describe(i), Reason(error)});
     }
-    Impl::Role &role = impl->roles.at(i);
-    role.face.reset(face);
-    if (const FT_Error error = FT_Set_Char_Size(
-            face, 0, std::lround(token.size * scale * kSubpixels), kResolution,
-            kResolution);
-        error != 0) {
-      return std::unexpected(FontError{token.name, path, Reason(error)});
-    }
-    SetWeight(library, face, token.weight);
-    role.font.reset(hb_ft_font_create_referenced(face));
-    hb_ft_font_set_load_flags(role.font.get(), kLoadFlags);
-    role.masks.resize(static_cast<std::size_t>(face->num_glyphs));
+    impl->bytes.push_back(bytes);
+    impl->opened.emplace_back(face, FT_Done_Face);
+  }
+  for (const auto &[name, token] : theme.fonts) {
+    Impl::Token made;
+    made.spec = token;
+    made.file = IndexOf(files, token.ref);
+    impl->tokens.push_back(std::move(made));
   }
   return Fonts(std::move(impl));
 }
 
-GlyphRun Fonts::Shape(FontRole role_name, std::string_view text) {
-  Impl::Role &role = impl_->roles.at(IndexOf(role_name));
+GlyphRun Fonts::Shape(FontId font, std::string_view text) {
+  Impl::Token *token = impl_->Ready(font);
   GlyphRun run;
-  const FT_Size_Metrics &metrics = role.face->size->metrics;
+  if (token == nullptr) {
+    return run;
+  }
+  const FT_Size_Metrics &metrics = token->face->size->metrics;
   run.ascender = static_cast<double>(metrics.ascender) / kSubpixels;
   run.descender = static_cast<double>(metrics.descender) / kSubpixels;
   hb_buffer_t *buffer = impl_->buffer.get();
@@ -189,7 +259,7 @@ GlyphRun Fonts::Shape(FontRole role_name, std::string_view text) {
                      static_cast<int>(text.size()));
   hb_buffer_guess_segment_properties(buffer);
   hb_buffer_set_direction(buffer, HB_DIRECTION_LTR);
-  hb_shape(role.font.get(), buffer, nullptr, 0);
+  hb_shape(token->font.get(), buffer, nullptr, 0);
   unsigned int count = 0;
   const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buffer, &count);
   const hb_glyph_position_t *position =
@@ -199,7 +269,7 @@ GlyphRun Fonts::Shape(FontRole role_name, std::string_view text) {
   double pen = 0;
   for (std::size_t i = 0; i < infos.size(); ++i) {
     const hb_glyph_position_t &at = positions[i];
-    run.glyphs.push_back({impl_->MaskOf(role, infos[i].codepoint),
+    run.glyphs.push_back({impl_->MaskOf(*token, infos[i].codepoint),
                           pen + (static_cast<double>(at.x_offset) / kSubpixels),
                           -static_cast<double>(at.y_offset) / kSubpixels});
     pen += static_cast<double>(at.x_advance) / kSubpixels;

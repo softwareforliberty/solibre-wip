@@ -1,19 +1,17 @@
-// Covers: display-core R17, R19, R25
+// Covers: display-core R17, R19, R25; scene-workers R28, R59
 //
-// The fonts: loading the two faces of a theme, the failure that names the
+// The fonts: opening the files of a theme up front, the failure that names the
 // token, and shaping with the vendored Inter at several weights and sizes,
 // the glyph for a character the font lacks, and the masks' cache.
 #include "text/fonts.h"
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
 #include <memory>
 #include <optional>
-#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -21,8 +19,8 @@
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/glyphs.h"
-#include "drawing/roles.h"
 #include "drawing/theme.h"
+#include "font_files.h"
 
 // The numbers below are sizes in pixels, weights and glyph counts of the
 // cases.
@@ -31,40 +29,57 @@ namespace {
 
 using solibre::display::DrawGlyphs;
 using solibre::display::FontRef;
-using solibre::display::FontRole;
 using solibre::display::Fonts;
 using solibre::display::FontToken;
 using solibre::display::GlyphMask;
 using solibre::display::GlyphRun;
 using solibre::display::PixelRect;
+using solibre::display::Theme;
+using solibre::display::testing::MemoryFonts;
+using solibre::display::testing::ReadVendored;
+using solibre::display::testing::ThemeOfFonts;
 
-// The vendored Inter, a variable font with a `wght` axis.
-constexpr const char *kInter =
-    "vendor/fonts/me.rsms.inter/src/InterVariable.ttf";
+// The tokens' ids: their places among the sorted names.
+constexpr std::size_t kBody = 0;
+constexpr std::size_t kTitle = 1;
 
 bool Between(double value, double low, double high) {
   return value >= low && value <= high;
 }
 
-std::string Locate(const FontRef &ref) {
-  return "vendor/fonts/" + ref.bundle + "/src/" + ref.file;
+// The vendored Inter, a variable font with a `wght` axis.
+const FontRef kInter{"me.rsms.inter", "InterVariable.ttf"};
+
+Theme TokensOf(double title_size = 24, double title_weight = 700,
+               double body_size = 14, double body_weight = 400) {
+  return ThemeOfFonts({FontToken{"title", kInter, title_size, title_weight},
+                       FontToken{"body", kInter, body_size, body_weight},
+                       FontToken{"window-title", kInter, 13, 600}});
 }
 
-std::array<FontToken, 3> Tokens(double title_size = 24,
-                                double title_weight = 700,
-                                double body_size = 14,
-                                double body_weight = 400) {
-  const FontRef inter{"me.rsms.inter", "InterVariable.ttf"};
-  return {FontToken{"title", inter, title_size, title_weight},
-          FontToken{"body", inter, body_size, body_weight},
-          FontToken{"window-title", inter, 13, 600}};
-}
+// The fonts of a theme with the files they read, which they need as long as
+// they live.
+class Loaded {
+ public:
+  explicit Loaded(Theme theme_in, double scale = 1)
+      : theme_(std::move(theme_in)),
+        files_(MemoryFonts::Vendored(theme_)),
+        fonts_(Open(theme_, scale, files_)) {}
 
-Fonts Load(const std::array<FontToken, 3> &tokens, double scale = 1) {
-  auto fonts = Fonts::Load(tokens, scale, Locate);
-  CHECK(fonts.has_value());
-  return std::move(*fonts);
-}
+  Fonts &Get() { return fonts_; }
+  [[nodiscard]] const MemoryFonts &Files() const { return files_; }
+
+ private:
+  static Fonts Open(const Theme &theme, double scale, MemoryFonts &files) {
+    auto fonts = Fonts::Load(theme, scale, files);
+    CHECK(fonts.has_value());
+    return std::move(*fonts);
+  }
+
+  Theme theme_;
+  MemoryFonts files_;
+  Fonts fonts_;
+};
 
 // The sum of every glyph's coverage: how much ink a run has.
 std::uint64_t Ink(const GlyphRun &run) {
@@ -77,61 +92,101 @@ std::uint64_t Ink(const GlyphRun &run) {
   return total;
 }
 
-void TestTheFontsOfATokenAreLoadedFromTheirLocatedFiles() {
-  std::vector<FontRef> asked;
-  const auto locate = [&](const FontRef &ref) {
-    asked.push_back(ref);
-    return Locate(ref);
-  };
-  auto fonts = Fonts::Load(Tokens(), 1, locate);
-  CHECK(fonts.has_value());
-  CHECK(asked.size() == 3);
-  CHECK(asked.at(0).bundle == "me.rsms.inter");
-  CHECK(asked.at(0).file == "InterVariable.ttf");
+// Bytes that are no font: long enough to be read as one, and none.
+std::vector<std::uint8_t> NotAFont() {
+  std::vector<std::uint8_t> bytes(64, 'x');
+  return bytes;
 }
 
-void TestAMissingFontFileNamesTheTokenThePathAndTheReason() {
-  const auto locate = [](const FontRef &) {
-    return std::string("no/such.ttf");
-  };
-  auto fonts = Fonts::Load(Tokens(), 1, locate);
-  CHECK(!fonts.has_value());
-  if (!fonts.has_value()) {
-    CHECK(fonts.error().token == "title");
-    CHECK(fonts.error().path == "no/such.ttf");
-    CHECK(fonts.error().reason == "cannot open resource");
+// What loading the theme with these files says.
+std::string Says(const Theme &theme, MemoryFonts &files) {
+  const auto fonts = Fonts::Load(theme, 1, files);
+  if (fonts.has_value()) {
+    return "ok";
   }
+  return fonts.error().token + " | " + fonts.error().path + " | " +
+         fonts.error().reason;
 }
 
-void TestTheSecondFontsFailureNamesItsToken() {
-  const auto locate = [](const FontRef &ref) {
-    return ref.file == "InterVariable.ttf" ? std::string(kInter)
-                                           : std::string("missing");
-  };
-  std::array<FontToken, 3> tokens = Tokens();
-  tokens.at(1).ref.file = "other.ttf";
-  auto fonts = Fonts::Load(tokens, 1, locate);
-  CHECK(!fonts.has_value());
-  if (!fonts.has_value()) {
-    CHECK(fonts.error().token == "body");
-    CHECK(fonts.error().path == "missing");
+// Checks what loading says, showing both texts when they differ.
+void ExpectSays(const Theme &theme, MemoryFonts &files,
+                std::string_view wanted) {
+  const std::string got = Says(theme, files);
+  if (got != wanted) {
+    std::puts(
+        ("got '" + got + "', wanted '" + std::string(wanted) + "'").c_str());
   }
+  CHECK(got == wanted);
 }
 
-void TestAFileThatIsNotAFontNamesTheReason(const std::string &directory) {
-  std::string path = directory + "/not-a-font.ttf";
-  std::ofstream(path) << "this is not a font";
-  const auto locate = [&](const FontRef &) { return path; };
-  auto fonts = Fonts::Load(Tokens(), 1, locate);
-  CHECK(!fonts.has_value());
-  if (!fonts.has_value()) {
-    CHECK(fonts.error().reason == "broken file");
-  }
+void TestEachFileIsReadOnceUpFrontInTheOrderOfFontFiles() {
+  // The title and the window title name one file, the body another: two
+  // files, in the order the tokens first name them.
+  const FontRef other{"me.rsms.inter", "Other.ttf"};
+  const Theme theme = ThemeOfFonts(
+      {FontToken{"title", kInter, 24, 700}, FontToken{"body", other, 14, 400},
+       FontToken{"window-title", kInter, 13, 600}});
+  const std::vector<std::uint8_t> inter = ReadVendored(kInter);
+  MemoryFonts files({{"first", inter}, {"second", inter}});
+  CHECK(Fonts::Load(theme, 1, files).has_value());
+  CHECK((files.Asked() == std::vector<std::size_t>{0, 1}));
+}
+
+void TestAFileThatIsNotAFontNamesTheTokenThePathAndTheReason() {
+  MemoryFonts files({{"/fonts/bad.ttf", NotAFont()}});
+  ExpectSays(TokensOf(), files, "title | /fonts/bad.ttf | broken file");
+}
+
+void TestAFileThatIsEmptyOrMissingFailsWithItsTokenAndPath() {
+  MemoryFonts empty({{"/fonts/empty.ttf", {}}});
+  const std::string says = Says(TokensOf(), empty);
+  CHECK(says == "title | /fonts/empty.ttf | invalid argument");
+  // A source with fewer files than the theme names has none for the second.
+  const FontRef other{"me.rsms.inter", "Other.ttf"};
+  MemoryFonts short_of({{"/fonts/inter.ttf", ReadVendored(kInter)}});
+  ExpectSays(ThemeOfFonts({FontToken{"title", kInter, 24, 700},
+                           FontToken{"body", other, 14, 400}}),
+             short_of, "body | no such file | invalid argument");
+}
+
+void TestTheFirstFileThatFailsNamesItsToken() {
+  const FontRef other{"me.rsms.inter", "Other.ttf"};
+  MemoryFonts files({{"good", ReadVendored(kInter)}, {"bad.ttf", NotAFont()}});
+  ExpectSays(ThemeOfFonts({FontToken{"title", kInter, 24, 700},
+                           FontToken{"body", other, 14, 400}}),
+             files, "body | bad.ttf | broken file");
+}
+
+void TestAFileManyTokensNameIsBlamedOnTheOneThatNamesItFirst() {
+  // `zeta` comes before `alpha` in the file, though not in sorted order.
+  const FontRef other{"me.rsms.inter", "Other.ttf"};
+  MemoryFonts files({{"good", ReadVendored(kInter)}, {"bad.ttf", NotAFont()}});
+  ExpectSays(ThemeOfFonts({FontToken{"title", kInter, 24, 700},
+                           FontToken{"zeta", other, 14, 400},
+                           FontToken{"alpha", other, 14, 400}}),
+             files, "zeta | bad.ttf | broken file");
+}
+
+void TestAnIdBeyondTheTokensGivesAnEmptyRun() {
+  Loaded loaded(TokensOf());
+  const GlyphRun run = loaded.Get().Shape(99, "Solibre");
+  CHECK(run.glyphs.empty());
+  CHECK(run.advance == 0);
+  CHECK(run.ascender == 0);
+}
+
+void TestTwoTokensOnOneFileShapeAtTheirOwnSizes() {
+  Loaded loaded(TokensOf(28, 400, 14, 400));
+  const GlyphRun title = loaded.Get().Shape(kTitle, "Solibre");
+  const GlyphRun body = loaded.Get().Shape(kBody, "Solibre");
+  CHECK(title.advance > body.advance * 1.9);
+  CHECK(loaded.Files().Asked().size() == 1);
 }
 
 void TestARunHasOneGlyphForEachLetter() {
-  Fonts fonts = Load(Tokens());
-  const GlyphRun run = fonts.Shape(FontRole::kBody, "Solibre");
+  Loaded fonts_loaded(TokensOf());
+  Fonts &fonts = fonts_loaded.Get();
+  const GlyphRun run = fonts.Shape(kBody, "Solibre");
   CHECK(run.glyphs.size() == 7);
   for (std::size_t i = 1; i < run.glyphs.size(); ++i) {
     CHECK(run.glyphs.at(i).x > run.glyphs.at(i - 1).x);
@@ -141,61 +196,72 @@ void TestARunHasOneGlyphForEachLetter() {
 }
 
 void TestARunHasTheFontsMetrics() {
-  Fonts fonts = Load(Tokens());
-  const GlyphRun run = fonts.Shape(FontRole::kBody, "Solibre");
+  Loaded fonts_loaded(TokensOf());
+  Fonts &fonts = fonts_loaded.Get();
+  const GlyphRun run = fonts.Shape(kBody, "Solibre");
   CHECK(Between(run.ascender, 10, 20));
   CHECK(Between(run.descender, -8, -2));
   CHECK(Between(run.advance, 40, 80));
 }
 
 void TestAnEmptyTextHasNoGlyphsAndNoAdvance() {
-  Fonts fonts = Load(Tokens());
-  const GlyphRun run = fonts.Shape(FontRole::kBody, "");
+  Loaded fonts_loaded(TokensOf());
+  Fonts &fonts = fonts_loaded.Get();
+  const GlyphRun run = fonts.Shape(kBody, "");
   CHECK(run.glyphs.empty());
   CHECK(run.advance == 0);
   CHECK(run.ascender > 0);
 }
 
 void TestASpaceAdvancesTheLineAndHasNoInk() {
-  Fonts fonts = Load(Tokens());
-  const GlyphRun run = fonts.Shape(FontRole::kBody, "a b");
+  Loaded fonts_loaded(TokensOf());
+  Fonts &fonts = fonts_loaded.Get();
+  const GlyphRun run = fonts.Shape(kBody, "a b");
   CHECK(run.glyphs.size() == 3);
   CHECK(run.glyphs.at(1).mask->width == 0);
   CHECK(run.glyphs.at(2).x - run.glyphs.at(0).x > 10);
 }
 
 void TestTheWeightOfATokenSetsTheWeightAxis() {
-  Fonts regular = Load(Tokens(24, 700, 14, 400));
-  Fonts bold = Load(Tokens(24, 700, 14, 700));
-  const GlyphRun thin = regular.Shape(FontRole::kBody, "Solibre");
-  const GlyphRun heavy = bold.Shape(FontRole::kBody, "Solibre");
+  Loaded regular_loaded(TokensOf(24, 700, 14, 400));
+  Fonts &regular = regular_loaded.Get();
+  Loaded bold_loaded(TokensOf(24, 700, 14, 700));
+  Fonts &bold = bold_loaded.Get();
+  const GlyphRun thin = regular.Shape(kBody, "Solibre");
+  const GlyphRun heavy = bold.Shape(kBody, "Solibre");
   CHECK(heavy.advance > thin.advance);
   CHECK(Ink(heavy) > Ink(thin) + (Ink(thin) / 10));
 }
 
 void TestAWeightBeyondTheAxisIsCut() {
-  Fonts heavy = Load(Tokens(24, 700, 14, 900));
-  Fonts past = Load(Tokens(24, 700, 14, 5000));
-  CHECK(Ink(heavy.Shape(FontRole::kBody, "Solibre")) ==
-        Ink(past.Shape(FontRole::kBody, "Solibre")));
+  Loaded heavy_loaded(TokensOf(24, 700, 14, 900));
+  Fonts &heavy = heavy_loaded.Get();
+  Loaded past_loaded(TokensOf(24, 700, 14, 5000));
+  Fonts &past = past_loaded.Get();
+  CHECK(Ink(heavy.Shape(kBody, "Solibre")) ==
+        Ink(past.Shape(kBody, "Solibre")));
 }
 
 void TestTheTwoRolesHaveTheirOwnSizes() {
-  Fonts fonts = Load(Tokens(28, 400, 14, 400));
-  const GlyphRun title = fonts.Shape(FontRole::kTitle, "Solibre");
-  const GlyphRun body = fonts.Shape(FontRole::kBody, "Solibre");
+  Loaded fonts_loaded(TokensOf(28, 400, 14, 400));
+  Fonts &fonts = fonts_loaded.Get();
+  const GlyphRun title = fonts.Shape(kTitle, "Solibre");
+  const GlyphRun body = fonts.Shape(kBody, "Solibre");
   CHECK(title.advance > body.advance * 1.9);
   CHECK(title.advance < body.advance * 2.1);
   CHECK(title.ascender > body.ascender * 1.8);
 }
 
 void TestTheScaleMultipliesTheSize() {
-  Fonts one = Load(Tokens(), 1);
-  Fonts two = Load(Tokens(), 2);
-  Fonts one_and_a_half = Load(Tokens(), 1.5);
-  const GlyphRun small = one.Shape(FontRole::kBody, "Solibre");
-  const GlyphRun doubled = two.Shape(FontRole::kBody, "Solibre");
-  const GlyphRun middle = one_and_a_half.Shape(FontRole::kBody, "Solibre");
+  Loaded one_loaded(TokensOf(), 1);
+  Fonts &one = one_loaded.Get();
+  Loaded two_loaded(TokensOf(), 2);
+  Fonts &two = two_loaded.Get();
+  Loaded one_and_a_half_loaded(TokensOf(), 1.5);
+  Fonts &one_and_a_half = one_and_a_half_loaded.Get();
+  const GlyphRun small = one.Shape(kBody, "Solibre");
+  const GlyphRun doubled = two.Shape(kBody, "Solibre");
+  const GlyphRun middle = one_and_a_half.Shape(kBody, "Solibre");
   CHECK(doubled.advance > small.advance * 1.95);
   CHECK(doubled.advance < small.advance * 2.05);
   CHECK(middle.advance > small.advance * 1.45);
@@ -206,11 +272,12 @@ void TestTheScaleMultipliesTheSize() {
 }
 
 void TestACharacterTheFontLacksIsItsGlyphZero() {
-  Fonts fonts = Load(Tokens());
+  Loaded fonts_loaded(TokensOf());
+  Fonts &fonts = fonts_loaded.Get();
   // Two unassigned code points, which Inter has no glyph for, are both its
   // glyph 0, the same mask, which has ink.
-  const GlyphRun first = fonts.Shape(FontRole::kBody, "\xCD\xB8");
-  const GlyphRun second = fonts.Shape(FontRole::kBody, "\xCD\xB9");
+  const GlyphRun first = fonts.Shape(kBody, "\xCD\xB8");
+  const GlyphRun second = fonts.Shape(kBody, "\xCD\xB9");
   CHECK(first.glyphs.size() == 1);
   CHECK(second.glyphs.size() == 1);
   CHECK(first.glyphs.at(0).mask == second.glyphs.at(0).mask);
@@ -219,19 +286,20 @@ void TestACharacterTheFontLacksIsItsGlyphZero() {
 }
 
 void TestAMaskIsMadeOncePerGlyphAndRole() {
-  Fonts fonts = Load(Tokens(14, 400, 14, 400));
-  const GlyphRun twice = fonts.Shape(FontRole::kBody, "aa");
+  Loaded fonts_loaded(TokensOf(14, 400, 14, 400));
+  Fonts &fonts = fonts_loaded.Get();
+  const GlyphRun twice = fonts.Shape(kBody, "aa");
   CHECK(twice.glyphs.at(0).mask == twice.glyphs.at(1).mask);
-  const GlyphRun again = fonts.Shape(FontRole::kBody, "ba");
+  const GlyphRun again = fonts.Shape(kBody, "ba");
   CHECK(again.glyphs.at(1).mask == twice.glyphs.at(0).mask);
-  const GlyphRun title = fonts.Shape(FontRole::kTitle, "a");
+  const GlyphRun title = fonts.Shape(kTitle, "a");
   CHECK(title.glyphs.at(0).mask != twice.glyphs.at(0).mask);
 }
 
 void TestTheMasksArePlacedFromThePenAndCutByAClip() {
-  Fonts fonts = Load(Tokens());
-  auto run =
-      std::make_shared<const GlyphRun>(fonts.Shape(FontRole::kBody, "Solibre"));
+  Loaded fonts_loaded(TokensOf());
+  Fonts &fonts = fonts_loaded.Get();
+  auto run = std::make_shared<const GlyphRun>(fonts.Shape(kBody, "Solibre"));
   const DrawGlyphs whole{run, {10, 30}, {0, 0, 0, 255}, std::nullopt};
   const PixelRect bounds = whole.Bounds();
   CHECK(bounds.x >= 10);
@@ -246,17 +314,14 @@ void TestTheMasksArePlacedFromThePenAndCutByAClip() {
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
-int main(int argc, char **argv) {
-  const std::span<char *> arguments(argv, static_cast<std::size_t>(argc));
-  if (arguments.size() < 2) {
-    std::puts("test_fonts needs the scratch folder as its first argument");
-    return 1;
-  }
-  const std::string directory = arguments[1];
-  TestTheFontsOfATokenAreLoadedFromTheirLocatedFiles();
-  TestAMissingFontFileNamesTheTokenThePathAndTheReason();
-  TestTheSecondFontsFailureNamesItsToken();
-  TestAFileThatIsNotAFontNamesTheReason(directory);
+int main() {
+  TestEachFileIsReadOnceUpFrontInTheOrderOfFontFiles();
+  TestAFileThatIsNotAFontNamesTheTokenThePathAndTheReason();
+  TestAFileThatIsEmptyOrMissingFailsWithItsTokenAndPath();
+  TestTheFirstFileThatFailsNamesItsToken();
+  TestAFileManyTokensNameIsBlamedOnTheOneThatNamesItFirst();
+  TestAnIdBeyondTheTokensGivesAnEmptyRun();
+  TestTwoTokensOnOneFileShapeAtTheirOwnSizes();
   TestARunHasOneGlyphForEachLetter();
   TestARunHasTheFontsMetrics();
   TestAnEmptyTextHasNoGlyphsAndNoAdvance();

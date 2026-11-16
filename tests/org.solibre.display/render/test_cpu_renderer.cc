@@ -5,6 +5,7 @@
 // the reference images of the fill, blend and damage cases.
 #include "render/cpu_renderer.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -20,12 +21,12 @@
 
 #include "../../support/check.h"
 #include "../display-core/core/fixtures.h"
+#include "../text/font_files.h"
 #include "display-core/core/scene.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/glyphs.h"
-#include "drawing/roles.h"
 #include "drawing/theme.h"
 #include "reference.h"
 #include "text/fonts.h"
@@ -39,12 +40,12 @@ using solibre::display::Colour;
 using solibre::display::CpuRenderer;
 using solibre::display::DrawCursor;
 using solibre::display::DrawGlyphs;
+using solibre::display::DrawImage;
 using solibre::display::DrawList;
 using solibre::display::DrawScene;
 using solibre::display::FillPolygon;
 using solibre::display::FillRect;
 using solibre::display::FillRoundedRect;
-using solibre::display::FontRole;
 using solibre::display::Fonts;
 using solibre::display::FontToken;
 using solibre::display::GlyphRun;
@@ -66,13 +67,17 @@ using solibre::display::testing::FakeShaper;
 using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
+using solibre::display::testing::MemoryFonts;
 using solibre::display::testing::OfflineMatch;
 using solibre::display::testing::Rgb;
 using solibre::display::testing::SampleTheme;
+using solibre::display::testing::ThemeOfFonts;
 
 constexpr std::uint32_t kCanary = 0x00AA55AAU;
 constexpr Colour kWhite{255, 255, 255, 255};
 constexpr Colour kRed{255, 0, 0, 255};
+const solibre::display::FontRef kInterFile{"me.rsms.inter",
+                                           "InterVariable.ttf"};
 
 DrawList One(const FillRect &fill) {
   DrawList list;
@@ -841,8 +846,8 @@ void TestARunOfFullCoverageIsFilledWhateverIsUnderIt() {
 
 void TestEachGlyphOfARunIsDrawnAtItsOwnPen() {
   FakeShaper shaper;
-  const auto run =
-      std::make_shared<const GlyphRun>(shaper.Shape(FontRole::kBody, "ab"));
+  const auto run = std::make_shared<const GlyphRun>(
+      shaper.Shape(solibre::display::testing::kSampleBodyId, "ab"));
   const Image image = Draw(GlyphsOne(run, {5, 15}), 32, 20, kCanary);
   // The fake glyphs are 8 by 10, 1 right of the pen, 10 above the baseline,
   // and the pens are 10 apart.
@@ -894,49 +899,62 @@ void TestAnEmptyMaskANullMaskAndAnEmptyRunDrawNothing() {
   CHECK(Draw(GlyphsOne(nullptr, {0, 0}), 4, 4, kCanary).At(0, 0) == kCanary);
 }
 
-// Where the vendored copy of a font file is.
-std::string VendoredFont(const solibre::display::FontRef &ref) {
-  return "vendor/fonts/" + ref.bundle + "/src/" + ref.file;
-}
+// The vendored Inter at the cases' sizes, with the one weight for all of its
+// tokens, and the files it reads, which it needs as long as it lives.
+class Inter {
+ public:
+  Inter(double scale, double weight)
+      : theme_(
+            ThemeOfFonts({FontToken{"title", kInterFile, 24, weight},
+                          FontToken{"body", kInterFile, 14, weight},
+                          FontToken{"window-title", kInterFile, 13, weight}})),
+        files_(MemoryFonts::Vendored(theme_)),
+        fonts_(Open(theme_, scale, files_)) {}
 
-// The vendored Inter at the cases' sizes, with the one weight for both roles.
-Fonts Inter(double scale, double weight) {
-  const solibre::display::FontRef inter{"me.rsms.inter", "InterVariable.ttf"};
-  const std::array<FontToken, 3> tokens{
-      FontToken{"title", inter, 24, weight},
-      FontToken{"body", inter, 14, weight},
-      FontToken{"window-title", inter, 13, weight}};
-  auto fonts = Fonts::Load(tokens, scale, VendoredFont);
-  CHECK(fonts.has_value());
-  return std::move(*fonts);
-}
+  Fonts &Get() { return fonts_; }
 
-void AddText(DrawList &list, Fonts &fonts, FontRole role, const PointF &origin,
-             const Colour &colour,
+ private:
+  static Fonts Open(const Theme &theme, double scale, MemoryFonts &files) {
+    auto fonts = Fonts::Load(theme, scale, files);
+    CHECK(fonts.has_value());
+    return std::move(*fonts);
+  }
+
+  Theme theme_;
+  MemoryFonts files_;
+  Fonts fonts_;
+};
+
+// The ids of Inter's tokens: their places among the sorted names.
+constexpr std::size_t kBody = 0;
+constexpr std::size_t kTitle = 1;
+
+void AddText(DrawList &list, Inter &inter, std::size_t font,
+             const PointF &origin, const Colour &colour,
              std::optional<PixelRect> clip = std::nullopt) {
-  list.emplace_back(
-      DrawGlyphs{std::make_shared<const GlyphRun>(fonts.Shape(role, "Solibre")),
-                 origin, colour, clip});
+  list.emplace_back(DrawGlyphs{
+      std::make_shared<const GlyphRun>(inter.Get().Shape(font, "Solibre")),
+      origin, colour, clip});
 }
 
 // `Solibre` at 14 and 24 units in weights 400 and 700, the last cut at a
 // box's right edge.
 DrawList TextCase(double scale) {
-  Fonts regular = Inter(scale, 400);
-  Fonts bold = Inter(scale, 700);
+  Inter regular(scale, 400);
+  Inter bold(scale, 700);
   const Colour ink{30, 30, 40, 255};
   DrawList list;
   list.emplace_back(FillRect{
       {0, 0, 256 * scale, 160 * scale}, {248, 248, 250, 255}, std::nullopt});
-  AddText(list, regular, FontRole::kBody, {10 * scale, 30 * scale}, ink);
-  AddText(list, bold, FontRole::kBody, {110 * scale, 30 * scale}, ink);
-  AddText(list, regular, FontRole::kTitle, {10 * scale, 70 * scale}, ink);
-  AddText(list, bold, FontRole::kTitle, {130 * scale, 70 * scale}, ink);
+  AddText(list, regular, kBody, {10 * scale, 30 * scale}, ink);
+  AddText(list, bold, kBody, {110 * scale, 30 * scale}, ink);
+  AddText(list, regular, kTitle, {10 * scale, 70 * scale}, ink);
+  AddText(list, bold, kTitle, {130 * scale, 70 * scale}, ink);
   list.emplace_back(FillRect{{10 * scale, 90 * scale, 70 * scale, 40 * scale},
                              {255, 235, 200, 255},
                              std::nullopt});
   AddText(
-      list, bold, FontRole::kTitle, {10 * scale, 120 * scale}, ink,
+      list, bold, kTitle, {10 * scale, 120 * scale}, ink,
       PixelRect{static_cast<int>(10 * scale), static_cast<int>(90 * scale),
                 static_cast<int>(70 * scale), static_cast<int>(40 * scale)});
   return list;
@@ -977,8 +995,10 @@ class SceneFixture {
  public:
   explicit SceneFixture(Variant variant)
       : variant_(variant),
-        theme_(Resolve(ShippedTheme(), variant)),
-        fonts_(LoadFonts(theme_)),
+        source_(ShippedTheme()),
+        theme_(Resolve(source_, variant)),
+        files_(MemoryFonts::Vendored(source_)),
+        fonts_(LoadFonts(source_, files_)),
         layout_(Layout({1280, 800, 1}, theme_, fonts_)) {}
 
   [[nodiscard]] const SceneLayout &Boxes() const { return layout_; }
@@ -992,14 +1012,16 @@ class SceneFixture {
   }
 
  private:
-  static Fonts LoadFonts(const ResolvedTheme &theme) {
-    auto fonts = Fonts::Load(theme.fonts, 1, VendoredFont);
+  static Fonts LoadFonts(const Theme &theme, MemoryFonts &files) {
+    auto fonts = Fonts::Load(theme, 1, files);
     CHECK(fonts.has_value());
     return std::move(*fonts);
   }
 
   Variant variant_;
+  Theme source_;
   ResolvedTheme theme_;
+  MemoryFonts files_;
   Fonts fonts_;
   SceneLayout layout_;
 };
@@ -1067,6 +1089,152 @@ void TestATypedCharacterFromDamageMatchesAFullRedraw() {
   CHECK(OfflineMatch(held, Draw(next, 1280, 800)));
 }
 
+// The pixels of a w by h image whose pixel (x, y) is Rgb(x, y, 7): each
+// pixel says where it is, so a copy shows which of them went where.
+std::vector<std::uint32_t> Gradient(int width, int height, int stride) {
+  std::vector<std::uint32_t> pixels(
+      static_cast<std::size_t>(stride) * static_cast<std::size_t>(height),
+      0x00FFFFFFU);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      pixels.at(
+          (static_cast<std::size_t>(y) * static_cast<std::size_t>(stride)) +
+          static_cast<std::size_t>(x)) =
+          Rgb(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), 7);
+    }
+  }
+  return pixels;
+}
+
+DrawList OneImage(const std::vector<std::uint32_t> &pixels, int width,
+                  int height, int stride, const PixelRect &dest,
+                  std::optional<PixelRect> clip = std::nullopt) {
+  DrawList list;
+  list.emplace_back(DrawImage{{pixels, width, height, stride}, dest, clip});
+  return list;
+}
+
+void TestAnImageOfTheSizeOfItsBoxIsCopiedPixelForPixel() {
+  const std::vector<std::uint32_t> pixels = Gradient(3, 2, 3);
+  const Image image =
+      Draw(OneImage(pixels, 3, 2, 3, {2, 1, 3, 2}), 8, 5, kCanary);
+  for (int y = 0; y < 2; ++y) {
+    for (int x = 0; x < 3; ++x) {
+      CHECK(image.At(2 + x, 1 + y) == Rgb(static_cast<std::uint32_t>(x),
+                                          static_cast<std::uint32_t>(y), 7));
+    }
+  }
+  // Nothing outside the box changed.
+  CHECK(image.At(1, 1) == kCanary);
+  CHECK(image.At(5, 1) == kCanary);
+  CHECK(image.At(2, 0) == kCanary);
+  CHECK(image.At(2, 3) == kCanary);
+}
+
+void TestAnImageIsCopiedNotBlended() {
+  // The source's high byte is not a transparency, and what was there is gone.
+  const std::vector<std::uint32_t> pixels = {0x00123456U};
+  const Image image =
+      Draw(OneImage(pixels, 1, 1, 1, {0, 0, 1, 1}), 1, 1, Rgb(200, 200, 200));
+  CHECK(image.At(0, 0) == 0x00123456U);
+}
+
+void TestARowsPaddingIsNotCopied() {
+  const std::vector<std::uint32_t> pixels = Gradient(2, 2, 5);
+  const Image image =
+      Draw(OneImage(pixels, 2, 2, 5, {0, 0, 2, 2}), 4, 2, kCanary);
+  CHECK(image.At(1, 1) == Rgb(1, 1, 7));
+  CHECK(image.At(2, 0) == kCanary);
+  CHECK(image.At(2, 1) == kCanary);
+}
+
+void TestASmallImageIsScaledUpToItsBoxByNearestNeighbour() {
+  const std::vector<std::uint32_t> pixels = Gradient(2, 2, 2);
+  const Image image = Draw(OneImage(pixels, 2, 2, 2, {0, 0, 6, 4}), 6, 4);
+  // Each source pixel covers three columns and two rows.
+  for (int y = 0; y < 4; ++y) {
+    for (int x = 0; x < 6; ++x) {
+      CHECK(image.At(x, y) == Rgb(static_cast<std::uint32_t>(x / 3),
+                                  static_cast<std::uint32_t>(y / 2), 7));
+    }
+  }
+}
+
+void TestALargeImageIsScaledDownToItsBoxByNearestNeighbour() {
+  const std::vector<std::uint32_t> pixels = Gradient(8, 6, 8);
+  const Image image = Draw(OneImage(pixels, 8, 6, 8, {0, 0, 4, 3}), 4, 3);
+  // Destination pixel (x, y) takes source pixel (x * 2, y * 2).
+  for (int y = 0; y < 3; ++y) {
+    for (int x = 0; x < 4; ++x) {
+      CHECK(image.At(x, y) == Rgb(static_cast<std::uint32_t>(x * 2),
+                                  static_cast<std::uint32_t>(y * 2), 7));
+    }
+  }
+}
+
+void TestAnUnevenScaleMapsEachPixelByTheFloorOfItsPlace() {
+  const std::vector<std::uint32_t> pixels = Gradient(3, 1, 3);
+  const Image image = Draw(OneImage(pixels, 3, 1, 3, {0, 0, 5, 1}), 5, 1);
+  // x * 3 / 5 for x = 0 to 4: 0, 0, 1, 1, 2.
+  const std::array<std::uint32_t, 5> wanted = {0, 0, 1, 1, 2};
+  for (int x = 0; x < 5; ++x) {
+    CHECK(image.At(x, 0) == Rgb(wanted.at(static_cast<std::size_t>(x)), 0, 7));
+  }
+}
+
+void TestAnImageCutByItsClipAndTheRegionKeepsItsPlaceInTheBox() {
+  const std::vector<std::uint32_t> pixels = Gradient(4, 4, 4);
+  const DrawList list =
+      OneImage(pixels, 4, 4, 4, {2, 2, 8, 8}, PixelRect{3, 3, 4, 4});
+  const Image whole = Draw(list, 12, 12, kCanary);
+  CHECK(whole.At(3, 3) == Rgb(0, 0, 7));
+  CHECK(whole.At(6, 6) == Rgb(2, 2, 7));
+  CHECK(whole.At(2, 2) == kCanary);
+  CHECK(whole.At(7, 7) == kCanary);
+  // Drawn in two parts, by two regions, it is the same image.
+  Image parts(12, 12, kCanary);
+  CpuRenderer renderer;
+  PixelTarget target = parts.Target();
+  renderer.Render(list, Region(PixelRect{0, 0, 5, 12}), target);
+  renderer.Render(list, Region(PixelRect{5, 0, 7, 12}), target);
+  CHECK(parts.pixels == whole.pixels);
+}
+
+void TestAnImagePartlyOffTheTargetIsCut() {
+  const std::vector<std::uint32_t> pixels = Gradient(4, 4, 4);
+  const Image image =
+      Draw(OneImage(pixels, 4, 4, 4, {-2, -1, 4, 4}), 3, 3, kCanary);
+  CHECK(image.At(0, 0) == Rgb(2, 1, 7));
+  CHECK(image.At(1, 2) == Rgb(3, 3, 7));
+  CHECK(image.At(2, 0) == kCanary);
+  CHECK(image.At(0, 2) == Rgb(2, 3, 7));
+}
+
+void TestAnImageThatIsNotWhatItSaysItIsDrawsNothing() {
+  const std::vector<std::uint32_t> pixels = Gradient(3, 3, 3);
+  const PixelRect box{0, 0, 3, 3};
+  // Too few pixels for its height and stride, a stride shorter than its
+  // width, no pixels, and a zero or negative size.
+  const std::vector<std::uint32_t> few(pixels.begin(), pixels.begin() + 7);
+  for (const DrawList &list :
+       {OneImage(few, 3, 3, 3, box), OneImage(pixels, 3, 3, 2, box),
+        OneImage({}, 3, 3, 3, box), OneImage(pixels, 0, 3, 3, box),
+        OneImage(pixels, 3, 0, 3, box), OneImage(pixels, -3, 3, 3, box),
+        OneImage(pixels, 3, 3, 3, {0, 0, 0, 3})}) {
+    const Image image = Draw(list, 3, 3, kCanary);
+    CHECK(std::ranges::all_of(image.pixels,
+                              [](std::uint32_t p) { return p == kCanary; }));
+  }
+}
+
+void TestAViewThatEndsExactlyAtItsLastRowIsDrawn() {
+  // The last row needs only `width` pixels, not a whole stride.
+  std::vector<std::uint32_t> pixels = Gradient(2, 2, 4);
+  pixels.resize(4 + 2);
+  const Image image = Draw(OneImage(pixels, 2, 2, 4, {0, 0, 2, 2}), 2, 2);
+  CHECK(image.At(1, 1) == Rgb(1, 1, 7));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1129,6 +1297,16 @@ int main() {
   TestAPenBetweenPixelsIsRoundedToTheNearestPixel();
   TestAGlyphIsCutByItsClipTheRegionAndTheTarget();
   TestAnEmptyMaskANullMaskAndAnEmptyRunDrawNothing();
+  TestAnImageOfTheSizeOfItsBoxIsCopiedPixelForPixel();
+  TestAnImageIsCopiedNotBlended();
+  TestARowsPaddingIsNotCopied();
+  TestASmallImageIsScaledUpToItsBoxByNearestNeighbour();
+  TestALargeImageIsScaledDownToItsBoxByNearestNeighbour();
+  TestAnUnevenScaleMapsEachPixelByTheFloorOfItsPlace();
+  TestAnImageCutByItsClipAndTheRegionKeepsItsPlaceInTheBox();
+  TestAnImagePartlyOffTheTargetIsCut();
+  TestAnImageThatIsNotWhatItSaysItIsDrawsNothing();
+  TestAViewThatEndsExactlyAtItsLastRowIsDrawn();
   TestTheTextCaseMatchesItsReference();
   TestTheScaleTwoCaseMatchesItsReference();
   TestTheScaleOneAndAHalfCaseMatchesItsReference();

@@ -1,0 +1,85 @@
+// What the text and renderer tests share: a theme of font tokens, and the font
+// files of a theme held in memory, in the order of `FontFiles`, which is how
+// the text layer asks for them.
+#ifndef TESTS_ORG_SOLIBRE_DISPLAY_TEXT_FONT_FILES_H_
+#define TESTS_ORG_SOLIBRE_DISPLAY_TEXT_FONT_FILES_H_
+
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <iterator>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "drawing/theme.h"
+#include "text/fonts.h"
+
+namespace solibre::display::testing {
+
+/// A theme with only these font tokens, in the order a file would name them.
+inline Theme ThemeOfFonts(const std::vector<FontToken> &tokens) {
+  Theme theme;
+  for (const FontToken &token : tokens) {
+    theme.fonts.emplace(token.name, token);
+    theme.font_order.push_back(token.name);
+  }
+  return theme;
+}
+
+/// Where the vendored copy of a font file is, from the repository's root.
+inline std::string VendoredPath(const FontRef &ref) {
+  return "vendor/fonts/" + ref.bundle + "/src/" + ref.file;
+}
+
+/// The bytes of a vendored font file; none when there is no such file.
+inline std::vector<std::uint8_t> ReadVendored(const FontRef &ref) {
+  std::ifstream stream(VendoredPath(ref), std::ios::binary);
+  return {std::istreambuf_iterator<char>(stream),
+          std::istreambuf_iterator<char>()};
+}
+
+/// The font files of a theme as bytes, held in memory, which the text layer
+/// reads by their index in `FontFiles`. It notes the indexes it was asked for.
+class MemoryFonts final : public FontSource {
+ public:
+  /// A file and the name `Describe` gives it.
+  struct File {
+    std::string name;
+    std::vector<std::uint8_t> bytes;
+  };
+
+  explicit MemoryFonts(std::vector<File> files) : files_(std::move(files)) {}
+
+  /// The vendored file of each of the theme's `FontFiles`.
+  static MemoryFonts Vendored(const Theme &theme) {
+    std::vector<File> files;
+    for (const FontRef &ref : FontFiles(theme)) {
+      files.push_back({VendoredPath(ref), ReadVendored(ref)});
+    }
+    return MemoryFonts(std::move(files));
+  }
+
+  std::span<const std::uint8_t> Bytes(std::size_t file) override {
+    asked_.push_back(file);
+    return file < files_.size()
+               ? std::span<const std::uint8_t>(files_.at(file).bytes)
+               : std::span<const std::uint8_t>();
+  }
+
+  [[nodiscard]] std::string Describe(std::size_t file) const override {
+    return file < files_.size() ? files_.at(file).name : "no such file";
+  }
+
+  /// Every index `Bytes` was asked for, in order.
+  [[nodiscard]] const std::vector<std::size_t> &Asked() const { return asked_; }
+
+ private:
+  std::vector<File> files_;
+  std::vector<std::size_t> asked_;
+};
+
+}  // namespace solibre::display::testing
+
+#endif  // TESTS_ORG_SOLIBRE_DISPLAY_TEXT_FONT_FILES_H_

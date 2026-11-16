@@ -110,6 +110,51 @@ void DrawGlyphRun(PixelTarget &target, const DrawGlyphs &glyphs,
   }
 }
 
+// Whether the view holds the pixels it says: a positive size, rows no
+// shorter than they are wide, and every pixel of the last row.
+bool IsWhole(const PixelView &view) {
+  if (view.width <= 0 || view.height <= 0 || view.stride < view.width) {
+    return false;
+  }
+  const auto rows = static_cast<std::size_t>(view.height - 1);
+  return view.pixels.size() >= (rows * static_cast<std::size_t>(view.stride)) +
+                                   static_cast<std::size_t>(view.width);
+}
+
+/// An image's pixels inside `area`, which holds its bounds: each pixel of the
+/// box takes the source pixel at the floor of its place scaled to the source,
+/// and a box of the source's size takes whole rows.
+void DrawImagePixels(PixelTarget &target, const DrawImage &image,
+                     const PixelRect &area) {
+  const PixelView &view = image.source;
+  const PixelRect &dest = image.dest;
+  if (dest.Empty() || !IsWhole(view)) {
+    return;
+  }
+  const bool same = view.width == dest.width && view.height == dest.height;
+  for (int y = area.y; y < area.Bottom(); ++y) {
+    const auto source_y =
+        static_cast<std::int64_t>(y - dest.y) * view.height / dest.height;
+    const std::span<const std::uint32_t> row =
+        view.pixels.subspan(static_cast<std::size_t>(source_y) *
+                                static_cast<std::size_t>(view.stride),
+                            static_cast<std::size_t>(view.width));
+    const std::span<std::uint32_t> out = RowAt(target, y, area.x, area.width);
+    if (same) {
+      std::ranges::copy(
+          row.subspan(static_cast<std::size_t>(area.x - dest.x), out.size()),
+          out.begin());
+      continue;
+    }
+    for (std::size_t i = 0; i < out.size(); ++i) {
+      const auto source_x =
+          static_cast<std::int64_t>(area.x + static_cast<int>(i) - dest.x) *
+          view.width / dest.width;
+      out[i] = row[static_cast<std::size_t>(source_x)];
+    }
+  }
+}
+
 }  // namespace
 
 void CpuRenderer::Draw(const Command &command, const PixelRect &area,
@@ -134,6 +179,8 @@ void CpuRenderer::Draw(const Command &command, const PixelRect &area,
                 target);
   } else if (const auto *glyphs = std::get_if<DrawGlyphs>(&command)) {
     DrawGlyphRun(target, *glyphs, area);
+  } else if (const auto *image = std::get_if<DrawImage>(&command)) {
+    DrawImagePixels(target, *image, area);
   }
 }
 

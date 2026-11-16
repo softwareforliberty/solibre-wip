@@ -47,6 +47,8 @@ using solibre::display::StrokePolygon;
 using solibre::display::StrokeRoundedRect;
 using solibre::display::Variant;
 using solibre::display::testing::FakeShaper;
+using solibre::display::testing::kSampleBodyId;
+using solibre::display::testing::kSampleTitleId;
 using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleTheme;
 
@@ -130,8 +132,6 @@ void TestTheCardAndItsTextsAtScaleOne() {
   CHECK(IsBox(layout.card, 400, 270, 480, 260));
   CHECK(IsBox(layout.title, 424, 294, 432, 20));
   CHECK(IsBox(layout.label, 424, 322, 432, 16));
-  CHECK(layout.title_ascender == 16);
-  CHECK(layout.body_ascender == 12);
 }
 
 void TestTheFieldAndButtonAtScaleOne() {
@@ -169,7 +169,8 @@ void TestTheTypedTextOfATallFontKeepsItsBaselineAndIsClippedToTheField() {
   DrawList list;
   DrawScene(list, layout, state, theme, shaper);
   const auto &glyphs = std::get<DrawGlyphs>(list[7]);
-  CHECK(glyphs.origin.y == layout.field_text.y + layout.body_ascender);
+  // The 3-times font's ascender is 36.
+  CHECK(glyphs.origin.y == layout.field_text.y + 36);
   const PixelRect clip = glyphs.clip.value_or(PixelRect{0, 0, 0, 0});
   CHECK(IsInside(
       {static_cast<double>(clip.x), static_cast<double>(clip.y),
@@ -202,14 +203,20 @@ void TestTheLayoutAtScaleTwo() {
   CHECK(IsBox(layout.button_text, 832, 560, 240, 32));
 }
 
+void TestTheSampleThemesFontIdsAreTheOnesTheFixtureSays() {
+  const ResolvedTheme theme = Light();
+  CHECK(theme.IdOf(FontRole::kTitle) == kSampleTitleId);
+  CHECK(theme.IdOf(FontRole::kBody) == kSampleBodyId);
+}
+
 void TestTheLayoutShapesTheTitleTheLabelAndTheFontMetrics() {
   FakeShaper shaper(1);
   const SceneLayout layout = Layout({1280, 800, 1}, Light(), shaper);
   CHECK(layout.scale == 1);
   CHECK(shaper.Calls().size() == 3);
-  CHECK(shaper.Calls()[0].first == FontRole::kTitle);
+  CHECK(shaper.Calls()[0].first == kSampleTitleId);
   CHECK(shaper.Calls()[0].second == "Solibre");
-  CHECK(shaper.Calls()[1].first == FontRole::kBody);
+  CHECK(shaper.Calls()[1].first == kSampleBodyId);
   CHECK(shaper.Calls()[1].second == "Type something:");
   CHECK(shaper.Calls()[2].second.empty());
 }
@@ -413,6 +420,7 @@ int main() {
   TestTheTypedTextOfATallFontKeepsItsBaselineAndIsClippedToTheField();
   TestTheLayoutAtScaleOneAndAHalf();
   TestTheLayoutAtScaleTwo();
+  TestTheSampleThemesFontIdsAreTheOnesTheFixtureSays();
   TestTheLayoutShapesTheTitleTheLabelAndTheFontMetrics();
   TestAScreenOddInSizeRoundsTheCardDown();
   TestTheBackgroundCardAndTextsAreDrawnFirst();

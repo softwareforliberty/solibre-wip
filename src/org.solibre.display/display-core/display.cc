@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -327,16 +328,74 @@ std::expected<Theme, std::string> LoadThemeFile() {
   return *std::move(theme);
 }
 
-// The fonts of the theme's light variant, which every variant shares (R17).
-std::expected<Fonts, std::string> LoadFonts(const Theme &theme, double scale) {
-  auto fonts = Fonts::Load(
-      Resolve(theme, Variant::kLight).fonts, scale,
-      [](const FontRef &ref) { return FontFile(ref.bundle, ref.file); });
+// The font files of a theme, read whole from their bundles' folders: what the
+// text layer needs of them, until the core is given them by descriptor.
+class FileFonts final : public FontSource {
+ public:
+  /// Reads each file of `FontFiles(theme)`; the message of the first that
+  /// can't be read, with the reason FreeType gives a file that isn't there.
+  static std::expected<std::unique_ptr<FileFonts>, std::string> Read(
+      const Theme &theme) {
+    auto fonts = std::make_unique<FileFonts>();
+    for (const FontRef &ref : FontFiles(theme)) {
+      std::string path = FontFile(ref.bundle, ref.file);
+      auto text = ReadSmallFile(path, kFontLimit);
+      if (!text || !*text) {
+        return std::unexpected(
+            FontMessage(FirstTokenOf(theme, ref), path, kCannotOpen));
+      }
+      fonts->paths_.push_back(std::move(path));
+      fonts->files_.push_back(*std::move(*text));
+    }
+    return fonts;
+  }
+
+  std::span<const std::uint8_t> Bytes(std::size_t file) override {
+    const std::string &text = files_.at(file);
+    return {reinterpret_cast<const std::uint8_t *>(text.data()), text.size()};
+  }
+
+  [[nodiscard]] std::string Describe(std::size_t file) const override {
+    return paths_.at(file);
+  }
+
+ private:
+  static constexpr std::size_t kFontLimit = std::size_t{64} << 20;
+  static constexpr std::string_view kCannotOpen = "cannot open resource";
+
+  static std::string FirstTokenOf(const Theme &theme, const FontRef &ref) {
+    for (const std::string &name : theme.font_order) {
+      const FontRef &named = theme.fonts.at(name).ref;
+      if (named.bundle == ref.bundle && named.file == ref.file) {
+        return name;
+      }
+    }
+    return {};
+  }
+
+  std::vector<std::string> paths_;
+  std::vector<std::string> files_;
+};
+
+// The fonts of the theme, which every variant shares (R17), with the files
+// they read, which they need as long as they live.
+struct LoadedFonts {
+  std::unique_ptr<FileFonts> files;
+  Fonts fonts;
+};
+
+std::expected<LoadedFonts, std::string> LoadFonts(const Theme &theme,
+                                                  double scale) {
+  auto files = FileFonts::Read(theme);
+  if (!files) {
+    return std::unexpected(files.error());
+  }
+  auto fonts = Fonts::Load(theme, scale, **files);
   if (!fonts) {
     return std::unexpected(FontMessage(fonts.error().token, fonts.error().path,
                                        fonts.error().reason));
   }
-  return *std::move(fonts);
+  return LoadedFonts{*std::move(files), *std::move(fonts)};
 }
 
 // The keymap of the settings, or of the defaults with a message when the
@@ -418,7 +477,7 @@ std::optional<std::string> RunDisplay() {
     return taken.error();
   }
   KeptScreen kept(**client, *std::move(taken));
-  return RunOn(**client, kept, inputs, *std::move(theme), *fonts);
+  return RunOn(**client, kept, inputs, *std::move(theme), fonts->fonts);
 }
 
 }  // namespace solibre::display

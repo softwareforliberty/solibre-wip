@@ -72,17 +72,22 @@ inline Colour SampleColour(ColourRole role, Variant variant) {
           static_cast<std::uint8_t>(base + 20 + i), 255};
 }
 
+/// The ids `SampleTheme`'s font tokens have: their places among the tokens'
+/// sorted names.
+inline constexpr FontId kSampleBodyId = 0;
+inline constexpr FontId kSampleTitleId = 1;
+
 /// A shaper that gives each byte of a text a glyph of 8 by 10 pixels with a
-/// 10 pixel pen advance, all times the scale. The title font's ascender is
-/// 16 and its descender -4; the body font's are 12 and -4.
+/// 10 pixel pen advance, all times the scale. The sample title font's
+/// ascender is 16 and its descender -4; any other font's are 12 and -4.
 class FakeShaper : public TextShaper {
  public:
   explicit FakeShaper(double scale = 1) : scale_(scale) {}
 
-  GlyphRun Shape(FontRole role, std::string_view text) override {
-    calls_.emplace_back(role, std::string(text));
+  GlyphRun Shape(FontId font, std::string_view text) override {
+    calls_.emplace_back(font, std::string(text));
     GlyphRun run;
-    run.ascender = (role == FontRole::kTitle ? 16 : 12) * scale_;
+    run.ascender = (font == kSampleTitleId ? 16 : 12) * scale_;
     run.descender = -4 * scale_;
     if (mask_ == nullptr) {
       auto mask = std::make_shared<GlyphMask>();
@@ -101,7 +106,7 @@ class FakeShaper : public TextShaper {
   }
 
   /// Every call of `Shape`, in order.
-  [[nodiscard]] const std::vector<std::pair<FontRole, std::string>> &Calls()
+  [[nodiscard]] const std::vector<std::pair<FontId, std::string>> &Calls()
       const {
     return calls_;
   }
@@ -110,7 +115,7 @@ class FakeShaper : public TextShaper {
  private:
   double scale_;
   std::shared_ptr<const GlyphMask> mask_;
-  std::vector<std::pair<FontRole, std::string>> calls_;
+  std::vector<std::pair<FontId, std::string>> calls_;
 };
 
 }  // namespace solibre::display::testing
