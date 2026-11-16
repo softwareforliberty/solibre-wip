@@ -205,9 +205,9 @@ through `make smoke-test` and `make run`.
 - **R17:** Once reconnected, the library opens the config again and sends
   every Edit the server hasn't acknowledged, merged, so each of those keys
   takes the Edit's value (last write wins). Unsaved Edits (R10) aren't
-  sent. The server's values with every
-  pending Edit applied, unsaved ones included, become Get's, and the keys
-  whose value changed from what Get showed get one change event.
+  sent. The server's values with every pending Edit applied, unsaved ones
+  included, become Get's, and the keys whose value changed from what Get
+  showed get one change event.
 - **R18:** When the server refuses a `hello` or `open` that Open isn't
   waiting for (on a reconnect, or once Open has returned after its 1
   second), or a `write`, or refuses `hello` with `unsupported-version` at
@@ -229,8 +229,8 @@ through `make smoke-test` and `make run`.
 - **R20:** Every write replaces the file atomically: the server writes
   `<config-name>.kdl.new` in the version folder, fsyncs it, renames it over
   the config file, then fsyncs the folder. After a crash at any point, the
-  config file is the old one or the new one, whole. A leftover `.kdl.new`
-  is removed when the config is next opened.
+  config file is the old one or the new one, whole. A leftover `.kdl.new`,
+  whatever its kind, is removed when the config is next opened.
 - **R21:** The server writes a config's file once 1 second has passed
   since its first change not yet written, so a change is on disk within 2
   seconds. Apart from the following writes, a file is written at most
@@ -260,7 +260,9 @@ Each case here succeeds for the client, with the outcome it gives.
   one `config` owns, which it moves aside; a replaced folder holds a copy,
   down through its folders, of every folder and regular file it can read
   in the old one, owned by `config` with the modes of Owners and modes.
-  The copy goes at most 16 folders deep, counting the replaced folder as
+  The copy is built under a staging name (R19) and renamed into place; a
+  leftover one beside a folder, whatever its kind, is removed when a
+  config in that folder is next opened. The copy goes at most 16 folders deep, counting the replaced folder as
   the first, and takes regular files of at most the config file limit
   ([Limits](#limits)) and at most 1024 entries in all, counting only the
   folders and files it copies. Entries it can't read, symlinks and other
@@ -782,6 +784,7 @@ breaks its rule, so no path can leave its folder), `invalid-schema`,
 | A config's values, encoded | 32 KiB | R8; a server-side write refused `limit` |
 | A config file | 256 KiB | moved aside (R27); left out of a copy (R24) |
 | Unsent bytes on one Config's connection | 256 KiB | the library drops the connection and reconnects (R16, R17) |
+| Depth to which the server removes a folder: a leftover `<config-name>.kdl.new` (R20), a leftover staging copy (R24), a moved-aside copy past the newest 3 | 64 levels | entries deeper stay on disk, with no line; a staging name still taken makes the write or open's repair that needs it fail as R40 says |
 
 The schema's own limits are in [Schema rules](#schema-rules) and
 [Types and constraints](#types-and-constraints).
@@ -1026,6 +1029,7 @@ None.
 | 2026-11-15 | R4 | Open is refused `limit` when the process can't make the Config's own descriptors | spec-reviewer 5, bug-reviewer 12 (spike 1): R4's closed list didn't cover descriptor exhaustion |
 | 2026-11-15 | R17 | Get is the server's values with every pending Edit applied, unsaved ones included | spec-reviewer 15 (spike 1): the sentence read as dropping unsaved Edits from Get |
 | 2026-11-15 | R19, Definitions | No name the server makes for itself is a valid app id, version or config file name; only a name of exactly the moved-aside shape is a moved-aside copy | bug-reviewer 4, security-reviewer 4 (spike 1): `<app>.new` and `org.example.broken-…` were other apps' folders |
+| 2026-11-15 | R20 | A leftover `.kdl.new` is removed whatever its kind | bug-reviewer 14 (spike 1): a folder there failed every write |
 | 2026-11-15 | R24, R28, R33 | A missing file, a hand-deleted one included, is built as R33 says; a file moved aside is rebuilt from the defaults, not migrated | bug-reviewer 7 (spike 1): R24's "from the defaults" and R33's migration overlapped |
 | 2026-11-15 | R36, Migrations | A migration keeps the source's other top-level nodes and the `config` node's other properties; a path names the last node of its name, and an operation acts on that one only | spec-reviewer 17, bug-reviewer 9 (spike 1): which nodes a migration carries and which it acts on were unstated |
 | 2026-11-15 | R38 | A config's schema is set afresh only once its unwritten changes are written | bug-reviewer 8 (spike 1): a reset dropped changes R40 still promised to write |
@@ -1045,16 +1049,19 @@ None.
 | 2026-11-15 | R4 | Open's "no disk error" excepts R40's limit on kept configs | spec-reviewer 4 (spike spec 1): R4 and R40 disagreed on their face |
 | 2026-11-15 | R40, Messages | A scope root missing on a reload is logged with the `cannot read` line | spec-reviewer 5 (spike spec 1): whether it was logged was unstated |
 | 2026-11-15 | R16, Limits | The library drops its connection, with no line, for a server message unlike its schema or past 256 KiB unsent | spec-reviewer 6 (spike spec 1): the library's own causes were undescribed and unbounded |
+| 2026-11-15 | R24 | A replaced folder's copy is built under a staging name, and a leftover one is removed on the next open | spec-reviewer 7 (spike spec 1): a leftover copy's fate was unstated |
 | 2026-11-15 | Messages | In the `cannot write` and `cannot read` rows `<path>` is the config file's | spec-reviewer 1 (spike spec 2): which path a missing scope root logged was unstated |
 | 2026-11-15 | R16 | The library also drops for a message it can't decode or naming a key path it lacks; a value of the right kind that fails the library's own checks is served as the default, with no drop | spec-reviewer 13, bug-reviewer 4 (spike 2): the library dropped for causes R16 didn't name, and an older library looped dropping a value a newer server accepts |
 | 2026-11-15 | R40 | A config with no client is kept only while keys clients wrote are unwritten | bug-reviewer 3 (spike 2): an unreachable load kept configs nobody had written, filling the cap |
 | 2026-11-15 | R41 | A read failing after the first keeps serving the values held, not the defaults | bug-reviewer 8 (spike 2): a passing `EIO` would have sent every client the defaults |
 | 2026-11-15 | R59, R62 | Fix-up and migration are a `file/` layer of their own, apart from `core/` | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list of names spelt twice |
 | 2026-11-15 | Limits | Uids Access gives no app id share `app`'s 96 connections, so 32 stay for root and `display` | security-reviewer 2 (spike 2): `display-worker` could hold the other 32 |
+| 2026-11-15 | Limits | The server removes a folder to 64 levels; deeper entries stay on disk | resource-leak-reviewer 4 (spike 2): a remnant's fate was unstated |
 | 2026-11-15 | R4, R40, Limits, Assumptions | The cap counts configs with unwritten client keys, open or kept; a close never drops changes, so more than 64 may be kept, bounded by the open limits | resource-leak-reviewer 1 (spike 2): closes during a fault kept configs past 64 unchecked; user decision |
 | 2026-11-15 | R40, Limits, Assumptions | Each such config counts for the uid of the last write that left it so; `app` fills at most 48 of the 64, and uid 0 and `display` are never refused for it | security-reviewer 1 (spike 2): one app could fill the pool and lock out root and the display; user decision |
 | 2026-11-15 | Assumptions | The kept-configs decision states the cap as R40 does: failing configs, open or kept, counted at each open | spec-reviewer 1 (spike-2 spec 1): the entry still said at most 64 kept, against R40 and Limits |
 | 2026-11-15 | R41 | A failed read serves the defaults only when the server held no values for the config under its schema yet, whatever caused the read | spec-reviewer 2 (spike-2 spec 1), architecture-reviewer 1 (spike-2 design 1): "the config's first read" let a second client's open with a passing `EIO` reset every client to the defaults |
+| 2026-11-15 | Limits | The depth row names R20's leftover `.kdl.new`, and a staging name still taken fails the write or repair that needs it as R40 says | spec-reviewer 4 (spike-2 spec 1): the row missed R20's leftover and the taken name's outcome |
 | 2026-11-15 | R4 | R4 names R40's limit on failing configs | spec-reviewer 5 (spike-2 spec 1): R4's wording lagged R40's |
 | 2026-11-15 | R4, R40, Limits, Assumptions | The cap counts only failing configs: client keys unwritten and the last write failed, or a failed walk or R41's failing read holding writes back, until a write succeeds; configs waiting out R21's 1 second don't count, so a healthy disk never refuses an open | spec-reviewer 3 (spike-2 spec 1): a burst within the debounce filled the cap with no disk fault; user decision |
 | 2026-11-15 | Change log | This round's interim rows now record the committed wording, and a superseded R40 row is dropped | spec-reviewer 1 (spike-2 spec 2): three rows contradicted the spec |

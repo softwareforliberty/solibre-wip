@@ -197,8 +197,7 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     Nothing else: `KeySpec`, the aggregate constraints and
     `MigrationStep` stay in `schema.h`.
   - `names.h`: `IsAppId`, `IsConfigName` and `IsKeyName`, by the spec's
-    Definitions, `IsKeyPath` (1 to 8 key names joined by `/`) and
-    `IsUtf8`.
+    Definitions.
   - `schema.h`: `SchemaTree`, the untyped schema:
     - its version;
     - the keys and groups in schema order, each with its path, depth and,
@@ -225,8 +224,6 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     migrations. `KeyIndex(path)` finds a key's `KeyId`.
     `IsValid(const KeySpec &, const Value &)` is the constraints of
     [Types and constraints](spec.md#types-and-constraints).
-    `EncodedSchemaSize(tree)` is the schema's bytes on the wire, which rule
-    7 limits and the protocol's encoder matches.
   - `values.h`: `Values`, a vector of `Value` indexed by `KeyId`. It provides
     `Defaults(tree)`, `Diff(a, b)` (the changed keys in schema order) and
     `EncodedSize`, for R8 and the values limit.
@@ -582,68 +579,100 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
 
 - **Job:** R20, R22, R24's and R28's file operations, R30's inotify, R46's
   sends, R50, R51.
-- **Depends on:** `core/`, `file/`, `server/core/`, `kit/`, libc, the kernel's
-  UAPI, and `<sandbox.h>`.
+- **Depends on:** `core/`, `file/`, `server/core/`, `kit/`, libc, the
+  kernel's UAPI, and `<sandbox.h>`.
 - **Interface:**
   - `tree.{h,cc}`: walks from a scope root's descriptor with `openat`,
     `fstatat` and `mkdirat`, `O_NOFOLLOW` and `AT_SYMLINK_NOFOLLOW`, never
     by path (R22). At each entry it gathers `EntryFacts`, applies
-    `repair.h`'s decision and logs through `messages.h`.
+    `repair.h`'s decision, and after a failed copy `AfterFailedCopy`'s,
+    and logs through `messages.h`. It decides nothing itself.
     - Folders are made 0700, then fixed through their descriptor, as the
       seat helper's runtime folder is.
-    - A file's mode is fixed by name with `fchmodat2(…,
+    - A file's mode is fixed by name with `fchmodat(…,
       AT_SYMLINK_NOFOLLOW)`, which works on a mode-0000 file the server
-      can't open (spike).
+      can't open. musl 1.2.6's wrapper calls `fchmodat2` first, so it
+      needs no /proc and no raw syscall (spike).
   - `copy.{h,cc}`: R24's replacement:
-    - A file is copied into `<name>.new`, then the old one is moved aside
-      and the copy renamed into place.
-    - A folder is copied the same way. The copy is iterative, with a
-      fixed stack of 16 open folders, as init's `rootfs_delete_below`
-      has. Unreadable entries, symlinks, other kinds and entries deeper
-      than the stack stay in the moved-aside folder.
+    - A file is copied into its staging name (`layout.h`), then the old
+      one is moved aside and the copy renamed into place. A step that
+      fails removes the staging copy.
+    - A folder is copied the same way, recursively, one open folder per
+      level and at most 16 levels (R24). Unreadable entries, symlinks,
+      other kinds and entries deeper than that stay in the moved-aside
+      folder.
+    - Removing a folder, a leftover `.kdl.new` (R20), a leftover staging
+      copy or a pruned moved-aside copy, descends by descriptor at most
+      64 levels (Limits). A staging name still taken then fails the write
+      or `Prepare` that needs it, as any failed write or walk (R40).
+  - Every regular file the server reads, in `Read`, `FindSource` and the
+    copy, is opened by one helper, `tree.h`'s `OpenRegular`, with `O_RDONLY | O_NOFOLLOW |
+    O_NONBLOCK | O_CLOEXEC` and `fstat`ed. It must be a regular file,
+    with the `st_dev` and `st_ino` of the walk's `fstatat` where one chose
+    it, and at most the file limit and one byte is read. Anything else is
+    a file it can't read, so another uid's folder can't stall the loop
+    with a FIFO or a growing file.
   - `config_files.{h,cc}`: `ConfigFiles`, the `Files` port:
-    - It is made from `ScopeRoots {edition path, machine path}`, the
-      `Owner` and the clock. It opens the root afresh on each call, so a
-      root that comes back is found (R40).
+    - It is made from the `Layout`, the `Owner`, the clock and the
+      `Log`. It opens the root afresh on each call, so a root
+      that comes back is found (R40).
     - `Write` creates `<name>.kdl.new` with `O_CREAT | O_EXCL |
       O_NOFOLLOW`, mode 0644, then writes it, `fsync`s it, renames it over
       the file, `fsync`s the folder and `fstat`s it for the stamp (R20).
-    - `Prepare` removes a leftover `.kdl.new`.
+    - `Prepare` removes a leftover `.kdl.new` of any kind, and a leftover
+      `.Copy` of any kind beside each folder it checks (R24).
   - `watcher.{h,cc}`: `Watcher` over one `inotify` descriptor:
     - It watches the scope root, the app folder and the version folder of
       each watched address, by absolute path with `IN_ONLYDIR |
       IN_DONT_FOLLOW`.
-    - It shares a watch descriptor between addresses that share a folder.
+    - It shares a watch descriptor between addresses that share a folder,
+      and keeps every path that names a descriptor.
     - An event that names the next component or the file, or is the
       folder's own delete or move, gives the address, which `server.cc`
-      passes to `Hub::FileChanged`.
-    - It re-adds the watches after each reload, since a folder may be new.
-  - `sandbox_rules.{h,cc}`: `EnterSandbox()`, with the allow-list (see
-    Testing, the spike's item 4).
-  - `server.{h,cc}`: `RunServer(ServerSetup &, kit::EventLoop &)`. It
-    watches the listener, each connection, the watcher and the timer. It
-    feeds `Hub`, turning each `kit::Incoming` into a `Packet`. It sends
-    each outbox until `EAGAIN` and then calls `SetWritable(fd, true)`,
-    `Unwatch`es and closes `TakeEnded()`'s connections, and arms the timer
-    at `NextDue()`. After `Run` returns on `SIGTERM`, it calls `FlushAll`,
-    then removes the socket (R52).
+      passes to `Hub::FileChanged`. A folder's own `IN_MOVE_SELF`,
+      `IN_DELETE_SELF` or `IN_IGNORED` also removes its descriptor and
+      every path that names it. `IN_Q_OVERFLOW` gives every watched
+      address.
+    - `Configs` calls `Watch` after every load that walks the tree, since
+      a folder may be new: `Watch` calls `inotify_add_watch` for each
+      folder every time, and re-keys the path when the kernel gives
+      another descriptor.
+  - `sandbox_rules.cc`, in `<C>/server/` beside `main.cc` so that the test
+    kinds, which link every `server/sys/` file, link no sandbox:
+    `EnterSandbox()`, with the allow-list (see Testing).
+  - `server.{h,cc}`: `Server(loop, listener, Hub &, Configs &, Watcher
+    &, socket path)` and `Run()`, which the integration test runs
+    without the sandbox. It watches the listener, each connection, the
+    watcher and the timer. It feeds `Hub`, turning each `kit::Incoming`
+    into a `Packet`. For each of `TakeDirty()`'s connections it sends
+    the outbox until `EAGAIN`, then calls `SetWritable(fd, true)` and
+    `Hub::Flushed`. It `Unwatch`es and closes `TakeEnded()`'s
+    connections, calling `Hub::Closed`, and arms the timer at
+    `NextDue()`. After the loop returns on `SIGTERM`, it calls
+    `FlushAll`, then removes the socket (R52).
   - `socket.{h,cc}`: R50's clearing of the socket's path, then `kit::Bind`
-    with mode 0666 and `Listen`.
+    with mode 0666 and `Listen`, logging through the `Log &` it is given.
+  - `locations.{h,cc}`: the `ScopeRoots` and the socket's path from
+    `paths.h`'s formats, and `IsEditionId`.
+  - `log.{h,cc}`: `StderrLog`, the `Log` port, made once in `main.cc`
+    and passed to every part, and the fatal line `<what failed>:
+    <strerror>`.
 
 ### Server program: `<C>/server/main.cc`
 
 - **Job:** R49 to R52 wired together.
 - **Interface:** these steps, in order:
   1. `kit::BlockTermination`, and set `SIGHUP` to `SIG_IGN`.
-  2. Check that the argument is one path segment.
-  3. Build `ScopeRoots` from `paths.h`'s formats and the argument,
+  2. Make the one `StderrLog`. Check that the argument is an edition id
+     (`IsEditionId`), or print the usage line of Messages and exit 1.
+  3. Build `ScopeRoots` from `locations` and the one `Layout` from them,
      `AccessPolicy` from `identities.h` and the bundle macros, and the
      `Owner` from `geteuid` and `getegid`.
   4. Make the loop and the watcher.
   5. Bind and listen (R50).
   6. `EnterSandbox` (R51).
-  7. `RunServer`, then exit 0. A fatal error prints `<what failed>:
-     <strerror>` and exits 1.
+  7. `Server::Run`, then exit 0. A fatal error prints `log`'s fatal line
+     and exits 1.
 
   It includes only our layers' headers and `<solibre/…>`.
 
@@ -1020,9 +1049,13 @@ Every process here has one thread.
   - **`config-server-sys`:** `test_tree`, `test_copy`, `test_config_files`
     and `test_watcher`, on real files in `TESTDIR`. The test runs as root
     and makes entries owned by other uids. `test_watcher` covers in-place
-    writes, renames, deletes and folder deletes.
+    writes, renames, deletes and folder deletes, and a watched folder
+    renamed away and made again, then its file edited. `test_copy` has a
+    neighbouring `<app>.new` app folder that a repair leaves alone.
+    `test_config_files` finds a FIFO, and a file swapped after the
+    walk's stat, unreadable without blocking.
   - **`config-integration`:** `test_server` forks the server, running
-    `RunServer` without the sandbox. Its child drops to an unused uid, so
+    `Server::Run` without the sandbox. Its child drops to an unused uid, so
     the server has no capability and doesn't own the test's other entries.
     Library clients run in children set to uids 0, 100, 102 and another.
     It covers R4 to R48, R52 and R74 to R76 against a temporary scope root
@@ -1059,7 +1092,7 @@ Every process here has one thread.
 - **Audit:** `edition_image.bats` (R63, and R51's `NEEDED` list),
   `component_rebuilds.bats` (R64), `fuzz` (Q2), Mull, and the smoke test.
 - **Left out of the floor (Q1):** `server/main.cc`,
-  `server/sys/sandbox_rules.cc` (the sandbox isn't entered under ASan) and
+  `server/sandbox_rules.cc` (the sandbox isn't entered under ASan) and
   `probe/main.cc`. The smoke steps prove them.
 - **To prove in the spike:**
   1. **Owner repair without capabilities:** as `config`, rename a
@@ -1092,7 +1125,17 @@ Every process here has one thread.
        `madvise`, `rt_sigprocmask`, `exit_group`;
      - `ioctl` failing with `ENOTTY`.
 
-     The rebuild's design records the final list.
+     The spike's list, which the whole smoke test ran under, adds `lseek`,
+     `dup`, `fcntl` (for `fdopendir`), `renameat` and `epoll_wait` (musl on
+     x86-64 uses these, not `statx`) to the candidates, and is `read`, `write`, `writev`,
+     `close`, `openat`, `newfstatat`, `fstat`, `getdents64`, `mkdirat`,
+     `unlinkat`, `renameat`, `renameat2`, `fchmod`, `fchmodat2`, `fsync`,
+     `lseek`, `dup`, `fcntl`, `epoll_wait`, `epoll_pwait`, `epoll_ctl`,
+     `timerfd_settime`, `accept4`, `recvmsg`, `sendmsg`, `getsockopt`,
+     `inotify_add_watch`, `inotify_rm_watch`, `clock_gettime`, `mmap`,
+     `munmap`, `mremap`, `brk`, `madvise`, `rt_sigprocmask`, `exit_group`,
+     and `ioctl` failing with `ENOTTY`. A trace build (a SIGSYS handler
+     instead of the kill) found no other call over the whole smoke test.
   5. **Hand-edit events end to end** within Q3, and the probe's runs
      within 3 seconds.
   6. **Q4 on btrfs in QEMU:** 64 writes with two `fsync`s each inside 2
@@ -1119,7 +1162,7 @@ Every process here has one thread.
 | R4 | Library (`config.h`, `engine`), Config core (`names`, `client`) |
 | R5 | Library (`engine`), Config core (`client`) |
 | R6 | Library (`config.h`) |
-| R7 | Library (`config.h`, `facade`), Config core (`validate`, `values`, `client`) |
+| R7 | Library (`config.h`, `facade`), Config core (`schema`, `values`, `client`) |
 | R8 | Config core (`client`, `values`) |
 | R9 | Config core (`client`), Library (`engine`) |
 | R10 | Config core (`client`) |
@@ -1160,9 +1203,9 @@ Every process here has one thread.
 | R45 | Config core (`protocol`), Server core (`hub`, `configs`), Gates and tests (`fuzz`) |
 | R46 | Server core (`outbox`), Server edges (`server`), Service kit (`seqpacket`) |
 | R47 | Server core (`hub`) |
-| R48 | Server core (`hub`, `configs`), Config core (`protocol`, `client`) |
+| R48 | Server core (`hub`, `configs`), Config core (`protocol`, `client`), Server edges (`copy`) |
 | R49 | Init (`steps/services`) |
-| R50 | Server edges (`socket`), Server program, Service kit (`seqpacket`) |
+| R50 | Server edges (`socket`, `locations`, `log`), Server program, Service kit (`seqpacket`) |
 | R51 | Server edges (`sandbox_rules`), Server program, Build |
 | R52 | Server program, Server edges (`server`), Server core (`configs`), Service kit (`event_loop`) |
 | R53 | Server core (`NextDue`), Server edges (`server`), Smoke test |
@@ -1171,7 +1214,7 @@ Every process here has one thread.
 | R56 | Init (`core/services`, `steps/services`, `steps/console-shells`) |
 | R57 | Init (`core/services`, `steps/services`) |
 | R58 | KDL writer, Gates and tests (`kdl-core`, `fuzz`) |
-| R59 | Library, Config core, Server core, Server edges, Build, Boundary rules |
+| R59 | Library, Config core, File core, Server core, Server edges, Build, Boundary rules |
 | R60 | Probe |
 | R61 | Smoke test |
 | R62 | Gates and tests, Testing |
@@ -1270,6 +1313,7 @@ whose name has a folder.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-15 | Server edges, Testing | `fchmodat` through musl replaces the raw `fchmodat2` call; `sandbox_rules.cc` is in `server/`; the sandbox list is final | Spike items 2 and 4 |
 | 2026-11-15 | Config core | `Written` carries the server's value for each rejected key | Spike: R39 |
 | 2026-11-15 | Config core, Library, Boundary types | Values are indexed by a keys-only `KeyId` at every boundary; groups have no slot | architecture-reviewer 2 (spike 1): three index spaces for one config |
 | 2026-11-15 | Library, Boundary rules | `config.h` holds only the spec's API; the socket-path seam and keys by `KeyId` live in `sys/internal.h` through a friend `detail::Internal`; `types.h` drops `KeySpec` | architecture-reviewer 4, spec-reviewer 6 (spike 1): test hooks and reflection in the public header |
@@ -1280,11 +1324,14 @@ whose name has a folder.
 | 2026-11-15 | Server core | `Loader` gets every document; `Configs` entries have the states `current`, `read-failing` and `unreachable`, each with its own due times; a write takes `StampOf`, not a repair walk; calls return outcomes, with `Configs`' own problem and key types; `Configs` owns which client has which config | architecture-reviewer 1, 3, 5, 8 and 11 (spike 1) |
 | 2026-11-15 | Server core | `Files` gives `std::expected<…, FileFailure>` for every call and has no `PathOf`; `layout.h` spells the layout and the staging names (`.kdl.new`, `.Copy`); `repair.h` decides a failed copy's outcome; `Prune` counts exact names only; `Render` can fail | architecture-reviewer 6, 7, 10, bug-reviewer 4, security-reviewer 4 and 7 (spike 1) |
 | 2026-11-15 | Server core | The Hub's contract is `Flushed(conn, now)`, `Closed`, `TakeDirty`, `Front` and `Pop`; it limits `app` to 96 connections and maps `Configs`' problems to refusals; the outbox ends a connection past 256 KiB; `messages.h` alone puts client text in a line | architecture-reviewer 1 and 5, security-reviewer 1 and 2 (spike 1) |
+| 2026-11-15 | Server edges, Server program | `Server` class instead of `RunServer`; `startup` splits into `socket`, `locations` and `log`, the one log made in `main.cc`; the copy is recursive to 16 levels; the watcher drops a descriptor on its folder's move or delete, re-adds every time, keeps every path per descriptor and handles `IN_Q_OVERFLOW` | architecture-reviewer 5 and 12, spec-reviewer 20, bug-reviewer 3 and 13, resource-leak-reviewer 3 (spike 1) |
 | 2026-11-15 | Probe | The command flow is in `probe/core` over a `ProbeConfig` port; `probe/sys` holds the schemas and the one `epoll` | architecture-reviewer 13 (spike 1) |
 | 2026-11-15 | Init | One `service_row` table with `prepare`, `before_start` and `on_release` hooks; paths checked for truncation | architecture-reviewer 14 (spike 1) |
 | 2026-11-15 | Build | `libconfig.a` holds only `sys/` and the client side of `core/`; an app links it with `libservicekit.a` | architecture-reviewer 9 (spike 1) |
+| 2026-11-15 | State and concurrency | Inline `fsync`s on the loop are accepted | performance-reviewer 1 (spike 1) |
 | 2026-11-15 | Server core | `Configs` counts the entries kept with no client, and `Open` of a new address past 64 gives `too many kept`, which the Hub refuses `limit` | resource-leak-reviewer 1 (spike 1); user decision |
 | 2026-11-15 | Server core | `Configs` keeps each client in conflict's own schema and checks a write's paths against its client's schema | spec-reviewer 2 (spike spec 1): R39 and R45 now check against the schema the client opened with |
+| 2026-11-15 | Server edges | `Prepare` removes a leftover `.Copy` of any kind | spec-reviewer 7 (spike spec 1): R24 now says so |
 | 2026-11-15 | Config core, Boundary types | Only `opened` is indexed by `KeyId` on the wire; `write`, `written` and `changed` carry key paths, turned into `KeyId`s by `ClientSession` and `Configs` | architecture-reviewer 1 (spike design 1): the KeyId sentence contradicted the protocol |
 | 2026-11-15 | Library, Boundary types | The facade's `Dispatch()` gives a `detail::Event` per change event, with its `ChangedKeys` and its values | architecture-reviewer 2 (spike design 1): the typed half couldn't get an event's values |
 | 2026-11-15 | State and concurrency, Errors | The Hub keeps no handle map; every `Log` user is listed | architecture-reviewer 3 (spike design 1): two sections lagged the corrections |
@@ -1300,6 +1347,7 @@ whose name has a folder.
 | 2026-11-15 | Server core, Server edges | Each `Entry` owns its state, due times and backoffs with one `Due()`, `Act(now)` and `FileEvent(now)`; every load goes through one step with a `LoadCause` that decides the read, the log wording and what a failed read serves; that step calls `Watch` after every load that walks the tree; unwritten changes are clients' keys, and while a client holds the entry R25's keys and a built document; an `unreachable` retry writes only while changes are unwritten. This extends the spike-2 row's failed read for a file event to its retries | spec-reviewer 6 and 16, bug-reviewer 1, 3 and 8, architecture-reviewer 2 and 3 (spike 2): the reload case retried as a write, a write's load never re-watched, every unreachable load counted as unwritten, and the cause was carried by loose flags |
 | 2026-11-15 | Server core, Server edges, Server program | `main.cc` makes one `Layout` from `ScopeRoots` for `ConfigFiles`, `Watcher`, `Loader` and `Configs`, and `messages.h` takes paths from it | architecture-reviewer 1 (spike 2): the core had no designed way to get a path for its lines |
 | 2026-11-15 | Server core | `Accepted` counts `app` and the uids Access gives no app id together against the 96; `FileChanged` only marks the reload | security-reviewer 2, architecture-reviewer 6 (spike 2) |
+| 2026-11-15 | Server edges | Every regular file the server reads is opened by one helper with `O_NONBLOCK`, checked by `fstat` and read to the limit and a byte; removing a folder goes 64 levels | security-reviewer 3, resource-leak-reviewer 4 (spike 2): a FIFO or a growing file in another uid's folder could stall the loop |
 | 2026-11-15 | Config core, File core, Build, Boundary rules, Testing | `fixup` and `migrate` move to a pure `<C>/file/` with its own test kind and include rule; `libconfig.a` takes `core/` and `sys/` by wildcard and `config-lib-kdl` runs over them by folder | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list spelt twice |
 | 2026-11-15 | Probe | `RunProbe(args, ProbeOpener &, Output &)` owns the whole run, usage and a failed open included, over a `ProbeOpener` port | architecture-reviewer 4 (spike 2): the designed `main` couldn't be built |
 | 2026-11-15 | Server core, Testing | `Configs` counts entries with unwritten client keys, held or kept, each by the uid of the last write that left it so; `Open` takes the caller's uid and gives `too many kept` at 64 in all or 48 for `app`, never for uid 0 or `display`; `Close` never drops changes | resource-leak-reviewer 1, security-reviewer 1 (spike 2); user decisions |
@@ -1308,3 +1356,4 @@ whose name has a folder.
 | 2026-11-15 | Probe | `ProbeOpener` gains a connection-free `Keys(version)`; `RunProbe` runs `VersionOf`, `Keys`, `ParseCommand`, `Open` and `RunCommand` in that order; `ProbeConfig` holds only the values | architecture-reviewer 2 (spike-2 design 1): a usage error connected and wrote the probe's file first, and the keys came from two sources |
 | 2026-11-15 | Server core, Traceability | `AccessPolicy::ClassOf(uid)` gives a `CapClass`, which the `Hub` passes to `Configs::Open` and `Configs` keeps per client for `Write`; the cap is counted afresh from the entries at each `Open`, with no running counter | architecture-reviewer 3 (spike-2 design 1): `Configs` would have decided the identity rule apart from `AccessPolicy`, and a counter would have been a second owner of the unwritten state |
 | 2026-11-15 | Server core, Testing | The cap counts only `Entry::Failing()`, derived from client keys unwritten and a `last_write_failed` flag or a state other than `current`; a debounce on a healthy disk counts nothing | spec-reviewer 3 (spike-2 spec 1): R40 now counts only failing configs; user decision |
+| 2026-11-15 | Server edges | Folder removal's 64 levels cover R20's leftover `.kdl.new`; a staging name still taken fails the write or `Prepare` that needs it | spec-reviewer 4 (spike-2 spec 1): the spec's row now names them |
