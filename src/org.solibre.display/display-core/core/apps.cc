@@ -8,12 +8,12 @@
 
 namespace solibre::display {
 
-std::optional<AppId> AppTable::Add() {
+std::optional<AppId> AppTable::Add(std::int32_t peer_pid) {
   if (apps_.size() >= kMaxApps) {
     return std::nullopt;
   }
   const AppId app = next_++;
-  apps_.try_emplace(app);
+  apps_.try_emplace(app).first->second.peer_pid = peer_pid;
   return app;
 }
 

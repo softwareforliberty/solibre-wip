@@ -56,6 +56,9 @@ class Session {
   /// works out for its windows.
   void DamageUnits(const PixelRect &units);
 
+  /// Damages a rectangle in device pixels, cut to the screen.
+  void Damage(const PixelRect &rect);
+
   /// Whether anything changed since the frame on screen (R29).
   [[nodiscard]] bool WantsFrame() const;
 
@@ -78,7 +81,6 @@ class Session {
   [[nodiscard]] PointF PointerPosition() const { return pointer_.Position(); }
 
  private:
-  void Damage(const PixelRect &rect);
   void HandleKey(const KeyPress &key);
   bool HandleButton(const PointerButton &button);
   PointF AfterMove(const PointF &before);

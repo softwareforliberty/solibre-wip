@@ -440,7 +440,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_DEPS_worker-render      = $(CXX_DEPS_display-text)
     # Files of another bundle that a kind's programs link as well: the core
     # reads its files with the KDL parser.
-    CXX_ALSO_display-core     := $(wildcard src/$(KDL_BUNDLE)/core/*.cc)
+    CXX_ALSO_KDL              := $(wildcard src/$(KDL_BUNDLE)/core/*.cc)
+    # The core's model checks a worker's `hello` with the generated worker
+    # codec, which the shared transport comes with.
+    CXX_ALSO_display-core     := $(CXX_ALSO_KDL) \
+        $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc) $(PROTOGEN_DIR)/worker.cc
     CXX_ALSO_display-protocol = $(PROTOGEN_DIR)/all_types.cc \
         $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .cc,$(PROTOCOLS)))
     # The helper's tests and the core's system tests link the generated seat
@@ -448,10 +452,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_seat-core        = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_seat-sys         = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_seat-process     = $(PROTOGEN_DIR)/seat.cc
-    CXX_ALSO_display-sys      = $(CXX_ALSO_display-core) \
-        $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc) $(PROTOGEN_DIR)/seat.cc
-    CXX_ALSO_display-drawing  := $(CXX_ALSO_display-core)
-    CXX_ALSO_worker-core      = $(CXX_ALSO_display-core) \
+    CXX_ALSO_display-sys      = $(CXX_ALSO_display-core) $(PROTOGEN_DIR)/seat.cc
+    CXX_ALSO_display-drawing  := $(CXX_ALSO_KDL)
+    CXX_ALSO_worker-core      = $(CXX_ALSO_KDL) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
     CXX_ALSO_test-client-core = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_test-client-sys  = $(PROTOGEN_DIR)/app.cc
@@ -465,7 +468,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_worker-sandboxed = $(CXX_ALSO_worker-sys)
     CXX_LIBS_worker-sandboxed = $(CXX_LIBS_worker-sys) -Wl,-z,now
     CXX_DEPS_worker-sandboxed = $(CXX_DEPS_worker-sys)
-    CXX_ALSO_display-text     := $(CXX_ALSO_display-core)
+    CXX_ALSO_display-text     := $(CXX_ALSO_KDL)
     CXX_ALSO_display-render   := $(CXX_ALSO_display-core)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
     cxx_kind_layer = $(lastword $(CXX_LAYERS_$(1)))
@@ -2193,7 +2196,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     DISPLAY_SOURCES   := $(wildcard $(DISPLAY_SRC_DIR)/*.cc $(DISPLAY_SRC_DIR)/*/*.cc)
     DISPLAY_SHARED    := $(wildcard $(SHARED_SRC_DIR)/*.cc)
     # The generated codecs of the interfaces it speaks, for those that have a schema.
-    DISPLAY_CODECS    := $(filter seat,$(PROTOCOLS))
+    DISPLAY_CODECS    := $(filter seat worker,$(PROTOCOLS))
     DISPLAY_OBJECTS   := $(patsubst $(DISPLAY_SRC_DIR)/%.cc,$(DISPLAY_WORK)/%.o,$(DISPLAY_SOURCES)) \
         $(patsubst $(SHARED_SRC_DIR)/%.cc,$(DISPLAY_WORK)/shared/%.o,$(DISPLAY_SHARED)) \
         $(addprefix $(DISPLAY_WORK)/protocol/,$(addsuffix .o,$(DISPLAY_CODECS)))

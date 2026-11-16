@@ -22,7 +22,7 @@ using solibre::display::testing::Expect;
 
 // A new app, which the table must have room for.
 AppId NewApp(AppTable &table) {
-  const auto app = table.Add();
+  const auto app = table.Add(100);
   Expect(app.has_value());
   return app.value_or(0);
 }
@@ -36,11 +36,19 @@ void TestTheSeventeenthAppIsRefusedAndARemovedOneMakesRoom() {
       first = app;
     }
   }
-  Expect(!table.Add().has_value());
+  Expect(!table.Add(100).has_value());
   Expect(table.Size() == 16);
   table.Remove(first);
   Expect(table.Find(first) == nullptr);
-  Expect(table.Add().has_value());
+  Expect(table.Add(100).has_value());
+}
+
+void TestAnAppKeepsThePidOfItsPeer() {
+  AppTable table;
+  const auto first = table.Add(321);
+  const auto second = table.Add(654);
+  Expect(table.Find(first.value_or(0))->peer_pid == 321);
+  Expect(table.Find(second.value_or(0))->peer_pid == 654);
 }
 
 void TestTheSessionNumberCountsTheWorkersStarted() {
@@ -134,6 +142,7 @@ void TestAwaitingForAnAppThatIsGoneChangesNothing() {
 
 int main() {
   TestTheSeventeenthAppIsRefusedAndARemovedOneMakesRoom();
+  TestAnAppKeepsThePidOfItsPeer();
   TestTheSessionNumberCountsTheWorkersStarted();
   TestAFourthCrashWithinAMinuteOfTheFirstOfThreeIsTheLast();
   TestACrashMoreThanAMinuteAfterTheFirstOfThreeIsNotTheLast();

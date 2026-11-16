@@ -9,12 +9,14 @@ namespace {
 
 using solibre::display::CannotReachHelperMessage;
 using solibre::display::CannotSetModeMessage;
+using solibre::display::CannotStartWorkerMessage;
 using solibre::display::FatalMessage;
 using solibre::display::FileProblemMessage;
 using solibre::display::FontMessage;
 using solibre::display::KeymapFallbackMessage;
 using solibre::display::LostHelperMessage;
 using solibre::display::NoScreenMessage;
+using solibre::display::WorkerProblemMessage;
 
 void TestTheMessagesWithNoReason() {
   CHECK(LostHelperMessage() == "display-core: lost the seat helper");
@@ -31,6 +33,13 @@ void TestTheMessagesThatGiveAReason() {
         "display-core: cannot set the mode: Invalid argument");
   CHECK(FatalMessage("epoll_wait", "Bad file descriptor") ==
         "display-core: epoll_wait: Bad file descriptor");
+}
+
+void TestTheWorkerMessages() {
+  CHECK(WorkerProblemMessage(321, "no common version") ==
+        "display-core: worker 321: no common version");
+  CHECK(CannotStartWorkerMessage("Cannot allocate memory") ==
+        "display-core: cannot start a worker: Cannot allocate memory");
 }
 
 void TestTheFileAndFontMessages() {
@@ -51,6 +60,7 @@ void TestTheFileAndFontMessages() {
 int main() {
   TestTheMessagesWithNoReason();
   TestTheMessagesThatGiveAReason();
+  TestTheWorkerMessages();
   TestTheFileAndFontMessages();
   return check_status();
 }

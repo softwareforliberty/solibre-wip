@@ -373,16 +373,22 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     the model's `NextDeadline`.
   - `display_model.h`: `DisplayModel`, which owns the `Session` and is made
     from the theme, a `TextShaper &`, a `PixelMapper &` and a
-    `CoreOutput &`. That port has `Send(WorkerId, message)`,
-    `SendTheme(WorkerId)` (the `theme` and every `font`),
-    `Request(SeatPurpose, seat request)`, `StartWorker(AppId, WorkerId)`
-    (which sends `start-worker` with the purpose of starting that worker),
-    `CloseApp(AppId)`, `Print(line)` and `RecordChanged()`. It implements
+    `CoreOutput &`. That port has `Send(WorkerId, message)` (a message with no
+    descriptor), `SendTheme(WorkerId)` (the `theme` and every `font`),
+    `Request(SeatPurpose, const seat::Signal &)`, `StartWorker(AppId,
+    WorkerId) -> std::expected<void, int>` (which sends `start-worker` with
+    the purpose of starting that worker, over the app's adopted copy, and
+    gives the errno when it can't make the channel or the request, which the
+    model handles as R18's error reply), `CloseApp(AppId)`, `Print(line)`,
+    `WriteRecord(text) -> bool` (R43) and `Reason(errno)`. It implements
     `FrameSource`. Its handlers are:
-    - `OnAppConnection() -> std::optional<AppId>` (R17's limit of 16, which
-      the model alone counts, and the new `AppId`; empty when the limit is
-      reached, and the edge then closes the connection unread; the uid
-      check is the edge's);
+    - `OnAppConnection(pid) -> std::optional<AppId>` (R17's limit of 16,
+      which the model alone counts, and the new `AppId`, with the peer's
+      pid for R47's line; empty when the limit is reached, and the edge then
+      closes the connection unread; the uid check is the edge's). It starts
+      no worker: the edge gives `WorkerChannels` the connection under that
+      `AppId`, then calls `OnAppAdopted(AppId)`, which calls `StartWorker`,
+      so no descriptor is staged between them;
     - `OnSeatReply(SeatPurpose, const seat::Reply &)` (R18's error, R20's
       next start, a worker's pid) and `OnEnded(const seat::Ended &)` (R47);
     - `OnWorker(WorkerId, worker::FromWorker, now)` (R34, R35, R37, R41);
@@ -721,9 +727,10 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
 ## Flows
 
 - **Handoff** (R16 to R18, R9, R21, R23): an app connects, and `Accept`
-  checks the uid. `OnAppConnection` checks the count, adds the app to
-  `AppTable` under a new `AppId` and calls `StartWorker(app, worker)`; when
-  it gives no `AppId`, the edge closes the connection unread. The edge
+  checks the uid. `OnAppConnection` checks the count and adds the app to
+  `AppTable` under a new `AppId`; when it gives no `AppId`, the edge closes
+  the connection unread. The edge adopts the connection under that `AppId`
+  and calls `OnAppAdopted`, which calls `StartWorker(app, worker)`. The edge
   makes a socket pair and asks the helper for `start-worker` with the app
   connection and one end, then closes that end. `Processes` checks both
   descriptors, and `ProcessTable::Start` forks and `execveat`s
@@ -1107,3 +1114,5 @@ folders under their new paths.
 | 2026-11-16 | Display core (`seat_queue`, `startup`) | `SeatPurpose` is a variant of `StartsWorker`, `StartsTestClient` (a startup entry's index) and `SignalsWorker`; `SeatQueue::Waiting()` tells an answer with no request waiting from one for a request sent with no purpose. `StartupQueue::Next(now)` gives the next entry's index and title when its turn has come, `FirstWindowShown()` ends the wait for the one started last, and `NextDeadline()` is the time its 5 seconds end. | Building 5.1: the design named the calls, not their shapes. |
 | 2026-11-16 | Display core (`window_record`) | `WindowRecord::Text(stack, pid_of, scale)` is static and takes the worker pids from a `PidOf` function (0 for a worker with none); `Changed()`, `Attempted(now, written)` and `NextWrite(now)` decide the writes as `FrameStats` does, so a change while a write waits never pushes it back. | Building 5.2: the stack holds a `WorkerId`, not a pid, and the model owns the pids. |
 | 2026-11-16 | Display core (`frame_pump`, `session`) | `FrameSource` is `WantsFrame`, `BuildFrame(buffer)`, `FrameShown`, `OnTime(now)` and `NextDeadline()`. Every `FramePump` step carries the one next timer, `AfterInput` takes the time, `AfterTimer` gives the time to the source and then the next draw, and `AfterWrite(now)` follows a write of the frame times. `Session` has `MovePointer` for each motion, `SetCardUnderPointer`, `DamageUnits`, a `Handle` that says whether the variant changed, and a `BuildFrame` over the `WindowStack`. | Building 5.3: the design named the calls, not their shapes; `AfterTimer` gives the next draw (spike-1 bug-reviewer 2: damage from `OnTime` waited for another event) and the timer comes from the source (spike-1 architecture-reviewer 1). |
+| 2026-11-16 | Display core (`OnAppConnection`, `OnAppAdopted`, `StartWorker`, `app_socket`, `worker_channels`), Flows (Handoff) | The model reserves the `AppId` (keeping the peer's pid), the edge adopts the connection under it, then the model starts the worker; `StartWorker` reports a failure as an errno; `Accept` gives the peer's pid. | spike-1 architecture-reviewer 7 (a staged descriptor), bug-reviewer 13 and resource-leak-reviewer 7 (R18's failures), spec-reviewer 28 (R47's pid). |
+| 2026-11-16 | Display core (`display_model`) | `CoreOutput` sends only messages without a descriptor through `Send`, asks the helper to signal through `Request(SeatPurpose, seat::Signal)`, writes the window record through `WriteRecord` and words an errno through `Reason`; it has no `RecordChanged`, as the model decides the record's writes. The model checks a worker's first message and its `hello` with the generated `Agree`, so the core links the worker codec. A worker killed for a protocol error is marked, and its end is R47's crash (5.6). | Building 5.4: the design named the calls, not their shapes. |

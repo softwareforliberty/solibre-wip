@@ -26,6 +26,9 @@ struct Awaited {
 };
 
 struct AppState {
+  /// The process the connection came from, which R47's `keeps failing`
+  /// names.
+  std::int32_t peer_pid = 0;
   /// The workers started for this app so far: R23's `session` for the next.
   std::uint32_t sessions = 0;
   /// When the last four workers crashed, oldest first (R47).
@@ -48,8 +51,9 @@ class AppTable {
   static constexpr std::size_t kCrashLimit = 4;
   static constexpr Millis kCrashWindow = 60000;
 
-  /// Holds a new app connection and gives its id; nothing at the limit.
-  [[nodiscard]] std::optional<AppId> Add();
+  /// Holds a new app connection from the process `peer_pid` and gives its
+  /// id; nothing at the limit.
+  [[nodiscard]] std::optional<AppId> Add(std::int32_t peer_pid);
   [[nodiscard]] AppState *Find(AppId app);
   void Remove(AppId app) { apps_.erase(app); }
   [[nodiscard]] std::size_t Size() const { return apps_.size(); }

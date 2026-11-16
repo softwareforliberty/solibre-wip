@@ -221,8 +221,8 @@ the developer through `make run` and `make smoke-test`.
   unread. It never reads from or writes to an app connection.
 - **R18:** For each app connection it takes, the core makes a core channel
   and sends `start-worker` with the app connection and the channel's other
-  end. An error reply prints `cannot start a worker` and closes the app
-  connection. The core keeps its own copy of the app connection, only to
+  end. An error reply, or a failure to make the channel or the request,
+  prints `cannot start a worker` and closes the app connection. The core keeps its own copy of the app connection, only to
   give a restarted worker (R47), until R47 closes it.
 - **R19:** display-core R13 holds, except that the core also holds the app
   socket, app connections, core channels, and the descriptors workers send
@@ -963,3 +963,4 @@ None.
 | 2026-11-15 | R37 | A frame with no damage on screen is shown at once; a buffer replaced before it was shown is released when the next `frame` arrives. | spike-1 spec-reviewer 30, bug-reviewer 6: a frame off screen was never shown, so its worker ran out of buffers and was killed. |
 | 2026-11-15 | Window record | The worker pid is 0 while a window's worker has none. | spike-1 spec-reviewer 27. |
 | 2026-11-15 | Window record | The record's numbers are device pixels. | spec-5 spec-reviewer 3. |
+| 2026-11-16 | R18 | A failure to make the channel or the request is handled as an error reply. | spike-1 bug-reviewer 13, resource-leak-reviewer 7. |

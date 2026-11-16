@@ -1,5 +1,6 @@
 #include "messages.h"
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -40,6 +41,15 @@ std::string FontMessage(std::string_view token, std::string_view path,
 
 std::string KeymapFallbackMessage() {
   return std::string(kPrefix) + "cannot compile the keymap; using the default";
+}
+
+std::string WorkerProblemMessage(std::int32_t pid, std::string_view problem) {
+  return std::string(kPrefix) + "worker " + std::to_string(pid) + ": " +
+         std::string(problem);
+}
+
+std::string CannotStartWorkerMessage(std::string_view reason) {
+  return std::string(kPrefix) + "cannot start a worker: " + std::string(reason);
 }
 
 std::string FatalMessage(std::string_view what, std::string_view reason) {

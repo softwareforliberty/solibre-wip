@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_MESSAGES_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_MESSAGES_H_
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -33,6 +34,13 @@ namespace solibre::display {
 
 /// `display-core: cannot compile the keymap; using the default`
 [[nodiscard]] std::string KeymapFallbackMessage();
+
+/// `display-core: worker <pid>: <problem>`, for a protocol error (R35).
+[[nodiscard]] std::string WorkerProblemMessage(std::int32_t pid,
+                                               std::string_view problem);
+
+/// `display-core: cannot start a worker: <reason>` (R18).
+[[nodiscard]] std::string CannotStartWorkerMessage(std::string_view reason);
 
 /// `display-core: <what failed>: <reason>`, for any other fatal error.
 [[nodiscard]] std::string FatalMessage(std::string_view what,
