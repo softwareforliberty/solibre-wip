@@ -4,10 +4,12 @@
 #define SOLIBRE_DISPLAY_DRAWING_THEME_H_
 
 #include <array>
+#include <cstddef>
 #include <expected>
 #include <map>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "colour.h"
 #include "roles.h"
@@ -37,6 +39,9 @@ struct Theme {
   std::map<std::string, double> radii;
   std::map<std::string, double> spacings;
   std::map<std::string, FontToken> fonts;
+  /// The font tokens' names in the order the file names them, which `fonts`
+  /// (sorted by name) loses; `FontFiles` follows it.
+  std::vector<std::string> font_order;
   /// Read but not yet used.
   std::map<std::string, double> durations;
   /// Role name to token name, for every role of the scene and any other.
@@ -78,8 +83,21 @@ struct ThemeError {
 /// the first problem.
 [[nodiscard]] std::expected<Theme, ThemeError> LoadTheme(std::string_view text);
 
+/// The largest theme file, in bytes: a larger text is refused before it is
+/// parsed (R59).
+inline constexpr std::size_t kMaxThemeBytes = std::size_t{64} * 1024;
+
+/// The most distinct font files a theme's font tokens may name (R59).
+inline constexpr std::size_t kMaxFontFiles = 8;
+
 /// The theme's tokens for `variant`. `theme` must come from `LoadTheme`.
 [[nodiscard]] ResolvedTheme Resolve(const Theme &theme, Variant variant);
+
+/// The distinct files the theme's font tokens name, in the order the tokens
+/// first name them in the file: the one order the core sends the `font`s in
+/// and the worker pairs them by (R28). At most `kMaxFontFiles` for a theme
+/// `LoadTheme` gave.
+[[nodiscard]] std::vector<FontRef> FontFiles(const Theme &theme);
 
 }  // namespace solibre::display
 

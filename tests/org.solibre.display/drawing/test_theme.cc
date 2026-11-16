@@ -1,4 +1,4 @@
-// Covers: display-core R17, R18
+// Covers: display-core R17, R18; scene-workers R59, R28
 //
 // The theme file: every row of the spec's problem table with its `<where>`,
 // the order of the whole-file checks and of the names within one, and
@@ -23,6 +23,8 @@ namespace {
 
 using solibre::display::Colour;
 using solibre::display::ColourRole;
+using solibre::display::FontFiles;
+using solibre::display::FontRef;
 using solibre::display::FontRole;
 using solibre::display::kColourRoleNames;
 using solibre::display::kFontRoleNames;
@@ -74,13 +76,18 @@ std::string RoleLine(std::string_view role, std::string_view token) {
   return "role \"" + std::string(role) + "\" \"" + std::string(token) + "\"";
 }
 
-// The `where` of the first problem in a node added after the sample's.
-std::string NextNode() {
+// How many top-level nodes the sample has.
+std::size_t SampleNodeCount() {
   std::size_t nodes = 0;
   for (const std::string &line : SampleLines()) {
     nodes += line.starts_with(' ') || line == "}" ? 0 : 1;
   }
-  return "node " + std::to_string(nodes + 1);
+  return nodes;
+}
+
+// The `where` of the first problem in a node added after the sample's.
+std::string NextNode() {
+  return "node " + std::to_string(SampleNodeCount() + 1);
 }
 
 std::string Join(const Lines &lines) {
@@ -476,9 +483,10 @@ void TestARoleTheSceneDoesNotUseIsOnlyCheckedForItsNameAndDuplicates() {
 void TestNodeErrorsComeBeforeTheWholeFileChecks() {
   // The theme lacks a role, and ends with a node that is malformed. The
   // sample's last node is gone, and the new one takes its place.
-  ExpectThemes({{"node before whole file",
-                 With("shadow", Without(RoleLine("card.gap", "space"))),
-                 "node 26: malformed node"}});
+  ExpectThemes(
+      {{"node before whole file",
+        With("shadow", Without(RoleLine("card.gap", "space"))),
+        "node " + std::to_string(SampleNodeCount()) + ": malformed node"}});
 }
 
 void TestTheWholeFileChecksRunInTheirOrder() {
@@ -564,6 +572,95 @@ void TestResolveGivesEachFontRoleItsToken() {
   CHECK(light.At(FontRole::kTitle).weight == 400);
 }
 
+// The sample followed by spaces, which KDL ignores, up to `size` bytes.
+std::string PaddedTo(std::size_t size) {
+  std::string text = Join(SampleLines());
+  text.resize(size, ' ');
+  return text;
+}
+
+void TestAFileOver64KiBIsTooLargeWhateverItHolds() {
+  constexpr std::size_t kLimit = 65536;
+  const std::string at_limit = PaddedTo(kLimit);
+  CHECK(at_limit.size() == kLimit);
+  CHECK(LoadTheme(at_limit).has_value());
+  const auto over = LoadTheme(at_limit + " ");
+  CHECK(!over.has_value());
+  if (!over.has_value()) {
+    CHECK(over.error().text == "too large");
+  }
+  // It is refused before it is parsed, so invalid KDL says the same.
+  const auto garbage = LoadTheme(std::string(kLimit + 1, '{'));
+  CHECK(!garbage.has_value());
+  if (!garbage.has_value()) {
+    CHECK(garbage.error().text == "too large");
+  }
+}
+
+std::string FontFile(const std::string &token, const std::string &file,
+                     const std::string &bundle = "org.a") {
+  return "font \"" + token + R"(" bundle=")" + bundle + R"(" file=")" + file +
+         R"(" size=1 weight=1)";
+}
+
+void TestTheNinthDistinctFontFileIsTooMany() {
+  // The sample names A.ttf; seven more make eight distinct files.
+  Lines eight = SampleLines();
+  for (int i = 1; i <= 7; ++i) {
+    eight.push_back(FontFile("f" + std::to_string(i), "f" + std::to_string(i)));
+  }
+  ExpectSays("eight files", eight, "ok");
+  ExpectSays("the ninth", With(FontFile("ninth", "f8"), eight),
+             "ninth: too many fonts");
+  // A token on a file already named is no new file, whatever the count.
+  ExpectSays("a ninth token on a known file",
+             With(FontFile("again", "f3"), eight), "ok");
+  ExpectSays("a ninth token on the sample's file",
+             With(FontFile("sample-file", "A.ttf", "org.example.fonts"), eight),
+             "ok");
+  // The count is of distinct files, so many tokens on one file are fine.
+  Lines many = SampleLines();
+  for (int i = 1; i <= 12; ++i) {
+    many.push_back(FontFile("t" + std::to_string(i), "A.ttf"));
+  }
+  ExpectSays("twelve tokens, one file", many, "ok");
+}
+
+// The files as `bundle/file`, in order.
+std::vector<std::string> Named(const Theme &theme) {
+  std::vector<std::string> names;
+  for (const FontRef &ref : FontFiles(theme)) {
+    names.emplace_back(ref.bundle + "/" + ref.file);
+  }
+  return names;
+}
+
+void TestTheFilesAreGivenInTheOrderTheirTokensFirstNameThem() {
+  Lines lines = SampleLines();
+  lines.push_back(FontFile("beta", "b.ttf"));
+  lines.push_back(FontFile("alpha", "a.ttf"));
+  lines.push_back(FontFile("gamma", "b.ttf"));
+  lines.push_back(FontFile("delta", "A.ttf", "org.example.fonts"));
+  const auto theme = LoadTheme(Join(lines));
+  CHECK(theme.has_value());
+  if (theme.has_value()) {
+    // File order, not the sorted order of the token names (alpha, beta, ...),
+    // with a file named twice once.
+    const std::vector<std::string> wanted = {"org.example.fonts/A.ttf",
+                                             "org.a/b.ttf", "org.a/a.ttf"};
+    CHECK(Named(*theme) == wanted);
+  }
+}
+
+void TestTheSameFileInTwoBundlesIsTwoFiles() {
+  const Lines lines = With(FontFile("other", "A.ttf", "org.b"));
+  const auto theme = LoadTheme(Join(lines));
+  CHECK(theme.has_value());
+  if (theme.has_value()) {
+    CHECK(FontFiles(*theme).size() == 2);
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -599,5 +696,9 @@ int main() {
   TestResolveGivesEachColourRoleTheTokenForTheVariant();
   TestResolveGivesEachRadiusAndSpacingRoleItsToken();
   TestResolveGivesEachFontRoleItsToken();
+  TestAFileOver64KiBIsTooLargeWhateverItHolds();
+  TestTheNinthDistinctFontFileIsTooMany();
+  TestTheFilesAreGivenInTheOrderTheirTokensFirstNameThem();
+  TestTheSameFileInTwoBundlesIsTwoFiles();
   return check_status();
 }

@@ -50,7 +50,10 @@ inline std::string SampleThemeText() {
          "weight=700\n"
          "font \"body\" bundle=\"org.example.fonts\" file=\"b.ttf\" size=14 "
          "weight=400\n"
-         "role \"font.title\" \"title\"\nrole \"font.body\" \"body\"\n";
+         "font \"window-title\" bundle=\"org.example.fonts\" file=\"w.ttf\" "
+         "size=12 weight=600\n"
+         "role \"font.title\" \"title\"\nrole \"font.body\" \"body\"\n"
+         "role \"font.window.title\" \"window-title\"\n";
 }
 
 /// The text of `SampleThemeText` loaded; its load is a test of its own.

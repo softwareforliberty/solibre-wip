@@ -50,16 +50,17 @@ std::string Locate(const FontRef &ref) {
   return "vendor/fonts/" + ref.bundle + "/src/" + ref.file;
 }
 
-std::array<FontToken, 2> Tokens(double title_size = 24,
+std::array<FontToken, 3> Tokens(double title_size = 24,
                                 double title_weight = 700,
                                 double body_size = 14,
                                 double body_weight = 400) {
   const FontRef inter{"me.rsms.inter", "InterVariable.ttf"};
   return {FontToken{"title", inter, title_size, title_weight},
-          FontToken{"body", inter, body_size, body_weight}};
+          FontToken{"body", inter, body_size, body_weight},
+          FontToken{"window-title", inter, 13, 600}};
 }
 
-Fonts Load(const std::array<FontToken, 2> &tokens, double scale = 1) {
+Fonts Load(const std::array<FontToken, 3> &tokens, double scale = 1) {
   auto fonts = Fonts::Load(tokens, scale, Locate);
   CHECK(fonts.has_value());
   return std::move(*fonts);
@@ -84,7 +85,7 @@ void TestTheFontsOfATokenAreLoadedFromTheirLocatedFiles() {
   };
   auto fonts = Fonts::Load(Tokens(), 1, locate);
   CHECK(fonts.has_value());
-  CHECK(asked.size() == 2);
+  CHECK(asked.size() == 3);
   CHECK(asked.at(0).bundle == "me.rsms.inter");
   CHECK(asked.at(0).file == "InterVariable.ttf");
 }
@@ -107,7 +108,7 @@ void TestTheSecondFontsFailureNamesItsToken() {
     return ref.file == "InterVariable.ttf" ? std::string(kInter)
                                            : std::string("missing");
   };
-  std::array<FontToken, 2> tokens = Tokens();
+  std::array<FontToken, 3> tokens = Tokens();
   tokens.at(1).ref.file = "other.ttf";
   auto fonts = Fonts::Load(tokens, 1, locate);
   CHECK(!fonts.has_value());

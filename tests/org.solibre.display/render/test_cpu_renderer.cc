@@ -902,8 +902,10 @@ std::string VendoredFont(const solibre::display::FontRef &ref) {
 // The vendored Inter at the cases' sizes, with the one weight for both roles.
 Fonts Inter(double scale, double weight) {
   const solibre::display::FontRef inter{"me.rsms.inter", "InterVariable.ttf"};
-  const std::array<FontToken, 2> tokens{FontToken{"title", inter, 24, weight},
-                                        FontToken{"body", inter, 14, weight}};
+  const std::array<FontToken, 3> tokens{
+      FontToken{"title", inter, 24, weight},
+      FontToken{"body", inter, 14, weight},
+      FontToken{"window-title", inter, 13, weight}};
   auto fonts = Fonts::Load(tokens, scale, VendoredFont);
   CHECK(fonts.has_value());
   return std::move(*fonts);

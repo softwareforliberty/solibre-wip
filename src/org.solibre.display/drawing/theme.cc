@@ -135,6 +135,10 @@ const Value *FindProperty(const Node &node, std::string_view name) {
   return nullptr;
 }
 
+bool SameFile(const FontRef &a, const FontRef &b) {
+  return a.bundle == b.bundle && a.file == b.file;
+}
+
 enum class Kind { kColour, kRadius, kSpacing, kFont };
 
 // What kind of token a role of the scene names, if it is one.
@@ -360,10 +364,24 @@ class Loader {
                          {*shape->bundle, *shape->file},
                          shape->size->value,
                          shape->weight->value};
-    if (!theme_.fonts.emplace(token, font).second) {
+    if (theme_.fonts.contains(token)) {
       return Problem{token, "duplicate"};
     }
+    if (NamesNewFileBeyondTheLimit(font.ref)) {
+      return Problem{token, "too many fonts"};
+    }
+    theme_.fonts.emplace(token, font);
+    theme_.font_order.push_back(token);
     return std::nullopt;
+  }
+
+  // Whether `ref` is a file no font token named yet, and the theme already
+  // names `kMaxFontFiles` files.
+  [[nodiscard]] bool NamesNewFileBeyondTheLimit(const FontRef &ref) const {
+    return FontFiles(theme_).size() >= kMaxFontFiles &&
+           !std::ranges::any_of(FontFiles(theme_), [&](const FontRef &known) {
+             return SameFile(known, ref);
+           });
   }
 
   Check ReadRole(const Node &node, std::size_t index) {
@@ -447,6 +465,9 @@ const Value &Lookup(const std::map<std::string, Value> &tokens,
 }  // namespace
 
 std::expected<Theme, ThemeError> LoadTheme(std::string_view text) {
+  if (text.size() > kMaxThemeBytes) {
+    return std::unexpected(ThemeError{"too large"});
+  }
   const auto document = kdl::Parse(text);
   if (!document) {
     return std::unexpected(ThemeError{document.error().Message()});
@@ -475,6 +496,19 @@ ResolvedTheme Resolve(const Theme &theme, Variant variant) {
     resolved.fonts.at(i) = Lookup(theme.fonts, theme, kFontRoleNames.at(i));
   }
   return resolved;
+}
+
+std::vector<FontRef> FontFiles(const Theme &theme) {
+  std::vector<FontRef> files;
+  for (const std::string &name : theme.font_order) {
+    const FontRef &ref = theme.fonts.at(name).ref;
+    if (!std::ranges::any_of(files, [&](const FontRef &known) {
+          return SameFile(known, ref);
+        })) {
+      files.push_back(ref);
+    }
+  }
+  return files;
 }
 
 }  // namespace solibre::display
