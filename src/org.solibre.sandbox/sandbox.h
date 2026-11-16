@@ -17,6 +17,9 @@ extern "C" {
 #endif
 
 #define SANDBOX_MAX_RULES 512
+#define SANDBOX_MAX_ARG_RULES 8
+#define SANDBOX_MAX_ARG_VALUES 16
+#define SANDBOX_MAX_ARGS 6 /* the arguments of a system call */
 
 /* A caller that drops the result of sandbox_enter() runs unconfined. */
 #if defined(__GNUC__)
@@ -36,6 +39,21 @@ struct sandbox_rule {
 };
 
 /**
+ * struct sandbox_arg_rule - The values one argument of an allowed call may hold.
+ * @syscall: A call that also has a rule with err 0.
+ * @arg: Which argument, 0 to 5.
+ * @count: How many values, 1 to SANDBOX_MAX_ARG_VALUES.
+ * @values: The values. The call is killed when the argument equals none of
+ *   them; both 32-bit halves of the argument are compared.
+ */
+struct sandbox_arg_rule {
+	int syscall;
+	unsigned int arg;
+	size_t count;
+	const unsigned long *values;
+};
+
+/**
  * sandbox_enter() - Limit every thread of the process to the listed calls.
  * @rules: The calls to allow or fail; may be NULL when @count is 0.
  * @count: How many rules, up to SANDBOX_MAX_RULES.
@@ -50,6 +68,24 @@ struct sandbox_rule {
  */
 int sandbox_enter(const struct sandbox_rule *rules,
 		  size_t count) SANDBOX_MUST_USE;
+
+/**
+ * sandbox_enter_args() - sandbox_enter() with argument rules.
+ * @rules: As sandbox_enter().
+ * @count: As sandbox_enter().
+ * @arg_rules: Up to SANDBOX_MAX_ARG_RULES, at most one for each call; may be
+ *   NULL when @arg_count is 0.
+ * @arg_count: How many.
+ *
+ * A call with an argument rule runs only when that argument holds one of the
+ * rule's values, and is otherwise killed with SIGSYS like an unlisted call.
+ * Uses about 16 KiB of the caller's stack.
+ *
+ * Return: As sandbox_enter(); -EINVAL also for a bad argument rule.
+ */
+int sandbox_enter_args(const struct sandbox_rule *rules, size_t count,
+		       const struct sandbox_arg_rule *arg_rules,
+		       size_t arg_count) SANDBOX_MUST_USE;
 
 #ifdef __cplusplus
 }

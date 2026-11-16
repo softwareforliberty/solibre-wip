@@ -487,10 +487,13 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     channel's theme is in use. It answers each sync once nothing it must
     draw is waiting for a buffer (R30), and does R31's and R33's state.
   - `sys/allow_list.h`: `kAllowList`, a `std::span<const sandbox_rule>` of
-    the calls the worker makes once sandboxed, and `kForbidden`, R21's
-    classes as `SYS_*` numbers, so a test can check that the two don't meet.
+    the calls the worker makes once sandboxed; `kArgRules`, a
+    `std::span<const sandbox_arg_rule>` whose one rule lets `fcntl` run only
+    with `F_GET_SEALS` and `F_ADD_SEALS` (R21); and `kForbidden`, R21's
+    classes as `SYS_*` numbers, so a test can check that the first and last
+    don't meet.
   - `sys/sandbox`: `EnterSandbox()`: `PR_SET_DUMPABLE` 0, then
-    `sandbox_enter(kAllowList)`.
+    `sandbox_enter_args` with `kAllowList` and `kArgRules`.
   - `sys/reconnect`: `BindReconnect(dir fd, pid)` unlinks any stale entry,
     then binds under `umask(0117)` (R33). `AcceptCore(display uid)` takes a
     connection only from a peer whose uid is `display`'s.
@@ -624,7 +627,8 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
 
 ### Documents
 
-- **Job:** R60 to R62, and R57's filesystem-hierarchy rows, each edited in
+- **Job:** R60 to R62, R57's filesystem-hierarchy rows and R56's
+  process-identities rows, each edited in
   the commit of the part it describes, with change log rows as the spec
   says.
 
@@ -807,9 +811,14 @@ Every program is single-threaded, with one event loop. There are no locks.
     and resent `buffer`s, every buffer dropped when its window goes),
     against a fake `WorkerOutput`.
   - `worker-sys`: `test_allow_list` checks that `kAllowList` and `kForbidden`
-    don't meet and that `ioctl` is absent, `test_reconnect` covers the peer
+    don't meet, that `ioctl` is absent, and that `kArgRules` keeps within
+    R56's limits and each of its calls has an `err` 0 rule in `kAllowList`;
+    `test_reconnect` covers the peer
     check and stale entries, and `test_sandboxed` is the spike's sandboxed
-    session, without sanitizers.
+    session, without sanitizers, which also checks that `fcntl` with
+    `F_SETOWN`, `F_SETSIG` or `F_SETFL` dies with `SIGSYS`.
+  - The sandbox's own tests gain the argument rules: a listed value runs,
+    any other is killed, and each bad list R12 refuses.
   - `worker-render` and `display-render`: the [Reference cases](spec.md#reference-cases),
     and R27's damage frames, which must match full redraws.
   - `test-client-core`, init's `core/test_display` and `steps/test_display`
@@ -919,7 +928,7 @@ Every program is single-threaded, with one event loop. There are no locks.
 | R53 | Init (`core/display.c`, `sys/pid1.c`) |
 | R54 | Init (`core/display.c`, `steps/display.c`) |
 | R55 | Build, Gates and tests (`edition_image.bats`) |
-| R56 | Sandbox for musl, Build |
+| R56 | Sandbox for musl (argument rules), Build, Documents |
 | R57 | Bundle files, Build (`mkdisk.sh`), Documents |
 | R58 | Build (`protogen`, stamps), Gates and tests |
 | R59 | Drawing (`theme`, `roles`), Bundle files |
@@ -992,3 +1001,5 @@ folders under their new paths.
 | 2026-11-15 | Gates and tests (`check-seat-imports.sh`) | The allowlist also names `getpeername`, `geteuid` and `sigtimedwait`, which R9, R11 and the pipe gate call and the first list left out. | found building the imports check against the built helper (2.6). |
 | 2026-11-15 | Seat helper (`process_ops`), Testing (audit `seat-process`) | The child closes the pipe's write end before it reads, the parent the read end after `fork`; `pidfd_open` is a seam, and the audit forces it to fail. | design-3 architecture-reviewer 4: a child holding the write end never saw end-of-file. |
 | 2026-11-15 | Seat helper (`process_ops` `Reap`) | `Reap()` reports `ended` only for a child in the table and reaps any other unreported. | spike-2 architecture-reviewer 2: the pipe gate relies on this rule, which the design didn't state. |
+| 2026-11-16 | Sandbox for musl, Scene worker (`allow_list`), Testing, Documents | The sandbox gains argument rules, and `fcntl` runs only with `F_GET_SEALS` and `F_ADD_SEALS`. | spike-1 security-reviewer 1: `F_SETOWN` with `O_ASYNC` let a worker signal other workers. |
+| 2026-11-16 | Scene worker (`allow_list`, `sandbox`), Testing (`test_allow_list`) | `kArgRules` holds the `fcntl` argument rule, and `EnterSandbox` calls `sandbox_enter_args`; the test checks each rule's call has an `err` 0 rule. | design-3 architecture-reviewer 3: `kAllowList` couldn't carry the argument rule. |

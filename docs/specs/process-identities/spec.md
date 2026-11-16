@@ -124,6 +124,12 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
   - one whose rule has `err` from 1 to 4095 doesn't run, and returns -1
     with `errno` set to `err`;
   - every other call is killed by the sandbox.
+
+  `sandbox_enter_args` takes also argument rules, each naming a call that
+  has a rule with `err` 0 and one argument, 0 to 5, with 1 to 16 values;
+  such a call runs only when both 32-bit halves of that argument equal
+  one of the values, and is otherwise killed by the sandbox.
+  `sandbox_enter` is `sandbox_enter_args` with none.
 - **R11:** On both architectures, a call under any architecture other
   than the native one, such as a 32-bit `int 0x80` call on x86-64, is
   killed by the sandbox whatever the rules say. On x86-64, so is a call
@@ -132,8 +138,12 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
   (`no_new_privs` stays as it was and no filter is added) when `rules` is
   `NULL` and `count` isn't 0, `count` is above `SANDBOX_MAX_RULES`, a rule's
   `syscall` is below 0 or above 4095, a rule's `err` is below 0 or above
-  4095, or two rules name the same `syscall`. A `count` of 0 is valid: every
-  later call is killed by the sandbox.
+  4095, or two rules name the same `syscall`. `sandbox_enter_args` returns
+  it, changing nothing, also for more than 8 argument rules, an argument
+  above 5, no values or more than 16, a `NULL` values pointer, a `NULL`
+  `arg_rules` with a count above 0, two argument
+  rules for one call, and one whose call has no rule with `err` 0. A `count`
+  of 0 is valid: every later call is killed by the sandbox.
 - **R13:** When the kernel refuses `no_new_privs` or the filter,
   `sandbox_enter` returns its negative errno and no thread gets the
   filter; `no_new_privs` may stay set. When another thread of the process
@@ -247,16 +257,28 @@ the first row it breaks.
 
 ```c
 #define SANDBOX_MAX_RULES 512
+#define SANDBOX_MAX_ARG_RULES 8
+#define SANDBOX_MAX_ARG_VALUES 16
 
 struct sandbox_rule {
 	int syscall; /* a SYS_* number of the native architecture */
 	int err;     /* 0 to allow the call, or the errno it fails with */
 };
 
+struct sandbox_arg_rule {
+	int syscall;                 /* a call with a rule whose err is 0 */
+	unsigned int arg;            /* 0 to 5 */
+	size_t count;                /* 1 to SANDBOX_MAX_ARG_VALUES */
+	const unsigned long *values; /* the values the argument may hold */
+};
+
 int sandbox_enter(const struct sandbox_rule *rules, size_t count);
+int sandbox_enter_args(const struct sandbox_rule *rules, size_t count,
+		       const struct sandbox_arg_rule *arg_rules,
+		       size_t arg_count);
 ```
 
-`sandbox_enter` is marked `warn_unused_result` on GCC and Clang through
+`sandbox_enter` and `sandbox_enter_args` are marked `warn_unused_result` on GCC and Clang through
 the macro `SANDBOX_MUST_USE`, so a caller that drops the result fails to
 compile under `-Werror`.
 
@@ -395,3 +417,5 @@ None.
 | 2026-11-11 | R3 | Invalid KDL, including a file that isn't UTF-8, prints the parser's or decoder's message. | rebuild-2 spec-reviewer 3: bug-reviewer 1 made a decode error one line. |
 | 2026-11-11 | R24 | R24's `CONFIG_IA32_EMULATION` line is its own clause: revisited once `sandbox-check` no longer needs the proof, not settled by `display-core` or `scene-workers`. | rebuild-3 spec-reviewer 2: the spec and gui.md disagreed on who settles it. |
 | 2026-11-11 | R24, Assumptions | gui.md gives the core's root powers to a seat helper started by init as root; its Open items keep only the runtime folder's owners and modes, and the `CONFIG_IA32_EMULATION` line. | The user chose the seat helper over init taking the requests and over capabilities on the core. |
+| 2026-11-16 | R10 | `sandbox_enter_args` runs a call only when an argument holds one of the rule's values. | scene-workers R56: the worker's `fcntl` runs only with `F_GET_SEALS` and `F_ADD_SEALS`. |
+| 2026-11-16 | R12 | `sandbox_enter_args` returns `-EINVAL` for a bad argument rule, naming each case. | scene-workers R56 and spike-2 spec-reviewer 3. |

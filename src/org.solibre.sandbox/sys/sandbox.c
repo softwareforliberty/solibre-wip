@@ -15,10 +15,17 @@
 
 int sandbox_enter(const struct sandbox_rule *rules, size_t count)
 {
+	return sandbox_enter_args(rules, count, NULL, 0);
+}
+
+int sandbox_enter_args(const struct sandbox_rule *rules, size_t count,
+		       const struct sandbox_arg_rule *arg_rules,
+		       size_t arg_count)
+{
 	struct sock_filter insns[SANDBOX_FILTER_MAX_INSNS];
 	struct sock_fprog prog = { .filter = insns };
-	int err = sandbox_filter_build(rules, count, ARCH_AUDIT, insns,
-				       &prog.len);
+	int err = sandbox_filter_build_args(rules, count, arg_rules, arg_count,
+					    ARCH_AUDIT, insns, &prog.len);
 
 	if (err)
 		return err;

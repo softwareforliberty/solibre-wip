@@ -30,7 +30,8 @@ the developer through `make run` and `make smoke-test`.
 - `src/org.solibre.display/`: the schema (R1), `display-worker`, the test
   client, the helper's process side, and the core's app socket,
   compositing, decorations, input routing and watchdog;
-  `tools/protogen/`; the sandbox helper built for musl (R56); the init's
+  `tools/protogen/`; the sandbox helper built for musl, with argument
+  rules (R56); the init's
   ending of leftover processes (R52 to R54).
 - The Makefile, `scripts/check`, `scripts/audit`, the smoke test, the tests
   and references under `tests/`, the README, the shipped theme and startup
@@ -237,7 +238,8 @@ the developer through `make run` and `make smoke-test`.
   path, creates a socket other than by accepting on its reconnect socket,
   creates a process or a thread, executes a program,
   connects, binds, traces, signals another process, or reads or writes
-  another process's memory, and no `ioctl`. Under it, any call off the list
+  another process's memory, and no `ioctl`; it allows `fcntl` only with
+  `F_GET_SEALS` and `F_ADD_SEALS` (R56). Under it, any call off the list
   is killed by the sandbox (process-identities' definition).
 - **R22:** A worker opens no file. Besides fds 0 to 2 it holds only its
   app connection, its core channel, its reconnect socket, connections on it
@@ -415,7 +417,15 @@ the developer through `make run` and `make smoke-test`.
   meet gui-toolchain R40. `tests/build/edition_image.bats` checks them.
 - **R56:** `src/org.solibre.sandbox` is also built for musl with the
   toolchain, as a static archive the worker links; the init's build of it
-  is unchanged.
+  is unchanged. It gains argument rules: a rule can allow a call only when
+  one given argument equals one of the rule's values, and the call with any
+  other value is killed by the sandbox. Entering takes at most 8 argument
+  rules, each naming an argument from 0 to 5 and holding 1 to 16 values;
+  as in R12, it returns `-EINVAL` and changes nothing for more than 8, an
+  argument outside 0 to 5, no values or more than 16, two argument rules
+  for one call, and an argument rule whose call has no rule with `err` 0.
+  process-identities' R10 and R12 say so, each with a change log row
+  naming this spec's R56.
 - **R57:** `build/solibre.img`'s main partition holds
   `/library/settings/machine/org.solibre.display/startup.kdl`, whose only
   node is `test-client "Solibre"`, a copy of
@@ -927,3 +937,5 @@ None.
 | 2026-11-15 | Schema files | Enum, struct and message names are unique across all three, value and field names within their parent. | spec-5 spec-reviewer 2. |
 | 2026-11-15 | R9, R10 | A failure in the new process before it runs the program gives `ok`, then `ended` exited 127. | spike-1 spec-reviewer 29. |
 | 2026-11-15 | R10 | The 127 rule is stated without R9's closing of descriptors. | spec-5 spec-reviewer 4. |
+| 2026-11-16 | Scope, R21, R56 | The allow-list takes `fcntl` only with `F_GET_SEALS` and `F_ADD_SEALS`, through argument rules the sandbox gains. | spike-1 security-reviewer 1: `F_SETOWN` with `O_ASYNC` let a worker signal every other worker. |
+| 2026-11-16 | R56 | Argument rules' limits (8 rules, arguments 0 to 5, 1 to 16 values) and `-EINVAL` cases are named. | spec-5 spec-reviewer 5. |

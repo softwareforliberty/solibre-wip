@@ -1613,6 +1613,36 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     .PHONY: _kdl
     _kdl: $(KDL_LIB)
 
+    # ── The sandbox helper for musl (scene-workers R56) ───────────────────────
+    # The same sources as the init's archive, compiled with the target
+    # toolchain, for the display worker to link. The init's build above is
+    # unchanged. Its objects follow the toolchain's digest, whose headers they
+    # read, and a flags file installed only when the flags change.
+    SANDBOX_MUSL_WORK  := $(OBJ)/sandbox-musl
+    SANDBOX_MUSL_LIB   := $(SANDBOX_MUSL_WORK)/libsandbox.a
+    SANDBOX_MUSL_FLAGS := $(OBJ)/sandbox-musl-flags
+    SANDBOX_MUSL_CC     = $(CLANG) --config=$(CURDIR)/$(SETTINGS)/target-c.cfg \
+        $(CFLAGS) -O2 $(SANDBOX_CPPFLAGS) $(SANDBOX_INCLUDE)
+    SANDBOX_MUSL_OBJS  := $(patsubst $(BUILD_SANDBOX)/%,$(SANDBOX_MUSL_WORK)/%,$(SANDBOX_OBJS))
+
+    $(SANDBOX_MUSL_FLAGS): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(SANDBOX_MUSL_CC))
+	$(INSTALL_NEW)
+
+    $(SANDBOX_MUSL_WORK)/%.o: $(SANDBOX_SRC_DIR)/%.c $(SANDBOX_MUSL_FLAGS) $(DIGESTS)/toolchain
+	mkdir -p $(dir $@)
+	$(SANDBOX_MUSL_CC) -MMD -MP -c -o $@ $<
+
+    $(SANDBOX_MUSL_LIB): $(SANDBOX_MUSL_OBJS)
+	rm -f $@
+	$(CROSS_COMPILE)ar rcsD $@ $^
+
+    -include $(wildcard $(SANDBOX_MUSL_WORK)/*.d $(SANDBOX_MUSL_WORK)/*/*.d)
+
+    .PHONY: _sandbox-musl
+    _sandbox-musl: $(SANDBOX_MUSL_LIB)
+
     # ── The seat helper (display-core R1 to R8) ───────────────────────────────
     # The helper's own sources, its core and sys layers, and the facts it shares
     # with the display core, compiled with the target's C++ flags and linked

@@ -19,13 +19,18 @@
 #define BPF_JUMP_EQ (BPF_JMP | BPF_JEQ | BPF_K)
 #define BPF_RETURN (BPF_RET | BPF_K)
 
-/* Runs the program on a call of the given number and architecture. */
-static inline uint32_t bpf_run(const struct sock_filter *prog, unsigned len,
-			       uint32_t nr, uint32_t arch)
+/* Runs the program on a call of the given number, architecture and
+ * arguments (NULL for six zeros). */
+static inline uint32_t bpf_run_args(const struct sock_filter *prog,
+				    unsigned len, uint32_t nr, uint32_t arch,
+				    const uint64_t args[6])
 {
 	struct seccomp_data data = { .nr = (int)nr, .arch = arch };
 	uint32_t acc = 0;
 	unsigned pc = 0;
+
+	if (args != NULL)
+		memcpy(data.args, args, sizeof(data.args));
 
 	while (pc < len) {
 		const struct sock_filter *insn = &prog[pc++];
@@ -44,6 +49,13 @@ static inline uint32_t bpf_run(const struct sock_filter *prog, unsigned len,
 	}
 	CHECK(!"the program ran off its end");
 	return 0;
+}
+
+/* Runs the program on a call with all arguments 0. */
+static inline uint32_t bpf_run(const struct sock_filter *prog, unsigned len,
+			       uint32_t nr, uint32_t arch)
+{
+	return bpf_run_args(prog, len, nr, arch, NULL);
 }
 
 #endif /* BPF_RUN_H */

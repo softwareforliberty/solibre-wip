@@ -1,4 +1,4 @@
-/* Covers: process-identities R10, R11, R12, R13, R14 */
+/* Covers: process-identities R10, R11, R12, R13, R14; scene-workers R56 */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <pthread.h>
@@ -496,6 +496,64 @@ static int after_exec(void)
 	return 0;
 }
 
+#define LISTED_ARG 5ul
+#define HIGH_HALF (1ul << 32)
+
+/* Enters with getgid ruled to take LISTED_ARG as its argument 0. */
+static int enter_with_getgid_ruled(void)
+{
+	static const unsigned long values[] = { LISTED_ARG };
+	const struct sandbox_arg_rule rule = { SYS_getgid, 0, 1, values };
+	struct list l;
+
+	all_but(&l, SYS_getuid, NO_RULE);
+	return sandbox_enter_args(l.rules, l.count, &rule, 1);
+}
+
+static void a_listed_argument_value_runs(void)
+{
+	if (enter_with_getgid_ruled() != 0)
+		_exit(1);
+	if (syscall(SYS_getgid, LISTED_ARG) < 0 || syscall(SYS_getpid) < 0)
+		_exit(1);
+}
+
+static void an_unlisted_argument_value_is_killed(void)
+{
+	if (enter_with_getgid_ruled() != 0)
+		_exit(1);
+	syscall(SYS_getgid, LISTED_ARG + 1);
+}
+
+#if defined(__LP64__)
+static void the_high_half_of_an_argument_counts(void)
+{
+	if (enter_with_getgid_ruled() != 0)
+		_exit(1);
+	syscall(SYS_getgid, LISTED_ARG | HIGH_HALF);
+}
+#endif
+
+static void every_bad_argument_rule_changes_nothing(void)
+{
+	static const unsigned long values[] = { 1 };
+	static const struct sandbox_arg_rule unlisted[] = { { SYS_getuid, 0, 1,
+							      values } };
+	static const struct sandbox_arg_rule no_values[] = { { SYS_getgid, 0, 1,
+							       NULL } };
+	struct list l;
+	int nnp = prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0);
+	int filters = status_field(SECCOMP_FILTERS);
+
+	all_but(&l, SYS_getuid, NO_RULE);
+	CHECK(sandbox_enter_args(l.rules, l.count, unlisted, 1) == -EINVAL);
+	CHECK(sandbox_enter_args(l.rules, l.count, no_values, 1) == -EINVAL);
+	CHECK(sandbox_enter_args(l.rules, l.count, NULL, 1) == -EINVAL);
+	CHECK(sandbox_enter_args(NULL, 1, NULL, 0) == -EINVAL);
+	CHECK(prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) == nnp);
+	CHECK(status_field(SECCOMP_FILTERS) == filters);
+}
+
 int main(int argc, char **argv)
 {
 	if (argc > 1 && !strcmp(argv[1], EXEC_FLAG))
@@ -523,6 +581,12 @@ int main(int argc, char **argv)
 	EXPECT_EXIT(the_no_new_privs_refusal_is_returned);
 	EXPECT_EXIT(the_latest_errno_wins);
 	EXPECT_KILLED(an_errno_does_not_beat_a_kill);
+	EXPECT_EXIT(a_listed_argument_value_runs);
+	EXPECT_KILLED(an_unlisted_argument_value_is_killed);
+#if defined(__LP64__)
+	EXPECT_KILLED(the_high_half_of_an_argument_counts);
+#endif
+	every_bad_argument_rule_changes_nothing();
 	EXPECT_EXIT(filters_are_kept_across_fork);
 	EXPECT_KILLED(filters_are_kept_across_execve);
 	return check_status();
