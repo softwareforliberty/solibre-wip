@@ -10,12 +10,12 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../drawing/fixtures.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/roles.h"
 #include "drawing/theme.h"
-#include "fixtures.h"
 
 // The numbers below are the layout's, worked out by hand from the spec's
 // scene table and the fake shaper's metrics.

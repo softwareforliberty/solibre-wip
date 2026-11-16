@@ -6,14 +6,13 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <memory>
-#include <source_location>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../expect.h"
 #include "drawing/geometry.h"
 #include "protocol/app.h"
 
@@ -33,19 +32,8 @@ using solibre::display::UnitRect;
 using solibre::display::Window;
 using solibre::display::protocol::app::FromApp;
 using solibre::display::protocol::app::NodeKind;
+using solibre::display::testing::Expect;
 namespace app = solibre::display::protocol::app;
-
-// A check that names its caller's line, as CHECK does, but costs the case
-// that calls it no branch of its own: a case here makes many.
-void Expect(bool holds,
-            std::source_location where = std::source_location::current()) {
-  if (!holds) {
-    std::puts((std::string(where.file_name()) + ":" +
-               std::to_string(where.line()) + ": check failed")
-                  .c_str());
-    check_failures++;
-  }
-}
 
 // One of the app's messages, with the fields a case cares about.
 FromApp Create(std::uint32_t window, int width = 100, int height = 80,

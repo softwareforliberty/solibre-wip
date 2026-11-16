@@ -10,6 +10,7 @@
 #include <string>
 
 #include "../../../support/check.h"
+#include "../../drawing/fixtures.h"
 #include "core/input_events.h"
 #include "core/scene.h"
 #include "drawing/colour.h"
@@ -17,7 +18,6 @@
 #include "drawing/geometry.h"
 #include "drawing/roles.h"
 #include "drawing/theme.h"
-#include "fixtures.h"
 
 // The coordinates are the scene's at 1280 by 800 and scale 1, with the fake
 // shaper's metrics: the card at (400, 270), the field at (424, 346) and the

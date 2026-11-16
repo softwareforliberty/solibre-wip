@@ -9,11 +9,11 @@
 #include <optional>
 
 #include "../../../support/check.h"
+#include "../../drawing/fixtures.h"
 #include "core/frame_stats.h"
 #include "core/input_events.h"
 #include "core/scene.h"
 #include "core/session.h"
-#include "fixtures.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {

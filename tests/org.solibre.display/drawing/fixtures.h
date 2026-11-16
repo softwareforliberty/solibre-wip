@@ -1,7 +1,7 @@
 // What the scene and session tests share: a theme with a different colour for
 // each role, and a text shaper that gives each byte a fixed-size glyph.
-#ifndef TESTS_ORG_SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_FIXTURES_H_
-#define TESTS_ORG_SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_FIXTURES_H_
+#ifndef TESTS_ORG_SOLIBRE_DISPLAY_DRAWING_FIXTURES_H_
+#define TESTS_ORG_SOLIBRE_DISPLAY_DRAWING_FIXTURES_H_
 
 #include <cstddef>
 #include <memory>
@@ -121,4 +121,4 @@ class FakeShaper : public TextShaper {
 }  // namespace solibre::display::testing
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
-#endif  // TESTS_ORG_SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_FIXTURES_H_
+#endif  // TESTS_ORG_SOLIBRE_DISPLAY_DRAWING_FIXTURES_H_

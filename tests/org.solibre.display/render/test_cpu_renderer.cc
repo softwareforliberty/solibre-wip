@@ -20,7 +20,7 @@
 #include <vector>
 
 #include "../../support/check.h"
-#include "../display-core/core/fixtures.h"
+#include "../drawing/fixtures.h"
 #include "../text/font_files.h"
 #include "display-core/core/scene.h"
 #include "drawing/colour.h"
