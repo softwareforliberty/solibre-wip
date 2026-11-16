@@ -84,8 +84,9 @@ through `make smoke-test` and `make run`.
 - **Moved aside:** renamed within its folder, never followed, to
   `<name>.broken-<timestamp>`, `<timestamp>` being the UTC time as
   `YYYYMMDDTHHMMSSZ`, with `-2`, `-3` and so on added when the name is
-  taken. Of one entry's moved-aside copies, the 3 newest are kept and
-  older ones removed. Each move is logged.
+  taken. Only a name of exactly that shape is a moved-aside copy; its `T`
+  and `Z` keep it from being an app id. Of one entry's moved-aside copies,
+  the 3 newest are kept and older ones removed. Each move is logged.
 - **Change event:** one call of each of a Config's `OnChange` listeners
   (R13).
 - **Logged:** the server writes the line of [Messages](#messages) to
@@ -220,7 +221,11 @@ through `make smoke-test` and `make run`.
 
 - **R19:** The server keeps each config in its config file, in the
   [Config file](#config-file) format. The library writes no file, and
-  nothing the server makes has a name beginning with `.`.
+  nothing the server makes has a name beginning with `.`. No name the
+  server makes in a folder for its own use, such as a staging copy (R20,
+  R24) or a moved-aside copy, is a valid name for that folder's own
+  entries: in a scope root no valid app id, in an app folder no valid
+  version, and in a version folder no valid config file name.
 - **R20:** Every write replaces the file atomically: the server writes
   `<config-name>.kdl.new` in the version folder, fsyncs it, renames it over
   the config file, then fsyncs the folder. After a crash at any point, the
@@ -937,6 +942,13 @@ services/org.solibre.config/manifest.kdl      file 0644
   from the newest stored version below it, as the instruction's
   `MigrateFrom` line says, whatever higher versions are stored. Not
   chosen: starting from the defaults whenever a higher version is stored.
+- User decision, who owns the settings roots (R54, R76): `config` owns
+  both scope roots, so R76's protection of a reserved app folder, such as
+  display-core R57's root-owned one, is enforced only by the server's
+  code, not by the kernel. A compromised server could rename or replace
+  it. This is revisited when accounts arrive. Not chosen: sticky
+  `root:config 1775` roots, which would stop R24 replacing a wrong-owned
+  app folder, or moving system components' settings out of the roots.
 
 ## Open questions
 
@@ -955,11 +967,14 @@ None.
 | 2026-11-15 | R17 | Unsaved Edits aren't sent on a reconnect | Spike: R17 said every unacknowledged Edit, and R10 sends an unsaved one only on Save |
 | 2026-11-15 | R4 | Open is refused `limit` when the process can't make the Config's own descriptors | spec-reviewer 5, bug-reviewer 12 (spike 1): R4's closed list didn't cover descriptor exhaustion |
 | 2026-11-15 | R17 | Get is the server's values with every pending Edit applied, unsaved ones included | spec-reviewer 15 (spike 1): the sentence read as dropping unsaved Edits from Get |
+| 2026-11-15 | R19, Definitions | No name the server makes for itself is a valid app id, version or config file name; only a name of exactly the moved-aside shape is a moved-aside copy | bug-reviewer 4, security-reviewer 4 (spike 1): `<app>.new` and `org.example.broken-…` were other apps' folders |
 | 2026-11-15 | R36, Migrations | A migration keeps the source's other top-level nodes and the `config` node's other properties; a path names the last node of its name, and an operation acts on that one only | spec-reviewer 17, bug-reviewer 9 (spike 1): which nodes a migration carries and which it acts on were unstated |
 | 2026-11-15 | R56 | The keeps-failing line is printed again only after a run of more than 10 seconds | spec-reviewer 14 (spike 1): the two clauses disagreed on a run of exactly 10 seconds |
 | 2026-11-15 | R59 | A client links `libconfig.a` with `libservicekit.a` | architecture-reviewer 9 (spike 1): an app's link line needs the kit |
 | 2026-11-15 | Schema rules | Rule 6 bounds migration paths to 8 names | security-reviewer 7 (spike 1): a deep `Rename` built a document the writer can't write |
 | 2026-11-15 | Constraints | Reuse names the kit's `event_loop.h`, `unique_fd.h` and `seqpacket.h` | spec-reviewer 22 (spike 1): the move deletes the files it named |
+| 2026-11-15 | Assumptions | `config` keeps both scope roots; R76 is enforced by the server's code only, revisited with accounts | security-reviewer 3 (spike 1); user decision |
+| 2026-11-15 | R19 | A name the server makes in a folder is no valid name for that folder's own entries, level by level | spec-reviewer 1 (spike spec 1): `probe.kdl.new` is a valid app id, so the rule as written contradicted R20 |
 | 2026-11-15 | R4 | `limit` covers the descriptors behind `EventFd()`; a socket that can't be made is an unreachable server | spec-reviewer 3 (spike spec 1): R14 names one descriptor, and the socket's failure read two ways |
 | 2026-11-15 | R16, Limits | The library drops its connection, with no line, for a server message unlike its schema or past 256 KiB unsent | spec-reviewer 6 (spike spec 1): the library's own causes were undescribed and unbounded |
 | 2026-11-15 | R16 | The library also drops for a message it can't decode or naming a key path it lacks; a value of the right kind that fails the library's own checks is served as the default, with no drop | spec-reviewer 13, bug-reviewer 4 (spike 2): the library dropped for causes R16 didn't name, and an older library looped dropping a value a newer server accepts |

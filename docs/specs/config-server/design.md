@@ -409,14 +409,25 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
       - `StoredNames(Address)`, for the names limit.
     - `Watches`: `Watch(Address)`, `Unwatch(Address)`.
     - `Log`: `Line(text)`.
+  - `layout.h`: the one place the layout is spelt: `ScopeRoots {edition
+    path, machine path}`, and `Layout`, made once in `main.cc` from them
+    and passed to `ConfigFiles`, `Watcher`, `Loader` and `Configs`. It
+    gives an `Address`'s folder names and file name, its absolute path,
+    which `messages.h` takes for log lines, and the staging names,
+    `<name>.kdl.new` for a file and `<name>.Copy` for a folder, whose
+    capital letter no app id or version has (R19). `Files` has no
+    `PathOf`.
   - `repair.h`: `Decide(EntryFacts {kind, uid, gid, mode, exists},
     EntryRule {kind, mode}, Owner, bool reserved_app_folder) -> Repair`.
     A `Repair` is none, create, chmod, replace by copy, move aside then
     create, or leave. The rules come from the spec's
     [Owners and modes](spec.md#owners-and-modes), R24, R28 and R76.
+    `AfterFailedCopy(Repair) -> Repair` decides what a failed copy
+    becomes (R24's move aside and rebuild), and `kRepairRounds` bounds
+    how often one entry is repaired in one `Prepare`.
   - `aside.h`: `AsideName(name, utc_seconds, taken)` gives the
     `.broken-YYYYMMDDTHHMMSSZ[-n]` name. `Prune(name, entries)` gives the
-    copies past the newest 3.
+    copies past the newest 3, counting only names of exactly that shape.
   - `access.h`: `AccessPolicy {display uid and bundle, app uid, reserved
     ids}`, built in `main.cc` from `identities.h` and the bundle macros.
     `MayUse(uid, app_id)` is the [Access](spec.md#access) table and R76.
@@ -983,12 +994,12 @@ Every process here has one thread.
 | R16 | Config core (`client`, `backoff`), Library (`engine`) |
 | R17 | Config core (`client`) |
 | R18 | Config core (`client`), Library (`engine`) |
-| R19 | Server core (`document`), Server edges (`config_files`), Boundary rules |
+| R19 | Server core (`document`, `layout`, `aside`), Server edges (`config_files`), Boundary rules |
 | R20 | Server edges (`config_files`) |
 | R21 | Server core (`configs`) |
 | R22 | Server edges (`tree`, `config_files`), Boundary rules |
 | R23 | Server core (`document`), KDL writer |
-| R24 | Server core (`repair`, `aside`, `messages`), Server edges (`tree`, `copy`) |
+| R24 | Server core (`repair`, `aside`, `messages`, `layout`, `load`), Server edges (`tree`, `copy`, `config_files`) |
 | R25 | File core (`fixup`), Server core (`document`, `configs`) |
 | R26 | File core (`fixup`), Server core (`document`, `configs`, `messages`) |
 | R27 | Server core (`document`, `aside`), Server edges (`config_files`) |
@@ -1009,7 +1020,7 @@ Every process here has one thread.
 | R42 | Server core (`access`, `hub`), Service kit (`seqpacket`) |
 | R43 | Server core (`access`), Documents |
 | R44 | Config core (`protocol`), Server core (`hub`) |
-| R45 | Config core (`protocol`), Server core (`hub`), Gates and tests (`fuzz`) |
+| R45 | Config core (`protocol`), Server core (`hub`, `configs`), Gates and tests (`fuzz`) |
 | R46 | Server core (`outbox`), Server edges (`server`), Service kit (`seqpacket`) |
 | R47 | Server core (`hub`) |
 | R48 | Server core (`hub`, `configs`), Config core (`protocol`, `client`) |
@@ -1129,6 +1140,7 @@ whose name has a folder.
 | 2026-11-15 | Config core, Library | A server message that doesn't fit the schema is a lost connection; each change event carries its own values; listeners run by index over those there were when the event began | spec-reviewer 12, bug-reviewer 11 (spike 1) |
 | 2026-11-15 | Library | Open gives `limit` when its descriptors can't be made; past 256 KiB unsent the Engine drops the connection | spec-reviewer 5, resource-leak-reviewer 5 (spike 1) |
 | 2026-11-15 | Config core | `Migrate` takes the source document and keeps its other top-level nodes and properties, acting on the last node of a name | spec-reviewer 17, bug-reviewer 9 (spike 1) |
+| 2026-11-15 | Server core | `Files` gives `std::expected<…, FileFailure>` for every call and has no `PathOf`; `layout.h` spells the layout and the staging names (`.kdl.new`, `.Copy`); `repair.h` decides a failed copy's outcome; `Prune` counts exact names only; `Render` can fail | architecture-reviewer 6, 7, 10, bug-reviewer 4, security-reviewer 4 and 7 (spike 1) |
 | 2026-11-15 | Probe | The command flow is in `probe/core` over a `ProbeConfig` port; `probe/sys` holds the schemas and the one `epoll` | architecture-reviewer 13 (spike 1) |
 | 2026-11-15 | Init | One `service_row` table with `prepare`, `before_start` and `on_release` hooks; paths checked for truncation | architecture-reviewer 14 (spike 1) |
 | 2026-11-15 | Build | `libconfig.a` holds only `sys/` and the client side of `core/`; an app links it with `libservicekit.a` | architecture-reviewer 9 (spike 1) |
@@ -1138,6 +1150,7 @@ whose name has a folder.
 | 2026-11-15 | Library | `Config::Dispatch` rebuilds `T` from `Current()` after the events, so a listener's `Edit` shows | Spike 2: each event's values predate an `Edit` a listener made |
 | 2026-11-15 | Probe, Library | `VersionOf` comes before `ParseCommand(args, keys)`, and `Internal` gives each key's `KeySpec` by `KeyId` | Spike 2: the keys depend on the version, and `ReadKey` needs the constraints |
 | 2026-11-15 | Init, Build | The rows' enum is `service_index`, since `struct service_row` is the table; `_config` links an app with `libconfig.a` and `libservicekit.a` alone | Spike 2: the names clashed; R59's promise became a build step |
+| 2026-11-15 | Traceability | R24's row adds `layout`, `load` and `config_files`; R45's adds `configs` | architecture-reviewer 1 (spike design 2): the rows lagged the round's corrections |
 | 2026-11-15 | Library, Config core, Boundary types, Flows | `Config::Edit` gives the session only the keys `fn` changed, applied over `Current()`; the session gives events one at a time, each with the edits pending at that call laid over it; listeners live in a `std::deque`. This replaces the spike-2 row's remedy, the final rebuild from `Current()`, which only hid the stale write | spec-reviewer 1 and 16, bug-reviewer 6 and 7 (spike 2): a listener's Edit during an earlier event sent keys `fn` never touched, and a listener added during an event could free a running callable |
 | 2026-11-15 | Config core | A message `DecodeServer` rejects, or naming a key path the schema lacks, is a lost connection; a value of the right kind that fails `IsValid` is held as the default, with no drop | spec-reviewer 13, bug-reviewer 4 (spike 2): R16 now says so |
 | 2026-11-15 | Config core, File core, Build, Boundary rules, Testing | `fixup` and `migrate` move to a pure `<C>/file/` with its own test kind and include rule; `libconfig.a` takes `core/` and `sys/` by wildcard and `config-lib-kdl` runs over them by folder | architecture-reviewer 5 (spike 2): the library's half of `core/` was a list spelt twice |
