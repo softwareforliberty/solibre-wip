@@ -1,0 +1,438 @@
+// Covers: scene-workers R49, R50
+//
+// The test client: the window it makes, how it answers its worker's session,
+// and what a click, a key and a close do to its count, its field and its
+// window.
+#include "core/client.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "../../../support/check.h"
+#include "../../expect.h"
+#include "protocol/app.h"
+
+// The numbers are R49's boxes and the cases' keys.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+using solibre::display::Client;
+using solibre::display::ClientMessage;
+using solibre::display::ClientStep;
+using solibre::display::testing::Expect;
+namespace app = solibre::display::protocol::app;
+namespace d = solibre::display;
+
+constexpr int kSwatchFd = 41;
+constexpr std::uint32_t kBackSpace = 0xFF08;
+
+// The message of a type, the one for a node when there are several, or a
+// default one when the transaction holds none (a case checks the count).
+template <typename Message>
+std::vector<Message> Of(const std::vector<ClientMessage> &messages) {
+  std::vector<Message> found;
+  for (const ClientMessage &message : messages) {
+    if (const auto *one = std::get_if<Message>(&message)) {
+      found.push_back(*one);
+    }
+  }
+  return found;
+}
+
+template <typename Message>
+Message ForNode(const std::vector<ClientMessage> &messages,
+                std::uint32_t node) {
+  for (const Message &message : Of<Message>(messages)) {
+    if (message.node == node) {
+      return message;
+    }
+  }
+  return {};
+}
+
+bool EndsWithCommit(const std::vector<ClientMessage> &messages) {
+  return !messages.empty() &&
+         std::holds_alternative<app::Commit>(messages.back());
+}
+
+Client Notes() { return {"Notes", kSwatchFd}; }
+
+app::FromWorker Click(std::uint32_t window = 1,
+                      std::uint32_t region = d::kButtonRegion,
+                      app::RegionKind kind = app::RegionKind::kClicked) {
+  return app::Region{window, region, kind};
+}
+
+app::FromWorker KeyPress(std::string text, std::uint32_t keysym = 0x61,
+                         bool pressed = true, std::uint32_t window = 1) {
+  return app::Key{window, keysym, std::move(text), pressed};
+}
+
+std::string Typed(Client &client, const std::string &text) {
+  (void)client.Handle(KeyPress(text));
+  return client.Typed();
+}
+
+void TestTheWindowIsCreatedWithItsTitleAndSizeAndCommitted() {
+  const std::vector<ClientMessage> window = Notes().Window();
+  const auto create = Of<app::CreateWindow>(window);
+  Expect(create.size() == 1);
+  Expect(create.at(0).window == 1);
+  Expect(create.at(0).title == "Notes");
+  Expect(create.at(0).width == 320);
+  Expect(create.at(0).height == 200);
+  Expect(std::holds_alternative<app::CreateWindow>(window.front()));
+  Expect(EndsWithCommit(window));
+  Expect(Of<app::Commit>(window).size() == 1);
+}
+
+void TestTheRootIsFilledWithTheCardsFill() {
+  const auto root = ForNode<app::SetBox>(Notes().Window(), 0);
+  Expect(root.fill == "card.fill");
+  Expect(root.window == 1);
+}
+
+void TestEachNodesParentIsAddedBeforeIt() {
+  const std::vector<ClientMessage> window = Notes().Window();
+  const auto adds = Of<app::NodeAdd>(window);
+  Expect(adds.size() == 8);
+  std::vector<std::uint32_t> seen = {0};
+  for (const app::NodeAdd &add : adds) {
+    bool parent_known = false;
+    for (const std::uint32_t known : seen) {
+      parent_known = parent_known || known == add.parent;
+    }
+    Expect(parent_known);
+    seen.push_back(add.node);
+  }
+}
+
+void TestTheHeadingGreetsFromTheTitle() {
+  const auto heading = ForNode<app::SetText>(Notes().Window(), d::kHeading);
+  Expect(heading.text == "Hello from Notes");
+  Expect(heading.x == 16);
+  Expect(heading.y == 16);
+  Expect(heading.width == 288);
+  Expect(heading.height == 24);
+  Expect(heading.font == "font.body");
+  Expect(heading.colour == "text.title");
+}
+
+void TestTheButtonIsABoxWithACentredLabelAndARegionOfItsBox() {
+  const std::vector<ClientMessage> window = Notes().Window();
+  const auto button = ForNode<app::SetBox>(window, d::kButton);
+  Expect(button.x == 16);
+  Expect(button.y == 56);
+  Expect(button.width == 120);
+  Expect(button.height == 36);
+  Expect(button.fill == "button.fill");
+  Expect(button.radius == "button.radius");
+  const auto label = ForNode<app::SetText>(window, d::kButtonText);
+  Expect(label.text == "Click");
+  Expect(label.align == app::TextAlign::kCentre);
+  Expect(label.width == 120);
+  Expect(label.height == 36);
+  Expect(label.colour == "button.text");
+  const auto region = ForNode<app::SetRegion>(window, d::kButtonRegion);
+  Expect(region.x == 16);
+  Expect(region.width == 120);
+}
+
+void TestTheLabelIsTheButtonsChildAndTheRegionTheRootsChild() {
+  const auto adds = Of<app::NodeAdd>(Notes().Window());
+  std::uint32_t label_parent = 99;
+  std::uint32_t region_parent = 99;
+  for (const app::NodeAdd &add : adds) {
+    label_parent = add.node == d::kButtonText ? add.parent : label_parent;
+    region_parent = add.node == d::kButtonRegion ? add.parent : region_parent;
+  }
+  Expect(label_parent == d::kButton);
+  Expect(region_parent == 0);
+}
+
+void TestTheCountReadsClicksAndItsTextIsSecondary() {
+  const auto count = ForNode<app::SetText>(Notes().Window(), d::kCount);
+  Expect(count.text == "Clicks: 0");
+  Expect(count.x == 152);
+  Expect(count.y == 62);
+  Expect(count.width == 152);
+  Expect(count.height == 24);
+  Expect(count.colour == "text.secondary");
+}
+
+void TestTheFieldIsABorderedBoxWithItsTypedTextBelow() {
+  const std::vector<ClientMessage> window = Notes().Window();
+  const auto field = ForNode<app::SetBox>(window, d::kField);
+  Expect(field.x == 16);
+  Expect(field.y == 108);
+  Expect(field.width == 288);
+  Expect(field.height == 36);
+  Expect(field.fill == "field.fill");
+  Expect(field.border == "field.border");
+  Expect(field.border_width == 1);
+  Expect(field.radius == "field.radius");
+  const auto text = ForNode<app::SetText>(window, d::kFieldText);
+  Expect(text.x == 8);
+  Expect(text.y == 6);
+  Expect(text.width == 272);
+  Expect(text.height == 24);
+  Expect(text.colour == "text.body");
+}
+
+void TestTheSwatchBorrowsItsDescriptorAndHasItsPixelSize() {
+  const auto swatch = ForNode<app::SetSurfaceOut>(Notes().Window(), d::kSwatch);
+  Expect(swatch.x == 240);
+  Expect(swatch.y == 152);
+  Expect(swatch.width == 64);
+  Expect(swatch.height == 32);
+  Expect(swatch.pixels.fd == kSwatchFd);
+  Expect(swatch.pixels.bytes == 64 * 32 * 4);
+  Expect(swatch.pixel_width == 64);
+  Expect(swatch.pixel_height == 32);
+  Expect(swatch.stride == 256);
+}
+
+void TestTheSwatchsPixelsAreFourColumnsOfSixteen() {
+  const std::vector<std::uint32_t> pixels = d::SwatchPixels();
+  Expect(pixels.size() == 2048);
+  Expect(pixels.at(0) == 0xE04040);
+  Expect(pixels.at(15) == 0xE04040);
+  Expect(pixels.at(16) == 0x40A040);
+  Expect(pixels.at(32) == 0x4060E0);
+  Expect(pixels.at(48) == 0x202020);
+  Expect(pixels.at(63) == 0x202020);
+  // Every row is the same.
+  Expect(pixels.at(2004) == 0x40A040);
+}
+
+void TestASessionIsAnsweredWithAHelloAndTheJoinThenTheWindow() {
+  Client client = Notes();
+  const ClientStep step = client.Handle(app::Session{0});
+  Expect(!step.exit.has_value());
+  Expect(step.send.size() > 3);
+  Expect(std::holds_alternative<app::Hello>(step.send.at(0)));
+  Expect(std::holds_alternative<app::Join>(step.send.at(1)));
+  Expect(std::holds_alternative<app::CreateWindow>(step.send.at(2)));
+  Expect(EndsWithCommit(step.send));
+  const auto hello = Of<app::Hello>(step.send).at(0);
+  Expect(hello.min_version == app::kMinVersion);
+  Expect(hello.max_version == app::kMaxVersion);
+  Expect(Of<app::Join>(step.send).at(0).session == 0);
+}
+
+void TestALaterSessionJoinsWithItsNumberAndMakesTheWindowAgainAsItIs() {
+  Client client = Notes();
+  (void)client.Handle(Click());
+  (void)client.Handle(Click());
+  (void)client.Handle(Click());
+  (void)client.Handle(KeyPress("a"));
+  (void)client.Handle(KeyPress("b"));
+  const ClientStep step = client.Handle(app::Session{2});
+  Expect(Of<app::Join>(step.send).at(0).session == 2);
+  Expect(ForNode<app::SetText>(step.send, d::kCount).text == "Clicks: 3");
+  Expect(ForNode<app::SetText>(step.send, d::kFieldText).text == "ab");
+  Expect(ForNode<app::SetBox>(step.send, d::kButton).fill ==
+         "button.fill.pressed");
+  Expect(Of<app::CreateWindow>(step.send).size() == 1);
+  Expect(EndsWithCommit(step.send));
+}
+
+void TestAClickedButtonAddsOneToTheCountAndCommitsTheCountAndTheFillTogether() {
+  Client client = Notes();
+  const ClientStep step = client.Handle(Click());
+  Expect(client.Clicks() == 1);
+  Expect(step.send.size() == 3);
+  Expect(ForNode<app::SetText>(step.send, d::kCount).text == "Clicks: 1");
+  Expect(ForNode<app::SetBox>(step.send, d::kButton).fill ==
+         "button.fill.pressed");
+  Expect(EndsWithCommit(step.send));
+  Expect(Of<app::Commit>(step.send).size() == 1);
+}
+
+void TestTheFillGoesBackAfterAnotherClick() {
+  Client client = Notes();
+  (void)client.Handle(Click());
+  const ClientStep second = client.Handle(Click());
+  Expect(client.Clicks() == 2);
+  Expect(ForNode<app::SetText>(second.send, d::kCount).text == "Clicks: 2");
+  Expect(ForNode<app::SetBox>(second.send, d::kButton).fill == "button.fill");
+  // The button box is set whole: its place and look are as at the start.
+  const auto button = ForNode<app::SetBox>(second.send, d::kButton);
+  Expect(button.x == 16);
+  Expect(button.radius == "button.radius");
+}
+
+void TestOnlyAClickOfTheButtonsRegionInItsWindowCounts() {
+  Client client = Notes();
+  Expect(client.Handle(Click(1, d::kButtonRegion, app::RegionKind::kPressed))
+             .send.empty());
+  Expect(client.Handle(Click(1, d::kButtonRegion, app::RegionKind::kReleased))
+             .send.empty());
+  Expect(client.Handle(Click(1, d::kButtonRegion + 1)).send.empty());
+  Expect(client.Handle(Click(2)).send.empty());
+  Expect(client.Clicks() == 0);
+}
+
+void TestAPrintableKeyAppendsItsTextAndCommitsTheField() {
+  Client client = Notes();
+  const ClientStep step = client.Handle(KeyPress("x"));
+  Expect(client.Typed() == "x");
+  Expect(step.send.size() == 2);
+  Expect(ForNode<app::SetText>(step.send, d::kFieldText).text == "x");
+  Expect(EndsWithCommit(step.send));
+  Expect(Typed(client, "yz") == "xyz");
+}
+
+void TestTheFieldsTextNodeIsSetWholeWithItsPlace() {
+  Client client = Notes();
+  const auto text =
+      ForNode<app::SetText>(client.Handle(KeyPress("x")).send, d::kFieldText);
+  Expect(text.x == 8);
+  Expect(text.y == 6);
+  Expect(text.width == 272);
+  Expect(text.height == 24);
+  Expect(text.font == "font.body");
+  Expect(text.colour == "text.body");
+}
+
+void TestAKeyThatIsNotAPrintablePressChangesNothing() {
+  Client client = Notes();
+  Expect(client.Handle(KeyPress("x", 0x78, false)).send.empty());
+  Expect(client.Handle(KeyPress("")).send.empty());
+  Expect(client.Handle(KeyPress("\x01")).send.empty());
+  Expect(client.Handle(KeyPress("\x7f")).send.empty());
+  Expect(client.Handle(KeyPress("a\x1b")).send.empty());
+  Expect(client.Handle(KeyPress("\xC2\x85")).send.empty());
+  Expect(client.Handle(KeyPress("x", 0x78, true, 2)).send.empty());
+  Expect(client.Typed().empty());
+}
+
+void TestACodePointBeyondTheC1ControlsIsPrintable() {
+  Client client = Notes();
+  Expect(Typed(client, "\xC2\xA0") == "\xC2\xA0");
+  Expect(Typed(client, "\xC3\xA9") == "\xC2\xA0\xC3\xA9");
+  Expect(Typed(client, "\xE2\x82\xAC") == "\xC2\xA0\xC3\xA9\xE2\x82\xAC");
+}
+
+void TestTheFieldHoldsAtMost32CodePoints() {
+  Client client = Notes();
+  for (int i = 0; i < 31; ++i) {
+    (void)client.Handle(KeyPress("a"));
+  }
+  Expect(client.Typed().size() == 31);
+  // One more fits whole, a longer text is cut at the limit, and then none.
+  const ClientStep cut = client.Handle(KeyPress("bcd"));
+  Expect(client.Typed().size() == 32);
+  Expect(client.Typed().back() == 'b');
+  Expect(ForNode<app::SetText>(cut.send, d::kFieldText).text.size() == 32);
+  Expect(client.Handle(KeyPress("e")).send.empty());
+  Expect(client.Typed().size() == 32);
+}
+
+void TestTheLimitCountsCodePointsNotBytes() {
+  Client client = Notes();
+  for (int i = 0; i < 31; ++i) {
+    (void)client.Handle(KeyPress("\xE2\x82\xAC"));
+  }
+  Expect(client.Typed().size() == 93);
+  (void)client.Handle(KeyPress("\xC3\xA9\xC3\xA9"));
+  // Room for one more code point only.
+  Expect(client.Typed().size() == 95);
+}
+
+void TestBackSpaceRemovesTheLastCodePoint() {
+  Client client = Notes();
+  (void)client.Handle(KeyPress("a"));
+  (void)client.Handle(KeyPress("\xE2\x82\xAC"));
+  const ClientStep step = client.Handle(KeyPress("\b", kBackSpace));
+  Expect(client.Typed() == "a");
+  Expect(ForNode<app::SetText>(step.send, d::kFieldText).text == "a");
+  Expect(EndsWithCommit(step.send));
+  (void)client.Handle(KeyPress("", kBackSpace));
+  Expect(client.Typed().empty());
+}
+
+void TestBackSpaceOnAnEmptyFieldOrAReleaseChangesNothing() {
+  Client client = Notes();
+  Expect(client.Handle(KeyPress("\b", kBackSpace)).send.empty());
+  (void)client.Handle(KeyPress("a"));
+  Expect(client.Handle(KeyPress("\b", kBackSpace, false)).send.empty());
+  Expect(client.Typed() == "a");
+}
+
+void TestACloseRemovesTheWindowAndExits() {
+  Client client = Notes();
+  const ClientStep step = client.Handle(app::Close{1});
+  Expect(step.exit == std::optional<int>(0));
+  Expect(step.send.size() == 2);
+  Expect(Of<app::DestroyWindow>(step.send).at(0).window == 1);
+  Expect(EndsWithCommit(step.send));
+}
+
+void TestACloseOfAnotherWindowIsIgnored() {
+  Client client = Notes();
+  const ClientStep step = client.Handle(app::Close{2});
+  Expect(!step.exit.has_value());
+  Expect(step.send.empty());
+}
+
+void TestAHelloOfACommonVersionIsAnsweredWithNothing() {
+  Client client = Notes();
+  const ClientStep step = client.Handle(app::Hello{1, 1});
+  Expect(step.send.empty());
+  Expect(!step.exit.has_value());
+}
+
+void TestAHelloWithNoCommonVersionEndsItWithAProblem() {
+  Client client = Notes();
+  const ClientStep step = client.Handle(app::Hello{3, 4});
+  Expect(step.exit == std::optional<int>(1));
+  Expect(step.problem == "no common version");
+}
+
+void TestAFocusChangeIsIgnored() {
+  Client client = Notes();
+  const ClientStep step = client.Handle(app::Focus{1, true});
+  Expect(step.send.empty());
+  Expect(!step.exit.has_value());
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestTheWindowIsCreatedWithItsTitleAndSizeAndCommitted();
+  TestTheRootIsFilledWithTheCardsFill();
+  TestEachNodesParentIsAddedBeforeIt();
+  TestTheHeadingGreetsFromTheTitle();
+  TestTheButtonIsABoxWithACentredLabelAndARegionOfItsBox();
+  TestTheLabelIsTheButtonsChildAndTheRegionTheRootsChild();
+  TestTheCountReadsClicksAndItsTextIsSecondary();
+  TestTheFieldIsABorderedBoxWithItsTypedTextBelow();
+  TestTheSwatchBorrowsItsDescriptorAndHasItsPixelSize();
+  TestTheSwatchsPixelsAreFourColumnsOfSixteen();
+  TestASessionIsAnsweredWithAHelloAndTheJoinThenTheWindow();
+  TestALaterSessionJoinsWithItsNumberAndMakesTheWindowAgainAsItIs();
+  TestAClickedButtonAddsOneToTheCountAndCommitsTheCountAndTheFillTogether();
+  TestTheFillGoesBackAfterAnotherClick();
+  TestOnlyAClickOfTheButtonsRegionInItsWindowCounts();
+  TestAPrintableKeyAppendsItsTextAndCommitsTheField();
+  TestTheFieldsTextNodeIsSetWholeWithItsPlace();
+  TestAKeyThatIsNotAPrintablePressChangesNothing();
+  TestACodePointBeyondTheC1ControlsIsPrintable();
+  TestTheFieldHoldsAtMost32CodePoints();
+  TestTheLimitCountsCodePointsNotBytes();
+  TestBackSpaceRemovesTheLastCodePoint();
+  TestBackSpaceOnAnEmptyFieldOrAReleaseChangesNothing();
+  TestACloseRemovesTheWindowAndExits();
+  TestACloseOfAnotherWindowIsIgnored();
+  TestAHelloOfACommonVersionIsAnsweredWithNothing();
+  TestAHelloWithNoCommonVersionEndsItWithAProblem();
+  TestAFocusChangeIsIgnored();
+  return check_status();
+}

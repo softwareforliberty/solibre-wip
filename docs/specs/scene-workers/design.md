@@ -521,9 +521,14 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
 ### Test client: `<T>/`
 
 - **Job:** R49, R50.
-- **Interface:** `core/client.h`: `Client(title)` gives the messages of
-  [Test client window](spec.md#test-client-window), and `Handle(app::FromWorker)`
-  gives the next transaction (R50) or the exit. `main.cc` checks the
+- **Interface:** `core/client.h`: `Client(title, swatch_fd)`; `Window()` gives
+  the messages of [Test client window](spec.md#test-client-window) in one
+  transaction, ending with `commit`, as `ClientMessage`s (the app interface's
+  messages from the app, with `set-surface` as its `Out` form borrowing
+  `swatch_fd`, the descriptor `main.cc` made); and `Handle(app::FromWorker)`
+  gives a `ClientStep`: the next transaction (R50), or the exit status with the
+  problem to print. `SwatchPixels()` gives the pixels `main.cc` writes into
+  the swatch's sealed buffer. `main.cc` checks the
   arguments, connects, makes the swatch's sealed buffer, and runs a `poll`
   loop over the one socket. It links only the C++ runtime.
 
@@ -1013,3 +1018,4 @@ folders under their new paths.
 | 2026-11-16 | Sandbox for musl, Scene worker (`allow_list`), Testing, Documents | The sandbox gains argument rules, and `fcntl` runs only with `F_GET_SEALS` and `F_ADD_SEALS`. | spike-1 security-reviewer 1: `F_SETOWN` with `O_ASYNC` let a worker signal other workers. |
 | 2026-11-16 | Scene worker (`allow_list`, `sandbox`), Testing (`test_allow_list`) | `kArgRules` holds the `fcntl` argument rule, and `EnterSandbox` calls `sandbox_enter_args`; the test checks each rule's call has an `err` 0 rule. | design-3 architecture-reviewer 3: `kAllowList` couldn't carry the argument rule. |
 | 2026-11-16 | Scene worker (`scene_tree`, `WorkerOutput`) | `Apply` takes a `set-surface`'s pixels as `SurfacePixels`, which `Worker` copies out of the memfd through a new `WorkerOutput::MapPixels(Memfd &&, width, height, stride) -> std::expected<SurfacePixels, std::string>`; the pure tree maps nothing. | Building 3.4: `Apply(const app::FromApp &)` alone gave the pure layer no way to read the app's memfd. |
+| 2026-11-16 | Test client (`core/client.h`) | `Client` takes the swatch's descriptor, `Window()` gives the window's messages, and `Handle` gives a `ClientStep`; the messages are `ClientMessage`s, which carry `set-surface` in its borrowed form. | Building 3.6: the pure client must emit `set-surface` without owning a descriptor, and `Client(title)` alone had nowhere to get the descriptor from. |
