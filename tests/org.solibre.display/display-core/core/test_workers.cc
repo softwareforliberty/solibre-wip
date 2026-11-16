@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 
 #include "../../../support/check.h"
@@ -96,6 +97,18 @@ void TestAWindowOfAnIdInUseOrOverTheLimitsIsRefused() {
   Expect(!big.Check(Window(1, 2730, 2730)).has_value());
 }
 
+void TestAWindowMayBeExactlyTheMostDevicePixelsAcross() {
+  const WorkerState two(2, 1, 2.0);
+  Expect(!two.Check(Window(1, 4096, 100)).has_value());
+  Expect(!two.Check(Window(1, 100, 4096)).has_value());
+  Expect(two.Check(Window(1, 4097, 100)).has_value());
+  Expect(two.Check(Window(1, 100, 4097)).has_value());
+  // 5461 * 1.5 = 8191.5 rounds up to 8192, and 5462 * 1.5 is 8193.
+  const WorkerState half(3, 1, 1.5);
+  Expect(!half.Check(Window(1, 5461, 100)).has_value());
+  Expect(half.Check(Window(1, 5462, 100)).has_value());
+}
+
 void TestAWorkerMayHoldEightWindows() {
   Rig rig;
   for (std::uint32_t id = 2; id <= 8; ++id) {
@@ -163,6 +176,13 @@ void TestAFrameNamesAFreeBufferOfItsOwnWindow() {
   Expect(rig.state.OnFrame(MakeFrame(1, 1)) == std::nullopt);
   // The core holds it until it is released.
   Expect(!rig.Ok(MakeFrame(1, 1)));
+}
+
+void TestAFrameForAWindowNotOpenSaysSo() {
+  const Rig rig;
+  const auto problem = rig.state.Check(MakeFrame(3, 1));
+  Expect(problem.value_or("").find("window 3, which is not open") !=
+         std::string::npos);
 }
 
 void TestALaterFrameReleasesAnEarlierOneNotYetShown() {
@@ -263,6 +283,16 @@ void TestAnAnswerWithNothingSentSinceSendsNoSync() {
   Expect(clock.AfterSend(60) == 2);
 }
 
+void TestAnAnswerSendsASyncOnlyForMessagesSentSinceTheLastOne() {
+  SyncClock clock;
+  Expect(clock.AfterSend(0) == 1);
+  Expect(!clock.AfterSend(1).has_value());
+  Expect(clock.Synced(1, 10) == 2);
+  // Nothing was sent while the second was outstanding.
+  Expect(!clock.Synced(2, 20).has_value());
+  Expect(!clock.Outstanding().has_value());
+}
+
 void TestASyncedThatIsNotTheOutstandingOneChangesNothing() {
   SyncClock clock;
   Expect(!clock.Synced(1, 0).has_value());
@@ -298,12 +328,14 @@ void TestTheTableGivesEachWorkerItsOwnId() {
 
 int main() {
   TestAWindowOfAnIdInUseOrOverTheLimitsIsRefused();
+  TestAWindowMayBeExactlyTheMostDevicePixelsAcross();
   TestAWorkerMayHoldEightWindows();
   TestAWindowGoneIsForAWindowOpen();
   TestABufferMustBeForAnOpenWindowAtItsSizeAndStride();
   TestABufferIsInDevicePixelsAtTheScale();
   TestABufferIdInUseOrAThirdBufferIsRefused();
   TestAFrameNamesAFreeBufferOfItsOwnWindow();
+  TestAFrameForAWindowNotOpenSaysSo();
   TestALaterFrameReleasesAnEarlierOneNotYetShown();
   TestAPendingLeaseMovesToTheWindowAndComesBackWhenReleased();
   TestAGoneWindowClosesItsBuffersAndLeases();
@@ -311,6 +343,7 @@ int main() {
   TestASyncedMustAnswerTheOutstandingSync();
   TestTheFirstMessageSendsASyncAndLaterOnesWaitForItsAnswer();
   TestAnAnswerWithNothingSentSinceSendsNoSync();
+  TestAnAnswerSendsASyncOnlyForMessagesSentSinceTheLastOne();
   TestASyncedThatIsNotTheOutstandingOneChangesNothing();
   TestTheOpeningMessagesAreOneSend();
   TestTheTableGivesEachWorkerItsOwnId();

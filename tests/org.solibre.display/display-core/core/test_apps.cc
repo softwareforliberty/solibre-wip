@@ -100,6 +100,28 @@ void TestAwaitedWindowsExpireTogetherAndOneCreatedAgainDoesNot() {
   Expect(table.TakeExpired(99999).empty());
 }
 
+void TestAwaitingAgainReplacesTheWindowsAwaitedBefore() {
+  AppTable table;
+  const auto app = NewApp(table);
+  table.AwaitWindows(app, {1, 2}, 0);
+  table.AwaitWindows(app, {3}, 1000);
+  const auto expired = table.TakeExpired(6000);
+  Expect(expired.size() == 1);
+  Expect(expired.at(0).window == 3);
+}
+
+void TestTheNextDeadlineIsTheEarliestOfEveryAppsWindows() {
+  AppTable table;
+  const auto first = NewApp(table);
+  const auto second = NewApp(table);
+  table.AwaitWindows(first, {1}, 3000);
+  table.AwaitWindows(second, {1, 2}, 1000);
+  Expect(table.NextDeadline() == 6000);
+  table.Recreated(second, 1);
+  table.Recreated(second, 2);
+  Expect(table.NextDeadline() == 8000);
+}
+
 void TestAwaitingForAnAppThatIsGoneChangesNothing() {
   AppTable table;
   table.AwaitWindows(5, {1}, 0);
@@ -117,6 +139,8 @@ int main() {
   TestACrashMoreThanAMinuteAfterTheFirstOfThreeIsNotTheLast();
   TestOnlyTheLastFourCrashesAreKept();
   TestAwaitedWindowsExpireTogetherAndOneCreatedAgainDoesNot();
+  TestAwaitingAgainReplacesTheWindowsAwaitedBefore();
+  TestTheNextDeadlineIsTheEarliestOfEveryAppsWindows();
   TestAwaitingForAnAppThatIsGoneChangesNothing();
   return check_status();
 }

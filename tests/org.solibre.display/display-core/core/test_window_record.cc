@@ -63,6 +63,13 @@ void TestControlBytesInATitleAreEscaped() {
          "0 1 40 72 200 100 1 ok a\\x1b[2J\\x0a\\x7f\xC3\xA9\n");
 }
 
+void TestASpaceInATitleIsKept() {
+  WindowStack stack(1000, 800);
+  stack.Place(WindowKey{1, 1}, "a b", 200, 100);
+  Expect(WindowRecord::Text(stack, PidOf, 1.0) ==
+         "0 1 40 72 200 100 1 ok a b\n");
+}
+
 void TestNoWindowsMakeAnEmptyRecord() {
   const WindowStack stack(1000, 800);
   Expect(WindowRecord::Text(stack, PidOf, 1.0).empty());
@@ -96,6 +103,14 @@ void TestAFailedWriteLeavesTheChangeWaiting() {
   Expect(!record.NextWrite(1001).has_value());
 }
 
+void TestEachFailedWriteWaitsASecondFromItself() {
+  WindowRecord record;
+  record.Changed();
+  record.Attempted(0, false);
+  record.Attempted(1000, false);
+  Expect(record.NextWrite(1001) == 2000);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -104,9 +119,11 @@ int main() {
   TestTheNumbersAreInDevicePixelsRoundedHalvesUp();
   TestAWindowWithNoWorkerHasPidZeroAndAnUnresponsiveOneSaysSo();
   TestControlBytesInATitleAreEscaped();
+  TestASpaceInATitleIsKept();
   TestNoWindowsMakeAnEmptyRecord();
   TestNothingIsWrittenUntilAChangeAndTheFirstWriteIsAtOnce();
   TestALaterWriteWaitsASecondFromTheLastAttemptAndAChangeDoesNotPushItBack();
   TestAFailedWriteLeavesTheChangeWaiting();
+  TestEachFailedWriteWaitsASecondFromItself();
   return check_status();
 }
