@@ -1,0 +1,64 @@
+// The worker's port to the system (R21, R26, R28, R33): its messages to the
+// core and the app, the memory the core and the app send, the fonts and the
+// buffers it draws into. It composes `CoreChannel`, `Buffers` and
+// `DescriptorFonts`; it decides no rule of the protocol.
+#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_OUTPUT_H_
+#define SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_OUTPUT_H_
+
+#include <expected>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "core/worker_output.h"
+#include "render/cpu_renderer.h"
+#include "sys/buffers.h"
+#include "sys/core_channel.h"
+#include "sys/fonts.h"
+#include "text/fonts.h"
+
+namespace solibre::display {
+
+class Output final : public WorkerOutput {
+ public:
+  /// Sends to the app on `app_fd`, to the core on `core`, and keeps buffers in
+  /// `buffers`; all three outlive this.
+  Output(int app_fd, CoreChannel &core, Buffers &buffers)
+      : app_fd_(app_fd), core_(&core), buffers_(&buffers) {}
+
+  void ToCore(const ToCoreMessage &message) override;
+  void ToApp(const protocol::app::FromWorker &message) override;
+  [[nodiscard]] std::expected<std::string, std::string> MapText(
+      protocol::worker::Memfd &&text) override;
+  [[nodiscard]] std::expected<SurfacePixels, std::string> MapPixels(
+      protocol::app::Memfd &&pixels, int width, int height,
+      int stride) override;
+  [[nodiscard]] std::expected<void, std::string> UseTheme(
+      const Theme &theme, double scale, std::vector<UniqueFd> &&fonts) override;
+  [[nodiscard]] TextShaper &Shaper() override;
+  [[nodiscard]] std::expected<BufferId, int> MakeBuffer(int width,
+                                                        int height) override;
+  void SendBuffer(BufferId buffer, WindowId window) override;
+  void DropBuffer(BufferId buffer) override;
+  void Draw(BufferId buffer, const DrawList &list,
+            const Region &region) override;
+  void Exit(int status) override { exit_ = status; }
+
+  /// The status the worker asked to end with, once it has.
+  [[nodiscard]] std::optional<int> ExitStatus() const { return exit_; }
+
+ private:
+  int app_fd_;
+  CoreChannel *core_;
+  Buffers *buffers_;
+  CpuRenderer renderer_;
+  // The files outlive the fonts that read them.
+  std::unique_ptr<DescriptorFonts> files_;
+  std::optional<Fonts> fonts_;
+  std::optional<int> exit_;
+};
+
+}  // namespace solibre::display
+
+#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_OUTPUT_H_

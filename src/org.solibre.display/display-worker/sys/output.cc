@@ -1,0 +1,164 @@
+#include "sys/output.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <expected>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "core/scene_tree.h"
+#include "core/window_buffers.h"
+#include "core/worker_output.h"
+#include "drawing/draw_list.h"
+#include "drawing/geometry.h"
+#include "drawing/glyphs.h"
+#include "drawing/theme.h"
+#include "protocol/app.h"
+#include "protocol/worker.h"
+#include "shared/sealed.h"
+#include "shared/transport.h"
+#include "shared/unique_fd.h"
+#include "sys/fonts.h"
+#include "text/fonts.h"
+
+namespace solibre::display {
+
+namespace {
+
+constexpr std::size_t kBytesPerPixel = sizeof(std::uint32_t);
+
+// What shapes text before a theme's fonts are open: nothing.
+class NoText final : public TextShaper {
+ public:
+  GlyphRun Shape([[maybe_unused]] FontId font,
+                 [[maybe_unused]] std::string_view text) override {
+    return {};
+  }
+};
+
+// Encodes any message and gives the packet; an encoder's refusal of a message
+// our own code built is a bug, so the message is dropped.
+template <typename Message>
+std::optional<Outgoing> Packet(const Message &message) {
+  auto encoded = Encode(message);
+  if (!encoded) {
+    return std::nullopt;
+  }
+  return *std::move(encoded);
+}
+
+}  // namespace
+
+void Output::ToCore(const ToCoreMessage &message) {
+  std::visit(
+      [this](const auto &concrete) {
+        if (const auto packet = Packet(concrete)) {
+          core_->Send(*packet);
+        }
+      },
+      message);
+}
+
+void Output::ToApp(const protocol::app::FromWorker &message) {
+  std::visit(
+      [this](const auto &concrete) {
+        if (const auto packet = Packet(concrete)) {
+          // A message the app can't take at once is dropped (R6).
+          std::ignore = Send(app_fd_, *packet);
+        }
+      },
+      message);
+}
+
+std::expected<std::string, std::string> Output::MapText(
+    protocol::worker::Memfd &&text) {
+  // The descriptor closes once the text is copied out.
+  const protocol::worker::Memfd taken = std::move(text);
+  const auto mapped =
+      MapSealed(taken.fd.Get(), taken.bytes, Protection::kRead, kSealWrite);
+  if (!mapped) {
+    return std::unexpected(mapped.error());
+  }
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+  return std::string(reinterpret_cast<const char *>(mapped->Data()),
+                     mapped->Size());
+}
+
+std::expected<SurfacePixels, std::string> Output::MapPixels(
+    protocol::app::Memfd &&pixels, int width, int height, int stride) {
+  // The descriptor closes once the rows are copied out.
+  const protocol::app::Memfd taken = std::move(pixels);
+  const auto columns = static_cast<std::size_t>(width);
+  const auto rows = static_cast<std::size_t>(height);
+  const auto step = static_cast<std::size_t>(stride);
+  // The scene's own rules judge the size; this only keeps the copy within
+  // the memory the descriptor holds.
+  if (width < 1 || height < 1 || step < columns * kBytesPerPixel) {
+    return std::unexpected("surface size is not one its pixels can have");
+  }
+  const std::size_t needed = ((rows - 1) * step) + (columns * kBytesPerPixel);
+  if (taken.bytes < needed) {
+    return std::unexpected("surface pixels are fewer than its size says");
+  }
+  const auto mapped =
+      MapSealed(taken.fd.Get(), needed, Protection::kRead, kNoSeals);
+  if (!mapped) {
+    return std::unexpected(mapped.error());
+  }
+  auto copy = std::make_shared<std::vector<std::uint32_t>>(columns * rows);
+  const std::span<const std::byte> bytes(mapped->Data(), mapped->Size());
+  const std::span<std::uint32_t> out(*copy);
+  for (std::size_t row = 0; row < rows; ++row) {
+    std::memcpy(out.subspan(row * columns, columns).data(),
+                bytes.subspan(row * step, columns * kBytesPerPixel).data(),
+                columns * kBytesPerPixel);
+  }
+  return SurfacePixels(std::move(copy));
+}
+
+std::expected<void, std::string> Output::UseTheme(
+    const Theme &theme, double scale, std::vector<UniqueFd> &&fonts) {
+  // The old fonts read the old files, so they go first.
+  fonts_.reset();
+  files_ = std::make_unique<DescriptorFonts>(std::move(fonts));
+  auto loaded = Fonts::Load(theme, scale, *files_);
+  if (!loaded) {
+    const FontError &error = loaded.error();
+    return std::unexpected("font " + error.token + ": " + error.path + ": " +
+                           error.reason);
+  }
+  fonts_.emplace(*std::move(loaded));
+  return {};
+}
+
+TextShaper &Output::Shaper() {
+  static NoText none;
+  return fonts_ ? static_cast<TextShaper &>(*fonts_) : none;
+}
+
+std::expected<BufferId, int> Output::MakeBuffer(int width, int height) {
+  return buffers_->Make(width, height);
+}
+
+void Output::SendBuffer(BufferId buffer, WindowId window) {
+  buffers_->Send(buffer, window);
+}
+
+void Output::DropBuffer(BufferId buffer) { buffers_->Drop(buffer); }
+
+void Output::Draw(BufferId buffer, const DrawList &list, const Region &region) {
+  if (PixelTarget *target = buffers_->Target(buffer)) {
+    renderer_.Render(list, region, *target);
+  }
+}
+
+}  // namespace solibre::display

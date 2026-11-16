@@ -362,7 +362,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         display-worker/core display-worker/render
     # The worker's system layer: the allow-list, the sandbox and the edges. It
     # includes the sandbox bundle's header.
-    CXX_LAYERS_worker-sys     := shared drawing display-worker/core \
+    CXX_LAYERS_worker-sys     := shared drawing text render display-worker/core \
         display-worker/sys
     # The test client's pure layer reads only the app interface's codec.
     CXX_LAYERS_test-client-core := shared test-client/core
@@ -410,8 +410,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_display-drawing := -Isrc/$(KDL_BUNDLE)
     CXX_INCLUDES_worker-core    := -Isrc/$(DISPLAY_BUNDLE)/display-worker \
         -Isrc/$(KDL_BUNDLE)
-    CXX_INCLUDES_worker-sys     := -Isrc/$(DISPLAY_BUNDLE)/display-worker \
-        -Isrc/$(KDL_BUNDLE) -I$(SANDBOX_SRC_DIR)
+    CXX_INCLUDES_worker-sys     = -Isrc/$(DISPLAY_BUNDLE)/display-worker \
+        -Isrc/$(KDL_BUNDLE) -I$(SANDBOX_SRC_DIR) $(NATIVE_TEXT_INCLUDES)
     CXX_INCLUDES_test-client-core := -Isrc/$(DISPLAY_BUNDLE)/test-client
     CXX_INCLUDES_worker-render  = -Isrc/$(DISPLAY_BUNDLE)/display-worker \
         -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES)
@@ -442,8 +442,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
     CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)
     # Its tests link the sandbox's C sources as the native archive built below.
-    CXX_LIBS_worker-sys       = $(SANDBOX_NATIVE_LIB)
-    CXX_DEPS_worker-sys       = $(SANDBOX_NATIVE_LIB)
+    CXX_LIBS_worker-sys       = $(SANDBOX_NATIVE_LIB) $(NATIVE_TEXT_LIBS)
+    CXX_DEPS_worker-sys       = $(SANDBOX_NATIVE_LIB) $(CXX_DEPS_display-text)
     CXX_ALSO_display-text     := $(CXX_ALSO_display-core)
     CXX_ALSO_display-render   := $(CXX_ALSO_display-core)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))

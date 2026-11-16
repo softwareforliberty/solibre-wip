@@ -1,0 +1,322 @@
+// Covers: scene-workers R21, R23, R31, R33
+//
+// The worker's driver over its real parts and socket pairs for the core and
+// the app: the first handshake, protocol errors and their statuses, packets
+// skipped before the app's `join`, the end of the worker, and a reconnect.
+#include "sys/driver.h"
+
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <array>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "../../../support/check.h"
+#include "../../expect.h"
+#include "../../scratch_tree.h"
+#include "../../seat-helper/sys/socket_client.h"
+#include "core/worker.h"
+#include "protocol/app.h"
+#include "protocol/worker.h"
+#include "script.h"
+#include "shared/transport.h"
+#include "shared/unique_fd.h"
+#include "sys/buffers.h"
+#include "sys/core_channel.h"
+#include "sys/loop.h"
+#include "sys/output.h"
+#include "sys/reconnect.h"
+
+// The ids and sizes are the cases' own.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+using solibre::display::Buffers;
+using solibre::display::ConnectTo;
+using solibre::display::CoreChannel;
+using solibre::display::Driver;
+using solibre::display::Incoming;
+using solibre::display::Loop;
+using solibre::display::LoopHandler;
+using solibre::display::Output;
+using solibre::display::RunTreeCases;
+using solibre::display::ScratchTree;
+using solibre::display::UniqueFd;
+using solibre::display::Worker;
+using solibre::display::testing::Expect;
+using solibre::display::testing::Is;
+using solibre::display::testing::MakeSocketPair;
+using solibre::display::testing::NextToApp;
+using solibre::display::testing::NextToCore;
+using solibre::display::testing::SendBytes;
+using solibre::display::testing::SendHandshake;
+using solibre::display::testing::SendTo;
+using solibre::display::testing::SocketPair;
+namespace app = solibre::display::protocol::app;
+namespace worker = solibre::display::protocol::worker;
+
+// What the loop gives the driver, passed on, and the loop stopped once the
+// event the case waits for has been handled.
+class Watch final : public LoopHandler {
+ public:
+  enum class Until { kNever, kAppEnded, kReconnected, kLost };
+
+  Watch(Driver &driver, Until until) : driver_(&driver), until_(until) {}
+  void Attach(Loop &loop) { loop_ = &loop; }
+
+  void OnCorePacket(Incoming &&packet) override {
+    driver_->OnCorePacket(std::move(packet));
+  }
+  void OnAppPacket(Incoming &&packet) override {
+    driver_->OnAppPacket(std::move(packet));
+  }
+  void OnAppEnded() override {
+    driver_->OnAppEnded();
+    Stop(Until::kAppEnded);
+  }
+  void OnChannelLost() override {
+    driver_->OnChannelLost();
+    Stop(Until::kLost);
+  }
+  UniqueFd TakeReconnect() override { return driver_->TakeReconnect(); }
+  void OnReconnected() override {
+    driver_->OnReconnected();
+    Stop(Until::kReconnected);
+  }
+
+ private:
+  void Stop(Until event) {
+    if (event == until_) {
+      loop_->Stop(0);
+    }
+  }
+
+  Driver *driver_;
+  Until until_;
+  Loop *loop_ = nullptr;
+};
+
+// A worker over its real parts, a scripted core and a scripted app.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain record of the test's own ends.
+struct Rig {
+  SocketPair app = MakeSocketPair();
+  SocketPair core = MakeSocketPair();
+  CoreChannel channel;
+  Buffers buffers{channel};
+  Output output;
+  Worker worker;
+  std::vector<std::string> printed;
+  Driver driver;
+
+  Rig()
+      : output(app.mine.Get(), channel, buffers),
+        worker((channel.Use(std::move(core.mine)), output)),
+        driver(worker, output, channel,
+               [this](std::string_view line) { printed.emplace_back(line); }) {}
+
+  // Runs a loop over the app and the core until the case's event.
+  int Run(Watch::Until until, int listener = -1,
+          ::uid_t display_uid = ::getuid()) {
+    auto epoll = solibre::display::MakeEpoll();
+    Expect(epoll.has_value());
+    Watch watch(driver, until);
+    Loop loop(*std::move(epoll), channel, watch);
+    watch.Attach(loop);
+    driver.Attach(loop, listener, display_uid);
+    Expect(loop.WatchApp(app.mine.Get()).has_value());
+    // The listener is watched first, so a connection that was waiting is
+    // served before the core's packets that were waiting.
+    if (listener >= 0) {
+      Expect(loop.WatchListener(listener).has_value());
+    }
+    if (channel.Valid()) {
+      Expect(loop.WatchCore().has_value());
+    }
+    return loop.Run();
+  }
+
+  // The first handshake, which `Start` takes.
+  void Begin() {
+    SendHandshake(core.peer.Get(), true);
+    Expect(driver.Start());
+  }
+
+  void Join() const {
+    SendTo(app.peer.Get(), app::Hello{1, 1});
+    SendTo(app.peer.Get(), app::Join{3});
+  }
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+void TestTheCoresFirstHandshakeGivesTheWorkerItsThemeAndTheAppItsSession() {
+  Rig rig;
+  rig.Begin();
+  Expect(rig.worker.Ready());
+  Expect(Is<worker::Hello>(NextToCore(rig.core.peer.Get())));
+  Expect(Is<app::Hello>(NextToApp(rig.app.peer.Get())));
+  const auto session = NextToApp(rig.app.peer.Get());
+  Expect(Is<app::Session>(session));
+  Expect(rig.printed.empty());
+}
+
+void TestAProblemOfTheCoreBeforeTheThemeIsPrintedAndFailsTheStart() {
+  Rig rig;
+  SendTo(rig.core.peer.Get(), worker::Start{3});
+  Expect(!rig.driver.Start());
+  Expect(rig.printed ==
+         std::vector<std::string>{"display-worker: core: expected hello"});
+  Expect(rig.driver.ExitStatus() == 1);
+}
+
+void TestAPacketTheDecoderRejectsBeforeTheThemeFailsTheStart() {
+  Rig rig;
+  SendBytes(rig.core.peer.Get(), {0xFF});
+  Expect(!rig.driver.Start());
+  Expect(rig.printed.size() == 1);
+  Expect(rig.printed.front().starts_with("display-worker: core: "));
+  Expect(rig.driver.ExitStatus() == 1);
+}
+
+void TestACoreThatEndsBeforeItsThemeFailsTheStart() {
+  Rig rig;
+  rig.core.peer.Reset();
+  Expect(!rig.driver.Start());
+  Expect(rig.printed == std::vector<std::string>{
+                            "display-worker: core: the channel ended before "
+                            "the theme"});
+}
+
+void TestAProblemOfTheCoreInTheLoopEndsTheWorkerWithOne() {
+  Rig rig;
+  rig.Begin();
+  SendBytes(rig.core.peer.Get(), {0xFF});
+  Expect(rig.Run(Watch::Until::kNever) == 1);
+  Expect(rig.printed.size() == 1);
+  Expect(rig.printed.front().starts_with("display-worker: core: "));
+}
+
+void TestAProblemOfTheAppEndsTheWorkerWithTwo() {
+  Rig rig;
+  rig.Begin();
+  rig.Join();
+  SendBytes(rig.app.peer.Get(), {0xFF});
+  Expect(rig.Run(Watch::Until::kNever) == 2);
+  Expect(rig.printed.size() == 1);
+  Expect(rig.printed.front().starts_with("display-worker: app: "));
+}
+
+void TestAnAppRuleBrokenAfterTheJoinEndsTheWorkerWithTwo() {
+  Rig rig;
+  rig.Begin();
+  rig.Join();
+  SendTo(rig.app.peer.Get(), app::NodeAdd{1, 5, 0, app::NodeKind::kBox});
+  Expect(rig.Run(Watch::Until::kNever) == 2);
+  Expect(rig.printed.size() == 1);
+  Expect(rig.printed.front().starts_with("display-worker: app: "));
+}
+
+void TestPacketsBeforeTheJoinAreSkippedUndecoded() {
+  Rig rig;
+  rig.Begin();
+  // Neither is a message a decoder takes, and neither is read as one.
+  SendBytes(rig.app.peer.Get(), {0xFF, 1, 2});
+  SendTo(rig.app.peer.Get(), app::Commit{});
+  rig.Join();
+  SendBytes(rig.app.peer.Get(), {0xFF});
+  Expect(rig.Run(Watch::Until::kNever) == 2);
+  Expect(rig.printed.size() == 1);
+}
+
+void TestTheWorkerEndsWithZeroWhenItsAppIsGoneAndItsLastWindowIsClosed() {
+  Rig rig;
+  rig.Begin();
+  rig.Join();
+  SendTo(rig.app.peer.Get(), app::CreateWindow{1, "t", 100, 80});
+  SendTo(rig.app.peer.Get(), app::Commit{});
+  // A peer that closes with the worker's `hello` and `session` unread would
+  // reset the connection and lose what it sent.
+  Expect(Is<app::Hello>(NextToApp(rig.app.peer.Get())));
+  Expect(Is<app::Session>(NextToApp(rig.app.peer.Get())));
+  rig.app.peer.Reset();
+  Expect(rig.Run(Watch::Until::kAppEnded) == 0);
+  // The core saw the window, its two buffers, a first frame and the app gone.
+  const int core = rig.core.peer.Get();
+  Expect(Is<worker::Hello>(NextToCore(core)));
+  Expect(Is<worker::Window>(NextToCore(core)));
+  Expect(Is<worker::Buffer>(NextToCore(core)));
+  Expect(Is<worker::Buffer>(NextToCore(core)));
+  Expect(Is<worker::Frame>(NextToCore(core)));
+  Expect(Is<worker::AppGone>(NextToCore(core)));
+  // The core closes the window: the worker tells it so and ends.
+  SendTo(core, worker::Close{1});
+  Expect(rig.Run(Watch::Until::kNever) == 0);
+  Expect(Is<worker::WindowGone>(NextToCore(core)));
+  Expect(rig.printed.empty());
+}
+
+void TestALostChannelIsToldToTheWorkerAndAReconnectStartsAHandshake(
+    const ScratchTree &tree) {
+  Rig rig;
+  rig.Begin();
+  const auto listener =
+      solibre::display::BindReconnect(tree.Root(), ::getpid());
+  Expect(listener.has_value());
+  if (!listener) {
+    return;
+  }
+  rig.core.peer.Reset();
+  Expect(rig.Run(Watch::Until::kLost, listener->Get()) == 0);
+  const UniqueFd client =
+      ConnectTo(tree.Root() + '/' + std::to_string(::getpid()));
+  Expect(client.Valid());
+  Expect(rig.Run(Watch::Until::kReconnected, listener->Get()) == 0);
+  // The worker's hello is the first thing the new channel carries.
+  const auto first = NextToCore(client.Get());
+  Expect(Is<worker::Hello>(first));
+  Expect(rig.channel.Valid());
+}
+
+void TestAConnectionOfAnotherUidIsRefusedAndTheWorkerGoesOn(
+    const ScratchTree &tree) {
+  Rig rig;
+  rig.Begin();
+  const auto listener =
+      solibre::display::BindReconnect(tree.Root(), ::getpid());
+  Expect(listener.has_value());
+  if (!listener) {
+    return;
+  }
+  const UniqueFd client =
+      ConnectTo(tree.Root() + '/' + std::to_string(::getpid()));
+  Expect(client.Valid());
+  SendBytes(rig.core.peer.Get(), {0xFF});
+  Expect(rig.Run(Watch::Until::kNever, listener->Get(), ::getuid() + 1) == 1);
+  // The stranger saw its connection end; the core's problem is all that was
+  // printed.
+  std::array<char, 4> byte{};
+  Expect(::recv(client.Get(), byte.data(), byte.size(), 0) == 0);
+  Expect(rig.printed.size() == 1);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main(int argc, char **argv) {
+  TestTheCoresFirstHandshakeGivesTheWorkerItsThemeAndTheAppItsSession();
+  TestAProblemOfTheCoreBeforeTheThemeIsPrintedAndFailsTheStart();
+  TestAPacketTheDecoderRejectsBeforeTheThemeFailsTheStart();
+  TestACoreThatEndsBeforeItsThemeFailsTheStart();
+  TestAProblemOfTheCoreInTheLoopEndsTheWorkerWithOne();
+  TestAProblemOfTheAppEndsTheWorkerWithTwo();
+  TestAnAppRuleBrokenAfterTheJoinEndsTheWorkerWithTwo();
+  TestPacketsBeforeTheJoinAreSkippedUndecoded();
+  TestTheWorkerEndsWithZeroWhenItsAppIsGoneAndItsLastWindowIsClosed();
+  RunTreeCases(argc, argv,
+               {TestALostChannelIsToldToTheWorkerAndAReconnectStartsAHandshake,
+                TestAConnectionOfAnotherUidIsRefusedAndTheWorkerGoesOn});
+  return check_status();
+}

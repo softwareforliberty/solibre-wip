@@ -531,8 +531,22 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     `CoreChannel` close it (`TakeLost`), and calls `OnChannelLost()` once,
     so no handler is re-entered from its own port. The loop alone adds and
     removes watches.
-  - `main.cc`: R21's order: it feeds the first channel's packets to
-    `Worker` until `Ready()`, then binds the reconnect socket, enters the
+  - `sys/output`: `Output`, the `WorkerOutput` over `CoreChannel`, `Buffers`
+    and `DescriptorFonts`: it encodes the messages it is given and sends them
+    (to the core through `CoreChannel`, to the app without waiting, R6), maps
+    the core's text and the app's surface pixels through `MapSealed` and
+    copies them out, opens the theme's fonts with `Fonts::Load` and draws a
+    buffer's list with `CpuRenderer`. It decides no protocol rule.
+  - `sys/driver`: `Driver`, the loop's `LoopHandler`: it decodes each core
+    and app packet, skips the app's packets that `Worker` doesn't decode yet
+    (R23), gives `Worker` the messages, prints a protocol error as
+    `display-worker: core: <problem>` (status 1) or `display-worker: app:
+    <problem>` (status 2), stops the loop when `Output` holds an exit status,
+    takes a connection on the reconnect listener only from `display`'s uid,
+    and feeds the first channel's packets to `Worker` until its theme is in
+    use (`Start`).
+  - `main.cc`: R21's order: it builds the parts above, has `Driver::Start` feed
+    the first channel's packets to `Worker` until `Ready()`, then binds the reconnect socket, enters the
     sandbox and runs the loop; it writes no protocol rule of its own. On an
     error it prints the [Messages](spec.md#messages) line and exits.
 
@@ -1051,3 +1065,4 @@ folders under their new paths.
 | 2026-11-15 | Scene worker (`sys/core_channel`, `sys/loop`), Testing (`test_core_channel`) | `Lost()` is `CoreChannel`'s one loss state and a lost channel isn't `Valid()`; the loop stops reading a lost channel and removes its watch before `TakeLost` closes it, and alone adds and removes watches. | spike-2 architecture-reviewer 1: `Valid()` stayed true while lost, and the watch went only as a side effect of the close. |
 | 2026-11-16 | Scene worker (`sys/loop`, `sys/core_channel`) | `Loop` gives each event to a `LoopHandler` (a core packet, an app packet, the app's end, the channel's loss, a connection on the reconnect listener, and the reconnect) so the worker's driver, not the loop, decodes and calls `Worker`; `MakeEpoll()` makes the descriptor before the sandbox; the loop keeps a connection from the listener only while the channel is lost (R33) and closes any other at once; `TakeLost()` closes a lost channel once and `Lost()` stays true until the next `Use`. | Building 4.2: the loop must be testable without a `Worker`, and R33 admits a connection only while there is no channel.
 | 2026-11-16 | Scene worker (`sys/reconnect`, `sys/fonts`) | `BindReconnect` takes the workers' folder as a path, not a directory descriptor (R22: the worker holds no descriptor of a folder), and the listener is non-blocking; `DescriptorFonts` keeps the descriptors it maps. | Building 4.3. |
+| 2026-11-16 | Scene worker (`sys/output`, `sys/driver`), Testing (`worker-sys`) | `Output` implements `WorkerOutput` and `Driver` implements `LoopHandler`, so `main.cc` only composes them; their tests (`test_output`, `test_driver`) run the real parts over socket pairs, and the `worker-sys` kind also links the text and render layers. | Building 4.4: the design gave `main.cc` the composition but named no owner of the `WorkerOutput` port or of the decoding and printing. |

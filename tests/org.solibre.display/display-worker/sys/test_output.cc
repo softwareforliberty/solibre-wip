@@ -1,0 +1,211 @@
+// Covers: scene-workers R6, R26, R28
+//
+// The worker's port to the system: what it maps from the core and the app,
+// the fonts it opens from the descriptors it was sent, what it sends, and
+// what it draws.
+#include "sys/output.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "../../../support/check.h"
+#include "../../expect.h"
+#include "../../text/font_files.h"
+#include "drawing/draw_list.h"
+#include "drawing/theme.h"
+#include "protocol/app.h"
+#include "protocol/worker.h"
+#include "script.h"
+#include "shared/sealed.h"
+#include "shared/unique_fd.h"
+#include "sys/buffers.h"
+#include "sys/core_channel.h"
+
+// The sizes and ids are the cases' own.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+using solibre::display::Buffers;
+using solibre::display::CoreChannel;
+using solibre::display::Output;
+using solibre::display::UniqueFd;
+using solibre::display::testing::Expect;
+using solibre::display::testing::Is;
+using solibre::display::testing::MakeSocketPair;
+using solibre::display::testing::MemfdOf;
+using solibre::display::testing::NextToApp;
+using solibre::display::testing::NextToCore;
+using solibre::display::testing::SocketPair;
+namespace app = solibre::display::protocol::app;
+namespace worker = solibre::display::protocol::worker;
+
+// An output over a scripted app and core.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain record of the test's own ends.
+struct Rig {
+  SocketPair app = MakeSocketPair();
+  SocketPair core = MakeSocketPair();
+  CoreChannel channel;
+  Buffers buffers{channel};
+  Output output;
+
+  Rig()
+      : output(app.mine.Get(), (channel.Use(std::move(core.mine)), channel),
+               buffers) {}
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// A sealed text memfd as the core sends the theme.
+worker::Memfd TextOf(const std::string &text, bool write_sealed) {
+  worker::Memfd memfd;
+  if (write_sealed) {
+    auto sealed = solibre::display::SealText(text);
+    Expect(sealed.has_value());
+    memfd.fd = *std::move(sealed);
+  } else {
+    memfd.fd = MemfdOf({text.begin(), text.end()});
+  }
+  memfd.bytes = static_cast<std::uint32_t>(text.size());
+  return memfd;
+}
+
+void TestTheCoresTextIsCopiedOnlyWhenItIsSealedAgainstWrites() {
+  Rig rig;
+  const auto text = rig.output.MapText(TextOf("abc", true));
+  Expect(text.has_value() && *text == "abc");
+  const auto unsealed = rig.output.MapText(TextOf("abc", false));
+  Expect(!unsealed.has_value());
+}
+
+// A memfd of the app's of a surface 3 pixels wide and 2 high, whose rows are
+// 16 bytes apart, with pixel (x, y) holding 10 * y + x.
+app::Memfd SurfaceOf(std::uint32_t bytes) {
+  auto sealed = solibre::display::MakeSealed(32);
+  Expect(sealed.has_value());
+  app::Memfd memfd;
+  if (!sealed) {
+    return memfd;
+  }
+  const std::span<std::byte> view(sealed->mapping.Data(),
+                                  sealed->mapping.Size());
+  for (std::uint32_t y = 0; y < 2; ++y) {
+    for (std::uint32_t x = 0; x < 3; ++x) {
+      view[(y * 16) + (x * 4)] = static_cast<std::byte>((10 * y) + x);
+    }
+  }
+  memfd.fd = std::move(sealed->fd);
+  memfd.bytes = bytes;
+  return memfd;
+}
+
+void TestASurfacesRowsAreCopiedWithoutTheirPadding() {
+  Rig rig;
+  const auto pixels = rig.output.MapPixels(SurfaceOf(32), 3, 2, 16);
+  Expect(pixels.has_value());
+  if (!pixels) {
+    return;
+  }
+  const std::vector<std::uint32_t> wanted{0, 1, 2, 10, 11, 12};
+  Expect(**pixels == wanted);
+}
+
+void TestASurfaceThatIsTooSmallOrIsNoSurfaceIsAProblem() {
+  Rig rig;
+  const auto fewer = rig.output.MapPixels(SurfaceOf(20), 3, 2, 16);
+  Expect(!fewer.has_value());
+  Expect(!rig.output.MapPixels(SurfaceOf(32), 0, 2, 16).has_value());
+  Expect(!rig.output.MapPixels(SurfaceOf(32), 3, 0, 16).has_value());
+  Expect(!rig.output.MapPixels(SurfaceOf(32), 3, 2, 8).has_value());
+  // A memfd shorter than it says is the sealed memory's problem.
+  Expect(!rig.output.MapPixels(SurfaceOf(4096), 3, 3, 16).has_value());
+}
+
+void TestAThemeOpensItsFontsFromTheDescriptorsAndShapesText() {
+  Rig rig;
+  const std::string text = solibre::display::testing::ShippedThemeText();
+  auto theme = solibre::display::LoadTheme(text);
+  Expect(theme.has_value());
+  if (!theme) {
+    return;
+  }
+  std::vector<UniqueFd> fonts;
+  for (const auto &ref : solibre::display::FontFiles(*theme)) {
+    fonts.push_back(MemfdOf(solibre::display::testing::ReadVendored(ref)));
+  }
+  Expect(rig.output.UseTheme(*theme, 1.0, std::move(fonts)).has_value());
+  Expect(!rig.output.Shaper().Shape(0, "Hi").glyphs.empty());
+}
+
+void TestAFontThatIsNoFontIsAProblemNamingIt() {
+  Rig rig;
+  const std::string text = solibre::display::testing::ShippedThemeText();
+  auto theme = solibre::display::LoadTheme(text);
+  Expect(theme.has_value());
+  if (!theme) {
+    return;
+  }
+  std::vector<UniqueFd> fonts;
+  for (std::size_t i = 0; i < solibre::display::FontFiles(*theme).size(); ++i) {
+    fonts.push_back(MemfdOf({1, 2, 3}));
+  }
+  const auto used = rig.output.UseTheme(*theme, 1.0, std::move(fonts));
+  Expect(!used.has_value());
+  Expect(!used.has_value() && used.error().starts_with("font "));
+}
+
+void TestWithNoThemeTheShaperGivesNothing() {
+  Rig rig;
+  Expect(rig.output.Shaper().Shape(0, "Hi").glyphs.empty());
+}
+
+void TestMessagesGoToTheCoreAndTheAppAndAFullAppIsDropped() {
+  Rig rig;
+  rig.output.ToCore(worker::Hello{1, 1});
+  Expect(Is<worker::Hello>(NextToCore(rig.core.peer.Get())));
+  rig.output.ToApp(app::Close{4});
+  Expect(Is<app::Close>(NextToApp(rig.app.peer.Get())));
+  // The app never reads: its queue fills and the sends after that are
+  // dropped, not waited for (R6).
+  for (int i = 0; i < 2000; ++i) {
+    rig.output.ToApp(app::Close{4});
+  }
+  Expect(rig.output.ExitStatus() == std::nullopt);
+}
+
+void TestABufferIsMadeSentAndDrawnIntoOnlyWhileItIsHeld() {
+  Rig rig;
+  const auto id = rig.output.MakeBuffer(16, 8);
+  Expect(id.has_value());
+  if (!id) {
+    return;
+  }
+  rig.output.SendBuffer(*id, 2);
+  Expect(Is<worker::Buffer>(NextToCore(rig.core.peer.Get())));
+  const solibre::display::DrawList list;
+  rig.output.Draw(*id, list, solibre::display::Region{});
+  rig.output.DropBuffer(*id);
+  // A drop is final: drawing into it does nothing.
+  rig.output.Draw(*id, list, solibre::display::Region{});
+  rig.output.Exit(2);
+  Expect(rig.output.ExitStatus() == 2);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestTheCoresTextIsCopiedOnlyWhenItIsSealedAgainstWrites();
+  TestASurfacesRowsAreCopiedWithoutTheirPadding();
+  TestASurfaceThatIsTooSmallOrIsNoSurfaceIsAProblem();
+  TestAThemeOpensItsFontsFromTheDescriptorsAndShapesText();
+  TestAFontThatIsNoFontIsAProblemNamingIt();
+  TestWithNoThemeTheShaperGivesNothing();
+  TestMessagesGoToTheCoreAndTheAppAndAFullAppIsDropped();
+  TestABufferIsMadeSentAndDrawnIntoOnlyWhileItIsHeld();
+  return check_status();
+}
