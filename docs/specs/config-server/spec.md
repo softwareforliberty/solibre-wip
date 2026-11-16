@@ -83,8 +83,10 @@ through `make smoke-test` and `make run`.
   `<version folder>/<config-name>.kdl`.
 - **Moved aside:** renamed within its folder, never followed, to
   `<name>.broken-<timestamp>`, `<timestamp>` being the UTC time as
-  `YYYYMMDDTHHMMSSZ`, with `-2`, `-3` and so on added when the name is
-  taken. Only a name of exactly that shape is a moved-aside copy; its `T`
+  `YYYYMMDDTHHMMSSZ`, with `-n` added when a copy of the same second
+  is held, `n` being one past the highest number any has (the unnumbered
+  one being 1), so that a number freed by removal is never used again.
+  Only a name of exactly that shape is a moved-aside copy; its `T`
   and `Z` keep it from being an app id. Of one entry's moved-aside copies,
   the 3 newest are kept and older ones removed. Each move is logged.
 - **Change event:** one call of each of a Config's `OnChange` listeners
@@ -298,7 +300,9 @@ Each case here succeeds for the client, with the outcome it gives.
 - **R30:** While a client has a config open, a change to its config file
   made by anything but the server (written in place, replaced by a
   rename, or deleted, alone or with its folders) makes the server read it
-  again within 1 second of the change, repairing as R24 to R29 say. Each
+  again within 1 second of the change (once the file has been quiet for
+  200 ms, and no later than 800 ms after the first change of a burst),
+  repairing as R24 to R29 say. Each
   client with the config open then gets one change event for the keys
   whose effective values changed. The server's own writes make no change
   event.
@@ -347,7 +351,9 @@ Each case here succeeds for the client, with the outcome it gives.
 - **R37:** Any number of clients may have one config open. The server
   applies writes in the order they arrive, so the last write of each key
   wins, and every other client with the config open gets a change event
-  for each write that changed its values.
+  for each write that changed its values. A write naming a key path more
+  than once counts it once, with its last value, and its reply names a
+  rejected key at most once.
 - **R38:** The schema a config is first opened with is its schema while
   any client that opened it with that schema has it open. A client that
   opens it with a different schema, having other keys, types or
@@ -435,8 +441,11 @@ Each case here succeeds for the client, with the outcome it gives.
   the connection without a reply, and is logged.
 - **R46:** The server never waits for a client. When a connection can't
   take a message, the server holds it, merging a config's held change
-  events into one with each key's latest value. A connection with more
-  than 64 held replies, or more than 256 KiB held, is ended.
+  events into the newest one it holds for that config, with each key's
+  latest value, but never across a reply held after it. A connection
+  with more than 64 held replies (change events don't count), or more
+  than 256 KiB held, is ended as soon as it does, with the rest of what
+  it sent that turn unread.
 - **R47:** A connection that sends no `hello` within 5 seconds of being
   accepted is ended.
 - **R48:** The server and the library keep to [Limits](#limits); going
@@ -1068,6 +1077,10 @@ None.
 | 2026-11-15 | R4, R40, Limits, Assumptions | The cap counts only failing configs: client keys unwritten and the last write failed, or a failed walk or R41's failing read holding writes back, until a write succeeds; configs waiting out R21's 1 second don't count, so a healthy disk never refuses an open | spec-reviewer 3 (spike-2 spec 1): a burst within the debounce filled the cap with no disk fault; user decision |
 | 2026-11-15 | Change log | This round's interim rows now record the committed wording, and a superseded R40 row is dropped | spec-reviewer 1 (spike-2 spec 2): three rows contradicted the spec |
 | 2026-11-15 | R38 | An open with another schema is in conflict while the config is failing (R40), not only while a write fails | spec-reviewer 2 (spike-2 spec 2): R40's failing also covers writes a failed walk or read holds back |
+| 2026-11-16 | R46 | Held change events merge into the newest of their config, not only the last message held, never across a reply; only replies count against the 64; a connection past a limit is ended as soon as it is, not at the next flush | bug-reviewer 6, spec-reviewer 1, security-reviewer 1 (rebuild 1): alternating configs never merged and ended a slow client the spec would keep; one write could hold gigabytes before the check |
+| 2026-11-16 | Moved aside | A copy's number is one past the highest held for its second | spec-reviewer 2 (rebuild 1): a freed number was reused and Prune removed the newest copy |
+| 2026-11-16 | R37 | A write naming a key path twice counts it once with its last value, and the reply names a rejected key once | security-reviewer 1 (rebuild 1): 512 repeats of one rejected key amplified a reply 6000-fold |
+| 2026-11-16 | R30 | The read waits for 200 ms of quiet, at most 800 ms from the burst's first event | bug-reviewer 3 (rebuild 1): an editor that truncates then writes was read empty and moved aside |
 | 2026-11-16 | Probe | The probe prints `config-probe: no server` and exits 3 also when Open fails | Rebuild batch 2: the probe's failed Open had no stated outcome |
 | 2026-11-21 | R69 | gui.md names the config server's protocol as the one exception to the generator rule, until a later task, not `scene-workers` | port onto master: scene-workers moved the seat helper's decoder onto the generator and left this one hand-written |
 | 2026-11-21 | R66, smoke rows | The `config` identity is 104 104, not 103 103 | port onto master: scene-workers gave 103 to `display-sweeper` |

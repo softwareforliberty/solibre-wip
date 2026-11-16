@@ -464,6 +464,25 @@ void TestAConnectedSocketNeitherReadsNorWritesWaiting(const ScratchTree &tree) {
       Send(connected->Get(), Bytes(4, std::byte{1}), std::nullopt).has_value());
 }
 
+void TestAListenerTakesAsManyWaitingConnectionsAsItsBacklog(
+    const ScratchTree &tree) {
+  auto bound = Bind(SocketPath(tree), 0660, ::getgid());
+  CHECK(bound.has_value());
+  if (!bound) {
+    return;
+  }
+  CHECK(Listen(bound->Get(), 16).has_value());
+  std::vector<UniqueFd> waiting;
+  for (int count = 0; count < 16; ++count) {
+    auto connected = Connect(SocketPath(tree));
+    CHECK(connected.has_value());
+    if (connected) {
+      waiting.push_back(std::move(*connected));
+    }
+  }
+  CHECK(waiting.size() == 16);
+}
+
 void TestConnectGivesTheErrnoWhenNobodyListens(const ScratchTree &tree) {
   const std::string path = SocketPath(tree);
   CHECK(FailedWith(Connect(path), ENOENT));
@@ -537,6 +556,7 @@ int main(int argc, char **argv) {
                 TestReceiveToldAMessageOfNoBytesFromAHangUp,
                 TestConnectGivesAConnectionTheListenerAccepts,
                 TestAConnectedSocketNeitherReadsNorWritesWaiting,
+                TestAListenerTakesAsManyWaitingConnectionsAsItsBacklog,
                 TestConnectGivesTheErrnoWhenNobodyListens,
                 TestConnectRefusesAPathThatDoesNotFitASocketAddress,
                 TestConnectGivesEagainWhenTheListenersBacklogIsFull});

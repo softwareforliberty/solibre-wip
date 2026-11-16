@@ -93,14 +93,16 @@ class Hub {
   void OnWrite(ConnId id, Conn &conn, const Write &write, double now);
   void OnClose(ConnId id, Conn &conn, const Close &close, double now);
   /// Sends `refused`.
-  void Refuse(ConnId id, Conn &conn, WireRefusal refusal);
+  void Refuse(ConnId id, Conn &conn, WireRefusal refusal, double now);
   /// Refuses a `hello`, which ends the connection.
   void RefuseHello(ConnId id, Conn &conn, const std::string &app,
                    WireRefusal refusal, double now);
   /// Ends the connection with a logged problem; its configs are closed.
   void End(ConnId id, const std::string &problem, double now);
-  void Deliver(const std::vector<Notice> &notices);
-  void Push(ConnId id, Conn &conn, const ServerMessage &message);
+  void Deliver(const std::vector<Notice> &notices, double now);
+  /// Holds a reply, which ends the connection once it holds too much (R46).
+  void Push(ConnId id, Conn &conn, const ServerMessage &message, double now);
+  void EndIfOverfull(ConnId id, const Conn &conn, double now);
   [[nodiscard]] std::size_t LimitedCount() const;
 
   // The registry and the log outlive the hub, which `main.cc` makes from them.

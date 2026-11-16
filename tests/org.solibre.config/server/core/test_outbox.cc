@@ -87,12 +87,40 @@ void TestAChangeEventIsNotMergedIntoAnotherHandlesOrAReply() {
   CHECK(outbox.Held() == 4);
 }
 
-void TestOnlyTheLastMessageIsAMergeTarget() {
+void TestAlternatingHandlesEachMergeIntoTheirOwnHeldEvent() {
+  Outbox outbox;
+  for (int i = 0; i < 100; ++i) {
+    outbox.PushChanged(1, {Pair("a", Value::Int(i))}, true);
+    outbox.PushChanged(2, {Pair("b", Value::Int(i))}, true);
+  }
+  CHECK(outbox.Held() == 2);
+  CHECK(Front(outbox) == Encode(ChangedOf(1, {Pair("a", Value::Int(99))})));
+  outbox.Pop();
+  CHECK(Front(outbox) == Encode(ChangedOf(2, {Pair("b", Value::Int(99))})));
+}
+
+void TestAChangeEventIsNeverMergedAcrossAReply() {
   Outbox outbox;
   outbox.PushChanged(1, {Pair("a", Value::Int(1))}, true);
-  outbox.PushChanged(2, {Pair("a", Value::Int(1))}, true);
+  outbox.PushReply(ServerMessage(Welcome{.version = 1}));
   outbox.PushChanged(1, {Pair("a", Value::Int(2))}, true);
   CHECK(outbox.Held() == 3);
+}
+
+void TestChangeEventsDoNotCountAgainstThe64Replies() {
+  Outbox outbox;
+  for (int i = 0; i < 64; ++i) {
+    outbox.PushReply(ServerMessage(Welcome{.version = 1}));
+    outbox.PushChanged(static_cast<std::uint32_t>(i),
+                       {Pair("a", Value::Int(i))}, true);
+  }
+  CHECK(outbox.Held() == 128);
+  CHECK(!outbox.Overfull());
+  outbox.PushReply(ServerMessage(Welcome{.version = 1}));
+  CHECK(outbox.Overfull());
+  outbox.Pop();
+  outbox.Pop();
+  CHECK(!outbox.Overfull());
 }
 
 void TestTheBytesAreCountedOnPushMergeAndPop() {
@@ -158,7 +186,9 @@ int main() {
   TestWithNoMergeEveryChangeEventIsAMessage();
   TestMergedChangeEventsOfOneHandleMakeOneWithEachKeysLatestValue();
   TestAChangeEventIsNotMergedIntoAnotherHandlesOrAReply();
-  TestOnlyTheLastMessageIsAMergeTarget();
+  TestAlternatingHandlesEachMergeIntoTheirOwnHeldEvent();
+  TestAChangeEventIsNeverMergedAcrossAReply();
+  TestChangeEventsDoNotCountAgainstThe64Replies();
   TestTheBytesAreCountedOnPushMergeAndPop();
   TestMoreThan64MessagesHeldIsOverfull();
   TestMoreThan256KiBHeldIsOverfull();

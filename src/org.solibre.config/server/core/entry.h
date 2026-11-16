@@ -109,6 +109,8 @@ class Entry {
   /// written (R21), and the settle before a hand edit is read (R30).
   static constexpr double kWriteDelayMs = 1000;
   static constexpr double kSettleMs = 200;
+  /// The longest a read is put off by events that keep coming (R30).
+  static constexpr double kSettleCapMs = 800;
   /// The first and the longest wait of the retries (R40, R41).
   static constexpr double kRetryFirstMs = 1000;
   static constexpr double kRetryCapMs = 60000;
@@ -215,6 +217,8 @@ class Entry {
   double retry_due_ = 0;
   /// `current`: the reload after a file event.
   std::optional<double> reload_due_;
+  /// When the events of the reload due began.
+  double reload_first_ = 0;
   Backoff write_backoff_{kRetryFirstMs, kRetryCapMs};
   Backoff read_backoff_{kRetryFirstMs, kRetryCapMs};
 };

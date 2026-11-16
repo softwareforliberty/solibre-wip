@@ -31,8 +31,6 @@ namespace {
 // the kernel: more than any message of ours has, as none has any.
 constexpr std::size_t kControlDescriptors = 8;
 
-constexpr int kListenBacklog = 1;
-
 // musl's CMSG_NXTHDR compares an unsigned length with a pointer difference,
 // which our warnings turn into an error. The macro is the C library's, not
 // ours.
@@ -128,8 +126,8 @@ std::expected<UniqueFd, int> Bind(std::string_view path, mode_t mode,
   return socket;
 }
 
-std::expected<void, int> Listen(int socket) {
-  if (::listen(socket, kListenBacklog) != 0) {
+std::expected<void, int> Listen(int socket, int backlog) {
+  if (::listen(socket, backlog) != 0) {
     return std::unexpected(errno);
   }
   return {};

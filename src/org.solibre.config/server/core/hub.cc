@@ -94,22 +94,36 @@ bool Hub::Accepted(ConnId conn, Uid uid, double now) {
   return true;
 }
 
-void Hub::Push(ConnId id, Conn &conn, const ServerMessage &message) {
+void Hub::Push(ConnId id, Conn &conn, const ServerMessage &message,
+               double now) {
   conn.out.PushReply(message);
   dirty_.insert(id);
+  EndIfOverfull(id, conn, now);
 }
 
-void Hub::Deliver(const std::vector<Notice> &notices) {
+// Ending a connection delivers what its closed configs tell the others, which
+// may end another; each connection ends once, so the chain is bounded.
+// NOLINTNEXTLINE(misc-no-recursion)
+void Hub::EndIfOverfull(ConnId id, const Conn &conn, double now) {
+  if (conn.out.Overfull()) {
+    End(id, "more replies held than the connection takes", now);
+  }
+}
+
+// NOLINTNEXTLINE(misc-no-recursion)
+void Hub::Deliver(const std::vector<Notice> &notices, double now) {
   for (const Notice &notice : notices) {
     const auto found = conns_.find(notice.to.conn);
     if (found != conns_.end() && !found->second.ended) {
       found->second.out.PushChanged(notice.to.handle, KeyValues(notice.changed),
                                     found->second.blocked);
       dirty_.insert(notice.to.conn);
+      EndIfOverfull(notice.to.conn, found->second, now);
     }
   }
 }
 
+// NOLINTNEXTLINE(misc-no-recursion)
 void Hub::End(ConnId id, const std::string &problem, double now) {
   const auto found = conns_.find(id);
   if (found == conns_.end() || found->second.ended) {
@@ -119,11 +133,11 @@ void Hub::End(ConnId id, const std::string &problem, double now) {
   found->second.ended = true;
   ended_.push_back(id);
   // R21: a connection's unwritten changes are written when it ends.
-  Deliver(configs_.CloseAll(id, now));
+  Deliver(configs_.CloseAll(id, now), now);
 }
 
 void Hub::HungUp(ConnId conn, double now) {
-  Deliver(configs_.CloseAll(conn, now));
+  Deliver(configs_.CloseAll(conn, now), now);
   conns_.erase(conn);
   dirty_.erase(conn);
 }
@@ -139,24 +153,22 @@ void Hub::Flushed(ConnId conn, double now) {
     return;
   }
   found->second.blocked = !found->second.out.Empty();
-  if (found->second.out.Overfull()) {
-    End(conn, "more replies held than the connection takes", now);
-  }
+  EndIfOverfull(conn, found->second, now);
 }
 
-void Hub::Refuse(ConnId id, Conn &conn, WireRefusal refusal) {
+void Hub::Refuse(ConnId id, Conn &conn, WireRefusal refusal, double now) {
   log_.Line(messages::Refused(conn.uid, conn.app, RefusalName(refusal)));
-  Push(id, conn, ServerMessage(Refused{.refusal = refusal}));
+  Push(id, conn, ServerMessage(Refused{.refusal = refusal}), now);
 }
 
 void Hub::RefuseHello(ConnId id, Conn &conn, const std::string &app,
                       WireRefusal refusal, double now) {
   // The app id is the client's own, so the line writes it only once it is one.
   log_.Line(messages::Refused(conn.uid, app, RefusalName(refusal)));
-  Push(id, conn, ServerMessage(Refused{.refusal = refusal}));
+  Push(id, conn, ServerMessage(Refused{.refusal = refusal}), now);
   conn.ended = true;
   ended_.push_back(id);
-  Deliver(configs_.CloseAll(id, now));
+  Deliver(configs_.CloseAll(id, now), now);
 }
 
 void Hub::OnHello(ConnId id, Conn &conn, const Hello &hello, double now) {
@@ -174,25 +186,25 @@ void Hub::OnHello(ConnId id, Conn &conn, const Hello &hello, double now) {
   } else {
     conn.hello = true;
     conn.app = hello.app;
-    Push(id, conn, ServerMessage(Welcome{.version = kProtocolVersion}));
+    Push(id, conn, ServerMessage(Welcome{.version = kProtocolVersion}), now);
   }
 }
 
 void Hub::OnOpen(ConnId id, Conn &conn, const Open &open, double now) {
   if (open.scope == WireScope::kUser) {
-    Refuse(id, conn, WireRefusal::kNotPermitted);
+    Refuse(id, conn, WireRefusal::kNotPermitted, now);
     return;
   }
   if (!IsConfigName(open.name)) {
-    Refuse(id, conn, WireRefusal::kInvalidName);
+    Refuse(id, conn, WireRefusal::kInvalidName, now);
     return;
   }
   if (configs_.OpenOn(id) >= kConfigsPerConnection) {
-    Refuse(id, conn, WireRefusal::kLimit);
+    Refuse(id, conn, WireRefusal::kLimit, now);
     return;
   }
   if (!Check(open.schema).has_value()) {
-    Refuse(id, conn, WireRefusal::kInvalidSchema);
+    Refuse(id, conn, WireRefusal::kInvalidSchema, now);
     return;
   }
   const Address address{.scope = open.scope == WireScope::kMachine
@@ -205,14 +217,15 @@ void Hub::OnOpen(ConnId id, Conn &conn, const Open &open, double now) {
   auto opened =
       configs_.Open(client, conn.cap_class, address, open.schema, now);
   if (!opened.has_value()) {
-    Refuse(id, conn, WireRefusal::kLimit);
+    Refuse(id, conn, WireRefusal::kLimit, now);
     return;
   }
   ++conn.next_handle;
   Push(id, conn,
        ServerMessage(Opened{.handle = client.handle,
-                            .values = std::move(opened->values)}));
-  Deliver(opened->notices);
+                            .values = std::move(opened->values)}),
+       now);
+  Deliver(opened->notices, now);
 }
 
 void Hub::OnWrite(ConnId id, Conn &conn, const Write &write, double now) {
@@ -226,7 +239,7 @@ void Hub::OnWrite(ConnId id, Conn &conn, const Write &write, double now) {
     conn.writes = 0;
   }
   if (++conn.writes > kWritesPerSecond) {
-    Refuse(id, conn, WireRefusal::kLimit);
+    Refuse(id, conn, WireRefusal::kLimit, now);
     return;
   }
   auto written = configs_.Write(client, PathValues(write.keys), now);
@@ -235,14 +248,15 @@ void Hub::OnWrite(ConnId id, Conn &conn, const Write &write, double now) {
       // The path is the client's, so the line leaves it out (R39).
       End(id, "a write naming a key path its schema lacks", now);
     } else {
-      Refuse(id, conn, WireRefusal::kLimit);
+      Refuse(id, conn, WireRefusal::kLimit, now);
     }
     return;
   }
   Push(id, conn,
        ServerMessage(Written{.handle = write.handle,
-                             .rejected = KeyValues(written->rejected)}));
-  Deliver(written->notices);
+                             .rejected = KeyValues(written->rejected)}),
+       now);
+  Deliver(written->notices, now);
 }
 
 void Hub::OnClose(ConnId id, Conn & /*conn*/, const Close &close, double now) {
@@ -251,7 +265,7 @@ void Hub::OnClose(ConnId id, Conn & /*conn*/, const Close &close, double now) {
     End(id, "a handle the connection doesn't hold", now);
     return;
   }
-  Deliver(configs_.Close(client, now));
+  Deliver(configs_.Close(client, now), now);
 }
 
 void Hub::Dispatch(ConnId id, Conn &conn, const ClientMessage &message,
@@ -319,7 +333,7 @@ void Hub::Tick(double now) {
   for (const ConnId id : late) {
     End(id, "no hello within 5 seconds", now);
   }
-  Deliver(configs_.Tick(now));
+  Deliver(configs_.Tick(now), now);
 }
 
 std::optional<std::span<const std::byte>> Hub::Front(ConnId conn) const {

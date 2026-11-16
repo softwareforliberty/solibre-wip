@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <ranges>
 #include <span>
 #include <utility>
 #include <vector>
@@ -19,6 +20,7 @@ void Outbox::Refresh(Item &item) {
 }
 
 void Outbox::PushReply(const ServerMessage &message) {
+  ++replies_;
   Item item;
   item.bytes = Encode(message);
   bytes_ += item.bytes.size();
@@ -27,9 +29,23 @@ void Outbox::PushReply(const ServerMessage &message) {
 
 void Outbox::PushChanged(std::uint32_t handle, std::vector<KeyValue> keys,
                          bool merge) {
-  if (merge && !items_.empty() && items_.back().is_changed &&
-      items_.back().handle == handle) {
-    Item &last = items_.back();
+  // The newest held `changed` of the handle, with no reply held after it:
+  // merging across a reply would send a later value before the reply that
+  // follows the earlier one.
+  Item *target = nullptr;
+  if (merge) {
+    for (Item &held : items_ | std::views::reverse) {
+      if (!held.is_changed) {
+        break;
+      }
+      if (held.handle == handle) {
+        target = &held;
+        break;
+      }
+    }
+  }
+  if (target != nullptr) {
+    Item &last = *target;
     for (KeyValue &key : keys) {
       const auto held = std::ranges::find_if(
           last.keys,
@@ -57,6 +73,7 @@ std::span<const std::byte> Outbox::Front() const {
 
 void Outbox::Pop() {
   bytes_ -= items_.front().bytes.size();
+  replies_ -= items_.front().is_changed ? 0 : 1;
   items_.pop_front();
 }
 

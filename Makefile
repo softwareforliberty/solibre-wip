@@ -464,7 +464,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
-    CXX_INCLUDES_config-sys   := -Isrc/$(SERVICE_KIT_BUNDLE)
+    # The library's sys layer names its server's socket from the bundle id.
+    CXX_INCLUDES_config-sys   := -Isrc/$(SERVICE_KIT_BUNDLE) \
+        -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
     CXX_INCLUDES_device-helper-core := -Isrc/$(DISPLAY_BUNDLE)/device-helper
     # They include the sandbox bundle's header, and link its archive. These
     # assignments are recursive (=) because SANDBOX_* is set further down.
@@ -479,7 +481,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_config-server-core := -Isrc/$(KDL_BUNDLE)
     CXX_INCLUDES_config-server-sys := -Isrc/$(KDL_BUNDLE) \
         -Isrc/$(SERVICE_KIT_BUNDLE)
-    CXX_INCLUDES_config-integration := $(CXX_INCLUDES_config-server-sys)
+    CXX_INCLUDES_config-integration := $(CXX_INCLUDES_config-server-sys) \
+        -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
     CXX_INCLUDES_display-core := -Isrc/$(DISPLAY_BUNDLE)/display-core \
         -Isrc/$(KDL_BUNDLE) -Isrc/$(SERVICE_KIT_BUNDLE)
     # The text and render kinds also read the native FreeType and HarfBuzz

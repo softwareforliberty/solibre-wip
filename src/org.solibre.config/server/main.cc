@@ -99,6 +99,6 @@ int main(int argc, char **argv) {
   }
   // 7. Serve until SIGTERM.
   config::Server server(**loop, std::move(*listener), hub, configs, **watcher,
-                        socket);
+                        log, socket);
   return server.Run();
 }

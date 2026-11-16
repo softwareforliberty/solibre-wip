@@ -261,7 +261,7 @@ class Harness {
     if (!listener.has_value()) {
       ::_exit(4);
     }
-    Server running(**loop, std::move(*listener), hub, configs, **watcher,
+    Server running(**loop, std::move(*listener), hub, configs, **watcher, log,
                    socket_.string());
     ::_exit(running.Run());
   }

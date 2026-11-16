@@ -12,6 +12,7 @@
 #include "kit/unique_fd.h"
 #include "server/core/configs.h"
 #include "server/core/hub.h"
+#include "server/core/ports.h"
 #include "server/sys/watcher.h"
 
 namespace solibre::config {
@@ -19,9 +20,9 @@ namespace solibre::config {
 class Server {
  public:
   /// Serves on `listener`, which listens at `socket_path`. The loop, the hub,
-  /// the registry and the watcher outlive the server.
+  /// the registry, the watcher and the log outlive the server.
   Server(kit::EventLoop &loop, kit::UniqueFd listener, Hub &hub,
-         Configs &configs, Watcher &watcher, std::string socket_path);
+         Configs &configs, Watcher &watcher, Log &log, std::string socket_path);
 
   Server(const Server &) = delete;
   Server &operator=(const Server &) = delete;
@@ -58,6 +59,7 @@ class Server {
   Hub &hub_;
   Configs &configs_;
   Watcher &watcher_;
+  Log &log_;
   // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
   std::string socket_path_;
   std::map<ConnId, Connection> connections_;

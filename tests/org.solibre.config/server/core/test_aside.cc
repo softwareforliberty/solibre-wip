@@ -44,12 +44,30 @@ void TestATimeBeforeTheEpochIsStillATime() {
   CHECK(AsideName("a", -1, {}) == "a.broken-19691231T235959Z");
 }
 
-void TestATakenNameGetsTheLowestFreeNumberFromTwo() {
+void TestATakenNameGetsOnePastTheHighestNumberTaken() {
   const std::string first = "a.broken-19700101T000000Z";
   CHECK(AsideName("a", 0, {first}) == first + "-2");
   CHECK(AsideName("a", 0, {first, first + "-2"}) == first + "-3");
-  // A gap is filled from the bottom.
-  CHECK(AsideName("a", 0, {first, first + "-3"}) == first + "-2");
+  // A gap is never filled, so the names keep their order in time.
+  CHECK(AsideName("a", 0, {first, first + "-3"}) == first + "-4");
+  CHECK(AsideName("a", 0, {first + "-2"}) == first + "-3");
+  CHECK(AsideName("a", 0, {first + "-9"}) == first + "-10");
+  CHECK(AsideName("a", 0, {first + "-99", first + "-100"}) == first + "-101");
+}
+
+void TestTheNewestOfFiveMovesInOneSecondIsKept() {
+  std::set<std::string> held;
+  std::string newest;
+  for (int move = 0; move < 5; ++move) {
+    newest = AsideName("a", 0, held);
+    held.insert(newest);
+    for (const std::string &old : Prune("a", {held.begin(), held.end()})) {
+      held.erase(old);
+    }
+  }
+  CHECK(held.size() == 3);
+  CHECK(held.contains(newest));
+  CHECK(newest == "a.broken-19700101T000000Z-5");
 }
 
 void TestANameTakenAtAnotherTimeDoesNotCount() {
@@ -154,7 +172,8 @@ int main() {
   TestANameIsTheNameThenBrokenAndTheUtcTime();
   TestTheTimeKeepsLeapDaysAndYearEnds();
   TestATimeBeforeTheEpochIsStillATime();
-  TestATakenNameGetsTheLowestFreeNumberFromTwo();
+  TestATakenNameGetsOnePastTheHighestNumberTaken();
+  TestTheNewestOfFiveMovesInOneSecondIsKept();
   TestANameTakenAtAnotherTimeDoesNotCount();
   TestNoMoreThanThreeCopiesAreNeverPruned();
   TestTheOldestCopiesPastTheNewestThreeArePruned();

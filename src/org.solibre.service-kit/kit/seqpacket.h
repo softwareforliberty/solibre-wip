@@ -24,8 +24,14 @@ namespace solibre::kit {
                                                 mode_t mode,
                                                 std::optional<gid_t> group);
 
-/// Starts a bound socket listening. It needs no capability.
-[[nodiscard]] std::expected<void, int> Listen(int socket);
+/// The connections a listener keeps waiting for an accept when none is given:
+/// the display's, whose one client is the seat helper.
+inline constexpr int kDefaultBacklog = 1;
+
+/// Starts a bound socket listening, with room for `backlog` connections
+/// waiting to be accepted. It needs no capability.
+[[nodiscard]] std::expected<void, int> Listen(int socket,
+                                              int backlog = kDefaultBacklog);
 
 /// A connection taken from the listener, and its peer's uid (`SO_PEERCRED`).
 struct Accepted {

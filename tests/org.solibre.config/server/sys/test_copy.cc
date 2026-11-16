@@ -94,6 +94,19 @@ void TestAFileThatIsNotRegularLeavesNothing(const ScratchTree &tree) {
   }
 }
 
+void TestACopyReadsAtMostTheFileLimitAndOneByte(const ScratchTree &tree) {
+  const fs::path root = tree.Root();
+  Put(root / "from/limit", std::string(kFileLimit, 'x'));
+  Put(root / "from/over", std::string(kFileLimit + 1, 'x'));
+  const UniqueFd from = OpenDir(root / "from");
+  CHECK(CopyFile(from.Get(), "limit", from.Get(), "copy").has_value());
+  CHECK(Slurp(root / "from/copy").size() == kFileLimit);
+  // The copy reads at most the limit and one byte, so a file that grew past
+  // it since it was looked at is refused too, and nothing is left.
+  CHECK(FailedWith(CopyFile(from.Get(), "over", from.Get(), "other"), EFBIG));
+  CHECK(!Exists(root / "from/other"));
+}
+
 void TestAFolderIsCopiedWithItsFoldersAndFiles(const ScratchTree &tree) {
   const fs::path root = tree.Root();
   Put(root / "from/old/a.kdl", "a");
@@ -260,6 +273,7 @@ int main(int argc, char **argv) {
       argc, argv,
       {TestAFileIsCopiedWithTheCallersOwnerAndMode0644,
        TestACopyNeverReplacesATakenName, TestAFileThatIsNotRegularLeavesNothing,
+       TestACopyReadsAtMostTheFileLimitAndOneByte,
        TestAFolderIsCopiedWithItsFoldersAndFiles,
        TestACopyHasTheModesOfOwnersAndModesAndTheCallersIds,
        TestWhatItCannotCopyStaysBehind,

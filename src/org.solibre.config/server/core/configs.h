@@ -40,7 +40,7 @@ enum class OpenProblem : std::uint8_t {
 /// What an open gave: the client's values, one for each key of its schema by
 /// `KeyId`, and the change events it caused for clients already holding the
 /// config.
-struct OpenResult {
+struct OpenedConfig {
   Values values;
   std::vector<Notice> notices;
 };
@@ -68,7 +68,7 @@ class Configs {
   /// `cap_class` is the caller's class, which `Configs` keeps with the client
   /// for `Write`: R40 refuses an open of a config not held while too many are
   /// failing, never for `exempt`.
-  [[nodiscard]] std::expected<OpenResult, OpenProblem> Open(
+  [[nodiscard]] std::expected<OpenedConfig, OpenProblem> Open(
       ClientRef client, CapClass cap_class, const Address &address,
       const SchemaTree &tree, double now);
 

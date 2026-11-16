@@ -137,12 +137,27 @@ void TestAFileEventReadsTheFileOnceItHasSettledAndGivesOneEventPerClient() {
   rig.configs.FileEvent(SettingsAddress(), 5000);
   rig.configs.FileEvent(SettingsAddress(), 5050);
   rig.configs.FileEvent(SettingsAddress(), 5100);
-  CHECK(rig.configs.NextDue() == 5200.0);
-  CHECK(rig.Tick(5199).empty());
-  const std::vector<Notice> notices = rig.Tick(5200);
+  // The read waits until the events have stopped for 200 ms.
+  CHECK(rig.configs.NextDue() == 5300.0);
+  CHECK(rig.Tick(5299).empty());
+  const std::vector<Notice> notices = rig.Tick(5300);
   CHECK(notices.size() == 2);
   CHECK(notices[0].changed.size() == 2);
   CHECK(!rig.configs.NextDue().has_value());
+}
+
+void TestAHandEditStillBeingWrittenIsReadOnceItIsQuietButNotLaterThan800Ms() {
+  Rig rig;
+  rig.Open(kA);
+  rig.configs.FileEvent(SettingsAddress(), 5000);
+  rig.configs.FileEvent(SettingsAddress(), 5150);
+  rig.configs.FileEvent(SettingsAddress(), 5300);
+  CHECK(rig.configs.NextDue() == 5500.0);
+  // Events that never stop don't hold the read back for ever.
+  for (int at = 5450; at <= 5750; at += 150) {
+    rig.configs.FileEvent(SettingsAddress(), at);
+  }
+  CHECK(rig.configs.NextDue() == 5800.0);
 }
 
 void TestAServersOwnWriteGivesNoReloadAndNoEvent() {
@@ -352,6 +367,17 @@ void TestAConfigClosedWithAFailingWriteIsKeptAndWrittenWhenTheDiskReturns() {
   CHECK(rig.configs.EntryCount() == 0);
 }
 
+void TestAKeptConfigReopenedIsWatchedAgain() {
+  Rig rig;
+  rig.Open(kA);
+  rig.files.write_error = kNoSpace;
+  rig.Write(kA, {Path("a", Value::String("kept"))}, 0);
+  rig.Close(kA, 10);
+  CHECK(!rig.watches.watched.contains(SettingsAddress()));
+  rig.Open(kA, SettingsTree(), SettingsAddress(), 20);
+  CHECK(rig.watches.watched.contains(SettingsAddress()));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -361,6 +387,7 @@ int main() {
   TestTheValuesAreServedWhileAWriteFails();
   TestAnOpenReadsTheFileWhateverItsStampAndTellsTheEarlierHolders();
   TestAFileEventReadsTheFileOnceItHasSettledAndGivesOneEventPerClient();
+  TestAHandEditStillBeingWrittenIsReadOnceItIsQuietButNotLaterThan800Ms();
   TestAServersOwnWriteGivesNoReloadAndNoEvent();
   TestAFileDeletedByHandIsBuiltAgainAtOnce();
   TestAHandEditIsLoadedAndKeptBeforeAWriteOverIt();
@@ -376,5 +403,6 @@ int main() {
   TestFlushAllTriesAFailingWriteOnceMore();
   TestFlushAllWritesChangesStillInTheirDebounce();
   TestAConfigClosedWithAFailingWriteIsKeptAndWrittenWhenTheDiskReturns();
+  TestAKeptConfigReopenedIsWatchedAgain();
   return check_status();
 }

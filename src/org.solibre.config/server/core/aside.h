@@ -15,7 +15,8 @@ namespace solibre::config {
 inline constexpr std::size_t kKeptAside = 3;
 
 /// `<name>.broken-<YYYYMMDDTHHMMSSZ>` for the UTC time `utc_seconds` since the
-/// epoch, with `-2`, `-3` and so on added while the name is in `taken`.
+/// epoch, with `-n` added when a copy of the same second is in `taken`: `n`
+/// is one past the highest number any has, the unnumbered one being 1.
 [[nodiscard]] std::string AsideName(std::string_view name,
                                     std::int64_t utc_seconds,
                                     const std::set<std::string> &taken);

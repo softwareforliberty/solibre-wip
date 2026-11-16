@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <expected>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -41,6 +42,25 @@ int Seconds(double ms) {
 bool IsWriteCause(LoadCause cause) {
   return cause == LoadCause::kFirst || cause == LoadCause::kOpen ||
          cause == LoadCause::kWrite;
+}
+
+// The keys of a write with each key id once, at its first place and with its
+// last value (R37): a path named again changes the key again, and a reply
+// holds the key at most once.
+std::vector<const PathValue *> LastOfEach(const SchemaTree &tree,
+                                          const std::vector<PathValue> &keys) {
+  std::vector<const PathValue *> last;
+  std::map<KeyId, std::size_t> place;
+  for (const PathValue &key : keys) {
+    const auto [found, added] =
+        place.emplace(KeyIndex(tree, key.path), last.size());
+    if (added) {
+      last.push_back(&key);
+    } else {
+      last[found->second] = &key;
+    }
+  }
+  return last;
 }
 
 }  // namespace
@@ -208,14 +228,14 @@ std::expected<WriteResult, WriteProblem> Entry::Write(
   }
   Values candidate = values_;
   WrittenKeys applied;
-  for (const PathValue &key : keys) {
-    const KeyId id = KeyIndex(tree, key.path);
-    if (IsValid(tree.Key(id), key.value)) {
-      candidate[id] = key.value;
-      applied[id] = key.value;
+  for (const PathValue *key : LastOfEach(tree, keys)) {
+    const KeyId id = KeyIndex(tree, key->path);
+    if (IsValid(tree.Key(id), key->value)) {
+      candidate[id] = key->value;
+      applied[id] = key->value;
     } else {
       result.rejected.push_back(
-          PathValue{.path = key.path, .value = values_[id]});
+          PathValue{.path = key->path, .value = values_[id]});
     }
   }
   if (EncodedSize(candidate) > kValuesLimit) {
@@ -276,13 +296,16 @@ void Entry::WriteNow(Ports &ports, double now, std::vector<Notice> &notices) {
 }
 
 void Entry::FileEvent(double now) {
-  const double settled = now + kSettleMs;
   if (state_ == EntryState::kCurrent) {
+    // The read waits for the file to be quiet, so an editor that truncates and
+    // then writes is read whole; it waits no longer than the cap, so R30's
+    // second still holds.
     if (!reload_due_.has_value()) {
-      reload_due_ = settled;
+      reload_first_ = now;
     }
+    reload_due_ = std::min(now + kSettleMs, reload_first_ + kSettleCapMs);
   } else {
-    retry_due_ = std::min(retry_due_, settled);
+    retry_due_ = std::min(retry_due_, now + kSettleMs);
   }
 }
 

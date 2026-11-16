@@ -541,6 +541,50 @@ void TestAConnectionHoldingMoreThan64MessagesIsEndedWhenTheEdgeFlushes() {
   static_cast<void>(one);
 }
 
+void TestTheReplyPast64EndsTheConnectionAtOnceAndTheRestOfTheTurnIsIgnored() {
+  Rig rig;
+  rig.Join(1);
+  rig.Join(2);
+  for (int i = 0; i < 70; ++i) {
+    rig.Send(
+        2,
+        Open{.scope = WireScope::kUser, .name = "x", .schema = SettingsTree()});
+  }
+  CHECK(Ends(rig.hub.TakeEnded(), 2));
+  CHECK(rig.log.Count("more replies held") == 1);
+  CHECK(rig.Drain(2).size() == 65);
+}
+
+void TestChangeEventsPast256KiBEndTheConnectionAtOnce() {
+  Rig rig;
+  rig.Join(1);
+  rig.Join(2);
+  SchemaTree tree;
+  tree.version = 2;
+  solibre::config::KeySpec text = solibre::config::testing::KeyEntry(
+      "a", solibre::config::Kind{solibre::config::Base::kString, true},
+      Value::List({}), 0);
+  text.constraints.max_count = 8;
+  tree.Add(text);
+  std::vector<std::uint32_t> mine;
+  for (int i = 0; i < 10; ++i) {
+    const std::string name = "c" + std::to_string(i);
+    mine.push_back(rig.OpenConfig(1, name, tree));
+    CHECK(mine.back() != 0);
+    CHECK(rig.OpenConfig(2, name, tree) != 0);
+  }
+  // Connection 2 takes nothing, so each write's event is held.
+  rig.hub.Flushed(2, 0);
+  // Eight strings of 4000 bytes fill a config's 32 KiB of values.
+  const Value big = Value::List(std::vector<solibre::config::Scalar>(
+      8, solibre::config::Scalar(std::string(4000, 'v'))));
+  for (const std::uint32_t handle : mine) {
+    rig.Send(1, Write{.handle = handle, .keys = {Pair("a", big)}});
+  }
+  CHECK(Ends(rig.hub.TakeEnded(), 2));
+  CHECK(rig.log.Count("more replies held") == 1);
+}
+
 void TestAConnectionHoldingFewMessagesIsNotEndedByAFlush() {
   Rig rig;
   rig.Join(1);
@@ -637,6 +681,8 @@ int main() {
   TestTwoWritesGiveAConnectionThatCanTakeMessagesTwoEvents();
   TestAConnectionThatCantTakeMessagesGetsOneMergedEvent();
   TestAConnectionHoldingMoreThan64MessagesIsEndedWhenTheEdgeFlushes();
+  TestTheReplyPast64EndsTheConnectionAtOnceAndTheRestOfTheTurnIsIgnored();
+  TestChangeEventsPast256KiBEndTheConnectionAtOnce();
   TestAConnectionHoldingFewMessagesIsNotEndedByAFlush();
   TestDirtyAndEndedConnectionsAreGivenOnce();
   TestSixtyFourConfigsFailingWithNoSpaceAndClosedRefuseTheNextOpenLimit();

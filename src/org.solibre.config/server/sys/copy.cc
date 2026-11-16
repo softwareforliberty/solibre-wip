@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstddef>
@@ -29,10 +30,14 @@ constexpr std::size_t kChunk = std::size_t{16} * 1024;
 // emptied with a bounded list.
 constexpr std::size_t kRemoveBatch = 256;
 
+// Copies `from` to `to` to its end, reading at most the file limit and one
+// byte: a file that is longer, or grew while it was copied, is `EFBIG`.
 std::expected<void, int> Pump(int from, int to) {
   std::array<char, kChunk> buffer{};
+  std::size_t total = 0;
   while (true) {
-    const ssize_t got = ::read(from, buffer.data(), buffer.size());
+    const ssize_t got = ::read(from, buffer.data(),
+                               std::min(buffer.size(), kFileLimit + 1 - total));
     if (got < 0) {
       if (errno == EINTR) {
         continue;
@@ -41,6 +46,10 @@ std::expected<void, int> Pump(int from, int to) {
     }
     if (got == 0) {
       return {};
+    }
+    total += static_cast<std::size_t>(got);
+    if (total > kFileLimit) {
+      return std::unexpected(EFBIG);
     }
     std::span<const char> pending(buffer.data(), static_cast<std::size_t>(got));
     while (!pending.empty()) {

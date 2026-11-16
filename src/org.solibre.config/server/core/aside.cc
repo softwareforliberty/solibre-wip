@@ -144,17 +144,37 @@ std::optional<Age> AgeOf(std::string_view name, std::string_view entry) {
   return age;
 }
 
+// `number` plus one, both as decimal text of any length.
+std::string Successor(std::string number) {
+  std::size_t place = number.size();
+  while (place > 0 && number[place - 1] == '9') {
+    number[--place] = '0';
+  }
+  if (place == 0) {
+    return "1" + number;
+  }
+  ++number[place - 1];
+  return number;
+}
+
 }  // namespace
 
 std::string AsideName(std::string_view name, std::int64_t utc_seconds,
                       const std::set<std::string> &taken) {
-  const std::string base =
-      std::string(name) + std::string(kMarker) + Stamp(utc_seconds);
-  std::string candidate = base;
-  for (int number = 2; taken.contains(candidate); ++number) {
-    candidate = base + "-" + std::to_string(number);
+  const std::string stamp = Stamp(utc_seconds);
+  const std::string base = std::string(name) + std::string(kMarker) + stamp;
+  // One past the highest number a copy of the same second has, so that a
+  // number freed by Prune is never used again and the names keep their order
+  // in time.
+  std::optional<Age> highest;
+  for (const std::string &entry : taken) {
+    const std::optional<Age> age = AgeOf(name, entry);
+    if (age.has_value() && age->stamp == stamp &&
+        (!highest.has_value() || *highest < *age)) {
+      highest = age;
+    }
   }
-  return candidate;
+  return highest.has_value() ? base + "-" + Successor(highest->number) : base;
 }
 
 std::vector<std::string> Prune(std::string_view name,

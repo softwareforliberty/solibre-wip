@@ -300,6 +300,31 @@ void TestARejectedKeyGivesTheServersValueAndTheOthersApply() {
   CHECK(written->notices[0].changed[0] == Path("a", Value::String("ok")));
 }
 
+void TestAKeyNamedMoreThanOnceInAWriteCountsOnceWithItsLastValue() {
+  Rig rig;
+  rig.Open(kA);
+  rig.Open(kB);
+  // The first value of n is out of range, and the last is not.
+  const auto fixed = rig.configs.Write(
+      kA,
+      {Path("n", Value::Int(11)), Path("a", Value::String("ok")),
+       Path("n", Value::Int(5))},
+      0);
+  CHECK(fixed.has_value());
+  CHECK(fixed->rejected.empty());
+  CHECK(fixed->notices.size() == 1);
+  CHECK(fixed->notices[0].changed.size() == 2);
+  // The last value of n is out of range: one rejected entry, not three.
+  const auto bad =
+      rig.configs.Write(kA,
+                        {Path("n", Value::Int(5)), Path("n", Value::Int(11)),
+                         Path("n", Value::Int(12))},
+                        0);
+  CHECK(bad.has_value());
+  CHECK(bad->rejected.size() == 1);
+  CHECK(bad->rejected[0] == Path("n", Value::Int(5)));
+}
+
 void TestAWriteOfAKeyOfTheWrongKindIsRejected() {
   Rig rig;
   rig.Open(kA);
@@ -426,6 +451,7 @@ int main() {
   TestTheSchemaIsSetAfreshOnlyOnceNoSharerHoldsItAndItsChangesAreWritten();
   TestTheSchemaIsNotSetAfreshWhileChangesAreUnwritten();
   TestARejectedKeyGivesTheServersValueAndTheOthersApply();
+  TestAKeyNamedMoreThanOnceInAWriteCountsOnceWithItsLastValue();
   TestAWriteOfAKeyOfTheWrongKindIsRejected();
   TestAnUnknownKeyRefusesTheWholeWriteAndAppliesNothing();
   TestAWritePastTheValuesLimitIsRefusedWholeAndAppliesNothing();

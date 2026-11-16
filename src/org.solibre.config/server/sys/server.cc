@@ -17,6 +17,7 @@
 #include "kit/unique_fd.h"
 #include "server/core/configs.h"
 #include "server/core/hub.h"
+#include "server/core/messages.h"
 #include "server/core/ports.h"
 #include "server/sys/watcher.h"
 
@@ -35,19 +36,25 @@ constexpr int kSettleRounds = 4;
 }  // namespace
 
 Server::Server(kit::EventLoop &loop, kit::UniqueFd listener, Hub &hub,
-               Configs &configs, Watcher &watcher, std::string socket_path)
+               Configs &configs, Watcher &watcher, Log &log,
+               std::string socket_path)
     : loop_(loop),
       listener_(std::move(listener)),
       hub_(hub),
       configs_(configs),
       watcher_(watcher),
+      log_(log),
       socket_path_(std::move(socket_path)) {}
 
 int Server::Run() {
-  if (!loop_.Watch(listener_.Get(), [this](std::uint32_t) { OnAccept(); })
-           .has_value() ||
-      !loop_.Watch(watcher_.Fd(), [this](std::uint32_t) { OnWatch(); })
-           .has_value()) {
+  // R52: any other fatal error is logged, and the exit status is 1.
+  const auto listening =
+      loop_.Watch(listener_.Get(), [this](std::uint32_t) { OnAccept(); });
+  const auto watching =
+      loop_.Watch(watcher_.Fd(), [this](std::uint32_t) { OnWatch(); });
+  if (!listening.has_value() || !watching.has_value()) {
+    log_.Line(messages::Fatal(
+        "watch", listening.has_value() ? watching.error() : listening.error()));
     return 1;
   }
   loop_.OnTimer([this] { OnTimer(); });

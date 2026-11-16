@@ -63,17 +63,15 @@ bool Configs::TooManyFailing(CapClass cap_class) const {
          (cap_class == CapClass::kApp && failing_for_app >= kMaxFailingForApp);
 }
 
-std::expected<OpenResult, OpenProblem> Configs::Open(ClientRef client,
-                                                     CapClass cap_class,
-                                                     const Address &address,
-                                                     const SchemaTree &tree,
-                                                     double now) {
+std::expected<OpenedConfig, OpenProblem> Configs::Open(ClientRef client,
+                                                       CapClass cap_class,
+                                                       const Address &address,
+                                                       const SchemaTree &tree,
+                                                       double now) {
   if (ClientsOfApp(address.app) >= kClientsPerApp) {
     return std::unexpected(OpenProblem::kTooManyForApp);
   }
-  // Value-initialised: a default-initialised aggregate here read garbage
-  // under clang 18 without the sanitizers.
-  OpenResult result{};
+  OpenedConfig result;
   auto found = entries_.find(KeyOf(address));
   if (found == entries_.end()) {
     const std::vector<std::string> names = ports_.files.StoredNames(address);
@@ -105,6 +103,9 @@ std::expected<OpenResult, OpenProblem> Configs::Open(ClientRef client,
   Entry &entry = found->second;
   clients_.emplace(client,
                    ClientInfo{.key = KeyOf(address), .cap_class = cap_class});
+  // R30: a kept config was unwatched when its last client closed, and its
+  // load above ran before this client was held.
+  ports_.watches.Watch(address);
   if (SameShape(entry.Schema(), tree)) {
     entry.AddSharer(client);
     result.values = entry.Held();

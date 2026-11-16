@@ -144,7 +144,7 @@ std::string DefaultSocketPath() {
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   std::snprintf(path.data(), path.size(),  // Flawfinder: ignore
                 SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE_BUNDLE_SOCKET_FMT,
-                "org.solibre.config");
+                SOLIBRE_CONFIG_BUNDLE);
   return path.data();
 }
 

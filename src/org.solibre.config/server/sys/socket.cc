@@ -23,6 +23,9 @@ namespace {
 
 // The socket is for every caller: each is checked by its uid (R42).
 constexpr mode_t kSocketMode = 0666;
+// Connections kept waiting for an accept: as many as the server takes at all
+// (R48), so that clients starting together aren't taken for no server (R5).
+constexpr int kBacklog = 128;
 
 // Clears what is at `name` in `folder`: a non-folder is removed, and a folder
 // moved aside. The errno when it can't.
@@ -49,7 +52,8 @@ std::expected<kit::UniqueFd, int> Listening(const std::string &path) {
   if (!bound.has_value()) {
     return std::unexpected(bound.error());
   }
-  if (auto listening = kit::Listen(bound->Get()); !listening.has_value()) {
+  if (auto listening = kit::Listen(bound->Get(), kBacklog);
+      !listening.has_value()) {
     return std::unexpected(listening.error());
   }
   return std::move(*bound);
