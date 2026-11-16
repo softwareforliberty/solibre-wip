@@ -65,14 +65,14 @@ config_value_lines() {
 
 #######################################
 # Print everything the probe's show printed, standard error included: the
-# lines between the guest line's `show begin` and its `status`, so that a stray
-# line is seen as one.
+# lines between the guest line's `show begin` and its `status`, but for the
+# timing line of `cfg`, so that a stray line is seen as one.
 # Globals:
 #   SESSION_OUT
 #######################################
 config_show_output() {
   sed -n -e '/^show begin$/,/^status /p' <<<"${SESSION_OUT}" \
-    | sed -e '1d' -e '$d'
+    | sed -e '1d' -e '$d' -e '/^ms [0-9][0-9]*$/d'
 }
 
 #######################################

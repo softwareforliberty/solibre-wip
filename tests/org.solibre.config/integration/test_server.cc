@@ -1,4 +1,4 @@
-// Covers: config-server R4, R5, R17, R19, R20, R24 to R28, R30, R32, R33, R38,
+// Covers: config-server R4, R5, R17, R20, R24 to R28, R30, R32, R33, R38,
 // R40, R42, R43, R47, R48, R50, R52, R60, R74 to R76
 //
 // The server and the library together: a forked server that runs `Server`

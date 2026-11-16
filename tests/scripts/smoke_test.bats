@@ -387,7 +387,7 @@ config_heals_reply() {
     config_values 1 pen
     [ -z "${FAKE_CFG_EXTRA:-}" ] || printf 'count 5\r\n'
     [ -z "${FAKE_CFG_STRAY:-}" ] || printf 'config-probe: stray\r\n'
-    printf '%s\r\n' "status 0" "ms 110" "mode 755 644" \
+    printf '%s\r\n' "ms 110" "status 0" "mode 755 644" \
       "// Written by the config server" "config schema=1 {" '    count "lots"' \
       '    title "probe"' "}" "${log}"; } | head -c -2
 }
