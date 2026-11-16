@@ -507,7 +507,7 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     don't meet.
   - `sys/sandbox`: `EnterSandbox()`: `PR_SET_DUMPABLE` 0, then
     `sandbox_enter_args` with `kAllowList` and `kArgRules`.
-  - `sys/reconnect`: `BindReconnect(dir fd, pid)` unlinks any stale entry,
+  - `sys/reconnect`: `BindReconnect(folder, pid)` unlinks any stale entry,
     then binds under `umask(0117)` (R33). `AcceptCore(display uid)` takes a
     connection only from a peer whose uid is `display`'s.
   - `sys/buffers`: makes each buffer's memfd, mapping and `PixelTarget` with
@@ -1050,3 +1050,4 @@ folders under their new paths.
 | 2026-11-15 | Scene worker (`sys/core_channel`, `sys/buffers`, `sys/loop`), State and concurrency, Testing (`test_core_channel`), Traceability (R6, R33) | `CoreChannel` is the one sender to the core, for `ToCore` and `SendBuffer`; it waits with `ppoll`, marks a channel that ends as lost and drops later sends, and the loop calls `OnChannelLost()` once the handler has returned. | design-3 architecture-reviewer 1: the wait would have re-entered `Worker` from its own port, and the two senders could split R6's rule. |
 | 2026-11-15 | Scene worker (`sys/core_channel`, `sys/loop`), Testing (`test_core_channel`) | `Lost()` is `CoreChannel`'s one loss state and a lost channel isn't `Valid()`; the loop stops reading a lost channel and removes its watch before `TakeLost` closes it, and alone adds and removes watches. | spike-2 architecture-reviewer 1: `Valid()` stayed true while lost, and the watch went only as a side effect of the close. |
 | 2026-11-16 | Scene worker (`sys/loop`, `sys/core_channel`) | `Loop` gives each event to a `LoopHandler` (a core packet, an app packet, the app's end, the channel's loss, a connection on the reconnect listener, and the reconnect) so the worker's driver, not the loop, decodes and calls `Worker`; `MakeEpoll()` makes the descriptor before the sandbox; the loop keeps a connection from the listener only while the channel is lost (R33) and closes any other at once; `TakeLost()` closes a lost channel once and `Lost()` stays true until the next `Use`. | Building 4.2: the loop must be testable without a `Worker`, and R33 admits a connection only while there is no channel.
+| 2026-11-16 | Scene worker (`sys/reconnect`, `sys/fonts`) | `BindReconnect` takes the workers' folder as a path, not a directory descriptor (R22: the worker holds no descriptor of a folder), and the listener is non-blocking; `DescriptorFonts` keeps the descriptors it maps. | Building 4.3. |
