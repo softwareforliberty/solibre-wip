@@ -1,0 +1,192 @@
+// A fake worker port for the worker's tests: it keeps what the worker did, in
+// order, as lines a case compares, and gives the answers it is told to.
+#ifndef TESTS_ORG_SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_FAKE_OUTPUT_H_
+#define TESTS_ORG_SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_FAKE_OUTPUT_H_
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "../../drawing/fixtures.h"
+#include "core/worker_output.h"
+
+// The fake's numbers are the sample's.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace solibre::display::testing {
+
+class FakeWorkerOutput final : public WorkerOutput {
+ public:
+  /// Every effect so far, in order: `core hello`, `core window 1 "t" 100x80`,
+  /// `buffer 1 for 1`, `core frame 1 buffer 1 [0,0 150x120]`, `app region 4
+  /// pressed`, `draw 1 commands 12 area 18000`, `drop 1`, `exit 0` and so on.
+  [[nodiscard]] const std::vector<std::string> &Log() const { return log_; }
+  void ForgetLog() { log_.clear(); }
+  /// How many lines of the log start with the text.
+  [[nodiscard]] std::size_t Count(const std::string &start) const {
+    std::size_t count = 0;
+    for (const std::string &line : log_) {
+      count += line.starts_with(start) ? 1 : 0;
+    }
+    return count;
+  }
+  /// Where the first line that starts with the text is, or the log's size.
+  [[nodiscard]] std::size_t Index(const std::string &start) const {
+    std::size_t index = 0;
+    while (index < log_.size() && !log_.at(index).starts_with(start)) {
+      ++index;
+    }
+    return index;
+  }
+
+  void Say(std::string text) { text_ = std::move(text); }
+  void FailMap(std::string problem) { map_problem_ = std::move(problem); }
+  void FailTheme(std::string problem) { theme_problem_ = std::move(problem); }
+  void FailBuffers(int error) { buffer_error_ = error; }
+  void FailPixels(std::string problem) { pixels_problem_ = std::move(problem); }
+
+  [[nodiscard]] int Maps() const { return maps_; }
+  [[nodiscard]] std::uint32_t SeenBytes() const { return seen_bytes_; }
+  [[nodiscard]] double Scale() const { return scale_; }
+  [[nodiscard]] std::size_t FontsGiven() const { return fonts_; }
+
+  void ToCore(const ToCoreMessage &message) override {
+    log_.push_back("core " + Describe(message));
+  }
+  void ToApp(const protocol::app::FromWorker &message) override {
+    log_.push_back("app " + Describe(message));
+  }
+  std::expected<std::string, std::string> MapText(
+      protocol::worker::Memfd &&text) override {
+    ++maps_;
+    seen_bytes_ = protocol::worker::Memfd(std::move(text)).bytes;
+    if (!map_problem_.empty()) {
+      return std::unexpected(map_problem_);
+    }
+    return text_;
+  }
+  std::expected<SurfacePixels, std::string> MapPixels(
+      protocol::app::Memfd &&pixels, int width, int height,
+      int /*stride*/) override {
+    const protocol::app::Memfd taken(std::move(pixels));
+    if (!pixels_problem_.empty()) {
+      return std::unexpected(pixels_problem_);
+    }
+    return std::make_shared<const std::vector<std::uint32_t>>(
+        static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 7U);
+  }
+  std::expected<void, std::string> UseTheme(
+      const Theme & /*theme*/, double scale,
+      std::vector<UniqueFd> &&fonts) override {
+    scale_ = scale;
+    const std::vector<UniqueFd> taken(std::move(fonts));
+    fonts_ = taken.size();
+    log_.push_back("theme scale " + std::to_string(scale));
+    if (!theme_problem_.empty()) {
+      return std::unexpected(theme_problem_);
+    }
+    return {};
+  }
+  TextShaper &Shaper() override { return shaper_; }
+  std::expected<BufferId, int> MakeBuffer(int width, int height) override {
+    if (buffer_error_ != 0) {
+      return std::unexpected(buffer_error_);
+    }
+    log_.push_back("make " + std::to_string(next_) + " " +
+                   std::to_string(width) + "x" + std::to_string(height));
+    return next_++;
+  }
+  void SendBuffer(BufferId buffer, WindowId window) override {
+    log_.push_back("buffer " + std::to_string(buffer) + " for " +
+                   std::to_string(window));
+  }
+  void DropBuffer(BufferId buffer) override {
+    log_.push_back("drop " + std::to_string(buffer));
+  }
+  void Draw(BufferId buffer, const DrawList &list,
+            const Region &region) override {
+    log_.push_back("draw " + std::to_string(buffer) + " commands " +
+                   std::to_string(list.size()) + " area " +
+                   std::to_string(region.Area()));
+  }
+  void Exit(int status) override {
+    log_.push_back("exit " + std::to_string(status));
+  }
+
+ private:
+  static std::string Describe(const ToCoreMessage &message) {
+    namespace worker = protocol::worker;
+    if (std::holds_alternative<worker::Hello>(message)) {
+      return "hello";
+    }
+    if (const auto *synced = std::get_if<worker::Synced>(&message)) {
+      return "synced " + std::to_string(synced->serial);
+    }
+    if (const auto *window = std::get_if<worker::Window>(&message)) {
+      return "window " + std::to_string(window->window) + " \"" +
+             window->title + "\" " + std::to_string(window->width) + "x" +
+             std::to_string(window->height);
+    }
+    if (const auto *gone = std::get_if<worker::WindowGone>(&message)) {
+      return "window-gone " + std::to_string(gone->window);
+    }
+    if (const auto *frame = std::get_if<worker::Frame>(&message)) {
+      std::string text = "frame " + std::to_string(frame->window) + " buffer " +
+                         std::to_string(frame->buffer);
+      for (const worker::Rect &rect : frame->damage) {
+        text += " [" + std::to_string(rect.x) + "," + std::to_string(rect.y) +
+                " " + std::to_string(rect.width) + "x" +
+                std::to_string(rect.height) + "]";
+      }
+      return text;
+    }
+    return "app-gone";
+  }
+
+  static std::string Describe(const protocol::app::FromWorker &message) {
+    namespace app = protocol::app;
+    if (std::holds_alternative<app::Hello>(message)) {
+      return "hello";
+    }
+    if (const auto *session = std::get_if<app::Session>(&message)) {
+      return "session " + std::to_string(session->session);
+    }
+    if (const auto *region = std::get_if<app::Region>(&message)) {
+      static const std::array<const char *, 3> kKinds = {"pressed", "released",
+                                                         "clicked"};
+      return "region " + std::to_string(region->region) + " " +
+             kKinds.at(static_cast<std::size_t>(region->kind));
+    }
+    if (const auto *key = std::get_if<app::Key>(&message)) {
+      return "key " + std::to_string(key->window) + " " + key->text +
+             (key->pressed ? " down" : " up");
+    }
+    if (const auto *focus = std::get_if<app::Focus>(&message)) {
+      return std::string("focus ") + (focus->focused ? "in" : "out");
+    }
+    return "close " + std::to_string(std::get<app::Close>(message).window);
+  }
+
+  std::vector<std::string> log_;
+  std::string text_ = SampleThemeText();
+  std::string map_problem_;
+  std::string theme_problem_;
+  std::string pixels_problem_;
+  int buffer_error_ = 0;
+  int maps_ = 0;
+  std::uint32_t seen_bytes_ = 0;
+  double scale_ = 0;
+  std::size_t fonts_ = 0;
+  BufferId next_ = 1;
+  FakeShaper shaper_;
+};
+
+}  // namespace solibre::display::testing
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+#endif  // TESTS_ORG_SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_FAKE_OUTPUT_H_

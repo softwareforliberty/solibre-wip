@@ -1,15 +1,32 @@
 // The port the worker's pure layers have their effects through: what they
-// cannot do themselves because it maps memory or sends on a socket. The edge
-// implements it; the tests fake it. Pure.
+// cannot do themselves because it maps memory, makes a buffer or sends on a
+// socket. The edge implements it; the tests fake it. Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_WORKER_OUTPUT_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_WORKER_OUTPUT_H_
 
 #include <expected>
 #include <string>
+#include <variant>
+#include <vector>
 
+#include "drawing/draw_list.h"
+#include "drawing/geometry.h"
+#include "drawing/glyphs.h"
+#include "drawing/theme.h"
+#include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene_tree.h"
+#include "shared/unique_fd.h"
+#include "window_buffers.h"
 
 namespace solibre::display {
+
+/// What the worker sends the core, less `buffer`, which `SendBuffer` sends
+/// with its memfd.
+using ToCoreMessage =
+    std::variant<protocol::worker::Hello, protocol::worker::Synced,
+                 protocol::worker::Window, protocol::worker::WindowGone,
+                 protocol::worker::Frame, protocol::worker::AppGone>;
 
 class WorkerOutput {
  public:
@@ -20,11 +37,43 @@ class WorkerOutput {
   WorkerOutput &operator=(WorkerOutput &&) = delete;
   virtual ~WorkerOutput() = default;
 
+  /// Sends to the core on its current channel; a message that can't be sent
+  /// is dropped, and the loop learns the channel is lost.
+  virtual void ToCore(const ToCoreMessage &message) = 0;
+  /// Sends to the app; a message it can't take at once is dropped (R6).
+  virtual void ToApp(const protocol::app::FromWorker &message) = 0;
+
   /// The text of the core's `theme` buffer: R6's checks through `MapSealed`,
   /// the write seal required (R28), then the bytes copied out. The problem
   /// when the memfd isn't one the core may send.
   [[nodiscard]] virtual std::expected<std::string, std::string> MapText(
       protocol::worker::Memfd &&text) = 0;
+  /// A `set-surface`'s pixels: the same checks, then the rows copied out
+  /// with no padding.
+  [[nodiscard]] virtual std::expected<SurfacePixels, std::string> MapPixels(
+      protocol::app::Memfd &&pixels, int width, int height, int stride) = 0;
+
+  /// Opens the theme's fonts, from the descriptors in `FontFiles` order, at
+  /// the scale; the problem to print as the core's.
+  [[nodiscard]] virtual std::expected<void, std::string> UseTheme(
+      const Theme &theme, double scale, std::vector<UniqueFd> &&fonts) = 0;
+  /// The shaper of the fonts `UseTheme` opened.
+  [[nodiscard]] virtual TextShaper &Shaper() = 0;
+
+  /// Makes a sealed buffer of that size in device pixels, which the core
+  /// doesn't know yet, or the errno.
+  [[nodiscard]] virtual std::expected<BufferId, int> MakeBuffer(int width,
+                                                                int height) = 0;
+  /// Sends the buffer to the core as `buffer` for the window, on its current
+  /// channel.
+  virtual void SendBuffer(BufferId buffer, WindowId window) = 0;
+  /// Closes the buffer's descriptor and mapping.
+  virtual void DropBuffer(BufferId buffer) = 0;
+  /// Draws the list into the buffer, inside the region.
+  virtual void Draw(BufferId buffer, const DrawList &list,
+                    const Region &region) = 0;
+  /// Ends the worker with the status.
+  virtual void Exit(int status) = 0;
 };
 
 }  // namespace solibre::display

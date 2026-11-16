@@ -1,0 +1,502 @@
+// Covers: scene-workers R21, R23, R26, R29, R30, R31, R33
+//
+// The worker against a fake port: the handshake, the order of `window`,
+// `buffer` and `frame`, damage and the two buffers, syncs, region events,
+// the app's end, and a new core channel.
+#include "core/worker.h"
+
+#include <unistd.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "../../../support/check.h"
+#include "../../expect.h"
+#include "fake_output.h"
+#include "protocol/app.h"
+#include "protocol/worker.h"
+#include "shared/unique_fd.h"
+
+// The numbers are the cases' ids, sizes and scales.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+using solibre::display::UniqueFd;
+using solibre::display::Worker;
+using solibre::display::testing::Expect;
+using solibre::display::testing::FakeWorkerOutput;
+namespace app = solibre::display::protocol::app;
+namespace worker = solibre::display::protocol::worker;
+
+using Log = std::vector<std::string>;
+
+// The core's handshake on a channel: `hello`, `start` when it is the first
+// channel, the theme at `scale` (in 256ths) and its three fonts.
+void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
+               std::uint32_t session = 3, int fonts = 3) {
+  Expect(worker.OnCore(worker::Hello{1, 1}).has_value());
+  if (first) {
+    Expect(worker.OnCore(worker::Start{session}).has_value());
+  }
+  worker::Theme theme;
+  theme.text.bytes = 1;
+  theme.scale = scale;
+  theme.fonts = 3;
+  Expect(worker.OnCore(std::move(theme)).has_value());
+  for (int i = 0; i < fonts; ++i) {
+    worker::Font font;
+    font.font = UniqueFd(::dup(1));
+    Expect(worker.OnCore(std::move(font)).has_value());
+  }
+}
+
+// The app's side: it answers `session 3`, then makes window 1, 100 by 80.
+void Join(Worker &worker, std::uint32_t session = 3) {
+  Expect(worker.OnApp(app::Hello{1, 1}).has_value());
+  Expect(worker.OnApp(app::Join{session}).has_value());
+}
+
+void Apply(Worker &worker, app::FromApp message) {
+  Expect(worker.OnApp(std::move(message)).has_value());
+}
+
+void MakeWindow(Worker &worker, std::uint32_t id = 1, int width = 100,
+                int height = 80) {
+  Apply(worker, app::CreateWindow{id, "t", width, height});
+  Apply(worker, app::Commit{});
+}
+
+// A box at (1, 1) of 10 by 10 on the card's fill, a real change to draw.
+void AddBox(Worker &worker, std::uint32_t node) {
+  Apply(worker, app::NodeAdd{1, node, 0, app::NodeKind::kBox});
+  app::SetBox box;
+  box.window = 1;
+  box.node = node;
+  box.x = 1;
+  box.y = 1;
+  box.width = 10;
+  box.height = 10;
+  box.fill = "card.fill";
+  Apply(worker, box);
+  Apply(worker, app::Commit{});
+}
+
+// A worker with its first handshake done and the app joined.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain pair that the cases read.
+struct Rig {
+  Rig() : worker(output) {
+    Handshake(worker, true);
+    Join(worker);
+    output.ForgetLog();
+  }
+
+  FakeWorkerOutput output;
+  Worker worker;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+void TestAWorkerStartsWithItsHelloToTheCore() {
+  FakeWorkerOutput output;
+  const Worker worker(output);
+  Expect(output.Log() == Log{"core hello"});
+  Expect(!worker.Ready());
+}
+
+void TestTheFirstHandshakeUsesTheThemeAndGreetsTheAppWithItsSession() {
+  FakeWorkerOutput output;
+  Worker worker(output);
+  Handshake(worker, true, 384, 5);
+  Expect(worker.Ready());
+  Expect(output.Scale() == 1.5);
+  Expect(output.FontsGiven() == 3);
+  Expect((Log(output.Log().end() - 2, output.Log().end()) ==
+          Log{"app hello", "app session 5"}));
+}
+
+void TestATroubleWithTheThemeIsAProblemAndTheWorkerIsNotReady() {
+  FakeWorkerOutput output;
+  output.FailTheme("cannot load font x");
+  Worker worker(output);
+  Handshake(worker, true, 256, 3, 2);
+  const auto last = worker.OnCore(worker::Font{});
+  Expect(!last.has_value());
+  Expect(last.error() == "cannot load font x");
+  Expect(!worker.Ready());
+}
+
+void TestAHandshakeProblemIsTheCoresProblem() {
+  FakeWorkerOutput output;
+  Worker worker(output);
+  const auto problem = worker.OnCore(worker::Start{3});
+  Expect(!problem.has_value());
+  Expect(problem.error() == "expected hello");
+}
+
+void TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding() {
+  FakeWorkerOutput output;
+  Worker worker(output);
+  Handshake(worker, true);
+  Expect(!worker.Decodes(app::MessageId::kCreateWindow));
+  Expect(worker.Decodes(app::MessageId::kHello));
+  Join(worker);
+  Expect(worker.Decodes(app::MessageId::kCreateWindow));
+}
+
+void TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem() {
+  Rig rig;
+  const auto problem = rig.worker.OnCore(worker::Hello{1, 1});
+  Expect(!problem.has_value());
+  Expect(problem.error() == "unexpected message");
+}
+
+void TestANewWindowIsToldBeforeItsBuffersAndFramedAfterThem() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  const FakeWorkerOutput &out = rig.output;
+  Expect(out.Index("core window 1 \"t\" 100x80") == 0);
+  Expect(out.Index("buffer 1 for 1") < out.Index("buffer 2 for 1"));
+  Expect(out.Index("core window") < out.Index("buffer 1 for 1"));
+  Expect(out.Index("buffer 2 for 1") < out.Index("core frame"));
+  Expect(out.Count("make 1 100x80") == 1);
+  Expect(out.Count("make 2 100x80") == 1);
+}
+
+void TestTheFirstFrameIsWholeAndDrawnIntoTheFirstBuffer() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Expect(rig.output.Count("draw 1 commands 1 area 8000") == 1);
+  Expect(rig.output.Count("core frame 1 buffer 1 [0,0 100x80]") == 1);
+}
+
+void TestTheSecondFrameGoesIntoTheOtherBufferAndTheThirdWaitsForARelease() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  Expect(rig.output.Count("core frame 1 buffer 2") == 1);
+  AddBox(rig.worker, 6);
+  Expect(rig.output.Count("core frame") == 2);
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.output.Count("core frame 1 buffer 1") == 2);
+}
+
+void TestAFrameListsTheDamageOfTheBufferItDrewInto() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  AddBox(rig.worker, 6);
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  // Buffer 1 has not shown the two boxes yet: they and their place are its
+  // damage, which is the bounds of both boxes.
+  Expect(rig.output.Count("core frame 1 buffer 1 [1,1 10x10]") == 1);
+}
+
+void TestASyncIsAnsweredAtOnceWhenNothingWaits() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Sync{9}).has_value());
+  Expect(rig.output.Log() == Log{"core synced 9"});
+}
+
+void TestASyncWaitsForTheFramesItsMessagesNeedAndAnswersAfterThem() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  // Both buffers are held now, and this change has no buffer to be drawn in.
+  AddBox(rig.worker, 6);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Sync{4}).has_value());
+  Expect(rig.output.Count("core synced") == 0);
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+  Expect(rig.output.Index("core frame") < rig.output.Index("core synced 4"));
+  Expect(rig.output.Count("core synced 4") == 1);
+}
+
+void TestAReleaseOfABufferItDoesNotHoldChangesNothing() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Release{77}).has_value());
+  Expect(rig.output.Log().empty());
+}
+
+void TestAVariantRedrawsEveryWindowInFull() {
+  Rig rig;
+  MakeWindow(rig.worker, 1);
+  MakeWindow(rig.worker, 2, 64, 64);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Variant{worker::ThemeVariant::kDark})
+             .has_value());
+  Expect(rig.output.Count("core frame 1 buffer 2 [0,0 100x80]") == 1);
+  Expect(rig.output.Count("core frame 2 buffer 4 [0,0 64x64]") == 1);
+  Expect(rig.output.Count("draw 2 commands 1 area 8000") == 1);
+  Expect(rig.output.Count("draw 4 commands 1 area 4096") == 1);
+}
+
+void TestPointerEventsOfARegionBecomeRegionEventsForTheApp() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kRegion});
+  app::SetRegion region;
+  region.window = 1;
+  region.node = 5;
+  region.x = 10;
+  region.y = 10;
+  region.width = 20;
+  region.height = 20;
+  Apply(rig.worker, region);
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
+                                     worker::Button::kLeft, 15, 15})
+             .has_value());
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
+                                     worker::Button::kLeft, 15, 15})
+             .has_value());
+  Expect(
+      (rig.output.Log() == Log{"app region 5 pressed", "app region 5 released",
+                               "app region 5 clicked"}));
+}
+
+void TestAPointerEventForAWindowItDoesNotHaveIsIgnored() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker
+             .OnCore(worker::Pointer{2, worker::PointerKind::kPress,
+                                     worker::Button::kLeft, 15, 15})
+             .has_value());
+  Expect(rig.output.Log().empty());
+}
+
+void TestKeyFocusAndCloseGoToTheAppUnchanged() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Close{1}).has_value());
+  Expect((rig.output.Log() ==
+          Log{"app key 1 a down", "app focus in", "app close 1"}));
+}
+
+void TestARejectedSceneMessageIsTheAppsProblem() {
+  Rig rig;
+  const auto problem = rig.worker.OnApp(app::DestroyWindow{9});
+  Expect(!problem.has_value());
+  Expect(problem.error() == "window 9 is not in use");
+}
+
+void TestASurfacesPixelsComeThroughThePort() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kSurface});
+  app::SetSurface surface;
+  surface.window = 1;
+  surface.node = 5;
+  surface.width = 8;
+  surface.height = 8;
+  surface.pixels.bytes = 4 * 2 * 4;
+  surface.pixel_width = 2;
+  surface.pixel_height = 2;
+  surface.stride = 8;
+  Apply(rig.worker, std::move(surface));
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core frame") == 2);
+}
+
+void TestASurfaceThePortCannotMapIsAProblemOfTheApp() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kSurface});
+  rig.output.FailPixels("not sealed");
+  app::SetSurface surface;
+  surface.window = 1;
+  surface.node = 5;
+  surface.pixel_width = 2;
+  surface.pixel_height = 2;
+  surface.stride = 8;
+  surface.pixels.bytes = 16;
+  const auto problem = rig.worker.OnApp(std::move(surface));
+  Expect(!problem.has_value());
+  Expect(problem.error() == "not sealed");
+}
+
+void TestADestroyedWindowIsGoneAndItsBuffersAreDropped() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  Apply(rig.worker, app::DestroyWindow{1});
+  Apply(rig.worker, app::Commit{});
+  Expect((rig.output.Log() == Log{"core window-gone 1", "drop 1", "drop 2"}));
+}
+
+void TestAWindowDestroyedAndMadeAgainIsGoneThenNewWithBuffersOfItsOwn() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  Apply(rig.worker, app::DestroyWindow{1});
+  Apply(rig.worker, app::CreateWindow{1, "again", 120, 90});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Index("core window-gone 1") <
+         rig.output.Index("core window 1 \"again\" 120x90"));
+  Expect(rig.output.Count("make 3 120x90") == 1);
+  Expect(rig.output.Count("core frame 1 buffer 3") == 1);
+}
+
+void TestABufferThePortCannotMakeEndsTheWorker() {
+  Rig rig;
+  rig.output.FailBuffers(24);
+  MakeWindow(rig.worker);
+  Expect(rig.output.Count("exit 1") == 1);
+}
+
+void TestWhenTheAppEndsTheCoreIsToldAndTheWindowsStay() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  rig.worker.OnAppGone();
+  Expect(rig.output.Log() == Log{"core app-gone"});
+  rig.worker.OnAppGone();
+  Expect(rig.output.Count("core app-gone") == 1);
+}
+
+void TestAWorkerWithNoWindowAndNoAppExits() {
+  Rig rig;
+  rig.worker.OnAppGone();
+  Expect(rig.output.Count("exit 0") == 1);
+}
+
+void TestAfterTheAppEndsACloseRemovesTheWindowAtOnceAndEndsTheWorker() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnAppGone();
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Close{1}).has_value());
+  Expect((rig.output.Log() ==
+          Log{"core window-gone 1", "drop 1", "drop 2", "exit 0"}));
+}
+
+void TestAfterTheAppEndsSyncsAndVariantsAreStillAnsweredAndKeysAreNot() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnAppGone();
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Sync{2}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.output.Log() == Log{"core synced 2"});
+  Expect(rig.worker.OnApp(app::Commit{}).has_value());
+}
+
+void TestALostChannelKeepsTheWorkerAndANewOneStartsWithAHello() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnChannelLost();
+  rig.output.ForgetLog();
+  rig.worker.OnReconnected();
+  Expect(rig.output.Log() == Log{"core hello"});
+  Expect(rig.worker.Ready());
+}
+
+void TestANewChannelsWindowsAreToldAgainWithTheirBuffersAndAFullFrame() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false);
+  // The same scale: the buffers stay, are sent again and are released.
+  Expect(rig.output.Count("make") == 0);
+  Expect(rig.output.Count("drop") == 0);
+  Expect(rig.output.Index("core window 1 \"t\" 100x80") <
+         rig.output.Index("buffer 1 for 1"));
+  Expect(rig.output.Index("buffer 2 for 1") < rig.output.Index("core frame"));
+  Expect(rig.output.Count("core frame 1 buffer") == 1);
+  Expect(rig.output.Count("draw") == 1);
+}
+
+void TestANewChannelAtAnotherScaleRemakesTheBuffersAtTheNewSize() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false, 512);
+  Expect(rig.output.Count("drop 1") == 1);
+  Expect(rig.output.Count("drop 2") == 1);
+  Expect(rig.output.Count("make 3 200x160") == 1);
+  Expect(rig.output.Count("make 4 200x160") == 1);
+  Expect(rig.output.Count("core frame 1 buffer 3 [0,0 200x160]") == 1);
+}
+
+void TestANewChannelTellsTheCoreOfAnEndedAppAfterTheWindows() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnAppGone();
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false);
+  Expect(rig.output.Index("core frame") < rig.output.Index("core app-gone"));
+  Expect(rig.output.Count("core app-gone") == 1);
+}
+
+void TestALostChannelDropsTheSyncItWasToAnswer() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  AddBox(rig.worker, 6);
+  Expect(rig.worker.OnCore(worker::Sync{4}).has_value());
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false);
+  Expect(rig.output.Count("core synced") == 0);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestAWorkerStartsWithItsHelloToTheCore();
+  TestTheFirstHandshakeUsesTheThemeAndGreetsTheAppWithItsSession();
+  TestATroubleWithTheThemeIsAProblemAndTheWorkerIsNotReady();
+  TestAHandshakeProblemIsTheCoresProblem();
+  TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding();
+  TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem();
+  TestANewWindowIsToldBeforeItsBuffersAndFramedAfterThem();
+  TestTheFirstFrameIsWholeAndDrawnIntoTheFirstBuffer();
+  TestTheSecondFrameGoesIntoTheOtherBufferAndTheThirdWaitsForARelease();
+  TestAFrameListsTheDamageOfTheBufferItDrewInto();
+  TestASyncIsAnsweredAtOnceWhenNothingWaits();
+  TestASyncWaitsForTheFramesItsMessagesNeedAndAnswersAfterThem();
+  TestAReleaseOfABufferItDoesNotHoldChangesNothing();
+  TestAVariantRedrawsEveryWindowInFull();
+  TestPointerEventsOfARegionBecomeRegionEventsForTheApp();
+  TestAPointerEventForAWindowItDoesNotHaveIsIgnored();
+  TestKeyFocusAndCloseGoToTheAppUnchanged();
+  TestARejectedSceneMessageIsTheAppsProblem();
+  TestASurfacesPixelsComeThroughThePort();
+  TestASurfaceThePortCannotMapIsAProblemOfTheApp();
+  TestADestroyedWindowIsGoneAndItsBuffersAreDropped();
+  TestAWindowDestroyedAndMadeAgainIsGoneThenNewWithBuffersOfItsOwn();
+  TestABufferThePortCannotMakeEndsTheWorker();
+  TestWhenTheAppEndsTheCoreIsToldAndTheWindowsStay();
+  TestAWorkerWithNoWindowAndNoAppExits();
+  TestAfterTheAppEndsACloseRemovesTheWindowAtOnceAndEndsTheWorker();
+  TestAfterTheAppEndsSyncsAndVariantsAreStillAnsweredAndKeysAreNot();
+  TestALostChannelKeepsTheWorkerAndANewOneStartsWithAHello();
+  TestANewChannelsWindowsAreToldAgainWithTheirBuffersAndAFullFrame();
+  TestANewChannelAtAnotherScaleRemakesTheBuffersAtTheNewSize();
+  TestANewChannelTellsTheCoreOfAnEndedAppAfterTheWindows();
+  TestALostChannelDropsTheSyncItWasToAnswer();
+  return check_status();
+}

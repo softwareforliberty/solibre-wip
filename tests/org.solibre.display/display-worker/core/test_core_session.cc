@@ -16,10 +16,10 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../drawing/fixtures.h"
 #include "../../expect.h"
 #include "core/worker_output.h"
 #include "drawing/theme.h"
+#include "fake_output.h"
 #include "protocol/worker.h"
 #include "shared/unique_fd.h"
 
@@ -36,30 +36,8 @@ using solibre::display::protocol::worker::FromCore;
 using solibre::display::testing::Expect;
 namespace worker = solibre::display::protocol::worker;
 
-// A port that gives the text it is told to, or a problem.
-class FakeOutput final : public WorkerOutput {
- public:
-  std::expected<std::string, std::string> MapText(
-      worker::Memfd &&text) override {
-    ++maps_;
-    seen_bytes_ = worker::Memfd(std::move(text)).bytes;
-    if (!problem_.empty()) {
-      return std::unexpected(problem_);
-    }
-    return text_;
-  }
-
-  void Say(std::string text) { text_ = std::move(text); }
-  void Fail(std::string problem) { problem_ = std::move(problem); }
-  [[nodiscard]] int Maps() const { return maps_; }
-  [[nodiscard]] std::uint32_t SeenBytes() const { return seen_bytes_; }
-
- private:
-  std::string text_ = solibre::display::testing::SampleThemeText();
-  std::string problem_;
-  int maps_ = 0;
-  std::uint32_t seen_bytes_ = 0;
-};
+using solibre::display::testing::FakeWorkerOutput;
+using FakeOutput = FakeWorkerOutput;
 
 FromCore Hello(std::uint16_t low = 1, std::uint16_t high = 1) {
   return worker::Hello{low, high};
@@ -257,7 +235,7 @@ void TestAMessageAfterTheLastFontIsNotTheSessions() {
 
 void TestAThemeThatCannotBeMappedIsAProblemOfTheTheme() {
   FakeOutput output;
-  output.Fail("not sealed");
+  output.FailMap("not sealed");
   CoreSession session(output, false);
   Expect(Says(session, Hello()) == "more");
   Expect(Says(session, Theme()) == "theme: not sealed");

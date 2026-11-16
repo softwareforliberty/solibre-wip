@@ -478,7 +478,8 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   - `core/window_buffers.h`: two buffer slots per window, each held or
     released, each with a `DamageTracker`. `Pick()` gives a released slot.
   - `core/worker.h`: `Worker`, the coordinator, over a `WorkerOutput` port.
-    That port has `ToCore`, `ToApp`, `MapText(Memfd &&) ->
+    That port has `ToCore` and `ToApp` (the messages less `buffer`), `Shaper()` (the
+    `TextShaper` of the fonts `UseTheme` opened), `MapText(Memfd &&) ->
     std::expected<std::string, std::string>` (R6's checks through
     `MapSealed`, then the bytes copied out), `MapPixels(Memfd &&, width,
     height, stride) -> std::expected<SurfacePixels, std::string>` (the same
@@ -1023,3 +1024,4 @@ folders under their new paths.
 | 2026-11-16 | Scene worker (`scene_tree`, `WorkerOutput`) | `Apply` takes a `set-surface`'s pixels as `SurfacePixels`, which `Worker` copies out of the memfd through a new `WorkerOutput::MapPixels(Memfd &&, width, height, stride) -> std::expected<SurfacePixels, std::string>`; the pure tree maps nothing. | Building 3.4: `Apply(const app::FromApp &)` alone gave the pure layer no way to read the app's memfd. |
 | 2026-11-16 | Test client (`core/client.h`) | `Client` takes the swatch's descriptor, `Window()` gives the window's messages, and `Handle` gives a `ClientStep`; the messages are `ClientMessage`s, which carry `set-surface` in its borrowed form. | Building 3.6: the pure client must emit `set-surface` without owning a descriptor, and `Client(title)` alone had nowhere to get the descriptor from. |
 | 2026-11-16 | Scene worker (`scene_draw`) | `scene_draw.h` also gives `DeviceBounds`, `BufferSize` and `ChangeDamage`, which turn a commit's old and new boxes into the damage `Worker` draws. | Building 3.7: the damage conversion belongs with the drawing it must match (R27), not in `Worker`. |
+| 2026-11-16 | Scene worker (`worker_output.h`, `worker.h`) | `WorkerOutput` also has `Shaper()`, which gives `Worker` the shaper of the fonts the edge opened; `ToCore` takes every message less `buffer`; a failed `MakeBuffer` is printed by the edge and then `Worker` calls `Exit(1)`; a `release` of a buffer the core doesn't hold is ignored. | Building 3.8: `DrawWindow` needs a shaper and the port had none; R33 and R6 say nothing of a bad `release`. |
