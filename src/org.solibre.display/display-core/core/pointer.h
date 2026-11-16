@@ -2,7 +2,7 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_POINTER_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_POINTER_H_
 
-#include "geometry.h"
+#include "drawing/geometry.h"
 
 namespace solibre::display {
 

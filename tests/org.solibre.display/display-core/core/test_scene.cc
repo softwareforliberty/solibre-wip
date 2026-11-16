@@ -10,11 +10,11 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "core/colour.h"
-#include "core/draw_list.h"
-#include "core/geometry.h"
-#include "core/roles.h"
-#include "core/theme.h"
+#include "drawing/colour.h"
+#include "drawing/draw_list.h"
+#include "drawing/geometry.h"
+#include "drawing/roles.h"
+#include "drawing/theme.h"
 #include "fixtures.h"
 
 // The numbers below are the layout's, worked out by hand from the spec's

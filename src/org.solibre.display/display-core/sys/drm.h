@@ -12,9 +12,9 @@
 #include <expected>
 #include <vector>
 
-#include "core/draw_list.h"
-#include "core/geometry.h"
 #include "core/output.h"
+#include "drawing/draw_list.h"
+#include "drawing/geometry.h"
 
 namespace solibre::display {
 

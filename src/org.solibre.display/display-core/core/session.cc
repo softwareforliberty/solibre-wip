@@ -6,13 +6,13 @@
 #include <utility>
 #include <variant>
 
-#include "damage.h"
-#include "draw_list.h"
-#include "geometry.h"
-#include "glyphs.h"
+#include "drawing/damage.h"
+#include "drawing/draw_list.h"
+#include "drawing/geometry.h"
+#include "drawing/glyphs.h"
+#include "drawing/theme.h"
 #include "input_events.h"
 #include "scene.h"
-#include "theme.h"
 
 namespace solibre::display {
 namespace {

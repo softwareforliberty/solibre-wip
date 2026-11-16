@@ -541,10 +541,11 @@ check_line_in() {
 }
 
 # Covers: display-core Q6
-@test "render-pure-include finds a system include and a folder other than core" {
+@test "render-pure-include finds a system include and a folder other than drawing" {
   local line
   for line in '#include <unistd.h>' '#include <sys/mman.h>' '#include "text/fonts.h"' \
-    '#include "sys/drm.h"' '#include "../core/draw_list.h"' '#include "render/a.h"'; do
+    '#include "sys/drm.h"' '#include "../core/draw_list.h"' '#include "render/a.h"' \
+    '#include "core/draw_list.h"'; do
     check_line render-pure-include "${line}"
     [[ "${status}" -eq 1 ]]
   done
@@ -554,7 +555,7 @@ check_line_in() {
 @test "render-pure-include passes standard names, own headers, and drawing headers" {
   local line
   for line in '#include <vector>' '#include "cpu_renderer.h"' \
-    '#include "drawing/draw_list.h"' '#include "core/draw_list.h"' 'int x = 1;'; do
+    '#include "drawing/draw_list.h"' 'int x = 1;'; do
     check_line render-pure-include "${line}"
     [[ "${status}" -eq 0 ]]
   done

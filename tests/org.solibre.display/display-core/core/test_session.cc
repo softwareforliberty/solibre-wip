@@ -10,13 +10,13 @@
 #include <string>
 
 #include "../../../support/check.h"
-#include "core/colour.h"
-#include "core/draw_list.h"
-#include "core/geometry.h"
 #include "core/input_events.h"
-#include "core/roles.h"
 #include "core/scene.h"
-#include "core/theme.h"
+#include "drawing/colour.h"
+#include "drawing/draw_list.h"
+#include "drawing/geometry.h"
+#include "drawing/roles.h"
+#include "drawing/theme.h"
 #include "fixtures.h"
 
 // The coordinates are the scene's at 1280 by 800 and scale 1, with the fake

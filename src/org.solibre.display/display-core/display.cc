@@ -13,7 +13,6 @@
 #include <utility>
 #include <vector>
 
-#include "core/draw_list.h"
 #include "core/frame_pump.h"
 #include "core/frame_stats.h"
 #include "core/input_events.h"
@@ -21,10 +20,11 @@
 #include "core/output.h"
 #include "core/session.h"
 #include "core/settings.h"
-#include "core/theme.h"
 #include "devices/input.h"
 #include "devices/keymap.h"
 #include "devices/screens.h"
+#include "drawing/draw_list.h"
+#include "drawing/theme.h"
 #include "render/cpu_renderer.h"
 #include "shared/devices.h"
 #include "sys/clock.h"

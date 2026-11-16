@@ -190,12 +190,12 @@ CODE
   make_tree
   local display=src/org.solibre.display
   mkdir -p "${display}/display-core/core" "${display}/display-core/devices" \
-    "${display}/display-core/sys" "${display}/display-core/text" \
+    "${display}/display-core/sys" "${display}/text" \
     "${display}/seat-helper/sys" "${display}/shared" src/org.solibre.kdl/core \
     "${display}/display-worker/sys" "${display}/test-client/sys"
   touch "${display}/display-core/core/c.cc" "${display}/display-core/devices/d.cc" \
     "${display}/display-core/devices/d.h" "${display}/display-core/sys/s.cc" \
-    "${display}/display-core/text/t.cc" "${display}/display-core/display.cc" \
+    "${display}/text/t.cc" "${display}/display-core/display.cc" \
     "${display}/display-core/main.cc" "${display}/seat-helper/main.cc" \
     "${display}/seat-helper/sys/s.cc" "${display}/shared/p.cc" \
     "${display}/display-worker/main.cc" "${display}/display-worker/sys/s.cc" \
@@ -207,7 +207,7 @@ CODE
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"${display}/display-core/core/c.cc"* ]]
   [[ "${output}" == *"${display}/display-core/sys/s.cc"* ]]
-  [[ "${output}" == *"${display}/display-core/text/t.cc"* ]]
+  [[ "${output}" == *"${display}/text/t.cc"* ]]
   [[ "${output}" == *"${display}/seat-helper/main.cc"* ]]
   [[ "${output}" == *"${display}/seat-helper/sys/s.cc"* ]]
   [[ "${output}" == *"${display}/shared/p.cc"* ]]
@@ -274,11 +274,13 @@ CODE
 }
 
 # Covers: display-core R56
-@test "the lint gives the display core the native FreeType and HarfBuzz include folders" {
+@test "the lint gives the display core and the display's text layer the native FreeType and HarfBuzz include folders" {
   write_good
-  mkdir -p src/org.solibre.display/display-core/text
-  local text=src/org.solibre.display/display-core/text/t.cc
+  mkdir -p src/org.solibre.display/text src/org.solibre.display/display-core/core
+  local text=src/org.solibre.display/text/t.cc
+  local core=src/org.solibre.display/display-core/core/c.cc
   cp "${good}" "${text}"
+  cp "${good}" "${core}"
   # shellcheck disable=SC2329 # The gate's lint calls this.
   dev_obj() {
     case "$1" in
@@ -287,13 +289,16 @@ CODE
     esac
   }
 
-  run cxx_lint "${good}" "${text}"
+  for source in "${text}" "${core}"; do
+    rm -f "${BATS_TEST_TMPDIR}/args"
+    run cxx_lint "${source}"
 
-  [[ "${status}" -eq 0 ]]
-  grep -qx -e '-s _harfbuzz-native _print-text-includes' "${BATS_TEST_TMPDIR}/goals"
-  [[ "$(grep -c -x -e '-isystem' "${BATS_TEST_TMPDIR}/args")" -eq 2 ]]
-  grep -qx -e '.*/include/freetype2' "${BATS_TEST_TMPDIR}/args"
-  grep -qx -e '.*/include/harfbuzz' "${BATS_TEST_TMPDIR}/args"
+    [[ "${status}" -eq 0 ]]
+    grep -qx -e '-s _harfbuzz-native _print-text-includes' "${BATS_TEST_TMPDIR}/goals"
+    [[ "$(grep -c -x -e '-isystem' "${BATS_TEST_TMPDIR}/args")" -eq 2 ]]
+    grep -qx -e '.*/include/freetype2' "${BATS_TEST_TMPDIR}/args"
+    grep -qx -e '.*/include/harfbuzz' "${BATS_TEST_TMPDIR}/args"
+  done
 }
 
 # A repository with the four C++ folders and a C header beside each kind.

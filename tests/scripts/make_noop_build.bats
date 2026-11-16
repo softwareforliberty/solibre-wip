@@ -136,11 +136,17 @@ stand_in_seat_helper() {
 # headers: a program that calls one function of each stand-in library and of
 # the KDL parser's, so the linker keeps them all, a file in each of core/ and
 # sys/ whose function nothing calls, and a file of the shared facts, which the
-# seat helper's stand-in has made already.
+# seat helper's stand-in has made already. The drawing, render and text layers
+# the programs share get one file each, for the archive they are built into.
 stand_in_display_core() {
-  local core="$1/src/org.solibre.display/display-core"
-  rm -rf "${core:?}"
-  mkdir -p "${core}/core" "${core}/sys"
+  local display="$1/src/org.solibre.display"
+  local core="${display}/display-core"
+  rm -rf "${core:?}" "${display:?}/drawing" "${display:?}/render" "${display:?}/text"
+  mkdir -p "${core}/core" "${core}/sys" "${display}/drawing" "${display}/render" \
+    "${display}/text"
+  printf 'int StandInDrawing() { return 4; }\n' >"${display}/drawing/shape.cc"
+  printf 'int StandInRender() { return 5; }\n' >"${display}/render/paint.cc"
+  printf 'int StandInText() { return 6; }\n' >"${display}/text/face.cc"
   cat >"${core}/main.cc" <<'CC'
 extern "C" int freetype_version(void);
 extern "C" int harfbuzz_version(void);
@@ -1900,6 +1906,67 @@ udev_imports() {
   run make _kdl 2>&1
   [[ "${status}" -eq 0 ]]
   [[ -f build/obj/kdl/libkdl.a ]]
+}
+
+# Covers: scene-workers R26, R36
+@test "the drawing, render and text layers are built once with the target C++ flags into libdisplay-graphics.a, which the display core links" {
+  flags="$(cat build/obj/display-graphics-flags)"
+  for flag in -std=c++23 -fno-exceptions -fno-rtti -Isrc/org.solibre.display \
+    -Isrc/org.solibre.kdl; do
+    [[ "${flags}" == *"${flag}"* ]]
+  done
+  for object in drawing/shape render/paint text/face; do
+    [[ -f "build/obj/display-graphics/${object}.o" ]]
+    [[ -f "build/obj/display-graphics/${object}.d" ]]
+  done
+  run ar t build/obj/display-graphics/libdisplay-graphics.a
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *shape.o* && "${output}" == *paint.o* && "${output}" == *face.o* ]]
+  run make -n -W src/org.solibre.display/display-core/main.cc _display-core
+  [[ "${output}" == *"build/obj/display-graphics/libdisplay-graphics.a"* ]]
+}
+
+# Covers: scene-workers R26, R36
+@test "a build of the graphics archive with nothing changed runs none of the build steps" {
+  run make _display-graphics 2>&1
+
+  [[ "${status}" -eq 0 ]]
+  no_steps
+}
+
+# Covers: scene-workers R26, R36
+@test "a touched graphics source recompiles its object, archives to the same bytes and leaves the display core's objects alone" {
+  archive="$(sha256sum build/obj/display-graphics/libdisplay-graphics.a)"
+  touch src/org.solibre.display/render/paint.cc
+
+  run display_core
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/display-graphics/render/paint.o "* ]]
+  [[ "${output}" == *"libdisplay-graphics.a.new"* ]]
+  [[ "$(sha256sum build/obj/display-graphics/libdisplay-graphics.a)" == "${archive}" ]]
+
+  run display_core
+  no_steps
+}
+
+# Covers: scene-workers R26, R36
+@test "a changed graphics source changes the archive and relinks the display core, and a deleted archive is made again" {
+  archive="$(sha256sum build/obj/display-graphics/libdisplay-graphics.a)"
+  printf 'int StandInDrawing() { return 7; }\n' \
+    >src/org.solibre.display/drawing/shape.cc
+
+  run display_core
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/display-graphics/libdisplay-graphics.a)" != "${archive}" ]]
+  [[ "${output}" == *"display-core.new"* ]]
+
+  rm build/obj/display-graphics/libdisplay-graphics.a
+  run make _display-graphics 2>&1
+  [[ "${status}" -eq 0 ]]
+  [[ -f build/obj/display-graphics/libdisplay-graphics.a ]]
 }
 
 # Covers: display-core R8

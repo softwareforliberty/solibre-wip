@@ -343,11 +343,15 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # tests that the layer names; the audit runs them as an unprivileged user.
     CXX_LAYERS_seat-process   := shared seat-helper/core seat-helper/sys
     CXX_TESTS_seat-process    := tests/$(DISPLAY_BUNDLE)/seat-helper/process
-    CXX_LAYERS_display-core   := display-core/core
-    CXX_LAYERS_display-text   := display-core/core display-core/text
-    CXX_LAYERS_display-sys    := display-core/core display-core/sys
-    CXX_LAYERS_display-render := display-core/core display-core/text \
-        display-core/render
+    # The drawing, text and render layers are the bundle's, shared by the
+    # programs; the display core's own layers sit above them. Its renderer test
+    # draws the card, so it also links the core's pure layer, listed first so
+    # that the render folder is the one the test is named for.
+    CXX_LAYERS_display-drawing := drawing
+    CXX_LAYERS_display-core   := drawing display-core/core
+    CXX_LAYERS_display-text   := drawing text
+    CXX_LAYERS_display-sys    := drawing display-core/core display-core/sys
+    CXX_LAYERS_display-render := display-core/core drawing text render
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-sys       := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-device    := $(UDEV_BUNDLE)
@@ -359,13 +363,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_seat-core      := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-sys       := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-process   := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_display-drawing := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-core   := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-text   := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-sys    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-render := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
         kdl-core display-shared display-protocol seat-core seat-sys seat-process \
-        display-core display-text display-sys display-render
+        display-drawing display-core display-text display-sys display-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
@@ -383,8 +388,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -lfreetype -lharfbuzz -Wl,-rpath,$(FREETYPE_NATIVE_PREFIX)/lib \
         -Wl,-rpath,$(HARFBUZZ_NATIVE_PREFIX)/lib
     CXX_INCLUDES_display-sys    := $(CXX_INCLUDES_display-core)
-    CXX_INCLUDES_display-text   = $(CXX_INCLUDES_display-core) $(NATIVE_TEXT_INCLUDES)
-    CXX_INCLUDES_display-render = $(CXX_INCLUDES_display-core) $(NATIVE_TEXT_INCLUDES)
+    CXX_INCLUDES_display-drawing := -Isrc/$(KDL_BUNDLE)
+    CXX_INCLUDES_display-text   = -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES)
+    CXX_INCLUDES_display-render = -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES)
     CXX_LIBS_display-text       = $(NATIVE_TEXT_LIBS)
     CXX_LIBS_display-render     = $(NATIVE_TEXT_LIBS)
     CXX_DEPS_display-text       = $(call stamped,freetype-native) $(call stamped,harfbuzz-native)
@@ -401,6 +407,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_seat-process     = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_display-sys      = $(CXX_ALSO_display-core) \
         $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc) $(PROTOGEN_DIR)/seat.cc
+    CXX_ALSO_display-drawing  := $(CXX_ALSO_display-core)
     CXX_ALSO_display-text     := $(CXX_ALSO_display-core)
     CXX_ALSO_display-render   := $(CXX_ALSO_display-core)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
@@ -2164,6 +2171,50 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	mkdir -p $(dir $@)
 	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
 
+    # The drawing, render and text layers are built once, into an archive that
+    # each program links (scene-workers R26, R36), with the flags they need alone:
+    # the bundle's folder, the KDL parser's header and the FreeType and
+    # HarfBuzz headers. Its objects follow the toolchain's digest and the
+    # libraries' (whose headers they read), and a flags file installed only
+    # when the flags change. The archive is written again only when an object
+    # changed.
+    GRAPHICS_SRC_DIR := src/$(DISPLAY_BUNDLE)
+    GRAPHICS_WORK    := $(OBJ)/display-graphics
+    GRAPHICS_LIB     := $(GRAPHICS_WORK)/libdisplay-graphics.a
+    GRAPHICS_SOURCES := $(wildcard $(addprefix $(GRAPHICS_SRC_DIR)/,\
+        $(addsuffix /*.cc,drawing render text)))
+    GRAPHICS_OBJECTS := $(patsubst $(GRAPHICS_SRC_DIR)/%.cc,$(GRAPHICS_WORK)/%.o,\
+        $(GRAPHICS_SOURCES))
+    GRAPHICS_CXXFLAGS = -I$(GRAPHICS_SRC_DIR) -I$(KDL_SRC_DIR) \
+        $(addprefix -isystem ,$(FREETYPE_PREFIX)/include/freetype2 \
+        $(HARFBUZZ_PREFIX)/include/harfbuzz)
+    GRAPHICS_FLAGS_FILE := $(OBJ)/display-graphics-flags
+    GRAPHICS_ORDER  := $(call link_digests,$(FREETYPE_BUNDLE) $(HARFBUZZ_BUNDLE) \
+        $(LIBCXX_BUNDLE))
+
+    $(GRAPHICS_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(GRAPHICS_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    $(GRAPHICS_WORK)/%.o: $(GRAPHICS_SRC_DIR)/%.cc $(GRAPHICS_FLAGS_FILE) $(DIGESTS)/toolchain | $(GRAPHICS_ORDER)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(GRAPHICS_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(GRAPHICS_WORK)/*/*.d)
+
+    $(GRAPHICS_LIB): $(call stamped,display-graphics)
+	$(NO_COMMAND)
+
+    $(call stamped,display-graphics): $(GRAPHICS_OBJECTS) $(call missing,$(GRAPHICS_LIB))
+	mkdir -p $(dir $@) $(GRAPHICS_WORK)
+	rm -f $(GRAPHICS_LIB).new
+	$(CROSS_COMPILE)ar rcsD $(GRAPHICS_LIB).new $(GRAPHICS_OBJECTS)
+	$(call INSTALL_TO,$(GRAPHICS_LIB)) && touch $@
+
+    .PHONY: _display-graphics
+    _display-graphics: $(GRAPHICS_LIB)
+
     $(DISPLAY_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
 	mkdir -p $(dir $@)
 	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
@@ -2177,11 +2228,11 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     $(DISPLAY_FILE): $(call stamped,display-core)
 	$(NO_COMMAND)
 
-    $(call stamped,display-core): $(DISPLAY_OBJECTS) $(KDL_LIB) $(DISPLAY_DIGESTS) \
+    $(call stamped,display-core): $(DISPLAY_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) $(DISPLAY_DIGESTS) \
         $(call missing,$(DISPLAY_FILE))
 	mkdir -p $(dir $(DISPLAY_FILE)) $(dir $@)
 	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(DISPLAY_LINKS),$(DISPLAY_LINK_ONLY)) \
-		-o $(DISPLAY_FILE).new $(DISPLAY_OBJECTS) $(KDL_LIB) $(DISPLAY_LIBRARIES) \
+		-o $(DISPLAY_FILE).new $(DISPLAY_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) $(DISPLAY_LIBRARIES) \
 		$(DISPLAY_LINK_LIBS)
 	$(CROSS_COMPILE)strip --strip-unneeded $(DISPLAY_FILE).new
 	$(call INSTALL_TO,$(DISPLAY_FILE)) && touch $@

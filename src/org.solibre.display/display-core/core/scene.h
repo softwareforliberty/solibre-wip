@@ -5,10 +5,10 @@
 
 #include <string>
 
-#include "draw_list.h"
-#include "geometry.h"
-#include "glyphs.h"
-#include "theme.h"
+#include "drawing/draw_list.h"
+#include "drawing/geometry.h"
+#include "drawing/glyphs.h"
+#include "drawing/theme.h"
 
 namespace solibre::display {
 

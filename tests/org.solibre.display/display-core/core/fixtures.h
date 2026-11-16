@@ -10,9 +10,9 @@
 #include <utility>
 #include <vector>
 
-#include "core/glyphs.h"
-#include "core/roles.h"
-#include "core/theme.h"
+#include "drawing/glyphs.h"
+#include "drawing/roles.h"
+#include "drawing/theme.h"
 
 // The sample's numbers are arbitrary, and each is used once.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

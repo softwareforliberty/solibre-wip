@@ -10,12 +10,12 @@
 #include <utility>
 #include <vector>
 
-#include "colour.h"
-#include "draw_list.h"
-#include "geometry.h"
-#include "glyphs.h"
-#include "roles.h"
-#include "theme.h"
+#include "drawing/colour.h"
+#include "drawing/draw_list.h"
+#include "drawing/geometry.h"
+#include "drawing/glyphs.h"
+#include "drawing/roles.h"
+#include "drawing/theme.h"
 
 namespace solibre::display {
 namespace {

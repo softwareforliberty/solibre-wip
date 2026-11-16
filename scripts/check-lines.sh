@@ -166,9 +166,8 @@ rule_allowed() {
       printf '|"protocol/seat\\.h")'
       ;;
     # A bare standard name, a quoted name with no folder, or one in drawing/.
-    # core/ stays until the drawing types move out of the display core's core/.
     render-pure-include)
-      printf 'include[[:space:]]+(<[a-z0-9_]+>|"((core|drawing)/)?[^"/]*")'
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"(drawing/)?[^"/]*")'
       ;;
     seat-escape)
       printf 'include[[:space:]]+"(core|sys|shared|protocol)/[^"/]*"'
