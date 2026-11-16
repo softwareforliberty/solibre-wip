@@ -367,6 +367,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_worker-sys     := shared drawing text render display-worker/core \
         display-worker/sys
     # The test client's pure layer reads only the app interface's codec.
+    # The worker's sandboxed session: the same layers, with tests of their own
+    # that enter the real allow-list, so a build without the sanitizers (their
+    # runtimes make calls the list does not hold).
+    CXX_LAYERS_worker-sandboxed := $(CXX_LAYERS_worker-sys)
+    CXX_TESTS_worker-sandboxed := tests/$(DISPLAY_BUNDLE)/display-worker/sandboxed
+    CXX_UNSANITIZED_KINDS := worker-sandboxed
     CXX_LAYERS_test-client-core := shared test-client/core
     # Its system layer: the connection to the worker and the console.
     CXX_LAYERS_test-client-sys  := shared test-client/core test-client/sys
@@ -389,12 +395,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_worker-core    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-core := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-sys  := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
         kdl-core display-shared display-protocol seat-core seat-sys seat-process \
         display-drawing display-core display-text display-sys display-render \
-        worker-core worker-render worker-sys test-client-core test-client-sys
+        worker-core worker-render worker-sys worker-sandboxed test-client-core \
+        test-client-sys
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
@@ -417,6 +425,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -Isrc/$(KDL_BUNDLE)
     CXX_INCLUDES_worker-sys     = -Isrc/$(DISPLAY_BUNDLE)/display-worker \
         -Isrc/$(KDL_BUNDLE) -I$(SANDBOX_SRC_DIR) $(NATIVE_TEXT_INCLUDES)
+    CXX_INCLUDES_worker-sandboxed = $(CXX_INCLUDES_worker-sys)
     CXX_INCLUDES_test-client-core := -Isrc/$(DISPLAY_BUNDLE)/test-client
     CXX_INCLUDES_test-client-sys  := -Isrc/$(DISPLAY_BUNDLE)/test-client
     CXX_INCLUDES_worker-render  = -Isrc/$(DISPLAY_BUNDLE)/display-worker \
@@ -451,6 +460,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Its tests link the sandbox's C sources as the native archive built below.
     CXX_LIBS_worker-sys       = $(SANDBOX_NATIVE_LIB) $(NATIVE_TEXT_LIBS)
     CXX_DEPS_worker-sys       = $(SANDBOX_NATIVE_LIB) $(CXX_DEPS_display-text)
+    # The sandboxed session binds every symbol at the start, so that nothing is
+    # resolved after the sandbox is entered.
+    CXX_ALSO_worker-sandboxed = $(CXX_ALSO_worker-sys)
+    CXX_LIBS_worker-sandboxed = $(CXX_LIBS_worker-sys) -Wl,-z,now
+    CXX_DEPS_worker-sandboxed = $(CXX_DEPS_worker-sys)
     CXX_ALSO_display-text     := $(CXX_ALSO_display-core)
     CXX_ALSO_display-render   := $(CXX_ALSO_display-core)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
@@ -598,7 +612,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(if $(filter core,$(call test_kind,$(1))),$(INIT_HEADERS), \
         $(HEADER_DEPS))))
     # The compiler and flags of a program, in its language.
-    test_compile = $(if $(call is_cxx,$(1)),$(TEST_CXX) $(TEST_CXXFLAGS), \
+    test_cxxflags = $(if $(filter $(call test_kind,$(1)),$(CXX_UNSANITIZED_KINDS)), \
+        $(filter-out $(CXX_SANITIZE),$(TEST_CXXFLAGS)),$(TEST_CXXFLAGS))
+    test_compile = $(if $(call is_cxx,$(1)),$(TEST_CXX) $(call test_cxxflags,$(1)), \
         $(TEST_CC) $(TEST_CFLAGS))
     # A C++ object lists the headers it read in its .d file, next to it, so a
     # header's change recompiles only the objects that include it.

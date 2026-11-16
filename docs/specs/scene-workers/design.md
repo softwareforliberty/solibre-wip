@@ -878,8 +878,9 @@ Every program is single-threaded, with one event loop. There are no locks.
     calling `OnChannelLost()` once, after the handler that sent has
     returned, handing `Worker` none of the lost channel's queued packets,
     and removing its watch before it is closed; `test_reconnect` covers the peer
-    check and stale entries, and `test_sandboxed` is the spike's sandboxed
-    session, without sanitizers, which also checks that `fcntl` with
+    check and stale entries, and `test_sandboxed` (kind `worker-sandboxed`, the
+    same layers, built without the sanitizers and linked with `-z now`) is the
+    spike's sandboxed session, which also checks that `fcntl` with
     `F_SETOWN`, `F_SETSIG` or `F_SETFL` dies with `SIGSYS`.
   - The sandbox's own tests gain the argument rules: a listed value runs,
     any other is killed, and each bad list R12 refuses.
@@ -1081,3 +1082,4 @@ folders under their new paths.
 | 2026-11-15 | State and concurrency | A window's shown lease records its worker and buffer id; `release` goes only to a live worker. | spike-1 bug-reviewer 1: after a crash the old and new workers' buffer ids collided. |
 | 2026-11-15 | Flows (Commit to screen), Display core (`windows`, `workers`), Traceability (R37) | A `frame`'s lease stays in its worker's buffer table, pending for its window, until `BuildFrame` or an off-screen `frame` moves it into the window as its shown lease; the previous one goes back to its worker's table with `release`, or is dropped. | design-3 architecture-reviewer 2: the flow put the pending lease in the window, giving it two owners. |
 | 2026-11-16 | Test client (`sys/connection`, `sys/console`), Scene worker (`sys/process`), Testing | The test client's and the worker's `main.cc` get their system calls from `sys/`: `ConnectTo`, `SendPacket` and `NextMessage`, and `PrintLine` and `FailureText` for the client; `ProcessId`, `PrintLine` and `FailureText` for the worker. The `test-client-sys` kind tests the client's. | Building 4.4 and 4.5: the gate's `c++ system headers only in sys` rule applies to `main.cc`. |
+| 2026-11-16 | Build (test kinds), Testing (`worker-sandboxed`) | `test_sandboxed` has a test kind of its own, `worker-sandboxed`: the `worker-sys` layers, built without the sanitizers (the Makefile's `CXX_UNSANITIZED_KINDS`) and linked with `-z now`, so no symbol is resolved after the sandbox. It forks a child that drops to `nobody` when the test runs as root, enters the real `EnterSandbox` and runs the real `Driver` and `Loop`. | Building 4.4: the sanitizers' runtimes make calls the allow-list lacks, and one global flag set built every kind with them. |
