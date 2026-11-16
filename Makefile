@@ -272,6 +272,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PROTOGEN_TEST_HEADER := $(PROTOGEN_DIR)/all_types.h
     SEAT_HELPER_COMMAND  := seat-helper
     DISPLAY_CORE_COMMAND := display-core
+    DISPLAY_WORKER_COMMAND := display-worker
 
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
@@ -2291,10 +2292,69 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     .PHONY: _display-core
     _display-core: $(DISPLAY_FILE)
 
+    # ── The scene worker (scene-workers R21 to R33) ────────────────────────────
+    # Built as the seat helper is, from its own sources, the shared facts and
+    # the generated codecs of its two interfaces, and linked with the graphics
+    # archive, the KDL parser's, the sandbox's for musl, FreeType and
+    # HarfBuzz, and libc++. Its objects follow the toolchain's and libc++'s
+    # digests and a flags file installed only when the flags change.
+    WORKER_SRC_DIR    := src/$(DISPLAY_BUNDLE)/display-worker
+    WORKER_WORK       := $(OBJ)/display-worker
+    WORKER_FILE       := $(BUNDLES)/$(DISPLAY_BUNDLE)/$(DISPLAY_WORKER_COMMAND)
+    WORKER_LINKS      := $(FREETYPE_BUNDLE) $(HARFBUZZ_BUNDLE) $(LIBCXX_BUNDLE)
+    WORKER_LIBRARIES   = $(foreach b,$(filter-out $(LIBCXX_BUNDLE),$(WORKER_LINKS)),\
+        $(BUNDLES)/$(b)/$(call list_file,$(firstword $($(b)_FILES))))
+    WORKER_LINK_LIBS ?= -nostdlib++ -lc++
+    WORKER_SOURCES    := $(WORKER_SRC_DIR)/main.cc $(wildcard $(WORKER_SRC_DIR)/core/*.cc \
+        $(WORKER_SRC_DIR)/sys/*.cc)
+    WORKER_CODECS     := $(filter worker app,$(PROTOCOLS))
+    WORKER_OBJECTS    := $(patsubst $(WORKER_SRC_DIR)/%.cc,$(WORKER_WORK)/%.o,$(WORKER_SOURCES)) \
+        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(WORKER_WORK)/shared/%.o,$(wildcard $(SHARED_SRC_DIR)/*.cc)) \
+        $(addprefix $(WORKER_WORK)/protocol/,$(addsuffix .o,$(WORKER_CODECS)))
+    WORKER_CXXFLAGS   := -I$(WORKER_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) -I$(KDL_SRC_DIR) \
+        -I$(SANDBOX_SRC_DIR) -I$(OBJ)/include -I$(PROTOGEN_OUT)
+    WORKER_FLAGS_FILE := $(OBJ)/display-worker-flags
+
+    $(WORKER_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(WORKER_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    WORKER_OBJECT_DEPS := $(WORKER_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(WORKER_WORK)/%.o: $(WORKER_SRC_DIR)/%.cc $(WORKER_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(WORKER_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    $(WORKER_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(WORKER_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(WORKER_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    $(WORKER_WORK)/protocol/%.o: $(PROTOGEN_DIR)/%.cc $(WORKER_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(WORKER_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(WORKER_WORK)/*.d $(WORKER_WORK)/*/*.d)
+
+    $(WORKER_FILE): $(call stamped,display-worker)
+	$(NO_COMMAND)
+
+    $(call stamped,display-worker): $(WORKER_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) $(SANDBOX_MUSL_LIB) \
+        $(call link_digests,$(WORKER_LINKS)) $(call missing,$(WORKER_FILE))
+	mkdir -p $(dir $(WORKER_FILE)) $(dir $@)
+	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(WORKER_LINKS)) \
+		-o $(WORKER_FILE).new $(WORKER_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) \
+		$(SANDBOX_MUSL_LIB) $(WORKER_LIBRARIES) $(WORKER_LINK_LIBS)
+	$(CROSS_COMPILE)strip --strip-unneeded $(WORKER_FILE).new
+	$(call INSTALL_TO,$(WORKER_FILE)) && touch $@
+
+    .PHONY: _display-worker
+    _display-worker: $(WORKER_FILE)
+
     # The display's bundle (R47, R50): both programs, the manifest and the
     # shipped theme. No probe is shipped.
     # (The manifest is copied by the rule for every bundle's.)
-    DISPLAY_FILES := $(SEAT_HELPER_COMMAND):0755 $(DISPLAY_CORE_COMMAND):0755 manifest.kdl:0644 themes/solibre.kdl:0644
+    DISPLAY_FILES := $(SEAT_HELPER_COMMAND):0755 $(DISPLAY_CORE_COMMAND):0755 $(DISPLAY_WORKER_COMMAND):0755 manifest.kdl:0644 themes/solibre.kdl:0644
 
     $(BUNDLES)/$(DISPLAY_BUNDLE)/themes/solibre.kdl: src/$(DISPLAY_BUNDLE)/themes/solibre.kdl
 	mkdir -p $(dir $@)

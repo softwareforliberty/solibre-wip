@@ -58,6 +58,7 @@ setup_file() {
   stand_in_kdl "${template}"
   stand_in_seat_helper "${template}"
   stand_in_display_core "${template}"
+  stand_in_display_worker "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
@@ -83,6 +84,15 @@ printf 'install:\n\tmkdir -p %s/bin %s/include %s/lib\n' \
   "${prefix}" "${prefix}" "${prefix}" >>Makefile
 printf '\ttouch %s/bin/musl-gcc %s/include/musl.h %s/lib/libc.so %s/lib/musl-gcc.specs\n' \
   "${prefix}" "${prefix}" "${prefix}" "${prefix}" >>Makefile
+printf '\tsh stand-in-headers.sh %s\n' "${prefix}" >>Makefile
+# The few libc headers that the sandbox's C sources read, in place of musl's.
+cat >stand-in-headers.sh <<'HEADERS'
+mkdir -p "$1/include/sys"
+printf 'extern int *__errno_location(void);\n#define errno (*__errno_location())\n#define EINVAL 22\n#define ESRCH 3\n' >"$1/include/errno.h"
+printf 'long syscall(long, ...);\n' >"$1/include/unistd.h"
+printf 'int prctl(int, ...);\n#define PR_SET_NO_NEW_PRIVS 38\n' >"$1/include/sys/prctl.h"
+printf '#define SYS_seccomp 317\n' >"$1/include/sys/syscall.h"
+HEADERS
 CONFIGURE
   chmod +x "${source}/configure"
 }
@@ -163,6 +173,19 @@ CC
   printf 'int StandInDisplaySys() { return 2; }\n' >"${core}/sys/other.cc"
 }
 
+# A stand-in for the scene worker's sources, which need the real headers: a
+# program that does nothing, and a file in each of core/ and sys/ that defines
+# a function. The shared facts and the graphics archive are the stand-ins
+# above; the sandbox's sources are the real ones.
+stand_in_display_worker() {
+  local worker="$1/src/org.solibre.display/display-worker"
+  rm -rf "${worker:?}"
+  mkdir -p "${worker}/core" "${worker}/sys"
+  printf 'int main() { return 0; }\n' >"${worker}/main.cc"
+  printf 'int StandInWorkerCore() { return 1; }\n' >"${worker}/core/scene.cc"
+  printf 'int StandInWorkerSys() { return 2; }\n' >"${worker}/sys/other.cc"
+}
+
 # A stand-in for gui-check's sources, which need the real libraries' headers:
 # a program that calls one function of each stand-in library, so the linker
 # keeps them all, and a second file whose function nothing calls. The manifest
@@ -210,6 +233,11 @@ stand_in_kernel_headers() {
   printf 'headers_install:\n\tmkdir -p $(INSTALL_HDR_PATH)/include/linux\n' \
     >"${source}/Makefile"
   printf '\ttouch $(INSTALL_HDR_PATH)/include/linux/stand-in.h\n' \
+    >>"${source}/Makefile"
+  # The sandbox's sources read the kernel's seccomp and filter headers, so the
+  # stand-in installs the build image's own copies of the UAPI headers.
+  # shellcheck disable=SC2016 # The make expands the variable.
+  printf '\tcp -r /usr/x86_64-linux-gnu/include/linux /usr/x86_64-linux-gnu/include/asm /usr/x86_64-linux-gnu/include/asm-generic $(INSTALL_HDR_PATH)/include/\n' \
     >>"${source}/Makefile"
 }
 
@@ -418,7 +446,8 @@ build() {
     -o "${kernel}/arch/x86/boot/bzImage" -o "${kernel}/usr/gen_init_cpio" \
     UDEV_LINK_LIBS=-nostdlib "GUICHECK_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "SEAT_LINK_LIBS=-nostdlib -Wl,-e,main" \
-    "DISPLAY_LINK_LIBS=-nostdlib -Wl,-e,main" "$@" 2>&1
+    "DISPLAY_LINK_LIBS=-nostdlib -Wl,-e,main" \
+    "WORKER_LINK_LIBS=-nostdlib -Wl,-e,main" "$@" 2>&1
 }
 
 # The seat helper links no C library here, as the stand-in has none to link,
@@ -431,6 +460,12 @@ seat_helper() {
 # none to link, and starts at main.
 display_core() {
   make _display-core "DISPLAY_LINK_LIBS=-nostdlib -Wl,-e,main" 2>&1
+}
+
+# The scene worker links no libc++ or C library here, as the stand-ins have
+# none to link, and starts at main.
+display_worker() {
+  make _display-worker "WORKER_LINK_LIBS=-nostdlib -Wl,-e,main" 2>&1
 }
 
 # Fails when the build output shows a step whose repeat is wasted work: the
@@ -741,7 +776,7 @@ backdate_identities_stamp() {
 }
 
 # Covers: process-identities R20
-@test "a comment edit to the helper recompiles only it and builds no image" {
+@test "a comment edit to the helper recompiles only it, for both builds, and builds no image" {
   disk="$(sha256sum build/solibre.img)"
   check="$(sha256sum build/obj/bundles/org.solibre.sandbox/sandbox-check)"
   printf '/* a comment */\n' >>src/org.solibre.sandbox/core/filter.c
@@ -749,8 +784,10 @@ backdate_identities_stamp() {
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  # The init's archive and the worker's, for musl, each compile the file.
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 2 ]]
   [[ "${output}" == *"-c -o build/obj/sandbox/core/filter.o "* ]]
+  [[ "${output}" == *"-c -o build/obj/sandbox-musl/core/filter.o "* ]]
   [[ "${output}" != *mkfs.erofs* ]]
   [[ "$(sha256sum build/obj/bundles/org.solibre.sandbox/sandbox-check)" == "${check}" ]]
   [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
@@ -2031,6 +2068,47 @@ udev_imports() {
   run seat_helper
   [[ "${status}" -eq 0 ]]
   [[ -x build/obj/bundles/org.solibre.display/seat-helper ]]
+}
+
+# Covers: scene-workers R21, R55
+@test "the scene worker is built from its own, core, sys and shared sources with the target C++ flags, and linked with the graphics, KDL and musl sandbox archives" {
+  flags="$(cat build/obj/display-worker-flags)"
+  for flag in -std=c++23 -fno-exceptions -fno-rtti \
+    -Isrc/org.solibre.display/display-worker -Isrc/org.solibre.display \
+    -Isrc/org.solibre.sandbox -Ibuild/obj/include; do
+    [[ "${flags}" == *"${flag}"* ]]
+  done
+  for object in main core/scene sys/other shared/devices; do
+    [[ -f "build/obj/display-worker/${object}.o" ]]
+  done
+  [[ -f build/obj/sandbox-musl/libsandbox.a ]]
+  [[ -x build/obj/bundles/org.solibre.display/display-worker ]]
+  run make -n -W src/org.solibre.display/display-worker/main.cc _display-worker
+  [[ "${output}" == *"build/obj/sandbox-musl/libsandbox.a"* ]]
+  [[ "${output}" == *"build/obj/display-graphics/libdisplay-graphics.a"* ]]
+  [[ "${output}" == *" -nostdlib++ -lc++"* ]]
+}
+
+# Covers: scene-workers R21, R55
+@test "a scene worker build with nothing changed runs none of the build steps, and a touched source recompiles only its object" {
+  run display_worker
+  [[ "${status}" -eq 0 ]]
+  no_steps
+
+  touch src/org.solibre.display/display-worker/sys/other.cc
+  run display_worker
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/display-worker/sys/other.o "* ]]
+}
+
+# Covers: scene-workers R56
+@test "touching the sandbox's source rebuilds its musl archive and the scene worker" {
+  touch src/org.solibre.sandbox/core/filter.c
+  run display_worker
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"-c -o build/obj/sandbox-musl/core/filter.o "* ]]
+  [[ "${output}" == *"display-worker.new"* ]]
 }
 
 # Covers: display-core R9, R10, R12, R17, R47
