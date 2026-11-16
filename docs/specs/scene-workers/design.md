@@ -561,8 +561,11 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   gives a `ClientStep`: the next transaction (R50), or the exit status with the
   problem to print. `SwatchPixels()` gives the pixels `main.cc` writes into
   the swatch's sealed buffer. `main.cc` checks the
-  arguments, connects, makes the swatch's sealed buffer, and runs a `poll`
-  loop over the one socket. It links only the C++ runtime.
+  arguments, connects, makes the swatch's sealed buffer, and runs a loop that
+  waits on the one socket. Its system calls are `sys/connection` (`ConnectTo`,
+  `SendPacket`, `NextMessage`, which wait with `poll` where the socket isn't
+  ready) and `sys/console` (`PrintLine`, `FailureText`), since the gate
+  allows a system header only in `sys/`. It links only the C++ runtime.
 
 ### Sandbox for musl: `src/org.solibre.sandbox`
 
@@ -1066,3 +1069,4 @@ folders under their new paths.
 | 2026-11-16 | Scene worker (`sys/loop`, `sys/core_channel`) | `Loop` gives each event to a `LoopHandler` (a core packet, an app packet, the app's end, the channel's loss, a connection on the reconnect listener, and the reconnect) so the worker's driver, not the loop, decodes and calls `Worker`; `MakeEpoll()` makes the descriptor before the sandbox; the loop keeps a connection from the listener only while the channel is lost (R33) and closes any other at once; `TakeLost()` closes a lost channel once and `Lost()` stays true until the next `Use`. | Building 4.2: the loop must be testable without a `Worker`, and R33 admits a connection only while there is no channel.
 | 2026-11-16 | Scene worker (`sys/reconnect`, `sys/fonts`) | `BindReconnect` takes the workers' folder as a path, not a directory descriptor (R22: the worker holds no descriptor of a folder), and the listener is non-blocking; `DescriptorFonts` keeps the descriptors it maps. | Building 4.3. |
 | 2026-11-16 | Scene worker (`sys/output`, `sys/driver`), Testing (`worker-sys`) | `Output` implements `WorkerOutput` and `Driver` implements `LoopHandler`, so `main.cc` only composes them; their tests (`test_output`, `test_driver`) run the real parts over socket pairs, and the `worker-sys` kind also links the text and render layers. | Building 4.4: the design gave `main.cc` the composition but named no owner of the `WorkerOutput` port or of the decoding and printing. |
+| 2026-11-16 | Test client (`sys/connection`, `sys/console`), Scene worker (`sys/process`), Testing | The test client's and the worker's `main.cc` get their system calls from `sys/`: `ConnectTo`, `SendPacket` and `NextMessage`, and `PrintLine` and `FailureText` for the client; `ProcessId`, `PrintLine` and `FailureText` for the worker. The `test-client-sys` kind tests the client's. | Building 4.4 and 4.5: the gate's `c++ system headers only in sys` rule applies to `main.cc`. |

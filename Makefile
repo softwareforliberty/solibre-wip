@@ -273,6 +273,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     SEAT_HELPER_COMMAND  := seat-helper
     DISPLAY_CORE_COMMAND := display-core
     DISPLAY_WORKER_COMMAND := display-worker
+    TEST_CLIENT_COMMAND := test-client
 
     # What compiling the init needs besides its warnings: the generated header
     # and the build-wide constants.
@@ -367,6 +368,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         display-worker/sys
     # The test client's pure layer reads only the app interface's codec.
     CXX_LAYERS_test-client-core := shared test-client/core
+    # Its system layer: the connection to the worker and the console.
+    CXX_LAYERS_test-client-sys  := shared test-client/core test-client/sys
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-sys       := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-device    := $(UDEV_BUNDLE)
@@ -387,10 +390,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-core := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_test-client-sys  := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
         kdl-core display-shared display-protocol seat-core seat-sys seat-process \
         display-drawing display-core display-text display-sys display-render \
-        worker-core worker-render worker-sys test-client-core
+        worker-core worker-render worker-sys test-client-core test-client-sys
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
@@ -414,6 +418,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_worker-sys     = -Isrc/$(DISPLAY_BUNDLE)/display-worker \
         -Isrc/$(KDL_BUNDLE) -I$(SANDBOX_SRC_DIR) $(NATIVE_TEXT_INCLUDES)
     CXX_INCLUDES_test-client-core := -Isrc/$(DISPLAY_BUNDLE)/test-client
+    CXX_INCLUDES_test-client-sys  := -Isrc/$(DISPLAY_BUNDLE)/test-client
     CXX_INCLUDES_worker-render  = -Isrc/$(DISPLAY_BUNDLE)/display-worker \
         -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES)
     CXX_INCLUDES_display-text   = -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES)
@@ -440,6 +445,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_worker-core      = $(CXX_ALSO_display-core) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
     CXX_ALSO_test-client-core = $(PROTOGEN_DIR)/app.cc
+    CXX_ALSO_test-client-sys  = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
     CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)
     # Its tests link the sandbox's C sources as the native archive built below.
@@ -2351,10 +2357,66 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     .PHONY: _display-worker
     _display-worker: $(WORKER_FILE)
 
+    # ── The test client (scene-workers R49, R50) ────────────────────────────────
+    # Built as the seat helper is, from its own sources, the shared facts and
+    # the generated codec of the app interface, and linked with libc++ alone.
+    # Its objects follow the toolchain's and libc++'s digests and a flags file
+    # installed only when the flags change.
+    CLIENT_SRC_DIR    := src/$(DISPLAY_BUNDLE)/test-client
+    CLIENT_WORK       := $(OBJ)/test-client
+    CLIENT_FILE       := $(BUNDLES)/$(DISPLAY_BUNDLE)/$(TEST_CLIENT_COMMAND)
+    CLIENT_LINKS      := $(LIBCXX_BUNDLE)
+    CLIENT_LINK_LIBS ?= -nostdlib++ -lc++
+    CLIENT_SOURCES    := $(CLIENT_SRC_DIR)/main.cc $(wildcard $(CLIENT_SRC_DIR)/core/*.cc \
+        $(CLIENT_SRC_DIR)/sys/*.cc)
+    CLIENT_CODECS     := $(filter app,$(PROTOCOLS))
+    CLIENT_OBJECTS    := $(patsubst $(CLIENT_SRC_DIR)/%.cc,$(CLIENT_WORK)/%.o,$(CLIENT_SOURCES)) \
+        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(CLIENT_WORK)/shared/%.o,$(wildcard $(SHARED_SRC_DIR)/*.cc)) \
+        $(addprefix $(CLIENT_WORK)/protocol/,$(addsuffix .o,$(CLIENT_CODECS)))
+    CLIENT_CXXFLAGS   := -I$(CLIENT_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
+        -I$(OBJ)/include -I$(PROTOGEN_OUT)
+    CLIENT_FLAGS_FILE := $(OBJ)/test-client-flags
+
+    $(CLIENT_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(CLIENT_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    CLIENT_OBJECT_DEPS := $(CLIENT_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(CLIENT_WORK)/%.o: $(CLIENT_SRC_DIR)/%.cc $(CLIENT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(CLIENT_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    $(CLIENT_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(CLIENT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(CLIENT_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    $(CLIENT_WORK)/protocol/%.o: $(PROTOGEN_DIR)/%.cc $(CLIENT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(CLIENT_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(CLIENT_WORK)/*.d $(CLIENT_WORK)/*/*.d)
+
+    $(CLIENT_FILE): $(call stamped,test-client)
+	$(NO_COMMAND)
+
+    $(call stamped,test-client): $(CLIENT_OBJECTS) \
+        $(call link_digests,$(CLIENT_LINKS)) $(call missing,$(CLIENT_FILE))
+	mkdir -p $(dir $(CLIENT_FILE)) $(dir $@)
+	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CLIENT_LINKS)) \
+		-o $(CLIENT_FILE).new $(CLIENT_OBJECTS)  $(CLIENT_LINK_LIBS)
+	$(CROSS_COMPILE)strip --strip-unneeded $(CLIENT_FILE).new
+	$(call INSTALL_TO,$(CLIENT_FILE)) && touch $@
+
+    .PHONY: _test-client
+    _test-client: $(CLIENT_FILE)
+
+
     # The display's bundle (R47, R50): both programs, the manifest and the
     # shipped theme. No probe is shipped.
     # (The manifest is copied by the rule for every bundle's.)
-    DISPLAY_FILES := $(SEAT_HELPER_COMMAND):0755 $(DISPLAY_CORE_COMMAND):0755 $(DISPLAY_WORKER_COMMAND):0755 manifest.kdl:0644 themes/solibre.kdl:0644
+    DISPLAY_FILES := $(SEAT_HELPER_COMMAND):0755 $(DISPLAY_CORE_COMMAND):0755 $(DISPLAY_WORKER_COMMAND):0755 $(TEST_CLIENT_COMMAND):0755 manifest.kdl:0644 themes/solibre.kdl:0644
 
     $(BUNDLES)/$(DISPLAY_BUNDLE)/themes/solibre.kdl: src/$(DISPLAY_BUNDLE)/themes/solibre.kdl
 	mkdir -p $(dir $@)

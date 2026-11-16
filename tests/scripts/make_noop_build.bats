@@ -59,6 +59,7 @@ setup_file() {
   stand_in_seat_helper "${template}"
   stand_in_display_core "${template}"
   stand_in_display_worker "${template}"
+  stand_in_test_client "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
@@ -184,6 +185,16 @@ stand_in_display_worker() {
   printf 'int main() { return 0; }\n' >"${worker}/main.cc"
   printf 'int StandInWorkerCore() { return 1; }\n' >"${worker}/core/scene.cc"
   printf 'int StandInWorkerSys() { return 2; }\n' >"${worker}/sys/other.cc"
+}
+
+# A stand-in for the test client's sources: a program that does nothing, and a
+# file in core/ that defines a function.
+stand_in_test_client() {
+  local client="$1/src/org.solibre.display/test-client"
+  rm -rf "${client:?}"
+  mkdir -p "${client}/core"
+  printf 'int main() { return 0; }\n' >"${client}/main.cc"
+  printf 'int StandInClientCore() { return 1; }\n' >"${client}/core/other.cc"
 }
 
 # A stand-in for gui-check's sources, which need the real libraries' headers:
@@ -447,7 +458,8 @@ build() {
     UDEV_LINK_LIBS=-nostdlib "GUICHECK_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "SEAT_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "DISPLAY_LINK_LIBS=-nostdlib -Wl,-e,main" \
-    "WORKER_LINK_LIBS=-nostdlib -Wl,-e,main" "$@" 2>&1
+    "WORKER_LINK_LIBS=-nostdlib -Wl,-e,main" \
+    "CLIENT_LINK_LIBS=-nostdlib -Wl,-e,main" "$@" 2>&1
 }
 
 # The seat helper links no C library here, as the stand-in has none to link,
@@ -466,6 +478,12 @@ display_core() {
 # none to link, and starts at main.
 display_worker() {
   make _display-worker "WORKER_LINK_LIBS=-nostdlib -Wl,-e,main" 2>&1
+}
+
+# The test client links no libc++ or C library here, as the stand-ins have
+# none to link, and starts at main.
+test_client() {
+  make _test-client "CLIENT_LINK_LIBS=-nostdlib -Wl,-e,main" 2>&1
 }
 
 # Fails when the build output shows a step whose repeat is wasted work: the
@@ -2100,6 +2118,36 @@ udev_imports() {
   [[ "${status}" -eq 0 ]]
   [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/display-worker/sys/other.o "* ]]
+}
+
+# Covers: scene-workers R49, R55
+@test "the test client is built from its own, core and shared sources with the target C++ flags, and linked with libc++ only" {
+  flags="$(cat build/obj/test-client-flags)"
+  for flag in -std=c++23 -fno-exceptions -fno-rtti \
+    -Isrc/org.solibre.display/test-client -Isrc/org.solibre.display \
+    -Ibuild/obj/include; do
+    [[ "${flags}" == *"${flag}"* ]]
+  done
+  for object in main core/other shared/devices; do
+    [[ -f "build/obj/test-client/${object}.o" ]]
+  done
+  [[ -x build/obj/bundles/org.solibre.display/test-client ]]
+  run make -n -W src/org.solibre.display/test-client/main.cc _test-client
+  [[ "${output}" == *" -nostdlib++ -lc++"* ]]
+  [[ "${output}" != *"libfreetype"* && "${output}" != *"libsandbox"* ]]
+}
+
+# Covers: scene-workers R49, R58
+@test "a test client build with nothing changed runs none of the build steps, and a touched source recompiles only its object" {
+  run test_client
+  [[ "${status}" -eq 0 ]]
+  no_steps
+
+  touch src/org.solibre.display/test-client/core/other.cc
+  run test_client
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/test-client/core/other.o "* ]]
 }
 
 # Covers: scene-workers R56

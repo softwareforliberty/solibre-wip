@@ -234,6 +234,7 @@ expected_listing() {
     'services/org.solibre.display/display-worker f 755' \
     'services/org.solibre.display/manifest.kdl f 644' \
     'services/org.solibre.display/seat-helper f 755' \
+    'services/org.solibre.display/test-client f 755' \
     'services/org.solibre.display/themes d 755' \
     'services/org.solibre.display/themes/solibre.kdl f 644'
   while read -r applet; do
@@ -299,6 +300,8 @@ expected_listing() {
   cmp "${folder}/display-core" build/obj/bundles/org.solibre.display/display-core
   cmp "${folder}/seat-helper" build/obj/bundles/org.solibre.display/seat-helper
   cmp "${folder}/display-worker" build/obj/bundles/org.solibre.display/display-worker
+  cmp "${folder}/test-client" build/obj/bundles/org.solibre.display/test-client
+  [[ "$(new_elf_files)" == *"${folder}/test-client"* ]]
   [[ "$(new_elf_files)" == *"${folder}/display-worker"* ]]
   [[ "$(new_elf_files)" == *"${folder}/display-core"* ]]
   [[ "$(new_elf_files)" == *"${folder}/seat-helper"* ]]
@@ -399,7 +402,7 @@ expected_listing() {
       [[ "${output}" != *"Requesting program interpreter"* ]]
     fi
   done < <(new_elf_files)
-  [[ "${programs}" -eq 4 ]]
+  [[ "${programs}" -eq 5 ]]
 }
 
 # Covers: display-core R8, R47; gui-toolchain R40
@@ -408,6 +411,10 @@ expected_listing() {
   local folder="${tree}/services/org.solibre.display"
 
   run readelf -d "${folder}/seat-helper"
+  [[ "$(sed -n 's/.*(NEEDED).*Shared library: \[\(.*\)\]/\1/p' <<<"${output}" | LC_ALL=C sort)" == "libc++.so.1
+libc.so" ]]
+
+  run readelf -d "${folder}/test-client"
   [[ "$(sed -n 's/.*(NEEDED).*Shared library: \[\(.*\)\]/\1/p' <<<"${output}" | LC_ALL=C sort)" == "libc++.so.1
 libc.so" ]]
 
