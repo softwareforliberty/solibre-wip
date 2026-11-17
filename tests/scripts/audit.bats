@@ -287,7 +287,7 @@ mull_program() {
   printf '%s\n' "${MULL_YML:-excludePaths: [tests]}" >"${work}/repo/mull.yml"
   for tool in make mull-runner git; do
     # shellcheck disable=SC2016 # The fake's shell expands these.
-    printf '#!/bin/sh\necho "%s $*" >>"${CALLS}"\n[ "$1" != diff ] || echo "${DIFF:-}"\n[ "$1" != --version ] || echo "${RUNNER_VERSION:-}"\n[ "$1" != -C ] || find /os/build/obj/tests/mull-scope7 -name "*.gcda" >>"${CALLS}" 2>/dev/null || true\n' \
+    printf '#!/bin/sh\necho "%s $*" >>"${CALLS}"\n[ "$1" != diff ] || echo "${DIFF:-}"\n[ "$1" != --version ] || echo "${RUNNER_VERSION:-}"\n[ "$1" != -C ] || find /os/build/obj/tests/mull-scope7 -name "*.gcda" >>"${CALLS}" 2>/dev/null || true\n[ "$1" != -C ] || sed "s/^/config: /" "${MULL_CONFIG}" >>"${CALLS}"\n' \
       "${tool}" >"${work}/bin/${tool}"
     chmod +x "${work}/bin/${tool}"
   done
@@ -298,7 +298,7 @@ mull_program() {
   (
     cd "${work}/repo" && source "${audit}" \
       && env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
-        sh -c "${MULL_PROGRAM}" sh "$1" src/a.c "${2:-clang-18}" 10000 80 list.txt scope7
+        sh -c "${MULL_PROGRAM}" sh "$1" "${3:-src/a.c}" "${2:-clang-18}" 10000 80 list.txt scope7
   )
 }
 
@@ -313,6 +313,21 @@ mull_program() {
   runner="$(grep '^mull-runner --workers' "${CALLS}")"
   [[ "${runner}" == *" /os/build/obj/tests/mull-scope7/core/test_a "* ]]
   [[ "${runner}" != *"--report-dir /os/"* ]]
+}
+
+# Covers: scene-workers Q1
+@test "the config names the one source, or each of the sources joined by commas" {
+  run mull_program core/test_a clang-18 src/org.x/a.cc
+  [[ "${status}" -eq 0 ]]
+  grep -qx 'config:   - src/org\\.x/a\\.cc' "${CALLS}"
+  [[ "$(grep -c '^config:   - ' "${CALLS}")" -eq 1 ]]
+  : >"${CALLS}"
+  run mull_program core/test_a clang-18 build/obj/p/b.cc,build/obj/p/c.cc
+  [[ "${status}" -eq 0 ]]
+  grep -qx 'config:   - build/obj/p/b\\.cc' "${CALLS}"
+  grep -qx 'config:   - build/obj/p/c\\.cc' "${CALLS}"
+  [[ "$(grep -c '^config:   - ' "${CALLS}")" -eq 2 ]]
+  grep -q '^score .* build/obj/p/b.cc,build/obj/p/c.cc$' "${CALLS}"
 }
 
 # Covers: process-identities Q1

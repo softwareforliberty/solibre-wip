@@ -76,8 +76,8 @@ sys.exit(score < int(sys.argv[1]))
 # compiler for its language, Mull's timeout, the minimum score, the
 # equivalent-mutant list and the checkout's id, in that order: builds the
 # program with the Mull plugin into the volume's folder for that checkout,
-# where the objects stay for the next audit, has Mull mutate that source only,
-# and scores the report. The plugin reads the config when it compiles, so the
+# where the objects stay for the next audit, has Mull mutate that source only
+# (or those, when the source is several joined by commas), and scores the report. The plugin reads the config when it compiles, so the
 # objects are keyed on it, on the plugin's content and on the runner's version
 # (TEST_CC_KEY), and rebuilt when any changes. Counter files left by a killed
 # run are deleted first: they hang the next run of a test that spawns itself.
@@ -91,8 +91,8 @@ readonly MULL_PROGRAM='set -eu
   program="$1" source="$2" cc="$3" timeout="$4" minimum="$5" list="$6"
   scope="$7"
   work="$(mktemp -d)"
-  pattern="$(printf "%s" "${source}" | sed "s/\./\\\\./g")"
-  { cat mull.yml; printf "includePaths:\n  - %s\n" "${pattern}"; } \
+  { cat mull.yml; printf "includePaths:\n"
+    printf "%s\n" "${source}" | tr "," "\n" | sed "s/\./\\\\./g; s/^/  - /"; } \
     >"${work}/mull.yml"
   export MULL_CONFIG="${work}/mull.yml"
   plugin="$(printf "%s" "${cc}" | sed -n "s/.*-fpass-plugin=\([^ ]*\).*/\1/p")"

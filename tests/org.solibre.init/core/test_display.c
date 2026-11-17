@@ -1,4 +1,4 @@
-/* Covers: display-core R32, R33, R35, R36, R37, R46; scene-workers R52, R53, R54 */
+/* Covers: display-core R32, R33, R35, R36, R37, R46; scene-workers R51, R52, R53, R54 */
 #include "../../support/check.h"
 #include "../../../src/org.solibre.init/core/display.h"
 

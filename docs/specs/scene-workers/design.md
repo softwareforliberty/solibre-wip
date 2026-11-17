@@ -740,7 +740,16 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     count its first byte gives, re-encodes what it accepts and compares the
     bytes, and checks that a rejection closed its descriptors (Q2). The audit
     also runs the `seat-process` kind, and Mull and the edge lint cover the new
-    C++.
+    C++. The programs that test no source of their own name (the codecs' and the
+    shared transport's and sealed memory's) name their subject in the
+    Makefile's `TEST_SUBJECT_<program>`: `display-protocol/test_transport` and
+    `test_sealed` mutate `shared/transport.cc` and `shared/sealed.cc`,
+    `test_codecs` the generated `seat.cc`, `worker.cc` and `app.cc`, and
+    `test_generated` the test schema's `all_types.cc`, all under
+    `build/obj/protogen/protocol/`; a subject of several sources is joined by
+    commas, and `mull_score.py` scores their mutants together. `gcovr.cfg`
+    filters the same folder in, so the generated codecs count toward the
+    80% branch floor.
 
 ### Documents
 
@@ -1176,3 +1185,4 @@ folders under their new paths.
 | 2026-11-17 | Worker core (`regions`), display core (`router`) | `pointer`'s `x` and `y` are points as the spec says: the router sends `floor(position * 256)` from the content box, and `RegionTracker` compares points with boxes in points; `kPointsPerUnit` is in `drawing/geometry.h`. | The core sent whole logical units and the worker read them so, which lost the fraction at fractional scales and did not match R38 and the interface table; found running 6.1. |
 | 2026-11-17 | Bundle files (`manifest.kdl`) | `manifest.kdl` names no program: it stays the one-line placeholder comment until its format is designed. | Building 6.1: the file is a placeholder, so the design's claim that it names the two programs had nothing to hang on. |
 | 2026-11-17 | Smoke test | `worker killed` reads the kernel log; steps that end the core or helper wait 11 s in clock ticks; the helpers live in `scripts/smoke-windows.sh` and name a part's point, not its box. | The spec's Smoke test changes; spike-1 spec-reviewer 2 and 35; building 6.3. |
+| 2026-11-17 | Gates and tests | Mull and gcovr reach the generated codecs: the codecs' tests name them as their Mull subject (`TEST_SUBJECT_<program>`, several sources joined by commas, which `mull_score.py` and the audit's `includePaths` take), `test_transport` and `test_sealed` get `shared/transport.cc` and `sealed.cc`, and `gcovr.cfg` filters `build/obj/protogen/protocol/` in. The spike's open risk about the floors over the codecs is closed. | Building 6.7: the plan's open item (spiker; spike-1 spec-reviewer 8). |

@@ -267,6 +267,20 @@ void TestAMovedFromMappingIsEmpty() {
   CHECK(made->mapping.Data() == nullptr);
 }
 
+void TestADestroyedMappingIsUnmapped() {
+  const std::byte *address = nullptr;
+  {
+    auto made = MakeSealed(kPage);
+    CHECK(made.has_value());
+    if (!made.has_value()) {
+      return;
+    }
+    address = made->mapping.Data();
+    CHECK(IsMapped(address, kPage));
+  }
+  CHECK(!IsMapped(address, kPage));
+}
+
 void TestAssigningAMappingUnmapsWhatItHeld() {
   auto one = MakeSealed(kPage);
   auto two = MakeSealed(2 * kPage);
@@ -364,6 +378,7 @@ int main() {
   TestSealTextOfNothingIsAnEmptySealedMemfd();
   TestRequiredSealsAreMetBySealText();
   TestAMovedFromMappingIsEmpty();
+  TestADestroyedMappingIsUnmapped();
   TestAssigningAMappingUnmapsWhatItHeld();
   TestAssigningAMappingEmptiesTheSource();
   TestAssigningAMappingToItselfKeepsIt();

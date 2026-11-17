@@ -597,9 +597,23 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     test_subject_dir = $(if $(call is_sandbox,$(1)), \
         $(SANDBOX_SRC_DIR)/$(call sandbox_part,$(1)), \
         $(INIT_SRC_DIR)/$(call test_kind,$(1)))
-    test_subject = $(if $(call is_cxx,$(1)),$(wildcard \
+    # The generated codecs sit under the volume's folder, where the audit's
+    # container has it whatever OBJ the listing is given. A program may name
+    # its subject itself in TEST_SUBJECT_<program>: the shared transport and
+    # sealed memory, which the protocol kind's last layer does not hold, and
+    # the codecs each program tests, several sources joined by commas.
+    PROTOGEN_SUBJECTS := build/obj/protogen/protocol
+    TEST_SUBJECT_display-protocol/test_transport := \
+        src/$(DISPLAY_BUNDLE)/shared/transport.cc
+    TEST_SUBJECT_display-protocol/test_sealed := \
+        src/$(DISPLAY_BUNDLE)/shared/sealed.cc
+    PROTOGEN_CODECS := $(addprefix $(PROTOGEN_SUBJECTS)/,$(addsuffix .cc,$(PROTOCOLS)))
+    TEST_SUBJECT_display-protocol/test_codecs := $(subst $(space),$(comma),$(PROTOGEN_CODECS))
+    TEST_SUBJECT_display-protocol/test_generated := \
+        $(PROTOGEN_SUBJECTS)/all_types.cc
+    test_subject = $(or $(TEST_SUBJECT_$(1)),$(if $(call is_cxx,$(1)),$(wildcard \
         $(call cxx_src_dir,$(1))/$(call test_name,$(1)).cc),$(wildcard \
-        $(call test_subject_dir,$(1))/$(call test_subject_name,$(1)).c))
+        $(call test_subject_dir,$(1))/$(call test_subject_name,$(1)).c)))
     # The init's tests take its flags, the helper's its feature macro alone.
     # A C++ test takes its bundle's folder, which its includes start from, and
     # the generated headers' (<solibre/paths.h>).

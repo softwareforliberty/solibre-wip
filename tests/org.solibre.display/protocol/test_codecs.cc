@@ -1,4 +1,4 @@
-// Covers: scene-workers R1, R4, R5, R6, R7
+// Covers: scene-workers R1, R4, R5, R6, R7, R64
 //
 // The three shipped interfaces' codecs: every message of each over a real
 // socket pair, each interface's limits, its descriptor counts and senders, a
@@ -9,6 +9,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -19,6 +20,7 @@
 #include <fstream>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <variant>
@@ -59,6 +61,9 @@ void Expect(bool holds, int line, const char *text) {
 #define EXPECT(...) Expect((__VA_ARGS__), __LINE__, #__VA_ARGS__)
 
 constexpr std::uint32_t kIdMax = 2147483647U;
+
+// The least width and height a window may have.
+constexpr std::uint32_t kSmallestWindow = 64;
 
 // Descriptors that stay open while packets that name them are in flight.
 class Descriptors {
@@ -160,9 +165,54 @@ std::optional<Outgoing> Reencode(const Decoded &decoded) {
                     *decoded);
 }
 
-template <typename M>
+// Whether the encoder allows the message (R7). One it allows must also be
+// accepted by the side that receives it, and decode to a message that encodes
+// as the same bytes (R4): so every limit that holds at its edge is held by
+// the decoder too.
+template <typename T, typename M>
 bool Allowed(const M &message) {
-  return Encode(message).has_value();
+  const auto encoded = Encode(message);
+  if (!encoded.has_value()) {
+    return false;
+  }
+  Descriptors fds;
+  const auto first = T::DecodeFirst(Copy(*encoded, &fds));
+  const auto second = T::DecodeSecond(Copy(*encoded, &fds));
+  EXPECT(first.has_value() || second.has_value());
+  const std::optional<Outgoing> again =
+      first.has_value() ? Reencode(first) : Reencode(second);
+  EXPECT(again.has_value() && again->bytes == encoded->bytes);
+  return true;
+}
+
+// The packet of a message that has one text field, holding `text`. The
+// encoder refuses a text that is no UTF-8, so the packet is made with a text of
+// `Z`s as long, which is then put over with `text`.
+template <typename Make>
+Outgoing WithText(const Make &make, std::string_view text) {
+  const std::string stand_in(text.size(), 'Z');
+  auto encoded = make(stand_in);
+  CHECK(encoded.has_value());
+  Outgoing wire = encoded.has_value() ? std::move(*encoded) : Outgoing{};
+  const auto at =
+      std::search(wire.bytes.begin(), wire.bytes.end(), stand_in.begin(),
+                  stand_in.end(), [](std::byte byte, char letter) {
+                    return static_cast<char>(byte) == letter;
+                  });
+  CHECK(at != wire.bytes.end());
+  if (at != wire.bytes.end()) {
+    std::ranges::transform(
+        text, at, [](char letter) { return static_cast<std::byte>(letter); });
+  }
+  return wire;
+}
+
+// Whether the receiving side takes the packet as a message.
+template <typename T>
+bool Decodes(const Outgoing &wire) {
+  Descriptors fds;
+  return T::DecodeFirst(Copy(wire, &fds)).has_value() ||
+         T::DecodeSecond(Copy(wire, &fds)).has_value();
 }
 
 // ---------------------------------------------------------------- seat
@@ -202,36 +252,36 @@ struct Seat {
 // at its edge and fails one past it.
 void TestSeatLimits() {
   seat::Open open{0, "x"};
-  EXPECT(Allowed(open));
+  EXPECT(Allowed<Seat>(open));
   open.path = Text(255);
-  EXPECT(Allowed(open));
+  EXPECT(Allowed<Seat>(open));
   open.path = Text(256);
-  EXPECT(!Allowed(open));
+  EXPECT(!Allowed<Seat>(open));
   open.path.clear();
-  EXPECT(!Allowed(open));
+  EXPECT(!Allowed<Seat>(open));
   seat::StartApp start{Text(64)};
-  EXPECT(Allowed(start));
+  EXPECT(Allowed<Seat>(start));
   start.title = Text(65);
-  EXPECT(!Allowed(start));
+  EXPECT(!Allowed<Seat>(start));
   start.title.clear();
-  EXPECT(!Allowed(start));
-  EXPECT(Allowed(seat::Signal{1, 1}));
-  EXPECT(Allowed(seat::Signal{2147483647, 64}));
-  EXPECT(!Allowed(seat::Signal{0, 15}));
-  EXPECT(!Allowed(seat::Signal{-1, 15}));
-  EXPECT(!Allowed(seat::Signal{5, 0}));
-  EXPECT(!Allowed(seat::Signal{5, 65}));
-  EXPECT(Allowed(seat::Ended{1, seat::EndedHow::kExited, 0}));
-  EXPECT(!Allowed(seat::Ended{0, seat::EndedHow::kExited, 0}));
+  EXPECT(!Allowed<Seat>(start));
+  EXPECT(Allowed<Seat>(seat::Signal{1, 1}));
+  EXPECT(Allowed<Seat>(seat::Signal{2147483647, 64}));
+  EXPECT(!Allowed<Seat>(seat::Signal{0, 15}));
+  EXPECT(!Allowed<Seat>(seat::Signal{-1, 15}));
+  EXPECT(!Allowed<Seat>(seat::Signal{5, 0}));
+  EXPECT(!Allowed<Seat>(seat::Signal{5, 65}));
+  EXPECT(Allowed<Seat>(seat::Ended{1, seat::EndedHow::kExited, 0}));
+  EXPECT(!Allowed<Seat>(seat::Ended{0, seat::EndedHow::kExited, 0}));
 }
 
 void TestSeatDescriptorsAreRequired() {
   Descriptors fds;
 
-  EXPECT(Allowed(seat::StartWorkerOut{fds.Next(), fds.Next()}));
-  EXPECT(!Allowed(seat::StartWorkerOut{-1, fds.Next()}));
-  EXPECT(!Allowed(seat::StartWorkerOut{fds.Next(), -1}));
-  EXPECT(!Allowed(seat::OpenedOut{1, -1}));
+  EXPECT(Allowed<Seat>(seat::StartWorkerOut{fds.Next(), fds.Next()}));
+  EXPECT(!Allowed<Seat>(seat::StartWorkerOut{-1, fds.Next()}));
+  EXPECT(!Allowed<Seat>(seat::StartWorkerOut{fds.Next(), -1}));
+  EXPECT(!Allowed<Seat>(seat::OpenedOut{1, -1}));
 }
 
 // ------------------------------------------------------------- worker
@@ -295,31 +345,31 @@ worker::BufferOut ValidBuffer(Descriptors *fds) {
 void TestWorkerThemeLimits() {
   Descriptors fds;
   worker::ThemeOut theme = ValidTheme(&fds);
-  EXPECT(Allowed(theme));
+  EXPECT(Allowed<Worker>(theme));
   theme.text.bytes = 65536;
-  EXPECT(Allowed(theme));
+  EXPECT(Allowed<Worker>(theme));
   theme.text.bytes = 65537;
-  EXPECT(!Allowed(theme));
+  EXPECT(!Allowed<Worker>(theme));
   theme.text.bytes = 0;
-  EXPECT(!Allowed(theme));
+  EXPECT(!Allowed<Worker>(theme));
   theme = ValidTheme(&fds);
   theme.text.fd = -1;
-  EXPECT(!Allowed(theme));
+  EXPECT(!Allowed<Worker>(theme));
   theme = ValidTheme(&fds);
   theme.scale = 0;
-  EXPECT(!Allowed(theme));
+  EXPECT(!Allowed<Worker>(theme));
   theme.scale = 4096;
-  EXPECT(Allowed(theme));
+  EXPECT(Allowed<Worker>(theme));
   theme.scale = 4097;
-  EXPECT(!Allowed(theme));
+  EXPECT(!Allowed<Worker>(theme));
   theme = ValidTheme(&fds);
   theme.fonts = 0;
-  EXPECT(!Allowed(theme));
+  EXPECT(!Allowed<Worker>(theme));
   theme.fonts = 8;
-  EXPECT(Allowed(theme));
+  EXPECT(Allowed<Worker>(theme));
   theme.fonts = 9;
-  EXPECT(!Allowed(theme));
-  EXPECT(!Allowed(worker::FontOut{-1}));
+  EXPECT(!Allowed<Worker>(theme));
+  EXPECT(!Allowed<Worker>(worker::FontOut{-1}));
 }
 
 // Window and buffer ids run from 1 to 2^31 - 1.
@@ -333,97 +383,98 @@ void TestWorkerIdLimits() {
   high.window = kIdMax;
   worker::Pointer past = pointer;
   past.window = kIdMax + 1;
-  EXPECT(Allowed(pointer));
-  EXPECT(!Allowed(low));
-  EXPECT(Allowed(high));
-  EXPECT(!Allowed(past));
-  EXPECT(!Allowed(worker::Focus{0, true}));
-  EXPECT(!Allowed(worker::Close{0}));
-  EXPECT(!Allowed(worker::Close{kIdMax + 1}));
-  EXPECT(!Allowed(worker::Release{0}));
-  EXPECT(Allowed(worker::Release{kIdMax}));
-  EXPECT(!Allowed(worker::WindowGone{0}));
-  EXPECT(!Allowed(worker::Frame{0, 1, {worker::Rect{0, 0, 1, 1}}}));
-  EXPECT(!Allowed(worker::Frame{1, 0, {worker::Rect{0, 0, 1, 1}}}));
+  EXPECT(Allowed<Worker>(pointer));
+  EXPECT(!Allowed<Worker>(low));
+  EXPECT(Allowed<Worker>(high));
+  EXPECT(!Allowed<Worker>(past));
+  EXPECT(!Allowed<Worker>(worker::Focus{0, true}));
+  EXPECT(!Allowed<Worker>(worker::Close{0}));
+  EXPECT(!Allowed<Worker>(worker::Close{kIdMax + 1}));
+  EXPECT(!Allowed<Worker>(worker::Release{0}));
+  EXPECT(Allowed<Worker>(worker::Release{kIdMax}));
+  EXPECT(!Allowed<Worker>(worker::WindowGone{0}));
+  EXPECT(!Allowed<Worker>(worker::Frame{0, 1, {worker::Rect{0, 0, 1, 1}}}));
+  EXPECT(!Allowed<Worker>(worker::Frame{1, 0, {worker::Rect{0, 0, 1, 1}}}));
   worker::BufferOut buffer = ValidBuffer(&fds);
   buffer.window = 0;
-  EXPECT(!Allowed(buffer));
+  EXPECT(!Allowed<Worker>(buffer));
   buffer = ValidBuffer(&fds);
   buffer.buffer = kIdMax + 1;
-  EXPECT(!Allowed(buffer));
+  EXPECT(!Allowed<Worker>(buffer));
 }
 
 void TestWorkerKeyAndWindowLimits() {
   worker::Key key{1, 0, Text(32), false};
-  EXPECT(Allowed(key));
+  EXPECT(Allowed<Worker>(key));
   key.text = Text(33);
-  EXPECT(!Allowed(key));
+  EXPECT(!Allowed<Worker>(key));
   key.text = std::string("a\0", 2);
-  EXPECT(!Allowed(key));
+  EXPECT(!Allowed<Worker>(key));
   worker::Window window{1, Text(128), 64, 64};
-  EXPECT(Allowed(window));
+  EXPECT(Allowed<Worker>(window));
   window.title = Text(129);
-  EXPECT(!Allowed(window));
+  EXPECT(!Allowed<Worker>(window));
   window = {1, "", 4096, 4096};
-  EXPECT(Allowed(window));
+  EXPECT(Allowed<Worker>(window));
   window.width = 63;
-  EXPECT(!Allowed(window));
+  EXPECT(!Allowed<Worker>(window));
   window.width = 4097;
-  EXPECT(!Allowed(window));
+  EXPECT(!Allowed<Worker>(window));
   window.width = 64;
   window.height = 63;
-  EXPECT(!Allowed(window));
+  EXPECT(!Allowed<Worker>(window));
   window.height = 4097;
-  EXPECT(!Allowed(window));
+  EXPECT(!Allowed<Worker>(window));
 }
 
 void TestWorkerBufferAndFrameLimits() {
   Descriptors fds;
   worker::BufferOut buffer = ValidBuffer(&fds);
-  EXPECT(Allowed(buffer));
+  EXPECT(Allowed<Worker>(buffer));
   buffer.width = 8192;
   buffer.height = 8192;
   buffer.stride = 33024;
   buffer.pixels.bytes = 270532608;
-  EXPECT(Allowed(buffer));
+  EXPECT(Allowed<Worker>(buffer));
   buffer.width = 8193;
-  EXPECT(!Allowed(buffer));
+  EXPECT(!Allowed<Worker>(buffer));
   buffer.width = 0;
-  EXPECT(!Allowed(buffer));
+  EXPECT(!Allowed<Worker>(buffer));
   buffer.width = 8192;
   buffer.height = 8193;
-  EXPECT(!Allowed(buffer));
+  EXPECT(!Allowed<Worker>(buffer));
   buffer.height = 0;
-  EXPECT(!Allowed(buffer));
+  EXPECT(!Allowed<Worker>(buffer));
   buffer.height = 8192;
   buffer.stride = 33025;
-  EXPECT(!Allowed(buffer));
+  EXPECT(!Allowed<Worker>(buffer));
   buffer.stride = 3;
-  EXPECT(!Allowed(buffer));
+  EXPECT(!Allowed<Worker>(buffer));
   buffer.stride = 33024;
   buffer.pixels.bytes = 270532609;
-  EXPECT(!Allowed(buffer));
+  EXPECT(!Allowed<Worker>(buffer));
   buffer.pixels.bytes = 0;
-  EXPECT(!Allowed(buffer));
+  EXPECT(!Allowed<Worker>(buffer));
   buffer.pixels.fd = -1;
   buffer.pixels.bytes = 4;
-  EXPECT(!Allowed(buffer));
+  EXPECT(!Allowed<Worker>(buffer));
 }
 
 void TestWorkerDamageLimits() {
   const worker::Rect rect{0, 0, 1, 1};
   worker::Frame frame{1, 1, std::vector<worker::Rect>(16, rect)};
-  EXPECT(Allowed(frame));
+  EXPECT(Allowed<Worker>(frame));
   frame.damage.push_back(rect);
-  EXPECT(!Allowed(frame));
+  EXPECT(!Allowed<Worker>(frame));
   frame.damage.clear();
-  EXPECT(!Allowed(frame));
-  EXPECT(Allowed(worker::Frame{1, 1, {worker::Rect{8192, 8192, 8192, 8192}}}));
-  EXPECT(!Allowed(worker::Frame{1, 1, {worker::Rect{-1, 0, 1, 1}}}));
-  EXPECT(!Allowed(worker::Frame{1, 1, {worker::Rect{0, 8193, 1, 1}}}));
-  EXPECT(!Allowed(worker::Frame{1, 1, {worker::Rect{0, 0, 0, 1}}}));
-  EXPECT(!Allowed(worker::Frame{1, 1, {worker::Rect{0, 0, 8193, 1}}}));
-  EXPECT(!Allowed(worker::Frame{1, 1, {worker::Rect{0, 0, 1, 0}}}));
+  EXPECT(!Allowed<Worker>(frame));
+  EXPECT(Allowed<Worker>(
+      worker::Frame{1, 1, {worker::Rect{8192, 8192, 8192, 8192}}}));
+  EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{-1, 0, 1, 1}}}));
+  EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{0, 8193, 1, 1}}}));
+  EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{0, 0, 0, 1}}}));
+  EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{0, 0, 8193, 1}}}));
+  EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{0, 0, 1, 0}}}));
 }
 
 // ---------------------------------------------------------------- app
@@ -479,53 +530,53 @@ app::SetBox ValidBox() {
 
 void TestAppWindowLimits() {
   app::CreateWindow window{1, "x", 64, 64};
-  EXPECT(Allowed(window));
+  EXPECT(Allowed<App>(window));
   window.title = Text(128);
-  EXPECT(Allowed(window));
+  EXPECT(Allowed<App>(window));
   window.title = Text(129);
-  EXPECT(!Allowed(window));
+  EXPECT(!Allowed<App>(window));
   window.title.clear();
-  EXPECT(!Allowed(window));
+  EXPECT(!Allowed<App>(window));
   window = {kIdMax, "x", 4096, 4096};
-  EXPECT(Allowed(window));
+  EXPECT(Allowed<App>(window));
   window.window = 0;
-  EXPECT(!Allowed(window));
+  EXPECT(!Allowed<App>(window));
   window.window = kIdMax + 1;
-  EXPECT(!Allowed(window));
+  EXPECT(!Allowed<App>(window));
   window = {1, "x", 63, 64};
-  EXPECT(!Allowed(window));
+  EXPECT(!Allowed<App>(window));
   window = {1, "x", 64, 4097};
-  EXPECT(!Allowed(window));
-  EXPECT(!Allowed(app::DestroyWindow{0}));
-  EXPECT(!Allowed(app::Region{0, 0, app::RegionKind::kPressed}));
+  EXPECT(!Allowed<App>(window));
+  EXPECT(!Allowed<App>(app::DestroyWindow{0}));
+  EXPECT(!Allowed<App>(app::Region{0, 0, app::RegionKind::kPressed}));
 }
 
 void TestAppNodeIdLimits() {
-  EXPECT(Allowed(app::NodeAdd{1, 1, 0, app::NodeKind::kBox}));
-  EXPECT(Allowed(app::NodeAdd{1, kIdMax, kIdMax, app::NodeKind::kBox}));
-  EXPECT(!Allowed(app::NodeAdd{1, kIdMax + 1, 0, app::NodeKind::kBox}));
-  EXPECT(!Allowed(app::NodeAdd{1, 1, kIdMax + 1, app::NodeKind::kBox}));
-  EXPECT(!Allowed(app::NodeAdd{0, 1, 0, app::NodeKind::kBox}));
-  EXPECT(!Allowed(app::NodeRemove{1, kIdMax + 1}));
-  EXPECT(Allowed(app::NodeRemove{1, 0}));
-  EXPECT(!Allowed(app::SetRegion{1, kIdMax + 1, 0, 0, 0, 0, "", ""}));
-  EXPECT(Allowed(app::Session{0}));
-  EXPECT(Allowed(app::Join{0xFFFFFFFFU}));
+  EXPECT(Allowed<App>(app::NodeAdd{1, 1, 0, app::NodeKind::kBox}));
+  EXPECT(Allowed<App>(app::NodeAdd{1, kIdMax, kIdMax, app::NodeKind::kBox}));
+  EXPECT(!Allowed<App>(app::NodeAdd{1, kIdMax + 1, 0, app::NodeKind::kBox}));
+  EXPECT(!Allowed<App>(app::NodeAdd{1, 1, kIdMax + 1, app::NodeKind::kBox}));
+  EXPECT(!Allowed<App>(app::NodeAdd{0, 1, 0, app::NodeKind::kBox}));
+  EXPECT(!Allowed<App>(app::NodeRemove{1, kIdMax + 1}));
+  EXPECT(Allowed<App>(app::NodeRemove{1, 0}));
+  EXPECT(!Allowed<App>(app::SetRegion{1, kIdMax + 1, 0, 0, 0, 0, "", ""}));
+  EXPECT(Allowed<App>(app::Session{0}));
+  EXPECT(Allowed<App>(app::Join{0xFFFFFFFFU}));
 }
 
 void TestAppBoxLimits() {
   app::SetBox box = ValidBox();
-  EXPECT(Allowed(box));
+  EXPECT(Allowed<App>(box));
   box.x = 8192;
   box.y = 8192;
   box.width = 8192;
   box.height = 8192;
-  EXPECT(Allowed(box));
+  EXPECT(Allowed<App>(box));
   box.x = -1;
-  EXPECT(!Allowed(box));
+  EXPECT(!Allowed<App>(box));
   box = ValidBox();
   box.height = 8193;
-  EXPECT(!Allowed(box));
+  EXPECT(!Allowed<App>(box));
   box = ValidBox();
   box.role = Text(32);
   box.label = Text(256);
@@ -533,36 +584,36 @@ void TestAppBoxLimits() {
   box.border = Text(64);
   box.radius = Text(64);
   box.border_width = 64;
-  EXPECT(Allowed(box));
+  EXPECT(Allowed<App>(box));
   box.role = Text(33);
-  EXPECT(!Allowed(box));
+  EXPECT(!Allowed<App>(box));
   box.role.clear();
   box.label = Text(257);
-  EXPECT(!Allowed(box));
+  EXPECT(!Allowed<App>(box));
   box.label.clear();
   box.fill = Text(65);
-  EXPECT(!Allowed(box));
+  EXPECT(!Allowed<App>(box));
   box.fill.clear();
   box.border_width = 65;
-  EXPECT(!Allowed(box));
+  EXPECT(!Allowed<App>(box));
 }
 
 void TestAppTextAndRegionLimits() {
   app::SetText text{1,          1,        0,        0,
                     0,          0,        "",       "",
                     Text(1024), Text(64), Text(64), app::TextAlign::kStart};
-  EXPECT(Allowed(text));
+  EXPECT(Allowed<App>(text));
   text.text = Text(1025);
-  EXPECT(!Allowed(text));
+  EXPECT(!Allowed<App>(text));
   text.text.clear();
   text.font = Text(65);
-  EXPECT(!Allowed(text));
+  EXPECT(!Allowed<App>(text));
   text.font.clear();
   text.colour = Text(65);
-  EXPECT(!Allowed(text));
-  EXPECT(!Allowed(app::SetRegion{1, 1, 0, 0, 0, 0, Text(33), ""}));
-  EXPECT(!Allowed(app::SetRegion{1, 1, 0, 0, 0, 0, "", Text(257)}));
-  EXPECT(!Allowed(app::SetRegion{1, 1, 0, 8193, 0, 0, "", ""}));
+  EXPECT(!Allowed<App>(text));
+  EXPECT(!Allowed<App>(app::SetRegion{1, 1, 0, 0, 0, 0, Text(33), ""}));
+  EXPECT(!Allowed<App>(app::SetRegion{1, 1, 0, 0, 0, 0, "", Text(257)}));
+  EXPECT(!Allowed<App>(app::SetRegion{1, 1, 0, 8193, 0, 0, "", ""}));
 }
 
 app::SetSurfaceOut ValidSurface(Descriptors *fds) {
@@ -572,34 +623,79 @@ app::SetSurfaceOut ValidSurface(Descriptors *fds) {
 void TestAppSurfaceLimits() {
   Descriptors fds;
   app::SetSurfaceOut surface = ValidSurface(&fds);
-  EXPECT(Allowed(surface));
+  EXPECT(Allowed<App>(surface));
   surface.pixel_width = 2048;
   surface.pixel_height = 2048;
   surface.stride = 8448;
   surface.pixels.bytes = 17301504;
-  EXPECT(Allowed(surface));
+  EXPECT(Allowed<App>(surface));
   surface.pixel_width = 2049;
-  EXPECT(!Allowed(surface));
+  EXPECT(!Allowed<App>(surface));
   surface.pixel_width = 0;
-  EXPECT(!Allowed(surface));
+  EXPECT(!Allowed<App>(surface));
   surface.pixel_width = 2048;
   surface.pixel_height = 2049;
-  EXPECT(!Allowed(surface));
+  EXPECT(!Allowed<App>(surface));
   surface.pixel_height = 0;
-  EXPECT(!Allowed(surface));
+  EXPECT(!Allowed<App>(surface));
   surface.pixel_height = 2048;
   surface.stride = 8449;
-  EXPECT(!Allowed(surface));
+  EXPECT(!Allowed<App>(surface));
   surface.stride = 3;
-  EXPECT(!Allowed(surface));
+  EXPECT(!Allowed<App>(surface));
   surface.stride = 8448;
   surface.pixels.bytes = 17301505;
-  EXPECT(!Allowed(surface));
+  EXPECT(!Allowed<App>(surface));
   surface.pixels.bytes = 0;
-  EXPECT(!Allowed(surface));
+  EXPECT(!Allowed<App>(surface));
   surface = ValidSurface(&fds);
   surface.pixels.fd = -1;
-  EXPECT(!Allowed(surface));
+  EXPECT(!Allowed<App>(surface));
+}
+
+// Text is UTF-8 of no more than U+10FFFF, with no NUL, no overlong form and no
+// surrogate (R4): each class of lead byte at the edges of its range, and each
+// way to fall outside them.
+template <typename T, typename Make>
+void CheckText(const Make &make) {
+  const std::vector<std::string_view> accepted = {
+      "a",
+      "\xC2\x80",
+      "\xDF\xBF",
+      "\xE0\xA0\x80",
+      "\xED\x9F\xBF",
+      "\xEE\x80\x80",
+      "\xEF\xBF\xBF",
+      "\xF0\x90\x80\x80",
+      "\xF4\x8F\xBF\xBF",
+      "a\xC3\xA9z",
+  };
+  const std::vector<std::string_view> rejected = {
+      std::string_view("a\0b", 3),
+      "\x80",
+      "\xBF",
+      "\xF8\x88\x80\x80\x80",
+      "\xFF",
+      "\xC2",
+      "\xE0\xA0",
+      "\xF0\x90\x80",
+      "\xC2\x41",
+      "\xE2\x82\x28",
+      "\xF0\x90\x80\x28",
+      "\xC1\xBF",
+      "\xE0\x9F\xBF",
+      "\xF0\x8F\xBF\xBF",
+      "\xED\xA0\x80",
+      "\xED\xBF\xBF",
+      "\xF4\x90\x80\x80",
+      "\xF7\xBF\xBF\xBF",
+  };
+  for (const std::string_view text : accepted) {
+    EXPECT(Decodes<T>(WithText(make, text)));
+  }
+  for (const std::string_view text : rejected) {
+    EXPECT(!Decodes<T>(WithText(make, text)));
+  }
 }
 
 // ------------------------------------------------- every interface
@@ -759,6 +855,14 @@ int main() {
   TestAppBoxLimits();
   TestAppTextAndRegionLimits();
   TestAppSurfaceLimits();
+  CheckText<Seat>(
+      [](const std::string &text) { return Encode(seat::Open{0, text}); });
+  CheckText<Worker>([](const std::string &text) {
+    return Encode(worker::Window{1, text, kSmallestWindow, kSmallestWindow});
+  });
+  CheckText<App>([](const std::string &text) {
+    return Encode(app::CreateWindow{1, text, kSmallestWindow, kSmallestWindow});
+  });
   // The tests run one after another, and the folder only says where a
   // developer's run writes.
   // NOLINTNEXTLINE(concurrency-mt-unsafe)

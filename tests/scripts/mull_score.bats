@@ -220,3 +220,58 @@ score() {
   [[ "${status}" -eq 2 ]]
   [[ "${output}" == *"usage: mull_score.py"* ]]
 }
+
+# Writes a report of two sources, each with the mutants of "line:column:mutator:
+# status" words given before the "--" (the first source) and after it.
+write_two_reports() {
+  local specs=() spec comma json="" file="${src}" other="src/org.solibre.x/y.cc"
+  for spec in "$@"; do
+    if [[ "${spec}" == -- ]]; then
+      json+="]},\"/os/${other}\":{\"mutants\":["
+      comma=""
+      continue
+    fi
+    IFS=: read -r line column mutator status <<<"${spec}"
+    json+="${comma}{\"mutatorName\":\"${mutator}\",\"location\":{\"start\":"
+    json+="{\"line\":${line},\"column\":${column}}},\"status\":\"${status}\"}"
+    comma=","
+  done
+  printf '{"files":{"/os/%s":{"mutants":[%s]}}}\n' "${file}" "${json}" \
+    >"${report}"
+}
+
+@test "the mutants of every source a program names are scored together" {
+  write_two_reports "1:1:cxx_a:Killed" "2:2:cxx_b:Survived" -- \
+    "3:3:cxx_c:Killed" "4:4:cxx_d:Killed"
+  run "${python}" scripts/mull_score.py score "${report}" core/test_x \
+    "${list}" 70 "${src},src/org.solibre.x/y.cc"
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "core/test_x: 75.0% of 4 mutants (0 excluded)" ]]
+  [[ "${lines[1]}" == "${src}:2:2: cxx_b" ]]
+  [[ "${#lines[@]}" -eq 2 ]]
+}
+
+@test "a source the program does not name is left out of the scores" {
+  write_two_reports "1:1:cxx_a:Killed" -- "3:3:cxx_c:Survived"
+  score
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "core/test_x: 100.0% of 1 mutants (0 excluded)" ]]
+}
+
+@test "each source of a program has its own exclusions" {
+  write_two_reports "1:1:cxx_a:Survived" -- "3:3:cxx_c:Survived"
+  write_list "${src}:1:1: cxx_a: reason" \
+    "src/org.solibre.x/y.cc:3:3: cxx_c: reason"
+  run "${python}" scripts/mull_score.py score "${report}" core/test_x \
+    "${list}" 80 "${src},src/org.solibre.x/y.cc"
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "core/test_x: 100.0% of 0 mutants (2 excluded)" ]]
+}
+
+@test "check-list reads the sources of a comma-separated argument" {
+  write_list "${src}:1:1: cxx_a: reason" "src/other.c:1:1: cxx_c: reason"
+  run "${python}" scripts/mull_score.py check-list "${list}" \
+    "${src},src/other.c"
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+}
