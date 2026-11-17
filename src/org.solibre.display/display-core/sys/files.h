@@ -22,6 +22,12 @@ std::expected<std::optional<std::string>, int> ReadSmallFile(
 /// (`ENOTDIR` for a file, `ENOENT` for a path that isn't there).
 std::expected<UniqueFd, int> OpenFolder(const std::string &path);
 
+/// Removes every entry of the folder `directory` (R16): files, sockets and
+/// links (never followed) with `unlinkat`, and empty folders. The folder stays.
+/// The errno on a failure: `ENOTDIR` for a descriptor that is no folder and
+/// `ENOTEMPTY` for a folder inside it that holds entries.
+std::expected<void, int> EmptyFolder(int directory);
+
 /// Writes `<name>.new` in the folder `directory` and renames it over `name`,
 /// so a reader sees the old text or the new, never a part. The errno on a
 /// failure, after which `<name>.new` is gone. A `name` with a slash is

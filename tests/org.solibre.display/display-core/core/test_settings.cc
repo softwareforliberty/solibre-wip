@@ -1,4 +1,4 @@
-// Covers: display-core R14, R25
+// Covers: display-core R14, R25, scene-workers R28
 //
 // The two machine settings files: their defaults, their values, and what
 // makes a file invalid.
@@ -16,6 +16,8 @@ using solibre::display::DisplayRead;
 using solibre::display::KeyboardRead;
 using solibre::display::ReadDisplaySettings;
 using solibre::display::ReadKeyboardSettings;
+using solibre::display::RoundedScale;
+using solibre::display::ScaleUnits;
 
 void TestAMissingKeyboardFileGivesTheDefaultsAndNoProblem() {
   const KeyboardRead read = ReadKeyboardSettings(std::nullopt);
@@ -123,10 +125,32 @@ void TestADisplayFileThatDoesNotParseGivesTheParsersMessage() {
   CHECK(read.scale == 1);
 }
 
+void TestAScaleIsRoundedToTheNearestTwoHundredFiftySixth() {
+  CHECK(RoundedScale(1) == 1);
+  CHECK(RoundedScale(1.5) == 1.5);
+  CHECK(RoundedScale(1.25) == 1.25);
+  // 1.3 is 332.8 of 256ths, so 333.
+  CHECK(RoundedScale(1.3) == 333.0 / 256.0);
+  // A half of a 256th rounds up: 1 + 1/512.
+  CHECK(RoundedScale(1.0 + 1.0 / 512.0) == 1.0 + 1.0 / 256.0);
+  CHECK(RoundedScale(1.0 + 1.0 / 1024.0) == 1);
+  // Rounding twice changes nothing.
+  CHECK(RoundedScale(RoundedScale(1.3)) == RoundedScale(1.3));
+}
+
+void TestTheScaleInTwoHundredFiftySixthsIsTheRoundedOne() {
+  CHECK(ScaleUnits(1) == 256);
+  CHECK(ScaleUnits(1.5) == 384);
+  CHECK(ScaleUnits(RoundedScale(1.3)) == 333);
+  CHECK(ScaleUnits(4) == 1024);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAScaleIsRoundedToTheNearestTwoHundredFiftySixth();
+  TestTheScaleInTwoHundredFiftySixthsIsTheRoundedOne();
   TestAMissingKeyboardFileGivesTheDefaultsAndNoProblem();
   TestKeyboardPropertiesReplaceTheirDefaultsOnly();
   TestEveryKeyboardPropertyIsRead();

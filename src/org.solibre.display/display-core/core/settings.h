@@ -3,6 +3,7 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_SETTINGS_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_SETTINGS_H_
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -38,6 +39,13 @@ struct DisplayRead {
     std::optional<std::string_view> text);
 [[nodiscard]] DisplayRead ReadDisplaySettings(
     std::optional<std::string_view> text);
+
+/// The scale rounded to the nearest 1/256, which the core draws the card and
+/// the windows at and sends in `theme` (scene-workers' Definitions).
+[[nodiscard]] double RoundedScale(double scale);
+
+/// A rounded scale as a count of 256ths, the `theme` message's `scale`.
+[[nodiscard]] std::uint32_t ScaleUnits(double rounded_scale);
 
 }  // namespace solibre::display
 

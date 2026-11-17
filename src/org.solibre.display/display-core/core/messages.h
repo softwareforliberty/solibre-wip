@@ -60,6 +60,10 @@ namespace solibre::display {
 /// `display-core: cannot start a worker: <reason>` (R18).
 [[nodiscard]] std::string CannotStartWorkerMessage(std::string_view reason);
 
+/// `display-core: cannot start the test client "<title>": <reason>` (R20).
+[[nodiscard]] std::string CannotStartTestClientMessage(std::string_view title,
+                                                       std::string_view reason);
+
 /// `display-core: <what failed>: <reason>`, for any other fatal error.
 [[nodiscard]] std::string FatalMessage(std::string_view what,
                                        std::string_view reason);

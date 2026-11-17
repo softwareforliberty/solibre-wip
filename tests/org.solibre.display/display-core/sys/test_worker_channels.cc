@@ -59,6 +59,7 @@ using solibre::display::PixelSize;
 using solibre::display::ScratchTree;
 using solibre::display::SeatPurpose;
 using solibre::display::SignalsWorker;
+using solibre::display::StartsTestClient;
 using solibre::display::StartsWorker;
 using solibre::display::UniqueFd;
 using solibre::display::WorkerChannels;
@@ -87,12 +88,17 @@ class FakeHelper final : public HelperRequests {
     return {};
   }
 
-  std::expected<void, int> StartApp(const SeatPurpose & /*purpose*/,
-                                    const std::string & /*title*/) override {
+  std::expected<void, int> StartApp(const SeatPurpose &purpose,
+                                    const std::string &title) override {
+    if (refuse != 0) {
+      return std::unexpected(refuse);
+    }
+    started_apps.emplace_back(purpose, title);
     return {};
   }
 
   int refuse = 0;
+  std::vector<std::pair<SeatPurpose, std::string>> started_apps;
   std::vector<SeatPurpose> purposes;
   std::vector<UniqueFd> apps;
   std::vector<UniqueFd> channels;
@@ -570,6 +576,18 @@ void TestARequestToSignalIsPassedToTheHelper(const ScratchTree &place) {
   Expect(rig.helper.signalled.at(0).second.pid == 101);
 }
 
+void TestATestClientIsAskedForWithItsEntryAndTitle(const ScratchTree &place) {
+  Rig rig(place);
+  Expect(rig.channels.StartTestClient(2, "Solibre").has_value());
+  Expect(rig.helper.started_apps.size() == 1);
+  Expect(
+      std::get<StartsTestClient>(rig.helper.started_apps.at(0).first).entry ==
+      2);
+  Expect(rig.helper.started_apps.at(0).second == "Solibre");
+  rig.helper.refuse = EINVAL;
+  Expect(FailedWith(rig.channels.StartTestClient(3, "x"), EINVAL));
+}
+
 void TestTheReconnectSocketOfAnEndedWorkerIsRemoved(const ScratchTree &place) {
   Rig rig(place);
   place.File("workers/101");
@@ -697,6 +715,7 @@ int main(int argc, char **argv) {
        TestAChannelClosedIsNotServedAgainAndTheWorkerSeesTheEnd,
        TestAClosedAppCopyEndsTheConnectionOnceTheHelpersCopyIsGone,
        TestARequestToSignalIsPassedToTheHelper,
+       TestATestClientIsAskedForWithItsEntryAndTitle,
        TestTheReconnectSocketOfAnEndedWorkerIsRemoved,
        TestTheRecordReplacesTheFileAndSaysWhetherItWasWritten,
        TestAReasonIsTheWordsOfTheErrno,

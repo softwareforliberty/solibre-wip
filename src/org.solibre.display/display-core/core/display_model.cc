@@ -98,9 +98,23 @@ void DisplayModel::RemoveAppWindows(AppId app) {
   }
 }
 
+void DisplayModel::SetStartup(std::vector<std::string> titles) {
+  startup_titles_ = titles;
+  startup_ = StartupQueue(std::move(titles));
+}
+
 void DisplayModel::OnSeatReply(const SeatPurpose &purpose,
                                const seat::Reply &reply, Millis now) {
   now_ = now;
+  if (const auto *client = std::get_if<StartsTestClient>(&purpose)) {
+    if (reply.status != seat::ReplyStatus::kOk &&
+        client->entry < startup_titles_.size()) {
+      output_->Print(CannotStartTestClientMessage(
+          startup_titles_[client->entry],
+          output_->Reason(static_cast<int>(reply.value))));
+    }
+    return;
+  }
   const auto *starts = std::get_if<StartsWorker>(&purpose);
   WorkerState *state =
       starts == nullptr ? nullptr : workers_.Find(starts->worker);
@@ -295,6 +309,7 @@ void DisplayModel::Handle(WorkerState &state, const worker::Window &opened) {
     return;
   }
   window->worker = id;
+  startup_.FirstWindowShown();
   state.OnWindow(opened);
   session_.DamageUnits(FrameOf(window->content));
   MarkRecord();
@@ -454,12 +469,15 @@ void DisplayModel::ShowPending(Window &window) {
 
 void DisplayModel::OnInput(const InputEvent &event, Millis now) {
   now_ = now;
-  PointF position = session_.PointerPosition();
+  PointF device = session_.PointerPosition();
   if (const auto *motion = std::get_if<PointerMotion>(&event)) {
-    position = session_.MovePointer(*motion);
+    device = session_.MovePointer(*motion);
   } else if (const auto *absolute = std::get_if<PointerAbsolute>(&event)) {
-    position = session_.MovePointer(*absolute);
+    device = session_.MovePointer(*absolute);
   }
+  // The pointer is in device pixels; the windows and the router are in logical
+  // units.
+  const PointF position{device.x / screen_.scale, device.y / screen_.scale};
   session_.SetCardUnderPointer(!stack_.At(position).has_value());
   for (const Routed &routed : router_.Route(event, position, stack_)) {
     OnRouted(routed);
@@ -567,6 +585,14 @@ void DisplayModel::CloseWindow(const WindowKey &key, Millis now) {
 
 void DisplayModel::OnTime(Millis now) {
   now_ = now;
+  if (const auto entry = startup_.Next(now)) {
+    if (const auto started =
+            output_->StartTestClient(entry->index, entry->title);
+        !started) {
+      output_->Print(CannotStartTestClientMessage(
+          entry->title, output_->Reason(started.error())));
+    }
+  }
   std::vector<WindowKey> expired;
   for (const auto &[key, deadline] : closing_) {
     if (deadline <= now) {
@@ -632,6 +658,9 @@ std::optional<DisplayModel::Millis> DisplayModel::NextDeadline() const {
   };
   for (const auto &entry : closing_) {
     consider(entry.second);
+  }
+  if (const auto waiting = startup_.NextDeadline()) {
+    consider(*waiting);
   }
   if (const auto awaited = apps_.NextDeadline()) {
     consider(*awaited);

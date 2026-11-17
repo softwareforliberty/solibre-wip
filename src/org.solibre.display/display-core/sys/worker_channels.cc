@@ -146,6 +146,11 @@ std::expected<void, int> WorkerChannels::StartWorker(AppId app,
   return {};
 }
 
+std::expected<void, int> WorkerChannels::StartTestClient(
+    std::size_t entry, const std::string &title) {
+  return helper_->StartApp(StartsTestClient{entry}, title);
+}
+
 void WorkerChannels::CloseChannel(WorkerId worker) {
   const auto found = channels_.find(worker);
   if (found == channels_.end()) {

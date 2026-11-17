@@ -78,6 +78,8 @@ class WorkerChannels final : public CoreOutput, public PixelMapper {
   std::expected<void, int> StartWorker(AppId app, WorkerId worker) override;
   void Request(SeatPurpose purpose,
                const protocol::seat::Signal &signal) override;
+  std::expected<void, int> StartTestClient(std::size_t entry,
+                                           const std::string &title) override;
   void CloseApp(AppId app) override { apps_.erase(app); }
   void CloseChannel(WorkerId worker) override;
   void RemoveReconnectSocket(std::int32_t pid) override;

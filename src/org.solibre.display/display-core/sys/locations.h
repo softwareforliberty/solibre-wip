@@ -53,6 +53,24 @@ inline std::string CoreFolder() {
                       kCoreFolder.substr(kRuntimeFolder.size() + 1));
 }
 
+/// The app-facing socket (R16).
+inline std::string AppSocketPath() {
+  return detail::Join(RuntimeFolder(),
+                      kAppSocketPath.substr(kRuntimeFolder.size() + 1));
+}
+
+/// The folder of the workers' reconnect sockets, which the core empties at
+/// start (R16).
+inline std::string WorkersFolder() {
+  return detail::Join(RuntimeFolder(),
+                      kWorkersFolder.substr(kRuntimeFolder.size() + 1));
+}
+
+/// The name of the window record within the core folder (R43).
+inline std::string WindowsFile() {
+  return std::string(kWindowsPath.substr(kCoreFolder.size() + 1));
+}
+
 /// The name of the frame times file within the core folder.
 inline std::string FrameTimesFile() {
   return std::string(kFrameTimesPath.substr(kCoreFolder.size() + 1));
@@ -73,6 +91,9 @@ inline std::string SettingsFile(std::string_view name) {
                      kRuntimeFolder),
       name);
 }
+
+/// The startup file (R20).
+inline std::string StartupFile() { return SettingsFile("startup.kdl"); }
 
 /// A font file of a font bundle.
 inline std::string FontFile(std::string_view bundle, std::string_view file) {

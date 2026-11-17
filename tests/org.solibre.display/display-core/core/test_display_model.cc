@@ -55,6 +55,7 @@ using solibre::display::PointerButton;
 using solibre::display::ScreenGeometry;
 using solibre::display::SeatPurpose;
 using solibre::display::SignalsWorker;
+using solibre::display::StartsTestClient;
 using solibre::display::StartsWorker;
 using solibre::display::WindowKey;
 using solibre::display::WorkerId;
@@ -93,6 +94,14 @@ class FakeOutput final : public CoreOutput {
   }
   void Request(SeatPurpose purpose, const seat::Signal &signal) override {
     requests.push_back({purpose, signal});
+  }
+  std::expected<void, int> StartTestClient(std::size_t entry,
+                                           const std::string &title) override {
+    if (fail_client != 0) {
+      return std::unexpected(fail_client);
+    }
+    clients.emplace_back(entry, title);
+    return {};
   }
   void CloseApp(AppId app) override { closed.push_back(app); }
   void CloseChannel(WorkerId id) override { closed_channels.push_back(id); }
@@ -144,6 +153,8 @@ class FakeOutput final : public CoreOutput {
   std::vector<std::string> printed;
   std::vector<std::string> records;
   bool fail_start = false;
+  int fail_client = 0;
+  std::vector<std::pair<std::size_t, std::string>> clients;
 };
 
 // A mapping that says when it is let go.
@@ -193,8 +204,9 @@ class FakeMapper final : public PixelMapper {
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 class Rig {
  public:
-  Rig()
-      : model(ScreenGeometry{1280, 800, 1}, SampleTheme(), shaper, mapper,
+  Rig() : Rig(1) {}
+  explicit Rig(double scale)
+      : model(ScreenGeometry{1280, 800, scale}, SampleTheme(), shaper, mapper,
               output) {}
 
   // An app that connects and is adopted, and its worker, started with the
@@ -377,6 +389,78 @@ void TestTheThemeCarriesTheVariantTheCardIsIn() {
   CHECK(rig.output.theme_variants.size() == 2);
   CHECK(rig.output.theme_variants.at(0) == worker::ThemeVariant::kLight);
   CHECK(rig.output.theme_variants.at(1) == worker::ThemeVariant::kDark);
+}
+
+using Started = std::vector<std::pair<std::size_t, std::string>>;
+
+void TestTheFirstTestClientStartsAtOnce() {
+  Rig rig;
+  rig.model.SetStartup({"One", "Two"});
+  CHECK(rig.output.clients.empty());
+  rig.model.OnTime(100);
+  CHECK(rig.output.clients == (Started{{0, "One"}}));
+  rig.model.OnTime(200);
+  CHECK(rig.output.clients.size() == 1);
+}
+
+void TestTheNextTestClientStartsWhenTheFirstOnesWindowIsShown() {
+  Rig rig;
+  rig.model.SetStartup({"One", "Two"});
+  rig.model.OnTime(0);
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1, 40);
+  rig.model.OnTime(50);
+  CHECK(rig.output.clients == (Started{{0, "One"}, {1, "Two"}}));
+}
+
+void TestTheNextTestClientStartsFiveSecondsAfterTheLastWhenNoWindowCame() {
+  Rig rig;
+  rig.model.SetStartup({"One", "Two"});
+  rig.model.OnTime(1000);
+  CHECK(rig.model.NextDeadline() == std::optional<std::int64_t>(6000));
+  rig.model.OnTime(5999);
+  CHECK(rig.output.clients.size() == 1);
+  rig.model.OnTime(6000);
+  CHECK(rig.output.clients == (Started{{0, "One"}, {1, "Two"}}));
+  CHECK(!rig.model.NextDeadline().has_value());
+}
+
+void TestAFailureToStartATestClientIsPrintedAndTheNextOneStillStarts() {
+  Rig rig;
+  rig.output.fail_client = 11;
+  rig.model.SetStartup({"One", "Two"});
+  rig.model.OnTime(0);
+  CHECK(rig.output.printed ==
+        std::vector<std::string>{
+            "display-core: cannot start the test client \"One\": error 11"});
+  rig.output.fail_client = 0;
+  rig.model.OnTime(5000);
+  CHECK(rig.output.clients == (Started{{1, "Two"}}));
+}
+
+void TestAnErrorReplyForATestClientIsPrintedWithItsTitle() {
+  Rig rig;
+  rig.model.SetStartup({"One", "Two"});
+  rig.model.OnTime(0);
+  rig.model.OnSeatReply(StartsTestClient{0},
+                        seat::Reply{seat::ReplyStatus::kOk, 700}, 0);
+  CHECK(rig.output.printed.empty());
+  rig.model.OnSeatReply(StartsTestClient{0},
+                        seat::Reply{seat::ReplyStatus::kError, 13}, 0);
+  CHECK(rig.output.printed ==
+        std::vector<std::string>{
+            "display-core: cannot start the test client \"One\": error 13"});
+  // A reply for an entry the file doesn't have prints nothing.
+  rig.model.OnSeatReply(StartsTestClient{9},
+                        seat::Reply{seat::ReplyStatus::kError, 13}, 0);
+  CHECK(rig.output.printed.size() == 1);
+}
+
+void TestNoStartupStartsNoTestClient() {
+  Rig rig;
+  rig.model.OnTime(0);
+  rig.model.OnTime(10000);
+  CHECK(rig.output.clients.empty());
 }
 
 void TestAMessageBeforeHelloIsAProtocolError() {
@@ -758,6 +842,25 @@ void TestAPressOverAWindowRaisesAndFocusesItAndTellsBothWorkers() {
   CHECK(!rig.output.To<worker::Focus>(second).back().focused);
   CHECK(rig.output.To<worker::Focus>(first).back().focused);
   CHECK(rig.output.To<worker::Pointer>(first).size() >= 2);
+}
+
+// The pointer is in device pixels and the windows in logical units: at scale 2
+// the pointer at device (300, 300) is over the window at logical (150, 150).
+void TestAPressIsRoutedByTheLogicalPositionAtScaleTwo() {
+  Rig rig(2);
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.Click(300, 300, 20);
+  const auto pointers = rig.output.To<worker::Pointer>(id);
+  const auto press = std::ranges::find_if(pointers, [](const auto &event) {
+    return event.kind == worker::PointerKind::kPress;
+  });
+  CHECK(press != pointers.end());
+  if (press != pointers.end()) {
+    // Relative to the content box at logical (40, 72).
+    CHECK(press->x == 110);
+    CHECK(press->y == 78);
+  }
 }
 
 void TestAClickOnTheCloseButtonClosesTheWindowAndWaitsThreeSeconds() {
@@ -1263,6 +1366,12 @@ int main() {
   TestTheHelpersErrorReplyClosesTheAppToo();
   TestTheOpeningMessagesAreOneSendWithOneSync();
   TestTheThemeCarriesTheVariantTheCardIsIn();
+  TestTheFirstTestClientStartsAtOnce();
+  TestTheNextTestClientStartsWhenTheFirstOnesWindowIsShown();
+  TestTheNextTestClientStartsFiveSecondsAfterTheLastWhenNoWindowCame();
+  TestAFailureToStartATestClientIsPrintedAndTheNextOneStillStarts();
+  TestAnErrorReplyForATestClientIsPrintedWithItsTitle();
+  TestNoStartupStartsNoTestClient();
   TestAMessageBeforeHelloIsAProtocolError();
   TestHelloWithNoCommonVersionIsAProtocolError();
   TestAProtocolErrorKillsTheWorkerOnce();
@@ -1292,6 +1401,7 @@ int main() {
   TestAKeyGoesOnlyToTheFocusedWindowsWorker();
   TestAKeyWithNoWindowFocusedGoesToTheCard();
   TestAPressOverAWindowRaisesAndFocusesItAndTellsBothWorkers();
+  TestAPressIsRoutedByTheLogicalPositionAtScaleTwo();
   TestAClickOnTheCloseButtonClosesTheWindowAndWaitsThreeSeconds();
   TestTheCloseButtonUnderThePointerIsDrawnHovered();
   TestADragMovesTheWindowAndTheRecordSaysSo();

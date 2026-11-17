@@ -578,10 +578,11 @@ no_steps() {
   cmp src/org.solibre.display/manifest.kdl "${stage}/manifest.kdl"
   cmp src/org.solibre.display/themes/solibre.kdl "${stage}/themes/solibre.kdl"
   [[ ! -e "${stage}/display-probe" ]]
-  [[ "$(cat build/obj/boot/main.map)" == "src/org.solibre.display/display.kdl library/settings/machine/org.solibre.display/display.kdl" ]]
+  [[ "$(cat build/obj/boot/main.map)" == "src/org.solibre.display/display.kdl library/settings/machine/org.solibre.display/display.kdl
+src/org.solibre.display/startup.kdl library/settings/machine/org.solibre.display/startup.kdl" ]]
 }
 
-# Covers: display-core R57, R58
+# Covers: display-core R57, R58, scene-workers R57
 @test "a settings file that changes in content replaces the disk, and one only touched leaves it alone" {
   disk="$(sha256sum build/solibre.img)"
   touch src/org.solibre.display/display.kdl
@@ -592,6 +593,27 @@ no_steps() {
   no_steps
 
   printf 'display scale=1\n' >src/org.solibre.display/display.kdl
+  run build
+
+  [[ "$(grep -c 'sh scripts/mkdisk.sh' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" != *mkfs.erofs* ]]
+  [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
+
+  run build
+  no_steps
+}
+
+# Covers: scene-workers R57, R58
+@test "a startup file that changes in content replaces the disk, and one only touched leaves it alone" {
+  disk="$(sha256sum build/solibre.img)"
+  touch src/org.solibre.display/startup.kdl
+  run build
+  [[ "${output}" != *"sh scripts/mkdisk.sh"* ]]
+  [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
+  run build
+  no_steps
+
+  printf 'test-client "Two"\n' >src/org.solibre.display/startup.kdl
   run build
 
   [[ "$(grep -c 'sh scripts/mkdisk.sh' <<<"${output}")" -eq 1 ]]

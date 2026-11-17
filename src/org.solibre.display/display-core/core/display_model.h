@@ -25,6 +25,7 @@
 #include "scene.h"
 #include "seat_queue.h"
 #include "session.h"
+#include "startup.h"
 #include "window_record.h"
 #include "windows.h"
 #include "workers.h"
@@ -64,6 +65,11 @@ class CoreOutput {
   /// Asks the helper to signal a process.
   virtual void Request(SeatPurpose purpose,
                        const protocol::seat::Signal &signal) = 0;
+  /// Asks the helper to start the test client of the startup file's entry,
+  /// answering for it with the purpose of starting that client; the reason, if
+  /// it can't be asked (R20).
+  virtual std::expected<void, int> StartTestClient(
+      std::size_t entry, const std::string &title) = 0;
   /// Closes the core's copy of the app's connection (R41, R47).
   virtual void CloseApp(AppId app) = 0;
   /// Closes the worker's core channel, if it is still open (R19).
@@ -111,6 +117,10 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   DisplayModel(const ScreenGeometry &screen, Theme theme, TextShaper &shaper,
                PixelMapper &mapper, CoreOutput &output);
 
+  /// The test clients the startup file names, to start in order (R20): the
+  /// first at the next `OnTime`, and each next when the previous one's window
+  /// is shown or 5 seconds after it was started.
+  void SetStartup(std::vector<std::string> titles);
   /// An app connected from the peer process `peer_pid`: its id, or nothing
   /// at the limit of 16, when the edge closes the connection unread (R17).
   [[nodiscard]] std::optional<AppId> OnAppConnection(std::int32_t peer_pid);
@@ -204,6 +214,8 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   /// Windows of a crashed worker that the new worker has yet to show a frame
   /// for (R42).
   std::set<WindowKey> restarting_;
+  std::vector<std::string> startup_titles_;
+  StartupQueue startup_{{}};
   Millis now_ = 0;
 };
 

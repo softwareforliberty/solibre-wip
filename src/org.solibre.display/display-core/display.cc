@@ -1,6 +1,8 @@
 // The display core's composition.
 #include "display.h"
 
+#include <solibre/identities.h>
+
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
@@ -12,30 +14,37 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
+#include "core/display_model.h"
 #include "core/frame_pump.h"
 #include "core/frame_stats.h"
 #include "core/input_events.h"
 #include "core/messages.h"
 #include "core/output.h"
+#include "core/scene.h"
 #include "core/session.h"
 #include "core/settings.h"
-#include "core/windows.h"
+#include "core/startup.h"
 #include "devices/input.h"
 #include "devices/keymap.h"
 #include "devices/screens.h"
 #include "drawing/draw_list.h"
 #include "drawing/theme.h"
+#include "protocol/seat.h"
 #include "render/cpu_renderer.h"
 #include "shared/devices.h"
+#include "sys/app_socket.h"
 #include "sys/clock.h"
 #include "sys/drm.h"
 #include "sys/files.h"
+#include "sys/font_files.h"
 #include "sys/locations.h"
 #include "sys/loop.h"
 #include "sys/output.h"
 #include "sys/seat_client.h"
+#include "sys/worker_channels.h"
 #include "text/fonts.h"
 
 namespace solibre::display {
@@ -44,6 +53,7 @@ namespace {
 
 constexpr RetryPolicy kRetry{100, 5000};  // R9
 constexpr std::size_t kFileLimit = 65536;
+constexpr std::string_view kCannotOpenResource = "cannot open resource";
 
 std::string Reason(int error) { return std::strerror(error); }
 
@@ -167,47 +177,24 @@ class KeptScreen {
   Candidate candidate_;
 };
 
-// What the pump pumps until the display model takes the session over: the
-// session alone, with no windows and nothing to wait for.
-class SessionSource final : public FrameSource {
- public:
-  SessionSource(Session &session, int width, int height)
-      : session_(&session), stack_(width, height) {}
-
-  [[nodiscard]] bool WantsFrame() const override {
-    return session_->WantsFrame();
-  }
-  [[nodiscard]] Frame BuildFrame(std::size_t buffer) override {
-    return session_->BuildFrame(buffer, stack_);
-  }
-  void FrameShown(std::size_t buffer) override { session_->FrameShown(buffer); }
-  void OnTime(FrameStats::Millis /*now*/) override {}
-  [[nodiscard]] std::optional<FrameStats::Millis> NextDeadline()
-      const override {
-    return std::nullopt;
-  }
-
- private:
-  Session *session_;
-  WindowStack stack_;
-};
-
 // What runs: the loop's handlers and the frames they ask for.
 class Core {
  public:
-  Core(SeatClient &client, Screen &screen, int screen_fd, Session &session,
-       const ScreenGeometry &geometry, Input &input, EventLoop &loop)
+  Core(SeatClient &client, Screen &screen, int screen_fd, DisplayModel &model,
+       WorkerChannels &channels, int app_listener, Input &input,
+       EventLoop &loop)
       : client_(client),
         screen_(screen),
         screen_fd_(screen_fd),
-        session_(session),
+        model_(model),
+        channels_(channels),
+        app_listener_(app_listener),
         input_(input),
         loop_(loop),
-        source_(session, geometry.LogicalWidth(), geometry.LogicalHeight()),
-        pump_(source_, stats_) {}
+        pump_(model, stats_) {}
 
-  /// Watches the descriptors and shows the first frame; the errno of a
-  /// `Watch` that failed.
+  /// Watches the descriptors, shows the first frame and starts the first test
+  /// client (R20); the errno of a `Watch` that failed.
   std::expected<void, int> Start() {
     if (auto watching = Watch(screen_fd_, &Core::OnFlip); !watching) {
       return watching;
@@ -218,8 +205,14 @@ class Core {
     if (auto watching = Watch(client_.Fd(), &Core::OnHelper); !watching) {
       return watching;
     }
+    if (auto watching = Watch(app_listener_, &Core::OnApps); !watching) {
+      return watching;
+    }
     loop_.OnTimer([this] { Apply(pump_.AfterTimer(Now())); });
+    channels_.SetAfter([this] { Apply(pump_.AfterInput(Now())); });
     Apply(pump_.AfterInput(Now()));
+    // The first test client is due now.
+    Apply(pump_.AfterTimer(Now()));
     return {};
   }
 
@@ -249,10 +242,49 @@ class Core {
     Fail(client_.OnReadable() ? LostHelperMessage() : std::move(message));
   }
 
+  // Gives the model what the helper told: each answer with what it was asked
+  // for, and each process that ended (R18, R20, R47).
+  void TakeSeatEvents() {
+    for (const SeatEvent &event : client_.TakeEvents()) {
+      if (const auto *answer = std::get_if<SeatAnswer>(&event)) {
+        model_.OnSeatReply(answer->purpose, answer->reply, Now());
+      } else {
+        model_.OnEnded(std::get<protocol::seat::Ended>(event), Now());
+      }
+    }
+  }
+
   void OnHelper() {
     if (client_.OnReadable()) {
       Fail(LostHelperMessage());
+      return;
     }
+    TakeSeatEvents();
+    Apply(pump_.AfterInput(Now()));
+  }
+
+  // Takes a connection (R17); a worker is started for it (R18). One for each
+  // readiness: the loop calls again while more wait.
+  void OnApps() {
+    auto accepted = AcceptApp(app_listener_, SOLIBRE_IDENTITY_APP_UID);
+    if (!accepted) {
+      FailOr(FatalMessage("app socket", Reason(accepted.error())));
+      return;
+    }
+    std::optional<AppConnection> connection = *std::move(accepted);
+    if (!connection) {
+      return;
+    }
+    const auto app =
+        model_.OnAppConnection(static_cast<std::int32_t>(connection->pid));
+    if (!app) {
+      // Closed unread, as the connection goes out of scope.
+      return;
+    }
+    channels_.Adopt(*app, std::move(connection->fd));
+    model_.OnAppAdopted(*app, Now());
+    TakeSeatEvents();
+    Apply(pump_.AfterInput(Now()));
   }
 
   void OnFlip() {
@@ -268,12 +300,13 @@ class Core {
       return;
     }
     for (const InputEvent &event : *events) {
-      session_.Handle(event);
+      model_.OnInput(event, Now());
     }
     if (client_.Lost()) {
       Fail(LostHelperMessage());
       return;
     }
+    TakeSeatEvents();
     Apply(pump_.AfterInput(Now()));
   }
 
@@ -296,7 +329,7 @@ class Core {
   // says next. False when the core must stop.
   bool Draw(std::size_t buffer, PumpStep &step) {
     const double started = NowMs();
-    const Frame frame = source_.BuildFrame(buffer);
+    const Frame frame = model_.BuildFrame(buffer);
     PixelTarget target = screen_.Target(buffer);
     renderer_.Render(frame.list, frame.clip, target);
     const auto shown = screen_.Present(buffer, frame.kernel);
@@ -324,12 +357,13 @@ class Core {
   SeatClient &client_;
   Screen &screen_;
   int screen_fd_;
-  Session &session_;
+  DisplayModel &model_;
+  WorkerChannels &channels_;
+  int app_listener_;
   Input &input_;
   EventLoop &loop_;
   CpuRenderer renderer_;
   FrameStats stats_;
-  SessionSource source_;
   FramePump pump_;
   std::optional<std::string> failure_;
 };
@@ -338,8 +372,15 @@ class Core {
 
 namespace {
 
+// What the run needs of the theme file: its parsed theme and its text, which
+// the workers are sent (R28).
+struct ThemeFileText {
+  Theme theme;
+  std::string text;
+};
+
 // The theme file, loaded (R17). The fatal message when it cannot be.
-std::expected<Theme, std::string> LoadThemeFile() {
+std::expected<ThemeFileText, std::string> LoadThemeFile() {
   const std::string path = ThemeFile();
   const auto file = ReadSmallFile(path, kFileLimit);
   if (!file) {
@@ -353,77 +394,52 @@ std::expected<Theme, std::string> LoadThemeFile() {
   if (!theme) {
     return std::unexpected(FileProblemMessage(path, theme.error().text));
   }
-  return *std::move(theme);
+  return ThemeFileText{*std::move(theme), *text};
 }
 
-// The font files of a theme, read whole from their bundles' folders: what the
-// text layer needs of them, until the core is given them by descriptor.
-class FileFonts final : public FontSource {
+// The text layer's view of the font files the core opened: the layer asks its
+// source for the bytes of each file by its index in `FontFiles`.
+class FontSetSource final : public FontSource {
  public:
-  /// Reads each file of `FontFiles(theme)`; the message of the first that
-  /// can't be read, with the reason FreeType gives a file that isn't there.
-  static std::expected<std::unique_ptr<FileFonts>, std::string> Read(
-      const Theme &theme) {
-    auto fonts = std::make_unique<FileFonts>();
-    for (const FontRef &ref : FontFiles(theme)) {
-      std::string path = FontFile(ref.bundle, ref.file);
-      auto text = ReadSmallFile(path, kFontLimit);
-      if (!text || !*text) {
-        return std::unexpected(
-            FontMessage(FirstTokenOf(theme, ref), path, kCannotOpen));
-      }
-      fonts->paths_.push_back(std::move(path));
-      fonts->files_.push_back(*std::move(*text));
-    }
-    return fonts;
-  }
+  explicit FontSetSource(const FontFileSet &set) : set_(&set) {}
 
-  std::span<const std::uint8_t> Bytes(std::size_t file) override {
-    const std::string &text = files_.at(file);
-    return {reinterpret_cast<const std::uint8_t *>(text.data()), text.size()};
+  [[nodiscard]] std::span<const std::uint8_t> Bytes(std::size_t file) override {
+    return set_->Bytes(file);
   }
-
   [[nodiscard]] std::string Describe(std::size_t file) const override {
-    return paths_.at(file);
+    return set_->Describe(file);
   }
 
  private:
-  static constexpr std::size_t kFontLimit = std::size_t{64} << 20;
-  static constexpr std::string_view kCannotOpen = "cannot open resource";
+  const FontFileSet *set_;
+};
 
-  static std::string FirstTokenOf(const Theme &theme, const FontRef &ref) {
-    for (const std::string &name : theme.font_order) {
-      const FontRef &named = theme.fonts.at(name).ref;
-      if (named.bundle == ref.bundle && named.file == ref.file) {
-        return name;
-      }
+// The first font token of the theme that names the file, for the message.
+std::string FirstTokenOf(const Theme &theme, const FontRef &ref) {
+  for (const std::string &name : theme.font_order) {
+    const FontRef &named = theme.fonts.at(name).ref;
+    if (named.bundle == ref.bundle && named.file == ref.file) {
+      return name;
     }
-    return {};
   }
+  return {};
+}
 
-  std::vector<std::string> paths_;
-  std::vector<std::string> files_;
-};
-
-// The fonts of the theme, which every variant shares (R17), with the files
-// they read, which they need as long as they live.
-struct LoadedFonts {
-  std::unique_ptr<FileFonts> files;
-  Fonts fonts;
-};
-
-std::expected<LoadedFonts, std::string> LoadFonts(const Theme &theme,
-                                                  double scale) {
-  auto files = FileFonts::Read(theme);
-  if (!files) {
-    return std::unexpected(files.error());
+// The font files of the theme, opened (R28): the core maps them for its own
+// text, and the workers are sent the same descriptors.
+std::expected<std::unique_ptr<FontFileSet>, std::string> OpenFontFiles(
+    const Theme &theme) {
+  const std::vector<FontRef> files = FontFiles(theme);
+  auto set = FontFileSet::Open(
+      files, [](const FontRef &ref) { return FontFile(ref.bundle, ref.file); });
+  if (!set) {
+    const FontFileError &failed = set.error();
+    // FreeType's words for a font file that can't be opened (R17).
+    return std::unexpected(
+        FontMessage(FirstTokenOf(theme, files.at(failed.index)), failed.path,
+                    kCannotOpenResource));
   }
-  auto fonts = Fonts::Load(theme, scale, **files);
-  if (!fonts) {
-    return std::unexpected(FontMessage(fonts.error().token, fonts.error().path,
-                                       fonts.error().reason));
-  }
-  return LoadedFonts{*std::move(files), *std::move(fonts)};
+  return *std::move(set);
 }
 
 // The keymap of the settings, or of the defaults with a message when the
@@ -441,18 +457,58 @@ std::expected<std::unique_ptr<Keymap>, std::string> OpenKeymap(
   return *std::move(keymap);
 }
 
+// The test clients the startup file names (R20): none for a file that is
+// missing, and, with its message printed, for one that is invalid.
+std::vector<std::string> ReadStartup() {
+  const std::string path = StartupFile();
+  const auto text = ReadSmallFile(path, kFileLimit);
+  if (!text) {
+    PrintError(FileProblemMessage(path, "invalid startup file"));
+    return {};
+  }
+  auto titles = ReadStartupFile(View(*text));
+  if (!titles) {
+    PrintError(FileProblemMessage(path, titles.error()));
+    return {};
+  }
+  return *std::move(titles);
+}
+
+// What the helper's `hello` lets the core do (R16): empty `workers/`, whose
+// workers the helper has ended, and bind the app socket. The fatal message, or
+// the socket.
+std::expected<UniqueFd, std::string> OpenAppSocket() {
+  const auto workers = OpenFolder(WorkersFolder());
+  if (!workers) {
+    return std::unexpected(
+        FatalMessage(WorkersFolder(), Reason(workers.error())));
+  }
+  if (const auto emptied = EmptyFolder(workers->Get()); !emptied) {
+    return std::unexpected(
+        FatalMessage(WorkersFolder(), Reason(emptied.error())));
+  }
+  auto listener = BindAppSocket(AppSocketPath());
+  if (!listener) {
+    return std::unexpected(
+        FatalMessage(AppSocketPath(), Reason(listener.error())));
+  }
+  return *std::move(listener);
+}
+
 // What the run needs besides the helper and the screen it was given.
 struct RunInputs {
   Choice choice;
   double scale = 1;
   KeyboardSettings keyboard;
+  ThemeParcel parcel;
+  std::vector<std::string> startup;
 };
 
 // Sets the screen's mode, opens the keyboards and the loop, and runs the
-// session until the loop ends. The fatal message, or nothing for a SIGTERM.
+// model until the loop ends. The fatal message, or nothing for a SIGTERM.
 std::optional<std::string> RunOn(SeatClient &client, KeptScreen &kept,
-                                 const RunInputs &inputs, Theme theme,
-                                 Fonts &fonts) {
+                                 RunInputs &inputs, int app_listener,
+                                 Theme theme, Fonts &fonts) {
   Screen &screen = kept.Display();
   if (const auto started =
           screen.Start(inputs.choice.connector, inputs.choice.mode);
@@ -473,8 +529,14 @@ std::optional<std::string> RunOn(SeatClient &client, KeptScreen &kept,
   }
   const PixelTarget first = screen.Target(0);
   const ScreenGeometry geometry{first.width, first.height, inputs.scale};
-  Session session(geometry, std::move(theme), fonts);
-  Core core(client, screen, kept.Fd(), session, geometry, **input, **loop);
+  WorkerChannels channels(
+      client, **loop, std::move(inputs.parcel),
+      RuntimePlaces{WorkersFolder(), CoreFolder(), WindowsFile()});
+  DisplayModel model(geometry, std::move(theme), fonts, channels, channels);
+  channels.SetEvents(model);
+  model.SetStartup(std::move(inputs.startup));
+  Core core(client, screen, kept.Fd(), model, channels, app_listener, **input,
+            **loop);
   if (const auto started = core.Start(); !started) {
     return FatalMessage("event loop", Reason(started.error()));
   }
@@ -486,26 +548,45 @@ std::optional<std::string> RunOn(SeatClient &client, KeptScreen &kept,
 
 std::optional<std::string> RunDisplay() {
   RunInputs inputs;
-  inputs.scale = LoadScale();
+  inputs.scale = RoundedScale(LoadScale());
   inputs.keyboard = LoadKeyboardSettings();
   auto theme = LoadThemeFile();
   if (!theme) {
     return theme.error();
   }
-  auto fonts = LoadFonts(*theme, inputs.scale);
-  if (!fonts) {
-    return fonts.error();
+  auto font_files = OpenFontFiles(theme->theme);
+  if (!font_files) {
+    return font_files.error();
   }
+  FontSetSource font_source(**font_files);
+  auto fonts = Fonts::Load(theme->theme, inputs.scale, font_source);
+  if (!fonts) {
+    return FontMessage(fonts.error().token, fonts.error().path,
+                       fonts.error().reason);
+  }
+  auto parcel = MakeThemeParcel(theme->text, ScaleUnits(inputs.scale),
+                                (*font_files)->TakeDescriptors());
+  if (!parcel) {
+    return FatalMessage("theme", Reason(parcel.error()));
+  }
+  inputs.parcel = *std::move(parcel);
   auto client = SeatClient::Connect(HelperSocket(), kRetry);
   if (!client) {
     return CannotReachHelperMessage(Reason(client.error()));
   }
+  // The helper's `hello` has arrived (R16).
+  const auto listener = OpenAppSocket();
+  if (!listener) {
+    return listener.error();
+  }
+  inputs.startup = ReadStartup();
   auto taken = TakeScreen(**client, inputs.choice);
   if (!taken) {
     return taken.error();
   }
   KeptScreen kept(**client, *std::move(taken));
-  return RunOn(**client, kept, inputs, *std::move(theme), fonts->fonts);
+  return RunOn(**client, kept, inputs, listener->Get(), std::move(theme->theme),
+               *fonts);
 }
 
 }  // namespace solibre::display

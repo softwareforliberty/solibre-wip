@@ -2617,14 +2617,17 @@ $(UKI) EFI/Linux/$(EDITION).efi
 $(BOOT_OBJ)/loader.conf loader/loader.conf
     endef
 
-    # The machine settings the image ships: the display's (R57). Each line of the
+    # The machine settings the image ships: the display's and its startup file
+    # (R57). Each line of the
     # map names a file on the build side and its place in the main partition.
     DISPLAY_SETTINGS_FOLDER := $(subst {bundle},$(DISPLAY_BUNDLE),\
         $(SOLIBRE_PATH_LIBRARY_SETTINGS_MACHINE_BUNDLE_FMT))
     DISPLAY_SETTINGS_SOURCE := src/$(DISPLAY_BUNDLE)/display.kdl
+    STARTUP_SOURCE := src/$(DISPLAY_BUNDLE)/startup.kdl
     MAIN_FILE_MAP := $(BOOT_OBJ)/main.map
     define MAIN_MAP :=
 $(DISPLAY_SETTINGS_SOURCE) $(patsubst /%,%,$(DISPLAY_SETTINGS_FOLDER))/display.kdl
+$(STARTUP_SOURCE) $(patsubst /%,%,$(DISPLAY_SETTINGS_FOLDER))/startup.kdl
     endef
 
     # The folders of the main partition and the place of the edition image in it,
@@ -2666,7 +2669,7 @@ $(DISPLAY_SETTINGS_SOURCE) $(patsubst /%,%,$(DISPLAY_SETTINGS_FOLDER))/display.k
         $(UKI) \
         $(ESP_FILE_MAP) \
         $(MAIN_FILE_MAP) \
-        $(DISPLAY_SETTINGS_SOURCE)
+        $(DISPLAY_SETTINGS_SOURCE) $(STARTUP_SOURCE)
 
     $(ESP_FILE_MAP): FORCE | $(BOOT_OBJ)
 	$(file >$@.new,$(ESP_MAP))

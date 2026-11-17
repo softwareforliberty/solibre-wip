@@ -221,8 +221,9 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R25:** The core reads the scale at start from the
   [display settings](#machine-settings). The scale is 1 when the file or
   its `scale` property is missing. A file that is invalid prints its
-  message and uses 1. Fractional scales such as 1.5 are drawn as any other
-  scale. The scene's logical size is the mode's size divided by the scale,
+  message and uses 1. The core rounds the scale to the nearest 1/256 once,
+  and draws at the rounded scale (scene-workers' Definitions). Fractional
+  scales such as 1.5 are drawn as any other scale. The scene's logical size is the mode's size divided by the scale,
   rounded down. Each logical length is multiplied by the scale, and edges
   that fall between pixels are anti-aliased.
 
@@ -892,3 +893,4 @@ None.
 | 2026-11-15 | Q4 | Q4's limit is the one scene-workers' Q4 gives. | scene-workers R60, and the user's decision to raise it to 2,250. |
 | 2026-11-15 | Q2, R53 | Q2's harness over the helper's decoder becomes scene-workers' Q2, one for each generated decoder; R53's Protocol line is removed by scene-workers R61. | scene-workers R60. |
 | 2026-11-16 | R13 | R13 points to scene-workers' R19: the core also holds the app socket, app connections, core channels and the descriptors workers send it. | scene-workers R60. |
+| 2026-11-16 | R25 | The core rounds the scale to the nearest 1/256 once, and the card, the windows and the `theme` message use the rounded scale. | scene-workers R60, and the Definitions' scale. |

@@ -78,6 +78,7 @@ timeout 0" ]]
 ./library/settings/machine
 ./library/settings/machine/org.solibre.display
 ./library/settings/machine/org.solibre.display/display.kdl
+./library/settings/machine/org.solibre.display/startup.kdl
 ./system
 ./system/boot
 ./system/current
@@ -114,10 +115,10 @@ timeout 0" ]]
   [[ "${output}" != *" uid "[1-9]* ]]
   [[ "${output}" != *" gid "[1-9]* ]]
   [[ "$(grep -c 'mode 40755' <<<"${output}")" -ge 18 ]]
-  [[ "$(grep -c 'mode 100644' <<<"${output}")" -eq 2 ]]
+  [[ "$(grep -c 'mode 100644' <<<"${output}")" -eq 3 ]]
 }
 
-# Covers: display-core R57
+# Covers: display-core R57, scene-workers R57
 @test "the display's settings are a copy of the source file, mode 0644, in folders 0755, all owned by uid and gid 0 (R57)" {
   fresh_disk "${work}/fresh.img"
   disk="${work}/fresh.img" partition 129 512 "${work}/main.img"
@@ -129,6 +130,8 @@ timeout 0" ]]
   cmp "${work}/restored/${folder}/display.kdl" src/org.solibre.display/display.kdl
   [[ "$(cat "${work}/restored/${folder}/display.kdl")" == "display scale=2" ]]
   [[ "$(stat -c '%a %u %g' "${work}/restored/${folder}/display.kdl")" == "644 0 0" ]]
+  cmp "${work}/restored/${folder}/startup.kdl" src/org.solibre.display/startup.kdl
+  [[ "$(stat -c '%a %u %g' "${work}/restored/${folder}/startup.kdl")" == "644 0 0" ]]
   for path in library library/settings library/settings/machine "${folder}"; do
     [[ "$(stat -c '%a %u %g' "${work}/restored/${path}")" == "755 0 0" ]]
   done

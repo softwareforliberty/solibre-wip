@@ -1,6 +1,7 @@
 // The small files' system calls.
 #include "sys/files.h"
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <stdio.h>  // NOLINT(modernize-deprecated-headers): renameat is POSIX
 #include <unistd.h>
@@ -12,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "shared/unique_fd.h"
 
@@ -89,6 +91,46 @@ std::expected<UniqueFd, int> OpenFolder(const std::string &path) {
     return std::unexpected(errno);
   }
   return folder;
+}
+
+std::expected<void, int> EmptyFolder(int directory) {
+  // `fdopendir` keeps the descriptor it is given, so it is given a copy.
+  // fcntl is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  UniqueFd copy(::fcntl(directory, F_DUPFD_CLOEXEC, 0));
+  if (!copy.Valid()) {
+    return std::unexpected(errno);
+  }
+  DIR *const stream = ::fdopendir(copy.Get());
+  if (stream == nullptr) {
+    return std::unexpected(errno);
+  }
+  static_cast<void>(copy.Release());
+  std::vector<std::string> names;
+  // readdir gives nothing more with errno unchanged at the end of the folder.
+  errno = 0;
+  while (const dirent *entry = ::readdir(stream)) {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
+    const std::string_view name(entry->d_name);
+    if (name != "." && name != "..") {
+      names.emplace_back(name);
+    }
+  }
+  const int read_error = errno;
+  ::closedir(stream);
+  if (read_error != 0) {
+    return std::unexpected(read_error);
+  }
+  for (const std::string &name : names) {
+    if (::unlinkat(directory, name.c_str(), 0) == 0) {
+      continue;
+    }
+    if (errno != EISDIR ||
+        ::unlinkat(directory, name.c_str(), AT_REMOVEDIR) != 0) {
+      return std::unexpected(errno);
+    }
+  }
+  return {};
 }
 
 std::expected<void, int> ReplaceFile(int directory, std::string_view name,

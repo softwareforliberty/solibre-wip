@@ -13,6 +13,7 @@ using solibre::display::KeepsFailingMessage;
 using solibre::display::WorkerEndedMessage;
 using EndedHow = solibre::display::protocol::seat::EndedHow;
 using solibre::display::CannotSetModeMessage;
+using solibre::display::CannotStartTestClientMessage;
 using solibre::display::CannotStartWorkerMessage;
 using solibre::display::FatalMessage;
 using solibre::display::FileProblemMessage;
@@ -56,6 +57,10 @@ void TestTheWorkerMessages() {
         "display-core: worker for app 654 keeps failing");
   CHECK(CannotStartWorkerMessage("Cannot allocate memory") ==
         "display-core: cannot start a worker: Cannot allocate memory");
+  CHECK(CannotStartTestClientMessage("Solibre",
+                                     "Resource temporarily unavailable") ==
+        "display-core: cannot start the test client \"Solibre\": Resource "
+        "temporarily unavailable");
 }
 
 void TestTheFileAndFontMessages() {

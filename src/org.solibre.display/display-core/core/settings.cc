@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdint>
 #include <expected>
 #include <optional>
 #include <string>
@@ -17,6 +19,7 @@ namespace {
 constexpr std::string_view kInvalid = "invalid settings";
 constexpr double kMinScale = 1;
 constexpr double kMaxScale = 4;
+constexpr double kScaleUnits = 256;
 
 using StringMember = std::string KeyboardSettings::*;
 
@@ -130,6 +133,14 @@ DisplayRead ReadDisplaySettings(std::optional<std::string_view> text) {
     read.problem = std::string(kInvalid);
   }
   return read;
+}
+
+double RoundedScale(double scale) {
+  return std::round(scale * kScaleUnits) / kScaleUnits;
+}
+
+std::uint32_t ScaleUnits(double rounded_scale) {
+  return static_cast<std::uint32_t>(std::lround(rounded_scale * kScaleUnits));
 }
 
 }  // namespace solibre::display

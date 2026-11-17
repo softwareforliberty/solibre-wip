@@ -321,7 +321,8 @@ probe() {
 @test "the display's manifest, theme and settings remake no component" {
   for file in src/org.solibre.display/manifest.kdl \
     src/org.solibre.display/themes/solibre.kdl \
-    src/org.solibre.display/display.kdl; do
+    src/org.solibre.display/display.kdl \
+    src/org.solibre.display/startup.kdl; do
     [[ "$(probe "${file}")" == "" ]]
   done
 }

@@ -473,9 +473,23 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     once.
   - `loop`: `Unwatch(fd)`, which a handler may call for its own descriptor; the timer is armed at `PumpStep::timer` alone.
   - `locations`: the startup file, `apps/`, `workers/` and `core/windows`.
-  - `display.cc`: start-up as before. Then, at the helper's `hello`, it
-    empties `workers/`, binds the app socket and reads the startup file
-    (R16, R20). It wires the model to the loop.
+  - `settings`: `RoundedScale(scale)` and `ScaleUnits(rounded)` (the scale
+    in 256ths for `theme`); `files`: `EmptyFolder(dirfd)`; `font_files`:
+    `FontFileSet`, which opens each file of `FontFiles(theme)` once, maps it
+    and gives the same descriptors to `MakeThemeParcel`; `display.cc` lends
+    the mappings to the text layer as a `FontSource` (the layer rule keeps
+    `sys/` from including the text layer), in place of its copy of each file.
+  - `display.cc`: start-up as before, with the scale rounded to 1/256 once
+    for the session, the model and `theme`, and the fonts from `FontFileSet`.
+    Then, at the helper's `hello`, it empties `workers/`, binds the app
+    socket and reads the startup file (R16, R20): the model starts the test
+    clients from it at its next `OnTime`, through `CoreOutput`'s
+    `StartTestClient`, and an error reply prints `cannot start the test
+    client`. `DisplayModel` is the loop's `FrameSource` and takes input,
+    each connection `AcceptApp` gives (one a readiness), the helper's events
+    (`SeatClient::TakeEvents`, after each read of the helper's socket and
+    after every input dispatch) and the timer; `WorkerChannels` is its
+    `CoreOutput` and `PixelMapper`.
 
 ### Scene worker: `<W>/`
 
@@ -1142,6 +1156,8 @@ folders under their new paths.
 | 2026-11-16 | Display core (`display_model`) | `CoreOutput` sends only messages without a descriptor through `Send`, asks the helper to signal through `Request(SeatPurpose, seat::Signal)`, writes the window record through `WriteRecord` and words an errno through `Reason`; it has no `RecordChanged`, as the model decides the record's writes. The model checks a worker's first message and its `hello` with the generated `Agree`, so the core links the worker codec. A worker killed for a protocol error is marked, and its end is R47's crash (5.6). | Building 5.4: the design named the calls, not their shapes. |
 | 2026-11-16 | Display core (`worker_channels`, `app_socket`, `loop`, `display_model`) | `AcceptApp(listener, app_uid)` makes the uid check (R17) and gives the peer's pid; `BindAppSocket` takes the path. `WorkerChannels` implements all of `CoreOutput`, takes the helper through a `HelperRequests` port and the model through `WorkerEvents`, and closes a channel that ends or is refused. `SendTheme` takes the variant (a worker started after a switch must get the variant the card is in), the model closes a removed worker's channel through `CloseChannel` (R19) and takes a refused packet through `OnProtocolError`, and `Unwatch` is built here, not with the composition. | The edge's tests (5.7). |
 | 2026-11-16 | Display core (`seat_client`) | `SeatClient` implements `HelperRequests` (`StartWorker`, `Signal` and `StartApp`), keeps each answer as an event with its purpose and each `ended` for `TakeEvents`, and `OnReadable` takes every waiting message. A first message that isn't `hello`, or no common version, ends `Connect` at once with `EPROTO`; only a connection that ends before `hello` is tried again. | spike-2 spec-reviewer 6 (a protocol error is not a retry), and building 5.8. |
+| 2026-11-16 | Display core (`display.cc`, `settings`, `files`, `font_files`, `display_model`, `messages`) | The composition is built: `RoundedScale` and `ScaleUnits`, `EmptyFolder`, `FontFileSet` (the core's fonts mapped from the descriptors the workers are given, replacing the text layer's file copy), the model's `SetStartup` and `CoreOutput::StartTestClient`, and the `cannot start the test client` line. | Building 6.1. |
+| 2026-11-17 | Display core (`display_model`, `router`) | `OnInput` gives the router and the `WindowStack` the pointer in logical units (the session's pointer is in device pixels, divided by the scale), so a press at a scale other than 1 finds its window. | Running 6.1 in QEMU at the shipped scale of 2: the unit tests ran at scale 1. |
 | 2026-11-16 | Display core (`display_model`, `router`) | `OnInput` applies a motion to the `Session` first, tells it whether the card is under the pointer, then hands the router's events on: a `ToCard` key or button goes to `Session::Handle` (a motion was applied already), a `ToWorker` `Close` goes to `CloseWindow` so its 3 seconds are kept, and a `Redraw` is damage. `InputRouter::CloseHovered()` gives the hover `BuildFrame` draws. The model marks the window record by comparing its text with the last marked, so a hover marks nothing. The watchdog marks a worker's windows at its sync's deadline and kills it 3 seconds after that deadline; a `synced` makes the windows responsive again unless the app is gone. | Building 5.5: the design named the handlers, not their order or the record's trigger. |
 | 2026-11-15 | Flows (Crash and restart) | The core starts the new worker 3 s after the crash (`AppState` holds the time), as the spec's R47 now says. | As the spec's change log. |
 | 2026-11-15 | Flows (Crash and restart) | The 3 s delay is reverted: `OnEnded` starts the new worker at once, and `AppState` keeps no restart time. | The user's answer after the spike, as the spec's change log; spike-1 architecture-reviewer 5, bug-reviewer 8. |

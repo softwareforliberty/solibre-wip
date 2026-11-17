@@ -1,4 +1,4 @@
-// Covers: display-core R20, R31
+// Covers: display-core R20, R31, scene-workers R16
 //
 // The core's small files: reading a settings file with a size limit, and
 // replacing the frame times by writing `<name>.new` and renaming it. Over
@@ -28,6 +28,7 @@
 namespace {
 
 using solibre::display::DescriptorFlags;
+using solibre::display::EmptyFolder;
 using solibre::display::FailedWith;
 using solibre::display::OpenFolder;
 using solibre::display::OpenPath;
@@ -242,6 +243,54 @@ void TestOpenFolderGivesTheDescriptorCloseOnExec(const ScratchTree &tree) {
   CHECK((DescriptorFlags(folder->Get()) & FD_CLOEXEC) != 0);
 }
 
+std::size_t EntriesIn(const ScratchTree &tree, const std::string &relative) {
+  std::size_t count = 0;
+  for (const auto &entry :
+       std::filesystem::directory_iterator(tree.Root() + "/" + relative)) {
+    static_cast<void>(entry);
+    ++count;
+  }
+  return count;
+}
+
+void TestEmptyRemovesEveryEntryAndKeepsTheFolder(const ScratchTree &tree) {
+  tree.File("workers/101");
+  tree.File("workers/102");
+  tree.Fifo("workers/103");
+  tree.Link("workers/104", "/nowhere");
+  tree.Dir("workers/105");
+  const auto folder = OpenFolder(tree.Root() + "/workers");
+  CHECK(folder.has_value());
+  CHECK(EmptyFolder(folder->Get()).has_value());
+  CHECK(EntriesIn(tree, "workers") == 0);
+  // It is still the same folder, and can be emptied again.
+  CHECK(EmptyFolder(folder->Get()).has_value());
+}
+
+void TestEmptyFollowsNoLinkOutOfTheFolder(const ScratchTree &tree) {
+  tree.File("other/keep");
+  tree.Link("workers/link", tree.Root() + "/other");
+  const auto folder = OpenFolder(tree.Root() + "/workers");
+  CHECK(folder.has_value());
+  CHECK(EmptyFolder(folder->Get()).has_value());
+  CHECK(EntriesIn(tree, "other") == 1);
+}
+
+void TestEmptyGivesTheErrnoOfAFolderItCannotEmpty(const ScratchTree &tree) {
+  tree.File("workers/sub/inner");
+  const auto folder = OpenFolder(tree.Root() + "/workers");
+  CHECK(folder.has_value());
+  CHECK(FailedWith(EmptyFolder(folder->Get()), ENOTEMPTY));
+}
+
+void TestEmptyGivesTheErrnoOfADescriptorThatIsNoFolder(
+    const ScratchTree &tree) {
+  tree.File("file");
+  const UniqueFd file(OpenPath((tree.Root() + "/file").c_str(), O_RDONLY));
+  CHECK(FailedWith(EmptyFolder(file.Get()), ENOTDIR));
+  CHECK(FailedWith(EmptyFolder(-1), EBADF));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -269,6 +318,10 @@ int main(int argc, char **argv) {
                 TestReplaceRefusesANameWithASlash,
                 TestOpenFolderGivesAFolderThatReplaceFileAccepts,
                 TestOpenFolderGivesTheErrnoForAFileAndForAMissingPath,
-                TestOpenFolderGivesTheDescriptorCloseOnExec});
+                TestOpenFolderGivesTheDescriptorCloseOnExec,
+                TestEmptyRemovesEveryEntryAndKeepsTheFolder,
+                TestEmptyFollowsNoLinkOutOfTheFolder,
+                TestEmptyGivesTheErrnoOfAFolderItCannotEmpty,
+                TestEmptyGivesTheErrnoOfADescriptorThatIsNoFolder});
   return check_status();
 }

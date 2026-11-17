@@ -214,6 +214,8 @@ holds whatever rules are already decided for them):
   copy of `build/obj/editions/dev.img` with mode 0644, and the file
   `library/settings/machine/org.solibre.display/display.kdl`, a
   byte-for-byte copy of `src/org.solibre.display/display.kdl` with mode
+  0644, and the file `library/settings/machine/org.solibre.display/startup.kdl`,
+  a byte-for-byte copy of `src/org.solibre.display/startup.kdl` with mode
   0644. Everything is owned by uid and gid 0.
 - **R19:** `build/solibre.img` is a GPT disk image laid out as in
   [Disk image](#disk-image).
@@ -221,7 +223,7 @@ holds whatever rules are already decided for them):
   `build/initramfs.cpio`, `build/obj/editions/dev.img`, the systemd-boot
   binary, the x86_64 UKI stub, `loader.conf`, the os-release, the boot
   command line, `config/paths.kdl`, `src/org.solibre.display/display.kdl`,
-  the layout in
+  `src/org.solibre.display/startup.kdl`, the layout in
   [Disk image](#disk-image), and the commands that build the UKI and
   assemble `build/solibre.img`, wherever the build keeps them. If none of
   them has changed in content since
@@ -753,3 +755,5 @@ None.
 | 2026-11-13 | Make targets (`make smoke-test` row) | The row says the target boots fresh scratch copies headless and checks the logs. | display-core R58, R43. |
 | 2026-11-13 | Assumptions (`poweroff`) | The direct boot is the last boot, not the second. | display-core R58, R43: the smoke test gains a second UEFI boot before it. |
 | 2026-11-14 | The container, R11, Assumptions (host) | The image and volumes are given with `$S`, the checkout suffix (empty in the main checkout). | parallel-checkouts R27: each worktree has its own Docker names. |
+| 2026-11-16 | R18 | The main partition also holds the file `library/settings/machine/org.solibre.display/startup.kdl`, a copy of `src/org.solibre.display/startup.kdl`, mode 0644. | scene-workers R57. |
+| 2026-11-16 | R20 | `src/org.solibre.display/startup.kdl` is an input of `build/solibre.img`. | scene-workers R57. |

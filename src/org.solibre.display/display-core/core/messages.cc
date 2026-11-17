@@ -78,6 +78,12 @@ std::string CannotStartWorkerMessage(std::string_view reason) {
   return std::string(kPrefix) + "cannot start a worker: " + std::string(reason);
 }
 
+std::string CannotStartTestClientMessage(std::string_view title,
+                                         std::string_view reason) {
+  return std::string(kPrefix) + "cannot start the test client \"" +
+         std::string(title) + "\": " + std::string(reason);
+}
+
 std::string FatalMessage(std::string_view what, std::string_view reason) {
   return std::string(kPrefix) + std::string(what) + ": " + std::string(reason);
 }
