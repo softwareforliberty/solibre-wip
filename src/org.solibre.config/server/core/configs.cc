@@ -174,19 +174,27 @@ void Configs::FlushBatch(double now) {
   std::vector<Notice> ignored;
   std::vector<Entry *> flushed;
   std::vector<PendingWrite> batch;
+  const auto flush = [&] {
+    const auto results = ports_.files.Flush(batch);
+    for (std::size_t at = 0; at < flushed.size(); ++at) {
+      flushed[at]->FinishWrite(ports_, now, results[at]);
+    }
+    flushed.clear();
+    batch.clear();
+  };
   for (auto &[key, entry] : entries_) {
     std::optional<std::string> text = entry.PrepareWrite(ports_, now, ignored);
-    if (text.has_value()) {
-      flushed.push_back(&entry);
-      batch.push_back(PendingWrite{entry.Where(), std::move(*text)});
+    if (!text.has_value()) {
+      continue;
+    }
+    flushed.push_back(&entry);
+    batch.push_back(PendingWrite{entry.Where(), std::move(*text)});
+    if (batch.size() == kFlushChunk) {
+      flush();
     }
   }
-  if (batch.empty()) {
-    return;
-  }
-  const auto results = ports_.files.Flush(batch);
-  for (std::size_t at = 0; at < flushed.size(); ++at) {
-    flushed[at]->FinishWrite(ports_, now, results[at]);
+  if (!batch.empty()) {
+    flush();
   }
 }
 

@@ -93,11 +93,13 @@ void Server::OnAccept() {
 }
 
 void Server::OnConnection(ConnId conn, std::uint32_t events) {
-  if ((events & EPOLLOUT) != 0) {
-    Flush(conn);
-  }
+  // What the peer sent is read before anything is sent to it, so a client
+  // that has shut its reading side after its last message is heard first.
   if ((events & (EPOLLIN | EPOLLHUP | EPOLLERR)) != 0) {
     Receive(conn);
+  }
+  if ((events & EPOLLOUT) != 0) {
+    Flush(conn);
   }
   Settle();
 }
@@ -146,26 +148,39 @@ void Server::Flush(ConnId conn) {
   if (found == connections_.end()) {
     return;
   }
-  const int fd = found->second.fd.Get();
+  Connection &connection = found->second;
+  const int fd = connection.fd.Get();
   bool blocked = false;
+  bool failed = false;
   while (const auto front = hub_.Front(conn)) {
-    const auto sent = kit::Send(fd, *front, std::nullopt);
-    if (sent.has_value()) {
-      hub_.Pop(conn);
-    } else if (sent.error() == EAGAIN) {
-      blocked = true;
-      break;
-    } else {
-      hub_.HungUp(conn, kit::NowMs());
-      Close(conn);
-      return;
+    if (!connection.shut) {
+      const auto sent = kit::Send(fd, *front, std::nullopt);
+      if (sent.has_value()) {
+        hub_.Pop(conn);
+        continue;
+      }
+      if (sent.error() == EAGAIN) {
+        blocked = true;
+        break;
+      }
+      connection.shut = true;
+      failed = true;
     }
+    // Nothing more reaches a peer that has stopped reading, so what is held
+    // for it is dropped.
+    hub_.Pop(conn);
   }
-  if (blocked != found->second.writable) {
+  if (blocked != connection.writable) {
     loop_.SetWritable(fd, blocked);
-    found->second.writable = blocked;
+    connection.writable = blocked;
   }
   hub_.Flushed(conn, kit::NowMs());
+  if (failed) {
+    // The peer may still have messages unread, such as the last write and
+    // the close of a client that is going: read them, and the connection is
+    // ended when the receive side says the peer is gone.
+    Receive(conn);
+  }
 }
 
 void Server::Close(ConnId conn) {

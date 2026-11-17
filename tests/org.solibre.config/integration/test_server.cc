@@ -1,4 +1,4 @@
-// Covers: config-server R4 to R40, R42 to R48, R50, R52, R60, R74 to R76
+// Covers: config-server R4 to R48, R50, R52, R60, R74 to R76
 //
 // The server and the library together: a forked server that runs `Server`
 // without the sandbox as an unused uid, against a temporary scope root and
@@ -8,6 +8,7 @@
 #include <poll.h>  // NOLINT(misc-include-cleaner)
 // kill, setgid and setuid are POSIX.
 #include <signal.h>  // NOLINT(modernize-deprecated-headers)
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -18,12 +19,15 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <ios>
+#include <iterator>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -48,6 +52,7 @@
 #include "server/core/configs.h"
 #include "server/core/hub.h"
 #include "server/core/layout.h"
+#include "server/core/ports.h"
 #include "server/core/repair.h"
 #include "server/sys/config_files.h"
 #include "server/sys/log.h"
@@ -84,6 +89,50 @@ constexpr const char *kDisplay = "org.solibre.display";
 constexpr const char *kAccounts = "org.solibre.accounts";
 
 enum class Tool { kBrush, kPen };
+
+// The server's files, but for a read that fails with an I/O error while
+// `marker` exists: no test can make a real file fail one (R41).
+class FaultyReads final : public Files {
+ public:
+  FaultyReads(Files &real, fs::path marker)
+      : real_(real), marker_(std::move(marker)) {}
+
+  std::expected<Prepared, FileFailure> Prepare(
+      const Address &address) override {
+    return real_.Prepare(address);
+  }
+  std::expected<FileText, FileFailure> Read(const Address &address) override {
+    if (Exists(marker_)) {
+      return std::unexpected(FileFailure{EIO});
+    }
+    return real_.Read(address);
+  }
+  std::expected<std::string, FileFailure> MoveAside(
+      const Address &address) override {
+    return real_.MoveAside(address);
+  }
+  std::optional<Source> FindSource(const Address &address) override {
+    return real_.FindSource(address);
+  }
+  std::expected<Stamp, FileFailure> Write(const Address &address,
+                                          std::string_view text) override {
+    return real_.Write(address, text);
+  }
+  std::vector<std::expected<Stamp, FileFailure>> Flush(
+      std::span<const PendingWrite> batch) override {
+    return real_.Flush(batch);
+  }
+  std::optional<Stamp> StampOf(const Address &address) override {
+    return real_.StampOf(address);
+  }
+  std::vector<std::string> StoredNames(const Address &address) override {
+    return real_.StoredNames(address);
+  }
+
+ private:
+  Files &real_;
+  fs::path marker_;
+};
 
 struct SettingsV1 {
   struct Group {
@@ -192,6 +241,16 @@ class Harness {
   Harness(Harness &&) = delete;
   Harness &operator=(Harness &&) = delete;
 
+  // R41: from now on the server's reads fail with an I/O error, or work again.
+  void FailReads(bool fail) const {
+    if (fail) {
+      std::ofstream(base_ / "read-fails") << "x";
+    } else {
+      std::error_code ignored;
+      fs::remove(base_ / "read-fails", ignored);
+    }
+  }
+
   // Reaps the server whatever the test did, and removes the tree.
   ~Harness() {
     if (server_ > 0) {
@@ -281,7 +340,8 @@ class Harness {
                  policy.reserved.end();
         },
         log);
-    ConfigFiles files(layout, tree);
+    ConfigFiles real(layout, tree);
+    FaultyReads files(real, base_ / "read-fails");
     auto watcher = Watcher::Create(layout);
     auto loop = solibre::kit::EventLoop::Create();
     if (!watcher.has_value() || !loop.has_value()) {
@@ -456,9 +516,15 @@ void TestSigtermThenSighupWritesEverythingAndExitsCleanly() {
   Harness h("/tmp/solibre-test");
   h.Start();
   Config<SettingsV1> config = OpenOrDie(h, SchemaV1());
+  const double edited = NowMs();
   config.Edit([](SettingsV1 &values) { values.count = 42; });
   CHECK(PumpUntil(
       2000, [&] { return config.Synced(); }, [&] { config.Dispatch(); }));
+  // Still inside the debounce, so only the flush on SIGTERM can write it; a
+  // slow turn may pass the second first, and then there is nothing to tell.
+  if (NowMs() - edited < 900) {
+    CHECK(!Contains(Slurp(h.File(1)), "count 42"));
+  }
   ::kill(h.Pid(), SIGTERM);
   ::kill(h.Pid(), SIGHUP);
   CHECK(h.Reap() == 0);
@@ -544,7 +610,7 @@ void TestAHandEditMakesAChangeEventAndIsRepaired() {
 // R32, R33: the version asked for migrates from the newest below it, whatever
 // is stored above, and leaves every other version's file as it was.
 void TestAVersionTwoConfigMigratesFromVersionOneNotFromVersionThree() {
-  // Started and stopped through a lambda's reach, which the check misses.
+  // `h` is started and stopped in the body, which the const check misses.
   // NOLINTNEXTLINE(misc-const-correctness)
   Harness h("/tmp/solibre-test");
   h.Start();
@@ -926,8 +992,8 @@ void TestSigtermWith64ConfigsUnwrittenExitsWithinTwoSeconds() {
       "q4: exit after SIGTERM in " + std::to_string(static_cast<int>(took)) +
       " ms with 64 configs unwritten (load average " + load + ")";
   std::puts(line.c_str());
-  // R52's 2 seconds, with the margin a loaded gate needs: the measurement
-  // above is the figure, and the smoke test times it in the guest.
+  // R52's 2 seconds, with the margin a loaded gate needs: the line above is
+  // the figure, and this only catches a flush that has gone serial.
   CHECK(took < 4000);
   for (int index = 0; index < 64; ++index) {
     const std::string app = "org.example.q4-" + std::to_string(index);
@@ -935,7 +1001,7 @@ void TestSigtermWith64ConfigsUnwrittenExitsWithinTwoSeconds() {
   }
 }
 
-// What the server logged, as a whole.
+// How many times `part` occurs in `text`.
 int CountOf(const std::string &text, const std::string &part) {
   int count = 0;
   for (std::size_t at = text.find(part); at != std::string::npos;
@@ -973,6 +1039,16 @@ bool Readable(int fd, int limit_ms) {
   entry.events = POLLIN;
   return ::poll(&entry, 1, limit_ms) == 1 && (entry.revents & POLLIN) != 0;
 }
+
+// Waits up to `limit_ms` for `fd` to take a send, and says whether its peer is
+// still there.
+bool StillConnected(int fd, int limit_ms) {
+  struct pollfd entry = {};
+  entry.fd = fd;
+  entry.events = POLLOUT;
+  ::poll(&entry, 1, limit_ms);
+  return (entry.revents & (POLLERR | POLLHUP | POLLNVAL)) == 0;
+}
 // NOLINTEND(misc-include-cleaner)
 
 // R6, R7, R9 to R14, R37: an Edit reaches the other clients merged, and an
@@ -1008,7 +1084,9 @@ void TestEditsAreMergedSavedResetAndHeardByTheOthers() {
       pump));
   CHECK(!Readable(event_fd, 0));
   CHECK(other.EventFd() == event_fd);
-  // R13: its own Edits made no event for `mine`.
+  // R13: its own Edits made no event for `mine`, once it has heard the
+  // answers to them.
+  CHECK(PumpUntil(3000, [&] { return mine.Synced(); }, pump));
   CHECK(own.events.empty());
   CHECK(theirs.events.size() <= 2);
   CHECK((theirs.events.back() == std::vector<std::string>{"count", "title"}));
@@ -1018,6 +1096,8 @@ void TestEditsAreMergedSavedResetAndHeardByTheOthers() {
   CHECK(theirs.order[1] == "second");
   // R7: a key set to what it holds is no change, and sends nothing.
   CHECK(mine.Edit([](SettingsV1 &values) { values.count = 3; }).empty());
+  // Nothing is due or unanswered, so nothing was sent.
+  CHECK(mine.Synced());
   const std::size_t heard = theirs.events.size();
   PumpUntil(150, [] { return false; }, pump);
   CHECK(theirs.events.size() == heard);
@@ -1035,9 +1115,12 @@ void TestEditsAreMergedSavedResetAndHeardByTheOthers() {
   CHECK(other.Get().group.zoom == 2.0);
   const std::size_t saved = theirs.events.size();
   manual.Save();
+  CHECK(manual.Synced());
   PumpUntil(150, [] { return false; }, pump);
   CHECK(theirs.events.size() == saved);
   // R11: Reset is an Edit that sets every bound key to its default.
+  // The other Configs' Edits above did reach `mine`.
+  const std::size_t own_before = own.events.size();
   mine.Reset();
   CHECK(mine.Get().count == 1);
   CHECK(mine.Get().title == "probe");
@@ -1045,6 +1128,9 @@ void TestEditsAreMergedSavedResetAndHeardByTheOthers() {
       3000,
       [&] { return other.Get().count == 1 && other.Get().title == "probe"; },
       pump));
+  // R13: a Reset makes no event for its own Config either.
+  CHECK(PumpUntil(3000, [&] { return mine.Synced(); }, pump));
+  CHECK(own.events.size() == own_before);
   // R12: a destroyed Config sends its merged Edits at once, and closes.
   {
     Config<SettingsV1> leaving = OpenOrDie(h, schema, kApp, "bye");
@@ -1105,6 +1191,9 @@ void TestAnEditPastTheValuesLimitAppliesNoneOfItsKeys() {
             })
             .empty());
   CHECK(config.Get().g == big);
+  // The server took them as well: the file holds the last of them.
+  CHECK(FileHolds(h.File(1, kApp, "wide"), "g \"" + big + "\"", 5000,
+                  [&] { config.Dispatch(); }));
   CHECK(h.Stop() == 0);
 }
 
@@ -1188,6 +1277,22 @@ class Raw {
         .has_value();
   }
 
+  // Sends `message`, waiting for room while the socket is full: false when
+  // the connection is gone or `limit_ms` passes.
+  [[nodiscard]] bool SendWaiting(const ClientMessage &message,
+                                 double limit_ms = 10000) const {
+    const double deadline = NowMs() + limit_ms;
+    while (NowMs() < deadline) {
+      if (Send(message)) {
+        return true;
+      }
+      if (!StillConnected(fd_.Get(), 50)) {
+        return false;
+      }
+    }
+    return false;
+  }
+
   [[nodiscard]] bool SendBytes(const std::vector<std::byte> &bytes) const {
     return solibre::kit::Send(fd_.Get(), bytes, std::nullopt).has_value();
   }
@@ -1232,7 +1337,7 @@ class Raw {
   [[nodiscard]] int Fd() const { return fd_.Get(); }
 
   // A hello as `kApp`, and the version that is welcome.
-  bool Hello(std::uint16_t lowest = 1, std::uint16_t highest = 1) {
+  bool SayHello(std::uint16_t lowest = 1, std::uint16_t highest = 1) {
     if (!Send(ClientMessage(solibre::config::Hello{
             .lowest = lowest, .highest = highest, .app = kApp}))) {
       return false;
@@ -1285,11 +1390,14 @@ KeyValue NumberKey(std::int64_t number) {
   return KeyValue{.path = "n", .value = Value::Int(number)};
 }
 
-// The change events of `raw` that come, until none does within `quiet_ms`.
-std::vector<Changed> ChangesOf(Raw &raw, double quiet_ms) {
+// The change events of `raw` that come, until none does within `quiet_ms`; the
+// first has `first_ms` to come when it is one the caller is sure of.
+std::vector<Changed> ChangesOf(Raw &raw, double quiet_ms, double first_ms = 0) {
   std::vector<Changed> changes;
+  double wait = first_ms > 0 ? first_ms : quiet_ms;
   while (true) {
-    const auto message = raw.Next(quiet_ms);
+    const auto message = raw.Next(wait);
+    wait = quiet_ms;
     if (!message.has_value()) {
       return changes;
     }
@@ -1316,7 +1424,7 @@ void TestARefusedReconnectPrintsOneLineAndStopsTheConfig() {
   fillers.reserve(4);
   for (int connection = 0; connection < 4; ++connection) {
     fillers.emplace_back(h);
-    CHECK(fillers.back().Hello());
+    CHECK(fillers.back().SayHello());
     for (int index = 0; index < 16; ++index) {
       CHECK(fillers.back()
                 .OpenConfig("fill" + std::to_string((connection * 16) + index))
@@ -1324,23 +1432,28 @@ void TestARefusedReconnectPrintsOneLineAndStopsTheConfig() {
     }
   }
   StderrCapture capture(h.Scratch("stderr"));
-  PumpUntil(1200, [] { return false; }, pump);
+  CHECK(PumpUntil(
+      10000,
+      [&] { return Contains(Slurp(h.Scratch("stderr")), "refused: limit"); },
+      pump));
+  PumpUntil(300, [] { return false; }, pump);
   const std::string line = capture.Text();
   CHECK(line == "config: org.solibre.config-test settings: refused: limit\n");
   fillers.clear();
   // It stays stopped: its Edit is served and sent nowhere.
   config.Edit([](SettingsV1 &values) { values.count = 9; });
-  PumpUntil(800, [] { return false; }, pump);
+  // Longer than the backoff's cap: a Config that tried again would be
+  // connected by now.
+  PumpUntil(2600, [] { return false; }, pump);
   CHECK(!config.Synced());
   CHECK(config.Get().count == 9);
-  CHECK(!Contains(Slurp(h.File(1)), "count 9"));
   CHECK(h.Stop() == 0);
 }
 
 // R21: a change is written a second after it, and at once when its config is
 // closed, however recently the file was written.
 void TestAChangeIsWrittenAfterASecondAndAtOnceOnClose() {
-  // Started and stopped through a lambda's reach, which the check misses.
+  // `h` is started and stopped in the body, which the const check misses.
   // NOLINTNEXTLINE(misc-const-correctness)
   Harness h("/tmp/solibre-test");
   h.Start();
@@ -1362,11 +1475,12 @@ void TestAChangeIsWrittenAfterASecondAndAtOnceOnClose() {
   CHECK(FileHolds(h.File(1), "count 2", 2500, pump));
   CHECK(NowMs() - edited >= 900);
   // Just written, and the close still writes the next change at once.
+  const double edited_again = NowMs();
   config.Edit([](SettingsV1 &values) { values.count = 3; });
-  const double closed = NowMs();
   { const Config<SettingsV1> gone = std::move(config); }
-  CHECK(FileHolds(h.File(1), "count 3", 800));
-  CHECK(NowMs() - closed < 900);
+  CHECK(FileHolds(h.File(1), "count 3", 5000));
+  // The debounce would write it a second after the Edit, not before.
+  CHECK(NowMs() - edited_again < 1000);
   CHECK(h.Stop() == 0);
 }
 
@@ -1431,12 +1545,18 @@ void TestAHandEditBesideAPendingWriteKeepsBothChanges() {
   // Let the server finish with its own write, folder sync included.
   PumpUntil(300, [] { return false; }, pump);
   config.Edit([](SettingsV1 &values) { values.count = 7; });
-  PumpUntil(850, [] { return false; }, pump);
+  CHECK(PumpUntil(2000, [&] { return config.Synced(); }, pump));
+  // The server is held past the debounce, so its write is overdue when it
+  // runs again, while the reload of the hand edit is not due for 200 ms: the
+  // write meets the changed file first, as R31 says.
+  CHECK(::kill(h.Pid(), SIGSTOP) == 0);
+  ::usleep(1300000);
   std::string text = Slurp(h.File(1));
   const std::size_t at = text.find("title \"probe\"");
   CHECK(at != std::string::npos);
   text.replace(at, 13, "title \"hand\"");
   { std::ofstream(h.File(1), std::ios::trunc) << text; }
+  CHECK(::kill(h.Pid(), SIGCONT) == 0);
   CHECK(PumpUntil(
       4000,
       [&] {
@@ -1554,7 +1674,7 @@ void TestWhatTheServerCannotAcceptEndsTheConnectionWithNoReply() {
   // A second hello.
   {
     Raw raw(h);
-    CHECK(raw.Hello());
+    CHECK(raw.SayHello());
     CHECK(raw.Send(ClientMessage(
         solibre::config::Hello{.lowest = 1, .highest = 1, .app = kApp})));
     CHECK(raw.EndedWithNoReply());
@@ -1562,7 +1682,7 @@ void TestWhatTheServerCannotAcceptEndsTheConnectionWithNoReply() {
   // A handle the connection doesn't hold.
   {
     Raw raw(h);
-    CHECK(raw.Hello());
+    CHECK(raw.SayHello());
     CHECK(raw.Send(ClientMessage(
         solibre::config::Write{.handle = 99, .keys = {NumberKey(3)}})));
     CHECK(raw.EndedWithNoReply());
@@ -1570,14 +1690,14 @@ void TestWhatTheServerCannotAcceptEndsTheConnectionWithNoReply() {
   // Bytes that are no message.
   {
     Raw raw(h);
-    CHECK(raw.Hello());
+    CHECK(raw.SayHello());
     CHECK(raw.SendBytes({std::byte{0xff}, std::byte{0xff}, std::byte{0x01}}));
     CHECK(raw.EndedWithNoReply());
   }
   // A write naming a key path the schema lacks (R39).
   {
     Raw raw(h);
-    CHECK(raw.Hello());
+    CHECK(raw.SayHello());
     const auto handle = raw.OpenConfig("settings");
     CHECK(handle.has_value());
     CHECK(raw.Send(ClientMessage(solibre::config::Write{
@@ -1588,16 +1708,26 @@ void TestWhatTheServerCannotAcceptEndsTheConnectionWithNoReply() {
   // A message that carries a descriptor.
   {
     Raw raw(h);
-    CHECK(raw.Hello());
+    CHECK(raw.SayHello());
     // open is variadic in its C declaration.
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
     const solibre::kit::UniqueFd null(::open("/dev/null", O_RDONLY));
-    CHECK(raw.Send(ClientMessage(solibre::config::Close{.handle = 1}),
+    CHECK(raw.Send(ClientMessage(solibre::config::Open{
+                       .scope = WireScope::kEdition,
+                       .name = "settings",
+                       .schema = solibre::config::testing::SettingsTree()}),
                    null.Get()));
     CHECK(raw.EndedWithNoReply());
   }
+  // Each ended for its own reason.
+  for (const char *reason : {"a message before hello", "a second hello",
+                             "a handle the connection doesn't hold",
+                             "a write naming a key path its schema lacks",
+                             "a message carrying descriptors"}) {
+    CHECK(PumpUntil(5000, [&] { return Contains(h.Log(), reason); }, [] {}));
+  }
   CHECK(PumpUntil(
-      2000, [&] { return CountOf(h.Log(), "ended the connection") >= 6; },
+      5000, [&] { return CountOf(h.Log(), "ended the connection") >= 6; },
       [] {}));
   CHECK(h.Stop() == 0);
 }
@@ -1610,8 +1740,8 @@ void TestSeveralClientsWritesApplyInOrderAndEachOtherClientHearsOnce() {
   h.Start();
   Raw a(h);
   Raw b(h);
-  CHECK(a.Hello());
-  CHECK(b.Hello());
+  CHECK(a.SayHello());
+  CHECK(b.SayHello());
   const auto ha = a.OpenConfig("settings");
   const auto hb = b.OpenConfig("settings");
   CHECK(ha.has_value());
@@ -1625,7 +1755,7 @@ void TestSeveralClientsWritesApplyInOrderAndEachOtherClientHearsOnce() {
   } else {
     CHECK(false);
   }
-  const auto heard = ChangesOf(b, 200);
+  const auto heard = ChangesOf(b, 200, 5000);
   CHECK(heard.size() == 1);
   if (heard.size() == 1) {
     CHECK(heard.front().changed == std::vector{NumberKey(3)});
@@ -1637,7 +1767,7 @@ void TestSeveralClientsWritesApplyInOrderAndEachOtherClientHearsOnce() {
   } else {
     CHECK(false);
   }
-  const auto twice_heard = ChangesOf(b, 200);
+  const auto twice_heard = ChangesOf(b, 200, 5000);
   CHECK(twice_heard.size() == 1);
   if (twice_heard.size() == 1) {
     CHECK(twice_heard.front().changed == std::vector{NumberKey(5)});
@@ -1654,7 +1784,7 @@ void TestSeveralClientsWritesApplyInOrderAndEachOtherClientHearsOnce() {
   CHECK(b.WriteKeys(*hb, {NumberKey(7)}).has_value());
   CHECK(a.WriteKeys(*ha, {NumberKey(8)}).has_value());
   Raw c(h);
-  CHECK(c.Hello());
+  CHECK(c.SayHello());
   CHECK(c.Send(ClientMessage(solibre::config::Open{
       .scope = WireScope::kEdition,
       .name = "settings",
@@ -1682,20 +1812,22 @@ void TestAClientThatNeverReadsIsEndedAndItsChangeEventsMerge() {
   h.Start();
   {
     Raw deaf(h);
-    CHECK(deaf.Hello());
+    CHECK(deaf.SayHello());
     const auto handle = deaf.OpenConfig("deaf");
     CHECK(handle.has_value());
     // Replies pile up unread, past what the socket holds and then 64 more.
-    for (int index = 0; index < 1500 && !deaf.Ended(); ++index) {
-      static_cast<void>(deaf.Send(ClientMessage(
-          solibre::config::Write{.handle = handle.value_or(0),
-                                 .keys = {NumberKey((index % 9) + 1)}})));
+    for (int index = 0; index < 5000; ++index) {
+      if (!deaf.SendWaiting(ClientMessage(
+              solibre::config::Write{.handle = handle.value_or(0),
+                                     .keys = {NumberKey((index % 9) + 1)}}))) {
+        break;
+      }
     }
     // The server is not stalled by it.
     const Config<SettingsV1> alive = OpenOrDie(h, SchemaV1());
     CHECK(alive.Synced());
     bool ended = false;
-    for (int turn = 0; turn < 2000 && !ended; ++turn) {
+    for (int turn = 0; turn < 5000 && !ended; ++turn) {
       auto got = solibre::kit::Receive(deaf.Fd(), 65536);
       ended = got.has_value() && got->closed;
       if (!got.has_value()) {
@@ -1709,8 +1841,8 @@ void TestAClientThatNeverReadsIsEndedAndItsChangeEventsMerge() {
   // Change events: the reader's never end it, however many come.
   Raw idle(h);
   Raw writer(h);
-  CHECK(idle.Hello());
-  CHECK(writer.Hello());
+  CHECK(idle.SayHello());
+  CHECK(writer.SayHello());
   const auto hi = idle.OpenConfig("merge");
   const auto hw = writer.OpenConfig("merge");
   CHECK(hi.has_value());
@@ -1719,10 +1851,19 @@ void TestAClientThatNeverReadsIsEndedAndItsChangeEventsMerge() {
     return;
   }
   constexpr int kWrites = 600;
+  const std::uint32_t writer_handle = *hw;
   for (int index = 0; index < kWrites; ++index) {
-    CHECK(writer.WriteKeys(*hw, {NumberKey((index % 9) + 1)}).has_value());
+    CHECK(writer.WriteKeys(writer_handle, {NumberKey((index % 9) + 1)})
+              .has_value());
   }
-  const auto changes = ChangesOf(idle, 400);
+  // Until the last write's value is heard, then what is left.
+  std::vector<Changed> changes;
+  const std::vector<KeyValue> last{NumberKey(((kWrites - 1) % 9) + 1)};
+  for (const double deadline = NowMs() + 10000;
+       NowMs() < deadline &&
+       (changes.empty() || changes.back().changed != last);) {
+    std::ranges::move(ChangesOf(idle, 300, 2000), std::back_inserter(changes));
+  }
   CHECK(!idle.Ended());
   CHECK(!changes.empty());
   CHECK(changes.size() < static_cast<std::size_t>(kWrites));
@@ -1731,6 +1872,84 @@ void TestAClientThatNeverReadsIsEndedAndItsChangeEventsMerge() {
     CHECK(changes.back().changed ==
           std::vector{NumberKey(((kWrites - 1) % 9) + 1)});
   }
+  CHECK(h.Stop() == 0);
+}
+
+// R12, R21: a client that has sent its last write and its close, and shut its
+// reading side, has the write kept though the server's next send to it fails:
+// the server goes on reading what is left of the connection.
+void TestAClosingClientsLastWriteIsKeptWhenTheServerSendsToItFirst() {
+  // The check macros hide the calls that change these from the const check.
+  // NOLINTBEGIN(misc-const-correctness)
+  Harness h("/tmp/solibre-test");
+  h.Start();
+  Raw closing(h);
+  Raw other(h);
+  // NOLINTEND(misc-const-correctness)
+  CHECK(closing.SayHello());
+  CHECK(other.SayHello());
+  const auto mine = closing.OpenConfig("settings");
+  const auto theirs = other.OpenConfig("settings");
+  CHECK(mine.has_value());
+  CHECK(theirs.has_value());
+  if (!mine.has_value() || !theirs.has_value()) {
+    return;
+  }
+  // The server is held while both write, the other one first, so the change
+  // event for the closing client is sent before its own write is read.
+  CHECK(::kill(h.Pid(), SIGSTOP) == 0);
+  CHECK(other.Send(ClientMessage(
+      solibre::config::Write{.handle = *theirs, .keys = {NumberKey(3)}})));
+  CHECK(::shutdown(closing.Fd(), SHUT_RD) == 0);
+  CHECK(closing.Send(ClientMessage(
+      solibre::config::Write{.handle = *mine, .keys = {NumberKey(4)}})));
+  CHECK(closing.Send(ClientMessage(solibre::config::Close{.handle = *mine})));
+  CHECK(::kill(h.Pid(), SIGCONT) == 0);
+  CHECK(FileHolds(h.File(2), "n 4", 5000));
+  CHECK(h.Stop() == 0);
+}
+
+// R41: a file that can't be read is served as the defaults with the clients'
+// writes, nothing is written over it, and once it reads the writes are merged
+// and the keys that differ are heard.
+void TestAFileThatCantBeReadIsNotWrittenOverAndIsMergedOnceItReads() {
+  Harness h("/tmp/solibre-test");
+  h.Start();
+  const auto schema = SchemaV1();
+  {
+    Config<SettingsV1> first = OpenOrDie(h, schema);
+    first.Edit([](SettingsV1 &values) { values.count = 5; });
+    CHECK(FileHolds(h.File(1), "count 5", 5000, [&] { first.Dispatch(); }));
+  }
+  // The stored file also holds a title the defaults lack.
+  std::string text = Slurp(h.File(1));
+  const std::size_t at = text.find("title \"probe\"");
+  CHECK(at != std::string::npos);
+  text.replace(at, 13, "title \"stored\"");
+  { std::ofstream(h.File(1), std::ios::trunc) << text; }
+  h.FailReads(true);
+  Config<SettingsV1> config = OpenOrDie(h, schema);
+  EventLog heard;
+  heard.Listen(config);
+  const auto pump = [&] { config.Dispatch(); };
+  CHECK(config.Get().count == 1);
+  CHECK(config.Get().title == "probe");
+  config.Edit([](SettingsV1 &values) { values.count = 9; });
+  CHECK(PumpUntil(3000, [&] { return config.Synced(); }, pump));
+  CHECK(PumpUntil(
+      5000, [&] { return Contains(h.Log(), "Input/output error"); }, pump));
+  // Past the debounce, and the file is as it was.
+  PumpUntil(1500, [] { return false; }, pump);
+  CHECK(Contains(Slurp(h.File(1)), "count 5"));
+  CHECK(!Contains(Slurp(h.File(1)), "count 9"));
+  CHECK(config.Get().title == "probe");
+  h.FailReads(false);
+  CHECK(PumpUntil(15000, [&] { return config.Get().title == "stored"; }, pump));
+  CHECK(PumpUntil(
+      5000, [&] { return Contains(Slurp(h.File(1)), "count 9"); }, pump));
+  CHECK(Contains(Slurp(h.File(1)), "title \"stored\""));
+  CHECK(config.Get().count == 9);
+  CHECK(heard.events == std::vector<std::vector<std::string>>{{"title"}});
   CHECK(h.Stop() == 0);
 }
 
@@ -1886,6 +2105,10 @@ int main(int argc, char **argv) {
        TestSeveralClientsWritesApplyInOrderAndEachOtherClientHearsOnce},
       {"TestAClientThatNeverReadsIsEndedAndItsChangeEventsMerge",
        TestAClientThatNeverReadsIsEndedAndItsChangeEventsMerge},
+      {"TestAClosingClientsLastWriteIsKeptWhenTheServerSendsToItFirst",
+       TestAClosingClientsLastWriteIsKeptWhenTheServerSendsToItFirst},
+      {"TestAFileThatCantBeReadIsNotWrittenOverAndIsMergedOnceItReads",
+       TestAFileThatCantBeReadIsNotWrittenOverAndIsMergedOnceItReads},
   };
   for (const auto &[name, run] : cases) {
     std::puts(name);

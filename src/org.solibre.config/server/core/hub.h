@@ -99,6 +99,8 @@ class Hub {
                    WireRefusal refusal, double now);
   /// Ends the connection with a logged problem; its configs are closed.
   void End(ConnId id, const std::string &problem, double now);
+  /// Ends the connection, once: its configs are closed (R21).
+  void MarkEnded(ConnId id, Conn &conn, double now);
   void Deliver(const std::vector<Notice> &notices, double now);
   /// Holds a reply, which ends the connection once it holds too much (R46).
   void Push(ConnId id, Conn &conn, const ServerMessage &message, double now);

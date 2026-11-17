@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <expected>
 #include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -108,38 +109,54 @@ struct Slot {
   std::string staging;
 };
 
+// What a folder is, and not which descriptor was opened for it.
+using FolderId = std::pair<dev_t, ino_t>;
+
+std::expected<FolderId, int> FolderIdOf(const kit::UniqueFd &folder) {
+  struct stat info {};
+  if (::fstat(folder.Get(), &info) != 0) {
+    return std::unexpected(errno);
+  }
+  return FolderId{info.st_dev, info.st_ino};
+}
+
+// The second phase of `Flush` for one item: its file is synced and put in
+// place, and its stamp taken before any folder's sync, so a hand edit made
+// after it differs from it (R30).
+std::expected<Stamp, int> Commit(const SyncFn &sync, const Slot &slot) {
+  if (auto done = Sync(sync, slot.file.Get()); !done.has_value()) {
+    ::unlinkat(slot.folder.Get(), slot.staging.c_str(), 0);
+    return std::unexpected(done.error());
+  }
+  if (auto done = Replace(slot.folder.Get(), slot.staging, slot.name);
+      !done.has_value()) {
+    return std::unexpected(done.error());
+  }
+  return StampOfOpen(slot.file.Get());
+}
+
 // The third phase of `Flush`: each distinct folder of the items put in place
-// is synced once, told apart by what it is and not by the descriptor opened
-// for each item. The rename is only durable once the folder is, so a failed
+// is synced once. The rename is only durable once the folder is, so a failed
 // sync fails every item of the folder.
 void SyncFolders(const SyncFn &sync, std::span<const Slot> slots,
                  std::span<std::expected<Stamp, FileFailure>> results) {
-  std::vector<std::pair<dev_t, ino_t>> synced;
+  std::map<FolderId, int> outcomes;
   for (std::size_t at = 0; at < slots.size(); ++at) {
     if (!slots[at].file.Valid() || !results[at].has_value()) {
       continue;
     }
-    struct stat info {};
-    if (::fstat(slots[at].folder.Get(), &info) != 0) {
-      results[at] = std::unexpected(FileFailure{errno});
+    const auto id = FolderIdOf(slots[at].folder);
+    if (!id.has_value()) {
+      results[at] = std::unexpected(FileFailure{id.error()});
       continue;
     }
-    const std::pair<dev_t, ino_t> id{info.st_dev, info.st_ino};
-    if (std::ranges::find(synced, id) != synced.end()) {
-      continue;
+    const auto [outcome, fresh] = outcomes.try_emplace(*id, 0);
+    if (fresh) {
+      const auto done = Sync(sync, slots[at].folder.Get());
+      outcome->second = done.has_value() ? 0 : done.error();
     }
-    synced.push_back(id);
-    const auto done = Sync(sync, slots[at].folder.Get());
-    if (done.has_value()) {
-      continue;
-    }
-    for (std::size_t other = at; other < slots.size(); ++other) {
-      struct stat same {};
-      if (slots[other].file.Valid() && results[other].has_value() &&
-          ::fstat(slots[other].folder.Get(), &same) == 0 &&
-          std::pair<dev_t, ino_t>{same.st_dev, same.st_ino} == id) {
-        results[other] = std::unexpected(FileFailure{done.error()});
-      }
+    if (outcome->second != 0) {
+      results[at] = std::unexpected(FileFailure{outcome->second});
     }
   }
 }
@@ -272,37 +289,8 @@ std::optional<Source> ConfigFiles::FindSource(const Address &address) {
 
 std::expected<Stamp, FileFailure> ConfigFiles::Write(const Address &address,
                                                      std::string_view text) {
-  auto folder = OpenVersionFolder(address);
-  if (!folder.has_value()) {
-    return std::unexpected(FileFailure{folder.error()});
-  }
-  const std::string name = Layout::FileName(address.name);
-  const std::string staging = Layout::StagingFile(address.name);
-  auto file = Stage(folder->Get(), staging, text);
-  if (!file.has_value()) {
-    return std::unexpected(FileFailure{file.error()});
-  }
-  if (auto synced = Sync(sync_, file->Get()); !synced.has_value()) {
-    ::unlinkat(folder->Get(), staging.c_str(), 0);
-    return std::unexpected(FileFailure{synced.error()});
-  }
-  if (auto replaced = Replace(folder->Get(), staging, name);
-      !replaced.has_value()) {
-    return std::unexpected(FileFailure{replaced.error()});
-  }
-  // The stamp is taken as soon as the file is in place, before the folder's
-  // slow `fsync`: a hand edit made after it must differ from it, or the
-  // server would take the edit for its own write (R30).
-  const auto stamp = StampOfOpen(file->Get());
-  if (!stamp.has_value()) {
-    return std::unexpected(FileFailure{stamp.error()});
-  }
-  // The rename is only durable once the folder is, so a failed `fsync` of
-  // the folder is a failed write.
-  if (auto synced = Sync(sync_, folder->Get()); !synced.has_value()) {
-    return std::unexpected(FileFailure{synced.error()});
-  }
-  return *stamp;
+  const PendingWrite item{address, std::string(text)};
+  return Flush(std::span(&item, 1)).front();
 }
 
 std::vector<std::expected<Stamp, FileFailure>> ConfigFiles::Flush(
@@ -328,30 +316,16 @@ std::vector<std::expected<Stamp, FileFailure>> ConfigFiles::Flush(
     slot.folder = std::move(*folder);
     slot.file = std::move(*file);
   }
-  // Second phase: each file is synced and renamed, and its stamp taken before
-  // any folder's sync, as `Write` does (R30).
   for (std::size_t at = 0; at < batch.size(); ++at) {
-    Slot &slot = slots[at];
-    if (!slot.file.Valid()) {
+    if (!slots[at].file.Valid()) {
       continue;
     }
-    auto done = Sync(sync_, slot.file.Get());
-    if (!done.has_value()) {
-      ::unlinkat(slot.folder.Get(), slot.staging.c_str(), 0);
-    } else {
-      done = Replace(slot.folder.Get(), slot.staging, slot.name);
-    }
-    std::expected<Stamp, int> stamp = std::unexpected(0);
-    if (done.has_value()) {
-      stamp = StampOfOpen(slot.file.Get());
-    } else {
-      stamp = std::unexpected(done.error());
-    }
+    const auto stamp = Commit(sync_, slots[at]);
     if (stamp.has_value()) {
       results[at] = *stamp;
     } else {
       results[at] = std::unexpected(FileFailure{stamp.error()});
-      slot.file = kit::UniqueFd();
+      slots[at].file = kit::UniqueFd();
     }
   }
   SyncFolders(sync_, slots, results);

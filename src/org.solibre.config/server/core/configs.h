@@ -55,6 +55,9 @@ class Configs {
   static constexpr std::size_t kNamesPerApp = 64;
   /// The most failing configs, open or kept, and the most counted for `app`
   /// (R40).
+  /// Most items one `Files::Flush` call holds, so the descriptors it keeps
+  /// open stay far under the process limit however many configs are unwritten.
+  static constexpr std::size_t kFlushChunk = 64;
   static constexpr std::size_t kMaxFailing = 64;
   static constexpr std::size_t kMaxFailingForApp = 48;
 
@@ -139,7 +142,7 @@ class Configs {
   void DropIfDone(std::map<EntryKey, Entry>::iterator found);
 
   /// One batch of `FlushAll`: the entries with something to write, through
-  /// `Files::Flush`.
+  /// `Files::Flush` in chunks of `kFlushChunk`.
   void FlushBatch(double now);
 
   Loader loader_;

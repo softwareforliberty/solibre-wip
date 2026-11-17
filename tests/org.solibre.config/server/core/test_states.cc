@@ -375,6 +375,26 @@ void TestFlushAllHandsEveryUnwrittenConfigToOneBatch() {
   CHECK(Calls(rig, "flush") == 1);
 }
 
+void TestFlushAllHandsFilesFlushNoMoreThanAChunkAtATime() {
+  Rig rig;
+  const std::size_t total = solibre::config::Configs::kFlushChunk * 2 + 22;
+  for (std::size_t i = 0; i < total; ++i) {
+    const ClientRef client{.conn = static_cast<std::uint32_t>(i + 1),
+                           .handle = 1};
+    rig.Open(client, SettingsTree(),
+             SettingsAddress("c", "org.app" + std::to_string(i)));
+    rig.Write(client, {Path("a", Value::String("w"))}, 0);
+  }
+  rig.configs.FlushAll(10);
+  std::size_t flushed = 0;
+  for (const auto &batch : rig.files.batches) {
+    CHECK(batch.size() <= solibre::config::Configs::kFlushChunk);
+    flushed += batch.size();
+  }
+  CHECK(flushed == total);
+  CHECK(rig.files.batches.size() == 3);
+}
+
 void TestFlushAllTriesOnlyTheFailedConfigsAgain() {
   Rig rig;
   const auto good = SettingsAddress("settings");
@@ -451,6 +471,7 @@ int main() {
   TestOpensAndClosesDuringAnOutageLeaveNothingKept();
   TestFlushAllTriesAFailingWriteOnceMore();
   TestFlushAllHandsEveryUnwrittenConfigToOneBatch();
+  TestFlushAllHandsFilesFlushNoMoreThanAChunkAtATime();
   TestFlushAllTriesOnlyTheFailedConfigsAgain();
   TestFlushAllWritesChangesStillInTheirDebounce();
   TestAConfigClosedWithAFailingWriteIsKeptAndWrittenWhenTheDiskReturns();

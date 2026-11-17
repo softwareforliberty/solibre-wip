@@ -111,7 +111,15 @@ void Hub::End(ConnId id, const std::string &problem, double now) {
     return;
   }
   log_.Line(messages::Ended(found->second.uid, problem));
-  found->second.ended = true;
+  MarkEnded(id, found->second, now);
+}
+
+// NOLINTNEXTLINE(misc-no-recursion)
+void Hub::MarkEnded(ConnId id, Conn &conn, double now) {
+  if (conn.ended) {
+    return;
+  }
+  conn.ended = true;
   ended_.push_back(id);
   // R21: a connection's unwritten changes are written when it ends.
   Deliver(configs_.CloseAll(id, now), now);
@@ -147,9 +155,7 @@ void Hub::RefuseHello(ConnId id, Conn &conn, const std::string &app,
   // The app id is the client's own, so the line writes it only once it is one.
   log_.Line(messages::Refused(conn.uid, app, RefusalName(refusal)));
   Push(id, conn, ServerMessage(Refused{.refusal = refusal}), now);
-  conn.ended = true;
-  ended_.push_back(id);
-  Deliver(configs_.CloseAll(id, now), now);
+  MarkEnded(id, conn, now);
 }
 
 void Hub::OnHello(ConnId id, Conn &conn, const Hello &hello, double now) {

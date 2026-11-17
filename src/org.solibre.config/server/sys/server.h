@@ -39,6 +39,9 @@ class Server {
     kit::UniqueFd fd;
     /// Whether the loop is waiting for the socket to take more.
     bool writable = false;
+    /// Whether a send failed for good: the peer reads no more, as a closing
+    /// client doesn't (R12), but what it sent may still be unread.
+    bool shut = false;
   };
 
   void OnAccept();

@@ -631,9 +631,10 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     - `Write` creates `<name>.kdl.new` with `O_CREAT | O_EXCL |
       O_NOFOLLOW`, mode 0644, then writes it, `fsync`s it, renames it over
       the file, `fstat`s it for the stamp, then `fsync`s the folder (R20).
-    - `Flush` runs `Write`'s steps in two phases over a batch (see the
-      port): the folders are `fsync`ed once each, after every rename, and
-      the stamp is taken right after each rename. Its `fsync` is a
+    - `Write` is a `Flush` of one item. `Flush` runs the steps in three
+      phases over a batch (see the port): every staging file is written,
+      then each is `fsync`ed, renamed and stamped (`Commit`), and the
+      folders are `fsync`ed once each, after every rename. Its `fsync` is a
       function the constructor takes, `::fsync` by default, so a test
       sees every sync.
     - `Prepare` removes a leftover `.kdl.new` of any kind, and a leftover
@@ -665,7 +666,12 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     the outbox until `EAGAIN`, then calls `SetWritable(fd, true)` and
     `Hub::Flushed`. It `Unwatch`es and closes `TakeEnded()`'s
     connections, calling `Hub::Closed`, and arms the timer at
-    `NextDue()`. After the loop returns on `SIGTERM`, it calls
+    `NextDue()`. It reads a connection before it sends to it. A send that
+    fails for good (`EPIPE`: a closing client has shut its reading side,
+    R12) drops what is held for that connection and reads what the peer
+    left, so its last `write` and `close` are heard; the connection ends
+    when the receive side sees the peer gone. After the loop returns on
+    `SIGTERM`, it calls
     `FlushAll`, then removes the socket (R52).
   - `socket.{h,cc}`: R50's clearing of the socket's path, then `kit::Bind`
     with mode 0666 and `Listen`, logging through the `Log &` it is given.
@@ -945,7 +951,9 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
   the entry is still `current`. Then `Render` and `Write`, with no repair
   walk. A failure starts the backoff.
 - **Hand edit** (R30, Q3): the watcher's event reaches `Hub::FileChanged`,
-  which marks the config, with a reload due 200 ms later, so a burst such as `sed -i`'s gives one reload.
+  which marks the config, with a reload due once 200 ms pass with no
+  event, and at most 800 ms after the first, so a burst such as `sed -i`'s
+  gives one reload.
   `Load` repairs, and a new stamp leads to `Read`, `Effective` and
   `Diff`. Each client gets one `changed`. The server's own renames give its
   own stamp, so they make no event.
@@ -954,10 +962,11 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
   `opened`. It re-sends the unacknowledged edits, merged, and the
   listeners get one change event.
 - **Shutdown** (R52, Q4): `SIGTERM` ends `Run`, then `FlushAll`, which
-  hands every unwritten entry's text to `Files::Flush` in one batch (one
-  `fsync` per file and one per folder, after every file is written), then
-  tries the entries that failed in a second batch, then the socket is removed and the server
-  exits 0. `SIGHUP` is ignored.
+  hands every unwritten entry's text to `Files::Flush` in batches of at
+  most 64, so the descriptors held stay few (one `fsync` per file and one
+  per folder, after every file of the batch is written), then tries the
+  entries that failed in a second round, then the socket is removed and
+  the server exits 0. `SIGHUP` is ignored.
 - **Init** (R54 to R57): before the loop, `services_step_prepare` gives
   the roots. The loop starts the config server, then the seat helper and
   the display core. Ends are given to `services_ended`, and the backoff
@@ -1088,8 +1097,6 @@ Every process here has one thread.
     - R76 with a reserved folder owned by root;
     - R52 with `SIGTERM` then `SIGHUP`;
     - Q4's 64 unwritten configs.
-    - R52's flush of configs in one folder: every file written before
-      the first sync, a retry of a failure, the results per item.
 
     - R6 to R14 through two clients and a manual-save one: the merge of
       Edits within 50 ms, `Save`, `Reset`, the listeners' order, no event
@@ -1108,16 +1115,25 @@ Every process here has one thread.
       end a connection with no reply, a client that never reads (ended
       past 64 held replies while the server answers others) and one
       whose change events merge, never ending it;
-    - R19's names in a fresh config's folders.
+    - R19's names in a fresh config's folders;
+    - R41, with the server's `Files` wrapped in one that forwards every
+      call but fails `Read` with an I/O error while a marker file exists:
+      the defaults and a client's write are served, the file is left as it
+      was, the line is logged, and once reads work the write is merged and
+      the changed key is heard;
+    - R12 and R21 with a client that shuts its reading side and has its
+      last `write` and `close` unread while the server sends to it first.
 
-    What it leaves out needs init, QEMU or a fault no test can make on a
-    real file: R49, R51 and R53 (init and the sandbox); R41, whose read
-    must fail with an I/O error (`test_states` covers it over fake files,
-    and a file another uid owns isn't one, since R24 then replaces or
-    moves it); and what `config-sys` covers with a scripted server because
-    the real one never does it: R16's drop on a message the library can't
-    decode or past 256 KiB unsent, and R18's refusals of `hello` with
-    `unsupported-version` and of a `write`.
+    The scenarios wait on what they can see, with long limits that cost
+    nothing when met, and a server is held with `SIGSTOP` where a check
+    needs an order (R31's overdue write before the reload, R12's send
+    before the read), so none depends on how fast the host is.
+
+    What it leaves out needs init, QEMU, or a message the real server never
+    sends: R49, R51 and R53 (init and the sandbox); and what `config-sys`
+    covers with a scripted server: R16's drop on a message the library
+    can't decode or past 256 KiB unsent, and R18's refusals of `hello`
+    with `unsupported-version` and of a `write`.
   - **`config-sys`:** `test_engine` against a scripted server on a socket
     pair. It covers `EventFd` readiness, Open's 1 second wait, the
     non-blocking sends and R18's line; two `changed` in one Dispatch
@@ -1415,3 +1431,5 @@ whose name has a folder.
 | 2026-11-16 | Server core | A connection is ended as soon as its outbox is overfull, in `Hub::Push` and `Hub::Deliver`; the outbox merges into the newest held change event of the handle, never across a reply, and counts replies only against 64 | security-reviewer 1, bug-reviewer 6 (rebuild 1) |
 | 2026-11-17 | Server core, Server edges, State and concurrency, Testing | `Files` gains `Flush(batch)`, used only by `FlushAll`: every staging file is written first, then each is `fsync`ed and renamed, and each folder is `fsync`ed once; `Entry::WriteNow` splits into a prepare and a finish step; `ConfigFiles` takes its `fsync` as a function; the per-folder `fsync` is chosen over `syncfs`, which would add a syscall to the sandbox list | performance-reviewer 1 (rebuild 1): 64 configs cost 128 serial flushes against R52's 2 s; user decision to build the fallback now |
 | 2026-11-17 | Library, Testing | Destruction of a `Config` shuts reading and reads away the unread messages of the server before closing; the integration test gains a scenario for each of R6 to R18, R21 to R23, R29, R31, R34 to R37, R39 and R44 to R46, and its Testing paragraph names what stays with `config-sys` and `test_states` | spec-reviewer 3 (rebuild 1): R62 named ids the test didn't cover; user decision to cover them. The scenario for R12 found the reset: a closing socket with an unread reply made the server lose the Edit it hadn't read |
+| 2026-11-17 | Server edges, Server core, Testing | `Server` reads a connection before it sends to it, and a send that fails for good drops what is held and goes on reading, so a closing client's last `write` and `close` are heard (R12, R21); `FlushAll` hands `Files::Flush` at most 64 items at a time, and `Write` is a `Flush` of one; the Hand edit flow names R30's 200 ms quiet and 800 ms cap; the integration list drops an R52 flush scenario that `test_config_files` and `test_states` pin | bug-reviewer 1, resource-leak-reviewer 1, cleanliness-reviewer 1 and 2, spec-reviewer 3 and 4 (rebuild 2): two descriptors an item for a batch past about 450 configs failed with `EMFILE`; the drain still lost a write when the server sent first |
+| 2026-11-17 | Testing | The integration test gains an R41 scenario through a forwarding `Files` with a failing `Read`, and holds the server with `SIGSTOP` for R31 and R12 instead of racing a timing window; its waits are on what is seen; the leave-out paragraph no longer names R41 | spec-reviewer 1, test-reviewer 1, 2 and 3 (rebuild 2); the R62 wording is left to the user |
