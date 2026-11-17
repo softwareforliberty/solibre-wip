@@ -164,11 +164,29 @@ void Configs::FileEvent(const Address &address, double now) {
 }
 
 void Configs::FlushAll(double now) {
+  // Every unwritten config goes to the disk in one batch, so its syncs are
+  // shared; a write that failed is tried once more, in a batch of its own.
+  FlushBatch(now);
+  FlushBatch(now);
+}
+
+void Configs::FlushBatch(double now) {
   std::vector<Notice> ignored;
+  std::vector<Entry *> flushed;
+  std::vector<PendingWrite> batch;
   for (auto &[key, entry] : entries_) {
-    entry.WriteNow(ports_, now, ignored);
-    // A write that failed is tried once more.
-    entry.WriteNow(ports_, now, ignored);
+    std::optional<std::string> text = entry.PrepareWrite(ports_, now, ignored);
+    if (text.has_value()) {
+      flushed.push_back(&entry);
+      batch.push_back(PendingWrite{entry.Where(), std::move(*text)});
+    }
+  }
+  if (batch.empty()) {
+    return;
+  }
+  const auto results = ports_.files.Flush(batch);
+  for (std::size_t at = 0; at < flushed.size(); ++at) {
+    flushed[at]->FinishWrite(ports_, now, results[at]);
   }
 }
 

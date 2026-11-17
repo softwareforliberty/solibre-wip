@@ -3,6 +3,7 @@
 // An entry's states and loads against fake files: the retries of a failed
 // write, read and walk with their backoffs, each cause of a load, a hand edit
 // read once it settles, and what is served while the file can't be read.
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -336,12 +337,60 @@ void TestFlushAllTriesAFailingWriteOnceMore() {
   rig.Open(kA);
   rig.files.write_error = kNoSpace;
   rig.Write(kA, {Path("a", Value::String("w"))}, 0);
-  const int tries = Calls(rig, "write");
+  const std::size_t batches = rig.files.batches.size();
   rig.configs.FlushAll(10);
-  CHECK(Calls(rig, "write") == tries + 2);
+  // The failed config is in the first batch and again in a second one.
+  CHECK(rig.files.batches.size() == batches + 2);
+  CHECK(rig.files.batches.back() == std::vector{SettingsAddress()});
   rig.files.write_error = 0;
   rig.configs.FlushAll(20);
   CHECK(Has(rig.Text(), "a \"w\""));
+}
+
+void TestFlushAllHandsEveryUnwrittenConfigToOneBatch() {
+  Rig rig;
+  const auto one = SettingsAddress("settings");
+  const auto two = SettingsAddress("other");
+  const auto three = SettingsAddress("third", "org.other");
+  const ClientRef c1{.conn = 1, .handle = 1};
+  const ClientRef c2{.conn = 1, .handle = 2};
+  const ClientRef c3{.conn = 1, .handle = 3};
+  rig.Open(c1, SettingsTree(), one);
+  rig.Open(c2, SettingsTree(), two);
+  rig.Open(c3, SettingsTree(), three);
+  rig.Open(kB, SettingsTree(), SettingsAddress("quiet"));
+  for (const ClientRef &client : {c1, c2, c3}) {
+    rig.Write(client, {Path("a", Value::String("1"))}, 0);
+  }
+  const int single = Calls(rig, "write");
+  rig.configs.FlushAll(10);
+  // One call for all three, none for the config with nothing unwritten, and
+  // no write of the one-file kind.
+  CHECK(Calls(rig, "flush") == 1);
+  CHECK(Calls(rig, "write") == single);
+  CHECK(rig.files.batches.size() == 1);
+  CHECK(rig.files.batches.front().size() == 3);
+  CHECK(Has(rig.Text(one), "a \"1\""));
+  rig.configs.FlushAll(20);
+  CHECK(Calls(rig, "flush") == 1);
+}
+
+void TestFlushAllTriesOnlyTheFailedConfigsAgain() {
+  Rig rig;
+  const auto good = SettingsAddress("settings");
+  const auto bad = SettingsAddress("bad");
+  const ClientRef other{.conn = 1, .handle = 2};
+  rig.Open(kA, SettingsTree(), good);
+  rig.Open(other, SettingsTree(), bad);
+  rig.Write(kA, {Path("a", Value::String("w"))}, 0);
+  rig.Write(other, {Path("a", Value::String("w"))}, 0);
+  rig.files.write_error = kNoSpace;
+  rig.files.failing_only = {bad};
+  rig.configs.FlushAll(10);
+  CHECK(rig.files.batches.size() == 2);
+  CHECK(rig.files.batches[0].size() == 2);
+  CHECK(rig.files.batches[1] == std::vector{bad});
+  CHECK(Has(rig.Text(good), "a \"w\""));
 }
 
 void TestFlushAllWritesChangesStillInTheirDebounce() {
@@ -401,6 +450,8 @@ int main() {
   TestAnUnreachableEntryWithUnwrittenChangesLoadsThenWrites();
   TestOpensAndClosesDuringAnOutageLeaveNothingKept();
   TestFlushAllTriesAFailingWriteOnceMore();
+  TestFlushAllHandsEveryUnwrittenConfigToOneBatch();
+  TestFlushAllTriesOnlyTheFailedConfigsAgain();
   TestFlushAllWritesChangesStillInTheirDebounce();
   TestAConfigClosedWithAFailingWriteIsKeptAndWrittenWhenTheDiskReturns();
   TestAKeptConfigReopenedIsWatchedAgain();

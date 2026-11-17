@@ -261,9 +261,17 @@ std::expected<WriteResult, WriteProblem> Entry::Write(
 }
 
 void Entry::WriteNow(Ports &ports, double now, std::vector<Notice> &notices) {
+  const std::optional<std::string> text = PrepareWrite(ports, now, notices);
+  if (text.has_value()) {
+    FinishWrite(ports, now, ports.files.Write(address_, *text));
+  }
+}
+
+std::optional<std::string> Entry::PrepareWrite(Ports &ports, double now,
+                                               std::vector<Notice> &notices) {
   // R41: nothing is written over a file that couldn't be read.
   if (!unwritten_ || state_ == EntryState::kReadFailing) {
-    return;
+    return std::nullopt;
   }
   // R31: a file that isn't as it was read or written is loaded first, so the
   // server never writes over a change it hasn't seen. An unreachable entry
@@ -272,13 +280,19 @@ void Entry::WriteNow(Ports &ports, double now, std::vector<Notice> &notices) {
       ports.files.StampOf(address_) != stamp_) {
     static_cast<void>(Load(ports, LoadCause::kWrite, now, notices));
     if (state_ != EntryState::kCurrent || !unwritten_) {
-      return;
+      return std::nullopt;
     }
   }
-  const auto rendered = Render(doc_, address_.app, address_.name);
-  const auto written = rendered.has_value()
-                           ? ports.files.Write(address_, *rendered)
-                           : std::unexpected(FileFailure{.error = EINVAL});
+  auto rendered = Render(doc_, address_.app, address_.name);
+  if (!rendered.has_value()) {
+    FinishWrite(ports, now, std::unexpected(FileFailure{.error = EINVAL}));
+    return std::nullopt;
+  }
+  return std::move(*rendered);
+}
+
+void Entry::FinishWrite(Ports &ports, double now,
+                        const std::expected<Stamp, FileFailure> &written) {
   if (!written.has_value()) {
     last_write_failed_ = true;
     const double wait = write_backoff_.Next();

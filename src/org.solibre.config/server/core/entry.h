@@ -181,6 +181,15 @@ class Entry {
   /// Writes the document now when changes are unwritten (R21, R31, R40).
   void WriteNow(Ports &ports, double now, std::vector<Notice> &notices);
 
+  /// The first half of `WriteNow`, for a batch (R52): the checks and the load
+  /// a write needs, then the text to write, or none when nothing is to be
+  /// written now. What the write came to goes to `FinishWrite`.
+  [[nodiscard]] std::optional<std::string> PrepareWrite(
+      Ports &ports, double now, std::vector<Notice> &notices);
+  /// The second half: the new stamp of the file, or why it wasn't written.
+  void FinishWrite(Ports &ports, double now,
+                   const std::expected<Stamp, FileFailure> &written);
+
   /// R30: a watched path changed, so the file is read again once it settles.
   void FileEvent(double now);
 

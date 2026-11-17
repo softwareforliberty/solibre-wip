@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -98,6 +99,31 @@ class FakeFiles : public Files {
     return file.stamp;
   }
 
+  /// A batch is one call, "flush"; each item is written, or fails with
+  /// `write_error`, as a `Write` would.
+  std::vector<std::expected<Stamp, FileFailure>> Flush(
+      std::span<const PendingWrite> batch) override {
+    calls.push_back("flush");
+    std::vector<Address> addresses;
+    std::vector<std::expected<Stamp, FileFailure>> results;
+    for (const PendingWrite &item : batch) {
+      addresses.push_back(item.address);
+      if (write_error != 0 &&
+          (failing_only.empty() || failing_only.contains(item.address))) {
+        results.emplace_back(
+            std::unexpected(FileFailure{.error = write_error}));
+        continue;
+      }
+      File &file = files[item.address];
+      file.text = item.text;
+      file.stamp = NextStamp(file.text.size());
+      ++writes;
+      results.emplace_back(file.stamp);
+    }
+    batches.push_back(std::move(addresses));
+    return results;
+  }
+
   std::optional<Stamp> StampOf(const Address &address) override {
     calls.push_back("stamp-of");
     const auto found = files.find(address);
@@ -125,6 +151,11 @@ class FakeFiles : public Files {
   std::optional<Source> source;
   std::vector<std::string> stored_names;
   std::vector<std::string> calls;
+  /// When not empty, only these addresses fail with `write_error` in a
+  /// `Flush`.
+  std::set<Address> failing_only;
+  /// The addresses of each `Flush` batch, in order.
+  std::vector<std::vector<Address>> batches;
   Outcome prepare_outcome = Outcome::kNormal;
   int prepare_error = 0;
   int read_error = 0;

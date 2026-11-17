@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -79,6 +80,12 @@ struct Source {
   std::expected<std::string, FileFailure> text;
 };
 
+/// One config's text for `Files::Flush`.
+struct PendingWrite {
+  Address address;
+  std::string text;
+};
+
 /// A config's files, which `server/sys` reaches by walking from a scope
 /// root's descriptor.
 class Files {
@@ -105,6 +112,11 @@ class Files {
   /// of the file or the folder included.
   virtual std::expected<Stamp, FileFailure> Write(const Address &address,
                                                   std::string_view text) = 0;
+  /// R52: writes every item as `Write` does, but with every file written
+  /// before any is synced and each folder synced once, so a full set fits the
+  /// stop limit. It gives one result per item, in order.
+  virtual std::vector<std::expected<Stamp, FileFailure>> Flush(
+      std::span<const PendingWrite> batch) = 0;
   /// The file's stamp now, with no repair, for R31 before a write.
   virtual std::optional<Stamp> StampOf(const Address &address) = 0;
   /// The config names stored in the address's version folder.

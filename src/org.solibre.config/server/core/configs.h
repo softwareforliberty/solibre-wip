@@ -96,7 +96,8 @@ class Configs {
   /// Does what is due: writes, reloads and retries.
   [[nodiscard]] std::vector<Notice> Tick(double now);
 
-  /// R52: writes every unwritten change, trying a failing write once more.
+  /// R52: writes every unwritten change in one batch, so each folder is
+  /// synced once, and tries the writes that failed once more.
   void FlushAll(double now);
 
   /// When `Tick` has something to do, if ever (R53).
@@ -136,6 +137,10 @@ class Configs {
   [[nodiscard]] bool TooManyFailing(CapClass cap_class) const;
   /// Drops an entry that no client has and nothing is unwritten for.
   void DropIfDone(std::map<EntryKey, Entry>::iterator found);
+
+  /// One batch of `FlushAll`: the entries with something to write, through
+  /// `Files::Flush`.
+  void FlushBatch(double now);
 
   Loader loader_;
   Ports ports_;

@@ -1,4 +1,4 @@
-// Covers: config-server R20, R22, R24, R27, R31, R33, R48
+// Covers: config-server R20, R22, R24, R27, R31, R33, R48, R52
 //
 // The `Files` port over scratch trees run as root: preparing a config's path,
 // reading, moving aside, finding a migration's source, writing atomically and
@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -45,6 +46,7 @@ using solibre::config::Layout;
 using solibre::config::Missing;
 using solibre::config::MovedAside;
 using solibre::config::Owner;
+using solibre::config::PendingWrite;
 using solibre::config::ScopeRoots;
 using solibre::config::Source;
 using solibre::config::Stamp;
@@ -361,7 +363,145 @@ void TestStoredNamesAreTheValidConfigNames(const ScratchTree &tree) {
   CHECK(rig.files.StoredNames(Config(9)).empty());
 }
 
+// What a `Flush` does to the disk, seen at each `fsync` it makes: the
+// descriptor's kind, which staging files and finals are there then, and
+// folders whose sync fails.
+// The members are the tests' to set and read.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct SyncLog {
+  std::vector<std::string> events;
+  std::vector<fs::path> stagings;
+  std::vector<fs::path> finals;
+  std::vector<std::string> staging_at_sync;
+  std::vector<std::string> finals_at_sync;
+  // Folders whose sync fails, by inode.
+  std::vector<ino_t> failing;
+
+  static std::string Presence(const std::vector<fs::path> &paths) {
+    std::string present;
+    for (const fs::path &path : paths) {
+      present += Exists(path) ? '1' : '0';
+    }
+    return present;
+  }
+
+  int operator()(int fd) {
+    struct stat info {};
+    ::fstat(fd, &info);
+    events.emplace_back(S_ISDIR(info.st_mode) ? "dir" : "file");
+    staging_at_sync.push_back(Presence(stagings));
+    finals_at_sync.push_back(Presence(finals));
+    if (S_ISDIR(info.st_mode) &&
+        std::ranges::find(failing, info.st_ino) != failing.end()) {
+      errno = EIO;
+      return -1;
+    }
+    return 0;
+  }
+};
+
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+std::vector<PendingWrite> Batch() {
+  return {PendingWrite{Config(2, "settings"), "one\n"},
+          PendingWrite{Config(2, "other"), "two\n"},
+          PendingWrite{Config(3, "settings"), "three\n"}};
+}
+
+// A scenario is a run of checks, each a branch to the linter.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+void TestFlushWritesEveryFileBeforeTheFirstSyncAndSyncsEachFolderOnce(
+    const ScratchTree &tree) {
+  const Rig rig(tree);
+  fs::create_directories(rig.Folder(2));
+  fs::create_directories(rig.Folder(3));
+  SyncLog log;
+  log.stagings = {rig.Folder(2) / "settings.kdl.new",
+                  rig.Folder(2) / "other.kdl.new",
+                  rig.Folder(3) / "settings.kdl.new"};
+  log.finals = {rig.File(2), rig.File(2, "other"), rig.File(3)};
+  ConfigFiles files(rig.layout, rig.walk, std::ref(log));
+  const auto batch = Batch();
+  const auto results = files.Flush(batch);
+  CHECK(results.size() == 3);
+  // Three files are synced, then the two folders, once each.
+  CHECK(log.events ==
+        std::vector<std::string>({"file", "file", "file", "dir", "dir"}));
+  // Every staging file is in place at the first sync, and none is left at a
+  // folder's.
+  CHECK(log.staging_at_sync.front() == "111");
+  CHECK(log.staging_at_sync[3] == "000");
+  CHECK(log.staging_at_sync[4] == "000");
+  // Every file is renamed into place before the first folder is synced.
+  CHECK(log.finals_at_sync[3] == "111");
+  CHECK(Slurp(rig.File(2)) == "one\n");
+  CHECK(Slurp(rig.File(2, "other")) == "two\n");
+  CHECK(Slurp(rig.File(3)) == "three\n");
+  CHECK(Mode(rig.File(2)) == 0644);
+  for (std::size_t at = 0; at < results.size(); ++at) {
+    CHECK(StampOfWrite(results[at]) == files.StampOf(batch[at].address));
+  }
+}
+
+void TestFlushFailsOneItemAndWritesTheRest(const ScratchTree &tree) {
+  const Rig rig(tree);
+  fs::create_directories(rig.Folder(2));
+  SyncLog log;
+  ConfigFiles files(rig.layout, rig.walk, std::ref(log));
+  const auto results = files.Flush(Batch());
+  CHECK(results.size() == 3);
+  CHECK(results[0].has_value());
+  CHECK(results[1].has_value());
+  CHECK(FailedWith(results[2], ENOENT));
+  CHECK(Slurp(rig.File(2)) == "one\n");
+  // The failed item's folder is never made, nor synced.
+  CHECK(!Exists(rig.Folder(3)));
+  CHECK(log.events == std::vector<std::string>({"file", "file", "dir"}));
+}
+
+void TestFlushFailsEveryItemOfAFolderWhoseSyncFails(const ScratchTree &tree) {
+  const Rig rig(tree);
+  fs::create_directories(rig.Folder(2));
+  fs::create_directories(rig.Folder(3));
+  SyncLog log;
+  log.failing = {Stat(rig.Folder(2)).st_ino};
+  ConfigFiles files(rig.layout, rig.walk, std::ref(log));
+  const auto results = files.Flush(Batch());
+  CHECK(FailedWith(results[0], EIO));
+  CHECK(FailedWith(results[1], EIO));
+  CHECK(results[2].has_value());
+}
+
+void TestFlushFailsAnItemWhoseFileSyncFailsAndLeavesNoStaging(
+    const ScratchTree &tree) {
+  const Rig rig(tree);
+  fs::create_directories(rig.Folder(2));
+  Put(rig.File(2), "old\n");
+  int syncs = 0;
+  ConfigFiles files(rig.layout, rig.walk, [&syncs](int) {
+    errno = ENOSPC;
+    return ++syncs == 1 ? -1 : 0;
+  });
+  const std::vector<PendingWrite> batch = {
+      PendingWrite{Config(2, "settings"), "new\n"},
+      PendingWrite{Config(2, "other"), "two\n"}};
+  const auto results = files.Flush(batch);
+  CHECK(FailedWith(results[0], ENOSPC));
+  CHECK(results[1].has_value());
+  CHECK(Slurp(rig.File(2)) == "old\n");
+  CHECK(!Exists(rig.Folder(2) / "settings.kdl.new"));
+}
+
+void TestFlushOfNothingSyncsNothing(const ScratchTree &tree) {
+  const Rig rig(tree);
+  SyncLog log;
+  ConfigFiles files(rig.layout, rig.walk, std::ref(log));
+  CHECK(files.Flush({}).empty());
+  CHECK(log.events.empty());
+}
+
 }  // namespace
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main(int argc, char **argv) {
@@ -388,6 +528,11 @@ int main(int argc, char **argv) {
        TestWriteTakesAFolderOrAFileLeftAtTheStagingName,
        TestWriteFailsWhileTheStagingNameIsStillTaken,
        TestWriteWithNoVersionFolderFails,
+       TestFlushWritesEveryFileBeforeTheFirstSyncAndSyncsEachFolderOnce,
+       TestFlushFailsOneItemAndWritesTheRest,
+       TestFlushFailsEveryItemOfAFolderWhoseSyncFails,
+       TestFlushFailsAnItemWhoseFileSyncFailsAndLeavesNoStaging,
+       TestFlushOfNothingSyncsNothing,
        TestStampOfNeedsARegularFileAndRepairsNothing,
        TestStoredNamesAreTheValidConfigNames});
   return check_status();

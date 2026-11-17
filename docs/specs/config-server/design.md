@@ -406,6 +406,14 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
         errno}>`: R33's newest regular file below.
       - `Write(Address, text) -> Stamp`: R20, a failed `fsync` of the
         file or the folder included.
+      - `Flush(std::span<const PendingWrite>) -> one result per item,
+        each a Stamp or a FileFailure`: R52's batch, used only by
+        `FlushAll`. A `PendingWrite` is an address and its text. It does
+        what `Write` does for each item, in two phases: every staging
+        file is made, written and `fchmod`ed with no `fsync`, then each
+        is `fsync`ed and renamed, its stamp taken, and each distinct
+        folder is `fsync`ed once, so a failed folder sync fails every
+        item in it. A failure of one item leaves the others.
       - `StampOf(Address) -> std::optional<Stamp>`, with no repair, for
         R31 before a write.
       - `StoredNames(Address)`, for the names limit.
@@ -619,7 +627,12 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
       that comes back is found (R40).
     - `Write` creates `<name>.kdl.new` with `O_CREAT | O_EXCL |
       O_NOFOLLOW`, mode 0644, then writes it, `fsync`s it, renames it over
-      the file, `fsync`s the folder and `fstat`s it for the stamp (R20).
+      the file, `fstat`s it for the stamp, then `fsync`s the folder (R20).
+    - `Flush` runs `Write`'s steps in two phases over a batch (see the
+      port): the folders are `fsync`ed once each, after every rename, and
+      the stamp is taken right after each rename. Its `fsync` is a
+      function the constructor takes, `::fsync` by default, so a test
+      sees every sync.
     - `Prepare` removes a leftover `.kdl.new` of any kind, and a leftover
       `.Copy` of any kind beside each folder it checks (R24).
   - `watcher.{h,cc}`: `Watcher` over one `inotify` descriptor:
@@ -937,8 +950,10 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
   out its backoff. It then connects, sends `hello` and `open`, and gets
   `opened`. It re-sends the unacknowledged edits, merged, and the
   listeners get one change event.
-- **Shutdown** (R52, Q4): `SIGTERM` ends `Run`, then `FlushAll`, trying
-  each failing write once more, then the socket is removed and the server
+- **Shutdown** (R52, Q4): `SIGTERM` ends `Run`, then `FlushAll`, which
+  hands every unwritten entry's text to `Files::Flush` in one batch (one
+  `fsync` per file and one per folder, after every file is written), then
+  tries the entries that failed in a second batch, then the socket is removed and the server
   exits 0. `SIGHUP` is ignored.
 - **Init** (R54 to R57): before the loop, `services_step_prepare` gives
   the roots. The loop starts the config server, then the seat helper and
@@ -956,7 +971,8 @@ Every process here has one thread.
   - `Configs` owns every open config's state and which client has which
     config open. `Watcher` owns the inotify descriptor and its watch
     table.
-  - Writes run on the loop's one thread, each with two `fsync`s, so a
+  - Writes run on the loop's one thread, each with two `fsync`s (but a
+    `FlushAll` syncs each folder once), so a
     burst of due writes delays every reply by their sum. That stall is
     accepted for the handful of configs a session writes at once; no
     worker thread is added.
@@ -1054,7 +1070,10 @@ Every process here has one thread.
     renamed away and made again, then its file edited. `test_copy` has a
     neighbouring `<app>.new` app folder that a repair leaves alone.
     `test_config_files` finds a FIFO, and a file swapped after the
-    walk's stat, unreadable without blocking.
+    walk's stat, unreadable without blocking. It pins `Flush`: every
+    staging file exists before the first `fsync`, each folder is synced
+    once and after every rename, and a failing item leaves the others
+    written. The core's fake `Files` pins `FlushAll`'s two batches.
   - **`config-integration`:** `test_server` forks the server, running
     `Server::Run` without the sandbox. Its child drops to an unused uid, so
     the server has no capability and doesn't own the test's other entries.
@@ -1066,6 +1085,8 @@ Every process here has one thread.
     - R76 with a reserved folder owned by root;
     - R52 with `SIGTERM` then `SIGHUP`;
     - Q4's 64 unwritten configs.
+    - R52's flush of configs in one folder: every file written before
+      the first sync, a retry of a failure, the results per item.
 
     What it leaves out needs init or QEMU: R49, R51 and R53.
   - **`config-sys`:** `test_engine` against a scripted server on a socket
@@ -1363,3 +1384,4 @@ whose name has a folder.
 | 2026-11-16 | Testing | The final sandbox list gains `recvfrom`, which `Receive` makes when it peeks to tell a hang-up from an empty message | Rebuild 4.8: the smoke test's server was killed on call 45 once a client hung up; the spike's kit peeked another way |
 | 2026-11-16 | Server core | `Entry` lives in `entry.{h,cc}` and `CapClass` in `ports.h`; the server's registry result is `OpenedConfig` (the library's `OpenResult` shares its namespace); `config-registry-wire` covers `entry.*` | architecture-reviewer 1 and 4, spec-reviewer 10 (rebuild 1): the design lagged the names the build chose |
 | 2026-11-16 | Server core | A connection is ended as soon as its outbox is overfull, in `Hub::Push` and `Hub::Deliver`; the outbox merges into the newest held change event of the handle, never across a reply, and counts replies only against 64 | security-reviewer 1, bug-reviewer 6 (rebuild 1) |
+| 2026-11-17 | Server core, Server edges, State and concurrency, Testing | `Files` gains `Flush(batch)`, used only by `FlushAll`: every staging file is written first, then each is `fsync`ed and renamed, and each folder is `fsync`ed once; `Entry::WriteNow` splits into a prepare and a finish step; `ConfigFiles` takes its `fsync` as a function; the per-folder `fsync` is chosen over `syncfs`, which would add a syscall to the sandbox list | performance-reviewer 1 (rebuild 1): 64 configs cost 128 serial flushes against R52's 2 s; user decision to build the fallback now |

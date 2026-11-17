@@ -3,10 +3,15 @@
 #ifndef SOLIBRE_CONFIG_SERVER_SYS_CONFIG_FILES_H_
 #define SOLIBRE_CONFIG_SERVER_SYS_CONFIG_FILES_H_
 
+#include <unistd.h>
+
 #include <expected>
+#include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "kit/unique_fd.h"
@@ -21,8 +26,9 @@ class ConfigFiles : public Files {
   /// The files under the roots `layout` names, walked and repaired by `tree`.
   /// Both must outlive it. It opens a root afresh on each call, so a root
   /// that comes back is found (R40).
-  ConfigFiles(const Layout &layout, const Tree &tree)
-      : layout_(layout), tree_(tree) {}
+  ConfigFiles(const Layout &layout, const Tree &tree,
+              std::function<int(int)> sync = ::fsync)
+      : layout_(layout), tree_(tree), sync_(std::move(sync)) {}
 
   std::expected<Prepared, FileFailure> Prepare(const Address &address) override;
   std::expected<FileText, FileFailure> Read(const Address &address) override;
@@ -31,6 +37,8 @@ class ConfigFiles : public Files {
   std::optional<Source> FindSource(const Address &address) override;
   std::expected<Stamp, FileFailure> Write(const Address &address,
                                           std::string_view text) override;
+  std::vector<std::expected<Stamp, FileFailure>> Flush(
+      std::span<const PendingWrite> batch) override;
   std::optional<Stamp> StampOf(const Address &address) override;
   std::vector<std::string> StoredNames(const Address &address) override;
 
@@ -47,6 +55,8 @@ class ConfigFiles : public Files {
   const Layout &layout_;
   const Tree &tree_;
   // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
+  /// Flushes a descriptor to the disk: `::fsync`, or a test's own.
+  std::function<int(int)> sync_;
 };
 
 }  // namespace solibre::config
