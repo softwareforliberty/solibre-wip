@@ -501,7 +501,6 @@ void TestFlushOfNothingSyncsNothing(const ScratchTree &tree) {
 }
 
 }  // namespace
-
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main(int argc, char **argv) {

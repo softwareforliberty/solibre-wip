@@ -108,7 +108,7 @@ void Engine::DiscardUnread() {
   // A socket closed with a message still unread resets the connection, and
   // the server then loses what it hasn't read of ours (R12). Nothing more may
   // arrive once reading is shut, and what has is read away.
-  ::shutdown(socket_.Get(), SHUT_RD);
+  static_cast<void>(::shutdown(socket_.Get(), SHUT_RD));
   while (true) {
     const auto incoming = kit::Receive(socket_.Get(), kMaxMessageBytes);
     if (!incoming.has_value() || incoming->closed) {

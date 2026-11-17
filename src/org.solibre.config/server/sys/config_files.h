@@ -23,11 +23,13 @@ namespace solibre::config {
 
 class ConfigFiles : public Files {
  public:
+  /// Makes a file's bytes durable; `::fsync` outside the tests.
+  using SyncFn = std::function<int(int)>;
+
   /// The files under the roots `layout` names, walked and repaired by `tree`.
   /// Both must outlive it. It opens a root afresh on each call, so a root
   /// that comes back is found (R40).
-  ConfigFiles(const Layout &layout, const Tree &tree,
-              std::function<int(int)> sync = ::fsync)
+  ConfigFiles(const Layout &layout, const Tree &tree, SyncFn sync = ::fsync)
       : layout_(layout), tree_(tree), sync_(std::move(sync)) {}
 
   std::expected<Prepared, FileFailure> Prepare(const Address &address) override;
@@ -56,7 +58,7 @@ class ConfigFiles : public Files {
   const Tree &tree_;
   // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
   /// Flushes a descriptor to the disk: `::fsync`, or a test's own.
-  std::function<int(int)> sync_;
+  SyncFn sync_;
 };
 
 }  // namespace solibre::config

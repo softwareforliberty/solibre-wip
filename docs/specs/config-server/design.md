@@ -377,9 +377,9 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
       bytes it keeps for `EPOLLOUT`. Past 256 KiB kept, it drops the
       connection, which reconnects and re-sends merged (R16, R17).
     - It prints R18's line, and destruction does R12's last send. It then
-      shuts reading and reads away what the server sent that nobody
-      read: a socket closed with a message unread resets the connection,
-      and the server would lose the writes it hadn't read yet.
+      shuts reading and reads away what the server sent that nobody read:
+      a socket closed with a message unread resets the connection, and the
+      server would lose the writes it hadn't read yet.
     - It uses the monotonic clock.
 
 ### Server core: `<C>/server/core/` (pure)
@@ -410,13 +410,14 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
       - `Write(Address, text) -> Stamp`: R20, a failed `fsync` of the
         file or the folder included.
       - `Flush(std::span<const PendingWrite>) -> one result per item,
-        each a Stamp or a FileFailure`: R52's batch, used only by
-        `FlushAll`. A `PendingWrite` is an address and its text. It does
-        what `Write` does for each item, in two phases: every staging
-        file is made, written and `fchmod`ed with no `fsync`, then each
-        is `fsync`ed and renamed, its stamp taken, and each distinct
-        folder is `fsync`ed once, so a failed folder sync fails every
-        item in it. A failure of one item leaves the others.
+        each a Stamp or a FileFailure`: the primitive, which `FlushAll`
+        calls (R52's batch) and `Write` is a batch of one. A
+        `PendingWrite` is an address and its text. It does what `Write`
+        does for each item, in three phases: every staging file is made,
+        written and `fchmod`ed with no `fsync`, then each is `fsync`ed and
+        renamed, its stamp taken, and each distinct folder is `fsync`ed
+        once, after every rename, so a failed folder sync fails every item
+        in it. A failure of one item leaves the others.
       - `StampOf(Address) -> std::optional<Stamp>`, with no repair, for
         R31 before a write.
       - `StoredNames(Address)`, for the names limit.
@@ -667,10 +668,12 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     `Hub::Flushed`. It `Unwatch`es and closes `TakeEnded()`'s
     connections, calling `Hub::Closed`, and arms the timer at
     `NextDue()`. It reads a connection before it sends to it. A send that
-    fails for good (`EPIPE`: a closing client has shut its reading side,
-    R12) drops what is held for that connection and reads what the peer
-    left, so its last `write` and `close` are heard; the connection ends
-    when the receive side sees the peer gone. After the loop returns on
+    fails for good (`EPIPE` or `ECONNRESET`: a closing client has shut
+    its reading side, R12) drops what is held for that connection and
+    reads what the peer left, so its last `write` and `close` are heard;
+    the connection ends when the receive side sees the peer gone. Any
+    other send error ends the connection once what the peer sent is
+    read. After the loop returns on
     `SIGTERM`, it calls
     `FlushAll`, then removes the socket (R52).
   - `socket.{h,cc}`: R50's clearing of the socket's path, then `kit::Bind`
@@ -1085,7 +1088,7 @@ Every process here has one thread.
     walk's stat, unreadable without blocking. It pins `Flush`: every
     staging file exists before the first `fsync`, each folder is synced
     once and after every rename, and a failing item leaves the others
-    written. The core's fake `Files` pins `FlushAll`'s two batches.
+    written. The core's fake `Files` pins `FlushAll`'s chunks of 64 and the retry round.
   - **`config-integration`:** `test_server` forks the server, running
     `Server::Run` without the sandbox. Its child drops to an unused uid, so
     the server has no capability and doesn't own the test's other entries.
@@ -1440,3 +1443,4 @@ whose name has a folder.
 | 2026-11-17 | Server edges, Server core, Testing | `Server` reads a connection before it sends to it, and a send that fails for good drops what is held and goes on reading, so a closing client's last `write` and `close` are heard (R12, R21); `FlushAll` hands `Files::Flush` at most 64 items at a time, and `Write` is a `Flush` of one; the Hand edit flow names R30's 200 ms quiet and 800 ms cap; the integration list drops an R52 flush scenario that `test_config_files` and `test_states` pin | bug-reviewer 1, resource-leak-reviewer 1, cleanliness-reviewer 1 and 2, spec-reviewer 3 and 4 (rebuild 2): two descriptors an item for a batch past about 450 configs failed with `EMFILE`; the drain still lost a write when the server sent first |
 | 2026-11-17 | Testing | The integration test gains an R41 scenario through a forwarding `Files` with a failing `Read`, and holds the server with `SIGSTOP` for R31 and R12 instead of racing a timing window; its waits are on what is seen; the leave-out paragraph no longer names R41 | spec-reviewer 1, test-reviewer 1, 2 and 3 (rebuild 2); the R62 wording is left to the user |
 | 2026-11-17 | Testing | The R16 unsent-drop scenario and the leave-out paragraph are added; the leave-out paragraph names only R16's undecodable or misfit message and R18's `unsupported-version` as left to `config-sys`, and a scenario covers R18's `write` refusal through the 1000 writes a second limit, settling the R62 wording | spec-reviewer 1 and 3 (rebuild 3) |
+| 2026-11-17 | Server edges, Server core, Testing | A send that fails with `ECONNRESET` is treated like `EPIPE`, and any other send error ends the connection once what the peer sent is read; the port describes `Flush` once, as the three-phase primitive with `Write` a batch of one; the fake pins `FlushAll`'s chunks of 64 | bug-reviewer 1 (rebuild 3), architecture-reviewer 2 (rebuild 4) |

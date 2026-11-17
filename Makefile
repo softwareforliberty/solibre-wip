@@ -464,7 +464,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
-    # The library's sys layer names its server's socket from the bundle id.
+    # The library's sys layer names its server's socket from the bundle id, so
+    # this variable holds a preprocessor define as well as include flags.
     CXX_INCLUDES_config-sys   := -Isrc/$(SERVICE_KIT_BUNDLE) \
         -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
     CXX_INCLUDES_device-helper-core := -Isrc/$(DISPLAY_BUNDLE)/device-helper

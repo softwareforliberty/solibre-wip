@@ -101,9 +101,11 @@ class Hub {
   void End(ConnId id, const std::string &problem, double now);
   /// Ends the connection, once: its configs are closed (R21).
   void MarkEnded(ConnId id, Conn &conn, double now);
+  /// Holds each notice for the connections it names, then checks their limits.
   void Deliver(const std::vector<Notice> &notices, double now);
   /// Holds a reply, which ends the connection once it holds too much (R46).
   void Push(ConnId id, Conn &conn, const ServerMessage &message, double now);
+  /// Ends the connection when it holds more than R46 allows.
   void EndIfOverfull(ConnId id, const Conn &conn, double now);
   [[nodiscard]] std::size_t LimitedCount() const;
 

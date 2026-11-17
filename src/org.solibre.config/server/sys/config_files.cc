@@ -92,7 +92,7 @@ std::expected<Stamp, int> StampOfOpen(int file) {
   return ToStamp(info);
 }
 
-using SyncFn = std::function<int(int)>;
+using SyncFn = ConfigFiles::SyncFn;
 
 std::expected<void, int> Sync(const SyncFn &sync, int fd) {
   if (sync(fd) != 0) {
