@@ -858,8 +858,8 @@ void TestAPressIsRoutedByTheLogicalPositionAtScaleTwo() {
   CHECK(press != pointers.end());
   if (press != pointers.end()) {
     // Relative to the content box at logical (40, 72).
-    CHECK(press->x == 110);
-    CHECK(press->y == 78);
+    CHECK(press->x == 110 * 256);
+    CHECK(press->y == 78 * 256);
   }
 }
 

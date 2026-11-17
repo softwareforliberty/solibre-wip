@@ -52,6 +52,10 @@ struct PixelRect {
 /// `rect`, a length in logical units, in device pixels.
 [[nodiscard]] RectF ToDevice(const RectF &rect, double scale);
 
+/// Points in a logical unit: `pointer` events carry points (scene-workers
+/// R38).
+inline constexpr int kPointsPerUnit = 256;
+
 /// The scale rounded to the nearest 1/256, which both programs use for every
 /// length they draw or size (scene-workers Definitions).
 [[nodiscard]] double RoundScale(double scale);

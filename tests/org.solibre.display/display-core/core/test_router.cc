@@ -122,19 +122,30 @@ void TestEnteringAContentBoxSendsEnterThenMotionThenLeave() {
   Expect(enter.size() == 1);
   Expect(enter.at(0).kind == worker::PointerKind::kEnter);
   Expect(enter.at(0).window == 1);
-  Expect(enter.at(0).x == 10 && enter.at(0).y == 20);
+  Expect(enter.at(0).x == 10 * 256 + 128 && enter.at(0).y == 20 * 256 + 128);
   Expect(enter.at(0).button == worker::Button::kNone);
   Expect(Cards(routed) == 0);
   routed = rig.Move(inside.x + 5, inside.y);
   const auto motion = Workers<worker::Pointer>(routed);
   Expect(motion.size() == 1);
   Expect(motion.at(0).kind == worker::PointerKind::kMotion);
-  Expect(motion.at(0).x == 15);
+  Expect(motion.at(0).x == 15 * 256 + 128);
   routed = rig.Move(900, 700);
   const auto leave = Workers<worker::Pointer>(routed);
   Expect(leave.size() == 1);
   Expect(leave.at(0).kind == worker::PointerKind::kLeave);
   Expect(Cards(routed) == 1);
+}
+
+void TestAPositionBetweenUnitsKeepsItsFractionInPoints() {
+  Rig rig;
+  // A scale of 1.5 puts the pointer at thirds of a logical unit.
+  const PointF inside = rig.In(2.0 + 1.0 / 3.0, 4.75);
+  const auto routed = rig.Move(inside.x, inside.y);
+  const auto enter = Workers<worker::Pointer>(routed);
+  Expect(enter.size() == 1);
+  Expect(enter.at(0).x == 2 * 256 + 85);
+  Expect(enter.at(0).y == 4 * 256 + 192);
 }
 
 void TestAPressInTheContentRaisesFocusesAndGrabsUntilEveryButtonIsUp() {
@@ -162,7 +173,7 @@ void TestAPressInTheContentRaisesFocusesAndGrabsUntilEveryButtonIsUp() {
   routed = rig.Move(900, 700);
   Expect(Workers<worker::Pointer>(routed).at(0).kind ==
          worker::PointerKind::kMotion);
-  Expect(Workers<worker::Pointer>(routed).at(0).x > 200);
+  Expect(Workers<worker::Pointer>(routed).at(0).x > 200 * 256);
   Expect(Cards(routed) == 0);
   routed = rig.Release(900, 700);
   Expect(Workers<worker::Pointer>(routed).size() == 1);
@@ -330,6 +341,7 @@ void TestAbsoluteMotionIsRoutedLikeRelativeMotion() {
 int main() {
   TestMotionOverNoWindowIsTheCards();
   TestEnteringAContentBoxSendsEnterThenMotionThenLeave();
+  TestAPositionBetweenUnitsKeepsItsFractionInPoints();
   TestAPressInTheContentRaisesFocusesAndGrabsUntilEveryButtonIsUp();
   TestAMiddlePressIsRoutedAndOtherButtonsAreIgnored();
   TestAPressOverNoWindowGivesTheCardEverythingUntilTheRelease();

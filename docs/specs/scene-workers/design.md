@@ -531,7 +531,10 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     scale) -> Region` the damage of a commit: each changed node's old and new
     box.
   - `core/regions.h`: `RegionTracker` turns pointer events into region
-    events (R29).
+    events (R29). A `pointer` event's `x` and `y` are points, 1/256 of a
+    logical unit (`kPointsPerUnit` in `drawing/geometry.h`): the router
+    sends the floor of the position times 256 and the tracker compares
+    them with the nodes' boxes in points.
   - `core/window_buffers.h`: two buffer slots per window, each held or
     released, each with a `DamageTracker`. `Pick()` gives a released slot.
   - `core/worker.h`: `Worker`, the coordinator, over a `WorkerOutput` port.
@@ -1162,3 +1165,4 @@ folders under their new paths.
 | 2026-11-15 | Flows (Crash and restart) | The core starts the new worker 3 s after the crash (`AppState` holds the time), as the spec's R47 now says. | As the spec's change log. |
 | 2026-11-15 | Flows (Crash and restart) | The 3 s delay is reverted: `OnEnded` starts the new worker at once, and `AppState` keeps no restart time. | The user's answer after the spike, as the spec's change log; spike-1 architecture-reviewer 5, bug-reviewer 8. |
 | 2026-11-16 | Display core (`display_model`, `windows`) | `OnEnded` finds the worker by its pid and removes its reconnect socket through `CoreOutput::RemoveReconnectSocket`; a quiet end erases the app, an exit of 0 not caused by the core removes the app's windows and closes its copy, any other end is the crash. `OnChannelClosed` kills a worker without a line (its end is then a crash). A crash marks every window of the app unresponsive and awaited, and a window the new worker creates again takes the worker, title and size and keeps its place, stacking and focus; its first `frame` ends the mark unless the worker is stuck or its app gone. `Window::shown_worker` says whose buffer `shown` is, so `release` and the buffer table are touched only by the worker that owns the buffer. | Building 5.6: R47 and the spike-1 bug-reviewer 1 lesson (the old and new workers' buffer ids collided). |
+| 2026-11-17 | Worker core (`regions`), display core (`router`) | `pointer`'s `x` and `y` are points as the spec says: the router sends `floor(position * 256)` from the content box, and `RegionTracker` compares points with boxes in points; `kPointsPerUnit` is in `drawing/geometry.h`. | The core sent whole logical units and the worker read them so, which lost the fraction at fractional scales and did not match R38 and the interface table; found running 6.1. |

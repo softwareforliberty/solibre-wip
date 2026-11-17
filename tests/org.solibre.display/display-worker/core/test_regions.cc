@@ -73,9 +73,18 @@ class Fixture {
   SceneTrees trees_;
 };
 
+// Points are 1/256 of a logical unit, as the spec says of `pointer`.
+constexpr int kPointsPerUnit = 256;
+
+// A pointer event at a whole logical position.
 worker::Pointer At(worker::PointerKind kind, int x, int y,
                    worker::Button button = worker::Button::kLeft) {
-  return {1, kind, button, x, y};
+  return {1, kind, button, x * kPointsPerUnit, y * kPointsPerUnit};
+}
+
+// A pointer event at a position given in points.
+worker::Pointer AtPoints(worker::PointerKind kind, int x, int y) {
+  return {1, kind, worker::Button::kLeft, x, y};
 }
 
 using Events = std::vector<app::Region>;
@@ -196,6 +205,33 @@ void TestAReleaseWithNoPressGivesNothing() {
              .empty());
 }
 
+void TestRegionEdgesAreHeldToTheOnePointNotTheWholeUnit() {
+  const Fixture fixture;
+  // Region 5 starts at 10 units: a point short of it is outside, and a point
+  // short of the end at 60 units is inside.
+  RegionTracker outside;
+  Expect(outside
+             .OnPointer(
+                 1, fixture.Tree(),
+                 AtPoints(worker::PointerKind::kPress, 10 * 256 - 1, 20 * 256))
+             .empty());
+  RegionTracker inside;
+  Expect(Pairs(inside.OnPointer(
+             1, fixture.Tree(),
+             AtPoints(worker::PointerKind::kPress, 10 * 256, 20 * 256))) ==
+         Wanted{{5, RegionKind::kPressed}});
+  RegionTracker end;
+  Expect(Pairs(end.OnPointer(1, fixture.Tree(),
+                             AtPoints(worker::PointerKind::kPress,
+                                      39 * 256 + 255, 20 * 256))) ==
+         Wanted{{5, RegionKind::kPressed}});
+  RegionTracker past;
+  Expect(
+      past.OnPointer(1, fixture.Tree(),
+                     AtPoints(worker::PointerKind::kPress, 60 * 256, 20 * 256))
+          .empty());
+}
+
 void TestAPressOverNoRegionStartsNothingToRelease() {
   const Fixture fixture;
   RegionTracker tracker;
@@ -284,6 +320,7 @@ int main() {
   TestAReleaseElsewhereGivesReleasedToTheSameRegionAndNoClick();
   TestAReleaseOverAnotherRegionIsNoClickOfIt();
   TestAReleaseWithNoPressGivesNothing();
+  TestRegionEdgesAreHeldToTheOnePointNotTheWholeUnit();
   TestAPressOverNoRegionStartsNothingToRelease();
   TestTheReleaseEndsThePress();
   TestOnlyTheLeftButtonCounts();

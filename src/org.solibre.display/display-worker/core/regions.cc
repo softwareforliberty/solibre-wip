@@ -4,6 +4,7 @@
 #include <ranges>
 #include <vector>
 
+#include "drawing/geometry.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene_tree.h"
@@ -22,8 +23,10 @@ struct Visit {
   int y;
 };
 
+// Whether the point, in points, is in the box, in logical units.
 bool Holds(const UnitRect &box, int x, int y) {
-  return x >= box.x && x < box.Right() && y >= box.y && y < box.Bottom();
+  return x >= box.x * kPointsPerUnit && x < box.Right() * kPointsPerUnit &&
+         y >= box.y * kPointsPerUnit && y < box.Bottom() * kPointsPerUnit;
 }
 
 // The last region in tree order that holds the point, from one walk of the

@@ -32,12 +32,17 @@ worker::Button ButtonOf(Button button) {
   return worker::Button::kNone;
 }
 
-// The pointer's place in points from the window's content box.
+// A length in logical units as points, the whole points it holds.
+std::int32_t Points(double units) {
+  return static_cast<std::int32_t>(std::floor(units * kPointsPerUnit));
+}
+
+// The pointer's place in points (1/256 logical unit) from the window's content
+// box.
 worker::Pointer PointerAt(const Window &window, worker::PointerKind kind,
                           worker::Button button, const PointF &position) {
-  return {window.key.id, kind, button,
-          static_cast<std::int32_t>(std::floor(position.x - window.content.x)),
-          static_cast<std::int32_t>(std::floor(position.y - window.content.y))};
+  return {window.key.id, kind, button, Points(position.x - window.content.x),
+          Points(position.y - window.content.y)};
 }
 
 void Send(std::vector<Routed> &out, const WindowKey &window,

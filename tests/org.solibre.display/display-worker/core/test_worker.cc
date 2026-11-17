@@ -254,11 +254,11 @@ void TestPointerEventsOfARegionBecomeRegionEventsForTheApp() {
   rig.output.ForgetLog();
   Expect(rig.worker
              .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
-                                     worker::Button::kLeft, 15, 15})
+                                     worker::Button::kLeft, 15 * 256, 15 * 256})
              .has_value());
   Expect(rig.worker
              .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
-                                     worker::Button::kLeft, 15, 15})
+                                     worker::Button::kLeft, 15 * 256, 15 * 256})
              .has_value());
   Expect(
       (rig.output.Log() == Log{"app region 5 pressed", "app region 5 released",
@@ -271,7 +271,7 @@ void TestAPointerEventForAWindowItDoesNotHaveIsIgnored() {
   rig.output.ForgetLog();
   Expect(rig.worker
              .OnCore(worker::Pointer{2, worker::PointerKind::kPress,
-                                     worker::Button::kLeft, 15, 15})
+                                     worker::Button::kLeft, 15 * 256, 15 * 256})
              .has_value());
   Expect(rig.output.Log().empty());
 }
