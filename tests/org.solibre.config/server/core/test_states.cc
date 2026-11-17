@@ -23,10 +23,10 @@ namespace {
 using solibre::config::ClientRef;
 using solibre::config::Notice;
 using solibre::config::Value;
-using Rig = solibre::config::testing::ConfigsRig;
 using solibre::config::testing::Path;
 using solibre::config::testing::SettingsAddress;
 using solibre::config::testing::SettingsTree;
+using Rig = solibre::config::testing::ConfigsRig;
 
 constexpr ClientRef kA{.conn = 1, .handle = 1};
 constexpr ClientRef kB{.conn = 2, .handle = 1};
@@ -421,12 +421,17 @@ void TestFlushAllWritesChangesStillInTheirDebounce() {
   CHECK(Has(rig.Text(), "a \"w\""));
 }
 
-void TestAConfigClosedWithAFailingWriteIsKeptAndWrittenWhenTheDiskReturns() {
-  Rig rig;
+// A client opens, writes a key the full disk refuses, and closes.
+void CloseWithAFailingWrite(Rig &rig) {
   rig.Open(kA);
   rig.files.write_error = kNoSpace;
   rig.Write(kA, {Path("a", Value::String("kept"))}, 0);
   rig.Close(kA, 10);
+}
+
+void TestAConfigClosedWithAFailingWriteIsKeptAndWrittenWhenTheDiskReturns() {
+  Rig rig;
+  CloseWithAFailingWrite(rig);
   CHECK(rig.configs.EntryCount() == 1);
   CHECK(!rig.watches.watched.contains(SettingsAddress()));
   rig.files.write_error = 0;
@@ -438,10 +443,7 @@ void TestAConfigClosedWithAFailingWriteIsKeptAndWrittenWhenTheDiskReturns() {
 
 void TestAKeptConfigReopenedIsWatchedAgain() {
   Rig rig;
-  rig.Open(kA);
-  rig.files.write_error = kNoSpace;
-  rig.Write(kA, {Path("a", Value::String("kept"))}, 0);
-  rig.Close(kA, 10);
+  CloseWithAFailingWrite(rig);
   CHECK(!rig.watches.watched.contains(SettingsAddress()));
   rig.Open(kA, SettingsTree(), SettingsAddress(), 20);
   CHECK(rig.watches.watched.contains(SettingsAddress()));

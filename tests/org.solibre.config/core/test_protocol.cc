@@ -12,11 +12,11 @@
 #include <limits>
 #include <span>
 #include <string>
-#include <utility>
 #include <variant>
 #include <vector>
 
 #include "../../support/check.h"
+#include "../spec_builders.h"
 #include "core/schema.h"
 #include "core/types.h"
 #include "core/values.h"
@@ -40,7 +40,6 @@ using solibre::config::Encode;
 using solibre::config::EncodedSchemaSize;
 using solibre::config::EncodedSize;
 using solibre::config::Hello;
-using solibre::config::KeySpec;
 using solibre::config::KeyValue;
 using solibre::config::Kind;
 using solibre::config::MapEnumOp;
@@ -58,6 +57,8 @@ using solibre::config::WireRefusal;
 using solibre::config::WireScope;
 using solibre::config::Write;
 using solibre::config::Written;
+using solibre::config::testing::GroupSpec;
+using solibre::config::testing::Spec;
 
 using Bytes = std::vector<std::byte>;
 
@@ -74,27 +75,6 @@ Bytes BytesOf(std::initializer_list<int> values) {
 template <typename Message>
 Bytes Wire(const Message &message) {
   return Encode(message);
-}
-
-KeySpec Spec(const std::string &path, Kind kind, Value default_value,
-             Constraints limits = {}) {
-  KeySpec spec;
-  spec.name = path.substr(
-      path.rfind('/') == std::string::npos ? 0 : path.rfind('/') + 1);
-  spec.path = path;
-  for (const char c : path) {
-    spec.depth += c == '/' ? 1U : 0U;
-  }
-  spec.kind = kind;
-  spec.default_value = std::move(default_value);
-  spec.constraints = std::move(limits);
-  return spec;
-}
-
-KeySpec GroupSpec(const std::string &path) {
-  KeySpec spec = Spec(path, Kind{}, Value::Bool(false));
-  spec.is_group = true;
-  return spec;
 }
 
 // A schema with a group, every kind of key, a list default and a step of

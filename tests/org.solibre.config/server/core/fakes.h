@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../spec_builders.h"
 #include "core/schema.h"
 #include "core/types.h"
 #include "core/values.h"
@@ -209,35 +210,6 @@ class FakeLog : public Log {
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-emplace)
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-
-/// A key or group for a test schema.
-inline KeySpec KeyEntry(const std::string &path, Kind kind, Value fallback,
-                        unsigned depth, bool group = false) {
-  KeySpec spec;
-  spec.path = path;
-  const std::size_t slash = path.rfind('/');
-  spec.name = path.substr(slash == std::string::npos ? 0 : slash + 1);
-  spec.depth = depth;
-  spec.is_group = group;
-  spec.kind = kind;
-  spec.default_value = std::move(fallback);
-  return spec;
-}
-
-/// Version 2 with foo (a string, "bar"), g/a (an int, 1), g/h/b (a bool, true)
-/// and last (a double, 2.5), as key ids 0 to 3.
-inline SchemaTree NestedTree() {
-  SchemaTree tree;
-  tree.version = 2;
-  tree.Add(
-      KeyEntry("foo", Kind{Base::kString, false}, Value::String("bar"), 0));
-  tree.Add(KeyEntry("g", Kind{}, Value::Bool(false), 0, true));
-  tree.Add(KeyEntry("g/a", Kind{Base::kInt, false}, Value::Int(1), 1));
-  tree.Add(KeyEntry("g/h", Kind{}, Value::Bool(false), 1, true));
-  tree.Add(KeyEntry("g/h/b", Kind{Base::kBool, false}, Value::Bool(true), 2));
-  tree.Add(KeyEntry("last", Kind{Base::kDouble, false}, Value::Double(2.5), 0));
-  return tree;
-}
 
 /// Version 2 with a (a string, "x"), n (an int from 0 to 10, 1) and g/b (a
 /// bool, true), as key ids 0 to 2.

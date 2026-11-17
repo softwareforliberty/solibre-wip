@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../spec_builders.h"
 #include "core/schema.h"
 #include "core/types.h"
 #include "core/values.h"
@@ -427,6 +428,110 @@ void TestOnly63NamesStoredStillOpensANewOne() {
             .has_value());
 }
 
+// A config of its own app id that fails to write: a client of `cap_class`
+// opens it and writes a key while the files refuse every write.
+void FailingConfig(Rig &rig, int index, CapClass cap_class) {
+  const ClientRef client{.conn = static_cast<std::uint32_t>(100 + index),
+                         .handle = 1};
+  rig.Open(client, Tree(), Where("settings", "org.f" + std::to_string(index)),
+           0, cap_class);
+  rig.Write(client, {Path("a", Value::String("w"))}, 0);
+  rig.Tick(2000);
+}
+
+// Whether a client of `cap_class` may open a config no one holds.
+bool CanOpenAnother(Rig &rig, CapClass cap_class) {
+  const auto opened =
+      rig.configs.Open(ClientRef{.conn = 9000, .handle = 1}, cap_class,
+                       Where("probe", "org.probe"), Tree(), 3000);
+  if (opened.has_value()) {
+    rig.Close(ClientRef{.conn = 9000, .handle = 1}, 3001);
+  } else {
+    CHECK(opened.error() == OpenProblem::kTooManyKept);
+  }
+  return opened.has_value();
+}
+
+void TestAnOpenIsRefusedOnceSixtyFourConfigsFailExceptForTheExempt() {
+  Rig rig;
+  rig.files.write_error = 28;
+  for (int i = 0; i < 63; ++i) {
+    FailingConfig(rig, i, CapClass::kOther);
+  }
+  CHECK(CanOpenAnother(rig, CapClass::kOther));
+  CHECK(CanOpenAnother(rig, CapClass::kApp));
+  FailingConfig(rig, 63, CapClass::kOther);
+  CHECK(!CanOpenAnother(rig, CapClass::kOther));
+  CHECK(!CanOpenAnother(rig, CapClass::kApp));
+  CHECK(CanOpenAnother(rig, CapClass::kExempt));
+}
+
+void TestOneFailingConfigRefusesNoOpen() {
+  Rig rig;
+  rig.files.write_error = 28;
+  FailingConfig(rig, 0, CapClass::kApp);
+  CHECK(CanOpenAnother(rig, CapClass::kOther));
+  CHECK(CanOpenAnother(rig, CapClass::kApp));
+}
+
+void TestAnAppsOpenIsRefusedOnceFortyEightConfigsFailForAppWrites() {
+  Rig rig;
+  rig.files.write_error = 28;
+  for (int i = 0; i < 47; ++i) {
+    FailingConfig(rig, i, CapClass::kApp);
+  }
+  CHECK(CanOpenAnother(rig, CapClass::kApp));
+  FailingConfig(rig, 47, CapClass::kApp);
+  CHECK(!CanOpenAnother(rig, CapClass::kApp));
+  // Only an app's open is held back by what apps wrote; another class's is
+  // held back at 64 failing configs.
+  CHECK(CanOpenAnother(rig, CapClass::kOther));
+  CHECK(CanOpenAnother(rig, CapClass::kExempt));
+}
+
+void TestFailingConfigsOtherClassesWroteDoNotCountAgainstAnApp() {
+  Rig rig;
+  rig.files.write_error = 28;
+  for (int i = 0; i < 48; ++i) {
+    FailingConfig(rig, i, CapClass::kOther);
+  }
+  CHECK(CanOpenAnother(rig, CapClass::kApp));
+}
+
+// A config held unwritten, for a flush: a client opens and writes a key.
+void UnwrittenConfig(Rig &rig, int index) {
+  const ClientRef client{.conn = static_cast<std::uint32_t>(100 + index),
+                         .handle = 1};
+  rig.Open(client, Tree(), Where("settings", "org.u" + std::to_string(index)));
+  rig.Write(client, {Path("a", Value::String("w"))}, 0);
+}
+
+void TestFlushAllWritesEveryUnwrittenConfigInBatchesOfSixtyFour() {
+  Rig rig;
+  for (int i = 0; i < 130; ++i) {
+    UnwrittenConfig(rig, i);
+  }
+  CHECK(rig.configs.NextDue().has_value());
+  rig.files.batches.clear();
+  rig.configs.FlushAll(10);
+  CHECK(rig.files.batches.size() == 3);
+  CHECK(rig.files.batches[0].size() == 64);
+  CHECK(rig.files.batches[1].size() == 64);
+  CHECK(rig.files.batches[2].size() == 2);
+  CHECK(!rig.configs.NextDue().has_value());
+  CHECK(Has(rig.Text(Where("settings", "org.u129")), "a \"w\""));
+}
+
+void TestTheNextDueTimeIsTheEarliestOfTheConfigs() {
+  Rig rig;
+  // The config sorted first is the one written last.
+  rig.Open(kA, Tree(), Where("settings", "org.a"));
+  rig.Open(kB, Tree(), Where("settings", "org.b"));
+  rig.Write(kA, {Path("a", Value::String("late"))}, 5000);
+  rig.Write(kB, {Path("a", Value::String("early"))}, 1000);
+  CHECK(rig.configs.NextDue() == 2000.0);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -459,5 +564,11 @@ int main() {
   TestAConnectionsOpenConfigsAreCounted();
   TestANewNameIsRefusedWhen64AreStoredButAStoredOneOpens();
   TestOnly63NamesStoredStillOpensANewOne();
+  TestAnOpenIsRefusedOnceSixtyFourConfigsFailExceptForTheExempt();
+  TestOneFailingConfigRefusesNoOpen();
+  TestAnAppsOpenIsRefusedOnceFortyEightConfigsFailForAppWrites();
+  TestFailingConfigsOtherClassesWroteDoNotCountAgainstAnApp();
+  TestFlushAllWritesEveryUnwrittenConfigInBatchesOfSixtyFour();
+  TestTheNextDueTimeIsTheEarliestOfTheConfigs();
   return check_status();
 }

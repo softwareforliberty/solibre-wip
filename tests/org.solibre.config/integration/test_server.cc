@@ -186,9 +186,11 @@ Schema<SettingsV1> SchemaV1(std::int64_t top = 100) {
   return *built;
 }
 
-Schema<SettingsV2> SchemaV2(int version = 2, bool migrate = true) {
-  auto builder = Schema<SettingsV2>::Builder(version);
-  builder.Key("count", &SettingsV2::count, Range{0, 100})
+// The keys the second and third versions of the settings share, added to a
+// builder.
+template <typename Builder>
+Builder &AddSettingsV2Keys(Builder &builder) {
+  return builder.Key("count", &SettingsV2::count, Range{0, 100})
       .Key("title", &SettingsV2::title, MaxLength{32})
       .Group("group", &SettingsV2::group,
              [](auto &group) {
@@ -196,6 +198,11 @@ Schema<SettingsV2> SchemaV2(int version = 2, bool migrate = true) {
                group.Key("tool", &SettingsV2::Group::tool, kTools);
              })
       .Key("tags", &SettingsV2::tags, MaxCount{4});
+}
+
+Schema<SettingsV2> SchemaV2(int version = 2, bool migrate = true) {
+  auto builder = Schema<SettingsV2>::Builder(version);
+  AddSettingsV2Keys(builder);
   if (migrate) {
     builder.MigrateFrom(1, {Rename("tool", "group/tool")});
   }
@@ -1167,30 +1174,30 @@ struct Wide {
 
 // The schema of nine strings of up to 4096 bytes: nine of the large ones pass
 // R8's values limit, seven do not.
-std::expected<Schema<Wide>, solibre::config::Error> WideSchema() {
-  return Schema<Wide>::Builder(1)
-      .Key("a", &Wide::a, MaxLength{4096})
-      .Key("b", &Wide::b, MaxLength{4096})
-      .Key("c", &Wide::c, MaxLength{4096})
-      .Key("d", &Wide::d, MaxLength{4096})
-      .Key("e", &Wide::e, MaxLength{4096})
-      .Key("f", &Wide::f, MaxLength{4096})
-      .Key("g", &Wide::g, MaxLength{4096})
-      .Key("h", &Wide::h, MaxLength{4096})
-      .Key("i", &Wide::i, MaxLength{4096})
-      .Build();
+Schema<Wide> WideSchema() {
+  auto built = Schema<Wide>::Builder(1)
+                   .Key("a", &Wide::a, MaxLength{4096})
+                   .Key("b", &Wide::b, MaxLength{4096})
+                   .Key("c", &Wide::c, MaxLength{4096})
+                   .Key("d", &Wide::d, MaxLength{4096})
+                   .Key("e", &Wide::e, MaxLength{4096})
+                   .Key("f", &Wide::f, MaxLength{4096})
+                   .Key("g", &Wide::g, MaxLength{4096})
+                   .Key("h", &Wide::h, MaxLength{4096})
+                   .Key("i", &Wide::i, MaxLength{4096})
+                   .Build();
+  CHECK(built.has_value());
+  if (!built.has_value()) {
+    std::exit(2);
+  }
+  return *built;
 }
 
 // R8: an Edit that would pass the values limit applies none of its keys.
 void TestAnEditPastTheValuesLimitAppliesNoneOfItsKeys() {
   Harness h("/tmp/solibre-test");
   h.Start();
-  const auto built = WideSchema();
-  CHECK(built.has_value());
-  if (!built.has_value()) {
-    return;
-  }
-  Config<Wide> config = OpenOrDie(h, *built, kApp, "wide");
+  Config<Wide> config = OpenOrDie(h, WideSchema(), kApp, "wide");
   const std::string big(4000, 'x');
   const auto kept = config.Edit([&big](Wide &values) {
     values.a = values.b = values.c = values.d = values.e = values.f = big;
@@ -1231,12 +1238,7 @@ std::set<std::string> OwnSockets() {
 void TestAConfigPastTheUnsentLimitDropsItsConnectionAndSendsItsEditsAgain() {
   Harness h("/tmp/solibre-test");
   h.Start();
-  const auto built = WideSchema();
-  CHECK(built.has_value());
-  if (!built.has_value()) {
-    return;
-  }
-  Config<Wide> config = OpenOrDie(h, *built, kApp, "wide");
+  Config<Wide> config = OpenOrDie(h, WideSchema(), kApp, "wide");
   const auto pump = [&] { config.Dispatch(); };
   CHECK(PumpUntil(2000, [&] { return config.Synced(); }, pump));
   const std::set<std::string> before = OwnSockets();
@@ -1687,14 +1689,7 @@ void TestAHandEditBesideAPendingWriteKeepsBothChanges() {
 // A schema of version 3 with steps from 1 and from 2.
 Schema<SettingsV2> SchemaStepped() {
   auto builder = Schema<SettingsV2>::Builder(3);
-  builder.Key("count", &SettingsV2::count, Range{0, 100})
-      .Key("title", &SettingsV2::title, MaxLength{32})
-      .Group("group", &SettingsV2::group,
-             [](auto &group) {
-               group.Key("zoom", &SettingsV2::Group::zoom, Range{0.5, 8.0});
-               group.Key("tool", &SettingsV2::Group::tool, kTools);
-             })
-      .Key("tags", &SettingsV2::tags, MaxCount{4})
+  AddSettingsV2Keys(builder)
       .MigrateFrom(1, {Rename("tool", "group/tool")})
       .MigrateFrom(2, {Convert("count", Conversion::kStringToInt),
                        Convert("title", Conversion::kToString)});

@@ -603,6 +603,18 @@ std::expected<std::uint16_t, Rejection> ReadKind(In &in, std::size_t size) {
   return kind;
 }
 
+// Both decoders: the start of a message, then what its kind makes of the rest.
+template <typename Message, typename Body>
+std::expected<Message, Rejection> DecodeWith(std::span<const std::byte> bytes,
+                                             Body body) {
+  In in(bytes);
+  const auto kind = ReadKind(in, bytes.size());
+  if (!kind.has_value()) {
+    return std::unexpected(kind.error());
+  }
+  return body(in, *kind);
+}
+
 std::vector<std::byte> EncodeHello(const Hello &hello) {
   Out out;
   PutHeader(out, kHello);
@@ -693,79 +705,79 @@ std::vector<std::byte> Encode(const ServerMessage &message) {
 
 std::expected<ClientMessage, Rejection> DecodeClient(
     std::span<const std::byte> bytes) {
-  In in(bytes);
-  const auto kind = ReadKind(in, bytes.size());
-  if (!kind.has_value()) {
-    return std::unexpected(kind.error());
-  }
-  switch (*kind) {
-    case kHello: {
-      Hello hello;
-      hello.lowest = in.U16();
-      hello.highest = in.U16();
-      hello.app = in.Str();
-      return Finish<ClientMessage>(in, std::move(hello));
-    }
-    case kOpen: {
-      Open open;
-      const std::size_t scope = in.U8();
-      if (scope >= kScopes.size()) {
-        in.Fail("unknown tag");
-      } else {
-        open.scope = kScopes.at(scope);
-      }
-      open.name = in.Str();
-      open.schema = GetSchema(in);
-      return Finish<ClientMessage>(in, std::move(open));
-    }
-    case kWrite: {
-      Write write;
-      write.handle = in.U32();
-      write.keys = GetKeyValues(in);
-      return Finish<ClientMessage>(in, std::move(write));
-    }
-    case kClose: {
-      Close close;
-      close.handle = in.U32();
-      return Finish<ClientMessage>(in, close);
-    }
-    default:
-      return std::unexpected(Rejection{"unknown kind"});
-  }
+  return DecodeWith<ClientMessage>(
+      bytes,
+      [](In &in,
+         std::uint16_t kind) -> std::expected<ClientMessage, Rejection> {
+        switch (kind) {
+          case kHello: {
+            Hello hello;
+            hello.lowest = in.U16();
+            hello.highest = in.U16();
+            hello.app = in.Str();
+            return Finish<ClientMessage>(in, std::move(hello));
+          }
+          case kOpen: {
+            Open open;
+            const std::size_t scope = in.U8();
+            if (scope >= kScopes.size()) {
+              in.Fail("unknown tag");
+            } else {
+              open.scope = kScopes.at(scope);
+            }
+            open.name = in.Str();
+            open.schema = GetSchema(in);
+            return Finish<ClientMessage>(in, std::move(open));
+          }
+          case kWrite: {
+            Write write;
+            write.handle = in.U32();
+            write.keys = GetKeyValues(in);
+            return Finish<ClientMessage>(in, std::move(write));
+          }
+          case kClose: {
+            Close close;
+            close.handle = in.U32();
+            return Finish<ClientMessage>(in, close);
+          }
+          default:
+            return std::unexpected(Rejection{"unknown kind"});
+        }
+      });
 }
 
 std::expected<ServerMessage, Rejection> DecodeServer(
     std::span<const std::byte> bytes) {
-  In in(bytes);
-  const auto kind = ReadKind(in, bytes.size());
-  if (!kind.has_value()) {
-    return std::unexpected(kind.error());
-  }
-  switch (*kind) {
-    case kWelcome: {
-      Welcome welcome;
-      welcome.version = in.U16();
-      return Finish<ServerMessage>(in, welcome);
-    }
-    case kRefused:
-      return Finish<ServerMessage>(in, GetRefused(in));
-    case kOpened:
-      return Finish<ServerMessage>(in, GetOpened(in));
-    case kWritten: {
-      Written written;
-      written.handle = in.U32();
-      written.rejected = GetKeyValues(in);
-      return Finish<ServerMessage>(in, std::move(written));
-    }
-    case kChanged: {
-      Changed changed;
-      changed.handle = in.U32();
-      changed.changed = GetKeyValues(in);
-      return Finish<ServerMessage>(in, std::move(changed));
-    }
-    default:
-      return std::unexpected(Rejection{"unknown kind"});
-  }
+  return DecodeWith<ServerMessage>(
+      bytes,
+      [](In &in,
+         std::uint16_t kind) -> std::expected<ServerMessage, Rejection> {
+        switch (kind) {
+          case kWelcome: {
+            Welcome welcome;
+            welcome.version = in.U16();
+            return Finish<ServerMessage>(in, welcome);
+          }
+          case kRefused:
+            return Finish<ServerMessage>(in, GetRefused(in));
+          case kOpened:
+            return Finish<ServerMessage>(in, GetOpened(in));
+          case kWritten: {
+            Written written;
+            written.handle = in.U32();
+            written.rejected = GetKeyValues(in);
+            return Finish<ServerMessage>(in, std::move(written));
+          }
+          case kChanged: {
+            Changed changed;
+            changed.handle = in.U32();
+            changed.changed = GetKeyValues(in);
+            return Finish<ServerMessage>(in, std::move(changed));
+          }
+          default:
+            return std::unexpected(Rejection{"unknown kind"});
+        }
+      });
 }
 
 }  // namespace solibre::config

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "../../support/check.h"
+#include "../../support/cxx/expect.h"
 #include "config.h"
 #include "core/schema.h"
 #include "core/types.h"
@@ -44,13 +45,7 @@ using solibre::config::Schema;
 using solibre::config::SchemaTree;
 using solibre::config::Value;
 using solibre::config::detail::Internal;
-
-void Expect(bool holds, const std::string &what) {
-  CHECK(holds);
-  if (!holds) {
-    std::fputs(what.c_str(), stderr);
-  }
-}
+using solibre::testing::Expect;
 
 enum class Tool { kBrush, kPen, kEraser };
 

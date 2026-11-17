@@ -204,11 +204,7 @@ kdl::Value DoubleValue(double value) {
 constexpr double kInt64Bound = 9223372036854775808.0;
 
 std::optional<kdl::Value> IntToDouble(const kdl::Value &argument) {
-  const auto *number = std::get_if<kdl::Number>(&argument.data);
-  if (number == nullptr || !number->is_integer) {
-    return std::nullopt;
-  }
-  const std::optional<std::int64_t> parsed = ParseInteger(number->text);
+  const std::optional<std::int64_t> parsed = IntegerArgument(argument);
   if (!parsed) {
     return std::nullopt;
   }

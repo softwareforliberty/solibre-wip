@@ -15,11 +15,13 @@
 #include <iterator>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "kit/unique_fd.h"
+#include "server/core/layout.h"
 #include "server/core/ports.h"
 #include "server/sys/tree.h"
 
@@ -29,6 +31,38 @@ namespace fs = std::filesystem;
 
 // The permission bits of a mode.
 inline constexpr unsigned kPermissionBits = 07777;
+
+/// The scope roots of a test's folder: its edition's `root`, and a machine
+/// folder beside it.
+inline ScopeRoots EditionRoots(const fs::path &root) {
+  return ScopeRoots{root.string(), (root / "../machine").string()};
+}
+
+/// The folder a test's edition root is made in, under the scratch folder.
+inline fs::path EditionIn(const std::string &scratch) {
+  return fs::path(scratch) / "edition";
+}
+
+/// A test's edition folder, made, and the layout whose edition root it is.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct EditionFolders {
+  explicit EditionFolders(const std::string &scratch)
+      : root(EditionIn(scratch)), layout(EditionRoots(root)) {
+    fs::create_directories(root);
+  }
+
+  fs::path root;
+  Layout layout;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// An app list that reserves no app.
+inline bool NoReservedApp(std::string_view /*app*/) { return false; }
+
+/// An app list that reserves the display's folder alone.
+inline bool DisplayIsReserved(std::string_view app) {
+  return app == "org.solibre.display";
+}
 
 /// What the file holds.
 inline std::string Slurp(const fs::path &path) {

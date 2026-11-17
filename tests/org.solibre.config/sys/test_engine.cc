@@ -32,6 +32,7 @@
 
 #include "../../support/check.h"
 #include "../../support/cxx/child_process.h"
+#include "../../support/cxx/expect.h"
 #include "../../support/cxx/scratch_tree.h"
 #include "config.h"
 #include "core/protocol.h"
@@ -64,17 +65,10 @@ using solibre::config::Values;
 using solibre::config::WireRefusal;
 using solibre::config::Write;
 using solibre::config::detail::Internal;
+using solibre::testing::Expect;
 using solibre::testing::RunInChild;
 using solibre::testing::ScratchTree;
 namespace kit = solibre::kit;
-
-void Expect(bool holds, const std::string &what) {
-  CHECK(holds);
-  if (!holds) {
-    std::fputs(what.c_str(), stderr);
-    std::fputc('\n', stderr);
-  }
-}
 
 // A check that costs a test no complexity, for the long ones.
 void Holds(bool holds) { CHECK(holds); }
@@ -251,6 +245,49 @@ class ScriptedServer {
   pid_t child_;
 };
 
+// A script that accepts one client, takes its handshake and hands it to `body`.
+template <typename Body>
+ScriptedServer::Script WithPeer(Body body) {
+  return [body](int listener) {
+    auto peer = AcceptWithin(listener, 3000);
+    if (!peer.has_value() || !Handshake(*peer)) {
+      return false;
+    }
+    return body(*peer);
+  };
+}
+
+// A script whose first client gets `provoke` and is expected to be ended, and
+// whose second is served a of 4 and read to its close.
+template <typename Provoke>
+ScriptedServer::Script ReconnectsAfter(Provoke provoke) {
+  return [provoke](int listener) {
+    auto first = AcceptWithin(listener, 3000);
+    if (!first.has_value() || !Handshake(*first)) {
+      return false;
+    }
+    provoke(*first);
+    if (!first->Closed(3000)) {
+      return false;
+    }
+    auto second = AcceptWithin(listener, 3000);
+    return second.has_value() &&
+           Handshake(*second,
+                     Values{Value::Int(4), Value::Int(2), Value::Int(3)}) &&
+           second->Closed(3000);
+  };
+}
+
+// A script whose one client is sent a of 10 and then a of 11, and read to its
+// close.
+ScriptedServer::Script SendsTwoChangesOfA() {
+  return WithPeer([](Peer &peer) {
+    SendChanged(peer, {KeyValue{"a", Value::Int(10)}});
+    SendChanged(peer, {KeyValue{"a", Value::Int(11)}});
+    return peer.Closed(3000);
+  });
+}
+
 // ── The parent's side ───────────────────────────────────────────────────────
 
 // The folder the tests make their sockets in.
@@ -265,6 +302,13 @@ std::string SocketIn(const ScratchTree &tree) {
 std::expected<SettingsConfig, Error> OpenAt(const std::string &path,
                                             Options options = kOptions) {
   return Internal::Open(options, SettingsSchema(), path);
+}
+
+// Whether a Config opened, which every test needs to go on.
+template <typename Opening>
+bool Opened(const Opening &config) {
+  Expect(config.has_value(), "Open succeeds");
+  return config.has_value();
 }
 
 // Dispatches while `done` is false, for at most `wait_ms`, waking when the
@@ -387,18 +431,14 @@ void TestOpenReturnsAfterASecondWithNoAnswerAndTheValuesComeLater() {
 
 void TestEventFdIsReadableWhileDispatchHasWork() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
-    auto peer = AcceptWithin(listener, 3000);
-    if (!peer.has_value() || !Handshake(*peer)) {
-      return false;
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    SendChanged(*peer, {KeyValue{"a", Value::Int(11)}});
-    return peer->Closed(3000);
-  });
+  ScriptedServer server(
+      SocketIn(tree), WithPeer([](Peer &peer) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        SendChanged(peer, {KeyValue{"a", Value::Int(11)}});
+        return peer.Closed(3000);
+      }));
   auto config = OpenAt(SocketIn(tree));
-  Expect(config.has_value(), "Open succeeds");
-  if (!config.has_value()) {
+  if (!Opened(config)) {
     return;
   }
   const int event_fd = config->EventFd();
@@ -421,23 +461,19 @@ void TestEventFdIsReadableWhileDispatchHasWork() {
 
 void TestEditsAreSentAndDestroyingAConfigSendsTheMergedOnesAndCloses() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
-    auto peer = AcceptWithin(listener, 3000);
-    if (!peer.has_value() || !Handshake(*peer)) {
-      return false;
-    }
-    const auto first = NextWrite(*peer, 3000);
-    const auto last = NextWrite(*peer, 3000);
-    const auto closed = peer->Next(3000);
-    return first.has_value() && last.has_value() &&
-           first->keys == std::vector<KeyValue>{{"a", Value::Int(9)}} &&
-           last->keys == std::vector<KeyValue>{{"b", Value::Int(8)}} &&
-           closed.has_value() && std::holds_alternative<Close>(*closed);
-  });
+  ScriptedServer server(
+      SocketIn(tree), WithPeer([](Peer &peer) {
+        const auto first = NextWrite(peer, 3000);
+        const auto last = NextWrite(peer, 3000);
+        const auto closed = peer.Next(3000);
+        return first.has_value() && last.has_value() &&
+               first->keys == std::vector<KeyValue>{{"a", Value::Int(9)}} &&
+               last->keys == std::vector<KeyValue>{{"b", Value::Int(8)}} &&
+               closed.has_value() && std::holds_alternative<Close>(*closed);
+      }));
   {
     auto config = OpenAt(SocketIn(tree));
-    Expect(config.has_value(), "Open succeeds");
-    if (!config.has_value()) {
+    if (!Opened(config)) {
       return;
     }
     CHECK(config->Edit([](Settings &s) { s.a = 9; }).empty());
@@ -451,22 +487,18 @@ void TestEditsAreSentAndDestroyingAConfigSendsTheMergedOnesAndCloses() {
 // which would throw away the writes the server had not yet read (R12).
 void TestADestroyedConfigWithAnUnreadServerMessageStillDeliversItsWrites() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
-    auto peer = AcceptWithin(listener, 3000);
-    if (!peer.has_value() || !Handshake(*peer)) {
-      return false;
-    }
-    SendChanged(*peer, {{"a", Value::Int(5)}});
-    const auto first = NextWrite(*peer, 3000);
-    const auto last = NextWrite(*peer, 3000);
-    const auto closed = peer->Next(3000);
-    return first.has_value() && last.has_value() && closed.has_value() &&
-           std::holds_alternative<Close>(*closed);
-  });
+  ScriptedServer server(SocketIn(tree), WithPeer([](Peer &peer) {
+                          SendChanged(peer, {{"a", Value::Int(5)}});
+                          const auto first = NextWrite(peer, 3000);
+                          const auto last = NextWrite(peer, 3000);
+                          const auto closed = peer.Next(3000);
+                          return first.has_value() && last.has_value() &&
+                                 closed.has_value() &&
+                                 std::holds_alternative<Close>(*closed);
+                        }));
   {
     auto config = OpenAt(SocketIn(tree));
-    Expect(config.has_value(), "Open succeeds");
-    if (!config.has_value()) {
+    if (!Opened(config)) {
       return;
     }
     // The server's message is in the Config's queue, unread.
@@ -477,25 +509,36 @@ void TestADestroyedConfigWithAnUnreadServerMessageStillDeliversItsWrites() {
   CHECK(server.Finished());
 }
 
+// What a client does to be dropped is `provoke`d on its connection, and the
+// Config reconnects to be served a of 4.
+template <typename Provoke>
+void ExpectAReconnectAfter(Provoke provoke) {
+  const ScratchTree tree(Scratch());
+  ScriptedServer server(SocketIn(tree), ReconnectsAfter(provoke));
+  auto config = OpenAt(SocketIn(tree));
+  if (!Opened(config)) {
+    return;
+  }
+  CHECK(DispatchUntil(*config, 4000, [&] { return config->Get().a == 4; }));
+  config = std::unexpected(Error{});
+  CHECK(server.Finished());
+}
+
 // ── Change events and their listeners ───────────────────────────────────────
 
 void TestTwoChangesInOneDispatchEachShowTheEditsMadeBeforeIt() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
-    auto peer = AcceptWithin(listener, 3000);
-    if (!peer.has_value() || !Handshake(*peer)) {
-      return false;
-    }
-    SendChanged(*peer, {KeyValue{"a", Value::Int(10)}});
-    SendChanged(*peer, {KeyValue{"c", Value::Int(30)}});
-    const auto write = NextWrite(*peer, 3000);
-    return write.has_value() &&
-           write->keys == std::vector<KeyValue>{{"b", Value::Int(7)}} &&
-           peer->Closed(3000);
-  });
+  ScriptedServer server(
+      SocketIn(tree), WithPeer([](Peer &peer) {
+        SendChanged(peer, {KeyValue{"a", Value::Int(10)}});
+        SendChanged(peer, {KeyValue{"c", Value::Int(30)}});
+        const auto write = NextWrite(peer, 3000);
+        return write.has_value() &&
+               write->keys == std::vector<KeyValue>{{"b", Value::Int(7)}} &&
+               peer.Closed(3000);
+      }));
   auto config = OpenAt(SocketIn(tree));
-  Expect(config.has_value(), "Open succeeds");
-  if (!config.has_value()) {
+  if (!Opened(config)) {
     return;
   }
   std::vector<std::int64_t> seen_b;
@@ -518,18 +561,9 @@ void TestTwoChangesInOneDispatchEachShowTheEditsMadeBeforeIt() {
 
 void TestAListenerThatAddsAListenerChangesNothingForTheEventRunning() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
-    auto peer = AcceptWithin(listener, 3000);
-    if (!peer.has_value() || !Handshake(*peer)) {
-      return false;
-    }
-    SendChanged(*peer, {KeyValue{"a", Value::Int(10)}});
-    SendChanged(*peer, {KeyValue{"a", Value::Int(11)}});
-    return peer->Closed(3000);
-  });
+  ScriptedServer server(SocketIn(tree), SendsTwoChangesOfA());
   auto config = OpenAt(SocketIn(tree));
-  Expect(config.has_value(), "Open succeeds");
-  if (!config.has_value()) {
+  if (!Opened(config)) {
     return;
   }
   int first = 0;
@@ -561,8 +595,7 @@ void TestAValueThatFailsTheLibrarysChecksIsServedAsTheDefaultWithNoDrop() {
     return !AcceptWithin(listener, 400).has_value() && peer->Closed(3000);
   });
   auto config = OpenAt(SocketIn(tree));
-  Expect(config.has_value(), "Open succeeds");
-  if (!config.has_value()) {
+  if (!Opened(config)) {
     return;
   }
   CHECK(DispatchUntil(*config, 3000, [&] { return config->Get().b == 9; }));
@@ -574,46 +607,16 @@ void TestAValueThatFailsTheLibrarysChecksIsServedAsTheDefaultWithNoDrop() {
 }
 
 void TestAMessageThatDoesNotFitTheSchemaDropsTheConnectionAndReconnects() {
-  const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
-    auto first = AcceptWithin(listener, 3000);
-    if (!first.has_value() || !Handshake(*first)) {
-      return false;
-    }
-    SendChanged(*first, {KeyValue{"nope", Value::Int(1)}});
-    if (!first->Closed(3000)) {
-      return false;
-    }
-    auto second = AcceptWithin(listener, 3000);
-    return second.has_value() &&
-           Handshake(*second,
-                     Values{Value::Int(4), Value::Int(2), Value::Int(3)}) &&
-           second->Closed(3000);
+  ExpectAReconnectAfter([](Peer &first) {
+    SendChanged(first, {KeyValue{"nope", Value::Int(1)}});
   });
-  auto config = OpenAt(SocketIn(tree));
-  Expect(config.has_value(), "Open succeeds");
-  if (!config.has_value()) {
-    return;
-  }
-  CHECK(DispatchUntil(*config, 4000, [&] { return config->Get().a == 4; }));
-  config = std::unexpected(Error{});
-  CHECK(server.Finished());
 }
 
 void TestListenersRunInTheOrderTheyWereAdded() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
-    auto peer = AcceptWithin(listener, 3000);
-    if (!peer.has_value() || !Handshake(*peer)) {
-      return false;
-    }
-    SendChanged(*peer, {KeyValue{"a", Value::Int(10)}});
-    SendChanged(*peer, {KeyValue{"a", Value::Int(11)}});
-    return peer->Closed(3000);
-  });
+  ScriptedServer server(SocketIn(tree), SendsTwoChangesOfA());
   auto config = OpenAt(SocketIn(tree));
-  Expect(config.has_value(), "Open succeeds");
-  if (!config.has_value()) {
+  if (!Opened(config)) {
     return;
   }
   std::vector<int> order;
@@ -628,34 +631,13 @@ void TestListenersRunInTheOrderTheyWereAdded() {
 }
 
 void TestAServerMessageTheLibraryCantDecodeDropsTheConnectionAndReconnects() {
-  const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
-    auto first = AcceptWithin(listener, 3000);
-    if (!first.has_value() || !Handshake(*first)) {
-      return false;
-    }
+  ExpectAReconnectAfter([](Peer &first) {
     // A changed message cut short.
     std::vector<std::byte> bytes = solibre::config::Encode(ServerMessage(
         solibre::config::Changed{1, {KeyValue{"a", Value::Int(10)}}}));
     bytes.resize(bytes.size() - 3);
-    first->SendRaw(std::move(bytes));
-    if (!first->Closed(3000)) {
-      return false;
-    }
-    auto second = AcceptWithin(listener, 3000);
-    return second.has_value() &&
-           Handshake(*second,
-                     Values{Value::Int(4), Value::Int(2), Value::Int(3)}) &&
-           second->Closed(3000);
+    first.SendRaw(std::move(bytes));
   });
-  auto config = OpenAt(SocketIn(tree));
-  Expect(config.has_value(), "Open succeeds");
-  if (!config.has_value()) {
-    return;
-  }
-  CHECK(DispatchUntil(*config, 4000, [&] { return config->Get().a == 4; }));
-  config = std::unexpected(Error{});
-  CHECK(server.Finished());
 }
 
 struct Nested {
@@ -695,8 +677,7 @@ void TestResetSendsOneWriteOfTheKeysThatDifferFromTheirDefaults() {
                     .Build();
   CHECK(schema.has_value());
   auto config = Internal::Open(kOptions, *schema, SocketIn(tree));
-  Expect(config.has_value(), "Open succeeds");
-  if (!config.has_value()) {
+  if (!Opened(config)) {
     return;
   }
   int events = 0;
@@ -743,6 +724,13 @@ Schema<Blobs> BlobSchema() {
   return *schema;
 }
 
+// A Config of the blobs that sends only when it is saved.
+std::expected<Config<Blobs>, Error> OpenBlobs(const ScratchTree &tree) {
+  const Options options{
+      .app = "org.solibre.x", .name = "blobs", .autosave = false};
+  return Internal::Open(options, BlobSchema(), SocketIn(tree));
+}
+
 // Edits every blob to `fill` and sends the Edit with Save.
 void FillBlobs(Config<Blobs> &config, char fill) {
   const std::string text(kBlobBytes, fill);
@@ -771,11 +759,8 @@ void TestASocketThatStopsReadingIsDroppedPast256KiBAndTheEditsGoAgainMerged() {
            write->keys.front().value ==
                Value::String(std::string(kBlobBytes, 'z'));
   });
-  const Options options{
-      .app = "org.solibre.x", .name = "blobs", .autosave = false};
-  auto config = Internal::Open(options, BlobSchema(), SocketIn(tree));
-  Expect(config.has_value(), "Open succeeds");
-  if (!config.has_value()) {
+  auto config = OpenBlobs(tree);
+  if (!Opened(config)) {
     return;
   }
   // Each Save is a message of about 28 KiB: the socket takes a few and then
@@ -837,8 +822,7 @@ void TestARefusedWritePrintsR18sLineOnceAndStopsTheConfig() {
 void TestAReconnectFindsAServerThatCameUpLater() {
   const ScratchTree tree(Scratch());
   auto config = OpenAt(SocketIn(tree));
-  Expect(config.has_value(), "Open succeeds");
-  if (!config.has_value()) {
+  if (!Opened(config)) {
     return;
   }
   ScriptedServer server(SocketIn(tree), [](int listener) {
@@ -893,6 +877,85 @@ void TestOpenAtTheRealSocketWithNoServerReturnsAConfig() {
   CHECK(Millis(start) < 500);
 }
 
+// A socket that takes no more for a while is waited on, not dropped, while
+// what waits is under 256 KiB: the server reads it all later, in order, on
+// the one connection, and the descriptor tells when the socket can take more.
+void TestASocketThatIsFullForAWhileKeepsItsConnectionAndTheDescriptorWakes() {
+  const ScratchTree tree(Scratch());
+  ScriptedServer server(
+      SocketIn(tree), WithPeer([](Peer &peer) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        int writes = 0;
+        std::optional<Write> last;
+        while (const auto write = NextWrite(peer, 2000)) {
+          ++writes;
+          last = write;
+        }
+        return writes == 9 && last.has_value() &&
+               last->keys.front().value ==
+                   Value::String(std::string(kBlobBytes, 'i'));
+      }));
+  auto config = OpenBlobs(tree);
+  if (!Opened(config)) {
+    return;
+  }
+  for (char fill = 'a'; fill <= 'i'; ++fill) {
+    FillBlobs(*config, fill);
+  }
+  // The server reads again after half a second: the socket can take more.
+  Holds(Readable(config->EventFd(), 3000));
+  static_cast<void>(DispatchUntil(*config, 2500, [] { return false; }));
+  config = std::unexpected(Error{});
+  Holds(server.Finished());
+}
+
+// An Edit within 50 ms of the last send waits for the merge window, and the
+// descriptor wakes when it ends, not before and not much after.
+void TestAMergedEditWakesTheDescriptorWhenItsWindowEnds() {
+  const ScratchTree tree(Scratch());
+  ScriptedServer server(
+      SocketIn(tree), WithPeer([](Peer &peer) {
+        const auto first = NextWrite(peer, 3000);
+        const auto second = NextWrite(peer, 3000);
+        return first.has_value() && second.has_value() &&
+               first->keys == std::vector<KeyValue>{{"a", Value::Int(9)}} &&
+               second->keys == std::vector<KeyValue>{{"b", Value::Int(8)}};
+      }));
+  auto config = OpenAt(SocketIn(tree));
+  if (!Opened(config)) {
+    return;
+  }
+  const int event_fd = config->EventFd();
+  config->Edit([](Settings &s) { s.a = 9; });
+  config->Edit([](Settings &s) { s.b = 8; });
+  Holds(!Readable(event_fd, 0));
+  Holds(Readable(event_fd, 1000));
+  config->Dispatch();
+  config = std::unexpected(Error{});
+  Holds(server.Finished());
+}
+
+// What the server sent together is all read by one Dispatch.
+void TestOneDispatchReadsEveryMessageTheServerSentTogether() {
+  const ScratchTree tree(Scratch());
+  ScriptedServer server(SocketIn(tree), WithPeer([](Peer &peer) {
+                          SendChanged(peer, {KeyValue{"a", Value::Int(11)}});
+                          SendChanged(peer, {KeyValue{"b", Value::Int(12)}});
+                          return peer.Closed(3000);
+                        }));
+  auto config = OpenAt(SocketIn(tree));
+  if (!Opened(config)) {
+    return;
+  }
+  Holds(Readable(config->EventFd(), 3000));
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  config->Dispatch();
+  Holds(config->Get().a == 11);
+  Holds(config->Get().b == 12);
+  config = std::unexpected(Error{});
+  Holds(server.Finished());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -914,6 +977,9 @@ int main() {
   TestASocketThatStopsReadingIsDroppedPast256KiBAndTheEditsGoAgainMerged();
   TestARefusedWritePrintsR18sLineOnceAndStopsTheConfig();
   TestAReconnectFindsAServerThatCameUpLater();
+  TestASocketThatIsFullForAWhileKeepsItsConnectionAndTheDescriptorWakes();
+  TestAMergedEditWakesTheDescriptorWhenItsWindowEnds();
+  TestOneDispatchReadsEveryMessageTheServerSentTogether();
   TestOpenGivesLimitWhenTheLoopsDescriptorsCantBeMade();
   TestOpenAtTheRealSocketWithNoServerReturnsAConfig();
   return check_status();

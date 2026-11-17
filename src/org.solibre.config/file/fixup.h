@@ -70,6 +70,9 @@ kdl::Node GroupNode(const std::string &name);
 /// doesn't fit or isn't one.
 std::optional<std::int64_t> ParseInteger(std::string_view text);
 
+/// The int64 an argument holds when it is an integer that fits, else nothing.
+std::optional<std::int64_t> IntegerArgument(const kdl::Value &argument);
+
 /// A double in the shortest form that reads back as the same value, with a `.`
 /// or an exponent.
 std::string DoubleText(double value);

@@ -147,6 +147,15 @@ std::string NumberFromValue(const Number &number) {
   return text;
 }
 
+// The keyword a value that is neither text nor a number is written as.
+std::string_view KeywordText(const Value &value) {
+  const auto *flag = std::get_if<bool>(&value.data);
+  if (flag == nullptr) {
+    return "#null";
+  }
+  return *flag ? "#true" : "#false";
+}
+
 // A value with its type annotation, or nothing for text that isn't UTF-8.
 std::optional<std::string> ValueText(const Value &value) {
   std::string out;
@@ -165,10 +174,8 @@ std::optional<std::string> ValueText(const Value &value) {
     out += *quoted;
   } else if (const auto *number = std::get_if<Number>(&value.data)) {
     out += number->text.empty() ? NumberFromValue(*number) : number->text;
-  } else if (const auto *flag = std::get_if<bool>(&value.data)) {
-    out += *flag ? "#true" : "#false";
   } else {
-    out += "#null";
+    out += KeywordText(value);
   }
   return out;
 }

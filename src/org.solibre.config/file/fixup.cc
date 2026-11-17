@@ -133,11 +133,7 @@ std::string ColourText(const Colour &colour) {
 }
 
 std::optional<Scalar> IntegerOf(const kdl::Value &argument) {
-  const auto *number = std::get_if<kdl::Number>(&argument.data);
-  if (number == nullptr || !number->is_integer) {
-    return std::nullopt;
-  }
-  if (const auto parsed = ParseInteger(number->text)) {
+  if (const auto parsed = IntegerArgument(argument)) {
     return Scalar(*parsed);
   }
   return std::nullopt;
@@ -251,6 +247,14 @@ Parent Child(const Parent &parent, const KeySpec &spec) {
 }
 
 }  // namespace
+
+std::optional<std::int64_t> IntegerArgument(const kdl::Value &argument) {
+  const auto *number = std::get_if<kdl::Number>(&argument.data);
+  if (number == nullptr || !number->is_integer) {
+    return std::nullopt;
+  }
+  return ParseInteger(number->text);
+}
 
 std::optional<std::int64_t> ParseInteger(std::string_view text) {
   std::string digits;

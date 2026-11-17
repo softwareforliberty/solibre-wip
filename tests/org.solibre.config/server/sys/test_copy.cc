@@ -32,16 +32,8 @@ using solibre::config::kCopyEntries;
 using solibre::config::kFileLimit;
 using solibre::config::kRemoveDepth;
 using solibre::config::RemoveTree;
-using solibre::config::testing::Chmod;
-using solibre::config::testing::Chown;
-using solibre::config::testing::CountEntries;
-using solibre::config::testing::Exists;
-using solibre::config::testing::Mode;
-using solibre::config::testing::OpenDir;
-using solibre::config::testing::Put;
-using solibre::config::testing::Slurp;
-using solibre::config::testing::Stat;
 using solibre::kit::UniqueFd;
+namespace ft = solibre::config::testing;
 using solibre::testing::FailedWith;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
@@ -55,31 +47,31 @@ void Chain(const fs::path &top, int levels) {
   for (int level = 0; level < levels; ++level) {
     at /= "d";
   }
-  Put(at / "leaf", "x");
+  ft::Put(at / "leaf", "x");
 }
 
 void TestAFileIsCopiedWithTheCallersOwnerAndMode0644(const ScratchTree &tree) {
   const fs::path root = tree.Root();
-  Put(root / "from/file", "hello");
-  Chmod(root / "from/file", 0000);
-  Chown(root / "from/file", kForeign, kForeign);
-  const UniqueFd from = OpenDir(root / "from");
+  ft::Put(root / "from/file", "hello");
+  ft::Chmod(root / "from/file", 0000);
+  ft::Chown(root / "from/file", kForeign, kForeign);
+  const UniqueFd from = ft::OpenDir(root / "from");
   CHECK(CopyFile(from.Get(), "file", from.Get(), "copy").has_value());
-  CHECK(Slurp(root / "from/copy") == "hello");
-  CHECK(Mode(root / "from/copy") == 0644);
-  CHECK(Stat(root / "from/copy").st_uid == ::geteuid());
-  CHECK(Stat(root / "from/copy").st_gid == ::getegid());
+  CHECK(ft::Slurp(root / "from/copy") == "hello");
+  CHECK(ft::Mode(root / "from/copy") == 0644);
+  CHECK(ft::Stat(root / "from/copy").st_uid == ::geteuid());
+  CHECK(ft::Stat(root / "from/copy").st_gid == ::getegid());
   // The source is as it was.
-  CHECK(Stat(root / "from/file").st_uid == kForeign);
+  CHECK(ft::Stat(root / "from/file").st_uid == kForeign);
 }
 
 void TestACopyNeverReplacesATakenName(const ScratchTree &tree) {
   const fs::path root = tree.Root();
-  Put(root / "from/file", "new");
-  Put(root / "from/copy", "taken");
-  const UniqueFd from = OpenDir(root / "from");
+  ft::Put(root / "from/file", "new");
+  ft::Put(root / "from/copy", "taken");
+  const UniqueFd from = ft::OpenDir(root / "from");
   CHECK(FailedWith(CopyFile(from.Get(), "file", from.Get(), "copy"), EEXIST));
-  CHECK(Slurp(root / "from/copy") == "taken");
+  CHECK(ft::Slurp(root / "from/copy") == "taken");
 }
 
 void TestAFileThatIsNotRegularLeavesNothing(const ScratchTree &tree) {
@@ -87,77 +79,77 @@ void TestAFileThatIsNotRegularLeavesNothing(const ScratchTree &tree) {
   tree.Fifo("from/pipe");
   tree.Link("from/link", "/etc/hostname");
   tree.Dir("from/folder");
-  const UniqueFd from = OpenDir(root / "from");
+  const UniqueFd from = ft::OpenDir(root / "from");
   for (const char *name : {"pipe", "link", "folder", "missing"}) {
     CHECK(!CopyFile(from.Get(), name, from.Get(), "copy").has_value());
-    CHECK(!Exists(root / "from/copy"));
+    CHECK(!ft::Exists(root / "from/copy"));
   }
 }
 
 void TestACopyReadsAtMostTheFileLimitAndOneByte(const ScratchTree &tree) {
   const fs::path root = tree.Root();
-  Put(root / "from/limit", std::string(kFileLimit, 'x'));
-  Put(root / "from/over", std::string(kFileLimit + 1, 'x'));
-  const UniqueFd from = OpenDir(root / "from");
+  ft::Put(root / "from/limit", std::string(kFileLimit, 'x'));
+  ft::Put(root / "from/over", std::string(kFileLimit + 1, 'x'));
+  const UniqueFd from = ft::OpenDir(root / "from");
   CHECK(CopyFile(from.Get(), "limit", from.Get(), "copy").has_value());
-  CHECK(Slurp(root / "from/copy").size() == kFileLimit);
+  CHECK(ft::Slurp(root / "from/copy").size() == kFileLimit);
   // The copy reads at most the limit and one byte, so a file that grew past
   // it since it was looked at is refused too, and nothing is left.
   CHECK(FailedWith(CopyFile(from.Get(), "over", from.Get(), "other"), EFBIG));
-  CHECK(!Exists(root / "from/other"));
+  CHECK(!ft::Exists(root / "from/other"));
 }
 
 void TestAFolderIsCopiedWithItsFoldersAndFiles(const ScratchTree &tree) {
   const fs::path root = tree.Root();
-  Put(root / "from/old/a.kdl", "a");
-  Put(root / "from/old/sub/deep/b.kdl", "b");
+  ft::Put(root / "from/old/a.kdl", "a");
+  ft::Put(root / "from/old/sub/deep/b.kdl", "b");
   tree.Dir("from/old/empty");
-  const UniqueFd from = OpenDir(root / "from");
+  const UniqueFd from = ft::OpenDir(root / "from");
   CHECK(CopyFolder(from.Get(), "old", from.Get(), "new").has_value());
-  CHECK(Slurp(root / "from/new/a.kdl") == "a");
-  CHECK(Slurp(root / "from/new/sub/deep/b.kdl") == "b");
+  CHECK(ft::Slurp(root / "from/new/a.kdl") == "a");
+  CHECK(ft::Slurp(root / "from/new/sub/deep/b.kdl") == "b");
   CHECK(fs::is_directory(root / "from/new/empty"));
 }
 
 void TestACopyHasTheModesOfOwnersAndModesAndTheCallersIds(
     const ScratchTree &tree) {
   const fs::path root = tree.Root();
-  Put(root / "from/old/a.kdl", "a");
-  Put(root / "from/old/sub/deep/b.kdl", "b");
-  Chmod(root / "from/old", 0777);
-  Chmod(root / "from/old/sub", 0700);
-  Chmod(root / "from/old/a.kdl", 0000);
-  Chown(root / "from/old", kForeign, kForeign);
-  Chown(root / "from/old/sub/deep/b.kdl", kForeign, kForeign);
-  const UniqueFd from = OpenDir(root / "from");
+  ft::Put(root / "from/old/a.kdl", "a");
+  ft::Put(root / "from/old/sub/deep/b.kdl", "b");
+  ft::Chmod(root / "from/old", 0777);
+  ft::Chmod(root / "from/old/sub", 0700);
+  ft::Chmod(root / "from/old/a.kdl", 0000);
+  ft::Chown(root / "from/old", kForeign, kForeign);
+  ft::Chown(root / "from/old/sub/deep/b.kdl", kForeign, kForeign);
+  const UniqueFd from = ft::OpenDir(root / "from");
   CHECK(CopyFolder(from.Get(), "old", from.Get(), "new").has_value());
-  CHECK(Mode(root / "from/new") == 0755);
-  CHECK(Mode(root / "from/new/sub") == 0755);
-  CHECK(Mode(root / "from/new/a.kdl") == 0644);
-  CHECK(Stat(root / "from/new").st_uid == ::geteuid());
-  CHECK(Stat(root / "from/new/sub/deep/b.kdl").st_uid == ::geteuid());
+  CHECK(ft::Mode(root / "from/new") == 0755);
+  CHECK(ft::Mode(root / "from/new/sub") == 0755);
+  CHECK(ft::Mode(root / "from/new/a.kdl") == 0644);
+  CHECK(ft::Stat(root / "from/new").st_uid == ::geteuid());
+  CHECK(ft::Stat(root / "from/new/sub/deep/b.kdl").st_uid == ::geteuid());
   // The old folder is as it was.
-  CHECK(Mode(root / "from/old") == 0777);
+  CHECK(ft::Mode(root / "from/old") == 0777);
 }
 
 void TestWhatItCannotCopyStaysBehind(const ScratchTree &tree) {
   const fs::path root = tree.Root();
-  Put(root / "from/old/kept", "k");
-  Put(root / "from/old/huge", std::string(kFileLimit + 1, 'h'));
-  Put(root / "from/old/limit", std::string(kFileLimit, 'l'));
-  Put(root / "from/target", "t");
+  ft::Put(root / "from/old/kept", "k");
+  ft::Put(root / "from/old/huge", std::string(kFileLimit + 1, 'h'));
+  ft::Put(root / "from/old/limit", std::string(kFileLimit, 'l'));
+  ft::Put(root / "from/target", "t");
   tree.Link("from/old/link", "../target");
   tree.Link("from/old/dir-link", "..");
   tree.Fifo("from/old/pipe");
-  const UniqueFd from = OpenDir(root / "from");
+  const UniqueFd from = ft::OpenDir(root / "from");
   CHECK(CopyFolder(from.Get(), "old", from.Get(), "new").has_value());
-  CHECK(Exists(root / "from/new/kept"));
-  CHECK(Exists(root / "from/new/limit"));
-  CHECK(!Exists(root / "from/new/huge"));
+  CHECK(ft::Exists(root / "from/new/kept"));
+  CHECK(ft::Exists(root / "from/new/limit"));
+  CHECK(!ft::Exists(root / "from/new/huge"));
   for (const char *name : {"link", "dir-link", "pipe", "huge"}) {
     // Left in the old folder, not taken.
-    CHECK(Exists(root / "from/old" / name));
-    CHECK(!Exists(root / "from/new" / name));
+    CHECK(ft::Exists(root / "from/old" / name));
+    CHECK(!ft::Exists(root / "from/new" / name));
   }
 }
 
@@ -167,78 +159,78 @@ void TestTheCopyGoesSixteenFoldersDeepCountingTheFirst(
   // The old folder is level 1, and holds a chain of 16 more.
   fs::path at = root / "from/old";
   for (int level = 1; level <= kCopyDepth + 1; ++level) {
-    Put(at / "file", std::to_string(level));
+    ft::Put(at / "file", std::to_string(level));
     at /= "d";
   }
-  const UniqueFd from = OpenDir(root / "from");
+  const UniqueFd from = ft::OpenDir(root / "from");
   CHECK(CopyFolder(from.Get(), "old", from.Get(), "new").has_value());
   fs::path copy = root / "from/new";
   for (int level = 1; level <= kCopyDepth; ++level) {
-    CHECK(Slurp(copy / "file") == std::to_string(level));
+    CHECK(ft::Slurp(copy / "file") == std::to_string(level));
     copy /= "d";
   }
   // The 17th folder isn't taken, and nor is anything in it.
-  CHECK(!Exists(copy));
+  CHECK(!ft::Exists(copy));
 }
 
 void TestAtMost1024EntriesAreCopiedFoldersAndFilesTogether(
     const ScratchTree &tree) {
   const fs::path root = tree.Root();
   for (int index = 0; index < 1100; ++index) {
-    Put(root / "from/old" / ("f" + std::to_string(index)), "x");
+    ft::Put(root / "from/old" / ("f" + std::to_string(index)), "x");
   }
   for (int index = 0; index < 50; ++index) {
     tree.Dir("from/old/d" + std::to_string(index));
   }
-  const UniqueFd from = OpenDir(root / "from");
+  const UniqueFd from = ft::OpenDir(root / "from");
   CHECK(CopyFolder(from.Get(), "old", from.Get(), "new").has_value());
-  CHECK(CountEntries(root / "from/new") == kCopyEntries);
+  CHECK(ft::CountEntries(root / "from/new") == kCopyEntries);
 }
 
 void TestATakenStagingNameFailsAndIsLeftAlone(const ScratchTree &tree) {
   const fs::path root = tree.Root();
-  Put(root / "from/old/a", "a");
-  Put(root / "from/new/mine", "m");
-  const UniqueFd from = OpenDir(root / "from");
+  ft::Put(root / "from/old/a", "a");
+  ft::Put(root / "from/new/mine", "m");
+  const UniqueFd from = ft::OpenDir(root / "from");
   CHECK(FailedWith(CopyFolder(from.Get(), "old", from.Get(), "new"), EEXIST));
-  CHECK(Slurp(root / "from/new/mine") == "m");
-  CHECK(!Exists(root / "from/new/a"));
+  CHECK(ft::Slurp(root / "from/new/mine") == "m");
+  CHECK(!ft::Exists(root / "from/new/a"));
 }
 
 void TestAFolderThatIsGoneIsCopiedEmpty(const ScratchTree &tree) {
   const fs::path root = tree.Root();
   tree.Dir("from");
-  const UniqueFd from = OpenDir(root / "from");
+  const UniqueFd from = ft::OpenDir(root / "from");
   CHECK(CopyFolder(from.Get(), "gone", from.Get(), "new").has_value());
   CHECK(fs::is_directory(root / "from/new"));
-  CHECK(CountEntries(root / "from/new") == 0);
+  CHECK(ft::CountEntries(root / "from/new") == 0);
 }
 
 void TestARemovalTakesAFileAFolderAndALinkNotWhatItPointsTo(
     const ScratchTree &tree) {
   const fs::path root = tree.Root();
-  Put(root / "d/file", "f");
-  Put(root / "d/tree/a/b/c", "c");
-  Put(root / "outside/keep", "k");
+  ft::Put(root / "d/file", "f");
+  ft::Put(root / "d/tree/a/b/c", "c");
+  ft::Put(root / "outside/keep", "k");
   tree.Link("d/tree/a/out", "../../../outside");
   tree.Link("d/link", "../outside/keep");
-  const UniqueFd folder = OpenDir(root / "d");
+  const UniqueFd folder = ft::OpenDir(root / "d");
   RemoveTree(folder.Get(), "file");
   RemoveTree(folder.Get(), "tree");
   RemoveTree(folder.Get(), "link");
   RemoveTree(folder.Get(), "missing");
-  CHECK(CountEntries(root / "d") == 0);
-  CHECK(Slurp(root / "outside/keep") == "k");
+  CHECK(ft::CountEntries(root / "d") == 0);
+  CHECK(ft::Slurp(root / "outside/keep") == "k");
 }
 
 void TestARemovalTakesAFolderWithManyEntries(const ScratchTree &tree) {
   const fs::path root = tree.Root();
   for (int index = 0; index < 1500; ++index) {
-    Put(root / "d/big" / ("f" + std::to_string(index)), "x");
+    ft::Put(root / "d/big" / ("f" + std::to_string(index)), "x");
   }
-  const UniqueFd folder = OpenDir(root / "d");
+  const UniqueFd folder = ft::OpenDir(root / "d");
   RemoveTree(folder.Get(), "big");
-  CHECK(CountEntries(root / "d") == 0);
+  CHECK(ft::CountEntries(root / "d") == 0);
 }
 
 void TestARemovalGoesSixtyFourLevelsDeep(const ScratchTree &tree) {
@@ -246,23 +238,23 @@ void TestARemovalGoesSixtyFourLevelsDeep(const ScratchTree &tree) {
   // The removed folder is the first level, so 63 below it, and a file in the
   // 64th, are all taken.
   Chain(root / "d/exact", kRemoveDepth - 1);
-  const UniqueFd folder = OpenDir(root / "d");
+  const UniqueFd folder = ft::OpenDir(root / "d");
   RemoveTree(folder.Get(), "exact");
-  CHECK(!Exists(root / "d/exact"));
+  CHECK(!ft::Exists(root / "d/exact"));
 }
 
 void TestARemnantPastSixtyFourLevelsStays(const ScratchTree &tree) {
   const fs::path root = tree.Root();
   Chain(root / "d/deep", kRemoveDepth + 2);
-  const UniqueFd folder = OpenDir(root / "d");
+  const UniqueFd folder = ft::OpenDir(root / "d");
   RemoveTree(folder.Get(), "deep");
-  CHECK(Exists(root / "d/deep"));
+  CHECK(ft::Exists(root / "d/deep"));
   // What is left is the deepest part, down to its file.
   fs::path at = root / "d/deep";
-  while (Exists(at / "d")) {
+  while (ft::Exists(at / "d")) {
     at /= "d";
   }
-  CHECK(Exists(at / "leaf"));
+  CHECK(ft::Exists(at / "leaf"));
 }
 
 }  // namespace

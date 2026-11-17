@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../spec_builders.h"
 #include "core/protocol.h"
 #include "core/schema.h"
 #include "core/types.h"
@@ -44,7 +45,6 @@ using solibre::config::Refused;
 using solibre::config::SchemaTree;
 using solibre::config::ServerMessage;
 using solibre::config::Value;
-using solibre::config::Welcome;
 using solibre::config::WireRefusal;
 using solibre::config::WireScope;
 using solibre::config::Write;
@@ -98,7 +98,8 @@ struct Rig : solibre::config::testing::ConfigsRig {
   bool SayHello(ConnId conn, const std::string &app = "org.example") {
     Send(conn, solibre::config::Hello{.lowest = 1, .highest = 1, .app = app});
     const auto replies = Drain(conn);
-    return replies.size() == 1 && std::holds_alternative<Welcome>(replies[0]);
+    return replies.size() == 1 &&
+           std::holds_alternative<solibre::config::Welcome>(replies[0]);
   }
 
   // Connects `conn` as `uid` and says hello as `app`.
@@ -156,7 +157,7 @@ void TestTheHelloIsAnsweredWithTheProtocolVersion() {
   rig.Send(1, Hello{.lowest = 0, .highest = 5, .app = "org.example"});
   const auto replies = rig.Drain(1);
   CHECK(replies.size() == 1);
-  CHECK(std::get<Welcome>(replies[0]).version == 1);
+  CHECK(std::get<solibre::config::Welcome>(replies[0]).version == 1);
 }
 
 void TestAHelloThatSpeaksNoVersionOfOursIsRefusedAndEnded() {
@@ -497,24 +498,26 @@ void TestAWriteReachesTheOtherConnectionsWithTheConfigOpen() {
         std::vector<KeyValue>{Pair("a", Value::String("new"))});
 }
 
-void TestTwoWritesGiveAConnectionThatCanTakeMessagesTwoEvents() {
-  Rig rig;
+// Two connections join and open the config, and the first writes a of 1.
+std::uint32_t JoinTwoAndWriteFromOne(Rig &rig) {
   rig.Join(1);
   rig.Join(2);
   const std::uint32_t one = rig.OpenConfig(1);
   rig.OpenConfig(2);
   rig.Send(1, Write{.handle = one, .keys = {Pair("a", Value::String("1"))}});
+  return one;
+}
+
+void TestTwoWritesGiveAConnectionThatCanTakeMessagesTwoEvents() {
+  Rig rig;
+  const std::uint32_t one = JoinTwoAndWriteFromOne(rig);
   rig.Send(1, Write{.handle = one, .keys = {Pair("a", Value::String("2"))}});
   CHECK(rig.Drain(2).size() == 2);
 }
 
 void TestAConnectionThatCantTakeMessagesGetsOneMergedEvent() {
   Rig rig;
-  rig.Join(1);
-  rig.Join(2);
-  const std::uint32_t one = rig.OpenConfig(1);
-  rig.OpenConfig(2);
-  rig.Send(1, Write{.handle = one, .keys = {Pair("a", Value::String("1"))}});
+  const std::uint32_t one = JoinTwoAndWriteFromOne(rig);
   // The edge couldn't send it: the message is held.
   rig.hub.Flushed(2, 0);
   rig.Send(1, Write{.handle = one, .keys = {Pair("a", Value::String("2"))}});

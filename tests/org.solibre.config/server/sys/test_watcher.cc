@@ -12,10 +12,12 @@
 #include <ios>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/scratch_tree.h"
+#include "files.h"
 #include "server/core/layout.h"
 #include "server/core/ports.h"
 
@@ -29,6 +31,7 @@ using solibre::config::Address;
 using solibre::config::Layout;
 using solibre::config::ScopeRoots;
 using solibre::config::Watcher;
+using solibre::config::testing::Put;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
 
@@ -38,11 +41,6 @@ Address Config(const std::string &name = "settings", int version = 1) {
   address.version = version;
   address.name = name;
   return address;
-}
-
-void Put(const fs::path &path, const std::string &text) {
-  fs::create_directories(path.parent_path());
-  std::ofstream(path, std::ios::binary) << text;
 }
 
 bool Has(const std::vector<Address> &addresses, const Address &address) {
@@ -150,6 +148,15 @@ void TestAVersionFolderMovedAwayAndMadeAgainIsWatchedAfresh(
   CHECK(rig.watcher->Drain().empty());
 }
 
+// Watches two configs of one folder, and gives them.
+std::pair<Address, Address> WatchTwo(const Rig &rig) {
+  const Address first = Config("settings");
+  const Address second = Config("other");
+  rig.watcher->Watch(first);
+  rig.watcher->Watch(second);
+  return {first, second};
+}
+
 void TestAddressesShareTheFoldersTheyShare(const ScratchTree &tree) {
   const Rig rig(tree);
   const Address first = Config("settings");
@@ -172,10 +179,7 @@ void TestAddressesShareTheFoldersTheyShare(const ScratchTree &tree) {
 
 void TestOneUnwatchedKeepsWhatTheOtherNeeds(const ScratchTree &tree) {
   const Rig rig(tree);
-  const Address first = Config("settings");
-  const Address second = Config("other");
-  rig.watcher->Watch(first);
-  rig.watcher->Watch(second);
+  const auto [first, second] = WatchTwo(rig);
   rig.watcher->Unwatch(first);
   CHECK(rig.watcher->DescriptorCount() == 3);
   std::ofstream(rig.File(), std::ios::app) << "more";
@@ -223,10 +227,7 @@ void TestAPathThatCannotBeWatchedYetIsWatchedOnTheNextWatch(
 
 void TestALostEventGivesEveryWatchedAddress(const ScratchTree &tree) {
   const Rig rig(tree);
-  const Address first = Config("settings");
-  const Address second = Config("other");
-  rig.watcher->Watch(first);
-  rig.watcher->Watch(second);
+  const auto [first, second] = WatchTwo(rig);
   // More events than the kernel queues, each different so none is merged.
   std::size_t queued = 16384;
   std::ifstream("/proc/sys/fs/inotify/max_queued_events") >> queued;

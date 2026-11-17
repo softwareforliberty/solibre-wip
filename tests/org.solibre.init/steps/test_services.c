@@ -450,6 +450,29 @@ static void says_a_root_that_does_not_fit_with_the_path_it_could_hold(void)
 		     " to the config server: File name too long\n") != NULL);
 }
 
+/* The edition's root with this many characters of edition id, prepared. */
+static void prepare_with_an_edition_of(size_t length)
+{
+	char edition[512];
+
+	fresh();
+	memset(edition, 'e', length);
+	edition[length] = '\0';
+	services_step_prepare(&pid1, edition);
+}
+
+static void a_root_of_exactly_the_buffers_size_is_cut_and_refused(void)
+{
+	/* The root is "<editions folder>/<id>" in 256 bytes with a NUL. */
+	const size_t room =
+		255 - strlen(SOLIBRE_PATH_LIBRARY_SETTINGS_EDITIONS "/");
+
+	prepare_with_an_edition_of(room);
+	CHECK(strstr(fake.said, "File name too long") == NULL);
+	prepare_with_an_edition_of(room + 1);
+	CHECK(strstr(fake.said, "File name too long") != NULL);
+}
+
 static void makes_the_runtime_folder_then_starts_the_config_server(void)
 {
 	fresh();
@@ -558,6 +581,7 @@ int main(void)
 	says_which_root_it_could_not_give_and_gives_the_other();
 	says_a_root_that_is_no_folder_is_not_one();
 	says_a_root_that_does_not_fit_with_the_path_it_could_hold();
+	a_root_of_exactly_the_buffers_size_is_cut_and_refused();
 	makes_the_runtime_folder_then_starts_the_config_server();
 	a_runtime_folder_that_cannot_be_made_is_a_start_failure();
 	says_why_the_config_server_did_not_start_once_per_run();

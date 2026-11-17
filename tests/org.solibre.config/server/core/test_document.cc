@@ -12,10 +12,10 @@
 #include <utility>
 
 #include "../../../support/check.h"
+#include "../../spec_builders.h"
 #include "core/schema.h"
 #include "core/types.h"
 #include "core/values.h"
-#include "fakes.h"
 #include "file/fixup.h"
 
 // The sizes and depths are the spec's own.

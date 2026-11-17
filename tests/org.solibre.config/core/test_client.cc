@@ -7,7 +7,6 @@
 #include "core/client.h"
 
 #include <cstdint>
-#include <cstdio>
 #include <optional>
 #include <string>
 #include <utility>
@@ -15,6 +14,8 @@
 #include <vector>
 
 #include "../../support/check.h"
+#include "../../support/cxx/expect.h"
+#include "../spec_builders.h"
 #include "core/protocol.h"
 #include "core/schema.h"
 #include "core/types.h"
@@ -46,45 +47,27 @@ using solibre::config::Welcome;
 using solibre::config::WireScope;
 using solibre::config::Write;
 using solibre::config::Written;
+using solibre::config::testing::KeyEntry;
+using solibre::testing::Expect;
 
 constexpr std::uint32_t kHandle = 7;
-
-void Expect(bool holds, const std::string &what) {
-  CHECK(holds);
-  if (!holds) {
-    std::fputs(what.c_str(), stderr);
-  }
-}
-
-KeySpec Entry(const std::string &path, Kind kind, Value fallback,
-              unsigned depth, bool is_group = false) {
-  KeySpec spec;
-  spec.path = path;
-  spec.name = path.substr(
-      path.rfind('/') == std::string::npos ? 0 : path.rfind('/') + 1);
-  spec.depth = depth;
-  spec.is_group = is_group;
-  spec.kind = kind;
-  spec.default_value = std::move(fallback);
-  return spec;
-}
 
 // a and b: ints from 0 to 100 (1 and 2); g/c: a bool (false); text: a string
 // of up to 4096 bytes ("").
 SchemaTree Tree() {
   SchemaTree tree;
   tree.version = 3;
-  KeySpec a = Entry("a", Kind{Base::kInt, false}, Value::Int(1), 0);
+  KeySpec a = KeyEntry("a", Kind{Base::kInt, false}, Value::Int(1), 0);
   a.constraints.has_range = true;
   a.constraints.int_min = 0;
   a.constraints.int_max = 100;
   tree.Add(a);
-  KeySpec b = Entry("b", Kind{Base::kInt, false}, Value::Int(2), 0);
+  KeySpec b = KeyEntry("b", Kind{Base::kInt, false}, Value::Int(2), 0);
   b.constraints = a.constraints;
   tree.Add(b);
-  tree.Add(Entry("g", Kind{}, Value::Bool(false), 0, true));
-  tree.Add(Entry("g/c", Kind{Base::kBool, false}, Value::Bool(false), 1));
-  tree.Add(Entry("text", Kind{Base::kString, false}, Value::String(""), 0));
+  tree.Add(KeyEntry("g", Kind{}, Value::Bool(false), 0, true));
+  tree.Add(KeyEntry("g/c", Kind{Base::kBool, false}, Value::Bool(false), 1));
+  tree.Add(KeyEntry("text", Kind{Base::kString, false}, Value::String(""), 0));
   return tree;
 }
 
@@ -132,6 +115,17 @@ class Rig {
 
   Paths Edit(std::vector<KeyChange> changes, double now) {
     return session_.Edit(changes, now);
+  }
+
+  // Opens, edits a to 9 at 100 and takes the write that sends at once, after
+  // Open returned when `returned`.
+  void OpenAndSendA(bool returned = false) {
+    Open(0);
+    if (returned) {
+      session_.OpenReturned();
+    }
+    Edit({Set(kA, Value::Int(9))}, 100);
+    ExpectWrite({Pair("a", Value::Int(9))});
   }
 
   // The server tells of changes made elsewhere.
@@ -261,8 +255,8 @@ struct Strings {
     SchemaTree tree;
     tree.version = 1;
     for (int i = 0; i < 9; ++i) {
-      KeySpec spec = Entry("s" + std::to_string(i), Kind{Base::kString, false},
-                           Value::String(""), 0);
+      KeySpec spec = KeyEntry("s" + std::to_string(i),
+                              Kind{Base::kString, false}, Value::String(""), 0);
       spec.constraints.max_length = i == 0 ? 3 : 4096;
       tree.Add(spec);
     }
@@ -306,9 +300,7 @@ void TestWithAutosaveAnEditIsSentAtOnceWithTheHandle() {
 
 void TestOneWriteEach50MillisecondsAndTheRestMergedKeepingTheLastValues() {
   Rig rig;
-  rig.Open(0);
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA();
   rig.Edit({Set(kA, Value::Int(10))}, 110);
   rig.Edit({Set(kB, Value::Int(20)), Set(kA, Value::Int(11))}, 120);
   rig.ExpectNothingSent();
@@ -322,18 +314,14 @@ void TestOneWriteEach50MillisecondsAndTheRestMergedKeepingTheLastValues() {
 
 void TestAnEditAfter50MillisecondsIsSentAtOnce() {
   Rig rig;
-  rig.Open(0);
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA();
   rig.Edit({Set(kB, Value::Int(9))}, 150);
   rig.ExpectWrite({Pair("b", Value::Int(9))});
 }
 
 void TestTheSpacingCountsFromTheLastWriteSent() {
   Rig rig;
-  rig.Open(0);
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA();
   rig.Edit({Set(kB, Value::Int(9))}, 120);
   rig.Session().Tick(150);
   rig.ExpectWrite({Pair("b", Value::Int(9))});
@@ -383,9 +371,7 @@ void TestSaveWithNothingUnsavedSendsNothing() {
 
 void TestWithAutosaveSaveSendsTheMergedEditsNow() {
   Rig rig;
-  rig.Open(0);
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA();
   rig.Edit({Set(kB, Value::Int(9))}, 110);
   rig.ExpectNothingSent();
   rig.Session().Save(111);
@@ -423,9 +409,7 @@ void TestUnsavedEditsDoNotMakeSyncedFalse() {
 
 void TestWritesAreAnsweredInOrder() {
   Rig rig;
-  rig.Open(0);
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA();
   rig.Edit({Set(kB, Value::Int(9))}, 110);
   rig.Session().Tick(150);
   rig.ExpectWrite({Pair("b", Value::Int(9))});
@@ -449,9 +433,7 @@ void TestAChangeFromElsewhereToAKeyWithAnUnsavedOrMergedEditDoesNotChangeGet() {
 
 void TestASentEditMasksAChangeFromElsewhere() {
   Rig rig;
-  rig.Open(0);
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA();
   rig.Edit({Set(kA, Value::Int(10))}, 110);
   rig.ChangedElsewhere({Pair("a", Value::Int(50))}, 120);
   rig.ExpectValue(kA, Value::Int(10));
@@ -459,9 +441,7 @@ void TestASentEditMasksAChangeFromElsewhere() {
 
 void TestOnceTheWriteIsAnsweredTheEditsValueIsTheServers() {
   Rig rig;
-  rig.Open(0);
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA();
   rig.ChangedElsewhere({Pair("a", Value::Int(50))}, 110);
   rig.Answer(120);
   rig.ExpectValue(kA, Value::Int(9));
@@ -483,9 +463,7 @@ void TestARejectedKeyTakesTheValueTheServerHolds() {
 
 void TestANewerEditSurvivesTheAnswerToAnOlderWriteOfTheSameKey() {
   Rig rig;
-  rig.Open(0);
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA();
   rig.Edit({Set(kA, Value::Int(10))}, 110);
   rig.Answer(120);
   rig.ExpectValue(kA, Value::Int(10));
@@ -499,9 +477,7 @@ void TestANewerEditSurvivesTheAnswerToAnOlderWriteOfTheSameKey() {
 
 void TestARejectionOfAnOlderWriteDoesNotUndoANewerEdit() {
   Rig rig;
-  rig.Open(0);
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA();
   rig.Edit({Set(kA, Value::Int(10))}, 110);
   rig.Answer(120, {Pair("a", Value::Int(4))});
   rig.ExpectValue(kA, Value::Int(10));
@@ -519,9 +495,7 @@ void TestSaveOverwritesAChangeMadeElsewhereToAnUnsavedKey() {
 
 void TestClosingSendsTheMergedEditsWithoutWaitingAndThenCloses() {
   Rig rig;
-  rig.Open(0);
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA();
   rig.Edit({Set(kB, Value::Int(8))}, 110);
   rig.Session().Closing(120);
   const std::vector<ClientMessage> sends = rig.Session().TakeSends();
@@ -580,6 +554,22 @@ void ExpectNoEvent(Rig &rig) {
 // The session takes the message, or says it doesn't fit.
 bool Takes(Rig &rig, const ServerMessage &message, double now) {
   return rig.Session().Received(message, now);
+}
+
+// Connects and takes the server's welcome, for a test of what follows it.
+void TakeWelcome(Rig &rig) {
+  rig.Session().Connected(0);
+  static_cast<void>(rig.Session().TakeSends());
+  Expect(Takes(rig, ServerMessage(Welcome{1}), 0), "welcome");
+  static_cast<void>(rig.Session().TakeSends());
+}
+
+// Opens, and takes two changes from elsewhere, a then b, as two events.
+std::vector<ChangeEvent> TwoChanges(Rig &rig) {
+  rig.Open(0);
+  rig.ChangedElsewhere({Pair("a", Value::Int(10))}, 10);
+  rig.ChangedElsewhere({Pair("b", Value::Int(20))}, 20);
+  return rig.Session().TakeChanges();
 }
 
 void TestTheReconnectWaitsDoubleFrom100MillisecondsUpTo2Seconds() {
@@ -648,9 +638,7 @@ void TestAnEditWhileLostIsKeptAndSentOnReconnect() {
 
 void TestEditsTheServerNeverAnsweredAreSentAgainMerged() {
   Rig rig;
-  rig.Open(0);
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA();
   rig.Edit({Set(kB, Value::Int(8))}, 110);
   rig.Session().Lost(120);
   rig.Open(220);
@@ -716,19 +704,14 @@ void TestAChangeToAKeyWithAnEditMakesNoEvent() {
 
 void TestAKeyTheServerRejectedIsAnEvent() {
   Rig rig;
-  rig.Open(0);
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA();
   rig.Answer(110, {Pair("a", Value::Int(4))});
   ExpectOneEvent(rig, Paths{"a"});
 }
 
 void TestTwoChangesInOneCallAreTwoEventsEachWithItsOwnValues() {
   Rig rig;
-  rig.Open(0);
-  rig.ChangedElsewhere({Pair("a", Value::Int(10))}, 10);
-  rig.ChangedElsewhere({Pair("b", Value::Int(20))}, 20);
-  const std::vector<ChangeEvent> events = rig.Session().TakeChanges();
+  const std::vector<ChangeEvent> events = TwoChanges(rig);
   CHECK(events.size() == 2);
   if (events.size() == 2) {
     ExpectEvent(events[0], Paths{"a"});
@@ -755,10 +738,7 @@ void ExpectIn(const solibre::config::Values &values, KeyId key,
 
 void TestOverlayLaysThePendingEditsOverAnEventsValues() {
   Rig rig;
-  rig.Open(0);
-  rig.ChangedElsewhere({Pair("a", Value::Int(10))}, 10);
-  rig.ChangedElsewhere({Pair("b", Value::Int(20))}, 20);
-  const std::vector<ChangeEvent> events = rig.Session().TakeChanges();
+  const std::vector<ChangeEvent> events = TwoChanges(rig);
   CHECK(events.size() == 2);
   // An Edit made while the first event is handled shows in the second's.
   rig.Edit({Set(kC, Value::Bool(true))}, 30);
@@ -776,10 +756,7 @@ void TestOverlayLaysThePendingEditsOverAnEventsValues() {
 
 void TestAnOpenedWithTheWrongNumberOfValuesDoesNotFit() {
   Rig rig;
-  rig.Session().Connected(0);
-  static_cast<void>(rig.Session().TakeSends());
-  Expect(Takes(rig, ServerMessage(Welcome{1}), 0), "welcome");
-  static_cast<void>(rig.Session().TakeSends());
+  TakeWelcome(rig);
   const bool took = Takes(
       rig, ServerMessage(Opened{kHandle, {Value::Int(1), Value::Int(2)}}), 0);
   CHECK(!took);
@@ -789,10 +766,7 @@ void TestAnOpenedWithTheWrongNumberOfValuesDoesNotFit() {
 
 void TestAnOpenedValueOfAnotherKindDoesNotFit() {
   Rig rig;
-  rig.Session().Connected(0);
-  static_cast<void>(rig.Session().TakeSends());
-  Expect(Takes(rig, ServerMessage(Welcome{1}), 0), "welcome");
-  static_cast<void>(rig.Session().TakeSends());
+  TakeWelcome(rig);
   CHECK(!Takes(
       rig, ServerMessage(Opened{kHandle, Opened4(WrongKind(), Value::Int(2))}),
       0));
@@ -825,9 +799,7 @@ void TestAMisfitChangedAppliesNoneOfItsKeys() {
 
 void TestAWrittenNamingAKeyTheSchemaLacksDoesNotFit() {
   Rig rig;
-  rig.Open(0);
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA();
   CHECK(!Takes(rig,
                ServerMessage(Written{kHandle, {Pair("nope", Value::Int(1))}}),
                110));
@@ -837,10 +809,7 @@ void TestAWrittenNamingAKeyTheSchemaLacksDoesNotFit() {
 
 void TestAValueOfTheRightKindThatFailsTheChecksIsHeldAsTheDefault() {
   Rig rig;
-  rig.Session().Connected(0);
-  static_cast<void>(rig.Session().TakeSends());
-  Expect(Takes(rig, ServerMessage(Welcome{1}), 0), "welcome");
-  static_cast<void>(rig.Session().TakeSends());
+  TakeWelcome(rig);
   // 101 is an int, past a's range of 0 to 100.
   CHECK(Takes(
       rig,
@@ -856,9 +825,7 @@ void TestAValueOfTheRightKindThatFailsTheChecksIsHeldAsTheDefault() {
 
 void TestAFailingValueInAWrittenIsHeldAsTheDefaultToo() {
   Rig rig;
-  rig.Open(0);
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA();
   CHECK(Takes(
       rig, ServerMessage(Written{kHandle, {Pair("a", Value::Int(500))}}), 110));
   rig.ExpectValue(kA, Value::Int(1));
@@ -867,12 +834,7 @@ void TestAFailingValueInAWrittenIsHeldAsTheDefaultToo() {
 Refused RefusedWith(WireRefusal refusal) { return Refused{refusal}; }
 
 // Connects and has hello answered, so the next message is open's answer.
-void AtOpen(Rig &rig) {
-  rig.Session().Connected(0);
-  static_cast<void>(rig.Session().TakeSends());
-  Expect(Takes(rig, ServerMessage(Welcome{1}), 0), "welcome");
-  static_cast<void>(rig.Session().TakeSends());
-}
+void AtOpen(Rig &rig) { TakeWelcome(rig); }
 
 // The open that Open waits for is refused with `wire`: Open fails with
 // `named`, and the session neither stops nor prints a line.
@@ -949,10 +911,7 @@ void TestARefusalOnAReconnectStops() {
 
 void TestAWriteRefusalStops() {
   Rig rig;
-  rig.Open(0);
-  rig.Session().OpenReturned();
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA(true);
   CHECK(Takes(rig, ServerMessage(RefusedWith(WireRefusal::kLimit)), 110));
   CHECK(rig.Session().Stopped());
   CHECK(rig.Session().TakeStopLine() ==
@@ -976,10 +935,7 @@ void TestUnsupportedVersionStopsWhileOpenIsWaitingToo() {
 
 void TestAStoppedSessionSendsNothingAndGetsNoEventsButKeepsEditing() {
   Rig rig;
-  rig.Open(0);
-  rig.Session().OpenReturned();
-  rig.Edit({Set(kA, Value::Int(9))}, 100);
-  rig.ExpectWrite({Pair("a", Value::Int(9))});
+  rig.OpenAndSendA(true);
   CHECK(Takes(rig, ServerMessage(RefusedWith(WireRefusal::kLimit)), 110));
   rig.ExpectNothingSent();
   rig.ExpectSynced(false);

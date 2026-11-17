@@ -6,12 +6,12 @@
 
 #include <kdl.h>
 
-#include <cstdio>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "../../support/check.h"
+#include "../../support/cxx/expect.h"
 #include "core/schema.h"
 #include "core/types.h"
 
@@ -30,6 +30,7 @@ using solibre::config::SchemaTree;
 using solibre::kdl::Document;
 using solibre::kdl::Parse;
 using solibre::kdl::Write;
+using solibre::testing::Expect;
 
 Document DocumentOf(const std::string &text) {
   auto parsed = Parse(text);
@@ -63,13 +64,6 @@ bool MigratesTo(const std::string &before, std::vector<MigrationOp> ops,
       Migrate(DocumentOf(before), OneStep(std::move(ops)), 1);
   return !result.no_step && result.failures.empty() &&
          TextOf(result.document) == TextOf(DocumentOf(after));
-}
-
-void Expect(bool holds, const std::string &what) {
-  CHECK(holds);
-  if (!holds) {
-    std::fputs(what.c_str(), stderr);
-  }
 }
 
 void ExpectMigrates(const std::string &before, std::vector<MigrationOp> ops,

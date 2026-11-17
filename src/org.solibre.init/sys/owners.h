@@ -26,9 +26,9 @@ int owners_give(const char *path, uid_t uid, gid_t gid, mode_t mode);
 /**
  * owners_make_folder() - Make a folder match its owner, group and mode.
  * @path: The folder, whose parent exists.
- * @uid: Its owner.
- * @gid: Its group.
- * @mode: Its mode.
+ * @uid: As owners_give() has it.
+ * @gid: As owners_give() has it.
+ * @mode: As owners_give() has it.
  *
  * Creates the folder when it's missing, removes anything else that is at
  * @path first, and gives it, following no symlink.

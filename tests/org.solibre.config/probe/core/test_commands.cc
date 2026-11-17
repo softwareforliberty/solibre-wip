@@ -5,7 +5,6 @@
 #include "probe/core/commands.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <memory>
 #include <optional>
 #include <span>
@@ -15,6 +14,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "core/schema.h"
 #include "core/types.h"
 
@@ -40,17 +40,10 @@ using solibre::config::probe::ProbeOpener;
 using solibre::config::probe::RunCommand;
 using solibre::config::probe::RunProbe;
 using solibre::config::probe::VersionOf;
+using solibre::testing::Expect;
 
 using Args = std::vector<std::string_view>;
 using Lines = std::vector<std::string>;
-
-void Expect(bool holds, const std::string &what) {
-  CHECK(holds);
-  if (!holds) {
-    std::fputs(what.c_str(), stderr);
-    std::fputc('\n', stderr);
-  }
-}
 
 KeySpec Key(const std::string &path, Kind kind, Value fallback) {
   KeySpec spec;

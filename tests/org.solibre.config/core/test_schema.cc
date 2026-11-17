@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "../../support/check.h"
+#include "../spec_builders.h"
 #include "core/types.h"
 
 // The limits and the values below are the spec's own.
@@ -43,42 +44,23 @@ using solibre::config::SameShape;
 using solibre::config::Scalar;
 using solibre::config::SchemaTree;
 using solibre::config::Value;
+using solibre::config::testing::GroupSpec;
+using solibre::config::testing::Spec;
 
 constexpr double kInfinity = std::numeric_limits<double>::infinity();
 
-KeySpec Entry(const std::string &path, Kind kind, Value default_value,
-              Constraints constraints = {}) {
-  KeySpec spec;
-  const std::size_t slash = path.rfind('/');
-  spec.name = slash == std::string::npos ? path : path.substr(slash + 1);
-  spec.path = path;
-  for (const char c : path) {
-    spec.depth += c == '/' ? 1U : 0U;
-  }
-  spec.kind = kind;
-  spec.default_value = std::move(default_value);
-  spec.constraints = std::move(constraints);
-  return spec;
-}
-
-KeySpec Group(const std::string &path) {
-  KeySpec spec = Entry(path, Kind{}, Value::Bool(false));
-  spec.is_group = true;
-  return spec;
-}
-
 KeySpec Flag(const std::string &path) {
-  return Entry(path, Kind{Base::kBool, false}, Value::Bool(true));
+  return Spec(path, Kind{Base::kBool, false}, Value::Bool(true));
 }
 
 KeySpec Number(const std::string &path, std::int64_t value = 5) {
-  return Entry(path, Kind{Base::kInt, false}, Value::Int(value));
+  return Spec(path, Kind{Base::kInt, false}, Value::Int(value));
 }
 
 KeySpec Text(const std::string &path, const std::string &value = "x") {
   Constraints limits;
   limits.max_length = 4096;
-  return Entry(path, Kind{Base::kString, false}, Value::String(value), limits);
+  return Spec(path, Kind{Base::kString, false}, Value::String(value), limits);
 }
 
 SchemaTree TreeOf(std::vector<KeySpec> entries, int version = 2) {
@@ -92,7 +74,7 @@ SchemaTree TreeOf(std::vector<KeySpec> entries, int version = 2) {
 
 // A tree of a group, a key in it and two keys beside it, which breaks no rule.
 SchemaTree Sound() {
-  return TreeOf({Group("ui"), Number("ui/size"), Flag("on"), Text("name")});
+  return TreeOf({GroupSpec("ui"), Number("ui/size"), Flag("on"), Text("name")});
 }
 
 // Whether the tree breaks the rule at the path, by Check's message.
@@ -125,14 +107,15 @@ void TestRule2EachNameFollowsTheKeyNameRule() {
   for (const char *bad : {"Color", "1st", "a_b", "a--b", "-a", "a-"}) {
     CHECK(BreaksRule(TreeOf({Flag(bad)}), 2, bad));
   }
-  CHECK(BreaksRule(TreeOf({Group("ui"), Flag("ui/Big")}), 2, "ui/Big"));
+  CHECK(BreaksRule(TreeOf({GroupSpec("ui"), Flag("ui/Big")}), 2, "ui/Big"));
 }
 
 void TestRule2ANameIsUniqueAmongItsSiblings() {
   CHECK(BreaksRule(TreeOf({Flag("a"), Number("a")}), 2, "a"));
-  CHECK(BreaksRule(TreeOf({Group("g"), Flag("g/a"), Flag("g/a")}), 2, "g/a"));
+  CHECK(
+      BreaksRule(TreeOf({GroupSpec("g"), Flag("g/a"), Flag("g/a")}), 2, "g/a"));
   // The same name under another parent is another path.
-  CHECK(Check(TreeOf({Group("g"), Flag("g/a"), Flag("a")})).has_value());
+  CHECK(Check(TreeOf({GroupSpec("g"), Flag("g/a"), Flag("a")})).has_value());
 }
 
 void TestRule2NoMemberIsBoundTwice() {
@@ -153,7 +136,7 @@ void TestRule2NoMemberIsBoundTwice() {
 
 void TestRule2AGroupMayHoldTheMembersOfItsKeys() {
   SchemaTree tree =
-      TreeOf({Group("g"), Number("g/a"), Number("g/b"), Number("c")});
+      TreeOf({GroupSpec("g"), Number("g/a"), Number("g/b"), Number("c")});
   tree.entries[0].member = Member{0, 16};
   tree.entries[1].member = Member{0, 8};
   tree.entries[2].member = Member{8, 8};
@@ -162,8 +145,8 @@ void TestRule2AGroupMayHoldTheMembersOfItsKeys() {
 }
 
 void TestRule2AGroupMayHoldAGroupWithItsOwnMembers() {
-  SchemaTree tree = TreeOf(
-      {Group("g"), Group("g/h"), Number("g/h/a"), Number("g/b"), Number("c")});
+  SchemaTree tree = TreeOf({GroupSpec("g"), GroupSpec("g/h"), Number("g/h/a"),
+                            Number("g/b"), Number("c")});
   tree.entries[0].member = Member{0, 24};
   tree.entries[1].member = Member{0, 16};
   tree.entries[2].member = Member{0, 8};
@@ -174,7 +157,7 @@ void TestRule2AGroupMayHoldAGroupWithItsOwnMembers() {
 
 void TestRule2AGroupBoundTwiceIsCaught() {
   SchemaTree tree =
-      TreeOf({Group("g"), Group("h"), Number("g/a"), Number("h/a")});
+      TreeOf({GroupSpec("g"), GroupSpec("h"), Number("g/a"), Number("h/a")});
   tree.entries[0].member = Member{0, 8};
   tree.entries[1].member = Member{0, 8};
   CHECK(BreaksRule(tree, 2, "h"));
@@ -206,7 +189,7 @@ SchemaTree Chain(int levels) {
   std::string path;
   for (int level = 1; level < levels; ++level) {
     path += (path.empty() ? "" : "/") + std::string("g");
-    entries.push_back(Group(path));
+    entries.push_back(GroupSpec(path));
   }
   entries.push_back(Flag(path.empty() ? "k" : path + "/k"));
   return TreeOf(std::move(entries));
@@ -223,34 +206,34 @@ void TestRule4ARangeHasFiniteBoundsAndMinAtMostMax() {
   range.int_min = 1;
   range.int_max = 10;
   CHECK(
-      Check(TreeOf({Entry("n", Kind{Base::kInt, false}, Value::Int(5), range)}))
+      Check(TreeOf({Spec("n", Kind{Base::kInt, false}, Value::Int(5), range)}))
           .has_value());
   range.int_min = 10;
   range.int_max = 10;
-  CHECK(Check(TreeOf(
-                  {Entry("n", Kind{Base::kInt, false}, Value::Int(10), range)}))
-            .has_value());
+  CHECK(
+      Check(TreeOf({Spec("n", Kind{Base::kInt, false}, Value::Int(10), range)}))
+          .has_value());
   range.int_min = 11;
   CHECK(BreaksRule(
-      TreeOf({Entry("n", Kind{Base::kInt, false}, Value::Int(10), range)}), 4,
+      TreeOf({Spec("n", Kind{Base::kInt, false}, Value::Int(10), range)}), 4,
       "n"));
   Constraints reals;
   reals.has_range = true;
   reals.min = 0.5;
   reals.max = 0.25;
-  CHECK(BreaksRule(TreeOf({Entry("d", Kind{Base::kDouble, false},
-                                 Value::Double(0.3), reals)}),
+  CHECK(BreaksRule(TreeOf({Spec("d", Kind{Base::kDouble, false},
+                                Value::Double(0.3), reals)}),
                    4, "d"));
   for (const double bad : {kInfinity, -kInfinity, std::nan("")}) {
     reals.min = 0;
     reals.max = bad;
-    CHECK(BreaksRule(TreeOf({Entry("d", Kind{Base::kDouble, false},
-                                   Value::Double(0), reals)}),
+    CHECK(BreaksRule(TreeOf({Spec("d", Kind{Base::kDouble, false},
+                                  Value::Double(0), reals)}),
                      4, "d"));
     reals.min = bad;
     reals.max = 1;
-    CHECK(BreaksRule(TreeOf({Entry("d", Kind{Base::kDouble, false},
-                                   Value::Double(0), reals)}),
+    CHECK(BreaksRule(TreeOf({Spec("d", Kind{Base::kDouble, false},
+                                  Value::Double(0), reals)}),
                      4, "d"));
   }
 }
@@ -259,15 +242,15 @@ void TestRule4AMaxLengthIsFrom1To4096() {
   for (const std::uint32_t good : {1U, 64U, 4096U}) {
     Constraints limits;
     limits.max_length = good;
-    CHECK(Check(TreeOf({Entry("s", Kind{Base::kString, false},
-                              Value::String(""), limits)}))
+    CHECK(Check(TreeOf({Spec("s", Kind{Base::kString, false}, Value::String(""),
+                             limits)}))
               .has_value());
   }
   for (const std::uint32_t bad : {0U, 4097U, 100000U}) {
     Constraints limits;
     limits.max_length = bad;
-    CHECK(BreaksRule(TreeOf({Entry("s", Kind{Base::kString, false},
-                                   Value::String(""), limits)}),
+    CHECK(BreaksRule(TreeOf({Spec("s", Kind{Base::kString, false},
+                                  Value::String(""), limits)}),
                      4, "s"));
   }
 }
@@ -276,16 +259,16 @@ void TestRule4AMaxCountIsFrom1To256() {
   for (const std::uint32_t good : {1U, 256U}) {
     Constraints limits;
     limits.max_count = good;
-    CHECK(Check(TreeOf({Entry("l", Kind{Base::kInt, true}, Value::List({}),
-                              limits)}))
+    CHECK(Check(TreeOf({Spec("l", Kind{Base::kInt, true}, Value::List({}),
+                             limits)}))
               .has_value());
   }
   for (const std::uint32_t bad : {0U, 257U}) {
     Constraints limits;
     limits.max_count = bad;
     CHECK(BreaksRule(
-        TreeOf({Entry("l", Kind{Base::kInt, true}, Value::List({}), limits)}),
-        4, "l"));
+        TreeOf({Spec("l", Kind{Base::kInt, true}, Value::List({}), limits)}), 4,
+        "l"));
   }
 }
 
@@ -293,8 +276,8 @@ KeySpec EnumKey(const std::vector<std::string> &names,
                 const std::string &default_name) {
   Constraints limits;
   limits.enum_names = names;
-  return Entry("e", Kind{Base::kEnum, false}, Value::String(default_name),
-               limits);
+  return Spec("e", Kind{Base::kEnum, false}, Value::String(default_name),
+              limits);
 }
 
 void TestRule4AOneOfHas1To64UniqueKeyNames() {
@@ -321,10 +304,10 @@ void TestRule5EachDefaultIsAValidValue() {
   range.int_min = 1;
   range.int_max = 10;
   CHECK(BreaksRule(
-      TreeOf({Entry("n", Kind{Base::kInt, false}, Value::Int(11), range)}), 5,
+      TreeOf({Spec("n", Kind{Base::kInt, false}, Value::Int(11), range)}), 5,
       "n"));
   CHECK(BreaksRule(
-      TreeOf({Entry("n", Kind{Base::kInt, false}, Value::String("5"))}), 5,
+      TreeOf({Spec("n", Kind{Base::kInt, false}, Value::String("5"))}), 5,
       "n"));
   CHECK(BreaksRule(TreeOf({EnumKey({"a", "b"}, "c")}), 5, "e"));
   CHECK(BreaksRule(TreeOf({Text("s", std::string(4097, 'x'))}), 5, "s"));
@@ -408,8 +391,8 @@ void TestTheFirstRuleBrokenIsTheOneReported() {
   CHECK(BreaksRule(tree, 2, "Bad"));
   Constraints limits;
   limits.max_length = 0;
-  SchemaTree both = TreeOf({Flag("a"), Entry("s", Kind{Base::kString, false},
-                                             Value::String("zzz"), limits)});
+  SchemaTree both = TreeOf({Flag("a"), Spec("s", Kind{Base::kString, false},
+                                            Value::String("zzz"), limits)});
   both.steps.push_back(MigrationStep{0, {}});
   CHECK(BreaksRule(both, 4, "s"));
 }
@@ -501,25 +484,25 @@ void TestTheEncodedSizeOfASmallSchemaIsItsBytes() {
   // 6 + (1 + 1 + 3 + 1 + (1 + 1)).
   CHECK(EncodedSchemaSize(TreeOf({Flag("a")})) == 14);
   // A group is its depth, kind and name alone: 6 + (2 + 3).
-  CHECK(EncodedSchemaSize(TreeOf({Group("g")})) == 11);
+  CHECK(EncodedSchemaSize(TreeOf({GroupSpec("g")})) == 11);
   Constraints range;
   range.has_range = true;
   range.int_min = 1;
   range.int_max = 9;
   // 6 + (2 + 3 + 1 + 16 + (1 + 8)).
-  CHECK(EncodedSchemaSize(TreeOf({Entry("n", Kind{Base::kInt, false},
-                                        Value::Int(5), range)})) == 37);
+  CHECK(EncodedSchemaSize(TreeOf(
+            {Spec("n", Kind{Base::kInt, false}, Value::Int(5), range)})) == 37);
   // 6 + (2 + 3 + 1 + 4 + (1 + 2 + 3)).
   CHECK(EncodedSchemaSize(TreeOf({Text("s", "abc")})) == 22);
   Constraints names;
   names.enum_names = {"on", "off"};
   // 6 + (2 + 3 + 1 + (2 + 4 + 5) + (1 + 2 + 2)).
-  CHECK(EncodedSchemaSize(TreeOf({Entry("e", Kind{Base::kEnum, false},
-                                        Value::String("on"), names)})) == 28);
+  CHECK(EncodedSchemaSize(TreeOf({Spec("e", Kind{Base::kEnum, false},
+                                       Value::String("on"), names)})) == 28);
   Constraints list;
   list.max_count = 3;
   // 6 + (2 + 3 + 1 + 2 + (1 + 1 + 2 + 2 * 8)).
-  CHECK(EncodedSchemaSize(TreeOf({Entry(
+  CHECK(EncodedSchemaSize(TreeOf({Spec(
             "l", Kind{Base::kInt, true},
             Value::List({Scalar(std::int64_t{1}), Scalar(std::int64_t{2})}),
             list)})) == 34);
@@ -563,7 +546,7 @@ Constraints RangedDoubles(double low, double high) {
 }
 
 KeySpec Typed(Base base, bool list, Constraints limits) {
-  return Entry("k", Kind{base, list}, Value::Bool(false), std::move(limits));
+  return Spec("k", Kind{base, list}, Value::Bool(false), std::move(limits));
 }
 
 void TestABoolIsValidAsABoolAlone() {
@@ -652,7 +635,7 @@ void TestAListIsValidWithinItsMostElementsAndByEachElement() {
 }
 
 void TestAGroupHoldsNoValue() {
-  const KeySpec spec = Group("g");
+  const KeySpec spec = GroupSpec("g");
   CHECK(!IsValid(spec, Value::Bool(false)));
   CHECK(!IsValid(spec, Value::List({})));
 }

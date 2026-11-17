@@ -9,7 +9,6 @@
 
 #include <array>
 #include <cstdint>
-#include <cstdio>
 #include <limits>
 #include <optional>
 #include <string>
@@ -17,6 +16,8 @@
 #include <vector>
 
 #include "../../support/check.h"
+#include "../../support/cxx/expect.h"
+#include "../spec_builders.h"
 #include "core/schema.h"
 #include "core/types.h"
 #include "core/values.h"
@@ -47,6 +48,7 @@ using solibre::config::ValueText;
 using solibre::kdl::Node;
 using solibre::kdl::Number;
 using solibre::kdl::Parse;
+using solibre::testing::Expect;
 
 Node NodeOf(const std::string &text) {
   auto parsed = Parse(text);
@@ -77,13 +79,6 @@ ReadResult Read(const KeySpec &spec, const std::string &text) {
 
 bool IsValue(const ReadResult &result, const Value &value) {
   return result.state == ReadState::kValid && result.value == value;
-}
-
-void Expect(bool holds, const std::string &what) {
-  CHECK(holds);
-  if (!holds) {
-    std::fputs(what.c_str(), stderr);
-  }
 }
 
 void ExpectValue(const KeySpec &spec, const std::string &text,
@@ -288,29 +283,7 @@ void TestAGroupNodeHasChildrenAndNeitherArgumentNorProperty() {
   CHECK(!IsGroupNode(NodeOf("g x=1 { }")));
 }
 
-KeySpec Entry(const std::string &path, Kind kind, Value fallback,
-              unsigned depth, bool is_group = false) {
-  KeySpec spec = Key(kind, std::move(fallback));
-  spec.path = path;
-  spec.name = path.substr(
-      path.rfind('/') == std::string::npos ? 0 : path.rfind('/') + 1);
-  spec.depth = depth;
-  spec.is_group = is_group;
-  return spec;
-}
-
-// foo, then a group g holding a and a group h holding b, then last.
-SchemaTree Tree() {
-  SchemaTree tree;
-  tree.version = 2;
-  tree.Add(Entry("foo", Kind{Base::kString, false}, Value::String("bar"), 0));
-  tree.Add(Entry("g", Kind{}, Value::Bool(false), 0, true));
-  tree.Add(Entry("g/a", Kind{Base::kInt, false}, Value::Int(1), 1));
-  tree.Add(Entry("g/h", Kind{}, Value::Bool(false), 1, true));
-  tree.Add(Entry("g/h/b", Kind{Base::kBool, false}, Value::Bool(true), 2));
-  tree.Add(Entry("last", Kind{Base::kDouble, false}, Value::Double(2.5), 0));
-  return tree;
-}
+SchemaTree Tree() { return solibre::config::testing::NestedTree(); }
 
 EffectiveResult EffectiveOf(const std::string &text) {
   return Effective(NodeOf(text), Tree());

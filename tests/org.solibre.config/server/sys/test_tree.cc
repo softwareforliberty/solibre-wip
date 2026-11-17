@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/child_process.h"
 #include "../../../support/cxx/failed_with.h"
 #include "../../../support/cxx/scratch_tree.h"
 #include "../core/fakes.h"
@@ -49,7 +50,6 @@ using solibre::config::Owner;
 using solibre::config::Prepared;
 using solibre::config::ReadAtMost;
 using solibre::config::RegularFile;
-using solibre::config::ScopeRoots;
 using solibre::config::Stamp;
 using solibre::config::ToStamp;
 using solibre::config::Tree;
@@ -68,6 +68,7 @@ using solibre::config::testing::Starting;
 using solibre::config::testing::Stat;
 using solibre::kit::UniqueFd;
 using solibre::testing::FailedWith;
+using solibre::testing::RunInChild;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
 
@@ -105,16 +106,11 @@ Address Config() {
 
 // The walk over a tree's `edition` folder as the scope root, run as the
 // test's own user.
-struct Rig {
+struct Rig : solibre::config::testing::EditionFolders {
   explicit Rig(const ScratchTree &tree)
-      : root(fs::path(tree.Root()) / "edition"),
-        layout(ScopeRoots{root.string(), (root / "../machine").string()}),
-        walk(
-            layout, Owner{::geteuid(), ::getegid()},
-            [](std::string_view app) { return app == "org.solibre.display"; },
-            log) {
-    fs::create_directories(root);
-  }
+      : EditionFolders(tree.Root()),
+        walk(layout, solibre::config::ProcessOwner(),
+             solibre::config::testing::DisplayIsReserved, log) {}
 
   [[nodiscard]] std::expected<UniqueFd, solibre::config::FileFailure> Folders()
       const {
@@ -130,9 +126,7 @@ struct Rig {
 
   // The members are the tests' to read.
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-  fs::path root;
   FakeLog log;
-  Layout layout;
   Tree walk;
   // NOLINTEND(misc-non-private-member-variables-in-classes)
 };
@@ -453,13 +447,19 @@ void TestAFileWithTheWrongModeIsFixedEvenAtMode0000(const ScratchTree &tree) {
   CHECK(rig.log.lines.empty());
 }
 
-void TestAFileAnotherUidOwnsIsReplacedByACopyAndMovedAside(
-    const ScratchTree &tree) {
-  const Rig rig(tree);
+// The config file, in its folders, that another uid owns.
+fs::path ForeignOwnedFile(const Rig &rig) {
   CHECK(rig.Folders().has_value());
   const fs::path file = rig.root / "org.example/1/settings.kdl";
   Put(file, "hello");
   Chown(file, kForeign, kForeign);
+  return file;
+}
+
+void TestAFileAnotherUidOwnsIsReplacedByACopyAndMovedAside(
+    const ScratchTree &tree) {
+  const Rig rig(tree);
+  const fs::path file = ForeignOwnedFile(rig);
   const auto prepared = rig.File();
   CHECK(Holds<Stamp>(prepared));
   CHECK(Slurp(file) == "hello");
@@ -509,10 +509,7 @@ void TestALeftoverStagingFileOfAnyKindIsRemoved(const ScratchTree &tree) {
 void TestAStagingFileStillTakenFailsTheWalkAndKeepsTheOldFile(
     const ScratchTree &tree) {
   const Rig rig(tree);
-  CHECK(rig.Folders().has_value());
-  const fs::path file = rig.root / "org.example/1/settings.kdl";
-  Put(file, "hello");
-  Chown(file, kForeign, kForeign);
+  const fs::path file = ForeignOwnedFile(rig);
   fs::path deep = rig.root / "org.example/1/settings.kdl.new";
   for (int level = 0; level < solibre::config::kRemoveDepth + 2; ++level) {
     deep /= "d";
@@ -521,6 +518,90 @@ void TestAStagingFileStillTakenFailsTheWalkAndKeepsTheOldFile(
   CHECK(FailedWith(rig.File(), EEXIST));
   CHECK(Stat(file).st_uid == kForeign);
   CHECK(Slurp(file) == "hello");
+}
+
+// A read of one chunk past a whole number of chunks still sees the byte over.
+void TestReadAtMostSeesTheByteOverAtAChunkBoundary(const ScratchTree &tree) {
+  constexpr std::size_t kChunk = std::size_t{16} * 1024;
+  const fs::path root = tree.Root();
+  Put(root / "over", std::string(kChunk + 1, 'x'));
+  Put(root / "exact", std::string(kChunk, 'x'));
+  const UniqueFd top = OpenDir(root);
+  const auto read = [&top](const char *name) {
+    const auto file = OpenRegular(top.Get(), name);
+    return file.has_value()
+               ? ReadAtMost(file->fd.Get(), kChunk).value_or("?").size()
+               : std::size_t{0};
+  };
+  CHECK(read("over") == kChunk + 1);
+  CHECK(read("exact") == kChunk);
+}
+
+// The folder's duplicate may be descriptor 0, which is a descriptor like any.
+void TestAFolderIsListedWhenTheLowestFreeDescriptorIsZero(
+    const ScratchTree &tree) {
+  const fs::path root = tree.Root();
+  Put(root / "d/a", "x");
+  Put(root / "d/b", "x");
+  const UniqueFd folder = OpenDir(root / "d");
+  const int saved = ::dup(STDIN_FILENO);
+  ::close(STDIN_FILENO);
+  std::set<std::string> seen;
+  ForEachEntry(folder.Get(), [&seen](const std::string &name) {
+    seen.insert(name);
+    return true;
+  });
+  if (saved >= 0) {
+    ::dup2(saved, STDIN_FILENO);
+    ::close(saved);
+  }
+  CHECK(seen == (std::set<std::string>{"a", "b"}));
+}
+
+// A walk for an owner nobody has: each copy it makes is the process's own, so
+// the entry is never as it should be.
+Tree WalkOfAnotherOwner(const Layout &layout, FakeLog &log) {
+  return Tree(
+      layout, Owner{kForeign, kForeign}, [](std::string_view) { return false; },
+      log);
+}
+
+void TestAFolderThatIsNeverRightIsRepairedThreeTimesThenFails(
+    const ScratchTree &tree) {
+  Rig rig(tree);
+  Put(rig.root / "org.example/1/settings.kdl", "mine");
+  const Tree walk = WalkOfAnotherOwner(rig.layout, rig.log);
+  const UniqueFd top = OpenDir(rig.root);
+  CHECK(FailedWith(walk.EnsureFolders(top.Get(), Config()), EIO));
+  CHECK(rig.log.Count("org.example: owned by") ==
+        solibre::config::kRepairRounds);
+}
+
+void TestAFileThatIsNeverRightIsRepairedThreeTimesThenFails(
+    const ScratchTree &tree) {
+  Rig rig(tree);
+  CHECK(rig.Folders().has_value());
+  Put(rig.root / "org.example/1/settings.kdl", "mine");
+  const Tree walk = WalkOfAnotherOwner(rig.layout, rig.log);
+  const UniqueFd version = OpenDir(rig.root / "org.example/1");
+  CHECK(FailedWith(walk.EnsureFile(version.Get(), Config()), EIO));
+  CHECK(rig.log.Count("settings.kdl: owned by") ==
+        solibre::config::kRepairRounds);
+}
+
+// A folder that can't be made says why, as the errno of the refused make.
+void TestAFolderThatCantBeMadeFailsWithTheErrnoOfTheMake(
+    const ScratchTree &tree) {
+  const Rig rig(tree);
+  const UniqueFd top = OpenDir(rig.root);
+  const int status = RunInChild([&rig, &top] {
+    if (::setgid(kForeign) != 0 || ::setuid(kForeign) != 0) {
+      return 2;
+    }
+    const auto made = rig.walk.EnsureFolders(top.Get(), Config());
+    return !made.has_value() && made.error().error == EACCES ? 0 : 1;
+  });
+  CHECK(status == 0);
 }
 
 }  // namespace
@@ -554,6 +635,11 @@ int main(int argc, char **argv) {
                 TestAFileAnotherUidOwnsIsReplacedByACopyAndMovedAside,
                 TestAnythingButARegularFileIsMovedAsideNotFollowed,
                 TestALeftoverStagingFileOfAnyKindIsRemoved,
-                TestAStagingFileStillTakenFailsTheWalkAndKeepsTheOldFile});
+                TestAStagingFileStillTakenFailsTheWalkAndKeepsTheOldFile,
+                TestReadAtMostSeesTheByteOverAtAChunkBoundary,
+                TestAFolderIsListedWhenTheLowestFreeDescriptorIsZero,
+                TestAFolderThatIsNeverRightIsRepairedThreeTimesThenFails,
+                TestAFileThatIsNeverRightIsRepairedThreeTimesThenFails,
+                TestAFolderThatCantBeMadeFailsWithTheErrnoOfTheMake});
   return check_status();
 }

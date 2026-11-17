@@ -203,11 +203,11 @@ probe() {
   done
 }
 
-# Covers: process-identities R20, scene-workers R56
-@test "the sandbox's sources remake the worker and the device helper alone, which link them, and sandbox-check and the manifest remake no component" {
+# Covers: process-identities R20, scene-workers R56, config-server R64
+@test "the sandbox's sources remake the worker, the device helper and the config server alone, which link them, and sandbox-check and the manifest remake no component" {
   for file in src/org.solibre.sandbox/core/filter.c \
     src/org.solibre.sandbox/sys/sandbox.c src/org.solibre.sandbox/sandbox.h; do
-    [[ "$(probe "${file}")" == "device-helper display-worker " ]]
+    [[ "$(probe "${file}")" == "config-server device-helper display-worker " ]]
   done
   for file in src/org.solibre.sandbox/sandbox-check.c \
     src/org.solibre.sandbox/manifest.kdl; do

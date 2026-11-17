@@ -10,9 +10,11 @@
 #include <algorithm>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../spec_builders.h"
 #include "core/schema.h"
 #include "core/types.h"
 #include "core/values.h"
@@ -187,14 +189,20 @@ void TestAFailedMoveAsideIsReadFailedSoNothingIsWrittenOverTheFile() {
   CHECK(rig.log.lines.empty());
 }
 
-void TestAFileThatPrepareMovedAsideIsBuiltFromTheDefaultsNotMigrated() {
-  Rig rig;
-  rig.files.prepare_outcome = FakeFiles::Outcome::kMovedAside;
-  rig.files.source = Source{
-      .version = 1, .text = std::string("config schema=1 {\n old \"x\"\n}\n")};
+// Loads from a source, and finds the defaults built from it.
+void LoadDefaultsFrom(Rig &rig, Source source) {
+  rig.files.source = std::move(source);
   const LoadOutcome outcome = rig.Load();
   CHECK(outcome.kind == KindOf::kBuilt);
   CHECK(IsDefaults(outcome.document, rig.tree));
+}
+
+void TestAFileThatPrepareMovedAsideIsBuiltFromTheDefaultsNotMigrated() {
+  Rig rig;
+  rig.files.prepare_outcome = FakeFiles::Outcome::kMovedAside;
+  LoadDefaultsFrom(
+      rig, Source{.version = 1,
+                  .text = std::string("config schema=1 {\n old \"x\"\n}\n")});
   CHECK(!Called(rig, "find-source"));
   CHECK(rig.log.lines.empty());
 }
@@ -252,12 +260,10 @@ void TestAFailedOperationIsLoggedAndTheOthersStillRun() {
 
 void TestASourceThatCantBeReadGivesTheDefaultsWithItsLine() {
   Rig rig;
-  rig.files.source = Source{
-      .version = 1,
-      .text = std::unexpected(solibre::config::FileFailure{.error = kIo})};
-  const LoadOutcome outcome = rig.Load();
-  CHECK(outcome.kind == KindOf::kBuilt);
-  CHECK(IsDefaults(outcome.document, rig.tree));
+  LoadDefaultsFrom(rig,
+                   Source{.version = 1,
+                          .text = std::unexpected(
+                              solibre::config::FileFailure{.error = kIo})});
   CHECK(rig.log.lines ==
         std::vector<std::string>{
             std::string(kFile) +
@@ -267,11 +273,8 @@ void TestASourceThatCantBeReadGivesTheDefaultsWithItsLine() {
 
 void TestASourceThatIsBrokenGivesTheDefaultsAndIsLeftWhereItIs() {
   Rig rig;
-  rig.files.source =
-      Source{.version = 1, .text = std::string("config schema=1 {")};
-  const LoadOutcome outcome = rig.Load();
-  CHECK(outcome.kind == KindOf::kBuilt);
-  CHECK(IsDefaults(outcome.document, rig.tree));
+  LoadDefaultsFrom(
+      rig, Source{.version = 1, .text = std::string("config schema=1 {")});
   CHECK(!Called(rig, "move-aside"));
   CHECK(rig.log.Count(": cannot migrate from version 1 (") == 1);
 }
@@ -286,11 +289,9 @@ void TestASourceThatIsNotUtf8GivesTheDefaults() {
 
 void TestASourceWithNoStepFromItsVersionGivesTheDefaults() {
   Rig rig;
-  rig.files.source = Source{
-      .version = 5, .text = std::string("config schema=5 {\n old \"x\"\n}\n")};
-  const LoadOutcome outcome = rig.Load();
-  CHECK(outcome.kind == KindOf::kBuilt);
-  CHECK(IsDefaults(outcome.document, rig.tree));
+  LoadDefaultsFrom(
+      rig, Source{.version = 5,
+                  .text = std::string("config schema=5 {\n old \"x\"\n}\n")});
   CHECK(rig.log.lines ==
         std::vector<std::string>{std::string(kFile) +
                                  ": no migration from version 5; using the "
