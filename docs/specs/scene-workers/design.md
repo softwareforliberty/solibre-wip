@@ -661,8 +661,9 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
 
 - **Job:** R57, R59.
 - `themes/solibre.kdl` gains the decoration roles and their tokens.
-  `startup.kdl` holds `test-client "Solibre"`. `manifest.kdl` names the two
-  new programs.
+  `startup.kdl` holds `test-client "Solibre"`. `manifest.kdl` stays the
+  placeholder comment it is: its format is designed later, so it names no
+  program.
 
 ### Build: the Makefile, `scripts/mkdisk.sh`
 
@@ -1166,3 +1167,4 @@ folders under their new paths.
 | 2026-11-15 | Flows (Crash and restart) | The 3 s delay is reverted: `OnEnded` starts the new worker at once, and `AppState` keeps no restart time. | The user's answer after the spike, as the spec's change log; spike-1 architecture-reviewer 5, bug-reviewer 8. |
 | 2026-11-16 | Display core (`display_model`, `windows`) | `OnEnded` finds the worker by its pid and removes its reconnect socket through `CoreOutput::RemoveReconnectSocket`; a quiet end erases the app, an exit of 0 not caused by the core removes the app's windows and closes its copy, any other end is the crash. `OnChannelClosed` kills a worker without a line (its end is then a crash). A crash marks every window of the app unresponsive and awaited, and a window the new worker creates again takes the worker, title and size and keeps its place, stacking and focus; its first `frame` ends the mark unless the worker is stuck or its app gone. `Window::shown_worker` says whose buffer `shown` is, so `release` and the buffer table are touched only by the worker that owns the buffer. | Building 5.6: R47 and the spike-1 bug-reviewer 1 lesson (the old and new workers' buffer ids collided). |
 | 2026-11-17 | Worker core (`regions`), display core (`router`) | `pointer`'s `x` and `y` are points as the spec says: the router sends `floor(position * 256)` from the content box, and `RegionTracker` compares points with boxes in points; `kPointsPerUnit` is in `drawing/geometry.h`. | The core sent whole logical units and the worker read them so, which lost the fraction at fractional scales and did not match R38 and the interface table; found running 6.1. |
+| 2026-11-17 | Bundle files (`manifest.kdl`) | `manifest.kdl` names no program: it stays the one-line placeholder comment until its format is designed. | Building 6.1: the file is a placeholder, so the design's claim that it names the two programs had nothing to hang on. |
