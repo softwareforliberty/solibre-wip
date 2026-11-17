@@ -44,6 +44,16 @@ class Server {
     bool shut = false;
   };
 
+  /// How sending what the hub holds for a connection went.
+  struct Sent {
+    /// The socket took no more.
+    bool blocked = false;
+    /// A send failed for good, and the connection is `shut`.
+    bool failed = false;
+    /// The connection was ended.
+    bool ended = false;
+  };
+
   void OnAccept();
   void OnConnection(ConnId conn, std::uint32_t events);
   /// Receives each message waiting, until none is or the connection ends.
@@ -53,6 +63,9 @@ class Server {
   /// Sends what the hub holds, closes what it ended and arms the timer.
   void Settle();
   void Flush(ConnId conn);
+  /// Sends what the hub holds for a connection, until the socket takes no
+  /// more.
+  Sent SendQueued(ConnId conn, Connection &connection);
   void Close(ConnId conn);
 
   // They outlive the server, which `main.cc` makes from them.

@@ -143,15 +143,9 @@ void Server::OnTimer() {
   Settle();
 }
 
-void Server::Flush(ConnId conn) {
-  const auto found = connections_.find(conn);
-  if (found == connections_.end()) {
-    return;
-  }
-  Connection &connection = found->second;
+Server::Sent Server::SendQueued(ConnId conn, Connection &connection) {
   const int fd = connection.fd.Get();
-  bool blocked = false;
-  bool failed = false;
+  Sent state;
   while (const auto front = hub_.Front(conn)) {
     if (!connection.shut) {
       const auto sent = kit::Send(fd, *front, std::nullopt);
@@ -160,7 +154,7 @@ void Server::Flush(ConnId conn) {
         continue;
       }
       if (sent.error() == EAGAIN) {
-        blocked = true;
+        state.blocked = true;
         break;
       }
       if (sent.error() != EPIPE && sent.error() != ECONNRESET) {
@@ -171,21 +165,35 @@ void Server::Flush(ConnId conn) {
           hub_.HungUp(conn, kit::NowMs());
           Close(conn);
         }
-        return;
+        state.ended = true;
+        return state;
       }
       connection.shut = true;
-      failed = true;
+      state.failed = true;
     }
     // Nothing more reaches a peer that has stopped reading, so what is held
     // for it is dropped.
     hub_.Pop(conn);
   }
-  if (blocked != connection.writable) {
-    loop_.SetWritable(fd, blocked);
-    connection.writable = blocked;
+  return state;
+}
+
+void Server::Flush(ConnId conn) {
+  const auto found = connections_.find(conn);
+  if (found == connections_.end()) {
+    return;
+  }
+  Connection &connection = found->second;
+  const Sent state = SendQueued(conn, connection);
+  if (state.ended) {
+    return;
+  }
+  if (state.blocked != connection.writable) {
+    loop_.SetWritable(connection.fd.Get(), state.blocked);
+    connection.writable = state.blocked;
   }
   hub_.Flushed(conn, kit::NowMs());
-  if (failed) {
+  if (state.failed) {
     // The peer may still have messages unread, such as the last write and
     // the close of a client that is going: read them, and the connection is
     // ended when the receive side says the peer is gone.

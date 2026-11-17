@@ -162,6 +162,16 @@ class ClientSession {
   void OnRefused(WireRefusal refusal);
   bool OnOpened(const Opened &opened, double now_ms);
   bool OnWritten(const Written &written);
+  /// The keys and values of entries the server sent, each as `Served` has it;
+  /// none when an entry names no key or is of the wrong kind.
+  [[nodiscard]] std::optional<std::vector<std::pair<KeyId, Value>>> ServedPairs(
+      const std::vector<KeyValue> &entries) const;
+  /// Settles the keys of a write the server answered.
+  void SettleWrite(const Await &await,
+                   const std::vector<std::pair<KeyId, Value>> &rejected);
+  /// Whether the values with `applied` on them stay within R8's limit.
+  [[nodiscard]] bool FitsLimit(
+      const std::vector<const KeyChange *> &applied) const;
   bool OnChanged(const Changed &changed);
   [[nodiscard]] bool CanSend() const { return connected_ && open_ready_; }
   [[nodiscard]] std::vector<std::string> PathsOf(std::vector<KeyId> keys) const;

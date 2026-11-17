@@ -132,6 +132,28 @@ std::string ColourText(const Colour &colour) {
   return text;
 }
 
+std::optional<Scalar> IntegerOf(const kdl::Value &argument) {
+  const auto *number = std::get_if<kdl::Number>(&argument.data);
+  if (number == nullptr || !number->is_integer) {
+    return std::nullopt;
+  }
+  if (const auto parsed = ParseInteger(number->text)) {
+    return Scalar(*parsed);
+  }
+  return std::nullopt;
+}
+
+std::optional<Scalar> ColourOf(const kdl::Value &argument) {
+  const auto *text = std::get_if<std::string>(&argument.data);
+  if (text == nullptr) {
+    return std::nullopt;
+  }
+  if (const auto colour = ParseColour(*text)) {
+    return Scalar(*colour);
+  }
+  return std::nullopt;
+}
+
 // One argument as a scalar of the key's base, or nothing when it is another
 // type. The argument's annotation is ignored.
 std::optional<Scalar> ScalarOf(Base base, const kdl::Value &argument) {
@@ -142,13 +164,7 @@ std::optional<Scalar> ScalarOf(Base base, const kdl::Value &argument) {
       }
       break;
     case Base::kInt:
-      if (const auto *number = std::get_if<kdl::Number>(&argument.data);
-          number != nullptr && number->is_integer) {
-        if (const auto parsed = ParseInteger(number->text)) {
-          return Scalar(*parsed);
-        }
-      }
-      break;
+      return IntegerOf(argument);
     case Base::kDouble:
       if (const auto *number = std::get_if<kdl::Number>(&argument.data)) {
         return Scalar(number->value);
@@ -161,12 +177,7 @@ std::optional<Scalar> ScalarOf(Base base, const kdl::Value &argument) {
       }
       break;
     case Base::kColour:
-      if (const auto *text = std::get_if<std::string>(&argument.data)) {
-        if (const auto colour = ParseColour(*text)) {
-          return Scalar(*colour);
-        }
-      }
-      break;
+      return ColourOf(argument);
   }
   return std::nullopt;
 }

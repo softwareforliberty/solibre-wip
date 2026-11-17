@@ -111,6 +111,20 @@ struct Age {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+// The `n` of a stamp's `-n` tail: 2 or more, written without leading zeros.
+std::optional<std::string> NumberAfter(std::string_view tail) {
+  if (tail.empty() || tail.front() != '-') {
+    return std::nullopt;
+  }
+  tail.remove_prefix(1);
+  const bool plain_number = !tail.empty() && tail.front() != '0' &&
+                            std::ranges::all_of(tail, IsDigit);
+  if (!plain_number || tail == "1") {
+    return std::nullopt;
+  }
+  return std::string(tail);
+}
+
 // The age of `entry` when it is a moved-aside copy of `name`, by its exact
 // shape: the stamp, then nothing or `-n` for an `n` of 2 or more.
 std::optional<Age> AgeOf(std::string_view name, std::string_view entry) {
@@ -131,16 +145,11 @@ std::optional<Age> AgeOf(std::string_view name, std::string_view entry) {
   if (entry.empty()) {
     return age;
   }
-  if (entry.front() != '-') {
+  std::optional<std::string> number = NumberAfter(entry);
+  if (!number.has_value()) {
     return std::nullopt;
   }
-  entry.remove_prefix(1);
-  const bool plain_number = !entry.empty() && entry.front() != '0' &&
-                            std::ranges::all_of(entry, IsDigit);
-  if (!plain_number || entry == "1") {
-    return std::nullopt;
-  }
-  age.number = std::string(entry);
+  age.number = std::move(*number);
   return age;
 }
 

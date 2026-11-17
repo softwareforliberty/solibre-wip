@@ -216,13 +216,8 @@ std::uint8_t KindByte(const KeySpec &spec) {
       (spec.kind.list ? kListBit : 0U));
 }
 
-void PutEntry(Out &out, const KeySpec &spec) {
-  out.U8(static_cast<std::uint8_t>(spec.depth));
-  out.U8(KindByte(spec));
-  out.Str(spec.name);
-  if (spec.is_group) {
-    return;
-  }
+// A key's range flag, and its bounds when it has a range of a number.
+void PutRange(Out &out, const KeySpec &spec) {
   const Constraints &limits = spec.constraints;
   const bool range = limits.has_range && IsNumber(spec.kind.base);
   out.U8(range ? kRangeFlag : 0);
@@ -233,6 +228,17 @@ void PutEntry(Out &out, const KeySpec &spec) {
     out.U64(std::bit_cast<std::uint64_t>(limits.min));
     out.U64(std::bit_cast<std::uint64_t>(limits.max));
   }
+}
+
+void PutEntry(Out &out, const KeySpec &spec) {
+  out.U8(static_cast<std::uint8_t>(spec.depth));
+  out.U8(KindByte(spec));
+  out.Str(spec.name);
+  if (spec.is_group) {
+    return;
+  }
+  const Constraints &limits = spec.constraints;
+  PutRange(out, spec);
   if (spec.kind.base == Base::kString) {
     out.U32(limits.max_length);
   }
@@ -563,6 +569,40 @@ std::expected<Message, Rejection> Finish(In &in, Message message) {
   return message;
 }
 
+Refused GetRefused(In &in) {
+  const std::size_t code = in.U8();
+  Refused refused;
+  if (code < 1 || code > kRefusals.size()) {
+    in.Fail("unknown tag");
+  } else {
+    refused.refusal = kRefusals.at(code - 1);
+  }
+  return refused;
+}
+
+Opened GetOpened(In &in) {
+  Opened opened;
+  opened.handle = in.U32();
+  const std::size_t count = in.Count(kMaxKeyValues);
+  for (std::size_t i = 0; i < count && in.Ok(); ++i) {
+    opened.values.push_back(GetValue(in));
+  }
+  return opened;
+}
+
+// The start of both decoders: a message is no longer than the limit, and begins
+// with its header, whose kind this gives.
+std::expected<std::uint16_t, Rejection> ReadKind(In &in, std::size_t size) {
+  if (size > kMaxMessageBytes) {
+    return std::unexpected(Rejection{"message too long"});
+  }
+  const std::uint16_t kind = GetHeader(in);
+  if (!in.Ok()) {
+    return std::unexpected(Rejection{in.Reason()});
+  }
+  return kind;
+}
+
 std::vector<std::byte> EncodeHello(const Hello &hello) {
   Out out;
   PutHeader(out, kHello);
@@ -653,15 +693,12 @@ std::vector<std::byte> Encode(const ServerMessage &message) {
 
 std::expected<ClientMessage, Rejection> DecodeClient(
     std::span<const std::byte> bytes) {
-  if (bytes.size() > kMaxMessageBytes) {
-    return std::unexpected(Rejection{"message too long"});
-  }
   In in(bytes);
-  const std::uint16_t kind = GetHeader(in);
-  if (!in.Ok()) {
-    return std::unexpected(Rejection{in.Reason()});
+  const auto kind = ReadKind(in, bytes.size());
+  if (!kind.has_value()) {
+    return std::unexpected(kind.error());
   }
-  switch (kind) {
+  switch (*kind) {
     case kHello: {
       Hello hello;
       hello.lowest = in.U16();
@@ -699,39 +736,21 @@ std::expected<ClientMessage, Rejection> DecodeClient(
 
 std::expected<ServerMessage, Rejection> DecodeServer(
     std::span<const std::byte> bytes) {
-  if (bytes.size() > kMaxMessageBytes) {
-    return std::unexpected(Rejection{"message too long"});
-  }
   In in(bytes);
-  const std::uint16_t kind = GetHeader(in);
-  if (!in.Ok()) {
-    return std::unexpected(Rejection{in.Reason()});
+  const auto kind = ReadKind(in, bytes.size());
+  if (!kind.has_value()) {
+    return std::unexpected(kind.error());
   }
-  switch (kind) {
+  switch (*kind) {
     case kWelcome: {
       Welcome welcome;
       welcome.version = in.U16();
       return Finish<ServerMessage>(in, welcome);
     }
-    case kRefused: {
-      const std::size_t code = in.U8();
-      Refused refused;
-      if (code < 1 || code > kRefusals.size()) {
-        in.Fail("unknown tag");
-      } else {
-        refused.refusal = kRefusals.at(code - 1);
-      }
-      return Finish<ServerMessage>(in, refused);
-    }
-    case kOpened: {
-      Opened opened;
-      opened.handle = in.U32();
-      const std::size_t count = in.Count(kMaxKeyValues);
-      for (std::size_t i = 0; i < count && in.Ok(); ++i) {
-        opened.values.push_back(GetValue(in));
-      }
-      return Finish<ServerMessage>(in, std::move(opened));
-    }
+    case kRefused:
+      return Finish<ServerMessage>(in, GetRefused(in));
+    case kOpened:
+      return Finish<ServerMessage>(in, GetOpened(in));
     case kWritten: {
       Written written;
       written.handle = in.U32();

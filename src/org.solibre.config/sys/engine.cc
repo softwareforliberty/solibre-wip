@@ -59,6 +59,13 @@ epoll_event Interest(int fd, std::uint32_t events) {
   return event;
 }
 
+// Whether what a receive gave is a lost connection, whatever the message:
+// nothing came, it was cut short, or it carried a descriptor.
+bool Unusable(const std::expected<kit::Incoming, int> &incoming) {
+  return !incoming.has_value() || incoming->closed || incoming->truncated ||
+         incoming->had_control;
+}
+
 }  // namespace
 
 Engine::Engine(SchemaTree tree, SessionOptions options, std::string socket_path)
@@ -218,8 +225,7 @@ bool Engine::ReadMessages(double now_ms, bool until_open_ends) {
     }
     // A message that can't be read, decoded or fitted to the schema is a lost
     // connection, with no line (R16).
-    if (!incoming.has_value() || incoming->closed || incoming->truncated ||
-        incoming->had_control || !Take(incoming->bytes, now_ms)) {
+    if (Unusable(incoming) || !Take(incoming->bytes, now_ms)) {
       Drop(now_ms);
       return false;
     }

@@ -208,6 +208,14 @@ class Entry {
   /// Records a failed walk or read, and schedules its retry.
   void NoteFailure(Ports &ports, EntryState failed, LoadCause cause, int error,
                    double now);
+  /// Takes the state a load's outcome puts the entry in. False when the walk
+  /// failed and is tried again.
+  bool SettleLoad(Ports &ports, const LoadOutcome &loaded, LoadCause cause,
+                  double now);
+  /// `Act`'s retry of a failed read or write.
+  void ActOnRetry(Ports &ports, double now, std::vector<Notice> &notices);
+  /// `Act`'s reload after a file event.
+  void ActOnReload(Ports &ports, double now, std::vector<Notice> &notices);
   /// Takes the document a load gave: R31's rebase, R25's added keys, and the
   /// change events.
   void AdoptDocument(Ports &ports, LoadOutcome &loaded, double now,

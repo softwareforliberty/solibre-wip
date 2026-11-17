@@ -63,6 +63,41 @@ bool Configs::TooManyFailing(CapClass cap_class) const {
          (cap_class == CapClass::kApp && failing_for_app >= kMaxFailingForApp);
 }
 
+std::expected<std::map<Configs::EntryKey, Entry>::iterator, OpenProblem>
+Configs::Admit(CapClass cap_class, const Address &address,
+               const SchemaTree &tree, double now,
+               std::vector<Notice> &notices) {
+  const std::vector<std::string> names = ports_.files.StoredNames(address);
+  if (names.size() >= kNamesPerApp &&
+      std::ranges::find(names, address.name) == names.end()) {
+    return std::unexpected(OpenProblem::kTooManyNames);
+  }
+  if (TooManyFailing(cap_class)) {
+    return std::unexpected(OpenProblem::kTooManyKept);
+  }
+  const auto found =
+      entries_.emplace(KeyOf(address), Entry(address, tree)).first;
+  if (found->second.Load(ports_, LoadCause::kFirst, now, notices)) {
+    found->second.WriteNow(ports_, now, notices);
+  }
+  return found;
+}
+
+void Configs::Reload(Entry &entry, const SchemaTree &tree, double now,
+                     std::vector<Notice> &notices) {
+  // R38: once no client that opened it with its schema has it open and its
+  // changes are written, this open sets the schema afresh.
+  const bool afresh = !entry.HasSharers() && !entry.Unwritten() &&
+                      !SameShape(entry.Schema(), tree);
+  if (afresh) {
+    entry.SetSchemaAfresh(tree);
+  }
+  const LoadCause cause = afresh ? LoadCause::kFirst : LoadCause::kOpen;
+  if (entry.Load(ports_, cause, now, notices)) {
+    entry.WriteNow(ports_, now, notices);
+  }
+}
+
 std::expected<OpenedConfig, OpenProblem> Configs::Open(ClientRef client,
                                                        CapClass cap_class,
                                                        const Address &address,
@@ -74,31 +109,13 @@ std::expected<OpenedConfig, OpenProblem> Configs::Open(ClientRef client,
   OpenedConfig result;
   auto found = entries_.find(KeyOf(address));
   if (found == entries_.end()) {
-    const std::vector<std::string> names = ports_.files.StoredNames(address);
-    if (names.size() >= kNamesPerApp &&
-        std::ranges::find(names, address.name) == names.end()) {
-      return std::unexpected(OpenProblem::kTooManyNames);
+    const auto admitted = Admit(cap_class, address, tree, now, result.notices);
+    if (!admitted.has_value()) {
+      return std::unexpected(admitted.error());
     }
-    if (TooManyFailing(cap_class)) {
-      return std::unexpected(OpenProblem::kTooManyKept);
-    }
-    found = entries_.emplace(KeyOf(address), Entry(address, tree)).first;
-    if (found->second.Load(ports_, LoadCause::kFirst, now, result.notices)) {
-      found->second.WriteNow(ports_, now, result.notices);
-    }
+    found = *admitted;
   } else {
-    Entry &entry = found->second;
-    // R38: once no client that opened it with its schema has it open and its
-    // changes are written, this open sets the schema afresh.
-    const bool afresh = !entry.HasSharers() && !entry.Unwritten() &&
-                        !SameShape(entry.Schema(), tree);
-    if (afresh) {
-      entry.SetSchemaAfresh(tree);
-    }
-    const LoadCause cause = afresh ? LoadCause::kFirst : LoadCause::kOpen;
-    if (entry.Load(ports_, cause, now, result.notices)) {
-      entry.WriteNow(ports_, now, result.notices);
-    }
+    Reload(found->second, tree, now, result.notices);
   }
   Entry &entry = found->second;
   clients_.emplace(client,

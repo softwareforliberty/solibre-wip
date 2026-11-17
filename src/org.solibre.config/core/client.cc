@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
@@ -40,24 +39,6 @@ std::optional<Refusal> NamedRefusal(WireRefusal refusal) {
       break;
   }
   return std::nullopt;
-}
-
-// Whether a scalar is of the base's type, whatever its constraints.
-bool ScalarHasBase(Base base, const Scalar &scalar) {
-  switch (base) {
-    case Base::kBool:
-      return std::holds_alternative<bool>(scalar);
-    case Base::kInt:
-      return std::holds_alternative<std::int64_t>(scalar);
-    case Base::kDouble:
-      return std::holds_alternative<double>(scalar);
-    case Base::kString:
-    case Base::kEnum:
-      return std::holds_alternative<std::string>(scalar);
-    case Base::kColour:
-      return std::holds_alternative<Colour>(scalar);
-  }
-  return false;
 }
 
 // Whether a value is of the kind's type, whatever its constraints.
@@ -152,6 +133,15 @@ void ClientSession::Lost(double now_ms) {
   }
 }
 
+bool ClientSession::FitsLimit(
+    const std::vector<const KeyChange *> &applied) const {
+  Values candidate = current_;
+  for (const KeyChange *change : applied) {
+    candidate[change->key] = change->value;
+  }
+  return EncodedSize(candidate) <= kValuesLimit;
+}
+
 std::vector<std::string> ClientSession::Edit(std::span<const KeyChange> changes,
                                              double now_ms) {
   std::vector<const KeyChange *> applied;
@@ -166,11 +156,7 @@ std::vector<std::string> ClientSession::Edit(std::span<const KeyChange> changes,
       kept.push_back(change.key);
     }
   }
-  Values candidate = current_;
-  for (const KeyChange *change : applied) {
-    candidate[change->key] = change->value;
-  }
-  if (EncodedSize(candidate) > kValuesLimit) {
+  if (!FitsLimit(applied)) {
     // R8: none of the keys applies, and all of them are returned.
     for (const KeyChange *change : applied) {
       kept.push_back(change->key);
@@ -356,25 +342,25 @@ bool ClientSession::OnOpened(const Opened &opened, double now_ms) {
   return true;
 }
 
-bool ClientSession::OnWritten(const Written &written) {
-  std::vector<std::pair<KeyId, Value>> rejected;
-  for (const KeyValue &entry : written.rejected) {
+std::optional<std::vector<std::pair<KeyId, Value>>> ClientSession::ServedPairs(
+    const std::vector<KeyValue> &entries) const {
+  std::vector<std::pair<KeyId, Value>> served;
+  for (const KeyValue &entry : entries) {
     const KeyId key = KeyIndex(tree_, entry.path);
     if (key == kNoKey) {
-      return false;
+      return std::nullopt;
     }
     std::optional<Value> value = Served(tree_.Key(key), entry.value);
     if (!value.has_value()) {
-      return false;
+      return std::nullopt;
     }
-    rejected.emplace_back(key, std::move(*value));
+    served.emplace_back(key, std::move(*value));
   }
-  if (awaiting_.empty() || awaiting_.front().kind != Awaiting::kWrite) {
-    return true;
-  }
-  const Await await = std::move(awaiting_.front());
-  awaiting_.pop_front();
-  const Values before = current_;
+  return served;
+}
+
+void ClientSession::SettleWrite(
+    const Await &await, const std::vector<std::pair<KeyId, Value>> &rejected) {
   for (const auto &[key, value] : await.keys) {
     const auto held =
         std::ranges::find(rejected, key, &std::pair<KeyId, Value>::first);
@@ -387,26 +373,32 @@ bool ClientSession::OnWritten(const Written &written) {
       pending_.erase(pending);
     }
   }
+}
+
+bool ClientSession::OnWritten(const Written &written) {
+  const auto rejected = ServedPairs(written.rejected);
+  if (!rejected.has_value()) {
+    return false;
+  }
+  if (awaiting_.empty() || awaiting_.front().kind != Awaiting::kWrite) {
+    return true;
+  }
+  const Await await = std::move(awaiting_.front());
+  awaiting_.pop_front();
+  const Values before = current_;
+  SettleWrite(await, *rejected);
   Recompute();
   Emit(before);
   return true;
 }
 
 bool ClientSession::OnChanged(const Changed &changed) {
-  std::vector<std::pair<KeyId, Value>> held;
-  for (const KeyValue &entry : changed.changed) {
-    const KeyId key = KeyIndex(tree_, entry.path);
-    if (key == kNoKey) {
-      return false;
-    }
-    std::optional<Value> value = Served(tree_.Key(key), entry.value);
-    if (!value.has_value()) {
-      return false;
-    }
-    held.emplace_back(key, std::move(*value));
+  auto held = ServedPairs(changed.changed);
+  if (!held.has_value()) {
+    return false;
   }
   const Values before = current_;
-  for (auto &[key, value] : held) {
+  for (auto &[key, value] : *held) {
     server_[key] = std::move(value);
   }
   Recompute();

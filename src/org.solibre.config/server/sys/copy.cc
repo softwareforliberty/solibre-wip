@@ -106,6 +106,29 @@ std::expected<kit::UniqueFd, int> MakeFolder(int parent,
 
 void CopyInto(int from, int to, int level, std::size_t &entries);
 
+// Copies the regular file `name` of the folder `from` into `to`.
+void CopyFile(int from, int to, const std::string &name,
+              const struct stat &info, std::size_t &entries) {
+  auto file = OpenRegular(from, name, ToStamp(info));
+  if (file.has_value() && CopyOpened(file->fd.Get(), to, name).has_value()) {
+    ++entries;
+  }
+}
+
+// Copies the folder `name` of the folder `from` into `to`.
+void CopyFolder(int from, int to, const std::string &name, int level,
+                std::size_t &entries) {
+  auto source = OpenFolder(from, name);
+  auto target = MakeFolder(to, name);
+  if (source.has_value() && target.has_value()) {
+    ++entries;
+    CopyInto(source->Get(), target->Get(), level + 1, entries);
+  } else if (target.has_value()) {
+    // A folder it can't read is left out, not copied empty.
+    ::unlinkat(to, name.c_str(), AT_REMOVEDIR);
+  }
+}
+
 // Copies one entry of the folder `from` into `to`, when it is a regular file
 // or a folder of the right size and depth.
 void CopyEntry(int from, int to, const std::string &name, int level,
@@ -116,20 +139,9 @@ void CopyEntry(int from, int to, const std::string &name, int level,
   }
   if (S_ISREG(info.st_mode) &&
       static_cast<std::size_t>(info.st_size) <= kFileLimit) {
-    auto file = OpenRegular(from, name, ToStamp(info));
-    if (file.has_value() && CopyOpened(file->fd.Get(), to, name).has_value()) {
-      ++entries;
-    }
+    CopyFile(from, to, name, info, entries);
   } else if (S_ISDIR(info.st_mode) && level < kCopyDepth) {
-    auto source = OpenFolder(from, name);
-    auto target = MakeFolder(to, name);
-    if (source.has_value() && target.has_value()) {
-      ++entries;
-      CopyInto(source->Get(), target->Get(), level + 1, entries);
-    } else if (target.has_value()) {
-      // A folder it can't read is left out, not copied empty.
-      ::unlinkat(to, name.c_str(), AT_REMOVEDIR);
-    }
+    CopyFolder(from, to, name, level, entries);
   }
 }
 

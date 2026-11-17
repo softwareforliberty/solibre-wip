@@ -100,6 +100,10 @@ bool SameShape(const SchemaTree &a, const SchemaTree &b);
 /// The `KeyId` of the key at `path`, or `kNoKey` for a group or no entry.
 KeyId KeyIndex(const SchemaTree &tree, std::string_view path);
 
+/// Whether a scalar is of the base's type, whatever its constraints. A string
+/// holds an enum's name.
+bool ScalarHasBase(Base base, const Scalar &scalar);
+
 /// Whether `value` is a valid value of the key `spec`: of its type and within
 /// its constraints. A group has none.
 bool IsValid(const KeySpec &spec, const Value &value);

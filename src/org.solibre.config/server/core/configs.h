@@ -138,6 +138,14 @@ class Configs {
   /// R40: whether an open of a config not held is refused for the failing
   /// configs, counted afresh.
   [[nodiscard]] bool TooManyFailing(CapClass cap_class) const;
+  /// A first open of a config: refused for a cap R40 sets, else its entry,
+  /// loaded.
+  [[nodiscard]] std::expected<std::map<EntryKey, Entry>::iterator, OpenProblem>
+  Admit(CapClass cap_class, const Address &address, const SchemaTree &tree,
+        double now, std::vector<Notice> &notices);
+  /// An open of a config already held: R38's fresh schema, and its load.
+  void Reload(Entry &entry, const SchemaTree &tree, double now,
+              std::vector<Notice> &notices);
   /// Drops an entry that no client has and nothing is unwritten for.
   void DropIfDone(std::map<EntryKey, Entry>::iterator found);
 

@@ -249,6 +249,23 @@ std::expected<std::string, int> MoveAsideEntry(int folder,
   return aside;
 }
 
+namespace {
+
+// The log line for a file moved aside: unreadable when its copy failed, else
+// not a file.
+std::string MovedAsideNotice(const std::string &path,
+                             std::optional<int> copy_error,
+                             const std::string &moved) {
+  return copy_error.has_value()
+             ? messages::CannotReadOrReplace(path, *copy_error, moved)
+             : messages::NotA(path, "file", moved);
+}
+
+// An errno as the failure of a step.
+FileFailure ToFailure(int error) { return FileFailure{error}; }
+
+}  // namespace
+
 std::expected<bool, FileFailure> Tree::RepairFolder(int parent,
                                                     const std::string &name,
                                                     const std::string &path,
@@ -265,28 +282,26 @@ std::expected<bool, FileFailure> Tree::RepairFolder(int parent,
       }
       [[fallthrough]];
     case Repair::kChmod:
-      if (auto changed = ChangeMode(parent, name, kFolderMode);
-          !changed.has_value()) {
-        return std::unexpected(FileFailure{changed.error()});
-      }
-      return false;
-    case Repair::kMoveAsideThenCreate: {
-      const auto moved = MoveAsideEntry(parent, name);
-      if (!moved.has_value()) {
-        return std::unexpected(FileFailure{moved.error()});
-      }
-      log_.Line(messages::NotA(path, "folder", *moved));
-      return false;
-    }
-    case Repair::kReplaceByCopy: {
-      const auto replaced =
-          ReplaceByCopy(parent, name, Layout::StagingFolder(name), true);
-      if (!replaced.has_value()) {
-        return std::unexpected(FileFailure{replaced.error().error});
-      }
-      log_.Line(messages::WrongOwner(path, facts.uid, facts.gid, *replaced));
-      return false;
-    }
+      return ChangeMode(parent, name, kFolderMode)
+          .transform([] { return false; })
+          .transform_error(ToFailure);
+    case Repair::kMoveAsideThenCreate:
+      return MoveAsideEntry(parent, name)
+          .transform([&](const std::string &moved) {
+            log_.Line(messages::NotA(path, "folder", moved));
+            return false;
+          })
+          .transform_error(ToFailure);
+    case Repair::kReplaceByCopy:
+      return ReplaceByCopy(parent, name, Layout::StagingFolder(name), true)
+          .transform([&](const std::string &replaced) {
+            log_.Line(
+                messages::WrongOwner(path, facts.uid, facts.gid, replaced));
+            return false;
+          })
+          .transform_error([](const ReplaceError &failed) {
+            return ToFailure(failed.error);
+          });
   }
   return false;
 }
@@ -342,21 +357,16 @@ std::expected<std::optional<Prepared>, FileFailure> Tree::FinishFile(
       return Prepared{ToStamp(info)};
     }
     case Repair::kChmod:
-      if (auto changed = ChangeMode(folder, name, kFileMode);
-          !changed.has_value()) {
-        return std::unexpected(FileFailure{changed.error()});
-      }
-      return std::nullopt;
-    case Repair::kMoveAsideThenCreate: {
-      const auto moved = MoveAsideEntry(folder, name);
-      if (!moved.has_value()) {
-        return std::unexpected(FileFailure{moved.error()});
-      }
-      log_.Line(copy_error.has_value()
-                    ? messages::CannotReadOrReplace(path, *copy_error, *moved)
-                    : messages::NotA(path, "file", *moved));
-      return Prepared{MovedAside{}};
-    }
+      return ChangeMode(folder, name, kFileMode)
+          .transform([] { return std::optional<Prepared>(); })
+          .transform_error(ToFailure);
+    case Repair::kMoveAsideThenCreate:
+      return MoveAsideEntry(folder, name)
+          .transform([&](const std::string &moved) {
+            log_.Line(MovedAsideNotice(path, copy_error, moved));
+            return std::optional<Prepared>(Prepared{MovedAside{}});
+          })
+          .transform_error(ToFailure);
   }
   return std::nullopt;
 }

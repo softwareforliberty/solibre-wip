@@ -102,34 +102,19 @@ Checked CheckSize(const SchemaTree &tree) {
   return {};
 }
 
-// Rule 4 for one key: its range, string length, list count and enum names.
-Checked CheckLimits(const KeySpec &spec) {
-  if (spec.is_group) {
-    return {};
-  }
+// Whether a key's range, when it has one, is finite and not upside down.
+bool RangeSound(const KeySpec &spec) {
   const Constraints &limits = spec.constraints;
-  if (HasRange(spec) && limits.has_range) {
-    const bool sound = spec.kind.base == Base::kInt
-                           ? limits.int_min <= limits.int_max
-                           : std::isfinite(limits.min) &&
-                                 std::isfinite(limits.max) &&
-                                 limits.min <= limits.max;
-    if (!sound) {
-      return Broken(spec.path, kLimitRule,
-                    "the Range is not finite or min exceeds max");
-    }
+  if (spec.kind.base == Base::kInt) {
+    return limits.int_min <= limits.int_max;
   }
-  if (spec.kind.base == Base::kString &&
-      (limits.max_length < 1 || limits.max_length > kMaxStringBytes)) {
-    return Broken(spec.path, kLimitRule, "MaxLength is outside 1 to 4096");
-  }
-  if (spec.kind.list &&
-      (limits.max_count < 1 || limits.max_count > kMaxListCount)) {
-    return Broken(spec.path, kLimitRule, "MaxCount is outside 1 to 256");
-  }
-  if (spec.kind.base != Base::kEnum) {
-    return {};
-  }
+  return std::isfinite(limits.min) && std::isfinite(limits.max) &&
+         limits.min <= limits.max;
+}
+
+// Rule 4 for the names of an enum key.
+Checked CheckEnumNames(const KeySpec &spec) {
+  const Constraints &limits = spec.constraints;
   if (limits.enum_names.empty() || limits.enum_names.size() > kMaxEnumNames) {
     return Broken(spec.path, kLimitRule,
                   "OneOf has no entries or more than 64");
@@ -143,6 +128,35 @@ Checked CheckLimits(const KeySpec &spec) {
     }
   }
   return {};
+}
+
+// Rule 4 for the string length and list count of a key.
+Checked CheckSizes(const KeySpec &spec) {
+  const Constraints &limits = spec.constraints;
+  if (spec.kind.base == Base::kString &&
+      (limits.max_length < 1 || limits.max_length > kMaxStringBytes)) {
+    return Broken(spec.path, kLimitRule, "MaxLength is outside 1 to 4096");
+  }
+  if (spec.kind.list &&
+      (limits.max_count < 1 || limits.max_count > kMaxListCount)) {
+    return Broken(spec.path, kLimitRule, "MaxCount is outside 1 to 256");
+  }
+  return {};
+}
+
+// Rule 4 for one key: its range, string length, list count and enum names.
+Checked CheckLimits(const KeySpec &spec) {
+  if (spec.is_group) {
+    return {};
+  }
+  if (HasRange(spec) && spec.constraints.has_range && !RangeSound(spec)) {
+    return Broken(spec.path, kLimitRule,
+                  "the Range is not finite or min exceeds max");
+  }
+  if (Checked sizes = CheckSizes(spec); !sizes.has_value()) {
+    return sizes;
+  }
+  return spec.kind.base == Base::kEnum ? CheckEnumNames(spec) : Checked{};
 }
 
 // Runs a check of one entry over each entry in order, and gives the first
@@ -266,22 +280,14 @@ std::size_t OpSize(const MigrationOp &op) {
   return std::visit(Sizes{}, op);
 }
 
-// Whether a scalar is of the base type of a key. A string holds an enum's name.
-bool ScalarFits(Base base, const Scalar &scalar) {
-  switch (base) {
-    case Base::kBool:
-      return std::holds_alternative<bool>(scalar);
-    case Base::kInt:
-      return std::holds_alternative<std::int64_t>(scalar);
-    case Base::kDouble:
-      return std::holds_alternative<double>(scalar);
-    case Base::kString:
-    case Base::kEnum:
-      return std::holds_alternative<std::string>(scalar);
-    case Base::kColour:
-      return std::holds_alternative<Colour>(scalar);
-  }
-  return false;
+bool IntWithin(const Constraints &limits, std::int64_t held) {
+  return !limits.has_range ||
+         (held >= limits.int_min && held <= limits.int_max);
+}
+
+bool DoubleWithin(const Constraints &limits, double held) {
+  return std::isfinite(held) &&
+         (!limits.has_range || (held >= limits.min && held <= limits.max));
 }
 
 // Whether a scalar of the key's base type meets the key's constraints.
@@ -291,16 +297,10 @@ bool ScalarWithinLimits(const KeySpec &spec, const Scalar &scalar) {
     case Base::kBool:
     case Base::kColour:
       return true;
-    case Base::kInt: {
-      const auto held = std::get<std::int64_t>(scalar);
-      return !limits.has_range ||
-             (held >= limits.int_min && held <= limits.int_max);
-    }
-    case Base::kDouble: {
-      const auto held = std::get<double>(scalar);
-      return std::isfinite(held) &&
-             (!limits.has_range || (held >= limits.min && held <= limits.max));
-    }
+    case Base::kInt:
+      return IntWithin(limits, std::get<std::int64_t>(scalar));
+    case Base::kDouble:
+      return DoubleWithin(limits, std::get<double>(scalar));
     case Base::kString: {
       const auto &held = std::get<std::string>(scalar);
       return held.size() <= limits.max_length && IsUtf8(held);
@@ -314,7 +314,8 @@ bool ScalarWithinLimits(const KeySpec &spec, const Scalar &scalar) {
 }
 
 bool ScalarValid(const KeySpec &spec, const Scalar &scalar) {
-  return ScalarFits(spec.kind.base, scalar) && ScalarWithinLimits(spec, scalar);
+  return ScalarHasBase(spec.kind.base, scalar) &&
+         ScalarWithinLimits(spec, scalar);
 }
 
 // A value is valid when a key that is no list holds a valid scalar, or a list
@@ -340,6 +341,23 @@ class Validity {
 };
 
 }  // namespace
+
+bool ScalarHasBase(Base base, const Scalar &scalar) {
+  switch (base) {
+    case Base::kBool:
+      return std::holds_alternative<bool>(scalar);
+    case Base::kInt:
+      return std::holds_alternative<std::int64_t>(scalar);
+    case Base::kDouble:
+      return std::holds_alternative<double>(scalar);
+    case Base::kString:
+    case Base::kEnum:
+      return std::holds_alternative<std::string>(scalar);
+    case Base::kColour:
+      return std::holds_alternative<Colour>(scalar);
+  }
+  return false;
+}
 
 bool IsValid(const KeySpec &spec, const Value &value) {
   return !spec.is_group && std::visit(Validity(&spec), value.data);

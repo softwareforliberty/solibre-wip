@@ -170,11 +170,9 @@ void Entry::AdoptDocument(Ports &ports, LoadOutcome &loaded, double now,
   Publish(before, notices);
 }
 
-bool Entry::Load(Ports &ports, LoadCause cause, double now,
-                 std::vector<Notice> &notices) {
+bool Entry::SettleLoad(Ports &ports, const LoadOutcome &loaded, LoadCause cause,
+                       double now) {
   using Kind = LoadOutcome::Kind;
-  LoadOutcome loaded = ports.loader.Load(
-      address_, tree_, ReadsAnyStamp(cause) ? std::nullopt : stamp_);
   switch (loaded.kind) {
     case Kind::kUnreachable:
       // R40: the values held are served, and the walk is tried again.
@@ -195,6 +193,17 @@ bool Entry::Load(Ports &ports, LoadCause cause, double now,
       state_ = EntryState::kCurrent;
       stamp_.reset();
       break;
+  }
+  return true;
+}
+
+bool Entry::Load(Ports &ports, LoadCause cause, double now,
+                 std::vector<Notice> &notices) {
+  using Kind = LoadOutcome::Kind;
+  LoadOutcome loaded = ports.loader.Load(
+      address_, tree_, ReadsAnyStamp(cause) ? std::nullopt : stamp_);
+  if (!SettleLoad(ports, loaded, cause, now)) {
+    return false;
   }
   if (state_ == EntryState::kCurrent) {
     write_backoff_.Reset();
@@ -340,26 +349,35 @@ std::optional<double> Entry::Due() const {
   return due;
 }
 
+void Entry::ActOnRetry(Ports &ports, double now, std::vector<Notice> &notices) {
+  // A retry: a write when changes are unwritten (which loads first), else a
+  // read (R40, R41).
+  if ((state_ == EntryState::kUnreachable && unwritten_) ||
+      Load(ports, LoadCause::kReadRetry, now, notices)) {
+    WriteNow(ports, now, notices);
+  }
+}
+
+void Entry::ActOnReload(Ports &ports, double now,
+                        std::vector<Notice> &notices) {
+  reload_due_.reset();
+  // The server's own write leaves the stamp it took, so it costs no walk.
+  const bool own =
+      stamp_.has_value() && ports.files.StampOf(address_) == stamp_;
+  if (!own && Load(ports, LoadCause::kFileEvent, now, notices)) {
+    WriteNow(ports, now, notices);
+  }
+}
+
 void Entry::Act(Ports &ports, double now, std::vector<Notice> &notices) {
   if (state_ != EntryState::kCurrent && retry_due_ <= now) {
-    // A retry: a write when changes are unwritten (which loads first), else a
-    // read (R40, R41).
-    if ((state_ == EntryState::kUnreachable && unwritten_) ||
-        Load(ports, LoadCause::kReadRetry, now, notices)) {
-      WriteNow(ports, now, notices);
-    }
+    ActOnRetry(ports, now, notices);
   }
   if (state_ != EntryState::kCurrent) {
     return;
   }
   if (reload_due_.has_value() && *reload_due_ <= now) {
-    reload_due_.reset();
-    // The server's own write leaves the stamp it took, so it costs no walk.
-    const bool own =
-        stamp_.has_value() && ports.files.StampOf(address_) == stamp_;
-    if (!own && Load(ports, LoadCause::kFileEvent, now, notices)) {
-      WriteNow(ports, now, notices);
-    }
+    ActOnReload(ports, now, notices);
   }
   if (state_ == EntryState::kCurrent && unwritten_ && write_due_ <= now) {
     WriteNow(ports, now, notices);
