@@ -99,4 +99,5 @@ int main(int argc, char **argv) {
        TestAnEmptyFolderHasNoNames, TestAFolderLargerThanOneReadIsNamedWhole,
        TestTheDescriptorIsLeftOpenAndItsPlaceKept,
        TestADescriptorThatIsNoFolderGivesItsErrno});
+  return check_status();
 }

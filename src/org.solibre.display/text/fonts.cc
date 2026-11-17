@@ -167,8 +167,6 @@ struct Fonts::Impl {
     const auto pitch = static_cast<std::size_t>(std::abs(bitmap.pitch));
     const std::span<const unsigned char> rows(bitmap.buffer,
                                               pitch * bitmap.rows);
-    mask->coverage.reserve(static_cast<std::size_t>(bitmap.width) *
-                           bitmap.rows);
     for (unsigned int y = 0; y < bitmap.rows; ++y) {
       const auto row = rows.subspan(y * pitch, bitmap.width);
       mask->coverage.insert(mask->coverage.end(), row.begin(), row.end());
@@ -201,12 +199,10 @@ std::string FirstTokenOf(const Theme &theme, const FontRef &file) {
 
 // The place of the file in the list, which holds every file a token names.
 std::size_t IndexOf(const std::vector<FontRef> &files, const FontRef &file) {
-  std::size_t index = 0;
-  while (index < files.size() && !(files.at(index).bundle == file.bundle &&
-                                   files.at(index).file == file.file)) {
-    ++index;
-  }
-  return index;
+  const auto found = std::ranges::find_if(files, [&file](const FontRef &other) {
+    return other.bundle == file.bundle && other.file == file.file;
+  });
+  return static_cast<std::size_t>(found - files.begin());
 }
 
 }  // namespace

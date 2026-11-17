@@ -118,9 +118,9 @@ std::expected<SurfacePixels, std::string> Output::MapPixels(
   const std::span<const std::byte> bytes(mapped->Data(), mapped->Size());
   const std::span<std::uint32_t> out(*copy);
   for (std::size_t row = 0; row < rows; ++row) {
-    std::memcpy(out.subspan(row * columns, columns).data(),
-                bytes.subspan(row * step, columns * kBytesPerPixel).data(),
-                columns * kBytesPerPixel);
+    const auto source = bytes.subspan(row * step, columns * kBytesPerPixel);
+    std::memcpy(out.subspan(row * columns, columns).data(), source.data(),
+                source.size());
   }
   return SurfacePixels(std::move(copy));
 }

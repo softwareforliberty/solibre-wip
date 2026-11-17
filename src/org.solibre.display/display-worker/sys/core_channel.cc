@@ -20,12 +20,10 @@ bool WaitWritable(int fd) {
   pollfd watched{.fd = fd, .events = POLLOUT, .revents = 0};
   while (true) {
     const int ready = ::ppoll(&watched, 1, nullptr, nullptr);
-    if (ready < 0 && errno != EINTR) {
-      return false;
+    if (ready == -1 && errno == EINTR) {
+      continue;
     }
-    if (ready > 0) {
-      return (watched.revents & POLLOUT) != 0;
-    }
+    return ready == 1 && (watched.revents & POLLOUT) != 0;
   }
 }
 

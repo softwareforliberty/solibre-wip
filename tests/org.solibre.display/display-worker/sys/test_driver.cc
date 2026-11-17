@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include <array>
+#include <cerrno>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -18,6 +19,7 @@
 #include "../../expect.h"
 #include "../../scratch_tree.h"
 #include "../../seat-helper/sys/socket_client.h"
+#include "../../syscall_faults.h"
 #include "core/worker.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -46,6 +48,7 @@ using solibre::display::RunTreeCases;
 using solibre::display::ScratchTree;
 using solibre::display::UniqueFd;
 using solibre::display::Worker;
+using solibre::display::testing::Call;
 using solibre::display::testing::Expect;
 using solibre::display::testing::Is;
 using solibre::display::testing::MakeSocketPair;
@@ -55,6 +58,7 @@ using solibre::display::testing::SendBytes;
 using solibre::display::testing::SendHandshake;
 using solibre::display::testing::SendTo;
 using solibre::display::testing::SocketPair;
+using solibre::display::testing::SyscallFaults;
 namespace app = solibre::display::protocol::app;
 namespace worker = solibre::display::protocol::worker;
 
@@ -190,6 +194,49 @@ void TestACoreThatEndsBeforeItsThemeFailsTheStart() {
                             "the theme"});
 }
 
+// The theme's packets are queued, and the first calls that read the core's
+// channel give these errors before the real ones.
+bool StartAfter(
+    const std::vector<solibre::display::testing::FaultStep> &steps) {
+  Rig rig;
+  SendHandshake(rig.core.peer.Get(), true);
+  SyscallFaults::Script(Call::kRecvmsg, rig.channel.Fd(), steps);
+  return rig.driver.Start();
+}
+
+void TestAReceiveThatIsInterruptedOrFindsNothingIsReadAgain() {
+  Expect(StartAfter({{-1, EINTR}}));
+  Expect(StartAfter({{-1, EAGAIN}}));
+  Expect(StartAfter({{-1, EINTR}, {-1, EAGAIN}, {-1, EINTR}}));
+}
+
+void TestAReceiveThatFailsForAnotherReasonLosesTheChannel() {
+  Rig rig;
+  SendHandshake(rig.core.peer.Get(), true);
+  SyscallFaults::Script(Call::kRecvmsg, rig.channel.Fd(), {{-1, ECONNRESET}});
+  Expect(!rig.driver.Start());
+  Expect(rig.printed ==
+         std::vector<std::string>{"display-worker: core: the channel ended "
+                                  "before the theme"});
+}
+
+// How many times the start waited for the core's channel to be readable.
+int WaitsOfAStart(
+    const std::vector<solibre::display::testing::FaultStep> &steps) {
+  Rig rig;
+  SendHandshake(rig.core.peer.Get(), true);
+  SyscallFaults::Script(Call::kPoll, rig.channel.Fd(), steps);
+  Expect(rig.driver.Start());
+  return SyscallFaults::Calls(Call::kPoll);
+}
+
+void TestAWaitThatIsInterruptedIsMadeAgain() {
+  const int plain = WaitsOfAStart({});
+  Expect(plain >= 1);
+  Expect(WaitsOfAStart({{-1, EINTR}}) == plain + 1);
+  Expect(WaitsOfAStart({{-1, EINTR}, {-1, EINTR}}) == plain + 2);
+}
+
 void TestAProblemOfTheCoreInTheLoopEndsTheWorkerWithOne() {
   Rig rig;
   rig.Begin();
@@ -310,6 +357,9 @@ int main(int argc, char **argv) {
   TestAProblemOfTheCoreBeforeTheThemeIsPrintedAndFailsTheStart();
   TestAPacketTheDecoderRejectsBeforeTheThemeFailsTheStart();
   TestACoreThatEndsBeforeItsThemeFailsTheStart();
+  TestAReceiveThatIsInterruptedOrFindsNothingIsReadAgain();
+  TestAReceiveThatFailsForAnotherReasonLosesTheChannel();
+  TestAWaitThatIsInterruptedIsMadeAgain();
   TestAProblemOfTheCoreInTheLoopEndsTheWorkerWithOne();
   TestAProblemOfTheAppEndsTheWorkerWithTwo();
   TestAnAppRuleBrokenAfterTheJoinEndsTheWorkerWithTwo();

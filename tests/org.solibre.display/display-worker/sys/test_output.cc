@@ -125,6 +125,19 @@ void TestASurfaceThatIsTooSmallOrIsNoSurfaceIsAProblem() {
   Expect(!rig.output.MapPixels(SurfaceOf(4096), 3, 3, 16).has_value());
 }
 
+void TestASurfaceAsSmallAsItsSizeSaysIsTaken() {
+  Rig rig;
+  // One pixel; rows with no padding; memory that holds just the last row's
+  // pixels (the 28 bytes of the rows 16 apart, the last row 12 long).
+  const auto one = rig.output.MapPixels(SurfaceOf(32), 1, 1, 4);
+  Expect(one.has_value() && (**one == std::vector<std::uint32_t>{0}));
+  const auto tight = rig.output.MapPixels(SurfaceOf(32), 3, 2, 12);
+  Expect(tight.has_value() && (**tight).size() == 6);
+  const auto exact = rig.output.MapPixels(SurfaceOf(28), 3, 2, 16);
+  Expect(exact.has_value());
+  Expect(!rig.output.MapPixels(SurfaceOf(27), 3, 2, 16).has_value());
+}
+
 void TestAThemeOpensItsFontsFromTheDescriptorsAndShapesText() {
   Rig rig;
   const std::string text = solibre::display::testing::ShippedThemeText();
@@ -202,6 +215,7 @@ int main() {
   TestTheCoresTextIsCopiedOnlyWhenItIsSealedAgainstWrites();
   TestASurfacesRowsAreCopiedWithoutTheirPadding();
   TestASurfaceThatIsTooSmallOrIsNoSurfaceIsAProblem();
+  TestASurfaceAsSmallAsItsSizeSaysIsTaken();
   TestAThemeOpensItsFontsFromTheDescriptorsAndShapesText();
   TestAFontThatIsNoFontIsAProblemNamingIt();
   TestWithNoThemeTheShaperGivesNothing();

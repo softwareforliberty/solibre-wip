@@ -10,6 +10,7 @@
 #include <sys/socket.h>
 
 #include <array>
+#include <cerrno>
 #include <chrono>
 #include <cstddef>
 #include <optional>
@@ -20,6 +21,7 @@
 
 #include "../../../support/check.h"
 #include "../../expect.h"
+#include "../../syscall_faults.h"
 #include "shared/transport.h"
 #include "shared/unique_fd.h"
 #include "sys/loop.h"
@@ -34,7 +36,9 @@ using solibre::display::Loop;
 using solibre::display::LoopHandler;
 using solibre::display::Outgoing;
 using solibre::display::UniqueFd;
+using solibre::display::testing::Call;
 using solibre::display::testing::Expect;
+using solibre::display::testing::SyscallFaults;
 
 struct Pair {
   UniqueFd mine;
@@ -100,6 +104,36 @@ void TestASendToAFullChannelWaitsUntilThePeerReads() {
   Expect(!channel.Lost());
   // Every packet that was queued came out, and the one that waited too.
   Expect(read + Drain(peer) == queued + 1);
+}
+
+void TestAWaitThatIsInterruptedIsMadeAgain() {
+  Pair pair = MakePair();
+  const int peer = pair.peer.Get();
+  CoreChannel channel;
+  channel.Use(std::move(pair.mine));
+  const int queued = Fill(channel, channel.Fd());
+  SyscallFaults::Script(Call::kPpoll, channel.Fd(), {{-1, EINTR}, {-1, EINTR}});
+  int read = 0;
+  std::thread reader([peer, &read] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    read = Drain(peer);
+  });
+  channel.Send(Packet(1024, 'z'));
+  reader.join();
+  Expect(!channel.Lost());
+  Expect(SyscallFaults::Calls(Call::kPpoll) >= 3);
+  Expect(read + Drain(peer) == queued + 1);
+}
+
+void TestAWaitThatFailsLosesTheChannel() {
+  Pair pair = MakePair();
+  CoreChannel channel;
+  channel.Use(std::move(pair.mine));
+  Fill(channel, channel.Fd());
+  SyscallFaults::Script(Call::kPpoll, channel.Fd(), {{-1, ENOMEM}});
+  channel.Send(Packet(1024));
+  Expect(channel.Lost());
+  Expect(!channel.Valid());
 }
 
 void TestAPeerThatClosesDuringTheWaitLosesTheChannel() {
@@ -339,6 +373,8 @@ void TestARefusedReconnectChangesNothing() {
 
 int main() {
   TestASendToAFullChannelWaitsUntilThePeerReads();
+  TestAWaitThatIsInterruptedIsMadeAgain();
+  TestAWaitThatFailsLosesTheChannel();
   TestAPeerThatClosesDuringTheWaitLosesTheChannel();
   TestASendToAClosedPeerLosesTheChannelAtOnce();
   TestASendWithNoChannelIsDropped();

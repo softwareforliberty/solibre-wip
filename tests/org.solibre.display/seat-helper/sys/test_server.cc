@@ -28,6 +28,7 @@
 #include "../../../support/check.h"
 #include "../../scratch_tree.h"
 #include "../../socket_io.h"
+#include "../../syscall_faults.h"
 #include "../fake_ops.h"
 #include "../fake_process_ops.h"
 #include "core/connection.h"
@@ -54,6 +55,8 @@ using solibre::display::SendWith;
 using solibre::display::Serve;
 using solibre::display::UniqueFd;
 using solibre::display::WatchSignals;
+using solibre::display::testing::Call;
+using solibre::display::testing::SyscallFaults;
 
 // The mode of the helper socket.
 constexpr mode_t kSocketMode = 0660;
@@ -122,6 +125,7 @@ class Helper {
   [[nodiscard]] UniqueFd Connect() const { return ConnectTo(path_); }
   /// Sends a signal to the thread the loop runs in.
   void Signal(int number) { ::pthread_kill(thread_.native_handle(), number); }
+  [[nodiscard]] std::thread::id LoopThread() const { return thread_.get_id(); }
   FakeOps &Ops() { return ops_; }
   FakeProcessOps &Processes() { return processes_; }
   [[nodiscard]] bool ServedOk() const { return served_ok_; }
@@ -494,6 +498,36 @@ void TestASignalThatInterruptsTheWaitIsNoReasonToStop(const ScratchTree &tree) {
   CHECK(::sigaction(SIGUSR1, &before, nullptr) == 0);
 }
 
+// A receive that is interrupted, or finds nothing after all, leaves the
+// connection as it is (R13): its next message is served.
+void TestAReceiveThatIsInterruptedOrFindsNothingLeavesTheConnection(
+    const ScratchTree &tree) {
+  const Helper helper(tree, ::getuid());
+  const UniqueFd client = Greeted(helper);
+  ExpectReply(Close(client.Get(), kNoSuchHandle), seat::ReplyStatus::kError,
+              EBADF);
+  for (const int error : {EINTR, EAGAIN}) {
+    SyscallFaults::Script(Call::kRecvmsg, SyscallFaults::kAnyFd, {{-1, error}},
+                          helper.LoopThread());
+    ExpectReply(Close(client.Get(), kNoSuchHandle), seat::ReplyStatus::kError,
+                EBADF);
+    CHECK(SyscallFaults::Calls(Call::kRecvmsg) == 2);
+  }
+  ExpectOpened(client, solibre::display::kFakeCard, 1);
+}
+
+// Any other failure to receive ends the connection.
+void TestAReceiveThatFailsEndsTheConnection(const ScratchTree &tree) {
+  const Helper helper(tree, ::getuid());
+  const UniqueFd client = Greeted(helper);
+  ExpectReply(Close(client.Get(), kNoSuchHandle), seat::ReplyStatus::kError,
+              EBADF);
+  SyscallFaults::Script(Call::kRecvmsg, SyscallFaults::kAnyFd,
+                        {{-1, ECONNRESET}}, helper.LoopThread());
+  Say(client.Get(), seat::Close{kNoSuchHandle});
+  CHECK(ClosedWithoutReply(client.Get()));
+}
+
 // A listening socket that is not one fails to accept, which ends the loop with
 // that errno, after the display's processes are ended.
 void TestAnAcceptThatFailsEndsTheLoopWithItsErrno(const ScratchTree &tree) {
@@ -590,6 +624,8 @@ int main(int argc, char **argv) {
                 TestAPeerThatHangsUpBeforeTheReplyHasItsDevicesTakenBack,
                 TestAPeerThatNeverReadsItsRepliesIsCutOff,
                 TestASignalThatInterruptsTheWaitIsNoReasonToStop,
+                TestAReceiveThatIsInterruptedOrFindsNothingLeavesTheConnection,
+                TestAReceiveThatFailsEndsTheConnection,
                 TestAnAcceptThatFailsEndsTheLoopWithItsErrno,
                 TestAReapedProcessTheConnectionStartedIsSentAsEnded,
                 TestAReapedProcessOfAnotherConnectionIsNotSent,

@@ -175,6 +175,60 @@ void TestAnIdBeyondTheTokensGivesAnEmptyRun() {
   CHECK(run.ascender == 0);
 }
 
+void TestAnIdAtTheEndOfTheTokensGivesAnEmptyRun() {
+  // TokensOf names three tokens, so the ids are 0 to 2.
+  Loaded loaded(TokensOf());
+  CHECK(loaded.Get().Shape(2, "Solibre").glyphs.size() == 7);
+  CHECK(loaded.Get().Shape(3, "Solibre").glyphs.empty());
+}
+
+// Inter's units per em, in its `head` table, set to another value: the same
+// glyphs at another size.
+std::vector<std::uint8_t> WithUnitsPerEm(std::vector<std::uint8_t> font,
+                                         std::uint16_t units) {
+  constexpr std::size_t kTablesAt = 12;
+  constexpr std::size_t kRecordSize = 16;
+  constexpr std::size_t kOffsetInRecord = 8;
+  constexpr std::size_t kUnitsInHead = 18;
+  const auto number = [&font](std::size_t at, std::size_t bytes) {
+    std::size_t value = 0;
+    for (std::size_t i = 0; i < bytes; ++i) {
+      value = (value << 8) | font.at(at + i);
+    }
+    return value;
+  };
+  const std::size_t count = number(4, 2);
+  for (std::size_t i = 0; i < count; ++i) {
+    const std::size_t record = kTablesAt + (i * kRecordSize);
+    if (number(record, 4) == 0x68656164) {  // "head"
+      const std::size_t head = number(record + kOffsetInRecord, 4);
+      font.at(head + kUnitsInHead) = static_cast<std::uint8_t>(units >> 8);
+      font.at(head + kUnitsInHead + 1) = static_cast<std::uint8_t>(units);
+    }
+  }
+  return font;
+}
+
+void TestATokenIsShapedWithTheFileItNames() {
+  // The same glyphs at half the units per em are twice as large, so a token
+  // reads its own file and not the first.
+  const FontRef other{"me.rsms.inter", "Other.ttf"};
+  const Theme theme = ThemeOfFonts(
+      {FontToken{"alpha", kInter, 14, 400}, FontToken{"beta", other, 14, 400}});
+  const std::vector<std::uint8_t> inter = ReadVendored(kInter);
+  const std::vector<std::uint8_t> smaller = WithUnitsPerEm(inter, 1024);
+  CHECK(smaller != inter);
+  MemoryFonts files({{"first", inter}, {"second", smaller}});
+  auto fonts = Fonts::Load(theme, 1, files);
+  CHECK(fonts.has_value());
+  if (fonts) {
+    const GlyphRun first = fonts->Shape(0, "Solibre");
+    const GlyphRun second = fonts->Shape(1, "Solibre");
+    CHECK(second.advance > first.advance * 1.9);
+    CHECK(second.advance < first.advance * 2.1);
+  }
+}
+
 void TestTwoTokensOnOneFileShapeAtTheirOwnSizes() {
   Loaded loaded(TokensOf(28, 400, 14, 400));
   const GlyphRun title = loaded.Get().Shape(kTitle, "Solibre");
@@ -285,6 +339,53 @@ void TestACharacterTheFontLacksIsItsGlyphZero() {
   CHECK(first.advance > 0);
 }
 
+void TestEveryRowOfAMaskIsKept() {
+  Loaded fonts_loaded(TokensOf());
+  const GlyphRun run = fonts_loaded.Get().Shape(kBody, "Solibre");
+  for (const auto &glyph : run.glyphs) {
+    const GlyphMask &mask = *glyph.mask;
+    CHECK(mask.coverage.size() == static_cast<std::size_t>(mask.width) *
+                                      static_cast<std::size_t>(mask.height));
+  }
+  // The last row of the "l" has ink: the rows are all copied.
+  const GlyphMask &l = *run.glyphs.at(3).mask;
+  CHECK(l.height > 8);
+  const std::size_t last_row = static_cast<std::size_t>(l.height - 1) *
+                               static_cast<std::size_t>(l.width);
+  std::uint32_t last = 0;
+  for (int x = 0; x < l.width; ++x) {
+    last += l.coverage.at(last_row + static_cast<std::size_t>(x));
+  }
+  CHECK(last > 0);
+}
+
+// An "x" and two combining acute accents, which Inter has no one glyph for:
+// each accent is a glyph of no advance, set over the letter by its offsets,
+// the second above the first.
+GlyphRun TwoAccentsOnAnX(Fonts &fonts) {
+  return fonts.Shape(kBody, "x\xCC\x81\xCC\x81");
+}
+
+void TestAMarkIsSetAlongTheLetterByItsHorizontalOffset() {
+  Loaded fonts_loaded(TokensOf(28, 400, 28, 400));
+  Fonts &fonts = fonts_loaded.Get();
+  const GlyphRun marked = TwoAccentsOnAnX(fonts);
+  const double letter = fonts.Shape(kBody, "x").advance;
+  CHECK(marked.glyphs.size() == 3);
+  CHECK(marked.glyphs.at(2).x > marked.glyphs.at(0).x);
+  CHECK(marked.glyphs.at(2).x < letter);
+  CHECK(marked.advance == letter);
+}
+
+void TestTheSecondMarkIsRaisedByItsVerticalOffset() {
+  Loaded fonts_loaded(TokensOf(28, 400, 28, 400));
+  const GlyphRun marked = TwoAccentsOnAnX(fonts_loaded.Get());
+  CHECK(marked.glyphs.size() == 3);
+  CHECK(marked.glyphs.at(1).y == 0);
+  CHECK(marked.glyphs.at(2).y < -3);
+  CHECK(marked.glyphs.at(2).y > -12);
+}
+
 void TestAMaskIsMadeOncePerGlyphAndRole() {
   Loaded fonts_loaded(TokensOf(14, 400, 14, 400));
   Fonts &fonts = fonts_loaded.Get();
@@ -321,6 +422,8 @@ int main() {
   TestTheFirstFileThatFailsNamesItsToken();
   TestAFileManyTokensNameIsBlamedOnTheOneThatNamesItFirst();
   TestAnIdBeyondTheTokensGivesAnEmptyRun();
+  TestAnIdAtTheEndOfTheTokensGivesAnEmptyRun();
+  TestATokenIsShapedWithTheFileItNames();
   TestTwoTokensOnOneFileShapeAtTheirOwnSizes();
   TestARunHasOneGlyphForEachLetter();
   TestARunHasTheFontsMetrics();
@@ -331,6 +434,9 @@ int main() {
   TestTheTwoRolesHaveTheirOwnSizes();
   TestTheScaleMultipliesTheSize();
   TestACharacterTheFontLacksIsItsGlyphZero();
+  TestEveryRowOfAMaskIsKept();
+  TestAMarkIsSetAlongTheLetterByItsHorizontalOffset();
+  TestTheSecondMarkIsRaisedByItsVerticalOffset();
   TestAMaskIsMadeOncePerGlyphAndRole();
   TestTheMasksArePlacedFromThePenAndCutByAClip();
   return check_status();

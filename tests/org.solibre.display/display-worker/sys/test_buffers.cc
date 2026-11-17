@@ -128,6 +128,7 @@ void TestEachBufferHasItsOwnIdAndADroppedOneIsGone() {
   const auto second = rig.Get().Make(4, 4);
   Expect(first.has_value() && second.has_value());
   Expect(*first != *second);
+  Expect(*second > *first);
   Expect(rig.Get().Target(*first) != rig.Get().Target(*second));
   rig.Get().Drop(*first);
   Expect(rig.Get().Target(*first) == nullptr);
