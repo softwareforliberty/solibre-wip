@@ -26,7 +26,8 @@ case "$*" in
     [ -z "${CHECK_FAILS:-}" ] || exit 1
     printf '%s' "${CHECK_OUT:-}" ;;
   *mull-runner*)
-    case "$*" in *" ${FAILING_PROGRAM:-no-program} "*) exit 1 ;; esac
+    case "$*" in *" ${FAILING_PROGRAM:-no-program} "*) exit 1 ;; esac ;;
+  *"mull_score.py score"*)
     printf 'result for %s\n' "$(echo "$*" | tr '\n' ' ' | sed 's/.* sh \([^ ]*\) .*/\1/')" ;;
   *kcov*) [ -z "${KCOV_FAILS:-}" ] || exit 1 ;;
   *_udev-imports*) [ -z "${UDEV_IMPORTS_FAIL:-}" ] || exit 1 ;;
@@ -170,7 +171,7 @@ docker_lines() {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   audit_function c_mutation_tests
   [[ "${status}" -eq 0 ]]
-  docker_lines ' sh core/test_[ab] '
+  docker_lines ' sh core/test_[ab] src/'
   [[ "${#lines[@]}" -eq 2 ]]
   for line in "${lines[@]}"; do
     [[ "${line}" == *"--network none"* ]]
@@ -197,7 +198,7 @@ docker_lines() {
   export LISTING=$'core/test_a src/a.c'
   audit_function c_mutation_tests
   docker_lines ' sh core/test_a |_print-test-programs|check-list'
-  [[ "${#lines[@]}" -eq 3 ]]
+  [[ "${#lines[@]}" -eq 4 ]]
   for line in "${lines[@]}"; do
     [[ "${line}" == *"--cap-drop ALL "* ]]
     [[ "${line}" == *"--security-opt no-new-privileges "* ]]
@@ -214,7 +215,7 @@ docker_lines() {
   export LISTING=$'core/test_a src/a.c\nudev-core/test_b src/b.cc'
   audit_function c_mutation_tests
   [[ "${status}" -eq 0 ]]
-  docker_lines ' sh (core|udev-core)/test_[ab] '
+  docker_lines ' sh (core|udev-core)/test_[ab] src/'
   [[ "${#lines[@]}" -eq 2 ]]
   [[ "${lines[0]}" == *" sh core/test_a src/a.c clang-18 -fpass-plugin="* ]]
   [[ "${lines[1]}" == *" sh udev-core/test_b src/b.cc clang++-18 -fpass-plugin="* ]]
@@ -298,7 +299,9 @@ mull_program() {
   (
     cd "${work}/repo" && source "${audit}" \
       && env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
-        sh -c "${MULL_PROGRAM}" sh "$1" "${3:-src/a.c}" "${2:-clang-18}" 10000 80 list.txt scope7
+        sh -c "${MULL_PROGRAM}" sh "$1" "${3:-src/a.c}" "${2:-clang-18}" 10000 80 list.txt scope7 \
+      && env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
+        sh -c "${MULL_SCORE}" sh "$1" list.txt 80 "${3:-src/a.c}" scope7
   )
 }
 
@@ -312,7 +315,7 @@ mull_program() {
   [[ "${make_call}" != *" OBJ="* ]]
   runner="$(grep '^mull-runner --workers' "${CALLS}")"
   [[ "${runner}" == *" /os/build/obj/tests/mull-scope7/core/test_a "* ]]
-  [[ "${runner}" != *"--report-dir /os/"* ]]
+  [[ "${runner}" == *"--report-dir /os/build/obj/mull-report-scope7 "* ]]
 }
 
 # Covers: scene-workers Q1
@@ -328,6 +331,17 @@ mull_program() {
   grep -qx 'config:   - build/obj/p/c\\.cc' "${CALLS}"
   [[ "$(grep -c '^config:   - ' "${CALLS}")" -eq 2 ]]
   grep -q '^score .* build/obj/p/b.cc,build/obj/p/c.cc$' "${CALLS}"
+}
+
+# Covers: scene-workers Q1
+@test "the runner is the container's first process, so no mutant can end it" {
+  # A mutant of the helper's sweep ends every process it can reach in the
+  # container; the first process of a container ignores a signal from inside.
+  # shellcheck disable=SC1090
+  source "${audit}"
+  [[ "${MULL_PROGRAM}" == *$'\n  exec mull-runner '* ]]
+  [[ "${MULL_PROGRAM}" != *"mull_score.py"* ]]
+  [[ "${MULL_SCORE}" == *"mull_score.py score"* ]]
 }
 
 # Covers: process-identities Q1

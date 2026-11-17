@@ -44,6 +44,7 @@
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "../../../support/check.h"
@@ -686,6 +687,51 @@ void TestTheSweepEndsEveryProcessOfTheTwoIdentitiesAndNothingElse() {
   CHECK(::waitpid(other, nullptr, 0) == other);
 }
 
+// What the sweep reads of a process is its status file: its state and its uid.
+// A fake folder holds one entry, for the real process `pid`, with this text;
+// whether the sweep ended that process.
+bool SweepEndsAProcessWhoseStatusSays(pid_t pid, const std::string &text) {
+  const std::filesystem::path folder = std::filesystem::temp_directory_path() /
+                                       ("sweep-" + std::to_string(::getpid()));
+  std::filesystem::remove_all(folder);
+  std::filesystem::create_directories(folder / std::to_string(pid));
+  std::ofstream(folder / std::to_string(pid) / "status") << text;
+  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
+                     folder.string());
+  static_cast<void>(table.EndDisplayProcesses());
+  std::filesystem::remove_all(folder);
+  return !Exists(pid);
+}
+
+// A status file as the kernel writes it, with the state and uid lines given.
+std::string StatusOf(const std::string &state, const std::string &uid_line) {
+  return "Name:\tx\nState:\t" + state + "\nTgid:\t1\n" + uid_line + "\n";
+}
+
+void TestTheSweepEndsOnlyWhatItsStatusShowsToBeALiveProcessOfAnIdentity() {
+  const std::string uid = std::to_string(kWorkerIds.uid);
+  const std::string wrong = std::to_string(kOtherUid);
+  const std::vector<std::pair<std::string, bool>> cases = {
+      {StatusOf("S (sleeping)", "Uid:\t" + uid + "\t" + uid), true},
+      {StatusOf("Z (zombie)", "Uid:\t" + uid + "\t" + uid), false},
+      {StatusOf("S (sleeping)", "Uid:\t" + wrong + "\t" + wrong), false},
+      {StatusOf("S (sleeping)", "Uid:\tnobody"), false},
+      {StatusOf("S (sleeping)", "Gid:\t" + uid), false},
+      // Cut short just after `State:` and its tab: no state to read.
+      {"Name:\tx\nUid:\t" + uid + "\nState:\t", false},
+      {"", false},
+  };
+  for (const auto &[text, ended] : cases) {
+    const pid_t child = ForkAs(kWorkerIds.uid);
+    std::this_thread::sleep_for(kReapWait * kSettleTimes);
+    CHECK(SweepEndsAProcessWhoseStatusSays(child, text) == ended);
+    if (!ended) {
+      KillAs(kWorkerIds.uid, child);
+      CHECK(::waitpid(child, nullptr, 0) == child);
+    }
+  }
+}
+
 void TestTheSweepSkipsAProcessThatHasEndedAndIsNotYetReaped() {
   ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
                      kProcesses);
@@ -729,6 +775,7 @@ int main(int argc, char **argv) {
   TestASignalThatFailsGivesItsErrnoAndLeavesTheIdentityAlone();
   TestAPidTheTableDoesNotHoldGivesESRCH();
   TestTheSweepEndsEveryProcessOfTheTwoIdentitiesAndNothingElse();
+  TestTheSweepEndsOnlyWhatItsStatusShowsToBeALiveProcessOfAnIdentity();
   TestTheSweepSkipsAProcessThatHasEndedAndIsNotYetReaped();
   TestTheSweepReportsThatSomeRemainWhenItCannotRead();
   return check_status();

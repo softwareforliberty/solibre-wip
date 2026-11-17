@@ -392,7 +392,8 @@ void TestAListeningSocketFailsWithTheErrno(const ScratchTree &tree) {
   CHECK(FailsWith(ListenAt(tree.Root() + "/none/socket", 0, 1), ENOENT));
   tree.Dir("folder");
   CHECK(FailsWith(ListenAt(tree.Root() + "/folder", 0, 1), EISDIR));
-  CHECK(FailsWith(ListenAt(std::string(200, 'x'), 0, 1), ENAMETOOLONG));
+  const std::string long_path = tree.Root() + "/" + std::string(200, 'x');
+  CHECK(FailsWith(ListenAt(long_path, 0, 1), ENAMETOOLONG));
   CHECK(CurrentUmask() == before);
 }
 
