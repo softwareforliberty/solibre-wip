@@ -6,9 +6,11 @@
 #define SOLIBRE_DISPLAY_SHARED_TRANSPORT_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "unique_fd.h"
@@ -53,6 +55,38 @@ inline constexpr std::size_t kMaxDescriptors = 5;
 /// queue gives `EAGAIN`, which the caller decides on: to drop the message, to
 /// wait, or to end the connection.
 [[nodiscard]] std::expected<void, int> Send(int fd, const Outgoing &outgoing);
+
+/// A `SOCK_SEQPACKET` socket, close-on-exec, bound to the socket file at
+/// `path`, which must not exist; not waiting when `non_blocking`.
+/// `ENAMETOOLONG` when the path does not fit an address, else the errno of the
+/// bind.
+[[nodiscard]] std::expected<UniqueFd, int> BindAt(std::string_view path,
+                                                  bool non_blocking);
+
+/// A `SOCK_SEQPACKET` socket, close-on-exec, connected to the socket at
+/// `path`; the errno when it cannot be.
+[[nodiscard]] std::expected<UniqueFd, int> ConnectTo(std::string_view path);
+
+/// A listening `SOCK_SEQPACKET` socket at `path`, close-on-exec and not
+/// waiting, that replaces whatever is at `path`. It is bound under `umask`,
+/// which is the caller's again afterwards, and waits for `backlog`
+/// connections. The errno on a failure.
+[[nodiscard]] std::expected<UniqueFd, int> ListenAt(std::string_view path,
+                                                    std::uint32_t umask,
+                                                    int backlog);
+
+/// A connection taken from a listening socket, and what the kernel says of its
+/// peer (`SO_PEERCRED`).
+struct Peer {
+  UniqueFd fd;
+  std::uint32_t uid = 0;
+  std::int32_t pid = 0;
+};
+
+/// Takes the connection that waits, close-on-exec. Nothing waiting, an
+/// interrupted call and a connection that has gone are an empty optional; any
+/// other failure is its errno.
+[[nodiscard]] std::expected<std::optional<Peer>, int> AcceptPeer(int listener);
 
 }  // namespace solibre::display
 

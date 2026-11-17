@@ -176,12 +176,19 @@ SurfacePixels Pixels(std::size_t count, std::uint32_t value = 7) {
   return std::make_shared<const std::vector<std::uint32_t>>(count, value);
 }
 
-// Window 1 with a box 5 at (10, 20) of 50 by 40, holding a text 6 at (1, 2) of
-// 3 by 4, shown.
-SceneTrees WithABoxHoldingAText() {
+// Window 1, shown, with a box 5 at (10, 20) of 50 by 40, which is not
+// committed.
+SceneTrees WithABox() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0)));
   Expect(Takes(trees, Box(1, 5, 10, 20, 50, 40)));
+  return trees;
+}
+
+// Window 1 with a box 5 at (10, 20) of 50 by 40, holding a text 6 at (1, 2) of
+// 3 by 4, shown.
+SceneTrees WithABoxHoldingAText() {
+  SceneTrees trees = WithABox();
   Expect(Takes(trees, Add(1, 6, 5, NodeKind::kText)));
   Expect(Takes(trees, app::SetText{1, 6, 1, 2, 3, 4, "", "", "t", "", "",
                                    app::TextAlign::kStart}));
@@ -507,9 +514,7 @@ void TestARemovedNodeTakesItsSubtreeAndFreesTheIds() {
 }
 
 void TestAnAddedNodeIsReportedWithItsAbsoluteBox() {
-  SceneTrees trees = Shown();
-  Expect(Takes(trees, Add(1, 5, 0)));
-  Expect(Takes(trees, Box(1, 5, 10, 20, 50, 40)));
+  SceneTrees trees = WithABox();
   Expect(Takes(trees, Add(1, 6, 5, NodeKind::kText)));
   const CommitResult result = trees.Commit();
   // The window was shown already, so its nodes are reported; the root, whose
@@ -524,9 +529,7 @@ void TestAnAddedNodeIsReportedWithItsAbsoluteBox() {
 }
 
 void TestAMovedNodeIsReportedWhereItWasAndWhereItIs() {
-  SceneTrees trees = Shown();
-  Expect(Takes(trees, Add(1, 5, 0)));
-  Expect(Takes(trees, Box(1, 5, 10, 20, 50, 40)));
+  SceneTrees trees = WithABox();
   Expect(Takes(trees, Add(1, 6, 5, NodeKind::kText)));
   (void)trees.Commit();
   // The text node is at its parent's offset plus its own.
@@ -538,9 +541,7 @@ void TestAMovedNodeIsReportedWhereItWasAndWhereItIs() {
 }
 
 void TestANodeSetToItsOwnValuesOrChangedOnlyInItsRoleIsNotReported() {
-  SceneTrees trees = Shown();
-  Expect(Takes(trees, Add(1, 5, 0)));
-  Expect(Takes(trees, Box(1, 5, 10, 20, 50, 40)));
+  SceneTrees trees = WithABox();
   (void)trees.Commit();
   Expect(Takes(trees, Box(1, 5, 10, 20, 50, 40)));
   app::SetBox relabelled = Box(1, 5, 10, 20, 50, 40);
@@ -551,9 +552,7 @@ void TestANodeSetToItsOwnValuesOrChangedOnlyInItsRoleIsNotReported() {
 }
 
 void TestAChangedFillIsReportedWithTheSameBoxTwice() {
-  SceneTrees trees = Shown();
-  Expect(Takes(trees, Add(1, 5, 0)));
-  Expect(Takes(trees, Box(1, 5, 10, 20, 50, 40)));
+  SceneTrees trees = WithABox();
   (void)trees.Commit();
   app::SetBox filled = Box(1, 5, 10, 20, 50, 40);
   filled.fill = "accent";
@@ -565,9 +564,7 @@ void TestAChangedFillIsReportedWithTheSameBoxTwice() {
 }
 
 void TestARemovedNodeIsReportedWithItsOldBoxAndEverythingBelowIt() {
-  SceneTrees trees = Shown();
-  Expect(Takes(trees, Add(1, 5, 0)));
-  Expect(Takes(trees, Box(1, 5, 10, 20, 50, 40)));
+  SceneTrees trees = WithABox();
   Expect(Takes(trees, Add(1, 6, 5)));
   Expect(Takes(trees, Box(1, 6, 1, 2, 3, 4)));
   (void)trees.Commit();
@@ -589,9 +586,7 @@ void TestANodeAddedAndRemovedInOneTransactionIsNotReported() {
 }
 
 void TestARemovedAndAddedNodeOfAnotherKindIsReportedWithBothBoxes() {
-  SceneTrees trees = Shown();
-  Expect(Takes(trees, Add(1, 5, 0)));
-  Expect(Takes(trees, Box(1, 5, 10, 20, 50, 40)));
+  SceneTrees trees = WithABox();
   (void)trees.Commit();
   Expect(Takes(trees, Remove(1, 5)));
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kText)));

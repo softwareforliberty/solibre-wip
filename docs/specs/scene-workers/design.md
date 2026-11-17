@@ -195,6 +195,19 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     `MSG_DONTWAIT | MSG_NOSIGNAL`. `EAGAIN` reaches the caller, which drops
     the message (core, worker to its app), waits (worker to the core) or
     ends the connection (helper).
+  - The sockets the sides make, so that no side writes them again, with no
+    system type in the header: `BindAt(path, non_blocking)` (a close-on-exec
+    socket bound at a path that holds nothing; `ENAMETOOLONG` when the path
+    does not fit), `ConnectTo(path)`, `ListenAt(path, umask, backlog)` (a
+    non-blocking socket that replaces what is at the path, bound under the
+    umask given, which is restored), and `AcceptPeer(listener) ->
+    std::expected<std::optional<Peer>, int>` with `Peer {UniqueFd fd;
+    std::uint32_t uid; std::int32_t pid;}` from `SO_PEERCRED`, where nothing
+    waiting, an interrupted call and an aborted connection are an empty
+    optional. The core's app socket and the worker's reconnect socket are
+    `ListenAt` with a umask of 0117 and a backlog of 16 and of 1; the helper's
+    socket is `BindAt` and the ownership it gives, and `AcceptPeer`; the test
+    client connects with `ConnectTo`.
 
 ### Shared sealed memory: `<D>/shared/sealed.{h,cc}`
 
@@ -1186,3 +1199,4 @@ folders under their new paths.
 | 2026-11-17 | Bundle files (`manifest.kdl`) | `manifest.kdl` names no program: it stays the one-line placeholder comment until its format is designed. | Building 6.1: the file is a placeholder, so the design's claim that it names the two programs had nothing to hang on. |
 | 2026-11-17 | Smoke test | `worker killed` reads the kernel log; steps that end the core or helper wait 11 s in clock ticks; the helpers live in `scripts/smoke-windows.sh` and name a part's point, not its box. | The spec's Smoke test changes; spike-1 spec-reviewer 2 and 35; building 6.3. |
 | 2026-11-17 | Gates and tests | Mull and gcovr reach the generated codecs: the codecs' tests name them as their Mull subject (`TEST_SUBJECT_<program>`, several sources joined by commas, which `mull_score.py` and the audit's `includePaths` take), `test_transport` and `test_sealed` get `shared/transport.cc` and `sealed.cc`, and `gcovr.cfg` filters `build/obj/protogen/protocol/` in. The spike's open risk about the floors over the codecs is closed. | Building 6.7: the plan's open item (spiker; spike-1 spec-reviewer 8). |
+| 2026-11-17 | Shared transport, seat helper, display core (`app_socket`), worker (`reconnect`), test client (`connection`) | The sockets' mechanics move into the shared transport: `BindAt`, `ConnectTo`, `ListenAt`, `Peer` and `AcceptPeer`, which the four programs had each written; the helper's `Accept` and the client's `ConnectTo` go. Q4's count falls by what the helper's `listener.cc` held. | Building 6.7: the audit's duplication check (jscpd) found the four copies. |

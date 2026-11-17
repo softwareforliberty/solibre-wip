@@ -74,16 +74,19 @@ std::string Says(CoreSession &session, FromCore message) {
   return step->has_value() ? "done" : "more";
 }
 
+// The session takes each message and wants another.
+template <typename... Messages>
+void ExpectMore(CoreSession &session, Messages &&...messages) {
+  (Expect(Says(session, std::forward<Messages>(messages)) == "more"), ...);
+}
+
 void TestAFirstChannelIsHelloStartThemeAndItsFonts() {
   FakeOutput output;
   CoreSession session(output, true);
   Expect(!session.Session().has_value());
-  Expect(Says(session, Hello()) == "more");
-  Expect(Says(session, Start(3)) == "more");
+  ExpectMore(session, Hello(), Start(3));
   Expect(session.Session() == std::optional<std::uint32_t>(3));
-  Expect(Says(session, Theme()) == "more");
-  Expect(Says(session, Font()) == "more");
-  Expect(Says(session, Font()) == "more");
+  ExpectMore(session, Theme(), Font(), Font());
   Expect(Says(session, Font()) == "done");
   Expect(output.Maps() == 1);
 }
@@ -132,8 +135,7 @@ void TestTheHandshakeGivesTheFontsInTheOrderTheyCame() {
 void TestTheThemeTextComesThroughThePortWithItsStatedSize() {
   FakeOutput output;
   CoreSession session(output, false);
-  Expect(Says(session, Hello()) == "more");
-  Expect(Says(session, Theme()) == "more");
+  ExpectMore(session, Hello(), Theme());
   Expect(output.SeenBytes() == 123);
 }
 
@@ -149,10 +151,7 @@ void TestALightVariantAndAScaleOfOneAreRead() {
 void TestAReconnectHasNoStart() {
   FakeOutput output;
   CoreSession session(output, false);
-  Expect(Says(session, Hello()) == "more");
-  Expect(Says(session, Theme()) == "more");
-  Expect(Says(session, Font()) == "more");
-  Expect(Says(session, Font()) == "more");
+  ExpectMore(session, Hello(), Theme(), Font(), Font());
   Expect(Says(session, Font()) == "done");
   Expect(!session.Session().has_value());
 }
@@ -160,7 +159,7 @@ void TestAReconnectHasNoStart() {
 void TestAStartOnAReconnectIsAProblem() {
   FakeOutput output;
   CoreSession session(output, false);
-  Expect(Says(session, Hello()) == "more");
+  ExpectMore(session, Hello());
   Expect(Says(session, Start()) == "expected theme");
 }
 
@@ -181,14 +180,14 @@ void TestAHelloWithNoCommonVersionIsAProblem() {
 void TestASecondHelloIsAProblem() {
   FakeOutput output;
   CoreSession session(output, true);
-  Expect(Says(session, Hello()) == "more");
+  ExpectMore(session, Hello());
   Expect(Says(session, Hello()) == "unexpected hello");
 }
 
 void TestTheFirstChannelNeedsItsStartBeforeTheTheme() {
   FakeOutput output;
   CoreSession session(output, true);
-  Expect(Says(session, Hello()) == "more");
+  ExpectMore(session, Hello());
   Expect(Says(session, Theme()) == "expected start");
   Expect(Says(session, Font()) == "expected start");
   Expect(output.Maps() == 0);
@@ -197,8 +196,7 @@ void TestTheFirstChannelNeedsItsStartBeforeTheTheme() {
 void TestAThemeIsNeededBeforeAnyFont() {
   FakeOutput output;
   CoreSession session(output, true);
-  Expect(Says(session, Hello()) == "more");
-  Expect(Says(session, Start()) == "more");
+  ExpectMore(session, Hello(), Start());
   Expect(Says(session, Font()) == "expected theme");
   Expect(Says(session, worker::Sync{1}) == "expected theme");
 }
@@ -206,17 +204,14 @@ void TestAThemeIsNeededBeforeAnyFont() {
 void TestAStartTwiceIsAProblem() {
   FakeOutput output;
   CoreSession session(output, true);
-  Expect(Says(session, Hello()) == "more");
-  Expect(Says(session, Start()) == "more");
+  ExpectMore(session, Hello(), Start());
   Expect(Says(session, Start()) == "expected theme");
 }
 
 void TestAnotherMessageWhileFontsAreWantedIsAProblem() {
   FakeOutput output;
   CoreSession session(output, false);
-  Expect(Says(session, Hello()) == "more");
-  Expect(Says(session, Theme()) == "more");
-  Expect(Says(session, Font()) == "more");
+  ExpectMore(session, Hello(), Theme(), Font());
   Expect(Says(session, worker::Sync{1}) == "expected font");
   Expect(Says(session, Theme()) == "expected font");
 }
@@ -224,8 +219,7 @@ void TestAnotherMessageWhileFontsAreWantedIsAProblem() {
 void TestAMessageAfterTheLastFontIsNotTheSessions() {
   FakeOutput output;
   CoreSession session(output, false);
-  Expect(Says(session, Hello()) == "more");
-  Expect(Says(session, Theme()) == "more");
+  ExpectMore(session, Hello(), Theme());
   for (int i = 0; i < 3; ++i) {
     Expect(session.OnMessage(Font()).has_value());
   }
@@ -237,7 +231,7 @@ void TestAThemeThatCannotBeMappedIsAProblemOfTheTheme() {
   FakeOutput output;
   output.FailMap("not sealed");
   CoreSession session(output, false);
-  Expect(Says(session, Hello()) == "more");
+  ExpectMore(session, Hello());
   Expect(Says(session, Theme()) == "theme: not sealed");
 }
 
@@ -245,7 +239,7 @@ void TestAThemeThatCannotBeParsedIsAProblemOfTheTheme() {
   FakeOutput output;
   output.Say("shadow \"x\" 1\n");
   CoreSession session(output, false);
-  Expect(Says(session, Hello()) == "more");
+  ExpectMore(session, Hello());
   Expect(Says(session, Theme()).starts_with("theme: node 1: malformed node"));
 }
 
@@ -253,7 +247,7 @@ void TestAThemeOverTheLimitIsAProblemOfTheTheme() {
   FakeOutput output;
   output.Say(std::string(65537, ' '));
   CoreSession session(output, false);
-  Expect(Says(session, Hello()) == "more");
+  ExpectMore(session, Hello());
   Expect(Says(session, Theme()) == "theme: too large");
 }
 

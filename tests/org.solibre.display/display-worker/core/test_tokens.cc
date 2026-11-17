@@ -4,7 +4,6 @@
 // concrete value, then the fallback, for a colour, a radius and a font.
 #include "core/tokens.h"
 
-#include <cstdint>
 #include <string>
 
 #include "../../../support/check.h"
@@ -27,6 +26,7 @@ using solibre::display::ResolveRadius;
 using solibre::display::Theme;
 using solibre::display::Variant;
 using solibre::display::testing::Expect;
+using solibre::display::testing::LightToken;
 using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleThemeText;
 
@@ -52,12 +52,6 @@ role "ghost" "nowhere"
   auto theme = LoadTheme(text);
   Expect(theme.has_value());
   return theme.value_or(Theme{});
-}
-
-Colour LightToken(int index) {
-  return {static_cast<std::uint8_t>(10 + index),
-          static_cast<std::uint8_t>(20 + index),
-          static_cast<std::uint8_t>(30 + index), 255};
 }
 
 void TestARoleNamesItsTokensColourInTheVariant() {

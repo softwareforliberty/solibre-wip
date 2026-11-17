@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstring>
 #include <expected>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -34,6 +35,7 @@ using solibre::display::MapFile;
 using solibre::display::Mapping;
 using solibre::display::MapSealed;
 using solibre::display::Protection;
+using solibre::display::SealedBuffer;
 using solibre::display::SealText;
 using solibre::display::UniqueFd;
 
@@ -63,6 +65,32 @@ std::string_view TextOf(const Mapping &mapping) {
   return {reinterpret_cast<const char *>(mapping.Data()), mapping.Size()};
 }
 
+// A sealed buffer of `bytes` bytes; nothing, and a failed check, when none can
+// be made.
+std::optional<SealedBuffer> MadeSealed(std::size_t bytes) {
+  auto made = MakeSealed(bytes);
+  CHECK(made.has_value());
+  if (!made) {
+    return std::nullopt;
+  }
+  return *std::move(made);
+}
+
+// A sealed buffer of a page, and one of two.
+struct PageAndTwo {
+  SealedBuffer one;
+  SealedBuffer two;
+};
+
+std::optional<PageAndTwo> MadePageAndTwo() {
+  auto one = MadeSealed(kPage);
+  auto two = MadeSealed(2 * kPage);
+  if (!one || !two) {
+    return std::nullopt;
+  }
+  return PageAndTwo{*std::move(one), *std::move(two)};
+}
+
 void TestMakeSealedGivesASealedMappedBuffer() {
   const auto made = MakeSealed(kPage);
 
@@ -79,9 +107,8 @@ void TestMakeSealedGivesASealedMappedBuffer() {
 }
 
 void TestWhatTheMakerWritesTheReceiverSees() {
-  auto made = MakeSealed(kPage);
-  CHECK(made.has_value());
-  if (!made.has_value()) {
+  auto made = MadeSealed(kPage);
+  if (!made) {
     return;
   }
   std::memcpy(made->mapping.Data(), "pixels", 7);
@@ -131,9 +158,8 @@ void TestAMemfdThatCannotBeSealedIsRefused() {
 }
 
 void TestAShortMemfdIsRefused() {
-  const auto made = MakeSealed(kPage);
-  CHECK(made.has_value());
-  if (!made.has_value()) {
+  auto made = MadeSealed(kPage);
+  if (!made) {
     return;
   }
 
@@ -144,9 +170,8 @@ void TestAShortMemfdIsRefused() {
 }
 
 void TestAMapOfNoBytesIsRefused() {
-  const auto made = MakeSealed(kPage);
-  CHECK(made.has_value());
-  if (!made.has_value()) {
+  auto made = MadeSealed(kPage);
+  if (!made) {
     return;
   }
 
@@ -169,9 +194,8 @@ void TestAPipeAndABadDescriptorAreRefused() {
 }
 
 void TestAMissingRequiredSealIsRefused() {
-  const auto made = MakeSealed(kPage);
-  CHECK(made.has_value());
-  if (!made.has_value()) {
+  auto made = MadeSealed(kPage);
+  if (!made) {
     return;
   }
 
@@ -252,9 +276,8 @@ void TestRequiredSealsAreMetBySealText() {
 }
 
 void TestAMovedFromMappingIsEmpty() {
-  auto made = MakeSealed(kPage);
-  CHECK(made.has_value());
-  if (!made.has_value()) {
+  auto made = MadeSealed(kPage);
+  if (!made) {
     return;
   }
 
@@ -282,42 +305,39 @@ void TestADestroyedMappingIsUnmapped() {
 }
 
 void TestAssigningAMappingUnmapsWhatItHeld() {
-  auto one = MakeSealed(kPage);
-  auto two = MakeSealed(2 * kPage);
-  CHECK(one.has_value());
-  CHECK(two.has_value());
-  if (!one.has_value() || !two.has_value()) {
+  auto sealed = MadePageAndTwo();
+  if (!sealed) {
     return;
   }
-  const std::byte *old_address = one->mapping.Data();
+  SealedBuffer &one = sealed->one;
+  SealedBuffer &two = sealed->two;
+  const std::byte *old_address = one.mapping.Data();
 
-  one->mapping = std::move(two->mapping);
+  one.mapping = std::move(two.mapping);
 
   CHECK(!IsMapped(old_address, kPage));
-  CHECK(IsMapped(one->mapping.Data(), 2 * kPage));
-  CHECK(one->mapping.Size() == 2 * kPage);
+  CHECK(IsMapped(one.mapping.Data(), 2 * kPage));
+  CHECK(one.mapping.Size() == 2 * kPage);
 }
 
 void TestAssigningAMappingEmptiesTheSource() {
-  auto one = MakeSealed(kPage);
-  auto two = MakeSealed(2 * kPage);
-  CHECK(one.has_value());
-  CHECK(two.has_value());
-  if (!one.has_value() || !two.has_value()) {
+  auto sealed = MadePageAndTwo();
+  if (!sealed) {
     return;
   }
+  SealedBuffer &one = sealed->one;
+  SealedBuffer &two = sealed->two;
 
-  one->mapping = std::move(two->mapping);
+  one.mapping = std::move(two.mapping);
 
-  CHECK(!two->mapping.Valid());
-  CHECK(two->mapping.Size() == 0);
-  CHECK(two->mapping.Data() == nullptr);
+  CHECK(!two.mapping.Valid());
+  CHECK(two.mapping.Size() == 0);
+  CHECK(two.mapping.Data() == nullptr);
 }
 
 void TestAssigningAMappingToItselfKeepsIt() {
-  auto made = MakeSealed(kPage);
-  CHECK(made.has_value());
-  if (!made.has_value()) {
+  auto made = MadeSealed(kPage);
+  if (!made) {
     return;
   }
   Mapping *alias = &made->mapping;

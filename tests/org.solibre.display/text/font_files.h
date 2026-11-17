@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../support/check.h"
 #include "drawing/theme.h"
 #include "text/fonts.h"
 
@@ -78,6 +79,30 @@ class MemoryFonts final : public FontSource {
  private:
   std::vector<File> files_;
   std::vector<std::size_t> asked_;
+};
+
+/// The fonts of a theme with the files they read, which they need as long as
+/// they live.
+class LoadedFonts {
+ public:
+  explicit LoadedFonts(Theme theme_in, double scale = 1)
+      : theme_(std::move(theme_in)),
+        files_(MemoryFonts::Vendored(theme_)),
+        fonts_(Open(theme_, scale, files_)) {}
+
+  Fonts &Get() { return fonts_; }
+  [[nodiscard]] const MemoryFonts &Files() const { return files_; }
+
+ private:
+  static Fonts Open(const Theme &theme, double scale, MemoryFonts &files) {
+    auto fonts = Fonts::Load(theme, scale, files);
+    CHECK(fonts.has_value());
+    return std::move(*fonts);
+  }
+
+  Theme theme_;
+  MemoryFonts files_;
+  Fonts fonts_;
 };
 
 }  // namespace solibre::display::testing

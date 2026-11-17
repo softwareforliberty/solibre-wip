@@ -31,6 +31,7 @@
 #include "../../../support/check.h"
 #include "../../expect.h"
 #include "../../scratch_tree.h"
+#include "../../socket_io.h"
 #include "core/display_model.h"
 #include "core/pixels.h"
 #include "core/seat_queue.h"
@@ -222,12 +223,8 @@ bool WorkerSends(int fd, const Message &message) {
 // `Message`; nothing when none waits or it is another.
 template <typename Message>
 std::optional<Message> WorkerReceives(int fd) {
-  auto received = solibre::display::Receive(fd, worker::kMaxSize);
-  if (!received.has_value()) {
-    return std::nullopt;
-  }
-  std::optional<solibre::display::Incoming> packet = *std::move(received);
-  if (!packet.has_value()) {
+  auto packet = solibre::display::ReceivePacket(fd, worker::kMaxSize);
+  if (!packet) {
     return std::nullopt;
   }
   auto message = worker::DecodeFromCore(std::move(*packet));

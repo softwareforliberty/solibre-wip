@@ -1,5 +1,6 @@
 #include "display_model.h"
 
+// jscpd:ignore-start
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -11,6 +12,7 @@
 #include <utility>
 #include <variant>
 #include <vector>
+// jscpd:ignore-end
 
 #include "apps.h"
 #include "decorations.h"
@@ -19,6 +21,7 @@
 #include "drawing/theme.h"
 #include "input_events.h"
 #include "messages.h"
+#include "overloaded.h"
 #include "pixels.h"
 #include "protocol/seat.h"
 #include "protocol/worker.h"
@@ -38,14 +41,6 @@ namespace seat = protocol::seat;
 namespace worker = protocol::worker;
 
 constexpr std::uint8_t kSigKill = 9;
-
-// Builds one function object from several, for `std::visit`.
-template <typename... Handlers>
-struct Overloaded : Handlers... {
-  using Handlers::operator()...;
-};
-template <typename... Handlers>
-Overloaded(Handlers...) -> Overloaded<Handlers...>;
 
 // A content box in logical units, in device pixels.
 PixelRect DeviceBox(const PixelRect &units, double scale) {

@@ -1,12 +1,15 @@
-// Covers: scene-workers R6
+// Covers: scene-workers R6, R16, R33, R49
 //
 // The shared packet transport over real socket pairs: one packet with its
 // descriptors, a closed peer, truncation, stray control data, a full queue and
-// the descriptors a packet leaves closed.
+// the descriptors a packet leaves closed; and the sockets it makes: an
+// address, a connection, a listening socket and the peer it accepts.
 #include "shared/transport.h"
 
 #include <fcntl.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #include <array>
@@ -14,10 +17,13 @@
 #include <cstddef>
 #include <expected>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "../../support/check.h"
+#include "../scratch_tree.h"
+#include "packet_ends.h"
 #include "shared/unique_fd.h"
 
 // The values below are test data: byte counts and descriptor counts, and the
@@ -25,26 +31,25 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 namespace {
 
+using solibre::display::AcceptPeer;
+using solibre::display::BindAt;
+using solibre::display::ConnectTo;
 using solibre::display::Incoming;
+using solibre::display::ListenAt;
 using solibre::display::Outgoing;
+using solibre::display::Peer;
 using solibre::display::Receive;
+using solibre::display::RunTreeCases;
+using solibre::display::ScratchTree;
 using solibre::display::Send;
 using solibre::display::UniqueFd;
+using solibre::display::testing::MakePacketEnds;
+using solibre::display::testing::TakePacket;
 
 constexpr std::size_t kMax = 64;
 constexpr std::size_t kMostDescriptors = 5;
 
-struct Pair {
-  UniqueFd left;
-  UniqueFd right;
-};
-
-Pair MakePair() {
-  std::array<int, 2> fds{};
-  CHECK(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK, 0, fds.data()) ==
-        0);
-  return {UniqueFd(fds[0]), UniqueFd(fds[1])};
-}
+using Pair = solibre::display::testing::PacketEnds;
 
 Pair MakePipe() {
   std::array<int, 2> fds{};
@@ -67,21 +72,8 @@ int FdFlags(int fd) {
 
 bool IsOpen(int fd) { return FdFlags(fd) >= 0; }
 
-// Receives the packet that is waiting; an empty one, and a failed check, when
-// none is.
-Incoming Take(int fd) {
-  auto received = Receive(fd, kMax);
-  CHECK(received.has_value());
-  if (!received.has_value()) {
-    return {};
-  }
-  std::optional<Incoming> packet = std::move(*received);
-  CHECK(packet.has_value());
-  if (!packet.has_value()) {
-    return {};
-  }
-  return std::move(*packet);
-}
+// Takes the packet that is waiting.
+Incoming Take(int fd) { return TakePacket(fd, kMax); }
 
 void SendPacket(const Pair &pair, std::size_t bytes, std::vector<int> fds) {
   const auto sent =
@@ -90,7 +82,7 @@ void SendPacket(const Pair &pair, std::size_t bytes, std::vector<int> fds) {
 }
 
 void TestAPacketArrivesWithItsBytes() {
-  const Pair pair = MakePair();
+  const Pair pair = MakePacketEnds();
   SendPacket(pair, 5, {});
 
   const Incoming incoming = Take(pair.right.Get());
@@ -101,28 +93,36 @@ void TestAPacketArrivesWithItsBytes() {
   CHECK(!incoming.other_control);
 }
 
+// A packet of two bytes that came with the read ends of two pipes.
+struct TwoPipesSent {
+  Pair first = MakePipe();
+  Pair second = MakePipe();
+  Incoming incoming;
+};
+
+TwoPipesSent SendTwoPipes() {
+  TwoPipesSent sent;
+  const Pair pair = MakePacketEnds();
+  SendPacket(pair, 2, {sent.first.left.Get(), sent.second.left.Get()});
+  sent.incoming = Take(pair.right.Get());
+  return sent;
+}
+
 void TestDescriptorsArriveCloseOnExec() {
-  const Pair pair = MakePair();
-  const Pair first = MakePipe();
-  const Pair second = MakePipe();
-  SendPacket(pair, 2, {first.left.Get(), second.left.Get()});
-
-  const Incoming incoming = Take(pair.right.Get());
-
-  CHECK(incoming.fds.size() == 2);
-  if (incoming.fds.size() == 2) {
-    CHECK((FdFlags(incoming.fds[0].Get()) & FD_CLOEXEC) != 0);
-    CHECK((FdFlags(incoming.fds[1].Get()) & FD_CLOEXEC) != 0);
+  const TwoPipesSent sent = SendTwoPipes();
+  const auto &fds = sent.incoming.fds;
+  CHECK(fds.size() == 2);
+  if (fds.size() == 2) {
+    CHECK((FdFlags(fds[0].Get()) & FD_CLOEXEC) != 0);
+    CHECK((FdFlags(fds[1].Get()) & FD_CLOEXEC) != 0);
   }
 }
 
 void TestDescriptorsArriveInTheOrderSent() {
-  const Pair pair = MakePair();
-  const Pair first = MakePipe();
-  const Pair second = MakePipe();
-  SendPacket(pair, 2, {first.left.Get(), second.left.Get()});
-
-  const Incoming incoming = Take(pair.right.Get());
+  const TwoPipesSent sent = SendTwoPipes();
+  const Pair &first = sent.first;
+  const Pair &second = sent.second;
+  const Incoming &incoming = sent.incoming;
 
   CHECK(incoming.fds.size() == 2);
   if (incoming.fds.size() != 2) {
@@ -140,7 +140,7 @@ void TestDescriptorsArriveInTheOrderSent() {
 }
 
 void TestSendBorrowsTheDescriptors() {
-  const Pair pair = MakePair();
+  const Pair pair = MakePacketEnds();
   const Pair pipe = MakePipe();
 
   SendPacket(pair, 1, {pipe.left.Get()});
@@ -149,7 +149,7 @@ void TestSendBorrowsTheDescriptors() {
 }
 
 void TestAClosedPeerIsAnEmptyOptional() {
-  Pair pair = MakePair();
+  Pair pair = MakePacketEnds();
   pair.left.Reset();
 
   const auto received = Receive(pair.right.Get(), kMax);
@@ -161,7 +161,7 @@ void TestAClosedPeerIsAnEmptyOptional() {
 }
 
 void TestAnEmptyQueueGivesEagain() {
-  const Pair pair = MakePair();
+  const Pair pair = MakePacketEnds();
 
   const auto received = Receive(pair.right.Get(), kMax);
 
@@ -172,7 +172,7 @@ void TestAnEmptyQueueGivesEagain() {
 }
 
 void TestAPacketOverTheLimitIsTruncated() {
-  const Pair pair = MakePair();
+  const Pair pair = MakePacketEnds();
   SendPacket(pair, kMax + 10, {});
 
   const Incoming incoming = Take(pair.right.Get());
@@ -182,7 +182,7 @@ void TestAPacketOverTheLimitIsTruncated() {
 }
 
 void TestAPacketOfExactlyTheLimitIsNotTruncated() {
-  const Pair pair = MakePair();
+  const Pair pair = MakePacketEnds();
   SendPacket(pair, kMax, {});
 
   const Incoming incoming = Take(pair.right.Get());
@@ -193,7 +193,7 @@ void TestAPacketOfExactlyTheLimitIsNotTruncated() {
 
 // Sends one packet carrying `count` descriptors.
 Incoming TakeWithDescriptors(std::size_t count) {
-  const Pair pair = MakePair();
+  const Pair pair = MakePacketEnds();
   std::vector<Pair> pipes;
   std::vector<int> fds;
   for (std::size_t i = 0; i < count; ++i) {
@@ -219,7 +219,7 @@ void TestASixthDescriptorTruncatesThePacket() {
 }
 
 void TestStrayControlDataIsReported() {
-  const Pair pair = MakePair();
+  const Pair pair = MakePacketEnds();
   const int on = 1;
   CHECK(::setsockopt(pair.right.Get(), SOL_SOCKET, SO_PASSCRED, &on,
                      sizeof(on)) == 0);
@@ -232,7 +232,7 @@ void TestStrayControlDataIsReported() {
 }
 
 void TestDroppedDescriptorsAreClosed() {
-  const Pair pair = MakePair();
+  const Pair pair = MakePacketEnds();
   const Pair pipe = MakePipe();
   SendPacket(pair, 1, {pipe.left.Get()});
   int received_fd = -1;
@@ -250,7 +250,7 @@ void TestDroppedDescriptorsAreClosed() {
 }
 
 void TestAFullQueueGivesEagainToTheCaller() {
-  const Pair pair = MakePair();
+  const Pair pair = MakePacketEnds();
   const int small = 4096;
   CHECK(::setsockopt(pair.left.Get(), SOL_SOCKET, SO_SNDBUF, &small,
                      sizeof(small)) == 0);
@@ -267,7 +267,7 @@ void TestAFullQueueGivesEagainToTheCaller() {
 }
 
 void TestSendingToAClosedPeerIsAnErrorNotASignal() {
-  Pair pair = MakePair();
+  Pair pair = MakePacketEnds();
   pair.right.Reset();
 
   const auto sent = Send(pair.left.Get(), Outgoing{Bytes(1), {}});
@@ -278,10 +278,157 @@ void TestSendingToAClosedPeerIsAnErrorNotASignal() {
   }
 }
 
+// What `ListenAt` lets the file's mode be: the socket's 0777 less the umask.
+constexpr mode_t kOnlyOwnerAndGroup = 0660;
+constexpr mode_t kUmaskGivingThat = 0117;
+
+mode_t ModeOf(const std::string &path) {
+  struct stat info {};
+  CHECK(::stat(path.c_str(), &info) == 0);
+  return info.st_mode;
+}
+
+mode_t CurrentUmask() {
+  const mode_t current = ::umask(0);
+  ::umask(current);
+  return current;
+}
+
+// Whether the result is the errno given.
+template <typename Value>
+bool FailsWith(const std::expected<Value, int> &result, int error) {
+  return !result && result.error() == error;
+}
+
+// The connection a taken result holds; nothing when it holds none.
+const Peer *Taken(const std::expected<std::optional<Peer>, int> &result) {
+  if (!result) {
+    return nullptr;
+  }
+  const std::optional<Peer> &peer = *result;
+  return peer.has_value() ? &*peer : nullptr;
+}
+
+// A listening socket in the tree, and a client connected to it.
+struct Meeting {
+  UniqueFd listener;
+  UniqueFd client;
+};
+
+Meeting MeetAt(const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/socket";
+  auto listener = ListenAt(path, 0, 1);
+  CHECK(listener.has_value());
+  auto client = ConnectTo(path);
+  CHECK(client.has_value());
+  return {listener ? *std::move(listener) : UniqueFd(),
+          client ? *std::move(client) : UniqueFd()};
+}
+
+// Whether the descriptor does not wait.
+bool IsNonBlocking(int fd) {
+  // fcntl is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  return (::fcntl(fd, F_GETFL) & O_NONBLOCK) != 0;
+}
+
+void TestABoundSocketIsAtItsPathAndWaitsOnlyWhenAsked(const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/socket";
+  const auto bound = BindAt(path, false);
+  CHECK(bound.has_value());
+  CHECK(S_ISSOCK(ModeOf(path)));
+  CHECK(!IsNonBlocking(bound->Get()));
+  CHECK((FdFlags(bound->Get()) & FD_CLOEXEC) != 0);
+  const auto not_waiting = BindAt(tree.Root() + "/other", true);
+  CHECK(not_waiting.has_value());
+  CHECK(IsNonBlocking(not_waiting->Get()));
+}
+
+void TestBindingNeedsAPathThatFitsAndHoldsNothing(const ScratchTree &tree) {
+  // The longest path that fits is not too long, and one more character is.
+  const std::size_t room = sizeof(sockaddr_un::sun_path);
+  std::string path = tree.Root() + "/none/";
+  path.append(room - 1 - path.size(), 'x');
+  CHECK(FailsWith(BindAt(path, false), ENOENT));
+  path.push_back('x');
+  CHECK(FailsWith(BindAt(path, false), ENAMETOOLONG));
+  tree.File("plain");
+  CHECK(FailsWith(BindAt(tree.Root() + "/plain", false), EADDRINUSE));
+}
+
+void TestAListeningSocketIsMadeUnderTheUmaskAndItIsRestored(
+    const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/socket";
+  const mode_t before = CurrentUmask();
+  const auto listener = ListenAt(path, kUmaskGivingThat, 2);
+  CHECK(listener.has_value());
+  CHECK(CurrentUmask() == before);
+  CHECK(S_ISSOCK(ModeOf(path)));
+  CHECK((ModeOf(path) & 0777) == kOnlyOwnerAndGroup);
+}
+
+void TestAListeningSocketIsNonBlockingCloseOnExecAndListens(
+    const ScratchTree &tree) {
+  const Meeting meeting = MeetAt(tree);
+  CHECK((FdFlags(meeting.listener.Get()) & FD_CLOEXEC) != 0);
+  CHECK(Taken(AcceptPeer(meeting.listener.Get())) != nullptr);
+  // Nothing waits now, and the socket does not wait for it.
+  const auto none = AcceptPeer(meeting.listener.Get());
+  CHECK(none.has_value());
+  CHECK(Taken(none) == nullptr);
+}
+
+void TestAListeningSocketReplacesWhatWasThere(const ScratchTree &tree) {
+  tree.File("socket");
+  const std::string path = tree.Root() + "/socket";
+  CHECK(ListenAt(path, kUmaskGivingThat, 1).has_value());
+  CHECK(S_ISSOCK(ModeOf(path)));
+  // A second one in its place: the first's file is replaced.
+  CHECK(ListenAt(path, kUmaskGivingThat, 1).has_value());
+}
+
+void TestAListeningSocketFailsWithTheErrno(const ScratchTree &tree) {
+  const mode_t before = CurrentUmask();
+  CHECK(FailsWith(ListenAt(tree.Root() + "/none/socket", 0, 1), ENOENT));
+  tree.Dir("folder");
+  CHECK(FailsWith(ListenAt(tree.Root() + "/folder", 0, 1), EISDIR));
+  CHECK(FailsWith(ListenAt(std::string(200, 'x'), 0, 1), ENAMETOOLONG));
+  CHECK(CurrentUmask() == before);
+}
+
+void TestConnectingNeedsASocketThatIsThere(const ScratchTree &tree) {
+  CHECK(FailsWith(ConnectTo(tree.Root() + "/none"), ENOENT));
+  CHECK(FailsWith(ConnectTo(std::string(200, 'x')), ENAMETOOLONG));
+  tree.File("plain");
+  CHECK(FailsWith(ConnectTo(tree.Root() + "/plain"), ECONNREFUSED));
+}
+
+void TestAConnectionIsCloseOnExec(const ScratchTree &tree) {
+  const Meeting meeting = MeetAt(tree);
+  CHECK((FdFlags(meeting.client.Get()) & FD_CLOEXEC) != 0);
+}
+
+void TestAnAcceptedConnectionHasItsPeersIdentity(const ScratchTree &tree) {
+  const Meeting meeting = MeetAt(tree);
+  const auto taken = AcceptPeer(meeting.listener.Get());
+  const Peer *peer = Taken(taken);
+  CHECK(peer != nullptr);
+  if (peer == nullptr) {
+    return;
+  }
+  CHECK(peer->uid == ::getuid());
+  CHECK(peer->pid == ::getpid());
+  CHECK((FdFlags(peer->fd.Get()) & FD_CLOEXEC) != 0);
+}
+
+void TestAcceptingOnNoSocketIsTheErrno(const ScratchTree & /*tree*/) {
+  CHECK(FailsWith(AcceptPeer(-1), EBADF));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 
-int main() {
+int main(int argc, char **argv) {
   TestAPacketArrivesWithItsBytes();
   TestDescriptorsArriveCloseOnExec();
   TestDescriptorsArriveInTheOrderSent();
@@ -296,5 +443,16 @@ int main() {
   TestDroppedDescriptorsAreClosed();
   TestAFullQueueGivesEagainToTheCaller();
   TestSendingToAClosedPeerIsAnErrorNotASignal();
+  RunTreeCases(
+      argc, argv,
+      {TestABoundSocketIsAtItsPathAndWaitsOnlyWhenAsked,
+       TestBindingNeedsAPathThatFitsAndHoldsNothing,
+       TestAListeningSocketIsMadeUnderTheUmaskAndItIsRestored,
+       TestAListeningSocketIsNonBlockingCloseOnExecAndListens,
+       TestAListeningSocketReplacesWhatWasThere,
+       TestAListeningSocketFailsWithTheErrno,
+       TestConnectingNeedsASocketThatIsThere, TestAConnectionIsCloseOnExec,
+       TestAnAcceptedConnectionHasItsPeersIdentity,
+       TestAcceptingOnNoSocketIsTheErrno});
   return check_status();
 }

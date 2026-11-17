@@ -30,3 +30,17 @@ def is_import_of(names: set[str], forbidden: set[str]) -> list[str]:
         for name in names
         if any(name == bad or name.startswith(f"{bad}.") for bad in forbidden)
     )
+
+
+def core_forbidden(package: str) -> set[str]:
+    """Return what a package's core modules may not import: its edge, the KDL
+    parser and the modules that read or write files or the process."""
+    return {
+        "tools.kdlnodes.parse",
+        f"{package}.__main__",
+        "ckdl",
+        "os",
+        "sys",
+        "io",
+        "pathlib",
+    }

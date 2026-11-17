@@ -6,8 +6,6 @@
 // that a frame drawn from damage matches a full redraw (R27).
 #include <cstddef>
 #include <cstdint>
-#include <fstream>
-#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -15,6 +13,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../drawing/fixtures.h"
 #include "../../expect.h"
 #include "../../render/reference.h"
 #include "../../text/font_files.h"
@@ -38,7 +37,6 @@ using solibre::display::ClientMessage;
 using solibre::display::CpuRenderer;
 using solibre::display::DrawList;
 using solibre::display::Fonts;
-using solibre::display::LoadTheme;
 using solibre::display::PixelRect;
 using solibre::display::PixelTarget;
 using solibre::display::Region;
@@ -49,17 +47,8 @@ using solibre::display::testing::Expect;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::display::testing::MemoryFonts;
+using solibre::display::testing::ShippedTheme;
 namespace app = solibre::display::protocol::app;
-
-// The shipped theme, read from the source tree, which a test runs in.
-Theme ShippedTheme() {
-  std::ifstream file("src/org.solibre.display/themes/solibre.kdl");
-  const std::string text((std::istreambuf_iterator<char>(file)),
-                         std::istreambuf_iterator<char>());
-  auto theme = LoadTheme(text);
-  Expect(theme.has_value());
-  return theme.value_or(Theme{});
-}
 
 // What the worker draws with: the shipped theme, Inter at the scale, and the
 // files Inter is read from.

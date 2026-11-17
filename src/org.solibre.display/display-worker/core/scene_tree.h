@@ -176,6 +176,9 @@ class SceneTrees {
   template <typename Other>
   std::expected<void, std::string> Handle(const Other &message);
 
+  /// The pending window with that id.
+  std::expected<Pending *, std::string> PendingOf(WindowId window);
+
   /// The pending node of that kind, marked touched.
   std::expected<Node *, std::string> Target(WindowId window, NodeId node,
                                             protocol::app::NodeKind kind);

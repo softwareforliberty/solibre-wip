@@ -12,7 +12,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "../../support/check.h"
@@ -35,6 +34,7 @@ using solibre::display::GlyphMask;
 using solibre::display::GlyphRun;
 using solibre::display::PixelRect;
 using solibre::display::Theme;
+using Loaded = solibre::display::testing::LoadedFonts;
 using solibre::display::testing::MemoryFonts;
 using solibre::display::testing::ReadVendored;
 using solibre::display::testing::ThemeOfFonts;
@@ -56,30 +56,6 @@ Theme TokensOf(double title_size = 24, double title_weight = 700,
                        FontToken{"body", kInter, body_size, body_weight},
                        FontToken{"window-title", kInter, 13, 600}});
 }
-
-// The fonts of a theme with the files they read, which they need as long as
-// they live.
-class Loaded {
- public:
-  explicit Loaded(Theme theme_in, double scale = 1)
-      : theme_(std::move(theme_in)),
-        files_(MemoryFonts::Vendored(theme_)),
-        fonts_(Open(theme_, scale, files_)) {}
-
-  Fonts &Get() { return fonts_; }
-  [[nodiscard]] const MemoryFonts &Files() const { return files_; }
-
- private:
-  static Fonts Open(const Theme &theme, double scale, MemoryFonts &files) {
-    auto fonts = Fonts::Load(theme, scale, files);
-    CHECK(fonts.has_value());
-    return std::move(*fonts);
-  }
-
-  Theme theme_;
-  MemoryFonts files_;
-  Fonts fonts_;
-};
 
 // The sum of every glyph's coverage: how much ink a run has.
 std::uint64_t Ink(const GlyphRun &run) {

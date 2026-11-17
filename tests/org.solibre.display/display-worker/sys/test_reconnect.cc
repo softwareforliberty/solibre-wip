@@ -12,6 +12,7 @@
 #include <array>
 #include <cerrno>
 #include <string>
+#include <utility>
 
 #include "../../../support/check.h"
 #include "../../expect.h"
@@ -25,9 +26,10 @@ namespace {
 
 using solibre::display::AcceptCore;
 using solibre::display::BindReconnect;
-using solibre::display::ConnectTo;
+using solibre::display::ConnectWithLimit;
 using solibre::display::RunTreeCases;
 using solibre::display::ScratchTree;
+using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
 
 std::string PathOf(const ScratchTree &tree) {
@@ -47,7 +49,7 @@ void TestBindMakesTheSocketForItsOwnerAndGroupOnly(const ScratchTree &tree) {
   const mode_t after = ::umask(0);
   ::umask(after);
   Expect(after == before);
-  Expect(ConnectTo(PathOf(tree)).Valid());
+  Expect(ConnectWithLimit(PathOf(tree)).Valid());
 }
 
 void TestBindReplacesAStaleEntry(const ScratchTree &tree) {
@@ -57,7 +59,7 @@ void TestBindReplacesAStaleEntry(const ScratchTree &tree) {
   // A socket left by a worker that died, whose pid this one has.
   const auto over_a_socket = BindReconnect(tree.Root(), ::getpid());
   Expect(over_a_socket.has_value());
-  Expect(ConnectTo(PathOf(tree)).Valid());
+  Expect(ConnectWithLimit(PathOf(tree)).Valid());
 }
 
 void TestBindGivesTheErrnoWhenItCannotBind(const ScratchTree &tree) {
@@ -74,21 +76,24 @@ void TestBindGivesTheErrnoWhenItCannotBind(const ScratchTree &tree) {
   Expect(!over_a_folder.has_value());
 }
 
-void TestAcceptTakesAPeerWithTheDisplaysUid(const ScratchTree &tree) {
-  const auto listener = BindReconnect(tree.Root(), ::getpid());
+// The reconnect socket bound in the tree, and a client connected to it.
+std::pair<UniqueFd, UniqueFd> BoundAndConnected(const ScratchTree &tree) {
+  auto listener = BindReconnect(tree.Root(), ::getpid());
   Expect(listener.has_value());
-  const auto client = ConnectTo(PathOf(tree));
+  UniqueFd client = ConnectWithLimit(PathOf(tree));
   Expect(client.Valid());
-  const auto taken = AcceptCore(listener->Get(), ::getuid());
+  return {listener ? *std::move(listener) : UniqueFd(), std::move(client)};
+}
+
+void TestAcceptTakesAPeerWithTheDisplaysUid(const ScratchTree &tree) {
+  const auto [listener, client] = BoundAndConnected(tree);
+  const auto taken = AcceptCore(listener.Get(), ::getuid());
   Expect(taken.has_value() && taken->Valid());
 }
 
 void TestAcceptClosesAPeerWithAnotherUid(const ScratchTree &tree) {
-  const auto listener = BindReconnect(tree.Root(), ::getpid());
-  Expect(listener.has_value());
-  const auto client = ConnectTo(PathOf(tree));
-  Expect(client.Valid());
-  const auto refused = AcceptCore(listener->Get(), ::getuid() + 1);
+  const auto [listener, client] = BoundAndConnected(tree);
+  const auto refused = AcceptCore(listener.Get(), ::getuid() + 1);
   Expect(refused.has_value() && !refused->Valid());
   // The connection was closed, so the client reads its end.
   std::array<char, 8> byte{};

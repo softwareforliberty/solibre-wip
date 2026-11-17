@@ -6,15 +6,11 @@
 #include "sys/connection.h"
 
 #include <sys/socket.h>
-#include <sys/un.h>
 
-#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstddef>
 #include <optional>
-#include <span>
-#include <string>
 #include <thread>
 #include <utility>
 #include <variant>
@@ -22,7 +18,6 @@
 
 #include "../../../support/check.h"
 #include "../../expect.h"
-#include "../../scratch_tree.h"
 #include "../../syscall_faults.h"
 #include "protocol/app.h"
 #include "shared/transport.h"
@@ -32,11 +27,8 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 namespace {
 
-using solibre::display::ConnectTo;
 using solibre::display::NextMessage;
 using solibre::display::Outgoing;
-using solibre::display::RunTreeCases;
-using solibre::display::ScratchTree;
 using solibre::display::SendPacket;
 using solibre::display::UniqueFd;
 using solibre::display::testing::Call;
@@ -44,12 +36,12 @@ using solibre::display::testing::Expect;
 using solibre::display::testing::SyscallFaults;
 namespace app = solibre::display::protocol::app;
 
-struct Pair {
-  UniqueFd mine;
-  UniqueFd peer;
+struct Ends {
+  UniqueFd client;
+  UniqueFd worker;
 };
 
-Pair MakePair() {
+Ends MakeEnds() {
   std::array<int, 2> fds{};
   Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds.data()) ==
          0);
@@ -63,9 +55,9 @@ Outgoing Encoded(const app::Close &message) {
 }
 
 void TestAMessageOfTheWorkerIsDecodedAndANonMessageIsAProblem() {
-  const Pair pair = MakePair();
-  Expect(SendPacket(pair.peer.Get(), Encoded(app::Close{4})));
-  const auto message = NextMessage(pair.mine.Get());
+  const Ends pair = MakeEnds();
+  Expect(SendPacket(pair.worker.Get(), Encoded(app::Close{4})));
+  const auto message = NextMessage(pair.client.Get());
   Expect(message.has_value());
   if (message) {
     const std::optional<app::FromWorker> &first = message.value();
@@ -73,8 +65,8 @@ void TestAMessageOfTheWorkerIsDecodedAndANonMessageIsAProblem() {
   }
   Outgoing garbage;
   garbage.bytes.assign(1, static_cast<std::byte>(0xFF));
-  Expect(SendPacket(pair.peer.Get(), garbage));
-  const auto bad = NextMessage(pair.mine.Get());
+  Expect(SendPacket(pair.worker.Get(), garbage));
+  const auto bad = NextMessage(pair.client.Get());
   Expect(!bad.has_value());
 }
 
@@ -83,10 +75,10 @@ void TestAMessageOfTheWorkerIsDecodedAndANonMessageIsAProblem() {
 bool MessageAfter(
     Call call, const std::vector<solibre::display::testing::FaultStep> &steps,
     int *calls = nullptr) {
-  const Pair pair = MakePair();
-  Expect(SendPacket(pair.peer.Get(), Encoded(app::Close{4})));
-  SyscallFaults::Script(call, pair.mine.Get(), steps);
-  const auto message = NextMessage(pair.mine.Get());
+  const Ends pair = MakeEnds();
+  Expect(SendPacket(pair.worker.Get(), Encoded(app::Close{4})));
+  SyscallFaults::Script(call, pair.client.Get(), steps);
+  const auto message = NextMessage(pair.client.Get());
   if (calls != nullptr) {
     *calls = SyscallFaults::Calls(call);
   }
@@ -104,10 +96,10 @@ void TestAReceiveThatIsInterruptedOrFindsNothingIsMadeAgain() {
 }
 
 void TestAReceiveThatFailsIsTheEndOfTheConnection() {
-  const Pair pair = MakePair();
-  Expect(SendPacket(pair.peer.Get(), Encoded(app::Close{4})));
-  SyscallFaults::Script(Call::kRecvmsg, pair.mine.Get(), {{-1, ECONNRESET}});
-  const auto ended = NextMessage(pair.mine.Get());
+  const Ends pair = MakeEnds();
+  Expect(SendPacket(pair.worker.Get(), Encoded(app::Close{4})));
+  SyscallFaults::Script(Call::kRecvmsg, pair.client.Get(), {{-1, ECONNRESET}});
+  const auto ended = NextMessage(pair.client.Get());
   Expect(ended.has_value() && !ended->has_value());
 }
 
@@ -120,76 +112,41 @@ void TestAWaitThatIsInterruptedIsMadeAgain() {
 }
 
 void TestAConnectionThatEndedIsNoMessage() {
-  Pair pair = MakePair();
-  pair.peer.Reset();
-  const auto ended = NextMessage(pair.mine.Get());
+  Ends pair = MakeEnds();
+  pair.worker.Reset();
+  const auto ended = NextMessage(pair.client.Get());
   Expect(ended.has_value() && !ended->has_value());
 }
 
 void TestASendToAWorkerThatHasGoneIsFalse() {
-  Pair pair = MakePair();
-  pair.peer.Reset();
-  Expect(!SendPacket(pair.mine.Get(), Encoded(app::Close{1})));
+  Ends pair = MakeEnds();
+  pair.worker.Reset();
+  Expect(!SendPacket(pair.client.Get(), Encoded(app::Close{1})));
 }
 
 void TestASendToAFullQueueWaitsUntilTheWorkerReads() {
-  const Pair pair = MakePair();
+  const Ends pair = MakeEnds();
   const int small = 4096;
-  ::setsockopt(pair.mine.Get(), SOL_SOCKET, SO_SNDBUF, &small, sizeof small);
+  ::setsockopt(pair.client.Get(), SOL_SOCKET, SO_SNDBUF, &small, sizeof small);
   int queued = 0;
-  while (solibre::display::Send(pair.mine.Get(), Encoded(app::Close{1}))) {
+  while (solibre::display::Send(pair.client.Get(), Encoded(app::Close{1}))) {
     ++queued;
   }
-  const int peer = pair.peer.Get();
+  const int peer = pair.worker.Get();
   std::thread reader([peer, queued] {
     for (int i = 0; i <= queued; ++i) {
       auto received = solibre::display::Receive(peer, 4096);
       Expect(received.has_value());
     }
   });
-  Expect(SendPacket(pair.mine.Get(), Encoded(app::Close{2})));
+  Expect(SendPacket(pair.client.Get(), Encoded(app::Close{2})));
   reader.join();
-}
-
-// A socket listening at the path.
-UniqueFd Listening(const std::string &path) {
-  sockaddr_un address{};
-  address.sun_family = AF_UNIX;
-  std::ranges::copy(path, std::span<char>(address.sun_path).begin());
-  UniqueFd socket(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0));
-  // bind takes the generic address type.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-  const auto *generic = reinterpret_cast<const sockaddr *>(&address);
-  Expect(::bind(socket.Get(), generic, sizeof address) == 0);
-  Expect(::listen(socket.Get(), 1) == 0);
-  return socket;
-}
-
-void TestConnectingToASocketThatIsThere(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/socket";
-  const UniqueFd listener = Listening(path);
-  const auto client = ConnectTo(path);
-  Expect(client.has_value() && client->Valid());
-}
-
-void TestConnectingToNoSocketOrAPathTooLongIsTheErrno(const ScratchTree &tree) {
-  const auto missing = ConnectTo(tree.Root() + "/none");
-  Expect(!missing.has_value() && missing.error() == ENOENT);
-  const auto long_path = ConnectTo(std::string(200, 'x'));
-  Expect(!long_path.has_value() && long_path.error() == ENAMETOOLONG);
-  // The name and its end fit the address: the longest that does is not too
-  // long, and one more character is.
-  const std::size_t room = sizeof(sockaddr_un::sun_path);
-  const auto longest = ConnectTo(std::string(room - 1, 'x'));
-  Expect(!longest.has_value() && longest.error() == ENOENT);
-  const auto one_over = ConnectTo(std::string(room, 'x'));
-  Expect(!one_over.has_value() && one_over.error() == ENAMETOOLONG);
 }
 
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 
-int main(int argc, char **argv) {
+int main() {
   TestAMessageOfTheWorkerIsDecodedAndANonMessageIsAProblem();
   TestAReceiveThatIsInterruptedOrFindsNothingIsMadeAgain();
   TestAReceiveThatFailsIsTheEndOfTheConnection();
@@ -197,8 +154,5 @@ int main(int argc, char **argv) {
   TestAConnectionThatEndedIsNoMessage();
   TestASendToAWorkerThatHasGoneIsFalse();
   TestASendToAFullQueueWaitsUntilTheWorkerReads();
-  RunTreeCases(argc, argv,
-               {TestConnectingToASocketThatIsThere,
-                TestConnectingToNoSocketOrAPathTooLongIsTheErrno});
   return check_status();
 }

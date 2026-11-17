@@ -1,6 +1,6 @@
-// Sending a message with descriptors over a socket, for the tests of both
-// programs: the scripted helper that the core's tests talk to, and the client
-// that the helper's tests talk with.
+// Sending a message with descriptors over a socket and taking one, for the
+// tests of both programs: the scripted helper that the core's tests talk to,
+// and the client that the helper's tests talk with.
 #ifndef SOLIBRE_DISPLAY_TESTS_SOCKET_IO_H_
 #define SOLIBRE_DISPLAY_TESTS_SOCKET_IO_H_
 
@@ -9,8 +9,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <optional>
 #include <span>
+#include <utility>
 #include <vector>
+
+#include "shared/transport.h"
 
 namespace solibre::display {
 
@@ -38,6 +42,16 @@ inline ssize_t SendWith(int fd, std::span<const std::byte> bytes,
 }
 
 // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-type-const-cast)
+
+/// The packet that waits on the descriptor, of at most `max_size` bytes;
+/// nothing when none waits or the peer has gone.
+inline std::optional<Incoming> ReceivePacket(int fd, std::size_t max_size) {
+  auto received = Receive(fd, max_size);
+  if (!received || !*received) {
+    return std::nullopt;
+  }
+  return std::move(*received);
+}
 
 }  // namespace solibre::display
 

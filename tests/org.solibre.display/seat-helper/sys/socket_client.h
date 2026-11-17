@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "../../socket_io.h"
+#include "shared/transport.h"
 #include "shared/unique_fd.h"
 
 namespace solibre::display {
@@ -28,21 +29,17 @@ namespace solibre::display {
 
 inline constexpr time_t kReceiveLimitSeconds = 3;
 
-/// Connects to the socket at `path`; an invalid descriptor on failure.
-inline UniqueFd ConnectTo(const std::string &path) {
-  UniqueFd fd(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0));
-  sockaddr_un address{};
-  address.sun_family = AF_UNIX;
-  const std::span<char> name(address.sun_path);
-  std::ranges::copy(path, name.begin());
-  const auto *generic = reinterpret_cast<const sockaddr *>(&address);
-  if (!fd.Valid() || ::connect(fd.Get(), generic, sizeof address) != 0) {
+/// Connects to the socket at `path`, with a limit on how long a read waits; an
+/// invalid descriptor on failure.
+inline UniqueFd ConnectWithLimit(const std::string &path) {
+  auto fd = ConnectTo(path);
+  if (!fd) {
     return {};
   }
   // A test that waits for a reply that never comes fails; it does not hang.
   const timeval limit{kReceiveLimitSeconds, 0};
-  ::setsockopt(fd.Get(), SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
-  return fd;
+  ::setsockopt(fd->Get(), SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
+  return *std::move(fd);
 }
 
 /// A pipe: `read_end` shows end-of-file once every copy of `write_end` is

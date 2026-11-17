@@ -1,17 +1,26 @@
 #include "transport.h"
 
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/uio.h>
+#include <sys/un.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <expected>
 #include <optional>
+#include <span>
+#include <string>
+#include <string_view>
 #include <utility>
+
+#include "unique_fd.h"
 
 namespace solibre::display {
 
@@ -51,6 +60,38 @@ void TakeDescriptors(msghdr &header, Incoming &incoming) {
 
 #pragma clang diagnostic pop
 // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic,misc-include-cleaner)
+
+// Restores the umask when it goes out of scope.
+class UmaskScope {
+ public:
+  explicit UmaskScope(std::uint32_t mask) : previous_(::umask(mask)) {}
+  ~UmaskScope() { ::umask(previous_); }
+  UmaskScope(const UmaskScope &) = delete;
+  UmaskScope &operator=(const UmaskScope &) = delete;
+  UmaskScope(UmaskScope &&) = delete;
+  UmaskScope &operator=(UmaskScope &&) = delete;
+
+ private:
+  mode_t previous_;
+};
+
+// The address of the socket file at `path`; `ENAMETOOLONG` when it does not
+// fit an address.
+std::expected<sockaddr_un, int> AddressOf(std::string_view path) {
+  sockaddr_un address{};
+  address.sun_family = AF_UNIX;
+  if (path.size() >= sizeof address.sun_path) {
+    return std::unexpected(ENAMETOOLONG);
+  }
+  const std::span<char> name(address.sun_path);
+  std::ranges::copy(path, name.begin());
+  return address;
+}
+
+// A new `SOCK_SEQPACKET` socket, close-on-exec, with the other flags given.
+UniqueFd NewSocket(int flags) {
+  return UniqueFd(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | flags, 0));
+}
 
 }  // namespace
 
@@ -109,5 +150,73 @@ std::expected<void, int> Send(int fd, const Outgoing &outgoing) {
   return {};
 }
 // NOLINTEND(misc-include-cleaner)
+
+std::expected<UniqueFd, int> BindAt(std::string_view path, bool non_blocking) {
+  const auto address = AddressOf(path);
+  if (!address) {
+    return std::unexpected(address.error());
+  }
+  UniqueFd socket = NewSocket(non_blocking ? SOCK_NONBLOCK : 0);
+  if (!socket.Valid()) {
+    return std::unexpected(errno);
+  }
+  // bind takes the generic address type.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+  const auto *generic = reinterpret_cast<const sockaddr *>(&*address);
+  if (::bind(socket.Get(), generic, sizeof *address) != 0) {
+    return std::unexpected(errno);
+  }
+  return socket;
+}
+
+std::expected<UniqueFd, int> ConnectTo(std::string_view path) {
+  const auto address = AddressOf(path);
+  if (!address) {
+    return std::unexpected(address.error());
+  }
+  UniqueFd socket = NewSocket(0);
+  if (!socket.Valid()) {
+    return std::unexpected(errno);
+  }
+  // connect takes the generic address type.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+  const auto *generic = reinterpret_cast<const sockaddr *>(&*address);
+  if (::connect(socket.Get(), generic, sizeof *address) != 0) {
+    return std::unexpected(errno);
+  }
+  return socket;
+}
+
+std::expected<UniqueFd, int> ListenAt(std::string_view path,
+                                      std::uint32_t umask, int backlog) {
+  if (::unlink(std::string(path).c_str()) != 0 && errno != ENOENT) {
+    return std::unexpected(errno);
+  }
+  const UmaskScope scope(umask);
+  auto socket = BindAt(path, true);
+  if (socket && ::listen(socket->Get(), backlog) != 0) {
+    return std::unexpected(errno);
+  }
+  return socket;
+}
+
+std::expected<std::optional<Peer>, int> AcceptPeer(int listener) {
+  UniqueFd fd(::accept4(listener, nullptr, nullptr, SOCK_CLOEXEC));
+  if (!fd.Valid()) {
+    const int error = errno;
+    if (error == EAGAIN || error == EINTR || error == ECONNABORTED) {
+      return std::nullopt;
+    }
+    return std::unexpected(error);
+  }
+  ucred peer{};
+  socklen_t size = sizeof peer;
+  // SO_PEERCRED is defined by the socket headers behind <sys/socket.h>.
+  // NOLINTNEXTLINE(misc-include-cleaner)
+  if (::getsockopt(fd.Get(), SOL_SOCKET, SO_PEERCRED, &peer, &size) != 0) {
+    return std::unexpected(errno);
+  }
+  return Peer{std::move(fd), peer.uid, peer.pid};
+}
 
 }  // namespace solibre::display

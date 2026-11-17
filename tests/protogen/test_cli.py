@@ -94,6 +94,18 @@ def test_a_missing_schema_prints_the_strerror(
     assert not (tmp_path / "out").exists()
 
 
+def assert_one_line_error_for(
+    source: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Run the generator on a source that fails: one line naming it, no output."""
+    assert cli.main([str(source), str(tmp_path / "out")]) == 1
+
+    error = capsys.readouterr().err
+    assert error.startswith(f"{source}: ")
+    assert error.count("\n") == 1
+    assert not (tmp_path / "out").exists()
+
+
 # Covers: scene-workers R3
 def test_a_schema_that_is_not_text_prints_the_decoders_message(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -101,12 +113,7 @@ def test_a_schema_that_is_not_text_prints_the_decoders_message(
     source = tmp_path / "s.kdl"
     source.write_bytes(b"\xff\xfe")
 
-    assert cli.main([str(source), str(tmp_path / "out")]) == 1
-
-    error = capsys.readouterr().err
-    assert error.startswith(f"{source}: ")
-    assert error.count("\n") == 1
-    assert not (tmp_path / "out").exists()
+    assert_one_line_error_for(source, tmp_path, capsys)
 
 
 # Covers: scene-workers R3
@@ -115,12 +122,7 @@ def test_invalid_kdl_prints_the_parsers_message(
 ) -> None:
     source = write(tmp_path, "a=")
 
-    assert cli.main([str(source), str(tmp_path / "out")]) == 1
-
-    error = capsys.readouterr().err
-    assert error.startswith(f"{source}: ")
-    assert error.count("\n") == 1
-    assert not (tmp_path / "out").exists()
+    assert_one_line_error_for(source, tmp_path, capsys)
 
 
 # Covers: scene-workers R3

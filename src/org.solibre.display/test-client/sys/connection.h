@@ -1,6 +1,6 @@
-// The test client's connection to its worker (R49): connecting to the app
-// socket, and sending and receiving messages, waiting where the socket isn't
-// ready, since the client has nothing else to do.
+// The test client's connection to its worker (R49): sending and receiving
+// messages, waiting where the socket isn't ready, since the client has nothing
+// else to do.
 #ifndef SOLIBRE_DISPLAY_TEST_CLIENT_SYS_CONNECTION_H_
 #define SOLIBRE_DISPLAY_TEST_CLIENT_SYS_CONNECTION_H_
 
@@ -14,9 +14,6 @@
 #include "shared/unique_fd.h"
 
 namespace solibre::display {
-
-/// A connection to the socket at `path`, or the errno.
-[[nodiscard]] std::expected<UniqueFd, int> ConnectTo(std::string_view path);
 
 /// Sends one packet, waiting while the worker's queue is full; false when the
 /// connection has ended.

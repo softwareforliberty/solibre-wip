@@ -43,22 +43,15 @@ using solibre::display::StrokeRoundedRect;
 using solibre::display::Theme;
 using solibre::display::Variant;
 using solibre::display::protocol::app::NodeKind;
+using solibre::display::testing::ColourToken;
 using solibre::display::testing::Expect;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::kSampleBodyId;
 using solibre::display::testing::kSampleTitleId;
+using solibre::display::testing::LightToken;
 using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleTheme;
 namespace app = solibre::display::protocol::app;
-
-// The sample theme's colour token for index i, in the light variant, which
-// the role of the same index also names.
-std::string Token(int index) { return "c" + std::to_string(index); }
-Colour LightToken(int index) {
-  return {static_cast<std::uint8_t>(10 + index),
-          static_cast<std::uint8_t>(20 + index),
-          static_cast<std::uint8_t>(30 + index), 255};
-}
 
 // A window of trees: window 1, 100 by 80, shown.
 struct Scene {
@@ -176,10 +169,24 @@ void TestTheRootBoxFillsTheWholeBufferEvenAtAFractionalScale() {
   Expect(fill.colour == SampleColour(ColourRole::kCardFill, Variant::kLight));
 }
 
+// Box 5 at (10, 20) of 30 by 40, filled with token 3 and bordered with token 4
+// 2 wide, with the card's radius.
+void AddBorderedBox(Scene &scene) {
+  scene.Add(5, 0, NodeKind::kBox);
+  scene.Box(5, 10, 20, 30, 40, ColourToken(3), ColourToken(4), 2, false,
+            "card.radius");
+}
+
+// Boxes 5 and 7 under the root, and box 6 under 5.
+void AddNestedBoxes(Scene &scene) {
+  scene.Add(5, 0, NodeKind::kBox);
+  scene.Add(6, 5, NodeKind::kBox);
+  scene.Add(7, 0, NodeKind::kBox);
+}
+
 void TestABoxDrawsItsFillThenItsBorderInsideItsBox() {
   Scene scene;
-  scene.Add(5, 0, NodeKind::kBox);
-  scene.Box(5, 10, 20, 30, 40, Token(3), Token(4), 2, false, "card.radius");
+  AddBorderedBox(scene);
   const DrawList list = scene.Draw();
   Expect(list.size() == 3);
   const auto &fill = At<FillRoundedRect>(list, 1);
@@ -198,8 +205,7 @@ void TestABoxDrawsItsFillThenItsBorderInsideItsBox() {
 
 void TestABoxIsDrawnAtTheScale() {
   Scene scene;
-  scene.Add(5, 0, NodeKind::kBox);
-  scene.Box(5, 10, 20, 30, 40, Token(3), Token(4), 2, false, "card.radius");
+  AddBorderedBox(scene);
   const DrawList list = scene.Draw(2);
   const auto &fill = At<FillRoundedRect>(list, 1);
   Expect(fill.rect.x == 20);
@@ -215,14 +221,14 @@ void TestATransparentFillOrBorderOrNoBorderWidthDrawsNothing() {
   scene.Add(5, 0, NodeKind::kBox);
   scene.Box(5, 10, 20, 30, 40, "", "nothing", 3);
   Expect(scene.Draw().size() == 1);
-  scene.Box(5, 10, 20, 30, 40, "#11223300", Token(4), 0);
+  scene.Box(5, 10, 20, 30, 40, "#11223300", ColourToken(4), 0);
   Expect(scene.Draw().size() == 1);
 }
 
 void TestAFillWithTheBorderOfNoWidthDrawsTheFillAlone() {
   Scene scene;
   scene.Add(5, 0, NodeKind::kBox);
-  scene.Box(5, 10, 20, 30, 40, "#112233", Token(4), 0);
+  scene.Box(5, 10, 20, 30, 40, "#112233", ColourToken(4), 0);
   const DrawList list = scene.Draw();
   Expect(list.size() == 2);
   Expect(At<FillRoundedRect>(list, 1).colour == (Colour{17, 34, 51, 255}));
@@ -230,14 +236,12 @@ void TestAFillWithTheBorderOfNoWidthDrawsTheFillAlone() {
 
 void TestParentsDrawBeforeTheirChildrenAndSiblingsInOrder() {
   Scene scene;
-  scene.Add(5, 0, NodeKind::kBox);
-  scene.Add(6, 5, NodeKind::kBox);
-  scene.Add(7, 0, NodeKind::kBox);
+  AddNestedBoxes(scene);
   scene.Add(8, 5, NodeKind::kBox);
-  scene.Box(5, 0, 0, 50, 50, Token(1));
-  scene.Box(6, 1, 1, 5, 5, Token(2));
-  scene.Box(7, 0, 0, 50, 50, Token(3));
-  scene.Box(8, 2, 2, 5, 5, Token(4));
+  scene.Box(5, 0, 0, 50, 50, ColourToken(1));
+  scene.Box(6, 1, 1, 5, 5, ColourToken(2));
+  scene.Box(7, 0, 0, 50, 50, ColourToken(3));
+  scene.Box(8, 2, 2, 5, 5, ColourToken(4));
   const DrawList list = scene.Draw();
   Expect(list.size() == 5);
   // 5, then its children 6 and 8, then 7.
@@ -249,12 +253,10 @@ void TestParentsDrawBeforeTheirChildrenAndSiblingsInOrder() {
 
 void TestABoxThatClipsClipsItsChildrenToItsBoxAndNotItself() {
   Scene scene;
-  scene.Add(5, 0, NodeKind::kBox);
-  scene.Add(6, 5, NodeKind::kBox);
-  scene.Add(7, 0, NodeKind::kBox);
-  scene.Box(5, 10, 10, 20, 20, Token(1), "", 0, true);
-  scene.Box(6, 5, 5, 50, 50, Token(2));
-  scene.Box(7, 0, 0, 5, 5, Token(3));
+  AddNestedBoxes(scene);
+  scene.Box(5, 10, 10, 20, 20, ColourToken(1), "", 0, true);
+  scene.Box(6, 5, 5, 50, 50, ColourToken(2));
+  scene.Box(7, 0, 0, 5, 5, ColourToken(3));
   const DrawList list = scene.Draw();
   Expect(!At<FillRoundedRect>(list, 1).clip.has_value());
   Expect(At<FillRoundedRect>(list, 2).clip == (PixelRect{10, 10, 20, 20}));
@@ -266,8 +268,8 @@ void TestABoxThatDoesNotClipLeavesItsChildrenUnclipped() {
   Scene scene;
   scene.Add(5, 0, NodeKind::kBox);
   scene.Add(6, 5, NodeKind::kBox);
-  scene.Box(5, 10, 10, 20, 20, Token(1));
-  scene.Box(6, 5, 5, 50, 50, Token(2));
+  scene.Box(5, 10, 10, 20, 20, ColourToken(1));
+  scene.Box(6, 5, 5, 50, 50, ColourToken(2));
   Expect(!At<FillRoundedRect>(scene.Draw(), 2).clip.has_value());
 }
 
@@ -278,7 +280,7 @@ void TestNestedClipsMeetInTheirIntersectionAtTheScale() {
   scene.Add(7, 6, NodeKind::kBox);
   scene.Box(5, 10, 10, 20, 20, "", "", 0, true);
   scene.Box(6, 5, 5, 50, 50, "", "", 0, true);
-  scene.Box(7, 0, 0, 100, 100, Token(2));
+  scene.Box(7, 0, 0, 100, 100, ColourToken(2));
   Expect(At<FillRoundedRect>(scene.Draw(), 1).clip ==
          (PixelRect{15, 15, 15, 15}));
   // At 1.5 the outer box is (15, 15, 30, 30) and the inner (22.5, 22.5, 75,
@@ -290,7 +292,7 @@ void TestNestedClipsMeetInTheirIntersectionAtTheScale() {
 void TestATextIsOneLineInItsBoxAtItsFontAndColour() {
   Scene scene;
   scene.Add(5, 0, NodeKind::kText);
-  scene.Text(5, 5, 6, 40, 20, "hi", "font.title", Token(1));
+  scene.Text(5, 5, 6, 40, 20, "hi", "font.title", ColourToken(1));
   FakeShaper shaper;
   DrawList list;
   solibre::display::DrawWindow(list, scene.Tree(), SampleTheme(),
@@ -309,7 +311,7 @@ void TestATextIsOneLineInItsBoxAtItsFontAndColour() {
 void TestACentredTextCentresItsAdvanceInItsBox() {
   Scene scene;
   scene.Add(5, 0, NodeKind::kText);
-  scene.Text(5, 5, 6, 40, 20, "hi", "font.body", Token(1),
+  scene.Text(5, 5, 6, 40, 20, "hi", "font.body", ColourToken(1),
              app::TextAlign::kCentre);
   const DrawList list = scene.Draw();
   const auto &glyphs = At<DrawGlyphs>(list, 1);
@@ -321,8 +323,8 @@ void TestATextOfAnyFontTokenAndAnUnknownOneIsShapedInTheBodyFont() {
   Scene scene;
   scene.Add(5, 0, NodeKind::kText);
   scene.Add(6, 0, NodeKind::kText);
-  scene.Text(5, 0, 0, 40, 20, "a", "window-title", Token(1));
-  scene.Text(6, 0, 20, 40, 20, "b", "no such font", Token(1));
+  scene.Text(5, 0, 0, 40, 20, "a", "window-title", ColourToken(1));
+  scene.Text(6, 0, 20, 40, 20, "b", "no such font", ColourToken(1));
   FakeShaper shaper;
   DrawList list;
   DrawWindow(list, scene.Tree(), SampleTheme(), Variant::kLight, shaper, 1);
@@ -335,7 +337,7 @@ void TestATextWithNothingToShowOrNoColourDrawsNothing() {
   Scene scene;
   scene.Add(5, 0, NodeKind::kText);
   scene.Add(6, 0, NodeKind::kText);
-  scene.Text(5, 0, 0, 40, 20, "", "font.body", Token(1));
+  scene.Text(5, 0, 0, 40, 20, "", "font.body", ColourToken(1));
   scene.Text(6, 0, 20, 40, 20, "x", "font.body", "nothing");
   Expect(scene.Draw().size() == 1);
 }
@@ -345,7 +347,7 @@ void TestATextInAClippingBoxIsCutToTheBoxAndTheClip() {
   scene.Add(5, 0, NodeKind::kBox);
   scene.Add(6, 5, NodeKind::kText);
   scene.Box(5, 0, 0, 10, 10, "", "", 0, true);
-  scene.Text(6, 5, 5, 40, 20, "hi", "font.body", Token(1));
+  scene.Text(6, 5, 5, 40, 20, "hi", "font.body", ColourToken(1));
   Expect(At<DrawGlyphs>(scene.Draw(), 1).clip == (PixelRect{5, 5, 5, 5}));
 }
 

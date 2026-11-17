@@ -87,12 +87,10 @@ int Drain(int fd) {
   }
 }
 
-void TestASendToAFullChannelWaitsUntilThePeerReads() {
-  Pair pair = MakePair();
-  const int peer = pair.peer.Get();
-  CoreChannel channel;
-  channel.Use(std::move(pair.mine));
-  const int queued = Fill(channel, channel.Fd());
+// Sends one more packet to a channel that holds `queued`, while a reader
+// empties its peer a moment on: the channel stays whole, and every packet comes
+// out.
+void SendWhileTheReaderCatchesUp(CoreChannel &channel, int peer, int queued) {
   int read = 0;
   std::thread reader([peer, &read] {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -102,38 +100,48 @@ void TestASendToAFullChannelWaitsUntilThePeerReads() {
   reader.join();
   Expect(channel.Valid());
   Expect(!channel.Lost());
-  // Every packet that was queued came out, and the one that waited too.
   Expect(read + Drain(peer) == queued + 1);
+}
+
+// A channel whose peer nobody reads, filled until the next send would wait.
+class FullChannel {
+ public:
+  FullChannel()
+      : pair_(MakePair()),
+        peer_(pair_.peer.Get()),
+        queued_((channel_.Use(std::move(pair_.mine)),
+                 Fill(channel_, channel_.Fd()))) {}
+
+  CoreChannel &Channel() { return channel_; }
+  [[nodiscard]] int Peer() const { return peer_; }
+  [[nodiscard]] int Queued() const { return queued_; }
+
+ private:
+  Pair pair_;
+  int peer_;
+  CoreChannel channel_;
+  int queued_;
+};
+
+void TestASendToAFullChannelWaitsUntilThePeerReads() {
+  FullChannel full;
+  SendWhileTheReaderCatchesUp(full.Channel(), full.Peer(), full.Queued());
 }
 
 void TestAWaitThatIsInterruptedIsMadeAgain() {
-  Pair pair = MakePair();
-  const int peer = pair.peer.Get();
-  CoreChannel channel;
-  channel.Use(std::move(pair.mine));
-  const int queued = Fill(channel, channel.Fd());
-  SyscallFaults::Script(Call::kPpoll, channel.Fd(), {{-1, EINTR}, {-1, EINTR}});
-  int read = 0;
-  std::thread reader([peer, &read] {
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    read = Drain(peer);
-  });
-  channel.Send(Packet(1024, 'z'));
-  reader.join();
-  Expect(!channel.Lost());
+  FullChannel full;
+  SyscallFaults::Script(Call::kPpoll, full.Channel().Fd(),
+                        {{-1, EINTR}, {-1, EINTR}});
+  SendWhileTheReaderCatchesUp(full.Channel(), full.Peer(), full.Queued());
   Expect(SyscallFaults::Calls(Call::kPpoll) >= 3);
-  Expect(read + Drain(peer) == queued + 1);
 }
 
 void TestAWaitThatFailsLosesTheChannel() {
-  Pair pair = MakePair();
-  CoreChannel channel;
-  channel.Use(std::move(pair.mine));
-  Fill(channel, channel.Fd());
-  SyscallFaults::Script(Call::kPpoll, channel.Fd(), {{-1, ENOMEM}});
-  channel.Send(Packet(1024));
-  Expect(channel.Lost());
-  Expect(!channel.Valid());
+  FullChannel full;
+  SyscallFaults::Script(Call::kPpoll, full.Channel().Fd(), {{-1, ENOMEM}});
+  full.Channel().Send(Packet(1024));
+  Expect(full.Channel().Lost());
+  Expect(!full.Channel().Valid());
 }
 
 void TestAPeerThatClosesDuringTheWaitLosesTheChannel() {
@@ -263,6 +271,22 @@ struct Rig {
     Expect(loop->WatchApp(app.mine.Get()).has_value());
     Expect(loop->WatchCore().has_value());
   }
+
+  // A listener for the worker's reconnects, which the loop watches.
+  [[nodiscard]] Pair Listener() const {
+    Pair listener = MakePair();
+    Expect(loop->WatchListener(listener.mine.Get()).has_value());
+    return listener;
+  }
+
+  // A connection comes in at the listener, and a packet from the core; the
+  // loop runs until the core's packet is handled.
+  void ConnectWhileTheCoreSpeaks(const Pair &listener) {
+    Expect(solibre::display::Send(listener.peer.Get(), Packet(1)).has_value());
+    Expect(solibre::display::Send(core.peer.Get(), Packet(2)).has_value());
+    recorder.stop_on_core = true;
+    Expect(loop->Run() == 7);
+  }
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,cppcoreguidelines-rvalue-reference-param-not-moved)
@@ -321,9 +345,8 @@ void TestAChannelThatEndsWhenReadIsLostOnceWithNoPacketsAfter() {
 
 void TestAReconnectAfterTheLossGivesTheHandlerTheNewChannel() {
   Rig rig;
-  const Pair listener = MakePair();
+  const Pair listener = rig.Listener();
   Pair next = MakePair();
-  Expect(rig.loop->WatchListener(listener.mine.Get()).has_value());
   rig.recorder.reconnect = std::move(next.mine);
   rig.recorder.stop_on_lost = false;
   const int next_peer = next.peer.Get();
@@ -341,15 +364,11 @@ void TestAReconnectAfterTheLossGivesTheHandlerTheNewChannel() {
 
 void TestAConnectionWhileTheChannelIsUpIsClosed() {
   Rig rig;
-  const Pair listener = MakePair();
+  const Pair listener = rig.Listener();
   Pair next = MakePair();
-  Expect(rig.loop->WatchListener(listener.mine.Get()).has_value());
   rig.recorder.reconnect = std::move(next.mine);
   const int core_fd = rig.channel.Fd();
-  Expect(solibre::display::Send(listener.peer.Get(), Packet(1)).has_value());
-  Expect(solibre::display::Send(rig.core.peer.Get(), Packet(2)).has_value());
-  rig.recorder.stop_on_core = true;
-  Expect(rig.loop->Run() == 7);
+  rig.ConnectWhileTheCoreSpeaks(listener);
   Expect(rig.channel.Fd() == core_fd);
   // The refused connection is closed: its peer sees the end.
   auto received = solibre::display::Receive(next.peer.Get(), 4096);
@@ -358,12 +377,8 @@ void TestAConnectionWhileTheChannelIsUpIsClosed() {
 
 void TestARefusedReconnectChangesNothing() {
   Rig rig;
-  const Pair listener = MakePair();
-  Expect(rig.loop->WatchListener(listener.mine.Get()).has_value());
-  Expect(solibre::display::Send(listener.peer.Get(), Packet(1)).has_value());
-  Expect(solibre::display::Send(rig.core.peer.Get(), Packet(2)).has_value());
-  rig.recorder.stop_on_core = true;
-  Expect(rig.loop->Run() == 7);
+  const Pair listener = rig.Listener();
+  rig.ConnectWhileTheCoreSpeaks(listener);
   Expect(rig.recorder.events.front() == "take");
   Expect(rig.channel.Valid());
 }

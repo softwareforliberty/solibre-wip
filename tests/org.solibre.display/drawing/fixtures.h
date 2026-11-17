@@ -4,6 +4,9 @@
 #define TESTS_ORG_SOLIBRE_DISPLAY_DRAWING_FIXTURES_H_
 
 #include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -60,6 +63,30 @@ inline std::string SampleThemeText() {
 inline Theme SampleTheme() {
   auto theme = LoadTheme(SampleThemeText());
   return theme.value_or(Theme{});
+}
+
+/// The shipped theme's text, read from the source tree, which a test runs in.
+inline std::string ShippedThemeText() {
+  std::ifstream file("src/org.solibre.display/themes/solibre.kdl");
+  return {std::istreambuf_iterator<char>(file),
+          std::istreambuf_iterator<char>()};
+}
+
+/// The shipped theme.
+inline Theme ShippedTheme() {
+  return LoadTheme(ShippedThemeText()).value_or(Theme{});
+}
+
+/// The colour token `SampleTheme` names for index i, `c` and the index.
+inline std::string ColourToken(int index) {
+  return "c" + std::to_string(index);
+}
+
+/// What that token is in the light variant.
+inline Colour LightToken(int index) {
+  return {static_cast<std::uint8_t>(10 + index),
+          static_cast<std::uint8_t>(20 + index),
+          static_cast<std::uint8_t>(30 + index), 255};
 }
 
 /// The colour `SampleTheme` gives a colour role in a variant.

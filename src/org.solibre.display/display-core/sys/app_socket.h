@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 
+#include "shared/transport.h"
 #include "shared/unique_fd.h"
 
 namespace solibre::display {
@@ -21,11 +22,7 @@ namespace solibre::display {
     const std::string &path);
 
 /// A connection taken from the socket, and what the kernel says of its peer.
-struct AppConnection {
-  UniqueFd fd;
-  uid_t uid = 0;
-  pid_t pid = 0;
-};
+using AppConnection = Peer;
 
 /// Takes a waiting connection from `listener`, close-on-exec. One whose
 /// peer's uid (`SO_PEERCRED`) isn't `app_uid` is closed unread (R17), and

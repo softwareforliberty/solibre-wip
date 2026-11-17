@@ -11,6 +11,7 @@
 
 #include "../../../support/check.h"
 #include "../../expect.h"
+#include "../pixel_leases.h"
 #include "core/pixels.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
@@ -22,30 +23,13 @@ namespace {
 using solibre::display::FrameOf;
 using solibre::display::Hit;
 using solibre::display::Part;
-using solibre::display::PixelLease;
 using solibre::display::PixelRect;
-using solibre::display::PixelView;
 using solibre::display::PointF;
 using solibre::display::Window;
 using solibre::display::WindowKey;
 using solibre::display::WindowStack;
+using solibre::display::testing::CountedLease;
 using solibre::display::testing::Expect;
-
-// A lease that says when it is let go.
-class CountedLease final : public PixelLease {
- public:
-  explicit CountedLease(int *alive) : alive_(alive) { ++*alive_; }
-  ~CountedLease() override { --*alive_; }
-  [[nodiscard]] PixelView View() const override { return {}; }
-
-  CountedLease(const CountedLease &) = delete;
-  CountedLease &operator=(const CountedLease &) = delete;
-  CountedLease(CountedLease &&) = delete;
-  CountedLease &operator=(CountedLease &&) = delete;
-
- private:
-  int *alive_;
-};
 
 // The window the point is over, or a key of no window.
 WindowKey OwnerAt(const WindowStack &stack, double x, double y) {

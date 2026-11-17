@@ -5,7 +5,6 @@
 #include <string>
 #include <string_view>
 #include <system_error>
-#include <tuple>
 
 namespace solibre::display {
 
@@ -16,13 +15,17 @@ constexpr int kStandardError = 2;
 }  // namespace
 
 void PrintLine(std::string_view line) {
-  const std::string text = std::string(line) + '\n';
+  std::string text(line);
+  text.push_back('\n');
   // A line that can't be written has nowhere else to go.
-  std::ignore = ::write(kStandardError, text.data(), text.size());
+  static_cast<void>(::write(kStandardError, text.c_str(), text.size()));
 }
 
 std::string FailureText(std::string_view what, int error) {
-  return std::string(what) + ": " + std::generic_category().message(error);
+  std::string text(what);
+  text += ": ";
+  text += std::generic_category().message(error);
+  return text;
 }
 
 }  // namespace solibre::display

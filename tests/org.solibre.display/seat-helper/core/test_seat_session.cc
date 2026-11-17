@@ -243,13 +243,18 @@ void TestAProcessThisConnectionDidNotStartSendsNothing() {
   CHECK(!step.end);
 }
 
-void TestFinishEndsTheProcessesBeforeItTakesTheDevicesBack() {
-  Fixture fixture;
+// Greets, and opens the card and then the event device, as handles 1 and 2.
+void OpenTheCardAndTheEvent(Fixture &fixture) {
   static_cast<void>(Greet(fixture));
   Ask(fixture,
       seat::Open{kReadWrite, std::string(solibre::display::kFakeCard)});
   Ask(fixture,
       seat::Open{kReadWrite, std::string(solibre::display::kFakeEvent)});
+}
+
+void TestFinishEndsTheProcessesBeforeItTakesTheDevicesBack() {
+  Fixture fixture;
+  OpenTheCardAndTheEvent(fixture);
   std::vector<int> sweeps_at_take_back;
   fixture.devices.OnTakeBack([&](std::uint32_t) {
     sweeps_at_take_back.push_back(fixture.processes.Sweeps());
@@ -273,11 +278,7 @@ void TestFinishNamesProcessesThatRemainAndEachTakeBackThatFailed() {
   Fixture fixture;
   fixture.processes.LeaveSomeRemaining();
   fixture.devices.FailTakeBack(2, EIO);
-  static_cast<void>(Greet(fixture));
-  Ask(fixture,
-      seat::Open{kReadWrite, std::string(solibre::display::kFakeCard)});
-  Ask(fixture,
-      seat::Open{kReadWrite, std::string(solibre::display::kFakeEvent)});
+  OpenTheCardAndTheEvent(fixture);
   const Step step = fixture.session.Finish();
   CHECK(step.lines == (std::vector<std::string>{
                           "seat-helper: display processes remain after 5 "

@@ -195,12 +195,18 @@ void TestTextsAndListsDecode() {
   }
 }
 
+// A `files` packet, with the read ends of two pipes, whose write ends are set.
+Incoming FilesPacket(UniqueFd *first_write, UniqueFd *second_write) {
+  Incoming incoming = Packet(Raw({3, 9, 0, 0, 0}));
+  incoming.fds.push_back(Pipe(first_write));
+  incoming.fds.push_back(Pipe(second_write));
+  return incoming;
+}
+
 void TestAMessageWithDescriptorsOwnsThemInFieldOrder() {
   UniqueFd first_write;
   UniqueFd second_write;
-  Incoming incoming = Packet(Raw({3, 9, 0, 0, 0}));
-  incoming.fds.push_back(Pipe(&first_write));
-  incoming.fds.push_back(Pipe(&second_write));
+  Incoming incoming = FilesPacket(&first_write, &second_write);
   const int first = incoming.fds[0].Get();
   const int second = incoming.fds[1].Get();
 
@@ -591,9 +597,7 @@ void TestAnOutgoingMessageIsRefusedForABadDescriptorOrSize() {
 void TestBorrowEncodesAsTheDecodedMessage() {
   UniqueFd first_write;
   UniqueFd second_write;
-  Incoming incoming = Packet(Raw({3, 9, 0, 0, 0}));
-  incoming.fds.push_back(Pipe(&first_write));
-  incoming.fds.push_back(Pipe(&second_write));
+  Incoming incoming = FilesPacket(&first_write, &second_write);
   auto decoded = proto::DecodeFromRight(std::move(incoming));
   CHECK(decoded.has_value());
   if (!decoded.has_value()) {

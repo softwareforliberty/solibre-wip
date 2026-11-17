@@ -20,10 +20,10 @@
 #include <vector>
 
 #include "../../support/check.h"
+#include "../display-core/pixel_leases.h"
 #include "../drawing/fixtures.h"
 #include "../text/font_files.h"
 #include "display-core/core/decorations.h"
-#include "display-core/core/pixels.h"
 #include "display-core/core/scene.h"
 #include "display-core/core/session.h"
 #include "display-core/core/windows.h"
@@ -59,11 +59,8 @@ using solibre::display::Frame;
 using solibre::display::FrameOf;
 using solibre::display::GlyphRun;
 using solibre::display::Layout;
-using solibre::display::LoadTheme;
-using solibre::display::PixelLease;
 using solibre::display::PixelRect;
 using solibre::display::PixelTarget;
-using solibre::display::PixelView;
 using solibre::display::PointF;
 using solibre::display::RectF;
 using solibre::display::Region;
@@ -84,8 +81,10 @@ using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::display::testing::MemoryFonts;
 using solibre::display::testing::OfflineMatch;
+using solibre::display::testing::PixelBlock;
 using solibre::display::testing::Rgb;
 using solibre::display::testing::SampleTheme;
+using solibre::display::testing::ShippedTheme;
 using solibre::display::testing::ThemeOfFonts;
 
 constexpr std::uint32_t kCanary = 0x00AA55AAU;
@@ -919,25 +918,16 @@ void TestAnEmptyMaskANullMaskAndAnEmptyRunDrawNothing() {
 class Inter {
  public:
   Inter(double scale, double weight)
-      : theme_(
+      : loaded_(
             ThemeOfFonts({FontToken{"title", kInterFile, 24, weight},
                           FontToken{"body", kInterFile, 14, weight},
-                          FontToken{"window-title", kInterFile, 13, weight}})),
-        files_(MemoryFonts::Vendored(theme_)),
-        fonts_(Open(theme_, scale, files_)) {}
+                          FontToken{"window-title", kInterFile, 13, weight}}),
+            scale) {}
 
-  Fonts &Get() { return fonts_; }
+  Fonts &Get() { return loaded_.Get(); }
 
  private:
-  static Fonts Open(const Theme &theme, double scale, MemoryFonts &files) {
-    auto fonts = Fonts::Load(theme, scale, files);
-    CHECK(fonts.has_value());
-    return std::move(*fonts);
-  }
-
-  Theme theme_;
-  MemoryFonts files_;
-  Fonts fonts_;
+  solibre::display::testing::LoadedFonts loaded_;
 };
 
 // The ids of Inter's tokens: their places among the sorted names.
@@ -993,16 +983,6 @@ void TestTheScaleOneAndAHalfCaseMatchesItsReference() {
   const DrawList cursor = CursorCase(1.5);
   list.insert(list.end(), cursor.begin() + 1, cursor.end());
   CHECK(MatchesReference("scale-1.5", Draw(list, 384, 240)));
-}
-
-// The shipped theme, read from the source tree, which a test runs in.
-Theme ShippedTheme() {
-  std::ifstream file("src/org.solibre.display/themes/solibre.kdl");
-  const std::string text((std::istreambuf_iterator<char>(file)),
-                         std::istreambuf_iterator<char>());
-  auto theme = LoadTheme(text);
-  CHECK(theme.has_value());
-  return theme.value_or(Theme{});
 }
 
 // The scene at 1280 by 800 and scale 1 with the shipped theme and Inter.
@@ -1178,23 +1158,6 @@ DrawList OneImage(const std::vector<std::uint32_t> &pixels, int width,
   return list;
 }
 
-// A window's canned pixels, which say where each of them is.
-class CannedPixels final : public PixelLease {
- public:
-  CannedPixels(int width, int height)
-      : pixels_(Gradient(width, height, width)),
-        width_(width),
-        height_(height) {}
-  [[nodiscard]] PixelView View() const override {
-    return {pixels_, width_, height_, width_};
-  }
-
- private:
-  std::vector<std::uint32_t> pixels_;
-  int width_;
-  int height_;
-};
-
 // R65's `composite` case: the card and two overlapping windows from canned
 // buffers, 640 by 400, the second one focused. Then the first is raised and
 // focused, and the frame drawn from that damage over a canary is, inside the
@@ -1213,8 +1176,10 @@ void TestTheCompositeCaseMatchesItsReference() {
   const WindowKey front{1, 2};
   stack.Place(back, "Back", 240, 140);
   stack.Place(front, "Front", 240, 140);
-  stack.Find(back)->shown = std::make_unique<CannedPixels>(240, 140);
-  stack.Find(front)->shown = std::make_unique<CannedPixels>(240, 140);
+  stack.Find(back)->shown =
+      std::make_unique<PixelBlock>(Gradient(240, 140, 240), 240, 140);
+  stack.Find(front)->shown =
+      std::make_unique<PixelBlock>(Gradient(240, 140, 240), 240, 140);
   const Frame first = session.BuildFrame(1, stack);
   CHECK(MatchesReference("composite", Draw(first.list, 640, 400)));
   session.FrameShown(1);

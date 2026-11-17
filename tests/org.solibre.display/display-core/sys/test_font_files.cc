@@ -49,10 +49,15 @@ std::string Text(std::span<const std::uint8_t> bytes) {
   return {bytes.begin(), bytes.end()};
 }
 
-void TestEachFileIsOpenedAndMappedInTheOrderGiven(const ScratchTree &tree) {
+// The two font files of the tests' folder, opened as a set.
+auto OpenTwoFiles(const ScratchTree &tree) {
   Put(tree, "a-One.ttf", "first font");
   Put(tree, "b-Two.ttf", "second");
-  auto set = FontFileSet::Open({{"a", "One.ttf"}, {"b", "Two.ttf"}}, In(tree));
+  return FontFileSet::Open({{"a", "One.ttf"}, {"b", "Two.ttf"}}, In(tree));
+}
+
+void TestEachFileIsOpenedAndMappedInTheOrderGiven(const ScratchTree &tree) {
+  auto set = OpenTwoFiles(tree);
   Expect(set.has_value());
   if (!set.has_value()) {
     return;
@@ -64,9 +69,7 @@ void TestEachFileIsOpenedAndMappedInTheOrderGiven(const ScratchTree &tree) {
 
 void TestTheDescriptorsAreTheSameFilesReadOnlyAndCloseOnExec(
     const ScratchTree &tree) {
-  Put(tree, "a-One.ttf", "first font");
-  Put(tree, "b-Two.ttf", "second");
-  auto set = FontFileSet::Open({{"a", "One.ttf"}, {"b", "Two.ttf"}}, In(tree));
+  auto set = OpenTwoFiles(tree);
   Expect(set.has_value());
   if (!set.has_value()) {
     return;

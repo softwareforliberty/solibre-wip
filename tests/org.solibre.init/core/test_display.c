@@ -41,14 +41,20 @@ static void clean_round(long long now_ms)
 	CHECK(!display_leftovers(&disp, 0, now_ms));
 }
 
-static void next_starts_the_helper_and_then_the_core(void)
+/* The helper is asked for and started, and then the core is asked for. */
+static void start_the_helper_and_ask_for_the_core(void)
 {
-	init();
 	CHECK(next(0) == DISPLAY_START);
 	CHECK(which == DISPLAY_HELPER);
 	display_started(&disp, DISPLAY_HELPER, HELPER_PID, 0);
 	CHECK(next(0) == DISPLAY_START);
 	CHECK(which == DISPLAY_CORE);
+}
+
+static void next_starts_the_helper_and_then_the_core(void)
+{
+	init();
+	start_the_helper_and_ask_for_the_core();
 	display_started(&disp, DISPLAY_CORE, CORE_PID, 0);
 	CHECK(next(0) == DISPLAY_WAIT);
 	CHECK(wait_ms == -1);
@@ -267,11 +273,7 @@ static void stop_after_a_failure_releases_nothing(void)
 static void a_start_in_the_boot_finds_no_leftovers_to_end(void)
 {
 	init();
-	CHECK(next(0) == DISPLAY_START);
-	CHECK(which == DISPLAY_HELPER);
-	display_started(&disp, DISPLAY_HELPER, HELPER_PID, 0);
-	CHECK(next(0) == DISPLAY_START);
-	CHECK(which == DISPLAY_CORE);
+	start_the_helper_and_ask_for_the_core();
 }
 
 static void a_core_restart_ends_the_display_identity_alone(void)

@@ -62,13 +62,6 @@ UniqueFd OpenRoot(const ScratchTree &tree) {
   return UniqueFd(::open(tree.Root().c_str(), O_RDONLY | O_DIRECTORY));
 }
 
-UniqueFd OpenFolder(const ScratchTree &tree, const std::string &relative) {
-  const std::string path = tree.Root() + "/" + relative;
-  // open is variadic in its C declaration.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  return UniqueFd(::open(path.c_str(), O_RDONLY | O_DIRECTORY));
-}
-
 UniqueFd OpenPlain(const ScratchTree &tree, const std::string &relative) {
   // open is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
@@ -206,7 +199,7 @@ void TestATreeTooDeepToBeAWorkersIsRefused(const ScratchTree &tree) {
 
 void TestAFolderThatExistsHasItsOwnerSet(const ScratchTree &tree) {
   tree.Dir(kSeat);
-  const UniqueFd seat(OpenFolder(tree, kSeat));
+  const UniqueFd seat(tree.OpenFolder(kSeat));
   const gid_t other = ::getgid() + 1;
   if (::fchown(seat.Get(), ::getuid(), other) != 0) {
     std::puts("skipped: this process may not give a folder another group");

@@ -47,7 +47,6 @@ using solibre::display::StrokePolygon;
 using solibre::display::StrokeRoundedRect;
 using solibre::display::Variant;
 using solibre::display::testing::FakeShaper;
-using solibre::display::testing::kSampleBodyId;
 using solibre::display::testing::kSampleTitleId;
 using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleTheme;
@@ -206,7 +205,8 @@ void TestTheLayoutAtScaleTwo() {
 void TestTheSampleThemesFontIdsAreTheOnesTheFixtureSays() {
   const ResolvedTheme theme = Light();
   CHECK(theme.IdOf(FontRole::kTitle) == kSampleTitleId);
-  CHECK(theme.IdOf(FontRole::kBody) == kSampleBodyId);
+  CHECK(theme.IdOf(FontRole::kBody) ==
+        solibre::display::testing::kSampleBodyId);
 }
 
 void TestTheLayoutShapesTheTitleTheLabelAndTheFontMetrics() {
@@ -216,7 +216,7 @@ void TestTheLayoutShapesTheTitleTheLabelAndTheFontMetrics() {
   CHECK(shaper.Calls().size() == 3);
   CHECK(shaper.Calls()[0].first == kSampleTitleId);
   CHECK(shaper.Calls()[0].second == "Solibre");
-  CHECK(shaper.Calls()[1].first == kSampleBodyId);
+  CHECK(shaper.Calls()[1].first == solibre::display::testing::kSampleBodyId);
   CHECK(shaper.Calls()[1].second == "Type something:");
   CHECK(shaper.Calls()[2].second.empty());
 }

@@ -165,6 +165,15 @@ void TestTheCountReadsClicksAndItsTextIsSecondary() {
   Expect(count.colour == "text.secondary");
 }
 
+// The field's text node is at (8, 6) of 272 by 24, in the body colour.
+void ExpectTheFieldsTextPlace(const app::SetText &text) {
+  Expect(text.x == 8);
+  Expect(text.y == 6);
+  Expect(text.width == 272);
+  Expect(text.height == 24);
+  Expect(text.colour == "text.body");
+}
+
 void TestTheFieldIsABorderedBoxWithItsTypedTextBelow() {
   const std::vector<ClientMessage> window = Notes().Window();
   const auto field = ForNode<app::SetBox>(window, d::kField);
@@ -176,12 +185,7 @@ void TestTheFieldIsABorderedBoxWithItsTypedTextBelow() {
   Expect(field.border == "field.border");
   Expect(field.border_width == 1);
   Expect(field.radius == "field.radius");
-  const auto text = ForNode<app::SetText>(window, d::kFieldText);
-  Expect(text.x == 8);
-  Expect(text.y == 6);
-  Expect(text.width == 272);
-  Expect(text.height == 24);
-  Expect(text.colour == "text.body");
+  ExpectTheFieldsTextPlace(ForNode<app::SetText>(window, d::kFieldText));
 }
 
 void TestTheSwatchBorrowsItsDescriptorAndHasItsPixelSize() {
@@ -292,12 +296,8 @@ void TestTheFieldsTextNodeIsSetWholeWithItsPlace() {
   Client client = Notes();
   const auto text =
       ForNode<app::SetText>(client.Handle(KeyPress("x")).send, d::kFieldText);
-  Expect(text.x == 8);
-  Expect(text.y == 6);
-  Expect(text.width == 272);
-  Expect(text.height == 24);
+  ExpectTheFieldsTextPlace(text);
   Expect(text.font == "font.body");
-  Expect(text.colour == "text.body");
 }
 
 void TestAKeyThatIsNotAPrintablePressChangesNothing() {

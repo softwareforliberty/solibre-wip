@@ -43,7 +43,7 @@ namespace {
 
 namespace seat = solibre::display::protocol::seat;
 using solibre::display::Bind;
-using solibre::display::ConnectTo;
+using solibre::display::ConnectWithLimit;
 using solibre::display::DeviceHandle;
 using solibre::display::FakeOps;
 using solibre::display::FakeProcessOps;
@@ -122,7 +122,7 @@ class Helper {
   /// thread, so that the loop's thread reads it.
   static void ChildEnded() { CHECK(::kill(::getpid(), SIGCHLD) == 0); }
 
-  [[nodiscard]] UniqueFd Connect() const { return ConnectTo(path_); }
+  [[nodiscard]] UniqueFd Connect() const { return ConnectWithLimit(path_); }
   /// Sends a signal to the thread the loop runs in.
   void Signal(int number) { ::pthread_kill(thread_.native_handle(), number); }
   [[nodiscard]] std::thread::id LoopThread() const { return thread_.get_id(); }
@@ -221,6 +221,15 @@ void SendOpen(int client, std::string_view path,
 Answer Close(int client, DeviceHandle handle) {
   Say(client, seat::Close{handle});
   return Next(client);
+}
+
+// A greeted connection that has had a request answered, so that the helper
+// waits for the next.
+UniqueFd GreetedAndIdle(const Helper &helper) {
+  UniqueFd client = Greeted(helper);
+  ExpectReply(Close(client.Get(), kNoSuchHandle), seat::ReplyStatus::kError,
+              EBADF);
+  return client;
 }
 
 // The helper has logged this one line and no other.
@@ -503,9 +512,7 @@ void TestASignalThatInterruptsTheWaitIsNoReasonToStop(const ScratchTree &tree) {
 void TestAReceiveThatIsInterruptedOrFindsNothingLeavesTheConnection(
     const ScratchTree &tree) {
   const Helper helper(tree, ::getuid());
-  const UniqueFd client = Greeted(helper);
-  ExpectReply(Close(client.Get(), kNoSuchHandle), seat::ReplyStatus::kError,
-              EBADF);
+  const UniqueFd client = GreetedAndIdle(helper);
   for (const int error : {EINTR, EAGAIN}) {
     SyscallFaults::Script(Call::kRecvmsg, SyscallFaults::kAnyFd, {{-1, error}},
                           helper.LoopThread());
@@ -519,9 +526,7 @@ void TestAReceiveThatIsInterruptedOrFindsNothingLeavesTheConnection(
 // Any other failure to receive ends the connection.
 void TestAReceiveThatFailsEndsTheConnection(const ScratchTree &tree) {
   const Helper helper(tree, ::getuid());
-  const UniqueFd client = Greeted(helper);
-  ExpectReply(Close(client.Get(), kNoSuchHandle), seat::ReplyStatus::kError,
-              EBADF);
+  const UniqueFd client = GreetedAndIdle(helper);
   SyscallFaults::Script(Call::kRecvmsg, SyscallFaults::kAnyFd,
                         {{-1, ECONNRESET}}, helper.LoopThread());
   Say(client.Get(), seat::Close{kNoSuchHandle});

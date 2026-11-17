@@ -12,24 +12,27 @@ namespace solibre::display {
 
 namespace {
 
+constexpr unsigned char kFirstPrintable = 0x20;
+constexpr unsigned char kDelete = 0x7f;
+constexpr unsigned kHexBase = 16;
+
+// `\x` and the two lowercase hex digits of a byte.
+std::string HexEscape(unsigned char byte) {
+  constexpr std::string_view kDigits = "0123456789abcdef";
+  return {'\\', 'x', kDigits[byte / kHexBase], kDigits[byte % kHexBase]};
+}
+
 // Each byte below 0x20, and 0x7f, as `\x` and two lowercase hex digits, as
 // gui-toolchain escapes what a terminal could take for commands.
 std::string Escaped(std::string_view text) {
-  constexpr std::string_view kHex = "0123456789abcdef";
-  constexpr unsigned char kFirstPrintable = 0x20;
-  constexpr unsigned char kDelete = 0x7f;
-  constexpr unsigned kNibbleBits = 4;
-  constexpr unsigned kNibbleMask = 0xf;
   std::string escaped;
   for (const char character : text) {
     const auto byte = static_cast<unsigned char>(character);
-    if (byte >= kFirstPrintable && byte != kDelete) {
+    if (byte < kFirstPrintable || byte == kDelete) {
+      escaped += HexEscape(byte);
+    } else {
       escaped += character;
-      continue;
     }
-    escaped += "\\x";
-    escaped += kHex[byte >> kNibbleBits];
-    escaped += kHex[byte & kNibbleMask];
   }
   return escaped;
 }

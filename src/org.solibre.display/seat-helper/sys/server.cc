@@ -21,7 +21,6 @@
 #include "protocol/seat.h"
 #include "shared/transport.h"
 #include "shared/unique_fd.h"
-#include "sys/listener.h"
 #include "sys/stop.h"
 
 // poll.h is the header musl and glibc both have; the check wants glibc's
@@ -116,15 +115,13 @@ bool ServeMessage(HelperConnection &connection, const LogLine &log) {
 std::optional<int> AcceptOne(int listener, uid_t display_uid,
                              const Ports &ports,
                              std::optional<HelperConnection> &connection) {
-  auto accepted = Accept(listener);
+  auto accepted = AcceptPeer(listener);
   if (!accepted) {
-    const bool passing = accepted.error() == EINTR ||
-                         accepted.error() == EAGAIN ||
-                         accepted.error() == ECONNABORTED;
-    return passing ? std::nullopt : std::optional(accepted.error());
+    return accepted.error();
   }
-  if (accepted->uid == display_uid && !connection) {
-    connection.emplace(std::move(accepted->fd), ports);
+  std::optional<Peer> peer = *std::move(accepted);
+  if (peer && peer->uid == display_uid && !connection) {
+    connection.emplace(std::move(peer->fd), ports);
     if (!Carry(connection->Fd(), SeatSession::Begin(), *ports.log)) {
       // Its peer has gone already: the loop sees the end and closes it.
       ::shutdown(connection->Fd(), SHUT_RDWR);

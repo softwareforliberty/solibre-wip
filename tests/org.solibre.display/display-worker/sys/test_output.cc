@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../drawing/fixtures.h"
 #include "../../expect.h"
 #include "../../text/font_files.h"
 #include "drawing/draw_list.h"
@@ -33,6 +34,7 @@ namespace {
 using solibre::display::Buffers;
 using solibre::display::CoreChannel;
 using solibre::display::Output;
+using solibre::display::Theme;
 using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
 using solibre::display::testing::Is;
@@ -140,33 +142,23 @@ void TestASurfaceAsSmallAsItsSizeSaysIsTaken() {
 
 void TestAThemeOpensItsFontsFromTheDescriptorsAndShapesText() {
   Rig rig;
-  const std::string text = solibre::display::testing::ShippedThemeText();
-  auto theme = solibre::display::LoadTheme(text);
-  Expect(theme.has_value());
-  if (!theme) {
-    return;
-  }
+  const Theme theme = solibre::display::testing::ShippedTheme();
   std::vector<UniqueFd> fonts;
-  for (const auto &ref : solibre::display::FontFiles(*theme)) {
+  for (const auto &ref : solibre::display::FontFiles(theme)) {
     fonts.push_back(MemfdOf(solibre::display::testing::ReadVendored(ref)));
   }
-  Expect(rig.output.UseTheme(*theme, 1.0, std::move(fonts)).has_value());
+  Expect(rig.output.UseTheme(theme, 1.0, std::move(fonts)).has_value());
   Expect(!rig.output.Shaper().Shape(0, "Hi").glyphs.empty());
 }
 
 void TestAFontThatIsNoFontIsAProblemNamingIt() {
   Rig rig;
-  const std::string text = solibre::display::testing::ShippedThemeText();
-  auto theme = solibre::display::LoadTheme(text);
-  Expect(theme.has_value());
-  if (!theme) {
-    return;
-  }
+  const Theme theme = solibre::display::testing::ShippedTheme();
   std::vector<UniqueFd> fonts;
-  for (std::size_t i = 0; i < solibre::display::FontFiles(*theme).size(); ++i) {
+  for (std::size_t i = 0; i < solibre::display::FontFiles(theme).size(); ++i) {
     fonts.push_back(MemfdOf({1, 2, 3}));
   }
-  const auto used = rig.output.UseTheme(*theme, 1.0, std::move(fonts));
+  const auto used = rig.output.UseTheme(theme, 1.0, std::move(fonts));
   Expect(!used.has_value());
   Expect(!used.has_value() && used.error().starts_with("font "));
 }

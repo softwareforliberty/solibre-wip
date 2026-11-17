@@ -10,6 +10,7 @@
 
 #include <array>
 #include <cerrno>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -37,7 +38,7 @@
 namespace {
 
 using solibre::display::Buffers;
-using solibre::display::ConnectTo;
+using solibre::display::ConnectWithLimit;
 using solibre::display::CoreChannel;
 using solibre::display::Driver;
 using solibre::display::Incoming;
@@ -149,6 +150,20 @@ struct Rig {
     Expect(driver.Start());
   }
 
+  // The first handshake, and the app's `join`.
+  void BeginAndJoin() {
+    Begin();
+    Join();
+  }
+
+  // The loop ends the worker with status 2 for a problem of the app, which it
+  // printed on one line.
+  void ExpectTheAppEndsTheWorker() {
+    Expect(Run(Watch::Until::kNever) == 2);
+    Expect(printed.size() == 1);
+    Expect(printed.front().starts_with("display-worker: app: "));
+  }
+
   void Join() const {
     SendTo(app.peer.Get(), app::Hello{1, 1});
     SendTo(app.peer.Get(), app::Join{3});
@@ -248,22 +263,16 @@ void TestAProblemOfTheCoreInTheLoopEndsTheWorkerWithOne() {
 
 void TestAProblemOfTheAppEndsTheWorkerWithTwo() {
   Rig rig;
-  rig.Begin();
-  rig.Join();
+  rig.BeginAndJoin();
   SendBytes(rig.app.peer.Get(), {0xFF});
-  Expect(rig.Run(Watch::Until::kNever) == 2);
-  Expect(rig.printed.size() == 1);
-  Expect(rig.printed.front().starts_with("display-worker: app: "));
+  rig.ExpectTheAppEndsTheWorker();
 }
 
 void TestAnAppRuleBrokenAfterTheJoinEndsTheWorkerWithTwo() {
   Rig rig;
-  rig.Begin();
-  rig.Join();
+  rig.BeginAndJoin();
   SendTo(rig.app.peer.Get(), app::NodeAdd{1, 5, 0, app::NodeKind::kBox});
-  Expect(rig.Run(Watch::Until::kNever) == 2);
-  Expect(rig.printed.size() == 1);
-  Expect(rig.printed.front().starts_with("display-worker: app: "));
+  rig.ExpectTheAppEndsTheWorker();
 }
 
 void TestPacketsBeforeTheJoinAreSkippedUndecoded() {
@@ -274,14 +283,12 @@ void TestPacketsBeforeTheJoinAreSkippedUndecoded() {
   SendTo(rig.app.peer.Get(), app::Commit{});
   rig.Join();
   SendBytes(rig.app.peer.Get(), {0xFF});
-  Expect(rig.Run(Watch::Until::kNever) == 2);
-  Expect(rig.printed.size() == 1);
+  rig.ExpectTheAppEndsTheWorker();
 }
 
 void TestTheWorkerEndsWithZeroWhenItsAppIsGoneAndItsLastWindowIsClosed() {
   Rig rig;
-  rig.Begin();
-  rig.Join();
+  rig.BeginAndJoin();
   SendTo(rig.app.peer.Get(), app::CreateWindow{1, "t", 100, 80});
   SendTo(rig.app.peer.Get(), app::Commit{});
   // A peer that closes with the worker's `hello` and `session` unread would
@@ -305,21 +312,35 @@ void TestTheWorkerEndsWithZeroWhenItsAppIsGoneAndItsLastWindowIsClosed() {
   Expect(rig.printed.empty());
 }
 
+// The worker's reconnect socket in the tree, bound for this process.
+std::optional<UniqueFd> BoundReconnect(const ScratchTree &tree) {
+  auto listener = solibre::display::BindReconnect(tree.Root(), ::getpid());
+  Expect(listener.has_value());
+  if (!listener) {
+    return std::nullopt;
+  }
+  return *std::move(listener);
+}
+
+// A client connected to that socket.
+UniqueFd ConnectedToReconnect(const ScratchTree &tree) {
+  UniqueFd client =
+      ConnectWithLimit(tree.Root() + '/' + std::to_string(::getpid()));
+  Expect(client.Valid());
+  return client;
+}
+
 void TestALostChannelIsToldToTheWorkerAndAReconnectStartsAHandshake(
     const ScratchTree &tree) {
   Rig rig;
   rig.Begin();
-  const auto listener =
-      solibre::display::BindReconnect(tree.Root(), ::getpid());
-  Expect(listener.has_value());
+  const auto listener = BoundReconnect(tree);
   if (!listener) {
     return;
   }
   rig.core.peer.Reset();
   Expect(rig.Run(Watch::Until::kLost, listener->Get()) == 0);
-  const UniqueFd client =
-      ConnectTo(tree.Root() + '/' + std::to_string(::getpid()));
-  Expect(client.Valid());
+  const UniqueFd client = ConnectedToReconnect(tree);
   Expect(rig.Run(Watch::Until::kReconnected, listener->Get()) == 0);
   // The worker's hello is the first thing the new channel carries.
   const auto first = NextToCore(client.Get());
@@ -331,15 +352,11 @@ void TestAConnectionOfAnotherUidIsRefusedAndTheWorkerGoesOn(
     const ScratchTree &tree) {
   Rig rig;
   rig.Begin();
-  const auto listener =
-      solibre::display::BindReconnect(tree.Root(), ::getpid());
-  Expect(listener.has_value());
+  const auto listener = BoundReconnect(tree);
   if (!listener) {
     return;
   }
-  const UniqueFd client =
-      ConnectTo(tree.Root() + '/' + std::to_string(::getpid()));
-  Expect(client.Valid());
+  const UniqueFd client = ConnectedToReconnect(tree);
   SendBytes(rig.core.peer.Get(), {0xFF});
   Expect(rig.Run(Watch::Until::kNever, listener->Get(), ::getuid() + 1) == 1);
   // The stranger saw its connection end; the core's problem is all that was

@@ -7,6 +7,7 @@
 // the syncs and the watchdog.
 #include "core/display_model.h"
 
+// jscpd:ignore-start
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -18,6 +19,7 @@
 #include <utility>
 #include <variant>
 #include <vector>
+// jscpd:ignore-end
 
 #include "../../../support/check.h"
 #include "../../drawing/fixtures.h"
@@ -209,12 +211,18 @@ class Rig {
       : model(ScreenGeometry{1280, 800, scale}, SampleTheme(), shaper, mapper,
               output) {}
 
-  // An app that connects and is adopted, and its worker, started with the
-  // helper's reply and sent its `hello`; with `settle`, its syncs answered.
-  WorkerId Connect(std::int32_t peer, bool settle = true) {
+  // An app that connects and is adopted, and nothing more; its id.
+  AppId Adopt(std::int32_t peer = 5) {
     const auto app = model.OnAppConnection(peer);
     CHECK(app.has_value());
     model.OnAppAdopted(app.value_or(0), 0);
+    return app.value_or(0);
+  }
+
+  // An app that connects and is adopted, and its worker, started with the
+  // helper's reply and sent its `hello`; with `settle`, its syncs answered.
+  WorkerId Connect(std::int32_t peer, bool settle = true) {
+    Adopt(peer);
     const WorkerId id = output.starts.back().second;
     model.OnSeatReply(StartsWorker{id},
                       seat::Reply{seat::ReplyStatus::kOk,
@@ -244,6 +252,41 @@ class Rig {
   void Open(WorkerId id, std::uint32_t window, std::int64_t now = 0) {
     model.OnWorker(id, worker::Window{window, "w", 200, 100}, now);
     Settle(id, now);
+  }
+
+  // A connected worker that never answers a sync, with its first window open,
+  // a second on.
+  WorkerId ConnectSilent() {
+    const WorkerId id = Connect(5, false);
+    model.OnWorker(id, worker::Window{1, "w", 200, 100}, 0);
+    model.OnTime(1000);
+    return id;
+  }
+
+  // A connected worker with its first window open.
+  WorkerId ConnectWithWindow() {
+    const WorkerId id = Connect(5);
+    Open(id, 1);
+    return id;
+  }
+
+  // A connected worker whose first window has its first frame in its first
+  // buffer.
+  WorkerId ConnectWithFrame() {
+    const WorkerId id = ConnectWithWindow();
+    Buffer(id, 1, 1);
+    Frame(id, 1, 1);
+    return id;
+  }
+
+  // An app adopted, and its worker, started under this pid but not yet sent
+  // anything.
+  WorkerId Start(std::uint32_t pid) {
+    Adopt();
+    const WorkerId id = output.starts.at(0).second;
+    model.OnSeatReply(StartsWorker{id},
+                      seat::Reply{seat::ReplyStatus::kOk, pid}, 0);
+    return id;
   }
 
   // The helper says the worker was killed by a signal; the new worker, if
@@ -331,45 +374,42 @@ void TestTheSeventeenthConnectionIsRefused() {
 
 void TestAnAdoptedAppStartsItsWorker() {
   Rig rig;
-  const auto app = rig.model.OnAppConnection(5);
-  rig.model.OnAppAdopted(app.value_or(0), 0);
+  const AppId app = rig.Adopt();
   CHECK(rig.output.starts.size() == 1);
   CHECK(rig.output.starts.at(0).first == app);
   CHECK(rig.model.WorkerCount() == 1);
   CHECK(rig.output.closed.empty());
 }
 
-void TestAWorkerThatCannotBeStartedIsAnErrorReply() {
-  Rig rig;
-  rig.output.fail_start = true;
-  const auto app = rig.model.OnAppConnection(5);
-  rig.model.OnAppAdopted(app.value_or(0), 0);
+// The model printed that no worker could be started, closed the app, and holds
+// neither it nor a worker.
+void ExpectTheAppClosedWithError12(const Rig &rig, AppId app) {
   CHECK(rig.output.printed ==
         std::vector<std::string>{
             "display-core: cannot start a worker: error 12"});
-  CHECK(rig.output.closed == std::vector<AppId>{app.value_or(0)});
+  CHECK(rig.output.closed == std::vector<AppId>{app});
   CHECK(rig.model.AppCount() == 0);
   CHECK(rig.model.WorkerCount() == 0);
+}
+
+void TestAWorkerThatCannotBeStartedIsAnErrorReply() {
+  Rig rig;
+  rig.output.fail_start = true;
+  const AppId app = rig.Adopt();
+  ExpectTheAppClosedWithError12(rig, app);
 }
 
 void TestTheHelpersErrorReplyClosesTheAppToo() {
   Rig rig;
-  const auto app = rig.model.OnAppConnection(5);
-  rig.model.OnAppAdopted(app.value_or(0), 0);
+  const AppId app = rig.Adopt();
   rig.model.OnSeatReply(StartsWorker{rig.output.starts.at(0).second},
                         seat::Reply{seat::ReplyStatus::kError, 12}, 0);
-  CHECK(rig.output.printed ==
-        std::vector<std::string>{
-            "display-core: cannot start a worker: error 12"});
-  CHECK(rig.output.closed == std::vector<AppId>{app.value_or(0)});
-  CHECK(rig.model.AppCount() == 0);
-  CHECK(rig.model.WorkerCount() == 0);
+  ExpectTheAppClosedWithError12(rig, app);
 }
 
 void TestTheOpeningMessagesAreOneSendWithOneSync() {
   Rig rig;
-  const auto app = rig.model.OnAppConnection(5);
-  rig.model.OnAppAdopted(app.value_or(0), 0);
+  rig.Adopt();
   const WorkerId id = rig.output.starts.at(0).second;
   CHECK(rig.output.sent.empty());
   rig.model.OnSeatReply(StartsWorker{id},
@@ -465,11 +505,7 @@ void TestNoStartupStartsNoTestClient() {
 
 void TestAMessageBeforeHelloIsAProtocolError() {
   Rig rig;
-  const auto app = rig.model.OnAppConnection(5);
-  rig.model.OnAppAdopted(app.value_or(0), 0);
-  const WorkerId id = rig.output.starts.at(0).second;
-  rig.model.OnSeatReply(StartsWorker{id},
-                        seat::Reply{seat::ReplyStatus::kOk, 321}, 0);
+  const WorkerId id = rig.Start(321);
   rig.model.OnWorker(id, worker::Synced{1}, 0);
   CHECK(rig.output.printed ==
         std::vector<std::string>{
@@ -483,11 +519,7 @@ void TestAMessageBeforeHelloIsAProtocolError() {
 
 void TestHelloWithNoCommonVersionIsAProtocolError() {
   Rig rig;
-  const auto app = rig.model.OnAppConnection(5);
-  rig.model.OnAppAdopted(app.value_or(0), 0);
-  const WorkerId id = rig.output.starts.at(0).second;
-  rig.model.OnSeatReply(StartsWorker{id},
-                        seat::Reply{seat::ReplyStatus::kOk, 321}, 0);
+  const WorkerId id = rig.Start(321);
   rig.model.OnWorker(id, worker::Hello{2, 3}, 0);
   CHECK(
       rig.output.printed ==
@@ -539,8 +571,7 @@ void TestANewWindowTakesTheFocusFromTheOneThatHadIt() {
 
 void TestABufferIsMappedAndKeptByItsWorker() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.Buffer(id, 1, 1);
   CHECK(rig.mapper.alive == 1);
   rig.mapper.fail = true;
@@ -551,8 +582,7 @@ void TestABufferIsMappedAndKeptByItsWorker() {
 
 void TestABufferThatBreaksALimitIsAProtocolError() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   worker::Buffer wrong;
   wrong.window = 1;
   wrong.buffer = 1;
@@ -567,10 +597,7 @@ void TestABufferThatBreaksALimitIsAProtocolError() {
 
 void TestAFrameIsShownFromTheNextFrameTheCoreDraws() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
-  rig.Buffer(id, 1, 1);
-  rig.Frame(id, 1, 1);
+  rig.ConnectWithFrame();
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->shown == nullptr);
   CHECK(HasImage(rig.model.BuildFrame(1)));
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->shown != nullptr);
@@ -578,8 +605,7 @@ void TestAFrameIsShownFromTheNextFrameTheCoreDraws() {
 
 void TestAFrameWithNoDamageOnScreenIsShownAtOnce() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.Buffer(id, 1, 1);
   // The content box is 200 by 100; this damage is outside it.
   rig.Frame(id, 1, 1, worker::Rect{300, 300, 10, 10});
@@ -588,8 +614,7 @@ void TestAFrameWithNoDamageOnScreenIsShownAtOnce() {
 
 void TestAFrameUnderAnotherWindowIsShownAtOnce() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.Buffer(id, 1, 1);
   rig.Open(id, 2);
   // Window 2 is 32 units down and right of window 1 and covers this part of
@@ -600,8 +625,7 @@ void TestAFrameUnderAnotherWindowIsShownAtOnce() {
 
 void TestALaterFrameReleasesAnEarlierOneNotYetShown() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.Buffer(id, 1, 1);
   rig.Buffer(id, 1, 2);
   rig.Frame(id, 1, 1);
@@ -613,8 +637,7 @@ void TestALaterFrameReleasesAnEarlierOneNotYetShown() {
 
 void TestAShownBufferIsReleasedWhenALaterFrameIsShown() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.Buffer(id, 1, 1);
   rig.Buffer(id, 1, 2);
   rig.Frame(id, 1, 1);
@@ -631,10 +654,7 @@ void TestAShownBufferIsReleasedWhenALaterFrameIsShown() {
 
 void TestAWindowGoneRemovesItAndClosesItsBuffers() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
-  rig.Buffer(id, 1, 1);
-  rig.Frame(id, 1, 1);
+  const WorkerId id = rig.ConnectWithFrame();
   static_cast<void>(Draw(rig, 1));
   rig.model.OnWorker(id, worker::WindowGone{1}, 0);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1}) == nullptr);
@@ -645,8 +665,7 @@ void TestAWindowGoneRemovesItAndClosesItsBuffers() {
 
 void TestAWindowStillThereThreeSecondsAfterCloseIsRemoved() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.Open(id, 2);
   rig.model.OnTime(50);
   rig.Close(WindowKey{1, 1}, 100);
@@ -663,8 +682,7 @@ void TestAWindowStillThereThreeSecondsAfterCloseIsRemoved() {
 
 void TestARemovedWindowsBuffersAndFramesAreIgnored() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.Open(id, 2);
   rig.Buffer(id, 1, 1);
   rig.Close(WindowKey{1, 1}, 0);
@@ -681,8 +699,7 @@ void TestARemovedWindowsBuffersAndFramesAreIgnored() {
 
 void TestTheLastWindowRemovedKillsTheWorkerQuietlyAndClosesTheCopy() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  rig.ConnectWithWindow();
   rig.Close(WindowKey{1, 1}, 0);
   rig.model.OnTime(3000);
   CHECK(rig.output.requests.size() == 1);
@@ -694,8 +711,7 @@ void TestTheLastWindowRemovedKillsTheWorkerQuietlyAndClosesTheCopy() {
 
 void TestANoWindowLeftOfAWorkerThatSentAppGoneKillsIt() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.model.OnWorker(id, worker::AppGone{}, 0);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
   CHECK(rig.output.requests.empty());
@@ -739,8 +755,7 @@ void TestTheRecordIsWrittenOnceAfterAChangeWithTheWorkersPid() {
 
 void TestACloseSentTwiceIsOneCloseAndKeepsTheFirstDeadline() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.Open(id, 2);
   rig.Close(WindowKey{1, 1}, 100);
   rig.Close(WindowKey{1, 1}, 2000);
@@ -751,8 +766,7 @@ void TestACloseSentTwiceIsOneCloseAndKeepsTheFirstDeadline() {
 
 void TestAWindowGoneAfterACloseLeavesNothingWaiting() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.Open(id, 2);
   rig.model.OnTime(50);
   rig.Close(WindowKey{1, 1}, 100);
@@ -764,8 +778,7 @@ void TestAWindowGoneAfterACloseLeavesNothingWaiting() {
 
 void TestTheLastWindowGoneOfAWorkerWhoseAppIsThereKillsNothing() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.model.OnWorker(id, worker::WindowGone{1}, 0);
   CHECK(rig.output.requests.empty());
   CHECK(rig.output.closed.empty());
@@ -782,8 +795,7 @@ void TestAWorkerEndedByTheCoreIsNotKilledAndClosedTwice() {
 
 void TestAFramesDamageIsOffsetToTheWindowAndWanted() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.Buffer(id, 1, 1);
   static_cast<void>(Draw(rig, 1));
   static_cast<void>(Draw(rig, 0));
@@ -797,8 +809,7 @@ void TestAFramesDamageIsOffsetToTheWindowAndWanted() {
 
 void TestAFocusChangeDamagesTheTitleBarOfTheWindowThatLostIt() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   static_cast<void>(Draw(rig, 1));
   static_cast<void>(Draw(rig, 0));
   rig.Open(id, 2);
@@ -821,8 +832,7 @@ void TestAKeyGoesOnlyToTheFocusedWindowsWorker() {
 
 void TestAKeyWithNoWindowFocusedGoesToTheCard() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  rig.ConnectWithWindow();
   rig.Click(900, 700);
   CHECK(!rig.model.Windows().Focused().has_value());
   rig.model.OnInput(KeyPress{"a", 0x61}, 10);
@@ -848,8 +858,7 @@ void TestAPressOverAWindowRaisesAndFocusesItAndTellsBothWorkers() {
 // the pointer at device (300, 300) is over the window at logical (150, 150).
 void TestAPressIsRoutedByTheLogicalPositionAtScaleTwo() {
   Rig rig(2);
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.Click(300, 300, 20);
   const auto pointers = rig.output.To<worker::Pointer>(id);
   const auto press = std::ranges::find_if(pointers, [](const auto &event) {
@@ -865,8 +874,7 @@ void TestAPressIsRoutedByTheLogicalPositionAtScaleTwo() {
 
 void TestAClickOnTheCloseButtonClosesTheWindowAndWaitsThreeSeconds() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.model.OnTime(50);
   rig.Click(56, 58, 100);
   rig.Settle(id, 100);
@@ -885,8 +893,7 @@ bool HasFillOf(const solibre::display::Frame &frame,
 
 void TestTheCloseButtonUnderThePointerIsDrawnHovered() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  rig.ConnectWithWindow();
   const auto hover =
       solibre::display::Resolve(SampleTheme(),
                                 solibre::display::Variant::kLight)
@@ -901,8 +908,7 @@ void TestTheCloseButtonUnderThePointerIsDrawnHovered() {
 
 void TestARemovedWindowIsNoLongerHovered() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.MoveTo(56, 58);
   rig.model.OnWorker(id, worker::WindowGone{1}, 10);
   CHECK(!rig.model.CloseHovered().has_value());
@@ -927,9 +933,7 @@ void TestTheCardsButtonUnderAWindowIsNotHovered() {
 
 void TestAStuckWorkersWindowsStayMarkedWhenItsAppIsGone() {
   Rig rig;
-  const WorkerId id = rig.Connect(5, false);
-  rig.model.OnWorker(id, worker::Window{1, "w", 200, 100}, 0);
-  rig.model.OnTime(1000);
+  const WorkerId id = rig.ConnectSilent();
   rig.model.OnWorker(id, worker::AppGone{}, 1100);
   rig.model.OnWorker(id, worker::Synced{1}, 1200);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
@@ -937,8 +941,7 @@ void TestAStuckWorkersWindowsStayMarkedWhenItsAppIsGone() {
 
 void TestADragMovesTheWindowAndTheRecordSaysSo() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  rig.ConnectWithWindow();
   rig.model.OnTime(50);
   CHECK(rig.output.records.size() == 1);
   rig.MoveTo(100, 58, 100);
@@ -965,16 +968,14 @@ void TestAClickOnTheCardSwitchesTheVariantForEveryWorker() {
 
 void TestAWorkerNotStartedYetGetsNoVariant() {
   Rig rig;
-  const auto app = rig.model.OnAppConnection(5);
-  rig.model.OnAppAdopted(app.value_or(0), 0);
+  rig.Adopt();
   rig.Click(796, 488);
   CHECK(rig.output.Of<worker::Variant>().empty());
 }
 
 void TestAWindowOverTheCardButtonTakesTheClick() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   // A window 200 by 100 placed over the button: drag it there by its title.
   rig.Click(796, 488);
   CHECK(rig.model.Card().variant == solibre::display::Variant::kDark);
@@ -1030,9 +1031,7 @@ void TestASyncNotAnsweredInASecondMarksOnlyTheStuckWorkersWindows() {
 
 void TestAWorkerStillSilentThreeSecondsLaterIsKilledOnce() {
   Rig rig;
-  const WorkerId id = rig.Connect(5, false);
-  rig.model.OnWorker(id, worker::Window{1, "w", 200, 100}, 0);
-  rig.model.OnTime(1000);
+  rig.ConnectSilent();
   rig.model.OnTime(2100);
   CHECK(rig.model.NextDeadline() == 4000);
   rig.model.OnTime(3999);
@@ -1050,9 +1049,7 @@ void TestAWorkerStillSilentThreeSecondsLaterIsKilledOnce() {
 
 void TestTheAnswerMakesTheWindowsResponsiveAgain() {
   Rig rig;
-  const WorkerId id = rig.Connect(5, false);
-  rig.model.OnWorker(id, worker::Window{1, "w", 200, 100}, 0);
-  rig.model.OnTime(1000);
+  const WorkerId id = rig.ConnectSilent();
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
   rig.model.OnWorker(id, worker::Synced{1}, 1500);
   CHECK(!rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
@@ -1072,8 +1069,7 @@ void TestAWorkerWithNoSyncOutstandingIsNotChecked() {
 
 void TestAnExitOfZeroRemovesTheWindowsAndClosesTheCopy() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  rig.ConnectWithWindow();
   rig.model.OnEnded(seat::Ended{101, seat::EndedHow::kExited, 0}, 10);
   CHECK(rig.model.Windows().BottomToTop().empty());
   CHECK(rig.output.closed == std::vector<AppId>{1});
@@ -1085,8 +1081,7 @@ void TestAnExitOfZeroRemovesTheWindowsAndClosesTheCopy() {
 
 void TestACrashPrintsItsLineAndStartsANewWorkerAtOnce() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   const WorkerId next = rig.Crash(id, 10);
   CHECK(next != 0);
   CHECK(rig.output.printed ==
@@ -1111,10 +1106,7 @@ void TestAnExitWithAStatusIsACrashToo() {
 
 void TestACrashedWorkersWindowKeepsItsLastFrameAndIsUnresponsive() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
-  rig.Buffer(id, 1, 1);
-  rig.Frame(id, 1, 1);
+  const WorkerId id = rig.ConnectWithFrame();
   static_cast<void>(Draw(rig, 1));
   static_cast<void>(rig.Crash(id, 10));
   const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
@@ -1129,8 +1121,7 @@ void TestACrashedWorkersWindowKeepsItsLastFrameAndIsUnresponsive() {
 
 void TestAWindowCreatedAgainKeepsItsPlaceStackingAndFocus() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.Open(id, 2);
   rig.Click(50, 80);
   const auto top = rig.model.Windows().BottomToTop().back().content;
@@ -1149,8 +1140,7 @@ void TestAWindowCreatedAgainKeepsItsPlaceStackingAndFocus() {
 
 void TestARecreatedWindowTakesTheNewSizeAndTheFocusIsSentToItsWorker() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   const WorkerId next = rig.Crash(id, 100);
   rig.model.OnWorker(next, worker::Window{1, "again", 150, 90}, 200);
   const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
@@ -1166,8 +1156,7 @@ void TestARecreatedWindowTakesTheNewSizeAndTheFocusIsSentToItsWorker() {
 
 void TestAFrameFromAStuckRestartedWorkerDoesNotMakeItsWindowResponsive() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   const WorkerId next = rig.Crash(id, 100);
   rig.model.OnWorker(next, worker::Window{1, "w", 200, 100}, 200);
   rig.Buffer(next, 1, 1);
@@ -1179,8 +1168,7 @@ void TestAFrameFromAStuckRestartedWorkerDoesNotMakeItsWindowResponsive() {
 
 void TestAFrameFromARestartedWorkerWhoseAppIsGoneKeepsTheMark() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   const WorkerId next = rig.Crash(id, 100);
   rig.Open(next, 1, 200);
   rig.model.OnWorker(next, worker::AppGone{}, 300);
@@ -1201,8 +1189,7 @@ void TestAnExitOfZeroAfterTheCoreKilledTheWorkerIsStillACrash() {
 
 void TestARecreatedWindowIsResponsiveFromItsFirstFrame() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   const WorkerId next = rig.Crash(id, 100);
   rig.Open(next, 1, 200);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
@@ -1215,8 +1202,7 @@ void TestARecreatedWindowIsResponsiveFromItsFirstFrame() {
 
 void TestAWindowNotCreatedAgainInFiveSecondsIsRemoved() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.Open(id, 2);
   const WorkerId next = rig.Crash(id, 100);
   rig.Open(next, 2, 200);
@@ -1299,10 +1285,7 @@ void TestAnEndOfAProcessTheCoreDoesNotKnowChangesNothing() {
 
 void TestTheOldWorkersBuffersAreNeverReleasedToTheNewOne() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
-  rig.Buffer(id, 1, 1);
-  rig.Frame(id, 1, 1);
+  const WorkerId id = rig.ConnectWithFrame();
   static_cast<void>(Draw(rig, 1));
   const WorkerId next = rig.Crash(id, 100);
   rig.Open(next, 1, 200);
@@ -1323,8 +1306,7 @@ void TestAnEndedWorkersChannelIsClosed() {
 
 void TestAnErrorReplyClosesTheWorkersChannel() {
   Rig rig;
-  const auto app = rig.model.OnAppConnection(5);
-  rig.model.OnAppAdopted(app.value_or(0), 0);
+  rig.Adopt();
   const WorkerId id = rig.output.starts.at(0).second;
   rig.model.OnSeatReply(StartsWorker{id},
                         seat::Reply{seat::ReplyStatus::kError, 11}, 0);
@@ -1345,8 +1327,7 @@ void TestAPacketTheDecoderRefusedIsAProtocolErrorWithItsProblem() {
 
 void TestARestartThatCannotStartRemovesTheAppsWindows() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
+  const WorkerId id = rig.ConnectWithWindow();
   rig.output.fail_start = true;
   CHECK(rig.Crash(id, 10) == 0);
   CHECK(rig.output.printed.back() ==

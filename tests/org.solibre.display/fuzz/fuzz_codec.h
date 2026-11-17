@@ -87,4 +87,14 @@ void FuzzDecoder(const std::uint8_t *data, std::size_t size, Decoder decode) {
 
 }  // namespace solibre::display
 
+/// The harness's entry point over the decoder named: one macro, so that each of
+/// the six harnesses is its two includes and the decoder it fuzzes.
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
+#define SOLIBRE_FUZZ_DECODER(decoder)                             \
+  extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, \
+                                        std::size_t size) {       \
+    solibre::display::FuzzDecoder(data, size, decoder);           \
+    return 0;                                                     \
+  }
+
 #endif  // SOLIBRE_DISPLAY_TESTS_FUZZ_FUZZ_CODEC_H_

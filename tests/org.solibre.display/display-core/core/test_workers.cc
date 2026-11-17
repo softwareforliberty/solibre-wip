@@ -13,8 +13,8 @@
 
 #include "../../../support/check.h"
 #include "../../expect.h"
+#include "../pixel_leases.h"
 #include "core/pixels.h"
-#include "drawing/draw_list.h"
 #include "protocol/worker.h"
 
 // The sizes, ids and times are the cases' own.
@@ -25,24 +25,9 @@ using solibre::display::PixelLease;
 using solibre::display::SyncClock;
 using solibre::display::WorkerState;
 using solibre::display::WorkerTable;
+using solibre::display::testing::CountedLease;
 using solibre::display::testing::Expect;
 namespace worker = solibre::display::protocol::worker;
-
-// A lease that says when it is let go.
-class CountedLease final : public PixelLease {
- public:
-  explicit CountedLease(int *alive) : alive_(alive) { ++*alive_; }
-  ~CountedLease() override { --*alive_; }
-  [[nodiscard]] solibre::display::PixelView View() const override { return {}; }
-
-  CountedLease(const CountedLease &) = delete;
-  CountedLease &operator=(const CountedLease &) = delete;
-  CountedLease(CountedLease &&) = delete;
-  CountedLease &operator=(CountedLease &&) = delete;
-
- private:
-  int *alive_;
-};
 
 worker::FromWorker Window(std::uint32_t id, int width = 100, int height = 80) {
   return worker::Window{id, "t", width, height};

@@ -3,20 +3,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from import_rule import imported_names, is_import_of
+from import_rule import core_forbidden, imported_names, is_import_of
 
 PACKAGE = Path(__file__).resolve().parents[2] / "tools" / "protogen"
 MODULES = sorted(PACKAGE.glob("*.py"))
 CORE = {"schema", "model", "layout", "render"}
-CORE_FORBIDDEN = {
-    "tools.kdlnodes.parse",
-    "tools.protogen.__main__",
-    "ckdl",
-    "os",
-    "sys",
-    "io",
-    "pathlib",
-}
+CORE_FORBIDDEN = core_forbidden("tools.protogen")
 
 
 def test_there_are_modules_to_check() -> None:
@@ -26,7 +18,7 @@ def test_there_are_modules_to_check() -> None:
 @pytest.mark.parametrize(
     "path", [p for p in MODULES if p.stem in CORE], ids=lambda p: p.stem
 )
-def test_core_modules_import_no_edge_and_no_io_module(path: Path) -> None:
+def test_the_generators_core_imports_no_edge_and_no_io_module(path: Path) -> None:
     assert is_import_of(imported_names(path, "tools.protogen"), CORE_FORBIDDEN) == []
 
 

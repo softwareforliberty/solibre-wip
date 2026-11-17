@@ -15,19 +15,12 @@
 #include "drawing/roles.h"
 #include "drawing/theme.h"
 #include "input_events.h"
+#include "overloaded.h"
 #include "scene.h"
 #include "windows.h"
 
 namespace solibre::display {
 namespace {
-
-// Builds one function object from several, for `std::visit`.
-template <typename... Handlers>
-struct Overloaded : Handlers... {
-  using Handlers::operator()...;
-};
-template <typename... Handlers>
-Overloaded(Handlers...) -> Overloaded<Handlers...>;
 
 bool Contains(const RectF &box, const PointF &point) {
   return point.x >= box.x && point.x < box.x + box.width && point.y >= box.y &&

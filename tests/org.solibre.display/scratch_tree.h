@@ -3,6 +3,7 @@
 #ifndef SOLIBRE_DISPLAY_TESTS_SCRATCH_TREE_H_
 #define SOLIBRE_DISPLAY_TESTS_SCRATCH_TREE_H_
 
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
@@ -14,6 +15,8 @@
 #include <span>
 #include <string>
 #include <system_error>
+
+#include "shared/unique_fd.h"
 
 namespace solibre::display {
 
@@ -39,6 +42,14 @@ class ScratchTree {
   ScratchTree &operator=(ScratchTree &&) = delete;
 
   [[nodiscard]] std::string Root() const { return root_.string(); }
+
+  /// The folder at `relative`, opened for reading; invalid when it is not one.
+  [[nodiscard]] UniqueFd OpenFolder(const std::string &relative) const {
+    const std::string path = root_.string() + "/" + relative;
+    // open is variadic in its C declaration.
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+    return UniqueFd(::open(path.c_str(), O_RDONLY | O_DIRECTORY));
+  }
 
   void File(const std::string &relative) const {
     MakeParents(relative);

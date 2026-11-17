@@ -38,6 +38,22 @@ std::string Number(std::uint32_t value) { return std::to_string(value); }
 
 // The node's drawing: everything that shows, which role, label and the links
 // to its parent and children don't.
+// A node's place and size, from the message that sets them.
+template <typename Message>
+void Place(Node &node, const Message &m) {
+  node.x = m.x;
+  node.y = m.y;
+  node.width = m.width;
+  node.height = m.height;
+}
+
+// A node's role and label, from the message that sets them.
+template <typename Message>
+void Name(Node &node, const Message &m) {
+  node.role = m.role;
+  node.label = m.label;
+}
+
 bool SameDrawing(const Node &a, const Node &b) {
   const auto drawn = [](const Node &node) {
     return std::tie(node.kind, node.x, node.y, node.width, node.height,
@@ -167,11 +183,11 @@ std::expected<void, std::string> SceneTrees::Handle(
 
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::NodeAdd &message) {
-  const auto found = pending_.find(message.window);
-  if (found == pending_.end()) {
-    return Problem("window " + Number(message.window) + " is not in use");
+  const auto found = PendingOf(message.window);
+  if (!found) {
+    return Problem(found.error());
   }
-  Pending &window = found->second;
+  Pending &window = **found;
   Tree &tree = window.window.tree;
   if (message.node == 0 || tree.Find(message.node) != nullptr) {
     return Problem("node " + Number(message.node) + " is in use");
@@ -200,40 +216,49 @@ std::expected<void, std::string> SceneTrees::Handle(
 
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::NodeRemove &message) {
-  const auto found = pending_.find(message.window);
-  if (found == pending_.end()) {
-    return Problem("window " + Number(message.window) + " is not in use");
+  const auto pending = PendingOf(message.window);
+  if (!pending) {
+    return Problem(pending.error());
   }
-  Pending &window = found->second;
-  Tree &tree = window.window.tree;
-  if (message.node == 0 || tree.Find(message.node) == nullptr) {
+  Tree &tree = (*pending)->window.tree;
+  const Node *removed = tree.Find(message.node);
+  if (message.node == 0 || removed == nullptr) {
     return Problem("node " + Number(message.node) + " is not in use");
   }
-  const NodeId parent_id = tree.Find(message.node)->parent;
+  const NodeId parent_id = removed->parent;
   std::erase(tree.Mutable(parent_id)->children, message.node);
-  window.touched.insert(parent_id);
+  (*pending)->touched.insert(parent_id);
   for (const NodeId id : tree.Subtree(message.node)) {
-    window.touched.insert(id);
+    (*pending)->touched.insert(id);
     tree.nodes_.erase(id);
   }
   return {};
 }
 
-std::expected<Node *, std::string> SceneTrees::Target(WindowId window,
-                                                      NodeId node,
-                                                      NodeKind kind) {
+std::expected<SceneTrees::Pending *, std::string> SceneTrees::PendingOf(
+    WindowId window) {
   const auto found = pending_.find(window);
   if (found == pending_.end()) {
     return Problem("window " + Number(window) + " is not in use");
   }
-  Node *target = found->second.window.tree.Mutable(node);
+  return &found->second;
+}
+
+std::expected<Node *, std::string> SceneTrees::Target(WindowId window,
+                                                      NodeId node,
+                                                      NodeKind kind) {
+  const auto pending = PendingOf(window);
+  if (!pending) {
+    return Problem(pending.error());
+  }
+  Node *target = (*pending)->window.tree.Mutable(node);
   if (target == nullptr) {
     return Problem("node " + Number(node) + " is not in use");
   }
   if (target->kind != kind) {
     return Problem("node " + Number(node) + " is of another kind");
   }
-  found->second.touched.insert(node);
+  (*pending)->touched.insert(node);
   return target;
 }
 
@@ -246,13 +271,9 @@ std::expected<void, std::string> SceneTrees::Handle(
   Node &node = **target;
   // The root's box is the content box, whatever the app says.
   if (m.node != 0) {
-    node.x = m.x;
-    node.y = m.y;
-    node.width = m.width;
-    node.height = m.height;
+    Place(node, m);
   }
-  node.role = m.role;
-  node.label = m.label;
+  Name(node, m);
   node.fill = m.fill;
   node.border = m.border;
   node.border_width = m.border_width;
@@ -268,12 +289,8 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Problem(target.error());
   }
   Node &node = **target;
-  node.x = m.x;
-  node.y = m.y;
-  node.width = m.width;
-  node.height = m.height;
-  node.role = m.role;
-  node.label = m.label;
+  Place(node, m);
+  Name(node, m);
   node.text = m.text;
   node.font = m.font;
   node.colour = m.colour;
@@ -331,12 +348,8 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Problem(target.error());
   }
   Node &node = **target;
-  node.x = m.x;
-  node.y = m.y;
-  node.width = m.width;
-  node.height = m.height;
-  node.role = m.role;
-  node.label = m.label;
+  Place(node, m);
+  Name(node, m);
   node.pixels = pixels;
   node.pixel_width = static_cast<int>(m.pixel_width);
   node.pixel_height = static_cast<int>(m.pixel_height);
@@ -350,12 +363,8 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Problem(target.error());
   }
   Node &node = **target;
-  node.x = m.x;
-  node.y = m.y;
-  node.width = m.width;
-  node.height = m.height;
-  node.role = m.role;
-  node.label = m.label;
+  Place(node, m);
+  Name(node, m);
   return {};
 }
 

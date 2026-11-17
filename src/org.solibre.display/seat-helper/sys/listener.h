@@ -1,5 +1,5 @@
-// The helper socket: binding it, and accepting a connection with its peer's
-// uid. The messages go through the shared transport.
+// The helper socket: binding it, and starting it listening. Connections are
+// taken, and the messages go through, the shared transport.
 #ifndef SOLIBRE_DISPLAY_SEAT_HELPER_SYS_LISTENER_H_
 #define SOLIBRE_DISPLAY_SEAT_HELPER_SYS_LISTENER_H_
 
@@ -20,15 +20,6 @@ namespace solibre::display {
 
 /// Starts a bound socket listening. It needs no capability.
 [[nodiscard]] std::expected<void, int> Listen(int socket);
-
-/// A connection taken from the listener, and its peer's uid (`SO_PEERCRED`).
-struct Accepted {
-  UniqueFd fd;
-  uid_t uid = 0;
-};
-
-/// Takes the connection that is waiting.
-[[nodiscard]] std::expected<Accepted, int> Accept(int listener);
 
 }  // namespace solibre::display
 

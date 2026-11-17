@@ -11,6 +11,7 @@
 // root; the audit runs it as a user holding only CAP_SETUID and CAP_SETGID.
 #include "sys/process_ops.h"
 
+// jscpd:ignore-start
 #include <fcntl.h>
 #include <linux/capability.h>
 #include <solibre/identities.h>
@@ -20,6 +21,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+// jscpd:ignore-end
 
 #include <signal.h>  // NOLINT(modernize-deprecated-headers)
 #include <algorithm>
@@ -586,11 +588,19 @@ void ExpectKilledBy(const std::optional<ReapedProcess> &ended, int signal) {
   }
 }
 
+// A table that has started a worker and an app, each waiting.
+struct Started {
+  mutable ProcessTable table{SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
+                             kProcesses};
+  std::int32_t worker = StartWaiting(table, Program::kWorker);
+  std::int32_t app = StartWaiting(table, Program::kTestClient);
+};
+
 void TestASignalEndsAWorkerAndAnAppAsTheirIdentities() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
-  const std::int32_t worker = StartWaiting(table, Program::kWorker);
-  const std::int32_t app = StartWaiting(table, Program::kTestClient);
+  const Started started;
+  ProcessTable &table = started.table;
+  const std::int32_t worker = started.worker;
+  const std::int32_t app = started.app;
   const uid_t before = ::geteuid();
   CHECK(table.Signal(worker, SIGTERM).has_value());
   // The helper's own identity is as it was after each.
@@ -657,10 +667,10 @@ void KillAs(uid_t uid, pid_t pid) {
 bool Exists(pid_t pid) { return ::kill(pid, 0) == 0 || errno == EPERM; }
 
 void TestTheSweepEndsEveryProcessOfTheTwoIdentitiesAndNothingElse() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
-  const std::int32_t worker = StartWaiting(table, Program::kWorker);
-  const std::int32_t app = StartWaiting(table, Program::kTestClient);
+  const Started started;
+  ProcessTable &table = started.table;
+  const std::int32_t worker = started.worker;
+  const std::int32_t app = started.app;
   const pid_t stray_worker = ForkAs(kWorkerIds.uid);
   const pid_t stray_app = ForkAs(kAppIds.uid);
   const pid_t other = ForkAs(kOtherUid);

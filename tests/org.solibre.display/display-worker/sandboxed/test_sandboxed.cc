@@ -45,7 +45,7 @@
 namespace {
 
 using solibre::display::Buffers;
-using solibre::display::ConnectTo;
+using solibre::display::ConnectWithLimit;
 using solibre::display::CoreChannel;
 using solibre::display::Driver;
 using solibre::display::EnterSandbox;
@@ -189,7 +189,7 @@ void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
   // so the worker makes new buffers, with faces sized after the sandbox.
   core.peer.Reset();
   const UniqueFd client =
-      ConnectTo(tree.Root() + '/' + std::to_string(::getpid()));
+      ConnectWithLimit(tree.Root() + '/' + std::to_string(::getpid()));
   Expect(client.Valid());
   // fcntl is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)

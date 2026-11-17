@@ -19,7 +19,9 @@
 #include <utility>
 #include <vector>
 
+#include "../../drawing/fixtures.h"
 #include "../../expect.h"
+#include "../../socket_io.h"
 #include "../../text/font_files.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
@@ -32,13 +34,6 @@ namespace solibre::display::testing {
 
 // The sizes and the version are the protocol's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
-
-/// The shipped theme's text, as the repository holds it.
-inline std::string ShippedThemeText() {
-  std::ifstream file("src/org.solibre.display/themes/solibre.kdl");
-  return {std::istreambuf_iterator<char>(file),
-          std::istreambuf_iterator<char>()};
-}
 
 /// A socket pair: `mine` is the worker's end, `peer` the test's, which never
 /// blocks.
@@ -121,11 +116,7 @@ inline void SendHandshake(int fd, bool first, std::uint32_t scale = 256,
 
 /// The next message the worker sent the core on the descriptor, if any.
 inline std::optional<protocol::worker::FromWorker> NextToCore(int fd) {
-  auto received = solibre::display::Receive(fd, protocol::worker::kMaxSize);
-  if (!received) {
-    return std::nullopt;
-  }
-  std::optional<Incoming> packet = *std::move(received);
+  auto packet = solibre::display::ReceivePacket(fd, protocol::worker::kMaxSize);
   if (!packet) {
     return std::nullopt;
   }
@@ -139,11 +130,7 @@ inline std::optional<protocol::worker::FromWorker> NextToCore(int fd) {
 
 /// The next message the worker sent the app on the descriptor, if any.
 inline std::optional<protocol::app::FromWorker> NextToApp(int fd) {
-  auto received = solibre::display::Receive(fd, protocol::app::kMaxSize);
-  if (!received) {
-    return std::nullopt;
-  }
-  std::optional<Incoming> packet = *std::move(received);
+  auto packet = solibre::display::ReceivePacket(fd, protocol::app::kMaxSize);
   if (!packet) {
     return std::nullopt;
   }

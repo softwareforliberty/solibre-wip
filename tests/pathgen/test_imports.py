@@ -3,20 +3,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from import_rule import imported_names, is_import_of
+from import_rule import core_forbidden, imported_names, is_import_of
 
 PACKAGE = Path(__file__).resolve().parents[2] / "tools" / "pathgen"
 MODULES = sorted(PACKAGE.glob("*.py"))
 CORE = {"tree", "render"}
-CORE_FORBIDDEN = {
-    "tools.kdlnodes.parse",
-    "tools.pathgen.__main__",
-    "ckdl",
-    "os",
-    "sys",
-    "io",
-    "pathlib",
-}
+CORE_FORBIDDEN = core_forbidden("tools.pathgen")
 
 
 def test_there_are_modules_to_check() -> None:

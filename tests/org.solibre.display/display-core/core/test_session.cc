@@ -15,6 +15,7 @@
 
 #include "../../../support/check.h"
 #include "../../drawing/fixtures.h"
+#include "../pixel_leases.h"
 #include "core/input_events.h"
 #include "core/pixels.h"
 #include "core/scene.h"
@@ -43,9 +44,7 @@ using solibre::display::Frame;
 using solibre::display::InputEvent;
 using solibre::display::KeyPress;
 using solibre::display::KeyRelease;
-using solibre::display::PixelLease;
 using solibre::display::PixelRect;
-using solibre::display::PixelView;
 using solibre::display::PointerAbsolute;
 using solibre::display::PointerButton;
 using solibre::display::PointerMotion;
@@ -53,10 +52,10 @@ using solibre::display::Region;
 using solibre::display::ScreenGeometry;
 using solibre::display::Session;
 using solibre::display::Variant;
-using solibre::display::Window;
 using solibre::display::WindowKey;
 using solibre::display::WindowStack;
 using solibre::display::testing::FakeShaper;
+using solibre::display::testing::PixelBlock;
 using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleTheme;
 
@@ -441,25 +440,6 @@ void TestTextBeyondTheLimitChangesNothing() {
   CHECK(f.session.State().field_text.size() == 64);
 }
 
-// A window's pixels: a buffer of the one colour.
-class Pixels final : public PixelLease {
- public:
-  Pixels(int width, int height, std::uint32_t colour)
-      : pixels_(
-            static_cast<std::size_t>(width) * static_cast<std::size_t>(height),
-            colour),
-        width_(width),
-        height_(height) {}
-  [[nodiscard]] PixelView View() const override {
-    return {pixels_, width_, height_, width_};
-  }
-
- private:
-  std::vector<std::uint32_t> pixels_;
-  int width_;
-  int height_;
-};
-
 bool HasFill(const solibre::display::DrawList &list,
              const solibre::display::Colour &colour) {
   for (const auto &command : list) {
@@ -482,11 +462,17 @@ solibre::display::Colour Role(ColourRole role) {
 }
 
 // A window of 200 by 100 units, at (40, 72), that shows pixels of its size.
-Window *ShowingWindow(WindowStack &stack, std::uint32_t id, double scale) {
-  Window *window = stack.Place(WindowKey{1, id}, "w", 200, 100);
+solibre::display::Window *ShowingWindow(WindowStack &stack, std::uint32_t id,
+                                        double scale) {
+  solibre::display::Window *window =
+      stack.Place(WindowKey{1, id}, "w", 200, 100);
   const int width = static_cast<int>(200 * scale);
   const int height = static_cast<int>(100 * scale);
-  window->shown = std::make_unique<Pixels>(width, height, 0xff102030U);
+  window->shown = std::make_unique<PixelBlock>(
+      std::vector<std::uint32_t>(
+          static_cast<std::size_t>(width) * static_cast<std::size_t>(height),
+          0xff102030U),
+      width, height);
   return window;
 }
 
@@ -517,7 +503,7 @@ void TestAWindowsImageIsItsLastFramesPixelsInItsContentBox() {
   FakeShaper shaper(1);
   Session session(kScreen, SampleTheme(), shaper);
   WindowStack stack(1280, 800);
-  const Window *window = ShowingWindow(stack, 1, 1);
+  const solibre::display::Window *window = ShowingWindow(stack, 1, 1);
   const Frame frame = session.BuildFrame(1, stack);
   const auto &image = std::get<DrawImage>(frame.list[9]);
   CHECK(image.dest.x == 40);
@@ -569,7 +555,7 @@ void TestWindowsAreDrawnBottomToTop() {
       xs.push_back(image->dest.x);
     }
   }
-  // Window 2 was placed 32 units down and right of window 1.
+  // solibre::display::Window 2 was placed 32 units down and right of window 1.
   CHECK((xs == std::vector<int>{72, 40}));
 }
 
@@ -600,12 +586,28 @@ void TestTheHoveredCloseButtonIsDrawnHovered() {
   CHECK(!HasFill(other.list, Role(ColourRole::kWindowCloseFillHover)));
 }
 
+// A session at scale 2 over a stack of 640 by 400 units, with both its buffers
+// shown.
+class DoubledSession {
+ public:
+  DoubledSession() {
+    session_.FrameShown(1);
+    session_.FrameShown(0);
+  }
+
+  Session &Get() { return session_; }
+  [[nodiscard]] const WindowStack &Stack() const { return stack_; }
+
+ private:
+  FakeShaper shaper_{2};
+  Session session_{ScreenGeometry{1280, 800, 2}, SampleTheme(), shaper_};
+  const WindowStack stack_{640, 400};
+};
+
 void TestDamageInUnitsIsDamageInDevicePixels() {
-  FakeShaper shaper(2);
-  Session session(ScreenGeometry{1280, 800, 2}, SampleTheme(), shaper);
-  const WindowStack stack(640, 400);
-  session.FrameShown(1);
-  session.FrameShown(0);
+  DoubledSession doubled;
+  Session &session = doubled.Get();
+  const WindowStack &stack = doubled.Stack();
   CHECK(!session.WantsFrame());
   session.DamageUnits({10, 20, 30, 40});
   CHECK(session.WantsFrame());
@@ -617,11 +619,9 @@ void TestDamageInUnitsIsDamageInDevicePixels() {
 }
 
 void TestDamageInUnitsIsCutToTheScreen() {
-  FakeShaper shaper(2);
-  Session session(ScreenGeometry{1280, 800, 2}, SampleTheme(), shaper);
-  const WindowStack stack(640, 400);
-  session.FrameShown(1);
-  session.FrameShown(0);
+  DoubledSession doubled;
+  Session &session = doubled.Get();
+  const WindowStack &stack = doubled.Stack();
   session.DamageUnits({600, 380, 100, 100});
   const Frame edge = session.BuildFrame(1, stack);
   CHECK(edge.clip.Covers({1200, 760, 80, 40}));

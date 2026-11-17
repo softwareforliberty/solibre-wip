@@ -21,12 +21,12 @@
 
 #include "../../../support/check.h"
 #include "../../expect.h"
+#include "../../socket_io.h"
 #include "core/seat_queue.h"
 #include "failed_with.h"
 #include "open_path.h"
 #include "protocol/seat.h"
 #include "scripted_helper.h"
-#include "shared/transport.h"
 #include "shared/unique_fd.h"
 #include "sys/seat_client.h"
 
@@ -40,7 +40,6 @@ using solibre::display::MakeSocketPair;
 using solibre::display::SeatAnswer;
 using solibre::display::SeatClient;
 using solibre::display::SeatEvent;
-using solibre::display::SeatPurpose;
 using solibre::display::SignalsWorker;
 using solibre::display::StartsTestClient;
 using solibre::display::StartsWorker;
@@ -58,14 +57,16 @@ struct Rig {
       : client(SeatClient::Adopt(std::move(ends.first))),
         helper(std::move(ends.second)) {}
 
+  // The client asks for a signal, and the helper answers with an `opened`.
+  void AnswerASignalWithAnOpened() const {
+    Expect(client->Signal(SignalsWorker{4}, seat::Signal{101, 9}).has_value());
+    Say(solibre::display::Opened(7, ::dup(STDIN_FILENO)));
+  }
+
   // The client's next request, as the helper decodes it.
   [[nodiscard]] std::optional<seat::FromCore> Request() const {
-    auto received = solibre::display::Receive(helper.Get(), seat::kMaxSize);
-    if (!received.has_value()) {
-      return std::nullopt;
-    }
-    std::optional<solibre::display::Incoming> packet = *std::move(received);
-    if (!packet.has_value()) {
+    auto packet = solibre::display::ReceivePacket(helper.Get(), seat::kMaxSize);
+    if (!packet) {
       return std::nullopt;
     }
     auto message = seat::DecodeFromCore(std::move(*packet));
@@ -228,9 +229,7 @@ void TestAReplyNobodyAskedForIsAProtocolErrorThatLosesTheHelper() {
 
 void TestAnOpenedForARequestThatOpensNothingLosesTheHelper() {
   Rig rig;
-  Expect(
-      rig.client->Signal(SignalsWorker{4}, seat::Signal{101, 9}).has_value());
-  rig.Say(solibre::display::Opened(7, ::dup(STDIN_FILENO)));
+  rig.AnswerASignalWithAnOpened();
   Expect(rig.client->OnReadable());
   Expect(rig.client->Lost());
 }
@@ -327,9 +326,7 @@ void TestAClosesReplyIsWaitedForWhileTheLoopsRepliesAreKept() {
 
 void TestAnOpenedAnsweringTheLoopsRequestLosesTheHelperDuringAnOpen() {
   Rig rig;
-  Expect(
-      rig.client->Signal(SignalsWorker{4}, seat::Signal{101, 9}).has_value());
-  rig.Say(solibre::display::Opened(7, ::dup(STDIN_FILENO)));
+  rig.AnswerASignalWithAnOpened();
   Expect(FailedWith(rig.client->Open("/virtual/devices/a", kReadOnly), EPROTO));
   Expect(rig.client->Lost());
 }

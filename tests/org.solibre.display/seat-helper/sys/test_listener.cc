@@ -14,43 +14,20 @@
 #include <cstddef>
 #include <expected>
 #include <string>
-#include <utility>
 
 #include "../../../support/check.h"
 #include "../../scratch_tree.h"
 #include "shared/unique_fd.h"
-#include "socket_client.h"
 
 // The values below are the spec's own: the socket's modes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::display::Accept;
 using solibre::display::Bind;
-using solibre::display::ConnectTo;
 using solibre::display::Listen;
 using solibre::display::RunTreeCases;
 using solibre::display::ScratchTree;
 using solibre::display::UniqueFd;
-
-// A listening socket at `socket` in the tree, and a client connected to it.
-struct Pair {
-  UniqueFd listener;
-  UniqueFd client;
-};
-
-Pair Connected(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/socket";
-  auto bound = Bind(path, 0660, ::getgid());
-  CHECK(bound.has_value());
-  if (!bound) {
-    return Pair{};
-  }
-  CHECK(Listen(bound->Get()).has_value());
-  Pair pair{std::move(*bound), ConnectTo(path)};
-  CHECK(pair.client.Valid());
-  return pair;
-}
 
 void TestBindMakesTheSocketWithItsModeAndGroup(const ScratchTree &tree) {
   const std::string path = tree.Root() + "/socket";
@@ -83,16 +60,6 @@ void TestBindRefusesAPathThatHoldsSomething(const ScratchTree &tree) {
   CHECK(!bound.has_value());
   if (!bound) {
     CHECK(bound.error() == EADDRINUSE);
-  }
-}
-
-void TestAcceptGivesThePeersUid(const ScratchTree &tree) {
-  const Pair pair = Connected(tree);
-  const auto accepted = Accept(pair.listener.Get());
-  CHECK(accepted.has_value());
-  if (accepted) {
-    CHECK(accepted->fd.Valid());
-    CHECK(accepted->uid == ::getuid());
   }
 }
 
@@ -129,12 +96,11 @@ void TestBindTakesAPathOfTheLongestLengthAndRefusesOneByteMore(
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main(int argc, char **argv) {
-  RunTreeCases(
-      argc, argv,
-      {TestBindMakesTheSocketWithItsModeAndGroup,
-       TestBindRefusesAPathThatCannotBeBound,
-       TestBindRefusesAPathThatHoldsSomething, TestAcceptGivesThePeersUid,
-       TestListenFailsOnASocketThatIsNoListener,
-       TestBindTakesAPathOfTheLongestLengthAndRefusesOneByteMore});
+  RunTreeCases(argc, argv,
+               {TestBindMakesTheSocketWithItsModeAndGroup,
+                TestBindRefusesAPathThatCannotBeBound,
+                TestBindRefusesAPathThatHoldsSomething,
+                TestListenFailsOnASocketThatIsNoListener,
+                TestBindTakesAPathOfTheLongestLengthAndRefusesOneByteMore});
   return check_status();
 }

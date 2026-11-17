@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "../../support/check.h"
+#include "packet_ends.h"
 #include "protocol/app.h"
 #include "protocol/seat.h"
 #include "protocol/worker.h"
@@ -43,9 +44,11 @@ namespace worker = solibre::display::protocol::worker;
 namespace app = solibre::display::protocol::app;
 using solibre::display::Incoming;
 using solibre::display::Outgoing;
-using solibre::display::Receive;
 using solibre::display::Send;
 using solibre::display::UniqueFd;
+using solibre::display::testing::MakePacketEnds;
+using solibre::display::testing::PacketEnds;
+using solibre::display::testing::TakePacket;
 using Bytes = std::vector<std::byte>;
 
 // A check that takes no branch of its own, so a table of limits stays one
@@ -104,32 +107,6 @@ Sample Make(int side, const M &message) {
 std::string Text(std::size_t size) {
   std::string text(size, 'a');
   return text;
-}
-
-struct Pair {
-  UniqueFd left;
-  UniqueFd right;
-};
-
-Pair MakePair() {
-  std::array<int, 2> fds{};
-  CHECK(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK, 0, fds.data()) ==
-        0);
-  return {UniqueFd(fds[0]), UniqueFd(fds[1])};
-}
-
-Incoming Take(int fd, std::size_t max_size) {
-  auto received = Receive(fd, max_size);
-  CHECK(received.has_value());
-  if (!received.has_value()) {
-    return {};
-  }
-  std::optional<Incoming> packet = std::move(*received);
-  CHECK(packet.has_value());
-  if (!packet.has_value()) {
-    return {};
-  }
-  return std::move(*packet);
 }
 
 Incoming Copy(const Outgoing &wire, Descriptors *descriptors) {
@@ -706,9 +683,9 @@ template <typename T>
 void CheckRoundTrips() {
   Descriptors fds;
   for (const Sample &sample : T::Samples(&fds)) {
-    const Pair pair = MakePair();
+    const PacketEnds pair = MakePacketEnds();
     EXPECT(Send(pair.left.Get(), sample.wire).has_value());
-    Incoming incoming = Take(pair.right.Get(), T::kMaxSize);
+    Incoming incoming = TakePacket(pair.right.Get(), T::kMaxSize);
     EXPECT(incoming.bytes == sample.wire.bytes);
     EXPECT(incoming.fds.size() == sample.wire.fds.size());
     EXPECT(!incoming.truncated && !incoming.other_control);
@@ -778,18 +755,18 @@ void CheckTruncatedAndStrayPackets() {
   const Sample sample = T::Samples(&fds).front();
   Outgoing padded = sample.wire;
   padded.bytes.resize(T::kMaxSize + 1);
-  const Pair truncated_pair = MakePair();
+  const PacketEnds truncated_pair = MakePacketEnds();
   EXPECT(Send(truncated_pair.left.Get(), padded).has_value());
-  Incoming truncated = Take(truncated_pair.right.Get(), T::kMaxSize);
+  Incoming truncated = TakePacket(truncated_pair.right.Get(), T::kMaxSize);
   EXPECT(truncated.truncated);
   EXPECT(!T::DecodeFirst(std::move(truncated)).has_value());
 
-  const Pair stray_pair = MakePair();
+  const PacketEnds stray_pair = MakePacketEnds();
   const int on = 1;
   EXPECT(::setsockopt(stray_pair.right.Get(), SOL_SOCKET, SO_PASSCRED, &on,
                       sizeof(on)) == 0);
   EXPECT(Send(stray_pair.left.Get(), sample.wire).has_value());
-  Incoming stray = Take(stray_pair.right.Get(), T::kMaxSize);
+  Incoming stray = TakePacket(stray_pair.right.Get(), T::kMaxSize);
   EXPECT(stray.other_control);
   EXPECT(!T::DecodeFirst(std::move(stray)).has_value());
 }

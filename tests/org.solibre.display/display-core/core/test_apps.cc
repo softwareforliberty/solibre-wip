@@ -61,21 +61,24 @@ void TestTheSessionNumberCountsTheWorkersStarted() {
   Expect(table.NextSession(99) == 0);
 }
 
-void TestAFourthCrashWithinAMinuteOfTheFirstOfThreeIsTheLast() {
-  AppTable table;
-  const auto app = NewApp(table);
+// An app that has crashed three times, at 1, 20 and 40 seconds.
+AppId CrashedThreeTimes(AppTable &table) {
+  const AppId app = NewApp(table);
   Expect(!table.RecordCrash(app, 1000));
   Expect(!table.RecordCrash(app, 20000));
   Expect(!table.RecordCrash(app, 40000));
+  return app;
+}
+
+void TestAFourthCrashWithinAMinuteOfTheFirstOfThreeIsTheLast() {
+  AppTable table;
+  const AppId app = CrashedThreeTimes(table);
   Expect(table.RecordCrash(app, 61000));
 }
 
 void TestACrashMoreThanAMinuteAfterTheFirstOfThreeIsNotTheLast() {
   AppTable table;
-  const auto app = NewApp(table);
-  Expect(!table.RecordCrash(app, 1000));
-  Expect(!table.RecordCrash(app, 20000));
-  Expect(!table.RecordCrash(app, 40000));
+  const AppId app = CrashedThreeTimes(table);
   Expect(!table.RecordCrash(app, 61001));
   // The oldest is dropped, so the next four are judged from the second.
   Expect(table.RecordCrash(app, 70000));

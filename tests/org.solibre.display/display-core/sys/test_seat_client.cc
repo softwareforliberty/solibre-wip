@@ -515,8 +515,7 @@ std::unique_ptr<HelloListener> ListenAt(const std::string &path,
 void TestConnectReachesAHelperThatIsListening(const ScratchTree &tree) {
   const std::string path = tree.Root() + "/socket";
   const auto helper = ListenAt(path, {OnConnect::kHello});
-  const auto client = SeatClient::Connect(path, RetryPolicy{10, 500});
-  CHECK(client.has_value());
+  CHECK(SeatClient::Connect(path, RetryPolicy{10, 500}).has_value());
 }
 
 void TestConnectAnswersTheHelpersHelloWithItsOwn(const ScratchTree &tree) {

@@ -164,24 +164,26 @@ void TestTheRightAndBottomEdgesAreOutside() {
           .empty());
 }
 
-void TestAReleaseOverTheSameRegionGivesReleasedAndClicked() {
-  const Fixture fixture;
+// The events of a release at the point, after a press at (20, 20) that a
+// tracker took.
+Events ReleaseAfterAPress(const Fixture &fixture, int x, int y) {
   RegionTracker tracker;
   (void)tracker.OnPointer(1, fixture.Tree(),
                           At(worker::PointerKind::kPress, 20, 20));
-  const Events events = tracker.OnPointer(
-      1, fixture.Tree(), At(worker::PointerKind::kRelease, 25, 25));
+  return tracker.OnPointer(1, fixture.Tree(),
+                           At(worker::PointerKind::kRelease, x, y));
+}
+
+void TestAReleaseOverTheSameRegionGivesReleasedAndClicked() {
+  const Fixture fixture;
+  const Events events = ReleaseAfterAPress(fixture, 25, 25);
   Expect(Pairs(events) ==
          Wanted{{5, RegionKind::kReleased}, {5, RegionKind::kClicked}});
 }
 
 void TestAReleaseElsewhereGivesReleasedToTheSameRegionAndNoClick() {
   const Fixture fixture;
-  RegionTracker tracker;
-  (void)tracker.OnPointer(1, fixture.Tree(),
-                          At(worker::PointerKind::kPress, 20, 20));
-  const Events events = tracker.OnPointer(
-      1, fixture.Tree(), At(worker::PointerKind::kRelease, 150, 90));
+  const Events events = ReleaseAfterAPress(fixture, 150, 90);
   Expect(Pairs(events) == Wanted{{5, RegionKind::kReleased}});
 }
 

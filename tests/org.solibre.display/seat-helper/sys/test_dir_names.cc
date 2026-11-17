@@ -27,13 +27,6 @@ using solibre::display::UniqueFd;
 // More names than one read of the kernel's records holds.
 constexpr int kManyNames = 600;
 
-UniqueFd Open(const ScratchTree &tree, const std::string &relative) {
-  const std::string path = tree.Root() + "/" + relative;
-  // open is variadic in its C declaration.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  return UniqueFd(::open(path.c_str(), O_RDONLY | O_DIRECTORY));
-}
-
 std::vector<std::string> Sorted(std::vector<std::string> names) {
   std::ranges::sort(names);
   return names;
@@ -45,7 +38,7 @@ void TestEveryKindOfEntryIsNamedAndTheDotNamesAreNot(const ScratchTree &tree) {
   tree.Dir("d/sub");
   tree.Fifo("d/fifo");
   tree.Link("d/link", "nowhere");
-  const UniqueFd folder = Open(tree, "d");
+  const UniqueFd folder = tree.OpenFolder("d");
   const auto names = NamesIn(folder.Get());
   CHECK(names.has_value());
   CHECK((Sorted(*names) ==
@@ -54,7 +47,7 @@ void TestEveryKindOfEntryIsNamedAndTheDotNamesAreNot(const ScratchTree &tree) {
 
 void TestAnEmptyFolderHasNoNames(const ScratchTree &tree) {
   tree.Dir("d");
-  const UniqueFd folder = Open(tree, "d");
+  const UniqueFd folder = tree.OpenFolder("d");
   const auto names = NamesIn(folder.Get());
   CHECK(names.has_value());
   CHECK(names->empty());
@@ -65,7 +58,7 @@ void TestAFolderLargerThanOneReadIsNamedWhole(const ScratchTree &tree) {
     tree.File("d/a-rather-long-file-name-to-fill-the-buffer-" +
               std::to_string(i));
   }
-  const UniqueFd folder = Open(tree, "d");
+  const UniqueFd folder = tree.OpenFolder("d");
   const auto names = NamesIn(folder.Get());
   CHECK(names.has_value());
   CHECK(names->size() == static_cast<std::size_t>(kManyNames));
@@ -73,7 +66,7 @@ void TestAFolderLargerThanOneReadIsNamedWhole(const ScratchTree &tree) {
 
 void TestTheDescriptorIsLeftOpenAndItsPlaceKept(const ScratchTree &tree) {
   tree.File("d/one");
-  const UniqueFd folder = Open(tree, "d");
+  const UniqueFd folder = tree.OpenFolder("d");
   CHECK(NamesIn(folder.Get())->size() == 1);
   CHECK(NamesIn(folder.Get())->size() == 1);
 }
