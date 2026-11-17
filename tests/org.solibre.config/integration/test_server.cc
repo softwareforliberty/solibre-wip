@@ -27,6 +27,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -954,8 +955,9 @@ void TestAFailingRootKeepsTheValuesAndWritesThemWhenItIsBack() {
   CHECK(h.Stop() == 0);
 }
 
-// Q4: SIGTERM with 64 configs unwritten, each of another app id, and real
-// fsyncs: the server exits within 2 seconds. The time is for the build report.
+// Q4, R52: SIGTERM then SIGHUP with 64 configs unwritten, each of another app
+// id, and real fsyncs: the server exits within 2000 ms with every file
+// written. The time it took is printed with the load average.
 void TestSigtermWith64ConfigsUnwrittenExitsWithinTwoSeconds() {
   Harness h("/tmp/solibre-test");
   h.Start();
@@ -992,9 +994,7 @@ void TestSigtermWith64ConfigsUnwrittenExitsWithinTwoSeconds() {
       "q4: exit after SIGTERM in " + std::to_string(static_cast<int>(took)) +
       " ms with 64 configs unwritten (load average " + load + ")";
   std::puts(line.c_str());
-  // R52's 2 seconds, with the margin a loaded gate needs: the line above is
-  // the figure, and this only catches a flush that has gone serial.
-  CHECK(took < 4000);
+  CHECK(took < 2000);
   for (int index = 0; index < 64; ++index) {
     const std::string app = "org.example.q4-" + std::to_string(index);
     CHECK(Contains(Slurp(h.File(1, app)), "count 21"));
@@ -1194,6 +1194,65 @@ void TestAnEditPastTheValuesLimitAppliesNoneOfItsKeys() {
   // The server took them as well: the file holds the last of them.
   CHECK(FileHolds(h.File(1, kApp, "wide"), "g \"" + big + "\"", 5000,
                   [&] { config.Dispatch(); }));
+  CHECK(h.Stop() == 0);
+}
+
+// The inodes of the sockets this process holds.
+std::set<std::string> OwnSockets() {
+  std::set<std::string> found;
+  std::error_code ignored;
+  for (const auto &entry : fs::directory_iterator("/proc/self/fd", ignored)) {
+    const fs::path target = fs::read_symlink(entry.path(), ignored);
+    if (target.string().starts_with("socket:")) {
+      found.insert(target.string());
+    }
+  }
+  return found;
+}
+
+// R16: past 256 KiB unsent to a server that isn't reading, the library drops
+// the connection, makes a new one, and sends its Edits merged on it.
+void TestAConfigPastTheUnsentLimitDropsItsConnectionAndSendsItsEditsAgain() {
+  Harness h("/tmp/solibre-test");
+  h.Start();
+  auto built = Schema<Wide>::Builder(1)
+                   .Key("a", &Wide::a, MaxLength{4096})
+                   .Key("b", &Wide::b, MaxLength{4096})
+                   .Key("c", &Wide::c, MaxLength{4096})
+                   .Key("d", &Wide::d, MaxLength{4096})
+                   .Key("e", &Wide::e, MaxLength{4096})
+                   .Key("f", &Wide::f, MaxLength{4096})
+                   .Key("g", &Wide::g, MaxLength{4096})
+                   .Build();
+  CHECK(built.has_value());
+  if (!built.has_value()) {
+    return;
+  }
+  Config<Wide> config = OpenOrDie(h, *built, kApp, "wide");
+  const auto pump = [&] { config.Dispatch(); };
+  CHECK(PumpUntil(2000, [&] { return config.Synced(); }, pump));
+  const std::set<std::string> before = OwnSockets();
+  CHECK(!before.empty());
+  CHECK(::kill(h.Pid(), SIGSTOP) == 0);
+  // Each round's Edit, sent after R6's 50 ms, is about 28 KB the held server
+  // doesn't read: the socket fills, then the library keeps the rest, until it
+  // passes 256 KiB.
+  std::string last;
+  for (int round = 0; round < 200 && OwnSockets() == before; ++round) {
+    last.assign(4000, static_cast<char>('a' + (round % 26)));
+    config.Edit([&last](Wide &values) {
+      values.a = values.b = values.c = values.d = last;
+      values.e = values.f = values.g = last;
+    });
+    PumpUntil(70, [] { return false; }, pump);
+  }
+  const std::set<std::string> after = OwnSockets();
+  CHECK(after != before);
+  CHECK(!last.empty());
+  CHECK(::kill(h.Pid(), SIGCONT) == 0);
+  CHECK(FileHolds(h.File(1, kApp, "wide"), "g \"" + last + "\"", 8000, pump));
+  CHECK(PumpUntil(8000, [&] { return config.Synced(); }, pump));
+  CHECK(config.Get().g == last);
   CHECK(h.Stop() == 0);
 }
 
@@ -2081,6 +2140,8 @@ int main(int argc, char **argv) {
        TestALeftoverStagingFolderIsRemovedWhenTheConfigIsOpened},
       {"TestEditsAreMergedSavedResetAndHeardByTheOthers",
        TestEditsAreMergedSavedResetAndHeardByTheOthers},
+      {"TestAConfigPastTheUnsentLimitDropsItsConnectionAndSendsItsEditsAgain",
+       TestAConfigPastTheUnsentLimitDropsItsConnectionAndSendsItsEditsAgain},
       {"TestAnEditPastTheValuesLimitAppliesNoneOfItsKeys",
        TestAnEditPastTheValuesLimitAppliesNoneOfItsKeys},
       {"TestAConfigReconnectsWhenTheServerRestartsAndKeepsItsEdits",

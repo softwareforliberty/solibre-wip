@@ -1104,6 +1104,9 @@ Every process here has one thread.
       nine large strings;
     - R15 to R17 over a server restart, and R18's line for an `open`
       refused `limit` on a reconnect, with nothing sent after it;
+    - R16's drop past 256 KiB unsent, with the server held by `SIGSTOP`
+      while a Config's large Edits fill its socket: the connection is
+      replaced and the merged Edits reach the server on the new one;
     - R21's second and the write at once on close; R22 with a link at the
       app folder; R23 and R29 with unknown nodes and repeated ones; R31
       with a hand edit as a write falls due; R34 to R36 with a schema of
@@ -1132,8 +1135,8 @@ Every process here has one thread.
     What it leaves out needs init, QEMU, or a message the real server never
     sends: R49, R51 and R53 (init and the sandbox); and what `config-sys`
     covers with a scripted server: R16's drop on a message the library
-    can't decode or past 256 KiB unsent, and R18's refusals of `hello`
-    with `unsupported-version` and of a `write`.
+    can't decode or that doesn't fit its schema, and R18's refusals of
+    `hello` with `unsupported-version` and of a `write`.
   - **`config-sys`:** `test_engine` against a scripted server on a socket
     pair. It covers `EventFd` readiness, Open's 1 second wait, the
     non-blocking sends and R18's line; two `changed` in one Dispatch
