@@ -376,7 +376,10 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
       socket, fires the timer, connects, and sends until `EAGAIN`, whose
       bytes it keeps for `EPOLLOUT`. Past 256 KiB kept, it drops the
       connection, which reconnects and re-sends merged (R16, R17).
-    - It prints R18's line, and destruction does R12's last send.
+    - It prints R18's line, and destruction does R12's last send. It then
+      shuts reading and reads away what the server sent that nobody
+      read: a socket closed with a message unread resets the connection,
+      and the server would lose the writes it hadn't read yet.
     - It uses the monotonic clock.
 
 ### Server core: `<C>/server/core/` (pure)
@@ -1088,7 +1091,33 @@ Every process here has one thread.
     - R52's flush of configs in one folder: every file written before
       the first sync, a retry of a failure, the results per item.
 
-    What it leaves out needs init or QEMU: R49, R51 and R53.
+    - R6 to R14 through two clients and a manual-save one: the merge of
+      Edits within 50 ms, `Save`, `Reset`, the listeners' order, no event
+      for a Config's own Edit, `EventFd`, R12's last send, R8's limit on
+      nine large strings;
+    - R15 to R17 over a server restart, and R18's line for an `open`
+      refused `limit` on a reconnect, with nothing sent after it;
+    - R21's second and the write at once on close; R22 with a link at the
+      app folder; R23 and R29 with unknown nodes and repeated ones; R31
+      with a hand edit as a write falls due; R34 to R36 with a schema of
+      steps from 1 and from 2, a failing `Convert` and a schema with no
+      step (the lines are read from the server's log file);
+    - R37, R39 and R44 to R46 with a client that speaks the protocol by
+      hand: a key named twice, a rejected key named once, the highest
+      shared version and `unsupported-version`, six kinds of message that
+      end a connection with no reply, a client that never reads (ended
+      past 64 held replies while the server answers others) and one
+      whose change events merge, never ending it;
+    - R19's names in a fresh config's folders.
+
+    What it leaves out needs init, QEMU or a fault no test can make on a
+    real file: R49, R51 and R53 (init and the sandbox); R41, whose read
+    must fail with an I/O error (`test_states` covers it over fake files,
+    and a file another uid owns isn't one, since R24 then replaces or
+    moves it); and what `config-sys` covers with a scripted server because
+    the real one never does it: R16's drop on a message the library can't
+    decode or past 256 KiB unsent, and R18's refusals of `hello` with
+    `unsupported-version` and of a `write`.
   - **`config-sys`:** `test_engine` against a scripted server on a socket
     pair. It covers `EventFd` readiness, Open's 1 second wait, the
     non-blocking sends and R18's line; two `changed` in one Dispatch
@@ -1385,3 +1414,4 @@ whose name has a folder.
 | 2026-11-16 | Server core | `Entry` lives in `entry.{h,cc}` and `CapClass` in `ports.h`; the server's registry result is `OpenedConfig` (the library's `OpenResult` shares its namespace); `config-registry-wire` covers `entry.*` | architecture-reviewer 1 and 4, spec-reviewer 10 (rebuild 1): the design lagged the names the build chose |
 | 2026-11-16 | Server core | A connection is ended as soon as its outbox is overfull, in `Hub::Push` and `Hub::Deliver`; the outbox merges into the newest held change event of the handle, never across a reply, and counts replies only against 64 | security-reviewer 1, bug-reviewer 6 (rebuild 1) |
 | 2026-11-17 | Server core, Server edges, State and concurrency, Testing | `Files` gains `Flush(batch)`, used only by `FlushAll`: every staging file is written first, then each is `fsync`ed and renamed, and each folder is `fsync`ed once; `Entry::WriteNow` splits into a prepare and a finish step; `ConfigFiles` takes its `fsync` as a function; the per-folder `fsync` is chosen over `syncfs`, which would add a syscall to the sandbox list | performance-reviewer 1 (rebuild 1): 64 configs cost 128 serial flushes against R52's 2 s; user decision to build the fallback now |
+| 2026-11-17 | Library, Testing | Destruction of a `Config` shuts reading and reads away the unread messages of the server before closing; the integration test gains a scenario for each of R6 to R18, R21 to R23, R29, R31, R34 to R37, R39 and R44 to R46, and its Testing paragraph names what stays with `config-sys` and `test_states` | spec-reviewer 3 (rebuild 1): R62 named ids the test didn't cover; user decision to cover them. The scenario for R12 found the reset: a closing socket with an unread reply made the server lose the Edit it hadn't read |

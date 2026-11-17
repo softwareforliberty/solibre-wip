@@ -66,6 +66,8 @@ class Engine {
   void Connect(double now_ms);
   void Drop(double now_ms);
   void QueueSends();
+  /// Reads away what the server sent that nobody read, before the close.
+  void DiscardUnread();
   void Flush(double now_ms);
   [[nodiscard]] std::size_t Unsent() const;
   void WatchWritable(bool wanted);

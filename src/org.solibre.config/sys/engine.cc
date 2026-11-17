@@ -2,6 +2,7 @@
 
 #include <poll.h>  // NOLINT(misc-include-cleaner): musl and glibc both have it.
 #include <sys/epoll.h>
+#include <sys/socket.h>
 #include <sys/timerfd.h>
 #include <unistd.h>
 
@@ -96,6 +97,23 @@ Engine::~Engine() {
   while (socket_.Valid() && !out_.empty() &&
          kit::Send(socket_.Get(), out_.front(), std::nullopt).has_value()) {
     out_.pop_front();
+  }
+  DiscardUnread();
+}
+
+void Engine::DiscardUnread() {
+  if (!socket_.Valid()) {
+    return;
+  }
+  // A socket closed with a message still unread resets the connection, and
+  // the server then loses what it hasn't read of ours (R12). Nothing more may
+  // arrive once reading is shut, and what has is read away.
+  ::shutdown(socket_.Get(), SHUT_RD);
+  while (true) {
+    const auto incoming = kit::Receive(socket_.Get(), kMaxMessageBytes);
+    if (!incoming.has_value() || incoming->closed) {
+      return;
+    }
   }
 }
 

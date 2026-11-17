@@ -447,6 +447,36 @@ void TestEditsAreSentAndDestroyingAConfigSendsTheMergedOnesAndCloses() {
   CHECK(server.Finished());
 }
 
+// A server message the Config never read must not make the close a reset,
+// which would throw away the writes the server had not yet read (R12).
+void TestADestroyedConfigWithAnUnreadServerMessageStillDeliversItsWrites() {
+  const ScratchTree tree(Scratch());
+  ScriptedServer server(SocketIn(tree), [](int listener) {
+    auto peer = AcceptWithin(listener, 3000);
+    if (!peer.has_value() || !Handshake(*peer)) {
+      return false;
+    }
+    SendChanged(*peer, {{"a", Value::Int(5)}});
+    const auto first = NextWrite(*peer, 3000);
+    const auto last = NextWrite(*peer, 3000);
+    const auto closed = peer->Next(3000);
+    return first.has_value() && last.has_value() && closed.has_value() &&
+           std::holds_alternative<Close>(*closed);
+  });
+  {
+    auto config = OpenAt(SocketIn(tree));
+    Expect(config.has_value(), "Open succeeds");
+    if (!config.has_value()) {
+      return;
+    }
+    // The server's message is in the Config's queue, unread.
+    CHECK(Readable(config->EventFd(), 3000));
+    CHECK(config->Edit([](Settings &s) { s.a = 9; }).empty());
+    CHECK(config->Edit([](Settings &s) { s.b = 8; }).empty());
+  }
+  CHECK(server.Finished());
+}
+
 // ── Change events and their listeners ───────────────────────────────────────
 
 void TestTwoChangesInOneDispatchEachShowTheEditsMadeBeforeIt() {
@@ -873,6 +903,7 @@ int main() {
   TestOpenReturnsAfterASecondWithNoAnswerAndTheValuesComeLater();
   TestEventFdIsReadableWhileDispatchHasWork();
   TestEditsAreSentAndDestroyingAConfigSendsTheMergedOnesAndCloses();
+  TestADestroyedConfigWithAnUnreadServerMessageStillDeliversItsWrites();
   TestTwoChangesInOneDispatchEachShowTheEditsMadeBeforeIt();
   TestAListenerThatAddsAListenerChangesNothingForTheEventRunning();
   TestAValueThatFailsTheLibrarysChecksIsServedAsTheDefaultWithNoDrop();
