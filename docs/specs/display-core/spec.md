@@ -643,6 +643,14 @@ gate's `scene light` case checks against that layout. It has a line for
 each box, `<name> <x> <y> <width> <height>`, in screen pixels, `button`
 first, then `field`.
 
+The rows run with the windows that scene-workers' R66 starts (`One` and
+`Two`, and `Solibre` in the second boot), so the references show them.
+`display restarts` and `seat restarts` also pass only when no worker or test
+client from before the restart remains, their `scene-light` showing both
+windows again, and `display falls back` only when no process then runs as
+`display`, `display-worker` or `app`. A row that ends the core or the
+helper starts as scene-workers' Smoke test says.
+
 | Label | Sends | Passes when |
 | --- | --- | --- |
 | `display at scale 1` | a shell line writing `display scale=1` to the display settings file and `keyboard layout="zz"` to the keyboard settings file, sending `SIGTERM` to the core, and printing the display settings file | the file's line is `display scale=1`, and a new core runs within 5 seconds |
@@ -894,3 +902,4 @@ None.
 | 2026-11-15 | Q2, R53 | Q2's harness over the helper's decoder becomes scene-workers' Q2, one for each generated decoder; R53's Protocol line is removed by scene-workers R61. | scene-workers R60. |
 | 2026-11-16 | R13 | R13 points to scene-workers' R19: the core also holds the app socket, app connections, core channels and the descriptors workers send it. | scene-workers R60. |
 | 2026-11-16 | R25 | The core rounds the scale to the nearest 1/256 once, and the card, the windows and the `theme` message use the rounded scale. | scene-workers R60, and the Definitions' scale. |
+| 2026-11-17 | Smoke test | The rows run with scene-workers' startup windows; the restart rows check that no worker or test client remains, and `display falls back` that no process runs as a display identity; rows that end the core or the helper wait as scene-workers says. | scene-workers R60 and R66. |

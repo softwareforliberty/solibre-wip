@@ -17,8 +17,11 @@ kernel, the initramfs, the edition image and the disk image inside Docker, and
 boots `build/solibre.img` under UEFI (OVMF, systemd-boot) in a native QEMU
 window. Kernel messages also stream to the terminal over serial.
 The window shows the display's themed scene (a card with a text field and a
-Dark/Light button) with a cursor that follows the host pointer, which QEMU hides
-while the window is focused, and you get a Bash prompt on the serial terminal as
+Dark/Light button) with the test client's window, `Solibre`, over it: a title
+bar with a close button that closes it, a button that counts clicks and a
+field that shows what you type. The cursor follows the host pointer, which QEMU
+hides while the window is focused, and you get a Bash prompt on the serial
+terminal as
 the administrator (uid 0), with the toybox commands. On the serial terminal
 Ctrl-C interrupts the running command, and Ctrl-A then X quits QEMU (closing the
 window does too); `poweroff`, `reboot` and `halt` work in it. If the display
@@ -123,8 +126,13 @@ every checkout.
 - `src/org.solibre.display/` is the display bundle: the seat helper
   (`seat-helper`, root, which opens the screen and input devices for the core),
   the display core (`display-core`, running as `display`, which draws the
-  scene and reads input), the theme and the settings; `src/org.solibre.kdl/`
-  is our KDL parser (C++23), which the core reads its theme and settings with.
+  scene and reads input), the scene worker (`display-worker`, running as
+  `display-worker`, one for each app, which holds the app's scene and draws its
+  windows), the test client (`test-client`, an app), the theme and the settings,
+  and the protocol schemas in `src/org.solibre.display/protocol/`;
+  `src/org.solibre.kdl/` is our KDL parser (C++23), which the core reads its
+  theme and settings with. `tools/protogen/` generates the C++ encoders and
+  decoders from the schemas.
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,

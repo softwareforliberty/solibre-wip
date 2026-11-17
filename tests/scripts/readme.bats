@@ -239,3 +239,10 @@
     grep -qE '^\| [0-9-]+ \|.*parallel-checkouts R27' "${file}"
   done
 }
+
+# Covers: scene-workers R62
+@test "the README says make run shows the test client's window over the card, and names the schemas and the generator" {
+  grep -qF "the test client's window, \`Solibre\`, over it" README.md
+  grep -qF 'src/org.solibre.display/protocol/' README.md
+  grep -qF 'tools/protogen/' README.md
+}
