@@ -163,6 +163,16 @@ void Server::Flush(ConnId conn) {
         blocked = true;
         break;
       }
+      if (sent.error() != EPIPE && sent.error() != ECONNRESET) {
+        // Not a peer that is gone or has stopped reading: the connection is
+        // ended, after what it has sent is read.
+        Receive(conn);
+        if (connections_.contains(conn)) {
+          hub_.HungUp(conn, kit::NowMs());
+          Close(conn);
+        }
+        return;
+      }
       connection.shut = true;
       failed = true;
     }

@@ -445,7 +445,9 @@ Each case here succeeds for the client, with the outcome it gives.
   latest value, but never across a reply held after it. A connection
   with more than 64 held replies (change events don't count), or more
   than 256 KiB held, is ended as soon as it does, with the rest of what
-  it sent that turn unread.
+  it sent that turn unread. A connection whose client has stopped reading,
+  so that a send to it fails for good, gets nothing more, and the server
+  goes on reading it until the client closes it.
 - **R47:** A connection that sends no `hello` within 5 seconds of being
   accepted is ended.
 - **R48:** The server and the library keep to [Limits](#limits); going
@@ -544,12 +546,12 @@ Each case here succeeds for the client, with the outcome it gives.
   R76, except what the design names as needing init, uids or QEMU, among
   them R75 with two clients, R33 with versions 1 and 3 stored and
   version 2 opened, R76 with a reserved app folder owned by another uid,
-  and R52 with `SIGTERM` followed at once by `SIGHUP`, and the library's
-  reactions to messages the real server never sends (R16's message that
-  can't be decoded or doesn't fit the schema, R18's `unsupported-version`
-  and `write` refusals), which `config-sys` covers with a scripted
-  server; init's native tests
-  against its fakes for R54 to R57; and one compile that must fail for
+  and R52 with `SIGTERM` followed at once by `SIGHUP`. It leaves out the
+  library's reactions to messages the real server never sends (R16's
+  message that can't be decoded or doesn't fit the schema, and R18's
+  `unsupported-version` refusal), which `config-sys` covers with a
+  scripted server. The gate also runs init's native tests
+  against its fakes for R54 to R57, and one compile that must fail for
   each case of R2.
 
 ### Build, edition and documents
@@ -1087,5 +1089,6 @@ None.
 | 2026-11-16 | R30 | The read waits for 200 ms of quiet, at most 800 ms from the burst's first event | bug-reviewer 3 (rebuild 1): an editor that truncates then writes was read empty and moved aside |
 | 2026-11-16 | Probe | The probe prints `config-probe: no server` and exits 3 also when Open fails | Rebuild batch 2: the probe's failed Open had no stated outcome |
 | 2026-11-17 | R62 | The integration test also covers R16's drop past 256 KiB unsent against the real server; R62 leaves out only what needs init, uids or QEMU and the library's reactions to messages the real server never sends | spec-reviewer 1 (rebuild 2): the user chose to cover every id the real server can reach, not to narrow R62 |
+| 2026-11-17 | R62, R46 | R62 leaves out only R16's undecodable or misfit message and R18's `unsupported-version` refusal, which the real server never sends; R18's `write` refusal is reachable (the server refuses `limit` past 1000 writes a second, and a manual-save Config's `Save` sends at once), so the integration test covers it; R46 says what the server does with a connection whose client has stopped reading | spec-reviewer 1 and 2 (rebuild 3): the first wording named `write` among the messages the real server never sends, and gave "not to narrow R62" as the reason for a row that narrowed it |
 | 2026-11-21 | R69 | gui.md names the config server's protocol as the one exception to the generator rule, until a later task, not `scene-workers` | port onto master: scene-workers moved the seat helper's decoder onto the generator and left this one hand-written |
 | 2026-11-21 | R66, smoke rows | The `config` identity is 104 104, not 103 103 | port onto master: scene-workers gave 103 to `display-sweeper` |

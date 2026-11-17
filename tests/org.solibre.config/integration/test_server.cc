@@ -86,6 +86,14 @@ constexpr uid_t kDisplayUid = 100;
 constexpr uid_t kAppUid = 102;
 constexpr uid_t kOtherUid = 4999;
 constexpr const char *kApp = "org.solibre.config-test";
+// R21's debounce, and how far under it a check still counts as early.
+constexpr double kDebounceMs = 1000;
+constexpr double kDebounceLeewayMs = 100;
+// Long enough to be past the debounce, for a held server.
+constexpr useconds_t kPastDebounceUs = 1300000;
+// More than R6's 50 ms spacing of a Config's sends.
+constexpr double kPastMergeSpacingMs = 70;
+constexpr int kMostUnsentRounds = 200;
 constexpr const char *kDisplay = "org.solibre.display";
 constexpr const char *kAccounts = "org.solibre.accounts";
 
@@ -297,6 +305,8 @@ class Harness {
 
   // SIGTERM, and the server's exit status.
   int Stop() {
+    // A server a failed check left held would not act on SIGTERM.
+    ::kill(server_, SIGCONT);
     ::kill(server_, SIGTERM);
     return Reap();
   }
@@ -523,7 +533,7 @@ void TestSigtermThenSighupWritesEverythingAndExitsCleanly() {
       2000, [&] { return config.Synced(); }, [&] { config.Dispatch(); }));
   // Still inside the debounce, so only the flush on SIGTERM can write it; a
   // slow turn may pass the second first, and then there is nothing to tell.
-  if (NowMs() - edited < 900) {
+  if (NowMs() - edited < kDebounceMs - kDebounceLeewayMs) {
     CHECK(!Contains(Slurp(h.File(1)), "count 42"));
   }
   ::kill(h.Pid(), SIGTERM);
@@ -1155,21 +1165,27 @@ struct Wide {
   std::string i;
 };
 
+// The schema of nine strings of up to 4096 bytes: nine of the large ones pass
+// R8's values limit, seven do not.
+std::expected<Schema<Wide>, solibre::config::Error> WideSchema() {
+  return Schema<Wide>::Builder(1)
+      .Key("a", &Wide::a, MaxLength{4096})
+      .Key("b", &Wide::b, MaxLength{4096})
+      .Key("c", &Wide::c, MaxLength{4096})
+      .Key("d", &Wide::d, MaxLength{4096})
+      .Key("e", &Wide::e, MaxLength{4096})
+      .Key("f", &Wide::f, MaxLength{4096})
+      .Key("g", &Wide::g, MaxLength{4096})
+      .Key("h", &Wide::h, MaxLength{4096})
+      .Key("i", &Wide::i, MaxLength{4096})
+      .Build();
+}
+
 // R8: an Edit that would pass the values limit applies none of its keys.
 void TestAnEditPastTheValuesLimitAppliesNoneOfItsKeys() {
   Harness h("/tmp/solibre-test");
   h.Start();
-  auto built = Schema<Wide>::Builder(1)
-                   .Key("a", &Wide::a, MaxLength{4096})
-                   .Key("b", &Wide::b, MaxLength{4096})
-                   .Key("c", &Wide::c, MaxLength{4096})
-                   .Key("d", &Wide::d, MaxLength{4096})
-                   .Key("e", &Wide::e, MaxLength{4096})
-                   .Key("f", &Wide::f, MaxLength{4096})
-                   .Key("g", &Wide::g, MaxLength{4096})
-                   .Key("h", &Wide::h, MaxLength{4096})
-                   .Key("i", &Wide::i, MaxLength{4096})
-                   .Build();
+  const auto built = WideSchema();
   CHECK(built.has_value());
   if (!built.has_value()) {
     return;
@@ -1215,15 +1231,7 @@ std::set<std::string> OwnSockets() {
 void TestAConfigPastTheUnsentLimitDropsItsConnectionAndSendsItsEditsAgain() {
   Harness h("/tmp/solibre-test");
   h.Start();
-  auto built = Schema<Wide>::Builder(1)
-                   .Key("a", &Wide::a, MaxLength{4096})
-                   .Key("b", &Wide::b, MaxLength{4096})
-                   .Key("c", &Wide::c, MaxLength{4096})
-                   .Key("d", &Wide::d, MaxLength{4096})
-                   .Key("e", &Wide::e, MaxLength{4096})
-                   .Key("f", &Wide::f, MaxLength{4096})
-                   .Key("g", &Wide::g, MaxLength{4096})
-                   .Build();
+  const auto built = WideSchema();
   CHECK(built.has_value());
   if (!built.has_value()) {
     return;
@@ -1238,16 +1246,22 @@ void TestAConfigPastTheUnsentLimitDropsItsConnectionAndSendsItsEditsAgain() {
   // doesn't read: the socket fills, then the library keeps the rest, until it
   // passes 256 KiB.
   std::string last;
-  for (int round = 0; round < 200 && OwnSockets() == before; ++round) {
-    last.assign(4000, static_cast<char>('a' + (round % 26)));
+  int rounds = 0;
+  for (; rounds < kMostUnsentRounds && OwnSockets() == before; ++rounds) {
+    last.assign(4000, static_cast<char>('a' + (rounds % 26)));
     config.Edit([&last](Wide &values) {
       values.a = values.b = values.c = values.d = last;
       values.e = values.f = values.g = last;
     });
-    PumpUntil(70, [] { return false; }, pump);
+    PumpUntil(kPastMergeSpacingMs, [] { return false; }, pump);
   }
   const std::set<std::string> after = OwnSockets();
-  CHECK(after != before);
+  // The Config's own socket is released. Each round adds under 28 KB past
+  // what the socket took, so 256 KiB is not passed sooner.
+  CHECK(rounds >= 10);
+  for (const std::string &socket : before) {
+    CHECK(!after.contains(socket));
+  }
   CHECK(!last.empty());
   CHECK(::kill(h.Pid(), SIGCONT) == 0);
   CHECK(FileHolds(h.File(1, kApp, "wide"), "g \"" + last + "\"", 8000, pump));
@@ -1509,6 +1523,44 @@ void TestARefusedReconnectPrintsOneLineAndStopsTheConfig() {
   CHECK(h.Stop() == 0);
 }
 
+// R18: a `write` the server refuses `limit`, for more than 1000 in a second,
+// prints one line and stops the Config, which goes on serving its values.
+void TestAWriteRefusedForTheRateLimitPrintsOneLineAndStopsTheConfig() {
+  Harness h("/tmp/solibre-test");
+  h.Start();
+  // A manual-save Config's Save sends at once, with no 50 ms between sends.
+  Config<SettingsV1> config = OpenOrDie(h, SchemaV1(), kApp, "settings", false);
+  const auto pump = [&] { config.Dispatch(); };
+  CHECK(PumpUntil(2000, [&] { return config.Synced(); }, pump));
+  StderrCapture capture(h.Scratch("stderr"));
+  const auto refused = [&] {
+    return Contains(Slurp(h.Scratch("stderr")), "refused: limit");
+  };
+  constexpr int kMostBatches = 400;
+  constexpr int kBatchSaves = 50;
+  for (int batch = 0; batch < kMostBatches && !refused(); ++batch) {
+    // Replies are read as they come, so none is held long enough to end the
+    // connection (R46) before the limit is passed.
+    for (int save = 0; save < kBatchSaves; ++save) {
+      const int count = ((batch + save) % 9) + 2;
+      config.Edit([count](SettingsV1 &values) { values.count = count; });
+      config.Save();
+      config.Dispatch();
+    }
+  }
+  CHECK(PumpUntil(5000, refused, pump));
+  PumpUntil(300, [] { return false; }, pump);
+  const std::string line = capture.Text();
+  CHECK(line == "config: org.solibre.config-test settings: refused: limit\n");
+  // It has stopped: its Edit is served and sent nowhere.
+  CHECK(!config.Synced());
+  config.Edit([](SettingsV1 &values) { values.count = 99; });
+  config.Save();
+  PumpUntil(300, [] { return false; }, pump);
+  CHECK(config.Get().count == 99);
+  CHECK(h.Stop() == 0);
+}
+
 // R21: a change is written a second after it, and at once when its config is
 // closed, however recently the file was written.
 void TestAChangeIsWrittenAfterASecondAndAtOnceOnClose() {
@@ -1529,17 +1581,17 @@ void TestAChangeIsWrittenAfterASecondAndAtOnceOnClose() {
   // A slow turn may pass the second before the look: only a prompt look
   // counts.
   if (early) {
-    CHECK(NowMs() - edited > 900);
+    CHECK(NowMs() - edited > kDebounceMs - kDebounceLeewayMs);
   }
   CHECK(FileHolds(h.File(1), "count 2", 2500, pump));
-  CHECK(NowMs() - edited >= 900);
+  CHECK(NowMs() - edited >= kDebounceMs - kDebounceLeewayMs);
   // Just written, and the close still writes the next change at once.
   const double edited_again = NowMs();
   config.Edit([](SettingsV1 &values) { values.count = 3; });
   { const Config<SettingsV1> gone = std::move(config); }
   CHECK(FileHolds(h.File(1), "count 3", 5000));
   // The debounce would write it a second after the Edit, not before.
-  CHECK(NowMs() - edited_again < 1000);
+  CHECK(NowMs() - edited_again < kDebounceMs);
   CHECK(h.Stop() == 0);
 }
 
@@ -1609,8 +1661,10 @@ void TestAHandEditBesideAPendingWriteKeepsBothChanges() {
   // runs again, while the reload of the hand edit is not due for 200 ms: the
   // write meets the changed file first, as R31 says.
   CHECK(::kill(h.Pid(), SIGSTOP) == 0);
-  ::usleep(1300000);
+  ::usleep(kPastDebounceUs);
   std::string text = Slurp(h.File(1));
+  // The write was still pending when the server was held.
+  CHECK(!Contains(text, "count 7"));
   const std::size_t at = text.find("title \"probe\"");
   CHECK(at != std::string::npos);
   text.replace(at, 13, "title \"hand\"");
@@ -1863,6 +1917,13 @@ void TestSeveralClientsWritesApplyInOrderAndEachOtherClientHearsOnce() {
   CHECK(h.Stop() == 0);
 }
 
+// The default size of a socket's send buffer, in bytes.
+std::size_t SendBufferBytes() {
+  std::size_t bytes = 0;
+  std::ifstream("/proc/sys/net/core/wmem_default") >> bytes;
+  return bytes;
+}
+
 // R46: a connection that never reads is ended once more than 64 replies are
 // held, the server answering the others meanwhile; change events merge and
 // never end one.
@@ -1909,15 +1970,21 @@ void TestAClientThatNeverReadsIsEndedAndItsChangeEventsMerge() {
   if (!hi.has_value() || !hw.has_value()) {
     return;
   }
-  constexpr int kWrites = 600;
+  // More change events than the server's send buffer can take (each takes
+  // well over 512 bytes of it), so some are held.
+  const int writes = static_cast<int>(SendBufferBytes() / 512) + 100;
   const std::uint32_t writer_handle = *hw;
-  for (int index = 0; index < kWrites; ++index) {
-    CHECK(writer.WriteKeys(writer_handle, {NumberKey((index % 9) + 1)})
-              .has_value());
+  for (int index = 0; index < writes; ++index) {
+    // The last value is one no earlier write has.
+    CHECK(
+        writer
+            .WriteKeys(writer_handle,
+                       {NumberKey(index == writes - 1 ? 10 : (index % 9) + 1)})
+            .has_value());
   }
   // Until the last write's value is heard, then what is left.
   std::vector<Changed> changes;
-  const std::vector<KeyValue> last{NumberKey(((kWrites - 1) % 9) + 1)};
+  const std::vector<KeyValue> last{NumberKey(10)};
   for (const double deadline = NowMs() + 10000;
        NowMs() < deadline &&
        (changes.empty() || changes.back().changed != last);) {
@@ -1925,11 +1992,10 @@ void TestAClientThatNeverReadsIsEndedAndItsChangeEventsMerge() {
   }
   CHECK(!idle.Ended());
   CHECK(!changes.empty());
-  CHECK(changes.size() < static_cast<std::size_t>(kWrites));
+  CHECK(changes.size() < static_cast<std::size_t>(writes));
   // What is held is merged, so the last event carries the last value.
   if (!changes.empty()) {
-    CHECK(changes.back().changed ==
-          std::vector{NumberKey(((kWrites - 1) % 9) + 1)});
+    CHECK(changes.back().changed == last);
   }
   CHECK(h.Stop() == 0);
 }
@@ -1997,8 +2063,10 @@ void TestAFileThatCantBeReadIsNotWrittenOverAndIsMergedOnceItReads() {
   CHECK(PumpUntil(3000, [&] { return config.Synced(); }, pump));
   CHECK(PumpUntil(
       5000, [&] { return Contains(h.Log(), "Input/output error"); }, pump));
-  // Past the debounce, and the file is as it was.
-  PumpUntil(1500, [] { return false; }, pump);
+  // The third failed read, about 3 s after the open, is past the debounce, so
+  // the write has fallen due and the file is still as it was.
+  CHECK(PumpUntil(
+      8000, [&] { return Contains(h.Log(), "retrying in 4 s"); }, pump));
   CHECK(Contains(Slurp(h.File(1)), "count 5"));
   CHECK(!Contains(Slurp(h.File(1)), "count 9"));
   CHECK(config.Get().title == "probe");
@@ -2148,6 +2216,8 @@ int main(int argc, char **argv) {
        TestAConfigReconnectsWhenTheServerRestartsAndKeepsItsEdits},
       {"TestARefusedReconnectPrintsOneLineAndStopsTheConfig",
        TestARefusedReconnectPrintsOneLineAndStopsTheConfig},
+      {"TestAWriteRefusedForTheRateLimitPrintsOneLineAndStopsTheConfig",
+       TestAWriteRefusedForTheRateLimitPrintsOneLineAndStopsTheConfig},
       {"TestAChangeIsWrittenAfterASecondAndAtOnceOnClose",
        TestAChangeIsWrittenAfterASecondAndAtOnceOnClose},
       {"TestALinkAtTheAppFolderIsNotFollowed",

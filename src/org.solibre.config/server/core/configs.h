@@ -55,11 +55,11 @@ class Configs {
   static constexpr std::size_t kNamesPerApp = 64;
   /// The most failing configs, open or kept, and the most counted for `app`
   /// (R40).
+  static constexpr std::size_t kMaxFailing = 64;
+  static constexpr std::size_t kMaxFailingForApp = 48;
   /// Most items one `Files::Flush` call holds, so the descriptors it keeps
   /// open stay far under the process limit however many configs are unwritten.
   static constexpr std::size_t kFlushChunk = 64;
-  static constexpr std::size_t kMaxFailing = 64;
-  static constexpr std::size_t kMaxFailingForApp = 48;
 
   Configs(Files &files, Watches &watches, Log &log, const Layout &layout)
       : loader_(files, layout, log),

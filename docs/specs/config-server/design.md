@@ -1104,6 +1104,8 @@ Every process here has one thread.
       nine large strings;
     - R15 to R17 over a server restart, and R18's line for an `open`
       refused `limit` on a reconnect, with nothing sent after it;
+    - R18's line for a `write` refused `limit`, from a manual-save Config
+      whose `Edit` and `Save` loop passes 1000 writes in a second;
     - R16's drop past 256 KiB unsent, with the server held by `SIGSTOP`
       while a Config's large Edits fill its socket: the connection is
       replaced and the merged Edits reach the server on the new one;
@@ -1135,8 +1137,9 @@ Every process here has one thread.
     What it leaves out needs init, QEMU, or a message the real server never
     sends: R49, R51 and R53 (init and the sandbox); and what `config-sys`
     covers with a scripted server: R16's drop on a message the library
-    can't decode or that doesn't fit its schema, and R18's refusals of
-    `hello` with `unsupported-version` and of a `write`.
+    can't decode or that doesn't fit its schema, and R18's refusal of
+    `hello` with `unsupported-version`. R18's `write` refusal is reached
+    through the server's limit of 1000 writes a second.
   - **`config-sys`:** `test_engine` against a scripted server on a socket
     pair. It covers `EventFd` readiness, Open's 1 second wait, the
     non-blocking sends and R18's line; two `changed` in one Dispatch
@@ -1436,3 +1439,4 @@ whose name has a folder.
 | 2026-11-17 | Library, Testing | Destruction of a `Config` shuts reading and reads away the unread messages of the server before closing; the integration test gains a scenario for each of R6 to R18, R21 to R23, R29, R31, R34 to R37, R39 and R44 to R46, and its Testing paragraph names what stays with `config-sys` and `test_states` | spec-reviewer 3 (rebuild 1): R62 named ids the test didn't cover; user decision to cover them. The scenario for R12 found the reset: a closing socket with an unread reply made the server lose the Edit it hadn't read |
 | 2026-11-17 | Server edges, Server core, Testing | `Server` reads a connection before it sends to it, and a send that fails for good drops what is held and goes on reading, so a closing client's last `write` and `close` are heard (R12, R21); `FlushAll` hands `Files::Flush` at most 64 items at a time, and `Write` is a `Flush` of one; the Hand edit flow names R30's 200 ms quiet and 800 ms cap; the integration list drops an R52 flush scenario that `test_config_files` and `test_states` pin | bug-reviewer 1, resource-leak-reviewer 1, cleanliness-reviewer 1 and 2, spec-reviewer 3 and 4 (rebuild 2): two descriptors an item for a batch past about 450 configs failed with `EMFILE`; the drain still lost a write when the server sent first |
 | 2026-11-17 | Testing | The integration test gains an R41 scenario through a forwarding `Files` with a failing `Read`, and holds the server with `SIGSTOP` for R31 and R12 instead of racing a timing window; its waits are on what is seen; the leave-out paragraph no longer names R41 | spec-reviewer 1, test-reviewer 1, 2 and 3 (rebuild 2); the R62 wording is left to the user |
+| 2026-11-17 | Testing | The R16 unsent-drop scenario and the leave-out paragraph are added; the leave-out paragraph names only R16's undecodable or misfit message and R18's `unsupported-version` as left to `config-sys`, and a scenario covers R18's `write` refusal through the 1000 writes a second limit, settling the R62 wording | spec-reviewer 1 and 3 (rebuild 3) |
