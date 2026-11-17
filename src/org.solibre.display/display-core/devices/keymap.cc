@@ -1,13 +1,11 @@
 // xkbcommon behind the keymap.
 #include "devices/keymap.h"
 
-#include <xkbcommon/xkbcommon-keysyms.h>
 #include <xkbcommon/xkbcommon.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
