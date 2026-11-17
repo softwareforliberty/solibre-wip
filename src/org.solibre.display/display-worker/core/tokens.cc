@@ -40,38 +40,58 @@ const Value *ByName(const std::map<std::string, Value> &tokens,
   return found == tokens.end() ? nullptr : &found->second;
 }
 
+// A decimal read a character at a time: digits with at most a fractional part
+// after a point, from 0 to 1000.
+class Decimal {
+ public:
+  // Takes the next character; false when it cannot continue a decimal that
+  // stays within the limit.
+  bool Take(char c) {
+    if (c == '.' && !seen_point_ && digits_ > 0) {
+      seen_point_ = true;
+      digits_ = 0;
+      return true;
+    }
+    if (c < '0' || c > '9') {
+      return false;
+    }
+    ++digits_;
+    if (seen_point_) {
+      place_ /= kTen;
+      fraction_ += (c - '0') * place_;
+    } else {
+      whole_ = (whole_ * kTen) + (c - '0');
+    }
+    return whole_ <= kMaxRadius;
+  }
+
+  // The value, when at least one digit was taken and it is within the limit.
+  [[nodiscard]] std::optional<double> Value() const {
+    const double value = whole_ + fraction_;
+    if (digits_ == 0 || value > kMaxRadius) {
+      return std::nullopt;
+    }
+    return value;
+  }
+
+ private:
+  double whole_ = 0;
+  double fraction_ = 0;
+  double place_ = 1;
+  bool seen_point_ = false;
+  std::size_t digits_ = 0;
+};
+
 // A decimal, digits with at most a fractional part after a point, from 0 to
 // 1000; nothing for any other text.
 std::optional<double> ParseRadius(std::string_view text) {
-  double whole = 0;
-  double fraction = 0;
-  double place = 1;
-  bool seen_point = false;
-  std::size_t digits = 0;
+  Decimal decimal;
   for (const char c : text) {
-    if (c == '.' && !seen_point && digits > 0) {
-      seen_point = true;
-      digits = 0;
-    } else if (c >= '0' && c <= '9') {
-      ++digits;
-      if (seen_point) {
-        place /= kTen;
-        fraction += (c - '0') * place;
-      } else {
-        whole = (whole * kTen) + (c - '0');
-      }
-      if (whole > kMaxRadius) {
-        return std::nullopt;
-      }
-    } else {
+    if (!decimal.Take(c)) {
       return std::nullopt;
     }
   }
-  const double value = whole + fraction;
-  if (digits == 0 || value > kMaxRadius) {
-    return std::nullopt;
-  }
-  return value;
+  return decimal.Value();
 }
 
 // The id of the font token, its place among the theme's sorted names.

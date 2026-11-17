@@ -167,6 +167,32 @@ bool Ready(const pollfd &entry, int events) {
   return (entry.revents & events) != 0;
 }
 
+// Takes what the signal descriptor holds: true when the helper is told to
+// stop, once the connection has ended.
+bool TakeStop(int signal_fd, std::optional<HelperConnection> &connection,
+              const Ports &ports) {
+  const Signals signals = TakeSignals(signal_fd);
+  if (signals.terminate) {
+    End(connection, ports);
+  } else if (signals.child_ended) {
+    ReapChildren(connection, ports);
+  }
+  return signals.terminate;
+}
+
+// Serves the connection's next message when it has one to give, and ends the
+// connection when it is over; whether it had.
+bool ServeReady(std::optional<HelperConnection> &connection,
+                const pollfd &entry, const Ports &ports, const LogLine &log) {
+  if (!connection || !Ready(entry, POLLIN | POLLHUP | POLLERR)) {
+    return false;
+  }
+  if (!ServeMessage(*connection, log)) {
+    End(connection, ports);
+  }
+  return true;
+}
+
 }  // namespace
 
 std::expected<void, int> Serve(int listener, int signal_fd, uid_t display_uid,
@@ -183,20 +209,10 @@ std::expected<void, int> Serve(int listener, int signal_fd, uid_t display_uid,
     if (::poll(fds.data(), fds.size(), -1) == -1 && errno != EINTR) {
       return std::unexpected(errno);
     }
-    if (Ready(fds[0], POLLIN)) {
-      const Signals signals = TakeSignals(signal_fd);
-      if (signals.terminate) {
-        End(connection, ports);
-        return {};
-      }
-      if (signals.child_ended) {
-        ReapChildren(connection, ports);
-      }
+    if (Ready(fds[0], POLLIN) && TakeStop(signal_fd, connection, ports)) {
+      return {};
     }
-    if (connection && Ready(fds[2], POLLIN | POLLHUP | POLLERR)) {
-      if (!ServeMessage(*connection, log)) {
-        End(connection, ports);
-      }
+    if (ServeReady(connection, fds[2], ports, log)) {
       // The next round takes whatever the connection still has, a hang-up
       // behind this message, before it takes a new one.
       continue;

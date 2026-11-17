@@ -7,10 +7,11 @@
 #include <solibre/paths.h>
 
 #include <cerrno>
+#include <expected>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include "core/messages.h"
 #include "shared/runtime_layout.h"
@@ -29,7 +30,6 @@ namespace {
 
 using solibre::display::DeviceTable;
 using solibre::display::DisplayIds;
-using solibre::display::LayoutEntry;
 
 constexpr DisplayIds kDisplay{SOLIBRE_IDENTITY_DISPLAY_UID,
                               SOLIBRE_IDENTITY_DISPLAY_GID};
@@ -40,11 +40,58 @@ constexpr DisplayIds kApp{SOLIBRE_IDENTITY_APP_UID, SOLIBRE_IDENTITY_APP_GID};
 // The bundle the two programs are in.
 constexpr std::string_view kDisplayBundle = "org.solibre.display";
 
-// Prints the helper's line for a failed step and gives the exit status.
-int Fail(std::string_view what, int error) {
-  solibre::display::PrintLine(solibre::display::FailureMessage(
-      what, solibre::display::ErrorText(error)));
+// The line the helper prints for a failed step.
+std::string Line(std::string_view what, int error) {
+  return solibre::display::FailureMessage(what,
+                                          solibre::display::ErrorText(error));
+}
+
+// Prints a line and gives the exit status of a failure.
+int Report(std::string_view line) {
+  solibre::display::PrintLine(line);
   return 1;
+}
+
+int Fail(std::string_view what, int error) { return Report(Line(what, error)); }
+
+// Makes the runtime folder; the line to print when it cannot be made.
+std::optional<std::string> MakeRuntime() {
+  const auto machine =
+      solibre::display::OpenFolder(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE);
+  if (!machine) {
+    return Line(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, machine.error());
+  }
+  if (const auto error = solibre::display::MakeRuntimeFolder(
+          machine->Get(), SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE,
+          solibre::display::RuntimeLayout({kDisplay, kWorker, kApp}))) {
+    return error->Message();
+  }
+  return std::nullopt;
+}
+
+// The two programs the helper starts, opened while the privileges that find
+// them remain.
+struct Programs {
+  solibre::display::UniqueFd worker;
+  solibre::display::UniqueFd client;
+};
+
+std::expected<Programs, std::string> OpenPrograms() {
+  const std::string folder = solibre::display::JoinPath(
+      {SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES, kDisplayBundle});
+  auto worker = solibre::display::OpenProgram(
+      solibre::display::JoinPath({folder, solibre::display::kWorkerCommand}));
+  auto client = solibre::display::OpenProgram(solibre::display::JoinPath(
+      {folder, solibre::display::kTestClientCommand}));
+  if (!worker) {
+    return std::unexpected(
+        Line(solibre::display::kWorkerCommand, worker.error()));
+  }
+  if (!client) {
+    return std::unexpected(
+        Line(solibre::display::kTestClientCommand, client.error()));
+  }
+  return Programs{*std::move(worker), *std::move(client)};
 }
 
 }  // namespace
@@ -54,17 +101,8 @@ int main() {
   if (!stop) {
     return Fail("signalfd", stop.error());
   }
-  const auto machine =
-      solibre::display::OpenFolder(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE);
-  if (!machine) {
-    return Fail(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, machine.error());
-  }
-  const std::vector<LayoutEntry> layout =
-      solibre::display::RuntimeLayout({kDisplay, kWorker, kApp});
-  if (const auto error = solibre::display::MakeRuntimeFolder(
-          machine->Get(), SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, layout)) {
-    solibre::display::PrintLine(error->Message());
-    return 1;
+  if (const auto line = MakeRuntime()) {
+    return Report(*line);
   }
   const std::string socket_path = solibre::display::JoinPath(
       {SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, solibre::display::kSocketPath});
@@ -75,19 +113,9 @@ int main() {
   if (!listener) {
     return Fail("bind", listener.error());
   }
-  // The programs are opened while the privileges that find them remain.
-  const std::string programs = solibre::display::JoinPath(
-      {SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES, kDisplayBundle});
-  auto worker_program = solibre::display::OpenProgram(
-      solibre::display::JoinPath({programs, solibre::display::kWorkerCommand}));
-  if (!worker_program) {
-    return Fail(solibre::display::kWorkerCommand, worker_program.error());
-  }
-  auto client_program =
-      solibre::display::OpenProgram(solibre::display::JoinPath(
-          {programs, solibre::display::kTestClientCommand}));
-  if (!client_program) {
-    return Fail(solibre::display::kTestClientCommand, client_program.error());
+  auto programs = OpenPrograms();
+  if (!programs) {
+    return Report(programs.error());
   }
   if (const auto error = solibre::display::DropPrivileges()) {
     return Fail(error->what, error->error);
@@ -103,7 +131,7 @@ int main() {
   DeviceTable devices(root->Get(), SOLIBRE_PATH_VIRTUAL_KERNEL,
                       SOLIBRE_PATH_VIRTUAL_DEVICES);
   solibre::display::ProcessTable processes(
-      std::move(*worker_program), std::move(*client_program),
+      std::move(programs->worker), std::move(programs->client),
       {kWorker.uid, kWorker.gid}, {kApp.uid, kApp.gid},
       SOLIBRE_PATH_VIRTUAL_PROCESSES);
   const auto served = solibre::display::Serve(

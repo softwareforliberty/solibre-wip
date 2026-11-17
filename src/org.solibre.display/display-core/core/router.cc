@@ -50,6 +50,16 @@ void Send(std::vector<Routed> &out, const WindowKey &window,
   out.emplace_back(ToWorker{window, std::move(message)});
 }
 
+// The pointer's motion to a window, when the window is there.
+void SendMotion(std::vector<Routed> &out, const WindowStack &stack,
+                const WindowKey &key, const PointF &position) {
+  if (const Window *window = stack.Find(key)) {
+    Send(out, key,
+         PointerAt(*window, worker::PointerKind::kMotion, worker::Button::kNone,
+                   position));
+  }
+}
+
 void AddRedraw(std::vector<Routed> &out, const WindowStack &stack,
                const std::optional<WindowKey> &key) {
   if (const Window *window = key ? stack.Find(*key) : nullptr) {
@@ -120,26 +130,11 @@ void InputRouter::Forget(const WindowKey &key) {
 void InputRouter::OnMotion(const InputEvent &event, const PointF &position,
                            WindowStack &stack, std::vector<Routed> &out) {
   switch (grab_) {
-    case Grab::kMove: {
-      const int dx = static_cast<int>(std::lround(position.x - last_.x));
-      const int dy = static_cast<int>(std::lround(position.y - last_.y));
-      if (const Window *window = stack.Find(grabbed_);
-          window != nullptr && (dx != 0 || dy != 0)) {
-        const PixelRect before = FrameOf(window->content);
-        stack.MoveBy(grabbed_, dx, dy);
-        out.emplace_back(Redraw{before});
-        AddRedraw(out, stack, grabbed_);
-        last_.x += dx;
-        last_.y += dy;
-      }
+    case Grab::kMove:
+      MoveGrabbed(position, stack, out);
       return;
-    }
     case Grab::kWindow:
-      if (const Window *window = stack.Find(grabbed_)) {
-        Send(out, grabbed_,
-             PointerAt(*window, worker::PointerKind::kMotion,
-                       worker::Button::kNone, position));
-      }
+      SendMotion(out, stack, grabbed_, position);
       return;
     case Grab::kCard:
       out.emplace_back(ToCard{event});
@@ -149,20 +144,32 @@ void InputRouter::OnMotion(const InputEvent &event, const PointF &position,
     case Grab::kNone:
       break;
   }
-  const bool entered = [&] {
-    const auto before = inside_;
-    Cross(position, stack, out);
-    return inside_ && inside_ != before;
-  }();
+  const auto before = inside_;
+  Cross(position, stack, out);
+  const bool entered = inside_ && inside_ != before;
   if (!stack.At(position)) {
     out.emplace_back(ToCard{event});
   } else if (inside_ && !entered) {
-    if (const Window *window = stack.Find(*inside_)) {
-      Send(out, *inside_,
-           PointerAt(*window, worker::PointerKind::kMotion,
-                     worker::Button::kNone, position));
-    }
+    SendMotion(out, stack, *inside_, position);
   }
+}
+
+// Moves the window a title bar's press grabbed by the whole pixels the pointer
+// has moved since, keeping the rest of a move for the next motion.
+void InputRouter::MoveGrabbed(const PointF &position, WindowStack &stack,
+                              std::vector<Routed> &out) {
+  const int dx = static_cast<int>(std::lround(position.x - last_.x));
+  const int dy = static_cast<int>(std::lround(position.y - last_.y));
+  const Window *window = stack.Find(grabbed_);
+  if (window == nullptr || (dx == 0 && dy == 0)) {
+    return;
+  }
+  const PixelRect before = FrameOf(window->content);
+  stack.MoveBy(grabbed_, dx, dy);
+  out.emplace_back(Redraw{before});
+  AddRedraw(out, stack, grabbed_);
+  last_.x += dx;
+  last_.y += dy;
 }
 
 // Sends `leave` and `enter` as the pointer crosses into and out of content
@@ -277,13 +284,27 @@ void InputRouter::Release(const PointerButton &button, const PointF &position,
   if (held_ > 0) {
     --held_;
   }
+  if (grab_ == Grab::kNone) {
+    if (!stack.At(position)) {
+      out.emplace_back(ToCard{PointerButton{button.button, false}});
+    }
+    return;
+  }
+  EndGrab(button, position, stack, out);
+  if (held_ == 0) {
+    grab_ = Grab::kNone;
+    Cross(position, stack, out);
+  }
+}
+
+// Gives a release to what the press grabbed: the card, the window, a move
+// that ends with the left button, or the close button's click.
+void InputRouter::EndGrab(const PointerButton &button, const PointF &position,
+                          WindowStack &stack, std::vector<Routed> &out) {
   const bool left = button.button == Button::kLeft;
   switch (grab_) {
     case Grab::kNone:
-      if (!stack.At(position)) {
-        out.emplace_back(ToCard{PointerButton{button.button, false}});
-      }
-      return;
+      break;
     case Grab::kCard:
       out.emplace_back(ToCard{PointerButton{button.button, false}});
       break;
@@ -301,17 +322,19 @@ void InputRouter::Release(const PointerButton &button, const PointF &position,
       break;
     case Grab::kClose:
       if (left) {
-        const auto hit = stack.At(position);
-        if (hit && hit->window == grabbed_ && hit->part == Part::kCloseButton) {
-          Send(out, grabbed_, worker::Close{grabbed_.id});
-        }
+        ClickClose(position, stack, out);
         held_ = 0;
       }
       break;
   }
-  if (held_ == 0) {
-    grab_ = Grab::kNone;
-    Cross(position, stack, out);
+}
+
+// Asks the window to close when the release is over its close button.
+void InputRouter::ClickClose(const PointF &position, const WindowStack &stack,
+                             std::vector<Routed> &out) const {
+  const auto hit = stack.At(position);
+  if (hit && hit->window == grabbed_ && hit->part == Part::kCloseButton) {
+    Send(out, grabbed_, worker::Close{grabbed_.id});
   }
 }
 

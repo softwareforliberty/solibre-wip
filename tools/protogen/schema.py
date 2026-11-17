@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 
 from tools.kdlnodes.nodes import RawNode
 from tools.protogen import layout
@@ -48,12 +49,44 @@ class SchemaError(Exception):
         self.problem = problem
 
 
+@dataclass
+class _Parts:
+    """What the interface's children have given so far."""
+
+    max_size: int
+    sides: list[str] = field(default_factory=list)
+    enums: dict[str, Enum] = field(default_factory=dict)
+    structs: dict[str, Struct] = field(default_factory=dict)
+    messages: dict[str, Message] = field(default_factory=lambda: {"hello": _HELLO})
+    # Enums, structs and messages become C++ types in one namespace.
+    taken: dict[str, str] = field(default_factory=lambda: {"hello": "message"})
+
+
 def check(nodes: Sequence[RawNode]) -> Interface:
     """Check the nodes in order and return the interface, `hello` added.
 
     Raises:
         SchemaError: At the first node that breaks a rule.
     """
+    top, name, version, max_size = _head(nodes)
+    parts = _Parts(max_size)
+    for index, node in enumerate(top.children, 1):
+        _add(parts, node, f"node {index}")
+    if len(parts.sides) != 2:
+        raise SchemaError(name, "malformed node")
+    return Interface(
+        name,
+        version,
+        max_size,
+        (parts.sides[0], parts.sides[1]),
+        tuple(parts.enums.values()),
+        tuple(parts.structs.values()),
+        tuple(parts.messages.values()),
+    )
+
+
+def _head(nodes: Sequence[RawNode]) -> tuple[RawNode, str, int, int]:
+    """Return the `interface` node, its name, version and largest message."""
     if len(nodes) != 1 or nodes[0].name != "interface":
         raise SchemaError("node 1" if nodes else "node 0", "malformed node")
     top = nodes[0]
@@ -63,42 +96,31 @@ def check(nodes: Sequence[RawNode]) -> Interface:
     max_size = _int_prop(top, "max-size", name)
     if not 1 <= version <= _U16_MAX or max_size < 1:
         raise SchemaError(name, "out of range")
-    sides: list[str] = []
-    enums: dict[str, Enum] = {}
-    structs: dict[str, Struct] = {}
-    messages: dict[str, Message] = {"hello": _HELLO}
-    taken: dict[str, str] = {"hello": "message"}
-    for index, node in enumerate(top.children, 1):
-        where = f"node {index}"
-        if node.name == "side":
-            if len(sides) == 2 or len(taken) > 1:
-                raise SchemaError(where, "malformed node")
-            sides.append(_side(node, where, sides))
-        elif len(sides) != 2:
+    return top, name, version, max_size
+
+
+def _add(parts: _Parts, node: RawNode, where: str) -> None:
+    """Add one child of the interface: both sides first, then the rest."""
+    if node.name == "side":
+        if len(parts.sides) == 2 or len(parts.taken) > 1:
             raise SchemaError(where, "malformed node")
-        elif node.name == "enum":
-            item = _enum(node, where, taken)
-            enums[item.name] = item
-        elif node.name == "struct":
-            struct = _struct(node, where, taken, enums)
-            structs[struct.name] = struct
-        elif node.name == "message":
-            message = _message(node, where, taken, enums, structs, sides)
-            _check_message(message, messages, structs, max_size)
-            messages[message.name] = message
-        else:
-            raise SchemaError(where, "malformed node")
-    if len(sides) != 2:
-        raise SchemaError(name, "malformed node")
-    return Interface(
-        name,
-        version,
-        max_size,
-        (sides[0], sides[1]),
-        tuple(enums.values()),
-        tuple(structs.values()),
-        tuple(messages.values()),
-    )
+        parts.sides.append(_side(node, where, parts.sides))
+    elif len(parts.sides) != 2:
+        raise SchemaError(where, "malformed node")
+    elif node.name == "enum":
+        item = _enum(node, where, parts.taken)
+        parts.enums[item.name] = item
+    elif node.name == "struct":
+        struct = _struct(node, where, parts.taken, parts.enums)
+        parts.structs[struct.name] = struct
+    elif node.name == "message":
+        message = _message(
+            node, where, parts.taken, parts.enums, parts.structs, parts.sides
+        )
+        _check_message(message, parts.messages, parts.structs, parts.max_size)
+        parts.messages[message.name] = message
+    else:
+        raise SchemaError(where, "malformed node")
 
 
 def _check_message(
@@ -163,14 +185,7 @@ def _enum(node: RawNode, where: str, taken: dict[str, str]) -> Enum:
     _claim(taken, name, "enum")
     values: list[tuple[str, int]] = []
     for child in node.children:
-        if child.name != "value" or len(child.args) != 2 or child.annotated:
-            raise SchemaError(name, "malformed node")
-        label = _valid_name(child.args[0], name)
-        number = child.args[1]
-        if isinstance(number, bool) or not isinstance(number, int):
-            raise SchemaError(name, "malformed node")
-        if child.props or child.children:
-            raise SchemaError(name, "malformed node")
+        label, number = _enum_value(child, name)
         if any(label == seen or number == n for seen, n in values):
             raise SchemaError(label, "duplicate")
         if not 0 <= number <= 255:
@@ -179,6 +194,18 @@ def _enum(node: RawNode, where: str, taken: dict[str, str]) -> Enum:
     if not 1 <= len(values) <= 256:
         raise SchemaError(name, "out of range")
     return Enum(name, tuple(values))
+
+
+def _enum_value(child: RawNode, name: str) -> tuple[str, int]:
+    if child.name != "value" or len(child.args) != 2 or child.annotated:
+        raise SchemaError(name, "malformed node")
+    label = _valid_name(child.args[0], name)
+    number = child.args[1]
+    if isinstance(number, bool) or not isinstance(number, int):
+        raise SchemaError(name, "malformed node")
+    if child.props or child.children:
+        raise SchemaError(name, "malformed node")
+    return label, number
 
 
 def _struct(
@@ -237,13 +264,7 @@ def _field(
     in_struct: bool,
 ) -> Field:
     name = _valid_name(node.args[0], "field")
-    kind = node.args[1]
-    if not isinstance(kind, str) or node.annotated:
-        raise SchemaError(name, "malformed node")
-    if kind not in (*INTEGER_BITS, *_SCALARS):
-        raise SchemaError(name, "unknown type")
-    if in_struct and kind in ("fd", "memfd", "list"):
-        raise SchemaError(name, "unknown type")
+    kind = _kind(node, name, in_struct)
     _only_props(node, ("min", "max", "of"), name)
     low = _opt_int(node, "min", name)
     high = _opt_int(node, "max", name)
@@ -254,6 +275,18 @@ def _field(
             raise SchemaError(name, "malformed node")
         return Field(name, BoolType() if kind == "bool" else FdType())
     return _sized(node, name, kind, low, high, enums, structs)
+
+
+def _kind(node: RawNode, name: str, in_struct: bool) -> str:
+    """The field's type name; a struct's fields hold no fd, memfd or list."""
+    kind = node.args[1]
+    if not isinstance(kind, str) or node.annotated:
+        raise SchemaError(name, "malformed node")
+    if kind not in (*INTEGER_BITS, *_SCALARS):
+        raise SchemaError(name, "unknown type")
+    if in_struct and kind in ("fd", "memfd", "list"):
+        raise SchemaError(name, "unknown type")
+    return kind
 
 
 def _opt_int(node: RawNode, key: str, name: str) -> int | None:
@@ -281,21 +314,9 @@ def _sized(
     structs: dict[str, Struct],
 ) -> Field:
     reference = node.props.get("of")
-    field_type: FieldType
     if kind == "enum":
-        if low is not None or high is not None:
-            raise SchemaError(name, "malformed node")
-        if not isinstance(reference, str) or reference not in enums:
-            raise SchemaError(name, "unknown enum")
-        return Field(name, EnumType(reference))
-    if kind == "list":
-        if not isinstance(reference, str) or reference not in structs:
-            raise SchemaError(name, "unknown struct")
-        field_type = ListType(reference)
-    else:
-        if reference is not None:
-            raise SchemaError(name, "malformed node")
-        field_type = StringType() if kind == "string" else MemfdType()
+        return _enum_field(name, low, high, reference, enums)
+    field_type = _sized_type(name, kind, reference, structs)
     if high is None:
         raise SchemaError(name, "missing max")
     default_low = 1 if kind == "memfd" else 0
@@ -304,3 +325,29 @@ def _sized(
     if not default_low <= low <= high <= limit:
         raise SchemaError(name, "out of range")
     return Field(name, field_type, low, high)
+
+
+def _enum_field(
+    name: str,
+    low: int | None,
+    high: int | None,
+    reference: object,
+    enums: dict[str, Enum],
+) -> Field:
+    if low is not None or high is not None:
+        raise SchemaError(name, "malformed node")
+    if not isinstance(reference, str) or reference not in enums:
+        raise SchemaError(name, "unknown enum")
+    return Field(name, EnumType(reference))
+
+
+def _sized_type(
+    name: str, kind: str, reference: object, structs: dict[str, Struct]
+) -> FieldType:
+    if kind == "list":
+        if not isinstance(reference, str) or reference not in structs:
+            raise SchemaError(name, "unknown struct")
+        return ListType(reference)
+    if reference is not None:
+        raise SchemaError(name, "malformed node")
+    return StringType() if kind == "string" else MemfdType()

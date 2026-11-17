@@ -47,14 +47,7 @@ std::string CoreSession::Missing() const {
 std::expected<std::optional<CoreHandshake>, std::string> CoreSession::OnMessage(
     worker::FromCore message) {
   if (const auto *hello = std::get_if<worker::Hello>(&message)) {
-    if (wants_ != Wants::kHello) {
-      return Problem("unexpected hello");
-    }
-    if (!worker::Agree(*hello)) {
-      return Problem("no common version");
-    }
-    wants_ = first_ ? Wants::kStart : Wants::kTheme;
-    return std::nullopt;
+    return OnHello(*hello);
   }
   if (const auto *start = std::get_if<worker::Start>(&message);
       start != nullptr && wants_ == Wants::kStart) {
@@ -71,6 +64,18 @@ std::expected<std::optional<CoreHandshake>, std::string> CoreSession::OnMessage(
     return OnFont(std::move(*font));
   }
   return Problem(Missing());
+}
+
+std::expected<std::optional<CoreHandshake>, std::string> CoreSession::OnHello(
+    const worker::Hello &hello) {
+  if (wants_ != Wants::kHello) {
+    return Problem("unexpected hello");
+  }
+  if (!worker::Agree(hello)) {
+    return Problem("no common version");
+  }
+  wants_ = first_ ? Wants::kStart : Wants::kTheme;
+  return std::nullopt;
 }
 
 std::expected<std::optional<CoreHandshake>, std::string> CoreSession::OnTheme(

@@ -296,6 +296,11 @@ std::expected<std::int32_t, int> ProcessTable::Start(
     RunChild(image, ids, fds, ends, argv.data(), envp.data());
   }
   gate_read.Reset();
+  return Adopt(pid, gate_write.Get(), ids.uid);
+}
+
+std::expected<std::int32_t, int> ProcessTable::Adopt(pid_t pid, int gate_write,
+                                                     uid_t uid) {
   UniqueFd pidfd(open_pidfd_(pid));
   if (!pidfd.Valid()) {
     // The write end closes unwritten: the child reads end-of-file and ends
@@ -303,10 +308,10 @@ std::expected<std::int32_t, int> ProcessTable::Start(
     // it and says nothing.
     return std::unexpected(errno);
   }
-  if (const auto opened = OpenGate(gate_write.Get()); !opened) {
+  if (const auto opened = OpenGate(gate_write); !opened) {
     return std::unexpected(opened.error());
   }
-  children_.emplace(pid, Child{std::move(pidfd), ids.uid});
+  children_.emplace(pid, Child{std::move(pidfd), uid});
   return pid;
 }
 

@@ -55,6 +55,8 @@ class CoreSession {
   /// The problem for a message that is not the one the handshake wants.
   [[nodiscard]] std::string Missing() const;
 
+  std::expected<std::optional<CoreHandshake>, std::string> OnHello(
+      const protocol::worker::Hello &hello);
   std::expected<std::optional<CoreHandshake>, std::string> OnTheme(
       protocol::worker::Theme theme);
   std::expected<std::optional<CoreHandshake>, std::string> OnFont(

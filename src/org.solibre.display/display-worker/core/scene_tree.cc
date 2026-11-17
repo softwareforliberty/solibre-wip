@@ -7,6 +7,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -38,12 +39,13 @@ std::string Number(std::uint32_t value) { return std::to_string(value); }
 // The node's drawing: everything that shows, which role, label and the links
 // to its parent and children don't.
 bool SameDrawing(const Node &a, const Node &b) {
-  return a.kind == b.kind && a.x == b.x && a.y == b.y && a.width == b.width &&
-         a.height == b.height && a.fill == b.fill && a.border == b.border &&
-         a.border_width == b.border_width && a.radius == b.radius &&
-         a.clip == b.clip && a.text == b.text && a.font == b.font &&
-         a.colour == b.colour && a.align == b.align && a.pixels == b.pixels &&
-         a.pixel_width == b.pixel_width && a.pixel_height == b.pixel_height;
+  const auto drawn = [](const Node &node) {
+    return std::tie(node.kind, node.x, node.y, node.width, node.height,
+                    node.fill, node.border, node.border_width, node.radius,
+                    node.clip, node.text, node.font, node.colour, node.align,
+                    node.pixels, node.pixel_width, node.pixel_height);
+  };
+  return drawn(a) == drawn(b);
 }
 
 // Whether a node's change moves or re-clips what lies below it.
@@ -279,28 +281,50 @@ std::expected<void, std::string> SceneTrees::Handle(
   return {};
 }
 
-std::expected<void, std::string> SceneTrees::Handle(
-    const protocol::app::SetSurface &m, const SurfacePixels &pixels) {
+namespace {
+
+// What is wrong with a surface's size and stride, when something is.
+std::optional<std::string> SurfaceShapeProblem(
+    const protocol::app::SetSurface &m) {
   if (m.pixel_width < 1 || m.pixel_width > kMaxSurfaceSide ||
       m.pixel_height < 1 || m.pixel_height > kMaxSurfaceSide) {
-    return Problem("surface is not from 1 by 1 to 2048 by 2048 pixels");
+    return "surface is not from 1 by 1 to 2048 by 2048 pixels";
   }
   const std::uint32_t row = m.pixel_width * kBytesPerPixel;
   if (m.stride < row || m.stride > row + kMaxStridePadding ||
       m.stride % kBytesPerPixel != 0) {
-    return Problem(
-        "surface stride " + Number(m.stride) +
-        " is not a multiple of 4 from its width in bytes to 256 more");
+    return "surface stride " + Number(m.stride) +
+           " is not a multiple of 4 from its width in bytes to 256 more";
   }
+  return std::nullopt;
+}
+
+// What is wrong with a surface, when something is.
+std::optional<std::string> SurfaceProblem(const protocol::app::SetSurface &m,
+                                          const SurfacePixels &pixels) {
+  if (auto problem = SurfaceShapeProblem(m)) {
+    return problem;
+  }
+  const std::uint32_t row = m.pixel_width * kBytesPerPixel;
   const std::uint64_t needed =
       (static_cast<std::uint64_t>(m.pixel_height - 1) * m.stride) + row;
   if (m.pixels.bytes < needed) {
-    return Problem("surface pixels are fewer than its size says");
+    return "surface pixels are fewer than its size says";
   }
   const std::size_t count =
       static_cast<std::size_t>(m.pixel_width) * m.pixel_height;
   if (pixels == nullptr || pixels->size() != count) {
-    return Problem("surface pixels were not read");
+    return "surface pixels were not read";
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetSurface &m, const SurfacePixels &pixels) {
+  if (const auto problem = SurfaceProblem(m, pixels)) {
+    return Problem(*problem);
   }
   auto target = Target(m.window, m.node, NodeKind::kSurface);
   if (!target) {
@@ -337,12 +361,10 @@ std::expected<void, std::string> SceneTrees::Handle(
 
 namespace {
 
-// What changed in the nodes a window's pending tree touched, against its
-// committed tree: a node's own old and new boxes, and for a change that moves
-// or re-clips what lies below it, the boxes of everything below it too.
-std::vector<NodeChange> ChangesOf(const Tree &was, const Tree &is,
-                                  const std::set<NodeId> &touched) {
-  std::set<NodeId> ids = touched;
+// The nodes below each touched node whose change moves or re-clips what lies
+// below it, in the old tree and the new.
+std::set<NodeId> ShiftedBelow(const Tree &was, const Tree &is,
+                              const std::set<NodeId> &touched) {
   std::set<NodeId> forced;
   for (const NodeId id : touched) {
     const Node *before = was.Find(id);
@@ -353,23 +375,35 @@ std::vector<NodeChange> ChangesOf(const Tree &was, const Tree &is,
     }
     for (const Tree *tree : {&was, &is}) {
       for (const NodeId below : tree->Subtree(id)) {
-        ids.insert(below);
         forced.insert(below);
       }
     }
   }
+  return forced;
+}
+
+// Whether a node that is in one tree or both differs, a forced one always.
+bool Changed(const Node *before, const Node *after, bool forced) {
+  if (before == nullptr && after == nullptr) {
+    return false;
+  }
+  return before == nullptr || after == nullptr || forced ||
+         !SameDrawing(*before, *after);
+}
+
+// What changed in the nodes a window's pending tree touched, against its
+// committed tree: a node's own old and new boxes, and for a change that moves
+// or re-clips what lies below it, the boxes of everything below it too.
+std::vector<NodeChange> ChangesOf(const Tree &was, const Tree &is,
+                                  const std::set<NodeId> &touched) {
+  const std::set<NodeId> forced = ShiftedBelow(was, is, touched);
+  std::set<NodeId> ids = touched;
+  ids.insert(forced.begin(), forced.end());
   std::vector<NodeChange> changes;
   for (const NodeId id : ids) {
-    const Node *before = was.Find(id);
-    const Node *after = is.Find(id);
-    if (before == nullptr && after == nullptr) {
-      continue;
+    if (Changed(was.Find(id), is.Find(id), forced.contains(id))) {
+      changes.push_back({id, BoxIn(was, id), BoxIn(is, id)});
     }
-    if (before != nullptr && after != nullptr && !forced.contains(id) &&
-        SameDrawing(*before, *after)) {
-      continue;
-    }
-    changes.push_back({id, BoxIn(was, id), BoxIn(is, id)});
   }
   return changes;
 }

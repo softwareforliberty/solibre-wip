@@ -368,22 +368,9 @@ void DisplayModel::Handle(WorkerState &state, const worker::Frame &frame) {
   if (const auto replaced = state.OnFrame(frame)) {
     SendTo(state.Id(), worker::Release{*replaced});
   }
-  if (restarting_.erase(window->key) > 0 &&
-      !processes_[state.Id()].unresponsive &&
-      !processes_[state.Id()].app_gone) {
-    window->unresponsive = false;
-    session_.DamageUnits(FrameOf(window->content));
-    MarkRecord();
-  }
+  ClearRestartMark(state, *window);
   const PixelRect box = DeviceBox(window->content, screen_.scale);
-  Region above;
-  const auto &stacked = stack_.BottomToTop();
-  for (auto it = std::ranges::find(stacked, window->key, &Window::key);
-       it != stacked.end(); ++it) {
-    if (it->key != window->key) {
-      above.Add(DeviceBox(FrameOf(it->content), screen_.scale));
-    }
-  }
+  const Region above = CoveredAbove(*window);
   bool on_screen = false;
   for (const worker::Rect &rect : frame.damage) {
     const PixelRect cut = Intersect(
@@ -395,6 +382,31 @@ void DisplayModel::Handle(WorkerState &state, const worker::Frame &frame) {
   if (!on_screen) {
     ShowPending(*window);
   }
+}
+
+// A first frame of a restarted worker, from a worker that answers, lifts the
+// window's mark.
+void DisplayModel::ClearRestartMark(const WorkerState &state, Window &window) {
+  if (restarting_.erase(window.key) > 0 &&
+      !processes_[state.Id()].unresponsive &&
+      !processes_[state.Id()].app_gone) {
+    window.unresponsive = false;
+    session_.DamageUnits(FrameOf(window.content));
+    MarkRecord();
+  }
+}
+
+// What the windows above this one cover of the screen, in device pixels.
+Region DisplayModel::CoveredAbove(const Window &window) const {
+  Region above;
+  const auto &stacked = stack_.BottomToTop();
+  for (auto it = std::ranges::find(stacked, window.key, &Window::key);
+       it != stacked.end(); ++it) {
+    if (it->key != window.key) {
+      above.Add(DeviceBox(FrameOf(it->content), screen_.scale));
+    }
+  }
+  return above;
 }
 
 void DisplayModel::OnAppGone(WorkerState &state) {
@@ -593,6 +605,23 @@ void DisplayModel::OnTime(Millis now) {
           entry->title, output_->Reason(started.error())));
     }
   }
+  RemoveUnansweredCloses(now);
+  for (const AppTable::Expired &lapsed : apps_.TakeExpired(now)) {
+    RemoveWindow(WindowKey{lapsed.app, lapsed.window});
+  }
+  for (auto &[id, process] : processes_) {
+    CheckWatchdog(id, process);
+  }
+  if (const auto due = record_.NextWrite(now); due && *due <= now) {
+    const bool written = output_->WriteRecord(
+        WindowRecord::Text(stack_, PidOf(), screen_.scale));
+    record_.Attempted(now, written);
+  }
+}
+
+// Removes the windows whose worker had its time to close them, and ends a
+// worker with no window left.
+void DisplayModel::RemoveUnansweredCloses(Millis now) {
   std::vector<WindowKey> expired;
   for (const auto &[key, deadline] : closing_) {
     if (deadline <= now) {
@@ -612,17 +641,6 @@ void DisplayModel::OnTime(Millis now) {
     if (!HoldsWindowOf(id)) {
       EndWorker(id);
     }
-  }
-  for (const AppTable::Expired &lapsed : apps_.TakeExpired(now)) {
-    RemoveWindow(WindowKey{lapsed.app, lapsed.window});
-  }
-  for (auto &[id, process] : processes_) {
-    CheckWatchdog(id, process);
-  }
-  if (const auto due = record_.NextWrite(now); due && *due <= now) {
-    const bool written = output_->WriteRecord(
-        WindowRecord::Text(stack_, PidOf(), screen_.scale));
-    record_.Attempted(now, written);
   }
 }
 
@@ -651,29 +669,33 @@ void DisplayModel::FrameShown(std::size_t buffer) {
 
 std::optional<DisplayModel::Millis> DisplayModel::NextDeadline() const {
   std::optional<Millis> earliest = record_.NextWrite(now_);
-  const auto consider = [&earliest](Millis time) {
-    if (!earliest || time < *earliest) {
+  const auto consider = [&earliest](const std::optional<Millis> &time) {
+    if (time && (!earliest || *time < *earliest)) {
       earliest = time;
     }
   };
   for (const auto &entry : closing_) {
     consider(entry.second);
   }
-  if (const auto waiting = startup_.NextDeadline()) {
-    consider(*waiting);
-  }
-  if (const auto awaited = apps_.NextDeadline()) {
-    consider(*awaited);
-  }
+  consider(startup_.NextDeadline());
+  consider(apps_.NextDeadline());
   for (const auto &[id, process] : processes_) {
-    const WorkerState *state = workers_.Find(id);
-    const auto deadline =
-        state == nullptr ? std::nullopt : state->Clock().Deadline();
-    if (deadline && process.kill == Kill::kNone) {
-      consider(process.unresponsive ? *deadline + kKillWait : *deadline);
-    }
+    consider(KillDeadline(id, process));
   }
   return earliest;
+}
+
+// When a worker that has not answered in time is to be killed, as long as no
+// kill is under way.
+std::optional<DisplayModel::Millis> DisplayModel::KillDeadline(
+    WorkerId id, const Process &process) const {
+  const WorkerState *state = workers_.Find(id);
+  const auto deadline =
+      state == nullptr ? std::nullopt : state->Clock().Deadline();
+  if (!deadline || process.kill != Kill::kNone) {
+    return std::nullopt;
+  }
+  return process.unresponsive ? *deadline + kKillWait : *deadline;
 }
 
 }  // namespace solibre::display

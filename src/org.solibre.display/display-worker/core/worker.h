@@ -74,6 +74,9 @@ class Worker {
   void DropBuffers(const Shown &shown);
   void Remove(WindowId id);
   void OnPointer(const protocol::worker::Pointer &pointer);
+  void OnKey(const protocol::worker::Key &key);
+  void OnFocus(const protocol::worker::Focus &focus);
+  void OnClose(const protocol::worker::Close &close);
   void ToApp(const protocol::app::FromWorker &message);
   void Reshow(bool rescale);
   void Redraw();

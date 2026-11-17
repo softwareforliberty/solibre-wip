@@ -72,6 +72,12 @@ class InputRouter {
                 std::vector<Routed> &out);
   void Press(const PointerButton &button, const PointF &position,
              WindowStack &stack, std::vector<Routed> &out);
+  void MoveGrabbed(const PointF &position, WindowStack &stack,
+                   std::vector<Routed> &out);
+  void EndGrab(const PointerButton &button, const PointF &position,
+               WindowStack &stack, std::vector<Routed> &out);
+  void ClickClose(const PointF &position, const WindowStack &stack,
+                  std::vector<Routed> &out) const;
   void Release(const PointerButton &button, const PointF &position,
                WindowStack &stack, std::vector<Routed> &out);
   void Cross(const PointF &position, const WindowStack &stack,

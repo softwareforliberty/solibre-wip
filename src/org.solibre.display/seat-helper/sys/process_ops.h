@@ -79,6 +79,10 @@ class ProcessTable final : public ProcessOps {
     uid_t uid = 0;
   };
 
+  // Takes the child the fork made once it has a pidfd and its gate is open.
+  [[nodiscard]] std::expected<std::int32_t, int> Adopt(pid_t pid,
+                                                       int gate_write,
+                                                       uid_t uid);
   // One round of SIGKILL over the identities' processes: how many it found
   // alive, or nothing when the folder cannot be read.
   [[nodiscard]] std::optional<std::size_t> KillRound() const;

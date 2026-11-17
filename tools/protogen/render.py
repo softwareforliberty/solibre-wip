@@ -287,16 +287,30 @@ def render_header(interface: Interface) -> str:
         f"inline constexpr std::size_t kMaxSize = {interface.max_size};\n\n"
     )
     out.append(_MEMFDS)
-    for enum in interface.enums:
-        values = "".join(
-            f"  k{camel(label)} = {number},\n" for label, number in enum.values
-        )
-        out.append(f"enum class {camel(enum.name)} : std::uint8_t {{\n{values}}};\n\n")
+    out += _enum_declarations(interface)
     ids = "".join(f"  k{camel(m.name)} = {m.id},\n" for m in interface.messages)
     out.append(
         "/// The id byte that starts each message.\n"
         f"enum class MessageId : std::uint8_t {{\n{ids}}};\n\n"
     )
+    out += _struct_declarations(interface)
+    out += _function_declarations(interface)
+    out.append(f"\n{_close(interface)}\n")
+    return "".join(out)
+
+
+def _enum_declarations(interface: Interface) -> list[str]:
+    out = []
+    for enum in interface.enums:
+        values = "".join(
+            f"  k{camel(label)} = {number},\n" for label, number in enum.values
+        )
+        out.append(f"enum class {camel(enum.name)} : std::uint8_t {{\n{values}}};\n\n")
+    return out
+
+
+def _struct_declarations(interface: Interface) -> list[str]:
+    out = []
     items: list[_Item] = [*interface.structs, *interface.messages]
     for item in items:
         out.append(_struct(interface, item, outgoing=False))
@@ -306,6 +320,11 @@ def render_header(interface: Interface) -> str:
                 f"/// `message`'s values, with its descriptors borrowed.\n"
                 f"{camel(item.name)}Out Borrow(const {camel(item.name)} &message);\n\n"
             )
+    return out
+
+
+def _function_declarations(interface: Interface) -> list[str]:
+    out = []
     for side in interface.sides:
         names = ", ".join(camel(m.name) for m in _sent_by(interface, side))
         out.append(f"using From{camel(side)} = std::variant<{names}>;\n")
@@ -324,8 +343,7 @@ def render_header(interface: Interface) -> str:
             f"std::expected<Outgoing, EncodeError> Encode("
             f"const {_encoded(message)} &message);\n"
         )
-    out.append(f"\n{_close(interface)}\n")
-    return "".join(out)
+    return out
 
 
 def render_source(interface: Interface) -> str:

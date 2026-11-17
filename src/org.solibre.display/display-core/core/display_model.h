@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "apps.h"
+#include "drawing/geometry.h"
 #include "drawing/theme.h"
 #include "frame_pump.h"
 #include "input_events.h"
@@ -190,6 +191,11 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   void SendVariant();
   [[nodiscard]] protocol::worker::ThemeVariant CurrentVariant() const;
   void CheckWatchdog(WorkerId id, Process &process);
+  void ClearRestartMark(const WorkerState &state, Window &window);
+  [[nodiscard]] Region CoveredAbove(const Window &window) const;
+  void RemoveUnansweredCloses(Millis now);
+  [[nodiscard]] std::optional<Millis> KillDeadline(
+      WorkerId id, const Process &process) const;
   void SetUnresponsive(WorkerId id, bool unresponsive);
   void MarkRecord();
   [[nodiscard]] WindowRecord::PidOf PidOf() const;

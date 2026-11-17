@@ -93,7 +93,10 @@ std::expected<UniqueFd, int> OpenFolder(const std::string &path) {
   return folder;
 }
 
-std::expected<void, int> EmptyFolder(int directory) {
+namespace {
+
+// The names in a folder, the dot names left out.
+std::expected<std::vector<std::string>, int> NamesInFolder(int directory) {
   // `fdopendir` keeps the descriptor it is given, so it is given a copy.
   // fcntl is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
@@ -121,12 +124,28 @@ std::expected<void, int> EmptyFolder(int directory) {
   if (read_error != 0) {
     return std::unexpected(read_error);
   }
-  for (const std::string &name : names) {
-    if (::unlinkat(directory, name.c_str(), 0) == 0) {
-      continue;
-    }
-    if (errno != EISDIR ||
-        ::unlinkat(directory, name.c_str(), AT_REMOVEDIR) != 0) {
+  return names;
+}
+
+// Removes a file or link of a folder, or a folder that is empty; false with
+// errno set when it cannot.
+bool RemoveEntry(int directory, const std::string &name) {
+  if (::unlinkat(directory, name.c_str(), 0) == 0) {
+    return true;
+  }
+  return errno == EISDIR &&
+         ::unlinkat(directory, name.c_str(), AT_REMOVEDIR) == 0;
+}
+
+}  // namespace
+
+std::expected<void, int> EmptyFolder(int directory) {
+  const auto names = NamesInFolder(directory);
+  if (!names.has_value()) {
+    return std::unexpected(names.error());
+  }
+  for (const std::string &name : *names) {
+    if (!RemoveEntry(directory, name)) {
       return std::unexpected(errno);
     }
   }

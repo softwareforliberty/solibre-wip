@@ -112,19 +112,11 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
   } else if (const auto *pointer = std::get_if<worker::Pointer>(&message)) {
     OnPointer(*pointer);
   } else if (const auto *key = std::get_if<worker::Key>(&message)) {
-    if (!app_gone_) {
-      ToApp(app::Key{key->window, key->keysym, key->text, key->pressed});
-    }
+    OnKey(*key);
   } else if (const auto *focus = std::get_if<worker::Focus>(&message)) {
-    if (!app_gone_) {
-      ToApp(app::Focus{focus->window, focus->focused});
-    }
+    OnFocus(*focus);
   } else if (const auto *close = std::get_if<worker::Close>(&message)) {
-    if (app_gone_) {
-      CloseWindow(close->window);
-    } else {
-      ToApp(app::Close{close->window});
-    }
+    OnClose(*close);
   } else if (const auto *sync = std::get_if<worker::Sync>(&message)) {
     sync_ = sync->serial;
     Flush();
@@ -137,6 +129,26 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
     return Problem("unexpected message");
   }
   return {};
+}
+
+void Worker::OnKey(const worker::Key &key) {
+  if (!app_gone_) {
+    ToApp(app::Key{key.window, key.keysym, key.text, key.pressed});
+  }
+}
+
+void Worker::OnFocus(const worker::Focus &focus) {
+  if (!app_gone_) {
+    ToApp(app::Focus{focus.window, focus.focused});
+  }
+}
+
+void Worker::OnClose(const worker::Close &close) {
+  if (app_gone_) {
+    CloseWindow(close.window);
+  } else {
+    ToApp(app::Close{close.window});
+  }
 }
 
 void Worker::OnChannelLost() {

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import re
+from pathlib import Path
 
 from tools.kdlnodes.parse import parse
 from tools.protogen import render
@@ -40,8 +42,26 @@ ALLOWED = re.compile(
 )
 
 
+GOLDEN = Path(__file__).parent / "golden"
+
+
 def interface_of(text: str) -> Interface:
     return check(parse(text))
+
+
+# Covers: scene-workers R2, R4, R5, R7
+def test_the_rendered_files_are_the_golden_ones() -> None:
+    # WRITE_GOLDEN=1 writes the files again, for a change of the generator that
+    # is meant to change what it renders.
+    interface = interface_of(EVERY)
+    rendered = {
+        "every.h.txt": render.render_header(interface),
+        "every.cc.txt": render.render_source(interface),
+    }
+    for name, text in rendered.items():
+        if os.environ.get("WRITE_GOLDEN"):
+            (GOLDEN / name).write_text(text)
+        assert text == (GOLDEN / name).read_text(), name
 
 
 # Covers: scene-workers R2
