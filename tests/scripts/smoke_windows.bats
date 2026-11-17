@@ -1,0 +1,118 @@
+# Covers: scene-workers R38, R39, R40, R66
+#
+# The smoke test's window helpers against a stand-in for the session's
+# `step_line` that sets SESSION_OUT from ${work}/reply, and for the QMP
+# library, which records what it is asked to do.
+
+setup() {
+  work="$(mktemp -d)"
+  export SMOKE_POLL=0.01 FRAME_CLICK_HOLD=0 FRAME_CLICK_GAP=0 FRAME_CLICKS=3
+  export MOVE_SETTLE=0 MOVE_STEP_GAP=0
+  SMOKE_FACTOR=1
+  SMOKE_SCREEN_W=1280
+  SMOKE_SCREEN_H=800
+  DISPLAY_RUNTIME=/runtime
+  PIDOF='pidof_() { :; }'
+  # shellcheck disable=SC2329 # The sourced script calls it.
+  smoke::middle() { echo "796 488"; }
+  # shellcheck source=scripts/smoke-display.sh
+  source scripts/smoke-display.sh
+  # shellcheck source=scripts/smoke-windows.sh
+  source scripts/smoke-windows.sh
+  printf '81 1 40 72 320 200 0 ok One\n82 2 72 104 320 200 1 unresponsive Two words\n' \
+    >"${work}/reply"
+}
+
+teardown() {
+  rm -rf "${work}"
+}
+
+# shellcheck disable=SC2329 # The sourced script calls them.
+step_line() {
+  echo "$1" >>"${work}/lines"
+  SESSION_OUT="$(cat "${work}/reply")"
+}
+# shellcheck disable=SC2329
+qmp::move_abs() { echo "move $1 $2" >>"${work}/qmp"; }
+# shellcheck disable=SC2329
+qmp::button() { echo "button $1" >>"${work}/qmp"; }
+
+@test "the record is read into one line per window, and titles keep their spaces" {
+  smoke::windows
+
+  [[ "$(smoke::titles | paste -sd, -)" == "One,Two words" ]]
+  [[ "$(smoke::wfield 'Two words' 8)" == unresponsive ]]
+  [[ "$(smoke::wfield One 1)" == 81 ]]
+  [[ -z "$(smoke::wfield Missing 1)" ]]
+}
+
+@test "lines that are not records are left out" {
+  printf 'prompt\n81 1 40 72 320 200 0 ok One\nnoise\n' >"${work}/reply"
+
+  smoke::windows
+
+  [[ "$(smoke::titles)" == One ]]
+}
+
+@test "a part of a window is a point from its content box, scaled by the boot's factor" {
+  smoke::windows
+
+  [[ "$(smoke::wpoint One button)" == "116 146" ]]
+  [[ "$(smoke::wpoint One field)" == "200 198" ]]
+  [[ "$(smoke::wpoint One close)" == "56 58" ]]
+  [[ "$(smoke::wpoint One title)" == "200 58" ]]
+  [[ "$(smoke::wpoint One blank)" == "48 172" ]]
+  SMOKE_FACTOR=2
+  [[ "$(smoke::wpoint One button)" == "192 220" ]]
+  [[ "$(smoke::wpoint One blank)" == "56 272" ]]
+}
+
+@test "an unknown part or window has no point" {
+  smoke::windows
+
+  run smoke::wpoint One elbow
+  [[ "${status}" -ne 0 ]]
+  run smoke::wpoint Missing button
+  [[ "${status}" -ne 0 ]]
+}
+
+@test "clicking a window part moves there, then presses and releases" {
+  smoke::click_window One close
+
+  [[ "$(cat "${work}/qmp")" == $'move 56 58\nbutton true\nbutton false' ]]
+}
+
+@test "a state is awaited, and a window that is not listed is gone" {
+  smoke::await_state 'Two words' unresponsive 1
+  smoke::await_state Missing gone 1
+  run smoke::await_state One gone 1
+  [[ "${status}" -ne 0 ]]
+  run smoke::await_state Missing ok 1
+  [[ "${status}" -ne 0 ]]
+}
+
+@test "the rest waits for 11 seconds in clock ticks, of the core and the helper" {
+  smoke::rest_display || true
+
+  grep -q -- '-ge 1100' "${work}/lines"
+  grep -q 'display-core seat-helper' "${work}/lines"
+}
+
+@test "the kill's log line may follow it by 2 seconds, in ticks" {
+  [[ "${KILL_LOG_TICKS}" -eq 200 ]]
+}
+
+@test "the top window's button gets the frame time clicks" {
+  smoke::click_top_window_button
+
+  [[ "$(grep -c '^button true' "${work}/qmp")" -eq 3 ]]
+  [[ "$(head -n 1 "${work}/qmp")" == "move 148 178" ]]
+}
+
+@test "with no window listed, the top window's clicks do nothing" {
+  : >"${work}/reply"
+
+  smoke::click_top_window_button
+
+  [[ ! -e "${work}/qmp" ]]
+}

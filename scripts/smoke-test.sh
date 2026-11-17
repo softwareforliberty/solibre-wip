@@ -30,6 +30,8 @@ source "${HERE}/serial-session.sh"
 source "${HERE}/qmp-session.sh"
 # shellcheck source=smoke-display.sh disable=SC1091
 source "${HERE}/smoke-display.sh"
+# shellcheck source=smoke-windows.sh disable=SC1091
+source "${HERE}/smoke-windows.sh"
 readonly CMDLINE_FILE="${HERE}/../config/boot.cmdline"
 
 # Each check is "label|needle". A needle that starts with "=" must be a whole
@@ -106,6 +108,19 @@ readonly SESSION_STEPS=(
   "keyboard hotplug|step_keyboard_hotplug"
   "frame time|step_frame_time"
   "idle core|step_idle_core"
+  "windows shown|step_windows_shown"
+  "worker identities|step_worker_identities"
+  "window click|step_window_click"
+  "key routing|step_key_routing"
+  "focus by click|step_focus_by_click"
+  "window move|step_window_move"
+  "worker killed|step_worker_killed"
+  "worker stuck|step_worker_stuck"
+  "theme to a stopped app|step_theme_to_stopped_app"
+  "app killed|step_app_killed"
+  "forced close|step_forced_close"
+  "windows return|step_windows_return"
+  "window close|step_window_close"
   "display restarts|step_display_restarts"
   "seat restarts|step_seat_restarts"
   "display falls back|step_display_falls_back"

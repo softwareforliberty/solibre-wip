@@ -53,6 +53,8 @@ readonly FRAME_SETTLE="${FRAME_SETTLE:-2}"
 # about 119 partial frames against the 100 the step needs.
 readonly FRAME_MOVE_PAIRS="${FRAME_MOVE_PAIRS:-60}"
 readonly FRAME_CLICKS="${FRAME_CLICKS:-10}"
+# The seconds the second boot waits for the startup file's window to be listed.
+readonly SCALE2_WINDOW_SECONDS="${SCALE2_WINDOW_SECONDS:-60}"
 # The fewest frames of each kind frame time may read (R43), so that its p95s
 # rest on enough frames.
 readonly Q3_PARTIAL_MIN_FRAMES=100
@@ -229,6 +231,14 @@ readonly PIDOF='pidof_() { local p c; for p in /virtual/processes/[0-9]*; do rea
 # A guest function that prints the controlling terminal number of each process
 # whose comm is its first argument (tty1 is 1025, ttyS0 is 1088).
 readonly TTYOF='ttyof_() { local p c f; for p in /virtual/processes/[0-9]*; do read -r c <"${p}/comm" && [ "${c}" = "$1" ] && read -r -a f <"${p}/stat" && echo "${f[6]}"; done; }'
+# Guest text that records the workers and test clients before a restart, and
+# prints how many of them are still there afterwards (scene-workers' Smoke
+# test: no worker or test client from before remains).
+readonly OLD_CHILDREN='olds="$(pidof_ display-worker) $(pidof_ test-client)";'
+readonly LEFT_CHILDREN='left=0; for p in $olds; do [ -e /virtual/processes/$p ] && left=$((left + 1)); done; echo "left $left";'
+# Guest text that prints a line for each process that runs as the display's
+# identities: the core (100), the workers (101) and the apps (102).
+readonly STRAY_PROCESSES='for p in /virtual/processes/[0-9]*; do while read -r k u _; do [ "$k" = Uid: ] && case "$u" in 100|101|102) echo "stray $p $u";; esac; done <$p/status 2>/dev/null; done;'
 # R35's line, which init prints when the display keeps failing.
 readonly FALLBACK_LINE='init: the display keeps failing; starting a shell on tty1'
 # The most `display falls back` may kill the core before R35's line appears, and
@@ -298,11 +308,15 @@ smoke::section() {
 
 # R43: scale 1 for the later steps, and a core that reads it (R14: a keyboard
 # layout that doesn't compile, so the kernel log gets the core's one message).
+# R66: and the startup file with the windows `One` and `Two`, which the later
+# steps run with.
 step_display_scale() {
   smoke::start_container
   local line="${PIDOF}; old=\$(pidof_ display-core);"
   line+=" echo 'display scale=1' >${DISPLAY_SETTINGS}/display.kdl;"
   line+=" echo 'keyboard layout=\"zz\"' >${DISPLAY_SETTINGS}/keyboard.kdl;"
+  line+=" printf 'test-client \"One\"\\ntest-client \"Two\"\\n'"
+  line+=" >${DISPLAY_SETTINGS}/startup.kdl;"
   line+=" kill \$old; cat ${DISPLAY_SETTINGS}/display.kdl;"
   line+=' for try in 1 2 3 4 5 6 7 8 9 10; do sleep 0.5;'
   line+=' new=$(pidof_ display-core);'
@@ -451,6 +465,7 @@ step_frame_time() {
       || return 1
     sleep "${FRAME_CLICK_GAP}"
   done
+  smoke::click_top_window_button || return 1
   sleep "${FRAME_SETTLE}"
   step_line "cat ${DISPLAY_RUNTIME}/core/frame-times" || return 1
   local partial full
@@ -469,13 +484,54 @@ step_frame_time() {
     }'
 }
 
+#######################################
+# R66: click the button of the window on top ten times, each a press and a
+# release 100 ms apart and 500 ms after the previous click, so that window ends
+# focused. It reads the window record first, and does nothing when no window is
+# listed.
+# Globals:
+#   FRAME_CLICKS
+#   FRAME_CLICK_GAP
+#   FRAME_CLICK_HOLD
+#   WINDOWS
+#######################################
+smoke::click_top_window_button() {
+  local x y click title
+  smoke::windows || return 1
+  title="$(smoke::titles | tail -n 1)"
+  [[ -n "${title}" ]] || return 0
+  read -r x y < <(smoke::wpoint "${title}" button) || return 1
+  smoke::point_at "${x}" "${y}" || return 1
+  for ((click = 0; click < FRAME_CLICKS; click++)); do
+    qmp::button true && sleep "${FRAME_CLICK_HOLD}" && qmp::button false \
+      || return 1
+    sleep "${FRAME_CLICK_GAP}"
+  done
+}
+
+#######################################
+# Succeed when the window record lists a window, waiting up to the seconds.
+# Arguments:
+#   The seconds.
+#######################################
+smoke::await_windows() {
+  local deadline=$((SECONDS + $1))
+  while :; do
+    smoke::windows || return 1
+    [[ -z "${WINDOWS}" ]] || return 0
+    ((SECONDS < deadline)) || return 1
+    sleep "${SMOKE_POLL}"
+  done
+}
+
 # Q3, R43: the second boot starts at scale 2: wait for the core to have written
 # its frame times, then measure.
 step_frame_time_scale2() {
   local line='for try in $(seq 1 120); do'
   line+=" [ -e ${DISPLAY_RUNTIME}/core/frame-times ] && break; sleep 0.5; done;"
   line+=' echo waited'
-  step_line "${line}" 70 && step_has_line waited && step_frame_time
+  step_line "${line}" 70 && step_has_line waited \
+    && smoke::await_windows "${SCALE2_WINDOW_SECONDS}" && step_frame_time
 }
 
 # R29: an idle core uses no CPU.
@@ -509,30 +565,35 @@ smoke::await_log() {
 
 # R33: a killed core comes back with the scene.
 step_display_restarts() {
-  local line="${PIDOF}; old=\$(pidof_ display-core); kill -9 \$old;"
+  smoke::rest_display || return 1
+  local line="${PIDOF}; ${OLD_CHILDREN} old=\$(pidof_ display-core); kill -9 \$old;"
   line+=' for try in 1 2 3 4 5 6 7 8 9 10; do sleep 0.5;'
   line+=' new=$(pidof_ display-core);'
   line+=' [ -n "$new" ] && [ "$new" != "$old" ] && break; done;'
-  line+=' echo "pids $old $new"'
+  line+=" ${LEFT_CHILDREN} echo \"pids \$old \$new\""
   step_line "${line}" || return 1
-  grep -qE '^pids [0-9]+ [0-9]+$' <<<"${SESSION_OUT}" || return 1
+  grep -qE '^pids [0-9]+ [0-9]+$' <<<"${SESSION_OUT}" && step_has_line 'left 0' \
+    || return 1
   smoke::screen_matches scene-light 30
 }
 
 # R9, R33: a helper that ends takes the core with it, and both come back with
 # the scene.
 step_seat_restarts() {
-  local line="${PIDOF}; oh=\$(pidof_ seat-helper); oc=\$(pidof_ display-core);"
+  smoke::rest_display || return 1
+  local line="${PIDOF}; ${OLD_CHILDREN} oh=\$(pidof_ seat-helper); oc=\$(pidof_ display-core);"
   line+=' kill $oh; for try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20;'
   line+=' do sleep 0.5; nh=$(pidof_ seat-helper); nc=$(pidof_ display-core);'
   line+=' [ -n "$nh" ] && [ -n "$nc" ] && [ "$nh" != "$oh" ]'
   line+=' && [ "$nc" != "$oc" ] && break; done;'
+  line+=" ${LEFT_CHILDREN}"
   line+=' echo "pids $oh $nh $oc $nc"; exec 9</virtual/devices/kmsg;'
   line+=' while read -r -t 1 -u 9 entry; do'
   line+=' case "$entry" in *"display-core: lost the seat helper"*)'
   line+=' echo "log $entry";; esac; done'
   step_line "${line}" 30 || return 1
   grep -qE '^pids [0-9]+ [0-9]+ [0-9]+ [0-9]+$' <<<"${SESSION_OUT}" \
+    && step_has_line 'left 0' \
     && grep -q '^log .*display-core: lost the seat helper' \
       <<<"${SESSION_OUT}" || return 1
   smoke::screen_matches scene-light 30
@@ -557,7 +618,9 @@ step_display_falls_back() {
   line+=" do sleep 0.5; found=0; for t in \$(ttyof_ bash); do"
   line+=" [ \"\$t\" = ${TTY1} ] && found=1; done; [ \$found = 1 ] && break; done;"
   line+=' for t in $(ttyof_ bash); do echo "bashtty $t"; done;'
-  line+=' echo "core [$(pidof_ display-core)] helper [$(pidof_ seat-helper)]"'
+  line+=' echo "core [$(pidof_ display-core)] helper [$(pidof_ seat-helper)]";'
+  line+=" ${STRAY_PROCESSES} echo strays-checked"
   step_line "${line}" 15 || return 1
-  step_has_line "bashtty ${TTY1}" && step_has_line 'core [] helper []'
+  step_has_line "bashtty ${TTY1}" && step_has_line 'core [] helper []' \
+    && step_has_line strays-checked && ! grep -q '^stray ' <<<"${SESSION_OUT}"
 }

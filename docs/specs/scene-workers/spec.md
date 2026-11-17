@@ -798,7 +798,11 @@ close buttons from
 [Decorations](#decorations). References are taken at 1280 × 800, scale 1.
 The rows from `windows shown` to `worker stuck` run in `dark`, as their
 references show: display-core's `frame time` clicks the card's button an
-even number of times after its `button click`.
+even number of times after its `button click`. A row that ends the core
+or the helper (`windows return`, and display-core's `display restarts` and
+`seat restarts`) starts no sooner than 11 seconds after the running core
+and helper started, so init doesn't count their end as a display failure's
+quick end (display-core R35); `display falls back` doesn't wait.
 
 | Label | Sends | Passes when |
 | --- | --- | --- |
@@ -976,3 +980,4 @@ None.
 | 2026-11-15 | R47, Smoke test, Assumptions | The 3-second delay is reverted: the replacement starts at once. `worker killed` clicks `Two`'s button at once and sees the crash in the kernel log; the `worker-killed` reference goes. A User decision entry. | The user's answer after the spike; spike-1 spec-reviewer 1 and 2, architecture-reviewer 5, bug-reviewer 8: with an immediate restart the record and the screen can't catch the window unresponsive. |
 | 2026-11-15 | R47 | `keeps failing` names the app's pid from its peer credentials. | spike-1 spec-reviewer 28. |
 | 2026-11-15 | R16 | display-core R9's retry also covers a connection that ends before the helper's `hello`. | spike-1 spec-reviewer 22: `seat restarts` met a new core connecting to a dying helper whose socket was still bound. |
+| 2026-11-17 | Smoke test | Rows that end the core or the helper start 11 seconds after both started. | spike-1 spec-reviewer 35: the new kills tripped init's three-quick-ends rule; the rebuild's rest helper compares clock ticks (spike-2 spec-reviewer 4). |

@@ -1,0 +1,409 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2034,SC2154 # smoke-test.sh uses what it sets.
+# shellcheck disable=SC2016 # The guest expands the variables of the lines it sends.
+#
+# The smoke test's window steps (scene-workers R66): the windows `One` and
+# `Two` that the first display step starts, their workers and test clients, and
+# what happens when a worker or an app is killed, stopped or closed. Source it
+# after smoke-display.sh: it uses step_line and the guest functions and
+# references there. smoke-display.sh's frame time step uses its record
+# functions, which are found when it runs.
+#
+# Guides: languages/BASH
+# Test: tests/scripts/smoke_windows.bats
+
+# The window record as the guest printed it, one line per window, bottom to
+# top: pid, id, x, y, width, height, focused, state, title (the spec's Window
+# record).
+WINDOWS=""
+# The record's columns before the title, and a line that is a record line.
+readonly WINDOW_COLUMNS=8
+readonly WINDOW_LINE='^[0-9]+ [0-9]+ -?[0-9]+ -?[0-9]+ [0-9]+ [0-9]+ [01] (ok|unresponsive) '
+# A part of a test client window, in logical units from its content box's top
+# left (the spec's Test client window and Decorations): the centres of the
+# button, the field and the close button, a title bar point, and the blank
+# place left of the other window's frame and clear of the button and field.
+readonly WINDOW_BUTTON_X=76
+readonly WINDOW_BUTTON_Y=74
+readonly WINDOW_FIELD_X=160
+readonly WINDOW_FIELD_Y=126
+readonly WINDOW_CLOSE_X=16
+readonly WINDOW_CLOSE_Y=-14
+readonly WINDOW_BLANK_X=8
+readonly WINDOW_BLANK_Y=100
+# The seconds a state may take to show in the record, a stuck worker's window
+# to be marked, a restarted worker's to be back, and a closed window to go.
+readonly WORKER_BACK_SECONDS="${WORKER_BACK_SECONDS:-10}"
+readonly STUCK_MARK_SECONDS="${STUCK_MARK_SECONDS:-3}"
+readonly CLOSE_SECONDS="${CLOSE_SECONDS:-5}"
+readonly FORCED_CLOSE_SECONDS="${FORCED_CLOSE_SECONDS:-6}"
+# The pointer's steps when a window is moved: the pixels at scale 1 of each of
+# the ten, and the seconds after each.
+readonly MOVE_STEPS=10
+readonly MOVE_STEP_UNITS=30
+readonly MOVE_STEP_GAP="${MOVE_STEP_GAP:-0.1}"
+readonly MOVE_SETTLE="${MOVE_SETTLE:-0.3}"
+# The most the core's log line may follow a kill by, in clock ticks (hundredths
+# of a second).
+readonly KILL_LOG_TICKS=200
+
+#######################################
+# Read the window record into WINDOWS.
+# Globals:
+#   DISPLAY_RUNTIME
+#   SESSION_OUT
+#   WINDOWS
+#######################################
+smoke::windows() {
+  step_line "cat ${DISPLAY_RUNTIME}/core/windows" || return 1
+  WINDOWS="$(grep -E "${WINDOW_LINE}" <<<"${SESSION_OUT}" || true)"
+}
+
+#######################################
+# Print the titles of the record's windows, bottom to top, one a line.
+# Globals:
+#   WINDOWS
+#   WINDOW_COLUMNS
+#######################################
+smoke::titles() {
+  awk -v n="${WINDOW_COLUMNS}" '{ for (i = 1; i <= n; i++) sub(/^[^ ]+ /, ""); print }' \
+    <<<"${WINDOWS}"
+}
+
+#######################################
+# Print one column of the record's line for the window with the title.
+# Globals:
+#   WINDOWS
+# Arguments:
+#   The title, and the column (1 pid, 2 id, 3 x, 4 y, 5 width, 6 height,
+#   7 focused, 8 state).
+#######################################
+smoke::wfield() {
+  awk -v title="$1" -v column="$2" -v n="${WINDOW_COLUMNS}" '{
+      name = $0
+      for (i = 1; i <= n; i++) sub(/^[^ ]+ /, "", name)
+      if (name == title) { print $column; exit }
+    }' <<<"${WINDOWS}"
+}
+
+#######################################
+# Print "x y" in the boot's pixels of a part of a test client's window, from
+# the record read last: the button, the field, the close button, the title
+# bar or a blank place.
+# Globals:
+#   SMOKE_FACTOR
+# Arguments:
+#   The window's title and the part.
+#######################################
+smoke::wpoint() {
+  local x y width factor="${SMOKE_FACTOR}"
+  x="$(smoke::wfield "$1" 3)"
+  y="$(smoke::wfield "$1" 4)"
+  width="$(smoke::wfield "$1" 5)"
+  [[ -n "${x}" && -n "${y}" ]] || return 1
+  case "$2" in
+    button) echo "$((x + WINDOW_BUTTON_X * factor)) $((y + WINDOW_BUTTON_Y * factor))" ;;
+    field) echo "$((x + WINDOW_FIELD_X * factor)) $((y + WINDOW_FIELD_Y * factor))" ;;
+    close) echo "$((x + WINDOW_CLOSE_X * factor)) $((y + WINDOW_CLOSE_Y * factor))" ;;
+    title) echo "$((x + width / 2)) $((y + WINDOW_CLOSE_Y * factor))" ;;
+    blank) echo "$((x + WINDOW_BLANK_X * factor)) $((y + WINDOW_BLANK_Y * factor))" ;;
+    *) return 1 ;;
+  esac
+}
+
+#######################################
+# Move the pointer to a pixel of the boot's screen.
+# Arguments:
+#   x and y.
+#######################################
+smoke::point_at() {
+  qmp::move_abs "$1" "$2" "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}"
+}
+
+#######################################
+# Move to a pixel and click there: a press and a release a tenth of a second
+# apart.
+# Arguments:
+#   x and y.
+#######################################
+smoke::click_at() {
+  smoke::point_at "$1" "$2" || return 1
+  sleep "${MOVE_SETTLE}"
+  qmp::button true && sleep "${FRAME_CLICK_HOLD}" && qmp::button false
+}
+
+#######################################
+# Click a part of a window, reading the record first.
+# Arguments:
+#   The window's title and the part.
+#######################################
+smoke::click_window() {
+  local x y
+  smoke::windows || return 1
+  read -r x y < <(smoke::wpoint "$1" "$2") || return 1
+  smoke::click_at "${x}" "${y}"
+}
+
+#######################################
+# Succeed when the record shows the window in the state, waiting up to the
+# seconds. A window that is not listed is in the state `gone`.
+# Arguments:
+#   The title, the state (ok, unresponsive or gone) and the seconds.
+#######################################
+smoke::await_state() {
+  local deadline=$((SECONDS + $3)) state
+  while :; do
+    smoke::windows || return 1
+    state="$(smoke::wfield "$1" 8)"
+    [[ "${state:-gone}" == "$2" ]] && return 0
+    ((SECONDS < deadline)) || return 1
+    sleep "${SMOKE_POLL}"
+  done
+}
+
+#######################################
+# Print the pids of the test clients, in the order they started: `One`'s then
+# `Two`'s.
+# Globals:
+#   PIDOF
+#   SESSION_OUT
+#######################################
+smoke::client_pids() {
+  step_line "${PIDOF}; echo \"clients \$(pidof_ test-client | sort -n | paste -sd' ' -)\"" \
+    || return 1
+  sed -En 's/^clients ([0-9]+) ([0-9]+)$/\1 \2/p' <<<"${SESSION_OUT}"
+}
+
+#######################################
+# Succeed when no process has the pid, a second after the line is sent.
+# Arguments:
+#   The pid.
+#######################################
+smoke::await_gone() {
+  step_line "sleep 1; [ -e /virtual/processes/$1 ] && echo alive || echo gone" \
+    && step_has_line gone
+}
+
+#######################################
+# Wait until the running core and helper have both run 11 seconds, in clock
+# ticks (the core's and the helper's start times in their `stat` against the
+# uptime), so that a step that ends either is not counted by init as a quick
+# end (display-core R35; the spec's Smoke test).
+# Globals:
+#   PIDOF
+#######################################
+smoke::rest_display() {
+  local line="${PIDOF}; rested() { local up p f;"
+  line+=' read -r up _ </virtual/processes/uptime; up=${up/./};'
+  line+=' for n in display-core seat-helper; do for p in $(pidof_ $n); do'
+  line+=' read -ra f </virtual/processes/$p/stat;'
+  line+=' [ $((up - f[21])) -ge 1100 ] || return 1; done; done; };'
+  line+=' for try in $(seq 1 24); do rested && break; sleep 0.5; done;'
+  line+=' rested && echo rested'
+  step_line "${line}" 20 && step_has_line rested
+}
+
+# R66: both windows are listed, `Two` on top and focused.
+step_windows_shown() {
+  smoke::windows || return 1
+  [[ "$(smoke::titles | paste -sd, -)" == One,Two && "$(smoke::wfield Two 7)" == 1 ]]
+}
+
+# R15, R21, R22, R55: who the workers and the test clients are, what they hold
+# open, and the runtime folder's new entries.
+step_worker_identities() {
+  local line="${PIDOF}; for n in display-worker test-client; do"
+  line+=' for pid in $(pidof_ $n); do st=/virtual/processes/$pid/status;'
+  line+=' while read -r k a b c d; do case "$k" in Uid:) u="$a";; Gid:) g="$a";;'
+  line+=' Groups:) gr="$a";; CapPrm:) cp=$a;; CapEff:) ce=$a;; CapBnd:) cb=$a;;'
+  line+=' CapAmb:) ca=$a;; NoNewPrivs:) nn=$a;; Seccomp:) sc=$a;; esac; done <$st;'
+  line+=' set -- $(ls -ld $st);'
+  line+=' echo "proc $n $pid u=$u g=$g gr=[$gr] $cp $ce $cb $ca nnp=$nn sec=$sc owner=$3";'
+  line+=' bad=0; for fd in /virtual/processes/$pid/fd/*; do t=$(readlink $fd);'
+  line+=' case "$t" in socket:*|/memfd:*|anon_inode:*|/virtual/devices/kmsg'
+  line+='|/system/current/fonts/*) ;; *) bad=1; echo "badfd $t";; esac; done;'
+  line+=' echo "fds $n $pid $bad"; done; done;'
+  line+=" ls -ld ${DISPLAY_RUNTIME}/apps ${DISPLAY_RUNTIME}/apps/socket"
+  line+=" ${DISPLAY_RUNTIME}/workers ${DISPLAY_RUNTIME}/core/windows"
+  step_line "${line}" 30 || return 1
+  local zeros='0000000000000000'
+  grep -qE "^proc display-worker [0-9]+ u=101 g=101 gr=\[\] ${zeros} ${zeros} ${zeros} ${zeros} nnp=1 sec=2 owner=0$" \
+    <<<"${SESSION_OUT}" \
+    && grep -qE "^proc test-client [0-9]+ u=102 g=102 gr=\[\] ${zeros} ${zeros} ${zeros} ${zeros} " \
+      <<<"${SESSION_OUT}" \
+    && ! grep -qE '^(badfd|fds [a-z-]+ [0-9]+ 1)' <<<"${SESSION_OUT}" \
+    && smoke::has_lines "${SESSION_OUT}" \
+      '^drwxr-s--- +[0-9]+ 100 +102 .*/apps$' \
+      '^srw-rw---- +[0-9]+ 100 +102 .*/apps/socket$' \
+      '^drwxrws--- +[0-9]+ 101 +100 .*/workers$' \
+      '^-rw-r--r-- +[0-9]+ 100 +100 .*/core/windows$'
+}
+
+# R38: a click on `Two`'s button counts, drawn by `Two`'s worker.
+step_window_click() {
+  smoke::click_window Two button || return 1
+  smoke::screen_matches window-click 5
+}
+
+# R39: the keys `ok` go to the focused window alone.
+step_key_routing() {
+  qmp::key o && qmp::key k || return 1
+  smoke::screen_matches key-routing 5
+}
+
+# R39: a press in `One` raises and focuses it; the next key goes to it.
+step_focus_by_click() {
+  smoke::click_window One blank && qmp::key x || return 1
+  smoke::screen_matches focus-click 5
+}
+
+# R40: a window is moved by its title bar, 300 logical units down in ten steps.
+step_window_move() {
+  local x y old new step factor="${SMOKE_FACTOR}"
+  smoke::windows || return 1
+  old="$(smoke::wfield One 4)"
+  read -r x y < <(smoke::wpoint One title) || return 1
+  smoke::point_at "${x}" "${y}" || return 1
+  sleep "${MOVE_SETTLE}"
+  qmp::button true || return 1
+  for ((step = 1; step <= MOVE_STEPS; step++)); do
+    smoke::point_at "${x}" "$((y + MOVE_STEP_UNITS * factor * step))" || return 1
+    sleep "${MOVE_STEP_GAP}"
+  done
+  qmp::button false || return 1
+  smoke::screen_matches window-moved 5 || return 1
+  smoke::windows || return 1
+  new="$(smoke::wfield One 4)"
+  [[ "${new}" -eq $((old + MOVE_STEPS * MOVE_STEP_UNITS * factor)) ]]
+}
+
+# R45, R47: a killed worker is caught, the other window carries on, and the
+# worker comes back with the window as it was. The replacement starts at once,
+# so `One` is unresponsive too briefly to see: the core's log line, within 2
+# seconds of the kill by the kernel's timestamps, shows the crash was caught.
+step_worker_killed() {
+  smoke::windows || return 1
+  local pid core line
+  pid="$(smoke::wfield One 1)"
+  line="${PIDOF}; echo core \$(pidof_ display-core);"
+  line+=' read -r up _ </virtual/processes/uptime; echo "killed ${up/./}";'
+  line+=" kill -9 ${pid}"
+  step_line "${line}" || return 1
+  core="$(sed -En 's/^core ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
+  local killed
+  killed="$(sed -En 's/^killed ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
+  smoke::click_window Two button || return 1
+  line='exec 9</virtual/devices/kmsg; while read -r -t 1 -u 9 entry; do'
+  line+=" case \"\$entry\" in *'display-core: worker ${pid} ended: killed by signal 9'*)"
+  line+=' stamp=${entry#*,*,}; echo "logged $((${stamp%%,*} / 10000))";; esac;'
+  line+=' done; exec 9<&-'
+  step_line "${line}" 5 || return 1
+  local logged
+  logged="$(sed -En 's/^logged ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
+  [[ -n "${killed}" && -n "${logged}" ]] \
+    && ((logged >= killed - 1 && logged - killed <= KILL_LOG_TICKS)) || return 1
+  smoke::screen_matches killed-click 5 || return 1
+  smoke::await_state One ok "${WORKER_BACK_SECONDS}" || return 1
+  [[ "$(smoke::wfield One 1)" != "${pid}" ]] || return 1
+  smoke::screen_matches worker-restored 5 || return 1
+  step_line "${PIDOF}; echo core \$(pidof_ display-core)" || return 1
+  [[ "$(sed -En 's/^core ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")" == "${core}" ]]
+}
+
+# R44, R45: a stuck worker is marked, kept as its last frame, killed and
+# restarted, while the core and the other window carry on.
+step_worker_stuck() {
+  smoke::windows || return 1
+  local pid core
+  pid="$(smoke::wfield Two 1)"
+  step_line "${PIDOF}; echo core \$(pidof_ display-core); kill -STOP ${pid}" \
+    || return 1
+  core="$(sed -En 's/^core ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
+  smoke::click_window Two button || return 1
+  smoke::click_window One button || return 1
+  smoke::await_state Two unresponsive "${STUCK_MARK_SECONDS}" || return 1
+  smoke::screen_matches stuck-click 5 || return 1
+  smoke::await_state Two ok "${WORKER_BACK_SECONDS}" || return 1
+  [[ "$(smoke::wfield Two 1)" != "${pid}" ]] || return 1
+  smoke::screen_matches stuck-restored 5 || return 1
+  smoke::await_gone "${pid}" || return 1
+  step_line "${PIDOF}; echo core \$(pidof_ display-core)" || return 1
+  [[ "$(sed -En 's/^core ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")" == "${core}" ]]
+}
+
+# R28: a stopped app's window follows the theme.
+step_theme_to_stopped_app() {
+  local one two x y
+  read -r one two < <(smoke::client_pids) || return 1
+  step_line "kill -STOP ${two}" || return 1
+  read -r x y < <(smoke::middle button) || return 1
+  smoke::click_at "${x}" "${y}" || return 1
+  smoke::screen_matches stopped-light 10
+}
+
+# R31, R42: a killed app's window stays, unresponsive, until it is closed.
+step_app_killed() {
+  local one two pid
+  read -r one two < <(smoke::client_pids) || return 1
+  smoke::windows || return 1
+  pid="$(smoke::wfield One 1)"
+  step_line "kill -9 ${one}" || return 1
+  smoke::await_state One unresponsive "${CLOSE_SECONDS}" || return 1
+  smoke::click_window One close || return 1
+  smoke::await_state One gone "${CLOSE_SECONDS}" || return 1
+  smoke::await_gone "${pid}"
+}
+
+# R41: a window whose app does not answer `close` is removed after 3 seconds.
+# Only `Two`'s test client is left, and it is stopped.
+step_forced_close() {
+  local two pid
+  step_line "${PIDOF}; echo clients \$(pidof_ test-client)" || return 1
+  two="$(sed -En 's/^clients ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
+  smoke::windows || return 1
+  pid="$(smoke::wfield Two 1)"
+  [[ -n "${two}" && -n "${pid}" ]] || return 1
+  smoke::click_window Two close || return 1
+  smoke::await_state Two gone "${FORCED_CLOSE_SECONDS}" || return 1
+  smoke::await_gone "${pid}" || return 1
+  local line="kill -CONT ${two}; for try in \$(seq 1 10); do sleep 0.5;"
+  line+=" [ -e /virtual/processes/${two} ] || break; done;"
+  line+=" [ -e /virtual/processes/${two} ] && echo alive || echo gone"
+  step_line "${line}" 12 || return 1
+  step_has_line gone
+}
+
+# R13, R48: a killed core brings both windows back with nothing left over.
+step_windows_return() {
+  smoke::rest_display || return 1
+  local line="${PIDOF}; ${OLD_CHILDREN} old=\$(pidof_ display-core);"
+  line+=' kill -9 $old;'
+  line+=' for try in $(seq 1 10); do sleep 0.5; new=$(pidof_ display-core);'
+  line+=' [ -n "$new" ] && [ "$new" != "$old" ] && break; done;'
+  line+=" ${LEFT_CHILDREN} echo \"pids \$old \$new\""
+  step_line "${line}" 20 || return 1
+  grep -qE '^pids [0-9]+ [0-9]+$' <<<"${SESSION_OUT}" && step_has_line 'left 0' \
+    || return 1
+  smoke::screen_matches scene-light 30
+}
+
+# R40, R41: closing a window ends its worker and its app with status 0: the
+# worker is gone, and no `test-client:` line of a failed exit is in the kernel
+# log, since the client prints one for every status but 0.
+step_window_close() {
+  local pid client
+  smoke::windows || return 1
+  pid="$(smoke::wfield One 1)"
+  step_line "${PIDOF}; echo clients \$(pidof_ test-client | sort -n | paste -sd' ' -)" \
+    || return 1
+  client="$(sed -En 's/^clients ([0-9]+) [0-9]+$/\1/p' <<<"${SESSION_OUT}")"
+  smoke::click_window One close || return 1
+  smoke::await_state One gone "${CLOSE_SECONDS}" || return 1
+  smoke::await_gone "${pid}" || return 1
+  smoke::await_gone "${client}" || return 1
+  local line='exec 9</virtual/devices/kmsg; while read -r -t 1 -u 9 entry; do'
+  line+=' case "$entry" in *";test-client:"*) echo "failed $entry";; esac; done;'
+  line+=' exec 9<&-; echo checked'
+  step_line "${line}" 5 || return 1
+  step_has_line checked && ! grep -q '^failed ' <<<"${SESSION_OUT}"
+}

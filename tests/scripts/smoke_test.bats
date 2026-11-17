@@ -53,6 +53,8 @@ if [ "${scale}" = 2 ]; then
   [ ! -e "${FAKE_DIR}/scale2.log" ] || log="${FAKE_DIR}/scale2.log"
   qmp_log="${FAKE_DIR}/qmp2.log"
 fi
+# A run of the test starts with the windows as they were first.
+[ "${scale}" != 1 ] || [ "${mode}" != uefi ] || rm -f "${FAKE_DIR}/phase" "${FAKE_DIR}/reads" "${FAKE_DIR}/moved"
 echo "${mode} $*" >>"${FAKE_DIR}/invocations"
 echo "$$" >"${FAKE_DIR}/${mode}.pid"
 printf 'written by a boot' >>"${disk}"
@@ -64,12 +66,20 @@ fi
 # The QMP monitor: it greets, records every command and answers it, until
 # QEMU is gone.
 qmp_monitor() {
-  local parent="$1" line file
+  local parent="$1" line file moves=0
   exec 5<>"${qmp}.in" 6>"${qmp}.out"
   printf '{"QMP": {"version": {}, "capabilities": []}}\n' >&6
   while kill -0 "${parent}" 2>/dev/null; do
     IFS= read -r -t 0.2 line <&5 || continue
     printf '%s %s\n' "${EPOCHREALTIME}" "${line}" >>"${qmp_log}"
+    # A press, ten moves and a release drag a window: the record shows it moved.
+    case "${line}" in
+      *'"down":true'*'"btn"'* | *'"btn"'*'"down":true'*) moves=0 ;;
+      *'"type":"abs"'*) moves=$((moves + 1)) ;;
+      *'"btn"'*'"down":false'*)
+        [ "${moves}" -lt 10 ] || echo moved >"${FAKE_DIR}/moved"
+        ;;
+    esac
     case "${line}" in
       *screendump*)
         file="${line#*\"filename\":\"}"
@@ -166,7 +176,7 @@ frame_times_reply() {
 # What the guest prints for the step that kills the helper: the old and the new
 # helper and core, and the core's line of the kernel log.
 seat_restart_reply() {
-  local lines=("pids 51 ${FAKE_SEAT_NEW-52} 61 62")
+  local lines=("pids 51 ${FAKE_SEAT_NEW-52} 61 62" "left ${FAKE_LEFT-0}")
   [ -n "${FAKE_NO_LOST_LOG:-}" ] \
     || lines+=("log display-core: lost the seat helper")
   printf '%s\r\n' "${lines[@]}" | head -c -2
@@ -184,7 +194,8 @@ fall_back_reply() {
 # of each bash, and what is left of the helper and the core.
 fallen_back_reply() {
   local lines=("bashtty 1088" "bashtty ${FAKE_BASH_TTY-1025}"
-    "core [${FAKE_CORE_LEFT-}] helper [${FAKE_HELPER_LEFT-}]")
+    "core [${FAKE_CORE_LEFT-}] helper [${FAKE_HELPER_LEFT-}]"
+    ${FAKE_STRAY:+"stray /virtual/processes/9 ${FAKE_STRAY}"} "strays-checked")
   printf '%s\r\n' "${lines[@]}" | head -c -2
 }
 # What the guest prints for the step that sets scale 1 and restarts the core:
@@ -219,6 +230,73 @@ identities_reply() {
     || lines+=("display-core: cannot compile the keymap; using the default")
   printf '%s\r\n' "${lines[@]}" | head -c -2
 }
+# The windows of the first boot, one record line each (the spec's Window
+# record): pid, id, x, y, width, height, focused, state, title. The record
+# changes as the steps act: ${FAKE_DIR}/phase names what has happened and
+# ${FAKE_DIR}/reads counts the reads since, so a window can be unresponsive for
+# the first reads and gone after them.
+set_phase() {
+  [ "$1" != returned ] || rm -f "${FAKE_DIR}/moved"
+  echo "$1" >"${FAKE_DIR}/phase"
+  echo 0 >"${FAKE_DIR}/reads"
+}
+windows_reply() {
+  local phase reads one two top=1
+  phase="$(cat "${FAKE_DIR}/phase" 2>/dev/null || echo base)"
+  reads=$(($(cat "${FAKE_DIR}/reads" 2>/dev/null || echo 0) + 1))
+  echo "${reads}" >"${FAKE_DIR}/reads"
+  [ -z "${FAKE_TWO_NOT_FOCUSED:-}" ] || top=0
+  one="81 1 40 72 320 200 0 ok One"
+  two="82 2 72 104 320 200 ${top} ok Two"
+  case "${phase}" in
+    killed) one="${FAKE_SAME_PID-91} 1 40 72 320 200 0 ok One" ;;
+    stuck)
+      one="91 1 40 72 320 200 0 ok One"
+      if [ "${reads}" -lt 5 ] && [ -z "${FAKE_NO_STUCK_MARK:-}" ]; then
+        two="82 2 72 104 320 200 1 unresponsive Two"
+      else
+        two="${FAKE_STUCK_SAME_PID-92} 2 72 104 320 200 1 ok Two"
+      fi
+      ;;
+    appkilled)
+      two="92 2 72 104 320 200 1 ok Two"
+      if [ "${reads}" -ge 3 ]; then
+        one=""
+      elif [ -n "${FAKE_NO_APP_MARK:-}" ]; then
+        one="91 1 40 72 320 200 0 ok One"
+      else
+        one="91 1 40 72 320 200 0 unresponsive One"
+      fi
+      ;;
+    forced)
+      one=""
+      two="92 2 72 104 320 200 1 ok Two"
+      [ "${reads}" -lt 3 ] || [ -n "${FAKE_NOT_GONE:-}" ] || two=""
+      ;;
+    returned) one="101 1 40 72 320 200 0 ok One"; two="102 2 72 104 320 200 1 ok Two" ;;
+    closing)
+      one="101 1 40 72 320 200 0 ok One"
+      two="102 2 72 104 320 200 1 ok Two"
+      [ "${reads}" -lt 2 ] || [ -n "${FAKE_NOT_GONE:-}" ] || one=""
+      ;;
+  esac
+  [ ! -e "${FAKE_DIR}/moved" ] || one="${one/ 40 72 / 40 $((72 + ${FAKE_MOVED-300})) }"
+  printf '%s\r\n' ${one:+"${one}"} ${two:+"${two}"} | head -c -2
+}
+# The reply to the line that lists the workers' and test clients' identities.
+worker_identities_reply() {
+  local zeros=0000000000000000 lines=()
+  lines+=("proc display-worker 83 u=${FAKE_WORKER_UID:-101} g=101 gr=[${FAKE_WORKER_GROUPS:-}] ${zeros} ${zeros} ${FAKE_WORKER_CAP:-${zeros}} ${zeros} nnp=1 sec=${FAKE_SECCOMP:-2} owner=0")
+  lines+=("fds display-worker 83 0")
+  [ -z "${FAKE_BAD_FD:-}" ] || lines+=("badfd /virtual/devices/tty0" "fds display-worker 83 1")
+  lines+=("proc test-client 71 u=102 g=102 gr=[] ${zeros} ${zeros} ${zeros} ${zeros} nnp=1 sec=0 owner=102")
+  lines+=("fds test-client 71 0")
+  lines+=("drwxr-s---    2 100      102            60 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/apps"
+    "srw-rw----    1 100      102             0 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/apps/socket"
+    "${FAKE_WORKERS_MODE:-drwxrws---}    2 101      100            60 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/workers"
+    "-rw-r--r--    1 100      100           120 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/core/windows")
+  printf '%s\r\n' "${lines[@]}" | head -c -2
+}
 while read -r -N1 ch <&4; do
   buf+="${ch}"
   printf '%s' "${ch}" >>"${typed}"
@@ -248,7 +326,40 @@ while read -r -N1 ch <&4; do
     *'cat /virtual/runtime/machine/org.solibre.display/core/frame-times'$'\r')
       reply "$(frame_times_reply)"
       ;;
-    *'kill -9 $old;'*$'\r') reply "pids 41 ${FAKE_RESTART_NEW-42}" ;;
+    *'rested()'*$'\r') reply "${FAKE_NO_REST-rested}" ;;
+    *'for n in display-worker test-client'*$'\r') reply "$(worker_identities_reply)" ;;
+    *'cat '*'/core/windows'$'\r') reply "$(windows_reply)" ;;
+    *'echo "killed '*$'\r')
+      set_phase killed
+      reply $'core 41\r\nkilled 5000'
+      ;;
+    *"display-core: worker"*'ended: killed by signal 9'*$'\r')
+      reply "${FAKE_NO_KILL_LOG-logged ${FAKE_LOGGED-5100}}"
+      ;;
+    *'kill -STOP 82'$'\r')
+      set_phase stuck
+      reply "core 41"
+      ;;
+    *'kill -STOP 72'$'\r') reply "" ;;
+    *'echo core $(pidof_ display-core)'$'\r') reply "core ${FAKE_CORE_AFTER-41}" ;;
+    *'sort -n | paste'*$'\r')
+      [ "$(cat "${FAKE_DIR}/phase" 2>/dev/null)" != returned ] || set_phase closing
+      reply "clients 71 72"
+      ;;
+    *'echo clients $(pidof_ test-client)'$'\r')
+      set_phase forced
+      reply "clients 72"
+      ;;
+    *'kill -9 71'$'\r')
+      set_phase appkilled
+      reply ""
+      ;;
+    *'echo alive || echo gone'*$'\r') reply "${FAKE_PROCESS-gone}" ;;
+    *';test-client:'*$'\r') reply "${FAKE_CLIENT_FAILED:+failed 6,9,1,-;test-client: boom$'\r\n'}checked" ;;
+    *'kill -9 $old;'*$'\r')
+      set_phase returned
+      reply "pids 41 ${FAKE_RESTART_NEW-42}"$'\r\n'"left ${FAKE_LEFT-0}"
+      ;;
     *'kill $oh;'*$'\r') reply "$(seat_restart_reply)" ;;
     *'kill -9 $core;'*$'\r') reply "$(fall_back_reply)" ;;
     *'echo "bashtty $t"'*$'\r') reply "$(fallen_back_reply)" ;;
@@ -330,6 +441,8 @@ DOCKER
   export FRAME_SETTLE=0.01 FRAME_MOVE_PAIRS=2 FRAME_CLICKS=2 QMP_POLL=0.01
   export HOTPLUG_SETTLE=0.05 HOTPLUG_ORDER_WAIT=0.05 SMOKE_POLL=0.05
   export FALLBACK_WAIT=0
+  # And the window steps need not wait for the pointer to settle.
+  export MOVE_SETTLE=0.02 MOVE_STEP_GAP=0.01
   write_good_logs
 }
 
@@ -1219,7 +1332,9 @@ hotplug_trace() {
 
   [[ "${status}" -eq 0 ]]
   local name
-  for name in scene-light cursor-moved button-hover scene-dark typed typed-hotplug; do
+  for name in scene-light cursor-moved button-hover scene-dark typed typed-hotplug \
+    window-click key-routing focus-click window-moved killed-click worker-restored \
+    stuck-click stuck-restored stopped-light; do
     [[ -s "${work}/references/${name}.png" ]]
   done
   # Only the relative move compares, inside the old cursor's region.
@@ -1365,10 +1480,11 @@ hotplug_trace() {
 
   # The second boot makes only this step's input: 120 moves to (200, 200) and
   # (300, 200), 60 to each, then one to the button, and 10 presses.
-  [[ "$(grep -c '"type":"abs"' "${fake}/qmp2.log")" -eq 121 ]]
+  # Then one to the top window's button, and its 10 presses.
+  [[ "$(grep -c '"type":"abs"' "${fake}/qmp2.log")" -eq 122 ]]
   [[ "$(grep -c '"axis":"x","value":2560}' "${fake}/qmp2.log")" -eq 60 ]]
   [[ "$(grep -c '"axis":"x","value":3840}' "${fake}/qmp2.log")" -eq 60 ]]
-  [[ "$(grep -c '"type":"btn","data":{"down":true' "${fake}/qmp2.log")" -eq 10 ]]
+  [[ "$(grep -c '"type":"btn","data":{"down":true' "${fake}/qmp2.log")" -eq 20 ]]
   # The first boot's log has the other steps' input too.
   [[ "$(grep -c '"axis":"x","value":2560}' "${fake}/qmp.log")" -ge 60 ]]
   [[ "$(grep -c '"axis":"x","value":3840}' "${fake}/qmp.log")" -ge 60 ]]
@@ -1487,4 +1603,276 @@ hotplug_trace() {
   FAKE_ROOT_LEFT_BY_DISPLAY=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  PASS  root listing after gui"* ]]
   [[ "${output}" == *"  FAIL  root listing after display"* ]]
+}
+
+# The tablet's axis values of two pixels of the 1280 x 800 screen, as the QMP
+# library gives them, in the form qmp_with looks for.
+abs_at() {
+  (
+    source scripts/qmp-session.sh
+    printf '"axis":"x","value":%s}},{"type":"abs","data":{"axis":"y","value":%s}}' \
+      "$(qmp::axis_value "$1" 1280)" "$(qmp::axis_value "$2" 800)"
+  )
+}
+
+# Covers: scene-workers R66
+@test "the first display step writes the startup file with One then Two" {
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  grep -qF -- 'test-client "One"\ntest-client "Two"\n' "${fake}/typed"
+  grep -qF -- '>/library/settings/machine/org.solibre.display/startup.kdl' \
+    "${fake}/typed"
+}
+
+# Covers: scene-workers R66, Q5
+@test "every step that ends the core or the helper first waits for both to have run 11 seconds, in clock ticks" {
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  # display restarts, seat restarts and windows return, but not display falls
+  # back, which kills the core on purpose.
+  [[ "$(grep -o 'rested() {' "${fake}/typed" | wc -l | tr -d ' ')" -eq 3 ]]
+  grep -qF -- '-ge 1100' "${fake}/typed"
+  grep -qF -- '/virtual/processes/uptime' "${fake}/typed"
+}
+
+# Covers: scene-workers R66
+@test "the three steps that end the core or the helper fail when the display has not rested" {
+  FAKE_NO_REST='' run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  windows return"* ]]
+  [[ "${output}" == *"  FAIL  display restarts"* ]]
+  [[ "${output}" == *"  FAIL  seat restarts"* ]]
+}
+
+# Covers: scene-workers R66
+@test "windows shown passes with One then Two, Two focused, and fails with Two not focused" {
+  run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  windows shown"* ]]
+
+  FAKE_TWO_NOT_FOCUSED=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  windows shown"* ]]
+}
+
+# Covers: scene-workers R15, R21, R22, R55
+@test "worker identities passes on the workers, the test clients and the runtime folder's new entries" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  worker identities"* ]]
+}
+
+# Covers: scene-workers R15, R21, R22, R55
+@test "worker identities fails for another uid, a group, a capability, no seccomp, a stray descriptor or another mode" {
+  FAKE_WORKER_UID=102 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker identities"* ]]
+  FAKE_WORKER_GROUPS=5 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker identities"* ]]
+  FAKE_WORKER_CAP=00000000000000c0 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker identities"* ]]
+  FAKE_SECCOMP=0 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker identities"* ]]
+  FAKE_BAD_FD=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker identities"* ]]
+  FAKE_WORKERS_MODE=drwxr-xr-x run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker identities"* ]]
+}
+
+# Covers: scene-workers R38
+@test "window click moves to the middle of Two's button and clicks, and matches window-click" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  window click"* ]]
+  # Two's content box is at (72, 104): its button's middle is (148, 178).
+  qmp_with "$(abs_at 148 178)"
+  grep -q '/window-click.png$' "${fake}/docker.log"
+}
+
+# Covers: scene-workers R38
+@test "window click fails when the screen never shows the count" {
+  FAKE_NO_MATCH=window-click run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  window click"* ]]
+  [[ -s "${work}/build/smoke/window-click.png" ]]
+}
+
+# Covers: scene-workers R39
+@test "key routing sends o then k and matches key-routing" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  key routing"* ]]
+  [[ "$(qmp_with '"type":"key"' | grep -o '"down":true,"key":{"type":"qcode","data":"[a-z0-9]*"' \
+    | sed 's/.*"data":"//; s/"//' | grep -nE '^(o|k)$' | head -n 2 | tr '\n' ' ')" == *"o"* ]]
+  grep -q '/key-routing.png$' "${fake}/docker.log"
+}
+
+# Covers: scene-workers R39
+@test "focus by click presses at (8, 100) of One's content box, then sends x, and matches focus-click" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  focus by click"* ]]
+  # One's content box is at (40, 72).
+  qmp_with "$(abs_at 48 172)"
+  grep -q '/focus-click.png$' "${fake}/docker.log"
+}
+
+# Covers: scene-workers R40
+@test "window move presses on One's title bar, moves 300 pixels down in ten steps and releases" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  window move"* ]]
+  qmp_with "$(abs_at 200 58)"
+  qmp_with "$(abs_at 200 358)"
+  grep -q '/window-moved.png$' "${fake}/docker.log"
+}
+
+# Covers: scene-workers R40
+@test "window move fails when the record does not show One 300 pixels lower" {
+  FAKE_MOVED=200 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  window move"* ]]
+}
+
+# Covers: scene-workers R45, R47
+@test "worker killed sends SIGKILL to One's worker, clicks Two, and finds the core's log line within 2 seconds of the kill" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  worker killed"* ]]
+  grep -qF -- 'kill -9 81' "${fake}/typed"
+  grep -qF -- 'display-core: worker 81 ended: killed by signal 9' "${fake}/typed"
+  grep -q '/killed-click.png$' "${fake}/docker.log"
+  grep -q '/worker-restored.png$' "${fake}/docker.log"
+}
+
+# Covers: scene-workers R45, R47
+@test "worker killed fails without the log line, with it more than 2 seconds after the kill, or with the same worker or another core" {
+  FAKE_NO_KILL_LOG='' run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker killed"* ]]
+  FAKE_LOGGED=5201 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker killed"* ]]
+  FAKE_LOGGED=5200 run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  worker killed"* ]]
+  FAKE_SAME_PID=81 WORKER_BACK_SECONDS=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker killed"* ]]
+  FAKE_CORE_AFTER=43 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker killed"* ]]
+}
+
+# Covers: scene-workers R44, R45
+@test "worker stuck stops Two's worker, clicks both buttons, and finds Two unresponsive, then back with a new worker and the old one gone" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  worker stuck"* ]]
+  grep -qF -- 'kill -STOP 82' "${fake}/typed"
+  grep -q '/stuck-click.png$' "${fake}/docker.log"
+  grep -q '/stuck-restored.png$' "${fake}/docker.log"
+}
+
+# Covers: scene-workers R44, R45
+@test "worker stuck fails when Two is never marked, comes back with the same worker or the core changes" {
+  FAKE_NO_STUCK_MARK=1 STUCK_MARK_SECONDS=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker stuck"* ]]
+  FAKE_STUCK_SAME_PID=82 WORKER_BACK_SECONDS=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker stuck"* ]]
+  FAKE_CORE_AFTER=43 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker stuck"* ]]
+}
+
+# Covers: scene-workers R28
+@test "theme to a stopped app stops Two's test client, clicks the card's button and matches stopped-light" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  theme to a stopped app"* ]]
+  grep -qF -- 'kill -STOP 72' "${fake}/typed"
+  grep -q '/stopped-light.png$' "${fake}/docker.log"
+}
+
+# Covers: scene-workers R31, R42
+@test "app killed kills One's test client and closes its window with the close button once it is unresponsive" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  app killed"* ]]
+  grep -qF -- 'kill -9 71' "${fake}/typed"
+  # One was moved 300 pixels down, so its close button is at (56, 358).
+  qmp_with "$(abs_at 56 358)"
+}
+
+# Covers: scene-workers R31, R42
+@test "app killed fails when One is never marked, is never removed, or its worker stays" {
+  FAKE_NO_APP_MARK=1 CLOSE_SECONDS=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  app killed"* ]]
+  FAKE_NOT_GONE=1 CLOSE_SECONDS=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  app killed"* ]]
+  FAKE_PROCESS=alive run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  app killed"* ]]
+}
+
+# Covers: scene-workers R41
+@test "forced close clicks Two's close button with its app stopped, then continues the app and finds it ended" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  forced close"* ]]
+  qmp_with "$(abs_at 88 90)"
+  grep -qF -- 'kill -CONT 72' "${fake}/typed"
+}
+
+# Covers: scene-workers R41
+@test "forced close fails when Two stays, or its worker or its test client stays" {
+  FAKE_NOT_GONE=1 FORCED_CLOSE_SECONDS=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  forced close"* ]]
+  FAKE_PROCESS=alive run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  forced close"* ]]
+}
+
+# Covers: scene-workers R13, R48
+@test "windows return kills the core and finds a new one, no old worker or test client, and scene-light again" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  windows return"* ]]
+  # The scene is compared once after each of the three restarts and once
+  # after the first scene shown.
+  [[ "$(grep -c '/scene-light.png$' "${fake}/docker.log")" -ge 4 ]]
+}
+
+# Covers: scene-workers R13, R48
+@test "windows return, display restarts and seat restarts fail when an old worker or test client remains" {
+  FAKE_LEFT=1 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  windows return"* ]]
+  [[ "${output}" == *"  FAIL  display restarts"* ]]
+  [[ "${output}" == *"  FAIL  seat restarts"* ]]
+}
+
+# Covers: scene-workers R40, R41
+@test "window close clicks One's close button and finds One gone, its worker and test client ended and no failed exit in the log" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  window close"* ]]
+  qmp_with "$(abs_at 56 58)"
+}
+
+# Covers: scene-workers R40, R41
+@test "window close fails when One stays, its test client stays or the client reported a failed exit" {
+  FAKE_NOT_GONE=1 CLOSE_SECONDS=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  window close"* ]]
+  FAKE_CLIENT_FAILED=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  window close"* ]]
+}
+
+# Covers: scene-workers R35
+@test "display falls back also fails when a process still runs as the core, a worker or an app" {
+  FAKE_STRAY=101 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  display falls back"* ]]
+}
+
+# Covers: scene-workers R66, Q3
+@test "frame time also clicks the top window's button ten times, Two in the first boot" {
+  FRAME_CLICKS=10 run scripts/smoke-test.sh
+
+  # The first boot's clicks on Two's button: ten of frame time, one of window
+  # click, and (148, 178) is its middle.
+  [[ "$(qmp_commands | grep -cF "$(abs_at 148 178)")" -ge 2 ]]
+  [[ "$(grep -c '"type":"btn","data":{"down":true' "${fake}/qmp.log")" -ge 20 ]]
 }

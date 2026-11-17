@@ -705,7 +705,14 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   of [Test client window](spec.md#test-client-window) and
   [Decorations](spec.md#decorations). Each row of [Smoke test](spec.md#smoke-test)
   is a step function in table order. `frame time` gains the clicks on the top
-  window's button.
+  window's button. `worker killed` reads the crash line from the kernel
+  log through the serial shell, as display-core's `seat restarts` reads
+  its line, and checks the entry's timestamp against the uptime read at the
+  kill. A step that ends the core or the helper first waits until both
+  have run 11 seconds, comparing clock ticks (`uptime * 100 - start >= 1100`)
+  by their start times in `/virtual/processes`. The window helpers are
+  `smoke::windows`, `smoke::wfield` and `smoke::wpoint` (the part's point,
+  where the design said `window_box`) in `scripts/smoke-windows.sh`.
 
 ### Gates and tests
 
@@ -1168,3 +1175,4 @@ folders under their new paths.
 | 2026-11-16 | Display core (`display_model`, `windows`) | `OnEnded` finds the worker by its pid and removes its reconnect socket through `CoreOutput::RemoveReconnectSocket`; a quiet end erases the app, an exit of 0 not caused by the core removes the app's windows and closes its copy, any other end is the crash. `OnChannelClosed` kills a worker without a line (its end is then a crash). A crash marks every window of the app unresponsive and awaited, and a window the new worker creates again takes the worker, title and size and keeps its place, stacking and focus; its first `frame` ends the mark unless the worker is stuck or its app gone. `Window::shown_worker` says whose buffer `shown` is, so `release` and the buffer table are touched only by the worker that owns the buffer. | Building 5.6: R47 and the spike-1 bug-reviewer 1 lesson (the old and new workers' buffer ids collided). |
 | 2026-11-17 | Worker core (`regions`), display core (`router`) | `pointer`'s `x` and `y` are points as the spec says: the router sends `floor(position * 256)` from the content box, and `RegionTracker` compares points with boxes in points; `kPointsPerUnit` is in `drawing/geometry.h`. | The core sent whole logical units and the worker read them so, which lost the fraction at fractional scales and did not match R38 and the interface table; found running 6.1. |
 | 2026-11-17 | Bundle files (`manifest.kdl`) | `manifest.kdl` names no program: it stays the one-line placeholder comment until its format is designed. | Building 6.1: the file is a placeholder, so the design's claim that it names the two programs had nothing to hang on. |
+| 2026-11-17 | Smoke test | `worker killed` reads the kernel log; steps that end the core or helper wait 11 s in clock ticks; the helpers live in `scripts/smoke-windows.sh` and name a part's point, not its box. | The spec's Smoke test changes; spike-1 spec-reviewer 2 and 35; building 6.3. |
