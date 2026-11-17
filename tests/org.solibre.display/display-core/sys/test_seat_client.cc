@@ -1,4 +1,4 @@
-// Covers: display-core R9, R12, R13
+// Covers: display-core R9, R12, R13, scene-workers R5, R16
 //
 // The core's side of the seat protocol against a scripted helper over a
 // socket pair: a device given and given back, errno replies, paths the
@@ -543,18 +543,31 @@ void TestConnectTriesAgainWhenTheConnectionEndsBeforeTheHello(
   CHECK(helper->Accepted() == 2);
 }
 
-void TestConnectGivesProtocolErrorForAHelperThatNeverGreets(
+void TestConnectKeepsTryingWhileTheConnectionEndsBeforeTheHello(
+    const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/socket";
+  const auto helper = ListenAt(path, {OnConnect::kHangUp});
+  FakeTime time;
+  CHECK(FailedWith(SeatClient::Connect(path, RetryPolicy{10, 30}, &time),
+                   EPROTO));
+  // It kept trying within the total, as it does for a refusal (R16).
+  CHECK(time.Waited() == (std::vector<int>{10, 10, 10}));
+}
+
+// R5: a first message that is not `hello`, or one with no version in common, is
+// a protocol error, which trying again does not mend.
+void TestConnectGivesProtocolErrorAtOnceForAHelperThatGreetsWrong(
     const ScratchTree &tree) {
   for (const OnConnect action :
-       {OnConnect::kHangUp, OnConnect::kBadHello, OnConnect::kWrongFirst}) {
+       {OnConnect::kBadHello, OnConnect::kWrongFirst}) {
     const std::string path =
         tree.Root() + "/socket" + std::to_string(static_cast<int>(action));
     const auto helper = ListenAt(path, {action});
     FakeTime time;
     CHECK(FailedWith(SeatClient::Connect(path, RetryPolicy{10, 30}, &time),
                      EPROTO));
-    // It kept trying within the total, as it does for a refusal.
-    CHECK(time.Waited() == (std::vector<int>{10, 10, 10}));
+    CHECK(time.Waited().empty());
+    CHECK(helper->Accepted() == 1);
   }
 }
 
@@ -683,7 +696,8 @@ int main(int argc, char **argv) {
                {TestConnectReachesAHelperThatIsListening,
                 TestConnectAnswersTheHelpersHelloWithItsOwn,
                 TestConnectTriesAgainWhenTheConnectionEndsBeforeTheHello,
-                TestConnectGivesProtocolErrorForAHelperThatNeverGreets,
+                TestConnectKeepsTryingWhileTheConnectionEndsBeforeTheHello,
+                TestConnectGivesProtocolErrorAtOnceForAHelperThatGreetsWrong,
                 TestConnectRetriesUntilTheHelperAppears,
                 TestConnectGivesTheLastErrnoAfterTheTotalTime,
                 TestConnectTriesAgainWhenTheNextTryEndsExactlyAtTheTotal,

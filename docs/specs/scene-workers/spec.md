@@ -211,7 +211,10 @@ the developer through `make run` and `make smoke-test`.
 
 ### App socket and handoff
 
-- **R16:** At start, once the helper's `hello` arrives, the core removes
+- **R16:** display-core R9's retry also covers a connection to the helper
+  that ends before the helper's `hello` arrives (a helper that is ending):
+  the core closes it and connects again, within the same 5 seconds. At
+  start, once the helper's `hello` arrives, the core removes
   every entry in `workers/` (the helper has ended the old workers, R13),
   replaces whatever is at the app socket's path with its own listening
   socket, with the owner and mode [Runtime folder](#runtime-folder) gives,
@@ -972,3 +975,4 @@ None.
 | 2026-11-15 | R47, Assumptions | A crashed worker's replacement starts 3 seconds after the crash is seen. | The spike's restart took under 0.5 seconds, so a window was unresponsive too briefly for the smoke steps (and a user) to see it; the delay also paces a crash loop. |
 | 2026-11-15 | R47, Smoke test, Assumptions | The 3-second delay is reverted: the replacement starts at once. `worker killed` clicks `Two`'s button at once and sees the crash in the kernel log; the `worker-killed` reference goes. A User decision entry. | The user's answer after the spike; spike-1 spec-reviewer 1 and 2, architecture-reviewer 5, bug-reviewer 8: with an immediate restart the record and the screen can't catch the window unresponsive. |
 | 2026-11-15 | R47 | `keeps failing` names the app's pid from its peer credentials. | spike-1 spec-reviewer 28. |
+| 2026-11-15 | R16 | display-core R9's retry also covers a connection that ends before the helper's `hello`. | spike-1 spec-reviewer 22: `seat restarts` met a new core connecting to a dying helper whose socket was still bound. |

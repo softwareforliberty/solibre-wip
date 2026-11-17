@@ -1,6 +1,8 @@
 // The core's side of the `seat` interface: connecting to the helper, agreeing
-// a version with it, and asking it for devices (display-core R9, R12, R13;
-// scene-workers R5, R8, R16).
+// a version with it, asking it for devices (display-core R9, R12, R13) and
+// to start and signal processes, and handing the loop each answer with what
+// it was asked for and each process that ended (scene-workers R5, R8, R16,
+// R18, R20).
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_SEAT_CLIENT_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_SEAT_CLIENT_H_
 
@@ -10,13 +12,18 @@
 #include <expected>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
+#include <variant>
+#include <vector>
 
+#include "core/seat_queue.h"
 #include "protocol/seat.h"
 #include "shared/interface.h"
 #include "shared/transport.h"
 #include "shared/unique_fd.h"
+#include "sys/helper_requests.h"
 
 namespace solibre::display {
 
@@ -45,9 +52,24 @@ struct SeatDevice {
   std::uint32_t handle = 0;
 };
 
+/// The helper's `reply` to a request of the loop's, with what the request was
+/// for.
+struct SeatAnswer {
+  SeatPurpose purpose;
+  protocol::seat::Reply reply;
+};
+
+/// What the helper told the loop: an answer, or that a process ended.
+using SeatEvent = std::variant<SeatAnswer, protocol::seat::Ended>;
+
 /// The core's connection to the seat helper. It owns the socket and the
 /// descriptors it has handed out for libinput; one thread uses it at a time.
-class SeatClient {
+/// The helper answers each request, in the order they were sent, with one
+/// `reply` (or `opened` for an `open`), and `ended` may come between them.
+/// A request of the loop's is tagged with its purpose and its answer is kept
+/// as an event; libinput's `open` and `close` wait for their own reply, and
+/// keep the events that arrive before it.
+class SeatClient final : public HelperRequests {
  public:
   /// Connects to the helper socket at `path`, trying again every
   /// `retry.retry_ms` for up to `retry.total_ms` while it isn't there yet
@@ -81,10 +103,23 @@ class SeatClient {
   std::expected<int, int> OpenRestricted(const std::string &path, int flags);
   void CloseRestricted(int fd);
 
-  /// Looks at the socket without taking a message, for the loop's readiness
-  /// on it: a hang-up, an error or a message nobody asked for sets the lost
-  /// state. Gives the lost state.
+  std::expected<void, int> StartWorker(const SeatPurpose &purpose, UniqueFd app,
+                                       UniqueFd channel) override;
+  std::expected<void, int> Signal(
+      const SeatPurpose &purpose,
+      const protocol::seat::Signal &signal) override;
+  std::expected<void, int> StartApp(const SeatPurpose &purpose,
+                                    const std::string &title) override;
+
+  /// Takes every message that waits on the socket, without waiting for more,
+  /// for the loop's readiness on it: each `reply` and `ended` becomes an
+  /// event. A hang-up, an error, a message the decoder refuses or one
+  /// nobody asked for sets the lost state. Gives the lost state.
   bool OnReadable();
+
+  /// The events kept so far, in the order they came, which the loop takes
+  /// after reading the socket and after every input dispatch.
+  [[nodiscard]] std::vector<SeatEvent> TakeEvents();
 
   /// Whether the helper went away. Set by any call that found it gone.
   [[nodiscard]] bool Lost() const { return lost_; }
@@ -95,18 +130,37 @@ class SeatClient {
  private:
   explicit SeatClient(UniqueFd socket) : socket_(std::move(socket)) {}
 
-  /// Sends a packet; sets the lost state when it can't be sent.
-  bool Send(const std::expected<Outgoing, EncodeError> &packet);
+  /// Sends a packet without waiting: `ENODEV` when the helper was lost
+  /// already, `EINVAL` for a message the encoder refused, and the errno of a
+  /// send that failed, which sets the lost state.
+  std::expected<void, int> Transmit(
+      const std::expected<Outgoing, EncodeError> &packet);
+  /// Sends a request and notes what it is for, `purpose` being empty for
+  /// libinput's, whose answer its caller waits for.
+  std::expected<void, int> Request(
+      const std::expected<Outgoing, EncodeError> &packet,
+      std::optional<SeatPurpose> purpose);
   /// Takes the helper's next message, waiting for it: `ENODEV` when the helper
   /// is gone and `EPROTO` for a message the decoder rejects, either of which
   /// sets the lost state.
   std::expected<protocol::seat::FromHelper, int> Read();
-  /// R5, from the client's side.
-  bool Handshake();
+  /// Takes messages until the answer to libinput's request, keeping the
+  /// events before it; `EPROTO` for one nobody asked for.
+  std::expected<protocol::seat::FromHelper, int> AwaitOwnAnswer();
+  /// Keeps an `ended`, or the answer to a request of the loop's, as an event.
+  /// Gives back the answer to libinput's request, which is for the caller
+  /// that waits for it. A message nobody asked for sets the lost state.
+  std::optional<protocol::seat::FromHelper> Sort(
+      protocol::seat::FromHelper message);
+  /// R5, from the client's side: `ENODEV` for a helper that ended before its
+  /// `hello`, `EPROTO` for one that disagrees.
+  std::expected<void, int> Handshake();
   void GiveBack(std::uint32_t handle);
 
   UniqueFd socket_;
   std::map<int, std::uint32_t> restricted_;  // descriptor -> handle
+  SeatQueue queue_;
+  std::vector<SeatEvent> events_;
   bool lost_ = false;
 };
 

@@ -5,6 +5,7 @@
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_HELPER_REQUESTS_H_
 
 #include <expected>
+#include <string>
 
 #include "core/seat_queue.h"
 #include "protocol/seat.h"
@@ -25,6 +26,12 @@ class HelperRequests : public Interface {
   /// Sends `signal`, to be answered with `purpose`.
   virtual std::expected<void, int> Signal(
       const SeatPurpose &purpose, const protocol::seat::Signal &signal) = 0;
+
+  /// Sends `start-app` for the test client with this title, to be answered
+  /// with `purpose`. `EINVAL`, sending nothing, for a title the protocol
+  /// can't carry.
+  virtual std::expected<void, int> StartApp(const SeatPurpose &purpose,
+                                            const std::string &title) = 0;
 };
 
 }  // namespace solibre::display

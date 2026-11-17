@@ -87,6 +87,11 @@ class FakeHelper final : public HelperRequests {
     return {};
   }
 
+  std::expected<void, int> StartApp(const SeatPurpose & /*purpose*/,
+                                    const std::string & /*title*/) override {
+    return {};
+  }
+
   int refuse = 0;
   std::vector<SeatPurpose> purposes;
   std::vector<UniqueFd> apps;

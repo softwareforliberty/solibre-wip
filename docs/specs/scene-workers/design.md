@@ -456,11 +456,21 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     scale and the font descriptors, in `FontFiles` order) for `SendTheme`, and
     `RuntimePlaces` for the reconnect sockets and `core/windows`.
   - `seat_client`: the asynchronous client of [Approach](#approach), over
-    `protocol/seat.h` and its `SeatQueue`. It gives the loop each `reply`
-    with the purpose `SeatQueue` matched to it, for `OnSeatReply`, and each
-    `ended`, for `OnEnded`. `Connect` treats a connection that ends before
-    the helper's `hello` as a refused one, within display-core R9's retry
-    (R16).
+    `protocol/seat.h` and its `SeatQueue`. It implements `HelperRequests`
+    (`StartWorker(purpose, app, channel)`, `Signal(purpose, signal)` and
+    `StartApp(purpose, title)`, each sending one request without waiting
+    and noting its purpose, with the errno of a send that failed) and gives
+    the loop each `reply` with the purpose `SeatQueue` matched to it, and each
+    `ended`, as events it takes with `TakeEvents()` for `OnSeatReply` and
+    `OnEnded`, after reading the socket (`OnReadable` takes every message
+    that waits) and after every input dispatch. libinput's `Open` and `Close`
+    wait for their own reply (queued with no purpose) and keep the events
+    that arrive before it. A reply when no request waits, an `opened` for a
+    request of the loop's, or a second `hello` loses the helper. `Connect`
+    treats a connection that ends before the helper's `hello` as a refused
+    one, within display-core R9's retry (R16); a first message that isn't a
+    `hello`, or no common version, is R5's protocol error and ends it at
+    once.
   - `loop`: `Unwatch(fd)`, which a handler may call for its own descriptor; the timer is armed at `PumpStep::timer` alone.
   - `locations`: the startup file, `apps/`, `workers/` and `core/windows`.
   - `display.cc`: start-up as before. Then, at the helper's `hello`, it
@@ -1131,6 +1141,7 @@ folders under their new paths.
 | 2026-11-16 | Display core (`OnAppConnection`, `OnAppAdopted`, `StartWorker`, `app_socket`, `worker_channels`), Flows (Handoff) | The model reserves the `AppId` (keeping the peer's pid), the edge adopts the connection under it, then the model starts the worker; `StartWorker` reports a failure as an errno; `Accept` gives the peer's pid. | spike-1 architecture-reviewer 7 (a staged descriptor), bug-reviewer 13 and resource-leak-reviewer 7 (R18's failures), spec-reviewer 28 (R47's pid). |
 | 2026-11-16 | Display core (`display_model`) | `CoreOutput` sends only messages without a descriptor through `Send`, asks the helper to signal through `Request(SeatPurpose, seat::Signal)`, writes the window record through `WriteRecord` and words an errno through `Reason`; it has no `RecordChanged`, as the model decides the record's writes. The model checks a worker's first message and its `hello` with the generated `Agree`, so the core links the worker codec. A worker killed for a protocol error is marked, and its end is R47's crash (5.6). | Building 5.4: the design named the calls, not their shapes. |
 | 2026-11-16 | Display core (`worker_channels`, `app_socket`, `loop`, `display_model`) | `AcceptApp(listener, app_uid)` makes the uid check (R17) and gives the peer's pid; `BindAppSocket` takes the path. `WorkerChannels` implements all of `CoreOutput`, takes the helper through a `HelperRequests` port and the model through `WorkerEvents`, and closes a channel that ends or is refused. `SendTheme` takes the variant (a worker started after a switch must get the variant the card is in), the model closes a removed worker's channel through `CloseChannel` (R19) and takes a refused packet through `OnProtocolError`, and `Unwatch` is built here, not with the composition. | The edge's tests (5.7). |
+| 2026-11-16 | Display core (`seat_client`) | `SeatClient` implements `HelperRequests` (`StartWorker`, `Signal` and `StartApp`), keeps each answer as an event with its purpose and each `ended` for `TakeEvents`, and `OnReadable` takes every waiting message. A first message that isn't `hello`, or no common version, ends `Connect` at once with `EPROTO`; only a connection that ends before `hello` is tried again. | spike-2 spec-reviewer 6 (a protocol error is not a retry), and building 5.8. |
 | 2026-11-16 | Display core (`display_model`, `router`) | `OnInput` applies a motion to the `Session` first, tells it whether the card is under the pointer, then hands the router's events on: a `ToCard` key or button goes to `Session::Handle` (a motion was applied already), a `ToWorker` `Close` goes to `CloseWindow` so its 3 seconds are kept, and a `Redraw` is damage. `InputRouter::CloseHovered()` gives the hover `BuildFrame` draws. The model marks the window record by comparing its text with the last marked, so a hover marks nothing. The watchdog marks a worker's windows at its sync's deadline and kills it 3 seconds after that deadline; a `synced` makes the windows responsive again unless the app is gone. | Building 5.5: the design named the handlers, not their order or the record's trigger. |
 | 2026-11-15 | Flows (Crash and restart) | The core starts the new worker 3 s after the crash (`AppState` holds the time), as the spec's R47 now says. | As the spec's change log. |
 | 2026-11-15 | Flows (Crash and restart) | The 3 s delay is reverted: `OnEnded` starts the new worker at once, and `AppState` keeps no restart time. | The user's answer after the spike, as the spec's change log; spike-1 architecture-reviewer 5, bug-reviewer 8. |

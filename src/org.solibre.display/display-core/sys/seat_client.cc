@@ -18,7 +18,9 @@
 #include <thread>
 #include <utility>
 #include <variant>
+#include <vector>
 
+#include "core/seat_queue.h"
 #include "protocol/seat.h"
 #include "shared/transport.h"
 #include "shared/unique_fd.h"
@@ -66,11 +68,16 @@ std::expected<std::unique_ptr<SeatClient>, int> SeatClient::Connect(
     int error = 0;
     if (::connect(socket.Get(), generic, sizeof(address)) == 0) {
       auto client = Adopt(std::move(socket));
-      if (client->Handshake()) {
+      const auto greeted = client->Handshake();
+      if (greeted) {
         return client;
       }
-      // A helper that is ending closes the connection before its `hello`:
-      // try again, as for a refusal (R16).
+      // A first message that isn't a `hello`, or no version in common, is a
+      // protocol error (R5). A helper that is ending closes the connection
+      // before its `hello`: try again, as for a refusal (R16).
+      if (greeted.error() != ENODEV) {
+        return std::unexpected(greeted.error());
+      }
       error = EPROTO;
     } else {
       error = errno;
@@ -87,24 +94,57 @@ std::unique_ptr<SeatClient> SeatClient::Adopt(UniqueFd socket) {
 }
 
 bool SeatClient::OnReadable() {
-  std::byte byte{};
-  const ssize_t got = ::recv(socket_.Get(), &byte, 1, MSG_PEEK | MSG_DONTWAIT);
-  // A read that does not wait is never interrupted, so EAGAIN is all that
-  // says nothing came.
-  const bool nothing_yet = got == -1 && errno == EAGAIN;
-  if (!nothing_yet) {
-    // A hang-up, an error, or a message that no request asked for.
-    lost_ = true;
+  while (!lost_) {
+    std::byte byte{};
+    const ssize_t got =
+        ::recv(socket_.Get(), &byte, 1, MSG_PEEK | MSG_DONTWAIT);
+    // A read that does not wait is never interrupted, so EAGAIN is all that
+    // says nothing came.
+    if (got == -1 && errno == EAGAIN) {
+      break;
+    }
+    if (got <= 0) {
+      // A hang-up or an error.
+      lost_ = true;
+      break;
+    }
+    if (auto message = Read()) {
+      // An answer to libinput's request has no one waiting for it.
+      if (Sort(*std::move(message))) {
+        lost_ = true;
+      }
+    }
   }
   return lost_;
 }
 
-bool SeatClient::Send(const std::expected<Outgoing, EncodeError> &packet) {
-  if (!packet || !solibre::display::Send(socket_.Get(), *packet)) {
-    lost_ = true;
-    return false;
+std::vector<SeatEvent> SeatClient::TakeEvents() {
+  return std::exchange(events_, {});
+}
+
+std::expected<void, int> SeatClient::Transmit(
+    const std::expected<Outgoing, EncodeError> &packet) {
+  if (lost_) {
+    return std::unexpected(ENODEV);
   }
-  return true;
+  if (!packet) {
+    return std::unexpected(EINVAL);
+  }
+  if (const auto sent = Send(socket_.Get(), *packet); !sent) {
+    lost_ = true;
+    return std::unexpected(sent.error());
+  }
+  return {};
+}
+
+std::expected<void, int> SeatClient::Request(
+    const std::expected<Outgoing, EncodeError> &packet,
+    std::optional<SeatPurpose> purpose) {
+  if (const auto sent = Transmit(packet); !sent) {
+    return sent;
+  }
+  queue_.Sent(purpose);
+  return {};
 }
 
 std::expected<seat::FromHelper, int> SeatClient::Read() {
@@ -131,17 +171,59 @@ std::expected<seat::FromHelper, int> SeatClient::Read() {
 }
 
 // R5: the helper speaks first, and the core answers with its own `hello`.
-bool SeatClient::Handshake() {
+std::expected<void, int> SeatClient::Handshake() {
   const auto message = Read();
   if (!message) {
-    return false;
+    return std::unexpected(message.error() == EPROTO ? EPROTO : ENODEV);
   }
   const auto *hello = std::get_if<seat::Hello>(&*message);
   if (hello == nullptr || !seat::Agree(*hello)) {
     lost_ = true;
-    return false;
+    return std::unexpected(EPROTO);
   }
-  return Send(seat::Encode(seat::Hello{seat::kMinVersion, seat::kMaxVersion}));
+  if (!Transmit(
+          seat::Encode(seat::Hello{seat::kMinVersion, seat::kMaxVersion}))) {
+    return std::unexpected(ENODEV);
+  }
+  return {};
+}
+
+std::optional<seat::FromHelper> SeatClient::Sort(seat::FromHelper message) {
+  if (std::holds_alternative<seat::Ended>(message)) {
+    events_.emplace_back(std::get<seat::Ended>(message));
+    return std::nullopt;
+  }
+  if (std::holds_alternative<seat::Hello>(message) || queue_.Waiting() == 0) {
+    // A `hello` again, or an answer when none is asked for.
+    lost_ = true;
+    return std::nullopt;
+  }
+  const std::optional<SeatPurpose> purpose = queue_.Answered();
+  if (!purpose) {
+    return message;
+  }
+  if (const auto *reply = std::get_if<seat::Reply>(&message)) {
+    events_.emplace_back(SeatAnswer{*purpose, *reply});
+  } else {
+    // An `opened` for a request that opens nothing.
+    lost_ = true;
+  }
+  return std::nullopt;
+}
+
+std::expected<seat::FromHelper, int> SeatClient::AwaitOwnAnswer() {
+  while (true) {
+    auto message = Read();
+    if (!message) {
+      return std::unexpected(message.error());
+    }
+    if (auto own = Sort(*std::move(message))) {
+      return *std::move(own);
+    }
+    if (lost_) {
+      return std::unexpected(EPROTO);
+    }
+  }
 }
 
 std::expected<SeatDevice, int> SeatClient::Open(const std::string &path,
@@ -154,10 +236,10 @@ std::expected<SeatDevice, int> SeatClient::Open(const std::string &path,
   if (!request) {
     return std::unexpected(EINVAL);
   }
-  if (lost_ || !Send(request)) {
+  if (!Request(request, std::nullopt)) {
     return std::unexpected(ENODEV);
   }
-  auto answer = Read();
+  auto answer = AwaitOwnAnswer();
   if (!answer) {
     return std::unexpected(answer.error());
   }
@@ -173,11 +255,29 @@ std::expected<SeatDevice, int> SeatClient::Open(const std::string &path,
   return std::unexpected(EPROTO);
 }
 
+std::expected<void, int> SeatClient::StartWorker(const SeatPurpose &purpose,
+                                                 UniqueFd app,
+                                                 UniqueFd channel) {
+  // The descriptors are closed when this returns, sent or not.
+  return Request(seat::Encode(seat::StartWorkerOut{app.Get(), channel.Get()}),
+                 purpose);
+}
+
+std::expected<void, int> SeatClient::Signal(const SeatPurpose &purpose,
+                                            const seat::Signal &signal) {
+  return Request(seat::Encode(signal), purpose);
+}
+
+std::expected<void, int> SeatClient::StartApp(const SeatPurpose &purpose,
+                                              const std::string &title) {
+  return Request(seat::Encode(seat::StartApp{title}), purpose);
+}
+
 void SeatClient::GiveBack(std::uint32_t handle) {
-  if (lost_ || !Send(seat::Encode(seat::Close{handle}))) {
+  if (!Request(seat::Encode(seat::Close{handle}), std::nullopt)) {
     return;
   }
-  const auto answer = Read();
+  const auto answer = AwaitOwnAnswer();
   if (answer && !std::holds_alternative<seat::Reply>(*answer)) {
     lost_ = true;
   }
