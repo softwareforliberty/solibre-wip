@@ -39,6 +39,16 @@ using PidfdOpener = int (*)(pid_t pid);
 /// The system's `pidfd_open`.
 int OpenPidfd(pid_t pid);
 
+/// Ends every process of one user, as a seam: a test of the sweep over a folder
+/// makes it do nothing.
+using EveryoneEnder = void (*)(uid_t uid);
+
+/// `SIGKILL` to every process `uid` may signal (R13), from a child that has
+/// become `uid` in all three ids and calls `kill(-1)`: the processes whose
+/// real or saved uid it is, and a fork that races the signal fails. Waits for
+/// the child.
+void EndEveryProcessOf(uid_t uid);
+
 class ProcessTable final : public ProcessOps {
  public:
   /// `worker_program` and `test_client_program` are `O_PATH` descriptors of
@@ -46,7 +56,8 @@ class ProcessTable final : public ProcessOps {
   /// `processes_folder` is the folder the sweep reads (`/virtual/processes`).
   ProcessTable(UniqueFd worker_program, UniqueFd test_client_program,
                Ids worker, Ids app, std::string_view processes_folder,
-               PidfdOpener open_pidfd = OpenPidfd);
+               PidfdOpener open_pidfd = OpenPidfd,
+               EveryoneEnder end_everyone = EndEveryProcessOf);
 
   [[nodiscard]] bool IsConnectedSeqpacket(int fd) override;
 
@@ -67,10 +78,10 @@ class ProcessTable final : public ProcessOps {
   [[nodiscard]] std::expected<void, int> Signal(std::int32_t pid,
                                                 int signal) override;
 
-  /// Kills every process whose real uid is one of the two identities, every
-  /// 50 ms and reaping its own children, until none remains or 5 seconds have
-  /// passed (R13). Gives true when some remain, or when the processes cannot
-  /// be read.
+  /// Kills every process whose real uid is one of the two identities (each
+  /// round first by `EndEveryProcessOf`), every 50 ms and reaping its own
+  /// children, until none remains or 5 seconds have passed (R13). Gives true
+  /// when some remain, or when the processes cannot be read.
   [[nodiscard]] bool EndDisplayProcesses() override;
 
  private:
@@ -96,6 +107,7 @@ class ProcessTable final : public ProcessOps {
   Ids app_;
   std::string processes_folder_;
   PidfdOpener open_pidfd_;
+  EveryoneEnder end_everyone_;
   std::map<pid_t, Child> children_;
 };
 

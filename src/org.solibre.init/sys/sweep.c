@@ -1,6 +1,8 @@
 /* Ending every process of some users (scene-workers R52, R53): the only
- * caller of pidfd_send_signal. */
+ * caller of pidfd_send_signal and of kill(-1). */
+#define _GNU_SOURCE
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -8,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <solibre/paths.h>
@@ -116,7 +119,43 @@ int sweep_end_uids_in(const char *folder, const uid_t *uids, size_t n)
 	return remaining;
 }
 
+/*
+ * The child's code never writes its coverage counters: it ends in _exit.
+ * test_sweep.c checks its effects instead.
+ */
+/* GCOVR_EXCL_START */
+/*
+ * Signals everything `uid` may signal, as a process that has become `uid`:
+ * its real, effective and saved ids, so it has no capability left and the
+ * kernel allows it only the processes whose real or saved uid is `uid`. It
+ * never signals as root, so a failed setresuid signals nothing.
+ */
+static void kill_all_child(uid_t uid)
+{
+	if (setresuid(uid, uid, uid) == 0)
+		kill(-1, SIGKILL);
+	_exit(0);
+}
+/* GCOVR_EXCL_STOP */
+
+static void kill_all_as(uid_t uid)
+{
+	pid_t child = fork();
+
+	if (child == 0)
+		kill_all_child(uid);
+	while (child > 0 && waitpid(child, NULL, 0) < 0 && errno == EINTR)
+		;
+}
+
+void sweep_kill_all(const uid_t *uids, size_t n)
+{
+	for (size_t i = 0; i < n; i++)
+		kill_all_as(uids[i]);
+}
+
 int sweep_end_uids(const uid_t *uids, size_t n)
 {
+	sweep_kill_all(uids, n);
 	return sweep_end_uids_in(SOLIBRE_PATH_VIRTUAL_PROCESSES, uids, n);
 }

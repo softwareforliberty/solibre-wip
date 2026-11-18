@@ -58,17 +58,30 @@ Decisions, each with what wasn't chosen:
   Its real and saved uids stay 0, so no process of that identity can signal
   it, and the effective set is restored from the permitted one. Not chosen:
   `CAP_KILL` (the user's decision); `kill` by pid, which races pid reuse.
-- **Ending an identity's processes reads `/virtual/processes`.** Each round
-  lists the pids whose `status` gives that real uid, opens a pidfd for each,
-  reads the `status` again and checks the pidfd is still alive (so the second
-  read was that process), then signals it as above. The `State:` line is not
+- **Ending an identity's processes reads `/virtual/processes`, after a
+  `kill(-1)`.** Each round starts with a short-lived child for each identity:
+  it calls `setresuid` to that identity's uid for the real, effective and
+  saved ids, which also leaves it no capability, and then `kill(-1,
+  SIGKILL)`, and the sweeper waits for it. The kernel delivers that signal to
+  every process except pid 1 and the sender, with the process list locked,
+  and a `fork` that races a fatal signal is aborted, so a process that forks
+  and ends its parent in a loop cannot change pid faster than it. What it may
+  signal is the kernel's rule: a target whose real or saved uid equals the
+  sender's real or effective one, so the processes of that uid and no
+  others (the helper's real and saved uids are 0, and only its effective uid
+  changes in `Signal`, which the rule does not read). The groups need no
+  change, as only uids count. The count then lists the pids whose
+  `status` gives that real uid, opens a pidfd for each, reads the `status`
+  again and checks the pidfd is still alive (so the second read was that
+  process), then signals it as above. The `State:` line is not
   read: a leader that exited while its threads run shows `Z`, and only the
   pidfd, which is readable once the whole thread group has ended, says a
   process is gone. Init's sweep (R52, R53) judges the same way. It
   repeats every 50 ms, reaping the helper's own children, until none remains
-  or 5 seconds pass. Not chosen: a sweeper child calling `kill(-1, SIGKILL)`
-  as the identity, since `kill(-1, 0)` succeeds while any other process
-  exists, so it can't tell when none remains.
+  or 5 seconds pass. Not chosen: the `kill(-1)` alone, since `kill(-1, 0)`
+  succeeds while any other process exists, so it can't tell when none
+  remains; `RLIMIT_NPROC`, which a loop that never holds more than two
+  processes passes.
 - **`fork`, then `pidfd_open`.** Not chosen: `clone3` with `CLONE_PIDFD`
   through `syscall`, which musl doesn't know about, so the child would run in
   a libc whose state is wrong.
@@ -665,12 +678,15 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   - `core/display.c`: `display_next` gives `DISPLAY_END_LEFTOVERS`, with the
     identities to end, before a later start of the core (R52), before a later
     start of the helper, and before `RELEASE_TTY1` (R53). Then
-    `display_leftovers(d, remaining, now_ms)` records each round, and gives
-    `WAIT` 100 ms until none remains or 5 s pass, then whether to print
-    R54's line.
-  - `sys/pid1.c`: `sweep_end_uids(const uid_t *, n) -> int`, the number still
-    alive after one round of `SIGKILL` over `/virtual/processes`, with the
-    pidfd recheck of [Approach](#approach). It stays the only signaller.
+    `display_leftovers(d, all, remaining, now_ms)` records each round, and
+    gives `WAIT` 100 ms until none remains or 5 s pass, then whether to print
+    R54's line; a round whose scope is wider than the one before (`all`)
+    starts the 5 seconds again.
+  - `sys/sweep.c`: `sweep_end_uids(const uid_t *, n) -> int`: one
+    `kill(-1, SIGKILL)` child for each uid (`sweep_kill_all`), then
+    `sweep_end_uids_in`, which gives the number still alive after one round
+    of `SIGKILL` over `/virtual/processes`, with the pidfd recheck of
+    [Approach](#approach). It stays the only signaller.
   - `steps/display.c`: runs the rounds and prints R54's line.
 
 ### Bundle files
@@ -744,11 +760,14 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     `_exit`, `setsid`, `setgroups`, `setresuid`, `setresgid`, `umask`,
     `chdir`, `dup2`, `fcntl`, `waitid`, `read`, `getdents`, `pipe2`,
     `getpeername` (R9's connected-socket check), `geteuid` (the effective uid
-    `Signal` restores) and `sigtimedwait` (the gate's pending `SIGPIPE`). No
+    `Signal` restores), `sigtimedwait` (the gate's pending `SIGPIPE`) and
+    `kill` (the sweep's `kill(-1, SIGKILL)` child, R13). No
     memfd or `mmap` call enters, as the helper doesn't link
     `shared/sealed`. `execveat`,
     `pidfd_open` and `pidfd_send_signal` go through `syscall`, which the
-    process tests pin. `kill`, `ptrace` and `exec*` stay forbidden.
+    process tests pin. `ptrace` and `exec*` stay forbidden, and `kill` is
+    allowed for that one call only: the process tests pin that it is
+    `kill(-1, SIGKILL)` after the child's `setresuid`.
   - `scripts/audit`: `fuzz` builds the six harnesses
     `tests/org.solibre.display/fuzz/fuzz_<iface>_from_<side>.cc` and runs
     each for 60 s from `fuzz/corpus/<harness>/`. Each is a few lines over
@@ -1088,8 +1107,8 @@ Every program is single-threaded, with one event loop. There are no locks.
 | R49 | Test client |
 | R50 | Test client |
 | R51 | Init |
-| R52 | Init (`core/display.c`, `sys/pid1.c`) |
-| R53 | Init (`core/display.c`, `sys/pid1.c`) |
+| R52 | Init (`core/display.c`, `sys/sweep.c`) |
+| R53 | Init (`core/display.c`, `sys/sweep.c`) |
 | R54 | Init (`core/display.c`, `steps/display.c`) |
 | R55 | Build, Gates and tests (`edition_image.bats`) |
 | R56 | Sandbox for musl (argument rules), Build, Documents |
@@ -1208,3 +1227,5 @@ folders under their new paths.
 | 2026-11-18 | Display core (`DisplayModel`, `WorkerState`, `WindowRecord`, router) | The model's `Process` records go into `WorkerState` (pid, `hello` agreed, app gone, unresponsive, the kill asked), found through `WorkerTable`, as this design says; `WindowRecord::PidOf` takes the window; the router asks for the close button's square on a hover and for a title bar on a focus change; a removed window's held buffers are released. | Rebuild review 1 architecture-reviewer 1, bug-reviewer, spec-reviewer; the spec changes of this date. |
 | 2026-11-18 | Flows (handoff) | The worker sends the app `hello` and `session 0` inside the core handshake, before it binds and enters its sandbox. | Rebuild review 1 spec-reviewer: the flow said otherwise from the code. |
 | 2026-11-18 | Generator, Testing (fuzz) | The generator's C++ name rules (`camel`, `snake`, the keywords) move to `names.py`, and the schema check claims each name as its C++ spelling beside the names the generated code declares; `Agree` gives the lower of the two highest versions; the helper's path check has a seventh fuzz harness. | Rebuild review 1 bug-reviewer, security-reviewer (protocol): a schema could pass every check and generate code that did not compile, and the check of `open` paths was no longer fuzzed. |
+| 2026-11-18 | Init (`core/display.c`, `sys/sweep.c`) | `display_leftovers` takes `all` (a round of wider scope starts the 5 seconds again) and the sweep lives in `sys/sweep.c`, with the R52 and R53 rows. | Rebuild review 2 architecture-reviewer 2: the design's interface and traceability rows named `sys/pid1.c` and no `all`. |
+| 2026-11-18 | Seat helper (`process_ops`), Init (`sys/sweep.c`), Gates and tests (`check-seat-imports.sh`) | Each round of both sweeps starts with a child per identity that calls `setresuid` and `kill(-1, SIGKILL)`; the helper's imports gain `kill`. | The user's decision of 2026-11-18 on rebuild review 2 security-reviewer 1: a process that forks and ends its parent in a loop outlived the pidfd sweeps. |

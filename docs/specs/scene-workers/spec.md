@@ -199,7 +199,19 @@ the developer through `make run` and `make smoke-test`.
   processes of `display-worker` and `app`, every one and not only those it
   started, before it accepts another connection or exits, printing
   `seat-helper: display processes remain after 5 seconds` when some
-  remain; display-core R7's take-back follows.
+  remain; display-core R7's take-back follows. Before each round of its
+  count over `/virtual/processes` it also sends `SIGKILL` to every process
+  that either identity may signal, by a short-lived child for each identity
+  that has taken that identity's real, effective and saved user ids and
+  calls `kill(-1, SIGKILL)`. The kernel sends that signal to every process
+  of the system with the process list locked, so a process that forks and
+  ends its parent in a loop, and so changes pid between the count's listing
+  and its signal, cannot get past it: a fork that races a fatal signal
+  fails. It covers exactly the processes whose real or saved user id is the
+  identity's (the kernel allows a signal from a sender whose real or
+  effective user id equals the target's real or saved one, and the child,
+  with no capability left, is allowed no other): no other process is
+  signalled, as R15 says. The helper's own ids stay `0`, so it is not one.
 - **R14:** Before it listens, the helper makes the runtime folder entries
   that [Runtime folder](#runtime-folder) gives it, as display-core R2 says,
   and removes everything inside `workers/`.
@@ -425,10 +437,13 @@ the developer through `make run` and `make smoke-test`.
 - **R51:** Init's display supervision holds as display-core R32 to R37 say,
   with R52 to R54 added.
 - **R52:** Before each start of the core after its first in the boot, init
-  ends the processes of `display`.
+  ends the processes of `display`: in each round, R13's `kill(-1, SIGKILL)`
+  from a child that has taken `display`'s ids (with the same coverage), then
+  the count over `/virtual/processes`.
 - **R53:** Before each start of the helper after its first in the boot,
   and before it releases `tty1` after a display failure (display-core R35),
-  init ends the processes of `display`, `display-worker` and `app`.
+  init ends the processes of `display`, `display-worker` and `app`, in each
+  round as R52 says, with a child for each of the three.
 - **R54:** When R52's or R53's processes remain after 5 seconds, init prints
   `init: display processes remain after 5 seconds` and carries on.
 
@@ -969,15 +984,29 @@ passes only when no process then runs as `display`, `display-worker` or
   the focus for its new window at any time (R34, R39), which becomes a path to
   other apps' keystrokes once untrusted apps run (`toolkit-demo`); the helper
   signals as the target's effective uid (R11), which lets an `app` process
-  change the helper's priority, so a spawner per identity or `CAP_KILL`
-  would be needed to close it (the user's decision above stands); an `app`
-  process that forks faster than the sweep (R13, R53) can outlive it, which
-  an `RLIMIT_NPROC` for `app` would close; and the workers and apps keep the
-  helper's descriptors 0 to 2 (R9), the kernel log opened by init, which lets
-  them write to it and use its rate limit. The surfaces an app sets are not
-  bounded by one total (each is at most 2048 by 2048 pixels, and a window
-  4096 nodes): an app can make its worker use memory until the system ends it,
-  which R47 counts as a crash and limits to three restarts a minute.
+  change the helper's niceness, scheduling policy, CPU affinity and I/O
+  priority during the one `pidfd_send_signal` call, so a spawner per identity
+  or `CAP_KILL` would be needed to close it (the user's decision above
+  stands); and the workers and apps keep the helper's descriptors 0 to 2
+  (R9), the kernel log that init opened for it read and write (`attach_device`
+  gives every service the same), which lets them read the whole log and write
+  to it, all sharing the one open file and so its rate limit, so an app that
+  floods descriptor 2 can suppress the helper's `display processes remain
+  after 5 seconds` line. Opening the kernel log write-only for services,
+  which gives no read and needs no permission to read the log, is the
+  follow-up and touches every service, not only the display's. The surfaces
+  an app sets are not bounded by one total (each is at most 2048 by 2048
+  pixels, and a window 4096 nodes): an app can make its worker use memory
+  until the system ends it, which R47 counts as a crash and limits to three
+  restarts a minute.
+- User decision, a process that forks faster than the sweep (R13, R52, R53;
+  rebuild review 2 security-reviewer, 2026-11-18): the sweeps' `kill(-1,
+  SIGKILL)` from a child of each identity closes it, for `app`,
+  `display-worker` and `display` alike, in place of recording it as a risk.
+  The count over `/virtual/processes` stays, since `kill(-1, 0)` succeeds
+  while any other process exists and so cannot say when none remains. Not
+  chosen: `RLIMIT_NPROC` (a loop never holds more than two processes); a
+  cgroup for each identity.
 - User decision, the restart (R47, spike): a crashed worker's replacement
   starts at once, and the smoke test sees the crash in the kernel log, not
   on screen. Not chosen: a 3-second delay, which the spike tried so that a
@@ -1031,3 +1060,4 @@ None.
 | 2026-11-18 | Smoke test (`window close`, `app killed`, `worker identities`) | `window close` says what it checks (no `test-client:` line); `app killed` no longer says `One` is still drawn, which no step reads; `worker identities` also checks each `workers/<pid>`. | Rebuild review 1 spec-reviewer, test-reviewer: rows asked for what no step observed, and the reconnect socket's group was never seen. |
 | 2026-11-18 | R56 | The sandbox's header stops a big-endian build. | Rebuild review 1 security-reviewer (rest): arm64 reports one architecture for both byte orders, so the argument rules would have compared the wrong words. |
 | 2026-11-18 | Smoke test (`rest`) | The 11-second rest, the kernel panic's bound and the app-killed case's absent window are tested against fakes that can fail them. | Rebuild review 1 bug-reviewer (rest), test-reviewer. |
+| 2026-11-18 | R13, R52, R53, Assumptions | Each round of both sweeps starts with a `kill(-1, SIGKILL)` from a child of each identity (with its real, effective and saved ids); the fork-loop risk leaves the known risks, and a User decision entry is added. The kernel-log entry now says the descriptors can be read as well as written and share one rate limit; the helper-priority entry names niceness, scheduling policy, affinity and I/O priority. | The user's decision of 2026-11-18 on rebuild review 2 security-reviewer 1, 2 and 4: a process that forks and exits its parent in a loop changes pid faster than a sweep can list and signal. |

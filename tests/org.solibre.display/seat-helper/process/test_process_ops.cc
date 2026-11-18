@@ -15,6 +15,8 @@
 #include <fcntl.h>
 #include <linux/capability.h>
 #include <solibre/identities.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -40,6 +42,7 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -58,6 +61,7 @@
 namespace {
 
 namespace seat = solibre::display::protocol::seat;
+using solibre::display::EndEveryProcessOf;
 using solibre::display::Ids;
 using solibre::display::OpenPidfd;
 using solibre::display::PidfdOpener;
@@ -704,6 +708,10 @@ void TestTheSweepEndsEveryProcessOfTheTwoIdentitiesAndNothingElse() {
   CHECK(::waitpid(other, nullptr, 0) == other);
 }
 
+// The ender that ends nobody, for the tests of the sweep over a folder: they
+// judge what the listing and the pidfds do alone.
+void EndNoOne(uid_t /*uid*/) {}
+
 // What the sweep reads of a process is its status file: its uid.
 // A fake folder holds one entry, for the real process `pid`, with this text;
 // whether the sweep ended that process.
@@ -714,7 +722,7 @@ bool SweepEndsAProcessWhoseStatusSays(pid_t pid, const std::string &text) {
   std::filesystem::create_directories(folder / std::to_string(pid));
   std::ofstream(folder / std::to_string(pid) / "status") << text;
   ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     folder.string());
+                     folder.string(), OpenPidfd, EndNoOne);
   static_cast<void>(table.EndDisplayProcesses());
   std::filesystem::remove_all(folder);
   return !Exists(pid);
@@ -725,12 +733,33 @@ std::string StatusOf(const std::string &state, const std::string &uid_line) {
   return "Name:\tx\nState:\t" + state + "\nTgid:\t1\n" + uid_line + "\n";
 }
 
+// Whether the status of `pid` has a `Z` on its `State:` line.
+bool SaysZombie(pid_t pid) {
+  std::ifstream status("/proc/" + std::to_string(pid) + "/status");
+  std::string line;
+  while (std::getline(status, line)) {
+    if (line.starts_with("State:")) {
+      return line.contains('Z');
+    }
+  }
+  return false;
+}
+
+void ExpectZombieStatus(pid_t pid) {
+  for (int tries = 0; tries < kReapTries && !SaysZombie(pid); ++tries) {
+    std::this_thread::sleep_for(kReapWait);
+  }
+  CHECK(SaysZombie(pid));
+}
+
 void TestTheSweepEndsAProcessWhoseFirstThreadHasEnded() {
   ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+                     kProcesses, OpenPidfd, EndNoOne);
   const pid_t leaderless_worker = ForkLeaderGone(kWorkerIds.uid);
   const pid_t leaderless_app = ForkLeaderGone(kAppIds.uid);
-  std::this_thread::sleep_for(kReapWait * kSettleTimes);
+  // The status says zombie before the sweep runs, so it is that case.
+  ExpectZombieStatus(leaderless_worker);
+  ExpectZombieStatus(leaderless_app);
   CHECK(Exists(leaderless_worker));
   CHECK(Exists(leaderless_app));
   CHECK(!table.EndDisplayProcesses());
@@ -768,7 +797,7 @@ void TestTheSweepEndsOnlyWhatItsStatusShowsToBeALiveProcessOfAnIdentity() {
 
 void TestTheSweepSkipsAProcessThatHasEndedAndIsNotYetReaped() {
   ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+                     kProcesses, OpenPidfd, EndNoOne);
   const pid_t child = ::fork();
   if (child == 0) {
     ::_exit(0);
@@ -783,8 +812,172 @@ void TestTheSweepSkipsAProcessThatHasEndedAndIsNotYetReaped() {
 
 void TestTheSweepReportsThatSomeRemainWhenItCannotRead() {
   ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     "/no/such/folder");
+                     "/no/such/folder", OpenPidfd, EndNoOne);
   CHECK(table.EndDisplayProcesses());
+}
+
+// ---- A process that forks faster than the sweep lists (R13) ----
+
+constexpr int kLoopSeconds = 3;
+constexpr rlim_t kLoopProcesses = 4000;
+constexpr int kLoopStartRounds = 3;
+constexpr int kGoneTries = 50;
+constexpr auto kGoneWait = std::chrono::milliseconds(10);
+constexpr uid_t kBystanderUid = 4243;
+
+// A process of `uid` that forks and ends its parent in a loop: its pid
+// changes every few hundred microseconds, and it holds no more than two
+// processes, so a listing of pids is out of date by the time anything is
+// signalled. It ends by itself after kLoopSeconds, and with at most
+// kLoopProcesses processes of its user.
+[[noreturn]] void ForkLoop(uid_t uid) {
+  const rlimit cap{kLoopProcesses, kLoopProcesses};
+  if (::setresuid(uid, uid, uid) != 0 || ::setrlimit(RLIMIT_NPROC, &cap) != 0) {
+    ::_exit(kExecFailed);
+  }
+  const auto end =
+      std::chrono::steady_clock::now() + std::chrono::seconds(kLoopSeconds);
+  while (std::chrono::steady_clock::now() < end) {
+    if (::fork() != 0) {
+      ::_exit(0);
+    }
+  }
+  ::_exit(0);
+}
+
+// Reaps every child: the orphans of the loops come to this process, which
+// asks to be their reaper in `main`.
+void ReapAll() {
+  while (::waitpid(-1, nullptr, WNOHANG) > 0) {
+  }
+}
+
+// Starts the loop and lets it run, its dead reaped as they come, so that its
+// user's process limit is not reached before the test looks.
+void StartForkLoop(uid_t uid) {
+  const pid_t first = ::fork();
+  if (first == 0) {
+    ForkLoop(uid);
+  }
+  CHECK(first > 0);
+  CHECK(::waitpid(first, nullptr, 0) == first);
+  for (int round = 0; round < kLoopStartRounds; ++round) {
+    ReapAll();
+    std::this_thread::sleep_for(kGoneWait);
+  }
+}
+
+// Whether any process, a zombie included until it is reaped, has `uid` as its
+// real or saved uid: the processes `uid` may signal. (`kill(-1, 0)` succeeds
+// for any process there is, signalled or not.)
+bool AnyProcessOf(uid_t uid) {
+  for (const auto &entry : std::filesystem::directory_iterator(kProcesses)) {
+    std::ifstream status(entry.path() / "status");
+    std::string line;
+    while (std::getline(status, line)) {
+      if (line.starts_with("Uid:")) {
+        std::istringstream ids(line.substr(4));
+        uid_t real = 0;
+        uid_t effective = 0;
+        uid_t saved = 0;
+        ids >> real >> effective >> saved;
+        if (real == uid || saved == uid) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+bool NoneWithinAWhile(uid_t uid) {
+  for (int tries = 0; tries < kGoneTries; ++tries) {
+    ReapAll();
+    if (!AnyProcessOf(uid)) {
+      return true;
+    }
+    std::this_thread::sleep_for(kGoneWait);
+  }
+  return false;
+}
+
+// The test's own end of a loop, which a failed test leaves running: not the
+// code under test.
+void EndAllOf(uid_t uid) {
+  const pid_t child = ::fork();
+  if (child == 0) {
+    if (::setresuid(uid, uid, uid) == 0) {
+      ::kill(-1, SIGKILL);
+    }
+    ::_exit(0);
+  }
+  CHECK(child > 0);
+  CHECK(::waitpid(child, nullptr, 0) == child);
+  CHECK(NoneWithinAWhile(uid));
+}
+
+void TestTheSweepEndsAProcessThatForksAndEndsItsParentInALoop() {
+  for (const Ids ids : {kWorkerIds, kAppIds}) {
+    ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
+                       kProcesses);
+    StartForkLoop(ids.uid);
+    CHECK(AnyProcessOf(ids.uid));
+    CHECK(!table.EndDisplayProcesses());
+    CHECK(NoneWithinAWhile(ids.uid));
+    EndAllOf(ids.uid);
+  }
+}
+
+// Waits for `pid`, a child, to be ended by `SIGKILL`; a process still there
+// after the wait is killed here, and fails the test.
+void ExpectEndedByKill(pid_t pid, uid_t uid) {
+  siginfo_t info{};
+  for (int tries = 0; tries < kReapTries && info.si_pid == 0; ++tries) {
+    CHECK(::waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOHANG) ==
+          0);
+    std::this_thread::sleep_for(kReapWait);
+  }
+  CHECK(info.si_pid == pid);
+  CHECK(info.si_code == CLD_KILLED);
+  CHECK(info.si_status == SIGKILL);
+  if (info.si_pid != pid) {
+    KillAs(uid, pid);
+    CHECK(::waitpid(pid, nullptr, 0) == pid);
+  }
+}
+
+void TestEndingEveryProcessOfAUserLeavesOtherUsersAlone() {
+  const pid_t ours = ForkAs(kWorkerIds.uid);
+  const pid_t other = ForkAs(kOtherUid);
+  std::this_thread::sleep_for(kReapWait * kSettleTimes);
+  EndEveryProcessOf(kWorkerIds.uid);
+  ExpectEndedByKill(ours, kWorkerIds.uid);
+  CHECK(Exists(other));
+  KillAs(kOtherUid, other);
+  CHECK(::waitpid(other, nullptr, 0) == other);
+}
+
+// A process that cannot become the user, having no capability, signals
+// nothing: its bystander of the same user is not signalled in its place.
+void TestAProcessThatCannotBecomeTheUserSignalsNothing() {
+  const pid_t caller = ::fork();
+  if (caller == 0) {
+    if (::setresuid(kBystanderUid, kBystanderUid, kBystanderUid) != 0) {
+      ::_exit(kExecFailed);
+    }
+    const pid_t bystander = ForkAs(kBystanderUid);
+    std::this_thread::sleep_for(kReapWait * kSettleTimes);
+    EndEveryProcessOf(kWorkerIds.uid);
+    std::this_thread::sleep_for(kReapWait * kSettleTimes);
+    // Still running: a wait that finds nothing to report.
+    ::_exit(::waitpid(bystander, nullptr, WNOHANG) == 0 ? 0 : 1);
+  }
+  CHECK(caller > 0);
+  int status = 0;
+  CHECK(::waitpid(caller, &status, 0) == caller);
+  CHECK(WIFEXITED(status));
+  CHECK(WEXITSTATUS(status) == 0);
+  EndAllOf(kBystanderUid);
 }
 
 }  // namespace
@@ -796,6 +989,7 @@ int main(int argc, char **argv) {
   }
   GiveUpInheritableCapabilities();
   ::alarm(kGiveUpSeconds * 2);
+  CHECK(::prctl(PR_SET_CHILD_SUBREAPER, 1) == 0);
   TestAWorkerRunsAsItsIdentityWithNothingElse();
   TestATestClientRunsAsAppWithItsTitle();
   TestDescriptorsThatSitOnTheTargetsAreMovedWithoutLosingEither();
@@ -813,6 +1007,9 @@ int main(int argc, char **argv) {
   TestTheSweepEndsOnlyWhatItsStatusShowsToBeALiveProcessOfAnIdentity();
   TestTheSweepSkipsAProcessThatHasEndedAndIsNotYetReaped();
   TestTheSweepReportsThatSomeRemainWhenItCannotRead();
+  TestTheSweepEndsAProcessThatForksAndEndsItsParentInALoop();
+  TestEndingEveryProcessOfAUserLeavesOtherUsersAlone();
+  TestAProcessThatCannotBecomeTheUserSignalsNothing();
   return check_status();
 }
 // NOLINTEND(misc-include-cleaner)

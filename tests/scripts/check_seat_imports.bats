@@ -28,8 +28,8 @@ real_imports() {
     _ZdlPv _Znwm _ZnwmRKSt9nothrow_t __cxa_finalize __errno_location \
     __libc_start_main _exit accept4 bcmp bind chdir close dup2 fchmod fchmodat \
     fchown fchownat fcntl fork fstat fstatat getdents geteuid getpeername \
-    getsockopt ioctl listen memchr memcmp memcpy memmove memset mkdirat open \
-    openat pipe2 poll prctl pthread_sigmask read readlinkat recvmsg sendmsg \
+    getsockopt ioctl kill listen memchr memcmp memcpy memmove memset mkdirat \
+    open openat pipe2 poll prctl pthread_sigmask read readlinkat recvmsg sendmsg \
     setgroups setresgid setresuid setsid shutdown sigaddset sigemptyset \
     signalfd sigtimedwait socket strerror strlen syscall umask unlink unlinkat \
     waitid write
@@ -85,7 +85,7 @@ check() {
 @test "whatever starts, signals or traces a process fails, each named" {
   local name
   for name in vfork clone clone3 execve execv execvp execl execlp fexecve \
-    posix_spawn posix_spawnp system popen kill killpg raise tgkill tkill \
+    posix_spawn posix_spawnp system popen killpg raise tgkill tkill \
     ptrace pthread_kill waitpid wait4 prlimit; do
     printf '%s\n' "${name}" >"${program}"
 
@@ -100,7 +100,7 @@ check() {
 @test "the process side's calls pass: starting, the child's identity and the sweep" {
   printf '%s\n' fork _exit setsid setgroups setresuid setresgid umask chdir \
     dup2 fcntl waitid read getdents pipe2 geteuid getpeername sigtimedwait \
-    >"${program}"
+    kill >"${program}"
 
   run check
 

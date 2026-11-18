@@ -1,6 +1,7 @@
 /* Covers: scene-workers R52, R53, R54 */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
@@ -8,6 +9,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <sys/mman.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/types.h>
@@ -20,6 +24,13 @@
 
 #define LISTED_UID 61001
 #define OTHER_UID 61002
+#define THIRD_UID 61003
+#define SWEEPER_UID 61009
+#define LOOP_SECONDS 3
+#define LOOP_PROCESSES 4000
+#define LOOP_START_ROUNDS 3
+#define GONE_TRIES 50
+#define NOT_RUN 255
 #define PROCESSES "/proc"
 #define SETTLE_NS 10000000L
 #define SETTLE_TRIES 500
@@ -71,19 +82,23 @@ static int kill_as(uid_t uid, pid_t pid, int sig)
 }
 
 /*
- * The sweep over `folder` of the users `uids`, run as `euid`. A sweep that
- * went on as root could signal every process there is, so a failure to
- * become `euid` ends the test.
+ * The sweep over `folder` of the users `uids`, run with `euid` as its
+ * effective uid and a user of its own (SWEEPER_UID, so that the sweep does
+ * not end itself) as its real one: a signal it sends is refused for every
+ * process that neither owns, root's pid 1 among them. Root is its saved uid,
+ * which it returns to, so that its coverage counters are written; a failure
+ * to become so ends the test, since a sweep that went on as root could signal
+ * every process there is.
  */
 static int sweep_over(const char *folder, uid_t euid, const uid_t *uids,
 		      size_t n)
 {
 	int remaining;
 
-	if (seteuid(euid))
+	if (setresuid(SWEEPER_UID, euid, 0))
 		_exit(1);
 	remaining = sweep_end_uids_in(folder, uids, n);
-	CHECK(seteuid(0) == 0);
+	CHECK(setresuid(0, 0, 0) == 0);
 	return remaining;
 }
 
@@ -254,8 +269,9 @@ static void a_process_that_cannot_be_signalled_is_still_remaining(void)
 static void only_the_names_of_pids_are_swept(void)
 {
 	char folder[] = "/tmp/sweep-names-XXXXXX";
-	/* Pid 1 is root's, so the listed user cannot end it: it remains. A name
-	 * that is no pid is never looked at, and 0 is none. */
+	/* Pid 1 is root's, and the sweep's ids are all the listed user's, so
+	 * the signal to it is refused and it remains. A name that is no pid is
+	 * never looked at, and 0 is none. */
 	const char *names[] = { "1", "0", "abc", "a1" };
 
 	fake_processes(folder, names, 4, LISTED_UID);
@@ -279,14 +295,212 @@ static void a_folder_that_cannot_be_read_leaves_nothing_alive(void)
 			 1) == 0);
 }
 
-int main(void)
+/*
+ * A process of `uid` that forks and ends its parent in a loop: its pid
+ * changes every few hundred microseconds, and there are never more than two
+ * of its processes, so a listing of pids is out of date by the time anything
+ * is signalled. It ends by itself after LOOP_SECONDS, and with at most
+ * LOOP_PROCESSES processes of its user.
+ */
+static void fork_loop(uid_t uid)
+{
+	struct rlimit cap = { LOOP_PROCESSES, LOOP_PROCESSES };
+	struct timespec now = { 0, 0 };
+	time_t end;
+
+	if (setresuid(uid, uid, uid) || setrlimit(RLIMIT_NPROC, &cap))
+		_exit(1);
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	end = now.tv_sec + LOOP_SECONDS;
+	while (now.tv_sec < end) {
+		if (fork() != 0)
+			_exit(0);
+		clock_gettime(CLOCK_MONOTONIC, &now);
+	}
+	_exit(0);
+}
+
+/* Reaps every child, which are the orphans the loops leave to this process. */
+static void reap_all(void)
+{
+	while (waitpid(-1, NULL, WNOHANG) > 0)
+		;
+}
+
+/* A loop that has run for a while, its dead reaped as they come, so that its
+ * user's process limit is never reached before the test looks. */
+static void start_fork_loop(uid_t uid)
+{
+	pid_t first = fork();
+
+	if (first == 0)
+		fork_loop(uid);
+	CHECK(first > 0 && waitpid(first, NULL, 0) == first);
+	for (int rounds = 0; rounds < LOOP_START_ROUNDS; rounds++) {
+		reap_all();
+		sleep_a_little();
+	}
+}
+
+/* Whether the status text has `uid` as the real or the saved uid. */
+static bool status_of_user(const char *text, uid_t uid)
+{
+	unsigned int real = 0;
+	unsigned int effective = 0;
+	unsigned int saved = 0;
+	const char *line = strstr(text, "\nUid:");
+
+	return line &&
+	       sscanf(line, "\nUid:\t%u\t%u\t%u", &real, &effective, &saved) ==
+		       3 &&
+	       (real == uid || saved == uid);
+}
+
+/* Whether any process, a zombie included until it is reaped, has `uid` as its
+ * real or saved uid: the processes `uid` may signal. (`kill(-1, 0)` says yes
+ * for any process there is, signalled or not.) */
+static bool any_process_of(uid_t uid)
+{
+	DIR *dir = opendir(PROCESSES);
+	const struct dirent *entry;
+	char path[PATH_BYTES];
+	char text[STATE_BYTES * 4];
+	bool found = false;
+	FILE *file;
+
+	CHECK(dir != NULL);
+	while (dir && !found && (entry = readdir(dir))) {
+		if (entry->d_name[0] < '1' || entry->d_name[0] > '9')
+			continue;
+		/* Flawfinder: ignore */
+		snprintf(path, sizeof(path), PROCESSES "/%.20s/status",
+			 entry->d_name);
+		file = fopen(path, "r");
+		if (!file)
+			continue;
+		memset(text, 0, sizeof(text));
+		fread(text, 1, sizeof(text) - 1, file);
+		fclose(file);
+		found = status_of_user(text, uid);
+	}
+	if (dir)
+		closedir(dir);
+	return found;
+}
+
+static bool none_within_a_little(uid_t uid)
+{
+	for (int tries = 0; tries < GONE_TRIES; tries++) {
+		reap_all();
+		if (!any_process_of(uid))
+			return true;
+		sleep_a_little();
+	}
+	return false;
+}
+
+/* The test's own end of a loop, for a failed test: not the code under test. */
+static void end_all_of(uid_t uid)
+{
+	pid_t child;
+
+	fflush(NULL);
+	child = fork();
+	if (child == 0) {
+		if (setresuid(uid, uid, uid) == 0)
+			kill(-1, SIGKILL);
+		_exit(0);
+	}
+	CHECK(child > 0 && waitpid(child, NULL, 0) == child);
+	CHECK(none_within_a_little(uid));
+}
+
+static void
+a_process_that_forks_and_ends_its_parent_in_a_loop_is_ended_by_the_kill_all(
+	void)
+{
+	const uid_t listed = LISTED_UID;
+
+	start_fork_loop(listed);
+	CHECK(any_process_of(listed));
+	sweep_kill_all(&listed, 1);
+	CHECK(none_within_a_little(listed));
+	end_all_of(listed);
+}
+
+static void a_round_of_the_sweep_ends_such_a_loop_too(void)
+{
+	const uid_t listed = LISTED_UID;
+
+	start_fork_loop(listed);
+	CHECK(any_process_of(listed));
+	(void)sweep_end_uids(&listed, 1);
+	CHECK(none_within_a_little(listed));
+	end_all_of(listed);
+}
+
+static void the_kill_all_ends_every_listed_user_and_no_other(void)
+{
+	const uid_t both[] = { OTHER_UID, LISTED_UID };
+	const pid_t ours = fork_as(LISTED_UID, false);
+	const pid_t theirs = fork_as(OTHER_UID, false);
+	const pid_t third = fork_as(THIRD_UID, false);
+
+	sleep_a_little();
+	sweep_kill_all(both, 2);
+	CHECK(is_killed(LISTED_UID, ours));
+	CHECK(is_killed(OTHER_UID, theirs));
+	CHECK(kill_as(THIRD_UID, third, 0) == 0);
+	kill_as(THIRD_UID, third, SIGKILL);
+	CHECK(is_killed(THIRD_UID, third));
+}
+
+/*
+ * A process that cannot become the user (it has no capability) signals
+ * nothing: the kill-all child is not left as the process that called it,
+ * whose own processes would be the ones signalled.
+ */
+static void the_kill_all_signals_nothing_when_it_cannot_become_the_user(void)
+{
+	const uid_t listed = LISTED_UID;
+	int status = 0;
+	pid_t caller;
+
+	fflush(NULL);
+	caller = fork();
+	if (caller == 0) {
+		pid_t bystander;
+
+		if (setresuid(THIRD_UID, THIRD_UID, THIRD_UID))
+			_exit(NOT_RUN);
+		bystander = fork();
+		if (bystander == 0)
+			wait_for_a_signal(NULL);
+		sleep_a_little();
+		sweep_kill_all(&listed, 1);
+		sleep_a_little();
+		/* It is still alive when the wait finds no change. */
+		_exit(waitpid(bystander, NULL, WNOHANG) == 0 ? 0 : 1);
+	}
+	CHECK(caller > 0 && waitpid(caller, &status, 0) == caller);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	end_all_of(THIRD_UID);
+}
+
+/* The cases, run by a process of their own: a kill-all that went wrong in the
+ * caller itself would end it with status 0, which the supervisor in `main`
+ * does not take for a pass. */
+static void run_cases(void)
 {
 	/* The folders and files of the fake processes are readable by all. */
 	umask(022);
-	/* The sweep kills every process of the listed user it can signal, and
-	 * the tests make two users of their own; only root can be them. */
+	/* The tests make users of their own and the kill-all child needs
+	 * CAP_SETUID: only root can run them, and a skip would pass unseen. */
+	CHECK(geteuid() == 0);
 	if (geteuid() != 0)
-		return 0;
+		return;
+	/* Orphans of the fork loops come to this process, which ends them. */
+	CHECK(prctl(PR_SET_CHILD_SUBREAPER, 1) == 0);
 	a_process_whose_first_thread_has_ended_is_ended_all_the_same();
 	a_process_of_another_user_is_left_alone();
 	a_process_that_has_ended_and_is_not_reaped_counts_as_gone();
@@ -294,5 +508,31 @@ int main(void)
 	only_the_names_of_pids_are_swept();
 	every_listed_user_is_swept();
 	a_folder_that_cannot_be_read_leaves_nothing_alive();
+	a_process_that_forks_and_ends_its_parent_in_a_loop_is_ended_by_the_kill_all();
+	a_round_of_the_sweep_ends_such_a_loop_too();
+	the_kill_all_ends_every_listed_user_and_no_other();
+	the_kill_all_signals_nothing_when_it_cannot_become_the_user();
+}
+
+int main(void)
+{
+	int finished[2] = { -1, -1 };
+	int status = 0;
+	char done = 0;
+	pid_t runner;
+
+	CHECK(pipe(finished) == 0);
+	fflush(NULL);
+	runner = fork();
+	if (runner == 0) {
+		close(finished[0]);
+		run_cases();
+		CHECK(write(finished[1], "d", 1) == 1);
+		exit(check_status());
+	}
+	close(finished[1]);
+	CHECK(runner > 0 && waitpid(runner, &status, 0) == runner);
+	CHECK(read(finished[0], &done, 1) == 1 && done == 'd');
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 	return check_status();
 }

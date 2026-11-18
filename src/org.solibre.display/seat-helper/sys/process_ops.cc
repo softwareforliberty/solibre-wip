@@ -234,18 +234,42 @@ std::optional<std::vector<std::string>> ProcessNames(
   return std::move(*names);
 }
 
+// The child of `EndEveryProcessOf`: never signals as root, so a failed
+// `setresuid` signals nothing. It never writes its coverage counters.
+// GCOVR_EXCL_START
+[[noreturn]] void SignalEverythingAs(uid_t uid) {
+  if (::setresuid(uid, uid, uid) == 0) {
+    ::kill(-1, SIGKILL);
+  }
+  ::_exit(0);
+}
+// GCOVR_EXCL_STOP
+
 }  // namespace
 
 ProcessTable::ProcessTable(UniqueFd worker_program,
                            UniqueFd test_client_program, Ids worker, Ids app,
                            std::string_view processes_folder,
-                           PidfdOpener open_pidfd)
+                           PidfdOpener open_pidfd, EveryoneEnder end_everyone)
     : worker_program_(std::move(worker_program)),
       test_client_program_(std::move(test_client_program)),
       worker_(worker),
       app_(app),
       processes_folder_(processes_folder),
-      open_pidfd_(open_pidfd) {}
+      open_pidfd_(open_pidfd),
+      end_everyone_(end_everyone) {}
+
+void EndEveryProcessOf(uid_t uid) {
+  const pid_t child = ::fork();
+  if (child == 0) {
+    SignalEverythingAs(uid);
+  }
+  siginfo_t done{};
+  while (child > 0 &&
+         ::waitid(P_PID, static_cast<id_t>(child), &done, WEXITED) != 0 &&
+         errno == EINTR) {
+  }
+}
 
 int OpenPidfd(pid_t pid) {
   // syscall is variadic in its C declaration.
@@ -363,6 +387,8 @@ bool ProcessTable::EndIfOurs(const std::string &name) const {
 }
 
 std::optional<std::size_t> ProcessTable::KillRound() const {
+  end_everyone_(worker_.uid);
+  end_everyone_(app_.uid);
   const auto names = ProcessNames(processes_folder_);
   if (!names) {
     return std::nullopt;
