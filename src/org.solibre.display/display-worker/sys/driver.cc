@@ -128,6 +128,7 @@ void Driver::OnAppPacket(Incoming &&packet) {
 
 void Driver::OnAppEnded() {
   worker_->OnAppGone();
+  output_->DropApp();
   Finish();
 }
 

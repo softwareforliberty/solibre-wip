@@ -205,7 +205,12 @@ void Worker::OnAppGone() {
     return;
   }
   app_gone_ = true;
-  output_->ToCore(worker::AppGone{});
+  // What the app left uncommitted is never shown (R24), whoever closes a
+  // window after.
+  trees_.DropPending();
+  if (!Handshaking()) {
+    output_->ToCore(worker::AppGone{});
+  }
   ExitWhenDone();
 }
 
@@ -228,23 +233,36 @@ void Worker::Commit() {
   Flush();
 }
 
+bool Worker::Handshaking() const { return ready_ && core_ != nullptr; }
+
+void Worker::AnnounceWindow(WindowId id, const Window &window) {
+  output_->ToCore(worker::Window{id, window.title, window.tree.Width(),
+                                 window.tree.Height()});
+}
+
+// Makes the window's buffers, and sends them unless a new core channel is
+// still in its handshake: `Reshow` sends them when it is done.
 bool Worker::MakeBuffers(WindowId id, Shown &shown) {
   const PixelRect size = shown.buffers.Size();
   for (std::size_t slot = 0; slot < WindowBuffers::kSlots; ++slot) {
+    // The reason is printed where the failure is known (R21).
     const auto buffer = output_->MakeBuffer(size.width, size.height);
     if (!buffer) {
       output_->Exit(1);
       return false;
     }
     shown.buffers.Give(slot, *buffer);
-    output_->SendBuffer(*buffer, id);
+    if (!Handshaking()) {
+      output_->SendBuffer(*buffer, id);
+    }
   }
   return true;
 }
 
 void Worker::Show(WindowId id, const Window &window) {
-  output_->ToCore(worker::Window{id, window.title, window.tree.Width(),
-                                 window.tree.Height()});
+  if (!Handshaking()) {
+    AnnounceWindow(id, window);
+  }
   Shown &shown =
       shown_
           .emplace(id,
@@ -268,7 +286,9 @@ void Worker::Remove(WindowId id) {
   if (found == shown_.end()) {
     return;
   }
-  output_->ToCore(worker::WindowGone{id});
+  if (!Handshaking()) {
+    output_->ToCore(worker::WindowGone{id});
+  }
   DropBuffers(found->second);
   regions_.Forget(id);
   shown_.erase(found);
@@ -287,7 +307,8 @@ void Worker::ExitWhenDone() {
   }
 }
 
-// What a window's frame lists as changed: the damage of the slot it drew into.
+// Draws the window into a free buffer and sends the frame, which lists the
+// damage of the slot it drew into; false when no buffer is free.
 bool Worker::Draw(WindowId id, Shown &shown) {
   const std::optional<std::size_t> slot = shown.buffers.Pick();
   if (!slot) {
@@ -315,6 +336,11 @@ bool Worker::Draw(WindowId id, Shown &shown) {
 }
 
 void Worker::Flush() {
+  // Nothing is sent on a channel whose handshake is not done: `Reshow` sends
+  // every window in full when it is.
+  if (Handshaking()) {
+    return;
+  }
   bool waiting = false;
   for (auto &[id, shown] : shown_) {
     if (shown.dirty && !Draw(id, shown)) {
@@ -346,8 +372,7 @@ void Worker::Reshow(bool rescale) {
     } else {
       shown.buffers.ReleaseAll();
     }
-    output_->ToCore(worker::Window{id, window.title, window.tree.Width(),
-                                   window.tree.Height()});
+    AnnounceWindow(id, window);
     if (rescale && !MakeBuffers(id, shown)) {
       return;
     }

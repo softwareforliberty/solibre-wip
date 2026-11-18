@@ -262,14 +262,94 @@ void TestAWindowOverEightThousandDevicePixelsIsAProblem() {
   Expect(Takes(over, Create(1, 4000, 4000)));
 }
 
+void TestTheWindowsOfOneConnectionMayHaveSixtyFourMiDevicePixelsInAll() {
+  SceneTrees trees(1);
+  for (std::uint32_t id = 1; id <= 4; ++id) {
+    Expect(Takes(trees, Create(id, 4096, 4096)));
+  }
+  Expect(Says(trees, Create(5, 64, 64)) ==
+         "windows are more than 64 Mi device pixels in all");
+  // A window destroyed before it is shown frees its share.
+  Expect(Takes(trees, Destroy(4)));
+  Expect(Takes(trees, Create(5, 4096, 4096)));
+  // The count is of device pixels: 2048 units square at scale 2 is a quarter.
+  SceneTrees at_two(2);
+  Expect(Takes(at_two, Create(1, 4096, 4096)));
+  Expect(Says(at_two, Create(2, 64, 64)) ==
+         "windows are more than 64 Mi device pixels in all");
+}
+
 void TestTheDevicePixelLimitIsCheckedAtTheCurrentScaleRoundedHalvesUp() {
   SceneTrees trees(1);
-  Expect(Takes(trees, Create(1, 4096, 4096)));
+  Expect(Takes(trees, Create(1, 100, 100)));
   trees.SetScale(2.5);
   Expect(Takes(trees, Create(2, 3276, 100)));
   // 3277 x 2.5 is 8192.5, which rounds up to a pixel too many.
   Expect(!Takes(trees, Create(3, 3277, 100)));
   Expect(!Takes(trees, Create(3, 100, 3277)));
+}
+
+void TestANodeThatMovesToAnotherParentChangesWhateverItsOwnProperties() {
+  SceneTrees trees(1);
+  Expect(Takes(trees, Create(1)));
+  Expect(Takes(trees, Add(1, 1, 0)));
+  Expect(Takes(trees, Box(1, 1, 0, 0, 30, 30)));
+  Expect(Takes(trees, Add(1, 2, 0)));
+  Expect(Takes(trees, Box(1, 2, 50, 40, 20, 20)));
+  Expect(Takes(trees, Add(1, 5, 1)));
+  Expect(Takes(trees, Box(1, 5, 0, 0, 10, 10)));
+  (void)trees.Commit();
+  // The same node, with the same properties, under the other box.
+  Expect(Takes(trees, Remove(1, 5)));
+  Expect(Takes(trees, Add(1, 5, 2)));
+  Expect(Takes(trees, Box(1, 5, 0, 0, 10, 10)));
+  const CommitResult result = trees.Commit();
+  const NodeChange *change = NodeOf(result, 1, 5);
+  Expect(change != nullptr);
+  if (change != nullptr) {
+    Expect(change->old_box == (UnitRect{0, 0, 10, 10}));
+    Expect(change->new_box == (UnitRect{50, 40, 10, 10}));
+  }
+}
+
+void TestANodeRemovedAndAddedAgainUnderItsParentChangesItsStacking() {
+  SceneTrees trees(1);
+  Expect(Takes(trees, Create(1)));
+  Expect(Takes(trees, Add(1, 5, 0)));
+  Expect(Takes(trees, Box(1, 5, 0, 0, 10, 10)));
+  Expect(Takes(trees, Add(1, 6, 0)));
+  Expect(Takes(trees, Box(1, 6, 5, 5, 10, 10)));
+  (void)trees.Commit();
+  // Node 5 goes to the top of its siblings, with the same properties.
+  Expect(Takes(trees, Remove(1, 5)));
+  Expect(Takes(trees, Add(1, 5, 0)));
+  Expect(Takes(trees, Box(1, 5, 0, 0, 10, 10)));
+  const CommitResult result = trees.Commit();
+  Expect(NodeOf(result, 1, 5) != nullptr);
+}
+
+void TestDroppingThePendingChangesLeavesTheCommittedTrees() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Create(2)));
+  Expect(Takes(trees, Destroy(1)));
+  Expect(!Takes(trees, Add(1, 5, 0)));
+  trees.DropPending();
+  // Window 2 never was, and window 1 is still there to change and destroy.
+  Expect(Says(trees, Destroy(2)) == "window 2 is not in use");
+  Expect(Takes(trees, Add(1, 5, 0)));
+  trees.DropPending();
+  Expect(!Takes(trees, Box(1, 5, 0, 0, 1, 1)));
+  const CommitResult result = trees.Commit();
+  Expect(result.destroyed.empty() && result.created.empty() &&
+         result.changed.empty());
+  Expect(trees.Committed(1) != nullptr);
+  // The count of changes starts again.
+  for (int i = 0; i < 4096; ++i) {
+    Expect(Takes(trees, Box(1, 0, 0, 0, 100, 80)));
+  }
+  Expect(!Takes(trees, Box(1, 0, 0, 0, 100, 80)));
+  trees.DropPending();
+  Expect(Takes(trees, Box(1, 0, 0, 0, 100, 80)));
 }
 
 void TestEveryWindowMessageNeedsAWindowInUse() {
@@ -699,6 +779,10 @@ int main() {
   TestAChangeIsSeenOnlyAfterTheCommit();
   TestAWindowIdInUseOrAnAppsNinthWindowIsAProblem();
   TestAWindowOverEightThousandDevicePixelsIsAProblem();
+  TestTheWindowsOfOneConnectionMayHaveSixtyFourMiDevicePixelsInAll();
+  TestANodeThatMovesToAnotherParentChangesWhateverItsOwnProperties();
+  TestANodeRemovedAndAddedAgainUnderItsParentChangesItsStacking();
+  TestDroppingThePendingChangesLeavesTheCommittedTrees();
   TestTheDevicePixelLimitIsCheckedAtTheCurrentScaleRoundedHalvesUp();
   TestEveryWindowMessageNeedsAWindowInUse();
   TestDestroyingAWindowRemovesItAtTheCommit();

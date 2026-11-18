@@ -9,10 +9,12 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/worker_output.h"
 #include "render/cpu_renderer.h"
+#include "shared/unique_fd.h"
 #include "sys/buffers.h"
 #include "sys/core_channel.h"
 #include "sys/fonts.h"
@@ -22,10 +24,10 @@ namespace solibre::display {
 
 class Output final : public WorkerOutput {
  public:
-  /// Sends to the app on `app_fd`, to the core on `core`, and keeps buffers in
-  /// `buffers`; all three outlive this.
-  Output(int app_fd, CoreChannel &core, Buffers &buffers)
-      : app_fd_(app_fd), core_(&core), buffers_(&buffers) {}
+  /// Sends to the app on `app`, which this owns, to the core on `core`, and
+  /// keeps buffers in `buffers`; the last two outlive this.
+  Output(UniqueFd app, CoreChannel &core, Buffers &buffers)
+      : app_(std::move(app)), core_(&core), buffers_(&buffers) {}
 
   void ToCore(const ToCoreMessage &message) override;
   void ToApp(const protocol::app::FromWorker &message) override;
@@ -45,11 +47,17 @@ class Output final : public WorkerOutput {
             const Region &region) override;
   void Exit(int status) override { exit_ = status; }
 
+  /// The app's descriptor, for the loop to watch; -1 once the app is gone.
+  [[nodiscard]] int AppFd() const { return app_.Get(); }
+  /// The app is gone (R31): its descriptor is closed and what is sent to it
+  /// after is dropped.
+  void DropApp() { app_.Reset(); }
+
   /// The status the worker asked to end with, once it has.
   [[nodiscard]] std::optional<int> ExitStatus() const { return exit_; }
 
  private:
-  int app_fd_;
+  UniqueFd app_;
   CoreChannel *core_;
   Buffers *buffers_;
   CpuRenderer renderer_;

@@ -22,11 +22,13 @@ std::string WrittenToStandardError(Write write) {
   Expect(::dup2(pipe.at(1), 2) == 2);
   write();
   Expect(::dup2(saved, 2) == 2);
+  // With this end closed, a write that never came reads as end of file and
+  // fails the case, where it would otherwise block for ever.
+  ::close(pipe.at(1));
   std::array<char, kMost> text{};
   const ssize_t got = ::read(pipe.at(0), text.data(), text.size());
   Expect(got > 0);
   ::close(pipe.at(0));
-  ::close(pipe.at(1));
   ::close(saved);
   return {text.data(), static_cast<std::size_t>(got > 0 ? got : 0)};
 }

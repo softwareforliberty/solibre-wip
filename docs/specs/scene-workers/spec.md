@@ -618,6 +618,7 @@ error, except where the row says.
 | --- | --- |
 | Windows of one app connection | 8 |
 | A window's width and height | 64 to 4096 units, and at most 8192 device pixels |
+| Device pixels of one app connection's windows | 64 Mi (67,108,864) in all, each window's width × height counted at the scale |
 | Window and node ids | 1 to 2³¹ − 1; node 0 is each window's root, the content box |
 | Nodes per window | 4096, pending ones counted |
 | Tree depth below the root | 32 |
@@ -967,7 +968,10 @@ passes only when no process then runs as `display`, `display-worker` or
   process that forks faster than the sweep (R13, R53) can outlive it, which
   an `RLIMIT_NPROC` for `app` would close; and the workers and apps keep the
   helper's descriptors 0 to 2 (R9), the kernel log opened by init, which lets
-  them write to it and use its rate limit.
+  them write to it and use its rate limit. The surfaces an app sets are not
+  bounded by one total (each is at most 2048 by 2048 pixels, and a window
+  4096 nodes): an app can make its worker use memory until the system ends it,
+  which R47 counts as a crash and limits to three restarts a minute.
 - User decision, the restart (R47, spike): a crashed worker's replacement
   starts at once, and the smoke test sees the crash in the kernel log, not
   on screen. Not chosen: a 3-second delay, which the spike tried so that a
@@ -1015,3 +1019,4 @@ None.
 | 2026-11-18 | Window record | The pid is the app's current worker's; the C1 controls of a title are escaped. | Rebuild review 1 bug-reviewer, security-reviewer. |
 | 2026-11-18 | R2 | Hyphens of an interface's name become underscores in the output file names. | Rebuild review 1 spec-reviewer. |
 | 2026-11-18 | Q1, Assumptions | The worker's `sandboxed` test runs without the sanitizers; the known risks of review 1 are recorded. A User decision entry. | The user's decision of 2026-11-18 on rebuild review 1 spec-reviewer; security-reviewer 1 to 4. |
+| 2026-11-18 | Limits | The windows of one app connection may have 64 Mi device pixels in all. | Rebuild review 1 resource-leak-reviewer: the per-window limits let eight windows of 256 MiB buffers each hold 4 GiB of shared memory. A narrowing of our own rule. |

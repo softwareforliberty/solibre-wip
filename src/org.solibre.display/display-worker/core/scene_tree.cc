@@ -1,5 +1,6 @@
 #include "scene_tree.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -25,6 +26,7 @@ constexpr std::size_t kMaxNodes = 4096;
 constexpr std::size_t kMaxChanges = 4096;
 constexpr int kMaxDepth = 32;
 constexpr int kMaxDevicePixels = 8192;
+constexpr std::int64_t kMaxTotalDevicePixels = std::int64_t{64} * 1024 * 1024;
 // A surface's rows are its width in bytes up to this much more apart.
 constexpr std::uint32_t kMaxStridePadding = 256;
 constexpr std::uint32_t kBytesPerPixel = 4;
@@ -154,6 +156,19 @@ std::expected<void, std::string> SceneTrees::Apply(
   return done;
 }
 
+std::int64_t SceneTrees::DevicePixelsOf(int width, int height) const {
+  return std::int64_t{DevicePixels(width, scale_)} *
+         DevicePixels(height, scale_);
+}
+
+void SceneTrees::DropPending() {
+  pending_.clear();
+  for (const auto &[id, window] : committed_) {
+    pending_.emplace(id, Pending{window, false, {}});
+  }
+  changes_ = 0;
+}
+
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::CreateWindow &message) {
   if (pending_.contains(message.window)) {
@@ -166,6 +181,14 @@ std::expected<void, std::string> SceneTrees::Handle(
       DevicePixels(message.height, scale_) > kMaxDevicePixels) {
     return Problem("window " + Number(message.window) +
                    " is more than 8192 device pixels across");
+  }
+  std::int64_t total = DevicePixelsOf(message.width, message.height);
+  for (const auto &[id, window] : pending_) {
+    total +=
+        DevicePixelsOf(window.window.tree.Width(), window.window.tree.Height());
+  }
+  if (total > kMaxTotalDevicePixels) {
+    return Problem("windows are more than 64 Mi device pixels in all");
   }
   pending_.emplace(
       message.window,
@@ -391,13 +414,27 @@ std::set<NodeId> ShiftedBelow(const Tree &was, const Tree &is,
   return forced;
 }
 
-// Whether a node that is in one tree or both differs, a forced one always.
-bool Changed(const Node *before, const Node *after, bool forced) {
+// A node's place among its parent's children, which is its stacking.
+std::ptrdiff_t IndexIn(const Tree &tree, const Node &node, NodeId id) {
+  const Node *parent = id == 0 ? nullptr : tree.Find(node.parent);
+  return parent == nullptr ? 0
+                           : std::ranges::find(parent->children, id) -
+                                 parent->children.begin();
+}
+
+// Whether a node that is in one tree or both differs, a forced one always. A
+// node that has another parent, another place among its siblings or another
+// box on the window has changed whatever its own properties say.
+bool Changed(const Tree &was, const Tree &is, NodeId id, bool forced) {
+  const Node *before = was.Find(id);
+  const Node *after = is.Find(id);
   if (before == nullptr && after == nullptr) {
     return false;
   }
   return before == nullptr || after == nullptr || forced ||
-         !SameDrawing(*before, *after);
+         !SameDrawing(*before, *after) || before->parent != after->parent ||
+         BoxIn(was, id) != BoxIn(is, id) ||
+         IndexIn(was, *before, id) != IndexIn(is, *after, id);
 }
 
 // What changed in the nodes a window's pending tree touched, against its
@@ -410,7 +447,7 @@ std::vector<NodeChange> ChangesOf(const Tree &was, const Tree &is,
   ids.insert(forced.begin(), forced.end());
   std::vector<NodeChange> changes;
   for (const NodeId id : ids) {
-    if (Changed(was.Find(id), is.Find(id), forced.contains(id))) {
+    if (Changed(was, is, id, forced.contains(id))) {
       changes.push_back({id, BoxIn(was, id), BoxIn(is, id)});
     }
   }

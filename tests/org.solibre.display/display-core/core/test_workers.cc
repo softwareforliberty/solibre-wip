@@ -95,6 +95,25 @@ void TestAWindowMayBeExactlyTheMostDevicePixelsAcross() {
   Expect(half.Check(Window(1, 5462, 100)).has_value());
 }
 
+void TestTheWindowsOfAWorkerMayHaveSixtyFourMiDevicePixelsInAll() {
+  WorkerState state(1, 1, 1.0);
+  for (std::uint32_t id = 1; id <= 4; ++id) {
+    Expect(!state.Check(Window(id, 4096, 4096)).has_value());
+    state.OnWindow(std::get<worker::Window>(Window(id, 4096, 4096)));
+  }
+  const auto over = state.Check(Window(5, 64, 64));
+  Expect(over.has_value());
+  Expect(over == "windows are more than 64 Mi device pixels in all");
+  // A window the core removed has no buffers, so it counts no more.
+  Expect(state.RemoveWindow(4).empty());
+  Expect(!state.Check(Window(5, 4096, 4096)).has_value());
+  // At scale 2 the same units are four times the pixels.
+  WorkerState at_two(2, 1, 2.0);
+  Expect(!at_two.Check(Window(1, 4096, 4096)).has_value());
+  at_two.OnWindow(std::get<worker::Window>(Window(1, 4096, 4096)));
+  Expect(at_two.Check(Window(2, 64, 64)).has_value());
+}
+
 void TestAWorkerMayHoldEightWindows() {
   Rig rig;
   for (std::uint32_t id = 2; id <= 8; ++id) {
@@ -356,6 +375,7 @@ int main() {
   TestAWorkersProcessFactsAreKept();
   TestAWindowOfAnIdInUseOrOverTheLimitsIsRefused();
   TestAWindowMayBeExactlyTheMostDevicePixelsAcross();
+  TestTheWindowsOfAWorkerMayHaveSixtyFourMiDevicePixelsInAll();
   TestAWorkerMayHoldEightWindows();
   TestAWindowGoneIsForAWindowOpen();
   TestABufferMustBeForAnOpenWindowAtItsSizeAndStride();

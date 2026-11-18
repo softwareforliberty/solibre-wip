@@ -74,7 +74,19 @@ std::optional<std::string> WorkerState::CheckWindow(
     return "window " + Number(window.window) +
            " is more than 8192 device pixels across";
   }
+  std::int64_t total = DevicePixelsOf(window.width, window.height);
+  for (const auto &[id, open] : windows_) {
+    total += open.removed ? 0 : DevicePixelsOf(open.width, open.height);
+  }
+  if (total > kMaxTotalDevicePixels) {
+    return "windows are more than 64 Mi device pixels in all";
+  }
   return std::nullopt;
+}
+
+std::int64_t WorkerState::DevicePixelsOf(int width, int height) const {
+  return std::int64_t{DevicePixels(width, scale_)} *
+         DevicePixels(height, scale_);
 }
 
 std::optional<std::string> WorkerState::CheckBuffer(

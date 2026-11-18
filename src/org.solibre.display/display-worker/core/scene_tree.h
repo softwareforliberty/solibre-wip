@@ -142,6 +142,10 @@ class SceneTrees {
   [[nodiscard]] std::expected<void, std::string> Apply(
       const protocol::app::FromApp &message, const SurfacePixels &pixels = {});
 
+  /// Throws away every pending change, and every window created since the
+  /// last commit: the pending trees are the committed ones again.
+  void DropPending();
+
   /// Makes every pending change visible and says what changed.
   [[nodiscard]] CommitResult Commit();
 
@@ -182,6 +186,9 @@ class SceneTrees {
   /// The pending node of that kind, marked touched.
   std::expected<Node *, std::string> Target(WindowId window, NodeId node,
                                             protocol::app::NodeKind kind);
+
+  /// A window's size in device pixels at the scale.
+  [[nodiscard]] std::int64_t DevicePixelsOf(int width, int height) const;
 
   double scale_;
   /// Changes applied since the last commit.

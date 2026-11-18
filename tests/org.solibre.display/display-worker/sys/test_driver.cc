@@ -118,7 +118,7 @@ struct Rig {
   Driver driver;
 
   Rig()
-      : output(app.mine.Get(), channel, buffers),
+      : output(std::move(app.mine), channel, buffers),
         worker((channel.Use(std::move(core.mine)), output)),
         driver(worker, output, channel,
                [this](std::string_view line) { printed.emplace_back(line); }) {}
@@ -132,7 +132,8 @@ struct Rig {
     Loop loop(*std::move(epoll), channel, watch);
     watch.Attach(loop);
     driver.Attach(loop, listener, display_uid);
-    Expect(loop.WatchApp(app.mine.Get()).has_value());
+    // The app's descriptor is closed once the app has ended.
+    Expect(output.AppFd() < 0 || loop.WatchApp(output.AppFd()).has_value());
     // The listener is watched first, so a connection that was waiting is
     // served before the core's packets that were waiting.
     if (listener >= 0) {
@@ -297,6 +298,8 @@ void TestTheWorkerEndsWithZeroWhenItsAppIsGoneAndItsLastWindowIsClosed() {
   Expect(Is<app::Session>(NextToApp(rig.app.peer.Get())));
   rig.app.peer.Reset();
   Expect(rig.Run(Watch::Until::kAppEnded) == 0);
+  // The worker closed its end of the connection.
+  Expect(rig.output.AppFd() == -1);
   // The core saw the window, its two buffers, a first frame and the app gone.
   const int core = rig.core.peer.Get();
   Expect(Is<worker::Hello>(NextToCore(core)));

@@ -223,9 +223,14 @@ void TestRegionEdgesAreHeldToTheOnePointNotTheWholeUnit() {
              AtPoints(worker::PointerKind::kPress, 10 * 256, 20 * 256))) ==
          Wanted{{5, RegionKind::kPressed}});
   RegionTracker end;
-  Expect(Pairs(end.OnPointer(1, fixture.Tree(),
-                             AtPoints(worker::PointerKind::kPress,
-                                      39 * 256 + 255, 20 * 256))) ==
+  Expect(Pairs(end.OnPointer(
+             1, fixture.Tree(),
+             AtPoints(worker::PointerKind::kPress, 60 * 256 - 1, 20 * 256))) ==
+         Wanted{{5, RegionKind::kPressed}});
+  RegionTracker nearly;
+  Expect(Pairs(nearly.OnPointer(1, fixture.Tree(),
+                                AtPoints(worker::PointerKind::kPress,
+                                         60 * 256 - 128, 20 * 256))) ==
          Wanted{{5, RegionKind::kPressed}});
   RegionTracker past;
   Expect(

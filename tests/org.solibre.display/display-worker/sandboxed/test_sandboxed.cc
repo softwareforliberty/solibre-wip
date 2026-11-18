@@ -95,7 +95,7 @@ void DropPrivileges() {
   CoreChannel channel;
   channel.Use(std::move(core.mine));
   Buffers buffers(channel);
-  Output output(app.mine.Get(), channel, buffers);
+  Output output(std::move(app.mine), channel, buffers);
   Worker worker(output);
   Driver driver(worker, output, channel, PrintLine);
   if (!driver.Start()) {
@@ -107,7 +107,7 @@ void DropPrivileges() {
   }
   Loop loop(*std::move(epoll), channel, driver);
   driver.Attach(loop, listener, display_uid);
-  if (!loop.WatchApp(app.mine.Get()) || !loop.WatchCore() ||
+  if (!loop.WatchApp(output.AppFd()) || !loop.WatchCore() ||
       !loop.WatchListener(listener)) {
     ::_exit(12);
   }
@@ -137,6 +137,12 @@ bool Await(int fd) {
 // How a child ended: its exit status, or -signal. A child still running after
 // the wait is killed, so that a failure is reported and never hangs.
 int Wait(::pid_t child) {
+  // A child that was never started is nobody's: waitpid(-1) and kill(-1) would
+  // reap and signal every process there is.
+  Expect(child > 0);
+  if (child <= 0) {
+    return -1;
+  }
   int status = 0;
   ::pid_t done = 0;
   for (int waited = 0; waited < kWaits && done == 0; ++waited) {

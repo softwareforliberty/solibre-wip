@@ -41,7 +41,8 @@ int main() {
   solibre::display::CoreChannel core;
   core.Use(solibre::display::UniqueFd(kCoreFd));
   solibre::display::Buffers buffers(core);
-  solibre::display::Output output(kAppFd, core, buffers);
+  solibre::display::Output output(solibre::display::UniqueFd(kAppFd), core,
+                                  buffers);
   solibre::display::Worker worker(output);
   solibre::display::Driver driver(worker, output, core,
                                   solibre::display::PrintLine);
@@ -62,7 +63,7 @@ int main() {
   }
   solibre::display::Loop loop(*std::move(epoll), core, driver);
   driver.Attach(loop, listener->Get(), SOLIBRE_IDENTITY_DISPLAY_UID);
-  if (const auto watched = loop.WatchApp(kAppFd); !watched) {
+  if (const auto watched = loop.WatchApp(output.AppFd()); !watched) {
     return Fail("watch the app", watched.error());
   }
   if (const auto watched = loop.WatchCore(); !watched) {

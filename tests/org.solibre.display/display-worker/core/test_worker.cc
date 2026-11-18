@@ -37,8 +37,10 @@ using Log = std::vector<std::string>;
 // The core's handshake on a channel: `hello`, `start` when it is the first
 // channel, the theme at `scale` (in 256ths) and its three fonts.
 void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
-               std::uint32_t session = 3, int fonts = 3) {
-  Expect(worker.OnCore(worker::Hello{1, 1}).has_value());
+               std::uint32_t session = 3, int fonts = 3, bool hello = true) {
+  if (hello) {
+    Expect(worker.OnCore(worker::Hello{1, 1}).has_value());
+  }
   if (first) {
     Expect(worker.OnCore(worker::Start{session}).has_value());
   }
@@ -384,7 +386,7 @@ void TestAfterTheAppEndsACloseRemovesTheWindowAtOnceAndEndsTheWorker() {
           Log{"core window-gone 1", "drop 1", "drop 2", "exit 0"}));
 }
 
-void TestAfterTheAppEndsSyncsAndVariantsAreStillAnsweredAndKeysAreNot() {
+void TestAfterTheAppEndsSyncsAreStillAnsweredAndKeysAreNot() {
   Rig rig;
   MakeWindow(rig.worker);
   rig.worker.OnAppGone();
@@ -393,7 +395,98 @@ void TestAfterTheAppEndsSyncsAndVariantsAreStillAnsweredAndKeysAreNot() {
   Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
   Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
   Expect(rig.output.Log() == Log{"core synced 2"});
+}
+
+void TestAfterTheAppEndsAVariantStillRedrawsTheWindowsInFull() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnAppGone();
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Variant{worker::ThemeVariant::kDark})
+             .has_value());
+  Expect(rig.output.Count("core frame 1 buffer 2 [0,0 100x80]") == 1);
+}
+
+void TestAfterTheAppEndsItsMessagesChangeNothing() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnAppGone();
+  rig.output.ForgetLog();
   Expect(rig.worker.OnApp(app::Commit{}).has_value());
+  Expect(rig.worker.OnApp(app::CreateWindow{2, "t", 64, 64}).has_value());
+  Expect(rig.output.Log().empty());
+}
+
+void TestWhatTheAppLeftUncommittedIsNeverShownWhenAWindowIsClosedAfter() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  // A window made and one destroyed, neither committed, then the app dies.
+  Apply(rig.worker, app::CreateWindow{2, "t", 64, 64});
+  Apply(rig.worker, app::DestroyWindow{1});
+  rig.worker.OnAppGone();
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Close{1}).has_value());
+  Expect((rig.output.Log() ==
+          Log{"core window-gone 1", "drop 1", "drop 2", "exit 0"}));
+}
+
+void TestACloseAfterTheAppEndedWithTheMostChangesPendingStillRemovesTheWindow() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  for (int change = 0; change < 4096; ++change) {
+    app::SetBox box;
+    box.window = 1;
+    box.node = 0;
+    box.width = 100;
+    box.height = 80;
+    Apply(rig.worker, box);
+  }
+  rig.worker.OnAppGone();
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Close{1}).has_value());
+  Expect(rig.output.Count("core window-gone 1") == 1);
+}
+
+void TestNothingIsSentOnANewChannelUntilItsHandshakeIsDone() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  Expect(rig.worker.OnCore(worker::Hello{1, 1}).has_value());
+  rig.output.ForgetLog();
+  // The app goes on: a window made, a change to the first, a window gone.
+  MakeWindow(rig.worker, 2, 64, 64);
+  AddBox(rig.worker, 7);
+  Apply(rig.worker, app::DestroyWindow{2});
+  Apply(rig.worker, app::Commit{});
+  rig.worker.OnAppGone();
+  Expect(rig.output.Count("core ") == 0);
+  Expect(rig.output.Count("buffer") == 0);
+  Expect(rig.output.Count("draw") == 0);
+  // The handshake ends: the windows that are there are told once, in full.
+  Handshake(rig.worker, false, 256, 3, 3, false);
+  Expect(rig.output.Count("core window 1 \"t\" 100x80") == 1);
+  Expect(rig.output.Count("core window 2") == 0);
+  Expect(rig.output.Count("core window-gone") == 0);
+  Expect(rig.output.Count("core frame 1 buffer") == 1);
+  Expect(rig.output.Count("core app-gone") == 1);
+}
+
+void TestAWindowMadeDuringANewChannelsHandshakeIsToldOnceAfterIt() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  Expect(rig.worker.OnCore(worker::Hello{1, 1}).has_value());
+  rig.output.ForgetLog();
+  MakeWindow(rig.worker, 2, 64, 64);
+  Expect(rig.output.Count("core ") == 0);
+  Handshake(rig.worker, false, 256, 3, 3, false);
+  Expect(rig.output.Count("core window 1") == 1);
+  Expect(rig.output.Count("core window 2 \"t\" 64x64") == 1);
+  Expect(rig.output.Count("buffer 3 for 2") == 1);
+  Expect(rig.output.Count("buffer 4 for 2") == 1);
+  Expect(rig.output.Count("core frame 2 buffer") == 1);
 }
 
 void TestALostChannelKeepsTheWorkerAndANewOneStartsWithAHello() {
@@ -492,7 +585,13 @@ int main() {
   TestWhenTheAppEndsTheCoreIsToldAndTheWindowsStay();
   TestAWorkerWithNoWindowAndNoAppExits();
   TestAfterTheAppEndsACloseRemovesTheWindowAtOnceAndEndsTheWorker();
-  TestAfterTheAppEndsSyncsAndVariantsAreStillAnsweredAndKeysAreNot();
+  TestAfterTheAppEndsSyncsAreStillAnsweredAndKeysAreNot();
+  TestAfterTheAppEndsAVariantStillRedrawsTheWindowsInFull();
+  TestAfterTheAppEndsItsMessagesChangeNothing();
+  TestWhatTheAppLeftUncommittedIsNeverShownWhenAWindowIsClosedAfter();
+  TestACloseAfterTheAppEndedWithTheMostChangesPendingStillRemovesTheWindow();
+  TestNothingIsSentOnANewChannelUntilItsHandshakeIsDone();
+  TestAWindowMadeDuringANewChannelsHandshakeIsToldOnceAfterIt();
   TestALostChannelKeepsTheWorkerAndANewOneStartsWithAHello();
   TestANewChannelsWindowsAreToldAgainWithTheirBuffersAndAFullFrame();
   TestANewChannelAtAnotherScaleRemakesTheBuffersAtTheNewSize();

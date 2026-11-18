@@ -28,6 +28,7 @@
 #include "shared/transport.h"
 #include "shared/unique_fd.h"
 #include "sys/fonts.h"
+#include "sys/process.h"
 #include "text/fonts.h"
 
 namespace solibre::display {
@@ -72,8 +73,11 @@ void Output::ToApp(const protocol::app::FromWorker &message) {
   std::visit(
       [this](const auto &concrete) {
         if (const auto packet = Packet(concrete)) {
-          // A message the app can't take at once is dropped (R6).
-          std::ignore = Send(app_fd_, *packet);
+          // A message the app can't take at once is dropped (R6), and so is
+          // one for an app that is gone.
+          if (app_.Valid()) {
+            std::ignore = Send(app_.Get(), *packet);
+          }
         }
       },
       message);
@@ -109,8 +113,9 @@ std::expected<SurfacePixels, std::string> Output::MapPixels(
   if (taken.bytes < needed) {
     return std::unexpected("surface pixels are fewer than its size says");
   }
+  // The memfd must hold all the bytes the message says, not only the rows.
   const auto mapped =
-      MapSealed(taken.fd.Get(), needed, Protection::kRead, kNoSeals);
+      MapSealed(taken.fd.Get(), taken.bytes, Protection::kRead, kNoSeals);
   if (!mapped) {
     return std::unexpected(mapped.error());
   }
@@ -146,7 +151,11 @@ TextShaper &Output::Shaper() {
 }
 
 std::expected<BufferId, int> Output::MakeBuffer(int width, int height) {
-  return buffers_->Make(width, height);
+  auto made = buffers_->Make(width, height);
+  if (!made) {
+    PrintLine("display-worker: " + FailureText("make a buffer", made.error()));
+  }
+  return made;
 }
 
 void Output::SendBuffer(BufferId buffer, WindowId window) {

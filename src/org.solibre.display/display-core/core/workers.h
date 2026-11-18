@@ -67,6 +67,9 @@ class WorkerState {
   static constexpr std::size_t kMaxWindows = 8;
   static constexpr int kMaxDevicePixels = 8192;
   static constexpr std::size_t kMaxBuffersPerWindow = 2;
+  /// The device pixels all of a worker's windows may have together.
+  static constexpr std::int64_t kMaxTotalDevicePixels =
+      std::int64_t{64} * 1024 * 1024;
   static constexpr std::uint32_t kStrideSlack = 256;
 
   /// A worker of the app, over a screen drawn at `scale`.
@@ -164,6 +167,7 @@ class WorkerState {
   [[nodiscard]] std::optional<std::string> CheckFrame(
       const protocol::worker::Frame &frame) const;
   void DropBuffers(std::uint32_t window);
+  [[nodiscard]] std::int64_t DevicePixelsOf(int width, int height) const;
 
   WorkerId id_;
   AppId app_;

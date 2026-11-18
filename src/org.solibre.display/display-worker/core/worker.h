@@ -70,6 +70,10 @@ class Worker {
   std::expected<void, std::string> OnScene(protocol::app::FromApp message);
   void Commit();
   void Show(WindowId id, const Window &window);
+  /// Whether a new core channel is still in its handshake, when nothing is
+  /// sent on it but the handshake's own messages.
+  [[nodiscard]] bool Handshaking() const;
+  void AnnounceWindow(WindowId id, const Window &window);
   bool MakeBuffers(WindowId id, Shown &shown);
   void DropBuffers(const Shown &shown);
   void Remove(WindowId id);

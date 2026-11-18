@@ -5,8 +5,11 @@
 // what it draws.
 #include "sys/output.h"
 
+#include <sys/socket.h>
+
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <span>
 #include <string>
@@ -16,7 +19,9 @@
 #include "../../../support/check.h"
 #include "../../drawing/fixtures.h"
 #include "../../expect.h"
+#include "../../standard_error.h"
 #include "../../text/font_files.h"
+#include "core/window_buffers.h"
 #include "drawing/draw_list.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
@@ -31,6 +36,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::BufferId;
 using solibre::display::Buffers;
 using solibre::display::CoreChannel;
 using solibre::display::Output;
@@ -57,8 +63,8 @@ struct Rig {
   Output output;
 
   Rig()
-      : output(app.mine.Get(), (channel.Use(std::move(core.mine)), channel),
-               buffers) {}
+      : output(std::move(app.mine),
+               (channel.Use(std::move(core.mine)), channel), buffers) {}
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -123,8 +129,10 @@ void TestASurfaceThatIsTooSmallOrIsNoSurfaceIsAProblem() {
   Expect(!rig.output.MapPixels(SurfaceOf(32), 0, 2, 16).has_value());
   Expect(!rig.output.MapPixels(SurfaceOf(32), 3, 0, 16).has_value());
   Expect(!rig.output.MapPixels(SurfaceOf(32), 3, 2, 8).has_value());
-  // A memfd shorter than it says is the sealed memory's problem.
+  // A memfd shorter than it says is the sealed memory's problem, even when it
+  // holds the rows the size needs.
   Expect(!rig.output.MapPixels(SurfaceOf(4096), 3, 3, 16).has_value());
+  Expect(!rig.output.MapPixels(SurfaceOf(40), 3, 2, 16).has_value());
 }
 
 void TestASurfaceAsSmallAsItsSizeSaysIsTaken() {
@@ -182,6 +190,29 @@ void TestMessagesGoToTheCoreAndTheAppAndAFullAppIsDropped() {
   Expect(rig.output.ExitStatus() == std::nullopt);
 }
 
+void TestABufferThatCannotBeMadeSaysSoOnTheKernelLog() {
+  Rig rig;
+  std::expected<BufferId, int> made;
+  const std::string line =
+      solibre::display::testing::WrittenToStandardError([&] {
+        // Too large to map: the address space has no room for it.
+        made = rig.output.MakeBuffer(1 << 30, 1 << 30);
+      });
+  Expect(!made.has_value());
+  Expect(line.starts_with("display-worker: make a buffer: "));
+}
+
+void TestAMessageToAnAppThatIsGoneIsDroppedAndItsDescriptorClosed() {
+  Rig rig;
+  Expect(rig.output.AppFd() >= 0);
+  rig.output.DropApp();
+  Expect(rig.output.AppFd() == -1);
+  rig.output.ToApp(app::Close{4});
+  // The app's end sees the connection closed, with nothing sent.
+  char byte = 0;
+  Expect(::recv(rig.app.peer.Get(), &byte, 1, MSG_DONTWAIT) == 0);
+}
+
 void TestABufferIsMadeSentAndDrawnIntoOnlyWhileItIsHeld() {
   Rig rig;
   const auto id = rig.output.MakeBuffer(16, 8);
@@ -212,6 +243,8 @@ int main() {
   TestAFontThatIsNoFontIsAProblemNamingIt();
   TestWithNoThemeTheShaperGivesNothing();
   TestMessagesGoToTheCoreAndTheAppAndAFullAppIsDropped();
+  TestAMessageToAnAppThatIsGoneIsDroppedAndItsDescriptorClosed();
+  TestABufferThatCannotBeMadeSaysSoOnTheKernelLog();
   TestABufferIsMadeSentAndDrawnIntoOnlyWhileItIsHeld();
   return check_status();
 }
