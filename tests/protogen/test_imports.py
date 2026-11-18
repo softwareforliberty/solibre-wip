@@ -7,7 +7,7 @@ from import_rule import core_forbidden, imported_names, is_import_of
 
 PACKAGE = Path(__file__).resolve().parents[2] / "tools" / "protogen"
 MODULES = sorted(PACKAGE.glob("*.py"))
-CORE = {"schema", "model", "layout", "render"}
+CORE = {"schema", "model", "layout", "render", "names"}
 CORE_FORBIDDEN = core_forbidden("tools.protogen")
 
 

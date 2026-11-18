@@ -42,6 +42,10 @@ teardown() {
     fuzz_app_from_app fuzz_app_from_worker; do
     [[ "${output}" == *"tests/org.solibre.display/fuzz/${harness}.cc"* ]]
   done
+  # And one over the root helper's check of an `open` path, over the same
+  # decoder and the helper's policy.
+  [[ "${output}" == *"tests/org.solibre.display/fuzz/fuzz_seat_open_path.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/seat-helper/core/policy.cc"* ]]
   [[ "${output}" == *"src/org.solibre.display/shared/transport.cc"* ]]
   [[ "${output}" == *"build/obj/protogen/protocol/seat.cc"* ]]
   [[ "${output}" == *"build/obj/protogen/protocol/worker.cc"* ]]
@@ -84,7 +88,8 @@ teardown() {
   for harness in kdl/fuzz/corpus/fuzz_parse \
     display/fuzz/corpus/fuzz_seat_from_core display/fuzz/corpus/fuzz_seat_from_helper \
     display/fuzz/corpus/fuzz_worker_from_core display/fuzz/corpus/fuzz_worker_from_worker \
-    display/fuzz/corpus/fuzz_app_from_app display/fuzz/corpus/fuzz_app_from_worker; do
+    display/fuzz/corpus/fuzz_app_from_app display/fuzz/corpus/fuzz_app_from_worker \
+    display/fuzz/corpus/fuzz_seat_open_path; do
     folder="tests/org.solibre.${harness}"
     [[ -n "$(ls "${folder}")" ]]
   done

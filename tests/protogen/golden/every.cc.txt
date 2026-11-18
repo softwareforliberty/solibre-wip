@@ -2,6 +2,7 @@
 
 #include "every.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -476,7 +477,7 @@ std::optional<std::uint16_t> Agree(const Hello &peer) {
   if (peer.min_version > kMaxVersion || peer.max_version < kMinVersion) {
     return std::nullopt;
   }
-  return kMaxVersion;
+  return std::min(peer.max_version, kMaxVersion);
 }
 
 AllTypesOut Borrow(const AllTypes &message) {

@@ -22,6 +22,7 @@ from tools.protogen.model import (
     StringType,
     Struct,
 )
+from tools.protogen.names import RESERVED, camel
 
 _NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 _MAX_DESCRIPTORS = 4
@@ -59,7 +60,7 @@ class _Parts:
     structs: dict[str, Struct] = field(default_factory=dict)
     messages: dict[str, Message] = field(default_factory=lambda: {"hello": _HELLO})
     # Enums, structs and messages become C++ types in one namespace.
-    taken: dict[str, str] = field(default_factory=lambda: {"hello": "message"})
+    taken: dict[str, str] = field(default_factory=lambda: {"Hello": "message"})
 
 
 def check(nodes: Sequence[RawNode]) -> Interface:
@@ -94,7 +95,7 @@ def _head(nodes: Sequence[RawNode]) -> tuple[RawNode, str, int, int]:
     _only_props(top, ("version", "max-size"), name)
     version = _int_prop(top, "version", name)
     max_size = _int_prop(top, "max-size", name)
-    if not 1 <= version <= _U16_MAX or max_size < 1:
+    if not 1 <= version <= _U16_MAX or max_size < layout.largest_size(_HELLO, ()):
         raise SchemaError(name, "out of range")
     return top, name, version, max_size
 
@@ -108,16 +109,18 @@ def _add(parts: _Parts, node: RawNode, where: str) -> None:
     elif len(parts.sides) != 2:
         raise SchemaError(where, "malformed node")
     elif node.name == "enum":
-        item = _enum(node, where, parts.taken)
+        item = _enum(node, where, parts.taken, parts.sides)
         parts.enums[item.name] = item
     elif node.name == "struct":
-        struct = _struct(node, where, parts.taken, parts.enums)
+        struct = _struct(node, where, parts.taken, parts.enums, parts.sides)
         parts.structs[struct.name] = struct
     elif node.name == "message":
         message = _message(
             node, where, parts.taken, parts.enums, parts.structs, parts.sides
         )
         _check_message(message, parts.messages, parts.structs, parts.max_size)
+        if layout.descriptor_count(message):
+            _claim(parts.taken, f"{message.name}-out", parts.sides)
         parts.messages[message.name] = message
     else:
         raise SchemaError(where, "malformed node")
@@ -163,11 +166,21 @@ def _int_prop(node: RawNode, key: str, where: str) -> int:
     return value
 
 
-def _claim(taken: dict[str, str], name: str, kind: str) -> None:
-    # Enums, structs and messages become C++ types in one namespace.
-    if name in taken:
+def _claim(
+    taken: dict[str, str], name: str, sides: Sequence[str], kind: str = "type"
+) -> None:
+    # Enums, structs and messages become C++ types in one namespace, under
+    # the spelling `camel` gives them, beside the names the generated code
+    # declares itself.
+    spelled = camel(name)
+    if spelled in taken or spelled in RESERVED or spelled in _from_sides(sides):
         raise SchemaError(name, "duplicate")
-    taken[name] = kind
+    taken[spelled] = kind
+
+
+def _from_sides(sides: Sequence[str]) -> set[str]:
+    """The `From<Side>` variants the generated code declares."""
+    return {f"From{camel(side)}" for side in sides}
 
 
 def _side(node: RawNode, where: str, sides: list[str]) -> str:
@@ -179,14 +192,16 @@ def _side(node: RawNode, where: str, sides: list[str]) -> str:
     return name
 
 
-def _enum(node: RawNode, where: str, taken: dict[str, str]) -> Enum:
+def _enum(
+    node: RawNode, where: str, taken: dict[str, str], sides: Sequence[str]
+) -> Enum:
     name = _name_arg(node, where)
     _only_props(node, (), name)
-    _claim(taken, name, "enum")
+    _claim(taken, name, sides, "enum")
     values: list[tuple[str, int]] = []
     for child in node.children:
         label, number = _enum_value(child, name)
-        if any(label == seen or number == n for seen, n in values):
+        if any(camel(label) == camel(seen) or number == n for seen, n in values):
             raise SchemaError(label, "duplicate")
         if not 0 <= number <= 255:
             raise SchemaError(label, "out of range")
@@ -209,11 +224,15 @@ def _enum_value(child: RawNode, name: str) -> tuple[str, int]:
 
 
 def _struct(
-    node: RawNode, where: str, taken: dict[str, str], enums: dict[str, Enum]
+    node: RawNode,
+    where: str,
+    taken: dict[str, str],
+    enums: dict[str, Enum],
+    sides: Sequence[str],
 ) -> Struct:
     name = _name_arg(node, where)
     _only_props(node, (), name)
-    _claim(taken, name, "struct")
+    _claim(taken, name, sides, "struct")
     return Struct(name, _fields(node, enums, {}, in_struct=True))
 
 
@@ -227,7 +246,7 @@ def _message(
 ) -> Message:
     name = _name_arg(node, where)
     _only_props(node, ("id", "from"), name)
-    _claim(taken, name, "message")
+    _claim(taken, name, sides, "message")
     number = _int_prop(node, "id", name)
     sender = node.props.get("from")
     if not isinstance(sender, str):
@@ -269,6 +288,8 @@ def _field(
     low = _opt_int(node, "min", name)
     high = _opt_int(node, "max", name)
     if kind in INTEGER_BITS:
+        if "of" in node.props:
+            raise SchemaError(name, "malformed node")
         return _integer(name, kind, low, high)
     if kind in ("bool", "fd"):
         if low is not None or high is not None or "of" in node.props:

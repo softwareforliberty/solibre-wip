@@ -73,8 +73,8 @@ def _publish(folder: Path, outputs: Mapping[str, bytes]) -> None:
         folder.mkdir(parents=True, exist_ok=True)
         for path, data in changed.items():
             temporary = path.with_name(path.name + ".new")
-            temporary.write_bytes(data)
             staged.append(temporary)
+            temporary.write_bytes(data)
         for temporary in staged:
             temporary.replace(temporary.with_suffix(""))
     finally:

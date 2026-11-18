@@ -5,6 +5,7 @@ import pytest
 from tools.kdlnodes.parse import parse
 from tools.protogen.layout import descriptor_count, largest_size
 from tools.protogen.model import Field, IntType, ListType, MemfdType, StringType
+from tools.protogen.names import snake
 from tools.protogen.schema import SchemaError, check
 
 HEAD = 'interface "t" version=1 max-size=64 {\n  side "a"\n  side "b"\n'
@@ -49,6 +50,11 @@ def test_a_good_schema_gains_hello() -> None:
     assert interface.messages[1].fields[0].type == ListType("s")
     assert interface.sides == ("a", "b")
     assert interface.max_size == 64
+
+
+# Covers: scene-workers R1, R3
+def test_an_integer_field_takes_no_of() -> None:
+    assert problem(schema(message('field "n" "u8" of="e"'))) == ("n", "malformed node")
 
 
 # Covers: scene-workers R1
@@ -155,6 +161,11 @@ def test_each_broken_rule_names_where_and_problem(
         ),
         ('interface "T" version=1 max-size=9\n', ("T", "invalid name")),
         ('interface "t" version=0 max-size=9\n', ("t", "out of range")),
+        # `hello` is 5 bytes, and the interface always has it.
+        (
+            'interface "t" version=1 max-size=4 {\n side "a"\n side "b"\n}\n',
+            ("t", "out of range"),
+        ),
         (
             'interface "t" version=1 max-size=9 {\n side "a"\n side "a"\n}\n',
             ("a", "duplicate"),
@@ -177,6 +188,74 @@ def test_the_interface_node_is_checked(text: str, expected: tuple[str, str]) -> 
 )
 def test_enums_structs_and_messages_share_one_name_space(body: str) -> None:
     assert problem(schema(body)) == ("x", "duplicate")
+
+
+# Covers: scene-workers R2, R3
+@pytest.mark.parametrize(
+    ("body", "where"),
+    [
+        # Two names that become one C++ identifier.
+        ('enum "a-1b" {\n value "x" 0\n}\nenum "a1b" {\n value "x" 0\n}\n', "a1b"),
+        ('enum "e" {\n value "v-2" 0\n value "v2" 1\n}\n', "v2"),
+        # A name the generated code declares itself.
+        ('enum "memfd" {\n value "x" 0\n}\n', "memfd"),
+        ('struct "borrowed-memfd" {\n field "n" "u8"\n}\n', "borrowed-memfd"),
+        ('message "message-id" id=1 from="a"\n', "message-id"),
+        ('message "wire-reader" id=1 from="a"\n', "wire-reader"),
+        ('message "wrap" id=1 from="a"\n', "wrap"),
+        ('message "reject" id=1 from="a"\n', "reject"),
+        ('message "decode-error" id=1 from="a"\n', "decode-error"),
+        ('message "unique-fd" id=1 from="a"\n', "unique-fd"),
+        ('message "from-a" id=1 from="a"\n', "from-a"),
+        # The `Out` struct of a message with a descriptor.
+        (
+            'message "m" id=1 from="a" {\n field "f" "fd"\n}\n'
+            'message "m-out" id=2 from="a"\n',
+            "m-out",
+        ),
+        (
+            'message "m-out" id=2 from="a"\n'
+            'message "m" id=1 from="a" {\n field "f" "fd"\n}\n',
+            "m-out",
+        ),
+    ],
+)
+def test_names_are_unique_as_the_cpp_names_made_from_them(
+    body: str, where: str
+) -> None:
+    assert problem(schema(body)) == (where, "duplicate")
+
+
+# Covers: scene-workers R2, R3
+def test_a_message_without_descriptors_may_have_a_name_ending_in_out() -> None:
+    text = schema('message "m" id=1 from="a"\nmessage "m-out" id=2 from="a"\n')
+
+    assert len(check(parse(text)).messages) == 3
+
+
+# Covers: scene-workers R2, R3
+@pytest.mark.parametrize(
+    "word",
+    [
+        "and-eq",
+        "or-eq",
+        "not-eq",
+        "xor-eq",
+        "thread-local",
+        "co-await",
+        "co-return",
+        "co-yield",
+        "char8-t",
+        "char16-t",
+        "char32-t",
+        "wchar-t",
+        "errno",
+    ],
+)
+def test_a_field_named_like_a_cpp_keyword_or_macro_is_written_with_a_suffix(
+    word: str,
+) -> None:
+    assert snake(word) == word.replace("-", "_") + "_"
 
 
 # Covers: scene-workers R3

@@ -7,7 +7,7 @@ setup() {
   work="$(mktemp -d)"
   mkdir -p "${work}/scripts"
   cp scripts/install-if-changed.sh scripts/check-sandbox-imports.sh \
-    scripts/check-step-imports.sh "${work}/scripts/"
+    scripts/check-step-imports.sh scripts/checkout-suffix.sh "${work}/scripts/"
   cp -R Makefile tools config src tests "${work}/"
   mkdir -p "${work}/src/org.solibre.sandbox/core"
   printf '#include "../sandbox.h"\nint sandbox_probe(void) { return SANDBOX_MAX_RULES; }\n' \
@@ -76,4 +76,15 @@ teardown() {
   make -C "${work}" _headers _sandbox-imports
 
   [[ "$(sha256sum "${work}/build/obj/sandbox/libsandbox.a")" == "${before}" ]]
+}
+
+# Covers: scene-workers R56
+@test "the sandbox's native objects are built with their own compiler, not the test programs'" {
+  run bash -c "grep -n 'SANDBOX_NATIVE_WORK)/%.o' -A2 ${work}/Makefile | grep -F 'NATIVE_CC) -Wall'"
+
+  [[ "${status}" -eq 0 ]]
+  run bash -c "grep -n '^ *NATIVE_CC ?= gcc$' ${work}/Makefile"
+  [[ "${status}" -eq 0 ]]
+  run bash -c "grep -n 'SANDBOX_NATIVE_WORK)/%.o' -A2 ${work}/Makefile | grep -F 'TEST_CC'"
+  [[ "${status}" -ne 0 ]]
 }

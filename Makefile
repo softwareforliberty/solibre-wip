@@ -829,7 +829,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	rm -rf $(SEEDS_NEW) && mkdir -p $(SEEDS_NEW) $(TESTDIR)
 	$(MAKE) _c-test-programs TEST_PROGRAMS=$(SEEDS_PROGRAM) TEST_OBJ=$(SEEDS_TEST) PRUNE_BEFORE_BUILD=
 	WRITE_SEEDS=$(SEEDS_NEW) $(SEEDS_TEST)/$(SEEDS_PROGRAM) $(TESTDIR)
-	for harness in $(SEEDS_NEW)/*; do rm -rf $(SEEDS_CORPORA)/$$(basename $$harness) && cp -R $$harness $(SEEDS_CORPORA)/ || exit 1; done
+	ls -d $(SEEDS_NEW)/*/ >/dev/null 2>&1 || { echo "no seeds were written in $(SEEDS_NEW)" >&2; exit 1; }; for harness in $(SEEDS_NEW)/*; do rm -rf $(SEEDS_CORPORA)/$$(basename $$harness) && cp -R $$harness $(SEEDS_CORPORA)/ || exit 1; done; rm -rf $(SEEDS_CORPORA)/fuzz_seat_open_path && cp -R $(SEEDS_CORPORA)/fuzz_seat_from_core $(SEEDS_CORPORA)/fuzz_seat_open_path
 
     .PHONY: _c-tests
     _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests _references
@@ -1025,13 +1025,17 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     # The same sources built with the build image's own compiler, for the
     # worker's native tests to link: the archive above is the target's.
+    # It is built with GCC whatever TEST_CC is: the audit sets that to Clang with
+    # Mull's plugin for one test program, which would compile these sources as
+    # C++ and plant the plugin in them.
+    NATIVE_CC ?= gcc
     SANDBOX_NATIVE_WORK := $(OBJ)/sandbox-native
     SANDBOX_NATIVE_LIB  := $(SANDBOX_NATIVE_WORK)/libsandbox.a
     SANDBOX_NATIVE_OBJS := $(patsubst $(BUILD_SANDBOX)/%,$(SANDBOX_NATIVE_WORK)/%,$(SANDBOX_OBJS))
 
     $(SANDBOX_NATIVE_WORK)/%.o: $(SANDBOX_SRC_DIR)/%.c $(SANDBOX_HEADERS)
 	mkdir -p $(dir $@)
-	$(TEST_CC) -Wall -Wextra -Werror -O2 $(SANDBOX_CPPFLAGS) $(SANDBOX_INCLUDE) -c -o $@ $<
+	$(NATIVE_CC) -Wall -Wextra -Werror -O2 $(SANDBOX_CPPFLAGS) $(SANDBOX_INCLUDE) -c -o $@ $<
 
     $(SANDBOX_NATIVE_LIB): $(SANDBOX_NATIVE_OBJS)
 	rm -f $@
@@ -1669,8 +1673,22 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(KDL_BUNDLE),$(wildcard src/$(KDL_BUNDLE)/*.h \
         src/$(KDL_BUNDLE)/core/*.h)))
 
+    # The root helper's check of an `open` path, over what the seat decoder
+    # accepts (scene-workers Q2, R15). It starts from the seeds of
+    # fuzz_seat_from_core, which hold an `open`.
+    $(eval $(call fuzz_program,fuzz_seat_open_path,\
+        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_seat_open_path.cc \
+        src/$(DISPLAY_BUNDLE)/shared/transport.cc $(PROTOGEN_DIR)/seat.cc \
+        src/$(DISPLAY_BUNDLE)/shared/devices.cc \
+        src/$(DISPLAY_BUNDLE)/seat-helper/core/policy.cc,\
+        -Isrc/$(DISPLAY_BUNDLE) -Itests/$(DISPLAY_BUNDLE)/fuzz -I$(PROTOGEN_OUT),\
+        $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
+        src/$(DISPLAY_BUNDLE)/seat-helper/core/*.h \
+        tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/seat.h))
+
     .PHONY: _fuzz
-    _fuzz: $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_parse
+    _fuzz: $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_seat_open_path \
+        _fuzz-fuzz_parse
 
     # ── Our KDL parser (R55) ──────────────────────────────────────────────────
     # The parser's sources, compiled with the target's C++ flags and archived

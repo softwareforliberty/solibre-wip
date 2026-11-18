@@ -13,6 +13,7 @@ from tools.protogen.model import (
     StringType,
     Struct,
 )
+from tools.protogen.names import camel, snake
 
 _Item = Struct | Message
 
@@ -23,92 +24,8 @@ _HEADER_INCLUDES = (
     *('"shared/transport.h"', '"shared/unique_fd.h"'),
 )
 _SOURCE_INCLUDES = (
-    *("<cstddef>", "<cstdint>", "<expected>", "<optional>", "<span>"),
+    *("<algorithm>", "<cstddef>", "<cstdint>", "<expected>", "<optional>", "<span>"),
     *("<string>", "<string_view>", "<utility>", "<variant>", "<vector>"),
-)
-_KEYWORDS = frozenset(
-    {
-        "alignas",
-        "alignof",
-        "and",
-        "asm",
-        "auto",
-        "bitand",
-        "bitor",
-        "bool",
-        "break",
-        "case",
-        "catch",
-        "char",
-        "class",
-        "compl",
-        "concept",
-        "const",
-        "consteval",
-        "constexpr",
-        "constinit",
-        "const_cast",
-        "continue",
-        "decltype",
-        "default",
-        "delete",
-        "do",
-        "double",
-        "dynamic_cast",
-        "else",
-        "enum",
-        "explicit",
-        "export",
-        "extern",
-        "false",
-        "float",
-        "for",
-        "friend",
-        "goto",
-        "if",
-        "inline",
-        "int",
-        "long",
-        "mutable",
-        "namespace",
-        "new",
-        "noexcept",
-        "not",
-        "nullptr",
-        "operator",
-        "or",
-        "private",
-        "protected",
-        "public",
-        "register",
-        "reinterpret_cast",
-        "requires",
-        "return",
-        "short",
-        "signed",
-        "sizeof",
-        "static",
-        "static_assert",
-        "static_cast",
-        "struct",
-        "switch",
-        "template",
-        "this",
-        "throw",
-        "true",
-        "try",
-        "typedef",
-        "typeid",
-        "typename",
-        "union",
-        "unsigned",
-        "using",
-        "virtual",
-        "void",
-        "volatile",
-        "while",
-        "xor",
-    }
 )
 _MEMFDS = """\
 /// A received memfd and the byte count its message stated.
@@ -263,17 +180,6 @@ std::expected<Variant, DecodeError> Wrap(
   return Variant{std::move(*decoded)};
 }
 """
-
-
-def camel(name: str) -> str:
-    """`start-worker` as `StartWorker`."""
-    return "".join(part.capitalize() for part in name.split("-"))
-
-
-def snake(name: str) -> str:
-    """`min-version` as `min_version`; a C++ keyword gains a `_`."""
-    word = name.replace("-", "_")
-    return f"{word}_" if word in _KEYWORDS else word
 
 
 def render_header(interface: Interface) -> str:
@@ -717,7 +623,7 @@ def _agree() -> str:
         "std::optional<std::uint16_t> Agree(const Hello &peer) {\n"
         "  if (peer.min_version > kMaxVersion || peer.max_version < kMinVersion) {\n"
         "    return std::nullopt;\n  }\n"
-        "  return kMaxVersion;\n}\n\n"
+        "  return std::min(peer.max_version, kMaxVersion);\n}\n\n"
     )
 
 

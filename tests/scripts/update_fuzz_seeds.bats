@@ -62,3 +62,27 @@ teardown() {
   [[ "${status}" -eq 0 ]]
   [[ "${#lines[@]}" -eq 1 ]]
 }
+
+@test "update-fuzz-seeds deletes no corpus when the test wrote no seeds" {
+  run make -n -C "${work}" _update-fuzz-seeds
+  [[ "${status}" -eq 0 ]]
+  # The recipe's loops, run by hand over a folder of seeds that is empty.
+  local loops=()
+  while IFS= read -r line; do
+    [[ "${line}" == *"no seeds were written"* ]] && loops+=("${line}")
+  done <<<"${output}"
+  [[ "${#loops[@]}" -eq 1 ]]
+  mkdir -p "${work}/build/obj/fuzz-seeds-new"
+  run bash -c "cd '${work}' && ${loops[0]}"
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"no seeds were written"* ]]
+  [[ -n "$(ls "${work}/tests/org.solibre.display/fuzz/corpus/fuzz_seat_from_core")" ]]
+}
+
+@test "update-fuzz-seeds gives the open-path harness the seeds of the seat decoder's" {
+  run bash -c "grep -n 'fuzz_seat_open_path' ${work}/Makefile"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"cp -R"*"fuzz_seat_from_core"*"fuzz_seat_open_path"* ]]
+}

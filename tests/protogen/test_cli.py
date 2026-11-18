@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import subprocess
 import sys
 from pathlib import Path
@@ -153,6 +154,27 @@ def test_a_file_that_cannot_be_written_leaves_every_output_as_it_was(
     assert (out / "my_iface.h").read_text(encoding="utf-8") == "old"
     assert (out / "my_iface.cc").read_text(encoding="utf-8") == "old"
     assert names(out) == ["my_iface.cc", "my_iface.cc.new", "my_iface.h"]
+
+
+# Covers: scene-workers R2, R3
+def test_a_write_that_fails_partway_leaves_no_new_file_behind(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    out = tmp_path / "out"
+
+    def full_disk(self: Path, data: bytes) -> int:
+        with self.open("wb") as handle:
+            handle.write(data[:3])
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(Path, "write_bytes", full_disk)
+
+    assert cli.main([str(write(tmp_path, GOOD)), str(out)]) == 1
+
+    assert capsys.readouterr().err == f"{out}: No space left on device\n"
+    assert names(out) == []
 
 
 # Covers: scene-workers R3

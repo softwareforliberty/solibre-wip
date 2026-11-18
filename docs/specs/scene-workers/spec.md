@@ -847,9 +847,12 @@ passes only when no process then runs as `display`, `display-worker` or
   Code left out of the floor is only code that needs a real screen, input
   device or QEMU, as display-core Q1 says, and the design names it.
 - **Q2:** The audit runs a libFuzzer harness over each generated decoder,
-  one per interface and receiving side (six), plus display-core's KDL
-  harness, each for 60 seconds under AddressSanitizer and
-  UndefinedBehaviorSanitizer from a committed seed corpus. A crash, leak,
+  one per interface and receiving side (six), a seventh over the root
+  helper's check of an `open` request's path (the decoder's output through
+  `ResolveDevicePath`, which must never read or give a path outside the
+  devices folder), plus display-core's KDL harness, each for 60 seconds under
+  AddressSanitizer and UndefinedBehaviorSanitizer from a committed seed
+  corpus, which `make update-fuzz-seeds` rewrites from the codecs' test. A crash, leak,
   sanitizer report or timeout fails the audit. No hand-written decoder of
   untrusted data remains.
 - **Q3:** display-core Q3's limits hold in both smoke boots with the
@@ -1020,3 +1023,4 @@ None.
 | 2026-11-18 | R2 | Hyphens of an interface's name become underscores in the output file names. | Rebuild review 1 spec-reviewer. |
 | 2026-11-18 | Q1, Assumptions | The worker's `sandboxed` test runs without the sanitizers; the known risks of review 1 are recorded. A User decision entry. | The user's decision of 2026-11-18 on rebuild review 1 spec-reviewer; security-reviewer 1 to 4. |
 | 2026-11-18 | Limits | The windows of one app connection may have 64 Mi device pixels in all. | Rebuild review 1 resource-leak-reviewer: the per-window limits let eight windows of 256 MiB buffers each hold 4 GiB of shared memory. A narrowing of our own rule. |
+| 2026-11-18 | Q2 | A seventh harness fuzzes the helper's path check over what the seat decoder accepts, and `make update-fuzz-seeds` is named. | Rebuild review 1 security-reviewer (protocol), spec-reviewer: the old harness fuzzed `ResolveDevicePath` and the new six did not. |
