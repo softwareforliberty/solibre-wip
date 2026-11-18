@@ -35,6 +35,11 @@ std::unexpected<std::string> Problem(std::string text) {
 
 worker::Hello OurHello() { return {worker::kMinVersion, worker::kMaxVersion}; }
 
+// The core's view of a window: its title and its size in units.
+worker::Window Described(WindowId id, const Window &window) {
+  return {id, window.title, window.tree.Width(), window.tree.Height()};
+}
+
 }  // namespace
 
 Worker::Worker(WorkerOutput &output)
@@ -208,9 +213,7 @@ void Worker::OnAppGone() {
   // What the app left uncommitted is never shown (R24), whoever closes a
   // window after.
   trees_.DropPending();
-  if (!Handshaking()) {
-    output_->ToCore(worker::AppGone{});
-  }
+  Announce(worker::AppGone{});
   ExitWhenDone();
 }
 
@@ -235,9 +238,16 @@ void Worker::Commit() {
 
 bool Worker::Handshaking() const { return ready_ && core_ != nullptr; }
 
-void Worker::AnnounceWindow(WindowId id, const Window &window) {
-  output_->ToCore(worker::Window{id, window.title, window.tree.Width(),
-                                 window.tree.Height()});
+void Worker::Announce(const ToCoreMessage &message) {
+  if (!Handshaking()) {
+    output_->ToCore(message);
+  }
+}
+
+void Worker::AnnounceBuffer(BufferId buffer, WindowId window) {
+  if (!Handshaking()) {
+    output_->SendBuffer(buffer, window);
+  }
 }
 
 // Makes the window's buffers, and sends them unless a new core channel is
@@ -252,17 +262,13 @@ bool Worker::MakeBuffers(WindowId id, Shown &shown) {
       return false;
     }
     shown.buffers.Give(slot, *buffer);
-    if (!Handshaking()) {
-      output_->SendBuffer(*buffer, id);
-    }
+    AnnounceBuffer(*buffer, id);
   }
   return true;
 }
 
 void Worker::Show(WindowId id, const Window &window) {
-  if (!Handshaking()) {
-    AnnounceWindow(id, window);
-  }
+  Announce(Described(id, window));
   Shown &shown =
       shown_
           .emplace(id,
@@ -286,9 +292,7 @@ void Worker::Remove(WindowId id) {
   if (found == shown_.end()) {
     return;
   }
-  if (!Handshaking()) {
-    output_->ToCore(worker::WindowGone{id});
-  }
+  Announce(worker::WindowGone{id});
   DropBuffers(found->second);
   regions_.Forget(id);
   shown_.erase(found);
@@ -372,20 +376,20 @@ void Worker::Reshow(bool rescale) {
     } else {
       shown.buffers.ReleaseAll();
     }
-    AnnounceWindow(id, window);
+    Announce(Described(id, window));
     if (rescale && !MakeBuffers(id, shown)) {
       return;
     }
     if (!rescale) {
       for (std::size_t slot = 0; slot < WindowBuffers::kSlots; ++slot) {
-        output_->SendBuffer(shown.buffers.IdOf(slot), id);
+        AnnounceBuffer(shown.buffers.IdOf(slot), id);
       }
     }
     shown.buffers.Damage(Region(shown.buffers.Size()));
     shown.dirty = !Draw(id, shown);
   }
   if (app_gone_) {
-    output_->ToCore(worker::AppGone{});
+    Announce(worker::AppGone{});
   }
   Flush();
 }

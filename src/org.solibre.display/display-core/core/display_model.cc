@@ -172,12 +172,19 @@ void DisplayModel::OnProtocolError(WorkerId id, const std::string &problem) {
   output_->CloseChannel(id);
 }
 
+// Ends the worker with no line and no new worker (R41), and closes the app's
+// copy. A worker already being killed for a crash is only made quiet, so that
+// its end starts no worker for an app that has nothing to show.
 void DisplayModel::EndWorker(WorkerId id) {
-  const WorkerState *state = workers_.Find(id);
-  if (state == nullptr || state->Killing() != Kill::kNone) {
+  WorkerState *state = workers_.Find(id);
+  if (state == nullptr || state->Killing() == Kill::kQuiet) {
     return;
   }
-  KillWorker(id, Kill::kQuiet);
+  if (state->Killing() == Kill::kNone) {
+    KillWorker(id, Kill::kQuiet);
+  } else {
+    state->MarkKill(Kill::kQuiet);
+  }
   output_->CloseApp(state->App());
 }
 
@@ -549,9 +556,9 @@ worker::ThemeVariant DisplayModel::CurrentVariant() const {
 
 void DisplayModel::SendVariant() {
   const worker::ThemeVariant variant = CurrentVariant();
-  for (const auto &[id, state] : workers_.All()) {
+  for (const WorkerState &state : workers_.All()) {
     if (state.Pid() != 0) {
-      SendTo(id, worker::Variant{variant});
+      SendTo(state.Id(), worker::Variant{variant});
     }
   }
 }
@@ -625,9 +632,8 @@ void DisplayModel::OnTime(Millis now) {
   RemoveUnansweredCloses(now);
   for (const AppTable::Expired &lapsed : apps_.TakeExpired(now)) {
     RemoveWindow(WindowKey{lapsed.app, lapsed.window});
-    EndIfEmpty(lapsed.app);
   }
-  for (auto &[id, state] : workers_.All()) {
+  for (WorkerState &state : workers_.All()) {
     CheckWatchdog(state);
   }
   if (const auto due = record_.NextWrite(now); due && *due <= now) {
@@ -702,8 +708,8 @@ std::optional<DisplayModel::Millis> DisplayModel::NextDeadline() const {
   }
   consider(startup_.NextDeadline());
   consider(apps_.NextDeadline());
-  for (const auto &entry : workers_.All()) {
-    consider(KillDeadline(entry.second));
+  for (const WorkerState &state : workers_.All()) {
+    consider(KillDeadline(state));
   }
   return earliest;
 }

@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstring>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -113,6 +114,9 @@ class FakeEvents final : public WorkerEvents {
                 std::int64_t now) override {
     messages.emplace_back(id, std::move(message));
     last_time = now;
+    if (after_worker) {
+      after_worker();
+    }
   }
   void OnProtocolError(WorkerId id, const std::string &problem) override {
     errors.emplace_back(id, problem);
@@ -136,6 +140,9 @@ class FakeEvents final : public WorkerEvents {
   std::vector<std::pair<WorkerId, std::string>> errors;
   std::vector<WorkerId> closed;
   std::int64_t last_time = 0;
+  // What the model does while it is given a message, such as closing the
+  // channel the message came on.
+  std::function<void()> after_worker;
 };
 
 constexpr std::string_view kThemeText = "theme { }";
@@ -490,6 +497,22 @@ void TestMessagesBeforeTheHangUpAreStillGiven(const ScratchTree &place) {
   Expect(rig.events.closed == std::vector<WorkerId>{7});
 }
 
+void TestAChannelTheModelClosedWhileServedIsNotReadAgain(
+    const ScratchTree &place) {
+  Rig rig(place);
+  const int fd = rig.Start(1, 7);
+  Expect(WorkerSends(fd, worker::Hello{1, 1}));
+  Expect(WorkerSends(fd, worker::Synced{1}));
+  rig.events.after_worker = [&rig] { rig.channels.CloseChannel(7); };
+  rig.channels.OnReadable(7);
+  // The second packet waits in a socket nobody reads, and the closed
+  // descriptor's number is not read: no hang-up is told either.
+  Expect(rig.events.messages.size() == 1);
+  Expect(rig.events.closed.empty());
+  Expect(rig.events.errors.empty());
+  Expect(rig.channels.ChannelCount() == 0);
+}
+
 void TestAPacketTheDecoderRefusesIsAProtocolErrorAndEndsTheChannel(
     const ScratchTree &place) {
   Rig rig(place);
@@ -705,6 +728,7 @@ int main(int argc, char **argv) {
        TestAtMostSixtyFourPacketsAreTakenForAWorkerAtATime,
        TestAWorkerThatHungUpIsToldOnceAndItsChannelIsClosed,
        TestMessagesBeforeTheHangUpAreStillGiven,
+       TestAChannelTheModelClosedWhileServedIsNotReadAgain,
        TestAPacketTheDecoderRefusesIsAProtocolErrorAndEndsTheChannel,
        TestAMessageOnlyTheCoreMaySendIsAProtocolError,
        TestNothingWaitingGivesNothing,

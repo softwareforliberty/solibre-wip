@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <vector>
 
@@ -192,11 +193,9 @@ class WorkerTable {
   [[nodiscard]] const WorkerState *Find(WorkerId id) const;
   /// The worker whose process has this pid, if the table holds one.
   [[nodiscard]] WorkerState *FindByPid(std::int32_t pid);
-  /// Every worker, by id.
-  [[nodiscard]] std::map<WorkerId, WorkerState> &All() { return workers_; }
-  [[nodiscard]] const std::map<WorkerId, WorkerState> &All() const {
-    return workers_;
-  }
+  /// Every worker's state, by id. The table alone adds and removes workers.
+  [[nodiscard]] auto All() { return std::views::values(workers_); }
+  [[nodiscard]] auto All() const { return std::views::values(workers_); }
   void Remove(WorkerId id) { workers_.erase(id); }
   [[nodiscard]] std::size_t Size() const { return workers_.size(); }
 

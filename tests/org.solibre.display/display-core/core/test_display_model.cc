@@ -1386,7 +1386,8 @@ void TestARemovedWindowIsNoLongerAwaitedAfterACrash() {
   rig.Close(WindowKey{1, 1}, 1500);
   rig.model.OnTime(4500);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1}) == nullptr);
-  CHECK(rig.model.NextDeadline() != 5100);
+  // Nothing is awaited or closing, and the new worker's kill is under way.
+  CHECK(rig.model.NextDeadline() == std::nullopt);
 }
 
 void TestTheNewWorkerOfAnAppWhoseWindowTheCoreRemovedIsEnded() {
@@ -1400,15 +1401,34 @@ void TestTheNewWorkerOfAnAppWhoseWindowTheCoreRemovedIsEnded() {
   CHECK(rig.output.closed == std::vector<AppId>{1});
 }
 
-void TestTheNewWorkerOfAnAppThatNeverCreatesItsWindowAgainIsEnded() {
+// R47 removes the window and says no more: an app with no window is allowed
+// (as just after it connects), so it keeps its worker and its connection.
+void TestTheNewWorkerOfAnAppThatNeverCreatesItsWindowAgainKeepsItsConnection() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
-  const WorkerId next = rig.Crash(id, 100);
+  static_cast<void>(rig.Crash(id, 100));
   rig.model.OnTime(5100);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1}) == nullptr);
-  CHECK(rig.output.requests.size() == 1);
-  CHECK(rig.output.requests.at(0).signal.pid == PidOf(next));
+  CHECK(rig.output.requests.empty());
+  CHECK(rig.output.closed.empty());
+  CHECK(rig.model.AppCount() == 1);
+}
+
+// The worker the last close removed was already being killed for a crash: its
+// end still starts no worker and closes the app's copy (R41).
+void TestACrashKilledWorkerWhoseLastWindowIsRemovedIsEndedQuietly() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.Close(WindowKey{1, 1}, 0);
+  rig.model.OnWorker(id, worker::WindowGone{9}, 10);
+  rig.model.OnTime(3000);
+  CHECK(rig.model.Windows().BottomToTop().empty());
   CHECK(rig.output.closed == std::vector<AppId>{1});
+  CHECK(rig.output.requests.size() == 1);
+  CHECK(rig.Crash(id, 3100) == 0);
+  CHECK(rig.output.starts.size() == 1);
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.model.AppCount() == 0);
 }
 
 void TestAnAppThatEndsAfterACrashTakesItsOldWindowsWithIt() {
@@ -1596,7 +1616,8 @@ int main() {
   TestAWindowTheCoreRemovesReleasesTheBuffersItHeldAndAnswersLaterFrames();
   TestARemovedWindowIsNoLongerAwaitedAfterACrash();
   TestTheNewWorkerOfAnAppWhoseWindowTheCoreRemovedIsEnded();
-  TestTheNewWorkerOfAnAppThatNeverCreatesItsWindowAgainIsEnded();
+  TestTheNewWorkerOfAnAppThatNeverCreatesItsWindowAgainKeepsItsConnection();
+  TestACrashKilledWorkerWhoseLastWindowIsRemovedIsEndedQuietly();
   TestAnAppThatEndsAfterACrashTakesItsOldWindowsWithIt();
   TestARestartedWorkersWindowStaysMarkedUntilItsFirstFrame();
   TestAFrameWhoseDamageIsOffTheScreenIsShownAtOnce();

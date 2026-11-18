@@ -73,7 +73,11 @@ class Worker {
   /// Whether a new core channel is still in its handshake, when nothing is
   /// sent on it but the handshake's own messages.
   [[nodiscard]] bool Handshaking() const;
-  void AnnounceWindow(WindowId id, const Window &window);
+  /// The one way to send a message or a buffer on the core channel outside
+  /// the handshake: it is dropped while `Handshaking()`, and `Reshow` sends
+  /// the held state when the handshake is done.
+  void Announce(const ToCoreMessage &message);
+  void AnnounceBuffer(BufferId buffer, WindowId window);
   bool MakeBuffers(WindowId id, Shown &shown);
   void DropBuffers(const Shown &shown);
   void Remove(WindowId id);

@@ -197,6 +197,11 @@ void WorkerChannels::Serve(WorkerId id, int fd) {
     }
     events_->OnWorker(id, *std::move(message),
                       static_cast<std::int64_t>(NowMs()));
+    // The model may have closed the channel, and `fd` with it: a descriptor
+    // number it freed could be another file's by the next read.
+    if (!channels_.contains(id)) {
+      return;
+    }
   }
 }
 
