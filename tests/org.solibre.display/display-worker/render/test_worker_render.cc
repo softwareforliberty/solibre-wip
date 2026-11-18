@@ -145,6 +145,8 @@ solibre::display::CommitResult Feed(SceneTrees &trees,
 class ClientScene {
  public:
   ClientScene() : trees_(1), client_("Notes", 3) {
+    // The worker's `hello` comes first, as it does.
+    static_cast<void>(client_.Handle(app::Hello{1, 1}));
     Feed(trees_, client_.Handle(app::Session{0}).send);
     Feed(trees_, client_
                      .Handle(app::Region{1, solibre::display::kButtonRegion,
@@ -222,6 +224,7 @@ void TestTheTokensCaseMatchesItsReference() {
 void ExpectDamageFramesMatch(Variant variant, double scale) {
   SceneTrees trees(scale);
   Client client("Notes", 3);
+  static_cast<void>(client.Handle(app::Hello{1, 1}));
   Feed(trees, client.Handle(app::Session{0}).send);
   Drawing drawing(variant, scale);
   Image held = drawing.Whole(trees.Committed(1)->tree);

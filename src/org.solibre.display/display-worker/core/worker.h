@@ -53,10 +53,10 @@ class Worker {
   [[nodiscard]] bool Ready() const { return ready_; }
 
  private:
-  /// A window shown to the core: its two buffers, and whether it has changed
-  /// since the last frame sent.
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
   // A plain record that the worker alone reads.
+  /// A window shown to the core: its two buffers, and whether it has changed
+  /// since the last frame sent.
   struct Shown {
     WindowBuffers buffers;
     bool dirty = false;

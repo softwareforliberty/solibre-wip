@@ -60,7 +60,16 @@ bool EndsWithCommit(const std::vector<ClientMessage> &messages) {
          std::holds_alternative<app::Commit>(messages.back());
 }
 
-Client Notes() { return {"Notes", kSwatchFd}; }
+// A client that has not heard its worker yet.
+Client Fresh() { return {"Notes", kSwatchFd}; }
+
+// A client that has heard its worker's `hello`, as every case but the first
+// message's needs.
+Client Notes() {
+  Client client = Fresh();
+  Expect(!client.Handle(app::Hello{1, 1}).exit.has_value());
+  return client;
+}
 
 app::FromWorker Click(std::uint32_t window = 1,
                       std::uint32_t region = d::kButtonRegion,
@@ -395,6 +404,46 @@ void TestAHelloWithNoCommonVersionEndsItWithAProblem() {
   Expect(step.problem == "no common version");
 }
 
+void TestTheFirstMessageMustBeAHelloOfACommonVersion() {
+  for (const app::FromWorker &first :
+       {app::FromWorker{app::Session{0}}, app::FromWorker{Click()},
+        app::FromWorker{app::Close{1}}}) {
+    Client client = Fresh();
+    const ClientStep step = client.Handle(first);
+    Expect(step.exit == std::optional<int>(1));
+    Expect(step.problem == "expected hello");
+    Expect(step.send.empty());
+  }
+  Client none = Fresh();
+  const ClientStep step = none.Handle(app::Hello{3, 4});
+  Expect(step.exit == std::optional<int>(1));
+  Expect(step.problem == "no common version");
+  Client good = Fresh();
+  Expect(!good.Handle(app::Hello{1, 1}).exit.has_value());
+}
+
+void TestOnlyTheFirstMessageHasToBeAHello() {
+  Client client = Fresh();
+  Expect(!client.Handle(app::Hello{1, 1}).exit.has_value());
+  Expect(!client.Handle(app::Focus{1, true}).exit.has_value());
+}
+
+// The title is the one argument after the program's name, of 1 to 64 bytes.
+void TestTheTitleIsOneArgumentOfOneToSixtyFourBytes() {
+  const std::string longest(64, 'x');
+  const std::string too_long(65, 'x');
+  const char *const program = "test-client";
+  using Arguments = std::vector<const char *>;
+  Expect(d::TitleOf(Arguments{program, "Notes"}) == "Notes");
+  Expect(d::TitleOf(Arguments{program, "a"}) == "a");
+  Expect(d::TitleOf(Arguments{program, longest.c_str()}) == longest);
+  Expect(!d::TitleOf(Arguments{program, too_long.c_str()}).has_value());
+  Expect(!d::TitleOf(Arguments{program, ""}).has_value());
+  Expect(!d::TitleOf(Arguments{program}).has_value());
+  Expect(!d::TitleOf(Arguments{}).has_value());
+  Expect(!d::TitleOf(Arguments{program, "a", "b"}).has_value());
+}
+
 void TestAFocusChangeIsIgnored() {
   Client client = Notes();
   const ClientStep step = client.Handle(app::Focus{1, true});
@@ -406,6 +455,9 @@ void TestAFocusChangeIsIgnored() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheFirstMessageMustBeAHelloOfACommonVersion();
+  TestOnlyTheFirstMessageHasToBeAHello();
+  TestTheTitleIsOneArgumentOfOneToSixtyFourBytes();
   TestTheWindowIsCreatedWithItsTitleAndSizeAndCommitted();
   TestTheRootIsFilledWithTheCardsFill();
   TestEachNodesParentIsAddedBeforeIt();

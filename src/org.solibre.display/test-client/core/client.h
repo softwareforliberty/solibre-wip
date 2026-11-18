@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <variant>
 #include <vector>
@@ -42,6 +43,11 @@ inline constexpr std::uint32_t kField = 6;
 inline constexpr std::uint32_t kFieldText = 7;
 inline constexpr std::uint32_t kSwatch = 8;
 
+/// The title the program's arguments give (R49): the one argument after the
+/// program's name, of 1 to 64 bytes; nothing for any other arguments.
+[[nodiscard]] std::optional<std::string> TitleOf(
+    std::span<const char *const> arguments);
+
 /// What the client does next: the messages to send, in order, and, when it is
 /// time to end, the exit status with a problem to print for status 1.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -63,7 +69,8 @@ class Client {
   /// `create-window` and its nodes, with the count and the typed text.
   [[nodiscard]] std::vector<ClientMessage> Window() const;
 
-  /// What to do for a message of the worker.
+  /// What to do for a message of the worker. The first must be its `hello`,
+  /// and name a version this client speaks.
   [[nodiscard]] ClientStep Handle(const protocol::app::FromWorker &message);
 
   [[nodiscard]] std::uint32_t Clicks() const { return clicks_; }
@@ -79,6 +86,7 @@ class Client {
   int swatch_fd_;
   std::uint32_t clicks_ = 0;
   std::string typed_;
+  bool heard_ = false;
 };
 
 }  // namespace solibre::display

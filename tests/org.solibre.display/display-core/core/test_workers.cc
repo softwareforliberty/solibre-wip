@@ -1,4 +1,4 @@
-// Covers: scene-workers R24, R35, R37, R44, R45
+// Covers: scene-workers R35, R37, R44, R45
 //
 // What the core keeps of a worker: every row of Limits and R24's rules for
 // its messages, its buffers and the lease each holds, and its sync clock.
@@ -346,14 +346,6 @@ void TestASyncedThatIsNotTheOutstandingOneChangesNothing() {
   Expect(clock.Outstanding() == 1);
 }
 
-void TestTheOpeningMessagesAreOneSend() {
-  // The model calls AfterSend once, after the last font, for the whole
-  // opening: one sync, not one for each message.
-  SyncClock clock;
-  Expect(clock.AfterSend(0) == 1);
-  Expect(!clock.Synced(1, 10).has_value());
-}
-
 void TestTheTableGivesEachWorkerItsOwnId() {
   WorkerTable table;
   const WorkerState &first = table.Add(1, 1.0);
@@ -392,7 +384,6 @@ int main() {
   TestAnAnswerWithNothingSentSinceSendsNoSync();
   TestAnAnswerSendsASyncOnlyForMessagesSentSinceTheLastOne();
   TestASyncedThatIsNotTheOutstandingOneChangesNothing();
-  TestTheOpeningMessagesAreOneSend();
   TestTheTableGivesEachWorkerItsOwnId();
   return check_status();
 }

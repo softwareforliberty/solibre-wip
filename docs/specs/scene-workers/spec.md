@@ -780,6 +780,7 @@ New lines; each prints to the kernel log, as display-core's do.
 | core | `display-core: <startup file>: <problem>` | starts no app |
 | worker | `display-worker: app: <problem>`, `display-worker: core: <problem>` | a protocol error |
 | worker | `display-worker: <what failed>: <strerror>` | exits 1 |
+| worker | `display-worker: accept: <strerror>`, for a connection to the reconnect socket that cannot be taken | carries on |
 | test client | `test-client: <problem>`, `test-client: <what failed>: <strerror>` | exits 1 |
 | helper | `seat-helper: display processes remain after 5 seconds` | carries on (R13) |
 | init | `init: display processes remain after 5 seconds` | carries on |
@@ -1024,3 +1025,4 @@ None.
 | 2026-11-18 | Q1, Assumptions | The worker's `sandboxed` test runs without the sanitizers; the known risks of review 1 are recorded. A User decision entry. | The user's decision of 2026-11-18 on rebuild review 1 spec-reviewer; security-reviewer 1 to 4. |
 | 2026-11-18 | Limits | The windows of one app connection may have 64 Mi device pixels in all. | Rebuild review 1 resource-leak-reviewer: the per-window limits let eight windows of 256 MiB buffers each hold 4 GiB of shared memory. A narrowing of our own rule. |
 | 2026-11-18 | Q2 | A seventh harness fuzzes the helper's path check over what the seat decoder accepts, and `make update-fuzz-seeds` is named. | Rebuild review 1 security-reviewer (protocol), spec-reviewer: the old harness fuzzed `ResolveDevicePath` and the new six did not. |
+| 2026-11-18 | Messages | A reconnect socket's failed `accept` prints a line and carries on. | Rebuild review 1 spec-reviewer: the line was printed and the table did not say. |

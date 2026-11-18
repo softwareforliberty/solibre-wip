@@ -90,8 +90,17 @@ void TestOnlyTheLastFourCrashesAreKept() {
   for (std::int64_t at = 0; at < 100; ++at) {
     (void)table.RecordCrash(app, at * 100000);
   }
-  Expect(table.Find(app) != nullptr);
-  Expect(table.Find(app)->crashes.size() == 4);
+  // The old crashes are far behind: three recent ones are not too many, and a
+  // fourth within the minute is.
+  const std::int64_t recent = std::int64_t{100} * 100000;
+  Expect(!table.RecordCrash(app, recent));
+  Expect(!table.RecordCrash(app, recent + 1));
+  Expect(!table.RecordCrash(app, recent + 2));
+  Expect(table.RecordCrash(app, recent + 3));
+}
+
+void TestACrashOfAnAppTheTableDoesNotHoldIsNoCrashTooMany() {
+  AppTable table;
   Expect(!table.RecordCrash(99, 5));
 }
 
@@ -150,6 +159,7 @@ int main() {
   TestAFourthCrashWithinAMinuteOfTheFirstOfThreeIsTheLast();
   TestACrashMoreThanAMinuteAfterTheFirstOfThreeIsNotTheLast();
   TestOnlyTheLastFourCrashesAreKept();
+  TestACrashOfAnAppTheTableDoesNotHoldIsNoCrashTooMany();
   TestAwaitedWindowsExpireTogetherAndOneCreatedAgainDoesNot();
   TestAwaitingAgainReplacesTheWindowsAwaitedBefore();
   TestTheNextDeadlineIsTheEarliestOfEveryAppsWindows();

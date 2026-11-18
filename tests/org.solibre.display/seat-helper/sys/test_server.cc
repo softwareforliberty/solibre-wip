@@ -557,6 +557,30 @@ void TestAnAcceptThatFailsEndsTheLoopWithItsErrno(const ScratchTree &tree) {
   static_cast<void>(tree);
 }
 
+// A poll that fails ends the loop with its errno, as an accept does, after the
+// display's processes are ended: the helper's exit must leave none behind.
+void TestAPollThatFailsEndsTheLoopWithItsErrnoAfterTheProcessesAreEnded(
+    const ScratchTree &tree) {
+  std::array<int, 2> ends{-1, -1};
+  CHECK(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, ends.data()) ==
+        0);
+  const UniqueFd listener(ends[0]);
+  const UniqueFd other(ends[1]);
+  const solibre::display::Pipe stop = MakePipe();
+  FakeOps ops;
+  FakeProcessOps processes;
+  SyscallFaults::Script(Call::kPoll, SyscallFaults::kAnyFd, {{-1, ENOMEM}});
+  const auto served =
+      Serve(listener.Get(), stop.read_end.Get(), ::getuid(), ops, processes,
+            solibre::display::kFakeDevicesFolder, [](const std::string &) {});
+  CHECK(!served.has_value());
+  if (!served) {
+    CHECK(served.error() == ENOMEM);
+  }
+  CHECK(processes.Sweeps() == 1);
+  static_cast<void>(tree);
+}
+
 // R12: a process this connection started that has been reaped is sent as
 // `ended`, before the reply to the request that follows.
 void TestAReapedProcessTheConnectionStartedIsSentAsEnded(
@@ -610,30 +634,32 @@ void TestAChildThatEndsWithNoConnectionIsReaped(const ScratchTree &tree) {
 }  // namespace
 
 int main(int argc, char **argv) {
-  RunTreeCases(argc, argv,
-               {TestTheHelperSpeaksFirstAndARequestGetsItsReplyAndItsDescriptor,
-                TestAConnectionFromAnotherUidIsClosedUnread,
-                TestASecondConnectionIsClosedAtOnce,
-                TestANewConnectionIsTakenOnceTheFirstEnds,
-                TestAMessageThatIsNoRequestEndsTheConnectionWithNoReply,
-                TestAMessageThatCarriesADescriptorEndsTheConnection,
-                TestARequestBeforeHelloEndsTheConnectionAndServesNothing,
-                TestAHelloWithNoCommonVersionEndsTheConnection,
-                TestWhenTheConnectionEndsEveryDeviceIsTakenBack,
-                TestTheDisplaysProcessesAreEndedBeforeANewConnectionIsTaken,
-                TestATakeBackThatFailsIsLoggedAndTheLoopCarriesOn,
-                TestAFailedTakeBackWhenTheConnectionEndsIsLogged,
-                TestProcessesThatRemainAreLoggedAndTheLoopCarriesOn,
-                TestStoppingWithNoConnectionEndsTheProcessesAndReturnsOk,
-                TestStoppingShutsTheConnectionBeforeTakingDevicesBack,
-                TestAPeerThatHangsUpBeforeTheReplyHasItsDevicesTakenBack,
-                TestAPeerThatNeverReadsItsRepliesIsCutOff,
-                TestASignalThatInterruptsTheWaitIsNoReasonToStop,
-                TestAReceiveThatIsInterruptedOrFindsNothingLeavesTheConnection,
-                TestAReceiveThatFailsEndsTheConnection,
-                TestAnAcceptThatFailsEndsTheLoopWithItsErrno,
-                TestAReapedProcessTheConnectionStartedIsSentAsEnded,
-                TestAReapedProcessOfAnotherConnectionIsNotSent,
-                TestAChildThatEndsWithNoConnectionIsReaped});
+  RunTreeCases(
+      argc, argv,
+      {TestTheHelperSpeaksFirstAndARequestGetsItsReplyAndItsDescriptor,
+       TestAConnectionFromAnotherUidIsClosedUnread,
+       TestASecondConnectionIsClosedAtOnce,
+       TestANewConnectionIsTakenOnceTheFirstEnds,
+       TestAMessageThatIsNoRequestEndsTheConnectionWithNoReply,
+       TestAMessageThatCarriesADescriptorEndsTheConnection,
+       TestARequestBeforeHelloEndsTheConnectionAndServesNothing,
+       TestAHelloWithNoCommonVersionEndsTheConnection,
+       TestWhenTheConnectionEndsEveryDeviceIsTakenBack,
+       TestTheDisplaysProcessesAreEndedBeforeANewConnectionIsTaken,
+       TestATakeBackThatFailsIsLoggedAndTheLoopCarriesOn,
+       TestAFailedTakeBackWhenTheConnectionEndsIsLogged,
+       TestProcessesThatRemainAreLoggedAndTheLoopCarriesOn,
+       TestStoppingWithNoConnectionEndsTheProcessesAndReturnsOk,
+       TestStoppingShutsTheConnectionBeforeTakingDevicesBack,
+       TestAPeerThatHangsUpBeforeTheReplyHasItsDevicesTakenBack,
+       TestAPeerThatNeverReadsItsRepliesIsCutOff,
+       TestASignalThatInterruptsTheWaitIsNoReasonToStop,
+       TestAReceiveThatIsInterruptedOrFindsNothingLeavesTheConnection,
+       TestAReceiveThatFailsEndsTheConnection,
+       TestAnAcceptThatFailsEndsTheLoopWithItsErrno,
+       TestAPollThatFailsEndsTheLoopWithItsErrnoAfterTheProcessesAreEnded,
+       TestAReapedProcessTheConnectionStartedIsSentAsEnded,
+       TestAReapedProcessOfAnotherConnectionIsNotSent,
+       TestAChildThatEndsWithNoConnectionIsReaped});
   return check_status();
 }

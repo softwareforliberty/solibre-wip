@@ -204,7 +204,10 @@ std::expected<void, int> Serve(int listener, int signal_fd, uid_t display_uid,
          {listener, POLLIN, 0},
          {connection ? connection->Fd() : -1, POLLIN, 0}}};
     if (::poll(fds.data(), fds.size(), -1) == -1 && errno != EINTR) {
-      return std::unexpected(errno);
+      // The helper's exit leaves no worker or app behind (R13).
+      const int error = errno;
+      End(connection, ports);
+      return std::unexpected(error);
     }
     if (Ready(fds[0], POLLIN) && TakeStop(signal_fd, connection, ports)) {
       return {};

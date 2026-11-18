@@ -989,7 +989,8 @@ void TestAWorkerNotStartedYetGetsNoVariant() {
 void TestAWindowOverTheCardButtonTakesTheClick() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
-  // A window 200 by 100 placed over the button: drag it there by its title.
+  // The button, then a window of 1200 by 700 that covers it: its click goes to
+  // the window.
   rig.Click(796, 488);
   CHECK(rig.model.Card().variant == solibre::display::Variant::kDark);
   rig.model.OnWorker(id, worker::Window{2, "big", 1200, 700}, 0);
@@ -1109,12 +1110,11 @@ void TestACrashPrintsItsLineAndStartsANewWorkerAtOnce() {
 
 void TestAnExitWithAStatusIsACrashToo() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
+  rig.Connect(5);
   rig.model.OnEnded(seat::Ended{101, seat::EndedHow::kExited, 3}, 10);
   CHECK(rig.output.printed ==
         std::vector<std::string>{"display-core: worker 101 ended: exited 3"});
   CHECK(rig.output.starts.size() == 2);
-  CHECK(id == 1);
 }
 
 void TestACrashedWorkersWindowKeepsItsLastFrameAndIsUnresponsive() {

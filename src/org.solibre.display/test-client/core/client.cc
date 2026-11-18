@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -21,6 +22,8 @@ namespace solibre::display {
 namespace {
 
 namespace app = protocol::app;
+
+constexpr std::size_t kMaxTitle = 64;
 
 constexpr std::int32_t kWidth = 320;
 constexpr std::int32_t kHeight = 200;
@@ -88,11 +91,7 @@ bool StartsCodePoint(char byte) {
 }
 
 std::size_t CodePoints(std::string_view text) {
-  std::size_t count = 0;
-  for (const char byte : text) {
-    count += StartsCodePoint(byte) ? 1 : 0;
-  }
-  return count;
+  return static_cast<std::size_t>(std::ranges::count_if(text, StartsCodePoint));
 }
 
 // Whether the text has a code point below U+0020 or from U+007F to U+009F.
@@ -235,6 +234,17 @@ ClientStep Client::OnSession(const app::Session &session) const {
   return step;
 }
 
+std::optional<std::string> TitleOf(std::span<const char *const> arguments) {
+  if (arguments.size() != 2) {
+    return std::nullopt;
+  }
+  const std::string_view title = arguments[1];
+  if (title.empty() || title.size() > kMaxTitle) {
+    return std::nullopt;
+  }
+  return std::string(title);
+}
+
 ClientStep Client::OnRegion(const app::Region &region) {
   ClientStep step;
   if (region.window != kWindow || region.region != kButtonRegion ||
@@ -250,6 +260,12 @@ ClientStep Client::OnRegion(const app::Region &region) {
 
 ClientStep Client::Handle(const app::FromWorker &message) {
   ClientStep step;
+  const bool first = !std::exchange(heard_, true);
+  if (first && !std::holds_alternative<app::Hello>(message)) {
+    step.exit = 1;
+    step.problem = "expected hello";
+    return step;
+  }
   if (const auto *hello = std::get_if<app::Hello>(&message)) {
     if (!app::Agree(*hello)) {
       step.exit = 1;
