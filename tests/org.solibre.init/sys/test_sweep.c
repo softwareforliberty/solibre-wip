@@ -30,7 +30,7 @@
 #define SWEEPER_UID 61009
 #define KILL_ALL_UID SOLIBRE_IDENTITY_DISPLAY_SWEEPER_UID
 #define BOUND_SECONDS 20
-#define STOPPER_ROUNDS 4
+#define STOPPER_ROUNDS 6
 #define LOOP_SECONDS 3
 #define LOOP_PROCESSES 4000
 #define LOOP_START_ROUNDS 3
@@ -527,9 +527,9 @@ static void the_kill_all_signals_nothing_when_it_cannot_become_the_user(void)
 }
 
 /* Runs `fn` in a process of its own that is ended after BOUND_SECONDS; whether
- * it came back in time. A sweep that waits for ever on a stopped child makes
+ * it came back in time and said true. A sweep that waits for ever on a stopped child makes
  * this false, not the test hang. */
-static bool returns_within_the_bound(void (*fn)(void))
+static bool returns_within_the_bound(bool (*fn)(void))
 {
 	int status = 0;
 	pid_t runner;
@@ -538,8 +538,7 @@ static bool returns_within_the_bound(void (*fn)(void))
 	runner = fork();
 	if (runner == 0) {
 		alarm(BOUND_SECONDS);
-		fn();
-		_exit(0);
+		_exit(fn() ? 0 : 1);
 	}
 	CHECK(runner > 0 && waitpid(runner, &status, 0) == runner);
 	return WIFEXITED(status) && WEXITSTATUS(status) == 0;
@@ -558,14 +557,16 @@ static pid_t start_stopper(uid_t uid)
 			kill(-1, SIGSTOP);
 	}
 	CHECK(child > 0);
+	/* One that is still root when the sweep runs is not reached by it. */
+	await_user(child, uid);
 	return child;
 }
 
-static void sweep_the_listed_user_once(void)
+static bool kill_all_of_the_listed_user_is_done(void)
 {
 	const uid_t listed = LISTED_UID;
 
-	(void)sweep_end_uids(&listed, 1);
+	return sweep_kill_all(&listed, 1);
 }
 
 /*
@@ -584,7 +585,8 @@ static void a_process_that_stops_what_it_can_does_not_hold_the_sweep(void)
 		start_fork_loop(listed);
 		stoppers[0] = start_stopper(listed);
 		stoppers[1] = start_stopper(listed);
-		in_time = returns_within_the_bound(sweep_the_listed_user_once);
+		in_time = returns_within_the_bound(
+			kill_all_of_the_listed_user_is_done);
 		CHECK(in_time);
 		if (!in_time) {
 			/* The stoppers would stop the cleanup's own process. */
@@ -611,6 +613,36 @@ static void wait_for_ever(void)
 static void end_in_place(void)
 {
 	raise(SIGKILL);
+}
+
+static int ids_fd = -1;
+
+/* What the child's ids are, for the parent to read. */
+static void write_ids(void)
+{
+	uid_t ids[3];
+
+	CHECK(getresuid(&ids[0], &ids[1], &ids[2]) == 0);
+	CHECK(write(ids_fd, ids, sizeof(ids)) == (ssize_t)sizeof(ids));
+}
+
+/* Its real and saved ids are the sweeper's, which no process of the swept
+ * user can signal, and its effective one is the user's. */
+static void the_kill_all_child_is_the_sweepers_by_real_and_saved_id(void)
+{
+	const uid_t listed = LISTED_UID;
+	uid_t ids[3] = { 0, 0, 0 };
+	int ends[2] = { -1, -1 };
+
+	CHECK(pipe(ends) == 0);
+	ids_fd = ends[1];
+	CHECK(sweep_kill_all_with(&listed, 1, write_ids));
+	CHECK(read(ends[0], ids, sizeof(ids)) == (ssize_t)sizeof(ids));
+	CHECK(ids[0] == KILL_ALL_UID);
+	CHECK(ids[1] == LISTED_UID);
+	CHECK(ids[2] == KILL_ALL_UID);
+	close(ends[0]);
+	close(ends[1]);
 }
 
 static bool round_was_done;
@@ -714,6 +746,7 @@ static void run_cases(void)
 	the_kill_all_ends_every_listed_user_and_no_other();
 	the_kill_all_signals_nothing_when_it_cannot_become_the_user();
 	a_process_that_stops_what_it_can_does_not_hold_the_sweep();
+	the_kill_all_child_is_the_sweepers_by_real_and_saved_id();
 	a_child_that_stops_or_is_late_or_killed_is_ended_and_not_done();
 	a_round_whose_child_is_not_done_still_remains();
 }

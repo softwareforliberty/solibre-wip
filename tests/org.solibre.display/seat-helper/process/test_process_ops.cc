@@ -646,7 +646,32 @@ void TestAPidTheTableDoesNotHoldGivesESRCH() {
   CHECK(!table.Signal(worker, SIGKILL).has_value());
 }
 
+// Whether the real uid of `pid` is `uid`, as its status says now.
+bool HasRealUid(pid_t pid, uid_t uid) {
+  std::ifstream status("/proc/" + std::to_string(pid) + "/status");
+  std::string line;
+  while (std::getline(status, line)) {
+    if (line.starts_with("Uid:")) {
+      std::istringstream ids(line.substr(4));
+      uid_t real = 0;
+      ids >> real;
+      return real == uid;
+    }
+  }
+  return false;
+}
+
+// Waits until `pid` has taken `uid`: a process still root when the sweep runs
+// is not one it reaches, with nothing wrong in the code.
+void AwaitUid(pid_t pid, uid_t uid) {
+  for (int tries = 0; tries < kReapTries && !HasRealUid(pid, uid); ++tries) {
+    std::this_thread::sleep_for(kReapWait);
+  }
+  CHECK(HasRealUid(pid, uid));
+}
+
 // A process with the ids of `uid` that the table did not start, which waits.
+// It has taken them when this returns.
 pid_t ForkAs(uid_t uid) {
   const pid_t child = ::fork();
   if (child == 0) {
@@ -656,6 +681,7 @@ pid_t ForkAs(uid_t uid) {
     ::_exit(kExecFailed);
   }
   CHECK(child > 0);
+  AwaitUid(child, uid);
   return child;
 }
 
@@ -696,8 +722,6 @@ void TestTheSweepEndsEveryProcessOfTheTwoIdentitiesAndNothingElse() {
   const pid_t stray_worker = ForkAs(kWorkerIds.uid);
   const pid_t stray_app = ForkAs(kAppIds.uid);
   const pid_t other = ForkAs(kOtherUid);
-  // The processes have taken their ids once the table can signal them.
-  std::this_thread::sleep_for(kReapWait * kSettleTimes);
   CHECK(!table.EndDisplayProcesses());
   for (const pid_t gone : {worker, app, stray_worker, stray_app}) {
     CHECK(!Exists(gone));
@@ -786,7 +810,6 @@ void TestTheSweepEndsOnlyWhatItsStatusShowsToBeALiveProcessOfAnIdentity() {
   };
   for (const auto &[text, ended] : cases) {
     const pid_t child = ForkAs(kWorkerIds.uid);
-    std::this_thread::sleep_for(kReapWait * kSettleTimes);
     CHECK(SweepEndsAProcessWhoseStatusSays(child, text) == ended);
     if (!ended) {
       KillAs(kWorkerIds.uid, child);
@@ -949,7 +972,6 @@ void ExpectEndedByKill(pid_t pid, uid_t uid) {
 void TestEndingEveryProcessOfAUserLeavesOtherUsersAlone() {
   const pid_t ours = ForkAs(kWorkerIds.uid);
   const pid_t other = ForkAs(kOtherUid);
-  std::this_thread::sleep_for(kReapWait * kSettleTimes);
   EndEveryProcessOf(kWorkerIds.uid);
   ExpectEndedByKill(ours, kWorkerIds.uid);
   CHECK(Exists(other));
@@ -957,16 +979,30 @@ void TestEndingEveryProcessOfAUserLeavesOtherUsersAlone() {
   CHECK(::waitpid(other, nullptr, 0) == other);
 }
 
+// Gives up every capability, which the audit's caller keeps through its
+// `setresuid` as the ambient ones, and says whether it can no longer become
+// another user: the case below tests what it says only when it cannot.
+bool HasNoCapability() {
+  __user_cap_header_struct header{};
+  header.version = _LINUX_CAPABILITY_VERSION_3;
+  const std::array<__user_cap_data_struct, _LINUX_CAPABILITY_U32S_3> none{};
+  // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  return ::prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) == 0 &&
+         ::syscall(SYS_capset, &header, none.data()) == 0 &&
+         ::setresuid(kWorkerIds.uid, kWorkerIds.uid, kWorkerIds.uid) != 0;
+  // NOLINTEND(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+}
+
 // A process that cannot become the user, having no capability, signals
 // nothing: its bystander of the same user is not signalled in its place.
 void TestAProcessThatCannotBecomeTheUserSignalsNothing() {
   const pid_t caller = ::fork();
   if (caller == 0) {
-    if (::setresuid(kBystanderUid, kBystanderUid, kBystanderUid) != 0) {
+    if (::setresuid(kBystanderUid, kBystanderUid, kBystanderUid) != 0 ||
+        !HasNoCapability()) {
       ::_exit(kExecFailed);
     }
     const pid_t bystander = ForkAs(kBystanderUid);
-    std::this_thread::sleep_for(kReapWait * kSettleTimes);
     EndEveryProcessOf(kWorkerIds.uid);
     std::this_thread::sleep_for(kReapWait * kSettleTimes);
     // Still running: a wait that finds nothing to report.

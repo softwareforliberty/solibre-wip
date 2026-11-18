@@ -201,22 +201,33 @@ the developer through `make run` and `make smoke-test`.
   `seat-helper: display processes remain after 5 seconds` when some
   remain; display-core R7's take-back follows. Before each round of its
   count over `/virtual/processes` it also sends `SIGKILL` to every process
-  that either identity may signal, by a short-lived child for each identity
-  that has taken that identity's real, effective and saved user ids and
-  calls `kill(-1, SIGKILL)`. The kernel sends that signal to every process
-  of the system with the process list locked, so a process that forks and
-  ends its parent in a loop, and so changes pid between the count's listing
-  and its signal, cannot get past it: a fork that races a fatal signal
-  fails. It covers exactly the processes whose real or saved user id is the
-  identity's (the kernel allows a signal from a sender whose real or
-  effective user id equals the target's real or saved one, and the child,
-  with no capability left, is allowed no other): no other process is
-  signalled, as R15 says. The helper's own ids stay `0`, so it is not one.
+  that either identity may signal, by a short-lived child for each identity:
+  the child takes the `display-sweeper` identity's uid as its real and saved
+  user id and the identity's as its effective one, which leaves it no
+  capability, and calls `kill(-1, SIGKILL)`. The kernel sends that signal to
+  every process of the system with the process list locked, so a process that
+  forks and ends its parent in a loop, and so changes pid between the
+  count's listing and its signal, cannot get past it: a fork that races a
+  fatal signal fails. It covers exactly the processes whose real or saved
+  user id is the identity's or the sweeper's (the kernel allows a signal
+  from a sender whose real or effective user id equals the target's real or
+  saved one, and the child, with no capability left, is allowed no other),
+  and the sweeper's are only such children: no other process is signalled,
+  as R15 says. The helper's own ids stay `0`, so it is not one. No process of
+  either identity can signal the child, whose real and saved ids are the
+  sweeper's, so none can stop it. The helper waits for the child for at most
+  1 second, in a way that sees a stop. A child that is stopped or late it
+  kills through a pidfd it opened after the `fork`, signalling as the
+  sweeper as R11 does as an identity, and reaps. It counts such a child, and
+  one ended by a signal (init's own child, whose real user id is the
+  sweeper's too, can end it), as one process remaining in that round, so the
+  round is not the last and the next one makes a new child.
 - **R14:** Before it listens, the helper makes the runtime folder entries
   that [Runtime folder](#runtime-folder) gives it, as display-core R2 says,
   and removes everything inside `workers/`.
 - **R15:** display-core R8 holds, with these changes: the helper starts
-  only R9's and R10's processes and signals only as R11 and R13 say, it
+  only R9's and R10's processes and R13's short-lived signalling children,
+  and signals only as R11 and R13 say, it
   also opens the two programs they run from the display bundle and reads
   `/virtual/processes` to find R13's processes, and after R14 its
   permitted and effective sets hold exactly `CAP_SETUID` and `CAP_SETGID`,
@@ -1098,3 +1109,4 @@ None.
 | 2026-11-18 | Q2, R63, Smoke test (`worker identities`) | Q2 names the two folders `ResolveDevicePath` reads on the way in; R63 says which smoke rows check which part; `worker identities` holds every `workers/<pid>` entry to the mode and group. | Rebuild review 2 spec-reviewer 3, test-reviewer 1, spec-reviewer 2: the words and the checks differed. |
 | 2026-11-18 | R47 | A crash's kill already under way when R41 removes the worker's last window still prints the crash's line (and starts no new worker). | Rebuild review 3 bug-reviewer 3: the line R47 promises for a crash was lost to R41's removal. |
 | 2026-11-18 | R52, R53, Init constraint, Assumptions | The kill-all children take the new `display-sweeper` identity (103) as their real and saved uid and the swept identity as their effective one, so no swept process can stop them; init waits at most 1 second, kills a stopped or late child, and counts that round as not clear. A User decision entry says so; the earlier fork-loop entry points to it. The Init constraint names `sys/sweep.c` beside `sys/pid1.c`. | The user's decision of 2026-11-18 on rebuild review 3 security-reviewer 1, bug-reviewer 1 and 2, and spec-reviewer 1: a process of the swept identity could stop the child and hang pid 1, and sweep.c signals. |
+| 2026-11-18 | R13, R15 | R13 gives the helper's kill-all child its ids (the `display-sweeper` uid as real and saved, the identity's as effective), its 1-second wait, the kill of a stopped or late child and the round counted as not clear; R15 lets the helper start R13's children. | The user's decision of 2026-11-18 on rebuild review 3 security-reviewer 1, bug-reviewer 1 and 2, and spec-reviewer 2. |

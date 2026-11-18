@@ -1042,7 +1042,8 @@ Every program is single-threaded, with one event loop. There are no locks.
   (R58), Mull, the edge lint and the smoke test.
 - **Left out of the floor (Q1):** these need root, a real sandbox or QEMU,
   so the smoke rows prove them: `<S>/sys/process_ops.cc`'s child side
-  between `fork` and `execveat`; `<W>/main.cc` and `<W>/sys/sandbox.cc`;
+  between `fork` and `execveat`, and `EndEveryProcessOf`'s child between
+  `fork` and `_exit`; `<W>/main.cc` and `<W>/sys/sandbox.cc`;
   `<T>/main.cc`; and `<C>/display.cc`, as before.
 - **To prove in the spike** (the three risks first):
   1. **The socket handoff through the helper.** In QEMU, an app's messages
@@ -1256,3 +1257,4 @@ folders under their new paths.
 | 2026-11-18 | Test client (`core/client.h`, `sys/serve`) | The test client's argument rule is `TitleOf`, its first-message rule is in `Client::Handle`, and its loop is `Serve` in `sys/serve`; `main.cc` only wires. | Rebuild review 2 architecture-reviewer 1: the design still described the layout before rebuild review 1's fixes. |
 | 2026-11-18 | Display core (`display_model`, `workers`) | `Kill` gains `kCrashQuiet`: `EndWorker` marks a worker whose crash kill is under way with it, and `OnEnded` prints the crash's `WorkerEndedMessage` for it and starts no worker. | Rebuild review 3 bug-reviewer 3 (R47): R41's removal had silenced a crash's line. |
 | 2026-11-18 | Seat helper (`process_ops`), Init (`sys/sweep.c`), Gates (`pid1-only`) | The kill-all children are `setresuid(sweeper, identity, sweeper)` with the new `display-sweeper` identity; the parents wait with a 1-second deadline that sees a stop, kill a stopped or late child, and count the round as not clear (`sweep_kill_all` and `sweep_end_uids` give `bool` and a count with one more; test seams `sweep_kill_all_with` and `sweep_end_uids_with`). `sys/sweep.c` is named beside `pid1.c` as a signaller. | The user's decision of 2026-11-18 on rebuild review 3 security-reviewer 1, bug-reviewer 1 and 2, and spec-reviewer 1. |
+| 2026-11-18 | Seat helper (`process_ops`), Q1 | `EveryoneEnder` gives `bool`; `EndEveryProcessOf(uid, child)` opens a pidfd after the `fork`, waits 1 second for exit or stop, and kills a stopped or late child through `SignalAs` as the sweeper; `KillRound` counts a child not done as one found. Q1's left-out list names the child between `fork` and `_exit`. | The user's decision of 2026-11-18 on rebuild review 3, and spec-reviewer 3. |
