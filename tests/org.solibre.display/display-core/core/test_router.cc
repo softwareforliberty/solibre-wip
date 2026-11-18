@@ -11,6 +11,7 @@
 
 #include "../../../support/check.h"
 #include "../../expect.h"
+#include "core/decorations.h"
 #include "core/input_events.h"
 #include "core/windows.h"
 #include "drawing/geometry.h"
@@ -98,12 +99,68 @@ std::size_t Cards(const std::vector<Routed> &routed) {
   return count;
 }
 
+// The areas the redraws ask for, in order.
+std::vector<solibre::display::PixelRect> Areas(
+    const std::vector<Routed> &routed) {
+  std::vector<solibre::display::PixelRect> areas;
+  for (const Routed &item : routed) {
+    if (const auto *redraw = std::get_if<Redraw>(&item)) {
+      areas.push_back(redraw->area);
+    }
+  }
+  return areas;
+}
+
 std::size_t Redraws(const std::vector<Routed> &routed) {
   std::size_t count = 0;
   for (const Routed &item : routed) {
     count += std::holds_alternative<Redraw>(item) ? 1 : 0;
   }
   return count;
+}
+
+using solibre::display::FrameGeometry;
+using solibre::display::FrameOf;
+using solibre::display::PixelRect;
+
+void TestAHoverOverTheCloseButtonRedrawsOnlyItsSquare() {
+  Rig rig;
+  const PointF close = rig.CloseButton();
+  auto routed = rig.Move(close.x, close.y);
+  Expect(Areas(routed) ==
+         std::vector<PixelRect>{FrameGeometry(rig.box).close_square});
+  routed = rig.Move(900, 700);
+  Expect(Areas(routed) ==
+         std::vector<PixelRect>{FrameGeometry(rig.box).close_square});
+}
+
+void TestAFocusChangeRedrawsTheTitleBarsAndARaiseTheFrame() {
+  Rig rig;
+  rig.stack.Place(rig.second, "two", 100, 80);
+  const PixelRect second_box = rig.stack.Find(rig.second)->content;
+  // The first window is under the second: its press raises it, so its whole
+  // frame is redrawn, and the title bar of the one that lost the focus.
+  const PointF inside = rig.In(1, 1);
+  auto routed = rig.Press(inside.x, inside.y);
+  Expect(Areas(routed) ==
+         std::vector<PixelRect>{FrameGeometry(second_box).title_bar,
+                                FrameOf(rig.stack.Find(rig.first)->content)});
+  // A press over no window leaves no window focused: its title bar only.
+  static_cast<void>(rig.Release(inside.x, inside.y));
+  routed = rig.Press(900, 700);
+  Expect(Areas(routed) ==
+         std::vector<PixelRect>{FrameGeometry(rig.box).title_bar});
+}
+
+void TestADragRedrawsTheFrameBeforeAndAfter() {
+  Rig rig;
+  const PointF bar = rig.TitleBar();
+  static_cast<void>(rig.Press(bar.x, bar.y));
+  const auto routed = rig.Move(bar.x + 30, bar.y + 12);
+  const PixelRect moved{rig.box.x + 30, rig.box.y + 12, rig.box.width,
+                        rig.box.height};
+  Expect(Areas(routed) ==
+         std::vector<PixelRect>{FrameOf(rig.box), FrameOf(moved)});
 }
 
 void TestMotionOverNoWindowIsTheCards() {
@@ -339,6 +396,9 @@ void TestAbsoluteMotionIsRoutedLikeRelativeMotion() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAHoverOverTheCloseButtonRedrawsOnlyItsSquare();
+  TestAFocusChangeRedrawsTheTitleBarsAndARaiseTheFrame();
+  TestADragRedrawsTheFrameBeforeAndAfter();
   TestMotionOverNoWindowIsTheCards();
   TestEnteringAContentBoxSendsEnterThenMotionThenLeave();
   TestAPositionBetweenUnitsKeepsItsFractionInPoints();

@@ -22,8 +22,9 @@ using solibre::display::WindowStack;
 using solibre::display::WorkerId;
 using solibre::display::testing::Expect;
 
-std::int32_t PidOf(WorkerId worker) {
-  return worker == 0 ? 0 : static_cast<std::int32_t>(worker) + 100;
+std::int32_t PidOf(const solibre::display::Window &window) {
+  return window.worker == 0 ? 0
+                            : static_cast<std::int32_t>(window.worker) + 100;
 }
 
 void TestOneLineForEachWindowBottomToTopWithThePidAndFocus() {
@@ -61,6 +62,24 @@ void TestControlBytesInATitleAreEscaped() {
               100);
   Expect(WindowRecord::Text(stack, PidOf, 1.0) ==
          "0 1 40 72 200 100 1 ok a\\x1b[2J\\x0a\\x7f\xC3\xA9\n");
+}
+
+void TestC1ControlsInATitleAreEscapedButOtherTwoByteLettersAreNot() {
+  WindowStack stack(1000, 800);
+  // U+009B (CSI) and U+009D (OSC) are C1 controls; U+00A0 and U+00E9 are not.
+  stack.Place(WindowKey{1, 1},
+              std::string("a\xC2\x9B"
+                          "b\xC2\x9D"
+                          "c\xC2\x80"
+                          "d\xC2\x9F"
+                          "e\xC2\xA0"
+                          "f\xC3\x9B",
+                          18),
+              200, 100);
+  Expect(WindowRecord::Text(stack, PidOf, 1.0) ==
+         "0 1 40 72 200 100 1 ok a\\xc2\\x9bb\\xc2\\x9dc\\xc2\\x80d\\xc2\\x9f"
+         "e\xC2\xA0"
+         "f\xC3\x9B\n");
 }
 
 void TestASpaceInATitleIsKept() {
@@ -119,6 +138,7 @@ int main() {
   TestTheNumbersAreInDevicePixelsRoundedHalvesUp();
   TestAWindowWithNoWorkerHasPidZeroAndAnUnresponsiveOneSaysSo();
   TestControlBytesInATitleAreEscaped();
+  TestC1ControlsInATitleAreEscapedButOtherTwoByteLettersAreNot();
   TestASpaceInATitleIsKept();
   TestNoWindowsMakeAnEmptyRecord();
   TestNothingIsWrittenUntilAChangeAndTheFirstWriteIsAtOnce();

@@ -25,6 +25,13 @@ std::string Problem(std::string_view text) {
   return read ? std::string() : read.error();
 }
 
+void TestTheQueueKnowsTheTitleOfEachEntry() {
+  const StartupQueue queue({"One", "Two"});
+  Expect(queue.Title(0) != nullptr && *queue.Title(0) == "One");
+  Expect(queue.Title(1) != nullptr && *queue.Title(1) == "Two");
+  Expect(queue.Title(2) == nullptr);
+}
+
 void TestAMissingFileNamesNoClient() {
   const auto read = ReadStartupFile(std::nullopt);
   Expect(read.has_value() && read->empty());
@@ -116,6 +123,7 @@ void TestNoDeadlineBeforeTheFirstStartOrOnceTheLastShowedAWindow() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheQueueKnowsTheTitleOfEachEntry();
   TestAMissingFileNamesNoClient();
   TestAnEmptyFileNamesNoClient();
   TestEachNodeNamesAClientInOrder();

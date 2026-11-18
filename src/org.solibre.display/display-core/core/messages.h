@@ -29,6 +29,11 @@ namespace solibre::display {
 [[nodiscard]] std::string FileProblemMessage(std::string_view file,
                                              std::string_view problem);
 
+/// `display-core: <file>: <reason>` for a file that could not be read, `too
+/// large` when `error` is `EFBIG` (a theme over 64 KiB, R59).
+[[nodiscard]] std::string FileReadMessage(std::string_view file, int error,
+                                          std::string_view reason);
+
 /// `display-core: font <token>: <path>: <reason>`
 [[nodiscard]] std::string FontMessage(std::string_view token,
                                       std::string_view path,

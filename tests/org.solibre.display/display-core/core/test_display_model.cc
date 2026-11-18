@@ -315,13 +315,15 @@ class Rig {
     Settle(model.Windows().Find(key)->worker, now);
   }
 
-  void Buffer(WorkerId id, std::uint32_t window, std::uint32_t buffer) {
+  // A buffer for a 200 by 100 window, in device pixels at `scale`.
+  void Buffer(WorkerId id, std::uint32_t window, std::uint32_t buffer,
+              std::uint32_t scale = 1) {
     worker::Buffer message;
     message.window = window;
     message.buffer = buffer;
-    message.width = 200;
-    message.height = 100;
-    message.stride = 800;
+    message.width = 200 * scale;
+    message.height = 100 * scale;
+    message.stride = 800 * scale;
     model.OnWorker(id, std::move(message), 0);
   }
 
@@ -532,8 +534,19 @@ void TestAProtocolErrorKillsTheWorkerOnce() {
   const WorkerId id = rig.Connect(5);
   rig.model.OnWorker(id, worker::WindowGone{9}, 0);
   rig.model.OnWorker(id, worker::WindowGone{9}, 0);
-  CHECK(rig.output.printed.size() == 2);
+  CHECK(rig.output.printed.size() == 1);
   CHECK(rig.output.requests.size() == 1);
+}
+
+void TestAWorkerThatHasBeenCondemnedIsNotServedAnyMore() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.model.OnWorker(id, worker::WindowGone{9}, 0);
+  CHECK(rig.output.closed_channels.back() == id);
+  rig.model.OnWorker(id, worker::Window{1, "w", 200, 100}, 0);
+  rig.model.OnProtocolError(id, "again");
+  CHECK(rig.model.Windows().BottomToTop().empty());
+  CHECK(rig.output.printed.size() == 1);
 }
 
 void TestAWindowIsPlacedRaisedFocusedAndDamaged() {
@@ -753,13 +766,13 @@ void TestTheRecordIsWrittenOnceAfterAChangeWithTheWorkersPid() {
   CHECK(rig.output.records.size() == 1);
 }
 
-void TestACloseSentTwiceIsOneCloseAndKeepsTheFirstDeadline() {
+void TestEachCloseClickSendsCloseAndTheFirstDeadlineStays() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
   rig.Open(id, 2);
   rig.Close(WindowKey{1, 1}, 100);
   rig.Close(WindowKey{1, 1}, 2000);
-  CHECK(rig.output.Of<worker::Close>().size() == 1);
+  CHECK(rig.output.Of<worker::Close>().size() == 2);
   rig.model.OnTime(3100);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1}) == nullptr);
 }
@@ -1337,6 +1350,164 @@ void TestARestartThatCannotStartRemovesTheAppsWindows() {
   CHECK(rig.model.AppCount() == 0);
 }
 
+// The pid the rig gives a worker.
+std::int32_t PidOf(WorkerId id) { return static_cast<std::int32_t>(100 + id); }
+
+void TestAWindowTheCoreRemovesReleasesTheBuffersItHeldAndAnswersLaterFrames() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.Open(id, 2);
+  rig.Buffer(id, 1, 1);
+  rig.Buffer(id, 1, 2);
+  rig.Frame(id, 1, 1);
+  static_cast<void>(Draw(rig, 1));
+  rig.Frame(id, 1, 2);
+  CHECK(rig.output.Of<worker::Release>().empty());
+  rig.Close(WindowKey{1, 1}, 0);
+  rig.model.OnTime(3000);
+  const auto released = rig.output.Of<worker::Release>();
+  CHECK(released.size() == 2);
+  CHECK(std::ranges::count(released, 1U, &worker::Release::buffer) == 1);
+  CHECK(std::ranges::count(released, 2U, &worker::Release::buffer) == 1);
+  // A frame the worker drew before it saw the release is answered, so its
+  // buffer is not held for ever.
+  rig.Frame(id, 1, 1);
+  CHECK(rig.output.Of<worker::Release>().size() == 3);
+  CHECK(rig.output.Of<worker::Release>().back().buffer == 1);
+  CHECK(rig.output.printed.empty());
+}
+
+void TestARemovedWindowIsNoLongerAwaitedAfterACrash() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  static_cast<void>(rig.Crash(id, 100));
+  rig.model.OnTime(1500);
+  CHECK(rig.model.NextDeadline() == 5100);
+  rig.Close(WindowKey{1, 1}, 1500);
+  rig.model.OnTime(4500);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1}) == nullptr);
+  CHECK(rig.model.NextDeadline() != 5100);
+}
+
+void TestTheNewWorkerOfAnAppWhoseWindowTheCoreRemovedIsEnded() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  const WorkerId next = rig.Crash(id, 100);
+  rig.Close(WindowKey{1, 1}, 100);
+  rig.model.OnTime(3100);
+  CHECK(rig.output.requests.size() == 1);
+  CHECK(rig.output.requests.at(0).signal.pid == PidOf(next));
+  CHECK(rig.output.closed == std::vector<AppId>{1});
+}
+
+void TestTheNewWorkerOfAnAppThatNeverCreatesItsWindowAgainIsEnded() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  const WorkerId next = rig.Crash(id, 100);
+  rig.model.OnTime(5100);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1}) == nullptr);
+  CHECK(rig.output.requests.size() == 1);
+  CHECK(rig.output.requests.at(0).signal.pid == PidOf(next));
+  CHECK(rig.output.closed == std::vector<AppId>{1});
+}
+
+void TestAnAppThatEndsAfterACrashTakesItsOldWindowsWithIt() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  const WorkerId next = rig.Crash(id, 100);
+  rig.model.OnWorker(next, worker::AppGone{}, 200);
+  rig.model.OnEnded(seat::Ended{PidOf(next), seat::EndedHow::kKilled, 9}, 300);
+  CHECK(rig.model.Windows().BottomToTop().empty());
+  CHECK(rig.model.AppCount() == 0);
+}
+
+void TestARestartedWorkersWindowStaysMarkedUntilItsFirstFrame() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  const WorkerId next = rig.Crash(id, 100);
+  rig.model.OnWorker(next, worker::Window{1, "w", 200, 100}, 200);
+  rig.model.OnTime(1300);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+  rig.Settle(next, 1400);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+  rig.Buffer(next, 1, 1);
+  rig.Frame(next, 1, 1);
+  CHECK(!rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+}
+
+void TestAFrameWhoseDamageIsOffTheScreenIsShownAtOnce() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.MoveTo(100, 58);
+  rig.model.OnInput(PointerButton{Button::kLeft, true}, 0);
+  rig.MoveTo(100, 799);
+  rig.model.OnInput(PointerButton{Button::kLeft, false}, 0);
+  // The content box is now below the screen.
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->content.y >= 800);
+  rig.Buffer(id, 1, 1);
+  rig.Frame(id, 1, 1);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->shown != nullptr);
+}
+
+void TestARecordNamesTheAppsNewWorkerForAWindowNotCreatedAgainYet() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  const WorkerId next = rig.Crash(id, 100);
+  rig.model.OnTime(2000);
+  CHECK(!rig.output.records.empty());
+  CHECK(rig.output.records.back().starts_with(std::to_string(PidOf(next)) +
+                                              " 1 "));
+}
+
+void TestAFrameAtScaleTwoDamagesTheDevicePixelsOfTheWindow() {
+  Rig rig(2);
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.Buffer(id, 1, 1, 2);
+  static_cast<void>(Draw(rig, 1));
+  static_cast<void>(Draw(rig, 0));
+  CHECK(!rig.model.WantsFrame());
+  // The content box is at logical (40, 72), so at device (80, 144).
+  rig.Frame(id, 1, 1, worker::Rect{10, 20, 30, 40});
+  const auto frame = rig.model.BuildFrame(1);
+  CHECK(frame.clip.Covers({90, 164, 30, 40}));
+  CHECK(frame.clip.Area() == 1200);
+}
+
+void TestDamageInsideTheScaledContentBoxIsOnScreenAtScaleTwo() {
+  Rig rig(2);
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.Buffer(id, 1, 1, 2);
+  // 300 is inside the 400-pixel content box, but outside a 200-pixel one.
+  rig.Frame(id, 1, 1, worker::Rect{300, 10, 10, 10});
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->shown == nullptr);
+}
+
+void TestDamageOutsideTheScaledContentBoxIsCutAwayAtScaleTwo() {
+  Rig rig(2);
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.Buffer(id, 1, 1, 2);
+  rig.Frame(id, 1, 1, worker::Rect{410, 10, 10, 10});
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->shown != nullptr);
+}
+
+void TestAFrameUnderAnotherWindowIsShownAtOnceAtScaleTwo() {
+  Rig rig(2);
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.Buffer(id, 1, 1, 2);
+  rig.Open(id, 2);
+  // Window 2's frame covers this part of window 1's content box.
+  rig.Frame(id, 1, 1, worker::Rect{80, 80, 20, 20});
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->shown != nullptr);
+}
+
+void TestTheRecordIsInDevicePixelsAtScaleTwo() {
+  Rig rig(2);
+  rig.ConnectWithWindow();
+  rig.model.OnTime(20);
+  CHECK(rig.output.records ==
+        std::vector<std::string>{"101 1 80 144 400 200 1 ok w\n"});
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1373,7 +1544,7 @@ int main() {
   TestAppGoneWithNoWindowAtAllKillsAtOnce();
   TestAQuietEndErasesTheAppAndMakesRoom();
   TestTheRecordIsWrittenOnceAfterAChangeWithTheWorkersPid();
-  TestACloseSentTwiceIsOneCloseAndKeepsTheFirstDeadline();
+  TestEachCloseClickSendsCloseAndTheFirstDeadlineStays();
   TestAWindowGoneAfterACloseLeavesNothingWaiting();
   TestTheLastWindowGoneOfAWorkerWhoseAppIsThereKillsNothing();
   TestAWorkerEndedByTheCoreIsNotKilledAndClosedTwice();
@@ -1421,5 +1592,19 @@ int main() {
   TestAFrameFromAStuckRestartedWorkerDoesNotMakeItsWindowResponsive();
   TestAFrameFromARestartedWorkerWhoseAppIsGoneKeepsTheMark();
   TestAnExitOfZeroAfterTheCoreKilledTheWorkerIsStillACrash();
+  TestAWorkerThatHasBeenCondemnedIsNotServedAnyMore();
+  TestAWindowTheCoreRemovesReleasesTheBuffersItHeldAndAnswersLaterFrames();
+  TestARemovedWindowIsNoLongerAwaitedAfterACrash();
+  TestTheNewWorkerOfAnAppWhoseWindowTheCoreRemovedIsEnded();
+  TestTheNewWorkerOfAnAppThatNeverCreatesItsWindowAgainIsEnded();
+  TestAnAppThatEndsAfterACrashTakesItsOldWindowsWithIt();
+  TestARestartedWorkersWindowStaysMarkedUntilItsFirstFrame();
+  TestAFrameWhoseDamageIsOffTheScreenIsShownAtOnce();
+  TestARecordNamesTheAppsNewWorkerForAWindowNotCreatedAgainYet();
+  TestAFrameAtScaleTwoDamagesTheDevicePixelsOfTheWindow();
+  TestDamageInsideTheScaledContentBoxIsOnScreenAtScaleTwo();
+  TestDamageOutsideTheScaledContentBoxIsCutAwayAtScaleTwo();
+  TestAFrameUnderAnotherWindowIsShownAtOnceAtScaleTwo();
+  TestTheRecordIsInDevicePixelsAtScaleTwo();
   return check_status();
 }

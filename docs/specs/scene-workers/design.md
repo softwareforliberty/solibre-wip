@@ -810,8 +810,9 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   `display-worker` with them as fd 3 and fd 4, and the helper replies `ok`
   with the pid, which `OnSeatReply` gives that worker. The core sends
   `hello`, `start`, `theme` and `font`s, which the worker's `CoreSession`
-  takes. The worker binds `workers/<pid>`, enters its sandbox, and sends the app `hello`
-  and `session 0`. The app answers `hello` and `join 0`, then sends its
+  takes; when the handshake is done the worker sends the app `hello` and
+  `session 0` (it reads nothing from the app before its sandbox, which R21
+  allows), binds `workers/<pid>` and enters its sandbox. The app answers `hello` and `join 0`, then sends its
   scene, which may have been waiting in the socket since before the worker
   started.
 - **Commit to screen** (R24 to R27, R34, R36, R37): `commit` →
@@ -1204,3 +1205,5 @@ folders under their new paths.
 | 2026-11-17 | Gates and tests | Mull and gcovr reach the generated codecs: the codecs' tests name them as their Mull subject (`TEST_SUBJECT_<program>`, several sources joined by commas, which `mull_score.py` and the audit's `includePaths` take), `test_transport` and `test_sealed` get `shared/transport.cc` and `sealed.cc`, and `gcovr.cfg` filters `build/obj/protogen/protocol/` in. The spike's open risk about the floors over the codecs is closed. | Building 6.7: the plan's open item (spiker; spike-1 spec-reviewer 8). |
 | 2026-11-17 | Shared transport, seat helper, display core (`app_socket`), worker (`reconnect`), test client (`connection`) | The sockets' mechanics move into the shared transport: `BindAt`, `ConnectTo`, `ListenAt`, `Peer` and `AcceptPeer`, which the four programs had each written; the helper's `Accept` and the client's `ConnectTo` go. Q4's count falls by what the helper's `listener.cc` held. | Building 6.7: the audit's duplication check (jscpd) found the four copies. |
 | 2026-11-18 | Seat helper (`process_ops`), init (`pid1`) | Both sweeps decide that a process has ended from its pidfd, not from `State: Z`; `ReadStatus` and `read_uid` read the real uid alone, and init's sweep moves from `pid1.c` to `sweep.c` (`sweep_end_uids`, and `sweep_end_uids_in`, which sweeps another processes folder so a native test can run it, and whose Mull subject is its own file). | Rebuild review 1: a leader that exits while its threads run shows `Z` and was skipped, so a process of `app` or `display` outlived R13, R52 and R53. |
+| 2026-11-18 | Display core (`DisplayModel`, `WorkerState`, `WindowRecord`, router) | The model's `Process` records go into `WorkerState` (pid, `hello` agreed, app gone, unresponsive, the kill asked), found through `WorkerTable`, as this design says; `WindowRecord::PidOf` takes the window; the router asks for the close button's square on a hover and for a title bar on a focus change; a removed window's held buffers are released. | Rebuild review 1 architecture-reviewer 1, bug-reviewer, spec-reviewer; the spec changes of this date. |
+| 2026-11-18 | Flows (handoff) | The worker sends the app `hello` and `session 0` inside the core handshake, before it binds and enters its sandbox. | Rebuild review 1 spec-reviewer: the flow said otherwise from the code. |

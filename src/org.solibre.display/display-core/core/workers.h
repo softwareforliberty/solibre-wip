@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "pixels.h"
 #include "protocol/worker.h"
@@ -56,6 +57,9 @@ class SyncClock {
   bool sent_since_ = false;
 };
 
+/// Why the core has asked for a worker to be killed, if it has.
+enum class Kill { kNone, kQuiet, kCrash };
+
 class WorkerState {
  public:
   /// Windows one worker may hold, and the most device pixels a window and a
@@ -91,8 +95,9 @@ class WorkerState {
   void OnWindowGone(std::uint32_t window);
 
   /// The core removed the window (R41): its buffers are closed, and its id is
-  /// kept until the worker's `window-gone`.
-  void RemoveWindow(std::uint32_t window);
+  /// kept until the worker's `window-gone`. The ids of the buffers the worker
+  /// still thinks the core holds, which the core releases (R37).
+  [[nodiscard]] std::vector<std::uint32_t> RemoveWindow(std::uint32_t window);
 
   /// Whether the worker holds the window, and how many it holds.
   [[nodiscard]] bool HasWindow(std::uint32_t window) const;
@@ -125,6 +130,20 @@ class WorkerState {
   /// How many buffers the worker holds, whichever window they belong to.
   [[nodiscard]] std::size_t BufferCount() const { return buffers_.size(); }
 
+  /// The worker's process: its pid once the helper has replied (0 before),
+  /// whether its `hello` has been agreed, whether its app has gone (R31),
+  /// whether it has missed a sync deadline (R45) and the kill asked of it.
+  [[nodiscard]] std::int32_t Pid() const { return pid_; }
+  void SetPid(std::int32_t pid) { pid_ = pid; }
+  [[nodiscard]] bool Agreed() const { return agreed_; }
+  void MarkAgreed() { agreed_ = true; }
+  [[nodiscard]] bool AppGone() const { return app_gone_; }
+  void MarkAppGone() { app_gone_ = true; }
+  [[nodiscard]] bool Unresponsive() const { return unresponsive_; }
+  void SetUnresponsive(bool unresponsive) { unresponsive_ = unresponsive; }
+  [[nodiscard]] Kill Killing() const { return kill_; }
+  void MarkKill(Kill kind) { kill_ = kind; }
+
  private:
   enum class State { kFree, kPending, kShown };
   struct Buffer {
@@ -153,6 +172,11 @@ class WorkerState {
   std::map<std::uint32_t, Open> windows_;
   std::map<std::uint32_t, Buffer> buffers_;
   std::map<std::uint32_t, std::uint32_t> pending_;
+  std::int32_t pid_ = 0;
+  bool agreed_ = false;
+  bool app_gone_ = false;
+  bool unresponsive_ = false;
+  Kill kill_ = Kill::kNone;
 };
 
 /// The live workers, by id.
@@ -162,6 +186,13 @@ class WorkerTable {
   WorkerState &Add(AppId app, double scale);
   [[nodiscard]] WorkerState *Find(WorkerId id);
   [[nodiscard]] const WorkerState *Find(WorkerId id) const;
+  /// The worker whose process has this pid, if the table holds one.
+  [[nodiscard]] WorkerState *FindByPid(std::int32_t pid);
+  /// Every worker, by id.
+  [[nodiscard]] std::map<WorkerId, WorkerState> &All() { return workers_; }
+  [[nodiscard]] const std::map<WorkerId, WorkerState> &All() const {
+    return workers_;
+  }
   void Remove(WorkerId id) { workers_.erase(id); }
   [[nodiscard]] std::size_t Size() const { return workers_.size(); }
 

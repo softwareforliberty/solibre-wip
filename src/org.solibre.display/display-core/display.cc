@@ -384,7 +384,8 @@ std::expected<ThemeFileText, std::string> LoadThemeFile() {
   const std::string path = ThemeFile();
   const auto file = ReadSmallFile(path, kFileLimit);
   if (!file) {
-    return std::unexpected(FatalMessage(path, Reason(file.error())));
+    return std::unexpected(
+        FileReadMessage(path, file.error(), Reason(file.error())));
   }
   const std::optional<std::string> &text = *file;
   if (!text) {

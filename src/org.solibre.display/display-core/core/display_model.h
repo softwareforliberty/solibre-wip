@@ -158,18 +158,6 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   [[nodiscard]] std::size_t WorkerCount() const { return workers_.Size(); }
 
  private:
-  enum class Kill { kNone, kQuiet, kCrash };
-  // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-  // A plain record of the model's.
-  struct Process {
-    std::int32_t pid = 0;
-    bool hello = false;
-    bool app_gone = false;
-    bool unresponsive = false;
-    Kill kill = Kill::kNone;
-  };
-  // NOLINTEND(misc-non-private-member-variables-in-classes)
-
   void StartWorkerFor(AppId app);
   void FailStart(AppId app, WorkerId id);
   void OnCrash(AppId app, const protocol::seat::Ended &ended);
@@ -181,6 +169,11 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   void KillWorker(WorkerId id, Kill kind);
   /// R41: kills a worker left with no window and closes its app connection.
   void EndWorker(WorkerId id);
+  /// R41: after the core removed a window of the app, ends the app's current
+  /// worker if the app has no window left.
+  void EndIfEmpty(AppId app);
+  /// R37: tells the worker the core no longer holds these buffers.
+  void ReleaseHeld(WorkerId id, const std::vector<std::uint32_t> &buffers);
   void Dispatch(WorkerState &state, protocol::worker::FromWorker &message);
   void Handle(WorkerState &state, const protocol::worker::Window &opened);
   void Handle(WorkerState &state, const protocol::worker::WindowGone &gone);
@@ -190,12 +183,12 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   void OnRouted(const Routed &routed);
   void SendVariant();
   [[nodiscard]] protocol::worker::ThemeVariant CurrentVariant() const;
-  void CheckWatchdog(WorkerId id, Process &process);
+  void CheckWatchdog(WorkerState &state);
   void ClearRestartMark(const WorkerState &state, Window &window);
   [[nodiscard]] Region CoveredAbove(const Window &window) const;
   void RemoveUnansweredCloses(Millis now);
-  [[nodiscard]] std::optional<Millis> KillDeadline(
-      WorkerId id, const Process &process) const;
+  [[nodiscard]] static std::optional<Millis> KillDeadline(
+      const WorkerState &state);
   void SetUnresponsive(WorkerId id, bool unresponsive);
   void MarkRecord();
   [[nodiscard]] WindowRecord::PidOf PidOf() const;
@@ -215,12 +208,10 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   InputRouter router_;
   WindowRecord record_;
   std::string record_text_;
-  std::map<WorkerId, Process> processes_;
   std::map<WindowKey, Millis> closing_;
   /// Windows of a crashed worker that the new worker has yet to show a frame
   /// for (R42).
   std::set<WindowKey> restarting_;
-  std::vector<std::string> startup_titles_;
   StartupQueue startup_{{}};
   Millis now_ = 0;
 };

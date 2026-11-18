@@ -43,6 +43,11 @@ class StartupQueue {
   };
   [[nodiscard]] std::optional<Entry> Next(Millis now);
 
+  /// The title of the entry, or nothing for an index past the last.
+  [[nodiscard]] const std::string *Title(std::size_t index) const {
+    return index < titles_.size() ? &titles_[index] : nullptr;
+  }
+
   /// The client started last has shown its first window.
   void FirstWindowShown() { shown_ = true; }
 

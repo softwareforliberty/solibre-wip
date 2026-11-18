@@ -7,6 +7,7 @@
 #include <variant>
 #include <vector>
 
+#include "decorations.h"
 #include "drawing/geometry.h"
 #include "input_events.h"
 #include "protocol/worker.h"
@@ -60,8 +61,17 @@ void SendMotion(std::vector<Routed> &out, const WindowStack &stack,
   }
 }
 
+// Asks for the redraw of a part of the window's frame, when it is there.
 void AddRedraw(std::vector<Routed> &out, const WindowStack &stack,
-               const std::optional<WindowKey> &key) {
+               const std::optional<WindowKey> &key,
+               PixelRect FrameBoxes::*part) {
+  if (const Window *window = key ? stack.Find(*key) : nullptr) {
+    out.emplace_back(Redraw{FrameGeometry(window->content).*part});
+  }
+}
+
+void AddFrameRedraw(std::vector<Routed> &out, const WindowStack &stack,
+                    const std::optional<WindowKey> &key) {
   if (const Window *window = key ? stack.Find(*key) : nullptr) {
     out.emplace_back(Redraw{FrameOf(window->content)});
   }
@@ -78,13 +88,16 @@ void Take(const WindowKey &key, WindowStack &stack, std::vector<Routed> &out) {
   const bool changed = before != key;
   if (changed && before) {
     Send(out, *before, worker::Focus{before->id, false});
-    AddRedraw(out, stack, before);
+    AddRedraw(out, stack, before, &FrameBoxes::title_bar);
   }
   if (changed) {
     Send(out, key, worker::Focus{key.id, true});
   }
-  if (changed || !topmost) {
-    AddRedraw(out, stack, key);
+  // A raise redraws the frame, a focus change alone the title bar.
+  if (!topmost) {
+    AddFrameRedraw(out, stack, key);
+  } else if (changed) {
+    AddRedraw(out, stack, key, &FrameBoxes::title_bar);
   }
 }
 
@@ -167,7 +180,7 @@ void InputRouter::MoveGrabbed(const PointF &position, WindowStack &stack,
   const PixelRect before = FrameOf(window->content);
   stack.MoveBy(grabbed_, dx, dy);
   out.emplace_back(Redraw{before});
-  AddRedraw(out, stack, grabbed_);
+  AddFrameRedraw(out, stack, grabbed_);
   last_.x += dx;
   last_.y += dy;
 }
@@ -210,8 +223,8 @@ void InputRouter::Hover(const std::optional<WindowKey> &now,
   if (now == hovered_) {
     return;
   }
-  AddRedraw(out, stack, hovered_);
-  AddRedraw(out, stack, now);
+  AddRedraw(out, stack, hovered_, &FrameBoxes::close_square);
+  AddRedraw(out, stack, now, &FrameBoxes::close_square);
   hovered_ = now;
 }
 
@@ -248,7 +261,7 @@ void InputRouter::Press(const PointerButton &button, const PointF &position,
     stack.Focus(std::nullopt);
     if (before) {
       Send(out, *before, worker::Focus{before->id, false});
-      AddRedraw(out, stack, before);
+      AddRedraw(out, stack, before, &FrameBoxes::title_bar);
     }
     grab_ = Grab::kCard;
     held_ = 1;

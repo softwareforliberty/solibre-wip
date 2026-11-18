@@ -127,7 +127,8 @@ the developer through `make run` and `make smoke-test`.
   [Schema files](#schema-files) gives, with the messages of
   [Interfaces and messages](#interfaces-and-messages).
 - **R2:** `python -m tools.protogen <schema> <output folder>` writes
-  `<interface>.h` and `<interface>.cc` there, C++23 that compiles with
+  `<interface>.h` and `<interface>.cc` there (hyphens of the interface's
+  name written as underscores), C++23 that compiles with
   gui-toolchain's flags, with an encoder and a decoder for every message,
   and replaces each file only when its bytes change. The build runs it into
   `build/obj` for each schema; the output is never committed or edited.
@@ -225,7 +226,8 @@ the developer through `make run` and `make smoke-test`.
 - **R18:** For each app connection it takes, the core makes a core channel
   and sends `start-worker` with the app connection and the channel's other
   end. An error reply, or a failure to make the channel or the request,
-  prints `cannot start a worker` and closes the app connection. The core keeps its own copy of the app connection, only to
+  prints `cannot start a worker`, removes the app's windows and closes the
+  app connection. The core keeps its own copy of the app connection, only to
   give a restarted worker (R47), until R47 closes it.
 - **R19:** display-core R13 holds, except that the core also holds the app
   socket, app connections, core channels, and the descriptors workers send
@@ -324,7 +326,9 @@ the developer through `make run` and `make smoke-test`.
   ([Placement](#placement)), raises it, focuses it, and draws its frame,
   with its content box in `window.background` until its first `frame`.
 - **R35:** The core validates every worker message by [Limits](#limits);
-  a violation is a protocol error. It handles at most 64 messages from one
+  a violation is a protocol error, which condemns the worker: one line is
+  printed, the worker is killed and its channel closed, and nothing it sent
+  after is read. It handles at most 64 messages from one
   worker before it serves its other descriptors, so a flooding worker
   doesn't stop the cursor or other windows.
 - **R36:** Each frame draws the card, then each window bottom to top, then
@@ -332,10 +336,12 @@ the developer through `make run` and `make smoke-test`.
   its decorations are drawn as [Decorations](#decorations) says. display-core
   R27 to R30 hold with windows, the changes of [Damage](#damage) included.
 - **R37:** The core reads a buffer only between the `frame` that names it
-  and the `release` it sends once the window shows a later `frame`'s buffer
-  or is gone, and keeps no copy of its pixels. A window shows a `frame`'s
+  and the `release` it sends once the window shows a later `frame`'s buffer,
+  and keeps no copy of its pixels. A window shows a `frame`'s
   buffer from the next frame the core draws, or at once when none of the
-  `frame`'s damage is on screen. A buffer whose `frame` a later one
+  `frame`'s damage is on screen. A window the core removes (R41) releases
+  the buffers it held, and a `frame` for a removed window is answered by
+  `release` of its buffer. A buffer whose `frame` a later one
   replaces before the window shows it is released when the later one
   arrives.
 - **R38:** The pointer is over a window when it is in its frame, the
@@ -354,7 +360,7 @@ the developer through `make run` and `make smoke-test`.
   and with no window focused they go to the card (display-core R23). A
   focus change sends `focus` to the workers it concerns.
 - **R40:** A left press and release over a window's close button sends its
-  worker `close`; a left press over its title bar elsewhere, then motion,
+  worker `close`, each time, the 3 seconds of R41 running from the first; a left press over its title bar elsewhere, then motion,
   moves the window by the pointer's motion until the left release, keeping
   at least 32 logical units of the title bar on screen. Until that release,
   no worker gets pointer events.
@@ -622,7 +628,7 @@ error, except where the row says.
 | A `frame` before the window's `window` | not allowed |
 | A `window` | its id not one this worker has sent `window` for without a later `window-gone` |
 | A `window-gone` | its id one this worker has sent `window` for without a later `window-gone` |
-| A window the core removed (R41) | the worker's `buffer`s and `frame`s for it are ignored, closing their descriptors; its next `window-gone` is accepted, frees its id and changes nothing on screen; this row takes precedence over the `buffer` and `frame` rows |
+| A window the core removed (R41) | the worker's `buffer`s and `frame`s for it are ignored, closing their descriptors, a `frame` being answered by `release`; its next `window-gone` is accepted, frees its id and changes nothing on screen; this row takes precedence over the `buffer` and `frame` rows |
 | A `synced` | its serial the outstanding sync's |
 | App connections the core holds | 16; the 17th is closed (R17) |
 | Workers and apps the helper holds | 16 each; then `EAGAIN` (R9, R10) |
@@ -726,12 +732,13 @@ line per window, bottom to top:
 <worker pid> <window id> <x> <y> <width> <height> <focused> <state> <title>
 ```
 
-`<worker pid>` is 0 while the window's current worker has no pid from the
-helper (after a crash, until the new worker's `ok`).
+`<worker pid>` is that of the app's current worker, 0 while it has no pid
+from the helper (after a crash, until the new worker's `ok`).
 `x`, `y`, `width` and `height` are the content box's in device pixels, rounded as
 [Definitions](#definitions) says,
 `focused` is `0` or `1`, and `state` is `ok` or `unresponsive`. Control
-bytes in the title are written as gui-toolchain's escaping.
+bytes in the title, and the C1 controls U+0080 to U+009F, are written as
+gui-toolchain's escaping, each byte as `\xNN`.
 
 ### Test client window
 
@@ -830,8 +837,12 @@ passes only when no process then runs as `display`, `display-worker` or
 
 - **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
   or limit lowered: Mull's 80% and the 80% gcovr branch floor over our new
-  and changed C++, every C++ test program run under AddressSanitizer and
-  UndefinedBehaviorSanitizer, and the Python gates over `tools/protogen/`.
+  and changed C++, every C++ test program but one run under AddressSanitizer
+  and UndefinedBehaviorSanitizer, and the Python gates over `tools/protogen/`.
+  The exception is the worker's `sandboxed` test, which runs the real
+  allow-list and so cannot run under the sanitizers' runtimes, which make
+  calls it forbids; the worker code it runs is under both in its other
+  tests (a User decision entry).
   Code left out of the floor is only code that needs a real screen, input
   device or QEMU, as display-core Q1 says, and the design names it.
 - **Q2:** The audit runs a libFuzzer harness over each generated decoder,
@@ -941,6 +952,22 @@ passes only when no process then runs as `display`, `display-worker` or
   field only when no window is focused. Not chosen: removing the card,
   which would leave the live switch to `toolkit-demo` and display-core's
   card steps and Q3's full frames without triggers.
+- User decision, the sanitizers (Q1; rebuild review 1): the worker's
+  `sandboxed` test runs without AddressSanitizer and UndefinedBehaviorSanitizer,
+  which would fail under the real allow-list, and the worker code it runs is
+  covered under both by the worker's other tests. Not chosen: running it
+  sanitized against a test-only list and keeping an unsanitized run for the
+  real one.
+- Known risks, not closed here (rebuild review 1, security): an app can take
+  the focus for its new window at any time (R34, R39), which becomes a path to
+  other apps' keystrokes once untrusted apps run (`toolkit-demo`); the helper
+  signals as the target's effective uid (R11), which lets an `app` process
+  change the helper's priority, so a spawner per identity or `CAP_KILL`
+  would be needed to close it (the user's decision above stands); an `app`
+  process that forks faster than the sweep (R13, R53) can outlive it, which
+  an `RLIMIT_NPROC` for `app` would close; and the workers and apps keep the
+  helper's descriptors 0 to 2 (R9), the kernel log opened by init, which lets
+  them write to it and use its rate limit.
 - User decision, the restart (R47, spike): a crashed worker's replacement
   starts at once, and the smoke test sees the crash in the kernel log, not
   on screen. Not chosen: a 3-second delay, which the spike tried so that a
@@ -981,3 +1008,10 @@ None.
 | 2026-11-15 | R47 | `keeps failing` names the app's pid from its peer credentials. | spike-1 spec-reviewer 28. |
 | 2026-11-15 | R16 | display-core R9's retry also covers a connection that ends before the helper's `hello`. | spike-1 spec-reviewer 22: `seat restarts` met a new core connecting to a dying helper whose socket was still bound. |
 | 2026-11-17 | Smoke test | Rows that end the core or the helper start 11 seconds after both started. | spike-1 spec-reviewer 35: the new kills tripped init's three-quick-ends rule; the rebuild's rest helper compares clock ticks (spike-2 spec-reviewer 4). |
+| 2026-11-18 | R18 | A failed start of a worker removes the app's windows. | Rebuild review 1 spec-reviewer: the code did, undescribed. |
+| 2026-11-18 | R35 | A protocol error condemns the worker: one line, one kill, the channel closed, nothing read after. | Rebuild review 1 security-reviewer, bug-reviewer: a condemned worker went on placing windows and filling the log. |
+| 2026-11-18 | R37, R41, Limits (removed window) | A window the core removes releases the buffers it held, and a `frame` for a removed window is answered by `release`; R37 no longer says a buffer is released when its window is gone. | Rebuild review 1 bug-reviewer, spec-reviewer: a live worker was left holding buffers for ever and was killed for not answering. |
+| 2026-11-18 | R40 | Each click on the close button sends `close`; the 3 seconds run from the first. | Rebuild review 1 spec-reviewer: the code sent one `close` however often the user clicked. |
+| 2026-11-18 | Window record | The pid is the app's current worker's; the C1 controls of a title are escaped. | Rebuild review 1 bug-reviewer, security-reviewer. |
+| 2026-11-18 | R2 | Hyphens of an interface's name become underscores in the output file names. | Rebuild review 1 spec-reviewer. |
+| 2026-11-18 | Q1, Assumptions | The worker's `sandboxed` test runs without the sanitizers; the known risks of review 1 are recorded. A User decision entry. | The user's decision of 2026-11-18 on rebuild review 1 spec-reviewer; security-reviewer 1 to 4. |

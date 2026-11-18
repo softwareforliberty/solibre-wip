@@ -2,6 +2,9 @@
 //
 // The core's texts of the spec's Messages table, word for word.
 #include "core/messages.h"
+
+#include <cerrno>
+
 #include "protocol/seat.h"
 
 #include "../../../support/check.h"
@@ -17,6 +20,7 @@ using solibre::display::CannotStartTestClientMessage;
 using solibre::display::CannotStartWorkerMessage;
 using solibre::display::FatalMessage;
 using solibre::display::FileProblemMessage;
+using solibre::display::FileReadMessage;
 using solibre::display::FontMessage;
 using solibre::display::KeymapFallbackMessage;
 using solibre::display::LostHelperMessage;
@@ -63,6 +67,13 @@ void TestTheWorkerMessages() {
         "temporarily unavailable");
 }
 
+void TestAFileThatCannotBeReadIsTooLargeOrHasItsReason() {
+  CHECK(FileReadMessage("/x/solibre.kdl", EFBIG, "File too large") ==
+        "display-core: /x/solibre.kdl: too large");
+  CHECK(FileReadMessage("/x/solibre.kdl", EACCES, "Permission denied") ==
+        "display-core: /x/solibre.kdl: Permission denied");
+}
+
 void TestTheFileAndFontMessages() {
   CHECK(FileProblemMessage("/system/current/services/x/themes/solibre.kdl",
                            "node 3: malformed node") ==
@@ -82,6 +93,7 @@ int main() {
   TestTheMessagesWithNoReason();
   TestTheMessagesThatGiveAReason();
   TestTheWorkerMessages();
+  TestAFileThatCannotBeReadIsTooLargeOrHasItsReason();
   TestTheFileAndFontMessages();
   return check_status();
 }

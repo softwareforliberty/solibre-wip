@@ -1,5 +1,6 @@
 #include "messages.h"
 
+#include <cerrno>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -33,6 +34,11 @@ std::string CannotSetModeMessage(std::string_view reason) {
 std::string FileProblemMessage(std::string_view file,
                                std::string_view problem) {
   return std::string(kPrefix) + std::string(file) + ": " + std::string(problem);
+}
+
+std::string FileReadMessage(std::string_view file, int error,
+                            std::string_view reason) {
+  return FileProblemMessage(file, error == EFBIG ? "too large" : reason);
 }
 
 std::string FontMessage(std::string_view token, std::string_view path,

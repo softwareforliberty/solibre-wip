@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "drawing/geometry.h"
 #include "pixels.h"
@@ -178,13 +179,20 @@ void WorkerState::OnWindowGone(std::uint32_t window) {
   windows_.erase(window);
 }
 
-void WorkerState::RemoveWindow(std::uint32_t window) {
+std::vector<std::uint32_t> WorkerState::RemoveWindow(std::uint32_t window) {
+  std::vector<std::uint32_t> held;
   const auto found = windows_.find(window);
   if (found == windows_.end()) {
-    return;
+    return held;
+  }
+  for (const auto &[id, buffer] : buffers_) {
+    if (buffer.window == window && buffer.state != State::kFree) {
+      held.push_back(id);
+    }
   }
   DropBuffers(window);
   found->second.removed = true;
+  return held;
 }
 
 bool WorkerState::HasWindow(std::uint32_t window) const {
@@ -234,6 +242,12 @@ void WorkerState::Returned(std::uint32_t buffer,
 WorkerState &WorkerTable::Add(AppId app, double scale) {
   const WorkerId id = next_++;
   return workers_.try_emplace(id, id, app, scale).first->second;
+}
+
+WorkerState *WorkerTable::FindByPid(std::int32_t pid) {
+  const auto found = std::ranges::find_if(
+      workers_, [pid](const auto &entry) { return entry.second.Pid() == pid; });
+  return found == workers_.end() ? nullptr : &found->second;
 }
 
 WorkerState *WorkerTable::Find(WorkerId id) {

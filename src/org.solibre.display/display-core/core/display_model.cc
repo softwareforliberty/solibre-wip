@@ -71,7 +71,6 @@ void DisplayModel::OnAppAdopted(AppId app, Millis now) {
 void DisplayModel::StartWorkerFor(AppId app) {
   const WorkerId id = workers_.Add(app, screen_.scale).Id();
   apps_.Find(app)->worker = id;
-  processes_[id] = Process{};
   if (const auto started = output_->StartWorker(app, id); !started) {
     output_->Print(CannotStartWorkerMessage(output_->Reason(started.error())));
     FailStart(app, id);
@@ -81,7 +80,6 @@ void DisplayModel::StartWorkerFor(AppId app) {
 void DisplayModel::FailStart(AppId app, WorkerId id) {
   output_->CloseChannel(id);
   workers_.Remove(id);
-  processes_.erase(id);
   RemoveAppWindows(app);
   apps_.Remove(app);
   output_->CloseApp(app);
@@ -94,7 +92,6 @@ void DisplayModel::RemoveAppWindows(AppId app) {
 }
 
 void DisplayModel::SetStartup(std::vector<std::string> titles) {
-  startup_titles_ = titles;
   startup_ = StartupQueue(std::move(titles));
 }
 
@@ -102,11 +99,10 @@ void DisplayModel::OnSeatReply(const SeatPurpose &purpose,
                                const seat::Reply &reply, Millis now) {
   now_ = now;
   if (const auto *client = std::get_if<StartsTestClient>(&purpose)) {
-    if (reply.status != seat::ReplyStatus::kOk &&
-        client->entry < startup_titles_.size()) {
+    const std::string *title = startup_.Title(client->entry);
+    if (reply.status != seat::ReplyStatus::kOk && title != nullptr) {
       output_->Print(CannotStartTestClientMessage(
-          startup_titles_[client->entry],
-          output_->Reason(static_cast<int>(reply.value))));
+          *title, output_->Reason(static_cast<int>(reply.value))));
     }
     return;
   }
@@ -123,10 +119,9 @@ void DisplayModel::OnSeatReply(const SeatPurpose &purpose,
     FailStart(state->App(), id);
     return;
   }
-  Process &process = processes_[id];
-  process.pid = static_cast<std::int32_t>(reply.value);
-  if (process.kill != Kill::kNone) {
-    output_->Request(SignalsWorker{id}, seat::Signal{process.pid, kSigKill});
+  state->SetPid(static_cast<std::int32_t>(reply.value));
+  if (state->Killing() != Kill::kNone) {
+    output_->Request(SignalsWorker{id}, seat::Signal{state->Pid(), kSigKill});
     return;
   }
   // The opening messages are one send for the sync.
@@ -155,31 +150,49 @@ void DisplayModel::SendTo(WorkerId id, const CoreMessage &message) {
 }
 
 void DisplayModel::KillWorker(WorkerId id, Kill kind) {
-  Process &process = processes_[id];
-  if (process.kill != Kill::kNone) {
+  WorkerState *state = workers_.Find(id);
+  if (state == nullptr || state->Killing() != Kill::kNone) {
     return;
   }
-  process.kill = kind;
-  if (process.pid != 0) {
-    output_->Request(SignalsWorker{id}, seat::Signal{process.pid, kSigKill});
+  state->MarkKill(kind);
+  if (state->Pid() != 0) {
+    output_->Request(SignalsWorker{id}, seat::Signal{state->Pid(), kSigKill});
   }
 }
 
+// A worker that breaks a rule is condemned once: one line, one kill, and its
+// channel is closed, so nothing it sent after is read.
 void DisplayModel::OnProtocolError(WorkerId id, const std::string &problem) {
-  if (!processes_.contains(id)) {
+  const WorkerState *state = workers_.Find(id);
+  if (state == nullptr || state->Killing() != Kill::kNone) {
     return;
   }
-  output_->Print(WorkerProblemMessage(processes_[id].pid, problem));
+  output_->Print(WorkerProblemMessage(state->Pid(), problem));
   KillWorker(id, Kill::kCrash);
+  output_->CloseChannel(id);
 }
 
 void DisplayModel::EndWorker(WorkerId id) {
   const WorkerState *state = workers_.Find(id);
-  if (state == nullptr || processes_[id].kill != Kill::kNone) {
+  if (state == nullptr || state->Killing() != Kill::kNone) {
     return;
   }
   KillWorker(id, Kill::kQuiet);
   output_->CloseApp(state->App());
+}
+
+void DisplayModel::EndIfEmpty(AppId app) {
+  const AppState *state = apps_.Find(app);
+  if (state != nullptr && state->worker && KeysOfApp(app).empty()) {
+    EndWorker(*state->worker);
+  }
+}
+
+void DisplayModel::ReleaseHeld(WorkerId id,
+                               const std::vector<std::uint32_t> &buffers) {
+  for (const std::uint32_t buffer : buffers) {
+    SendTo(id, worker::Release{buffer});
+  }
 }
 
 bool DisplayModel::HoldsWindowOf(WorkerId id) const {
@@ -189,27 +202,24 @@ bool DisplayModel::HoldsWindowOf(WorkerId id) const {
 }
 
 void DisplayModel::OnChannelClosed(WorkerId id) {
-  if (processes_.contains(id)) {
-    KillWorker(id, Kill::kCrash);
-  }
+  KillWorker(id, Kill::kCrash);
 }
 
 void DisplayModel::OnEnded(const seat::Ended &ended, Millis now) {
   now_ = now;
-  const auto found = std::ranges::find_if(processes_, [&](const auto &entry) {
-    return entry.second.pid == ended.pid;
-  });
-  if (found == processes_.end()) {
+  const WorkerState *state = workers_.FindByPid(ended.pid);
+  if (state == nullptr) {
     return;
   }
-  const WorkerId id = found->first;
-  const Kill kill = found->second.kill;
-  const AppId app = workers_.Find(id)->App();
+  const WorkerId id = state->Id();
+  const Kill kill = state->Killing();
+  const AppId app = state->App();
   output_->RemoveReconnectSocket(ended.pid);
   output_->CloseChannel(id);
   workers_.Remove(id);
-  processes_.erase(found);
   if (kill == Kill::kQuiet) {
+    // The app is gone, or has no window: what it was awaited to show goes too.
+    RemoveAppWindows(app);
     apps_.Remove(app);
   } else if (kill == Kill::kNone && ended.how == seat::EndedHow::kExited &&
              ended.value == 0) {
@@ -247,22 +257,29 @@ void DisplayModel::OnWorker(WorkerId id, worker::FromWorker message,
                             Millis now) {
   now_ = now;
   WorkerState *state = workers_.Find(id);
-  const auto found = processes_.find(id);
-  if (state == nullptr || found == processes_.end()) {
+  // A worker the core has asked to kill is not served any more.
+  if (state == nullptr || state->Killing() != Kill::kNone) {
     return;
   }
   const auto *hello = std::get_if<worker::Hello>(&message);
-  if (!found->second.hello) {
+  if (!state->Agreed()) {
     if (hello == nullptr) {
       OnProtocolError(id, "first message is not hello");
     } else if (!worker::Agree(*hello)) {
       OnProtocolError(id, "no common version");
     } else {
-      found->second.hello = true;
+      state->MarkAgreed();
     }
     return;
   }
-  if (hello != nullptr || state->Ignores(message)) {
+  if (hello != nullptr) {
+    return;
+  }
+  if (state->Ignores(message)) {
+    // A frame of a window the core removed: its buffer is free again.
+    if (const auto *frame = std::get_if<worker::Frame>(&message)) {
+      SendTo(id, worker::Release{frame->buffer});
+    }
     return;
   }
   if (const auto problem = state->Check(message)) {
@@ -338,7 +355,7 @@ void DisplayModel::Handle(WorkerState &state, const worker::WindowGone &gone) {
   const WorkerId id = state.Id();
   state.OnWindowGone(gone.window);
   RemoveWindow(WindowKey{state.App(), gone.window});
-  if (processes_[id].app_gone && !HoldsWindowOf(id)) {
+  if (state.AppGone() && !HoldsWindowOf(id)) {
     EndWorker(id);
   }
 }
@@ -365,6 +382,7 @@ void DisplayModel::Handle(WorkerState &state, const worker::Frame &frame) {
   }
   ClearRestartMark(state, *window);
   const PixelRect box = DeviceBox(window->content, screen_.scale);
+  const PixelRect screen{0, 0, screen_.width, screen_.height};
   const Region above = CoveredAbove(*window);
   bool on_screen = false;
   for (const worker::Rect &rect : frame.damage) {
@@ -372,7 +390,8 @@ void DisplayModel::Handle(WorkerState &state, const worker::Frame &frame) {
         PixelRect{box.x + rect.x, box.y + rect.y, rect.width, rect.height},
         box);
     session_.Damage(cut);
-    on_screen = on_screen || (!cut.Empty() && !above.Covers(cut));
+    const PixelRect visible = Intersect(cut, screen);
+    on_screen = on_screen || (!visible.Empty() && !above.Covers(visible));
   }
   if (!on_screen) {
     ShowPending(*window);
@@ -382,9 +401,8 @@ void DisplayModel::Handle(WorkerState &state, const worker::Frame &frame) {
 // A first frame of a restarted worker, from a worker that answers, lifts the
 // window's mark.
 void DisplayModel::ClearRestartMark(const WorkerState &state, Window &window) {
-  if (restarting_.erase(window.key) > 0 &&
-      !processes_[state.Id()].unresponsive &&
-      !processes_[state.Id()].app_gone) {
+  if (restarting_.erase(window.key) > 0 && !state.Unresponsive() &&
+      !state.AppGone()) {
     window.unresponsive = false;
     session_.DamageUnits(FrameOf(window.content));
     MarkRecord();
@@ -406,7 +424,7 @@ Region DisplayModel::CoveredAbove(const Window &window) const {
 
 void DisplayModel::OnAppGone(WorkerState &state) {
   const WorkerId id = state.Id();
-  processes_[id].app_gone = true;
+  state.MarkAppGone();
   for (const WindowKey &key : KeysOf(id)) {
     Window *window = stack_.Find(key);
     window->unresponsive = true;
@@ -448,6 +466,7 @@ void DisplayModel::RemoveWindow(const WindowKey &key) {
   stack_.Remove(key);
   closing_.erase(key);
   restarting_.erase(key);
+  apps_.Recreated(key.app, key.id);
   MarkRecord();
 }
 
@@ -530,24 +549,28 @@ worker::ThemeVariant DisplayModel::CurrentVariant() const {
 
 void DisplayModel::SendVariant() {
   const worker::ThemeVariant variant = CurrentVariant();
-  for (const auto &[id, process] : processes_) {
-    if (process.pid != 0) {
+  for (const auto &[id, state] : workers_.All()) {
+    if (state.Pid() != 0) {
       SendTo(id, worker::Variant{variant});
     }
   }
 }
 
 void DisplayModel::SetUnresponsive(WorkerId id, bool unresponsive) {
-  Process &process = processes_[id];
-  if (process.unresponsive == unresponsive) {
+  WorkerState *state = workers_.Find(id);
+  if (state == nullptr || state->Unresponsive() == unresponsive) {
     return;
   }
-  process.unresponsive = unresponsive;
+  state->SetUnresponsive(unresponsive);
   // A window of a worker whose app is gone stays marked until it is removed.
-  if (!unresponsive && process.app_gone) {
+  if (!unresponsive && state->AppGone()) {
     return;
   }
   for (const WindowKey &key : KeysOf(id)) {
+    // A window re-created after a crash stays marked until its first `frame`.
+    if (!unresponsive && restarting_.contains(key)) {
+      continue;
+    }
     Window *window = stack_.Find(key);
     window->unresponsive = unresponsive;
     session_.DamageUnits(FrameOf(window->content));
@@ -555,20 +578,18 @@ void DisplayModel::SetUnresponsive(WorkerId id, bool unresponsive) {
   MarkRecord();
 }
 
-void DisplayModel::CheckWatchdog(WorkerId id, Process &process) {
-  const WorkerState *state = workers_.Find(id);
-  const auto deadline =
-      state == nullptr ? std::nullopt : state->Clock().Deadline();
-  if (!deadline || process.kill != Kill::kNone || now_ < *deadline) {
+void DisplayModel::CheckWatchdog(WorkerState &state) {
+  const auto deadline = state.Clock().Deadline();
+  if (!deadline || state.Killing() != Kill::kNone || now_ < *deadline) {
     return;
   }
-  if (!process.unresponsive) {
-    SetUnresponsive(id, true);
-    output_->Print(WorkerNotRespondingMessage(process.pid));
+  if (!state.Unresponsive()) {
+    SetUnresponsive(state.Id(), true);
+    output_->Print(WorkerNotRespondingMessage(state.Pid()));
   }
   if (now_ >= *deadline + kKillWait) {
-    output_->Print(WorkerMissedDeadlinesMessage(process.pid));
-    KillWorker(id, Kill::kCrash);
+    output_->Print(WorkerMissedDeadlinesMessage(state.Pid()));
+    KillWorker(state.Id(), Kill::kCrash);
   }
 }
 
@@ -583,9 +604,10 @@ void DisplayModel::MarkRecord() {
 void DisplayModel::CloseWindow(const WindowKey &key, Millis now) {
   now_ = now;
   const Window *window = stack_.Find(key);
-  if (window == nullptr || closing_.contains(key)) {
+  if (window == nullptr) {
     return;
   }
+  // Each click sends `close`; the 3 seconds run from the first.
   SendTo(window->worker, worker::Close{key.id});
   closing_.emplace(key, now + kCloseWait);
 }
@@ -603,9 +625,10 @@ void DisplayModel::OnTime(Millis now) {
   RemoveUnansweredCloses(now);
   for (const AppTable::Expired &lapsed : apps_.TakeExpired(now)) {
     RemoveWindow(WindowKey{lapsed.app, lapsed.window});
+    EndIfEmpty(lapsed.app);
   }
-  for (auto &[id, process] : processes_) {
-    CheckWatchdog(id, process);
+  for (auto &[id, state] : workers_.All()) {
+    CheckWatchdog(state);
   }
   if (const auto due = record_.NextWrite(now); due && *due <= now) {
     const bool written = output_->WriteRecord(
@@ -630,19 +653,24 @@ void DisplayModel::RemoveUnansweredCloses(Millis now) {
     }
     const WorkerId id = window->worker;
     if (WorkerState *state = workers_.Find(id)) {
-      state->RemoveWindow(key.id);
+      ReleaseHeld(id, state->RemoveWindow(key.id));
     }
     RemoveWindow(key);
-    if (!HoldsWindowOf(id)) {
-      EndWorker(id);
-    }
+    EndIfEmpty(key.app);
   }
 }
 
+// A window's worker's pid; a window whose worker has ended is still shown by
+// the app's new worker, once it has a pid.
 WindowRecord::PidOf DisplayModel::PidOf() const {
-  return [this](WorkerId id) {
-    const auto found = processes_.find(id);
-    return found == processes_.end() ? 0 : found->second.pid;
+  return [this](const Window &window) -> std::int32_t {
+    const WorkerState *state = workers_.Find(window.worker);
+    if (state == nullptr) {
+      const AppState *app = apps_.Find(window.key.app);
+      state =
+          app != nullptr && app->worker ? workers_.Find(*app->worker) : nullptr;
+    }
+    return state == nullptr ? 0 : state->Pid();
   };
 }
 
@@ -674,8 +702,8 @@ std::optional<DisplayModel::Millis> DisplayModel::NextDeadline() const {
   }
   consider(startup_.NextDeadline());
   consider(apps_.NextDeadline());
-  for (const auto &[id, process] : processes_) {
-    consider(KillDeadline(id, process));
+  for (const auto &entry : workers_.All()) {
+    consider(KillDeadline(entry.second));
   }
   return earliest;
 }
@@ -683,14 +711,12 @@ std::optional<DisplayModel::Millis> DisplayModel::NextDeadline() const {
 // When a worker that has not answered in time is to be killed, as long as no
 // kill is under way.
 std::optional<DisplayModel::Millis> DisplayModel::KillDeadline(
-    WorkerId id, const Process &process) const {
-  const WorkerState *state = workers_.Find(id);
-  const auto deadline =
-      state == nullptr ? std::nullopt : state->Clock().Deadline();
-  if (!deadline || process.kill != Kill::kNone) {
+    const WorkerState &state) {
+  const auto deadline = state.Clock().Deadline();
+  if (!deadline || state.Killing() != Kill::kNone) {
     return std::nullopt;
   }
-  return process.unresponsive ? *deadline + kKillWait : *deadline;
+  return state.Unresponsive() ? *deadline + kKillWait : *deadline;
 }
 
 }  // namespace solibre::display

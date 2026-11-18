@@ -20,8 +20,8 @@ class WindowRecord {
   /// The least time between one attempt to write the record and the next.
   static constexpr Millis kWriteInterval = 1000;
 
-  /// The worker's pid, or 0 while it has none.
-  using PidOf = std::function<std::int32_t(WorkerId)>;
+  /// The pid of the window's worker, or 0 while it has none.
+  using PidOf = std::function<std::int32_t(const Window &)>;
 
   /// The record's lines, `<worker pid> <window id> <x> <y> <width> <height>
   /// <focused> <state> <title>`, with the numbers in device pixels at `scale`

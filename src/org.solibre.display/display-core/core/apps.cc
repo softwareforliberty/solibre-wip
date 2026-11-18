@@ -22,6 +22,11 @@ AppState *AppTable::Find(AppId app) {
   return found == apps_.end() ? nullptr : &found->second;
 }
 
+const AppState *AppTable::Find(AppId app) const {
+  const auto found = apps_.find(app);
+  return found == apps_.end() ? nullptr : &found->second;
+}
+
 std::uint32_t AppTable::NextSession(AppId app) {
   AppState *state = Find(app);
   return state == nullptr ? 0 : state->sessions++;

@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "../../../support/check.h"
 #include "../../expect.h"
@@ -218,7 +219,7 @@ void TestAWindowTheCoreRemovedIgnoresItsBuffersAndFramesButNotItsGone() {
   Rig rig;
   rig.Add(1, 1);
   Expect(!rig.state.Ignores(MakeBuffer(1, 2)));
-  rig.state.RemoveWindow(1);
+  Expect(rig.state.RemoveWindow(1).empty());
   Expect(rig.alive == 0);
   Expect(rig.state.Ignores(MakeBuffer(1, 2)));
   Expect(rig.state.Ignores(MakeFrame(1, 1)));
@@ -231,7 +232,46 @@ void TestAWindowTheCoreRemovedIgnoresItsBuffersAndFramesButNotItsGone() {
   Expect(rig.state.WindowCount() == 1);
   rig.state.OnWindowGone(1);
   Expect(rig.Ok(Window(1)));
-  rig.state.RemoveWindow(5);
+  Expect(rig.state.RemoveWindow(5).empty());
+}
+
+void TestRemovingAWindowGivesTheBuffersTheCoreHeld() {
+  Rig rig;
+  rig.Open(2);
+  rig.Add(1, 1);
+  rig.Add(1, 2);
+  rig.Add(2, 3);
+  rig.Add(2, 4);
+  // 1 is pending and 3 shown; 2 and 4 are free.
+  Expect(rig.state.OnFrame(MakeFrame(1, 1)) == std::nullopt);
+  Expect(rig.state.OnFrame(MakeFrame(2, 3)) == std::nullopt);
+  Expect(rig.state.TakePending(2).has_value());
+  const std::vector<std::uint32_t> held = rig.state.RemoveWindow(1);
+  Expect(held == std::vector<std::uint32_t>{1});
+  Expect(rig.state.RemoveWindow(2) == std::vector<std::uint32_t>{3});
+}
+
+void TestAWorkersProcessFactsAreKept() {
+  WorkerState state(1, 1, 1.0);
+  Expect(state.Pid() == 0);
+  Expect(!state.Agreed() && !state.AppGone() && !state.Unresponsive());
+  Expect(state.Killing() == solibre::display::Kill::kNone);
+  state.SetPid(42);
+  state.MarkAgreed();
+  state.MarkAppGone();
+  state.SetUnresponsive(true);
+  state.MarkKill(solibre::display::Kill::kCrash);
+  Expect(state.Pid() == 42);
+  Expect(state.Agreed() && state.AppGone() && state.Unresponsive());
+  Expect(state.Killing() == solibre::display::Kill::kCrash);
+  state.SetUnresponsive(false);
+  Expect(!state.Unresponsive());
+  WorkerTable table;
+  table.Add(1, 1.0).SetPid(7);
+  table.Add(1, 1.0).SetPid(8);
+  Expect(table.FindByPid(8) == table.Find(2));
+  Expect(table.FindByPid(9) == nullptr);
+  Expect(table.All().size() == 2);
 }
 
 void TestASyncedMustAnswerTheOutstandingSync() {
@@ -312,6 +352,8 @@ void TestTheTableGivesEachWorkerItsOwnId() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestRemovingAWindowGivesTheBuffersTheCoreHeld();
+  TestAWorkersProcessFactsAreKept();
   TestAWindowOfAnIdInUseOrOverTheLimitsIsRefused();
   TestAWindowMayBeExactlyTheMostDevicePixelsAcross();
   TestAWorkerMayHoldEightWindows();

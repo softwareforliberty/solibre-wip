@@ -55,6 +55,7 @@ class AppTable {
   /// id; nothing at the limit.
   [[nodiscard]] std::optional<AppId> Add(std::int32_t peer_pid);
   [[nodiscard]] AppState *Find(AppId app);
+  [[nodiscard]] const AppState *Find(AppId app) const;
   void Remove(AppId app) { apps_.erase(app); }
   [[nodiscard]] std::size_t Size() const { return apps_.size(); }
 
