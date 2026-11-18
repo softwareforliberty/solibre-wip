@@ -173,17 +173,18 @@ void DisplayModel::OnProtocolError(WorkerId id, const std::string &problem) {
 }
 
 // Ends the worker with no line and no new worker (R41), and closes the app's
-// copy. A worker already being killed for a crash is only made quiet, so that
-// its end starts no worker for an app that has nothing to show.
+// copy. A worker already being killed for a crash keeps its line (R47) but
+// starts no worker for an app that has nothing to show.
 void DisplayModel::EndWorker(WorkerId id) {
   WorkerState *state = workers_.Find(id);
-  if (state == nullptr || state->Killing() == Kill::kQuiet) {
+  if (state == nullptr || state->Killing() == Kill::kQuiet ||
+      state->Killing() == Kill::kCrashQuiet) {
     return;
   }
   if (state->Killing() == Kill::kNone) {
     KillWorker(id, Kill::kQuiet);
   } else {
-    state->MarkKill(Kill::kQuiet);
+    state->MarkKill(Kill::kCrashQuiet);
   }
   output_->CloseApp(state->App());
 }
@@ -224,7 +225,10 @@ void DisplayModel::OnEnded(const seat::Ended &ended, Millis now) {
   output_->RemoveReconnectSocket(ended.pid);
   output_->CloseChannel(id);
   workers_.Remove(id);
-  if (kill == Kill::kQuiet) {
+  if (kill == Kill::kQuiet || kill == Kill::kCrashQuiet) {
+    if (kill == Kill::kCrashQuiet) {
+      output_->Print(WorkerEndedMessage(ended.pid, ended.how, ended.value));
+    }
     // The app is gone, or has no window: what it was awaited to show goes too.
     RemoveAppWindows(app);
     apps_.Remove(app);

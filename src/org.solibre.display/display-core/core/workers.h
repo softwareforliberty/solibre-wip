@@ -58,8 +58,10 @@ class SyncClock {
   bool sent_since_ = false;
 };
 
-/// Why the core has asked for a worker to be killed, if it has.
-enum class Kill { kNone, kQuiet, kCrash };
+/// Why the core has asked for a worker to be killed, if it has. `kCrashQuiet`
+/// is a crash's kill already under way when R41 removed the worker's last
+/// window: its end prints the crash's line and starts no worker.
+enum class Kill { kNone, kQuiet, kCrash, kCrashQuiet };
 
 class WorkerState {
  public:

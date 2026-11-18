@@ -402,7 +402,10 @@ the developer through `make run` and `make smoke-test`.
   the worker ended, the core closes its end and has the helper send the
   worker `SIGKILL`, printing nothing. When the helper reports a worker
   ended, the core removes its reconnect socket. A worker R41 killed ends
-  with no line and no new worker. An exit with status 0 removes its
+  with no line and no new worker; a worker whose crash's kill (this
+  requirement's channel end, R45's or a protocol error's) was already under
+  way when R41 removed its last window still prints that crash's line, and
+  starts no new worker. An exit with status 0 removes its
   windows and closes the core's copy of the app connection. Any other end,
   R45's and a protocol error's kills included, is a crash, which
   prints `worker <pid> ended: <how>`: its windows keep their last frames and
@@ -1067,3 +1070,4 @@ None.
 | 2026-11-18 | Smoke test (`rest`) | The 11-second rest, the kernel panic's bound and the app-killed case's absent window are tested against fakes that can fail them. | Rebuild review 1 bug-reviewer (rest), test-reviewer. |
 | 2026-11-18 | R13, R52, R53, Assumptions | Each round of both sweeps starts with a `kill(-1, SIGKILL)` from a child of each identity (with its real, effective and saved ids); the fork-loop risk leaves the known risks, and a User decision entry is added. The kernel-log entry now says the descriptors can be read as well as written and share one rate limit; the helper-priority entry names niceness, scheduling policy, affinity and I/O priority. | The user's decision of 2026-11-18 on rebuild review 2 security-reviewer 1, 2 and 4: a process that forks and exits its parent in a loop changes pid faster than a sweep can list and signal. |
 | 2026-11-18 | Q2, R63, Smoke test (`worker identities`) | Q2 names the two folders `ResolveDevicePath` reads on the way in; R63 says which smoke rows check which part; `worker identities` holds every `workers/<pid>` entry to the mode and group. | Rebuild review 2 spec-reviewer 3, test-reviewer 1, spec-reviewer 2: the words and the checks differed. |
+| 2026-11-18 | R47 | A crash's kill already under way when R41 removes the worker's last window still prints the crash's line (and starts no new worker). | Rebuild review 3 bug-reviewer 3: the line R47 promises for a crash was lost to R41's removal. |

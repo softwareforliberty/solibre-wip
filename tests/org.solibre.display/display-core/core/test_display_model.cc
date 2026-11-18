@@ -24,6 +24,7 @@
 #include "../../../support/check.h"
 #include "../../drawing/fixtures.h"
 #include "core/input_events.h"
+#include "core/messages.h"
 #include "core/pixels.h"
 #include "core/scene.h"
 #include "core/seat_queue.h"
@@ -60,6 +61,7 @@ using solibre::display::SignalsWorker;
 using solibre::display::StartsTestClient;
 using solibre::display::StartsWorker;
 using solibre::display::WindowKey;
+using solibre::display::WorkerEndedMessage;
 using solibre::display::WorkerId;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::SampleTheme;
@@ -1415,8 +1417,9 @@ void TestTheNewWorkerOfAnAppThatNeverCreatesItsWindowAgainKeepsItsConnection() {
 }
 
 // The worker the last close removed was already being killed for a crash: its
-// end still starts no worker and closes the app's copy (R41).
-void TestACrashKilledWorkerWhoseLastWindowIsRemovedIsEndedQuietly() {
+// end still starts no worker and closes the app's copy (R41), and still
+// prints the crash's line (R47).
+void TestACrashKilledWorkerWhoseLastWindowIsRemovedStartsNoWorkerButSaysItEnded() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
   rig.Close(WindowKey{1, 1}, 0);
@@ -1427,7 +1430,9 @@ void TestACrashKilledWorkerWhoseLastWindowIsRemovedIsEndedQuietly() {
   CHECK(rig.output.requests.size() == 1);
   CHECK(rig.Crash(id, 3100) == 0);
   CHECK(rig.output.starts.size() == 1);
-  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.output.printed.size() == 2);
+  CHECK(rig.output.printed.back() ==
+        WorkerEndedMessage(PidOf(id), seat::EndedHow::kKilled, 11));
   CHECK(rig.model.AppCount() == 0);
 }
 
@@ -1617,7 +1622,7 @@ int main() {
   TestARemovedWindowIsNoLongerAwaitedAfterACrash();
   TestTheNewWorkerOfAnAppWhoseWindowTheCoreRemovedIsEnded();
   TestTheNewWorkerOfAnAppThatNeverCreatesItsWindowAgainKeepsItsConnection();
-  TestACrashKilledWorkerWhoseLastWindowIsRemovedIsEndedQuietly();
+  TestACrashKilledWorkerWhoseLastWindowIsRemovedStartsNoWorkerButSaysItEnded();
   TestAnAppThatEndsAfterACrashTakesItsOldWindowsWithIt();
   TestARestartedWorkersWindowStaysMarkedUntilItsFirstFrame();
   TestAFrameWhoseDamageIsOffTheScreenIsShownAtOnce();
