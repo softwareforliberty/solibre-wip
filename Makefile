@@ -1761,8 +1761,12 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(patsubst $(SHARED_SRC_DIR)/%.cc,$(SEAT_WORK)/shared/%.o,$(SEAT_SHARED)) \
         $(addprefix $(SEAT_WORK)/protocol/,$(addsuffix .o,$(SEAT_CODECS)))
     SEAT_LINKS        := $(LIBCXX_BUNDLE)
+    # Each function has a section of its own and the link drops those nothing
+    # reaches, so that the helper imports nothing of the shared transport that
+    # it does not call (the transport also connects, which the helper never
+    # does).
     SEAT_CXXFLAGS     := -I$(SEAT_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) -I$(OBJ)/include \
-        -I$(PROTOGEN_OUT)
+        -I$(PROTOGEN_OUT) -ffunction-sections
     SEAT_FLAGS_FILE   := $(OBJ)/seat-helper-flags
     SEAT_LINK_LIBS    ?= -nostdlib++ -lc++
 
@@ -1793,7 +1797,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     $(call stamped,seat-helper): $(SEAT_OBJECTS) $(call link_digests,$(SEAT_LINKS)) \
         $(call missing,$(SEAT_FILE))
 	mkdir -p $(dir $(SEAT_FILE)) $(dir $@)
-	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(SEAT_LINKS)) \
+	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(SEAT_LINKS)) -Wl,--gc-sections \
 		-o $(SEAT_FILE).new $(SEAT_OBJECTS) $(SEAT_LINK_LIBS)
 	$(CROSS_COMPILE)strip --strip-unneeded $(SEAT_FILE).new
 	$(call INSTALL_TO,$(SEAT_FILE)) && touch $@

@@ -57,6 +57,13 @@ Theme TokensOf(double title_size = 24, double title_weight = 700,
                        FontToken{"window-title", kInter, 13, 600}});
 }
 
+// The default tokens' fonts, loaded once for the cases that only shape text
+// with them, since loading Inter is most of what the cases cost.
+Fonts &SharedFonts() {
+  static Loaded loaded(TokensOf());
+  return loaded.Get();
+}
+
 // The sum of every glyph's coverage: how much ink a run has.
 std::uint64_t Ink(const GlyphRun &run) {
   std::uint64_t total = 0;
@@ -214,8 +221,7 @@ void TestTwoTokensOnOneFileShapeAtTheirOwnSizes() {
 }
 
 void TestARunHasOneGlyphForEachLetter() {
-  Loaded fonts_loaded(TokensOf());
-  Fonts &fonts = fonts_loaded.Get();
+  Fonts &fonts = SharedFonts();
   const GlyphRun run = fonts.Shape(kBody, "Solibre");
   CHECK(run.glyphs.size() == 7);
   for (std::size_t i = 1; i < run.glyphs.size(); ++i) {
@@ -226,8 +232,7 @@ void TestARunHasOneGlyphForEachLetter() {
 }
 
 void TestARunHasTheFontsMetrics() {
-  Loaded fonts_loaded(TokensOf());
-  Fonts &fonts = fonts_loaded.Get();
+  Fonts &fonts = SharedFonts();
   const GlyphRun run = fonts.Shape(kBody, "Solibre");
   CHECK(Between(run.ascender, 10, 20));
   CHECK(Between(run.descender, -8, -2));
@@ -235,8 +240,7 @@ void TestARunHasTheFontsMetrics() {
 }
 
 void TestAnEmptyTextHasNoGlyphsAndNoAdvance() {
-  Loaded fonts_loaded(TokensOf());
-  Fonts &fonts = fonts_loaded.Get();
+  Fonts &fonts = SharedFonts();
   const GlyphRun run = fonts.Shape(kBody, "");
   CHECK(run.glyphs.empty());
   CHECK(run.advance == 0);
@@ -244,8 +248,7 @@ void TestAnEmptyTextHasNoGlyphsAndNoAdvance() {
 }
 
 void TestASpaceAdvancesTheLineAndHasNoInk() {
-  Loaded fonts_loaded(TokensOf());
-  Fonts &fonts = fonts_loaded.Get();
+  Fonts &fonts = SharedFonts();
   const GlyphRun run = fonts.Shape(kBody, "a b");
   CHECK(run.glyphs.size() == 3);
   CHECK(run.glyphs.at(1).mask->width == 0);
@@ -302,8 +305,7 @@ void TestTheScaleMultipliesTheSize() {
 }
 
 void TestACharacterTheFontLacksIsItsGlyphZero() {
-  Loaded fonts_loaded(TokensOf());
-  Fonts &fonts = fonts_loaded.Get();
+  Fonts &fonts = SharedFonts();
   // Two unassigned code points, which Inter has no glyph for, are both its
   // glyph 0, the same mask, which has ink.
   const GlyphRun first = fonts.Shape(kBody, "\xCD\xB8");
@@ -374,8 +376,7 @@ void TestAMaskIsMadeOncePerGlyphAndRole() {
 }
 
 void TestTheMasksArePlacedFromThePenAndCutByAClip() {
-  Loaded fonts_loaded(TokensOf());
-  Fonts &fonts = fonts_loaded.Get();
+  Fonts &fonts = SharedFonts();
   auto run = std::make_shared<const GlyphRun>(fonts.Shape(kBody, "Solibre"));
   const DrawGlyphs whole{run, {10, 30}, {0, 0, 0, 255}, std::nullopt};
   const PixelRect bounds = whole.Bounds();

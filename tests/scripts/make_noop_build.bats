@@ -125,14 +125,18 @@ stand_in_kdl() {
 }
 
 # A stand-in for the seat helper's sources and the facts it shares, which need
-# the real C++ headers and the kernel's: a program that does nothing, a file in
-# each of core/, sys/ and shared/ that defines a function, and no more.
+# the real C++ headers and the kernel's: a program that calls the function of
+# a file in each of core/, sys/ and shared/, and no more.
 stand_in_seat_helper() {
   local display="$1/src/org.solibre.display"
   rm -rf "${display:?}/seat-helper" "${display:?}/shared"
   mkdir -p "${display}/seat-helper/core" "${display}/seat-helper/sys" \
     "${display}/shared"
-  printf 'int main() { return 0; }\n' >"${display}/seat-helper/main.cc"
+  # It calls each, as the helper's link drops what nothing reaches.
+  printf 'int StandInCore();\nint StandInSys();\nint StandInShared();\n' \
+    >"${display}/seat-helper/main.cc"
+  printf 'int main() {\n  return StandInCore() + StandInSys() + StandInShared() > 99;\n}\n' \
+    >>"${display}/seat-helper/main.cc"
   printf 'int StandInCore() { return 1; }\n' \
     >"${display}/seat-helper/core/policy.cc"
   printf 'int StandInSys() { return 2; }\n' \

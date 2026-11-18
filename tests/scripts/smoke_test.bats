@@ -442,7 +442,7 @@ DOCKER
   export HOTPLUG_SETTLE=0.05 HOTPLUG_ORDER_WAIT=0.05 SMOKE_POLL=0.05
   export FALLBACK_WAIT=0
   # And the window steps need not wait for the pointer to settle.
-  export MOVE_SETTLE=0.02 MOVE_STEP_GAP=0.01
+  export MOVE_SETTLE=0.02 MOVE_STEP_GAP=0.01 MOVE_RECORD_SECONDS=0
   write_good_logs
 }
 

@@ -43,6 +43,10 @@ readonly MOVE_STEPS=10
 readonly MOVE_STEP_UNITS=30
 readonly MOVE_STEP_GAP="${MOVE_STEP_GAP:-0.1}"
 readonly MOVE_SETTLE="${MOVE_SETTLE:-0.3}"
+# The seconds the record may take to show a move: the core writes it at most
+# once a second (display-core's window record), so a read just after the release may
+# show an earlier step.
+readonly MOVE_RECORD_SECONDS="${MOVE_RECORD_SECONDS:-3}"
 # The most the core's log line may follow a kill by, in clock ticks (hundredths
 # of a second).
 readonly KILL_LOG_TICKS=200
@@ -162,6 +166,24 @@ smoke::await_state() {
 }
 
 #######################################
+# Wait until the record shows a window's column with the value, polling the
+# record.
+# Globals:
+#   WINDOWS
+# Arguments:
+#   The title, the column, the value and the seconds.
+#######################################
+smoke::await_field() {
+  local deadline=$((SECONDS + $4))
+  while :; do
+    smoke::windows || return 1
+    [[ "$(smoke::wfield "$1" "$2")" == "$3" ]] && return 0
+    ((SECONDS < deadline)) || return 1
+    sleep "${SMOKE_POLL}"
+  done
+}
+
+#######################################
 # Print the pids of the test clients, in the order they started: `One`'s then
 # `Two`'s.
 # Globals:
@@ -259,7 +281,7 @@ step_focus_by_click() {
 
 # R40: a window is moved by its title bar, 300 logical units down in ten steps.
 step_window_move() {
-  local x y old new step factor="${SMOKE_FACTOR}"
+  local x y old step factor="${SMOKE_FACTOR}"
   smoke::windows || return 1
   old="$(smoke::wfield One 4)"
   read -r x y < <(smoke::wpoint One title) || return 1
@@ -272,9 +294,8 @@ step_window_move() {
   done
   qmp::button false || return 1
   smoke::screen_matches window-moved 5 || return 1
-  smoke::windows || return 1
-  new="$(smoke::wfield One 4)"
-  [[ "${new}" -eq $((old + MOVE_STEPS * MOVE_STEP_UNITS * factor)) ]]
+  smoke::await_field One 4 "$((old + MOVE_STEPS * MOVE_STEP_UNITS * factor))" \
+    "${MOVE_RECORD_SECONDS}"
 }
 
 # R45, R47: a killed worker is caught, the other window carries on, and the

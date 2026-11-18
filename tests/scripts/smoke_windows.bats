@@ -7,7 +7,7 @@
 setup() {
   work="$(mktemp -d)"
   export SMOKE_POLL=0.01 FRAME_CLICK_HOLD=0 FRAME_CLICK_GAP=0 FRAME_CLICKS=3
-  export MOVE_SETTLE=0 MOVE_STEP_GAP=0
+  export MOVE_SETTLE=0 MOVE_STEP_GAP=0 MOVE_RECORD_SECONDS=0
   SMOKE_FACTOR=1
   SMOKE_SCREEN_W=1280
   SMOKE_SCREEN_H=800
@@ -88,6 +88,18 @@ qmp::button() { echo "button $1" >>"${work}/qmp"; }
   run smoke::await_state One gone 1
   [[ "${status}" -ne 0 ]]
   run smoke::await_state Missing ok 1
+  [[ "${status}" -ne 0 ]]
+}
+
+# Covers: scene-workers R40
+@test "a column of a window is awaited until the record shows its value" {
+  smoke::windows
+  first="$(smoke::wfield One 3)"
+
+  smoke::await_field One 3 "${first}" 1
+  run smoke::await_field One 3 "$((first + 1))" 0
+  [[ "${status}" -ne 0 ]]
+  run smoke::await_field Missing 3 "${first}" 0
   [[ "${status}" -ne 0 ]]
 }
 
