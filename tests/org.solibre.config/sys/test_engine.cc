@@ -222,14 +222,23 @@ class ScriptedServer {
   ScriptedServer(ScriptedServer &&) = delete;
   ScriptedServer &operator=(ScriptedServer &&) = delete;
 
+  // Whether the script has ended, without waiting for it.
+  bool Ended() {
+    if (child_ > 0 && ::waitpid(child_, &status_, WNOHANG) == child_) {
+      child_ = -1;
+    }
+    return child_ < 0;
+  }
+
   // Waits for the script to end, and says whether it found what it expected.
   bool Finished() {
-    int status = 0;
-    const pid_t child = std::exchange(child_, -1);
-    Expect(::waitpid(child, &status, 0) == child, "the server ends");
+    if (child_ > 0) {
+      Expect(::waitpid(child_, &status_, 0) == child_, "the server ends");
+      child_ = -1;
+    }
     // The wait macros come from headers behind <sys/wait.h>.
     // NOLINTBEGIN(misc-include-cleaner)
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    return WIFEXITED(status_) && WEXITSTATUS(status_) == 0;
     // NOLINTEND(misc-include-cleaner)
   }
 
@@ -243,6 +252,7 @@ class ScriptedServer {
 
   kit::UniqueFd listener_;
   pid_t child_;
+  int status_ = 0;
 };
 
 // A script that accepts one client, takes its handshake and hands it to `body`.
@@ -769,7 +779,8 @@ void TestASocketThatStopsReadingIsDroppedPast256KiBAndTheEditsGoAgainMerged() {
     FillBlobs(*config, fill);
   }
   FillBlobs(*config, 'z');
-  static_cast<void>(DispatchUntil(*config, 2500, [] { return false; }));
+  // The reconnect has the merged Edit once the script has read it.
+  CHECK(DispatchUntil(*config, 5000, [&] { return server.Ended(); }));
   config = std::unexpected(Error{});
   CHECK(server.Finished());
 }
@@ -887,11 +898,16 @@ void TestASocketThatIsFullForAWhileKeepsItsConnectionAndTheDescriptorWakes() {
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
         int writes = 0;
         std::optional<Write> last;
-        while (const auto write = NextWrite(peer, 2000)) {
+        while (writes < 9) {
+          last = NextWrite(peer, 3000);
+          if (!last.has_value()) {
+            break;
+          }
           ++writes;
-          last = write;
         }
+        // No tenth follows the ninth.
         return writes == 9 && last.has_value() &&
+               !NextWrite(peer, 300).has_value() &&
                last->keys.front().value ==
                    Value::String(std::string(kBlobBytes, 'i'));
       }));
@@ -904,7 +920,7 @@ void TestASocketThatIsFullForAWhileKeepsItsConnectionAndTheDescriptorWakes() {
   }
   // The server reads again after half a second: the socket can take more.
   Holds(Readable(config->EventFd(), 3000));
-  static_cast<void>(DispatchUntil(*config, 2500, [] { return false; }));
+  Holds(DispatchUntil(*config, 3000, [&] { return server.Ended(); }));
   config = std::unexpected(Error{});
   Holds(server.Finished());
 }

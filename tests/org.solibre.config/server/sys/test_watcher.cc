@@ -228,11 +228,17 @@ void TestAPathThatCannotBeWatchedYetIsWatchedOnTheNextWatch(
 void TestALostEventGivesEveryWatchedAddress(const ScratchTree &tree) {
   const Rig rig(tree);
   const auto [first, second] = WatchTwo(rig);
-  // More events than the kernel queues, each different so none is merged.
+  // More events than the kernel queues. A rename of one file back and forth
+  // makes two events a call, and the kernel never merges a move's events (each
+  // pair has a cookie of its own), where making that many files is slow.
   std::size_t queued = 16384;
   std::ifstream("/proc/sys/fs/inotify/max_queued_events") >> queued;
-  for (std::size_t index = 0; index <= queued; ++index) {
-    Put(rig.Folder() / ("n" + std::to_string(index)), "");
+  const fs::path ping = rig.Folder() / "ping";
+  const fs::path pong = rig.Folder() / "pong";
+  Put(ping, "");
+  for (std::size_t index = 0; index <= queued; index += 4) {
+    fs::rename(ping, pong);
+    fs::rename(pong, ping);
   }
   const std::vector<Address> touched = rig.watcher->Drain();
   CHECK(Has(touched, first));
