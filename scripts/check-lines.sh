@@ -50,12 +50,14 @@ rule_regex() {
       printf '(^|[[:space:];&|(])'
       printf '(curl|gpg|gpgv|sha256sum|tar|unzip)[[:space:]]'
       ;;
-    # Only pid1.c may signal other processes (kill or pidfd_send_signal), stop
-    # the machine or set the console log level, so the native tests of the
-    # other edges can't signal, stop or quiet the test host.
+    # Only pid1.c (and sweep.c, which is not among the checked edges) may
+    # signal other processes (kill or pidfd_send_signal, also by its syscall
+    # number), stop the machine or set the console log level, so the native
+    # tests of the other edges can't signal, stop or quiet the test host.
     pid1-only)
       printf '(^|[^a-z_])(kill|reboot|klogctl|pidfd_send_signal)'
       printf '[[:space:]]*\\('
+      printf '|(SYS_|__NR_)pidfd_send_signal'
       ;;
     # The recipe lines that build or install the shell components or the
     # image: the expensive steps, a compile, and the components' work

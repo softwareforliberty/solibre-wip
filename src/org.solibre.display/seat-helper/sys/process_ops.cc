@@ -59,7 +59,6 @@ constexpr int kCannotRestoreIdentity = 1;
 // A process's status file is read once, up to this size.
 constexpr std::size_t kStatusRead = 1024;
 // The lengths of the names of the two status lines read.
-constexpr std::size_t kStateName = 8;  // After the newline and the tab.
 constexpr std::size_t kUidName = 6;
 
 // The child waits for the parent's byte, so it never runs before its pidfd
@@ -156,8 +155,10 @@ int SocketOption(int fd, int option) {
 }
 
 // The real uid of the process whose status file is `path`, or nothing when it
-// is gone, unreadable or a zombie. The kernel writes its lines as
-// `Name:<tab>value`; the two read come well before the first thousand bytes.
+// is gone or unreadable. Whether it has ended is not the file's to say: a
+// leader that exited while its threads run shows `State: Z`. The kernel writes
+// its lines as `Name:<tab>value`; the uid comes well before the first
+// thousand bytes.
 std::optional<uid_t> ReadStatus(const std::string &path) {
   // open is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
@@ -169,10 +170,8 @@ std::optional<uid_t> ReadStatus(const std::string &path) {
     return std::nullopt;
   }
   const std::string_view text(buffer.data(), static_cast<std::size_t>(got));
-  const std::size_t state = text.find("\nState:\t");
   const std::size_t uids = text.find("\nUid:\t");
-  if (state == std::string_view::npos || uids == std::string_view::npos ||
-      text.size() <= state + kStateName) {
+  if (uids == std::string_view::npos) {
     return std::nullopt;
   }
   uid_t uid = 0;
@@ -182,7 +181,7 @@ std::optional<uid_t> ReadStatus(const std::string &path) {
   if (parsed.ec != std::errc()) {
     return std::nullopt;
   }
-  return text[state + kStateName] == 'Z' ? std::nullopt : std::optional(uid);
+  return uid;
 }
 
 // The pid a process folder's name gives; the names are digits alone.

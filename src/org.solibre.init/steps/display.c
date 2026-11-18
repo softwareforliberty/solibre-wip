@@ -9,6 +9,7 @@
 #include "../sys/console.h"
 #include "../sys/pid1.h"
 #include "../sys/process.h"
+#include "../sys/sweep.h"
 #include "display.h"
 
 #define PATH_BYTES 256
@@ -109,8 +110,9 @@ void display_step_end_leftovers(const struct pid1 *p, struct display *d,
 				     SOLIBRE_IDENTITY_DISPLAY_WORKER_UID,
 				     SOLIBRE_IDENTITY_APP_UID };
 	bool all = display_end_all(d, which);
-	int remaining = all ? pid1_end_uids(ALL, sizeof(ALL) / sizeof(ALL[0])) :
-			      pid1_end_uids(DISPLAY_ONLY, 1);
+	int remaining =
+		all ? sweep_end_uids(ALL, sizeof(ALL) / sizeof(ALL[0])) :
+		      sweep_end_uids(DISPLAY_ONLY, 1);
 
 	if (display_leftovers(d, remaining, now_ms))
 		console_say(&p->con,

@@ -59,9 +59,12 @@ Decisions, each with what wasn't chosen:
   it, and the effective set is restored from the permitted one. Not chosen:
   `CAP_KILL` (the user's decision); `kill` by pid, which races pid reuse.
 - **Ending an identity's processes reads `/virtual/processes`.** Each round
-  lists the pids whose `status` gives that real uid and isn't a zombie, opens
-  a pidfd for each, reads the `status` again and checks the pidfd is still
-  alive (so the second read was that process), then signals it as above. It
+  lists the pids whose `status` gives that real uid, opens a pidfd for each,
+  reads the `status` again and checks the pidfd is still alive (so the second
+  read was that process), then signals it as above. The `State:` line is not
+  read: a leader that exited while its threads run shows `Z`, and only the
+  pidfd, which is readable once the whole thread group has ended, says a
+  process is gone. Init's sweep (R52, R53) judges the same way. It
   repeats every 50 ms, reaping the helper's own children, until none remains
   or 5 seconds pass. Not chosen: a sweeper child calling `kill(-1, SIGKILL)`
   as the identity, since `kill(-1, 0)` succeeds while any other process
@@ -665,7 +668,7 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     `display_leftovers(d, remaining, now_ms)` records each round, and gives
     `WAIT` 100 ms until none remains or 5 s pass, then whether to print
     R54's line.
-  - `sys/pid1.c`: `pid1_end_uids(const uid_t *, n) -> int`, the number still
+  - `sys/pid1.c`: `sweep_end_uids(const uid_t *, n) -> int`, the number still
     alive after one round of `SIGKILL` over `/virtual/processes`, with the
     pidfd recheck of [Approach](#approach). It stays the only signaller.
   - `steps/display.c`: runs the rounds and prints R54's line.
@@ -853,7 +856,7 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
   `SeatSession` ends every `display-worker` and `app` process, then takes
   the devices back (R13's order), before its next `accept`. A new core starts the apps again.
 - **Display restarts** (R52 to R54): init's loop gets `END_LEFTOVERS`, runs a
-  round of `pid1_end_uids`, and waits, then starts the process.
+  round of `sweep_end_uids`, and waits, then starts the process.
 - **Generation** (R2, R3, R58): the schema's stamp runs `protogen`, which
   writes only the outputs that changed, so only their includers recompile.
 
@@ -1200,3 +1203,4 @@ folders under their new paths.
 | 2026-11-17 | Smoke test | `worker killed` reads the kernel log; steps that end the core or helper wait 11 s in clock ticks; the helpers live in `scripts/smoke-windows.sh` and name a part's point, not its box. | The spec's Smoke test changes; spike-1 spec-reviewer 2 and 35; building 6.3. |
 | 2026-11-17 | Gates and tests | Mull and gcovr reach the generated codecs: the codecs' tests name them as their Mull subject (`TEST_SUBJECT_<program>`, several sources joined by commas, which `mull_score.py` and the audit's `includePaths` take), `test_transport` and `test_sealed` get `shared/transport.cc` and `sealed.cc`, and `gcovr.cfg` filters `build/obj/protogen/protocol/` in. The spike's open risk about the floors over the codecs is closed. | Building 6.7: the plan's open item (spiker; spike-1 spec-reviewer 8). |
 | 2026-11-17 | Shared transport, seat helper, display core (`app_socket`), worker (`reconnect`), test client (`connection`) | The sockets' mechanics move into the shared transport: `BindAt`, `ConnectTo`, `ListenAt`, `Peer` and `AcceptPeer`, which the four programs had each written; the helper's `Accept` and the client's `ConnectTo` go. Q4's count falls by what the helper's `listener.cc` held. | Building 6.7: the audit's duplication check (jscpd) found the four copies. |
+| 2026-11-18 | Seat helper (`process_ops`), init (`pid1`) | Both sweeps decide that a process has ended from its pidfd, not from `State: Z`; `ReadStatus` and `read_uid` read the real uid alone, and init's sweep moves from `pid1.c` to `sweep.c` (`sweep_end_uids`, and `sweep_end_uids_in`, which sweeps another processes folder so a native test can run it, and whose Mull subject is its own file). | Rebuild review 1: a leader that exits while its threads run shows `Z` and was skipped, so a process of `app` or `display` outlived R13, R52 and R53. |

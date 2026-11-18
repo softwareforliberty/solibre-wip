@@ -334,6 +334,10 @@ check_line_in() {
   [[ "${status}" -eq 1 ]]
   check_line pid1-only "${tab}pidfd_send_signal (fd, SIGKILL, NULL, 0);"
   [[ "${status}" -eq 1 ]]
+  check_line pid1-only "${tab}syscall(SYS_pidfd_send_signal, fd, 9, NULL, 0);"
+  [[ "${status}" -eq 1 ]]
+  check_line pid1-only "${tab}syscall(__NR_pidfd_send_signal, fd, 9, 0, 0);"
+  [[ "${status}" -eq 1 ]]
 }
 
 @test "pid1-only passes a name that only contains kill, reboot or klogctl" {

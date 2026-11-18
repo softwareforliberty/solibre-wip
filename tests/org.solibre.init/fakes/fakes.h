@@ -78,8 +78,8 @@ struct fake {
 	int power_err;	  // what pid1_power returns, negative or 0
 	int level_err;	  // what pid1_console_level returns, negative or 0
 	int cad_err;	  // what pid1_disable_cad returns, negative or 0
-	int remaining[FAKE_SCRIPT]; // per pid1_end_uids call: how many it left
-	size_t end_rounds;	    // how many times pid1_end_uids ran
+	int remaining[FAKE_SCRIPT]; // per sweep_end_uids call: how many it left
+	size_t end_rounds;	    // how many times sweep_end_uids ran
 
 	size_t scans;	       // how many times blockdev_scan ran
 	int finished;	       // how many times pid1_finish ran

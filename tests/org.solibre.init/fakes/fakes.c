@@ -15,6 +15,7 @@
 #include "../../../src/org.solibre.init/sys/pid1.h"
 #include "../../../src/org.solibre.init/sys/process.h"
 #include "../../../src/org.solibre.init/sys/rootfs.h"
+#include "../../../src/org.solibre.init/sys/sweep.h"
 #include "fakes.h"
 
 struct fake fake;
@@ -155,7 +156,7 @@ int pid1_signal(pid_t pid, int sig)
 	return 0;
 }
 
-int pid1_end_uids(const uid_t *uids, size_t n)
+int sweep_end_uids(const uid_t *uids, size_t n)
 {
 	char list[64] = "";
 
