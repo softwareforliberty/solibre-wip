@@ -60,15 +60,27 @@ Decisions, each with what wasn't chosen:
   `CAP_KILL` (the user's decision); `kill` by pid, which races pid reuse.
 - **Ending an identity's processes reads `/virtual/processes`, after a
   `kill(-1)`.** Each round starts with a short-lived child for each identity:
-  it calls `setresuid` to that identity's uid for the real, effective and
-  saved ids, which also leaves it no capability, and then `kill(-1,
-  SIGKILL)`, and the sweeper waits for it. The kernel delivers that signal to
+  it calls `setresuid(sweeper, uid, sweeper)`, the `display-sweeper` uid
+  as real and saved id and that identity's as the effective one, which also
+  leaves it no capability, and then `kill(-1, SIGKILL)`, and the sweeper
+  waits for it, at most 1 second and in a way that sees a stop; a child that
+  is stopped or late is sent `SIGKILL` (init: `kill` on its own unreaped
+  child, with `CAP_KILL`; the helper: `SignalAs` on a pidfd it opened right
+  after the `fork`, as the sweeper) and reaped, and the round is counted as
+  not clear, so the count round never ends the sweep. A process of the
+  identity can't signal the child (it is not its real or saved uid, which are
+  the sweeper's, and no process runs as the sweeper but such children), so
+  it can't stop it. The init child and the helper child share the sweeper's
+  real uid, so each one's `kill(-1, SIGKILL)` can end the other: the other's
+  parent sees a child ended by a signal and counts the round as not clear, and
+  the next round makes a new child. Neither can hang, since only `SIGKILL` is
+  ever sent between them. The kernel delivers that signal to
   every process except pid 1 and the sender, with the process list locked,
   and a `fork` that races a fatal signal is aborted, so a process that forks
   and ends its parent in a loop cannot change pid faster than it. What it may
   signal is the kernel's rule: a target whose real or saved uid equals the
-  sender's real or effective one, so the processes of that uid and no
-  others (the helper's real and saved uids are 0, and only its effective uid
+  sender's real or effective one, so the processes of that uid, those of
+  the sweeper (only these children) and no others (the helper's real and saved uids are 0, and only its effective uid
   changes in `Signal`, which the rule does not read). The groups need no
   change, as only uids count. The count then lists the pids whose
   `status` gives that real uid, opens a pidfd for each, reads the `status`
@@ -689,10 +701,15 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
     R54's line; a round whose scope is wider than the one before (`all`)
     starts the 5 seconds again.
   - `sys/sweep.c`: `sweep_end_uids(const uid_t *, n) -> int`: one
-    `kill(-1, SIGKILL)` child for each uid (`sweep_kill_all`), then
-    `sweep_end_uids_in`, which gives the number still alive after one round
-    of `SIGKILL` over `/virtual/processes`, with the pidfd recheck of
-    [Approach](#approach). It stays the only signaller.
+    `kill(-1, SIGKILL)` child for each uid (`sweep_kill_all`, which gives
+    whether every child ended by itself within 1 second; one that was
+    stopped, late or killed is killed and reaped), then `sweep_end_uids_in`,
+    which gives the number still alive after one round of `SIGKILL` over
+    `/virtual/processes`, with the pidfd recheck of
+    [Approach](#approach); the result is that number, and one more when a
+    child was not done. `sweep_kill_all_with` and `sweep_end_uids_with` take
+    what the child does, so a test can make it stop or wait. It is the only
+    signaller besides `pid1.c`.
   - `steps/display.c`: runs the rounds and prints R54's line.
 
 ### Bundle files
@@ -1172,7 +1189,8 @@ folders under their new paths.
   `check-seat-imports.sh`, with the allowlist given above.
 - **The helper and the test client link only libc and libc++** (audit):
   `edition_image.bats`, from `NEEDED`.
-- **Only `pid1.c` signals in init:** `pid1-only` also matches `pidfd_send_signal`.
+- **Only `pid1.c` and `sweep.c` signal in init:** `pid1-only` also matches
+  `pidfd_send_signal`; it covers the edges' files, and `sweep.c` is not one.
 - **The helper stays small** (Q4): `seat helper size`.
 - **No path literal:** the opengrep rule covers the new C++.
 
@@ -1237,3 +1255,4 @@ folders under their new paths.
 | 2026-11-18 | Seat helper (`process_ops`), Init (`sys/sweep.c`), Gates and tests (`check-seat-imports.sh`) | Each round of both sweeps starts with a child per identity that calls `setresuid` and `kill(-1, SIGKILL)`; the helper's imports gain `kill`. | The user's decision of 2026-11-18 on rebuild review 2 security-reviewer 1: a process that forks and ends its parent in a loop outlived the pidfd sweeps. |
 | 2026-11-18 | Test client (`core/client.h`, `sys/serve`) | The test client's argument rule is `TitleOf`, its first-message rule is in `Client::Handle`, and its loop is `Serve` in `sys/serve`; `main.cc` only wires. | Rebuild review 2 architecture-reviewer 1: the design still described the layout before rebuild review 1's fixes. |
 | 2026-11-18 | Display core (`display_model`, `workers`) | `Kill` gains `kCrashQuiet`: `EndWorker` marks a worker whose crash kill is under way with it, and `OnEnded` prints the crash's `WorkerEndedMessage` for it and starts no worker. | Rebuild review 3 bug-reviewer 3 (R47): R41's removal had silenced a crash's line. |
+| 2026-11-18 | Seat helper (`process_ops`), Init (`sys/sweep.c`), Gates (`pid1-only`) | The kill-all children are `setresuid(sweeper, identity, sweeper)` with the new `display-sweeper` identity; the parents wait with a 1-second deadline that sees a stop, kill a stopped or late child, and count the round as not clear (`sweep_kill_all` and `sweep_end_uids` give `bool` and a count with one more; test seams `sweep_kill_all_with` and `sweep_end_uids_with`). `sys/sweep.c` is named beside `pid1.c` as a signaller. | The user's decision of 2026-11-18 on rebuild review 3 security-reviewer 1, bug-reviewer 1 and 2, and spec-reviewer 1. |

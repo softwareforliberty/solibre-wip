@@ -4,6 +4,7 @@
 #ifndef SYS_SWEEP_H
 #define SYS_SWEEP_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <sys/types.h>
 
@@ -20,7 +21,8 @@
  * while its threads run shows `State: Z`, and is still ended here. The only
  * caller of pidfd_send_signal.
  *
- * Return: How many such processes are still alive after the round. A process
+ * Return: How many such processes are still alive after the round, and one
+ * more when `sweep_kill_all()` was not done. A process
  * that has ended and is not yet reaped counts as gone: init reaps its own
  * children.
  */
@@ -33,13 +35,26 @@ int sweep_end_uids(const uid_t *uids, size_t n);
  * @uids: The real uids.
  * @n: How many.
  *
- * For each uid, a child takes the uid as its real, effective and saved id,
- * which leaves it no capability, and calls `kill(-1, SIGKILL)`: the kernel
- * signals every process whose real or saved uid is the uid, with the process
- * list locked, and a fork that races a fatal signal fails. Nothing else is
- * signalled. The caller needs CAP_SETUID, and waits for each child.
+ * For each uid, a child takes the uid as its effective uid and the
+ * display-sweeper identity's as its real and saved ones, which leaves it no
+ * capability and out of reach of every process of the uid, and calls
+ * `kill(-1, SIGKILL)`: the kernel signals every process whose real or saved uid
+ * is the uid or the sweeper's, with the process list locked, and a fork that
+ * races a fatal signal fails. Nothing else is signalled. The caller needs
+ * CAP_SETUID and CAP_KILL, and waits for each child up to one second: a child
+ * that is stopped, late or ended by a signal (the helper's own child, which has
+ * the same real uid, can end it) is killed and reaped.
+ *
+ * Return: Whether every child ended by itself in time; when not, the round
+ * did not necessarily finish.
  */
-void sweep_kill_all(const uid_t *uids, size_t n);
+bool sweep_kill_all(const uid_t *uids, size_t n);
+
+/** sweep_kill_all_with() - sweep_kill_all() with what the child does left to the caller, for a test. */
+bool sweep_kill_all_with(const uid_t *uids, size_t n, void (*action)(void));
+
+/** sweep_end_uids_with() - sweep_end_uids() with what the child does left to the caller, for a test. */
+int sweep_end_uids_with(const uid_t *uids, size_t n, void (*action)(void));
 
 /**
  * sweep_end_uids_in() - sweep_end_uids() over another processes folder, so

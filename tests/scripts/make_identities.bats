@@ -63,13 +63,13 @@ teardown() {
 
 @test "a changed uid replaces the header" {
   make -C "${work}" _headers
-  sed -i 's/uid=102 gid=102/uid=103 gid=102/' "${work}/config/identities.kdl"
+  sed -i 's/uid=102 gid=102/uid=104 gid=102/' "${work}/config/identities.kdl"
   touch -t 203001010000 "${work}/config/identities.kdl"
 
   run make -C "${work}" _headers
 
   [[ "${status}" -eq 0 ]]
-  grep -qx '#define SOLIBRE_IDENTITY_APP_UID 103' "${work}/${header}"
+  grep -qx '#define SOLIBRE_IDENTITY_APP_UID 104' "${work}/${header}"
 }
 
 @test "a deleted header is generated again, and a second run does nothing" {

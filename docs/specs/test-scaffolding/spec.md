@@ -212,10 +212,11 @@ empty, so the lines printed show that the earlier steps ran.
   reuse them (R32). The containers that run the programs and the listing
   are read-only, `--network none`, with `--cap-drop ALL` and
   `--security-opt no-new-privileges`, adding back only `CHOWN`, `SETUID`,
-  `SETGID`, `DAC_OVERRIDE`, `FOWNER`, `NET_ADMIN`, `MKNOD` and `SETPCAP`,
+  `SETGID`, `DAC_OVERRIDE`, `FOWNER`, `NET_ADMIN`, `MKNOD`, `SETPCAP` and `KILL`,
   which the sys tests' root path needs (a real run failed without each of the
-  first five; the seat helper's lookup test makes device nodes, and its
-  privileges test drops the bounding set); `audit.bats` shows the flags.
+  first five; the seat helper's lookup test makes device nodes, its
+  privileges test drops the bounding set, and init's sweep test ends a
+  stopped child of another user); `audit.bats` shows the flags.
 - **R27:** After this task `c mutation tests` passes: the rebuild adds
   cases to the C test programs (and to the fakes, where a case needs a
   result they can't script yet) until each R17 program scores at least
@@ -519,3 +520,4 @@ None.
 | 2026-11-10 | R28 | The listed `blockdev.c` mutant is at line 32, where the source has it now. | Found by mutating the whole init: the entry was stale, as a diff-scoped Mull never looked. |
 | 2026-11-13 | R20 | The read-only containers also keep `NET_ADMIN` (already added by the audit), `MKNOD` and `SETPCAP`. | display-core fix round (display-core Q1, and its Scope): `seat-sys/test_lookup` failed its warm-up run without `MKNOD`, and `seat-sys/test_privileges` could take only one of its two outcomes without `SETPCAP`. |
 | 2026-11-14 | R20, R30 | The build objects volume is `myfoss-os-build-obj$S`, where `$S` is the checkout suffix (empty in the main checkout, `-<name>-<hash6>` in a linked worktree). | parallel-checkouts R27: each worktree has its own Docker names. |
+| 2026-11-18 | R20 | The read-only containers also keep `KILL`. | scene-workers R52: init's `sys/test_sweep` makes a kill-all child stop and expects init to kill it, which needs `CAP_KILL` as init has it. |

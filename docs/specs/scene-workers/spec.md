@@ -440,9 +440,13 @@ the developer through `make run` and `make smoke-test`.
 - **R51:** Init's display supervision holds as display-core R32 to R37 say,
   with R52 to R54 added.
 - **R52:** Before each start of the core after its first in the boot, init
-  ends the processes of `display`: in each round, R13's `kill(-1, SIGKILL)`
-  from a child that has taken `display`'s ids (with the same coverage), then
-  the count over `/virtual/processes`.
+  ends the processes of `display`: in each round, `kill(-1, SIGKILL)` from a
+  child that has taken `display`'s uid as its effective uid and the
+  `display-sweeper` identity's as its real and saved ones, with R13's
+  coverage and protection, then the count over `/virtual/processes`. Init
+  waits for the child for at most 1 second, and one that is stopped, late
+  or ended by a signal it kills and reaps and counts as one process
+  remaining in that round, so the round is not the last.
 - **R53:** Before each start of the helper after its first in the boot,
   and before it releases `tty1` after a display failure (display-core R35),
   init ends the processes of `display`, `display-worker` and `app`, in each
@@ -901,8 +905,8 @@ passes only when no process then runs as `display`, `display-worker` or
   `config/identities.kdl`; the sandbox helper `src/org.solibre.sandbox`;
   our libudev `src/org.solibre.udev`; Python tools import as
   `tools.<pkg>` and run as `python -m tools.<pkg>`.
-- **Init:** C99, static, on the container's glibc; only `sys/pid1.c`
-  signals processes.
+- **Init:** C99, static, on the container's glibc; only `sys/pid1.c` and
+  `sys/sweep.c` (R52 and R53's sweep) signal processes.
 - **Generator:** Python, reading KDL through `tools/kdlnodes`.
 - **Host:** as display-core.
 
@@ -1009,12 +1013,34 @@ passes only when no process then runs as `display`, `display-worker` or
   restarts a minute.
 - User decision, a process that forks faster than the sweep (R13, R52, R53;
   rebuild review 2 security-reviewer, 2026-11-18): the sweeps' `kill(-1,
-  SIGKILL)` from a child of each identity closes it, for `app`,
-  `display-worker` and `display` alike, in place of recording it as a risk.
+  SIGKILL)` from a child for each identity (its ids as the next decision
+  gives them) closes it, for `app`, `display-worker` and `display` alike, in
+  place of recording it as a risk.
   The count over `/virtual/processes` stays, since `kill(-1, 0)` succeeds
   while any other process exists and so cannot say when none remains. Not
   chosen: `RLIMIT_NPROC` (a loop never holds more than two processes); a
   cgroup for each identity.
+- User decision, the sweeps' own identity (R13, R52, R53; rebuild review 3
+  security-reviewer 1 and bug-reviewer 1 and 2, 2026-11-18): a child that
+  held the swept identity as its real and saved id could be stopped by any
+  process of that identity (`kill(-1, SIGSTOP)` in a loop), and the pid 1 or
+  helper that waited for it then waited for ever. Both children, init's
+  and the helper's, take the new `display-sweeper` identity (uid 103, gid
+  103, in `config/identities.kdl`; no process runs as it but these
+  children) as their real and saved uid and the swept identity as their
+  effective uid, `setresuid(sweeper, identity, sweeper)`, which leaves
+  them no capability. The kernel lets such a sender signal the processes
+  whose real or saved uid is the identity's or the sweeper's, and lets only
+  a process of the sweeper's signal it, so no swept process can stop it. As
+  a second guard each waits for the child for at most 1 second, in a way
+  that sees a stop, kills a child that is stopped or late (init with
+  `CAP_KILL`, the helper through its pidfd as the sweeper, as R11 signals),
+  reaps it and counts the round as not clear, so the count's round is not
+  the last. Init's and the helper's children share the sweeper's real uid, so
+  they may end each other with their `SIGKILL`: that is a child ended by a
+  signal, a round not clear, and the next round makes a new child, so neither
+  sweep waits for the other or stops. Not chosen: uid 0 (every root process
+  would be reached); a pid wait without a deadline.
 - User decision, the restart (R47, spike): a crashed worker's replacement
   starts at once, and the smoke test sees the crash in the kernel log, not
   on screen. Not chosen: a 3-second delay, which the spike tried so that a
@@ -1071,3 +1097,4 @@ None.
 | 2026-11-18 | R13, R52, R53, Assumptions | Each round of both sweeps starts with a `kill(-1, SIGKILL)` from a child of each identity (with its real, effective and saved ids); the fork-loop risk leaves the known risks, and a User decision entry is added. The kernel-log entry now says the descriptors can be read as well as written and share one rate limit; the helper-priority entry names niceness, scheduling policy, affinity and I/O priority. | The user's decision of 2026-11-18 on rebuild review 2 security-reviewer 1, 2 and 4: a process that forks and exits its parent in a loop changes pid faster than a sweep can list and signal. |
 | 2026-11-18 | Q2, R63, Smoke test (`worker identities`) | Q2 names the two folders `ResolveDevicePath` reads on the way in; R63 says which smoke rows check which part; `worker identities` holds every `workers/<pid>` entry to the mode and group. | Rebuild review 2 spec-reviewer 3, test-reviewer 1, spec-reviewer 2: the words and the checks differed. |
 | 2026-11-18 | R47 | A crash's kill already under way when R41 removes the worker's last window still prints the crash's line (and starts no new worker). | Rebuild review 3 bug-reviewer 3: the line R47 promises for a crash was lost to R41's removal. |
+| 2026-11-18 | R52, R53, Init constraint, Assumptions | The kill-all children take the new `display-sweeper` identity (103) as their real and saved uid and the swept identity as their effective one, so no swept process can stop them; init waits at most 1 second, kills a stopped or late child, and counts that round as not clear. A User decision entry says so; the earlier fork-loop entry points to it. The Init constraint names `sys/sweep.c` beside `sys/pid1.c`. | The user's decision of 2026-11-18 on rebuild review 3 security-reviewer 1, bug-reviewer 1 and 2, and spec-reviewer 1: a process of the swept identity could stop the child and hang pid 1, and sweep.c signals. |

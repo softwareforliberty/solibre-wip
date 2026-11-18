@@ -30,12 +30,13 @@ readonly BASE_BRANCH="master"
 # unprivileged user. A real run of the C mutation tests failed without any of
 # the first five; the uevent test sends to a netlink socket, which needs the
 # sixth, the seat helper's lookup test makes character device nodes, which
-# needs the seventh, and its privileges test drops the bounding set, which
-# needs the eighth.
+# needs the seventh, its privileges test drops the bounding set, which needs
+# the eighth, and init's sweep test (scene-workers R52) ends a stopped child
+# of another user, which needs the ninth.
 readonly KEPT_CAPS=(
   --cap-add CHOWN --cap-add SETUID --cap-add SETGID
   --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add NET_ADMIN
-  --cap-add MKNOD --cap-add SETPCAP
+  --cap-add MKNOD --cap-add SETPCAP --cap-add KILL
 )
 readonly MUTATION_MIN=80
 

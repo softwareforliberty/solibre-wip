@@ -6,3 +6,4 @@
 identity "display" uid=100 gid=100
 identity "display-worker" uid=101 gid=101
 identity "app" uid=102 gid=102
+identity "display-sweeper" uid=103 gid=103

@@ -19,6 +19,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <solibre/identities.h>
+
 #include "../../../src/org.solibre.init/sys/sweep.h"
 #include "../../support/check.h"
 
@@ -26,6 +28,9 @@
 #define OTHER_UID 61002
 #define THIRD_UID 61003
 #define SWEEPER_UID 61009
+#define KILL_ALL_UID SOLIBRE_IDENTITY_DISPLAY_SWEEPER_UID
+#define BOUND_SECONDS 20
+#define STOPPER_ROUNDS 4
 #define LOOP_SECONDS 3
 #define LOOP_PROCESSES 4000
 #define LOOP_START_ROUNDS 3
@@ -115,6 +120,37 @@ static void sleep_a_little(void)
 	nanosleep(&pause_for, NULL);
 }
 
+/* Whether the real uid of `pid` is `uid`, as its status says now. */
+static bool has_real_uid(pid_t pid, uid_t uid)
+{
+	char path[PATH_BYTES];
+	char text[STATE_BYTES * 4] = "";
+	unsigned int real = 0;
+	const char *line;
+	FILE *file;
+
+	/* Flawfinder: ignore */
+	snprintf(path, sizeof(path), PROCESSES "/%d/status", pid);
+	file = fopen(path, "r");
+	if (!file)
+		return false;
+	fread(text, 1, sizeof(text) - 1, file);
+	fclose(file);
+	line = strstr(text, "\nUid:");
+	return line && sscanf(line, "\nUid:\t%u", &real) == 1 && real == uid;
+}
+
+/* Waits until the forked `pid` has taken `uid`: a process still root when a
+ * kill-all runs is not one the kill-all reaches, with nothing wrong in the
+ * code. */
+static void await_user(pid_t pid, uid_t uid)
+{
+	for (int tries = 0; tries < SETTLE_TRIES && !has_real_uid(pid, uid);
+	     tries++)
+		sleep_a_little();
+	CHECK(has_real_uid(pid, uid));
+}
+
 /* Whether the status of `pid` has a `Z` on its `State:` line. */
 static bool says_zombie(pid_t pid)
 {
@@ -176,7 +212,8 @@ static void a_process_of_another_user_is_left_alone(void)
 	const pid_t ours = fork_as(LISTED_UID, false);
 	const pid_t other = fork_as(OTHER_UID, false);
 
-	sleep_a_little();
+	await_user(ours, LISTED_UID);
+	await_user(other, OTHER_UID);
 	CHECK(sweep_as(LISTED_UID) <= 1);
 	CHECK(is_killed(LISTED_UID, ours));
 	CHECK(kill_as(OTHER_UID, other, 0) == 0);
@@ -284,7 +321,7 @@ static void every_listed_user_is_swept(void)
 	const uid_t both[] = { OTHER_UID, LISTED_UID };
 	const pid_t ours = fork_as(LISTED_UID, false);
 
-	sleep_a_little();
+	await_user(ours, LISTED_UID);
 	(void)sweep_over(PROCESSES, LISTED_UID, both, 2);
 	CHECK(is_killed(LISTED_UID, ours));
 }
@@ -423,7 +460,7 @@ a_process_that_forks_and_ends_its_parent_in_a_loop_is_ended_by_the_kill_all(
 
 	start_fork_loop(listed);
 	CHECK(any_process_of(listed));
-	sweep_kill_all(&listed, 1);
+	CHECK(sweep_kill_all(&listed, 1));
 	CHECK(none_within_a_little(listed));
 	end_all_of(listed);
 }
@@ -434,7 +471,7 @@ static void a_round_of_the_sweep_ends_such_a_loop_too(void)
 
 	start_fork_loop(listed);
 	CHECK(any_process_of(listed));
-	(void)sweep_end_uids(&listed, 1);
+	CHECK(sweep_end_uids(&listed, 1) == 0);
 	CHECK(none_within_a_little(listed));
 	end_all_of(listed);
 }
@@ -446,8 +483,10 @@ static void the_kill_all_ends_every_listed_user_and_no_other(void)
 	const pid_t theirs = fork_as(OTHER_UID, false);
 	const pid_t third = fork_as(THIRD_UID, false);
 
-	sleep_a_little();
-	sweep_kill_all(both, 2);
+	await_user(ours, LISTED_UID);
+	await_user(theirs, OTHER_UID);
+	await_user(third, THIRD_UID);
+	CHECK(sweep_kill_all(both, 2));
 	CHECK(is_killed(LISTED_UID, ours));
 	CHECK(is_killed(OTHER_UID, theirs));
 	CHECK(kill_as(THIRD_UID, third, 0) == 0);
@@ -476,7 +515,7 @@ static void the_kill_all_signals_nothing_when_it_cannot_become_the_user(void)
 		bystander = fork();
 		if (bystander == 0)
 			wait_for_a_signal(NULL);
-		sleep_a_little();
+		/* Both are THIRD_UID's from the fork on. */
 		sweep_kill_all(&listed, 1);
 		sleep_a_little();
 		/* It is still alive when the wait finds no change. */
@@ -485,6 +524,168 @@ static void the_kill_all_signals_nothing_when_it_cannot_become_the_user(void)
 	CHECK(caller > 0 && waitpid(caller, &status, 0) == caller);
 	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 	end_all_of(THIRD_UID);
+}
+
+/* Runs `fn` in a process of its own that is ended after BOUND_SECONDS; whether
+ * it came back in time. A sweep that waits for ever on a stopped child makes
+ * this false, not the test hang. */
+static bool returns_within_the_bound(void (*fn)(void))
+{
+	int status = 0;
+	pid_t runner;
+
+	fflush(NULL);
+	runner = fork();
+	if (runner == 0) {
+		alarm(BOUND_SECONDS);
+		fn();
+		_exit(0);
+	}
+	CHECK(runner > 0 && waitpid(runner, &status, 0) == runner);
+	return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+/* A process of `uid` that stops every process it may signal, as fast as it
+ * can, until it is ended. */
+static pid_t start_stopper(uid_t uid)
+{
+	pid_t child = fork();
+
+	if (child == 0) {
+		if (setresuid(uid, uid, uid))
+			_exit(1);
+		for (;;)
+			kill(-1, SIGSTOP);
+	}
+	CHECK(child > 0);
+	return child;
+}
+
+static void sweep_the_listed_user_once(void)
+{
+	const uid_t listed = LISTED_UID;
+
+	(void)sweep_end_uids(&listed, 1);
+}
+
+/*
+ * The kill-all child is not one the swept user may signal: its real and saved
+ * ids are the sweeper's. A user's processes that stop everything they can
+ * reach, with a fork loop beside them, do not hold the sweep, and it ends them.
+ */
+static void a_process_that_stops_what_it_can_does_not_hold_the_sweep(void)
+{
+	const uid_t listed = LISTED_UID;
+
+	for (int round = 0; round < STOPPER_ROUNDS; round++) {
+		pid_t stoppers[2];
+		bool in_time;
+
+		start_fork_loop(listed);
+		stoppers[0] = start_stopper(listed);
+		stoppers[1] = start_stopper(listed);
+		in_time = returns_within_the_bound(sweep_the_listed_user_once);
+		CHECK(in_time);
+		if (!in_time) {
+			/* The stoppers would stop the cleanup's own process. */
+			kill_as(listed, stoppers[0], SIGKILL);
+			kill_as(listed, stoppers[1], SIGKILL);
+			break;
+		}
+		CHECK(none_within_a_little(listed));
+	}
+	end_all_of(listed);
+}
+
+static void stop_in_place(void)
+{
+	raise(SIGSTOP);
+}
+
+static void wait_for_ever(void)
+{
+	for (;;)
+		pause();
+}
+
+static void end_in_place(void)
+{
+	raise(SIGKILL);
+}
+
+static bool round_was_done;
+static int round_remaining;
+
+static void a_stopped_child_is_ended_and_the_round_is_not_done(void)
+{
+	const uid_t listed = LISTED_UID;
+
+	round_was_done = sweep_kill_all_with(&listed, 1, stop_in_place);
+}
+
+static void a_late_child_is_ended_and_the_round_is_not_done(void)
+{
+	const uid_t listed = LISTED_UID;
+
+	round_was_done = sweep_kill_all_with(&listed, 1, wait_for_ever);
+}
+
+static void a_child_that_is_killed_is_not_done(void)
+{
+	const uid_t listed = LISTED_UID;
+
+	round_was_done = sweep_kill_all_with(&listed, 1, end_in_place);
+}
+
+static void a_round_with_a_child_not_done_counts_it(void)
+{
+	const uid_t listed = LISTED_UID;
+
+	round_remaining = sweep_end_uids_with(&listed, 1, stop_in_place);
+}
+
+/* The child's result is read in the process that ran it, so it is carried back
+ * by the exit status. */
+static void expect_not_done(void (*round)(void))
+{
+	int status = 0;
+	pid_t runner;
+
+	fflush(NULL);
+	runner = fork();
+	if (runner == 0) {
+		alarm(BOUND_SECONDS);
+		round_was_done = true;
+		round();
+		_exit(round_was_done ? 1 : 0);
+	}
+	CHECK(runner > 0 && waitpid(runner, &status, 0) == runner);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	CHECK(none_within_a_little(KILL_ALL_UID));
+}
+
+static void a_child_that_stops_or_is_late_or_killed_is_ended_and_not_done(void)
+{
+	expect_not_done(a_stopped_child_is_ended_and_the_round_is_not_done);
+	expect_not_done(a_late_child_is_ended_and_the_round_is_not_done);
+	expect_not_done(a_child_that_is_killed_is_not_done);
+}
+
+static void a_round_whose_child_is_not_done_still_remains(void)
+{
+	int status = 0;
+	pid_t runner;
+
+	fflush(NULL);
+	runner = fork();
+	if (runner == 0) {
+		alarm(BOUND_SECONDS);
+		a_round_with_a_child_not_done_counts_it();
+		_exit(round_remaining == 1 ? 0 : 1);
+	}
+	CHECK(runner > 0 && waitpid(runner, &status, 0) == runner);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	CHECK(none_within_a_little(KILL_ALL_UID));
 }
 
 /* The cases, run by a process of their own: a kill-all that went wrong in the
@@ -512,6 +713,9 @@ static void run_cases(void)
 	a_round_of_the_sweep_ends_such_a_loop_too();
 	the_kill_all_ends_every_listed_user_and_no_other();
 	the_kill_all_signals_nothing_when_it_cannot_become_the_user();
+	a_process_that_stops_what_it_can_does_not_hold_the_sweep();
+	a_child_that_stops_or_is_late_or_killed_is_ended_and_not_done();
+	a_round_whose_child_is_not_done_still_remains();
 }
 
 int main(void)

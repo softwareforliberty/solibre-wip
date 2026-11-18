@@ -217,6 +217,7 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
 | `display` | 100 | 100 | the display core |
 | `display-worker` | 101 | 101 | every scene worker |
 | `app` | 102 | 102 | every app |
+| `display-sweeper` | 103 | 103 | the short-lived children that end every process of the other three (scene-workers R13, R52, R53), and nothing else |
 
 ### Identities file
 
@@ -419,3 +420,4 @@ None.
 | 2026-11-11 | R24, Assumptions | gui.md gives the core's root powers to a seat helper started by init as root; its Open items keep only the runtime folder's owners and modes, and the `CONFIG_IA32_EMULATION` line. | The user chose the seat helper over init taking the requests and over capabilities on the core. |
 | 2026-11-16 | R10 | `sandbox_enter_args` runs a call only when an argument holds one of the rule's values. | scene-workers R56: the worker's `fcntl` runs only with `F_GET_SEALS` and `F_ADD_SEALS`. |
 | 2026-11-16 | R12 | `sandbox_enter_args` returns `-EINVAL` for a bad argument rule, naming each case. | scene-workers R56 and spike-2 spec-reviewer 3. |
+| 2026-11-18 | Identities | The table gains `display-sweeper` (103, 103), the identity of the kill-all children of scene-workers R13, R52 and R53. | scene-workers: the user's decision of 2026-11-18 (rebuild review 3 security-reviewer 1): a process of the swept identity could stop a child that held that identity's ids. |
