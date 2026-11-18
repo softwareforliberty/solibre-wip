@@ -40,6 +40,8 @@ src/org.solibre.init/sys/process.c:123:20: cxx_lt_to_le: ground (a): F_DUPFD_CLO
 src/org.solibre.init/sys/process.c:124:18: cxx_ge_to_gt: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
 src/org.solibre.init/sys/process.c:125:24: cxx_ge_to_gt: ground (a): F_DUPFD_CLOEXEC from 3 never returns 0
 src/org.solibre.init/sys/process.c:146:33: cxx_lt_to_le: ground (d): waitpid without WNOHANG returns the child's pid or -1, never 0
+src/org.solibre.init/sys/sweep.c:38:9: cxx_lt_to_le: ground (b): descriptor 0 is the console's, open in init and in the test, so open never returns 0 and `fd < 0` and `fd <= 0` agree
+src/org.solibre.init/sys/sweep.c:42:10: cxx_le_to_lt: ground (d): a read of nothing leaves text empty, which holds no `Uid:` key, so the status is refused either way
 src/org.solibre.udev/sys/sysfs.cc:122:25: cxx_lt_to_le: ground (d): at the cap the next read asks for 0 bytes and returns 0, which ends the loop as the bound does
 src/org.solibre.udev/sys/sysfs.cc:124:51: cxx_sub_to_add: ground (a): the cap is a multiple of the chunk, so the room left is a whole number of chunks and min() gives the chunk, whatever the sign of the term, until it is 0
 src/org.solibre.udev/sys/sysfs.cc:203:14: cxx_ge_to_gt: ground (d): readlinkat gives the target's length, which is never 0 for a link (the kernel refuses an empty target), so `>= 0` and `> 0` agree
