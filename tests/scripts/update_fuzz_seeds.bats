@@ -81,8 +81,21 @@ teardown() {
 }
 
 @test "update-fuzz-seeds gives the open-path harness the seeds of the seat decoder's" {
-  run bash -c "grep -n 'fuzz_seat_open_path' ${work}/Makefile"
+  run make -n -C "${work}" _update-fuzz-seeds
+  [[ "${status}" -eq 0 ]]
+  local loop
+  while IFS= read -r line; do
+    [[ "${line}" == *"no seeds were written"* ]] && loop="${line}"
+  done <<<"${output}"
+  # The recipe's loops, run by hand over a folder of fresh seeds.
+  local fresh="${work}/build/obj/fuzz-seeds-new/fuzz_seat_from_core"
+  local corpus="${work}/tests/org.solibre.display/fuzz/corpus"
+  mkdir -p "${fresh}"
+  printf 'a' >"${fresh}/seed-a"
+  printf 'b' >"${fresh}/seed-b"
+  run bash -c "cd '${work}' && ${loop}"
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"cp -R"*"fuzz_seat_from_core"*"fuzz_seat_open_path"* ]]
+  [[ "$(ls "${corpus}/fuzz_seat_from_core")" == $'seed-a\nseed-b' ]]
+  [[ "$(ls "${corpus}/fuzz_seat_open_path")" == $'seed-a\nseed-b' ]]
 }

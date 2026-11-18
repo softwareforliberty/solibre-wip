@@ -1,4 +1,4 @@
-// Covers: display-core R9, R10, R11, R14, R17, R20
+// Covers: display-core R9, R10, R11, R14, R17, R20; scene-workers R59
 //
 // The core's texts of the spec's Messages table, word for word.
 #include "core/messages.h"

@@ -531,7 +531,8 @@ step_frame_time_scale2() {
   line+=" [ -e ${DISPLAY_RUNTIME}/core/frame-times ] && break; sleep 0.5; done;"
   line+=' echo waited'
   step_line "${line}" 70 && step_has_line waited \
-    && smoke::await_windows "${SCALE2_WINDOW_SECONDS}" && step_frame_time
+    && smoke::await_windows "${SCALE2_WINDOW_SECONDS}" \
+    && smoke::titles | grep -qxF Solibre && step_frame_time
 }
 
 # R29: an idle core uses no CPU.

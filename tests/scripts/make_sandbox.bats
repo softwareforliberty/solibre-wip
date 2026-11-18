@@ -80,11 +80,14 @@ teardown() {
 
 # Covers: scene-workers R56
 @test "the sandbox's native objects are built with their own compiler, not the test programs'" {
-  run bash -c "grep -n 'SANDBOX_NATIVE_WORK)/%.o' -A2 ${work}/Makefile | grep -F 'NATIVE_CC) -Wall'"
+  run make -n -C "${work}" _headers build/obj/sandbox-native/libsandbox.a \
+    TEST_CC=clang TEST_CXX=clang++
 
   [[ "${status}" -eq 0 ]]
-  run bash -c "grep -n '^ *NATIVE_CC ?= gcc$' ${work}/Makefile"
-  [[ "${status}" -eq 0 ]]
-  run bash -c "grep -n 'SANDBOX_NATIVE_WORK)/%.o' -A2 ${work}/Makefile | grep -F 'TEST_CC'"
-  [[ "${status}" -ne 0 ]]
+  local compiles
+  compiles="$(grep -F -- '-c -o build/obj/sandbox-native/' <<<"${output}")"
+  [[ -n "${compiles}" ]]
+  # Every one of them starts with gcc, and none is Clang's.
+  [[ "$(grep -vc '^gcc ' <<<"${compiles}" || true)" -eq 0 ]]
+  [[ "${compiles}" != *clang* ]]
 }

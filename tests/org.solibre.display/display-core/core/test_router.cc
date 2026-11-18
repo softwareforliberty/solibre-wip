@@ -1,4 +1,4 @@
-// Covers: scene-workers R38, R39, R40
+// Covers: scene-workers R36, R38, R39, R40
 //
 // Where each input event goes: to the card, to a worker, or to a move, with
 // the grab, the content box the pointer is in and the close button's hover.

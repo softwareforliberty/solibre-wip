@@ -283,6 +283,8 @@ windows_reply() {
       ;;
   esac
   [ ! -e "${FAKE_DIR}/moved" ] || one="${one/ 40 72 / 40 $((72 + ${FAKE_MOVED-300})) }"
+  # The second boot has the startup file's window alone.
+  [ "${scale}" != 2 ] || { one="83 1 40 72 320 200 1 ok ${FAKE_SCALE2_TITLE-Solibre}"; two=""; }
   printf '%s\r\n' ${one:+"${one}"} ${two:+"${two}"} | head -c -2
 }
 # The reply to the line that lists the workers' and test clients' identities.
@@ -298,6 +300,7 @@ worker_identities_reply() {
     "${FAKE_WORKERS_MODE:-drwxrws---}    2 101      100            60 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/workers"
     "${FAKE_WORKER_SOCKET_MODE:-srw-rw----}    1 101      ${FAKE_WORKER_SOCKET_GROUP:-100}             0 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/workers/83"
     "-rw-r--r--    1 100      100           120 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/core/windows")
+  [ -z "${FAKE_SECOND_SOCKET_GROUP:-}" ] || lines+=("srw-rw----    1 101      ${FAKE_SECOND_SOCKET_GROUP}             0 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/workers/84")
   printf '%s\r\n' "${lines[@]}" | head -c -2
 }
 while read -r -N1 ch <&4; do
@@ -1380,6 +1383,16 @@ hotplug_trace() {
   grep -qF 'core/windows' "${fake}/typed2"
 }
 
+# Covers: scene-workers R63
+@test "the second boot's frame time fails unless the record holds a window titled Solibre" {
+  FAKE_SCALE2_TITLE=Other run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  local scale2
+  scale2="$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}")"
+  [[ "${scale2}" == *'  FAIL  frame time at scale 2'* ]]
+}
+
 # Covers: display-core R43
 @test "the second boot's whole log gets the first boot's whole-log checks" {
   cp "${fake}/uefi.log" "${fake}/scale2.log"
@@ -1691,6 +1704,10 @@ abs_at() {
   FAKE_WORKER_SOCKET_GROUP=101 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  worker identities"* ]]
   FAKE_WORKER_SOCKET_MODE=srwxrwxrwx run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker identities"* ]]
+  # Every entry is held to it, not the first one that matches: a second
+  # worker's socket with the wrong group fails the row.
+  FAKE_SECOND_SOCKET_GROUP=101 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  worker identities"* ]]
 }
 

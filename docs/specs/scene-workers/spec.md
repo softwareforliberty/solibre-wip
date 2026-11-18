@@ -501,7 +501,11 @@ the developer through `make run` and `make smoke-test`.
 - **R63:** `make run` ends showing the test client's window, titled
   `Solibre`, with its decorations, over the card, with a cursor that
   follows the host pointer (display-core R40); clicking its button counts,
-  typing into it shows, and its close button closes it.
+  typing into it shows, and its close button closes it. The smoke test's
+  second boot checks the title in the record (`frame time at scale 2`); its
+  first boot's `window click`, `key routing` and `window close` rows check
+  the click, the typing and the close, for the same test client under the
+  titles `One` and `Two`.
 
 ### Testing
 
@@ -864,15 +868,16 @@ passes only when no process then runs as `display`, `display-worker` or
   tests (a User decision entry).
   Code left out of the floor is only code that needs a real screen, input
   device or QEMU, as display-core Q1 says, and the design names it.
-- **Q2:** The audit runs a libFuzzer harness over each generated decoder,
-  one per interface and receiving side (six), a seventh over the root
-  helper's check of an `open` request's path (the decoder's output through
-  `ResolveDevicePath`, which must never read or give a path outside the
-  devices folder), plus display-core's KDL harness, each for 60 seconds under
+- **Q2:** The audit runs a libFuzzer harness over each generated decoder, one
+  per interface and receiving side (six), a seventh over the root helper's
+  check of an `open` request's path (the decoder's output through
+  `ResolveDevicePath`, which must never read a link outside the devices folder
+  other than the two folders on the way in (`/` and `/virtual`), nor give a
+  path outside it), plus display-core's KDL harness, each for 60 seconds under
   AddressSanitizer and UndefinedBehaviorSanitizer from a committed seed
-  corpus, which `make update-fuzz-seeds` rewrites from the codecs' test. A crash, leak,
-  sanitizer report or timeout fails the audit. No hand-written decoder of
-  untrusted data remains.
+  corpus, which `make update-fuzz-seeds` rewrites from the codecs' test. A
+  crash, leak, sanitizer report or timeout fails the audit. No hand-written
+  decoder of untrusted data remains.
 - **Q3:** display-core Q3's limits hold in both smoke boots with the
   startup's windows on screen and R66's clicks on their buttons, the
   frames that composite them included.
@@ -1061,3 +1066,4 @@ None.
 | 2026-11-18 | R56 | The sandbox's header stops a big-endian build. | Rebuild review 1 security-reviewer (rest): arm64 reports one architecture for both byte orders, so the argument rules would have compared the wrong words. |
 | 2026-11-18 | Smoke test (`rest`) | The 11-second rest, the kernel panic's bound and the app-killed case's absent window are tested against fakes that can fail them. | Rebuild review 1 bug-reviewer (rest), test-reviewer. |
 | 2026-11-18 | R13, R52, R53, Assumptions | Each round of both sweeps starts with a `kill(-1, SIGKILL)` from a child of each identity (with its real, effective and saved ids); the fork-loop risk leaves the known risks, and a User decision entry is added. The kernel-log entry now says the descriptors can be read as well as written and share one rate limit; the helper-priority entry names niceness, scheduling policy, affinity and I/O priority. | The user's decision of 2026-11-18 on rebuild review 2 security-reviewer 1, 2 and 4: a process that forks and exits its parent in a loop changes pid faster than a sweep can list and signal. |
+| 2026-11-18 | Q2, R63, Smoke test (`worker identities`) | Q2 names the two folders `ResolveDevicePath` reads on the way in; R63 says which smoke rows check which part; `worker identities` holds every `workers/<pid>` entry to the mode and group. | Rebuild review 2 spec-reviewer 3, test-reviewer 1, spec-reviewer 2: the words and the checks differed. |

@@ -642,19 +642,25 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
 ### Test client: `<T>/`
 
 - **Job:** R49, R50.
-- **Interface:** `core/client.h`: `Client(title, swatch_fd)`; `Window()` gives
-  the messages of [Test client window](spec.md#test-client-window) in one
-  transaction, ending with `commit`, as `ClientMessage`s (the app interface's
-  messages from the app, with `set-surface` as its `Out` form borrowing
-  `swatch_fd`, the descriptor `main.cc` made); and `Handle(app::FromWorker)`
-  gives a `ClientStep`: the next transaction (R50), or the exit status with the
-  problem to print. `SwatchPixels()` gives the pixels `main.cc` writes into
-  the swatch's sealed buffer. `main.cc` checks the
-  arguments, connects, makes the swatch's sealed buffer, and runs a loop that
-  waits on the one socket. Its system calls are `sys/connection` (`ConnectTo`,
-  `SendPacket`, `NextMessage`, which wait with `poll` where the socket isn't
-  ready) and `sys/console` (`PrintLine`, `FailureText`), since the gate
-  allows a system header only in `sys/`. It links only the C++ runtime.
+- **Interface:** `core/client.h`: `TitleOf(arguments)` gives the one title or
+  nothing for any other count of arguments, an empty title and one over 64
+  bytes (R49's usage line, status 2); `Client(title, swatch_fd)`; `Window()`
+  gives the messages of [Test client window](spec.md#test-client-window) in
+  one transaction, ending with `commit`, as `ClientMessage`s (the app
+  interface's messages from the app, with `set-surface` as its `Out` form
+  borrowing `swatch_fd`, the descriptor `main.cc` made); and
+  `Handle(app::FromWorker)` gives a `ClientStep`: the next transaction (R50),
+  or the exit status with the problem to print; the first message it hears
+  must be `hello` with a common version (the `heard_` flag), and anything else
+  ends it with a problem. `SwatchPixels()` gives the pixels `main.cc` writes
+  into the swatch's sealed buffer. `sys/serve`'s `Serve(fd, Client &)` is the
+  loop that waits on the one socket, decodes each packet, hands it to `Handle`
+  and sends what it gives. `main.cc` only wires: it asks `TitleOf`, connects,
+  makes the swatch's sealed buffer and calls `Serve`. Its system calls are
+  `sys/connection` (`ConnectTo`, `SendPacket`, `NextMessage`, which wait with
+  `poll` where the socket isn't ready) and `sys/console` (`PrintLine`,
+  `FailureText`), since the gate allows a system header only in `sys/`. It
+  links only the C++ runtime.
 
 ### Sandbox for musl: `src/org.solibre.sandbox`
 
@@ -1229,3 +1235,4 @@ folders under their new paths.
 | 2026-11-18 | Generator, Testing (fuzz) | The generator's C++ name rules (`camel`, `snake`, the keywords) move to `names.py`, and the schema check claims each name as its C++ spelling beside the names the generated code declares; `Agree` gives the lower of the two highest versions; the helper's path check has a seventh fuzz harness. | Rebuild review 1 bug-reviewer, security-reviewer (protocol): a schema could pass every check and generate code that did not compile, and the check of `open` paths was no longer fuzzed. |
 | 2026-11-18 | Init (`core/display.c`, `sys/sweep.c`) | `display_leftovers` takes `all` (a round of wider scope starts the 5 seconds again) and the sweep lives in `sys/sweep.c`, with the R52 and R53 rows. | Rebuild review 2 architecture-reviewer 2: the design's interface and traceability rows named `sys/pid1.c` and no `all`. |
 | 2026-11-18 | Seat helper (`process_ops`), Init (`sys/sweep.c`), Gates and tests (`check-seat-imports.sh`) | Each round of both sweeps starts with a child per identity that calls `setresuid` and `kill(-1, SIGKILL)`; the helper's imports gain `kill`. | The user's decision of 2026-11-18 on rebuild review 2 security-reviewer 1: a process that forks and ends its parent in a loop outlived the pidfd sweeps. |
+| 2026-11-18 | Test client (`core/client.h`, `sys/serve`) | The test client's argument rule is `TitleOf`, its first-message rule is in `Client::Handle`, and its loop is `Serve` in `sys/serve`; `main.cc` only wires. | Rebuild review 2 architecture-reviewer 1: the design still described the layout before rebuild review 1's fixes. |

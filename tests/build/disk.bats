@@ -131,6 +131,8 @@ timeout 0" ]]
   [[ "$(cat "${work}/restored/${folder}/display.kdl")" == "display scale=2" ]]
   [[ "$(stat -c '%a %u %g' "${work}/restored/${folder}/display.kdl")" == "644 0 0" ]]
   cmp "${work}/restored/${folder}/startup.kdl" src/org.solibre.display/startup.kdl
+  # Its one node is the test client titled `Solibre` (R57, R63).
+  [[ "$(grep -v '^//' "${work}/restored/${folder}/startup.kdl")" == 'test-client "Solibre"' ]]
   [[ "$(stat -c '%a %u %g' "${work}/restored/${folder}/startup.kdl")" == "644 0 0" ]]
   for path in library library/settings library/settings/machine "${folder}"; do
     [[ "$(stat -c '%a %u %g' "${work}/restored/${path}")" == "755 0 0" ]]

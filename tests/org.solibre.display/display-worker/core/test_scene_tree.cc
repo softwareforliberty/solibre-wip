@@ -312,6 +312,29 @@ void TestANodeThatMovesToAnotherParentChangesWhateverItsOwnProperties() {
   }
 }
 
+// Both parents have the same box, the node is the first child of each and
+// draws the same: only its parent differs, which is a change all the same.
+void TestANodeThatMovesToAParentWithTheSameBoxChangesByItsParentAlone() {
+  SceneTrees trees(1);
+  Expect(Takes(trees, Create(1)));
+  Expect(Takes(trees, Add(1, 1, 0)));
+  Expect(Takes(trees, Box(1, 1, 0, 0, 30, 30)));
+  Expect(Takes(trees, Add(1, 2, 0)));
+  Expect(Takes(trees, Box(1, 2, 0, 0, 30, 30)));
+  Expect(Takes(trees, Add(1, 5, 1)));
+  Expect(Takes(trees, Box(1, 5, 0, 0, 10, 10)));
+  (void)trees.Commit();
+  Expect(Takes(trees, Remove(1, 5)));
+  Expect(Takes(trees, Add(1, 5, 2)));
+  Expect(Takes(trees, Box(1, 5, 0, 0, 10, 10)));
+  const CommitResult result = trees.Commit();
+  const NodeChange *change = NodeOf(result, 1, 5);
+  Expect(change != nullptr);
+  if (change != nullptr) {
+    Expect(change->old_box == change->new_box);
+  }
+}
+
 void TestANodeRemovedAndAddedAgainUnderItsParentChangesItsStacking() {
   SceneTrees trees(1);
   Expect(Takes(trees, Create(1)));
@@ -781,6 +804,7 @@ int main() {
   TestAWindowOverEightThousandDevicePixelsIsAProblem();
   TestTheWindowsOfOneConnectionMayHaveSixtyFourMiDevicePixelsInAll();
   TestANodeThatMovesToAnotherParentChangesWhateverItsOwnProperties();
+  TestANodeThatMovesToAParentWithTheSameBoxChangesByItsParentAlone();
   TestANodeRemovedAndAddedAgainUnderItsParentChangesItsStacking();
   TestDroppingThePendingChangesLeavesTheCommittedTrees();
   TestTheDevicePixelLimitIsCheckedAtTheCurrentScaleRoundedHalvesUp();

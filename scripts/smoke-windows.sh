@@ -231,6 +231,19 @@ step_windows_shown() {
   [[ "$(smoke::titles | paste -sd, -)" == One,Two && "$(smoke::wfield Two 7)" == 1 ]]
 }
 
+#######################################
+# Succeed when every `workers/<pid>` line of a listing is a socket of mode 0660
+# owned by 101, group 100, not only one of them.
+# Arguments:
+#   The listing.
+#######################################
+smoke::each_worker_socket_is_right() {
+  local wrong
+  wrong="$(grep -E ' /.*/workers/[0-9]+$' <<<"$1" \
+    | grep -cvE '^srw-rw---- +[0-9]+ 101 +100 ' || true)"
+  [[ "${wrong}" -eq 0 ]]
+}
+
 # R15, R21, R22, R55: who the workers and the test clients are, what they hold
 # open, and the runtime folder's new entries.
 step_worker_identities() {
@@ -255,6 +268,7 @@ step_worker_identities() {
     && grep -qE "^proc test-client [0-9]+ u=102 g=102 gr=\[\] ${zeros} ${zeros} ${zeros} ${zeros} " \
       <<<"${SESSION_OUT}" \
     && ! grep -qE '^(badfd|fds [a-z-]+ [0-9]+ 1)' <<<"${SESSION_OUT}" \
+    && smoke::each_worker_socket_is_right "${SESSION_OUT}" \
     && smoke::has_lines "${SESSION_OUT}" \
       '^drwxr-s--- +[0-9]+ 100 +102 .*/apps$' \
       '^srw-rw---- +[0-9]+ 100 +102 .*/apps/socket$' \
