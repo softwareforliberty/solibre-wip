@@ -32,6 +32,14 @@ probe() {
   done
 }
 
+# Covers: scene-workers R56
+@test "sandbox.h stops a big-endian aarch64 with its own error, since the argument rules read seccomp_data.args as little-endian" {
+  run probe aarch64_be-linux-gnu
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *'error: "org.solibre.sandbox reads seccomp_data.args as little-endian"'* ]]
+}
+
 @test "sandbox.h declares sandbox_enter unmangled for C++" {
   local repo="${PWD}"
   cd "${BATS_TEST_TMPDIR}"

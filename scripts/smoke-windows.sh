@@ -246,7 +246,8 @@ step_worker_identities() {
   line+='|/system/current/fonts/*) ;; *) bad=1; echo "badfd $t";; esac; done;'
   line+=' echo "fds $n $pid $bad"; done; done;'
   line+=" ls -ld ${DISPLAY_RUNTIME}/apps ${DISPLAY_RUNTIME}/apps/socket"
-  line+=" ${DISPLAY_RUNTIME}/workers ${DISPLAY_RUNTIME}/core/windows"
+  line+=" ${DISPLAY_RUNTIME}/workers ${DISPLAY_RUNTIME}/workers/*"
+  line+=" ${DISPLAY_RUNTIME}/core/windows"
   step_line "${line}" 30 || return 1
   local zeros='0000000000000000'
   grep -qE "^proc display-worker [0-9]+ u=101 g=101 gr=\[\] ${zeros} ${zeros} ${zeros} ${zeros} nnp=1 sec=2 owner=0$" \
@@ -258,6 +259,7 @@ step_worker_identities() {
       '^drwxr-s--- +[0-9]+ 100 +102 .*/apps$' \
       '^srw-rw---- +[0-9]+ 100 +102 .*/apps/socket$' \
       '^drwxrws--- +[0-9]+ 101 +100 .*/workers$' \
+      '^srw-rw---- +[0-9]+ 101 +100 .*/workers/[0-9]+$' \
       '^-rw-r--r-- +[0-9]+ 100 +100 .*/core/windows$'
 }
 

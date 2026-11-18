@@ -77,14 +77,14 @@ def read_mutants(report: dict[str, Any], sources: Sequence[str]) -> list[Mutant]
     """Return the report's mutants of the sources, sorted for printing."""
     mutants = [
         Mutant(
-            path.removeprefix(_ROOT),
+            source,
             found["location"]["start"]["line"],
             found["location"]["start"]["column"],
             found["mutatorName"],
             found["status"] in _SURVIVED,
         )
         for path, entry in report.get("files", {}).items()
-        if path.removeprefix(_ROOT) in sources
+        if (source := path.removeprefix(_ROOT)) in sources
         for found in entry.get("mutants", [])
     ]
     return sorted(mutants, key=lambda m: (m.source, m.line, m.column, m.mutator))

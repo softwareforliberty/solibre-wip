@@ -38,7 +38,8 @@ static void end_quickly(long pid, long long started_ms)
 static void clean_round(long long now_ms)
 {
 	CHECK(next(now_ms) == DISPLAY_END_LEFTOVERS);
-	CHECK(!display_leftovers(&disp, 0, now_ms));
+	CHECK(!display_leftovers(&disp, display_end_all(&disp, which), 0,
+				 now_ms));
 }
 
 /* The helper is asked for and started, and then the core is asked for. */
@@ -304,7 +305,7 @@ static void a_failure_ends_all_three_before_tty1_is_released(void)
 	display_start_failed(&disp);
 	CHECK(next(10) == DISPLAY_END_LEFTOVERS);
 	CHECK(display_end_all(&disp, which));
-	CHECK(!display_leftovers(&disp, 0, 10));
+	CHECK(!display_leftovers(&disp, true, 0, 10));
 	CHECK(next(10) == DISPLAY_RELEASE_TTY1);
 }
 
@@ -314,13 +315,13 @@ static void rounds_come_100_ms_apart_while_some_remain(void)
 	start_both(0);
 	CHECK(display_ended(&disp, CORE_PID, 20000) == DISPLAY_ENDED);
 	CHECK(next(20000) == DISPLAY_END_LEFTOVERS);
-	CHECK(!display_leftovers(&disp, 2, 20000));
+	CHECK(!display_leftovers(&disp, false, 2, 20000));
 	CHECK(next(20030) == DISPLAY_WAIT);
 	CHECK(wait_ms == 70);
 	CHECK(next(20100) == DISPLAY_END_LEFTOVERS);
-	CHECK(!display_leftovers(&disp, 1, 20100));
+	CHECK(!display_leftovers(&disp, false, 1, 20100));
 	CHECK(next(20200) == DISPLAY_END_LEFTOVERS);
-	CHECK(!display_leftovers(&disp, 0, 20200));
+	CHECK(!display_leftovers(&disp, false, 0, 20200));
 	CHECK(next(20200) == DISPLAY_START);
 }
 
@@ -330,21 +331,45 @@ static void the_line_comes_at_5_seconds_and_the_start_carries_on(void)
 	start_both(0);
 	CHECK(display_ended(&disp, CORE_PID, 20000) == DISPLAY_ENDED);
 	CHECK(next(20000) == DISPLAY_END_LEFTOVERS);
-	CHECK(!display_leftovers(&disp, 1, 20000));
+	CHECK(!display_leftovers(&disp, false, 1, 20000));
 	CHECK(next(24900) == DISPLAY_END_LEFTOVERS);
-	CHECK(!display_leftovers(&disp, 1, 24900));
+	CHECK(!display_leftovers(&disp, false, 1, 24900));
 	CHECK(next(25000) == DISPLAY_END_LEFTOVERS);
-	CHECK(display_leftovers(&disp, 1, 25000));
+	CHECK(display_leftovers(&disp, false, 1, 25000));
 	CHECK(next(25000) == DISPLAY_START);
 	display_started(&disp, DISPLAY_CORE, 102, 25000);
 	/* A later restart begins its own five seconds. */
 	CHECK(display_ended(&disp, 102, 40000) == DISPLAY_ENDED);
 	CHECK(next(41000) == DISPLAY_END_LEFTOVERS);
-	CHECK(!display_leftovers(&disp, 1, 41000));
+	CHECK(!display_leftovers(&disp, false, 1, 41000));
+}
+
+static void a_wider_round_begins_its_five_seconds_again(void)
+{
+	init();
+	start_both(0);
+	/* The core ends: the rounds end the display's processes alone. */
+	CHECK(display_ended(&disp, CORE_PID, 20000) == DISPLAY_ENDED);
+	CHECK(next(20000) == DISPLAY_END_LEFTOVERS);
+	CHECK(!display_end_all(&disp, which));
+	CHECK(!display_leftovers(&disp, false, 1, 20000));
+	/* The helper ends 4.9 seconds in: its rounds end all three. */
+	CHECK(display_ended(&disp, HELPER_PID, 24900) == DISPLAY_ENDED);
+	CHECK(next(24900) == DISPLAY_END_LEFTOVERS);
+	CHECK(display_end_all(&disp, which));
+	CHECK(!display_leftovers(&disp, true, 1, 24900));
+	/* Not given up at 5 seconds from the first round, but at 5 from its own. */
+	CHECK(next(25000) == DISPLAY_END_LEFTOVERS);
+	CHECK(!display_leftovers(&disp, true, 1, 25000));
+	CHECK(next(29800) == DISPLAY_END_LEFTOVERS);
+	CHECK(!display_leftovers(&disp, true, 1, 29800));
+	CHECK(next(29900) == DISPLAY_END_LEFTOVERS);
+	CHECK(display_leftovers(&disp, true, 1, 29900));
 }
 
 int main(void)
 {
+	a_wider_round_begins_its_five_seconds_again();
 	a_start_in_the_boot_finds_no_leftovers_to_end();
 	a_core_restart_ends_the_display_identity_alone();
 	a_helper_restart_ends_all_three_identities();

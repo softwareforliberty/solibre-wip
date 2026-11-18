@@ -12,6 +12,14 @@
 #error "org.solibre.sandbox supports only x86-64 and aarch64"
 #endif
 
+/* The argument rules compare the low and the high word of seccomp_data.args
+ * at their little-endian offsets, and arm64 reports the same architecture for
+ * a big-endian task, so the filter would compare the wrong words there. */
+#if !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+/* cppcheck-suppress preprocessorErrorDirective */
+#error "org.solibre.sandbox reads seccomp_data.args as little-endian"
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif

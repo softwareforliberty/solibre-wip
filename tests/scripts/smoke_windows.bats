@@ -1,4 +1,4 @@
-# Covers: scene-workers R38, R39, R40, R66
+# Covers: scene-workers R66
 #
 # The smoke test's window helpers against a stand-in for the session's
 # `step_line` that sets SESSION_OUT from ${work}/reply, and for the QMP
@@ -103,15 +103,40 @@ qmp::button() { echo "button $1" >>"${work}/qmp"; }
   [[ "${status}" -ne 0 ]]
 }
 
-@test "the rest waits for 11 seconds in clock ticks, of the core and the helper" {
+# Runs the line the rest sends to the guest over a folder that holds a core
+# and a helper that began `$1` clock ticks after boot, at 1200.50 seconds of
+# uptime, with no waiting.
+rest_in_a_guest() {
+  step_has_line() { :; }
   smoke::rest_display || true
+  local line pid name
+  line="$(tail -n 1 "${work}/lines")"
+  echo "1200.50 100.00" >"${work}/proc-uptime"
+  mkdir -p "${work}/proc"
+  cp "${work}/proc-uptime" "${work}/proc/uptime"
+  # The core is pid 7 and the helper pid 8, both begun at tick `$1`.
+  for pid in 7 8; do
+    name=display-core
+    [[ "${pid}" -eq 8 ]] && name=seat-helper
+    mkdir -p "${work}/proc/${pid}"
+    echo "${name}" >"${work}/proc/${pid}/comm"
+    echo "${pid} (x) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 $1 0" \
+      >"${work}/proc/${pid}/stat"
+  done
+  run bash -c "sleep() { :; }; ${line//\/virtual\/processes/${work}/proc}"
+}
 
-  grep -q -- '-ge 1100' "${work}/lines"
+@test "the rest waits until the core and the helper have run 11 seconds, in clock ticks" {
+  # Started at 1189.50 seconds: it has run exactly 1100 ticks.
+  rest_in_a_guest 118950
+  [[ "${output}" == *rested* ]]
   grep -q 'display-core seat-helper' "${work}/lines"
 }
 
-@test "the kill's log line may follow it by 2 seconds, in ticks" {
-  [[ "${KILL_LOG_TICKS}" -eq 200 ]]
+@test "the rest does not pass a core or helper that has run less than 11 seconds" {
+  # Started at 1189.51 seconds: 1099 ticks.
+  rest_in_a_guest 118951
+  [[ "${output}" != *rested* ]]
 }
 
 @test "the top window's button gets the frame time clicks" {

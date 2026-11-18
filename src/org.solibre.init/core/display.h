@@ -48,6 +48,8 @@ struct display_proc {
  * @swept: Set once the leftovers are ended or given up on, so the start or the
  * release of tty1 that waited for them may go on. Cleared by display_started()
  * and by a display failure.
+ * @sweep_all: Whether the rounds recorded end all three identities (R53), not
+ * the display's alone (R52).
  * @sweep_began_ms: The time of the first round.
  * @sweep_round_ms: The time of the last round.
  */
@@ -58,6 +60,7 @@ struct display {
 	bool stopping;
 	bool sweeping;
 	bool swept;
+	bool sweep_all;
 	long long sweep_began_ms;
 	long long sweep_round_ms;
 };
@@ -118,16 +121,20 @@ bool display_end_all(const struct display *d, enum display_which which);
 /**
  * display_leftovers() - Record a round of ending leftovers (R54).
  * @d: The display.
+ * @all: Whether the round ended all three identities, not the display's alone.
  * @remaining: How many processes were still alive after the round.
  * @now_ms: The monotonic time.
  *
  * None remaining, or DISPLAY_SWEEP_MS since the first round, ends the rounds:
- * the start or the release that waited goes on.
+ * the start or the release that waited goes on. A round of a wider scope than
+ * the ones before begins the five seconds again, which R53's processes have of
+ * their own.
  *
  * Return: Whether to print that processes remain: some do, and the time ran
  * out.
  */
-bool display_leftovers(struct display *d, long remaining, long long now_ms);
+bool display_leftovers(struct display *d, bool all, long remaining,
+		       long long now_ms);
 
 /**
  * display_started() - Record that a process runs.

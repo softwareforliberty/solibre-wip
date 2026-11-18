@@ -114,7 +114,7 @@ void display_step_end_leftovers(const struct pid1 *p, struct display *d,
 		all ? sweep_end_uids(ALL, sizeof(ALL) / sizeof(ALL[0])) :
 		      sweep_end_uids(DISPLAY_ONLY, 1);
 
-	if (display_leftovers(d, remaining, now_ms))
+	if (display_leftovers(d, all, remaining, now_ms))
 		console_say(&p->con,
 			    "display processes remain after 5 seconds");
 }

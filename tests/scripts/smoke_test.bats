@@ -59,6 +59,8 @@ echo "${mode} $*" >>"${FAKE_DIR}/invocations"
 echo "$$" >"${FAKE_DIR}/${mode}.pid"
 printf 'written by a boot' >>"${disk}"
 if [ "${mode}" = direct ]; then
+  # When the direct boot began, for the case that bounds how long it takes.
+  printf '%s' "${EPOCHREALTIME}" >"${FAKE_DIR}/direct.start"
   cat "${FAKE_DIR}/direct.log" >"${serial}"
   [ -z "${FAKE_DIRECT_HANGS:-}" ] || exec sleep 30
   exit 0
@@ -260,7 +262,7 @@ windows_reply() {
       ;;
     appkilled)
       two="92 2 72 104 320 200 1 ok Two"
-      if [ "${reads}" -ge 3 ]; then
+      if [ "${reads}" -ge 3 ] && [ -z "${FAKE_NOT_GONE:-}" ]; then
         one=""
       elif [ -n "${FAKE_NO_APP_MARK:-}" ]; then
         one="91 1 40 72 320 200 0 ok One"
@@ -294,6 +296,7 @@ worker_identities_reply() {
   lines+=("drwxr-s---    2 100      102            60 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/apps"
     "srw-rw----    1 100      102             0 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/apps/socket"
     "${FAKE_WORKERS_MODE:-drwxrws---}    2 101      100            60 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/workers"
+    "${FAKE_WORKER_SOCKET_MODE:-srw-rw----}    1 101      ${FAKE_WORKER_SOCKET_GROUP:-100}             0 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/workers/83"
     "-rw-r--r--    1 100      100           120 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/core/windows")
   printf '%s\r\n' "${lines[@]}" | head -c -2
 }
@@ -576,13 +579,17 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
 
 @test "a kernel panic stops the direct boot at once and fails" {
   printf 'Kernel panic - not syncing: boom\n' >"${fake}/direct.log"
-  local start="${SECONDS}"
 
   FAKE_DIRECT_HANGS=1 TIMEOUT=30 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"SMOKE TEST FAILED" ]]
-  ((SECONDS - start < 15))
+  # The bound is on the direct boot alone, from when its QEMU began: the two
+  # UEFI sessions before it take longer or shorter as the machine is loaded.
+  local began ended="${EPOCHREALTIME}"
+  began="$(<"${fake}/direct.start")"
+  local took=$(((${ended/./} - ${began/./}) / 1000000))
+  ((took < 15))
   process_gone "${fake}/direct.pid"
 }
 
@@ -1358,8 +1365,8 @@ hotplug_trace() {
   ((first < second && second < last))
 }
 
-# Covers: display-core R43
-@test "the second boot's only steps are frame time at scale 2 and powers off" {
+# Covers: display-core R43, scene-workers R63
+@test "the second boot's only steps are frame time at scale 2 and powers off, after it reads the startup's window in the record" {
   run scripts/smoke-test.sh
 
   local section
@@ -1368,6 +1375,9 @@ hotplug_trace() {
   [[ "$(sed -n 2p <<<"${section}")" == "  PASS  frame time at scale 2" ]]
   [[ "$(sed -n 3p <<<"${section}")" == "  PASS  powers off" ]]
   [[ "$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -c 'cursor follows')" -eq 0 ]]
+  # The window the startup file's test client makes is read from the record
+  # before the frame times are measured.
+  grep -qF 'core/windows' "${fake}/typed2"
 }
 
 # Covers: display-core R43
@@ -1677,6 +1687,11 @@ abs_at() {
   [[ "${output}" == *"  FAIL  worker identities"* ]]
   FAKE_WORKERS_MODE=drwxr-xr-x run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  worker identities"* ]]
+  # A worker's reconnect socket has its group from the folder's setgid bit.
+  FAKE_WORKER_SOCKET_GROUP=101 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker identities"* ]]
+  FAKE_WORKER_SOCKET_MODE=srwxrwxrwx run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker identities"* ]]
 }
 
 # Covers: scene-workers R38
@@ -1803,7 +1818,7 @@ abs_at() {
   FAKE_NO_APP_MARK=1 CLOSE_SECONDS=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  app killed"* ]]
   FAKE_NOT_GONE=1 CLOSE_SECONDS=1 run scripts/smoke-test.sh
-  [[ "${output}" == *"  PASS  app killed"* ]]
+  [[ "${output}" == *"  FAIL  app killed"* ]]
   FAKE_PROCESS=alive run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  app killed"* ]]
 }

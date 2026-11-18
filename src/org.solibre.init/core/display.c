@@ -90,8 +90,12 @@ bool display_end_all(const struct display *d, enum display_which which)
 	return d->failed || which == DISPLAY_HELPER;
 }
 
-bool display_leftovers(struct display *d, long remaining, long long now_ms)
+bool display_leftovers(struct display *d, bool all, long remaining,
+		       long long now_ms)
 {
+	if (all && !d->sweep_all)
+		d->sweeping = false;
+	d->sweep_all = all;
 	if (!d->sweeping)
 		d->sweep_began_ms = now_ms;
 	d->sweeping = true;

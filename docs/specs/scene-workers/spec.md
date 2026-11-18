@@ -446,6 +446,8 @@ the developer through `make run` and `make smoke-test`.
   as in R12, it returns `-EINVAL` and changes nothing for more than 8, an
   argument outside 0 to 5, no values or more than 16, two argument rules
   for one call, and an argument rule whose call has no rule with `err` 0.
+  The rules compare the words of `seccomp_data.args` at their little-endian
+  places, so the header stops a big-endian build with an error.
   process-identities' R10 and R12 say so, each with a change log row
   naming this spec's R56.
 - **R57:** `build/solibre.img`'s main partition holds
@@ -824,10 +826,10 @@ quick end (display-core R35); `display falls back` doesn't wait.
 | `worker killed` | `SIGKILL` to `One`'s worker, then at once a click on `Two`'s button | within 2 seconds the kernel log holds `display-core: worker <pid> ended: killed by signal 9` with `One`'s old worker pid; `killed-click` (`Two`'s count 12) within 5 seconds, in `Two`'s frame; within 10 seconds `One` `ok` with a new worker pid and `worker-restored` (its field still `x`) in its frame; the core's pid unchanged |
 | `worker stuck` | `SIGSTOP` to `Two`'s worker, then a click on `Two`'s button, then a click on `One`'s button | within 3 seconds `Two` unresponsive; `stuck-click` (`One`'s count 1) within 5 seconds, in `One`'s frame; within 10 seconds `Two` `ok` with a new worker pid and `stuck-restored` (its count still 12: the click the stuck worker held is lost) in its frame, and no process has the old pid; the core's pid unchanged |
 | `theme to a stopped app` | `SIGSTOP` to `Two`'s test client, then a click on the card's button | `stopped-light` within 10 seconds: both windows and the card in `light` |
-| `app killed` | `SIGKILL` to `One`'s test client; then a click on `One`'s close button | `One` unresponsive within 5 seconds and still drawn; after the click, `One` gone from the record and its worker ended within 5 seconds |
+| `app killed` | `SIGKILL` to `One`'s test client; then a click on `One`'s close button | `One` unresponsive in the record within 5 seconds; after the click, `One` gone from the record and its worker ended within 5 seconds |
 | `forced close` | a click on `Two`'s close button (its app still stopped); then `SIGCONT` to its test client | `Two` gone from the record within 5 seconds, and its worker ended; then its test client ended within 5 seconds |
 | `windows return` | `SIGKILL` to the core | a new core within 5 seconds; no old worker or test client remains; `scene-light` within 30 seconds |
-| `window close` | a click on `One`'s close button | `One` gone within 5 seconds and its test client ended with status 0 |
+| `window close` | a click on `One`'s close button | `One` gone within 5 seconds, its worker and its test client ended, and no `test-client:` line in the kernel log (the client prints one for every exit status but 0) |
 
 display-core's `display restarts` and `seat restarts` rows also pass only
 when no worker or test client from before the restart remains; their
@@ -1026,3 +1028,6 @@ None.
 | 2026-11-18 | Limits | The windows of one app connection may have 64 Mi device pixels in all. | Rebuild review 1 resource-leak-reviewer: the per-window limits let eight windows of 256 MiB buffers each hold 4 GiB of shared memory. A narrowing of our own rule. |
 | 2026-11-18 | Q2 | A seventh harness fuzzes the helper's path check over what the seat decoder accepts, and `make update-fuzz-seeds` is named. | Rebuild review 1 security-reviewer (protocol), spec-reviewer: the old harness fuzzed `ResolveDevicePath` and the new six did not. |
 | 2026-11-18 | Messages | A reconnect socket's failed `accept` prints a line and carries on. | Rebuild review 1 spec-reviewer: the line was printed and the table did not say. |
+| 2026-11-18 | Smoke test (`window close`, `app killed`, `worker identities`) | `window close` says what it checks (no `test-client:` line); `app killed` no longer says `One` is still drawn, which no step reads; `worker identities` also checks each `workers/<pid>`. | Rebuild review 1 spec-reviewer, test-reviewer: rows asked for what no step observed, and the reconnect socket's group was never seen. |
+| 2026-11-18 | R56 | The sandbox's header stops a big-endian build. | Rebuild review 1 security-reviewer (rest): arm64 reports one architecture for both byte orders, so the argument rules would have compared the wrong words. |
+| 2026-11-18 | Smoke test (`rest`) | The 11-second rest, the kernel panic's bound and the app-killed case's absent window are tested against fakes that can fail them. | Rebuild review 1 bug-reviewer (rest), test-reviewer. |
