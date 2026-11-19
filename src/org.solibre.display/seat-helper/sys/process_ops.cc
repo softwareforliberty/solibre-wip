@@ -18,6 +18,7 @@
 #include <array>
 #include <cerrno>
 #include <charconv>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
@@ -52,9 +53,10 @@ constexpr int kClearOfPassedFds = 10;
 constexpr mode_t kStartedUmask = 022;
 // The status of a child that fails before it runs its program.
 constexpr int kExecFailed = 127;
-// The sweep (R13): a round every 50 milliseconds, for 5 seconds.
+// The sweep (R13): a round every 50 milliseconds, for 5 seconds by the clock,
+// whatever its rounds cost.
 constexpr int kSweepMillis = 50;
-constexpr int kSweepRounds = 100;
+constexpr std::chrono::seconds kSweepTime(5);
 // How long the sweep's child may take (R13), in milliseconds.
 constexpr int kChildMillis = 1000;
 // The sweeper's uid: the real and saved uid of the sweep's children.
@@ -442,7 +444,8 @@ std::optional<std::size_t> ProcessTable::KillRound() const {
 }
 
 bool ProcessTable::EndDisplayProcesses() {
-  for (int round = 0; round < kSweepRounds; ++round) {
+  const auto deadline = std::chrono::steady_clock::now() + kSweepTime;
+  while (std::chrono::steady_clock::now() < deadline) {
     const std::optional<std::size_t> found = KillRound();
     // The connection is over: what ended is not reported.
     static_cast<void>(Reap());

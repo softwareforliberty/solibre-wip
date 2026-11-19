@@ -38,6 +38,7 @@
 #define NOT_RUN 255
 #define PROCESSES "/proc"
 #define SETTLE_NS 10000000L
+#define LINGER_NS 100000000L
 #define SETTLE_TRIES 500
 #define STATE_BYTES 512
 #define PATH_BYTES 64
@@ -564,11 +565,21 @@ static pid_t start_stopper(uid_t uid)
 	return child;
 }
 
+/* The sweep's child, as it is but for a pause before it signals, so that a
+ * child the stopper may signal is always stopped in the meantime. */
+static void linger_then_kill_everything(void)
+{
+	struct timespec linger = { .tv_sec = 0, .tv_nsec = LINGER_NS };
+
+	nanosleep(&linger, NULL);
+	kill(-1, SIGKILL);
+}
+
 static bool kill_all_of_the_listed_user_is_done(void)
 {
 	const uid_t listed = LISTED_UID;
 
-	return sweep_kill_all(&listed, 1);
+	return sweep_kill_all_with(&listed, 1, linger_then_kill_everything);
 }
 
 /*
@@ -581,19 +592,18 @@ static void a_process_that_stops_what_it_can_does_not_hold_the_sweep(void)
 	const uid_t listed = LISTED_UID;
 
 	for (int round = 0; round < STOPPER_ROUNDS; round++) {
-		pid_t stoppers[2];
+		pid_t stopper;
 		bool in_time;
 
 		start_fork_loop(listed);
-		stoppers[0] = start_stopper(listed);
-		stoppers[1] = start_stopper(listed);
+		/* Another would be stopped by it, which `kill(-1)` skips. */
+		stopper = start_stopper(listed);
 		in_time = returns_within_the_bound(
 			kill_all_of_the_listed_user_is_done);
 		CHECK(in_time);
 		if (!in_time) {
-			/* The stoppers would stop the cleanup's own process. */
-			kill_as(listed, stoppers[0], SIGKILL);
-			kill_as(listed, stoppers[1], SIGKILL);
+			/* The stopper would stop the cleanup's own process. */
+			kill_as(listed, stopper, SIGKILL);
 			break;
 		}
 		CHECK(none_within_a_little(listed));
@@ -639,12 +649,14 @@ static void the_kill_all_child_is_the_sweepers_by_real_and_saved_id(void)
 	CHECK(pipe(ends) == 0);
 	ids_fd = ends[1];
 	CHECK(sweep_kill_all_with(&listed, 1, write_ids));
+	/* With the test's write end closed, a child that wrote nothing gives an
+	 * empty read and a failed check, not a wait for ever. */
+	close(ends[1]);
 	CHECK(read(ends[0], ids, sizeof(ids)) == (ssize_t)sizeof(ids));
 	CHECK(ids[0] == KILL_ALL_UID);
 	CHECK(ids[1] == LISTED_UID);
 	CHECK(ids[2] == KILL_ALL_UID);
 	close(ends[0]);
-	close(ends[1]);
 }
 
 static bool round_was_done;
@@ -671,11 +683,31 @@ static void a_child_that_is_killed_is_not_done(void)
 	round_was_done = sweep_kill_all_with(&listed, 1, end_in_place);
 }
 
+/* Stops only the first user's child: the second's is done. */
+static void stop_if_the_first_user(void)
+{
+	if (geteuid() == LISTED_UID)
+		raise(SIGSTOP);
+}
+
+static void a_first_child_not_done_is_not_forgotten_by_a_later_one_done(void)
+{
+	const uid_t both[] = { LISTED_UID, OTHER_UID };
+
+	round_was_done = sweep_kill_all_with(both, 2, stop_if_the_first_user);
+}
+
 static void a_round_with_a_child_not_done_counts_it(void)
 {
 	const uid_t listed = LISTED_UID;
 
 	round_remaining = sweep_end_uids_with(&listed, 1, stop_in_place);
+}
+
+/* Whether the process has no child, running or not yet reaped. */
+static bool none_is_left(void)
+{
+	return waitpid(-1, NULL, WNOHANG) < 0 && errno == ECHILD;
 }
 
 /* The child's result is read in the process that ran it, so it is carried back
@@ -691,7 +723,9 @@ static void expect_not_done(void (*round)(void))
 		alarm(BOUND_SECONDS);
 		round_was_done = true;
 		round();
-		_exit(round_was_done ? 1 : 0);
+		/* The sweep reaped its children itself: none is left, not even
+		 * a zombie. */
+		_exit(round_was_done || !none_is_left() ? 1 : 0);
 	}
 	CHECK(runner > 0 && waitpid(runner, &status, 0) == runner);
 	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
@@ -703,6 +737,8 @@ static void a_child_that_stops_or_is_late_or_killed_is_ended_and_not_done(void)
 	expect_not_done(a_stopped_child_is_ended_and_the_round_is_not_done);
 	expect_not_done(a_late_child_is_ended_and_the_round_is_not_done);
 	expect_not_done(a_child_that_is_killed_is_not_done);
+	expect_not_done(
+		a_first_child_not_done_is_not_forgotten_by_a_later_one_done);
 }
 
 static void a_round_whose_child_is_not_done_still_remains(void)
@@ -715,7 +751,7 @@ static void a_round_whose_child_is_not_done_still_remains(void)
 	if (runner == 0) {
 		alarm(BOUND_SECONDS);
 		a_round_with_a_child_not_done_counts_it();
-		_exit(round_remaining == 1 ? 0 : 1);
+		_exit(round_remaining == 1 && none_is_left() ? 0 : 1);
 	}
 	CHECK(runner > 0 && waitpid(runner, &status, 0) == runner);
 	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);

@@ -203,11 +203,7 @@ docker_lines() {
     [[ "${line}" == *"--cap-drop ALL "* ]]
     [[ "${line}" == *"--security-opt no-new-privileges "* ]]
     added="$(grep -o -- '--cap-add [A-Z_]*' <<<"${line}" | sort | tr '\n' ' ')"
-    [[ "${added}" == "--cap-add CHOWN --cap-add DAC_OVERRIDE "* ]]
-    [[ "${added}" == *" --cap-add FOWNER --cap-add KILL "* ]]
-    [[ "${added}" == *" --cap-add MKNOD "* ]]
-    [[ "${added}" == *" --cap-add NET_ADMIN --cap-add SETGID "* ]]
-    [[ "${added}" == *" --cap-add SETPCAP --cap-add SETUID " ]]
+    [[ "${added}" == "--cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add KILL --cap-add MKNOD --cap-add NET_ADMIN --cap-add SETGID --cap-add SETPCAP --cap-add SETUID " ]]
   done
 }
 

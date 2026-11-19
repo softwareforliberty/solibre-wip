@@ -199,7 +199,9 @@ the developer through `make run` and `make smoke-test`.
   processes of `display-worker` and `app`, every one and not only those it
   started, before it accepts another connection or exits, printing
   `seat-helper: display processes remain after 5 seconds` when some
-  remain; display-core R7's take-back follows. Before each round of its
+  remain, the 5 seconds measured by the clock from the sweep's start and not
+  counted in rounds, since a round can take longer than its pause;
+  display-core R7's take-back follows. Before each round of its
   count over `/virtual/processes` it also sends `SIGKILL` to every process
   that either identity may signal, by a short-lived child for each identity:
   the child takes the `display-sweeper` identity's uid as its real and saved
@@ -1120,3 +1122,4 @@ None.
 | 2026-11-18 | R13, R15 | R13 gives the helper's kill-all child its ids (the `display-sweeper` uid as real and saved, the identity's as effective), its 1-second wait, the kill of a stopped or late child and the round counted as not clear; R15 lets the helper start R13's children. | The user's decision of 2026-11-18 on rebuild review 3 security-reviewer 1, bug-reviewer 1 and 2, and spec-reviewer 2. |
 | 2026-11-19 | Q4 | Q4 rises from 2,250 to 2,300 lines; a User decision entry. | The user's decision of 2026-11-19: the sweeper fix of R13 (rebuild review 3 security-reviewer 1, bug-reviewer 2) takes the helper to 2,272. |
 | 2026-11-19 | R13, R52 | The 1-second wait is "about 1 second (1,000 waits of 1 ms)", as both loops count it; a child that cannot take its ids ends with status 1, and only a child that exits with status 0 is done, so a failed `setresuid` is a round not clear and not a silent "clear". | Rebuild review 4 spec-reviewer 2 (the figure) and security-reviewer 1 (the child that fails open). |
+| 2026-11-19 | R13 | The helper's 5 seconds are measured by the clock from the sweep's start, not counted in rounds. | Rebuild review 4 bug-reviewer 1: a round can take about 4 s when its children are late, so a count of 100 rounds could keep the helper from accepting a core for minutes. |

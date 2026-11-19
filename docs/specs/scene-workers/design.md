@@ -90,7 +90,8 @@ Decisions, each with what wasn't chosen:
   pidfd, which is readable once the whole thread group has ended, says a
   process is gone. Init's sweep (R52, R53) judges the same way. It
   repeats every 50 ms, reaping the helper's own children, until none remains
-  or 5 seconds pass. Not chosen: the `kill(-1)` alone, since `kill(-1, 0)`
+  or 5 seconds pass by `steady_clock` (`CLOCK_MONOTONIC`) from its start, not
+  by a count of rounds, which a late child makes long. Not chosen: the `kill(-1)` alone, since `kill(-1, 0)`
   succeeds while any other process exists, so it can't tell when none
   remains; `RLIMIT_NPROC`, which a loop that never holds more than two
   processes passes.
@@ -1260,3 +1261,4 @@ folders under their new paths.
 | 2026-11-18 | Seat helper (`process_ops`), Q1 | `EveryoneEnder` gives `bool`; `EndEveryProcessOf(uid)` calls `EndEveryProcessWith(uid, SweepChild)`, which opens a pidfd after the `fork`, waits 1 second for exit or stop, and kills a stopped or late child through `SignalAs` as the sweeper; `KillRound` counts a child not done as one found. Q1's left-out list names the child between `fork` and `_exit`. | The user's decision of 2026-11-18 on rebuild review 3, and spec-reviewer 3. |
 | 2026-11-19 | Gates (`seat helper size`) | The limit is 2,300 lines. | The user's decision of 2026-11-19 on Q4. |
 | 2026-11-19 | Seat helper (`process_ops`), Init (`sys/sweep.c`) | The kill-all child that cannot take its ids ends with status 1, and only an exit with status 0 is done; the wait is "about 1 second (1,000 waits of 1 ms)". The 2026-11-18 row's `EndEveryProcessOf(uid, child)` and Q1's `EndEveryProcessOf`'s child are `EndEveryProcessOf(uid)` and `EndEveryProcessWith`'s child. | Rebuild review 4 security-reviewer 1, spec-reviewer 1 and 2. |
+| 2026-11-19 | Seat helper (`process_ops`) | `EndDisplayProcesses` ends its rounds at a `steady_clock` deadline 5 seconds after it starts, in place of a count of 100 rounds. | Rebuild review 4 bug-reviewer 1. |

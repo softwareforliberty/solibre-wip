@@ -1025,6 +1025,7 @@ void TestAProcessThatCannotBecomeTheUserSignalsNothing() {
 // ---- A child the swept user stops, makes late or ends (R13) ----
 
 constexpr int kStopperRounds = 6;
+constexpr auto kLinger = std::chrono::milliseconds(100);
 
 // A process of `uid` that stops every process it may signal, as often as it
 // can, until it is ended.
@@ -1048,22 +1049,28 @@ pid_t StartStopper(uid_t uid) {
   return child;
 }
 
+// The sweep's child, as it is but for a pause before it signals, so that a
+// child the stopper may signal is always stopped in the meantime. (`kill(-1)`
+// skips its sender, so one stopper cannot stop another.)
+void LingerThenSignalEverything() {
+  std::this_thread::sleep_for(kLinger);
+  ::kill(-1, SIGKILL);
+}
+
 // The kill-all child is not one the swept user may signal, since its real and
-// saved ids are the sweeper's: users' processes that stop all they can, with a
-// fork loop, do not stop it, so it is done in time, and the sweep ends them.
+// saved ids are the sweeper's: a user's process that stops all it can, with a
+// fork loop, does not stop it, so it is done in time, and the sweep ends them.
 void TestAProcessThatStopsWhatItCanDoesNotStopTheKillAllChild() {
   for (const Ids ids : {kWorkerIds, kAppIds}) {
     for (int round = 0; round < kStopperRounds; ++round) {
       StartForkLoop(ids.uid);
-      const std::array<pid_t, 2> stoppers{StartStopper(ids.uid),
-                                          StartStopper(ids.uid)};
-      const bool done = EndEveryProcessOf(ids.uid);
+      const pid_t stopper = StartStopper(ids.uid);
+      const bool done =
+          EndEveryProcessWith(ids.uid, LingerThenSignalEverything);
       CHECK(done);
       if (!done) {
-        // The stoppers would stop the cleanup's own process.
-        for (const pid_t stopper : stoppers) {
-          KillAs(ids.uid, stopper);
-        }
+        // The stopper would stop the cleanup's own process.
+        KillAs(ids.uid, stopper);
       }
       CHECK(NoneWithinAWhile(ids.uid));
     }
@@ -1083,7 +1090,10 @@ void EndInPlace() { ::raise(SIGKILL); }
 // same real uid, and can) is not done, and is killed and reaped.
 void TestAChildThatStopsOrIsLateOrIsEndedIsKilledAndNotDone() {
   for (const SweepChild child_does : {StopInPlace, WaitForEver, EndInPlace}) {
+    ReapAll();
     CHECK(!EndEveryProcessWith(kWorkerIds.uid, child_does));
+    // The sweep reaped its child itself: no zombie is left for `ReapAll`.
+    CHECK(::waitpid(-1, nullptr, WNOHANG) <= 0);
     CHECK(NoneWithinAWhile(kSweeperUid));
   }
 }
@@ -1108,9 +1118,12 @@ void TestTheKillAllChildIsTheSweepersByRealAndSavedIdAndTheUsersByEffectiveId() 
   std::array<int, 2> ends{-1, -1};
   CHECK(::pipe2(ends.data(), O_CLOEXEC) == 0);
   const UniqueFd reads(ends.at(0));
-  const UniqueFd writes(ends.at(1));
+  UniqueFd writes(ends.at(1));
   ids_pipe = writes.Get();
   CHECK(EndEveryProcessWith(kWorkerIds.uid, WriteIds));
+  // With the test's write end closed, a child that wrote nothing gives an
+  // empty read and a failed check, not a wait for ever.
+  writes.Reset();
   std::array<uid_t, 3> ids{};
   CHECK(::read(reads.Get(), ids.data(), sizeof ids) ==
         static_cast<ssize_t>(sizeof ids));
@@ -1121,21 +1134,57 @@ void TestTheKillAllChildIsTheSweepersByRealAndSavedIdAndTheUsersByEffectiveId() 
 
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 int enders_called = 0;
-bool DoneAfterTheFirstCall(uid_t /*uid*/) { return ++enders_called > 1; }
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+int failing_call = 0;
+bool DoneUnlessItIsTheFailingCall(uid_t /*uid*/) {
+  return ++enders_called != failing_call;
+}
 
-// A round whose child was not done counts as a process found, so the sweep
-// goes on to a second round, where both are done and nothing is left.
-void TestARoundWhoseChildIsNotDoneIsNotTheLast() {
+// An empty folder of processes, for a sweep that finds none.
+std::filesystem::path EmptyProcessesFolder() {
   const std::filesystem::path folder =
       std::filesystem::temp_directory_path() /
       ("sweep-empty-" + std::to_string(::getpid()));
   std::filesystem::remove_all(folder);
   std::filesystem::create_directories(folder);
-  enders_called = 0;
+  return folder;
+}
+
+// A round whose child was not done, the worker's (the first call) or the app's
+// (the second), counts as a process found, so the sweep goes on to a second
+// round, where both are done and nothing is left.
+void TestARoundWhoseChildIsNotDoneIsNotTheLast() {
+  const std::filesystem::path folder = EmptyProcessesFolder();
+  for (const int failing : {1, 2}) {
+    enders_called = 0;
+    failing_call = failing;
+    ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
+                       folder.string(), OpenPidfd,
+                       DoneUnlessItIsTheFailingCall);
+    CHECK(!table.EndDisplayProcesses());
+    CHECK(enders_called == 4);
+  }
+  std::filesystem::remove_all(folder);
+}
+
+constexpr auto kSlowEnder = std::chrono::milliseconds(500);
+constexpr auto kMostSweepTime = std::chrono::seconds(12);
+
+bool SlowAndNotDone(uid_t /*uid*/) {
+  std::this_thread::sleep_for(kSlowEnder);
+  return false;
+}
+
+// The sweep's 5 seconds are the clock's, not a count of rounds: with rounds
+// that take a second each, as a late child makes them, it still ends in a few
+// seconds after 5, saying some remain.
+void TestTheSweepEndsFiveSecondsAfterItStartsWhateverItsRoundsCost() {
+  const std::filesystem::path folder = EmptyProcessesFolder();
   ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     folder.string(), OpenPidfd, DoneAfterTheFirstCall);
-  CHECK(!table.EndDisplayProcesses());
-  CHECK(enders_called == 4);
+                     folder.string(), OpenPidfd, SlowAndNotDone);
+  const auto start = std::chrono::steady_clock::now();
+  CHECK(table.EndDisplayProcesses());
+  CHECK(std::chrono::steady_clock::now() - start < kMostSweepTime);
   std::filesystem::remove_all(folder);
 }
 
@@ -1171,6 +1220,7 @@ int main(int argc, char **argv) {
   TestTheKillAllChildIsTheSweepersByRealAndSavedIdAndTheUsersByEffectiveId();
   TestAChildThatStopsOrIsLateOrIsEndedIsKilledAndNotDone();
   TestARoundWhoseChildIsNotDoneIsNotTheLast();
+  TestTheSweepEndsFiveSecondsAfterItStartsWhateverItsRoundsCost();
   TestEndingEveryProcessOfAUserLeavesOtherUsersAlone();
   TestAProcessThatCannotBecomeTheUserSignalsNothing();
   return check_status();
