@@ -8,8 +8,10 @@
 #            program-core-include|seat-core-include|cxx-system-include|
 #            device-include|api-include|udev-path-io|render-pure-include|
 #            render-layer-include|text-include|devices-include|seat-escape|
-#            display-escape|worker-escape|client-escape|program-protocol|
-#            sandbox-include [<file>...]
+#            helper-core-include|device-helper-escape|process-helper-escape|
+#            helper-common-escape|device-helper-neighbour|
+#            process-helper-neighbour|display-escape|worker-escape|
+#            client-escape|program-protocol|sandbox-include [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
 # or when a file can't be read, whatever else matches.
@@ -88,7 +90,7 @@ rule_regex() {
     # rule_allowed takes out the angle includes that may. The display's
     # seat-helper core and its renderer have their own rules below.
     cxx-core-include | program-core-include | seat-core-include | \
-      render-pure-include)
+      helper-core-include | render-pure-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+(<|"[^"]*/)'
       ;;
     # Outside sys/, an angle include names a standard header (no slash, no
@@ -117,9 +119,13 @@ rule_regex() {
     # Each display program includes only the folders of its own layers and
     # shared/ and protocol/: a quoted include with any other folder.
     # rule_allowed takes out the folders that may.
-    seat-escape | display-escape | worker-escape | client-escape)
+    seat-escape | device-helper-escape | process-helper-escape | \
+      helper-common-escape | display-escape | worker-escape | client-escape)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*/'
       ;;
+    # Neither helper names the other's folder, in an include or anywhere else.
+    device-helper-neighbour) printf 'process-helper/' ;;
+    process-helper-neighbour) printf 'device-helper/' ;;
     # A program names only the interfaces it speaks: a quoted include of a
     # protocol/ header. rule_allowed takes out the interfaces of the program
     # whose folder the file is in.
@@ -167,12 +173,29 @@ rule_allowed() {
       printf 'include[[:space:]]+(<[a-z0-9_]+>|"(shared/)?[^"/]*"'
       printf '|"protocol/seat\\.h")'
       ;;
+    # A bare standard name, a quoted name with no folder, one in shared/ or
+    # helper-common/core/, the helper's own core/ or a protocol/ header, whose
+    # interface program-protocol checks.
+    helper-core-include)
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"(shared/|core/)?[^"/]*"'
+      printf '|"helper-common/core/[^"/]*"|"protocol/(devices|processes)\\.h")'
+      ;;
     # A bare standard name, a quoted name with no folder, or one in drawing/.
     render-pure-include)
       printf 'include[[:space:]]+(<[a-z0-9_]+>|"(drawing/)?[^"/]*")'
       ;;
     seat-escape)
       printf 'include[[:space:]]+"(core|sys|shared|protocol)/[^"/]*"'
+      ;;
+    # A helper's own core/ or sys/, helper-common/'s core/ or sys/, shared/ or
+    # a protocol/ header.
+    device-helper-escape | process-helper-escape)
+      printf 'include[[:space:]]+"((core|sys|shared|protocol)/'
+      printf '|helper-common/(core|sys)/)[^"/]*"'
+      ;;
+    # helper-common/ names its own two layers by their full path, and shared/.
+    helper-common-escape)
+      printf 'include[[:space:]]+"(helper-common/(core|sys)|shared)/[^"/]*"'
       ;;
     display-escape)
       printf 'include[[:space:]]+"(core|render|text|sys|devices|shared'
@@ -185,11 +208,16 @@ rule_allowed() {
     client-escape)
       printf 'include[[:space:]]+"(core|sys|shared|protocol)/[^"/]*"'
       ;;
-    # The helper speaks seat; the core seat and worker; the worker worker and
+    # The device helper speaks devices, the process helper processes, and
+    # helper-common/ no interface; the core speaks devices, processes and
+    # worker (and seat, until the seat helper goes); the worker worker and
     # app; the test client app. The match includes the file's name.
     program-protocol)
       printf '(^|/)seat-helper/[^:]*:[0-9]+:[^"]*"protocol/seat\\.h"'
-      printf '|(^|/)display-core/[^:]*:[0-9]+:[^"]*"protocol/(seat|worker)\\.h"'
+      printf '|(^|/)device-helper/[^:]*:[0-9]+:[^"]*"protocol/devices\\.h"'
+      printf '|(^|/)process-helper/[^:]*:[0-9]+:[^"]*"protocol/processes\\.h"'
+      printf '|(^|/)display-core/[^:]*:[0-9]+:[^"]*"protocol/'
+      printf '(seat|worker|devices|processes)\\.h"'
       printf '|(^|/)display-worker/[^:]*:[0-9]+:[^"]*"protocol/(worker|app)\\.h"'
       printf '|(^|/)test-client/[^:]*:[0-9]+:[^"]*"protocol/app\\.h"'
       ;;
@@ -218,7 +246,7 @@ match_lines() {
 main() {
   local regex allowed
   if (($# < 1)) || ! regex="$(rule_regex "$1")"; then
-    printf 'usage: %s r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|seat-core-include|\n\tcxx-system-include|device-include|api-include|udev-path-io|render-pure-include|\n\trender-layer-include|text-include|devices-include|seat-escape|display-escape|\n\tworker-escape|client-escape|program-protocol|sandbox-include [<file>...]\n' \
+    printf 'usage: %s r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|seat-core-include|\n\thelper-core-include|cxx-system-include|device-include|api-include|udev-path-io|\n\trender-pure-include|render-layer-include|text-include|devices-include|seat-escape|\n\tdevice-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|display-escape|worker-escape|\n\tclient-escape|program-protocol|sandbox-include [<file>...]\n' \
       "${0##*/}" >&2
     return 2
   fi

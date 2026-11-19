@@ -3,7 +3,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|seat-core-include|\n\tcxx-system-include|device-include|api-include|udev-path-io|render-pure-include|\n\trender-layer-include|text-include|devices-include|seat-escape|display-escape|\n\tworker-escape|client-escape|program-protocol|sandbox-include [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|seat-core-include|\n\thelper-core-include|cxx-system-include|device-include|api-include|udev-path-io|\n\trender-pure-include|render-layer-include|text-include|devices-include|seat-escape|\n\tdevice-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|display-escape|worker-escape|\n\tclient-escape|program-protocol|sandbox-include [<file>...]'
 }
 
 teardown() {
@@ -713,22 +713,27 @@ check_line_in() {
   done
 }
 
-# Covers: scene-workers Q6
+# Covers: scene-workers Q6; seat-helper-split Q5
 @test "program-protocol lets each program name only its own interfaces" {
   local program header
   for program in seat-helper:seat display-core:seat display-core:worker \
-    display-worker:worker display-worker:app test-client:app; do
+    device-helper:devices process-helper:processes display-core:devices \
+    display-core:processes display-worker:worker display-worker:app test-client:app; do
     header="${program#*:}"
     check_line_in program-protocol "${program%%:*}/core" "#include \"protocol/${header}.h\""
     [[ "${status}" -eq 0 ]]
   done
 }
 
-# Covers: scene-workers Q6
+# Covers: scene-workers Q6; seat-helper-split Q5
 @test "program-protocol finds a program naming another program's interface" {
   local program
   for program in seat-helper:worker seat-helper:app display-core:app \
-    display-worker:seat test-client:seat test-client:worker; do
+    display-worker:seat test-client:seat test-client:worker \
+    device-helper:processes device-helper:seat device-helper:app \
+    process-helper:devices process-helper:worker display-worker:devices \
+    display-worker:processes test-client:devices helper-common:devices \
+    helper-common:processes; do
     check_line_in program-protocol "${program%%:*}" "#include \"protocol/${program#*:}.h\""
     [[ "${status}" -eq 1 ]]
   done
@@ -961,4 +966,96 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *'filter-out'*'/sealed.cc'* ]]
+}
+
+# Covers: seat-helper-split Q5
+@test "helper-core-include finds a system include and a folder a core may not name" {
+  local line
+  for line in '#include <sys/stat.h>' '#include <unistd.h>' '#include <kdl.h>' \
+    '#include "sys/a.h"' '#include "../shared/a.h"' '#include "shared/a/b.h"' \
+    '#include "protocol/worker.h"' '#include "protocol/seat.h"' \
+    '#include "drawing/geometry.h"' '#include "helper-common/sys/a.h"' \
+    '#include "device-helper/core/a.h"' '#include "core/a/b.h"'; do
+    check_line helper-core-include "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: seat-helper-split Q5
+@test "helper-core-include passes standard names, own headers, shared, helper-common core and the helpers' codecs" {
+  local line
+  for line in '#include <string>' '#include <expected>' '#include "policy.h"' \
+    '#include "shared/transport.h"' '#include "helper-common/core/lines.h"' \
+    '#include "core/policy.h"' '#include "protocol/devices.h"' \
+    '#include "protocol/processes.h"' 'int x = 1;'; do
+    check_line helper-core-include "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: seat-helper-split Q5
+@test "device-helper-escape and process-helper-escape find a folder a helper may not name" {
+  local rule line
+  for rule in device-helper-escape process-helper-escape; do
+    for line in '#include "../x.h"' '#include "display-core/a.h"' \
+      '#include "render/a.h"' '#include "core/a/b.h"' '#include "../core/a.h"' \
+      '#include "drawing/a.h"' '#include "seat-helper/core/a.h"' \
+      '#include "device-helper/core/a.h"' '#include "process-helper/core/a.h"' \
+      '#include "helper-common/a.h"' '#include "helper-common/render/a.h"'; do
+      check_line "${rule}" "${line}"
+      [[ "${status}" -eq 1 ]]
+    done
+  done
+}
+
+# Covers: seat-helper-split Q5
+@test "device-helper-escape and process-helper-escape pass own, helper-common, shared and protocol headers" {
+  local rule line
+  for rule in device-helper-escape process-helper-escape; do
+    for line in '#include "x.h"' '#include "core/a.h"' '#include "sys/a.h"' \
+      '#include "shared/a.h"' '#include "protocol/devices.h"' \
+      '#include "helper-common/core/a.h"' '#include "helper-common/sys/a.h"' \
+      '#include <sys/stat.h>' 'int x = 1;'; do
+      check_line "${rule}" "${line}"
+      [[ "${status}" -eq 0 ]]
+    done
+  done
+}
+
+# Covers: seat-helper-split Q5
+@test "helper-common-escape finds a bare core or sys include and any other folder" {
+  local line
+  for line in '#include "core/a.h"' '#include "sys/a.h"' '#include "protocol/devices.h"' \
+    '#include "../x.h"' '#include "device-helper/core/a.h"' \
+    '#include "helper-common/a.h"' '#include "display-core/a.h"'; do
+    check_line helper-common-escape "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: seat-helper-split Q5
+@test "helper-common-escape passes its own layers by full path, shared and unfoldered includes" {
+  local line
+  for line in '#include "x.h"' '#include "helper-common/core/lines.h"' \
+    '#include "helper-common/sys/serve.h"' '#include "shared/transport.h"' \
+    '#include <sys/stat.h>' 'int x = 1;'; do
+    check_line helper-common-escape "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: seat-helper-split Q5
+@test "each helper's neighbour rule finds the other helper's folder and nothing else" {
+  check_line device-helper-neighbour '#include "process-helper/core/a.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line device-helper-neighbour '// see process-helper/sys/a.cc'
+  [[ "${status}" -eq 1 ]]
+  check_line device-helper-neighbour '#include "device-helper/core/a.h"'
+  [[ "${status}" -eq 0 ]]
+  check_line device-helper-neighbour '// the process helper'
+  [[ "${status}" -eq 0 ]]
+  check_line process-helper-neighbour '#include "../device-helper/core/a.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line process-helper-neighbour '#include "process-helper/core/a.h"'
+  [[ "${status}" -eq 0 ]]
 }

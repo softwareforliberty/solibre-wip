@@ -715,8 +715,9 @@ otherwise. The rules of display-core and scene-workers stand, with
 
 - **Helper cores are pure** (`helper-core-include`, from
   `seat-core-include`, over `<DH>/core/`, `<PH>/core/` and `<HC>/core/`):
-  standard headers, `"shared/…"`, `"helper-common/core/…"` and the
-  helper's own `protocol/` header. `sys-include` covers all three.
+  standard headers, `"shared/…"`, `"helper-common/core/…"`, the helper's
+  own `"core/…"` and its `protocol/` header. `sys-include` covers all
+  three.
 - **Each helper stays in its folder** (`device-helper-escape` and
   `process-helper-escape`, from `seat-escape`): a quoted include names only
   its own `core/` or `sys/`, `helper-common/`, `shared/` or its
@@ -749,3 +750,4 @@ otherwise. The rules of display-core and scene-workers stand, with
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-19 | Boundary rules | `helper-core-include` allows the helper's own `"core/…"` | spike-1 architecture-reviewer 8 |
