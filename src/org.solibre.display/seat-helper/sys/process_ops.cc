@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <grp.h>
 #include <poll.h>
+#include <solibre/identities.h>
 #include <solibre/paths.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
@@ -54,6 +55,10 @@ constexpr int kExecFailed = 127;
 // The sweep (R13): a round every 50 milliseconds, for 5 seconds.
 constexpr int kSweepMillis = 50;
 constexpr int kSweepRounds = 100;
+// How long the sweep's child may take (R13), in milliseconds.
+constexpr int kChildMillis = 1000;
+// The sweeper's uid: the real and saved uid of the sweep's children.
+constexpr uid_t kSweeperUid = SOLIBRE_IDENTITY_DISPLAY_SWEEPER_UID;
 // The status of a helper that cannot get its own identity back.
 constexpr int kCannotRestoreIdentity = 1;
 // A process's status file is read once, up to this size.
@@ -234,16 +239,37 @@ std::optional<std::vector<std::string>> ProcessNames(
   return std::move(*names);
 }
 
-// The child of `EndEveryProcessOf`: never signals as root, so a failed
+// The child of `EndEveryProcessWith`: never signals as root, so a failed
 // `setresuid` signals nothing. It never writes its coverage counters.
 // GCOVR_EXCL_START
-[[noreturn]] void SignalEverythingAs(uid_t uid) {
-  if (::setresuid(uid, uid, uid) == 0) {
-    ::kill(-1, SIGKILL);
+void SignalEverything() { ::kill(-1, SIGKILL); }
+
+[[noreturn]] void RunSweepChild(uid_t uid, SweepChild child_does) {
+  if (::setresuid(kSweeperUid, uid, kSweeperUid) == 0) {
+    child_does();
   }
   ::_exit(0);
 }
 // GCOVR_EXCL_STOP
+
+// The `si_code` of the child's next change (exit, stop or end by a signal),
+// waiting up to kChildMillis for it; nothing when there is none by then or no
+// such child.
+std::optional<int> ChildChange(pid_t child) {
+  for (int waited = 0; waited < kChildMillis; ++waited) {
+    siginfo_t info{};
+    const int result = ::waitid(P_PID, static_cast<id_t>(child), &info,
+                                WEXITED | WSTOPPED | WNOHANG);
+    if (result != 0 && errno != EINTR) {
+      return std::nullopt;
+    }
+    if (result == 0 && info.si_pid != 0) {
+      return info.si_code;
+    }
+    ::poll(nullptr, 0, 1);
+  }
+  return std::nullopt;
+}
 
 }  // namespace
 
@@ -259,22 +285,36 @@ ProcessTable::ProcessTable(UniqueFd worker_program,
       open_pidfd_(open_pidfd),
       end_everyone_(end_everyone) {}
 
-void EndEveryProcessOf(uid_t uid) {
-  const pid_t child = ::fork();
-  if (child == 0) {
-    SignalEverythingAs(uid);
-  }
-  siginfo_t done{};
-  while (child > 0 &&
-         ::waitid(P_PID, static_cast<id_t>(child), &done, WEXITED) != 0 &&
-         errno == EINTR) {
-  }
-}
-
 int OpenPidfd(pid_t pid) {
   // syscall is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   return static_cast<int>(::syscall(SYS_pidfd_open, pid, 0));
+}
+
+bool EndEveryProcessWith(uid_t uid, SweepChild child_does) {
+  const pid_t child = ::fork();
+  if (child == 0) {
+    RunSweepChild(uid, child_does);
+  }
+  if (child < 0) {
+    return false;
+  }
+  // The child is not reaped yet, so its pid cannot be another process's.
+  const UniqueFd pidfd(OpenPidfd(child));
+  const std::optional<int> change = ChildChange(child);
+  if (change == CLD_EXITED) {
+    return true;
+  }
+  if (!change || *change == CLD_STOPPED) {
+    // The helper has no CAP_KILL: it signals as the child's real uid.
+    std::ignore = SignalAs(pidfd.Get(), kSweeperUid, SIGKILL);
+    std::ignore = ChildChange(child);
+  }
+  return false;
+}
+
+bool EndEveryProcessOf(uid_t uid) {
+  return EndEveryProcessWith(uid, SignalEverything);
 }
 
 bool ProcessTable::IsConnectedSeqpacket(int fd) {
@@ -387,14 +427,17 @@ bool ProcessTable::EndIfOurs(const std::string &name) const {
 }
 
 std::optional<std::size_t> ProcessTable::KillRound() const {
-  end_everyone_(worker_.uid);
-  end_everyone_(app_.uid);
+  const bool worker_done = end_everyone_(worker_.uid);
+  const bool app_done = end_everyone_(app_.uid);
   const auto names = ProcessNames(processes_folder_);
   if (!names) {
     return std::nullopt;
   }
+  // A child that was not done counts as one found, so the sweep goes on.
   return static_cast<std::size_t>(std::ranges::count_if(
-      *names, [this](const std::string &name) { return EndIfOurs(name); }));
+             *names,
+             [this](const std::string &name) { return EndIfOurs(name); })) +
+         (worker_done && app_done ? 0 : 1);
 }
 
 bool ProcessTable::EndDisplayProcesses() {

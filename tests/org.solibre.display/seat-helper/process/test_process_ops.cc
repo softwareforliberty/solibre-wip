@@ -62,17 +62,20 @@ namespace {
 
 namespace seat = solibre::display::protocol::seat;
 using solibre::display::EndEveryProcessOf;
+using solibre::display::EndEveryProcessWith;
 using solibre::display::Ids;
 using solibre::display::OpenPidfd;
 using solibre::display::PidfdOpener;
 using solibre::display::ProcessTable;
 using solibre::display::Program;
 using solibre::display::ReapedProcess;
+using solibre::display::SweepChild;
 using solibre::display::UniqueFd;
 
 constexpr Ids kWorkerIds{SOLIBRE_IDENTITY_DISPLAY_WORKER_UID,
                          SOLIBRE_IDENTITY_DISPLAY_WORKER_GID};
 constexpr Ids kAppIds{SOLIBRE_IDENTITY_APP_UID, SOLIBRE_IDENTITY_APP_GID};
+constexpr uid_t kSweeperUid = SOLIBRE_IDENTITY_DISPLAY_SWEEPER_UID;
 
 // The kernel's processes, which the table reads for the sweep.
 constexpr std::string_view kProcesses = "/proc";
@@ -734,7 +737,7 @@ void TestTheSweepEndsEveryProcessOfTheTwoIdentitiesAndNothingElse() {
 
 // The ender that ends nobody, for the tests of the sweep over a folder: they
 // judge what the listing and the pidfds do alone.
-void EndNoOne(uid_t /*uid*/) {}
+bool EndNoOne(uid_t /*uid*/) { return true; }
 
 // What the sweep reads of a process is its status file: its uid.
 // A fake folder holds one entry, for the real process `pid`, with this text;
@@ -972,7 +975,7 @@ void ExpectEndedByKill(pid_t pid, uid_t uid) {
 void TestEndingEveryProcessOfAUserLeavesOtherUsersAlone() {
   const pid_t ours = ForkAs(kWorkerIds.uid);
   const pid_t other = ForkAs(kOtherUid);
-  EndEveryProcessOf(kWorkerIds.uid);
+  CHECK(EndEveryProcessOf(kWorkerIds.uid));
   ExpectEndedByKill(ours, kWorkerIds.uid);
   CHECK(Exists(other));
   KillAs(kOtherUid, other);
@@ -980,8 +983,8 @@ void TestEndingEveryProcessOfAUserLeavesOtherUsersAlone() {
 }
 
 // Gives up every capability, which the audit's caller keeps through its
-// `setresuid` as the ambient ones, and says whether it can no longer become
-// another user: the case below tests what it says only when it cannot.
+// `setresuid` as the ambient ones; whether it can no longer become another
+// user, which this checks, so that the case below tests what it says.
 bool HasNoCapability() {
   __user_cap_header_struct header{};
   header.version = _LINUX_CAPABILITY_VERSION_3;
@@ -1016,6 +1019,123 @@ void TestAProcessThatCannotBecomeTheUserSignalsNothing() {
   EndAllOf(kBystanderUid);
 }
 
+// ---- A child the swept user stops, makes late or ends (R13) ----
+
+constexpr int kStopperRounds = 6;
+
+// A process of `uid` that stops every process it may signal, as often as it
+// can, until it is ended.
+[[noreturn]] void StopEveryoneItCan(uid_t uid) {
+  if (::setresuid(uid, uid, uid) != 0) {
+    ::_exit(kExecFailed);
+  }
+  while (true) {
+    ::kill(-1, SIGSTOP);
+  }
+}
+
+pid_t StartStopper(uid_t uid) {
+  const pid_t child = ::fork();
+  if (child == 0) {
+    StopEveryoneItCan(uid);
+  }
+  CHECK(child > 0);
+  // One that is still root when the sweep runs is not reached by it.
+  AwaitUid(child, uid);
+  return child;
+}
+
+// The kill-all child is not one the swept user may signal, since its real and
+// saved ids are the sweeper's: users' processes that stop all they can, with a
+// fork loop, do not stop it, so it is done in time, and the sweep ends them.
+void TestAProcessThatStopsWhatItCanDoesNotStopTheKillAllChild() {
+  for (const Ids ids : {kWorkerIds, kAppIds}) {
+    for (int round = 0; round < kStopperRounds; ++round) {
+      StartForkLoop(ids.uid);
+      const std::array<pid_t, 2> stoppers{StartStopper(ids.uid),
+                                          StartStopper(ids.uid)};
+      const bool done = EndEveryProcessOf(ids.uid);
+      CHECK(done);
+      if (!done) {
+        // The stoppers would stop the cleanup's own process.
+        for (const pid_t stopper : stoppers) {
+          KillAs(ids.uid, stopper);
+        }
+      }
+      CHECK(NoneWithinAWhile(ids.uid));
+    }
+    EndAllOf(ids.uid);
+  }
+}
+
+void StopInPlace() { ::raise(SIGSTOP); }
+void WaitForEver() {
+  while (true) {
+    ::pause();
+  }
+}
+void EndInPlace() { ::raise(SIGKILL); }
+
+// A child that stops, never ends or is ended by a signal (init's child has the
+// same real uid, and can) is not done, and is killed and reaped.
+void TestAChildThatStopsOrIsLateOrIsEndedIsKilledAndNotDone() {
+  for (const SweepChild child_does : {StopInPlace, WaitForEver, EndInPlace}) {
+    CHECK(!EndEveryProcessWith(kWorkerIds.uid, child_does));
+    CHECK(NoneWithinAWhile(kSweeperUid));
+  }
+}
+
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+int ids_pipe = -1;
+
+// What the child's ids are, for the parent to read.
+void WriteIds() {
+  uid_t real = 0;
+  uid_t effective = 0;
+  uid_t saved = 0;
+  CHECK(::getresuid(&real, &effective, &saved) == 0);
+  const std::array<uid_t, 3> ids{real, effective, saved};
+  CHECK(::write(ids_pipe, ids.data(), sizeof ids) ==
+        static_cast<ssize_t>(sizeof ids));
+}
+
+// The child's real and saved ids are the sweeper's, which no process of the
+// swept user can signal, and its effective one is the user's.
+void TestTheKillAllChildIsTheSweepersByRealAndSavedIdAndTheUsersByEffectiveId() {
+  std::array<int, 2> ends{-1, -1};
+  CHECK(::pipe2(ends.data(), O_CLOEXEC) == 0);
+  const UniqueFd reads(ends.at(0));
+  const UniqueFd writes(ends.at(1));
+  ids_pipe = writes.Get();
+  CHECK(EndEveryProcessWith(kWorkerIds.uid, WriteIds));
+  std::array<uid_t, 3> ids{};
+  CHECK(::read(reads.Get(), ids.data(), sizeof ids) ==
+        static_cast<ssize_t>(sizeof ids));
+  CHECK(ids[0] == kSweeperUid);
+  CHECK(ids[1] == kWorkerIds.uid);
+  CHECK(ids[2] == kSweeperUid);
+}
+
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+int enders_called = 0;
+bool DoneAfterTheFirstCall(uid_t /*uid*/) { return ++enders_called > 1; }
+
+// A round whose child was not done counts as a process found, so the sweep
+// goes on to a second round, where both are done and nothing is left.
+void TestARoundWhoseChildIsNotDoneIsNotTheLast() {
+  const std::filesystem::path folder =
+      std::filesystem::temp_directory_path() /
+      ("sweep-empty-" + std::to_string(::getpid()));
+  std::filesystem::remove_all(folder);
+  std::filesystem::create_directories(folder);
+  enders_called = 0;
+  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
+                     folder.string(), OpenPidfd, DoneAfterTheFirstCall);
+  CHECK(!table.EndDisplayProcesses());
+  CHECK(enders_called == 4);
+  std::filesystem::remove_all(folder);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -1044,6 +1164,10 @@ int main(int argc, char **argv) {
   TestTheSweepSkipsAProcessThatHasEndedAndIsNotYetReaped();
   TestTheSweepReportsThatSomeRemainWhenItCannotRead();
   TestTheSweepEndsAProcessThatForksAndEndsItsParentInALoop();
+  TestAProcessThatStopsWhatItCanDoesNotStopTheKillAllChild();
+  TestTheKillAllChildIsTheSweepersByRealAndSavedIdAndTheUsersByEffectiveId();
+  TestAChildThatStopsOrIsLateOrIsEndedIsKilledAndNotDone();
+  TestARoundWhoseChildIsNotDoneIsNotTheLast();
   TestEndingEveryProcessOfAUserLeavesOtherUsersAlone();
   TestAProcessThatCannotBecomeTheUserSignalsNothing();
   return check_status();

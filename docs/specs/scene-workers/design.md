@@ -774,7 +774,7 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
 - **Job:** [Testing](#testing), [Boundary rules](#boundary-rules), Q1, Q2,
   Q4, Q6.
 - **Interface:**
-  - `scripts/check`: the new include rules; `seat helper size` at 2,250, over
+  - `scripts/check`: the new include rules; `seat helper size` at 2,300, over
     `<S>/` and `shared/`, leaving out `shared/transport.{h,cc}` and
     `shared/sealed.{h,cc}` (Q4); the
     pytest, ruff and mypy gates over `tools/protogen/`; and `# No guide` lines
@@ -1258,3 +1258,4 @@ folders under their new paths.
 | 2026-11-18 | Display core (`display_model`, `workers`) | `Kill` gains `kCrashQuiet`: `EndWorker` marks a worker whose crash kill is under way with it, and `OnEnded` prints the crash's `WorkerEndedMessage` for it and starts no worker. | Rebuild review 3 bug-reviewer 3 (R47): R41's removal had silenced a crash's line. |
 | 2026-11-18 | Seat helper (`process_ops`), Init (`sys/sweep.c`), Gates (`pid1-only`) | The kill-all children are `setresuid(sweeper, identity, sweeper)` with the new `display-sweeper` identity; the parents wait with a 1-second deadline that sees a stop, kill a stopped or late child, and count the round as not clear (`sweep_kill_all` and `sweep_end_uids` give `bool` and a count with one more; test seams `sweep_kill_all_with` and `sweep_end_uids_with`). `sys/sweep.c` is named beside `pid1.c` as a signaller. | The user's decision of 2026-11-18 on rebuild review 3 security-reviewer 1, bug-reviewer 1 and 2, and spec-reviewer 1. |
 | 2026-11-18 | Seat helper (`process_ops`), Q1 | `EveryoneEnder` gives `bool`; `EndEveryProcessOf(uid, child)` opens a pidfd after the `fork`, waits 1 second for exit or stop, and kills a stopped or late child through `SignalAs` as the sweeper; `KillRound` counts a child not done as one found. Q1's left-out list names the child between `fork` and `_exit`. | The user's decision of 2026-11-18 on rebuild review 3, and spec-reviewer 3. |
+| 2026-11-19 | Gates (`seat helper size`) | The limit is 2,300 lines. | The user's decision of 2026-11-19 on Q4. |

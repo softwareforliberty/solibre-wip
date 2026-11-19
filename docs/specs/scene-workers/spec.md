@@ -900,7 +900,7 @@ passes only when no process then runs as `display`, `display-worker` or
   startup's windows on screen and R66's clicks on their buttons, the
   frames that composite them included.
 - **Q4:** The seat helper's sources and `src/org.solibre.display/shared/`
-  hold at most 2,250 lines, counted by `scripts/count-code-lines.sh`;
+  hold at most 2,300 lines, counted by `scripts/count-code-lines.sh`;
   generated code and the shared message transport the sides' codecs use,
   `src/org.solibre.display/shared/transport.h` and `transport.cc`, and its
   sealed memory, `sealed.h` and `sealed.cc` there, don't count.
@@ -955,6 +955,10 @@ passes only when no process then runs as `display`, `display-worker` or
   the process side adds an estimated 500 to 600 and the generator removes
   about 139 to 214. Not chosen: 2,000 with the transport move required; a
   separate 600-line limit for the process side; a second root program.
+- User decision, the helper's lines a third time (Q4, 2026-11-19): Q4 rises
+  from 2,250 to 2,300, for the sweeper fix of R13 (the child's wait, its stop
+  handling and the round counted as not clear, 2,272 lines). Not chosen:
+  squeezing the code to fit 2,250; moving the sweep out of the helper.
 - User decision, the helper's lines again (Q4): Q4 rises from 2,100 to 2,250,
   after the process side and the plain `openat` and `getdents` listing the
   imports allow took the helper past 2,100 when it was written without
@@ -1110,3 +1114,4 @@ None.
 | 2026-11-18 | R47 | A crash's kill already under way when R41 removes the worker's last window still prints the crash's line (and starts no new worker). | Rebuild review 3 bug-reviewer 3: the line R47 promises for a crash was lost to R41's removal. |
 | 2026-11-18 | R52, R53, Init constraint, Assumptions | The kill-all children take the new `display-sweeper` identity (103) as their real and saved uid and the swept identity as their effective one, so no swept process can stop them; init waits at most 1 second, kills a stopped or late child, and counts that round as not clear. A User decision entry says so; the earlier fork-loop entry points to it. The Init constraint names `sys/sweep.c` beside `sys/pid1.c`. | The user's decision of 2026-11-18 on rebuild review 3 security-reviewer 1, bug-reviewer 1 and 2, and spec-reviewer 1: a process of the swept identity could stop the child and hang pid 1, and sweep.c signals. |
 | 2026-11-18 | R13, R15 | R13 gives the helper's kill-all child its ids (the `display-sweeper` uid as real and saved, the identity's as effective), its 1-second wait, the kill of a stopped or late child and the round counted as not clear; R15 lets the helper start R13's children. | The user's decision of 2026-11-18 on rebuild review 3 security-reviewer 1, bug-reviewer 1 and 2, and spec-reviewer 2. |
+| 2026-11-19 | Q4 | Q4 rises from 2,250 to 2,300 lines; a User decision entry. | The user's decision of 2026-11-19: the sweeper fix of R13 (rebuild review 3 security-reviewer 1, bug-reviewer 2) takes the helper to 2,272. |

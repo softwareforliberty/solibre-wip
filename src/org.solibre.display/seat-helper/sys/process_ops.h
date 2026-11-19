@@ -40,14 +40,23 @@ using PidfdOpener = int (*)(pid_t pid);
 int OpenPidfd(pid_t pid);
 
 /// Ends every process of one user, as a seam: a test of the sweep over a folder
-/// makes it do nothing.
-using EveryoneEnder = void (*)(uid_t uid);
+/// makes it do nothing. Gives whether the child ended by itself in time.
+using EveryoneEnder = bool (*)(uid_t uid);
 
-/// `SIGKILL` to every process `uid` may signal (R13), from a child that has
-/// become `uid` in all three ids and calls `kill(-1)`: the processes whose
-/// real or saved uid it is, and a fork that races the signal fails. Waits for
-/// the child.
-void EndEveryProcessOf(uid_t uid);
+/// What the child of `EndEveryProcessWith` does once it has its ids: a test
+/// replaces it.
+using SweepChild = void (*)();
+
+/// `SIGKILL` to every process `uid` may signal (R13), from a child whose
+/// effective uid is `uid` and whose real and saved uids are the sweeper's,
+/// which calls `kill(-1)`: the processes whose real or saved uid is `uid` or
+/// the sweeper's, a fork that races the signal fails, and no process of `uid`
+/// can stop the child. Waits for the child for a second; a child that is
+/// stopped, late or ended by a signal is killed and reaped, and gives false.
+bool EndEveryProcessOf(uid_t uid);
+
+/// `EndEveryProcessOf` with what the child does left to the caller.
+bool EndEveryProcessWith(uid_t uid, SweepChild child_does);
 
 class ProcessTable final : public ProcessOps {
  public:
@@ -79,7 +88,8 @@ class ProcessTable final : public ProcessOps {
                                                 int signal) override;
 
   /// Kills every process whose real uid is one of the two identities (each
-  /// round first by `EndEveryProcessOf`), every 50 ms and reaping its own
+  /// round first by `EndEveryProcessOf`, a child that is not done counting as
+  /// one process found), every 50 ms and reaping its own
   /// children, until none remains or 5 seconds have passed (R13). Gives true
   /// when some remain, or when the processes cannot be read.
   [[nodiscard]] bool EndDisplayProcesses() override;
