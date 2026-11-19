@@ -1,0 +1,585 @@
+# Spec: seat-helper-split
+
+## Summary
+
+The display's one root helper, `seat-helper`, becomes two programs in the
+display bundle, split by the powers each needs, as
+`docs/architecture/gui.md` ("Isolation, uids and crash survival") is
+changed to say. The **process helper** alone keeps `CAP_SETUID` and
+`CAP_SETGID`. It starts scene workers and test clients, signals them, and
+runs the leftover sweep. The **device helper** opens the screen and input
+devices for the core, takes them back, and makes the runtime folder, with
+no capability once that folder is made. Each helper has its own socket,
+its own versioned interface generated from the KDL schema, and its own
+fuzzer harness. Init starts and supervises all three display processes. A
+crashed helper is restarted without ending the other helper, the core or
+the windows on screen, and the core reconnects to it. The users are M2's
+crash survival and `toolkit-demo`, which build on the display, and the
+developer, through `make run` and `make smoke-test`.
+
+## Scope
+
+**In scope:**
+
+- `src/org.solibre.display/`: the two helpers in place of `seat-helper/`,
+  the core's side of both connections, `shared/`, and the schemas in
+  `protocol/`.
+- `src/org.solibre.init/`'s display supervision.
+- The Makefile, `scripts/check`, `scripts/audit`, the import checks, the
+  smoke scripts, the tests and fuzz seeds under `tests/`, and the README.
+- `docs/architecture/gui.md`, and the edits R32 makes to display-core,
+  scene-workers, process-identities, console-shell and test-scaffolding.
+
+**Out of scope:**
+
+- M2: workers outliving the core, and re-adoption by a new core.
+- A mount namespace or Landlock for either helper.
+- Any change to what the core, the workers or the test client draw, or to
+  the `worker` and `app` interfaces.
+- Restarting the core's screen without exiting after the screen is taken
+  back (R16).
+
+## Definitions
+
+- **display-core, scene-workers, process-identities, console-shell,
+  gui.md:** as display-core defines them. "display-core R7" is its R7.
+- **Device helper:** the program `device-helper` in the display bundle.
+  **Process helper:** the program `process-helper` there. **The helpers:**
+  the two of them. **Core, worker, test client, runtime folder, service
+  start, protocol error, started process, end the processes of an
+  identity:** as display-core and scene-workers define them.
+- **Device socket:** `seat/devices` in the runtime folder. **Process
+  socket:** `seat/processes`. Paths are in [Runtime folder](#runtime-folder).
+- **Stopping:** a helper that gets `SIGTERM` first sends `stopping` on its
+  connection (R4, R13). **Stop:** the end of a helper connection after
+  `stopping` arrived on it, or while the helper process that served it
+  still runs 1 second after the end (a process that has ended runs no more,
+  whether or not it has been reaped), which means the helper ended it itself
+  (R3, R9) and has taken back its devices or swept. **Crash:** any other end
+  of a helper connection.
+- **Claimed process:** a process the process helper didn't start that it
+  takes as started on a connection (R10).
+- **The rest rule:** scene-workers' rule that a smoke row that ends a
+  display process starts no sooner than 11 seconds after the running core
+  and helpers started.
+
+## Requirements
+
+### Device helper
+
+- **R1:** Init service-starts the device helper as uid 0 and gid 0, with no
+  supplementary groups.
+- **R2:** At its start, before it makes any entry, the device helper
+  empties its bounding, inheritable and ambient capability sets and keeps
+  only `CAP_CHOWN` in its permitted and effective sets. Then, before it
+  listens, it makes the entries that [Runtime folder](#runtime-folder) gives
+  it, as display-core R2 says, with display-core R2's messages and exit
+  status 1, replacing anything other than a folder at the device socket's
+  path. It leaves an existing folder that already has its table's owner,
+  group and mode as it is, so a restart never changes it, even for a
+  moment. It changes nothing inside `core/`, `apps/` or `workers/`, and
+  nothing at the process socket's path.
+- **R3:** display-core R3 to R7, the `open` table and display-core R54
+  hold for the device helper's socket and the `devices` interface. It takes
+  one connection at a time, only from `display`'s uid. It never waits to
+  send. A message its decoder rejects ends the connection. When the
+  connection ends while the device helper runs on, it takes back every
+  device it opened for that connection.
+- **R4:** On `SIGTERM`, the device helper sends `stopping` on its
+  connection, if one is open, before it takes any device back. Then it acts
+  as display-core R7 says: it takes back every device, removes the device
+  socket and exits 0. Any other end of the device helper, a fatal error's
+  included, takes no device back, so the core carries on with them (R17).
+- **R5:** The device helper does nothing else. It starts no process and
+  signals none. It opens only allowed devices, the runtime folder's
+  entries, and the folders it resolves them from: `/`, the machine runtime
+  folder, `/virtual/devices/` and `/virtual/kernel`. It writes only the
+  runtime folder, and prints only its messages. It links nothing besides
+  musl, the C++ runtime and the sandbox archive (R6), and imports no
+  function that starts, runs or signals a process or changes its ids.
+  Before it listens, once R2's entries are made and its socket is bound, it
+  sets `no_new_privs`. It then empties its permitted and effective sets, so
+  all five sets are empty. It reads no request before then.
+- **R6:** Next, still before it listens, the device helper enters a seccomp
+  allow-list through `src/org.solibre.sandbox`. The list holds no call
+  that signals a process, changes a file's owner or mode, starts a process
+  or runs a program. It allows `ioctl` only with `EVIOCREVOKE` and
+  `DRM_IOCTL_DROP_MASTER`, through argument rules (scene-workers R56).
+  Under the list, any call off it is killed by the sandbox.
+
+### Process helper
+
+- **R7:** Init service-starts the process helper as uid 0 and gid 0, with
+  no supplementary groups.
+- **R8:** Before it listens, the process helper binds the process socket,
+  with the owner and mode [Runtime folder](#runtime-folder) gives it. First
+  it waits until `seat/` is a folder, not a link, with owner `root`, group
+  `display` and mode 2750, checking every 100 ms for up to 5 seconds, then
+  prints `<the path of seat/> is not ready` and exits 1. It replaces
+  anything other than a folder at the socket's path, and prints
+  `<the socket's path> is a folder` and exits 1 when a folder is there. A
+  failure to remove, bind or set the socket prints `cannot create <the
+  socket's path>: <strerror>` and exits 1. It makes and changes no other
+  runtime folder entry.
+- **R9:** display-core R3 and R6 hold for the process socket and the
+  `processes` interface. scene-workers R9 to R13 hold for `start-worker`,
+  `start-app`, `signal`, `ended` and the sweep, with this spec's R10 to R13
+  added.
+  scene-workers' `Workers and apps the helper holds` limit holds, claimed
+  processes included.
+- **R10:** The first request after `hello` on each connection is `claim`.
+  Any other first request, or a second `claim`, is a protocol error.
+  - **Both lists empty:** the helper runs scene-workers R13's sweep, then
+    replies `ok`.
+  - **Otherwise:** the helper claims each listed pid that is alive with the
+    real uid of its list's identity (`display-worker` for `workers`, `app`
+    for `apps`). It replies `ok`, then sends `ended` with how `gone` for
+    each other listed pid. A pid listed twice is a protocol error.
+- **R11:** A claimed process counts as started on that connection for
+  scene-workers R9 to R13. Since the helper can't reap it, its end is sent
+  as `ended` with how `gone` and value 0.
+- **R12:** A worker or test client the helper starts runs its program only
+  after the helper has sent its `ok`. If the helper ends before then, the
+  process ends without running it.
+- **R13:** On `SIGTERM`, the process helper sends `stopping` on its
+  connection, if one is open, then runs scene-workers R13's sweep, removes
+  the process socket and exits 0. Any other end of the process helper
+  leaves every worker and app running.
+- **R14:** The process helper does nothing else. It starts only
+  scene-workers R9's and R10's processes and R13's short-lived signalling
+  children, and signals only as scene-workers R11 and R13 say, claimed
+  processes included (R11). It opens only the two programs those processes
+  run from the display bundle, `/virtual/processes`, `seat/`, the process
+  socket, and the folders on the way to each from `/`. It opens no device
+  and links nothing besides musl and the C++ runtime. It writes only the
+  process socket, prints only its messages, and imports no `ioctl`. At its
+  start, before it waits for `seat/` (R8), it empties its bounding,
+  inheritable and ambient capability sets and keeps only `CAP_SETUID` and
+  `CAP_SETGID` in its permitted and effective sets, which it holds from
+  then on. Before it listens, once its socket is bound, it sets
+  `no_new_privs`.
+
+### Display core
+
+- **R15:** The core connects to each socket as display-core R9 and
+  scene-workers R16 say for the helper socket. It retries every 100 ms for
+  up to 5 seconds, and a connection that ends before the helper's `hello`
+  counts as not made. A socket it doesn't reach prints `cannot reach the
+  device helper: <strerror>` or `cannot reach the process helper:
+  <strerror>`, and the core exits 1.
+- **R16:** On a stop, the core prints `lost the device helper` or `lost the
+  process helper` and exits 1, as display-core R9 did for the seat helper.
+  The end of the device helper's connection before the core has its screen
+  (display-core R10) does the same. A helper message that the core's
+  decoder rejects, or a valid one that breaks a rule of
+  [Interfaces and messages](#interfaces-and-messages), is a protocol error:
+  the core prints `device helper: <problem>` or `process helper:
+  <problem>` and exits 1, since the helper takes back its devices or
+  sweeps once the connection ends (R3, R9).
+- **R17:** On a crash, the core carries on. It keeps its screen, cursor,
+  card, windows, workers, app connections and every descriptor it holds,
+  and input still reaches it. It connects to that socket again as R15 says,
+  the 5 seconds counted from the crash.
+- **R18:** Once it is connected to a new device helper, the core opens
+  every input device again through that helper and closes the descriptors
+  the old helper gave. So each input descriptor it then holds came from the
+  helper now running, and a device added while none ran is used. It keeps
+  its screen descriptor. While it has no device helper, libinput's `open`
+  fails with `ENODEV`, as does an `open` that had no reply when the device
+  helper's connection ended.
+- **R19:** On each connection to the process helper, the core's first
+  request is `claim`, with the pids of the workers and test clients it
+  holds that haven't been reported ended. At its start that is none, so
+  both lists are empty. Until the claim's reply arrives it sends no other
+  request. After that reply, it sends, in order, the requests it would have
+  sent while it had no connection and those that got no reply before the
+  last connection ended.
+- **R20:** For scene-workers R47, a worker's `ended` with how `gone` counts
+  as an exit with status 0 when the core holds none of that worker's
+  windows. Otherwise it is a crash, printed `worker <pid> ended: gone`.
+- **R21:** At its start, the core does scene-workers R16's removal of
+  `workers/` entries and binds the app socket once the reply to its first
+  `claim` arrives, in place of the helper's `hello`. display-core R13's
+  descriptors "from the helper" are those from the device helper.
+
+### Init
+
+- **R22:** In place of display-core R32's helper, init starts the device
+  helper, then the process helper, then the core. It starts the core only
+  while both helpers run. display-core R33, R35 to R37 and the display
+  failure definition hold for each of the three. Each is started again when
+  it ends, no sooner than 1 second after its previous start. Three quick
+  ends in a row of any one of them are a display failure. After a failure,
+  each that runs gets `SIGTERM`.
+- **R23:** A start failure prints `init: cannot start the device helper:
+  <strerror>`, `init: cannot start the process helper: <strerror>` or
+  display-core R34's core line.
+- **R24:** scene-workers R52 and R54 hold. scene-workers R53 holds only
+  before init releases `tty1` after a display failure. A helper's start
+  after its first is preceded by no sweep.
+- **R25:** A helper's end and its restart signal nothing else and wait for
+  nothing else. The other helper and the core run on.
+
+### Protocol
+
+- **R26:** `protocol/` holds `devices.kdl` and `processes.kdl` in place of
+  `seat.kdl`, each one interface at version 1 with the messages in
+  [Interfaces and messages](#interfaces-and-messages). scene-workers R2 to
+  R7 hold for both.
+- **R27:** Each helper decodes the core's messages with its interface's
+  generated decoder, and the core decodes each helper's with the other
+  side's.
+
+### Build, edition and documents
+
+- **R28:** The edition image loses `seat-helper` and gains exactly the
+  entries in [Edition layout](#edition-layout). Both helpers meet
+  gui-toolchain R40. `tests/build/edition_image.bats` checks them.
+- **R29:** A no-change build runs no step of either helper. Editing one
+  helper's sources recompiles only that helper, and editing `shared/`
+  recompiles only what uses it. `make_noop_build.bats`,
+  `component_rebuilds.bats` and the audit's `no-change build` check cover
+  them.
+- **R30:** The native tests cover:
+  - the device helper's folder (R2), as uid 0 with only `CAP_CHOWN` in the
+    audit's container, and its requests and take-back (R3 to R6) over
+    socket pairs, including a fatal error's exit, which takes no device
+    back;
+  - the process helper's requests, claims, start order and stop (R8 to
+    R14), as a non-root uid with only `CAP_SETUID` and `CAP_SETGID` in the
+    audit's container;
+  - the core's connects, stops, crashes, re-opens, claims, held requests
+    and `gone` (R15 to R21), against fake helpers, including a helper that
+    ends the connection and keeps running, and a helper message the core
+    rejects;
+  - init's supervision of the three (R22 to R25), against its fakes.
+- **R31:** In gui.md:
+  - "The seat helper holds the root powers" names the two helpers, the
+    jobs and powers of each, and that a crash of either leaves the other,
+    the core and the windows running. Its "Not chosen" gains one helper
+    with both jobs.
+  - "Leftovers in M1" and "Startup" say what R13, R22 and R24 say.
+  - The Open items line on the runtime folder says what this task settled
+    ([Runtime folder](#runtime-folder)).
+- **R32:** display-core's, scene-workers' and process-identities' specs
+  change as the [Requirement map](#requirement-map) says: each mapped
+  requirement, definition or table keeps its text and id, and gains a last
+  line `Now: seat-helper-split <the ids or sections its row gives it>.`,
+  such as `Now: seat-helper-split Runtime folder.` Where a row names each
+  item with its own part, the item takes only that part's ids or
+  sections, such as `Now: seat-helper-split Messages.` for display-core's
+  Message definition. In console-shell, R25
+  gains that line for R22, and its Edition layout names the two helpers in
+  place of `seat-helper`. In test-scaffolding, R20's reasons name the
+  device helper's lookup test and each helper's privileges test in place
+  of the seat helper's. Each spec gains a change log row naming this
+  spec's R32.
+- **R33:** The README's layout section names both helpers and what each
+  does.
+- **R34:** The smoke test changes as [Smoke test](#smoke-test) says, and
+  scene-workers R63's `make run` still holds.
+
+## Interfaces
+
+### Edition layout
+
+Owned by uid and gid 0. `device-helper` links the C++ runtime, and the
+sandbox archive statically. `process-helper` links only the C++ runtime.
+
+```text
+services/org.solibre.display/device-helper        file 0755
+services/org.solibre.display/process-helper       file 0755
+```
+
+### Runtime folder
+
+This replaces display-core's and scene-workers' tables. Paths are relative
+to `/virtual/runtime/machine/org.solibre.display/`, and `seat/socket` is no
+longer made.
+
+| Path | Type | Owner:group | Mode | Made by |
+| --- | --- | --- | --- | --- |
+| `.` | folder | `root:root` | 0755 | device helper |
+| `seat/` | folder | `root:display` | 2750 | device helper |
+| `seat/devices` | `SOCK_SEQPACKET` socket | `root:display` | 0660 | device helper |
+| `seat/processes` | `SOCK_SEQPACKET` socket | `root:display` | 0660 | process helper |
+| `core/` | folder | `display:display` | 0755 | device helper |
+| `core/frame-times`, `core/windows` | file | `display:display` | 0644 | core |
+| `apps/` | folder | `display:app` | 2750 | device helper |
+| `apps/socket` | `SOCK_SEQPACKET` socket | `display:app` | 0660 | core |
+| `workers/` | folder | `display-worker:display` | 2770 | device helper |
+| `workers/<pid>` | `SOCK_SEQPACKET` socket | `display-worker:display` | 0660 | worker |
+
+Only root and `display` can search `seat/`, so only the core can reach
+either socket. Its set-group-id bit gives both sockets the `display` group
+with no capability.
+
+### Interfaces and messages
+
+Both have sides `core` and `helper`, and a `max-size` of 512. Each helper
+answers each request, in order, with one `reply`, or with `opened` for an
+`open` that succeeds. `ended` may come between them. `stopping` is the last
+message a helper sends.
+
+`devices`:
+
+| Message | From | Fields |
+| --- | --- | --- |
+| `open`, `close`, `reply`, `opened` | as scene-workers' `seat` | as there |
+| `stopping` | helper | none |
+
+`processes`, with a struct `process` holding `pid`, an `i32` of at least 1:
+
+| Message | From | Fields |
+| --- | --- | --- |
+| `claim` | core | `workers` and `apps`, each a list of at most 16 `process` |
+| `start-worker`, `start-app`, `signal`, `reply` | as scene-workers' `seat` | as there |
+| `ended` | helper | `pid`; `exited` and its status, `killed` and its signal, or `gone` and 0 |
+| `stopping` | helper | none |
+
+### Messages
+
+These replace display-core's `seat-helper` rows and its two core lines
+about the seat helper, and scene-workers' helper row.
+
+| Program | Text | Then |
+| --- | --- | --- |
+| device helper | `device-helper: ` and display-core's five `seat-helper` texts | as there |
+| process helper | `process-helper: <path> is not ready`, `process-helper: <path> is a folder`, `process-helper: cannot create <path>: <strerror>`, each with the full path R8 names | exits 1 (R8) |
+| process helper | `process-helper: <what failed>: <strerror>`, for any other fatal error | exits 1 |
+| process helper | `process-helper: display processes remain after 5 seconds` | carries on |
+| core | `display-core: cannot reach the device helper: <strerror>`, and the same for `the process helper` | exits 1 |
+| core | `display-core: lost the device helper`, `display-core: lost the process helper` | exits 1 |
+| core | `display-core: device helper: <problem>`, `display-core: process helper: <problem>` | exits 1 (R16) |
+| core | `display-core: worker <pid> ended: gone` | R20 |
+| init | `init: cannot start the device helper: <strerror>`, and the same for `the process helper` | a display failure |
+
+### Requirement map
+
+Each requirement, definition and table of display-core and scene-workers
+that names the seat helper, and process-identities R24, now holds as this
+table says.
+
+| Requirement | Now |
+| --- | --- |
+| display-core Definitions: Helper, Helper socket, The display, Display failure, Message | Helper: the two helpers (R1, R7); Helper socket: the device socket and the process socket (Runtime folder); The display: the core and both helpers (R22); Display failure: of any of the three (R22); Message: written by either helper or the core (Messages) |
+| display-core R1 | each helper: R1, R7 |
+| display-core R2 | the device helper, R2; the process socket, R8 |
+| display-core R3, R6, R54; scene-workers R6, R8 | each helper on its own socket and interface: R3, R9, R27 |
+| display-core R4, R5, R7, Helper requests | the device helper: R3, R4 |
+| display-core R8; scene-workers R15 | R5 and R6; R14 |
+| display-core R9; scene-workers R16 | R15 to R17, R21 |
+| display-core R10, R12, R13 | the core with the device helper; R18, R21 |
+| display-core R32 to R37 | R22 to R25 |
+| display-core R46; scene-workers R64 | R30 |
+| display-core R47, R48; scene-workers R58 | R28, R29 |
+| display-core R59 | init disables Ctrl-Alt-Del before it starts the device helper (R22) |
+| display-core Q1's unreached outcomes | still accepted for the device helper's take-back (R3, R4): R30 tests that it makes the calls, and the spike checks the master release once |
+| display-core Q2, Q4; scene-workers Q2, Q4 | Q2, Q3 |
+| scene-workers Q1's sanitizer exemption | Q1 |
+| scene-workers Definitions: helper, the `seat` interface, Protocol error "In the helper" | helper: the helper that serves the connection (R3, R9); the `seat` interface: `devices` and `processes` (R26); Protocol error "In the helper": each helper (R3, R9) |
+| scene-workers R1 | R26 |
+| scene-workers R9 to R13, the helper's limit | the process helper: R9 to R13; R13's "display-core R7's take-back follows" is dropped, since the device helper takes back on its own (R3, R4) |
+| scene-workers R14 | the device helper, which no longer empties `workers/` (R2) |
+| scene-workers R18, R20, R41, R45, R48 | the core with the process helper (R9) |
+| scene-workers R47 | R20 adds `gone` |
+| scene-workers R53 | R24 |
+| scene-workers Window record | a pid from the process helper (R9) |
+| process-identities R24 | gui.md names the two helpers and the jobs of each (R31) |
+| Runtime folder tables, Messages rows | this spec's [Runtime folder](#runtime-folder) and [Messages](#messages) |
+| display-core's `display identities`, `seat restarts`, `display falls back`; scene-workers' rest rule | [Smoke test](#smoke-test) |
+
+### Smoke test
+
+The rest rule covers the core and both helpers. `display identities`
+prints the status lines of `device-helper` and `process-helper` in place of
+`seat-helper`'s, with a `Seccomp` line for each, and passes when:
+
+- the device helper is at R1's ids, with `CapPrm`, `CapEff`, `CapBnd` and
+  `CapAmb` all 0, `NoNewPrivs` 1 and `Seccomp` 2;
+- the process helper is display-core's old helper row: R7's ids,
+  `CapPrm` and `CapEff` `00000000000000c0`, `CapBnd` and `CapAmb` 0, and
+  `NoNewPrivs` 1;
+- every runtime folder entry is as the table above says.
+
+`seat restarts` sends `SIGTERM` to the device helper. It passes when a new
+device helper and a new core run within 10 seconds, then `scene-light`
+shows within 30 seconds, and the kernel log holds `display-core: lost the
+device helper`. `display falls back` also needs no device helper and no
+process helper to remain.
+
+The two new rows run between `windows return` and `window close`. Each
+starts once the rest rule allows it.
+
+| Label | Sends | Passes when |
+| --- | --- | --- |
+| `device helper killed` | `SIGKILL` to the device helper; once a new one runs, an absolute move to (320, 200), a click on `Two`'s button, then `SIGKILL` to `Two`'s worker | A new device helper within 5 seconds, and these pids unchanged: the core's, the process helper's, both test clients' and `One`'s worker's. No `display-core: lost` line. `scene-light` within 10 seconds of the kill. `cursor-moved` in its regions within 5 seconds. The new helper's descriptors name every event device the core's do. `device-helper-click` (`Two`'s count 1) in `Two`'s frame within 5 seconds. Within 10 seconds of the worker's kill, `Two` is `ok` with a new worker pid, and `device-helper-click` is in its frame |
+| `process helper killed` | `SIGKILL` to the process helper; once a new one runs, an absolute move to (320, 200), a click on `Two`'s button, then `SIGKILL` to `Two`'s worker | A new process helper within 5 seconds, and these pids unchanged: the core's, the device helper's, both test clients' and both workers'. No `display-core: lost` line. `cursor-moved` in its regions within 5 seconds. `process-helper-click` (`Two`'s count 2) in `Two`'s frame within 5 seconds. Within 10 seconds of the worker's kill, `Two` is `ok` with a new worker pid, `process-helper-click` is in its frame, and the old worker's pid is gone |
+
+## Quality requirements
+
+- **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
+  or limit lowered:
+  - Mull's 80% for every C and C++ test program;
+  - the 80% gcovr branch floor over the new and changed C++ and over the
+    init;
+  - every C++ test program run under AddressSanitizer and
+    UndefinedBehaviorSanitizer.
+
+  The one exception besides the worker's `sandboxed` test (scene-workers
+  Q1) is the device helper's sandboxed test, which runs R6's real
+  allow-list and so runs without both sanitizers (a User decision entry).
+  Every other test of both helpers runs under them. Code that needs a real
+  device or QEMU is left out of the floor, as display-core Q1 says, and the
+  design names it.
+- **Q2:** The audit runs a libFuzzer harness over each generated decoder:
+  one per interface and receiving side, eight in all. It also runs
+  scene-workers Q2's path-check harness, over what the `devices` decoder
+  accepts, and display-core's KDL harness. Each runs for 60 seconds under
+  AddressSanitizer and UndefinedBehaviorSanitizer, from a committed seed
+  corpus that `make update-fuzz-seeds` rewrites. A crash, leak, sanitizer
+  report or timeout fails the audit.
+- **Q3:** Each helper holds at most 1,700 lines, counted
+  by `scripts/count-code-lines.sh` as scene-workers Q4 counts:
+  - over its own sources and `src/org.solibre.display/shared/`, with code
+    the two helpers share counted in both;
+  - without generated code, `shared/transport.*` or `shared/sealed.*`.
+
+  The gate fails naming the helper, its count and its limit.
+- **Q4:** `make smoke-test` still meets console-shell Q1.
+- **Q5:** Every new or changed file passes its guide's linters. The schemas
+  go on the scripts' `# No guide` lines.
+
+## Constraints
+
+- **As scene-workers' Constraints say:** the vendor rule, zero legacy
+  folders, incremental builds, and C++23 on musl with `-fno-exceptions`,
+  `-fno-rtti` and `std::expected` errors. Identities come from
+  `config/identities.kdl`, and the sandbox helper is
+  `src/org.solibre.sandbox`. Our libudev, `src/org.solibre.udev`, is
+  unchanged. Python tools import as `tools.<pkg>` and run as
+  `python -m tools.<pkg>`.
+- **Init:** C99, static, on the container's glibc. Its step-import
+  allowlist doesn't grow, and only `sys/pid1.c` and `sys/sweep.c` signal.
+- **Host:** as display-core.
+
+## Assumptions
+
+- **Names:** the programs are `device-helper` and `process-helper`, the
+  interfaces `devices` and `processes`, and the sockets live together in
+  `seat/`. Not chosen: a folder for each socket.
+- **`seat/` is set-group-id (2750):** a socket bound in it takes the
+  `display` group, so neither helper needs `CAP_CHOWN` to bind.
+- **`CAP_CHOWN` alone makes the folder (R2):** a folder whose owner, group
+  or mode differs from the table's is given owner and group root, then the
+  table's mode, then the table's owner and group. Its owner may change its
+  mode with no `CAP_FOWNER`, a caller in its group keeps its set-group-id
+  bit with no `CAP_FSETID`, and Linux keeps a folder's set-group-id bit
+  across `chown`. The helper reaches each entry from its parent, which root
+  owns, so it needs no access to `apps/` or `workers/` once `display` owns
+  them. The device socket is made with owner root and takes `seat/`'s
+  group, and root, as its owner, sets its mode.
+- **A claim with both lists empty sweeps (R10):** the core sends one at its
+  start (R19), when no worker or app should remain from an older core, and
+  later only when it holds none, so any `display-worker` or `app` process
+  left then is one no core can reach.
+- **A running helper's end of a connection is a stop:** a helper ends a
+  connection itself only on the core's fault (R3, display-core R6), and the
+  take-back or sweep that follows leaves the core nothing to carry on with.
+  It can't always send `stopping` first, since a reply it can't send is one
+  such fault.
+- **`workers/` is emptied by the core alone, at its start (scene-workers
+  R16):** a device helper restarted while workers run must not remove their
+  reconnect sockets.
+- **`stopping` tells a stop from a crash:** a stopped helper takes back the
+  devices (display-core R7) or ends the workers and apps (scene-workers
+  R13). The core can't carry on after that, so it exits as display-core R9
+  had it, and `seat restarts` keeps its meaning. Only a crash is survived.
+- **After a device helper crash, the core keeps its screen descriptor
+  (R18):** only the process that opened a DRM file may drop its master
+  without `CAP_SYS_ADMIN`, so a new helper couldn't take it back. Reopening
+  would blank the screen to the kernel console. The master is freed when
+  the core's last copy closes. The processes a compromised core could have
+  passed it to are ended at the core's end (scene-workers R13 and R52).
+- **`gone` (R11, R20):** Linux gives a process's exit status only to its
+  parent. A claimed process's parent is init, so its status is unknown.
+- **Leftovers after a process helper crash:** a process the old helper
+  started that the core doesn't list in its `claim` stays until the
+  connection's next end (scene-workers R13). R12's start order means there
+  is no such process unless the core lost track of it.
+- **The process helper stays uid 0:** `CAP_SETUID` can make any uid uid 0,
+  so a separate identity would add nothing.
+- **gui.md's Task sequence is unchanged:** its rows record what each task
+  delivered.
+- **Smoke time:** the two new rows and their rests add about a minute. The
+  spike measures whether Q4 still holds.
+- **Spike risks, per the task:**
+  - the device helper opening the DRM and evdev nodes, revoking them and
+    dropping master with its reduced powers;
+  - the device helper making the runtime folder's owners and modes,
+    holding only `CAP_CHOWN` before its drop (R2, R5);
+  - init supervising the three processes, with the core reconnecting to
+    each helper.
+- **Spike checks for the device helper's powers:**
+  - `DRM_IOCTL_DROP_MASTER` without `CAP_SYS_ADMIN` on Linux 7.3.3, which
+    no run reaches today (display-core Q1);
+  - the core keeping master, with the kernel console drawing nothing, after
+    the device helper is `SIGKILL`ed (R17);
+  - libinput reopening every device through a new helper (R18);
+  - the calls musl and libc++ make under R6's list;
+  - as uid 0 holding only `CAP_CHOWN`, the order in the `CAP_CHOWN`
+    assumption giving every folder of the table its owner, group and mode,
+    set-group-id bits included, both when it is new and when it exists with
+    another owner, group and mode, and the device socket `root:display`
+    0660. If it can't, the user is asked, naming the extra capability and
+    why.
+- **User decision, the device helper's powers (R1, R5, R6; 2026-11-19):**
+  uid 0, every capability dropped after setup, `no_new_privs`, and a
+  seccomp allow-list. devtmpfs makes every DRM and evdev node `root:root`
+  0600, at boot and on hotplug, so the opener must be their owner. Opening
+  a node, getting master, `EVIOCREVOKE` and the opener's
+  `DRM_IOCTL_DROP_MASTER` need no capability. Hotplug needs no libudev or
+  netlink in the helper. The list closes uid 0's signals to init and the
+  process helper, its mode and owner changes, and any process start. It
+  leaves writes to root-owned files with an owner write bit, which seccomp
+  can't see in `openat2`. Not chosen:
+  - the same without the allow-list;
+  - an identity of its own, `display-devices`, with init re-owning every
+    node at boot and on each hotplug from PID 1, racing the core's open;
+  - an identity of its own with `CAP_DAC_OVERRIDE`.
+- **User decision, the line limits (Q3; 2026-11-19):** 1,700 lines for each
+  helper, counted as scene-workers Q4 counts, with shared code in both. The
+  estimates were about 1,550 each, about 650 of the growth being shared
+  code counted twice. The spike's count confirms the limits, and the user
+  is asked again if either helper goes over. Not chosen: counting only the
+  shared files each helper compiles.
+- **User decision, the runtime folder (R2, R5; 2026-11-19):** the device
+  helper makes the folders as root at each start, holding `CAP_CHOWN` only
+  then, and drops every capability before it reads any request. A new
+  entry belongs to its creator, so only `CAP_CHOWN` or another filesystem
+  uid or gid could give `core/`, `apps/` and `workers/` their owners and
+  groups. Not chosen:
+  - init making the folders once a boot;
+  - each owner making its own entries, which needs a 0666 app socket and a
+    `workers/` that anyone can write.
+- **User decision, the device helper's sandboxed test (Q1; 2026-11-19):**
+  it runs without AddressSanitizer and UndefinedBehaviorSanitizer, as the
+  worker's `sandboxed` test does, since their runtimes make calls R6's list
+  forbids. The device helper's code it runs is under both in its other
+  tests. Not chosen: keeping the bar for it.
+- **User decision, init's sweep before a helper restart (R24;
+  2026-11-19):** scene-workers R53's sweep is dropped for helper restarts,
+  since it would end the core and the windows. It still runs before `tty1`
+  is released. A new process helper claims what the core lists (R10), and
+  the next connection end sweeps the rest (scene-workers R13). Not chosen:
+  keeping it for the process helper only, whose crash would then end the
+  core and every window.
+
+## Open questions
+
+None.
+
+## Change log
+
+| Date | Ids | Change | Why |
+| --- | --- | --- | --- |
