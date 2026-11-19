@@ -49,7 +49,7 @@ readonly EQUIVALENT_MUTANTS="/os/tests/org.solibre.init/equivalent-mutants.txt"
 
 # Mull's timeout for one test run, set well above the slowest program's run so
 # a timeout never decides a mutant (R29).
-readonly MULL_TIMEOUT_MS=10000
+readonly MULL_TIMEOUT_MS=30000
 
 # The bats files the gate runs; the coverage run uses the same ones.
 readonly BATS_PATHSPEC=('*.bats' ':!tests/build/*')

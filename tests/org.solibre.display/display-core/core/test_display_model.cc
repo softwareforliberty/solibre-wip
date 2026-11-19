@@ -272,13 +272,26 @@ class Rig {
     return id;
   }
 
+  // The first frame of window 1, in its first buffer.
+  void FirstFrame(WorkerId id) {
+    Buffer(id, 1, 1);
+    Frame(id, 1, 1);
+  }
+
   // A connected worker whose first window has its first frame in its first
   // buffer.
   WorkerId ConnectWithFrame() {
     const WorkerId id = ConnectWithWindow();
-    Buffer(id, 1, 1);
-    Frame(id, 1, 1);
+    FirstFrame(id);
     return id;
+  }
+
+  // `id` crashes at 100, and the worker that takes its place makes window 1
+  // again at 200.
+  WorkerId CrashAndMakeTheWindowAgain(WorkerId id) {
+    const WorkerId next = Crash(id, 100);
+    model.OnWorker(next, worker::Window{1, "w", 200, 100}, 200);
+    return next;
   }
 
   // An app adopted, and its worker, started under this pid but not yet sent
@@ -1172,8 +1185,7 @@ void TestARecreatedWindowTakesTheNewSizeAndTheFocusIsSentToItsWorker() {
 void TestAFrameFromAStuckRestartedWorkerDoesNotMakeItsWindowResponsive() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
-  const WorkerId next = rig.Crash(id, 100);
-  rig.model.OnWorker(next, worker::Window{1, "w", 200, 100}, 200);
+  const WorkerId next = rig.CrashAndMakeTheWindowAgain(id);
   rig.Buffer(next, 1, 1);
   rig.model.OnTime(1300);
   CHECK(rig.output.printed.back().ends_with("is not responding"));
@@ -1187,8 +1199,7 @@ void TestAFrameFromARestartedWorkerWhoseAppIsGoneKeepsTheMark() {
   const WorkerId next = rig.Crash(id, 100);
   rig.Open(next, 1, 200);
   rig.model.OnWorker(next, worker::AppGone{}, 300);
-  rig.Buffer(next, 1, 1);
-  rig.Frame(next, 1, 1);
+  rig.FirstFrame(next);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
 }
 
@@ -1208,8 +1219,7 @@ void TestARecreatedWindowIsResponsiveFromItsFirstFrame() {
   const WorkerId next = rig.Crash(id, 100);
   rig.Open(next, 1, 200);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
-  rig.Buffer(next, 1, 1);
-  rig.Frame(next, 1, 1);
+  rig.FirstFrame(next);
   CHECK(!rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
   rig.model.OnTime(2000);
   CHECK(!rig.model.NextDeadline().has_value());
@@ -1304,8 +1314,7 @@ void TestTheOldWorkersBuffersAreNeverReleasedToTheNewOne() {
   static_cast<void>(Draw(rig, 1));
   const WorkerId next = rig.Crash(id, 100);
   rig.Open(next, 1, 200);
-  rig.Buffer(next, 1, 1);
-  rig.Frame(next, 1, 1);
+  rig.FirstFrame(next);
   static_cast<void>(Draw(rig, 0));
   CHECK(rig.output.Of<worker::Release>().empty());
   CHECK(rig.mapper.alive == 1);
@@ -1449,14 +1458,12 @@ void TestAnAppThatEndsAfterACrashTakesItsOldWindowsWithIt() {
 void TestARestartedWorkersWindowStaysMarkedUntilItsFirstFrame() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
-  const WorkerId next = rig.Crash(id, 100);
-  rig.model.OnWorker(next, worker::Window{1, "w", 200, 100}, 200);
+  const WorkerId next = rig.CrashAndMakeTheWindowAgain(id);
   rig.model.OnTime(1300);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
   rig.Settle(next, 1400);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
-  rig.Buffer(next, 1, 1);
-  rig.Frame(next, 1, 1);
+  rig.FirstFrame(next);
   CHECK(!rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
 }
 

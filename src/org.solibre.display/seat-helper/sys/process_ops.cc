@@ -56,7 +56,6 @@ constexpr int kExecFailed = 127;
 // The sweep (R13): a round every 50 milliseconds, for 5 seconds by the clock,
 // whatever its rounds cost.
 constexpr int kSweepMillis = 50;
-constexpr std::chrono::seconds kSweepTime(5);
 // How long the sweep's child may take (R13), in milliseconds.
 constexpr int kChildMillis = 1000;
 // The sweeper's uid: the real and saved uid of the sweep's children.
@@ -279,14 +278,16 @@ std::optional<siginfo_t> ChildChange(pid_t child) {
 ProcessTable::ProcessTable(UniqueFd worker_program,
                            UniqueFd test_client_program, Ids worker, Ids app,
                            std::string_view processes_folder,
-                           PidfdOpener open_pidfd, EveryoneEnder end_everyone)
+                           PidfdOpener open_pidfd, EveryoneEnder end_everyone,
+                           std::chrono::milliseconds sweep_time)
     : worker_program_(std::move(worker_program)),
       test_client_program_(std::move(test_client_program)),
       worker_(worker),
       app_(app),
       processes_folder_(processes_folder),
       open_pidfd_(open_pidfd),
-      end_everyone_(end_everyone) {}
+      end_everyone_(end_everyone),
+      sweep_time_(sweep_time) {}
 
 int OpenPidfd(pid_t pid) {
   // syscall is variadic in its C declaration.
@@ -444,7 +445,7 @@ std::optional<std::size_t> ProcessTable::KillRound() const {
 }
 
 bool ProcessTable::EndDisplayProcesses() {
-  const auto deadline = std::chrono::steady_clock::now() + kSweepTime;
+  const auto deadline = std::chrono::steady_clock::now() + sweep_time_;
   while (std::chrono::steady_clock::now() < deadline) {
     const std::optional<std::size_t> found = KillRound();
     // The connection is over: what ended is not reported.

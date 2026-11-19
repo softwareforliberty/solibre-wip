@@ -6,6 +6,7 @@
 
 #include <sys/types.h>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -55,6 +56,9 @@ using SweepChild = void (*)();
 /// stopped, late or ended by a signal is killed and reaped, and gives false.
 bool EndEveryProcessOf(uid_t uid);
 
+/// How long the helper's sweep goes on (R13), by the clock.
+inline constexpr std::chrono::milliseconds kSweepTime{5000};
+
 /// `EndEveryProcessOf` with what the child does left to the caller.
 bool EndEveryProcessWith(uid_t uid, SweepChild child_does);
 
@@ -66,7 +70,8 @@ class ProcessTable final : public ProcessOps {
   ProcessTable(UniqueFd worker_program, UniqueFd test_client_program,
                Ids worker, Ids app, std::string_view processes_folder,
                PidfdOpener open_pidfd = OpenPidfd,
-               EveryoneEnder end_everyone = EndEveryProcessOf);
+               EveryoneEnder end_everyone = EndEveryProcessOf,
+               std::chrono::milliseconds sweep_time = kSweepTime);
 
   [[nodiscard]] bool IsConnectedSeqpacket(int fd) override;
 
@@ -118,6 +123,7 @@ class ProcessTable final : public ProcessOps {
   std::string processes_folder_;
   PidfdOpener open_pidfd_;
   EveryoneEnder end_everyone_;
+  std::chrono::milliseconds sweep_time_;
   std::map<pid_t, Child> children_;
 };
 

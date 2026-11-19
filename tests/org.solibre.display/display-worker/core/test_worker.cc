@@ -227,13 +227,36 @@ void TestAReleaseOfABufferItDoesNotHoldChangesNothing() {
   Expect(rig.output.Log().empty());
 }
 
+// The core turns the theme dark, with the log forgotten before.
+void TurnDark(Rig &rig) {
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Variant{worker::ThemeVariant::kDark})
+             .has_value());
+}
+
+// The core closes window 1, which the worker answers by ending, after the
+// app has gone.
+void CloseWindowOneAfterTheAppEnded(Rig &rig) {
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Close{1}).has_value());
+  Expect((rig.output.Log() ==
+          Log{"core window-gone 1", "drop 1", "drop 2", "exit 0"}));
+}
+
+// The channel is lost and made again, and the core's `hello` is the first
+// message on the new one; its log is forgotten.
+void ReconnectUntilTheHandshake(Rig &rig) {
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  Expect(rig.worker.OnCore(worker::Hello{1, 1}).has_value());
+  rig.output.ForgetLog();
+}
+
 void TestAVariantRedrawsEveryWindowInFull() {
   Rig rig;
   MakeWindow(rig.worker, 1);
   MakeWindow(rig.worker, 2, 64, 64);
-  rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Variant{worker::ThemeVariant::kDark})
-             .has_value());
+  TurnDark(rig);
   Expect(rig.output.Count("core frame 1 buffer 2 [0,0 100x80]") == 1);
   Expect(rig.output.Count("core frame 2 buffer 4 [0,0 64x64]") == 1);
   Expect(rig.output.Count("draw 2 commands 1 area 8000") == 1);
@@ -380,10 +403,7 @@ void TestAfterTheAppEndsACloseRemovesTheWindowAtOnceAndEndsTheWorker() {
   Rig rig;
   MakeWindow(rig.worker);
   rig.worker.OnAppGone();
-  rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Close{1}).has_value());
-  Expect((rig.output.Log() ==
-          Log{"core window-gone 1", "drop 1", "drop 2", "exit 0"}));
+  CloseWindowOneAfterTheAppEnded(rig);
 }
 
 void TestAfterTheAppEndsSyncsAreStillAnsweredAndKeysAreNot() {
@@ -401,9 +421,7 @@ void TestAfterTheAppEndsAVariantStillRedrawsTheWindowsInFull() {
   Rig rig;
   MakeWindow(rig.worker);
   rig.worker.OnAppGone();
-  rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Variant{worker::ThemeVariant::kDark})
-             .has_value());
+  TurnDark(rig);
   Expect(rig.output.Count("core frame 1 buffer 2 [0,0 100x80]") == 1);
 }
 
@@ -424,10 +442,7 @@ void TestWhatTheAppLeftUncommittedIsNeverShownWhenAWindowIsClosedAfter() {
   Apply(rig.worker, app::CreateWindow{2, "t", 64, 64});
   Apply(rig.worker, app::DestroyWindow{1});
   rig.worker.OnAppGone();
-  rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Close{1}).has_value());
-  Expect((rig.output.Log() ==
-          Log{"core window-gone 1", "drop 1", "drop 2", "exit 0"}));
+  CloseWindowOneAfterTheAppEnded(rig);
 }
 
 void TestACloseAfterTheAppEndedWithTheMostChangesPendingStillRemovesTheWindow() {
@@ -450,10 +465,7 @@ void TestACloseAfterTheAppEndedWithTheMostChangesPendingStillRemovesTheWindow() 
 void TestNothingIsSentOnANewChannelUntilItsHandshakeIsDone() {
   Rig rig;
   MakeWindow(rig.worker);
-  rig.worker.OnChannelLost();
-  rig.worker.OnReconnected();
-  Expect(rig.worker.OnCore(worker::Hello{1, 1}).has_value());
-  rig.output.ForgetLog();
+  ReconnectUntilTheHandshake(rig);
   // The app goes on: a window made, a change to the first, a window gone.
   MakeWindow(rig.worker, 2, 64, 64);
   AddBox(rig.worker, 7);
@@ -475,10 +487,7 @@ void TestNothingIsSentOnANewChannelUntilItsHandshakeIsDone() {
 void TestAWindowMadeDuringANewChannelsHandshakeIsToldOnceAfterIt() {
   Rig rig;
   MakeWindow(rig.worker);
-  rig.worker.OnChannelLost();
-  rig.worker.OnReconnected();
-  Expect(rig.worker.OnCore(worker::Hello{1, 1}).has_value());
-  rig.output.ForgetLog();
+  ReconnectUntilTheHandshake(rig);
   MakeWindow(rig.worker, 2, 64, 64);
   Expect(rig.output.Count("core ") == 0);
   Handshake(rig.worker, false, 256, 3, 3, false);

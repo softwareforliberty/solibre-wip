@@ -13,6 +13,7 @@
 
 #include "../../../support/check.h"
 #include "../../expect.h"
+#include "../../socket_ends.h"
 #include "../../standard_error.h"
 #include "core/client.h"
 #include "protocol/app.h"
@@ -26,24 +27,13 @@ namespace {
 
 using solibre::display::Client;
 using solibre::display::SendPacket;
-using solibre::display::UniqueFd;
+using solibre::display::testing::Ends;
 using solibre::display::testing::Expect;
+using solibre::display::testing::MakeEnds;
 using solibre::display::testing::WrittenToStandardError;
 namespace app = solibre::display::protocol::app;
 
 constexpr int kSwatchFd = 41;
-
-struct Ends {
-  UniqueFd client;
-  UniqueFd worker;
-};
-
-Ends MakeEnds() {
-  std::array<int, 2> fds{};
-  Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds.data()) ==
-         0);
-  return {UniqueFd(fds[0]), UniqueFd(fds[1])};
-}
 
 // What the worker says: the message as a packet on its end.
 template <typename Message>

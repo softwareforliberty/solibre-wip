@@ -226,6 +226,14 @@ bool WorkerSends(int fd, const Message &message) {
   return packet.has_value() && solibre::display::Send(fd, *packet).has_value();
 }
 
+// A worker started for app 1 as worker 7, and its `hello`, sent from the
+// worker's end; that end.
+int StartAndGreet(Rig &rig) {
+  const int fd = rig.Start(1, 7);
+  Expect(WorkerSends(fd, worker::Hello{1, 1}));
+  return fd;
+}
+
 // The core's next message to a worker, from the worker's end, if it is a
 // `Message`; nothing when none waits or it is another.
 template <typename Message>
@@ -427,8 +435,7 @@ void TestEachFontFollowsTheThemeInOrder(const ScratchTree &place) {
 void TestMessagesTheWorkerSendsAreGivenToTheModelInOrder(
     const ScratchTree &place) {
   Rig rig(place);
-  const int fd = rig.Start(1, 7);
-  Expect(WorkerSends(fd, worker::Hello{1, 1}));
+  const int fd = StartAndGreet(rig);
   Expect(WorkerSends(fd, worker::Window{4, "w", 200, 100}));
   rig.channels.OnReadable(7);
   Expect(rig.events.messages.size() == 2);
@@ -489,8 +496,7 @@ void TestAWorkerThatHungUpIsToldOnceAndItsChannelIsClosed(
 
 void TestMessagesBeforeTheHangUpAreStillGiven(const ScratchTree &place) {
   Rig rig(place);
-  const int fd = rig.Start(1, 7);
-  Expect(WorkerSends(fd, worker::Hello{1, 1}));
+  StartAndGreet(rig);
   rig.helper.channels.clear();
   rig.channels.OnReadable(7);
   Expect(rig.events.messages.size() == 1);
@@ -500,8 +506,7 @@ void TestMessagesBeforeTheHangUpAreStillGiven(const ScratchTree &place) {
 void TestAChannelTheModelClosedWhileServedIsNotReadAgain(
     const ScratchTree &place) {
   Rig rig(place);
-  const int fd = rig.Start(1, 7);
-  Expect(WorkerSends(fd, worker::Hello{1, 1}));
+  const int fd = StartAndGreet(rig);
   Expect(WorkerSends(fd, worker::Synced{1}));
   rig.events.after_worker = [&rig] { rig.channels.CloseChannel(7); };
   rig.channels.OnReadable(7);
@@ -516,8 +521,7 @@ void TestAChannelTheModelClosedWhileServedIsNotReadAgain(
 void TestAPacketTheDecoderRefusesIsAProtocolErrorAndEndsTheChannel(
     const ScratchTree &place) {
   Rig rig(place);
-  const int fd = rig.Start(1, 7);
-  Expect(WorkerSends(fd, worker::Hello{1, 1}));
+  const int fd = StartAndGreet(rig);
   const std::array<std::byte, 2> garbage{std::byte{0xEE}, std::byte{0x01}};
   Expect(::send(fd, garbage.data(), garbage.size(), MSG_NOSIGNAL) == 2);
   Expect(WorkerSends(fd, worker::Synced{1}));

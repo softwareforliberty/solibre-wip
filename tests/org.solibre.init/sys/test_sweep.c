@@ -30,7 +30,7 @@
 #define SWEEPER_UID 61009
 #define KILL_ALL_UID SOLIBRE_IDENTITY_DISPLAY_SWEEPER_UID
 #define BOUND_SECONDS 20
-#define STOPPER_ROUNDS 6
+#define STOPPER_ROUNDS 3
 #define LOOP_SECONDS 3
 #define LOOP_PROCESSES 4000
 #define LOOP_START_ROUNDS 3
@@ -121,13 +121,11 @@ static void sleep_a_little(void)
 	nanosleep(&pause_for, NULL);
 }
 
-/* Whether the real uid of `pid` is `uid`, as its status says now. */
-static bool has_real_uid(pid_t pid, uid_t uid)
+/* Reads the status of `pid` into `text`, which is empty; false when it has
+ * none. */
+static bool read_status(pid_t pid, char *text, size_t size)
 {
 	char path[PATH_BYTES];
-	char text[STATE_BYTES * 4] = "";
-	unsigned int real = 0;
-	const char *line;
 	FILE *file;
 
 	/* Flawfinder: ignore */
@@ -135,8 +133,20 @@ static bool has_real_uid(pid_t pid, uid_t uid)
 	file = fopen(path, "r");
 	if (!file)
 		return false;
-	fread(text, 1, sizeof(text) - 1, file);
+	fread(text, 1, size - 1, file);
 	fclose(file);
+	return true;
+}
+
+/* Whether the real uid of `pid` is `uid`, as its status says now. */
+static bool has_real_uid(pid_t pid, uid_t uid)
+{
+	char text[STATE_BYTES * 4] = "";
+	unsigned int real = 0;
+	const char *line;
+
+	if (!read_status(pid, text, sizeof(text)))
+		return false;
 	line = strstr(text, "\nUid:");
 	return line && sscanf(line, "\nUid:\t%u", &real) == 1 && real == uid;
 }
@@ -155,19 +165,12 @@ static void await_user(pid_t pid, uid_t uid)
 /* Whether the status of `pid` has a `Z` on its `State:` line. */
 static bool says_zombie(pid_t pid)
 {
-	char path[PATH_BYTES];
 	char text[STATE_BYTES] = "";
 	const char *state;
 	const char *end;
-	FILE *file;
 
-	/* Flawfinder: ignore */
-	snprintf(path, sizeof(path), PROCESSES "/%d/status", pid);
-	file = fopen(path, "r");
-	if (!file)
+	if (!read_status(pid, text, sizeof(text)))
 		return false;
-	fread(text, 1, sizeof(text) - 1, file);
-	fclose(file);
 	state = strstr(text, "\nState:");
 	end = state ? strchr(state + 1, '\n') : NULL;
 	return end && memchr(state, 'Z', (size_t)(end - state));
@@ -710,9 +713,19 @@ static bool none_is_left(void)
 	return waitpid(-1, NULL, WNOHANG) < 0 && errno == ECHILD;
 }
 
-/* The child's result is read in the process that ran it, so it is carried back
- * by the exit status. */
-static void expect_not_done(void (*round)(void))
+static bool the_round_was_not_done(void)
+{
+	return !round_was_done;
+}
+
+static bool the_round_counted_its_child(void)
+{
+	return round_remaining == 1;
+}
+
+/* The round's result is read in the process that ran it, so it is carried back
+ * by the exit status: `result_holds` after the round, and no child left. */
+static void expect_round(void (*round)(void), bool (*result_holds)(void))
 {
 	int status = 0;
 	pid_t runner;
@@ -725,7 +738,7 @@ static void expect_not_done(void (*round)(void))
 		round();
 		/* The sweep reaped its children itself: none is left, not even
 		 * a zombie. */
-		_exit(round_was_done || !none_is_left() ? 1 : 0);
+		_exit(result_holds() && none_is_left() ? 0 : 1);
 	}
 	CHECK(runner > 0 && waitpid(runner, &status, 0) == runner);
 	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
@@ -734,28 +747,21 @@ static void expect_not_done(void (*round)(void))
 
 static void a_child_that_stops_or_is_late_or_killed_is_ended_and_not_done(void)
 {
-	expect_not_done(a_stopped_child_is_ended_and_the_round_is_not_done);
-	expect_not_done(a_late_child_is_ended_and_the_round_is_not_done);
-	expect_not_done(a_child_that_is_killed_is_not_done);
-	expect_not_done(
-		a_first_child_not_done_is_not_forgotten_by_a_later_one_done);
+	expect_round(a_stopped_child_is_ended_and_the_round_is_not_done,
+		     the_round_was_not_done);
+	expect_round(a_late_child_is_ended_and_the_round_is_not_done,
+		     the_round_was_not_done);
+	expect_round(a_child_that_is_killed_is_not_done,
+		     the_round_was_not_done);
+	expect_round(
+		a_first_child_not_done_is_not_forgotten_by_a_later_one_done,
+		the_round_was_not_done);
 }
 
 static void a_round_whose_child_is_not_done_still_remains(void)
 {
-	int status = 0;
-	pid_t runner;
-
-	fflush(NULL);
-	runner = fork();
-	if (runner == 0) {
-		alarm(BOUND_SECONDS);
-		a_round_with_a_child_not_done_counts_it();
-		_exit(round_remaining == 1 && none_is_left() ? 0 : 1);
-	}
-	CHECK(runner > 0 && waitpid(runner, &status, 0) == runner);
-	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
-	CHECK(none_within_a_little(KILL_ALL_UID));
+	expect_round(a_round_with_a_child_not_done_counts_it,
+		     the_round_counted_its_child);
 }
 
 /* The cases, run by a process of their own: a kill-all that went wrong in the

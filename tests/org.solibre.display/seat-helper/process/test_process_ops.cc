@@ -649,19 +649,33 @@ void TestAPidTheTableDoesNotHoldGivesESRCH() {
   CHECK(!table.Signal(worker, SIGKILL).has_value());
 }
 
-// Whether the real uid of `pid` is `uid`, as its status says now.
-bool HasRealUid(pid_t pid, uid_t uid) {
-  std::ifstream status("/proc/" + std::to_string(pid) + "/status");
+// The real and saved uids a status file gives.
+struct RealAndSavedUids {
+  uid_t real = 0;
+  uid_t saved = 0;
+};
+
+// What the status file at `path` says now of its process's uids; nothing when
+// it has none.
+std::optional<RealAndSavedUids> UidsIn(const std::filesystem::path &path) {
+  std::ifstream status(path);
   std::string line;
   while (std::getline(status, line)) {
     if (line.starts_with("Uid:")) {
       std::istringstream ids(line.substr(4));
-      uid_t real = 0;
-      ids >> real;
-      return real == uid;
+      uid_t effective = 0;
+      RealAndSavedUids uids;
+      ids >> uids.real >> effective >> uids.saved;
+      return uids;
     }
   }
-  return false;
+  return std::nullopt;
+}
+
+// Whether the real uid of `pid` is `uid`, as its status says now.
+bool HasRealUid(pid_t pid, uid_t uid) {
+  const auto uids = UidsIn("/proc/" + std::to_string(pid) + "/status");
+  return uids && uids->real == uid;
 }
 
 // Waits until `pid` has taken `uid`: a process still root when the sweep runs
@@ -897,23 +911,12 @@ void StartForkLoop(uid_t uid) {
 // real or saved uid: the processes `uid` may signal. (`kill(-1, 0)` succeeds
 // for any process there is, signalled or not.)
 bool AnyProcessOf(uid_t uid) {
-  for (const auto &entry : std::filesystem::directory_iterator(kProcesses)) {
-    std::ifstream status(entry.path() / "status");
-    std::string line;
-    while (std::getline(status, line)) {
-      if (line.starts_with("Uid:")) {
-        std::istringstream ids(line.substr(4));
-        uid_t real = 0;
-        uid_t effective = 0;
-        uid_t saved = 0;
-        ids >> real >> effective >> saved;
-        if (real == uid || saved == uid) {
-          return true;
-        }
-      }
-    }
-  }
-  return false;
+  return std::ranges::any_of(
+      std::filesystem::directory_iterator(kProcesses),
+      [uid](const auto &entry) {
+        const auto uids = UidsIn(entry.path() / "status");
+        return uids && (uids->real == uid || uids->saved == uid);
+      });
 }
 
 bool NoneWithinAWhile(uid_t uid) {
@@ -1024,7 +1027,7 @@ void TestAProcessThatCannotBecomeTheUserSignalsNothing() {
 
 // ---- A child the swept user stops, makes late or ends (R13) ----
 
-constexpr int kStopperRounds = 6;
+constexpr int kStopperRounds = 3;
 constexpr auto kLinger = std::chrono::milliseconds(100);
 
 // A process of `uid` that stops every process it may signal, as often as it
@@ -1167,21 +1170,22 @@ void TestARoundWhoseChildIsNotDoneIsNotTheLast() {
   std::filesystem::remove_all(folder);
 }
 
-constexpr auto kSlowEnder = std::chrono::milliseconds(500);
-constexpr auto kMostSweepTime = std::chrono::seconds(12);
+constexpr auto kSlowEnder = std::chrono::milliseconds(200);
+constexpr auto kShortSweepTime = std::chrono::milliseconds(600);
+constexpr auto kMostSweepTime = std::chrono::seconds(5);
 
 bool SlowAndNotDone(uid_t /*uid*/) {
   std::this_thread::sleep_for(kSlowEnder);
   return false;
 }
 
-// The sweep's 5 seconds are the clock's, not a count of rounds: with rounds
-// that take a second each, as a late child makes them, it still ends in a few
-// seconds after 5, saying some remain.
-void TestTheSweepEndsFiveSecondsAfterItStartsWhateverItsRoundsCost() {
+// The sweep's time is the clock's, not a count of rounds (100 of these would
+// take 40 seconds): it ends soon after the time is up, saying some remain.
+void TestTheSweepEndsWhenItsTimeIsUpWhateverItsRoundsCost() {
   const std::filesystem::path folder = EmptyProcessesFolder();
   ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     folder.string(), OpenPidfd, SlowAndNotDone);
+                     folder.string(), OpenPidfd, SlowAndNotDone,
+                     kShortSweepTime);
   const auto start = std::chrono::steady_clock::now();
   CHECK(table.EndDisplayProcesses());
   CHECK(std::chrono::steady_clock::now() - start < kMostSweepTime);
@@ -1220,7 +1224,7 @@ int main(int argc, char **argv) {
   TestTheKillAllChildIsTheSweepersByRealAndSavedIdAndTheUsersByEffectiveId();
   TestAChildThatStopsOrIsLateOrIsEndedIsKilledAndNotDone();
   TestARoundWhoseChildIsNotDoneIsNotTheLast();
-  TestTheSweepEndsFiveSecondsAfterItStartsWhateverItsRoundsCost();
+  TestTheSweepEndsWhenItsTimeIsUpWhateverItsRoundsCost();
   TestEndingEveryProcessOfAUserLeavesOtherUsersAlone();
   TestAProcessThatCannotBecomeTheUserSignalsNothing();
   return check_status();

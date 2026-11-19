@@ -277,12 +277,18 @@ static void a_start_in_the_boot_finds_no_leftovers_to_end(void)
 	start_the_helper_and_ask_for_the_core();
 }
 
-static void a_core_restart_ends_the_display_identity_alone(void)
+/* Both programs run, and the core ends at 20,000 ms: the leftovers are due. */
+static void the_core_ends_and_its_leftovers_are_due(void)
 {
 	init();
 	start_both(0);
 	CHECK(display_ended(&disp, CORE_PID, 20000) == DISPLAY_ENDED);
 	CHECK(next(20000) == DISPLAY_END_LEFTOVERS);
+}
+
+static void a_core_restart_ends_the_display_identity_alone(void)
+{
+	the_core_ends_and_its_leftovers_are_due();
 	CHECK(which == DISPLAY_CORE);
 	CHECK(!display_end_all(&disp, which));
 }
@@ -311,10 +317,7 @@ static void a_failure_ends_all_three_before_tty1_is_released(void)
 
 static void rounds_come_100_ms_apart_while_some_remain(void)
 {
-	init();
-	start_both(0);
-	CHECK(display_ended(&disp, CORE_PID, 20000) == DISPLAY_ENDED);
-	CHECK(next(20000) == DISPLAY_END_LEFTOVERS);
+	the_core_ends_and_its_leftovers_are_due();
 	CHECK(!display_leftovers(&disp, false, 2, 20000));
 	CHECK(next(20030) == DISPLAY_WAIT);
 	CHECK(wait_ms == 70);
@@ -327,10 +330,7 @@ static void rounds_come_100_ms_apart_while_some_remain(void)
 
 static void the_line_comes_at_5_seconds_and_the_start_carries_on(void)
 {
-	init();
-	start_both(0);
-	CHECK(display_ended(&disp, CORE_PID, 20000) == DISPLAY_ENDED);
-	CHECK(next(20000) == DISPLAY_END_LEFTOVERS);
+	the_core_ends_and_its_leftovers_are_due();
 	CHECK(!display_leftovers(&disp, false, 1, 20000));
 	CHECK(next(24900) == DISPLAY_END_LEFTOVERS);
 	CHECK(!display_leftovers(&disp, false, 1, 24900));

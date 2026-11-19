@@ -176,7 +176,7 @@ docker_lines() {
   for line in "${lines[@]}"; do
     [[ "${line}" == *"--network none"* ]]
     [[ "${line}" == *":/os:ro "* ]]
-    [[ "${line}" == *" 10000 80 /os/tests/org.solibre.init/"* ]]
+    [[ "${line}" == *" 30000 80 /os/tests/org.solibre.init/"* ]]
     [[ "${line}" =~ equivalent-mutants\.txt\ [0-9]+\ $ ]]
   done
   [[ "${lines[0]}" == *" sh core/test_a src/a.c clang-18 "* ]]

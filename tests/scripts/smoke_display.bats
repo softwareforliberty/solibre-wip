@@ -156,7 +156,9 @@ qmp::screendump() {
 @test "a screen that never matches fails and keeps the last dump as a png" {
   printf 'P6\n1 1\n255\nxyz' >"${work}/dumps/2.ppm"
 
-  FAKE_MATCH_AFTER=1000 run smoke::screen_matches scene-light 1
+  # Two seconds, not one: the wait counts whole seconds, so a second that ends
+  # during the first compare would end a wait of one before its second.
+  FAKE_MATCH_AFTER=1000 run smoke::screen_matches scene-light 2
 
   [[ "${status}" -eq 1 ]]
   [[ "$(wc -l <"${work}/compares")" -ge 2 ]]

@@ -289,21 +289,26 @@ void TestTheDevicePixelLimitIsCheckedAtTheCurrentScaleRoundedHalvesUp() {
   Expect(!Takes(trees, Create(3, 100, 3277)));
 }
 
-void TestANodeThatMovesToAnotherParentChangesWhateverItsOwnProperties() {
+// Node 5, a 10 by 10 box, is under box 1 and then, with the same properties,
+// under box 2, a square of `side` at (`x`, `y`); the commit after.
+CommitResult MoveANodeToAnotherParent(int x, int y, int side) {
   SceneTrees trees(1);
   Expect(Takes(trees, Create(1)));
   Expect(Takes(trees, Add(1, 1, 0)));
   Expect(Takes(trees, Box(1, 1, 0, 0, 30, 30)));
   Expect(Takes(trees, Add(1, 2, 0)));
-  Expect(Takes(trees, Box(1, 2, 50, 40, 20, 20)));
+  Expect(Takes(trees, Box(1, 2, x, y, side, side)));
   Expect(Takes(trees, Add(1, 5, 1)));
   Expect(Takes(trees, Box(1, 5, 0, 0, 10, 10)));
   (void)trees.Commit();
-  // The same node, with the same properties, under the other box.
   Expect(Takes(trees, Remove(1, 5)));
   Expect(Takes(trees, Add(1, 5, 2)));
   Expect(Takes(trees, Box(1, 5, 0, 0, 10, 10)));
-  const CommitResult result = trees.Commit();
+  return trees.Commit();
+}
+
+void TestANodeThatMovesToAnotherParentChangesWhateverItsOwnProperties() {
+  const CommitResult result = MoveANodeToAnotherParent(50, 40, 20);
   const NodeChange *change = NodeOf(result, 1, 5);
   Expect(change != nullptr);
   if (change != nullptr) {
@@ -315,19 +320,7 @@ void TestANodeThatMovesToAnotherParentChangesWhateverItsOwnProperties() {
 // Both parents have the same box, the node is the first child of each and
 // draws the same: only its parent differs, which is a change all the same.
 void TestANodeThatMovesToAParentWithTheSameBoxChangesByItsParentAlone() {
-  SceneTrees trees(1);
-  Expect(Takes(trees, Create(1)));
-  Expect(Takes(trees, Add(1, 1, 0)));
-  Expect(Takes(trees, Box(1, 1, 0, 0, 30, 30)));
-  Expect(Takes(trees, Add(1, 2, 0)));
-  Expect(Takes(trees, Box(1, 2, 0, 0, 30, 30)));
-  Expect(Takes(trees, Add(1, 5, 1)));
-  Expect(Takes(trees, Box(1, 5, 0, 0, 10, 10)));
-  (void)trees.Commit();
-  Expect(Takes(trees, Remove(1, 5)));
-  Expect(Takes(trees, Add(1, 5, 2)));
-  Expect(Takes(trees, Box(1, 5, 0, 0, 10, 10)));
-  const CommitResult result = trees.Commit();
+  const CommitResult result = MoveANodeToAnotherParent(0, 0, 30);
   const NodeChange *change = NodeOf(result, 1, 5);
   Expect(change != nullptr);
   if (change != nullptr) {

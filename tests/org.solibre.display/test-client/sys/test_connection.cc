@@ -7,7 +7,6 @@
 
 #include <sys/socket.h>
 
-#include <array>
 #include <cerrno>
 #include <cstddef>
 #include <optional>
@@ -18,6 +17,7 @@
 
 #include "../../../support/check.h"
 #include "../../expect.h"
+#include "../../socket_ends.h"
 #include "../../syscall_faults.h"
 #include "protocol/app.h"
 #include "shared/transport.h"
@@ -30,23 +30,12 @@ namespace {
 using solibre::display::NextMessage;
 using solibre::display::Outgoing;
 using solibre::display::SendPacket;
-using solibre::display::UniqueFd;
 using solibre::display::testing::Call;
+using solibre::display::testing::Ends;
 using solibre::display::testing::Expect;
+using solibre::display::testing::MakeEnds;
 using solibre::display::testing::SyscallFaults;
 namespace app = solibre::display::protocol::app;
-
-struct Ends {
-  UniqueFd client;
-  UniqueFd worker;
-};
-
-Ends MakeEnds() {
-  std::array<int, 2> fds{};
-  Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds.data()) ==
-         0);
-  return {UniqueFd(fds[0]), UniqueFd(fds[1])};
-}
 
 Outgoing Encoded(const app::Close &message) {
   auto packet = Encode(message);
