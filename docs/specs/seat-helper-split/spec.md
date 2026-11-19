@@ -22,8 +22,8 @@ developer, through `make run` and `make smoke-test`.
 **In scope:**
 
 - `src/org.solibre.display/`: the two helpers in place of `seat-helper/`,
-  the core's side of both connections, `shared/`, and the schemas in
-  `protocol/`.
+  the code they share in `helper-common/`, the core's side of both
+  connections, `shared/`, and the schemas in `protocol/`.
 - `src/org.solibre.init/`'s display supervision.
 - The Makefile, `scripts/check`, `scripts/audit`, the import checks, the
   smoke scripts, the tests and fuzz seeds under `tests/`, and the README.
@@ -99,7 +99,9 @@ developer, through `make run` and `make smoke-test`.
   function that starts, runs or signals a process or changes its ids.
   Before it listens, once R2's entries are made and its socket is bound, it
   sets `no_new_privs`. It then empties its permitted and effective sets, so
-  all five sets are empty. It reads no request before then.
+  all five sets are empty, and makes itself non-dumpable, since otherwise
+  the process helper, also uid 0, could trace it or take its descriptors.
+  It reads no request before then.
 - **R6:** Next, still before it listens, the device helper enters a seccomp
   allow-list through `src/org.solibre.sandbox`. The list holds no call
   that signals a process, changes a file's owner or mode, starts a process
@@ -184,7 +186,10 @@ developer, through `make run` and `make smoke-test`.
   every input device again through that helper and closes the descriptors
   the old helper gave. So each input descriptor it then holds came from the
   helper now running, and a device added while none ran is used. It keeps
-  its screen descriptor. While it has no device helper, libinput's `open`
+  its screen descriptor. Every key and button held when it opens them again
+  is released, and each release is handled as any release the user makes,
+  changing the keyboard state and display-core R22's click included. While it has no device helper,
+  libinput's `open`
   fails with `ENODEV`, as does an `open` that had no reply when the device
   helper's connection ended.
 - **R19:** On each connection to the process helper, the core's first
@@ -236,8 +241,8 @@ developer, through `make run` and `make smoke-test`.
   entries in [Edition layout](#edition-layout). Both helpers meet
   gui-toolchain R40. `tests/build/edition_image.bats` checks them.
 - **R29:** A no-change build runs no step of either helper. Editing one
-  helper's sources recompiles only that helper, and editing `shared/`
-  recompiles only what uses it. `make_noop_build.bats`,
+  helper's sources recompiles only that helper, and editing `shared/` or
+  `helper-common/` recompiles only what uses it. `make_noop_build.bats`,
   `component_rebuilds.bats` and the audit's `no-change build` check cover
   them.
 - **R30:** The native tests cover:
@@ -255,7 +260,8 @@ developer, through `make run` and `make smoke-test`.
   - init's supervision of the three (R22 to R25), against its fakes.
 - **R31:** In gui.md:
   - "The seat helper holds the root powers" names the two helpers, the
-    jobs and powers of each, and that a crash of either leaves the other,
+    jobs and powers of each, the device helper's confinement (R5, R6), and
+    that a crash of either leaves the other,
     the core and the windows running. Its "Not chosen" gains one helper
     with both jobs.
   - "Leftovers in M1" and "Startup" say what R13, R22 and R24 say.
@@ -439,10 +445,11 @@ starts once the rest rule allows it.
   AddressSanitizer and UndefinedBehaviorSanitizer, from a committed seed
   corpus that `make update-fuzz-seeds` rewrites. A crash, leak, sanitizer
   report or timeout fails the audit.
-- **Q3:** Each helper holds at most 1,700 lines, counted
+- **Q3:** Each helper holds at most 2,000 lines, counted
   by `scripts/count-code-lines.sh` as scene-workers Q4 counts:
-  - over its own sources and `src/org.solibre.display/shared/`, with code
-    the two helpers share counted in both;
+  - over its own sources, `src/org.solibre.display/helper-common/` and
+    `src/org.solibre.display/shared/`, with code the two helpers share
+    counted in both;
   - without generated code, `shared/transport.*` or `shared/sealed.*`.
 
   The gate fails naming the helper, its count and its limit.
@@ -547,12 +554,19 @@ starts once the rest rule allows it.
   - an identity of its own, `display-devices`, with init re-owning every
     node at boot and on each hotplug from PID 1, racing the core's open;
   - an identity of its own with `CAP_DAC_OVERRIDE`.
-- **User decision, the line limits (Q3; 2026-11-19):** 1,700 lines for each
-  helper, counted as scene-workers Q4 counts, with shared code in both. The
-  estimates were about 1,550 each, about 650 of the growth being shared
-  code counted twice. The spike's count confirms the limits, and the user
-  is asked again if either helper goes over. Not chosen: counting only the
-  shared files each helper compiles.
+- **User decision, the line limits (Q3; 2026-11-19):** 2,000 lines for each
+  helper, counted as scene-workers Q4 counts, with shared code in both. It
+  supersedes 1,700, chosen on estimates of about 1,550 each, after the
+  design's per-file estimate came to about 1,852 for the device helper and
+  1,874 for the process helper. The spike's count confirms the limits, and
+  the user is asked again if either helper goes over. Not chosen: counting
+  only the shared files each helper compiles; 1,900, which leaves too
+  little margin.
+- **User decision, the device helper non-dumpable (R5; 2026-11-19):** it
+  makes itself non-dumpable before its sandbox, as the worker does, so the
+  process helper, also uid 0 with a superset of its capabilities, can
+  neither `ptrace` it nor take its descriptors with `pidfd_getfd`. Not
+  chosen: leaving it dumpable.
 - **User decision, the runtime folder (R2, R5; 2026-11-19):** the device
   helper makes the folders as root at each start, holding `CAP_CHOWN` only
   then, and drops every capability before it reads any request. A new
@@ -583,3 +597,10 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-19 | R5, R31 | The device helper makes itself non-dumpable before its sandbox, and gui.md names its confinement | design-1 architecture-reviewer 1: the design added it, and with empty sets it is otherwise open to the process helper's `ptrace` and `pidfd_getfd` |
+| 2026-11-19 | R18 | Keys and buttons held when input is reopened are released | design-1 architecture-reviewer 6: reopening removes every device, which releases them |
+| 2026-11-19 | Scope, Q3 | `helper-common/` is in scope and counted in each helper | design-1 architecture-reviewer 5: the shared helper code lives there, not in `shared/` |
+| 2026-11-19 | Q3, Assumptions | Each helper's limit is 2,000 lines, in place of 1,700; the line-limit decision entry records why | design-1 architecture-reviewer 3: the per-file estimate is about 1,852 and 1,874; the user's decision |
+| 2026-11-19 | R5, Assumptions | A User decision entry records the device helper being non-dumpable | design-1 architecture-reviewer 1: the user confirmed it |
+| 2026-11-19 | R29 | Editing `helper-common/` recompiles only what uses it | spec-4 spec-reviewer 1: the shared helper code moved there |
+| 2026-11-19 | R18 | The releases on reopen are handled as any user release, display-core R22's click included | spec-4 spec-reviewer 2: "as when a device is removed" pointed to unspecified behaviour |
