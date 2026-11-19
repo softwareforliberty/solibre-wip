@@ -16,7 +16,7 @@
 # No guide: *.bats *.kdl *.md *.txt *.asc src/net.landley.toybox/config
 # No guide: libudev.map *.quirks .clang-tidy .clang-format
 # No guide: src/org.gnu.bash/termcap src/org.gnu.bash/profile
-# No guide: *.png *.ppm tests/*/fuzz/corpus/*
+# No guide: Doxyfile *.png *.ppm tests/*/fuzz/corpus/*
 # (The profile is still linted and formatted as Bash: shell_files adds it.)
 
 set -euo pipefail
@@ -454,6 +454,22 @@ core_includes() {
   fi
 }
 
+# Builds every bundle's API pages with scripts/docs.sh, which fails on a
+# public declaration that has no doc comment (config-server R77), when one of
+# the given changed files is a bundle's public header or its Doxyfile.
+docs_pages() {
+  local file
+  for file; do
+    case "${file}" in
+      src/*/*.h | src/*/docs/Doxyfile)
+        dev sh scripts/docs.sh
+        return
+        ;;
+      *) ;;
+    esac
+  done
+}
+
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
   set_names
@@ -473,7 +489,9 @@ main() {
   local config_core_files config_file_files config_server_core_files
   local config_client_files config_server_files config_registry_files
   local config_lib_folders config_header config_top_files kit_files
+  local staged_files
   mapfile -t all_files < <(files)
+  mapfile -t staged_files < <(git diff --cached --name-only)
   mapfile -t dockerfiles < <(files '*Dockerfile')
   mapfile -t shell_files < <(dev shfmt -f "${all_files[@]}")
   # The Bash bundle's profile has no extension and no #! line.
@@ -611,6 +629,7 @@ main() {
   check 'c++ lint' cxx_lint "${cxx_host_files[@]}"
   check 'c++ static analysis' cxx_static_analysis "${cxx_host_files[@]}"
   check 'c++ risky functions' risky_functions "${cxx_files[@]}"
+  check 'api docs' docs_pages "${staged_files[@]}"
   check 'yaml lint' dev yamllint --strict "${yaml_files[@]}"
   check 'opengrep' dev opengrep scan --config .opengrep/ --error --quiet .
   if ((${#py_files[@]} > 0)); then

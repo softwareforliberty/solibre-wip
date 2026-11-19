@@ -140,6 +140,13 @@ update-references: build
 update-fuzz-seeds: build
 	$(DOCKER) sh -c 'exec make -C /os _update-fuzz-seeds'
 
+# Builds the API pages of every bundle that has a docs/Doxyfile, with Doxygen,
+# into build/docs/<bundle-id>/html/. It fails on a public declaration that has
+# no doc comment (config-server R77).
+.PHONY: docs
+docs: docker-image
+	$(DOCKER) sh -c 'cd /os && exec sh scripts/docs.sh'
+
 # The project's tests: for now, the headless boot.
 .PHONY: check
 check: smoke-test

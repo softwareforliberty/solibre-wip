@@ -113,6 +113,7 @@ apt-get install -y --no-install-recommends \
     cppcheck=2.13.0-2ubuntu3 \
     cpio=2.15+dfsg-1ubuntu2.1 \
     curl=8.5.0-2ubuntu10.16 \
+    doxygen=1.9.8+ds-2ubuntu0.1 \
     file=1:5.45-3build1 \
     flawfinder=2.0.19-1.1 \
     flex=2.6.4-8.2build1 \

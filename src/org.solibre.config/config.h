@@ -30,6 +30,7 @@
 
 #include "core/types.h"
 
+/// The config library: the values an app declares, reads, edits and hears of.
 namespace solibre::config {
 
 /// What an app opens a config with.
@@ -38,6 +39,7 @@ struct Options {
   std::string_view app;
   /// The config name, such as `settings`.
   std::string_view name;
+  /// Where the config lives.
   Scope scope = Scope::kEdition;
   /// Whether Edit sends at once (merged, at most every 50 ms), or waits for
   /// Save.
@@ -47,7 +49,9 @@ struct Options {
 /// The keys one change event is for, in schema order.
 class ChangedKeys {
  public:
+  /// No keys.
   ChangedKeys() = default;
+  /// The keys at `paths`, in schema order.
   explicit ChangedKeys(std::vector<std::string> paths)
       : paths_(std::move(paths)) {}
 
@@ -57,9 +61,12 @@ class ChangedKeys {
   }
   // The names a range-based for needs.
   // NOLINTBEGIN(readability-identifier-naming)
+  /// The first key path.
   [[nodiscard]] auto begin() const { return paths_.begin(); }
+  /// One past the last key path.
   [[nodiscard]] auto end() const { return paths_.end(); }
   // NOLINTEND(readability-identifier-naming)
+  /// How many keys changed.
   [[nodiscard]] std::size_t Size() const { return paths_.size(); }
 
  private:
@@ -70,12 +77,14 @@ class ChangedKeys {
 template <class E>
 class OneOf {
  public:
+  /// The values of `list`, each with its name in the file.
   OneOf(std::initializer_list<std::pair<E, std::string_view>> list) {
     for (const auto &[value, name] : list) {
       entries_.emplace_back(value, std::string(name));
     }
   }
 
+  /// Each value with its name, in the order given.
   [[nodiscard]] const std::vector<std::pair<E, std::string>> &Entries() const {
     return entries_;
   }
@@ -554,6 +563,7 @@ class Schema {
   /// calls, then `Build`.
   class Builder : public detail::BuilderCore<T, Builder> {
    public:
+    /// A builder of a schema of version `version`.
     explicit Builder(int version)
         : detail::BuilderCore<T, Builder>(&facade_, 0), version_(version) {}
 
@@ -594,6 +604,7 @@ class Schema {
 template <class T>
 class Config {
  public:
+  /// What `OnChange` calls: the new values and the keys that changed.
   using Listener = std::function<void(const T &, const ChangedKeys &)>;
 
   /// Opens the config. It fails only for a name that breaks its rule, and for

@@ -360,7 +360,7 @@ disk_manifest() {
 # resolve fails.
 make_targets() {
   local target
-  for target in all check clean; do
+  for target in all check docs clean; do
     dev make --dry-run --always-make "${target}" >/dev/null || return 1
   done
 }
