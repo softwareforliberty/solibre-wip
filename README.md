@@ -101,6 +101,9 @@ every checkout.
 
 - `src/<bundle-id>/` holds our own system components, one self-contained
   folder per bundle, e.g. `src/org.solibre.init/`.
+- `docs/README.md` indexes the docs. Each bundle's usage docs are in its own
+  `docs/` folder, such as `src/org.solibre.config/docs/`, and `make docs` builds
+  the API pages from its public header.
 - `config/paths.kdl` declares every path of the Solibre filesystem hierarchy
   once. The build generates the C header and the make fragment from it.
 - `docs/specs/filesystem-hierarchy/` holds the hierarchy standard (the spec)
@@ -139,9 +142,9 @@ every checkout.
 - `src/org.solibre.config/` is the config server (`config-server`, running as
   `config`, which owns every app's and component's settings and watches
   their files), the C++23 client library apps link (`config.h`, namespace
-  `solibre::config`) and `config-probe`, the test client; its guide for app
-  authors is `docs/guides/config.md`. `src/org.solibre.service-kit/` holds
-  the edges the services share.
+  `solibre::config`) and `config-probe`, the test client; its usage docs for app
+  authors are in `src/org.solibre.config/docs/`. `src/org.solibre.service-kit/`
+  holds the edges the services share.
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,

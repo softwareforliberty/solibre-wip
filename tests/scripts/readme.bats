@@ -177,13 +177,41 @@
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
 # Covers: config-server R73
-@test "the README's layout names the config bundle and its guide" {
+@test "the README's layout names the config bundle, its docs folder and the docs index" {
   local text
   text="$(tr '\n' ' ' <README.md | tr -s ' ')"
 
   [[ "${text}" == *'`src/org.solibre.config/` is the config server'* ]]
-  [[ "${text}" == *'guide for app authors is `docs/guides/config.md`'* ]]
-  [[ -f docs/guides/config.md ]]
+  [[ "${text}" == *'usage docs for app authors are in `src/org.solibre.config/docs/`'* ]]
+  [[ "${text}" == *'`docs/README.md` indexes the docs'* ]]
+  [[ "${text}" == *'`make docs` builds the API pages'* ]]
+}
+
+# Covers: config-server R70
+@test "the config bundle's docs are the four kinds and a README, and the old guide is gone" {
+  local page
+  for page in README tutorial how-to reference explanation; do
+    [[ -s "src/org.solibre.config/docs/${page}.md" ]]
+  done
+  [[ ! -e docs/guides/config.md ]]
+}
+
+# Covers: config-server R70
+@test "the config docs README links the other four pages, the spec and the index" {
+  local page
+  for page in tutorial how-to reference explanation; do
+    grep -q "(${page}.md)" src/org.solibre.config/docs/README.md
+  done
+  grep -q '(../../../docs/specs/config-server/spec.md)' src/org.solibre.config/docs/README.md
+  grep -q '(../../../docs/README.md)' src/org.solibre.config/docs/README.md
+}
+
+# Covers: config-server R78
+@test "docs/README.md indexes the config bundle's docs, the architecture and the specs" {
+  [[ -s docs/README.md ]]
+  grep -q '(../src/org.solibre.config/docs/README.md)' docs/README.md
+  grep -q '(architecture/gui.md)' docs/README.md
+  grep -q '(specs/config-server/)' docs/README.md
 }
 
 # Covers: scene-workers R61; config-server R69

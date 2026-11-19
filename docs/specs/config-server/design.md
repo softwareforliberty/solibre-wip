@@ -864,7 +864,13 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
       `.clang-format` links go in the new folders.
     - The new `check-lines.sh` rules run.
     - `_compile-fail` runs.
-    - `# No guide` lines cover the corpora.
+    - `# No guide` lines cover the corpora and the `Doxyfile`.
+    - A `docs` step runs `make docs` when a commit changes a bundle's
+      public header or `Doxyfile`, so an undocumented public call fails the
+      commit (R77).
+  - The Makefile's `docs` target runs Doxygen in the dev container for
+    every bundle with a `docs/Doxyfile`; the `make targets` audit step
+    dry-runs it. The Dockerfile pins `doxygen`.
   - `.clang-tidy`'s `HeaderFilterRegex` gains both bundles.
   - `scripts/audit`:
     - `fuzz` adds `fuzz_client_message` (over `DecodeClient`) and
@@ -875,9 +881,16 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
 
 ### Documents
 
-- **Job:** R43's and R70's guide, R66, R68, R69, R71, R73.
+- **Job:** R43's and R70's usage docs, R66, R68, R69, R71, R73, R77, R78.
 - Each document is edited in the commit of the part it describes:
-  - `docs/guides/config.md`;
+  - the bundle's `src/org.solibre.config/docs/`: `README.md`, `tutorial.md`,
+    `how-to.md`, `reference.md` and `explanation.md`, each section of the
+    old guide on one page (R70);
+  - `src/org.solibre.config/docs/Doxyfile`, which covers `config.h` and
+    `core/types.h` without `detail::`, warns of every undocumented public
+    declaration and fails on a warning, and writes
+    `build/docs/org.solibre.config/html/` (R77);
+  - `docs/README.md`, the global index (R78);
   - the README;
   - process-identities' table;
   - filesystem-hierarchy's Out of scope, Formats, tree and R26;
@@ -1307,6 +1320,8 @@ Every process here has one thread.
 | R71 | Documents |
 | R72 | Build (`config/`) |
 | R73 | Documents |
+| R77 | Documents (the `Doxyfile`), Gates and tests (`make docs`, the gate step) |
+| R78 | Documents |
 | R74 | Config core (`client`) |
 | R75 | Config core (`client`) |
 | R76 | Server core (`access`, `repair`) |
@@ -1444,3 +1459,5 @@ whose name has a folder.
 | 2026-11-17 | Testing | The integration test gains an R41 scenario through a forwarding `Files` with a failing `Read`, and holds the server with `SIGSTOP` for R31 and R12 instead of racing a timing window; its waits are on what is seen; the leave-out paragraph no longer names R41 | spec-reviewer 1, test-reviewer 1, 2 and 3 (rebuild 2); the R62 wording is left to the user |
 | 2026-11-17 | Testing | The R16 unsent-drop scenario and the leave-out paragraph are added; the leave-out paragraph names only R16's undecodable or misfit message and R18's `unsupported-version` as left to `config-sys`, and a scenario covers R18's `write` refusal through the 1000 writes a second limit, settling the R62 wording | spec-reviewer 1 and 3 (rebuild 3) |
 | 2026-11-17 | Server edges, Server core, Testing | A send that fails with `ECONNRESET` is treated like `EPIPE`, and any other send error ends the connection once what the peer sent is read; the port describes `Flush` once, as the three-phase primitive with `Write` a batch of one; the fake pins `FlushAll`'s chunks of 64 | bug-reviewer 1 (rebuild 3), architecture-reviewer 2 (rebuild 4) |
+| 2026-11-19 | Documents | The guide `docs/guides/config.md` is split into the bundle's `src/org.solibre.config/docs/`, in the four Diátaxis kinds and a README, and `docs/README.md` indexes the docs of every bundle (R70, R73, R78) | User decision (2026-11-19): component docs live in their bundle, and a global index links them |
+| 2026-11-19 | Documents, Gates and tests | The Doxyfile, the `make docs` target, the gate's `docs` step and the pinned `doxygen` package give R77's generated API pages | User decision (2026-11-19): the reference is both a hand-written page and generated API pages |

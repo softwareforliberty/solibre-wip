@@ -16,7 +16,7 @@ schema version, and creates, repairs, validates, migrates and watches
 those files, writing atomically and sending change events for every
 client's writes and for hand edits. Init starts and supervises it before
 the display. The KDL library gains a writer. The users are app and
-component authors, through `docs/guides/config.md`, and the developer,
+component authors, through the bundle's docs (R70), and the developer,
 through `make smoke-test` and `make run`.
 
 ## Scope
@@ -34,7 +34,7 @@ through `make smoke-test` and `make run`.
   settings roots and the server's runtime folder (R54 to R57).
 - `config/identities.kdl`, `config/paths.kdl`, `config/kernel.config`, the
   Makefile, `scripts/check`, `scripts/audit`, `.clang-tidy`, the smoke
-  test, the tests, `docs/guides/config.md` and the README; the edits to
+  test, the tests, the bundle's docs, `docs/README.md` and the README; the edits to
   filesystem-hierarchy, process-identities, display-core, console-shell
   and `docs/architecture/gui.md` in R66 to R71.
 
@@ -248,7 +248,7 @@ through `make smoke-test` and `make run`.
   doesn't change, unknown and invalid ones included. It writes each key a
   client changed, and adds each missing key (R25). Comments and layout
   aren't kept, which each file's header comment
-  ([Config file](#config-file)) and the guide (R70) say.
+  ([Config file](#config-file)) and the explanation (R70) say.
 
 ### Self-healing
 
@@ -416,7 +416,7 @@ Each case here succeeds for the client, with the outcome it gives.
   app id (R45).
 - **R43:** Every app runs as `app`, so any app can open any app id's
   configs but a reserved one's (R76). Real per-app enforcement waits until apps get identities of
-  their own; the guide records the gap.
+  their own; the explanation records the gap.
 - **R76:** A **reserved app id** belongs to a system component: each app
   id [Access](#access) maps to a system identity, now
   `org.solibre.display`, and `org.solibre.accounts`. An `app` caller's
@@ -582,6 +582,26 @@ Each case here succeeds for the client, with the outcome it gives.
   format it owns; its tree lists R67's socket; and its R26 says the
   edition init then gives the two settings roots to `config` (R54).
 - **R69:** gui.md's Protocol section names the config server's protocol
+  as the second exception to the generator rule, hand-written in its
+  bundle and fuzzed until `scene-workers` moves it onto the generator.
+- **R70:** The bundle's usage docs are in `src/org.solibre.config/docs/`,
+  in the four kinds and a README, for app authors, each section of the old
+  guide on one page. `README.md` says what the library is, who each page is
+  for, and links the other four, this spec, the design and `docs/README.md`.
+  `tutorial.md` is one guided path: declare a struct, build the schema, open
+  it, read and edit it, run the event loop, and hand-edit the file to see the
+  change event. `how-to.md` has a recipe for each task: groups, an enum and a
+  colour; a migration; change events and event-loop integration; autosave,
+  Edit and Synced (R74, R75); an Apply and Cancel dialog; a hand edit; the
+  machine scope; and reading a value with no I/O, with the
+  [C++ API](#c-api)'s paint example. `reference.md` has the builder
+  reference, types and constraints, migration operations, scopes, limits,
+  `Options`, every `Config<T>` call and the refusals of `Error`, and says
+  `make docs` builds the complete API pages (R77). `explanation.md` has the
+  concepts, why the server owns the files, why there are no config errors and
+  no threads, the guarantees (what never fails, the only refusals, and R12's
+  lost Edits), a rewrite's loss of a file's comments and layout (R23), R43's
+  gap and the rule that secrets never go in a config.
   as the one exception to the generator rule, hand-written in its bundle
   and fuzzed until a later task moves it onto the generator.
 - **R70:** `docs/guides/config.md`, for app authors, has: concepts and a
@@ -602,7 +622,20 @@ Synced (R74, R75);
 - **R72:** `config/kernel.config` sets `CONFIG_INOTIFY_USER=y`, so
   `scripts/check-kconfig.sh` fails the build if it doesn't take.
 - **R73:** The README's layout section names `src/org.solibre.config/` and
-  `docs/guides/config.md`.
+  says its usage docs for app authors are in `src/org.solibre.config/docs/`,
+  that `docs/README.md` indexes the docs, and that `make docs` builds the API
+  pages.
+- **R77:** `src/org.solibre.config/docs/Doxyfile` has Doxygen build API pages
+  from `config.h` and `core/types.h`, without the `detail` namespace, into
+  `build/docs/org.solibre.config/html/`, which is never committed. It warns of
+  every undocumented public declaration and fails on any warning. `make docs`
+  runs it in the dev container for every bundle that has a `docs/Doxyfile`,
+  and `scripts/check` runs it when a commit changes a bundle's public header
+  or `Doxyfile`, so an undocumented public call fails the commit. The
+  Dockerfile pins Doxygen's package version.
+- **R78:** `docs/README.md` is the global index: it links the usage docs of
+  each bundle that has them (R70), the architecture and each task's spec
+  folder, and says each bundle keeps its usage docs in `src/<bundle-id>/docs/`.
 
 ## Interfaces
 
@@ -1090,5 +1123,7 @@ None.
 | 2026-11-16 | Probe | The probe prints `config-probe: no server` and exits 3 also when Open fails | Rebuild batch 2: the probe's failed Open had no stated outcome |
 | 2026-11-17 | R62 | The integration test also covers R16's drop past 256 KiB unsent against the real server; R62 leaves out only what needs init, uids or QEMU and the library's reactions to messages the real server never sends | spec-reviewer 1 (rebuild 2): the user chose to cover every id the real server can reach, not to narrow R62 |
 | 2026-11-17 | R62, R46 | R62 leaves out only R16's undecodable or misfit message and R18's `unsupported-version` refusal, which the real server never sends; R18's `write` refusal is reachable (the server refuses `limit` past 1000 writes a second, and a manual-save Config's `Save` sends at once), so the integration test covers it; R46 says what the server does with a connection whose client has stopped reading | spec-reviewer 1 and 2 (rebuild 3): the first wording named `write` among the messages the real server never sends, and gave "not to narrow R62" as the reason for a row that narrowed it |
+| 2026-11-19 | R70, R73, R78, Scope, Summary, R23, R43 | The usage guide `docs/guides/config.md` becomes the bundle's `src/org.solibre.config/docs/`: a README, a tutorial, how-to guides, a reference and an explanation, each section of the old guide on one page; R73 names the folder, and R78 adds the global `docs/README.md` index | User decision (2026-11-19): each bundle keeps its docs in `src/<bundle-id>/docs/` in the four Diátaxis kinds, indexed from `docs/README.md` |
+| 2026-11-19 | R77, R70 | The reference is also built from the public headers by Doxygen (`make docs`, `src/org.solibre.config/docs/Doxyfile`), and `scripts/check` fails a commit that leaves a public declaration undocumented | User decision (2026-11-19): the reference is both a hand-written page and generated API pages |
 | 2026-11-21 | R69 | gui.md names the config server's protocol as the one exception to the generator rule, until a later task, not `scene-workers` | port onto master: scene-workers moved the seat helper's decoder onto the generator and left this one hand-written |
 | 2026-11-21 | R66, smoke rows | The `config` identity is 104 104, not 103 103 | port onto master: scene-workers gave 103 to `display-sweeper` |
