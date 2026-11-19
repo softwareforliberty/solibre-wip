@@ -1006,7 +1006,10 @@ void TestAProcessThatCannotBecomeTheUserSignalsNothing() {
       ::_exit(kExecFailed);
     }
     const pid_t bystander = ForkAs(kBystanderUid);
-    EndEveryProcessOf(kWorkerIds.uid);
+    // The child could not take its ids: the round is not done.
+    if (EndEveryProcessOf(kWorkerIds.uid)) {
+      ::_exit(1);
+    }
     std::this_thread::sleep_for(kReapWait * kSettleTimes);
     // Still running: a wait that finds nothing to report.
     ::_exit(::waitpid(bystander, nullptr, WNOHANG) == 0 ? 0 : 1);

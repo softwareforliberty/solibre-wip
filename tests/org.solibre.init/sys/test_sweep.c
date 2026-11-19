@@ -516,7 +516,9 @@ static void the_kill_all_signals_nothing_when_it_cannot_become_the_user(void)
 		if (bystander == 0)
 			wait_for_a_signal(NULL);
 		/* Both are THIRD_UID's from the fork on. */
-		sweep_kill_all(&listed, 1);
+		/* The child could not take its ids: the round is not done. */
+		if (sweep_kill_all(&listed, 1))
+			_exit(1);
 		sleep_a_little();
 		/* It is still alive when the wait finds no change. */
 		_exit(waitpid(bystander, NULL, WNOHANG) == 0 ? 0 : 1);

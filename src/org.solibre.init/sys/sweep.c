@@ -139,12 +139,13 @@ static void kill_everything(void)
  * has: it has no capability left, the kernel allows it the processes whose
  * real or saved uid is `uid` or the sweeper's, and no process of `uid` may
  * signal it, so none can stop it. It never signals as root, so a failed
- * setresuid signals nothing.
+ * setresuid signals nothing and ends with status 1.
  */
 static void kill_all_child(uid_t uid, void (*action)(void))
 {
-	if (setresuid(SWEEPER, uid, SWEEPER) == 0)
-		action();
+	if (setresuid(SWEEPER, uid, SWEEPER) != 0)
+		_exit(1);
+	action();
 	_exit(0);
 }
 /* GCOVR_EXCL_STOP */
@@ -170,9 +171,10 @@ static int wait_for(pid_t child)
 }
 
 /*
- * Whether the child ended by itself in time. A child that is stopped, late or
- * ended by a signal (the helper's own child can end it) did not finish: it is
- * killed, which init may do with CAP_KILL, and reaped.
+ * Whether the child ended by itself in time, with status 0. A child that is
+ * stopped, late, ended by a signal (the helper's own child can end it) or
+ * ended with another status (it could not take its ids) did not finish: one
+ * still there is killed, which init may do with CAP_KILL, and reaped.
  */
 static bool kill_all_as(uid_t uid, void (*action)(void))
 {
@@ -185,7 +187,7 @@ static bool kill_all_as(uid_t uid, void (*action)(void))
 		return false;
 	status = wait_for(child);
 	if (status >= 0)
-		return WIFEXITED(status);
+		return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 	kill(child, SIGKILL);
 	(void)wait_for(child);
 	return false;

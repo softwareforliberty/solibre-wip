@@ -240,22 +240,23 @@ std::optional<std::vector<std::string>> ProcessNames(
 }
 
 // The child of `EndEveryProcessWith`: never signals as root, so a failed
-// `setresuid` signals nothing. It never writes its coverage counters.
+// `setresuid` signals nothing and ends with status 1. It never writes its
+// coverage counters.
 // GCOVR_EXCL_START
 void SignalEverything() { ::kill(-1, SIGKILL); }
 
 [[noreturn]] void RunSweepChild(uid_t uid, SweepChild child_does) {
-  if (::setresuid(kSweeperUid, uid, kSweeperUid) == 0) {
-    child_does();
+  if (::setresuid(kSweeperUid, uid, kSweeperUid) != 0) {
+    ::_exit(1);
   }
+  child_does();
   ::_exit(0);
 }
 // GCOVR_EXCL_STOP
 
-// The `si_code` of the child's next change (exit, stop or end by a signal),
-// waiting up to kChildMillis for it; nothing when there is none by then or no
-// such child.
-std::optional<int> ChildChange(pid_t child) {
+// The child's next change (exit, stop or end by a signal), waiting up to
+// kChildMillis for it; nothing when there is none by then or no such child.
+std::optional<siginfo_t> ChildChange(pid_t child) {
   for (int waited = 0; waited < kChildMillis; ++waited) {
     siginfo_t info{};
     const int result = ::waitid(P_PID, static_cast<id_t>(child), &info,
@@ -264,7 +265,7 @@ std::optional<int> ChildChange(pid_t child) {
       return std::nullopt;
     }
     if (result == 0 && info.si_pid != 0) {
-      return info.si_code;
+      return info;
     }
     ::poll(nullptr, 0, 1);
   }
@@ -301,11 +302,11 @@ bool EndEveryProcessWith(uid_t uid, SweepChild child_does) {
   }
   // The child is not reaped yet, so its pid cannot be another process's.
   const UniqueFd pidfd(OpenPidfd(child));
-  const std::optional<int> change = ChildChange(child);
-  if (change == CLD_EXITED) {
-    return true;
+  const std::optional<siginfo_t> change = ChildChange(child);
+  if (change && change->si_code == CLD_EXITED) {
+    return change->si_status == 0;
   }
-  if (!change || *change == CLD_STOPPED) {
+  if (!change || change->si_code == CLD_STOPPED) {
     // The helper has no CAP_KILL: it signals as the child's real uid.
     std::ignore = SignalAs(pidfd.Get(), kSweeperUid, SIGKILL);
     std::ignore = ChildChange(child);

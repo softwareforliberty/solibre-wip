@@ -215,13 +215,15 @@ the developer through `make run` and `make smoke-test`.
   and the sweeper's are only such children: no other process is signalled,
   as R15 says. The helper's own ids stay `0`, so it is not one. No process of
   either identity can signal the child, whose real and saved ids are the
-  sweeper's, so none can stop it. The helper waits for the child for at most
-  1 second, in a way that sees a stop. A child that is stopped or late it
-  kills through a pidfd it opened after the `fork`, signalling as the
-  sweeper as R11 does as an identity, and reaps. It counts such a child, and
-  one ended by a signal (init's own child, whose real user id is the
-  sweeper's too, can end it), as one process remaining in that round, so the
-  round is not the last and the next one makes a new child.
+  sweeper's, so none can stop it. The helper waits for the child for about 1 second
+  (1,000 waits of 1 ms), in a way that sees a stop. A child that is stopped
+  or late it kills through a pidfd it opened after the `fork`, signalling as
+  the sweeper as R11 does as an identity, and reaps. A child that cannot
+  take its ids ends with status 1. It counts such a child, one that is
+  stopped or late, and one ended by a signal (init's own child, whose real
+  user id is the sweeper's too, can end it), as one process remaining in that
+  round, so the round is not the last and the next one makes a new child; a
+  child is done only when it exits with status 0.
 - **R14:** Before it listens, the helper makes the runtime folder entries
   that [Runtime folder](#runtime-folder) gives it, as display-core R2 says,
   and removes everything inside `workers/`.
@@ -455,9 +457,11 @@ the developer through `make run` and `make smoke-test`.
   child that has taken `display`'s uid as its effective uid and the
   `display-sweeper` identity's as its real and saved ones, with R13's
   coverage and protection, then the count over `/virtual/processes`. Init
-  waits for the child for at most 1 second, and one that is stopped, late
-  or ended by a signal it kills and reaps and counts as one process
-  remaining in that round, so the round is not the last.
+  waits for the child for about 1 second (1,000 waits of 1 ms), and one that
+  is stopped, late, ended by a signal or exited with a status other than 0
+  (its ids could not be taken) it kills if it is still there, reaps and
+  counts as one process remaining in that round, so the round is not the
+  last.
 - **R53:** Before each start of the helper after its first in the boot,
   and before it releases `tty1` after a display failure (display-core R35),
   init ends the processes of `display`, `display-worker` and `app`, in each
@@ -1047,7 +1051,7 @@ passes only when no process then runs as `display`, `display-worker` or
   them no capability. The kernel lets such a sender signal the processes
   whose real or saved uid is the identity's or the sweeper's, and lets only
   a process of the sweeper's signal it, so no swept process can stop it. As
-  a second guard each waits for the child for at most 1 second, in a way
+  a second guard each waits for the child for about 1 second (1,000 waits of 1 ms), in a way
   that sees a stop, kills a child that is stopped or late (init with
   `CAP_KILL`, the helper through its pidfd as the sweeper, as R11 signals),
   reaps it and counts the round as not clear, so the count's round is not
@@ -1115,3 +1119,4 @@ None.
 | 2026-11-18 | R52, R53, Init constraint, Assumptions | The kill-all children take the new `display-sweeper` identity (103) as their real and saved uid and the swept identity as their effective one, so no swept process can stop them; init waits at most 1 second, kills a stopped or late child, and counts that round as not clear. A User decision entry says so; the earlier fork-loop entry points to it. The Init constraint names `sys/sweep.c` beside `sys/pid1.c`. | The user's decision of 2026-11-18 on rebuild review 3 security-reviewer 1, bug-reviewer 1 and 2, and spec-reviewer 1: a process of the swept identity could stop the child and hang pid 1, and sweep.c signals. |
 | 2026-11-18 | R13, R15 | R13 gives the helper's kill-all child its ids (the `display-sweeper` uid as real and saved, the identity's as effective), its 1-second wait, the kill of a stopped or late child and the round counted as not clear; R15 lets the helper start R13's children. | The user's decision of 2026-11-18 on rebuild review 3 security-reviewer 1, bug-reviewer 1 and 2, and spec-reviewer 2. |
 | 2026-11-19 | Q4 | Q4 rises from 2,250 to 2,300 lines; a User decision entry. | The user's decision of 2026-11-19: the sweeper fix of R13 (rebuild review 3 security-reviewer 1, bug-reviewer 2) takes the helper to 2,272. |
+| 2026-11-19 | R13, R52 | The 1-second wait is "about 1 second (1,000 waits of 1 ms)", as both loops count it; a child that cannot take its ids ends with status 1, and only a child that exits with status 0 is done, so a failed `setresuid` is a round not clear and not a silent "clear". | Rebuild review 4 spec-reviewer 2 (the figure) and security-reviewer 1 (the child that fails open). |
