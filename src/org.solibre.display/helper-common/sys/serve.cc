@@ -39,11 +39,9 @@ bool Ready(const pollfd &entry, int events) {
   return (entry.revents & events) != 0;
 }
 
-Result Failed(int error) {
-  return std::unexpected(ServeEnd{ServeEnd::Kind::kFailed, error});
+Result Over(ServeEnd::Kind kind, int error = 0) {
+  return std::unexpected(ServeEnd{kind, error});
 }
-
-Result Fatal() { return std::unexpected(ServeEnd{ServeEnd::Kind::kFatal, 0}); }
 
 class Loop {
  public:
@@ -54,11 +52,11 @@ class Loop {
   std::optional<Result> Round(int listener, int term_fd, uid_t display_uid) {
     std::vector<pollfd> fds = Descriptors(listener, term_fd);
     if (::poll(fds.data(), fds.size(), -1) == -1 && errno != EINTR) {
-      return Failed(errno);
+      return Over(ServeEnd::Kind::kFailed, errno);
     }
     if (Ready(fds[kStop], POLLIN) && TakeStop(term_fd)) {
       Stop();
-      return fatal_ ? Fatal() : Result();
+      return fatal_ ? Over(ServeEnd::Kind::kFatal) : Result();
     }
     if (Open() && Ready(fds[kConnection], POLLIN | POLLHUP | POLLERR)) {
       ServeMessage();
@@ -67,7 +65,7 @@ class Loop {
     ServeWatched(fds);
     if (!fatal_ && Ready(fds[kListener], POLLIN)) {
       if (const std::optional<int> error = AcceptOne(listener, display_uid)) {
-        return Failed(*error);
+        return Over(ServeEnd::Kind::kFailed, *error);
       }
     }
     return Ended();
@@ -78,7 +76,8 @@ class Loop {
 
   // What the loop returns when a reaction was fatal, and nothing otherwise.
   [[nodiscard]] std::optional<Result> Ended() const {
-    return fatal_ ? std::optional<Result>(Fatal()) : std::nullopt;
+    return fatal_ ? std::optional<Result>(Over(ServeEnd::Kind::kFatal))
+                  : std::nullopt;
   }
 
   // The descriptors to poll: the stop, the listener, the connection when one

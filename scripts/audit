@@ -253,6 +253,17 @@ seat_imports() {
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _seat-imports
 }
 
+# R5, R6: each helper imports only what its job needs, checked on the programs
+# the build made, in the container with the volume of intermediate files and
+# the vendor volumes its stamps read.
+helper_imports() {
+  local volumes
+  mapfile -t volumes < <(vendor_volumes)
+  docker run --rm --network none -v "${PWD}:/os" "${volumes[@]}" \
+    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" \
+    make -s _device-helper-imports
+}
+
 # Lints the files of gui-check and of the display core that need the target's
 # libraries (Q1): the Makefile's goals run the C++ linter with the flags `make
 # build` compiles them with and Cppcheck with its include folders, in a
@@ -571,6 +582,7 @@ main() {
   check 'build outputs' build_outputs
   check 'udev imports' udev_imports
   check 'seat imports' seat_imports
+  check 'helper imports' helper_imports
   check 'c++ edges' cxx_edges
   check 'fuzz' fuzz
   check 'disk manifest' disk_manifest

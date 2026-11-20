@@ -34,6 +34,7 @@ case "$*" in
   *_lint-gui-check*) [ -z "${CXX_EDGES_FAIL:-}" ] || exit 1 ;;
   *_fuzz*) [ -z "${FUZZ_FAILS:-}" ] || exit 1 ;;
   *_seat-imports*) [ -z "${SEAT_IMPORTS_FAIL:-}" ] || exit 1 ;;
+  *-imports*) [ -z "${HELPER_IMPORTS_FAIL:-}" ] || exit 1 ;;
   *setpriv*) [ -z "${SEAT_PROCESS_FAILS:-}" ] || exit 1 ;;
   *device-helper-folder/*) [ -z "${DEVICE_FOLDER_FAILS:-}" ] || exit 1 ;;
   *--user*) [ -z "${DISPLAY_FAILS:-}" ] || exit 1 ;;
@@ -950,6 +951,39 @@ MAKE
   run grep -nE "^  check '(udev imports|seat imports|c\+\+ edges)'" scripts/audit
   [[ "${lines[0]}" == *"check 'udev imports' udev_imports" ]]
   [[ "${lines[1]}" == *"check 'seat imports' seat_imports" ]]
+  [[ "${lines[2]}" == *"check 'c++ edges'"* ]]
+}
+
+# Covers: seat-helper-split R5, R6
+@test "helper imports checks each helper the build made, offline with the build and vendor volumes" {
+  vendor_packages
+
+  audit_function helper_imports
+
+  [[ "${status}" -eq 0 ]]
+  run grep -- '-imports' "${DOCKER_LOG}"
+  [[ "${#lines[@]}" -eq 1 ]]
+  [[ "${output}" == *"--network none"* ]]
+  [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
+  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *" make -s _device-helper-imports" ]]
+}
+
+# Covers: seat-helper-split R5, R6
+@test "helper imports fails when the check does" {
+  vendor_packages
+  export HELPER_IMPORTS_FAIL=1
+
+  audit_function helper_imports
+
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: seat-helper-split R5, R6
+@test "helper imports runs after seat imports, before c++ edges" {
+  run grep -nE "^  check '(seat imports|helper imports|c\+\+ edges)'" scripts/audit
+  [[ "${lines[0]}" == *"check 'seat imports' seat_imports" ]]
+  [[ "${lines[1]}" == *"check 'helper imports' helper_imports" ]]
   [[ "${lines[2]}" == *"check 'c++ edges'"* ]]
 }
 

@@ -57,6 +57,7 @@ setup_file() {
   stand_in_gui_check "${template}"
   stand_in_kdl "${template}"
   stand_in_seat_helper "${template}"
+  stand_in_device_helper "${template}"
   stand_in_display_core "${template}"
   stand_in_display_worker "${template}"
   stand_in_test_client "${template}"
@@ -142,9 +143,49 @@ stand_in_seat_helper() {
   printf 'int StandInSys() { return 2; }\n' \
     >"${display}/seat-helper/sys/other.cc"
   printf 'int StandInShared() { return 3; }\n' >"${display}/shared/devices.cc"
+  # The facts the device helper shares, which it lists for itself.
+  printf 'int StandInRuntime() { return 4; }\n' \
+    >"${display}/shared/runtime_layout.cc"
+  printf 'int StandInTransport() { return 5; }\n' \
+    >"${display}/shared/transport.cc"
   # The generated codecs need the real headers too: with no schema, the
   # programs link none.
   rm -f "${display}"/protocol/*.kdl
+}
+
+# A stand-in for the device helper's sources and the code it shares with the
+# other helper, which need the real C++ headers and the kernel's: a program that
+# calls the function of a file in each of core/, sys/, helper-common/core/,
+# helper-common/sys/ and the shared facts it lists (the seat helper's stand-in
+# has made those), and no more.
+stand_in_device_helper() {
+  local display="$1/src/org.solibre.display"
+  rm -rf "${display:?}/device-helper" "${display:?}/helper-common"
+  mkdir -p "${display}/device-helper/core" "${display}/device-helper/sys" \
+    "${display}/helper-common/core" "${display}/helper-common/sys"
+  # It calls each, as the helper's link drops what nothing reaches.
+  cat >"${display}/device-helper/main.cc" <<'CC'
+int StandInDeviceCore();
+int StandInDeviceSys();
+int StandInCommonCore();
+int StandInCommonSys();
+int StandInShared();
+int StandInRuntime();
+int StandInTransport();
+int main() {
+  return StandInDeviceCore() + StandInDeviceSys() + StandInCommonCore() +
+         StandInCommonSys() + StandInShared() + StandInRuntime() +
+         StandInTransport() > 99;
+}
+CC
+  printf 'int StandInDeviceCore() { return 1; }\n' \
+    >"${display}/device-helper/core/policy.cc"
+  printf 'int StandInDeviceSys() { return 2; }\n' \
+    >"${display}/device-helper/sys/other.cc"
+  printf 'int StandInCommonCore() { return 3; }\n' \
+    >"${display}/helper-common/core/lines.cc"
+  printf 'int StandInCommonSys() { return 4; }\n' \
+    >"${display}/helper-common/sys/serve.cc"
 }
 
 # A stand-in for the display core's sources, which need the real libraries'
@@ -470,6 +511,12 @@ build() {
 # and starts at main.
 seat_helper() {
   make _seat-helper "SEAT_LINK_LIBS=-nostdlib -Wl,-e,main" 2>&1
+}
+
+# The device helper links no libc++ or C library here, as the stand-in has none
+# to link, and starts at main.
+device_helper() {
+  make _device-helper "DEVICE_LINK_LIBS=-nostdlib -Wl,-e,main" 2>&1
 }
 
 # The display core links no libc++ or C library here, as the stand-ins have
@@ -2114,6 +2161,106 @@ udev_imports() {
   run seat_helper
   [[ "${status}" -eq 0 ]]
   [[ -x build/obj/bundles/org.solibre.display/seat-helper ]]
+}
+
+# Covers: seat-helper-split R29
+@test "the device helper is built from its own, core, sys, helper-common and shared sources with the target C++ flags, and linked with libc++ and the sandbox's archive for musl" {
+  run device_helper
+  [[ "${status}" -eq 0 ]]
+  flags="$(cat build/obj/device-helper-flags)"
+  for flag in -std=c++23 -fno-exceptions -fno-rtti \
+    -Isrc/org.solibre.display/device-helper -Isrc/org.solibre.display \
+    -Isrc/org.solibre.sandbox -Ibuild/obj/include; do
+    [[ "${flags}" == *"${flag}"* ]]
+  done
+  for object in main core/policy sys/other helper-common/core/lines \
+    helper-common/sys/serve shared/devices shared/runtime_layout \
+    shared/transport; do
+    [[ -f "build/obj/device-helper/${object}.o" ]]
+    [[ -f "build/obj/device-helper/${object}.d" ]]
+  done
+  [[ -x build/obj/bundles/org.solibre.display/device-helper ]]
+  run make -n -W src/org.solibre.display/device-helper/main.cc _device-helper
+  [[ "${output}" == *" -nostdlib++ -lc++"* ]]
+  [[ "${output}" == *"build/obj/sandbox-musl/libsandbox.a"* ]]
+  [[ "${output}" == *"-rpath"*"org.llvm.libcxx"* ]]
+  [[ "${output}" != *"libinput"* && "${output}" != *"libudev"* ]]
+}
+
+# Covers: seat-helper-split R29
+@test "a device helper build with nothing changed runs none of the build steps" {
+  run device_helper
+  [[ "${status}" -eq 0 ]]
+
+  run device_helper
+
+  [[ "${status}" -eq 0 ]]
+  no_steps
+}
+
+# Covers: seat-helper-split R29
+@test "a touched source of the device helper, of helper-common or of the facts it shares recompiles its object alone and relinks to the same bytes" {
+  run device_helper
+  program="$(sha256sum build/obj/bundles/org.solibre.display/device-helper)"
+
+  touch src/org.solibre.display/device-helper/sys/other.cc
+  run device_helper
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/device-helper/sys/other.o "* ]]
+  [[ "${output}" == *"device-helper.new"* ]]
+
+  touch src/org.solibre.display/helper-common/sys/serve.cc
+  run device_helper
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/device-helper/helper-common/sys/serve.o "* ]]
+
+  touch src/org.solibre.display/shared/transport.cc
+  run device_helper
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/device-helper/shared/transport.o "* ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.display/device-helper)" == "${program}" ]]
+
+  run device_helper
+  no_steps
+}
+
+# Covers: seat-helper-split R29
+@test "the source of one helper remakes that helper alone, and the display core and the other helper are left as they were" {
+  run device_helper
+  run seat_helper
+  run display_core
+
+  touch src/org.solibre.display/device-helper/core/policy.cc
+  touch src/org.solibre.display/helper-common/core/lines.cc
+  run seat_helper
+  no_steps
+  run display_core
+  no_steps
+  run device_helper
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 2 ]]
+
+  touch src/org.solibre.display/seat-helper/sys/other.cc
+  run device_helper
+  no_steps
+}
+
+# Covers: seat-helper-split R29
+@test "a changed source of the device helper changes the program, and a deleted program is made again" {
+  run device_helper
+  program="$(sha256sum build/obj/bundles/org.solibre.display/device-helper)"
+  printf 'int StandInDeviceCore() { return 9; }\n' \
+    >src/org.solibre.display/device-helper/core/policy.cc
+
+  run device_helper
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.display/device-helper)" != "${program}" ]]
+
+  rm build/obj/bundles/org.solibre.display/device-helper
+  run device_helper
+  [[ "${status}" -eq 0 ]]
+  [[ -x build/obj/bundles/org.solibre.display/device-helper ]]
 }
 
 # Covers: scene-workers R21, R55

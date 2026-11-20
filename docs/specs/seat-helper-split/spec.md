@@ -9,8 +9,8 @@ changed to say. The **process helper** alone keeps `CAP_SETUID` and
 `CAP_SETGID`. It starts scene workers and test clients, signals them, and
 runs the leftover sweep. The **device helper** opens the screen and input
 devices for the core, takes them back, and makes the runtime folder, with
-no capability once that folder is made, confined by Landlock path rules and
-a seccomp list. Each helper has its own socket,
+no capability once the folder is made and its socket bound, confined by
+Landlock path rules and a seccomp list. Each helper has its own socket,
 its own versioned interface generated from the KDL schema, and its own
 fuzzer harness. Init starts and supervises all three display processes. A
 crashed helper is restarted without ending the other helper, the core or
@@ -756,6 +756,7 @@ None.
 | 2026-11-19 | R29 | Editing `helper-common/` recompiles only what uses it | spec-4 spec-reviewer 1: the shared helper code moved there |
 | 2026-11-19 | R18 | The releases on reopen are handled as any user release, display-core R22's click included | spec-4 spec-reviewer 2: "as when a device is removed" pointed to unspecified behaviour |
 | 2026-11-19 | Summary, Scope, R6, R35, R36, R30, R31, Sandbox path rules, Requirement map, Assumptions | The device helper enters Landlock path rules before its seccomp list, through a new `sandbox_restrict_paths`, with Landlock in the kernel config; the powers decision says what uid 0 still allows, and a decision entry records the rules | spike-1 security-reviewer 1: uid 0 with no capability can still write `core_pattern`, `sysrq-trigger`, block nodes and root-owned folders; the user's decision |
+| 2026-11-19 | Summary | The device helper holds `CAP_CHOWN` until its socket is bound | spike-1 spec-reviewer 18 |
 | 2026-11-19 | Assumptions | User decision entries record the removal right in `seat/` and the process helper's confinement | the user's answers to the designer's spike-1 points 1 and 4 |
 | 2026-11-19 | R35, R30, Assumptions | No path rule reads beneath `/virtual/kernel`; such a read fails with `EACCES`, the sandboxed test shows it, and the powers and path-rules decisions say so | spike-2 security-reviewer 1: the lookup never used the right, which reached sysfs's device ports and framebuffer |
 | 2026-11-19 | R35, R30, Messages | An `EACCES` open beneath a `dri/` or `input/` that had no rule or was removed since the start makes the device helper print `<path> was made after its start` and exit 1, so its restart's rules name the new folder | spike-2 bug-reviewer 3: devtmpfs removes an emptied folder and makes a new one, which no rule names, so hotplug failed until a restart |

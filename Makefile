@@ -271,6 +271,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PROTOGEN_TEST_SCHEMA := tests/$(DISPLAY_BUNDLE)/protocol/all-types.kdl
     PROTOGEN_TEST_HEADER := $(PROTOGEN_DIR)/all_types.h
     SEAT_HELPER_COMMAND  := seat-helper
+    DEVICE_HELPER_COMMAND := device-helper
     DISPLAY_CORE_COMMAND := display-core
     DISPLAY_WORKER_COMMAND := display-worker
     TEST_CLIENT_COMMAND := test-client
@@ -354,6 +355,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # sits apart from the sys tests that the layer names.
     CXX_LAYERS_device-helper-folder := $(CXX_LAYERS_device-helper-sys)
     CXX_TESTS_device-helper-folder := tests/$(DISPLAY_BUNDLE)/device-helper/folder
+    # Its sandboxed session: the same layers, with tests of their own that enter
+    # the real sandbox, so a build without the sanitizers (their runtimes make
+    # calls the list does not hold).
+    CXX_LAYERS_device-helper-sandboxed := $(CXX_LAYERS_device-helper-sys)
+    CXX_TESTS_device-helper-sandboxed := tests/$(DISPLAY_BUNDLE)/device-helper/sandboxed
     CXX_LAYERS_seat-core      := shared seat-helper/core
     CXX_LAYERS_seat-sys       := shared seat-helper/core seat-helper/sys
     # Its programs start real processes, so they sit apart from the sys
@@ -387,7 +393,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # runtimes make calls the list does not hold).
     CXX_LAYERS_worker-sandboxed := $(CXX_LAYERS_worker-sys)
     CXX_TESTS_worker-sandboxed := tests/$(DISPLAY_BUNDLE)/display-worker/sandboxed
-    CXX_UNSANITIZED_KINDS := worker-sandboxed
+    CXX_UNSANITIZED_KINDS := worker-sandboxed device-helper-sandboxed
     CXX_LAYERS_test-client-core := shared test-client/core
     # Its system layer: the connection to the worker and the console.
     CXX_LAYERS_test-client-sys  := shared test-client/core test-client/sys
@@ -404,6 +410,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_device-helper-core := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_device-helper-sys  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_device-helper-folder := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_device-helper-sandboxed := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-core      := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-sys       := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-process   := $(DISPLAY_BUNDLE)
@@ -421,7 +428,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
         kdl-core display-shared display-protocol helper-common-core \
         helper-common-sys device-helper-core device-helper-sys \
-        device-helper-folder \
+        device-helper-folder device-helper-sandboxed \
         seat-core seat-sys seat-process \
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-sandboxed test-client-core \
@@ -429,8 +436,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_device-helper-core := -Isrc/$(DISPLAY_BUNDLE)/device-helper
-    CXX_INCLUDES_device-helper-sys  := -Isrc/$(DISPLAY_BUNDLE)/device-helper
-    CXX_INCLUDES_device-helper-folder := -Isrc/$(DISPLAY_BUNDLE)/device-helper
+    # They include the sandbox bundle's header, and link its archive.
+    CXX_INCLUDES_device-helper-sys  = -Isrc/$(DISPLAY_BUNDLE)/device-helper \
+        -I$(SANDBOX_SRC_DIR)
+    CXX_INCLUDES_device-helper-folder = $(CXX_INCLUDES_device-helper-sys)
+    CXX_INCLUDES_device-helper-sandboxed = $(CXX_INCLUDES_device-helper-sys)
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_seat-sys     := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_seat-process := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
@@ -478,6 +488,15 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_device-helper-core = $(PROTOGEN_DIR)/devices.cc
     CXX_ALSO_device-helper-sys  = $(PROTOGEN_DIR)/devices.cc
     CXX_ALSO_device-helper-folder = $(PROTOGEN_DIR)/devices.cc
+    CXX_ALSO_device-helper-sandboxed = $(PROTOGEN_DIR)/devices.cc
+    CXX_LIBS_device-helper-sys  = $(SANDBOX_NATIVE_LIB)
+    CXX_LIBS_device-helper-folder = $(SANDBOX_NATIVE_LIB)
+    # The sandboxed session binds every symbol at the start, so that nothing is
+    # resolved after the sandbox is entered.
+    CXX_LIBS_device-helper-sandboxed = $(SANDBOX_NATIVE_LIB) -Wl,-z,now
+    CXX_DEPS_device-helper-sys  = $(SANDBOX_NATIVE_LIB)
+    CXX_DEPS_device-helper-folder = $(SANDBOX_NATIVE_LIB)
+    CXX_DEPS_device-helper-sandboxed = $(SANDBOX_NATIVE_LIB)
     CXX_ALSO_seat-core        = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_seat-sys         = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_seat-process     = $(PROTOGEN_DIR)/seat.cc
@@ -1864,6 +1883,93 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     .PHONY: _seat-imports
     _seat-imports: $(SEAT_FILE)
 	scripts/check-seat-imports.sh $(CROSS_COMPILE)nm $(SEAT_FILE)
+
+    # ── The two helpers (seat-helper-split R1 to R14) ─────────────────────────
+    # Each helper's own sources, its core and sys layers, the code both helpers
+    # share (helper-common/) and the facts it shares with the display core,
+    # each of which a helper lists for itself, compiled with the target's C++
+    # flags and linked with libc++ (and, for the device helper, the sandbox's
+    # archive for musl). Objects follow the toolchain's and libc++'s digests,
+    # whose headers they read, a flags file installed only when the flags
+    # change, and the generated paths and identities headers. $(1) is the
+    # helper's folder and stamp, $(2) its variable prefix, $(3) the variable
+    # that names its command, $(4) its interface, $(5) the archives it links,
+    # $(6) the include folders it adds, $(7) its name for the imports check and
+    # $(8) the shared units it compiles.
+    HELPER_COMMON_DIR := src/$(DISPLAY_BUNDLE)/helper-common
+    define helper_program
+    $(2)_SRC_DIR      := src/$$(DISPLAY_BUNDLE)/$(1)
+    $(2)_WORK         := $$(OBJ)/$(1)
+    $(2)_FILE         := $$(BUNDLES)/$$(DISPLAY_BUNDLE)/$$($(3))
+    $(2)_SOURCES      := $$($(2)_SRC_DIR)/main.cc $$(wildcard $$($(2)_SRC_DIR)/core/*.cc \
+        $$($(2)_SRC_DIR)/sys/*.cc)
+    $(2)_COMMON       := $$(wildcard $$(HELPER_COMMON_DIR)/core/*.cc $$(HELPER_COMMON_DIR)/sys/*.cc)
+    # A helper compiles the shared units it names and no other: it makes and
+    # maps no memfds, so never the sealed memory, and the process helper has
+    # no use for the device facts.
+    $(2)_SHARED       := $$(addprefix $$(SHARED_SRC_DIR)/,$$(addsuffix .cc,$(8)))
+    $(2)_OBJECTS      := $$(patsubst $$($(2)_SRC_DIR)/%.cc,$$($(2)_WORK)/%.o,$$($(2)_SOURCES)) \
+        $$(patsubst $$(HELPER_COMMON_DIR)/%.cc,$$($(2)_WORK)/helper-common/%.o,$$($(2)_COMMON)) \
+        $$(patsubst $$(SHARED_SRC_DIR)/%.cc,$$($(2)_WORK)/shared/%.o,$$($(2)_SHARED)) \
+        $$(addprefix $$($(2)_WORK)/protocol/,$$(addsuffix .o,$$(filter $(4),$$(PROTOCOLS))))
+    $(2)_LINKS        := $$(LIBCXX_BUNDLE)
+    # Each function has a section of its own and the link drops those nothing
+    # reaches, so that a helper imports nothing of the shared transport that it
+    # does not call (the transport also connects, which a helper never does).
+    $(2)_CXXFLAGS     := -I$$($(2)_SRC_DIR) -Isrc/$$(DISPLAY_BUNDLE) $(6) -I$$(OBJ)/include \
+        -I$$(PROTOGEN_OUT) -ffunction-sections
+    $(2)_FLAGS_FILE   := $$(OBJ)/$(1)-flags
+    $(2)_LINK_LIBS    ?= -nostdlib++ -lc++
+
+    $$($(2)_FLAGS_FILE): FORCE
+	mkdir -p $$(dir $$@)
+	$$(file >$$@.new,$$(CXX_TARGET) $$($(2)_CXXFLAGS))
+	$$(INSTALL_NEW)
+
+    $(2)_OBJECT_DEPS := $$($(2)_FLAGS_FILE) $$(DIGESTS)/toolchain $$(LIBCXX_DIGEST)
+
+    $$($(2)_WORK)/%.o: $$($(2)_SRC_DIR)/%.cc $$($(2)_OBJECT_DEPS) | $$(PATHS_H) $$(IDENTITIES_H) $$(PROTOGEN_HEADERS)
+	mkdir -p $$(dir $$@)
+	$$(CXX_TARGET) $$($(2)_CXXFLAGS) -MMD -MP -c -o $$@ $$<
+
+    $$($(2)_WORK)/helper-common/%.o: $$(HELPER_COMMON_DIR)/%.cc $$($(2)_OBJECT_DEPS) | $$(PATHS_H) $$(IDENTITIES_H) $$(PROTOGEN_HEADERS)
+	mkdir -p $$(dir $$@)
+	$$(CXX_TARGET) $$($(2)_CXXFLAGS) -MMD -MP -c -o $$@ $$<
+
+    $$($(2)_WORK)/shared/%.o: $$(SHARED_SRC_DIR)/%.cc $$($(2)_OBJECT_DEPS) | $$(PATHS_H) $$(IDENTITIES_H) $$(PROTOGEN_HEADERS)
+	mkdir -p $$(dir $$@)
+	$$(CXX_TARGET) $$($(2)_CXXFLAGS) -MMD -MP -c -o $$@ $$<
+
+    $$($(2)_WORK)/protocol/%.o: $$(PROTOGEN_DIR)/%.cc $$($(2)_OBJECT_DEPS) | $$(PATHS_H) $$(IDENTITIES_H) $$(PROTOGEN_HEADERS)
+	mkdir -p $$(dir $$@)
+	$$(CXX_TARGET) $$($(2)_CXXFLAGS) -MMD -MP -c -o $$@ $$<
+
+    -include $$(wildcard $$($(2)_WORK)/*.d $$($(2)_WORK)/*/*.d $$($(2)_WORK)/*/*/*.d)
+
+    $$($(2)_FILE): $$(call stamped,$(1))
+	$$(NO_COMMAND)
+
+    $$(call stamped,$(1)): $$($(2)_OBJECTS) $(5) $$(call link_digests,$$($(2)_LINKS)) \
+        $$(call missing,$$($(2)_FILE))
+	mkdir -p $$(dir $$($(2)_FILE)) $$(dir $$@)
+	$$(CXX_TARGET_DRIVER) $$(call library_ldflags,$$($(2)_LINKS)) -Wl,--gc-sections \
+		-o $$($(2)_FILE).new $$($(2)_OBJECTS) $(5) $$($(2)_LINK_LIBS)
+	$$(CROSS_COMPILE)strip --strip-unneeded $$($(2)_FILE).new
+	$$(call INSTALL_TO,$$($(2)_FILE)) && touch $$@
+
+    .PHONY: _$(1)
+    _$(1): $$($(2)_FILE)
+
+    # A helper imports only what its job needs (R5, R14): checked on the program
+    # the build made.
+    .PHONY: _$(1)-imports
+    _$(1)-imports: $$($(2)_FILE)
+	scripts/check-helper-imports.sh $(7) $$(CROSS_COMPILE)nm $$($(2)_FILE)
+    endef
+
+    # The device helper links the sandbox's archive for musl, which it enters
+    # before it listens (R6). It is built here and shipped from the switch on.
+    $(eval $(call helper_program,device-helper,DEVICE,DEVICE_HELPER_COMMAND,devices,$$(SANDBOX_MUSL_LIB),-I$$(SANDBOX_SRC_DIR),device,devices runtime_layout transport))
 
     # ── Vendored Meson libraries (R6, R11, R14, R34) ──────────────────────────
     # Each library's fragment, src/<bundle>/build.mk, sets variables keyed by

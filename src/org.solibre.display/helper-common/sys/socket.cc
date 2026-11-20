@@ -1,5 +1,6 @@
 #include "helper-common/sys/socket.h"
 
+#include <fcntl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -26,8 +27,9 @@ SocketError Failed(int error) {
 
 // Removes what is at `path` unless it is a folder.
 std::expected<void, SocketError> Clear(const std::string &path) {
+  // The helpers' imports name fstatat and no lstat: this is lstat.
   struct stat info {};
-  if (::lstat(path.c_str(), &info) != 0) {
+  if (::fstatat(AT_FDCWD, path.c_str(), &info, AT_SYMLINK_NOFOLLOW) != 0) {
     return errno == ENOENT ? std::expected<void, SocketError>()
                            : std::unexpected(Failed(errno));
   }

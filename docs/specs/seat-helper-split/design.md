@@ -134,7 +134,8 @@ Decisions, each with what wasn't chosen:
   names chosen by `#ifdef` as the worker's list does: `read`, `write`,
   `writev`, `close`, `poll` or `ppoll`, `listen`, `accept4`, `getsockopt`,
   `recvmsg`, `sendmsg`, `shutdown`, `openat`, `openat2`, `newfstatat`,
-  `fstat`, `readlinkat`, `unlinkat`, `ioctl`, `brk`, `mmap`, `munmap`,
+  `fstat`, `readlinkat`, `unlinkat`, `unlink` (x86-64, which musl uses),
+  `ioctl`, `brk`, `mmap`, `munmap`,
   `mremap`, `madvise`, `exit`, `exit_group` and `rt_sigreturn`. One
   argument rule allows `ioctl` only with `EVIOCREVOKE` and
   `DRM_IOCTL_DROP_MASTER` as its second argument. `kForbidden` holds R6's
@@ -682,8 +683,12 @@ Every program is single-threaded, with one loop; no locks.
     Then `kill`, `fchown` and an `ioctl` with another request each die with
     `SIGSYS`. The tree also holds `processes/sys/kernel/core_pattern` and
     `devices/vda`, regular files the child writes before `EnterSandbox`;
-    after it, writing the first and opening the second read-write each
-    fail with `EACCES`, and a node added to `input/` after it opens (R35).
+    after it, writing the first, opening the second read-write and reading
+    a file beneath the tree's `kernel` stand-in each fail with `EACCES`,
+    while the lookup still resolves through it, and a node added to
+    `input/` after it opens. An `input/` removed and made again after it
+    makes the next `open` beneath it end `Serve` with `kFatal` and R35's
+    line, taking nothing back (R35).
   - Sandbox: `core/test_paths` (each bad list, the masks for ABIs 5 and
     later, a file's rule and a folder's) and `sys/test_paths` (in a child:
     `EACCES` outside the rules, access within them, removal only in a
@@ -746,13 +751,14 @@ Every program is single-threaded, with one loop; no locks.
     pidfd, and `signal` to it through the effective uid.
   - **S10, the path rules.** The `CONFIG_LSM` line the merged config writes
     with `landlock` in it, and Landlock's ABI on Linux 7.3.3. In QEMU,
-    under R35's rules, the device helper opens `card0` and every `event*`,
-    a keyboard added after its start through `input/`, resolves each
-    through `/virtual/kernel`, and removes its socket at `SIGTERM`.
-    `<linux/landlock.h>` in the musl and glibc builds, with the values the
-    sandbox defines where it's older, and the 7.3.3 header's last
-    `LANDLOCK_ACCESS_FS_*`, which the probe's handled set on 7.3.3 ends at.
-    Landlock and its three calls in the
+    under R35's rules, with no rule for `/virtual/kernel`, the device
+    helper opens `card0` and every `event*`, a keyboard added after its
+    start through `input/`, resolves each through `/virtual/kernel`, and
+    removes its socket at `SIGTERM`: the lookup, `keyboard hotplug` and
+    both kill rows pass. `<linux/landlock.h>` in the musl and glibc builds,
+    with the values the sandbox defines where it's older, and the 7.3.3
+    header's last `LANDLOCK_ACCESS_FS_*`, which the probe's handled set on
+    7.3.3 ends at. Landlock and its three calls in the
     audit's container (Docker Desktop's kernel and its default seccomp
     profile), for `sys/test_paths` and the sandboxed test; if it's
     missing, the user is asked how those tests run.
@@ -905,10 +911,12 @@ otherwise. The rules of display-core and scene-workers stand, with
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-19 | Build | One `helper_program` macro builds both helpers; the sandbox archive is a prerequisite of the device helper alone | spike: the two blocks differ in four values |
 | 2026-11-19 | Helper common `capabilities` | `KeepOnly` skips a capability already out of the bounding set | spike: a second `KeepOnly({})` holds no `CAP_SETPCAP`, so `PR_CAPBSET_DROP` would fail with `EPERM` |
 | 2026-11-19 | Approach, Sandbox, Device helper `sandbox`, `main.cc`, Build, Flows, Testing (S10), Line estimates, Traceability | The sandbox archive gains `sandbox_restrict_paths` over Landlock, and the device helper enters R35's rules before its seccomp list; the kernel config enables Landlock | spike-1 security-reviewer 1; the user's decision |
 | 2026-11-19 | Helper common `capabilities`, `signals`, `step.h`, `carry.h`; both `main.cc`; Process helper `service` | `KeepOnly` takes `Power` values and `WatchStop` watches `SIGTERM` alone, so `main.cc` names no system constant; `Step` and `CarryStep` replace each helper's copies; the process helper watches its own `SIGCHLD` | spike-1 architecture-reviewer 2 and 4 |
 | 2026-11-19 | Shared facts `runtime_layout`, Process helper `seat_wait` | `SeatFolderEntry(ids)` gives `seat/`'s row | spike-1 architecture-reviewer 10 |
+| 2026-11-19 | Approach (allow-list) | `unlink` joins the x86-64 list | spike-1 spec-reviewer 16: musl uses it |
 | 2026-11-19 | Boundary rules | `helper-core-include` allows the helper's own `"core/…"` | spike-1 architecture-reviewer 8 |
 | 2026-11-19 | Line estimates | The spike's counts, margins and the cost of spike-1's changes | spike-1 architecture-reviewer 6 |
 | 2026-11-19 | Sandbox, Init `steps/display.c` | `sys/paths.c` defines Landlock's structs, constants and call numbers itself and asks `statx` for a folder; `RESOLVE_UNIX` is handled from ABI 9; the kernel config's `CONFIG_LSM` line is the merged default; init's signal line needs a new `console_log` and `process_reap_signal` in `sys/` and a `display_find` in core, the step-import allowlist unchanged; supersedes the row before's `display_ended` giving the signal | spike-2: S10 and the signal line built |
