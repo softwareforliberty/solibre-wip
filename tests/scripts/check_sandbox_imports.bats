@@ -104,6 +104,50 @@ int sandbox_filter_build(char *p)
   [[ "${output}" == *"defines helper"* ]]
 }
 
+# Covers: seat-helper-split R36
+@test "a comma-separated list of cores is each held to the core's imports" {
+  compile paths 'int sandbox_paths_check(int n) { return n; }'
+
+  run scripts/check-sandbox-imports.sh "${nm}" \
+    "${work}/filter.o,${work}/paths.o" "${work}/sandbox.o" "${work}/lib.a"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+
+  compile paths '#include <stdio.h>
+int sandbox_paths_check(int n)
+{
+  puts("x");
+  return n;
+}'
+
+  run scripts/check-sandbox-imports.sh "${nm}" \
+    "${work}/filter.o,${work}/paths.o" "${work}/sandbox.o" "${work}/lib.a"
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"paths.o: calls puts"* ]]
+}
+
+# Covers: seat-helper-split R36
+@test "an edge may call any core of the list" {
+  compile paths 'int sandbox_paths_check(int n) { return n; }'
+  compile edge '#include <errno.h>
+#include <sys/prctl.h>
+#include <unistd.h>
+int sandbox_paths_check(int n);
+int sandbox_edge(void)
+{
+  (void)prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+  return sandbox_paths_check((int)syscall(1) + errno);
+}'
+
+  run scripts/check-sandbox-imports.sh "${nm}" \
+    "${work}/filter.o,${work}/paths.o" "${work}/edge.o" "${work}/lib.a"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+}
+
 @test "the wrong number of arguments prints usage and exits 2" {
   run scripts/check-sandbox-imports.sh x
 

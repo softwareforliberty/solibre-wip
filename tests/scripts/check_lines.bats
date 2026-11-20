@@ -953,6 +953,14 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
   done
 }
 
+# Covers: seat-helper-split Q1
+@test "the coverage floor counts the sandbox's path rules beside its other files" {
+  local path
+  for path in core/filter.c core/paths.c sys/sandbox.c sys/check.c; do
+    grep -qx "filter = src/org.solibre.sandbox/${path}" gcovr.cfg
+  done
+}
+
 # Covers: display-core R2
 @test "the helper's runtime folder code calls nothing that takes a path from the process's root" {
   run grep -nE '(^|[^A-Za-z0-9_])(chmod|chown|lchown|unlink|rmdir|mkdir|open|stat|lstat|access|rename|symlink|readlink)[[:space:]]*\(' \

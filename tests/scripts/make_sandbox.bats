@@ -52,7 +52,7 @@ teardown() {
 
   [[ "${status}" -eq 0 ]]
   run ar t "${work}/build/obj/sandbox/libsandbox.a"
-  [[ "${output}" == $'filter.o\nsandbox.o' ]]
+  [[ "${output}" == $'filter.o\npaths.o\nsandbox.o' ]]
 }
 
 # Covers: process-identities R15

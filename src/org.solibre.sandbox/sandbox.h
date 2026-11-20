@@ -95,6 +95,23 @@ int sandbox_enter_args(const struct sandbox_rule *rules, size_t count,
 		       const struct sandbox_arg_rule *arg_rules,
 		       size_t arg_count) SANDBOX_MUST_USE;
 
+#define SANDBOX_MAX_PATH_RULES 8
+#define SANDBOX_PATH_READ 0x1u	 /* read files; list folders */
+#define SANDBOX_PATH_WRITE 0x2u	 /* write files */
+#define SANDBOX_PATH_DEVICE 0x4u /* ioctl on device files */
+#define SANDBOX_PATH_REMOVE 0x8u /* remove a file from a folder */
+
+/**
+ * struct sandbox_path_rule - What may be done to one file or folder.
+ * @fd: An open descriptor (O_PATH will do) of a folder or a file.
+ * @rights: SANDBOX_PATH_* bits, allowed on the file, or on everything
+ *   beneath the folder. SANDBOX_PATH_REMOVE is for a folder alone.
+ */
+struct sandbox_path_rule {
+	int fd;
+	unsigned int rights;
+};
+
 #ifdef __cplusplus
 }
 #endif

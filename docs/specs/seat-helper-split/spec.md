@@ -9,7 +9,8 @@ changed to say. The **process helper** alone keeps `CAP_SETUID` and
 `CAP_SETGID`. It starts scene workers and test clients, signals them, and
 runs the leftover sweep. The **device helper** opens the screen and input
 devices for the core, takes them back, and makes the runtime folder, with
-no capability once that folder is made. Each helper has its own socket,
+no capability once that folder is made, confined by Landlock path rules and
+a seccomp list. Each helper has its own socket,
 its own versioned interface generated from the KDL schema, and its own
 fuzzer harness. Init starts and supervises all three display processes. A
 crashed helper is restarted without ending the other helper, the core or
@@ -25,6 +26,8 @@ developer, through `make run` and `make smoke-test`.
   the code they share in `helper-common/`, the core's side of both
   connections, `shared/`, and the schemas in `protocol/`.
 - `src/org.solibre.init/`'s display supervision.
+- `src/org.solibre.sandbox/`'s path rules and `config/kernel.config`'s
+  Landlock options (R36).
 - The Makefile, `scripts/check`, `scripts/audit`, the import checks, the
   smoke scripts, the tests and fuzz seeds under `tests/`, and the README.
 - `docs/architecture/gui.md`, and the edits R32 makes to display-core,
@@ -33,7 +36,7 @@ developer, through `make run` and `make smoke-test`.
 **Out of scope:**
 
 - M2: workers outliving the core, and re-adoption by a new core.
-- A mount namespace or Landlock for either helper.
+- A mount namespace for either helper, and Landlock for the process helper.
 - Any change to what the core, the workers or the test client draw, or to
   the `worker` and `app` interfaces.
 - Restarting the core's screen without exiting after the screen is taken
@@ -102,12 +105,53 @@ developer, through `make run` and `make smoke-test`.
   all five sets are empty, and makes itself non-dumpable, since otherwise
   the process helper, also uid 0, could trace it or take its descriptors.
   It reads no request before then.
-- **R6:** Next, still before it listens, the device helper enters a seccomp
-  allow-list through `src/org.solibre.sandbox`. The list holds no call
+- **R6:** Next, still before it listens, the device helper enters its
+  sandbox through `src/org.solibre.sandbox`: first R35's path rules, then
+  a seccomp allow-list. The list holds no call
   that signals a process, changes a file's owner or mode, starts a process
   or runs a program. It allows `ioctl` only with `EVIOCREVOKE` and
   `DRM_IOCTL_DROP_MASTER`, through argument rules (scene-workers R56).
   Under the list, any call off it is killed by the sandbox.
+- **R35:** The device helper's path rules (R36) allow only:
+  - reading, writing and device `ioctl`s on the files beneath
+    `/virtual/devices/dri` and `/virtual/devices/input`, nodes added there
+    later included;
+  - reading the files and folders beneath `/virtual/kernel`;
+  - removing a file from `seat/`, which it does to the device socket alone
+    (R4). A rule can't name one file, so this would also let it remove the
+    process socket, which denies the display no more than refusing every
+    `open` already could.
+
+  Every other open of a file to read or write it, and every making,
+  removing, renaming, linking or truncating, fails with `EACCES`: a write
+  to `/virtual/processes/sys/kernel/core_pattern` or
+  `/virtual/processes/sysrq-trigger`, or a read-write open of a block node,
+  for example. Of `dri/` and `input/`, one missing at its start gets no
+  rule, so its nodes are refused until the device helper's next start. When
+  R36's call fails, the device helper prints display-core's `<what failed>`
+  line and exits 1.
+
+### Sandbox helper and kernel
+
+- **R36:** `src/org.solibre.sandbox` gains `sandbox_restrict_paths`,
+  declared in [Sandbox path rules](#sandbox-path-rules). It sets
+  `no_new_privs`, then restricts the calling thread, and every thread and
+  process it starts later, with a Landlock ruleset that handles every
+  filesystem access right the running kernel's Landlock has. Each rule
+  allows its rights on its file, or on everything beneath its folder; any
+  other access fails with `EACCES`. It returns 0, or, changing nothing:
+  - `-EINVAL` when `rules` is `NULL` and `count` isn't 0, `count` is above
+    `SANDBOX_MAX_PATH_RULES`, a rule's rights are 0 or hold an unknown bit,
+    or a file's rule holds `SANDBOX_PATH_REMOVE`;
+  - `-EBADF` for a descriptor that isn't open;
+  - `-EOPNOTSUPP` when the kernel has no Landlock, has it disabled, or has
+    an ABI below 5, which lacks the device `ioctl` right.
+
+  Any other refusal returns the kernel's negative errno, `no_new_privs`
+  perhaps set. process-identities R15 holds for it. `config/kernel.config`
+  sets `CONFIG_SECURITY_LANDLOCK=y` and a `CONFIG_LSM` that names
+  `landlock`, so `scripts/check-kconfig.sh` fails the build if either
+  doesn't take.
 
 ### Process helper
 
@@ -250,6 +294,13 @@ developer, through `make run` and `make smoke-test`.
     audit's container, and its requests and take-back (R3 to R6) over
     socket pairs, including a fatal error's exit, which takes no device
     back;
+  - the device helper's path rules (R35) in its sandboxed test, over the
+    lookup test's fake tree: writing the tree's stand-in for
+    `/virtual/processes/sys/kernel/core_pattern` and opening read-write its
+    stand-in for a block node, both files the test could write before,
+    each fail with `EACCES`;
+  - the sandbox's path rules (R36): each bad list, changing nothing, and an
+    access no rule allows failing with `EACCES`;
   - the process helper's requests, claims, start order and stop (R8 to
     R14), as a non-root uid with only `CAP_SETUID` and `CAP_SETGID` in the
     audit's container;
@@ -260,10 +311,10 @@ developer, through `make run` and `make smoke-test`.
   - init's supervision of the three (R22 to R25), against its fakes.
 - **R31:** In gui.md:
   - "The seat helper holds the root powers" names the two helpers, the
-    jobs and powers of each, the device helper's confinement (R5, R6), and
-    that a crash of either leaves the other,
+    jobs and powers of each, the device helper's confinement (R5, R6) with
+    the paths R35 allows it, and that a crash of either leaves the other,
     the core and the windows running. Its "Not chosen" gains one helper
-    with both jobs.
+    with both jobs, and a private mount namespace for the device helper.
   - "Leftovers in M1" and "Startup" say what R13, R22 and R24 say.
   - The Open items line on the runtime folder says what this task settled
     ([Runtime folder](#runtime-folder)).
@@ -360,11 +411,32 @@ about the seat helper, and scene-workers' helper row.
 | core | `display-core: worker <pid> ended: gone` | R20 |
 | init | `init: cannot start the device helper: <strerror>`, and the same for `the process helper` | a display failure |
 
+### Sandbox path rules
+
+Added to `sandbox.h` (R36), with `sandbox_restrict_paths` marked
+`SANDBOX_MUST_USE`:
+
+```c
+#define SANDBOX_MAX_PATH_RULES 8
+#define SANDBOX_PATH_READ   0x1u /* read files; list folders */
+#define SANDBOX_PATH_WRITE  0x2u /* write files */
+#define SANDBOX_PATH_DEVICE 0x4u /* ioctl on device files */
+#define SANDBOX_PATH_REMOVE 0x8u /* remove a file from a folder */
+
+struct sandbox_path_rule {
+	int fd;              /* an open descriptor of a folder or a file */
+	unsigned int rights; /* SANDBOX_PATH_* allowed on and beneath it */
+};
+
+int sandbox_restrict_paths(const struct sandbox_path_rule *rules,
+			   size_t count);
+```
+
 ### Requirement map
 
 Each requirement, definition and table of display-core and scene-workers
-that names the seat helper, and process-identities R24, now holds as this
-table says.
+that names the seat helper, and process-identities R9, R16 and R24, now
+holds as this table says.
 
 | Requirement | Now |
 | --- | --- |
@@ -392,6 +464,7 @@ table says.
 | scene-workers R53 | R24 |
 | scene-workers Window record | a pid from the process helper (R9) |
 | process-identities R24 | gui.md names the two helpers and the jobs of each (R31) |
+| process-identities R9, R16 | the sandbox's path rules and Landlock's kernel options (R36) |
 | Runtime folder tables, Messages rows | this spec's [Runtime folder](#runtime-folder) and [Messages](#messages) |
 | display-core's `display identities`, `seat restarts`, `display falls back`; scene-workers' rest rule | [Smoke test](#smoke-test) |
 
@@ -427,8 +500,8 @@ starts once the rest rule allows it.
 - **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
   or limit lowered:
   - Mull's 80% for every C and C++ test program;
-  - the 80% gcovr branch floor over the new and changed C++ and over the
-    init;
+  - the 80% gcovr branch floor over the new and changed C++, over the
+    init, and over the sandbox's path rules (R36);
   - every C++ test program run under AddressSanitizer and
     UndefinedBehaviorSanitizer.
 
@@ -539,7 +612,10 @@ starts once the rest rule allows it.
     set-group-id bits included, both when it is new and when it exists with
     another owner, group and mode, and the device socket `root:display`
     0660. If it can't, the user is asked, naming the extra capability and
-    why.
+    why;
+  - R35's path rules allowing all the device helper does, hotplug
+    included, and Landlock running in the audit's container for R30's
+    tests.
 - **User decision, the device helper's powers (R1, R5, R6; 2026-11-19):**
   uid 0, every capability dropped after setup, `no_new_privs`, and a
   seccomp allow-list. devtmpfs makes every DRM and evdev node `root:root`
@@ -547,13 +623,28 @@ starts once the rest rule allows it.
   a node, getting master, `EVIOCREVOKE` and the opener's
   `DRM_IOCTL_DROP_MASTER` need no capability. Hotplug needs no libudev or
   netlink in the helper. The list closes uid 0's signals to init and the
-  process helper, its mode and owner changes, and any process start. It
-  leaves writes to root-owned files with an owner write bit, which seccomp
-  can't see in `openat2`. Not chosen:
+  process helper, its mode and owner changes, and any process start. The
+  path rules close the file access seccomp can't see in `openat2` (the
+  next decision), so uid 0 still gives it only R35's paths: every DRM and
+  input node, reads beneath `/virtual/kernel`, and removing `seat/`'s
+  entries. Not chosen:
   - the same without the allow-list;
   - an identity of its own, `display-devices`, with init re-owning every
     node at boot and on each hotplug from PID 1, racing the core's open;
   - an identity of its own with `CAP_DAC_OVERRIDE`.
+- **User decision, the device helper's path rules (R6, R35, R36;
+  2026-11-19):** with no capability, uid 0 still passes every owner check
+  on root-owned files, folders, nodes and sysctls. Under the seccomp list
+  alone, a compromised device helper could write
+  `/virtual/processes/sys/kernel/core_pattern`, so that its next kill runs
+  a program of its choosing as root, write
+  `/virtual/processes/sysrq-trigger`, which signals every process, write
+  the main and boot partitions' block nodes, and make, truncate or remove
+  files in any root-owned folder. Landlock path rules, applied before the
+  list, close all of these. Not chosen:
+  - a private mount namespace holding only the paths it needs;
+  - accepting it, with the spec and gui.md saying that a compromise of the
+    device helper is a compromise of the machine.
 - **User decision, the line limits (Q3; 2026-11-19):** 2,000 lines for each
   helper, counted as scene-workers Q4 counts, with shared code in both. It
   supersedes 1,700, chosen on estimates of about 1,550 each, after the
@@ -604,3 +695,5 @@ None.
 | 2026-11-19 | R5, Assumptions | A User decision entry records the device helper being non-dumpable | design-1 architecture-reviewer 1: the user confirmed it |
 | 2026-11-19 | R29 | Editing `helper-common/` recompiles only what uses it | spec-4 spec-reviewer 1: the shared helper code moved there |
 | 2026-11-19 | R18 | The releases on reopen are handled as any user release, display-core R22's click included | spec-4 spec-reviewer 2: "as when a device is removed" pointed to unspecified behaviour |
+| 2026-11-19 | Summary, Scope, R6, R35, R36, R30, R31, Sandbox path rules, Requirement map, Assumptions | The device helper enters Landlock path rules before its seccomp list, through a new `sandbox_restrict_paths`, with Landlock in the kernel config; the powers decision says what uid 0 still allows, and a decision entry records the rules | spike-1 security-reviewer 1: uid 0 with no capability can still write `core_pattern`, `sysrq-trigger`, block nodes and root-owned folders; the user's decision |
+| 2026-11-19 | Q1 | The 80% gcovr branch floor also covers the sandbox's path rules (R36); R37's case, booted only, is left out as `sandbox-check`'s six are | spec-5 spec-reviewer 1: the new C was under no floor |

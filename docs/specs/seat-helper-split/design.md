@@ -36,6 +36,8 @@ building it; [Testing](#testing) lists what the spike must show for each.
 The core's `SeatClient` splits into a `DeviceClient` and a `ProcessClient`,
 each over a `HelperLink` that owns the socket, a pidfd of the helper process
 and the reconnect schedule. Init's display supervisor gains a third process.
+The sandbox archive gains Landlock path rules, which the device helper enters
+before its seccomp list.
 
 Decisions, each with what wasn't chosen:
 
@@ -98,6 +100,19 @@ Decisions, each with what wasn't chosen:
   possible: a `start-worker` with no reply is sent again with the same app
   copy and channel end. Not chosen: closing the descriptors once sent, as
   today, after which nothing could be resent.
+- **The device helper's path rules** (R35, R36) are a Landlock ruleset
+  that a new call of the sandbox archive builds, entered before the
+  seccomp list. `main.cc` has `O_PATH` descriptors of
+  `/virtual/devices/dri`, `/virtual/devices/input`, `/virtual/kernel` and
+  `seat/` opened before the sandbox, and `EnterSandbox` passes them. The
+  archive maps its four rights to Landlock's: read to `READ_FILE`, and
+  `READ_DIR` on a folder; write to `WRITE_FILE`; device to `IOCTL_DEV`;
+  remove to `REMOVE_FILE`. It handles every filesystem right of the
+  running kernel's ABI, from a table by ABI version, defining each right's
+  value where the build's headers lack it, as `sys/sandbox.c` does for
+  `SECCOMP_FILTER_FLAG_TSYNC_ESRCH` **(S10)**. Path walks through `O_PATH`
+  and `readlinkat` need no right. Not chosen: paths in the archive's
+  interface, which would make it resolve them.
 - **The device helper's allow-list** (R6), for x86-64, with the aarch64
   names chosen by `#ifdef` as the worker's list does: `read`, `write`,
   `writev`, `close`, `poll` or `ppoll`, `listen`, `accept4`, `getsockopt`,
@@ -219,13 +234,17 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
   - `sys/service`: `DeviceService`, the `Service` over `DeviceSession` and
     the generated codec.
   - `sys/allow_list.h`: `kAllowList`, `kArgRules` and `kForbidden`, as
-    [Approach](#approach) gives them. `sys/sandbox`: `EnterSandbox()`, which
-    is `prctl(PR_SET_DUMPABLE, 0)` then `sandbox_enter_args`, as the
-    worker's (R5, R6).
+    [Approach](#approach) gives them. `sys/sandbox`:
+    `OpenSandboxFolders(root_fd, machine_fd) ->
+    std::expected<SandboxFolders, int>`, the `O_PATH` descriptors of R35's
+    four folders, a missing `dri/` or `input/` left out; and
+    `EnterSandbox(const SandboxFolders &)`, which is
+    `prctl(PR_SET_DUMPABLE, 0)`, `sandbox_restrict_paths` with R35's
+    rights, then `sandbox_enter_args` (R5, R6, R35).
   - `main.cc`: in R2, R5 and R6's order: `WatchSignals({SIGTERM})`,
     `KeepOnly({CAP_CHOWN})`, `MakeRuntimeFolder`, `BindHelperSocket`,
-    `SetNoNewPrivs`, `KeepOnly({})`, opening `/` and the devices folder,
-    `EnterSandbox`, `Listen`, `Serve`. After a `SIGTERM`, `RemoveFile` of
+    `SetNoNewPrivs`, `KeepOnly({})`, opening `/`, the devices folder and
+    the sandbox folders, `EnterSandbox`, `Listen`, `Serve`. After a `SIGTERM`, `RemoveFile` of
     the socket and exit 0. Any other failure prints its line and exits 1.
 
 ### Process helper: `<PH>/`
@@ -384,6 +403,36 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
   - `steps/console-shells.c`: `pid1_disable_cad()` before the first start
     of the device helper.
 
+### Sandbox: `src/org.solibre.sandbox/` and the kernel config
+
+- **Job:** R36.
+- **Depends on:** as now. `sys/paths.c` includes no `<linux/landlock.h>`:
+  the glibc build's copy lacks `LANDLOCK_ACCESS_FS_IOCTL_DEV`, so it
+  defines the structs by layout, the constants by value and the three
+  system call numbers where `<sys/syscall.h>` lacks them **(S10)**. It asks
+  `statx` (`AT_EMPTY_PATH`) through `syscall` whether a descriptor is a
+  folder, so the edge's imports stay `prctl`, `syscall` and `errno`.
+- **Interface:**
+  - `sandbox.h` gains the spec's [Sandbox path
+    rules](spec.md#sandbox-path-rules).
+  - `core/paths.c` (pure): checks a list as R36 says, and gives the
+    Landlock masks for an ABI version: every filesystem right that version
+    has as the handled set (`RESOLVE_UNIX`, bit 16, from ABI 9: Linux 7.3.3
+    is ABI 11, Docker Desktop's kernel ABI 6, and a ruleset naming a bit
+    the kernel lacks fails with `EINVAL`), and each rule's rights mapped as
+    [Approach](#approach) says, for a file or a folder.
+  - `sys/paths.c`: `sandbox_restrict_paths`: the ABI version
+    (`landlock_create_ruleset` with `LANDLOCK_CREATE_RULESET_VERSION`),
+    `statx` of each descriptor, the check, `no_new_privs`, the ruleset, a
+    `LANDLOCK_RULE_PATH_BENEATH` rule for each, `landlock_restrict_self`,
+    and the ruleset closed. Calls go through `syscall`, as the filter's do.
+- `config/kernel.config`: `CONFIG_SECURITY_LANDLOCK=y`, and `CONFIG_LSM`
+  as the merged config writes it, a whole line for `check-kconfig.sh`
+  **(S10)**. The line already names `landlock` first, as the kernel's
+  default does with `CONFIG_SECURITY_LANDLOCK` off, so only the option
+  changes the build; the line is written out so that a later default can't
+  drop it.
+
 ### Build: the Makefile
 
 - **Job:** R28, R29.
@@ -408,6 +457,8 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
       `sandbox-native/libsandbox.a`);
     - `process-helper-core`, `process-helper-sys` and
       `process-helper-process` (the audit's).
+  - The sandbox archive, native and musl, gains `core/paths.c` and
+    `sys/paths.c`, and its tests `core/test_paths` and `sys/test_paths`.
   - `update-fuzz-seeds` covers the two new codecs.
 
 ### Gates: `scripts/check`, `scripts/audit`, the imports checks
@@ -439,7 +490,9 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
       (`fuzz_<iface>_from_<side>.cc`), `fuzz_open_path` over the `devices`
       decoder, and the KDL harness.
     - `TEST_SUBJECT` of `test_codecs` names the four generated sources.
-  - `gcovr.cfg` leaves out what [Testing](#testing) names.
+  - `gcovr.cfg` gains filters for `src/org.solibre.sandbox/core/paths.c`
+    and `sys/paths.c`, beside the sandbox's other files (Q1), and leaves
+    out what [Testing](#testing) names.
 
 ### Smoke test: `scripts/smoke-display.sh`, `scripts/smoke-windows.sh`
 
@@ -476,9 +529,10 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
 
 ## Flows
 
-- **Device helper start** (R1, R2, R5, R6): service start →
+- **Device helper start** (R1, R2, R5, R6, R35): service start →
   `KeepOnly({CAP_CHOWN})` → folders → bind `seat/devices` →
-  `no_new_privs` → empty sets → dumpable 0 and sandbox → listen → serve.
+  `no_new_privs` → empty sets → sandbox folders → dumpable 0, path rules
+  and seccomp list → listen → serve.
 - **Process helper start** (R7, R8, R14): service start →
   `KeepOnly({CAP_SETUID, CAP_SETGID})` → wait for `seat/` → programs →
   bind `seat/processes` → `no_new_privs` → listen → serve.
@@ -535,12 +589,15 @@ Every program is single-threaded, with one loop; no locks.
 - **Core:** `HelperChange` reaches `display.cc` only through each
   client's `TakeChange()`, and `display.cc` is the one place that turns it
   into a line and an exit status. `HelperLink` gives errnos.
+- **Sandbox:** `sandbox_restrict_paths` returns negative errnos (R36); the
+  device helper prints them as its `<what failed>` line.
 - **Init:** negative errnos, as now; R23's lines through `console_say`.
 
 ## Dependencies
 
 - None new. The device helper links the musl sandbox archive that
-  scene-workers built for the worker.
+  scene-workers built for the worker. The kernel's Landlock, enabled in
+  `config/kernel.config`, is a build option, not a source change.
 - **Guides:** none beyond the brief's. KDL has no guide, so the schemas are
   on the `# No guide` lines (Q5).
 
@@ -567,8 +624,16 @@ Every program is single-threaded, with one loop; no locks.
   - `device-helper-sandboxed` (unsanitized, Q1's exception): a forked
     child enters the real `EnterSandbox` and runs `Serve` with the real
     `DeviceTable` over the lookup test's fake tree: hello, open, close, a
-    second connection, `SIGTERM` with `stopping`. Then `kill`, `fchown` and
-    an `ioctl` with another request each die with `SIGSYS`.
+    second connection, `SIGTERM` with `stopping` and the socket removed.
+    Then `kill`, `fchown` and an `ioctl` with another request each die with
+    `SIGSYS`. The tree also holds `processes/sys/kernel/core_pattern` and
+    `devices/vda`, regular files the child writes before `EnterSandbox`;
+    after it, writing the first and opening the second read-write each
+    fail with `EACCES`, and a node added to `input/` after it opens (R35).
+  - Sandbox: `core/test_paths` (each bad list, the masks for ABIs 5 and
+    later, a file's rule and a folder's) and `sys/test_paths` (in a child:
+    `EACCES` outside the rules, access within them, removal only in a
+    folder with the right, and each bad list changing nothing) (R36).
   - `process-helper-core`: `test_processes` (claims: both empty, a pid
     twice, `gone` for a dead pid, the limit with claims) and
     `test_process_session` (claim first and once, the gate after the
@@ -623,6 +688,16 @@ Every program is single-threaded, with one loop; no locks.
   - **S8:** Q4 with the two new rows.
   - **S9:** `pidfd_open` of an orphan that init reaps, its end seen on the
     pidfd, and `signal` to it through the effective uid.
+  - **S10, the path rules.** The `CONFIG_LSM` line the merged config writes
+    with `landlock` in it, and Landlock's ABI on Linux 7.3.3. In QEMU,
+    under R35's rules, the device helper opens `card0` and every `event*`,
+    a keyboard added after its start through `input/`, resolves each
+    through `/virtual/kernel`, and removes its socket at `SIGTERM`.
+    `<linux/landlock.h>` in the musl and glibc builds, with the values the
+    sandbox defines where it's older. Landlock and its three calls in the
+    audit's container (Docker Desktop's kernel and its default seccomp
+    profile), for `sys/test_paths` and the sandboxed test; if it's
+    missing, the user is asked how those tests run.
 
 ### Line estimates
 
@@ -720,6 +795,8 @@ Both stay within 2,000, with about 183 and 133 lines of margin.
 | R32 | Documents |
 | R33 | Documents |
 | R34 | Smoke test |
+| R35 | Device helper (`sandbox`, `main.cc`), Sandbox (`paths`) |
+| R36 | Sandbox (`sandbox.h`, `core/paths`, `sys/paths`, `config/kernel.config`), Build (sandbox archive) |
 | Q1 | Gates (gcovr, Mull, sanitizers), Build (`device-helper-sandboxed`), Testing |
 | Q2 | Gates (`fuzz`, corpora), Build (`update-fuzz-seeds`) |
 | Q3 | Gates (`helper sizes`), Helper common |
@@ -769,7 +846,10 @@ otherwise. The rules of display-core and scene-workers stand, with
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-19 | Approach, Sandbox, Device helper `sandbox`, `main.cc`, Build, Flows, Testing (S10), Line estimates, Traceability | The sandbox archive gains `sandbox_restrict_paths` over Landlock, and the device helper enters R35's rules before its seccomp list; the kernel config enables Landlock | spike-1 security-reviewer 1; the user's decision |
 | 2026-11-19 | Boundary rules | `helper-core-include` allows the helper's own `"core/…"` | spike-1 architecture-reviewer 8 |
 | 2026-11-19 | Line estimates | The spike's counts, margins and the cost of spike-1's changes | spike-1 architecture-reviewer 6 |
+| 2026-11-19 | Sandbox, Init `steps/display.c` | `sys/paths.c` defines Landlock's structs, constants and call numbers itself and asks `statx` for a folder; `RESOLVE_UNIX` is handled from ABI 9; the kernel config's `CONFIG_LSM` line is the merged default; init's signal line needs a new `console_log` and `process_reap_signal` in `sys/` and a `display_find` in core, the step-import allowlist unchanged; supersedes the row before's `display_ended` giving the signal | spike-2: S10 and the signal line built |
 | 2026-11-19 | Line estimates | Spike-2's counts, 1,822 and 1,880, and the projection from them | spike-2 spec-reviewer 5 |
+| 2026-11-19 | Gates (`gcovr.cfg`), Testing | `gcovr.cfg` filters the sandbox's `core/paths.c` and `sys/paths.c`; `sandbox-check.c` stays out of the floor | spec-5 spec-reviewer 1: spec Q1's floor now covers R36 |
 | 2026-11-19 | Line estimates | The cost of design-3's changes, about 1,817 and 1,867 | design-3 architecture-reviewer 2, 3 and 4 |

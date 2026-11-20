@@ -1013,7 +1013,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     # Only the core and the edge are archived. `ar rcsD` writes no times or
     # owners, so the library's bytes change only with the objects'.
-    SANDBOX_CORE_OBJ := $(BUILD_SANDBOX)/core/filter.o
+    SANDBOX_CORE_OBJ := $(BUILD_SANDBOX)/core/filter.o $(BUILD_SANDBOX)/core/paths.o
     SANDBOX_EDGE_OBJ := $(BUILD_SANDBOX)/sys/sandbox.o
     SANDBOX_OBJS     := $(SANDBOX_CORE_OBJ) $(SANDBOX_EDGE_OBJ)
 
@@ -1046,7 +1046,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     .PHONY: _sandbox-imports
     _sandbox-imports: $(SANDBOX_LIB)
 	scripts/check-sandbox-imports.sh $(CROSS_COMPILE)nm \
-		$(SANDBOX_CORE_OBJ) $(SANDBOX_EDGE_OBJ) $<
+		$(subst $(space),$(comma),$(SANDBOX_CORE_OBJ)) $(SANDBOX_EDGE_OBJ) $<
 
     # sandbox-check proves the helper in the booted system. It is installed
     # only when its bytes changed, so the image rebuilds only for new bytes
