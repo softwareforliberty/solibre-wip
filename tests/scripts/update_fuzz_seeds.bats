@@ -80,7 +80,7 @@ teardown() {
   [[ -n "$(ls "${work}/tests/org.solibre.display/fuzz/corpus/fuzz_seat_from_core")" ]]
 }
 
-@test "update-fuzz-seeds gives the open-path harness the seeds of the seat decoder's" {
+@test "update-fuzz-seeds gives the open-path harness the seeds of the devices decoder's" {
   run make -n -C "${work}" _update-fuzz-seeds
   [[ "${status}" -eq 0 ]]
   local loop
@@ -88,7 +88,7 @@ teardown() {
     [[ "${line}" == *"no seeds were written"* ]] && loop="${line}"
   done <<<"${output}"
   # The recipe's loops, run by hand over a folder of fresh seeds.
-  local fresh="${work}/build/obj/fuzz-seeds-new/fuzz_seat_from_core"
+  local fresh="${work}/build/obj/fuzz-seeds-new/fuzz_devices_from_core"
   local corpus="${work}/tests/org.solibre.display/fuzz/corpus"
   mkdir -p "${fresh}"
   printf 'a' >"${fresh}/seed-a"
@@ -96,6 +96,6 @@ teardown() {
   run bash -c "cd '${work}' && ${loop}"
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(ls "${corpus}/fuzz_seat_from_core")" == $'seed-a\nseed-b' ]]
-  [[ "$(ls "${corpus}/fuzz_seat_open_path")" == $'seed-a\nseed-b' ]]
+  [[ "$(ls "${corpus}/fuzz_devices_from_core")" == $'seed-a\nseed-b' ]]
+  [[ "$(ls "${corpus}/fuzz_open_path")" == $'seed-a\nseed-b' ]]
 }

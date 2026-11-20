@@ -829,7 +829,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	rm -rf $(SEEDS_NEW) && mkdir -p $(SEEDS_NEW) $(TESTDIR)
 	$(MAKE) _c-test-programs TEST_PROGRAMS=$(SEEDS_PROGRAM) TEST_OBJ=$(SEEDS_TEST) PRUNE_BEFORE_BUILD=
 	WRITE_SEEDS=$(SEEDS_NEW) $(SEEDS_TEST)/$(SEEDS_PROGRAM) $(TESTDIR)
-	ls -d $(SEEDS_NEW)/*/ >/dev/null 2>&1 || { echo "no seeds were written in $(SEEDS_NEW)" >&2; exit 1; }; for harness in $(SEEDS_NEW)/*; do rm -rf $(SEEDS_CORPORA)/$$(basename $$harness) && cp -R $$harness $(SEEDS_CORPORA)/ || exit 1; done; rm -rf $(SEEDS_CORPORA)/fuzz_seat_open_path && cp -R $(SEEDS_CORPORA)/fuzz_seat_from_core $(SEEDS_CORPORA)/fuzz_seat_open_path
+	ls -d $(SEEDS_NEW)/*/ >/dev/null 2>&1 || { echo "no seeds were written in $(SEEDS_NEW)" >&2; exit 1; }; for harness in $(SEEDS_NEW)/*; do rm -rf $(SEEDS_CORPORA)/$$(basename $$harness) && cp -R $$harness $(SEEDS_CORPORA)/ || exit 1; done; rm -rf $(SEEDS_CORPORA)/fuzz_open_path && cp -R $(SEEDS_CORPORA)/fuzz_devices_from_core $(SEEDS_CORPORA)/fuzz_open_path
 
     .PHONY: _c-tests
     _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests _references
@@ -1670,8 +1670,9 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
         tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/$(1).h))
     endef
-    CODEC_FUZZERS := seat_from_core seat_from_helper worker_from_core \
-        worker_from_worker app_from_app app_from_worker
+    CODEC_FUZZERS := seat_from_core seat_from_helper devices_from_core \
+        devices_from_helper processes_from_core processes_from_helper \
+        worker_from_core worker_from_worker app_from_app app_from_worker
     $(foreach f,$(CODEC_FUZZERS),$(eval $(call codec_fuzzer,$(firstword $(subst _from_, ,$(f))),$(lastword $(subst _from_, ,$(f))))))
     $(eval $(call fuzz_program,fuzz_parse,\
         tests/$(KDL_BUNDLE)/fuzz/fuzz_parse.cc \
@@ -1679,21 +1680,22 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(KDL_BUNDLE),$(wildcard src/$(KDL_BUNDLE)/*.h \
         src/$(KDL_BUNDLE)/core/*.h)))
 
-    # The root helper's check of an `open` path, over what the seat decoder
+    # The root helper's check of an `open` path, over what the devices decoder
     # accepts (scene-workers Q2, R15). It starts from the seeds of
-    # fuzz_seat_from_core, which hold an `open`.
-    $(eval $(call fuzz_program,fuzz_seat_open_path,\
-        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_seat_open_path.cc \
-        src/$(DISPLAY_BUNDLE)/shared/transport.cc $(PROTOGEN_DIR)/seat.cc \
+    # fuzz_devices_from_core, which hold an `open`. Its policy is the seat
+    # helper's until the device helper has its own.
+    $(eval $(call fuzz_program,fuzz_open_path,\
+        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_open_path.cc \
+        src/$(DISPLAY_BUNDLE)/shared/transport.cc $(PROTOGEN_DIR)/devices.cc \
         src/$(DISPLAY_BUNDLE)/shared/devices.cc \
         src/$(DISPLAY_BUNDLE)/seat-helper/core/policy.cc,\
         -Isrc/$(DISPLAY_BUNDLE) -Itests/$(DISPLAY_BUNDLE)/fuzz -I$(PROTOGEN_OUT),\
         $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
         src/$(DISPLAY_BUNDLE)/seat-helper/core/*.h \
-        tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/seat.h))
+        tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/devices.h))
 
     .PHONY: _fuzz
-    _fuzz: $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_seat_open_path \
+    _fuzz: $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_open_path \
         _fuzz-fuzz_parse
 
     # ── Our KDL parser (R55) ──────────────────────────────────────────────────

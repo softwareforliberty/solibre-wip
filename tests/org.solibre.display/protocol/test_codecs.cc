@@ -1,6 +1,6 @@
-// Covers: scene-workers R1, R4, R5, R6, R7, R64
+// Covers: scene-workers R1, R4, R5, R6, R7, R64; seat-helper-split R26, R27
 //
-// The three shipped interfaces' codecs: every message of each over a real
+// The shipped interfaces' codecs: every message of each over a real
 // socket pair, each interface's limits, its descriptor counts and senders, a
 // packet that was truncated or came with stray control data, `no common
 // version`, and that each `Out` struct encodes as the message it was decoded
@@ -29,6 +29,8 @@
 #include "../../support/check.h"
 #include "packet_ends.h"
 #include "protocol/app.h"
+#include "protocol/devices.h"
+#include "protocol/processes.h"
 #include "protocol/seat.h"
 #include "protocol/worker.h"
 #include "shared/transport.h"
@@ -40,6 +42,8 @@
 namespace {
 
 namespace seat = solibre::display::protocol::seat;
+namespace devices = solibre::display::protocol::devices;
+namespace processes = solibre::display::protocol::processes;
 namespace worker = solibre::display::protocol::worker;
 namespace app = solibre::display::protocol::app;
 using solibre::display::Incoming;
@@ -259,6 +263,152 @@ void TestSeatDescriptorsAreRequired() {
   EXPECT(!Allowed<Seat>(seat::StartWorkerOut{-1, fds.Next()}));
   EXPECT(!Allowed<Seat>(seat::StartWorkerOut{fds.Next(), -1}));
   EXPECT(!Allowed<Seat>(seat::OpenedOut{1, -1}));
+}
+
+// ------------------------------------------------------------ devices
+
+struct Devices {
+  static constexpr const char *kName = "devices";
+  using Hello = devices::Hello;
+  static constexpr std::size_t kMaxSize = devices::kMaxSize;
+  static auto DecodeFirst(Incoming &&incoming) {
+    return devices::DecodeFromCore(std::move(incoming));
+  }
+  static auto DecodeSecond(Incoming &&incoming) {
+    return devices::DecodeFromHelper(std::move(incoming));
+  }
+  static std::optional<std::uint16_t> Agree(const Hello &hello) {
+    return devices::Agree(hello);
+  }
+  static const char *Side(int side) { return side == 0 ? "core" : "helper"; }
+
+  static std::vector<Sample> Samples(Descriptors *fds) {
+    std::vector<Sample> all;
+    all.push_back(Make(0, devices::Hello{1, 1}));
+    all.push_back(Make(0, devices::Open{0x80002U, "/a/b"}));
+    all.push_back(Make(0, devices::Close{0x7000007U}));
+    all.push_back(Make(1, devices::Hello{1, 1}));
+    all.push_back(
+        Make(1, devices::Reply{devices::ReplyStatus::kError, 0x10000D}));
+    all.push_back(Make(1, devices::OpenedOut{0x7000007U, fds->Next()}));
+    all.push_back(Make(1, devices::Stopping{}));
+    return all;
+  }
+};
+
+// Each interface is at version 1 with a limit of 512 bytes to a packet.
+void TestInterfacesAreVersionOneOf512Bytes() {
+  EXPECT(devices::kMinVersion == 1 && devices::kMaxVersion == 1);
+  EXPECT(devices::kMaxSize == 512);
+  EXPECT(processes::kMinVersion == 1 && processes::kMaxVersion == 1);
+  EXPECT(processes::kMaxSize == 512);
+}
+
+void TestDevicesLimits() {
+  devices::Open open{0, "x"};
+  EXPECT(Allowed<Devices>(open));
+  open.path = Text(255);
+  EXPECT(Allowed<Devices>(open));
+  open.path = Text(256);
+  EXPECT(!Allowed<Devices>(open));
+  open.path.clear();
+  EXPECT(!Allowed<Devices>(open));
+  EXPECT(Allowed<Devices>(devices::Stopping{}));
+  EXPECT(Allowed<Devices>(devices::Close{0}));
+}
+
+void TestDevicesDescriptorIsRequired() {
+  Descriptors fds;
+
+  EXPECT(Allowed<Devices>(devices::OpenedOut{1, fds.Next()}));
+  EXPECT(!Allowed<Devices>(devices::OpenedOut{1, -1}));
+}
+
+// ----------------------------------------------------------- processes
+
+struct Processes {
+  static constexpr const char *kName = "processes";
+  using Hello = processes::Hello;
+  static constexpr std::size_t kMaxSize = processes::kMaxSize;
+  static auto DecodeFirst(Incoming &&incoming) {
+    return processes::DecodeFromCore(std::move(incoming));
+  }
+  static auto DecodeSecond(Incoming &&incoming) {
+    return processes::DecodeFromHelper(std::move(incoming));
+  }
+  static std::optional<std::uint16_t> Agree(const Hello &hello) {
+    return processes::Agree(hello);
+  }
+  static const char *Side(int side) { return side == 0 ? "core" : "helper"; }
+
+  static std::vector<Sample> Samples(Descriptors *fds) {
+    std::vector<Sample> all;
+    all.push_back(Make(0, processes::Hello{1, 1}));
+    all.push_back(
+        Make(0, processes::Claim{{{4321}, {55}}, {{77}, {2147483647}}}));
+    all.push_back(Make(0, processes::StartWorkerOut{fds->Next(), fds->Next()}));
+    all.push_back(Make(0, processes::StartApp{"Solibre"}));
+    all.push_back(Make(0, processes::Signal{4321, 15}));
+    all.push_back(Make(1, processes::Hello{1, 1}));
+    all.push_back(
+        Make(1, processes::Reply{processes::ReplyStatus::kError, 0x10000D}));
+    all.push_back(
+        Make(1, processes::Ended{4321, processes::EndedHow::kGone, 0}));
+    all.push_back(Make(1, processes::Stopping{}));
+    return all;
+  }
+};
+
+// A claim of two lists of `count` processes each, every pid `pid`.
+processes::Claim ClaimOf(std::size_t count, std::int32_t pid) {
+  const std::vector<processes::Process> list(count, processes::Process{pid});
+  return processes::Claim{list, list};
+}
+
+void TestProcessesLimits() {
+  EXPECT(Allowed<Processes>(processes::Claim{}));
+  EXPECT(Allowed<Processes>(ClaimOf(1, 1)));
+  EXPECT(Allowed<Processes>(ClaimOf(16, 2147483647)));
+  EXPECT(!Allowed<Processes>(ClaimOf(17, 5)));
+  EXPECT(!Allowed<Processes>(ClaimOf(1, 0)));
+  EXPECT(!Allowed<Processes>(ClaimOf(1, -1)));
+  // One list over the limit, the other within it.
+  processes::Claim long_workers = ClaimOf(16, 5);
+  long_workers.workers.push_back(processes::Process{6});
+  EXPECT(!Allowed<Processes>(long_workers));
+  processes::Claim long_apps = ClaimOf(16, 5);
+  long_apps.apps.push_back(processes::Process{6});
+  EXPECT(!Allowed<Processes>(long_apps));
+  processes::Claim zero_app = ClaimOf(2, 5);
+  zero_app.apps.back().pid = 0;
+  EXPECT(!Allowed<Processes>(zero_app));
+  processes::StartApp start{Text(64)};
+  EXPECT(Allowed<Processes>(start));
+  start.title = Text(65);
+  EXPECT(!Allowed<Processes>(start));
+  start.title.clear();
+  EXPECT(!Allowed<Processes>(start));
+  EXPECT(Allowed<Processes>(processes::Signal{1, 1}));
+  EXPECT(Allowed<Processes>(processes::Signal{2147483647, 64}));
+  EXPECT(!Allowed<Processes>(processes::Signal{0, 15}));
+  EXPECT(!Allowed<Processes>(processes::Signal{-1, 15}));
+  EXPECT(!Allowed<Processes>(processes::Signal{5, 0}));
+  EXPECT(!Allowed<Processes>(processes::Signal{5, 65}));
+  EXPECT(
+      Allowed<Processes>(processes::Ended{1, processes::EndedHow::kExited, 0}));
+  EXPECT(
+      Allowed<Processes>(processes::Ended{1, processes::EndedHow::kGone, 0}));
+  EXPECT(
+      !Allowed<Processes>(processes::Ended{0, processes::EndedHow::kGone, 0}));
+  EXPECT(Allowed<Processes>(processes::Stopping{}));
+}
+
+void TestProcessesDescriptorsAreRequired() {
+  Descriptors fds;
+
+  EXPECT(Allowed<Processes>(processes::StartWorkerOut{fds.Next(), fds.Next()}));
+  EXPECT(!Allowed<Processes>(processes::StartWorkerOut{-1, fds.Next()}));
+  EXPECT(!Allowed<Processes>(processes::StartWorkerOut{fds.Next(), -1}));
 }
 
 // ------------------------------------------------------------- worker
@@ -818,10 +968,17 @@ void WriteSeeds(const std::filesystem::path &folder) {
 
 int main() {
   CheckInterface<Seat>();
+  CheckInterface<Devices>();
+  CheckInterface<Processes>();
   CheckInterface<Worker>();
   CheckInterface<App>();
   TestSeatLimits();
   TestSeatDescriptorsAreRequired();
+  TestInterfacesAreVersionOneOf512Bytes();
+  TestDevicesLimits();
+  TestDevicesDescriptorIsRequired();
+  TestProcessesLimits();
+  TestProcessesDescriptorsAreRequired();
   TestWorkerThemeLimits();
   TestWorkerIdLimits();
   TestWorkerKeyAndWindowLimits();
@@ -834,6 +991,11 @@ int main() {
   TestAppSurfaceLimits();
   CheckText<Seat>(
       [](const std::string &text) { return Encode(seat::Open{0, text}); });
+  CheckText<Devices>(
+      [](const std::string &text) { return Encode(devices::Open{0, text}); });
+  CheckText<Processes>([](const std::string &text) {
+    return Encode(processes::StartApp{text});
+  });
   CheckText<Worker>([](const std::string &text) {
     return Encode(worker::Window{1, text, kSmallestWindow, kSmallestWindow});
   });
@@ -846,6 +1008,8 @@ int main() {
   const char *folder = std::getenv("WRITE_SEEDS");  // flawfinder: ignore
   if (folder != nullptr) {
     WriteSeeds<Seat>(folder);
+    WriteSeeds<Devices>(folder);
+    WriteSeeds<Processes>(folder);
     WriteSeeds<Worker>(folder);
     WriteSeeds<App>(folder);
   }

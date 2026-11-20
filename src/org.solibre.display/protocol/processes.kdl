@@ -1,0 +1,44 @@
+// The processes interface: the core and the process helper (seat-helper-split R26).
+interface "processes" version=1 max-size=512 {
+  side "core"
+  side "helper"
+
+  enum "reply-status" {
+    value "ok" 0
+    value "error" 1
+  }
+  enum "ended-how" {
+    value "exited" 0
+    value "killed" 1
+    value "gone" 2
+  }
+  struct "process" {
+    field "pid" "i32" min=1
+  }
+
+  message "claim" id=1 from="core" {
+    field "workers" "list" of="process" max=16
+    field "apps" "list" of="process" max=16
+  }
+  message "start-worker" id=2 from="core" {
+    field "app" "fd"
+    field "channel" "fd"
+  }
+  message "start-app" id=3 from="core" {
+    field "title" "string" min=1 max=64
+  }
+  message "signal" id=4 from="core" {
+    field "pid" "i32" min=1
+    field "signal" "u8" min=1 max=64
+  }
+  message "reply" id=5 from="helper" {
+    field "status" "enum" of="reply-status"
+    field "value" "u32"
+  }
+  message "ended" id=6 from="helper" {
+    field "pid" "i32" min=1
+    field "how" "enum" of="ended-how"
+    field "value" "i32"
+  }
+  message "stopping" id=7 from="helper"
+}

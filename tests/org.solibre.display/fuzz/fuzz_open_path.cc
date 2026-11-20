@@ -1,10 +1,10 @@
 // A libFuzzer harness over the root helper's check of an `open` request's path
-// (scene-workers Q2, R15): a request that the seat interface's decoder accepts
-// never makes the resolver read a link outside the devices folder (or above
-// it), and the path it gives is the folder or a place in it, whatever the links
-// in between say. The links are built from the input: a name that starts with
-// `l` is a link to the rest of the name, with `_` for `/`, so a path can climb
-// with `..`.
+// (scene-workers Q2, R15): a request that the devices interface's decoder
+// accepts never makes the resolver read a link outside the devices folder (or
+// above it), and the path it gives is the folder or a place in it, whatever the
+// links in between say. The links are built from the input: a name that starts
+// with `l` is a link to the rest of the name, with `_` for `/`, so a path can
+// climb with `..`.
 #include <algorithm>
 #include <cstddef>
 #include <cstdlib>
@@ -16,7 +16,7 @@
 #include <variant>
 
 #include "fuzz_codec.h"
-#include "protocol/seat.h"
+#include "protocol/devices.h"
 #include "seat-helper/core/policy.h"
 #include "shared/transport.h"
 
@@ -45,15 +45,15 @@ class CheckedLinks : public solibre::display::LinkReader {
 };
 
 // The decoder's message, after the path of an `open` has been resolved.
-std::expected<solibre::display::protocol::seat::FromCore,
+std::expected<solibre::display::protocol::devices::FromCore,
               solibre::display::DecodeError>
 DecodeAndResolve(solibre::display::Incoming &&incoming) {
-  namespace seat = solibre::display::protocol::seat;
-  auto decoded = seat::DecodeFromCore(std::move(incoming));
+  namespace devices = solibre::display::protocol::devices;
+  auto decoded = devices::DecodeFromCore(std::move(incoming));
   if (!decoded) {
     return decoded;
   }
-  if (const auto *open = std::get_if<seat::Open>(&*decoded)) {
+  if (const auto *open = std::get_if<devices::Open>(&*decoded)) {
     const auto resolved = solibre::display::ResolveDevicePath(
         open->path, kDevices, CheckedLinks());
     if (resolved && *resolved != kDevices &&

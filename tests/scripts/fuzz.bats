@@ -1,4 +1,4 @@
-# Covers: display-core Q2, R54, R55, scene-workers Q2
+# Covers: display-core Q2, R54, R55, scene-workers Q2, seat-helper-split Q2
 # shellcheck disable=SC2016 # The patterns hold make's variables.
 #
 # The fuzzers: a private Makefile goal that builds each harness with the
@@ -38,16 +38,22 @@ teardown() {
   [[ "${status}" -eq 0 ]]
   local harness
   for harness in fuzz_seat_from_core fuzz_seat_from_helper \
+    fuzz_devices_from_core fuzz_devices_from_helper \
+    fuzz_processes_from_core fuzz_processes_from_helper \
     fuzz_worker_from_core fuzz_worker_from_worker \
     fuzz_app_from_app fuzz_app_from_worker; do
     [[ "${output}" == *"tests/org.solibre.display/fuzz/${harness}.cc"* ]]
   done
-  # And one over the root helper's check of an `open` path, over the same
-  # decoder and the helper's policy.
-  [[ "${output}" == *"tests/org.solibre.display/fuzz/fuzz_seat_open_path.cc"* ]]
+  # And one over the root helper's check of an `open` path, over the devices
+  # decoder and the policy (the seat helper's, until the device helper has its
+  # own), and none over the seat decoder's.
+  [[ "${output}" == *"tests/org.solibre.display/fuzz/fuzz_open_path.cc"* ]]
+  [[ "${output}" != *"fuzz_seat_open_path"* ]]
   [[ "${output}" == *"src/org.solibre.display/seat-helper/core/policy.cc"* ]]
   [[ "${output}" == *"src/org.solibre.display/shared/transport.cc"* ]]
   [[ "${output}" == *"build/obj/protogen/protocol/seat.cc"* ]]
+  [[ "${output}" == *"build/obj/protogen/protocol/devices.cc"* ]]
+  [[ "${output}" == *"build/obj/protogen/protocol/processes.cc"* ]]
   [[ "${output}" == *"build/obj/protogen/protocol/worker.cc"* ]]
   [[ "${output}" == *"build/obj/protogen/protocol/app.cc"* ]]
 }
@@ -87,9 +93,12 @@ teardown() {
   local harness folder
   for harness in kdl/fuzz/corpus/fuzz_parse \
     display/fuzz/corpus/fuzz_seat_from_core display/fuzz/corpus/fuzz_seat_from_helper \
+    display/fuzz/corpus/fuzz_devices_from_core display/fuzz/corpus/fuzz_devices_from_helper \
+    display/fuzz/corpus/fuzz_processes_from_core \
+    display/fuzz/corpus/fuzz_processes_from_helper \
     display/fuzz/corpus/fuzz_worker_from_core display/fuzz/corpus/fuzz_worker_from_worker \
     display/fuzz/corpus/fuzz_app_from_app display/fuzz/corpus/fuzz_app_from_worker \
-    display/fuzz/corpus/fuzz_seat_open_path; do
+    display/fuzz/corpus/fuzz_open_path; do
     folder="tests/org.solibre.${harness}"
     [[ -n "$(ls "${folder}")" ]]
   done
@@ -99,7 +108,9 @@ teardown() {
 @test "each generated decoder's corpus holds a seed for every message the side sends" {
   # The codecs' test writes an id_<n> file for each message a side sends, and
   # for `hello`: the counts are those of the schemas' tables.
-  local expected=(seat_from_core:6 seat_from_helper:4 worker_from_core:11
+  local expected=(seat_from_core:6 seat_from_helper:4 devices_from_core:3
+    devices_from_helper:4 processes_from_core:5 processes_from_helper:4
+    worker_from_core:11
     worker_from_worker:7 app_from_app:11 app_from_worker:6)
   local entry harness count seeds
   for entry in "${expected[@]}"; do
@@ -108,4 +119,13 @@ teardown() {
     seeds=("tests/org.solibre.display/fuzz/corpus/fuzz_${harness}"/*)
     [[ "${#seeds[@]}" -eq "${count}" ]]
   done
+}
+
+# Covers: seat-helper-split Q2
+@test "the seat helper's open-path harness and corpus are gone, and the devices decoder's remain" {
+  [[ ! -e tests/org.solibre.display/fuzz/fuzz_seat_open_path.cc ]]
+  [[ ! -e tests/org.solibre.display/fuzz/corpus/fuzz_seat_open_path ]]
+  grep -q 'devices::DecodeFromCore' tests/org.solibre.display/fuzz/fuzz_open_path.cc
+  run grep -c 'seat::' tests/org.solibre.display/fuzz/fuzz_open_path.cc
+  [[ "${output}" -eq 0 ]]
 }

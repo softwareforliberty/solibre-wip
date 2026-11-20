@@ -1,0 +1,27 @@
+// The devices interface: the core and the device helper (seat-helper-split R26).
+interface "devices" version=1 max-size=512 {
+  side "core"
+  side "helper"
+
+  enum "reply-status" {
+    value "ok" 0
+    value "error" 1
+  }
+
+  message "open" id=1 from="core" {
+    field "flags" "u32"
+    field "path" "string" min=1 max=255
+  }
+  message "close" id=2 from="core" {
+    field "handle" "u32"
+  }
+  message "reply" id=3 from="helper" {
+    field "status" "enum" of="reply-status"
+    field "value" "u32"
+  }
+  message "opened" id=4 from="helper" {
+    field "handle" "u32"
+    field "descriptor" "fd"
+  }
+  message "stopping" id=5 from="helper"
+}
