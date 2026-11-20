@@ -41,10 +41,22 @@ inline std::string RuntimeFolder() {
                         kRuntimeFolder);
 }
 
-/// The helper's socket.
+/// The seat helper's socket, until it is removed (seat-helper-split).
 inline std::string HelperSocket() {
   return detail::Join(RuntimeFolder(),
                       kSocketPath.substr(kRuntimeFolder.size() + 1));
+}
+
+/// The device helper's socket.
+inline std::string DeviceSocket() {
+  return detail::Join(RuntimeFolder(),
+                      kDeviceSocketPath.substr(kRuntimeFolder.size() + 1));
+}
+
+/// The process helper's socket.
+inline std::string ProcessSocket() {
+  return detail::Join(RuntimeFolder(),
+                      kProcessSocketPath.substr(kRuntimeFolder.size() + 1));
 }
 
 /// The folder the core writes its frame times into.

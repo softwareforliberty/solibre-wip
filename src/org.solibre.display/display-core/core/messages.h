@@ -8,15 +8,21 @@
 #include <string>
 #include <string_view>
 
-#include "protocol/seat.h"
+#include "protocol/processes.h"
 
 namespace solibre::display {
 
-/// `display-core: cannot reach the seat helper: <reason>`
-[[nodiscard]] std::string CannotReachHelperMessage(std::string_view reason);
+/// `display-core: cannot reach the <helper> helper: <reason>`, `helper` being
+/// `device` or `process` (R15).
+[[nodiscard]] std::string CannotReachHelperMessage(std::string_view helper,
+                                                   std::string_view reason);
 
-/// `display-core: lost the seat helper`
-[[nodiscard]] std::string LostHelperMessage();
+/// `display-core: lost the <helper> helper` (R16)
+[[nodiscard]] std::string LostHelperMessage(std::string_view helper);
+
+/// `display-core: <helper> helper: <problem>` (R16)
+[[nodiscard]] std::string HelperProblemMessage(std::string_view helper,
+                                               std::string_view problem);
 
 /// `display-core: no screen found`
 [[nodiscard]] std::string NoScreenMessage();
@@ -53,10 +59,10 @@ namespace solibre::display {
 /// (R45).
 [[nodiscard]] std::string WorkerMissedDeadlinesMessage(std::int32_t pid);
 
-/// `display-core: worker <pid> ended: exited <status>` or `killed by signal
-/// <n>` (R47).
+/// `display-core: worker <pid> ended: exited <status>`, `killed by signal
+/// <n>` (R47) or `gone` (R20).
 [[nodiscard]] std::string WorkerEndedMessage(std::int32_t pid,
-                                             protocol::seat::EndedHow how,
+                                             protocol::processes::EndedHow how,
                                              std::int32_t value);
 
 /// `display-core: worker for app <pid> keeps failing` (R47).

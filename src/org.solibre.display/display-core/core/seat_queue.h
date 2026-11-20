@@ -1,35 +1,20 @@
 // What each request to the seat helper is for, in the order they were sent
 // (R18, R20, display-core R3): the helper answers in order, so a reply is
 // matched to the oldest request not yet answered. Its own header, so the
-// seat client never includes the model. Pure.
+// seat client never includes the model. Pure. The purposes are the process
+// queue's, until the seat helper is removed (seat-helper-split).
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_SEAT_QUEUE_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_SEAT_QUEUE_H_
 
 #include <cstddef>
 #include <deque>
 #include <optional>
-#include <variant>
 
-#include "windows.h"
+#include "process_queue.h"
 
 namespace solibre::display {
 
-/// The helper was asked to start this worker (R18).
-struct StartsWorker {
-  WorkerId worker = 0;
-};
-
-/// The helper was asked to start the test client of this startup entry (R20).
-struct StartsTestClient {
-  std::size_t entry = 0;
-};
-
-/// The helper was asked to signal this worker (R41, R45).
-struct SignalsWorker {
-  WorkerId worker = 0;
-};
-
-using SeatPurpose = std::variant<StartsWorker, StartsTestClient, SignalsWorker>;
+using SeatPurpose = ProcessPurpose;
 
 class SeatQueue {
  public:

@@ -71,4 +71,14 @@ int process_spawn(const struct process_start *start, pid_t *pid);
  */
 int process_reap(pid_t *pid);
 
+/**
+ * process_reap_signal() - process_reap() that also says how the child ended.
+ * @pid: Receives its pid when one was reaped.
+ * @signal: Receives the signal that ended it, or 0 when it exited; unchanged
+ * when no child was reaped.
+ *
+ * Return: As process_reap().
+ */
+int process_reap_signal(pid_t *pid, int *signal);
+
 #endif /* SYS_PROCESS_H */

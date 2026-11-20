@@ -83,6 +83,14 @@ std::expected<std::unique_ptr<Input>, std::string> Input::Open(
   return std::unique_ptr<Input>(new Input(std::move(impl)));
 }
 
+std::expected<void, std::string> Input::Reopen() {
+  libinput_suspend(impl_->input.get());
+  if (libinput_resume(impl_->input.get()) != 0) {
+    return std::unexpected("cannot resume libinput");
+  }
+  return {};
+}
+
 int Input::Fd() const { return libinput_get_fd(impl_->input.get()); }
 
 namespace {

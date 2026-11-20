@@ -134,6 +134,30 @@ void console_say(const struct console *con, const char *fmt, ...)
 	va_end(args);
 }
 
+void console_log(const char *kmsg, const char *fmt, ...)
+{
+	char text[TEXT_BYTES];
+	char line[PREFIX_BYTES + TEXT_BYTES];
+	va_list args;
+	ssize_t sent;
+	int len;
+	int fd;
+
+	va_start(args, fmt);
+	/* The callers' formats are literals, checked by the attribute. */
+	vsnprintf(text, sizeof(text), fmt, args); // Flawfinder: ignore
+	va_end(args);
+	len = snprintf(line, sizeof(line), "init: %s\n", text);
+	if (len < 0)
+		return;
+	fd = open_path(kmsg);
+	if (fd < 0)
+		return;
+	sent = write(fd, line, (size_t)len);
+	(void)sent; // a log that can't be written leaves nothing more to try
+	close(fd);
+}
+
 void console_flush_input_from(const char *devices, const char *name)
 {
 	char path[CONSOLE_PATH_BYTES];

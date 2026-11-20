@@ -17,7 +17,7 @@
 #include "core/display_model.h"
 #include "core/pixels.h"
 #include "core/windows.h"
-#include "protocol/seat.h"
+#include "protocol/processes.h"
 #include "shared/unique_fd.h"
 #include "sys/helper_requests.h"
 #include "sys/loop.h"
@@ -76,8 +76,8 @@ class WorkerChannels final : public CoreOutput, public PixelMapper {
   void SendTheme(WorkerId worker,
                  protocol::worker::ThemeVariant variant) override;
   std::expected<void, int> StartWorker(AppId app, WorkerId worker) override;
-  void Request(SeatPurpose purpose,
-               const protocol::seat::Signal &signal) override;
+  void Request(ProcessPurpose purpose,
+               const protocol::processes::Signal &signal) override;
   std::expected<void, int> StartTestClient(std::size_t entry,
                                            const std::string &title) override;
   void CloseApp(AppId app) override { apps_.erase(app); }

@@ -177,13 +177,22 @@ int process_spawn(const struct process_start *start, pid_t *pid)
 	return 0;
 }
 
-int process_reap(pid_t *pid)
+int process_reap_signal(pid_t *pid, int *signal)
 {
-	pid_t got = waitpid(-1, NULL, WNOHANG);
+	int status = 0;
+	pid_t got = waitpid(-1, &status, WNOHANG);
 
 	if (got > 0) {
 		*pid = got;
+		*signal = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
 		return 1;
 	}
 	return got == 0 ? 0 : -errno;
+}
+
+int process_reap(pid_t *pid)
+{
+	int signal = 0;
+
+	return process_reap_signal(pid, &signal);
 }

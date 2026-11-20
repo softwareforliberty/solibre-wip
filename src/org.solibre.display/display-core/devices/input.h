@@ -28,6 +28,12 @@ class Input {
   Input &operator=(Input &&) = delete;
   ~Input();
 
+  /// Opens every input device again through the helper now running (R18):
+  /// libinput is suspended, which closes every descriptor, and resumed, which
+  /// opens each device the system lists, a device added meanwhile included.
+  /// What failed, as the message.
+  std::expected<void, std::string> Reopen();
+
   /// The descriptor the loop watches.
   [[nodiscard]] int Fd() const;
 

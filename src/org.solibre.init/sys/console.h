@@ -83,6 +83,17 @@ void console_say(const struct console *con, const char *fmt, ...)
 	__attribute__((format(printf, 2, 3)));
 
 /**
+ * console_log() - Write an init message to the kernel log.
+ * @kmsg: The path of the kernel log device.
+ * @fmt: printf format of the text. "init: " and a newline are added.
+ *
+ * One write of one line, so the kernel keeps it whole. A log that can't be
+ * opened or written is skipped.
+ */
+void console_log(const char *kmsg, const char *fmt, ...)
+	__attribute__((format(printf, 2, 3)));
+
+/**
  * console_vsay() - console_say() with a label before the text.
  * @con: The consoles.
  * @label: Put between "init: " and the text, such as "error: ".

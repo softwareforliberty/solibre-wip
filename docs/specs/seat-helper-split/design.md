@@ -402,7 +402,8 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
       order (R19).
   - `display_model.h`: `HeldProcesses() -> Claim` lists the workers' pids
     and the test clients' pids, kept from `StartsTestClient` replies until
-    their `ended` (R19). `OnEnded` takes `gone` as R20 says.
+    their `ended` (R19). `OnEnded` takes `gone` as R20 says, from whether
+    the worker has held a window.
     `OnSeatReply` becomes `OnProcessReply`.
   - `messages.h`: the core's rows of [Messages](spec.md#messages).
 
@@ -535,8 +536,20 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     core (R52) and before `RELEASE_TTY1` (R53), never before a helper's
     start (R24). `display_end_all` is true only before the release.
     `display_ended`'s three quick ends count per process, as now.
+    `display_find(pid) -> which` names the process an end belongs to, so
+    the step can word R22's line before `display_ended` clears the pid.
+  - `sys/process.c`: `process_reap_signal(&pid, &signal)` gives the signal
+    that ended a child, 0 for an exit; `process_reap` calls it.
+    `sys/console.c`: `console_log(kmsg, fmt, ...)` writes one `init: ` line
+    to the kernel log device. No existing sys edge could: `console_say`
+    writes to the consoles and `process_reap` dropped the status **(the
+    spike found)**. Both are new `sys/` functions, which the step-import
+    check allows as it does every `sys/` symbol, so the allowlist doesn't
+    grow.
   - `steps/display.c`: a table of the three, each with its command, R23's
-    label and its ids (both helpers 0:0, no groups).
+    label and its ids (both helpers 0:0, no groups). It writes R22's
+    signal line through `console_log` to the `kmsg` path it already
+    resolves for the display processes' output.
   - `steps/console-shells.c`: `pid1_disable_cad()` before the first start
     of the device helper.
 
@@ -748,7 +761,8 @@ Every program is single-threaded, with one loop; no locks.
   errnos.
 - **Sandbox:** `sandbox_restrict_paths` returns negative errnos (R36); the
   device helper prints them as its `<what failed>` line.
-- **Init:** negative errnos, as now; R23's lines through `console_say`.
+- **Init:** negative errnos, as now; R23's lines through `console_say`,
+  and R22's signal line through `console_log` to the kernel log alone.
 
 ## Dependencies
 
@@ -800,7 +814,8 @@ Every program is single-threaded, with one loop; no locks.
   - Sandbox: `core/test_paths` (each bad list, the masks for ABIs 5 and
     later, a file's rule and a folder's) and `sys/test_paths` (in a child:
     `EACCES` outside the rules, access within them, removal only in a
-    folder with the right, and each bad list changing nothing) (R36).
+    folder with the right, each bad list changing nothing, and the handled
+    set holding every bit the kernel accepts) (R36).
   - `process-helper-core`: `test_processes` (claims: both empty, a pid
     twice, `gone` for a dead pid, the limit with claims, `Sweep`) and
     `test_process_session` (claim first and once, the gate after the
@@ -830,7 +845,9 @@ Every program is single-threaded, with one loop; no locks.
     rejection as `kProtocolError`, an end before the start's claim reply
     tried again, a claim reply not in by 10 s after `started_at` given up
     with `ETIMEDOUT`, a failed send's change).
-  - Init: `core/test_display` and `steps/test_display` (R22 to R25).
+  - Init: `core/test_display` and `steps/test_display` (R22 to R25),
+    including the signal line for each of the three and no line for an
+    exit.
   - Bats: `check_helper_imports.bats`, `check_lines.bats` for the renamed
     rules, `smoke_test.bats` and `smoke_windows.bats` for the new rows,
     `make_noop_build.bats`, `edition_image.bats` and
@@ -974,7 +991,7 @@ Both stay within 2,000, with about 183 and 133 lines of margin.
 | R19 | Display core (`process_queue`, `process_client`, `helper_read`, `display_model`) |
 | R20 | Display core (`display_model`) |
 | R21 | Display core (`process_client`, `display.cc`, `locations`) |
-| R22 | Init (`core/display.c`, `steps/console-shells.c`) |
+| R22 | Init (`core/display.c`, `steps/display.c`, `steps/console-shells.c`, `sys/process.c`, `sys/console.c`) |
 | R23 | Init (`steps/display.c`) |
 | R24 | Init (`core/display.c`) |
 | R25 | Init (`core/display.c`) |
@@ -1047,9 +1064,11 @@ otherwise. The rules of display-core and scene-workers stand, with
 | 2026-11-19 | Helper common `capabilities`, `signals`, `step.h`, `carry.h`; both `main.cc`; Process helper `service` | `KeepOnly` takes `Power` values and `WatchStop` watches `SIGTERM` alone, so `main.cc` names no system constant; `Step` and `CarryStep` replace each helper's copies; the process helper watches its own `SIGCHLD` | spike-1 architecture-reviewer 2 and 4 |
 | 2026-11-19 | Process helper `processes`, `process_session`, `service`, Approach | `Sweep(ProcessOps &)` is the sweep both paths call; a connection's end sweeps only once its claim arrived; a quiet sweep takes one round | spike-1 architecture-reviewer 9, bug-reviewer 2, performance-reviewer 3 |
 | 2026-11-19 | Shared facts `runtime_layout`, Process helper `seat_wait` | `SeatFolderEntry(ids)` gives `seat/`'s row | spike-1 architecture-reviewer 10 |
+| 2026-11-19 | Display core `display_model` | `gone` is judged by whether the worker has held a window | spike-1 spec-reviewer 15, bug-reviewer 6 |
 | 2026-11-19 | Approach (allow-list) | `unlink` joins the x86-64 list | spike-1 spec-reviewer 16: musl uses it |
 | 2026-11-19 | Boundary rules | `helper-core-include` allows the helper's own `"core/…"` | spike-1 architecture-reviewer 8 |
 | 2026-11-19 | Line estimates | The spike's counts, margins and the cost of spike-1's changes | spike-1 architecture-reviewer 6 |
+| 2026-11-19 | Init `core/display.c`, `steps/display.c`, Testing | `display_ended` gives the signal of an end by a signal, and the step writes R22's line to the kernel log | spike-1 security-reviewer 2; the user's decision |
 | 2026-11-19 | Sandbox, Init `steps/display.c` | `sys/paths.c` defines Landlock's structs, constants and call numbers itself and asks `statx` for a folder; `RESOLVE_UNIX` is handled from ABI 9; the kernel config's `CONFIG_LSM` line is the merged default; init's signal line needs a new `console_log` and `process_reap_signal` in `sys/` and a `display_find` in core, the step-import allowlist unchanged; supersedes the row before's `display_ended` giving the signal | spike-2: S10 and the signal line built |
 | 2026-11-19 | Approach, Device helper `sandbox`, Testing (S10) | No rule for `/virtual/kernel`: `SandboxFolders` holds `dri/`, `input/` and `seat/`; the sandboxed test reads beneath the kernel stand-in and gets `EACCES`; S10 shows the lookup, hotplug and both kill rows still pass | spike-2 security-reviewer 1; the main agent's decision |
 | 2026-11-19 | Approach, Sandbox `sys/paths.c`, Testing (S10) | The handled set is the ABI table's widened by probing `landlock_create_ruleset` one bit at a time, so a right newer than the table is denied; S10 records the 7.3.3 header's last right | spike-2 security-reviewer 2: the table stopped at ABI 9 on an ABI 11 kernel |
@@ -1063,6 +1082,7 @@ otherwise. The rules of display-core and scene-workers stand, with
 | 2026-11-19 | Device helper `sandbox_folders`, `sandbox`, Testing | `OpenSandboxFolders` and `FolderMadeLater` move to `sys/sandbox_folders`, under the floor, tested over temporary folders | design-3 architecture-reviewer 3 |
 | 2026-11-19 | Helper common `serve`, both `main.cc`, Testing | `Serve` returns `ServeEnd`, `kFailed` with an errno or `kFatal`, in place of `ESTALE` as a sentinel | design-3 architecture-reviewer 4 |
 | 2026-11-19 | Display core `helper_link`, `helper_connection`, both clients, `display.cc`, State, Testing | `HelperLink` has `CloseSocket()`, `ClosePidFd()` and `Close()`; `SocketUnwatched()` and `PidFdUnwatched()` close what `display.cc` has unwatched; each client's pass-throughs and its `kConnected` work are listed | design-3 architecture-reviewer 5 |
+| 2026-11-19 | Traceability, Errors, Change log | R22's row names `steps/display.c`, `sys/process.c` and `sys/console.c`; Errors names `console_log`; spike-2's init row marks what it supersedes | design-3 architecture-reviewer 6 |
 | 2026-11-19 | Line estimates | The cost of design-3's changes, about 1,817 and 1,867 | design-3 architecture-reviewer 2, 3 and 4 |
 | 2026-11-20 | Display core `helper_connection`, `helper_read`, `process_client`, `shared/transport`, Process helper `processes`, Build, Boundary rules | Built as: `Ended`, `OnPidFd` and `OnTimer` take no `now` (the connection reads an injected `Clock`); `HelperConnectionBase` holds what names no interface and `HelperConnection<Iface>` the reads; `ConnectAtStart` takes an optional `confirm` that counts as part of the try, which `StartAtStart` fills with the empty claim and its reply; a refused `hello` or claim is `EPROTO` and a `kProtocolError` change; `Handle(Claim)` sweeps itself and a pid listed twice is `invalid`; `Receive` takes `flags`; `display-core` links the devices and processes codecs. Unattended decision: the option not chosen was the design's `now` argument on each call | batch 3 build: one source of time; the confirmation lets one deadline cover the retries and the wait |
 | 2026-11-20 | Device helper `sandbox_folders` | `OpenSandboxFolders` takes the devices folder as a third argument. Unattended decision: the option not chosen was to keep two arguments and loosen the boundary rule that keeps `sys/` from including `<solibre/paths.h>` or writing a path literal | batch 2 build: `sys/` may not name a path, so `main.cc` passes `SOLIBRE_PATH_VIRTUAL_DEVICES` |

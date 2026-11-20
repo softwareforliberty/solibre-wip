@@ -32,6 +32,7 @@
 #include "devices/screens.h"
 #include "drawing/draw_list.h"
 #include "drawing/theme.h"
+#include "protocol/processes.h"
 #include "protocol/seat.h"
 #include "render/cpu_renderer.h"
 #include "shared/devices.h"
@@ -55,7 +56,22 @@ constexpr RetryPolicy kRetry{100, 5000};  // R9
 constexpr std::size_t kFileLimit = 65536;
 constexpr std::string_view kCannotOpenResource = "cannot open resource";
 
+// The seat helper's name in the core's messages, until the two helpers
+// replace it (seat-helper-split).
+constexpr std::string_view kSeat = "seat";
+
 std::string Reason(int error) { return std::strerror(error); }
+
+// What the seat helper said, as the process helper's interface says it.
+protocol::processes::Reply AsProcesses(const protocol::seat::Reply &reply) {
+  return {static_cast<protocol::processes::ReplyStatus>(reply.status),
+          reply.value};
+}
+
+protocol::processes::Ended AsProcesses(const protocol::seat::Ended &ended) {
+  return {ended.pid, static_cast<protocol::processes::EndedHow>(ended.how),
+          ended.value};
+}
 
 // A settings file's text. A file that is there but can't be read is as
 // invalid as one with bad contents: its message, and the defaults.
@@ -150,7 +166,7 @@ std::expected<Candidate, std::string> TakeScreen(SeatClient &client,
     }
   }
   if (!chosen || !kept) {
-    return std::unexpected(client.Lost() ? LostHelperMessage()
+    return std::unexpected(client.Lost() ? LostHelperMessage(kSeat)
                                          : NoScreenMessage());
   }
   choice = *chosen;
@@ -239,7 +255,7 @@ class Core {
   // The helper may be gone behind another error: ask it first, so that the
   // message says so (R9).
   void FailOr(std::string message) {
-    Fail(client_.OnReadable() ? LostHelperMessage() : std::move(message));
+    Fail(client_.OnReadable() ? LostHelperMessage(kSeat) : std::move(message));
   }
 
   // Gives the model what the helper told: each answer with what it was asked
@@ -247,16 +263,18 @@ class Core {
   void TakeSeatEvents() {
     for (const SeatEvent &event : client_.TakeEvents()) {
       if (const auto *answer = std::get_if<SeatAnswer>(&event)) {
-        model_.OnSeatReply(answer->purpose, answer->reply, Now());
+        model_.OnProcessReply(answer->purpose, AsProcesses(answer->reply),
+                              Now());
       } else {
-        model_.OnEnded(std::get<protocol::seat::Ended>(event), Now());
+        model_.OnEnded(AsProcesses(std::get<protocol::seat::Ended>(event)),
+                       Now());
       }
     }
   }
 
   void OnHelper() {
     if (client_.OnReadable()) {
-      Fail(LostHelperMessage());
+      Fail(LostHelperMessage(kSeat));
       return;
     }
     TakeSeatEvents();
@@ -303,7 +321,7 @@ class Core {
       model_.OnInput(event, Now());
     }
     if (client_.Lost()) {
-      Fail(LostHelperMessage());
+      Fail(LostHelperMessage(kSeat));
       return;
     }
     TakeSeatEvents();
@@ -573,7 +591,7 @@ std::optional<std::string> RunDisplay() {
   inputs.parcel = *std::move(parcel);
   auto client = SeatClient::Connect(HelperSocket(), kRetry);
   if (!client) {
-    return CannotReachHelperMessage(Reason(client.error()));
+    return CannotReachHelperMessage(kSeat, Reason(client.error()));
   }
   // The helper's `hello` has arrived (R16).
   const auto listener = OpenAppSocket();

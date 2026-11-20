@@ -298,7 +298,12 @@ developer, through `make run` and `make smoke-test`.
   failure definition hold for each of the three. Each is started again when
   it ends, no sooner than 1 second after its previous start. Three quick
   ends in a row of any one of them are a display failure. After a failure,
-  each that runs gets `SIGTERM`.
+  each that runs gets `SIGTERM`. When one ends by a signal, init writes
+  `init: the device helper ended by signal <n>`, `init: the process helper
+  ended by signal <n>` or `init: the display core ended by signal <n>` to
+  the kernel log at its default level, which console-shell R42 keeps off
+  the consoles, as the display's messages are, in place of display-core
+  R33's silence; an exit, with any status, still prints nothing.
 - **R23:** A start failure prints `init: cannot start the device helper:
   <strerror>`, `init: cannot start the process helper: <strerror>` or
   display-core R34's core line.
@@ -352,7 +357,8 @@ developer, through `make run` and `make smoke-test`.
     ends the connection and keeps running, a helper message the core
     rejects, a `hello` or reply that doesn't arrive in time, and a helper
     that ends with messages the core hasn't read;
-  - init's supervision of the three (R22 to R25), against its fakes.
+  - init's supervision of the three (R22 to R25), against its fakes,
+    including the line for an end by a signal and none for an exit.
 - **R31:** In gui.md:
   - "The seat helper holds the root powers" names the two helpers, the
     jobs and powers of each, the device helper's confinement (R5, R6) with
@@ -455,6 +461,7 @@ about the seat helper, and scene-workers' helper row.
 | core | `display-core: device helper: <problem>`, `display-core: process helper: <problem>` | exits 1 (R16) |
 | core | `display-core: worker <pid> ended: gone` | R20 |
 | init | `init: cannot start the device helper: <strerror>`, and the same for `the process helper` | a display failure |
+| init | `init: the device helper ended by signal <n>`, and the same for `the process helper` and `the display core`, in the kernel log | as R22 says |
 
 ### Sandbox path rules
 
@@ -493,7 +500,7 @@ holds as this table says.
 | display-core R8; scene-workers R15 | R5 and R6; R14 |
 | display-core R9; scene-workers R16 | R15 to R17, R21 |
 | display-core R10, R12, R13 | the core with the device helper; R18, R21 |
-| display-core R32 to R37 | R22 to R25 |
+| display-core R32 to R37 | R22 to R25; R33's "prints nothing when either … ends" holds only for an exit (R22) |
 | display-core R46; scene-workers R64 | R30 |
 | display-core R47, R48; scene-workers R58 | R28, R29 |
 | display-core R59 | init disables Ctrl-Alt-Del before it starts the device helper (R22) |
@@ -782,12 +789,15 @@ None.
 | 2026-11-19 | R19 | A claim reply other than `ok` is a protocol error | spike-1 spec-reviewer 13, bug-reviewer 4 |
 | 2026-11-19 | R12, R20, Assumptions | A helper lets a started process run only after its `ok`; `gone` for a worker that never held a window is a crash | spike-1 spec-reviewer 15, bug-reviewer 6: a worker stopped at its gate by a helper crash closed its app |
 | 2026-11-19 | Summary | The device helper holds `CAP_CHOWN` until its socket is bound | spike-1 spec-reviewer 18 |
+| 2026-11-19 | R22, R30, Messages, Requirement map, Assumptions | Init writes `init: the … ended by signal <n>` to the kernel log when the core or either helper ends by a signal, in place of display-core R33's silence for those ends | spike-1 security-reviewer 2; the user's decision |
 | 2026-11-19 | Assumptions | User decision entries record the removal right in `seat/` and the process helper's confinement | the user's answers to the designer's spike-1 points 1 and 4 |
 | 2026-11-19 | R35, R30, Assumptions | No path rule reads beneath `/virtual/kernel`; such a read fails with `EACCES`, the sandboxed test shows it, and the powers and path-rules decisions say so | spike-2 security-reviewer 1: the lookup never used the right, which reached sysfs's device ports and framebuffer |
 | 2026-11-19 | R35, R30, Messages | An `EACCES` open beneath a `dri/` or `input/` that had no rule or was removed since the start makes the device helper print `<path> was made after its start` and exit 1, so its restart's rules name the new folder | spike-2 bug-reviewer 3: devtmpfs removes an emptied folder and makes a new one, which no rule names, so hotplug failed until a restart |
+| 2026-11-19 | Messages | Init's signal line's Then is "as R22 says" | spike-2 spec-reviewer 6: a third quick end or a display failure restarts nothing |
 | 2026-11-19 | Assumptions | A User decision entry records the exit when a device folder is made after the start | spike-2 bug-reviewer 3; the user's decision |
 | 2026-11-19 | R37, Scope, R32, Requirement map, Smoke test, Assumptions | `sandbox-check` gains a seventh case, writing no file, that shows R35's refusals and an allowed open on Solibre's kernel; process-identities' cases and both `sandbox` rows map to it; a User decision entry records it | spike-2 spec-reviewer 1: the spike's case was in no spec and created a file; the user's decision |
 | 2026-11-19 | Q1 | The 80% gcovr branch floor also covers the sandbox's path rules (R36); R37's case, booted only, is left out as `sandbox-check`'s six are | spec-5 spec-reviewer 1: the new C was under no floor |
 | 2026-11-19 | R15 | The last try's error is named: the connect's own, `ECONNRESET` for an end before the `hello` or the first claim's reply, `ETIMEDOUT` for a late one | spec-5 spec-reviewer 2 |
+| 2026-11-19 | R22 | Init's signal line is written at the kernel log's default level, which console-shell R42 keeps off the consoles | spec-5 spec-reviewer 3 |
 | 2026-11-19 | R5 | The device helper's opens include `/virtual/devices/dri` and `/virtual/devices/input`, for its path rules | spec-5 spec-reviewer 4 |
 | 2026-11-19 | Change log | Three rows of spike-1's changes name R30, which they also changed | spec-5 spec-reviewer 5 |

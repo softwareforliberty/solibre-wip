@@ -23,11 +23,11 @@
 #include "messages.h"
 #include "overloaded.h"
 #include "pixels.h"
-#include "protocol/seat.h"
+#include "process_queue.h"
+#include "protocol/processes.h"
 #include "protocol/worker.h"
 #include "router.h"
 #include "scene.h"
-#include "seat_queue.h"
 #include "session.h"
 #include "window_record.h"
 #include "windows.h"
@@ -37,7 +37,7 @@ namespace solibre::display {
 
 namespace {
 
-namespace seat = protocol::seat;
+namespace processes = protocol::processes;
 namespace worker = protocol::worker;
 
 constexpr std::uint8_t kSigKill = 9;
@@ -95,12 +95,14 @@ void DisplayModel::SetStartup(std::vector<std::string> titles) {
   startup_ = StartupQueue(std::move(titles));
 }
 
-void DisplayModel::OnSeatReply(const SeatPurpose &purpose,
-                               const seat::Reply &reply, Millis now) {
+void DisplayModel::OnProcessReply(const ProcessPurpose &purpose,
+                                  const processes::Reply &reply, Millis now) {
   now_ = now;
   if (const auto *client = std::get_if<StartsTestClient>(&purpose)) {
     const std::string *title = startup_.Title(client->entry);
-    if (reply.status != seat::ReplyStatus::kOk && title != nullptr) {
+    if (reply.status == processes::ReplyStatus::kOk) {
+      client_pids_.insert(static_cast<std::int32_t>(reply.value));
+    } else if (title != nullptr) {
       output_->Print(CannotStartTestClientMessage(
           *title, output_->Reason(static_cast<int>(reply.value))));
     }
@@ -113,7 +115,7 @@ void DisplayModel::OnSeatReply(const SeatPurpose &purpose,
     return;
   }
   const WorkerId id = state->Id();
-  if (reply.status != seat::ReplyStatus::kOk) {
+  if (reply.status != processes::ReplyStatus::kOk) {
     output_->Print(CannotStartWorkerMessage(
         output_->Reason(static_cast<int>(reply.value))));
     FailStart(state->App(), id);
@@ -121,7 +123,8 @@ void DisplayModel::OnSeatReply(const SeatPurpose &purpose,
   }
   state->SetPid(static_cast<std::int32_t>(reply.value));
   if (state->Killing() != Kill::kNone) {
-    output_->Request(SignalsWorker{id}, seat::Signal{state->Pid(), kSigKill});
+    output_->Request(SignalsWorker{id},
+                     processes::Signal{state->Pid(), kSigKill});
     return;
   }
   // The opening messages are one send for the sync.
@@ -156,7 +159,8 @@ void DisplayModel::KillWorker(WorkerId id, Kill kind) {
   }
   state->MarkKill(kind);
   if (state->Pid() != 0) {
-    output_->Request(SignalsWorker{id}, seat::Signal{state->Pid(), kSigKill});
+    output_->Request(SignalsWorker{id},
+                     processes::Signal{state->Pid(), kSigKill});
   }
 }
 
@@ -213,13 +217,35 @@ void DisplayModel::OnChannelClosed(WorkerId id) {
   KillWorker(id, Kill::kCrash);
 }
 
-void DisplayModel::OnEnded(const seat::Ended &ended, Millis now) {
+processes::Claim DisplayModel::HeldProcesses() const {
+  processes::Claim claim;
+  for (const WorkerState &state : workers_.All()) {
+    if (state.Pid() != 0) {
+      claim.workers.push_back(processes::Process{state.Pid()});
+    }
+  }
+  for (const std::int32_t pid : client_pids_) {
+    claim.apps.push_back(processes::Process{pid});
+  }
+  return claim;
+}
+
+void DisplayModel::OnEnded(const processes::Ended &reported, Millis now) {
   now_ = now;
-  const WorkerState *state = workers_.FindByPid(ended.pid);
+  client_pids_.erase(reported.pid);
+  const WorkerState *state = workers_.FindByPid(reported.pid);
   if (state == nullptr) {
     return;
   }
   const WorkerId id = state->Id();
+  // R20: a worker that is `gone` exited with status 0 when it has held a
+  // window and holds none now, and crashed otherwise.
+  processes::Ended ended = reported;
+  if (ended.how == processes::EndedHow::kGone && state->HeldWindow() &&
+      !HoldsWindowOf(id)) {
+    ended.how = processes::EndedHow::kExited;
+    ended.value = 0;
+  }
   const Kill kill = state->Killing();
   const AppId app = state->App();
   output_->RemoveReconnectSocket(ended.pid);
@@ -232,7 +258,7 @@ void DisplayModel::OnEnded(const seat::Ended &ended, Millis now) {
     // The app is gone, or has no window: what it was awaited to show goes too.
     RemoveAppWindows(app);
     apps_.Remove(app);
-  } else if (kill == Kill::kNone && ended.how == seat::EndedHow::kExited &&
+  } else if (kill == Kill::kNone && ended.how == processes::EndedHow::kExited &&
              ended.value == 0) {
     RemoveAppWindows(app);
     apps_.Remove(app);
@@ -242,7 +268,7 @@ void DisplayModel::OnEnded(const seat::Ended &ended, Millis now) {
   }
 }
 
-void DisplayModel::OnCrash(AppId app, const seat::Ended &ended) {
+void DisplayModel::OnCrash(AppId app, const processes::Ended &ended) {
   output_->Print(WorkerEndedMessage(ended.pid, ended.how, ended.value));
   if (apps_.RecordCrash(app, now_)) {
     output_->Print(KeepsFailingMessage(apps_.Find(app)->peer_pid));

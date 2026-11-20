@@ -95,6 +95,9 @@ class WorkerState {
 
   /// The worker sent a checked `window`.
   void OnWindow(const protocol::worker::Window &window);
+  /// Whether the worker has ever held a window, which R20's `gone` is judged
+  /// by.
+  [[nodiscard]] bool HeldWindow() const { return held_window_; }
 
   /// The worker sent a checked `window-gone`: its id is free again and its
   /// buffers are closed.
@@ -182,6 +185,7 @@ class WorkerState {
   std::int32_t pid_ = 0;
   bool agreed_ = false;
   bool app_gone_ = false;
+  bool held_window_ = false;
   bool unresponsive_ = false;
   Kill kill_ = Kill::kNone;
 };

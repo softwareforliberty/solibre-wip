@@ -2,6 +2,7 @@
 //
 // The purposes of the requests to the seat helper, matched to its replies in
 // the order they were sent.
+#include "core/process_queue.h"
 #include "core/seat_queue.h"
 
 #include <optional>

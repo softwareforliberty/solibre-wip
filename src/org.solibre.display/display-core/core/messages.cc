@@ -5,22 +5,42 @@
 #include <string>
 #include <string_view>
 
-#include "protocol/seat.h"
+#include "protocol/processes.h"
 
 namespace solibre::display {
 namespace {
 
 constexpr std::string_view kPrefix = "display-core: ";
 
-}  // namespace
-
-std::string CannotReachHelperMessage(std::string_view reason) {
-  return std::string(kPrefix) +
-         "cannot reach the seat helper: " + std::string(reason);
+// How a process ended, in the words of R47 and R20.
+std::string EndedText(protocol::processes::EndedHow how, std::int32_t value) {
+  switch (how) {
+    case protocol::processes::EndedHow::kGone:
+      return "gone";
+    case protocol::processes::EndedHow::kExited:
+      return "exited " + std::to_string(value);
+    case protocol::processes::EndedHow::kKilled:
+      break;
+  }
+  return "killed by signal " + std::to_string(value);
 }
 
-std::string LostHelperMessage() {
-  return std::string(kPrefix) + "lost the seat helper";
+}  // namespace
+
+std::string CannotReachHelperMessage(std::string_view helper,
+                                     std::string_view reason) {
+  return std::string(kPrefix) + "cannot reach the " + std::string(helper) +
+         " helper: " + std::string(reason);
+}
+
+std::string LostHelperMessage(std::string_view helper) {
+  return std::string(kPrefix) + "lost the " + std::string(helper) + " helper";
+}
+
+std::string HelperProblemMessage(std::string_view helper,
+                                 std::string_view problem) {
+  return std::string(kPrefix) + std::string(helper) +
+         " helper: " + std::string(problem);
 }
 
 std::string NoScreenMessage() {
@@ -66,13 +86,11 @@ std::string WorkerMissedDeadlinesMessage(std::int32_t pid) {
          " missed its frame deadlines; restarting it";
 }
 
-std::string WorkerEndedMessage(std::int32_t pid, protocol::seat::EndedHow how,
+std::string WorkerEndedMessage(std::int32_t pid,
+                               protocol::processes::EndedHow how,
                                std::int32_t value) {
-  const std::string what = how == protocol::seat::EndedHow::kExited
-                               ? "exited " + std::to_string(value)
-                               : "killed by signal " + std::to_string(value);
   return std::string(kPrefix) + "worker " + std::to_string(pid) +
-         " ended: " + what;
+         " ended: " + EndedText(how, value);
 }
 
 std::string KeepsFailingMessage(std::int32_t peer_pid) {

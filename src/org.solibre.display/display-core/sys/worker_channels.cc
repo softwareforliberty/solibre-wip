@@ -22,10 +22,12 @@
 
 #include "core/display_model.h"
 #include "core/pixels.h"
+#include "core/process_queue.h"
 #include "core/seat_queue.h"
 #include "core/windows.h"
 #include "drawing/draw_list.h"
 #include "drawing/theme.h"
+#include "protocol/processes.h"
 #include "protocol/seat.h"
 #include "protocol/worker.h"
 #include "shared/sealed.h"
@@ -235,11 +237,12 @@ void WorkerChannels::SendTheme(WorkerId worker, wire::ThemeVariant variant) {
   }
 }
 
-void WorkerChannels::Request(SeatPurpose purpose,
-                             const protocol::seat::Signal &signal) {
+void WorkerChannels::Request(ProcessPurpose purpose,
+                             const protocol::processes::Signal &signal) {
   // A helper that can't be written to is lost, which the loop finds out when
   // it reads the helper's socket.
-  [[maybe_unused]] const auto sent = helper_->Signal(purpose, signal);
+  [[maybe_unused]] const auto sent = helper_->Signal(
+      purpose, protocol::seat::Signal{signal.pid, signal.signal});
 }
 
 void WorkerChannels::RemoveReconnectSocket(std::int32_t pid) {

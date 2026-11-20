@@ -22,6 +22,7 @@
 #include "../../../support/check.h"
 #include "../../expect.h"
 #include "../../socket_io.h"
+#include "core/process_queue.h"
 #include "core/seat_queue.h"
 #include "failed_with.h"
 #include "open_path.h"

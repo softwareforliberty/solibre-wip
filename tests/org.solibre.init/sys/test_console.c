@@ -1,4 +1,4 @@
-/* Covers: console-shell R27, R41; display-core R35 */
+/* Covers: console-shell R27, R41; display-core R35; seat-helper-split R22 */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -530,6 +530,55 @@ static void flush_input_skips_a_console_that_does_not_open(void)
 	console_flush_input_from(DEV, "null"); /* opens, but is no terminal */
 }
 
+/* The whole of the file at path, up to size bytes, as a string. */
+static void read_all(const char *path, char *out, size_t size)
+{
+	int fd = open(path, O_RDONLY | O_CLOEXEC);
+	ssize_t got = fd < 0 ? -1 : read(fd, out, size - 1);
+
+	out[got < 0 ? 0 : got] = '\0';
+	if (fd >= 0)
+		close(fd);
+}
+
+static void log_writes_one_init_line_to_the_kernel_log(void)
+{
+	char kmsg[300];
+	char got[LINE_BYTES];
+
+	scratch_path_under(root, kmsg, sizeof(kmsg), "kmsg");
+	scratch_write_file(kmsg, "");
+
+	console_log(kmsg, "the device helper ended by signal %d", 9);
+
+	read_all(kmsg, got, sizeof(got));
+	CHECK_STR(got, "init: the device helper ended by signal 9\n");
+}
+
+static void log_cuts_a_long_line_and_still_ends_it_with_a_newline(void)
+{
+	char kmsg[300];
+	char got[LINE_BYTES * 2];
+	char text[LINE_BYTES];
+
+	scratch_path_under(root, kmsg, sizeof(kmsg), "kmsg-long");
+	scratch_write_file(kmsg, "");
+	memset(text, 'x', sizeof(text) - 1);
+	text[sizeof(text) - 1] = '\0';
+
+	console_log(kmsg, "%s", text);
+
+	read_all(kmsg, got, sizeof(got));
+	CHECK(strncmp(got, "init: xxx", 9) == 0);
+	CHECK(got[strlen(got) - 1] == '\n');
+	CHECK(strlen(got) < LINE_BYTES);
+}
+
+static void log_skips_a_kernel_log_that_does_not_open(void)
+{
+	console_log("/no/such/kmsg", "nothing to write to");
+}
+
 int main(int argc, char **argv)
 {
 	scratch_enter(root, sizeof(root), "console", argc, argv);
@@ -559,5 +608,8 @@ int main(int argc, char **argv)
 	flush_input_leaves_input_typed_afterwards();
 	flush_input_closes_its_descriptor_when_it_is_zero();
 	flush_input_skips_a_console_that_does_not_open();
+	log_writes_one_init_line_to_the_kernel_log();
+	log_cuts_a_long_line_and_still_ends_it_with_a_newline();
+	log_skips_a_kernel_log_that_does_not_open();
 	return check_status();
 }

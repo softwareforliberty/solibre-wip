@@ -69,6 +69,7 @@ struct fake {
 	int next_pid;	       // the pid the next successful spawn gets
 	int reaped[FAKE_SCRIPT]; // what process_reap() returns, in order
 	long long reaped_at_ms[FAKE_SCRIPT]; // when each can first be reaped
+	int reaped_signal[FAKE_SCRIPT];	     // the signal that ended each, or 0
 	size_t reaped_len;
 	size_t reaped_pos;
 	bool reap_echild; // process_reap() gives -ECHILD once reaped is spent
@@ -87,6 +88,7 @@ struct fake {
 
 	char message[512]; // the boot failure text
 	char said[2048];   // console lines, each ending in a newline
+	char logged[1024]; // kernel log lines: the device, a space, the text
 	char calls[2048];  // one line per call that changes the system
 	char events[4096]; // said, read, listed and called, in the order run
 	bool events_full;  // an event didn't fit in events

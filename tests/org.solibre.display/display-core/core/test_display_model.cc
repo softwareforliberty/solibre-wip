@@ -1,3 +1,4 @@
+// Covers: seat-helper-split R19, R20
 // Covers: scene-workers R17, R18, R19, R28, R34, R35, R37, R39, R40, R41,
 // R42, R44, R45, R46, R47
 //
@@ -26,15 +27,15 @@
 #include "core/input_events.h"
 #include "core/messages.h"
 #include "core/pixels.h"
+#include "core/process_queue.h"
 #include "core/scene.h"
-#include "core/seat_queue.h"
 #include "core/session.h"
 #include "core/windows.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
 #include "drawing/roles.h"
 #include "drawing/theme.h"
-#include "protocol/seat.h"
+#include "protocol/processes.h"
 #include "protocol/worker.h"
 
 // The ids, sizes and times are the cases' own.
@@ -55,8 +56,8 @@ using solibre::display::PixelSize;
 using solibre::display::PixelView;
 using solibre::display::PointerAbsolute;
 using solibre::display::PointerButton;
+using solibre::display::ProcessPurpose;
 using solibre::display::ScreenGeometry;
-using solibre::display::SeatPurpose;
 using solibre::display::SignalsWorker;
 using solibre::display::StartsTestClient;
 using solibre::display::StartsWorker;
@@ -65,7 +66,7 @@ using solibre::display::WorkerEndedMessage;
 using solibre::display::WorkerId;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::SampleTheme;
-namespace seat = solibre::display::protocol::seat;
+namespace processes = solibre::display::protocol::processes;
 namespace worker = solibre::display::protocol::worker;
 
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
@@ -76,8 +77,8 @@ struct Sent {
 };
 
 struct Requested {
-  SeatPurpose purpose;
-  seat::Signal signal;
+  ProcessPurpose purpose;
+  processes::Signal signal;
 };
 
 class FakeOutput final : public CoreOutput {
@@ -96,7 +97,8 @@ class FakeOutput final : public CoreOutput {
     starts.emplace_back(app, id);
     return {};
   }
-  void Request(SeatPurpose purpose, const seat::Signal &signal) override {
+  void Request(ProcessPurpose purpose,
+               const processes::Signal &signal) override {
     requests.push_back({purpose, signal});
   }
   std::expected<void, int> StartTestClient(std::size_t entry,
@@ -226,10 +228,10 @@ class Rig {
   WorkerId Connect(std::int32_t peer, bool settle = true) {
     Adopt(peer);
     const WorkerId id = output.starts.back().second;
-    model.OnSeatReply(StartsWorker{id},
-                      seat::Reply{seat::ReplyStatus::kOk,
-                                  static_cast<std::uint32_t>(100 + id)},
-                      0);
+    model.OnProcessReply(StartsWorker{id},
+                         processes::Reply{processes::ReplyStatus::kOk,
+                                          static_cast<std::uint32_t>(100 + id)},
+                         0);
     model.OnWorker(id, worker::Hello{1, 1}, 0);
     if (settle) {
       Settle(id);
@@ -299,8 +301,8 @@ class Rig {
   WorkerId Start(std::uint32_t pid) {
     Adopt();
     const WorkerId id = output.starts.at(0).second;
-    model.OnSeatReply(StartsWorker{id},
-                      seat::Reply{seat::ReplyStatus::kOk, pid}, 0);
+    model.OnProcessReply(StartsWorker{id},
+                         processes::Reply{processes::ReplyStatus::kOk, pid}, 0);
     return id;
   }
 
@@ -308,17 +310,18 @@ class Rig {
   // one was started, is given its pid and its `hello`.
   WorkerId Crash(WorkerId id, std::int64_t now = 0) {
     const std::size_t starts = output.starts.size();
-    model.OnEnded(seat::Ended{static_cast<std::int32_t>(100 + id),
-                              seat::EndedHow::kKilled, 11},
+    model.OnEnded(processes::Ended{static_cast<std::int32_t>(100 + id),
+                                   processes::EndedHow::kKilled, 11},
                   now);
     if (output.starts.size() == starts) {
       return 0;
     }
     const WorkerId next = output.starts.back().second;
-    model.OnSeatReply(StartsWorker{next},
-                      seat::Reply{seat::ReplyStatus::kOk,
-                                  static_cast<std::uint32_t>(100 + next)},
-                      now);
+    model.OnProcessReply(
+        StartsWorker{next},
+        processes::Reply{processes::ReplyStatus::kOk,
+                         static_cast<std::uint32_t>(100 + next)},
+        now);
     model.OnWorker(next, worker::Hello{1, 1}, now);
     Settle(next, now);
     return next;
@@ -419,8 +422,9 @@ void TestAWorkerThatCannotBeStartedIsAnErrorReply() {
 void TestTheHelpersErrorReplyClosesTheAppToo() {
   Rig rig;
   const AppId app = rig.Adopt();
-  rig.model.OnSeatReply(StartsWorker{rig.output.starts.at(0).second},
-                        seat::Reply{seat::ReplyStatus::kError, 12}, 0);
+  rig.model.OnProcessReply(StartsWorker{rig.output.starts.at(0).second},
+                           processes::Reply{processes::ReplyStatus::kError, 12},
+                           0);
   ExpectTheAppClosedWithError12(rig, app);
 }
 
@@ -429,8 +433,8 @@ void TestTheOpeningMessagesAreOneSendWithOneSync() {
   rig.Adopt();
   const WorkerId id = rig.output.starts.at(0).second;
   CHECK(rig.output.sent.empty());
-  rig.model.OnSeatReply(StartsWorker{id},
-                        seat::Reply{seat::ReplyStatus::kOk, 321}, 50);
+  rig.model.OnProcessReply(
+      StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 321}, 50);
   CHECK(rig.output.Of<worker::Hello>().size() == 1);
   CHECK(rig.output.Of<worker::Start>().at(0).session == 0);
   CHECK(rig.output.themes == std::vector<WorkerId>{id});
@@ -499,17 +503,20 @@ void TestAnErrorReplyForATestClientIsPrintedWithItsTitle() {
   Rig rig;
   rig.model.SetStartup({"One", "Two"});
   rig.model.OnTime(0);
-  rig.model.OnSeatReply(StartsTestClient{0},
-                        seat::Reply{seat::ReplyStatus::kOk, 700}, 0);
+  rig.model.OnProcessReply(StartsTestClient{0},
+                           processes::Reply{processes::ReplyStatus::kOk, 700},
+                           0);
   CHECK(rig.output.printed.empty());
-  rig.model.OnSeatReply(StartsTestClient{0},
-                        seat::Reply{seat::ReplyStatus::kError, 13}, 0);
+  rig.model.OnProcessReply(StartsTestClient{0},
+                           processes::Reply{processes::ReplyStatus::kError, 13},
+                           0);
   CHECK(rig.output.printed ==
         std::vector<std::string>{
             "display-core: cannot start the test client \"One\": error 13"});
   // A reply for an entry the file doesn't have prints nothing.
-  rig.model.OnSeatReply(StartsTestClient{9},
-                        seat::Reply{seat::ReplyStatus::kError, 13}, 0);
+  rig.model.OnProcessReply(StartsTestClient{9},
+                           processes::Reply{processes::ReplyStatus::kError, 13},
+                           0);
   CHECK(rig.output.printed.size() == 1);
 }
 
@@ -761,7 +768,7 @@ void TestAQuietEndErasesTheAppAndMakesRoom() {
   const WorkerId id = rig.Connect(5);
   rig.model.OnWorker(id, worker::AppGone{}, 0);
   CHECK(rig.model.AppCount() == 1);
-  rig.model.OnEnded(seat::Ended{101, seat::EndedHow::kKilled, 9}, 10);
+  rig.model.OnEnded(processes::Ended{101, processes::EndedHow::kKilled, 9}, 10);
   CHECK(rig.model.AppCount() == 0);
   CHECK(rig.model.WorkerCount() == 0);
   CHECK(rig.output.printed.empty());
@@ -1099,7 +1106,7 @@ void TestAWorkerWithNoSyncOutstandingIsNotChecked() {
 void TestAnExitOfZeroRemovesTheWindowsAndClosesTheCopy() {
   Rig rig;
   rig.ConnectWithWindow();
-  rig.model.OnEnded(seat::Ended{101, seat::EndedHow::kExited, 0}, 10);
+  rig.model.OnEnded(processes::Ended{101, processes::EndedHow::kExited, 0}, 10);
   CHECK(rig.model.Windows().BottomToTop().empty());
   CHECK(rig.output.closed == std::vector<AppId>{1});
   CHECK(rig.model.AppCount() == 0);
@@ -1126,7 +1133,7 @@ void TestACrashPrintsItsLineAndStartsANewWorkerAtOnce() {
 void TestAnExitWithAStatusIsACrashToo() {
   Rig rig;
   rig.Connect(5);
-  rig.model.OnEnded(seat::Ended{101, seat::EndedHow::kExited, 3}, 10);
+  rig.model.OnEnded(processes::Ended{101, processes::EndedHow::kExited, 3}, 10);
   CHECK(rig.output.printed ==
         std::vector<std::string>{"display-core: worker 101 ended: exited 3"});
   CHECK(rig.output.starts.size() == 2);
@@ -1207,7 +1214,7 @@ void TestAnExitOfZeroAfterTheCoreKilledTheWorkerIsStillACrash() {
   Rig rig;
   const WorkerId id = rig.Connect(5);
   rig.model.OnWorker(id, worker::WindowGone{9}, 0);
-  rig.model.OnEnded(seat::Ended{101, seat::EndedHow::kExited, 0}, 10);
+  rig.model.OnEnded(processes::Ended{101, processes::EndedHow::kExited, 0}, 10);
   CHECK(rig.output.printed.back() ==
         "display-core: worker 101 ended: exited 0");
   CHECK(rig.output.starts.size() == 2);
@@ -1292,7 +1299,7 @@ void TestEveryEndRemovesTheReconnectSocket() {
   Rig rig;
   const WorkerId id = rig.Connect(5);
   rig.model.OnWorker(id, worker::AppGone{}, 0);
-  rig.model.OnEnded(seat::Ended{101, seat::EndedHow::kKilled, 9}, 10);
+  rig.model.OnEnded(processes::Ended{101, processes::EndedHow::kKilled, 9}, 10);
   CHECK(rig.output.removed_sockets == std::vector<std::int32_t>{101});
   const WorkerId other = rig.Connect(6);
   static_cast<void>(rig.Crash(other, 20));
@@ -1302,7 +1309,7 @@ void TestEveryEndRemovesTheReconnectSocket() {
 void TestAnEndOfAProcessTheCoreDoesNotKnowChangesNothing() {
   Rig rig;
   static_cast<void>(rig.Connect(5));
-  rig.model.OnEnded(seat::Ended{999, seat::EndedHow::kKilled, 9}, 10);
+  rig.model.OnEnded(processes::Ended{999, processes::EndedHow::kKilled, 9}, 10);
   CHECK(rig.output.removed_sockets.empty());
   CHECK(rig.output.printed.empty());
   CHECK(rig.model.WorkerCount() == 1);
@@ -1332,8 +1339,9 @@ void TestAnErrorReplyClosesTheWorkersChannel() {
   Rig rig;
   rig.Adopt();
   const WorkerId id = rig.output.starts.at(0).second;
-  rig.model.OnSeatReply(StartsWorker{id},
-                        seat::Reply{seat::ReplyStatus::kError, 11}, 0);
+  rig.model.OnProcessReply(StartsWorker{id},
+                           processes::Reply{processes::ReplyStatus::kError, 11},
+                           0);
   CHECK(rig.output.closed_channels == std::vector<WorkerId>{id});
 }
 
@@ -1441,7 +1449,7 @@ void TestACrashKilledWorkerWhoseLastWindowIsRemovedStartsNoWorkerButSaysItEnded(
   CHECK(rig.output.starts.size() == 1);
   CHECK(rig.output.printed.size() == 2);
   CHECK(rig.output.printed.back() ==
-        WorkerEndedMessage(PidOf(id), seat::EndedHow::kKilled, 11));
+        WorkerEndedMessage(PidOf(id), processes::EndedHow::kKilled, 11));
   CHECK(rig.model.AppCount() == 0);
 }
 
@@ -1450,7 +1458,8 @@ void TestAnAppThatEndsAfterACrashTakesItsOldWindowsWithIt() {
   const WorkerId id = rig.ConnectWithWindow();
   const WorkerId next = rig.Crash(id, 100);
   rig.model.OnWorker(next, worker::AppGone{}, 200);
-  rig.model.OnEnded(seat::Ended{PidOf(next), seat::EndedHow::kKilled, 9}, 300);
+  rig.model.OnEnded(
+      processes::Ended{PidOf(next), processes::EndedHow::kKilled, 9}, 300);
   CHECK(rig.model.Windows().BottomToTop().empty());
   CHECK(rig.model.AppCount() == 0);
 }
@@ -1540,10 +1549,111 @@ void TestTheRecordIsInDevicePixelsAtScaleTwo() {
         std::vector<std::string>{"101 1 80 144 400 200 1 ok w\n"});
 }
 
+void TestAHeldProcessIsAWorkerWithAPidOrATestClientNotYetEnded() {
+  Rig rig;
+  rig.model.SetStartup({"One", "Two"});
+  rig.model.OnTime(0);
+  CHECK(rig.model.HeldProcesses().workers.empty());
+  CHECK(rig.model.HeldProcesses().apps.empty());
+  rig.model.OnProcessReply(StartsTestClient{0},
+                           processes::Reply{processes::ReplyStatus::kOk, 700},
+                           0);
+  const WorkerId id = rig.Connect(5);
+  const auto held = rig.model.HeldProcesses();
+  CHECK(held.workers.size() == 1);
+  CHECK(held.workers.at(0).pid == static_cast<std::int32_t>(100 + id));
+  CHECK(held.apps.size() == 1);
+  CHECK(held.apps.at(0).pid == 700);
+}
+
+void TestAWorkerWithNoPidYetIsNotHeld() {
+  Rig rig;
+  rig.Adopt();
+  CHECK(rig.model.WorkerCount() == 1);
+  CHECK(rig.model.HeldProcesses().workers.empty());
+}
+
+void TestATestClientThatFailedToStartIsNotHeld() {
+  Rig rig;
+  rig.model.SetStartup({"One"});
+  rig.model.OnTime(0);
+  rig.model.OnProcessReply(StartsTestClient{0},
+                           processes::Reply{processes::ReplyStatus::kError, 13},
+                           0);
+  CHECK(rig.model.HeldProcesses().apps.empty());
+}
+
+void TestATestClientIsHeldUntilItsEnded() {
+  Rig rig;
+  rig.model.SetStartup({"One"});
+  rig.model.OnTime(0);
+  rig.model.OnProcessReply(StartsTestClient{0},
+                           processes::Reply{processes::ReplyStatus::kOk, 700},
+                           0);
+  rig.model.OnEnded(processes::Ended{700, processes::EndedHow::kExited, 0}, 5);
+  CHECK(rig.model.HeldProcesses().apps.empty());
+}
+
+void TestAWorkerThatEndedIsNoLongerHeld() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  CHECK(rig.model.HeldProcesses().workers.size() == 1);
+  rig.model.OnEnded(processes::Ended{static_cast<std::int32_t>(100 + id),
+                                     processes::EndedHow::kExited, 0},
+                    10);
+  CHECK(rig.model.HeldProcesses().workers.empty());
+}
+
+void TestAGoneWorkerThatHeldAWindowAndHoldsNoneExitedWithStatusZero() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.model.OnWorker(id, worker::WindowGone{1}, 5);
+  CHECK(rig.model.Windows().BottomToTop().empty());
+  rig.model.OnEnded(processes::Ended{static_cast<std::int32_t>(100 + id),
+                                     processes::EndedHow::kGone, 0},
+                    10);
+  CHECK(rig.output.printed.empty());
+  CHECK(rig.output.closed == std::vector<AppId>{1});
+  CHECK(rig.model.AppCount() == 0);
+  CHECK(rig.output.starts.size() == 1);
+}
+
+void TestAGoneWorkerThatStillHoldsAWindowCrashed() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.model.OnEnded(processes::Ended{static_cast<std::int32_t>(100 + id),
+                                     processes::EndedHow::kGone, 0},
+                    10);
+  CHECK(rig.output.printed ==
+        std::vector<std::string>{"display-core: worker 101 ended: gone"});
+  CHECK(rig.output.starts.size() == 2);
+  CHECK(rig.output.closed.empty());
+}
+
+void TestAGoneWorkerThatNeverHeldAWindowCrashed() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.model.OnEnded(processes::Ended{static_cast<std::int32_t>(100 + id),
+                                     processes::EndedHow::kGone, 0},
+                    10);
+  CHECK(rig.output.printed ==
+        std::vector<std::string>{"display-core: worker 101 ended: gone"});
+  CHECK(rig.output.starts.size() == 2);
+  CHECK(rig.output.closed.empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAHeldProcessIsAWorkerWithAPidOrATestClientNotYetEnded();
+  TestAWorkerWithNoPidYetIsNotHeld();
+  TestATestClientThatFailedToStartIsNotHeld();
+  TestATestClientIsHeldUntilItsEnded();
+  TestAWorkerThatEndedIsNoLongerHeld();
+  TestAGoneWorkerThatHeldAWindowAndHoldsNoneExitedWithStatusZero();
+  TestAGoneWorkerThatStillHoldsAWindowCrashed();
+  TestAGoneWorkerThatNeverHeldAWindowCrashed();
   TestTheSeventeenthConnectionIsRefused();
   TestAnAdoptedAppStartsItsWorker();
   TestAWorkerThatCannotBeStartedIsAnErrorReply();

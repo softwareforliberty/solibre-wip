@@ -1,4 +1,4 @@
-// Covers: scene-workers R35, R37, R44, R45
+// Covers: scene-workers R35, R37, R44, R45; seat-helper-split R20
 //
 // What the core keeps of a worker: every row of Limits and R24's rules for
 // its messages, its buffers and the lease each holds, and its sync clock.
@@ -362,7 +362,18 @@ void TestTheTableGivesEachWorkerItsOwnId() {
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
+void TestAWorkerHasHeldAWindowOnceItOpenedOneAndStillAfterItIsGone() {
+  WorkerState fresh(1, 1, 1.0);
+  CHECK(!fresh.HeldWindow());
+  fresh.OnWindow(std::get<worker::Window>(Window(1)));
+  CHECK(fresh.HeldWindow());
+  fresh.OnWindowGone(1);
+  CHECK(fresh.WindowCount() == 0);
+  CHECK(fresh.HeldWindow());
+}
+
 int main() {
+  TestAWorkerHasHeldAWindowOnceItOpenedOneAndStillAfterItIsGone();
   TestRemovingAWindowGivesTheBuffersTheCoreHeld();
   TestAWorkersProcessFactsAreKept();
   TestAWindowOfAnIdInUseOrOverTheLimitsIsRefused();

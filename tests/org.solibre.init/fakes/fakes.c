@@ -125,6 +125,23 @@ void console_say(const struct console *con, const char *fmt, ...)
 	strncat(fake.said, "\n", sizeof(fake.said) - strlen(fake.said) - 1);
 }
 
+void console_log(const char *kmsg, const char *fmt, ...)
+{
+	size_t used = strlen(fake.logged);
+	va_list args;
+
+	used += (size_t)snprintf(fake.logged + used, sizeof(fake.logged) - used,
+				 "%s ", kmsg);
+	if (used >= sizeof(fake.logged))
+		return;
+	va_start(args, fmt);
+	/* Flawfinder: ignore */
+	vsnprintf(fake.logged + used, sizeof(fake.logged) - used, fmt, args);
+	va_end(args);
+	strncat(fake.logged, "\n",
+		sizeof(fake.logged) - strlen(fake.logged) - 1);
+}
+
 void pid1_fail(const struct pid1 *p, const char *fmt, ...)
 {
 	va_list args;
@@ -398,6 +415,15 @@ int process_reap(pid_t *pid)
 	}
 	record(fake.reap_echild ? "reap echild" : "reap none");
 	return fake.reap_echild ? -ECHILD : 0;
+}
+
+int process_reap_signal(pid_t *pid, int *signal)
+{
+	size_t at = fake.reaped_pos;
+	int got = process_reap(pid);
+
+	*signal = got == 1 ? fake.reaped_signal[at] : 0;
+	return got;
 }
 
 int events_setup(const int *signals, size_t n)

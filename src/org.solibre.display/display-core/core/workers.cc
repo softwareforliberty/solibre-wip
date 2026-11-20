@@ -177,6 +177,7 @@ bool WorkerState::Ignores(const worker::FromWorker &message) const {
 
 void WorkerState::OnWindow(const worker::Window &window) {
   windows_[window.window] = Open{window.width, window.height, false};
+  held_window_ = true;
 }
 
 void WorkerState::DropBuffers(std::uint32_t window) {

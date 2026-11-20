@@ -1,5 +1,6 @@
 /* Covers: console-shell R28, R29, R32 */
 /* Covers: process-identities R4, R5, R6, R7, R25 */
+/* Covers: seat-helper-split R22 */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -777,6 +778,57 @@ static void says_none_ended_while_a_child_still_runs(void)
 	CHECK(waitpid(child, &status, 0) == child);
 }
 
+static void reaps_a_child_killed_by_a_signal_with_that_signal(void)
+{
+	pid_t child = fork();
+	pid_t got = 0;
+	int signal = -1;
+
+	if (child == 0) {
+		pause();
+		_exit(0);
+	}
+	CHECK(kill(child, SIGKILL) == 0);
+	wait_until_ended(child);
+	CHECK(process_reap_signal(&got, &signal) == 1);
+	CHECK(got == child);
+	CHECK(signal == SIGKILL);
+	CHECK(process_reap_signal(&got, &signal) == -ECHILD);
+}
+
+static void reaps_a_child_that_exited_with_signal_0_whatever_its_status(void)
+{
+	pid_t child = fork();
+	pid_t got = 0;
+	int signal = -1;
+
+	if (child == 0)
+		_exit(SIGKILL);
+	wait_until_ended(child);
+	CHECK(process_reap_signal(&got, &signal) == 1);
+	CHECK(got == child);
+	CHECK(signal == 0);
+}
+
+static void
+signal_reap_says_none_ended_while_a_child_runs_and_leaves_signal(void)
+{
+	pid_t child = fork();
+	pid_t got = 0;
+	int signal = -1;
+	int status;
+
+	if (child == 0) {
+		pause();
+		_exit(0);
+	}
+	CHECK(process_reap_signal(&got, &signal) == 0);
+	CHECK(got == 0);
+	CHECK(signal == -1);
+	kill(child, SIGKILL);
+	CHECK(waitpid(child, &status, 0) == child);
+}
+
 int main(int argc, char **argv)
 {
 	if (argc > 1 && !strcmp(argv[1], CHILD_FLAG))
@@ -797,5 +849,8 @@ int main(int argc, char **argv)
 	fails_when_the_process_cannot_be_forked();
 	reaps_one_ended_child_at_a_time_and_tells_when_none_is_left();
 	says_none_ended_while_a_child_still_runs();
+	reaps_a_child_killed_by_a_signal_with_that_signal();
+	reaps_a_child_that_exited_with_signal_0_whatever_its_status();
+	signal_reap_says_none_ended_while_a_child_runs_and_leaves_signal();
 	return check_status();
 }

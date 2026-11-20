@@ -1,11 +1,12 @@
 // Covers: display-core R9, R10, R11, R14, R17, R20; scene-workers R59
+// Covers: seat-helper-split R15, R16, R20
 //
 // The core's texts of the spec's Messages table, word for word.
 #include "core/messages.h"
 
 #include <cerrno>
 
-#include "protocol/seat.h"
+#include "protocol/processes.h"
 
 #include "../../../support/check.h"
 
@@ -14,7 +15,7 @@ namespace {
 using solibre::display::CannotReachHelperMessage;
 using solibre::display::KeepsFailingMessage;
 using solibre::display::WorkerEndedMessage;
-using EndedHow = solibre::display::protocol::seat::EndedHow;
+using EndedHow = solibre::display::protocol::processes::EndedHow;
 using solibre::display::CannotSetModeMessage;
 using solibre::display::CannotStartTestClientMessage;
 using solibre::display::CannotStartWorkerMessage;
@@ -22,6 +23,7 @@ using solibre::display::FatalMessage;
 using solibre::display::FileProblemMessage;
 using solibre::display::FileReadMessage;
 using solibre::display::FontMessage;
+using solibre::display::HelperProblemMessage;
 using solibre::display::KeymapFallbackMessage;
 using solibre::display::LostHelperMessage;
 using solibre::display::NoScreenMessage;
@@ -30,20 +32,38 @@ using solibre::display::WorkerNotRespondingMessage;
 using solibre::display::WorkerProblemMessage;
 
 void TestTheMessagesWithNoReason() {
-  CHECK(LostHelperMessage() == "display-core: lost the seat helper");
+  CHECK(LostHelperMessage("device") == "display-core: lost the device helper");
+  CHECK(LostHelperMessage("process") ==
+        "display-core: lost the process helper");
   CHECK(NoScreenMessage() == "display-core: no screen found");
   CHECK(KeymapFallbackMessage() ==
         "display-core: cannot compile the keymap; using the default");
 }
 
 void TestTheMessagesThatGiveAReason() {
-  CHECK(CannotReachHelperMessage("No such file or directory") ==
-        "display-core: cannot reach the seat helper: No such file or "
+  CHECK(CannotReachHelperMessage("device", "No such file or directory") ==
+        "display-core: cannot reach the device helper: No such file or "
         "directory");
+  CHECK(CannotReachHelperMessage("process", "Connection refused") ==
+        "display-core: cannot reach the process helper: Connection "
+        "refused");
+  CHECK(HelperProblemMessage("device", "no reply within 250 ms") ==
+        "display-core: device helper: no reply within 250 ms");
+  CHECK(HelperProblemMessage("process", "unexpected message") ==
+        "display-core: process helper: unexpected message");
   CHECK(CannotSetModeMessage("Invalid argument") ==
         "display-core: cannot set the mode: Invalid argument");
   CHECK(FatalMessage("epoll_wait", "Bad file descriptor") ==
         "display-core: epoll_wait: Bad file descriptor");
+}
+
+void TestHowAWorkerEnded() {
+  CHECK(WorkerEndedMessage(321, EndedHow::kExited, 3) ==
+        "display-core: worker 321 ended: exited 3");
+  CHECK(WorkerEndedMessage(321, EndedHow::kKilled, 11) ==
+        "display-core: worker 321 ended: killed by signal 11");
+  CHECK(WorkerEndedMessage(321, EndedHow::kGone, 0) ==
+        "display-core: worker 321 ended: gone");
 }
 
 void TestTheWorkerMessages() {
@@ -53,10 +73,6 @@ void TestTheWorkerMessages() {
         "display-core: worker 321 is not responding");
   CHECK(WorkerMissedDeadlinesMessage(321) ==
         "display-core: worker 321 missed its frame deadlines; restarting it");
-  CHECK(WorkerEndedMessage(321, EndedHow::kExited, 3) ==
-        "display-core: worker 321 ended: exited 3");
-  CHECK(WorkerEndedMessage(321, EndedHow::kKilled, 11) ==
-        "display-core: worker 321 ended: killed by signal 11");
   CHECK(KeepsFailingMessage(654) ==
         "display-core: worker for app 654 keeps failing");
   CHECK(CannotStartWorkerMessage("Cannot allocate memory") ==
@@ -92,6 +108,7 @@ void TestTheFileAndFontMessages() {
 int main() {
   TestTheMessagesWithNoReason();
   TestTheMessagesThatGiveAReason();
+  TestHowAWorkerEnded();
   TestTheWorkerMessages();
   TestAFileThatCannotBeReadIsTooLargeOrHasItsReason();
   TestTheFileAndFontMessages();

@@ -20,11 +20,11 @@
 #include "frame_pump.h"
 #include "input_events.h"
 #include "pixels.h"
-#include "protocol/seat.h"
+#include "process_queue.h"
+#include "protocol/processes.h"
 #include "protocol/worker.h"
 #include "router.h"
 #include "scene.h"
-#include "seat_queue.h"
 #include "session.h"
 #include "startup.h"
 #include "window_record.h"
@@ -64,8 +64,8 @@ class CoreOutput {
   /// that worker; the reason, if either step fails (R18).
   virtual std::expected<void, int> StartWorker(AppId app, WorkerId worker) = 0;
   /// Asks the helper to signal a process.
-  virtual void Request(SeatPurpose purpose,
-                       const protocol::seat::Signal &signal) = 0;
+  virtual void Request(ProcessPurpose purpose,
+                       const protocol::processes::Signal &signal) = 0;
   /// Asks the helper to start the test client of the startup file's entry,
   /// answering for it with the purpose of starting that client; the reason, if
   /// it can't be asked (R20).
@@ -128,10 +128,15 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   /// The edge holds the connection: starts the app's worker (R18).
   void OnAppAdopted(AppId app, Millis now);
   /// The helper answered the request the purpose names.
-  void OnSeatReply(const SeatPurpose &purpose,
-                   const protocol::seat::Reply &reply, Millis now);
-  /// The helper says a process ended.
-  void OnEnded(const protocol::seat::Ended &ended, Millis now);
+  void OnProcessReply(const ProcessPurpose &purpose,
+                      const protocol::processes::Reply &reply, Millis now);
+  /// The pids of the workers and the test clients the model holds, which the
+  /// core claims on each connection to the process helper (R19): the workers
+  /// with a pid, and the test clients started and not yet ended.
+  [[nodiscard]] protocol::processes::Claim HeldProcesses() const;
+  /// The helper says a process ended. A worker `gone` exited with status 0
+  /// when it has held a window and holds none, and crashed otherwise (R20).
+  void OnEnded(const protocol::processes::Ended &reported, Millis now);
   void OnProtocolError(WorkerId id, const std::string &problem) override;
   void OnChannelClosed(WorkerId id) override;
   void OnWorker(WorkerId id, protocol::worker::FromWorker message,
@@ -160,7 +165,7 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
  private:
   void StartWorkerFor(AppId app);
   void FailStart(AppId app, WorkerId id);
-  void OnCrash(AppId app, const protocol::seat::Ended &ended);
+  void OnCrash(AppId app, const protocol::processes::Ended &ended);
   void RemoveAppWindows(AppId app);
   void Recreate(WorkerState &state, Window &window,
                 const protocol::worker::Window &opened);
@@ -212,6 +217,8 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   /// Windows of a crashed worker that the new worker has yet to show a frame
   /// for (R42).
   std::set<WindowKey> restarting_;
+  /// The pids of the test clients started and not yet ended (R19).
+  std::set<std::int32_t> client_pids_;
   StartupQueue startup_{{}};
   Millis now_ = 0;
 };

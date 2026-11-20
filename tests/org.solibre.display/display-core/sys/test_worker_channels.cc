@@ -35,10 +35,12 @@
 #include "../../socket_io.h"
 #include "core/display_model.h"
 #include "core/pixels.h"
+#include "core/process_queue.h"
 #include "core/seat_queue.h"
 #include "core/windows.h"
 #include "failed_with.h"
 #include "open_path.h"
+#include "protocol/processes.h"
 #include "protocol/seat.h"
 #include "protocol/worker.h"
 #include "shared/sealed.h"
@@ -68,6 +70,7 @@ using solibre::display::WorkerChannels;
 using solibre::display::WorkerEvents;
 using solibre::display::WorkerId;
 using solibre::display::testing::Expect;
+namespace processes = solibre::display::protocol::processes;
 namespace seat = solibre::display::protocol::seat;
 namespace worker = solibre::display::protocol::worker;
 
@@ -594,7 +597,7 @@ void TestAClosedAppCopyEndsTheConnectionOnceTheHelpersCopyIsGone(
 
 void TestARequestToSignalIsPassedToTheHelper(const ScratchTree &place) {
   Rig rig(place);
-  rig.channels.Request(SignalsWorker{7}, seat::Signal{101, 9});
+  rig.channels.Request(SignalsWorker{7}, processes::Signal{101, 9});
   Expect(rig.helper.signalled.size() == 1);
   Expect(std::get<SignalsWorker>(rig.helper.signalled.at(0).first).worker == 7);
   Expect(rig.helper.signalled.at(0).second.pid == 101);
