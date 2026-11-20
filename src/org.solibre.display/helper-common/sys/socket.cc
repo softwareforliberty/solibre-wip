@@ -1,0 +1,65 @@
+#include "helper-common/sys/socket.h"
+
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <expected>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "shared/transport.h"
+#include "shared/unique_fd.h"
+
+namespace solibre::display {
+
+namespace {
+
+constexpr int kListenBacklog = 1;
+constexpr mode_t kSocketUmask = 0117;
+
+SocketError Failed(int error) {
+  return SocketError{SocketError::Kind::kFailed, error};
+}
+
+// Removes what is at `path` unless it is a folder.
+std::expected<void, SocketError> Clear(const std::string &path) {
+  struct stat info {};
+  if (::lstat(path.c_str(), &info) != 0) {
+    return errno == ENOENT ? std::expected<void, SocketError>()
+                           : std::unexpected(Failed(errno));
+  }
+  if (S_ISDIR(info.st_mode)) {
+    return std::unexpected(SocketError{SocketError::Kind::kIsAFolder, 0});
+  }
+  if (::unlink(path.c_str()) != 0) {
+    return std::unexpected(Failed(errno));
+  }
+  return {};
+}
+
+}  // namespace
+
+std::expected<UniqueFd, SocketError> BindHelperSocket(std::string_view path) {
+  if (const auto cleared = Clear(std::string(path)); !cleared) {
+    return std::unexpected(cleared.error());
+  }
+  const mode_t before = ::umask(kSocketUmask);
+  auto socket = BindAt(path, true);
+  ::umask(before);
+  if (!socket) {
+    return std::unexpected(Failed(socket.error()));
+  }
+  return std::move(*socket);
+}
+
+std::expected<void, int> Listen(int socket) {
+  if (::listen(socket, kListenBacklog) != 0) {
+    return std::unexpected(errno);
+  }
+  return {};
+}
+
+}  // namespace solibre::display

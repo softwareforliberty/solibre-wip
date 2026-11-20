@@ -113,9 +113,23 @@ Decisions, each with what wasn't chosen:
   contiguous mask (each probe's descriptor closed), so a right newer than
   the table is handled, and so denied. It defines each right's
   value where the build's headers lack it, as `sys/sandbox.c` does for
-  `SECCOMP_FILTER_FLAG_TSYNC_ESRCH` **(S10)**. Path walks through `O_PATH`
-  and `readlinkat` need no right. Not chosen: paths in the archive's
-  interface, which would make it resolve them.
+  `SECCOMP_FILTER_FLAG_TSYNC_ESRCH` **(S10)**. The lookup's walk through
+  `/virtual/kernel` needs no rule: Landlock checks neither `O_PATH` opens,
+  `readlinkat` nor `fstatat`. Not chosen: paths in the archive's
+  interface, which would make it resolve them; a rule reading beneath
+  `/virtual/kernel`, which the lookup never uses and which reaches sysfs's
+  device ports and framebuffer; failing above the highest ABI the table
+  was checked against, which ends the display at a kernel bump.
+- **A rule folder made after the start ends the device helper** (R35). A
+  Landlock rule is bound to the folder's inode, and devtmpfs removes an
+  emptied `dri/` or `input/` and makes a new one for the next node. On an
+  `open` that fails with `EACCES`, `DeviceTable` asks `FolderMadeLater`
+  whether the node's folder had no descriptor at the start or its kept
+  descriptor's `fstat` gives `st_nlink` 0; if so the port's open gives
+  that folder, `DeviceSession` makes a fatal `Step` with R35's line, and
+  the restart's rules name the folder now there.
+  Not chosen: R35 refusing such nodes until a restart that may never
+  come, leaving the machine with no input.
 - **The device helper's allow-list** (R6), for x86-64, with the aarch64
   names chosen by `#ifdef` as the worker's list does: `read`, `write`,
   `writev`, `close`, `poll` or `ppoll`, `listen`, `accept4`, `getsockopt`,
@@ -184,8 +198,8 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     `fatal` and the lines; both services' `Carry` are it. Both are templates, so `<HC>` names no protocol header.
   - `sys/serve`: the `Service` port, one helper's side of a connection.
     Every call returns a `Reaction {std::vector<Outgoing> send; bool end;
-    std::vector<std::string> lines;}`, whose descriptors are borrowed until
-    the send.
+    bool fatal; std::vector<std::string> lines;}`, whose descriptors are
+    borrowed until the send.
     - `Hello()`, called on accept.
     - `Receive(Incoming &&)`, which decodes the packet and handles it.
     - `Delivered(bool sent)`, after the loop sends a reaction (default:
@@ -197,12 +211,14 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
       connection.
 
     `Serve(listener, term_fd, display_uid, Service &, log) ->
-    std::expected<void, int>` is display-core R3 and R6's loop, with one
-    connection from `display`'s uid. On `SIGTERM` it sends `Stopping()`,
-    shuts the connection down, calls `Ended()` and returns. On the peer's
-    end, a rejected packet or a failed send, it calls `Ended()` and accepts
-    again. On a fatal `poll` or `accept` it returns the errno without
-    calling `Ended()` (R4, R13).
+    std::expected<void, ServeEnd>` is display-core R3 and R6's loop, with
+    one connection from `display`'s uid. On `SIGTERM` it sends
+    `Stopping()`, shuts the connection down, calls `Ended()` and returns.
+    On the peer's end, a rejected packet or a failed send, it calls
+    `Ended()` and accepts again. A `ServeEnd` is `{kFailed, error}` for a
+    fatal `poll` or `accept`, its line not yet printed, or `{kFatal}` for a
+    `Reaction` with `fatal` set, whose lines it has printed; neither calls
+    `Ended()` (R4, R13, R35).
   - `sys/socket`: `BindHelperSocket(path) -> std::expected<UniqueFd,
     SocketError>`. It removes whatever is at `path` unless it is a folder
     (`kIsAFolder`), then binds a non-blocking socket under `umask(0117)`
@@ -258,8 +274,10 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
   - `main.cc`: in R2, R5 and R6's order: `WatchStop()`,
     `KeepOnly({Power::kChown})`, `MakeRuntimeFolder`, `BindHelperSocket`,
     `SetNoNewPrivs`, `KeepOnly({})`, opening `/`, the devices folder and
-    the sandbox folders, `EnterSandbox`, `Listen`, `Serve`. After a `SIGTERM`, `RemoveFile` of
-    the socket and exit 0. Any other failure prints its line and exits 1.
+    the sandbox folders, `EnterSandbox`, `Listen`, `Serve`. After a
+    `SIGTERM`, `RemoveFile` of the socket and exit 0. `Serve`'s `kFatal`
+    exits 1, its line already printed (R35). Any other failure, `kFailed`
+    included, prints its line and exits 1.
 
 ### Process helper: `<PH>/`
 
@@ -302,7 +320,8 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     `KeepOnly({Power::kSetUid, Power::kSetGid})`, `WaitForSeat`, opening the two
     programs, `BindHelperSocket`, `SetNoNewPrivs`, `Listen`, `Serve`. After
     a `SIGTERM` (the sweep ran in `Ended()`), `RemoveFile` of the socket
-    and exit 0.
+    and exit 0. It branches on `ServeEnd`'s kind as the device helper's
+    does.
 
 ### Display core: `<C>/core/` (pure)
 
@@ -623,7 +642,8 @@ Every program is single-threaded, with one loop; no locks.
 - **Gate (native, under ASan and UBSan, and again for coverage):**
   - `helper-common-*`: `test_serve` (one connection, a second refused, the
     wrong uid refused, `Delivered` after each send, `Stopping` before
-    `Ended` on `SIGTERM`, no `Ended` on a fatal `poll`), `test_socket` (a
+    `Ended` on `SIGTERM`, `kFailed` and no `Ended` on a fatal `poll`,
+    `kFatal` with the lines printed on a fatal `Reaction`), `test_socket` (a
     folder at the path, a stale socket, mode 0660 under the umask),
     `test_signals`, `test_lines`.
   - `device-helper-core`: `test_policy`, `test_connection` and
@@ -875,7 +895,9 @@ otherwise. The rules of display-core and scene-workers stand, with
 | 2026-11-19 | Line estimates | The spike's counts, margins and the cost of spike-1's changes | spike-1 architecture-reviewer 6 |
 | 2026-11-19 | Sandbox, Init `steps/display.c` | `sys/paths.c` defines Landlock's structs, constants and call numbers itself and asks `statx` for a folder; `RESOLVE_UNIX` is handled from ABI 9; the kernel config's `CONFIG_LSM` line is the merged default; init's signal line needs a new `console_log` and `process_reap_signal` in `sys/` and a `display_find` in core, the step-import allowlist unchanged; supersedes the row before's `display_ended` giving the signal | spike-2: S10 and the signal line built |
 | 2026-11-19 | Approach, Sandbox `sys/paths.c`, Testing (S10) | The handled set is the ABI table's widened by probing `landlock_create_ruleset` one bit at a time, so a right newer than the table is denied; S10 records the 7.3.3 header's last right | spike-2 security-reviewer 2: the table stopped at ABI 9 on an ABI 11 kernel |
+| 2026-11-19 | Approach, Helper common `serve`, Device helper `sandbox`, `service`, Testing, Line estimates, Traceability | `FolderMadeLater` and a fatal `Reaction` end the device helper when an `open`'s `EACCES` comes from a `dri/` or `input/` made after its start | spike-2 bug-reviewer 3 |
 | 2026-11-19 | Line estimates | Spike-2's counts, 1,822 and 1,880, and the projection from them | spike-2 spec-reviewer 5 |
 | 2026-11-19 | Sandbox `sandbox-check.c`, Traceability | R37's seventh case, which makes no file | spike-2 spec-reviewer 1; the user's decision |
 | 2026-11-19 | Gates (`gcovr.cfg`), Testing | `gcovr.cfg` filters the sandbox's `core/paths.c` and `sys/paths.c`; `sandbox-check.c` stays out of the floor | spec-5 spec-reviewer 1: spec Q1's floor now covers R36 |
+| 2026-11-19 | Helper common `serve`, both `main.cc`, Testing | `Serve` returns `ServeEnd`, `kFailed` with an errno or `kFatal`, in place of `ESTALE` as a sentinel | design-3 architecture-reviewer 4 |
 | 2026-11-19 | Line estimates | The cost of design-3's changes, about 1,817 and 1,867 | design-3 architecture-reviewer 2, 3 and 4 |
