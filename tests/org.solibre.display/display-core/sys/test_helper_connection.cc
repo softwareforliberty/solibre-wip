@@ -171,6 +171,19 @@ Drained Drain(const Connection &connection) {
   return drained;
 }
 
+// Reads until the end is found, as the loop does each time the socket is
+// readable again: a helper that sends and then closes may close later.
+Drained DrainUntilEnd(const Connection &connection) {
+  Drained all;
+  for (int reads = 0; reads < 50 && !all.ended; ++reads) {
+    Expect(ReadableWithin(connection.Fd(), 2000));
+    const Drained one = Drain(connection);
+    all.stopping = all.stopping || one.stopping;
+    all.ended = one.ended;
+  }
+  return all;
+}
+
 // Waits until the socket is readable, which is when the helper has done what
 // the test needs of it.
 void AwaitReadable(const Connection &connection) {
@@ -353,8 +366,7 @@ void TestStoppingIsJudgedAStopAtOnce(const ScratchTree &tree) {
   Connection connection = Make(path, &clock);
   Expect(connection.ConnectAtStart(0).has_value());
   connection.Survive();
-  AwaitReadable(connection);
-  const Drained drained = Drain(connection);
+  const Drained drained = DrainUntilEnd(connection);
   Expect(drained.stopping);
   Expect(drained.ended);
   Expect(connection.Ended(drained.stopping) == HelperChange::Kind::kStopped);

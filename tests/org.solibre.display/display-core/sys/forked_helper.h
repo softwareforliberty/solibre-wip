@@ -15,8 +15,12 @@
 #include <signal.h>  // NOLINT(modernize-deprecated-headers)
 #include <array>
 #include <cstddef>
+#include <expected>
 #include <functional>
+#include <optional>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "../../../support/check.h"
@@ -124,9 +128,38 @@ void Greet(const UniqueFd &connection) {
   static_cast<void>(Receive(connection.Get(), Iface::kMaxSize));
 }
 
+/// The core's next packet, waiting for it; nothing at the end of the
+/// connection.
+template <typename Decode>
+auto NextRequest(const UniqueFd &connection, Decode decode)
+    -> std::optional<
+        std::decay_t<decltype(decode(std::declval<Incoming>()).value())>> {
+  WaitReadable(connection.Get());
+  auto received = Receive(connection.Get(), kLargestRequest);
+  if (!received) {
+    return std::nullopt;
+  }
+  std::optional<Incoming> packet = *std::move(received);
+  if (!packet) {
+    return std::nullopt;
+  }
+  auto message = decode(*std::move(packet));
+  if (!message) {
+    return std::nullopt;
+  }
+  return *std::move(message);
+}
+
 /// Sends a packet that a body made.
 inline void SendOutgoing(const UniqueFd &connection, const Outgoing &packet) {
   CHECK(Send(connection.Get(), packet).has_value());
+}
+
+/// Sends a packet that a codec made, which a body must have encoded.
+inline void SendPacket(const UniqueFd &connection,
+                       const std::expected<Outgoing, EncodeError> &packet) {
+  CHECK(packet.has_value());
+  CHECK(packet && Send(connection.Get(), *packet).has_value());
 }
 
 }  // namespace solibre::display

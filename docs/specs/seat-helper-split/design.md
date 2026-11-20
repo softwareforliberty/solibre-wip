@@ -466,36 +466,48 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     and any other unexpected message as a protocol error (R16).
     `TakeChange() -> HelperChange` gives the pending change and clears it.
   - `process_client` (the process half): `ProcessClient` implements
-    `ProcessRequests` (was `HelperRequests`) through `ProcessQueue`. It
-    takes a `std::function<Claim()>` that the composition binds to
-    `HeldProcesses`, and sends `claim` after each `hello`. It keeps a
-    pending `HelperChange` as the device client does, set by `OnReadable`
-    and by a failed send in `StartWorker`, `Signal`, `StartApp` or the
-    claim, and keeps `reply` and `ended` events for `TakeEvents()`. `Start()` connects, claims and waits for the first
-    claim's reply, reconnecting after a crash within R15's 5 seconds
-    (R21).
-  - `timer`: `Timer`, a `timerfd` for each link's `NextTry`, watched by the
-    loop. The `EventLoop`'s own timer stays the pump's.
+    `ProcessRequests` (was `HelperRequests`) through `ProcessQueue`. The
+    port's `StartWorker` and `Signal` return `void`; `StartApp` returns
+    `std::expected<void, int>`, `EINVAL` for a title the encoder can't
+    carry, checked before it is queued. A send's failure reaches
+    `display.cc` only as the client's `HelperChange`. `Claim(Claim)` sends
+    `claim` on a new connection with the lists `display.cc` gives; the
+    reply is read in the loop, a reply other than `ok` being a protocol
+    error (R19). `StartAtStart(started_at)` is `ConnectAtStart(started_at)`,
+    an empty `claim`, and a wait for its reply, trying again when the
+    connection ends first. The retries and the wait for the reply run to
+    the same deadline, 10 seconds after `started_at`; a reply not in by
+    then is `ETIMEDOUT` (R15, R21). It keeps a pending `HelperChange` as the
+    device client does, and keeps `reply` and `ended` events for
+    `TakeEvents()`.
+  - `timer`: `Timer`, a `timerfd` for each link's tries and undecided end,
+    watched by the loop. The `EventLoop`'s own timer stays the pump's.
   - `devices/input`: `Input::Reopen() -> std::expected<void, std::string>`
     is `libinput_suspend` then `libinput_resume`.
   - `locations`: `DeviceSocket()` and `ProcessSocket()` replace
     `HelperSocket()`.
-  - `display.cc`, at start: `DeviceClient::Connect`, then
-    `ProcessClient::Start`, then empty `workers/` and bind the app socket
-    (R21), read the startup file, take the screen, then `Survive()` on the
-    device link (R16).
+  - `display.cc`, at start: reads the clock once as `started_at`, then the
+    device client's `ConnectAtStart(started_at)`, then
+    `ProcessClient::StartAtStart(started_at)`, then empty `workers/` and bind the app
+    socket (R21), read the startup file, take the screen, then `Survive()`
+    on the device connection (R16). A `HelperKind { kDevice, kProcess }`
+    names the helper in every line.
 
     In the loop, after each handler it runs (as it takes `TakeEvents()`),
     `display.cc` takes each client's `TakeChange()`, which replaces
     today's `Lost()`, and handles it the same way for both:
     - `kStopped` prints `lost the … helper` and exits 1.
     - `kProtocolError` prints `… helper: <problem>` and exits 1.
-    - `kCrashed` unwatches the socket, then calls the link's `Close()`, and
-      arms that link's `Timer`.
+    - `kEnded` unwatches the socket, calls the client's
+      `SocketUnwatched()`, and watches the pidfd.
 
-    On the timer, `Retry`:
-    - `kConnected` watches the new socket. For the device link it calls
-      `Input::Reopen`; for the process link the client has sent `claim`.
+    On the pidfd or the timer, the outcome of `OnPidFd` or `OnTimer`:
+    - `kCrashed` unwatches the pidfd and calls `PidFdUnwatched()`; the
+      tries are scheduled.
+    - `kStopped` prints `lost the … helper` and exits 1.
+    - `kConnected` watches the new socket. For the device client it calls
+      `Input::Reopen`; for the process client, `Claim` with
+      `model.HeldProcesses()`.
     - `kGaveUp` prints `cannot reach the … helper: <strerror>` and exits 1.
 
     `FailOr` asks both clients before choosing its message.
@@ -1016,6 +1028,7 @@ otherwise. The rules of display-core and scene-workers stand, with
 | 2026-11-19 | Approach, Display core `helper_read`, both clients, Flows, Testing (S11) | Every path that finds an end drains the socket, `ECONNRESET` included, before the end is judged | spike-1 bug-reviewer 1 |
 | 2026-11-19 | Approach, Display core `helper_state`, `helper_connection`, `device_client`, `display.cc`, State | An end is judged in the loop by watching the pidfd against a 1-second timer; the loop blocks only for a try's `hello` (100 ms) and a device reply (250 ms); the start allows 10 seconds | spike-1 performance-reviewer 1, 2 and 3, bug-reviewer 3, spec-reviewer 4 |
 | 2026-11-19 | Display core `helper_link`, `helper_connection`, `helper_read`, both clients, `display.cc`, State | One `HelperConnection<Iface>` per client owns the link, the state and the timer; the clients expose no link or state, and share `Greet` and `ReadFrom`; `display.cc` maps outcomes with `HelperKind` | spike-1 architecture-reviewer 1 and 4; supersedes the first row's `TryConnect` driven by `display.cc` |
+| 2026-11-19 | Display core `process_client`, `display.cc` | `display.cc` passes each `Claim` to the process client, with no claim callback; `StartAtStart` retries an end before the first claim's reply; the port's calls return `void`, and `StartApp` checks its title before queueing | spike-1 architecture-reviewer 3 and 11, resource-leak-reviewer 2, spec-reviewer 13, 16 |
 | 2026-11-19 | Helper common `capabilities`, `signals`, `step.h`, `carry.h`; both `main.cc`; Process helper `service` | `KeepOnly` takes `Power` values and `WatchStop` watches `SIGTERM` alone, so `main.cc` names no system constant; `Step` and `CarryStep` replace each helper's copies; the process helper watches its own `SIGCHLD` | spike-1 architecture-reviewer 2 and 4 |
 | 2026-11-19 | Process helper `processes`, `process_session`, `service`, Approach | `Sweep(ProcessOps &)` is the sweep both paths call; a connection's end sweeps only once its claim arrived; a quiet sweep takes one round | spike-1 architecture-reviewer 9, bug-reviewer 2, performance-reviewer 3 |
 | 2026-11-19 | Shared facts `runtime_layout`, Process helper `seat_wait` | `SeatFolderEntry(ids)` gives `seat/`'s row | spike-1 architecture-reviewer 10 |

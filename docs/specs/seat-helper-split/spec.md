@@ -277,9 +277,10 @@ developer, through `make run` and `make smoke-test`.
   request is `claim`, with the pids of the workers and test clients it
   holds that haven't been reported ended. At its start that is none, so
   both lists are empty. Until the claim's reply arrives it sends no other
-  request. After that reply, it sends, in order, the requests it would have
-  sent while it had no connection and those whose reply hadn't arrived when
-  the last connection ended.
+  request, and a reply other than `ok` is a protocol error (R16). After
+  that reply, it sends, in order, the requests it would have sent while it
+  had no connection and those whose reply hadn't arrived when the last
+  connection ended.
 - **R20:** For scene-workers R47, a worker's `ended` with how `gone` counts
   as an exit with status 0 when the core holds none of that worker's
   windows but has held one. Otherwise it is a crash, printed `worker <pid>
@@ -778,6 +779,7 @@ None.
 | 2026-11-19 | Definitions, R18, R19, R30 | The core reads every message that arrived before it judges an end, and resends only requests whose reply hadn't arrived | spike-1 bug-reviewer 1: a reset reported before queued replies made the core resend answered `start-worker`s and miss `stopping` |
 | 2026-11-19 | R9, R30 | The sweep at a connection's end runs only once its `claim` arrived | spike-1 bug-reviewer 2: a try the core gave up on after the accept ended every worker and app |
 | 2026-11-19 | R15, R16, R30 | A try's `hello` must arrive within 100 ms and an `open` or `close` reply within 250 ms; the start allows 10 seconds, including the first claim's reply, and an end before that reply is a try not made | spike-1 bug-reviewer 3, performance-reviewer 2, 3, 4 and 7, spec-reviewer 13: unbounded waits froze the core, and the start's budget equalled the process helper's wait for `seat/` |
+| 2026-11-19 | R19 | A claim reply other than `ok` is a protocol error | spike-1 spec-reviewer 13, bug-reviewer 4 |
 | 2026-11-19 | R12, R20, Assumptions | A helper lets a started process run only after its `ok`; `gone` for a worker that never held a window is a crash | spike-1 spec-reviewer 15, bug-reviewer 6: a worker stopped at its gate by a helper crash closed its app |
 | 2026-11-19 | Summary | The device helper holds `CAP_CHOWN` until its socket is bound | spike-1 spec-reviewer 18 |
 | 2026-11-19 | Assumptions | User decision entries record the removal right in `seat/` and the process helper's confinement | the user's answers to the designer's spike-1 points 1 and 4 |

@@ -1,0 +1,50 @@
+// The one change a client keeps for `display.cc` (R16, R17): the first it
+// found of a stop, a crash's start or a protocol error, with a `stopping`
+// message that arrived on the connection. Shared by the two clients.
+#ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_PENDING_CHANGE_H_
+#define SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_PENDING_CHANGE_H_
+
+#include <string>
+#include <utility>
+
+#include "sys/helper_connection.h"
+
+namespace solibre::display {
+
+class PendingChange {
+ public:
+  /// A `stopping` message arrived, which makes the next end a stop.
+  void SawStopping() { stopping_ = true; }
+
+  /// What a read of the connection found, once it was drained: that it ended,
+  /// which `connection` judges, and a problem with a message. The first
+  /// change found is kept.
+  void Found(HelperConnectionBase &connection, bool ended,
+             std::string problem) {
+    if (!problem.empty()) {
+      Keep({HelperChange::Kind::kProtocolError, std::move(problem)});
+    }
+    // An end already found is not found again.
+    if (ended && connection.Connected()) {
+      Keep({connection.Ended(stopping_), {}});
+      stopping_ = false;
+    }
+  }
+
+  /// The change found first, and none after it.
+  [[nodiscard]] HelperChange Take() { return std::exchange(change_, {}); }
+
+ private:
+  void Keep(HelperChange change) {
+    if (change_.kind == HelperChange::Kind::kNone) {
+      change_ = std::move(change);
+    }
+  }
+
+  HelperChange change_;
+  bool stopping_ = false;
+};
+
+}  // namespace solibre::display
+
+#endif  // SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_PENDING_CHANGE_H_

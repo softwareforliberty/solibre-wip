@@ -77,6 +77,12 @@ inline Outgoing StoppingPacket() {
   return packet ? *std::move(packet) : Outgoing{};
 }
 
+/// Whether `fd` becomes readable within `wait_millis`.
+inline bool PollReadable(int fd, int wait_millis) {
+  pollfd waiting{fd, POLLIN, 0};
+  return ::poll(&waiting, 1, wait_millis) > 0;
+}
+
 /// How many descriptors this process holds open, for the tests that show a
 /// failed try leaves none.
 inline std::size_t OpenDescriptorCount() {

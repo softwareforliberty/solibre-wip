@@ -2399,7 +2399,9 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     DISPLAY_SOURCES   := $(wildcard $(DISPLAY_SRC_DIR)/*.cc $(DISPLAY_SRC_DIR)/*/*.cc)
     DISPLAY_SHARED    := $(wildcard $(SHARED_SRC_DIR)/*.cc)
     # The generated codecs of the interfaces it speaks, for those that have a schema.
-    DISPLAY_CODECS    := $(filter seat worker,$(PROTOCOLS))
+    # The core's clients of the two helpers are built beside the seat client,
+    # which they replace at the switch, so it links their codecs too.
+    DISPLAY_CODECS    := $(filter seat worker devices processes,$(PROTOCOLS))
     DISPLAY_OBJECTS   := $(patsubst $(DISPLAY_SRC_DIR)/%.cc,$(DISPLAY_WORK)/%.o,$(DISPLAY_SOURCES)) \
         $(patsubst $(SHARED_SRC_DIR)/%.cc,$(DISPLAY_WORK)/shared/%.o,$(DISPLAY_SHARED)) \
         $(addprefix $(DISPLAY_WORK)/protocol/,$(addsuffix .o,$(DISPLAY_CODECS)))
