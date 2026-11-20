@@ -956,7 +956,7 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
 # Covers: seat-helper-split Q1
 @test "the coverage floor counts the sandbox's path rules beside its other files" {
   local path
-  for path in core/filter.c core/paths.c sys/sandbox.c sys/check.c; do
+  for path in core/filter.c core/paths.c sys/sandbox.c sys/paths.c sys/check.c; do
     grep -qx "filter = src/org.solibre.sandbox/${path}" gcovr.cfg
   done
 }

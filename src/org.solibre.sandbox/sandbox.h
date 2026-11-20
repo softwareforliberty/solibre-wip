@@ -112,6 +112,23 @@ struct sandbox_path_rule {
 	unsigned int rights;
 };
 
+/**
+ * sandbox_restrict_paths() - Limit the process's file access to the rules.
+ * @rules: The rules; may be NULL when @count is 0.
+ * @count: How many, up to SANDBOX_MAX_PATH_RULES.
+ *
+ * Sets no_new_privs, then restricts the calling thread, and every thread and
+ * process it starts later, with a Landlock ruleset that handles every
+ * filesystem right of the running kernel's ABI. Any access no rule allows
+ * fails with EACCES. A second call only narrows the first.
+ *
+ * Return: 0, or a negative errno, changing nothing: -EINVAL for a bad list,
+ * -EBADF for a closed descriptor, -EOPNOTSUPP when Landlock is missing,
+ * disabled or older than ABI 5.
+ */
+int sandbox_restrict_paths(const struct sandbox_path_rule *rules,
+			   size_t count) SANDBOX_MUST_USE;
+
 #ifdef __cplusplus
 }
 #endif

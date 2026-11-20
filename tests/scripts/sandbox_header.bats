@@ -64,3 +64,30 @@ probe() {
   [[ "${status}" -ne 0 ]]
   [[ "${output}" == *"unused-result"* ]]
 }
+
+# Covers: seat-helper-split R36
+@test "sandbox.h declares sandbox_restrict_paths unmangled for C++" {
+  local repo="${PWD}"
+  cd "${BATS_TEST_TMPDIR}"
+  printf '#include "sandbox.h"\nint main() { struct sandbox_path_rule r = {3, SANDBOX_PATH_READ}; return sandbox_restrict_paths(&r, 1); }\n' \
+    >probe.cc
+
+  run g++ -std=c++17 -Wall -Wextra -Werror -I"${repo}/${header_dir}" -c probe.cc
+
+  [[ "${status}" -eq 0 ]]
+  run nm probe.o
+  [[ "${output}" == *" U sandbox_restrict_paths" ]]
+}
+
+# Covers: seat-helper-split R36
+@test "a caller that drops sandbox_restrict_paths's result fails under -Werror with unused-result" {
+  local repo="${PWD}"
+  cd "${BATS_TEST_TMPDIR}"
+  printf '#include "sandbox.h"\nvoid f(void);\nvoid f(void) { struct sandbox_path_rule r = {3, SANDBOX_PATH_READ}; sandbox_restrict_paths(&r, 1); }\n' \
+    >probe.c
+
+  run gcc -std=c99 -Wall -Werror -I"${repo}/${header_dir}" -c probe.c
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"unused-result"* ]]
+}

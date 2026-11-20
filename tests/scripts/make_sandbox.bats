@@ -47,12 +47,12 @@ teardown() {
 }
 
 # Covers: process-identities R15
-@test "the library holds the core and the edge alone, and passes the imports check" {
+@test "the library holds the core and the edge alone, two of each, and passes the imports check" {
   run make -C "${work}" _headers _sandbox-imports
 
   [[ "${status}" -eq 0 ]]
   run ar t "${work}/build/obj/sandbox/libsandbox.a"
-  [[ "${output}" == $'filter.o\npaths.o\nsandbox.o' ]]
+  [[ "${output}" == $'filter.o\npaths.o\nsandbox.o\npaths.o' ]]
 }
 
 # Covers: process-identities R15

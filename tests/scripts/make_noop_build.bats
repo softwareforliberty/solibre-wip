@@ -89,10 +89,10 @@ printf '\tsh stand-in-headers.sh %s\n' "${prefix}" >>Makefile
 # The few libc headers that the sandbox's C sources read, in place of musl's.
 cat >stand-in-headers.sh <<'HEADERS'
 mkdir -p "$1/include/sys"
-printf 'extern int *__errno_location(void);\n#define errno (*__errno_location())\n#define EINVAL 22\n#define ESRCH 3\n#define EOPNOTSUPP 95\n' >"$1/include/errno.h"
+printf 'extern int *__errno_location(void);\n#define errno (*__errno_location())\n#define EINVAL 22\n#define ESRCH 3\n#define EOPNOTSUPP 95\n#define ENOSYS 38\n' >"$1/include/errno.h"
 printf 'long syscall(long, ...);\n' >"$1/include/unistd.h"
 printf 'int prctl(int, ...);\n#define PR_SET_NO_NEW_PRIVS 38\n' >"$1/include/sys/prctl.h"
-printf '#define SYS_seccomp 317\n' >"$1/include/sys/syscall.h"
+printf '#define SYS_seccomp 317\n#define SYS_close 3\n#define SYS_statx 332\n' >"$1/include/sys/syscall.h"
 HEADERS
 CONFIGURE
   chmod +x "${source}/configure"

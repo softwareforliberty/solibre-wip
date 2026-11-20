@@ -6,10 +6,11 @@
 # symbol the library defines for others begins with sandbox_. So the helper
 # prints nothing, allocates nothing and installs no signal handler.
 #
-# Usage: check-sandbox-imports.sh <nm> <core.o>[,<core.o>...] <edge.o> <library.a>
+# Usage: check-sandbox-imports.sh <nm> <core.o>[,<core.o>...]
+#            <edge.o>[,<edge.o>...] <library.a>
 #
-# The cores are a comma-separated list: each is held to the core's imports, and
-# the edge may call any of them.
+# The cores and the edges are comma-separated lists: each core is held to the
+# core's imports, and each edge to the edge's, which may call any core.
 #
 # Guides: languages/BASH
 # Test: tests/scripts/check_sandbox_imports.bats
@@ -25,11 +26,12 @@ main() {
     return 2
   fi
   local nm_tool="$1" library="$4" status=0 unprefixed
-  local -a core
+  local -a core edge
   IFS=, read -r -a core <<<"$2"
+  IFS=, read -r -a edge <<<"$3"
   "${0%/*}/check-step-imports.sh" "${nm_tool}" "${CORE_ALLOWED}" \
     "${core[@]}" -- || status=1
-  "${0%/*}/check-step-imports.sh" "${nm_tool}" "${EDGE_ALLOWED}" "$3" \
+  "${0%/*}/check-step-imports.sh" "${nm_tool}" "${EDGE_ALLOWED}" "${edge[@]}" \
     -- "${core[@]}" || status=1
   unprefixed="$("${nm_tool}" --extern-only --defined-only --format=posix \
     "${library}" | awk 'NF >= 3 && $1 !~ /^sandbox_/ { print $1 }')"

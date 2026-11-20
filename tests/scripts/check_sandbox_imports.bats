@@ -148,6 +148,45 @@ int sandbox_edge(void)
   [[ -z "${output}" ]]
 }
 
+# Covers: seat-helper-split R36
+@test "a comma-separated list of edges is each held to the edge's imports" {
+  compile edge2 'int sandbox_restrict_paths(int n) { return n; }'
+
+  run scripts/check-sandbox-imports.sh "${nm}" "${work}/filter.o" \
+    "${work}/sandbox.o,${work}/edge2.o" "${work}/lib.a"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+
+  compile edge2 '#include <stdlib.h>
+int sandbox_restrict_paths(int n)
+{
+  free(malloc(1));
+  return n;
+}'
+
+  run scripts/check-sandbox-imports.sh "${nm}" "${work}/filter.o" \
+    "${work}/sandbox.o,${work}/edge2.o" "${work}/lib.a"
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"edge2.o: calls malloc"* ]]
+}
+
+# Covers: seat-helper-split R36
+@test "one edge may call another's core and the library's two cores and two edges pass" {
+  compile paths 'int sandbox_paths_check(int n) { return n; }'
+  compile edge2 'int sandbox_paths_check(int n);
+int sandbox_restrict_paths(int n) { return sandbox_paths_check(n); }'
+  ar rcsD "${work}/lib.a" "${work}/paths.o" "${work}/edge2.o"
+
+  run scripts/check-sandbox-imports.sh "${nm}" \
+    "${work}/filter.o,${work}/paths.o" "${work}/sandbox.o,${work}/edge2.o" \
+    "${work}/lib.a"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+}
+
 @test "the wrong number of arguments prints usage and exits 2" {
   run scripts/check-sandbox-imports.sh x
 

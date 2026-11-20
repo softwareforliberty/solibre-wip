@@ -107,8 +107,11 @@ Decisions, each with what wasn't chosen:
   `seat/` opened before the sandbox, and `EnterSandbox` passes them. The
   archive maps its four rights to Landlock's: read to `READ_FILE`, and
   `READ_DIR` on a folder; write to `WRITE_FILE`; device to `IOCTL_DEV`;
-  remove to `REMOVE_FILE`. It handles every filesystem right of the
-  running kernel's ABI, from a table by ABI version, defining each right's
+  remove to `REMOVE_FILE`. It handles every filesystem right the running
+  kernel accepts: the set its table gives for the kernel's ABI, widened
+  one bit at a time while `landlock_create_ruleset` accepts the wider
+  contiguous mask (each probe's descriptor closed), so a right newer than
+  the table is handled, and so denied. It defines each right's
   value where the build's headers lack it, as `sys/sandbox.c` does for
   `SECCOMP_FILTER_FLAG_TSYNC_ESRCH` **(S10)**. Path walks through `O_PATH`
   and `readlinkat` need no right. Not chosen: paths in the archive's
@@ -423,6 +426,7 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     [Approach](#approach) says, for a file or a folder.
   - `sys/paths.c`: `sandbox_restrict_paths`: the ABI version
     (`landlock_create_ruleset` with `LANDLOCK_CREATE_RULESET_VERSION`),
+    the handled set widened by the probe ([Approach](#approach)),
     `statx` of each descriptor, the check, `no_new_privs`, the ruleset, a
     `LANDLOCK_RULE_PATH_BENEATH` rule for each, `landlock_restrict_self`,
     and the ruleset closed. Calls go through `syscall`, as the filter's do.
@@ -694,7 +698,9 @@ Every program is single-threaded, with one loop; no locks.
     a keyboard added after its start through `input/`, resolves each
     through `/virtual/kernel`, and removes its socket at `SIGTERM`.
     `<linux/landlock.h>` in the musl and glibc builds, with the values the
-    sandbox defines where it's older. Landlock and its three calls in the
+    sandbox defines where it's older, and the 7.3.3 header's last
+    `LANDLOCK_ACCESS_FS_*`, which the probe's handled set on 7.3.3 ends at.
+    Landlock and its three calls in the
     audit's container (Docker Desktop's kernel and its default seccomp
     profile), for `sys/test_paths` and the sandboxed test; if it's
     missing, the user is asked how those tests run.
@@ -850,6 +856,7 @@ otherwise. The rules of display-core and scene-workers stand, with
 | 2026-11-19 | Boundary rules | `helper-core-include` allows the helper's own `"core/…"` | spike-1 architecture-reviewer 8 |
 | 2026-11-19 | Line estimates | The spike's counts, margins and the cost of spike-1's changes | spike-1 architecture-reviewer 6 |
 | 2026-11-19 | Sandbox, Init `steps/display.c` | `sys/paths.c` defines Landlock's structs, constants and call numbers itself and asks `statx` for a folder; `RESOLVE_UNIX` is handled from ABI 9; the kernel config's `CONFIG_LSM` line is the merged default; init's signal line needs a new `console_log` and `process_reap_signal` in `sys/` and a `display_find` in core, the step-import allowlist unchanged; supersedes the row before's `display_ended` giving the signal | spike-2: S10 and the signal line built |
+| 2026-11-19 | Approach, Sandbox `sys/paths.c`, Testing (S10) | The handled set is the ABI table's widened by probing `landlock_create_ruleset` one bit at a time, so a right newer than the table is denied; S10 records the 7.3.3 header's last right | spike-2 security-reviewer 2: the table stopped at ABI 9 on an ABI 11 kernel |
 | 2026-11-19 | Line estimates | Spike-2's counts, 1,822 and 1,880, and the projection from them | spike-2 spec-reviewer 5 |
 | 2026-11-19 | Gates (`gcovr.cfg`), Testing | `gcovr.cfg` filters the sandbox's `core/paths.c` and `sys/paths.c`; `sandbox-check.c` stays out of the floor | spec-5 spec-reviewer 1: spec Q1's floor now covers R36 |
 | 2026-11-19 | Line estimates | The cost of design-3's changes, about 1,817 and 1,867 | design-3 architecture-reviewer 2, 3 and 4 |
