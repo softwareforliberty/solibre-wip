@@ -660,8 +660,27 @@ from (2,094 in all). `shared/` is 186 in both (`devices` 74,
 | `<PH>/main.cc` | `main.cc` (118) | | 85 | |
 | **Process helper** | own 1,160 | | **1,874** | with `<HC>` and `shared/` |
 
-Both are within Q3's 2,000, which the user set on these estimates, with
-about 125 to 150 lines of margin.
+The user set Q3's 2,000 on these estimates. Spike-1 counted 1,771 for
+the device helper and 1,880 for the process helper. Spike-2 counted 1,822
+and 1,880, a margin of 178 and 120 lines: the path rules cost 51 lines
+against the 35 estimated. Spike-1 counted `<HC>/sys/serve` at 173,
+`<PH>/core/process_session` at 165, `<PH>/sys/programs` at 57 and
+`<PH>/main.cc` at 107, and no other unit alone, so the rest of the column
+stays an estimate. The changes neither spike built move spike-2's totals
+by about this much, a change to `<HC>/` or `shared/` counting in both. The
+sandbox archive's `paths` is counted in neither.
+
+| Change | Device | Process |
+| --- | --- | --- |
+| `Step` and `CarryStep` in `<HC>` in place of each helper's copies | −30 | −30 |
+| `Power` and `WatchStop`; the process helper's own `SIGCHLD` | −5 | +5 |
+| `SeatFolderEntry` in `shared/`, in place of `<PH>/main.cc`'s scan | +5 | −5 |
+| No `/virtual/kernel` rule; `FolderMadeLater` and `Reaction::fatal` (R35) | +15 | +2 |
+| `Sweep`, and no sweep before a claim | | +10 |
+| `ServeEnd`; R35's outcome through `DeviceOps` and `DeviceSession`; `sandbox_folders` its own unit | +10 | +5 |
+| **Total after spike-2** | **about 1,817** | **about 1,867** |
+
+Both stay within 2,000, with about 183 and 133 lines of margin.
 
 ## Traceability
 
@@ -751,3 +770,6 @@ otherwise. The rules of display-core and scene-workers stand, with
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-19 | Boundary rules | `helper-core-include` allows the helper's own `"core/…"` | spike-1 architecture-reviewer 8 |
+| 2026-11-19 | Line estimates | The spike's counts, margins and the cost of spike-1's changes | spike-1 architecture-reviewer 6 |
+| 2026-11-19 | Line estimates | Spike-2's counts, 1,822 and 1,880, and the projection from them | spike-2 spec-reviewer 5 |
+| 2026-11-19 | Line estimates | The cost of design-3's changes, about 1,817 and 1,867 | design-3 architecture-reviewer 2, 3 and 4 |

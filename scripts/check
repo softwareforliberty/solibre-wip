@@ -49,6 +49,9 @@ readonly GUI_CHECK_DIR='src/org.solibre.gui-check'
 readonly DISPLAY_DIR='src/org.solibre.display'
 readonly DISPLAY_CORE_DIR="${DISPLAY_DIR}/display-core"
 readonly SEAT_DIR="${DISPLAY_DIR}/seat-helper"
+readonly DEVICE_DIR="${DISPLAY_DIR}/device-helper"
+readonly PROCESS_DIR="${DISPLAY_DIR}/process-helper"
+readonly COMMON_DIR="${DISPLAY_DIR}/helper-common"
 readonly WORKER_DIR="${DISPLAY_DIR}/display-worker"
 readonly CLIENT_DIR="${DISPLAY_DIR}/test-client"
 readonly DISPLAY_EDGES=("${DISPLAY_CORE_DIR}/devices/*"
@@ -313,6 +316,41 @@ seat_helper_size() {
   fi
 }
 
+# Each helper's limit on lines of code, over its own sources, the code both
+# helpers share and the facts they share with the core, less the shared message
+# transport and sealed memory (seat-helper-split Q3). Code the helpers share is
+# counted in both.
+readonly HELPER_MAX_LINES=2000
+
+# Fails when a helper's sources hold more than HELPER_MAX_LINES lines of code,
+# counted by scripts/count-code-lines.sh, naming the helper, its count and its
+# limit. $1 is `device` or `process`.
+helper_size() {
+  local kind="$1" sources lines unit
+  local excludes=()
+  for unit in transport sealed; do
+    excludes+=(":(exclude)${DISPLAY_DIR}/shared/${unit}.h"
+      ":(exclude)${DISPLAY_DIR}/shared/${unit}.cc")
+  done
+  mapfile -t sources < <(files "${DISPLAY_DIR}/${kind}-helper/*" \
+    "${COMMON_DIR}/*" "${DISPLAY_DIR}/shared/*" "${excludes[@]}")
+  lines="$(scripts/count-code-lines.sh "${sources[@]}")"
+  if ((lines > HELPER_MAX_LINES)); then
+    printf 'the %s helper is %d lines of code, over %d\n' "${kind}" \
+      "${lines}" "${HELPER_MAX_LINES}"
+    return 1
+  fi
+}
+
+# Checks both helpers' sizes, the process helper's even when the device
+# helper's fails.
+helper_sizes() {
+  local status=0
+  helper_size device || status=1
+  helper_size process || status=1
+  return "${status}"
+}
+
 # Lists gui-check's C++ files that are neither in core/ nor in sys/: the top
 # of the program, which may include system headers only through sys/ (R26).
 gui_check_top_files() {
@@ -348,12 +386,13 @@ cxx_lint() {
     || return 1
   read -ra text_flags <<<"${text_line}"
   local program group status=0
-  for program in '' "${DISPLAY_CORE_DIR}" "${SEAT_DIR}" "${WORKER_DIR}" \
-    "${CLIENT_DIR}"; do
+  for program in '' "${DISPLAY_CORE_DIR}" "${SEAT_DIR}" "${DEVICE_DIR}" \
+    "${PROCESS_DIR}" "${WORKER_DIR}" "${CLIENT_DIR}"; do
     group=()
     for file in "${sources[@]}"; do
       if [[ -z "${program}" ]]; then
         [[ "${file}" != */display-core/* && "${file}" != */seat-helper/* &&
+          "${file}" != */device-helper/* && "${file}" != */process-helper/* &&
           "${file}" != */display-worker/* && "${file}" != */test-client/* ]] \
           && group+=("${file}")
       elif [[ "${file}" == */"${program##*/}"/* ]]; then
@@ -438,6 +477,7 @@ main() {
   local cxx_core_files cxx_edge_files udev_core_files udev_edge_files
   local udev_upper_files udev_device_files udev_files gui_core_files
   local kdl_files shared_files seat_core_files seat_files display_files
+  local helper_core_files device_files process_files common_files
   local render_files render_dependants text_dependants devices_dependants
   local sys_dependants display_top_files program_core_files drawing_files
   local worker_files client_files protocol_files sandbox_files_of_display
@@ -485,6 +525,11 @@ main() {
   mapfile -t drawing_files < <(files "${DISPLAY_DIR}/drawing/*")
   mapfile -t seat_core_files < <(files "${SEAT_DIR}/core/*")
   mapfile -t seat_files < <(files "${SEAT_DIR}/*")
+  mapfile -t device_files < <(files "${DEVICE_DIR}/*")
+  mapfile -t process_files < <(files "${PROCESS_DIR}/*")
+  mapfile -t common_files < <(files "${COMMON_DIR}/*")
+  mapfile -t helper_core_files < <(files "${DEVICE_DIR}/core/*" \
+    "${PROCESS_DIR}/core/*" "${COMMON_DIR}/core/*")
   mapfile -t display_files < <(files "${DISPLAY_CORE_DIR}/*")
   mapfile -t worker_files < <(files "${WORKER_DIR}/*")
   mapfile -t client_files < <(files "${CLIENT_DIR}/*")
@@ -507,16 +552,20 @@ main() {
     "${DISPLAY_CORE_DIR}/sys/*")
   mapfile -t sys_dependants < <(files "${DISPLAY_CORE_DIR}/core/*" \
     "${DISPLAY_CORE_DIR}/render/*" "${DISPLAY_CORE_DIR}/text/*" \
-    "${SEAT_DIR}/core/*" "${WORKER_DIR}/core/*" "${CLIENT_DIR}/core/*" \
+    "${SEAT_DIR}/core/*" "${DEVICE_DIR}/core/*" "${PROCESS_DIR}/core/*" \
+    "${COMMON_DIR}/core/*" "${WORKER_DIR}/core/*" "${CLIENT_DIR}/core/*" \
     "${DISPLAY_DIR}/drawing/*" "${DISPLAY_DIR}/render/*" \
     "${DISPLAY_DIR}/text/*" "${DISPLAY_DIR}/shared/*")
   mapfile -t display_top_files < <(files "${DISPLAY_CORE_DIR}/display.cc" \
     "${DISPLAY_CORE_DIR}/main.cc" "${SEAT_DIR}/main.cc" \
-    "${WORKER_DIR}/main.cc" "${CLIENT_DIR}/main.cc")
-  # The sandbox bundle's header is for the worker's two sandbox files only.
+    "${DEVICE_DIR}/main.cc" "${PROCESS_DIR}/main.cc" "${WORKER_DIR}/main.cc" "${CLIENT_DIR}/main.cc")
+  # The sandbox bundle's header is for the sandbox files of the worker and the
+  # device helper only.
   mapfile -t sandbox_files_of_display < <(files "${DISPLAY_DIR}/*" \
     ":(exclude)${WORKER_DIR}/sys/sandbox.cc" \
-    ":(exclude)${WORKER_DIR}/sys/allow_list.*")
+    ":(exclude)${WORKER_DIR}/sys/allow_list.*" \
+    ":(exclude)${DEVICE_DIR}/sys/sandbox.cc" \
+    ":(exclude)${DEVICE_DIR}/sys/allow_list.*")
   mapfile -t udev_edge_files < <(files 'src/org.solibre.udev/sys/*')
   mapfile -t udev_device_files < <(files 'src/org.solibre.udev/device/*')
   mapfile -t udev_upper_files < <(files 'src/org.solibre.udev/device/*' \
@@ -569,6 +618,7 @@ main() {
   fi
   check 'bundle ids' bundle_ids
   check 'seat helper size' seat_helper_size
+  check 'helper sizes' helper_sizes
   check 'core includes' core_includes "${core_files[@]}"
   check 'r9 makefile paths' scripts/check-lines.sh r9 "${make_files[@]}"
   mapfile -t block_files < <(files 'src/org.solibre.init/*' \
@@ -591,6 +641,8 @@ main() {
     scripts/check-lines.sh cxx-core-include "${cxx_core_files[@]}"
   check 'seat core includes standard and shared headers only' \
     scripts/check-lines.sh seat-core-include "${seat_core_files[@]}"
+  check 'helper cores include standard, shared and own headers only' \
+    scripts/check-lines.sh helper-core-include "${helper_core_files[@]}"
   check 'program cores include standard and protocol headers only' \
     scripts/check-lines.sh program-core-include "${program_core_files[@]}"
   check 'renderer includes drawing and standard headers only' \
@@ -603,17 +655,28 @@ main() {
     scripts/check-lines.sh devices-include "${devices_dependants[@]}"
   check 'seat helper includes stay in its folder' \
     scripts/check-lines.sh seat-escape "${seat_files[@]}"
+  check 'device helper includes stay in its folder' \
+    scripts/check-lines.sh device-helper-escape "${device_files[@]}"
+  check 'process helper includes stay in its folder' \
+    scripts/check-lines.sh process-helper-escape "${process_files[@]}"
+  check 'helper-common includes stay in its folder' \
+    scripts/check-lines.sh helper-common-escape "${common_files[@]}"
+  check 'the device helper never names the process helper' \
+    scripts/check-lines.sh device-helper-neighbour "${device_files[@]}"
+  check 'the process helper never names the device helper' \
+    scripts/check-lines.sh process-helper-neighbour "${process_files[@]}"
   check 'display core includes stay in its folder' \
     scripts/check-lines.sh display-escape "${display_files[@]}"
   check 'worker includes stay in its folder' \
     scripts/check-lines.sh worker-escape "${worker_files[@]}"
   check 'test client includes stay in its folder' \
     scripts/check-lines.sh client-escape "${client_files[@]}"
-  protocol_files=("${seat_files[@]}" "${display_files[@]}" "${worker_files[@]}"
+  protocol_files=("${seat_files[@]}" "${device_files[@]}" "${process_files[@]}"
+    "${common_files[@]}" "${display_files[@]}" "${worker_files[@]}"
     "${client_files[@]}")
   check 'each program names only its own interfaces' \
     scripts/check-lines.sh program-protocol "${protocol_files[@]}"
-  check 'only the worker'"'"'s sandbox files include the sandbox header' \
+  check 'only the worker'"'"'s and device helper'"'"'s sandbox files include the sandbox header' \
     scripts/check-lines.sh sandbox-include "${sandbox_files_of_display[@]}"
   check 'c++ system headers only in sys' \
     scripts/check-lines.sh cxx-system-include "${cxx_edge_files[@]}"

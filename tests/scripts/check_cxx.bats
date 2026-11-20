@@ -548,3 +548,141 @@ make_tree() {
 
   [[ "${status}" -eq 0 ]]
 }
+
+# Makes the folders of a helper-size tree and a file of the given number of
+# code lines in each of the given paths, under src/org.solibre.display.
+helper_lines() {
+  local display=src/org.solibre.display path count
+  while (($# > 0)); do
+    path="${display}/$1"
+    count="$2"
+    mkdir -p "${path%/*}"
+    seq 1 "${count}" | sed 's/.*/int v&;/' >"${path}"
+    shift 2
+  done
+}
+
+# Covers: seat-helper-split Q3
+@test "the helper sizes pass at 2,000 lines of code for each helper, its own, the common and the shared" {
+  make_tree
+  mkdir -p scripts
+  cp "${repo}/scripts/count-code-lines.sh" scripts/
+  helper_lines device-helper/sys/a.cc 1400 process-helper/core/a.cc 1400 \
+    helper-common/sys/c.cc 400 shared/s.cc 200
+
+  run helper_sizes
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+}
+
+# Covers: seat-helper-split Q3
+@test "the helper sizes fail at 2,001 lines and name the device helper, its count and the limit" {
+  make_tree
+  mkdir -p scripts
+  cp "${repo}/scripts/count-code-lines.sh" scripts/
+  helper_lines device-helper/sys/a.cc 1401 helper-common/sys/c.cc 400 \
+    shared/s.cc 200 process-helper/core/a.cc 10
+
+  run helper_sizes
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == "the device helper is 2001 lines of code, over 2000" ]]
+}
+
+# Covers: seat-helper-split Q3
+@test "the helper sizes fail at 2,001 lines and name the process helper, its count and the limit" {
+  make_tree
+  mkdir -p scripts
+  cp "${repo}/scripts/count-code-lines.sh" scripts/
+  helper_lines process-helper/sys/a.cc 1401 helper-common/sys/c.cc 400 \
+    shared/s.cc 200 device-helper/core/a.cc 10
+
+  run helper_sizes
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == "the process helper is 2001 lines of code, over 2000" ]]
+}
+
+# Covers: seat-helper-split Q3
+@test "the helper sizes leave out the shared transport and sealed memory" {
+  make_tree
+  mkdir -p scripts
+  cp "${repo}/scripts/count-code-lines.sh" scripts/
+  local file
+  for file in transport.h transport.cc sealed.h sealed.cc; do
+    helper_lines "shared/${file}" 2500
+  done
+  helper_lines device-helper/a.cc 1 process-helper/a.cc 1 shared/unique_fd.h 1
+
+  run helper_sizes
+
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: seat-helper-split Q3
+@test "the helper sizes count the common code in both helpers" {
+  make_tree
+  mkdir -p scripts
+  cp "${repo}/scripts/count-code-lines.sh" scripts/
+  helper_lines helper-common/sys/c.cc 1000 device-helper/a.cc 1000 \
+    process-helper/a.cc 1001
+
+  run helper_sizes
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == "the process helper is 2001 lines of code, over 2000" ]]
+}
+
+# Covers: seat-helper-split Q3
+@test "the helper sizes leave out the display core, the tests, the other bundles and the other helper" {
+  make_tree
+  mkdir -p scripts
+  cp "${repo}/scripts/count-code-lines.sh" scripts/
+  helper_lines display-core/core/c.cc 2500 device-helper/a.cc 1 process-helper/a.cc 1
+  mkdir -p tests/org.solibre.display/device-helper
+  seq 1 2500 | sed 's/.*/int t&;/' >tests/org.solibre.display/device-helper/t.cc
+  seq 1 2500 | sed 's/.*/int u&;/' >src/org.solibre.udev/core/big.cc
+  helper_lines seat-helper/a.cc 2500
+
+  run helper_sizes
+
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: seat-helper-split Q5
+@test "the lint gives each helper its own include folder, and the common code only the display's" {
+  write_good
+  local display=src/org.solibre.display
+  mkdir -p "${display}/device-helper/core" "${display}/process-helper/core" \
+    "${display}/helper-common/core"
+  local device="${display}/device-helper/core/d.cc"
+  local process="${display}/process-helper/core/p.cc"
+  local common="${display}/helper-common/core/h.cc"
+  cp "${good}" "${device}"
+  cp "${good}" "${process}"
+  cp "${good}" "${common}"
+  # shellcheck disable=SC2329 # The gate's lint calls this.
+  dev_obj() {
+    case "$1" in
+      env)
+        printf '%s\n' "$2" >>"${BATS_TEST_TMPDIR}/sources"
+        printf '%s\n' "${@:7}" >>"${BATS_TEST_TMPDIR}/args"
+        printf -- '--\n' >>"${BATS_TEST_TMPDIR}/args"
+        ;;
+      *) "$@" ;;
+    esac
+  }
+
+  run cxx_lint "${device}" "${process}" "${common}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c . "${BATS_TEST_TMPDIR}/sources")" -eq 3 ]]
+  grep -qx "SOURCES=${device}" "${BATS_TEST_TMPDIR}/sources"
+  grep -qx "SOURCES=${process}" "${BATS_TEST_TMPDIR}/sources"
+  grep -qx "SOURCES=${common}" "${BATS_TEST_TMPDIR}/sources"
+  [[ "$(grep -c -x -e "-I${display}/device-helper" "${BATS_TEST_TMPDIR}/args")" -eq 1 ]]
+  [[ "$(grep -c -x -e "-I${display}/process-helper" "${BATS_TEST_TMPDIR}/args")" -eq 1 ]]
+  [[ "$(grep -c -x -e "-I${display}/helper-common" "${BATS_TEST_TMPDIR}/args")" -eq 0 ]]
+  [[ "$(grep -c -x -e "-I${display}" "${BATS_TEST_TMPDIR}/args")" -eq 3 ]]
+}
