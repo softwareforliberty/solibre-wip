@@ -272,6 +272,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PROTOGEN_TEST_HEADER := $(PROTOGEN_DIR)/all_types.h
     SEAT_HELPER_COMMAND  := seat-helper
     DEVICE_HELPER_COMMAND := device-helper
+    PROCESS_HELPER_COMMAND := process-helper
     DISPLAY_CORE_COMMAND := display-core
     DISPLAY_WORKER_COMMAND := display-worker
     TEST_CLIENT_COMMAND := test-client
@@ -363,6 +364,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The process helper's own layers, as the device helper's: its core names
     # its files as core/<file>.h from the helper's folder.
     CXX_LAYERS_process-helper-core := shared helper-common/core process-helper/core
+    CXX_LAYERS_process-helper-sys  := shared helper-common/core helper-common/sys \
+        process-helper/core process-helper/sys
+    # Its programs start real processes, so they sit apart from the sys tests
+    # that the layer names: the audit runs them as an unprivileged user.
+    CXX_LAYERS_process-helper-process := $(CXX_LAYERS_process-helper-sys)
+    CXX_TESTS_process-helper-process := tests/$(DISPLAY_BUNDLE)/process-helper/process
     CXX_LAYERS_seat-core      := shared seat-helper/core
     CXX_LAYERS_seat-sys       := shared seat-helper/core seat-helper/sys
     # Its programs start real processes, so they sit apart from the sys
@@ -415,6 +422,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_device-helper-folder := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_device-helper-sandboxed := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_process-helper-core := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_process-helper-sys  := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_process-helper-process := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-core      := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-sys       := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-process   := $(DISPLAY_BUNDLE)
@@ -433,6 +442,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         kdl-core display-shared display-protocol helper-common-core \
         helper-common-sys device-helper-core device-helper-sys \
         device-helper-folder device-helper-sandboxed process-helper-core \
+        process-helper-sys process-helper-process \
         seat-core seat-sys seat-process \
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-sandboxed test-client-core \
@@ -446,6 +456,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_device-helper-folder = $(CXX_INCLUDES_device-helper-sys)
     CXX_INCLUDES_device-helper-sandboxed = $(CXX_INCLUDES_device-helper-sys)
     CXX_INCLUDES_process-helper-core := -Isrc/$(DISPLAY_BUNDLE)/process-helper
+    CXX_INCLUDES_process-helper-sys  := -Isrc/$(DISPLAY_BUNDLE)/process-helper
+    CXX_INCLUDES_process-helper-process := -Isrc/$(DISPLAY_BUNDLE)/process-helper
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_seat-sys     := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_seat-process := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
@@ -503,6 +515,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_DEPS_device-helper-folder = $(SANDBOX_NATIVE_LIB)
     CXX_DEPS_device-helper-sandboxed = $(SANDBOX_NATIVE_LIB)
     CXX_ALSO_process-helper-core = $(PROTOGEN_DIR)/processes.cc
+    CXX_ALSO_process-helper-sys  = $(PROTOGEN_DIR)/processes.cc
+    CXX_ALSO_process-helper-process = $(PROTOGEN_DIR)/processes.cc
     CXX_ALSO_seat-core        = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_seat-sys         = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_seat-process     = $(PROTOGEN_DIR)/seat.cc
@@ -1976,6 +1990,10 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     # The device helper links the sandbox's archive for musl, which it enters
     # before it listens (R6). It is built here and shipped from the switch on.
     $(eval $(call helper_program,device-helper,DEVICE,DEVICE_HELPER_COMMAND,devices,$$(SANDBOX_MUSL_LIB),-I$$(SANDBOX_SRC_DIR),device,devices runtime_layout transport))
+
+    # The process helper links libc++ alone, with the shared facts it uses and
+    # no sandbox archive (R14). It is built here and shipped from the switch on.
+    $(eval $(call helper_program,process-helper,PROCESS,PROCESS_HELPER_COMMAND,processes,,,process,runtime_layout transport))
 
     # ── Vendored Meson libraries (R6, R11, R14, R34) ──────────────────────────
     # Each library's fragment, src/<bundle>/build.mk, sets variables keyed by

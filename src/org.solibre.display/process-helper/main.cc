@@ -1,0 +1,137 @@
+// The process helper: starts scene workers and test clients as their
+// identities, claims the ones a crashed helper left, signals them, and sweeps
+// the leftovers (R7 to R14). It alone keeps `CAP_SETUID` and `CAP_SETGID`, and
+// holds no other.
+#include <solibre/identities.h>
+#include <solibre/paths.h>
+
+#include <array>
+#include <cerrno>
+#include <expected>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "core/messages.h"
+#include "helper-common/sys/capabilities.h"
+#include "helper-common/sys/files.h"
+#include "helper-common/sys/path_join.h"
+#include "helper-common/sys/serve.h"
+#include "helper-common/sys/signals.h"
+#include "helper-common/sys/socket.h"
+#include "shared/runtime_layout.h"
+#include "shared/unique_fd.h"
+#include "sys/process_ops.h"
+#include "sys/programs.h"
+#include "sys/seat_wait.h"
+#include "sys/service.h"
+
+namespace {
+
+using solibre::display::Ids;
+using solibre::display::kLines;
+using solibre::display::Power;
+
+constexpr solibre::display::LayoutIds kIds{
+    {SOLIBRE_IDENTITY_DISPLAY_UID, SOLIBRE_IDENTITY_DISPLAY_GID},
+    {SOLIBRE_IDENTITY_DISPLAY_WORKER_UID, SOLIBRE_IDENTITY_DISPLAY_WORKER_GID},
+    {SOLIBRE_IDENTITY_APP_UID, SOLIBRE_IDENTITY_APP_GID}};
+
+// The bundle the two programs are in.
+constexpr std::string_view kDisplayBundle = "org.solibre.display";
+
+// Prints a line and gives the exit status of a failure.
+int Report(std::string_view line) {
+  solibre::display::PrintLine(line);
+  return 1;
+}
+
+int Fail(std::string_view what, int error) {
+  return Report(kLines.Failure(what, solibre::display::ErrorText(error)));
+}
+
+}  // namespace
+
+// In the order of R14 and R8: the stop and child signals, `CAP_SETUID` and
+// `CAP_SETGID` alone, the wait for `seat/`, the programs, the socket,
+// `no_new_privs`, and only then listening and serving.
+int main() {
+  const auto stop = solibre::display::WatchStop();
+  if (!stop) {
+    return Fail("signalfd", stop.error());
+  }
+  auto children = solibre::display::WatchChildren();
+  if (!children) {
+    return Fail("signalfd", children.error());
+  }
+  constexpr std::array<Power, 2> kKept{Power::kSetUid, Power::kSetGid};
+  if (const auto error = solibre::display::KeepOnly(kKept)) {
+    return Fail(error->what, error->error);
+  }
+  const auto machine =
+      solibre::display::OpenFolder(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE);
+  if (!machine) {
+    return Fail(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, machine.error());
+  }
+  const std::string seat_path = solibre::display::JoinPath(
+      {SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, solibre::display::kSeatFolder});
+  if (const auto ready = solibre::display::WaitForSeat(
+          machine->Get(), solibre::display::SeatFolderEntry(kIds));
+      !ready) {
+    return Report(ready.error() == ETIMEDOUT
+                      ? solibre::display::NotReadyMessage(seat_path)
+                      : kLines.Failure(seat_path, solibre::display::ErrorText(
+                                                      ready.error())));
+  }
+  // The two programs the helper starts, opened while the privileges that find
+  // them remain.
+  const std::string folder = solibre::display::JoinPath(
+      {SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES, kDisplayBundle});
+  auto worker = solibre::display::OpenProgram(
+      solibre::display::JoinPath({folder, solibre::display::kWorkerCommand}));
+  if (!worker) {
+    return Fail(solibre::display::kWorkerCommand, worker.error());
+  }
+  auto client = solibre::display::OpenProgram(solibre::display::JoinPath(
+      {folder, solibre::display::kTestClientCommand}));
+  if (!client) {
+    return Fail(solibre::display::kTestClientCommand, client.error());
+  }
+  const std::string socket_path =
+      solibre::display::JoinPath({SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE,
+                                  solibre::display::kProcessSocketPath});
+  const auto listener = solibre::display::BindHelperSocket(socket_path);
+  if (!listener) {
+    // R8: a folder at the socket's path, or the call's own failure.
+    const auto &error = listener.error();
+    return Report(
+        error.kind == solibre::display::SocketError::Kind::kIsAFolder
+            ? kLines.IsAFolder(socket_path)
+            : kLines.CannotCreate(socket_path,
+                                  solibre::display::ErrorText(error.error)));
+  }
+  if (const auto error = solibre::display::SetNoNewPrivs()) {
+    return Fail(error->what, error->error);
+  }
+  if (const auto listening = solibre::display::Listen(listener->Get());
+      !listening) {
+    return Fail("listen", listening.error());
+  }
+  solibre::display::ProcessTable table(*std::move(worker), *std::move(client),
+                                       Ids{kIds.worker.uid, kIds.worker.gid},
+                                       Ids{kIds.app.uid, kIds.app.gid},
+                                       SOLIBRE_PATH_VIRTUAL_PROCESSES);
+  solibre::display::ProcessService service(table, *std::move(children));
+  const auto served =
+      solibre::display::Serve(listener->Get(), stop->Get(), kIds.display.uid,
+                              service, solibre::display::PrintLine);
+  if (!served) {
+    // A fatal reaction's lines are printed already; any other end prints its
+    // line now.
+    return served.error().kind == solibre::display::ServeEnd::Kind::kFatal
+               ? 1
+               : Fail("serve", served.error().error);
+  }
+  const auto removed = solibre::display::RemoveFile(socket_path);
+  return removed ? 0 : Fail("remove the socket", removed.error());
+}

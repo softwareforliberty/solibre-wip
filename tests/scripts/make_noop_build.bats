@@ -58,6 +58,7 @@ setup_file() {
   stand_in_kdl "${template}"
   stand_in_seat_helper "${template}"
   stand_in_device_helper "${template}"
+  stand_in_process_helper "${template}"
   stand_in_display_core "${template}"
   stand_in_display_worker "${template}"
   stand_in_test_client "${template}"
@@ -186,6 +187,32 @@ CC
     >"${display}/helper-common/core/lines.cc"
   printf 'int StandInCommonSys() { return 4; }\n' \
     >"${display}/helper-common/sys/serve.cc"
+}
+
+# A stand-in for the process helper's sources, which need the real C++ headers
+# and the kernel's: a program that calls the function of a file in each of
+# core/ and sys/, and those of helper-common/ and the shared facts it lists,
+# which the device helper's stand-in has made.
+stand_in_process_helper() {
+  local display="$1/src/org.solibre.display"
+  rm -rf "${display:?}/process-helper"
+  mkdir -p "${display}/process-helper/core" "${display}/process-helper/sys"
+  cat >"${display}/process-helper/main.cc" <<'CC'
+int StandInProcessCore();
+int StandInProcessSys();
+int StandInCommonCore();
+int StandInCommonSys();
+int StandInRuntime();
+int StandInTransport();
+int main() {
+  return StandInProcessCore() + StandInProcessSys() + StandInCommonCore() +
+         StandInCommonSys() + StandInRuntime() + StandInTransport() > 99;
+}
+CC
+  printf 'int StandInProcessCore() { return 1; }\n' \
+    >"${display}/process-helper/core/processes.cc"
+  printf 'int StandInProcessSys() { return 2; }\n' \
+    >"${display}/process-helper/sys/other.cc"
 }
 
 # A stand-in for the display core's sources, which need the real libraries'
@@ -517,6 +544,12 @@ seat_helper() {
 # to link, and starts at main.
 device_helper() {
   make _device-helper "DEVICE_LINK_LIBS=-nostdlib -Wl,-e,main" 2>&1
+}
+
+# The process helper links no libc++ or C library here, as the stand-in has none
+# to link, and starts at main.
+process_helper() {
+  make _process-helper "PROCESS_LINK_LIBS=-nostdlib -Wl,-e,main" 2>&1
 }
 
 # The display core links no libc++ or C library here, as the stand-ins have
@@ -2261,6 +2294,102 @@ udev_imports() {
   run device_helper
   [[ "${status}" -eq 0 ]]
   [[ -x build/obj/bundles/org.solibre.display/device-helper ]]
+}
+
+# Covers: seat-helper-split R29
+@test "the process helper is built from its own, core, sys, helper-common and shared sources with the target C++ flags, and linked with libc++ alone" {
+  run process_helper
+  [[ "${status}" -eq 0 ]]
+  flags="$(cat build/obj/process-helper-flags)"
+  for flag in -std=c++23 -fno-exceptions -fno-rtti \
+    -Isrc/org.solibre.display/process-helper -Isrc/org.solibre.display \
+    -Ibuild/obj/include; do
+    [[ "${flags}" == *"${flag}"* ]]
+  done
+  for object in main core/processes sys/other helper-common/core/lines \
+    helper-common/sys/serve shared/runtime_layout shared/transport; do
+    [[ -f "build/obj/process-helper/${object}.o" ]]
+    [[ -f "build/obj/process-helper/${object}.d" ]]
+  done
+  [[ ! -e build/obj/process-helper/shared/devices.o ]]
+  [[ -x build/obj/bundles/org.solibre.display/process-helper ]]
+  run make -n -W src/org.solibre.display/process-helper/main.cc _process-helper
+  [[ "${output}" == *" -nostdlib++ -lc++"* ]]
+  [[ "${output}" != *"libsandbox"* ]]
+  [[ "${output}" == *"-rpath"*"org.llvm.libcxx"* ]]
+  [[ "${output}" != *"libinput"* && "${output}" != *"libudev"* ]]
+}
+
+# Covers: seat-helper-split R29
+@test "a process helper build with nothing changed runs none of the build steps" {
+  run process_helper
+  [[ "${status}" -eq 0 ]]
+
+  run process_helper
+
+  [[ "${status}" -eq 0 ]]
+  no_steps
+}
+
+# Covers: seat-helper-split R29
+@test "a touched source of the process helper, of helper-common or of the facts it shares recompiles its object alone and relinks to the same bytes" {
+  run process_helper
+  program="$(sha256sum build/obj/bundles/org.solibre.display/process-helper)"
+
+  touch src/org.solibre.display/process-helper/sys/other.cc
+  run process_helper
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/process-helper/sys/other.o "* ]]
+  [[ "${output}" == *"process-helper.new"* ]]
+
+  touch src/org.solibre.display/helper-common/sys/serve.cc
+  run process_helper
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/process-helper/helper-common/sys/serve.o "* ]]
+
+  touch src/org.solibre.display/shared/transport.cc
+  run process_helper
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == *"-c -o build/obj/process-helper/shared/transport.o "* ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.display/process-helper)" == "${program}" ]]
+
+  run process_helper
+  no_steps
+}
+
+# Covers: seat-helper-split R29
+@test "the source of the process helper remakes that helper alone, and the device helper is left as it was" {
+  run process_helper
+  run device_helper
+
+  touch src/org.solibre.display/process-helper/core/processes.cc
+  run device_helper
+  no_steps
+  run process_helper
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+
+  touch src/org.solibre.display/device-helper/sys/other.cc
+  run process_helper
+  no_steps
+}
+
+# Covers: seat-helper-split R29
+@test "a changed source of the process helper changes the program, and a deleted program is made again" {
+  run process_helper
+  program="$(sha256sum build/obj/bundles/org.solibre.display/process-helper)"
+  printf 'int StandInProcessCore() { return 9; }\n' \
+    >src/org.solibre.display/process-helper/core/processes.cc
+
+  run process_helper
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(sha256sum build/obj/bundles/org.solibre.display/process-helper)" != "${program}" ]]
+
+  rm build/obj/bundles/org.solibre.display/process-helper
+  run process_helper
+  [[ "${status}" -eq 0 ]]
+  [[ -x build/obj/bundles/org.solibre.display/process-helper ]]
 }
 
 # Covers: scene-workers R21, R55

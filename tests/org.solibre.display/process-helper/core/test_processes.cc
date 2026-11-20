@@ -335,7 +335,7 @@ void TestADeadPidIsGoneAndALivePidIsHeld() {
   CHECK(!processes.Ended(40, seat::EndedHow::kGone, 0).has_value());
 }
 
-void TestAPidListedTwiceIsInvalidAndNothingIsClaimed() {
+void TestAPidListedTwiceIsInvalidAndClaimedOnce() {
   for (const seat::Claim &claim :
        {MakeClaim({40, 40}), MakeClaim({}, {41, 41}), MakeClaim({42}, {42})}) {
     FakeProcessOps ops;
@@ -344,7 +344,7 @@ void TestAPidListedTwiceIsInvalidAndNothingIsClaimed() {
     ops.KeepAlive(42);
     Processes processes(ops);
     CHECK(processes.Handle(claim).invalid);
-    CHECK(ops.Claims().empty());
+    CHECK(ops.Claims().size() == 1);
     CHECK(ops.Sweeps() == 0);
   }
 }
@@ -427,7 +427,7 @@ int main() {
   TestAClaimWithAPidSweepsNothing();
   TestEachListedPidIsClaimedAsItsListsProgram();
   TestADeadPidIsGoneAndALivePidIsHeld();
-  TestAPidListedTwiceIsInvalidAndNothingIsClaimed();
+  TestAPidListedTwiceIsInvalidAndClaimedOnce();
   TestClaimedPidsCountInTheLimitOfSixteen();
   TestAStartLeavesItsPidWaitingAtItsGate();
   TestARefusedStartLeavesNothingWaiting();

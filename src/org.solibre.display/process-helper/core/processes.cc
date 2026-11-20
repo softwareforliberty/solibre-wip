@@ -45,19 +45,6 @@ Started StartInto(ProcessOps &ops, std::set<std::int32_t> &held,
                  *pid};
 }
 
-// Whether a pid is in the claim twice, in either list.
-bool ListsAPidTwice(const processes::Claim &claim) {
-  std::set<std::int32_t> seen;
-  for (const auto *list : {&claim.workers, &claim.apps}) {
-    for (const processes::Process &process : *list) {
-      if (!seen.insert(process.pid).second) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 }  // namespace
 
 std::vector<std::string> Sweep(ProcessOps &ops) {
@@ -95,18 +82,17 @@ processes::Reply Processes::Handle(const processes::Signal &request) {
 
 Claimed Processes::Handle(const processes::Claim &request) {
   Claimed claimed;
-  if (ListsAPidTwice(request)) {
-    claimed.invalid = true;
-    return claimed;
-  }
   if (request.workers.empty() && request.apps.empty()) {
     claimed.lines = Sweep(*ops_);
     return claimed;
   }
+  std::set<std::int32_t> listed;
   const auto take = [&](const std::vector<processes::Process> &pids,
                         Program program, std::set<std::int32_t> &held) {
     for (const processes::Process &process : pids) {
-      if (ops_->Claim(process.pid, program)) {
+      if (!listed.insert(process.pid).second) {
+        claimed.invalid = true;
+      } else if (ops_->Claim(process.pid, program)) {
         held.insert(process.pid);
       } else {
         claimed.gone.push_back(process.pid);

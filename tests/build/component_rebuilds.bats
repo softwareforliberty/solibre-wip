@@ -17,6 +17,7 @@ forced=(
   build/obj/settings/musl build/obj/settings/bash build/obj/settings/toybox
   build/obj/init-flags build/obj/udev-flags build/obj/gui-check-flags
   build/obj/kdl-flags build/obj/seat-helper-flags build/obj/device-helper-flags
+  build/obj/process-helper-flags
   build/obj/display-flags
   build/obj/sandbox-musl-flags build/obj/display-graphics-flags
   build/obj/display-worker-flags build/obj/test-client-flags
@@ -143,8 +144,8 @@ plan() {
 remade() {
   local steps
   steps="$(plan "$@")"
-  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.(gui-check/gui-check|display/device-helper|display/display-core|display/seat-helper|display/display-worker|display/test-client)\.new' <<<"${steps}" \
-    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-o .*/(gui-check\|device-helper\|display-core\|seat-helper\|display-worker\|test-client)\.new$|\1|; s|/sysroot$||; s|.*/||' \
+  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.(gui-check/gui-check|display/device-helper|display/display-core|display/process-helper|display/seat-helper|display/display-worker|display/test-client)\.new' <<<"${steps}" \
+    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-o .*/(gui-check\|device-helper\|display-core\|process-helper\|seat-helper\|display-worker\|test-client)\.new$|\1|; s|/sysroot$||; s|.*/||' \
     | LC_ALL=C sort | tr '\n' ' '
 }
 
@@ -180,15 +181,15 @@ probe() {
 }
 
 @test "the kernel's pinned version remakes the kernel headers, the toolchain, libc++, the libraries and toybox" {
-  [[ "$(remade -W "${kernel_pin}")" == "device-helper display-core display-worker freetype gui-check harfbuzz kernel-headers libcxx libevdev libinput mtdev seat-helper test-client toolchain toybox udev xkbcommon " ]]
+  [[ "$(remade -W "${kernel_pin}")" == "device-helper display-core display-worker freetype gui-check harfbuzz kernel-headers libcxx libevdev libinput mtdev process-helper seat-helper test-client toolchain toybox udev xkbcommon " ]]
 }
 
 @test "musl's settings remake musl and what follows from it" {
-  [[ "$(probe src/org.libc.musl/build.mk)" == "bash device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl seat-helper test-client toolchain toybox udev xkbcommon " ]]
+  [[ "$(probe src/org.libc.musl/build.mk)" == "bash device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl process-helper seat-helper test-client toolchain toybox udev xkbcommon " ]]
 }
 
 @test "musl's pinned version remakes musl and what follows from it" {
-  [[ "$(remade -W "${musl_pin}")" == "bash device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl seat-helper test-client toolchain toybox udev xkbcommon " ]]
+  [[ "$(remade -W "${musl_pin}")" == "bash device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl process-helper seat-helper test-client toolchain toybox udev xkbcommon " ]]
 }
 
 @test "a copied file remakes no component" {
@@ -213,7 +214,7 @@ probe() {
 
 # Covers: process-identities R20, gui-toolchain R14
 @test "the identities file remakes gui-check, the helpers, the display core and the worker alone, which read the display identities' ids" {
-  [[ "$(probe config/identities.kdl)" == "device-helper display-core display-worker gui-check seat-helper " ]]
+  [[ "$(probe config/identities.kdl)" == "device-helper display-core display-worker gui-check process-helper seat-helper " ]]
 }
 
 # Covers: gui-toolchain R14
@@ -240,13 +241,13 @@ probe() {
 
 # Covers: gui-toolchain R14
 @test "libc++'s settings and pinned version remake libc++ and the libraries built against it" {
-  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev seat-helper test-client udev xkbcommon " ]]
-  [[ "$(remade -W "${libcxx_pin}")" == "device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev seat-helper test-client udev xkbcommon " ]]
+  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev process-helper seat-helper test-client udev xkbcommon " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev process-helper seat-helper test-client udev xkbcommon " ]]
 }
 
 # Covers: gui-toolchain R14, R46
 @test "the build's goal never makes the native runtime, and its own goal makes it alone" {
-  [[ "$(remade -W "${libcxx_pin}")" == "device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev seat-helper test-client udev xkbcommon " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev process-helper seat-helper test-client udev xkbcommon " ]]
   [[ "$(goal=_libcxx-native remade -W "${libcxx_pin}")" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native probe src/org.llvm.libcxx/build.mk)" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native remade -W "${musl_pin}")" == "" ]]
@@ -341,16 +342,18 @@ probe() {
 }
 
 # Covers: display-core R48
-@test "a source of the display core remakes the display core alone, one of a helper or of helper-common that helper alone, and a shared one every program that links it" {
+@test "a source of the display core remakes the display core alone, one of a helper that helper alone, one of helper-common both helpers, and a shared one every program that links it" {
   [[ "$(probe src/org.solibre.display/display-core/main.cc)" == "display-core " ]]
   [[ "$(probe src/org.solibre.display/display-core/sys/loop.cc)" == "display-core " ]]
   [[ "$(probe src/org.solibre.kdl/core/parser.cc)" == "display-core display-worker " ]]
   [[ "$(probe src/org.solibre.display/seat-helper/main.cc)" == "seat-helper " ]]
   [[ "$(probe src/org.solibre.display/device-helper/main.cc)" == "device-helper " ]]
   [[ "$(probe src/org.solibre.display/device-helper/sys/service.cc)" == "device-helper " ]]
-  [[ "$(probe src/org.solibre.display/helper-common/sys/serve.cc)" == "device-helper " ]]
-  [[ "$(probe src/org.solibre.display/helper-common/core/lines.cc)" == "device-helper " ]]
-  [[ "$(probe src/org.solibre.display/shared/transport.cc)" == "device-helper display-core display-worker seat-helper test-client " ]]
+  [[ "$(probe src/org.solibre.display/process-helper/main.cc)" == "process-helper " ]]
+  [[ "$(probe src/org.solibre.display/process-helper/sys/service.cc)" == "process-helper " ]]
+  [[ "$(probe src/org.solibre.display/helper-common/sys/serve.cc)" == "device-helper process-helper " ]]
+  [[ "$(probe src/org.solibre.display/helper-common/core/lines.cc)" == "device-helper process-helper " ]]
+  [[ "$(probe src/org.solibre.display/shared/transport.cc)" == "device-helper display-core display-worker process-helper seat-helper test-client " ]]
 }
 
 # Covers: scene-workers R58
@@ -365,18 +368,19 @@ probe() {
 @test "a schema edit remakes only the programs that include its codecs" {
   [[ "$(probe src/org.solibre.display/protocol/seat.kdl)" == "display-core seat-helper " ]]
   [[ "$(probe src/org.solibre.display/protocol/devices.kdl)" == "device-helper display-core " ]]
+  [[ "$(probe src/org.solibre.display/protocol/processes.kdl)" == "display-core process-helper " ]]
   [[ "$(probe src/org.solibre.display/protocol/worker.kdl)" == "display-core display-worker " ]]
   [[ "$(probe src/org.solibre.display/protocol/app.kdl)" == "display-worker test-client " ]]
 }
 
 # Covers: scene-workers R58
 @test "the generator's own sources remake every program that includes a codec" {
-  [[ "$(probe tools/protogen/render.py)" == "device-helper display-core display-worker seat-helper test-client " ]]
+  [[ "$(probe tools/protogen/render.py)" == "device-helper display-core display-worker process-helper seat-helper test-client " ]]
 }
 
 # Covers: scene-workers R58
 @test "a shared source remakes the programs that link it, and a drawing source those that draw" {
-  [[ "$(probe src/org.solibre.display/shared/runtime_layout.cc)" == "device-helper display-core display-worker seat-helper test-client " ]]
+  [[ "$(probe src/org.solibre.display/shared/runtime_layout.cc)" == "device-helper display-core display-worker process-helper seat-helper test-client " ]]
   [[ "$(probe src/org.solibre.display/drawing/geometry.cc)" == "display-core display-worker " ]]
 }
 
@@ -488,9 +492,11 @@ image_remade() {
   for digest in libinput udev xkbcommon freetype harfbuzz; do
     [[ "$(remade -W "build/obj/digests/${digest}")" != *"seat-helper"* ]]
     [[ "$(remade -W "build/obj/digests/${digest}")" != *"device-helper"* ]]
+    [[ "$(remade -W "build/obj/digests/${digest}")" != *"process-helper"* ]]
   done
   for digest in libcxx toolchain; do
     [[ "$(remade -W "build/obj/digests/${digest}")" == *"seat-helper"* ]]
     [[ "$(remade -W "build/obj/digests/${digest}")" == *"device-helper"* ]]
+    [[ "$(remade -W "build/obj/digests/${digest}")" == *"process-helper"* ]]
   done
 }

@@ -261,7 +261,7 @@ helper_imports() {
   mapfile -t volumes < <(vendor_volumes)
   docker run --rm --network none -v "${PWD}:/os" "${volumes[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" \
-    make -s _device-helper-imports
+    make -s _device-helper-imports _process-helper-imports
 }
 
 # Lints the files of gui-check and of the display core that need the target's
@@ -430,7 +430,8 @@ readonly DISPLAY_TESTS='folder="$1"
   done
   exit "${status}"'
 
-# The container's script for the helper's real-process programs: each runs as
+# The container's script for the helpers' real-process programs, the seat
+# helper's and the process helper's: each runs as
 # an unprivileged user (65534) holding only CAP_SETUID and CAP_SETGID, as
 # permitted, effective and ambient capabilities, which is what the helper
 # holds when it starts its children. The folder, then the programs.
@@ -448,17 +449,17 @@ readonly SEAT_PROCESS_TESTS='folder="$1"
   done
   exit "${status}"'
 
-# Runs the seat helper's real-process test programs, the gate's build of them,
-# as that user in a read-only container that has dropped every capability but
-# the three the launcher needs (CAP_SETPCAP to limit the bounding set), offline.
-seat_process_tests() {
-  local listing program programs=() scope
+# Runs the test programs of `kind`, the gate's build of them, as that user in
+# a read-only container that has dropped every capability but the three the
+# launcher needs (CAP_SETPCAP to limit the bounding set), offline.
+as_helper_user() {
+  local kind="$1" listing program programs=() scope
   listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1
   while read -r program _; do
-    [[ "${program}" != seat-process/* ]] || programs+=("${program}")
+    [[ "${program}" != "${kind}"/* ]] || programs+=("${program}")
   done <<<"${listing}"
   if ((${#programs[@]} == 0)); then
-    echo "no seat-process test program"
+    echo "no ${kind} test program"
     return 1
   fi
   scope="$(sh scripts/checkout-id.sh)" || return 1
@@ -467,6 +468,16 @@ seat_process_tests() {
     -v "${PWD}:/os:ro" -v "${OBJ_VOLUME}:/os/build/obj:ro" -w /os "${IMAGE}" \
     sh -c "${SEAT_PROCESS_TESTS}" sh "/os/build/obj/tests/gate-${scope}" \
     "${programs[@]}"
+}
+
+# The seat helper's real-process test programs.
+seat_process_tests() {
+  as_helper_user seat-process
+}
+
+# The process helper's real-process test programs (R14).
+process_helper_tests() {
+  as_helper_user process-helper-process
 }
 
 # What the device helper's folder test runs in: as uid 0 with only CAP_CHOWN,
@@ -603,6 +614,7 @@ main() {
   check 'udev tests as display' udev_tests_as_display
   check 'seat process tests' seat_process_tests
   check 'device folder tests' device_folder_tests
+  check 'process helper tests' process_helper_tests
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2

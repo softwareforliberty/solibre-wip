@@ -36,6 +36,7 @@ case "$*" in
   *_seat-imports*) [ -z "${SEAT_IMPORTS_FAIL:-}" ] || exit 1 ;;
   *-imports*) [ -z "${HELPER_IMPORTS_FAIL:-}" ] || exit 1 ;;
   *setpriv*) [ -z "${SEAT_PROCESS_FAILS:-}" ] || exit 1 ;;
+  *process-helper-process/*) [ -z "${PROCESS_HELPER_FAILS:-}" ] || exit 1 ;;
   *device-helper-folder/*) [ -z "${DEVICE_FOLDER_FAILS:-}" ] || exit 1 ;;
   *--user*) [ -z "${DISPLAY_FAILS:-}" ] || exit 1 ;;
   *coverage_summary*) echo "shell coverage: 90.0% of 10 lines" ;;
@@ -787,6 +788,54 @@ device_folder_script() {
   [[ "${lines[1]}" == *"check 'device folder tests' device_folder_tests" ]]
 }
 
+# Covers: seat-helper-split R14, R30
+@test "the process-helper-process programs run in a container with only the launcher's capabilities, from the gate's build" {
+  export LISTING=$'core/test_a src/a.c\nprocess-helper-process/test_p src/p.cc\nprocess-helper-sys/test_q src/q.cc'
+
+  audit_function process_helper_tests
+
+  [[ "${status}" -eq 0 ]]
+  docker_lines 'setpriv'
+  [[ "${#lines[@]}" -eq 1 ]]
+  line="${lines[0]}"
+  [[ "${line}" == *"--cap-drop ALL "* ]]
+  [[ "${line}" == *"--cap-add SETUID "* ]]
+  [[ "${line}" == *"--cap-add SETGID "* ]]
+  [[ "${line}" == *"--cap-add SETPCAP "* ]]
+  [[ "${line}" == *"--network none "* ]]
+  [[ "${line}" != *"--user"* ]]
+  [[ "${line}" == *"-v ${work}/repo:/os:ro "* ]]
+  [[ "${line}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj:ro "* ]]
+  [[ "${line}" == *" /os/build/obj/tests/gate-"*" process-helper-process/test_p "* ]]
+  [[ "${line}" != *"process-helper-sys/test_q"* ]]
+}
+
+# Covers: seat-helper-split R14, R30
+@test "a process-helper-process program that fails fails the check" {
+  export LISTING=$'process-helper-process/test_p src/p.cc' SEAT_PROCESS_FAILS=1
+
+  audit_function process_helper_tests
+
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: seat-helper-split R14, R30
+@test "no process-helper-process program to run fails the check and says so" {
+  export LISTING=$'core/test_a src/a.c'
+
+  audit_function process_helper_tests
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"no process-helper-process test program"* ]]
+}
+
+# Covers: seat-helper-split R14, R30
+@test "the process helper tests run as the last check, after the device folder tests" {
+  run grep -nE "^  check '(device folder tests|process helper tests)'" scripts/audit
+  [[ "${lines[0]}" == *"check 'device folder tests' device_folder_tests" ]]
+  [[ "${lines[1]}" == *"check 'process helper tests' process_helper_tests" ]]
+}
+
 # Covers: process-identities R18, gui-toolchain R42
 @test "the amd64 check also runs sandbox-check's usage tests and the toolchain's tests" {
   audit_function amd64_tools
@@ -966,7 +1015,7 @@ MAKE
   [[ "${output}" == *"--network none"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
   [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
-  [[ "${output}" == *" make -s _device-helper-imports" ]]
+  [[ "${output}" == *" make -s _device-helper-imports _process-helper-imports" ]]
 }
 
 # Covers: seat-helper-split R5, R6

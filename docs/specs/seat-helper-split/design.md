@@ -593,8 +593,8 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
   `no_new_privs` → empty sets → sandbox folders → dumpable 0, path rules
   and seccomp list → listen → serve.
 - **Process helper start** (R7, R8, R14): service start →
-  `KeepOnly({CAP_SETUID, CAP_SETGID})` → wait for `seat/` → programs →
-  bind `seat/processes` → `no_new_privs` → listen → serve.
+  `KeepOnly({Power::kSetUid, Power::kSetGid})` → wait for `seat/` →
+  programs → bind `seat/processes` → `no_new_privs` → listen → serve.
 - **Core start** (R15, R16, R19, R21): connect to the device socket →
   connect to the process socket → `claim` with empty lists (the helper
   sweeps, then replies `ok`) → empty `workers/`, bind the app socket →

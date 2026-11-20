@@ -90,7 +90,7 @@ struct Claimed {
   std::vector<std::int32_t> gone;
   /// The sweep's lines, when both lists were empty.
   std::vector<std::string> lines;
-  /// A pid listed twice: a protocol error, with nothing claimed.
+  /// A pid listed twice: a protocol error, which ends the connection.
   bool invalid = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
