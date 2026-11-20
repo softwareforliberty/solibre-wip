@@ -68,11 +68,19 @@ fi
 # The QMP monitor: it greets, records every command and answers it, until
 # QEMU is gone.
 qmp_monitor() {
-  local parent="$1" line file moves=0
+  local parent="$1" line chunk part="" file moves=0
   exec 5<>"${qmp}.in" 6>"${qmp}.out"
   printf '{"QMP": {"version": {}, "capabilities": []}}\n' >&6
   while kill -0 "${parent}" 2>/dev/null; do
-    IFS= read -r -t 0.2 line <&5 || continue
+    # A read that times out part way through a line (the timeout runs from the
+    # call, and a loaded host can deliver the line late) keeps what it got, and
+    # the rest of the line follows.
+    if ! IFS= read -r -t 0.2 chunk <&5; then
+      part="${part}${chunk}"
+      continue
+    fi
+    line="${part}${chunk}"
+    part=""
     printf '%s %s\n' "${EPOCHREALTIME}" "${line}" >>"${qmp_log}"
     # A press, ten moves and a release drag a window: the record shows it moved.
     case "${line}" in
@@ -1250,6 +1258,30 @@ qmp_with() {
   [[ "${output}" == *"  PASS  button click"* ]]
   [[ "$(qmp_with '"type":"btn"' | grep -o '"down":[a-z]*' | head -n 2)" == $'"down":true\n"down":false' ]]
   grep -q '/scene-dark.png$' "${fake}/docker.log"
+}
+
+# The fake QEMU's monitor, taken out of the fake's text above and run on its
+# own over a pair of FIFOs.
+# Covers: display-core R23
+@test "the fake monitor keeps a command that arrives in two parts, as a loaded host can deliver it" {
+  local qmp="${work}/monitor" qmp_log="${work}/monitor.log" monitor
+  mkfifo "${qmp}.in" "${qmp}.out"
+  # shellcheck disable=SC1090 # The function is read from this file.
+  source <(sed -n '/^qmp_monitor() {/,/^}/p' "${BATS_TEST_FILENAME}")
+  qmp_monitor "$$" &
+  monitor=$!
+  exec 8<"${qmp}.out"
+  exec 7>"${qmp}.in"
+  read -r -t 5 _ <&8
+  printf '{"execute":"qmp_cap' >&7
+  sleep 0.5
+  printf 'abilities"}\n' >&7
+  read -r -t 5 _ <&8
+  exec 7>&- 8<&-
+  kill "${monitor}"
+  wait "${monitor}" 2>/dev/null || true
+
+  [[ "$(cut -d' ' -f2- "${qmp_log}")" == '{"execute":"qmp_capabilities"}' ]]
 }
 
 # Covers: display-core R23
