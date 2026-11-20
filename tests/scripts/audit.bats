@@ -35,6 +35,7 @@ case "$*" in
   *_fuzz*) [ -z "${FUZZ_FAILS:-}" ] || exit 1 ;;
   *_seat-imports*) [ -z "${SEAT_IMPORTS_FAIL:-}" ] || exit 1 ;;
   *setpriv*) [ -z "${SEAT_PROCESS_FAILS:-}" ] || exit 1 ;;
+  *device-helper-folder/*) [ -z "${DEVICE_FOLDER_FAILS:-}" ] || exit 1 ;;
   *--user*) [ -z "${DISPLAY_FAILS:-}" ] || exit 1 ;;
   *coverage_summary*) echo "shell coverage: 90.0% of 10 lines" ;;
 esac
@@ -707,6 +708,82 @@ SETPRIV
   run grep -nE "^  check '(udev tests as display|seat process tests)'" scripts/audit
   [[ "${lines[0]}" == *"check 'udev tests as display' udev_tests_as_display" ]]
   [[ "${lines[1]}" == *"check 'seat process tests' seat_process_tests" ]]
+}
+
+# Covers: seat-helper-split R2, R30
+@test "the device-helper-folder programs run as root in a container with only CAP_CHOWN, from the gate's build" {
+  export LISTING=$'core/test_a src/a.c\ndevice-helper-folder/test_f src/f.cc\ndevice-helper-sys/test_q src/q.cc'
+
+  audit_function device_folder_tests
+
+  [[ "${status}" -eq 0 ]]
+  docker_lines 'device-helper-folder/test_f'
+  [[ "${#lines[@]}" -eq 1 ]]
+  line="${lines[0]}"
+  [[ "${line}" == *"--cap-drop ALL "* ]]
+  [[ "${line}" == *"--cap-add CHOWN "* ]]
+  [[ "${line}" != *"--cap-add "*"--cap-add "* ]]
+  [[ "${line}" == *"--network none "* ]]
+  [[ "${line}" != *"--user"* ]]
+  [[ "${line}" == *"-v ${work}/repo:/os:ro "* ]]
+  [[ "${line}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj:ro "* ]]
+  [[ "${line}" == *" /os/build/obj/tests/gate-"*" device-helper-folder/test_f"* ]]
+  [[ "${line}" != *"device-helper-sys/test_q"* ]]
+}
+
+# Covers: seat-helper-split R2, R30
+@test "a device-helper-folder program that fails fails the check" {
+  export LISTING=$'device-helper-folder/test_f src/f.cc' DEVICE_FOLDER_FAILS=1
+
+  audit_function device_folder_tests
+
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: seat-helper-split R2, R30
+@test "no device-helper-folder program to run fails the check and says so" {
+  export LISTING=$'core/test_a src/a.c'
+
+  audit_function device_folder_tests
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"no device-helper-folder test program"* ]]
+}
+
+# The container's script, over programs that report what they were given.
+device_folder_script() {
+  mkdir -p "${work}/programs/device-helper-folder"
+  # shellcheck disable=SC2016 # The program's shell expands these.
+  printf '#!/bin/sh\n[ -d "$1" ] && [ -w "$1" ] && echo "$1" >>"${SCRATCH_LOG}" || exit 3\n' \
+    >"${work}/programs/device-helper-folder/test_ok"
+  printf '#!/bin/sh\nexit 1\n' >"${work}/programs/device-helper-folder/test_bad"
+  chmod +x "${work}"/programs/device-helper-folder/test_*
+  export SCRATCH_LOG="${work}/scratch.log"
+  # shellcheck disable=SC1090
+  (source "${audit}" && sh -c "${DEVICE_FOLDER_TESTS}" sh "${work}/programs" "$@")
+}
+
+# Covers: seat-helper-split R2, R30
+@test "the device-helper-folder container's script gives each program a scratch folder of its own, and runs them all" {
+  run device_folder_script device-helper-folder/test_bad device-helper-folder/test_ok device-helper-folder/test_ok
+
+  [[ "${status}" -eq 1 ]]
+  [[ "$(wc -l <"${work}/scratch.log")" -eq 2 ]]
+  [[ "$(sort -u "${work}/scratch.log" | wc -l)" -eq 2 ]]
+}
+
+# Covers: seat-helper-split R2, R30
+@test "the device-helper-folder container's script passes when every program does" {
+  run device_folder_script device-helper-folder/test_ok
+
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: seat-helper-split R2, R30
+@test "the device folder tests run as the last check, after the seat-process programs" {
+  run grep -nE "^  check '(seat process tests|device folder tests)'" scripts/audit
+  [[ "${lines[0]}" == *"check 'seat process tests' seat_process_tests" ]]
+  [[ "${lines[1]}" == *"check 'device folder tests' device_folder_tests" ]]
 }
 
 # Covers: process-identities R18, gui-toolchain R42

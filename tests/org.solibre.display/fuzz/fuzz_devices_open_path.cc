@@ -1,5 +1,5 @@
-// A libFuzzer harness over the root helper's check of an `open` request's path
-// (scene-workers Q2, R15): a request that the devices interface's decoder
+// A libFuzzer harness over the device helper's check of an `open` request's
+// path (scene-workers Q2, R15): a request that the devices interface's decoder
 // accepts never makes the resolver read a link outside the devices folder (or
 // above it), and the path it gives is the folder or a place in it, whatever the
 // links in between say. The links are built from the input: a name that starts
@@ -15,9 +15,9 @@
 #include <utility>
 #include <variant>
 
+#include "device-helper/core/policy.h"
 #include "fuzz_codec.h"
 #include "protocol/devices.h"
-#include "seat-helper/core/policy.h"
 #include "shared/transport.h"
 
 namespace {

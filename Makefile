@@ -343,6 +343,17 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # no helper's own layers, and take the bundle's folder alone.
     CXX_LAYERS_helper-common-core := shared helper-common/core
     CXX_LAYERS_helper-common-sys  := shared helper-common/core helper-common/sys
+    # The device helper's own layers sit above helper-common's, which they name
+    # as helper-common/<layer>/<file>.h from the bundle's folder, and its core
+    # names its own files as core/<file>.h from the helper's folder.
+    CXX_LAYERS_device-helper-core := shared helper-common/core device-helper/core
+    CXX_LAYERS_device-helper-sys  := shared helper-common/core helper-common/sys \
+        device-helper/core device-helper/sys
+    # Its folder test makes the runtime folder with the table's own owners, as
+    # uid 0 (the audit's `device folder tests` step holds only CAP_CHOWN), so it
+    # sits apart from the sys tests that the layer names.
+    CXX_LAYERS_device-helper-folder := $(CXX_LAYERS_device-helper-sys)
+    CXX_TESTS_device-helper-folder := tests/$(DISPLAY_BUNDLE)/device-helper/folder
     CXX_LAYERS_seat-core      := shared seat-helper/core
     CXX_LAYERS_seat-sys       := shared seat-helper/core seat-helper/sys
     # Its programs start real processes, so they sit apart from the sys
@@ -390,6 +401,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_display-protocol := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_helper-common-core := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_helper-common-sys  := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_device-helper-core := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_device-helper-sys  := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_device-helper-folder := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-core      := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-sys       := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-process   := $(DISPLAY_BUNDLE)
@@ -406,13 +420,17 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_test-client-sys  := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
         kdl-core display-shared display-protocol helper-common-core \
-        helper-common-sys \
+        helper-common-sys device-helper-core device-helper-sys \
+        device-helper-folder \
         seat-core seat-sys seat-process \
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-sandboxed test-client-core \
         test-client-sys
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
+    CXX_INCLUDES_device-helper-core := -Isrc/$(DISPLAY_BUNDLE)/device-helper
+    CXX_INCLUDES_device-helper-sys  := -Isrc/$(DISPLAY_BUNDLE)/device-helper
+    CXX_INCLUDES_device-helper-folder := -Isrc/$(DISPLAY_BUNDLE)/device-helper
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_seat-sys     := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_seat-process := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
@@ -457,6 +475,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .cc,$(PROTOCOLS)))
     # The helper's tests and the core's system tests link the generated seat
     # codec; the shared transport comes with each kind's shared layer.
+    CXX_ALSO_device-helper-core = $(PROTOGEN_DIR)/devices.cc
+    CXX_ALSO_device-helper-sys  = $(PROTOGEN_DIR)/devices.cc
+    CXX_ALSO_device-helper-folder = $(PROTOGEN_DIR)/devices.cc
     CXX_ALSO_seat-core        = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_seat-sys         = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_seat-process     = $(PROTOGEN_DIR)/seat.cc
@@ -837,7 +858,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	rm -rf $(SEEDS_NEW) && mkdir -p $(SEEDS_NEW) $(TESTDIR)
 	$(MAKE) _c-test-programs TEST_PROGRAMS=$(SEEDS_PROGRAM) TEST_OBJ=$(SEEDS_TEST) PRUNE_BEFORE_BUILD=
 	WRITE_SEEDS=$(SEEDS_NEW) $(SEEDS_TEST)/$(SEEDS_PROGRAM) $(TESTDIR)
-	ls -d $(SEEDS_NEW)/*/ >/dev/null 2>&1 || { echo "no seeds were written in $(SEEDS_NEW)" >&2; exit 1; }; for harness in $(SEEDS_NEW)/*; do rm -rf $(SEEDS_CORPORA)/$$(basename $$harness) && cp -R $$harness $(SEEDS_CORPORA)/ || exit 1; done; rm -rf $(SEEDS_CORPORA)/fuzz_open_path && cp -R $(SEEDS_CORPORA)/fuzz_devices_from_core $(SEEDS_CORPORA)/fuzz_open_path
+	ls -d $(SEEDS_NEW)/*/ >/dev/null 2>&1 || { echo "no seeds were written in $(SEEDS_NEW)" >&2; exit 1; }; for harness in $(SEEDS_NEW)/*; do rm -rf $(SEEDS_CORPORA)/$$(basename $$harness) && cp -R $$harness $(SEEDS_CORPORA)/ || exit 1; done; rm -rf $(SEEDS_CORPORA)/fuzz_devices_open_path && cp -R $(SEEDS_CORPORA)/fuzz_devices_from_core $(SEEDS_CORPORA)/fuzz_devices_open_path
 
     .PHONY: _c-tests
     _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests _references
@@ -1688,22 +1709,21 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(KDL_BUNDLE),$(wildcard src/$(KDL_BUNDLE)/*.h \
         src/$(KDL_BUNDLE)/core/*.h)))
 
-    # The root helper's check of an `open` path, over what the devices decoder
+    # The device helper's check of an `open` path, over what the devices decoder
     # accepts (scene-workers Q2, R15). It starts from the seeds of
-    # fuzz_devices_from_core, which hold an `open`. Its policy is the seat
-    # helper's until the device helper has its own.
-    $(eval $(call fuzz_program,fuzz_open_path,\
-        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_open_path.cc \
+    # fuzz_devices_from_core, which hold an `open`.
+    $(eval $(call fuzz_program,fuzz_devices_open_path,\
+        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_devices_open_path.cc \
         src/$(DISPLAY_BUNDLE)/shared/transport.cc $(PROTOGEN_DIR)/devices.cc \
         src/$(DISPLAY_BUNDLE)/shared/devices.cc \
-        src/$(DISPLAY_BUNDLE)/seat-helper/core/policy.cc,\
+        src/$(DISPLAY_BUNDLE)/device-helper/core/policy.cc,\
         -Isrc/$(DISPLAY_BUNDLE) -Itests/$(DISPLAY_BUNDLE)/fuzz -I$(PROTOGEN_OUT),\
         $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
-        src/$(DISPLAY_BUNDLE)/seat-helper/core/*.h \
+        src/$(DISPLAY_BUNDLE)/device-helper/core/*.h \
         tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/devices.h))
 
     .PHONY: _fuzz
-    _fuzz: $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_open_path \
+    _fuzz: $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_devices_open_path \
         _fuzz-fuzz_parse
 
     # ── Our KDL parser (R55) ──────────────────────────────────────────────────

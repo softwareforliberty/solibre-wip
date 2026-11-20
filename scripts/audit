@@ -458,6 +458,40 @@ seat_process_tests() {
     "${programs[@]}"
 }
 
+# What the device helper's folder test runs in: as uid 0 with only CAP_CHOWN,
+# the capability the helper holds while it makes the runtime folder (R2). A
+# scratch folder for each program.
+# shellcheck disable=SC2016 # The container's shell expands these.
+readonly DEVICE_FOLDER_TESTS='folder="$1"
+  shift
+  status=0
+  for program in "$@"; do
+    scratch="$(mktemp -d)"
+    "${folder}/${program}" "${scratch}" || status=1
+  done
+  exit "${status}"'
+
+# Runs the device helper's folder test programs, the gate's build of them, as
+# uid 0 in a read-only container that has dropped every capability but
+# CAP_CHOWN, offline.
+device_folder_tests() {
+  local listing program programs=() scope
+  listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1
+  while read -r program _; do
+    [[ "${program}" != device-helper-folder/* ]] || programs+=("${program}")
+  done <<<"${listing}"
+  if ((${#programs[@]} == 0)); then
+    echo "no device-helper-folder test program"
+    return 1
+  fi
+  scope="$(sh scripts/checkout-id.sh)" || return 1
+  docker run --rm --network none --cap-drop ALL --cap-add CHOWN \
+    --tmpfs /tmp:rw,mode=1777 -v "${PWD}:/os:ro" \
+    -v "${OBJ_VOLUME}:/os/build/obj:ro" -w /os "${IMAGE}" \
+    sh -c "${DEVICE_FOLDER_TESTS}" sh "/os/build/obj/tests/gate-${scope}" \
+    "${programs[@]}"
+}
+
 # Runs our libudev's test programs as the non-root identity, the gate's build
 # of them, in a read-only container that has dropped every capability, offline.
 udev_tests_as_display() {
@@ -556,6 +590,7 @@ main() {
   check 'c mutation tests' c_mutation_tests
   check 'udev tests as display' udev_tests_as_display
   check 'seat process tests' seat_process_tests
+  check 'device folder tests' device_folder_tests
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2

@@ -96,7 +96,9 @@ developer, through `make run` and `make smoke-test`.
 - **R5:** The device helper does nothing else. It starts no process and
   signals none. It opens only allowed devices, the runtime folder's
   entries, and the folders it resolves them from: `/`, the machine runtime
-  folder, `/virtual/devices/` and `/virtual/kernel`. It writes only the
+  folder, `/virtual/devices/` and `/virtual/kernel`, and
+  `/virtual/devices/dri` and `/virtual/devices/input` for its path rules
+  (R35). It writes only the
   runtime folder, and prints only its messages. It links nothing besides
   musl, the C++ runtime and the sandbox archive (R6), and imports no
   function that starts, runs or signals a process or changes its ids.
@@ -116,20 +118,26 @@ developer, through `make run` and `make smoke-test`.
   - reading, writing and device `ioctl`s on the files beneath
     `/virtual/devices/dri` and `/virtual/devices/input`, nodes added there
     later included;
-  - reading the files and folders beneath `/virtual/kernel`;
   - removing a file from `seat/`, which it does to the device socket alone
     (R4). A rule can't name one file, so this would also let it remove the
     process socket, which denies the display no more than refusing every
     `open` already could.
 
+  It resolves devices through `/virtual/kernel` with no rule there, since
+  Landlock checks neither `O_PATH` opens, `readlinkat` nor `fstatat`.
   Every other open of a file to read or write it, and every making,
   removing, renaming, linking or truncating, fails with `EACCES`: a write
   to `/virtual/processes/sys/kernel/core_pattern` or
-  `/virtual/processes/sysrq-trigger`, or a read-write open of a block node,
-  for example. Of `dri/` and `input/`, one missing at its start gets no
-  rule, so its nodes are refused until the device helper's next start. When
-  R36's call fails, the device helper prints display-core's `<what failed>`
-  line and exits 1.
+  `/virtual/processes/sysrq-trigger`, a read of a file beneath
+  `/virtual/kernel`, or a read-write open of a block node, for example. Of
+  `dri/` and `input/`, one missing at its start gets no rule. When an open
+  of a node beneath one of them fails with `EACCES` because that folder had
+  no rule or has been removed since its start (devtmpfs removes it with its
+  last node), the device helper prints `<the folder's path> was made after
+  its start` and exits 1, so init starts it again with a rule for the
+  folder now there (R22), and the core survives the end as a crash (R17,
+  R18). When R36's call fails, the device helper prints display-core's
+  `<what failed>` line and exits 1.
 
 ### Sandbox helper and kernel
 
@@ -310,9 +318,12 @@ developer, through `make run` and `make smoke-test`.
     back;
   - the device helper's path rules (R35) in its sandboxed test, over the
     lookup test's fake tree: writing the tree's stand-in for
-    `/virtual/processes/sys/kernel/core_pattern` and opening read-write its
-    stand-in for a block node, both files the test could write before,
-    each fail with `EACCES`;
+    `/virtual/processes/sys/kernel/core_pattern`, opening read-write its
+    stand-in for a block node, and reading a file beneath its stand-in for
+    `/virtual/kernel`, all files the test could reach before, each fail
+    with `EACCES`, while opens through the lookup still succeed; and an
+    open beneath an `input/` removed and made again after the rules exits
+    1 with R35's line;
   - the sandbox's path rules (R36): each bad list, changing nothing, and an
     access no rule allows failing with `EACCES`;
   - the process helper's requests, claims, start order and stop (R8 to
@@ -416,6 +427,7 @@ about the seat helper, and scene-workers' helper row.
 | Program | Text | Then |
 | --- | --- | --- |
 | device helper | `device-helper: ` and display-core's five `seat-helper` texts | as there |
+| device helper | `device-helper: <path> was made after its start`, with the folder's full path | exits 1 (R35) |
 | process helper | `process-helper: <path> is not ready`, `process-helper: <path> is a folder`, `process-helper: cannot create <path>: <strerror>`, each with the full path R8 names | exits 1 (R8) |
 | process helper | `process-helper: <what failed>: <strerror>`, for any other fatal error | exits 1 |
 | process helper | `process-helper: display processes remain after 5 seconds` | carries on |
@@ -643,8 +655,7 @@ starts once the rest rule allows it.
   process helper, its mode and owner changes, and any process start. The
   path rules close the file access seccomp can't see in `openat2` (the
   next decision), so uid 0 still gives it only R35's paths: every DRM and
-  input node, reads beneath `/virtual/kernel`, and removing `seat/`'s
-  entries. Not chosen:
+  input node, and removing `seat/`'s entries. Not chosen:
   - the same without the allow-list;
   - an identity of its own, `display-devices`, with init re-owning every
     node at boot and on each hotplug from PID 1, racing the core's open;
@@ -658,15 +669,29 @@ starts once the rest rule allows it.
   `/virtual/processes/sysrq-trigger`, which signals every process, write
   the main and boot partitions' block nodes, and make, truncate or remove
   files in any root-owned folder. Landlock path rules, applied before the
-  list, close all of these. Not chosen:
+  list, close all of these. Narrowed after the spike-2 review: no rule
+  reads beneath `/virtual/kernel`, since the lookup's `readlinkat` and
+  `fstatat` need none, and the rule let it read and map sysfs files such
+  as a PCI device's I/O ports and the framebuffer. Not chosen:
   - a private mount namespace holding only the paths it needs;
   - accepting it, with the spec and gui.md saying that a compromise of the
     device helper is a compromise of the machine.
-- **User decision, a booted check of the path rules (R37; 2026-11-19):**
-  `sandbox-check` keeps a seventh case, so the refusals are shown on
-  Solibre's own kernel and not only on the audit container's, writing no
-  file so process-identities R18 holds. Not chosen: dropping the case and
-  relying on R30's sandboxed test alone.
+- **User decision, removing files in `seat/` (R35; 2026-11-19):** the
+  device helper's rule lets it remove any file in `seat/`, the process
+  socket included, since a Landlock rule can't name one file, and it keeps
+  display-core R7's removal of its socket at `SIGTERM`. Not chosen: no
+  removal right, with the device helper leaving its socket for the next
+  start to replace, which changes display-core R7.
+- **User decision, the process helper's confinement (R14, R31;
+  2026-11-19):** gui.md says plainly that the process helper, holding
+  `CAP_SETUID`, is in effect root, kept safe by its size, its fuzzer and
+  its narrow interface. Not chosen: a seccomp list of its own and making it
+  non-dumpable in this task.
+- **User decision, a line for an end by a signal (R22; 2026-11-19):** init
+  writes a kernel-log line when the core or either helper ends by a
+  signal, so a seccomp kill or a probe of the device helper leaves a trace;
+  an exit stays silent. It changes display-core R33. Not chosen: keeping
+  init silent on every end; a line for every end, exits included.
 - **User decision, the line limits (Q3; 2026-11-19):** 2,000 lines for each
   helper, counted as scene-workers Q4 counts, with shared code in both. It
   supersedes 1,700, chosen on estimates of about 1,550 each, after the
@@ -701,6 +726,19 @@ starts once the rest rule allows it.
   the next connection end sweeps the rest (scene-workers R13). Not chosen:
   keeping it for the process helper only, whose crash would then end the
   core and every window.
+- **User decision, a device folder made after the start (R35;
+  2026-11-19):** when an open beneath a `dri/` or `input/` that was missing
+  at the device helper's start, or removed and made again since, fails
+  with `EACCES`, the device helper prints its line and exits 1, so its
+  restart's rules name the folder now there. Not chosen: refusing that
+  folder's nodes until the device helper's next start, which may never
+  come and would leave the machine without input after every input device
+  was unplugged.
+- **User decision, a booted check of the path rules (R37; 2026-11-19):**
+  `sandbox-check` keeps a seventh case, so the refusals are shown on
+  Solibre's own kernel and not only on the audit container's, writing no
+  file so process-identities R18 holds. Not chosen: dropping the case and
+  relying on R30's sandboxed test alone.
 
 ## Open questions
 
@@ -718,5 +756,10 @@ None.
 | 2026-11-19 | R29 | Editing `helper-common/` recompiles only what uses it | spec-4 spec-reviewer 1: the shared helper code moved there |
 | 2026-11-19 | R18 | The releases on reopen are handled as any user release, display-core R22's click included | spec-4 spec-reviewer 2: "as when a device is removed" pointed to unspecified behaviour |
 | 2026-11-19 | Summary, Scope, R6, R35, R36, R30, R31, Sandbox path rules, Requirement map, Assumptions | The device helper enters Landlock path rules before its seccomp list, through a new `sandbox_restrict_paths`, with Landlock in the kernel config; the powers decision says what uid 0 still allows, and a decision entry records the rules | spike-1 security-reviewer 1: uid 0 with no capability can still write `core_pattern`, `sysrq-trigger`, block nodes and root-owned folders; the user's decision |
+| 2026-11-19 | Assumptions | User decision entries record the removal right in `seat/` and the process helper's confinement | the user's answers to the designer's spike-1 points 1 and 4 |
+| 2026-11-19 | R35, R30, Assumptions | No path rule reads beneath `/virtual/kernel`; such a read fails with `EACCES`, the sandboxed test shows it, and the powers and path-rules decisions say so | spike-2 security-reviewer 1: the lookup never used the right, which reached sysfs's device ports and framebuffer |
+| 2026-11-19 | R35, R30, Messages | An `EACCES` open beneath a `dri/` or `input/` that had no rule or was removed since the start makes the device helper print `<path> was made after its start` and exit 1, so its restart's rules name the new folder | spike-2 bug-reviewer 3: devtmpfs removes an emptied folder and makes a new one, which no rule names, so hotplug failed until a restart |
+| 2026-11-19 | Assumptions | A User decision entry records the exit when a device folder is made after the start | spike-2 bug-reviewer 3; the user's decision |
 | 2026-11-19 | R37, Scope, R32, Requirement map, Smoke test, Assumptions | `sandbox-check` gains a seventh case, writing no file, that shows R35's refusals and an allowed open on Solibre's kernel; process-identities' cases and both `sandbox` rows map to it; a User decision entry records it | spike-2 spec-reviewer 1: the spike's case was in no spec and created a file; the user's decision |
 | 2026-11-19 | Q1 | The 80% gcovr branch floor also covers the sandbox's path rules (R36); R37's case, booted only, is left out as `sandbox-check`'s six are | spec-5 spec-reviewer 1: the new C was under no floor |
+| 2026-11-19 | R5 | The device helper's opens include `/virtual/devices/dri` and `/virtual/devices/input`, for its path rules | spec-5 spec-reviewer 4 |

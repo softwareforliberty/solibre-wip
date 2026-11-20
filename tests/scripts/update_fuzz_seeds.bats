@@ -97,5 +97,5 @@ teardown() {
 
   [[ "${status}" -eq 0 ]]
   [[ "$(ls "${corpus}/fuzz_devices_from_core")" == $'seed-a\nseed-b' ]]
-  [[ "$(ls "${corpus}/fuzz_open_path")" == $'seed-a\nseed-b' ]]
+  [[ "$(ls "${corpus}/fuzz_devices_open_path")" == $'seed-a\nseed-b' ]]
 }

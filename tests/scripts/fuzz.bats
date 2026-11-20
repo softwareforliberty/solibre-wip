@@ -44,12 +44,12 @@ teardown() {
     fuzz_app_from_app fuzz_app_from_worker; do
     [[ "${output}" == *"tests/org.solibre.display/fuzz/${harness}.cc"* ]]
   done
-  # And one over the root helper's check of an `open` path, over the devices
-  # decoder and the policy (the seat helper's, until the device helper has its
-  # own), and none over the seat decoder's.
-  [[ "${output}" == *"tests/org.solibre.display/fuzz/fuzz_open_path.cc"* ]]
+  # And one over the device helper's check of an `open` path, over the devices
+  # decoder and the device helper's policy, and none over the seat decoder's.
+  [[ "${output}" == *"tests/org.solibre.display/fuzz/fuzz_devices_open_path.cc"* ]]
   [[ "${output}" != *"fuzz_seat_open_path"* ]]
-  [[ "${output}" == *"src/org.solibre.display/seat-helper/core/policy.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/device-helper/core/policy.cc"* ]]
+  [[ "${output}" != *"seat-helper/core/policy.cc"* ]]
   [[ "${output}" == *"src/org.solibre.display/shared/transport.cc"* ]]
   [[ "${output}" == *"build/obj/protogen/protocol/seat.cc"* ]]
   [[ "${output}" == *"build/obj/protogen/protocol/devices.cc"* ]]
@@ -98,7 +98,7 @@ teardown() {
     display/fuzz/corpus/fuzz_processes_from_helper \
     display/fuzz/corpus/fuzz_worker_from_core display/fuzz/corpus/fuzz_worker_from_worker \
     display/fuzz/corpus/fuzz_app_from_app display/fuzz/corpus/fuzz_app_from_worker \
-    display/fuzz/corpus/fuzz_open_path; do
+    display/fuzz/corpus/fuzz_devices_open_path; do
     folder="tests/org.solibre.${harness}"
     [[ -n "$(ls "${folder}")" ]]
   done
@@ -122,10 +122,13 @@ teardown() {
 }
 
 # Covers: seat-helper-split Q2
-@test "the seat helper's open-path harness and corpus are gone, and the devices decoder's remain" {
+@test "the seat helper's open-path harness and corpus are gone, and the device helper's remain" {
   [[ ! -e tests/org.solibre.display/fuzz/fuzz_seat_open_path.cc ]]
   [[ ! -e tests/org.solibre.display/fuzz/corpus/fuzz_seat_open_path ]]
-  grep -q 'devices::DecodeFromCore' tests/org.solibre.display/fuzz/fuzz_open_path.cc
-  run grep -c 'seat::' tests/org.solibre.display/fuzz/fuzz_open_path.cc
+  [[ ! -e tests/org.solibre.display/fuzz/fuzz_open_path.cc ]]
+  [[ ! -e tests/org.solibre.display/fuzz/corpus/fuzz_open_path ]]
+  grep -q 'devices::DecodeFromCore' tests/org.solibre.display/fuzz/fuzz_devices_open_path.cc
+  grep -q 'device-helper/core/policy.h' tests/org.solibre.display/fuzz/fuzz_devices_open_path.cc
+  run grep -c 'seat' tests/org.solibre.display/fuzz/fuzz_devices_open_path.cc
   [[ "${output}" -eq 0 ]]
 }

@@ -103,8 +103,8 @@ Decisions, each with what wasn't chosen:
 - **The device helper's path rules** (R35, R36) are a Landlock ruleset
   that a new call of the sandbox archive builds, entered before the
   seccomp list. `main.cc` has `O_PATH` descriptors of
-  `/virtual/devices/dri`, `/virtual/devices/input`, `/virtual/kernel` and
-  `seat/` opened before the sandbox, and `EnterSandbox` passes them. The
+  `/virtual/devices/dri`, `/virtual/devices/input` and `seat/` opened
+  before the sandbox, and `EnterSandbox` passes them. The
   archive maps its four rights to Landlock's: read to `READ_FILE`, and
   `READ_DIR` on a folder; write to `WRITE_FILE`; device to `IOCTL_DEV`;
   remove to `REMOVE_FILE`. It handles every filesystem right the running
@@ -243,17 +243,23 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
   `sys/allow_list.h` alone); `main.cc` on `<solibre/paths.h>` and
   `<solibre/identities.h>`.
 - **Interface:**
-  - `core/policy`, `core/connection`: moved unchanged, over
-    `protocol::devices`.
+  - `core/policy`: moved unchanged, over `protocol::devices`.
+  - `core/connection`: moved, over `protocol::devices`, with one change:
+    the `DeviceOps` port's `Open` fails with an `OpenRefused {int error;
+    std::optional<std::string> made_later;}`, `made_later` being the
+    folder R35's restart is for, and `Handled` carries it.
   - `core/device_session`: `DeviceSession`, one connection's protocol: the
     `hello` exchange (scene-workers R5), `open` and `close` through
     `Connection`, `Stopping()`, and `Finish()`, which is `TakeBackAll` with a
-    line for each failure.
-  - `core/messages`: `kLines` (`device-helper`), `NotAFolderMessage` and
-    `CannotTakeBackMessage`.
+    line for each failure. A `Handled` with `made_later` gives a `fatal`
+    `Step` with `MadeAfterStartMessage` and no reply (R35).
+  - `core/messages`: `kLines` (`device-helper`), `NotAFolderMessage`,
+    `CannotTakeBackMessage` and `MadeAfterStartMessage(path)`
+    (`<path> was made after its start`).
   - `sys/lookup`: moved unchanged.
   - `sys/device_ops`: `DeviceTable` as before, except that its destructor
-    only closes.
+    only closes, and it borrows the `SandboxFolders`: an open refused with
+    `EACCES` sets `made_later` from `FolderMadeLater` (R35).
   - `sys/runtime_folder`: `MakeRuntimeFolder(machine_fd, path, layout)`. It
     gives R2's order through each parent's `O_PATH` descriptor, as
     [Approach](#approach) says: `mkdirat` when missing; nothing when the
@@ -262,12 +268,18 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     the table's owner and group **(S3)**. `EmptyFolder` goes. The device
     socket's path is cleared by `BindHelperSocket`, not here.
   - `sys/service`: `DeviceService`, the `Service` over `DeviceSession` and
-    the generated codec.
+    the generated codec, its `Carry` being `CarryStep`. It holds no rule.
+  - `sys/sandbox_folders`, plain folder facts with no sandbox:
+    - `OpenSandboxFolders(root_fd, machine_fd) ->
+      std::expected<SandboxFolders, int>`, the `O_PATH` descriptors of
+      `dri/`, `input/` and `seat/`, a missing `dri/` or `input/` left out,
+      kept open for the helper's life;
+    - `FolderMadeLater(const SandboxFolders &, node path) ->
+      std::optional<std::string>`: the full path of the `dri/` or `input/`
+      the node is beneath, when that folder has no descriptor or its
+      `fstat` gives `st_nlink` 0 (R35).
   - `sys/allow_list.h`: `kAllowList`, `kArgRules` and `kForbidden`, as
     [Approach](#approach) gives them. `sys/sandbox`:
-    `OpenSandboxFolders(root_fd, machine_fd) ->
-    std::expected<SandboxFolders, int>`, the `O_PATH` descriptors of R35's
-    four folders, a missing `dri/` or `input/` left out; and
     `EnterSandbox(const SandboxFolders &)`, which is
     `prctl(PR_SET_DUMPABLE, 0)`, `sandbox_restrict_paths` with R35's
     rights, then `sandbox_enter_args` (R5, R6, R35).
@@ -647,9 +659,14 @@ Every program is single-threaded, with one loop; no locks.
     folder at the path, a stale socket, mode 0660 under the umask),
     `test_signals`, `test_lines`.
   - `device-helper-core`: `test_policy`, `test_connection` and
-    `test_device_session` (hello, `stopping` first, take-back on `Finish`).
+    `test_device_session` (hello, `stopping` first, take-back on `Finish`,
+    a refused open with `made_later` giving a fatal `Step` with R35's line
+    and no reply).
   - `device-helper-sys`:
     - `test_lookup`;
+    - `test_sandbox_folders`, over temporary folders: `FolderMadeLater`
+      none for a folder kept since the start, and the folder's path for one
+      missing at the start, one removed, and one removed and made again;
     - `test_device_service`, over socket pairs with a fake `DeviceOps`,
       including a fatal exit that takes nothing back;
     - `test_allow_list` (no meeting with `kForbidden`, and `ioctl`'s rule);
@@ -694,7 +711,8 @@ Every program is single-threaded, with one loop; no locks.
     rules, `smoke_test.bats` and `smoke_windows.bats` for the new rows,
     `make_noop_build.bats`, `edition_image.bats` and
     `component_rebuilds.bats` (R29).
-- **Left out of the floor (Q1):** both helpers' `main.cc`, `<DH>/sys/sandbox.cc`,
+- **Left out of the floor (Q1):** both helpers' `main.cc`,
+  `<DH>/sys/sandbox.cc` (`<DH>/sys/sandbox_folders.cc` stays in),
   `<DH>/sys/device_ops.cc` and `<HC>/sys/capabilities.cc` (each needs root,
   a device or a real sandbox), `<PH>/sys/process_ops.cc`'s child sides, and,
   as before, `<C>/display.cc`, `<C>/devices/` and `sandbox-check.c`, whose
@@ -807,6 +825,9 @@ Both stay within 2,000, with about 183 and 133 lines of margin.
 | R4 | Device helper (`device_session`, `device_ops`, `main.cc`), Helper common (`serve`) |
 | R5 | Device helper (`main.cc`, `sandbox`), Helper common (`capabilities`), Gates (`check-helper-imports.sh`, `edition_image.bats`) |
 | R6 | Device helper (`allow_list`, `sandbox`), Build (sandbox archive) |
+| R35 | Device helper (`sandbox`, `sandbox_folders`, `device_ops`, `connection`, `device_session`, `messages`, `main.cc`), Helper common (`step.h`, `carry.h`, `serve`), Sandbox (`paths`) |
+| R36 | Sandbox (`sandbox.h`, `core/paths`, `sys/paths`, `config/kernel.config`), Build (sandbox archive) |
+| R37 | Sandbox (`sandbox-check.c`), Smoke test |
 | R7 | Init (`steps/display.c`) |
 | R8 | Process helper (`seat_wait`, `main.cc`), Helper common (`socket`, `lines`), Shared facts (`runtime_layout`) |
 | R9 | Process helper (`processes`, `process_session`, `process_ops`, `service`), Helper common (`serve`) |
@@ -835,9 +856,6 @@ Both stay within 2,000, with about 183 and 133 lines of margin.
 | R32 | Documents |
 | R33 | Documents |
 | R34 | Smoke test |
-| R35 | Device helper (`sandbox`, `main.cc`), Sandbox (`paths`) |
-| R36 | Sandbox (`sandbox.h`, `core/paths`, `sys/paths`, `config/kernel.config`), Build (sandbox archive) |
-| R37 | Sandbox (`sandbox-check.c`), Smoke test |
 | Q1 | Gates (gcovr, Mull, sanitizers), Build (`device-helper-sandboxed`), Testing |
 | Q2 | Gates (`fuzz`, corpora), Build (`update-fuzz-seeds`) |
 | Q3 | Gates (`helper sizes`), Helper common |
@@ -894,10 +912,13 @@ otherwise. The rules of display-core and scene-workers stand, with
 | 2026-11-19 | Boundary rules | `helper-core-include` allows the helper's own `"core/…"` | spike-1 architecture-reviewer 8 |
 | 2026-11-19 | Line estimates | The spike's counts, margins and the cost of spike-1's changes | spike-1 architecture-reviewer 6 |
 | 2026-11-19 | Sandbox, Init `steps/display.c` | `sys/paths.c` defines Landlock's structs, constants and call numbers itself and asks `statx` for a folder; `RESOLVE_UNIX` is handled from ABI 9; the kernel config's `CONFIG_LSM` line is the merged default; init's signal line needs a new `console_log` and `process_reap_signal` in `sys/` and a `display_find` in core, the step-import allowlist unchanged; supersedes the row before's `display_ended` giving the signal | spike-2: S10 and the signal line built |
+| 2026-11-19 | Approach, Device helper `sandbox`, Testing (S10) | No rule for `/virtual/kernel`: `SandboxFolders` holds `dri/`, `input/` and `seat/`; the sandboxed test reads beneath the kernel stand-in and gets `EACCES`; S10 shows the lookup, hotplug and both kill rows still pass | spike-2 security-reviewer 1; the main agent's decision |
 | 2026-11-19 | Approach, Sandbox `sys/paths.c`, Testing (S10) | The handled set is the ABI table's widened by probing `landlock_create_ruleset` one bit at a time, so a right newer than the table is denied; S10 records the 7.3.3 header's last right | spike-2 security-reviewer 2: the table stopped at ABI 9 on an ABI 11 kernel |
 | 2026-11-19 | Approach, Helper common `serve`, Device helper `sandbox`, `service`, Testing, Line estimates, Traceability | `FolderMadeLater` and a fatal `Reaction` end the device helper when an `open`'s `EACCES` comes from a `dri/` or `input/` made after its start | spike-2 bug-reviewer 3 |
 | 2026-11-19 | Line estimates | Spike-2's counts, 1,822 and 1,880, and the projection from them | spike-2 spec-reviewer 5 |
 | 2026-11-19 | Sandbox `sandbox-check.c`, Traceability | R37's seventh case, which makes no file | spike-2 spec-reviewer 1; the user's decision |
 | 2026-11-19 | Gates (`gcovr.cfg`), Testing | `gcovr.cfg` filters the sandbox's `core/paths.c` and `sys/paths.c`; `sandbox-check.c` stays out of the floor | spec-5 spec-reviewer 1: spec Q1's floor now covers R36 |
+| 2026-11-19 | Approach, Helper common `step.h`, `carry.h`, Device helper `connection`, `device_session`, `messages`, `device_ops`, `service`, Testing, Traceability | The port's open gives `OpenRefused` with `made_later`, which `DeviceTable` sets through `FolderMadeLater`; `DeviceSession` makes a fatal `Step` with `MadeAfterStartMessage`, and `CarryStep` copies `fatal`; `DeviceService` holds no rule | design-3 architecture-reviewer 2 |
+| 2026-11-19 | Device helper `sandbox_folders`, `sandbox`, Testing | `OpenSandboxFolders` and `FolderMadeLater` move to `sys/sandbox_folders`, under the floor, tested over temporary folders | design-3 architecture-reviewer 3 |
 | 2026-11-19 | Helper common `serve`, both `main.cc`, Testing | `Serve` returns `ServeEnd`, `kFailed` with an errno or `kFatal`, in place of `ESTALE` as a sentinel | design-3 architecture-reviewer 4 |
 | 2026-11-19 | Line estimates | The cost of design-3's changes, about 1,817 and 1,867 | design-3 architecture-reviewer 2, 3 and 4 |
