@@ -271,9 +271,10 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
   - `sys/service`: `DeviceService`, the `Service` over `DeviceSession` and
     the generated codec, its `Carry` being `CarryStep`. It holds no rule.
   - `sys/sandbox_folders`, plain folder facts with no sandbox:
-    - `OpenSandboxFolders(root_fd, machine_fd) ->
+    - `OpenSandboxFolders(root_fd, machine_fd, devices_folder) ->
       std::expected<SandboxFolders, int>`, the `O_PATH` descriptors of
-      `dri/`, `input/` and `seat/`, a missing `dri/` or `input/` left out,
+      `dri/`, `input/` and `seat/` beneath `devices_folder`, the devices
+      folder's path, which `main.cc` passes; a missing `dri/` or `input/` left out,
       kept open for the helper's life;
     - `FolderMadeLater(const SandboxFolders &, node path) ->
       std::optional<std::string>`: the full path of the `dri/` or `input/`
@@ -930,3 +931,4 @@ otherwise. The rules of display-core and scene-workers stand, with
 | 2026-11-19 | Device helper `sandbox_folders`, `sandbox`, Testing | `OpenSandboxFolders` and `FolderMadeLater` move to `sys/sandbox_folders`, under the floor, tested over temporary folders | design-3 architecture-reviewer 3 |
 | 2026-11-19 | Helper common `serve`, both `main.cc`, Testing | `Serve` returns `ServeEnd`, `kFailed` with an errno or `kFatal`, in place of `ESTALE` as a sentinel | design-3 architecture-reviewer 4 |
 | 2026-11-19 | Line estimates | The cost of design-3's changes, about 1,817 and 1,867 | design-3 architecture-reviewer 2, 3 and 4 |
+| 2026-11-20 | Device helper `sandbox_folders` | `OpenSandboxFolders` takes the devices folder as a third argument. Unattended decision: the option not chosen was to keep two arguments and loosen the boundary rule that keeps `sys/` from including `<solibre/paths.h>` or writing a path literal | batch 2 build: `sys/` may not name a path, so `main.cc` passes `SOLIBRE_PATH_VIRTUAL_DEVICES` |
