@@ -34,26 +34,44 @@ building it; [Testing](#testing) lists what the spike must show for each.
   helper.
 
 The core's `SeatClient` splits into a `DeviceClient` and a `ProcessClient`,
-each over a `HelperLink` that owns the socket, a pidfd of the helper process
-and the reconnect schedule. Init's display supervisor gains a third process.
-The sandbox archive gains Landlock path rules, which the device helper enters
-before its seccomp list.
+each over a `HelperConnection` that owns the socket, a pidfd of the helper
+process, the reconnect schedule and its timer. Init's display supervisor
+gains a third process. The sandbox archive gains Landlock path rules,
+which the device helper enters before its seccomp list.
 
 Decisions, each with what wasn't chosen:
 
 - **A stop is told from a crash by a pidfd of the helper,** read at connect
   with `getsockopt(SO_PEERPIDFD)` (the pid that called `listen`, so the
   helper itself) **(S4)**. At a connection's end without `stopping`, the
-  core polls that pidfd for up to 1 second: readable means the process has
-  ended (a zombie included), a crash; still running means a stop. The wait
-  blocks the loop, which costs nothing: a crashed helper's pidfd is
-  readable microseconds after its socket closes, and after a stop the core
-  exits. Not chosen: a pid from `SO_PEERCRED` (it can be reused); a
-  non-blocking judgement, which adds a state for no visible gain. If the
+  end is undecided: the loop watches that pidfd, and the link's timer runs
+  1 second. The pidfd turning readable means the process has ended (a
+  zombie included), a crash; the timer firing first means a stop. The loop
+  presents and reads input meanwhile **(S11)**. Not chosen: a pid from
+  `SO_PEERCRED` (it can be reused); a blocking `poll` of the pidfd, which
+  freezes frames and input for the whole second when a helper closes and
+  runs on, and for each link in turn. If the
   spike finds `SO_PEERPIDFD` missing from the toolchain's headers, the
   number comes from the kernel's UAPI header; if it fails at run time,
   `pidfd_open` of `SO_PEERCRED`'s pid right after `connect`, checked against
   the `hello` that follows, is the fallback.
+- **The core drains a connection before it judges its end** (the spec's
+  Arrived). Every path that finds the end, a read or a failed send,
+  receives with `MSG_DONTWAIT` until end-of-file or `EAGAIN`, taking
+  `ECONNRESET` as the end and reading on, since a `SOCK_SEQPACKET` socket
+  reports a reset before the packets still queued **(S11)**. It handles
+  every `reply`, `ended`, `opened` and `stopping` it reads, so
+  `ProcessQueue::Lost()` holds only requests with no reply, and a
+  `stopping` queued behind a reset still makes a stop. Not chosen: judging
+  at the first failed read, which loses them.
+- **The core's loop waits only with a bound.** A try's `hello` waits 100 ms
+  (R15), and a device `open` or `close` reply 250 ms (R16), since
+  libinput's callbacks need their answer at once. Each is a `poll` of the
+  socket for the time left. The claim's reply after a reconnect, every
+  other process reply and the end's judgement are events of the loop. Only
+  the start, before the loop runs, waits longer, within R15's 10 seconds,
+  since the claim's sweep can take 5. Not chosen: `SO_RCVTIMEO`, which
+  would also bound the loop's own reads.
 - **The process helper sweeps at a connection's end only once its `claim`
   arrived** (R9), so a try the core ends after the accept ends nothing.
   A quiet sweep takes one round: it returns as soon as a count finds no
@@ -353,13 +371,20 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
   - `helper_state.h`: `HelperEnd JudgeEnd(bool stopping, bool
     process_ended)`, the spec's stop and crash rule.
     `HelperState`, with:
+    - `Start(started_at)`, which opens R15's 10 seconds from the core's
+      start, the same time for both links;
     - `Survive()`, after which a crash is survived: the process link calls
       it at once, the device link once the screen is held (R16);
-    - `Ended(HelperEnd, now) -> kStop | kCrash`, which is always a stop
-      before `Survive()`;
+    - `Ended(bool stopping, now) -> kStop | kUndecided`, always a stop
+      before `Survive()` or with `stopping`; an undecided end's second
+      runs from `now`;
+    - `Judged(bool process_ended, now) -> kStop | kCrash`, through
+      `JudgeEnd`, when the pidfd turns readable or the second runs out; a
+      crash opens R17's 5 seconds;
     - `NextTry() -> std::optional<ms>`;
     - `TryFailed(now, errno) -> std::optional<errno>`, which gives the
-      errno once the 5 seconds from the crash are spent (R15, R17);
+      errno once the 10 seconds from the start or the 5 from the crash are
+      spent (R15, R17);
     - `Connected()`.
   - `process_queue.h` (from `seat_queue.h`): `ProcessPurpose` (was
     `SeatPurpose`) and `ProcessQueue`. It holds each request, its purpose
@@ -381,32 +406,65 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
 
 - **Job:** R15 to R18 and R21's descriptors and sockets.
 - **Interface:**
-  - `helper_link`: `HelperLink`, one helper's connection and its process.
-    - `Connect(path, RetryPolicy, Waits *, Handshake)` is R15's retry. Each
-      try is `ConnectTo`, `SO_PEERPIDFD`, then the `Handshake` the client
-      gives, which reads the `hello` with a 100 ms bound. A try that ends
-      before the `hello` counts as not made.
-    - `OnEnd(bool stopping) -> HelperEnd` judges with `EndedWithin(1000
-      ms)`. The socket stays open, unused, until `Close()`, which
-      `display.cc` calls once it has unwatched it (`EventLoop::Watch`'s
-      contract).
-    - `Retry(now) -> {kWaiting, kConnected, kGaveUp(errno)}` makes one try
-      when `HelperState` says it is due.
-    - `Fd()`, `NextTry()` and `Generation()`, the connection's number.
+  - `helper_link`: `HelperLink`, one try's socket and the helper's pidfd:
+    `TryConnect(path) -> std::expected<void, int>` (a `SOCK_NONBLOCK`
+    connect, then `SO_PEERPIDFD`), `Fd()`, `PidFd()`, `CloseSocket()`,
+    which keeps the pidfd for an undecided end, `ClosePidFd()`, and
+    `Close()`, both. A helper's
+    full listen queue fails the connect at once with `EAGAIN`, a failed
+    try, where a blocking one would wait until the helper accepts. A
+    failed try closes both before it returns.
+  - `helper_read.h`: `Greet<Iface>(link, 100 ms)` and `ReadFrom<Iface>(link,
+    bound)`, templates over a generated interface: the `hello` check, and
+    the bounded and the draining reads ([Approach](#approach)), which both
+    clients share.
+  - `helper_connection`: `HelperConnection<Iface>`, one link's R15 to R17.
+    It owns the `HelperLink`, the `HelperState` and the link's `Timer`, and
+    gives each client:
+    - `ConnectAtStart(started_at) -> std::expected<void, int>`:
+      `HelperState::Start(started_at)`, then a try every 100 ms, each
+      `TryConnect` then `Greet`, until 10 seconds after `started_at`
+      (R15), so a link that starts late has only what is left;
+    - `Send`, and the reads of `helper_read.h`;
+    - `Ended(bool stopping, now)`, once the client has drained;
+    - `Survive()`;
+    - `Fd()`, `TimerFd()`, and `PidFd()` while an end is undecided, the
+      descriptors `display.cc` watches;
+    - `OnPidFd(now)` and `OnTimer(now) -> {kWaiting, kCrashed, kStopped,
+      kConnected, kGaveUp(errno)}`: the judgement of an undecided end, and
+      a try when one is due;
+    - `Generation()`, the connection's number;
+    - `SocketUnwatched()`, which closes the ended socket alone
+      (`CloseSocket()`), and `PidFdUnwatched()`, which closes the pidfd
+      once its end is judged a crash. An ended socket or a judged pidfd
+      stays open, unused, until `display.cc` has unwatched it and called
+      one of them (`EventLoop::Watch`'s contract).
+
+    Each client composes one and exposes no link or state. Toward
+    `display.cc` each passes through `Fd()`, `TimerFd()`, `PidFd()`,
+    `OnPidFd(now)`, `OnTimer(now)`, `Survive()`, `SocketUnwatched()` and
+    `PidFdUnwatched()`, unchanged except on `kConnected`, where the device
+    client takes the connection's new `Generation()`, so every older
+    descriptor is closed locally (R18), and the process client calls
+    `ProcessQueue::Connected()`, so it holds every request until the
+    claim's reply (R19). When it sets `kEnded`, the process client calls
+    `ProcessQueue::Lost()`.
   - `device_client` (the device half of `SeatClient`): `Open`, `Close`,
-    `OpenRestricted` and `CloseRestricted` as before. A `SeatDevice` and
+    `OpenRestricted` and `CloseRestricted` as before, each waiting 250 ms
+    at most for its reply; a reply that doesn't come is
+    `kProtocolError{"no reply within 250 ms"}` (R16). A `SeatDevice` and
     each restricted descriptor carry the `Generation` that opened it, and
     an old one is closed locally without a `close` (R18). With no
-    connection, `open` gives `ENODEV`, as does an `open` whose connection
-    ends while it waits, after `OnEnd`. Each client keeps one pending
-    `HelperChange` (`kNone`, `kCrashed`, `kStopped` or
-    `kProtocolError{problem}`; the first one found is kept). Every path
-    that finds the end or a protocol error sets it: `OnReadable`, a failed
-    send, and a wait for a reply inside `Open`, `Close`, `OpenRestricted` or
-    `CloseRestricted`, so an end found inside a libinput callback or
-    `Reopen` is not lost. `OnReadable` takes `stopping`, and any other
-    unexpected message as a protocol error (R16). `TakeChange() ->
-    HelperChange` gives the pending change and clears it.
+    connection, `open` gives `ENODEV`, as does an `open` whose reply hadn't
+    arrived at the end. Each client keeps one pending `HelperChange`
+    (`kNone`, `kEnded`, `kStopped` or `kProtocolError{problem}`; the first
+    one found is kept). Every path that finds the end or a protocol error
+    drains, then sets it: `OnReadable`, a failed send, and a wait for a
+    reply inside `Open`, `Close`, `OpenRestricted` or `CloseRestricted`, so
+    an end found inside a libinput callback or `Reopen` is not lost.
+    `OnReadable` reads with `MSG_DONTWAIT` until `EAGAIN`, takes `stopping`,
+    and any other unexpected message as a protocol error (R16).
+    `TakeChange() -> HelperChange` gives the pending change and clears it.
   - `process_client` (the process half): `ProcessClient` implements
     `ProcessRequests` (was `HelperRequests`) through `ProcessQueue`. It
     takes a `std::function<Claim()>` that the composition binds to
@@ -595,22 +653,25 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
 - **Process helper start** (R7, R8, R14): service start →
   `KeepOnly({Power::kSetUid, Power::kSetGid})` → wait for `seat/` →
   programs → bind `seat/processes` → `no_new_privs` → listen → serve.
-- **Core start** (R15, R16, R19, R21): connect to the device socket →
-  connect to the process socket → `claim` with empty lists (the helper
-  sweeps, then replies `ok`) → empty `workers/`, bind the app socket →
-  screen through the device helper → `Survive()` → libinput → loop.
+- **Core start** (R15, R16, R19, R21), within 10 seconds of one
+  `started_at` that both links share: connect to the
+  device socket → connect to the process socket → `claim` with empty lists
+  (the helper sweeps, then replies `ok`; an end first is a try not made) →
+  empty `workers/`, bind the app socket → screen through the device helper
+  → `Survive()` → libinput → loop.
 - **Worker start** (R12): `start-worker` → `Start` forks, and the child
   waits on its gate → `ok` sent → `Delivered(true)` → `Release` → the child
   runs `display-worker`.
 - **Device helper crash** (R4, R17, R18): `SIGKILL` → the core sees the
-  hang-up → `OnEnd(false)` finds the pidfd readable → `kCrashed` → input
-  keeps its unrevoked descriptors → init restarts the helper, which leaves
-  the folders as they are and rebinds → `Retry` connects → `Reopen`:
+  hang-up and drains → `kEnded` → the pidfd turns readable → `kCrashed` →
+  input keeps its unrevoked descriptors → init restarts the helper, which
+  leaves the folders as they are and rebinds → a try connects → `Reopen`:
   suspend closes the old descriptors, resume opens each through the new
   helper.
 - **Process helper crash** (R10, R11, R17, R19): `SIGKILL` → its children
-  go to init → the core judges a crash, and `ProcessQueue::Lost()` holds
-  the unanswered requests → reconnect → `claim` with `HeldProcesses()` →
+  go to init → the core drains, judges a crash, and `ProcessQueue::Lost()`
+  holds the unanswered requests → reconnect → `claim` with
+  `HeldProcesses()` →
   the new helper claims the live pids and sends `ended gone` for the rest
   → `Claimed()` sends the held requests in order.
 - **Stop** (R4, R13, R16): `SIGTERM` → `stopping`, shutdown → take-back or
@@ -631,11 +692,20 @@ Every program is single-threaded, with one loop; no locks.
   started and claimed pids). `ProcessTable` owns the pidfds, the waiting
   gates and the program descriptors. A gate is written or closed exactly
   once, by `Delivered`.
-- **Core:** each `HelperLink` owns its socket, its pidfd and its
-  `HelperState`; an ended socket stays open until `display.cc` has
-  unwatched it. Each client owns its one pending `HelperChange`. `ProcessQueue` owns every unanswered process request and
-  its descriptors. `DeviceClient` owns libinput's descriptor-to-handle map,
-  keyed with the generation. The model owns the claim lists.
+- **Core:** each client owns its `HelperConnection`, which owns the
+  `HelperLink` (socket and pidfd), the `HelperState` and the `Timer`; an
+  ended socket or a judged pidfd stays open until `display.cc` has
+  unwatched it. Each client
+  owns its one pending `HelperChange`. `ProcessQueue` owns every unanswered
+  process request and its descriptors. `DeviceClient` owns libinput's
+  descriptor-to-handle map, keyed with the generation. The model owns the
+  claim lists, which `display.cc` passes to each `Claim`. Once the loop
+  runs it blocks only in a try's `hello` (100 ms) and a device reply
+  (250 ms); before it, the start blocks within R15's 10 seconds. Each bound
+  is per try: a helper that accepts and never sends its `hello` stalls the
+  loop about 100 ms in every 200 until R17's 5 seconds end. One that
+  doesn't accept stalls only the first try, since its full queue (backlog
+  1) fails the later connects at once.
 - **Init:** `struct display` has three `display_proc`s.
 
 ## Errors
@@ -647,7 +717,8 @@ Every program is single-threaded, with one loop; no locks.
   list is a `SIGSYS` kill, which the core sees as a crash.
 - **Core:** `HelperChange` reaches `display.cc` only through each
   client's `TakeChange()`, and `display.cc` is the one place that turns it
-  into a line and an exit status. `HelperLink` gives errnos.
+  into a line and an exit status. `HelperLink` and `HelperConnection` give
+  errnos.
 - **Sandbox:** `sandbox_restrict_paths` returns negative errnos (R36); the
   device helper prints them as its `<what failed>` line.
 - **Init:** negative errnos, as now; R23's lines through `console_say`.
@@ -712,15 +783,26 @@ Every program is single-threaded, with one loop; no locks.
     process the test didn't start as the helper (its `gone` on the
     pidfd), `Signal` to it, and a gate that `Abandon` closes, so no program
     runs.
-  - `display-core`: `test_helper_state`, `test_process_queue` (R19's
-    order across two losses) and `display_model`'s claims and `gone`.
-  - `display-sys`: `test_helper_link`, against forked fake helpers: a
-    `SIGKILL` judged a crash, a helper that closes and runs on judged a
-    stop after 1 s, `stopping` judged a stop at once, the 5 s retry.
-    `test_device_client` (generations, `ENODEV`, an end found inside
-    `OpenRestricted` given by the next `TakeChange()`, the socket open
-    until `Close()`) and `test_process_client` (claim then held requests,
-    a decoder rejection as `kProtocolError`, a failed send's change).
+  - `display-core`: `test_helper_state` (undecided ends, the 10 s and
+    5 s budgets), `test_process_queue` (R19's order across two losses)
+    and `display_model`'s claims and `gone`, before and after a window.
+  - `display-sys`: `test_helper_connection`, against forked fake helpers:
+    a `SIGKILL` judged a crash, a helper that closes and runs on judged a
+    stop after 1 s without blocking the caller, `stopping` judged a stop at
+    once, a `hello` not in 100 ms a failed try, the 5 s and 10 s budgets,
+    a link started late with a shared `started_at` given up 10 s after
+    it, a failed try leaving nothing open, a full listen queue a failed try at
+    once. `test_device_client` (generations,
+    `ENODEV`, an end found inside `OpenRestricted` given by the next
+    `TakeChange()`, the socket open until `SocketUnwatched()` and the
+    pidfd open after it, a reply not in
+    250 ms, a helper that sends `stopping` and exits with an `open` unread
+    judged a stop) and `test_process_client` (claim then held requests, a
+    helper that answers one request and exits with a second unread
+    resending only the second, a claim reply other than `ok` and a decoder
+    rejection as `kProtocolError`, an end before the start's claim reply
+    tried again, a claim reply not in by 10 s after `started_at` given up
+    with `ETIMEDOUT`, a failed send's change).
   - Init: `core/test_display` and `steps/test_display` (R22 to R25).
   - Bats: `check_helper_imports.bats`, `check_lines.bats` for the renamed
     rules, `smoke_test.bats` and `smoke_windows.bats` for the new rows,
@@ -746,7 +828,8 @@ Every program is single-threaded, with one loop; no locks.
     repaired. `fchmodat` with no flag works without `/proc`. Both sockets
     come out `root:display` 0660.
   - **S4, init and reconnects.** `SO_PEERPIDFD` on the connecting side under
-    musl (or the fallback). The 1 s judgement in both directions.
+    musl (or the fallback). A full listen queue failing a non-blocking
+    connect at once with `EAGAIN`. The 1 s judgement in both directions.
     Reconnecting after each helper's `SIGKILL` within the smoke rows'
     times. `libinput_suspend` and `libinput_resume` reopening every device
     through the new helper, keys held at the kill released, and a device
@@ -772,6 +855,11 @@ Every program is single-threaded, with one loop; no locks.
     audit's container (Docker Desktop's kernel and its default seccomp
     profile), for `sys/test_paths` and the sandboxed test; if it's
     missing, the user is asked how those tests run.
+  - **S11, the core's waits.** A `SOCK_SEQPACKET` read after a peer's
+    reset with packets queued: `ECONNRESET` first, then the packets. The
+    undecided end, judged in the loop with frames and input carrying on.
+    The 100 ms `hello` and 250 ms reply bounds, and the start's 10 s
+    with a claim's sweep in it.
 
 ### Line estimates
 
@@ -852,11 +940,11 @@ Both stay within 2,000, with about 183 and 133 lines of margin.
 | R12 | Process helper (`process_ops`, `process_session`), Helper common (`serve` `Delivered`) |
 | R13 | Process helper (`process_session`, `main.cc`), Helper common (`serve`) |
 | R14 | Process helper (`main.cc`, `process_ops`), Helper common (`capabilities`), Gates (`check-helper-imports.sh`, `edition_image.bats`) |
-| R15 | Display core (`helper_state`, `helper_link`, `device_client`, `process_client`, `messages`) |
-| R16 | Display core (`helper_state`, `helper_link`, `device_client`, `process_client`, `display.cc`) |
-| R17 | Display core (`helper_state`, `helper_link`, `timer`, `display.cc`) |
+| R15 | Display core (`helper_state`, `helper_link`, `helper_read`, `helper_connection`, `device_client`, `process_client`, `messages`, `display.cc`) |
+| R16 | Display core (`helper_state`, `helper_read`, `helper_connection`, `device_client`, `process_client`, `display.cc`) |
+| R17 | Display core (`helper_state`, `helper_connection`, `timer`, `display.cc`) |
 | R18 | Display core (`device_client`, `devices/input`, `display.cc`) |
-| R19 | Display core (`process_queue`, `process_client`, `display_model`) |
+| R19 | Display core (`process_queue`, `process_client`, `helper_read`, `display_model`) |
 | R20 | Display core (`display_model`) |
 | R21 | Display core (`process_client`, `display.cc`, `locations`) |
 | R22 | Init (`core/display.c`, `steps/console-shells.c`) |
@@ -921,9 +1009,13 @@ otherwise. The rules of display-core and scene-workers stand, with
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-19 | Display core `helper_link`, `display.cc` | `HelperLink` has `TryConnect` (one try, with the handshake), and the 5-second schedule is `HelperState` with a `Timer` per link, driven by `display.cc`, in place of `Connect(path, RetryPolicy, Waits *, Handshake)`; the start-up connect is a blocking loop over `TryConnect` | spike: one try is the unit that the start-up connect and the reconnect after a crash share |
 | 2026-11-19 | Build | One `helper_program` macro builds both helpers; the sandbox archive is a prerequisite of the device helper alone | spike: the two blocks differ in four values |
 | 2026-11-19 | Helper common `capabilities` | `KeepOnly` skips a capability already out of the bounding set | spike: a second `KeepOnly({})` holds no `CAP_SETPCAP`, so `PR_CAPBSET_DROP` would fail with `EPERM` |
 | 2026-11-19 | Approach, Sandbox, Device helper `sandbox`, `main.cc`, Build, Flows, Testing (S10), Line estimates, Traceability | The sandbox archive gains `sandbox_restrict_paths` over Landlock, and the device helper enters R35's rules before its seccomp list; the kernel config enables Landlock | spike-1 security-reviewer 1; the user's decision |
+| 2026-11-19 | Approach, Display core `helper_read`, both clients, Flows, Testing (S11) | Every path that finds an end drains the socket, `ECONNRESET` included, before the end is judged | spike-1 bug-reviewer 1 |
+| 2026-11-19 | Approach, Display core `helper_state`, `helper_connection`, `device_client`, `display.cc`, State | An end is judged in the loop by watching the pidfd against a 1-second timer; the loop blocks only for a try's `hello` (100 ms) and a device reply (250 ms); the start allows 10 seconds | spike-1 performance-reviewer 1, 2 and 3, bug-reviewer 3, spec-reviewer 4 |
+| 2026-11-19 | Display core `helper_link`, `helper_connection`, `helper_read`, both clients, `display.cc`, State | One `HelperConnection<Iface>` per client owns the link, the state and the timer; the clients expose no link or state, and share `Greet` and `ReadFrom`; `display.cc` maps outcomes with `HelperKind` | spike-1 architecture-reviewer 1 and 4; supersedes the first row's `TryConnect` driven by `display.cc` |
 | 2026-11-19 | Helper common `capabilities`, `signals`, `step.h`, `carry.h`; both `main.cc`; Process helper `service` | `KeepOnly` takes `Power` values and `WatchStop` watches `SIGTERM` alone, so `main.cc` names no system constant; `Step` and `CarryStep` replace each helper's copies; the process helper watches its own `SIGCHLD` | spike-1 architecture-reviewer 2 and 4 |
 | 2026-11-19 | Process helper `processes`, `process_session`, `service`, Approach | `Sweep(ProcessOps &)` is the sweep both paths call; a connection's end sweeps only once its claim arrived; a quiet sweep takes one round | spike-1 architecture-reviewer 9, bug-reviewer 2, performance-reviewer 3 |
 | 2026-11-19 | Shared facts `runtime_layout`, Process helper `seat_wait` | `SeatFolderEntry(ids)` gives `seat/`'s row | spike-1 architecture-reviewer 10 |
@@ -934,11 +1026,14 @@ otherwise. The rules of display-core and scene-workers stand, with
 | 2026-11-19 | Approach, Device helper `sandbox`, Testing (S10) | No rule for `/virtual/kernel`: `SandboxFolders` holds `dri/`, `input/` and `seat/`; the sandboxed test reads beneath the kernel stand-in and gets `EACCES`; S10 shows the lookup, hotplug and both kill rows still pass | spike-2 security-reviewer 1; the main agent's decision |
 | 2026-11-19 | Approach, Sandbox `sys/paths.c`, Testing (S10) | The handled set is the ABI table's widened by probing `landlock_create_ruleset` one bit at a time, so a right newer than the table is denied; S10 records the 7.3.3 header's last right | spike-2 security-reviewer 2: the table stopped at ABI 9 on an ABI 11 kernel |
 | 2026-11-19 | Approach, Helper common `serve`, Device helper `sandbox`, `service`, Testing, Line estimates, Traceability | `FolderMadeLater` and a fatal `Reaction` end the device helper when an `open`'s `EACCES` comes from a `dri/` or `input/` made after its start | spike-2 bug-reviewer 3 |
+| 2026-11-19 | Display core `helper_link`, State, Testing (S4) | `TryConnect` connects with `SOCK_NONBLOCK`, so a full listen queue is a failed try; the State section says each wait's bound is per try and what a silent helper costs | spike-2 bug-reviewer 2, performance-reviewer 1 |
 | 2026-11-19 | Line estimates | Spike-2's counts, 1,822 and 1,880, and the projection from them | spike-2 spec-reviewer 5 |
 | 2026-11-19 | Sandbox `sandbox-check.c`, Traceability | R37's seventh case, which makes no file | spike-2 spec-reviewer 1; the user's decision |
 | 2026-11-19 | Gates (`gcovr.cfg`), Testing | `gcovr.cfg` filters the sandbox's `core/paths.c` and `sys/paths.c`; `sandbox-check.c` stays out of the floor | spec-5 spec-reviewer 1: spec Q1's floor now covers R36 |
+| 2026-11-19 | Display core `helper_state`, `helper_connection`, `process_client`, `display.cc`, Flows, Testing, Traceability | `display.cc` reads one `started_at` and passes it to `ConnectAtStart` and `StartAtStart`, whose tries and wait for the claim's reply all run to 10 seconds after it | design-3 architecture-reviewer 1: each link's own start gave the core up to about 20 seconds |
 | 2026-11-19 | Approach, Helper common `step.h`, `carry.h`, Device helper `connection`, `device_session`, `messages`, `device_ops`, `service`, Testing, Traceability | The port's open gives `OpenRefused` with `made_later`, which `DeviceTable` sets through `FolderMadeLater`; `DeviceSession` makes a fatal `Step` with `MadeAfterStartMessage`, and `CarryStep` copies `fatal`; `DeviceService` holds no rule | design-3 architecture-reviewer 2 |
 | 2026-11-19 | Device helper `sandbox_folders`, `sandbox`, Testing | `OpenSandboxFolders` and `FolderMadeLater` move to `sys/sandbox_folders`, under the floor, tested over temporary folders | design-3 architecture-reviewer 3 |
 | 2026-11-19 | Helper common `serve`, both `main.cc`, Testing | `Serve` returns `ServeEnd`, `kFailed` with an errno or `kFatal`, in place of `ESTALE` as a sentinel | design-3 architecture-reviewer 4 |
+| 2026-11-19 | Display core `helper_link`, `helper_connection`, both clients, `display.cc`, State, Testing | `HelperLink` has `CloseSocket()`, `ClosePidFd()` and `Close()`; `SocketUnwatched()` and `PidFdUnwatched()` close what `display.cc` has unwatched; each client's pass-throughs and its `kConnected` work are listed | design-3 architecture-reviewer 5 |
 | 2026-11-19 | Line estimates | The cost of design-3's changes, about 1,817 and 1,867 | design-3 architecture-reviewer 2, 3 and 4 |
 | 2026-11-20 | Device helper `sandbox_folders` | `OpenSandboxFolders` takes the devices folder as a third argument. Unattended decision: the option not chosen was to keep two arguments and loosen the boundary rule that keeps `sys/` from including `<solibre/paths.h>` or writing a path literal | batch 2 build: `sys/` may not name a path, so `main.cc` passes `SOLIBRE_PATH_VIRTUAL_DEVICES` |

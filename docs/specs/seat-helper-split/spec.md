@@ -54,7 +54,10 @@ developer, through `make run` and `make smoke-test`.
 - **Device socket:** `seat/devices` in the runtime folder. **Process
   socket:** `seat/processes`. Paths are in [Runtime folder](#runtime-folder).
 - **Stopping:** a helper that gets `SIGTERM` first sends `stopping` on its
-  connection (R4, R13). **Stop:** the end of a helper connection after
+  connection (R4, R13). **Arrived:** a message the helper sent before its
+  connection ended, whether or not the core has read it. Before it judges
+  an end, the core reads every message that arrived. **Stop:** the end of a
+  helper connection after
   `stopping` arrived on it, or while the helper process that served it
   still runs 1 second after the end (a process that has ended runs no more,
   whether or not it has been reaped), which means the helper ended it itself
@@ -232,11 +235,19 @@ developer, through `make run` and `make smoke-test`.
 ### Display core
 
 - **R15:** The core connects to each socket as display-core R9 and
-  scene-workers R16 say for the helper socket. It retries every 100 ms for
-  up to 5 seconds, and a connection that ends before the helper's `hello`
-  counts as not made. A socket it doesn't reach prints `cannot reach the
-  device helper: <strerror>` or `cannot reach the process helper:
-  <strerror>`, and the core exits 1.
+  scene-workers R16 say for the helper socket. It tries every 100 ms, a
+  fixed step, until 10 seconds after its start, or after a crash for 5
+  seconds (R17). A try counts as not made, and the core ends it, when its
+  connection ends before the helper's `hello` or the `hello` hasn't arrived
+  100 ms after the connect. At the core's start, a process helper
+  connection also counts as not made when it ends before the reply to the
+  first `claim` arrives (R19). When the time runs out, the core prints
+  `cannot reach the device helper: <strerror>` or `cannot reach the process
+  helper: <strerror>`, with the last try's error, and exits 1. That error is
+  the connect's own, `ECONNRESET` when the connection ended before the
+  `hello` or the first claim's reply, or `ETIMEDOUT` when the `hello`
+  hadn't arrived within 100 ms or the core still awaits the first claim's
+  reply.
 - **R16:** On a stop, the core prints `lost the device helper` or `lost the
   process helper` and exits 1, as display-core R9 did for the seat helper.
   The end of the device helper's connection before the core has its screen
@@ -245,7 +256,9 @@ developer, through `make run` and `make smoke-test`.
   [Interfaces and messages](#interfaces-and-messages), is a protocol error:
   the core prints `device helper: <problem>` or `process helper:
   <problem>` and exits 1, since the helper takes back its devices or
-  sweeps once the connection ends (R3, R9).
+  sweeps once the connection ends (R3, R9). So is a reply to the core's
+  `open` or `close` that hasn't arrived 250 ms after the request, with the
+  problem `no reply within 250 ms`.
 - **R17:** On a crash, the core carries on. It keeps its screen, cursor,
   card, windows, workers, app connections and every descriptor it holds,
   and input still reaches it. It connects to that socket again as R15 says,
@@ -258,15 +271,15 @@ developer, through `make run` and `make smoke-test`.
   is released, and each release is handled as any release the user makes,
   changing the keyboard state and display-core R22's click included. While it has no device helper,
   libinput's `open`
-  fails with `ENODEV`, as does an `open` that had no reply when the device
-  helper's connection ended.
+  fails with `ENODEV`, as does an `open` whose reply hadn't arrived when
+  the device helper's connection ended.
 - **R19:** On each connection to the process helper, the core's first
   request is `claim`, with the pids of the workers and test clients it
   holds that haven't been reported ended. At its start that is none, so
   both lists are empty. Until the claim's reply arrives it sends no other
   request. After that reply, it sends, in order, the requests it would have
-  sent while it had no connection and those that got no reply before the
-  last connection ended.
+  sent while it had no connection and those whose reply hadn't arrived when
+  the last connection ended.
 - **R20:** For scene-workers R47, a worker's `ended` with how `gone` counts
   as an exit with status 0 when the core holds none of that worker's
   windows but has held one. Otherwise it is a crash, printed `worker <pid>
@@ -335,8 +348,9 @@ developer, through `make run` and `make smoke-test`.
     and sweeps nothing;
   - the core's connects, stops, crashes, re-opens, claims, held requests
     and `gone` (R15 to R21), against fake helpers, including a helper that
-    ends the connection and keeps running, and a helper message the core
-    rejects;
+    ends the connection and keeps running, a helper message the core
+    rejects, a `hello` or reply that doesn't arrive in time, and a helper
+    that ends with messages the core hasn't read;
   - init's supervision of the three (R22 to R25), against its fakes.
 - **R31:** In gui.md:
   - "The seat helper holds the root powers" names the two helpers, the
@@ -761,7 +775,9 @@ None.
 | 2026-11-19 | R29 | Editing `helper-common/` recompiles only what uses it | spec-4 spec-reviewer 1: the shared helper code moved there |
 | 2026-11-19 | R18 | The releases on reopen are handled as any user release, display-core R22's click included | spec-4 spec-reviewer 2: "as when a device is removed" pointed to unspecified behaviour |
 | 2026-11-19 | Summary, Scope, R6, R35, R36, R30, R31, Sandbox path rules, Requirement map, Assumptions | The device helper enters Landlock path rules before its seccomp list, through a new `sandbox_restrict_paths`, with Landlock in the kernel config; the powers decision says what uid 0 still allows, and a decision entry records the rules | spike-1 security-reviewer 1: uid 0 with no capability can still write `core_pattern`, `sysrq-trigger`, block nodes and root-owned folders; the user's decision |
+| 2026-11-19 | Definitions, R18, R19, R30 | The core reads every message that arrived before it judges an end, and resends only requests whose reply hadn't arrived | spike-1 bug-reviewer 1: a reset reported before queued replies made the core resend answered `start-worker`s and miss `stopping` |
 | 2026-11-19 | R9, R30 | The sweep at a connection's end runs only once its `claim` arrived | spike-1 bug-reviewer 2: a try the core gave up on after the accept ended every worker and app |
+| 2026-11-19 | R15, R16, R30 | A try's `hello` must arrive within 100 ms and an `open` or `close` reply within 250 ms; the start allows 10 seconds, including the first claim's reply, and an end before that reply is a try not made | spike-1 bug-reviewer 3, performance-reviewer 2, 3, 4 and 7, spec-reviewer 13: unbounded waits froze the core, and the start's budget equalled the process helper's wait for `seat/` |
 | 2026-11-19 | R12, R20, Assumptions | A helper lets a started process run only after its `ok`; `gone` for a worker that never held a window is a crash | spike-1 spec-reviewer 15, bug-reviewer 6: a worker stopped at its gate by a helper crash closed its app |
 | 2026-11-19 | Summary | The device helper holds `CAP_CHOWN` until its socket is bound | spike-1 spec-reviewer 18 |
 | 2026-11-19 | Assumptions | User decision entries record the removal right in `seat/` and the process helper's confinement | the user's answers to the designer's spike-1 points 1 and 4 |
@@ -770,4 +786,6 @@ None.
 | 2026-11-19 | Assumptions | A User decision entry records the exit when a device folder is made after the start | spike-2 bug-reviewer 3; the user's decision |
 | 2026-11-19 | R37, Scope, R32, Requirement map, Smoke test, Assumptions | `sandbox-check` gains a seventh case, writing no file, that shows R35's refusals and an allowed open on Solibre's kernel; process-identities' cases and both `sandbox` rows map to it; a User decision entry records it | spike-2 spec-reviewer 1: the spike's case was in no spec and created a file; the user's decision |
 | 2026-11-19 | Q1 | The 80% gcovr branch floor also covers the sandbox's path rules (R36); R37's case, booted only, is left out as `sandbox-check`'s six are | spec-5 spec-reviewer 1: the new C was under no floor |
+| 2026-11-19 | R15 | The last try's error is named: the connect's own, `ECONNRESET` for an end before the `hello` or the first claim's reply, `ETIMEDOUT` for a late one | spec-5 spec-reviewer 2 |
 | 2026-11-19 | R5 | The device helper's opens include `/virtual/devices/dri` and `/virtual/devices/input`, for its path rules | spec-5 spec-reviewer 4 |
+| 2026-11-19 | Change log | Three rows of spike-1's changes name R30, which they also changed | spec-5 spec-reviewer 5 |

@@ -171,6 +171,22 @@ void TestAnEmptyQueueGivesEagain() {
   }
 }
 
+// The flags are `recvmsg`'s own: `MSG_DONTWAIT` on a blocking socket with
+// nothing queued gives `EAGAIN` where it would otherwise wait.
+void TestReceiveFlagsGoToTheSystem() {
+  std::array<int, 2> fds{};
+  CHECK(::socketpair(AF_UNIX, SOCK_SEQPACKET, 0, fds.data()) == 0);
+  const UniqueFd left(fds[0]);
+  const UniqueFd right(fds[1]);
+
+  const auto received = Receive(right.Get(), kMax, MSG_DONTWAIT);
+
+  CHECK(!received.has_value());
+  if (!received.has_value()) {
+    CHECK(received.error() == EAGAIN);
+  }
+}
+
 void TestAPacketOverTheLimitIsTruncated() {
   const Pair pair = MakePacketEnds();
   SendPacket(pair, kMax + 10, {});
@@ -436,6 +452,7 @@ int main(int argc, char **argv) {
   TestSendBorrowsTheDescriptors();
   TestAClosedPeerIsAnEmptyOptional();
   TestAnEmptyQueueGivesEagain();
+  TestReceiveFlagsGoToTheSystem();
   TestAPacketOverTheLimitIsTruncated();
   TestAPacketOfExactlyTheLimitIsNotTruncated();
   TestFiveDescriptorsArrive();

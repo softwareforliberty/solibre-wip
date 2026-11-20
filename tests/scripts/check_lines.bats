@@ -707,7 +707,8 @@ check_line_in() {
   for line in '#include <vector>' '#include <cstdint>' '#include <kdl.h>' \
     '#include "windows.h"' '#include "drawing/geometry.h"' \
     '#include "protocol/seat.h"' '#include "protocol/worker.h"' \
-    '#include "protocol/app.h"' '#include "shared/unique_fd.h"' 'int x = 1;'; do
+    '#include "protocol/app.h"' '#include "protocol/devices.h"' \
+    '#include "protocol/processes.h"' '#include "shared/unique_fd.h"' 'int x = 1;'; do
     check_line program-core-include "${line}"
     [[ "${status}" -eq 0 ]]
   done

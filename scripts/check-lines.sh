@@ -164,7 +164,8 @@ rule_allowed() {
     # drawing/, one of the interfaces' codecs or shared/unique_fd.h.
     program-core-include)
       printf 'include[[:space:]]+(<([a-z0-9_]+|kdl\\.h)>|"[^"/]*"'
-      printf '|"drawing/[^"/]*"|"protocol/(seat|worker|app)\\.h"'
+      printf '|"drawing/[^"/]*"'
+      printf '|"protocol/(seat|worker|app|devices|processes)\\.h"'
       printf '|"shared/unique_fd\\.h")'
       ;;
     # A bare standard name, a quoted name with no folder, one in shared/, or

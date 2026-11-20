@@ -520,7 +520,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_seat-core        = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_seat-sys         = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_seat-process     = $(PROTOGEN_DIR)/seat.cc
-    CXX_ALSO_display-sys      = $(CXX_ALSO_display-core) $(PROTOGEN_DIR)/seat.cc
+    CXX_ALSO_display-sys      = $(CXX_ALSO_display-core) $(PROTOGEN_DIR)/seat.cc \
+        $(PROTOGEN_DIR)/devices.cc $(PROTOGEN_DIR)/processes.cc
     CXX_ALSO_display-drawing  := $(CXX_ALSO_KDL)
     CXX_ALSO_worker-core      = $(CXX_ALSO_KDL) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc

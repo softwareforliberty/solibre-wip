@@ -48,8 +48,10 @@ inline constexpr std::size_t kMaxDescriptors = 5;
 /// Receives one packet of at most `max_size` bytes and the descriptors that
 /// come with it, each close-on-exec. An empty optional means the peer has
 /// gone; `EAGAIN` on a socket with nothing queued is an errno like any other.
+/// `flags` are more `recvmsg` flags, such as `MSG_DONTWAIT`. A reset peer
+/// gives `ECONNRESET` once, before the packets still queued (S11).
 [[nodiscard]] std::expected<std::optional<Incoming>, int> Receive(
-    int fd, std::size_t max_size);
+    int fd, std::size_t max_size, int flags = 0);
 
 /// Sends one packet without waiting (`MSG_DONTWAIT | MSG_NOSIGNAL`). A full
 /// queue gives `EAGAIN`, which the caller decides on: to drop the message, to

@@ -96,7 +96,8 @@ UniqueFd NewSocket(int flags) {
 }  // namespace
 
 std::expected<std::optional<Incoming>, int> Receive(int fd,
-                                                    std::size_t max_size) {
+                                                    std::size_t max_size,
+                                                    int flags) {
   Incoming incoming;
   // One byte more than the limit, so that a longer packet shows itself.
   incoming.bytes.resize(max_size + 1);
@@ -109,7 +110,7 @@ std::expected<std::optional<Incoming>, int> Receive(int fd,
   // Room for exactly the most descriptors: the padding that `CMSG_SPACE` adds
   // would hold a sixth, and a packet with too many must set `MSG_CTRUNC`.
   header.msg_controllen = CMSG_LEN(sizeof(int) * kMaxDescriptors);
-  const ssize_t got = ::recvmsg(fd, &header, MSG_CMSG_CLOEXEC);
+  const ssize_t got = ::recvmsg(fd, &header, MSG_CMSG_CLOEXEC | flags);
   if (got < 0) {
     return std::unexpected(errno);
   }
