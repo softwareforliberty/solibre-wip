@@ -116,6 +116,7 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
   aarch64; on any other architecture, any file that includes `sandbox.h`
   fails to compile with
   `#error "org.solibre.sandbox supports only x86-64 and aarch64"`.
+  Now: seat-helper-split R36.
 - **R10:** `sandbox_enter` with a valid list sets `no_new_privs`, then
   installs one seccomp filter on every thread of the process, and returns
   0. From then on, for each system call any thread makes:
@@ -158,6 +159,7 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
 - **R16:** `config/kernel.config` sets `CONFIG_SECCOMP=y`,
   `CONFIG_SECCOMP_FILTER=y` and `CONFIG_IA32_EMULATION=y`, so
   `scripts/check-kconfig.sh` fails the build if any doesn't take.
+  Now: seat-helper-split R36.
 
 ### Sandbox check
 
@@ -313,6 +315,8 @@ waited for.
 | `32-bit call kills the process` | makes an `int 0x80` call whose number the list allows | is killed by the sandbox |
 | `x32 call kills the process` | calls `getpid`'s number with bit 30 set | is killed by the sandbox |
 
+Now: seat-helper-split R37.
+
 ### Smoke test
 
 As console-shell's [Smoke test](../console-shell/spec.md#smoke-test),
@@ -320,7 +324,7 @@ with one more row:
 
 | Label | Sends | Passes when |
 | --- | --- | --- |
-| `sandbox` | `(cd "$(mktemp -d)" \|\| exit; /system/current/commands/org.solibre.sandbox/sandbox-check; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")⏎` | the six `ok` lines of [Sandbox check](#sandbox-check-cases) in order, then a line `status 0`, then a line `files 0`: the run left nothing, core file included, in its new empty working folder in the temp folder |
+| `sandbox` | `(cd "$(mktemp -d)" \|\| exit; /system/current/commands/org.solibre.sandbox/sandbox-check; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")⏎` | the six `ok` lines of [Sandbox check](#sandbox-check-cases) in order, then a line `status 0`, then a line `files 0`: the run left nothing, core file included, in its new empty working folder in the temp folder. Now: seat-helper-split R37. |
 
 ## Quality requirements
 
@@ -421,3 +425,4 @@ None.
 | 2026-11-16 | R10 | `sandbox_enter_args` runs a call only when an argument holds one of the rule's values. | scene-workers R56: the worker's `fcntl` runs only with `F_GET_SEALS` and `F_ADD_SEALS`. |
 | 2026-11-16 | R12 | `sandbox_enter_args` returns `-EINVAL` for a bad argument rule, naming each case. | scene-workers R56 and spike-2 spec-reviewer 3. |
 | 2026-11-18 | Identities | The table gains `display-sweeper` (103, 103), the identity of the kill-all children of scene-workers R13, R52 and R53. | scene-workers: the user's decision of 2026-11-18 (rebuild review 3 security-reviewer 1): a process of the swept identity could stop a child that held that identity's ids. |
+| 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |

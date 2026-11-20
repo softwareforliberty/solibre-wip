@@ -116,7 +116,8 @@ reply() {
 sandbox_reply() {
   local names=("allowed call runs" "listed call fails with its errno"
     "unlisted call kills the process" "other thread is filtered"
-    "32-bit call kills the process" "x32 call kills the process")
+    "32-bit call kills the process" "x32 call kills the process"
+    "path rules refuse what they leave out")
   local lines=() name
   for name in "${names[@]}"; do
     lines+=("sandbox-check: ${name}: ok")
@@ -125,6 +126,9 @@ sandbox_reply() {
     local first="${lines[0]}"
     lines[0]="${lines[1]}"
     lines[1]="${first}"
+  fi
+  if [ -n "${FAKE_SANDBOX_SIX:-}" ]; then
+    unset 'lines[6]'
   fi
   lines+=("status ${FAKE_SANDBOX_STATUS:-0}" "files ${FAKE_SANDBOX_FILES:-0}")
   printf '%s\r\n' "${lines[@]}" | head -c -2
@@ -888,6 +892,22 @@ wrong_reply_fails_only_after() {
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"  FAIL  sandbox"* ]]
+}
+
+# Covers: seat-helper-split R37
+@test "the sandbox step fails when the seventh case's line is missing" {
+  FAKE_SANDBOX_SIX=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  sandbox"* ]]
+}
+
+# Covers: seat-helper-split R37
+@test "the sandbox step passes on seven ok lines, the last the path rules'" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  sandbox"* ]]
+  [[ "$(grep -c 'sandbox-check: path rules refuse what they leave out: ok' scripts/smoke-test.sh)" -eq 1 ]]
 }
 
 # Covers: process-identities R19

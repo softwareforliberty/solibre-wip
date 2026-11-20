@@ -408,7 +408,7 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
 
 ### Sandbox: `src/org.solibre.sandbox/` and the kernel config
 
-- **Job:** R36.
+- **Job:** R36, R37.
 - **Depends on:** as now. `sys/paths.c` includes no `<linux/landlock.h>`:
   the glibc build's copy lacks `LANDLOCK_ACCESS_FS_IOCTL_DEV`, so it
   defines the structs by layout, the constants by value and the three
@@ -430,6 +430,8 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     `statx` of each descriptor, the check, `no_new_privs`, the ruleset, a
     `LANDLOCK_RULE_PATH_BENEATH` rule for each, `landlock_restrict_self`,
     and the ruleset closed. Calls go through `syscall`, as the filter's do.
+  - `sandbox-check.c`: R37's case, after the six, through
+    `sandbox_restrict_paths`; it opens and closes, and makes no file.
 - `config/kernel.config`: `CONFIG_SECURITY_LANDLOCK=y`, and `CONFIG_LSM`
   as the merged config writes it, a whole line for `check-kconfig.sh`
   **(S10)**. The line already names `landlock` first, as the kernel's
@@ -664,7 +666,8 @@ Every program is single-threaded, with one loop; no locks.
 - **Left out of the floor (Q1):** both helpers' `main.cc`, `<DH>/sys/sandbox.cc`,
   `<DH>/sys/device_ops.cc` and `<HC>/sys/capabilities.cc` (each needs root,
   a device or a real sandbox), `<PH>/sys/process_ops.cc`'s child sides, and,
-  as before, `<C>/display.cc` and `<C>/devices/`.
+  as before, `<C>/display.cc`, `<C>/devices/` and `sandbox-check.c`, whose
+  R37 case needs the booted system's paths.
 - **To prove in the spike**, the task's three risks first:
   - **S1, the device helper's powers.** In QEMU, as uid 0 with all five
     sets empty, `no_new_privs` and `Seccomp: 2`: it opens `card0` and is
@@ -803,6 +806,7 @@ Both stay within 2,000, with about 183 and 133 lines of margin.
 | R34 | Smoke test |
 | R35 | Device helper (`sandbox`, `main.cc`), Sandbox (`paths`) |
 | R36 | Sandbox (`sandbox.h`, `core/paths`, `sys/paths`, `config/kernel.config`), Build (sandbox archive) |
+| R37 | Sandbox (`sandbox-check.c`), Smoke test |
 | Q1 | Gates (gcovr, Mull, sanitizers), Build (`device-helper-sandboxed`), Testing |
 | Q2 | Gates (`fuzz`, corpora), Build (`update-fuzz-seeds`) |
 | Q3 | Gates (`helper sizes`), Helper common |
@@ -858,5 +862,6 @@ otherwise. The rules of display-core and scene-workers stand, with
 | 2026-11-19 | Sandbox, Init `steps/display.c` | `sys/paths.c` defines Landlock's structs, constants and call numbers itself and asks `statx` for a folder; `RESOLVE_UNIX` is handled from ABI 9; the kernel config's `CONFIG_LSM` line is the merged default; init's signal line needs a new `console_log` and `process_reap_signal` in `sys/` and a `display_find` in core, the step-import allowlist unchanged; supersedes the row before's `display_ended` giving the signal | spike-2: S10 and the signal line built |
 | 2026-11-19 | Approach, Sandbox `sys/paths.c`, Testing (S10) | The handled set is the ABI table's widened by probing `landlock_create_ruleset` one bit at a time, so a right newer than the table is denied; S10 records the 7.3.3 header's last right | spike-2 security-reviewer 2: the table stopped at ABI 9 on an ABI 11 kernel |
 | 2026-11-19 | Line estimates | Spike-2's counts, 1,822 and 1,880, and the projection from them | spike-2 spec-reviewer 5 |
+| 2026-11-19 | Sandbox `sandbox-check.c`, Traceability | R37's seventh case, which makes no file | spike-2 spec-reviewer 1; the user's decision |
 | 2026-11-19 | Gates (`gcovr.cfg`), Testing | `gcovr.cfg` filters the sandbox's `core/paths.c` and `sys/paths.c`; `sandbox-check.c` stays out of the floor | spec-5 spec-reviewer 1: spec Q1's floor now covers R36 |
 | 2026-11-19 | Line estimates | The cost of design-3's changes, about 1,817 and 1,867 | design-3 architecture-reviewer 2, 3 and 4 |

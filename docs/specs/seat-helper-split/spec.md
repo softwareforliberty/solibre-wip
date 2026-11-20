@@ -26,8 +26,8 @@ developer, through `make run` and `make smoke-test`.
   the code they share in `helper-common/`, the core's side of both
   connections, `shared/`, and the schemas in `protocol/`.
 - `src/org.solibre.init/`'s display supervision.
-- `src/org.solibre.sandbox/`'s path rules and `config/kernel.config`'s
-  Landlock options (R36).
+- `src/org.solibre.sandbox/`'s path rules, `sandbox-check`'s seventh case
+  and `config/kernel.config`'s Landlock options (R36, R37).
 - The Makefile, `scripts/check`, `scripts/audit`, the import checks, the
   smoke scripts, the tests and fuzz seeds under `tests/`, and the README.
 - `docs/architecture/gui.md`, and the edits R32 makes to display-core,
@@ -152,6 +152,20 @@ developer, through `make run` and `make smoke-test`.
   sets `CONFIG_SECURITY_LANDLOCK=y` and a `CONFIG_LSM` that names
   `landlock`, so `scripts/check-kconfig.sh` fails the build if either
   doesn't take.
+- **R37:** `sandbox-check` gains a seventh case, after process-identities'
+  six, `path rules refuse what they leave out`. Its child opens
+  `/virtual/processes/sys/kernel/core_pattern`,
+  `/virtual/processes/sysrq-trigger` and `/virtual/devices/vda` read-write,
+  and `/virtual/kernel/kernel/uevent_seqnum` to read, closing each and
+  writing nothing. Then it enters path rules allowing reading, writing and
+  device `ioctl`s beneath `/virtual/devices/dri` and
+  `/virtual/devices/input`, as R35 gives the device helper, and opens the
+  four again. It passes when the child exits 0, having opened each of the
+  four before the rules, got `EACCES` from each after them, and opened
+  read-write an `event<n>` node beneath `/virtual/devices/input` after
+  them. It makes, removes and writes no file, so process-identities R18
+  holds as written, and the `sandbox` smoke rows of process-identities and
+  console-shell pass on seven `ok` lines.
 
 ### Process helper
 
@@ -326,8 +340,8 @@ developer, through `make run` and `make smoke-test`.
   item with its own part, the item takes only that part's ids or
   sections, such as `Now: seat-helper-split Messages.` for display-core's
   Message definition. In console-shell, R25
-  gains that line for R22, and its Edition layout names the two helpers in
-  place of `seat-helper`. In test-scaffolding, R20's reasons name the
+  gains that line for R22, its Smoke test's `sandbox` row gains it for R37,
+  and its Edition layout names the two helpers in place of `seat-helper`. In test-scaffolding, R20's reasons name the
   device helper's lookup test and each helper's privileges test in place
   of the seat helper's. Each spec gains a change log row naming this
   spec's R32.
@@ -464,13 +478,15 @@ holds as this table says.
 | scene-workers R53 | R24 |
 | scene-workers Window record | a pid from the process helper (R9) |
 | process-identities R24 | gui.md names the two helpers and the jobs of each (R31) |
+| process-identities Sandbox check cases, its Smoke test's `sandbox` row | a seventh case, and seven `ok` lines (R37) |
 | process-identities R9, R16 | the sandbox's path rules and Landlock's kernel options (R36) |
 | Runtime folder tables, Messages rows | this spec's [Runtime folder](#runtime-folder) and [Messages](#messages) |
 | display-core's `display identities`, `seat restarts`, `display falls back`; scene-workers' rest rule | [Smoke test](#smoke-test) |
 
 ### Smoke test
 
-The rest rule covers the core and both helpers. `display identities`
+The `sandbox` row passes on R37's seven `ok` lines. The rest rule covers
+the core and both helpers. `display identities`
 prints the status lines of `device-helper` and `process-helper` in place of
 `seat-helper`'s, with a `Seccomp` line for each, and passes when:
 
@@ -510,7 +526,8 @@ starts once the rest rule allows it.
   allow-list and so runs without both sanitizers (a User decision entry).
   Every other test of both helpers runs under them. Code that needs a real
   device or QEMU is left out of the floor, as display-core Q1 says, and the
-  design names it.
+  design names it; R37's case, which runs only on the booted system, is
+  among it, as `sandbox-check`'s six are.
 - **Q2:** The audit runs a libFuzzer harness over each generated decoder:
   one per interface and receiving side, eight in all. It also runs
   scene-workers Q2's path-check harness, over what the `devices` decoder
@@ -645,6 +662,11 @@ starts once the rest rule allows it.
   - a private mount namespace holding only the paths it needs;
   - accepting it, with the spec and gui.md saying that a compromise of the
     device helper is a compromise of the machine.
+- **User decision, a booted check of the path rules (R37; 2026-11-19):**
+  `sandbox-check` keeps a seventh case, so the refusals are shown on
+  Solibre's own kernel and not only on the audit container's, writing no
+  file so process-identities R18 holds. Not chosen: dropping the case and
+  relying on R30's sandboxed test alone.
 - **User decision, the line limits (Q3; 2026-11-19):** 2,000 lines for each
   helper, counted as scene-workers Q4 counts, with shared code in both. It
   supersedes 1,700, chosen on estimates of about 1,550 each, after the
@@ -696,4 +718,5 @@ None.
 | 2026-11-19 | R29 | Editing `helper-common/` recompiles only what uses it | spec-4 spec-reviewer 1: the shared helper code moved there |
 | 2026-11-19 | R18 | The releases on reopen are handled as any user release, display-core R22's click included | spec-4 spec-reviewer 2: "as when a device is removed" pointed to unspecified behaviour |
 | 2026-11-19 | Summary, Scope, R6, R35, R36, R30, R31, Sandbox path rules, Requirement map, Assumptions | The device helper enters Landlock path rules before its seccomp list, through a new `sandbox_restrict_paths`, with Landlock in the kernel config; the powers decision says what uid 0 still allows, and a decision entry records the rules | spike-1 security-reviewer 1: uid 0 with no capability can still write `core_pattern`, `sysrq-trigger`, block nodes and root-owned folders; the user's decision |
+| 2026-11-19 | R37, Scope, R32, Requirement map, Smoke test, Assumptions | `sandbox-check` gains a seventh case, writing no file, that shows R35's refusals and an allowed open on Solibre's kernel; process-identities' cases and both `sandbox` rows map to it; a User decision entry records it | spike-2 spec-reviewer 1: the spike's case was in no spec and created a file; the user's decision |
 | 2026-11-19 | Q1 | The 80% gcovr branch floor also covers the sandbox's path rules (R36); R37's case, booted only, is left out as `sandbox-check`'s six are | spec-5 spec-reviewer 1: the new C was under no floor |

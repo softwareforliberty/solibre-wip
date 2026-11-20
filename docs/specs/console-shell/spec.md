@@ -562,7 +562,7 @@ control character, `↑` is `ESC [ A`.
 | `shell restarts` | `exit⏎` | a prompt within 5 seconds |
 | `root listing` | `echo $(ls -A /)⏎` | a line `applications components library system users virtual volumes` |
 | `console log level` | `read -r level _ </virtual/processes/sys/kernel/printk; echo "level $level"⏎` | a line `level 4` |
-| `sandbox` | `(cd "$(mktemp -d)" \|\| exit; /system/current/commands/org.solibre.sandbox/sandbox-check; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")⏎` | the six `ok` lines of process-identities' [Sandbox check](../process-identities/spec.md#sandbox-check-cases) in order, then a line `status 0`, then a line `files 0` |
+| `sandbox` | `(cd "$(mktemp -d)" \|\| exit; /system/current/commands/org.solibre.sandbox/sandbox-check; echo "status $?"; shopt -s dotglob nullglob; f=(*); echo "files ${#f[@]}")⏎` | the six `ok` lines of process-identities' [Sandbox check](../process-identities/spec.md#sandbox-check-cases) in order, then a line `status 0`, then a line `files 0`. Now: seat-helper-split R37. |
 | `gui` | gui-toolchain's [Smoke test](../gui-toolchain/spec.md#smoke-test) row, after `sandbox` | as that row says (gui-toolchain R45) |
 | `root listing after gui` | as `root listing`, after `gui` | as `root listing` (gui-toolchain R39, R41) |
 | `display at scale 1`, `scene shown`, `display identities`, `machine keys off`, `cursor follows`, `relative move`, `button hover`, `button click`, `typing`, `keyboard hotplug`, `frame time`, `idle core`, `display restarts`, `seat restarts`, `display falls back` | display-core's [Smoke test](../display-core/spec.md#smoke-test) rows of those labels, in that order, after `root listing after gui` | as those rows say (display-core R43) |
@@ -778,3 +778,4 @@ smoke test makes a second UEFI boot at scale 2 for `frame time at scale 2`
 | 2026-11-13 | R40, Assumptions | The README says the Bash prompt is on the serial terminal, while the window shows the display; the Ctrl-C known limit says `make run` can't interrupt a running command, as the window has no shell. | display-core R51, R52 |
 | 2026-11-13 | R36, R40, Assumptions | `make run` uses `-serial mon:stdio`: Ctrl-C reaches the guest and Ctrl-A then X quits QEMU; the Ctrl-C known limit is replaced by a User decision entry. | display-core R51, R52, decided by the user. |
 | 2026-11-13 | Smoke test | The whole-log checks also run over the second UEFI boot, display-core R43's `frame time at scale 2`. | display-core R52, rebuild-1 spec-reviewer 8. |
+| 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |

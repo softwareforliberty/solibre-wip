@@ -41,3 +41,16 @@ teardown() {
   [[ "${status}" -eq 2 ]]
   [[ -z "$(ls -A "${work}")" ]]
 }
+
+# Covers: seat-helper-split R37
+@test "the program holds the names of its seven cases, the path rules' last" {
+  run bash -c "strings -n 8 '${command}' | grep -n -x -F -e 'allowed call runs' \
+    -e 'listed call fails with its errno' -e 'unlisted call kills the process' \
+    -e 'other thread is filtered' -e '32-bit call kills the process' \
+    -e 'x32 call kills the process' \
+    -e 'path rules refuse what they leave out' | cut -d: -f2-"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${#lines[@]}" -eq 7 ]]
+  [[ "${lines[6]}" == "path rules refuse what they leave out" ]]
+}

@@ -153,6 +153,7 @@ sandbox-check: unlisted call kills the process: ok
 sandbox-check: other thread is filtered: ok
 sandbox-check: 32-bit call kills the process: ok
 sandbox-check: x32 call kills the process: ok
+sandbox-check: path rules refuse what they leave out: ok
 status 0
 files 0"
 # gui-toolchain R41: gui-check lists the input devices libinput sees, runs its

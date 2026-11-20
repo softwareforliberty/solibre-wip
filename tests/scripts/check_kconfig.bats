@@ -83,3 +83,12 @@ teardown() {
 @test "the real fragment turns every SysRq function off, in hex as the merged config writes it" {
   grep -qxF -- CONFIG_MAGIC_SYSRQ_DEFAULT_ENABLE=0x0 config/kernel.config
 }
+
+# Covers: seat-helper-split R36
+@test "the real fragment turns Landlock on and writes the whole CONFIG_LSM line with it first" {
+  grep -qxF 'CONFIG_SECURITY_LANDLOCK=y' config/kernel.config
+  run grep -x 'CONFIG_LSM=.*' config/kernel.config
+  [[ "${status}" -eq 0 ]]
+  [[ "${#lines[@]}" -eq 1 ]]
+  [[ "${output}" == 'CONFIG_LSM="landlock,'* ]]
+}

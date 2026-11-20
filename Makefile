@@ -1011,6 +1011,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	mkdir -p $(dir $@)
 	$(SANDBOX_CC) -MMD -MP -c -o $@ $<
 
+    # sandbox-check names the hierarchy's folders from the generated header.
+    $(BUILD_SANDBOX)/sandbox-check.o: $(SANDBOX_SRC_DIR)/sandbox-check.c | $(PATHS_H)
+	mkdir -p $(dir $@)
+	$(SANDBOX_CC) -I$(OBJ)/include -MMD -MP -c -o $@ $<
+
     # Only the core and the edge are archived. `ar rcsD` writes no times or
     # owners, so the library's bytes change only with the objects'.
     SANDBOX_CORE_OBJ := $(BUILD_SANDBOX)/core/filter.o $(BUILD_SANDBOX)/core/paths.o

@@ -3,11 +3,17 @@
  * Each case runs in a child of its own, under a list that allows what the
  * child needs to finish, and the parent checks how the child ended.
  */
+#include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
 #include <pthread.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+
+#include <solibre/paths.h>
 
 #include "sandbox.h"
 #include "sys/check.h"
@@ -122,6 +128,110 @@ static void case_x32(void)
 	_exit(0); // reached only when the call was not killed
 }
 
+/* The device helper's rules (seat-helper-split R35) on the booted system's
+ * paths (R37): what they leave out fails with EACCES, though the process is
+ * root and could open it a moment before; a node beneath what they allow
+ * opens. The case makes, removes and writes no file. */
+/* One path of the case: a folder from <solibre/paths.h> and the names beneath
+ * it, which the kernel defines. */
+struct place {
+	const char *folder;
+	const char *name;
+};
+
+static const struct place REFUSED_READ_WRITE[] = {
+	{ SOLIBRE_PATH_VIRTUAL_PROCESSES, "sys/kernel/core_pattern" },
+	{ SOLIBRE_PATH_VIRTUAL_PROCESSES, "sysrq-trigger" },
+	{ SOLIBRE_PATH_VIRTUAL_DEVICES, "vda" },
+};
+static const struct place REFUSED_READ = { SOLIBRE_PATH_VIRTUAL_KERNEL,
+					   "kernel/uevent_seqnum" };
+static const struct place INPUT = { SOLIBRE_PATH_VIRTUAL_DEVICES, "input" };
+static const struct place DRI = { SOLIBRE_PATH_VIRTUAL_DEVICES, "dri" };
+
+/* Writes the place's path to @out, which holds PATH_MAX bytes. */
+static const char *path_of(const struct place *place, char *out)
+{
+	return snprintf(out, PATH_MAX, "%s/%s", place->folder, place->name) <
+			       (int)PATH_MAX ?
+		       out :
+		       "";
+}
+
+/* Whether the place opens with @flags, closing it again. */
+static int opens(const struct place *place, int flags)
+{
+	char path[PATH_MAX];
+	int fd = open(path_of(place, path), flags);
+
+	if (fd < 0)
+		return 0;
+	close(fd);
+	return 1;
+}
+
+/* Whether opening the place with @flags fails with EACCES. */
+static int refused(const struct place *place, int flags)
+{
+	return !opens(place, flags) && errno == EACCES;
+}
+
+/* Whether every path the case tests opens as it should, before the rules
+ * (@want 1) or is refused after them (@want 0). */
+static int tested_paths_are(int want)
+{
+	int ok = 1;
+
+	for (size_t i = 0; i < COUNT(REFUSED_READ_WRITE); i++)
+		ok &= want ? opens(&REFUSED_READ_WRITE[i], O_RDWR) :
+			     refused(&REFUSED_READ_WRITE[i], O_RDWR);
+	ok &= want ? opens(&REFUSED_READ, O_RDONLY) :
+		     refused(&REFUSED_READ, O_RDONLY);
+	return ok;
+}
+
+/* Whether an event node of the input folder opens read-write. */
+static int opens_an_event_node(void)
+{
+	char path[PATH_MAX];
+	DIR *dir = opendir(path_of(&INPUT, path));
+	struct dirent *entry;
+	int fd, ok = 0;
+
+	while (dir != NULL && !ok && (entry = readdir(dir)) != NULL) {
+		if (strncmp(entry->d_name, "event", 5) != 0)
+			continue;
+		fd = openat(dirfd(dir), entry->d_name, O_RDWR | O_NONBLOCK);
+		ok = fd >= 0;
+		if (ok)
+			close(fd);
+	}
+	if (dir != NULL)
+		closedir(dir);
+	return ok;
+}
+
+static void case_paths(void)
+{
+	const unsigned int rights =
+		SANDBOX_PATH_READ | SANDBOX_PATH_WRITE | SANDBOX_PATH_DEVICE;
+	char dri_path[PATH_MAX], input_path[PATH_MAX];
+	struct sandbox_path_rule rules[] = {
+		{ open(path_of(&DRI, dri_path), O_RDONLY | O_DIRECTORY),
+		  rights },
+		{ open(path_of(&INPUT, input_path), O_RDONLY | O_DIRECTORY),
+		  rights },
+	};
+	int ready = rules[0].fd >= 0 && rules[1].fd >= 0;
+
+	// Root opens all four now, so the refusals after mean something.
+	if (!ready || !tested_paths_are(1))
+		_exit(CHILD_FAILED);
+	if (sandbox_restrict_paths(rules, COUNT(rules)) != 0)
+		_exit(CHILD_FAILED);
+	_exit(tested_paths_are(0) && opens_an_event_node() ? 0 : CHILD_FAILED);
+}
+
 static const struct check_case CASES[] = {
 	{ .name = "allowed call runs",
 	  .run = case_allowed,
@@ -141,6 +251,9 @@ static const struct check_case CASES[] = {
 	{ .name = "x32 call kills the process",
 	  .run = case_x32,
 	  .expect = CHECK_EXPECT_KILLED },
+	{ .name = "path rules refuse what they leave out",
+	  .run = case_paths,
+	  .expect = CHECK_EXPECT_EXIT },
 };
 
 int main(int argc, char **argv)
