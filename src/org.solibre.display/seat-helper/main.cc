@@ -63,7 +63,7 @@ std::optional<std::string> MakeRuntime() {
   }
   if (const auto error = solibre::display::MakeRuntimeFolder(
           machine->Get(), SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE,
-          solibre::display::RuntimeLayout({kDisplay, kWorker, kApp}))) {
+          solibre::display::SeatHelperLayout({kDisplay, kWorker, kApp}))) {
     return error->Message();
   }
   return std::nullopt;

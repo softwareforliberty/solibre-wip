@@ -41,6 +41,11 @@ struct RuntimeFolderError {
     int root_fd, std::string_view root_path,
     const std::vector<LayoutEntry> &layout);
 
+/// The seat helper's rows of the runtime folder, until it is removed: the
+/// device helper's (`RuntimeLayout`) with `seat/` less its set-group-id bit,
+/// the socket at its old path, and the workers' folder emptied.
+[[nodiscard]] std::vector<LayoutEntry> SeatHelperLayout(const LayoutIds &ids);
+
 }  // namespace solibre::display
 
 #endif  // SOLIBRE_DISPLAY_SEAT_HELPER_SYS_RUNTIME_FOLDER_H_

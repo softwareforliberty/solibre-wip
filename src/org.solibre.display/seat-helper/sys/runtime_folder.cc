@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <cstdint>
 #include <cstring>
 #include <map>
 #include <optional>
@@ -244,6 +245,17 @@ std::optional<RuntimeFolderError> MakeRuntimeFolder(
     }
   }
   return std::nullopt;
+}
+
+std::vector<LayoutEntry> SeatHelperLayout(const LayoutIds &ids) {
+  // `seat/` is the second row, the socket the third, the workers' folder the
+  // last.
+  constexpr std::uint32_t kGroupFolder = 0750;
+  std::vector<LayoutEntry> layout = RuntimeLayout(ids);
+  layout[1].mode = kGroupFolder;
+  layout[2].path = kSocketPath;
+  layout.back().emptied = true;
+  return layout;
 }
 
 }  // namespace solibre::display

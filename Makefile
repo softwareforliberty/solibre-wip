@@ -339,6 +339,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_kdl-core       := core
     CXX_LAYERS_display-shared := shared
     CXX_LAYERS_display-protocol := shared protocol
+    # The code both helpers run the same way (seat-helper-split): its tests link
+    # no helper's own layers, and take the bundle's folder alone.
+    CXX_LAYERS_helper-common-core := shared helper-common/core
+    CXX_LAYERS_helper-common-sys  := shared helper-common/core helper-common/sys
     CXX_LAYERS_seat-core      := shared seat-helper/core
     CXX_LAYERS_seat-sys       := shared seat-helper/core seat-helper/sys
     # Its programs start real processes, so they sit apart from the sys
@@ -384,6 +388,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_kdl-core       := $(KDL_BUNDLE)
     CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-protocol := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_helper-common-core := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_helper-common-sys  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-core      := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-sys       := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-process   := $(DISPLAY_BUNDLE)
@@ -399,7 +405,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_test-client-core := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-sys  := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core display-shared display-protocol seat-core seat-sys seat-process \
+        kdl-core display-shared display-protocol helper-common-core \
+        helper-common-sys \
+        seat-core seat-sys seat-process \
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-sandboxed test-client-core \
         test-client-sys

@@ -13,8 +13,14 @@ namespace solibre::display {
 /// Paths relative to the machine runtime folder.
 inline constexpr std::string_view kRuntimeFolder = "org.solibre.display";
 inline constexpr std::string_view kSeatFolder = "org.solibre.display/seat";
+/// The seat helper's socket, until it is removed (seat-helper-split).
 inline constexpr std::string_view kSocketPath =
     "org.solibre.display/seat/socket";
+/// The two helpers' sockets (seat-helper-split, Runtime folder).
+inline constexpr std::string_view kDeviceSocketPath =
+    "org.solibre.display/seat/devices";
+inline constexpr std::string_view kProcessSocketPath =
+    "org.solibre.display/seat/processes";
 inline constexpr std::string_view kCoreFolder = "org.solibre.display/core";
 inline constexpr std::string_view kFrameTimesPath =
     "org.solibre.display/core/frame-times";
@@ -58,10 +64,14 @@ struct LayoutIds {
   DisplayIds app;
 };
 
-/// The rows of the spec's runtime folder table that the helper makes, a parent
-/// before its children. The entries the core and the workers bind or write
-/// (`apps/socket`, `workers/<pid>`, `core/windows`) are named above only.
+/// The rows of the spec's runtime folder table that the device helper makes,
+/// a parent before its children. The entries the core and the workers bind or
+/// write (`apps/socket`, `workers/<pid>`, `core/windows`) are named above only.
 std::vector<LayoutEntry> RuntimeLayout(const LayoutIds &ids);
+
+/// The row of `seat/`, which `RuntimeLayout` holds and the process helper
+/// waits for (R8).
+LayoutEntry SeatFolderEntry(const LayoutIds &ids);
 
 }  // namespace solibre::display
 

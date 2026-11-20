@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <cstddef>
 #include <cstdio>
 #include <filesystem>
 #include <optional>
@@ -17,6 +18,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../expect.h"
 #include "../../scratch_tree.h"
 #include "shared/runtime_layout.h"
 #include "shared/unique_fd.h"
@@ -30,10 +32,11 @@ using solibre::display::LayoutEntry;
 using solibre::display::LayoutIds;
 using solibre::display::MakeRuntimeFolder;
 using solibre::display::RuntimeFolderError;
-using solibre::display::RuntimeLayout;
 using solibre::display::RunTreeCases;
 using solibre::display::ScratchTree;
+using solibre::display::SeatHelperLayout;
 using solibre::display::UniqueFd;
+using solibre::display::testing::Expect;
 
 constexpr const char *kRootPath = "run";
 constexpr const char *kRuntime = "org.solibre.display";
@@ -46,7 +49,7 @@ constexpr const char *kWorkers = "org.solibre.display/workers";
 // The spec's table, every owner this process's own, as a test may chown only
 // to itself.
 std::vector<LayoutEntry> OwnLayout() {
-  std::vector<LayoutEntry> layout = RuntimeLayout(LayoutIds{
+  std::vector<LayoutEntry> layout = SeatHelperLayout(LayoutIds{
       DisplayIds{::getuid(), ::getgid()}, DisplayIds{::getuid(), ::getgid()},
       DisplayIds{::getuid(), ::getgid()}});
   for (LayoutEntry &entry : layout) {
@@ -304,26 +307,52 @@ void TestTheMessagesAreTheSpecsWords([[maybe_unused]] const ScratchTree &tree) {
   CHECK(error.Message() == "seat-helper: cannot create run/x: Not a directory");
 }
 
+// The seat helper's rows are the device helper's with three differences.
+void TestTheSeatHelpersRowsDifferFromTheDeviceHelpersInThree(
+    [[maybe_unused]] const ScratchTree &tree) {
+  const LayoutIds ids{DisplayIds{1, 2}, DisplayIds{3, 4}, DisplayIds{5, 6}};
+  const std::vector<LayoutEntry> seat = SeatHelperLayout(ids);
+  const std::vector<LayoutEntry> device = solibre::display::RuntimeLayout(ids);
+  Expect(seat.size() == 7);
+  Expect(device.size() == 7);
+  if (seat.size() != 7 || device.size() != 7) {
+    return;
+  }
+  for (std::size_t row = 0; row < 7; ++row) {
+    Expect(seat[row].uid == device[row].uid);
+    Expect(seat[row].gid == device[row].gid);
+    Expect(seat[row].kind == device[row].kind);
+    Expect(seat[row].emptied == (row == 6));
+    Expect(seat[row].path ==
+           (row == 2 ? solibre::display::kSocketPath : device[row].path));
+    Expect(seat[row].mode == (row == 1 ? 0750U : device[row].mode));
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main(int argc, char **argv) {
-  RunTreeCases(
-      argc, argv,
-      {TestEveryFolderOfTheTableIsMadeWithItsModeAndOwner,
-       TestNothingElseIsMade, TestAFolderThatExistsHasItsModeSet,
-       TestEveryEntryInTheWorkersFolderIsRemoved,
-       TestAFolderLinkInTheWorkersFolderIsRemovedAndNotFollowed,
-       TestNoOtherFolderIsEmptied, TestAnEmptyingFailureNamesThePathAndTheErrno,
-       TestATreeTooDeepToBeAWorkersIsRefused,
-       TestAFolderThatExistsHasItsOwnerSet,
-       TestAnExistingTreeIsKeptAndTheCallCanBeRepeated,
-       TestALinkAtTheRuntimeFolderIsRefusedAndNotFollowed,
-       TestAFileAtAFolderIsRefused, TestALinkAtANestedFolderIsRefused,
-       TestAFileAtTheSocketIsReplaced,
-       TestALinkAtTheSocketIsRemovedAndItsTargetKept,
-       TestAnythingElseAtTheSocketIsReplaced, TestAFolderAtTheSocketIsRefused,
-       TestAnyOtherFailureNamesThePathAndTheErrno,
-       TestTheMessagesAreTheSpecsWords});
+  RunTreeCases(argc, argv,
+               {TestEveryFolderOfTheTableIsMadeWithItsModeAndOwner,
+                TestNothingElseIsMade,
+                TestAFolderThatExistsHasItsModeSet,
+                TestEveryEntryInTheWorkersFolderIsRemoved,
+                TestAFolderLinkInTheWorkersFolderIsRemovedAndNotFollowed,
+                TestNoOtherFolderIsEmptied,
+                TestAnEmptyingFailureNamesThePathAndTheErrno,
+                TestATreeTooDeepToBeAWorkersIsRefused,
+                TestAFolderThatExistsHasItsOwnerSet,
+                TestAnExistingTreeIsKeptAndTheCallCanBeRepeated,
+                TestALinkAtTheRuntimeFolderIsRefusedAndNotFollowed,
+                TestAFileAtAFolderIsRefused,
+                TestALinkAtANestedFolderIsRefused,
+                TestAFileAtTheSocketIsReplaced,
+                TestALinkAtTheSocketIsRemovedAndItsTargetKept,
+                TestAnythingElseAtTheSocketIsReplaced,
+                TestAFolderAtTheSocketIsRefused,
+                TestAnyOtherFailureNamesThePathAndTheErrno,
+                TestTheMessagesAreTheSpecsWords,
+                TestTheSeatHelpersRowsDifferFromTheDeviceHelpersInThree});
   return check_status();
 }

@@ -155,8 +155,9 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
 - **Job:** the [Runtime folder](spec.md#runtime-folder) table as data.
 - **Interface:** `runtime_layout` replaces `kSocketPath` with
   `kDeviceSocketPath` and `kProcessSocketPath`, drops `LayoutEntry::emptied`,
-  and makes `RuntimeLayout(ids)` the device helper's rows. The process
-  helper reads `seat/`'s owner, group and mode from that same row.
+  and makes `RuntimeLayout(ids)` the device helper's rows. `SeatFolderEntry
+  (ids)` gives `seat/`'s row, which `RuntimeLayout` uses and the process
+  helper waits for.
   `devices`, `interface.h`, `unique_fd.h`, `transport` and `sealed` are
   unchanged.
 
@@ -173,6 +174,14 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     lines both helpers print through it. Each helper's `core/messages`
     defines its one `kLines` value and builds its own lines with
     `kLines.Prefixed`; its `main.cc` passes the same value to `<HC>`.
+  - `core/step.h`: `Step<Message>`, what one request gives over a
+    generated interface: the messages to send, with their borrowed
+    descriptors, whether to end, whether it is `fatal`, and the lines.
+    `DeviceSession` and `ProcessSession` return it, `Begin` and `Stopping`
+    included.
+  - `sys/carry.h`: `CarryStep<Codec>(Step) -> Reaction`, which encodes each
+    message with the interface's generated encoder and copies `end`,
+    `fatal` and the lines; both services' `Carry` are it. Both are templates, so `<HC>` names no protocol header.
   - `sys/serve`: the `Service` port, one helper's side of a connection.
     Every call returns a `Reaction {std::vector<Outgoing> send; bool end;
     std::vector<std::string> lines;}`, whose descriptors are borrowed until
@@ -198,12 +207,14 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     SocketError>`. It removes whatever is at `path` unless it is a folder
     (`kIsAFolder`), then binds a non-blocking socket under `umask(0117)`
     through `BindAt`. `Listen(fd)` starts it listening.
-  - `sys/signals`: `WatchSignals(std::initializer_list<int>)`, a `signalfd`
-    for the signals given, which are blocked first; `TakeSignals(fd)`.
-  - `sys/capabilities`: `KeepOnly(std::span<const int> caps)` empties the
-    bounding, inheritable and ambient sets and sets the permitted and
-    effective sets to `caps` (an empty span empties all five);
-    `SetNoNewPrivs()`.
+  - `sys/signals`: `WatchStop()`, a `signalfd` for `SIGTERM`, blocked
+    first; `TakeStop(fd)`. The process helper's `SIGCHLD` is its own.
+  - `sys/capabilities`: `enum class Power { kChown, kSetUid, kSetGid }`.
+    `KeepOnly(std::span<const Power>)` empties the bounding, inheritable and
+    ambient sets and sets the permitted and effective sets to those powers
+    (an empty span empties all five), mapping each to its kernel constant
+    in the `.cc`; `SetNoNewPrivs()`. So no `main.cc` names a system
+    constant.
   - `sys/files` and `sys/path_join`, moved unchanged less `OpenProgram`,
     which goes to `<PH>`.
 
@@ -244,8 +255,8 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     `EnterSandbox(const SandboxFolders &)`, which is
     `prctl(PR_SET_DUMPABLE, 0)`, `sandbox_restrict_paths` with R35's
     rights, then `sandbox_enter_args` (R5, R6, R35).
-  - `main.cc`: in R2, R5 and R6's order: `WatchSignals({SIGTERM})`,
-    `KeepOnly({CAP_CHOWN})`, `MakeRuntimeFolder`, `BindHelperSocket`,
+  - `main.cc`: in R2, R5 and R6's order: `WatchStop()`,
+    `KeepOnly({Power::kChown})`, `MakeRuntimeFolder`, `BindHelperSocket`,
     `SetNoNewPrivs`, `KeepOnly({})`, opening `/`, the devices folder and
     the sandbox folders, `EnterSandbox`, `Listen`, `Serve`. After a `SIGTERM`, `RemoveFile` of
     the socket and exit 0. Any other failure prints its line and exits 1.
@@ -281,14 +292,14 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     no longer opens the gate. `Signal` serves claimed processes through
     their pidfds as it serves children. `PidFds()` lists the claimed pidfds
     for the loop.
-  - `sys/seat_wait`: `WaitForSeat(machine_fd, layout row) ->
+  - `sys/seat_wait`: `WaitForSeat(machine_fd, SeatFolderEntry(ids)) ->
     std::expected<void, int>`, R8's check every 100 ms for 5 seconds with
     `fstatat(AT_SYMLINK_NOFOLLOW)`.
   - `sys/service`: `ProcessService`, the `Service` over `ProcessSession`.
     `Watched()` is the `SIGCHLD` signalfd and the claimed pidfds.
   - `sys/dir_names`, and `sys/programs` (`OpenProgram`, moved).
-  - `main.cc`: in R14 and R8's order: `WatchSignals({SIGTERM})`,
-    `KeepOnly({CAP_SETUID, CAP_SETGID})`, `WaitForSeat`, opening the two
+  - `main.cc`: in R14 and R8's order: `WatchStop()`,
+    `KeepOnly({Power::kSetUid, Power::kSetGid})`, `WaitForSeat`, opening the two
     programs, `BindHelperSocket`, `SetNoNewPrivs`, `Listen`, `Serve`. After
     a `SIGTERM` (the sweep ran in `Ended()`), `RemoveFile` of the socket
     and exit 0.
@@ -536,7 +547,7 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
 ## Flows
 
 - **Device helper start** (R1, R2, R5, R6, R35): service start →
-  `KeepOnly({CAP_CHOWN})` → folders → bind `seat/devices` →
+  `KeepOnly({Power::kChown})` → folders → bind `seat/devices` →
   `no_new_privs` → empty sets → sandbox folders → dumpable 0, path rules
   and seccomp list → listen → serve.
 - **Process helper start** (R7, R8, R14): service start →
@@ -856,7 +867,10 @@ otherwise. The rules of display-core and scene-workers stand, with
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-19 | Helper common `capabilities` | `KeepOnly` skips a capability already out of the bounding set | spike: a second `KeepOnly({})` holds no `CAP_SETPCAP`, so `PR_CAPBSET_DROP` would fail with `EPERM` |
 | 2026-11-19 | Approach, Sandbox, Device helper `sandbox`, `main.cc`, Build, Flows, Testing (S10), Line estimates, Traceability | The sandbox archive gains `sandbox_restrict_paths` over Landlock, and the device helper enters R35's rules before its seccomp list; the kernel config enables Landlock | spike-1 security-reviewer 1; the user's decision |
+| 2026-11-19 | Helper common `capabilities`, `signals`, `step.h`, `carry.h`; both `main.cc`; Process helper `service` | `KeepOnly` takes `Power` values and `WatchStop` watches `SIGTERM` alone, so `main.cc` names no system constant; `Step` and `CarryStep` replace each helper's copies; the process helper watches its own `SIGCHLD` | spike-1 architecture-reviewer 2 and 4 |
+| 2026-11-19 | Shared facts `runtime_layout`, Process helper `seat_wait` | `SeatFolderEntry(ids)` gives `seat/`'s row | spike-1 architecture-reviewer 10 |
 | 2026-11-19 | Boundary rules | `helper-core-include` allows the helper's own `"core/…"` | spike-1 architecture-reviewer 8 |
 | 2026-11-19 | Line estimates | The spike's counts, margins and the cost of spike-1's changes | spike-1 architecture-reviewer 6 |
 | 2026-11-19 | Sandbox, Init `steps/display.c` | `sys/paths.c` defines Landlock's structs, constants and call numbers itself and asks `statx` for a folder; `RESOLVE_UNIX` is handled from ABI 9; the kernel config's `CONFIG_LSM` line is the merged default; init's signal line needs a new `console_log` and `process_reap_signal` in `sys/` and a `display_find` in core, the step-import allowlist unchanged; supersedes the row before's `display_ended` giving the signal | spike-2: S10 and the signal line built |

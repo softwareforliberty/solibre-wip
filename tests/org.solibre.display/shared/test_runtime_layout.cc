@@ -1,4 +1,5 @@
-// Covers: display-core R2, R9, R31; scene-workers R14
+// Covers: display-core R2, R9, R31; scene-workers R14;
+// Covers: seat-helper-split R2, R8
 //
 // The runtime folder's table as data: the entries, their owners and modes,
 // and the paths both programs name.
@@ -21,6 +22,7 @@ using solibre::display::EntryKind;
 using solibre::display::LayoutEntry;
 using solibre::display::LayoutIds;
 using solibre::display::RuntimeLayout;
+using solibre::display::SeatFolderEntry;
 
 constexpr std::uint32_t kDisplayUid = 1234;
 constexpr std::uint32_t kDisplayGid = 5678;
@@ -55,8 +57,8 @@ void TestTheTableHasSevenEntriesInOrder() {
   }
   ExpectEntry(layout[0], "org.solibre.display", EntryKind::kFolder, 0, 0, 0755);
   ExpectEntry(layout[1], "org.solibre.display/seat", EntryKind::kFolder, 0,
-              kDisplayGid, 0750);
-  ExpectEntry(layout[2], "org.solibre.display/seat/socket", EntryKind::kSocket,
+              kDisplayGid, 02750);
+  ExpectEntry(layout[2], "org.solibre.display/seat/devices", EntryKind::kSocket,
               0, kDisplayGid, 0660);
   ExpectEntry(layout[3], "org.solibre.display/core", EntryKind::kFolder,
               kDisplayUid, kDisplayGid, 0755);
@@ -68,16 +70,49 @@ void TestTheTableHasSevenEntriesInOrder() {
               kWorkerUid, kDisplayGid, 02770);
 }
 
-void TestOnlyTheWorkersFolderIsEmptied() {
-  const std::vector<LayoutEntry> layout = RuntimeLayout(kIds);
+void TestNoRowIsEmptiedAndTheOwnersFollowTheGivenIds() {
+  const std::vector<LayoutEntry> layout =
+      RuntimeLayout({DisplayIds{7, 8}, DisplayIds{9, 10}, DisplayIds{11, 12}});
   CHECK(layout.size() == 7);
   if (layout.size() != 7) {
     return;
   }
-  for (std::size_t row = 0; row < 6; ++row) {
-    CHECK(!layout[row].emptied);
+  for (const LayoutEntry &entry : layout) {
+    CHECK(!entry.emptied);
   }
-  CHECK(layout[6].emptied);
+  ExpectOwner(layout[1], 0, 8);
+  ExpectOwner(layout[3], 7, 8);
+  ExpectOwner(layout[5], 7, 12);
+  ExpectOwner(layout[6], 9, 8);
+}
+
+void TestTheTwoSocketPathsAreInSeat() {
+  CHECK(solibre::display::kDeviceSocketPath ==
+        "org.solibre.display/seat/devices");
+  CHECK(solibre::display::kProcessSocketPath ==
+        "org.solibre.display/seat/processes");
+  const std::vector<LayoutEntry> layout = RuntimeLayout(kIds);
+  CHECK(layout.size() == 7);
+  if (layout.size() == 7) {
+    CHECK(layout[2].path == solibre::display::kDeviceSocketPath);
+    CHECK(layout[2].mode == solibre::display::kSocketMode);
+  }
+}
+
+void TestSeatFolderEntryIsTheSeatRowOfTheTable() {
+  const LayoutEntry entry = SeatFolderEntry(kIds);
+  ExpectEntry(entry, "org.solibre.display/seat", EntryKind::kFolder, 0,
+              kDisplayGid, 02750);
+  CHECK(entry.path == solibre::display::kSeatFolder);
+  const std::vector<LayoutEntry> layout = RuntimeLayout(kIds);
+  CHECK(layout.size() == 7);
+  if (layout.size() == 7) {
+    ExpectEntry(layout[1], entry.path, entry.kind, entry.uid, entry.gid,
+                entry.mode);
+  }
+  const LayoutEntry other = SeatFolderEntry(
+      {DisplayIds{7, 8}, DisplayIds{9, 10}, DisplayIds{11, 12}});
+  ExpectOwner(other, 0, 8);
 }
 
 void TestTheOtherPathsBothProgramsNameAreFixed() {
@@ -87,55 +122,14 @@ void TestTheOtherPathsBothProgramsNameAreFixed() {
   CHECK(solibre::display::kWindowsPath == "org.solibre.display/core/windows");
 }
 
-void TestOwnersFollowTheGivenIds() {
-  const std::vector<LayoutEntry> layout =
-      RuntimeLayout({DisplayIds{7, 8}, DisplayIds{9, 10}, DisplayIds{11, 12}});
-  CHECK(layout.size() == 7);
-  if (layout.size() != 7) {
-    return;
-  }
-  CHECK(layout[1].gid == 8);
-  CHECK(layout[3].uid == 7);
-  CHECK(layout[3].gid == 8);
-  CHECK(layout[0].uid == 0);
-  CHECK(layout[0].gid == 0);
-  ExpectOwner(layout[5], 7, 12);
-  ExpectOwner(layout[6], 9, 8);
-}
-
-void TestTheSocketsModeIsNamedAndIsItsRowsMode() {
-  const std::vector<LayoutEntry> layout = RuntimeLayout(kIds);
-  CHECK(layout.size() == 7);
-  if (layout.size() == 7) {
-    CHECK(layout[2].mode == solibre::display::kSocketMode);
-  }
-  CHECK(solibre::display::kSocketMode == 0660);
-}
-
-void TestTheNamedPathsAreRowsOfTheTable() {
-  const std::vector<LayoutEntry> layout = RuntimeLayout(kIds);
-  CHECK(layout.size() == 7);
-  if (layout.size() != 7) {
-    return;
-  }
-  CHECK(layout[0].path == solibre::display::kRuntimeFolder);
-  CHECK(layout[1].path == solibre::display::kSeatFolder);
-  CHECK(layout[2].path == solibre::display::kSocketPath);
-  CHECK(layout[3].path == solibre::display::kCoreFolder);
-  CHECK(layout[4].path == solibre::display::kFrameTimesPath);
-  CHECK(layout[5].path == solibre::display::kAppsFolder);
-  CHECK(layout[6].path == solibre::display::kWorkersFolder);
-}
-
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
   TestTheTableHasSevenEntriesInOrder();
-  TestOnlyTheWorkersFolderIsEmptied();
+  TestNoRowIsEmptiedAndTheOwnersFollowTheGivenIds();
+  TestTheTwoSocketPathsAreInSeat();
+  TestSeatFolderEntryIsTheSeatRowOfTheTable();
   TestTheOtherPathsBothProgramsNameAreFixed();
-  TestOwnersFollowTheGivenIds();
-  TestTheSocketsModeIsNamedAndIsItsRowsMode();
-  TestTheNamedPathsAreRowsOfTheTable();
   return check_status();
 }
