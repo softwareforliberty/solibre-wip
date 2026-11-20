@@ -194,7 +194,9 @@ developer, through `make run` and `make smoke-test`.
   `start-app`, `signal`, `ended` and the sweep, with this spec's R10 to R13
   added.
   scene-workers' `Workers and apps the helper holds` limit holds, claimed
-  processes included.
+  processes included. scene-workers R13's sweep at a connection's end runs
+  only when that connection's `claim` arrived, since the core may end a
+  connection before it sends one (R15).
 - **R10:** The first request after `hello` on each connection is `claim`.
   Any other first request, or a second `claim`, is a protocol error.
   - **Both lists empty:** the helper runs scene-workers R13's sweep, then
@@ -207,8 +209,8 @@ developer, through `make run` and `make smoke-test`.
   scene-workers R9 to R13. Since the helper can't reap it, its end is sent
   as `ended` with how `gone` and value 0.
 - **R12:** A worker or test client the helper starts runs its program only
-  after the helper has sent its `ok`. If the helper ends before then, the
-  process ends without running it.
+  once the helper, having sent its `ok`, lets it. If the helper ends before
+  then, the process ends without running it.
 - **R13:** On `SIGTERM`, the process helper sends `stopping` on its
   connection, if one is open, then runs scene-workers R13's sweep, removes
   the process socket and exits 0. Any other end of the process helper
@@ -267,7 +269,8 @@ developer, through `make run` and `make smoke-test`.
   last connection ended.
 - **R20:** For scene-workers R47, a worker's `ended` with how `gone` counts
   as an exit with status 0 when the core holds none of that worker's
-  windows. Otherwise it is a crash, printed `worker <pid> ended: gone`.
+  windows but has held one. Otherwise it is a crash, printed `worker <pid>
+  ended: gone`, a worker that ended without running (R12) included.
 - **R21:** At its start, the core does scene-workers R16's removal of
   `workers/` entries and binds the app socket once the reply to its first
   `claim` arrives, in place of the helper's `hello`. display-core R13's
@@ -328,7 +331,8 @@ developer, through `make run` and `make smoke-test`.
     access no rule allows failing with `EACCES`;
   - the process helper's requests, claims, start order and stop (R8 to
     R14), as a non-root uid with only `CAP_SETUID` and `CAP_SETGID` in the
-    audit's container;
+    audit's container, including a connection that ends before its `claim`
+    and sweeps nothing;
   - the core's connects, stops, crashes, re-opens, claims, held requests
     and `gone` (R15 to R21), against fake helpers, including a helper that
     ends the connection and keeps running, and a helper message the core
@@ -615,7 +619,8 @@ starts once the rest rule allows it.
 - **Leftovers after a process helper crash:** a process the old helper
   started that the core doesn't list in its `claim` stays until the
   connection's next end (scene-workers R13). R12's start order means there
-  is no such process unless the core lost track of it.
+  is no such process unless the core lost track of it. A listed one that
+  never ran is reported `gone`, a crash (R20).
 - **The process helper stays uid 0:** `CAP_SETUID` can make any uid uid 0,
   so a separate identity would add nothing.
 - **gui.md's Task sequence is unchanged:** its rows record what each task
@@ -756,6 +761,8 @@ None.
 | 2026-11-19 | R29 | Editing `helper-common/` recompiles only what uses it | spec-4 spec-reviewer 1: the shared helper code moved there |
 | 2026-11-19 | R18 | The releases on reopen are handled as any user release, display-core R22's click included | spec-4 spec-reviewer 2: "as when a device is removed" pointed to unspecified behaviour |
 | 2026-11-19 | Summary, Scope, R6, R35, R36, R30, R31, Sandbox path rules, Requirement map, Assumptions | The device helper enters Landlock path rules before its seccomp list, through a new `sandbox_restrict_paths`, with Landlock in the kernel config; the powers decision says what uid 0 still allows, and a decision entry records the rules | spike-1 security-reviewer 1: uid 0 with no capability can still write `core_pattern`, `sysrq-trigger`, block nodes and root-owned folders; the user's decision |
+| 2026-11-19 | R9, R30 | The sweep at a connection's end runs only once its `claim` arrived | spike-1 bug-reviewer 2: a try the core gave up on after the accept ended every worker and app |
+| 2026-11-19 | R12, R20, Assumptions | A helper lets a started process run only after its `ok`; `gone` for a worker that never held a window is a crash | spike-1 spec-reviewer 15, bug-reviewer 6: a worker stopped at its gate by a helper crash closed its app |
 | 2026-11-19 | Summary | The device helper holds `CAP_CHOWN` until its socket is bound | spike-1 spec-reviewer 18 |
 | 2026-11-19 | Assumptions | User decision entries record the removal right in `seat/` and the process helper's confinement | the user's answers to the designer's spike-1 points 1 and 4 |
 | 2026-11-19 | R35, R30, Assumptions | No path rule reads beneath `/virtual/kernel`; such a read fails with `EACCES`, the sandboxed test shows it, and the powers and path-rules decisions say so | spike-2 security-reviewer 1: the lookup never used the right, which reached sysfs's device ports and framebuffer |

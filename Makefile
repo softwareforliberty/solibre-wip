@@ -360,6 +360,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # calls the list does not hold).
     CXX_LAYERS_device-helper-sandboxed := $(CXX_LAYERS_device-helper-sys)
     CXX_TESTS_device-helper-sandboxed := tests/$(DISPLAY_BUNDLE)/device-helper/sandboxed
+    # The process helper's own layers, as the device helper's: its core names
+    # its files as core/<file>.h from the helper's folder.
+    CXX_LAYERS_process-helper-core := shared helper-common/core process-helper/core
     CXX_LAYERS_seat-core      := shared seat-helper/core
     CXX_LAYERS_seat-sys       := shared seat-helper/core seat-helper/sys
     # Its programs start real processes, so they sit apart from the sys
@@ -411,6 +414,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_device-helper-sys  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_device-helper-folder := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_device-helper-sandboxed := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_process-helper-core := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-core      := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-sys       := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_seat-process   := $(DISPLAY_BUNDLE)
@@ -428,7 +432,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
         kdl-core display-shared display-protocol helper-common-core \
         helper-common-sys device-helper-core device-helper-sys \
-        device-helper-folder device-helper-sandboxed \
+        device-helper-folder device-helper-sandboxed process-helper-core \
         seat-core seat-sys seat-process \
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-sandboxed test-client-core \
@@ -441,6 +445,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -I$(SANDBOX_SRC_DIR)
     CXX_INCLUDES_device-helper-folder = $(CXX_INCLUDES_device-helper-sys)
     CXX_INCLUDES_device-helper-sandboxed = $(CXX_INCLUDES_device-helper-sys)
+    CXX_INCLUDES_process-helper-core := -Isrc/$(DISPLAY_BUNDLE)/process-helper
     CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_seat-sys     := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_seat-process := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
@@ -497,6 +502,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_DEPS_device-helper-sys  = $(SANDBOX_NATIVE_LIB)
     CXX_DEPS_device-helper-folder = $(SANDBOX_NATIVE_LIB)
     CXX_DEPS_device-helper-sandboxed = $(SANDBOX_NATIVE_LIB)
+    CXX_ALSO_process-helper-core = $(PROTOGEN_DIR)/processes.cc
     CXX_ALSO_seat-core        = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_seat-sys         = $(PROTOGEN_DIR)/seat.cc
     CXX_ALSO_seat-process     = $(PROTOGEN_DIR)/seat.cc

@@ -54,6 +54,10 @@ Decisions, each with what wasn't chosen:
   number comes from the kernel's UAPI header; if it fails at run time,
   `pidfd_open` of `SO_PEERCRED`'s pid right after `connect`, checked against
   the `hello` that follows, is the fallback.
+- **The process helper sweeps at a connection's end only once its `claim`
+  arrived** (R9), so a try the core ends after the accept ends nothing.
+  A quiet sweep takes one round: it returns as soon as a count finds no
+  process.
 - **Only an explicit take-back revokes.** `DeviceTable`'s destructor closes
   its descriptors without `EVIOCREVOKE` or `DROP_MASTER`, and the loop's
   fatal paths return without the session's end actions, so a fatal exit or
@@ -310,12 +314,15 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     `Processes::Handle(const Claim &)` gives the reply, the `gone` pids,
     and whether to sweep (R10). `Handle(StartWorker)` and
     `Handle(StartApp)` also give the pid whose gate waits. Claimed pids
-    count in R9's limit of 16.
+    count in R9's limit of 16. `Sweep(ProcessOps &) -> lines` is
+    scene-workers R13's sweep, which `Finish()` and the service's
+    no-connection `SIGTERM` both call.
   - `core/process_session`: `ProcessSession`. It checks `hello`, then
     `claim` first and only once (R10), and dispatches to `Processes`. It
     makes the `ended` messages from `SIGCHLD` reaps and from `Gone()` (R11),
-    gives `Stopping()`, and makes `Finish()` the sweep. It notes the pids to
-    `Release` or `Abandon` when `Delivered` is called.
+    gives `Stopping()`, and makes `Finish()` the sweep, once its claim has
+    arrived or after `Stopping()` (R9, R13). It notes the pids to `Release`
+    or `Abandon` when `Delivered` is called.
   - `core/messages`: `kLines` (`process-helper`), `NotReadyMessage` and
     `ProcessesRemainMessage`.
   - `sys/process_ops`: `ProcessTable` as before, plus claims, each a pidfd
@@ -328,7 +335,9 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     std::expected<void, int>`, R8's check every 100 ms for 5 seconds with
     `fstatat(AT_SYMLINK_NOFOLLOW)`.
   - `sys/service`: `ProcessService`, the `Service` over `ProcessSession`.
-    `Watched()` is the `SIGCHLD` signalfd and the claimed pidfds.
+    It blocks `SIGCHLD` and makes its own signalfd for it. `Watched()` is
+    that signalfd and the claimed pidfds. `Ended()` with no connection
+    calls `Sweep`.
   - `sys/dir_names`, and `sys/programs` (`OpenProgram`, moved).
   - `main.cc`: in R14 and R8's order: `WatchStop()`,
     `KeepOnly({Power::kSetUid, Power::kSetGid})`, `WaitForSeat`, opening the two
@@ -695,9 +704,9 @@ Every program is single-threaded, with one loop; no locks.
     `EACCES` outside the rules, access within them, removal only in a
     folder with the right, and each bad list changing nothing) (R36).
   - `process-helper-core`: `test_processes` (claims: both empty, a pid
-    twice, `gone` for a dead pid, the limit with claims) and
+    twice, `gone` for a dead pid, the limit with claims, `Sweep`) and
     `test_process_session` (claim first and once, the gate after the
-    reply).
+    reply, no sweep at an end before the claim).
   - `process-helper-process` (audit, a non-root uid with only `CAP_SETUID`
     and `CAP_SETGID`): today's `seat-process` cases, plus a claim of a
     process the test didn't start as the helper (its `gone` on the
@@ -916,6 +925,7 @@ otherwise. The rules of display-core and scene-workers stand, with
 | 2026-11-19 | Helper common `capabilities` | `KeepOnly` skips a capability already out of the bounding set | spike: a second `KeepOnly({})` holds no `CAP_SETPCAP`, so `PR_CAPBSET_DROP` would fail with `EPERM` |
 | 2026-11-19 | Approach, Sandbox, Device helper `sandbox`, `main.cc`, Build, Flows, Testing (S10), Line estimates, Traceability | The sandbox archive gains `sandbox_restrict_paths` over Landlock, and the device helper enters R35's rules before its seccomp list; the kernel config enables Landlock | spike-1 security-reviewer 1; the user's decision |
 | 2026-11-19 | Helper common `capabilities`, `signals`, `step.h`, `carry.h`; both `main.cc`; Process helper `service` | `KeepOnly` takes `Power` values and `WatchStop` watches `SIGTERM` alone, so `main.cc` names no system constant; `Step` and `CarryStep` replace each helper's copies; the process helper watches its own `SIGCHLD` | spike-1 architecture-reviewer 2 and 4 |
+| 2026-11-19 | Process helper `processes`, `process_session`, `service`, Approach | `Sweep(ProcessOps &)` is the sweep both paths call; a connection's end sweeps only once its claim arrived; a quiet sweep takes one round | spike-1 architecture-reviewer 9, bug-reviewer 2, performance-reviewer 3 |
 | 2026-11-19 | Shared facts `runtime_layout`, Process helper `seat_wait` | `SeatFolderEntry(ids)` gives `seat/`'s row | spike-1 architecture-reviewer 10 |
 | 2026-11-19 | Approach (allow-list) | `unlink` joins the x86-64 list | spike-1 spec-reviewer 16: musl uses it |
 | 2026-11-19 | Boundary rules | `helper-core-include` allows the helper's own `"core/…"` | spike-1 architecture-reviewer 8 |
