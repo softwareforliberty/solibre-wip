@@ -1282,22 +1282,26 @@ hotplug_trace() {
 
 # Covers: display-core R12
 @test "keyboard hotplug waits after the Shift press and after y, before the Shift release" {
-  HOTPLUG_SETTLE=0.1 HOTPLUG_ORDER_WAIT=1 run scripts/smoke-test.sh
+  HOTPLUG_SETTLE=0.1 HOTPLUG_ORDER_WAIT=2 run scripts/smoke-test.sh
 
   local times
   times="$(hotplug_trace | grep -E ' (shift-down|y|shift-up)$' | cut -d' ' -f1 | tr '\n' ' ')"
+  # The fake logs each command when it arrives, so a loaded host can shift a
+  # time by a few hundred milliseconds either way: a wait of 2 seconds is held
+  # to 1.5, which still tells a wait from none.
   # shellcheck disable=SC2086 # The three times are separate words.
-  awk -v t="${times}" 'BEGIN { split(t, a, " "); exit !(a[2] - a[1] >= 1 && a[3] - a[2] >= 1) }'
+  awk -v t="${times}" 'BEGIN { split(t, a, " "); exit !(a[2] - a[1] >= 1.5 && a[3] - a[2] >= 1.5) }'
 }
 
 # Covers: display-core R12
 @test "keyboard hotplug sends nothing until its settle time has passed" {
-  HOTPLUG_SETTLE=1 HOTPLUG_ORDER_WAIT=0.1 run scripts/smoke-test.sh
+  HOTPLUG_SETTLE=2 HOTPLUG_ORDER_WAIT=0.1 run scripts/smoke-test.sh
 
   local times
   times="$(hotplug_trace | grep -E ' (add|x)$' | cut -d' ' -f1 | tr '\n' ' ')"
+  # As above: a settle time of 2 seconds is held to 1.5.
   # shellcheck disable=SC2086 # The two times are separate words.
-  awk -v t="${times}" 'BEGIN { split(t, a, " "); exit !(a[2] - a[1] >= 1) }'
+  awk -v t="${times}" 'BEGIN { split(t, a, " "); exit !(a[2] - a[1] >= 1.5) }'
 }
 
 # Covers: display-core R12
