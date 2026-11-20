@@ -224,7 +224,9 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     bool fatal; std::vector<std::string> lines;}`, whose descriptors are
     borrowed until the send.
     - `Hello()`, called on accept.
-    - `Receive(Incoming &&)`, which decodes the packet and handles it.
+    - `Receive(Incoming &&)`, which decodes the packet and handles it. The
+      transport's `Receive` takes `int flags = 0`, so the core's reads pass
+      `MSG_DONTWAIT`.
     - `Delivered(bool sent)`, after the loop sends a reaction (default:
       nothing).
     - `Watched()` and `OnWatched(fd)`, for extra descriptors (default:
@@ -329,8 +331,10 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     - `Gone() -> std::vector<pid>`: claimed processes whose pidfd says they
       ended, which are then dropped.
 
-    `Processes::Handle(const Claim &)` gives the reply, the `gone` pids,
-    and whether to sweep (R10). `Handle(StartWorker)` and
+    `Processes::Handle(const Claim &)` gives the reply, the `gone` pids and
+    the lines of the sweep it ran itself (R10), in place of a flag the
+    session acts on; a pid listed twice makes the claim `invalid`, the first
+    of it is claimed, and the connection ends and sweeps all the same. `Handle(StartWorker)` and
     `Handle(StartApp)` also give the pid whose gate waits. Claimed pids
     count in R9's limit of 16. `Sweep(ProcessOps &) -> lines` is
     scene-workers R13's sweep, which `Finish()` and the service's
@@ -418,19 +422,26 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     bound)`, templates over a generated interface: the `hello` check, and
     the bounded and the draining reads ([Approach](#approach)), which both
     clients share.
-  - `helper_connection`: `HelperConnection<Iface>`, one link's R15 to R17.
-    It owns the `HelperLink`, the `HelperState` and the link's `Timer`, and
-    gives each client:
-    - `ConnectAtStart(started_at) -> std::expected<void, int>`:
+  - `helper_connection`: `HelperConnectionBase`, the part that names no
+    interface, and `HelperConnection<Iface>`, which adds the reads; both are
+    one link's R15 to R17. `Iface` is a struct (`DevicesInterface`,
+    `ProcessesInterface`, in `helper_read.h`) that names a generated codec,
+    since a namespace is not a template argument. It owns the `HelperLink`,
+    the `HelperState` and the link's `Timer`, and reads the `Clock` it was
+    given (the system's by default), so no call below takes `now`. It gives
+    each client:
+    - `ConnectAtStart(started_at, confirm = {}) -> std::expected<void, int>`:
       `HelperState::Start(started_at)`, then a try every 100 ms, each
-      `TryConnect` then `Greet`, until 10 seconds after `started_at`
-      (R15), so a link that starts late has only what is left;
+      `TryConnect`, `Greet` and the optional `confirm`, which counts as part
+      of the try, until 10 seconds after `started_at` (R15), so a link that
+      starts late has only what is left. A refused `hello` or claim is
+      `EPROTO` at once, and a `kProtocolError` change for `TakeChange()`;
     - `Send`, and the reads of `helper_read.h`;
-    - `Ended(bool stopping, now)`, once the client has drained;
+    - `Ended(bool stopping)`, once the client has drained;
     - `Survive()`;
     - `Fd()`, `TimerFd()`, and `PidFd()` while an end is undecided, the
       descriptors `display.cc` watches;
-    - `OnPidFd(now)` and `OnTimer(now) -> {kWaiting, kCrashed, kStopped,
+    - `OnPidFd()` and `OnTimer() -> {kWaiting, kCrashed, kStopped,
       kConnected, kGaveUp(errno)}`: the judgement of an undecided end, and
       a try when one is due;
     - `Generation()`, the connection's number;
@@ -442,7 +453,7 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
 
     Each client composes one and exposes no link or state. Toward
     `display.cc` each passes through `Fd()`, `TimerFd()`, `PidFd()`,
-    `OnPidFd(now)`, `OnTimer(now)`, `Survive()`, `SocketUnwatched()` and
+    `OnPidFd()`, `OnTimer()`, `Survive()`, `SocketUnwatched()` and
     `PidFdUnwatched()`, unchanged except on `kConnected`, where the device
     client takes the connection's new `Generation()`, so every older
     descriptor is closed locally (R18), and the process client calls
@@ -473,9 +484,9 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
     `display.cc` only as the client's `HelperChange`. `Claim(Claim)` sends
     `claim` on a new connection with the lists `display.cc` gives; the
     reply is read in the loop, a reply other than `ok` being a protocol
-    error (R19). `StartAtStart(started_at)` is `ConnectAtStart(started_at)`,
-    an empty `claim`, and a wait for its reply, trying again when the
-    connection ends first. The retries and the wait for the reply run to
+    error (R19). `StartAtStart(started_at)` is `ConnectAtStart(started_at)` with the
+    empty `claim` and the wait for its reply as the `confirm`, trying again
+    when the connection ends first; a reply other than `ok` is `EPROTO`. The retries and the wait for the reply run to
     the same deadline, 10 seconds after `started_at`; a reply not in by
     then is `ETIMEDOUT` (R15, R21). It keeps a pending `HelperChange` as the
     device client does, and keeps `reply` and `ended` events for
@@ -575,7 +586,11 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
   - Stamp `process-helper` (`build/obj/process-helper/`): `<PH>`, `<HC>`,
     `shared/runtime_layout`, `shared/transport` and the `processes` codec,
     linked with libc++.
-  - `display` links the `devices`, `processes` and `worker` codecs.
+  - `display` links the `devices`, `processes` and `worker` codecs, and
+    `display-core` links the first two (`DISPLAY_CODECS`), as its `sys/`
+    tests do (`CXX_ALSO_display-sys`); the gate's `program-core-include`
+    rule lets the core include `protocol/devices.h` and
+    `protocol/processes.h`, as `program-protocol` does.
   - Each object follows its `.d`, so an edit to one helper, or to one
     shared unit, recompiles only its users.
   - Test kinds (`seat-*` go):
@@ -1049,4 +1064,5 @@ otherwise. The rules of display-core and scene-workers stand, with
 | 2026-11-19 | Helper common `serve`, both `main.cc`, Testing | `Serve` returns `ServeEnd`, `kFailed` with an errno or `kFatal`, in place of `ESTALE` as a sentinel | design-3 architecture-reviewer 4 |
 | 2026-11-19 | Display core `helper_link`, `helper_connection`, both clients, `display.cc`, State, Testing | `HelperLink` has `CloseSocket()`, `ClosePidFd()` and `Close()`; `SocketUnwatched()` and `PidFdUnwatched()` close what `display.cc` has unwatched; each client's pass-throughs and its `kConnected` work are listed | design-3 architecture-reviewer 5 |
 | 2026-11-19 | Line estimates | The cost of design-3's changes, about 1,817 and 1,867 | design-3 architecture-reviewer 2, 3 and 4 |
+| 2026-11-20 | Display core `helper_connection`, `helper_read`, `process_client`, `shared/transport`, Process helper `processes`, Build, Boundary rules | Built as: `Ended`, `OnPidFd` and `OnTimer` take no `now` (the connection reads an injected `Clock`); `HelperConnectionBase` holds what names no interface and `HelperConnection<Iface>` the reads; `ConnectAtStart` takes an optional `confirm` that counts as part of the try, which `StartAtStart` fills with the empty claim and its reply; a refused `hello` or claim is `EPROTO` and a `kProtocolError` change; `Handle(Claim)` sweeps itself and a pid listed twice is `invalid`; `Receive` takes `flags`; `display-core` links the devices and processes codecs. Unattended decision: the option not chosen was the design's `now` argument on each call | batch 3 build: one source of time; the confirmation lets one deadline cover the retries and the wait |
 | 2026-11-20 | Device helper `sandbox_folders` | `OpenSandboxFolders` takes the devices folder as a third argument. Unattended decision: the option not chosen was to keep two arguments and loosen the boundary rule that keeps `sys/` from including `<solibre/paths.h>` or writing a path literal | batch 2 build: `sys/` may not name a path, so `main.cc` passes `SOLIBRE_PATH_VIRTUAL_DEVICES` |
