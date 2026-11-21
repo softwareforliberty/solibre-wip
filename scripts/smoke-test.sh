@@ -120,6 +120,8 @@ readonly SESSION_STEPS=(
   "app killed|step_app_killed"
   "forced close|step_forced_close"
   "windows return|step_windows_return"
+  "device helper killed|step_device_helper_killed"
+  "process helper killed|step_process_helper_killed"
   "window close|step_window_close"
   "display restarts|step_display_restarts"
   "seat restarts|step_seat_restarts"

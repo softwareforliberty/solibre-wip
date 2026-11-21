@@ -50,6 +50,10 @@ readonly MOVE_RECORD_SECONDS="${MOVE_RECORD_SECONDS:-3}"
 # The most the core's log line may follow a kill by, in clock ticks (hundredths
 # of a second).
 readonly KILL_LOG_TICKS=200
+# The seconds a killed helper has to be made again, and the seconds between two
+# looks of the guest, which leaves each loop as soon as its condition holds.
+readonly HELPER_BACK_SECONDS="${HELPER_BACK_SECONDS:-5}"
+readonly HELPER_POLL="${HELPER_POLL:-0.2}"
 
 #######################################
 # Read the window record into WINDOWS.
@@ -422,6 +426,178 @@ step_windows_return() {
   grep -qE '^pids [0-9]+ [0-9]+$' <<<"${SESSION_OUT}" && step_has_line 'left 0' \
     || return 1
   smoke::screen_matches scene-light 30
+}
+
+#######################################
+# Print the pids of the core, the device helper, the process helper, the test
+# clients (comma-separated) and the workers (comma-separated), as one line.
+# Globals:
+#   PIDOF
+#   SESSION_OUT
+#######################################
+smoke::display_pids() {
+  local line="${PIDOF}; echo \"pids \$(pidof_ display-core)"
+  line+=' $(pidof_ device-helper) $(pidof_ process-helper)'
+  line+=' $(pidof_ test-client | sort -n | paste -sd, -)'
+  line+=' $(pidof_ display-worker | sort -n | paste -sd, -)"'
+  step_line "${line}" || return 1
+  sed -En 's/^pids (.*)$/\1/p' <<<"${SESSION_OUT}"
+}
+
+#######################################
+# Print the region "x,y,w,h" of a window's frame, from the record read last.
+# Arguments:
+#   The window's title.
+#######################################
+smoke::frame_region() {
+  local column
+  for column in 3 4 5 6; do
+    smoke::wfield "$1" "${column}"
+  done | paste -sd, -
+}
+
+#######################################
+# Kill a helper with SIGKILL and look for a new one every HELPER_POLL seconds,
+# for HELPER_BACK_SECONDS: print "<old> <new>", the new pid empty when none
+# came.
+# Globals:
+#   HELPER_BACK_SECONDS
+#   HELPER_POLL
+#   PIDOF
+#   SESSION_OUT
+# Arguments:
+#   The helper's name and the pid to kill.
+#######################################
+smoke::kill_helper() {
+  local tries
+  tries="$(awk -v s="${HELPER_BACK_SECONDS}" -v p="${HELPER_POLL}" \
+    'BEGIN { print int(s / p) }')"
+  local line="${PIDOF}; kill -9 $2;"
+  line+=" for try in \$(seq 1 ${tries}); do sleep ${HELPER_POLL};"
+  line+=" new=\$(pidof_ $1); [ -n \"\$new\" ] && [ \"\$new\" != $2 ] && break;"
+  line+=' new=; done; echo "helpers '"$2"' $new"'
+  step_line "${line}" "$((HELPER_BACK_SECONDS + 5))" || return 1
+  sed -En 's/^helpers (.*)$/\1/p' <<<"${SESSION_OUT}"
+}
+
+#######################################
+# Succeed when the kernel log holds no `display-core: lost` line.
+#######################################
+smoke::no_lost_line() {
+  local line='exec 9</virtual/devices/kmsg; while read -r -t 1 -u 9 entry; do'
+  line+=' case "$entry" in *"display-core: lost"*) echo "lost $entry";; esac;'
+  line+=' done; exec 9<&-; echo checked'
+  step_line "${line}" 5 && step_has_line checked \
+    && ! grep -q '^lost ' <<<"${SESSION_OUT}"
+}
+
+#######################################
+# Succeed when the kernel log holds init's line for an end by a signal (R22):
+# `init: <what> ended by signal <n>`.
+# Arguments:
+#   What ended, as init words it ("the device helper"), and the signal.
+#######################################
+smoke::signal_line() {
+  local line='exec 9</virtual/devices/kmsg; while read -r -t 1 -u 9 entry; do'
+  line+=" case \"\$entry\" in *';init: $1 ended by signal $2'*) echo found;; esac;"
+  line+=' done; exec 9<&-; echo checked'
+  step_line "${line}" 5 && step_has_line found
+}
+
+#######################################
+# Succeed when no process has the pid, looking every HELPER_POLL seconds.
+# Arguments:
+#   The pid and the seconds.
+#######################################
+smoke::await_exit() {
+  local tries
+  tries="$(awk -v s="$2" -v p="${HELPER_POLL}" 'BEGIN { print int(s / p) }')"
+  local line="for try in \$(seq 1 ${tries}); do"
+  line+=" [ -e /virtual/processes/$1 ] || break; sleep ${HELPER_POLL}; done;"
+  line+=" [ -e /virtual/processes/$1 ] && echo alive || echo gone"
+  step_line "${line}" "$(($2 + 5))" && step_has_line gone
+}
+
+#######################################
+# The shared part of the two helper rows: the helper is killed, a new one
+# comes within HELPER_BACK_SECONDS, the pointer is moved and Two's button is
+# clicked, and then Two's worker is killed and restarts.
+# Globals:
+#   SMOKE_SCREEN_H
+#   SMOKE_SCREEN_W
+#   WORKER_BACK_SECONDS
+# Arguments:
+#   The helper's name ("device-helper" or "process-helper") and the reference
+#   of Two's frame after the click.
+#######################################
+smoke::helper_killed() {
+  local name="$1" reference="$2"
+  local core device process clients workers old new after two_worker what
+  smoke::rest_display || return 1
+  read -r core device process clients workers < <(smoke::display_pids) \
+    || return 1
+  [[ -n "${workers}" ]] || return 1
+  old="${device}"
+  what="the device helper"
+  if [[ "${name}" == process-helper ]]; then
+    old="${process}"
+    what="the process helper"
+  fi
+  read -r _ new < <(smoke::kill_helper "${name}" "${old}") || return 1
+  [[ -n "${new}" && "${new}" != "${old}" ]] || return 1
+  smoke::signal_line "${what}" 9 || return 1
+  # What was not killed is as it was: the core, the other helper, the test
+  # clients and the workers.
+  if [[ "${name}" == process-helper ]]; then
+    process="${new}"
+  else
+    device="${new}"
+  fi
+  after="$(smoke::display_pids)" || return 1
+  [[ "${after}" == "${core} ${device} ${process} ${clients} ${workers}" ]] \
+    || return 1
+  qmp::move_abs 320 200 "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}" || return 1
+  smoke::screen_matches cursor-moved 5 \
+    --only "$(smoke::cursor_region 320 200)" || return 1
+  smoke::screen_matches scene-light 10 \
+    --only "$((SMOKE_SCREEN_W - 100)),$((SMOKE_SCREEN_H - 100)),100,100" \
+    || return 1
+  smoke::click_window Two button || return 1
+  smoke::windows || return 1
+  smoke::screen_matches "${reference}" 5 \
+    --only "$(smoke::frame_region Two)" || return 1
+  two_worker="$(smoke::wfield Two 1)"
+  step_line "kill -9 ${two_worker}" || return 1
+  smoke::await_state Two ok "${WORKER_BACK_SECONDS}" || return 1
+  [[ "$(smoke::wfield Two 1)" != "${two_worker}" ]] || return 1
+  smoke::screen_matches "${reference}" 5 \
+    --only "$(smoke::frame_region Two)" || return 1
+  smoke::no_lost_line || return 1
+  smoke::await_exit "${two_worker}" 5
+}
+
+# R4, R17, R18: a killed device helper leaves the core, the process helper, the
+# test clients and One's worker as they were; the core keeps its screen and
+# input, which reach it through the new helper, which also holds every event
+# device the core holds; and a worker killed afterwards restarts.
+step_device_helper_killed() {
+  local line core_events helper_events
+  smoke::helper_killed device-helper device-helper-click || return 1
+  line="${PIDOF}; events() { for f in /virtual/processes/\$1/fd/*; do"
+  line+=" readlink \$f; done | grep '/event[0-9]' | sort | paste -sd, -; };"
+  line+=' echo "events $(events $(pidof_ display-core))'
+  line+=' $(events $(pidof_ device-helper))"'
+  step_line "${line}" || return 1
+  read -r _ core_events helper_events < <(grep '^events ' <<<"${SESSION_OUT}") \
+    || return 1
+  [[ -n "${core_events}" && "${core_events}" == "${helper_events}" ]]
+}
+
+# R13, R17, R19: a killed process helper leaves the core, the device helper, the
+# test clients and both workers as they were; the new helper claims them, so a
+# worker killed afterwards is restarted and its old process is gone.
+step_process_helper_killed() {
+  smoke::helper_killed process-helper process-helper-click
 }
 
 # R40, R41: closing a window ends its worker and its app with status 0: the

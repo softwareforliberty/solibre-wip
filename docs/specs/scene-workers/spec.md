@@ -887,6 +887,9 @@ or the helper (`windows return`, and display-core's `display restarts` and
 and helper started, so init doesn't count their end as a display failure's
 quick end (display-core R35); `display falls back` doesn't wait.
 
+Now: seat-helper-split Smoke test (the rest rule covers the core and both
+helpers).
+
 | Label | Sends | Passes when |
 | --- | --- | --- |
 | `windows shown` | a shell line printing the record | it lists `One` then `Two`, `Two` focused (`scene shown`'s `scene-light` already shows both windows with count 0; `frame time` has since made `Two`'s count 10) |

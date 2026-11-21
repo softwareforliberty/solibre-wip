@@ -250,10 +250,10 @@ readonly FALLBACK_WAIT="${FALLBACK_WAIT:-2}"
 readonly TTY1=1025
 # What `display identities` finds in the helpers' and the core's status lines
 # (R1, R5, R7, R14, scene-workers R15): the device helper is root with no
-# groups, no capability in any set and no_new_privs; the process helper is
-# root with no groups, only CAP_SETUID and CAP_SETGID (0xc0) permitted and
-# effective and no_new_privs; the core is uid and gid 100 with no groups or
-# capabilities.
+# groups and no capability in any set, no_new_privs and a seccomp filter; the
+# process helper is root with no groups, only CAP_SETUID and CAP_SETGID (0xc0)
+# permitted and effective, no_new_privs and no filter; the core is uid and gid
+# 100 with no groups or capabilities.
 readonly DEVICE_HELPER_STATUS=(
   'Uid:[[:space:]]+0[[:space:]]+0[[:space:]]+0[[:space:]]+0'
   'Gid:[[:space:]]+0[[:space:]]+0[[:space:]]+0[[:space:]]+0'
@@ -263,6 +263,7 @@ readonly DEVICE_HELPER_STATUS=(
   'CapBnd:[[:space:]]+0+$'
   'CapAmb:[[:space:]]+0+$'
   'NoNewPrivs:[[:space:]]+1$'
+  'Seccomp:[[:space:]]+2$'
 )
 readonly PROCESS_HELPER_STATUS=(
   'Uid:[[:space:]]+0[[:space:]]+0[[:space:]]+0[[:space:]]+0'
@@ -273,6 +274,7 @@ readonly PROCESS_HELPER_STATUS=(
   'CapBnd:[[:space:]]+0+$'
   'CapAmb:[[:space:]]+0+$'
   'NoNewPrivs:[[:space:]]+1$'
+  'Seccomp:[[:space:]]+0$'
 )
 readonly CORE_STATUS=(
   'Uid:[[:space:]]+100[[:space:]]+100[[:space:]]+100[[:space:]]+100'
@@ -291,6 +293,8 @@ readonly RUNTIME_LISTING=(
   '^srw-rw---- +[0-9]+ 0 +100 .*/seat/processes$'
   '^drwxr-xr-x +[0-9]+ 100 +100 .*/core$'
   '^-rw-r--r-- +[0-9]+ 100 +100 .*/core/frame-times$'
+  '^drwxr-s--- +[0-9]+ 100 +102 .*/apps$'
+  '^drwxrws--- +[0-9]+ 101 +100 .*/workers$'
 )
 
 #######################################
@@ -353,12 +357,12 @@ step_display_identities() {
   local line="${PIDOF}; for name in device-helper process-helper display-core;"
   line+=' do'
   line+=' echo "== $name"; pid=$(pidof_ $name);'
-  line+=' grep -E "^(Uid|Gid|Groups|CapPrm|CapEff|CapBnd|CapAmb|NoNewPrivs):"'
+  line+=' grep -E "^(Uid|Gid|Groups|CapPrm|CapEff|CapBnd|CapAmb|NoNewPrivs|Seccomp):"'
   line+=' /virtual/processes/$pid/status; done; echo "== folder";'
   line+=" ls -ld ${DISPLAY_RUNTIME} ${DISPLAY_RUNTIME}/seat"
   line+=" ${DISPLAY_RUNTIME}/seat/devices ${DISPLAY_RUNTIME}/seat/processes"
-  line+=" ${DISPLAY_RUNTIME}/core"
-  line+=" ${DISPLAY_RUNTIME}/core/frame-times; echo '== log';"
+  line+=" ${DISPLAY_RUNTIME}/core ${DISPLAY_RUNTIME}/core/frame-times"
+  line+=" ${DISPLAY_RUNTIME}/apps ${DISPLAY_RUNTIME}/workers; echo '== log';"
   line+=' exec 9</virtual/devices/kmsg;'
   line+=' while read -r -t 1 -u 9 entry; do'
   line+=' case "$entry" in *display-core:*) echo "$entry";; esac; done'

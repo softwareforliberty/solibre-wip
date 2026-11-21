@@ -54,7 +54,7 @@ if [ "${scale}" = 2 ]; then
   qmp_log="${FAKE_DIR}/qmp2.log"
 fi
 # A run of the test starts with the windows as they were first.
-[ "${scale}" != 1 ] || [ "${mode}" != uefi ] || rm -f "${FAKE_DIR}/phase" "${FAKE_DIR}/reads" "${FAKE_DIR}/moved"
+[ "${scale}" != 1 ] || [ "${mode}" != uefi ] || rm -f "${FAKE_DIR}/phase" "${FAKE_DIR}/reads" "${FAKE_DIR}/moved" "${FAKE_DIR}/device" "${FAKE_DIR}/process" "${FAKE_DIR}/two"
 echo "${mode} $*" >>"${FAKE_DIR}/invocations"
 echo "$$" >"${FAKE_DIR}/${mode}.pid"
 printf 'written by a boot' >>"${disk}"
@@ -187,6 +187,22 @@ frame_times_reply() {
   printf 'partial %s\r\nfull %s' "${!partial:-150 8.0 12.5 20.0}" \
     "${!full:-15 20.0 25.0 30.0}"
 }
+# What the guest prints for the line that lists the display's pids: the core,
+# the device helper, the process helper, the test clients and the workers. The
+# helpers' pids change as the steps kill them, and Two's worker's as it is
+# killed. FAKE_CORE_MOVES puts the core's pid elsewhere once a helper has been
+# killed.
+display_pids_reply() {
+  local device process two core=42
+  device="$(cat "${FAKE_DIR}/device" 2>/dev/null || echo 55)"
+  process="$(cat "${FAKE_DIR}/process" 2>/dev/null || echo 57)"
+  two="$(cat "${FAKE_DIR}/two" 2>/dev/null || echo 102)"
+  if [ -n "${FAKE_CORE_MOVES:-}" ] \
+    && { [ -e "${FAKE_DIR}/device" ] || [ -e "${FAKE_DIR}/process" ]; }; then
+    core=43
+  fi
+  printf 'pids %s %s %s 71,72 101,%s' "${core}" "${device}" "${process}" "${two}"
+}
 # What the guest prints for the step that kills the helper: the old and the new
 # helper and core, and the core's line of the kernel log.
 seat_restart_reply() {
@@ -226,12 +242,13 @@ identities_reply() {
   [ -z "${FAKE_HELPER_CAPS:-}" ] || caps=000001ffffffffff bounding=${caps}
   [ -z "${FAKE_HELPER_LOST:-}" ] || caps=0000000000000000
   lines+=("== device-helper" $'Uid:\t0\t0\t0\t0' $'Gid:\t0\t0\t0\t0' "Groups:"
-    "NoNewPrivs:	1" "CapInh:	0000000000000000" "CapPrm:	0000000000000000"
+    "NoNewPrivs:	1" "Seccomp:	${FAKE_DEVICE_SECCOMP:-2}"
+    "CapInh:	0000000000000000" "CapPrm:	0000000000000000"
     "CapEff:	0000000000000000" "CapBnd:	0000000000000000"
     "CapAmb:	0000000000000000")
   lines+=("== process-helper" $'Uid:\t0\t0\t0\t0' $'Gid:\t0\t0\t0\t0' "Groups:"
-    "NoNewPrivs:	${FAKE_NO_NEW_PRIVS:-1}" "CapInh:	0000000000000000"
-    "CapPrm:	${caps}" "CapEff:	${caps}" "CapBnd:	${bounding}"
+    "NoNewPrivs:	${FAKE_NO_NEW_PRIVS:-1}" "Seccomp:	${FAKE_PROCESS_SECCOMP:-0}"
+    "CapInh:	0000000000000000" "CapPrm:	${caps}" "CapEff:	${caps}" "CapBnd:	${bounding}"
     "CapAmb:	0000000000000000")
   lines+=("== display-core" "Uid:	${FAKE_CORE_UID:-100}	100	100	100"
     $'Gid:\t100\t100\t100\t100' "Groups:	${FAKE_CORE_GROUPS:-}"
@@ -243,7 +260,9 @@ identities_reply() {
     "srw-rw----    1 0        100             0 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/seat/devices"
     "srw-rw----    1 0        100             0 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/seat/processes"
     "drwxr-xr-x    2 100      100            60 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/core"
-    "-rw-r--r--    1 100      100           120 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/core/frame-times")
+    "-rw-r--r--    1 100      100           120 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/core/frame-times"
+    "${FAKE_APPS_MODE:-drwxr-s---}    2 100      102            60 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/apps"
+    "${FAKE_WORKERS_MODE:-drwxrws---}    2 101      100            60 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/workers")
   lines+=("== log")
   [ -n "${FAKE_NO_KEYMAP_LOG:-}" ] \
     || lines+=("display-core: cannot compile the keymap; using the default")
@@ -292,7 +311,10 @@ windows_reply() {
       two="92 2 72 104 320 200 1 ok Two"
       [ "${reads}" -lt 3 ] || [ -n "${FAKE_NOT_GONE:-}" ] || two=""
       ;;
-    returned) one="101 1 40 72 320 200 0 ok One"; two="102 2 72 104 320 200 1 ok Two" ;;
+    returned)
+      one="101 1 40 72 320 200 0 ok One"
+      two="$(cat "${FAKE_DIR}/two" 2>/dev/null || echo 102) 2 72 104 320 200 1 ok Two"
+      ;;
     closing)
       one="101 1 40 72 320 200 0 ok One"
       two="102 2 72 104 320 200 1 ok Two"
@@ -350,6 +372,28 @@ while read -r -N1 ch <&4; do
       reply "$(frame_times_reply)"
       ;;
     *'rested()'*$'\r') reply "${FAKE_NO_REST-rested}" ;;
+    *'echo "pids $(pidof_ display-core)'*$'\r') reply "$(display_pids_reply)" ;;
+    *'kill -9 55;'*$'\r')
+      echo 56 >"${FAKE_DIR}/device"
+      [ -z "${FAKE_BOTH_HELPERS:-}" ] || echo 58 >"${FAKE_DIR}/process"
+      reply "helpers 55 ${FAKE_NEW_HELPER-56}"
+      ;;
+    *'kill -9 57;'*$'\r')
+      echo 58 >"${FAKE_DIR}/process"
+      reply "helpers 57 ${FAKE_NEW_HELPER-58}"
+      ;;
+    *'ended by signal '*$'\r') reply "${FAKE_NO_SIGNAL_LINE-found}" ;;
+    *'echo "lost $entry"'*$'\r')
+      reply "${FAKE_LOST_LINE:+lost display-core: lost the device helper$'\r\n'}checked"
+      ;;
+    *'echo "events '*$'\r')
+      reply "events ${FAKE_CORE_EVENTS-/x/event1,/x/event2} ${FAKE_HELPER_EVENTS-/x/event1,/x/event2}"
+      ;;
+    *'kill -9 10'[0-9]$'\r')
+      two="$(cat "${FAKE_DIR}/two" 2>/dev/null || echo 102)"
+      [ -n "${FAKE_TWO_SAME:-}" ] || echo $((two + 1)) >"${FAKE_DIR}/two"
+      reply ""
+      ;;
     *'for n in display-worker test-client'*$'\r') reply "$(worker_identities_reply)" ;;
     *'cat '*'/core/windows'$'\r') reply "$(windows_reply)" ;;
     *'echo "killed '*$'\r')
@@ -1134,7 +1178,7 @@ wrong_reply_fails_only_after() {
 }
 
 # Covers: display-core R1, R8, R13
-@test "display identities passes on the two helpers' and the core's status and the folder" {
+@test "display identities passes on the two helpers' and the core's status and the folder, the entries they make included" {
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  display identities"* ]]
@@ -1177,6 +1221,29 @@ wrong_reply_fails_only_after() {
 @test "display identities fails when the seat folder has another mode" {
   FAKE_SEAT_MODE=drwxr-xr-x run scripts/smoke-test.sh
 
+  [[ "${output}" == *"  FAIL  display identities"* ]]
+}
+
+# Covers: seat-helper-split R5
+@test "display identities fails when the device helper has no seccomp filter" {
+  FAKE_DEVICE_SECCOMP=0 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  display identities"* ]]
+}
+
+# Covers: seat-helper-split R14
+@test "display identities fails when the process helper has a seccomp filter" {
+  FAKE_PROCESS_SECCOMP=2 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  display identities"* ]]
+}
+
+# Covers: seat-helper-split R2, R34
+@test "display identities fails when the apps or the workers folder has another mode" {
+  FAKE_APPS_MODE=drwxr-xr-x run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  display identities"* ]]
+
+  FAKE_WORKERS_MODE=drwxr-xr-x run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  display identities"* ]]
 }
 
@@ -1408,8 +1475,10 @@ hotplug_trace() {
     stuck-click stuck-restored stopped-light; do
     [[ -s "${work}/references/${name}.png" ]]
   done
-  # Only the relative move compares, inside the old cursor's region.
-  [[ "$(grep -c ' compare ' "${fake}/docker.log")" -eq 1 ]]
+  # Only the relative move and the helper rows compare, each inside a region:
+  # the relative move once, each helper row its cursor, its corner and, twice,
+  # Two's frame.
+  [[ "$(grep -c ' compare ' "${fake}/docker.log")" -eq 9 ]]
   grep -q ' compare .* --only 319,199,13,20$' "${fake}/docker.log"
 }
 
@@ -1714,19 +1783,21 @@ abs_at() {
   run scripts/smoke-test.sh
 
   [[ "${status}" -eq 0 ]]
-  # display restarts, seat restarts and windows return, but not display falls
-  # back, which kills the core on purpose.
-  [[ "$(grep -o 'rested() {' "${fake}/typed" | wc -l | tr -d ' ')" -eq 3 ]]
+  # display restarts, seat restarts, windows return and the two helper rows,
+  # but not display falls back, which kills the core on purpose.
+  [[ "$(grep -o 'rested() {' "${fake}/typed" | wc -l | tr -d ' ')" -eq 5 ]]
   grep -qF -- '-ge 1100' "${fake}/typed"
   grep -qF -- '/virtual/processes/uptime' "${fake}/typed"
 }
 
 # Covers: scene-workers R66
-@test "the three steps that end the core or the helper fail when the display has not rested" {
+@test "the five steps that end the core or a helper fail when the display has not rested" {
   FAKE_NO_REST='' run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"  FAIL  windows return"* ]]
+  [[ "${output}" == *"  FAIL  device helper killed"* ]]
+  [[ "${output}" == *"  FAIL  process helper killed"* ]]
   [[ "${output}" == *"  FAIL  display restarts"* ]]
   [[ "${output}" == *"  FAIL  seat restarts"* ]]
 }
@@ -1935,6 +2006,105 @@ abs_at() {
   [[ "${output}" == *"  FAIL  windows return"* ]]
   [[ "${output}" == *"  FAIL  display restarts"* ]]
   [[ "${output}" == *"  FAIL  seat restarts"* ]]
+}
+
+# Covers: seat-helper-split R34
+@test "the two helper rows run between windows return and window close, in that order" {
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  local labels=("windows return" "device helper killed" "process helper killed"
+    "window close") previous=-1 position label
+  for label in "${labels[@]}"; do
+    [[ "${output}" == *"  PASS  ${label}"* ]]
+    position="$(grep -n "  PASS  ${label}\$" <<<"${output}" | head -n 1 | cut -d: -f1)"
+    ((position > previous))
+    previous="${position}"
+  done
+}
+
+# Covers: seat-helper-split R17, R34
+@test "device helper killed kills the device helper, moves and clicks, then kills Two's worker, comparing Two's frame alone" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  device helper killed"* ]]
+  grep -qF 'kill -9 55;' "${fake}/typed"
+  grep -qF 'kill -9 102' "${fake}/typed"
+  qmp_with "$(abs_at 320 200)"
+  [[ "$(grep -c 'device-helper-click.png --only 72,104,320,200$' "${fake}/docker.log")" -ge 2 ]]
+  grep -q 'scene-light.png --only 1180,700,100,100$' "${fake}/docker.log"
+  grep -qF 'ended by signal 9' "${fake}/typed"
+}
+
+# Covers: seat-helper-split R18, R34
+@test "process helper killed kills the process helper, moves and clicks, then kills Two's worker, comparing Two's frame alone" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  process helper killed"* ]]
+  grep -qF 'kill -9 57;' "${fake}/typed"
+  [[ "$(grep -c 'process-helper-click.png --only 72,104,320,200$' "${fake}/docker.log")" -ge 2 ]]
+}
+
+# Covers: seat-helper-split R34
+@test "the helper rows look every 0.2 seconds and wait for no fixed time" {
+  run scripts/smoke-test.sh
+
+  local kill_line
+  kill_line="$(tr '\r' '\n' <"${fake}/typed" | grep -F 'kill -9 55;')"
+  [[ "${kill_line}" == *"sleep 0.2"* ]]
+  [[ "${kill_line}" != *"sleep 0.5"* && "${kill_line}" != *"sleep 1;"* ]]
+}
+
+# Covers: seat-helper-split R17, R34
+@test "the helper rows fail when no new helper comes" {
+  FAKE_NEW_HELPER='' run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  device helper killed"* ]]
+  [[ "${output}" == *"  FAIL  process helper killed"* ]]
+}
+
+# Covers: seat-helper-split R17, R18, R34
+@test "the helper rows fail when the core's pid changes, or when the other helper's does" {
+  FAKE_CORE_MOVES=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  device helper killed"* ]]
+
+  FAKE_BOTH_HELPERS=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  device helper killed"* ]]
+}
+
+# Covers: seat-helper-split R22, R34
+@test "the helper rows fail without init's ended by signal 9 line" {
+  FAKE_NO_SIGNAL_LINE='' run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  device helper killed"* ]]
+  [[ "${output}" == *"  FAIL  process helper killed"* ]]
+}
+
+# Covers: seat-helper-split R17, R34
+@test "the helper rows fail when the core logs that it lost a helper" {
+  FAKE_LOST_LINE=1 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  device helper killed"* ]]
+  [[ "${output}" == *"  FAIL  process helper killed"* ]]
+}
+
+# Covers: seat-helper-split R17, R34
+@test "device helper killed fails when the new helper's event devices are not the core's" {
+  FAKE_HELPER_EVENTS=/x/event1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  device helper killed"* ]]
+
+  FAKE_CORE_EVENTS='' FAKE_HELPER_EVENTS='' run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  device helper killed"* ]]
+}
+
+# Covers: seat-helper-split R17, R18, R34
+@test "the helper rows fail when Two's worker is not restarted, or its frame is not the reference" {
+  FAKE_TWO_SAME=1 WORKER_BACK_SECONDS=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  device helper killed"* ]]
+
+  FAKE_NO_MATCH=process-helper-click STEP_TIMEOUT=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  process helper killed"* ]]
+  [[ "${output}" == *"  PASS  device helper killed"* ]]
 }
 
 # Covers: scene-workers R40, R41

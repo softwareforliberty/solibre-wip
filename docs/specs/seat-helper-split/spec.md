@@ -537,9 +537,11 @@ prints the status lines of `device-helper` and `process-helper` in place of
 - the device helper is at R1's ids, with `CapPrm`, `CapEff`, `CapBnd` and
   `CapAmb` all 0, `NoNewPrivs` 1 and `Seccomp` 2;
 - the process helper is display-core's old helper row: R7's ids,
-  `CapPrm` and `CapEff` `00000000000000c0`, `CapBnd` and `CapAmb` 0, and
-  `NoNewPrivs` 1;
-- every runtime folder entry is as the table above says.
+  `CapPrm` and `CapEff` `00000000000000c0`, `CapBnd` and `CapAmb` 0,
+  `NoNewPrivs` 1 and `Seccomp` 0;
+- the entries the helpers make, and `core/frame-times`, are as the table
+  above says. scene-workers' `worker identities` still checks
+  `apps/socket`, `core/windows` and `workers/<pid>`.
 
 `seat restarts` sends `SIGTERM` to the device helper. It passes when a new
 device helper and a new core run within 10 seconds, then `scene-light`
@@ -552,8 +554,13 @@ starts once the rest rule allows it.
 
 | Label | Sends | Passes when |
 | --- | --- | --- |
-| `device helper killed` | `SIGKILL` to the device helper; once a new one runs, an absolute move to (320, 200), a click on `Two`'s button, then `SIGKILL` to `Two`'s worker | A new device helper within 5 seconds, and these pids unchanged: the core's, the process helper's, both test clients' and `One`'s worker's. No `display-core: lost` line. `scene-light` within 10 seconds of the kill. `cursor-moved` in its regions within 5 seconds. The new helper's descriptors name every event device the core's do. `device-helper-click` (`Two`'s count 1) in `Two`'s frame within 5 seconds. Within 10 seconds of the worker's kill, `Two` is `ok` with a new worker pid, and `device-helper-click` is in its frame |
-| `process helper killed` | `SIGKILL` to the process helper; once a new one runs, an absolute move to (320, 200), a click on `Two`'s button, then `SIGKILL` to `Two`'s worker | A new process helper within 5 seconds, and these pids unchanged: the core's, the device helper's, both test clients' and both workers'. No `display-core: lost` line. `cursor-moved` in its regions within 5 seconds. `process-helper-click` (`Two`'s count 2) in `Two`'s frame within 5 seconds. Within 10 seconds of the worker's kill, `Two` is `ok` with a new worker pid, `process-helper-click` is in its frame, and the old worker's pid is gone |
+| `device helper killed` | `SIGKILL` to the device helper; once a new one runs, an absolute move to (320, 200), a click on `Two`'s button, then `SIGKILL` to `Two`'s worker | A new device helper within 5 seconds, and these pids unchanged: the core's, the process helper's, both test clients' and `One`'s worker's. No `display-core: lost` line, and `init: the device helper ended by signal 9` in the kernel log. `scene-light` within 10 seconds of the kill, compared in the bottom-right 100 by 100 pixels alone, since the windows cover the rest. `cursor-moved` in its regions within 5 seconds. The new helper's descriptors name every event device (`/event<n>` paths) the core's do. `device-helper-click` (`Two`'s count 1) in `Two`'s frame within 5 seconds, the frame compared alone. Within 10 seconds of the worker's kill, `Two` is `ok` with a new worker pid, and `device-helper-click` is in its frame |
+| `process helper killed` | `SIGKILL` to the process helper; once a new one runs, an absolute move to (320, 200), a click on `Two`'s button, then `SIGKILL` to `Two`'s worker | A new process helper within 5 seconds, and these pids unchanged: the core's, the device helper's, both test clients' and both workers'. No `display-core: lost` line, and `init: the process helper ended by signal 9` in the kernel log. `scene-light` within 10 seconds of the kill, compared as in the device row. `cursor-moved` in its regions within 5 seconds. `process-helper-click` (`Two`'s count 2) in `Two`'s frame within 5 seconds, the frame compared alone. Within 10 seconds of the worker's kill, `Two` is `ok` with a new worker pid, `process-helper-click` is in its frame, and the old worker's pid is gone |
+
+Each click reference holds `Two`'s button as its row leaves it: hovered in
+the device row, whose move enters it, and not in the process row, whose
+pointer is already at (320, 200) after the device row's worker restart
+drew the button unhovered.
 
 ## Quality requirements
 
@@ -788,6 +795,7 @@ None.
 | 2026-11-19 | R5, Assumptions | A User decision entry records the device helper being non-dumpable | design-1 architecture-reviewer 1: the user confirmed it |
 | 2026-11-19 | R29 | Editing `helper-common/` recompiles only what uses it | spec-4 spec-reviewer 1: the shared helper code moved there |
 | 2026-11-19 | R18 | The releases on reopen are handled as any user release, display-core R22's click included | spec-4 spec-reviewer 2: "as when a device is removed" pointed to unspecified behaviour |
+| 2026-11-19 | Smoke test | `scene-light` is compared in the bottom-right corner and the click references in the frame of `Two` alone | spike: the windows cover the scene, and a whole-screen compare with a region needs the rest of the screen to match |
 | 2026-11-19 | Summary, Scope, R6, R35, R36, R30, R31, Sandbox path rules, Requirement map, Assumptions | The device helper enters Landlock path rules before its seccomp list, through a new `sandbox_restrict_paths`, with Landlock in the kernel config; the powers decision says what uid 0 still allows, and a decision entry records the rules | spike-1 security-reviewer 1: uid 0 with no capability can still write `core_pattern`, `sysrq-trigger`, block nodes and root-owned folders; the user's decision |
 | 2026-11-19 | Definitions, R18, R19, R30 | The core reads every message that arrived before it judges an end, and resends only requests whose reply hadn't arrived | spike-1 bug-reviewer 1: a reset reported before queued replies made the core resend answered `start-worker`s and miss `stopping` |
 | 2026-11-19 | R9, R30 | The sweep at a connection's end runs only once its `claim` arrived | spike-1 bug-reviewer 2: a try the core gave up on after the accept ended every worker and app |
@@ -795,11 +803,13 @@ None.
 | 2026-11-19 | R19 | A claim reply other than `ok` is a protocol error | spike-1 spec-reviewer 13, bug-reviewer 4 |
 | 2026-11-19 | R12, R20, Assumptions | A helper lets a started process run only after its `ok`; `gone` for a worker that never held a window is a crash | spike-1 spec-reviewer 15, bug-reviewer 6: a worker stopped at its gate by a helper crash closed its app |
 | 2026-11-19 | Scope, R31 | gui.md says the process helper can in effect do anything root can; its path rules or seccomp list are out of scope | spike-1 security-reviewer 3 |
+| 2026-11-19 | Smoke test | `display identities` checks the process helper's `Seccomp` 0 and the entries the helpers make; the process row compares `scene-light` and `Two`'s frame alone; the click references' hover is stated | spike-1 spec-reviewer 5, 11, 12 and 14 |
 | 2026-11-19 | Summary | The device helper holds `CAP_CHOWN` until its socket is bound | spike-1 spec-reviewer 18 |
 | 2026-11-19 | R22, R30, Messages, Requirement map, Assumptions | Init writes `init: the … ended by signal <n>` to the kernel log when the core or either helper ends by a signal, in place of display-core R33's silence for those ends | spike-1 security-reviewer 2; the user's decision |
 | 2026-11-19 | Assumptions | User decision entries record the removal right in `seat/` and the process helper's confinement | the user's answers to the designer's spike-1 points 1 and 4 |
 | 2026-11-19 | R35, R30, Assumptions | No path rule reads beneath `/virtual/kernel`; such a read fails with `EACCES`, the sandboxed test shows it, and the powers and path-rules decisions say so | spike-2 security-reviewer 1: the lookup never used the right, which reached sysfs's device ports and framebuffer |
 | 2026-11-19 | R35, R30, Messages | An `EACCES` open beneath a `dri/` or `input/` that had no rule or was removed since the start makes the device helper print `<path> was made after its start` and exit 1, so its restart's rules name the new folder | spike-2 bug-reviewer 3: devtmpfs removes an emptied folder and makes a new one, which no rule names, so hotplug failed until a restart |
+| 2026-11-19 | Smoke test | Each kill row also needs init's `ended by signal 9` line for its helper | spike-2 spec-reviewer 2 |
 | 2026-11-19 | Messages | Init's signal line's Then is "as R22 says" | spike-2 spec-reviewer 6: a third quick end or a display failure restarts nothing |
 | 2026-11-19 | Assumptions | A User decision entry records the exit when a device folder is made after the start | spike-2 bug-reviewer 3; the user's decision |
 | 2026-11-19 | R37, Scope, R32, Requirement map, Smoke test, Assumptions | `sandbox-check` gains a seventh case, writing no file, that shows R35's refusals and an allowed open on Solibre's kernel; process-identities' cases and both `sandbox` rows map to it; a User decision entry records it | spike-2 spec-reviewer 1: the spike's case was in no spec and created a file; the user's decision |

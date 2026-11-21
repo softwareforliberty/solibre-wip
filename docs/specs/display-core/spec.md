@@ -702,6 +702,9 @@ helper starts as scene-workers' Smoke test says.
 | `display falls back` | a shell line sending `SIGKILL` to the core, then to each new core as it appears, until R35's line appears, at most 4 times | R35's line, then within 10 seconds a `bash` whose controlling terminal is `tty1`, and no helper or core |
 | `root listing after display` | as `root listing` | as `root listing` (R49) |
 
+Now: seat-helper-split Smoke test (`display identities`, `seat restarts` and
+`display falls back`).
+
 The second boot's step (R43), at 2560 × 1600 and scale 2, where every
 box from `scene-boxes.txt` is doubled:
 

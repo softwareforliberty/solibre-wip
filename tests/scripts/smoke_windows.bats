@@ -28,6 +28,8 @@ teardown() {
 }
 
 # shellcheck disable=SC2329 # The sourced script calls them.
+step_has_line() { grep -qxF "$1" <<<"${SESSION_OUT}"; }
+# shellcheck disable=SC2329
 step_line() {
   echo "$1" >>"${work}/lines"
   SESSION_OUT="$(cat "${work}/reply")"
@@ -107,9 +109,10 @@ qmp::button() { echo "button $1" >>"${work}/qmp"; }
 # and both helpers that began `$1` clock ticks after boot, at 1200.50 seconds
 # of uptime, with no waiting.
 rest_in_a_guest() {
+  # shellcheck disable=SC2329 # The sourced script calls it.
   step_has_line() { :; }
   smoke::rest_display || true
-  local line pid name
+  local line pid comm
   line="$(tail -n 1 "${work}/lines")"
   echo "1200.50 100.00" >"${work}/proc-uptime"
   mkdir -p "${work}/proc"
@@ -117,11 +120,13 @@ rest_in_a_guest() {
   # The core is pid 7, the device helper pid 8 and the process helper pid 9,
   # all begun at tick `$1`.
   for pid in 7 8 9; do
-    name=display-core
-    [[ "${pid}" -eq 8 ]] && name=device-helper
-    [[ "${pid}" -eq 9 ]] && name=process-helper
+    case "${pid}" in
+      8) comm="device-helper" ;;
+      9) comm="process-helper" ;;
+      *) comm="display-core" ;;
+    esac
     mkdir -p "${work}/proc/${pid}"
-    echo "${name}" >"${work}/proc/${pid}/comm"
+    echo "${comm}" >"${work}/proc/${pid}/comm"
     echo "${pid} (x) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 $1 0" \
       >"${work}/proc/${pid}/stat"
   done
@@ -154,4 +159,82 @@ rest_in_a_guest() {
   smoke::click_top_window_button
 
   [[ ! -e "${work}/qmp" ]]
+}
+
+# Covers: seat-helper-split R34
+@test "the pids line holds the core, both helpers, the test clients and the workers" {
+  printf 'prompt\npids 41 55 57 71,72 81,82\n' >"${work}/reply"
+
+  run smoke::display_pids
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "41 55 57 71,72 81,82" ]]
+  grep -q 'pidof_ display-core' "${work}/lines"
+  grep -q 'pidof_ device-helper' "${work}/lines"
+  grep -q 'pidof_ process-helper' "${work}/lines"
+}
+
+# Covers: seat-helper-split R34
+@test "a window's frame is its record's x, y, width and height" {
+  smoke::windows
+
+  [[ "$(smoke::frame_region One)" == "40,72,320,200" ]]
+  [[ "$(smoke::frame_region 'Two words')" == "72,104,320,200" ]]
+}
+
+# Covers: seat-helper-split R17, R34
+@test "a killed helper is killed with SIGKILL and looked for every 0.2 seconds" {
+  printf 'helpers 55 56\n' >"${work}/reply"
+
+  run smoke::kill_helper device-helper 55
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "55 56" ]]
+  grep -q 'kill -9 55;' "${work}/lines"
+  grep -q 'pidof_ device-helper' "${work}/lines"
+  grep -q 'sleep 0.2' "${work}/lines"
+  [[ "$(grep -cE 'sleep (0\.5|1)' "${work}/lines" || true)" -eq 0 ]]
+}
+
+# Covers: seat-helper-split R17, R34
+@test "a killed helper that is not made again has no new pid" {
+  printf 'helpers 55 \n' >"${work}/reply"
+
+  run smoke::kill_helper process-helper 55
+
+  [[ "${output}" == "55 " ]]
+}
+
+# Covers: seat-helper-split R22, R34
+@test "init's line for a signal is found by what ended and the signal" {
+  printf 'found\n' >"${work}/reply"
+  smoke::signal_line 'the device helper' 9
+  grep -qF "init: the device helper ended by signal 9" "${work}/lines"
+
+  : >"${work}/reply"
+  run smoke::signal_line 'the process helper' 9
+  [[ "${status}" -ne 0 ]]
+}
+
+# Covers: seat-helper-split R17, R34
+@test "no display-core line of a loss is found, and one that is found fails" {
+  printf 'checked\n' >"${work}/reply"
+  smoke::no_lost_line
+  grep -qF 'display-core: lost' "${work}/lines"
+
+  printf 'lost <6>display-core: lost the device helper\nchecked\n' >"${work}/reply"
+  run smoke::no_lost_line
+  [[ "${status}" -ne 0 ]]
+}
+
+# Covers: seat-helper-split R34
+@test "a process that exits is waited for every 0.2 seconds, and one that stays fails" {
+  printf 'gone\n' >"${work}/reply"
+  smoke::await_exit 102 5
+  grep -q '/virtual/processes/102' "${work}/lines"
+  grep -q 'sleep 0.2' "${work}/lines"
+
+  printf 'alive\n' >"${work}/reply"
+  run smoke::await_exit 102 5
+  [[ "${status}" -ne 0 ]]
 }
