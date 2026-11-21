@@ -1,9 +1,10 @@
 // Running checks in a child process, for the tests that change what only a
-// process of their own may: the signal mask, the capabilities.
+// process of their own may: the signal mask, the capabilities. Also waiting for
+// a child, and killing it when it hangs.
 #ifndef SOLIBRE_DISPLAY_TESTS_CHILD_PROCESS_H_
 #define SOLIBRE_DISPLAY_TESTS_CHILD_PROCESS_H_
 
-#include <signal.h>  // NOLINT(modernize-deprecated-headers)
+#include <signal.h>  // NOLINT(modernize-deprecated-headers): kill is POSIX
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -23,6 +24,9 @@ int RunInChild(Body body) {
   }
   int status = 0;
   CHECK(child > 0);
+  if (child <= 0) {
+    return -1;
+  }
   CHECK(::waitpid(child, &status, 0) == child);
   // The wait macros come from headers behind <sys/wait.h>.
   // NOLINTBEGIN(misc-include-cleaner)

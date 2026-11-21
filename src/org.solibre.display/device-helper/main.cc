@@ -37,8 +37,9 @@ using solibre::display::kLines;
 using solibre::display::Power;
 
 // jscpd:ignore-start (both helpers report a failure alike, and name the same
-// identities: the same budgets) The ids of the identities the runtime folder's
-// table names.
+// identities: the same budgets)
+
+// The ids of the identities the runtime folder's table names.
 constexpr solibre::display::LayoutIds kIds{
     {SOLIBRE_IDENTITY_DISPLAY_UID, SOLIBRE_IDENTITY_DISPLAY_GID},
     {SOLIBRE_IDENTITY_DISPLAY_WORKER_UID, SOLIBRE_IDENTITY_DISPLAY_WORKER_GID},

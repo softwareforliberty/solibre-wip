@@ -179,7 +179,7 @@ void AwaitReadable(const Connection &connection) {
 // The crash of a helper that has been killed, taken as the loop takes it: the
 // end found by a read, the socket unwatched, the process judged a crash and its
 // pidfd unwatched.
-void TakeTheCrash(Connection &connection) {
+void TakeTheCrashByDrain(Connection &connection) {
   AwaitReadable(connection);
   const Drained drained = Drain(connection);
   Expect(connection.Ended(drained.stopping) == HelperChange::Kind::kEnded);
@@ -321,7 +321,9 @@ void TestAnEarlyTimerBeforeATryIsArmedForWhatIsLeftOfIt(
   Connection &connection = scene.connection;
   connection.Survive();
   scene.helper.Kill();
-  TakeTheCrash(connection);
+  // The clock is off zero, so a timer armed for the time on the clock fails.
+  scene.clock.Set(20000);
+  TakeTheCrashByDrain(connection);
   Expect(connection.OnTimer().kind == Kind::kWaiting);
   // A timer that fires before the next try is due is armed again for what is
   // left of the 100 ms, not for the time on the clock added to it.
@@ -339,7 +341,7 @@ void TestANewHelperAfterACrashIsConnectedToWithANewGeneration(
     Expect(connection.ConnectAtStart(0).has_value());
     connection.Survive();
     first.Kill();
-    TakeTheCrash(connection);
+    TakeTheCrashByDrain(connection);
     const ForkedHelper second(path, 4, Hello());
     clock.Pass(100);
     Expect(connection.OnTimer().kind == Kind::kConnected);

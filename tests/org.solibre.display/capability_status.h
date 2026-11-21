@@ -37,6 +37,7 @@ inline std::optional<std::uint64_t> StatusValue(const std::string &field) {
   return std::nullopt;
 }
 
+/// Whether the status line named `field` holds exactly `expected`.
 inline bool StatusIs(const std::string &field, std::uint64_t expected) {
   return StatusValue(field) == expected;
 }
@@ -58,7 +59,7 @@ inline bool HoldsSetPcap() {
   return effective && ((*effective >> kCapSetPcap) & 1U) != 0;
 }
 
-/// Whether `drop`, which gives an error when it fails, and the setting of
+/// Whether `drop`, which returns non-zero when it fails, and the setting of
 /// no_new_privs succeed and then exactly `kept` is held.
 template <typename Drop>
 bool DropsTo(std::uint64_t kept, Drop drop) {

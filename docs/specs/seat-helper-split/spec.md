@@ -802,7 +802,7 @@ drew the button unhovered.
   header may not be included beyond each binary's own sandbox files; and
   whole-file entries in `.jscpd.json`, which process-identities' design
   rejects as loosening a gate for new code. The tests share their set-up in
-  headers under `tests/org.solibre.display/` and have no marker.
+  headers under `tests/org.solibre.display/` and add no marker.
 
 ## Open questions
 
@@ -849,3 +849,4 @@ None.
 | 2026-11-21 | R15, R16, Interfaces | A `stopping` read where the start's first claim reply is awaited is an end before the reply, a try not made and tried again; any message after `stopping` is a protocol error, and so is `ended` with how `gone` and a value other than 0 | rebuild-1 bug-reviewer 2 and 3, spec-reviewer 6 |
 | 2026-11-21 | Interfaces (Sandbox path rules) | The four `SANDBOX_PATH_*` constants are spelled `0x1U` to `0x8U`, as `sandbox.h` has them; value and type are unchanged | rebuild-2 spec-reviewer 2 |
 | 2026-11-21 | Assumptions | An Unattended decision entry records the `jscpd:ignore-start` markers in the helpers' `main.cc` and `sys/service.cc` and the device helper's `sys/allow_list.h` and `sys/sandbox.cc`, and the options not chosen | rebuild-3 project-docs-reviewer 1, cleanliness-reviewer 1 to 5 |
+| 2026-11-21 | Assumptions | The Unattended decision entry says the tests add no marker, as test_display_model.cc and test_process_ops.cc keep master's | rebuild-4 spec-reviewer 1 |
