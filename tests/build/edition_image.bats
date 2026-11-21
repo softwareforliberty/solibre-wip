@@ -230,10 +230,11 @@ expected_listing() {
     'libraries/org.libc.musl/1/manifest.kdl f 644' \
     'services d 755' \
     'services/org.solibre.display d 755' \
+    'services/org.solibre.display/device-helper f 755' \
     'services/org.solibre.display/display-core f 755' \
     'services/org.solibre.display/display-worker f 755' \
     'services/org.solibre.display/manifest.kdl f 644' \
-    'services/org.solibre.display/seat-helper f 755' \
+    'services/org.solibre.display/process-helper f 755' \
     'services/org.solibre.display/test-client f 755' \
     'services/org.solibre.display/themes d 755' \
     'services/org.solibre.display/themes/solibre.kdl f 644'
@@ -290,21 +291,24 @@ expected_listing() {
   [[ "$(new_elf_files)" == *"${folder}/gui-check"* ]]
 }
 
-# Covers: display-core R47, R50
-@test "the display's bundle holds both programs, a copy of its manifest and a copy of the shipped theme, and no probe (R47)" {
+# Covers: display-core R47, R50; seat-helper-split R28
+@test "the display's bundle holds its programs, a copy of its manifest and a copy of the shipped theme, and no probe (R47)" {
   extract
   local folder="${tree}/services/org.solibre.display"
 
   cmp "${folder}/manifest.kdl" src/org.solibre.display/manifest.kdl
   cmp "${folder}/themes/solibre.kdl" src/org.solibre.display/themes/solibre.kdl
   cmp "${folder}/display-core" build/obj/bundles/org.solibre.display/display-core
-  cmp "${folder}/seat-helper" build/obj/bundles/org.solibre.display/seat-helper
+  cmp "${folder}/device-helper" build/obj/bundles/org.solibre.display/device-helper
+  cmp "${folder}/process-helper" build/obj/bundles/org.solibre.display/process-helper
   cmp "${folder}/display-worker" build/obj/bundles/org.solibre.display/display-worker
   cmp "${folder}/test-client" build/obj/bundles/org.solibre.display/test-client
   [[ "$(new_elf_files)" == *"${folder}/test-client"* ]]
   [[ "$(new_elf_files)" == *"${folder}/display-worker"* ]]
   [[ "$(new_elf_files)" == *"${folder}/display-core"* ]]
-  [[ "$(new_elf_files)" == *"${folder}/seat-helper"* ]]
+  [[ "$(new_elf_files)" == *"${folder}/device-helper"* ]]
+  [[ "$(new_elf_files)" == *"${folder}/process-helper"* ]]
+  [[ ! -e "${folder}/seat-helper" ]]
   [[ ! -e "${folder}/display-probe" ]]
 }
 
@@ -402,15 +406,19 @@ expected_listing() {
       [[ "${output}" != *"Requesting program interpreter"* ]]
     fi
   done < <(new_elf_files)
-  [[ "${programs}" -eq 5 ]]
+  [[ "${programs}" -eq 6 ]]
 }
 
-# Covers: display-core R8, R47; gui-toolchain R40
-@test "the seat helper needs the C++ runtime and the C library alone, and the core the libraries it links but neither libevdev nor mtdev (R47)" {
+# Covers: display-core R8, R47; gui-toolchain R40; seat-helper-split R28
+@test "each helper needs the C++ runtime and the C library alone, and the core the libraries it links but neither libevdev nor mtdev (R47)" {
   extract
   local folder="${tree}/services/org.solibre.display"
 
-  run readelf -d "${folder}/seat-helper"
+  run readelf -d "${folder}/device-helper"
+  [[ "$(sed -n 's/.*(NEEDED).*Shared library: \[\(.*\)\]/\1/p' <<<"${output}" | LC_ALL=C sort)" == "libc++.so.1
+libc.so" ]]
+
+  run readelf -d "${folder}/process-helper"
   [[ "$(sed -n 's/.*(NEEDED).*Shared library: \[\(.*\)\]/\1/p' <<<"${output}" | LC_ALL=C sort)" == "libc++.so.1
 libc.so" ]]
 

@@ -14,7 +14,7 @@
 
 #include "core/input_events.h"
 #include "devices/keymap.h"
-#include "sys/seat_client.h"
+#include "sys/device_client.h"
 
 namespace solibre::display {
 
@@ -37,17 +37,17 @@ struct EventDeleter {
   }
 };
 
-// libinput gives the callbacks a `void *`, which is the seat client.
+// libinput gives the callbacks a `void *`, which is the device client.
 int OpenRestricted(const char *path, int flags, void *user_data) {
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
-  auto *client = static_cast<SeatClient *>(user_data);
+  auto *client = static_cast<DeviceClient *>(user_data);
   const auto fd = client->OpenRestricted(path, flags);
   return fd ? *fd : -fd.error();
 }
 
 void CloseRestricted(int fd, void *user_data) {
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
-  static_cast<SeatClient *>(user_data)->CloseRestricted(fd);
+  static_cast<DeviceClient *>(user_data)->CloseRestricted(fd);
 }
 
 const libinput_interface kInterface = {OpenRestricted, CloseRestricted};
@@ -65,7 +65,7 @@ Input::Input(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 Input::~Input() = default;
 
 std::expected<std::unique_ptr<Input>, std::string> Input::Open(
-    SeatClient &client, Keymap &keymap) {
+    DeviceClient &client, Keymap &keymap) {
   auto impl = std::make_unique<Impl>();
   impl->keymap = &keymap;
   impl->context.reset(udev_new());

@@ -19,8 +19,8 @@
 #include "core/windows.h"
 #include "protocol/processes.h"
 #include "shared/unique_fd.h"
-#include "sys/helper_requests.h"
 #include "sys/loop.h"
+#include "sys/process_requests.h"
 
 namespace solibre::display {
 
@@ -52,7 +52,7 @@ class WorkerChannels final : public CoreOutput, public PixelMapper {
   /// (R35).
   static constexpr int kBatch = 64;
 
-  WorkerChannels(HelperRequests &helper, EventLoop &loop, ThemeParcel parcel,
+  WorkerChannels(ProcessRequests &helper, EventLoop &loop, ThemeParcel parcel,
                  RuntimePlaces places);
 
   /// Where what workers send goes. Set before the loop runs.
@@ -95,7 +95,7 @@ class WorkerChannels final : public CoreOutput, public PixelMapper {
   /// Takes packets from the channel `fd` of the worker, up to the batch.
   void Serve(WorkerId id, int fd);
 
-  HelperRequests *helper_;
+  ProcessRequests *helper_;
   EventLoop *loop_;
   WorkerEvents *events_ = nullptr;
   std::function<void()> after_;

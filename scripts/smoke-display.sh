@@ -248,11 +248,23 @@ readonly FALLBACK_WAIT="${FALLBACK_WAIT:-2}"
 # What `display falls back` finds on tty1: the number of a controlling terminal
 # that is tty1's.
 readonly TTY1=1025
-# What `display identities` finds in the helper's and the core's status lines
-# (R1, R8, R13, scene-workers R15): the helper is root with no groups, only
-# CAP_SETUID and CAP_SETGID (0xc0) permitted and effective and no_new_privs;
-# the core is uid and gid 100 with no groups or capabilities.
-readonly HELPER_STATUS=(
+# What `display identities` finds in the helpers' and the core's status lines
+# (R1, R5, R7, R14, scene-workers R15): the device helper is root with no
+# groups, no capability in any set and no_new_privs; the process helper is
+# root with no groups, only CAP_SETUID and CAP_SETGID (0xc0) permitted and
+# effective and no_new_privs; the core is uid and gid 100 with no groups or
+# capabilities.
+readonly DEVICE_HELPER_STATUS=(
+  'Uid:[[:space:]]+0[[:space:]]+0[[:space:]]+0[[:space:]]+0'
+  'Gid:[[:space:]]+0[[:space:]]+0[[:space:]]+0[[:space:]]+0'
+  'Groups:[[:space:]]*$'
+  'CapPrm:[[:space:]]+0+$'
+  'CapEff:[[:space:]]+0+$'
+  'CapBnd:[[:space:]]+0+$'
+  'CapAmb:[[:space:]]+0+$'
+  'NoNewPrivs:[[:space:]]+1$'
+)
+readonly PROCESS_HELPER_STATUS=(
   'Uid:[[:space:]]+0[[:space:]]+0[[:space:]]+0[[:space:]]+0'
   'Gid:[[:space:]]+0[[:space:]]+0[[:space:]]+0[[:space:]]+0'
   'Groups:[[:space:]]*$'
@@ -274,8 +286,9 @@ readonly CORE_STATUS=(
 # the name the line ends with.
 readonly RUNTIME_LISTING=(
   '^drwxr-xr-x +[0-9]+ 0 +0 .*org.solibre.display$'
-  '^drwxr-x--- +[0-9]+ 0 +100 .*/seat$'
-  '^srw-rw---- +[0-9]+ 0 +100 .*/seat/socket$'
+  '^drwxr-s--- +[0-9]+ 0 +100 .*/seat$'
+  '^srw-rw---- +[0-9]+ 0 +100 .*/seat/devices$'
+  '^srw-rw---- +[0-9]+ 0 +100 .*/seat/processes$'
   '^drwxr-xr-x +[0-9]+ 100 +100 .*/core$'
   '^-rw-r--r-- +[0-9]+ 100 +100 .*/core/frame-times$'
 )
@@ -334,21 +347,26 @@ step_scene_shown() {
   smoke::screen_matches scene-light 60
 }
 
-# R1, R8, R13, R14: who runs what, what the runtime folder looks like, and the
+# R1, R5, R7, R14: who runs what, what the runtime folder looks like, and the
 # core's keymap message.
 step_display_identities() {
-  local line="${PIDOF}; for name in seat-helper display-core; do"
+  local line="${PIDOF}; for name in device-helper process-helper display-core;"
+  line+=' do'
   line+=' echo "== $name"; pid=$(pidof_ $name);'
   line+=' grep -E "^(Uid|Gid|Groups|CapPrm|CapEff|CapBnd|CapAmb|NoNewPrivs):"'
   line+=' /virtual/processes/$pid/status; done; echo "== folder";'
   line+=" ls -ld ${DISPLAY_RUNTIME} ${DISPLAY_RUNTIME}/seat"
-  line+=" ${DISPLAY_RUNTIME}/seat/socket ${DISPLAY_RUNTIME}/core"
+  line+=" ${DISPLAY_RUNTIME}/seat/devices ${DISPLAY_RUNTIME}/seat/processes"
+  line+=" ${DISPLAY_RUNTIME}/core"
   line+=" ${DISPLAY_RUNTIME}/core/frame-times; echo '== log';"
   line+=' exec 9</virtual/devices/kmsg;'
   line+=' while read -r -t 1 -u 9 entry; do'
   line+=' case "$entry" in *display-core:*) echo "$entry";; esac; done'
   step_line "${line}" || return 1
-  smoke::has_lines "$(smoke::section seat-helper)" "${HELPER_STATUS[@]}" \
+  smoke::has_lines "$(smoke::section device-helper)" \
+    "${DEVICE_HELPER_STATUS[@]}" \
+    && smoke::has_lines "$(smoke::section process-helper)" \
+      "${PROCESS_HELPER_STATUS[@]}" \
     && smoke::has_lines "$(smoke::section display-core)" "${CORE_STATUS[@]}" \
     && smoke::has_lines "$(smoke::section folder)" "${RUNTIME_LISTING[@]}" \
     && smoke::has_lines "$(smoke::section log)" \
@@ -578,24 +596,24 @@ step_display_restarts() {
   smoke::screen_matches scene-light 30
 }
 
-# R9, R33: a helper that ends takes the core with it, and both come back with
-# the scene.
+# R4, R16, R22: a device helper that is told to stop takes the core with it,
+# and both come back with the scene.
 step_seat_restarts() {
   smoke::rest_display || return 1
-  local line="${PIDOF}; ${OLD_CHILDREN} oh=\$(pidof_ seat-helper); oc=\$(pidof_ display-core);"
+  local line="${PIDOF}; ${OLD_CHILDREN} oh=\$(pidof_ device-helper); oc=\$(pidof_ display-core);"
   line+=' kill $oh; for try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20;'
-  line+=' do sleep 0.5; nh=$(pidof_ seat-helper); nc=$(pidof_ display-core);'
+  line+=' do sleep 0.5; nh=$(pidof_ device-helper); nc=$(pidof_ display-core);'
   line+=' [ -n "$nh" ] && [ -n "$nc" ] && [ "$nh" != "$oh" ]'
   line+=' && [ "$nc" != "$oc" ] && break; done;'
   line+=" ${LEFT_CHILDREN}"
   line+=' echo "pids $oh $nh $oc $nc"; exec 9</virtual/devices/kmsg;'
   line+=' while read -r -t 1 -u 9 entry; do'
-  line+=' case "$entry" in *"display-core: lost the seat helper"*)'
+  line+=' case "$entry" in *"display-core: lost the device helper"*)'
   line+=' echo "log $entry";; esac; done'
   step_line "${line}" 30 || return 1
   grep -qE '^pids [0-9]+ [0-9]+ [0-9]+ [0-9]+$' <<<"${SESSION_OUT}" \
     && step_has_line 'left 0' \
-    && grep -q '^log .*display-core: lost the seat helper' \
+    && grep -q '^log .*display-core: lost the device helper' \
       <<<"${SESSION_OUT}" || return 1
   smoke::screen_matches scene-light 30
 }
@@ -619,7 +637,7 @@ step_display_falls_back() {
   line+=" do sleep 0.5; found=0; for t in \$(ttyof_ bash); do"
   line+=" [ \"\$t\" = ${TTY1} ] && found=1; done; [ \$found = 1 ] && break; done;"
   line+=' for t in $(ttyof_ bash); do echo "bashtty $t"; done;'
-  line+=' echo "core [$(pidof_ display-core)] helper [$(pidof_ seat-helper)]";'
+  line+=' echo "core [$(pidof_ display-core)] helper [$(pidof_ device-helper)$(pidof_ process-helper)]";'
   line+=" ${STRAY_PROCESSES} echo strays-checked"
   step_line "${line}" 15 || return 1
   step_has_line "bashtty ${TTY1}" && step_has_line 'core [] helper []' \

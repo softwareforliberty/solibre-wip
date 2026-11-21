@@ -199,9 +199,10 @@ static void reap_children(const struct pid1 *p, struct supervisor *sup,
 			  struct display *disp)
 {
 	pid_t pid;
+	int signal = 0;
 
-	while (process_reap(&pid) == 1) {
-		if (!display_step_ended(p, disp, pid, events_now_ms()))
+	while (process_reap_signal(&pid, &signal) == 1) {
+		if (!display_step_ended(p, disp, pid, signal, events_now_ms()))
 			supervisor_ended(sup, (long)pid);
 	}
 }
@@ -214,7 +215,7 @@ static long long run_display(const struct pid1 *p, struct supervisor *sup,
 			     struct display *disp)
 {
 	for (;;) {
-		enum display_which which = DISPLAY_HELPER;
+		enum display_which which = DISPLAY_DEVICE_HELPER;
 		long long wait_ms = -1;
 		enum display_next what =
 			display_next(disp, events_now_ms(), &which, &wait_ms);
@@ -224,8 +225,7 @@ static long long run_display(const struct pid1 *p, struct supervisor *sup,
 		else if (what == DISPLAY_SIGNAL)
 			display_step_signal(disp, which);
 		else if (what == DISPLAY_END_LEFTOVERS)
-			display_step_end_leftovers(p, disp, which,
-						   events_now_ms());
+			display_step_end_leftovers(p, disp, events_now_ms());
 		else if (what == DISPLAY_RELEASE_TTY1)
 			display_step_release(disp, sup);
 		else

@@ -23,21 +23,19 @@
 #include "core/display_model.h"
 #include "core/pixels.h"
 #include "core/process_queue.h"
-#include "core/seat_queue.h"
 #include "core/windows.h"
 #include "drawing/draw_list.h"
 #include "drawing/theme.h"
 #include "protocol/processes.h"
-#include "protocol/seat.h"
 #include "protocol/worker.h"
 #include "shared/sealed.h"
 #include "shared/transport.h"
 #include "shared/unique_fd.h"
 #include "sys/clock.h"
 #include "sys/files.h"
-#include "sys/helper_requests.h"
 #include "sys/loop.h"
 #include "sys/output.h"
+#include "sys/process_requests.h"
 
 namespace solibre::display {
 
@@ -97,7 +95,7 @@ std::expected<ThemeParcel, int> MakeThemeParcel(std::string_view text,
                      std::move(fonts)};
 }
 
-WorkerChannels::WorkerChannels(HelperRequests &helper, EventLoop &loop,
+WorkerChannels::WorkerChannels(ProcessRequests &helper, EventLoop &loop,
                                ThemeParcel parcel, RuntimePlaces places)
     : helper_(&helper),
       loop_(&loop),
@@ -139,12 +137,8 @@ std::expected<void, int> WorkerChannels::StartWorker(AppId app,
     return std::unexpected(watched.error());
   }
   channels_[worker] = std::move(ours);
-  if (const auto asked = helper_->StartWorker(
-          StartsWorker{worker}, std::move(app_copy), std::move(theirs));
-      !asked) {
-    CloseChannel(worker);
-    return std::unexpected(asked.error());
-  }
+  helper_->StartWorker(StartsWorker{worker}, std::move(app_copy),
+                       std::move(theirs));
   return {};
 }
 
@@ -241,8 +235,7 @@ void WorkerChannels::Request(ProcessPurpose purpose,
                              const protocol::processes::Signal &signal) {
   // A helper that can't be written to is lost, which the loop finds out when
   // it reads the helper's socket.
-  [[maybe_unused]] const auto sent = helper_->Signal(
-      purpose, protocol::seat::Signal{signal.pid, signal.signal});
+  helper_->Signal(purpose, signal);
 }
 
 void WorkerChannels::RemoveReconnectSocket(std::int32_t pid) {

@@ -1,6 +1,7 @@
 /* Covers: console-shell R25, R28, R29, R30, R31, R32, R33, R34, R35, R42 */
 /* Covers: process-identities R8 */
 /* Covers: display-core R1, R13, R32, R33, R34, R35, R36, R37, R59 */
+/* Covers: seat-helper-split R22, R23, R24, R25 */
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
@@ -36,14 +37,19 @@
 	"spawn " KMSG " " SERVICES_DIR "/" command " " command \
 	" |  / 022 uid=" uid " gid=" gid " service\n"
 
-#define HELPER SERVICE(SOLIBRE_SEAT_HELPER_COMMAND, "0", "0")
+#define DEVICE SERVICE(SOLIBRE_DEVICE_HELPER_COMMAND, "0", "0")
+#define PROCESS SERVICE(SOLIBRE_PROCESS_HELPER_COMMAND, "0", "0")
 #define CORE SERVICE(SOLIBRE_DISPLAY_CORE_COMMAND, "100", "100")
 
-/* What a start does first: R59's call, then the helper, then the core. */
-#define DISPLAY_UP "disable-cad\n" HELPER CORE
+/* What a start does first: R59's call, then the device helper, the process
+ * helper and the core (seat-helper-split R22). */
+#define DISPLAY_UP "disable-cad\n" DEVICE PROCESS CORE
 
-/* The shell's pid: the helper and the core started first. */
-#define SHELL_PID (FAKE_FIRST_PID + 2)
+/* The pids of the display's processes, which start first, and the shell's. */
+#define DEVICE_PID FAKE_FIRST_PID
+#define PROCESS_PID (FAKE_FIRST_PID + 1)
+#define CORE_PID (FAKE_FIRST_PID + 2)
+#define SHELL_PID (FAKE_FIRST_PID + 3)
 
 #define KEEPS_FAILING "the display keeps failing; starting a shell on tty1\n"
 
@@ -189,7 +195,7 @@ static void gives_up_a_console_on_a_start_failure_and_keeps_the_other(void)
 	const char *const names[] = { "ttyS0", "ttyS1" };
 
 	fresh_with(names, 2);
-	fake.spawn_err[2] = -ENOENT;
+	fake.spawn_err[3] = -ENOENT;
 
 	CHECK(fake_boot_fails(supervise, NULL));
 	CHECK_STR(fake.said, "cannot start a shell on ttyS0: "
@@ -215,7 +221,7 @@ static void gives_up_a_console_whose_device_cannot_be_named(void)
 			     "cannot start a shell on ttyS1: "
 			     "File name too long\n");
 	CHECK_STR(fake.message, NO_SHELL);
-	CHECK(fake.spawns == 2); /* the helper and the core */
+	CHECK(fake.spawns == 3); /* the two helpers and the core */
 }
 
 /* R30 and R34: the boot failure, and nothing waited for or reaped after. */
@@ -233,8 +239,8 @@ static void fails_the_boot_when_every_start_fails(void)
 	const char *const names[] = { "ttyS0", "ttyS1" };
 
 	fresh_with(names, 2);
-	fake.spawn_err[2] = -EIO;
 	fake.spawn_err[3] = -EIO;
+	fake.spawn_err[4] = -EIO;
 
 	CHECK(fake_boot_fails(supervise, NULL));
 	CHECK_STR(fake.said,
@@ -271,7 +277,7 @@ static void restarts_a_shell_no_sooner_than_a_second_after_its_start(void)
 		  DISPLAY_UP SPAWN(
 			  "ttyS0",
 			  "vt100") "wait -1\n"
-				   "reap 102\nreap none\nwait 600\n" SPAWN(
+				   "reap 103\nreap none\nwait 600\n" SPAWN(
 					   "ttyS0", "vt100") "wait -1\nidle\n");
 	CHECK_STR(fake.said, "");
 	CHECK(fake.now_ms == 1000);
@@ -288,7 +294,7 @@ static void restarts_a_shell_at_once_when_it_ran_for_a_second(void)
 	CHECK_STR(fake.events,
 		  DISPLAY_UP SPAWN("ttyS0",
 				   "vt100") "wait -1\n"
-					    "reap 102\nreap none\n" SPAWN(
+					    "reap 103\nreap none\n" SPAWN(
 						    "ttyS0",
 						    "vt100") "wait -1\nidle\n");
 }
@@ -425,8 +431,8 @@ static void restarts_no_shell_that_ends_during_shutdown(void)
 	fake.reap_echild = true;
 
 	CHECK(fake_boot_fails(supervise, NULL));
-	CHECK(fake.spawns == 3);
-	CHECK(strstr(fake.events, "reap 102\n") != NULL);
+	CHECK(fake.spawns == 4);
+	CHECK(strstr(fake.events, "reap 103\n") != NULL);
 	CHECK(strstr(fake.events, "power 0x4321fedc\nidle\n") != NULL);
 }
 
@@ -456,12 +462,12 @@ static void ignores_a_signal_that_is_no_shutdown_request(void)
 		DISPLAY_UP SPAWN("ttyS0", "vt100") "wait -1\nwait -1\nidle\n");
 }
 
-static void disables_ctrl_alt_del_before_it_starts_the_helper(void)
+static void disables_ctrl_alt_del_before_it_starts_the_device_helper(void)
 {
 	fresh_serial();
 
 	CHECK(fake_boot_fails(supervise, NULL));
-	CHECK(strstr(fake.events, "disable-cad\n" HELPER) == fake.events);
+	CHECK(strstr(fake.events, "disable-cad\n" DEVICE) == fake.events);
 	CHECK_STR(fake.said, "");
 }
 
@@ -473,30 +479,50 @@ static void says_so_and_carries_on_when_ctrl_alt_del_cannot_be_disabled(void)
 	CHECK(fake_boot_fails(supervise, NULL));
 	CHECK_STR(fake.said, "cannot disable Ctrl-Alt-Del: "
 			     "Operation not permitted\n");
-	CHECK_STR(fake.events, "disable-cad\nsay cannot disable Ctrl-Alt-Del: "
-			       "Operation not permitted\n" HELPER CORE SPAWN(
-				       "ttyS0", "vt100") "wait -1\nidle\n");
+	CHECK_STR(fake.events,
+		  "disable-cad\nsay cannot disable Ctrl-Alt-Del: "
+		  "Operation not permitted\n" DEVICE PROCESS CORE SPAWN(
+			  "ttyS0", "vt100") "wait -1\nidle\n");
 }
 
 /* The rounds that end leftovers, as the fake's end-uids lines record them. */
 #define END_ALL "end-uids 100 101 102\n"
 #define END_DISPLAY "end-uids 100\n"
 
-static void restarts_the_helper_no_sooner_than_a_second_after_its_start(void)
+static void
+restarts_the_device_helper_with_no_sweep_a_second_after_its_start(void)
 {
 	fresh_serial();
 	at(0, 400, EVENT_CHILD, 0);
-	fake.reaped[0] = FAKE_FIRST_PID;
+	fake.reaped[0] = DEVICE_PID;
 	fake.reaped_len = 1;
 
 	CHECK(fake_boot_fails(supervise, NULL));
-	CHECK_STR(
-		fake.events,
-		DISPLAY_UP SPAWN(
-			"ttyS0",
-			"vt100") "wait -1\n"
-				 "reap 100\nreap none\nwait 600\n" END_ALL HELPER
-				 "wait -1\nidle\n");
+	CHECK_STR(fake.events,
+		  DISPLAY_UP SPAWN(
+			  "ttyS0",
+			  "vt100") "wait -1\n"
+				   "reap 100\nreap none\nwait 600\n" DEVICE
+				   "wait -1\nidle\n");
+	CHECK_STR(fake.said, "");
+	CHECK(fake.now_ms == 1000);
+}
+
+static void
+restarts_the_process_helper_with_no_sweep_a_second_after_its_start(void)
+{
+	fresh_serial();
+	at(0, 400, EVENT_CHILD, 0);
+	fake.reaped[0] = PROCESS_PID;
+	fake.reaped_len = 1;
+
+	CHECK(fake_boot_fails(supervise, NULL));
+	CHECK_STR(fake.events,
+		  DISPLAY_UP SPAWN(
+			  "ttyS0",
+			  "vt100") "wait -1\n"
+				   "reap 101\nreap none\nwait 600\n" PROCESS
+				   "wait -1\nidle\n");
 	CHECK_STR(fake.said, "");
 	CHECK(fake.now_ms == 1000);
 }
@@ -505,7 +531,7 @@ static void restarts_the_core_no_sooner_than_a_second_after_its_start(void)
 {
 	fresh_serial();
 	at(0, 400, EVENT_CHILD, 0);
-	fake.reaped[0] = FAKE_FIRST_PID + 1;
+	fake.reaped[0] = CORE_PID;
 	fake.reaped_len = 1;
 
 	CHECK(fake_boot_fails(supervise, NULL));
@@ -514,9 +540,23 @@ static void restarts_the_core_no_sooner_than_a_second_after_its_start(void)
 		DISPLAY_UP SPAWN(
 			"ttyS0",
 			"vt100") "wait -1\n"
-				 "reap 101\nreap none\nwait 600\n" END_DISPLAY CORE
+				 "reap 102\nreap none\nwait 600\n" END_DISPLAY CORE
 				 "wait -1\nidle\n");
 	CHECK_STR(fake.said, "");
+}
+
+static void logs_a_display_process_that_a_signal_ended_and_restarts_it(void)
+{
+	fresh_serial();
+	at(0, 400, EVENT_CHILD, 0);
+	fake.reaped[0] = PROCESS_PID;
+	fake.reaped_signal[0] = SIGKILL;
+	fake.reaped_len = 1;
+
+	CHECK(fake_boot_fails(supervise, NULL));
+	CHECK_STR(fake.logged, KMSG " the process helper ended by signal 9\n");
+	CHECK_STR(fake.said, "");
+	CHECK(fake.spawns == 5);
 }
 
 static void falls_back_to_a_shell_on_tty1_after_three_quick_core_ends(void)
@@ -526,61 +566,78 @@ static void falls_back_to_a_shell_on_tty1_after_three_quick_core_ends(void)
 	at(1, 1100, EVENT_CHILD, 0);
 	at(2, 2100, EVENT_CHILD, 0);
 	at(3, 2200, EVENT_CHILD, 0);
-	fake.reaped[0] = 101;
-	fake.reaped[1] = 103;
+	fake.reaped[0] = CORE_PID;
+	fake.reaped[1] = 104;
 	fake.reaped_at_ms[1] = 1100;
-	fake.reaped[2] = 104;
+	fake.reaped[2] = 105;
 	fake.reaped_at_ms[2] = 2100;
-	fake.reaped[3] = 100;
+	fake.reaped[3] = DEVICE_PID;
 	fake.reaped_at_ms[3] = 2200;
-	fake.reaped_len = 4;
+	fake.reaped[4] = PROCESS_PID;
+	fake.reaped_at_ms[4] = 2200;
+	fake.reaped_len = 5;
 
 	CHECK(fake_boot_fails(supervise, NULL));
-	/* R35's line when the third end is found, then SIGTERM to the helper
-	 * still running, then the shell once neither runs. */
+	/* R35's line when the third end is found, then SIGTERM to each helper
+	 * still running, then the shell once none runs. */
 	CHECK_STR(
 		fake.events,
 		DISPLAY_UP SPAWN(
 			"ttyS0",
 			"vt100") "wait -1\n"
-				 "reap 101\nreap none\nwait 900\n" END_DISPLAY CORE
+				 "reap 102\nreap none\nwait 900\n" END_DISPLAY CORE
 				 "wait -1\n"
-				 "reap 103\nreap none\nwait 900\n" END_DISPLAY CORE
+				 "reap 104\nreap none\nwait 900\n" END_DISPLAY CORE
 				 "wait -1\n"
-				 "reap 104\nsay " KEEPS_FAILING "reap none\n"
-				 "signal 100 15\nwait -1\n"
-				 "reap 100\nreap none\n" END_ALL
+				 "reap 105\nsay " KEEPS_FAILING "reap none\n"
+				 "signal 100 15\nsignal 101 15\nwait -1\n"
+				 "reap 100\nreap 101\nreap none\n" END_ALL
 				 "flush-input tty1\n" SPAWN(
 					 "tty1", "linux") "wait -1\nidle\n");
 	CHECK_STR(fake.said, KEEPS_FAILING);
 }
 
-static void falls_back_to_tty1_when_the_helper_cannot_be_started(void)
+static void falls_back_to_tty1_when_the_device_helper_cannot_be_started(void)
 {
 	fresh_serial_and_vt();
 	fake.spawn_err[0] = -ENOENT;
 
 	CHECK(fake_boot_fails(supervise, NULL));
-	CHECK_STR(fake.said, "cannot start the seat helper: "
+	CHECK_STR(fake.said, "cannot start the device helper: "
 			     "No such file or directory\n" KEEPS_FAILING);
 	CHECK_STR(fake.events,
-		  "disable-cad\n" HELPER "say cannot start the seat helper: "
+		  "disable-cad\n" DEVICE "say cannot start the device helper: "
 		  "No such file or directory\nsay " KEEPS_FAILING END_ALL
 		  "flush-input tty1\n" SPAWN("ttyS0", "vt100")
 			  SPAWN("tty1", "linux") "wait -1\nidle\n");
+}
+
+static void falls_back_to_tty1_when_the_process_helper_cannot_be_started(void)
+{
+	fresh_serial_and_vt();
+	fake.spawn_err[1] = -EACCES;
+	at(0, 100, EVENT_CHILD, 0);
+	fake.reaped[0] = DEVICE_PID;
+	fake.reaped_len = 1;
+
+	CHECK(fake_boot_fails(supervise, NULL));
+	CHECK_STR(fake.said, "cannot start the process helper: "
+			     "Permission denied\n" KEEPS_FAILING);
+	CHECK(strstr(fake.events, "signal 100 15\n") != NULL);
+	CHECK(strstr(fake.events, "flush-input tty1\n") != NULL);
 }
 
 static void starts_no_display_process_that_ends_during_shutdown(void)
 {
 	request(0);
 	at(1, 70, EVENT_CHILD, 0);
-	fake.reaped[0] = FAKE_FIRST_PID + 1;
+	fake.reaped[0] = CORE_PID;
 	fake.reaped_len = 1;
 	fake.reap_echild = true;
 
 	CHECK(fake_boot_fails(supervise, NULL));
-	CHECK(fake.spawns == 3);
-	CHECK(strstr(fake.events, "reap 101\n") != NULL);
+	CHECK(fake.spawns == 4);
+	CHECK(strstr(fake.events, "reap 102\n") != NULL);
 	CHECK(strstr(fake.events, "power 0x4321fedc\nidle\n") != NULL);
 }
 
@@ -609,12 +666,15 @@ int main(void)
 	restarts_no_shell_that_ends_during_shutdown();
 	idles_when_the_machine_does_not_stop();
 	ignores_a_signal_that_is_no_shutdown_request();
-	disables_ctrl_alt_del_before_it_starts_the_helper();
+	disables_ctrl_alt_del_before_it_starts_the_device_helper();
 	says_so_and_carries_on_when_ctrl_alt_del_cannot_be_disabled();
-	restarts_the_helper_no_sooner_than_a_second_after_its_start();
+	restarts_the_device_helper_with_no_sweep_a_second_after_its_start();
+	restarts_the_process_helper_with_no_sweep_a_second_after_its_start();
 	restarts_the_core_no_sooner_than_a_second_after_its_start();
+	logs_a_display_process_that_a_signal_ended_and_restarts_it();
 	falls_back_to_a_shell_on_tty1_after_three_quick_core_ends();
-	falls_back_to_tty1_when_the_helper_cannot_be_started();
+	falls_back_to_tty1_when_the_device_helper_cannot_be_started();
+	falls_back_to_tty1_when_the_process_helper_cannot_be_started();
 	starts_no_display_process_that_ends_during_shutdown();
 	return check_status();
 }

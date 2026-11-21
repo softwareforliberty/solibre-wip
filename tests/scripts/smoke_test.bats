@@ -192,7 +192,7 @@ frame_times_reply() {
 seat_restart_reply() {
   local lines=("pids 51 ${FAKE_SEAT_NEW-52} 61 62" "left ${FAKE_LEFT-0}")
   [ -n "${FAKE_NO_LOST_LOG:-}" ] \
-    || lines+=("log display-core: lost the seat helper")
+    || lines+=("log display-core: lost the device helper")
   printf '%s\r\n' "${lines[@]}" | head -c -2
 }
 # What the guest prints for each kill of `display falls back`. Init's line goes
@@ -225,7 +225,11 @@ identities_reply() {
   local caps=00000000000000c0 bounding=0000000000000000 lines=()
   [ -z "${FAKE_HELPER_CAPS:-}" ] || caps=000001ffffffffff bounding=${caps}
   [ -z "${FAKE_HELPER_LOST:-}" ] || caps=0000000000000000
-  lines+=("== seat-helper" $'Uid:\t0\t0\t0\t0' $'Gid:\t0\t0\t0\t0' "Groups:"
+  lines+=("== device-helper" $'Uid:\t0\t0\t0\t0' $'Gid:\t0\t0\t0\t0' "Groups:"
+    "NoNewPrivs:	1" "CapInh:	0000000000000000" "CapPrm:	0000000000000000"
+    "CapEff:	0000000000000000" "CapBnd:	0000000000000000"
+    "CapAmb:	0000000000000000")
+  lines+=("== process-helper" $'Uid:\t0\t0\t0\t0' $'Gid:\t0\t0\t0\t0' "Groups:"
     "NoNewPrivs:	${FAKE_NO_NEW_PRIVS:-1}" "CapInh:	0000000000000000"
     "CapPrm:	${caps}" "CapEff:	${caps}" "CapBnd:	${bounding}"
     "CapAmb:	0000000000000000")
@@ -235,8 +239,9 @@ identities_reply() {
     "CapAmb:	0000000000000000")
   lines+=("== folder"
     "drwxr-xr-x    4 0        0              80 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display"
-    "${FAKE_SEAT_MODE:-drwxr-x---}    2 0        100            60 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/seat"
-    "srw-rw----    1 0        100             0 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/seat/socket"
+    "${FAKE_SEAT_MODE:-drwxr-s---}    2 0        100            60 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/seat"
+    "srw-rw----    1 0        100             0 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/seat/devices"
+    "srw-rw----    1 0        100             0 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/seat/processes"
     "drwxr-xr-x    2 100      100            60 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/core"
     "-rw-r--r--    1 100      100           120 Nov 13 10:00 /virtual/runtime/machine/org.solibre.display/core/frame-times")
   lines+=("== log")
@@ -1129,7 +1134,7 @@ wrong_reply_fails_only_after() {
 }
 
 # Covers: display-core R1, R8, R13
-@test "display identities passes on the helper's and the core's status and the folder" {
+@test "display identities passes on the two helpers' and the core's status and the folder" {
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  display identities"* ]]
@@ -1608,7 +1613,7 @@ hotplug_trace() {
 }
 
 # Covers: display-core R9, R33
-@test "seat restarts sends SIGTERM to the helper and finds a new helper, a new core and the log line" {
+@test "seat restarts sends SIGTERM to the device helper and finds a new helper, a new core and the log line" {
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  seat restarts"* ]]
@@ -1625,7 +1630,7 @@ hotplug_trace() {
 }
 
 # Covers: display-core R7, R9
-@test "seat restarts fails without the core's lost the seat helper line in the kernel log" {
+@test "seat restarts fails without the core's lost the device helper line in the kernel log" {
   FAKE_NO_LOST_LOG=1 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  seat restarts"* ]]

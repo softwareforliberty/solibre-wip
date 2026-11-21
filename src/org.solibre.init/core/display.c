@@ -10,7 +10,11 @@ void display_init(struct display *d)
 
 static bool running(const struct display *d)
 {
-	return d->procs[DISPLAY_HELPER].pid || d->procs[DISPLAY_CORE].pid;
+	for (int i = 0; i < DISPLAY_COUNT; i++) {
+		if (d->procs[i].pid)
+			return true;
+	}
+	return false;
 }
 
 /* Milliseconds until a process may start, or -1 when it can't (R32, R33). */
@@ -22,7 +26,8 @@ static long long wait_for(const struct display *d, enum display_which which,
 
 	if (d->failed || d->stopping || p->pid)
 		return -1;
-	if (which == DISPLAY_CORE && !d->procs[DISPLAY_HELPER].pid)
+	if (which == DISPLAY_CORE && (!d->procs[DISPLAY_DEVICE_HELPER].pid ||
+				      !d->procs[DISPLAY_PROCESS_HELPER].pid))
 		return -1;
 	if (p->ever_started)
 		due = p->started_ms + DISPLAY_RESTART_MS;
@@ -75,7 +80,9 @@ enum display_next display_next(const struct display *d, long long now_ms,
 
 		if (left == 0) {
 			*which = (enum display_which)i;
-			if (d->procs[i].ever_started && !d->swept)
+			/* R24: only the core's later starts follow a sweep. */
+			if (i == DISPLAY_CORE && d->procs[i].ever_started &&
+			    !d->swept)
 				return sweep_round(d, now_ms, wait_ms);
 			return DISPLAY_START;
 		}
@@ -85,9 +92,9 @@ enum display_next display_next(const struct display *d, long long now_ms,
 	return DISPLAY_WAIT;
 }
 
-bool display_end_all(const struct display *d, enum display_which which)
+bool display_end_all(const struct display *d)
 {
-	return d->failed || which == DISPLAY_HELPER;
+	return d->failed;
 }
 
 bool display_leftovers(struct display *d, bool all, long remaining,
@@ -119,8 +126,10 @@ void display_started(struct display *d, enum display_which which, long pid,
 	p->started_ms = now_ms;
 	p->ever_started = true;
 	p->signalled = false;
-	d->sweeping = false;
-	d->swept = false;
+	if (which == DISPLAY_CORE) {
+		d->sweeping = false;
+		d->swept = false;
+	}
 }
 
 /* A display failure begins its own rounds of ending leftovers (R53). */
@@ -161,6 +170,17 @@ enum display_end display_ended(struct display *d, long pid, long long now_ms)
 		return DISPLAY_FAILED;
 	}
 	return DISPLAY_NOT_OURS;
+}
+
+bool display_find(const struct display *d, long pid, enum display_which *which)
+{
+	for (int i = 0; pid != 0 && i < DISPLAY_COUNT; i++) {
+		if (d->procs[i].pid != pid)
+			continue;
+		*which = (enum display_which)i;
+		return true;
+	}
+	return false;
 }
 
 void display_signalled(struct display *d, enum display_which which)

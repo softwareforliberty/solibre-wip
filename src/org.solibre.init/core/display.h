@@ -1,8 +1,9 @@
 /*
- * The display supervisor's decisions (display-core R32 to R37): when to start
- * the seat helper and the display core, when a run of quick ends is a display
- * failure, what follows one, and when to end the leftover processes of the
- * display identities (scene-workers R52 to R54). Pure: no I/O, no clock, no allocation.
+ * The display supervisor's decisions (display-core R32 to R37, seat-helper-split
+ * R22 to R25): when to start the device helper, the process helper and the
+ * display core, when a run of quick ends is a display failure, what follows
+ * one, and when to end the leftover processes of the display identities
+ * (scene-workers R52 to R54). Pure: no I/O, no clock, no allocation.
  */
 #ifndef CORE_DISPLAY_H
 #define CORE_DISPLAY_H
@@ -17,13 +18,14 @@
 #define DISPLAY_SWEEP_MS 5000 // R54: how long the rounds go on at most
 
 enum display_which {
-	DISPLAY_HELPER,
+	DISPLAY_DEVICE_HELPER,
+	DISPLAY_PROCESS_HELPER,
 	DISPLAY_CORE,
 	DISPLAY_COUNT,
 };
 
 /**
- * struct display_proc - One of the two processes.
+ * struct display_proc - One of the three processes.
  * @pid: Its pid, or 0 when none runs.
  * @ever_started: Set once a start was recorded.
  * @started_ms: The monotonic time of the last start.
@@ -39,8 +41,8 @@ struct display_proc {
 };
 
 /**
- * struct display - Both processes, and where a display failure stands.
- * @procs: The helper's and the core's, by enum display_which.
+ * struct display - The three processes, and where a display failure stands.
+ * @procs: The two helpers' and the core's, by enum display_which.
  * @failed: Set by a start failure or by too many quick ends (R35).
  * @released: Set once tty1 was handed back (R35).
  * @stopping: Set by display_stop() (R37).
@@ -74,7 +76,7 @@ enum display_next {
 };
 
 enum display_end {
-	DISPLAY_NOT_OURS, // the pid is neither the helper's nor the core's
+	DISPLAY_NOT_OURS, // the pid is none of the three's
 	DISPLAY_ENDED,	  // it ended, and it is restarted in due time
 	DISPLAY_FAILED,	  // this end is the display failure (R35)
 };
@@ -92,15 +94,17 @@ void display_init(struct display *d);
  * @which: Receives the process to start or to signal.
  * @wait_ms: Receives the wait until the earliest due start, or -1.
  *
- * The helper starts before the core (R32), each no sooner than
+ * The device helper starts first, then the process helper, then the core,
+ * which starts only while both helpers run (R22), each no sooner than
  * DISPLAY_RESTART_MS after its previous start (R33). After a failure nothing
  * starts: each process running is signalled once, then tty1 is released once
- * neither runs (R35).
+ * none runs (R35).
  *
- * Before a start after that process's first (R52, R53), and before tty1 is
+ * Before a start of the core after its first (R52), and before tty1 is
  * released, it gives DISPLAY_END_LEFTOVERS until display_leftovers() says the
- * leftovers are done; *which is the process whose start waits. Between two
- * rounds it gives DISPLAY_WAIT, with *wait_ms the time to the next.
+ * leftovers are done; *which is the process whose start waits. A helper's
+ * start is preceded by none (R24). Between two rounds it gives DISPLAY_WAIT,
+ * with *wait_ms the time to the next.
  *
  * Return: What to do now.
  */
@@ -110,13 +114,12 @@ enum display_next display_next(const struct display *d, long long now_ms,
 /**
  * display_end_all() - Which identities a round of ending leftovers ends.
  * @d: The display.
- * @which: The process DISPLAY_END_LEFTOVERS was given for.
  *
  * Return: true for the processes of `display`, `display-worker` and `app`
- * (R53: before the helper starts, and after a display failure), false for
+ * (R53: after a display failure, before tty1 is released), false for
  * `display`'s alone (R52).
  */
-bool display_end_all(const struct display *d, enum display_which which);
+bool display_end_all(const struct display *d);
 
 /**
  * display_leftovers() - Record a round of ending leftovers (R54).
@@ -163,6 +166,16 @@ void display_start_failed(struct display *d);
  * process. DISPLAY_ENDED otherwise, including every end after a failure.
  */
 enum display_end display_ended(struct display *d, long pid, long long now_ms);
+
+/**
+ * display_find() - Find the process with a pid.
+ * @d: The display.
+ * @pid: The pid.
+ * @which: Receives the process, when one has that pid.
+ *
+ * Return: Whether one of the three has that pid.
+ */
+bool display_find(const struct display *d, long pid, enum display_which *which);
 
 /**
  * display_signalled() - Record that a process was told to end (R35).

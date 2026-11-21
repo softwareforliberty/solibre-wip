@@ -207,7 +207,7 @@ smoke::await_gone() {
 }
 
 #######################################
-# Wait until the running core and helper have both run 11 seconds, in clock
+# Wait until the running core and helpers have all run 11 seconds, in clock
 # ticks (the core's and the helper's start times in their `stat` against the
 # uptime), so that a step that ends either is not counted by init as a quick
 # end (display-core R35; the spec's Smoke test).
@@ -217,7 +217,7 @@ smoke::await_gone() {
 smoke::rest_display() {
   local line="${PIDOF}; rested() { local up p f;"
   line+=' read -r up _ </virtual/processes/uptime; up=${up/./};'
-  line+=' for n in display-core seat-helper; do for p in $(pidof_ $n); do'
+  line+=' for n in display-core device-helper process-helper; do for p in $(pidof_ $n); do'
   line+=' read -ra f </virtual/processes/$p/stat;'
   line+=' [ $((up - f[21])) -ge 1100 ] || return 1; done; done; };'
   line+=' for try in $(seq 1 24); do rested && break; sleep 0.5; done;'

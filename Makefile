@@ -289,7 +289,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
                      -DSOLIBRE_BASH_COMMAND='"$(BASH_COMMAND)"' \
                      -DSOLIBRE_BASH_PROFILE='"$(BASH_PROFILE)"' \
                      -DSOLIBRE_DISPLAY_BUNDLE='"$(DISPLAY_BUNDLE)"' \
-                     -DSOLIBRE_SEAT_HELPER_COMMAND='"$(SEAT_HELPER_COMMAND)"' \
+                     -DSOLIBRE_DEVICE_HELPER_COMMAND='"$(DEVICE_HELPER_COMMAND)"' \
+                     -DSOLIBRE_PROCESS_HELPER_COMMAND='"$(PROCESS_HELPER_COMMAND)"' \
                      -DSOLIBRE_DISPLAY_CORE_COMMAND='"$(DISPLAY_CORE_COMMAND)"' \
                      -DSOLIBRE_SHELL_PATH_BUNDLES='$(SHELL_PATH_INIT_LIST)'
 
@@ -2640,7 +2641,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     # The display's bundle (R47, R50): both programs, the manifest and the
     # shipped theme. No probe is shipped.
     # (The manifest is copied by the rule for every bundle's.)
-    DISPLAY_FILES := $(SEAT_HELPER_COMMAND):0755 $(DISPLAY_CORE_COMMAND):0755 $(DISPLAY_WORKER_COMMAND):0755 $(TEST_CLIENT_COMMAND):0755 manifest.kdl:0644 themes/solibre.kdl:0644
+    DISPLAY_FILES := $(DEVICE_HELPER_COMMAND):0755 $(PROCESS_HELPER_COMMAND):0755 $(DISPLAY_CORE_COMMAND):0755 $(DISPLAY_WORKER_COMMAND):0755 $(TEST_CLIENT_COMMAND):0755 manifest.kdl:0644 themes/solibre.kdl:0644
 
     $(BUNDLES)/$(DISPLAY_BUNDLE)/themes/solibre.kdl: src/$(DISPLAY_BUNDLE)/themes/solibre.kdl
 	mkdir -p $(dir $@)

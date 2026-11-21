@@ -1,4 +1,4 @@
-// libinput on our libudev, opening every device through the seat helper
+// libinput on our libudev, opening every device through the device helper
 // (R12, R14, R23).
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_DEVICES_INPUT_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_DEVICES_INPUT_H_
@@ -10,7 +10,7 @@
 
 #include "core/input_events.h"
 #include "devices/keymap.h"
-#include "sys/seat_client.h"
+#include "sys/device_client.h"
 
 namespace solibre::display {
 
@@ -20,7 +20,7 @@ class Input {
   /// `close_restricted` go to `client`. `client` and `keymap` must outlive
   /// the object. What failed, with everything started already released.
   static std::expected<std::unique_ptr<Input>, std::string> Open(
-      SeatClient &client, Keymap &keymap);
+      DeviceClient &client, Keymap &keymap);
 
   Input(const Input &) = delete;
   Input &operator=(const Input &) = delete;

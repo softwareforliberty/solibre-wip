@@ -36,18 +36,16 @@
 #include "core/display_model.h"
 #include "core/pixels.h"
 #include "core/process_queue.h"
-#include "core/seat_queue.h"
 #include "core/windows.h"
 #include "failed_with.h"
 #include "open_path.h"
 #include "protocol/processes.h"
-#include "protocol/seat.h"
 #include "protocol/worker.h"
 #include "shared/sealed.h"
 #include "shared/transport.h"
 #include "shared/unique_fd.h"
-#include "sys/helper_requests.h"
 #include "sys/loop.h"
+#include "sys/process_requests.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 namespace {
@@ -56,12 +54,12 @@ using solibre::display::AppId;
 using solibre::display::CoreMessage;
 using solibre::display::EventLoop;
 using solibre::display::FailedWith;
-using solibre::display::HelperRequests;
 using solibre::display::MakeSealed;
 using solibre::display::MakeThemeParcel;
 using solibre::display::PixelSize;
+using solibre::display::ProcessPurpose;
+using solibre::display::ProcessRequests;
 using solibre::display::ScratchTree;
-using solibre::display::SeatPurpose;
 using solibre::display::SignalsWorker;
 using solibre::display::StartsTestClient;
 using solibre::display::StartsWorker;
@@ -71,29 +69,24 @@ using solibre::display::WorkerEvents;
 using solibre::display::WorkerId;
 using solibre::display::testing::Expect;
 namespace processes = solibre::display::protocol::processes;
-namespace seat = solibre::display::protocol::seat;
 namespace worker = solibre::display::protocol::worker;
 
-// The helper, which keeps what it is asked and can refuse.
-class FakeHelper final : public HelperRequests {
+// The helper, which keeps what it is asked, and refuses the title of an app
+// when told to.
+class FakeHelper final : public ProcessRequests {
  public:
-  std::expected<void, int> StartWorker(const SeatPurpose &purpose, UniqueFd app,
-                                       UniqueFd channel) override {
-    if (refuse != 0) {
-      return std::unexpected(refuse);
-    }
+  void StartWorker(const ProcessPurpose &purpose, UniqueFd app,
+                   UniqueFd channel) override {
     purposes.push_back(purpose);
     apps.push_back(std::move(app));
     channels.push_back(std::move(channel));
-    return {};
   }
-  std::expected<void, int> Signal(const SeatPurpose &purpose,
-                                  const seat::Signal &signal) override {
+  void Signal(const ProcessPurpose &purpose,
+              const processes::Signal &signal) override {
     signalled.emplace_back(purpose, signal);
-    return {};
   }
 
-  std::expected<void, int> StartApp(const SeatPurpose &purpose,
+  std::expected<void, int> StartApp(const ProcessPurpose &purpose,
                                     const std::string &title) override {
     if (refuse != 0) {
       return std::unexpected(refuse);
@@ -103,11 +96,11 @@ class FakeHelper final : public HelperRequests {
   }
 
   int refuse = 0;
-  std::vector<std::pair<SeatPurpose, std::string>> started_apps;
-  std::vector<SeatPurpose> purposes;
+  std::vector<std::pair<ProcessPurpose, std::string>> started_apps;
+  std::vector<ProcessPurpose> purposes;
   std::vector<UniqueFd> apps;
   std::vector<UniqueFd> channels;
-  std::vector<std::pair<SeatPurpose, seat::Signal>> signalled;
+  std::vector<std::pair<ProcessPurpose, processes::Signal>> signalled;
 };
 
 // The model, which keeps what it is told.
@@ -328,19 +321,6 @@ void TestAnAppNotAdoptedGivesNoWorker(const ScratchTree &place) {
   Expect(FailedWith(rig.channels.StartWorker(1, 7), EBADF));
   Expect(rig.helper.purposes.empty());
   Expect(rig.channels.ChannelCount() == 0);
-}
-
-void TestAHelperThatRefusesLeavesNoChannelAndNoDescriptor(
-    const ScratchTree &place) {
-  Rig rig(place);
-  auto [ours, theirs] = Pair();
-  rig.channels.Adopt(1, std::move(ours));
-  const int free_before = LowestFree();
-  rig.helper.refuse = EAGAIN;
-  Expect(FailedWith(rig.channels.StartWorker(1, 7), EAGAIN));
-  Expect(rig.channels.ChannelCount() == 0);
-  Expect(LowestFree() == free_before);
-  Expect(rig.channels.AppCount() == 1);
 }
 
 void TestNoDescriptorsForTheChannelIsItsErrnoAndNothingAsked(
@@ -723,7 +703,6 @@ int main(int argc, char **argv) {
       {TestAStartedWorkerHasAChannelAndAHelperRequestWithItsPurpose,
        TestTheHelperGetsACopyOfTheAppAndTheCoreKeepsItsOwn,
        TestAnAppNotAdoptedGivesNoWorker,
-       TestAHelperThatRefusesLeavesNoChannelAndNoDescriptor,
        TestNoDescriptorsForTheChannelIsItsErrnoAndNothingAsked,
        TestNoDescriptorForTheAppCopyIsItsErrnoAndTheChannelIsClosed,
        TestAMessageReachesTheWorkerAndOneForAnotherWorkerDoesNot,

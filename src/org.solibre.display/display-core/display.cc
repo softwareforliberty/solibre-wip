@@ -33,18 +33,19 @@
 #include "drawing/draw_list.h"
 #include "drawing/theme.h"
 #include "protocol/processes.h"
-#include "protocol/seat.h"
 #include "render/cpu_renderer.h"
 #include "shared/devices.h"
 #include "sys/app_socket.h"
 #include "sys/clock.h"
+#include "sys/device_client.h"
 #include "sys/drm.h"
 #include "sys/files.h"
 #include "sys/font_files.h"
+#include "sys/helper_connection.h"
 #include "sys/locations.h"
 #include "sys/loop.h"
 #include "sys/output.h"
-#include "sys/seat_client.h"
+#include "sys/process_client.h"
 #include "sys/worker_channels.h"
 #include "text/fonts.h"
 
@@ -52,25 +53,42 @@ namespace solibre::display {
 
 namespace {
 
-constexpr RetryPolicy kRetry{100, 5000};  // R9
 constexpr std::size_t kFileLimit = 65536;
 constexpr std::string_view kCannotOpenResource = "cannot open resource";
 
-// The seat helper's name in the core's messages, until the two helpers
-// replace it (seat-helper-split).
-constexpr std::string_view kSeat = "seat";
+// Which helper a line is about (R15, R16).
+enum class HelperKind { kDevice, kProcess };
+
+std::string_view NameOf(HelperKind kind) {
+  return kind == HelperKind::kDevice ? "device" : "process";
+}
 
 std::string Reason(int error) { return std::strerror(error); }
 
-// What the seat helper said, as the process helper's interface says it.
-protocol::processes::Reply AsProcesses(const protocol::seat::Reply &reply) {
-  return {static_cast<protocol::processes::ReplyStatus>(reply.status),
-          reply.value};
+// The line of a change a helper's client found, if it is one that ends the core
+// (R16): the helper stopped, or sent what the core rejects.
+std::optional<std::string> ChangeMessage(HelperKind kind,
+                                         const HelperChange &change) {
+  switch (change.kind) {
+    case HelperChange::Kind::kNone:
+      return std::nullopt;
+    case HelperChange::Kind::kProtocolError:
+      return HelperProblemMessage(NameOf(kind), change.problem);
+    case HelperChange::Kind::kEnded:
+    case HelperChange::Kind::kStopped:
+      return LostHelperMessage(NameOf(kind));
+  }
+  return std::nullopt;
 }
 
-protocol::processes::Ended AsProcesses(const protocol::seat::Ended &ended) {
-  return {ended.pid, static_cast<protocol::processes::EndedHow>(ended.how),
-          ended.value};
+// The message of a helper that could not be reached at the start (R15): the
+// protocol error it found, if it did, or the last try's reason.
+template <typename Client>
+std::string UnreachedMessage(HelperKind kind, Client &client, int error) {
+  if (const auto found = ChangeMessage(kind, client.TakeChange())) {
+    return *found;
+  }
+  return CannotReachHelperMessage(NameOf(kind), Reason(error));
 }
 
 // A settings file's text. A file that is there but can't be read is as
@@ -111,12 +129,12 @@ double LoadScale() {
 // One screen device the helper opened, and what the kernel says of it. The
 // `Screen` borrows the descriptor, so it must go first.
 struct Candidate {
-  SeatDevice device;
+  DeviceHandle device;
   Screen screen;
 };
 
 // Ends a candidate's use of its descriptor, and gives it back to the helper.
-void GiveBack(SeatClient &client, Candidate candidate) {
+void GiveBack(DeviceClient &client, Candidate candidate) {
   { const Screen done = std::move(candidate.screen); }
   client.Close(std::move(candidate.device));
 }
@@ -124,7 +142,7 @@ void GiveBack(SeatClient &client, Candidate candidate) {
 // Opens each listed screen device through the helper and reads it. The ones
 // that fail to open or to read are left out; the rest are given, with what the
 // kernel says of each in `infos`, in the same order.
-std::vector<Candidate> OpenCandidates(SeatClient &client,
+std::vector<Candidate> OpenCandidates(DeviceClient &client,
                                       const std::vector<ScreenDevice> &listed,
                                       std::vector<ScreenInfo> &infos) {
   std::vector<Candidate> candidates;
@@ -147,7 +165,7 @@ std::vector<Candidate> OpenCandidates(SeatClient &client,
 // Opens every screen device through the helper (R10), and keeps the one
 // `ChooseScreen` takes, with its connector and mode in `choice`. The others go
 // back to the helper. Gives the fatal message when there is none to keep.
-std::expected<Candidate, std::string> TakeScreen(SeatClient &client,
+std::expected<Candidate, std::string> TakeScreen(DeviceClient &client,
                                                  Choice &choice) {
   const auto listed = ListScreens();
   if (!listed) {
@@ -155,6 +173,13 @@ std::expected<Candidate, std::string> TakeScreen(SeatClient &client,
   }
   std::vector<ScreenInfo> infos;
   std::vector<Candidate> candidates = OpenCandidates(client, *listed, infos);
+  // R16: the device helper's end before the core holds its screen is a stop,
+  // whatever the opens found.
+  client.OnReadable();
+  if (const auto lost =
+          ChangeMessage(HelperKind::kDevice, client.TakeChange())) {
+    return std::unexpected(*lost);
+  }
   const auto chosen = ChooseScreen(infos);
   const std::size_t wanted = chosen ? chosen->screen : candidates.size();
   std::optional<Candidate> kept;
@@ -166,8 +191,7 @@ std::expected<Candidate, std::string> TakeScreen(SeatClient &client,
     }
   }
   if (!chosen || !kept) {
-    return std::unexpected(client.Lost() ? LostHelperMessage(kSeat)
-                                         : NoScreenMessage());
+    return std::unexpected(NoScreenMessage());
   }
   choice = *chosen;
   return *std::move(kept);
@@ -177,7 +201,7 @@ std::expected<Candidate, std::string> TakeScreen(SeatClient &client,
 // when it goes out of scope, however the run ends.
 class KeptScreen {
  public:
-  KeptScreen(SeatClient &client, Candidate candidate)
+  KeptScreen(DeviceClient &client, Candidate candidate)
       : client_(client), candidate_(std::move(candidate)) {}
   ~KeptScreen() { GiveBack(client_, std::move(candidate_)); }
   KeptScreen(const KeptScreen &) = delete;
@@ -189,17 +213,18 @@ class KeptScreen {
   [[nodiscard]] int Fd() const { return candidate_.device.fd.Get(); }
 
  private:
-  SeatClient &client_;
+  DeviceClient &client_;
   Candidate candidate_;
 };
 
 // What runs: the loop's handlers and the frames they ask for.
 class Core {
  public:
-  Core(SeatClient &client, Screen &screen, int screen_fd, DisplayModel &model,
-       WorkerChannels &channels, int app_listener, Input &input,
-       EventLoop &loop)
-      : client_(client),
+  Core(DeviceClient &devices, ProcessClient &processes, Screen &screen,
+       int screen_fd, DisplayModel &model, WorkerChannels &channels,
+       int app_listener, Input &input, EventLoop &loop)
+      : devices_(devices),
+        processes_(processes),
         screen_(screen),
         screen_fd_(screen_fd),
         model_(model),
@@ -218,10 +243,25 @@ class Core {
     if (auto watching = Watch(input_.Fd(), &Core::OnInput); !watching) {
       return watching;
     }
-    if (auto watching = Watch(client_.Fd(), &Core::OnHelper); !watching) {
+    if (auto watching = Watch(app_listener_, &Core::OnApps); !watching) {
       return watching;
     }
-    if (auto watching = Watch(app_listener_, &Core::OnApps); !watching) {
+    // Each helper's socket, and its timer, which times its undecided end and
+    // its tries; the pidfd is watched while an end waits on it.
+    if (auto watching = Watch(devices_.Fd(), &Core::OnDeviceSocket);
+        !watching) {
+      return watching;
+    }
+    if (auto watching = Watch(devices_.TimerFd(), &Core::OnDeviceTimer);
+        !watching) {
+      return watching;
+    }
+    if (auto watching = Watch(processes_.Fd(), &Core::OnProcessSocket);
+        !watching) {
+      return watching;
+    }
+    if (auto watching = Watch(processes_.TimerFd(), &Core::OnProcessTimer);
+        !watching) {
       return watching;
     }
     loop_.OnTimer([this] { Apply(pump_.AfterTimer(Now())); });
@@ -252,32 +292,129 @@ class Core {
     loop_.Stop(1);
   }
 
-  // The helper may be gone behind another error: ask it first, so that the
-  // message says so (R9).
+  // A helper may be gone behind another error: ask both first, so that the
+  // message says so (R16).
   void FailOr(std::string message) {
-    Fail(client_.OnReadable() ? LostHelperMessage(kSeat) : std::move(message));
+    devices_.OnReadable();
+    processes_.OnReadable();
+    HandleChanges();
+    if (!failure_) {
+      Fail(std::move(message));
+    }
   }
 
-  // Gives the model what the helper told: each answer with what it was asked
-  // for, and each process that ended (R18, R20, R47).
-  void TakeSeatEvents() {
-    for (const SeatEvent &event : client_.TakeEvents()) {
-      if (const auto *answer = std::get_if<SeatAnswer>(&event)) {
-        model_.OnProcessReply(answer->purpose, AsProcesses(answer->reply),
-                              Now());
+  // Gives the model what the process helper told: each answer with what it
+  // was asked for, and each process that ended (R18, R20, R47).
+  void TakeProcessEvents() {
+    for (const ProcessEvent &event : processes_.TakeEvents()) {
+      if (const auto *answer = std::get_if<ProcessAnswer>(&event)) {
+        model_.OnProcessReply(answer->purpose, answer->reply, Now());
       } else {
-        model_.OnEnded(AsProcesses(std::get<protocol::seat::Ended>(event)),
-                       Now());
+        model_.OnEnded(std::get<protocol::processes::Ended>(event), Now());
       }
     }
   }
 
-  void OnHelper() {
-    if (client_.OnReadable()) {
-      Fail(LostHelperMessage(kSeat));
+  // What a client found of its helper's connection (R16, R17): a stop or a
+  // protocol error ends the core, and an end that may be a crash moves the
+  // watch from the socket to the helper's process.
+  template <typename Client>
+  void HandleChange(HelperKind kind, Client &client, void (Core::*on_pidfd)()) {
+    const HelperChange change = client.TakeChange();
+    if (change.kind == HelperChange::Kind::kEnded) {
+      loop_.Unwatch(client.Fd());
+      client.SocketUnwatched();
+      if (const auto watching = Watch(client.PidFd(), on_pidfd); !watching) {
+        Fail(FatalMessage("event loop", Reason(watching.error())));
+      }
+    } else if (const auto message = ChangeMessage(kind, change)) {
+      Fail(*message);
+    }
+  }
+
+  void HandleChanges() {
+    HandleChange(HelperKind::kDevice, devices_, &Core::OnDevicePidFd);
+    if (!failure_) {
+      HandleChange(HelperKind::kProcess, processes_, &Core::OnProcessPidFd);
+    }
+  }
+
+  // What the judgement of an undecided end, or a try, came to (R15, R17).
+  template <typename Client>
+  void HandleReached(HelperKind kind, Client &client, const Reached &reached,
+                     void (Core::*on_socket)()) {
+    switch (reached.kind) {
+      case Reached::Kind::kWaiting:
+        return;
+      case Reached::Kind::kCrashed:
+        // The process ended: its pidfd is no longer watched, and the tries
+        // are timed.
+        loop_.Unwatch(client.PidFd());
+        client.PidFdUnwatched();
+        return;
+      case Reached::Kind::kStopped:
+        Fail(LostHelperMessage(NameOf(kind)));
+        return;
+      case Reached::Kind::kGaveUp:
+        Fail(CannotReachHelperMessage(NameOf(kind), Reason(reached.error)));
+        return;
+      case Reached::Kind::kConnected:
+        if (auto watching = Watch(client.Fd(), on_socket); !watching) {
+          Fail(FatalMessage("event loop", Reason(watching.error())));
+        }
+        return;
+    }
+  }
+
+  void OnDevicePidFd() {
+    HandleReached(HelperKind::kDevice, devices_, devices_.OnPidFd(),
+                  &Core::OnDeviceSocket);
+  }
+
+  void OnDeviceTimer() {
+    const Reached reached = devices_.OnTimer();
+    HandleReached(HelperKind::kDevice, devices_, reached,
+                  &Core::OnDeviceSocket);
+    if (!failure_ && reached.kind == Reached::Kind::kConnected) {
+      // R18: every input device is opened again through the new helper. The
+      // releases that follow for keys and buttons held are read as any are.
+      if (const auto reopened = input_.Reopen(); !reopened) {
+        FailOr(FatalMessage("input", reopened.error()));
+        return;
+      }
+      OnInput();
+    }
+  }
+
+  void OnProcessPidFd() {
+    HandleReached(HelperKind::kProcess, processes_, processes_.OnPidFd(),
+                  &Core::OnProcessSocket);
+  }
+
+  void OnProcessTimer() {
+    const Reached reached = processes_.OnTimer();
+    HandleReached(HelperKind::kProcess, processes_, reached,
+                  &Core::OnProcessSocket);
+    if (!failure_ && reached.kind == Reached::Kind::kConnected) {
+      // R19: the first request on the new connection is the claim of what the
+      // core holds.
+      processes_.Claim(model_.HeldProcesses());
+      HandleChanges();
+    }
+  }
+
+  void OnDeviceSocket() {
+    devices_.OnReadable();
+    HandleChanges();
+  }
+
+  void OnProcessSocket() {
+    processes_.OnReadable();
+    HandleChanges();
+    if (failure_) {
       return;
     }
-    TakeSeatEvents();
+    TakeProcessEvents();
     Apply(pump_.AfterInput(Now()));
   }
 
@@ -301,7 +438,11 @@ class Core {
     }
     channels_.Adopt(*app, std::move(connection->fd));
     model_.OnAppAdopted(*app, Now());
-    TakeSeatEvents();
+    HandleChanges();
+    if (failure_) {
+      return;
+    }
+    TakeProcessEvents();
     Apply(pump_.AfterInput(Now()));
   }
 
@@ -320,11 +461,11 @@ class Core {
     for (const InputEvent &event : *events) {
       model_.OnInput(event, Now());
     }
-    if (client_.Lost()) {
-      Fail(LostHelperMessage(kSeat));
+    HandleChanges();
+    if (failure_) {
       return;
     }
-    TakeSeatEvents();
+    TakeProcessEvents();
     Apply(pump_.AfterInput(Now()));
   }
 
@@ -372,7 +513,8 @@ class Core {
     stats_.Attempted(now, written);
   }
 
-  SeatClient &client_;
+  DeviceClient &devices_;
+  ProcessClient &processes_;
   Screen &screen_;
   int screen_fd_;
   DisplayModel &model_;
@@ -493,9 +635,9 @@ std::vector<std::string> ReadStartup() {
   return *std::move(titles);
 }
 
-// What the helper's `hello` lets the core do (R16): empty `workers/`, whose
-// workers the helper has ended, and bind the app socket. The fatal message, or
-// the socket.
+// What the process helper's first claim lets the core do (R21): empty
+// `workers/`, whose workers the helper has ended, and bind the app socket. The
+// fatal message, or the socket.
 std::expected<UniqueFd, std::string> OpenAppSocket() {
   const auto workers = OpenFolder(WorkersFolder());
   if (!workers) {
@@ -525,7 +667,8 @@ struct RunInputs {
 
 // Sets the screen's mode, opens the keyboards and the loop, and runs the
 // model until the loop ends. The fatal message, or nothing for a SIGTERM.
-std::optional<std::string> RunOn(SeatClient &client, KeptScreen &kept,
+std::optional<std::string> RunOn(DeviceClient &devices,
+                                 ProcessClient &processes, KeptScreen &kept,
                                  RunInputs &inputs, int app_listener,
                                  Theme theme, Fonts &fonts) {
   Screen &screen = kept.Display();
@@ -538,7 +681,7 @@ std::optional<std::string> RunOn(SeatClient &client, KeptScreen &kept,
   if (!keymap) {
     return keymap.error();
   }
-  auto input = Input::Open(client, **keymap);
+  auto input = Input::Open(devices, **keymap);
   if (!input) {
     return FatalMessage("input", input.error());
   }
@@ -549,13 +692,13 @@ std::optional<std::string> RunOn(SeatClient &client, KeptScreen &kept,
   const PixelTarget first = screen.Target(0);
   const ScreenGeometry geometry{first.width, first.height, inputs.scale};
   WorkerChannels channels(
-      client, **loop, std::move(inputs.parcel),
+      processes, **loop, std::move(inputs.parcel),
       RuntimePlaces{WorkersFolder(), CoreFolder(), WindowsFile()});
   DisplayModel model(geometry, std::move(theme), fonts, channels, channels);
   channels.SetEvents(model);
   model.SetStartup(std::move(inputs.startup));
-  Core core(client, screen, kept.Fd(), model, channels, app_listener, **input,
-            **loop);
+  Core core(devices, processes, screen, kept.Fd(), model, channels,
+            app_listener, **input, **loop);
   if (const auto started = core.Start(); !started) {
     return FatalMessage("event loop", Reason(started.error()));
   }
@@ -566,6 +709,8 @@ std::optional<std::string> RunOn(SeatClient &client, KeptScreen &kept,
 }  // namespace
 
 std::optional<std::string> RunDisplay() {
+  // R15: both helpers are tried for 10 seconds from here.
+  const double started_at = NowMs();
   RunInputs inputs;
   inputs.scale = RoundedScale(LoadScale());
   inputs.keyboard = LoadKeyboardSettings();
@@ -589,23 +734,37 @@ std::optional<std::string> RunDisplay() {
     return FatalMessage("theme", Reason(parcel.error()));
   }
   inputs.parcel = *std::move(parcel);
-  auto client = SeatClient::Connect(HelperSocket(), kRetry);
-  if (!client) {
-    return CannotReachHelperMessage(kSeat, Reason(client.error()));
+  auto devices = DeviceClient::Create(DeviceSocket());
+  if (!devices) {
+    return FatalMessage("timer", Reason(devices.error()));
   }
-  // The helper's `hello` has arrived (R16).
+  auto processes = ProcessClient::Create(ProcessSocket());
+  if (!processes) {
+    return FatalMessage("timer", Reason(processes.error()));
+  }
+  if (const auto reached = (*devices)->ConnectAtStart(started_at); !reached) {
+    return UnreachedMessage(HelperKind::kDevice, **devices, reached.error());
+  }
+  if (const auto reached = (*processes)->StartAtStart(started_at); !reached) {
+    return UnreachedMessage(HelperKind::kProcess, **processes, reached.error());
+  }
+  // A process helper that ends is survived from its first claim's reply on.
+  (*processes)->Survive();
+  // The first claim's reply has arrived (R21).
   const auto listener = OpenAppSocket();
   if (!listener) {
     return listener.error();
   }
   inputs.startup = ReadStartup();
-  auto taken = TakeScreen(**client, inputs.choice);
+  auto taken = TakeScreen(**devices, inputs.choice);
   if (!taken) {
     return taken.error();
   }
-  KeptScreen kept(**client, *std::move(taken));
-  return RunOn(**client, kept, inputs, listener->Get(), std::move(theme->theme),
-               *fonts);
+  KeptScreen kept(**devices, *std::move(taken));
+  // R16: from now a crash of the device helper is survived.
+  (*devices)->Survive();
+  return RunOn(**devices, **processes, kept, inputs, listener->Get(),
+               std::move(theme->theme), *fonts);
 }
 
 }  // namespace solibre::display

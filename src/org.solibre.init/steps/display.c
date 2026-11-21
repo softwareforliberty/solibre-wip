@@ -16,7 +16,7 @@
 #define SERVICE_UMASK 022
 #define KMSG_NAME "kmsg" // the kernel log, under the devices folder
 
-/* What differs between the two: the program, the identity and the words. */
+/* What differs between the three: the program, the identity and the words. */
 struct program {
 	const char *command;
 	const char *text;
@@ -25,8 +25,10 @@ struct program {
 };
 
 static const struct program PROGRAMS[DISPLAY_COUNT] = {
-	[DISPLAY_HELPER] = { SOLIBRE_SEAT_HELPER_COMMAND, "the seat helper", 0,
-			     0 },
+	[DISPLAY_DEVICE_HELPER] = { SOLIBRE_DEVICE_HELPER_COMMAND,
+				    "the device helper", 0, 0 },
+	[DISPLAY_PROCESS_HELPER] = { SOLIBRE_PROCESS_HELPER_COMMAND,
+				     "the process helper", 0, 0 },
 	[DISPLAY_CORE] = { SOLIBRE_DISPLAY_CORE_COMMAND, "the display core",
 			   SOLIBRE_IDENTITY_DISPLAY_UID,
 			   SOLIBRE_IDENTITY_DISPLAY_GID },
@@ -86,10 +88,28 @@ void display_step_start(const struct pid1 *p, struct display *d,
 	display_started(d, which, (long)pid, now_ms);
 }
 
-bool display_step_ended(const struct pid1 *p, struct display *d, pid_t pid,
-			long long now_ms)
+/* R22: an end by a signal leaves a line in the kernel log; an exit none. */
+static void log_signal(const struct display *d, pid_t pid, int signal)
 {
-	enum display_end end = display_ended(d, (long)pid, now_ms);
+	enum display_which which;
+	char kmsg[PATH_BYTES];
+
+	if (signal == 0 || !display_find(d, (long)pid, &which))
+		return;
+	if (path_join(kmsg, sizeof(kmsg), SOLIBRE_PATH_VIRTUAL_DEVICES,
+		      KMSG_NAME))
+		return;
+	console_log(kmsg, "%s ended by signal %d", PROGRAMS[which].text,
+		    signal);
+}
+
+bool display_step_ended(const struct pid1 *p, struct display *d, pid_t pid,
+			int signal, long long now_ms)
+{
+	enum display_end end;
+
+	log_signal(d, pid, signal);
+	end = display_ended(d, (long)pid, now_ms);
 
 	if (end == DISPLAY_FAILED)
 		announce_failure(p);
@@ -103,13 +123,13 @@ void display_step_signal(struct display *d, enum display_which which)
 }
 
 void display_step_end_leftovers(const struct pid1 *p, struct display *d,
-				enum display_which which, long long now_ms)
+				long long now_ms)
 {
 	static const uid_t DISPLAY_ONLY[] = { SOLIBRE_IDENTITY_DISPLAY_UID };
 	static const uid_t ALL[] = { SOLIBRE_IDENTITY_DISPLAY_UID,
 				     SOLIBRE_IDENTITY_DISPLAY_WORKER_UID,
 				     SOLIBRE_IDENTITY_APP_UID };
-	bool all = display_end_all(d, which);
+	bool all = display_end_all(d);
 	int remaining =
 		all ? sweep_end_uids(ALL, sizeof(ALL) / sizeof(ALL[0])) :
 		      sweep_end_uids(DISPLAY_ONLY, 1);

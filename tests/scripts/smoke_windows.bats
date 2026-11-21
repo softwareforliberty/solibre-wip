@@ -104,8 +104,8 @@ qmp::button() { echo "button $1" >>"${work}/qmp"; }
 }
 
 # Runs the line the rest sends to the guest over a folder that holds a core
-# and a helper that began `$1` clock ticks after boot, at 1200.50 seconds of
-# uptime, with no waiting.
+# and both helpers that began `$1` clock ticks after boot, at 1200.50 seconds
+# of uptime, with no waiting.
 rest_in_a_guest() {
   step_has_line() { :; }
   smoke::rest_display || true
@@ -114,10 +114,12 @@ rest_in_a_guest() {
   echo "1200.50 100.00" >"${work}/proc-uptime"
   mkdir -p "${work}/proc"
   cp "${work}/proc-uptime" "${work}/proc/uptime"
-  # The core is pid 7 and the helper pid 8, both begun at tick `$1`.
-  for pid in 7 8; do
+  # The core is pid 7, the device helper pid 8 and the process helper pid 9,
+  # all begun at tick `$1`.
+  for pid in 7 8 9; do
     name=display-core
-    [[ "${pid}" -eq 8 ]] && name=seat-helper
+    [[ "${pid}" -eq 8 ]] && name=device-helper
+    [[ "${pid}" -eq 9 ]] && name=process-helper
     mkdir -p "${work}/proc/${pid}"
     echo "${name}" >"${work}/proc/${pid}/comm"
     echo "${pid} (x) S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 $1 0" \
@@ -126,11 +128,11 @@ rest_in_a_guest() {
   run bash -c "sleep() { :; }; ${line//\/virtual\/processes/${work}/proc}"
 }
 
-@test "the rest waits until the core and the helper have run 11 seconds, in clock ticks" {
+@test "the rest waits until the core and the helpers have run 11 seconds, in clock ticks" {
   # Started at 1189.50 seconds: it has run exactly 1100 ticks.
   rest_in_a_guest 118950
   [[ "${output}" == *rested* ]]
-  grep -q 'display-core seat-helper' "${work}/lines"
+  grep -q 'display-core device-helper process-helper' "${work}/lines"
 }
 
 @test "the rest does not pass a core or helper that has run less than 11 seconds" {

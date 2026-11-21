@@ -62,7 +62,9 @@ setup_file() {
   stand_in_display_core "${template}"
   stand_in_display_worker "${template}"
   stand_in_test_client "${template}"
-  (cd "${template}" && build) >/dev/null 2>&1
+  # The edition ships the two helpers and not the seat helper, which the full
+  # build therefore skips: its tests need it built by its goal.
+  (cd "${template}" && build && seat_helper) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
   rm -rf "${TREE}"
@@ -529,6 +531,8 @@ build() {
     -o "${kernel}/arch/x86/boot/bzImage" -o "${kernel}/usr/gen_init_cpio" \
     UDEV_LINK_LIBS=-nostdlib "GUICHECK_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "SEAT_LINK_LIBS=-nostdlib -Wl,-e,main" \
+    "DEVICE_LINK_LIBS=-nostdlib -Wl,-e,main" \
+    "PROCESS_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "DISPLAY_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "WORKER_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "CLIENT_LINK_LIBS=-nostdlib -Wl,-e,main" "$@" 2>&1
@@ -651,11 +655,13 @@ no_steps() {
   no_steps
 }
 
-# Covers: display-core R47, R50, R57
+# Covers: display-core R47, R50, R57; seat-helper-split R28
 @test "the edition holds the display's bundle at its place, and the disk its settings file" {
   stage=build/obj/edition/services/org.solibre.display
   [[ "$(stat -c %a "${stage}/display-core")" == 755 ]]
-  [[ "$(stat -c %a "${stage}/seat-helper")" == 755 ]]
+  [[ "$(stat -c %a "${stage}/device-helper")" == 755 ]]
+  [[ "$(stat -c %a "${stage}/process-helper")" == 755 ]]
+  [[ ! -e "${stage}/seat-helper" ]]
   [[ "$(stat -c %a "${stage}/manifest.kdl")" == 644 ]]
   [[ "$(stat -c %a "${stage}/themes/solibre.kdl")" == 644 ]]
   cmp build/obj/bundles/org.solibre.display/display-core "${stage}/display-core"
