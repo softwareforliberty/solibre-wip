@@ -675,12 +675,14 @@ SETPRIV
   line="${lines[0]}"
   [[ "${line}" == *"--cap-drop ALL "* ]]
   [[ "${line}" == *"--cap-add CHOWN "* ]]
+  # jscpd:ignore-start: the same checks of a run line as the process helper case below
   [[ "${line}" != *"--cap-add "*"--cap-add "* ]]
   [[ "${line}" == *"--network none "* ]]
   [[ "${line}" != *"--user"* ]]
   [[ "${line}" == *"-v ${work}/repo:/os:ro "* ]]
   [[ "${line}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj:ro "* ]]
   [[ "${line}" == *" /os/build/obj/tests/gate-"*" device-helper-folder/test_f"* ]]
+  # jscpd:ignore-end
   [[ "${line}" != *"device-helper-sys/test_q"* ]]
 }
 

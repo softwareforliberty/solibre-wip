@@ -323,6 +323,10 @@ void TestASigkillIsJudgedACrashAndTheTriesRunFiveSecondsFromIt(
   // No helper listens now: each try fails, to 5 seconds from the crash.
   Reached reached = connection.OnTimer();
   Expect(reached.kind == Kind::kWaiting);
+  // A timer that fires before the next try is due is armed again for what is
+  // left of the 100 ms, not for the time on the clock added to it.
+  Expect(connection.OnTimer().kind == Kind::kWaiting);
+  Expect(ReadableWithin(connection.TimerFd(), 1000));
   int tries = 0;
   while (reached.kind == Kind::kWaiting && tries < 100) {
     clock.Pass(100);
@@ -424,6 +428,11 @@ void TestAnEarlyTimerWaitsOutTheRestOfTheSecond(const ScratchTree &tree) {
   Expect(connection.Ended(drained.stopping) == HelperChange::Kind::kEnded);
   clock.Set(500);
   Expect(connection.OnTimer().kind == Kind::kWaiting);
+  // The timer is armed again for what is left of the second: 10 ms here, not
+  // the time since the second began added to it.
+  clock.Set(990);
+  Expect(connection.OnTimer().kind == Kind::kWaiting);
+  Expect(ReadableWithin(connection.TimerFd(), 500));
   clock.Set(1000);
   Expect(connection.OnTimer().kind == Kind::kStopped);
 }

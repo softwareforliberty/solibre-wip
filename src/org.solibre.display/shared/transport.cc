@@ -93,6 +93,29 @@ UniqueFd NewSocket(int flags) {
   return UniqueFd(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | flags, 0));
 }
 
+// A new socket given the address of `path` by `apply`, `::bind` or
+// `::connect`; closed again when `apply` fails.
+std::expected<UniqueFd, int> OpenAndApply(std::string_view path,
+                                          bool non_blocking,
+                                          int (*apply)(int, const sockaddr *,
+                                                       socklen_t)) {
+  const auto address = AddressOf(path);
+  if (!address) {
+    return std::unexpected(address.error());
+  }
+  UniqueFd socket = NewSocket(non_blocking ? SOCK_NONBLOCK : 0);
+  if (!socket.Valid()) {
+    return std::unexpected(errno);
+  }
+  // Both calls take the generic address type.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+  const auto *generic = reinterpret_cast<const sockaddr *>(&*address);
+  if (apply(socket.Get(), generic, sizeof *address) != 0) {
+    return std::unexpected(errno);
+  }
+  return socket;
+}
+
 }  // namespace
 
 std::expected<std::optional<Incoming>, int> Receive(int fd,
@@ -153,40 +176,12 @@ std::expected<void, int> Send(int fd, const Outgoing &outgoing) {
 // NOLINTEND(misc-include-cleaner)
 
 std::expected<UniqueFd, int> BindAt(std::string_view path, bool non_blocking) {
-  const auto address = AddressOf(path);
-  if (!address) {
-    return std::unexpected(address.error());
-  }
-  UniqueFd socket = NewSocket(non_blocking ? SOCK_NONBLOCK : 0);
-  if (!socket.Valid()) {
-    return std::unexpected(errno);
-  }
-  // bind takes the generic address type.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-  const auto *generic = reinterpret_cast<const sockaddr *>(&*address);
-  if (::bind(socket.Get(), generic, sizeof *address) != 0) {
-    return std::unexpected(errno);
-  }
-  return socket;
+  return OpenAndApply(path, non_blocking, ::bind);
 }
 
 std::expected<UniqueFd, int> ConnectTo(std::string_view path,
                                        bool non_blocking) {
-  const auto address = AddressOf(path);
-  if (!address) {
-    return std::unexpected(address.error());
-  }
-  UniqueFd socket = NewSocket(non_blocking ? SOCK_NONBLOCK : 0);
-  if (!socket.Valid()) {
-    return std::unexpected(errno);
-  }
-  // connect takes the generic address type.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-  const auto *generic = reinterpret_cast<const sockaddr *>(&*address);
-  if (::connect(socket.Get(), generic, sizeof *address) != 0) {
-    return std::unexpected(errno);
-  }
-  return socket;
+  return OpenAndApply(path, non_blocking, ::connect);
 }
 
 std::expected<UniqueFd, int> ListenAt(std::string_view path,

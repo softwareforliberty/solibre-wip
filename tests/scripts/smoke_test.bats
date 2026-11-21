@@ -191,7 +191,8 @@ frame_times_reply() {
 # the device helper, the process helper, the test clients and the workers. The
 # helpers' pids change as the steps kill them, and Two's worker's as it is
 # killed. FAKE_CORE_MOVES puts the core's pid elsewhere once a helper has been
-# killed.
+# killed. FAKE_DEVICE_MOVES gives the device helper a new pid with the process
+# helper's kill.
 display_pids_reply() {
   local device process two core=42
   device="$(cat "${FAKE_DIR}/device" 2>/dev/null || echo 55)"
@@ -380,6 +381,7 @@ while read -r -N1 ch <&4; do
       ;;
     *'kill -9 57;'*$'\r')
       echo 58 >"${FAKE_DIR}/process"
+      [ -z "${FAKE_DEVICE_MOVES:-}" ] || echo 59 >"${FAKE_DIR}/device"
       reply "helpers 57 ${FAKE_NEW_HELPER-58}"
       ;;
     *'ended by signal '*$'\r') reply "${FAKE_NO_SIGNAL_LINE-found}" ;;
@@ -703,6 +705,7 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
     "relative move" "button hover" "button click" "typing" "keyboard hotplug"
     "frame time" "idle core" "display restarts" "seat restarts"
     "display falls back" "root listing after display" "powers off")
+  # jscpd:ignore-start: the order check that the helper rows case repeats with its own labels
   local previous=-1 position label
   for label in "${labels[@]}"; do
     [[ "${output}" == *"  PASS  ${label}"* ]]
@@ -710,6 +713,7 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
     ((position > previous))
     previous="${position}"
   done
+  # jscpd:ignore-end
 }
 
 # Covers: console-shell R37
@@ -2070,6 +2074,9 @@ abs_at() {
 
   FAKE_BOTH_HELPERS=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  device helper killed"* ]]
+
+  FAKE_DEVICE_MOVES=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  process helper killed"* ]]
 }
 
 # Covers: seat-helper-split R22, R34

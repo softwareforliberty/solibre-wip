@@ -533,11 +533,27 @@ void TestAServedHelperOpensClosesAcceptsAgainAndStopsOnSigterm(
   Expect(::lstat(socket.c_str(), &gone) != 0 && errno == ENOENT);
 }
 
+// Whether this process holds `CAP_SYS_PTRACE` (capability 19), which lets it
+// open any process's `environ`, dumpable or not.
+bool HoldsPtraceCapability() {
+  std::ifstream status("/proc/self/status");
+  std::string line;
+  while (std::getline(status, line)) {
+    if (line.starts_with("CapEff:")) {
+      constexpr int kCapSysPtrace = 19;
+      const auto effective = std::stoull(line.substr(7), nullptr, 16);
+      return ((effective >> kCapSysPtrace) & 1U) != 0;
+    }
+  }
+  return false;
+}
+
 // R5: the helper is not dumpable once it is sandboxed, so the process helper
 // cannot read it with `ptrace` or `pidfd_getfd`. The parent compares a child
 // that is dumpable with one that entered the sandbox, by whether it can open
 // the child's `environ`, which the kernel allows for a non-dumpable process
-// only with `CAP_SYS_PTRACE`; with that power both open, and nothing is shown.
+// only with `CAP_SYS_PTRACE`; with that power both open, so the case is
+// skipped.
 void TestTheHelperIsNotDumpableOnceItIsSandboxed(const ScratchTree &tree) {
   MakeTheMachine(tree);
   const Pipe plain_ready = MakePipe();
@@ -583,6 +599,10 @@ void TestTheHelperIsNotDumpableOnceItIsSandboxed(const ScratchTree &tree) {
     return;
   }
   Expect(status == 0);
+  if (HoldsPtraceCapability()) {
+    std::puts("skipped: this process holds CAP_SYS_PTRACE");
+    return;
+  }
   if (!plain_read) {
     std::puts("skipped: this process cannot read a dumpable child's environ");
     return;

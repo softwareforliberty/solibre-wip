@@ -171,6 +171,19 @@ HelperBody SendsAReplyAfterStopping() {
   };
 }
 
+// Greets, waits for a request, answers it with `stopping` and then a reply,
+// and runs on.
+HelperBody SendsAReplyAfterStoppingToARequest() {
+  return [](const ListeningHelper &helper) {
+    const UniqueFd connection = AcceptCore(helper);
+    Greet<DevicesInterface>(connection);
+    solibre::display::WaitReadable(connection.Get());
+    solibre::display::SendOutgoing(connection, StoppingPacket());
+    Reply(connection, devices::ReplyStatus::kOk, 0);
+    RunOn();
+  };
+}
+
 // Greets, sends bytes no decoder accepts, and runs on.
 HelperBody SendsGarbage() {
   return [](const ListeningHelper &helper) {
@@ -509,6 +522,19 @@ void TestAMessageAfterStoppingIsAProtocolError(const ScratchTree &tree) {
   Expect(change.problem == "a message after stopping");
 }
 
+// R16: a reply that follows `stopping` while a request waits for its answer is
+// not the answer.
+void TestAReplyAfterStoppingIsNotTheAnswerToARequest(const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/devices";
+  const ForkedHelper helper(path, 4, SendsAReplyAfterStoppingToARequest());
+  const auto client = Connected(path);
+  Expect(FailedWith(client->Open("/virtual/devices/dri/card0", kReadWrite),
+                    EPROTO));
+  const HelperChange change = client->TakeChange();
+  Expect(change.kind == Change::kProtocolError);
+  Expect(change.problem == "a message after stopping");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -528,10 +554,12 @@ int main(int argc, char **argv) {
        TestAReplyNotInBy250MillisecondsIsAProtocolError,
        TestAHelperThatStopsWithAnOpenUnreadIsJudgedAStop,
        TestAnEndBeforeTheScreenIsHeldIsAStopWhateverTheHelperDid,
-       TestAFailedSendFindsTheEnd, TestAnEndIsFoundOnceWhateverReadsFollow,
+       TestAFailedSendFindsTheEnd,
+       TestAnEndIsFoundOnceWhateverReadsFollow,
        TestOnReadableTakesStoppingAndTheEnd,
        TestAMessageNobodyAskedForIsAProtocolError,
        TestAPacketTheDecoderRejectsIsAProtocolError,
-       TestAMessageAfterStoppingIsAProtocolError});
+       TestAMessageAfterStoppingIsAProtocolError,
+       TestAReplyAfterStoppingIsNotTheAnswerToARequest});
   return check_status();
 }

@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -154,6 +155,20 @@ class HelperConnection final : public HelperConnectionBase {
     }
     return HelperConnection(std::move(path), *std::move(timer),
                             clock != nullptr ? *clock : SystemClock());
+  }
+
+  /// The client that `make` builds around a connection to `path`, or the
+  /// errno when the connection's timer cannot be made. `make` returns the
+  /// client as the client's own code does, since its constructor is private,
+  /// which `std::make_unique` cannot reach.
+  template <typename Client, typename Make>
+  [[nodiscard]] static std::expected<std::unique_ptr<Client>, int> CreateClient(
+      std::string path, Clock *clock, Make make) {
+    auto connection = Create(std::move(path), clock);
+    if (!connection) {
+      return std::unexpected(connection.error());
+    }
+    return make(*std::move(connection));
   }
 
   /// The next message, waiting up to `within` for it.

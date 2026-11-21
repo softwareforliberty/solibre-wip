@@ -37,13 +37,11 @@ constexpr std::chrono::milliseconds kReplyWait{250};
 
 std::expected<std::unique_ptr<DeviceClient>, int> DeviceClient::Create(
     std::string path, Clock *clock) {
-  auto connection = Connection::Create(std::move(path), clock);
-  if (!connection) {
-    return std::unexpected(connection.error());
-  }
-  // The constructor is private, which `std::make_unique` cannot reach.
-  return std::unique_ptr<DeviceClient>(
-      new DeviceClient(*std::move(connection)));
+  return Connection::CreateClient<DeviceClient>(
+      std::move(path), clock, [](Connection connection) {
+        return std::unique_ptr<DeviceClient>(
+            new DeviceClient(std::move(connection)));
+      });
 }
 
 std::expected<void, int> DeviceClient::ConnectAtStart(double started_at) {

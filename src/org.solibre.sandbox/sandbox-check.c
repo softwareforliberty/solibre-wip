@@ -174,8 +174,10 @@ static bool refused(const struct place *place, int flags)
 	return !opens(place, flags) && errno == EACCES;
 }
 
-/* Whether every path the case tests opens as it should, before the rules
- * (@want true) or is refused after them (@want false). */
+/*
+ * Whether every path the case tests opens as it should, before the rules
+ * (@want true) or is refused after them (@want false).
+ */
 static bool tested_paths_are(bool want)
 {
 	bool ok = true;

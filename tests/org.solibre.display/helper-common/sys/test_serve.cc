@@ -91,6 +91,7 @@ class ScriptedService final : public Service {
   std::function<Reaction(int)> on_watched;
   std::function<Reaction()> on_stopping;
   std::function<void()> on_ended;
+  std::function<void()> on_delivered;
   std::vector<int> watched;
   // Whether `Delivered` is recorded, which follows every reaction that is not
   // an end; the cases about it say so.
@@ -109,6 +110,9 @@ class ScriptedService final : public Service {
   void Delivered(bool sent) override {
     if (track_delivery) {
       events.emplace_back(sent ? "delivered" : "not delivered");
+    }
+    if (on_delivered) {
+      on_delivered();
     }
   }
   std::vector<int> Watched() override { return watched; }
@@ -399,6 +403,35 @@ void TestThePeersEndEndsTheConnectionAndTheLoopAcceptsAgain(
   Expect(SeesEnd(second));
 }
 
+// A peer that closes with the helper's packet unread gives the helper's read
+// an error that is not a try again, which ends the connection like a close.
+void TestAReadErrorEndsTheConnectionAndTheLoopAcceptsAgain(
+    const ScratchTree &tree) {
+  Harness harness(tree);
+  ScriptedService service;
+  UniqueFd first = ConnectWithLimit(harness.path);
+  const UniqueFd second = ConnectWithLimit(harness.path);
+  int greeted = 0;
+  service.on_hello = [&] {
+    if (++greeted == 1) {
+      return Sending("unread");
+    }
+    Expect(::raise(SIGTERM) == 0);
+    return Reaction{};
+  };
+  // The greeting has been sent: the first peer goes without reading it.
+  int delivered = 0;
+  service.on_delivered = [&] {
+    if (++delivered == 1) {
+      first.Reset();
+    }
+  };
+  const auto end = harness.Run(service);
+  Expect(end.has_value());
+  Expect(Events(service, {"hello", "ended", "hello", "stopping", "ended"}));
+  Expect(SeesEnd(second));
+}
+
 void TestAWatchedDescriptorReachesTheServiceWithOrWithoutAConnection(
     const ScratchTree &tree) {
   Harness harness(tree);
@@ -485,6 +518,7 @@ int main(int argc, char **argv) {
                 TestAFatalReactionGivesFatalPrintsItsLinesAndEndsNothing,
                 TestARejectedPacketEndsTheConnectionAndTheLoopAcceptsAgain,
                 TestThePeersEndEndsTheConnectionAndTheLoopAcceptsAgain,
+                TestAReadErrorEndsTheConnectionAndTheLoopAcceptsAgain,
                 TestAWatchedDescriptorReachesTheServiceWithOrWithoutAConnection,
                 TestAWatchedDescriptorIsServedInTheRoundOfAPacket,
                 TestAWatchedReactionWithAConnectionIsSentThere});

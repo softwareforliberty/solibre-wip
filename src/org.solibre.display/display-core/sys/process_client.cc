@@ -52,13 +52,11 @@ std::expected<Outgoing, EncodeError> Encoded(const ProcessRequest &request) {
 
 std::expected<std::unique_ptr<ProcessClient>, int> ProcessClient::Create(
     std::string path, Clock *clock) {
-  auto connection = Connection::Create(std::move(path), clock);
-  if (!connection) {
-    return std::unexpected(connection.error());
-  }
-  // The constructor is private, which `std::make_unique` cannot reach.
-  return std::unique_ptr<ProcessClient>(new ProcessClient(
-      *std::move(connection), clock != nullptr ? *clock : SystemClock()));
+  return Connection::CreateClient<ProcessClient>(
+      std::move(path), clock, [clock](Connection connection) {
+        return std::unique_ptr<ProcessClient>(new ProcessClient(
+            std::move(connection), clock != nullptr ? *clock : SystemClock()));
+      });
 }
 
 std::expected<void, int> ProcessClient::StartAtStart(double started_at) {

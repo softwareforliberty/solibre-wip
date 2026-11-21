@@ -1,9 +1,10 @@
 /*
  * The display supervisor's decisions (display-core R32 to R37,
- * seat-helper-split R22 to R25): when to start the device helper, the process helper and the
- * display core, when a run of quick ends is a display failure, what follows
- * one, and when to end the leftover processes of the display identities
- * (scene-workers R52 to R54). Pure: no I/O, no clock, no allocation.
+ * seat-helper-split R22 to R25): when to start the device helper, the process
+ * helper and the display core, when a run of quick ends is a display failure,
+ * what follows one, and when to end the leftover processes of the display
+ * identities (scene-workers R52 to R54). Pure: no I/O, no clock, no
+ * allocation.
  */
 #ifndef CORE_DISPLAY_H
 #define CORE_DISPLAY_H

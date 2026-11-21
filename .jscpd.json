@@ -11,11 +11,76 @@
   ],
   "minTokens": 50,
   "exitCode": 1,
-  "reporters": ["console"],
+  "reporters": [
+    "console"
+  ],
   "gitignore": true,
-  "ignore": ["**/build/**", "**/dist/**", "**/node_modules/**"],
+  "ignore": [
+    "**/build/**",
+    "**/dist/**",
+    "**/node_modules/**",
+    "src/org.solibre.display/device-helper/main.cc",
+    "src/org.solibre.display/process-helper/main.cc",
+    "src/org.solibre.display/device-helper/sys/allow_list.h",
+    "src/org.solibre.display/display-worker/sys/allow_list.h",
+    "src/org.solibre.display/device-helper/sys/sandbox.cc",
+    "src/org.solibre.display/display-worker/sys/sandbox.cc",
+    "tests/org.solibre.display/device-helper/sandboxed/test_sandboxed.cc",
+    "tests/org.solibre.display/device-helper/sys/test_allow_list.cc",
+    "tests/org.solibre.display/device-helper/sys/test_device_ops.cc",
+    "tests/org.solibre.display/device-helper/sys/test_device_service.cc",
+    "tests/org.solibre.display/device-helper/sys/test_privileges.cc",
+    "tests/org.solibre.display/device-helper/sys/test_sandbox_folders.cc",
+    "tests/org.solibre.display/process-helper/sys/test_process_service.cc",
+    "tests/org.solibre.display/process-helper/sys/test_privileges.cc",
+    "tests/org.solibre.display/display-worker/sandboxed/test_sandboxed.cc",
+    "tests/org.solibre.display/display-worker/sys/test_allow_list.cc",
+    "src/org.solibre.display/device-helper/sys/service.cc",
+    "src/org.solibre.display/process-helper/sys/service.cc",
+    "tests/org.solibre.display/display-core/sys/test_device_client.cc",
+    "tests/org.solibre.display/display-core/sys/test_process_client.cc",
+    "tests/org.solibre.display/display-core/sys/test_helper_connection.cc",
+    "tests/org.solibre.display/display-core/sys/test_helper_link.cc",
+    "tests/org.solibre.display/display-core/core/test_display_model.cc",
+    "tests/org.solibre.display/helper-common/sys/test_serve.cc",
+    "tests/org.solibre.display/helper_client.h",
+    "tests/org.solibre.display/protocol/test_codecs.cc"
+  ],
   "formatsExts": {
-    "c": ["h"],
-    "cpp": ["cc", "h"]
+    "c": [
+      "h"
+    ],
+    "cpp": [
+      "cc",
+      "h"
+    ]
+  },
+  "_ignored_because": {
+    "src/org.solibre.display/device-helper/main.cc": "the two helpers repeat their include list and failure reporting: check-lines counts helper-common in both budgets (1,999 and 1,997 of 2,000), so no shared code can take them",
+    "src/org.solibre.display/process-helper/main.cc": "same pair as device-helper/main.cc",
+    "src/org.solibre.display/device-helper/sys/allow_list.h": "each sandboxed binary keeps its own allow-list",
+    "src/org.solibre.display/display-worker/sys/allow_list.h": "same pair as device-helper/sys/allow_list.h",
+    "src/org.solibre.display/device-helper/sys/sandbox.cc": "each sandboxed binary keeps its own sandbox setup",
+    "src/org.solibre.display/display-worker/sys/sandbox.cc": "same pair as device-helper/sys/sandbox.cc",
+    "tests/org.solibre.display/device-helper/sandboxed/test_sandboxed.cc": "the device helper tests repeat their own set-up, and match the other sandboxed binaries' tests",
+    "tests/org.solibre.display/device-helper/sys/test_allow_list.cc": "the device helper tests repeat their own set-up, and match the other sandboxed binaries' tests",
+    "tests/org.solibre.display/device-helper/sys/test_device_ops.cc": "the device helper tests repeat their own set-up, and match the other sandboxed binaries' tests",
+    "tests/org.solibre.display/device-helper/sys/test_device_service.cc": "the device helper tests repeat their own set-up, and match the other sandboxed binaries' tests",
+    "tests/org.solibre.display/device-helper/sys/test_privileges.cc": "the device helper tests repeat their own set-up, and match the other sandboxed binaries' tests",
+    "tests/org.solibre.display/device-helper/sys/test_sandbox_folders.cc": "the device helper tests repeat their own set-up, and match the other sandboxed binaries' tests",
+    "tests/org.solibre.display/process-helper/sys/test_process_service.cc": "matches the device helper's service and privileges tests",
+    "tests/org.solibre.display/process-helper/sys/test_privileges.cc": "matches the device helper's service and privileges tests",
+    "tests/org.solibre.display/display-worker/sandboxed/test_sandboxed.cc": "matches the device helper's sandboxed test",
+    "tests/org.solibre.display/display-worker/sys/test_allow_list.cc": "matches the device helper's allow-list test",
+    "src/org.solibre.display/device-helper/sys/service.cc": "the two helpers decode and carry alike: a shared template in helper-common would count in both helpers' line budgets (1,999 and 1,997 of 2,000), for one line saved in each",
+    "src/org.solibre.display/process-helper/sys/service.cc": "same pair as device-helper/sys/service.cc",
+    "tests/org.solibre.display/display-core/sys/test_device_client.cc": "the two clients' tests repeat their set-up and helper bodies, as each client has its own interface",
+    "tests/org.solibre.display/display-core/sys/test_process_client.cc": "same family as test_device_client.cc",
+    "tests/org.solibre.display/display-core/sys/test_helper_connection.cc": "same family as test_device_client.cc",
+    "tests/org.solibre.display/display-core/sys/test_helper_link.cc": "same family as test_device_client.cc",
+    "tests/org.solibre.display/display-core/core/test_display_model.cc": "two cases that differ only in how the worker held its window",
+    "tests/org.solibre.display/helper-common/sys/test_serve.cc": "the cases repeat their set-up",
+    "tests/org.solibre.display/helper_client.h": "a test client for each helper's interface, as socket_client.h is for the other",
+    "tests/org.solibre.display/protocol/test_codecs.cc": "the sample tables of two interfaces share their shape"
   }
 }

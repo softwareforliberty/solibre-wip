@@ -481,10 +481,10 @@ Added to `sandbox.h` (R36), with `sandbox_restrict_paths` marked
 
 ```c
 #define SANDBOX_MAX_PATH_RULES 8
-#define SANDBOX_PATH_READ   0x1u /* read files; list folders */
-#define SANDBOX_PATH_WRITE  0x2u /* write files */
-#define SANDBOX_PATH_DEVICE 0x4u /* ioctl on device files */
-#define SANDBOX_PATH_REMOVE 0x8u /* remove a file from a folder */
+#define SANDBOX_PATH_READ   0x1U /* read files; list folders */
+#define SANDBOX_PATH_WRITE  0x2U /* write files */
+#define SANDBOX_PATH_DEVICE 0x4U /* ioctl on device files */
+#define SANDBOX_PATH_REMOVE 0x8U /* remove a file from a folder */
 
 struct sandbox_path_rule {
 	int fd;              /* an open descriptor of a folder or a file */
@@ -830,3 +830,4 @@ None.
 | 2026-11-21 | R18 | Unattended decision: the release of the keys and buttons held when input is reopened, and the use of a device added while no device helper ran, are not shown by a test of the rebuild; they are libinput's own behaviour on the removal and the opening of devices, which the rebuild's tests of `Input::Reopen` cannot reach (the libinput edge is outside the floor). The options not chosen: the smoke test's `device helper killed` row holding a key and a button through the kill and plugging a keyboard in between the kill and the new helper, each checked by its effect; its cost is a QMP-driven timing the guest's shell cannot make reliable without a rebuild of the row | rebuild-1 spec-reviewer 3 |
 | 2026-11-21 | R32, Requirement map | display-core's Helper requests tables and Edition layout and scene-workers' Limits table and Definitions line gain the `Now:` lines the map names; the map gains a row for display-core's Edition layout | rebuild-1 project-docs-reviewer 1 to 4 |
 | 2026-11-21 | R15, R16, Interfaces | A `stopping` read where the start's first claim reply is awaited is an end before the reply, a try not made and tried again; any message after `stopping` is a protocol error, and so is `ended` with how `gone` and a value other than 0 | rebuild-1 bug-reviewer 2 and 3, spec-reviewer 6 |
+| 2026-11-21 | Interfaces (Sandbox path rules) | The four `SANDBOX_PATH_*` constants are spelled `0x1U` to `0x8U`, as `sandbox.h` has them; value and type are unchanged | rebuild-2 spec-reviewer 2 |
