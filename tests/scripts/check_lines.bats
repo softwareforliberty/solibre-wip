@@ -3,7 +3,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|seat-core-include|\n\thelper-core-include|cxx-system-include|device-include|api-include|udev-path-io|\n\trender-pure-include|render-layer-include|text-include|devices-include|seat-escape|\n\tdevice-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|display-escape|worker-escape|\n\tclient-escape|program-protocol|sandbox-include [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|\n\thelper-core-include|cxx-system-include|device-include|api-include|udev-path-io|\n\trender-pure-include|render-layer-include|text-include|devices-include|\n\tdevice-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|display-escape|worker-escape|\n\tclient-escape|program-protocol|sandbox-include [<file>...]'
 }
 
 teardown() {
@@ -435,10 +435,10 @@ check_line_in() {
 }
 
 # Covers: gui-toolchain R13
-@test "build-steps finds the work folders of the GUI toolchain, the KDL parser and the seat helper" {
+@test "build-steps finds the work folders of the GUI toolchain, the KDL parser and the helpers" {
   local dir
   for dir in toolchain libcxx libcxx-native freetype harfbuzz libevdev mtdev \
-    udev libinput xkbcommon xkeyboard-config gui-check fonts kdl seat-helper; do
+    udev libinput xkbcommon xkeyboard-config gui-check fonts kdl device-helper process-helper; do
     check_line build-steps "rm -rf build/obj/${dir}/lib"
     [[ "${status}" -eq 1 ]]
   done
@@ -523,28 +523,6 @@ check_line_in() {
 }
 
 # Covers: display-core Q6
-@test "seat-core-include finds an angle include that is not a bare standard name" {
-  local line
-  for line in '#include <sys/stat.h>' '#include <unistd.h>' '#include <kdl.h>' \
-    '#include "core/a.h"' '#include "../shared/a.h"' '#include "shared/a/b.h"' \
-    '#include "protocol/worker.h"' '#include "protocol/seat/x.h"' \
-    '#include "drawing/geometry.h"'; do
-    check_line seat-core-include "${line}"
-    [[ "${status}" -eq 1 ]]
-  done
-}
-
-# Covers: display-core Q6
-@test "seat-core-include passes standard names, own headers and shared headers" {
-  local line
-  for line in '#include <string>' '#include <expected>' '#include "policy.h"' \
-    '#include "shared/transport.h"' '#include "protocol/seat.h"' 'int x = 1;'; do
-    check_line seat-core-include "${line}"
-    [[ "${status}" -eq 0 ]]
-  done
-}
-
-# Covers: display-core Q6
 @test "render-pure-include finds a system include and a folder other than drawing" {
   local line
   for line in '#include <unistd.h>' '#include <sys/mman.h>' '#include "text/fonts.h"' \
@@ -595,38 +573,16 @@ check_line_in() {
   [[ "${status}" -eq 1 ]]
   check_line devices-include '#include "../devices/input.h"'
   [[ "${status}" -eq 1 ]]
-  check_line devices-include '#include "sys/seat_client.h"'
+  check_line devices-include '#include "sys/input_client.h"'
   [[ "${status}" -eq 0 ]]
   check_line devices-include '#include "input.h"'
   [[ "${status}" -eq 0 ]]
 }
 
 # Covers: display-core Q6
-@test "seat-escape finds a quoted include of a folder other than core, sys and shared" {
-  local line
-  for line in '#include "../x.h"' '#include "display-core/a.h"' \
-    '#include "render/a.h"' '#include "core/a/b.h"' '#include "../core/a.h"' \
-    '#include "drawing/a.h"' '#include "text/a.h"' '#include "protocol/a/b.h"'; do
-    check_line seat-escape "${line}"
-    [[ "${status}" -eq 1 ]]
-  done
-}
-
-# Covers: display-core Q6
-@test "seat-escape passes own, core, sys, shared and protocol headers and angle includes" {
-  local line
-  for line in '#include "x.h"' '#include "core/a.h"' '#include "sys/a.h"' \
-    '#include "shared/a.h"' '#include "protocol/seat.h"' '#include <sys/stat.h>' \
-    'int x = 1;'; do
-    check_line seat-escape "${line}"
-    [[ "${status}" -eq 0 ]]
-  done
-}
-
-# Covers: display-core Q6
 @test "display-escape finds a quoted include of a folder outside the core's layers" {
   local line
-  for line in '#include "../x.h"' '#include "seat-helper/a.h"' \
+  for line in '#include "../x.h"' '#include "process-helper/a.h"' \
     '#include "kdl/a.h"' '#include "core/a/b.h"' '#include "../core/a.h"'; do
     check_line display-escape "${line}"
     [[ "${status}" -eq 1 ]]
@@ -649,7 +605,7 @@ check_line_in() {
 @test "worker-escape finds a quoted include of a folder outside the worker's layers" {
   local line
   for line in '#include "../x.h"' '#include "display-core/a.h"' \
-    '#include "seat-helper/a.h"' '#include "devices/a.h"' '#include "core/a/b.h"' \
+    '#include "process-helper/a.h"' '#include "devices/a.h"' '#include "core/a/b.h"' \
     '#include "../core/a.h"'; do
     check_line worker-escape "${line}"
     [[ "${status}" -eq 1 ]]
@@ -694,7 +650,7 @@ check_line_in() {
   for line in '#include <unistd.h>' '#include <sys/types.h>' '#include <kdl.hh>' \
     '#include "sys/a.h"' '#include "render/a.h"' '#include "text/a.h"' \
     '#include "shared/transport.h"' '#include "shared/sealed.h"' \
-    '#include "protocol/other.h"' '#include "protocol/seat/x.h"' \
+    '#include "protocol/other.h"' '#include "protocol/devices/x.h"' \
     '#include "../drawing/a.h"' '#include "drawing/a/b.h"' '#include "core/a.h"'; do
     check_line program-core-include "${line}"
     [[ "${status}" -eq 1 ]]
@@ -706,7 +662,7 @@ check_line_in() {
   local line
   for line in '#include <vector>' '#include <cstdint>' '#include <kdl.h>' \
     '#include "windows.h"' '#include "drawing/geometry.h"' \
-    '#include "protocol/seat.h"' '#include "protocol/worker.h"' \
+    '#include "protocol/worker.h"' \
     '#include "protocol/app.h"' '#include "protocol/devices.h"' \
     '#include "protocol/processes.h"' '#include "shared/unique_fd.h"' 'int x = 1;'; do
     check_line program-core-include "${line}"
@@ -717,7 +673,7 @@ check_line_in() {
 # Covers: scene-workers Q6; seat-helper-split Q5
 @test "program-protocol lets each program name only its own interfaces" {
   local program header
-  for program in seat-helper:seat display-core:seat display-core:worker \
+  for program in display-core:worker \
     device-helper:devices process-helper:processes display-core:devices \
     display-core:processes display-worker:worker display-worker:app test-client:app; do
     header="${program#*:}"
@@ -729,9 +685,9 @@ check_line_in() {
 # Covers: scene-workers Q6; seat-helper-split Q5
 @test "program-protocol finds a program naming another program's interface" {
   local program
-  for program in seat-helper:worker seat-helper:app display-core:app \
+  for program in display-core:app display-core:seat device-helper:seat \
     display-worker:seat test-client:seat test-client:worker \
-    device-helper:processes device-helper:seat device-helper:app \
+    device-helper:processes device-helper:app \
     process-helper:devices process-helper:worker display-worker:devices \
     display-worker:processes test-client:devices helper-common:devices \
     helper-common:processes; do
@@ -742,11 +698,11 @@ check_line_in() {
 
 # Covers: scene-workers Q6
 @test "program-protocol passes other includes and finds a protocol include outside the programs" {
-  check_line_in program-protocol seat-helper '#include "core/a.h"'
+  check_line_in program-protocol device-helper '#include "core/a.h"'
   [[ "${status}" -eq 0 ]]
   check_line_in program-protocol test-client '#include <vector>'
   [[ "${status}" -eq 0 ]]
-  check_line_in program-protocol shared '#include "protocol/seat.h"'
+  check_line_in program-protocol shared '#include "protocol/devices.h"'
   [[ "${status}" -eq 1 ]]
 }
 
@@ -947,8 +903,7 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
   grep -qx 'filter = src/org.solibre.display/' gcovr.cfg
   local path
   for path in display-core/sys/drm.cc display-core/devices/ \
-    display-core/display.cc display-core/main.cc seat-helper/main.cc \
-    seat-helper/sys/device_ops.cc seat-helper/sys/privileges.cc \
+    display-core/display.cc display-core/main.cc \
     display-worker/main.cc test-client/main.cc; do
     grep -qx "exclude = src/org.solibre.display/${path}" gcovr.cfg
   done
@@ -965,16 +920,8 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
 # Covers: display-core R2
 @test "the helper's runtime folder code calls nothing that takes a path from the process's root" {
   run grep -nE '(^|[^A-Za-z0-9_])(chmod|chown|lchown|unlink|rmdir|mkdir|open|stat|lstat|access|rename|symlink|readlink)[[:space:]]*\(' \
-    src/org.solibre.display/seat-helper/sys/runtime_folder.cc
+    src/org.solibre.display/device-helper/sys/runtime_folder.cc
   [[ "${status}" -eq 1 ]]
-}
-
-# Covers: scene-workers Q4, R6
-@test "the seat helper links the shared units but the sealed memory" {
-  run grep -n '^    SEAT_SHARED ' Makefile
-
-  [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *'filter-out'*'/sealed.cc'* ]]
 }
 
 # Covers: seat-helper-split Q5
@@ -982,7 +929,7 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
   local line
   for line in '#include <sys/stat.h>' '#include <unistd.h>' '#include <kdl.h>' \
     '#include "sys/a.h"' '#include "../shared/a.h"' '#include "shared/a/b.h"' \
-    '#include "protocol/worker.h"' '#include "protocol/seat.h"' \
+    '#include "protocol/worker.h"' '#include "protocol/app.h"' \
     '#include "drawing/geometry.h"' '#include "helper-common/sys/a.h"' \
     '#include "device-helper/core/a.h"' '#include "core/a/b.h"'; do
     check_line helper-core-include "${line}"
@@ -1008,7 +955,7 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
   for rule in device-helper-escape process-helper-escape; do
     for line in '#include "../x.h"' '#include "display-core/a.h"' \
       '#include "render/a.h"' '#include "core/a/b.h"' '#include "../core/a.h"' \
-      '#include "drawing/a.h"' '#include "seat-helper/core/a.h"' \
+      '#include "drawing/a.h"' '#include "test-client/core/a.h"' \
       '#include "device-helper/core/a.h"' '#include "process-helper/core/a.h"' \
       '#include "helper-common/a.h"' '#include "helper-common/render/a.h"'; do
       check_line "${rule}" "${line}"

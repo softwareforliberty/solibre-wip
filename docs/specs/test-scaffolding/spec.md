@@ -214,7 +214,7 @@ empty, so the lines printed show that the earlier steps ran.
   `--security-opt no-new-privileges`, adding back only `CHOWN`, `SETUID`,
   `SETGID`, `DAC_OVERRIDE`, `FOWNER`, `NET_ADMIN`, `MKNOD`, `SETPCAP` and `KILL`,
   which the sys tests' root path needs (a real run failed without each of the
-  first five; the seat helper's lookup test makes device nodes, its
+  first five; the device helper's lookup test makes device nodes, each helper's
   privileges test drops the bounding set, and init's sweep test ends a
   stopped child of another user); `audit.bats` shows the flags.
 - **R27:** After this task `c mutation tests` passes: the rebuild adds
@@ -521,3 +521,4 @@ None.
 | 2026-11-13 | R20 | The read-only containers also keep `NET_ADMIN` (already added by the audit), `MKNOD` and `SETPCAP`. | display-core fix round (display-core Q1, and its Scope): `seat-sys/test_lookup` failed its warm-up run without `MKNOD`, and `seat-sys/test_privileges` could take only one of its two outcomes without `SETPCAP`. |
 | 2026-11-14 | R20, R30 | The build objects volume is `myfoss-os-build-obj$S`, where `$S` is the checkout suffix (empty in the main checkout, `-<name>-<hash6>` in a linked worktree). | parallel-checkouts R27: each worktree has its own Docker names. |
 | 2026-11-18 | R20 | The read-only containers also keep `KILL`. | scene-workers R52: init's `sys/test_sweep` makes a kill-all child stop and expects init to kill it, which needs `CAP_KILL` as init has it. |
+| 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |

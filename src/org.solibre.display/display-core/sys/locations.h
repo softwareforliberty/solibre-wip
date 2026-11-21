@@ -41,12 +41,6 @@ inline std::string RuntimeFolder() {
                         kRuntimeFolder);
 }
 
-/// The seat helper's socket, until it is removed (seat-helper-split).
-inline std::string HelperSocket() {
-  return detail::Join(RuntimeFolder(),
-                      kSocketPath.substr(kRuntimeFolder.size() + 1));
-}
-
 /// The device helper's socket.
 inline std::string DeviceSocket() {
   return detail::Join(RuntimeFolder(),

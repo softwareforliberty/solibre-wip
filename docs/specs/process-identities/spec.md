@@ -209,6 +209,7 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
   which gives every process the 32-bit call entry only for
   `sandbox-check`'s proof; no task settles it, and it is revisited once
   that proof is not needed, as gui.md says.
+  Now: seat-helper-split gui.md names the two helpers and the jobs of each (R31).
 
 ## Interfaces
 

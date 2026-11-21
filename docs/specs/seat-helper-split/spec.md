@@ -36,7 +36,8 @@ developer, through `make run` and `make smoke-test`.
 **Out of scope:**
 
 - M2: workers outliving the core, and re-adoption by a new core.
-- A mount namespace for either helper, and Landlock for the process helper.
+- A mount namespace for either helper, and path rules or a seccomp list
+  for the process helper.
 - Any change to what the core, the workers or the test client draw, or to
   the `worker` and `app` interfaces.
 - Restarting the core's screen without exiting after the screen is taken
@@ -363,8 +364,11 @@ developer, through `make run` and `make smoke-test`.
   - "The seat helper holds the root powers" names the two helpers, the
     jobs and powers of each, the device helper's confinement (R5, R6) with
     the paths R35 allows it, and that a crash of either leaves the other,
-    the core and the windows running. Its "Not chosen" gains one helper
-    with both jobs, and a private mount namespace for the device helper.
+    the core and the windows running. It says that the process helper,
+    holding `CAP_SETUID`, can in effect do anything root can, and is kept
+    safe only by its size, its fuzzer and its narrow interface. Its "Not
+    chosen" gains one helper with both jobs, and a private mount namespace
+    for the device helper.
   - "Leftovers in M1" and "Startup" say what R13, R22 and R24 say.
   - The Open items line on the runtime folder says what this task settled
     ([Runtime folder](#runtime-folder)).
@@ -376,8 +380,9 @@ developer, through `make run` and `make smoke-test`.
   item with its own part, the item takes only that part's ids or
   sections, such as `Now: seat-helper-split Messages.` for display-core's
   Message definition. In console-shell, R25
-  gains that line for R22, its Smoke test's `sandbox` row gains it for R37,
-  and its Edition layout names the two helpers in place of `seat-helper`. In test-scaffolding, R20's reasons name the
+  and R41 gain that line for R22, its Smoke test's `sandbox` row gains it for
+  R37, and its Edition layout names the two helpers in place of
+  `seat-helper`. In test-scaffolding, R20's reasons name the
   device helper's lookup test and each helper's privileges test in place
   of the seat helper's. Each spec gains a change log row naming this
   spec's R32.
@@ -487,8 +492,9 @@ int sandbox_restrict_paths(const struct sandbox_path_rule *rules,
 ### Requirement map
 
 Each requirement, definition and table of display-core and scene-workers
-that names the seat helper, and process-identities R9, R16 and R24, now
-holds as this table says.
+that names the seat helper, and process-identities R9, R16, R24, its
+Sandbox check cases and its `sandbox` smoke row, now holds as this table
+says.
 
 | Requirement | Now |
 | --- | --- |
@@ -516,8 +522,8 @@ holds as this table says.
 | scene-workers R53 | R24 |
 | scene-workers Window record | a pid from the process helper (R9) |
 | process-identities R24 | gui.md names the two helpers and the jobs of each (R31) |
-| process-identities Sandbox check cases, its Smoke test's `sandbox` row | a seventh case, and seven `ok` lines (R37) |
 | process-identities R9, R16 | the sandbox's path rules and Landlock's kernel options (R36) |
+| process-identities Sandbox check cases, its Smoke test's `sandbox` row | a seventh case, and seven `ok` lines (R37) |
 | Runtime folder tables, Messages rows | this spec's [Runtime folder](#runtime-folder) and [Messages](#messages) |
 | display-core's `display identities`, `seat restarts`, `display falls back`; scene-workers' rest rule | [Smoke test](#smoke-test) |
 
@@ -788,6 +794,7 @@ None.
 | 2026-11-19 | R15, R16, R30 | A try's `hello` must arrive within 100 ms and an `open` or `close` reply within 250 ms; the start allows 10 seconds, including the first claim's reply, and an end before that reply is a try not made | spike-1 bug-reviewer 3, performance-reviewer 2, 3, 4 and 7, spec-reviewer 13: unbounded waits froze the core, and the start's budget equalled the process helper's wait for `seat/` |
 | 2026-11-19 | R19 | A claim reply other than `ok` is a protocol error | spike-1 spec-reviewer 13, bug-reviewer 4 |
 | 2026-11-19 | R12, R20, Assumptions | A helper lets a started process run only after its `ok`; `gone` for a worker that never held a window is a crash | spike-1 spec-reviewer 15, bug-reviewer 6: a worker stopped at its gate by a helper crash closed its app |
+| 2026-11-19 | Scope, R31 | gui.md says the process helper can in effect do anything root can; its path rules or seccomp list are out of scope | spike-1 security-reviewer 3 |
 | 2026-11-19 | Summary | The device helper holds `CAP_CHOWN` until its socket is bound | spike-1 spec-reviewer 18 |
 | 2026-11-19 | R22, R30, Messages, Requirement map, Assumptions | Init writes `init: the … ended by signal <n>` to the kernel log when the core or either helper ends by a signal, in place of display-core R33's silence for those ends | spike-1 security-reviewer 2; the user's decision |
 | 2026-11-19 | Assumptions | User decision entries record the removal right in `seat/` and the process helper's confinement | the user's answers to the designer's spike-1 points 1 and 4 |
@@ -801,3 +808,4 @@ None.
 | 2026-11-19 | R22 | Init's signal line is written at the kernel log's default level, which console-shell R42 keeps off the consoles | spec-5 spec-reviewer 3 |
 | 2026-11-19 | R5 | The device helper's opens include `/virtual/devices/dri` and `/virtual/devices/input`, for its path rules | spec-5 spec-reviewer 4 |
 | 2026-11-19 | Change log | Three rows of spike-1's changes name R30, which they also changed | spec-5 spec-reviewer 5 |
+| 2026-11-19 | R32 | console-shell R41 gains a `Now:` line for R22, whose signal line stays off the consoles | spec-6 spec-reviewer 1: R41 says init's messages reach every console |

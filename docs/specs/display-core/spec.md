@@ -65,9 +65,11 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **Display bundle:** `/system/current/services/org.solibre.display`.
 - **Helper:** the program `seat-helper` in the display bundle. **Core:**
   the program `display-core` there. **The display:** the two together.
+  Now: seat-helper-split R1, R7 (Helper), R22 (The display).
 - **Runtime folder:** `/virtual/runtime/machine/org.solibre.display`, laid
   out as [Runtime folder](#runtime-folder) says. **Helper socket:** its
   `seat/socket`.
+  Now: seat-helper-split Runtime folder (Helper socket: the device socket and the process socket).
 - **Screen device:** a DRM primary node: a device of subsystem `drm` whose
   sysname is `card` followed by digits.
 - **Allowed device:** a character device whose entry
@@ -79,6 +81,7 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **Message:** a line `<program>: <text>` that the helper or the core
   writes to stderr, which is the kernel log (R1, R13). The texts are in
   [Messages](#messages).
+  Now: seat-helper-split Messages.
 - **Logical unit:** a length in the theme and the scene. One logical unit is
   `scale` pixels (R25).
 - **Variant:** the theme's `light` or `dark` set of colours.
@@ -95,6 +98,7 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **Display failure:** a start failure (process-identities' definition) of
   the helper or the core, or either one ending three times in a row, each
   time within 10 seconds of its start.
+  Now: seat-helper-split R22.
 
 ## Requirements
 
@@ -102,6 +106,7 @@ tasks, and the developer through `make run` and `make smoke-test`.
 
 - **R1:** Init service-starts the helper as uid 0 and gid 0 with no
   supplementary groups.
+  Now: seat-helper-split R1, R7.
 - **R2:** Before it accepts any connection, the helper makes the runtime
   folder's entries as [Runtime folder](#runtime-folder) says: it creates
   each missing folder, sets an existing one's owner and mode to the
@@ -110,23 +115,28 @@ tasks, and the developer through `make run` and `make smoke-test`.
   `is not a folder` message, and when the socket's path holds a folder, the
   `is a folder` message; either way it exits 1. Any other failure prints
   the `cannot create` message and exits 1.
+  Now: seat-helper-split R2 (the device helper), R8 (the process socket).
 - **R3:** The helper takes a connection on the helper socket only when the
   peer's uid is `display`'s. It closes any other connection at once, without
   reading from it. While one connection is open, it closes each new one at
   once. It never waits to send a reply: a connection whose peer doesn't read
   its replies, so that the reply can't be sent, is ended as R7 says.
+  Now: seat-helper-split R3, R9, R27.
 - **R4:** For an `open` request ([Helper requests](#helper-requests)) whose
   path names an allowed device, the helper opens it with the request's
   flags plus `O_CLOEXEC` and `O_NOCTTY`, and replies with a handle and the
   descriptor. Otherwise it replies with the errno its row in
   [Helper requests](#helper-requests) gives. A screen device opened while
   no process holds DRM master on it is passed with DRM master.
+  Now: seat-helper-split R3, R4.
 - **R5:** For a `close` request naming a handle the connection holds, the
   helper takes that device back (R7) and replies `ok`. Any other handle gets
   `EBADF`.
+  Now: seat-helper-split R3, R4.
 - **R6:** A message that the `seat` interface's decoder rejects
   (scene-workers R4), or that R5 of scene-workers doesn't allow at that
   point, ends the connection without a reply.
+  Now: seat-helper-split R3, R9, R27.
 - **R7:** When the connection ends, or the helper gets `SIGTERM`, it takes
   back every device it opened for that connection. On every copy of a
   taken-back input descriptor, in any process, `read` fails with `ENODEV`.
@@ -134,6 +144,7 @@ tasks, and the developer through `make run` and `make smoke-test`.
   opener of that device gets it, unless the take-back fails, as
   [Messages](#messages) says. The helper then keeps no copy. After
   `SIGTERM` it also removes the helper socket and exits 0.
+  Now: seat-helper-split R3, R4.
 - **R8:** The helper does nothing else. It starts and signals processes only
   as scene-workers' R15 says, opens only allowed devices, the runtime
   folder's entries, the two programs scene-workers' R15 names and the
@@ -144,6 +155,7 @@ tasks, and the developer through `make run` and `make smoke-test`.
   (R2), and before it listens, it sets `no_new_privs` and drops every
   capability from its bounding, inheritable and ambient sets, and from its
   permitted and effective sets all but the two scene-workers' R15 keeps.
+  Now: seat-helper-split R5, R6.
 
 ### Display core
 
@@ -152,10 +164,12 @@ tasks, and the developer through `make run` and `make smoke-test`.
   1. When the connection ends later, the core prints `lost the seat helper`
   and exits 1, so init starts it again (R33) and it asks the new helper for
   every device.
+  Now: seat-helper-split R15 to R17, R21.
 - **R10:** The core lists screen devices through our libudev and asks the
   helper for each in card number order. It keeps the first that holds DRM
   master and has a connected connector with at least one mode, and closes
   the rest. With none, it prints `no screen found` and exits 1.
+  Now: seat-helper-split R18, R21.
 - **R11:** The core shows the connector's preferred mode, else its first
   listed mode, on one CRTC, in 32-bit XRGB, drawing its frames into DRM
   dumb buffers. Connector changes after that
@@ -168,10 +182,12 @@ tasks, and the developer through `make run` and `make smoke-test`.
   errno, and libinput skips the device. `close_restricted` closes the
   descriptor and sends `close`. Devices added after start are used. Once libinput
   removes a device, the core holds no descriptor of it.
+  Now: seat-helper-split R18, R21.
 - **R13:** Init service-starts the core as `display`'s uid and gid, with no
   supplementary groups and no capability. Other than fds 0 to 2, the core
   holds no descriptor that it didn't open itself or receive from the
   helper, except those scene-workers' R19 gives.
+  Now: seat-helper-split R18, R21.
 - **R14:** The core compiles one keymap at start from the
   [keyboard settings](#machine-settings), or from rules `evdev`, model
   `pc105` and layout `us` when the file is missing. A settings file that
@@ -255,11 +271,15 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R32:** After console-shell R25's setup, unless the command line has
   `poweroff`, init starts the helper, then the core, then a console shell on
   each console other than `tty1`.
+  Now: seat-helper-split R22 to R25.
 - **R33:** When the helper or the core ends, init starts it again, no
   sooner than 1 second after its previous start. Init prints nothing when
   either starts or ends, and reaps both as console-shell R32 says.
+  Now: seat-helper-split R22 to R25; "prints nothing when either … ends"
+  holds only for an exit (R22).
 - **R34:** A start failure prints `init: cannot start the seat helper:
   <strerror>` or `init: cannot start the display core: <strerror>`.
+  Now: seat-helper-split R22 to R25.
 - **R35:** On a display failure, init prints
   `init: the display keeps failing; starting a shell on tty1`. It stops
   starting the helper and the core for the rest of the boot, and sends
@@ -267,10 +287,13 @@ tasks, and the developer through `make run` and `make smoke-test`.
   is running it discards the input pending on `tty1` (`tcflush` with
   `TCIFLUSH`), so keys typed into the scene don't reach the shell, then
   starts a console shell there as console-shell R28 to R31 say.
+  Now: seat-helper-split R22 to R25.
 - **R36:** Until a display failure, `tty1` counts as not given up for
   console-shell R30.
+  Now: seat-helper-split R22 to R25.
 - **R37:** On a shutdown request, the helper and the core are signalled as
   every other process (console-shell R33), and neither is started again.
+  Now: seat-helper-split R22 to R25.
 
 ### Kernel, QEMU and running
 
@@ -323,17 +346,20 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R46:** Native tests cover the init's display supervision (R32 to R37)
   and R59's call against its fakes, the helper's request handling (R3 to R7) over socket
   pairs, and the core's pure parts.
+  Now: seat-helper-split R30.
 
 ### Build, edition and documents
 
 - **R47:** The edition image gains exactly the entries in
   [Edition layout](#edition-layout), and `display-core` and `seat-helper`
   meet gui-toolchain R40. `tests/build/edition_image.bats` checks them.
+  Now: seat-helper-split R28, R29.
 - **R48:** A no-change build runs no step of the core, the helper or the
   theme. A change to the display's sources recompiles only the display, and
   to the init's only the init, as gui-toolchain R14 defines it.
   `make_noop_build.bats`, `component_rebuilds.bats` and the audit's
   `no-change build` check cover them.
+  Now: seat-helper-split R28, R29.
 - **R49:** Nothing new is a legacy folder. After the smoke session, `/`
   still holds exactly the seven folders (`root listing after display`).
 - **R50:** `src/org.solibre.display/manifest.kdl` is a valid KDL v2 document
@@ -369,6 +395,7 @@ tasks, and the developer through `make run` and `make smoke-test`.
   decoder of the `seat` interface (scene-workers R4, R8), which turns any
   bytes into either one message or a rejection that ends the connection
   (R6).
+  Now: seat-helper-split R3, R9, R27.
 - **R55:** The theme and the machine settings files are read by our own
   KDL parser in `src/`, in C++23, with no third-party KDL library. It
   implements KDL 2.0.0. Against the kdl-org/kdl repository's
@@ -414,6 +441,7 @@ tasks, and the developer through `make run` and `make smoke-test`.
   starts the helper (R32), so Ctrl-Alt-Del sends init `SIGINT`, which it
   ignores, and the machine doesn't restart. A failure prints
   `init: cannot disable Ctrl-Alt-Del: <strerror>`, and init carries on.
+  Now: seat-helper-split init disables Ctrl-Alt-Del before it starts the device helper (R22).
 
 ## Interfaces
 
@@ -449,6 +477,8 @@ Paths are relative to `/virtual/runtime/machine/`.
 | `org.solibre.display/apps/socket` | `SOCK_SEQPACKET` socket | `display:app` | 0660 | core |
 | `org.solibre.display/workers/` | folder | `display-worker:display` | 2770 | helper |
 | `org.solibre.display/workers/<pid>` | `SOCK_SEQPACKET` socket | `display-worker:display` | 0660 | worker |
+
+Now: seat-helper-split Runtime folder.
 
 ### Helper requests
 
@@ -613,6 +643,8 @@ message, and the next one, no sooner than 1 second later, tries again.
 | core | `display-core: cannot compile the keymap; using the default` | uses the defaults |
 | core | `display-core: <what failed>: <strerror>`, for any other fatal error (R20); for a failure of libudev, libinput or xkbcommon, which give no errno, `<strerror>` is their short description | exits 1 |
 
+Now: seat-helper-split Messages.
+
 ### Reference cases
 
 Each renders through the CPU renderer into a 256 × 160 pixel image at scale
@@ -691,11 +723,13 @@ box from `scene-boxes.txt` is doubled:
   DRM master, R27's rectangles given to the kernel, and R30. The core's
   text code, which calls FreeType and HarfBuzz, stays under the floor
   (R56).
+  Now: seat-helper-split R3, R4 (the unreached outcomes of the device helper's take-back).
 - **Q2:** The audit runs a libFuzzer harness over each generated decoder
   (scene-workers Q2, which covers the helper's) and one over the KDL parser
   (R55), each for 60 seconds,
   under AddressSanitizer and UndefinedBehaviorSanitizer, from a committed
   seed corpus. A crash, leak, sanitizer report or timeout fails the audit.
+  Now: seat-helper-split Q2, Q3.
 - **Q3:** In the smoke boot at 1280 × 800 and scale 1, the `frame time`
   step reads a `partial` p95 of at most 16.0 ms and a `full` p95 of at most
   100.0 ms. In the second smoke boot at 2560 × 1600 and scale 2 (R43),
@@ -704,6 +738,7 @@ box from `scene-boxes.txt` is doubled:
 - **Q4:** The seat helper's sources and `src/org.solibre.display/shared/`
   hold at most the lines scene-workers' Q4 gives, counting every line that
   is not blank and not a comment line.
+  Now: seat-helper-split Q2, Q3.
 - **Q5:** `make smoke-test` still meets console-shell Q1.
 - **Q6:** Every new or changed file passes its guide's linters. Kinds with
   no guide, such as the theme, the reference images and the seed corpus,
@@ -903,3 +938,4 @@ None.
 | 2026-11-16 | R13 | R13 points to scene-workers' R19: the core also holds the app socket, app connections, core channels and the descriptors workers send it. | scene-workers R60. |
 | 2026-11-16 | R25 | The core rounds the scale to the nearest 1/256 once, and the card, the windows and the `theme` message use the rounded scale. | scene-workers R60, and the Definitions' scale. |
 | 2026-11-17 | Smoke test | The rows run with scene-workers' startup windows; the restart rows check that no worker or test client remains, and `display falls back` that no process runs as a display identity; rows that end the core or the helper wait as scene-workers says. | scene-workers R60 and R66. |
+| 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |

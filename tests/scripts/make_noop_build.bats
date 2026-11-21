@@ -56,15 +56,13 @@ setup_file() {
   stand_in_xkb_data "${template}"
   stand_in_gui_check "${template}"
   stand_in_kdl "${template}"
-  stand_in_seat_helper "${template}"
+  stand_in_shared "${template}"
   stand_in_device_helper "${template}"
   stand_in_process_helper "${template}"
   stand_in_display_core "${template}"
   stand_in_display_worker "${template}"
   stand_in_test_client "${template}"
-  # The edition ships the two helpers and not the seat helper, which the full
-  # build therefore skips: its tests need it built by its goal.
-  (cd "${template}" && build && seat_helper) >/dev/null 2>&1
+  (cd "${template}" && build) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
   rm -rf "${TREE}"
@@ -128,25 +126,14 @@ stand_in_kdl() {
   printf 'int StandInOther() { return 2; }\n' >"${kdl}/core/other.cc"
 }
 
-# A stand-in for the seat helper's sources and the facts it shares, which need
-# the real C++ headers and the kernel's: a program that calls the function of
-# a file in each of core/, sys/ and shared/, and no more.
-stand_in_seat_helper() {
+# A stand-in for the facts the display's programs share, which need the real
+# C++ headers and the kernel's: one file of each the helpers and the core list,
+# and no schema, so that the programs link no generated codec.
+stand_in_shared() {
   local display="$1/src/org.solibre.display"
-  rm -rf "${display:?}/seat-helper" "${display:?}/shared"
-  mkdir -p "${display}/seat-helper/core" "${display}/seat-helper/sys" \
-    "${display}/shared"
-  # It calls each, as the helper's link drops what nothing reaches.
-  printf 'int StandInCore();\nint StandInSys();\nint StandInShared();\n' \
-    >"${display}/seat-helper/main.cc"
-  printf 'int main() {\n  return StandInCore() + StandInSys() + StandInShared() > 99;\n}\n' \
-    >>"${display}/seat-helper/main.cc"
-  printf 'int StandInCore() { return 1; }\n' \
-    >"${display}/seat-helper/core/policy.cc"
-  printf 'int StandInSys() { return 2; }\n' \
-    >"${display}/seat-helper/sys/other.cc"
+  rm -rf "${display:?}/shared"
+  mkdir -p "${display}/shared"
   printf 'int StandInShared() { return 3; }\n' >"${display}/shared/devices.cc"
-  # The facts the device helper shares, which it lists for itself.
   printf 'int StandInRuntime() { return 4; }\n' \
     >"${display}/shared/runtime_layout.cc"
   printf 'int StandInTransport() { return 5; }\n' \
@@ -159,8 +146,8 @@ stand_in_seat_helper() {
 # A stand-in for the device helper's sources and the code it shares with the
 # other helper, which need the real C++ headers and the kernel's: a program that
 # calls the function of a file in each of core/, sys/, helper-common/core/,
-# helper-common/sys/ and the shared facts it lists (the seat helper's stand-in
-# has made those), and no more.
+# helper-common/sys/ and the shared facts it lists (the shared stand-in has
+# made those), and no more.
 stand_in_device_helper() {
   local display="$1/src/org.solibre.display"
   rm -rf "${display:?}/device-helper" "${display:?}/helper-common"
@@ -194,7 +181,7 @@ CC
 # A stand-in for the process helper's sources, which need the real C++ headers
 # and the kernel's: a program that calls the function of a file in each of
 # core/ and sys/, and those of helper-common/ and the shared facts it lists,
-# which the device helper's stand-in has made.
+# which the shared stand-in has made.
 stand_in_process_helper() {
   local display="$1/src/org.solibre.display"
   rm -rf "${display:?}/process-helper"
@@ -221,7 +208,7 @@ CC
 # headers: a program that calls one function of each stand-in library and of
 # the KDL parser's, so the linker keeps them all, a file in each of core/ and
 # sys/ whose function nothing calls, and a file of the shared facts, which the
-# seat helper's stand-in has made already. The drawing, render and text layers
+# shared stand-in has made already. The drawing, render and text layers
 # the programs share get one file each, for the archive they are built into.
 stand_in_display_core() {
   local display="$1/src/org.solibre.display"
@@ -530,18 +517,11 @@ build() {
   make _compile -o "${kernel}/.config" \
     -o "${kernel}/arch/x86/boot/bzImage" -o "${kernel}/usr/gen_init_cpio" \
     UDEV_LINK_LIBS=-nostdlib "GUICHECK_LINK_LIBS=-nostdlib -Wl,-e,main" \
-    "SEAT_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "DEVICE_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "PROCESS_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "DISPLAY_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "WORKER_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "CLIENT_LINK_LIBS=-nostdlib -Wl,-e,main" "$@" 2>&1
-}
-
-# The seat helper links no C library here, as the stand-in has none to link,
-# and starts at main.
-seat_helper() {
-  make _seat-helper "SEAT_LINK_LIBS=-nostdlib -Wl,-e,main" 2>&1
 }
 
 # The device helper links no libc++ or C library here, as the stand-in has none
@@ -2138,70 +2118,6 @@ udev_imports() {
   [[ -f build/obj/display-graphics/libdisplay-graphics.a ]]
 }
 
-# Covers: display-core R8
-@test "the seat helper is built from its own, core, sys and shared sources with the target C++ flags, and linked with libc++ only" {
-  flags="$(cat build/obj/seat-helper-flags)"
-  for flag in -std=c++23 -fno-exceptions -fno-rtti \
-    -Isrc/org.solibre.display/seat-helper -Isrc/org.solibre.display \
-    -Ibuild/obj/include; do
-    [[ "${flags}" == *"${flag}"* ]]
-  done
-  for object in main core/policy sys/other shared/devices; do
-    [[ -f "build/obj/seat-helper/${object}.o" ]]
-    [[ -f "build/obj/seat-helper/${object}.d" ]]
-  done
-  [[ -x build/obj/bundles/org.solibre.display/seat-helper ]]
-  run make -n -W src/org.solibre.display/seat-helper/main.cc _seat-helper
-  [[ "${output}" == *" -nostdlib++ -lc++"* ]]
-  [[ "${output}" == *"-rpath"*"org.llvm.libcxx"* ]]
-  [[ "${output}" != *"libinput"* && "${output}" != *"libudev"* ]]
-}
-
-# Covers: display-core R8
-@test "a seat helper build with nothing changed runs none of the build steps" {
-  run seat_helper
-
-  [[ "${status}" -eq 0 ]]
-  no_steps
-}
-
-# Covers: display-core R8
-@test "a touched source of the seat helper or of the shared facts recompiles its object and relinks to the same bytes" {
-  program="$(sha256sum build/obj/bundles/org.solibre.display/seat-helper)"
-  touch src/org.solibre.display/seat-helper/sys/other.cc
-  run seat_helper
-  [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
-  [[ "${output}" == *"-c -o build/obj/seat-helper/sys/other.o "* ]]
-  [[ "${output}" == *"seat-helper.new"* ]]
-
-  touch src/org.solibre.display/shared/devices.cc
-  run seat_helper
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
-  [[ "${output}" == *"-c -o build/obj/seat-helper/shared/devices.o "* ]]
-  [[ "$(sha256sum build/obj/bundles/org.solibre.display/seat-helper)" == "${program}" ]]
-
-  run seat_helper
-  no_steps
-}
-
-# Covers: display-core R8
-@test "a changed source of the seat helper changes the program, and a deleted program is made again" {
-  program="$(sha256sum build/obj/bundles/org.solibre.display/seat-helper)"
-  printf 'int StandInCore() { return 9; }\n' \
-    >src/org.solibre.display/seat-helper/core/policy.cc
-
-  run seat_helper
-
-  [[ "${status}" -eq 0 ]]
-  [[ "$(sha256sum build/obj/bundles/org.solibre.display/seat-helper)" != "${program}" ]]
-
-  rm build/obj/bundles/org.solibre.display/seat-helper
-  run seat_helper
-  [[ "${status}" -eq 0 ]]
-  [[ -x build/obj/bundles/org.solibre.display/seat-helper ]]
-}
-
 # Covers: seat-helper-split R29
 @test "the device helper is built from its own, core, sys, helper-common and shared sources with the target C++ flags, and linked with libc++ and the sandbox's archive for musl" {
   run device_helper
@@ -2267,19 +2183,16 @@ udev_imports() {
 # Covers: seat-helper-split R29
 @test "the source of one helper remakes that helper alone, and the display core and the other helper are left as they were" {
   run device_helper
-  run seat_helper
   run display_core
 
   touch src/org.solibre.display/device-helper/core/policy.cc
   touch src/org.solibre.display/helper-common/core/lines.cc
-  run seat_helper
-  no_steps
   run display_core
   no_steps
   run device_helper
   [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 2 ]]
 
-  touch src/org.solibre.display/seat-helper/sys/other.cc
+  touch src/org.solibre.display/process-helper/sys/other.cc
   run device_helper
   no_steps
 }
@@ -2593,12 +2506,4 @@ udev_imports() {
   [[ "${output}" == *"cppcheck --std=c++20 "* ]]
   [[ "${output}" == *"-I${PWD}/build/obj/libinput/prefix/include"* ]]
   [[ "${output}" != *"display-core/core/"* && "${output}" != *"display-core/sys/"* ]]
-}
-
-# Covers: display-core R8
-@test "the seat imports goal checks the built helper with the target's nm" {
-  run make -n _seat-imports
-
-  [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"scripts/check-seat-imports.sh x86_64-linux-gnu-nm build/obj/bundles/org.solibre.display/seat-helper"* ]]
 }

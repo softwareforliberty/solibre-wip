@@ -29,7 +29,7 @@ readonly BASE_BRANCH="master"
 # sys tests run as root, and their R25 test changes owners and drops to an
 # unprivileged user. A real run of the C mutation tests failed without any of
 # the first five; the uevent test sends to a netlink socket, which needs the
-# sixth, the seat helper's lookup test makes character device nodes, which
+# sixth, the device helper's lookup test makes character device nodes, which
 # needs the seventh, its privileges test drops the bounding set, which needs
 # the eighth, and init's sweep test (scene-workers R52) ends a stopped child
 # of another user, which needs the ninth.
@@ -243,16 +243,6 @@ udev_imports() {
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _udev-imports
 }
 
-# R8: the seat helper imports only what its job needs, checked on the program
-# the build made, in the container with the volume of intermediate files and
-# the vendor volumes its stamps read.
-seat_imports() {
-  local volumes
-  mapfile -t volumes < <(vendor_volumes)
-  docker run --rm --network none -v "${PWD}:/os" "${volumes[@]}" \
-    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _seat-imports
-}
-
 # R5, R6: each helper imports only what its job needs, checked on the programs
 # the build made, in the container with the volume of intermediate files and
 # the vendor volumes its stamps read.
@@ -430,13 +420,12 @@ readonly DISPLAY_TESTS='folder="$1"
   done
   exit "${status}"'
 
-# The container's script for the helpers' real-process programs, the seat
-# helper's and the process helper's: each runs as
-# an unprivileged user (65534) holding only CAP_SETUID and CAP_SETGID, as
+# The container's script for the process helper's real-process programs: each
+# runs as an unprivileged user (65534) holding only CAP_SETUID and CAP_SETGID, as
 # permitted, effective and ambient capabilities, which is what the helper
 # holds when it starts its children. The folder, then the programs.
 # shellcheck disable=SC2016 # The container's shell expands these.
-readonly SEAT_PROCESS_TESTS='folder="$1"
+readonly HELPER_PROCESS_TESTS='folder="$1"
   shift
   status=0
   for program in "$@"; do
@@ -466,13 +455,8 @@ as_helper_user() {
   docker run --rm --network none --cap-drop ALL --cap-add SETUID \
     --cap-add SETGID --cap-add SETPCAP --tmpfs /tmp:rw,mode=1777 \
     -v "${PWD}:/os:ro" -v "${OBJ_VOLUME}:/os/build/obj:ro" -w /os "${IMAGE}" \
-    sh -c "${SEAT_PROCESS_TESTS}" sh "/os/build/obj/tests/gate-${scope}" \
+    sh -c "${HELPER_PROCESS_TESTS}" sh "/os/build/obj/tests/gate-${scope}" \
     "${programs[@]}"
-}
-
-# The seat helper's real-process test programs.
-seat_process_tests() {
-  as_helper_user seat-process
 }
 
 # The process helper's real-process test programs (R14).
@@ -592,7 +576,6 @@ main() {
   check 'smoke test' scripts/smoke-test.sh
   check 'build outputs' build_outputs
   check 'udev imports' udev_imports
-  check 'seat imports' seat_imports
   check 'helper imports' helper_imports
   check 'c++ edges' cxx_edges
   check 'fuzz' fuzz
@@ -612,7 +595,6 @@ main() {
   check 'shell coverage' shell_coverage
   check 'c mutation tests' c_mutation_tests
   check 'udev tests as display' udev_tests_as_display
-  check 'seat process tests' seat_process_tests
   check 'device folder tests' device_folder_tests
   check 'process helper tests' process_helper_tests
 

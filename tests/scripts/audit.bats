@@ -33,9 +33,8 @@ case "$*" in
   *_udev-imports*) [ -z "${UDEV_IMPORTS_FAIL:-}" ] || exit 1 ;;
   *_lint-gui-check*) [ -z "${CXX_EDGES_FAIL:-}" ] || exit 1 ;;
   *_fuzz*) [ -z "${FUZZ_FAILS:-}" ] || exit 1 ;;
-  *_seat-imports*) [ -z "${SEAT_IMPORTS_FAIL:-}" ] || exit 1 ;;
   *-imports*) [ -z "${HELPER_IMPORTS_FAIL:-}" ] || exit 1 ;;
-  *setpriv*) [ -z "${SEAT_PROCESS_FAILS:-}" ] || exit 1 ;;
+  *setpriv*) [ -z "${HELPER_PROCESS_FAILS:-}" ] || exit 1 ;;
   *process-helper-process/*) [ -z "${PROCESS_HELPER_FAILS:-}" ] || exit 1 ;;
   *device-helper-folder/*) [ -z "${DEVICE_FOLDER_FAILS:-}" ] || exit 1 ;;
   *--user*) [ -z "${DISPLAY_FAILS:-}" ] || exit 1 ;;
@@ -626,51 +625,10 @@ display_script() {
   [[ "${lines[1]}" == *"check 'udev tests as display' udev_tests_as_display" ]]
 }
 
-# Covers: scene-workers R9, R10, R12
-@test "the seat-process programs run in a container with only the launcher's capabilities, from the gate's build" {
-  export LISTING=$'core/test_a src/a.c\nseat-process/test_p src/p.cc\nseat-sys/test_q src/q.cc'
-
-  audit_function seat_process_tests
-
-  [[ "${status}" -eq 0 ]]
-  docker_lines 'setpriv'
-  [[ "${#lines[@]}" -eq 1 ]]
-  line="${lines[0]}"
-  [[ "${line}" == *"--cap-drop ALL "* ]]
-  [[ "${line}" == *"--cap-add SETUID "* ]]
-  [[ "${line}" == *"--cap-add SETGID "* ]]
-  [[ "${line}" == *"--cap-add SETPCAP "* ]]
-  [[ "${line}" == *"--network none "* ]]
-  [[ "${line}" != *"--user"* ]]
-  [[ "${line}" == *"-v ${work}/repo:/os:ro "* ]]
-  [[ "${line}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj:ro "* ]]
-  [[ "${line}" == *" /os/build/obj/tests/gate-"*" seat-process/test_p "* ]]
-  [[ "${line}" != *"seat-sys/test_q"* ]]
-}
-
-# Covers: scene-workers R9, R10, R12
-@test "a seat-process program that fails fails the check" {
-  export LISTING=$'seat-process/test_p src/p.cc' SEAT_PROCESS_FAILS=1
-
-  audit_function seat_process_tests
-
-  [[ "${status}" -eq 1 ]]
-}
-
-# Covers: scene-workers R9, R10, R12
-@test "no seat-process program to run fails the check and says so" {
-  export LISTING=$'core/test_a src/a.c'
-
-  audit_function seat_process_tests
-
-  [[ "${status}" -eq 1 ]]
-  [[ "${output}" == *"no seat-process test program"* ]]
-}
-
 # The container's script, with a `setpriv` that records its options and runs
 # the program, on programs that report what they were given.
-seat_process_script() {
-  mkdir -p "${work}/programs/seat-process" "${work}/fake"
+helper_process_script() {
+  mkdir -p "${work}/programs/process-helper-process" "${work}/fake"
   cat >"${work}/fake/setpriv" <<'SETPRIV'
 #!/bin/sh
 echo "$*" >>"${SETPRIV_LOG}"
@@ -679,17 +637,17 @@ exec "$@"
 SETPRIV
   # shellcheck disable=SC2016 # The program's shell expands these.
   printf '#!/bin/sh\n[ -d "$1" ] && [ -w "$1" ] || exit 3\n' \
-    >"${work}/programs/seat-process/test_ok"
-  printf '#!/bin/sh\nexit 1\n' >"${work}/programs/seat-process/test_bad"
-  chmod +x "${work}/fake/setpriv" "${work}"/programs/seat-process/test_*
+    >"${work}/programs/process-helper-process/test_ok"
+  printf '#!/bin/sh\nexit 1\n' >"${work}/programs/process-helper-process/test_bad"
+  chmod +x "${work}/fake/setpriv" "${work}"/programs/process-helper-process/test_*
   export SETPRIV_LOG="${work}/setpriv.log"
   # shellcheck disable=SC1090
-  (source "${audit}" && PATH="${work}/fake:${PATH}" sh -c "${SEAT_PROCESS_TESTS}" sh "${work}/programs" "$@")
+  (source "${audit}" && PATH="${work}/fake:${PATH}" sh -c "${HELPER_PROCESS_TESTS}" sh "${work}/programs" "$@")
 }
 
 # Covers: scene-workers R9, R10, R12
-@test "the seat-process container's script runs each program as 65534 with only CAP_SETUID and CAP_SETGID, in a scratch folder anyone may write" {
-  run seat_process_script seat-process/test_bad seat-process/test_ok
+@test "the process helper's container script runs each program as 65534 with only CAP_SETUID and CAP_SETGID, in a scratch folder anyone may write" {
+  run helper_process_script process-helper-process/test_bad process-helper-process/test_ok
 
   [[ "${status}" -eq 1 ]]
   [[ "$(wc -l <"${work}/setpriv.log")" -eq 2 ]]
@@ -699,17 +657,10 @@ SETPRIV
 }
 
 # Covers: scene-workers R9, R10, R12
-@test "the seat-process container's script passes when every program does" {
-  run seat_process_script seat-process/test_ok
+@test "the process helper's container script passes when every program does" {
+  run helper_process_script process-helper-process/test_ok
 
   [[ "${status}" -eq 0 ]]
-}
-
-# Covers: scene-workers R9, R10, R12
-@test "the seat-process programs run as the last check, after the libudev programs" {
-  run grep -nE "^  check '(udev tests as display|seat process tests)'" scripts/audit
-  [[ "${lines[0]}" == *"check 'udev tests as display' udev_tests_as_display" ]]
-  [[ "${lines[1]}" == *"check 'seat process tests' seat_process_tests" ]]
 }
 
 # Covers: seat-helper-split R2, R30
@@ -782,9 +733,9 @@ device_folder_script() {
 }
 
 # Covers: seat-helper-split R2, R30
-@test "the device folder tests run as the last check, after the seat-process programs" {
-  run grep -nE "^  check '(seat process tests|device folder tests)'" scripts/audit
-  [[ "${lines[0]}" == *"check 'seat process tests' seat_process_tests" ]]
+@test "the device folder tests run after the libudev programs" {
+  run grep -nE "^  check '(udev tests as display|device folder tests)'" scripts/audit
+  [[ "${lines[0]}" == *"check 'udev tests as display' udev_tests_as_display" ]]
   [[ "${lines[1]}" == *"check 'device folder tests' device_folder_tests" ]]
 }
 
@@ -812,7 +763,7 @@ device_folder_script() {
 
 # Covers: seat-helper-split R14, R30
 @test "a process-helper-process program that fails fails the check" {
-  export LISTING=$'process-helper-process/test_p src/p.cc' SEAT_PROCESS_FAILS=1
+  export LISTING=$'process-helper-process/test_p src/p.cc' HELPER_PROCESS_FAILS=1
 
   audit_function process_helper_tests
 
@@ -970,39 +921,6 @@ MAKE
   [[ "${lines[2]}" == *"check 'disk manifest'"* ]]
 }
 
-# Covers: display-core R8
-@test "seat imports checks the helper the build made, offline with the build and vendor volumes" {
-  vendor_packages
-
-  audit_function seat_imports
-
-  [[ "${status}" -eq 0 ]]
-  run grep -- '_seat-imports' "${DOCKER_LOG}"
-  [[ "${#lines[@]}" -eq 1 ]]
-  [[ "${output}" == *"--network none"* ]]
-  [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
-  [[ "${output}" == *" make -s _seat-imports" ]]
-}
-
-# Covers: display-core R8
-@test "seat imports fails when the check does" {
-  vendor_packages
-  export SEAT_IMPORTS_FAIL=1
-
-  audit_function seat_imports
-
-  [[ "${status}" -eq 1 ]]
-}
-
-# Covers: display-core R8
-@test "seat imports runs after udev imports, before c++ edges" {
-  run grep -nE "^  check '(udev imports|seat imports|c\+\+ edges)'" scripts/audit
-  [[ "${lines[0]}" == *"check 'udev imports' udev_imports" ]]
-  [[ "${lines[1]}" == *"check 'seat imports' seat_imports" ]]
-  [[ "${lines[2]}" == *"check 'c++ edges'"* ]]
-}
-
 # Covers: seat-helper-split R5, R6
 @test "helper imports checks each helper the build made, offline with the build and vendor volumes" {
   vendor_packages
@@ -1029,9 +947,9 @@ MAKE
 }
 
 # Covers: seat-helper-split R5, R6
-@test "helper imports runs after seat imports, before c++ edges" {
-  run grep -nE "^  check '(seat imports|helper imports|c\+\+ edges)'" scripts/audit
-  [[ "${lines[0]}" == *"check 'seat imports' seat_imports" ]]
+@test "helper imports runs after udev imports, before c++ edges" {
+  run grep -nE "^  check '(udev imports|helper imports|c\+\+ edges)'" scripts/audit
+  [[ "${lines[0]}" == *"check 'udev imports' udev_imports" ]]
   [[ "${lines[1]}" == *"check 'helper imports' helper_imports" ]]
   [[ "${lines[2]}" == *"check 'c++ edges'"* ]]
 }

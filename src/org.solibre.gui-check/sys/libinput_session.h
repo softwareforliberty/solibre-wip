@@ -17,7 +17,7 @@ namespace solibre::gui_check {
 
 /// A libinput context made on our libudev, its seat assigned, its devices
 /// opened by `open_restricted` as the caller (the test command opens them
-/// itself for now; display-core's seat helper will supply them later).
+/// itself for now; display-core's device helper will supply them later).
 class LibinputSession {
  public:
   /// Fails with `cannot start libinput` when the context can't be made or

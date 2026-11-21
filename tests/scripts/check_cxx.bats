@@ -191,13 +191,13 @@ CODE
   local display=src/org.solibre.display
   mkdir -p "${display}/display-core/core" "${display}/display-core/devices" \
     "${display}/display-core/sys" "${display}/text" \
-    "${display}/seat-helper/sys" "${display}/shared" src/org.solibre.kdl/core \
+    "${display}/device-helper/sys" "${display}/shared" src/org.solibre.kdl/core \
     "${display}/display-worker/sys" "${display}/test-client/sys"
   touch "${display}/display-core/core/c.cc" "${display}/display-core/devices/d.cc" \
     "${display}/display-core/devices/d.h" "${display}/display-core/sys/s.cc" \
     "${display}/text/t.cc" "${display}/display-core/display.cc" \
-    "${display}/display-core/main.cc" "${display}/seat-helper/main.cc" \
-    "${display}/seat-helper/sys/s.cc" "${display}/shared/p.cc" \
+    "${display}/display-core/main.cc" "${display}/device-helper/main.cc" \
+    "${display}/device-helper/sys/s.cc" "${display}/shared/p.cc" \
     "${display}/display-worker/main.cc" "${display}/display-worker/sys/s.cc" \
     "${display}/test-client/main.cc" "${display}/test-client/sys/s.cc" \
     src/org.solibre.kdl/core/lexer.cc
@@ -208,8 +208,8 @@ CODE
   [[ "${output}" == *"${display}/display-core/core/c.cc"* ]]
   [[ "${output}" == *"${display}/display-core/sys/s.cc"* ]]
   [[ "${output}" == *"${display}/text/t.cc"* ]]
-  [[ "${output}" == *"${display}/seat-helper/main.cc"* ]]
-  [[ "${output}" == *"${display}/seat-helper/sys/s.cc"* ]]
+  [[ "${output}" == *"${display}/device-helper/main.cc"* ]]
+  [[ "${output}" == *"${display}/device-helper/sys/s.cc"* ]]
   [[ "${output}" == *"${display}/shared/p.cc"* ]]
   [[ "${output}" == *src/org.solibre.kdl/core/lexer.cc* ]]
   [[ "${output}" != *display-core/devices* ]]
@@ -228,15 +228,12 @@ CODE
 @test "the lint gives each display program the include folder it names layers from" {
   write_good
   mkdir -p src/org.solibre.display/display-core/core \
-    src/org.solibre.display/seat-helper/core \
     src/org.solibre.display/display-worker/core \
     src/org.solibre.display/test-client/core
   local core=src/org.solibre.display/display-core/core/c.cc
-  local seat=src/org.solibre.display/seat-helper/core/s.cc
   local worker=src/org.solibre.display/display-worker/core/w.cc
   local client=src/org.solibre.display/test-client/core/t.cc
   cp "${good}" "${core}"
-  cp "${good}" "${seat}"
   cp "${good}" "${worker}"
   cp "${good}" "${client}"
   # shellcheck disable=SC2329 # The gate's lint calls this.
@@ -251,16 +248,15 @@ CODE
     esac
   }
 
-  run cxx_lint "${good}" "${core}" "${seat}" "${worker}" "${client}"
+  run cxx_lint "${good}" "${core}" "${worker}" "${client}"
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c . "${BATS_TEST_TMPDIR}/sources")" -eq 5 ]]
+  [[ "$(grep -c . "${BATS_TEST_TMPDIR}/sources")" -eq 4 ]]
   grep -qx "SOURCES=${worker}" "${BATS_TEST_TMPDIR}/sources"
   grep -qx "SOURCES=${client}" "${BATS_TEST_TMPDIR}/sources"
   grep -qx "SOURCES=${core}" "${BATS_TEST_TMPDIR}/sources"
-  grep -qx "SOURCES=${seat}" "${BATS_TEST_TMPDIR}/sources"
   grep -qx "SOURCES=${good}" "${BATS_TEST_TMPDIR}/sources"
-  # The groups run in the order: other files, display-core, seat-helper,
+  # The groups run in the order: other files, display-core,
   # display-worker, test-client.
   [[ "$(grep -c -x -e '-Isrc/org.solibre.display/display-worker' \
     "${BATS_TEST_TMPDIR}/args")" -eq 1 ]]
@@ -268,9 +264,7 @@ CODE
     "${BATS_TEST_TMPDIR}/args")" -eq 1 ]]
   [[ "$(grep -c -x -e '-Isrc/org.solibre.display/display-core' \
     "${BATS_TEST_TMPDIR}/args")" -eq 1 ]]
-  [[ "$(grep -c -x -e '-Isrc/org.solibre.display/seat-helper' \
-    "${BATS_TEST_TMPDIR}/args")" -eq 1 ]]
-  [[ "$(grep -c -x -e '-Isrc/org.solibre.display' "${BATS_TEST_TMPDIR}/args")" -eq 5 ]]
+  [[ "$(grep -c -x -e '-Isrc/org.solibre.display' "${BATS_TEST_TMPDIR}/args")" -eq 4 ]]
 }
 
 # Covers: display-core R56
@@ -489,66 +483,6 @@ make_tree() {
   grep -qx -e '--cap-add' <<<"${output}"
 }
 
-# Covers: scene-workers Q4
-@test "the seat helper size passes at 2,300 lines of code over its sources and the shared facts" {
-  make_tree
-  mkdir -p scripts src/org.solibre.display/seat-helper/sys src/org.solibre.display/shared
-  cp "${repo}/scripts/count-code-lines.sh" scripts/
-  seq 1 1650 | sed 's/.*/int a&;/' >src/org.solibre.display/seat-helper/sys/a.cc
-  seq 1 650 | sed 's/.*/int b&;/' >src/org.solibre.display/shared/b.cc
-
-  run seat_helper_size
-
-  [[ "${status}" -eq 0 ]]
-}
-
-# Covers: scene-workers Q4
-@test "the seat helper size fails at 2,301 lines and says how many" {
-  make_tree
-  mkdir -p scripts src/org.solibre.display/seat-helper/core src/org.solibre.display/shared
-  cp "${repo}/scripts/count-code-lines.sh" scripts/
-  seq 1 1650 | sed 's/.*/int a&;/' >src/org.solibre.display/seat-helper/core/a.cc
-  seq 1 651 | sed 's/.*/int b&;/' >src/org.solibre.display/shared/b.cc
-
-  run seat_helper_size
-
-  [[ "${status}" -ne 0 ]]
-  [[ "${output}" == *"2301"* && "${output}" == *"2300"* ]]
-}
-
-# Covers: scene-workers Q4
-@test "the seat helper size leaves out the shared transport and sealed memory" {
-  make_tree
-  mkdir -p scripts src/org.solibre.display/seat-helper src/org.solibre.display/shared
-  cp "${repo}/scripts/count-code-lines.sh" scripts/
-  local shared=src/org.solibre.display/shared file
-  for file in transport.h transport.cc sealed.h sealed.cc; do
-    seq 1 2000 | sed 's/.*/int t&;/' >"${shared}/${file}"
-  done
-  printf 'int a;\n' >src/org.solibre.display/seat-helper/a.cc
-  printf 'int b;\n' >"${shared}/unique_fd.h"
-
-  run seat_helper_size
-
-  [[ "${status}" -eq 0 ]]
-}
-
-# Covers: display-core Q4
-@test "the seat helper size leaves out the display core, the tests and the other bundles" {
-  make_tree
-  mkdir -p scripts src/org.solibre.display/display-core/core src/org.solibre.display/seat-helper \
-    tests/org.solibre.display/seat-helper
-  cp "${repo}/scripts/count-code-lines.sh" scripts/
-  seq 1 2000 | sed 's/.*/int c&;/' >src/org.solibre.display/display-core/core/c.cc
-  seq 1 2000 | sed 's/.*/int t&;/' >tests/org.solibre.display/seat-helper/t.cc
-  seq 1 2000 | sed 's/.*/int u&;/' >src/org.solibre.udev/core/big.cc
-  printf 'int a;\n' >src/org.solibre.display/seat-helper/a.cc
-
-  run seat_helper_size
-
-  [[ "${status}" -eq 0 ]]
-}
-
 # Makes the folders of a helper-size tree and a file of the given number of
 # code lines in each of the given paths, under src/org.solibre.display.
 helper_lines() {
@@ -643,7 +577,6 @@ helper_lines() {
   mkdir -p tests/org.solibre.display/device-helper
   seq 1 2500 | sed 's/.*/int t&;/' >tests/org.solibre.display/device-helper/t.cc
   seq 1 2500 | sed 's/.*/int u&;/' >src/org.solibre.udev/core/big.cc
-  helper_lines seat-helper/a.cc 2500
 
   run helper_sizes
 

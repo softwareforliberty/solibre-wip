@@ -13,9 +13,6 @@ namespace solibre::display {
 /// Paths relative to the machine runtime folder.
 inline constexpr std::string_view kRuntimeFolder = "org.solibre.display";
 inline constexpr std::string_view kSeatFolder = "org.solibre.display/seat";
-/// The seat helper's socket, until it is removed (seat-helper-split).
-inline constexpr std::string_view kSocketPath =
-    "org.solibre.display/seat/socket";
 /// The two helpers' sockets (seat-helper-split, Runtime folder).
 inline constexpr std::string_view kDeviceSocketPath =
     "org.solibre.display/seat/devices";
@@ -47,8 +44,6 @@ struct LayoutEntry {
   std::uint32_t uid = 0;
   std::uint32_t gid = 0;
   std::uint32_t mode = 0;
-  /// A folder the helper empties each time it makes it (R14).
-  bool emptied = false;
 };
 
 /// The user and group `display` runs as.

@@ -31,7 +31,6 @@
 #include "protocol/app.h"
 #include "protocol/devices.h"
 #include "protocol/processes.h"
-#include "protocol/seat.h"
 #include "protocol/worker.h"
 #include "shared/transport.h"
 #include "shared/unique_fd.h"
@@ -41,7 +40,6 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 namespace {
 
-namespace seat = solibre::display::protocol::seat;
 namespace devices = solibre::display::protocol::devices;
 namespace processes = solibre::display::protocol::processes;
 namespace worker = solibre::display::protocol::worker;
@@ -194,75 +192,6 @@ bool Decodes(const Outgoing &wire) {
   Descriptors fds;
   return T::DecodeFirst(Copy(wire, &fds)).has_value() ||
          T::DecodeSecond(Copy(wire, &fds)).has_value();
-}
-
-// ---------------------------------------------------------------- seat
-
-struct Seat {
-  static constexpr const char *kName = "seat";
-  using Hello = seat::Hello;
-  static constexpr std::size_t kMaxSize = seat::kMaxSize;
-  static auto DecodeFirst(Incoming &&incoming) {
-    return seat::DecodeFromCore(std::move(incoming));
-  }
-  static auto DecodeSecond(Incoming &&incoming) {
-    return seat::DecodeFromHelper(std::move(incoming));
-  }
-  static std::optional<std::uint16_t> Agree(const Hello &hello) {
-    return seat::Agree(hello);
-  }
-  static const char *Side(int side) { return side == 0 ? "core" : "helper"; }
-
-  static std::vector<Sample> Samples(Descriptors *fds) {
-    std::vector<Sample> all;
-    all.push_back(Make(0, seat::Hello{1, 1}));
-    all.push_back(Make(0, seat::Open{0x80002U, "/a/b"}));
-    all.push_back(Make(0, seat::Close{0x7000007U}));
-    all.push_back(Make(0, seat::StartWorkerOut{fds->Next(), fds->Next()}));
-    all.push_back(Make(0, seat::StartApp{"Solibre"}));
-    all.push_back(Make(0, seat::Signal{4321, 15}));
-    all.push_back(Make(1, seat::Hello{1, 1}));
-    all.push_back(Make(1, seat::Reply{seat::ReplyStatus::kError, 0x10000D}));
-    all.push_back(Make(1, seat::OpenedOut{0x7000007U, fds->Next()}));
-    all.push_back(Make(1, seat::Ended{4321, seat::EndedHow::kKilled, 9}));
-    return all;
-  }
-};
-
-// The schemas' limits, as messages the encoder allows or refuses: each holds
-// at its edge and fails one past it.
-void TestSeatLimits() {
-  seat::Open open{0, "x"};
-  EXPECT(Allowed<Seat>(open));
-  open.path = Text(255);
-  EXPECT(Allowed<Seat>(open));
-  open.path = Text(256);
-  EXPECT(!Allowed<Seat>(open));
-  open.path.clear();
-  EXPECT(!Allowed<Seat>(open));
-  seat::StartApp start{Text(64)};
-  EXPECT(Allowed<Seat>(start));
-  start.title = Text(65);
-  EXPECT(!Allowed<Seat>(start));
-  start.title.clear();
-  EXPECT(!Allowed<Seat>(start));
-  EXPECT(Allowed<Seat>(seat::Signal{1, 1}));
-  EXPECT(Allowed<Seat>(seat::Signal{2147483647, 64}));
-  EXPECT(!Allowed<Seat>(seat::Signal{0, 15}));
-  EXPECT(!Allowed<Seat>(seat::Signal{-1, 15}));
-  EXPECT(!Allowed<Seat>(seat::Signal{5, 0}));
-  EXPECT(!Allowed<Seat>(seat::Signal{5, 65}));
-  EXPECT(Allowed<Seat>(seat::Ended{1, seat::EndedHow::kExited, 0}));
-  EXPECT(!Allowed<Seat>(seat::Ended{0, seat::EndedHow::kExited, 0}));
-}
-
-void TestSeatDescriptorsAreRequired() {
-  Descriptors fds;
-
-  EXPECT(Allowed<Seat>(seat::StartWorkerOut{fds.Next(), fds.Next()}));
-  EXPECT(!Allowed<Seat>(seat::StartWorkerOut{-1, fds.Next()}));
-  EXPECT(!Allowed<Seat>(seat::StartWorkerOut{fds.Next(), -1}));
-  EXPECT(!Allowed<Seat>(seat::OpenedOut{1, -1}));
 }
 
 // ------------------------------------------------------------ devices
@@ -967,13 +896,10 @@ void WriteSeeds(const std::filesystem::path &folder) {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 
 int main() {
-  CheckInterface<Seat>();
   CheckInterface<Devices>();
   CheckInterface<Processes>();
   CheckInterface<Worker>();
   CheckInterface<App>();
-  TestSeatLimits();
-  TestSeatDescriptorsAreRequired();
   TestInterfacesAreVersionOneOf512Bytes();
   TestDevicesLimits();
   TestDevicesDescriptorIsRequired();
@@ -989,8 +915,6 @@ int main() {
   TestAppBoxLimits();
   TestAppTextAndRegionLimits();
   TestAppSurfaceLimits();
-  CheckText<Seat>(
-      [](const std::string &text) { return Encode(seat::Open{0, text}); });
   CheckText<Devices>(
       [](const std::string &text) { return Encode(devices::Open{0, text}); });
   CheckText<Processes>([](const std::string &text) {
@@ -1007,7 +931,6 @@ int main() {
   // NOLINTNEXTLINE(concurrency-mt-unsafe)
   const char *folder = std::getenv("WRITE_SEEDS");  // flawfinder: ignore
   if (folder != nullptr) {
-    WriteSeeds<Seat>(folder);
     WriteSeeds<Devices>(folder);
     WriteSeeds<Processes>(folder);
     WriteSeeds<Worker>(folder);

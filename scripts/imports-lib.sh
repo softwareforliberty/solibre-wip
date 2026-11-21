@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 #
-# The import check the seat helper's and our libudev's scripts share: the
+# The import check the helpers' and our libudev's scripts share: the
 # undefined symbols of a built file, each of which must be a libc name the
 # script lists or a libc++ name it allows. A script sets LIBC_NAMES (an
 # array), CXX_ALLOWED and CXX_FORBIDDEN, sources this file, and calls
 # check_imports.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/check_seat_imports.bats, check_udev_imports.bats
+# Test: tests/scripts/check_helper_imports.bats, check_udev_imports.bats
 
 # Prints the regex of the libc names allowed: the functions listed, and the
 # runtime's weak hooks.

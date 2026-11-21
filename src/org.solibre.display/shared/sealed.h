@@ -1,6 +1,6 @@
 // Sealed memory (R6, R28): memfds sealed against resizing, the write seal of
 // text that must not change, and the mappings of both. Linked by the core, the
-// worker and the test client, never by the seat helper. Not counted in Q4.
+// worker and the test client, never by a helper. Not counted in Q4.
 #ifndef SOLIBRE_DISPLAY_SHARED_SEALED_H_
 #define SOLIBRE_DISPLAY_SHARED_SEALED_H_
 

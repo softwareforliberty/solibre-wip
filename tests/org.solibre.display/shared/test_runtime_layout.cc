@@ -70,15 +70,12 @@ void TestTheTableHasSevenEntriesInOrder() {
               kWorkerUid, kDisplayGid, 02770);
 }
 
-void TestNoRowIsEmptiedAndTheOwnersFollowTheGivenIds() {
+void TestTheOwnersFollowTheGivenIds() {
   const std::vector<LayoutEntry> layout =
       RuntimeLayout({DisplayIds{7, 8}, DisplayIds{9, 10}, DisplayIds{11, 12}});
   CHECK(layout.size() == 7);
   if (layout.size() != 7) {
     return;
-  }
-  for (const LayoutEntry &entry : layout) {
-    CHECK(!entry.emptied);
   }
   ExpectOwner(layout[1], 0, 8);
   ExpectOwner(layout[3], 7, 8);
@@ -127,7 +124,7 @@ void TestTheOtherPathsBothProgramsNameAreFixed() {
 
 int main() {
   TestTheTableHasSevenEntriesInOrder();
-  TestNoRowIsEmptiedAndTheOwnersFollowTheGivenIds();
+  TestTheOwnersFollowTheGivenIds();
   TestTheTwoSocketPathsAreInSeat();
   TestSeatFolderEntryIsTheSeatRowOfTheTable();
   TestTheOtherPathsBothProgramsNameAreFixed();

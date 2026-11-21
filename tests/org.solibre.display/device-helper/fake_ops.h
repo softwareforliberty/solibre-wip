@@ -9,7 +9,6 @@
 #include <cerrno>
 #include <cstdint>
 #include <expected>
-#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -99,9 +98,6 @@ class FakeOps : public DeviceOps {
   [[nodiscard]] std::optional<TakeBackFailure> TakeBack(
       DeviceHandle handle) override {
     taken_back_.push_back(handle);
-    if (on_take_back_) {
-      on_take_back_(handle);
-    }
     if (descriptors_.contains(handle)) {
       ::close(descriptors_.at(handle));
       descriptors_.erase(handle);
@@ -139,14 +135,9 @@ class FakeOps : public DeviceOps {
   }
   /// Opens give a real descriptor of /dev/null, closed by the take-back.
   void UseRealDescriptors() { real_descriptors_ = true; }
-  /// Called, in the thread that takes a device back, as each take-back starts.
-  void OnTakeBack(std::function<void(DeviceHandle)> callback) {
-    on_take_back_ = std::move(callback);
-  }
 
  private:
   bool real_descriptors_ = false;
-  std::function<void(DeviceHandle)> on_take_back_;
   std::map<DeviceHandle, int> descriptors_;
   std::vector<Call> opened_;
   std::vector<DeviceHandle> taken_back_;

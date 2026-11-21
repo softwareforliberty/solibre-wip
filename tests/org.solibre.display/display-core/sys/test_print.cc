@@ -38,8 +38,8 @@ std::string Captured(Print print) {
 }
 
 void TestALineGoesToStandardErrorWithANewline() {
-  CHECK(Captured([] { PrintError("display-core: lost the seat helper"); }) ==
-        "display-core: lost the seat helper\n");
+  CHECK(Captured([] { PrintError("display-core: lost the device helper"); }) ==
+        "display-core: lost the device helper\n");
 }
 
 void TestAnEmptyLineIsJustTheNewline() {

@@ -77,7 +77,7 @@ teardown() {
 
   [[ "${status}" -ne 0 ]]
   [[ "${output}" == *"no seeds were written"* ]]
-  [[ -n "$(ls "${work}/tests/org.solibre.display/fuzz/corpus/fuzz_seat_from_core")" ]]
+  [[ -n "$(ls "${work}/tests/org.solibre.display/fuzz/corpus/fuzz_devices_from_core")" ]]
 }
 
 @test "update-fuzz-seeds gives the open-path harness the seeds of the devices decoder's" {

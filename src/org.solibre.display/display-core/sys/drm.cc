@@ -45,9 +45,9 @@ bool CanDrive(std::uint32_t mask, std::size_t index) {
 }
 
 // The type `ioctl` takes its request as: `int` in musl, `unsigned long` in
-// glibc, which the tests are built with. The seat helper's `sys/device_ops.cc`
-// has the same lines, as the two programs share only `shared/`; keep them
-// alike.
+// glibc, which the tests are built with. The device helper's
+// `sys/device_ops.cc` has the same lines, as the two programs share only
+// `shared/`; keep them alike.
 template <typename Request>
 [[maybe_unused]] Request RequestTypeOf(int (*)(int, Request, ...));
 using IoctlRequest = decltype(RequestTypeOf(&::ioctl));

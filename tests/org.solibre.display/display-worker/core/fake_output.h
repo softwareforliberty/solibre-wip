@@ -25,6 +25,7 @@ class FakeWorkerOutput final : public WorkerOutput {
   /// Every effect so far, in order: `core hello`, `core window 1 "t" 100x80`,
   /// `buffer 1 for 1`, `core frame 1 buffer 1 [0,0 150x120]`, `app region 4
   /// pressed`, `draw 1 commands 12 area 18000`, `drop 1`, `exit 0` and so on.
+  // cppcheck-suppress unusedFunction
   [[nodiscard]] const std::vector<std::string> &Log() const { return log_; }
   void ForgetLog() { log_.clear(); }
   /// How many lines of the log start with the text.

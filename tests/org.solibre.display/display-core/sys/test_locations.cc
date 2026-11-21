@@ -15,7 +15,6 @@ using solibre::display::CoreFolder;
 using solibre::display::DeviceSocket;
 using solibre::display::FontFile;
 using solibre::display::FrameTimesFile;
-using solibre::display::HelperSocket;
 using solibre::display::ProcessSocket;
 using solibre::display::RuntimeFolder;
 using solibre::display::SettingsFile;
@@ -26,11 +25,6 @@ using solibre::display::WorkersFolder;
 
 void TestTheRuntimeFolderIsTheBundlesUnderTheMachineRuntime() {
   CHECK(RuntimeFolder() == "/virtual/runtime/machine/org.solibre.display");
-}
-
-void TestTheSocketIsInTheSeatFolder() {
-  CHECK(HelperSocket() ==
-        "/virtual/runtime/machine/org.solibre.display/seat/socket");
 }
 
 void TestTheDeviceHelperSocketIsInTheSeatFolder() {
@@ -89,7 +83,6 @@ void TestAFontFileIsInItsBundle() {
 
 int main() {
   TestTheRuntimeFolderIsTheBundlesUnderTheMachineRuntime();
-  TestTheSocketIsInTheSeatFolder();
   TestTheDeviceHelperSocketIsInTheSeatFolder();
   TestTheProcessHelperSocketIsInTheSeatFolder();
   TestTheCoreFolderIsBesideTheSeatFolder();

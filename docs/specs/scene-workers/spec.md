@@ -79,6 +79,7 @@ the developer through `make run` and `make smoke-test`.
   folder `/`, umask 022, no blocked or ignored signal, and only the
   descriptors its requirement names besides fds 0 to 2, which are the
   helper's (the kernel log).
+  Now: seat-helper-split R9 (the helper is the process helper).
 - **End the processes of an identity:** send `SIGKILL` to every process
   whose real uid is that identity's, and wait until none remains, at most 5
   seconds; if some remain then, print the line its requirement gives and
@@ -86,6 +87,7 @@ the developer through `make run` and `make smoke-test`.
 - **Interface:** one schema file's set of messages between two **sides**:
   `seat` (core and helper), `worker` (core and worker) and `app` (app and
   worker).
+  Now: seat-helper-split R26 (the `seat` interface is `devices` and `processes`).
 - **Protocol error:** a message the receiver's decoder rejects (R4), or a
   valid one that breaks a rule of [Limits](#limits) or a requirement.
   - **In the core, from a worker:** the core prints
@@ -96,6 +98,7 @@ the developer through `make run` and `make smoke-test`.
     `display-worker: core: <problem>` and exits 1.
   - **In the helper:** display-core R6: the connection ends without a reply.
   - **In the test client:** it prints `test-client: <problem>` and exits 1.
+  Now: seat-helper-split R3, R9 (In the helper: each helper).
 - **Sealed buffer:** a memfd whose seals include `F_SEAL_SHRINK` and whose
   size is at least the bytes the message that carries it says it holds.
 - **Window:** a window an app created through its worker. Its **content
@@ -126,6 +129,7 @@ the developer through `make run` and `make smoke-test`.
   `worker.kdl` and `app.kdl`, one interface each, version 1, in the format
   [Schema files](#schema-files) gives, with the messages of
   [Interfaces and messages](#interfaces-and-messages).
+  Now: seat-helper-split R26.
 - **R2:** `python -m tools.protogen <schema> <output folder>` writes
   `<interface>.h` and `<interface>.cc` there (hyphens of the interface's
   name written as underscores), C++23 that compiles with
@@ -165,6 +169,7 @@ the developer through `make run` and `make smoke-test`.
   helper ends a connection as display-core R3 says. A worker drops a message
   it can't send to its app at once, and waits until a message to the core
   is sent.
+  Now: seat-helper-split R3, R9, R27.
 - **R7:** A generated encoder refuses a value its field doesn't allow,
   giving an error instead of a message, so no side sends what R4 rejects.
 
@@ -173,6 +178,7 @@ the developer through `make run` and `make smoke-test`.
 - **R8:** The helper's requests and replies are the `seat` interface's.
   display-core R3 to R7 hold for its connection, `open` and `close`, except
   that `start-worker` carries exactly two descriptors.
+  Now: seat-helper-split R3, R9, R27.
 - **R9:** For `start-worker`, whose descriptors are each a connected
   `AF_UNIX` `SOCK_SEQPACKET` socket, the helper starts the worker as
   `display-worker` (a started process), with the first descriptor, the app
@@ -182,19 +188,23 @@ the developer through `make run` and `make smoke-test`.
   that fails gives its errno; in each case it closes both descriptors. A
   failure in the new process before it runs the program gives `ok`, then
   `ended` with exit status 127.
+  Now: seat-helper-split R9 to R13.
 - **R10:** For `start-app`, the helper starts the test client as `app` (a
   started process) with its one argument the request's title, and replies
   `ok` with its pid; 16 apps started and not yet ended give `EAGAIN`, a
   start that fails gives its errno, and a failure in the new process before
   it runs the program gives `ok`, then `ended` with exit status 127, as in
   R9. It starts no other program.
+  Now: seat-helper-split R9 to R13.
 - **R11:** For `signal`, naming a pid that this connection started and the
   helper hasn't yet reported ended, and `SIGTERM` or `SIGKILL`, the helper
   sends that signal to that process and replies `ok`. Another pid gives
   `ESRCH`, another signal `EINVAL`.
+  Now: seat-helper-split R9 to R13.
 - **R12:** When the helper reaps a process it started, it sends the
   connection one `ended` with the pid and how it ended (its exit status or
   its signal).
+  Now: seat-helper-split R9 to R13.
 - **R13:** When the connection ends, and on `SIGTERM`, the helper ends the
   processes of `display-worker` and `app`, every one and not only those it
   started, before it accepts another connection or exits, printing
@@ -226,9 +236,11 @@ the developer through `make run` and `make smoke-test`.
   user id is the sweeper's too, can end it), as one process remaining in that
   round, so the round is not the last and the next one makes a new child; a
   child is done only when it exits with status 0.
+  Now: seat-helper-split R9 to R13; "display-core R7's take-back follows" is dropped, since the device helper takes back on its own (R3, R4).
 - **R14:** Before it listens, the helper makes the runtime folder entries
   that [Runtime folder](#runtime-folder) gives it, as display-core R2 says,
   and removes everything inside `workers/`.
+  Now: seat-helper-split the device helper, which no longer empties `workers/` (R2).
 - **R15:** display-core R8 holds, with these changes: the helper starts
   only R9's and R10's processes and R13's short-lived signalling children,
   and signals only as R11 and R13 say, it
@@ -236,6 +248,7 @@ the developer through `make run` and `make smoke-test`.
   `/virtual/processes` to find R13's processes, and after R14 its
   permitted and effective sets hold exactly `CAP_SETUID` and `CAP_SETGID`,
   its bounding, inheritable and ambient sets none.
+  Now: seat-helper-split R14.
 
 ### App socket and handoff
 
@@ -247,6 +260,7 @@ the developer through `make run` and `make smoke-test`.
   replaces whatever is at the app socket's path with its own listening
   socket, with the owner and mode [Runtime folder](#runtime-folder) gives,
   and only then asks for any app (R20).
+  Now: seat-helper-split R15 to R17, R21.
 - **R17:** The core takes an app connection only from a peer whose uid is
   `app`'s, while it holds fewer than 16; it closes any other at once,
   unread. It never reads from or writes to an app connection.
@@ -256,6 +270,7 @@ the developer through `make run` and `make smoke-test`.
   prints `cannot start a worker`, removes the app's windows and closes the
   app connection. The core keeps its own copy of the app connection, only to
   give a restarted worker (R47), until R47 closes it.
+  Now: seat-helper-split R9.
 - **R19:** display-core R13 holds, except that the core also holds the app
   socket, app connections, core channels, and the descriptors workers send
   it, each within [Limits](#limits) and each closed when its window, buffer
@@ -266,6 +281,7 @@ the developer through `make run` and `make smoke-test`.
   seconds after it was started. A missing file starts none. An invalid one
   prints its message and starts none. An error reply prints
   `cannot start the test client`.
+  Now: seat-helper-split R9.
 
 ### Scene worker
 
@@ -396,6 +412,7 @@ the developer through `make run` and `make smoke-test`.
   window the core holds, or the core holds no window of a worker that has
   sent `app-gone` (R31), the core has the helper send it `SIGKILL` and
   closes its copy of the app connection.
+  Now: seat-helper-split R9.
 - **R42:** The core draws a window's unresponsive mark from R45's missed
   deadline until the `synced`, from R47's crash until the new worker's
   first `frame` for it, and from `app-gone` (R31) until it is removed.
@@ -411,6 +428,7 @@ the developer through `make run` and `make smoke-test`.
   outstanding 3 seconds later, the core prints
   `worker <pid> missed its frame deadlines; restarting it`, has the helper
   send it `SIGKILL`, and handles its end as a crash (R47).
+  Now: seat-helper-split R9.
 - **R46:** Neither a stuck nor a crashed worker delays the core: the
   cursor, the card and every other window go on as before.
 - **R47:** When a worker's core channel ends before the helper reports
@@ -431,8 +449,10 @@ the developer through `make run` and `make smoke-test`.
   the first of three removes the windows, closes the copy and starts no
   worker, printing `worker for app <pid> keeps failing`, with the pid the
   app connection's peer credentials gave (R17).
+  Now: seat-helper-split R20 adds `gone`.
 - **R48:** When the core ends, the helper ends every worker and app (R13);
   a new core starts the apps again (R20).
+  Now: seat-helper-split R9.
 
 ### Test client
 
@@ -468,6 +488,7 @@ the developer through `make run` and `make smoke-test`.
   and before it releases `tty1` after a display failure (display-core R35),
   init ends the processes of `display`, `display-worker` and `app`, in each
   round as R52 says, with a child for each of the three.
+  Now: seat-helper-split R24.
 - **R54:** When R52's or R53's processes remain after 5 seconds, init prints
   `init: display processes remain after 5 seconds` and carries on.
 
@@ -500,6 +521,7 @@ the developer through `make run` and `make smoke-test`.
   outputs and recompiles only what includes them; editing the worker
   recompiles only it. `make_noop_build.bats`, `component_rebuilds.bats` and
   the audit's `no-change build` check cover them.
+  Now: seat-helper-split R28, R29.
 - **R59:** display-core's [Theme file](../display-core/spec.md#theme-file)
   rules hold, and every role in [Decorations](#decorations) must appear as
   every role of the scene does. Two rules are added: a file over 64 KiB
@@ -543,6 +565,7 @@ the developer through `make run` and `make smoke-test`.
   routing, decorations, damage, watchdog and restarts (R34 to R47) against
   fake workers and a fake clock, the test client's arguments and state
   (R49, R50), and the init's R52 to R54 against its fakes.
+  Now: seat-helper-split R30.
 - **R65:** The gate runs [Reference cases](#reference-cases) natively, each
   an offline match for its committed image; `make update-references`
   rewrites them (display-core R42).
@@ -571,6 +594,8 @@ display-core's table gains, relative to `/virtual/runtime/machine/`:
 
 `app` reaches the app socket through its own gid, with no supplementary
 group; `display-worker` and other uids can't search `apps/`.
+
+Now: seat-helper-split Runtime folder.
 
 ### Schema files
 
@@ -786,6 +811,8 @@ from the helper (after a crash, until the new worker's `ok`).
 bytes in the title, and the C1 controls U+0080 to U+009F, are written as
 gui-toolchain's escaping, each byte as `\xNN`.
 
+Now: seat-helper-split R9 (a pid from the process helper).
+
 ### Test client window
 
 320 × 200 units, root fill role `card.fill`.
@@ -829,6 +856,8 @@ New lines; each prints to the kernel log, as display-core's do.
 | test client | `test-client: <problem>`, `test-client: <what failed>: <strerror>` | exits 1 |
 | helper | `seat-helper: display processes remain after 5 seconds` | carries on (R13) |
 | init | `init: display processes remain after 5 seconds` | carries on |
+
+Now: seat-helper-split Messages.
 
 ### Reference cases
 
@@ -892,6 +921,7 @@ passes only when no process then runs as `display`, `display-worker` or
   tests (a User decision entry).
   Code left out of the floor is only code that needs a real screen, input
   device or QEMU, as display-core Q1 says, and the design names it.
+  Now: seat-helper-split Q1.
 - **Q2:** The audit runs a libFuzzer harness over each generated decoder, one
   per interface and receiving side (six), a seventh over the root helper's
   check of an `open` request's path (the decoder's output through
@@ -902,6 +932,7 @@ passes only when no process then runs as `display`, `display-worker` or
   corpus, which `make update-fuzz-seeds` rewrites from the codecs' test. A
   crash, leak, sanitizer report or timeout fails the audit. No hand-written
   decoder of untrusted data remains.
+  Now: seat-helper-split Q2, Q3.
 - **Q3:** display-core Q3's limits hold in both smoke boots with the
   startup's windows on screen and R66's clicks on their buttons, the
   frames that composite them included.
@@ -910,6 +941,7 @@ passes only when no process then runs as `display`, `display-worker` or
   generated code and the shared message transport the sides' codecs use,
   `src/org.solibre.display/shared/transport.h` and `transport.cc`, and its
   sealed memory, `sealed.h` and `sealed.cc` there, don't count.
+  Now: seat-helper-split Q2, Q3.
 - **Q5:** `make smoke-test` still meets console-shell Q1.
 - **Q6:** Every new or changed file passes its guide's linters; the schemas
   and startup file go on the scripts' `# No guide` lines.
@@ -1123,3 +1155,4 @@ None.
 | 2026-11-19 | Q4 | Q4 rises from 2,250 to 2,300 lines; a User decision entry. | The user's decision of 2026-11-19: the sweeper fix of R13 (rebuild review 3 security-reviewer 1, bug-reviewer 2) takes the helper to 2,272. |
 | 2026-11-19 | R13, R52 | The 1-second wait is "about 1 second (1,000 waits of 1 ms)", as both loops count it; a child that cannot take its ids ends with status 1, and only a child that exits with status 0 is done, so a failed `setresuid` is a round not clear and not a silent "clear". | Rebuild review 4 spec-reviewer 2 (the figure) and security-reviewer 1 (the child that fails open). |
 | 2026-11-19 | R13 | The helper's 5 seconds are measured by the clock from the sweep's start, not counted in rounds. | Rebuild review 4 bug-reviewer 1: a round can take about 4 s when its children are late, so a count of 100 rounds could keep the helper from accepting a core for minutes. |
+| 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |

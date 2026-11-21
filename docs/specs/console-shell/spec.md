@@ -241,6 +241,7 @@ session. The developer uses the result through `make run` and
   display-core spec's R32) and a console shell on each console but `tty1`,
   in the order R27 gives. The shell for `tty1` starts only after a display
   failure (the display-core spec's R35).
+  Now: seat-helper-split R22.
 - **R26:** With `poweroff` on the command line, the edition init behaves
   as old R32 says: it prints `init: powering off`, syncs and powers off,
   starting no shell and creating no temp folder.
@@ -332,6 +333,7 @@ session. The developer uses the result through `make run` and
   including a console whose shell ended: the end of a session hangs the
   terminal up for every open descriptor, so a write that fails with `EIO`
   is repeated through a descriptor opened for the line.
+  Now: seat-helper-split R22.
 
 ## Interfaces
 
@@ -402,7 +404,7 @@ libraries/org.libc.musl/1/ld-musl-x86_64.so.1   symlink -> libc.so
 libraries/org.libc.musl/1/libc.so               file 0755
 libraries/org.libc.musl/1/manifest.kdl          file 0644
 services/                                       dir 0755
-services/org.solibre.display/                   dir 0755 (display-core R47: display-core and seat-helper file 0755, manifest.kdl file 0644, themes/ dir 0755 with solibre.kdl file 0644)
+services/org.solibre.display/                   dir 0755 (display-core R47: display-core, device-helper and process-helper file 0755, manifest.kdl file 0644, themes/ dir 0755 with solibre.kdl file 0644)
 ```
 
 ### Console shell

@@ -16,7 +16,7 @@
 forced=(
   build/obj/settings/musl build/obj/settings/bash build/obj/settings/toybox
   build/obj/init-flags build/obj/udev-flags build/obj/gui-check-flags
-  build/obj/kdl-flags build/obj/seat-helper-flags build/obj/device-helper-flags
+  build/obj/kdl-flags build/obj/device-helper-flags
   build/obj/process-helper-flags
   build/obj/display-flags
   build/obj/sandbox-musl-flags build/obj/display-graphics-flags
@@ -144,8 +144,8 @@ plan() {
 remade() {
   local steps
   steps="$(plan "$@")"
-  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.(gui-check/gui-check|display/device-helper|display/display-core|display/process-helper|display/seat-helper|display/display-worker|display/test-client)\.new' <<<"${steps}" \
-    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-o .*/(gui-check\|device-helper\|display-core\|process-helper\|seat-helper\|display-worker\|test-client)\.new$|\1|; s|/sysroot$||; s|.*/||' \
+  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.(gui-check/gui-check|display/device-helper|display/display-core|display/process-helper|display/display-worker|display/test-client)\.new' <<<"${steps}" \
+    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-o .*/(gui-check\|device-helper\|display-core\|process-helper\|display-worker\|test-client)\.new$|\1|; s|/sysroot$||; s|.*/||' \
     | LC_ALL=C sort | tr '\n' ' '
 }
 
@@ -365,7 +365,6 @@ probe() {
 
 # Covers: scene-workers R58
 @test "a schema edit remakes only the programs that include its codecs" {
-  [[ "$(probe src/org.solibre.display/protocol/seat.kdl)" == "display-core " ]]
   [[ "$(probe src/org.solibre.display/protocol/devices.kdl)" == "device-helper display-core " ]]
   [[ "$(probe src/org.solibre.display/protocol/processes.kdl)" == "display-core process-helper " ]]
   [[ "$(probe src/org.solibre.display/protocol/worker.kdl)" == "display-core display-worker " ]]

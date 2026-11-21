@@ -270,7 +270,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PROTOGEN_HEADERS := $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .h,$(PROTOCOLS)))
     PROTOGEN_TEST_SCHEMA := tests/$(DISPLAY_BUNDLE)/protocol/all-types.kdl
     PROTOGEN_TEST_HEADER := $(PROTOGEN_DIR)/all_types.h
-    SEAT_HELPER_COMMAND  := seat-helper
     DEVICE_HELPER_COMMAND := device-helper
     PROCESS_HELPER_COMMAND := process-helper
     DISPLAY_CORE_COMMAND := display-core
@@ -371,12 +370,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # that the layer names: the audit runs them as an unprivileged user.
     CXX_LAYERS_process-helper-process := $(CXX_LAYERS_process-helper-sys)
     CXX_TESTS_process-helper-process := tests/$(DISPLAY_BUNDLE)/process-helper/process
-    CXX_LAYERS_seat-core      := shared seat-helper/core
-    CXX_LAYERS_seat-sys       := shared seat-helper/core seat-helper/sys
-    # Its programs start real processes, so they sit apart from the sys
-    # tests that the layer names; the audit runs them as an unprivileged user.
-    CXX_LAYERS_seat-process   := shared seat-helper/core seat-helper/sys
-    CXX_TESTS_seat-process    := tests/$(DISPLAY_BUNDLE)/seat-helper/process
     # The drawing, text and render layers are the bundle's, shared by the
     # programs; the display core's own layers sit above them. Its renderer test
     # draws the card, so it also links the core's pure layer, listed first so
@@ -425,9 +418,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_process-helper-core := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_process-helper-sys  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_process-helper-process := $(DISPLAY_BUNDLE)
-    CXX_BUNDLE_seat-core      := $(DISPLAY_BUNDLE)
-    CXX_BUNDLE_seat-sys       := $(DISPLAY_BUNDLE)
-    CXX_BUNDLE_seat-process   := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-drawing := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-core   := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-text   := $(DISPLAY_BUNDLE)
@@ -444,7 +434,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         helper-common-sys device-helper-core device-helper-sys \
         device-helper-folder device-helper-sandboxed process-helper-core \
         process-helper-sys process-helper-process \
-        seat-core seat-sys seat-process \
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-sandboxed test-client-core \
         test-client-sys
@@ -459,9 +448,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_process-helper-core := -Isrc/$(DISPLAY_BUNDLE)/process-helper
     CXX_INCLUDES_process-helper-sys  := -Isrc/$(DISPLAY_BUNDLE)/process-helper
     CXX_INCLUDES_process-helper-process := -Isrc/$(DISPLAY_BUNDLE)/process-helper
-    CXX_INCLUDES_seat-core    := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
-    CXX_INCLUDES_seat-sys     := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
-    CXX_INCLUDES_seat-process := -Isrc/$(DISPLAY_BUNDLE)/seat-helper
     CXX_INCLUDES_display-core := -Isrc/$(DISPLAY_BUNDLE)/display-core \
         -Isrc/$(KDL_BUNDLE)
     # The text and render kinds also read the native FreeType and HarfBuzz
@@ -501,8 +487,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc) $(PROTOGEN_DIR)/worker.cc
     CXX_ALSO_display-protocol = $(PROTOGEN_DIR)/all_types.cc \
         $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .cc,$(PROTOCOLS)))
-    # The helper's tests and the core's system tests link the generated seat
-    # codec; the shared transport comes with each kind's shared layer.
+    # The helper's tests and the core's system tests link the generated
+    # codecs; the shared transport comes with each kind's shared layer.
     CXX_ALSO_device-helper-core = $(PROTOGEN_DIR)/devices.cc
     CXX_ALSO_device-helper-sys  = $(PROTOGEN_DIR)/devices.cc
     CXX_ALSO_device-helper-folder = $(PROTOGEN_DIR)/devices.cc
@@ -518,10 +504,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_process-helper-core = $(PROTOGEN_DIR)/processes.cc
     CXX_ALSO_process-helper-sys  = $(PROTOGEN_DIR)/processes.cc
     CXX_ALSO_process-helper-process = $(PROTOGEN_DIR)/processes.cc
-    CXX_ALSO_seat-core        = $(PROTOGEN_DIR)/seat.cc
-    CXX_ALSO_seat-sys         = $(PROTOGEN_DIR)/seat.cc
-    CXX_ALSO_seat-process     = $(PROTOGEN_DIR)/seat.cc
-    CXX_ALSO_display-sys      = $(CXX_ALSO_display-core) $(PROTOGEN_DIR)/seat.cc \
+    CXX_ALSO_display-sys      = $(CXX_ALSO_display-core) \
         $(PROTOGEN_DIR)/devices.cc $(PROTOGEN_DIR)/processes.cc
     CXX_ALSO_display-drawing  := $(CXX_ALSO_KDL)
     CXX_ALSO_worker-core      = $(CXX_ALSO_KDL) \
@@ -752,6 +735,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(file >$@.new,$(call test_flags,$*))
 	$(INSTALL_NEW)
 
+    # What a program is linked from, in a file per program, installed only when
+    # it changed: a program whose objects or libraries change relinks, and so
+    # does one that drops a prerequisite, which no newer file would show.
+    TEST_LINK_FILES := $(addsuffix .link,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
+    $(TEST_LINK_FILES): $(TEST_OBJ)/%.link: FORCE | $(PRUNE_BEFORE_BUILD) $$(test_kind_dir)
+	$(file >$@.new,$(call test_objs,$*) $(CXX_LIBS_$(call test_kind,$*)))
+	$(INSTALL_NEW)
+
     # An object is named <program>.objs/<source without .c or .cc>.o.
     objs_program = $(word 1,$(subst .objs/, ,$(1)))
     objs_source = $(addsuffix \
@@ -778,8 +769,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     -include $(foreach p,$(ALL_TEST_PROGRAMS), \
         $(patsubst %.o,%.d,$(call test_objs,$(p))))
 
-    $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)): $(TEST_OBJ)/%: $$(call test_objs,$$*)
-	$(call test_compile,$*) $(if $(call is_cxx,$*),$(TEST_CXX_LINK)) -o $@ $^ $(CXX_LIBS_$(call test_kind,$*))
+    $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)): $(TEST_OBJ)/%: $$(call test_objs,$$*) $(TEST_OBJ)/%.link
+	$(call test_compile,$*) $(if $(call is_cxx,$*),$(TEST_CXX_LINK)) -o $@ $(filter %.o,$^) $(CXX_LIBS_$(call test_kind,$*))
 
     .PHONY: _c-test-programs
     _c-test-programs: $(addprefix $(TEST_OBJ)/,$(TEST_PROGRAMS))
@@ -794,8 +785,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     define prune_kind
     test ! -d $(TEST_OBJ)/$(1) || find $(TEST_OBJ)/$(1) -mindepth 1 \
         -maxdepth 1 $(foreach p,$(filter $(1)/%,$(ALL_TEST_PROGRAMS)), \
-        ! -path $(TEST_OBJ)/$(p) ! -path $(TEST_OBJ)/$(p).objs \
-        ! -path $(TEST_OBJ)/$(p).cc) -exec rm -rf {} +
+        ! -path $(TEST_OBJ)/$(p) ! -path '$(TEST_OBJ)/$(p).*') -exec rm -rf {} +
 
     endef
     # In a kept program's objects folder, only the objects it compiles now and
@@ -1740,8 +1730,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
         tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/$(1).h))
     endef
-    CODEC_FUZZERS := seat_from_core seat_from_helper devices_from_core \
-        devices_from_helper processes_from_core processes_from_helper \
+    CODEC_FUZZERS := devices_from_core devices_from_helper processes_from_core \
+        processes_from_helper \
         worker_from_core worker_from_worker app_from_app app_from_worker
     $(foreach f,$(CODEC_FUZZERS),$(eval $(call codec_fuzzer,$(firstword $(subst _from_, ,$(f))),$(lastword $(subst _from_, ,$(f))))))
     $(eval $(call fuzz_program,fuzz_parse,\
@@ -1836,75 +1826,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     .PHONY: _sandbox-musl
     _sandbox-musl: $(SANDBOX_MUSL_LIB)
 
-    # ── The seat helper (display-core R1 to R8) ───────────────────────────────
-    # The helper's own sources, its core and sys layers, and the facts it shares
-    # with the display core, compiled with the target's C++ flags and linked
-    # with libc++ alone. Its objects follow the toolchain's and libc++'s
-    # digests, whose headers they read, a flags file installed only when the
-    # flags change, and the generated paths and identities headers.
-    SEAT_SRC_DIR      := src/$(DISPLAY_BUNDLE)/seat-helper
+    # The facts the helpers and the core share, compiled into each of them.
     SHARED_SRC_DIR    := src/$(DISPLAY_BUNDLE)/shared
-    SEAT_WORK         := $(OBJ)/seat-helper
-    SEAT_FILE         := $(BUNDLES)/$(DISPLAY_BUNDLE)/$(SEAT_HELPER_COMMAND)
-    SEAT_SOURCES      := $(SEAT_SRC_DIR)/main.cc $(wildcard $(SEAT_SRC_DIR)/core/*.cc \
-        $(SEAT_SRC_DIR)/sys/*.cc)
-    # The helper never links the sealed memory (it makes and maps no memfds).
-    SEAT_SHARED       := $(filter-out %/sealed.cc,$(wildcard $(SHARED_SRC_DIR)/*.cc))
-    # The generated codecs of the interfaces it speaks, for those that have a schema.
-    SEAT_CODECS       := $(filter seat,$(PROTOCOLS))
-    SEAT_OBJECTS      := $(patsubst $(SEAT_SRC_DIR)/%.cc,$(SEAT_WORK)/%.o,$(SEAT_SOURCES)) \
-        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(SEAT_WORK)/shared/%.o,$(SEAT_SHARED)) \
-        $(addprefix $(SEAT_WORK)/protocol/,$(addsuffix .o,$(SEAT_CODECS)))
-    SEAT_LINKS        := $(LIBCXX_BUNDLE)
-    # Each function has a section of its own and the link drops those nothing
-    # reaches, so that the helper imports nothing of the shared transport that
-    # it does not call (the transport also connects, which the helper never
-    # does).
-    SEAT_CXXFLAGS     := -I$(SEAT_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) -I$(OBJ)/include \
-        -I$(PROTOGEN_OUT) -ffunction-sections
-    SEAT_FLAGS_FILE   := $(OBJ)/seat-helper-flags
-    SEAT_LINK_LIBS    ?= -nostdlib++ -lc++
-
-    $(SEAT_FLAGS_FILE): FORCE
-	mkdir -p $(dir $@)
-	$(file >$@.new,$(CXX_TARGET) $(SEAT_CXXFLAGS))
-	$(INSTALL_NEW)
-
-    SEAT_OBJECT_DEPS := $(SEAT_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
-
-    $(SEAT_WORK)/%.o: $(SEAT_SRC_DIR)/%.cc $(SEAT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(SEAT_CXXFLAGS) -MMD -MP -c -o $@ $<
-
-    $(SEAT_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(SEAT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(SEAT_CXXFLAGS) -MMD -MP -c -o $@ $<
-
-    $(SEAT_WORK)/protocol/%.o: $(PROTOGEN_DIR)/%.cc $(SEAT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(SEAT_CXXFLAGS) -MMD -MP -c -o $@ $<
-
-    -include $(wildcard $(SEAT_WORK)/*.d $(SEAT_WORK)/*/*.d)
-
-    $(SEAT_FILE): $(call stamped,seat-helper)
-	$(NO_COMMAND)
-
-    $(call stamped,seat-helper): $(SEAT_OBJECTS) $(call link_digests,$(SEAT_LINKS)) \
-        $(call missing,$(SEAT_FILE))
-	mkdir -p $(dir $(SEAT_FILE)) $(dir $@)
-	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(SEAT_LINKS)) -Wl,--gc-sections \
-		-o $(SEAT_FILE).new $(SEAT_OBJECTS) $(SEAT_LINK_LIBS)
-	$(CROSS_COMPILE)strip --strip-unneeded $(SEAT_FILE).new
-	$(call INSTALL_TO,$(SEAT_FILE)) && touch $@
-
-    .PHONY: _seat-helper
-    _seat-helper: $(SEAT_FILE)
-
-    # The helper imports only what its job needs (R8): checked on the program
-    # the build made.
-    .PHONY: _seat-imports
-    _seat-imports: $(SEAT_FILE)
-	scripts/check-seat-imports.sh $(CROSS_COMPILE)nm $(SEAT_FILE)
 
     # ── The two helpers (seat-helper-split R1 to R14) ─────────────────────────
     # Each helper's own sources, its core and sys layers, the code both helpers
@@ -2400,9 +2323,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     DISPLAY_SOURCES   := $(wildcard $(DISPLAY_SRC_DIR)/*.cc $(DISPLAY_SRC_DIR)/*/*.cc)
     DISPLAY_SHARED    := $(wildcard $(SHARED_SRC_DIR)/*.cc)
     # The generated codecs of the interfaces it speaks, for those that have a schema.
-    # The core's clients of the two helpers are built beside the seat client,
-    # which they replace at the switch, so it links their codecs too.
-    DISPLAY_CODECS    := $(filter seat worker devices processes,$(PROTOCOLS))
+    DISPLAY_CODECS    := $(filter worker devices processes,$(PROTOCOLS))
     DISPLAY_OBJECTS   := $(patsubst $(DISPLAY_SRC_DIR)/%.cc,$(DISPLAY_WORK)/%.o,$(DISPLAY_SOURCES)) \
         $(patsubst $(SHARED_SRC_DIR)/%.cc,$(DISPLAY_WORK)/shared/%.o,$(DISPLAY_SHARED)) \
         $(addprefix $(DISPLAY_WORK)/protocol/,$(addsuffix .o,$(DISPLAY_CODECS)))
@@ -2524,7 +2445,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     _display-core: $(DISPLAY_FILE)
 
     # ── The scene worker (scene-workers R21 to R33) ────────────────────────────
-    # Built as the seat helper is, from its own sources, the shared facts and
+    # Built from its own sources, the shared facts and
     # the generated codecs of its two interfaces, and linked with the graphics
     # archive, the KDL parser's, the sandbox's for musl, FreeType and
     # HarfBuzz, and libc++. Its objects follow the toolchain's and libc++'s
@@ -2583,7 +2504,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     _display-worker: $(WORKER_FILE)
 
     # ── The test client (scene-workers R49, R50) ────────────────────────────────
-    # Built as the seat helper is, from its own sources, the shared facts and
+    # Built from its own sources, the shared facts and
     # the generated codec of the app interface, and linked with libc++ alone.
     # Its objects follow the toolchain's and libc++'s digests and a flags file
     # installed only when the flags change.

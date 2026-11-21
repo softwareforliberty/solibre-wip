@@ -17,9 +17,9 @@
 #include <string>
 #include <vector>
 
-#include "../../socket_io.h"
 #include "shared/transport.h"
 #include "shared/unique_fd.h"
+#include "socket_io.h"
 
 namespace solibre::display {
 

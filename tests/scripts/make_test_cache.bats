@@ -328,6 +328,24 @@ cxx_probe() {
   [[ "${output}" != *"-DSTAND_IN"* ]]
 }
 
+# Covers: test-scaffolding R30
+@test "a C++ test program relinks, and compiles nothing, when a source it linked is dropped" {
+  cxx_probe
+  "${build[@]}"
+  rm "${work}/src/org.solibre.udev/core/other.cc"
+
+  run "${build[@]}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(compiles)" -eq 0 ]]
+  [[ "${output}" == *"-o build/obj/tests/gate/${program} "* ]]
+
+  run "${build[@]}"
+
+  [[ "$(compiles)" -eq 0 ]]
+  [[ "${output}" != *"-DSTAND_IN"* ]]
+}
+
 # Covers: gui-toolchain Q1, R46
 @test "an edited C++ header recompiles only the objects that include it" {
   cxx_probe

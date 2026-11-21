@@ -17,7 +17,7 @@
 #include "../../../support/check.h"
 #include "../../expect.h"
 #include "../../scratch_tree.h"
-#include "../../seat-helper/sys/socket_client.h"
+#include "../../socket_client.h"
 #include "shared/unique_fd.h"
 
 // The modes are the spec's own.

@@ -5,9 +5,9 @@
 #
 # Usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|
 #            arch-test|nested-include|sys-include|cxx-core-include|
-#            program-core-include|seat-core-include|cxx-system-include|
+#            program-core-include|cxx-system-include|
 #            device-include|api-include|udev-path-io|render-pure-include|
-#            render-layer-include|text-include|devices-include|seat-escape|
+#            render-layer-include|text-include|devices-include|
 #            helper-core-include|device-helper-escape|process-helper-escape|
 #            helper-common-escape|device-helper-neighbour|
 #            process-helper-neighbour|display-escape|worker-escape|
@@ -69,7 +69,7 @@ rule_regex() {
       printf '|build/obj/(musl|bash|toybox|kernel-headers|sandbox)/'
       printf '|build/obj/(toolchain|libcxx|libcxx-native|freetype|harfbuzz)/'
       printf '|build/obj/(libevdev|mtdev|udev|libinput|xkbcommon)/'
-      printf '|build/obj/(xkeyboard-config|gui-check|fonts|kdl|seat-helper)/'
+      printf '|build/obj/(xkeyboard-config|gui-check|fonts|kdl|device-helper|process-helper)/'
       printf '|-m tools.identgen'
       ;;
     # Only sandbox.h and sys/arch.h test the architecture.
@@ -88,9 +88,9 @@ rule_regex() {
     # The C++ cores include standard headers, <fnmatch.h>, <kdl.h> and their
     # own headers: an angle include, or a quoted one with a folder.
     # rule_allowed takes out the angle includes that may. The display's
-    # seat-helper core and its renderer have their own rules below.
-    cxx-core-include | program-core-include | seat-core-include | \
-      helper-core-include | render-pure-include)
+    # helper cores and its renderer have their own rules below.
+    cxx-core-include | program-core-include | helper-core-include | \
+      render-pure-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+(<|"[^"]*/)'
       ;;
     # Outside sys/, an angle include names a standard header (no slash, no
@@ -119,8 +119,8 @@ rule_regex() {
     # Each display program includes only the folders of its own layers and
     # shared/ and protocol/: a quoted include with any other folder.
     # rule_allowed takes out the folders that may.
-    seat-escape | device-helper-escape | process-helper-escape | \
-      helper-common-escape | display-escape | worker-escape | client-escape)
+    device-helper-escape | process-helper-escape | helper-common-escape | \
+      display-escape | worker-escape | client-escape)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*/'
       ;;
     # Neither helper names the other's folder, in an include or anywhere else.
@@ -165,14 +165,8 @@ rule_allowed() {
     program-core-include)
       printf 'include[[:space:]]+(<([a-z0-9_]+|kdl\\.h)>|"[^"/]*"'
       printf '|"drawing/[^"/]*"'
-      printf '|"protocol/(seat|worker|app|devices|processes)\\.h"'
+      printf '|"protocol/(worker|app|devices|processes)\\.h"'
       printf '|"shared/unique_fd\\.h")'
-      ;;
-    # A bare standard name, a quoted name with no folder, one in shared/, or
-    # the seat interface's codec.
-    seat-core-include)
-      printf 'include[[:space:]]+(<[a-z0-9_]+>|"(shared/)?[^"/]*"'
-      printf '|"protocol/seat\\.h")'
       ;;
     # A bare standard name, a quoted name with no folder, one in shared/ or
     # helper-common/core/, the helper's own core/ or a protocol/ header, whose
@@ -184,9 +178,6 @@ rule_allowed() {
     # A bare standard name, a quoted name with no folder, or one in drawing/.
     render-pure-include)
       printf 'include[[:space:]]+(<[a-z0-9_]+>|"(drawing/)?[^"/]*")'
-      ;;
-    seat-escape)
-      printf 'include[[:space:]]+"(core|sys|shared|protocol)/[^"/]*"'
       ;;
     # A helper's own core/ or sys/, helper-common/'s core/ or sys/, shared/ or
     # a protocol/ header.
@@ -211,14 +202,13 @@ rule_allowed() {
       ;;
     # The device helper speaks devices, the process helper processes, and
     # helper-common/ no interface; the core speaks devices, processes and
-    # worker (and seat, until the seat helper goes); the worker worker and
-    # app; the test client app. The match includes the file's name.
+    # worker; the worker worker and app; the test client app. The match
+    # includes the file's name.
     program-protocol)
-      printf '(^|/)seat-helper/[^:]*:[0-9]+:[^"]*"protocol/seat\\.h"'
-      printf '|(^|/)device-helper/[^:]*:[0-9]+:[^"]*"protocol/devices\\.h"'
+      printf '(^|/)device-helper/[^:]*:[0-9]+:[^"]*"protocol/devices\\.h"'
       printf '|(^|/)process-helper/[^:]*:[0-9]+:[^"]*"protocol/processes\\.h"'
       printf '|(^|/)display-core/[^:]*:[0-9]+:[^"]*"protocol/'
-      printf '(seat|worker|devices|processes)\\.h"'
+      printf '(worker|devices|processes)\\.h"'
       printf '|(^|/)display-worker/[^:]*:[0-9]+:[^"]*"protocol/(worker|app)\\.h"'
       printf '|(^|/)test-client/[^:]*:[0-9]+:[^"]*"protocol/app\\.h"'
       ;;
@@ -247,7 +237,7 @@ match_lines() {
 main() {
   local regex allowed
   if (($# < 1)) || ! regex="$(rule_regex "$1")"; then
-    printf 'usage: %s r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|seat-core-include|\n\thelper-core-include|cxx-system-include|device-include|api-include|udev-path-io|\n\trender-pure-include|render-layer-include|text-include|devices-include|seat-escape|\n\tdevice-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|display-escape|worker-escape|\n\tclient-escape|program-protocol|sandbox-include [<file>...]\n' \
+    printf 'usage: %s r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|\n\thelper-core-include|cxx-system-include|device-include|api-include|udev-path-io|\n\trender-pure-include|render-layer-include|text-include|devices-include|\n\tdevice-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|display-escape|worker-escape|\n\tclient-escape|program-protocol|sandbox-include [<file>...]\n' \
       "${0##*/}" >&2
     return 2
   fi

@@ -123,8 +123,11 @@ every checkout.
   vendored libraries. The font bundles are `src/me.rsms.inter/`,
   `src/io.github.notofonts.noto-sans/`, `src/com.google.noto-color-emoji/` and
   `src/com.jetbrains.mono/`.
-- `src/org.solibre.display/` is the display bundle: the seat helper
-  (`seat-helper`, root, which opens the screen and input devices for the core),
+- `src/org.solibre.display/` is the display bundle: two helpers, each
+  root and with a socket of its own, the device helper (`device-helper`, which
+  opens the screen and input devices for the core and makes the runtime
+  folder) and the process helper (`process-helper`, which starts, signals and
+  sweeps the workers and test clients),
   the display core (`display-core`, running as `display`, which draws the
   scene and reads input), the scene worker (`display-worker`, running as
   `display-worker`, one for each app, which holds the app's scene and draws its

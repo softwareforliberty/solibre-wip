@@ -60,12 +60,13 @@
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
-# Covers: display-core R51
-@test "the layout section names the display bundle's helper, core and theme" {
+# Covers: display-core R51; seat-helper-split R33
+@test "the layout section names the display bundle's two helpers, core and theme" {
   local text
   text="$(tr '\n' ' ' <README.md | tr -s ' ')"
 
-  [[ "${text}" == *'`src/org.solibre.display/`'*"seat helper"*"display core"*"theme"* ]]
+  [[ "${text}" == *'`src/org.solibre.display/`'*"device helper"*'`device-helper`'*"process helper"*'`process-helper`'*"display core"*"theme"* ]]
+  [[ "${text}" != *"seat helper"* ]]
 }
 
 # Covers: console-shell R40, display-core R51
@@ -95,14 +96,16 @@
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
-# Covers: process-identities R24
-@test "gui.md gives the core's root powers to the seat helper and keeps what's left open" {
+# Covers: process-identities R24; seat-helper-split R31
+@test "gui.md gives the core's root powers to the two helpers and keeps what's left open" {
   local design items
   design="$(sed -n '/^## Isolation/,/^## Protocol/p' docs/architecture/gui.md)"
   items="$(sed -n '/^## Open items/,$p' docs/architecture/gui.md)"
 
-  for need in 'seat helper' 'as root' 'input devices' 'plugged in later' \
-    'as `display-worker`' 'apps as `app`' 'kills' \
+  for need in 'device helper' 'process helper' 'as root' 'input devices' \
+    'plugged in later' 'as `display-worker`' 'apps as `app`' 'kills' \
+    'in effect do anything root can' 'one helper with both jobs' \
+    'private mount namespace' \
     '/virtual/runtime/machine/org.solibre.display/'; do
     [[ "${design}" == *"${need}"* ]]
   done
@@ -188,7 +191,7 @@
   items="$(sed -n '/^## Open items/,$p' docs/architecture/gui.md | tr '\n' ' ' | tr -s ' ')"
 
   [[ "${items}" == *"\`org.solibre.display/\` (root, 0755)"* ]]
-  [[ "${items}" == *"\`seat/\` (root:display, 0750"*"helper socket"* ]]
+  [[ "${items}" == *"\`seat/\` (root:display, 2750"*"both helpers' sockets"* ]]
   [[ "${items}" == *"\`core/\` (display:display, 0755"* ]]
   [[ "${items}" == *"\`apps/\` (display:app, 2750)"*"app socket"* ]]
   [[ "${items}" == *"\`workers/\` (display-worker:display, 2770)"*"reconnect socket"* ]]

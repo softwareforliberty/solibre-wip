@@ -41,7 +41,7 @@ using CoreMessage = std::variant<
     protocol::worker::Close, protocol::worker::Sync, protocol::worker::Release>;
 
 /// What the model does to the world: the edge implements it over the worker
-/// channels, the seat helper, the kernel log and the runtime folder, and the
+/// channels, the helpers, the kernel log and the runtime folder, and the
 /// tests fake it. Nothing here waits.
 class CoreOutput {
  public:

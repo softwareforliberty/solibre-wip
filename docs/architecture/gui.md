@@ -112,27 +112,49 @@ the app's job, so a hung app's button lights up but does nothing.
 - **Init starts services as a given identity:** init can start a service
   as a given uid and gid, with no supplementary groups. Init itself stays
   uid 0.
-- **The seat helper holds the root powers:** the display core runs as
-  `display` with no capabilities. What it can't do as an ordinary user is
-  done by the seat helper, a small separate process in the display bundle
-  that init starts as root. On the core's request, over a socket only the
-  core can reach, the helper:
-  - opens the screen (DRM) and input devices and passes their file
-    descriptors to the core, including devices plugged in later, and takes
-    them back when the core goes away;
-  - starts scene workers as `display-worker` and apps as `app`, each with
-    no extra groups;
-  - signals and kills those workers and apps, and no other process;
-  - creates the display's runtime folder,
+- **Two helpers hold the root powers, split by the powers each needs:** the
+  display core runs as `display` with no capabilities. What it can't do as
+  an ordinary user is done by two small separate programs in the display
+  bundle, each started and supervised by init as root, each with its own
+  socket that only the core can reach, its own versioned interface and its
+  own fuzzer. A crash of either leaves the other, the core and the windows
+  on screen running, and the core reconnects to it.
+  - The **device helper** opens the screen (DRM) and input devices and
+    passes their file descriptors to the core, including devices
+    plugged in later, takes them back when the core asks or goes away, and
+    creates the display's runtime folder,
     `/virtual/runtime/machine/org.solibre.display/`, with the owners and
-    modes the core and workers need.
+    modes the core and workers need. It holds
+    `CAP_CHOWN` only while it makes the folder, then no capability at all.
+    It sets `no_new_privs`, makes itself non-dumpable (so the process helper,
+    also root, can neither trace it nor take its descriptors) and enters a
+    seccomp allow-list that closes signals, owner and mode changes and any
+    process start. It stays uid 0 because devtmpfs makes every DRM and input
+    node `root:root` 0600 at boot and on hotplug, so only their owner opens
+    them; opening, taking master, `EVIOCREVOKE` and the opener's
+    `DRM_IOCTL_DROP_MASTER` need no capability. A crash of it leaves the
+    core its screen and input descriptors; the core opens its input again
+    through the new helper.
+  - The **process helper** alone keeps `CAP_SETUID` and `CAP_SETGID`. It
+    starts scene workers as `display-worker` and apps as `app`, each with no
+    extra groups, signals and kills those and no other process, and sweeps
+    the leftovers. A new process helper claims the workers and apps the core
+    lists, so a crash of it ends none of them.
 
-  It does nothing else, so it stays small enough to review and fuzz in
-  full. It's the seatd and logind model, and how Chrome launches its
+  The process helper, holding `CAP_SETUID`,
+  can in effect do anything root can, and is kept safe only by its size, its
+  fuzzer and its narrow interface; the device helper's seccomp list and path
+  rules confine it instead.
+
+  Neither does anything else, so each stays small enough to review and fuzz
+  in full. It's the seatd and logind model, and how Chrome launches its
   sandboxed processes. Not chosen: init taking those requests itself, which
-  would put a request socket in PID 1, whose crash panics the kernel; and
-  the core keeping `CAP_SETUID`, `CAP_SETGID` and `CAP_KILL`, since
-  `CAP_SETUID` lets it become root.
+  would put a request socket in PID 1, whose crash panics the kernel; the
+  core keeping `CAP_SETUID`, `CAP_SETGID` and `CAP_KILL`, since `CAP_SETUID`
+  lets it become root; one helper with both jobs, whose crash would end
+  the core and every window, and which would hold `CAP_SETUID` beside the
+  device descriptors; and a private mount namespace for the device helper,
+  whose path rules (Landlock) confine it without one.
 - **Sandboxed workers:** a worker drops to a fixed seccomp syscall
   allow-list once it's set up. It holds no files beyond what it was given,
   no other app's data and no input from other windows. A sandbox helper in
@@ -155,11 +177,12 @@ the app's job, so a hung app's button lights up but does nothing.
     fresh frame;
   - each window comes back in place, with its app still running.
 
-- **Leftovers in M1:** until M2 lets workers outlive the core, the seat
+- **Leftovers in M1:** until M2 lets workers outlive the core, the process
   helper ends every `display-worker` and `app` process when the core's
-  connection ends, and init ends the `display` identity's processes before it
-  restarts the core, and all three identities' before it restarts the helper
-  or gives `tty1` a shell.
+  connection ends or it is told to stop, and init ends the `display`
+  identity's processes before it restarts the core, and all three
+  identities' before it gives `tty1` a shell. A restart of a helper alone
+  is preceded by no sweep.
 
 M1 already does the socket handoff and has the runtime folder, so M2 needs
 no protocol change.
@@ -192,8 +215,10 @@ no protocol change.
 - **Input routing:** the core works out which window is under the pointer
   and which has keyboard focus, and hands each event to that window's
   worker. Only the focused window's worker gets key events.
-- **Startup:** init starts and supervises the seat helper as root and the
-  display core as `display`, restarting them as it does the shells. The core owns the screen. The
+- **Startup:** init starts and supervises the device helper, then the
+  process helper, both as root, and then the display core as `display`,
+  which starts only while both helpers run, restarting each on its own as it
+  does the shells. The core owns the screen. The
   serial shell stays. If the core can't start or keeps crashing, init
   falls back to the `tty1` text shell. There's no virtual terminal
   switching yet.
@@ -286,11 +311,14 @@ Each is one vibe, merged before the next starts.
   it. Revisit once that proof is not needed: drop the option and the
   `32-bit call` case, or default the emulation to disabled.
 - The exact owners and modes in the display's runtime folder, which the
-  seat helper creates. `display-core` settled `org.solibre.display/` (root,
-  0755), `seat/` (root:display, 0750, holding the helper socket) and `core/`
-  (display:display, 0755, the core's own files). `scene-workers` settled the
-  rest: `apps/` (display:app, 2750) holds the core's app socket, which `app`
-  reaches through its own gid with no supplementary group; `workers/`
-  (display-worker:display, 2770), which the helper empties at each start,
-  holds the reconnect socket each `display-worker` binds as `<pid>`; and the
-  core's `windows` file sits in `core/`.
+  device helper makes at each start, holding only `CAP_CHOWN`, are settled.
+  `display-core` settled `org.solibre.display/` (root, 0755), `seat/`
+  (root:display, 2750, holding both helpers' sockets, `devices` made by the
+  device helper and `processes` by the process helper, each root:display
+  0660 through the folder's set-group-id bit) and `core/` (display:display,
+  0755, the core's own files). `scene-workers` settled the rest: `apps/`
+  (display:app, 2750) holds the core's app socket, which `app` reaches
+  through its own gid with no supplementary group; `workers/`
+  (display-worker:display, 2770), which the core empties at its start, holds
+  the reconnect socket each `display-worker` binds as `<pid>`; and the core's
+  `windows` file sits in `core/`.
