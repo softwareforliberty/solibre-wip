@@ -31,6 +31,7 @@
 #include "core/process_queue.h"
 #include "failed_with.h"
 #include "forked_helper.h"
+#include "helper_scenes.h"
 #include "listening_helper.h"
 #include "open_path.h"
 #include "protocol/processes.h"
@@ -45,19 +46,16 @@
 namespace {
 
 namespace processes = solibre::display::protocol::processes;
-using solibre::display::AcceptCore;
 using solibre::display::FailedWith;
 using solibre::display::ForkedHelper;
-using solibre::display::Greet;
-using solibre::display::HelperBody;
+using solibre::display::GreetsThen;
+using solibre::display::GreetsThenRunsOn;
 using solibre::display::HelperChange;
-using solibre::display::ListeningHelper;
 using solibre::display::ProcessAnswer;
 using solibre::display::ProcessClient;
 using solibre::display::ProcessesInterface;
 using solibre::display::ProcessEvent;
 using solibre::display::Reached;
-using solibre::display::RunOn;
 using solibre::display::RunTreeCases;
 using solibre::display::ScratchTree;
 using solibre::display::StartsTestClient;
@@ -116,39 +114,38 @@ bool AnswerClaim(const UniqueFd &connection, processes::ReplyStatus status) {
   return true;
 }
 
-// Greets, answers the claim `ok`, serves requests, and runs on.
-HelperBody Serves() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<ProcessesInterface>(connection);
+// Greets, answers the claim `ok`, does `then` with the connection, and runs
+// on.
+template <typename Then>
+solibre::display::HelperBody AfterTheClaim(Then then) {
+  return GreetsThenRunsOn<ProcessesInterface>([then](UniqueFd &connection) {
     if (AnswerClaim(connection, processes::ReplyStatus::kOk)) {
-      ServeRequests(connection);
+      then(connection);
     }
-    RunOn();
-  };
+  });
+}
+
+// Greets, answers the claim `ok`, serves requests, and runs on.
+solibre::display::HelperBody Serves() { return AfterTheClaim(ServeRequests); }
+
+// Sends a packet that `Encode` made of `message`.
+template <typename Message>
+void Say(const UniqueFd &connection, const Message &message) {
+  solibre::display::SendPacket(connection, processes::Encode(message));
 }
 
 // Greets, answers the claim `ok` and then says that a process ended.
-HelperBody ServesAndReportsAnEnd() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<ProcessesInterface>(connection);
-    if (AnswerClaim(connection, processes::ReplyStatus::kOk)) {
-      solibre::display::SendPacket(
-          connection, processes::Encode(
-                          processes::Ended{7, processes::EndedHow::kGone, 0}));
-      ServeRequests(connection);
-    }
-    RunOn();
-  };
+solibre::display::HelperBody ServesAndReportsAnEnd() {
+  return AfterTheClaim([](const UniqueFd &connection) {
+    Say(connection, processes::Ended{7, processes::EndedHow::kGone, 0});
+    ServeRequests(connection);
+  });
 }
 
 // Greets, answers the claim `ok`, answers one request, waits for a second to
 // arrive and ends with it unread.
-HelperBody AnswersOneAndEndsWithASecondUnread() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<ProcessesInterface>(connection);
+solibre::display::HelperBody AnswersOneAndEndsWithASecondUnread() {
+  return GreetsThen<ProcessesInterface>([](const UniqueFd &connection) {
     if (!AnswerClaim(connection, processes::ReplyStatus::kOk)) {
       return;
     }
@@ -156,148 +153,101 @@ HelperBody AnswersOneAndEndsWithASecondUnread() {
       ServeOne(connection, *first, 1);
     }
     solibre::display::WaitReadable(connection.Get());
-  };
+  });
 }
 
 // Greets and answers the claim with an error.
-HelperBody RefusesTheClaim() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<ProcessesInterface>(connection);
+solibre::display::HelperBody RefusesTheClaim() {
+  return GreetsThenRunsOn<ProcessesInterface>([](const UniqueFd &connection) {
     static_cast<void>(AnswerClaim(connection, processes::ReplyStatus::kError));
-    RunOn();
-  };
+  });
 }
 
 // Greets, reads the claim and answers with bytes no decoder accepts.
-HelperBody AnswersTheClaimWithGarbage() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<ProcessesInterface>(connection);
+solibre::display::HelperBody AnswersTheClaimWithGarbage() {
+  return GreetsThenRunsOn<ProcessesInterface>([](const UniqueFd &connection) {
     static_cast<void>(Next(connection));
-    solibre::display::Outgoing garbage;
-    garbage.bytes = {static_cast<std::byte>(0xff)};
-    solibre::display::SendOutgoing(connection, garbage);
-    RunOn();
-  };
+    solibre::display::SendOutgoing(connection, solibre::display::Garbage());
+  });
 }
 
 // Greets, reads the claim and never answers it.
-HelperBody NeverAnswersTheClaim() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<ProcessesInterface>(connection);
-    static_cast<void>(Next(connection));
-    RunOn();
+solibre::display::HelperBody NeverAnswersTheClaim() {
+  return GreetsThenRunsOn<ProcessesInterface>(
+      [](const UniqueFd &connection) { static_cast<void>(Next(connection)); });
+}
+
+// The first connection ends after `first` is done with it; the second is
+// served.
+template <typename First>
+solibre::display::HelperBody EndsTheFirstTryAfter(First first) {
+  return [first](const auto &helper) {
+    GreetsThen<ProcessesInterface>(first)(helper);
+    AfterTheClaim(ServeRequests)(helper);
   };
 }
 
 // The first connection ends after its claim is read; the second is served.
-HelperBody EndsTheFirstTryAfterItsClaim() {
-  return [](const ListeningHelper &helper) {
-    {
-      const UniqueFd first = AcceptCore(helper);
-      Greet<ProcessesInterface>(first);
-      static_cast<void>(Next(first));
-    }
-    const UniqueFd second = AcceptCore(helper);
-    Greet<ProcessesInterface>(second);
-    if (AnswerClaim(second, processes::ReplyStatus::kOk)) {
-      ServeRequests(second);
-    }
-    RunOn();
-  };
+solibre::display::HelperBody EndsTheFirstTryAfterItsClaim() {
+  return EndsTheFirstTryAfter(
+      [](const UniqueFd &first) { static_cast<void>(Next(first)); });
 }
 
 // Greets, answers the claim `ok` and closes the connection.
-HelperBody AnswersTheClaimAndCloses() {
-  return [](const ListeningHelper &helper) {
-    UniqueFd connection = AcceptCore(helper);
-    Greet<ProcessesInterface>(connection);
+solibre::display::HelperBody AnswersTheClaimAndCloses() {
+  return GreetsThenRunsOn<ProcessesInterface>([](UniqueFd &connection) {
     static_cast<void>(AnswerClaim(connection, processes::ReplyStatus::kOk));
     connection.Reset();
-    RunOn();
-  };
+  });
 }
 
 // Greets, answers the claim `ok` and then sends a reply nobody asked for.
-HelperBody SendsAnUnaskedReply() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<ProcessesInterface>(connection);
-    if (AnswerClaim(connection, processes::ReplyStatus::kOk)) {
-      Reply(connection, processes::ReplyStatus::kOk, 0);
-    }
-    RunOn();
-  };
+solibre::display::HelperBody SendsAnUnaskedReply() {
+  return AfterTheClaim([](const UniqueFd &connection) {
+    Reply(connection, processes::ReplyStatus::kOk, 0);
+  });
 }
 
 // Greets, answers the claim `ok` and then sends `ended gone` with a value,
 // which the interface gives 0.
-HelperBody SendsAGoneWithAValue() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<ProcessesInterface>(connection);
-    if (AnswerClaim(connection, processes::ReplyStatus::kOk)) {
-      solibre::display::SendPacket(
-          connection, processes::Encode(
-                          processes::Ended{7, processes::EndedHow::kGone, 5}));
-    }
-    RunOn();
-  };
+solibre::display::HelperBody SendsAGoneWithAValue() {
+  return AfterTheClaim([](const UniqueFd &connection) {
+    Say(connection, processes::Ended{7, processes::EndedHow::kGone, 5});
+  });
 }
 
 // Greets, answers the claim `ok`, sends `stopping` and then a reply.
-HelperBody SendsAReplyAfterStopping() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<ProcessesInterface>(connection);
-    if (AnswerClaim(connection, processes::ReplyStatus::kOk)) {
-      solibre::display::SendPacket(connection,
-                                   processes::Encode(processes::Stopping{}));
-      Reply(connection, processes::ReplyStatus::kOk, 0);
-    }
-    RunOn();
-  };
+solibre::display::HelperBody SendsAReplyAfterStopping() {
+  return AfterTheClaim([](const UniqueFd &connection) {
+    Say(connection, processes::Stopping{});
+    Reply(connection, processes::ReplyStatus::kOk, 0);
+  });
 }
 
 // The first connection is told to stop as the claim arrives: `stopping`, and
 // the end. The second is served.
-HelperBody StopsAtTheFirstClaim() {
-  return [](const ListeningHelper &helper) {
-    {
-      const UniqueFd first = AcceptCore(helper);
-      Greet<ProcessesInterface>(first);
-      static_cast<void>(Next(first));
-      solibre::display::SendPacket(first,
-                                   processes::Encode(processes::Stopping{}));
-    }
-    const UniqueFd second = AcceptCore(helper);
-    Greet<ProcessesInterface>(second);
-    if (AnswerClaim(second, processes::ReplyStatus::kOk)) {
-      ServeRequests(second);
-    }
-    RunOn();
-  };
+solibre::display::HelperBody StopsAtTheFirstClaim() {
+  return EndsTheFirstTryAfter([](const UniqueFd &first) {
+    static_cast<void>(Next(first));
+    Say(first, processes::Stopping{});
+  });
 }
 
 // Every connection ends after its claim is read, until the helper is killed.
-HelperBody ClosesEveryConnectionAfterTheClaim() {
-  return [](const ListeningHelper &helper) {
+solibre::display::HelperBody ClosesEveryConnectionAfterTheClaim() {
+  return [](const auto &helper) {
     while (true) {
-      const UniqueFd connection = AcceptCore(helper);
-      Greet<ProcessesInterface>(connection);
-      static_cast<void>(Next(connection));
+      GreetsThen<ProcessesInterface>([](const UniqueFd &connection) {
+        static_cast<void>(Next(connection));
+      })(helper);
     }
   };
 }
 
 // Greets and reads the claim, which is answered `ok`, and then answers each
 // request with the claim's size: its workers times 10 and its apps.
-HelperBody ServesWithTheSizeOfTheClaim() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<ProcessesInterface>(connection);
+solibre::display::HelperBody ServesWithTheSizeOfTheClaim() {
+  return GreetsThenRunsOn<ProcessesInterface>([](const UniqueFd &connection) {
     const auto claim = Next(connection);
     const auto *held = claim ? std::get_if<processes::Claim>(&*claim) : nullptr;
     if (held == nullptr) {
@@ -310,8 +260,7 @@ HelperBody ServesWithTheSizeOfTheClaim() {
       static_cast<void>(request);
       Reply(connection, processes::ReplyStatus::kOk, size);
     }
-    RunOn();
-  };
+  });
 }
 
 // ---- The cases ----
@@ -326,6 +275,20 @@ std::unique_ptr<ProcessClient> Started(const std::string &path) {
   Expect((*client)->StartAtStart(solibre::display::NowMs()).has_value());
   return *std::move(client);
 }
+
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+// A helper that does `body` and a client started at it, in the test's tree.
+struct Scene {
+  Scene(const ScratchTree &tree, const solibre::display::HelperBody &body)
+      : path(tree.Root() + "/processes"),
+        helper(path, 4, body),
+        client(Started(path)) {}
+
+  std::string path;
+  ForkedHelper helper;
+  std::unique_ptr<ProcessClient> client;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
 bool IsOpen(int fd) { return solibre::display::DescriptorFlags(fd) != -1; }
 
@@ -348,33 +311,41 @@ std::vector<ProcessEvent> Gather(ProcessClient &client, std::size_t count) {
   return events;
 }
 
+// The answer in `events` at `at`, or none.
+const ProcessAnswer *AnswerAt(const std::vector<ProcessEvent> &events,
+                              std::size_t at) {
+  return at < events.size() ? std::get_if<ProcessAnswer>(&events.at(at))
+                            : nullptr;
+}
+
 // The reply value of the answer in `events` at `at`, or none.
 std::optional<std::uint32_t> ValueAt(const std::vector<ProcessEvent> &events,
                                      std::size_t at) {
-  if (at >= events.size()) {
-    return std::nullopt;
-  }
-  const auto *answer = std::get_if<ProcessAnswer>(&events.at(at));
+  const auto *answer = AnswerAt(events, at);
   return answer != nullptr ? std::optional(answer->reply.value) : std::nullopt;
 }
 
+// The entry of the test client that the answer at `at` was for, or none.
 std::optional<std::size_t> EntryOf(const std::vector<ProcessEvent> &events,
                                    std::size_t at) {
-  if (at >= events.size()) {
-    return std::nullopt;
-  }
-  const auto *answer = std::get_if<ProcessAnswer>(&events.at(at));
+  const auto *answer = AnswerAt(events, at);
   const auto *started = answer != nullptr
                             ? std::get_if<StartsTestClient>(&answer->purpose)
                             : nullptr;
   return started != nullptr ? std::optional(started->entry) : std::nullopt;
 }
 
+// Expects that the first request a helper serves is the one sent now.
+void ExpectTheFirstRequestIsServed(ProcessClient &client) {
+  Expect(client.StartApp(StartsTestClient{1}, "One").has_value());
+  const auto events = Gather(client, 1);
+  Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(1));
+}
+
 void TestTheStartClaimsWithNothingAndASendAfterItIsAnsweredInTurn(
     const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/processes";
-  const ForkedHelper helper(path, 4, Serves());
-  const auto client = Started(path);
+  const Scene scene(tree, Serves());
+  const auto &client = scene.client;
   Expect(client->StartApp(StartsTestClient{1}, "One").has_value());
   Expect(client->StartApp(StartsTestClient{2}, "Two").has_value());
   const auto events = Gather(*client, 2);
@@ -388,9 +359,8 @@ void TestTheStartClaimsWithNothingAndASendAfterItIsAnsweredInTurn(
 
 void TestAWorkerRequestCarriesItsTwoDescriptorsAndTheyAreClosedWhenAnswered(
     const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/processes";
-  const ForkedHelper helper(path, 4, Serves());
-  const auto client = Started(path);
+  const Scene scene(tree, Serves());
+  const auto &client = scene.client;
   UniqueFd app(solibre::display::OpenPath("/dev/null", O_RDONLY));
   UniqueFd channel(solibre::display::OpenPath("/dev/null", O_RDONLY));
   const int app_fd = app.Get();
@@ -405,9 +375,8 @@ void TestAWorkerRequestCarriesItsTwoDescriptorsAndTheyAreClosedWhenAnswered(
 }
 
 void TestEndedIsAnEventAfterTheClaimsReply(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/processes";
-  const ForkedHelper helper(path, 4, ServesAndReportsAnEnd());
-  const auto client = Started(path);
+  const Scene scene(tree, ServesAndReportsAnEnd());
+  const auto &client = scene.client;
   const auto events = Gather(*client, 1);
   Expect(events.size() == 1);
   const auto *ended =
@@ -421,9 +390,8 @@ void TestEndedIsAnEventAfterTheClaimsReply(const ScratchTree &tree) {
 
 void TestATitleTheEncoderCannotCarryGivesEinvalAndIsNotQueued(
     const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/processes";
-  const ForkedHelper helper(path, 4, Serves());
-  const auto client = Started(path);
+  const Scene scene(tree, Serves());
+  const auto &client = scene.client;
   Expect(FailedWith(client->StartApp(StartsTestClient{1}, ""), EINVAL));
   Expect(FailedWith(client->StartApp(StartsTestClient{1}, std::string(65, 'x')),
                     EINVAL));
@@ -442,12 +410,7 @@ void CrashAndAwaitTheNextTry(ProcessClient &client,
                              const ForkedHelper &helper) {
   client.Survive();
   helper.Kill();
-  Expect(solibre::display::PollReadable(client.Fd(), 2000));
-  client.OnReadable();
-  Expect(client.TakeChange().kind == Change::kEnded);
-  client.SocketUnwatched();
-  Expect(client.OnPidFd().kind == Reached::Kind::kCrashed);
-  client.PidFdUnwatched();
+  solibre::display::TakeTheCrash(client);
 }
 
 void TestARequestsAfterAReconnectWaitForTheClaimsReplyAndThenGoInOrder(
@@ -504,10 +467,9 @@ void TestAHelperThatAnswersOneAndEndsWithASecondUnreadGetsOnlyTheSecondAgain(
 // Takes the client through a crash of `first` to a connection to a new helper
 // that does `next`, sends the claim, and reads what the helper says of it. The
 // new helper, which runs until the caller lets it go.
-std::unique_ptr<ForkedHelper> ReconnectTo(ProcessClient &client,
-                                          const ForkedHelper &first,
-                                          const std::string &path,
-                                          const HelperBody &next) {
+std::unique_ptr<ForkedHelper> ReconnectTo(
+    ProcessClient &client, const ForkedHelper &first, const std::string &path,
+    const solibre::display::HelperBody &next) {
   CrashAndAwaitTheNextTry(client, first);
   auto second = std::make_unique<ForkedHelper>(path, 4, next);
   Expect(client.OnTimer().kind == Reached::Kind::kConnected);
@@ -518,72 +480,46 @@ std::unique_ptr<ForkedHelper> ReconnectTo(ProcessClient &client,
 }
 
 void TestAClaimReplyOtherThanOkIsAProtocolError(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/processes";
-  const ForkedHelper first(path, 4, Serves());
-  const auto client = Started(path);
-  const auto second = ReconnectTo(*client, first, path, RefusesTheClaim());
-  const HelperChange change = client->TakeChange();
-  Expect(change.kind == Change::kProtocolError);
-  Expect(!change.problem.empty());
+  const Scene scene(tree, Serves());
+  const auto second =
+      ReconnectTo(*scene.client, scene.helper, scene.path, RefusesTheClaim());
+  solibre::display::ExpectProtocolError(scene.client->TakeChange());
 }
 
 void TestAPacketTheDecoderRejectsIsAProtocolError(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/processes";
-  const ForkedHelper first(path, 4, Serves());
-  const auto client = Started(path);
-  const auto second =
-      ReconnectTo(*client, first, path, AnswersTheClaimWithGarbage());
-  const HelperChange change = client->TakeChange();
-  Expect(change.kind == Change::kProtocolError);
-  Expect(!change.problem.empty());
+  const Scene scene(tree, Serves());
+  const auto second = ReconnectTo(*scene.client, scene.helper, scene.path,
+                                  AnswersTheClaimWithGarbage());
+  solibre::display::ExpectProtocolError(scene.client->TakeChange());
 }
 
 void TestAReplyNobodyAskedForIsAProtocolError(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/processes";
-  const ForkedHelper helper(path, 4, SendsAnUnaskedReply());
-  const auto client = Started(path);
-  Expect(solibre::display::PollReadable(client->Fd(), 2000));
-  client->OnReadable();
-  const HelperChange change = client->TakeChange();
-  Expect(change.kind == Change::kProtocolError);
-  Expect(!change.problem.empty());
+  const Scene scene(tree, SendsAnUnaskedReply());
+  const auto &client = scene.client;
+  const HelperChange change = solibre::display::ReadsWhatWaits(*client);
+  solibre::display::ExpectProtocolError(change);
 }
 
 void TestAnEndedGoneWithAValueIsAProtocolError(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/processes";
-  const ForkedHelper helper(path, 4, SendsAGoneWithAValue());
-  const auto client = Started(path);
-  Expect(solibre::display::PollReadable(client->Fd(), 2000));
-  client->OnReadable();
-  const HelperChange change = client->TakeChange();
-  Expect(change.kind == Change::kProtocolError);
-  Expect(!change.problem.empty());
+  const Scene scene(tree, SendsAGoneWithAValue());
+  const auto &client = scene.client;
+  const HelperChange change = solibre::display::ReadsWhatWaits(*client);
+  solibre::display::ExpectProtocolError(change);
   Expect(client->TakeEvents().empty());
 }
 
 // R16: `stopping` is the last message a helper sends.
 void TestAMessageAfterStoppingIsAProtocolError(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/processes";
-  const ForkedHelper helper(path, 4, SendsAReplyAfterStopping());
-  const auto client = Started(path);
-  // The two messages may come in two reads.
-  HelperChange change;
-  for (int reads = 0; reads < 20 && change.kind == Change::kNone; ++reads) {
-    Expect(solibre::display::PollReadable(client->Fd(), 2000));
-    client->OnReadable();
-    change = client->TakeChange();
-  }
-  Expect(change.kind == Change::kProtocolError);
-  Expect(change.problem == "a message after stopping");
+  const Scene scene(tree, SendsAReplyAfterStopping());
+  solibre::display::ExpectAMessageAfterStoppingIsAProtocolError(*scene.client);
 }
 
 // R19: the pids the core holds go over the wire in the claim.
 void TestTheClaimCarriesTheCoresWorkersAndApps(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/processes";
-  const ForkedHelper first(path, 4, Serves());
-  const auto client = Started(path);
-  CrashAndAwaitTheNextTry(*client, first);
-  const ForkedHelper second(path, 4, ServesWithTheSizeOfTheClaim());
+  const Scene scene(tree, Serves());
+  const auto &client = scene.client;
+  CrashAndAwaitTheNextTry(*client, scene.helper);
+  const ForkedHelper second(scene.path, 4, ServesWithTheSizeOfTheClaim());
   Expect(client->OnTimer().kind == Reached::Kind::kConnected);
   processes::Claim claim;
   claim.workers = {processes::Process{40}, processes::Process{41}};
@@ -630,9 +566,7 @@ void TestAnEndBeforeTheStartsClaimReplyIsATryNotMadeAndIsTriedAgain(
   Expect(client.has_value());
   Expect((*client)->StartAtStart(solibre::display::NowMs()).has_value());
   // The second try is the connection that is served.
-  Expect((*client)->StartApp(StartsTestClient{1}, "One").has_value());
-  const auto events = Gather(**client, 1);
-  Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(1));
+  ExpectTheFirstRequestIsServed(**client);
 }
 
 void TestAStopAtTheStartsClaimIsATryNotMadeAndIsTriedAgain(
@@ -644,28 +578,15 @@ void TestAStopAtTheStartsClaimIsATryNotMadeAndIsTriedAgain(
   // Not a protocol error: the second try is the connection that is served.
   Expect((*client)->StartAtStart(solibre::display::NowMs()).has_value());
   Expect((*client)->TakeChange().kind == Change::kNone);
-  Expect((*client)->StartApp(StartsTestClient{1}, "One").has_value());
-  const auto events = Gather(**client, 1);
-  Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(1));
+  ExpectTheFirstRequestIsServed(**client);
 }
-
-// A fake clock that a test sets and whose sleeps pass its time at once.
-class FakeClock final : public solibre::display::Clock {
- public:
-  explicit FakeClock(double now) : now_(now) {}
-  double NowMs() override { return now_; }
-  void SleepMs(double milliseconds) override { now_ += milliseconds; }
-
- private:
-  double now_;
-};
 
 void TestAClaimReplyNotInBy10SecondsAfterTheStartGivesEtimedout(
     const ScratchTree &tree) {
   const std::string path = tree.Root() + "/processes";
   const ForkedHelper helper(path, 8, NeverAnswersTheClaim());
   // 9.9 seconds of the 10 have passed: the wait for the reply has 100 ms.
-  FakeClock clock(9900);
+  solibre::display::FakeClock clock(9900);
   auto client = ProcessClient::Create(path, &clock);
   Expect(client.has_value());
   const auto start = Clock::now();
@@ -679,7 +600,7 @@ void TestTriesThatKeepEndingBeforeTheReplyGiveUpWithEconnreset(
   const ForkedHelper helper(path, 8, ClosesEveryConnectionAfterTheClaim());
   // 9.95 seconds of the 10 have passed: the first end before the reply is the
   // last try, whose error is given.
-  FakeClock clock(9950);
+  solibre::display::FakeClock clock(9950);
   auto client = ProcessClient::Create(path, &clock);
   Expect(client.has_value());
   Expect(FailedWith((*client)->StartAtStart(0), ECONNRESET));
@@ -687,9 +608,8 @@ void TestTriesThatKeepEndingBeforeTheReplyGiveUpWithEconnreset(
 
 void TestAFailedSendGivesItsChangeAndLeavesTheLinkClosed(
     const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/processes";
-  const ForkedHelper helper(path, 4, AnswersTheClaimAndCloses());
-  const auto client = Started(path);
+  const Scene scene(tree, AnswersTheClaimAndCloses());
+  const auto &client = scene.client;
   client->Survive();
   Expect(solibre::display::PollReadable(client->Fd(), 2000));
   // The helper has closed: this request cannot be sent.

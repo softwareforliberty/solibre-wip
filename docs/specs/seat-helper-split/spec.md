@@ -787,6 +787,23 @@ drew the button unhovered.
   file so process-identities R18 holds. Not chosen: dropping the case and
   relying on R30's sandboxed test alone.
 
+- **Unattended decision, duplication markers (2026-11-21):** the two
+  helpers' `main.cc` (their include lists and their `kIds`, `Report` and
+  `Fail`) and `sys/service.cc` (the `Receive` that carries a decoded message)
+  are alike, and the device helper's `sys/allow_list.h` and `sys/sandbox.cc`
+  repeat the display worker's scaffolding. Each carries a
+  `jscpd:ignore-start` and `jscpd:ignore-end` pair around only the cloned
+  lines, with the reason beside it, as the two bats files do, so the
+  duplication check (`jscpd`, which fails on any clone) still reads the rest
+  of those files. `.jscpd.json` keeps master's `ignore` list. Not chosen:
+  sharing them in `helper-common/`, which `check-lines` counts in both
+  helpers' budgets (1,999 and 1,997 of 2,000, so a share of a line or two
+  each is over Q3); sharing the sandbox setup in `shared/`, where the sandbox
+  header may not be included beyond each binary's own sandbox files; and
+  whole-file entries in `.jscpd.json`, which process-identities' design
+  rejects as loosening a gate for new code. The tests share their set-up in
+  headers under `tests/org.solibre.display/` and have no marker.
+
 ## Open questions
 
 None.
@@ -831,3 +848,4 @@ None.
 | 2026-11-21 | R32, Requirement map | display-core's Helper requests tables and Edition layout and scene-workers' Limits table and Definitions line gain the `Now:` lines the map names; the map gains a row for display-core's Edition layout | rebuild-1 project-docs-reviewer 1 to 4 |
 | 2026-11-21 | R15, R16, Interfaces | A `stopping` read where the start's first claim reply is awaited is an end before the reply, a try not made and tried again; any message after `stopping` is a protocol error, and so is `ended` with how `gone` and a value other than 0 | rebuild-1 bug-reviewer 2 and 3, spec-reviewer 6 |
 | 2026-11-21 | Interfaces (Sandbox path rules) | The four `SANDBOX_PATH_*` constants are spelled `0x1U` to `0x8U`, as `sandbox.h` has them; value and type are unchanged | rebuild-2 spec-reviewer 2 |
+| 2026-11-21 | Assumptions | An Unattended decision entry records the `jscpd:ignore-start` markers in the helpers' `main.cc` and `sys/service.cc` and the device helper's `sys/allow_list.h` and `sys/sandbox.cc`, and the options not chosen | rebuild-3 project-docs-reviewer 1, cleanliness-reviewer 1 to 5 |

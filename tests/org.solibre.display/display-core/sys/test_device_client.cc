@@ -13,7 +13,6 @@
 
 #include <cerrno>
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -26,6 +25,7 @@
 #include "../../scratch_tree.h"
 #include "failed_with.h"
 #include "forked_helper.h"
+#include "helper_scenes.h"
 #include "listening_helper.h"
 #include "open_path.h"
 #include "protocol/devices.h"
@@ -40,22 +40,19 @@
 namespace {
 
 namespace devices = solibre::display::protocol::devices;
-using solibre::display::AcceptCore;
 using solibre::display::DescriptorFlags;
 using solibre::display::DeviceClient;
 using solibre::display::DevicesInterface;
 using solibre::display::FailedWith;
 using solibre::display::ForkedHelper;
 using solibre::display::Greet;
+using solibre::display::GreetsThen;
+using solibre::display::GreetsThenRunsOn;
 using solibre::display::HelperBody;
 using solibre::display::HelperChange;
-using solibre::display::ListeningHelper;
 using solibre::display::OpenPath;
-using solibre::display::Reached;
-using solibre::display::RunOn;
 using solibre::display::RunTreeCases;
 using solibre::display::ScratchTree;
-using solibre::display::StoppingPacket;
 using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
 
@@ -84,8 +81,8 @@ std::optional<devices::FromCore> Next(const UniqueFd &connection) {
 // `/dev/null`, and `ok` for a `close`; a path with `refuse` in it is refused
 // with `EACCES`.
 HelperBody Serves() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
+  return [](const auto &helper) {
+    const UniqueFd connection = solibre::display::AcceptCore(helper);
     Greet<DevicesInterface>(connection);
     std::uint32_t requests = 0;
     while (const auto request = Next(connection)) {
@@ -103,117 +100,91 @@ HelperBody Serves() {
         Reply(connection, devices::ReplyStatus::kOk, 0);
       }
     }
-    RunOn();
+    solibre::display::RunOn();
   };
 }
 
 // Greets, reads one request, closes the connection and runs on.
 HelperBody ClosesOnTheFirstRequest() {
-  return [](const ListeningHelper &helper) {
-    UniqueFd connection = AcceptCore(helper);
-    Greet<DevicesInterface>(connection);
+  return GreetsThenRunsOn<DevicesInterface>([](UniqueFd &connection) {
     static_cast<void>(Next(connection));
     connection.Reset();
-    RunOn();
-  };
+  });
 }
 
 // Greets, reads one request and never answers it.
 HelperBody NeverReplies() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<DevicesInterface>(connection);
-    static_cast<void>(Next(connection));
-    RunOn();
-  };
+  return GreetsThenRunsOn<DevicesInterface>(
+      [](const UniqueFd &connection) { static_cast<void>(Next(connection)); });
 }
 
 // Greets, waits for a request to arrive, and sends `stopping` and ends with
 // the request unread.
 HelperBody StopsWithAnOpenUnread() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<DevicesInterface>(connection);
+  return GreetsThen<DevicesInterface>([](const UniqueFd &connection) {
     solibre::display::WaitReadable(connection.Get());
-    solibre::display::SendOutgoing(connection, StoppingPacket());
-  };
+    solibre::display::SendOutgoing(connection,
+                                   solibre::display::StoppingPacket());
+  });
 }
 
 // Greets, sends `stopping`, closes the connection and runs on.
 HelperBody StopsAndRunsOn() {
-  return [](const ListeningHelper &helper) {
-    UniqueFd connection = AcceptCore(helper);
-    Greet<DevicesInterface>(connection);
-    solibre::display::SendOutgoing(connection, StoppingPacket());
+  return GreetsThenRunsOn<DevicesInterface>([](UniqueFd &connection) {
+    solibre::display::SendOutgoing(connection,
+                                   solibre::display::StoppingPacket());
     connection.Reset();
-    RunOn();
-  };
+  });
 }
 
 // Greets, sends a reply nobody asked for, and runs on.
 HelperBody SendsAnUnaskedReply() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<DevicesInterface>(connection);
+  return GreetsThenRunsOn<DevicesInterface>([](const UniqueFd &connection) {
     Reply(connection, devices::ReplyStatus::kOk, 0);
-    RunOn();
-  };
+  });
 }
 
 // Greets, sends `stopping` and then a reply, and runs on.
 HelperBody SendsAReplyAfterStopping() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<DevicesInterface>(connection);
-    solibre::display::SendOutgoing(connection, StoppingPacket());
+  return GreetsThenRunsOn<DevicesInterface>([](const UniqueFd &connection) {
+    solibre::display::SendOutgoing(connection,
+                                   solibre::display::StoppingPacket());
     Reply(connection, devices::ReplyStatus::kOk, 0);
-    RunOn();
-  };
+  });
 }
 
 // Greets, waits for a request, answers it with `stopping` and then a reply,
 // and runs on.
 HelperBody SendsAReplyAfterStoppingToARequest() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<DevicesInterface>(connection);
+  return GreetsThenRunsOn<DevicesInterface>([](const UniqueFd &connection) {
     solibre::display::WaitReadable(connection.Get());
-    solibre::display::SendOutgoing(connection, StoppingPacket());
+    solibre::display::SendOutgoing(connection,
+                                   solibre::display::StoppingPacket());
     Reply(connection, devices::ReplyStatus::kOk, 0);
-    RunOn();
-  };
+  });
 }
 
 // Greets, sends bytes no decoder accepts, and runs on.
 HelperBody SendsGarbage() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<DevicesInterface>(connection);
-    solibre::display::Outgoing garbage;
-    garbage.bytes = {static_cast<std::byte>(0xff)};
-    solibre::display::SendOutgoing(connection, garbage);
-    RunOn();
-  };
+  return GreetsThenRunsOn<DevicesInterface>([](const UniqueFd &connection) {
+    solibre::display::SendOutgoing(connection, solibre::display::Garbage());
+  });
 }
 
 // Sends a `hello` that agrees no version with the core's, and runs on.
 HelperBody SaysAHelloOfAnotherVersion() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
+  return [](const auto &helper) {
+    const UniqueFd connection = solibre::display::AcceptCore(helper);
     solibre::display::SendOutgoing(connection,
                                    solibre::display::HelloPacket(7, 8));
-    RunOn();
+    solibre::display::RunOn();
   };
 }
 
 // Greets, closes the connection and runs on.
 HelperBody ClosesAtOnce() {
-  return [](const ListeningHelper &helper) {
-    UniqueFd connection = AcceptCore(helper);
-    Greet<DevicesInterface>(connection);
-    connection.Reset();
-    RunOn();
-  };
+  return GreetsThenRunsOn<DevicesInterface>(
+      [](UniqueFd &connection) { connection.Reset(); });
 }
 
 // A client connected to the helper at `path`, the tests' clock being the
@@ -226,6 +197,33 @@ std::unique_ptr<DeviceClient> Connected(const std::string &path) {
   }
   Expect((*client)->ConnectAtStart(solibre::display::NowMs()).has_value());
   return *std::move(client);
+}
+
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+// A helper that does `body` and a client connected to it, in the test's tree.
+struct Scene {
+  Scene(const ScratchTree &tree, const HelperBody &body)
+      : path(tree.Root() + "/devices"),
+        helper(path, 4, body),
+        client(Connected(path)) {}
+
+  std::string path;
+  ForkedHelper helper;
+  std::unique_ptr<DeviceClient> client;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+
+// Expects that an `open` gives `ENODEV`: the connection has ended.
+void ExpectOpenGivesEnodev(DeviceClient &client) {
+  Expect(FailedWith(client.Open("/virtual/devices/dri/card0", kReadWrite),
+                    ENODEV));
+}
+
+// The result of an `open` of a card, which must have been given.
+auto OpenCard(DeviceClient &client) {
+  auto device = client.Open("/virtual/devices/dri/card0", kReadWrite);
+  Expect(device.has_value());
+  return device;
 }
 
 bool IsOpen(int fd) { return DescriptorFlags(fd) != -1; }
@@ -241,18 +239,14 @@ void TestAHelloOfAnotherVersionAtTheStartIsAProtocolError(
   }
   Expect(
       FailedWith((*client)->ConnectAtStart(solibre::display::NowMs()), EPROTO));
-  const HelperChange change = (*client)->TakeChange();
-  Expect(change.kind == Change::kProtocolError);
-  Expect(!change.problem.empty());
+  solibre::display::ExpectProtocolError((*client)->TakeChange());
 }
 
 void TestAnOpenGivesTheDescriptorItsHandleAndItsGeneration(
     const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, Serves());
-  const auto client = Connected(path);
-  auto device = client->Open("/virtual/devices/dri/card0", kReadWrite);
-  Expect(device.has_value());
+  const Scene scene(tree, Serves());
+  const auto &client = scene.client;
+  auto device = OpenCard(*client);
   if (device) {
     Expect(device->handle == 1);
     Expect(device->generation == 1);
@@ -264,11 +258,9 @@ void TestAnOpenGivesTheDescriptorItsHandleAndItsGeneration(
 
 void TestACloseGivesTheDeviceBackAndTheDescriptorIsClosed(
     const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, Serves());
-  const auto client = Connected(path);
-  auto device = client->Open("/virtual/devices/dri/card0", kReadWrite);
-  Expect(device.has_value());
+  const Scene scene(tree, Serves());
+  const auto &client = scene.client;
+  auto device = OpenCard(*client);
   if (!device) {
     return;
   }
@@ -282,18 +274,16 @@ void TestACloseGivesTheDeviceBackAndTheDescriptorIsClosed(
 }
 
 void TestARefusedOpenGivesTheHelpersErrno(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, Serves());
-  const auto client = Connected(path);
+  const Scene scene(tree, Serves());
+  const auto &client = scene.client;
   Expect(FailedWith(client->Open("/refuse", kReadWrite), EACCES));
   Expect(client->TakeChange().kind == Change::kNone);
 }
 
 void TestAPathTheProtocolCannotCarryGivesAnErrnoAndSendsNothing(
     const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, Serves());
-  const auto client = Connected(path);
+  const Scene scene(tree, Serves());
+  const auto &client = scene.client;
   Expect(FailedWith(client->Open(std::string(256, 'x'), kReadWrite),
                     ENAMETOOLONG));
   Expect(FailedWith(client->Open("", kReadWrite), EINVAL));
@@ -315,9 +305,8 @@ void TestWithNoConnectionAnOpenGivesEnodev(const ScratchTree &tree) {
 
 void TestRestrictedDescriptorsAreGivenBackByDescriptorAndOthersJustClosed(
     const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, Serves());
-  const auto client = Connected(path);
+  const Scene scene(tree, Serves());
+  const auto &client = scene.client;
   const auto fd =
       client->OpenRestricted("/virtual/devices/input/event3", kReadWrite);
   Expect(fd.has_value());
@@ -350,13 +339,9 @@ void TestADeviceOfAnOlderConnectionIsClosedLocallyWithNoClose(
       client->OpenRestricted("/virtual/devices/input/event3", kReadWrite);
   Expect(restricted.has_value());
   first->Kill();
-  client->OnReadable();
-  Expect(client->TakeChange().kind == Change::kEnded);
-  client->SocketUnwatched();
-  Expect(client->OnPidFd().kind == Reached::Kind::kCrashed);
-  client->PidFdUnwatched();
+  solibre::display::TakeTheCrash(*client);
   const ForkedHelper second(path, 4, Serves());
-  Expect(client->OnTimer().kind == Reached::Kind::kConnected);
+  Expect(client->OnTimer().kind == solibre::display::Reached::Kind::kConnected);
   Expect(client->Generation() == 2);
   if (!old_device || !restricted) {
     return;
@@ -374,9 +359,8 @@ void TestADeviceOfAnOlderConnectionIsClosedLocallyWithNoClose(
 
 void TestAnEndFoundInsideOpenRestrictedIsGivenByTheNextTakeChange(
     const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, ClosesOnTheFirstRequest());
-  const auto client = Connected(path);
+  const Scene scene(tree, ClosesOnTheFirstRequest());
+  const auto &client = scene.client;
   client->Survive();
   Expect(FailedWith(
       client->OpenRestricted("/virtual/devices/input/event3", kReadWrite),
@@ -391,12 +375,10 @@ void TestAnEndFoundInsideOpenRestrictedIsGivenByTheNextTakeChange(
 
 void TestTheSocketStaysOpenUntilItIsUnwatchedAndThePidfdAfterIt(
     const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, ClosesOnTheFirstRequest());
-  const auto client = Connected(path);
+  const Scene scene(tree, ClosesOnTheFirstRequest());
+  const auto &client = scene.client;
   client->Survive();
-  Expect(FailedWith(client->Open("/virtual/devices/dri/card0", kReadWrite),
-                    ENODEV));
+  ExpectOpenGivesEnodev(*client);
   Expect(client->TakeChange().kind == Change::kEnded);
   Expect(client->Fd() >= 0);
   Expect(client->PidFd() >= 0);
@@ -408,9 +390,8 @@ void TestTheSocketStaysOpenUntilItIsUnwatchedAndThePidfdAfterIt(
 }
 
 void TestAReplyNotInBy250MillisecondsIsAProtocolError(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, NeverReplies());
-  const auto client = Connected(path);
+  const Scene scene(tree, NeverReplies());
+  const auto &client = scene.client;
   const auto start = Clock::now();
   const auto device = client->Open("/virtual/devices/dri/card0", kReadWrite);
   const auto waited = Clock::now() - start;
@@ -424,110 +405,76 @@ void TestAReplyNotInBy250MillisecondsIsAProtocolError(const ScratchTree &tree) {
 
 void TestAHelperThatStopsWithAnOpenUnreadIsJudgedAStop(
     const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, StopsWithAnOpenUnread());
-  const auto client = Connected(path);
+  const Scene scene(tree, StopsWithAnOpenUnread());
+  const auto &client = scene.client;
   client->Survive();
-  Expect(FailedWith(client->Open("/virtual/devices/dri/card0", kReadWrite),
-                    ENODEV));
+  ExpectOpenGivesEnodev(*client);
   Expect(client->TakeChange().kind == Change::kStopped);
 }
 
 void TestAnEndBeforeTheScreenIsHeldIsAStopWhateverTheHelperDid(
     const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, ClosesOnTheFirstRequest());
-  const auto client = Connected(path);
-  Expect(FailedWith(client->Open("/virtual/devices/dri/card0", kReadWrite),
-                    ENODEV));
+  const Scene scene(tree, ClosesOnTheFirstRequest());
+  const auto &client = scene.client;
+  ExpectOpenGivesEnodev(*client);
   Expect(client->TakeChange().kind == Change::kStopped);
 }
 
 void TestAFailedSendFindsTheEnd(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, ClosesAtOnce());
-  const auto client = Connected(path);
+  const Scene scene(tree, ClosesAtOnce());
+  const auto &client = scene.client;
   client->Survive();
   // Wait until the helper has closed: its end of the connection is readable.
   Expect(solibre::display::PollReadable(client->Fd(), 2000));
-  Expect(FailedWith(client->Open("/virtual/devices/dri/card0", kReadWrite),
-                    ENODEV));
+  ExpectOpenGivesEnodev(*client);
   Expect(client->TakeChange().kind == Change::kEnded);
 }
 
 void TestAnEndIsFoundOnceWhateverReadsFollow(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, ClosesAtOnce());
-  const auto client = Connected(path);
+  const Scene scene(tree, ClosesAtOnce());
+  const auto &client = scene.client;
   client->Survive();
-  Expect(solibre::display::PollReadable(client->Fd(), 2000));
-  client->OnReadable();
-  Expect(client->TakeChange().kind == Change::kEnded);
+  Expect(solibre::display::ReadsWhatWaits(*client).kind == Change::kEnded);
   // The socket stays open and readable until it is unwatched.
   client->OnReadable();
   Expect(client->TakeChange().kind == Change::kNone);
 }
 
 void TestOnReadableTakesStoppingAndTheEnd(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, StopsAndRunsOn());
-  const auto client = Connected(path);
+  const Scene scene(tree, StopsAndRunsOn());
+  const auto &client = scene.client;
   client->Survive();
   // The helper sends `stopping` and closes: the end may follow a read later.
-  HelperChange change;
-  for (int reads = 0; reads < 50 && change.kind == Change::kNone; ++reads) {
-    Expect(solibre::display::PollReadable(client->Fd(), 2000));
-    client->OnReadable();
-    change = client->TakeChange();
-  }
-  Expect(change.kind == Change::kStopped);
+  Expect(solibre::display::ReadsUntilAChange(*client, 50).kind ==
+         Change::kStopped);
 }
 
 void TestAMessageNobodyAskedForIsAProtocolError(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, SendsAnUnaskedReply());
-  const auto client = Connected(path);
-  Expect(solibre::display::PollReadable(client->Fd(), 2000));
-  client->OnReadable();
-  const HelperChange change = client->TakeChange();
-  Expect(change.kind == Change::kProtocolError);
-  Expect(!change.problem.empty());
+  const Scene scene(tree, SendsAnUnaskedReply());
+  const auto &client = scene.client;
+  solibre::display::ExpectProtocolError(
+      solibre::display::ReadsWhatWaits(*client));
 }
 
 void TestAPacketTheDecoderRejectsIsAProtocolError(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, SendsGarbage());
-  const auto client = Connected(path);
-  Expect(solibre::display::PollReadable(client->Fd(), 2000));
-  client->OnReadable();
-  const HelperChange change = client->TakeChange();
-  Expect(change.kind == Change::kProtocolError);
-  Expect(!change.problem.empty());
+  const Scene scene(tree, SendsGarbage());
+  const auto &client = scene.client;
+  solibre::display::ExpectProtocolError(
+      solibre::display::ReadsWhatWaits(*client));
 }
 
 // R16: `stopping` is the last message a helper sends, so any other after it
 // is a protocol error.
 void TestAMessageAfterStoppingIsAProtocolError(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, SendsAReplyAfterStopping());
-  const auto client = Connected(path);
-  // The two messages may come in two reads.
-  HelperChange change;
-  for (int reads = 0; reads < 20 && change.kind == Change::kNone; ++reads) {
-    Expect(solibre::display::PollReadable(client->Fd(), 2000));
-    client->OnReadable();
-    change = client->TakeChange();
-  }
-  Expect(change.kind == Change::kProtocolError);
-  Expect(change.problem == "a message after stopping");
+  const Scene scene(tree, SendsAReplyAfterStopping());
+  solibre::display::ExpectAMessageAfterStoppingIsAProtocolError(*scene.client);
 }
 
 // R16: a reply that follows `stopping` while a request waits for its answer is
 // not the answer.
 void TestAReplyAfterStoppingIsNotTheAnswerToARequest(const ScratchTree &tree) {
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, SendsAReplyAfterStoppingToARequest());
-  const auto client = Connected(path);
+  const Scene scene(tree, SendsAReplyAfterStoppingToARequest());
+  const auto &client = scene.client;
   Expect(FailedWith(client->Open("/virtual/devices/dri/card0", kReadWrite),
                     EPROTO));
   const HelperChange change = client->TakeChange();

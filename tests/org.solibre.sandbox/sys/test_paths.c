@@ -275,6 +275,17 @@ static void the_handled_set_holds_every_bit_the_kernel_accepts(void)
 	CHECK(kernel_accepts(handled));
 }
 
+/* The result of restricting to the first two of @rules, whose descriptors it
+ * closes. */
+static int restrict_two_and_close(struct sandbox_path_rule *rules)
+{
+	int err = sandbox_restrict_paths(rules, 2);
+
+	close(rules[0].fd);
+	close(rules[1].fd);
+	return err;
+}
+
 /* Two rules in a list that holds a third entry past its count: both rules
  * apply, and the entry past the count is never read. */
 static int every_rule_of_the_list_applies_and_no_more(void)
@@ -284,11 +295,7 @@ static int every_rule_of_the_list_applies_and_no_more(void)
 		{ open("/dev", O_RDONLY | O_DIRECTORY), SANDBOX_PATH_READ },
 		{ 999, SANDBOX_PATH_READ },
 	};
-	int err = sandbox_restrict_paths(rules, 2);
-
-	close(rules[0].fd);
-	close(rules[1].fd);
-	if (err != 0)
+	if (restrict_two_and_close(rules) != 0)
 		return 1;
 	if (!can_open(file, O_RDWR))
 		return 2;
@@ -308,11 +315,7 @@ static int a_file_after_a_folder_gets_the_rights_of_a_file(void)
 		{ open_dir(), SANDBOX_PATH_READ },
 		{ open(file, O_PATH), SANDBOX_PATH_READ },
 	};
-	int err = sandbox_restrict_paths(rules, 2);
-
-	close(rules[0].fd);
-	close(rules[1].fd);
-	if (err != 0)
+	if (restrict_two_and_close(rules) != 0)
 		return 1;
 	if (!can_open(file, O_RDONLY))
 		return 2;
@@ -321,12 +324,20 @@ static int a_file_after_a_folder_gets_the_rights_of_a_file(void)
 	return 0;
 }
 
-/* The ruleset's descriptor may be 0: descriptor 0 is not a failure. */
+/* The ruleset's descriptor may be 0: descriptor 0 is not a failure. The
+ * rule's own descriptor is moved above 0 first, as 0 may be what open_dir
+ * returned when the test runs with standard input closed (closing 0 is then
+ * a no-op). */
 static int a_ruleset_that_is_descriptor_zero_is_entered(void)
 {
-	struct sandbox_path_rule rule = { open_dir(), SANDBOX_PATH_READ };
+	int opened = open_dir();
+	struct sandbox_path_rule rule = { fcntl(opened, F_DUPFD, 10),
+					  SANDBOX_PATH_READ };
 	int err;
 
+	close(opened);
+	if (rule.fd < 0)
+		return 3;
 	close(0);
 	err = sandbox_restrict_paths(&rule, 1);
 	close(rule.fd);

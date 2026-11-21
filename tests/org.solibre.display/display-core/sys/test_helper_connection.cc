@@ -24,7 +24,9 @@
 #include "../../../support/check.h"
 #include "../../expect.h"
 #include "../../scratch_tree.h"
+#include "failed_with.h"
 #include "forked_helper.h"
+#include "helper_scenes.h"
 #include "listening_helper.h"
 #include "protocol/devices.h"
 #include "shared/unique_fd.h"
@@ -37,108 +39,74 @@
 namespace {
 
 namespace devices = solibre::display::protocol::devices;
-using solibre::display::AcceptCore;
 using solibre::display::Clock;
 using solibre::display::DevicesInterface;
+using solibre::display::FailedWith;
+using solibre::display::FakeClock;
 using solibre::display::ForkedHelper;
-using solibre::display::Greet;
+using solibre::display::GreetsThen;
+using solibre::display::GreetsThenRunsOn;
 using solibre::display::HelperBody;
 using solibre::display::HelperChange;
 using solibre::display::HelperConnection;
 using solibre::display::HelperLink;
-using solibre::display::ListeningHelper;
 using solibre::display::OpenDescriptorCount;
 using solibre::display::Reached;
-using solibre::display::RunOn;
 using solibre::display::RunTreeCases;
 using solibre::display::ScratchTree;
-using solibre::display::StoppingPacket;
 using solibre::display::UniqueFd;
 using solibre::display::testing::Expect;
 
 using Connection = HelperConnection<DevicesInterface>;
 using Kind = Reached::Kind;
 
-// A clock that a test sets, and whose sleeps pass its time at once.
-class FakeClock final : public Clock {
- public:
-  explicit FakeClock(double now) : now_(now) {}
-
-  double NowMs() override { return now_; }
-  void SleepMs(double milliseconds) override {
-    now_ += milliseconds;
-    ++sleeps_;
-  }
-
-  void Set(double now) { now_ = now; }
-  void Pass(double milliseconds) { now_ += milliseconds; }
-  [[nodiscard]] int Sleeps() const { return sleeps_; }
-
- private:
-  double now_;
-  int sleeps_ = 0;
-};
-
 // ---- The helpers the cases play against ----
 
 // Greets and runs on.
 HelperBody Hello() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<DevicesInterface>(connection);
-    RunOn();
-  };
+  return GreetsThenRunsOn<DevicesInterface>([](const UniqueFd &) {});
 }
 
 // Greets, then sends `stopping`, closes the connection and runs on.
 HelperBody HelloThenStopping() {
-  return [](const ListeningHelper &helper) {
-    UniqueFd connection = AcceptCore(helper);
-    Greet<DevicesInterface>(connection);
-    solibre::display::SendOutgoing(connection, StoppingPacket());
+  return GreetsThenRunsOn<DevicesInterface>([](UniqueFd &connection) {
+    solibre::display::SendOutgoing(connection,
+                                   solibre::display::StoppingPacket());
     connection.Reset();
-    RunOn();
-  };
+  });
 }
 
 // Greets, then closes the connection and runs on.
 HelperBody HelloThenClose() {
-  return [](const ListeningHelper &helper) {
-    UniqueFd connection = AcceptCore(helper);
-    Greet<DevicesInterface>(connection);
-    connection.Reset();
-    RunOn();
-  };
+  return GreetsThenRunsOn<DevicesInterface>(
+      [](UniqueFd &connection) { connection.Reset(); });
 }
 
 // Greets, then closes the connection and ends.
 HelperBody HelloThenExit() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    Greet<DevicesInterface>(connection);
-  };
+  return GreetsThen<DevicesInterface>([](const UniqueFd &) {});
 }
 
 // Accepts and says nothing.
 HelperBody Silent() {
-  return [](const ListeningHelper &helper) {
-    const UniqueFd connection = AcceptCore(helper);
-    RunOn();
+  return [](const auto &helper) {
+    const UniqueFd connection = solibre::display::AcceptCore(helper);
+    solibre::display::RunOn();
   };
 }
 
 // Accepts every connection and closes it at once.
 HelperBody ClosesEveryConnection() {
-  return [](const ListeningHelper &helper) {
+  return [](const auto &helper) {
     while (true) {
-      const UniqueFd connection = AcceptCore(helper);
+      const UniqueFd connection = solibre::display::AcceptCore(helper);
     }
   };
 }
 
 // Listens and never accepts.
 HelperBody NoAccept() {
-  return [](const ListeningHelper & /*helper*/) { RunOn(); };
+  return [](const auto & /*helper*/) { solibre::display::RunOn(); };
 }
 
 Connection Make(const std::string &path, Clock *clock) {
@@ -146,6 +114,24 @@ Connection Make(const std::string &path, Clock *clock) {
   Expect(connection.has_value());
   return *std::move(connection);
 }
+
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+// A helper that does `body`, and a connection to it that has made its start,
+// on a clock that a test sets, from 0.
+struct Started {
+  Started(const ScratchTree &tree, const HelperBody &body)
+      : path(tree.Root() + "/devices"),
+        helper(path, 4, body),
+        connection(Make(path, &clock)) {
+    Expect(connection.ConnectAtStart(0).has_value());
+  }
+
+  FakeClock clock{0};
+  std::string path;
+  ForkedHelper helper;
+  Connection connection;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
 // Whether `fd` is readable within `within_ms`.
 bool ReadableWithin(int fd, int within_ms) {
@@ -190,6 +176,18 @@ void AwaitReadable(const Connection &connection) {
   Expect(ReadableWithin(connection.Fd(), 2000));
 }
 
+// The crash of a helper that has been killed, taken as the loop takes it: the
+// end found by a read, the socket unwatched, the process judged a crash and its
+// pidfd unwatched.
+void TakeTheCrash(Connection &connection) {
+  AwaitReadable(connection);
+  const Drained drained = Drain(connection);
+  Expect(connection.Ended(drained.stopping) == HelperChange::Kind::kEnded);
+  connection.SocketUnwatched();
+  Expect(connection.OnPidFd().kind == Kind::kCrashed);
+  connection.PidFdUnwatched();
+}
+
 void TestTheStartConnectsGreetsAndCountsItsConnection(const ScratchTree &tree) {
   FakeClock clock(0);
   const std::string path = tree.Root() + "/devices";
@@ -209,10 +207,7 @@ void TestTheStartGivesUpTenSecondsAfterItsStartWithTheLastError(
   FakeClock clock(5000);
   Connection connection = Make(tree.Root() + "/none", &clock);
   const auto started = connection.ConnectAtStart(5000);
-  Expect(!started.has_value());
-  if (!started) {
-    Expect(started.error() == ENOENT);
-  }
+  Expect(FailedWith(started, ENOENT));
   // A try every 100 ms: 100 pauses between 101 tries, to 10 s after the start.
   Expect(clock.Sleeps() == 100);
   Expect(clock.NowMs() == 15000);
@@ -224,10 +219,7 @@ void TestALinkThatStartsLateHasOnlyWhatIsLeftOfTheTenSeconds(
   FakeClock clock(9950);
   Connection connection = Make(tree.Root() + "/none", &clock);
   const auto started = connection.ConnectAtStart(0);
-  Expect(!started.has_value());
-  if (!started) {
-    Expect(started.error() == ENOENT);
-  }
+  Expect(FailedWith(started, ENOENT));
   Expect(clock.Sleeps() == 0);
 }
 
@@ -243,10 +235,7 @@ void TestAHelloNotInBy100MillisecondsIsAFailedTryAndLeavesNothingOpen(
   const auto start = std::chrono::steady_clock::now();
   const auto started = connection.ConnectAtStart(0);
   const auto waited = std::chrono::steady_clock::now() - start;
-  Expect(!started.has_value());
-  if (!started) {
-    Expect(started.error() == ETIMEDOUT);
-  }
+  Expect(FailedWith(started, ETIMEDOUT));
   Expect(!connection.Connected());
   Expect(connection.Fd() == -1);
   Expect(connection.PidFd() == -1);
@@ -263,10 +252,7 @@ void TestAConnectionThatEndsBeforeTheHelloGivesTheTryEconnreset(
   const ForkedHelper helper(path, 4, ClosesEveryConnection());
   Connection connection = Make(path, &clock);
   const auto started = connection.ConnectAtStart(0);
-  Expect(!started.has_value());
-  if (!started) {
-    Expect(started.error() == ECONNRESET);
-  }
+  Expect(FailedWith(started, ECONNRESET));
   Expect(connection.Fd() == -1);
   Expect(connection.PidFd() == -1);
 }
@@ -287,22 +273,17 @@ void TestAFullListenQueueIsAFailedTryAtOnce(const ScratchTree &tree) {
   const auto start = std::chrono::steady_clock::now();
   const auto started = connection.ConnectAtStart(0);
   const auto waited = std::chrono::steady_clock::now() - start;
-  Expect(!started.has_value());
-  if (!started) {
-    Expect(started.error() == EAGAIN);
-  }
+  Expect(FailedWith(started, EAGAIN));
   Expect(waited < std::chrono::milliseconds(100));
 }
 
 void TestASigkillIsJudgedACrashAndTheTriesRunFiveSecondsFromIt(
     const ScratchTree &tree) {
-  FakeClock clock(0);
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, Hello());
-  Connection connection = Make(path, &clock);
-  Expect(connection.ConnectAtStart(0).has_value());
+  Started scene(tree, Hello());
+  Connection &connection = scene.connection;
+  FakeClock &clock = scene.clock;
   connection.Survive();
-  helper.Kill();
+  scene.helper.Kill();
   AwaitReadable(connection);
   const Drained drained = Drain(connection);
   Expect(drained.ended);
@@ -323,10 +304,6 @@ void TestASigkillIsJudgedACrashAndTheTriesRunFiveSecondsFromIt(
   // No helper listens now: each try fails, to 5 seconds from the crash.
   Reached reached = connection.OnTimer();
   Expect(reached.kind == Kind::kWaiting);
-  // A timer that fires before the next try is due is armed again for what is
-  // left of the 100 ms, not for the time on the clock added to it.
-  Expect(connection.OnTimer().kind == Kind::kWaiting);
-  Expect(ReadableWithin(connection.TimerFd(), 1000));
   int tries = 0;
   while (reached.kind == Kind::kWaiting && tries < 100) {
     clock.Pass(100);
@@ -336,6 +313,20 @@ void TestASigkillIsJudgedACrashAndTheTriesRunFiveSecondsFromIt(
   Expect(reached.kind == Kind::kGaveUp);
   Expect(reached.error == ECONNREFUSED);
   Expect(clock.NowMs() == 25000);
+}
+
+void TestAnEarlyTimerBeforeATryIsArmedForWhatIsLeftOfIt(
+    const ScratchTree &tree) {
+  Started scene(tree, Hello());
+  Connection &connection = scene.connection;
+  connection.Survive();
+  scene.helper.Kill();
+  TakeTheCrash(connection);
+  Expect(connection.OnTimer().kind == Kind::kWaiting);
+  // A timer that fires before the next try is due is armed again for what is
+  // left of the 100 ms, not for the time on the clock added to it.
+  Expect(connection.OnTimer().kind == Kind::kWaiting);
+  Expect(ReadableWithin(connection.TimerFd(), 1000));
 }
 
 void TestANewHelperAfterACrashIsConnectedToWithANewGeneration(
@@ -348,12 +339,7 @@ void TestANewHelperAfterACrashIsConnectedToWithANewGeneration(
     Expect(connection.ConnectAtStart(0).has_value());
     connection.Survive();
     first.Kill();
-    AwaitReadable(connection);
-    const Drained drained = Drain(connection);
-    Expect(connection.Ended(drained.stopping) == HelperChange::Kind::kEnded);
-    connection.SocketUnwatched();
-    Expect(connection.OnPidFd().kind == Kind::kCrashed);
-    connection.PidFdUnwatched();
+    TakeTheCrash(connection);
     const ForkedHelper second(path, 4, Hello());
     clock.Pass(100);
     Expect(connection.OnTimer().kind == Kind::kConnected);
@@ -364,11 +350,8 @@ void TestANewHelperAfterACrashIsConnectedToWithANewGeneration(
 }
 
 void TestStoppingIsJudgedAStopAtOnce(const ScratchTree &tree) {
-  FakeClock clock(0);
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, HelloThenStopping());
-  Connection connection = Make(path, &clock);
-  Expect(connection.ConnectAtStart(0).has_value());
+  Started scene(tree, HelloThenStopping());
+  Connection &connection = scene.connection;
   connection.Survive();
   const Drained drained = DrainUntilEnd(connection);
   Expect(drained.stopping);
@@ -378,12 +361,9 @@ void TestStoppingIsJudgedAStopAtOnce(const ScratchTree &tree) {
 
 void TestAnEndBeforeSurviveIsAStopWhateverTheHelperDid(
     const ScratchTree &tree) {
-  FakeClock clock(0);
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, HelloThenExit());
-  Connection connection = Make(path, &clock);
-  Expect(connection.ConnectAtStart(0).has_value());
-  helper.WaitUntilEnded();
+  Started scene(tree, HelloThenExit());
+  Connection &connection = scene.connection;
+  scene.helper.WaitUntilEnded();
   AwaitReadable(connection);
   const Drained drained = Drain(connection);
   Expect(drained.ended);
@@ -417,11 +397,9 @@ void TestAHelperThatClosesAndRunsOnIsAStopAfterOneSecond(
 }
 
 void TestAnEarlyTimerWaitsOutTheRestOfTheSecond(const ScratchTree &tree) {
-  FakeClock clock(0);
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, HelloThenClose());
-  Connection connection = Make(path, &clock);
-  Expect(connection.ConnectAtStart(0).has_value());
+  Started scene(tree, HelloThenClose());
+  Connection &connection = scene.connection;
+  FakeClock &clock = scene.clock;
   connection.Survive();
   AwaitReadable(connection);
   const Drained drained = Drain(connection);
@@ -440,13 +418,11 @@ void TestAnEarlyTimerWaitsOutTheRestOfTheSecond(const ScratchTree &tree) {
 // The second ran out, but the process ended in it after all: a crash.
 void TestAProcessThatEndedInTheSecondIsACrashWhenTheTimerFires(
     const ScratchTree &tree) {
-  FakeClock clock(0);
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, HelloThenExit());
-  Connection connection = Make(path, &clock);
-  Expect(connection.ConnectAtStart(0).has_value());
+  Started scene(tree, HelloThenExit());
+  Connection &connection = scene.connection;
+  FakeClock &clock = scene.clock;
   connection.Survive();
-  helper.WaitUntilEnded();
+  scene.helper.WaitUntilEnded();
   AwaitReadable(connection);
   const Drained drained = Drain(connection);
   Expect(connection.Ended(drained.stopping) == HelperChange::Kind::kEnded);
@@ -456,11 +432,8 @@ void TestAProcessThatEndedInTheSecondIsACrashWhenTheTimerFires(
 
 void TestAPidFdThatIsNotWatchedForAnUndecidedEndChangesNothing(
     const ScratchTree &tree) {
-  FakeClock clock(0);
-  const std::string path = tree.Root() + "/devices";
-  const ForkedHelper helper(path, 4, Hello());
-  Connection connection = Make(path, &clock);
-  Expect(connection.ConnectAtStart(0).has_value());
+  Started scene(tree, Hello());
+  Connection &connection = scene.connection;
   Expect(connection.OnPidFd().kind == Kind::kWaiting);
   Expect(connection.OnTimer().kind == Kind::kWaiting);
 }
@@ -478,6 +451,7 @@ int main(int argc, char **argv) {
        TestAConnectionThatEndsBeforeTheHelloGivesTheTryEconnreset,
        TestAFullListenQueueIsAFailedTryAtOnce,
        TestASigkillIsJudgedACrashAndTheTriesRunFiveSecondsFromIt,
+       TestAnEarlyTimerBeforeATryIsArmedForWhatIsLeftOfIt,
        TestANewHelperAfterACrashIsConnectedToWithANewGeneration,
        TestStoppingIsJudgedAStopAtOnce,
        TestAnEndBeforeSurviveIsAStopWhateverTheHelperDid,

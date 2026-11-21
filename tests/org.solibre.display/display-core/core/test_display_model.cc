@@ -1618,9 +1618,9 @@ void TestAGoneWorkerThatHeldAWindowAndHoldsNoneExitedWithStatusZero() {
   CHECK(rig.output.starts.size() == 1);
 }
 
-void TestAGoneWorkerThatStillHoldsAWindowCrashed() {
-  Rig rig;
-  const WorkerId id = rig.ConnectWithWindow();
+// Ends the worker `id` as `gone` and expects it a crash: its line is printed,
+// a worker is started again, and no app is closed.
+void ExpectAGoneWorkerCrashed(Rig &rig, WorkerId id) {
   rig.model.OnEnded(processes::Ended{static_cast<std::int32_t>(100 + id),
                                      processes::EndedHow::kGone, 0},
                     10);
@@ -1630,16 +1630,14 @@ void TestAGoneWorkerThatStillHoldsAWindowCrashed() {
   CHECK(rig.output.closed.empty());
 }
 
+void TestAGoneWorkerThatStillHoldsAWindowCrashed() {
+  Rig rig;
+  ExpectAGoneWorkerCrashed(rig, rig.ConnectWithWindow());
+}
+
 void TestAGoneWorkerThatNeverHeldAWindowCrashed() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.model.OnEnded(processes::Ended{static_cast<std::int32_t>(100 + id),
-                                     processes::EndedHow::kGone, 0},
-                    10);
-  CHECK(rig.output.printed ==
-        std::vector<std::string>{"display-core: worker 101 ended: gone"});
-  CHECK(rig.output.starts.size() == 2);
-  CHECK(rig.output.closed.empty());
+  ExpectAGoneWorkerCrashed(rig, rig.Connect(5));
 }
 
 }  // namespace

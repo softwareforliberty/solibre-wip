@@ -19,6 +19,7 @@
 #include "../../../support/check.h"
 #include "../../expect.h"
 #include "../../scratch_tree.h"
+#include "helper_scenes.h"
 #include "listening_helper.h"
 #include "protocol/devices.h"
 #include "shared/transport.h"
@@ -163,11 +164,17 @@ Connected Connect(const ListeningHelper &helper) {
   return connected;
 }
 
+// What the helper side sends over its end of the connection.
+void HelperSends(const Connected &connected,
+                 const solibre::display::Outgoing &packet) {
+  Expect(
+      solibre::display::Send(connected.helper_side.Get(), packet).has_value());
+}
+
 void TestGreetAnswersTheHelpersHelloWithTheCoresOwn(const ScratchTree &tree) {
   const ListeningHelper helper(tree.Root(), "devices", 4);
   const Connected connected = Connect(helper);
-  Expect(solibre::display::Send(connected.helper_side.Get(), HelloPacket(1, 1))
-             .has_value());
+  HelperSends(connected, HelloPacket(1, 1));
   Expect(
       Greet<DevicesInterface>(connected.link, milliseconds(100)).has_value());
   const auto answer = ReadAsHelper(connected.helper_side);
@@ -210,12 +217,10 @@ void TestAConnectionThatEndsBeforeTheHelloGivesEconnreset(
 void TestAFirstMessageThatIsNotAHelloOrAgreesNoVersionGivesEproto(
     const ScratchTree &tree) {
   const ListeningHelper helper(tree.Root(), "devices", 4);
-  solibre::display::Outgoing garbage;
-  garbage.bytes = {static_cast<std::byte>(0xff)};
-  for (const auto &first : {StoppingPacket(), HelloPacket(7, 8), garbage}) {
+  for (const auto &first :
+       {StoppingPacket(), HelloPacket(7, 8), solibre::display::Garbage()}) {
     const Connected connected = Connect(helper);
-    Expect(
-        solibre::display::Send(connected.helper_side.Get(), first).has_value());
+    HelperSends(connected, first);
     const auto greeted =
         Greet<DevicesInterface>(connected.link, milliseconds(100));
     Expect(!greeted.has_value());
@@ -243,8 +248,7 @@ void TestReadFromWaitsItsBoundAndThenGivesEtimedout(const ScratchTree &tree) {
 void TestReadFromGivesAMessageThatWaits(const ScratchTree &tree) {
   const ListeningHelper helper(tree.Root(), "devices", 4);
   const Connected connected = Connect(helper);
-  Expect(solibre::display::Send(connected.helper_side.Get(), StoppingPacket())
-             .has_value());
+  HelperSends(connected, StoppingPacket());
   const auto message =
       ReadFrom<DevicesInterface>(connected.link, milliseconds(50));
   Expect(message.has_value());
@@ -255,10 +259,7 @@ void TestReadFromGivesEconnresetForAnEndAndEprotoForAPacketTheDecoderRejects(
     const ScratchTree &tree) {
   const ListeningHelper helper(tree.Root(), "devices", 4);
   const Connected rejected = Connect(helper);
-  solibre::display::Outgoing garbage;
-  garbage.bytes = {static_cast<std::byte>(0xff)};
-  Expect(
-      solibre::display::Send(rejected.helper_side.Get(), garbage).has_value());
+  HelperSends(rejected, solibre::display::Garbage());
   const auto bad = ReadFrom<DevicesInterface>(rejected.link, milliseconds(50));
   Expect(!bad.has_value());
   if (!bad) {
@@ -279,8 +280,7 @@ void TestReadFromGivesEconnresetForAnEndAndEprotoForAPacketTheDecoderRejects(
 void TestTheDrainReadsWhatWaitsAndStopsWithNoEnd(const ScratchTree &tree) {
   const ListeningHelper helper(tree.Root(), "devices", 4);
   const Connected connected = Connect(helper);
-  Expect(solibre::display::Send(connected.helper_side.Get(), StoppingPacket())
-             .has_value());
+  HelperSends(connected, StoppingPacket());
   int read = 0;
   const bool ended =
       DrainFrom<DevicesInterface>(connected.link, [&read](const auto &message) {
@@ -296,8 +296,7 @@ void TestTheDrainTakesAHandlersStopAsNoEnd(const ScratchTree &tree) {
   const ListeningHelper helper(tree.Root(), "devices", 4);
   const Connected connected = Connect(helper);
   for (int sent = 0; sent < 2; ++sent) {
-    Expect(solibre::display::Send(connected.helper_side.Get(), StoppingPacket())
-               .has_value());
+    HelperSends(connected, StoppingPacket());
   }
   int read = 0;
   const bool ended = DrainFrom<DevicesInterface>(
@@ -312,8 +311,7 @@ void TestTheDrainTakesAHandlersStopAsNoEnd(const ScratchTree &tree) {
 void TestAnEndOfFileIsTheEnd(const ScratchTree &tree) {
   const ListeningHelper helper(tree.Root(), "devices", 4);
   Connected connected = Connect(helper);
-  Expect(solibre::display::Send(connected.helper_side.Get(), StoppingPacket())
-             .has_value());
+  HelperSends(connected, StoppingPacket());
   connected.helper_side.Reset();
   int read = 0;
   const bool ended = DrainFrom<DevicesInterface>(
@@ -331,10 +329,8 @@ void TestAnEndOfFileIsTheEnd(const ScratchTree &tree) {
 void TestTheDrainReadsBehindAReset(const ScratchTree &tree) {
   const ListeningHelper helper(tree.Root(), "devices", 4);
   Connected connected = Connect(helper);
-  Expect(solibre::display::Send(connected.helper_side.Get(), HelloPacket(1, 1))
-             .has_value());
-  Expect(solibre::display::Send(connected.helper_side.Get(), StoppingPacket())
-             .has_value());
+  HelperSends(connected, HelloPacket(1, 1));
+  HelperSends(connected, StoppingPacket());
   // A request of the core's, which the helper never reads.
   Expect(connected.link.Send(HelloPacket(1, 1)).has_value());
   connected.helper_side.Reset();
@@ -359,8 +355,7 @@ void TestTheDrainReadsBehindAReset(const ScratchTree &tree) {
 void TestTheDrainTakesTheResetAsTheEndAndReadsOn(const ScratchTree &tree) {
   const ListeningHelper helper(tree.Root(), "devices", 4);
   Connected connected = Connect(helper);
-  Expect(solibre::display::Send(connected.helper_side.Get(), StoppingPacket())
-             .has_value());
+  HelperSends(connected, StoppingPacket());
   Expect(connected.link.Send(HelloPacket(1, 1)).has_value());
   connected.helper_side.Reset();
   int read = 0;

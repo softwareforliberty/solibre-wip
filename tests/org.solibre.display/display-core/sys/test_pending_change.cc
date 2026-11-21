@@ -1,4 +1,4 @@
-// Covers: seat-helper-split R16, R17
+// Covers: seat-helper-split R16
 //
 // The first problem of a read is the one a client keeps (`Note`): a later one
 // never replaces it, so the line that `display.cc` prints names the cause.

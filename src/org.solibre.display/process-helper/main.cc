@@ -5,6 +5,9 @@
 #include <solibre/identities.h>
 #include <solibre/paths.h>
 
+// jscpd:ignore-start (both helpers include alike: check-lines counts
+// helper-common in both budgets, 1,999 and 1,997 of 2,000, so no shared code
+// can take them)
 #include <array>
 #include <cerrno>
 #include <expected>
@@ -25,6 +28,7 @@
 #include "sys/programs.h"
 #include "sys/seat_wait.h"
 #include "sys/service.h"
+// jscpd:ignore-end
 
 namespace {
 
@@ -32,6 +36,8 @@ using solibre::display::Ids;
 using solibre::display::kLines;
 using solibre::display::Power;
 
+// jscpd:ignore-start (both helpers report a failure alike, and name the same
+// identities: the same budgets)
 constexpr solibre::display::LayoutIds kIds{
     {SOLIBRE_IDENTITY_DISPLAY_UID, SOLIBRE_IDENTITY_DISPLAY_GID},
     {SOLIBRE_IDENTITY_DISPLAY_WORKER_UID, SOLIBRE_IDENTITY_DISPLAY_WORKER_GID},
@@ -49,6 +55,7 @@ int Report(std::string_view line) {
 int Fail(std::string_view what, int error) {
   return Report(kLines.Failure(what, solibre::display::ErrorText(error)));
 }
+// jscpd:ignore-end
 
 // The two programs the helper starts, as opened files.
 struct Programs {

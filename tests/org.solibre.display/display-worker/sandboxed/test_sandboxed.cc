@@ -12,7 +12,6 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #include <csignal>
@@ -22,6 +21,7 @@
 #include <utility>
 
 #include "../../../support/check.h"
+#include "../../child_process.h"
 #include "../../expect.h"
 #include "../../scratch_tree.h"
 #include "../../socket_client.h"
@@ -137,26 +137,7 @@ bool Await(int fd) {
 // How a child ended: its exit status, or -signal. A child still running after
 // the wait is killed, so that a failure is reported and never hangs.
 int Wait(::pid_t child) {
-  // A child that was never started is nobody's: waitpid(-1) and kill(-1) would
-  // reap and signal every process there is.
-  Expect(child > 0);
-  if (child <= 0) {
-    return -1;
-  }
-  int status = 0;
-  ::pid_t done = 0;
-  for (int waited = 0; waited < kWaits && done == 0; ++waited) {
-    done = ::waitpid(child, &status, WNOHANG);
-    if (done == 0) {
-      ::usleep(kWaitMs * 1000);
-    }
-  }
-  if (done == 0) {
-    ::kill(child, SIGKILL);
-    ::waitpid(child, &status, 0);
-  }
-  Expect(done == child);
-  return WIFEXITED(status) ? WEXITSTATUS(status) : -WTERMSIG(status);
+  return solibre::display::WaitForChild(child, kWaits, kWaitMs);
 }
 
 void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {

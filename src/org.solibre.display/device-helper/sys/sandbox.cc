@@ -39,12 +39,15 @@ std::expected<void, int> EnterSandbox(const SandboxFolders &folders) {
       restricted != 0) {
     return std::unexpected(-restricted);
   }
+  // jscpd:ignore-start (the worker enters its own allow-list the same way: only
+  // a sandbox file may include the sandbox header)
   const int result = sandbox_enter_args(kAllowList.data(), kAllowList.size(),
                                         kArgRules.data(), kArgRules.size());
   if (result != 0) {
     return std::unexpected(-result);
   }
   return {};
+  // jscpd:ignore-end
 }
 
 }  // namespace solibre::display

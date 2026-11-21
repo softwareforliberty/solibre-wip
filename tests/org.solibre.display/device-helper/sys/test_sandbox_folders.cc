@@ -64,6 +64,20 @@ bool IsFolder(const UniqueFd &fd) {
   return fd.Valid() && ::fstat(fd.Get(), &info) == 0 && S_ISDIR(info.st_mode);
 }
 
+// Removes the folder at `relative`, which is there.
+void Remove(const ScratchTree &tree, const std::string &relative) {
+  std::error_code error;
+  std::filesystem::remove(tree.Root() + "/" + relative, error);
+  CHECK(!error);
+}
+
+// Expects `input/` made after the start, and `dri/` not.
+void ExpectOnlyInputMadeLater(const SandboxFolders &folders) {
+  CHECK(FolderMadeLater(folders, "/devs/input/event3") ==
+        std::optional<std::string>("/devs/input"));
+  CHECK(!FolderMadeLater(folders, "/devs/dri/card0").has_value());
+}
+
 void TestEveryFolderThatIsThereIsKeptOpen(const ScratchTree &tree) {
   MakeTree(tree);
   const auto folders = Open(tree);
@@ -124,9 +138,7 @@ void TestAFolderMissingAtTheStartGivesItsPath(const ScratchTree &tree) {
   if (folders) {
     // It is there now: made after the start.
     tree.Dir("devs/input");
-    CHECK(FolderMadeLater(*folders, "/devs/input/event3") ==
-          std::optional<std::string>("/devs/input"));
-    CHECK(!FolderMadeLater(*folders, "/devs/dri/card0").has_value());
+    ExpectOnlyInputMadeLater(*folders);
   }
 }
 
@@ -135,11 +147,8 @@ void TestAFolderRemovedSinceTheStartGivesItsPath(const ScratchTree &tree) {
   const auto folders = Open(tree);
   CHECK(folders.has_value());
   if (folders) {
-    std::error_code error;
-    std::filesystem::remove(tree.Root() + "/devs/input", error);
-    CHECK(FolderMadeLater(*folders, "/devs/input/event3") ==
-          std::optional<std::string>("/devs/input"));
-    CHECK(!FolderMadeLater(*folders, "/devs/dri/card0").has_value());
+    Remove(tree, "devs/input");
+    ExpectOnlyInputMadeLater(*folders);
   }
 }
 
@@ -148,8 +157,7 @@ void TestAFolderRemovedAndMadeAgainGivesItsPath(const ScratchTree &tree) {
   const auto folders = Open(tree);
   CHECK(folders.has_value());
   if (folders) {
-    std::error_code error;
-    std::filesystem::remove(tree.Root() + "/devs/dri", error);
+    Remove(tree, "devs/dri");
     tree.Dir("devs/dri");
     CHECK(FolderMadeLater(*folders, "/devs/dri/card0") ==
           std::optional<std::string>("/devs/dri"));

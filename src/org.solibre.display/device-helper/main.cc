@@ -6,6 +6,9 @@
 #include <solibre/identities.h>
 #include <solibre/paths.h>
 
+// jscpd:ignore-start (both helpers include alike: check-lines counts
+// helper-common in both budgets, 1,999 and 1,997 of 2,000, so no shared code
+// can take them)
 #include <array>
 #include <expected>
 #include <string>
@@ -26,13 +29,16 @@
 #include "sys/sandbox.h"
 #include "sys/sandbox_folders.h"
 #include "sys/service.h"
+// jscpd:ignore-end
 
 namespace {
 
 using solibre::display::kLines;
 using solibre::display::Power;
 
-// The ids of the identities the runtime folder's table names.
+// jscpd:ignore-start (both helpers report a failure alike, and name the same
+// identities: the same budgets) The ids of the identities the runtime folder's
+// table names.
 constexpr solibre::display::LayoutIds kIds{
     {SOLIBRE_IDENTITY_DISPLAY_UID, SOLIBRE_IDENTITY_DISPLAY_GID},
     {SOLIBRE_IDENTITY_DISPLAY_WORKER_UID, SOLIBRE_IDENTITY_DISPLAY_WORKER_GID},
@@ -47,6 +53,7 @@ int Report(std::string_view line) {
 int Fail(std::string_view what, int error) {
   return Report(kLines.Failure(what, solibre::display::ErrorText(error)));
 }
+// jscpd:ignore-end
 
 // What the helper holds once its folder is made and its socket is bound: the
 // stop signal, the machine runtime folder, the listener and its path.

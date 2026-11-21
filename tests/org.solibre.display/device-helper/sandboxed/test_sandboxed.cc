@@ -18,7 +18,6 @@
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -36,9 +35,11 @@
 #include <variant>
 
 #include "../../../support/check.h"
+#include "../../capability_status.h"
+#include "../../child_process.h"
 #include "../../expect.h"
-#include "../../helper_client.h"
 #include "../../scratch_tree.h"
+#include "../../socket_client.h"
 #include "../../socket_io.h"
 #include "helper-common/sys/files.h"
 #include "helper-common/sys/serve.h"
@@ -138,18 +139,56 @@ struct Machine {
   SandboxFolders folders;
 };
 
-// Opens what the helper opens and enters its sandbox, as `main.cc` does, in the
-// child; false when it cannot, with the child's exit status in `status`.
-bool Enter(const ScratchTree &tree, Machine &machine, int &status) {
+// One packet from the helper, decoded; nothing when none comes.
+std::optional<devices::FromHelper> Take(int fd) {
+  auto packet = solibre::display::ReceivePacket(fd, devices::kMaxSize);
+  if (!packet) {
+    return std::nullopt;
+  }
+  auto message = devices::DecodeFromHelper(*std::move(packet));
+  return message ? std::optional(*std::move(message)) : std::nullopt;
+}
+
+// Sends one packet to the helper.
+void Give(int fd, const std::expected<solibre::display::Outgoing,
+                                      solibre::display::EncodeError> &packet) {
+  Expect(packet.has_value());
+  if (packet) {
+    Expect(solibre::display::Send(fd, *packet).has_value());
+  }
+}
+
+// Connects to the helper's socket, reads its `hello` and answers with the
+// core's own.
+UniqueFd ConnectAndGreet(const std::string &socket) {
+  UniqueFd client = ConnectWithLimit(socket);
+  Expect(client.Valid());
+  Expect(Take(client.Get()).has_value());
+  Give(client.Get(), devices::Encode(devices::Hello{1, 1}));
+  return client;
+}
+
+// Opens the root, the machine folder and the device folders, as the helper
+// does before its sandbox; false when it cannot.
+bool OpenMachine(const ScratchTree &tree, Machine &machine) {
   machine.root = OpenFolderAt(tree.Root());
   machine.machine = OpenFolderAt(tree.Root() + "/run");
   auto folders =
       OpenSandboxFolders(machine.root.Get(), machine.machine.Get(), kDevices);
   if (!folders) {
-    status = 10;
     return false;
   }
   machine.folders = std::move(*folders);
+  return true;
+}
+
+// Opens what the helper opens and enters its sandbox, as `main.cc` does, in the
+// child; false when it cannot, with the child's exit status in `status`.
+bool Enter(const ScratchTree &tree, Machine &machine, int &status) {
+  if (!OpenMachine(tree, machine)) {
+    status = 10;
+    return false;
+  }
   const auto entered = EnterSandbox(machine.folders);
   if (!entered) {
     status = entered.error() == EOPNOTSUPP ? kUnsupported : 11;
@@ -161,26 +200,7 @@ bool Enter(const ScratchTree &tree, Machine &machine, int &status) {
 // How a child ended: its exit status, or -signal. A child still running after
 // the wait is killed, so that a failure is reported and never hangs.
 int Wait(::pid_t child) {
-  // A child that was never started is nobody's: waitpid(-1) and kill(-1) would
-  // reap and signal every process there is.
-  Expect(child > 0);
-  if (child <= 0) {
-    return -1;
-  }
-  int status = 0;
-  ::pid_t done = 0;
-  for (int waited = 0; waited < kWaits && done == 0; ++waited) {
-    done = ::waitpid(child, &status, WNOHANG);
-    if (done == 0) {
-      ::usleep(kWaitMs * 1000);
-    }
-  }
-  if (done == 0) {
-    ::kill(child, SIGKILL);
-    ::waitpid(child, &status, 0);
-  }
-  Expect(done == child);
-  return WIFEXITED(status) ? WEXITSTATUS(status) : -WTERMSIG(status);
+  return solibre::display::WaitForChild(child, kWaits, kWaitMs);
 }
 
 // Whether a case's outcome is the kernel having no Landlock, which fails the
@@ -372,14 +392,9 @@ int ServeInTheSandbox(const ScratchTree &tree, int ready_fd, int log_fd) {
   if (!listener || !stop || !Listen(listener->Get())) {
     return 50;
   }
-  machine.root = OpenFolderAt(tree.Root());
-  machine.machine = OpenFolderAt(tree.Root() + "/run");
-  auto folders =
-      OpenSandboxFolders(machine.root.Get(), machine.machine.Get(), kDevices);
-  if (!folders) {
+  if (!OpenMachine(tree, machine)) {
     return 51;
   }
-  machine.folders = std::move(*folders);
   // The uid is read before the sandbox, which allows no call to ask for it.
   const uid_t display_uid = ::getuid();
   DeviceTable table(machine.root.Get(), kKernel, kDevices, machine.folders);
@@ -402,21 +417,37 @@ int ServeInTheSandbox(const ScratchTree &tree, int ready_fd, int log_fd) {
   return RemoveFile(socket).has_value() ? 0 : 54;
 }
 
-void TestAnInputMadeAgainAfterTheRulesEndsServeWithFatal(
-    const ScratchTree &tree) {
+// Makes the machine and its event node; false, with a line saying so, when
+// this process may not make a device node.
+bool MakeTheMachineWithAnEventNode(const ScratchTree &tree) {
   MakeTheMachine(tree);
   if (!tree.CharDevice("devs/input/event3", kEventMajor, kEventMinor)) {
     std::puts("skipped: this process may not make a device node");
-    return;
+    return false;
   }
-  const Pipe ready = MakePipe();
-  const std::string log_path = tree.Root() + "/helper.log";
+  return true;
+}
+
+// Forks the child that serves in the sandbox, logging to `log_path`.
+::pid_t ForkServing(const ScratchTree &tree, const Pipe &ready,
+                    const std::string &log_path) {
   const ::pid_t child = ::fork();
   Expect(child >= 0);
   if (child == 0) {
     const int log_fd = ::open(log_path.c_str(), O_WRONLY | O_CREAT, 0600);
     ::_exit(ServeInTheSandbox(tree, ready.write_end.Get(), log_fd));
   }
+  return child;
+}
+
+void TestAnInputMadeAgainAfterTheRulesEndsServeWithFatal(
+    const ScratchTree &tree) {
+  if (!MakeTheMachineWithAnEventNode(tree)) {
+    return;
+  }
+  const Pipe ready = MakePipe();
+  const std::string log_path = tree.Root() + "/helper.log";
+  const ::pid_t child = ForkServing(tree, ready, log_path);
   if (Hear(ready.read_end.Get())) {
     // devtmpfs's way: the emptied folder goes, and the next node makes a new
     // one, which no rule names.
@@ -425,19 +456,9 @@ void TestAnInputMadeAgainAfterTheRulesEndsServeWithFatal(
     tree.Dir("devs/input");
     Expect(tree.CharDevice("devs/input/event3", kEventMajor, kEventMinor));
     const UniqueFd client =
-        ConnectWithLimit(tree.Root() + "/run/" +
-                         std::string(solibre::display::kDeviceSocketPath));
-    Expect(client.Valid());
-    static_cast<void>(
-        solibre::display::ReceivePacket(client.Get(), devices::kMaxSize));
-    for (const auto &packet :
-         {devices::Encode(devices::Hello{1, 1}),
-          devices::Encode(devices::Open{2, "/devs/input/event3"})}) {
-      Expect(packet.has_value());
-      if (packet) {
-        Expect(solibre::display::Send(client.Get(), *packet).has_value());
-      }
-    }
+        ConnectAndGreet(tree.Root() + "/run/" +
+                        std::string(solibre::display::kDeviceSocketPath));
+    Give(client.Get(), devices::Encode(devices::Open{2, "/devs/input/event3"}));
     // The helper ends with no reply to the open.
     Expect(!solibre::display::ReceivePacket(client.Get(), devices::kMaxSize)
                 .has_value());
@@ -453,52 +474,23 @@ void TestAnInputMadeAgainAfterTheRulesEndsServeWithFatal(
   Expect(text == "device-helper: /devs/input was made after its start\n");
 }
 
-// One packet from the helper, decoded; nothing when none comes.
-std::optional<devices::FromHelper> Take(int fd) {
-  auto packet = solibre::display::ReceivePacket(fd, devices::kMaxSize);
-  if (!packet) {
-    return std::nullopt;
-  }
-  auto message = devices::DecodeFromHelper(*std::move(packet));
-  return message ? std::optional(*std::move(message)) : std::nullopt;
-}
-
-// Sends one packet to the helper.
-void Give(int fd, const std::expected<solibre::display::Outgoing,
-                                      solibre::display::EncodeError> &packet) {
-  Expect(packet.has_value());
-  if (packet) {
-    Expect(solibre::display::Send(fd, *packet).has_value());
-  }
-}
-
 // R4's stop path under the rules and the allow-list: a connection that greets,
 // opens a node beneath `input/` and closes it, one that follows it, then
 // `SIGTERM`: `stopping` is sent, the connection shut, the socket removed from
 // `seat/`, and the child exits with status 0 and no `SIGSYS`.
 void TestAServedHelperOpensClosesAcceptsAgainAndStopsOnSigterm(
     const ScratchTree &tree) {
-  MakeTheMachine(tree);
-  if (!tree.CharDevice("devs/input/event3", kEventMajor, kEventMinor)) {
-    std::puts("skipped: this process may not make a device node");
+  if (!MakeTheMachineWithAnEventNode(tree)) {
     return;
   }
   const Pipe ready = MakePipe();
   const std::string log_path = tree.Root() + "/helper.log";
   const std::string socket =
       tree.Root() + "/run/" + std::string(solibre::display::kDeviceSocketPath);
-  const ::pid_t child = ::fork();
-  Expect(child >= 0);
-  if (child == 0) {
-    const int log_fd = ::open(log_path.c_str(), O_WRONLY | O_CREAT, 0600);
-    ::_exit(ServeInTheSandbox(tree, ready.write_end.Get(), log_fd));
-  }
+  const ::pid_t child = ForkServing(tree, ready, log_path);
   if (Hear(ready.read_end.Get())) {
     {
-      const UniqueFd first = ConnectWithLimit(socket);
-      Expect(first.Valid());
-      Expect(Take(first.Get()).has_value());
-      Give(first.Get(), devices::Encode(devices::Hello{1, 1}));
+      const UniqueFd first = ConnectAndGreet(socket);
       Give(first.Get(),
            devices::Encode(devices::Open{2, "/devs/input/event3"}));
       const auto opened = Take(first.Get());
@@ -536,16 +528,9 @@ void TestAServedHelperOpensClosesAcceptsAgainAndStopsOnSigterm(
 // Whether this process holds `CAP_SYS_PTRACE` (capability 19), which lets it
 // open any process's `environ`, dumpable or not.
 bool HoldsPtraceCapability() {
-  std::ifstream status("/proc/self/status");
-  std::string line;
-  while (std::getline(status, line)) {
-    if (line.starts_with("CapEff:")) {
-      constexpr int kCapSysPtrace = 19;
-      const auto effective = std::stoull(line.substr(7), nullptr, 16);
-      return ((effective >> kCapSysPtrace) & 1U) != 0;
-    }
-  }
-  return false;
+  constexpr int kCapSysPtrace = 19;
+  const auto effective = solibre::display::testing::StatusValue("CapEff:");
+  return effective && ((*effective >> kCapSysPtrace) & 1U) != 0;
 }
 
 // R5: the helper is not dumpable once it is sandboxed, so the process helper

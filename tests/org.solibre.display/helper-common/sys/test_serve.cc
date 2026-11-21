@@ -24,8 +24,8 @@
 
 #include "../../../support/check.h"
 #include "../../expect.h"
-#include "../../helper_client.h"
 #include "../../scratch_tree.h"
+#include "../../socket_client.h"
 #include "../../socket_io.h"
 #include "helper-common/sys/signals.h"
 #include "helper-common/sys/socket.h"
@@ -70,6 +70,28 @@ std::string Text(const std::vector<std::byte> &bytes) {
     text += static_cast<char>(letter);
   }
   return text;
+}
+
+// Stops the run, as a signal does, and reacts with nothing.
+Reaction StopsTheRun() {
+  Expect(::raise(SIGTERM) == 0);
+  return Reaction{};
+}
+
+// Makes the pipe's read end readable.
+void MakeReadable(const Pipe &pipe) {
+  Expect(::write(pipe.write_end.Get(), "x", 1) == 1);
+}
+
+// The client sends the helper a packet that says `text`.
+void ClientSends(const UniqueFd &client, const std::string &text) {
+  Expect(Send(client.Get(), Outgoing{Bytes(text), {}}).has_value());
+}
+
+// Reacts to a greeting by making the pipe readable, and with nothing else.
+Reaction ReadableAfterHello(const Pipe &pipe) {
+  MakeReadable(pipe);
+  return Reaction{};
 }
 
 Reaction Sending(const std::string &text) {
@@ -134,6 +156,11 @@ class ScriptedService final : public Service {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+// Has the service watch the pipe's read end.
+void Watch(ScriptedService &service, const Pipe &pipe) {
+  service.watched = {pipe.read_end.Get()};
+}
+
 // A helper's socket in the tree, listening, with the stop descriptor.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct Harness {
@@ -197,19 +224,16 @@ void TestASecondConnectionIsRefusedWhileOneIsOpen(const ScratchTree &tree) {
   Harness harness(tree);
   const Pipe pipe = MakePipe();
   ScriptedService service;
-  service.watched = {pipe.read_end.Get()};
+  Watch(service, pipe);
   const UniqueFd first = ConnectWithLimit(harness.path);
   UniqueFd second;
   // When the first is accepted, the second connects and the loop is stopped.
   service.on_hello = [&]() {
     second = ConnectWithLimit(harness.path);
-    Expect(::write(pipe.write_end.Get(), "x", 1) == 1);
+    MakeReadable(pipe);
     return Reaction{};
   };
-  service.on_watched = [](int) {
-    Expect(::raise(SIGTERM) == 0);
-    return Reaction{};
-  };
+  service.on_watched = [](int) { return StopsTheRun(); };
   const auto end = harness.Run(service);
   Expect(end.has_value());
   Expect(Events(service, {"hello", "watched", "stopping", "ended"}));
@@ -221,14 +245,11 @@ void TestAConnectionFromAnotherUidIsRefusedUnread(const ScratchTree &tree) {
   Harness harness(tree);
   const Pipe pipe = MakePipe();
   ScriptedService service;
-  service.watched = {pipe.read_end.Get()};
+  Watch(service, pipe);
   const UniqueFd client = ConnectWithLimit(harness.path);
-  Expect(Send(client.Get(), Outgoing{Bytes("unread"), {}}).has_value());
-  Expect(::write(pipe.write_end.Get(), "x", 1) == 1);
-  service.on_watched = [](int) {
-    Expect(::raise(SIGTERM) == 0);
-    return Reaction{};
-  };
+  ClientSends(client, "unread");
+  MakeReadable(pipe);
+  service.on_watched = [](int) { return StopsTheRun(); };
   const auto end = harness.Run(service, ::getuid() + 1);
   Expect(end.has_value());
   // No hello and no receive: the connection never was one.
@@ -245,7 +266,7 @@ void TestDeliveredFollowsEachSendAndSaysWhetherItWorked(
   service.on_hello = [] {
     Reaction reaction = Sending("one");
     reaction.send.push_back(Outgoing{Bytes("two"), {}});
-    Expect(::raise(SIGTERM) == 0);
+    static_cast<void>(StopsTheRun());
     return reaction;
   };
   service.on_stopping = [] { return Sending("bye"); };
@@ -285,10 +306,7 @@ void TestSigtermSendsStoppingBeforeEndedAndShutsTheConnection(
   Harness harness(tree);
   ScriptedService service;
   const UniqueFd client = ConnectWithLimit(harness.path);
-  service.on_hello = [] {
-    Expect(::raise(SIGTERM) == 0);
-    return Reaction{};
-  };
+  service.on_hello = [] { return StopsTheRun(); };
   service.on_stopping = [] { return Sending("stopping"); };
   const auto end = harness.Run(service);
   Expect(end.has_value());
@@ -334,7 +352,7 @@ void TestAFatalReactionGivesFatalPrintsItsLinesAndEndsNothing(
   Harness harness(tree);
   ScriptedService service;
   const UniqueFd client = ConnectWithLimit(harness.path);
-  Expect(Send(client.Get(), Outgoing{Bytes("request"), {}}).has_value());
+  ClientSends(client, "request");
   service.on_receive = [](const std::string &) {
     Reaction reaction = Sending("never sent");
     reaction.fatal = true;
@@ -381,26 +399,45 @@ void TestARejectedPacketEndsTheConnectionAndTheLoopAcceptsAgain(
   Expect(SeesEnd(second));
 }
 
-void TestThePeersEndEndsTheConnectionAndTheLoopAcceptsAgain(
-    const ScratchTree &tree) {
-  Harness harness(tree);
-  ScriptedService service;
-  UniqueFd first = ConnectWithLimit(harness.path);
-  const UniqueFd second = ConnectWithLimit(harness.path);
-  int greeted = 0;
-  service.on_hello = [&] {
-    // The first peer goes when it has been greeted; the second ends the run.
-    if (++greeted == 1) {
-      first.Reset();
-    } else {
-      Expect(::raise(SIGTERM) == 0);
-    }
-    return Reaction{};
-  };
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+// Two peers connected to the harness, in order.
+struct TwoPeers {
+  explicit TwoPeers(const Harness &harness)
+      : first(ConnectWithLimit(harness.path)),
+        second(ConnectWithLimit(harness.path)) {}
+
+  UniqueFd first;
+  UniqueFd second;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+
+// Runs the service, and expects that the first peer's connection ended, the
+// second was greeted and stopped by the run's end, and the second sees it.
+void ExpectTheFirstEndedAndTheSecondServedUntilStopped(Harness &harness,
+                                                       ScriptedService &service,
+                                                       const UniqueFd &second) {
   const auto end = harness.Run(service);
   Expect(end.has_value());
   Expect(Events(service, {"hello", "ended", "hello", "stopping", "ended"}));
   Expect(SeesEnd(second));
+}
+
+void TestThePeersEndEndsTheConnectionAndTheLoopAcceptsAgain(
+    const ScratchTree &tree) {
+  Harness harness(tree);
+  ScriptedService service;
+  TwoPeers peers(harness);
+  int greeted = 0;
+  service.on_hello = [&] {
+    // The first peer goes when it has been greeted; the second ends the run.
+    if (++greeted == 1) {
+      peers.first.Reset();
+      return Reaction{};
+    }
+    return StopsTheRun();
+  };
+  ExpectTheFirstEndedAndTheSecondServedUntilStopped(harness, service,
+                                                    peers.second);
 }
 
 // A peer that closes with the helper's packet unread gives the helper's read
@@ -409,27 +446,23 @@ void TestAReadErrorEndsTheConnectionAndTheLoopAcceptsAgain(
     const ScratchTree &tree) {
   Harness harness(tree);
   ScriptedService service;
-  UniqueFd first = ConnectWithLimit(harness.path);
-  const UniqueFd second = ConnectWithLimit(harness.path);
+  TwoPeers peers(harness);
   int greeted = 0;
   service.on_hello = [&] {
     if (++greeted == 1) {
       return Sending("unread");
     }
-    Expect(::raise(SIGTERM) == 0);
-    return Reaction{};
+    return StopsTheRun();
   };
   // The greeting has been sent: the first peer goes without reading it.
   int delivered = 0;
   service.on_delivered = [&] {
     if (++delivered == 1) {
-      first.Reset();
+      peers.first.Reset();
     }
   };
-  const auto end = harness.Run(service);
-  Expect(end.has_value());
-  Expect(Events(service, {"hello", "ended", "hello", "stopping", "ended"}));
-  Expect(SeesEnd(second));
+  ExpectTheFirstEndedAndTheSecondServedUntilStopped(harness, service,
+                                                    peers.second);
 }
 
 void TestAWatchedDescriptorReachesTheServiceWithOrWithoutAConnection(
@@ -437,13 +470,13 @@ void TestAWatchedDescriptorReachesTheServiceWithOrWithoutAConnection(
   Harness harness(tree);
   const Pipe pipe = MakePipe();
   ScriptedService service;
-  service.watched = {pipe.read_end.Get()};
-  Expect(::write(pipe.write_end.Get(), "x", 1) == 1);
+  Watch(service, pipe);
+  MakeReadable(pipe);
   int fd_seen = -1;
   service.on_watched = [&](int fd) {
     fd_seen = fd;
     // Told while none is open, the run ends.
-    Expect(::raise(SIGTERM) == 0);
+    static_cast<void>(StopsTheRun());
     Reaction reaction = Sending("nowhere");
     reaction.lines = {"watched line"};
     return reaction;
@@ -464,15 +497,12 @@ void TestAWatchedDescriptorIsServedInTheRoundOfAPacket(
   Harness harness(tree);
   const Pipe pipe = MakePipe();
   ScriptedService service;
-  service.watched = {pipe.read_end.Get()};
+  Watch(service, pipe);
   const UniqueFd client = ConnectWithLimit(harness.path);
-  Expect(Send(client.Get(), Outgoing{Bytes("a"), {}}).has_value());
-  Expect(Send(client.Get(), Outgoing{Bytes("b"), {}}).has_value());
+  ClientSends(client, "a");
+  ClientSends(client, "b");
   // The pipe becomes readable once the connection is open, and stays so.
-  service.on_hello = [&] {
-    Expect(::write(pipe.write_end.Get(), "x", 1) == 1);
-    return Reaction{};
-  };
+  service.on_hello = [&] { return ReadableAfterHello(pipe); };
   service.on_receive = [](const std::string &packet) {
     if (packet == "b") {
       Expect(::raise(SIGTERM) == 0);
@@ -488,14 +518,11 @@ void TestAWatchedReactionWithAConnectionIsSentThere(const ScratchTree &tree) {
   Harness harness(tree);
   const Pipe pipe = MakePipe();
   ScriptedService service;
-  service.watched = {pipe.read_end.Get()};
+  Watch(service, pipe);
   const UniqueFd client = ConnectWithLimit(harness.path);
-  service.on_hello = [&] {
-    Expect(::write(pipe.write_end.Get(), "x", 1) == 1);
-    return Reaction{};
-  };
+  service.on_hello = [&] { return ReadableAfterHello(pipe); };
   service.on_watched = [](int) {
-    Expect(::raise(SIGTERM) == 0);
+    static_cast<void>(StopsTheRun());
     return Sending("from watched");
   };
   const auto end = harness.Run(service);

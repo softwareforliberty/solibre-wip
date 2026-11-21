@@ -61,6 +61,9 @@ Reaction ProcessService::Hello() {
   return CarryStep(ProcessSession::Begin(), kEncode);
 }
 
+// jscpd:ignore-start (both helpers carry a received message alike through the
+// shared CarryStep: a template in helper-common would count in both budgets for
+// one line saved in each)
 Reaction ProcessService::Receive(Incoming &&incoming) {
   auto message = protocol::processes::DecodeFromCore(std::move(incoming));
   if (!message || !session_) {
@@ -68,6 +71,7 @@ Reaction ProcessService::Receive(Incoming &&incoming) {
   }
   return CarryStep(session_->Receive(*std::move(message)), kEncode);
 }
+// jscpd:ignore-end
 
 void ProcessService::Delivered(bool sent) {
   if (session_) {

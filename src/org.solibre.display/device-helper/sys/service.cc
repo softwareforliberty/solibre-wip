@@ -33,6 +33,9 @@ Reaction DeviceService::Hello() {
   return CarryStep(DeviceSession::Begin(), kEncode);
 }
 
+// jscpd:ignore-start (both helpers carry a received message alike through the
+// shared CarryStep: a template in helper-common would count in both budgets for
+// one line saved in each)
 Reaction DeviceService::Receive(Incoming &&incoming) {
   auto message = protocol::devices::DecodeFromCore(std::move(incoming));
   if (!message || !session_) {
@@ -40,6 +43,7 @@ Reaction DeviceService::Receive(Incoming &&incoming) {
   }
   return CarryStep(session_->Receive(*std::move(message)), kEncode);
 }
+// jscpd:ignore-end
 
 Reaction DeviceService::Stopping() {
   return CarryStep(DeviceSession::Stopping(), kEncode);

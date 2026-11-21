@@ -194,9 +194,14 @@ bool Decodes(const Outgoing &wire) {
          T::DecodeSecond(Copy(wire, &fds)).has_value();
 }
 
+// The two sides of a helper's interface: its core and the helper.
+struct CoreAndHelper {
+  static const char *Side(int side) { return side == 0 ? "core" : "helper"; }
+};
+
 // ------------------------------------------------------------ devices
 
-struct Devices {
+struct Devices : CoreAndHelper {
   static constexpr const char *kName = "devices";
   using Hello = devices::Hello;
   static constexpr std::size_t kMaxSize = devices::kMaxSize;
@@ -209,8 +214,6 @@ struct Devices {
   static std::optional<std::uint16_t> Agree(const Hello &hello) {
     return devices::Agree(hello);
   }
-  static const char *Side(int side) { return side == 0 ? "core" : "helper"; }
-
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
     all.push_back(Make(0, devices::Hello{1, 1}));
@@ -255,7 +258,7 @@ void TestDevicesDescriptorIsRequired() {
 
 // ----------------------------------------------------------- processes
 
-struct Processes {
+struct Processes : CoreAndHelper {
   static constexpr const char *kName = "processes";
   using Hello = processes::Hello;
   static constexpr std::size_t kMaxSize = processes::kMaxSize;
@@ -268,8 +271,6 @@ struct Processes {
   static std::optional<std::uint16_t> Agree(const Hello &hello) {
     return processes::Agree(hello);
   }
-  static const char *Side(int side) { return side == 0 ? "core" : "helper"; }
-
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
     all.push_back(Make(0, processes::Hello{1, 1}));

@@ -6,6 +6,8 @@
 
 #include <drm/drm.h>
 #include <linux/input.h>
+// jscpd:ignore-start (the worker has its own allow-list with the same
+// scaffolding: each sandboxed binary keeps its own list)
 #include <sandbox.h>
 #include <sys/syscall.h>
 
@@ -30,6 +32,7 @@ inline constexpr int kAllow = 0;
 inline constexpr auto kCalls = std::to_array<sandbox_rule>({
     {SYS_read, kAllow},         {SYS_write, kAllow},
     {SYS_writev, kAllow},       {SYS_close, kAllow},
+// jscpd:ignore-end
 #ifdef SYS_poll
     {SYS_poll, kAllow},
 #endif

@@ -8,13 +8,10 @@
 // whose claim arrived and with no connection at all.
 #include "sys/service.h"
 
-#include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <signal.h>  // NOLINT(modernize-deprecated-headers)
-#include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -27,7 +24,7 @@
 
 #include "../../../support/check.h"
 #include "../../expect.h"
-#include "../../socket_io.h"
+#include "../../service_packets.h"
 #include "core/messages.h"
 #include "helper-common/sys/serve.h"
 #include "protocol/processes.h"
@@ -41,6 +38,7 @@
 namespace {
 
 using solibre::display::testing::Expect;
+using solibre::display::testing::GarbageReceived;
 namespace processes = solibre::display::protocol::processes;
 using solibre::display::Ids;
 using solibre::display::Incoming;
@@ -51,18 +49,10 @@ using solibre::display::Reaction;
 using solibre::display::UniqueFd;
 using solibre::display::WatchChildren;
 
-constexpr std::size_t kLargest = 512;
-
 // The packet the core would send for a message.
 template <typename Message>
 Incoming FromCore(const Message &message) {
-  auto packet = processes::Encode(message);
-  Expect(packet.has_value());
-  Incoming incoming;
-  if (packet) {
-    incoming.bytes = std::move(packet->bytes);
-  }
-  return incoming;
+  return solibre::display::testing::IncomingFrom(processes::Encode(message));
 }
 
 // What the core reads of a reaction's packet number `at`, sent over a socket
@@ -70,21 +60,11 @@ Incoming FromCore(const Message &message) {
 std::expected<processes::FromHelper, solibre::display::DecodeError> ReadAt(
     const Reaction &reaction, std::size_t at) {
   Expect(reaction.send.size() > at);
-  std::array<int, 2> pair{};
-  Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair.data()) ==
-         0);
-  const UniqueFd helper(pair[0]);
-  const UniqueFd core(pair[1]);
   if (reaction.send.size() <= at) {
     return std::unexpected(solibre::display::DecodeError{"nothing"});
   }
-  Expect(solibre::display::Send(helper.Get(), reaction.send[at]).has_value());
-  auto received = solibre::display::ReceivePacket(core.Get(), kLargest);
-  Expect(received.has_value());
-  if (!received) {
-    return std::unexpected(solibre::display::DecodeError{"nothing"});
-  }
-  return processes::DecodeFromHelper(*std::move(received));
+  return solibre::display::testing::ReadAs(reaction.send[at],
+                                           processes::DecodeFromHelper);
 }
 
 // A scratch folder that stands for `/virtual/processes`, with one entry for
@@ -136,6 +116,19 @@ pid_t ForkWaiting() {
     }
   }
   Expect(child > 0);
+  return child;
+}
+
+// A child that has ended and is not yet reaped.
+pid_t ForkEnded() {
+  const pid_t child = ::fork();
+  if (child == 0) {
+    ::_exit(0);
+  }
+  Expect(child > 0);
+  siginfo_t info{};
+  Expect(::waitid(P_PID, static_cast<id_t>(child), &info, WEXITED | WNOWAIT) ==
+         0);
   return child;
 }
 
@@ -194,9 +187,7 @@ void TestAPacketTheDecoderRejectsEndsTheConnection() {
   ProcessTable table = MakeTable(folder.Path());
   ProcessService service(table, *WatchChildren());
   static_cast<void>(Connect(service));
-  Incoming garbage;
-  garbage.bytes = {static_cast<std::byte>(0xff)};
-  const Reaction reaction = service.Receive(std::move(garbage));
+  const Reaction reaction = service.Receive(GarbageReceived());
   Expect(reaction.end);
   Expect(reaction.send.empty());
 }
@@ -245,23 +236,36 @@ void TestAClaimedProcessThatEndsIsGoneOnItsPidfd() {
   Expect(service.Watched().size() == 1);
 }
 
-void TestAChildThatEndsIsReapedAndNothingIsSaidOfAnotherProcess() {
-  const ProcessesFolder folder;
-  ProcessTable table = MakeTable(folder.Path());
+// The descriptor that `SIGCHLD` reaches a service on, which is also given in
+// `signals`.
+auto WatchSignals(int &signals) {
   auto children = WatchChildren();
   Expect(children.has_value());
-  const int signals = children->Get();
-  ProcessService service(table, *std::move(children));
+  signals = children->Get();
+  return *std::move(children);
+}
+
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+// A service over a table in a scratch folder, and the descriptor that
+// `SIGCHLD` reaches it on.
+struct SignalledService {
+  SignalledService()
+      : table(MakeTable(folder.Path())),
+        service(table, WatchSignals(signals)) {}
+
+  ProcessesFolder folder;
+  ProcessTable table;
+  int signals = -1;
+  ProcessService service;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+
+void TestAChildThatEndsIsReapedAndNothingIsSaidOfAnotherProcess() {
+  SignalledService scene;
+  ProcessService &service = scene.service;
   static_cast<void>(Connect(service));
-  const pid_t other = ::fork();
-  if (other == 0) {
-    ::_exit(0);
-  }
-  Expect(other > 0);
-  siginfo_t info{};
-  Expect(::waitid(P_PID, static_cast<id_t>(other), &info, WEXITED | WNOWAIT) ==
-         0);
-  const Reaction reaction = service.OnWatched(signals);
+  const pid_t other = ForkEnded();
+  const Reaction reaction = service.OnWatched(scene.signals);
   Expect(reaction.send.empty());
   Expect(!reaction.end);
   // It was reaped by the table.
@@ -269,21 +273,10 @@ void TestAChildThatEndsIsReapedAndNothingIsSaidOfAnotherProcess() {
 }
 
 void TestAChildThatEndsWithNoConnectionIsReapedToo() {
-  const ProcessesFolder folder;
-  ProcessTable table = MakeTable(folder.Path());
-  auto children = WatchChildren();
-  Expect(children.has_value());
-  const int signals = children->Get();
-  ProcessService service(table, *std::move(children));
-  const pid_t other = ::fork();
-  if (other == 0) {
-    ::_exit(0);
-  }
-  Expect(other > 0);
-  siginfo_t info{};
-  Expect(::waitid(P_PID, static_cast<id_t>(other), &info, WEXITED | WNOWAIT) ==
-         0);
-  Expect(service.OnWatched(signals).send.empty());
+  SignalledService scene;
+  ProcessService &service = scene.service;
+  const pid_t other = ForkEnded();
+  Expect(service.OnWatched(scene.signals).send.empty());
   Expect(::waitpid(other, nullptr, WNOHANG) == -1);
 }
 

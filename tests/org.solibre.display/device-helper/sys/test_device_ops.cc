@@ -300,29 +300,30 @@ DeviceFacts EventFacts() {
   return facts;
 }
 
-void TestAnEaccesOpenInAFolderMadeAfterTheStartSaysSo(const ScratchTree &tree) {
-  const ClosedNodeTree closed(tree, false);
+// The `EACCES` that an open of an event node gives in a tree whose `input/`
+// is, or is not, there from the start.
+solibre::display::OpenRefused EaccesOpen(const ScratchTree &tree,
+                                         bool input_at_start) {
+  const ClosedNodeTree closed(tree, input_at_start);
   DeviceTable table(closed.root.Get(), "sys", "/devs", closed.folders);
   const OtherUser other;
   const auto fd = table.Open(1, EventFacts(), DeviceKind::kInput, O_RDWR);
   CHECK(!fd.has_value());
-  if (!fd) {
-    CHECK(fd.error().error == EACCES);
-    CHECK(fd.error().made_later == std::optional<std::string>("/devs/input"));
+  if (fd) {
+    return {};
   }
+  CHECK(fd.error().error == EACCES);
+  return fd.error();
+}
+
+void TestAnEaccesOpenInAFolderMadeAfterTheStartSaysSo(const ScratchTree &tree) {
+  CHECK(EaccesOpen(tree, false).made_later ==
+        std::optional<std::string>("/devs/input"));
 }
 
 void TestAnEaccesOpenInAFolderKeptSinceTheStartSaysNothingOfIt(
     const ScratchTree &tree) {
-  const ClosedNodeTree closed(tree, true);
-  DeviceTable table(closed.root.Get(), "sys", "/devs", closed.folders);
-  const OtherUser other;
-  const auto fd = table.Open(1, EventFacts(), DeviceKind::kInput, O_RDWR);
-  CHECK(!fd.has_value());
-  if (!fd) {
-    CHECK(fd.error().error == EACCES);
-    CHECK(!fd.error().made_later.has_value());
-  }
+  CHECK(!EaccesOpen(tree, true).made_later.has_value());
 }
 
 void TestAnOpenRefusedForAnotherReasonSaysNothingOfAFolder(

@@ -52,8 +52,8 @@ std::expected<Outgoing, EncodeError> Encoded(const ProcessRequest &request) {
 
 std::expected<std::unique_ptr<ProcessClient>, int> ProcessClient::Create(
     std::string path, Clock *clock) {
-  return Connection::CreateClient<ProcessClient>(
-      std::move(path), clock, [clock](Connection connection) {
+  return Connection::Create(std::move(path), clock)
+      .transform([clock](Connection connection) {
         return std::unique_ptr<ProcessClient>(new ProcessClient(
             std::move(connection), clock != nullptr ? *clock : SystemClock()));
       });
