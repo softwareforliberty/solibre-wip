@@ -167,6 +167,13 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   void FailStart(AppId app, WorkerId id);
   void OnCrash(AppId app, const protocol::processes::Ended &ended);
   void RemoveAppWindows(AppId app);
+  // The app's windows and record go; `EndApp` also closes its connection.
+  void ForgetApp(AppId app);
+  void EndApp(AppId app);
+  // What a worker's end is, as R20 reads a `gone`.
+  [[nodiscard]] protocol::processes::Ended AsReported(
+      const protocol::processes::Ended &reported,
+      const WorkerState &state) const;
   void Recreate(WorkerState &state, Window &window,
                 const protocol::worker::Window &opened);
   void SyncAfterSend(WorkerState &state);

@@ -223,11 +223,13 @@ void TestAClaimedProcessThatEndsIsGoneOnItsPidfd() {
   siginfo_t info{};
   Expect(::waitid(P_PID, static_cast<id_t>(stray), &info, WEXITED | WNOWAIT) ==
          0);
+  int sent = 0;
   for (const int fd : watched) {
     const Reaction reaction = service.OnWatched(fd);
     if (reaction.send.empty()) {
       continue;
     }
+    ++sent;
     const auto read = ReadAt(reaction, 0);
     const auto *ended = read ? std::get_if<processes::Ended>(&*read) : nullptr;
     Expect(ended != nullptr);
@@ -237,6 +239,8 @@ void TestAClaimedProcessThatEndsIsGoneOnItsPidfd() {
       Expect(ended->value == 0);
     }
   }
+  // The one `ended gone`, whichever descriptor sent it.
+  Expect(sent == 1);
   // Told once: the pidfd is dropped.
   Expect(service.Watched().size() == 1);
 }

@@ -296,9 +296,21 @@ void TestNothingInsideTheCoreTheAppsOrTheWorkersIsChanged(
   tree.File("org.solibre.display/workers/123");
   tree.File("org.solibre.display/apps/socket");
   tree.File("org.solibre.display/core/windows");
+  // The process helper's socket path (R2): the device helper changes nothing
+  // there.
+  tree.File("org.solibre.display/seat/processes");
+  const auto before = Stat(tree, "org.solibre.display/seat/processes");
+  Expect(before.has_value());
   Expect(!Make(tree).has_value());
   // Root, holding only `CAP_CHOWN`, may not search folders of others'.
   tidy.Release();
+  const auto after = Stat(tree, "org.solibre.display/seat/processes");
+  Expect(after.has_value());
+  if (before && after) {
+    Expect(after->st_ino == before->st_ino);
+    Expect(after->st_mode == before->st_mode);
+    Expect(after->st_uid == before->st_uid);
+  }
   Expect(Stat(tree, "org.solibre.display/workers/123").has_value());
   Expect(Stat(tree, "org.solibre.display/apps/socket").has_value());
   Expect(Stat(tree, "org.solibre.display/core/windows").has_value());

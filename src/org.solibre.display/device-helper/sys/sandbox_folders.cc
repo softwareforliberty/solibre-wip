@@ -21,20 +21,6 @@ namespace {
 constexpr std::string_view kDriName = "dri";
 constexpr std::string_view kInputName = "input";
 
-// An `O_PATH` descriptor of the folder `relative` names beneath `base_fd`.
-std::expected<UniqueFd, int> OpenFolderAt(int base_fd,
-                                          std::string_view relative) {
-  const std::string name(relative);
-  // openat is variadic in its C declaration.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  UniqueFd folder(::openat(base_fd, name.c_str(),
-                           O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-  if (!folder.Valid()) {
-    return std::unexpected(errno);
-  }
-  return folder;
-}
-
 // A device folder: an invalid descriptor when it is missing.
 std::expected<UniqueFd, int> OpenDeviceFolder(int root_fd,
                                               std::string_view path) {
@@ -58,6 +44,20 @@ std::optional<std::string> MadeLater(const UniqueFd &kept,
 }
 
 }  // namespace
+
+// An `O_PATH` descriptor of the folder `relative` names beneath `base_fd`.
+std::expected<UniqueFd, int> OpenFolderAt(int base_fd,
+                                          std::string_view relative) {
+  const std::string name(relative);
+  // openat is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  UniqueFd folder(::openat(base_fd, name.c_str(),
+                           O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+  if (!folder.Valid()) {
+    return std::unexpected(errno);
+  }
+  return folder;
+}
 
 std::expected<SandboxFolders, int> OpenSandboxFolders(
     int root_fd, int machine_fd, std::string_view devices_folder) {

@@ -461,6 +461,8 @@ services/org.solibre.display/themes/              dir 0755
 services/org.solibre.display/themes/solibre.kdl   file 0644
 ```
 
+Now: seat-helper-split R28, Edition layout (the device helper and the process helper in place of `seat-helper`).
+
 ### Runtime folder
 
 Paths are relative to `/virtual/runtime/machine/`.
@@ -502,6 +504,8 @@ helper replies to each request in order.
 | `open(2)` fails | its errno |
 
 The helper opens the device with `openat2` relative to a descriptor for `/virtual/devices/`, so the kernel refuses a path that leaves it (`RESOLVE_BENEATH`) and any symlink (`RESOLVE_NO_SYMLINKS`, `RESOLVE_NO_MAGICLINKS`), whatever the checks above say; that refusal is `open(2)` failing.
+
+Now: seat-helper-split R3, R4.
 
 ### Theme file
 

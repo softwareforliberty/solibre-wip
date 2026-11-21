@@ -22,6 +22,7 @@
 #include "sys/helper_connection.h"
 #include "sys/helper_link.h"
 #include "sys/helper_read.h"
+#include "sys/pending_change.h"
 
 namespace solibre::display {
 
@@ -55,6 +56,7 @@ std::expected<std::unique_ptr<ProcessClient>, int> ProcessClient::Create(
   if (!connection) {
     return std::unexpected(connection.error());
   }
+  // The constructor is private, which `std::make_unique` cannot reach.
   return std::unique_ptr<ProcessClient>(new ProcessClient(
       *std::move(connection), clock != nullptr ? *clock : SystemClock()));
 }
@@ -76,6 +78,10 @@ std::expected<void, int> ProcessClient::StartAtStart(double started_at) {
     if (!reply) {
       problem = reply.error().problem;
       return std::unexpected(reply.error().error);
+    }
+    if (std::holds_alternative<processes::Stopping>(*reply)) {
+      // R15: a helper told to stop ends before the reply, a try not made.
+      return std::unexpected(ECONNRESET);
     }
     const auto *answer = std::get_if<processes::Reply>(&*reply);
     if (answer == nullptr || answer->status != processes::ReplyStatus::kOk) {
@@ -156,29 +162,7 @@ bool ProcessClient::Read(bool ended, std::string problem) {
   const bool drained = connection_.Drain(
       [this, &problem, &claim_answered](
           std::expected<processes::FromHelper, DecodeError> message) {
-        if (!message) {
-          problem = message.error().problem;
-        } else if (std::holds_alternative<processes::Stopping>(*message)) {
-          pending_.SawStopping();
-        } else if (const auto *reply =
-                       std::get_if<processes::Reply>(&*message)) {
-          if (awaiting_claim_) {
-            // R19: the reply to the claim, which is `ok` or a protocol error.
-            awaiting_claim_ = false;
-            claim_answered = reply->status == processes::ReplyStatus::kOk;
-            problem = claim_answered ? "" : "the claim was not answered ok";
-          } else if (const auto purpose = queue_.Answered()) {
-            events_.emplace_back(ProcessAnswer{*purpose, *reply});
-          } else {
-            problem = "a reply nobody asked for";
-          }
-        } else if (const auto *gone = std::get_if<processes::Ended>(&*message);
-                   gone != nullptr && !awaiting_claim_) {
-          events_.emplace_back(*gone);
-        } else {
-          problem = "a message nobody asked for";
-        }
-        return problem.empty();
+        return OnMessage(std::move(message), problem, claim_answered);
       });
   ended = ended || drained;
   if (ended) {
@@ -188,6 +172,53 @@ bool ProcessClient::Read(bool ended, std::string problem) {
   const bool release = claim_answered && !ended && problem.empty();
   pending_.Found(connection_, ended, std::move(problem));
   return release;
+}
+
+bool ProcessClient::OnMessage(
+    std::expected<processes::FromHelper, DecodeError> message,
+    std::string &problem, bool &claim_answered) {
+  if (!message) {
+    Note(problem, message.error().problem);
+  } else if (pending_.Stopped()) {
+    Note(problem, kAfterStopping);
+  } else if (std::holds_alternative<processes::Stopping>(*message)) {
+    pending_.SawStopping();
+  } else if (const auto *reply = std::get_if<processes::Reply>(&*message)) {
+    OnReply(*reply, problem, claim_answered);
+  } else if (const auto *gone = std::get_if<processes::Ended>(&*message);
+             gone != nullptr && !awaiting_claim_) {
+    OnEnded(*gone, problem);
+  } else {
+    Note(problem, "a message nobody asked for");
+  }
+  return problem.empty();
+}
+
+void ProcessClient::OnReply(const processes::Reply &reply, std::string &problem,
+                            bool &claim_answered) {
+  if (awaiting_claim_) {
+    // R19: the reply to the claim, which is `ok` or a protocol error.
+    awaiting_claim_ = false;
+    claim_answered = reply.status == processes::ReplyStatus::kOk;
+    if (!claim_answered) {
+      Note(problem, "the claim was not answered ok");
+    }
+  } else if (const auto purpose = queue_.Answered()) {
+    events_.emplace_back(ProcessAnswer{*purpose, reply});
+  } else {
+    Note(problem, "a reply nobody asked for");
+  }
+}
+
+void ProcessClient::OnEnded(const processes::Ended &ended,
+                            std::string &problem) {
+  // The Interfaces table gives `gone` the value 0, and a message that breaks
+  // a rule of it is a protocol error (R16).
+  if (ended.how == processes::EndedHow::kGone && ended.value != 0) {
+    Note(problem, "an ended gone with a value");
+  } else {
+    events_.emplace_back(ended);
+  }
 }
 
 void ProcessClient::Drain(bool ended, std::string problem) {

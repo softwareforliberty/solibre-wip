@@ -144,7 +144,14 @@ the app's job, so a hung app's button lights up but does nothing.
   The process helper, holding `CAP_SETUID`,
   can in effect do anything root can, and is kept safe only by its size, its
   fuzzer and its narrow interface; the device helper's seccomp list and path
-  rules confine it instead.
+  rules confine it instead. Those Landlock rules allow it only to read, write
+  and run device `ioctl`s on the nodes beneath `/virtual/devices/dri` and
+  `/virtual/devices/input`, and to remove a file in `seat/`, its own socket
+  and the process helper's included; it reads `/virtual/kernel` with no rule,
+  and everything else it opens to read or write, makes, removes or truncates
+  fails with `EACCES`. As uid 0 it can still write events into any input node
+  (the reason `CONFIG_MAGIC_SYSRQ_DEFAULT_ENABLE` is `0x0`) and unlink
+  `seat/processes`.
 
   Neither does anything else, so each stays small enough to review and fuzz
   in full. It's the seatd and logind model, and how Chrome launches its

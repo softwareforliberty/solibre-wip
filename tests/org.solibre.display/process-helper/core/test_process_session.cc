@@ -187,6 +187,9 @@ void TestAPidListedTwiceEndsTheConnection() {
   processes::Claim claim = ClaimOf(40);
   claim.workers.push_back(processes::Process{40});
   ExpectEnds(Claim(fixture, std::move(claim)));
+  // The claim arrived, though it was invalid: the end sweeps all the same.
+  static_cast<void>(fixture.session.Finish());
+  CHECK(fixture.ops.Sweeps() == 1);
 }
 
 void TestAStartWorkerGivesItsPidAndLeavesTheGateShut() {
@@ -281,7 +284,6 @@ void TestFinishSweepsOnceTheClaimHasArrived() {
   const ProcessStep step = fixture.session.Finish();
   CHECK(fixture.ops.Sweeps() == 1);
   CHECK(step.lines.empty());
-  fixture.ops.LeaveSomeRemaining();
   Fixture remaining;
   remaining.ops.LeaveSomeRemaining();
   static_cast<void>(Claim(remaining, ClaimOf(40)));

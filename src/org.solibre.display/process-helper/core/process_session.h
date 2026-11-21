@@ -60,6 +60,8 @@ class ProcessSession {
  private:
   [[nodiscard]] Step<ProcessMessage> Dispatch(
       protocol::processes::FromCore &&message);
+  [[nodiscard]] Step<ProcessMessage> Answer(
+      protocol::processes::FromCore &&message);
   [[nodiscard]] Step<ProcessMessage> Claim(
       const protocol::processes::Claim &request);
 

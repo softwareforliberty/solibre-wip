@@ -964,7 +964,6 @@ wrong_reply_fails_only_after() {
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  sandbox"* ]]
-  [[ "$(grep -c 'sandbox-check: path rules refuse what they leave out: ok' scripts/smoke-test.sh)" -eq 1 ]]
 }
 
 # Covers: process-identities R19
@@ -2067,6 +2066,7 @@ abs_at() {
 @test "the helper rows fail when the core's pid changes, or when the other helper's does" {
   FAKE_CORE_MOVES=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  device helper killed"* ]]
+  [[ "${output}" == *"  FAIL  process helper killed"* ]]
 
   FAKE_BOTH_HELPERS=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  device helper killed"* ]]

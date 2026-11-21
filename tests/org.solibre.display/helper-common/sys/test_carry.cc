@@ -54,8 +54,13 @@ struct FakeCodec {
   }
 };
 
+// The codec as the callable `CarryStep` takes: any alternative of `Message`.
+const auto kEncode = [](const auto &message) {
+  return FakeCodec::Encode(message);
+};
+
 void TestAnEmptyStepIsAnEmptyReaction() {
-  const Reaction reaction = CarryStep<FakeCodec>(Step<Message>{});
+  const Reaction reaction = CarryStep(Step<Message>{}, kEncode);
   CHECK(reaction.send.empty());
   CHECK(!reaction.end);
   CHECK(!reaction.fatal);
@@ -68,7 +73,7 @@ void TestEachMessageIsEncodedInOrderWithItsDescriptor() {
   step.send.emplace_back(Greeting{1});
   step.send.emplace_back(Passed{kDescriptor});
   step.send.emplace_back(Greeting{2});
-  const Reaction reaction = CarryStep<FakeCodec>(step);
+  const Reaction reaction = CarryStep(step, kEncode);
   CHECK(reaction.send.size() == 3);
   if (reaction.send.size() != 3) {
     return;
@@ -85,7 +90,7 @@ void TestTheEndTheFatalErrorAndTheLinesAreCopied() {
   step.end = true;
   step.fatal = true;
   step.lines = {"one", "two"};
-  const Reaction reaction = CarryStep<FakeCodec>(step);
+  const Reaction reaction = CarryStep(step, kEncode);
   CHECK(reaction.end);
   CHECK(reaction.fatal);
   CHECK((reaction.lines == std::vector<std::string>{"one", "two"}));
@@ -96,7 +101,7 @@ void TestAMessageThatCannotBeEncodedEndsTheConnectionAndSendsNothing() {
   step.send.emplace_back(Greeting{1});
   step.send.emplace_back(Unencodable{});
   step.lines = {"kept"};
-  const Reaction reaction = CarryStep<FakeCodec>(step);
+  const Reaction reaction = CarryStep(step, kEncode);
   CHECK(reaction.send.empty());
   CHECK(reaction.end);
   CHECK(!reaction.fatal);

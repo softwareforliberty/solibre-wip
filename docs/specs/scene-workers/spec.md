@@ -63,6 +63,7 @@ the developer through `make run` and `make smoke-test`.
   screen match, display failure, service start:** as display-core defines
   them. **The card:** display-core's
   [scene](../display-core/spec.md#the-scene) less the cursor.
+  Now: seat-helper-split R3, R9 (helper: the helper that serves the connection).
 - **Worker:** the program `display-worker` in the display bundle, one
   process per app connection. **Test client:** the program `test-client`
   there (R49).
@@ -705,6 +706,7 @@ error, except where the row says.
 | Workers and apps the helper holds | 16 each; then `EAGAIN` (R9, R10) |
 | Restarts | R47's |
 
+Now: seat-helper-split R9 (the process helper, claimed processes included).
 ### Scene nodes
 
 Each node has an `x`, `y`, `width` and `height` (0 to 8192 units)

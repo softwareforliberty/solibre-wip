@@ -531,7 +531,8 @@ main() {
     "${DISPLAY_DIR}/text/*" "${DISPLAY_DIR}/shared/*")
   mapfile -t display_top_files < <(files "${DISPLAY_CORE_DIR}/display.cc" \
     "${DISPLAY_CORE_DIR}/main.cc" \
-    "${DEVICE_DIR}/main.cc" "${PROCESS_DIR}/main.cc" "${WORKER_DIR}/main.cc" "${CLIENT_DIR}/main.cc")
+    "${DEVICE_DIR}/main.cc" "${PROCESS_DIR}/main.cc" \
+    "${WORKER_DIR}/main.cc" "${CLIENT_DIR}/main.cc")
   # The sandbox bundle's header is for the sandbox files of the worker and the
   # device helper only.
   mapfile -t sandbox_files_of_display < <(files "${DISPLAY_DIR}/*" \
@@ -639,8 +640,8 @@ main() {
     scripts/check-lines.sh worker-escape "${worker_files[@]}"
   check 'test client includes stay in its folder' \
     scripts/check-lines.sh client-escape "${client_files[@]}"
-  protocol_files=("${device_files[@]}" "${process_files[@]}" "${common_files[@]}"
-    "${display_files[@]}" "${worker_files[@]}"
+  protocol_files=("${device_files[@]}" "${process_files[@]}"
+    "${common_files[@]}" "${display_files[@]}" "${worker_files[@]}"
     "${client_files[@]}")
   check 'each program names only its own interfaces' \
     scripts/check-lines.sh program-protocol "${protocol_files[@]}"

@@ -170,12 +170,13 @@ std::expected<UniqueFd, int> BindAt(std::string_view path, bool non_blocking) {
   return socket;
 }
 
-std::expected<UniqueFd, int> ConnectTo(std::string_view path) {
+std::expected<UniqueFd, int> ConnectTo(std::string_view path,
+                                       bool non_blocking) {
   const auto address = AddressOf(path);
   if (!address) {
     return std::unexpected(address.error());
   }
-  UniqueFd socket = NewSocket(0);
+  UniqueFd socket = NewSocket(non_blocking ? SOCK_NONBLOCK : 0);
   if (!socket.Valid()) {
     return std::unexpected(errno);
   }

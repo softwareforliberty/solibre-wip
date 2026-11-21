@@ -69,6 +69,17 @@ static enum display_next after_failure(const struct display *d,
 	return DISPLAY_RELEASE_TTY1;
 }
 
+/* A process whose wait is over: start it, or the sweep that comes first. */
+static enum display_next due_start(const struct display *d,
+				   enum display_which which, long long now_ms,
+				   long long *wait_ms)
+{
+	/* R24: only the core's later starts follow a sweep. */
+	if (which == DISPLAY_CORE && d->procs[which].ever_started && !d->swept)
+		return sweep_round(d, now_ms, wait_ms);
+	return DISPLAY_START;
+}
+
 enum display_next display_next(const struct display *d, long long now_ms,
 			       enum display_which *which, long long *wait_ms)
 {
@@ -80,11 +91,7 @@ enum display_next display_next(const struct display *d, long long now_ms,
 
 		if (left == 0) {
 			*which = (enum display_which)i;
-			/* R24: only the core's later starts follow a sweep. */
-			if (i == DISPLAY_CORE && d->procs[i].ever_started &&
-			    !d->swept)
-				return sweep_round(d, now_ms, wait_ms);
-			return DISPLAY_START;
+			return due_start(d, *which, now_ms, wait_ms);
 		}
 		if (left > 0 && (*wait_ms < 0 || left < *wait_ms))
 			*wait_ms = left;

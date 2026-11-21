@@ -17,6 +17,7 @@
 
 #include "core/process_queue.h"
 #include "protocol/processes.h"
+#include "shared/transport.h"
 #include "shared/unique_fd.h"
 #include "sys/helper_connection.h"
 #include "sys/helper_read.h"
@@ -111,6 +112,15 @@ class ProcessClient final : public ProcessRequests {
   /// and not answered are held again when the end is found. Gives whether the
   /// claim was answered `ok`, which releases the requests held.
   [[nodiscard]] bool Read(bool ended, std::string problem);
+  /// What one message of a read is: the first problem is kept, `stopping` is
+  /// noted, and a reply or an `ended` is an event of the loop's. Gives whether
+  /// to go on reading.
+  [[nodiscard]] bool OnMessage(
+      std::expected<protocol::processes::FromHelper, DecodeError> message,
+      std::string &problem, bool &claim_answered);
+  void OnReply(const protocol::processes::Reply &reply, std::string &problem,
+               bool &claim_answered);
+  void OnEnded(const protocol::processes::Ended &ended, std::string &problem);
   /// `Read`, then the requests the claim's reply releases are sent, in order.
   void Drain(bool ended, std::string problem);
 

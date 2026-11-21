@@ -18,9 +18,6 @@ class Timer {
   /// Fires once, `milliseconds` from now, and at least 1 millisecond from now.
   /// Arming an armed timer moves its time.
   void Arm(double milliseconds) const;
-  /// Cancels an armed timer. A timer that has fired stays readable until
-  /// `Clear`.
-  void Disarm() const;
   /// Reads what the timer holds, so that it is not readable again.
   void Clear() const;
 

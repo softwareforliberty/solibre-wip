@@ -420,6 +420,21 @@ void TestConnectingNeedsASocketThatIsThere(const ScratchTree &tree) {
   CHECK(FailsWith(ConnectTo(tree.Root() + "/plain"), ECONNREFUSED));
 }
 
+void TestAConnectionWaitsOnlyWhenAsked(const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/socket";
+  const auto listener = ListenAt(path, 0, 2);
+  CHECK(listener.has_value());
+  const auto waiting = ConnectTo(path);
+  const auto not_waiting = ConnectTo(path, true);
+  CHECK(waiting.has_value());
+  CHECK(not_waiting.has_value());
+  if (waiting && not_waiting) {
+    CHECK(!IsNonBlocking(waiting->Get()));
+    CHECK(IsNonBlocking(not_waiting->Get()));
+  }
+  CHECK(FailsWith(ConnectTo(std::string(200, 'x'), true), ENAMETOOLONG));
+}
+
 void TestAConnectionIsCloseOnExec(const ScratchTree &tree) {
   const Meeting meeting = MeetAt(tree);
   CHECK((FdFlags(meeting.client.Get()) & FD_CLOEXEC) != 0);
@@ -461,16 +476,16 @@ int main(int argc, char **argv) {
   TestDroppedDescriptorsAreClosed();
   TestAFullQueueGivesEagainToTheCaller();
   TestSendingToAClosedPeerIsAnErrorNotASignal();
-  RunTreeCases(
-      argc, argv,
-      {TestABoundSocketIsAtItsPathAndWaitsOnlyWhenAsked,
-       TestBindingNeedsAPathThatFitsAndHoldsNothing,
-       TestAListeningSocketIsMadeUnderTheUmaskAndItIsRestored,
-       TestAListeningSocketIsNonBlockingCloseOnExecAndListens,
-       TestAListeningSocketReplacesWhatWasThere,
-       TestAListeningSocketFailsWithTheErrno,
-       TestConnectingNeedsASocketThatIsThere, TestAConnectionIsCloseOnExec,
-       TestAnAcceptedConnectionHasItsPeersIdentity,
-       TestAcceptingOnNoSocketIsTheErrno});
+  RunTreeCases(argc, argv,
+               {TestABoundSocketIsAtItsPathAndWaitsOnlyWhenAsked,
+                TestBindingNeedsAPathThatFitsAndHoldsNothing,
+                TestAListeningSocketIsMadeUnderTheUmaskAndItIsRestored,
+                TestAListeningSocketIsNonBlockingCloseOnExecAndListens,
+                TestAListeningSocketReplacesWhatWasThere,
+                TestAListeningSocketFailsWithTheErrno,
+                TestConnectingNeedsASocketThatIsThere,
+                TestAConnectionWaitsOnlyWhenAsked, TestAConnectionIsCloseOnExec,
+                TestAnAcceptedConnectionHasItsPeersIdentity,
+                TestAcceptingOnNoSocketIsTheErrno});
   return check_status();
 }

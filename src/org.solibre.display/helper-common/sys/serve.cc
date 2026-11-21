@@ -60,13 +60,11 @@ class Loop {
     }
     if (Open() && Ready(fds[kConnection], POLLIN | POLLHUP | POLLERR)) {
       ServeMessage();
-      return Ended();
     }
     ServeWatched(fds);
-    if (!fatal_ && Ready(fds[kListener], POLLIN)) {
-      if (const std::optional<int> error = AcceptOne(listener, display_uid)) {
-        return Over(ServeEnd::Kind::kFailed, *error);
-      }
+    if (const std::optional<int> error =
+            AcceptOne(fds[kListener], listener, display_uid)) {
+      return Over(ServeEnd::Kind::kFailed, *error);
     }
     return Ended();
   }
@@ -176,9 +174,13 @@ class Loop {
     }
   }
 
-  // Keeps a connection from the display's uid when none is open. The errno of
-  // an accept that fails.
-  std::optional<int> AcceptOne(int listener, uid_t display_uid) {
+  // Keeps a connection from the display's uid when one waits, the helper goes
+  // on and none is open. The errno of an accept that fails.
+  std::optional<int> AcceptOne(const pollfd &entry, int listener,
+                               uid_t display_uid) {
+    if (fatal_ || !Ready(entry, POLLIN)) {
+      return std::nullopt;
+    }
     auto accepted = AcceptPeer(listener);
     if (!accepted) {
       return accepted.error();

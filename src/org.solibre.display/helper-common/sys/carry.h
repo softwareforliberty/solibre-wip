@@ -12,20 +12,20 @@
 
 namespace solibre::display {
 
-/// The loop's reaction to `step`: each message encoded by `Codec::Encode`, a
-/// function of each alternative of `Message` that gives a packet or an error,
-/// in order, with its descriptors borrowed from the message. `end`, `fatal`
-/// and the lines are copied. A message that cannot be encoded ends the
-/// connection, and nothing is sent.
-template <typename Codec, typename Message>
-[[nodiscard]] Reaction CarryStep(const Step<Message> &step) {
+/// The loop's reaction to `step`: each message encoded by `encode`, a callable
+/// of each alternative of `Message` that gives a packet or an error, in order,
+/// with its descriptors borrowed from the message. `end`, `fatal` and the
+/// lines are copied. A message that cannot be encoded ends the connection, and
+/// nothing is sent.
+template <typename Message, typename Encode>
+[[nodiscard]] Reaction CarryStep(const Step<Message> &step,
+                                 const Encode &encode) {
   Reaction reaction;
   reaction.end = step.end;
   reaction.fatal = step.fatal;
   reaction.lines = step.lines;
   for (const Message &message : step.send) {
-    auto packet = std::visit(
-        [](const auto &sent) { return Codec::Encode(sent); }, message);
+    auto packet = std::visit(encode, message);
     if (!packet) {
       reaction.send.clear();
       reaction.end = true;

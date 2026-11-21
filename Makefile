@@ -440,7 +440,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_device-helper-core := -Isrc/$(DISPLAY_BUNDLE)/device-helper
-    # They include the sandbox bundle's header, and link its archive.
+    # They include the sandbox bundle's header, and link its archive. These
+    # assignments are recursive (=) because SANDBOX_* is set further down.
     CXX_INCLUDES_device-helper-sys  = -Isrc/$(DISPLAY_BUNDLE)/device-helper \
         -I$(SANDBOX_SRC_DIR)
     CXX_INCLUDES_device-helper-folder = $(CXX_INCLUDES_device-helper-sys)

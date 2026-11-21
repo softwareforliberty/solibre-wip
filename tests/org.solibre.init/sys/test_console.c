@@ -576,7 +576,16 @@ static void log_cuts_a_long_line_and_still_ends_it_with_a_newline(void)
 
 static void log_skips_a_kernel_log_that_does_not_open(void)
 {
+	/* The lowest free descriptor, before and after: none is left open. */
+	int before = open("/dev/null", O_RDONLY);
+	int after;
+
+	CHECK(before >= 0);
+	close(before);
 	console_log("/no/such/kmsg", "nothing to write to");
+	after = open("/dev/null", O_RDONLY);
+	CHECK(after == before);
+	close(after);
 }
 
 int main(int argc, char **argv)

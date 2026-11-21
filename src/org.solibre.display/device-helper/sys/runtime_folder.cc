@@ -5,7 +5,7 @@
 #include <unistd.h>
 
 #include <cerrno>
-#include <cstring>
+#include <cstddef>
 #include <map>
 #include <optional>
 #include <string>
@@ -14,9 +14,11 @@
 #include <vector>
 
 #include "core/messages.h"
+#include "helper-common/sys/files.h"
 #include "helper-common/sys/path_join.h"
 #include "shared/runtime_layout.h"
 #include "shared/unique_fd.h"
+#include "sys/sandbox_folders.h"
 
 namespace solibre::display {
 
@@ -26,6 +28,8 @@ namespace {
 // set.
 constexpr mode_t kPrivateMode = 0700;
 constexpr mode_t kModeBits = 07777;
+
+using Kind = RuntimeFolderError::Kind;
 
 std::string_view ParentOf(std::string_view path) {
   const std::size_t slash = path.rfind('/');
@@ -45,6 +49,8 @@ class Maker {
   std::optional<RuntimeFolderError> Make(const LayoutEntry &entry);
 
  private:
+  [[nodiscard]] std::optional<RuntimeFolderError> Settle(
+      int parent, const std::string &name, const LayoutEntry &entry) const;
   [[nodiscard]] RuntimeFolderError Failure(RuntimeFolderError::Kind kind,
                                            std::string_view relative,
                                            int error) const {
@@ -71,41 +77,46 @@ std::optional<RuntimeFolderError> Maker::Make(const LayoutEntry &entry) {
   }
   const int parent = ParentFd(ParentOf(entry.path));
   if (parent == -1) {
-    return Failure(RuntimeFolderError::Kind::kCannotCreate, entry.path, ENOENT);
+    return Failure(Kind::kCannotCreate, entry.path, ENOENT);
   }
   const std::string name(NameOf(entry.path));
   if (::mkdirat(parent, name.c_str(), kPrivateMode) != 0 && errno != EEXIST) {
-    return Failure(RuntimeFolderError::Kind::kCannotCreate, entry.path, errno);
+    return Failure(Kind::kCannotCreate, entry.path, errno);
   }
+  if (auto failure = Settle(parent, name, entry)) {
+    return failure;
+  }
+  auto folder = OpenFolderAt(parent, name);
+  if (!folder) {
+    return Failure(Kind::kCannotCreate, entry.path, folder.error());
+  }
+  folders_[std::string(entry.path)] = *std::move(folder);
+  return std::nullopt;
+}
+
+// Gives the folder the owner, group and mode of its entry unless it has them.
+std::optional<RuntimeFolderError> Maker::Settle(
+    int parent, const std::string &name, const LayoutEntry &entry) const {
   struct stat info {};
   if (::fstatat(parent, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) != 0) {
-    return Failure(RuntimeFolderError::Kind::kCannotCreate, entry.path, errno);
+    return Failure(Kind::kCannotCreate, entry.path, errno);
   }
   if (!S_ISDIR(info.st_mode)) {
-    return Failure(RuntimeFolderError::Kind::kNotAFolder, entry.path, 0);
+    return Failure(Kind::kNotAFolder, entry.path, 0);
   }
-  const bool right = info.st_uid == entry.uid && info.st_gid == entry.gid &&
-                     (info.st_mode & kModeBits) == entry.mode;
-  if (!right) {
-    // Root first, so that the mode can be set with no CAP_FOWNER and the
-    // set-group-id bit kept with no CAP_FSETID; the folder's own ids last.
-    // Linux keeps a folder's set-group-id bit across `chown`.
-    if (::fchownat(parent, name.c_str(), 0, 0, AT_SYMLINK_NOFOLLOW) != 0 ||
-        ::fchmodat(parent, name.c_str(), entry.mode, 0) != 0 ||
-        ::fchownat(parent, name.c_str(), entry.uid, entry.gid,
-                   AT_SYMLINK_NOFOLLOW) != 0) {
-      return Failure(RuntimeFolderError::Kind::kCannotCreate, entry.path,
-                     errno);
-    }
+  if (info.st_uid == entry.uid && info.st_gid == entry.gid &&
+      (info.st_mode & kModeBits) == entry.mode) {
+    return std::nullopt;
   }
-  // openat is variadic in its C declaration.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  UniqueFd folder(::openat(parent, name.c_str(),
-                           O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-  if (!folder.Valid()) {
-    return Failure(RuntimeFolderError::Kind::kCannotCreate, entry.path, errno);
+  // Root first, so that the mode can be set with no CAP_FOWNER and the
+  // set-group-id bit kept with no CAP_FSETID; the folder's own ids last. Linux
+  // keeps a folder's set-group-id bit across `chown`.
+  if (::fchownat(parent, name.c_str(), 0, 0, AT_SYMLINK_NOFOLLOW) != 0 ||
+      ::fchmodat(parent, name.c_str(), entry.mode, 0) != 0 ||
+      ::fchownat(parent, name.c_str(), entry.uid, entry.gid,
+                 AT_SYMLINK_NOFOLLOW) != 0) {
+    return Failure(Kind::kCannotCreate, entry.path, errno);
   }
-  folders_[std::string(entry.path)] = std::move(folder);
   return std::nullopt;
 }
 
@@ -115,9 +126,7 @@ std::string RuntimeFolderError::Message() const {
   if (kind == Kind::kNotAFolder) {
     return NotAFolderMessage(path);
   }
-  // The helper has one thread, so strerror's buffer is not shared.
-  // NOLINTNEXTLINE(concurrency-mt-unsafe)
-  return kLines.CannotCreate(path, std::strerror(error));
+  return kLines.CannotCreate(path, ErrorText(error));
 }
 
 std::optional<RuntimeFolderError> MakeRuntimeFolder(

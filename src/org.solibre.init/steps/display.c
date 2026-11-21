@@ -5,6 +5,7 @@
 #include <solibre/identities.h>
 #include <solibre/paths.h>
 
+#include "../core/array.h"
 #include "../core/path.h"
 #include "../sys/console.h"
 #include "../sys/pid1.h"
@@ -15,6 +16,7 @@
 #define PATH_BYTES 256
 #define SERVICE_UMASK 022
 #define KMSG_NAME "kmsg" // the kernel log, under the devices folder
+#define MS_PER_SECOND 1000
 
 /* What differs between the three: the program, the identity and the words. */
 struct program {
@@ -131,12 +133,13 @@ void display_step_end_leftovers(const struct pid1 *p, struct display *d,
 				     SOLIBRE_IDENTITY_APP_UID };
 	bool all = display_end_all(d);
 	int remaining =
-		all ? sweep_end_uids(ALL, sizeof(ALL) / sizeof(ALL[0])) :
-		      sweep_end_uids(DISPLAY_ONLY, 1);
+		all ? sweep_end_uids(ALL, ARRAY_SIZE(ALL)) :
+		      sweep_end_uids(DISPLAY_ONLY, ARRAY_SIZE(DISPLAY_ONLY));
 
 	if (display_leftovers(d, all, remaining, now_ms))
 		console_say(&p->con,
-			    "display processes remain after 5 seconds");
+			    "display processes remain after %d seconds",
+			    DISPLAY_SWEEP_MS / MS_PER_SECOND);
 }
 
 void display_step_release(struct display *d, struct supervisor *sup)

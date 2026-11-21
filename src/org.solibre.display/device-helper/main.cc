@@ -8,9 +8,9 @@
 
 #include <array>
 #include <expected>
-#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "core/messages.h"
 #include "helper-common/sys/capabilities.h"
@@ -48,63 +48,74 @@ int Fail(std::string_view what, int error) {
   return Report(kLines.Failure(what, solibre::display::ErrorText(error)));
 }
 
-int Fail(const solibre::display::PrivilegeError &error) {
-  return Fail(error.what, error.error);
-}
+// What the helper holds once its folder is made and its socket is bound: the
+// stop signal, the machine runtime folder, the listener and its path.
+struct Bound {
+  solibre::display::UniqueFd stop;
+  solibre::display::UniqueFd machine;
+  solibre::display::UniqueFd listener;
+  std::string socket_path;
+};
 
-// The line for a socket that cannot be bound (R2): a folder at its path, or
-// the call's own failure.
-int FailBind(std::string_view path,
-             const solibre::display::SocketError &error) {
-  return Report(error.kind == solibre::display::SocketError::Kind::kIsAFolder
-                    ? kLines.IsAFolder(path)
-                    : kLines.CannotCreate(
-                          path, solibre::display::ErrorText(error.error)));
-}
-
-}  // namespace
-
-// In the order of R2, R5 and R6: the stop signal, `CAP_CHOWN` alone, the
-// runtime folder and the socket, `no_new_privs` and no capability, the folders
-// of the path rules, the sandbox, and only then listening and serving.
-int main() {
-  const auto stop = solibre::display::WatchStop();
+// In the order of R2 and R5: the stop signal, `CAP_CHOWN` alone, the runtime
+// folder and the socket, then `no_new_privs` and no capability; or the exit
+// status.
+std::expected<Bound, int> MakeFolderAndBind() {
+  auto stop = solibre::display::WatchStop();
   if (!stop) {
-    return Fail("signalfd", stop.error());
+    return std::unexpected(Fail("signalfd", stop.error()));
   }
   constexpr std::array<Power, 1> kChown{Power::kChown};
   if (const auto error = solibre::display::KeepOnly(kChown)) {
-    return Fail(*error);
+    return std::unexpected(Fail(error->what, error->error));
   }
-  const auto machine =
+  auto machine =
       solibre::display::OpenFolder(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE);
   if (!machine) {
-    return Fail(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, machine.error());
+    return std::unexpected(
+        Fail(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, machine.error()));
   }
   if (const auto error = solibre::display::MakeRuntimeFolder(
           machine->Get(), SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE,
           solibre::display::RuntimeLayout(kIds))) {
-    return Report(error->Message());
+    return std::unexpected(Report(error->Message()));
   }
-  const std::string socket_path =
+  std::string path =
       solibre::display::JoinPath({SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE,
                                   solibre::display::kDeviceSocketPath});
-  const auto listener = solibre::display::BindHelperSocket(socket_path);
+  auto listener = solibre::display::BindHelperSocket(path);
   if (!listener) {
-    return FailBind(socket_path, listener.error());
+    return std::unexpected(Report(
+        listener.error().kind == solibre::display::SocketError::Kind::kIsAFolder
+            ? kLines.IsAFolder(path)
+            : kLines.CannotCreate(
+                  path, solibre::display::ErrorText(listener.error().error))));
   }
   if (const auto error = solibre::display::SetNoNewPrivs()) {
-    return Fail(*error);
+    return std::unexpected(Fail(error->what, error->error));
   }
   if (const auto error = solibre::display::KeepOnly({})) {
-    return Fail(*error);
+    return std::unexpected(Fail(error->what, error->error));
+  }
+  return Bound{*std::move(stop), *std::move(machine), *std::move(listener),
+               std::move(path)};
+}
+
+}  // namespace
+
+// The helper's order: `MakeFolderAndBind`, the folders of the path rules, the
+// sandbox, and only then listening and serving (R5, R6).
+int main() {
+  const auto bound = MakeFolderAndBind();
+  if (!bound) {
+    return bound.error();
   }
   const auto root = solibre::display::OpenFolder(SOLIBRE_PATH_ROOT);
   if (!root) {
     return Fail(SOLIBRE_PATH_ROOT, root.error());
   }
   const auto folders = solibre::display::OpenSandboxFolders(
-      root->Get(), machine->Get(), SOLIBRE_PATH_VIRTUAL_DEVICES);
+      root->Get(), bound->machine.Get(), SOLIBRE_PATH_VIRTUAL_DEVICES);
   if (!folders) {
     return Fail("path rules", folders.error());
   }
@@ -116,13 +127,13 @@ int main() {
   if (const auto entered = solibre::display::EnterSandbox(*folders); !entered) {
     return Fail("sandbox", entered.error());
   }
-  if (const auto listening = solibre::display::Listen(listener->Get());
+  if (const auto listening = solibre::display::Listen(bound->listener.Get());
       !listening) {
     return Fail("listen", listening.error());
   }
-  const auto served =
-      solibre::display::Serve(listener->Get(), stop->Get(), kIds.display.uid,
-                              service, solibre::display::PrintLine);
+  const auto served = solibre::display::Serve(
+      bound->listener.Get(), bound->stop.Get(), kIds.display.uid, service,
+      solibre::display::PrintLine);
   if (!served) {
     // A fatal reaction's lines are printed already (R35); any other end prints
     // its line now.
@@ -130,6 +141,6 @@ int main() {
                ? 1
                : Fail("serve", served.error().error);
   }
-  const auto removed = solibre::display::RemoveFile(socket_path);
+  const auto removed = solibre::display::RemoveFile(bound->socket_path);
   return removed ? 0 : Fail("remove the socket", removed.error());
 }

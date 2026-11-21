@@ -25,11 +25,8 @@ namespace solibre::display {
 namespace {
 
 // The processes interface's generated encoder, for `CarryStep`.
-struct ProcessesCodec {
-  template <typename Message>
-  static auto Encode(const Message &message) {
-    return protocol::processes::Encode(message);
-  }
+const auto kEncode = [](const auto &message) {
+  return protocol::processes::Encode(message);
 };
 
 // Takes every signal that waits on `fd`, which says no more than that a child
@@ -61,15 +58,15 @@ ProcessService::ProcessService(ProcessTable &table, UniqueFd children)
 
 Reaction ProcessService::Hello() {
   session_.emplace(*table_);
-  return CarryStep<ProcessesCodec>(ProcessSession::Begin());
+  return CarryStep(ProcessSession::Begin(), kEncode);
 }
 
 Reaction ProcessService::Receive(Incoming &&incoming) {
   auto message = protocol::processes::DecodeFromCore(std::move(incoming));
   if (!message || !session_) {
-    return Reaction{{}, true, false, {}};
+    return Reaction::Ends();
   }
-  return CarryStep<ProcessesCodec>(session_->Receive(*std::move(message)));
+  return CarryStep(session_->Receive(*std::move(message)), kEncode);
 }
 
 void ProcessService::Delivered(bool sent) {
@@ -94,7 +91,7 @@ Reaction ProcessService::OnWatched(int fd) {
     static_cast<void>(table_->Gone());
     return {};
   }
-  return CarryStep<ProcessesCodec>(session_->GoneClaims());
+  return CarryStep(session_->GoneClaims(), kEncode);
 }
 
 // Every child that ended is reaped, and the connection hears of those it
@@ -109,14 +106,14 @@ Reaction ProcessService::OnChildren() {
     const auto one = session_->Reaped(ended.pid, ended.how, ended.value);
     step.send.insert(step.send.end(), one.send.begin(), one.send.end());
   }
-  return CarryStep<ProcessesCodec>(step);
+  return CarryStep(step, kEncode);
 }
 
 Reaction ProcessService::Stopping() {
   if (!session_) {
     return {};
   }
-  return CarryStep<ProcessesCodec>(session_->Stopping());
+  return CarryStep(session_->Stopping(), kEncode);
 }
 
 std::vector<std::string> ProcessService::Ended() {

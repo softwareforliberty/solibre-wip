@@ -5,16 +5,32 @@
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_PENDING_CHANGE_H_
 
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "sys/helper_connection.h"
 
 namespace solibre::display {
 
+/// The problem for any message after `stopping`, which is the last a helper
+/// sends (R16).
+inline constexpr std::string_view kAfterStopping = "a message after stopping";
+
+/// Keeps the first problem of a read: `text` is set only when none is.
+inline void Note(std::string &problem, std::string_view text) {
+  if (problem.empty()) {
+    problem = text;
+  }
+}
+
 class PendingChange {
  public:
   /// A `stopping` message arrived, which makes the next end a stop.
   void SawStopping() { stopping_ = true; }
+
+  /// Whether a `stopping` message arrived on this connection, after which
+  /// only its end may.
+  [[nodiscard]] bool Stopped() const { return stopping_; }
 
   /// What a read of the connection found, once it was drained: that it ended,
   /// which `connection` judges, and a problem with a message. The first

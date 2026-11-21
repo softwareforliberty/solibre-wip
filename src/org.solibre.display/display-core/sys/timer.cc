@@ -42,11 +42,6 @@ void Timer::Arm(double milliseconds) const {
   static_cast<void>(::timerfd_settime(fd_.Get(), 0, &spec, nullptr));
 }
 
-void Timer::Disarm() const {
-  const itimerspec spec{};
-  static_cast<void>(::timerfd_settime(fd_.Get(), 0, &spec, nullptr));
-}
-
 void Timer::Clear() const {
   std::uint64_t expirations = 0;
   // A timer that has not fired has nothing to read, which is not an error.

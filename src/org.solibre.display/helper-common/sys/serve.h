@@ -28,6 +28,9 @@ struct Reaction {
   bool end = false;
   bool fatal = false;
   std::vector<std::string> lines;
+
+  /// The reaction that ends the connection with nothing sent.
+  static Reaction Ends() { return {{}, true, false, {}}; }
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

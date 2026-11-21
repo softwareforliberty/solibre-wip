@@ -242,7 +242,8 @@ developer, through `make run` and `make smoke-test`.
   connection ends before the helper's `hello` or the `hello` hasn't arrived
   100 ms after the connect. At the core's start, a process helper
   connection also counts as not made when it ends before the reply to the
-  first `claim` arrives (R19). When the time runs out, the core prints
+  first `claim` arrives (R19), a `stopping` in its place included. When the
+  time runs out, the core prints
   `cannot reach the device helper: <strerror>` or `cannot reach the process
   helper: <strerror>`, with the last try's error, and exits 1. That error is
   the connect's own, `ECONNRESET` when the connection ended before the
@@ -257,7 +258,9 @@ developer, through `make run` and `make smoke-test`.
   [Interfaces and messages](#interfaces-and-messages), is a protocol error:
   the core prints `device helper: <problem>` or `process helper:
   <problem>` and exits 1, since the helper takes back its devices or
-  sweeps once the connection ends (R3, R9). So is a reply to the core's
+  sweeps once the connection ends (R3, R9). So is any message after
+  `stopping`, which is the last a helper sends, and an `ended` with how `gone`
+  and a value other than 0. So is a reply to the core's
   `open` or `close` that hasn't arrived 250 ms after the request, with the
   problem `no reply within 250 ms`.
 - **R17:** On a crash, the core carries on. It keeps its screen, cursor,
@@ -270,7 +273,10 @@ developer, through `make run` and `make smoke-test`.
   helper now running, and a device added while none ran is used. It keeps
   its screen descriptor. Every key and button held when it opens them again
   is released, and each release is handled as any release the user makes,
-  changing the keyboard state and display-core R22's click included. While it has no device helper,
+  changing the keyboard state and display-core R22's click included. These
+  two promises are libinput's, and only the smoke test of the spike showed
+  them: no test of the rebuild holds a key across the device helper's kill
+  (Unattended decision, 2026-11-21, in the change log). While it has no device helper,
   libinput's `open`
   fails with `ENODEV`, as does an `open` whose reply hadn't arrived when
   the device helper's connection ended.
@@ -507,6 +513,7 @@ says.
 | display-core R9; scene-workers R16 | R15 to R17, R21 |
 | display-core R10, R12, R13 | the core with the device helper; R18, R21 |
 | display-core R32 to R37 | R22 to R25; R33's "prints nothing when either … ends" holds only for an exit (R22) |
+| display-core Edition layout | R28, Edition layout |
 | display-core R46; scene-workers R64 | R30 |
 | display-core R47, R48; scene-workers R58 | R28, R29 |
 | display-core R59 | init disables Ctrl-Alt-Del before it starts the device helper (R22) |
@@ -819,3 +826,7 @@ None.
 | 2026-11-19 | R5 | The device helper's opens include `/virtual/devices/dri` and `/virtual/devices/input`, for its path rules | spec-5 spec-reviewer 4 |
 | 2026-11-19 | Change log | Three rows of spike-1's changes name R30, which they also changed | spec-5 spec-reviewer 5 |
 | 2026-11-19 | R32 | console-shell R41 gains a `Now:` line for R22, whose signal line stays off the consoles | spec-6 spec-reviewer 1: R41 says init's messages reach every console |
+| 2026-11-21 | R31 | gui.md's device helper bullet names the Landlock rules: read, write and device `ioctl`s on the nodes beneath `/virtual/devices/dri` and `/virtual/devices/input`, removing a file in `seat/`, and `EACCES` for the rest; `readme.bats` checks the paths | rebuild-1 spec-reviewer 1, project-docs-reviewer 5, security-reviewer 1 |
+| 2026-11-21 | R18 | Unattended decision: the release of the keys and buttons held when input is reopened, and the use of a device added while no device helper ran, are not shown by a test of the rebuild; they are libinput's own behaviour on the removal and the opening of devices, which the rebuild's tests of `Input::Reopen` cannot reach (the libinput edge is outside the floor). The options not chosen: the smoke test's `device helper killed` row holding a key and a button through the kill and plugging a keyboard in between the kill and the new helper, each checked by its effect; its cost is a QMP-driven timing the guest's shell cannot make reliable without a rebuild of the row | rebuild-1 spec-reviewer 3 |
+| 2026-11-21 | R32, Requirement map | display-core's Helper requests tables and Edition layout and scene-workers' Limits table and Definitions line gain the `Now:` lines the map names; the map gains a row for display-core's Edition layout | rebuild-1 project-docs-reviewer 1 to 4 |
+| 2026-11-21 | R15, R16, Interfaces | A `stopping` read where the start's first claim reply is awaited is an end before the reply, a try not made and tried again; any message after `stopping` is a protocol error, and so is `ended` with how `gone` and a value other than 0 | rebuild-1 bug-reviewer 2 and 3, spec-reviewer 6 |

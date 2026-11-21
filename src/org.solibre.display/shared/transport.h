@@ -66,8 +66,9 @@ inline constexpr std::size_t kMaxDescriptors = 5;
                                                   bool non_blocking);
 
 /// A `SOCK_SEQPACKET` socket, close-on-exec, connected to the socket at
-/// `path`; the errno when it cannot be.
-[[nodiscard]] std::expected<UniqueFd, int> ConnectTo(std::string_view path);
+/// `path`, not waiting when `non_blocking`; the errno when it cannot be.
+[[nodiscard]] std::expected<UniqueFd, int> ConnectTo(std::string_view path,
+                                                     bool non_blocking = false);
 
 /// A listening `SOCK_SEQPACKET` socket at `path`, close-on-exec and not
 /// waiting, that replaces whatever is at `path`. It is bound under `umask`,

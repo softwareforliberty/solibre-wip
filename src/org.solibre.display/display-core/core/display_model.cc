@@ -80,15 +80,23 @@ void DisplayModel::StartWorkerFor(AppId app) {
 void DisplayModel::FailStart(AppId app, WorkerId id) {
   output_->CloseChannel(id);
   workers_.Remove(id);
-  RemoveAppWindows(app);
-  apps_.Remove(app);
-  output_->CloseApp(app);
+  EndApp(app);
 }
 
 void DisplayModel::RemoveAppWindows(AppId app) {
   for (const WindowKey &key : KeysOfApp(app)) {
     RemoveWindow(key);
   }
+}
+
+void DisplayModel::ForgetApp(AppId app) {
+  RemoveAppWindows(app);
+  apps_.Remove(app);
+}
+
+void DisplayModel::EndApp(AppId app) {
+  ForgetApp(app);
+  output_->CloseApp(app);
 }
 
 void DisplayModel::SetStartup(std::vector<std::string> titles) {
@@ -238,14 +246,7 @@ void DisplayModel::OnEnded(const processes::Ended &reported, Millis now) {
     return;
   }
   const WorkerId id = state->Id();
-  // R20: a worker that is `gone` exited with status 0 when it has held a
-  // window and holds none now, and crashed otherwise.
-  processes::Ended ended = reported;
-  if (ended.how == processes::EndedHow::kGone && state->HeldWindow() &&
-      !HoldsWindowOf(id)) {
-    ended.how = processes::EndedHow::kExited;
-    ended.value = 0;
-  }
+  const processes::Ended ended = AsReported(reported, *state);
   const Kill kill = state->Killing();
   const AppId app = state->App();
   output_->RemoveReconnectSocket(ended.pid);
@@ -256,25 +257,33 @@ void DisplayModel::OnEnded(const processes::Ended &reported, Millis now) {
       output_->Print(WorkerEndedMessage(ended.pid, ended.how, ended.value));
     }
     // The app is gone, or has no window: what it was awaited to show goes too.
-    RemoveAppWindows(app);
-    apps_.Remove(app);
+    ForgetApp(app);
   } else if (kill == Kill::kNone && ended.how == processes::EndedHow::kExited &&
              ended.value == 0) {
-    RemoveAppWindows(app);
-    apps_.Remove(app);
-    output_->CloseApp(app);
+    EndApp(app);
   } else {
     OnCrash(app, ended);
   }
+}
+
+// R20: a worker that is `gone` exited with status 0 when it has held a window
+// and holds none now, and crashed otherwise.
+processes::Ended DisplayModel::AsReported(const processes::Ended &reported,
+                                          const WorkerState &state) const {
+  processes::Ended ended = reported;
+  if (ended.how == processes::EndedHow::kGone && state.HeldWindow() &&
+      !HoldsWindowOf(state.Id())) {
+    ended.how = processes::EndedHow::kExited;
+    ended.value = 0;
+  }
+  return ended;
 }
 
 void DisplayModel::OnCrash(AppId app, const processes::Ended &ended) {
   output_->Print(WorkerEndedMessage(ended.pid, ended.how, ended.value));
   if (apps_.RecordCrash(app, now_)) {
     output_->Print(KeepsFailingMessage(apps_.Find(app)->peer_pid));
-    RemoveAppWindows(app);
-    apps_.Remove(app);
-    output_->CloseApp(app);
+    EndApp(app);
     return;
   }
   std::vector<std::uint32_t> awaited;

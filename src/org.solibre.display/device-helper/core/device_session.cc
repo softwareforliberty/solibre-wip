@@ -17,17 +17,7 @@ namespace {
 
 namespace devices = protocol::devices;
 
-Step<DeviceMessage> Ends() {
-  Step<DeviceMessage> step;
-  step.end = true;
-  return step;
-}
-
-Step<DeviceMessage> Sends(const DeviceMessage &message) {
-  Step<DeviceMessage> step;
-  step.send.push_back(message);
-  return step;
-}
+using Out = Step<DeviceMessage>;
 
 }  // namespace
 
@@ -36,29 +26,29 @@ DeviceSession::DeviceSession(DeviceOps &devices,
     : devices_(devices, devices_folder), reason_(reason) {}
 
 Step<DeviceMessage> DeviceSession::Begin() {
-  return Sends(devices::Hello{devices::kMinVersion, devices::kMaxVersion});
+  return Out::Sends(devices::Hello{devices::kMinVersion, devices::kMaxVersion});
 }
 
 Step<DeviceMessage> DeviceSession::Stopping() {
-  return Sends(devices::Stopping{});
+  return Out::Sends(devices::Stopping{});
 }
 
 Step<DeviceMessage> DeviceSession::Receive(devices::FromCore &&message) {
   if (ended_) {
-    return Ends();
+    return Out::Ends();
   }
   Step<DeviceMessage> step;
   if (const auto *hello = std::get_if<devices::Hello>(&message)) {
     greeted_ = !greeted_ && devices::Agree(*hello).has_value();
-    step = greeted_ ? Step<DeviceMessage>{} : Ends();
+    step = greeted_ ? Step<DeviceMessage>{} : Out::Ends();
   } else if (!greeted_) {
-    step = Ends();
+    step = Out::Ends();
   } else {
     step = std::visit(
         [this](auto &&request) -> Step<DeviceMessage> {
           using Request = std::decay_t<decltype(request)>;
           if constexpr (std::is_same_v<Request, devices::Hello>) {
-            return Ends();
+            return Out::Ends();
           } else {
             return Answer(devices_.Handle(request));
           }
@@ -75,15 +65,12 @@ Step<DeviceMessage> DeviceSession::Receive(devices::FromCore &&message) {
 // line and no reply.
 Step<DeviceMessage> DeviceSession::Answer(const Handled &handled) {
   if (handled.made_later) {
-    Step<DeviceMessage> step;
-    step.fatal = true;
-    step.lines.push_back(MadeAfterStartMessage(*handled.made_later));
-    return step;
+    return {{}, false, true, {MadeAfterStartMessage(*handled.made_later)}};
   }
-  Step<DeviceMessage> step =
-      Sends(handled.descriptor ? DeviceMessage(devices::OpenedOut{
-                                     handled.reply.value, *handled.descriptor})
-                               : DeviceMessage(handled.reply));
+  Step<DeviceMessage> step = Out::Sends(
+      handled.descriptor ? DeviceMessage(devices::OpenedOut{
+                               handled.reply.value, *handled.descriptor})
+                         : DeviceMessage(handled.reply));
   if (handled.take_back_failure) {
     step.lines.push_back(TakeBackLine(*handled.take_back_failure));
   }

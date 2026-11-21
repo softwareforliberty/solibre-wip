@@ -8,7 +8,8 @@
 # The process helper adds the calls that start and sweep processes and give a
 # child its identity (`fork`, `_exit`, `waitid`, `setsid`, `setgroups`,
 # `setresuid`, `setresgid`, `chdir`, `dup2`, `pipe2`, `kill`, `geteuid`,
-# `getdents` and `sigtimedwait`). It has no `ioctl` and makes and changes no
+# `getdents`, `sigtimedwait` and `wmemchr`, which libc++'s `std::find` over
+# the 32-bit pids calls). It has no `ioctl` and makes and changes no
 # folder: no `mkdirat`, `fchmod`, `fchmodat`, `fchown`, `fchownat` or
 # `readlinkat`.
 #
@@ -42,7 +43,7 @@ readonly COMMON_NAMES=(__cxa_finalize __errno_location __libc_start_main
   read recvmsg sendmsg shutdown sigaddset sigemptyset signalfd socket
   strerror strlen syscall umask unlink unlinkat write)
 readonly PROCESS_NAMES=(_exit chdir dup2 fork geteuid getdents kill pipe2
-  setgroups setresgid setresuid setsid sigtimedwait waitid)
+  setgroups setresgid setresuid setsid sigtimedwait waitid wmemchr)
 readonly DEVICE_NAMES=(__stack_chk_fail fchmod fchmodat fchown fchownat ioctl
   mkdirat readlinkat)
 

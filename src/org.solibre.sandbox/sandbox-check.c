@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <pthread.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/syscall.h>
@@ -128,12 +129,10 @@ static void case_x32(void)
 	_exit(0); // reached only when the call was not killed
 }
 
-/* The device helper's rules (seat-helper-split R35) on the booted system's
- * paths (R37): what they leave out fails with EACCES, though the process is
- * root and could open it a moment before; a node beneath what they allow
- * opens. The case makes, removes and writes no file. */
-/* One path of the case: a folder from <solibre/paths.h> and the names beneath
- * it, which the kernel defines. */
+/*
+ * One path of the case: a folder from <solibre/paths.h> and the names beneath
+ * it, which the kernel defines.
+ */
 struct place {
 	const char *folder;
 	const char *name;
@@ -152,35 +151,34 @@ static const struct place DRI = { SOLIBRE_PATH_VIRTUAL_DEVICES, "dri" };
 /* Writes the place's path to @out, which holds PATH_MAX bytes. */
 static const char *path_of(const struct place *place, char *out)
 {
-	return snprintf(out, PATH_MAX, "%s/%s", place->folder, place->name) <
-			       (int)PATH_MAX ?
-		       out :
-		       "";
+	int n = snprintf(out, PATH_MAX, "%s/%s", place->folder, place->name);
+
+	return n < 0 || (size_t)n >= PATH_MAX ? "" : out;
 }
 
 /* Whether the place opens with @flags, closing it again. */
-static int opens(const struct place *place, int flags)
+static bool opens(const struct place *place, int flags)
 {
 	char path[PATH_MAX];
 	int fd = open(path_of(place, path), flags);
 
 	if (fd < 0)
-		return 0;
+		return false;
 	close(fd);
-	return 1;
+	return true;
 }
 
 /* Whether opening the place with @flags fails with EACCES. */
-static int refused(const struct place *place, int flags)
+static bool refused(const struct place *place, int flags)
 {
 	return !opens(place, flags) && errno == EACCES;
 }
 
 /* Whether every path the case tests opens as it should, before the rules
- * (@want 1) or is refused after them (@want 0). */
-static int tested_paths_are(int want)
+ * (@want true) or is refused after them (@want false). */
+static bool tested_paths_are(bool want)
 {
-	int ok = 1;
+	bool ok = true;
 
 	for (size_t i = 0; i < COUNT(REFUSED_READ_WRITE); i++)
 		ok &= want ? opens(&REFUSED_READ_WRITE[i], O_RDWR) :
@@ -191,26 +189,35 @@ static int tested_paths_are(int want)
 }
 
 /* Whether an event node of the input folder opens read-write. */
-static int opens_an_event_node(void)
+static bool opens_an_event_node(void)
 {
 	char path[PATH_MAX];
 	DIR *dir = opendir(path_of(&INPUT, path));
 	struct dirent *entry;
-	int fd, ok = 0;
+	bool ok = false;
 
-	while (dir != NULL && !ok && (entry = readdir(dir)) != NULL) {
-		if (strncmp(entry->d_name, "event", 5) != 0)
+	if (!dir)
+		return false;
+	for (entry = readdir(dir); entry && !ok; entry = readdir(dir)) {
+		int fd;
+
+		if (strncmp(entry->d_name, "event", 5))
 			continue;
 		fd = openat(dirfd(dir), entry->d_name, O_RDWR | O_NONBLOCK);
 		ok = fd >= 0;
 		if (ok)
 			close(fd);
 	}
-	if (dir != NULL)
-		closedir(dir);
+	closedir(dir);
 	return ok;
 }
 
+/*
+ * The device helper's rules (seat-helper-split R35) on the booted system's
+ * paths (R37): what they leave out fails with EACCES, though the process is
+ * root and could open it a moment before; a node beneath what they allow
+ * opens. The case makes, removes and writes no file.
+ */
 static void case_paths(void)
 {
 	const unsigned int rights =
@@ -222,14 +229,15 @@ static void case_paths(void)
 		{ open(path_of(&INPUT, input_path), O_RDONLY | O_DIRECTORY),
 		  rights },
 	};
-	int ready = rules[0].fd >= 0 && rules[1].fd >= 0;
+	bool ready = rules[0].fd >= 0 && rules[1].fd >= 0;
 
-	// Root opens all four now, so the refusals after mean something.
-	if (!ready || !tested_paths_are(1))
+	/* Root opens all four now, so the refusals after mean something. */
+	if (!ready || !tested_paths_are(true))
 		_exit(CHILD_FAILED);
-	if (sandbox_restrict_paths(rules, COUNT(rules)) != 0)
+	if (sandbox_restrict_paths(rules, COUNT(rules)))
 		_exit(CHILD_FAILED);
-	_exit(tested_paths_are(0) && opens_an_event_node() ? 0 : CHILD_FAILED);
+	_exit(tested_paths_are(false) && opens_an_event_node() ? 0 :
+								 CHILD_FAILED);
 }
 
 static const struct check_case CASES[] = {

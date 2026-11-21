@@ -127,6 +127,8 @@ class HelperConnectionBase {
   /// A try that failed with `error`: the outcome, and the timer set for the
   /// next.
   [[nodiscard]] Reached Failed(int error);
+  /// How long from `now` until the next try is due, or 0 when none is waiting.
+  [[nodiscard]] double MsUntilNextTry(double now) const;
   /// The first try after a crash is due now.
   void ArmNextTry();
 

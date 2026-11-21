@@ -1,6 +1,7 @@
 #include "paths.h"
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/prctl.h>
@@ -10,10 +11,12 @@
 #include "../core/paths.h"
 #include "../sandbox.h"
 
-/* Landlock's calls, structs and constants are defined here by their ABI
+/*
+ * Landlock's calls, structs and constants are defined here by their ABI
  * values and layouts, and not read from <linux/landlock.h>: the glibc build's
  * copy lacks the device ioctl right. The numbers are the same on x86-64 and
- * aarch64. */
+ * aarch64.
+ */
 #ifndef SYS_landlock_create_ruleset
 #define SYS_landlock_create_ruleset 444
 #define SYS_landlock_add_rule 445
@@ -61,15 +64,15 @@ static int landlock_abi(void)
 }
 
 /* Whether the kernel takes a ruleset that handles exactly @mask. */
-static int kernel_takes(uint64_t mask)
+static bool kernel_takes(uint64_t mask)
 {
 	struct ruleset_attr attr = { .handled_access_fs = mask };
 	long fd = syscall(SYS_landlock_create_ruleset, &attr, sizeof(attr), 0);
 
 	if (fd < 0)
-		return 0;
+		return false;
 	syscall(SYS_close, (int)fd);
-	return 1;
+	return true;
 }
 
 int sandbox_paths_kernel_handled(uint64_t *handled)
@@ -84,26 +87,29 @@ int sandbox_paths_kernel_handled(uint64_t *handled)
 	if (err)
 		return err;
 	/* The table's set has no gaps, so the next right is the next bit. */
-	for (wider = mask | (mask + 1); wider != mask && kernel_takes(wider);
-	     wider = mask | (mask + 1))
+	wider = mask | (mask + 1);
+	while (wider != mask && kernel_takes(wider)) {
 		mask = wider;
+		wider = mask | (mask + 1);
+	}
 	*handled = mask;
 	return 0;
 }
 
-/* Whether @fd is a folder: 1 or 0, or a negative errno. */
-static int is_folder(int fd)
+/* Whether @fd is a folder, in @is_dir: 0, or a negative errno. */
+static int is_folder(int fd, bool *is_dir)
 {
 	struct statx_buf info;
 
 	if (syscall(SYS_statx, fd, "", AT_EMPTY_PATH_FLAG, STATX_TYPE_BIT,
 		    &info) < 0)
 		return -errno;
-	return (info.mode & MODE_TYPE) == MODE_DIR;
+	*is_dir = (info.mode & MODE_TYPE) == MODE_DIR;
+	return 0;
 }
 
 static int add_rules(int ruleset, const struct sandbox_path_rule *rules,
-		     size_t count, const int *is_dir)
+		     size_t count, const bool *is_dir)
 {
 	for (size_t i = 0; i < count; i++) {
 		struct path_beneath_attr rule = {
@@ -119,35 +125,44 @@ static int add_rules(int ruleset, const struct sandbox_path_rule *rules,
 	return 0;
 }
 
-int sandbox_restrict_paths(const struct sandbox_path_rule *rules, size_t count)
+/* Makes the ruleset of @attr from the checked rules, and enters it. */
+static int enter_ruleset(const struct ruleset_attr *attr,
+			 const struct sandbox_path_rule *rules, size_t count,
+			 const bool *is_dir)
 {
-	int is_dir[SANDBOX_MAX_PATH_RULES];
-	struct ruleset_attr attr;
 	long ruleset;
 	int err;
 
-	if (count > SANDBOX_MAX_PATH_RULES || (rules == NULL && count != 0))
+	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0)
+		return -errno;
+	ruleset = syscall(SYS_landlock_create_ruleset, attr, sizeof(*attr), 0);
+	if (ruleset < 0)
+		return -errno;
+	err = add_rules((int)ruleset, rules, count, is_dir);
+	if (!err && syscall(SYS_landlock_restrict_self, (int)ruleset, 0) < 0)
+		err = -errno;
+	syscall(SYS_close, (int)ruleset);
+	return err;
+}
+
+int sandbox_restrict_paths(const struct sandbox_path_rule *rules, size_t count)
+{
+	bool is_dir[SANDBOX_MAX_PATH_RULES];
+	struct ruleset_attr attr;
+	int err;
+
+	if (!sandbox_paths_args_ok(rules, count))
 		return -EINVAL;
 	err = sandbox_paths_kernel_handled(&attr.handled_access_fs);
 	if (err)
 		return err;
 	for (size_t i = 0; i < count; i++) {
-		is_dir[i] = is_folder(rules[i].fd);
-		if (is_dir[i] < 0)
-			return is_dir[i];
+		err = is_folder(rules[i].fd, &is_dir[i]);
+		if (err)
+			return err;
 	}
 	err = sandbox_paths_check(rules, count, is_dir);
 	if (err)
 		return err;
-	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0)
-		return -errno;
-	ruleset = syscall(SYS_landlock_create_ruleset, &attr, sizeof(attr), 0);
-	if (ruleset < 0)
-		return -errno;
-	err = add_rules((int)ruleset, rules, count, is_dir);
-	if (err == 0 &&
-	    syscall(SYS_landlock_restrict_self, (int)ruleset, 0) < 0)
-		err = -errno;
-	syscall(SYS_close, (int)ruleset);
-	return err;
+	return enter_ruleset(&attr, rules, count, is_dir);
 }

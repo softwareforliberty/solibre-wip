@@ -11,6 +11,7 @@
 #include <string_view>
 #include <utility>
 
+#include "shared/runtime_layout.h"
 #include "shared/transport.h"
 #include "shared/unique_fd.h"
 
@@ -19,7 +20,8 @@ namespace solibre::display {
 namespace {
 
 constexpr int kListenBacklog = 1;
-constexpr mode_t kSocketUmask = 0117;
+// The umask that leaves a socket its mode (R2).
+constexpr mode_t kSocketUmask = 0777 & ~kSocketMode;
 
 SocketError Failed(int error) {
   return SocketError{SocketError::Kind::kFailed, error};

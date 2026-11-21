@@ -74,7 +74,7 @@ std::expected<void, int> HelperConnectionBase::ConnectAtStart(
     if (gave_up) {
       return std::unexpected(*gave_up);
     }
-    clock_->SleepMs(state_.NextTry().value_or(now) - now);
+    clock_->SleepMs(MsUntilNextTry(now));
   }
 }
 
@@ -87,9 +87,12 @@ HelperChange::Kind HelperConnectionBase::Ended(bool stopping) {
   return HelperChange::Kind::kEnded;
 }
 
+double HelperConnectionBase::MsUntilNextTry(double now) const {
+  return state_.NextTry().value_or(now) - now;
+}
+
 void HelperConnectionBase::ArmNextTry() {
-  const double now = clock_->NowMs();
-  timer_.Arm(state_.NextTry().value_or(now) - now);
+  timer_.Arm(MsUntilNextTry(clock_->NowMs()));
 }
 
 Reached HelperConnectionBase::OnPidFd() {
@@ -109,7 +112,7 @@ Reached HelperConnectionBase::Failed(int error) {
   if (const auto gave_up = state_.TryFailed(now, error)) {
     return {Reached::Kind::kGaveUp, *gave_up};
   }
-  timer_.Arm(state_.NextTry().value_or(now) - now);
+  timer_.Arm(MsUntilNextTry(now));
   return {};
 }
 

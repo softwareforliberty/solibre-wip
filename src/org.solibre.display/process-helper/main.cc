@@ -50,13 +50,70 @@ int Fail(std::string_view what, int error) {
   return Report(kLines.Failure(what, solibre::display::ErrorText(error)));
 }
 
+// The two programs the helper starts, as opened files.
+struct Programs {
+  solibre::display::UniqueFd worker;
+  solibre::display::UniqueFd client;
+};
+
+// The wait for `seat/` (R8), the programs opened while the privileges that
+// find them remain, or the exit status.
+std::expected<Programs, int> OpenPrograms() {
+  const auto machine =
+      solibre::display::OpenFolder(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE);
+  if (!machine) {
+    return std::unexpected(
+        Fail(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, machine.error()));
+  }
+  const std::string seat_path = solibre::display::JoinPath(
+      {SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, solibre::display::kSeatFolder});
+  if (const auto ready = solibre::display::WaitForSeat(
+          machine->Get(), solibre::display::SeatFolderEntry(kIds));
+      !ready) {
+    return std::unexpected(Report(
+        ready.error() == ETIMEDOUT
+            ? solibre::display::NotReadyMessage(seat_path)
+            : kLines.Failure(seat_path,
+                             solibre::display::ErrorText(ready.error()))));
+  }
+  const std::string folder = solibre::display::JoinPath(
+      {SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES, kDisplayBundle});
+  auto worker = solibre::display::OpenProgram(
+      solibre::display::JoinPath({folder, solibre::display::kWorkerCommand}));
+  if (!worker) {
+    return std::unexpected(
+        Fail(solibre::display::kWorkerCommand, worker.error()));
+  }
+  auto client = solibre::display::OpenProgram(solibre::display::JoinPath(
+      {folder, solibre::display::kTestClientCommand}));
+  if (!client) {
+    return std::unexpected(
+        Fail(solibre::display::kTestClientCommand, client.error()));
+  }
+  return Programs{*std::move(worker), *std::move(client)};
+}
+
+// The exit status once `Serve` has returned (R13): a stop removes the socket
+// and gives 0; a fatal reaction's lines are printed already; any other end
+// prints its line now.
+int Ending(const std::expected<void, solibre::display::ServeEnd> &served,
+           const std::string &socket_path) {
+  if (!served) {
+    return served.error().kind == solibre::display::ServeEnd::Kind::kFatal
+               ? 1
+               : Fail("serve", served.error().error);
+  }
+  const auto removed = solibre::display::RemoveFile(socket_path);
+  return removed ? 0 : Fail("remove the socket", removed.error());
+}
+
 }  // namespace
 
 // In the order of R14 and R8: the stop and child signals, `CAP_SETUID` and
-// `CAP_SETGID` alone, the wait for `seat/`, the programs, the socket,
-// `no_new_privs`, and only then listening and serving.
+// `CAP_SETGID` alone, `OpenPrograms`, the socket, `no_new_privs`, and only then
+// listening and serving.
 int main() {
-  const auto stop = solibre::display::WatchStop();
+  auto stop = solibre::display::WatchStop();
   if (!stop) {
     return Fail("signalfd", stop.error());
   }
@@ -68,34 +125,9 @@ int main() {
   if (const auto error = solibre::display::KeepOnly(kKept)) {
     return Fail(error->what, error->error);
   }
-  const auto machine =
-      solibre::display::OpenFolder(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE);
-  if (!machine) {
-    return Fail(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, machine.error());
-  }
-  const std::string seat_path = solibre::display::JoinPath(
-      {SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE, solibre::display::kSeatFolder});
-  if (const auto ready = solibre::display::WaitForSeat(
-          machine->Get(), solibre::display::SeatFolderEntry(kIds));
-      !ready) {
-    return Report(ready.error() == ETIMEDOUT
-                      ? solibre::display::NotReadyMessage(seat_path)
-                      : kLines.Failure(seat_path, solibre::display::ErrorText(
-                                                      ready.error())));
-  }
-  // The two programs the helper starts, opened while the privileges that find
-  // them remain.
-  const std::string folder = solibre::display::JoinPath(
-      {SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES, kDisplayBundle});
-  auto worker = solibre::display::OpenProgram(
-      solibre::display::JoinPath({folder, solibre::display::kWorkerCommand}));
-  if (!worker) {
-    return Fail(solibre::display::kWorkerCommand, worker.error());
-  }
-  auto client = solibre::display::OpenProgram(solibre::display::JoinPath(
-      {folder, solibre::display::kTestClientCommand}));
-  if (!client) {
-    return Fail(solibre::display::kTestClientCommand, client.error());
+  auto programs = OpenPrograms();
+  if (!programs) {
+    return programs.error();
   }
   const std::string socket_path =
       solibre::display::JoinPath({SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE,
@@ -117,21 +149,13 @@ int main() {
       !listening) {
     return Fail("listen", listening.error());
   }
-  solibre::display::ProcessTable table(*std::move(worker), *std::move(client),
-                                       Ids{kIds.worker.uid, kIds.worker.gid},
-                                       Ids{kIds.app.uid, kIds.app.gid},
-                                       SOLIBRE_PATH_VIRTUAL_PROCESSES);
+  solibre::display::ProcessTable table(
+      std::move(programs->worker), std::move(programs->client),
+      Ids{kIds.worker.uid, kIds.worker.gid}, Ids{kIds.app.uid, kIds.app.gid},
+      SOLIBRE_PATH_VIRTUAL_PROCESSES);
   solibre::display::ProcessService service(table, *std::move(children));
   const auto served =
       solibre::display::Serve(listener->Get(), stop->Get(), kIds.display.uid,
                               service, solibre::display::PrintLine);
-  if (!served) {
-    // A fatal reaction's lines are printed already; any other end prints its
-    // line now.
-    return served.error().kind == solibre::display::ServeEnd::Kind::kFatal
-               ? 1
-               : Fail("serve", served.error().error);
-  }
-  const auto removed = solibre::display::RemoveFile(socket_path);
-  return removed ? 0 : Fail("remove the socket", removed.error());
+  return Ending(served, socket_path);
 }

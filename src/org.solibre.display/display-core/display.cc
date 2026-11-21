@@ -528,10 +528,6 @@ class Core {
   std::optional<std::string> failure_;
 };
 
-}  // namespace
-
-namespace {
-
 // What the run needs of the theme file: its parsed theme and its text, which
 // the workers are sent (R28).
 struct ThemeFileText {
@@ -706,6 +702,22 @@ std::optional<std::string> RunOn(DeviceClient &devices,
   return core.Failure();
 }
 
+// R15 and R21: both helpers, tried for 10 seconds from `started_at`; the
+// message of the one that cannot be reached.
+std::optional<std::string> ConnectHelpers(DeviceClient &devices,
+                                          ProcessClient &processes,
+                                          double started_at) {
+  if (const auto reached = devices.ConnectAtStart(started_at); !reached) {
+    return UnreachedMessage(HelperKind::kDevice, devices, reached.error());
+  }
+  if (const auto reached = processes.StartAtStart(started_at); !reached) {
+    return UnreachedMessage(HelperKind::kProcess, processes, reached.error());
+  }
+  // A process helper that ends is survived from its first claim's reply on.
+  processes.Survive();
+  return std::nullopt;
+}
+
 }  // namespace
 
 std::optional<std::string> RunDisplay() {
@@ -742,14 +754,9 @@ std::optional<std::string> RunDisplay() {
   if (!processes) {
     return FatalMessage("timer", Reason(processes.error()));
   }
-  if (const auto reached = (*devices)->ConnectAtStart(started_at); !reached) {
-    return UnreachedMessage(HelperKind::kDevice, **devices, reached.error());
+  if (auto unreached = ConnectHelpers(**devices, **processes, started_at)) {
+    return unreached;
   }
-  if (const auto reached = (*processes)->StartAtStart(started_at); !reached) {
-    return UnreachedMessage(HelperKind::kProcess, **processes, reached.error());
-  }
-  // A process helper that ends is survived from its first claim's reply on.
-  (*processes)->Survive();
   // The first claim's reply has arrived (R21).
   const auto listener = OpenAppSocket();
   if (!listener) {

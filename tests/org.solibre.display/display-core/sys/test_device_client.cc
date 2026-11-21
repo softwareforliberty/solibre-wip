@@ -160,6 +160,17 @@ HelperBody SendsAnUnaskedReply() {
   };
 }
 
+// Greets, sends `stopping` and then a reply, and runs on.
+HelperBody SendsAReplyAfterStopping() {
+  return [](const ListeningHelper &helper) {
+    const UniqueFd connection = AcceptCore(helper);
+    Greet<DevicesInterface>(connection);
+    solibre::display::SendOutgoing(connection, StoppingPacket());
+    Reply(connection, devices::ReplyStatus::kOk, 0);
+    RunOn();
+  };
+}
+
 // Greets, sends bytes no decoder accepts, and runs on.
 HelperBody SendsGarbage() {
   return [](const ListeningHelper &helper) {
@@ -481,6 +492,23 @@ void TestAPacketTheDecoderRejectsIsAProtocolError(const ScratchTree &tree) {
   Expect(!change.problem.empty());
 }
 
+// R16: `stopping` is the last message a helper sends, so any other after it
+// is a protocol error.
+void TestAMessageAfterStoppingIsAProtocolError(const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/devices";
+  const ForkedHelper helper(path, 4, SendsAReplyAfterStopping());
+  const auto client = Connected(path);
+  // The two messages may come in two reads.
+  HelperChange change;
+  for (int reads = 0; reads < 20 && change.kind == Change::kNone; ++reads) {
+    Expect(solibre::display::PollReadable(client->Fd(), 2000));
+    client->OnReadable();
+    change = client->TakeChange();
+  }
+  Expect(change.kind == Change::kProtocolError);
+  Expect(change.problem == "a message after stopping");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -503,6 +531,7 @@ int main(int argc, char **argv) {
        TestAFailedSendFindsTheEnd, TestAnEndIsFoundOnceWhateverReadsFollow,
        TestOnReadableTakesStoppingAndTheEnd,
        TestAMessageNobodyAskedForIsAProtocolError,
-       TestAPacketTheDecoderRejectsIsAProtocolError});
+       TestAPacketTheDecoderRejectsIsAProtocolError,
+       TestAMessageAfterStoppingIsAProtocolError});
   return check_status();
 }

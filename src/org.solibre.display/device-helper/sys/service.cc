@@ -18,11 +18,8 @@ namespace solibre::display {
 namespace {
 
 // The devices interface's generated encoder, for `CarryStep`.
-struct DevicesCodec {
-  template <typename Message>
-  static auto Encode(const Message &message) {
-    return protocol::devices::Encode(message);
-  }
+const auto kEncode = [](const auto &message) {
+  return protocol::devices::Encode(message);
 };
 
 }  // namespace
@@ -33,19 +30,19 @@ DeviceService::DeviceService(DeviceOps &devices,
 
 Reaction DeviceService::Hello() {
   session_.emplace(*devices_, devices_folder_, ErrorText);
-  return CarryStep<DevicesCodec>(DeviceSession::Begin());
+  return CarryStep(DeviceSession::Begin(), kEncode);
 }
 
 Reaction DeviceService::Receive(Incoming &&incoming) {
   auto message = protocol::devices::DecodeFromCore(std::move(incoming));
   if (!message || !session_) {
-    return Reaction{{}, true, false, {}};
+    return Reaction::Ends();
   }
-  return CarryStep<DevicesCodec>(session_->Receive(*std::move(message)));
+  return CarryStep(session_->Receive(*std::move(message)), kEncode);
 }
 
 Reaction DeviceService::Stopping() {
-  return CarryStep<DevicesCodec>(DeviceSession::Stopping());
+  return CarryStep(DeviceSession::Stopping(), kEncode);
 }
 
 std::vector<std::string> DeviceService::Ended() {

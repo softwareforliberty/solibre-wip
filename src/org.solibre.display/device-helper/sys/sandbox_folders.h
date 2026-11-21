@@ -13,6 +13,11 @@
 
 namespace solibre::display {
 
+/// An `O_PATH` descriptor of the folder `relative` names beneath `base_fd`,
+/// which is not a link; or the errno.
+[[nodiscard]] std::expected<UniqueFd, int> OpenFolderAt(
+    int base_fd, std::string_view relative);
+
 /// The descriptors of `dri/`, `input/` and `seat/`, and the paths of the two
 /// device folders. A device folder missing at the start has no descriptor.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)

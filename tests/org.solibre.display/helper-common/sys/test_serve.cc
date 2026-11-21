@@ -345,8 +345,10 @@ void TestAFatalReactionGivesFatalPrintsItsLinesAndEndsNothing(
   Expect(Events(service, {"hello", "receive"}));
   Expect(
       (harness.log == std::vector<std::string>{"first line", "second line"}));
-  // Nothing was sent after the fatal reaction.
-  Expect(service.received == std::vector<std::string>{"request"});
+  // Nothing was sent after the fatal reaction: the client reads the end of the
+  // connection, and not the packet it asked for.
+  const auto after = solibre::display::Receive(client.Get(), 64);
+  Expect(after.has_value() && !after->has_value());
 }
 
 void TestARejectedPacketEndsTheConnectionAndTheLoopAcceptsAgain(
@@ -422,6 +424,33 @@ void TestAWatchedDescriptorReachesTheServiceWithOrWithoutAConnection(
       (harness.log == std::vector<std::string>{"watched line", "ended line"}));
 }
 
+// A connection that always has a packet ready does not starve the service's
+// own descriptors: each round serves a packet and then them.
+void TestAWatchedDescriptorIsServedInTheRoundOfAPacket(
+    const ScratchTree &tree) {
+  Harness harness(tree);
+  const Pipe pipe = MakePipe();
+  ScriptedService service;
+  service.watched = {pipe.read_end.Get()};
+  const UniqueFd client = ConnectWithLimit(harness.path);
+  Expect(Send(client.Get(), Outgoing{Bytes("a"), {}}).has_value());
+  Expect(Send(client.Get(), Outgoing{Bytes("b"), {}}).has_value());
+  // The pipe becomes readable once the connection is open, and stays so.
+  service.on_hello = [&] {
+    Expect(::write(pipe.write_end.Get(), "x", 1) == 1);
+    return Reaction{};
+  };
+  service.on_receive = [](const std::string &packet) {
+    if (packet == "b") {
+      Expect(::raise(SIGTERM) == 0);
+    }
+    return Reaction{};
+  };
+  Expect(harness.Run(service).has_value());
+  Expect(Events(service, {"hello", "receive", "watched", "receive", "watched",
+                          "stopping", "ended"}));
+}
+
 void TestAWatchedReactionWithAConnectionIsSentThere(const ScratchTree &tree) {
   Harness harness(tree);
   const Pipe pipe = MakePipe();
@@ -457,6 +486,7 @@ int main(int argc, char **argv) {
                 TestARejectedPacketEndsTheConnectionAndTheLoopAcceptsAgain,
                 TestThePeersEndEndsTheConnectionAndTheLoopAcceptsAgain,
                 TestAWatchedDescriptorReachesTheServiceWithOrWithoutAConnection,
+                TestAWatchedDescriptorIsServedInTheRoundOfAPacket,
                 TestAWatchedReactionWithAConnectionIsSentThere});
   return check_status();
 }

@@ -365,7 +365,8 @@ step_display_identities() {
   line+=" ${DISPLAY_RUNTIME}/apps ${DISPLAY_RUNTIME}/workers; echo '== log';"
   line+=' exec 9</virtual/devices/kmsg;'
   line+=' while read -r -t 1 -u 9 entry; do'
-  line+=' case "$entry" in *display-core:*) echo "$entry";; esac; done'
+  line+=' case "$entry" in *display-core:*) echo "$entry";; esac; done;'
+  line+=' exec 9<&-'
   step_line "${line}" || return 1
   smoke::has_lines "$(smoke::section device-helper)" \
     "${DEVICE_HELPER_STATUS[@]}" \
@@ -613,7 +614,7 @@ step_seat_restarts() {
   line+=' echo "pids $oh $nh $oc $nc"; exec 9</virtual/devices/kmsg;'
   line+=' while read -r -t 1 -u 9 entry; do'
   line+=' case "$entry" in *"display-core: lost the device helper"*)'
-  line+=' echo "log $entry";; esac; done'
+  line+=' echo "log $entry";; esac; done; exec 9<&-'
   step_line "${line}" 30 || return 1
   grep -qE '^pids [0-9]+ [0-9]+ [0-9]+ [0-9]+$' <<<"${SESSION_OUT}" \
     && step_has_line 'left 0' \

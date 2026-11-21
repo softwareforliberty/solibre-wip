@@ -19,6 +19,7 @@
 #include "shared/unique_fd.h"
 #include "sys/helper_connection.h"
 #include "sys/helper_read.h"
+#include "sys/pending_change.h"
 
 namespace solibre::display {
 
@@ -40,6 +41,7 @@ std::expected<std::unique_ptr<DeviceClient>, int> DeviceClient::Create(
   if (!connection) {
     return std::unexpected(connection.error());
   }
+  // The constructor is private, which `std::make_unique` cannot reach.
   return std::unique_ptr<DeviceClient>(
       new DeviceClient(*std::move(connection)));
 }
@@ -58,13 +60,15 @@ void DeviceClient::Drain(bool ended, std::string problem,
       [this, &problem,
        answer](std::expected<devices::FromHelper, DecodeError> message) {
         if (!message) {
-          problem = message.error().problem;
+          Note(problem, message.error().problem);
+        } else if (pending_.Stopped()) {
+          Note(problem, kAfterStopping);
         } else if (std::holds_alternative<devices::Stopping>(*message)) {
           pending_.SawStopping();
         } else if (answer != nullptr && !answer->has_value()) {
           *answer = *std::move(message);
         } else {
-          problem = "a message nobody asked for";
+          Note(problem, "a message nobody asked for");
         }
         return problem.empty();
       });
@@ -92,6 +96,10 @@ std::expected<void, int> DeviceClient::Transmit(
 std::expected<devices::FromHelper, int> DeviceClient::AwaitAnswer() {
   while (true) {
     auto message = connection_.Read(kReplyWait);
+    if (message && pending_.Stopped()) {
+      Drain(false, std::string(kAfterStopping));
+      return std::unexpected(EPROTO);
+    }
     if (message && std::holds_alternative<devices::Stopping>(*message)) {
       pending_.SawStopping();
       continue;
@@ -101,7 +109,8 @@ std::expected<devices::FromHelper, int> DeviceClient::AwaitAnswer() {
     }
     const ReadFailure &failure = message.error();
     if (failure.error == ETIMEDOUT) {
-      Drain(false, "no reply within 250 ms");
+      Drain(false,
+            "no reply within " + std::to_string(kReplyWait.count()) + " ms");
       return std::unexpected(ETIMEDOUT);
     }
     if (failure.error == EPROTO) {

@@ -1,5 +1,6 @@
 /* Covers: seat-helper-split R36, Q1 */
 #include <errno.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "../../../src/org.solibre.sandbox/core/paths.h"
@@ -49,20 +50,20 @@ static void an_abi_below_5_is_not_supported(void)
 
 static void rights_map_to_landlock(void)
 {
-	CHECK(sandbox_paths_access(SANDBOX_PATH_READ, 0) == READ_FILE);
-	CHECK(sandbox_paths_access(SANDBOX_PATH_READ, 1) ==
+	CHECK(sandbox_paths_access(SANDBOX_PATH_READ, false) == READ_FILE);
+	CHECK(sandbox_paths_access(SANDBOX_PATH_READ, true) ==
 	      (READ_FILE | READ_DIR));
-	CHECK(sandbox_paths_access(SANDBOX_PATH_WRITE, 0) == WRITE_FILE);
-	CHECK(sandbox_paths_access(SANDBOX_PATH_WRITE, 1) == WRITE_FILE);
-	CHECK(sandbox_paths_access(SANDBOX_PATH_DEVICE, 0) == IOCTL_DEV);
-	CHECK(sandbox_paths_access(SANDBOX_PATH_DEVICE, 1) == IOCTL_DEV);
-	CHECK(sandbox_paths_access(SANDBOX_PATH_REMOVE, 1) == REMOVE_FILE);
+	CHECK(sandbox_paths_access(SANDBOX_PATH_WRITE, false) == WRITE_FILE);
+	CHECK(sandbox_paths_access(SANDBOX_PATH_WRITE, true) == WRITE_FILE);
+	CHECK(sandbox_paths_access(SANDBOX_PATH_DEVICE, false) == IOCTL_DEV);
+	CHECK(sandbox_paths_access(SANDBOX_PATH_DEVICE, true) == IOCTL_DEV);
+	CHECK(sandbox_paths_access(SANDBOX_PATH_REMOVE, true) == REMOVE_FILE);
 	CHECK(sandbox_paths_access(SANDBOX_PATH_READ | SANDBOX_PATH_WRITE |
 					   SANDBOX_PATH_DEVICE |
 					   SANDBOX_PATH_REMOVE,
 				   1) ==
 	      (READ_FILE | READ_DIR | WRITE_FILE | IOCTL_DEV | REMOVE_FILE));
-	CHECK(sandbox_paths_access(0, 1) == 0);
+	CHECK(sandbox_paths_access(0, true) == 0);
 }
 
 static void every_mapped_right_is_handled(void)
@@ -70,18 +71,19 @@ static void every_mapped_right_is_handled(void)
 	uint64_t all = SANDBOX_PATH_READ | SANDBOX_PATH_WRITE |
 		       SANDBOX_PATH_DEVICE | SANDBOX_PATH_REMOVE;
 
-	CHECK((sandbox_paths_access((unsigned int)all, 1) & ~handled(5)) == 0);
+	CHECK((sandbox_paths_access((unsigned int)all, true) & ~handled(5)) ==
+	      0);
 }
 
 static void a_good_list_passes(void)
 {
 	struct sandbox_path_rule rules[SANDBOX_MAX_PATH_RULES];
-	int is_dir[SANDBOX_MAX_PATH_RULES];
+	bool is_dir[SANDBOX_MAX_PATH_RULES];
 
 	for (size_t i = 0; i < SANDBOX_MAX_PATH_RULES; i++) {
 		rules[i].fd = 3;
 		rules[i].rights = SANDBOX_PATH_READ;
-		is_dir[i] = 0;
+		is_dir[i] = false;
 	}
 	CHECK(sandbox_paths_check(rules, SANDBOX_MAX_PATH_RULES, is_dir) == 0);
 	CHECK(sandbox_paths_check(NULL, 0, NULL) == 0);
@@ -94,14 +96,25 @@ static void a_folder_may_hold_every_right(void)
 						     SANDBOX_PATH_WRITE |
 						     SANDBOX_PATH_DEVICE |
 						     SANDBOX_PATH_REMOVE };
-	int folder = 1;
+	bool folder = true;
 
 	CHECK(sandbox_paths_check(&rule, 1, &folder) == 0);
 }
 
+static void a_list_is_taken_when_it_fits_and_has_its_pointer(void)
+{
+	struct sandbox_path_rule rule = { 3, SANDBOX_PATH_READ };
+
+	CHECK(sandbox_paths_args_ok(NULL, 0));
+	CHECK(sandbox_paths_args_ok(&rule, 1));
+	CHECK(sandbox_paths_args_ok(&rule, SANDBOX_MAX_PATH_RULES));
+	CHECK(!sandbox_paths_args_ok(NULL, 1));
+	CHECK(!sandbox_paths_args_ok(&rule, SANDBOX_MAX_PATH_RULES + 1));
+}
+
 static void a_null_list_with_a_count_is_refused(void)
 {
-	int folder = 1;
+	bool folder = true;
 
 	CHECK(sandbox_paths_check(NULL, 1, &folder) == -EINVAL);
 }
@@ -109,12 +122,12 @@ static void a_null_list_with_a_count_is_refused(void)
 static void too_many_rules_are_refused(void)
 {
 	struct sandbox_path_rule rules[SANDBOX_MAX_PATH_RULES + 1];
-	int is_dir[SANDBOX_MAX_PATH_RULES + 1];
+	bool is_dir[SANDBOX_MAX_PATH_RULES + 1];
 
 	for (size_t i = 0; i <= SANDBOX_MAX_PATH_RULES; i++) {
 		rules[i].fd = 3;
 		rules[i].rights = SANDBOX_PATH_READ;
-		is_dir[i] = 1;
+		is_dir[i] = true;
 	}
 	CHECK(sandbox_paths_check(rules, SANDBOX_MAX_PATH_RULES + 1, is_dir) ==
 	      -EINVAL);
@@ -122,7 +135,7 @@ static void too_many_rules_are_refused(void)
 
 static void rights_of_none_or_an_unknown_bit_are_refused(void)
 {
-	int folder = 1;
+	bool folder = true;
 	struct sandbox_path_rule none = { 3, 0 };
 	struct sandbox_path_rule unknown = { 3, 0x10u };
 	struct sandbox_path_rule high = { 3, 0x80000000u };
@@ -139,7 +152,7 @@ static void removal_is_for_a_folder_alone(void)
 	struct sandbox_path_rule remove = { 3, SANDBOX_PATH_REMOVE };
 	struct sandbox_path_rule mixed = { 3, SANDBOX_PATH_READ |
 						      SANDBOX_PATH_REMOVE };
-	int file = 0, folder = 1;
+	bool file = false, folder = true;
 
 	CHECK(sandbox_paths_check(&remove, 1, &file) == -EINVAL);
 	CHECK(sandbox_paths_check(&mixed, 1, &file) == -EINVAL);
@@ -151,10 +164,10 @@ static void a_later_bad_rule_is_found(void)
 	struct sandbox_path_rule rules[3] = { { 3, SANDBOX_PATH_READ },
 					      { 4, SANDBOX_PATH_WRITE },
 					      { 5, SANDBOX_PATH_REMOVE } };
-	int is_dir[3] = { 1, 1, 0 };
+	bool is_dir[3] = { true, true, false };
 
 	CHECK(sandbox_paths_check(rules, 3, is_dir) == -EINVAL);
-	is_dir[2] = 1;
+	is_dir[2] = true;
 	CHECK(sandbox_paths_check(rules, 3, is_dir) == 0);
 }
 
@@ -166,6 +179,7 @@ int main(void)
 	every_mapped_right_is_handled();
 	a_good_list_passes();
 	a_folder_may_hold_every_right();
+	a_list_is_taken_when_it_fits_and_has_its_pointer();
 	a_null_list_with_a_count_is_refused();
 	too_many_rules_are_refused();
 	rights_of_none_or_an_unknown_bit_are_refused();

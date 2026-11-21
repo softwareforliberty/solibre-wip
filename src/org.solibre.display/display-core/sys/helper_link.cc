@@ -2,7 +2,6 @@
 
 #include <poll.h>
 #include <sys/socket.h>
-#include <sys/un.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -10,9 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <iterator>
 #include <optional>
-#include <string>
 #include <utility>
 
 #include "shared/transport.h"
@@ -28,36 +25,9 @@
 
 namespace solibre::display {
 
-namespace {
-
-// A non-blocking `SOCK_SEQPACKET` socket connected to `path`; the errno when
-// it cannot be.
-std::expected<UniqueFd, int> ConnectNonBlocking(const std::string &path) {
-  sockaddr_un address{};
-  if (path.size() >= sizeof(address.sun_path)) {
-    return std::unexpected(ENAMETOOLONG);
-  }
-  address.sun_family = AF_UNIX;
-  std::ranges::copy(path, std::begin(address.sun_path));
-  UniqueFd socket(
-      ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
-  if (!socket.Valid()) {
-    return std::unexpected(errno);
-  }
-  // The system's socket calls take the generic address type.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-  const auto *generic = reinterpret_cast<const sockaddr *>(&address);
-  if (::connect(socket.Get(), generic, sizeof address) != 0) {
-    return std::unexpected(errno);
-  }
-  return socket;
-}
-
-}  // namespace
-
 std::expected<void, int> HelperLink::TryConnect() {
   Close();
-  auto socket = ConnectNonBlocking(path_);
+  auto socket = ConnectTo(path_, true);
   if (!socket) {
     return std::unexpected(socket.error());
   }

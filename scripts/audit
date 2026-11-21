@@ -421,8 +421,8 @@ readonly DISPLAY_TESTS='folder="$1"
   exit "${status}"'
 
 # The container's script for the process helper's real-process programs: each
-# runs as an unprivileged user (65534) holding only CAP_SETUID and CAP_SETGID, as
-# permitted, effective and ambient capabilities, which is what the helper
+# runs as an unprivileged user (65534) holding only CAP_SETUID and CAP_SETGID,
+# as permitted, effective and ambient capabilities, which is what the helper
 # holds when it starts its children. The folder, then the programs.
 # shellcheck disable=SC2016 # The container's shell expands these.
 readonly HELPER_PROCESS_TESTS='folder="$1"

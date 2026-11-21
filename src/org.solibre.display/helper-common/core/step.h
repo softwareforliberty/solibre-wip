@@ -18,6 +18,14 @@ struct Step {
   bool end = false;
   bool fatal = false;
   std::vector<std::string> lines;
+
+  /// The step that ends the connection with nothing sent.
+  static Step Ends() { return {{}, true, false, {}}; }
+
+  /// The step that sends one message.
+  static Step Sends(const Message &message) {
+    return {{message}, false, false, {}};
+  }
 };
 
 }  // namespace solibre::display

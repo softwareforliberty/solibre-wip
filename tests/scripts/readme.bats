@@ -105,7 +105,8 @@
   for need in 'device helper' 'process helper' 'as root' 'input devices' \
     'plugged in later' 'as `display-worker`' 'apps as `app`' 'kills' \
     'in effect do anything root can' 'one helper with both jobs' \
-    'private mount namespace' \
+    'private mount namespace' '/virtual/devices/dri' \
+    '/virtual/devices/input' 'remove a file in `seat/`' \
     '/virtual/runtime/machine/org.solibre.display/'; do
     [[ "${design}" == *"${need}"* ]]
   done

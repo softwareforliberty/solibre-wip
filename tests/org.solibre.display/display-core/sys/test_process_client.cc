@@ -4,10 +4,12 @@
 // their own: the start's empty claim and its reply, requests held until the
 // claim after a reconnect and then sent in order, a helper that answers one
 // request and ends with a second unread (only the second is sent again), a
-// claim reply other than `ok` and a packet the decoder rejects as protocol
-// errors, an end before the start's claim reply tried again, a reply not in by
-// 10 seconds after `started_at` given up with `ETIMEDOUT`, and a failed send's
-// change.
+// claim reply other than `ok`, a packet the decoder rejects, an `ended gone`
+// with a value and a message after `stopping` as protocol errors, the claim's
+// pids over the wire, an end or a stop before the start's claim reply tried
+// again and, kept up to 10 seconds, given up with `ECONNRESET`, a reply not in
+// by 10 seconds after `started_at` given up with `ETIMEDOUT`, and a failed
+// send's change.
 #include "sys/process_client.h"
 
 #include <fcntl.h>
@@ -225,6 +227,88 @@ HelperBody SendsAnUnaskedReply() {
     Greet<ProcessesInterface>(connection);
     if (AnswerClaim(connection, processes::ReplyStatus::kOk)) {
       Reply(connection, processes::ReplyStatus::kOk, 0);
+    }
+    RunOn();
+  };
+}
+
+// Greets, answers the claim `ok` and then sends `ended gone` with a value,
+// which the interface gives 0.
+HelperBody SendsAGoneWithAValue() {
+  return [](const ListeningHelper &helper) {
+    const UniqueFd connection = AcceptCore(helper);
+    Greet<ProcessesInterface>(connection);
+    if (AnswerClaim(connection, processes::ReplyStatus::kOk)) {
+      solibre::display::SendPacket(
+          connection, processes::Encode(
+                          processes::Ended{7, processes::EndedHow::kGone, 5}));
+    }
+    RunOn();
+  };
+}
+
+// Greets, answers the claim `ok`, sends `stopping` and then a reply.
+HelperBody SendsAReplyAfterStopping() {
+  return [](const ListeningHelper &helper) {
+    const UniqueFd connection = AcceptCore(helper);
+    Greet<ProcessesInterface>(connection);
+    if (AnswerClaim(connection, processes::ReplyStatus::kOk)) {
+      solibre::display::SendPacket(connection,
+                                   processes::Encode(processes::Stopping{}));
+      Reply(connection, processes::ReplyStatus::kOk, 0);
+    }
+    RunOn();
+  };
+}
+
+// The first connection is told to stop as the claim arrives: `stopping`, and
+// the end. The second is served.
+HelperBody StopsAtTheFirstClaim() {
+  return [](const ListeningHelper &helper) {
+    {
+      const UniqueFd first = AcceptCore(helper);
+      Greet<ProcessesInterface>(first);
+      static_cast<void>(Next(first));
+      solibre::display::SendPacket(first,
+                                   processes::Encode(processes::Stopping{}));
+    }
+    const UniqueFd second = AcceptCore(helper);
+    Greet<ProcessesInterface>(second);
+    if (AnswerClaim(second, processes::ReplyStatus::kOk)) {
+      ServeRequests(second);
+    }
+    RunOn();
+  };
+}
+
+// Every connection ends after its claim is read, until the helper is killed.
+HelperBody ClosesEveryConnectionAfterTheClaim() {
+  return [](const ListeningHelper &helper) {
+    while (true) {
+      const UniqueFd connection = AcceptCore(helper);
+      Greet<ProcessesInterface>(connection);
+      static_cast<void>(Next(connection));
+    }
+  };
+}
+
+// Greets and reads the claim, which is answered `ok`, and then answers each
+// request with the claim's size: its workers times 10 and its apps.
+HelperBody ServesWithTheSizeOfTheClaim() {
+  return [](const ListeningHelper &helper) {
+    const UniqueFd connection = AcceptCore(helper);
+    Greet<ProcessesInterface>(connection);
+    const auto claim = Next(connection);
+    const auto *held = claim ? std::get_if<processes::Claim>(&*claim) : nullptr;
+    if (held == nullptr) {
+      return;
+    }
+    Reply(connection, processes::ReplyStatus::kOk, 0);
+    const auto size = static_cast<std::uint32_t>(held->workers.size() * 10 +
+                                                 held->apps.size());
+    while (const auto request = Next(connection)) {
+      static_cast<void>(request);
+      Reply(connection, processes::ReplyStatus::kOk, size);
     }
     RunOn();
   };
@@ -465,6 +549,52 @@ void TestAReplyNobodyAskedForIsAProtocolError(const ScratchTree &tree) {
   Expect(!change.problem.empty());
 }
 
+void TestAnEndedGoneWithAValueIsAProtocolError(const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/processes";
+  const ForkedHelper helper(path, 4, SendsAGoneWithAValue());
+  const auto client = Started(path);
+  Expect(solibre::display::PollReadable(client->Fd(), 2000));
+  client->OnReadable();
+  const HelperChange change = client->TakeChange();
+  Expect(change.kind == Change::kProtocolError);
+  Expect(!change.problem.empty());
+  Expect(client->TakeEvents().empty());
+}
+
+// R16: `stopping` is the last message a helper sends.
+void TestAMessageAfterStoppingIsAProtocolError(const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/processes";
+  const ForkedHelper helper(path, 4, SendsAReplyAfterStopping());
+  const auto client = Started(path);
+  // The two messages may come in two reads.
+  HelperChange change;
+  for (int reads = 0; reads < 20 && change.kind == Change::kNone; ++reads) {
+    Expect(solibre::display::PollReadable(client->Fd(), 2000));
+    client->OnReadable();
+    change = client->TakeChange();
+  }
+  Expect(change.kind == Change::kProtocolError);
+  Expect(change.problem == "a message after stopping");
+}
+
+// R19: the pids the core holds go over the wire in the claim.
+void TestTheClaimCarriesTheCoresWorkersAndApps(const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/processes";
+  const ForkedHelper first(path, 4, Serves());
+  const auto client = Started(path);
+  CrashAndAwaitTheNextTry(*client, first);
+  const ForkedHelper second(path, 4, ServesWithTheSizeOfTheClaim());
+  Expect(client->OnTimer().kind == Reached::Kind::kConnected);
+  processes::Claim claim;
+  claim.workers = {processes::Process{40}, processes::Process{41}};
+  claim.apps = {processes::Process{42}};
+  client->Claim(claim);
+  Expect(client->StartApp(StartsTestClient{1}, "One").has_value());
+  const auto events = Gather(*client, 1);
+  // Two workers and an app: 2 * 10 + 1.
+  Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(21));
+}
+
 // ---- The start ----
 
 void TestAClaimReplyOtherThanOkAtTheStartIsEprotoAtOnce(
@@ -505,6 +635,20 @@ void TestAnEndBeforeTheStartsClaimReplyIsATryNotMadeAndIsTriedAgain(
   Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(1));
 }
 
+void TestAStopAtTheStartsClaimIsATryNotMadeAndIsTriedAgain(
+    const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/processes";
+  const ForkedHelper helper(path, 4, StopsAtTheFirstClaim());
+  auto client = ProcessClient::Create(path);
+  Expect(client.has_value());
+  // Not a protocol error: the second try is the connection that is served.
+  Expect((*client)->StartAtStart(solibre::display::NowMs()).has_value());
+  Expect((*client)->TakeChange().kind == Change::kNone);
+  Expect((*client)->StartApp(StartsTestClient{1}, "One").has_value());
+  const auto events = Gather(**client, 1);
+  Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(1));
+}
+
 // A fake clock that a test sets and whose sleeps pass its time at once.
 class FakeClock final : public solibre::display::Clock {
  public:
@@ -527,6 +671,18 @@ void TestAClaimReplyNotInBy10SecondsAfterTheStartGivesEtimedout(
   const auto start = Clock::now();
   Expect(FailedWith((*client)->StartAtStart(0), ETIMEDOUT));
   Expect(Clock::now() - start < std::chrono::milliseconds(2000));
+}
+
+void TestTriesThatKeepEndingBeforeTheReplyGiveUpWithEconnreset(
+    const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/processes";
+  const ForkedHelper helper(path, 8, ClosesEveryConnectionAfterTheClaim());
+  // 9.95 seconds of the 10 have passed: the first end before the reply is the
+  // last try, whose error is given.
+  FakeClock clock(9950);
+  auto client = ProcessClient::Create(path, &clock);
+  Expect(client.has_value());
+  Expect(FailedWith((*client)->StartAtStart(0), ECONNRESET));
 }
 
 void TestAFailedSendGivesItsChangeAndLeavesTheLinkClosed(
@@ -563,6 +719,11 @@ int main(int argc, char **argv) {
        TestADecoderRejectionAtTheStartIsEprotoAtOnce,
        TestAnEndBeforeTheStartsClaimReplyIsATryNotMadeAndIsTriedAgain,
        TestAClaimReplyNotInBy10SecondsAfterTheStartGivesEtimedout,
+       TestAnEndedGoneWithAValueIsAProtocolError,
+       TestAMessageAfterStoppingIsAProtocolError,
+       TestTheClaimCarriesTheCoresWorkersAndApps,
+       TestAStopAtTheStartsClaimIsATryNotMadeAndIsTriedAgain,
+       TestTriesThatKeepEndingBeforeTheReplyGiveUpWithEconnreset,
        TestAFailedSendGivesItsChangeAndLeavesTheLinkClosed});
   return check_status();
 }

@@ -37,7 +37,7 @@ common_imports() {
 process_imports() {
   common_imports
   printf '%s\n' _exit chdir dup2 fork geteuid getdents kill pipe2 setgroups \
-    setresgid setresuid setsid sigtimedwait waitid
+    setresgid setresuid setsid sigtimedwait waitid wmemchr
 }
 
 # The imports the built device helper has, with the sandbox archive's.
@@ -92,7 +92,7 @@ check() {
 @test "fork, kill, setresuid and waitid each fail the device list, with the rest of the process calls" {
   local name
   for name in fork kill setresuid waitid _exit setsid setgroups setresgid chdir \
-    dup2 pipe2 geteuid getdents sigtimedwait; do
+    dup2 pipe2 geteuid getdents sigtimedwait wmemchr; do
     printf '%s\n' "${name}" >"${program}"
     run check device
     [[ "${status}" -eq 1 ]]

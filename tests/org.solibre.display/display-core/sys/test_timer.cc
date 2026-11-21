@@ -65,13 +65,6 @@ void TestATimeOfSecondsIsKept() {
   Expect(ReadableWithin(timer.Fd(), 1000));
 }
 
-void TestDisarmingCancelsAnArmedTimer() {
-  const Timer timer = Make();
-  timer.Arm(20);
-  timer.Disarm();
-  Expect(!ReadableWithin(timer.Fd(), 100));
-}
-
 void TestClearMakesAFiredTimerUnreadable() {
   const Timer timer = Make();
   timer.Arm(1);
@@ -91,7 +84,6 @@ int main() {
   TestATimeBelowOneMillisecondIsOneMillisecond();
   TestArmingAgainMovesTheTime();
   TestATimeOfSecondsIsKept();
-  TestDisarmingCancelsAnArmedTimer();
   TestClearMakesAFiredTimerUnreadable();
   return check_status();
 }
