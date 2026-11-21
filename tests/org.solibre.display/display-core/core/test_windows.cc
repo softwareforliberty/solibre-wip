@@ -10,7 +10,7 @@
 #include <string>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "../pixel_leases.h"
 #include "core/pixels.h"
 #include "drawing/draw_list.h"
@@ -29,7 +29,7 @@ using solibre::display::Window;
 using solibre::display::WindowKey;
 using solibre::display::WindowStack;
 using solibre::display::testing::CountedLease;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 
 // The window the point is over, or a key of no window.
 WindowKey OwnerAt(const WindowStack &stack, double x, double y) {

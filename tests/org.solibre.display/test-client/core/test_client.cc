@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "protocol/app.h"
 
 // The numbers are R49's boxes and the cases' keys.
@@ -24,7 +24,7 @@ namespace {
 using solibre::display::Client;
 using solibre::display::ClientMessage;
 using solibre::display::ClientStep;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 namespace d = solibre::display;
 

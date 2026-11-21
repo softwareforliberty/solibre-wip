@@ -17,7 +17,7 @@
 #include <variant>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "kit/unique_fd.h"
 #include "protocol/worker.h"
 #include "shared/sealed.h"
@@ -30,8 +30,8 @@ namespace {
 
 using solibre::display::Buffers;
 using solibre::display::CoreChannel;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 namespace worker = solibre::display::protocol::worker;
 
 // A buffers over one end of a socket pair, and the other end to read what it

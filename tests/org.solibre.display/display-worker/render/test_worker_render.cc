@@ -13,8 +13,8 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
-#include "../../expect.h"
 #include "../../render/reference.h"
 #include "../../text/font_files.h"
 #include "core/scene_draw.h"
@@ -43,11 +43,11 @@ using solibre::display::Region;
 using solibre::display::SceneTrees;
 using solibre::display::Theme;
 using solibre::display::Variant;
-using solibre::display::testing::Expect;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::display::testing::MemoryFonts;
 using solibre::display::testing::ShippedTheme;
+using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 
 // What the worker draws with: the shipped theme, Inter at the scale, and the

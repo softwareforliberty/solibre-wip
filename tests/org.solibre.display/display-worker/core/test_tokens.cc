@@ -7,8 +7,8 @@
 #include <string>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
-#include "../../expect.h"
 #include "drawing/colour.h"
 #include "drawing/roles.h"
 #include "drawing/theme.h"
@@ -25,10 +25,10 @@ using solibre::display::ResolveFont;
 using solibre::display::ResolveRadius;
 using solibre::display::Theme;
 using solibre::display::Variant;
-using solibre::display::testing::Expect;
 using solibre::display::testing::LightToken;
 using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleThemeText;
+using solibre::testing::Expect;
 
 constexpr Colour kClear{0, 0, 0, 0};
 

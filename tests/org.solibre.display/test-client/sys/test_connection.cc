@@ -16,7 +16,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "../../socket_ends.h"
 #include "../../syscall_faults.h"
 #include "kit/unique_fd.h"
@@ -32,9 +32,9 @@ using solibre::display::Outgoing;
 using solibre::display::SendPacket;
 using solibre::display::testing::Call;
 using solibre::display::testing::Ends;
-using solibre::display::testing::Expect;
 using solibre::display::testing::MakeEnds;
 using solibre::display::testing::SyscallFaults;
+using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 
 Outgoing Encoded(const app::Close &message) {

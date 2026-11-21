@@ -22,18 +22,18 @@
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/child_process.h"
+#include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/scratch_tree.h"
-#include "../../expect.h"
 #include "../../socket_client.h"
 #include "../sys/script.h"
 #include "core/worker.h"
-#include "kit/event_loop.h"
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "sys/buffers.h"
 #include "sys/core_channel.h"
 #include "sys/driver.h"
+#include "sys/loop.h"
 #include "sys/output.h"
 #include "sys/process.h"
 #include "sys/reconnect.h"
@@ -53,7 +53,6 @@ using solibre::display::Loop;
 using solibre::display::Output;
 using solibre::display::PrintLine;
 using solibre::display::Worker;
-using solibre::display::testing::Expect;
 using solibre::display::testing::Is;
 using solibre::display::testing::MakeSocketPair;
 using solibre::display::testing::NextToCore;
@@ -61,6 +60,7 @@ using solibre::display::testing::SendHandshake;
 using solibre::display::testing::SendTo;
 using solibre::display::testing::SocketPair;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
 namespace app = solibre::display::protocol::app;

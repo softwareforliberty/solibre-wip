@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "core/windows.h"
 #include "kit/unique_fd.h"
 #include "protocol/processes.h"
@@ -34,8 +34,8 @@ using solibre::display::StartAppRequest;
 using solibre::display::StartsTestClient;
 using solibre::display::StartsWorker;
 using solibre::display::StartWorkerRequest;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 
 UniqueFd Open() {
   // open is variadic in its C declaration.

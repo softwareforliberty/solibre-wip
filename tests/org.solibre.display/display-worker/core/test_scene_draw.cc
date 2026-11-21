@@ -15,8 +15,8 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
-#include "../../expect.h"
 #include "core/scene_tree.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
@@ -44,13 +44,13 @@ using solibre::display::Theme;
 using solibre::display::Variant;
 using solibre::display::protocol::app::NodeKind;
 using solibre::display::testing::ColourToken;
-using solibre::display::testing::Expect;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::kSampleBodyId;
 using solibre::display::testing::kSampleTitleId;
 using solibre::display::testing::LightToken;
 using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleTheme;
+using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 
 // A window of trees: window 1, 100 by 80, shown.

@@ -18,9 +18,9 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/open_path.h"
 #include "../../../support/cxx/scratch_tree.h"
-#include "../../expect.h"
 #include "drawing/theme.h"
 #include "kit/unique_fd.h"
 
@@ -29,8 +29,8 @@ namespace {
 
 using solibre::display::FontFileSet;
 using solibre::display::FontRef;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 using solibre::testing::ScratchTree;
 
 void Put(const ScratchTree &tree, const std::string &name,

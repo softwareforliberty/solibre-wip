@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "../pixel_leases.h"
 #include "core/pixels.h"
 #include "protocol/worker.h"
@@ -27,7 +27,7 @@ using solibre::display::SyncClock;
 using solibre::display::WorkerState;
 using solibre::display::WorkerTable;
 using solibre::display::testing::CountedLease;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 namespace worker = solibre::display::protocol::worker;
 
 worker::FromWorker Window(std::uint32_t id, int width = 100, int height = 80) {

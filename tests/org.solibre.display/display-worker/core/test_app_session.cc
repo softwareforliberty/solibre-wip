@@ -10,7 +10,7 @@
 #include <string>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "protocol/app.h"
 
 // The numbers are session numbers and versions of the cases.
@@ -20,7 +20,7 @@ namespace {
 using solibre::display::AppSession;
 using solibre::display::protocol::app::FromApp;
 using solibre::display::protocol::app::MessageId;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 
 constexpr std::uint32_t kSession = 4;

@@ -17,8 +17,8 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
-#include "../../expect.h"
 #include "../../standard_error.h"
 #include "../../text/font_files.h"
 #include "core/window_buffers.h"
@@ -41,7 +41,6 @@ using solibre::display::Buffers;
 using solibre::display::CoreChannel;
 using solibre::display::Output;
 using solibre::display::Theme;
-using solibre::display::testing::Expect;
 using solibre::display::testing::Is;
 using solibre::display::testing::MakeSocketPair;
 using solibre::display::testing::MemfdOf;
@@ -49,6 +48,7 @@ using solibre::display::testing::NextToApp;
 using solibre::display::testing::NextToCore;
 using solibre::display::testing::SocketPair;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 namespace worker = solibre::display::protocol::worker;
 

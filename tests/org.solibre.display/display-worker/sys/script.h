@@ -19,8 +19,8 @@
 #include <utility>
 #include <vector>
 
+#include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
-#include "../../expect.h"
 #include "../../socket_io.h"
 #include "../../text/font_files.h"
 #include "drawing/theme.h"
@@ -44,8 +44,8 @@ struct SocketPair {
 
 inline SocketPair MakeSocketPair() {
   std::array<int, 2> fds{};
-  Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds.data()) ==
-         0);
+  solibre::testing::Expect(
+      ::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds.data()) == 0);
   // fcntl is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   ::fcntl(fds[1], F_SETFL, O_NONBLOCK);
@@ -55,9 +55,9 @@ inline SocketPair MakeSocketPair() {
 /// A memfd holding the bytes.
 inline kit::UniqueFd MemfdOf(const std::vector<std::uint8_t> &bytes) {
   kit::UniqueFd fd(::memfd_create("script", MFD_CLOEXEC));
-  Expect(fd.Valid());
-  Expect(::write(fd.Get(), bytes.data(), bytes.size()) ==
-         static_cast<ssize_t>(bytes.size()));
+  solibre::testing::Expect(fd.Valid());
+  solibre::testing::Expect(::write(fd.Get(), bytes.data(), bytes.size()) ==
+                           static_cast<ssize_t>(bytes.size()));
   return fd;
 }
 
@@ -65,9 +65,9 @@ inline kit::UniqueFd MemfdOf(const std::vector<std::uint8_t> &bytes) {
 template <typename Message>
 void SendTo(int fd, const Message &message) {
   auto packet = Encode(message);
-  Expect(packet.has_value());
+  solibre::testing::Expect(packet.has_value());
   if (packet) {
-    Expect(solibre::display::Send(fd, *packet).has_value());
+    solibre::testing::Expect(solibre::display::Send(fd, *packet).has_value());
   }
 }
 
@@ -77,7 +77,7 @@ inline void SendBytes(int fd, const std::vector<std::uint8_t> &bytes) {
   for (const std::uint8_t byte : bytes) {
     packet.bytes.push_back(static_cast<std::byte>(byte));
   }
-  Expect(solibre::display::Send(fd, packet).has_value());
+  solibre::testing::Expect(solibre::display::Send(fd, packet).has_value());
 }
 
 /// The core's side of a worker's handshake on a channel: `hello`, `start`
@@ -92,13 +92,13 @@ inline void SendHandshake(int fd, bool first, std::uint32_t scale = 256,
   }
   const std::string text = ShippedThemeText();
   auto theme = LoadTheme(text);
-  Expect(theme.has_value());
+  solibre::testing::Expect(theme.has_value());
   if (!theme) {
     return;
   }
   const std::vector<FontRef> files = FontFiles(*theme);
   auto sealed = SealText(text);
-  Expect(sealed.has_value());
+  solibre::testing::Expect(sealed.has_value());
   if (!sealed) {
     return;
   }
@@ -121,7 +121,7 @@ inline std::optional<protocol::worker::FromWorker> NextToCore(int fd) {
     return std::nullopt;
   }
   auto message = protocol::worker::DecodeFromWorker(*std::move(packet));
-  Expect(message.has_value());
+  solibre::testing::Expect(message.has_value());
   if (!message) {
     return std::nullopt;
   }
@@ -135,7 +135,7 @@ inline std::optional<protocol::app::FromWorker> NextToApp(int fd) {
     return std::nullopt;
   }
   auto message = protocol::app::DecodeFromWorker(*std::move(packet));
-  Expect(message.has_value());
+  solibre::testing::Expect(message.has_value());
   if (!message) {
     return std::nullopt;
   }

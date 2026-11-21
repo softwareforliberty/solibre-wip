@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-#include "unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 

@@ -20,11 +20,11 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "../../syscall_faults.h"
-#include "kit/event_loop.h"
 #include "kit/unique_fd.h"
 #include "shared/transport.h"
+#include "sys/loop.h"
 
 // The sizes and delays are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
@@ -36,9 +36,9 @@ using solibre::display::Loop;
 using solibre::display::LoopHandler;
 using solibre::display::Outgoing;
 using solibre::display::testing::Call;
-using solibre::display::testing::Expect;
 using solibre::display::testing::SyscallFaults;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 
 struct Pair {
   UniqueFd mine;

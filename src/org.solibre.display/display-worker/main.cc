@@ -10,12 +10,12 @@
 #include <utility>
 
 #include "core/worker.h"
-#include "kit/event_loop.h"
 #include "kit/unique_fd.h"
 #include "shared/runtime_layout.h"
 #include "sys/buffers.h"
 #include "sys/core_channel.h"
 #include "sys/driver.h"
+#include "sys/loop.h"
 #include "sys/output.h"
 #include "sys/process.h"
 #include "sys/reconnect.h"

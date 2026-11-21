@@ -13,9 +13,9 @@
 #include <utility>
 
 #include "core/worker.h"
-#include "kit/event_loop.h"
 #include "kit/unique_fd.h"
 #include "sys/core_channel.h"
+#include "sys/loop.h"
 #include "sys/output.h"
 
 namespace solibre::display {

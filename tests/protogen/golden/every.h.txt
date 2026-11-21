@@ -10,7 +10,7 @@
 #include <variant>
 #include <vector>
 #include "shared/transport.h"
-#include "shared/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display::protocol::every {
 
@@ -20,7 +20,7 @@ inline constexpr std::size_t kMaxSize = 1000;
 
 /// A received memfd and the byte count its message stated.
 struct Memfd {
-  UniqueFd fd;
+  kit::UniqueFd fd;
   std::uint32_t bytes = 0;
 };
 
@@ -62,7 +62,7 @@ struct AllTypes {
   Mode g = Mode::kOnState;
   std::string h;
   std::vector<Rect> i;
-  UniqueFd j;
+  kit::UniqueFd j;
   Memfd k;
 };
 

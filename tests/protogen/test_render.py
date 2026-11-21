@@ -38,7 +38,7 @@ interface "every" version=1 max-size=1000 {
 }
 """
 ALLOWED = re.compile(
-    r'#include (<[a-z_]+>|"shared/(unique_fd|transport)\.h"|"every\.h")'
+    r'#include (<[a-z_]+>|"(shared/transport|kit/unique_fd)\.h"|"every\.h")'
 )
 
 
@@ -101,7 +101,7 @@ def test_the_header_holds_the_constants_enums_and_plain_structs() -> None:
         "Mode g = Mode::kOnState;",
         "std::string h;",
         "std::vector<Rect> i;",
-        "UniqueFd j;",
+        "kit::UniqueFd j;",
         "Memfd k;",
         "struct Memfd {",
         "struct Empty {",

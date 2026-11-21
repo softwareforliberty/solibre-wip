@@ -16,7 +16,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "../../service_packets.h"
 #include "../fake_ops.h"
 #include "helper-common/sys/serve.h"
@@ -28,10 +28,10 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::display::testing::Expect;
 using solibre::display::testing::GarbageReceived;
 using solibre::display::testing::IncomingFrom;
 using solibre::display::testing::ReadAs;
+using solibre::testing::Expect;
 namespace devices = solibre::display::protocol::devices;
 using solibre::display::DeviceService;
 using solibre::display::FakeOps;

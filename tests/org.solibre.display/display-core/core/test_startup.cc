@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 
 // The times are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -17,7 +17,7 @@ namespace {
 
 using solibre::display::ReadStartupFile;
 using solibre::display::StartupQueue;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 
 std::string Problem(std::string_view text) {
   const auto read = ReadStartupFile(text);

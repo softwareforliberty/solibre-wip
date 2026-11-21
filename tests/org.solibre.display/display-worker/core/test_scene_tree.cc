@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "drawing/geometry.h"
 #include "protocol/app.h"
 
@@ -32,7 +32,7 @@ using solibre::display::UnitRect;
 using solibre::display::Window;
 using solibre::display::protocol::app::FromApp;
 using solibre::display::protocol::app::NodeKind;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 
 // One of the app's messages, with the fields a case cares about.

@@ -516,13 +516,13 @@ static void says_the_config_server_keeps_failing_at_the_third_quick_end(void)
 {
 	fresh();
 	services_started(&svc, SERVICE_CONFIG, 1, 0);
-	CHECK(services_step_ended(&pid1, &svc, 1, 10));
+	CHECK(services_step_ended(&pid1, &svc, 1, 0, 10));
 	services_started(&svc, SERVICE_CONFIG, 2, 1000);
-	CHECK(services_step_ended(&pid1, &svc, 2, 1010));
+	CHECK(services_step_ended(&pid1, &svc, 2, 0, 1010));
 	CHECK_STR(fake.said, "");
 	services_started(&svc, SERVICE_CONFIG, 3, 3000);
 
-	CHECK(services_step_ended(&pid1, &svc, 3, 3010));
+	CHECK(services_step_ended(&pid1, &svc, 3, 0, 3010));
 
 	CHECK_STR(fake.said, CONFIG_KEEPS_FAILING);
 	/* It fails no group: it is started again, after a longer wait. */

@@ -21,10 +21,10 @@
 #include <variant>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/failed_with.h"
 #include "../../../support/cxx/open_path.h"
 #include "../../../support/cxx/scratch_tree.h"
-#include "../../expect.h"
 #include "forked_helper.h"
 #include "helper_scenes.h"
 #include "kit/clock.h"
@@ -48,9 +48,9 @@ using solibre::display::GreetsThen;
 using solibre::display::GreetsThenRunsOn;
 using solibre::display::HelperBody;
 using solibre::display::HelperChange;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
 using solibre::testing::DescriptorFlags;
+using solibre::testing::Expect;
 using solibre::testing::FailedWith;
 using solibre::testing::OpenPath;
 using solibre::testing::RunTreeCases;

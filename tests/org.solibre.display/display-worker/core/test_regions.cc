@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "core/scene_tree.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -22,7 +22,7 @@ namespace {
 using solibre::display::RegionTracker;
 using solibre::display::SceneTrees;
 using solibre::display::protocol::app::RegionKind;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 namespace worker = solibre::display::protocol::worker;
 

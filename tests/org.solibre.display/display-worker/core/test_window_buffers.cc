@@ -8,7 +8,7 @@
 #include <optional>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "drawing/geometry.h"
 
 // The numbers are the cases' sizes and buffer ids.
@@ -18,7 +18,7 @@ namespace {
 using solibre::display::PixelRect;
 using solibre::display::Region;
 using solibre::display::WindowBuffers;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 
 constexpr PixelRect kSize{0, 0, 100, 80};
 

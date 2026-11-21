@@ -911,7 +911,7 @@ backdate_identities_stamp() {
   run build
   no_steps
   backdate_identities_stamp
-  sed -i 's/uid=102 gid=102/uid=104 gid=102/' config/identities.kdl
+  sed -i 's/uid=102 gid=102/uid=105 gid=102/' config/identities.kdl
 
   run build
 

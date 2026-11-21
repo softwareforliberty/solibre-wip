@@ -826,6 +826,7 @@ static void the_earliest_wait_among_the_rows_is_given(void)
 static void the_core_waits_for_the_helpers_restart_whatever_its_own_wait(void)
 {
 	init_display();
+	services_started(&svc, PROCESS, PROCESS_PID, 0);
 	services_started(&svc, CORE, CORE_PID, 0);
 	services_started(&svc, DEVICE, DEVICE_PID, 5000);
 	CHECK(ends(CORE_PID, 5000));

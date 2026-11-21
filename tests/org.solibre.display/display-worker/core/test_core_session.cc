@@ -16,7 +16,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "core/worker_output.h"
 #include "drawing/theme.h"
 #include "fake_output.h"
@@ -32,8 +32,8 @@ using solibre::display::CoreSession;
 using solibre::display::Variant;
 using solibre::display::WorkerOutput;
 using solibre::display::protocol::worker::FromCore;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 namespace worker = solibre::display::protocol::worker;
 
 using solibre::display::testing::FakeWorkerOutput;

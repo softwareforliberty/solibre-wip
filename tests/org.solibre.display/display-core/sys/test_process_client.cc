@@ -26,10 +26,10 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/failed_with.h"
 #include "../../../support/cxx/open_path.h"
 #include "../../../support/cxx/scratch_tree.h"
-#include "../../expect.h"
 #include "core/process_queue.h"
 #include "forked_helper.h"
 #include "helper_scenes.h"
@@ -57,8 +57,8 @@ using solibre::display::ProcessEvent;
 using solibre::display::Reached;
 using solibre::display::StartsTestClient;
 using solibre::display::StartsWorker;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 using solibre::testing::FailedWith;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;

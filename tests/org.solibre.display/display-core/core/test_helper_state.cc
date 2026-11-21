@@ -10,7 +10,7 @@
 #include <optional>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 
 // The times are in milliseconds and the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -19,7 +19,7 @@ namespace {
 using solibre::display::HelperEnd;
 using solibre::display::HelperState;
 using solibre::display::JudgeEnd;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 using Ended = solibre::display::HelperState::EndedAs;
 
 void TestAnEndAfterStoppingIsAStopWhateverTheProcessDid() {

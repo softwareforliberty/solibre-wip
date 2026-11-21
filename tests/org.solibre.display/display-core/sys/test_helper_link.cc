@@ -17,8 +17,8 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/scratch_tree.h"
-#include "../../expect.h"
 #include "helper_scenes.h"
 #include "kit/unique_fd.h"
 #include "listening_helper.h"
@@ -40,8 +40,8 @@ using solibre::display::ListeningHelper;
 using solibre::display::OpenDescriptorCount;
 using solibre::display::ReadFrom;
 using solibre::display::StoppingPacket;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
 

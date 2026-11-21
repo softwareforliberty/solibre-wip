@@ -12,8 +12,8 @@
 #include <set>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../allow_list_checks.h"
-#include "../../expect.h"
 
 // The request numbers are the kernel's, with C-style casts.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-pro-type-cstyle-cast,hicpp-signed-bitwise)
@@ -24,8 +24,8 @@ using solibre::display::kAllowList;
 using solibre::display::kArgRules;
 using solibre::display::kForbidden;
 using solibre::display::testing::Allows;
-using solibre::display::testing::Expect;
 using solibre::display::testing::Forbids;
+using solibre::testing::Expect;
 
 void TestEachClassR6NamesIsForbidden() {
   for (const int call :

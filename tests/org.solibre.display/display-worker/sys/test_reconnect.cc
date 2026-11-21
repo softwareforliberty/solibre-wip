@@ -15,8 +15,8 @@
 #include <utility>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/scratch_tree.h"
-#include "../../expect.h"
 #include "../../socket_client.h"
 #include "kit/unique_fd.h"
 
@@ -27,8 +27,8 @@ namespace {
 using solibre::display::AcceptCore;
 using solibre::display::BindReconnect;
 using solibre::display::ConnectWithLimit;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
 

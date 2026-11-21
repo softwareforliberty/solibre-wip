@@ -23,7 +23,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "../../service_packets.h"
 #include "core/messages.h"
 #include "helper-common/sys/serve.h"
@@ -37,8 +37,8 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 namespace {
 
-using solibre::display::testing::Expect;
 using solibre::display::testing::GarbageReceived;
+using solibre::testing::Expect;
 namespace processes = solibre::display::protocol::processes;
 using solibre::display::Ids;
 using solibre::display::Incoming;

@@ -10,8 +10,8 @@
 #include <set>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../allow_list_checks.h"
-#include "../../expect.h"
 
 // The call numbers are the kernel's.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -20,7 +20,7 @@ namespace {
 using solibre::display::kAllowList;
 using solibre::display::kArgRules;
 using solibre::display::testing::Allows;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 
 void TestNoIoctlIsAllowedAndItIsForbidden() {
   Expect(!Allows(kAllowList, SYS_ioctl));

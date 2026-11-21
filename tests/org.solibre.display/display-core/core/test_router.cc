@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "core/decorations.h"
 #include "core/input_events.h"
 #include "core/windows.h"
@@ -36,7 +36,7 @@ using solibre::display::ToCard;
 using solibre::display::ToWorker;
 using solibre::display::WindowKey;
 using solibre::display::WindowStack;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 namespace worker = solibre::display::protocol::worker;
 
 // A stack with one window and a router over it.

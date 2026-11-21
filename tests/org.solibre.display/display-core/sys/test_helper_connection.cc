@@ -22,9 +22,9 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/failed_with.h"
 #include "../../../support/cxx/scratch_tree.h"
-#include "../../expect.h"
 #include "forked_helper.h"
 #include "helper_scenes.h"
 #include "kit/unique_fd.h"
@@ -51,8 +51,8 @@ using solibre::display::HelperConnection;
 using solibre::display::HelperLink;
 using solibre::display::OpenDescriptorCount;
 using solibre::display::Reached;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 using solibre::testing::FailedWith;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;

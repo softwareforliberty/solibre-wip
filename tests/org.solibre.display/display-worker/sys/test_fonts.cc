@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "kit/unique_fd.h"
 
 // The contents are the cases' own.
@@ -20,8 +20,8 @@
 namespace {
 
 using solibre::display::DescriptorFonts;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 
 // A memfd holding the text.
 UniqueFd FileHolding(const std::string &text) {

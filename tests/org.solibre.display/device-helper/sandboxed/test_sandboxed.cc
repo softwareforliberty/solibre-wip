@@ -36,9 +36,9 @@
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/child_process.h"
+#include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/scratch_tree.h"
 #include "../../capability_status.h"
-#include "../../expect.h"
 #include "../../socket_client.h"
 #include "../../socket_io.h"
 #include "helper-common/sys/files.h"
@@ -77,8 +77,8 @@ using solibre::display::SandboxFolders;
 using solibre::display::Serve;
 using solibre::display::ServeEnd;
 using solibre::display::WatchStop;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
 

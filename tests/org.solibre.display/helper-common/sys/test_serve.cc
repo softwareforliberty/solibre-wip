@@ -23,8 +23,8 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/scratch_tree.h"
-#include "../../expect.h"
 #include "../../socket_client.h"
 #include "../../socket_io.h"
 #include "helper-common/sys/signals.h"
@@ -49,8 +49,8 @@ using solibre::display::ServeEnd;
 using solibre::display::Service;
 using solibre::display::TakeStop;
 using solibre::display::WatchStop;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
 

@@ -74,7 +74,7 @@ bool DropsTo(std::uint64_t kept, Drop drop) {
 /// state the test needs, which shows nothing and says so.
 template <typename Body>
 void CheckInChild(Body body) {
-  const int status = RunInChild(body);
+  const int status = solibre::testing::RunInChild(body);
   if (status == kCannotStart) {
     std::puts("skipped: the process cannot be put in its state");
     return;

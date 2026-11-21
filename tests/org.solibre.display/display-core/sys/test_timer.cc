@@ -9,7 +9,7 @@
 #include <utility>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 
 // The times are the cases' own, in milliseconds; the poll names come from
 // the headers behind <poll.h>.
@@ -17,7 +17,7 @@
 namespace {
 
 using solibre::display::Timer;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 
 // Whether the descriptor is readable within `within_ms`.
 bool ReadableWithin(int fd, int within_ms) {

@@ -12,7 +12,7 @@
 #include <optional>
 #include <utility>
 
-#include "expect.h"
+#include "../support/cxx/expect.h"
 #include "kit/unique_fd.h"
 #include "shared/transport.h"
 #include "socket_io.h"
@@ -26,7 +26,7 @@ inline constexpr std::size_t kLargestPacket = 512;
 /// have succeeded.
 inline Incoming IncomingFrom(
     const std::expected<Outgoing, EncodeError> &encoded) {
-  Expect(encoded.has_value());
+  solibre::testing::Expect(encoded.has_value());
   Incoming incoming;
   if (encoded) {
     incoming.bytes = encoded->bytes;
@@ -46,13 +46,13 @@ inline Incoming GarbageReceived() {
 /// when none arrives.
 inline std::optional<Incoming> ReceivedByTheCore(const Outgoing &sent) {
   std::array<int, 2> pair{};
-  Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair.data()) ==
-         0);
+  solibre::testing::Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC,
+                                        0, pair.data()) == 0);
   const kit::UniqueFd helper(pair[0]);
   const kit::UniqueFd core(pair[1]);
-  Expect(Send(helper.Get(), sent).has_value());
+  solibre::testing::Expect(Send(helper.Get(), sent).has_value());
   auto received = ReceivePacket(core.Get(), kLargestPacket);
-  Expect(received.has_value());
+  solibre::testing::Expect(received.has_value());
   return received;
 }
 

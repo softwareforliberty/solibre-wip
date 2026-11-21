@@ -12,7 +12,7 @@
 #include <string>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "../../socket_ends.h"
 #include "../../standard_error.h"
 #include "core/client.h"
@@ -28,9 +28,9 @@ namespace {
 using solibre::display::Client;
 using solibre::display::SendPacket;
 using solibre::display::testing::Ends;
-using solibre::display::testing::Expect;
 using solibre::display::testing::MakeEnds;
 using solibre::display::testing::WrittenToStandardError;
+using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 
 constexpr int kSwatchFd = 41;

@@ -8,8 +8,8 @@
 #include <cstddef>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
-#include "../../expect.h"
 #include "core/windows.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
@@ -32,10 +32,10 @@ using solibre::display::PixelRect;
 using solibre::display::RectF;
 using solibre::display::Variant;
 using solibre::display::Window;
-using solibre::display::testing::Expect;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleTheme;
+using solibre::testing::Expect;
 
 // The sample theme's window-title font: its place among the sorted tokens.
 constexpr std::size_t kWindowTitleId = 2;

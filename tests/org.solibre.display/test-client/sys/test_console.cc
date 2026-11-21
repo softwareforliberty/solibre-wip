@@ -7,15 +7,15 @@
 #include <cerrno>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "../../standard_error.h"
 
 namespace {
 
 using solibre::display::FailureText;
 using solibre::display::PrintLine;
-using solibre::display::testing::Expect;
 using solibre::display::testing::WrittenToStandardError;
+using solibre::testing::Expect;
 
 void TestAFailureNamesWhatFailedAndWhy() {
   Expect(FailureText("connect", ENOENT) ==

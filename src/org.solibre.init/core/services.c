@@ -71,7 +71,6 @@ static bool group_runs(const struct services *s, size_t group)
 static long long wait_for(const struct services *s, size_t row,
 			  long long now_ms)
 {
-	const struct service_rule *rule = &s->rules[row];
 	const struct service_proc *p = &s->procs[row];
 	long long due = 0;
 

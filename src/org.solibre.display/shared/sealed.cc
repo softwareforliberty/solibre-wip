@@ -11,7 +11,7 @@
 #include <string_view>
 #include <utility>
 
-#include "unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 

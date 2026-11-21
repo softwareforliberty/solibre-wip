@@ -20,10 +20,10 @@
 #include <utility>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/failed_with.h"
 #include "../../../support/cxx/open_path.h"
 #include "../../../support/cxx/scratch_tree.h"
-#include "../../expect.h"
 #include "kit/unique_fd.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -32,9 +32,9 @@ namespace {
 using solibre::display::AcceptApp;
 using solibre::display::AppConnection;
 using solibre::display::BindAppSocket;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
 using solibre::testing::DescriptorFlags;
+using solibre::testing::Expect;
 using solibre::testing::FailedWith;
 using solibre::testing::ScratchTree;
 

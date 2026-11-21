@@ -15,7 +15,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "fake_output.h"
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
@@ -26,9 +26,9 @@
 namespace {
 
 using solibre::display::Worker;
-using solibre::display::testing::Expect;
 using solibre::display::testing::FakeWorkerOutput;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 namespace worker = solibre::display::protocol::worker;
 

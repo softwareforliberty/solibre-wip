@@ -9,7 +9,7 @@
 #include <string>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "core/windows.h"
 
 // The places, sizes and times are the cases' own.
@@ -20,7 +20,7 @@ using solibre::display::WindowKey;
 using solibre::display::WindowRecord;
 using solibre::display::WindowStack;
 using solibre::display::WorkerId;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 
 std::int32_t PidOf(const solibre::display::Window &window) {
   return window.worker == 0 ? 0

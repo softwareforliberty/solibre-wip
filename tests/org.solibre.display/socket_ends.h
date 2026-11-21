@@ -7,7 +7,7 @@
 
 #include <array>
 
-#include "expect.h"
+#include "../support/cxx/expect.h"
 #include "kit/unique_fd.h"
 
 namespace solibre::display::testing {
@@ -20,8 +20,8 @@ struct Ends {
 /// A socket pair of the kind the client and its worker talk over.
 inline Ends MakeEnds() {
   std::array<int, 2> fds{};
-  Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds.data()) ==
-         0);
+  solibre::testing::Expect(
+      ::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds.data()) == 0);
   return {kit::UniqueFd(fds[0]), kit::UniqueFd(fds[1])};
 }
 

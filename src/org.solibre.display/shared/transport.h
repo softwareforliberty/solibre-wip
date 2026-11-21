@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-#include "unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::display {
 

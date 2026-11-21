@@ -30,10 +30,10 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/failed_with.h"
 #include "../../../support/cxx/open_path.h"
 #include "../../../support/cxx/scratch_tree.h"
-#include "../../expect.h"
 #include "../../socket_io.h"
 #include "core/display_model.h"
 #include "core/pixels.h"
@@ -63,9 +63,9 @@ using solibre::display::StartsWorker;
 using solibre::display::WorkerChannels;
 using solibre::display::WorkerEvents;
 using solibre::display::WorkerId;
-using solibre::display::testing::Expect;
 using solibre::kit::EventLoop;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 using solibre::testing::FailedWith;
 using solibre::testing::ScratchTree;
 namespace processes = solibre::display::protocol::processes;

@@ -14,8 +14,8 @@
 #include <string>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/scratch_tree.h"
-#include "../../expect.h"
 #include "kit/unique_fd.h"
 #include "shared/transport.h"
 
@@ -27,8 +27,8 @@ using solibre::display::BindHelperSocket;
 using solibre::display::ConnectTo;
 using solibre::display::Listen;
 using solibre::display::SocketError;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
 

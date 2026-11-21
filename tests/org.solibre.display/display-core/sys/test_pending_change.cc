@@ -7,12 +7,12 @@
 #include <string>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 
 namespace {
 
 using solibre::display::Note;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 
 void TestAnEmptyProblemTakesTheText() {
   std::string problem;

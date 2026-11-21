@@ -22,8 +22,8 @@
 #include <vector>
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/scratch_tree.h"
-#include "../../expect.h"
 #include "helper-common/sys/socket.h"
 #include "kit/unique_fd.h"
 #include "shared/runtime_layout.h"
@@ -38,8 +38,8 @@ using solibre::display::LayoutIds;
 using solibre::display::MakeRuntimeFolder;
 using solibre::display::RuntimeFolderError;
 using solibre::display::RuntimeLayout;
-using solibre::display::testing::Expect;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
 

@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "../../../support/check.h"
-#include "../../expect.h"
+#include "../../../support/cxx/expect.h"
 #include "core/windows.h"
 
 // The times and counts are the cases' own.
@@ -18,7 +18,7 @@ namespace {
 
 using solibre::display::AppId;
 using solibre::display::AppTable;
-using solibre::display::testing::Expect;
+using solibre::testing::Expect;
 
 // A new app, which the table must have room for.
 AppId NewApp(AppTable &table) {
