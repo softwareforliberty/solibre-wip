@@ -1,0 +1,1018 @@
+# Spec: toolkit-demo
+
+## Summary
+
+The GUI completes milestone M1 of `docs/architecture/gui.md`: the widget
+toolkit `org.solibre.toolkit`, and the demo app `org.solibre.demo` built on
+it. Each scene worker gains a flexbox-like layout, multi-line text with
+line breaking, bidi and font fallback, server-side visual states, keyboard
+focus, scrolling with a draggable scroll bar and on-demand list rows,
+transitions and timed animations, and the editing of single-line text
+fields. The core gains window resizing, scroll events, key repeat, cursor
+shapes and a mark for an app that stops answering. All of it runs in the
+worker without the app, so a frozen app's button still lights up, its
+field still takes typing, its list still scrolls and its window still
+resizes and reflows. The native tests (R69) prove all of it; the smoke
+freeze test proves that a frozen app's button still reacts, its field
+still takes typing and its list still scrolls, and its not-responding mark
+and its kill. The text clipboard
+leaves M1 for a later task of its own (R1). The users are app authors, through the toolkit and its docs, the
+desktop and later GUI tasks, and the developer through `make run` and
+`make smoke-test`.
+
+## Scope
+
+**In scope:**
+
+- `docs/architecture/gui.md`, changed first (R1) and settled last (R2).
+- `src/org.solibre.display/`: the `app`, `worker` and `processes`
+  interfaces' version 2,
+  the worker's layout, text, states, focus, editing, scrolling, scroll bars,
+  lists and animations, the core's resizing, scroll events, key repeat, cursors and
+  not-responding mark, the process helper's start of the demo, the theme,
+  the startup file, and the test client's port to version 2.
+- `src/org.solibre.toolkit/` and `src/org.solibre.demo/`, new bundles.
+- The line-breaking and bidi libraries (R7), vendored as gui-toolchain's.
+- Component docs and their `docs/README.md` entries (R66, R76), the
+  Makefile, `scripts/check`, `scripts/audit`, the smoke test, the tests,
+  references and fuzz seeds under `tests/`, the README, and the edits to
+  earlier specs that R68 names.
+
+**Out of scope:**
+
+- The text clipboard, which comes in a later task of its own (R1), and
+  drag and drop.
+- The declarative layer over the toolkit's widgets, a later task (R51).
+- M2: bindings, input methods and core crash survival.
+- Multi-line text areas, undo, rich text, and an app-controlled text model.
+- Horizontal scrolling and scroll bars, rubber-band overscroll, and
+  selection of list rows.
+- Painting colour emoji (COLRv1), right-to-left mirroring of layouts, and
+  localising the demo's strings.
+- The core's window-level animations (opening, closing, minimising), a
+  reduced-motion setting, snapping, tiling, minimising, and more than one
+  screen.
+- The desktop, its launcher and the manifest format beyond R4's three
+  properties; starting apps other than the demo and the test client.
+- Loading another theme or changing the scale while running.
+- The screen-reader API; roles and labels are carried, not read (R27).
+
+## Definitions
+
+- **gui.md, display-core, scene-workers, seat-helper-split, gui-toolchain,
+  filesystem-hierarchy, process-identities, console-shell, config-server:**
+  as display-core defines them; "scene-workers R31" is its R31.
+- **Core, worker, test client, process helper, app socket, app connection,
+  core channel, window, content box, frame, unresponsive, protocol error,
+  sync, scale, device pixel, logical unit, variant, offline match, screen
+  match, the card, the record (`core/windows`), sealed buffer, started
+  process:** as those specs define them.
+- **Toolkit:** the library `org.solibre.toolkit`. **Demo:** the app
+  `org.solibre.demo`. **App:** a process connected to the app socket.
+- **Control:** a node of kind `button`, `field` or `list`
+  ([Scene nodes](#scene-nodes)). **Focusable:** an enabled `button` or
+  `field`.
+- **States:** a control is `disabled` while its `enabled` is false;
+  `pressed` from a left press on it (for a button, also Space or Enter
+  while it has focus) until the release; `hover` while the pointer is over its box and no other
+  window or control holds the pointer (scene-workers R38); `focus` while it
+  is its window's focused control and the window has keyboard focus.
+- **Grapheme, segment, word:** an extended grapheme cluster and a word
+  segment, by Unicode's UAX #29 boundaries as the line-breaking library
+  gives them (R7); a word is a segment holding a letter or digit (General
+  Category L or N); other segments, such as spaces and punctuation, are
+  not words.
+- **Edit:** a change to a field's text that the worker made from input
+  (R33 to R36). Each field's edits are numbered from 1 by its **serial**.
+- **Ping:** the worker's `ping <n>` to its app, **answered** by `pong <n>`.
+- **Not responding:** the state of an app with a ping unanswered for 5
+  seconds (R48). It differs from scene-workers' unresponsive, which is the
+  worker's or the app's end.
+- **Thumb:** the part of a scroll or list node's indicator (R40) or scroll
+  bar (R72) that shows its offset: as long as the node's height times the
+  share of its content shown, at least 24 units, with its top below the
+  node's top by the node's height less the thumb's length, times the
+  offset, divided by the content's height less the node's.
+- **Motion duration:** a duration the theme gives through a role
+  ([Theme additions](#theme-additions)).
+- **Boot 1, boot 2:** the smoke test's first boot, at 1280 × 800 and scale
+  1, and its second, at 2560 × 1600 and scale 2 (display-core R43).
+
+## Requirements
+
+### Documents first
+
+- **R1:** The task's first commit changes only gui.md, and is made before
+  any other change of the task: Task sequence row 5's Delivers drops "the
+  clipboard", and the table gains no row; M1's "basic typing and the text
+  clipboard" becomes "basic typing and editing"; and Protocol's "The text
+  clipboard is in M1." becomes "The text clipboard comes later, in a task
+  of its own.", the sentence on drag and drop staying as it is.
+- **R2:** At the end of the task, gui.md also says: the not-responding
+  timeout is 5 seconds, with the mark of [Decorations](#decorations), and
+  its Open items line goes; "Text and fonts" names R7's libraries; M1's
+  demo line lists [Demo window](#demo-window)'s parts in a resizable
+  window; and "Scene and theme model" says layout follows R12.
+
+### Bundles and starting the demo
+
+- **R3:** The toolkit is a shared library in the library bundle
+  `org.solibre.toolkit`, ABI 0, built from `src/org.solibre.toolkit/` with
+  gui-toolchain's flags, linking only musl and the C++ runtime. It meets
+  gui-toolchain R40 as `display-worker` does, and its bundle gui-toolchain
+  R35.
+- **R4:** The demo is the program `demo` in the built-in app bundle
+  `/system/current/applications/demo.app/`, built from
+  `src/org.solibre.demo/`, linking the toolkit, and meets gui-toolchain
+  R40. Its `manifest.kdl` holds
+  one node, `app id="org.solibre.demo" name="Demo" entry="demo"`; nothing
+  reads it at run time in M1, and the gate checks it parses with our KDL
+  parser and that `entry` names the program.
+- **R5:** The startup file (scene-workers' [Startup file](../scene-workers/spec.md#startup-file))
+  also takes the node `app "org.solibre.demo"`, at most once and counted
+  in its at most 8 nodes; an `app` node with any other argument makes the
+  file invalid (`invalid startup file`). The core
+  starts it as R20 there starts a test client, through `start-app` with
+  `program` `demo`. The shipped `startup.kdl` holds only that node.
+- **R6:** The process helper's `start-app` ([Process interface](#process-interface))
+  takes `program`: `test-client` starts the test client with its title, as
+  scene-workers R10 says, and an empty `title` with it gives `EINVAL`;
+  `demo` starts `/system/current/applications/demo.app/demo` as `app` (a
+  started process) with no argument, and a non-empty `title` with it gives
+  `EINVAL`. It starts no other program.
+- **R7:** libunibreak (line, word and grapheme breaks) and SheenBidi (bidi)
+  are vendored pristine as [Vendored libraries](#vendored-libraries) says,
+  each fetched as gui-toolchain R7 says and verified by SHA-256, built from
+  source with the toolchain as a shared library in its own library bundle
+  with its licence files, and linked by the worker only. gui-toolchain R10,
+  R34, R35 and R40 hold for them.
+
+### App interface version 2
+
+- **R8:** The `app`, `worker` and `processes` interfaces become version 2,
+  the only version each side speaks, with the messages of
+  [App interface](#app-interface), [Worker interface](#worker-interface)
+  and [Process interface](#process-interface). scene-workers' and
+  seat-helper-split's rules for version 1 hold for version 2 unless this
+  spec changes them.
+- **R9:** The test client speaks version 2 and answers each `ping` with its
+  `pong`. Its window is created with
+  `resizable` false, its root has `direction` `none`, and it draws exactly
+  as scene-workers' [Test client window](../scene-workers/spec.md#test-client-window)
+  says, so the references of boot 1 are unchanged.
+- **R10:** The worker keeps the node kinds and properties of
+  [Scene nodes](#scene-nodes), and holds the [Tree rules](#tree-rules) and
+  [Limits](#limits) added here as scene-workers R24 and R32 hold theirs.
+
+### Layout
+
+- **R11:** At each commit or resize, the worker lays out each
+  window whose tree or size changed before it draws, and redraws only the
+  nodes whose box, properties or state changed, as scene-workers R26 and
+  R27 say.
+- **R12:** A box with `direction` `row` or `column` places its children as
+  CSS Flexible Box Layout Level 1 does for a flex container with
+  `flex-wrap: nowrap` and the properties of
+  [Layout properties](#layout-properties), mapped as that table says. With
+  `direction` `none`, each child is placed at its `x` and `y`, measured from
+  the box's top-left inside its padding, at its `width` and `height`,
+  `auto` taking its content size, as version 1 did.
+- **R13:** A node's content size, which `auto` takes, is, by kind:
+  - a box or button of `direction` `row` or `column`: CSS's max-content
+    size of its children, gaps and padding;
+  - a box or button of `direction` `none`: the furthest right and bottom
+    edges of its children (R12), plus its padding on all four sides;
+  - a `scroll` or `list`: its padding alone;
+  - a `text`: its widest line's advance by its lines' total height, each
+    line as high as its font's ascender less its descender; with `wrap`
+    `words`, its height follows the width layout gives it (R16). An empty
+    text has one line's height and no width;
+  - a `field`: its placeholder's advance by one line of its font, plus its
+    padding;
+  - a `surface`: its pixels' width and height in units, 0 by 0 with none;
+    a `region`: 0 by 0.
+
+  A text's lines are centred on its box's height, as version 1's one line
+  was, or start at its top when they are taller than it; each line's
+  baseline is its font's ascender below the line's top. A field's line is
+  centred on its box less its padding.
+- **R14:** Positions and sizes are computed in logical units and drawn at
+  the scale with each box's edges rounded to the nearest device pixel,
+  halves up, so two touching boxes never overlap or leave a gap.
+- **R15:** A child that overflows its box draws outside it unless the box
+  has `clip`; the window clips everything to the content box.
+
+### Text
+
+- **R16:** With `wrap` `words`, a text breaks its lines only at the
+  line-break opportunities of UAX #14, and at mandatory breaks (U+000A and
+  the others UAX #14 names). A run between two opportunities that is wider
+  than the line breaks between graphemes. With `wrap` `none`, only mandatory breaks start new lines.
+- **R17:** A text with `max-lines` n > 0 shows at most n lines. With
+  `overflow` `ellipsis`, a text cut by `max-lines` or by its box's width
+  ends its last shown line with `…` (U+2026) after the last whole grapheme
+  that leaves room for it; with `clip`, it is clipped to its box.
+- **R18:** Each paragraph is ordered by UAX #9, its base direction that of
+  its first strong character (left to right when it has none). `align`
+  `start` and `end` mean the left and right edges of a left-to-right
+  paragraph and the right and left of a right-to-left one; `centre` centres
+  each line.
+- **R19:** Each grapheme is drawn in the first font of its node's font, then
+  the theme's `fallback` fonts in order ([Theme additions](#theme-additions)),
+  that maps every code point of it, a fallback at the node's font's size
+  and weight; with none, in the node's font (its `.notdef`). Runs of one font, script and direction are shaped together by
+  HarfBuzz. A grapheme that only Noto Color Emoji maps keeps that font's
+  advance and draws nothing.
+
+### Visual states and focus
+
+- **R20:** A node that is a control or lies inside one resolves each colour
+  role `R` it names, at drawing time, as the first of `R.disabled`,
+  `R.pressed`, `R.hover` and `R.focus` that the theme defines and whose
+  state the control is in, else `R`. A role nested in two controls follows
+  the innermost. The [Tokens](#tokens) order then applies to the role
+  found.
+- **R21:** A left press on an enabled button sends `region` `pressed`; its
+  release sends `released`, then `clicked` when the pointer is still over
+  the button. While the press holds and the pointer is off the button, it
+  is not `pressed`. A disabled control sends nothing and takes no focus. A
+  press whose control is removed or disabled before its release sends
+  nothing more.
+- **R22:** A left press on a field focuses it. A press on a button doesn't
+  move the focus. A press on neither, in the content box, leaves the focus
+  where it was.
+- **R23:** Tab moves the focus to the next focusable node in tree order,
+  Shift+Tab to the previous, each wrapping round; from no focus, Tab goes to
+  the first and Shift+Tab to the last. When a window first gains keyboard
+  focus, its first field in tree order, if any, takes the focus. When the
+  focused control is removed (a dropped list row included) or disabled,
+  the window has no focused control until a press or Tab gives it one.
+- **R24:** A focused control has a ring drawn 2 units outside its box, 2
+  units wide, in `focus.ring`, following its radius plus 2.
+- **R25:** Space or Enter on a focused button presses it until that key's
+  release, sending `pressed` at the key's press, and `released` and
+  `clicked` at its release, as a pointer click does. Enter on a focused
+  field sends `submitted`.
+- **R26:** These keys are taken, and don't go to the app as `key`, nor do
+  their repeats and releases: Tab and Shift+Tab in a window with a
+  focusable node; on a focused field, printable text (R30), Enter and
+  [Field keys](#field-keys); on a focused button, Space and Enter. Every
+  other key goes to the app.
+- **R27:** Every node's `role` is one of [Accessibility roles](#accessibility-roles)
+  or empty; another is a protocol error. The toolkit sets every widget's
+  role and its label as that table says.
+
+### Text editing
+
+- **R28:** A focused field shows a caret, 1 unit wide and as high as its
+  font's line, in `field.caret`, at the edge of the grapheme it follows in
+  visual order. The caret is shown for 500 ms and hidden for 500 ms in turn
+  while the window has keyboard focus, starting shown when the field takes
+  the focus, and stays shown, until the next key or pointer event to the
+  window, once 10 seconds have passed since the later of the last such
+  event and the field taking the focus.
+- **R29:** A selection is drawn behind its text in `field.selection`. Typing
+  replaces the selection. Any edit or caret move without Shift clears it.
+- **R30:** A key press whose text is printable (display-core R23's rule)
+  inserts that text at the caret, unless the field would then hold more
+  than its `max-length` code points or 1,024 bytes, when nothing changes.
+- **R31:** The keys of [Field keys](#field-keys) act as that table says,
+  each moving by graphemes in logical order; Shift with a move extends the
+  selection from where it began.
+- **R32:** A left press in a field puts the caret at the grapheme boundary
+  nearest the pointer; moving with the button held selects from there to the
+  boundary nearest the pointer; a second press within 500 ms and 4 units of
+  the first selects the segment under it, a word or not; Shift with a
+  press extends the
+  selection to the boundary nearest the pointer.
+- **R33:** A field whose text is wider than its box scrolls it sideways, the
+  least it must, to keep the caret inside the box less its padding.
+- **R34:** Each edit is shown in the next frame without the app. The worker
+  then sends `edited` with the field's whole text and the edit's serial.
+  While the app connection can't take it, the worker keeps only the newest
+  `edited` of each field, and sends it once the connection can.
+- **R35:** A `set-field` whose `seen` is the field's latest serial (or 0
+  while it has had no edit) sets its text, putting the caret at the end and
+  clearing the selection when the text differs; with an older `seen`, its
+  `text` is ignored and its other properties apply, the field keeping its
+  text even past a lower `max-length`. A newer `seen` is a protocol error.
+  So an app amends or rejects an edit by setting the text with that edit's
+  serial.
+- **R36:** Every key the keymap marks as repeating, held 500 ms, repeats
+  every 33 ms until its release, another key's press or the loss of
+  keyboard focus; the core sends each repeat as `key` with `repeat` true.
+
+### Scrolling and lists
+
+- **R37:** The core sends the worker of the window under the pointer each
+  scroll event libinput gives (wheel, finger and continuous sources), as
+  `scroll`, whichever window has keyboard focus.
+- **R38:** A scroll event over a `scroll` or `list` node moves the innermost
+  one under the pointer that can move that way; its content's offset stays
+  from 0 to the content's height less the node's own. A wheel notch (120
+  of `dy`) moves it 48 units, a part of a notch its share, eased out over
+  `motion.scroll`, a further notch adding to the target. Finger and continuous events move it by their amount at once.
+- **R39:** When a finger scroll stops at a speed of at least 100 units per
+  second, measured over its last 100 ms, the content glides on at a speed
+  that is multiplied by 0.998 each millisecond, until it falls below 20
+  units per second or the content reaches an end. Any scroll event or
+  press in the node stops the glide.
+- **R40:** While a scroll or list node moves, and for 800 ms after, it shows
+  an indicator, its thumb 4 units wide and 2 units in from its right edge,
+  in `scroll.indicator`; it then fades out over `motion.fade`. While the
+  node's scroll bar is shown or fading (R72), the bar is drawn instead.
+- **R41:** When the focus moves to a node inside a scroll or list node that
+  doesn't show all of it, the node scrolls the least it must to show it.
+- **R42:** A list node's content is `rows` rows of `row-height` each; the
+  app supplies row `i` as a child added with that `row`. The worker sends
+  `rows-wanted` with the first and last rows from one list height above the
+  shown rows to one below, whenever that range holds a row the worker
+  doesn't hold and differs from the last range it sent, keeping only the
+  newest while the app connection can't take it. A row the worker doesn't
+  hold is drawn as a box in `list.row.placeholder`.
+- **R72:** A scroll or list node whose content is taller than it has a
+  **scroll bar**: the band of the node's full height and `scroll.bar.width`
+  wide at its right edge. The bar is shown while the pointer is over it or
+  a press that began on it holds, and for 800 ms after, then fades out over
+  `motion.fade`. Shown, it draws a track filling the band in
+  `scroll.bar.track`, and over it the thumb, `scroll.bar.width` less 4 units
+  wide and 2 units in from the node's right edge, its ends rounded by half
+  its width, in `scroll.bar.thumb`: `scroll.bar.thumb.hover` while the
+  pointer is over the thumb and no press holds, and
+  `scroll.bar.thumb.pressed` while a drag (R74) holds, each change moving
+  over `motion.state` as R43 says.
+- **R73:** The bar's band takes the pointer whether the bar is shown or
+  not: a press in it goes to the bar and no node under it, and no node
+  under it is hovered while the pointer is in it. A press of another button
+  than the left does nothing there. A scroll event over it scrolls its node
+  as R38 says. The cursor over it is the arrow.
+- **R74:** A left press on the thumb, then motion, drags it: until the
+  release, wherever the pointer goes, the thumb moves by the pointer's
+  vertical motion, keeping the point pressed under the pointer as far as the
+  thumb can go, and the content's offset follows the thumb at once, as
+  Thumb defines it. The press stops a glide or an eased scroll.
+- **R75:** A left press in the track above or below the thumb moves the
+  content one page, the node's height less 48 units, towards the pointer,
+  eased over `motion.scroll` as a wheel notch is (R38). Held 500 ms, it
+  moves one more page every 100 ms until the thumb covers the pointer or
+  the release.
+
+### Animation
+
+- **R43:** When a commit changes a property that has a transition
+  (`set-transition`), the shown value moves from what was shown to the new
+  value over the transition's duration with its easing. A change of state
+  (R20) moves its colours the same way over `motion.state`, eased out.
+- **R44:** `animate` runs the property from `from` to `to` over its
+  duration with its easing, `repeat` times (0 for ever), each second run
+  backwards when `alternate` is set, starting at the commit that adds it.
+  While it runs, it sets the shown value, and a commit that changes the
+  property only changes what is shown once it ends, with no transition.
+  Another `animate` of the property replaces it; the end of its last run,
+  `stop-animation` or the node's removal ends it, the property then showing
+  its committed value at once.
+- **R45:** Easings are CSS's `linear`, `ease-in`, `ease-out` and
+  `ease-in-out` cubic Béziers. Colours move channel by channel, alpha
+  included; offsets and opacity as numbers.
+- **R46:** A window with a running transition, animation, eased scroll,
+  glide, fade or blinking caret (R28) gets at most one frame every 16 ms,
+  each drawn only into a buffer the core has released. With none running
+  and nothing else changed, the worker draws no frame, and its only timers
+  are R40's and R72's 800 ms, R48's 5 seconds and R75's repeats while each
+  runs, so the core's `idle core` row holds.
+
+### Windows
+
+- **R47:** A left press in a resizable window's resize area
+  ([Decorations](#decorations)), then motion, resizes the window from that
+  edge or corner by the pointer's motion until the release, keeping it
+  between its minimum (`min-width`, `min-height`) and 4096 units, its
+  device pixels within [Limits](#limits), and at least 32 units of its
+  title bar on screen as scene-workers R40 keeps them. The core sends `resize` with the
+  newest size whenever the worker has answered the last `resize` with
+  `resized`; the content box shows the worker's latest frame at its top
+  left, with `window.background` where it doesn't reach, until a frame of
+  the new size arrives. The worker lays out and draws at the new size, and
+  sends its app `resized`, keeping only the newest while the app connection
+  can't take it.
+- **R48:** The worker sends `ping` when it sends its app any other message
+  while no ping is outstanding. A ping unanswered for 5 seconds makes the
+  worker send the core `not-responding`; its answer, `responding`. While
+  not responding, the core draws the app's windows with the not-responding
+  mark ([Decorations](#decorations)), the record gives them state
+  `not-responding`, and the core prints
+  `display-core: app of worker <pid> is not responding`.
+- **R49:** While the app is not responding, stopped or gone (scene-workers
+  R31), every behaviour of R11 to R47 and R72 to R75 goes on in its
+  windows, and its
+  windows close as scene-workers R40 and R41 say.
+- **R50:** The cursor is the arrow, but over a resize area the core draws
+  the two-headed arrow of [Cursors](#cursors) for its edge or corner, kept
+  during the resize, and over an enabled field the worker's `cursor` `text`
+  makes it the I-beam.
+
+### Toolkit
+
+- **R51:** The toolkit offers the classes and calls of
+  [Toolkit API](#toolkit-api), in C++23 headers under
+  `src/org.solibre.toolkit/include/solibre/toolkit/`, as retained widget
+  objects with stable identity: each widget object is one node from its
+  creation to its removal, through sessions (R54), and each of its
+  properties and children is changed only through its own calls, so a
+  later task's declarative layer can build and update widgets through this
+  API unchanged.
+- **R52:** Every change an app makes between two returns to the toolkit's
+  event loop is sent as one transaction, ending in one `commit`, and none is
+  sent when nothing changed.
+- **R53:** The toolkit answers each `ping` from its event loop, so an app
+  busy in a callback is not answering.
+- **R54:** On a `session` other than 0 (scene-workers R23), the toolkit
+  creates every window again with its widgets' current state in one
+  transaction, with nothing from the app.
+- **R55:** Callbacks run on the thread that runs `Application::Run`; every
+  call but `Application::Post` must come from that thread. `Post` may come
+  from any thread and runs its function on that thread, in order.
+- **R56:** A call that would break a rule of [Tree rules](#tree-rules) or
+  [Limits](#limits) returns the error of [Toolkit API](#toolkit-api) and
+  changes nothing, so the toolkit never sends what the worker rejects.
+- **R57:** `Run` returns 0 once the last window is closed by the app or by
+  its close button, 1 when the connection fails or ends, and the code
+  `Quit` gives.
+
+### Demo
+
+- **R58:** The demo connects through the toolkit and shows
+  [Demo window](#demo-window). Its count button adds 1 to the count;
+  its field's text is echoed in the label below it; its digits field
+  amends each edit to the ASCII digits it holds, dropping every other
+  character (R35); its freeze button blocks the event loop for
+  10 seconds; it supplies the list rows the worker wants; and closing the
+  window exits 0.
+- **R59:** The demo uses only the toolkit's public API.
+
+### Theme
+
+- **R60:** The shipped theme gains the tokens, roles and `fallback` nodes of
+  [Theme additions](#theme-additions); display-core's and scene-workers'
+  theme rules hold with that section's changes.
+
+### Build, docs and documents
+
+- **R61:** The edition image gains exactly the entries in
+  [Edition layout](#edition-layout).
+  `tests/build/edition_image.bats` checks them.
+- **R62:** A no-change build runs no step of the toolkit, the demo or R7's
+  libraries; editing a toolkit source rebuilds the toolkit and relinks only
+  what links it.
+- **R63:** `make run` ends showing the demo's window over the card, with
+  every behaviour of R11 to R58 but R39 (QEMU's mouse gives no finger
+  scrolls), and of R72 to R75, working under the host's mouse and
+  keyboard.
+- **R64:** The README says `make run` shows the demo, and its layout section
+  names `src/org.solibre.toolkit/`, `src/org.solibre.demo/` and the
+  folders of [Vendored libraries](#vendored-libraries).
+- **R65:** scene-workers' and display-core's smoke steps and references of
+  boot 1 pass unchanged but for R68's edits.
+- **R66:** `src/org.solibre.toolkit/docs/`, `src/org.solibre.demo/docs/` and
+  `src/org.solibre.display/docs/` each hold `README.md`, `tutorial.md`,
+  `how-to.md`, `reference.md` and `explanation.md`, as
+  [Component docs](#component-docs) says, and `docs/README.md` links each,
+  and this task's spec folder, as config-server R78 says.
+- **R76:** `src/org.solibre.toolkit/docs/Doxyfile` has Doxygen build API
+  pages from the toolkit's public headers into
+  `build/docs/org.solibre.toolkit/html/`, never committed, by config-server
+  R77's rules: it warns of every undocumented public declaration and fails
+  on any warning, `make docs` runs it, and `scripts/check` runs it whenever
+  a commit changes a toolkit public header or the `Doxyfile`.
+  The toolkit's `reference.md` says `make docs` builds those pages.
+- **R67:** gui.md's other sections hold: the toolkit adds no Wayland or X11
+  path, no exceptions, and no new library in the core or the helpers.
+- **R68:** Each earlier spec requirement or section this task changes gains
+  a `Now: toolkit-demo R<n>` line and a change log row naming this spec's
+  requirement:
+  - scene-workers R1, R6, R10, R20, R25, R28, R29, R31, R38, R42, R44,
+    R49, R50, R57, R59, R62, R63, R66, Q3, its Out of scope, Assumptions
+    (resizing), Interfaces and messages, Scene nodes, Tree rules, Tokens,
+    Limits, Decorations, Damage, Startup file, Window record and Messages;
+  - seat-helper-split R9, R12, R14, R19, R26, R34 and Interfaces and
+    messages;
+  - display-core R16, R42, R43, its Out of scope, Theme file, The scene
+    (its cursor), Damage, Frame times, and Smoke test (its introduction
+    and second boot's row);
+  - console-shell's Edition layout and Smoke test, as gui-toolchain R45
+    extended them.
+
+### Testing
+
+- **R69:** Native tests cover the layout (R11 to R15) against
+  CSS-flexbox cases, offsets in both forms ([Scene nodes](#scene-nodes)),
+  among them a percentage offset's animation across a resize with no
+  commit and `ProgressBar`'s bar ending each run with its right edge on
+  the track's at both sizes, the text (R16 to R19) against Unicode's
+  `LineBreakTest.txt` and `BidiCharacterTest.txt` through the worker's
+  calls, the states, focus, editing, scrolling, scroll bars, lists,
+  animations and not-responding logic (R20 to R49, R72 to R75) against a
+  fake clock and fake core and app, the core's resizing, scroll routing, key repeat and cursors (R36,
+  R37, R47, R48, R50) against fake workers, the toolkit (R51 to R57)
+  against a fake worker, and the demo's state (R58).
+- **R70:** The gate runs [Reference cases](#reference-cases) natively, each
+  an offline match for its committed image; `make update-references`
+  rewrites them and `tests/smoke/references/demo-boxes.txt`, which the
+  `demo scale 2` case checks against its two layouts, as display-core's
+  `scene light` checks `scene-boxes.txt`.
+- **R71:** Boot 2 runs the rows of [Smoke test](#smoke-test) after
+  `frame time at scale 2`, its references taken and compared as that
+  section says.
+
+## Interfaces
+
+### App interface
+
+`app`, version 2, `max-size` 16384. Version 1's `session`, `join`,
+`destroy-window`, `node-remove`, `commit`, `region`, `key`, `focus` and
+`close` stay as they were. Lengths are logical units; strings UTF-8.
+
+| Message | From | Fields |
+| --- | --- | --- |
+| `create-window` | app | version 1's, and `min-width`, `min-height` (64 to the window's size); `resizable` |
+| `node-add` | app | version 1's, `kind` also `button`, `field`, `scroll`, `list`; `row`, 0 to 999,999, used only under a list |
+| `set-box`, `set-button`, `set-scroll`, `set-list`, `set-text`, `set-field`, `set-surface`, `set-region` | app | `window`, `node`, then the [Scene nodes](#scene-nodes) properties of that kind, replacing all of the node's |
+| `set-transition` | app | `window`; `node`; `property` (`fill`, `border`, `colour`, `opacity`, `offset`); `duration` (a duration role or token, or 0 to 10,000 ms; 0 removes it); `easing` (`linear`, `ease-in`, `ease-out`, `ease-in-out`) |
+| `animate` | app | `window`; `node`; `property`; `from`, `to` (strings of at most 64 bytes, of the property's kind); `duration`; `easing`; `repeat` (0 to 1,000); `alternate` |
+| `stop-animation` | app | `window`; `node`; `property` |
+| `pong` | app | `serial` |
+| `edited` | worker | `window`; `node`; `serial`; `text`, at most 1,024 bytes |
+| `submitted` | worker | `window`; `node` |
+| `rows-wanted` | worker | `window`; `node`; `first`, `last` |
+| `resized` | worker | `window`; `width`, `height` |
+| `ping` | worker | `serial` |
+
+`region` now also comes from buttons. `property` `offset` covers
+`offset-x` and `offset-y` together. `from` and `to` are, for `fill`,
+`border` and `colour`, a colour resolved as [Tokens](#tokens) says; for
+`opacity`, a decimal from 0 to 255; for `offset`, two offsets
+([Scene nodes](#scene-nodes)), x then y, with one space between. Another
+`from` or `to` is a protocol error.
+
+### Worker interface
+
+`worker`, version 2. Version 1's messages stay, with these changes:
+
+| Message | From | Fields |
+| --- | --- | --- |
+| `window` | worker | version 1's, and `min-width`, `min-height`, `resizable` |
+| `key` | core | version 1's, and `repeat` |
+| `scroll` | core | `window`; `source` (`wheel`, `finger`, `continuous`); `dx`, `dy` (wheel: 1/120 notches; others: points); `stop` (finger lifted) |
+| `resize` | core | `window`; `width`, `height` |
+| `resized` | worker | `window`; `width`, `height`, the size of the `buffer`s and `frame`s that follow |
+| `cursor` | worker | `window`; `shape` (`arrow`, `text`) |
+| `not-responding`, `responding` | worker | none |
+| `frame` | worker | version 1's, and `draw-time`, the microseconds from the start of its layout to its send |
+
+### Process interface
+
+`processes`, version 2. Version 1's messages stay as they were, except
+`start-app`: its `title` is 0 to 64 bytes, and it gains `program`
+(`test-client`, `demo`) (R6).
+
+### Scene nodes
+
+Every kind has the **common** properties: `role` and `label` (as version
+1), `opacity` (0 to 255, applied to its own drawing and its children's),
+`offset-x` and `offset-y` (each an **offset**, moving it and its children
+after layout, not moving others), and the item properties of
+[Layout properties](#layout-properties). A **container** is a `box`,
+`button`, `scroll` or `list`: it has `fill`, `border`, `border-width`,
+`radius` and `clip` as version 1's box, and padding.
+
+| Kind | Properties | Children |
+| --- | --- | --- |
+| `box` | container; `direction`, `justify`, `align`, `gap` | any |
+| `button` | a `box`'s; `enabled` | any but controls |
+| `scroll` | container | exactly one, its content, laid out at the scroll's width and its content height; clipped |
+| `list` | container; `rows` (0 to 1,000,000); `row-height` (1 to 1,024) | rows, each laid out at the list's width and `row-height`; clipped |
+| `text` | `text` (at most 4,096 bytes); `font`; `colour`; `align` (`start`, `centre`, `end`); `wrap` (`none`, `words`); `max-lines` (0 to 1,000); `overflow` (`clip`, `ellipsis`) | none |
+| `field` | container less `clip` (always clipped); `text` (at most 1,024 bytes); `placeholder` (at most 256 bytes, drawn in `field.placeholder` while empty); `font`; `colour`; `max-length` (1 to 1,024 code points); `enabled`; `seen` (R35) | none |
+| `surface`, `region` | version 1's | none |
+
+An offset is a decimal from −8192 to 8192 in units, or `<p>%`, `p` a
+decimal from −100 to 100, that share of the parent's box less its padding
+(for node 0, the content box): its width for `offset-x`, its height for
+`offset-y`. Another value is a protocol error. The worker resolves a
+percentage to units at each layout (R11), resizes included, so it follows
+the parent's size without the app; the resolved units are then drawn as
+R14 says. A transition (R43) or animation (R44) of `offset` resolves both
+its ends from the latest layout (R11) at each frame and moves between those units (R45), so
+its ends may mix the two forms.
+
+### Layout properties
+
+| Property | On | Values | CSS |
+| --- | --- | --- | --- |
+| `direction` | box | `none`, `row`, `column` | `flex-direction`, `none` being R12's |
+| `justify` | box | `start`, `centre`, `end`, `space-between` | `justify-content` |
+| `align` | box | `start`, `centre`, `end`, `stretch` | `align-items` |
+| `gap` | box | a spacing role or token, or 0 to 1,000 | `gap` |
+| `padding-top`, `-right`, `-bottom`, `-left` | containers, field | as `gap` | `padding` |
+| `x`, `y` | items under `none` | 0 to 8192 | — |
+| `width`, `height` | items | `auto` or 0 to 8192 | `flex-basis` and the cross size; `auto` is the content size (R13) |
+| `min-width`, `min-height`, `max-width`, `max-height` | items | 0 to 8192; `max-` also `none` | as named; `min-` defaults to 0, not `auto` |
+| `grow`, `shrink` | items | 0 to 1,000 | `flex-grow`, `flex-shrink`; defaults 0 and 1 |
+| `align-self` | items | `auto`, `start`, `centre`, `end`, `stretch` | `align-self` |
+
+Borders take no layout space: a border is drawn inside its box.
+
+### Tree rules
+
+scene-workers' [Tree rules](../scene-workers/spec.md#tree-rules) gain:
+
+| Change | Breaks the rule when |
+| --- | --- |
+| `node-add` | its parent is a `text`, `field`, `surface` or `region`; a control under a `button`; a second child under a `scroll`; under a list, a `row` not below its `rows` or held by another child |
+| A `set-` | a `max-` below its `min-`; a list's `rows` dropping below a child's `row`; a field's `text` of more than its `max-length` code points, when its `seen` is the field's latest serial (R35) |
+| `set-transition`, `animate`, `stop-animation` | its node isn't in use |
+
+### Limits
+
+scene-workers' [Limits](../scene-workers/spec.md#limits) gain:
+
+| Limit | Value |
+| --- | --- |
+| Transitions and running animations per window | 256 |
+| Text bytes in one window's committed tree | 256 KiB |
+| Pending `edited`, `rows-wanted` and `resized` kept by a worker | one per field, list and window (R34, R42, R47) |
+| A `resize` outstanding to a worker | one (R47) |
+| A `pong` | its serial the outstanding ping's (R48) |
+| A window's buffers after `resized` | its new size; ones of the old size are released by the core once it shows a frame of the new size, and may then be closed |
+
+### Field keys
+
+Ctrl is either Control key. Each moves the caret, or, with a selection and
+no Shift, collapses it to the selection's start (backward moves) or end.
+Word moves and deletions pass over the segments that aren't words.
+
+| Key | Moves, or deletes, |
+| --- | --- |
+| Left, Right | one grapheme back, forward |
+| Ctrl+Left, Ctrl+Right | to the start of this or the previous word, the end of this or the next |
+| Home, End | to the start, the end |
+| BackSpace, Delete | deletes the selection, else one grapheme back, forward |
+| Ctrl+BackSpace, Ctrl+Delete | deletes the selection, else to the word start back, the word end forward |
+| Ctrl+A | selects the whole text |
+
+### Accessibility roles
+
+`window` (node 0), `group` (box, scroll), `button`, `text-field`, `label`
+(text), `list`, `list-item` (a list's rows), `image` (surface),
+`progress`. The toolkit gives each widget its role and, as its label, its
+text, or for a field its placeholder.
+
+### Tokens
+
+scene-workers' [Tokens](../scene-workers/spec.md#tokens) order, after
+R20's choice of role, also resolves spacings (`gap`, padding) and
+durations (`duration`): its step 3 takes a decimal from 0 to 1,000 for a
+spacing and from 0 to 10,000 ms for a duration, and its step 4 gives 0.
+
+### Theme additions
+
+Tokens and roles are added to `themes/solibre.kdl`; a role now names a
+duration token too. Every role in the table below must appear, as the
+scene's roles must (`missing role`, reported after scene-workers' in the
+table's order); other state roles (R20) may. A new node
+`fallback bundle="<bundle id>" file="<name>"`, as `font`'s rules, may
+appear up to 7 times; an eighth, or one naming the bundle and file of an
+earlier one, prints `malformed node` with `<where>` `node <n>`. Its files
+count towards the 8 distinct font files (scene-workers R59), and the core
+sends them after the tokens' (scene-workers R28). The shipped theme falls
+back through Noto Sans, then Noto Sans Arabic, Hebrew, Devanagari and Thai,
+then Noto Color Emoji.
+
+| Kind | New roles |
+| --- | --- |
+| Colour | `focus.ring`, `button.fill.disabled`, `button.text.disabled`, `field.border.focus`, `field.fill.disabled`, `field.caret`, `field.selection`, `field.placeholder`, `scroll.indicator`, `scroll.bar.track`, `scroll.bar.thumb`, `scroll.bar.thumb.hover`, `scroll.bar.thumb.pressed`, `list.row.fill`, `list.row.placeholder`, `progress.track`, `progress.bar` |
+| Spacing | `scroll.bar.width` (a new `bar`, 12) |
+| Duration | `motion.state` (`quick`, 120 ms), `motion.scroll` (a new `scroll`, 160 ms), `motion.fade` (a new `fade`, 200 ms), `motion.progress` (a new `progress`, 1,200 ms) |
+
+### Decorations
+
+scene-workers' [Decorations](../scene-workers/spec.md#decorations) gain:
+
+| Part | Box | Drawn with |
+| --- | --- | --- |
+| Resize area | a resizable window's band 5 units wide outside its border; within 12 units of a corner along an edge, that corner's. It takes the pointer before any window below it and after any window above it | nothing; [Cursors](#cursors) |
+| Not-responding mark | the title bar, and the title, which reads `<title> (not responding)`, clipped as ever | `window.title.fill.unresponsive`; no overlay, so the content stays live |
+
+Damage gains: a resize damages the frame before and after; the mark, the
+title bar.
+
+### Cursors
+
+Drawn as the arrow is, `cursor.fill` with a 1-unit `cursor.border`,
+centred on the hotspot: the horizontal, vertical and two diagonal
+two-headed arrows (16 units long, heads 6 wide) for the edges and corners,
+and the I-beam (12 high, serifs 5 wide). Each shape's bounds are its
+outline grown by its border. Damage gains: a change of shape damages the
+old shape's bounds and the new one's.
+
+### Window record
+
+`state` is also `not-responding` (R48); `unresponsive` takes precedence.
+
+### Frame times
+
+`core/frame-times` gains two lines, over every worker's `draw-time`, a
+`frame` being full when its damage covers more than half its window:
+
+```text
+worker-partial <count> <p50> <p95> <max>
+worker-full <count> <p50> <p95> <max>
+```
+
+### Toolkit API
+
+Namespace `solibre::toolkit`. Errors are `std::expected<T, Error>`, `Error`
+naming the rule broken. Widgets are owned by their parent through
+`std::unique_ptr`; adding returns a reference. Every setter takes effect
+at the next commit (R52).
+
+| Class | Calls |
+| --- | --- |
+| `Application` | `Connect()`; `Run()`; `Quit(code)`; `Post(function)`; `After(milliseconds, function)` |
+| `Window` | made from an application, title, size, minimum size and `resizable`; `SetContent`; `Close`; `OnClose(→ bool)`, `OnResized` |
+| `Widget` (every widget) | the item properties of [Layout properties](#layout-properties); `SetOpacity`; `SetOffset` (each axis in units or a percentage, as an offset is); `SetTransition`; `Animate`; `StopAnimation`; `SetLabel` |
+| `Column`, `Row`, `Box` | `Add`, `Insert`, `Remove`, `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |
+| `Label` | `SetText`, `SetFont`, `SetColour`, `SetAlign`, `SetWrap`, `SetMaxLines`, `SetOverflow` |
+| `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked` |
+| `TextField` | `SetText`, `Text`, `SetPlaceholder`, `SetMaxLength`, `SetEnabled`; `OnEdited(text) → optional amended text`; `OnSubmitted` |
+| `ScrollView` | `SetContent` |
+| `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(index → widget)`; the builder runs for each wanted row, and rows outside the wanted range are dropped |
+| `ProgressBar` | indeterminate: a track, a box of fill `progress.track`, `direction` `row`, `align` `stretch` and no padding, holding a `progress.bar` box of `width` 0 and `grow` 3 and an empty box of `width` 0 and `grow` 7, so the bar is as high as the track and 30% of its width; the bar's `offset` animated (R44) from `0% 0` to `70% 0`, its right edge then meeting the track's, each way over `motion.progress`, `ease-in-out`, `repeat` 0 and `alternate` |
+| `Image` | `SetPixels` |
+
+On `close`, the toolkit calls the window's `OnClose`; with no handler, or
+when it returns true, it destroys the window in that event's transaction,
+and when it returns false the window stays. `Column` and `Row` are boxes
+of `direction` `column` and `row`; `Box` is one of `direction` `none`, its
+children placed by their `x` and `y`.
+
+Default looks: `Button` a button with `button.fill`, `button.radius`,
+padding 8 and 16, its text `font.body` in `button.text`, centred; `TextField`
+a field 36 high with `field.fill`, a 1-unit `field.border`, `field.radius`,
+padding 8, `font.body`, `text.body`; `Label` `font.body`, `text.body`;
+`List` places each widget its builder returns in a row box, the list's
+child for that row: a `box` of role `list-item`, `direction` `row`,
+`align` `centre`, fill `list.row.fill`, `padding-left` and
+`padding-right` 8.
+
+### Demo window
+
+Titled `Demo`, 560 × 640 units, minimum 360 × 480, resizable. The root is a
+column with padding `card.padding`, gap `card.gap`, fill `card.fill`:
+
+| Part | Content |
+| --- | --- |
+| Heading | `Toolkit demo`, `font.title`, `text.title` |
+| Paragraph | wrapping `text.secondary`: `This window is laid out, drawn and animated by its scene worker, so it keeps working when the app is busy. Resize it to see this text reflow. Hebrew שלום and Arabic مرحبا read right to left.` |
+| Field | a `TextField`, placeholder `Type something`, stretched |
+| Echo | `You typed: <the field's text>`, `text.secondary`, one line with an ellipsis |
+| Digits | a `TextField`, placeholder `Digits only`, 160 wide |
+| Buttons | a row, gap `card.gap`: `Count`, then the label `Clicks: <n>`, then `Freeze for 10 seconds`, then a disabled `Disabled` |
+| Progress | a `ProgressBar`, stretched, 6 high |
+| List | a `List`, growing to the rest, 1,000 rows of 28 units, row `i` the label `Row <i + 1>` in its row box |
+
+### Edition layout
+
+Owned by uid and gid 0:
+
+```text
+applications/                                                dir 0755
+applications/demo.app/                                       dir 0755
+applications/demo.app/demo                                   file 0755
+applications/demo.app/manifest.kdl                           file 0644
+libraries/org.solibre.toolkit/                               dir 0755
+libraries/org.solibre.toolkit/0/                             dir 0755
+libraries/org.solibre.toolkit/0/libsolibre-toolkit.so.0      file 0755
+libraries/org.solibre.toolkit/0/manifest.kdl                 file 0644
+libraries/<bundle>/                                          dir 0755, each row of Vendored libraries
+libraries/<bundle>/<abi>/                                    dir 0755
+libraries/<bundle>/<abi>/<library>                           file 0755
+libraries/<bundle>/<abi>/<each licence file>                 file 0644
+libraries/<bundle>/<abi>/manifest.kdl                        file 0644
+```
+
+### Vendored libraries
+
+As gui-toolchain's [Vendored sources](../gui-toolchain/spec.md#vendored-sources)
+and [Library bundles](../gui-toolchain/spec.md#library-bundles) rows; the
+spike pins each release. Each links only musl.
+
+| Folder and bundle | Name | Archive | ABI | Library | Licence files |
+| --- | --- | --- | --- | --- | --- |
+| `vendor/libraries/io.github.adah1972.libunibreak`, `io.github.adah1972.libunibreak` | `libunibreak` | `libunibreak-<v>.tar.gz`, libunibreak's GitHub release | 6 | `libunibreak.so.6` | `LICENCE` |
+| `vendor/libraries/io.github.tehreer.sheenbidi`, `io.github.tehreer.sheenbidi` | `sheenbidi` | `v<v>.tar.gz`, GitHub's generated `archive/refs/tags/` tarball | 2 | `libSheenBidi.so.2` | `LICENSE` |
+
+### Messages
+
+| Program | Text | Then |
+| --- | --- | --- |
+| core | `display-core: app of worker <pid> is not responding` | R48 |
+| core | `display-core: app of worker <pid> is responding` | the mark goes |
+| core | `display-core: cannot start the demo: <strerror>` | carries on |
+
+### Component docs
+
+Each page is for its readers: the toolkit's for app authors (a tutorial
+that builds a window with a button and a field; how-to guides for lists,
+animation, amending edits and keeping work off the event loop; the
+reference of every class and call; the explanation of server-side
+behaviours, commits, sessions, not responding, and why widgets are
+retained objects with stable identity, a declarative layer to come); the
+demo's for anyone
+running it (what each part shows and how to try the freeze); the display
+bundle's for theme and toolkit authors (the theme file and its roles, the
+startup file, the `app` interface's messages and limits, and why the
+server draws everything). Each `README.md` says what its bundle is and who
+each page is for, and links the other four, this spec, the design and
+`docs/README.md`, as config-server R70's does.
+
+### Reference cases
+
+As scene-workers', at scale 1 unless the row says.
+
+| Case | Draws |
+| --- | --- |
+| `layout` | 640 × 400: rows and columns of fixed and growing boxes with each `justify`, `align`, gap and padding |
+| `text wrap` | 480 × 320: the demo's paragraph at widths 400, 240 and 120, and with `max-lines` 2 and an ellipsis |
+| `text scripts` | 480 × 200: Latin, Greek, Cyrillic, Arabic, Hebrew, Devanagari and Thai lines, and a right-to-left paragraph aligned `start` |
+| `controls` | 480 × 320: a button normal, hovered, pressed, disabled and focused; a field empty, focused with its caret, with a selection, scrolled sideways and disabled |
+| `list` | 320 × 320: a list scrolled to row 40 of 100 with rows 45 to 47 missing, and its indicator |
+| `scroll bar` | 480 × 320: three lists of 100 rows scrolled to row 40, each with its bar shown, the thumb normal, hovered and pressed |
+| `animation` | 320 × 120: a transition at 0, 50% and 100% of its duration on a fake clock |
+| `decorations 2` | 640 × 400: a not-responding window and each resize cursor |
+| `demo light`, `demo dark` | the demo's window, 560 × 640 |
+| `demo narrow` | the demo's window resized to 360 × 480 |
+| `demo scale 2` | the demo's window at scale 2; it also writes `demo-boxes.txt` from its layouts at 560 × 640 and 360 × 540 ([Smoke test](#smoke-test)) |
+
+### Smoke test
+
+Boot 2's rows, after `frame time at scale 2`, which now clicks the demo's
+`Count` button where it clicked the window on top. Boxes come from
+`tests/smoke/references/demo-boxes.txt`, whose lines are each
+`<name> <x> <y> <width> <height>` in screen pixels, offset by the window's
+place in the record: first `field`, `digits`, `count`, `progress`, `list`
+and `list-thumb` (the list's thumb at offset 0), from the window laid out
+at 560 × 640 units, then `resized-field`, `resized-digits`,
+`resized-count`, `resized-progress` and `resized-list`, from it laid out
+at 360 × 540, the size `demo resize` leaves. The rows before `demo resize`
+use the first set, and `demo resize`'s screendumps and every row after it
+the `resized-` set; below, a name without the prefix means the box of the
+set its row uses. References are at
+2560 × 1600, scale 2. Since the progress bar never stops, boot 2's rows
+leave the `progress` box out of every screen match, and
+`UPDATE_REFERENCES=1 make smoke-test` (display-core R42) leaves it out of
+its check that two screendumps are equal, `demo animates` excepted. With
+`UPDATE_REFERENCES=1`, a row whose window has a focused field takes its
+screendumps only once that field's caret has stopped blinking, shown
+(R28), so each reference holds the caret shown.
+
+| Label | Sends | Passes when |
+| --- | --- | --- |
+| `demo shown` | screendumps | `demo-shown` (count 10) within 30 seconds |
+| `demo hover` | a move to `Count`'s centre | `demo-hover` within 5 seconds, in `Count`'s box |
+| `demo press` | a left press; then its release | `demo-pressed` in `Count`'s box; then `demo-clicked` (count 11) within 5 seconds |
+| `demo keys` | Tab from the field, which took the focus (R23), twice, to `Count`; Space | the ring on `Count` in `demo-focus`, then count 12 in `demo-keyed`, within 5 seconds each |
+| `demo typing` | a click in the field, the keys `Hello`, Left twice, `X`; then a click in the digits field and the keys `ab1` | `demo-typed` within 5 seconds: field `HelXlo`, echo `You typed: HelXlo`, digits `1` |
+| `demo bar drag` | a move to `list-thumb`'s centre; a left press; 10 moves totalling 120 pixels down; a release | `demo-bar-hover` (bar shown, thumb hovered) within 5 seconds; `demo-bar-dragged` (thumb 120 pixels down, rows filled) within 5 seconds of the release |
+| `demo bar page` | a click 60 pixels below the dragged thumb's bottom | `demo-bar-paged` (one page further) within 5 seconds |
+| `demo scroll` | 10 wheel-down notches over the list | `demo-scrolled` within 5 seconds |
+| `demo resize` | a press 2 pixels outside the frame's bottom-right corner, 10 moves to 400 by 200 pixels up and left, a release | `demo-resized` within 5 seconds, its paragraph on more lines; the record's size 400 by 200 smaller |
+| `demo animates` | three screendumps 250 ms apart | not all three match in the `progress` box, and all three match outside the `progress` and `digits` boxes (the digits field keeps the focus from `demo typing`, so its caret blinks, R28) |
+| `demo frozen` | `SIGSTOP` to the demo; a press on `Count`; its release; a click 4 pixels in from the field's right edge, then the keys `abc`; 10 wheel-down notches over the list | `frozen-pressed` while held; `frozen-typed` (field `HelXloabc`, echo unchanged); `frozen-scrolled` (placeholder rows); within 8 seconds of the press, the record's `not-responding` and `frozen-marked` |
+| `demo resumes` | `SIGCONT` to the demo | within 5 seconds the record's `ok` and `demo-resumed`: count 13, echo `You typed: HelXloabc`, rows filled |
+| `demo killed` | `SIGKILL` to the demo; a move over `Count`; a click on the close button | the record's `unresponsive` within 5 seconds; `killed-hover`; the window gone and its worker ended within 5 seconds |
+
+## Quality requirements
+
+- **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
+  or limit lowered: Mull's 80% and the 80% gcovr branch floor over the
+  new and changed C++ (the toolkit, the demo and the worker's and core's
+  new code), every C++ test program run under AddressSanitizer and
+  UndefinedBehaviorSanitizer but scene-workers Q1's one exception.
+- **Q2:** The audit's harness for each generated decoder covers version 2 of
+  `app`, `worker` and `processes`, from seeds `make update-fuzz-seeds`
+  rewrites, with seat-helper-split Q2's rules. Two more harnesses run by
+  those rules: one over the worker's text layout, taking any UTF-8 of at
+  most 4,096 bytes through R16 to R19, and one over its parsing of
+  property values, taking any string of at most 64 bytes as each kind of
+  [Tokens](#tokens), as an offset ([Scene nodes](#scene-nodes)) and as
+  each property's `from` and `to`.
+- **Q3:** display-core Q3's and scene-workers Q3's limits hold, boot 2's
+  with the demo on screen.
+- **Q4:** In boot 2, after the demo rows, `core/frame-times` reads a
+  `worker-partial` p95 of at most 33.0 ms and a `worker-full` p95 of at most
+  150.0 ms.
+- **Q5:** `make smoke-test` still meets console-shell Q1.
+- **Q6:** Each helper still meets seat-helper-split Q3.
+- **Q7:** Every new or changed file passes its guide's linters; the
+  manifests, theme and Unicode test data go on the scripts' `# No guide`
+  lines.
+
+## Constraints
+
+- **Earlier tasks:** as scene-workers' Constraints say: C++23 on musl with
+  `-fno-exceptions`, `-fno-rtti` and `std::expected`; vendored code pristine,
+  adapted only through build options and shims in `src/`; zero legacy
+  folders; incremental builds.
+- **Text:** FreeType and HarfBuzz as gui-toolchain built them, with R7's
+  libraries; no ICU.
+- **Sandbox:** the worker's allow-list (scene-workers R21) gains no call
+  that opens a path, starts a process or signals one; R7's libraries load
+  before it enters the sandbox.
+
+## Assumptions
+
+- The test client stays, ported to version 2 (R9), so boot 1's rows and
+  references keep proving the scene-workers path; the demo's rows go in boot
+  2, whose shipped startup now starts it, so boot 1 needs no new references.
+  Not chosen: a third boot, which costs about two minutes of Q5's five.
+- Version 2 replaces version 1 on both interfaces, rather than both being
+  spoken, since the generator has one version per schema and every client
+  is ours.
+- Layout follows CSS flexbox for the listed properties so its behaviour is
+  known and testable; wrapping containers and grids come later.
+- Keyboard shortcuts use Ctrl, as QEMU's keyboard has no Command key; a
+  later settings task can map Super.
+- Key repeat's 500 ms and 33 ms are GNOME's defaults, fixed until there are
+  settings.
+- Buttons don't take focus from a click, as on macOS; fields do.
+- The not-responding ping goes only with a message to the app, so an idle
+  app is never woken and an app that hangs while idle is seen at the next
+  event, as on Windows.
+- The toolkit is a shared library, as apps share libc++, and is
+  single-threaded but for `Post`.
+- scene-workers' known risk, that an app can take the focus for its new
+  window at any time (its R34, R39), stays open: the only apps are the demo
+  and the test client, both ours, and untrusted apps come later.
+- The demo's progress bar runs for ever, so its window draws small partial
+  frames while shown, also while the app is frozen; boot 1's `idle core`
+  row runs without the demo, so it still holds.
+- User decision (2026-11-21): the toolkit's API is mixed, and this task
+  builds its retained widget objects with stable identity (R51); the thin
+  declarative layer over them comes in a later task. Not chosen: the
+  declarative layer in this task; retained objects only; declarative only,
+  with state and diffing.
+- User decision (2026-11-21): the text clipboard leaves M1 for a later task
+  of its own, which this task doesn't name, and drag and drop stays as
+  gui.md has it (R1). Not chosen: the clipboard with drag and drop in one
+  task after M1; a task of its own straight after this one, still in M1;
+  M2, beside input methods.
+- User decision (2026-11-21): an app is not responding after 5 seconds,
+  marked in the title bar with its content left live (R48, Decorations).
+  Not chosen: 2 or 10 seconds; scene-workers' dimming overlay as well.
+- User decision (2026-11-21): line breaking and bidi come from libunibreak
+  (zlib) and SheenBidi (Apache-2.0), vendored pristine (R7). Not chosen:
+  libunibreak with FriBidi (LGPL-2.1-or-later); our own UAX #14, #29 and
+  #9; libunibreak only, with no bidi in M1.
+- User decision (2026-11-21): fonts fall back through the shipped Noto
+  fonts, emoji keeping their advance and drawing nothing (R19). Not chosen:
+  painting COLRv1 emoji now; no fallback beyond Inter.
+- User decision (2026-11-21): the demo is the full
+  [Demo window](#demo-window), and its frames' budget in boot 2 at scale 2
+  is a partial p95 of at most 33 ms and a full p95 of at most 150 ms (Q4).
+  Not chosen: only gui.md's button, label and field with the list; the full
+  window and a checkbox and slider; a 16 ms and 100 ms budget; no budget
+  until real hardware.
+- User decision (2026-11-21): editing is single-line fields with selection,
+  word moves and key repeat, and no undo (R28 to R36). Not chosen: a
+  multi-line text area; undo; the caret, BackSpace and arrows only.
+- User decision (2026-11-21): animation is state transitions, app
+  transitions and timed animations (R43 to R46). Not chosen: the core's
+  window open and close animations as well; state transitions only.
+- User decision (2026-11-21): scrolling is vertical, by an eased wheel and
+  by finger with momentum tested on a fake clock, with an overlay
+  indicator, scrolling to the focused control, and a draggable scroll bar
+  (R38 to R42, R72 to R75); no horizontal scrolling and no rubber band. Not
+  chosen: the same without the scroll bar; the wheel only, momentum later.
+- User decision (2026-11-21): windows resize from every edge and corner,
+  with two-headed resize cursors and the I-beam over fields (R47, R50). Not
+  chosen: the arrow only; the bottom-right corner only.
+- User decision (2026-11-21): the demo is a built-in app bundle started
+  from a fixed path (R4 to R6). Not chosen: a program in the display bundle
+  like the test client; the core reading the manifest's entry.
+- User decision (2026-11-21): config-server is merged into master before
+  this task's branch is made, so this task builds on its `make docs`,
+  Doxygen pin, `scripts/check`'s Doxygen run and `docs/README.md` (its R77
+  and R78); all three bundles get the five pages, and only the toolkit a
+  `Doxyfile` (R66, R76). Not chosen: this task adding those itself; a
+  `Doxyfile` for the display bundle over the generated `app.h` as well;
+  docs for the toolkit only.
+
+## Open questions
+
+None.
+
+## Change log
+
+| Date | Ids | Change | Why |
+| --- | --- | --- | --- |
