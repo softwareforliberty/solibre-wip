@@ -224,7 +224,17 @@ Decisions, each with what wasn't chosen:
     `std::expected<Value, std::string>`, over one `ParseDecimal` that
     takes only the spec's Decimal, so every number it gives is finite and
     in range; a token or role name is kept as a name for the worker to
-    resolve.
+    resolve. Unattended decisions: `ParseColourValue` gives a
+    `ColourValue` and never fails, since [Tokens](spec.md#tokens) step 4
+    resolves any other text to a transparent colour; `ParseAnimated` takes
+    an `AnimatedKind` (colour, opacity, offsets) and the worker maps each
+    `property` to it; a spacing or duration that is neither a name
+    (`[a-z][a-z0-9.-]*`) nor a Decimal in range is an error, an empty one
+    included; `ParseDecimal` refuses text over 64 bytes.
+  - The rules take the scene's own `Kind`, `ItemBounds` (a `max-` of
+    `kNoMaximum`, -1, being `none`) and plain numbers, not the generated
+    types, so `rules.h` needs no schema change to be written first: the
+    worker and the toolkit map their kinds and `item`s onto them.
 
 ### Drawing, text and render: `<D>/drawing/`, `<D>/text/`, `<D>/render/`
 
@@ -1115,3 +1125,4 @@ otherwise; the earlier rules stand.
 | 2026-11-22 | Toolkit, Boundary types | Concrete widgets are `final` with public constructors, only the `Widget` base's library-only; `types.h` and the public types gain `Duration` | reapprove-1 architecture-reviewer 1 and 2 |
 | 2026-11-22 | Display core (`windows`, `decorations`, `window_record`) | `Window` has no `not_responding`; the mark and the record read the worker's `WorkerState` flag | reapprove-1 architecture-reviewer 3: one fact, one owner |
 | 2026-11-22 | Schemas and generator | `default=` is limited to integers, bools and enum labels; the generator checks each against its field | build batch 1 (entry 1.2) |
+| 2026-11-22 | Scene rules | `ParseColourValue` never fails; `ParseAnimated` takes an `AnimatedKind`; the rules take `Kind`, `ItemBounds` and numbers instead of the generated types; the values and rules are `scene-rules` tests and a fuzz harness | build batch 1 (entries 1.3 and 1.4) |

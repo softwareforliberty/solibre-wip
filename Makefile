@@ -404,15 +404,15 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_display-render := display-core/core drawing text render
     # The worker's pure layer, which reads the generated codecs of its two
     # interfaces and the drawing types.
-    CXX_LAYERS_worker-core    := shared drawing display-worker/core
+    CXX_LAYERS_worker-core    := shared drawing scene display-worker/core
     # The worker's drawing against reference images: its core, the renderer and
     # the text layer, and the test client's pure layer, which makes the window.
     # display-worker/render is the folder its tests are in and holds no source.
-    CXX_LAYERS_worker-render  := shared drawing text render test-client/core \
+    CXX_LAYERS_worker-render  := shared drawing scene text render test-client/core \
         display-worker/core display-worker/render
     # The worker's system layer: the allow-list, the sandbox and the edges. It
     # includes the sandbox bundle's header.
-    CXX_LAYERS_worker-sys     := shared drawing text render display-worker/core \
+    CXX_LAYERS_worker-sys     := shared drawing scene text render display-worker/core \
         display-worker/sys
     # The test client's pure layer reads only the app interface's codec.
     # The worker's sandboxed session: the same layers, with tests of their own
@@ -422,6 +422,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_TESTS_worker-sandboxed := tests/$(DISPLAY_BUNDLE)/display-worker/sandboxed
     CXX_UNSANITIZED_KINDS := worker-sandboxed device-helper-sandboxed
     CXX_LAYERS_test-client-core := shared test-client/core
+    # The scene's pure rules, which read the app interface's generated codec.
+    CXX_LAYERS_scene-rules    := shared scene
     # Its system layer: the connection to the worker and the console.
     CXX_LAYERS_test-client-sys  := shared test-client/core test-client/sys
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
@@ -455,6 +457,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_display-sys    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-render := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-core    := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_scene-rules    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
@@ -467,7 +470,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         process-helper-sys process-helper-process \
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-sandboxed test-client-core \
-        test-client-sys
+        test-client-sys scene-rules
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
@@ -561,6 +564,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_worker-core      = $(CXX_ALSO_KDL) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
     CXX_ALSO_test-client-core = $(PROTOGEN_DIR)/app.cc
+    CXX_ALSO_scene-rules      = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_test-client-sys  = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
     CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)
@@ -1823,8 +1827,17 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         src/$(DISPLAY_BUNDLE)/device-helper/core/*.h \
         tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/devices.h))
 
+    # The scene's value parsers (toolkit-demo Q2): every number they give is
+    # finite and in range, over any input of 64 bytes or fewer.
+    $(eval $(call fuzz_program,fuzz_property_values,\
+        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_property_values.cc \
+        $(wildcard src/$(DISPLAY_BUNDLE)/scene/*.cc),\
+        -Isrc/$(DISPLAY_BUNDLE),$(DISPLAY_BUNDLE),\
+        $(wildcard src/$(DISPLAY_BUNDLE)/scene/*.h)))
+
     .PHONY: _fuzz
     _fuzz: $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_devices_open_path \
+        _fuzz-fuzz_property_values \
         _fuzz-fuzz_parse _fuzz-fuzz_kdl_round_trip \
         _fuzz-fuzz_client_message
 
@@ -2047,6 +2060,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
     # The facts the helpers and the core share, compiled into each of them.
     SHARED_SRC_DIR    := src/$(DISPLAY_BUNDLE)/shared
+    SCENE_SRC_DIR     := src/$(DISPLAY_BUNDLE)/scene
 
     # ── The two helpers (seat-helper-split R1 to R14) ─────────────────────────
     # Each helper's own sources, its core and sys layers, the code both helpers
@@ -2683,6 +2697,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     WORKER_CODECS     := $(filter worker app,$(PROTOCOLS))
     WORKER_OBJECTS    := $(patsubst $(WORKER_SRC_DIR)/%.cc,$(WORKER_WORK)/%.o,$(WORKER_SOURCES)) \
         $(patsubst $(SHARED_SRC_DIR)/%.cc,$(WORKER_WORK)/shared/%.o,$(wildcard $(SHARED_SRC_DIR)/*.cc)) \
+        $(patsubst $(SCENE_SRC_DIR)/%.cc,$(WORKER_WORK)/scene/%.o,$(wildcard $(SCENE_SRC_DIR)/*.cc)) \
         $(addprefix $(WORKER_WORK)/protocol/,$(addsuffix .o,$(WORKER_CODECS)))
     WORKER_CXXFLAGS   := -I$(WORKER_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
         -Isrc/$(SERVICE_KIT_BUNDLE) -I$(KDL_SRC_DIR) \
@@ -2701,6 +2716,10 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$(CXX_TARGET) $(WORKER_CXXFLAGS) -MMD -MP -c -o $@ $<
 
     $(WORKER_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(WORKER_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(WORKER_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    $(WORKER_WORK)/scene/%.o: $(SCENE_SRC_DIR)/%.cc $(WORKER_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
 	mkdir -p $(dir $@)
 	$(CXX_TARGET) $(WORKER_CXXFLAGS) -MMD -MP -c -o $@ $<
 

@@ -15,25 +15,25 @@
 
 #include "drawing/geometry.h"
 #include "protocol/app.h"
+#include "scene/limits.h"
+#include "scene/rules.h"
 
 namespace solibre::display {
 namespace {
 
 using protocol::app::NodeKind;
 
-constexpr std::size_t kMaxWindows = 8;
-constexpr std::size_t kMaxNodes = 4096;
-constexpr std::size_t kMaxChanges = 4096;
-constexpr int kMaxDepth = 32;
-constexpr int kMaxDevicePixels = 8192;
-constexpr std::int64_t kMaxTotalDevicePixels = std::int64_t{64} * 1024 * 1024;
-// A surface's rows are its width in bytes up to this much more apart.
-constexpr std::uint32_t kMaxStridePadding = 256;
-constexpr std::uint32_t kBytesPerPixel = 4;
-constexpr std::uint32_t kMaxSurfaceSide = 2048;
+using scene::kBytesPerPixel;
+using scene::kMaxStridePadding;
+using scene::kMaxSurfaceSide;
 
 std::unexpected<std::string> Problem(std::string text) {
   return std::unexpected(std::move(text));
+}
+
+// The problem of a rule the scene's rules say was broken, in their words.
+std::unexpected<std::string> Broke(scene::Rule rule) {
+  return Problem(std::string(scene::Describe(rule)));
 }
 
 std::string Number(std::uint32_t value) { return std::to_string(value); }
@@ -142,8 +142,8 @@ std::expected<void, std::string> SceneTrees::Handle(const Other & /*message*/) {
 
 std::expected<void, std::string> SceneTrees::Apply(
     const protocol::app::FromApp &message, const SurfacePixels &pixels) {
-  if (changes_ >= kMaxChanges) {
-    return Problem("more than 4096 changes before a commit");
+  if (const auto room = scene::CheckChanges(changes_); !room) {
+    return Broke(room.error());
   }
   const auto *surface = std::get_if<protocol::app::SetSurface>(&message);
   auto done = surface != nullptr
@@ -174,11 +174,11 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (pending_.contains(message.window)) {
     return Problem("window " + Number(message.window) + " is in use");
   }
-  if (pending_.size() >= kMaxWindows) {
-    return Problem("more than 8 windows");
+  if (const auto room = scene::CheckWindowCount(pending_.size()); !room) {
+    return Broke(room.error());
   }
-  if (DevicePixels(message.width, scale_) > kMaxDevicePixels ||
-      DevicePixels(message.height, scale_) > kMaxDevicePixels) {
+  if (!scene::CheckDevicePixelsAcross(DevicePixels(message.width, scale_)) ||
+      !scene::CheckDevicePixelsAcross(DevicePixels(message.height, scale_))) {
     return Problem("window " + Number(message.window) +
                    " is more than 8192 device pixels across");
   }
@@ -187,8 +187,8 @@ std::expected<void, std::string> SceneTrees::Handle(
     total +=
         DevicePixelsOf(window.window.tree.Width(), window.window.tree.Height());
   }
-  if (total > kMaxTotalDevicePixels) {
-    return Problem("windows are more than 64 Mi device pixels in all");
+  if (const auto room = scene::CheckTotalDevicePixels(total); !room) {
+    return Broke(room.error());
   }
   pending_.emplace(
       message.window,
@@ -222,10 +222,10 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (parent->kind != NodeKind::kBox) {
     return Problem("node " + Number(message.parent) + " is not a box");
   }
-  if (tree.Size() >= kMaxNodes) {
+  if (!scene::CheckNodeCount(tree.Size())) {
     return Problem("more than 4096 nodes in window " + Number(message.window));
   }
-  if (tree.DepthOf(message.parent) >= kMaxDepth) {
+  if (!scene::CheckDepth(tree.DepthOf(message.parent))) {
     return Problem("node " + Number(message.node) + " is deeper than 32");
   }
   parent->children.push_back(message.node);

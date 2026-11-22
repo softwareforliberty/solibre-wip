@@ -140,3 +140,14 @@ teardown() {
   run grep -c 'seat' tests/org.solibre.display/fuzz/fuzz_devices_open_path.cc
   [[ "${output}" -eq 0 ]]
 }
+
+# Covers: toolkit-demo Q2
+@test "_fuzz builds a harness over the scene's value parsers, from a committed corpus" {
+  run dry_run_fuzz
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"tests/org.solibre.display/fuzz/fuzz_property_values.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/scene/values.cc"* ]]
+  [[ "${output}" == *"cp tests/org.solibre.display/fuzz/corpus/fuzz_property_values/"* ]]
+  [[ -n "$(ls tests/org.solibre.display/fuzz/corpus/fuzz_property_values)" ]]
+}

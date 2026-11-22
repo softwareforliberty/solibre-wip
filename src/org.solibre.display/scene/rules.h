@@ -1,0 +1,131 @@
+// The scene's rules as predicates, one for each row of the Tree rules and
+// Limits tables, shared by the scene worker (which rejects with them) and the
+// toolkit (which refuses with them), so the two cannot drift. Each says which
+// rule a value breaks. Pure.
+#ifndef SOLIBRE_DISPLAY_SCENE_RULES_H_
+#define SOLIBRE_DISPLAY_SCENE_RULES_H_
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <string_view>
+
+namespace solibre::display::scene {
+
+/// The kinds of node, as the rules see them.
+enum class Kind : std::uint8_t {
+  kBox,
+  kButton,
+  kScroll,
+  kList,
+  kText,
+  kField,
+  kSurface,
+  kRegion,
+};
+
+/// The rules a change of the scene can break.
+enum class Rule : std::uint8_t {
+  kTooManyChanges,
+  kTooManyWindows,
+  kWindowTooWide,
+  kTooManyDevicePixels,
+  kMinimumOutOfRange,
+  kTooManyNodes,
+  kTooDeep,
+  kParentHoldsNothing,
+  kControlUnderButton,
+  kScrollHoldsOne,
+  kRowOutOfRange,
+  kRowHeld,
+  kRowsBelowChild,
+  kBeforeNotAChild,
+  kBeforeUnderList,
+  kMaximumBelowMinimum,
+  kFieldTextTooLong,
+  kTextTooLong,
+  kWindowTextTooLong,
+  kTooManyMotions,
+  kCount,  ///< Not a rule: how many there are.
+};
+
+/// The worker's wording of a rule's problem, which names no window or node.
+[[nodiscard]] std::string_view Describe(Rule rule);
+
+/// What a predicate gives: nothing, or the rule that was broken.
+using Check = std::expected<void, Rule>;
+
+/// `changes` have been made since the last commit.
+[[nodiscard]] Check CheckChanges(std::size_t changes);
+/// The app holds `windows` windows.
+[[nodiscard]] Check CheckWindowCount(std::size_t windows);
+/// A window is `pixels` device pixels across.
+[[nodiscard]] Check CheckDevicePixelsAcross(std::int64_t pixels);
+/// The app's windows are `pixels` device pixels in all.
+[[nodiscard]] Check CheckTotalDevicePixels(std::int64_t pixels);
+/// `create-window`'s minimum, 64 to the window's size.
+[[nodiscard]] Check CheckWindowMinimum(int min_width, int min_height, int width,
+                                       int height);
+/// The window holds `nodes` nodes.
+[[nodiscard]] Check CheckNodeCount(std::size_t nodes);
+/// A node's parent is `parent_depth` levels below the root.
+[[nodiscard]] Check CheckDepth(int parent_depth);
+
+/// A `node-add` of `child` under `parent`, which already holds
+/// `parent_children`: only a container holds children, no control is under a
+/// button, and a scroll holds one.
+[[nodiscard]] Check CheckChild(Kind parent, Kind child,
+                               std::size_t parent_children);
+/// A list's row: below its `rows`, and not held by another child.
+[[nodiscard]] Check CheckRow(std::uint32_t row, std::uint32_t rows, bool held);
+/// A list's `rows` against the highest row a child holds.
+[[nodiscard]] Check CheckRowsAgainst(
+    std::uint32_t rows, std::optional<std::uint32_t> highest_held_row);
+/// `node-add`'s `before`: 0, or a child of the parent, and never under a list.
+[[nodiscard]] Check CheckBefore(std::uint32_t before, Kind parent,
+                                bool is_child_of_parent);
+
+/// An item's `max-` is `kNoMaximum` for `none`.
+inline constexpr int kNoMaximum = -1;
+
+/// An item's size limits.
+struct ItemBounds {
+  int min_width = 0;
+  int max_width = kNoMaximum;
+  int min_height = 0;
+  int max_height = kNoMaximum;
+};
+
+/// Each `max-` is `none` or not below its `min-`.
+[[nodiscard]] Check CheckItem(const ItemBounds &bounds);
+/// A field's text is at most `max_length` code points.
+[[nodiscard]] Check CheckFieldText(std::string_view text,
+                                   std::size_t max_length);
+/// A `text` node's text is at most 4,096 bytes.
+[[nodiscard]] Check CheckText(std::string_view text);
+
+/// What one window holds, which each change is checked against.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain count that the window's owner keeps and the checks read.
+struct WindowCounts {
+  std::size_t nodes = 0;
+  std::size_t text_bytes = 0;
+  /// Transitions and running animations.
+  std::size_t motions = 0;
+
+  /// Whether one more node fits.
+  [[nodiscard]] Check CheckNode() const;
+  /// Whether `added` more text bytes fit.
+  [[nodiscard]] Check CheckText(std::size_t added) const;
+  /// Whether one more transition or animation fits.
+  [[nodiscard]] Check CheckMotion() const;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// Whether `name` is one of the accessibility roles of the scene.
+[[nodiscard]] bool IsAccessibilityRole(std::string_view name);
+
+}  // namespace solibre::display::scene
+
+#endif  // SOLIBRE_DISPLAY_SCENE_RULES_H_

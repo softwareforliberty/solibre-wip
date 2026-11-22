@@ -1,0 +1,211 @@
+// Covers: toolkit-demo R10, R27, R56
+//
+// The scene's rules and limits as predicates, each at and past its bound.
+#include "scene/rules.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+
+#include "../../support/check.h"
+#include "../../support/cxx/expect.h"
+
+// The numbers are the spec's limits.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+constexpr std::size_t kWindowText = std::size_t{256} * 1024;
+
+namespace scene = solibre::display::scene;
+using scene::Check;
+using scene::ItemBounds;
+using scene::Kind;
+using scene::Rule;
+using solibre::testing::Expect;
+
+// Whether the check passes.
+bool Passes(const Check &check) { return check.has_value(); }
+
+// Whether the check fails with that rule.
+bool Fails(const Check &check, Rule rule) {
+  return !check.has_value() && check.error() == rule;
+}
+
+void TestTheCountsPassBelowTheirLimitAndFailAt() {
+  Expect(Passes(scene::CheckChanges(4095)));
+  Expect(Fails(scene::CheckChanges(4096), Rule::kTooManyChanges));
+  Expect(Passes(scene::CheckWindowCount(7)));
+  Expect(Fails(scene::CheckWindowCount(8), Rule::kTooManyWindows));
+  Expect(Passes(scene::CheckNodeCount(4095)));
+  Expect(Fails(scene::CheckNodeCount(4096), Rule::kTooManyNodes));
+  Expect(Passes(scene::CheckDepth(31)));
+  Expect(Fails(scene::CheckDepth(32), Rule::kTooDeep));
+}
+
+void TestAWindowsDevicePixelsAreLimitedAcrossAndInAll() {
+  Expect(Passes(scene::CheckDevicePixelsAcross(8192)));
+  Expect(Fails(scene::CheckDevicePixelsAcross(8193), Rule::kWindowTooWide));
+  Expect(Passes(scene::CheckTotalDevicePixels(64LL * 1024 * 1024)));
+  Expect(Fails(scene::CheckTotalDevicePixels(64LL * 1024 * 1024 + 1),
+               Rule::kTooManyDevicePixels));
+}
+
+void TestAWindowsMinimumIs64UpToItsSize() {
+  Expect(Passes(scene::CheckWindowMinimum(64, 64, 64, 64)));
+  Expect(Passes(scene::CheckWindowMinimum(100, 80, 100, 80)));
+  Expect(Fails(scene::CheckWindowMinimum(63, 64, 200, 200),
+               Rule::kMinimumOutOfRange));
+  Expect(Fails(scene::CheckWindowMinimum(64, 63, 200, 200),
+               Rule::kMinimumOutOfRange));
+  Expect(Fails(scene::CheckWindowMinimum(201, 64, 200, 200),
+               Rule::kMinimumOutOfRange));
+  Expect(Fails(scene::CheckWindowMinimum(64, 201, 200, 200),
+               Rule::kMinimumOutOfRange));
+}
+
+void TestOnlyAContainerHoldsChildren() {
+  for (const Kind parent :
+       {Kind::kBox, Kind::kButton, Kind::kScroll, Kind::kList}) {
+    Expect(Passes(scene::CheckChild(parent, Kind::kText, 0)));
+  }
+  for (const Kind parent :
+       {Kind::kText, Kind::kField, Kind::kSurface, Kind::kRegion}) {
+    Expect(Fails(scene::CheckChild(parent, Kind::kBox, 0),
+                 Rule::kParentHoldsNothing));
+  }
+}
+
+void TestAControlIsNotUnderAButton() {
+  for (const Kind control : {Kind::kButton, Kind::kField, Kind::kList}) {
+    Expect(Fails(scene::CheckChild(Kind::kButton, control, 0),
+                 Rule::kControlUnderButton));
+    Expect(Passes(scene::CheckChild(Kind::kBox, control, 0)));
+  }
+  for (const Kind other : {Kind::kBox, Kind::kScroll, Kind::kText,
+                           Kind::kSurface, Kind::kRegion}) {
+    Expect(Passes(scene::CheckChild(Kind::kButton, other, 0)));
+  }
+}
+
+void TestAScrollHoldsExactlyOneChild() {
+  Expect(Passes(scene::CheckChild(Kind::kScroll, Kind::kBox, 0)));
+  Expect(Fails(scene::CheckChild(Kind::kScroll, Kind::kBox, 1),
+               Rule::kScrollHoldsOne));
+  Expect(Passes(scene::CheckChild(Kind::kBox, Kind::kBox, 1000)));
+}
+
+void TestARowIsBelowTheRowsAndNotHeld() {
+  Expect(Passes(scene::CheckRow(0, 1, false)));
+  Expect(Passes(scene::CheckRow(999999, 1000000, false)));
+  Expect(Fails(scene::CheckRow(1000000, 1000000, false), Rule::kRowOutOfRange));
+  Expect(Fails(scene::CheckRow(0, 0, false), Rule::kRowOutOfRange));
+  Expect(Fails(scene::CheckRow(3, 10, true), Rule::kRowHeld));
+}
+
+void TestTheRowsStayAboveEveryHeldRow() {
+  Expect(Passes(scene::CheckRowsAgainst(0, std::nullopt)));
+  Expect(Passes(scene::CheckRowsAgainst(5, 4)));
+  Expect(Fails(scene::CheckRowsAgainst(4, 4), Rule::kRowsBelowChild));
+  Expect(Fails(scene::CheckRowsAgainst(0, 0), Rule::kRowsBelowChild));
+}
+
+void TestBeforeIsZeroOrAChildOfTheParentAndNeverUnderAList() {
+  Expect(Passes(scene::CheckBefore(0, Kind::kBox, false)));
+  Expect(Passes(scene::CheckBefore(0, Kind::kList, false)));
+  Expect(Passes(scene::CheckBefore(7, Kind::kBox, true)));
+  Expect(
+      Fails(scene::CheckBefore(7, Kind::kBox, false), Rule::kBeforeNotAChild));
+  Expect(
+      Fails(scene::CheckBefore(7, Kind::kList, true), Rule::kBeforeUnderList));
+  Expect(
+      Fails(scene::CheckBefore(7, Kind::kList, false), Rule::kBeforeUnderList));
+}
+
+void TestAMaximumIsNotBelowItsMinimum() {
+  const int none = scene::kNoMaximum;
+  Expect(Passes(scene::CheckItem(ItemBounds{0, none, 0, none})));
+  Expect(Passes(scene::CheckItem(ItemBounds{10, 10, 20, 20})));
+  Expect(Fails(scene::CheckItem(ItemBounds{10, 9, 0, none}),
+               Rule::kMaximumBelowMinimum));
+  Expect(Fails(scene::CheckItem(ItemBounds{0, none, 20, 19}),
+               Rule::kMaximumBelowMinimum));
+  Expect(Passes(scene::CheckItem(ItemBounds{0, 0, 0, 0})));
+}
+
+void TestAFieldsTextIsNoLongerThanItsMaximumInCodePoints() {
+  Expect(Passes(scene::CheckFieldText("", 1)));
+  Expect(Passes(scene::CheckFieldText("abc", 3)));
+  Expect(Fails(scene::CheckFieldText("abcd", 3), Rule::kFieldTextTooLong));
+  // Two code points in four bytes; three in six.
+  Expect(Passes(scene::CheckFieldText("\xC3\xA9\xE2\x82\xAC", 2)));
+  Expect(Fails(scene::CheckFieldText("\xC3\xA9\xE2\x82\xAC", 1),
+               Rule::kFieldTextTooLong));
+  Expect(Passes(scene::CheckFieldText("\xF0\x9F\x98\x80", 1)));
+}
+
+void TestATextNodesTextIsAtMost4096Bytes() {
+  Expect(Passes(scene::CheckText(std::string(4096, 'a'))));
+  Expect(Fails(scene::CheckText(std::string(4097, 'a')), Rule::kTextTooLong));
+}
+
+void TestAWindowHolds256KiBOfTextAnd256Motions() {
+  scene::WindowCounts counts;
+  Expect(Passes(counts.CheckText(kWindowText)));
+  Expect(Fails(counts.CheckText(kWindowText + 1), Rule::kWindowTextTooLong));
+  counts.text_bytes = 100;
+  Expect(Passes(counts.CheckText(kWindowText - 100)));
+  Expect(Fails(counts.CheckText(kWindowText - 99), Rule::kWindowTextTooLong));
+  counts.motions = 255;
+  Expect(Passes(counts.CheckMotion()));
+  counts.motions = 256;
+  Expect(Fails(counts.CheckMotion(), Rule::kTooManyMotions));
+  counts.nodes = 4095;
+  Expect(Passes(counts.CheckNode()));
+  counts.nodes = 4096;
+  Expect(Fails(counts.CheckNode(), Rule::kTooManyNodes));
+}
+
+void TestTheAccessibilityRolesAreTheSpecsNine() {
+  for (const char *role : {"window", "group", "button", "text-field", "label",
+                           "list", "list-item", "image", "progress"}) {
+    Expect(scene::IsAccessibilityRole(role));
+  }
+  for (const char *role :
+       {"", "Window", "text", "checkbox", "button ", "list-items"}) {
+    Expect(!scene::IsAccessibilityRole(role));
+  }
+}
+
+void TestEveryRuleHasAProblemText() {
+  for (std::uint8_t at = 0; at < static_cast<std::uint8_t>(Rule::kCount);
+       ++at) {
+    Expect(!scene::Describe(static_cast<Rule>(at)).empty());
+  }
+  Expect(scene::Describe(Rule::kTooManyChanges) ==
+         "more than 4096 changes before a commit");
+  Expect(scene::Describe(Rule::kTooManyDevicePixels) ==
+         "windows are more than 64 Mi device pixels in all");
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestTheCountsPassBelowTheirLimitAndFailAt();
+  TestAWindowsDevicePixelsAreLimitedAcrossAndInAll();
+  TestAWindowsMinimumIs64UpToItsSize();
+  TestOnlyAContainerHoldsChildren();
+  TestAControlIsNotUnderAButton();
+  TestAScrollHoldsExactlyOneChild();
+  TestARowIsBelowTheRowsAndNotHeld();
+  TestTheRowsStayAboveEveryHeldRow();
+  TestBeforeIsZeroOrAChildOfTheParentAndNeverUnderAList();
+  TestAMaximumIsNotBelowItsMinimum();
+  TestAFieldsTextIsNoLongerThanItsMaximumInCodePoints();
+  TestATextNodesTextIsAtMost4096Bytes();
+  TestAWindowHolds256KiBOfTextAnd256Motions();
+  TestTheAccessibilityRolesAreTheSpecsNine();
+  TestEveryRuleHasAProblemText();
+  return check_status();
+}

@@ -59,6 +59,7 @@ setup_file() {
   stand_in_service_kit "${template}"
   stand_in_config "${template}"
   stand_in_shared "${template}"
+  stand_in_scene "${template}"
   stand_in_device_helper "${template}"
   stand_in_process_helper "${template}"
   stand_in_display_core "${template}"
@@ -190,6 +191,15 @@ stand_in_shared() {
   # The generated codecs need the real headers too: with no schema, the
   # programs link none.
   rm -f "${display}"/protocol/*.kdl
+}
+
+# A stand-in for the scene rules, which need the generated app interface's
+# header: one file that defines a function, which the worker links.
+stand_in_scene() {
+  local scene="$1/src/org.solibre.display/scene"
+  rm -rf "${scene:?}"
+  mkdir -p "${scene}"
+  printf 'int StandInScene() { return 6; }\n' >"${scene}/values.cc"
 }
 
 # A stand-in for the device helper's sources and the code it shares with the
