@@ -90,9 +90,13 @@ desktop and later GUI tasks, and the developer through `make run` and
   worker's or the app's end.
 - **Thumb:** the part of a scroll or list node's indicator (R40) or scroll
   bar (R72) that shows its offset: as long as the node's height times the
-  share of its content shown, at least 24 units, with its top below the
+  share of its content shown, at least 24 units but never longer than the
+  node, with its top below the
   node's top by the node's height less the thumb's length, times the
   offset, divided by the content's height less the node's.
+- **Decimal:** an optional `-`, one or more ASCII digits, then optionally
+  `.` and one or more digits, such as `12` or `-0.5`; no `+`, exponent,
+  space, `nan` or `inf`. Every decimal in this spec's values is one.
 - **Motion duration:** a duration the theme gives through a role
   ([Theme additions](#theme-additions)).
 - **Boot 1, boot 2:** the smoke test's first boot, at 1280 × 800 and scale
@@ -251,8 +255,11 @@ desktop and later GUI tasks, and the developer through `make run` and
   units wide, in `focus.ring`, following its radius plus 2.
 - **R25:** Space or Enter on a focused button presses it until that key's
   release, sending `pressed` at the key's press, and `released` and
-  `clicked` at its release, as a pointer click does. Enter on a focused
-  field sends `submitted`.
+  `clicked` at its release, as a pointer click does. When the focus leaves
+  the button or its window loses keyboard focus before that release, the
+  press ends there with `released` and no `clicked`; when the button is
+  removed or disabled first, it sends nothing more (R21). Enter on a
+  focused field sends `submitted`.
 - **R26:** These keys are taken, and don't go to the app as `key`, nor do
   their repeats and releases: Tab and Shift+Tab in a window with a
   focusable node; on a focused field, printable text (R30), Enter and
@@ -327,7 +334,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   app supplies row `i` as a child added with that `row`. The worker sends
   `rows-wanted` with the first and last rows from one list height above the
   shown rows to one below, whenever that range holds a row the worker
-  doesn't hold and differs from the last range it sent, keeping only the
+  doesn't hold and either differs from the last range it sent or a commit
+  since that send changed the list's `rows` or removed a row, keeping only the
   newest while the app connection can't take it. A row the worker doesn't
   hold is drawn as a box in `list.row.placeholder`.
 - **R72:** A scroll or list node whose content is taller than it has a
@@ -343,8 +351,9 @@ desktop and later GUI tasks, and the developer through `make run` and
   over `motion.state` as R43 says.
 - **R73:** The bar's band takes the pointer whether the bar is shown or
   not: a press in it goes to the bar and no node under it, and no node
-  under it is hovered while the pointer is in it. A press of another button
-  than the left does nothing there. A scroll event over it scrolls its node
+  under it is hovered while the pointer is in it. A press that began
+  outside the band keeps the pointer until its release, the band taking
+  none of it. A press of another button than the left does nothing there. A scroll event over it scrolls its node
   as R38 says. The cursor over it is the arrow.
 - **R74:** A left press on the thumb, then motion, drags it: until the
   release, wherever the pointer goes, the thumb moves by the pointer's
@@ -370,7 +379,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   property only changes what is shown once it ends, with no transition.
   Another `animate` of the property replaces it; the end of its last run,
   `stop-animation` or the node's removal ends it, the property then showing
-  its committed value at once.
+  its committed value at once. An `animate` of `duration` 0 ends at the
+  commit that adds it.
 - **R45:** Easings are CSS's `linear`, `ease-in`, `ease-out` and
   `ease-in-out` cubic Béziers. Colours move channel by channel, alpha
   included; offsets and opacity as numbers.
@@ -387,21 +397,32 @@ desktop and later GUI tasks, and the developer through `make run` and
   ([Decorations](#decorations)), then motion, resizes the window from that
   edge or corner by the pointer's motion until the release, keeping it
   between its minimum (`min-width`, `min-height`) and 4096 units, its
-  device pixels within [Limits](#limits), and at least 32 units of its
+  device pixels within [Limits](#limits), its app connection's 64 Mi in all
+  included, and at least 32 units of its
   title bar on screen as scene-workers R40 keeps them. The core sends `resize` with the
   newest size whenever the worker has answered the last `resize` with
   `resized`; a `resize` the worker's connection can't take at once is not
-  outstanding, and the newest size is sent at the core's next chance,
-  within 16 ms; the content box shows the worker's latest frame at its top
+  outstanding, and the newest size is sent within 16 ms of the refused
+  send, with no other try before then and none when the size is back to
+  the one last sent; the content box shows the worker's latest frame at its top
   left, with `window.background` where it doesn't reach, until a frame of
   the new size arrives. The worker lays out and draws at the new size, and
   sends its app `resized`, keeping only the newest while the app connection
-  can't take it.
-- **R48:** The worker sends `ping` when it sends its app any other message
-  while no ping is outstanding. A ping the app connection can't take at
-  once is kept, not dropped, and sent once it can; it is outstanding from
-  when it was due. A ping unanswered for 5 seconds from then makes the
-  worker send the core `not-responding`; its answer, `responding`. While
+  can't take it. When a new worker creates a window again (scene-workers
+  R47) at another size than the core shows, the window keeps the shown size
+  and the core sends `resize` to it.
+- **R48:** Each event the worker handles (a message from the core or the
+  app, or a timer) that has it send its app any message but `ping` makes a
+  ping due, to follow that event's last message. A due ping is sent at once
+  while no ping is outstanding, else as soon as the outstanding one is
+  answered, one due ping standing for any number. A ping the app
+  connection can't take at once is kept, not dropped, and sent once it
+  can. A ping is outstanding from when it was sent or kept, and one
+  unanswered for 5 seconds from then makes the worker send the core
+  `not-responding`; its answer, `responding`. So, with R53, an app whose
+  event loop doesn't come back within 5 seconds of a message from the
+  worker is marked, the demo's freeze button included. Once the app is gone
+  (scene-workers R31), the worker sends no ping and no `not-responding`. While
   not responding, the core draws the app's windows with the not-responding
   mark ([Decorations](#decorations)), the record gives them state
   `not-responding`, and the core prints
@@ -428,11 +449,15 @@ desktop and later GUI tasks, and the developer through `make run` and
 - **R52:** Every change an app makes between two returns to the toolkit's
   event loop is sent as one transaction, ending in one `commit`, and none is
   sent when nothing changed.
-- **R53:** The toolkit answers each `ping` from its event loop, so an app
-  busy in a callback is not answering.
+- **R53:** The toolkit answers each `ping` from its event loop in its place
+  among the messages it reads: after the callbacks of every message
+  received before it, and before those of any after it. So an app busy in
+  a callback is not answering.
 - **R54:** On a `session` other than 0 (scene-workers R23), the toolkit
-  creates every window again with its widgets' current state in one
-  transaction, with nothing from the app.
+  creates every window again, at the size of its latest `resized` (its
+  creation size until one comes), with its widgets' current state in one
+  transaction, with nothing from the app. A new worker's fields have had no
+  edit, so each `set-field` of that transaction has `seen` 0 (R35).
 - **R55:** Callbacks run on the thread that runs `Application::Run`; every
   call but `Application::Post` must come from that thread. `Post` may come
   from any thread and runs its function on that thread, in order.
@@ -495,7 +520,7 @@ desktop and later GUI tasks, and the developer through `make run` and
   a `Now: toolkit-demo R<n>` line and a change log row naming this spec's
   requirement:
   - scene-workers R1, R6, R10, R20, R25, R28, R29, R31, R38, R42, R44,
-    R49, R50, R57, R59, R62, R63, R66, Q3, its Out of scope, Assumptions
+    R47 (its re-created window keeping its size, R47 here), R49, R50, R57, R59, R62, R63, R66, Q3, its Out of scope, Assumptions
     (resizing), Interfaces and messages, Scene nodes, Tree rules, Tokens,
     Limits, Decorations, Damage, Startup file, Window record and Messages;
   - seat-helper-split R9, R12, R14, R19, R26, R34 and Interfaces and
@@ -512,9 +537,13 @@ desktop and later GUI tasks, and the developer through `make run` and
   CSS-flexbox cases, offsets in both forms ([Scene nodes](#scene-nodes)),
   among them a percentage offset's animation across a resize with no
   commit and `ProgressBar`'s bar ending each run with its right edge on
-  the track's at both sizes, the text (R16 to R19) against Unicode's
-  `LineBreakTest.txt` and `BidiCharacterTest.txt` through the worker's
-  calls, the states, focus, editing, scrolling, scroll bars, lists,
+  the track's at both sizes, the text (R16 to R19) through the worker's
+  calls against Unicode's `LineBreakTest.txt`, `GraphemeBreakTest.txt` and
+  `WordBreakTest.txt` at 15.0.0, as libunibreak's archive holds them, and
+  `BidiCharacterTest.txt` at 17.0.0, as SheenBidi's does, every case
+  agreeing but those libunibreak's own test skips (for line breaks, 34
+  cases of LB25's regex tailoring in Example 7 and 1 of XX treated as AL),
+  each named in the test with its reason, the states, focus, editing, scrolling, scroll bars, lists,
   animations and not-responding logic (R20 to R49, R72 to R75) against a
   fake clock and fake core and app, the core's resizing, scroll routing, key repeat and cursors (R36,
   R37, R47, R48, R50) against fake workers, the toolkit (R51 to R57)
@@ -539,7 +568,7 @@ desktop and later GUI tasks, and the developer through `make run` and
 | Message | From | Fields |
 | --- | --- | --- |
 | `create-window` | app | version 1's, and `min-width`, `min-height` (64 to the window's size); `resizable` |
-| `node-add` | app | version 1's, `kind` also `button`, `field`, `scroll`, `list`; `row`, 0 to 999,999, used only under a list |
+| `node-add` | app | version 1's, `kind` also `button`, `field`, `scroll`, `list`; `row`, 0 to 999,999, used only under a list; `before`, the child of the same parent the node is placed before, or 0 to place it last |
 | `set-box`, `set-button`, `set-scroll`, `set-list`, `set-text`, `set-field`, `set-surface`, `set-region` | app | `window`, `node`, then the [Scene nodes](#scene-nodes) properties of that kind, replacing all of the node's |
 | `set-transition` | app | `window`; `node`; `property` (`fill`, `border`, `colour`, `opacity`, `offset`); `duration` (a duration role or token, or 0 to 10,000 ms; 0 removes it); `easing` (`linear`, `ease-in`, `ease-out`, `ease-in-out`) |
 | `animate` | app | `window`; `node`; `property`; `from`, `to` (strings of at most 64 bytes, of the property's kind); `duration`; `easing`; `repeat` (0 to 1,000); `alternate` |
@@ -566,12 +595,12 @@ desktop and later GUI tasks, and the developer through `make run` and
 | --- | --- | --- |
 | `window` | worker | version 1's, and `min-width`, `min-height`, `resizable` |
 | `key` | core | version 1's, and `repeat` |
-| `scroll` | core | `window`; `source` (`wheel`, `finger`, `continuous`); `dx`, `dy` (wheel: 1/120 notches; others: points); `stop` (finger lifted) |
+| `scroll` | core | `window`; `source` (`wheel`, `finger`, `continuous`); `dx`, `dy` (wheel: 1/120 notches; others: points, libinput's amount taken as logical units, rounded to the nearest point and kept within the field's range); `stop` (finger lifted) |
 | `resize` | core | `window`; `width`, `height` |
 | `resized` | worker | `window`; `width`, `height`, the size of the `buffer`s and `frame`s that follow |
 | `cursor` | worker | `window`; `shape` (`arrow`, `text`) |
 | `not-responding`, `responding` | worker | none |
-| `frame` | worker | version 1's, and `draw-time`, the microseconds from the start of its layout to its send |
+| `frame` | worker | version 1's, and `draw-time`, the microseconds (0 to 10,000,000) from the start of its layout to its send |
 
 ### Process interface
 
@@ -609,6 +638,10 @@ R14 says. A transition (R43) or animation (R44) of `offset` resolves both
 its ends from the latest layout (R11) at each frame and moves between those units (R45), so
 its ends may mix the two forms.
 
+Every hit test (hover, presses, R50's cursor, R38's scroll target and
+R73's band) uses each node's box as last drawn, with its offset and any
+motion of it, and only where it is drawn, its ancestors' clips applied.
+
 ### Layout properties
 
 | Property | On | Values | CSS |
@@ -632,9 +665,13 @@ scene-workers' [Tree rules](../scene-workers/spec.md#tree-rules) gain:
 
 | Change | Breaks the rule when |
 | --- | --- |
-| `node-add` | its parent is a `text`, `field`, `surface` or `region`; a control under a `button`; a second child under a `scroll`; under a list, a `row` not below its `rows` or held by another child |
+| `node-add` | its parent is a `text`, `field`, `surface` or `region`; a control under a `button`; a second child under a `scroll`; under a list, a `row` not below its `rows` or held by another child, or a `before` other than 0; elsewhere, a `before` other than 0 that isn't a child of its parent |
 | A `set-` | a `max-` below its `min-`; a list's `rows` dropping below a child's `row`; a field's `text` of more than its `max-length` code points, when its `seen` is the field's latest serial (R35) |
-| `set-transition`, `animate`, `stop-animation` | its node isn't in use |
+| `set-transition`, `animate`, `stop-animation` | its window or node isn't in use |
+
+`set-transition`, `animate` and `stop-animation` are changes of the
+pending copy, as `set-` messages are: each counts in scene-workers' changes
+before a commit, and takes effect at the commit.
 
 ### Limits
 
@@ -646,8 +683,10 @@ scene-workers' [Limits](../scene-workers/spec.md#limits) gain:
 | Text bytes in one window's committed tree | 256 KiB |
 | Pending `edited`, `rows-wanted`, `resized` and `ping` kept by a worker | one per field, list and window, and one `ping` (R34, R42, R47, R48) |
 | A `resize` outstanding to a worker | one (R47) |
+| A `resized` | only answering the outstanding `resize`, at its size |
+| A `cursor` | naming one of the worker's windows that has had `window` and isn't gone |
 | A `pong` | its serial the outstanding ping's (R48) |
-| A window's buffers after `resized` | its new size; ones of the old size are released by the core once it shows a frame of the new size, and may then be closed |
+| A window's buffers after `resized` | at most 2 of its new size, each checked as scene-workers' row says; the old-size ones the core still holds don't count towards the 2, are released by the core once it shows a frame of the new size, and may then be closed; all of them are closed when the window goes |
 
 ### Field keys
 
@@ -726,7 +765,8 @@ old shape's bounds and the new one's.
 ### Frame times
 
 `core/frame-times` gains two lines, over every worker's `draw-time`, a
-`frame` being full when its damage covers more than half its window:
+`frame` being full when its damage covers more than half its buffer, as
+the core counts it:
 
 ```text
 worker-partial <count> <p50> <p95> <max>
@@ -754,7 +794,8 @@ at the next commit (R52).
 | `ProgressBar` | indeterminate: a track, a box of fill `progress.track`, `direction` `row`, `align` `stretch` and no padding, holding a `progress.bar` box of `width` 0 and `grow` 3 and an empty box of `width` 0 and `grow` 7, so the bar is as high as the track and 30% of its width; the bar's `offset` animated (R44) from `0% 0` to `70% 0`, its right edge then meeting the track's, each way over `motion.progress`, `ease-in-out`, `repeat` 0 and `alternate` |
 | `Image` | `SetPixels` |
 
-On `close`, the toolkit calls the window's `OnClose`; with no handler, or
+An application connects once: a second `Connect` returns an error and
+changes nothing. On `close`, the toolkit calls the window's `OnClose`; with no handler, or
 when it returns true, it destroys the window in that event's transaction,
 and when it returns false the window stays. `Column` and `Row` are boxes
 of `direction` `column` and `row`; `Box` is one of `direction` `none`, its
@@ -781,7 +822,8 @@ column with padding `card.padding`, gap `card.gap`, fill `card.fill`:
 | Field | a `TextField`, placeholder `Type something`, stretched |
 | Echo | `You typed: <the field's text>`, `text.secondary`, one line with an ellipsis |
 | Digits | a `TextField`, placeholder `Digits only`, 160 wide |
-| Buttons | a row, gap `card.gap`: `Count`, then the label `Clicks: <n>`, then `Freeze for 10 seconds`, then a disabled `Disabled` |
+| Buttons | a row, gap `card.gap`, its children `shrink` 0: `Count`, then the label `Clicks: <n>`, then a disabled `Disabled` |
+| Freeze | a row, its child `shrink` 0, holding the button `Freeze for 10 seconds` |
 | Progress | a `ProgressBar`, stretched, 6 high |
 | List | a `List`, growing to the rest, 1,000 rows of 28 units, row `i` the label `Row <i + 1>` in its row box |
 
@@ -808,13 +850,13 @@ libraries/<bundle>/<abi>/manifest.kdl                        file 0644
 ### Vendored libraries
 
 As gui-toolchain's [Vendored sources](../gui-toolchain/spec.md#vendored-sources)
-and [Library bundles](../gui-toolchain/spec.md#library-bundles) rows; the
-spike pins each release. Each links only musl.
+and [Library bundles](../gui-toolchain/spec.md#library-bundles) rows,
+pinned at the releases the table names. Each links only musl.
 
 | Folder and bundle | Name | Archive | ABI | Library | Licence files |
 | --- | --- | --- | --- | --- | --- |
-| `vendor/libraries/io.github.adah1972.libunibreak`, `io.github.adah1972.libunibreak` | `libunibreak` | `libunibreak-<v>.tar.gz`, libunibreak's GitHub release | 6 | `libunibreak.so.6` | `LICENCE` |
-| `vendor/libraries/io.github.tehreer.sheenbidi`, `io.github.tehreer.sheenbidi` | `sheenbidi` | `v<v>.tar.gz`, GitHub's generated `archive/refs/tags/` tarball | 2 | `libSheenBidi.so.2` | `LICENSE` |
+| `vendor/libraries/io.github.adah1972.libunibreak`, `io.github.adah1972.libunibreak` | `libunibreak` | `libunibreak-6.1.tar.gz`, libunibreak's GitHub release | 6 | `libunibreak.so.6` | `LICENCE` |
+| `vendor/libraries/io.github.tehreer.sheenbidi`, `io.github.tehreer.sheenbidi` | `sheenbidi` | `v3.0.0.tar.gz`, GitHub's generated `archive/refs/tags/` tarball | 3 | `libSheenBidi.so.3` | `LICENSE` |
 
 ### Messages
 
@@ -861,13 +903,14 @@ As scene-workers', at scale 1 unless the row says.
 ### Smoke test
 
 Boot 2's rows, after `frame time at scale 2`, which now clicks the demo's
-`Count` button where it clicked the window on top. Boxes come from
+`Count` button where it clicked the window on top, and checks the record's
+title `Demo` where it checked `Solibre`. Boxes come from
 `tests/smoke/references/demo-boxes.txt`, whose lines are each
 `<name> <x> <y> <width> <height>` in screen pixels, offset by the window's
 place in the record: first `field`, `digits`, `count`, `progress`, `list`
 and `list-thumb` (the list's thumb at offset 0), from the window laid out
 at 560 × 640 units, then `resized-field`, `resized-digits`,
-`resized-count`, `resized-progress` and `resized-list`, from it laid out
+`resized-count`, `resized-freeze`, `resized-progress` and `resized-list`, from it laid out
 at 360 × 540, the size `demo resize` leaves. The rows before `demo resize`
 use the first set, and `demo resize`'s screendumps and every row after it
 the `resized-` set; below, a name without the prefix means the box of the
@@ -894,6 +937,7 @@ screendumps only once that field's caret has stopped blinking, shown
 | `demo animates` | three screendumps 250 ms apart | not all three match in the `progress` box, and all three match outside the `progress` and `digits` boxes (the digits field keeps the focus from `demo typing`, so its caret blinks, R28) |
 | `demo frozen` | `SIGSTOP` to the demo; a press on `Count`; its release; a click 4 pixels in from the field's right edge, then the keys `abc`; 10 wheel-down notches over the list | `frozen-pressed` while held; `frozen-typed` (field `HelXloabc`, echo unchanged); `frozen-scrolled` (placeholder rows); within 8 seconds of the press, the record's `not-responding` and `frozen-marked` |
 | `demo resumes` | `SIGCONT` to the demo | within 5 seconds the record's `ok` and `demo-resumed`: count 13, echo `You typed: HelXloabc`, rows filled |
+| `demo freeze button` | a click on `freeze`'s centre, and nothing more | the record's `not-responding` within 8 seconds of the click, then `ok` within 15 seconds of it (R48, R53) |
 | `demo killed` | `SIGKILL` to the demo; a move over `Count`; a click on the close button | the record's `unresponsive` within 5 seconds; `killed-hover`; the window gone and its worker ended within 5 seconds |
 
 ## Quality requirements
@@ -913,9 +957,10 @@ screendumps only once that field's caret has stopped blinking, shown
   each property's `from` and `to`.
 - **Q3:** display-core Q3's and scene-workers Q3's limits hold, boot 2's
   with the demo on screen.
-- **Q4:** In boot 2, after the demo rows, `core/frame-times` reads a
-  `worker-partial` p95 of at most 33.0 ms and a `worker-full` p95 of at most
-  150.0 ms.
+- **Q4:** In boot 2, after the demo rows, `core/frame-times` reads at
+  least 100 `worker-partial` frames with a p95 of at most 33.0 ms, and at
+  least 5 `worker-full` frames with a p95 of at most 150.0 ms; fewer frames
+  fail, naming the count.
 - **Q5:** `make smoke-test` still meets console-shell Q1.
 - **Q6:** Each helper still meets seat-helper-split Q3.
 - **Q7:** Every new or changed file passes its guide's linters; the
@@ -950,9 +995,23 @@ screendumps only once that field's caret has stopped blinking, shown
 - Key repeat's 500 ms and 33 ms are GNOME's defaults, fixed until there are
   settings.
 - Buttons don't take focus from a click, as on macOS; fields do.
-- The not-responding ping goes only with a message to the app, so an idle
-  app is never woken and an app that hangs while idle is seen at the next
-  event, as on Windows.
+- The not-responding ping only follows messages to the app (R48), so an
+  idle app is never woken and an app that hangs while idle is seen at the
+  next event, as on Windows.
+- Unattended decision (2026-11-22): a ping follows the last message of
+  each worker event, and the toolkit answers it in its place among the
+  messages it reads (R48, R53), so a callback that blocks, such as the
+  freeze button's, is marked with no timer and R46's idle worker holds.
+  Not chosen: a ping every 5 seconds while the app has windows, which
+  wakes every idle worker and app (against R46 and scene-workers' idle
+  worker); the ping only with a message sent while none is outstanding,
+  which never marks the freeze button, as the spike found.
+- Unattended decision (2026-11-22): the demo's buttons take two rows,
+  `Count`, its label and `Disabled`, then `Freeze for 10 seconds`
+  ([Demo window](#demo-window)), so each fits the 312 units inside the
+  minimum width. Not chosen: a minimum width of about 520 units, which
+  changes the window's 360 and the resize rows; shorter labels; one row
+  running past the padding.
 - The toolkit is a shared library, as apps share libc++, and is
   single-threaded but for `Post`.
 - scene-workers' known risk, that an app can take the focus for its new
@@ -960,7 +1019,8 @@ screendumps only once that field's caret has stopped blinking, shown
   and the test client, both ours, and untrusted apps come later.
 - The demo's progress bar runs for ever, so its window draws small partial
   frames while shown, also while the app is frozen; boot 1's `idle core`
-  row runs without the demo, so it still holds.
+  row runs without the demo, since scene-workers R66's first display step
+  writes its own startup file, so it still holds.
 - User decision (2026-11-21): the toolkit's API is mixed, and this task
   builds its retained widget objects with stable identity (R51); the thin
   declarative layer over them comes in a later task. Not chosen: the
@@ -1022,3 +1082,24 @@ None.
 | --- | --- | --- | --- |
 | 2026-11-22 | R47 | A `resize` the worker's connection can't take is not outstanding; the newest size is sent at the core's next chance, within 16 ms | design-1 project-docs-reviewer 1: under scene-workers R6 a dropped `resize` is never answered, so no further one would be sent |
 | 2026-11-22 | R48, Limits | A ping the app connection can't take is kept and sent once it can, outstanding from when it was due; Limits' pending row gains it | design-1 project-docs-reviewer 1: a dropped ping is never answered, which leaves the not-responding mark on a working app |
+| 2026-11-22 | R7, Vendored libraries | Pinned at libunibreak 6.1 and SheenBidi 3.0.0; SheenBidi's ABI is 3, `libSheenBidi.so.3` | spike run 1: SheenBidi's soname follows its major version, and `.so.2` was from memory; spike-1 spec-reviewer 22 |
+| 2026-11-22 | R48, R53, Assumptions, Smoke test | A ping is due after the last app message of each worker event, sent once the outstanding one is answered; a ping is outstanding from when it is sent or kept; the toolkit answers a ping only after the callbacks of the messages before it; the ping watch ends with the app; boot 2 gains `demo freeze button` | spike-1 spec-reviewer 7, bug-reviewer 1 and 25, architecture-reviewer 6: pressing only the freeze button was never marked; reapprove-1 spec-reviewer 1 |
+| 2026-11-22 | R69 | The conformance files gain `GraphemeBreakTest.txt` and `WordBreakTest.txt`, each file's Unicode version is named, and the only cases skipped are libunibreak's own skips | spike-1 spec-reviewer 10 and 21: libunibreak can't match 35 line-break cases, and graphemes and words drive the field keys |
+| 2026-11-22 | Demo window, Smoke test, Assumptions | `Freeze for 10 seconds` takes a row of its own, the rows' children `shrink` 0; the boxes gain `resized-freeze` | spike-1 spec-reviewer 11: one row of about 470 units can't fit the minimum width's 312 |
+| 2026-11-22 | Limits | Old-size buffers don't count towards a window's 2 until released, and all close with the window; `resized` answers only the outstanding `resize`; `cursor` names an open window | spike-1 spec-reviewer 12 and 17, project-docs-reviewer 4, resource-leak-reviewer 3, security-reviewer 3 |
+| 2026-11-22 | R47, R54, R68 | A re-created window keeps its shown size, the core sending `resize`; the toolkit re-creates at the latest `resized` with `seen` 0; scene-workers R47 gains a `Now:` line | spike-1 spec-reviewer 13, bug-reviewer 3 and 27, architecture-reviewer 14 |
+| 2026-11-22 | R47 | The bounds include the app connection's 64 Mi device pixels; a refused `resize` is retried within 16 ms of the refusal, with no other try before then | spike-1 bug-reviewer 4 and 11, spec-reviewer 19 |
+| 2026-11-22 | Scene nodes | Every hit test uses each node's box as last drawn, its offset's motion and its ancestors' clips included | spike-1 spec-reviewer 14, bug-reviewer 18 |
+| 2026-11-22 | Definitions | A decimal's syntax is defined; a thumb is never longer than its node | spike-1 security-reviewer 2, bug-reviewer 8 |
+| 2026-11-22 | R25 | A key press of a button ends with `released` and no `clicked` when the focus or the window's keyboard focus leaves first | spike-1 bug-reviewer 12 |
+| 2026-11-22 | R42 | A change of `rows` or a removed row makes the wanted range due again | spike-1 bug-reviewer 17 |
+| 2026-11-22 | R44 | An `animate` of `duration` 0 ends at its commit | spike-1 bug-reviewer 24 |
+| 2026-11-22 | R73 | A press that began outside the bar's band keeps the pointer until its release | spike-1 bug-reviewer 14 |
+| 2026-11-22 | App interface, Tree rules | `node-add` gains `before`, so `Insert` places a node among its siblings | spike-1 bug-reviewer 10 |
+| 2026-11-22 | Tree rules | `set-transition`, `animate` and `stop-animation` check their window and count as changes before a commit | spike-1 security-reviewer 4, resource-leak-reviewer 2 |
+| 2026-11-22 | Worker interface | `scroll`'s finger and continuous amounts are points, rounded and kept in range; `draw-time` is at most 10,000,000 | spike-1 bug-reviewer 9, security-reviewer 6 and 7 |
+| 2026-11-22 | Toolkit API | A second `Connect` returns an error | spike-1 resource-leak-reviewer 1 |
+| 2026-11-22 | Q4 | Each p95 rests on at least 100 partial and 5 full frames | spike-1 spec-reviewer 20 |
+| 2026-11-22 | Frame times | The core classifies a frame against its buffer's area, so `frame` gains no `full-draw` | spike-1 spec-reviewer 8: the spike's worker-set `full-draw` was in no body text, and the core knows each buffer's size |
+| 2026-11-22 | Smoke test, Assumptions | `frame time at scale 2` checks the title `Demo`; the `idle core` assumption names scene-workers R66 | spike-1 spec-reviewer 18 |
+| 2026-11-22 | Demo window | The Freeze row's wording puts `shrink` 0 on the row's child, the button | reapprove-1 spec-reviewer 2: it could be read as the row's own |

@@ -72,7 +72,21 @@ Decisions, each with what wasn't chosen:
 
 - **Damage by diffing resolved frames.** Not chosen: marking damage at each
   source of change, which spreads one rule over commit, state, animation,
-  scroll and caret code.
+  scroll and caret code. The spike built that alternative (a `ViewState`
+  beside the tree, damage worked out in four places, hit tests against
+  committed boxes) and confirmed why it wasn't chosen.
+- **Unattended decision:** `set-field` carries the whole `container`
+  struct; the worker ignores its `clip`, a field being always clipped, and
+  the toolkit sends it true. Not chosen: a second struct without `clip`;
+  the container's fields written out in `set-field`.
+- **Unattended decision:** a struct field takes a `default=` in the
+  schema, which the generated struct's member uses (`width` and `height`
+  −1, `shrink` 1, `opacity` 255), so no producer sets the wire defaults by
+  hand. Not chosen: each producer setting them, which in the spike left a
+  missed one a zero-width, transparent node.
+- **Unattended decision:** the ping is event-driven (spec R48, R53): no
+  timer but the outstanding ping's 5 seconds, so R46's idle worker holds.
+  Not chosen: a 5-second ping timer while the app has windows.
 - **One rule module for the worker and the toolkit,** `<D>/scene/`: the
   kinds' child rules, the limits, the roles and the parsers of property
   values. Every rule is one predicate there; the worker rejects with it and
@@ -133,20 +147,17 @@ Decisions, each with what wasn't chosen:
   when the socket is full; the app thread is the one that waits, and the
   worker never waits on its app, so nothing deadlocks. Not chosen: an
   unbounded send queue in the app.
-- **Unattended decision:** the demo's buttons row gives its children
-  `shrink` 0. At 560 units its about 470 units fit; at the minimum width,
-  312 units inside the padding, they don't, and the row runs past the
-  card's padding, cut by the window (R15), rather than shrinking each
-  button below its text. Not chosen: the default `shrink` 1, which draws
-  each button's text over its neighbours. Flagged: the spec's row can't fit
-  the minimum width either way.
+- **The demo's two button rows fit the minimum width.** `Count`, its
+  label and `Disabled` take about 280 units, and `Freeze for 10 seconds`
+  about 190, inside the 312 units of the minimum width; the `demo narrow`
+  case fails if a row's content passes its box.
 - **The docs step needs no change.** In a Bash `case` pattern `*` matches
   `/`, so `scripts/check`'s `src/*/*.h` already matches
   `src/org.solibre.toolkit/include/solibre/toolkit/widget.h`, and
   `scripts/docs.sh` already finds `src/*/docs/Doxyfile`. A `check_docs.bats`
   case pins it. Not chosen: widening the pattern.
 - **The list's height is checked, not forced.** At 560 × 640 the parts above
-  the list take about 308 units, leaving it about 284 (568 pixels at scale
+  the list take about 356 units, leaving it about 236 (472 pixels at scale
   2), above the smoke rows' 150 units (300 pixels). The `demo scale 2` case
   fails when the list's box is under 150 units, so a change that squeezes it
   fails the gate rather than the smoke test. Not chosen: a `min-height`,
@@ -162,14 +173,20 @@ Decisions, each with what wasn't chosen:
     spec's tables written out as `message` nodes and the lengths as
     [Approach](#approach) says: structs `item` (the common and item
     properties) and `container` (fill, border, border width, radius, clip,
-    the four paddings), used inline by the `set-` messages (`set-field`'s
-    `clip` is not sent); enums for `direction`, `justify`, `align`,
-    `align-self`, `wrap`, `overflow`, `property`, `easing`, `scroll-source`,
+    the four paddings), used inline by the `set-` messages (`set-field`
+    with the whole `container`, Approach); enums for `direction`, `justify`, `align`,
+    `align-self`, `text-wrap` (`Wrap` is a name the generator reserves),
+    `overflow`, `property`, `easing`, `scroll-source`,
     `cursor-shape` and `app-program`. Every box's `direction` starts at
-    `none`, so version 1's trees lay out as they did.
+    `none`, so version 1's trees lay out as they did. `node-add` gains
+    `before`.
+  - An inline struct field is `field "<name>" "struct" of="<struct>"`, in a
+    message only (a struct holds no struct), and any field may take
+    `default=`.
   - `model.py` gains `StructType`; `schema.py` checks a struct field names a
     declared struct and that no struct holds itself; `layout.py` counts its
-    fields in place; `render.py` encodes and decodes it in place.
+    fields in place; `render.py` encodes and decodes it in place and gives
+    each member its `default=`.
 
 ### Scene rules: `<D>/scene/` (new, pure)
 
@@ -189,16 +206,21 @@ Decisions, each with what wasn't chosen:
     Children column of [Scene nodes](spec.md#scene-nodes): "a control under
     a `button`" is a control as its child, as that column and the spec's
     other "under"s say), `CheckRow(row, rows, held)`,
-    `CheckRowsAgainst(rows, highest held row)`, `CheckItem(item)` (each
+    `CheckRowsAgainst(rows, highest held row)`, `CheckBefore(before,
+    parent kind, is a child)`, `CheckItem(item)` (each
     `max-` against its `min-`) and `CheckFieldText(text, max_length)`.
     `WindowCounts` (nodes, text bytes, transitions and running animations)
     checks each change against `limits.h`. `Rule` has one value per rule,
     and `Describe(Rule)` gives the worker's problem text.
-    `IsAccessibilityRole(name)` is R27's check.
+    `IsAccessibilityRole(name)` is R27's check. Every version 2 row is a
+    predicate here, with its test, before the worker or the toolkit uses
+    it.
   - `values.h`: `ParseOffset`, `ParseSpacing`, `ParseDuration`,
     `ParseColourValue` and `ParseAnimated(property, text)`, each
-    `std::expected<Value, std::string>`; a token or role name is kept as a
-    name for the worker to resolve.
+    `std::expected<Value, std::string>`, over one `ParseDecimal` that
+    takes only the spec's Decimal, so every number it gives is finite and
+    in range; a token or role name is kept as a name for the worker to
+    resolve.
 
 ### Drawing, text and render: `<D>/drawing/`, `<D>/text/`, `<D>/render/`
 
@@ -225,8 +247,14 @@ Decisions, each with what wasn't chosen:
 - **Depends on:** as now, plus `scene/`.
 - **Interface:**
   - `scene_tree`: `Node` is the common `Item` and a `std::variant` of each
-    kind's properties. `Apply` takes version 2's messages and the new
-    [Tree rules](spec.md#tree-rules) and Limits rows through `scene/`.
+    kind's properties: the app's properties, parsed, and a field's text and
+    serial, nothing laid out and no worker state. `Apply` takes version 2's
+    messages, `set-transition`, `animate` and `stop-animation` among them
+    (counted as changes), and the new
+    [Tree rules](spec.md#tree-rules) and Limits rows through `scene/`,
+    parsing every string-typed value through `scene/values` once, a
+    failure being a protocol error. Children keep the order `before`
+    gives.
     Transitions and animations are kept per node as their specs;
     `EndAnimation(window, node, property)` drops one, so the tree's count is
     the running count (Limits). `ApplyEdit(window, node, text) -> serial`
@@ -237,8 +265,11 @@ Decisions, each with what wasn't chosen:
     layout, paint, text) and the old value of each transitioned property.
   - `unicode.h`: the `UnicodeText` port: `LineBreaks(text)` (mandatory,
     allowed or none at each byte), `Graphemes(text)`, `Words(text)` (segments,
-    each a word or not), `Bidi(paragraph) -> BidiParagraph` (base level, a
-    level per byte), `Reorder(paragraph, line) -> visual runs` and
+    each a word or not), `Bidi(paragraph, BaseDirection) -> BidiParagraph`
+    (base level, a level per byte before L1, and the edge's own paragraph
+    state; the worker passes auto, the conformance tests each direction),
+    `Reorder(paragraph, line) -> visual runs` (through the library's line,
+    so UAX #9's L1 and L2 apply) and
     `Scripts(text)` (a `Script` per byte, common and inherited characters
     resolved as SheenBidi's script locator resolves them), the inputs of
     run itemisation.
@@ -247,15 +278,25 @@ Decisions, each with what wasn't chosen:
     shaper, and shares between its windows; until the first theme there is
     none, and no window is laid out. `Lay(const TextSpec &, width) ->
     std::shared_ptr<const TextLayout>` applies R16 to R19 and caches by spec
-    and width; `MaxContent(spec)` serves R13. A `TextLayout` holds its lines
+    and width, keyed by a struct of the spec's fields and bounded with
+    least-recently-used eviction; `MaxContent(spec)` serves R13. It shapes
+    each run once (`ShapeRun`, keeping clusters), and line filling, the cut
+    between graphemes, caret x and `HitTest` use the clusters' advances as
+    prefix sums, so laying out one text is linear in its length and keeps
+    kerning across spaces. A `TextLayout` holds its lines
     (visual runs of `GlyphRun`s, baselines, widths) and, for a field, each
-    grapheme boundary's caret x, `HitTest(x)` and the word segments.
+    grapheme boundary's caret x, `HitTest(x)` and the word segments; each
+    line is aligned by its own paragraph's base direction.
   - `layout`: `LayOut(const Tree &, SizeD, TextLayouter &) -> Layout`: R12's
     flexbox for `row` and `column`, R12's placement for `none`, R13's
     content sizes, scroll content and list rows. `Layout::Box(node)` is in
     logical units before offsets; `ResolveOffset(offset, node)` turns a
     percentage into units against the parent's box less padding, at each
-    layout. Lengths are `double`; content heights of lists use 64 bits.
+    layout. Lengths are `double`, each box relative to its scroll or list
+    content, until `Resolve`. Each node's content size is computed once per
+    pass and width (a per-pass memo), each child's size passed on between
+    the flex steps, so a pass is linear in the nodes; it reports the nodes
+    whose box changed.
   - `tokens`: `ResolveColour(role, ControlStates, theme, variant)` applies
     R20's state order before scene-workers' Tokens steps;
     `ResolveSpacing` and `ResolveDuration` ([Tokens](spec.md#tokens)).
@@ -280,7 +321,10 @@ Decisions, each with what wasn't chosen:
     shift)`, `Insert(text, max_length)`, `PressAt(x, shift, now)`,
     `DragTo(x)` each give the new text, if any, and the new caret, over the
     field's `TextLayout` (R29 to R33). `CaretShown(now, focused)` and
-    `NextBlink(now)` are R28's timing.
+    `NextBlink(now)` are R28's timing. `TextChanged()` puts the caret at
+    the end and clears the selection when a commit changes the text (R35);
+    caret and anchor are always grapheme boundaries, asserted at each
+    change.
   - `focus`: `NextFocusable`, `PreviousFocusable`, `FirstField` and
     `StillFocusable` over the tree (R23).
   - `interaction`: `Interaction`, one per window: hover, press and its grab,
@@ -288,8 +332,13 @@ Decisions, each with what wasn't chosen:
     and `OnScroll` take the event and the last `ResolvedFrame` and give
     `Effects`: app messages (`region`, `key`, `submitted`), edits, scroller
     calls, focus moves (with R41's scroll into view), the cursor shape
-    (R50) and whether to redraw. It calls no `FieldEditor` or `Scroller`;
-    `WindowScene` applies the edits and scroller calls. `States(node)` gives
+    (R50) and whether to redraw. It calls no `FieldEditor` or `Scroller`
+    and never takes `SceneTrees`; `WindowScene` applies the edits and
+    scroller calls. A press's grab routes its motion and release before the
+    bar band's precedence (R73). It keeps the window's keyboard focus (R20's
+    `focus`), a key press of a button keyed by keycode (R25), and the
+    keycodes it took, so their repeats and releases are taken too (R26).
+    `States(node)` gives
     a control's states (R20, R21, R25, R26). It replaces `RegionTracker`,
     giving `region` nodes' events too (scene-workers R29), so
     `core/regions.{h,cc}` and `test_regions.cc` go.
@@ -297,16 +346,24 @@ Decisions, each with what wasn't chosen:
     rounding, R15's clips, R20, R24, R28, R29, R40, R42's placeholders,
     R72, opacity, offsets) and `Diff(previous, next) -> Region`. A
     `ResolvedNode` keeps its box in units and in device pixels, so
-    `Interaction` hit-tests what is shown.
-  - `scene_draw`: `DrawFrame(DrawList &, const ResolvedFrame &)`, replacing
-    `DrawWindow`; `BufferSize` and `DeviceBounds` stay.
+    `Interaction` hit-tests what is shown. A `ResolvedFrame` is a flat
+    vector in tree order, reused between frames; a node holds plain values
+    and a shared pointer to its `TextLayout`, so `Resolve` copies no string
+    and `Diff` walks the two vectors in step. `Resolve` turns `double`
+    units into device pixels with one saturating conversion, clamped to
+    ±2^24, and a node wholly outside the content box is marked not drawn.
+  - `scene_draw`: `DrawFrame(DrawList &, const ResolvedFrame &, const
+    Region &)`, replacing `DrawWindow`, emits only the nodes whose device
+    bounds meet the damage; `BufferSize` and `DeviceBounds` stay.
   - `window_scene`: `WindowScene`, one window's live model, owning its
     `Layout`, `Animator`, `Interaction`, `FieldEditor`s, `Scroller`s,
     `RowsTracker`s and last `ResolvedFrame`. `OnCommit`, `OnPointer`,
     `OnKey`, `OnScroll`, `OnFocus`, `Resize(size)`, `SetVariant`,
     `OnTime(now)`, `NextDeadline()`, `WantsFrame(now)`, `Frame(now) ->
     {DrawList, Region}` and `TakeEvents()` (app messages, edits, cursor
-    changes).
+    changes). When a commit removes a node, it drops the node's scroller,
+    editor, rows tracker, hover, press, grab and focus with it, so no
+    deadline or map outlives its node.
   - `app_outbox`: `AppOutbox`: messages to the app in order; while the
     connection is full it keeps only the newest `edited` per field,
     `rows-wanted` per list and `resized` per window, and one due `ping`,
@@ -314,24 +371,32 @@ Decisions, each with what wasn't chosen:
     scene-workers R6 does (R34, R42, R47, R48). It reports the serial of
     each ping the connection took, at once or at `OnAppWritable`, and
     never names `PingWatch`.
-  - `ping`: `PingWatch`: `AfterSend(now) -> std::optional<serial>` (R48's
-    rule: a ping is due, and outstanding from then, its 5 seconds counted
-    from then, whether the connection takes it at once or `AppOutbox` keeps
-    it), `Taken(serial)`, `Pong(serial) -> std::expected<bool, std::string>`
-    (true when it ends not responding; a pong of no taken outstanding ping
-    is a protocol error), `OnTime(now) -> bool` (became not responding) and
-    `Deadline()`. A kept ping is never dropped, so an app that reads again
-    always gets it and can end its mark.
-  - `window_buffers`: after `resized`, the old-size buffers are retiring:
-    one released is dropped at once, one held when the core releases it
+  - `ping`: `PingWatch`: `AfterEvent(now, sent_to_app) ->
+    std::optional<serial>` (R48's rule: an event that sent the app a
+    message makes a ping due; it is given at once while none is
+    outstanding, else kept as due), `Taken(serial)`, `Pong(serial, now) ->
+    std::expected<PongResult, std::string>` (whether it ends not
+    responding, and the due ping to send now, if any; a pong of no taken
+    outstanding ping is a protocol error), `OnTime(now) -> bool` (became
+    not responding), `AppGone()` (ends the watch) and `Deadline()`, the
+    outstanding ping's 5 seconds only. A kept ping is never dropped, so an
+    app that reads again always gets it and can end its mark.
+  - `window_buffers`: after `resized`, the old-size buffers are retiring,
+    each recorded with its window: one released is dropped at once, one
+    held when the core releases it, and all of a window's when it goes
     (Limits). `ReadyAt(now)` holds frames 16 ms apart (R46).
-  - `worker_output`: gains `Now()`, `ToApp` reporting whether the
-    connection took the message, and the new `ToCoreMessage`s.
+  - `worker_output`: gains `Now()`, pure virtual, `ToApp` reporting whether
+    the connection took the message, and the new `ToCoreMessage`s.
   - `worker`: `Worker(WorkerOutput &, UnicodeText &)` gains `OnTime()`,
-    `NextDeadline()`, `WantsAppWritable()` and `OnAppWritable()`. It alone
-    sequences the ping: after each app message `AppOutbox` accepts, it
-    calls `PingWatch::AfterSend` and passes any ping to `AppOutbox`, and it
-    calls `Taken` with each serial `AppOutbox` reports. After each
+    `NextDeadline()`, `WantsAppWritable()` and `OnAppWritable()`. It holds
+    one `WindowScene` and one `WindowBuffers` per window and no other
+    per-window map. It alone
+    sequences the ping: at the end of each event it calls
+    `PingWatch::AfterEvent` with whether the event gave `AppOutbox` any
+    app message, sent, kept or dropped, passes any ping to `AppOutbox` after them, does the same with
+    the due ping a `Pong` gives, and calls `Taken` with each serial
+    `AppOutbox` reports. Once the app is gone it sends nothing to it, but
+    every window's interaction goes on (R49). After each
     successful `UseTheme` it builds a new `TextLayouter` and marks every
     window's layout and text stale; it routes
     `scroll`, `resize` and `key`'s `repeat` to the window's scene, sends
@@ -345,13 +410,19 @@ Decisions, each with what wasn't chosen:
 - **Interface:**
   - `sys/unicode`: `Unicode`, the `UnicodeText` over libunibreak and
     SheenBidi. libunibreak's `init_linebreak` and its kin run in its
-    constructor, before the sandbox.
+    constructor, before the sandbox; it makes no warm-up analysis. Line
+    breaks pass `lang` `-strict`, UAX #14's default for CJ, since
+    libunibreak's default is its loose tailoring. A null result from
+    SheenBidi is checked before it is wrapped.
   - `sys/loop`: waits with the timeout to the handler's `NextDeadline()`,
     calls `OnTime()` when it passes, and watches the app connection for
     writing while `WantsAppWritable()`. `LoopHandler` gains those calls.
   - `sys/output`: `Now()` and `ToApp`'s `EAGAIN` as "not taken".
   - `main.cc`: builds `Unicode` before the sandbox. The allow-list gains
-    only what the spike sees the worker call, none of R21's classes.
+    no call: the spike's one `SIGSYS` was glibc's first `malloc` calling
+    `getrandom` in a test child that had allocated nothing before the
+    filter, so `worker-sandboxed`'s child allocates before it enters, as
+    `main` does, and musl's allocator makes no such call.
 
 ### Display core: `<C>/core/`
 
@@ -363,12 +434,13 @@ Decisions, each with what wasn't chosen:
   - `key_repeat` (new): `KeyRepeat`: `Press(keycode, repeats, press, now)`,
     `Release(keycode)`, `FocusLost()`, `OnTime(now) ->
     std::optional<KeyPress>` and `Deadline()`, by R36's times.
-  - `windows`: `Window` gains its minimum, `resizable`, `not_responding` and
-    the size of the buffer it shows. `At` gives `Part::kResize` with a
+  - `windows`: `Window` gains its minimum, `resizable`,
+    the worker's cursor shape and the size of the buffer it shows. `At` gives `Part::kResize` with a
     `ResizeEdge`, by [Decorations](spec.md#decorations)' precedence.
     `Resize(key, edge, start box, dx, dy) -> PixelRect` applies R47's
-    bounds.
-  - `decorations`: the resize bands; the mark (fill and title text); the
+    bounds, the app connection's other windows' device pixels among them.
+  - `decorations`: the resize bands; the mark (fill and title text), drawn
+    while the window's worker's `WorkerState` flag is set; the
     content box filled with `window.background` under a frame smaller than
     it.
   - `cursors` (new): `CursorShape` (arrow, I-beam, four two-headed arrows),
@@ -380,17 +452,28 @@ Decisions, each with what wasn't chosen:
     chooses R50's shape.
   - `workers`: `WorkerState::Check` gains Limits' rows (one outstanding
     `resize`; `resized` only answering one; buffers and frames of the new
-    size after it); `ResizeState` per window keeps only whether a `resize`
-    is outstanding and the size last sent, the wanted size being
+    size after it, the 2-buffer count taking only the current size's, the
+    old-size ones retiring; `cursor` naming an open window); `ResizeState` per window,
+    owned by `WorkerState`, keeps only whether a `resize`
+    is outstanding, whether one is due with its retry time, and the size
+    last sent, the wanted size being
     `WindowStack`'s. A `resize` is outstanding only once the worker's
     connection took it; one it couldn't take (scene-workers R6) leaves the
-    window's resize due, sent at the core's next turn with `WindowStack`'s
-    size then, and a due resize keeps the core's `NextDeadline` at most
-    16 ms away. Old-size buffers are released once a new-size frame is
-    shown. `not_responding` is per worker.
+    window's resize due, retried 16 ms after the refusal with
+    `WindowStack`'s size then and not before; the due state clears when
+    nothing is due at the retry and when the worker goes, so a past
+    deadline never stays. A re-created window whose `window` size differs
+    from the shown one gets a `resize` to the shown size. Old-size buffers
+    are released once a new-size frame is shown. `not_responding` is a
+    per-worker flag of its own, set by `not-responding` and cleared only
+    by `responding`; the sync watchdog's unresponsive flag is cleared only
+    by `synced`.
   - `frame_stats`: `worker-partial` and `worker-full` from each `frame`'s
-    `draw-time`, full when its damage covers more than half its window.
-  - `window_record`: `not-responding`, below `unresponsive`.
+    `draw-time`, full when its damage covers more than half its buffer's
+    area, which the core knows from the buffer, so the worker doesn't
+    classify; `draw-time`'s range bounds the histogram's keys.
+  - `window_record`: `not-responding`, below `unresponsive`, read from the
+    window's worker's `WorkerState` flag, which `Window` never copies.
   - `startup`: `ReadStartupFile` gives `StartupEntry {AppProgram program;
     std::string title;}`, R5's `app` node included; `StartupQueue` holds
     entries.
@@ -400,8 +483,10 @@ Decisions, each with what wasn't chosen:
     `KeyRepeat` from `OnInput` and `OnTime` (its deadline joins
     `NextDeadline`), sends `resize` per `ResizeState`, and prints the
     not-responding lines. `CoreOutput::StartTestClient` becomes
-    `StartApp(StartupEntry)`, and `CoreOutput::Send` reports whether the
-    worker's connection took the message.
+    `StartApp(StartupEntry)`, its `AppProgram` carried explicitly to
+    `start-app`, never read from the title, and a failed start prints the
+    line of its program. `CoreOutput::Send`, one pure virtual call, reports
+    whether the worker's connection took the message.
   - `messages`: the three lines of [Messages](spec.md#messages).
 
 ### Display core edges: `<C>/devices/`, `<C>/sys/`
@@ -409,7 +494,8 @@ Decisions, each with what wasn't chosen:
 - **Job:** R36's and R37's input, R6's request.
 - **Interface:** `devices/input` turns libinput's
   `POINTER_SCROLL_WHEEL` (its v120 values), `_FINGER` (a stop when both
-  axes read 0) and `_CONTINUOUS` into `Scroll`, in points. `devices/keymap`
+  axes read 0) and `_CONTINUOUS` into `Scroll`, in points, rounding each
+  value and clamping it to `i32` there, at the edge. `devices/keymap`
   gives `repeats` from `xkb_keymap_key_repeats`. `sys/process_client` sends
   `start-app` with `program`. `sys/`'s `CoreOutput::Send` reports a worker
   send that met `EAGAIN` as not taken.
@@ -443,7 +529,8 @@ Decisions, each with what wasn't chosen:
 - **Interface:**
   - `include/solibre/toolkit/`: one header per class of
     [Toolkit API](spec.md#toolkit-api), `error.h`, `types.h` (`Size`,
-    `Length` (`auto` or units), `Offset`, `Easing`, `Property`) and
+    `Length` (`auto` or units), `Offset`, `Duration` (a duration role or
+    token, or `std::chrono::milliseconds`), `Easing`, `Property`) and
     `toolkit.h`, which includes them all. Public classes carry
     `SOLIBRE_TOOLKIT_EXPORT`. Main shapes:
     - `Application`: `Connect() -> std::expected<void, Error>`, `Run() ->
@@ -452,14 +539,22 @@ Decisions, each with what wasn't chosen:
       `CreateWindow(title, Size, Size minimum, bool resizable) ->
       std::expected<std::reference_wrapper<Window>, Error>`.
     - `Widget`, the base of every widget, with the item setters, each
-      `std::expected<void, Error>`.
+      `std::expected<void, Error>`, taking the typed `Length`, `Offset`
+      and `Duration` of `types.h`, never strings. Apps don't subclass
+      widgets: no virtual function but the destructor; each concrete
+      widget class is `final`, with public constructors apps call; only
+      the `Widget` base's constructor, taking the `detail` node state, is
+      reachable by the library alone. Roles are set inside the library alone
+      (R27), and placement is only the item setters (`x` and `y` under a
+      `Box`). `CreateWindow` is the one window factory.
     - A container's `Add`, `Insert` and `SetContent` are templates over
       `std::derived_from<Widget>` that take `std::unique_ptr<W>` and give
       `std::expected<std::reference_wrapper<W>, Error>`, calling one
       non-template call each.
     - `Error` is an `enum class` with one value per rule of
       [Tree rules](spec.md#tree-rules) and [Limits](spec.md#limits) a call
-      can break, and `kNotConnected`.
+      can break, `kNotConnected` and `kAlreadyConnected` (a second
+      `Connect`).
   - `core/ports.h`: what `sys/` provides and tests fake. `Transport`:
     `Send(message, const SealedPixels *) -> bool`, false once the
     connection has failed, waiting while it is full (Approach). `Clock`:
@@ -482,18 +577,23 @@ Decisions, each with what wasn't chosen:
     `detail::NodeState`; `WindowEvents` (`Resized(Size)`, `Close() ->
     bool`), held by each `WindowModel`; `AppEvents::DestroyWindow(window)`.
   - `core/window_model`: one window's nodes: ids (allocated when a widget
-    joins the window, kept through sessions), each node's full property
+    joins the window, kept through sessions, and taken from a free list of
+    ids whose removal has been committed, so they stay bounded), each node's full property
     record, children order, dirty set, and its `scene::WindowCounts`.
     `Check…` calls test every rule through `scene/rules.h` alone, before a
     record changes, and give the `Error` for the `Rule` broken (R56).
-    `Flush() -> messages` gives the dirty nodes' `node-add`, `set-` and
-    `node-remove` messages; `Replay()` gives the whole window (R54), every
+    `Flush() -> messages` gives the dirty nodes' `node-add` (with `before`
+    for `Insert`), `set-` and
+    `node-remove` messages; `Replay()` gives the whole window (R54) at its
+    latest `resized` size, children in their order, every
     field's `seen` back to 0.
   - `core/rows`: `RowsToChange(held rows, first, last) -> RowsChange` (the
     rows to build and the rows to drop, R42), pure.
-  - `core/session`: `hello` and `join`, the held first transaction, `ping`
-    to `pong` sent at once (R53), `session` n ≠ 0 to every model's `Replay`
-    in one transaction (R54).
+  - Session handling is part of `ToolkitCore`: `hello` and `join`, the held
+    first transaction, each `ping`'s `pong` sent in its place in the
+    turn's order, after the callbacks of the messages read before it
+    (R53), `session` n ≠ 0 to every model's `Replay` in one transaction
+    (R54).
   - `core/dispatch`: each worker message to the events of the node or
     window it names: `region` to `Region` (a button's `clicked` reaches
     `OnClicked` through it), `edited` to `Edited`, its amended text sent
@@ -504,12 +604,13 @@ Decisions, each with what wasn't chosen:
   - `core/post_queue`: `PostQueue`: `Post` appends under its mutex, then
     calls `Waker::Wake`; `Drain()` takes the list in order (R55).
   - `core/toolkit_core`: `ToolkitCore(Platform &, AppEvents &)`, the one
-    owner of `Session`, `Dispatch`, `Timers` and `PostQueue`, and the
+    owner of the session, `Dispatch`, `Timers` and `PostQueue`, and the
     registry of the windows' `WindowModel`s by id (each `Window` owns its
     model and registers it). `Turn(Received)`: the received messages in
-    order through `Session` and `Dispatch`, then the posted functions in
-    order, then the due timers, then every dirty model's `Flush` and one
-    `commit` when any flushed, none otherwise (R52), then
+    order through the session and `Dispatch`, then the posted functions in
+    order, then the due timers, then every dirty model's `Flush` and each
+    window closed in the turn's `destroy-window`, in one transaction with
+    one `commit` when any change, none otherwise (R52), then
     `AppEvents::DestroyWindow` for each window closed in the turn. `Run()
     -> int` calls `Platform::Wait` up to `NextDeadline()` and `Turn` until
     a status: `Quit`'s code, 0 once the last window has gone, 1 when the
@@ -522,7 +623,9 @@ Decisions, each with what wasn't chosen:
     `WindowEvents`; each widget implements `NodeEvents` and owns its node
     state (`std::unique_ptr<detail::NodeState>`), which `WindowModel` holds
     by pointer while the widget is in the window. `List` builds and drops
-    rows as each `RowsChange` says, through its row builder.
+    rows as each `RowsChange` says, through its row builder, so an app
+    supplies only each row's content and keeps no row policy. `TextField`
+    leaves R35's `seen` to `Dispatch`.
     `api/testing.h`, not installed, in `detail` and so not exported, makes
     an `Application` over a given `Platform` for tests.
   - `sys/`: `SocketTransport` (`ConnectTo` the app socket; a full socket
@@ -542,8 +645,9 @@ Decisions, each with what wasn't chosen:
   rules), pure. `demo_window`: `DemoWindow(Application &, Sleep)` builds
   [Demo window](spec.md#demo-window) and wires each part to `DemoState`;
   `Sleep` blocks the event loop for the freeze button, so a test can pass a
-  fake. `main.cc`: `Connect`, `DemoWindow`, `Run`. `manifest.kdl`: R4's
-  node.
+  fake. `main.cc`: `Connect`, `DemoWindow`, `Run`, taking no option and
+  never changing its identity (the process helper starts it as `app`,
+  R6). `manifest.kdl`: R4's node.
 
 ### Vendored libraries: `vendor/libraries/<folder>/`, `src/<bundle>/`
 
@@ -551,9 +655,11 @@ Decisions, each with what wasn't chosen:
 - **Interface:** each library's `get.sh` through `scripts/fetch-release.sh`
   with its SHA-256; `src/<bundle>/build.mk` (ABI, options, licence words)
   and `manifest.kdl`. libunibreak builds with `configure --host`, as mtdev
-  does; SheenBidi with CMake (`BUILD_SHARED_LIBS`) or, if the pinned release
-  lacks it, by compiling its sources with the toolchain in its own stamp
-  rule. Each also builds natively, as `freetype-native` does, for the tests.
+  does; SheenBidi 3.0.0 by compiling its unity source (`Source/SheenBidi.c`,
+  `SB_CONFIG_UNITY`) with the toolchain in its own stamp rule, as the spike
+  did, with soname `libSheenBidi.so.3`. Each also builds natively, as
+  `freetype-native` does, for the tests, and the conformance files come
+  from the two archives (spec R69).
 
 ### Bundle files: `<D>/themes/`, `<D>/startup.kdl`
 
@@ -600,7 +706,10 @@ Decisions, each with what wasn't chosen:
   `tools/imagecmp` gains `--ignore <x,y,w,h>` and `--only <x,y,w,h>`, for
   the `progress` and `digits` boxes. With `UPDATE_REFERENCES=1`, a row whose
   window has a focused field waits until 10 seconds after its last input
-  before its screendumps (R28).
+  before its screendumps (R28). The demo is started only through the
+  shipped startup file's `start-app`; the spike's `MEASURE_DEMO` modes and
+  `smoke::start_demo` are not kept, R71's rows replacing them, and Q4's
+  step fails naming the count when either frame floor isn't met.
 
 ### Gates and tests
 
@@ -650,7 +759,8 @@ Decisions, each with what wasn't chosen:
   device pixels, resolved colours), then `DrawList` and `Region`.
 - **Core input:** libinput and xkbcommon values become `InputEvent`s in
   `<C>/devices/`; scroll amounts become points there.
-- **Toolkit:** public types (`Size`, `Length`, `Offset`, `Error`) in
+- **Toolkit:** public types (`Size`, `Length`, `Offset`, `Duration`,
+  `Error`) in
   `include/`; `api/` converts them to `core/`'s property records, and
   `core/` to `protocol::app` messages. No `protocol::` or
   `solibre::display` name appears in a public header.
@@ -673,10 +783,13 @@ Decisions, each with what wasn't chosen:
   composites it and counts its time.
 - **A button** (R20, R21, R25, R43): `pointer` press → `Interaction` sets
   `pressed` → the state colour track moves over `motion.state` → frames;
-  `region` `pressed` → `AppOutbox`; `Worker` → `PingWatch::AfterSend` →
-`ping` → `AppOutbox` → `Taken` once the connection takes it. Release →
-  `released`, `clicked` → `ToolkitCore::Turn` → `Dispatch` → the button's
-  `NodeEvents::Region` → its `OnClicked` → the turn's transaction.
+  `region` `pressed` → `AppOutbox`; at the event's end `Worker` →
+  `PingWatch::AfterEvent` → `ping` → `AppOutbox` → `Taken` once the
+  connection takes it. Release → `released`, `clicked`, then a ping (at
+  once, or when the pong of the first comes) → `ToolkitCore::Turn` →
+  `Dispatch` → the button's `NodeEvents::Region` → its `OnClicked` → the
+  `pong` after it → the turn's transaction. A callback that blocks, as the
+  freeze button's does, holds that `pong` back, so R48 marks it.
 - **Typing** (R26, R28 to R36): `key` (repeats from `KeyRepeat`) →
   `Interaction`'s edit effect → `WindowScene` applies it through the
   field's `FieldEditor` → `ApplyEdit` (serial) → the next frame → `edited`
@@ -691,16 +804,20 @@ Decisions, each with what wasn't chosen:
   names.
 - **Resizing** (R47, R50): a press in a resize band → the router's resize
   grab → `WindowStack::Resize` → `resize` when none is outstanding (one
-  the connection didn't take is sent at the next turn) → the
+  the connection didn't take is retried 16 ms after the refusal) → the
   worker's `WindowScene::Resize` lays out again; `MakeBuffer` at the new
   size → `resized`, `buffer`s, `frame` → the core shows it and releases the
   old buffers; the worker drops them and sends the app `resized`.
 - **Not responding** (R48, R49): a ping, sent or kept by `AppOutbox`,
-  unanswered for 5 seconds from when it was due →
+  unanswered for 5 seconds from when it was sent or kept →
   `not-responding` → the core marks the windows, the record and the line;
-  everything in the worker goes on. The pong → `responding`.
-- **A new worker** (R54): scene-workers' crash flow; `session n` → the
-  toolkit's `Replay` in one transaction.
+  everything in the worker goes on. The pong → `responding`. The app's end
+  → `PingWatch::AppGone`.
+- **A new worker** (R54): scene-workers' crash flow, the worker's
+  `ResizeState`s reset with it; `session n` → the toolkit's `Replay` in
+  one transaction, each window at its latest `resized` size and every
+  `seen` 0 → a window whose `window` size differs from `WindowStack`'s →
+  `resize` to `WindowStack`'s size.
 
 ## State and concurrency
 
@@ -761,14 +878,23 @@ Decisions, each with what wasn't chosen:
     `interaction`, `rows`, `frame` (damage frames match full redraws),
     `app_outbox` (a `ping` kept while the connection is full, sent first
     when writable), `ping` (a kept ping's 5 seconds, and the pong after it
-    is taken), `window_buffers` and `worker` (a theme change rebuilds the
-    `TextLayouter` and lays every window out again).
+    is taken; the freeze button's press and release, a callback blocking
+    after the last pong, is marked), `window_buffers` (a window gone while
+    its old buffer is held) and `worker` (a theme change rebuilds the
+    `TextLayouter` and lays every window out again; a removed list ends its
+    drag and its eased scroll's deadline; 4,097 `animate` before a commit
+    are a protocol error). A worst-case scene (a list of 1,000 text rows,
+    a depth-16 nest of auto-sized rows, a 1,024-byte unbroken word, each
+    through a resize) asserts that layout's content-size calls and
+    `ShapeRun` calls grow linearly, counted through the fakes, not timed;
+    lists nested 32 deep, scrolled to their highest rows, resolve with no
+    overflow under UBSan.
   - `scene-rules` (new kind): each predicate of `rules.h` and
     `WindowCounts` at and past each bound, shared by both callers.
-  - `worker-text`: `LineBreakTest.txt` and `BidiCharacterTest.txt`, committed
-    under `tests/org.solibre.display/unicode/` at the Unicode versions the
-    pinned libraries implement, through `Lay` and `UnicodeText`; fallback,
-    ellipsis and emoji advances with the shipped fonts.
+  - `worker-text`: R69's four conformance files, committed under
+    `tests/org.solibre.display/unicode/` at the versions R69 names, through
+    `Lay` and `UnicodeText`, the skipped cases named with libunibreak's
+    reasons; fallback, ellipsis and emoji advances with the shipped fonts.
   - `worker-render`, `demo-render`: [Reference cases](spec.md#reference-cases);
     `demo scale 2` writes `demo-boxes.txt` and checks the list's height.
   - `worker-sys`, `worker-sandboxed`: the loop's timeout and writable
@@ -776,8 +902,11 @@ Decisions, each with what wasn't chosen:
     with fallback faces and reads the clock, with no `SIGSYS`.
   - `display-core`: `key_repeat`, `windows` (R47's bounds), `router`
     (resize grab, scroll, cursor), `cursors`, `decorations`, `workers` (each
-    new Limits row; a `resize` the connection didn't take sent at the next
-    turn with the newest size), `frame_stats`, `window_record`, `startup` (R5) and
+    new Limits row, a `cursor` to a window not open among them; a `resize`
+    the connection didn't take retried 16 ms after with the newest size,
+    and no deadline left once nothing is due or the worker is gone;
+    `synced` never clearing not responding, nor `responding` unresponsive),
+    `frame_stats`, `window_record`, `startup` (R5) and
     `display_model`, against fake workers.
   - `process-helper-core`: R6's four cases.
   - `toolkit-core`: `ToolkitCore` over fake ports and fake events: R52's
@@ -798,20 +927,26 @@ Decisions, each with what wasn't chosen:
     `component_rebuilds.bats` (R62), `check_docs.bats`, `check_lines.bats`
     for the new rules, `smoke_test.bats`.
 - **Audit:** the decoders' harnesses over version 2 seeds, the two new
-  harnesses (Q2), Mull and gcovr over the new code (Q1), the edge lint and
+  harnesses (Q2; the property-value harness asserts every parsed number is
+  finite and in range), Mull and gcovr over the new code (Q1), the edge lint and
   the smoke test (Q3 to Q5).
 - **Left out of the floor (Q1):** `<A>/main.cc`, `<K>/sys/` calls that only
   QEMU reaches, and as before.
-- **Line estimates (Q6):** the process helper about +18 lines, to about
-  1,987 of 2,000; the device helper none (no line enters `<D>/shared/` or
+- **Line estimates (Q6):** the process helper was 1,992 of 2,000 in the
+  spike, 8 lines of room before its tests were migrated; if the rebuild
+  passes 2,000 it saves lines in `ProcessTable`'s one table of programs and
+  `main.cc`'s one open loop, never by raising the limit. The device helper
+  none (no line enters `<D>/shared/` or
   `<D>/helper-common/`, which both count).
-- **To prove in the spike** (risks first):
+- **To prove in the spike** (risks first; the spike's results in brackets):
   1. **Q4's frame budget** under QEMU at scale 2: the demo's full frame
      (text with fallback, the list) under 150 ms at p95, and the progress
-     bar's and caret's partial frames under 33 ms.
+     bar's and caret's partial frames under 33 ms. [Held without `Resolve`:
+     full p95 53.2 ms, partial 3.6 ms; the rebuild measures it again with
+     `Resolve` in the loop as soon as the demo draws.]
   2. **The two libraries:** each builds with the toolchain as a shared
      library, with the sonames the spec gives (`libunibreak.so.6`,
-     `libSheenBidi.so.2`, from memory) and only musl `NEEDED`; the worker
+     `libSheenBidi.so.3`) and only musl `NEEDED`; the worker
      alone links them; the conformance files pass, any case skipped named
      with its reason. A different soname is a spec change.
   3. **The sandbox:** `worker-sandboxed` with resizes, fallback faces,
@@ -836,7 +971,7 @@ Decisions, each with what wasn't chosen:
 | R5 | Display core (`startup`, `display_model`), Bundle files |
 | R6 | Process helper, Schemas, Display core (`process_queue`, `display_model`), Display core edges (`process_client`) |
 | R7 | Vendored libraries, Scene worker edges (`unicode`), Build |
-| R8 | Schemas and generator, Scene worker core, Display core, Process helper, Toolkit (`session`) |
+| R8 | Schemas and generator, Scene worker core, Display core, Process helper, Toolkit (`toolkit_core`) |
 | R9 | Test client |
 | R10 | Scene rules (`rules`, `limits`), Scene worker core (`scene_tree`) |
 | R11 | Scene worker core (`window_scene`, `layout`, `frame`) |
@@ -876,13 +1011,13 @@ Decisions, each with what wasn't chosen:
 | R45 | Scene worker core (`motion`) |
 | R46 | Scene worker core (`window_buffers`, `window_scene`, `worker`), Scene worker edges (`loop`) |
 | R47 | Display core (`windows`, `router`, `workers`, `decorations`, `display_model`), Display core edges (`sys` `Send`), Scene worker core (`window_scene`, `window_buffers`, `app_outbox`) |
-| R48 | Scene worker core (`ping`, `app_outbox`), Display core (`workers`, `decorations`, `window_record`, `display_model`, `messages`) |
-| R49 | Scene worker core (`window_scene`) |
+| R48 | Scene worker core (`ping`, `app_outbox`, `worker`), Display core (`workers`, `decorations`, `window_record`, `display_model`, `messages`), Toolkit (`toolkit_core`), Smoke test |
+| R49 | Scene worker core (`window_scene`, `worker`) |
 | R50 | Display core (`cursors`, `session`, `router`), Scene worker core (`interaction`) |
 | R51 | Toolkit (`include`, `api`, `window_model`) |
 | R52 | Toolkit (`window_model`, `toolkit_core`) |
-| R53 | Toolkit (`session`, `toolkit_core`) |
-| R54 | Toolkit (`window_model` `Replay`, `session`, `ports` `PixelSealer`) |
+| R53 | Toolkit (`toolkit_core`) |
+| R54 | Toolkit (`window_model` `Replay`, `toolkit_core`, `ports` `PixelSealer`), Display core (`workers`) |
 | R55 | Toolkit (`post_queue`, `toolkit_core`, `sys` `EventFdWaker`) |
 | R56 | Toolkit (`window_model`), Scene rules (`rules`), Scene worker core (`scene_tree`) |
 | R57 | Toolkit (`dispatch`, `events`, `toolkit_core`) |
@@ -932,12 +1067,15 @@ otherwise; the earlier rules stand.
   `solibre::display` name.
 - **The toolkit's layers** (`toolkit-escape`, new): `core/` names only its
   own files, `<solibre/toolkit/error.h>`, `<solibre/toolkit/types.h>`,
-  `scene/…` and `protocol/app.h`; `api/` adds `include/` and `core/`;
-  `sys/` adds `core/`, the three shared headers and `<solibre/paths.h>`;
+  `scene/…` and `protocol/app.h`; `api/` names only its own files,
+  `include/` and `core/`, never `scene/` or `protocol/`, so every refusal
+  goes through `WindowModel`'s `Check…` calls; `sys/` adds to `core/`'s
+  list `core/`, the three shared headers and `<solibre/paths.h>`;
   `core/` never names `api/` or `sys/`, and `sys/` never `api/`, with no
   exception: `api/` reaches `sys/` only through `core/platform.h`'s
   `ConnectPlatform`, which `sys/` defines. `cxx-system-include` allows
-  system headers in `<K>/sys/` alone.
+  system headers in `<K>/sys/` alone. This rule, `scene-include` and
+  `program-protocol` are written before the code they cover.
 - **The demo uses only the public API** (`demo-include`, new, R59): `<A>/`
   names only standard headers, `<solibre/toolkit/…>` and its own `core/`;
   `<A>/core/` only standard headers.
@@ -958,3 +1096,17 @@ otherwise; the earlier rules stand.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-22 | Approach, Scene worker core | Kept: `WindowScene`, `Resolve`/`Diff`, `AppOutbox`, `PingWatch` and `ReadyAt`. The spike's `ViewState` beside the tree (per-window state in `Worker`'s maps, damage worked out at each source, hit tests on committed boxes, integral boxes) was tried and rejected | spike-1 architecture-reviewer 1 to 5, spec-reviewer 15, project-docs-reviewer 2 |
+| 2026-11-22 | Vendored libraries, Testing | SheenBidi 3.0.0 from its unity source, `libSheenBidi.so.3`; the conformance files and skips of spec R69 | spike run 1; spike-1 spec-reviewer 10, 21 and 22 |
+| 2026-11-22 | Scene worker core (`unicode`), Scene worker edges (`unicode`, `main.cc`) | `Bidi` takes a base direction and `Reorder` goes through the library's line (L1, L2); line breaks pass `-strict`; no warm-up, the `SIGSYS` having been glibc's `getrandom` in a test child | spike runs 1 and 2; spike-1 spec-reviewer 17, resource-leak-reviewer 6 |
+| 2026-11-22 | Schemas and generator | The inline struct syntax, the `text-wrap` enum name, `default=` on struct fields, `set-field` with the whole `container`, `node-add`'s `before` | spike run 2; spike-1 spec-reviewer 9, architecture-reviewer 13, bug-reviewer 10 |
+| 2026-11-22 | Approach, Scene worker core (`ping`, `worker`), Toolkit (`toolkit_core`), Flows | `PingWatch::AfterEvent` makes a ping due at each event's end, the pong of the outstanding one releasing it; the toolkit answers a ping after the callbacks before it; `AppGone` ends the watch | spike-1 architecture-reviewer 6, spec-reviewer 7, bug-reviewer 1 and 25 |
+| 2026-11-22 | Scene rules, Scene worker core (`scene_tree`) | One `ParseDecimal`; `Apply` parses every value once and takes the motion messages as counted changes; every version 2 rule is a predicate first | spike-1 security-reviewer 2, 4 and 5, resource-leak-reviewer 2, architecture-reviewer 7, bug-reviewer 7 |
+| 2026-11-22 | Scene worker core (`layout`, `text_layout`, `frame`, `scene_draw`), Testing | Layout memoised per pass and in `double` to `Resolve`; text shaped once per run with prefix sums and a bounded struct-keyed cache; a flat reused `ResolvedFrame` with one saturating conversion; drawing only what meets the damage; a worst-case scene test by counts | spike-1 performance-reviewer 1 to 8, security-reviewer 1, bug-reviewer 23 |
+| 2026-11-22 | Scene worker core (`window_scene`, `interaction`, `field_editor`, `window_buffers`, `worker_output`, `worker`) | Per-node state goes with its node; the grab before the band; per-window, per-keycode key presses and taken keycodes; caret rules; retiring buffers with their window; a pure virtual `Now()`; no other per-window map in `Worker` | spike-1 bug-reviewer 6, 12, 13, 14, 16, 20 and 21, resource-leak-reviewer 3 to 5, architecture-reviewer 2 and 10, security-reviewer 11 |
+| 2026-11-22 | Display core, Display core edges | `WorkerState` owns `ResizeState` and checks `resized` and `cursor`; the cursor shape on `Window`; a due resize that clears; two flags for the two marks; the core classifies frames by buffer area; scroll values rounded and clamped at the edge; `AppProgram` carried explicitly; one pure virtual `Send` | spike-1 architecture-reviewer 9 and 10, bug-reviewer 4, 5, 11 and 28, security-reviewer 3, 6, 7, 8 and 9, spec-reviewer 8 |
+| 2026-11-22 | Toolkit, Demo, Boundary rules | `kAlreadyConnected`; widgets not subclassed, typed values, one window factory; session folded into `ToolkitCore`, `dispatch` kept; ids from a free list; `before` and ordered replay; destroys in the turn's transaction; `api/` names no `scene/`; the demo takes no option | spike-1 resource-leak-reviewer 1, architecture-reviewer 7, 8, 12 and 15, bug-reviewer 3, 10, 22 and 26, spec-reviewer 16, security-reviewer 10, project-docs-reviewer 8 |
+| 2026-11-22 | Decisions, Smoke test, Testing | The demo's two button rows and the list's height; the smoke rows replace the spike's `MEASURE_DEMO` modes; the process helper at 1,992 lines and where to save | spike-1 spec-reviewer 11 and 16, project-docs-reviewer 6 |
+| 2026-11-22 | Scene worker core (`worker`) | `AfterEvent` is told of any app message the event gave `AppOutbox`, sent, kept or dropped, as spec R48 counts | reapprove-1 spec-reviewer 3 |
+| 2026-11-22 | Toolkit, Boundary types | Concrete widgets are `final` with public constructors, only the `Widget` base's library-only; `types.h` and the public types gain `Duration` | reapprove-1 architecture-reviewer 1 and 2 |
+| 2026-11-22 | Display core (`windows`, `decorations`, `window_record`) | `Window` has no `not_responding`; the mark and the record read the worker's `WorkerState` flag | reapprove-1 architecture-reviewer 3: one fact, one owner |
