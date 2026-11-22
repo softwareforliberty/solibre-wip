@@ -57,6 +57,13 @@ class ListType:
 
 
 @dataclass(frozen=True)
+class StructType:
+    """A struct held in place: its fields in order, with no count."""
+
+    struct: str
+
+
+@dataclass(frozen=True)
 class FdType:
     """A descriptor, no bytes."""
 
@@ -66,7 +73,16 @@ class MemfdType:
     """A descriptor and a `u32` byte count."""
 
 
-FieldType = IntType | BoolType | EnumType | StringType | ListType | FdType | MemfdType
+FieldType = (
+    IntType
+    | BoolType
+    | EnumType
+    | StringType
+    | ListType
+    | StructType
+    | FdType
+    | MemfdType
+)
 
 
 @dataclass(frozen=True)
@@ -74,13 +90,15 @@ class Field:
     """A named, typed field with its inclusive range.
 
     The range is the value for integers, the byte count for strings and
-    memfds and the element count for lists; unused for the rest.
+    memfds and the element count for lists; unused for the rest. The default
+    is the member's initial value: an integer, a bool or an enum's label.
     """
 
     name: str
     type: FieldType
     min: int = 0
     max: int = 0
+    default: int | bool | str | None = None
 
 
 @dataclass(frozen=True)

@@ -15,7 +15,9 @@
 #            config-file-include|config-server-core-include|
 #            config-public-include|config-client-escape|config-registry-wire|
 #            config-server-escape|kit-escape|config-path-io|config-lib-kdl|
-#            config-client-files [<file>...]
+#            config-client-files|scene-include|unicode-include|
+#            toolkit-public-include|toolkit-escape|demo-include|
+#            no-foreign-display [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
 # or when a file can't be read, whatever else matches.
@@ -36,8 +38,9 @@ USAGE+=$'process-helper-neighbour|display-escape|worker-escape|client-escape|'
 USAGE+=$'\n\tprogram-protocol|sandbox-include|config-file-include|'
 USAGE+=$'config-server-core-include|config-public-include|\n\t'
 USAGE+=$'config-client-escape|config-registry-wire|config-server-escape|'
-USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files '
-USAGE+='[<file>...]'
+USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|'
+USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|demo-include|'
+USAGE+=$'\n\tno-foreign-display [<file>...]'
 readonly USAGE
 
 # The hierarchy paths that the Makefile must not spell out (R9 of the old
@@ -204,6 +207,34 @@ rule_regex() {
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+'
       printf '(<kdl\\.h>|"([^"]*/)?file/[^"]*")'
       ;;
+    # The scene rules are pure: an angle include or a quoted one with a
+    # folder, less the standard names and the app interface.
+    scene-include | demo-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+(<|"[^"]*/)'
+      ;;
+    # Only the worker's Unicode edge includes the headers of libunibreak and
+    # SheenBidi, in a path or not.
+    unicode-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]([^>"]*/)?'
+      printf '(linebreak|graphemebreak|wordbreak|unibreak[a-z]*|SheenBidi'
+      printf '|SB[A-Za-z]+)\\.h[>"]'
+      ;;
+    # A public header of the toolkit includes standard names and its own
+    # headers, and names nothing of the protocol or the display.
+    toolkit-public-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
+      printf '|protocol::|solibre::display'
+      ;;
+    # The toolkit's layers include a quoted name with a folder or one of our
+    # angle names only as the layer's list allows.
+    toolkit-escape)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+("[^"]*/|<solibre/)'
+      ;;
+    # No bundle that draws for itself names a Wayland, X11 or xcb header.
+    no-foreign-display)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*'
+      printf '([Ww]ayland|X11|xcb)'
+      ;;
     *) return 1 ;;
   esac
 }
@@ -230,7 +261,7 @@ rule_allowed() {
       printf 'include[[:space:]]+(<([a-z0-9_]+|kdl\\.h)>|"[^"/]*"'
       printf '|"drawing/[^"/]*"'
       printf '|"protocol/(worker|app|devices|processes)\\.h"'
-      printf '|"kit/unique_fd\\.h")'
+      printf '|"scene/[^"/]*"|"kit/unique_fd\\.h")'
       ;;
     # A bare standard name, a quoted name with no folder, one in shared/ or
     # helper-common/core/, the helper's own core/ or a protocol/ header, whose
@@ -260,7 +291,7 @@ rule_allowed() {
       ;;
     worker-escape)
       printf 'include[[:space:]]+"(core|sys|shared|protocol|drawing|render'
-      printf '|text|kit)/[^"/]*"'
+      printf '|text|scene|kit)/[^"/]*"'
       ;;
     client-escape)
       printf 'include[[:space:]]+"(core|sys|shared|protocol|kit)/[^"/]*"'
@@ -276,8 +307,32 @@ rule_allowed() {
       printf '(worker|devices|processes)\\.h"'
       printf '|(^|/)display-worker/[^:]*:[0-9]+:[^"]*"protocol/(worker|app)\\.h"'
       printf '|(^|/)test-client/[^:]*:[0-9]+:[^"]*"protocol/app\\.h"'
+      printf '|(^|/)org\\.solibre\\.toolkit/[^:]*:[0-9]+:[^"]*"protocol/app\\.h"'
       ;;
-    cxx-system-include) printf 'include[[:space:]]+<solibre/' ;;
+    # Our headers anywhere, and any system header in the toolkit's sys/.
+    cxx-system-include)
+      case "$2" in
+        */org.solibre.toolkit/sys/*) printf 'include[[:space:]]+<' ;;
+        *) printf 'include[[:space:]]+<solibre/' ;;
+      esac
+      ;;
+    scene-include)
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"protocol/app\\.h")'
+      ;;
+    toolkit-public-include)
+      printf '^[^:]*:[0-9]+:[[:space:]]*#[[:space:]]*include[[:space:]]+'
+      printf '(<[a-z0-9_]+>|<solibre/toolkit/[^>]*>)'
+      ;;
+    toolkit-escape) toolkit_allowed "$2" ;;
+    demo-include)
+      case "$2" in
+        */core/*) printf 'include[[:space:]]+<[a-z0-9_]+>' ;;
+        *)
+          printf 'include[[:space:]]+(<[a-z0-9_]+>|<solibre/toolkit/[^>]*>'
+          printf '|"core/[^"/]*")'
+          ;;
+      esac
+      ;;
     # A bare standard name, <kdl.h>, or a quoted name with no folder or the
     # folder core/ (and, for the server's core, file/).
     config-file-include)
@@ -295,6 +350,27 @@ rule_allowed() {
       printf 'include[[:space:]]+"(core|file|server/core|server/sys|kit)/[^"/]*"'
       ;;
     kit-escape) printf 'include[[:space:]]+"kit/[^"/]*"' ;;
+    *) ;;
+  esac
+}
+
+# Prints the regex of the includes a file of the toolkit may make, by its
+# layer: core/ names the scene rules, the app interface and the two plain
+# public headers, api/ names core/ and the public headers, and sys/ adds to
+# core's list core/, three shared headers and the paths header. A file in no
+# layer may make none.
+toolkit_allowed() {
+  local core='"scene/[^"/]*"|"protocol/app\.h"|<solibre/toolkit/(error|types)\.h>'
+  case "$1" in
+    */core/*) printf 'include[[:space:]]+(%s)' "${core}" ;;
+    */api/*)
+      printf 'include[[:space:]]+("core/[^"/]*"|<solibre/toolkit/[^>/]*>)'
+      ;;
+    */sys/*)
+      printf 'include[[:space:]]+(%s|"core/[^"/]*"' "${core}"
+      printf '|"shared/(transport|sealed|runtime_layout)\.h"'
+      printf '|<solibre/paths\.h>)'
+      ;;
     *) ;;
   esac
 }

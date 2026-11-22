@@ -21,12 +21,13 @@ from tools.protogen.model import (
     Message,
     StringType,
     Struct,
+    StructType,
 )
 from tools.protogen.names import RESERVED, camel
 
 _NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 _MAX_DESCRIPTORS = 4
-_SCALARS = ("bool", "string", "list", "fd", "memfd", "enum")
+_SCALARS = ("bool", "string", "list", "struct", "fd", "memfd", "enum")
 _U16_MAX = 0xFFFF
 _U32_MAX = 0xFFFFFFFF
 _HELLO = Message(
@@ -284,28 +285,54 @@ def _field(
 ) -> Field:
     name = _valid_name(node.args[0], "field")
     kind = _kind(node, name, in_struct)
-    _only_props(node, ("min", "max", "of"), name)
+    _only_props(node, ("min", "max", "of", "default"), name)
     low = _opt_int(node, "min", name)
     high = _opt_int(node, "max", name)
     if kind in INTEGER_BITS:
         if "of" in node.props:
             raise SchemaError(name, "malformed node")
-        return _integer(name, kind, low, high)
+        return _with_default(_integer(name, kind, low, high), node, enums)
     if kind in ("bool", "fd"):
         if low is not None or high is not None or "of" in node.props:
             raise SchemaError(name, "malformed node")
-        return Field(name, BoolType() if kind == "bool" else FdType())
-    return _sized(node, name, kind, low, high, enums, structs)
+        plain = Field(name, BoolType() if kind == "bool" else FdType())
+        return _with_default(plain, node, enums)
+    return _with_default(
+        _sized(node, name, kind, low, high, enums, structs), node, enums
+    )
+
+
+def _with_default(field: Field, node: RawNode, enums: dict[str, Enum]) -> Field:
+    """The field with its `default=`, which suits its type and range."""
+    if "default" not in node.props:
+        return field
+    value, kind = node.props["default"], field.type
+    if isinstance(kind, IntType):
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise SchemaError(field.name, "malformed node")
+        if not field.min <= value <= field.max:
+            raise SchemaError(field.name, "out of range")
+    elif isinstance(kind, BoolType):
+        if not isinstance(value, bool):
+            raise SchemaError(field.name, "malformed node")
+    elif isinstance(kind, EnumType):
+        if not isinstance(value, str):
+            raise SchemaError(field.name, "malformed node")
+        if value not in (label for label, _ in enums[kind.enum].values):
+            raise SchemaError(field.name, "out of range")
+    else:
+        raise SchemaError(field.name, "malformed node")
+    return Field(field.name, kind, field.min, field.max, value)
 
 
 def _kind(node: RawNode, name: str, in_struct: bool) -> str:
-    """The field's type name; a struct's fields hold no fd, memfd or list."""
+    """The field's type name; a struct's fields hold no fd, memfd, list or struct."""
     kind = node.args[1]
     if not isinstance(kind, str) or node.annotated:
         raise SchemaError(name, "malformed node")
     if kind not in (*INTEGER_BITS, *_SCALARS):
         raise SchemaError(name, "unknown type")
-    if in_struct and kind in ("fd", "memfd", "list"):
+    if in_struct and kind in ("fd", "memfd", "list", "struct"):
         raise SchemaError(name, "unknown type")
     return kind
 
@@ -337,6 +364,8 @@ def _sized(
     reference = node.props.get("of")
     if kind == "enum":
         return _enum_field(name, low, high, reference, enums)
+    if kind == "struct":
+        return _struct_field(node, name, low, high, structs)
     field_type = _sized_type(name, kind, reference, structs)
     if high is None:
         raise SchemaError(name, "missing max")
@@ -360,6 +389,21 @@ def _enum_field(
     if not isinstance(reference, str) or reference not in enums:
         raise SchemaError(name, "unknown enum")
     return Field(name, EnumType(reference))
+
+
+def _struct_field(
+    node: RawNode,
+    name: str,
+    low: int | None,
+    high: int | None,
+    structs: dict[str, Struct],
+) -> Field:
+    reference = node.props.get("of")
+    if not isinstance(reference, str) or reference not in structs:
+        raise SchemaError(name, "unknown struct")
+    if low is not None or high is not None or "default" in node.props:
+        raise SchemaError(name, "malformed node")
+    return Field(name, StructType(reference))
 
 
 def _sized_type(

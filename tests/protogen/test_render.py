@@ -20,9 +20,10 @@ interface "every" version=1 max-size=1000 {
   struct "rect" {
     field "x" "i32" min=-5 max=9
     field "s" "string" max=4
+    field "w" "u8" default=7
   }
   message "all-types" id=1 from="core" {
-    field "a" "u8"
+    field "a" "u8" default=9
     field "b" "u16" max=9
     field "c" "u32"
     field "d" "i32" min=1
@@ -33,6 +34,10 @@ interface "every" version=1 max-size=1000 {
     field "i" "list" of="rect" max=3
     field "j" "fd"
     field "k" "memfd" max=100
+    field "l" "struct" of="rect"
+    field "m" "bool" default=#true
+    field "n" "enum" of="mode" default="off"
+    field "o" "i32" default=-1
   }
   message "empty" id=2 from="worker"
 }
@@ -172,3 +177,34 @@ def test_a_field_named_like_a_cpp_keyword_gains_an_underscore() -> None:
 
     assert "std::uint8_t signed_ = 0;" in header
     assert "std::uint8_t min_version = 0;" in header
+
+
+# Covers: toolkit-demo R8
+def test_a_struct_field_is_a_member_read_checked_sized_and_written_in_place() -> None:
+    interface = interface_of(EVERY)
+    header = render.render_header(interface)
+    source = render.render_source(interface)
+
+    assert "  Rect l;\n" in header
+    for expected in (
+        "ReadRect(reader, out.l)",
+        "CheckRect(value.l)",
+        "size += SizeRect(value.l);",
+        "WriteRect(writer, value.l);",
+    ):
+        assert expected in source, expected
+
+
+# Covers: toolkit-demo R8
+def test_a_default_is_the_members_initial_value() -> None:
+    header = render.render_header(interface_of(EVERY))
+
+    for expected in (
+        "  std::uint8_t a = 9;\n",
+        "  std::uint8_t w = 7;\n",
+        "  bool m = true;\n",
+        "  Mode n = Mode::kOff;\n",
+        "  std::int32_t o = -1;\n",
+        "  std::uint64_t e = 0;\n",
+    ):
+        assert expected in header, expected

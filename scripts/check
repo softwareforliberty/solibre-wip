@@ -14,7 +14,8 @@
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
 # No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
 # No guide: *.bats *.kdl *.md *.txt *.asc src/net.landley.toybox/config
-# No guide: libudev.map *.quirks .clang-tidy .clang-format
+# No guide: libudev.map src/org.solibre.toolkit/toolkit.map *.quirks
+# No guide: .clang-tidy .clang-format
 # No guide: src/org.gnu.bash/termcap src/org.gnu.bash/profile
 # No guide: Doxyfile *.png *.ppm tests/*/fuzz/corpus/*
 # (The profile is still linted and formatted as Bash: shell_files adds it.)
@@ -30,10 +31,11 @@ readonly C_FLAGS=(-Wall -Wextra -Wvla -Werror -fanalyzer)
 # are formatted to their own .clang-format and kept out of the C checks.
 readonly CXX_FOLDERS=(src/org.solibre.udev src/org.solibre.gui-check
   src/org.solibre.kdl src/org.solibre.display src/org.solibre.config
-  src/org.solibre.service-kit
+  src/org.solibre.service-kit src/org.solibre.toolkit src/org.solibre.demo
   tests/org.solibre.udev tests/org.solibre.gui-check
   tests/org.solibre.kdl tests/org.solibre.display tests/org.solibre.config
-  tests/org.solibre.service-kit tests/support/cxx)
+  tests/org.solibre.service-kit tests/org.solibre.toolkit
+  tests/org.solibre.demo tests/support/cxx)
 
 # gui-check's core is the folder src/org.solibre.gui-check/core/. Everything
 # else of gui-check is an edge: it includes the target's libraries' headers,
@@ -60,6 +62,10 @@ readonly CLIENT_DIR="${DISPLAY_DIR}/test-client"
 # folder with no folder, and another by its folder from the bundle's.
 readonly CONFIG_DIR='src/org.solibre.config'
 readonly KIT_DIR='src/org.solibre.service-kit'
+# The toolkit's bundle and the demo's: the toolkit's public headers are in
+# include/, and its layers core/, api/ and sys/; the demo's core is core/.
+readonly TOOLKIT_DIR='src/org.solibre.toolkit'
+readonly DEMO_DIR='src/org.solibre.demo'
 readonly DISPLAY_EDGES=("${DISPLAY_CORE_DIR}/devices/*"
   "${DISPLAY_CORE_DIR}/display.cc" "${DISPLAY_CORE_DIR}/main.cc"
   "${WORKER_DIR}/main.cc" "${CLIENT_DIR}/main.cc")
@@ -489,7 +495,8 @@ main() {
   local config_core_files config_file_files config_server_core_files
   local config_client_files config_server_files config_registry_files
   local config_lib_folders config_header config_top_files kit_files
-  local staged_files
+  local staged_files scene_files unicode_files toolkit_public_files
+  local toolkit_layer_files toolkit_files demo_files foreign_files
   mapfile -t all_files < <(files)
   mapfile -t staged_files < <(git diff --cached --name-only)
   mapfile -t dockerfiles < <(files '*Dockerfile')
@@ -591,13 +598,25 @@ main() {
   mapfile -t config_top_files < <(files "${CONFIG_DIR}/server/main.cc" \
     "${CONFIG_DIR}/probe/main.cc")
   mapfile -t kit_files < <(files "${KIT_DIR}/*")
+  # The scene rules, the files that may include the Unicode libraries'
+  # headers (every file but the worker's Unicode edge), and the toolkit's and
+  # the demo's folders.
+  mapfile -t scene_files < <(files "${DISPLAY_DIR}/scene/*")
+  mapfile -t unicode_files < <(files 'src/*' 'tests/*' \
+    ":(exclude)${WORKER_DIR}/sys/unicode.cc")
+  mapfile -t toolkit_public_files < <(files "${TOOLKIT_DIR}/include/*")
+  mapfile -t toolkit_layer_files < <(files "${TOOLKIT_DIR}/core/*" \
+    "${TOOLKIT_DIR}/api/*" "${TOOLKIT_DIR}/sys/*")
+  mapfile -t toolkit_files < <(files "${TOOLKIT_DIR}/*")
+  mapfile -t demo_files < <(files "${DEMO_DIR}/*")
+  foreign_files=("${toolkit_files[@]}" "${demo_files[@]}")
   mapfile -t udev_edge_files < <(files 'src/org.solibre.udev/sys/*')
   mapfile -t udev_device_files < <(files 'src/org.solibre.udev/device/*')
   mapfile -t udev_upper_files < <(files 'src/org.solibre.udev/device/*' \
     'src/org.solibre.udev/api/*')
   mapfile -t cxx_edge_files < <(gui_check_top_files)
   cxx_edge_files+=("${udev_upper_files[@]}" "${display_top_files[@]}"
-    "${config_top_files[@]}")
+    "${config_top_files[@]}" "${foreign_files[@]}")
   mapfile -t udev_files < <(files 'src/org.solibre.udev/*')
   mapfile -t make_files < <(files Makefile scripts/mkdisk.sh 'src/*/build.mk')
   mapfile -t get_files < <(files 'vendor/*/*/get.sh')
@@ -695,7 +714,7 @@ main() {
     scripts/check-lines.sh client-escape "${client_files[@]}"
   protocol_files=("${device_files[@]}" "${process_files[@]}"
     "${common_files[@]}" "${display_files[@]}" "${worker_files[@]}"
-    "${client_files[@]}")
+    "${client_files[@]}" "${toolkit_files[@]}")
   check 'each program names only its own interfaces' \
     scripts/check-lines.sh program-protocol "${protocol_files[@]}"
   check 'only the worker'"'"'s and device helper'"'"'s sandbox files include the sandbox header' \
@@ -715,6 +734,18 @@ main() {
     scripts/check-lines.sh config-server-escape "${config_server_files[@]}"
   check 'service kit includes stay in its folder' \
     scripts/check-lines.sh kit-escape "${kit_files[@]}"
+  check 'scene rules include standard headers and the app interface only' \
+    scripts/check-lines.sh scene-include "${scene_files[@]}"
+  check 'only the worker'"'"'s Unicode edge includes the Unicode libraries' \
+    scripts/check-lines.sh unicode-include "${unicode_files[@]}"
+  check 'toolkit public headers are self-contained' \
+    scripts/check-lines.sh toolkit-public-include "${toolkit_public_files[@]}"
+  check 'toolkit layers include only what their layer allows' \
+    scripts/check-lines.sh toolkit-escape "${toolkit_layer_files[@]}"
+  check 'the demo uses only the public toolkit API' \
+    scripts/check-lines.sh demo-include "${demo_files[@]}"
+  check 'the toolkit and the demo include no Wayland, X11 or xcb header' \
+    scripts/check-lines.sh no-foreign-display "${foreign_files[@]}"
   check 'config compile-fail cases' dev_obj make -s _compile-fail
   check 'config server opens nothing by path' \
     scripts/check-lines.sh config-path-io "${config_server_files[@]}"

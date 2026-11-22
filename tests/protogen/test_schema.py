@@ -4,7 +4,16 @@ import pytest
 
 from tools.kdlnodes.parse import parse
 from tools.protogen.layout import descriptor_count, largest_size
-from tools.protogen.model import Field, IntType, ListType, MemfdType, StringType
+from tools.protogen.model import (
+    BoolType,
+    EnumType,
+    Field,
+    IntType,
+    ListType,
+    MemfdType,
+    StringType,
+    StructType,
+)
 from tools.protogen.names import snake
 from tools.protogen.schema import SchemaError, check
 
@@ -285,3 +294,101 @@ def test_sizes_count_the_id_byte_the_lists_and_the_descriptors() -> None:
 
     assert largest_size(target, interface.structs) == 1 + (2 + 2 * 7) + 4 + 1
     assert descriptor_count(target) == 2
+
+
+STRUCT = 'struct "s" {\n field "n" "u8"\n field "t" "string" max=3\n}\n'
+
+
+# Covers: toolkit-demo R8
+def test_a_message_holds_a_declared_struct_in_place() -> None:
+    text = schema(STRUCT + message('field "x" "struct" of="s"'))
+
+    field = check(parse(text)).messages[1].fields[0]
+
+    assert field.type == StructType("s")
+    assert (field.min, field.max) == (0, 0)
+
+
+# Covers: toolkit-demo R8
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (message('field "x" "struct" of="s"'), ("x", "unknown struct")),
+        (message('field "x" "struct"'), ("x", "unknown struct")),
+        (
+            STRUCT + message('field "x" "struct" of="s" max=3'),
+            ("x", "malformed node"),
+        ),
+        (
+            STRUCT + message('field "x" "struct" of="s" default=1'),
+            ("x", "malformed node"),
+        ),
+        # A struct holds no struct, itself or another.
+        ('struct "a" {\n field "x" "struct" of="a"\n}\n', ("x", "unknown type")),
+        (
+            STRUCT + 'struct "b" {\n field "x" "struct" of="s"\n}\n',
+            ("x", "unknown type"),
+        ),
+    ],
+)
+def test_a_struct_field_names_a_declared_struct_and_no_struct_holds_one(
+    body: str, expected: tuple[str, str]
+) -> None:
+    assert problem(schema(body)) == expected
+
+
+# Covers: toolkit-demo R8
+def test_a_default_is_kept_on_an_integer_a_bool_and_an_enum() -> None:
+    text = schema(
+        'enum "e" {\n value "x" 0\n value "y-z" 1\n}\n'
+        + message(
+            'field "a" "i32" default=-1',
+            'field "b" "u8" min=2 max=9 default=5',
+            'field "c" "bool" default=#true',
+            'field "d" "enum" of="e" default="y-z"',
+            'field "e" "u16"',
+        )
+    )
+
+    fields = check(parse(text)).messages[1].fields
+
+    assert [f.default for f in fields] == [-1, 5, True, "y-z", None]
+    assert fields[2].type == BoolType()
+    assert fields[3].type == EnumType("e")
+
+
+# Covers: toolkit-demo R8
+@pytest.mark.parametrize(
+    ("field", "expected"),
+    [
+        ('field "f" "u8" default=256', ("f", "out of range")),
+        ('field "f" "u8" min=2 max=9 default=1', ("f", "out of range")),
+        ('field "f" "i32" default=-2147483649', ("f", "out of range")),
+        ('field "f" "u8" default="x"', ("f", "malformed node")),
+        ('field "f" "u8" default=#true', ("f", "malformed node")),
+        ('field "f" "bool" default=1', ("f", "malformed node")),
+        ('field "f" "enum" of="e" default=0', ("f", "malformed node")),
+        ('field "f" "enum" of="e" default="nope"', ("f", "out of range")),
+        ('field "f" "string" max=4 default="x"', ("f", "malformed node")),
+        ('field "f" "fd" default=1', ("f", "malformed node")),
+    ],
+)
+def test_a_default_must_suit_its_field(field: str, expected: tuple[str, str]) -> None:
+    body = 'enum "e" {\n value "x" 0\n}\n' + message(field)
+
+    assert problem(schema(body)) == expected
+
+
+# Covers: toolkit-demo R8
+def test_a_struct_s_field_takes_a_default_too() -> None:
+    text = schema('struct "s" {\n field "n" "u8" default=255\n}\n')
+
+    assert check(parse(text)).structs[0].fields[0].default == 255
+
+
+# Covers: toolkit-demo R8
+def test_a_struct_field_counts_its_fields_in_place() -> None:
+    text = schema(STRUCT + message('field "x" "struct" of="s"', 'field "b" "bool"'))
+    interface = check(parse(text))
+
+    assert largest_size(interface.messages[1], interface.structs) == 1 + (1 + 2 + 3) + 1

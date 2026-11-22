@@ -45,6 +45,7 @@ enum class MessageId : std::uint8_t {
 struct Rect {
   std::int32_t x = 0;
   std::string s;
+  std::uint8_t w = 7;
 };
 
 struct Hello {
@@ -53,7 +54,7 @@ struct Hello {
 };
 
 struct AllTypes {
-  std::uint8_t a = 0;
+  std::uint8_t a = 9;
   std::uint16_t b = 0;
   std::uint32_t c = 0;
   std::int32_t d = 0;
@@ -64,10 +65,14 @@ struct AllTypes {
   std::vector<Rect> i;
   kit::UniqueFd j;
   Memfd k;
+  Rect l;
+  bool m = true;
+  Mode n = Mode::kOff;
+  std::int32_t o = -1;
 };
 
 struct AllTypesOut {
-  std::uint8_t a = 0;
+  std::uint8_t a = 9;
   std::uint16_t b = 0;
   std::uint32_t c = 0;
   std::int32_t d = 0;
@@ -78,6 +83,10 @@ struct AllTypesOut {
   std::vector<Rect> i;
   int j = -1;
   BorrowedMemfd k;
+  Rect l;
+  bool m = true;
+  Mode n = Mode::kOff;
+  std::int32_t o = -1;
 };
 
 /// `message`'s values, with its descriptors borrowed.

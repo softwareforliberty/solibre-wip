@@ -3,7 +3,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|demo-include|\n\tno-foreign-display [<file>...]'
 }
 
 teardown() {
@@ -1310,4 +1310,248 @@ ${work}/f:3:#include \"sys/b.h\"" ]]
   done
   run grep -n 'unique_fd' scripts/check
   [[ "${status}" -eq 1 ]]
+}
+
+# Covers: toolkit-demo Q7
+@test "scene-include finds a system header, a library header and a folder other than protocol/app.h" {
+  local line
+  for line in '#include <unistd.h>' '#include <sys/types.h>' '#include <kdl.h>' \
+    '#include "drawing/a.h"' '#include "core/a.h"' '#include "protocol/worker.h"' \
+    '#include "../a.h"' '#include "sub/a.h"' '#include "protocol/app.hh"'; do
+    check_line scene-include "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: toolkit-demo Q7
+@test "scene-include passes standard names, its own files and protocol/app.h" {
+  local line
+  for line in '#include <vector>' '#include <cstdint>' '#include "values.h"' \
+    '#include "protocol/app.h"' 'int x = 1;'; do
+    check_line scene-include "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: toolkit-demo Q7
+@test "program-core-include passes the scene rules' headers" {
+  check_line program-core-include '#include "scene/values.h"'
+  [[ "${status}" -eq 0 ]]
+  check_line program-core-include '#include "scene/a/b.h"'
+  [[ "${status}" -eq 1 ]]
+  check_line program-core-include '#include "../scene/values.h"'
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: toolkit-demo Q7
+@test "worker-escape passes the scene rules' headers" {
+  check_line worker-escape '#include "scene/values.h"'
+  [[ "${status}" -eq 0 ]]
+  check_line worker-escape '#include "scene/a/b.h"'
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: toolkit-demo R7, Q7
+@test "unicode-include finds the headers of libunibreak and SheenBidi" {
+  local line
+  for line in '#include <linebreak.h>' '#include <graphemebreak.h>' \
+    '#include <wordbreak.h>' '#include <unibreakbase.h>' \
+    '#include <SheenBidi/SheenBidi.h>' '#include <SheenBidi.h>' \
+    '  #  include "SBParagraph.h"' '#include <SheenBidi/SBLine.h>'; do
+    check_line unicode-include "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: toolkit-demo R7, Q7
+@test "unicode-include passes the port's header and other includes" {
+  local line
+  for line in '#include "core/unicode.h"' '#include <vector>' '#include "unicode.h"' \
+    '#include <sys/stat.h>' '// linebreak.h is the edge' 'int x = 1;'; do
+    check_line unicode-include "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: toolkit-demo R3, Q7
+@test "toolkit-public-include finds a system header, a private header and a protocol or display name" {
+  local line
+  for line in '#include <unistd.h>' '#include <sys/types.h>' '#include "a.h"' \
+    '#include "core/a.h"' '#include <solibre/paths.h>' '#include <solibre/other/a.h>' \
+    'using protocol::app::Item;' 'solibre::display::X x;'; do
+    check_line toolkit-public-include "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: toolkit-demo R3, Q7
+@test "toolkit-public-include passes standard and toolkit headers" {
+  local line
+  for line in '#include <vector>' '#include <expected>' \
+    '#include <solibre/toolkit/types.h>' '#include <solibre/toolkit/error.h>' \
+    'class Window;' 'solibre::toolkit::Window w;'; do
+    check_line toolkit-public-include "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: toolkit-demo Q7
+@test "toolkit-escape lets core name only its own files, error.h, types.h, scene and protocol/app.h" {
+  local line
+  for line in '#include "a.h"' '#include <vector>' '#include <solibre/toolkit/error.h>' \
+    '#include <solibre/toolkit/types.h>' '#include "scene/values.h"' \
+    '#include "protocol/app.h"'; do
+    check_line_in toolkit-escape core "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+  for line in '#include "api/a.h"' '#include "sys/a.h"' '#include "../api/a.h"' \
+    '#include <solibre/toolkit/window.h>' '#include "protocol/worker.h"' \
+    '#include "shared/transport.h"' '#include <solibre/paths.h>' \
+    '#include "scene/a/b.h"' '#include "core/a.h"'; do
+    check_line_in toolkit-escape core "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: toolkit-demo Q7
+@test "toolkit-escape lets api name only its own files, include and core, never scene or protocol" {
+  local line
+  for line in '#include "a.h"' '#include <vector>' '#include "core/a.h"' \
+    '#include <solibre/toolkit/window.h>' '#include <solibre/toolkit/types.h>'; do
+    check_line_in toolkit-escape api "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+  for line in '#include "scene/values.h"' '#include "protocol/app.h"' \
+    '#include "sys/a.h"' '#include "../sys/a.h"' '#include "shared/transport.h"' \
+    '#include <solibre/paths.h>'; do
+    check_line_in toolkit-escape api "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: toolkit-demo Q7
+@test "toolkit-escape lets sys add core, the three shared headers and paths.h, never api" {
+  local line
+  for line in '#include "a.h"' '#include "core/a.h"' '#include <vector>' \
+    '#include "shared/transport.h"' '#include "shared/sealed.h"' \
+    '#include "shared/runtime_layout.h"' '#include <solibre/paths.h>' \
+    '#include "protocol/app.h"' '#include "scene/values.h"' \
+    '#include <solibre/toolkit/error.h>'; do
+    check_line_in toolkit-escape sys "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+  for line in '#include "api/a.h"' '#include "../api/a.h"' \
+    '#include "shared/devices.h"' '#include "protocol/worker.h"' \
+    '#include <solibre/toolkit/window.h>' '#include "drawing/a.h"'; do
+    check_line_in toolkit-escape sys "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: toolkit-demo R59, Q7
+@test "demo-include lets the demo name only the public API and its own core" {
+  local line
+  for line in '#include "a.h"' '#include <vector>' '#include "core/a.h"' \
+    '#include <solibre/toolkit/toolkit.h>'; do
+    check_line_in demo-include demo "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+  for line in '#include "protocol/app.h"' '#include <solibre/paths.h>' \
+    '#include "scene/values.h"' '#include <sys/stat.h>' '#include "../x.h"' \
+    '#include "toolkit/core/a.h"' '#include "sys/a.h"'; do
+    check_line_in demo-include demo "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: toolkit-demo R59, Q7
+@test "demo-include lets the demo's core name standard headers and its own files only" {
+  local line
+  for line in '#include "a.h"' '#include <vector>' 'int x = 1;'; do
+    check_line_in demo-include demo/core "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+  for line in '#include <solibre/toolkit/toolkit.h>' '#include "core/a.h"' \
+    '#include "../a.h"' '#include <unistd.h>'; do
+    check_line_in demo-include demo/core "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: toolkit-demo R67, Q7
+@test "no-foreign-display finds a Wayland, X11 or xcb include" {
+  local line
+  for line in '#include <wayland-client.h>' '#include <X11/Xlib.h>' \
+    '#include <xcb/xcb.h>' '#include "wayland-server.h"' '  #  include <wayland-egl.h>'; do
+    check_line no-foreign-display "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: toolkit-demo R67, Q7
+@test "no-foreign-display passes other includes and text" {
+  local line
+  for line in '#include <vector>' '#include "core/a.h"' '// no X11 here' \
+    'int xcb_free = 1;'; do
+    check_line no-foreign-display "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: toolkit-demo R67, Q7
+@test "program-protocol lets the toolkit name only protocol/app.h" {
+  check_line_in program-protocol org.solibre.toolkit/core '#include "protocol/app.h"'
+  [[ "${status}" -eq 0 ]]
+  local header
+  for header in worker devices processes seat; do
+    check_line_in program-protocol org.solibre.toolkit/core "#include \"protocol/${header}.h\""
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: toolkit-demo Q7
+@test "cxx-system-include allows system headers in the toolkit's sys folder alone" {
+  local folder
+  for folder in org.solibre.toolkit/sys/a org.solibre.toolkit/sys; do
+    check_line_in cxx-system-include "${folder}" '#include <sys/socket.h>'
+    [[ "${status}" -eq 0 ]]
+  done
+  for folder in org.solibre.toolkit/core org.solibre.toolkit/api \
+    org.solibre.toolkit org.solibre.demo org.solibre.display/display-core/sys; do
+    check_line_in cxx-system-include "${folder}" '#include <sys/socket.h>'
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: toolkit-demo Q7
+@test "the gate runs each new rule once, over its own folders" {
+  local rule
+  for rule in scene-include unicode-include toolkit-public-include \
+    toolkit-escape demo-include no-foreign-display; do
+    run grep -c "scripts/check-lines.sh ${rule} " scripts/check
+    [[ "${output}" -eq 1 ]]
+  done
+}
+
+# Covers: toolkit-demo Q7
+@test "the gate formats and lints the toolkit and demo bundles and the coverage floor counts them" {
+  local folder
+  for folder in src/org.solibre.toolkit src/org.solibre.demo \
+    tests/org.solibre.toolkit tests/org.solibre.demo; do
+    run grep -cE "^  .*${folder}([ )]|$)" scripts/check
+    [[ "${output}" -ge 1 ]]
+    [[ -L "${folder}/.clang-format" ]]
+    [[ "$(cd "${folder}" && readlink -f .clang-format)" == "${PWD}/src/org.solibre.udev/.clang-format" ]]
+  done
+  grep -q 'org\\.solibre\\.(.*toolkit.*demo.*)' .clang-tidy
+  grep -qx 'filter = src/org.solibre.toolkit/' gcovr.cfg
+  grep -qx 'filter = src/org.solibre.demo/' gcovr.cfg
+}
+
+# Covers: toolkit-demo Q7
+@test "the gate lists toolkit.map without a guide and the no-path-literal rule covers both bundles" {
+  run grep -c 'No guide:.*src/org.solibre.toolkit/toolkit.map' scripts/check
+  [[ "${output}" -eq 1 ]]
+  grep -qx '        - src/org.solibre.\*/' .opengrep/solibre.yaml
+  [[ "$(grep -c 'src/org.solibre.\*/' .opengrep/solibre.yaml)" -eq 1 ]]
 }

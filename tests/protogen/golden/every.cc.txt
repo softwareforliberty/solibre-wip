@@ -182,6 +182,11 @@ std::expected<Variant, DecodeError> Wrap(
     if (!ValidText(text)) { return "rect: s is not UTF-8 or holds a NUL"; }
     out.s.assign(text);
   }
+  {
+    const auto value = reader.Int<std::uint8_t>();
+    if (reader.Failed()) { return kBadLength; }
+    out.w = value;
+  }
   return {};
 }
 
@@ -193,7 +198,7 @@ std::expected<Variant, DecodeError> Wrap(
 }
 
 [[maybe_unused]] std::size_t SizeRect([[maybe_unused]] const Rect &value) {
-  std::size_t size = 6;
+  std::size_t size = 7;
   size += value.s.size();
   return size;
 }
@@ -202,6 +207,7 @@ std::expected<Variant, DecodeError> Wrap(
   writer.Int<std::int32_t>(value.x);
   writer.Int<std::uint16_t>(static_cast<std::uint16_t>(value.s.size()));
   writer.Text(value.s);
+  writer.Int<std::uint8_t>(value.w);
 }
 
 [[maybe_unused]] std::string_view ReadHello([[maybe_unused]] WireReader &reader, [[maybe_unused]] Hello &out) {
@@ -299,6 +305,27 @@ std::expected<Variant, DecodeError> Wrap(
     if (count < 1U || count > 100U) { return "all-types: k out of range"; }
     out.k.bytes = count;
   }
+  {
+    const auto problem = ReadRect(reader, out.l);
+    if (!problem.empty()) { return problem; }
+  }
+  {
+    const auto value = reader.Int<std::uint8_t>();
+    if (reader.Failed()) { return kBadLength; }
+    if (value > 1U) { return "all-types: m out of range"; }
+    out.m = value == 1U;
+  }
+  {
+    const auto value = reader.Int<std::uint8_t>();
+    if (reader.Failed()) { return kBadLength; }
+    if (!ValidMode(value)) { return "all-types: n out of range"; }
+    out.n = static_cast<Mode>(value);
+  }
+  {
+    const auto value = reader.Int<std::int32_t>();
+    if (reader.Failed()) { return kBadLength; }
+    out.o = value;
+  }
   return {};
 }
 
@@ -316,15 +343,18 @@ std::expected<Variant, DecodeError> Wrap(
   if (value.j < 0) { return "all-types: j is not a descriptor"; }
   if (value.k.fd < 0) { return "all-types: k is not a descriptor"; }
   if (value.k.bytes < 1U || value.k.bytes > 100U) { return "all-types: k out of range"; }
+  if (const auto problem = CheckRect(value.l); !problem.empty()) { return problem; }
+  if (!ValidMode(static_cast<std::uint8_t>(value.n))) { return "all-types: n out of range"; }
   return {};
 }
 
 [[maybe_unused]] std::size_t SizeAllTypesOut([[maybe_unused]] const AllTypesOut &value) {
-  std::size_t size = 29;
+  std::size_t size = 35;
   size += value.h.size();
   for (const auto &element : value.i) {
     size += SizeRect(element);
   }
+  size += SizeRect(value.l);
   return size;
 }
 
@@ -343,6 +373,10 @@ std::expected<Variant, DecodeError> Wrap(
     WriteRect(writer, element);
   }
   writer.Int<std::uint32_t>(value.k.bytes);
+  WriteRect(writer, value.l);
+  writer.Int<std::uint8_t>(static_cast<std::uint8_t>(value.m ? 1 : 0));
+  writer.Int<std::uint8_t>(static_cast<std::uint8_t>(value.n));
+  writer.Int<std::int32_t>(value.o);
 }
 
 [[maybe_unused]] std::string_view ReadEmpty([[maybe_unused]] WireReader &reader, [[maybe_unused]] Empty &out) {
@@ -493,6 +527,10 @@ AllTypesOut Borrow(const AllTypes &message) {
   out.i = message.i;
   out.j = message.j.Get();
   out.k = BorrowedMemfd{message.k.fd.Get(), message.k.bytes};
+  out.l = message.l;
+  out.m = message.m;
+  out.n = message.n;
+  out.o = message.o;
   return out;
 }
 

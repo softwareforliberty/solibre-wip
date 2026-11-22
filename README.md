@@ -146,6 +146,10 @@ every checkout.
   `solibre::config`) and `config-probe`, the test client; its usage docs for app
   authors are in `src/org.solibre.config/docs/`. `src/org.solibre.service-kit/`
   holds the edges the services share.
+- `src/org.solibre.toolkit/` is the app toolkit (C++23, namespace
+  `solibre::toolkit`) that builds windows and widgets on the app interface, and
+  `src/org.solibre.demo/` is the demo app built on it; both are being built
+  (the toolkit-demo spec in `docs/specs/toolkit-demo/`).
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,

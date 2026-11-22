@@ -1,4 +1,5 @@
 // Covers: scene-workers R4, R5, R7
+// Covers: toolkit-demo R8
 //
 // The generated codecs over tests/org.solibre.display/protocol/all-types.kdl,
 // which has every field type: each rejection of R4 and refusal of R7, the
@@ -20,6 +21,7 @@
 #include <vector>
 
 #include "../../support/check.h"
+#include "../../support/cxx/expect.h"
 #include "kit/unique_fd.h"
 #include "shared/transport.h"
 
@@ -32,6 +34,7 @@ namespace proto = solibre::display::protocol::all_types;
 using solibre::display::DecodeError;
 using solibre::display::Incoming;
 using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
 using Bytes = std::vector<std::byte>;
 
 Bytes Raw(std::initializer_list<int> values) {
@@ -434,7 +437,8 @@ void TestPeekIdNamesKnownIds() {
   CHECK(proto::PeekId(Raw({0})) == proto::MessageId::kHello);
   CHECK(proto::PeekId(Raw({1, 9, 9})) == proto::MessageId::kScalars);
   CHECK(proto::PeekId(Raw({4})) == proto::MessageId::kEmpty);
-  CHECK(!proto::PeekId(Raw({5})).has_value());
+  CHECK(proto::PeekId(Raw({5})) == proto::MessageId::kFramed);
+  CHECK(!proto::PeekId(Raw({6})).has_value());
 }
 
 void TestAgreeGivesTheVersionBothSpeak() {
@@ -621,6 +625,60 @@ void TestBorrowEncodesAsTheDecodedMessage() {
   CHECK(files->plain.Valid());
 }
 
+// A `framed` packet: the box's `x` and label "a", then `tag`, `visible`,
+// `mode` and `offset`.
+Bytes Framed(int x, int tag) {
+  return Raw({5, x, 0, 0, 0, 1, 0, 'a', tag, 1, 4, 0xFF, 0xFF, 0xFF, 0xFF});
+}
+
+void TestAFieldsDefaultIsItsMembersInitialValue() {
+  const proto::Framed fresh;
+
+  Expect(fresh.box.x == 0);
+  Expect(fresh.tag == 7);
+  Expect(fresh.visible);
+  Expect(fresh.mode == proto::Mode::kOff);
+  Expect(fresh.offset == -1);
+}
+
+void TestAStructFieldIsEncodedInPlaceAndDecodedBack() {
+  proto::Framed sent;
+  sent.box.x = 4;
+  sent.box.label = "a";
+  sent.tag = 9;
+  sent.visible = false;
+  sent.mode = proto::Mode::kOnState;
+  sent.offset = 2;
+
+  const auto encoded = proto::Encode(sent);
+
+  Expect(encoded.has_value());
+  const Bytes bytes = encoded.has_value() ? encoded->bytes : Bytes{};
+  Expect(bytes == Raw({5, 4, 0, 0, 0, 1, 0, 'a', 9, 0, 3, 2, 0, 0, 0}));
+  const auto decoded = proto::DecodeFromLeft(Packet(bytes));
+  const auto *framed = Get<proto::Framed>(decoded);
+  const proto::Framed back = framed != nullptr ? *framed : proto::Framed{};
+  Expect(back.box.x == 4);
+  Expect(back.box.label == "a");
+  Expect(back.tag == 9);
+  Expect(!back.visible);
+  Expect(back.mode == proto::Mode::kOnState);
+  Expect(back.offset == 2);
+}
+
+void TestAStructFieldIsCheckedLikeTheStructsOwnFields() {
+  Expect(Accepted(Framed(9, 7)));
+  Expect(Rejected(Framed(10, 7)) == "rect: x out of range");
+  Expect(Rejected(Raw({5, 0, 0, 0, 0, 1, 0})) ==
+         "message length does not match its fields");
+  proto::Framed sent;
+  sent.box.x = 10;
+  Expect(!proto::Encode(sent).has_value());
+  sent.box.x = 0;
+  sent.box.label = "toolong";
+  Expect(!proto::Encode(sent).has_value());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 
@@ -662,5 +720,8 @@ int main() {
   TestAnOutgoingMessageBorrowsItsDescriptors();
   TestAnOutgoingMessageIsRefusedForABadDescriptorOrSize();
   TestBorrowEncodesAsTheDecodedMessage();
+  TestAFieldsDefaultIsItsMembersInitialValue();
+  TestAStructFieldIsEncodedInPlaceAndDecodedBack();
+  TestAStructFieldIsCheckedLikeTheStructsOwnFields();
   return check_status();
 }

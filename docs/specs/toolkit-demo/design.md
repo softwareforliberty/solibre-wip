@@ -182,7 +182,11 @@ Decisions, each with what wasn't chosen:
     `before`.
   - An inline struct field is `field "<name>" "struct" of="<struct>"`, in a
     message only (a struct holds no struct), and any field may take
-    `default=`.
+    `default=`. Unattended decision: `default=` takes an integer inside the
+    field's range, a bool or an enum's label, each the member's initial
+    value; a string, list, descriptor or struct field takes none, since the
+    schemas need none and a default there would be a second way to say
+    "empty".
   - `model.py` gains `StructType`; `schema.py` checks a struct field names a
     declared struct and that no struct holds itself; `layout.py` counts its
     fields in place; `render.py` encodes and decodes it in place and gives
@@ -1110,3 +1114,4 @@ otherwise; the earlier rules stand.
 | 2026-11-22 | Scene worker core (`worker`) | `AfterEvent` is told of any app message the event gave `AppOutbox`, sent, kept or dropped, as spec R48 counts | reapprove-1 spec-reviewer 3 |
 | 2026-11-22 | Toolkit, Boundary types | Concrete widgets are `final` with public constructors, only the `Widget` base's library-only; `types.h` and the public types gain `Duration` | reapprove-1 architecture-reviewer 1 and 2 |
 | 2026-11-22 | Display core (`windows`, `decorations`, `window_record`) | `Window` has no `not_responding`; the mark and the record read the worker's `WorkerState` flag | reapprove-1 architecture-reviewer 3: one fact, one owner |
+| 2026-11-22 | Schemas and generator | `default=` is limited to integers, bools and enum labels; the generator checks each against its field | build batch 1 (entry 1.2) |

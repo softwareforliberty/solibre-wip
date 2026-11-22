@@ -12,6 +12,7 @@ from tools.protogen.model import (
     Message,
     StringType,
     Struct,
+    StructType,
 )
 from tools.protogen.names import camel, snake
 
@@ -311,6 +312,8 @@ def _cpp_type(field: Field, outgoing: bool = False) -> str:
         return "std::string"
     if isinstance(kind, ListType):
         return f"std::vector<{camel(kind.struct)}>"
+    if isinstance(kind, StructType):
+        return camel(kind.struct)
     if isinstance(kind, FdType):
         return "int" if outgoing else "kit::UniqueFd"
     return "BorrowedMemfd" if outgoing else "Memfd"
@@ -319,12 +322,13 @@ def _cpp_type(field: Field, outgoing: bool = False) -> str:
 def _initial(interface: Interface, field: Field, outgoing: bool) -> str:
     kind = field.type
     if isinstance(kind, IntType):
-        return " = 0"
+        return f" = {0 if field.default is None else field.default}"
     if isinstance(kind, BoolType):
-        return " = false"
+        return f" = {'true' if field.default else 'false'}"
     if isinstance(kind, EnumType):
-        first = next(e for e in interface.enums if e.name == kind.enum).values[0][0]
-        return f" = {camel(kind.enum)}::k{camel(first)}"
+        enum = next(e for e in interface.enums if e.name == kind.enum)
+        label = enum.values[0][0] if field.default is None else field.default
+        return f" = {camel(kind.enum)}::k{camel(str(label))}"
     if isinstance(kind, FdType) and outgoing:
         return " = -1"
     return ""
@@ -420,6 +424,11 @@ def _read_field(item: _Item, field: Field) -> str:
             f"  {target}.push_back(std::move(element));",
             "}",
         ]
+    elif isinstance(kind, StructType):
+        lines = [
+            f"const auto problem = Read{camel(kind.struct)}(reader, {target});",
+            "if (!problem.empty()) { return problem; }",
+        ]
     elif isinstance(kind, MemfdType):
         lines = ["const auto count = reader.Int<std::uint32_t>();", fail]
         lines.append(_guard(_count_test(field, "count"), _bad(item, field)))
@@ -464,6 +473,11 @@ def _check_field(item: _Item, field: Field) -> str:
             "  if (!problem.empty()) { return problem; }",
             "}",
         ]
+    elif isinstance(kind, StructType):
+        lines.append(
+            f"if (const auto problem = Check{camel(kind.struct)}({source});"
+            " !problem.empty()) { return problem; }"
+        )
     elif isinstance(kind, FdType):
         lines.append(_guard(f"{source} < 0", _bad(item, field, "is not a descriptor")))
     elif isinstance(kind, MemfdType):
@@ -498,6 +512,8 @@ def _sizer(item: _Item) -> str:
                 f"  for (const auto &element : {source}) {{\n"
                 f"    size += Size{camel(field.type.struct)}(element);\n  }}\n"
             )
+        elif isinstance(field.type, StructType):
+            lines.append(f"  size += Size{camel(field.type.struct)}({source});\n")
     return (
         f"[[maybe_unused]] std::size_t Size{name}("
         f"[[maybe_unused]] const {name} &value) {{\n{''.join(lines)}"
@@ -539,6 +555,8 @@ def _write_field(field: Field) -> str:
             f"  for (const auto &element : {source}) {{\n"
             f"    Write{camel(kind.struct)}(writer, element);\n  }}\n"
         )
+    if isinstance(kind, StructType):
+        return f"  Write{camel(kind.struct)}(writer, {source});\n"
     if isinstance(kind, MemfdType):
         return f"  writer.Int<std::uint32_t>({source}.bytes);\n"
     return ""

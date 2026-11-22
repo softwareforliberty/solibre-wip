@@ -31,4 +31,13 @@ interface "all-types" version=3 max-size=1024 {
     field "pages" "memfd" min=2 max=100
   }
   message "empty" id=4 from="right"
+  // A struct held in place, and fields that start at their defaults
+  // (toolkit-demo R8).
+  message "framed" id=5 from="left" {
+    field "box" "struct" of="rect"
+    field "tag" "u8" default=7
+    field "visible" "bool" default=#true
+    field "mode" "enum" of="mode" default="off"
+    field "offset" "i32" min=-9 max=9 default=-1
+  }
 }

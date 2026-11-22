@@ -13,6 +13,7 @@ from tools.protogen.model import (
     Message,
     StringType,
     Struct,
+    StructType,
 )
 
 
@@ -42,6 +43,8 @@ def _field_size(field: Field, structs: dict[str, Struct]) -> int:
     if isinstance(kind, ListType):
         element = _fields_size(structs[kind.struct].fields, structs)
         return 2 + field.max * element
+    if isinstance(kind, StructType):
+        return _fields_size(structs[kind.struct].fields, structs)
     if isinstance(kind, MemfdType):
         return 4
     return 0
