@@ -43,6 +43,8 @@ using solibre::display::Outgoing;
 using solibre::display::Reaction;
 using solibre::display::Receive;
 using solibre::display::Send;
+// jscpd:ignore-start (the device helper's sandboxed test names the same
+// helpers and the same shared test support)
 using solibre::display::Serve;
 using solibre::display::ServeEnd;
 using solibre::display::Service;
@@ -52,7 +54,7 @@ using solibre::kit::UniqueFd;
 using solibre::testing::Expect;
 using solibre::testing::MakePipe;
 using solibre::testing::Pipe;
-using solibre::testing::RunTreeCases;
+// jscpd:ignore-end
 using solibre::testing::ScratchTree;
 
 constexpr std::size_t kLargest = 512;
@@ -535,20 +537,21 @@ void TestAWatchedReactionWithAConnectionIsSentThere(const ScratchTree &tree) {
 }  // namespace
 
 int main(int argc, char **argv) {
-  RunTreeCases(argc, argv,
-               {TestASecondConnectionIsRefusedWhileOneIsOpen,
-                TestAConnectionFromAnotherUidIsRefusedUnread,
-                TestDeliveredFollowsEachSendAndSaysWhetherItWorked,
-                TestAPacketThatCannotBeSentEndsTheConnectionAndIsNotDelivered,
-                TestSigtermSendsStoppingBeforeEndedAndShutsTheConnection,
-                TestSigtermWithNoConnectionEndsWithoutStopping,
-                TestAFatalPollGivesFailedWithItsErrnoAndNoEnded,
-                TestAFatalReactionGivesFatalPrintsItsLinesAndEndsNothing,
-                TestARejectedPacketEndsTheConnectionAndTheLoopAcceptsAgain,
-                TestThePeersEndEndsTheConnectionAndTheLoopAcceptsAgain,
-                TestAReadErrorEndsTheConnectionAndTheLoopAcceptsAgain,
-                TestAWatchedDescriptorReachesTheServiceWithOrWithoutAConnection,
-                TestAWatchedDescriptorIsServedInTheRoundOfAPacket,
-                TestAWatchedReactionWithAConnectionIsSentThere});
+  solibre::testing::RunTreeCases(
+      argc, argv,
+      {TestASecondConnectionIsRefusedWhileOneIsOpen,
+       TestAConnectionFromAnotherUidIsRefusedUnread,
+       TestDeliveredFollowsEachSendAndSaysWhetherItWorked,
+       TestAPacketThatCannotBeSentEndsTheConnectionAndIsNotDelivered,
+       TestSigtermSendsStoppingBeforeEndedAndShutsTheConnection,
+       TestSigtermWithNoConnectionEndsWithoutStopping,
+       TestAFatalPollGivesFailedWithItsErrnoAndNoEnded,
+       TestAFatalReactionGivesFatalPrintsItsLinesAndEndsNothing,
+       TestARejectedPacketEndsTheConnectionAndTheLoopAcceptsAgain,
+       TestThePeersEndEndsTheConnectionAndTheLoopAcceptsAgain,
+       TestAReadErrorEndsTheConnectionAndTheLoopAcceptsAgain,
+       TestAWatchedDescriptorReachesTheServiceWithOrWithoutAConnection,
+       TestAWatchedDescriptorIsServedInTheRoundOfAPacket,
+       TestAWatchedReactionWithAConnectionIsSentThere});
   return check_status();
 }

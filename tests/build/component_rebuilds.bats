@@ -184,15 +184,15 @@ probe() {
 }
 
 @test "the kernel's pinned version remakes the kernel headers, the toolchain, libc++, the libraries and toybox" {
-  [[ "$(remade -W "${kernel_pin}")" == "device-helper display-core display-worker freetype gui-check harfbuzz kernel-headers libcxx libevdev libinput mtdev process-helper test-client toolchain toybox udev xkbcommon " ]]
+  [[ "$(remade -W "${kernel_pin}")" == "config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz kernel-headers libcxx libevdev libinput mtdev process-helper test-client toolchain toybox udev xkbcommon " ]]
 }
 
 @test "musl's settings remake musl and what follows from it" {
-  [[ "$(probe src/org.libc.musl/build.mk)" == "bash device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl process-helper test-client toolchain toybox udev xkbcommon " ]]
+  [[ "$(probe src/org.libc.musl/build.mk)" == "bash config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl process-helper test-client toolchain toybox udev xkbcommon " ]]
 }
 
 @test "musl's pinned version remakes musl and what follows from it" {
-  [[ "$(remade -W "${musl_pin}")" == "bash device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl process-helper test-client toolchain toybox udev xkbcommon " ]]
+  [[ "$(remade -W "${musl_pin}")" == "bash config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl process-helper test-client toolchain toybox udev xkbcommon " ]]
 }
 
 @test "a copied file remakes no component" {
@@ -244,13 +244,13 @@ probe() {
 
 # Covers: gui-toolchain R14
 @test "libc++'s settings and pinned version remake libc++ and the libraries built against it" {
-  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev process-helper test-client udev xkbcommon " ]]
-  [[ "$(remade -W "${libcxx_pin}")" == "device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev process-helper test-client udev xkbcommon " ]]
+  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev process-helper test-client udev xkbcommon " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev process-helper test-client udev xkbcommon " ]]
 }
 
 # Covers: gui-toolchain R14, R46
 @test "the build's goal never makes the native runtime, and its own goal makes it alone" {
-  [[ "$(remade -W "${libcxx_pin}")" == "device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev process-helper test-client udev xkbcommon " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev process-helper test-client udev xkbcommon " ]]
   [[ "$(goal=_libcxx-native remade -W "${libcxx_pin}")" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native probe src/org.llvm.libcxx/build.mk)" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native remade -W "${musl_pin}")" == "" ]]
