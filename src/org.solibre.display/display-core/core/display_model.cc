@@ -19,6 +19,7 @@
 #include "drawing/geometry.h"
 #include "drawing/glyphs.h"
 #include "drawing/theme.h"
+#include "frame_stats.h"
 #include "input_events.h"
 #include "messages.h"
 #include "overloaded.h"
@@ -52,9 +53,10 @@ PixelRect DeviceBox(const PixelRect &units, double scale) {
 
 DisplayModel::DisplayModel(const ScreenGeometry &screen, Theme theme,
                            TextShaper &shaper, PixelMapper &mapper,
-                           CoreOutput &output)
+                           CoreOutput &output, FrameStats &stats)
     : screen_(screen),
       output_(&output),
+      stats_(&stats),
       mapper_(&mapper),
       session_(screen, std::move(theme), shaper),
       stack_(screen.LogicalWidth(), screen.LogicalHeight()) {}
@@ -136,7 +138,7 @@ void DisplayModel::OnProcessReply(const ProcessPurpose &purpose,
     return;
   }
   // The opening messages are one send for the sync.
-  output_->Send(id, worker::Hello{1, worker::kMaxVersion});
+  output_->Send(id, worker::Hello{worker::kMinVersion, worker::kMaxVersion});
   output_->Send(id, worker::Start{apps_.NextSession(state->App())});
   output_->SendTheme(id, CurrentVariant());
   SyncAfterSend(*state);
@@ -418,11 +420,24 @@ void DisplayModel::Handle(WorkerState &state, worker::Buffer &buffer) {
   state.OnBuffer(buffer, std::move(*lease));
 }
 
+// Counts the frame by its draw time, as full when its damage covers more than
+// half its buffer.
+void DisplayModel::RecordWorkerFrame(const WorkerState &state,
+                                     const worker::Frame &frame) {
+  Region damage;
+  for (const worker::Rect &rect : frame.damage) {
+    damage.Add(PixelRect{rect.x, rect.y, rect.width, rect.height});
+  }
+  const bool full = damage.Area() * 2 > state.BufferPixels(frame.buffer);
+  stats_->RecordWorker(full, frame.draw_time);
+}
+
 void DisplayModel::Handle(WorkerState &state, const worker::Frame &frame) {
   Window *window = stack_.Find(WindowKey{state.App(), frame.window});
   if (window == nullptr) {
     return;
   }
+  RecordWorkerFrame(state, frame);
   if (const auto replaced = state.OnFrame(frame)) {
     SendTo(state.Id(), worker::Release{*replaced});
   }

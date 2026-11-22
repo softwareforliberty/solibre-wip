@@ -1,5 +1,5 @@
 // The worker interface: the core and one scene worker (scene-workers R1).
-interface "worker" version=1 max-size=4096 {
+interface "worker" version=2 max-size=4096 {
   side "core"
   side "worker"
 
@@ -92,6 +92,7 @@ interface "worker" version=1 max-size=4096 {
     field "window" "u32" min=1 max=2147483647
     field "buffer" "u32" min=1 max=2147483647
     field "damage" "list" of="rect" min=1 max=16
+    field "draw-time" "u32" min=0 max=10000000
   }
   message "app-gone" id=16 from="worker" {
   }

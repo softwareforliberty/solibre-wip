@@ -87,6 +87,25 @@ Decisions, each with what wasn't chosen:
 - **Unattended decision:** the ping is event-driven (spec R48, R53): no
   timer but the outstanding ping's 5 seconds, so R46's idle worker holds.
   Not chosen: a 5-second ping timer while the app has windows.
+- **Unattended decision:** the item's `max-width` and `max-height` start at
+  -1 (`none`) in the schema, as `width` and `height` do, since 0 would be a
+  maximum of nothing. An empty `offset-x`, `offset-y`, `gap` or padding
+  string in a `set-` message is the property's default, 0: the tree maps it
+  before `scene/values` parses, whose parsers still refuse an empty one. A
+  `role` is empty or an accessibility role (R27), `scene/rules.h`'s
+  `CheckRole`. Not chosen: a string `default=`, which the generator refuses;
+  an empty string being a protocol error, which every producer would then
+  have to avoid on every unset property.
+- **Unattended decision:** until the later entries of this build, the worker
+  lays out only `none` placement (rows and columns place as `none`, a padding
+  that names a token counts as 0, a text or field's `auto` size is 0 by 0),
+  a `CommitResult` names what changed in each node by four flags (structure,
+  layout, paint, text) and whether its clip changed, not by boxes, and the
+  worker's damage is each changed node's box before and after the commit, the
+  boxes below a node whose clip changed, and every box that moved between the
+  two layouts. `Resolve` and `Diff` replace that damage in the worker's
+  drawing batch. A frame's `draw-time` runs from the start of its drawing, not of its
+  layout, until the layout moves into the frame's work.
 - **One rule module for the worker and the toolkit,** `<D>/scene/`: the
   kinds' child rules, the limits, the roles and the parsers of property
   values. Every rule is one predicate there; the worker rejects with it and
@@ -1126,3 +1145,5 @@ otherwise; the earlier rules stand.
 | 2026-11-22 | Display core (`windows`, `decorations`, `window_record`) | `Window` has no `not_responding`; the mark and the record read the worker's `WorkerState` flag | reapprove-1 architecture-reviewer 3: one fact, one owner |
 | 2026-11-22 | Schemas and generator | `default=` is limited to integers, bools and enum labels; the generator checks each against its field | build batch 1 (entry 1.2) |
 | 2026-11-22 | Scene rules | `ParseColourValue` never fails; `ParseAnimated` takes an `AnimatedKind`; the rules take `Kind`, `ItemBounds` and numbers instead of the generated types; the values and rules are `scene-rules` tests and a fuzz harness | build batch 1 (entries 1.3 and 1.4) |
+| 2026-11-22 | Schemas and generator, Scene rules, Scene worker core (`scene_tree`, `layout`, `scene_draw`, `regions`), Test client | `max-width` and `max-height` start at -1; an empty offset or spacing is 0; `CheckRole`; the tree keeps parsed properties and reports four change flags; the first `layout` places `none` only; the test client speaks version 2 | build batch 1 (entries 1.5 to 1.7) |
+| 2026-11-22 | Scene worker core (`worker`, `worker_output`), Display core (`frame_stats`, `display_model`) | `Now()` in microseconds stamps `draw-time`; `RecordWorker` counts a worker's frames, full above half the buffer's area | build batch 1 (entry 1.8) |

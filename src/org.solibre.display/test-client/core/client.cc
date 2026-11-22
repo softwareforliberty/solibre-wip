@@ -33,6 +33,16 @@ constexpr std::uint32_t kColumn = 16;
 constexpr std::array<std::uint32_t, 4> kSwatchColours = {0xE04040, 0x40A040,
                                                          0x4060E0, 0x202020};
 
+// An item at its place in its parent, as version 1 placed it: every other
+// property keeps its starting value.
+void PlaceItem(app::Item &item, std::int32_t x, std::int32_t y,
+               std::int32_t width, std::int32_t height) {
+  item.x = x;
+  item.y = y;
+  item.width = width;
+  item.height = height;
+}
+
 // A text node's properties, at its place in its parent.
 app::SetText TextNode(std::uint32_t node, std::int32_t x, std::int32_t y,
                       std::int32_t width, std::int32_t height, std::string text,
@@ -41,10 +51,7 @@ app::SetText TextNode(std::uint32_t node, std::int32_t x, std::int32_t y,
   app::SetText message;
   message.window = kWindow;
   message.node = node;
-  message.x = x;
-  message.y = y;
-  message.width = width;
-  message.height = height;
+  PlaceItem(message.item, x, y, width, height);
   message.text = std::move(text);
   message.font = "font.body";
   message.colour = std::move(colour);
@@ -58,21 +65,18 @@ app::SetBox BoxNode(std::uint32_t node, std::int32_t x, std::int32_t y,
   app::SetBox message;
   message.window = kWindow;
   message.node = node;
-  message.x = x;
-  message.y = y;
-  message.width = width;
-  message.height = height;
+  PlaceItem(message.item, x, y, width, height);
   return message;
 }
 
 app::NodeAdd Add(std::uint32_t node, std::uint32_t parent, app::NodeKind kind) {
-  return app::NodeAdd{kWindow, node, parent, kind};
+  return app::NodeAdd{kWindow, node, parent, kind, 0, 0};
 }
 
 app::SetBox ButtonBox(std::uint32_t clicks) {
   app::SetBox box = BoxNode(kButton, 16, 56, 120, 36);
-  box.fill = clicks % 2 == 0 ? "button.fill" : "button.fill.pressed";
-  box.radius = "button.radius";
+  box.container.fill = clicks % 2 == 0 ? "button.fill" : "button.fill.pressed";
+  box.container.radius = "button.radius";
   return box;
 }
 
@@ -149,9 +153,11 @@ Client::Client(std::string title, int swatch_fd)
 
 std::vector<ClientMessage> Client::Window() const {
   std::vector<ClientMessage> messages;
-  messages.emplace_back(app::CreateWindow{kWindow, title_, kWidth, kHeight});
+  // Fixed in size, its size the minimum (R9).
+  messages.emplace_back(app::CreateWindow{kWindow, title_, kWidth, kHeight,
+                                          kWidth, kHeight, false});
   app::SetBox root = BoxNode(0, 0, 0, kWidth, kHeight);
-  root.fill = "card.fill";
+  root.container.fill = "card.fill";
   messages.emplace_back(root);
 
   messages.emplace_back(Add(kHeading, 0, app::NodeKind::kText));
@@ -167,10 +173,7 @@ std::vector<ClientMessage> Client::Window() const {
   app::SetRegion region;
   region.window = kWindow;
   region.node = kButtonRegion;
-  region.x = 16;
-  region.y = 56;
-  region.width = 120;
-  region.height = 36;
+  PlaceItem(region.item, 16, 56, 120, 36);
   messages.emplace_back(region);
 
   messages.emplace_back(Add(kCount, 0, app::NodeKind::kText));
@@ -178,10 +181,10 @@ std::vector<ClientMessage> Client::Window() const {
 
   messages.emplace_back(Add(kField, 0, app::NodeKind::kBox));
   app::SetBox field = BoxNode(kField, 16, 108, 288, 36);
-  field.fill = "field.fill";
-  field.border = "field.border";
-  field.border_width = 1;
-  field.radius = "field.radius";
+  field.container.fill = "field.fill";
+  field.container.border = "field.border";
+  field.container.border_width = 1;
+  field.container.radius = "field.radius";
   messages.emplace_back(field);
   messages.emplace_back(Add(kFieldText, kField, app::NodeKind::kText));
   messages.emplace_back(FieldText(typed_));
@@ -190,10 +193,7 @@ std::vector<ClientMessage> Client::Window() const {
   app::SetSurfaceOut swatch;
   swatch.window = kWindow;
   swatch.node = kSwatch;
-  swatch.x = 240;
-  swatch.y = 152;
-  swatch.width = kSwatchWidth;
-  swatch.height = kSwatchHeight;
+  PlaceItem(swatch.item, 240, 152, kSwatchWidth, kSwatchHeight);
   swatch.pixels = {swatch_fd_, static_cast<std::uint32_t>(kSwatchBytes)};
   swatch.pixel_width = kSwatchWidth;
   swatch.pixel_height = kSwatchHeight;
@@ -258,6 +258,12 @@ ClientStep Client::OnRegion(const app::Region &region) {
   return step;
 }
 
+ClientStep Client::OnPing(const app::Ping &ping) {
+  ClientStep step;
+  step.send.emplace_back(app::Pong{ping.serial});
+  return step;
+}
+
 ClientStep Client::Handle(const app::FromWorker &message) {
   ClientStep step;
   const bool first = !std::exchange(heard_, true);
@@ -281,6 +287,9 @@ ClientStep Client::Handle(const app::FromWorker &message) {
   }
   if (const auto *key = std::get_if<app::Key>(&message)) {
     return OnKey(*key);
+  }
+  if (const auto *ping = std::get_if<app::Ping>(&message)) {
+    return OnPing(*ping);
   }
   if (const auto *close = std::get_if<app::Close>(&message);
       close != nullptr && close->window == kWindow) {

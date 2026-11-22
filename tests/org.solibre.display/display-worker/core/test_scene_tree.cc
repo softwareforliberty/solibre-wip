@@ -1,34 +1,39 @@
-// Covers: scene-workers R24, R32, R60
+// Covers: scene-workers R24, R32, R60; toolkit-demo R10, R27, R35, R44, R56
 //
 // The scene trees: the rules of Tree rules and the counts of Limits, the
-// pending and committed copies, and what a commit says changed.
+// pending and committed copies, the version 2 properties parsed once, the
+// motion messages counted, and what a commit says changed.
 #include "core/scene_tree.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
-#include "drawing/geometry.h"
 #include "protocol/app.h"
+#include "scene/values.h"
 
 // The numbers are the spec's limits and the cases' boxes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::BoxProps;
 using solibre::display::ChangedWindow;
 using solibre::display::CommitResult;
+using solibre::display::FieldProps;
 using solibre::display::NewWindow;
 using solibre::display::Node;
 using solibre::display::NodeChange;
-using solibre::display::PixelRect;
 using solibre::display::SceneTrees;
 using solibre::display::SurfacePixels;
-using solibre::display::UnitRect;
+using solibre::display::TextProps;
 using solibre::display::Window;
 using solibre::display::protocol::app::FromApp;
 using solibre::display::protocol::app::NodeKind;
@@ -38,12 +43,14 @@ namespace app = solibre::display::protocol::app;
 // One of the app's messages, with the fields a case cares about.
 FromApp Create(std::uint32_t window, int width = 100, int height = 80,
                std::string title = "t") {
-  return app::CreateWindow{window, std::move(title), width, height};
+  return app::CreateWindow{window, std::move(title), width, height, 64, 64,
+                           true};
 }
 FromApp Destroy(std::uint32_t window) { return app::DestroyWindow{window}; }
 FromApp Add(std::uint32_t window, std::uint32_t node, std::uint32_t parent,
-            NodeKind kind = NodeKind::kBox) {
-  return app::NodeAdd{window, node, parent, kind};
+            NodeKind kind = NodeKind::kBox, std::uint32_t row = 0,
+            std::uint32_t before = 0) {
+  return app::NodeAdd{window, node, parent, kind, row, before};
 }
 FromApp Remove(std::uint32_t window, std::uint32_t node) {
   return app::NodeRemove{window, node};
@@ -53,11 +60,11 @@ app::SetBox Box(std::uint32_t window, std::uint32_t node, int x, int y, int w,
   app::SetBox box;
   box.window = window;
   box.node = node;
-  box.x = x;
-  box.y = y;
-  box.width = w;
-  box.height = h;
-  box.clip = clip;
+  box.item.x = x;
+  box.item.y = y;
+  box.item.width = w;
+  box.item.height = h;
+  box.container.clip = clip;
   return box;
 }
 app::SetRegion Region(std::uint32_t window, std::uint32_t node) {
@@ -124,19 +131,6 @@ std::size_t NodesChanged(const CommitResult &result, std::uint32_t window) {
   return changed == nullptr ? 0 : changed->nodes.size();
 }
 
-// Where a node was and where it is, in a commit's result: empty boxes for a
-// node it doesn't report, so a case reads them without a branch.
-UnitRect WasBox(const CommitResult &result, std::uint32_t window,
-                std::uint32_t node) {
-  const NodeChange *change = NodeOf(result, window, node);
-  return change == nullptr ? UnitRect{} : change->old_box;
-}
-UnitRect IsBox(const CommitResult &result, std::uint32_t window,
-               std::uint32_t node) {
-  const NodeChange *change = NodeOf(result, window, node);
-  return change == nullptr ? UnitRect{} : change->new_box;
-}
-
 // A committed node, or a node of nothing but its starting values when the
 // window or the node isn't there (a case says so with `Has`).
 const Node &Shown(const SceneTrees &trees, std::uint32_t window,
@@ -155,6 +149,15 @@ std::size_t NodeCount(const SceneTrees &trees, std::uint32_t window) {
   return shown == nullptr ? 0 : shown->tree.Size();
 }
 
+// The properties of a committed node, as the kind says; the kind's starting
+// values when the node isn't there or is of another kind.
+template <typename Props>
+Props PropsOf(const SceneTrees &trees, std::uint32_t window,
+              std::uint32_t node) {
+  const Props *props = std::get_if<Props>(&Shown(trees, window, node).props);
+  return props == nullptr ? Props{} : *props;
+}
+
 // A set-surface message of the given pixel size and stride, which carries
 // `bytes` bytes.
 FromApp Surface(std::uint32_t node, std::uint32_t pixel_width,
@@ -163,8 +166,8 @@ FromApp Surface(std::uint32_t node, std::uint32_t pixel_width,
   app::SetSurface message;
   message.window = 1;
   message.node = node;
-  message.width = 10;
-  message.height = 10;
+  message.item.width = 10;
+  message.item.height = 10;
   message.pixels.bytes = bytes;
   message.pixel_width = pixel_width;
   message.pixel_height = pixel_height;
@@ -190,8 +193,12 @@ SceneTrees WithABox() {
 SceneTrees WithABoxHoldingAText() {
   SceneTrees trees = WithABox();
   Expect(Takes(trees, Add(1, 6, 5, NodeKind::kText)));
-  Expect(Takes(trees, app::SetText{1, 6, 1, 2, 3, 4, "", "", "t", "", "",
-                                   app::TextAlign::kStart}));
+  app::SetText text = Text(1, 6, "t");
+  text.item.x = 1;
+  text.item.y = 2;
+  text.item.width = 3;
+  text.item.height = 4;
+  Expect(Takes(trees, text));
   (void)trees.Commit();
   return trees;
 }
@@ -216,13 +223,15 @@ void TestACreatedWindowIsReportedWithItsTitleAndSizeAndHasItsRoot() {
   Expect(window.title == "Notes");
   Expect(window.width == 120);
   Expect(window.height == 90);
+  Expect(window.min_width == 64 && window.min_height == 64);
+  Expect(window.resizable);
   const Window &shown = *trees.Committed(7);
   Expect(shown.title == "Notes");
   Expect(shown.tree.Width() == 120);
   Expect(shown.tree.Height() == 90);
   // Node 0 is the content box, and the only node.
   Expect(shown.tree.Size() == 1);
-  Expect(shown.tree.BoxOf(0) == (UnitRect{0, 0, 120, 90}));
+  Expect(shown.min_width == 64 && shown.resizable);
 }
 
 void TestAChangeIsSeenOnlyAfterTheCommit() {
@@ -232,7 +241,7 @@ void TestAChangeIsSeenOnlyAfterTheCommit() {
   Expect(!Has(trees, 1, 5));
   (void)trees.Commit();
   Expect(Has(trees, 1, 5));
-  Expect(Shown(trees, 1, 5).width == 30);
+  Expect(Shown(trees, 1, 5).item.width == 30);
   Expect(Shown(trees, 1, 5).parent == 0);
   Expect(Shown(trees, 1, 0).children.size() == 1);
 }
@@ -312,8 +321,7 @@ void TestANodeThatMovesToAnotherParentChangesWhateverItsOwnProperties() {
   const NodeChange *change = NodeOf(result, 1, 5);
   Expect(change != nullptr);
   if (change != nullptr) {
-    Expect(change->old_box == (UnitRect{0, 0, 10, 10}));
-    Expect(change->new_box == (UnitRect{50, 40, 10, 10}));
+    Expect(change->structure);
   }
 }
 
@@ -324,7 +332,7 @@ void TestANodeThatMovesToAParentWithTheSameBoxChangesByItsParentAlone() {
   const NodeChange *change = NodeOf(result, 1, 5);
   Expect(change != nullptr);
   if (change != nullptr) {
-    Expect(change->old_box == change->new_box);
+    Expect(change->structure && !change->paint && !change->text);
   }
 }
 
@@ -418,7 +426,7 @@ void TestAWindowDestroyedAndCreatedAgainKeepsTheNewTree() {
   Expect(result.changed.empty());
   Expect(trees.Committed(1) != nullptr);
   // The old tree's node 5 is gone, the new one's 9 is there.
-  Expect(Shown(trees, 1, 0).width == 200);
+  Expect(trees.Committed(1)->tree.Width() == 200);
   Expect(!Has(trees, 1, 5));
   Expect(Has(trees, 1, 9));
 }
@@ -430,7 +438,8 @@ void TestANodeNeedsAFreeIdAndABoxParentThatIsInUse() {
   Expect(Says(trees, Add(1, 5, 0)) == "node 5 is in use");
   Expect(Says(trees, Add(1, 6, 9)) == "node 9 is not in use");
   Expect(Takes(trees, Add(1, 7, 0, NodeKind::kText)));
-  Expect(Says(trees, Add(1, 8, 7)) == "node 7 is not a box");
+  Expect(Says(trees, Add(1, 8, 7)) ==
+         "parent is a text, field, surface or region");
   Expect(Takes(trees, Add(1, 8, 5)));
 }
 
@@ -450,7 +459,7 @@ void TestAWindowHolds4096NodesAndTheNodeBeyondItIsAProblem() {
   for (std::uint32_t node = 1; node < 4096; ++node) {
     Expect(Takes(trees, Add(1, node, 0)));
   }
-  Expect(Says(trees, Add(1, 4096, 0)) == "more than 4096 nodes in window 1");
+  Expect(Says(trees, Add(1, 4096, 0)) == "more than 4096 nodes in a window");
   // A removal pending makes room.
   (void)trees.Commit();
   Expect(Takes(trees, Remove(1, 7)));
@@ -464,7 +473,7 @@ void TestATreeIs32DeepBelowItsRoot() {
     Expect(Takes(trees, Add(1, node, parent)));
     parent = node;
   }
-  Expect(Says(trees, Add(1, 33, 32)) == "node 33 is deeper than 32");
+  Expect(Says(trees, Add(1, 33, 32)) == "node is deeper than 32");
   // A sibling at the deepest level is as deep, and another branch is free.
   Expect(Takes(trees, Add(1, 40, 31)));
   Expect(Takes(trees, Add(1, 41, 0)));
@@ -508,34 +517,37 @@ void TestASetReplacesAllTheNodesProperties() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kText)));
   app::SetText first = Text(1, 5, "hello");
-  first.x = 3;
-  first.width = 50;
-  first.role = "r";
+  first.item.x = 3;
+  first.item.width = 50;
+  first.item.role = "label";
   first.font = "font.body";
   first.align = app::TextAlign::kCentre;
+  first.max_lines = 2;
   Expect(Takes(trees, first));
   Expect(Takes(trees, Text(1, 5, "second")));
   (void)trees.Commit();
-  Expect(Shown(trees, 1, 5).text == "second");
-  Expect(Shown(trees, 1, 5).x == 0);
-  Expect(Shown(trees, 1, 5).width == 0);
-  Expect(Shown(trees, 1, 5).role.empty());
-  Expect(Shown(trees, 1, 5).font.empty());
-  Expect(Shown(trees, 1, 5).align == app::TextAlign::kStart);
+  const auto text = PropsOf<TextProps>(trees, 1, 5);
+  Expect(text.text == "second");
+  Expect(Shown(trees, 1, 5).item.x == 0);
+  Expect(Shown(trees, 1, 5).item.width == -1);
+  Expect(Shown(trees, 1, 5).item.role.empty());
+  Expect(text.font.empty());
+  Expect(text.align == app::TextAlign::kStart);
+  Expect(text.max_lines == 0);
 }
 
 void TestARootBoxKeepsTheContentBoxWhateverTheAppSets() {
   SceneTrees trees = Shown();
   app::SetBox root = Box(1, 0, 7, 8, 9, 10, true);
-  root.fill = "window";
+  root.container.fill = "window";
   Expect(Takes(trees, root));
   (void)trees.Commit();
-  Expect(Shown(trees, 1, 0).fill == "window");
-  Expect(Shown(trees, 1, 0).clip);
-  Expect(Shown(trees, 1, 0).x == 0);
-  Expect(Shown(trees, 1, 0).y == 0);
-  Expect(Shown(trees, 1, 0).width == 100);
-  Expect(Shown(trees, 1, 0).height == 80);
+  const auto shown = PropsOf<BoxProps>(trees, 1, 0);
+  Expect(shown.container.fill == "window");
+  Expect(shown.container.clip);
+  // The window's size is the tree's, which the root's own width never moves.
+  Expect(trees.Committed(1)->tree.Width() == 100);
+  Expect(trees.Committed(1)->tree.Height() == 80);
 }
 
 void TestASurfaceNeedsItsStrideItsBytesAndItsPixels() {
@@ -563,9 +575,10 @@ void TestASurfaceNeedsItsStrideItsBytesAndItsPixels() {
   Expect(Says(trees, Surface(5, 3, 2, 12, 24), Pixels(5)) ==
          "surface pixels were not read");
   (void)trees.Commit();
-  Expect(Shown(trees, 1, 5).pixel_width == 3);
-  Expect(Shown(trees, 1, 5).pixel_height == 2);
-  Expect(Shown(trees, 1, 5).pixels != nullptr);
+  const auto surface = PropsOf<solibre::display::SurfaceProps>(trees, 1, 5);
+  Expect(surface.pixel_width == 3);
+  Expect(surface.pixel_height == 2);
+  Expect(surface.pixels != nullptr);
 }
 
 void TestASurfaceOutsideOneByOneToTwoThousandAndFortyEightIsAProblem() {
@@ -609,7 +622,7 @@ void TestARemovedNodeTakesItsSubtreeAndFreesTheIds() {
   Expect((Shown(trees, 1, 0).children == std::vector<std::uint32_t>{8, 7}));
 }
 
-void TestAnAddedNodeIsReportedWithItsAbsoluteBox() {
+void TestAnAddedNodeIsReportedAsStructure() {
   SceneTrees trees = WithABox();
   Expect(Takes(trees, Add(1, 6, 5, NodeKind::kText)));
   const CommitResult result = trees.Commit();
@@ -618,22 +631,22 @@ void TestAnAddedNodeIsReportedWithItsAbsoluteBox() {
   Expect(result.created.empty());
   Expect(result.changed.size() == 1);
   Expect(NodesChanged(result, 1) == 2);
-  Expect(WasBox(result, 1, 5).Empty());
-  Expect(IsBox(result, 1, 5) == (UnitRect{10, 20, 50, 40}));
-  // A node with no size yet sits at its parent's offset.
-  Expect(IsBox(result, 1, 6) == (UnitRect{10, 20, 0, 0}));
+  Expect(NodeOf(result, 1, 5)->structure);
+  Expect(NodeOf(result, 1, 6)->structure);
+  Expect(NodeOf(result, 1, 0) == nullptr);
 }
 
-void TestAMovedNodeIsReportedWhereItWasAndWhereItIs() {
+void TestAMovedOrResizedNodeIsReportedAsLayout() {
   SceneTrees trees = WithABox();
-  Expect(Takes(trees, Add(1, 6, 5, NodeKind::kText)));
   (void)trees.Commit();
-  // The text node is at its parent's offset plus its own.
-  Expect(Takes(trees, app::SetText{1, 6, 3, 4, 20, 10, "", "", "x", "", "",
-                                   app::TextAlign::kStart}));
-  const CommitResult result = trees.Commit();
-  Expect(WasBox(result, 1, 6) == (UnitRect{10, 20, 0, 0}));
-  Expect(IsBox(result, 1, 6) == (UnitRect{13, 24, 20, 10}));
+  Expect(Takes(trees, Box(1, 5, 12, 20, 50, 40)));
+  const CommitResult moved = trees.Commit();
+  const NodeChange *change = NodeOf(moved, 1, 5);
+  Expect(change != nullptr && change->layout && !change->paint &&
+         !change->structure);
+  Expect(Takes(trees, Box(1, 5, 12, 20, 60, 40)));
+  const CommitResult resized = trees.Commit();
+  Expect(NodeOf(resized, 1, 5) != nullptr && NodeOf(resized, 1, 5)->layout);
 }
 
 void TestANodeSetToItsOwnValuesOrChangedOnlyInItsRoleIsNotReported() {
@@ -641,35 +654,42 @@ void TestANodeSetToItsOwnValuesOrChangedOnlyInItsRoleIsNotReported() {
   (void)trees.Commit();
   Expect(Takes(trees, Box(1, 5, 10, 20, 50, 40)));
   app::SetBox relabelled = Box(1, 5, 10, 20, 50, 40);
-  relabelled.role = "button";
-  relabelled.label = "OK";
+  relabelled.item.role = "button";
+  relabelled.item.label = "OK";
   Expect(Takes(trees, relabelled));
   Expect(trees.Commit().changed.empty());
 }
 
-void TestAChangedFillIsReportedWithTheSameBoxTwice() {
+void TestAChangedFillIsReportedAsPaintAlone() {
   SceneTrees trees = WithABox();
   (void)trees.Commit();
   app::SetBox filled = Box(1, 5, 10, 20, 50, 40);
-  filled.fill = "accent";
+  filled.container.fill = "accent";
   Expect(Takes(trees, filled));
   const CommitResult result = trees.Commit();
   Expect(NodesChanged(result, 1) == 1);
-  Expect(WasBox(result, 1, 5) == (UnitRect{10, 20, 50, 40}));
-  Expect(IsBox(result, 1, 5) == (UnitRect{10, 20, 50, 40}));
+  const NodeChange *change = NodeOf(result, 1, 5);
+  Expect(change->paint && !change->layout && !change->structure &&
+         !change->text);
 }
 
-void TestARemovedNodeIsReportedWithItsOldBoxAndEverythingBelowIt() {
+void TestAChangedTextIsReportedAsText() {
+  SceneTrees trees = WithABoxHoldingAText();
+  Expect(Takes(trees, Text(1, 6, "changed")));
+  const CommitResult result = trees.Commit();
+  Expect(NodesChanged(result, 1) == 1);
+  Expect(NodeOf(result, 1, 6)->text);
+}
+
+void TestARemovedNodeIsReportedWithEverythingBelowIt() {
   SceneTrees trees = WithABox();
   Expect(Takes(trees, Add(1, 6, 5)));
   Expect(Takes(trees, Box(1, 6, 1, 2, 3, 4)));
   (void)trees.Commit();
   Expect(Takes(trees, Remove(1, 5)));
   const CommitResult result = trees.Commit();
-  Expect(WasBox(result, 1, 5) == (UnitRect{10, 20, 50, 40}));
-  Expect(IsBox(result, 1, 5).Empty());
-  Expect(WasBox(result, 1, 6) == (UnitRect{11, 22, 3, 4}));
-  Expect(IsBox(result, 1, 6).Empty());
+  Expect(NodeOf(result, 1, 5)->structure);
+  Expect(NodeOf(result, 1, 6)->structure);
   // The root's children changed, but its drawing did not.
   Expect(NodeOf(result, 1, 0) == nullptr);
 }
@@ -681,49 +701,23 @@ void TestANodeAddedAndRemovedInOneTransactionIsNotReported() {
   Expect(trees.Commit().changed.empty());
 }
 
-void TestARemovedAndAddedNodeOfAnotherKindIsReportedWithBothBoxes() {
+void TestARemovedAndAddedNodeOfAnotherKindIsReported() {
   SceneTrees trees = WithABox();
   (void)trees.Commit();
   Expect(Takes(trees, Remove(1, 5)));
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kText)));
-  Expect(Takes(trees, app::SetText{1, 5, 60, 5, 8, 9, "", "", "t", "", "",
-                                   app::TextAlign::kStart}));
+  Expect(Takes(trees, Text(1, 5, "t")));
   const CommitResult result = trees.Commit();
-  Expect(WasBox(result, 1, 5) == (UnitRect{10, 20, 50, 40}));
-  Expect(IsBox(result, 1, 5) == (UnitRect{60, 5, 8, 9}));
+  Expect(NodeOf(result, 1, 5) != nullptr);
   Expect(Shown(trees, 1, 5).kind == NodeKind::kText);
 }
 
-void TestMovingABoxReportsEverythingBelowItAtItsOldAndNewPlace() {
-  SceneTrees trees = WithABoxHoldingAText();
-  Expect(Takes(trees, Box(1, 5, 30, 20, 50, 40)));
-  const CommitResult result = trees.Commit();
-  Expect(NodesChanged(result, 1) == 2);
-  Expect(WasBox(result, 1, 6) == (UnitRect{11, 22, 3, 4}));
-  Expect(IsBox(result, 1, 6) == (UnitRect{31, 22, 3, 4}));
-}
-
-void TestAClipChangeReportsTheSubtreesBoxes() {
+void TestAClipChangeReportsTheClipAndTheNodeBelowIt() {
   SceneTrees trees = WithABoxHoldingAText();
   Expect(Takes(trees, Box(1, 5, 10, 20, 50, 40, true)));
   const CommitResult result = trees.Commit();
-  Expect(NodesChanged(result, 1) == 2);
-  Expect(WasBox(result, 1, 6) == (UnitRect{11, 22, 3, 4}));
-  Expect(IsBox(result, 1, 6) == (UnitRect{11, 22, 3, 4}));
-}
-
-void TestResizingAPlainBoxReportsOnlyItself() {
-  SceneTrees trees = WithABoxHoldingAText();
-  Expect(Takes(trees, Box(1, 5, 10, 20, 70, 40)));
-  Expect(NodesChanged(trees.Commit(), 1) == 1);
-}
-
-void TestResizingAClippingBoxReportsTheSubtree() {
-  SceneTrees trees = WithABoxHoldingAText();
-  Expect(Takes(trees, Box(1, 5, 10, 20, 50, 40, true)));
-  (void)trees.Commit();
-  Expect(Takes(trees, Box(1, 5, 10, 20, 90, 40, true)));
-  Expect(NodesChanged(trees.Commit(), 1) == 2);
+  Expect(NodesChanged(result, 1) == 1);
+  Expect(NodeOf(result, 1, 5)->reclips && NodeOf(result, 1, 5)->paint);
 }
 
 void TestAChangeBelowABoxLeavesItsParentAndSiblingsAlone() {
@@ -786,6 +780,416 @@ void TestAMessageThatIsNoChangeOfASceneIsAProblem() {
   Expect(Says(trees, app::Commit{}) == "not a change of a scene");
 }
 
+// ----- Version 2: the kinds, the rules and the parsed values.
+
+app::SetList List(std::uint32_t node, std::uint32_t rows) {
+  app::SetList message;
+  message.window = 1;
+  message.node = node;
+  message.rows = rows;
+  message.row_height = 20;
+  return message;
+}
+
+app::SetField Field(std::uint32_t node, std::string text, std::uint32_t seen,
+                    std::uint16_t max_length = 100) {
+  app::SetField message;
+  message.window = 1;
+  message.node = node;
+  message.text = std::move(text);
+  message.max_length = max_length;
+  message.seen = seen;
+  return message;
+}
+
+app::Animate Animation(std::uint32_t node, app::Property property,
+                       std::string from, std::string to) {
+  return app::Animate{1,
+                      node,
+                      property,
+                      std::move(from),
+                      std::move(to),
+                      "10",
+                      app::Easing::kLinear,
+                      0,
+                      false};
+}
+
+// A window of a list, a scroll and a button, with room for children.
+SceneTrees WithEveryContainer() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 1, 0, NodeKind::kButton)));
+  Expect(Takes(trees, Add(1, 2, 0, NodeKind::kScroll)));
+  Expect(Takes(trees, Add(1, 3, 0, NodeKind::kList)));
+  Expect(Takes(trees, List(3, 10)));
+  return trees;
+}
+
+void TestTheNewKindsHoldTheChildrenTheTreeRulesSay() {
+  SceneTrees trees = WithEveryContainer();
+  Expect(Says(trees, Add(1, 10, 1, NodeKind::kField)) ==
+         "a control is under a button");
+  Expect(Says(trees, Add(1, 10, 1, NodeKind::kList)) ==
+         "a control is under a button");
+  Expect(Takes(trees, Add(1, 10, 1, NodeKind::kText)));
+  Expect(Takes(trees, Add(1, 11, 2, NodeKind::kBox)));
+  Expect(Says(trees, Add(1, 12, 2, NodeKind::kBox)) ==
+         "a scroll holds one child");
+  Expect(Says(trees, Add(1, 12, 10, NodeKind::kBox)) ==
+         "parent is a text, field, surface or region");
+  Expect(Takes(trees, Add(1, 13, 0, NodeKind::kField)));
+  Expect(Says(trees, Add(1, 14, 13)) ==
+         "parent is a text, field, surface or region");
+}
+
+void TestAListsRowsAreBelowItsRowsAndEachHeldOnce() {
+  SceneTrees trees = WithEveryContainer();
+  Expect(Takes(trees, Add(1, 20, 3, NodeKind::kBox, 9)));
+  Expect(Says(trees, Add(1, 21, 3, NodeKind::kBox, 10)) ==
+         "row is not below the list's rows");
+  Expect(Says(trees, Add(1, 21, 3, NodeKind::kBox, 9)) ==
+         "row is held by another child");
+  Expect(Takes(trees, Add(1, 21, 3, NodeKind::kBox, 0)));
+  // The rows stay above the highest row a child holds.
+  Expect(Says(trees, List(3, 9)) == "rows are not above every child's row");
+  Expect(Takes(trees, List(3, 10)));
+  Expect(Takes(trees, List(3, 1000000)));
+  // A row elsewhere is no rule's.
+  Expect(Takes(trees, Add(1, 22, 2, NodeKind::kBox, 4000)));
+}
+
+void TestBeforePlacesANodeAmongItsSiblings() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0)));
+  Expect(Takes(trees, Add(1, 6, 0)));
+  Expect(Takes(trees, Add(1, 7, 0, NodeKind::kBox, 0, 5)));
+  Expect(Takes(trees, Add(1, 8, 0, NodeKind::kBox, 0, 6)));
+  Expect(Takes(trees, Add(1, 9, 0, NodeKind::kBox, 0, 0)));
+  (void)trees.Commit();
+  Expect((Shown(trees, 1, 0).children ==
+          std::vector<std::uint32_t>{7, 5, 8, 6, 9}));
+  Expect(Says(trees, Add(1, 10, 0, NodeKind::kBox, 0, 77)) ==
+         "before is not a child of the parent");
+  Expect(Takes(trees, Add(1, 11, 5)));
+  Expect(Says(trees, Add(1, 12, 5, NodeKind::kBox, 0, 7)) ==
+         "before is not a child of the parent");
+  Expect(Says(trees, Add(1, 12, 5, NodeKind::kBox, 0, 11)) == "ok");
+}
+
+void TestBeforeIsNeverSetUnderAList() {
+  SceneTrees trees = WithEveryContainer();
+  Expect(Takes(trees, Add(1, 20, 3, NodeKind::kBox, 1)));
+  Expect(Says(trees, Add(1, 21, 3, NodeKind::kBox, 2, 20)) ==
+         "before is set under a list");
+}
+
+void TestAMaximumBelowItsMinimumIsAProblemOnEverySet() {
+  SceneTrees trees = WithEveryContainer();
+  app::SetBox box = Box(1, 0, 0, 0, 1, 1);
+  box.item.min_width = 50;
+  box.item.max_width = 49;
+  Expect(Says(trees, box) == "a maximum size is below its minimum");
+  box.item.max_width = 50;
+  Expect(Takes(trees, box));
+  box.item.min_height = 9;
+  box.item.max_height = 8;
+  Expect(!Takes(trees, box));
+  app::SetList list = List(3, 10);
+  list.item.min_height = 5;
+  list.item.max_height = 4;
+  Expect(!Takes(trees, list));
+  app::SetRegion region;
+  region.window = 1;
+  region.node = 0;
+  Expect(!Takes(trees, region));  // node 0 is a box
+}
+
+void TestARoleIsAnAccessibilityRoleOrEmpty() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0)));
+  app::SetBox box = Box(1, 5, 0, 0, 1, 1);
+  box.item.role = "group";
+  Expect(Takes(trees, box));
+  box.item.role = "checkbox";
+  Expect(Says(trees, box) == "role is not an accessibility role");
+  box.item.role.clear();
+  Expect(Takes(trees, box));
+}
+
+void TestEveryStringValueIsParsedOnceAndABadOneIsAProblem() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0)));
+  app::SetBox box = Box(1, 5, 0, 0, 1, 1);
+  box.item.offset_x = "50%";
+  box.item.offset_y = "-12.5";
+  box.gap = "space.small";
+  box.container.padding_top = "1000";
+  box.container.padding_left = "3.5";
+  Expect(Takes(trees, box));
+  (void)trees.Commit();
+  const Node &node = Shown(trees, 1, 5);
+  Expect(node.item.offset_x.percent && node.item.offset_x.amount == 50);
+  Expect(!node.item.offset_y.percent && node.item.offset_y.amount == -12.5);
+  const auto props = PropsOf<BoxProps>(trees, 1, 5);
+  Expect(props.flex.gap.name == "space.small");
+  Expect(props.container.padding.top.number == 1000);
+  Expect(props.container.padding.left.number == 3.5);
+  // An empty value is the property's default, 0.
+  (void)trees.Commit();
+  Expect(Takes(trees, Box(1, 5, 0, 0, 1, 1)));
+  (void)trees.Commit();
+  Expect(Shown(trees, 1, 5).item.offset_x.amount == 0);
+  Expect(PropsOf<BoxProps>(trees, 1, 5).flex.gap.number == 0);
+  for (const char *bad : {"+3", "1e3", "8193", "101%", "x%", "nan", " 1"}) {
+    app::SetBox broken = Box(1, 5, 0, 0, 1, 1);
+    broken.item.offset_x = bad;
+    Expect(!Takes(trees, broken));
+  }
+  for (const char *bad : {"1001", "-1", "1e1", "Bad", "a b"}) {
+    app::SetBox broken = Box(1, 5, 0, 0, 1, 1);
+    broken.gap = bad;
+    Expect(!Takes(trees, broken));
+    broken = Box(1, 5, 0, 0, 1, 1);
+    broken.container.padding_right = bad;
+    Expect(!Takes(trees, broken));
+  }
+}
+
+void TestAFieldsTextIsAtMostItsMaxLengthWhenSeenIsTheLatestSerial() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
+  Expect(Takes(trees, Field(5, "abc", 0, 3)));
+  Expect(Says(trees, Field(5, "abcd", 0, 3)) ==
+         "field text is longer than its max-length");
+  // Code points count, not bytes.
+  Expect(Takes(trees, Field(5, "\xC3\xA9\xC3\xA9\xC3\xA9", 0, 3)));
+  (void)trees.Commit();
+  Expect(PropsOf<FieldProps>(trees, 1, 5).text == "\xC3\xA9\xC3\xA9\xC3\xA9");
+}
+
+void TestAnEditsSerialDecidesWhetherASetFieldSetsTheText() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
+  Expect(Takes(trees, Field(5, "start", 0)));
+  (void)trees.Commit();
+  const std::optional<std::uint32_t> first = trees.ApplyEdit(1, 5, "one");
+  const std::optional<std::uint32_t> second = trees.ApplyEdit(1, 5, "two");
+  Expect(first == 1U && second == 2U);
+  Expect(PropsOf<FieldProps>(trees, 1, 5).text == "two");
+  // An older seen keeps the text, past a lower max-length too, and applies
+  // the other properties.
+  app::SetField older = Field(5, "stale", 1, 1);
+  older.placeholder = "hint";
+  older.container.fill = "accent";
+  Expect(Takes(trees, older));
+  (void)trees.Commit();
+  const auto field = PropsOf<FieldProps>(trees, 1, 5);
+  Expect(field.text == "two");
+  Expect(field.placeholder == "hint");
+  Expect(field.container.fill == "accent");
+  Expect(field.max_length == 1);
+  // The latest serial sets the text; a newer one is a protocol error.
+  Expect(Says(trees, Field(5, "ab", 3)) ==
+         "seen is newer than the field's latest edit");
+  Expect(Takes(trees, Field(5, "fixed", 2, 10)));
+  (void)trees.Commit();
+  Expect(PropsOf<FieldProps>(trees, 1, 5).text == "fixed");
+  Expect(PropsOf<FieldProps>(trees, 1, 5).serial == 2);
+}
+
+void TestAnEditSurvivesACommitOfAnOtherChange() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
+  Expect(Takes(trees, Field(5, "", 0)));
+  (void)trees.Commit();
+  Expect(trees.ApplyEdit(1, 5, "typed") == 1U);
+  Expect(Takes(trees, Add(1, 6, 0)));
+  (void)trees.Commit();
+  Expect(PropsOf<FieldProps>(trees, 1, 5).text == "typed");
+  Expect(trees.ApplyEdit(1, 6, "x") == std::nullopt);
+  Expect(trees.ApplyEdit(2, 5, "x") == std::nullopt);
+}
+
+void TestATransitionAndAnAnimationAreChangesOfTheNodeInUse() {
+  SceneTrees trees = Shown();
+  Expect(Says(trees, app::SetTransition{2, 0, app::Property::kFill, "10",
+                                        app::Easing::kLinear}) ==
+         "window 2 is not in use");
+  Expect(Says(trees, app::SetTransition{1, 9, app::Property::kFill, "10",
+                                        app::Easing::kLinear}) ==
+         "node 9 is not in use");
+  Expect(Says(trees, app::StopAnimation{1, 9, app::Property::kFill}) ==
+         "node 9 is not in use");
+  Expect(Says(trees, Animation(9, app::Property::kFill, "", "")) ==
+         "node 9 is not in use");
+  Expect(Takes(trees, Add(1, 5, 0)));
+  Expect(
+      Takes(trees, app::SetTransition{1, 5, app::Property::kFill,
+                                      "motion.state", app::Easing::kEaseOut}));
+  Expect(Says(trees, app::SetTransition{1, 5, app::Property::kFill, "10001",
+                                        app::Easing::kLinear}) != "ok");
+  // Nothing takes effect before the commit.
+  Expect(Shown(trees, 1, 5).transitions.empty());
+  (void)trees.Commit();
+  Expect(Shown(trees, 1, 5).transitions.size() == 1);
+  Expect(
+      Shown(trees, 1, 5).transitions.at(app::Property::kFill).duration.name ==
+      "motion.state");
+  // A duration of 0 removes it.
+  Expect(Takes(trees, app::SetTransition{1, 5, app::Property::kFill, "0",
+                                         app::Easing::kLinear}));
+  (void)trees.Commit();
+  Expect(Shown(trees, 1, 5).transitions.empty());
+}
+
+void TestAnAnimationsEndsAreOfItsPropertysKind() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0)));
+  Expect(Takes(trees, Animation(5, app::Property::kFill, "#ff0000", "accent")));
+  Expect(Takes(trees, Animation(5, app::Property::kOpacity, "0", "255")));
+  Expect(Takes(trees, Animation(5, app::Property::kOffset, "10% 4", "-3 0")));
+  Expect(!Takes(trees, Animation(5, app::Property::kOpacity, "256", "0")));
+  Expect(!Takes(trees, Animation(5, app::Property::kOpacity, "x", "0")));
+  Expect(!Takes(trees, Animation(5, app::Property::kOffset, "1", "2 3")));
+  Expect(!Takes(trees, Animation(5, app::Property::kOffset, "1  2", "2 3")));
+  app::Animate slow = Animation(5, app::Property::kFill, "", "");
+  slow.duration = "10001";
+  Expect(!Takes(trees, slow));
+  (void)trees.Commit();
+  Expect(Shown(trees, 1, 5).animations.size() == 3);
+  Expect(Takes(trees, app::StopAnimation{1, 5, app::Property::kOpacity}));
+  (void)trees.Commit();
+  Expect(Shown(trees, 1, 5).animations.size() == 2);
+}
+
+// The lesson of the spike's review: the motion messages are counted as
+// changes before a commit, so a window holds at most 4,096 of them.
+void TestTheMotionMessagesAreCountedAsChangesBeforeACommit() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0)));
+  (void)trees.Commit();
+  for (int i = 0; i < 4096; ++i) {
+    Expect(Takes(trees, Animation(5, app::Property::kFill, "", "")));
+  }
+  Expect(Says(trees, Animation(5, app::Property::kFill, "", "")) ==
+         "more than 4096 changes before a commit");
+  Expect(Says(trees, app::StopAnimation{1, 5, app::Property::kFill}) ==
+         "more than 4096 changes before a commit");
+  (void)trees.Commit();
+  Expect(Takes(trees, app::StopAnimation{1, 5, app::Property::kFill}));
+}
+
+void TestAWindowHolds256TransitionsAndRunningAnimations() {
+  SceneTrees trees = Shown();
+  constexpr std::uint32_t kNodes = 52;
+  for (std::uint32_t node = 1; node <= kNodes; ++node) {
+    Expect(Takes(trees, Add(1, node, 0)));
+  }
+  std::size_t held = 0;
+  for (std::uint32_t node = 1; node <= kNodes; ++node) {
+    for (const app::Property property :
+         {app::Property::kFill, app::Property::kBorder, app::Property::kColour,
+          app::Property::kOpacity, app::Property::kOffset}) {
+      if (held == 256) {
+        continue;
+      }
+      Expect(Takes(trees, app::SetTransition{1, node, property, "10",
+                                             app::Easing::kLinear}));
+      ++held;
+    }
+  }
+  Expect(held == 256);
+  // Replacing one adds none; another is over the limit.
+  Expect(Takes(trees, app::SetTransition{1, 1, app::Property::kFill, "20",
+                                         app::Easing::kLinear}));
+  Expect(Says(trees, app::SetTransition{1, 2, app::Property::kOffset, "10",
+                                        app::Easing::kLinear}) == "ok");
+  Expect(Says(trees, Animation(52, app::Property::kOffset, "0 0", "1 1")) ==
+         "more than 256 transitions and animations in a window");
+  // Removing one makes room, and so does an animation that ended.
+  Expect(Takes(trees, app::SetTransition{1, 1, app::Property::kFill, "0",
+                                         app::Easing::kLinear}));
+  Expect(Takes(trees, Animation(52, app::Property::kOffset, "0 0", "1 1")));
+  (void)trees.Commit();
+  trees.EndAnimation(1, 52, app::Property::kOffset);
+  Expect(Shown(trees, 1, 52).animations.empty());
+  Expect(Takes(trees, Animation(1, app::Property::kFill, "", "")));
+}
+
+void TestAWindowHolds256KiBOfText() {
+  SceneTrees trees = Shown();
+  const std::string big(4096, 'a');
+  for (std::uint32_t node = 1; node <= 64; ++node) {
+    Expect(Takes(trees, Add(1, node, 0, NodeKind::kText)));
+    Expect(Takes(trees, Text(1, node, big)));
+  }
+  Expect(Takes(trees, Add(1, 65, 0, NodeKind::kText)));
+  Expect(Says(trees, Text(1, 65, "a")) ==
+         "text of a window is more than 256 KiB");
+  // A text replaced by a shorter one makes room.
+  Expect(Takes(trees, Text(1, 1, "")));
+  Expect(Takes(trees, Text(1, 65, std::string(4096, 'b'))));
+  Expect(Says(trees, Text(1, 65, std::string(4097, 'b'))) ==
+         "text is more than 4096 bytes");
+}
+
+void TestACreateWindowsMinimumIs64UpToItsSize() {
+  SceneTrees trees(1);
+  app::CreateWindow window{1, "t", 200, 100, 64, 100, true};
+  Expect(Takes(trees, window));
+  window.window = 2;
+  window.min_width = 201;
+  Expect(Says(trees, window) ==
+         "minimum size is not from 64 to the window's size");
+  window.min_width = 200;
+  window.min_height = 101;
+  Expect(!Takes(trees, window));
+}
+
+void TestAChangedTransitionedPropertyReportsItsOldValue() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0)));
+  app::SetBox box = Box(1, 5, 0, 0, 1, 1);
+  box.container.fill = "#112233";
+  box.item.opacity = 100;
+  Expect(Takes(trees, box));
+  Expect(Takes(trees, app::SetTransition{1, 5, app::Property::kFill, "10",
+                                         app::Easing::kLinear}));
+  Expect(Takes(trees, app::SetTransition{1, 5, app::Property::kOpacity, "10",
+                                         app::Easing::kLinear}));
+  (void)trees.Commit();
+  box.container.fill = "accent";
+  box.item.opacity = 200;
+  box.item.offset_x = "5";
+  Expect(Takes(trees, box));
+  const CommitResult result = trees.Commit();
+  const NodeChange *change = NodeOf(result, 1, 5);
+  Expect(change != nullptr && change->old_values.size() == 2);
+  if (change == nullptr || change->old_values.size() != 2) {
+    return;
+  }
+  Expect(change->old_values.at(0).property == app::Property::kFill);
+  const auto *colour = std::get_if<solibre::display::scene::ColourValue>(
+      &change->old_values.at(0).value);
+  Expect(colour != nullptr && colour->rgba.has_value());
+  Expect(change->old_values.at(1).property == app::Property::kOpacity);
+  Expect(std::get<double>(change->old_values.at(1).value) == 100);
+}
+
+void TestACommitReportsTheAnimationsItStartedAndStopped() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0)));
+  (void)trees.Commit();
+  Expect(Takes(trees, Animation(5, app::Property::kFill, "", "accent")));
+  const CommitResult began = trees.Commit();
+  const NodeChange *started = NodeOf(began, 1, 5);
+  Expect(started != nullptr && started->started.size() == 1);
+  Expect(Takes(trees, app::StopAnimation{1, 5, app::Property::kFill}));
+  const CommitResult ended = trees.Commit();
+  const NodeChange *stopped = NodeOf(ended, 1, 5);
+  Expect(stopped != nullptr && stopped->stopped.size() == 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -818,21 +1222,37 @@ int main() {
   TestASurfaceOutsideOneByOneToTwoThousandAndFortyEightIsAProblem();
   TestASurfaceNeedsItsNodeToBeOneOfItsKind();
   TestARemovedNodeTakesItsSubtreeAndFreesTheIds();
-  TestAnAddedNodeIsReportedWithItsAbsoluteBox();
-  TestAMovedNodeIsReportedWhereItWasAndWhereItIs();
+  TestAnAddedNodeIsReportedAsStructure();
+  TestAMovedOrResizedNodeIsReportedAsLayout();
   TestANodeSetToItsOwnValuesOrChangedOnlyInItsRoleIsNotReported();
-  TestAChangedFillIsReportedWithTheSameBoxTwice();
-  TestARemovedNodeIsReportedWithItsOldBoxAndEverythingBelowIt();
+  TestAChangedFillIsReportedAsPaintAlone();
+  TestAChangedTextIsReportedAsText();
+  TestARemovedNodeIsReportedWithEverythingBelowIt();
   TestANodeAddedAndRemovedInOneTransactionIsNotReported();
-  TestARemovedAndAddedNodeOfAnotherKindIsReportedWithBothBoxes();
-  TestMovingABoxReportsEverythingBelowItAtItsOldAndNewPlace();
-  TestAClipChangeReportsTheSubtreesBoxes();
-  TestResizingAPlainBoxReportsOnlyItself();
-  TestResizingAClippingBoxReportsTheSubtree();
+  TestARemovedAndAddedNodeOfAnotherKindIsReported();
+  TestAClipChangeReportsTheClipAndTheNodeBelowIt();
   TestAChangeBelowABoxLeavesItsParentAndSiblingsAlone();
   TestASurfaceChangesWithItsPixelsAndNotWithTheSameOnes();
   TestEachCommitReportsTheWindowsItCreatedByAscendingId();
   TestEachCommitReportsOnlyTheWindowsItChangedByAscendingId();
   TestAMessageThatIsNoChangeOfASceneIsAProblem();
+  TestTheNewKindsHoldTheChildrenTheTreeRulesSay();
+  TestAListsRowsAreBelowItsRowsAndEachHeldOnce();
+  TestBeforePlacesANodeAmongItsSiblings();
+  TestBeforeIsNeverSetUnderAList();
+  TestAMaximumBelowItsMinimumIsAProblemOnEverySet();
+  TestARoleIsAnAccessibilityRoleOrEmpty();
+  TestEveryStringValueIsParsedOnceAndABadOneIsAProblem();
+  TestAFieldsTextIsAtMostItsMaxLengthWhenSeenIsTheLatestSerial();
+  TestAnEditsSerialDecidesWhetherASetFieldSetsTheText();
+  TestAnEditSurvivesACommitOfAnOtherChange();
+  TestATransitionAndAnAnimationAreChangesOfTheNodeInUse();
+  TestAnAnimationsEndsAreOfItsPropertysKind();
+  TestTheMotionMessagesAreCountedAsChangesBeforeACommit();
+  TestAWindowHolds256TransitionsAndRunningAnimations();
+  TestAWindowHolds256KiBOfText();
+  TestACreateWindowsMinimumIs64UpToItsSize();
+  TestAChangedTransitionedPropertyReportsItsOldValue();
+  TestACommitReportsTheAnimationsItStartedAndStopped();
   return check_status();
 }

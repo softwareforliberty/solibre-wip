@@ -47,6 +47,7 @@ enum class Rule : std::uint8_t {
   kTextTooLong,
   kWindowTextTooLong,
   kTooManyMotions,
+  kUnknownRole,
   kCount,  ///< Not a rule: how many there are.
 };
 
@@ -102,6 +103,9 @@ struct ItemBounds {
 /// A field's text is at most `max_length` code points.
 [[nodiscard]] Check CheckFieldText(std::string_view text,
                                    std::size_t max_length);
+/// A node's `role` is empty or an accessibility role (R27).
+[[nodiscard]] Check CheckRole(std::string_view role);
+
 /// A `text` node's text is at most 4,096 bytes.
 [[nodiscard]] Check CheckText(std::string_view text);
 

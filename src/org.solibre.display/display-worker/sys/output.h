@@ -46,6 +46,7 @@ class Output final : public WorkerOutput {
   void DropBuffer(BufferId buffer) override;
   void Draw(BufferId buffer, const DrawList &list,
             const Region &region) override;
+  [[nodiscard]] std::int64_t Now() override;
   void Exit(int status) override { exit_ = status; }
 
   /// The app's descriptor, for the loop to watch; -1 once the app is gone.

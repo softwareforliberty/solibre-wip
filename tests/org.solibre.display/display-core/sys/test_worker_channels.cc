@@ -226,7 +226,7 @@ bool WorkerSends(int fd, const Message &message) {
 // worker's end; that end.
 int StartAndGreet(Rig &rig) {
   const int fd = rig.Start(1, 7);
-  Expect(WorkerSends(fd, worker::Hello{1, 1}));
+  Expect(WorkerSends(fd, worker::Hello{2, 2}));
   return fd;
 }
 
@@ -543,7 +543,7 @@ void TestTheLoopServesAChannelWhenItIsReadable(const ScratchTree &place) {
   Rig rig(place);
   const int fd = rig.Start(1, 7);
   rig.channels.SetAfter([&rig] { rig.loop->Stop(6); });
-  Expect(WorkerSends(fd, worker::Hello{1, 1}));
+  Expect(WorkerSends(fd, worker::Hello{2, 2}));
   Expect(rig.loop->Run() == 6);
   Expect(rig.events.messages.size() == 1);
 }

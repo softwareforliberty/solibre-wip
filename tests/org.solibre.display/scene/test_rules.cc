@@ -177,6 +177,16 @@ void TestTheAccessibilityRolesAreTheSpecsNine() {
   }
 }
 
+// R27: a role is one of the nine, or empty.
+void TestARoleIsAnAccessibilityRoleOrEmpty() {
+  Expect(scene::CheckRole("").has_value());
+  Expect(scene::CheckRole("progress").has_value());
+  Expect(scene::CheckRole("list-item").has_value());
+  const auto bad = scene::CheckRole("checkbox");
+  Expect(!bad.has_value() && bad.error() == Rule::kUnknownRole);
+  Expect(!scene::CheckRole("Window").has_value());
+}
+
 void TestEveryRuleHasAProblemText() {
   for (std::uint8_t at = 0; at < static_cast<std::uint8_t>(Rule::kCount);
        ++at) {
@@ -206,6 +216,7 @@ int main() {
   TestATextNodesTextIsAtMost4096Bytes();
   TestAWindowHolds256KiBOfTextAnd256Motions();
   TestTheAccessibilityRolesAreTheSpecsNine();
+  TestARoleIsAnAccessibilityRoleOrEmpty();
   TestEveryRuleHasAProblemText();
   return check_status();
 }

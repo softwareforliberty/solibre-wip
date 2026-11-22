@@ -7,6 +7,7 @@
 // frames, a window closed, gone or left without a worker, input, the variant,
 // the syncs and the watchdog.
 #include "core/display_model.h"
+#include "core/frame_stats.h"
 
 // jscpd:ignore-start
 #include <algorithm>
@@ -213,7 +214,7 @@ class Rig {
   Rig() : Rig(1) {}
   explicit Rig(double scale)
       : model(ScreenGeometry{1280, 800, scale}, SampleTheme(), shaper, mapper,
-              output) {}
+              output, stats) {}
 
   // An app that connects and is adopted, and nothing more; its id.
   AppId Adopt(std::int32_t peer = 5) {
@@ -232,7 +233,7 @@ class Rig {
                          processes::Reply{processes::ReplyStatus::kOk,
                                           static_cast<std::uint32_t>(100 + id)},
                          0);
-    model.OnWorker(id, worker::Hello{1, 1}, 0);
+    model.OnWorker(id, worker::Hello{2, 2}, 0);
     if (settle) {
       Settle(id);
     }
@@ -322,7 +323,7 @@ class Rig {
         processes::Reply{processes::ReplyStatus::kOk,
                          static_cast<std::uint32_t>(100 + next)},
         now);
-    model.OnWorker(next, worker::Hello{1, 1}, now);
+    model.OnWorker(next, worker::Hello{2, 2}, now);
     Settle(next, now);
     return next;
   }
@@ -346,8 +347,9 @@ class Rig {
   }
 
   void Frame(WorkerId id, std::uint32_t window, std::uint32_t buffer,
-             const worker::Rect &damage = {0, 0, 10, 10}) {
-    model.OnWorker(id, worker::Frame{window, buffer, {damage}}, 0);
+             const worker::Rect &damage = {0, 0, 10, 10},
+             std::uint32_t draw_time = 0) {
+    model.OnWorker(id, worker::Frame{window, buffer, {damage}, draw_time}, 0);
   }
 
   // The pointer to the point, in logical units, and a left press and release.
@@ -363,6 +365,7 @@ class Rig {
   FakeShaper shaper{1};
   FakeMapper mapper;
   FakeOutput output;
+  solibre::display::FrameStats stats;
   DisplayModel model;
 
  private:
@@ -544,7 +547,7 @@ void TestAMessageBeforeHelloIsAProtocolError() {
 void TestHelloWithNoCommonVersionIsAProtocolError() {
   Rig rig;
   const WorkerId id = rig.Start(321);
-  rig.model.OnWorker(id, worker::Hello{2, 3}, 0);
+  rig.model.OnWorker(id, worker::Hello{3, 4}, 0);
   CHECK(
       rig.output.printed ==
       std::vector<std::string>{"display-core: worker 321: no common version"});
@@ -840,6 +843,24 @@ void TestAFramesDamageIsOffsetToTheWindowAndWanted() {
   const auto frame = rig.model.BuildFrame(1);
   CHECK(frame.clip.Covers({50, 92, 30, 40}));
   CHECK(frame.clip.Area() == 1200);
+}
+
+// Covers: toolkit-demo R8, Frame times: a worker's frame is counted by its
+// draw time, full when its damage covers more than half its buffer.
+void TestAWorkersFramesAreCountedAsFullAboveHalfTheBuffer() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.Buffer(id, 1, 1);
+  rig.Buffer(id, 1, 2);
+  rig.Frame(id, 1, 1, {0, 0, 10, 10}, 1500);
+  CHECK(rig.stats.Text().find("worker-partial 1 1.5 1.5 1.5\n") !=
+        std::string::npos);
+  // Exactly half is not more than half.
+  rig.Frame(id, 1, 2, {0, 0, 200, 50}, 2000);
+  CHECK(rig.stats.Text().find("worker-partial 2 ") != std::string::npos);
+  rig.Frame(id, 1, 1, {0, 0, 200, 51}, 30000);
+  CHECK(rig.stats.Text().find("worker-full 1 30.0 30.0 30.0\n") !=
+        std::string::npos);
 }
 
 void TestAFocusChangeDamagesTheTitleBarOfTheWindowThatLostIt() {
@@ -1689,6 +1710,7 @@ int main() {
   TestTheLastWindowGoneOfAWorkerWhoseAppIsThereKillsNothing();
   TestAWorkerEndedByTheCoreIsNotKilledAndClosedTwice();
   TestAFramesDamageIsOffsetToTheWindowAndWanted();
+  TestAWorkersFramesAreCountedAsFullAboveHalfTheBuffer();
   TestAFocusChangeDamagesTheTitleBarOfTheWindowThatLostIt();
   TestAKeyGoesOnlyToTheFocusedWindowsWorker();
   TestAKeyWithNoWindowFocusedGoesToTheCard();

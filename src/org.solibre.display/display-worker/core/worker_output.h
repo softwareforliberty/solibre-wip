@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_WORKER_OUTPUT_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_WORKER_OUTPUT_H_
 
+#include <cstdint>
 #include <expected>
 #include <string>
 #include <variant>
@@ -72,6 +73,9 @@ class WorkerOutput {
   /// Draws the list into the buffer, inside the region.
   virtual void Draw(BufferId buffer, const DrawList &list,
                     const Region &region) = 0;
+  /// The monotonic time, in microseconds, which stamps each `frame`'s
+  /// `draw-time`.
+  [[nodiscard]] virtual std::int64_t Now() = 0;
   /// Ends the worker with the status.
   virtual void Exit(int status) = 0;
 };

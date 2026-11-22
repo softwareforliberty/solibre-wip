@@ -18,11 +18,13 @@ namespace solibre::display {
 
 /// What the client sends: the app interface's messages from the app, with
 /// `set-surface`'s pixels borrowed from the descriptor the edge made.
-using ClientMessage = std::variant<
-    protocol::app::Hello, protocol::app::Join, protocol::app::CreateWindow,
-    protocol::app::DestroyWindow, protocol::app::NodeAdd, protocol::app::SetBox,
-    protocol::app::SetText, protocol::app::SetSurfaceOut,
-    protocol::app::SetRegion, protocol::app::NodeRemove, protocol::app::Commit>;
+using ClientMessage =
+    std::variant<protocol::app::Hello, protocol::app::Join,
+                 protocol::app::CreateWindow, protocol::app::DestroyWindow,
+                 protocol::app::NodeAdd, protocol::app::SetBox,
+                 protocol::app::SetText, protocol::app::SetSurfaceOut,
+                 protocol::app::SetRegion, protocol::app::NodeRemove,
+                 protocol::app::Commit, protocol::app::Pong>;
 
 /// The swatch's pixels: 64 by 32, four columns of 16 pixels (R49's table).
 inline constexpr int kSwatchWidth = 64;
@@ -81,6 +83,7 @@ class Client {
       const protocol::app::Session &session) const;
   ClientStep OnRegion(const protocol::app::Region &region);
   ClientStep OnKey(const protocol::app::Key &key);
+  static ClientStep OnPing(const protocol::app::Ping &ping);
 
   std::string title_;
   int swatch_fd_;

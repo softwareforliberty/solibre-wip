@@ -4,6 +4,7 @@
 #include <optional>
 #include <ranges>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #include "drawing/colour.h"
@@ -12,6 +13,7 @@
 #include "drawing/glyphs.h"
 #include "drawing/text_line.h"
 #include "drawing/theme.h"
+#include "layout.h"
 #include "protocol/app.h"
 #include "scene_tree.h"
 #include "tokens.h"
@@ -25,6 +27,7 @@ using protocol::app::TextAlign;
 // What drawing a tree reads besides the node.
 struct Context {
   const Tree *tree;
+  const Layout *layout;
   const Theme *theme;
   Variant variant;
   TextShaper *shaper;
@@ -37,11 +40,7 @@ RectF DeviceBox(const Context &context, NodeId id) {
     return {0, 0, static_cast<double>(size.width),
             static_cast<double>(size.height)};
   }
-  const UnitRect box = context.tree->BoxOf(id).value_or(UnitRect{});
-  return ToDevice(
-      {static_cast<double>(box.x), static_cast<double>(box.y),
-       static_cast<double>(box.width), static_cast<double>(box.height)},
-      context.scale);
+  return ToDevice(context.layout->Box(id).value_or(RectF{}), context.scale);
 }
 
 // The clip of a command: the box above's, cut to this node's own box when
@@ -51,48 +50,65 @@ std::optional<PixelRect> CutTo(const std::optional<PixelRect> &clip,
   return clip ? Intersect(*clip, box) : box;
 }
 
-void DrawBox(DrawList &list, const Context &context, const Node &node,
+// What a container kind draws and pads, which a box, a button, a scroll, a
+// list and a field draw alike until their own looks (R20 to R24) come.
+const Container *ContainerOf(const Node &node) {
+  const Container *container = nullptr;
+  std::visit(
+      [&](const auto &props) {
+        if constexpr (requires { props.container; }) {
+          container = &props.container;
+        }
+      },
+      node.props);
+  return container;
+}
+
+void DrawBox(DrawList &list, const Context &context, const Container &container,
              const RectF &box, const std::optional<PixelRect> &clip) {
   const double radius =
-      ResolveRadius(*context.theme, node.radius) * context.scale;
-  const Colour fill = ResolveColour(*context.theme, context.variant, node.fill);
+      ResolveRadius(*context.theme, container.radius) * context.scale;
+  const Colour fill =
+      ResolveColour(*context.theme, context.variant, container.fill);
   if (fill.alpha > 0) {
     list.emplace_back(FillRoundedRect{box, radius, fill, clip});
   }
   const Colour border =
-      ResolveColour(*context.theme, context.variant, node.border);
-  if (node.border_width > 0 && border.alpha > 0) {
+      ResolveColour(*context.theme, context.variant, container.border);
+  if (container.border_width > 0 && border.alpha > 0) {
     list.emplace_back(StrokeRoundedRect{
-        box, radius, node.border_width * context.scale, border, clip});
+        box, radius, container.border_width * context.scale, border, clip});
   }
 }
 
-void DrawText(DrawList &list, const Context &context, const Node &node,
+void DrawText(DrawList &list, const Context &context, const TextProps &props,
               const RectF &box, const std::optional<PixelRect> &clip) {
   const Colour colour =
-      ResolveColour(*context.theme, context.variant, node.colour);
-  if (node.text.empty() || colour.alpha == 0) {
+      ResolveColour(*context.theme, context.variant, props.colour);
+  if (props.text.empty() || colour.alpha == 0) {
     return;
   }
-  const FontId font = ResolveFont(*context.theme, node.font);
+  const FontId font = ResolveFont(*context.theme, props.font);
   DrawTextLine(
-      list, context.shaper->Shape(font, node.text), box,
-      node.align == TextAlign::kCentre ? Align::kCentre : Align::kStart, colour,
-      CutTo(clip, RoundOut(box)));
+      list, context.shaper->Shape(font, props.text), box,
+      props.align == TextAlign::kCentre ? Align::kCentre : Align::kStart,
+      colour, CutTo(clip, RoundOut(box)));
 }
 
-void DrawSurface(DrawList &list, const Context &context, const Node &node,
-                 const UnitRect &box, const std::optional<PixelRect> &clip) {
-  if (node.pixels == nullptr) {
+void DrawSurface(DrawList &list, const Context &context,
+                 const SurfaceProps &props, const RectF &box,
+                 const std::optional<PixelRect> &clip) {
+  if (props.pixels == nullptr) {
     return;
   }
-  const int left = DevicePixels(box.x, context.scale);
-  const int top = DevicePixels(box.y, context.scale);
-  const PixelRect dest{left, top,
-                       DevicePixels(box.x + box.width, context.scale) - left,
-                       DevicePixels(box.y + box.height, context.scale) - top};
+  const int left = DevicePixels(static_cast<int>(box.x), context.scale);
+  const int top = DevicePixels(static_cast<int>(box.y), context.scale);
+  const PixelRect dest{
+      left, top,
+      DevicePixels(static_cast<int>(box.x + box.width), context.scale) - left,
+      DevicePixels(static_cast<int>(box.y + box.height), context.scale) - top};
   list.emplace_back(DrawImage{
-      {*node.pixels, node.pixel_width, node.pixel_height, node.pixel_width},
+      {*props.pixels, props.pixel_width, props.pixel_height, props.pixel_width},
       dest,
       clip});
 }
@@ -103,19 +119,16 @@ std::optional<PixelRect> DrawOne(DrawList &list, const Context &context,
                                  const std::optional<PixelRect> &clip) {
   const Node &node = *context.tree->Find(id);
   const RectF box = DeviceBox(context, id);
-  switch (node.kind) {
-    case NodeKind::kBox:
-      DrawBox(list, context, node, box, clip);
-      return node.clip ? CutTo(clip, RoundOut(box)) : clip;
-    case NodeKind::kText:
-      DrawText(list, context, node, box, clip);
-      break;
-    case NodeKind::kSurface:
-      DrawSurface(list, context, node,
-                  context.tree->BoxOf(id).value_or(UnitRect{}), clip);
-      break;
-    case NodeKind::kRegion:
-      break;
+  if (const auto *text = std::get_if<TextProps>(&node.props)) {
+    DrawText(list, context, *text, box, clip);
+  } else if (const auto *surface = std::get_if<SurfaceProps>(&node.props)) {
+    DrawSurface(list, context, *surface,
+                context.layout->Box(id).value_or(RectF{}), clip);
+  } else if (const Container *container = ContainerOf(node)) {
+    DrawBox(list, context, *container, box, clip);
+    if (container->clip || node.kind == NodeKind::kField) {
+      return CutTo(clip, RoundOut(box));
+    }
   }
   return clip;
 }
@@ -143,9 +156,10 @@ void DrawTree(DrawList &list, const Context &context) {
 
 }  // namespace
 
-void DrawWindow(DrawList &list, const Tree &tree, const Theme &theme,
-                Variant variant, TextShaper &shaper, double scale) {
-  const Context context{&tree, &theme, variant, &shaper, scale};
+void DrawWindow(DrawList &list, const Tree &tree, const Layout &layout,
+                const Theme &theme, Variant variant, TextShaper &shaper,
+                double scale) {
+  const Context context{&tree, &layout, &theme, variant, &shaper, scale};
   Colour background = ResolveColour(theme, variant, "window.background");
   background.alpha = kOpaque;
   const PixelRect size = BufferSize(tree, scale);
@@ -156,18 +170,50 @@ void DrawWindow(DrawList &list, const Tree &tree, const Theme &theme,
   DrawTree(list, context);
 }
 
-PixelRect DeviceBounds(const UnitRect &box, double scale) {
-  return RoundOut(ToDevice(
-      {static_cast<double>(box.x), static_cast<double>(box.y),
-       static_cast<double>(box.width), static_cast<double>(box.height)},
-      scale));
+PixelRect DeviceBounds(const RectF &box, double scale) {
+  return RoundOut(ToDevice(box, scale));
 }
 
-Region ChangeDamage(const ChangedWindow &changed, double scale) {
+namespace {
+
+// The boxes of every node in a subtree of a tree, in a layout that has them.
+void AddBoxes(Region &damage, const Layout &layout, const Tree &tree,
+              NodeId root, double scale) {
+  for (const NodeId id : tree.Subtree(root)) {
+    if (const auto box = layout.Box(id)) {
+      damage.Add(DeviceBounds(*box, scale));
+    }
+  }
+}
+
+}  // namespace
+
+Region ChangeDamage(const ChangedWindow &changed, const Layout &before,
+                    const Tree &before_tree, const Layout &after,
+                    const Tree &after_tree, double scale) {
   Region damage;
+  const auto add = [&](const Layout &layout, NodeId id) {
+    if (const auto box = layout.Box(id)) {
+      damage.Add(DeviceBounds(*box, scale));
+    }
+  };
   for (const NodeChange &change : changed.nodes) {
-    damage.Add(DeviceBounds(change.old_box, scale));
-    damage.Add(DeviceBounds(change.new_box, scale));
+    add(before, change.node);
+    add(after, change.node);
+    if (change.reclips) {
+      AddBoxes(damage, before, before_tree, change.node, scale);
+      AddBoxes(damage, after, after_tree, change.node, scale);
+    }
+  }
+  // A box that moved or was resized without a change of its own, because
+  // something above it or beside it changed.
+  for (const NodeId id : after.Ids()) {
+    const auto was = before.Box(id);
+    const auto is = after.Box(id);
+    if (was && is && DeviceBounds(*was, scale) != DeviceBounds(*is, scale)) {
+      damage.Add(DeviceBounds(*was, scale));
+      damage.Add(DeviceBounds(*is, scale));
+    }
   }
   return damage;
 }
@@ -175,14 +221,6 @@ Region ChangeDamage(const ChangedWindow &changed, double scale) {
 PixelRect BufferSize(const Tree &tree, double scale) {
   return {0, 0, DevicePixels(tree.Width(), scale),
           DevicePixels(tree.Height(), scale)};
-}
-
-PixelRect NodeBounds(const Tree &tree, NodeId node, double scale) {
-  if (node == 0) {
-    return BufferSize(tree, scale);
-  }
-  const std::optional<UnitRect> box = tree.BoxOf(node);
-  return box ? DeviceBounds(*box, scale) : PixelRect{};
 }
 
 }  // namespace solibre::display

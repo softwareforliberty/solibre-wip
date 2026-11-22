@@ -178,7 +178,7 @@ void TestWithNoThemeTheShaperGivesNothing() {
 
 void TestMessagesGoToTheCoreAndTheAppAndAFullAppIsDropped() {
   Rig rig;
-  rig.output.ToCore(worker::Hello{1, 1});
+  rig.output.ToCore(worker::Hello{2, 2});
   Expect(Is<worker::Hello>(NextToCore(rig.core.peer.Get())));
   rig.output.ToApp(app::Close{4});
   Expect(Is<app::Close>(NextToApp(rig.app.peer.Get())));
@@ -188,6 +188,15 @@ void TestMessagesGoToTheCoreAndTheAppAndAFullAppIsDropped() {
     rig.output.ToApp(app::Close{4});
   }
   Expect(rig.output.ExitStatus() == std::nullopt);
+}
+
+// Covers: toolkit-demo R8: the worker's clock is monotonic microseconds.
+void TestTheClockNeverGoesBack() {
+  Rig rig;
+  const std::int64_t first = rig.output.Now();
+  const std::int64_t second = rig.output.Now();
+  Expect(first > 0);
+  Expect(second >= first);
 }
 
 void TestABufferThatCannotBeMadeSaysSoOnTheKernelLog() {
@@ -244,6 +253,7 @@ int main() {
   TestWithNoThemeTheShaperGivesNothing();
   TestMessagesGoToTheCoreAndTheAppAndAFullAppIsDropped();
   TestAMessageToAnAppThatIsGoneIsDroppedAndItsDescriptorClosed();
+  TestTheClockNeverGoesBack();
   TestABufferThatCannotBeMadeSaysSoOnTheKernelLog();
   TestABufferIsMadeSentAndDrawnIntoOnlyWhileItIsHeld();
   return check_status();

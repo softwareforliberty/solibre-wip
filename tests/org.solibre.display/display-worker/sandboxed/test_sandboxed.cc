@@ -159,9 +159,9 @@ void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
   core.mine.Reset();
 
   // A window is drawn into two buffers sent as descriptors, and a frame.
-  SendTo(app.peer.Get(), app::Hello{1, 1});
+  SendTo(app.peer.Get(), app::Hello{2, 2});
   SendTo(app.peer.Get(), app::Join{3});
-  SendTo(app.peer.Get(), app::CreateWindow{1, "t", 100, 80});
+  SendTo(app.peer.Get(), app::CreateWindow{1, "t", 100, 80, 64, 64, false});
   SendTo(app.peer.Get(), app::Commit{});
   const int to_core = core.peer.Get();
   Expect(Await<worker::Buffer>(to_core));

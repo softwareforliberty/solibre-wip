@@ -612,6 +612,8 @@ rectangle.
 
 ### Frame times
 
+Now: toolkit-demo (Frame times): the file gains the `worker-partial` and `worker-full` lines.
+
 The core replaces `core/frame-times` (writing a new file and renaming it)
 within 1 second of drawing a frame, and at most once a second. Each write
 counts every frame drawn before it, and there is no write while no frame
@@ -948,3 +950,4 @@ None.
 | 2026-11-17 | Smoke test | The rows run with scene-workers' startup windows; the restart rows check that no worker or test client remains, and `display falls back` that no process runs as a display identity; rows that end the core or the helper wait as scene-workers says. | scene-workers R60 and R66. |
 | 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |
 | 2026-11-15 | R32 | Init starts the config server before the seat helper. | config-server R71. |
+| 2026-11-22 | Frame times | The file gains `Now: toolkit-demo` for its two lines over every worker's `draw-time`. | toolkit-demo R68 (build batch 1). |

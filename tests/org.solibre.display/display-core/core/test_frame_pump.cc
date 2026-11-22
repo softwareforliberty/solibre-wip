@@ -159,7 +159,9 @@ void TestPresentingRecordsTheFrameAndArmsTheWrite() {
   CHECK(!presented.draw);
   CHECK(!presented.write_stats);
   CHECK(presented.timer == 100);
-  CHECK(f.stats.Text() == "partial 0 0.0 0.0 0.0\nfull 1 12.3 12.3 12.3\n");
+  CHECK(f.stats.Text() ==
+        "partial 0 0.0 0.0 0.0\nfull 1 12.3 12.3 12.3\nworker-partial 0 0.0 "
+        "0.0 0.0\nworker-full 0 0.0 0.0 0.0\n");
 }
 
 void TestTheTimerWritesWhenTheWriteIsDue() {

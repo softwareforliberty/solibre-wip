@@ -116,7 +116,7 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   static constexpr Millis kKillWait = 3000;
 
   DisplayModel(const ScreenGeometry &screen, Theme theme, TextShaper &shaper,
-               PixelMapper &mapper, CoreOutput &output);
+               PixelMapper &mapper, CoreOutput &output, FrameStats &stats);
 
   /// The test clients the startup file names, to start in order (R20): the
   /// first at the next `OnTime`, and each next when the previous one's window
@@ -190,6 +190,8 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   void Handle(WorkerState &state, const protocol::worker::Window &opened);
   void Handle(WorkerState &state, const protocol::worker::WindowGone &gone);
   void Handle(WorkerState &state, protocol::worker::Buffer &buffer);
+  void RecordWorkerFrame(const WorkerState &state,
+                         const protocol::worker::Frame &frame);
   void Handle(WorkerState &state, const protocol::worker::Frame &frame);
   void OnAppGone(WorkerState &state);
   void OnRouted(const Routed &routed);
@@ -212,6 +214,7 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
 
   ScreenGeometry screen_;
   CoreOutput *output_;
+  FrameStats *stats_;
   PixelMapper *mapper_;
   Session session_;
   WindowStack stack_;

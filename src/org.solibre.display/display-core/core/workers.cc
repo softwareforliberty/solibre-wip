@@ -216,7 +216,13 @@ bool WorkerState::HasWindow(std::uint32_t window) const {
 void WorkerState::OnBuffer(const worker::Buffer &buffer,
                            std::unique_ptr<PixelLease> lease) {
   buffers_[buffer.buffer] =
-      Buffer{buffer.window, State::kFree, std::move(lease)};
+      Buffer{std::int64_t{buffer.width} * buffer.height, buffer.window,
+             State::kFree, std::move(lease)};
+}
+
+std::int64_t WorkerState::BufferPixels(std::uint32_t buffer) const {
+  const auto found = buffers_.find(buffer);
+  return found == buffers_.end() ? 0 : found->second.pixels;
 }
 
 std::optional<std::uint32_t> WorkerState::OnFrame(const worker::Frame &frame) {

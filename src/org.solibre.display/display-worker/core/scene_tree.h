@@ -1,6 +1,7 @@
 // The worker's scene trees: one tree per window with a pending copy that the
 // app's messages change and a committed copy that is drawn (R24), the rules
-// of [Tree rules] and the counts of [Limits]. Pure.
+// of [Tree rules] and the counts of [Limits]. A node keeps what the app said,
+// parsed once, and nothing laid out. Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_SCENE_TREE_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_SCENE_TREE_H_
 
@@ -12,54 +13,170 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <variant>
 #include <vector>
 
-#include "drawing/geometry.h"
 #include "protocol/app.h"
+#include "scene/rules.h"
+#include "scene/values.h"
 
 namespace solibre::display {
 
 using WindowId = std::uint32_t;
 using NodeId = std::uint32_t;
 
-/// A box in logical units, from a window's content box's top-left.
-using UnitRect = PixelRect;
-
 /// A surface's pixels, `pixel_width` by `pixel_height` with no padding, which
 /// the worker copied out of the app's memfd.
 using SurfacePixels = std::shared_ptr<const std::vector<std::uint32_t>>;
 
-/// A node of any kind. Only the properties of its kind are used; the rest stay
-/// at their starting values ([Scene nodes]).
+/// An opacity of 255: the node draws as it is.
+inline constexpr std::uint8_t kFullOpacity = 255;
+
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-// A plain value that the tree's owner and the drawing read.
-struct Node {
-  protocol::app::NodeKind kind = protocol::app::NodeKind::kBox;
-  NodeId parent = 0;
-  /// Relative to the parent's top-left.
-  int x = 0;
-  int y = 0;
-  int width = 0;
-  int height = 0;
+// The properties below are plain values that the tree's owner and the drawing
+// read.
+
+/// The common and item properties of every kind ([Scene nodes], [Layout
+/// properties]). A length of -1 is `auto` (`width`, `height`) or `none`
+/// (`max-`).
+struct Item {
   std::string role;
   std::string label;
-  // A box.
+  std::uint8_t opacity = kFullOpacity;
+  scene::Offset offset_x;
+  scene::Offset offset_y;
+  int x = 0;
+  int y = 0;
+  int width = -1;
+  int height = -1;
+  int min_width = 0;
+  int min_height = 0;
+  int max_width = scene::kNoMaximum;
+  int max_height = scene::kNoMaximum;
+  std::uint16_t grow = 0;
+  std::uint16_t shrink = 1;
+  protocol::app::AlignSelf align_self = protocol::app::AlignSelf::kAuto;
+  friend bool operator==(const Item &, const Item &) = default;
+};
+
+/// A container's padding, each side a theme name or a number of units.
+struct Padding {
+  scene::Quantity top;
+  scene::Quantity right;
+  scene::Quantity bottom;
+  scene::Quantity left;
+  friend bool operator==(const Padding &, const Padding &) = default;
+};
+
+/// What a container draws and pads: the colours and the radius stay text for
+/// the theme to resolve ([Tokens]).
+struct Container {
   std::string fill;
   std::string border;
   std::uint8_t border_width = 0;
   std::string radius;
   bool clip = false;
-  // Text.
+  Padding padding;
+  friend bool operator==(const Container &, const Container &) = default;
+};
+
+/// A box's, and a button's, flexible layout.
+struct Flex {
+  protocol::app::Direction direction = protocol::app::Direction::kNone;
+  protocol::app::Justify justify = protocol::app::Justify::kStart;
+  protocol::app::Align align = protocol::app::Align::kStart;
+  scene::Quantity gap;
+  friend bool operator==(const Flex &, const Flex &) = default;
+};
+
+struct BoxProps {
+  Container container;
+  Flex flex;
+  friend bool operator==(const BoxProps &, const BoxProps &) = default;
+};
+struct ButtonProps {
+  Container container;
+  Flex flex;
+  bool enabled = false;
+  friend bool operator==(const ButtonProps &, const ButtonProps &) = default;
+};
+struct ScrollProps {
+  Container container;
+  friend bool operator==(const ScrollProps &, const ScrollProps &) = default;
+};
+struct ListProps {
+  Container container;
+  std::uint32_t rows = 0;
+  int row_height = 1;
+  friend bool operator==(const ListProps &, const ListProps &) = default;
+};
+struct TextProps {
   std::string text;
   std::string font;
   std::string colour;
   protocol::app::TextAlign align = protocol::app::TextAlign::kStart;
-  // A surface.
+  protocol::app::TextWrap wrap = protocol::app::TextWrap::kNone;
+  std::uint16_t max_lines = 0;
+  protocol::app::Overflow overflow = protocol::app::Overflow::kClip;
+  friend bool operator==(const TextProps &, const TextProps &) = default;
+};
+struct FieldProps {
+  Container container;
+  std::string text;
+  /// The latest edit's serial; 0 before any (R35).
+  std::uint32_t serial = 0;
+  std::string placeholder;
+  std::string font;
+  std::string colour;
+  std::uint16_t max_length = 1;
+  bool enabled = false;
+  friend bool operator==(const FieldProps &, const FieldProps &) = default;
+};
+struct SurfaceProps {
   SurfacePixels pixels;
   int pixel_width = 0;
   int pixel_height = 0;
-  /// A box's children, in drawing order.
+  friend bool operator==(const SurfaceProps &, const SurfaceProps &) = default;
+};
+struct RegionProps {
+  friend bool operator==(const RegionProps &, const RegionProps &) = default;
+};
+
+/// The properties of a node's kind.
+using Props = std::variant<BoxProps, ButtonProps, ScrollProps, ListProps,
+                           TextProps, FieldProps, SurfaceProps, RegionProps>;
+
+/// A transition of one property (`set-transition`): its duration and easing.
+struct Transition {
+  scene::Quantity duration;
+  protocol::app::Easing easing = protocol::app::Easing::kLinear;
+  friend bool operator==(const Transition &, const Transition &) = default;
+};
+
+/// An animation of one property (`animate`), its ends parsed.
+struct Animation {
+  scene::AnimatedValue from;
+  scene::AnimatedValue to;
+  scene::Quantity duration;
+  protocol::app::Easing easing = protocol::app::Easing::kLinear;
+  std::uint16_t repeat = 0;
+  bool alternate = false;
+  friend bool operator==(const Animation &, const Animation &) = default;
+};
+
+/// A node of any kind: the common `Item`, the properties of its kind, and its
+/// place in the tree. Nothing laid out, and no worker state.
+struct Node {
+  protocol::app::NodeKind kind = protocol::app::NodeKind::kBox;
+  NodeId parent = 0;
+  /// A list row's index, under a list.
+  std::uint32_t row = 0;
+  Item item;
+  Props props;
+  /// A container's children, in drawing order.
   std::vector<NodeId> children;
+  std::map<protocol::app::Property, Transition> transitions;
+  std::map<protocol::app::Property, Animation> animations;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -72,13 +189,12 @@ class Tree {
   [[nodiscard]] int Height() const { return height_; }
   [[nodiscard]] std::size_t Size() const { return nodes_.size(); }
   [[nodiscard]] const Node *Find(NodeId id) const;
-  /// The node's box in logical units from the content box's top-left, with
-  /// its ancestors' offsets added; nothing for a node that isn't there.
-  [[nodiscard]] std::optional<UnitRect> BoxOf(NodeId id) const;
   /// The node and every node below it, parents before children.
   [[nodiscard]] std::vector<NodeId> Subtree(NodeId id) const;
   /// How far below node 0 the node is: 0 for node 0, 1 for its children.
   [[nodiscard]] int DepthOf(NodeId id) const;
+  /// Every node's id, ascending.
+  [[nodiscard]] std::vector<NodeId> Ids() const;
 
  private:
   friend class SceneTrees;
@@ -94,14 +210,37 @@ class Tree {
 struct Window {
   std::string title;
   Tree tree;
+  int min_width = 0;
+  int min_height = 0;
+  bool resizable = false;
 };
 
-/// What a commit changed in one node: where it was and where it is, absolute in
-/// logical units; an empty box for a node that wasn't or isn't there.
+/// A property that has a transition and changed: its value before the commit.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the commit's reader takes.
+struct OldValue {
+  protocol::app::Property property = protocol::app::Property::kFill;
+  scene::AnimatedValue value;
+};
+
+/// What a commit changed in one node.
 struct NodeChange {
   NodeId node = 0;
-  UnitRect old_box;
-  UnitRect new_box;
+  /// Added, removed, moved to another parent or among its siblings.
+  bool structure = false;
+  /// A size, a place, an offset, a padding or a flex property.
+  bool layout = false;
+  /// A colour, an opacity, a clip, pixels or a state.
+  bool paint = false;
+  /// A text, a placeholder or a font.
+  bool text = false;
+  /// Its `clip` changed, so what lies below it is re-clipped.
+  bool reclips = false;
+  /// The old value of each property with a transition that changed.
+  std::vector<OldValue> old_values;
+  /// The properties an `animate` started, or a `stop-animation` stopped.
+  std::vector<protocol::app::Property> started;
+  std::vector<protocol::app::Property> stopped;
 };
 
 /// A window the commit shows for the first time.
@@ -110,6 +249,9 @@ struct NewWindow {
   std::string title;
   int width = 0;
   int height = 0;
+  int min_width = 0;
+  int min_height = 0;
+  bool resizable = false;
 };
 
 /// The nodes of a window already shown that the commit changed.
@@ -125,6 +267,7 @@ struct CommitResult {
   std::vector<NewWindow> created;
   std::vector<ChangedWindow> changed;
 };
+// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// The windows' trees, pending and committed.
 class SceneTrees {
@@ -137,8 +280,10 @@ class SceneTrees {
 
   /// Applies one of the app's scene messages to the pending trees, giving
   /// the problem when it breaks a rule of Tree rules or Limits, which is a
-  /// protocol error, and changing nothing. `pixels` are a `set-surface`'s,
-  /// copied out of its memfd.
+  /// protocol error, and changing nothing. Every rule is tested through
+  /// `scene/rules.h`, and every string value is parsed once through
+  /// `scene/values.h`. `pixels` are a `set-surface`'s, copied out of its
+  /// memfd.
   [[nodiscard]] std::expected<void, std::string> Apply(
       const protocol::app::FromApp &message, const SurfacePixels &pixels = {});
 
@@ -152,13 +297,26 @@ class SceneTrees {
   /// The committed window, or nothing.
   [[nodiscard]] const Window *Committed(WindowId id) const;
 
+  /// An animation that ended: dropped from the pending and committed copies,
+  /// so the window's count is the running count (Limits).
+  void EndAnimation(WindowId window, NodeId node,
+                    protocol::app::Property property);
+
+  /// The worker's edit of a field's text (R35), written into the pending and
+  /// committed copies so a commit never loses it. It gives the edit's serial,
+  /// or nothing when the window or node isn't a field.
+  [[nodiscard]] std::optional<std::uint32_t> ApplyEdit(WindowId window,
+                                                       NodeId node,
+                                                       const std::string &text);
+
  private:
   /// A window being changed: its tree, whether it was created since the
-  /// last commit, and the nodes touched since.
+  /// last commit, the nodes touched since and what it holds.
   struct Pending {
     Window window;
     bool fresh = false;
     std::set<NodeId> touched;
+    scene::WindowCounts counts;
   };
 
   /// What each of the app's messages does to the pending trees.
@@ -172,11 +330,25 @@ class SceneTrees {
       const protocol::app::NodeRemove &message);
   std::expected<void, std::string> Handle(const protocol::app::SetBox &message);
   std::expected<void, std::string> Handle(
+      const protocol::app::SetButton &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetScroll &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetList &message);
+  std::expected<void, std::string> Handle(
       const protocol::app::SetText &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetField &message);
   std::expected<void, std::string> Handle(
       const protocol::app::SetRegion &message);
   std::expected<void, std::string> Handle(
       const protocol::app::SetSurface &message, const SurfacePixels &pixels);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetTransition &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::Animate &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::StopAnimation &message);
   template <typename Other>
   std::expected<void, std::string> Handle(const Other &message);
 
@@ -186,6 +358,9 @@ class SceneTrees {
   /// The pending node of that kind, marked touched.
   std::expected<Node *, std::string> Target(WindowId window, NodeId node,
                                             protocol::app::NodeKind kind);
+
+  /// The pending node of any kind, marked touched.
+  std::expected<Node *, std::string> TargetAny(WindowId window, NodeId node);
 
   /// A window's size in device pixels at the scale.
   [[nodiscard]] std::int64_t DevicePixelsOf(int width, int height) const;

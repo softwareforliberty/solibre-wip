@@ -39,7 +39,7 @@ using Log = std::vector<std::string>;
 void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
                std::uint32_t session = 3, int fonts = 3, bool hello = true) {
   if (hello) {
-    Expect(worker.OnCore(worker::Hello{1, 1}).has_value());
+    Expect(worker.OnCore(worker::Hello{2, 2}).has_value());
   }
   if (first) {
     Expect(worker.OnCore(worker::Start{session}).has_value());
@@ -58,7 +58,7 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
 
 // The app's side: it answers `session 3`, then makes window 1, 100 by 80.
 void Join(Worker &worker, std::uint32_t session = 3) {
-  Expect(worker.OnApp(app::Hello{1, 1}).has_value());
+  Expect(worker.OnApp(app::Hello{2, 2}).has_value());
   Expect(worker.OnApp(app::Join{session}).has_value());
 }
 
@@ -68,21 +68,21 @@ void Apply(Worker &worker, app::FromApp message) {
 
 void MakeWindow(Worker &worker, std::uint32_t id = 1, int width = 100,
                 int height = 80) {
-  Apply(worker, app::CreateWindow{id, "t", width, height});
+  Apply(worker, app::CreateWindow{id, "t", width, height, 64, 64, false});
   Apply(worker, app::Commit{});
 }
 
 // A box at (1, 1) of 10 by 10 on the card's fill, a real change to draw.
 void AddBox(Worker &worker, std::uint32_t node) {
-  Apply(worker, app::NodeAdd{1, node, 0, app::NodeKind::kBox});
+  Apply(worker, app::NodeAdd{1, node, 0, app::NodeKind::kBox, 0, 0});
   app::SetBox box;
   box.window = 1;
   box.node = node;
-  box.x = 1;
-  box.y = 1;
-  box.width = 10;
-  box.height = 10;
-  box.fill = "card.fill";
+  box.item.x = 1;
+  box.item.y = 1;
+  box.item.width = 10;
+  box.item.height = 10;
+  box.container.fill = "card.fill";
   Apply(worker, box);
   Apply(worker, app::Commit{});
 }
@@ -151,7 +151,7 @@ void TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding() {
 
 void TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem() {
   Rig rig;
-  const auto problem = rig.worker.OnCore(worker::Hello{1, 1});
+  const auto problem = rig.worker.OnCore(worker::Hello{2, 2});
   Expect(!problem.has_value());
   Expect(problem.error() == "unexpected message");
 }
@@ -195,6 +195,25 @@ void TestAFrameListsTheDamageOfTheBufferItDrewInto() {
   // Buffer 1 has not shown the two boxes yet: they and their place are its
   // damage, which is the bounds of both boxes.
   Expect(rig.output.Count("core frame 1 buffer 1 [1,1 10x10]") == 1);
+}
+
+// Covers: toolkit-demo R8: a `frame` says the microseconds its work took,
+// from the start of the frame to its send, and never over 10,000,000.
+void TestAFramesDrawTimeIsTheTimeItsWorkTook() {
+  Rig rig;
+  rig.output.SetDrawCost(1500);
+  MakeWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  Expect(rig.output.Count("core frame") >= 1);
+  Expect(rig.output.LastDrawTime() == 1500);
+}
+
+void TestADrawTimeIsKeptWithinItsRange() {
+  Rig rig;
+  rig.output.SetDrawCost(60000000);
+  MakeWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  Expect(rig.output.LastDrawTime() == 10000000);
 }
 
 void TestASyncIsAnsweredAtOnceWhenNothingWaits() {
@@ -248,7 +267,7 @@ void CloseWindowOneAfterTheAppEnded(Rig &rig) {
 void ReconnectUntilTheHandshake(Rig &rig) {
   rig.worker.OnChannelLost();
   rig.worker.OnReconnected();
-  Expect(rig.worker.OnCore(worker::Hello{1, 1}).has_value());
+  Expect(rig.worker.OnCore(worker::Hello{2, 2}).has_value());
   rig.output.ForgetLog();
 }
 
@@ -266,14 +285,14 @@ void TestAVariantRedrawsEveryWindowInFull() {
 void TestPointerEventsOfARegionBecomeRegionEventsForTheApp() {
   Rig rig;
   MakeWindow(rig.worker);
-  Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kRegion});
+  Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kRegion, 0, 0});
   app::SetRegion region;
   region.window = 1;
   region.node = 5;
-  region.x = 10;
-  region.y = 10;
-  region.width = 20;
-  region.height = 20;
+  region.item.x = 10;
+  region.item.y = 10;
+  region.item.width = 20;
+  region.item.height = 20;
   Apply(rig.worker, region);
   Apply(rig.worker, app::Commit{});
   rig.output.ForgetLog();
@@ -322,12 +341,12 @@ void TestARejectedSceneMessageIsTheAppsProblem() {
 void TestASurfacesPixelsComeThroughThePort() {
   Rig rig;
   MakeWindow(rig.worker);
-  Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kSurface});
+  Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kSurface, 0, 0});
   app::SetSurface surface;
   surface.window = 1;
   surface.node = 5;
-  surface.width = 8;
-  surface.height = 8;
+  surface.item.width = 8;
+  surface.item.height = 8;
   surface.pixels.bytes = 4 * 2 * 4;
   surface.pixel_width = 2;
   surface.pixel_height = 2;
@@ -340,7 +359,7 @@ void TestASurfacesPixelsComeThroughThePort() {
 void TestASurfaceThePortCannotMapIsAProblemOfTheApp() {
   Rig rig;
   MakeWindow(rig.worker);
-  Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kSurface});
+  Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kSurface, 0, 0});
   rig.output.FailPixels("not sealed");
   app::SetSurface surface;
   surface.window = 1;
@@ -368,7 +387,7 @@ void TestAWindowDestroyedAndMadeAgainIsGoneThenNewWithBuffersOfItsOwn() {
   MakeWindow(rig.worker);
   rig.output.ForgetLog();
   Apply(rig.worker, app::DestroyWindow{1});
-  Apply(rig.worker, app::CreateWindow{1, "again", 120, 90});
+  Apply(rig.worker, app::CreateWindow{1, "again", 120, 90, 64, 64, false});
   Apply(rig.worker, app::Commit{});
   Expect(rig.output.Index("core window-gone 1") <
          rig.output.Index("core window 1 \"again\" 120x90"));
@@ -431,7 +450,8 @@ void TestAfterTheAppEndsItsMessagesChangeNothing() {
   rig.worker.OnAppGone();
   rig.output.ForgetLog();
   Expect(rig.worker.OnApp(app::Commit{}).has_value());
-  Expect(rig.worker.OnApp(app::CreateWindow{2, "t", 64, 64}).has_value());
+  Expect(rig.worker.OnApp(app::CreateWindow{2, "t", 64, 64, 64, 64, false})
+             .has_value());
   Expect(rig.output.Log().empty());
 }
 
@@ -439,7 +459,7 @@ void TestWhatTheAppLeftUncommittedIsNeverShownWhenAWindowIsClosedAfter() {
   Rig rig;
   MakeWindow(rig.worker);
   // A window made and one destroyed, neither committed, then the app dies.
-  Apply(rig.worker, app::CreateWindow{2, "t", 64, 64});
+  Apply(rig.worker, app::CreateWindow{2, "t", 64, 64, 64, 64, false});
   Apply(rig.worker, app::DestroyWindow{1});
   rig.worker.OnAppGone();
   CloseWindowOneAfterTheAppEnded(rig);
@@ -452,8 +472,8 @@ void TestACloseAfterTheAppEndedWithTheMostChangesPendingStillRemovesTheWindow() 
     app::SetBox box;
     box.window = 1;
     box.node = 0;
-    box.width = 100;
-    box.height = 80;
+    box.item.width = 100;
+    box.item.height = 80;
     Apply(rig.worker, box);
   }
   rig.worker.OnAppGone();
@@ -578,6 +598,8 @@ int main() {
   TestTheFirstFrameIsWholeAndDrawnIntoTheFirstBuffer();
   TestTheSecondFrameGoesIntoTheOtherBufferAndTheThirdWaitsForARelease();
   TestAFrameListsTheDamageOfTheBufferItDrewInto();
+  TestAFramesDrawTimeIsTheTimeItsWorkTook();
+  TestADrawTimeIsKeptWithinItsRange();
   TestASyncIsAnsweredAtOnceWhenNothingWaits();
   TestASyncWaitsForTheFramesItsMessagesNeedAndAnswersAfterThem();
   TestAReleaseOfABufferItDoesNotHoldChangesNothing();

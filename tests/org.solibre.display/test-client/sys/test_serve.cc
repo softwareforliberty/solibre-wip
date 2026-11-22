@@ -83,7 +83,7 @@ void TestAFirstMessageThatIsNoHelloIsStatusOneWithItsLine() {
 
 void TestAHelloWithNoCommonVersionIsStatusOneWithItsLine() {
   Ends ends = MakeEnds();
-  Say(ends, app::Hello{2, 3});
+  Say(ends, app::Hello{3, 4});
   const Outcome outcome = Serving(ends);
   Expect(outcome.status == 1);
   Expect(outcome.printed == "test-client: no common version\nend\n");
@@ -91,7 +91,7 @@ void TestAHelloWithNoCommonVersionIsStatusOneWithItsLine() {
 
 void TestAPacketThatIsNoMessageIsStatusOneWithItsProblem() {
   Ends ends = MakeEnds();
-  Say(ends, app::Hello{1, 1});
+  Say(ends, app::Hello{2, 2});
   const std::array<char, 1> junk{'\xff'};
   Expect(::send(ends.worker.Get(), junk.data(), junk.size(), 0) == 1);
   const Outcome outcome = Serving(ends);
@@ -101,7 +101,7 @@ void TestAPacketThatIsNoMessageIsStatusOneWithItsProblem() {
 
 void TestACloseEndsTheClientWithStatusZeroAndReadsNoMore() {
   Ends ends = MakeEnds();
-  Say(ends, app::Hello{1, 1});
+  Say(ends, app::Hello{2, 2});
   Say(ends, app::Session{0});
   Say(ends, app::Close{1});
   Say(ends, app::Close{1});
@@ -121,7 +121,7 @@ void TestACloseEndsTheClientWithStatusZeroAndReadsNoMore() {
 
 void TestAWorkerThatHasGoneIsTheEndOfTheClientsWorkWithStatusZero() {
   Ends ends = MakeEnds();
-  Say(ends, app::Hello{1, 1});
+  Say(ends, app::Hello{2, 2});
   Say(ends, app::Session{0});
   // The client's replies to the session find nobody to read them.
   const Outcome outcome = Serving(ends);

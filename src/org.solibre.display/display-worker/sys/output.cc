@@ -1,6 +1,7 @@
 #include "sys/output.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -168,6 +169,12 @@ void Output::Draw(BufferId buffer, const DrawList &list, const Region &region) {
   if (PixelTarget *target = buffers_->Target(buffer)) {
     renderer_.Render(list, region, *target);
   }
+}
+
+std::int64_t Output::Now() {
+  return std::chrono::duration_cast<std::chrono::microseconds>(
+             std::chrono::steady_clock::now().time_since_epoch())
+      .count();
 }
 
 }  // namespace solibre::display

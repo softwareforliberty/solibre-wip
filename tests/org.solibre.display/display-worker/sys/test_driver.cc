@@ -168,7 +168,7 @@ struct Rig {
   }
 
   void Join() const {
-    SendTo(app.peer.Get(), app::Hello{1, 1});
+    SendTo(app.peer.Get(), app::Hello{2, 2});
     SendTo(app.peer.Get(), app::Join{3});
   }
 };
@@ -274,7 +274,7 @@ void TestAProblemOfTheAppEndsTheWorkerWithTwo() {
 void TestAnAppRuleBrokenAfterTheJoinEndsTheWorkerWithTwo() {
   Rig rig;
   rig.BeginAndJoin();
-  SendTo(rig.app.peer.Get(), app::NodeAdd{1, 5, 0, app::NodeKind::kBox});
+  SendTo(rig.app.peer.Get(), app::NodeAdd{1, 5, 0, app::NodeKind::kBox, 0, 0});
   rig.ExpectTheAppEndsTheWorker();
 }
 
@@ -292,7 +292,7 @@ void TestPacketsBeforeTheJoinAreSkippedUndecoded() {
 void TestTheWorkerEndsWithZeroWhenItsAppIsGoneAndItsLastWindowIsClosed() {
   Rig rig;
   rig.BeginAndJoin();
-  SendTo(rig.app.peer.Get(), app::CreateWindow{1, "t", 100, 80});
+  SendTo(rig.app.peer.Get(), app::CreateWindow{1, "t", 100, 80, 64, 64, false});
   SendTo(rig.app.peer.Get(), app::Commit{});
   // A peer that closes with the worker's `hello` and `session` unread would
   // reset the connection and lose what it sent.

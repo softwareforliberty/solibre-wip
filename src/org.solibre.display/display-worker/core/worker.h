@@ -14,6 +14,7 @@
 #include "app_session.h"
 #include "core_session.h"
 #include "drawing/theme.h"
+#include "layout.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "regions.h"
@@ -60,6 +61,8 @@ class Worker {
   struct Shown {
     WindowBuffers buffers;
     bool dirty = false;
+    /// The committed tree's layout, which is what is drawn.
+    Layout layout;
   };
   // NOLINTEND(misc-non-private-member-variables-in-classes)
 

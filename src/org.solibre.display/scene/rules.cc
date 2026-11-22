@@ -84,6 +84,8 @@ std::string_view Describe(Rule rule) {
       return "text of a window is more than 256 KiB";
     case Rule::kTooManyMotions:
       return "more than 256 transitions and animations in a window";
+    case Rule::kUnknownRole:
+      return "role is not an accessibility role";
     case Rule::kCount:
       break;
   }
@@ -167,6 +169,10 @@ Check CheckFieldText(std::string_view text, std::size_t max_length) {
                kContinuationTag;
       }));
   return Require(code_points <= max_length, Rule::kFieldTextTooLong);
+}
+
+Check CheckRole(std::string_view role) {
+  return Require(role.empty() || IsAccessibilityRole(role), Rule::kUnknownRole);
 }
 
 Check CheckText(std::string_view text) {

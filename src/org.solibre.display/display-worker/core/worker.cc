@@ -1,5 +1,6 @@
 #include "worker.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -16,6 +17,7 @@
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
+#include "layout.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene_draw.h"
@@ -31,6 +33,19 @@ namespace worker = protocol::worker;
 
 std::unexpected<std::string> Problem(std::string text) {
   return std::unexpected(std::move(text));
+}
+
+// The layout of a window's committed tree in its content box.
+Layout LayOutWindow(const Tree &tree) {
+  return LayOut(tree, {static_cast<double>(tree.Width()),
+                       static_cast<double>(tree.Height())});
+}
+
+// The microseconds from `started` to `finished`, kept in `draw-time`'s range.
+std::uint32_t DrawTime(std::int64_t started, std::int64_t finished) {
+  constexpr std::int64_t kLongest = 10000000;
+  return static_cast<std::uint32_t>(
+      std::clamp<std::int64_t>(finished - started, 0, kLongest));
 }
 
 worker::Hello OurHello() { return {worker::kMinVersion, worker::kMaxVersion}; }
@@ -100,8 +115,9 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
   if (window == nullptr || app_gone_) {
     return;
   }
+  const Layout &layout = shown_.at(pointer.window).layout;
   for (const app::Region &event :
-       regions_.OnPointer(pointer.window, window->tree, pointer)) {
+       regions_.OnPointer(pointer.window, window->tree, layout, pointer)) {
     ToApp(event);
   }
 }
@@ -229,8 +245,12 @@ void Worker::Commit() {
   }
   for (const ChangedWindow &changed : result.changed) {
     Shown &shown = shown_.at(changed.id);
+    const Tree &tree = trees_.Committed(changed.id)->tree;
+    Layout laid = LayOutWindow(tree);
     shown.buffers.Damage(
-        ChangeDamage(changed, scale_).Intersect(shown.buffers.Size()));
+        ChangeDamage(changed, shown.layout, tree, laid, tree, scale_)
+            .Intersect(shown.buffers.Size()));
+    shown.layout = std::move(laid);
     shown.dirty = true;
   }
   Flush();
@@ -271,8 +291,8 @@ void Worker::Show(WindowId id, const Window &window) {
   Announce(Described(id, window));
   Shown &shown =
       shown_
-          .emplace(id,
-                   Shown{WindowBuffers(BufferSize(window.tree, scale_)), false})
+          .emplace(id, Shown{WindowBuffers(BufferSize(window.tree, scale_)),
+                             false, LayOutWindow(window.tree)})
           .first->second;
   if (MakeBuffers(id, shown)) {
     shown.dirty = true;
@@ -323,8 +343,9 @@ bool Worker::Draw(WindowId id, Shown &shown) {
   if (region.Empty()) {
     return true;
   }
+  const std::int64_t started = output_->Now();
   DrawList list;
-  DrawWindow(list, trees_.Committed(id)->tree, theme_, variant_,
+  DrawWindow(list, trees_.Committed(id)->tree, shown.layout, theme_, variant_,
              output_->Shaper(), scale_);
   const BufferId buffer = shown.buffers.IdOf(*slot);
   output_->Draw(buffer, list, region);
@@ -334,6 +355,7 @@ bool Worker::Draw(WindowId id, Shown &shown) {
   for (const PixelRect &rect : region.Rects()) {
     frame.damage.push_back({rect.x, rect.y, rect.width, rect.height});
   }
+  frame.draw_time = DrawTime(started, output_->Now());
   output_->ToCore(frame);
   shown.buffers.Held(*slot);
   return true;
@@ -372,7 +394,8 @@ void Worker::Reshow(bool rescale) {
     const Window &window = *trees_.Committed(id);
     if (rescale) {
       DropBuffers(shown);
-      shown = Shown{WindowBuffers(BufferSize(window.tree, scale_)), false};
+      shown = Shown{WindowBuffers(BufferSize(window.tree, scale_)), false,
+                    std::move(shown.layout)};
     } else {
       shown.buffers.ReleaseAll();
     }

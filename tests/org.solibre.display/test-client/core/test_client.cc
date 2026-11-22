@@ -1,4 +1,4 @@
-// Covers: scene-workers R49, R50
+// Covers: scene-workers R49, R50; toolkit-demo R9, R65
 //
 // The test client: the window it makes, how it answers its worker's session,
 // and what a click, a key and a close do to its count, its field and its
@@ -67,7 +67,7 @@ Client Fresh() { return {"Notes", kSwatchFd}; }
 // message's needs.
 Client Notes() {
   Client client = Fresh();
-  Expect(!client.Handle(app::Hello{1, 1}).exit.has_value());
+  Expect(!client.Handle(app::Hello{2, 2}).exit.has_value());
   return client;
 }
 
@@ -95,6 +95,10 @@ void TestTheWindowIsCreatedWithItsTitleAndSizeAndCommitted() {
   Expect(create.at(0).title == "Notes");
   Expect(create.at(0).width == 320);
   Expect(create.at(0).height == 200);
+  // Fixed in size, with its size as the minimum (R9).
+  Expect(!create.at(0).resizable);
+  Expect(create.at(0).min_width == 320);
+  Expect(create.at(0).min_height == 200);
   Expect(std::holds_alternative<app::CreateWindow>(window.front()));
   Expect(EndsWithCommit(window));
   Expect(Of<app::Commit>(window).size() == 1);
@@ -102,8 +106,35 @@ void TestTheWindowIsCreatedWithItsTitleAndSizeAndCommitted() {
 
 void TestTheRootIsFilledWithTheCardsFill() {
   const auto root = ForNode<app::SetBox>(Notes().Window(), 0);
-  Expect(root.fill == "card.fill");
+  Expect(root.container.fill == "card.fill");
   Expect(root.window == 1);
+}
+
+// R9: every box is placed as version 1 did, under a root that is `none`.
+void TestEveryBoxIsPlacedUnderARootOfDirectionNone() {
+  const std::vector<ClientMessage> window = Notes().Window();
+  const auto root = ForNode<app::SetBox>(window, 0);
+  Expect(root.direction == app::Direction::kNone);
+  for (const std::uint32_t node : {d::kButton, d::kField}) {
+    const auto box = ForNode<app::SetBox>(window, node);
+    Expect(box.direction == app::Direction::kNone);
+    Expect(box.item.width >= 0 && box.item.height >= 0);
+  }
+  // Nothing else of version 2 is set: every message keeps its defaults.
+  Expect(root.item.opacity == 255 && root.item.shrink == 1);
+  Expect(root.item.max_width == -1);
+}
+
+// R9: each `ping` is answered with its `pong`.
+void TestEachPingIsAnsweredWithItsPong() {
+  Client client = Notes();
+  for (const std::uint32_t serial : {0U, 1U, 0xFFFFFFFFU}) {
+    const ClientStep step = client.Handle(app::Ping{serial});
+    Expect(step.send.size() == 1);
+    Expect(!step.exit.has_value());
+    const auto pongs = Of<app::Pong>(step.send);
+    Expect(pongs.size() == 1 && pongs.at(0).serial == serial);
+  }
 }
 
 void TestEachNodesParentIsAddedBeforeIt() {
@@ -124,10 +155,10 @@ void TestEachNodesParentIsAddedBeforeIt() {
 void TestTheHeadingGreetsFromTheTitle() {
   const auto heading = ForNode<app::SetText>(Notes().Window(), d::kHeading);
   Expect(heading.text == "Hello from Notes");
-  Expect(heading.x == 16);
-  Expect(heading.y == 16);
-  Expect(heading.width == 288);
-  Expect(heading.height == 24);
+  Expect(heading.item.x == 16);
+  Expect(heading.item.y == 16);
+  Expect(heading.item.width == 288);
+  Expect(heading.item.height == 24);
   Expect(heading.font == "font.body");
   Expect(heading.colour == "text.title");
 }
@@ -135,21 +166,21 @@ void TestTheHeadingGreetsFromTheTitle() {
 void TestTheButtonIsABoxWithACentredLabelAndARegionOfItsBox() {
   const std::vector<ClientMessage> window = Notes().Window();
   const auto button = ForNode<app::SetBox>(window, d::kButton);
-  Expect(button.x == 16);
-  Expect(button.y == 56);
-  Expect(button.width == 120);
-  Expect(button.height == 36);
-  Expect(button.fill == "button.fill");
-  Expect(button.radius == "button.radius");
+  Expect(button.item.x == 16);
+  Expect(button.item.y == 56);
+  Expect(button.item.width == 120);
+  Expect(button.item.height == 36);
+  Expect(button.container.fill == "button.fill");
+  Expect(button.container.radius == "button.radius");
   const auto label = ForNode<app::SetText>(window, d::kButtonText);
   Expect(label.text == "Click");
   Expect(label.align == app::TextAlign::kCentre);
-  Expect(label.width == 120);
-  Expect(label.height == 36);
+  Expect(label.item.width == 120);
+  Expect(label.item.height == 36);
   Expect(label.colour == "button.text");
   const auto region = ForNode<app::SetRegion>(window, d::kButtonRegion);
-  Expect(region.x == 16);
-  Expect(region.width == 120);
+  Expect(region.item.x == 16);
+  Expect(region.item.width == 120);
 }
 
 void TestTheLabelIsTheButtonsChildAndTheRegionTheRootsChild() {
@@ -167,42 +198,42 @@ void TestTheLabelIsTheButtonsChildAndTheRegionTheRootsChild() {
 void TestTheCountReadsClicksAndItsTextIsSecondary() {
   const auto count = ForNode<app::SetText>(Notes().Window(), d::kCount);
   Expect(count.text == "Clicks: 0");
-  Expect(count.x == 152);
-  Expect(count.y == 62);
-  Expect(count.width == 152);
-  Expect(count.height == 24);
+  Expect(count.item.x == 152);
+  Expect(count.item.y == 62);
+  Expect(count.item.width == 152);
+  Expect(count.item.height == 24);
   Expect(count.colour == "text.secondary");
 }
 
 // The field's text node is at (8, 6) of 272 by 24, in the body colour.
 void ExpectTheFieldsTextPlace(const app::SetText &text) {
-  Expect(text.x == 8);
-  Expect(text.y == 6);
-  Expect(text.width == 272);
-  Expect(text.height == 24);
+  Expect(text.item.x == 8);
+  Expect(text.item.y == 6);
+  Expect(text.item.width == 272);
+  Expect(text.item.height == 24);
   Expect(text.colour == "text.body");
 }
 
 void TestTheFieldIsABorderedBoxWithItsTypedTextBelow() {
   const std::vector<ClientMessage> window = Notes().Window();
   const auto field = ForNode<app::SetBox>(window, d::kField);
-  Expect(field.x == 16);
-  Expect(field.y == 108);
-  Expect(field.width == 288);
-  Expect(field.height == 36);
-  Expect(field.fill == "field.fill");
-  Expect(field.border == "field.border");
-  Expect(field.border_width == 1);
-  Expect(field.radius == "field.radius");
+  Expect(field.item.x == 16);
+  Expect(field.item.y == 108);
+  Expect(field.item.width == 288);
+  Expect(field.item.height == 36);
+  Expect(field.container.fill == "field.fill");
+  Expect(field.container.border == "field.border");
+  Expect(field.container.border_width == 1);
+  Expect(field.container.radius == "field.radius");
   ExpectTheFieldsTextPlace(ForNode<app::SetText>(window, d::kFieldText));
 }
 
 void TestTheSwatchBorrowsItsDescriptorAndHasItsPixelSize() {
   const auto swatch = ForNode<app::SetSurfaceOut>(Notes().Window(), d::kSwatch);
-  Expect(swatch.x == 240);
-  Expect(swatch.y == 152);
-  Expect(swatch.width == 64);
-  Expect(swatch.height == 32);
+  Expect(swatch.item.x == 240);
+  Expect(swatch.item.y == 152);
+  Expect(swatch.item.width == 64);
+  Expect(swatch.item.height == 32);
   Expect(swatch.pixels.fd == kSwatchFd);
   Expect(swatch.pixels.bytes == 64 * 32 * 4);
   Expect(swatch.pixel_width == 64);
@@ -249,7 +280,7 @@ void TestALaterSessionJoinsWithItsNumberAndMakesTheWindowAgainAsItIs() {
   Expect(Of<app::Join>(step.send).at(0).session == 2);
   Expect(ForNode<app::SetText>(step.send, d::kCount).text == "Clicks: 3");
   Expect(ForNode<app::SetText>(step.send, d::kFieldText).text == "ab");
-  Expect(ForNode<app::SetBox>(step.send, d::kButton).fill ==
+  Expect(ForNode<app::SetBox>(step.send, d::kButton).container.fill ==
          "button.fill.pressed");
   Expect(Of<app::CreateWindow>(step.send).size() == 1);
   Expect(EndsWithCommit(step.send));
@@ -261,7 +292,7 @@ void TestAClickedButtonAddsOneToTheCountAndCommitsTheCountAndTheFillTogether() {
   Expect(client.Clicks() == 1);
   Expect(step.send.size() == 3);
   Expect(ForNode<app::SetText>(step.send, d::kCount).text == "Clicks: 1");
-  Expect(ForNode<app::SetBox>(step.send, d::kButton).fill ==
+  Expect(ForNode<app::SetBox>(step.send, d::kButton).container.fill ==
          "button.fill.pressed");
   Expect(EndsWithCommit(step.send));
   Expect(Of<app::Commit>(step.send).size() == 1);
@@ -273,11 +304,12 @@ void TestTheFillGoesBackAfterAnotherClick() {
   const ClientStep second = client.Handle(Click());
   Expect(client.Clicks() == 2);
   Expect(ForNode<app::SetText>(second.send, d::kCount).text == "Clicks: 2");
-  Expect(ForNode<app::SetBox>(second.send, d::kButton).fill == "button.fill");
+  Expect(ForNode<app::SetBox>(second.send, d::kButton).container.fill ==
+         "button.fill");
   // The button box is set whole: its place and look are as at the start.
   const auto button = ForNode<app::SetBox>(second.send, d::kButton);
-  Expect(button.x == 16);
-  Expect(button.radius == "button.radius");
+  Expect(button.item.x == 16);
+  Expect(button.container.radius == "button.radius");
 }
 
 void TestOnlyAClickOfTheButtonsRegionInItsWindowCounts() {
@@ -392,7 +424,7 @@ void TestACloseOfAnotherWindowIsIgnored() {
 
 void TestAHelloOfACommonVersionIsAnsweredWithNothing() {
   Client client = Notes();
-  const ClientStep step = client.Handle(app::Hello{1, 1});
+  const ClientStep step = client.Handle(app::Hello{2, 2});
   Expect(step.send.empty());
   Expect(!step.exit.has_value());
 }
@@ -419,12 +451,12 @@ void TestTheFirstMessageMustBeAHelloOfACommonVersion() {
   Expect(step.exit == std::optional<int>(1));
   Expect(step.problem == "no common version");
   Client good = Fresh();
-  Expect(!good.Handle(app::Hello{1, 1}).exit.has_value());
+  Expect(!good.Handle(app::Hello{2, 2}).exit.has_value());
 }
 
 void TestOnlyTheFirstMessageHasToBeAHello() {
   Client client = Fresh();
-  Expect(!client.Handle(app::Hello{1, 1}).exit.has_value());
+  Expect(!client.Handle(app::Hello{2, 2}).exit.has_value());
   Expect(!client.Handle(app::Focus{1, true}).exit.has_value());
 }
 
@@ -460,6 +492,8 @@ int main() {
   TestTheTitleIsOneArgumentOfOneToSixtyFourBytes();
   TestTheWindowIsCreatedWithItsTitleAndSizeAndCommitted();
   TestTheRootIsFilledWithTheCardsFill();
+  TestEveryBoxIsPlacedUnderARootOfDirectionNone();
+  TestEachPingIsAnsweredWithItsPong();
   TestEachNodesParentIsAddedBeforeIt();
   TestTheHeadingGreetsFromTheTitle();
   TestTheButtonIsABoxWithACentredLabelAndARegionOfItsBox();

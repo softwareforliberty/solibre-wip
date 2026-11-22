@@ -1,5 +1,5 @@
 // The app interface: an app and its scene worker (scene-workers R1).
-interface "app" version=1 max-size=16384 {
+interface "app" version=2 max-size=16384 {
   side "app"
   side "worker"
 
@@ -8,15 +8,101 @@ interface "app" version=1 max-size=16384 {
     value "text" 1
     value "surface" 2
     value "region" 3
+    value "button" 4
+    value "field" 5
+    value "scroll" 6
+    value "list" 7
   }
   enum "text-align" {
     value "start" 0
     value "centre" 1
+    value "end" 2
   }
   enum "region-kind" {
     value "pressed" 0
     value "released" 1
     value "clicked" 2
+  }
+
+  enum "direction" {
+    value "none" 0
+    value "row" 1
+    value "column" 2
+  }
+  enum "justify" {
+    value "start" 0
+    value "centre" 1
+    value "end" 2
+    value "space-between" 3
+  }
+  enum "align" {
+    value "start" 0
+    value "centre" 1
+    value "end" 2
+    value "stretch" 3
+  }
+  enum "align-self" {
+    value "auto" 0
+    value "start" 1
+    value "centre" 2
+    value "end" 3
+    value "stretch" 4
+  }
+  // `Wrap` is a name the generator reserves, so the enum is `text-wrap`.
+  enum "text-wrap" {
+    value "none" 0
+    value "words" 1
+  }
+  enum "overflow" {
+    value "clip" 0
+    value "ellipsis" 1
+  }
+  enum "property" {
+    value "fill" 0
+    value "border" 1
+    value "colour" 2
+    value "opacity" 3
+    value "offset" 4
+  }
+  enum "easing" {
+    value "linear" 0
+    value "ease-in" 1
+    value "ease-out" 2
+    value "ease-in-out" 3
+  }
+
+  // The common and item properties of every kind. A length of -1 is `auto`
+  // (`width`, `height`) or `none` (`max-`), and each starts at its Scene
+  // nodes default, so no producer sets the wire defaults by hand.
+  struct "item" {
+    field "role" "string" max=32
+    field "label" "string" max=256
+    field "opacity" "u8" default=255
+    field "offset-x" "string" max=16
+    field "offset-y" "string" max=16
+    field "x" "i32" min=0 max=8192
+    field "y" "i32" min=0 max=8192
+    field "width" "i32" min=-1 max=8192 default=-1
+    field "height" "i32" min=-1 max=8192 default=-1
+    field "min-width" "i32" min=0 max=8192
+    field "min-height" "i32" min=0 max=8192
+    field "max-width" "i32" min=-1 max=8192 default=-1
+    field "max-height" "i32" min=-1 max=8192 default=-1
+    field "grow" "u16" max=1000
+    field "shrink" "u16" max=1000 default=1
+    field "align-self" "enum" of="align-self"
+  }
+  // What a container (box, button, scroll, list, field) draws and pads.
+  struct "container" {
+    field "fill" "string" max=64
+    field "border" "string" max=64
+    field "border-width" "u8" min=0 max=64
+    field "radius" "string" max=64
+    field "clip" "bool"
+    field "padding-top" "string" max=64
+    field "padding-right" "string" max=64
+    field "padding-bottom" "string" max=64
+    field "padding-left" "string" max=64
   }
 
   message "session" id=1 from="worker" {
@@ -30,6 +116,9 @@ interface "app" version=1 max-size=16384 {
     field "title" "string" min=1 max=128
     field "width" "i32" min=64 max=4096
     field "height" "i32" min=64 max=4096
+    field "min-width" "i32" min=64 max=4096
+    field "min-height" "i32" min=64 max=4096
+    field "resizable" "bool"
   }
   message "destroy-window" id=4 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -39,45 +128,35 @@ interface "app" version=1 max-size=16384 {
     field "node" "u32" min=0 max=2147483647
     field "parent" "u32" min=0 max=2147483647
     field "kind" "enum" of="node-kind"
+    field "row" "u32" min=0 max=999999
+    field "before" "u32" min=0 max=2147483647
   }
   message "set-box" id=6 from="app" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
-    field "x" "i32" min=0 max=8192
-    field "y" "i32" min=0 max=8192
-    field "width" "i32" min=0 max=8192
-    field "height" "i32" min=0 max=8192
-    field "role" "string" max=32
-    field "label" "string" max=256
-    field "fill" "string" max=64
-    field "border" "string" max=64
-    field "border-width" "u8" min=0 max=64
-    field "radius" "string" max=64
-    field "clip" "bool"
+    field "item" "struct" of="item"
+    field "container" "struct" of="container"
+    field "direction" "enum" of="direction"
+    field "justify" "enum" of="justify"
+    field "align" "enum" of="align"
+    field "gap" "string" max=64
   }
   message "set-text" id=7 from="app" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
-    field "x" "i32" min=0 max=8192
-    field "y" "i32" min=0 max=8192
-    field "width" "i32" min=0 max=8192
-    field "height" "i32" min=0 max=8192
-    field "role" "string" max=32
-    field "label" "string" max=256
-    field "text" "string" max=1024
+    field "item" "struct" of="item"
+    field "text" "string" max=4096
     field "font" "string" max=64
     field "colour" "string" max=64
     field "align" "enum" of="text-align"
+    field "wrap" "enum" of="text-wrap"
+    field "max-lines" "u16" max=1000
+    field "overflow" "enum" of="overflow"
   }
   message "set-surface" id=8 from="app" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
-    field "x" "i32" min=0 max=8192
-    field "y" "i32" min=0 max=8192
-    field "width" "i32" min=0 max=8192
-    field "height" "i32" min=0 max=8192
-    field "role" "string" max=32
-    field "label" "string" max=256
+    field "item" "struct" of="item"
     field "pixels" "memfd" max=17301504
     field "pixel-width" "u32" min=1 max=2048
     field "pixel-height" "u32" min=1 max=2048
@@ -86,12 +165,7 @@ interface "app" version=1 max-size=16384 {
   message "set-region" id=9 from="app" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
-    field "x" "i32" min=0 max=8192
-    field "y" "i32" min=0 max=8192
-    field "width" "i32" min=0 max=8192
-    field "height" "i32" min=0 max=8192
-    field "role" "string" max=32
-    field "label" "string" max=256
+    field "item" "struct" of="item"
   }
   message "node-remove" id=10 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -116,5 +190,95 @@ interface "app" version=1 max-size=16384 {
   }
   message "close" id=15 from="worker" {
     field "window" "u32" min=1 max=2147483647
+  }
+  message "set-button" id=16 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "item" "struct" of="item"
+    field "container" "struct" of="container"
+    field "direction" "enum" of="direction"
+    field "justify" "enum" of="justify"
+    field "align" "enum" of="align"
+    field "gap" "string" max=64
+    field "enabled" "bool"
+  }
+  message "set-scroll" id=17 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "item" "struct" of="item"
+    field "container" "struct" of="container"
+  }
+  message "set-list" id=18 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "item" "struct" of="item"
+    field "container" "struct" of="container"
+    field "rows" "u32" min=0 max=1000000
+    field "row-height" "i32" min=1 max=1024
+  }
+  // The whole container, whose `clip` the worker ignores: a field is always
+  // clipped, and the toolkit sends it true.
+  message "set-field" id=19 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "item" "struct" of="item"
+    field "container" "struct" of="container"
+    field "text" "string" max=1024
+    field "placeholder" "string" max=256
+    field "font" "string" max=64
+    field "colour" "string" max=64
+    field "max-length" "u16" min=1 max=1024
+    field "enabled" "bool"
+    field "seen" "u32"
+  }
+  message "set-transition" id=20 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "property" "enum" of="property"
+    field "duration" "string" max=64
+    field "easing" "enum" of="easing"
+  }
+  message "animate" id=21 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "property" "enum" of="property"
+    field "from" "string" max=64
+    field "to" "string" max=64
+    field "duration" "string" max=64
+    field "easing" "enum" of="easing"
+    field "repeat" "u16" max=1000
+    field "alternate" "bool"
+  }
+  message "stop-animation" id=22 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "property" "enum" of="property"
+  }
+  message "pong" id=23 from="app" {
+    field "serial" "u32"
+  }
+  message "edited" id=24 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "serial" "u32"
+    field "text" "string" max=1024
+  }
+  message "submitted" id=25 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+  }
+  message "rows-wanted" id=26 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "first" "u32" max=999999
+    field "last" "u32" max=999999
+  }
+  message "resized" id=27 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "width" "i32" min=64 max=4096
+    field "height" "i32" min=64 max=4096
+  }
+  message "ping" id=28 from="worker" {
+    field "serial" "u32"
   }
 }

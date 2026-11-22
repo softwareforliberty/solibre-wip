@@ -221,8 +221,9 @@ class KeptScreen {
 class Core {
  public:
   Core(DeviceClient &devices, ProcessClient &processes, Screen &screen,
-       int screen_fd, DisplayModel &model, WorkerChannels &channels,
-       int app_listener, Input &input, kit::EventLoop &loop)
+       int screen_fd, DisplayModel &model, FrameStats &stats,
+       WorkerChannels &channels, int app_listener, Input &input,
+       kit::EventLoop &loop)
       : devices_(devices),
         processes_(processes),
         screen_(screen),
@@ -232,7 +233,8 @@ class Core {
         app_listener_(app_listener),
         input_(input),
         loop_(loop),
-        pump_(model, stats_) {}
+        stats_(stats),
+        pump_(model, stats) {}
 
   /// Watches the descriptors, shows the first frame and starts the first test
   /// client (R20); the errno of a `Watch` that failed.
@@ -523,7 +525,7 @@ class Core {
   Input &input_;
   kit::EventLoop &loop_;
   CpuRenderer renderer_;
-  FrameStats stats_;
+  FrameStats &stats_;
   FramePump pump_;
   std::optional<std::string> failure_;
 };
@@ -690,10 +692,12 @@ std::optional<std::string> RunOn(DeviceClient &devices,
   WorkerChannels channels(
       processes, **loop, std::move(inputs.parcel),
       RuntimePlaces{WorkersFolder(), CoreFolder(), WindowsFile()});
-  DisplayModel model(geometry, std::move(theme), fonts, channels, channels);
+  FrameStats stats;
+  DisplayModel model(geometry, std::move(theme), fonts, channels, channels,
+                     stats);
   channels.SetEvents(model);
   model.SetStartup(std::move(inputs.startup));
-  Core core(devices, processes, screen, kept.Fd(), model, channels,
+  Core core(devices, processes, screen, kept.Fd(), model, stats, channels,
             app_listener, **input, **loop);
   if (const auto started = core.Start(); !started) {
     return FatalMessage("event loop", Reason(started.error()));

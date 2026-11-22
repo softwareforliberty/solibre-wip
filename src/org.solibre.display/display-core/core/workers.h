@@ -137,6 +137,8 @@ class WorkerState {
   void Returned(std::uint32_t buffer, std::unique_ptr<PixelLease> lease);
 
   /// How many buffers the worker holds, whichever window they belong to.
+  /// The area in pixels of a buffer the worker made, 0 for any other.
+  [[nodiscard]] std::int64_t BufferPixels(std::uint32_t buffer) const;
   [[nodiscard]] std::size_t BufferCount() const { return buffers_.size(); }
 
   /// The worker's process: its pid once the helper has replied (0 before),
@@ -156,6 +158,7 @@ class WorkerState {
  private:
   enum class State { kFree, kPending, kShown };
   struct Buffer {
+    std::int64_t pixels = 0;
     std::uint32_t window = 0;
     State state = State::kFree;
     std::unique_ptr<PixelLease> lease;

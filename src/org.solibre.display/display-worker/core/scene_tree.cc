@@ -1,6 +1,7 @@
 #include "scene_tree.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -8,7 +9,6 @@
 #include <optional>
 #include <set>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -17,11 +17,13 @@
 #include "protocol/app.h"
 #include "scene/limits.h"
 #include "scene/rules.h"
+#include "scene/values.h"
 
 namespace solibre::display {
 namespace {
 
 using protocol::app::NodeKind;
+using protocol::app::Property;
 
 using scene::kBytesPerPixel;
 using scene::kMaxStridePadding;
@@ -38,53 +40,192 @@ std::unexpected<std::string> Broke(scene::Rule rule) {
 
 std::string Number(std::uint32_t value) { return std::to_string(value); }
 
-// The node's drawing: everything that shows, which role, label and the links
-// to its parent and children don't.
-// A node's place and size, from the message that sets them.
+// The scene rules' name for a kind of node.
+scene::Kind RuleKind(NodeKind kind) {
+  switch (kind) {
+    case NodeKind::kBox:
+      return scene::Kind::kBox;
+    case NodeKind::kText:
+      return scene::Kind::kText;
+    case NodeKind::kSurface:
+      return scene::Kind::kSurface;
+    case NodeKind::kRegion:
+      return scene::Kind::kRegion;
+    case NodeKind::kButton:
+      return scene::Kind::kButton;
+    case NodeKind::kField:
+      return scene::Kind::kField;
+    case NodeKind::kScroll:
+      return scene::Kind::kScroll;
+    case NodeKind::kList:
+      return scene::Kind::kList;
+  }
+  return scene::Kind::kBox;
+}
+
+// A node of that kind with every property at its starting value.
+Props StartingProps(NodeKind kind) {
+  switch (kind) {
+    case NodeKind::kBox:
+      return BoxProps{};
+    case NodeKind::kText:
+      return TextProps{};
+    case NodeKind::kSurface:
+      return SurfaceProps{};
+    case NodeKind::kRegion:
+      return RegionProps{};
+    case NodeKind::kButton:
+      return ButtonProps{};
+    case NodeKind::kField:
+      return FieldProps{};
+    case NodeKind::kScroll:
+      return ScrollProps{};
+    case NodeKind::kList:
+      return ListProps{};
+  }
+  return BoxProps{};
+}
+
+// An offset, parsed; an empty one is the property's default, 0.
+std::expected<scene::Offset, std::string> ParseOffsetOrDefault(
+    const std::string &text, const char *property) {
+  if (text.empty()) {
+    return scene::Offset{};
+  }
+  auto parsed = scene::ParseOffset(text);
+  if (!parsed) {
+    return Problem(std::string(property) + ": " + parsed.error());
+  }
+  return *parsed;
+}
+
+// The item's properties, parsed, or the problem with them.
+std::expected<Item, std::string> ParseItem(const protocol::app::Item &wire) {
+  if (const auto role = scene::CheckRole(wire.role); !role) {
+    return Broke(role.error());
+  }
+  const scene::ItemBounds bounds{wire.min_width, wire.max_width,
+                                 wire.min_height, wire.max_height};
+  if (const auto fits = scene::CheckItem(bounds); !fits) {
+    return Broke(fits.error());
+  }
+  auto offset_x = ParseOffsetOrDefault(wire.offset_x, "offset-x");
+  if (!offset_x) {
+    return Problem(offset_x.error());
+  }
+  auto offset_y = ParseOffsetOrDefault(wire.offset_y, "offset-y");
+  if (!offset_y) {
+    return Problem(offset_y.error());
+  }
+  Item item;
+  item.role = wire.role;
+  item.label = wire.label;
+  item.opacity = wire.opacity;
+  item.offset_x = *offset_x;
+  item.offset_y = *offset_y;
+  item.x = wire.x;
+  item.y = wire.y;
+  item.width = wire.width;
+  item.height = wire.height;
+  item.min_width = wire.min_width;
+  item.min_height = wire.min_height;
+  item.max_width = wire.max_width;
+  item.max_height = wire.max_height;
+  item.grow = wire.grow;
+  item.shrink = wire.shrink;
+  item.align_self = wire.align_self;
+  return item;
+}
+
+// A spacing, parsed, or the problem with it, named for the property; an empty
+// one is the property's default, 0.
+std::expected<scene::Quantity, std::string> ParseSpace(const std::string &text,
+                                                       const char *property) {
+  if (text.empty()) {
+    return scene::Quantity{};
+  }
+  auto parsed = scene::ParseSpacing(text);
+  if (!parsed) {
+    return Problem(std::string(property) + ": " + parsed.error());
+  }
+  return *parsed;
+}
+
+// A container's properties, parsed, or the problem with them.
+std::expected<Container, std::string> ParseContainer(
+    const protocol::app::Container &wire) {
+  Container container;
+  container.fill = wire.fill;
+  container.border = wire.border;
+  container.border_width = wire.border_width;
+  container.radius = wire.radius;
+  container.clip = wire.clip;
+  const std::array<std::pair<const std::string *, scene::Quantity *>, 4> sides{
+      {{&wire.padding_top, &container.padding.top},
+       {&wire.padding_right, &container.padding.right},
+       {&wire.padding_bottom, &container.padding.bottom},
+       {&wire.padding_left, &container.padding.left}}};
+  for (const auto &[text, into] : sides) {
+    auto parsed = ParseSpace(*text, "padding");
+    if (!parsed) {
+      return Problem(parsed.error());
+    }
+    *into = *parsed;
+  }
+  return container;
+}
+
+// A box's or button's flexible layout, parsed, or the problem with it.
 template <typename Message>
-void Place(Node &node, const Message &m) {
-  node.x = m.x;
-  node.y = m.y;
-  node.width = m.width;
-  node.height = m.height;
+std::expected<Flex, std::string> ParseFlex(const Message &m) {
+  auto gap = ParseSpace(m.gap, "gap");
+  if (!gap) {
+    return Problem(gap.error());
+  }
+  return Flex{m.direction, m.justify, m.align, *gap};
 }
 
-// A node's role and label, from the message that sets them.
-template <typename Message>
-void Name(Node &node, const Message &m) {
-  node.role = m.role;
-  node.label = m.label;
+// The bytes of text a node holds, which a window's limit counts.
+std::size_t TextBytesOf(const Node &node) {
+  if (const auto *text = std::get_if<TextProps>(&node.props)) {
+    return text->text.size();
+  }
+  if (const auto *field = std::get_if<FieldProps>(&node.props)) {
+    return field->text.size() + field->placeholder.size();
+  }
+  return 0;
 }
 
-bool SameDrawing(const Node &a, const Node &b) {
-  const auto drawn = [](const Node &node) {
-    return std::tie(node.kind, node.x, node.y, node.width, node.height,
-                    node.fill, node.border, node.border_width, node.radius,
-                    node.clip, node.text, node.font, node.colour, node.align,
-                    node.pixels, node.pixel_width, node.pixel_height);
-  };
-  return drawn(a) == drawn(b);
+std::size_t MotionsOf(const Node &node) {
+  return node.transitions.size() + node.animations.size();
 }
 
-// Whether a node's change moves or re-clips what lies below it.
-bool ShiftsChildren(const Node &was, const Node &is) {
-  const bool resized = was.width != is.width || was.height != is.height;
-  return was.x != is.x || was.y != is.y || was.clip != is.clip ||
-         ((was.clip || is.clip) && resized);
+// What a window's tree holds, which each change is checked against.
+scene::WindowCounts CountsOf(const Tree &tree) {
+  scene::WindowCounts counts;
+  counts.nodes = tree.Size();
+  for (const NodeId id : tree.Ids()) {
+    const Node &node = *tree.Find(id);
+    counts.text_bytes += TextBytesOf(node);
+    counts.motions += MotionsOf(node);
+  }
+  return counts;
 }
 
-// The box of a node of a tree, or an empty one for a node that isn't there.
-UnitRect BoxIn(const Tree &tree, NodeId id) {
-  return tree.BoxOf(id).value_or(UnitRect{});
+// Changes a count by a size that was and a size that is.
+void Replace(std::size_t &count, std::size_t was, std::size_t is) {
+  count = count - was + is;
+}
+
+// A size that grows: how many bytes more.
+std::size_t Added(std::size_t was, std::size_t is) {
+  return is > was ? is - was : 0;
 }
 
 }  // namespace
 
 Tree::Tree(int width, int height) : width_(width), height_(height) {
-  Node root;
-  root.width = width;
-  root.height = height;
-  nodes_.emplace(0, std::move(root));
+  nodes_.emplace(0, Node{});
 }
 
 const Node *Tree::Find(NodeId id) const {
@@ -95,19 +236,6 @@ const Node *Tree::Find(NodeId id) const {
 Node *Tree::Mutable(NodeId id) {
   const auto found = nodes_.find(id);
   return found == nodes_.end() ? nullptr : &found->second;
-}
-
-std::optional<UnitRect> Tree::BoxOf(NodeId id) const {
-  const Node *node = Find(id);
-  if (node == nullptr) {
-    return std::nullopt;
-  }
-  UnitRect box{0, 0, node->width, node->height};
-  for (NodeId at = id; at != 0; at = Find(at)->parent) {
-    box.x += Find(at)->x;
-    box.y += Find(at)->y;
-  }
-  return box;
 }
 
 std::vector<NodeId> Tree::Subtree(NodeId id) const {
@@ -131,6 +259,15 @@ int Tree::DepthOf(NodeId id) const {
     ++depth;
   }
   return depth;
+}
+
+std::vector<NodeId> Tree::Ids() const {
+  std::vector<NodeId> ids;
+  ids.reserve(nodes_.size());
+  for (const auto &entry : nodes_) {
+    ids.push_back(entry.first);
+  }
+  return ids;
 }
 
 // `hello`, `join` and `commit` are the session's and the worker's, not a
@@ -164,7 +301,7 @@ std::int64_t SceneTrees::DevicePixelsOf(int width, int height) const {
 void SceneTrees::DropPending() {
   pending_.clear();
   for (const auto &[id, window] : committed_) {
-    pending_.emplace(id, Pending{window, false, {}});
+    pending_.emplace(id, Pending{window, false, {}, CountsOf(window.tree)});
   }
   changes_ = 0;
 }
@@ -176,6 +313,11 @@ std::expected<void, std::string> SceneTrees::Handle(
   }
   if (const auto room = scene::CheckWindowCount(pending_.size()); !room) {
     return Broke(room.error());
+  }
+  if (const auto fits = scene::CheckWindowMinimum(
+          message.min_width, message.min_height, message.width, message.height);
+      !fits) {
+    return Broke(fits.error());
   }
   if (!scene::CheckDevicePixelsAcross(DevicePixels(message.width, scale_)) ||
       !scene::CheckDevicePixelsAcross(DevicePixels(message.height, scale_))) {
@@ -190,9 +332,11 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (const auto room = scene::CheckTotalDevicePixels(total); !room) {
     return Broke(room.error());
   }
-  pending_.emplace(
-      message.window,
-      Pending{{message.title, Tree(message.width, message.height)}, true, {}});
+  Window window{message.title, Tree(message.width, message.height),
+                message.min_width, message.min_height, message.resizable};
+  const scene::WindowCounts counts = CountsOf(window.tree);
+  pending_.emplace(message.window,
+                   Pending{std::move(window), true, {}, counts});
   return {};
 }
 
@@ -219,21 +363,41 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (parent == nullptr) {
     return Problem("node " + Number(message.parent) + " is not in use");
   }
-  if (parent->kind != NodeKind::kBox) {
-    return Problem("node " + Number(message.parent) + " is not a box");
+  window.counts.nodes = tree.Size();
+  const scene::Kind parent_kind = RuleKind(parent->kind);
+  auto place = parent->children.end();
+  if (message.before != 0) {
+    place = std::ranges::find(parent->children, message.before);
   }
-  if (!scene::CheckNodeCount(tree.Size())) {
-    return Problem("more than 4096 nodes in window " + Number(message.window));
+  const bool is_child = place != parent->children.end();
+  std::expected<void, scene::Rule> allowed =
+      scene::CheckChild(parent_kind, RuleKind(message.kind),
+                        parent->children.size())
+          .and_then([&] { return window.counts.CheckNode(); })
+          .and_then(
+              [&] { return scene::CheckDepth(tree.DepthOf(message.parent)); })
+          .and_then([&] {
+            return scene::CheckBefore(message.before, parent_kind, is_child);
+          });
+  if (const auto *list = std::get_if<ListProps>(&parent->props)) {
+    const bool held = std::ranges::any_of(parent->children, [&](NodeId id) {
+      return tree.Find(id)->row == message.row;
+    });
+    allowed = allowed.and_then(
+        [&] { return scene::CheckRow(message.row, list->rows, held); });
   }
-  if (!scene::CheckDepth(tree.DepthOf(message.parent))) {
-    return Problem("node " + Number(message.node) + " is deeper than 32");
+  if (!allowed) {
+    return Broke(allowed.error());
   }
-  parent->children.push_back(message.node);
+  parent->children.insert(place, message.node);
   Node node;
   node.kind = message.kind;
   node.parent = message.parent;
+  node.row = message.row;
+  node.props = StartingProps(message.kind);
   tree.nodes_.emplace(message.node, std::move(node));
   window.touched.insert({message.node, message.parent});
+  window.counts.nodes = tree.Size();
   return {};
 }
 
@@ -251,10 +415,14 @@ std::expected<void, std::string> SceneTrees::Handle(
   const NodeId parent_id = removed->parent;
   std::erase(tree.Mutable(parent_id)->children, message.node);
   (*pending)->touched.insert(parent_id);
+  scene::WindowCounts &counts = (*pending)->counts;
   for (const NodeId id : tree.Subtree(message.node)) {
     (*pending)->touched.insert(id);
+    counts.text_bytes -= TextBytesOf(*tree.Find(id));
+    counts.motions -= MotionsOf(*tree.Find(id));
     tree.nodes_.erase(id);
   }
+  counts.nodes = tree.Size();
   return {};
 }
 
@@ -267,9 +435,8 @@ std::expected<SceneTrees::Pending *, std::string> SceneTrees::PendingOf(
   return &found->second;
 }
 
-std::expected<Node *, std::string> SceneTrees::Target(WindowId window,
-                                                      NodeId node,
-                                                      NodeKind kind) {
+std::expected<Node *, std::string> SceneTrees::TargetAny(WindowId window,
+                                                         NodeId node) {
   const auto pending = PendingOf(window);
   if (!pending) {
     return Problem(pending.error());
@@ -278,12 +445,42 @@ std::expected<Node *, std::string> SceneTrees::Target(WindowId window,
   if (target == nullptr) {
     return Problem("node " + Number(node) + " is not in use");
   }
-  if (target->kind != kind) {
-    return Problem("node " + Number(node) + " is of another kind");
-  }
   (*pending)->touched.insert(node);
   return target;
 }
+
+std::expected<Node *, std::string> SceneTrees::Target(WindowId window,
+                                                      NodeId node,
+                                                      NodeKind kind) {
+  const auto target = TargetAny(window, node);
+  if (target && (*target)->kind != kind) {
+    return Problem("node " + Number(node) + " is of another kind");
+  }
+  return target;
+}
+
+namespace {
+
+// What every container kind's set takes: the item and the container, parsed.
+struct Common {
+  Item item;
+  Container container;
+};
+
+template <typename Message>
+std::expected<Common, std::string> ParseCommon(const Message &m) {
+  auto item = ParseItem(m.item);
+  if (!item) {
+    return Problem(item.error());
+  }
+  auto container = ParseContainer(m.container);
+  if (!container) {
+    return Problem(container.error());
+  }
+  return Common{*std::move(item), *std::move(container)};
+}
+
+}  // namespace
 
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::SetBox &m) {
@@ -291,17 +488,76 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!target) {
     return Problem(target.error());
   }
-  Node &node = **target;
-  // The root's box is the content box, whatever the app says.
-  if (m.node != 0) {
-    Place(node, m);
+  auto common = ParseCommon(m);
+  if (!common) {
+    return Problem(common.error());
   }
-  Name(node, m);
-  node.fill = m.fill;
-  node.border = m.border;
-  node.border_width = m.border_width;
-  node.radius = m.radius;
-  node.clip = m.clip;
+  auto flex = ParseFlex(m);
+  if (!flex) {
+    return Problem(flex.error());
+  }
+  (*target)->item = std::move(common->item);
+  (*target)->props = BoxProps{std::move(common->container), *flex};
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetButton &m) {
+  auto target = Target(m.window, m.node, NodeKind::kButton);
+  if (!target) {
+    return Problem(target.error());
+  }
+  auto common = ParseCommon(m);
+  if (!common) {
+    return Problem(common.error());
+  }
+  auto flex = ParseFlex(m);
+  if (!flex) {
+    return Problem(flex.error());
+  }
+  (*target)->item = std::move(common->item);
+  (*target)->props =
+      ButtonProps{std::move(common->container), *flex, m.enabled};
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetScroll &m) {
+  auto target = Target(m.window, m.node, NodeKind::kScroll);
+  if (!target) {
+    return Problem(target.error());
+  }
+  auto common = ParseCommon(m);
+  if (!common) {
+    return Problem(common.error());
+  }
+  (*target)->item = std::move(common->item);
+  (*target)->props = ScrollProps{std::move(common->container)};
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetList &m) {
+  auto target = Target(m.window, m.node, NodeKind::kList);
+  if (!target) {
+    return Problem(target.error());
+  }
+  auto common = ParseCommon(m);
+  if (!common) {
+    return Problem(common.error());
+  }
+  const Tree &tree = (*PendingOf(m.window))->window.tree;
+  std::optional<std::uint32_t> highest;
+  for (const NodeId id : (*target)->children) {
+    const std::uint32_t row = tree.Find(id)->row;
+    highest = highest ? std::max(*highest, row) : row;
+  }
+  if (const auto above = scene::CheckRowsAgainst(m.rows, highest); !above) {
+    return Broke(above.error());
+  }
+  (*target)->item = std::move(common->item);
+  (*target)->props =
+      ListProps{std::move(common->container), m.rows, m.row_height};
   return {};
 }
 
@@ -311,13 +567,77 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!target) {
     return Problem(target.error());
   }
-  Node &node = **target;
-  Place(node, m);
-  Name(node, m);
-  node.text = m.text;
-  node.font = m.font;
-  node.colour = m.colour;
-  node.align = m.align;
+  auto item = ParseItem(m.item);
+  if (!item) {
+    return Problem(item.error());
+  }
+  if (const auto fits = scene::CheckText(m.text); !fits) {
+    return Broke(fits.error());
+  }
+  scene::WindowCounts &counts = (*PendingOf(m.window))->counts;
+  const std::size_t was = TextBytesOf(**target);
+  if (const auto room = counts.CheckText(Added(was, m.text.size())); !room) {
+    return Broke(room.error());
+  }
+  Replace(counts.text_bytes, was, m.text.size());
+  (*target)->item = *std::move(item);
+  (*target)->props = TextProps{m.text, m.font,      m.colour,  m.align,
+                               m.wrap, m.max_lines, m.overflow};
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetField &m) {
+  auto target = Target(m.window, m.node, NodeKind::kField);
+  if (!target) {
+    return Problem(target.error());
+  }
+  auto common = ParseCommon(m);
+  if (!common) {
+    return Problem(common.error());
+  }
+  const FieldProps &was = std::get<FieldProps>((*target)->props);
+  if (m.seen > was.serial) {
+    return Problem("seen is newer than the field's latest edit");
+  }
+  // An older `seen` keeps the text, whatever the new `max-length` is.
+  const bool sets_text = m.seen == was.serial;
+  if (sets_text) {
+    if (const auto fits = scene::CheckFieldText(m.text, m.max_length); !fits) {
+      return Broke(fits.error());
+    }
+  }
+  FieldProps field{std::move(common->container),
+                   sets_text ? m.text : was.text,
+                   was.serial,
+                   m.placeholder,
+                   m.font,
+                   m.colour,
+                   m.max_length,
+                   m.enabled};
+  scene::WindowCounts &counts = (*PendingOf(m.window))->counts;
+  const std::size_t before = TextBytesOf(**target);
+  const std::size_t after = field.text.size() + field.placeholder.size();
+  if (const auto room = counts.CheckText(Added(before, after)); !room) {
+    return Broke(room.error());
+  }
+  Replace(counts.text_bytes, before, after);
+  (*target)->item = std::move(common->item);
+  (*target)->props = std::move(field);
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetRegion &m) {
+  auto target = Target(m.window, m.node, NodeKind::kRegion);
+  if (!target) {
+    return Problem(target.error());
+  }
+  auto item = ParseItem(m.item);
+  if (!item) {
+    return Problem(item.error());
+  }
+  (*target)->item = *std::move(item);
   return {};
 }
 
@@ -370,49 +690,171 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!target) {
     return Problem(target.error());
   }
-  Node &node = **target;
-  Place(node, m);
-  Name(node, m);
-  node.pixels = pixels;
-  node.pixel_width = static_cast<int>(m.pixel_width);
-  node.pixel_height = static_cast<int>(m.pixel_height);
-  return {};
-}
-
-std::expected<void, std::string> SceneTrees::Handle(
-    const protocol::app::SetRegion &m) {
-  auto target = Target(m.window, m.node, NodeKind::kRegion);
-  if (!target) {
-    return Problem(target.error());
+  auto item = ParseItem(m.item);
+  if (!item) {
+    return Problem(item.error());
   }
-  Node &node = **target;
-  Place(node, m);
-  Name(node, m);
+  (*target)->item = *std::move(item);
+  (*target)->props = SurfaceProps{pixels, static_cast<int>(m.pixel_width),
+                                  static_cast<int>(m.pixel_height)};
   return {};
 }
 
 namespace {
 
-// The nodes below each touched node whose change moves or re-clips what lies
-// below it, in the old tree and the new.
-std::set<NodeId> ShiftedBelow(const Tree &was, const Tree &is,
-                              const std::set<NodeId> &touched) {
-  std::set<NodeId> forced;
-  for (const NodeId id : touched) {
-    const Node *before = was.Find(id);
-    const Node *after = is.Find(id);
-    if (before == nullptr || after == nullptr ||
-        !ShiftsChildren(*before, *after)) {
-      continue;
+// Puts `value` at `key` in a map that counts toward a window's motions, or
+// takes it out when `remove`. It gives the problem when the window has no room
+// for one more.
+template <typename Map, typename Value>
+std::expected<void, std::string> Keep(Map &map, Property key, Value value,
+                                      bool remove,
+                                      scene::WindowCounts &counts) {
+  const auto found = map.find(key);
+  if (remove) {
+    if (found != map.end()) {
+      map.erase(found);
+      --counts.motions;
     }
-    for (const Tree *tree : {&was, &is}) {
-      for (const NodeId below : tree->Subtree(id)) {
-        forced.insert(below);
+    return {};
+  }
+  if (found != map.end()) {
+    found->second = std::move(value);
+    return {};
+  }
+  if (const auto room = counts.CheckMotion(); !room) {
+    return Broke(room.error());
+  }
+  map.emplace(key, std::move(value));
+  ++counts.motions;
+  return {};
+}
+
+// What kind of value a property takes.
+scene::AnimatedKind AnimatedKindOf(Property property) {
+  switch (property) {
+    case Property::kOpacity:
+      return scene::AnimatedKind::kOpacity;
+    case Property::kOffset:
+      return scene::AnimatedKind::kOffsets;
+    case Property::kFill:
+    case Property::kBorder:
+    case Property::kColour:
+      break;
+  }
+  return scene::AnimatedKind::kColour;
+}
+
+// An animation's two ends, parsed.
+std::expected<std::pair<scene::AnimatedValue, scene::AnimatedValue>,
+              std::string>
+ParseEnds(const protocol::app::Animate &m) {
+  const scene::AnimatedKind kind = AnimatedKindOf(m.property);
+  auto from = scene::ParseAnimated(kind, m.from);
+  if (!from) {
+    return Problem("from: " + from.error());
+  }
+  auto to = scene::ParseAnimated(kind, m.to);
+  if (!to) {
+    return Problem("to: " + to.error());
+  }
+  return std::pair{*std::move(from), *std::move(to)};
+}
+
+}  // namespace
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetTransition &m) {
+  auto target = TargetAny(m.window, m.node);
+  if (!target) {
+    return Problem(target.error());
+  }
+  auto duration = scene::ParseDuration(m.duration);
+  if (!duration) {
+    return Problem("duration: " + duration.error());
+  }
+  const bool remove = !duration->IsName() && duration->number == 0;
+  return Keep((*target)->transitions, m.property,
+              Transition{*duration, m.easing}, remove,
+              (*PendingOf(m.window))->counts);
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::Animate &m) {
+  auto target = TargetAny(m.window, m.node);
+  if (!target) {
+    return Problem(target.error());
+  }
+  auto duration = scene::ParseDuration(m.duration);
+  if (!duration) {
+    return Problem("duration: " + duration.error());
+  }
+  auto ends = ParseEnds(m);
+  if (!ends) {
+    return Problem(ends.error());
+  }
+  return Keep((*target)->animations, m.property,
+              Animation{std::move(ends->first), std::move(ends->second),
+                        *duration, m.easing, m.repeat, m.alternate},
+              false, (*PendingOf(m.window))->counts);
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::StopAnimation &m) {
+  auto target = TargetAny(m.window, m.node);
+  if (!target) {
+    return Problem(target.error());
+  }
+  return Keep((*target)->animations, m.property, Animation{}, true,
+              (*PendingOf(m.window))->counts);
+}
+
+void SceneTrees::EndAnimation(WindowId window, NodeId node,
+                              protocol::app::Property property) {
+  if (const auto shown = committed_.find(window); shown != committed_.end()) {
+    if (Node *found = shown->second.tree.Mutable(node)) {
+      found->animations.erase(property);
+    }
+  }
+  if (const auto pending = pending_.find(window); pending != pending_.end()) {
+    if (Node *found = pending->second.window.tree.Mutable(node)) {
+      if (found->animations.erase(property) != 0) {
+        --pending->second.counts.motions;
       }
     }
   }
-  return forced;
 }
+
+std::optional<std::uint32_t> SceneTrees::ApplyEdit(WindowId window, NodeId node,
+                                                   const std::string &text) {
+  // The field a tree's node is, when it is one.
+  const auto field_of = [](Tree &tree, NodeId id) -> FieldProps * {
+    Node *found = tree.Mutable(id);
+    return found == nullptr ? nullptr : std::get_if<FieldProps>(&found->props);
+  };
+  const auto shown = committed_.find(window);
+  if (shown == committed_.end()) {
+    return std::nullopt;
+  }
+  FieldProps *field = field_of(shown->second.tree, node);
+  if (field == nullptr) {
+    return std::nullopt;
+  }
+  ++field->serial;
+  field->text = text;
+  const std::uint32_t serial = field->serial;
+  if (const auto pending = pending_.find(window); pending != pending_.end()) {
+    if (FieldProps *copy = field_of(pending->second.window.tree, node)) {
+      Replace(pending->second.counts.text_bytes,
+              copy->text.size() + copy->placeholder.size(),
+              text.size() + copy->placeholder.size());
+      copy->serial = serial;
+      copy->text = text;
+    }
+  }
+  return serial;
+}
+
+namespace {
 
 // A node's place among its parent's children, which is its stacking.
 std::ptrdiff_t IndexIn(const Tree &tree, const Node &node, NodeId id) {
@@ -422,33 +864,222 @@ std::ptrdiff_t IndexIn(const Tree &tree, const Node &node, NodeId id) {
                                  parent->children.begin();
 }
 
-// Whether a node that is in one tree or both differs, a forced one always. A
-// node that has another parent, another place among its siblings or another
-// box on the window has changed whatever its own properties say.
-bool Changed(const Tree &was, const Tree &is, NodeId id, bool forced) {
-  const Node *before = was.Find(id);
-  const Node *after = is.Find(id);
-  if (before == nullptr && after == nullptr) {
-    return false;
+// The parts of a node that move or size it, or what it holds.
+struct LayoutKey {
+  Item item;
+  std::optional<Padding> padding;
+  std::optional<Flex> flex;
+  std::uint32_t rows = 0;
+  int row_height = 0;
+  int pixel_width = 0;
+  int pixel_height = 0;
+  protocol::app::TextWrap wrap = protocol::app::TextWrap::kNone;
+  std::uint16_t max_lines = 0;
+  protocol::app::Overflow overflow = protocol::app::Overflow::kClip;
+  friend bool operator==(const LayoutKey &, const LayoutKey &) = default;
+};
+
+// The parts of a node that only change how it looks.
+struct PaintKey {
+  std::uint8_t opacity = 0;
+  std::optional<Container> container;
+  bool enabled = false;
+  std::string colour;
+  protocol::app::TextAlign align = protocol::app::TextAlign::kStart;
+  SurfacePixels pixels;
+  friend bool operator==(const PaintKey &, const PaintKey &) = default;
+};
+
+// A node's text, which its content size and its lines follow.
+struct TextKey {
+  std::string text;
+  std::string placeholder;
+  std::string font;
+  friend bool operator==(const TextKey &, const TextKey &) = default;
+};
+
+struct Keys {
+  LayoutKey layout;
+  PaintKey paint;
+  TextKey text;
+};
+
+// What a kind's properties add to a node's keys.
+void AddProps(Keys &keys, const BoxProps &p) {
+  keys.layout.padding = p.container.padding;
+  keys.layout.flex = p.flex;
+  keys.paint.container = p.container;
+}
+void AddProps(Keys &keys, const ButtonProps &p) {
+  keys.layout.padding = p.container.padding;
+  keys.layout.flex = p.flex;
+  keys.paint.container = p.container;
+  keys.paint.enabled = p.enabled;
+}
+void AddProps(Keys &keys, const ScrollProps &p) {
+  keys.layout.padding = p.container.padding;
+  keys.paint.container = p.container;
+}
+void AddProps(Keys &keys, const ListProps &p) {
+  keys.layout.padding = p.container.padding;
+  keys.layout.rows = p.rows;
+  keys.layout.row_height = p.row_height;
+  keys.paint.container = p.container;
+}
+void AddProps(Keys &keys, const TextProps &p) {
+  keys.layout.wrap = p.wrap;
+  keys.layout.max_lines = p.max_lines;
+  keys.layout.overflow = p.overflow;
+  keys.paint.colour = p.colour;
+  keys.paint.align = p.align;
+  keys.text = {p.text, "", p.font};
+}
+void AddProps(Keys &keys, const FieldProps &p) {
+  keys.layout.padding = p.container.padding;
+  keys.paint.container = p.container;
+  keys.paint.enabled = p.enabled;
+  keys.paint.colour = p.colour;
+  keys.text = {p.text, p.placeholder, p.font};
+}
+void AddProps(Keys &keys, const SurfaceProps &p) {
+  keys.layout.pixel_width = p.pixel_width;
+  keys.layout.pixel_height = p.pixel_height;
+  keys.paint.pixels = p.pixels;
+}
+void AddProps(Keys & /*keys*/, const RegionProps & /*p*/) {}
+
+Keys KeysOf(const Node &node) {
+  Keys keys;
+  keys.layout.item = node.item;
+  // Only how a node looks is a change: its role and label are kept, not drawn.
+  keys.layout.item.role.clear();
+  keys.layout.item.label.clear();
+  keys.layout.item.opacity = 0;
+  keys.paint.opacity = node.item.opacity;
+  std::visit([&keys](const auto &props) { AddProps(keys, props); }, node.props);
+  return keys;
+}
+
+// The value a property has in a node, when its kind has the property.
+std::optional<scene::AnimatedValue> ValueOf(const Node &node,
+                                            Property property) {
+  const Container *container = nullptr;
+  const std::string *colour = nullptr;
+  std::visit(
+      [&](const auto &props) {
+        if constexpr (requires { props.container; }) {
+          container = &props.container;
+        }
+        if constexpr (requires { props.colour; }) {
+          colour = &props.colour;
+        }
+      },
+      node.props);
+  const auto colour_of =
+      [](const std::string *text) -> std::optional<scene::AnimatedValue> {
+    if (text == nullptr) {
+      return std::nullopt;
+    }
+    return scene::ParseColourValue(*text);
+  };
+  switch (property) {
+    case Property::kFill:
+      return colour_of(container == nullptr ? nullptr : &container->fill);
+    case Property::kBorder:
+      return colour_of(container == nullptr ? nullptr : &container->border);
+    case Property::kColour:
+      return colour_of(colour);
+    case Property::kOpacity:
+      return scene::AnimatedValue(static_cast<double>(node.item.opacity));
+    case Property::kOffset:
+      return scene::AnimatedValue(
+          scene::OffsetPair{node.item.offset_x, node.item.offset_y});
   }
-  return before == nullptr || after == nullptr || forced ||
-         !SameDrawing(*before, *after) || before->parent != after->parent ||
-         BoxIn(was, id) != BoxIn(is, id) ||
-         IndexIn(was, *before, id) != IndexIn(is, *after, id);
+  return std::nullopt;
+}
+
+// The old value of each property of `is` that has a transition and changed.
+std::vector<OldValue> OldValuesOf(const Node &was, const Node &is) {
+  std::vector<OldValue> old;
+  for (const auto &entry : is.transitions) {
+    const auto before = ValueOf(was, entry.first);
+    const auto after = ValueOf(is, entry.first);
+    if (before && after && *before != *after) {
+      old.push_back({entry.first, *before});
+    }
+  }
+  return old;
+}
+
+// The properties of `a` whose animation isn't the same in `b`.
+std::vector<Property> AnimationsNotIn(const Node &a, const Node &b) {
+  std::vector<Property> found;
+  for (const auto &entry : a.animations) {
+    const auto other = b.animations.find(entry.first);
+    if (other == b.animations.end() || !(other->second == entry.second)) {
+      found.push_back(entry.first);
+    }
+  }
+  return found;
+}
+
+// What differs in a node that is in both trees.
+NodeChange DiffOf(NodeId id, const Tree &was_tree, const Tree &is_tree) {
+  const Node &was = *was_tree.Find(id);
+  const Node &is = *is_tree.Find(id);
+  const Keys before = KeysOf(was);
+  const Keys after = KeysOf(is);
+  NodeChange change;
+  change.node = id;
+  change.structure = was.kind != is.kind || was.parent != is.parent ||
+                     was.row != is.row ||
+                     IndexIn(was_tree, was, id) != IndexIn(is_tree, is, id);
+  change.layout = change.structure || before.layout != after.layout;
+  change.paint = was.kind != is.kind || before.paint != after.paint;
+  change.text = before.text != after.text;
+  const auto clips = [](const PaintKey &key) {
+    return key.container && key.container->clip;
+  };
+  change.reclips = clips(before.paint) != clips(after.paint);
+  change.old_values = OldValuesOf(was, is);
+  change.started = AnimationsNotIn(is, was);
+  change.stopped = AnimationsNotIn(was, is);
+  std::erase_if(change.stopped, [&](Property property) {
+    return is.animations.contains(property);
+  });
+  return change;
+}
+
+// Whether a diff says anything changed.
+bool Reportable(const NodeChange &change, const Node &was, const Node &is) {
+  return change.structure || change.layout || change.paint || change.text ||
+         !change.started.empty() || !change.stopped.empty() ||
+         was.transitions != is.transitions;
 }
 
 // What changed in the nodes a window's pending tree touched, against its
-// committed tree: a node's own old and new boxes, and for a change that moves
-// or re-clips what lies below it, the boxes of everything below it too.
+// committed tree.
 std::vector<NodeChange> ChangesOf(const Tree &was, const Tree &is,
                                   const std::set<NodeId> &touched) {
-  const std::set<NodeId> forced = ShiftedBelow(was, is, touched);
-  std::set<NodeId> ids = touched;
-  ids.insert(forced.begin(), forced.end());
   std::vector<NodeChange> changes;
-  for (const NodeId id : ids) {
-    if (Changed(was, is, id, forced.contains(id))) {
-      changes.push_back({id, BoxIn(was, id), BoxIn(is, id)});
+  for (const NodeId id : touched) {
+    const Node *before = was.Find(id);
+    const Node *after = is.Find(id);
+    if (before == nullptr && after == nullptr) {
+      continue;
+    }
+    if (before == nullptr || after == nullptr) {
+      NodeChange change;
+      change.node = id;
+      change.structure = true;
+      change.layout = true;
+      change.paint = true;
+      changes.push_back(change);
+      continue;
+    }
+    NodeChange change = DiffOf(id, was, is);
+    if (Reportable(change, *before, *after)) {
+      changes.push_back(std::move(change));
     }
   }
   return changes;
@@ -466,9 +1097,10 @@ CommitResult SceneTrees::Commit() {
   }
   for (auto &[id, pending] : pending_) {
     if (pending.fresh) {
-      result.created.push_back({id, pending.window.title,
-                                pending.window.tree.Width(),
-                                pending.window.tree.Height()});
+      const Window &window = pending.window;
+      result.created.push_back({id, window.title, window.tree.Width(),
+                                window.tree.Height(), window.min_width,
+                                window.min_height, window.resizable});
       committed_.insert_or_assign(id, pending.window);
       continue;
     }

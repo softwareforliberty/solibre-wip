@@ -17,6 +17,7 @@
 #include "../../drawing/fixtures.h"
 #include "../../render/reference.h"
 #include "../../text/font_files.h"
+#include "core/layout.h"
 #include "core/scene_draw.h"
 #include "core/scene_tree.h"
 #include "drawing/draw_list.h"
@@ -52,6 +53,12 @@ namespace app = solibre::display::protocol::app;
 
 // What the worker draws with: the shipped theme, Inter at the scale, and the
 // files Inter is read from.
+// The layout of a window's tree in its content box.
+solibre::display::Layout LayoutOf(const solibre::display::Tree &tree) {
+  return solibre::display::LayOut(tree, {static_cast<double>(tree.Width()),
+                                         static_cast<double>(tree.Height())});
+}
+
 class Drawing {
  public:
   Drawing(Variant variant, double scale)
@@ -73,7 +80,8 @@ class Drawing {
   void Render(const solibre::display::Tree &tree, const Region &region,
               Image &image) {
     DrawList list;
-    solibre::display::DrawWindow(list, tree, theme_, variant_, fonts_, scale_);
+    solibre::display::DrawWindow(list, tree, LayoutOf(tree), theme_, variant_,
+                                 fonts_, scale_);
     CpuRenderer renderer;
     PixelTarget target = image.Target();
     renderer.Render(list, region, target);
@@ -100,10 +108,7 @@ void Take(SceneTrees &trees, const ClientMessage &message) {
     app::SetSurface owned;
     owned.window = surface->window;
     owned.node = surface->node;
-    owned.x = surface->x;
-    owned.y = surface->y;
-    owned.width = surface->width;
-    owned.height = surface->height;
+    owned.item = surface->item;
     owned.pixels.bytes = surface->pixels.bytes;
     owned.pixel_width = surface->pixel_width;
     owned.pixel_height = surface->pixel_height;
@@ -146,7 +151,7 @@ class ClientScene {
  public:
   ClientScene() : trees_(1), client_("Notes", 3) {
     // The worker's `hello` comes first, as it does.
-    static_cast<void>(client_.Handle(app::Hello{1, 1}));
+    static_cast<void>(client_.Handle(app::Hello{2, 2}));
     Feed(trees_, client_.Handle(app::Session{0}).send);
     Feed(trees_, client_
                      .Handle(app::Region{1, solibre::display::kButtonRegion,
@@ -192,7 +197,8 @@ void TestTheClientsWindowMatchesItsReferenceAtScaleOneAndAHalf() {
 // token, a concrete value and a name nothing has.
 void TestTheTokensCaseMatchesItsReference() {
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "tokens", 256, 160}).has_value());
+  Expect(trees.Apply(app::CreateWindow{1, "tokens", 256, 160, 64, 64, false})
+             .has_value());
   const std::vector<std::string> fills = {"button.fill", "accent", "#e04040",
                                           "mystery"};
   const std::vector<std::string> radii = {"button.radius", "card", "12",
@@ -201,15 +207,15 @@ void TestTheTokensCaseMatchesItsReference() {
     app::SetBox box;
     box.window = 1;
     box.node = i + 1;
-    box.x = 8 + (static_cast<std::int32_t>(i) * 62);
-    box.y = 8;
-    box.width = 56;
-    box.height = 56;
-    box.fill = fills.at(i);
-    box.border = "line";
-    box.border_width = 2;
-    box.radius = radii.at(i);
-    Expect(trees.Apply(app::NodeAdd{1, i + 1, 0, app::NodeKind::kBox})
+    box.item.x = 8 + (static_cast<std::int32_t>(i) * 62);
+    box.item.y = 8;
+    box.item.width = 56;
+    box.item.height = 56;
+    box.container.fill = fills.at(i);
+    box.container.border = "line";
+    box.container.border_width = 2;
+    box.container.radius = radii.at(i);
+    Expect(trees.Apply(app::NodeAdd{1, i + 1, 0, app::NodeKind::kBox, 0, 0})
                .has_value());
     Expect(trees.Apply(box).has_value());
   }
@@ -224,7 +230,7 @@ void TestTheTokensCaseMatchesItsReference() {
 void ExpectDamageFramesMatch(Variant variant, double scale) {
   SceneTrees trees(scale);
   Client client("Notes", 3);
-  static_cast<void>(client.Handle(app::Hello{1, 1}));
+  static_cast<void>(client.Handle(app::Hello{2, 2}));
   Feed(trees, client.Handle(app::Session{0}).send);
   Drawing drawing(variant, scale);
   Image held = drawing.Whole(trees.Committed(1)->tree);
@@ -238,6 +244,7 @@ void ExpectDamageFramesMatch(Variant variant, double scale) {
       app::Key{1, 0xFF08, "\b", true},
   };
   for (const app::FromWorker &event : events) {
+    const solibre::display::Tree before = trees.Committed(1)->tree;
     const solibre::display::CommitResult result =
         Feed(trees, client.Handle(event).send);
     Expect(result.changed.size() == 1);
@@ -246,7 +253,8 @@ void ExpectDamageFramesMatch(Variant variant, double scale) {
     }
     const solibre::display::Tree &tree = trees.Committed(1)->tree;
     const Region damage =
-        ChangeDamage(result.changed.at(0), scale)
+        ChangeDamage(result.changed.at(0), LayoutOf(before), before,
+                     LayoutOf(tree), tree, scale)
             .Intersect(solibre::display::BufferSize(tree, scale));
     drawing.Render(tree, damage, held);
     Expect(solibre::display::testing::OfflineMatch(held, drawing.Whole(tree)));

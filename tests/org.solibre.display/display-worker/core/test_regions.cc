@@ -11,6 +11,7 @@
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
+#include "core/layout.h"
 #include "core/scene_tree.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -32,17 +33,17 @@ namespace worker = solibre::display::protocol::worker;
 class Fixture {
  public:
   Fixture() : trees_(1) {
-    Add(app::CreateWindow{1, "t", 200, 100});
+    Add(app::CreateWindow{1, "t", 200, 100, 64, 64, false});
     AddRegion(5, 0, 10, 10, 50, 50);
     AddRegion(6, 0, 40, 40, 50, 50);
-    Add(app::NodeAdd{1, 7, 0, app::NodeKind::kBox});
+    Add(app::NodeAdd{1, 7, 0, app::NodeKind::kBox, 0, 0});
     app::SetBox box;
     box.window = 1;
     box.node = 7;
-    box.x = 100;
-    box.y = 10;
-    box.width = 60;
-    box.height = 60;
+    box.item.x = 100;
+    box.item.y = 10;
+    box.item.width = 60;
+    box.item.height = 60;
     Add(box);
     AddRegion(8, 7, 5, 5, 20, 20);
     (void)trees_.Commit();
@@ -52,6 +53,10 @@ class Fixture {
     return trees_.Committed(1)->tree;
   }
 
+  [[nodiscard]] solibre::display::Layout Laid() const {
+    return solibre::display::LayOut(Tree(), {200, 100});
+  }
+
  private:
   template <typename Message>
   void Add(Message message) {
@@ -59,14 +64,14 @@ class Fixture {
   }
   void AddRegion(std::uint32_t node, std::uint32_t parent, int x, int y, int w,
                  int h) {
-    Add(app::NodeAdd{1, node, parent, app::NodeKind::kRegion});
+    Add(app::NodeAdd{1, node, parent, app::NodeKind::kRegion, 0, 0});
     app::SetRegion region;
     region.window = 1;
     region.node = node;
-    region.x = x;
-    region.y = y;
-    region.width = w;
-    region.height = h;
+    region.item.x = x;
+    region.item.y = y;
+    region.item.width = w;
+    region.item.height = h;
     Add(region);
   }
 
@@ -103,8 +108,9 @@ using Wanted = std::vector<std::pair<std::uint32_t, RegionKind>>;
 void TestALeftPressOverARegionGivesPressed() {
   const Fixture fixture;
   RegionTracker tracker;
-  const Events events = tracker.OnPointer(
-      1, fixture.Tree(), At(worker::PointerKind::kPress, 20, 20));
+  const Events events =
+      tracker.OnPointer(1, fixture.Tree(), fixture.Laid(),
+                        At(worker::PointerKind::kPress, 20, 20));
   Expect(Pairs(events) == Wanted{{5, RegionKind::kPressed}});
   Expect(events.at(0).window == 1);
 }
@@ -113,7 +119,7 @@ void TestTheLastRegionInTreeOrderThatHoldsThePointIsTheOne() {
   const Fixture fixture;
   RegionTracker tracker;
   // (45, 45) is in both 5 and 6; 6 comes after.
-  Expect(Pairs(tracker.OnPointer(1, fixture.Tree(),
+  Expect(Pairs(tracker.OnPointer(1, fixture.Tree(), fixture.Laid(),
                                  At(worker::PointerKind::kPress, 45, 45))) ==
          Wanted{{6, RegionKind::kPressed}});
 }
@@ -122,55 +128,56 @@ void TestARegionsBoxIsRelativeToItsParentsBox() {
   const Fixture fixture;
   RegionTracker tracker;
   // Region 8 is at (105, 15) in the window, 20 by 20.
-  Expect(Pairs(tracker.OnPointer(1, fixture.Tree(),
+  Expect(Pairs(tracker.OnPointer(1, fixture.Tree(), fixture.Laid(),
                                  At(worker::PointerKind::kPress, 106, 16))) ==
          Wanted{{8, RegionKind::kPressed}});
   // Its place relative to its parent is not a place in the window.
   RegionTracker other;
-  Expect(
-      other.OnPointer(1, fixture.Tree(), At(worker::PointerKind::kPress, 6, 6))
-          .empty());
+  Expect(other
+             .OnPointer(1, fixture.Tree(), fixture.Laid(),
+                        At(worker::PointerKind::kPress, 6, 6))
+             .empty());
 }
 
 void TestAPointOutsideEveryRegionGivesNothing() {
   const Fixture fixture;
   RegionTracker tracker;
   Expect(tracker
-             .OnPointer(1, fixture.Tree(),
+             .OnPointer(1, fixture.Tree(), fixture.Laid(),
                         At(worker::PointerKind::kPress, 150, 90))
              .empty());
   // The edges: a box holds its left and top edges, not its right and bottom.
-  Expect(
-      tracker
-          .OnPointer(1, fixture.Tree(), At(worker::PointerKind::kPress, 9, 20))
-          .empty());
-  Expect(
-      tracker
-          .OnPointer(1, fixture.Tree(), At(worker::PointerKind::kPress, 10, 10))
-          .size() == 1);
+  Expect(tracker
+             .OnPointer(1, fixture.Tree(), fixture.Laid(),
+                        At(worker::PointerKind::kPress, 9, 20))
+             .empty());
+  Expect(tracker
+             .OnPointer(1, fixture.Tree(), fixture.Laid(),
+                        At(worker::PointerKind::kPress, 10, 10))
+             .size() == 1);
 }
 
 void TestTheRightAndBottomEdgesAreOutside() {
   const Fixture fixture;
   RegionTracker tracker;
-  Expect(
-      tracker
-          .OnPointer(1, fixture.Tree(), At(worker::PointerKind::kPress, 59, 59))
-          .size() == 1);
+  Expect(tracker
+             .OnPointer(1, fixture.Tree(), fixture.Laid(),
+                        At(worker::PointerKind::kPress, 59, 59))
+             .size() == 1);
   RegionTracker other;
-  Expect(
-      other
-          .OnPointer(1, fixture.Tree(), At(worker::PointerKind::kPress, 60, 20))
-          .empty());
+  Expect(other
+             .OnPointer(1, fixture.Tree(), fixture.Laid(),
+                        At(worker::PointerKind::kPress, 60, 20))
+             .empty());
 }
 
 // The events of a release at the point, after a press at (20, 20) that a
 // tracker took.
 Events ReleaseAfterAPress(const Fixture &fixture, int x, int y) {
   RegionTracker tracker;
-  (void)tracker.OnPointer(1, fixture.Tree(),
+  (void)tracker.OnPointer(1, fixture.Tree(), fixture.Laid(),
                           At(worker::PointerKind::kPress, 20, 20));
-  return tracker.OnPointer(1, fixture.Tree(),
+  return tracker.OnPointer(1, fixture.Tree(), fixture.Laid(),
                            At(worker::PointerKind::kRelease, x, y));
 }
 
@@ -190,10 +197,10 @@ void TestAReleaseElsewhereGivesReleasedToTheSameRegionAndNoClick() {
 void TestAReleaseOverAnotherRegionIsNoClickOfIt() {
   const Fixture fixture;
   RegionTracker tracker;
-  (void)tracker.OnPointer(1, fixture.Tree(),
+  (void)tracker.OnPointer(1, fixture.Tree(), fixture.Laid(),
                           At(worker::PointerKind::kPress, 20, 20));
   // (80, 80) is in region 6 and not in region 5.
-  Expect(Pairs(tracker.OnPointer(1, fixture.Tree(),
+  Expect(Pairs(tracker.OnPointer(1, fixture.Tree(), fixture.Laid(),
                                  At(worker::PointerKind::kRelease, 80, 80))) ==
          Wanted{{5, RegionKind::kReleased}});
 }
@@ -202,7 +209,7 @@ void TestAReleaseWithNoPressGivesNothing() {
   const Fixture fixture;
   RegionTracker tracker;
   Expect(tracker
-             .OnPointer(1, fixture.Tree(),
+             .OnPointer(1, fixture.Tree(), fixture.Laid(),
                         At(worker::PointerKind::kRelease, 20, 20))
              .empty());
 }
@@ -214,27 +221,27 @@ void TestRegionEdgesAreHeldToTheOnePointNotTheWholeUnit() {
   RegionTracker outside;
   Expect(outside
              .OnPointer(
-                 1, fixture.Tree(),
+                 1, fixture.Tree(), fixture.Laid(),
                  AtPoints(worker::PointerKind::kPress, 10 * 256 - 1, 20 * 256))
              .empty());
   RegionTracker inside;
   Expect(Pairs(inside.OnPointer(
-             1, fixture.Tree(),
+             1, fixture.Tree(), fixture.Laid(),
              AtPoints(worker::PointerKind::kPress, 10 * 256, 20 * 256))) ==
          Wanted{{5, RegionKind::kPressed}});
   RegionTracker end;
   Expect(Pairs(end.OnPointer(
-             1, fixture.Tree(),
+             1, fixture.Tree(), fixture.Laid(),
              AtPoints(worker::PointerKind::kPress, 60 * 256 - 1, 20 * 256))) ==
          Wanted{{5, RegionKind::kPressed}});
   RegionTracker nearly;
-  Expect(Pairs(nearly.OnPointer(1, fixture.Tree(),
+  Expect(Pairs(nearly.OnPointer(1, fixture.Tree(), fixture.Laid(),
                                 AtPoints(worker::PointerKind::kPress,
                                          60 * 256 - 128, 20 * 256))) ==
          Wanted{{5, RegionKind::kPressed}});
   RegionTracker past;
   Expect(
-      past.OnPointer(1, fixture.Tree(),
+      past.OnPointer(1, fixture.Tree(), fixture.Laid(),
                      AtPoints(worker::PointerKind::kPress, 60 * 256, 20 * 256))
           .empty());
 }
@@ -242,10 +249,10 @@ void TestRegionEdgesAreHeldToTheOnePointNotTheWholeUnit() {
 void TestAPressOverNoRegionStartsNothingToRelease() {
   const Fixture fixture;
   RegionTracker tracker;
-  (void)tracker.OnPointer(1, fixture.Tree(),
+  (void)tracker.OnPointer(1, fixture.Tree(), fixture.Laid(),
                           At(worker::PointerKind::kPress, 150, 90));
   Expect(tracker
-             .OnPointer(1, fixture.Tree(),
+             .OnPointer(1, fixture.Tree(), fixture.Laid(),
                         At(worker::PointerKind::kRelease, 20, 20))
              .empty());
 }
@@ -253,12 +260,12 @@ void TestAPressOverNoRegionStartsNothingToRelease() {
 void TestTheReleaseEndsThePress() {
   const Fixture fixture;
   RegionTracker tracker;
-  (void)tracker.OnPointer(1, fixture.Tree(),
+  (void)tracker.OnPointer(1, fixture.Tree(), fixture.Laid(),
                           At(worker::PointerKind::kPress, 20, 20));
-  (void)tracker.OnPointer(1, fixture.Tree(),
+  (void)tracker.OnPointer(1, fixture.Tree(), fixture.Laid(),
                           At(worker::PointerKind::kRelease, 20, 20));
   Expect(tracker
-             .OnPointer(1, fixture.Tree(),
+             .OnPointer(1, fixture.Tree(), fixture.Laid(),
                         At(worker::PointerKind::kRelease, 20, 20))
              .empty());
 }
@@ -270,20 +277,20 @@ void TestOnlyTheLeftButtonCounts() {
        {worker::Button::kNone, worker::Button::kRight,
         worker::Button::kMiddle}) {
     Expect(tracker
-               .OnPointer(1, fixture.Tree(),
+               .OnPointer(1, fixture.Tree(), fixture.Laid(),
                           At(worker::PointerKind::kPress, 20, 20, button))
                .empty());
   }
   // A right release does not end a left press, which a left release does.
-  (void)tracker.OnPointer(1, fixture.Tree(),
+  (void)tracker.OnPointer(1, fixture.Tree(), fixture.Laid(),
                           At(worker::PointerKind::kPress, 20, 20));
   Expect(tracker
-             .OnPointer(1, fixture.Tree(),
+             .OnPointer(1, fixture.Tree(), fixture.Laid(),
                         At(worker::PointerKind::kRelease, 20, 20,
                            worker::Button::kRight))
              .empty());
   Expect(tracker
-             .OnPointer(1, fixture.Tree(),
+             .OnPointer(1, fixture.Tree(), fixture.Laid(),
                         At(worker::PointerKind::kRelease, 20, 20))
              .size() == 2);
 }
@@ -294,22 +301,24 @@ void TestMotionEnterAndLeaveGiveNothing() {
   for (const worker::PointerKind kind :
        {worker::PointerKind::kEnter, worker::PointerKind::kMotion,
         worker::PointerKind::kLeave}) {
-    Expect(tracker.OnPointer(1, fixture.Tree(), At(kind, 20, 20)).empty());
+    Expect(
+        tracker.OnPointer(1, fixture.Tree(), fixture.Laid(), At(kind, 20, 20))
+            .empty());
   }
 }
 
 void TestAReleaseForAnotherWindowIsNotThePressesAndForgettingEndsIt() {
   const Fixture fixture;
   RegionTracker tracker;
-  (void)tracker.OnPointer(1, fixture.Tree(),
+  (void)tracker.OnPointer(1, fixture.Tree(), fixture.Laid(),
                           At(worker::PointerKind::kPress, 20, 20));
   worker::Pointer other = At(worker::PointerKind::kRelease, 20, 20);
   other.window = 2;
-  Expect(tracker.OnPointer(2, fixture.Tree(), other).empty());
+  Expect(tracker.OnPointer(2, fixture.Tree(), fixture.Laid(), other).empty());
   tracker.Forget(2);
   tracker.Forget(1);
   Expect(tracker
-             .OnPointer(1, fixture.Tree(),
+             .OnPointer(1, fixture.Tree(), fixture.Laid(),
                         At(worker::PointerKind::kRelease, 20, 20))
              .empty());
 }

@@ -130,7 +130,7 @@ the developer through `make run` and `make smoke-test`.
   `worker.kdl` and `app.kdl`, one interface each, version 1, in the format
   [Schema files](#schema-files) gives, with the messages of
   [Interfaces and messages](#interfaces-and-messages).
-  Now: seat-helper-split R26.
+  Now: seat-helper-split R26; toolkit-demo R8.
 - **R2:** `python -m tools.protogen <schema> <output folder>` writes
   `<interface>.h` and `<interface>.cc` there (hyphens of the interface's
   name written as underscores), C++23 that compiles with
@@ -470,6 +470,7 @@ the developer through `make run` and `make smoke-test`.
   0. It answers each `session` as R23 says, and on one other than 0 it
   creates its window again with its current count and text, in one
   transaction. When its connection ends, it exits 0.
+  Now: toolkit-demo R9.
 
 ### Init
 
@@ -622,6 +623,8 @@ descriptors`, `too large`.
 
 ### Interfaces and messages
 
+Now: toolkit-demo R8 (the `app` interface is version 2).
+
 Lengths are in logical units, points in 1/256 logical units, as `i32`.
 Windows' and nodes' positions and sizes are lengths; `pointer`'s `x` and
 `y` are points. Strings are UTF-8. No message carries more than two
@@ -682,6 +685,8 @@ name a window alike.
 
 ### Limits
 
+Now: toolkit-demo R10 (Limits).
+
 Each limit applies to one connection's sender; going past it is a protocol
 error, except where the row says.
 
@@ -709,6 +714,8 @@ error, except where the row says.
 Now: seat-helper-split R9 (the process helper, claimed processes included).
 ### Scene nodes
 
+Now: toolkit-demo R10 (Scene nodes).
+
 Each node has an `x`, `y`, `width` and `height` (0 to 8192 units)
 relative to its parent's top-left, a `role` (at most 32 bytes) and a
 `label` (at most 256 bytes), which aren't drawn. Only a `box` has
@@ -728,6 +735,8 @@ surface has no pixels.
 | `region` | none | nothing; R29's target |
 
 ### Tree rules
+
+Now: toolkit-demo R10 (Tree rules).
 
 Each of these is a protocol error (R24). "In use" counts the pending
 tree, so an id is free again once its removal is pending.
@@ -1161,3 +1170,4 @@ None.
 | 2026-11-19 | R13, R52 | The 1-second wait is "about 1 second (1,000 waits of 1 ms)", as both loops count it; a child that cannot take its ids ends with status 1, and only a child that exits with status 0 is done, so a failed `setresuid` is a round not clear and not a silent "clear". | Rebuild review 4 spec-reviewer 2 (the figure) and security-reviewer 1 (the child that fails open). |
 | 2026-11-19 | R13 | The helper's 5 seconds are measured by the clock from the sweep's start, not counted in rounds. | Rebuild review 4 bug-reviewer 1: a round can take about 4 s when its children are late, so a count of 100 rounds could keep the helper from accepting a core for minutes. |
 | 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |
+| 2026-11-22 | see Now lines | R1, Interfaces and messages, Scene nodes, Tree rules, Limits and R50 gain `Now: toolkit-demo ...` lines for the version 2 interface, the new kinds and rules, and the test client on version 2. | toolkit-demo R68 (build batch 1). |

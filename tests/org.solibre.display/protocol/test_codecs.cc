@@ -1,4 +1,5 @@
-// Covers: scene-workers R1, R4, R5, R6, R7, R64; seat-helper-split R26, R27
+// Covers: scene-workers R1, R4, R5, R6, R7, R64; seat-helper-split R26, R27;
+// toolkit-demo R8
 //
 // The shipped interfaces' codecs: every message of each over a real
 // socket pair, each interface's limits, its descriptor counts and senders, a
@@ -205,6 +206,7 @@ struct Devices : CoreAndHelper {
   static constexpr const char *kName = "devices";
   using Hello = devices::Hello;
   static constexpr std::size_t kMaxSize = devices::kMaxSize;
+  static constexpr int kVersion = 1;
   static auto DecodeFirst(Incoming &&incoming) {
     return devices::DecodeFromCore(std::move(incoming));
   }
@@ -228,12 +230,16 @@ struct Devices : CoreAndHelper {
   }
 };
 
-// Each interface is at version 1 with a limit of 512 bytes to a packet.
-void TestInterfacesAreVersionOneOf512Bytes() {
+// Each interface speaks one version, with a limit of 512 bytes to a packet,
+// but for the app's, which speaks version 2 with 16,384 (toolkit-demo R8).
+void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMinVersion == 1 && devices::kMaxVersion == 1);
   EXPECT(devices::kMaxSize == 512);
   EXPECT(processes::kMinVersion == 1 && processes::kMaxVersion == 1);
   EXPECT(processes::kMaxSize == 512);
+  EXPECT(worker::kMinVersion == 2 && worker::kMaxVersion == 2);
+  EXPECT(app::kMinVersion == 2 && app::kMaxVersion == 2);
+  EXPECT(app::kMaxSize == 16384);
 }
 
 void TestDevicesLimits() {
@@ -262,6 +268,7 @@ struct Processes : CoreAndHelper {
   static constexpr const char *kName = "processes";
   using Hello = processes::Hello;
   static constexpr std::size_t kMaxSize = processes::kMaxSize;
+  static constexpr int kVersion = 1;
   static auto DecodeFirst(Incoming &&incoming) {
     return processes::DecodeFromCore(std::move(incoming));
   }
@@ -347,6 +354,7 @@ struct Worker {
   static constexpr const char *kName = "worker";
   using Hello = worker::Hello;
   static constexpr std::size_t kMaxSize = worker::kMaxSize;
+  static constexpr int kVersion = 2;
   static auto DecodeFirst(Incoming &&incoming) {
     return worker::DecodeFromCore(std::move(incoming));
   }
@@ -363,7 +371,7 @@ struct Worker {
     using worker::PointerKind;
     using worker::ThemeVariant;
     std::vector<Sample> all;
-    all.push_back(Make(0, worker::Hello{1, 1}));
+    all.push_back(Make(0, worker::Hello{2, 2}));
     all.push_back(Make(0, worker::Start{0xFFFFFFF3U}));
     all.push_back(Make(
         0,
@@ -377,15 +385,15 @@ struct Worker {
     all.push_back(Make(0, worker::Close{2}));
     all.push_back(Make(0, worker::Sync{0xDEADBEEFU}));
     all.push_back(Make(0, worker::Release{0x7FFFFF04U}));
-    all.push_back(Make(1, worker::Hello{1, 1}));
+    all.push_back(Make(1, worker::Hello{2, 2}));
     all.push_back(Make(1, worker::Synced{0xDEADBEEFU}));
     all.push_back(Make(1, worker::Window{0x7FFFFF02U, "Title", 320, 200}));
     all.push_back(Make(1, worker::WindowGone{2}));
     all.push_back(Make(
         1,
         worker::BufferOut{2, 0x7FFFFF04U, {fds->Next(), 4096}, 32, 32, 128}));
-    all.push_back(
-        Make(1, worker::Frame{2, 0x7FFFFF04U, {worker::Rect{0, 0, 32, 32}}}));
+    all.push_back(Make(
+        1, worker::Frame{2, 0x7FFFFF04U, {worker::Rect{0, 0, 32, 32}}, 1234}));
     all.push_back(Make(1, worker::AppGone{}));
     return all;
   }
@@ -532,14 +540,56 @@ void TestWorkerDamageLimits() {
   EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{0, 0, 0, 1}}}));
   EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{0, 0, 8193, 1}}}));
   EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{0, 0, 1, 0}}}));
+  // `draw-time`: microseconds from 0 to 10,000,000 (toolkit-demo R8).
+  const std::vector<worker::Rect> one{worker::Rect{0, 0, 1, 1}};
+  EXPECT(Allowed<Worker>(worker::Frame{1, 1, one, 0}));
+  EXPECT(Allowed<Worker>(worker::Frame{1, 1, one, 10000000}));
+  EXPECT(!Allowed<Worker>(worker::Frame{1, 1, one, 10000001}));
 }
 
 // ---------------------------------------------------------------- app
+
+// The properties of the samples, each field a value of its own.
+app::Item SampleItem() {
+  app::Item item;
+  item.role = "r";
+  item.label = "l";
+  item.opacity = 128;
+  item.offset_x = "10%";
+  item.offset_y = "-4";
+  item.x = 1;
+  item.y = 2;
+  item.width = 30;
+  item.height = -1;
+  item.min_width = 4;
+  item.min_height = 5;
+  item.max_width = 600;
+  item.max_height = -1;
+  item.grow = 2;
+  item.shrink = 0;
+  item.align_self = app::AlignSelf::kEnd;
+  return item;
+}
+
+app::Container SampleContainer() {
+  app::Container container;
+  container.fill = "fill";
+  container.border = "border";
+  container.border_width = 2;
+  container.radius = "radius";
+  container.clip = true;
+  container.padding_top = "4";
+  container.padding_right = "space.small";
+  container.padding_bottom = "8";
+  container.padding_left = "1000";
+  return container;
+}
 
 struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
   static constexpr std::size_t kMaxSize = app::kMaxSize;
+  static constexpr int kVersion = 2;
   static auto DecodeFirst(Incoming &&incoming) {
     return app::DecodeFromApp(std::move(incoming));
   }
@@ -553,40 +603,70 @@ struct App {
 
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
-    all.push_back(Make(0, app::Hello{1, 1}));
+    all.push_back(Make(0, app::Hello{2, 2}));
     all.push_back(Make(0, app::Join{0xFFFFFFF3U}));
-    all.push_back(Make(0, app::CreateWindow{2, "Title", 320, 200}));
+    all.push_back(
+        Make(0, app::CreateWindow{2, "Title", 320, 200, 64, 64, true}));
     all.push_back(Make(0, app::DestroyWindow{2}));
+    all.push_back(Make(0, app::NodeAdd{2, 0x7FFFFF01U, 0x7FFFFF00U,
+                                       app::NodeKind::kText, 7, 0x7FFFFF02U}));
     all.push_back(Make(
-        0, app::NodeAdd{2, 0x7FFFFF01U, 0x7FFFFF00U, app::NodeKind::kText}));
-    all.push_back(Make(0, app::SetBox{2, 0, 0, 0, 10, 10, "r", "l", "fill",
-                                      "border", 2, "radius", true}));
+        0,
+        app::SetBox{2, 0, SampleItem(), SampleContainer(), app::Direction::kRow,
+                    app::Justify::kSpaceBetween, app::Align::kStretch, "gap"}));
     all.push_back(
-        Make(0, app::SetText{2, 1, 1, 2, 30, 8, "r", "l", "Hello", "font.body",
-                             "colour", app::TextAlign::kCentre}));
-    all.push_back(
-        Make(0, app::SetSurfaceOut{
-                    2, 2, 0, 0, 8, 8, "r", "l", {fds->Next(), 256}, 8, 8, 32}));
-    all.push_back(Make(0, app::SetRegion{2, 3, 0, 0, 8, 8, "r", "l"}));
+        Make(0, app::SetText{2, 1, SampleItem(), "Hello", "font.body", "colour",
+                             app::TextAlign::kEnd, app::TextWrap::kWords, 3,
+                             app::Overflow::kEllipsis}));
+    all.push_back(Make(
+        0,
+        app::SetSurfaceOut{2, 2, SampleItem(), {fds->Next(), 256}, 8, 8, 32}));
+    all.push_back(Make(0, app::SetRegion{2, 3, SampleItem()}));
     all.push_back(Make(0, app::NodeRemove{2, 3}));
     all.push_back(Make(0, app::Commit{}));
-    all.push_back(Make(1, app::Hello{1, 1}));
+    all.push_back(Make(1, app::Hello{2, 2}));
     all.push_back(Make(1, app::Session{0xFFFFFFF3U}));
     all.push_back(
         Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked}));
     all.push_back(Make(1, app::Key{2, 0x1000061, "a", true}));
     all.push_back(Make(1, app::Focus{2, false}));
     all.push_back(Make(1, app::Close{2}));
+    all.push_back(
+        Make(0, app::SetButton{2, 4, SampleItem(), SampleContainer(),
+                               app::Direction::kColumn, app::Justify::kEnd,
+                               app::Align::kCentre, "gap", false}));
+    all.push_back(
+        Make(0, app::SetScroll{2, 5, SampleItem(), SampleContainer()}));
+    all.push_back(Make(
+        0, app::SetList{2, 6, SampleItem(), SampleContainer(), 1000000, 1024}));
+    all.push_back(
+        Make(0, app::SetField{2, 7, SampleItem(), SampleContainer(), "text",
+                              "hint", "font.body", "colour", 1024, true, 9}));
+    all.push_back(
+        Make(0, app::SetTransition{2, 1, app::Property::kOffset, "motion.state",
+                                   app::Easing::kEaseInOut}));
+    all.push_back(
+        Make(0, app::Animate{2, 1, app::Property::kOpacity, "0", "255", "300",
+                             app::Easing::kEaseOut, 1000, true}));
+    all.push_back(Make(0, app::StopAnimation{2, 1, app::Property::kFill}));
+    all.push_back(Make(0, app::Pong{0xFFFFFFF3U}));
+    all.push_back(Make(1, app::Edited{2, 7, 9, "typed"}));
+    all.push_back(Make(1, app::Submitted{2, 7}));
+    all.push_back(Make(1, app::RowsWanted{2, 6, 0, 999999}));
+    all.push_back(Make(1, app::Resized{2, 320, 200}));
+    all.push_back(Make(1, app::Ping{0xFFFFFFF3U}));
     return all;
   }
 };
 
 app::SetBox ValidBox() {
-  return {1, 0, 0, 0, 0, 0, "", "", "", "", 0, "", false};
+  app::SetBox box;
+  box.window = 1;
+  return box;
 }
 
 void TestAppWindowLimits() {
-  app::CreateWindow window{1, "x", 64, 64};
+  app::CreateWindow window{1, "x", 64, 64, 64, 64, false};
   EXPECT(Allowed<App>(window));
   window.title = Text(128);
   EXPECT(Allowed<App>(window));
@@ -594,73 +674,153 @@ void TestAppWindowLimits() {
   EXPECT(!Allowed<App>(window));
   window.title.clear();
   EXPECT(!Allowed<App>(window));
-  window = {kIdMax, "x", 4096, 4096};
+  window = {kIdMax, "x", 4096, 4096, 64, 64, false};
   EXPECT(Allowed<App>(window));
   window.window = 0;
   EXPECT(!Allowed<App>(window));
   window.window = kIdMax + 1;
   EXPECT(!Allowed<App>(window));
-  window = {1, "x", 63, 64};
+  window = {1, "x", 63, 64, 64, 64, false};
   EXPECT(!Allowed<App>(window));
-  window = {1, "x", 64, 4097};
+  window = {1, "x", 64, 4097, 64, 64, false};
   EXPECT(!Allowed<App>(window));
+  window = {1, "x", 64, 64, 63, 64, false};
+  EXPECT(!Allowed<App>(window));
+  window = {1, "x", 64, 64, 64, 4097, false};
+  EXPECT(!Allowed<App>(window));
+  window = {1, "x", 4096, 4096, 4096, 4096, true};
+  EXPECT(Allowed<App>(window));
   EXPECT(!Allowed<App>(app::DestroyWindow{0}));
   EXPECT(!Allowed<App>(app::Region{0, 0, app::RegionKind::kPressed}));
 }
 
 void TestAppNodeIdLimits() {
-  EXPECT(Allowed<App>(app::NodeAdd{1, 1, 0, app::NodeKind::kBox}));
-  EXPECT(Allowed<App>(app::NodeAdd{1, kIdMax, kIdMax, app::NodeKind::kBox}));
-  EXPECT(!Allowed<App>(app::NodeAdd{1, kIdMax + 1, 0, app::NodeKind::kBox}));
-  EXPECT(!Allowed<App>(app::NodeAdd{1, 1, kIdMax + 1, app::NodeKind::kBox}));
-  EXPECT(!Allowed<App>(app::NodeAdd{0, 1, 0, app::NodeKind::kBox}));
+  const auto add = [](std::uint32_t window, std::uint32_t node,
+                      std::uint32_t parent) {
+    return app::NodeAdd{window, node, parent, app::NodeKind::kBox, 0, 0};
+  };
+  EXPECT(Allowed<App>(add(1, 1, 0)));
+  EXPECT(Allowed<App>(add(1, kIdMax, kIdMax)));
+  EXPECT(!Allowed<App>(add(1, kIdMax + 1, 0)));
+  EXPECT(!Allowed<App>(add(1, 1, kIdMax + 1)));
+  EXPECT(!Allowed<App>(add(0, 1, 0)));
   EXPECT(!Allowed<App>(app::NodeRemove{1, kIdMax + 1}));
   EXPECT(Allowed<App>(app::NodeRemove{1, 0}));
-  EXPECT(!Allowed<App>(app::SetRegion{1, kIdMax + 1, 0, 0, 0, 0, "", ""}));
+  EXPECT(!Allowed<App>(app::SetRegion{1, kIdMax + 1, app::Item{}}));
   EXPECT(Allowed<App>(app::Session{0}));
   EXPECT(Allowed<App>(app::Join{0xFFFFFFFFU}));
+}
+
+// `node-add`'s `row` and `before`: a row from 0 to 999,999, and a `before`
+// node id of any node.
+void TestAppNodeAddLimits() {
+  app::NodeAdd add{1, 1, 0, app::NodeKind::kButton, 0, 0};
+  EXPECT(Allowed<App>(add));
+  for (const app::NodeKind kind :
+       {app::NodeKind::kField, app::NodeKind::kScroll, app::NodeKind::kList}) {
+    add.kind = kind;
+    EXPECT(Allowed<App>(add));
+  }
+  add.row = 999999;
+  add.before = kIdMax;
+  EXPECT(Allowed<App>(add));
+  add.row = 1000000;
+  EXPECT(!Allowed<App>(add));
+  add.row = 0;
+  add.before = kIdMax + 1;
+  EXPECT(!Allowed<App>(add));
+}
+
+// The common and item properties of every `set-` message: lengths from -1
+// where `auto` or `none` is one, and the strings' lengths.
+void TestAppItemLimits() {
+  const auto item_allowed = [](const app::Item &item) {
+    const app::SetRegion region{1, 1, item};
+    return Allowed<App>(region);
+  };
+  EXPECT(item_allowed(app::Item{}));
+  app::Item item;
+  item.x = 8192;
+  item.y = 8192;
+  item.width = 8192;
+  item.height = 8192;
+  item.min_width = 8192;
+  item.min_height = 8192;
+  item.max_width = 8192;
+  item.max_height = 8192;
+  item.grow = 1000;
+  item.shrink = 1000;
+  item.role = Text(32);
+  item.label = Text(256);
+  item.offset_x = Text(16);
+  item.offset_y = Text(16);
+  EXPECT(item_allowed(item));
+  EXPECT(app::Item{}.width == -1 && app::Item{}.height == -1);
+  EXPECT(app::Item{}.max_width == -1 && app::Item{}.max_height == -1);
+  EXPECT(app::Item{}.shrink == 1 && app::Item{}.opacity == 255);
+  const auto without = [&](auto change) {
+    app::Item broken;
+    change(broken);
+    return item_allowed(broken);
+  };
+  EXPECT(!without([](app::Item &i) { i.x = -1; }));
+  EXPECT(!without([](app::Item &i) { i.y = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.width = -2; }));
+  EXPECT(!without([](app::Item &i) { i.height = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.min_width = -1; }));
+  EXPECT(!without([](app::Item &i) { i.min_height = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.max_width = -2; }));
+  EXPECT(!without([](app::Item &i) { i.max_height = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.grow = 1001; }));
+  EXPECT(!without([](app::Item &i) { i.shrink = 1001; }));
+  EXPECT(!without([](app::Item &i) { i.role = Text(33); }));
+  EXPECT(!without([](app::Item &i) { i.label = Text(257); }));
+  EXPECT(!without([](app::Item &i) { i.offset_x = Text(17); }));
+  EXPECT(!without([](app::Item &i) { i.offset_y = Text(17); }));
 }
 
 void TestAppBoxLimits() {
   app::SetBox box = ValidBox();
   EXPECT(Allowed<App>(box));
-  box.x = 8192;
-  box.y = 8192;
-  box.width = 8192;
-  box.height = 8192;
+  box.container.fill = Text(64);
+  box.container.border = Text(64);
+  box.container.radius = Text(64);
+  box.container.border_width = 64;
+  box.container.padding_top = Text(64);
+  box.container.padding_right = Text(64);
+  box.container.padding_bottom = Text(64);
+  box.container.padding_left = Text(64);
+  box.gap = Text(64);
   EXPECT(Allowed<App>(box));
-  box.x = -1;
+  box.container.fill = Text(65);
+  EXPECT(!Allowed<App>(box));
+  box.container.fill.clear();
+  box.container.border_width = 65;
+  EXPECT(!Allowed<App>(box));
+  box.container.border_width = 0;
+  box.container.padding_left = Text(65);
+  EXPECT(!Allowed<App>(box));
+  box.container.padding_left.clear();
+  box.gap = Text(65);
   EXPECT(!Allowed<App>(box));
   box = ValidBox();
-  box.height = 8193;
-  EXPECT(!Allowed<App>(box));
-  box = ValidBox();
-  box.role = Text(32);
-  box.label = Text(256);
-  box.fill = Text(64);
-  box.border = Text(64);
-  box.radius = Text(64);
-  box.border_width = 64;
-  EXPECT(Allowed<App>(box));
-  box.role = Text(33);
-  EXPECT(!Allowed<App>(box));
-  box.role.clear();
-  box.label = Text(257);
-  EXPECT(!Allowed<App>(box));
-  box.label.clear();
-  box.fill = Text(65);
-  EXPECT(!Allowed<App>(box));
-  box.fill.clear();
-  box.border_width = 65;
+  box.item.role = Text(33);
   EXPECT(!Allowed<App>(box));
 }
 
-void TestAppTextAndRegionLimits() {
-  app::SetText text{1,          1,        0,        0,
-                    0,          0,        "",       "",
-                    Text(1024), Text(64), Text(64), app::TextAlign::kStart};
+void TestAppKindLimits() {
+  app::SetText text{1,
+                    1,
+                    app::Item{},
+                    Text(4096),
+                    Text(64),
+                    Text(64),
+                    app::TextAlign::kStart,
+                    app::TextWrap::kNone,
+                    1000,
+                    app::Overflow::kClip};
   EXPECT(Allowed<App>(text));
-  text.text = Text(1025);
+  text.text = Text(4097);
   EXPECT(!Allowed<App>(text));
   text.text.clear();
   text.font = Text(65);
@@ -668,13 +828,95 @@ void TestAppTextAndRegionLimits() {
   text.font.clear();
   text.colour = Text(65);
   EXPECT(!Allowed<App>(text));
-  EXPECT(!Allowed<App>(app::SetRegion{1, 1, 0, 0, 0, 0, Text(33), ""}));
-  EXPECT(!Allowed<App>(app::SetRegion{1, 1, 0, 0, 0, 0, "", Text(257)}));
-  EXPECT(!Allowed<App>(app::SetRegion{1, 1, 0, 8193, 0, 0, "", ""}));
+  text.colour.clear();
+  text.max_lines = 1001;
+  EXPECT(!Allowed<App>(text));
+
+  app::SetList list{1, 1, app::Item{}, app::Container{}, 1000000, 1};
+  EXPECT(Allowed<App>(list));
+  list.row_height = 1024;
+  EXPECT(Allowed<App>(list));
+  list.row_height = 0;
+  EXPECT(!Allowed<App>(list));
+  list.row_height = 1025;
+  EXPECT(!Allowed<App>(list));
+  list.row_height = 1;
+  list.rows = 1000001;
+  EXPECT(!Allowed<App>(list));
+
+  app::SetField field{1,    1, app::Item{}, app::Container{}, "", "", "", "", 1,
+                      true, 0};
+  EXPECT(Allowed<App>(field));
+  field.max_length = 1024;
+  field.text = Text(1024);
+  field.placeholder = Text(256);
+  field.font = Text(64);
+  field.colour = Text(64);
+  EXPECT(Allowed<App>(field));
+  field.max_length = 0;
+  EXPECT(!Allowed<App>(field));
+  field.max_length = 1025;
+  EXPECT(!Allowed<App>(field));
+  field.max_length = 1;
+  field.text = Text(1025);
+  EXPECT(!Allowed<App>(field));
+  field.text.clear();
+  field.placeholder = Text(257);
+  EXPECT(!Allowed<App>(field));
+
+  EXPECT(!Allowed<App>(app::SetRegion{1, 1, [] {
+                                        app::Item item;
+                                        item.role = Text(33);
+                                        return item;
+                                      }()}));
+}
+
+// The motion messages: a property, an easing and the lengths of the values.
+void TestAppMotionLimits() {
+  EXPECT(Allowed<App>(app::SetTransition{1, 0, app::Property::kFill, Text(64),
+                                         app::Easing::kLinear}));
+  EXPECT(!Allowed<App>(app::SetTransition{1, 0, app::Property::kFill, Text(65),
+                                          app::Easing::kLinear}));
+  EXPECT(!Allowed<App>(app::SetTransition{0, 0, app::Property::kFill, "0",
+                                          app::Easing::kLinear}));
+  app::Animate animate{1,        0,   app::Property::kColour, Text(64),
+                       Text(64), "0", app::Easing::kLinear,   1000,
+                       false};
+  EXPECT(Allowed<App>(animate));
+  animate.repeat = 1001;
+  EXPECT(!Allowed<App>(animate));
+  animate.repeat = 0;
+  animate.from = Text(65);
+  EXPECT(!Allowed<App>(animate));
+  animate.from.clear();
+  animate.to = Text(65);
+  EXPECT(!Allowed<App>(animate));
+  animate.to.clear();
+  animate.duration = Text(65);
+  EXPECT(!Allowed<App>(animate));
+  EXPECT(
+      !Allowed<App>(app::StopAnimation{kIdMax + 1, 0, app::Property::kFill}));
+  EXPECT(Allowed<App>(app::Pong{0xFFFFFFFFU}));
+}
+
+// What the worker sends: an edit's text, a rows range and a resize.
+void TestAppWorkerMessageLimits() {
+  EXPECT(Allowed<App>(app::Edited{1, 0, 0, Text(1024)}));
+  EXPECT(!Allowed<App>(app::Edited{1, 0, 0, Text(1025)}));
+  EXPECT(!Allowed<App>(app::Edited{0, 0, 0, ""}));
+  EXPECT(Allowed<App>(app::Submitted{1, kIdMax}));
+  EXPECT(!Allowed<App>(app::Submitted{1, kIdMax + 1}));
+  EXPECT(Allowed<App>(app::RowsWanted{1, 1, 0, 999999}));
+  EXPECT(!Allowed<App>(app::RowsWanted{1, 1, 0, 1000000}));
+  EXPECT(!Allowed<App>(app::RowsWanted{1, 1, 1000000, 0}));
+  EXPECT(Allowed<App>(app::Resized{1, 64, 4096}));
+  EXPECT(!Allowed<App>(app::Resized{1, 63, 64}));
+  EXPECT(!Allowed<App>(app::Resized{1, 64, 4097}));
+  EXPECT(Allowed<App>(app::Ping{0}));
 }
 
 app::SetSurfaceOut ValidSurface(Descriptors *fds) {
-  return {1, 1, 0, 0, 0, 0, "", "", {fds->Next(), 4}, 1, 1, 4};
+  return {1, 1, app::Item{}, {fds->Next(), 4}, 1, 1, 4};
 }
 
 void TestAppSurfaceLimits() {
@@ -851,14 +1093,18 @@ void CheckTruncatedAndStrayPackets() {
   EXPECT(!T::DecodeFirst(std::move(stray)).has_value());
 }
 
-// The interface speaks version 1: a peer whose range holds it agrees, any
+// The interface speaks one version: a peer whose range holds it agrees, any
 // other gives no common version.
 template <typename T>
 void CheckAgreement() {
-  EXPECT(T::Agree(typename T::Hello{1, 1}) == 1);
-  EXPECT(T::Agree(typename T::Hello{0, 9}) == 1);
-  EXPECT(!T::Agree(typename T::Hello{2, 3}).has_value());
-  EXPECT(!T::Agree(typename T::Hello{0, 0}).has_value());
+  const auto version = static_cast<std::uint16_t>(T::kVersion);
+  const auto next = static_cast<std::uint16_t>(version + 1);
+  const auto after = static_cast<std::uint16_t>(version + 2);
+  const auto before = static_cast<std::uint16_t>(version - 1);
+  EXPECT(T::Agree(typename T::Hello{version, version}) == version);
+  EXPECT(T::Agree(typename T::Hello{0, 9}) == version);
+  EXPECT(!T::Agree(typename T::Hello{next, after}).has_value());
+  EXPECT(!T::Agree(typename T::Hello{0, before}).has_value());
 }
 
 template <typename T>
@@ -901,7 +1147,7 @@ int main() {
   CheckInterface<Processes>();
   CheckInterface<Worker>();
   CheckInterface<App>();
-  TestInterfacesAreVersionOneOf512Bytes();
+  TestInterfaceVersionsAndSizes();
   TestDevicesLimits();
   TestDevicesDescriptorIsRequired();
   TestProcessesLimits();
@@ -913,8 +1159,12 @@ int main() {
   TestWorkerDamageLimits();
   TestAppWindowLimits();
   TestAppNodeIdLimits();
+  TestAppNodeAddLimits();
+  TestAppItemLimits();
   TestAppBoxLimits();
-  TestAppTextAndRegionLimits();
+  TestAppKindLimits();
+  TestAppMotionLimits();
+  TestAppWorkerMessageLimits();
   TestAppSurfaceLimits();
   CheckText<Devices>(
       [](const std::string &text) { return Encode(devices::Open{0, text}); });
@@ -925,7 +1175,8 @@ int main() {
     return Encode(worker::Window{1, text, kSmallestWindow, kSmallestWindow});
   });
   CheckText<App>([](const std::string &text) {
-    return Encode(app::CreateWindow{1, text, kSmallestWindow, kSmallestWindow});
+    return Encode(app::CreateWindow{1, text, kSmallestWindow, kSmallestWindow,
+                                    kSmallestWindow, kSmallestWindow, false});
   });
   // The tests run one after another, and the folder only says where a
   // developer's run writes.

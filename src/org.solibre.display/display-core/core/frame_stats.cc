@@ -10,6 +10,10 @@ namespace solibre::display {
 namespace {
 
 constexpr std::int64_t kTenthsPerMillisecond = 10;
+// A worker's draw time is microseconds, at most 10,000,000; a tenth of a
+// millisecond is 100 of them, rounded to the nearest.
+constexpr std::uint32_t kLongestDrawTime = 10000000;
+constexpr std::uint32_t kMicrosPerTenth = 100;
 constexpr std::uint64_t kMedian = 50;
 constexpr std::uint64_t kNinetyFifth = 95;
 
@@ -44,6 +48,13 @@ void FrameStats::Record(bool full, double milliseconds) {
   unwritten_ = true;
 }
 
+void FrameStats::RecordWorker(bool full, std::uint32_t microseconds) {
+  const std::uint32_t kept = std::min(microseconds, kLongestDrawTime);
+  ++(full ? worker_full_
+          : worker_partial_)[(kept + kMicrosPerTenth / 2) / kMicrosPerTenth];
+  unwritten_ = true;
+}
+
 std::string FrameStats::Line(const char *name, const Counts &counts) {
   std::uint64_t total = 0;
   for (const auto &[tenths, frames] : counts) {
@@ -59,7 +70,9 @@ std::string FrameStats::Line(const char *name, const Counts &counts) {
 }
 
 std::string FrameStats::Text() const {
-  return Line("partial", partial_) + Line("full", full_);
+  return Line("partial", partial_) + Line("full", full_) +
+         Line("worker-partial", worker_partial_) +
+         Line("worker-full", worker_full_);
 }
 
 void FrameStats::Attempted(Millis now, bool written) {

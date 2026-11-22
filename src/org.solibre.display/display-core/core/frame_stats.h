@@ -22,7 +22,13 @@ class FrameStats {
   /// and notes that a frame is waiting to be written.
   void Record(bool full, double milliseconds);
 
-  /// The two lines of `core/frame-times`.
+  /// Counts a frame a worker drew in `microseconds` (its `draw-time`),
+  /// full or partial as the core classified it. A time over the longest a
+  /// `frame` may say (10,000,000) counts as that, so the counts stay bounded.
+  void RecordWorker(bool full, std::uint32_t microseconds);
+
+  /// The four lines of `core/frame-times`: the core's frames, then the
+  /// workers'.
   [[nodiscard]] std::string Text() const;
 
   /// Notes that a write of the text was tried at `now`, whether it worked.
@@ -42,6 +48,8 @@ class FrameStats {
 
   Counts partial_;
   Counts full_;
+  Counts worker_partial_;
+  Counts worker_full_;
   bool unwritten_ = false;
   std::optional<Millis> last_attempt_;
 };

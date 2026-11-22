@@ -57,8 +57,16 @@ class FakeWorkerOutput final : public WorkerOutput {
   [[nodiscard]] std::size_t FontsGiven() const { return fonts_; }
 
   void ToCore(const ToCoreMessage &message) override {
+    if (const auto *frame = std::get_if<protocol::worker::Frame>(&message)) {
+      last_draw_time_ = frame->draw_time;
+    }
     log_.push_back("core " + Describe(message));
   }
+  /// The clock, which a draw advances by its cost (microseconds).
+  std::int64_t Now() override { return now_; }
+  void SetDrawCost(std::int64_t microseconds) { draw_cost_ = microseconds; }
+  /// The `draw-time` of the last `frame` sent.
+  [[nodiscard]] std::uint32_t LastDrawTime() const { return last_draw_time_; }
   void ToApp(const protocol::app::FromWorker &message) override {
     log_.push_back("app " + Describe(message));
   }
@@ -111,6 +119,7 @@ class FakeWorkerOutput final : public WorkerOutput {
   }
   void Draw(BufferId buffer, const DrawList &list,
             const Region &region) override {
+    now_ += draw_cost_;
     log_.push_back("draw " + std::to_string(buffer) + " commands " +
                    std::to_string(list.size()) + " area " +
                    std::to_string(region.Area()));
@@ -184,6 +193,9 @@ class FakeWorkerOutput final : public WorkerOutput {
   double scale_ = 0;
   std::size_t fonts_ = 0;
   BufferId next_ = 1;
+  std::int64_t now_ = 1000;
+  std::int64_t draw_cost_ = 0;
+  std::uint32_t last_draw_time_ = 0;
   FakeShaper shaper_;
 };
 
