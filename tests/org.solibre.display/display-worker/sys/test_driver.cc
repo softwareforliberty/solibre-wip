@@ -49,6 +49,7 @@ using solibre::display::Worker;
 using solibre::display::testing::Call;
 using solibre::display::testing::Is;
 using solibre::display::testing::MakeSocketPair;
+// jscpd:ignore-start (the worker's sandboxed test names the same helpers)
 using solibre::display::testing::NextToApp;
 using solibre::display::testing::NextToCore;
 using solibre::display::testing::SendBytes;
@@ -60,6 +61,7 @@ using solibre::kit::UniqueFd;
 using solibre::testing::Expect;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
+// jscpd:ignore-end
 namespace app = solibre::display::protocol::app;
 namespace worker = solibre::display::protocol::worker;
 

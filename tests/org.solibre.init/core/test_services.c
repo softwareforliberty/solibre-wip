@@ -823,6 +823,31 @@ static void the_earliest_wait_among_the_rows_is_given(void)
 	CHECK(which == SERVER);
 }
 
+static void the_core_waits_for_the_process_helper_as_well(void)
+{
+	init_display();
+	services_started(&svc, DEVICE, DEVICE_PID, 0);
+	services_started(&svc, PROCESS, PROCESS_PID, 19500);
+	services_started(&svc, CORE, CORE_PID, 0);
+	CHECK(ends(PROCESS_PID, 19600));
+	CHECK(ends(CORE_PID, 19600));
+	CHECK(next(19600) == SERVICES_WAIT);
+	CHECK(wait_ms == 900);
+}
+
+static void end_all_sees_a_failed_group_other_than_the_first(void)
+{
+	static const struct service_rule RULES[] = {
+		{ 0, 0, SERVICE_BACKS_OFF, false },
+		{ 1, 0, SERVICE_FAILS_GROUP, true },
+	};
+
+	init(RULES, 2);
+	CHECK(!services_end_all(&svc));
+	CHECK(services_start_failed(&svc, 1, 0).group_failed);
+	CHECK(services_end_all(&svc));
+}
+
 static void the_core_waits_for_the_helpers_restart_whatever_its_own_wait(void)
 {
 	init_display();
@@ -937,6 +962,8 @@ int main(void)
 	a_group_failure_signals_its_rows_and_not_the_server();
 	stop_ends_the_servers_restarts_too();
 	the_earliest_wait_among_the_rows_is_given();
+	the_core_waits_for_the_process_helper_as_well();
+	end_all_sees_a_failed_group_other_than_the_first();
 	the_core_waits_for_the_helpers_restart_whatever_its_own_wait();
 	a_table_of_the_most_rows_is_kept_whole();
 	a_table_of_more_than_the_most_rows_keeps_the_first_ones();

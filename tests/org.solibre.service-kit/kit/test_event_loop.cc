@@ -256,11 +256,16 @@ void TestAnUnwatchedDescriptorIsNotServedAndMayBeWatchedAgain() {
             .has_value());
 }
 
+// Unwatches a descriptor that is not watched, and the invalid one.
+void UnwatchWhatIsNotWatched(EventLoop &loop, const Pipe &pipe) {
+  loop.Unwatch(pipe.read_end.Get());
+  loop.Unwatch(-1);
+}
+
 void TestUnwatchingADescriptorNotWatchedChangesNothing() {
   const auto loop = MakeLoop();
   const Pipe pipe = MakePipe();
-  loop->Unwatch(pipe.read_end.Get());
-  loop->Unwatch(-1);
+  UnwatchWhatIsNotWatched(*loop, pipe);
   CHECK(loop->Watch(pipe.read_end.Get(), [](std::uint32_t) {}).has_value());
 }
 
@@ -442,8 +447,7 @@ void TestUnwatchingADescriptorWaitingInTheSameBatchSkipsItsHandler() {
 void TestUnwatchOfADescriptorNotWatchedChangesNothing() {
   const auto loop = MakeLoop();
   const Pipe pipe = MakePipe();
-  loop->Unwatch(pipe.read_end.Get());
-  loop->Unwatch(-1);
+  UnwatchWhatIsNotWatched(*loop, pipe);
   CHECK(loop->Watch(pipe.read_end.Get(),
                     [&](std::uint32_t) {
                       Drain(pipe);

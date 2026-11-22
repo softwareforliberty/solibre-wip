@@ -6,11 +6,13 @@
 // address, a connection, a listening socket and the peer it accepts.
 #include "shared/transport.h"
 
+// jscpd:ignore-start (the kit's test_seqpacket includes the same headers)
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
+// jscpd:ignore-end
 
 #include <array>
 #include <cerrno>

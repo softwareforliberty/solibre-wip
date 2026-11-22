@@ -19,6 +19,8 @@
 
 namespace solibre::display {
 
+using solibre::testing::Expect;
+
 /// The helper that accepts the core, greets it as `Iface` and then does
 /// `then` with the connection. A body that returns ends the process.
 template <typename Iface, typename Then>
@@ -76,7 +78,7 @@ inline constexpr int kReadableWaitMillis = 2000;
 /// and gives the change the client found; waits for the socket first.
 template <typename Client>
 HelperChange ReadsWhatWaits(Client &client) {
-  solibre::testing::Expect(PollReadable(client.Fd(), kReadableWaitMillis));
+  Expect(PollReadable(client.Fd(), kReadableWaitMillis));
   client.OnReadable();
   return client.TakeChange();
 }
@@ -95,8 +97,8 @@ HelperChange ReadsUntilAChange(Client &client, int reads) {
 
 /// Expects that `change` is a protocol error that says what it was.
 inline void ExpectProtocolError(const HelperChange &change) {
-  solibre::testing::Expect(change.kind == HelperChange::Kind::kProtocolError);
-  solibre::testing::Expect(!change.problem.empty());
+  Expect(change.kind == HelperChange::Kind::kProtocolError);
+  Expect(!change.problem.empty());
 }
 
 /// Expects that a client whose helper sends a reply after `stopping` finds a
@@ -105,8 +107,8 @@ template <typename Client>
 void ExpectAMessageAfterStoppingIsAProtocolError(Client &client) {
   // The two messages may come in two reads.
   const HelperChange change = ReadsUntilAChange(client, 20);
-  solibre::testing::Expect(change.kind == HelperChange::Kind::kProtocolError);
-  solibre::testing::Expect(change.problem == "a message after stopping");
+  Expect(change.kind == HelperChange::Kind::kProtocolError);
+  Expect(change.problem == "a message after stopping");
 }
 
 /// The crash of a connected client's helper, taken as the loop takes it: the
@@ -114,10 +116,9 @@ void ExpectAMessageAfterStoppingIsAProtocolError(Client &client) {
 /// its pidfd unwatched. The client then waits for its next try.
 template <typename Client>
 void TakeTheCrash(Client &client) {
-  solibre::testing::Expect(ReadsWhatWaits(client).kind ==
-                           HelperChange::Kind::kEnded);
+  Expect(ReadsWhatWaits(client).kind == HelperChange::Kind::kEnded);
   client.SocketUnwatched();
-  solibre::testing::Expect(client.OnPidFd().kind == Reached::Kind::kCrashed);
+  Expect(client.OnPidFd().kind == Reached::Kind::kCrashed);
   client.PidFdUnwatched();
 }
 

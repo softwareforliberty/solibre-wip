@@ -1761,7 +1761,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     FUZZ_STDCXX  := /usr/lib/$(FUZZ_ARCH)-linux-gnu/libstdc++.so.$(FUZZ_STDCXX_ABI)
     FUZZ_FLAGS    = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
         $(CXX_WARNINGS) -g -fsanitize=fuzzer-no-link,address,undefined \
-        -fno-sanitize-recover=undefined
+        -fno-sanitize-recover=undefined -Isrc/$(SERVICE_KIT_BUNDLE)
 
     # fuzz_program <name>,<harness and sources>,<include folders>,<bundle of the
     # harness>,<headers it follows>

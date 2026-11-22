@@ -21,16 +21,40 @@ static bool group_failed(const struct services *s, size_t row)
 	return rule->policy == SERVICE_FAILS_GROUP && s->failed[rule->group];
 }
 
-/* Whether a row of the group sweeps leftovers before the group's release. */
-static bool group_sweeps(const struct services *s, size_t group)
+/* A test of a row, for group_any(). */
+typedef bool (*row_test)(const struct service_rule *rule,
+			 const struct service_proc *proc);
+
+/* Whether any row of the group passes the test. */
+static bool group_any(const struct services *s, size_t group, row_test test)
 {
 	for (size_t i = 0; i < s->count; i++) {
-		const struct service_rule *rule = &s->rules[i];
-
-		if (rule->sweeps && (size_t)rule->group == group)
+		if ((size_t)s->rules[i].group == group &&
+		    test(&s->rules[i], &s->procs[i]))
 			return true;
 	}
 	return false;
+}
+
+/* A row that sweeps leftovers before its group's release. */
+static bool sweeps_row(const struct service_rule *rule,
+		       const struct service_proc *proc)
+{
+	(void)proc;
+	return rule->sweeps;
+}
+
+/* A running row that fails its group. */
+static bool runs_row(const struct service_rule *rule,
+		     const struct service_proc *proc)
+{
+	return rule->policy == SERVICE_FAILS_GROUP && proc->pid;
+}
+
+/* Whether a row of the group sweeps leftovers before the group's release. */
+static bool group_sweeps(const struct services *s, size_t group)
+{
+	return group_any(s, group, sweeps_row);
 }
 
 /* The group fails, and its rounds of ending leftovers begin (R53). */
@@ -57,14 +81,7 @@ static bool needs_run(const struct services *s, size_t row)
 /* Whether a row of the group, which fails it, runs. */
 static bool group_runs(const struct services *s, size_t group)
 {
-	for (size_t i = 0; i < s->count; i++) {
-		const struct service_rule *rule = &s->rules[i];
-
-		if (rule->policy == SERVICE_FAILS_GROUP &&
-		    (size_t)rule->group == group && s->procs[i].pid)
-			return true;
-	}
-	return false;
+	return group_any(s, group, runs_row);
 }
 
 /* Milliseconds until a row may start, or -1 when it can't (R32, R33, R56). */
@@ -137,32 +154,64 @@ static bool sweep_first(const struct services *s, size_t row)
 	return s->rules[row].sweeps && s->procs[row].ever_started && !s->swept;
 }
 
-enum services_next services_next(const struct services *s, long long now_ms,
-				 size_t *which, long long *wait_ms)
+/*
+ * The release of a failed group, or the round of ending leftovers it waits
+ * for. Return: whether one is due now, in @what.
+ */
+static bool group_step(const struct services *s, long long now_ms,
+		       size_t *which, long long *wait_ms,
+		       enum services_next *what)
 {
-	*wait_ms = -1;
-	if (!s->stopping && signal_due(s, which))
-		return SERVICES_SIGNAL;
-	if (!s->stopping && release_due(s, which)) {
-		if (!group_sweeps(s, *which) || s->swept)
-			return SERVICES_RELEASE;
-		if (round_due(s, now_ms, wait_ms))
-			return SERVICES_END_LEFTOVERS;
+	if (!release_due(s, which))
+		return false;
+	if (!group_sweeps(s, *which) || s->swept) {
+		*what = SERVICES_RELEASE;
+		return true;
 	}
+	if (!round_due(s, now_ms, wait_ms))
+		return false;
+	*what = SERVICES_END_LEFTOVERS;
+	return true;
+}
+
+/*
+ * The first row whose wait is over, to start, or to sweep for first. Rows
+ * still waiting fold their waits into @wait_ms. Return: whether one is due
+ * now, in @what.
+ */
+static bool row_step(const struct services *s, long long now_ms, size_t *which,
+		     long long *wait_ms, enum services_next *what)
+{
 	for (size_t i = 0; i < s->count; i++) {
 		long long left = wait_for(s, i, now_ms);
 
-		if (left == 0 && sweep_first(s, i)) {
-			*which = i;
-			if (round_due(s, now_ms, wait_ms))
-				return SERVICES_END_LEFTOVERS;
-		} else if (left == 0) {
-			*which = i;
-			return SERVICES_START;
-		} else if (left > 0) {
+		if (left > 0)
 			earliest(wait_ms, left);
-		}
+		if (left != 0)
+			continue;
+		*which = i;
+		*what = SERVICES_START;
+		if (!sweep_first(s, i))
+			return true;
+		*what = SERVICES_END_LEFTOVERS;
+		if (round_due(s, now_ms, wait_ms))
+			return true;
 	}
+	return false;
+}
+
+enum services_next services_next(const struct services *s, long long now_ms,
+				 size_t *which, long long *wait_ms)
+{
+	enum services_next what = SERVICES_WAIT;
+
+	*wait_ms = -1;
+	if (!s->stopping && signal_due(s, which))
+		return SERVICES_SIGNAL;
+	if (!s->stopping && group_step(s, now_ms, which, wait_ms, &what))
+		return what;
+	if (row_step(s, now_ms, which, wait_ms, &what))
+		return what;
 	return SERVICES_WAIT;
 }
 

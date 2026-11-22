@@ -38,6 +38,7 @@
 #include "../../../support/cxx/child_process.h"
 #include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/scratch_tree.h"
+#include "../../../support/cxx/socket_client.h"
 #include "../../capability_status.h"
 #include "../../socket_client.h"
 #include "../../socket_io.h"
@@ -69,9 +70,7 @@ using solibre::display::DeviceTable;
 using solibre::display::EnterSandbox;
 using solibre::display::Listen;
 using solibre::display::Lookup;
-using solibre::display::MakePipe;
 using solibre::display::OpenSandboxFolders;
-using solibre::display::Pipe;
 using solibre::display::RemoveFile;
 using solibre::display::SandboxFolders;
 using solibre::display::Serve;
@@ -79,6 +78,8 @@ using solibre::display::ServeEnd;
 using solibre::display::WatchStop;
 using solibre::kit::UniqueFd;
 using solibre::testing::Expect;
+using solibre::testing::MakePipe;
+using solibre::testing::Pipe;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
 

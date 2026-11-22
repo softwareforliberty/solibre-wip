@@ -75,8 +75,10 @@ class UmaskScope {
   mode_t previous_;
 };
 
-// The address of the socket file at `path`; `ENAMETOOLONG` when it does not
-// fit an address.
+// jscpd:ignore-start (the service kit's seqpacket.cc reads the same address;
+// the display's transport keeps its own, as the helpers and the worker link no
+// kit archive) The address of the socket file at `path`; `ENAMETOOLONG` when it
+// does not fit an address.
 std::expected<sockaddr_un, int> AddressOf(std::string_view path) {
   sockaddr_un address{};
   address.sun_family = AF_UNIX;
@@ -87,6 +89,7 @@ std::expected<sockaddr_un, int> AddressOf(std::string_view path) {
   std::ranges::copy(path, name.begin());
   return address;
 }
+// jscpd:ignore-end
 
 // A new `SOCK_SEQPACKET` socket, close-on-exec, with the other flags given.
 kit::UniqueFd NewSocket(int flags) {
@@ -207,6 +210,8 @@ std::expected<std::optional<Peer>, int> AcceptPeer(int listener) {
     }
     return std::unexpected(error);
   }
+  // jscpd:ignore-start (the kit's Accept reads the same credentials, but gives
+  // the uid alone; this one gives the pid too)
   ucred peer{};
   socklen_t size = sizeof peer;
   // SO_PEERCRED is defined by the socket headers behind <sys/socket.h>.
@@ -214,6 +219,7 @@ std::expected<std::optional<Peer>, int> AcceptPeer(int listener) {
   if (::getsockopt(fd.Get(), SOL_SOCKET, SO_PEERCRED, &peer, &size) != 0) {
     return std::unexpected(errno);
   }
+  // jscpd:ignore-end
   return Peer{std::move(fd), peer.uid, peer.pid};
 }
 

@@ -25,6 +25,7 @@
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/scratch_tree.h"
+#include "../../../support/cxx/socket_client.h"
 #include "../../socket_client.h"
 #include "../../socket_io.h"
 #include "helper-common/sys/signals.h"
@@ -38,9 +39,7 @@ using solibre::display::BindHelperSocket;
 using solibre::display::ConnectWithLimit;
 using solibre::display::Incoming;
 using solibre::display::Listen;
-using solibre::display::MakePipe;
 using solibre::display::Outgoing;
-using solibre::display::Pipe;
 using solibre::display::Reaction;
 using solibre::display::Receive;
 using solibre::display::Send;
@@ -51,6 +50,8 @@ using solibre::display::TakeStop;
 using solibre::display::WatchStop;
 using solibre::kit::UniqueFd;
 using solibre::testing::Expect;
+using solibre::testing::MakePipe;
+using solibre::testing::Pipe;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
 

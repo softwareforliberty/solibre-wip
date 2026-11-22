@@ -19,6 +19,8 @@
 
 namespace solibre::display::testing {
 
+using solibre::testing::Expect;
+
 /// The most a test reads of one packet.
 inline constexpr std::size_t kLargestPacket = 512;
 
@@ -26,7 +28,7 @@ inline constexpr std::size_t kLargestPacket = 512;
 /// have succeeded.
 inline Incoming IncomingFrom(
     const std::expected<Outgoing, EncodeError> &encoded) {
-  solibre::testing::Expect(encoded.has_value());
+  Expect(encoded.has_value());
   Incoming incoming;
   if (encoded) {
     incoming.bytes = encoded->bytes;
@@ -46,13 +48,13 @@ inline Incoming GarbageReceived() {
 /// when none arrives.
 inline std::optional<Incoming> ReceivedByTheCore(const Outgoing &sent) {
   std::array<int, 2> pair{};
-  solibre::testing::Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC,
-                                        0, pair.data()) == 0);
+  Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair.data()) ==
+         0);
   const kit::UniqueFd helper(pair[0]);
   const kit::UniqueFd core(pair[1]);
-  solibre::testing::Expect(Send(helper.Get(), sent).has_value());
+  Expect(Send(helper.Get(), sent).has_value());
   auto received = ReceivePacket(core.Get(), kLargestPacket);
-  solibre::testing::Expect(received.has_value());
+  Expect(received.has_value());
   return received;
 }
 

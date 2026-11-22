@@ -20,6 +20,8 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-pro-bounds-pointer-arithmetic)
 namespace solibre::display::testing {
 
+using solibre::testing::Expect;
+
 /// Whether `list` allows `call` with no errno.
 template <typename List>
 bool Allows(const List &list, int call) {
@@ -39,25 +41,24 @@ bool Forbids(const Forbidden &forbidden, int call) {
 template <typename List, typename Forbidden>
 void ExpectNoForbiddenCallIsInTheList(const List &list,
                                       const Forbidden &forbidden) {
-  solibre::testing::Expect(!std::ranges::empty(forbidden));
+  Expect(!std::ranges::empty(forbidden));
   for (const int call : forbidden) {
-    solibre::testing::Expect(!std::ranges::any_of(
-        list,
-        [call](const sandbox_rule &rule) { return rule.syscall == call; }));
+    Expect(!std::ranges::any_of(list, [call](const sandbox_rule &rule) {
+      return rule.syscall == call;
+    }));
   }
 }
 
 /// Expects that `list` holds each call once, within the sandbox's limits.
 template <typename List>
 void ExpectEachCallOnceWithinTheSandboxsLimits(const List &list) {
-  solibre::testing::Expect(!std::ranges::empty(list));
-  solibre::testing::Expect(std::ranges::size(list) <= SANDBOX_MAX_RULES);
+  Expect(!std::ranges::empty(list));
+  Expect(std::ranges::size(list) <= SANDBOX_MAX_RULES);
   std::set<int> seen;
   for (const sandbox_rule &rule : list) {
-    solibre::testing::Expect(rule.syscall >= 0 && rule.syscall <= 4095);
-    solibre::testing::Expect(rule.err == 0 ||
-                             (rule.err >= 1 && rule.err <= 4095));
-    solibre::testing::Expect(seen.insert(rule.syscall).second);
+    Expect(rule.syscall >= 0 && rule.syscall <= 4095);
+    Expect(rule.err == 0 || (rule.err >= 1 && rule.err <= 4095));
+    Expect(seen.insert(rule.syscall).second);
   }
 }
 
@@ -66,15 +67,14 @@ void ExpectEachCallOnceWithinTheSandboxsLimits(const List &list) {
 template <typename Rules, typename List>
 void ExpectEachArgumentRuleIsWithinTheLimitsAndItsCallIsAllowed(
     const Rules &rules, const List &list) {
-  solibre::testing::Expect(std::ranges::size(rules) <= SANDBOX_MAX_ARG_RULES);
+  Expect(std::ranges::size(rules) <= SANDBOX_MAX_ARG_RULES);
   std::set<int> seen;
   for (const sandbox_arg_rule &rule : rules) {
-    solibre::testing::Expect(rule.arg < SANDBOX_MAX_ARGS);
-    solibre::testing::Expect(rule.count >= 1 &&
-                             rule.count <= SANDBOX_MAX_ARG_VALUES);
-    solibre::testing::Expect(rule.values != nullptr);
-    solibre::testing::Expect(Allows(list, rule.syscall));
-    solibre::testing::Expect(seen.insert(rule.syscall).second);
+    Expect(rule.arg < SANDBOX_MAX_ARGS);
+    Expect(rule.count >= 1 && rule.count <= SANDBOX_MAX_ARG_VALUES);
+    Expect(rule.values != nullptr);
+    Expect(Allows(list, rule.syscall));
+    Expect(seen.insert(rule.syscall).second);
   }
 }
 
@@ -83,11 +83,11 @@ void ExpectEachArgumentRuleIsWithinTheLimitsAndItsCallIsAllowed(
 template <typename Rules>
 auto OnlyRuleValues(const Rules &rules, int call, unsigned arg,
                     unsigned count) {
-  solibre::testing::Expect(std::ranges::size(rules) == 1);
+  Expect(std::ranges::size(rules) == 1);
   const sandbox_arg_rule &rule = *std::ranges::begin(rules);
-  solibre::testing::Expect(rule.syscall == call);
-  solibre::testing::Expect(rule.arg == arg);
-  solibre::testing::Expect(rule.count == count);
+  Expect(rule.syscall == call);
+  Expect(rule.arg == arg);
+  Expect(rule.count == count);
   return std::set<std::remove_cvref_t<decltype(rule.values[0])>>(
       rule.values, rule.values + rule.count);
 }
