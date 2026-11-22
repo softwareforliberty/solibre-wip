@@ -390,13 +390,17 @@ desktop and later GUI tasks, and the developer through `make run` and
   device pixels within [Limits](#limits), and at least 32 units of its
   title bar on screen as scene-workers R40 keeps them. The core sends `resize` with the
   newest size whenever the worker has answered the last `resize` with
-  `resized`; the content box shows the worker's latest frame at its top
+  `resized`; a `resize` the worker's connection can't take at once is not
+  outstanding, and the newest size is sent at the core's next chance,
+  within 16 ms; the content box shows the worker's latest frame at its top
   left, with `window.background` where it doesn't reach, until a frame of
   the new size arrives. The worker lays out and draws at the new size, and
   sends its app `resized`, keeping only the newest while the app connection
   can't take it.
 - **R48:** The worker sends `ping` when it sends its app any other message
-  while no ping is outstanding. A ping unanswered for 5 seconds makes the
+  while no ping is outstanding. A ping the app connection can't take at
+  once is kept, not dropped, and sent once it can; it is outstanding from
+  when it was due. A ping unanswered for 5 seconds from then makes the
   worker send the core `not-responding`; its answer, `responding`. While
   not responding, the core draws the app's windows with the not-responding
   mark ([Decorations](#decorations)), the record gives them state
@@ -640,7 +644,7 @@ scene-workers' [Limits](../scene-workers/spec.md#limits) gain:
 | --- | --- |
 | Transitions and running animations per window | 256 |
 | Text bytes in one window's committed tree | 256 KiB |
-| Pending `edited`, `rows-wanted` and `resized` kept by a worker | one per field, list and window (R34, R42, R47) |
+| Pending `edited`, `rows-wanted`, `resized` and `ping` kept by a worker | one per field, list and window, and one `ping` (R34, R42, R47, R48) |
 | A `resize` outstanding to a worker | one (R47) |
 | A `pong` | its serial the outstanding ping's (R48) |
 | A window's buffers after `resized` | its new size; ones of the old size are released by the core once it shows a frame of the new size, and may then be closed |
@@ -1016,3 +1020,5 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-22 | R47 | A `resize` the worker's connection can't take is not outstanding; the newest size is sent at the core's next chance, within 16 ms | design-1 project-docs-reviewer 1: under scene-workers R6 a dropped `resize` is never answered, so no further one would be sent |
+| 2026-11-22 | R48, Limits | A ping the app connection can't take is kept and sent once it can, outstanding from when it was due; Limits' pending row gains it | design-1 project-docs-reviewer 1: a dropped ping is never answered, which leaves the not-responding mark on a working app |
