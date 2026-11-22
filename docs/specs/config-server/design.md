@@ -41,7 +41,8 @@ value (R3).
 The edges the server, the display and the library share move into a new
 static-library bundle, `src/org.solibre.service-kit/` (see Service kit).
 Init's display supervisor becomes a table-driven service supervisor whose
-rows are the config server, the seat helper and the display core.
+rows are the config server, the device helper, the process helper and the
+display core.
 
 Room left, and not built:
 
@@ -101,7 +102,7 @@ Alternatives considered:
   merged send. Not chosen: a timer per config, which needs the loop to
   change and costs a descriptor each.
 - **Init makes the server's runtime folder** (R55) in its own C edge,
-  following the seat helper's model: `mkdir` with mode 0700, open with
+  following the device helper's runtime-folder model: `mkdir` with mode 0700, open with
   `O_NOFOLLOW | O_DIRECTORY`, then fix the owner and mode through the
   descriptor. The server can't make it, since only root can write
   `/virtual/runtime/machine`.
@@ -154,7 +155,7 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     - `SetWritable(fd, bool)` adds or drops `EPOLLOUT` for a watched
       descriptor, for a send that gave `EAGAIN`. `Watch` still waits for
       `EPOLLIN` only.
-  - `seqpacket.h`, from `seat-helper/sys/listener.h`:
+  - `seqpacket.h`, from the former seat helper's `sys/listener.h`:
     - `Bind(path, mode, std::optional<gid_t>)`, `Listen` and `Accept`
       (with `SO_PEERCRED`'s uid).
     - `Connect(path)`, non-blocking, giving `UniqueFd` or the errno.
@@ -165,10 +166,11 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
 
   Every kit file is edge code, as a `sys/` file is: it may include system
   headers, so neither `cxx-core-include` nor `cxx-system-include` runs
-  over it, and `kit-escape` (Boundary rules) holds its includes. The seat
-  protocol keeps its
-  own `Received` in `shared/protocol.h`, which the seat helper's
-  `sys/server.cc` fills in from `kit::Incoming`.
+  over it, and `kit-escape` (Boundary rules) holds its includes. The display's
+  transport keeps its
+  own `Incoming` in `shared/transport.h`; the display's helpers keep their
+  own socket calls, so the kit's `seqpacket.cc` serves the config programs
+  alone.
 - **Build:** `build/obj/service-kit/libservicekit.a`, which the seat
   helper, display-core, the library, the server and the probe link.
 
@@ -600,7 +602,7 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     `repair.h`'s decision, and after a failed copy `AfterFailedCopy`'s,
     and logs through `messages.h`. It decides nothing itself.
     - Folders are made 0700, then fixed through their descriptor, as the
-      seat helper's runtime folder is.
+      the device helper's runtime folder is.
     - A file's mode is fixed by name with `fchmodat(…,
       AT_SYMLINK_NOFOLLOW)`, which works on a mode-0000 file the server
       can't open. musl 1.2.6's wrapper calls `fchmodat2` first, so it
@@ -767,8 +769,8 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     - `services_signalled`, `services_released` and `services_stop` (R56's
       shutdown, display-core R37) complete the set.
   - `steps/services.{h,c}` replaces `steps/display.{h,c}`. It holds one
-    table of `struct service_row`, in order: config server, seat helper,
-    display core. Each row gives its `service_rule`, its program and
+    table of `struct service_row`, in order: config server, device helper,
+    process helper, display core. Each row gives its `service_rule`, its program and
     bundle, its identity, its texts, its argv (the config server's is the
     edition id), and three optional hooks. `services_init` copies the
     table's rules into `struct services`, which the loop's frame owns, so
@@ -817,7 +819,7 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     - `config-probe`: `probe/`, `file/`, `libconfig.a`, `libkdl.a` and
       `libservicekit.a`.
 
-    The seat helper and display-core rules link `libservicekit.a`.
+    The display-core rule links `libservicekit.a`; the helpers link none.
     `STAGE_EDITION` stages `services/org.solibre.config/`.
 
     `_config` also links a small app (`tests/org.solibre.config/link/app.cc`)
@@ -984,8 +986,8 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
   entries that failed in a second round, then the socket is removed and
   the server exits 0. `SIGHUP` is ignored.
 - **Init** (R54 to R57): before the loop, `services_step_prepare` gives
-  the roots. The loop starts the config server, then the seat helper and
-  the display core. Ends are given to `services_ended`, and the backoff
+  the roots. The loop starts the config server, then the device helper, the process
+  helper and the display core. Ends are given to `services_ended`, and the backoff
   and the messages follow its answer.
 
 ## State and concurrency
@@ -1368,7 +1370,7 @@ whose name has a folder.
 - **The display keeps to its folders:** `seat-escape` and
   `display-escape` gain `kit/`. `shared/unique_fd.h`,
   `display-core/sys/loop.h`, `display-core/sys/clock.h` and
-  `seat-helper/sys/listener.h` are gone, so no copy remains, and
+  the former seat helper's `sys/listener.h` are gone, so no copy remains, and
   `scripts/check` drops its exclusion of `shared/unique_fd.h` from the
   pure-core rule, so every file left in `shared/` is held to it.
 - **No path-based file call in the server (R22):** the new
@@ -1461,3 +1463,4 @@ whose name has a folder.
 | 2026-11-17 | Server edges, Server core, Testing | A send that fails with `ECONNRESET` is treated like `EPIPE`, and any other send error ends the connection once what the peer sent is read; the port describes `Flush` once, as the three-phase primitive with `Write` a batch of one; the fake pins `FlushAll`'s chunks of 64 | bug-reviewer 1 (rebuild 3), architecture-reviewer 2 (rebuild 4) |
 | 2026-11-19 | Documents | The guide `docs/guides/config.md` is split into the bundle's `src/org.solibre.config/docs/`, in the four Diátaxis kinds and a README, and `docs/README.md` indexes the docs of every bundle (R70, R73, R78) | User decision (2026-11-19): component docs live in their bundle, and a global index links them |
 | 2026-11-19 | Documents, Gates and tests | The Doxyfile, the `make docs` target, the gate's `docs` step and the pinned `doxygen` package give R77's generated API pages | User decision (2026-11-19): the reference is both a hand-written page and generated API pages |
+| 2026-11-21 | Init, Server edges, Reuse, Gates | The service table's rows are the config server, the device helper, the process helper and the display core (`SERVICE_NEEDS` masks, a row that sweeps, and the leftovers' rounds come from seat-helper-split and scene-workers); the kit's seqpacket serves the config programs alone, as the display's helpers keep `shared/transport`; the config identity is 104, since 103 is `display-sweeper`'s | port onto master: seat-helper-split, scene-workers |

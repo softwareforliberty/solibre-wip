@@ -489,7 +489,7 @@ Each case here succeeds for the client, with the outcome it gives.
   fixes its owner, group and mode, and removes anything else at its path
   first, following no symlink. A failure is a start failure.
 - **R56:** Unless the command line has `poweroff`, init starts the server
-  after display-core R59's call and before the seat helper, without
+  after display-core R59's call and before the display's helpers, without
   waiting for it. When it ends, init starts it again no sooner than the
   wait after its previous start. The first restart after an end within
   10 seconds of its start (a quick end) waits 1 second, and each further
@@ -614,7 +614,7 @@ Synced (R74, R75);
   config; and worked examples, one of them the
   [C++ API](#c-api)'s paint example.
 - **R71:** display-core's R32 and console-shell's R25 say init starts the
-  config server before the seat helper (R56); console-shell's
+  config server before the display's helpers (R56); console-shell's
   [Edition layout](../console-shell/spec.md#edition-layout) gains this
   spec's entries and its [Smoke test](../console-shell/spec.md#smoke-test)
   this spec's rows and whole-log check. Each has a change log row naming
@@ -953,9 +953,9 @@ services/org.solibre.config/manifest.kdl      file 0644
   library. Hierarchy paths come from `paths.h`, identities from
   `identities.h`, and bundle ids from the Makefile.
 - **Reuse:** the server builds on display-core's event loop, `UniqueFd`
-  and the seat helper's listener, moved into the service kit as
+  and the former seat helper's listener, moved into the service kit as
   `kit/event_loop.h`, `kit/unique_fd.h` and `kit/seqpacket.h`, and on the
-  seat helper's runtime-folder repair model, and the library's defaults
+  device helper's runtime-folder repair model, and the library's defaults
   follow `display-core/core/settings.h`'s pattern; the design decides
   where shared code lives.
 - **Init:** C99, static, on the container's glibc; its step-import
@@ -1127,3 +1127,4 @@ None.
 | 2026-11-19 | R77, R70 | The reference is also built from the public headers by Doxygen (`make docs`, `src/org.solibre.config/docs/Doxyfile`), and `scripts/check` fails a commit that leaves a public declaration undocumented | User decision (2026-11-19): the reference is both a hand-written page and generated API pages |
 | 2026-11-21 | R69 | gui.md names the config server's protocol as the one exception to the generator rule, until a later task, not `scene-workers` | port onto master: scene-workers moved the seat helper's decoder onto the generator and left this one hand-written |
 | 2026-11-21 | R66, smoke rows | The `config` identity is 104 104, not 103 103 | port onto master: scene-workers gave 103 to `display-sweeper` |
+| 2026-11-21 | R56, R71, Reuse | Init starts the server before the display's helpers, the device helper and the process helper, in place of the seat helper that seat-helper-split split in two; Reuse names the former seat helper's listener and the device helper's repair model | port onto master: seat-helper-split |
