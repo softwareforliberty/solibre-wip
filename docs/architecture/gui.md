@@ -208,8 +208,8 @@ no protocol change.
   raw surfaces and long text, goes in `memfd` shared memory, whose file
   descriptors are passed with `SCM_RIGHTS`.
 - **Clipboard and drag and drop** are brokered by the core, since they
-  cross apps. The text clipboard is in M1. Drag and drop comes later, with
-  its protocol designed now.
+  cross apps. The text clipboard comes later, in a task of its own. Drag
+  and drop comes later, with its protocol designed now.
 
 ## Input and output
 
@@ -294,7 +294,7 @@ no protocol change.
   - one demo app, `org.solibre.demo`, with a themed button, label and text
     field, laid out by its worker;
   - a live theme switch;
-  - basic typing and the text clipboard;
+  - basic typing and editing;
   - the app frozen or killed while its window stays on screen and the
     button still reacts, and the server marking it as not responding.
 - **M2:** core crash survival, input methods and bindings.
@@ -309,7 +309,7 @@ Each is one vibe, merged before the next starts.
 | 2 | `gui-toolchain` | large | The C++23 toolchain on musl; vendored FreeType, HarfBuzz, libevdev, mtdev, libinput and xkbcommon; our `libudev`; the fonts. A command in the booted OS lists input devices and shapes text | libc++ on musl; our `libudev` satisfying libinput |
 | 3 | `display-core` | large | The seat helper's device side (opening the screen and input devices and passing them to the core, hotplug included) and the runtime folder; DRM/KMS, the CPU renderer with damage tracking, the cursor, libinput input, a built-in themed scene; renderer reference tests; QEMU screendumps and QMP input in the smoke test | DRM dumb buffers on QEMU's virtio-gpu; the core keeping DRM master through a passed descriptor; screendump and input injection |
 | 4 | `scene-workers` | large | The seat helper's process side (starting workers and apps as their identities, and killing them); the schema and generator, the socket handoff, sandboxed per-app workers, the scene tree, the watchdog, decorations | The socket handoff; seccomp under our uids |
-| 5 | `toolkit-demo` | large | Layout, text, server-side states, scrolling, animation, basic editing, the clipboard, the toolkit, the demo app and the freeze test. Completes M1 | — |
+| 5 | `toolkit-demo` | large | Layout, text, server-side states, scrolling, animation, basic editing, the toolkit, the demo app and the freeze test. Completes M1 | — |
 
 ## Open items
 
