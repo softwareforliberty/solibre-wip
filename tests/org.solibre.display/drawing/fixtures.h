@@ -7,8 +7,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -119,14 +122,34 @@ inline bool StartsCodePoint(std::string_view text, std::size_t at) {
   return (static_cast<unsigned char>(text[at]) & 0xC0U) != 0x80U;
 }
 
+/// The code point that starts at `at` of well-formed UTF-8.
+inline char32_t DecodeCodePoint(std::string_view text, std::size_t at) {
+  const auto lead = static_cast<unsigned char>(text[at]);
+  std::size_t length = 1;
+  if (lead >= 0xF0) {
+    length = 4;
+  } else if (lead >= 0xE0) {
+    length = 3;
+  } else if (lead >= 0xC0) {
+    length = 2;
+  }
+  char32_t value = length == 1 ? lead : lead & (0xFFU >> (length + 1));
+  for (std::size_t i = 1; i < length && at + i < text.size(); ++i) {
+    value = (value << 6U) | (static_cast<unsigned char>(text[at + i]) & 0x3FU);
+  }
+  return value;
+}
+
 /// A shaper that gives each byte of a text a glyph of 8 by 10 pixels with a
 /// 10 pixel pen advance, all times the scale. The sample title font's
 /// ascender is 16 and its descender -4; any other font's are 12 and -4.
 ///
 /// For runs (`ShapeRun`) it gives one glyph for each code point, the glyph's
 /// cluster its first byte, with the same advance and mask; right to left the
-/// glyphs come in reverse. It has no fallbacks, and its faces cover every code
-/// point.
+/// glyphs come in reverse. Every face covers every code point unless a test
+/// says which it covers, and a test may set the number of fallbacks and a
+/// kerning pair, which shortens the advance of the first of two code points
+/// that follow each other in a run.
 class FakeShaper : public TextShaper {
  public:
   explicit FakeShaper(double scale = 1) : scale_(scale) {}
@@ -144,27 +167,67 @@ class FakeShaper : public TextShaper {
     return run;
   }
 
-  [[nodiscard]] std::size_t FallbackCount() const override { return 0; }
+  /// A call of `ShapeRun`.
+  struct RunCall {
+    FaceRef face;
+    std::string text;
+    Direction direction = Direction::kLeftToRight;
+    Script script = 0;
+  };
 
-  bool Covers(FaceRef /*face*/, char32_t /*code_point*/) override {
-    return true;
+  [[nodiscard]] std::size_t FallbackCount() const override {
+    return fallbacks_;
+  }
+  void SetFallbackCount(std::size_t count) { fallbacks_ = count; }
+
+  bool Covers(FaceRef face, char32_t code_point) override {
+    const auto found = covers_.find(Slot(face));
+    return found == covers_.end() || found->second(code_point);
+  }
+  /// The face (a token's own font, or its fallback of that place) covers the
+  /// code points `covers` says it does.
+  void SetCovers(std::optional<std::size_t> fallback,
+                 std::function<bool(char32_t)> covers) {
+    covers_[fallback ? *fallback + 1 : 0] = std::move(covers);
   }
 
   FontMetrics Metrics(FontId font) override {
     return {(font == kSampleTitleId ? 16 : 12) * scale_, -4 * scale_};
   }
 
+  /// `adjust` added to the advance of `first` when `second` follows it in a
+  /// run.
+  void SetKerning(char32_t first, char32_t second, double adjust) {
+    kerning_[{first, second}] = adjust;
+  }
+
   ShapedRun ShapeRun(FaceRef face, std::string_view text, Direction direction,
-                     Script /*script*/) override {
+                     Script script) override {
+    run_calls_.push_back({face, std::string(text), direction, script});
     ShapedRun run;
-    if (face.token >= kSampleFonts || face.fallback) {
+    if (face.token >= kSampleFonts ||
+        (face.fallback && *face.fallback >= fallbacks_)) {
       return run;
     }
+    std::vector<std::size_t> starts;
     for (std::size_t i = 0; i < text.size(); ++i) {
       if (StartsCodePoint(text, i)) {
-        run.glyphs.push_back({Mask(), 0, 0, 10.0 * scale_, i});
-        run.advance += 10.0 * scale_;
+        starts.push_back(i);
       }
+    }
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+      const char32_t here = DecodeCodePoint(text, starts.at(i));
+      std::optional<char32_t> next;
+      if (i + 1 < starts.size()) {
+        next = DecodeCodePoint(text, starts.at(i + 1));
+      }
+      double advance = 10.0;
+      if (next) {
+        const auto pair = kerning_.find({here, *next});
+        advance += pair == kerning_.end() ? 0 : pair->second;
+      }
+      run.glyphs.push_back({Mask(), 0, 0, advance * scale_, starts.at(i)});
+      run.advance += advance * scale_;
     }
     if (direction == Direction::kRightToLeft) {
       std::reverse(run.glyphs.begin(), run.glyphs.end());
@@ -172,14 +235,27 @@ class FakeShaper : public TextShaper {
     return run;
   }
 
+  /// Every call of `ShapeRun`, in order.
+  [[nodiscard]] const std::vector<RunCall> &RunCalls() const {
+    return run_calls_;
+  }
+
   /// Every call of `Shape`, in order.
   [[nodiscard]] const std::vector<std::pair<FontId, std::string>> &Calls()
       const {
     return calls_;
   }
-  void ForgetCalls() { calls_.clear(); }
+  void ForgetCalls() {
+    calls_.clear();
+    run_calls_.clear();
+  }
 
  private:
+  using SlotId = std::size_t;
+  static SlotId Slot(const FaceRef &face) {
+    return face.fallback ? *face.fallback + 1 : 0;
+  }
+
   std::shared_ptr<const GlyphMask> Mask() {
     if (mask_ == nullptr) {
       auto mask = std::make_shared<GlyphMask>();
@@ -196,6 +272,10 @@ class FakeShaper : public TextShaper {
   double scale_;
   std::shared_ptr<const GlyphMask> mask_;
   std::vector<std::pair<FontId, std::string>> calls_;
+  std::vector<RunCall> run_calls_;
+  std::size_t fallbacks_ = 0;
+  std::map<SlotId, std::function<bool(char32_t)>> covers_;
+  std::map<std::pair<char32_t, char32_t>, double> kerning_;
 };
 
 }  // namespace solibre::display::testing

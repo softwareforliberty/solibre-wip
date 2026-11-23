@@ -10,10 +10,13 @@ setup() {
   cp -R Makefile tools config src tests "${work}/"
 }
 
-# The goal's dry run, with the native C++ runtime taken as built: its sources
-# are in the vendor volumes, which this test has not.
+# The goal's dry run, with the native C++ runtime and the native Unicode
+# libraries taken as built: their sources are in the vendor volumes, which this
+# test has not.
 dry_run_fuzz() {
   make -n -C "${work}" -o build/obj/stamps/libcxx-native \
+    -o build/obj/stamps/libunibreak-native \
+    -o build/obj/stamps/sheenbidi-native \
     -o build/obj/settings/native-cxx.cfg _fuzz "$@"
 }
 
@@ -150,4 +153,17 @@ teardown() {
   [[ "${output}" == *"src/org.solibre.display/scene/values.cc"* ]]
   [[ "${output}" == *"cp tests/org.solibre.display/fuzz/corpus/fuzz_property_values/"* ]]
   [[ -n "$(ls tests/org.solibre.display/fuzz/corpus/fuzz_property_values)" ]]
+}
+
+# Covers: toolkit-demo Q2
+@test "_fuzz builds a harness over the text layouter and the Unicode edge, from a committed corpus" {
+  run dry_run_fuzz
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"tests/org.solibre.display/display-worker/fuzz/fuzz_text_layout.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/display-worker/core/text_layout.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/display-worker/core/text_paragraph.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/display-worker/sys/unicode.cc"* ]]
+  [[ "${output}" == *"cp tests/org.solibre.display/fuzz/corpus/fuzz_text_layout/"* ]]
+  [[ -n "$(ls tests/org.solibre.display/fuzz/corpus/fuzz_text_layout)" ]]
 }

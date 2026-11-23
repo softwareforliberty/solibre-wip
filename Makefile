@@ -1853,9 +1853,22 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         -Isrc/$(DISPLAY_BUNDLE),$(DISPLAY_BUNDLE),\
         $(wildcard src/$(DISPLAY_BUNDLE)/scene/*.h)))
 
+    # The text layouter over the real libunibreak and SheenBidi (toolkit-demo
+    # Q2): any UTF-8 of at most 4,096 bytes through R16 to R19.
+    $(eval $(call fuzz_program,fuzz_text_layout,\
+        tests/$(DISPLAY_BUNDLE)/display-worker/fuzz/fuzz_text_layout.cc \
+        $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/text_*.cc) \
+        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.cc \
+        $$(NATIVE_UNICODE_LIBS),\
+        -Isrc/$(DISPLAY_BUNDLE) -Isrc/$(DISPLAY_BUNDLE)/display-worker \
+        -I$(PROTOGEN_OUT) $$(NATIVE_UNICODE_INCLUDES),$(DISPLAY_BUNDLE),\
+        $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.h) \
+        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.h \
+        $(PROTOGEN_DIR)/app.h $(CXX_DEPS_unicode)))
+
     .PHONY: _fuzz
     _fuzz: $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_devices_open_path \
-        _fuzz-fuzz_property_values \
+        _fuzz-fuzz_property_values _fuzz-fuzz_text_layout \
         _fuzz-fuzz_parse _fuzz-fuzz_kdl_round_trip \
         _fuzz-fuzz_client_message
 

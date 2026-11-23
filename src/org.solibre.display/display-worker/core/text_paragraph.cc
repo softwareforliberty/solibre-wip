@@ -1,0 +1,371 @@
+#include "text_paragraph.h"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "drawing/glyphs.h"
+#include "unicode.h"
+
+namespace solibre::display {
+namespace {
+
+constexpr char32_t kReplacement = 0xFFFD;
+// UTF-8: a byte below 0x80 is a code point of its own; 0xC0 and over lead a
+// sequence of 2 (from 0xC0), 3 (0xE0) or 4 (0xF0) bytes, and 0xF8 and over
+// lead none; every later byte is 10xxxxxx and takes 6 bits.
+constexpr unsigned char kAsciiEnd = 0x80;
+constexpr unsigned char kThreeBytes = 0xE0;
+constexpr unsigned char kFourBytes = 0xF0;
+constexpr unsigned char kLeadEnd = 0xF8;
+constexpr unsigned char kTwoBytes = 0xC0;
+constexpr unsigned char kPayloadMask = 0x7F;
+constexpr unsigned char kContinuationMask = 0xC0;
+constexpr unsigned char kContinuation = 0x80;
+constexpr unsigned kBitsPerByte = 6;
+constexpr unsigned char kBitsOfAByte = 0x3F;
+
+// A code point and the bytes it takes; a byte that starts no well-formed
+// sequence is U+FFFD of one byte.
+struct CodePoint {
+  char32_t value = kReplacement;
+  std::size_t length = 1;
+};
+
+// How many bytes the sequence that `lead` starts has; none for a byte that
+// starts none.
+std::size_t SequenceLength(unsigned char lead) {
+  if (lead < kTwoBytes || lead >= kLeadEnd) {
+    return 0;
+  }
+  if (lead >= kFourBytes) {
+    return 4;
+  }
+  return lead >= kThreeBytes ? 3 : 2;
+}
+
+CodePoint DecodeAt(std::string_view text, std::size_t at) {
+  const auto lead = static_cast<unsigned char>(text[at]);
+  if (lead < kAsciiEnd) {
+    return {lead, 1};
+  }
+  const std::size_t length = SequenceLength(lead);
+  if (length == 0 || at + length > text.size()) {
+    return {};
+  }
+  char32_t value = lead & (kPayloadMask >> length);
+  for (std::size_t i = 1; i < length; ++i) {
+    const auto next = static_cast<unsigned char>(text[at + i]);
+    if ((next & kContinuationMask) != kContinuation) {
+      return {};
+    }
+    value = (value << kBitsPerByte) | (next & kBitsOfAByte);
+  }
+  return {value, length};
+}
+
+// The ranges of code points no face needs to map: they join, select or mark
+// direction, or are controls, so they have no glyph of their own.
+struct CodePointRange {
+  char32_t first;
+  char32_t last;
+};
+constexpr std::array<CodePointRange, 9> kNeedNoGlyph = {{
+    {0x0000, 0x001F},    // C0 controls
+    {0x007F, 0x009F},    // delete and C1 controls
+    {0x200B, 0x200F},    // zero width space, joiners, direction marks
+    {0x202A, 0x202E},    // embeddings and overrides
+    {0x2060, 0x2064},    // word joiner and invisible operators
+    {0x2066, 0x2069},    // isolates
+    {0xFE00, 0xFE0F},    // variation selectors
+    {0xFEFF, 0xFEFF},    // zero width no-break space
+    {0xE0000, 0xE0FFF},  // tags and more variation selectors
+}};
+
+bool NeedsNoGlyph(char32_t c) {
+  return std::ranges::any_of(kNeedNoGlyph, [c](const CodePointRange &range) {
+    return c >= range.first && c <= range.last;
+  });
+}
+
+}  // namespace
+
+TextParagraph::TextParagraph(const TextContext &context,
+                             const ParagraphRange &range)
+    : context_(&context), range_(range) {
+  const std::string_view content =
+      context.text.substr(range.begin, range.content_end - range.begin);
+  if (!content.empty()) {
+    bidi_ = context.unicode->Bidi(content, BaseDirection::kAuto);
+    base_level_ = bidi_.base_level;
+    bidi_.levels.resize(content.size(), base_level_);
+  }
+  ReadGraphemes(context);
+  MakeItems(context);
+  SumPositions();
+}
+
+void TextParagraph::ReadGraphemes(const TextContext &context) {
+  const std::size_t length = range_.content_end - range_.begin;
+  for (std::size_t i = 0; i < length; ++i) {
+    if (context.graphemes[range_.begin + i] || i == 0) {
+      starts_.push_back(i);
+    }
+  }
+  starts_.push_back(length);
+  const std::size_t count = Count();
+  trimmed_.assign(count + 1, 0);
+  for (std::size_t g = 1; g <= count; ++g) {
+    const std::size_t width = starts_.at(g) - starts_.at(g - 1);
+    const char only = context.text[ByteOf(g - 1)];
+    const bool space = width == 1 && (only == ' ' || only == '\t');
+    trimmed_.at(g) = space ? trimmed_.at(g - 1) : g;
+    const std::size_t after = ByteOf(g);
+    if (g == count || context.breaks[after - 1] != LineBreak::kNone) {
+      opportunities_.push_back(g);
+    }
+  }
+}
+
+FaceRef TextParagraph::FaceOf(const TextContext &context, std::size_t g) const {
+  const FaceRef own{context.font, std::nullopt};
+  std::vector<char32_t> needed;
+  const std::size_t end = ByteOf(g + 1);
+  for (std::size_t at = ByteOf(g); at < end;) {
+    const CodePoint point = DecodeAt(context.text, at);
+    if (!NeedsNoGlyph(point.value)) {
+      needed.push_back(point.value);
+    }
+    at += point.length;
+  }
+  const auto maps_all = [&](const FaceRef &face) {
+    return std::ranges::all_of(
+        needed, [&](char32_t c) { return context.shaper->Covers(face, c); });
+  };
+  if (needed.empty() || maps_all(own)) {
+    return own;
+  }
+  for (std::size_t i = 0; i < context.shaper->FallbackCount(); ++i) {
+    const FaceRef face{context.font, i};
+    if (maps_all(face)) {
+      return face;
+    }
+  }
+  return own;
+}
+
+void TextParagraph::MakeItems(const TextContext &context) {
+  for (std::size_t g = 0; g < Count(); ++g) {
+    const FaceRef face = FaceOf(context, g);
+    const ScriptTag script = context.scripts[ByteOf(g)];
+    const std::uint8_t level = bidi_.levels.at(starts_.at(g));
+    if (items_.empty() || items_.back().face != face ||
+        items_.back().script != script || items_.back().level != level) {
+      items_.push_back({g, g, face, script, level, {}, {}});
+    }
+    items_.back().last = g + 1;
+  }
+  for (Item &item : items_) {
+    ShapeItem(item);
+  }
+}
+
+void TextParagraph::ShapeItem(Item &item) const {
+  const std::size_t begin = ByteOf(item.first);
+  const std::string_view text =
+      context_->text.substr(begin, ByteOf(item.last) - begin);
+  item.shaped = context_->shaper->ShapeRun(
+      item.face, text,
+      RightToLeftItem(item) ? Direction::kRightToLeft : Direction::kLeftToRight,
+      item.script);
+  const std::vector<double> widths = ClusterWidths(item);
+  item.bound.assign(widths.size() + 1, 0);
+  for (std::size_t k = 0; k < widths.size(); ++k) {
+    item.bound.at(k + 1) = item.bound.at(k) + widths.at(k);
+  }
+}
+
+// The advance of each grapheme of the item: its clusters' advances, a cluster
+// that covers several graphemes shared between them equally, and one that
+// starts inside a grapheme added to it.
+std::vector<double> TextParagraph::ClusterWidths(const Item &item) const {
+  std::vector<std::pair<std::size_t, double>> clusters;
+  clusters.reserve(item.shaped.glyphs.size());
+  for (const ShapedGlyph &glyph : item.shaped.glyphs) {
+    clusters.emplace_back(glyph.cluster, glyph.advance);
+  }
+  std::ranges::stable_sort(clusters, {},
+                           &std::pair<std::size_t, double>::first);
+  std::vector<std::size_t> starts;
+  for (std::size_t g = item.first; g < item.last; ++g) {
+    starts.push_back(starts_.at(g) - starts_.at(item.first));
+  }
+  const std::size_t length = starts_.at(item.last) - starts_.at(item.first);
+  std::vector<double> widths(starts.size(), 0);
+  for (std::size_t i = 0; i < clusters.size();) {
+    std::size_t next = i;
+    double advance = 0;
+    while (next < clusters.size() &&
+           clusters.at(next).first == clusters.at(i).first) {
+      advance += clusters.at(next).second;
+      ++next;
+    }
+    const std::size_t low = clusters.at(i).first;
+    const std::size_t high =
+        next < clusters.size() ? clusters.at(next).first : length;
+    const auto from =
+        std::lower_bound(starts.begin(), starts.end(), low) - starts.begin();
+    const auto to =
+        std::lower_bound(starts.begin(), starts.end(), high) - starts.begin();
+    if (to > from) {
+      for (auto k = from; k < to; ++k) {
+        widths.at(static_cast<std::size_t>(k)) +=
+            advance / static_cast<double>(to - from);
+      }
+    } else {
+      widths.at(static_cast<std::size_t>(
+          std::max<std::ptrdiff_t>(from - 1, 0))) += advance;
+    }
+    i = next;
+  }
+  return widths;
+}
+
+void TextParagraph::SumPositions() {
+  positions_.assign(Count() + 1, 0);
+  double base = 0;
+  for (const Item &item : items_) {
+    for (std::size_t k = 1; k < item.bound.size(); ++k) {
+      positions_.at(item.first + k) = base + item.bound.at(k);
+    }
+    base += item.bound.back();
+  }
+}
+
+std::size_t TextParagraph::CutAt(std::size_t first, double limit) const {
+  const auto from = positions_.begin() + static_cast<std::ptrdiff_t>(first + 1);
+  const auto past = std::upper_bound(from, positions_.end(), limit);
+  const auto cut = static_cast<std::size_t>(past - positions_.begin()) - 1;
+  return std::max(cut, first + 1);
+}
+
+std::size_t TextParagraph::GraphemeAt(std::size_t byte) const {
+  return static_cast<std::size_t>(
+      std::lower_bound(starts_.begin(), starts_.end(), byte) - starts_.begin());
+}
+
+std::vector<VisualRun> TextParagraph::Runs(std::size_t first,
+                                           std::size_t last) const {
+  const std::size_t begin = starts_.at(first);
+  const std::size_t end = starts_.at(last);
+  std::vector<VisualRun> runs = context_->unicode->Reorder(bidi_, begin, end);
+  if (runs.empty()) {
+    runs.push_back({begin, end, base_level_});
+  }
+  return runs;
+}
+
+std::vector<TextParagraph::Piece> TextParagraph::PiecesOf(
+    const VisualRun &run, std::size_t first, std::size_t last) const {
+  const std::size_t low = std::max(first, GraphemeAt(run.begin));
+  const std::size_t high = std::min(last, GraphemeAt(run.end));
+  std::vector<Piece> pieces;
+  if (low >= high) {
+    return pieces;
+  }
+  const auto ends_before = [low](const Item &item) { return item.last <= low; };
+  for (auto item =
+           std::partition_point(items_.begin(), items_.end(), ends_before);
+       item != items_.end() && item->first < high; ++item) {
+    pieces.push_back(
+        {&*item, std::max(low, item->first), std::min(high, item->last)});
+  }
+  if (run.level % 2 == 1) {
+    std::ranges::reverse(pieces);
+  }
+  return pieces;
+}
+
+std::shared_ptr<const GlyphRun> TextParagraph::Slice(const Piece &piece) const {
+  const Item &item = *piece.item;
+  const std::size_t low = starts_.at(piece.first) - starts_.at(item.first);
+  const std::size_t high = starts_.at(piece.last) - starts_.at(item.first);
+  const auto &glyphs = item.shaped.glyphs;
+  const auto before = [](std::size_t limit) {
+    return [limit](const ShapedGlyph &glyph) { return glyph.cluster < limit; };
+  };
+  const auto from_or_after = [](std::size_t limit) {
+    return [limit](const ShapedGlyph &glyph) { return glyph.cluster >= limit; };
+  };
+  const bool rtl = RightToLeftItem(item);
+  const auto first = glyphs.begin();
+  const auto last = glyphs.end();
+  const auto begin =
+      rtl ? std::partition_point(first, last, from_or_after(high))
+          : std::partition_point(first, last, before(low));
+  const auto end = rtl ? std::partition_point(first, last, from_or_after(low))
+                       : std::partition_point(first, last, before(high));
+  auto run = std::make_shared<GlyphRun>();
+  run->ascender = context_->metrics.ascender;
+  run->descender = context_->metrics.descender;
+  double pen = 0;
+  for (auto glyph = begin; glyph < end; ++glyph) {
+    run->glyphs.push_back(
+        {glyph->mask, pen + glyph->x_offset, glyph->y_offset});
+    pen += glyph->advance;
+  }
+  run->advance = pen;
+  return run;
+}
+
+PlacedLine TextParagraph::Place(std::size_t first, std::size_t last,
+                                const EndMark *mark) const {
+  PlacedLine line;
+  line.edges.assign(last - first, {});
+  std::vector<Piece> parts;
+  if (first < last) {
+    for (const VisualRun &run : Runs(first, last)) {
+      for (const Piece &piece : PiecesOf(run, first, last)) {
+        parts.push_back(piece);
+      }
+    }
+  }
+  double x = mark != nullptr && RightToLeft() ? mark->advance : 0;
+  if (mark != nullptr && RightToLeft()) {
+    line.runs.push_back({0, mark->run});
+  }
+  for (const Piece &piece : parts) {
+    const Item &item = *piece.item;
+    const std::size_t a = piece.first - item.first;
+    const std::size_t b = piece.last - item.first;
+    const double width = item.bound.at(b) - item.bound.at(a);
+    if (std::shared_ptr<const GlyphRun> run = Slice(piece);
+        !run->glyphs.empty()) {
+      line.runs.push_back({x, std::move(run)});
+    }
+    for (std::size_t k = a; k < b; ++k) {
+      const double start = item.bound.at(k) - item.bound.at(a);
+      const double stop = item.bound.at(k + 1) - item.bound.at(a);
+      GraphemeEdge &edge = line.edges.at(item.first + k - first);
+      edge.placed = true;
+      edge.right_to_left = RightToLeftItem(item);
+      edge.left = RightToLeftItem(item) ? x + width - stop : x + start;
+      edge.right = RightToLeftItem(item) ? x + width - start : x + stop;
+    }
+    x += width;
+  }
+  if (mark != nullptr && !RightToLeft()) {
+    line.runs.push_back({x, mark->run});
+    x += mark->advance;
+  }
+  line.width = x;
+  return line;
+}
+
+}  // namespace solibre::display
