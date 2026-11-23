@@ -1,0 +1,100 @@
+// The base of every widget: one node in a window, from its creation to its
+// removal, through sessions (toolkit-demo R51).
+#ifndef SOLIBRE_TOOLKIT_WIDGET_H_
+#define SOLIBRE_TOOLKIT_WIDGET_H_
+
+#include <expected>
+#include <memory>
+#include <string>
+
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/export.h>
+#include <solibre/toolkit/types.h>
+
+namespace solibre::toolkit {
+
+namespace detail {
+class WidgetNode;
+}  // namespace detail
+
+/// A widget, which a window shows. Its parent owns it through a `unique_ptr`.
+///
+/// Each setter takes effect at the next commit, which the event loop makes
+/// when its callback returns. A setter that would break a rule of the scene
+/// gives the `Error` for the rule and changes nothing. Apps do not derive
+/// from widgets: every concrete widget is final.
+class SOLIBRE_TOOLKIT_EXPORT Widget {
+ public:
+  Widget(const Widget &) = delete;
+  Widget &operator=(const Widget &) = delete;
+  Widget(Widget &&) = delete;
+  Widget &operator=(Widget &&) = delete;
+  /// Takes the widget out of its window, with its children.
+  virtual ~Widget();
+
+  /// Where the widget is, from the top left of its parent's content, when its
+  /// parent is a `Box`: `x` across and `y` down, 0 to 8,192 units each.
+  [[nodiscard]] std::expected<void, Error> SetPosition(int x, int y);
+  /// The widget's width: `auto`, or 0 to 8,192 units.
+  [[nodiscard]] std::expected<void, Error> SetWidth(Length width);
+  /// The widget's height: `auto`, or 0 to 8,192 units.
+  [[nodiscard]] std::expected<void, Error> SetHeight(Length height);
+  /// The least size the widget shrinks to, each side 0 to 8,192 units.
+  [[nodiscard]] std::expected<void, Error> SetMinSize(Size size);
+  /// The most the widget grows to, each side `auto` (no maximum) or 0 to
+  /// 8,192 units. A maximum below the minimum is refused.
+  [[nodiscard]] std::expected<void, Error> SetMaxSize(Length width,
+                                                      Length height);
+  /// How much of the free space along its parent's main axis the widget takes,
+  /// against its siblings' factors: 0 to 1,000.
+  [[nodiscard]] std::expected<void, Error> SetGrow(int grow);
+  /// How much of the shortfall along its parent's main axis the widget takes,
+  /// against its siblings' factors: 0 to 1,000.
+  [[nodiscard]] std::expected<void, Error> SetShrink(int shrink);
+  /// How the widget places itself across its parent's main axis.
+  [[nodiscard]] std::expected<void, Error> SetAlignSelf(AlignSelf align);
+  /// The widget's opacity, and its children's, 0 (clear) to 255 (solid).
+  [[nodiscard]] std::expected<void, Error> SetOpacity(int opacity);
+  /// Moves the widget and its children after layout, each axis in units or as
+  /// a percentage of the parent's box, without moving any other widget.
+  [[nodiscard]] std::expected<void, Error> SetOffset(Offset x, Offset y);
+  /// Makes each later change of the property run over `duration`, eased as
+  /// `easing` says. A duration of 0 milliseconds removes the transition.
+  [[nodiscard]] std::expected<void, Error> SetTransition(
+      Property property, const Duration &duration, Easing easing);
+  /// Runs the property from one value to another by itself, in the scene
+  /// worker, until `StopAnimation` or its last repeat.
+  [[nodiscard]] std::expected<void, Error> Animate(Property property,
+                                                   const Animation &animation);
+  /// Stops the animation of the property; it shows the widget's own value.
+  [[nodiscard]] std::expected<void, Error> StopAnimation(Property property);
+  /// The label that assistive tools read, which a widget with a text sets to
+  /// that text until this is called: at most 256 bytes.
+  [[nodiscard]] std::expected<void, Error> SetLabel(std::string label);
+
+ protected:
+  /// A widget of the node, which only the library can make.
+  explicit Widget(std::unique_ptr<detail::WidgetNode> node);
+
+  /// The widget's node.
+  [[nodiscard]] detail::WidgetNode &Node() const { return *node_; }
+
+  /// Takes the widget out of its parent, and its window, with its children,
+  /// as one removal. A widget that owns children calls this first when it is
+  /// destroyed, so the worker is not told of each child.
+  void LeaveParent();
+
+ private:
+  friend class Container;
+  friend class Button;
+  friend class List;
+  friend class ProgressBar;
+  friend class ScrollView;
+  friend class Window;
+
+  std::unique_ptr<detail::WidgetNode> node_;
+};
+
+}  // namespace solibre::toolkit
+
+#endif  // SOLIBRE_TOOLKIT_WIDGET_H_

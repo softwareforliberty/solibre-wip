@@ -40,10 +40,13 @@ Result Mapped(const scene::Check &check) {
   return {};
 }
 
-// The properties of a window's root: a box with the role of the window.
+// The properties of a window's root: a box with the role of the window, a
+// column that stretches its content across the window.
 Properties RootProperties() {
   Properties properties;
   properties.item.role = "window";
+  properties.direction = app::Direction::kColumn;
+  properties.align_items = app::Align::kStretch;
   return properties;
 }
 
@@ -271,6 +274,11 @@ Result WindowModel::CheckJoin(const NodeState &parent,
   std::size_t text = 0;
   std::size_t motions = 0;
   for (const NodeState *node : subtree.Subtree()) {
+    // A record built outside a window is tested whole as it joins one.
+    if (const auto record = CheckRecord(node->NodeKind(), node->Props());
+        !record) {
+      return record;
+    }
     ++size;
     text += TextBytesOf(node->NodeKind(), node->Props());
     motions += node->motions_.size();

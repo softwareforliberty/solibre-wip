@@ -88,6 +88,9 @@ struct Properties {
   std::uint32_t rows = 0;
   /// A list's row height.
   std::int32_t row_height = kDefaultRowHeight;
+  /// Whether the app has set the node's label itself, so that a change of the
+  /// node's text no longer sets it.
+  bool custom_label = false;
   /// A surface's sealed pixels, kept for a replay (R54).
   std::shared_ptr<const SealedPixels> pixels;
   /// A surface's width in pixels.
@@ -95,6 +98,14 @@ struct Properties {
   /// A surface's height in pixels.
   std::uint32_t pixel_height = 0;
 };
+
+/// The kinds of node, as the scene names them.
+using Kind = display::scene::Kind;
+
+/// The rules of one node's record on its own: its size bounds, role, label
+/// and text, or the error for the rule broken.
+[[nodiscard]] std::expected<void, Error> CheckRecord(Kind kind,
+                                                     const Properties &record);
 
 /// The bytes of text a node of the kind holds with `properties`, which its
 /// window's limit counts.

@@ -1,0 +1,72 @@
+// A window (toolkit-demo R51, R54, R57).
+#ifndef SOLIBRE_TOOLKIT_WINDOW_H_
+#define SOLIBRE_TOOLKIT_WINDOW_H_
+
+#include <concepts>
+#include <expected>
+#include <functional>
+#include <memory>
+#include <utility>
+
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/export.h>
+#include <solibre/toolkit/types.h>
+#include <solibre/toolkit/widget.h>
+
+namespace solibre::toolkit {
+
+namespace detail {
+class WindowNode;
+}  // namespace detail
+
+class Application;
+
+/// A window on the display. The application that made it owns it, and
+/// destroys it once it has closed: a reference to a window is not to be used
+/// after the window closes.
+class SOLIBRE_TOOLKIT_EXPORT Window final {
+ public:
+  Window(const Window &) = delete;
+  Window &operator=(const Window &) = delete;
+  Window(Window &&) = delete;
+  Window &operator=(Window &&) = delete;
+  /// Takes the window's widgets out of it.
+  ~Window();
+
+  /// Sets the window's content, which the window owns, in place of any it
+  /// had, and gives a reference to it, or the rule that was broken. The
+  /// content fills the window. It is destroyed when it fails.
+  template <std::derived_from<Widget> W>
+  [[nodiscard]] std::expected<std::reference_wrapper<W>, Error> SetContent(
+      std::unique_ptr<W> content) {
+    const auto placed = Place(std::unique_ptr<Widget>(std::move(content)));
+    if (!placed) {
+      return std::unexpected(placed.error());
+    }
+    return std::ref(static_cast<W &>(placed->get()));
+  }
+
+  /// Closes the window at the end of the event loop's turn, as its close
+  /// button does, without asking `OnClose`.
+  void Close();
+  /// Sets what runs, on the thread of the event loop, when the user presses
+  /// the window's close button. It gives whether the window is to close; with
+  /// no handler the window closes.
+  void OnClose(std::function<bool()> handler);
+  /// Sets what runs, on the thread of the event loop, when the window's size
+  /// changes, given the new size in logical units.
+  void OnResized(std::function<void(Size)> handler);
+
+ private:
+  friend class Application;
+
+  explicit Window(std::unique_ptr<detail::WindowNode> node);
+  [[nodiscard]] std::expected<std::reference_wrapper<Widget>, Error> Place(
+      std::unique_ptr<Widget> content);
+
+  std::unique_ptr<detail::WindowNode> node_;
+};
+
+}  // namespace solibre::toolkit
+
+#endif  // SOLIBRE_TOOLKIT_WINDOW_H_

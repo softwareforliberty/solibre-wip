@@ -1,0 +1,48 @@
+// A text (toolkit-demo R27, R51).
+#ifndef SOLIBRE_TOOLKIT_LABEL_H_
+#define SOLIBRE_TOOLKIT_LABEL_H_
+
+#include <expected>
+#include <string>
+
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/export.h>
+#include <solibre/toolkit/types.h>
+#include <solibre/toolkit/widget.h>
+
+namespace solibre::toolkit {
+
+/// A text, drawn in the theme's body font and text colour until changed.
+class SOLIBRE_TOOLKIT_EXPORT Label final : public Widget {
+ public:
+  /// A label of `text`, which may be empty.
+  explicit Label(const std::string &text);
+  Label(const Label &) = delete;
+  Label &operator=(const Label &) = delete;
+  Label(Label &&) = delete;
+  Label &operator=(Label &&) = delete;
+  /// Takes the label out of its window.
+  ~Label() override;
+
+  /// The text, which the app last set, or the label was made with.
+  [[nodiscard]] const std::string &Text() const;
+  /// Sets the text: at most 4,096 bytes. It is also the label assistive tools
+  /// read, up to 256 bytes, unless `SetLabel` has said otherwise.
+  [[nodiscard]] std::expected<void, Error> SetText(std::string text);
+  /// Sets the font: a font role of the theme, such as `font.title`.
+  [[nodiscard]] std::expected<void, Error> SetFont(const std::string &font);
+  /// Sets the colour: a role or token of the theme, or `#rrggbb`.
+  [[nodiscard]] std::expected<void, Error> SetColour(const std::string &colour);
+  /// Sets where the lines sit in the label's box.
+  [[nodiscard]] std::expected<void, Error> SetAlign(TextAlign align);
+  /// Sets whether the text breaks into lines at word breaks.
+  [[nodiscard]] std::expected<void, Error> SetWrap(Wrap wrap);
+  /// Sets the most lines drawn, 0 to 1,000; 0 draws all of them.
+  [[nodiscard]] std::expected<void, Error> SetMaxLines(int lines);
+  /// Sets what happens to the text the last line cannot hold.
+  [[nodiscard]] std::expected<void, Error> SetOverflow(Overflow overflow);
+};
+
+}  // namespace solibre::toolkit
+
+#endif  // SOLIBRE_TOOLKIT_LABEL_H_

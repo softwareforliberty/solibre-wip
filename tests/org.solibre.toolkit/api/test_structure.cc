@@ -1,0 +1,281 @@
+// Covers: toolkit-demo R27, R42, R44, R51, R54, R56
+//
+// The scroll view, the list, the progress bar and the image through the public
+// API: the one content a scroll view holds, the rows a list builds and drops
+// only as the worker's wanted range says, the progress bar's boxes and
+// animation, and the image's sealed pixels, which a replay sends again.
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "../../support/check.h"
+#include "../../support/cxx/expect.h"
+#include "../fake_platform.h"
+#include "harness.h"
+#include "protocol/app.h"
+#include "solibre/toolkit/application.h"
+#include "solibre/toolkit/error.h"
+#include "solibre/toolkit/image.h"
+#include "solibre/toolkit/label.h"
+#include "solibre/toolkit/list.h"
+#include "solibre/toolkit/progress_bar.h"
+#include "solibre/toolkit/scroll_view.h"
+#include "solibre/toolkit/widget.h"
+#include "solibre/toolkit/window.h"
+
+// The numbers are ids, rows and the interface's ranges, and each test names
+// the type of the widget it makes.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
+namespace {
+
+namespace app = solibre::display::protocol::app;
+using solibre::testing::Expect;
+using solibre::toolkit::Error;
+using solibre::toolkit::Image;
+using solibre::toolkit::Label;
+using solibre::toolkit::List;
+using solibre::toolkit::ProgressBar;
+using solibre::toolkit::ScrollView;
+using solibre::toolkit::Widget;
+using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::LastFor;
+using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::SentOf;
+
+bool Is(const auto &result, Error error) {
+  return !result.has_value() && result.error() == error;
+}
+
+template <typename W, typename... Args>
+W &ContentOf(Harness &harness, Args &&...args) {
+  auto content = harness.MakeWindow().SetContent(
+      std::make_unique<W>(std::forward<Args>(args)...));
+  Expect(content.has_value());
+  return content->get();
+}
+
+void TestAScrollViewHoldsOneContentAndANewOneReplacesIt() {
+  Harness harness;
+  ScrollView &view = ContentOf<ScrollView>(harness);
+  Expect(view.SetContent(std::make_unique<Label>("one")).has_value());
+  Expect(view.SetContent(std::make_unique<Label>("two")).has_value());
+
+  Expect(harness.Run() == 1);
+
+  const auto set = LastFor<app::SetScroll>(harness.Platform(), 1);
+  Expect(set.item.role == "group");
+  const auto adds = SentOf<app::NodeAdd>(harness.Platform());
+  Expect(adds.size() == 2);
+  Expect(adds.at(0).kind == app::NodeKind::kScroll);
+  Expect(adds.at(1).parent == 1 && adds.at(1).kind == app::NodeKind::kText);
+  const auto texts = SentOf<app::SetText>(harness.Platform());
+  Expect(texts.size() == 1 && texts.at(0).text == "two");
+}
+
+void TestAScrollViewContentThatBreaksARuleIsRefusedAndTheOldOneStays() {
+  Harness harness;
+  ScrollView &view = ContentOf<ScrollView>(harness);
+  Expect(view.SetContent(std::make_unique<Label>("kept")).has_value());
+
+  Expect(Is(view.SetContent(std::make_unique<Label>(std::string(4097, 'a'))),
+            Error::kTextTooLong));
+
+  Expect(harness.Run() == 1);
+  const auto texts = SentOf<app::SetText>(harness.Platform());
+  Expect(texts.size() == 1 && texts.at(0).text == "kept");
+}
+
+void TestAListIsSetWithItsRowCountAndHeight() {
+  Harness harness;
+  List &list = ContentOf<List>(harness);
+  Expect(list.SetRowCount(1000).has_value());
+  Expect(list.SetRowHeight(28).has_value());
+  Expect(Is(list.SetRowCount(1000001), Error::kOutOfRange));
+  Expect(Is(list.SetRowHeight(0), Error::kOutOfRange));
+  Expect(Is(list.SetRowHeight(1025), Error::kOutOfRange));
+
+  Expect(harness.Run() == 1);
+
+  const auto set = LastFor<app::SetList>(harness.Platform(), 1);
+  Expect(set.rows == 1000 && set.row_height == 28);
+  Expect(set.item.role == "list");
+}
+
+// A list of 1,000 rows whose builder records which rows it built, and which
+// the tests read.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-avoid-const-or-ref-data-members)
+struct Rows {
+  explicit Rows(Harness &harness) : list(ContentOf<List>(harness)) {
+    Expect(list.SetRowCount(1000).has_value());
+    list.SetRowBuilder([this](std::uint32_t row) -> std::unique_ptr<Widget> {
+      built.push_back(row);
+      return std::make_unique<Label>("Row " + std::to_string(row + 1));
+    });
+  }
+
+  List &list;
+  std::vector<std::uint32_t> built;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-avoid-const-or-ref-data-members)
+
+void TestRowsAreBuiltOnlyAsTheWorkerWantsThemEachInItsRowBox() {
+  Harness harness;
+  Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
+
+  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 2}})}) == 1);
+
+  Expect(rows.built == (std::vector<std::uint32_t>{0, 1, 2}));
+  const auto adds = SentOf<app::NodeAdd>(harness.Platform());
+  // The list, then each row's box under it by row, and its label under that.
+  Expect(adds.size() == 7);
+  Expect(adds.at(1).parent == 1 && adds.at(1).row == 0 &&
+         adds.at(1).before == 0);
+  Expect(adds.at(1).kind == app::NodeKind::kBox);
+  Expect(adds.at(2).parent == adds.at(1).node &&
+         adds.at(2).kind == app::NodeKind::kText);
+  Expect(adds.at(3).parent == 1 && adds.at(3).row == 1);
+  Expect(adds.at(5).parent == 1 && adds.at(5).row == 2);
+  const auto box = LastFor<app::SetBox>(harness.Platform(), adds.at(1).node);
+  Expect(box.item.role == "list-item");
+  Expect(box.direction == app::Direction::kRow);
+  Expect(box.align == app::Align::kCentre);
+  Expect(box.container.fill == "list.row.fill");
+  Expect(box.container.padding_left == "8" &&
+         box.container.padding_right == "8");
+}
+
+void TestAMovedRangeBuildsTheNewRowsAndDropsTheOldOnesOnly() {
+  Harness harness;
+  Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
+
+  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 4}}),
+                      Messages({app::RowsWanted{1, 1, 3, 7}}),
+                      Messages({app::RowsWanted{1, 1, 3, 7}})}) == 1);
+
+  Expect(rows.built == (std::vector<std::uint32_t>{0, 1, 2, 3, 4, 5, 6, 7}));
+  // Rows 0, 1 and 2 went, with their boxes: one remove for each box.
+  Expect(harness.Platform().Count<app::NodeRemove>() == 3);
+}
+
+void TestARowCountBelowABuiltRowIsRefused() {
+  Harness harness;
+  Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
+
+  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 4}})}) == 1);
+
+  Expect(Is(rows.list.SetRowCount(3), Error::kRowsBelowChild));
+  Expect(rows.list.SetRowCount(5).has_value());
+}
+
+void TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone() {
+  Harness harness;
+  Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
+  Expect(rows.list.SetRowCount(3).has_value());
+
+  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 9}})}) == 1);
+  Expect(rows.built == (std::vector<std::uint32_t>{0, 1, 2}));
+
+  Harness bare;
+  (void)ContentOf<List>(bare);
+  Expect(bare.Run({Messages({app::RowsWanted{1, 1, 0, 3}})}) == 1);
+  Expect(SentOf<app::NodeAdd>(bare.Platform()).size() == 1);
+}
+
+void TestABuilderThatBreaksARuleBuildsNoRow() {
+  Harness harness;
+  List &list = ContentOf<List>(harness);
+  Expect(list.SetRowCount(10).has_value());
+  list.SetRowBuilder([](std::uint32_t) -> std::unique_ptr<Widget> {
+    return std::make_unique<Label>(std::string(4097, 'a'));
+  });
+
+  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 1}})}) == 1);
+
+  Expect(SentOf<app::NodeAdd>(harness.Platform()).size() == 1);
+  Expect(harness.Platform().Count<app::NodeRemove>() == 0);
+}
+
+void TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated() {
+  Harness harness;
+  (void)ContentOf<ProgressBar>(harness);
+
+  Expect(harness.Run() == 1);
+
+  const auto track = LastFor<app::SetBox>(harness.Platform(), 1);
+  Expect(track.item.role == "progress");
+  Expect(track.container.fill == "progress.track");
+  Expect(track.direction == app::Direction::kRow);
+  Expect(track.align == app::Align::kStretch);
+  Expect(track.container.padding_top.empty() &&
+         track.container.padding_left.empty());
+  const auto bar = LastFor<app::SetBox>(harness.Platform(), 2);
+  Expect(bar.container.fill == "progress.bar");
+  Expect(bar.item.width == 0 && bar.item.grow == 3);
+  const auto rest = LastFor<app::SetBox>(harness.Platform(), 3);
+  Expect(rest.item.width == 0 && rest.item.grow == 7);
+  Expect(rest.container.fill.empty());
+  const auto adds = SentOf<app::NodeAdd>(harness.Platform());
+  Expect(adds.size() == 3);
+  Expect(adds.at(1).parent == 1 && adds.at(2).parent == 1);
+  const auto animates = SentOf<app::Animate>(harness.Platform());
+  Expect(animates.size() == 1);
+  Expect(animates.at(0).node == 2);
+  Expect(animates.at(0).property == app::Property::kOffset);
+  Expect(animates.at(0).from == "0% 0" && animates.at(0).to == "70% 0");
+  Expect(animates.at(0).duration == "motion.progress");
+  Expect(animates.at(0).easing == app::Easing::kEaseInOut);
+  Expect(animates.at(0).repeat == 0 && animates.at(0).alternate);
+}
+
+void TestAnImageIsSealedSentWithItsPixelsAndSentAgainByAReplay() {
+  Harness harness;
+  harness.Platform().SealPixels(true);
+  Image &image = ContentOf<Image>(harness, std::ref(harness.App()));
+  const std::array<std::uint32_t, 6> pixels{1, 2, 3, 4, 5, 6};
+  Expect(image.SetPixels(pixels, 3, 2).has_value());
+
+  Expect(harness.Run({Messages({}), Messages({app::Session{2}})}) == 1);
+
+  const auto surfaces = SentOf<app::SetSurfaceOut>(harness.Platform());
+  Expect(surfaces.size() == 2);
+  Expect(surfaces.at(0).pixel_width == 3 && surfaces.at(0).pixel_height == 2);
+  Expect(surfaces.at(0).item.role == "image");
+  Expect(harness.Platform().SentWithPixels() == 2);
+}
+
+void TestAnImageThatCannotBeSealedOrIsNotConnectedIsRefused() {
+  Harness harness;
+  Image &image = ContentOf<Image>(harness, std::ref(harness.App()));
+  const std::array<std::uint32_t, 6> pixels{};
+
+  // The fake platform's sealer is told to refuse.
+  Expect(Is(image.SetPixels(pixels, 3, 2), Error::kOutOfRange));
+
+  solibre::toolkit::Application unconnected;
+  Image lonely(unconnected);
+  Expect(Is(lonely.SetPixels(pixels, 3, 2), Error::kNotConnected));
+
+  Expect(harness.Run() == 1);
+  Expect(harness.Platform().Count<app::SetSurfaceOut>() == 0);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
+
+int main() {
+  TestAScrollViewHoldsOneContentAndANewOneReplacesIt();
+  TestAScrollViewContentThatBreaksARuleIsRefusedAndTheOldOneStays();
+  TestAListIsSetWithItsRowCountAndHeight();
+  TestRowsAreBuiltOnlyAsTheWorkerWantsThemEachInItsRowBox();
+  TestAMovedRangeBuildsTheNewRowsAndDropsTheOldOnesOnly();
+  TestARowCountBelowABuiltRowIsRefused();
+  TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone();
+  TestABuilderThatBreaksARuleBuildsNoRow();
+  TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated();
+  TestAnImageIsSealedSentWithItsPixelsAndSentAgainByAReplay();
+  TestAnImageThatCannotBeSealedOrIsNotConnectedIsRefused();
+  return check_status();
+}

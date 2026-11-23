@@ -436,6 +436,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # display bundle's, so each kind links them as files of another bundle.
     CXX_LAYERS_toolkit-core   := core
     CXX_LAYERS_toolkit-sys    := core sys
+    # The public classes are tested over the whole of the library's sources.
+    CXX_LAYERS_toolkit-api    := core sys api
     # Its system layer: the connection to the worker and the console.
     CXX_LAYERS_test-client-sys  := shared test-client/core test-client/sys
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
@@ -472,6 +474,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_scene-rules    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_toolkit-core   := $(TOOLKIT_BUNDLE)
     CXX_BUNDLE_toolkit-sys    := $(TOOLKIT_BUNDLE)
+    CXX_BUNDLE_toolkit-api    := $(TOOLKIT_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
@@ -485,7 +488,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         process-helper-sys process-helper-process \
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-text worker-sandboxed test-client-core \
-        test-client-sys scene-rules toolkit-core toolkit-sys
+        test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
@@ -593,9 +596,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_toolkit-core := -Isrc/$(DISPLAY_BUNDLE) \
         -Isrc/$(TOOLKIT_BUNDLE)/include
     CXX_INCLUDES_toolkit-sys  := $(CXX_INCLUDES_toolkit-core)
+    CXX_INCLUDES_toolkit-api  := $(CXX_INCLUDES_toolkit-core)
     CXX_ALSO_toolkit-core     = $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc \
         src/$(DISPLAY_BUNDLE)/scene/*.cc) $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_toolkit-sys      = $(CXX_ALSO_toolkit-core)
+    CXX_ALSO_toolkit-api      = $(CXX_ALSO_toolkit-core)
     CXX_ALSO_test-client-sys  = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
     CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)

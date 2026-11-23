@@ -995,6 +995,14 @@ void TestTheRootIsTheWindowsNodeWithTheWindowRole() {
   Expect(window.model.Events() == &window.events);
 }
 
+void TestTheRootIsAColumnThatStretchesItsContent() {
+  Window window;
+  const auto out = window.Send();
+  const auto &set = As<app::SetBox>(out.at(1));
+  Expect(set.direction == app::Direction::kColumn);
+  Expect(set.align == app::Align::kStretch);
+}
+
 void TestResizingRecordsTheLatestSize() {
   Window window;
   Expect(window.model.CurrentSize() == (Size{400, 300}));
@@ -1028,6 +1036,25 @@ void TestAFieldEditIsAcceptedThenMaybeAmendedWithItsSerial() {
   Expect(window.model.Counts().text_bytes == 5);
 }
 
+void TestARecordBuiltOutsideAWindowIsTestedWhenItsSubtreeJoins() {
+  Window window;
+  Properties text_record;
+  text_record.text = std::string(4097, 'x');
+  NodeState text(Kind::kText, text_record, nullptr);
+  Properties field_record;
+  field_record.text = std::string(1025, 'x');
+  NodeState field(Kind::kField, field_record, nullptr);
+  Node parent = MakeNode(Kind::kBox);
+  Expect(parent->Adopt(field).has_value());
+
+  Expect(Refused(window.model.Root().Adopt(text), Error::kTextTooLong));
+  Expect(Refused(window.model.Root().Adopt(*parent), Error::kFieldTextTooLong));
+
+  Expect(text.Window() == nullptr && parent->Window() == nullptr);
+  Expect(window.model.NodeCount() == 1);
+  Expect(window.Send().size() == 2);
+}
+
 void TestARefusedEditLeavesTheWindowsCountsAlone() {
   Window window;
   const Node text = Add(window.model.Root(), Kind::kText);
@@ -1042,6 +1069,8 @@ void TestARefusedEditLeavesTheWindowsCountsAlone() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestARecordBuiltOutsideAWindowIsTestedWhenItsSubtreeJoins();
+  TestTheRootIsAColumnThatStretchesItsContent();
   TestTheFirstFlushCreatesTheWindowAndSetsItsRoot();
   TestANewNodeIsAddedThenSetWithTheNextId();
   TestAParentIsAnnouncedBeforeItsChildren();

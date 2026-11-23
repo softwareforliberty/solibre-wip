@@ -1,0 +1,32 @@
+// What the toolkit's tests use to make an application over a platform of their
+// own (toolkit-demo R51). Not installed: it is in `detail`, so the library does
+// not export it.
+#ifndef SOLIBRE_TOOLKIT_API_TESTING_H_
+#define SOLIBRE_TOOLKIT_API_TESTING_H_
+
+#include <expected>
+#include <memory>
+#include <utility>
+
+#include <solibre/toolkit/application.h>
+#include <solibre/toolkit/error.h>
+
+#include "core/ports.h"
+
+namespace solibre::toolkit::detail {
+
+/// The one way to connect an application to a platform that is not the
+/// display's.
+class Connector {
+ public:
+  /// Connects `application` over `platform`, as `Application::Connect` does
+  /// over the display's.
+  [[nodiscard]] static std::expected<void, Error> Connect(
+      Application &application, std::unique_ptr<Platform> platform) {
+    return application.Attach(std::move(platform));
+  }
+};
+
+}  // namespace solibre::toolkit::detail
+
+#endif  // SOLIBRE_TOOLKIT_API_TESTING_H_

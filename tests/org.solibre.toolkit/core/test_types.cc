@@ -16,7 +16,9 @@ namespace {
 using solibre::testing::Expect;
 using solibre::toolkit::Duration;
 using solibre::toolkit::Error;
+using solibre::toolkit::Keyframe;
 using solibre::toolkit::Length;
+using solibre::toolkit::Metric;
 using solibre::toolkit::Offset;
 using solibre::toolkit::Size;
 
@@ -49,6 +51,28 @@ void TestADurationIsARoleOrMilliseconds() {
   Expect(time == Duration::Milliseconds(std::chrono::milliseconds{250}));
 }
 
+void TestAMetricIsARoleOrUnits() {
+  const Metric role = Metric::Role("card.padding");
+  Expect(role.role == "card.padding");
+  Expect(Metric::Units(8).role.empty());
+  Expect(Metric::Units(8).units == 8);
+  Expect(!(role == Metric::Units(8)));
+  Expect(Metric::Units(8) == Metric::Units(8));
+}
+
+void TestAKeyframeHoldsTheValueOfItsKind() {
+  Expect(Keyframe::Opacity(128).kind == Keyframe::Kind::kOpacity);
+  Expect(Keyframe::Opacity(128).opacity == 128);
+  Expect(Keyframe::Colour("#ff0000").kind == Keyframe::Kind::kColour);
+  Expect(Keyframe::Colour("#ff0000").colour == "#ff0000");
+  const Keyframe position = Keyframe::At(Offset::Percent(70), Offset::Units(0));
+  Expect(position.kind == Keyframe::Kind::kPosition);
+  Expect(position.x == Offset::Percent(70));
+  Expect(position.y == Offset::Units(0));
+  Expect(position == Keyframe::At(Offset::Percent(70), Offset::Units(0)));
+  Expect(!(position == Keyframe::Opacity(0)));
+}
+
 void TestASizeComparesBothSides() {
   Expect((Size{3, 4} == Size{3, 4}));
   Expect(!(Size{3, 4} == Size{4, 3}));
@@ -65,6 +89,8 @@ int main() {
   TestALengthIsAutoOrUnits();
   TestAnOffsetIsUnitsOrAPercentage();
   TestADurationIsARoleOrMilliseconds();
+  TestAMetricIsARoleOrUnits();
+  TestAKeyframeHoldsTheValueOfItsKind();
   TestASizeComparesBothSides();
   TestTheConnectionErrorsAreTwoValuesOfTheErrorType();
   return check_status();

@@ -19,6 +19,7 @@
 #include "core/ports.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/error.h"
+#include "support.h"
 
 namespace solibre::toolkit::testing {
 
@@ -64,6 +65,14 @@ class FakePlatform final : public detail::Platform {
     return count;
   }
 
+  /// How many messages went with sealed pixels.
+  [[nodiscard]] std::size_t SentWithPixels() const {
+    return transport_.with_pixels;
+  }
+
+  /// Makes the sealer seal as told, or fail again.
+  void SealPixels(bool seals) { sealer_.seals = seals; }
+
   void ClearSent() { transport_.sent.clear(); }
   void FailSends() { transport_.fail = true; }
   void Advance(std::chrono::milliseconds time) { clock_.now += time; }
@@ -76,14 +85,16 @@ class FakePlatform final : public detail::Platform {
  private:
   struct FakeTransport final : detail::Transport {
     bool Send(const Message &message,
-              const detail::SealedPixels * /*pixels*/) override {
+              const detail::SealedPixels *pixels) override {
       if (fail) {
         return false;
       }
       sent.push_back(message);
+      with_pixels += pixels != nullptr ? 1 : 0;
       return true;
     }
     std::vector<Message> sent;
+    std::size_t with_pixels = 0;
     bool fail = false;
   };
   struct FakeClock final : detail::Clock {
@@ -98,8 +109,13 @@ class FakePlatform final : public detail::Platform {
     std::expected<std::shared_ptr<const detail::SealedPixels>, Error> Seal(
         std::span<const std::uint32_t> /*pixels*/, int /*width*/,
         int /*height*/) override {
-      return std::unexpected(Error::kOutOfRange);
+      if (!seals) {
+        return std::unexpected(Error::kOutOfRange);
+      }
+      return std::make_shared<const FakePixels>(++sealed);
     }
+    bool seals = false;
+    int sealed = 0;
   };
 
   FakeTransport transport_;

@@ -1,0 +1,100 @@
+// What each setter of the toolkit's widgets does to a node: its typed value
+// checked against its range and written as the interface takes it, then the
+// record changed through `NodeState::Edit`, which tests the scene's rules
+// first (toolkit-demo R51, R56). A refused call changes nothing. Pure.
+#ifndef SOLIBRE_TOOLKIT_CORE_EDITS_H_
+#define SOLIBRE_TOOLKIT_CORE_EDITS_H_
+
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <string>
+#include <string_view>
+
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/types.h>
+
+#include "node_state.h"
+#include "ports.h"
+
+namespace solibre::toolkit::detail::edit {
+
+/// What every setter gives.
+using Result = std::expected<void, Error>;
+
+/// Restyles a node: its record becomes `look`, whatever it was.
+[[nodiscard]] Result Restyle(NodeState &node, const Properties &look);
+
+// The item properties of every node.
+[[nodiscard]] Result SetPosition(NodeState &node, int x, int y);
+[[nodiscard]] Result SetWidth(NodeState &node, const Length &width);
+[[nodiscard]] Result SetHeight(NodeState &node, const Length &height);
+[[nodiscard]] Result SetMinSize(NodeState &node, Size size);
+[[nodiscard]] Result SetMaxSize(NodeState &node, const Length &width,
+                                const Length &height);
+[[nodiscard]] Result SetGrow(NodeState &node, int grow);
+[[nodiscard]] Result SetShrink(NodeState &node, int shrink);
+[[nodiscard]] Result SetAlignSelf(NodeState &node, AlignSelf align);
+[[nodiscard]] Result SetOpacity(NodeState &node, int opacity);
+[[nodiscard]] Result SetOffset(NodeState &node, Offset x, Offset y);
+/// Sets the label the app chose, which a later text no longer replaces.
+[[nodiscard]] Result SetLabel(NodeState &node, std::string label);
+
+// The transitions and animations of every node.
+[[nodiscard]] Result SetTransition(NodeState &node, Property property,
+                                   const Duration &duration, Easing easing);
+[[nodiscard]] Result Animate(NodeState &node, Property property,
+                             const Animation &animation);
+[[nodiscard]] Result StopAnimation(NodeState &node, Property property);
+
+// The look and layout of a box.
+[[nodiscard]] Result SetGap(NodeState &node, const Metric &gap);
+[[nodiscard]] Result SetPadding(NodeState &node, const Metric &top,
+                                const Metric &right, const Metric &bottom,
+                                const Metric &left);
+[[nodiscard]] Result SetJustify(NodeState &node, Justify justify);
+[[nodiscard]] Result SetAlign(NodeState &node, Align align);
+[[nodiscard]] Result SetFill(NodeState &node, std::string_view colour);
+[[nodiscard]] Result SetBorder(NodeState &node, std::string_view colour,
+                               int width);
+[[nodiscard]] Result SetRadius(NodeState &node, const Metric &radius);
+[[nodiscard]] Result SetClip(NodeState &node, bool clip);
+
+// The text of a label, and its look.
+/// Sets the text, and the label too unless the app set it.
+[[nodiscard]] Result SetText(NodeState &node, std::string text);
+[[nodiscard]] Result SetFont(NodeState &node, std::string_view font);
+[[nodiscard]] Result SetColour(NodeState &node, std::string_view colour);
+[[nodiscard]] Result SetTextAlign(NodeState &node, TextAlign align);
+[[nodiscard]] Result SetWrap(NodeState &node, Wrap wrap);
+[[nodiscard]] Result SetMaxLines(NodeState &node, int lines);
+[[nodiscard]] Result SetOverflow(NodeState &node, Overflow overflow);
+
+// A button's and a field's own properties.
+[[nodiscard]] Result SetEnabled(NodeState &node, bool enabled);
+/// Sets a button's label unless the app set it.
+[[nodiscard]] Result SetButtonLabel(NodeState &node, std::string_view text);
+[[nodiscard]] Result SetFieldText(NodeState &node, std::string text);
+/// Sets the placeholder, and the label too unless the app set it.
+[[nodiscard]] Result SetPlaceholder(NodeState &node, std::string text);
+[[nodiscard]] Result SetMaxLength(NodeState &node, int length);
+
+// A list's and an image's own properties.
+[[nodiscard]] Result SetRowCount(NodeState &node, int rows);
+[[nodiscard]] Result SetRowHeight(NodeState &node, int height);
+[[nodiscard]] Result SetPixels(NodeState &node,
+                               std::shared_ptr<const SealedPixels> pixels,
+                               int width, int height);
+
+/// Puts `next` where `old_child`, a child of `parent` or null, was, which
+/// goes first. When `next` cannot join, `old_child` is put back.
+[[nodiscard]] Result ReplaceChild(NodeState &parent, NodeState *old_child,
+                                  NodeState &next);
+
+/// Makes `content` fill the window or the box it is to go in: it takes the
+/// free space along the main axis of its parent.
+[[nodiscard]] Result FillParent(NodeState &content);
+
+}  // namespace solibre::toolkit::detail::edit
+
+#endif  // SOLIBRE_TOOLKIT_CORE_EDITS_H_

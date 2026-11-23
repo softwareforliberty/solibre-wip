@@ -1,0 +1,68 @@
+#include "widget_node.h"
+
+#include <functional>
+#include <optional>
+#include <string>
+#include <utility>
+
+#include "node_state.h"
+#include "protocol/app.h"
+#include "rows.h"
+
+namespace solibre::toolkit::detail {
+
+WidgetNode::WidgetNode(Kind kind, Properties properties)
+    : state_(kind, std::move(properties), this) {}
+
+void WidgetNode::OnClicked(std::function<void()> handler) {
+  on_clicked_ = std::move(handler);
+}
+
+void WidgetNode::OnEdited(
+    std::function<std::optional<std::string>(const std::string &)> handler) {
+  on_edited_ = std::move(handler);
+}
+
+void WidgetNode::OnSubmitted(std::function<void()> handler) {
+  on_submitted_ = std::move(handler);
+}
+
+void WidgetNode::OnRowsWanted(std::function<void(const RowsChange &)> handler) {
+  on_rows_wanted_ = std::move(handler);
+}
+
+// Each handler is copied before it runs, so one that removes its own widget
+// does not destroy the function that is running.
+void WidgetNode::Region(display::protocol::app::RegionKind event) {
+  if (event != display::protocol::app::RegionKind::kClicked || !on_clicked_) {
+    return;
+  }
+  const auto handler = on_clicked_;
+  handler();
+}
+
+std::optional<std::string> WidgetNode::Edited(const std::string &text) {
+  if (!on_edited_) {
+    return std::nullopt;
+  }
+  const auto handler = on_edited_;
+  return handler(text);
+}
+
+void WidgetNode::Submitted() {
+  if (!on_submitted_) {
+    return;
+  }
+  const auto handler = on_submitted_;
+  handler();
+}
+
+void WidgetNode::RowsWanted(const RowsChange &change) {
+  if (!on_rows_wanted_) {
+    return;
+  }
+  const auto handler = on_rows_wanted_;
+  handler(change);
+}
+
+}  // namespace solibre::toolkit::detail

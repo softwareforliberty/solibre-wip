@@ -1,0 +1,147 @@
+#include "looks.h"
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+#include "node_state.h"
+#include "protocol/app.h"
+#include "values.h"
+
+namespace solibre::toolkit::detail {
+namespace {
+
+namespace app = display::protocol::app;
+
+// The roles of the accessibility roles the toolkit gives its widgets.
+constexpr std::string_view kGroup = "group";
+
+// The height of a field, in units.
+constexpr std::int32_t kFieldHeight = 36;
+// The space a field and a button keep round their text, in units.
+constexpr std::string_view kFieldPadding = "8";
+constexpr std::string_view kButtonPaddingAcross = "16";
+// The space a list's row keeps either side of its widget, in units.
+constexpr std::string_view kRowPadding = "8";
+// The border a field draws, in units.
+constexpr std::uint8_t kFieldBorderWidth = 1;
+// The shares of the progress track that the bar and the rest take: the bar is
+// three tenths of it.
+constexpr std::uint16_t kBarGrow = 3;
+constexpr std::uint16_t kRestGrow = 7;
+
+Properties WithRole(std::string_view role) {
+  Properties properties;
+  properties.item.role = std::string(role);
+  return properties;
+}
+
+app::Direction DirectionOf(Axis axis) {
+  switch (axis) {
+    case Axis::kNone:
+      return app::Direction::kNone;
+    case Axis::kRow:
+      return app::Direction::kRow;
+    case Axis::kColumn:
+      return app::Direction::kColumn;
+  }
+  return app::Direction::kNone;
+}
+
+void PadAll(Properties &properties, std::string_view top_bottom,
+            std::string_view left_right) {
+  properties.container.padding_top = std::string(top_bottom);
+  properties.container.padding_bottom = std::string(top_bottom);
+  properties.container.padding_left = std::string(left_right);
+  properties.container.padding_right = std::string(left_right);
+}
+
+}  // namespace
+
+Properties BoxLook(Axis axis) {
+  Properties properties = WithRole(kGroup);
+  properties.direction = DirectionOf(axis);
+  return properties;
+}
+
+Properties LabelLook(std::string_view text) {
+  Properties properties = WithRole("label");
+  properties.item.label = LabelFor(text);
+  properties.text = std::string(text);
+  properties.font = "font.body";
+  properties.colour = "text.body";
+  return properties;
+}
+
+Properties ButtonLook(std::string_view text) {
+  Properties properties = WithRole("button");
+  properties.item.label = LabelFor(text);
+  properties.container.fill = "button.fill";
+  properties.container.radius = "button.radius";
+  PadAll(properties, kFieldPadding, kButtonPaddingAcross);
+  properties.direction = app::Direction::kRow;
+  properties.justify = app::Justify::kCentre;
+  properties.align_items = app::Align::kCentre;
+  return properties;
+}
+
+Properties ButtonTextLook(std::string_view text) {
+  Properties properties = LabelLook(text);
+  properties.colour = "button.text";
+  properties.align = app::TextAlign::kCentre;
+  return properties;
+}
+
+Properties FieldLook() {
+  Properties properties = WithRole("text-field");
+  properties.item.height = kFieldHeight;
+  properties.container.fill = "field.fill";
+  properties.container.border = "field.border";
+  properties.container.border_width = kFieldBorderWidth;
+  properties.container.radius = "field.radius";
+  PadAll(properties, kFieldPadding, kFieldPadding);
+  properties.font = "font.body";
+  properties.colour = "text.body";
+  return properties;
+}
+
+Properties ScrollLook() { return WithRole(kGroup); }
+
+Properties ListLook() { return WithRole("list"); }
+
+Properties ListRowLook() {
+  Properties properties = WithRole("list-item");
+  properties.container.fill = "list.row.fill";
+  properties.container.padding_left = std::string(kRowPadding);
+  properties.container.padding_right = std::string(kRowPadding);
+  properties.direction = app::Direction::kRow;
+  properties.align_items = app::Align::kCentre;
+  return properties;
+}
+
+Properties ProgressLook() {
+  Properties properties = WithRole("progress");
+  properties.container.fill = "progress.track";
+  properties.direction = app::Direction::kRow;
+  properties.align_items = app::Align::kStretch;
+  return properties;
+}
+
+Properties ProgressBarLook() {
+  Properties properties = WithRole(kGroup);
+  properties.container.fill = "progress.bar";
+  properties.item.width = 0;
+  properties.item.grow = kBarGrow;
+  return properties;
+}
+
+Properties ProgressRestLook() {
+  Properties properties = WithRole(kGroup);
+  properties.item.width = 0;
+  properties.item.grow = kRestGrow;
+  return properties;
+}
+
+Properties ImageLook() { return WithRole("image"); }
+
+}  // namespace solibre::toolkit::detail

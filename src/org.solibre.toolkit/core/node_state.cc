@@ -62,9 +62,10 @@ Result CheckFieldRecord(const Properties &next) {
   return Mapped(scene::CheckFieldText(next.text, next.max_length));
 }
 
-// The rules of one node's record on its own.
-Result CheckRecord(scene::Kind kind, const Properties &next) {
-  const app::Item &item = next.item;
+}  // namespace
+
+Result CheckRecord(scene::Kind kind, const Properties &record) {
+  const app::Item &item = record.item;
   const scene::ItemBounds bounds{item.min_width, item.max_width,
                                  item.min_height, item.max_height};
   if (const auto fits = Mapped(scene::CheckItem(bounds)); !fits) {
@@ -78,9 +79,9 @@ Result CheckRecord(scene::Kind kind, const Properties &next) {
   }
   switch (kind) {
     case scene::Kind::kText:
-      return Mapped(scene::CheckText(next.text));
+      return Mapped(scene::CheckText(record.text));
     case scene::Kind::kField:
-      return CheckFieldRecord(next);
+      return CheckFieldRecord(record);
     case scene::Kind::kBox:
     case scene::Kind::kButton:
     case scene::Kind::kScroll:
@@ -91,6 +92,8 @@ Result CheckRecord(scene::Kind kind, const Properties &next) {
   }
   return {};
 }
+
+namespace {
 
 app::Property PropertyOf(const MotionMessage &message) {
   return std::visit([](const auto &one) { return one.property; }, message);

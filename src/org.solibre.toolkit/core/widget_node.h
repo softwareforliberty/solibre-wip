@@ -1,0 +1,63 @@
+// A widget's node and the handlers its widget has set for what the worker
+// tells the node (toolkit-demo R35, R42, R51). A widget owns one; the window
+// holds its node state while the widget is in the window.
+#ifndef SOLIBRE_TOOLKIT_CORE_WIDGET_NODE_H_
+#define SOLIBRE_TOOLKIT_CORE_WIDGET_NODE_H_
+
+#include <functional>
+#include <optional>
+#include <string>
+
+#include "events.h"
+#include "node_state.h"
+#include "protocol/app.h"
+#include "rows.h"
+
+namespace solibre::toolkit::detail {
+
+class WidgetNode final : public NodeEvents {
+ public:
+  /// A node of the kind in no window, with `properties` as its record.
+  WidgetNode(Kind kind, Properties properties);
+  ~WidgetNode() override = default;
+
+  WidgetNode(const WidgetNode &) = delete;
+  WidgetNode &operator=(const WidgetNode &) = delete;
+  WidgetNode(WidgetNode &&) = delete;
+  WidgetNode &operator=(WidgetNode &&) = delete;
+
+  /// The node's state.
+  [[nodiscard]] NodeState &State() { return state_; }
+  /// The node's state.
+  [[nodiscard]] const NodeState &State() const { return state_; }
+
+  /// Sets what runs when the node is clicked.
+  void OnClicked(std::function<void()> handler);
+  /// Sets what runs after an edit, which gives the amended text or nothing.
+  void OnEdited(
+      std::function<std::optional<std::string>(const std::string &)> handler);
+  /// Sets what runs when Enter is pressed in the node.
+  void OnSubmitted(std::function<void()> handler);
+  /// Sets what runs when the worker wants rows built and dropped.
+  void OnRowsWanted(std::function<void(const RowsChange &)> handler);
+
+  /// Runs the click handler for a click and none for a press or a release.
+  void Region(display::protocol::app::RegionKind event) override;
+  /// Runs the edit handler.
+  std::optional<std::string> Edited(const std::string &text) override;
+  /// Runs the submit handler.
+  void Submitted() override;
+  /// Runs the rows handler.
+  void RowsWanted(const RowsChange &change) override;
+
+ private:
+  NodeState state_;
+  std::function<void()> on_clicked_;
+  std::function<std::optional<std::string>(const std::string &)> on_edited_;
+  std::function<void()> on_submitted_;
+  std::function<void(const RowsChange &)> on_rows_wanted_;
+};
+
+}  // namespace solibre::toolkit::detail
+
+#endif  // SOLIBRE_TOOLKIT_CORE_WIDGET_NODE_H_

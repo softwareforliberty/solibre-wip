@@ -1,0 +1,55 @@
+// A list of many rows, of which only the wanted ones are built (toolkit-demo
+// R42, R51).
+#ifndef SOLIBRE_TOOLKIT_LIST_H_
+#define SOLIBRE_TOOLKIT_LIST_H_
+
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <map>
+#include <memory>
+
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/export.h>
+#include <solibre/toolkit/widget.h>
+
+namespace solibre::toolkit {
+
+class Box;
+
+/// A list of rows of one height, which the user scrolls. The scene worker
+/// says which rows it wants shown, and the list builds those rows with its
+/// builder and drops the rows it no longer wants, so a list of a million rows
+/// holds a few widgets.
+class SOLIBRE_TOOLKIT_EXPORT List final : public Widget {
+ public:
+  /// A list of no rows.
+  List();
+  List(const List &) = delete;
+  List &operator=(const List &) = delete;
+  List(List &&) = delete;
+  List &operator=(List &&) = delete;
+  /// Takes the list and its rows out of its window.
+  ~List() override;
+
+  /// Sets how many rows the list has, 0 to 1,000,000. A count at or below a
+  /// row that is built is refused.
+  [[nodiscard]] std::expected<void, Error> SetRowCount(int rows);
+  /// Sets the height of every row, 1 to 1,024 units.
+  [[nodiscard]] std::expected<void, Error> SetRowHeight(int height);
+  /// Sets what makes the widget of a row, given the row's number from 0. The
+  /// list puts it in a box of its own, the row's box, which fills the row.
+  void SetRowBuilder(
+      std::function<std::unique_ptr<Widget>(std::uint32_t)> builder);
+
+ private:
+  void Build(std::uint32_t row);
+  void Drop(std::uint32_t row);
+
+  std::function<std::unique_ptr<Widget>(std::uint32_t)> builder_;
+  std::map<std::uint32_t, std::unique_ptr<Box>> rows_;
+};
+
+}  // namespace solibre::toolkit
+
+#endif  // SOLIBRE_TOOLKIT_LIST_H_

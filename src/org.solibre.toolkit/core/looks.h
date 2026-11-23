@@ -1,0 +1,53 @@
+// The default look, role and label of each kind of widget (toolkit-demo R27,
+// Toolkit API): the record a new widget starts with. Pure.
+#ifndef SOLIBRE_TOOLKIT_CORE_LOOKS_H_
+#define SOLIBRE_TOOLKIT_CORE_LOOKS_H_
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+#include "node_state.h"
+
+namespace solibre::toolkit::detail {
+
+/// The way a box lays its children out.
+enum class Axis : std::uint8_t {
+  /// By the children's own positions.
+  kNone,
+  /// Side by side.
+  kRow,
+  /// One below another.
+  kColumn,
+};
+
+/// A box, whose role is a group.
+[[nodiscard]] Properties BoxLook(Axis axis);
+/// A label of `text`, in the body font and text colour, whose accessibility
+/// label is the text.
+[[nodiscard]] Properties LabelLook(std::string_view text);
+/// A button of `text`, in the button fill, with its text's label.
+[[nodiscard]] Properties ButtonLook(std::string_view text);
+/// The text inside a button: the body font in the button's text colour,
+/// centred.
+[[nodiscard]] Properties ButtonTextLook(std::string_view text);
+/// A field, 36 units high, in the field fill and border.
+[[nodiscard]] Properties FieldLook();
+/// A scroll view, whose role is a group.
+[[nodiscard]] Properties ScrollLook();
+/// A list.
+[[nodiscard]] Properties ListLook();
+/// The box a list puts each row's widget in.
+[[nodiscard]] Properties ListRowLook();
+/// A progress bar's track.
+[[nodiscard]] Properties ProgressLook();
+/// The part of the track that moves.
+[[nodiscard]] Properties ProgressBarLook();
+/// The rest of the track, which holds the bar's place.
+[[nodiscard]] Properties ProgressRestLook();
+/// An image.
+[[nodiscard]] Properties ImageLook();
+
+}  // namespace solibre::toolkit::detail
+
+#endif  // SOLIBRE_TOOLKIT_CORE_LOOKS_H_

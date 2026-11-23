@@ -1,0 +1,51 @@
+#include <solibre/toolkit/window.h>
+
+#include <expected>
+#include <functional>
+#include <memory>
+#include <utility>
+
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/types.h>
+#include <solibre/toolkit/widget.h>
+
+#include "core/edits.h"
+#include "core/node_state.h"
+#include "core/widget_node.h"
+#include "window_node.h"
+
+namespace solibre::toolkit {
+
+Window::Window(std::unique_ptr<detail::WindowNode> node)
+    : node_(std::move(node)) {}
+
+Window::~Window() = default;
+
+std::expected<std::reference_wrapper<Widget>, Error> Window::Place(
+    std::unique_ptr<Widget> content) {
+  if (const auto fills = detail::edit::FillParent(content->Node().State());
+      !fills) {
+    return std::unexpected(fills.error());
+  }
+  detail::NodeState *old_state =
+      node_->Content() ? &node_->Content()->Node().State() : nullptr;
+  if (const auto replaced = detail::edit::ReplaceChild(
+          node_->Model().Root(), old_state, content->Node().State());
+      !replaced) {
+    return std::unexpected(replaced.error());
+  }
+  node_->Content() = std::move(content);
+  return std::ref(*node_->Content());
+}
+
+void Window::Close() { node_->RequestClose(); }
+
+void Window::OnClose(std::function<bool()> handler) {
+  node_->OnClose(std::move(handler));
+}
+
+void Window::OnResized(std::function<void(Size)> handler) {
+  node_->OnResized(std::move(handler));
+}
+
+}  // namespace solibre::toolkit

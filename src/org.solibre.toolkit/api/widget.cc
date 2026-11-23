@@ -1,0 +1,89 @@
+#include <solibre/toolkit/widget.h>
+
+#include <expected>
+#include <memory>
+#include <string>
+#include <utility>
+
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/types.h>
+
+#include "core/edits.h"
+#include "core/node_state.h"
+#include "core/widget_node.h"
+
+namespace solibre::toolkit {
+
+Widget::Widget(std::unique_ptr<detail::WidgetNode> node)
+    : node_(std::move(node)) {}
+
+Widget::~Widget() = default;
+
+void Widget::LeaveParent() {
+  detail::NodeState &state = node_->State();
+  if (detail::NodeState *parent = state.Parent()) {
+    parent->Release(state);
+  }
+}
+
+std::expected<void, Error> Widget::SetPosition(int x, int y) {
+  return detail::edit::SetPosition(node_->State(), x, y);
+}
+
+std::expected<void, Error> Widget::SetWidth(Length width) {
+  return detail::edit::SetWidth(node_->State(), width);
+}
+
+std::expected<void, Error> Widget::SetHeight(Length height) {
+  return detail::edit::SetHeight(node_->State(), height);
+}
+
+std::expected<void, Error> Widget::SetMinSize(Size size) {
+  return detail::edit::SetMinSize(node_->State(), size);
+}
+
+std::expected<void, Error> Widget::SetMaxSize(Length width, Length height) {
+  return detail::edit::SetMaxSize(node_->State(), width, height);
+}
+
+std::expected<void, Error> Widget::SetGrow(int grow) {
+  return detail::edit::SetGrow(node_->State(), grow);
+}
+
+std::expected<void, Error> Widget::SetShrink(int shrink) {
+  return detail::edit::SetShrink(node_->State(), shrink);
+}
+
+std::expected<void, Error> Widget::SetAlignSelf(AlignSelf align) {
+  return detail::edit::SetAlignSelf(node_->State(), align);
+}
+
+std::expected<void, Error> Widget::SetOpacity(int opacity) {
+  return detail::edit::SetOpacity(node_->State(), opacity);
+}
+
+std::expected<void, Error> Widget::SetOffset(Offset x, Offset y) {
+  return detail::edit::SetOffset(node_->State(), x, y);
+}
+
+std::expected<void, Error> Widget::SetTransition(Property property,
+                                                 const Duration &duration,
+                                                 Easing easing) {
+  return detail::edit::SetTransition(node_->State(), property, duration,
+                                     easing);
+}
+
+std::expected<void, Error> Widget::Animate(Property property,
+                                           const Animation &animation) {
+  return detail::edit::Animate(node_->State(), property, animation);
+}
+
+std::expected<void, Error> Widget::StopAnimation(Property property) {
+  return detail::edit::StopAnimation(node_->State(), property);
+}
+
+std::expected<void, Error> Widget::SetLabel(std::string label) {
+  return detail::edit::SetLabel(node_->State(), std::move(label));
+}
+
+}  // namespace solibre::toolkit

@@ -80,6 +80,87 @@ struct Duration {
   bool operator==(const Duration &other) const = default;
 };
 
+/// A spacing or a radius: a role or token of the theme, or units.
+struct Metric {
+  /// The theme's role or token `role`, such as `card.padding`.
+  static Metric Role(std::string role) { return Metric{std::move(role), 0}; }
+  /// `amount` logical units.
+  static Metric Units(int amount) { return Metric{{}, amount}; }
+
+  /// The role or token, or empty when the metric is in units.
+  std::string role;
+  /// The units, when `role` is empty.
+  int units = 0;
+
+  /// Whether both metrics are the same.
+  bool operator==(const Metric &other) const = default;
+};
+
+/// How a widget lays its children out along its main axis.
+enum class Justify : std::uint8_t {
+  /// At the start.
+  kStart,
+  /// In the middle.
+  kCentre,
+  /// At the end.
+  kEnd,
+  /// The first at the start, the last at the end, and the space between.
+  kSpaceBetween,
+};
+
+/// How a widget places its children across its main axis.
+enum class Align : std::uint8_t {
+  /// At the start.
+  kStart,
+  /// In the middle.
+  kCentre,
+  /// At the end.
+  kEnd,
+  /// Stretched to fill.
+  kStretch,
+};
+
+/// How a widget places itself across its parent's main axis, whatever the
+/// parent's `Align` says.
+enum class AlignSelf : std::uint8_t {
+  /// As the parent says.
+  kAuto,
+  /// At the start.
+  kStart,
+  /// In the middle.
+  kCentre,
+  /// At the end.
+  kEnd,
+  /// Stretched to fill.
+  kStretch,
+};
+
+/// Where a label's lines sit in its box.
+enum class TextAlign : std::uint8_t {
+  /// At the start of the line.
+  kStart,
+  /// In the middle.
+  kCentre,
+  /// At the end of the line.
+  kEnd,
+};
+
+/// Whether a label breaks its text into lines.
+enum class Wrap : std::uint8_t {
+  /// One line.
+  kNone,
+  /// At word breaks, as wide as the box.
+  kWords,
+};
+
+/// What a label does with the text its last line cannot hold.
+enum class Overflow : std::uint8_t {
+  /// Cuts it off.
+  kClip,
+  /// Ends the line with an ellipsis.
+  kEllipsis,
+};
+
 /// How a transition or an animation eases its change over its duration.
 enum class Easing : std::uint8_t {
   /// At a constant rate.
@@ -104,6 +185,73 @@ enum class Property : std::uint8_t {
   kOpacity,
   /// A widget's offset.
   kOffset,
+};
+
+/// The value of a property at one end of an animation: its kind is the
+/// property's (an opacity, a colour, or a position for an offset).
+struct Keyframe {
+  /// What the value is.
+  enum class Kind : std::uint8_t {
+    /// An opacity, 0 to 255.
+    kOpacity,
+    /// A colour: a role, a token or a `#rrggbb` value.
+    kColour,
+    /// An offset on both axes.
+    kPosition,
+  };
+
+  /// An opacity of `value`, 0 (clear) to 255 (solid).
+  static Keyframe Opacity(int value) {
+    Keyframe keyframe;
+    keyframe.kind = Kind::kOpacity;
+    keyframe.opacity = value;
+    return keyframe;
+  }
+  /// A colour: a role or token of the theme, or `#rrggbb`.
+  static Keyframe Colour(std::string colour) {
+    Keyframe keyframe;
+    keyframe.kind = Kind::kColour;
+    keyframe.colour = std::move(colour);
+    return keyframe;
+  }
+  /// An offset of `x` across and `y` down.
+  static Keyframe At(Offset x, Offset y) {
+    Keyframe keyframe;
+    keyframe.kind = Kind::kPosition;
+    keyframe.x = x;
+    keyframe.y = y;
+    return keyframe;
+  }
+
+  /// What the value is.
+  Kind kind = Kind::kOpacity;
+  /// The opacity, of a `kOpacity` keyframe.
+  int opacity = 0;
+  /// The colour, of a `kColour` keyframe.
+  std::string colour;
+  /// The offset across, of a `kPosition` keyframe.
+  Offset x;
+  /// The offset down, of a `kPosition` keyframe.
+  Offset y;
+
+  /// Whether both keyframes are the same.
+  bool operator==(const Keyframe &other) const = default;
+};
+
+/// An animation of one property, which the scene worker runs by itself.
+struct Animation {
+  /// The value the animation starts from.
+  Keyframe from;
+  /// The value the animation ends at.
+  Keyframe to;
+  /// How long one run from `from` to `to` takes.
+  Duration duration;
+  /// How the run eases.
+  Easing easing = Easing::kLinear;
+  /// How many more times it runs after the first, 0 to 1,000.
+  int repeat = 0;
+  /// Whether every other run goes from `to` back to `from`.
+  bool alternate = false;
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)
