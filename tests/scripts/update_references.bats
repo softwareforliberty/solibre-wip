@@ -17,7 +17,8 @@ setup() {
   # which a dry run doesn't make.
   mkdir -p "${work}/build/obj/settings" \
     "${work}/build/obj/tests/references/display-render" \
-    "${work}/build/obj/tests/references/worker-render"
+    "${work}/build/obj/tests/references/worker-render" \
+    "${work}/build/obj/tests/references/worker-text"
   local pin
   for pin in vendor/*/*/; do
     mkdir -p "${work}/${pin}src"
@@ -43,7 +44,8 @@ teardown() {
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"worker-render/test_worker_render"* ]]
-  [[ "${output}" == *"for p in display-render/test_cpu_renderer worker-render/test_worker_render; do WRITE_REFERENCES=build/obj/references-new "* ]]
+  [[ "${output}" == *"worker-text/test_worker_references"* ]]
+  [[ "${output}" == *"for p in display-render/test_cpu_renderer worker-render/test_worker_render worker-text/test_worker_references; do WRITE_REFERENCES=build/obj/references-new "* ]]
 }
 
 @test "update-references encodes each image into the tests' references folder" {

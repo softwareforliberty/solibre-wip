@@ -105,10 +105,14 @@ void Loop::Unwatch(int fd) {
 int Loop::Run() {
   std::array<epoll_event, kEventsPerWait> events{};
   while (!stopped_) {
-    const int ready =
-        ::epoll_pwait(epoll_.Get(), events.data(), kEventsPerWait, -1, nullptr);
+    const int ready = ::epoll_pwait(epoll_.Get(), events.data(), kEventsPerWait,
+                                    handler_->WaitMs(), nullptr);
     if (ready < 0 && errno != EINTR) {
       return 1;
+    }
+    if (ready == 0) {
+      handler_->OnTimeout();
+      CheckLost();
     }
     for (int i = 0; i < ready && !stopped_; ++i) {
       Serve(static_cast<int>(events.at(static_cast<std::size_t>(i)).data.u32));

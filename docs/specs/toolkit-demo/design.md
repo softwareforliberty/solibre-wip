@@ -325,7 +325,8 @@ Decisions, each with what wasn't chosen:
     `MaxContent`'s `TextExtent`); `LayOut` converts by `Scale()`. Its
     paragraph analysis (graphemes, faces, items, shaped runs, positions and
     a line's pieces) is `text_paragraph`, internal to it.
-  - `layout`: `LayOut(const Tree &, SizeD, TextLayouter &) -> Layout`: R12's
+  - `layout`: `LayOut(const Tree &, SizeD, const Theme &, TextLayouter &) ->
+    Layout` (the theme gives the spacing tokens and fonts): R12's
     flexbox for `row` and `column`, R12's placement for `none`, R13's
     content sizes, scroll content and list rows. `Layout::Box(node)` is in
     logical units before offsets; `ResolveOffset(offset, node)` turns a
@@ -333,8 +334,10 @@ Decisions, each with what wasn't chosen:
     layout. Lengths are `double`, each box relative to its scroll or list
     content, until `Resolve`. Each node's content size is computed once per
     pass and width (a per-pass memo), each child's size passed on between
-    the flex steps, so a pass is linear in the nodes; it reports the nodes
-    whose box changed.
+    the flex steps, so a pass is linear in the nodes. A `Layout` holds a
+    `Placement` for each node in tree order (id, parent's place, box, and the
+    parent's box less padding that a percentage offset is a share of), and
+    `ChangedFrom(before)` reports the nodes whose box changed.
   - `tokens`: `ResolveColour(role, ControlStates, theme, variant)` applies
     R20's state order before scene-workers' Tokens steps;
     `ResolveSpacing` and `ResolveDuration` ([Tokens](spec.md#tokens)).
@@ -380,7 +383,7 @@ Decisions, each with what wasn't chosen:
     a control's states (R20, R21, R25, R26). It replaces `RegionTracker`,
     giving `region` nodes' events too (scene-workers R29), so
     `core/regions.{h,cc}` and `test_regions.cc` go.
-  - `frame`: `Resolve(const FrameInputs &) -> ResolvedFrame` (R14's
+  - `frame`: `Resolve(const FrameInputs &, ResolvedFrame &)` (R14's
     rounding, R15's clips, R20, R24, R28, R29, R40, R42's placeholders,
     R72, opacity, offsets) and `Diff(previous, next) -> Region`. A
     `ResolvedNode` keeps its box in units and in device pixels, so
@@ -393,12 +396,15 @@ Decisions, each with what wasn't chosen:
   - `scene_draw`: `DrawFrame(DrawList &, const ResolvedFrame &, const
     Region &)`, replacing `DrawWindow`, emits only the nodes whose device
     bounds meet the damage; `BufferSize` and `DeviceBounds` stay.
-  - `window_scene`: `WindowScene`, one window's live model, owning its
+  - `window_scene`: `WindowScene` (built over the window's committed `Tree`,
+    given again at each `OnCommit`), one window's live model, owning its
     `Layout`, `Animator`, `Interaction`, `FieldEditor`s, `Scroller`s,
     `RowsTracker`s and last `ResolvedFrame`. `OnCommit`, `OnPointer`,
     `OnKey`, `OnScroll`, `OnFocus`, `Resize(size)`, `SetVariant`,
-    `OnTime(now)`, `NextDeadline()`, `WantsFrame(now)`, `Frame(now) ->
-    {DrawList, Region}` and `TakeEvents()` (app messages, edits, cursor
+    `OnTime(now)`, `NextDeadline()`, `WantsFrame(now)`, `Frame(now, Styling)
+    -> Region` (lays out and resolves, giving the damage against the frame
+    before), `Draw(DrawList &, Region)` (the last frame within the buffer
+    slot's own damage, which differs from that damage) and `TakeEvents()` (app messages, edits, cursor
     changes). When a commit removes a node, it drops the node's scroller,
     editor, rows tracker, hover, press, grab and focus with it, so no
     deadline or map outlives its node.
@@ -1170,3 +1176,5 @@ otherwise; the earlier rules stand.
 | 2026-11-23 | Drawing, text and render, Scene worker core (`tokens`) | `TextShaper` gains `FallbackCount()`, pure virtual with `ShapeRun`, `Covers` and `Metrics`; `Fonts` makes one face for each (file, size, weight), so two tokens of one size and weight share their masks; `FontError`'s token is `fallback <n>` for a file only a fallback names; `DrawImage`'s `alpha` is honoured by the CPU renderer; `ResolveSpacing` and `ResolveDuration` take the tree's parsed `scene::Quantity`; `ControlStates` is in `tokens.h` | build batch 2 (entries 2.1 to 2.3). Unattended decision: `FallbackCount()`. Not chosen: asking `Covers` of fallbacks 0 to 6 until one answers, which cannot tell a missing fallback from an uncovered code point. |
 | 2026-11-23 | Scene worker core (`text_layout`) | Everything in device pixels, `Scale()` for the conversion; the lines tile the text (a line's `begin` and `end`, its hanging spaces and its paragraph's end in it); trailing spaces and tabs hang from a soft-wrapped line and count on a paragraph's last; a caret stop is the trailing edge of the grapheme before it, or at a line's start the leading edge of the grapheme that starts it; `HitTest` reads the first line's stops; a break opportunity inside a grapheme is not taken; a code point that needs no glyph (joiners, selectors, bidi marks, controls) does not count against a face; with wrap none each line wider than its box ends with the ellipsis, as the last shown line of a cut text does | build batch 2 (entry 2.4). Unattended decisions. Not chosen: the layouter in logical units (it would convert every advance twice); trailing spaces counting in every line's width (a wrapped line would look indented under `end` and `centre`); a caret at both edges of a bidirectional junction. |
 | 2026-11-23 | Testing | The conformance files run through `Lay` with the real edge and a shaper of one 10-pixel glyph for each code point: line starts against the file's break opportunities filled greedily, the caret stops against the grapheme boundaries, and the glyphs' order against the 45,832 cases of `BidiCharacterTest.txt` whose first strong character gives the file's base direction (the other 45,875 fix the other direction, and the edge's own test runs them all); `fuzz_text_layout` runs the real edge with a shaper of its own over any valid UTF-8 of at most 4,096 bytes | build batch 2 (entry 2.5). Unattended decision. Not chosen: asking `Lay` for a fixed direction, which no requirement asks for. |
+| 2026-11-23 | Scene worker core (`layout`, `frame`, `scene_draw`, `window_scene`, `worker`, `regions`) | Unattended decision: `LayOut` also takes the `Theme`, since padding, gap and font tokens need it (not chosen: the layouter holding the theme, which text has no use for). A box is from the top-left of its frame (the nearest scroll or list, else the content box), so a scroll's content moving changes no box; `Resolve` adds each frame's base and the offsets as it walks the tree in order. `Resolve(inputs, frame)` fills the frame it is given, so the two frames `WindowScene` holds swap and reuse their storage (not chosen: returning a new frame, which allocates each time). The part of a node that is shown (`visible`, its box cut to the clips) is what `Diff` damages and what hit tests read; a node with none is not drawn and its text is not laid out. `Frame(now, Styling)` gives the damage and `Draw(list, region)` draws the last frame within a region, because each of a window's two buffers owns damage of its own that its frame must cover (not chosen: `Frame` returning the draw list, which fits one buffer). A frame's `draw-time` counts its resolve and its draw (not chosen: the draw alone, which leaves the layout out). `ChangeDamage` and `DrawWindow` are gone; the worker's damage is `Diff` alone, which replaces the earlier decision's changed-node boxes. `regions` stays until `Interaction` replaces it. | build batch 2, entries 2.6 to 2.8 |
+| 2026-11-23 | Scene worker core (`motion`, `interaction`, `window_scene`, `window_buffers`, `worker`, `scene_tree`, `frame`), Scene worker edges (`loop`, `driver`), Testing | Unattended decision: `Animator::Shown` has one overload for each kind of value (colour, number, offsets against a `basis`), `OnCommit` takes the latest `Layout` and a `MotionStyle` (theme and variant), `OnCreate` starts the animations of a window shown for the first time, and `Ended` gives the animations to drop with `EndAnimation`; state colours are `ShownColour(node, slot, target, now, ms)`, not read by `Resolve` until entry 5.1 (not chosen: transitions keyed by committed strings, which cannot mix units). `scene_tree` now reports an animation added with its node as `started` (it did not, so a node and its `animate` in one transaction never ran). `WindowBuffers::Paced` and `ReadyAt` hold a moving window's frames 16 ms apart, measured from the last frame made, not sent, so an animation that changes no pixel cannot spin the loop; `Worker::NextDeadline` is the earliest `ReadyAt` of a moving window with a free buffer, and none otherwise. The loop's handler gives `WaitMs()` (-1 for none) and `OnTimeout()`. `Interaction` takes the `ResolvedFrame` (which gains the scale and a node's `enabled`) and `WindowScene` the window id; hover is kept for 5.1. `regions` and its test are gone. The four reference cases live in a new `worker-text` program, `test_worker_references`, since `text scripts` needs the real Unicode edge, and their files are `text-wrap` and `text-scripts` (a space breaks the Makefile's patterns). C7 and C8 are one commit, since the working tree could not be split between them with the gate refusing unstaged changes (not chosen: two gate runs of an hour each). | build batch 2, entries 2.9 to 2.11 |

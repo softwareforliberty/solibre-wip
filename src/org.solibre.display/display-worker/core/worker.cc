@@ -17,13 +17,15 @@
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
-#include "layout.h"
+#include "motion.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene_draw.h"
 #include "scene_tree.h"
+#include "text_layout.h"
 #include "unicode.h"
 #include "window_buffers.h"
+#include "window_scene.h"
 #include "worker_output.h"
 
 namespace solibre::display {
@@ -34,12 +36,6 @@ namespace worker = protocol::worker;
 
 std::unexpected<std::string> Problem(std::string text) {
   return std::unexpected(std::move(text));
-}
-
-// The layout of a window's committed tree in its content box.
-Layout LayOutWindow(const Tree &tree) {
-  return LayOut(tree, {static_cast<double>(tree.Width()),
-                       static_cast<double>(tree.Height())});
 }
 
 // The microseconds from `started` to `finished`, kept in `draw-time`'s range.
@@ -99,6 +95,9 @@ std::expected<void, std::string> Worker::TakeHandshake(
   variant_ = handshake.variant;
   scale_ = handshake.scale;
   trees_.SetScale(scale_);
+  layouter_ = std::make_unique<TextLayouter>(output_->Shaper(), *text_, scale_);
+  Restyle();
+  SetVariant(variant_);
   const std::uint32_t session = core_->Session().value_or(0);
   core_.reset();
   if (ready_) {
@@ -113,15 +112,17 @@ std::expected<void, std::string> Worker::TakeHandshake(
 }
 
 void Worker::OnPointer(const worker::Pointer &pointer) {
-  const Window *window = trees_.Committed(pointer.window);
-  if (window == nullptr || app_gone_) {
+  const auto found = shown_.find(pointer.window);
+  if (found == shown_.end()) {
     return;
   }
-  const Layout &layout = shown_.at(pointer.window).layout;
-  for (const app::Region &event :
-       regions_.OnPointer(pointer.window, window->tree, layout, pointer)) {
-    ToApp(event);
+  found->second.scene.OnPointer(pointer);
+  for (const app::Region &event : found->second.scene.TakeEvents()) {
+    if (!app_gone_) {
+      ToApp(event);
+    }
   }
+  Flush();
 }
 
 void Worker::ToApp(const app::FromWorker &message) { output_->ToApp(message); }
@@ -131,7 +132,8 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
     variant_ = variant->variant == worker::ThemeVariant::kDark
                    ? Variant::kDark
                    : Variant::kLight;
-    Redraw();
+    SetVariant(variant_);
+    Flush();
   } else if (const auto *pointer = std::get_if<worker::Pointer>(&message)) {
     OnPointer(*pointer);
   } else if (const auto *key = std::get_if<worker::Key>(&message)) {
@@ -246,14 +248,9 @@ void Worker::Commit() {
     Show(created.id, *trees_.Committed(created.id));
   }
   for (const ChangedWindow &changed : result.changed) {
-    Shown &shown = shown_.at(changed.id);
-    const Tree &tree = trees_.Committed(changed.id)->tree;
-    Layout laid = LayOutWindow(tree);
-    shown.buffers.Damage(
-        ChangeDamage(changed, shown.layout, tree, laid, tree, scale_)
-            .Intersect(shown.buffers.Size()));
-    shown.layout = std::move(laid);
-    shown.dirty = true;
+    shown_.at(changed.id)
+        .scene.OnCommit(trees_.Committed(changed.id)->tree, changed,
+                        output_->Now(), Styled());
   }
   Flush();
 }
@@ -293,9 +290,11 @@ void Worker::Show(WindowId id, const Window &window) {
   Announce(Described(id, window));
   Shown &shown =
       shown_
-          .emplace(id, Shown{WindowBuffers(BufferSize(window.tree, scale_)),
-                             false, LayOutWindow(window.tree)})
+          .emplace(id, Shown{WindowScene(id, window.tree),
+                             WindowBuffers(BufferSize(window.tree, scale_))})
           .first->second;
+  shown.scene.SetVariant(variant_);
+  shown.scene.OnCreate(output_->Now(), Styled());
   if (MakeBuffers(id, shown)) {
     shown.dirty = true;
   }
@@ -316,7 +315,6 @@ void Worker::Remove(WindowId id) {
   }
   Announce(worker::WindowGone{id});
   DropBuffers(found->second);
-  regions_.Forget(id);
   shown_.erase(found);
 }
 
@@ -333,9 +331,37 @@ void Worker::ExitWhenDone() {
   }
 }
 
+// Resolves the window's frame when something changed since the last, and
+// gives its damage to both buffers.
+void Worker::Prepare(WindowId id, Shown &shown) {
+  const std::int64_t started = output_->Now();
+  if (!shown.scene.WantsFrame(started)) {
+    return;
+  }
+  // A window that moves gets a frame every 16 ms at most (R46).
+  const bool moving = shown.scene.Animating(started);
+  if (moving && started < shown.buffers.ReadyAt()) {
+    return;
+  }
+  if (moving) {
+    shown.buffers.Paced(started);
+  }
+  shown.buffers.Damage(
+      shown.scene.Frame(started, Styled()).Intersect(shown.buffers.Size()));
+  for (const EndedMotion &ended : shown.scene.TakeEnded()) {
+    trees_.EndAnimation(id, ended.node, ended.property);
+  }
+  shown.resolve_cost = std::max<std::int64_t>(output_->Now() - started, 0);
+  shown.dirty = true;
+}
+
 // Draws the window into a free buffer and sends the frame, which lists the
 // damage of the slot it drew into; false when no buffer is free.
 bool Worker::Draw(WindowId id, Shown &shown) {
+  Prepare(id, shown);
+  if (!shown.dirty) {
+    return true;
+  }
   const std::optional<std::size_t> slot = shown.buffers.Pick();
   if (!slot) {
     return false;
@@ -347,8 +373,7 @@ bool Worker::Draw(WindowId id, Shown &shown) {
   }
   const std::int64_t started = output_->Now();
   DrawList list;
-  DrawWindow(list, trees_.Committed(id)->tree, shown.layout, theme_, variant_,
-             output_->Shaper(), scale_);
+  shown.scene.Draw(list, region);
   const BufferId buffer = shown.buffers.IdOf(*slot);
   output_->Draw(buffer, list, region);
   worker::Frame frame;
@@ -357,7 +382,8 @@ bool Worker::Draw(WindowId id, Shown &shown) {
   for (const PixelRect &rect : region.Rects()) {
     frame.damage.push_back({rect.x, rect.y, rect.width, rect.height});
   }
-  frame.draw_time = DrawTime(started, output_->Now());
+  frame.draw_time = DrawTime(started - shown.resolve_cost, output_->Now());
+  shown.resolve_cost = 0;
   output_->ToCore(frame);
   shown.buffers.Held(*slot);
   return true;
@@ -371,7 +397,7 @@ void Worker::Flush() {
   }
   bool waiting = false;
   for (auto &[id, shown] : shown_) {
-    if (shown.dirty && !Draw(id, shown)) {
+    if (!Draw(id, shown)) {
       waiting = true;
     }
   }
@@ -381,12 +407,38 @@ void Worker::Flush() {
   }
 }
 
-void Worker::Redraw() {
-  for (auto &entry : shown_) {
-    entry.second.buffers.Damage(Region(entry.second.buffers.Size()));
-    entry.second.dirty = true;
+std::optional<std::int64_t> Worker::NextDeadline() {
+  if (Handshaking() || layouter_ == nullptr) {
+    return std::nullopt;
   }
-  Flush();
+  const std::int64_t now = output_->Now();
+  std::optional<std::int64_t> deadline;
+  for (const auto &entry : shown_) {
+    const Shown &shown = entry.second;
+    // A window with no buffer to draw into waits for a release, not a time.
+    if (shown.scene.Animating(now) && shown.buffers.Pick()) {
+      const std::int64_t ready = shown.buffers.ReadyAt();
+      deadline = deadline ? std::min(*deadline, ready) : ready;
+    }
+  }
+  return deadline;
+}
+
+void Worker::OnTime() { Flush(); }
+
+Styling Worker::Styled() { return {&theme_, layouter_.get()}; }
+
+// The theme or the scale changed: every window is laid out again.
+void Worker::Restyle() {
+  for (auto &entry : shown_) {
+    entry.second.scene.Restyle();
+  }
+}
+
+void Worker::SetVariant(Variant variant) {
+  for (auto &entry : shown_) {
+    entry.second.scene.SetVariant(variant);
+  }
 }
 
 // A new core channel's handshake is done: every buffer is released, remade
@@ -396,8 +448,9 @@ void Worker::Reshow(bool rescale) {
     const Window &window = *trees_.Committed(id);
     if (rescale) {
       DropBuffers(shown);
-      shown = Shown{WindowBuffers(BufferSize(window.tree, scale_)), false,
-                    std::move(shown.layout)};
+      shown.buffers = WindowBuffers(BufferSize(window.tree, scale_));
+      shown.dirty = false;
+      shown.resolve_cost = 0;
     } else {
       shown.buffers.ReleaseAll();
     }

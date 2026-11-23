@@ -1,8 +1,8 @@
-// Covers: scene-workers R25, R26, R36
+// Covers: scene-workers R25, R26, R36, toolkit-demo R14, R15
 //
-// A window's tree as a draw list: the background, each kind of node, the
-// order they draw in, the clips of boxes that clip, and the device pixels a
-// node can touch.
+// A window's resolved frame as a draw list: the background, each kind of
+// node, the order they draw in, the clips of boxes that clip, and only the
+// nodes that meet the damage.
 #include "core/scene_draw.h"
 
 #include <cstddef>
@@ -17,14 +17,17 @@
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
+#include "core/frame.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
+#include "core/text_layout.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/roles.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
+#include "rule_unicode.h"
 
 // The numbers are the cases' boxes, scales and colours.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -32,15 +35,19 @@ namespace {
 
 using solibre::display::Colour;
 using solibre::display::ColourRole;
+using solibre::display::DrawFrame;
 using solibre::display::DrawGlyphs;
 using solibre::display::DrawImage;
 using solibre::display::DrawList;
-using solibre::display::DrawWindow;
 using solibre::display::FillRect;
 using solibre::display::FillRoundedRect;
+using solibre::display::FrameInputs;
 using solibre::display::PixelRect;
+using solibre::display::Region;
+using solibre::display::ResolvedFrame;
 using solibre::display::SceneTrees;
 using solibre::display::StrokeRoundedRect;
+using solibre::display::TextLayouter;
 using solibre::display::Theme;
 using solibre::display::Variant;
 using solibre::display::protocol::app::NodeKind;
@@ -49,6 +56,7 @@ using solibre::display::testing::FakeShaper;
 using solibre::display::testing::kSampleBodyId;
 using solibre::display::testing::kSampleTitleId;
 using solibre::display::testing::LightToken;
+using solibre::display::testing::RuleUnicode;
 using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleTheme;
 using solibre::testing::Expect;
@@ -104,19 +112,44 @@ struct Scene {
     return trees_.Committed(1)->tree;
   }
 
+  /// The frame resolved at the scale, over `layouter`.
+  ResolvedFrame Resolved(double scale, Variant variant, const Theme &theme,
+                         TextLayouter &layouter) {
+    const auto &tree = Tree();
+    const solibre::display::Layout layout = solibre::display::LayOut(
+        tree,
+        {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
+        theme, layouter);
+    ResolvedFrame frame;
+    solibre::display::ResolveFrame(
+        FrameInputs{&tree, &layout, &theme, variant, &layouter}, frame);
+    (void)scale;
+    return frame;
+  }
+
+  /// The commands that draw the whole window, or only what meets `damage`.
   DrawList Draw(double scale = 1, Variant variant = Variant::kLight,
-                const Theme &theme = SampleTheme()) {
+                const Theme &theme = SampleTheme(),
+                std::optional<Region> damage = std::nullopt) {
     FakeShaper shaper(scale);
+    RuleUnicode unicode;
+    TextLayouter layouter(shaper, unicode, scale);
+    const ResolvedFrame frame = Resolved(scale, variant, theme, layouter);
     DrawList list;
-    DrawWindow(list, Tree(), Laid(), theme, variant, shaper, scale);
+    DrawFrame(list, frame, damage ? *damage : Region(frame.content));
     return list;
   }
 
-  /// The committed tree's layout.
+  /// The committed tree's layout at scale 1.
   solibre::display::Layout Laid() {
     const auto &tree = Tree();
-    return solibre::display::LayOut(tree, {static_cast<double>(tree.Width()),
-                                           static_cast<double>(tree.Height())});
+    FakeShaper shaper;
+    RuleUnicode unicode;
+    TextLayouter layouter(shaper, unicode, 1);
+    return solibre::display::LayOut(
+        tree,
+        {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
+        SampleTheme(), layouter);
   }
 
   /// The trees, for a message the helpers don't make.
@@ -267,10 +300,10 @@ void TestABoxThatClipsClipsItsChildrenToItsBoxAndNotItself() {
   scene.Box(6, 5, 5, 50, 50, ColourToken(2));
   scene.Box(7, 0, 0, 5, 5, ColourToken(3));
   const DrawList list = scene.Draw();
-  Expect(!At<FillRoundedRect>(list, 1).clip.has_value());
+  Expect(At<FillRoundedRect>(list, 1).clip == (PixelRect{0, 0, 100, 80}));
   Expect(At<FillRoundedRect>(list, 2).clip == (PixelRect{10, 10, 20, 20}));
   // The next sibling is outside it.
-  Expect(!At<FillRoundedRect>(list, 3).clip.has_value());
+  Expect(At<FillRoundedRect>(list, 3).clip == (PixelRect{0, 0, 100, 80}));
 }
 
 void TestABoxThatDoesNotClipLeavesItsChildrenUnclipped() {
@@ -279,7 +312,8 @@ void TestABoxThatDoesNotClipLeavesItsChildrenUnclipped() {
   scene.Add(6, 5, NodeKind::kBox);
   scene.Box(5, 10, 10, 20, 20, ColourToken(1));
   scene.Box(6, 5, 5, 50, 50, ColourToken(2));
-  Expect(!At<FillRoundedRect>(scene.Draw(), 2).clip.has_value());
+  Expect(At<FillRoundedRect>(scene.Draw(), 2).clip ==
+         (PixelRect{0, 0, 100, 80}));
 }
 
 void TestNestedClipsMeetInTheirIntersectionAtTheScale() {
@@ -293,9 +327,9 @@ void TestNestedClipsMeetInTheirIntersectionAtTheScale() {
   Expect(At<FillRoundedRect>(scene.Draw(), 1).clip ==
          (PixelRect{15, 15, 15, 15}));
   // At 1.5 the outer box is (15, 15, 30, 30) and the inner (22.5, 22.5, 75,
-  // 75), each rounded out before they meet.
+  // 75), each edge rounded to the nearest pixel before they meet.
   Expect(At<FillRoundedRect>(scene.Draw(1.5), 1).clip ==
-         (PixelRect{22, 22, 23, 23}));
+         (PixelRect{23, 23, 22, 22}));
 }
 
 void TestATextIsOneLineInItsBoxAtItsFontAndColour() {
@@ -303,13 +337,16 @@ void TestATextIsOneLineInItsBoxAtItsFontAndColour() {
   scene.Add(5, 0, NodeKind::kText);
   scene.Text(5, 5, 6, 40, 20, "hi", "font.title", ColourToken(1));
   FakeShaper shaper;
+  RuleUnicode unicode;
+  TextLayouter layouter(shaper, unicode, 1);
+  const ResolvedFrame frame =
+      scene.Resolved(1, Variant::kLight, SampleTheme(), layouter);
   DrawList list;
-  solibre::display::DrawWindow(list, scene.Tree(), scene.Laid(), SampleTheme(),
-                               Variant::kLight, shaper, 1);
+  DrawFrame(list, frame, Region(frame.content));
   const auto &glyphs = At<DrawGlyphs>(list, 1);
-  Expect(shaper.Calls().size() == 1);
-  Expect(shaper.Calls().at(0).first == kSampleTitleId);
-  Expect(shaper.Calls().at(0).second == "hi");
+  Expect(shaper.RunCalls().size() == 1);
+  Expect(shaper.RunCalls().at(0).face.token == kSampleTitleId);
+  Expect(shaper.RunCalls().at(0).text == "hi");
   Expect(glyphs.colour == LightToken(1));
   // The line is 20 high in a box 20 high: the baseline is the ascender down.
   Expect(glyphs.origin.x == 5);
@@ -335,12 +372,15 @@ void TestATextOfAnyFontTokenAndAnUnknownOneIsShapedInTheBodyFont() {
   scene.Text(5, 0, 0, 40, 20, "a", "window-title", ColourToken(1));
   scene.Text(6, 0, 20, 40, 20, "b", "no such font", ColourToken(1));
   FakeShaper shaper;
+  RuleUnicode unicode;
+  TextLayouter layouter(shaper, unicode, 1);
+  const ResolvedFrame frame =
+      scene.Resolved(1, Variant::kLight, SampleTheme(), layouter);
   DrawList list;
-  DrawWindow(list, scene.Tree(), scene.Laid(), SampleTheme(), Variant::kLight,
-             shaper, 1);
-  Expect(shaper.Calls().size() == 2);
-  Expect(shaper.Calls().at(0).first == 2);
-  Expect(shaper.Calls().at(1).first == kSampleBodyId);
+  DrawFrame(list, frame, Region(frame.content));
+  Expect(shaper.RunCalls().size() == 2);
+  Expect(shaper.RunCalls().at(0).face.token == 2);
+  Expect(shaper.RunCalls().at(1).face.token == kSampleBodyId);
 }
 
 void TestATextWithNothingToShowOrNoColourDrawsNothing() {
@@ -359,6 +399,23 @@ void TestATextInAClippingBoxIsCutToTheBoxAndTheClip() {
   scene.Box(5, 0, 0, 10, 10, "", "", 0, true);
   scene.Text(6, 5, 5, 40, 20, "hi", "font.body", ColourToken(1));
   Expect(At<DrawGlyphs>(scene.Draw(), 1).clip == (PixelRect{5, 5, 5, 5}));
+}
+
+void TestOnlyTheNodesThatMeetTheDamageAreDrawn() {
+  Scene scene;
+  scene.Add(5, 0, NodeKind::kBox);
+  scene.Box(5, 10, 10, 5, 5, ColourToken(1));
+  scene.Add(7, 0, NodeKind::kBox);
+  scene.Box(7, 70, 60, 3, 3, ColourToken(2));
+  const DrawList near = scene.Draw(1, Variant::kLight, SampleTheme(),
+                                   Region(PixelRect{0, 0, 20, 20}));
+  Expect(near.size() == 2);
+  Expect(At<FillRoundedRect>(near, 1).colour == LightToken(1));
+  const DrawList both = scene.Draw(1, Variant::kLight, SampleTheme(),
+                                   Region(PixelRect{14, 14, 58, 47}));
+  Expect(both.size() == 3);
+  // Whatever the damage, the background is drawn: the renderer clips to it.
+  Expect(scene.Draw(1, Variant::kLight, SampleTheme(), Region()).size() == 1);
 }
 
 void TestASurfaceIsItsPixelsScaledToItsBox() {
@@ -385,7 +442,7 @@ void TestASurfaceIsItsPixelsScaledToItsBox() {
   Expect(image.source.stride == 4);
   Expect(image.source.pixels.data() == pixels->data());
   Expect(image.dest == (PixelRect{10, 10, 16, 8}));
-  Expect(!image.clip.has_value());
+  Expect(image.clip == (PixelRect{0, 0, 100, 80}));
   // At 1.5 its edges round to pixels: 15 to 39, 15 to 27.
   Expect(At<DrawImage>(scene.Draw(1.5), 1).dest == (PixelRect{15, 15, 24, 12}));
 }
@@ -411,83 +468,6 @@ void TestTheBoundsOfANodeAreItsBoxRoundedOutInDevicePixels() {
   Expect(DeviceBounds(layout.Box(6).value_or(solibre::display::RectF{}), 1.5) ==
          (PixelRect{16, 31, 2, 2}));
   Expect(!layout.Box(99).has_value());
-}
-
-// Two scenes of a window: before, with boxes 5 and 7 and a box 8 at (60, 10),
-// and after, where 5 moved, 6 is new, 7 is gone and 5's size moved 8 along.
-// A plain pair of scenes that the cases read.
-// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-struct Change {
-  Scene before;
-  Scene after;
-  solibre::display::ChangedWindow changed;
-  Change() {
-    before.Add(5, 0, NodeKind::kBox);
-    before.Box(5, 10, 10, 5, 5);
-    before.Add(7, 0, NodeKind::kBox);
-    before.Box(7, 70, 70, 3, 3);
-    before.Add(8, 0, NodeKind::kBox);
-    before.Box(8, 60, 10, 4, 4);
-    after.Add(5, 0, NodeKind::kBox);
-    after.Box(5, 30, 10, 5, 5);
-    after.Add(6, 0, NodeKind::kBox);
-    after.Box(6, 50, 50, 2, 2);
-    after.Add(8, 0, NodeKind::kBox);
-    after.Box(8, 61, 10, 4, 4);
-    changed.nodes.push_back({5, false, true, false, false, false, {}, {}, {}});
-    changed.nodes.push_back({6, true, true, true, false, false, {}, {}, {}});
-    changed.nodes.push_back({7, true, true, true, false, false, {}, {}, {}});
-  }
-  solibre::display::Region Damage(double scale) {
-    return solibre::display::ChangeDamage(changed, before.Laid(), before.Tree(),
-                                          after.Laid(), after.Tree(), scale);
-  }
-};
-// NOLINTEND(misc-non-private-member-variables-in-classes)
-
-void TestTheDamageOfAChangeIsEachNodesOldAndNewBoxRoundedOut() {
-  Change change;
-  const solibre::display::Region damage = change.Damage(1);
-  Expect(damage.Covers(PixelRect{10, 10, 5, 5}));
-  Expect(damage.Covers(PixelRect{30, 10, 5, 5}));
-  // A node that is new has no old box, and a removed one no new box.
-  Expect(damage.Covers(PixelRect{50, 50, 2, 2}));
-  Expect(damage.Covers(PixelRect{70, 70, 3, 3}));
-  Expect(change.Damage(2).Covers(PixelRect{20, 20, 10, 10}));
-  const solibre::display::ChangedWindow none;
-  Expect(solibre::display::ChangeDamage(
-             none, change.before.Laid(), change.before.Tree(),
-             change.before.Laid(), change.before.Tree(), 1)
-             .Empty());
-}
-
-// A box that moved because of the layout, with no change of its own, is
-// damaged where it was and where it is.
-void TestABoxThatOnlyMovedWithTheLayoutIsDamagedToo() {
-  Change change;
-  const solibre::display::Region damage = change.Damage(1);
-  Expect(damage.Covers(PixelRect{60, 10, 4, 4}));
-  Expect(damage.Covers(PixelRect{61, 10, 4, 4}));
-}
-
-// A node whose clip changed damages every node below it.
-void TestAClipChangeDamagesTheBoxesBelowTheNode() {
-  Scene before;
-  before.Add(5, 0, NodeKind::kBox);
-  before.Box(5, 10, 10, 50, 50);
-  before.Add(6, 5, NodeKind::kBox);
-  before.Box(6, 40, 40, 30, 30);
-  Scene after;
-  after.Add(5, 0, NodeKind::kBox);
-  after.Box(5, 10, 10, 50, 50, "", "", 0, true);
-  after.Add(6, 5, NodeKind::kBox);
-  after.Box(6, 40, 40, 30, 30);
-  solibre::display::ChangedWindow changed;
-  changed.nodes.push_back({5, false, false, true, false, true, {}, {}, {}});
-  const solibre::display::Region damage = solibre::display::ChangeDamage(
-      changed, before.Laid(), before.Tree(), after.Laid(), after.Tree(), 1);
-  Expect(damage.Covers(PixelRect{10, 10, 50, 50}));
-  Expect(damage.Covers(PixelRect{50, 50, 30, 30}));
 }
 
 void TestTheRootsBoundsAreTheBuffer() {
@@ -530,10 +510,8 @@ int main() {
   TestASurfaceIsItsPixelsScaledToItsBox();
   TestASurfaceWithNoPixelsAndARegionDrawNothing();
   TestTheBoundsOfANodeAreItsBoxRoundedOutInDevicePixels();
-  TestTheDamageOfAChangeIsEachNodesOldAndNewBoxRoundedOut();
   TestTheRootsBoundsAreTheBuffer();
   TestTheDeviceBoundsOfABoxAreItsScaledBoxRoundedOut();
-  TestABoxThatOnlyMovedWithTheLayoutIsDamagedToo();
-  TestAClipChangeDamagesTheBoxesBelowTheNode();
+  TestOnlyTheNodesThatMeetTheDamageAreDrawn();
   return check_status();
 }

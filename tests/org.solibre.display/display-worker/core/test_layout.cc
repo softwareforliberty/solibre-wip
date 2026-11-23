@@ -1,8 +1,10 @@
-// Covers: toolkit-demo R12, R13, R65
+// Covers: toolkit-demo R11, R12, R13, R69
 //
-// The layout of a tree whose boxes are `none` placed: each child at its `x`
-// and `y` inside its parent's padding, an `auto` size taking the content size
-// of its kind, and a root that is the window's content box.
+// The layout of a tree: CSS flexbox for `row` and `column` (justify, align,
+// align-self, gap, padding, grow, shrink, min and max), R12's `none`
+// placement, R13's content sizes (text through the layouter), a scroll's
+// content and a list's rows, the share an offset's percentage is of, and
+// the work a pass does, counted.
 #include "core/layout.h"
 
 #include <cstddef>
@@ -14,70 +16,159 @@
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
+#include "../../drawing/fixtures.h"
 #include "core/scene_tree.h"
+#include "core/text_layout.h"
 #include "drawing/geometry.h"
+#include "drawing/theme.h"
 #include "protocol/app.h"
+#include "rule_unicode.h"
 
-// The numbers are the cases' boxes.
+// The numbers are the cases' boxes. The fake shaper gives each code point 10
+// pixels of advance and a line 16 high.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
 using solibre::display::Layout;
 using solibre::display::LayOut;
 using solibre::display::RectF;
+using solibre::display::ResolveOffset;
 using solibre::display::SceneTrees;
 using solibre::display::SizeD;
+using solibre::display::TextLayouter;
+using solibre::display::Theme;
+using solibre::display::testing::FakeShaper;
+using solibre::display::testing::RuleUnicode;
+using solibre::display::testing::SampleTheme;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
+
+// What a box or button case sets besides its place.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that each case fills in.
+struct Look {
+  app::Direction direction = app::Direction::kNone;
+  app::Justify justify = app::Justify::kStart;
+  app::Align align = app::Align::kStart;
+  std::string gap = "0";
+  std::string padding = "0";
+  int x = 0;
+  int y = 0;
+  int width = -1;
+  int height = -1;
+  int min_width = 0;
+  int min_height = 0;
+  int max_width = -1;
+  int max_height = -1;
+  int grow = 0;
+  int shrink = 1;
+  app::AlignSelf self = app::AlignSelf::kAuto;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+app::Item ItemOf(const Look &look) {
+  app::Item item;
+  item.x = look.x;
+  item.y = look.y;
+  item.width = look.width;
+  item.height = look.height;
+  item.min_width = look.min_width;
+  item.min_height = look.min_height;
+  item.max_width = look.max_width;
+  item.max_height = look.max_height;
+  item.grow = static_cast<std::uint16_t>(look.grow);
+  item.shrink = static_cast<std::uint16_t>(look.shrink);
+  item.align_self = look.self;
+  return item;
+}
+
+app::Container ContainerOf(const Look &look) {
+  app::Container container;
+  container.padding_left = look.padding;
+  container.padding_top = look.padding;
+  container.padding_right = look.padding;
+  container.padding_bottom = look.padding;
+  return container;
+}
 
 // A window 1 of 200 by 100 and the layout of what the app made of it.
 class Fixture {
  public:
-  Fixture() : trees_(1) {
+  explicit Fixture(std::size_t cache = 512)
+      : trees_(1),
+        layouter_(shaper_, unicode_, 1, cache),
+        theme_(SampleTheme()) {
     Add(app::CreateWindow{1, "t", 200, 100, 64, 64, false});
   }
 
-  void Node(std::uint32_t node, std::uint32_t parent, app::NodeKind kind) {
-    Add(app::NodeAdd{1, node, parent, kind, 0, 0});
+  void Node(std::uint32_t node, std::uint32_t parent, app::NodeKind kind,
+            std::uint32_t row = 0) {
+    Add(app::NodeAdd{1, node, parent, kind, row, 0});
   }
 
-  // A box or region at (x, y) of w by h, -1 being auto.
-  void Place(std::uint32_t node, app::NodeKind kind, int x, int y, int w, int h,
-             const std::string &padding = "0") {
-    Node(node, 0, kind);
-    Set(node, kind, x, y, w, h, padding);
-  }
-
-  void Set(std::uint32_t node, app::NodeKind kind, int x, int y, int w, int h,
-           const std::string &padding = "0") {
-    app::Item item;
-    item.x = x;
-    item.y = y;
-    item.width = w;
-    item.height = h;
-    if (kind == app::NodeKind::kRegion) {
-      Add(app::SetRegion{1, node, item});
-      return;
+  // A box (or the root, node 0) under `parent`, as row `row` of a list.
+  void Box(std::uint32_t node, std::uint32_t parent, const Look &look,
+           std::uint32_t row = 0) {
+    if (node != 0) {
+      Node(node, parent, app::NodeKind::kBox, row);
     }
     app::SetBox box;
     box.window = 1;
     box.node = node;
-    box.item = item;
-    box.container.padding_left = padding;
-    box.container.padding_top = padding;
-    box.container.padding_right = padding;
-    box.container.padding_bottom = padding;
+    box.item = ItemOf(look);
+    box.container = ContainerOf(look);
+    box.direction = look.direction;
+    box.justify = look.justify;
+    box.align = look.align;
+    box.gap = look.gap;
     Add(box);
   }
 
-  void AddUnder(std::uint32_t node, std::uint32_t parent, app::NodeKind kind,
-                int x, int y, int w, int h) {
-    Node(node, parent, kind);
-    Set(node, kind, x, y, w, h);
+  void Region(std::uint32_t node, std::uint32_t parent, const Look &look) {
+    Node(node, parent, app::NodeKind::kRegion);
+    Add(app::SetRegion{1, node, ItemOf(look)});
   }
 
-  // A surface of w by h pixels, at the origin, with its size auto.
-  void AddSurface(std::uint32_t node, std::uint32_t w, std::uint32_t h) {
+  void Text(std::uint32_t node, std::uint32_t parent, const std::string &text,
+            app::TextWrap wrap = app::TextWrap::kNone, const Look &look = {}) {
+    Node(node, parent, app::NodeKind::kText);
+    app::SetText set;
+    set.window = 1;
+    set.node = node;
+    set.item = ItemOf(look);
+    set.text = text;
+    set.wrap = wrap;
+    Add(set);
+  }
+
+  void Field(std::uint32_t node, std::uint32_t parent,
+             const std::string &placeholder, const Look &look = {}) {
+    Node(node, parent, app::NodeKind::kField);
+    app::SetField set;
+    set.window = 1;
+    set.node = node;
+    set.item = ItemOf(look);
+    set.container = ContainerOf(look);
+    set.placeholder = placeholder;
+    set.max_length = 10;
+    Add(set);
+  }
+
+  void Scroll(std::uint32_t node, std::uint32_t parent, const Look &look) {
+    Node(node, parent, app::NodeKind::kScroll);
+    Add(app::SetScroll{1, node, ItemOf(look), ContainerOf(look)});
+  }
+
+  void List(std::uint32_t node, std::uint32_t parent, std::uint32_t rows,
+            int row_height, const Look &look) {
+    Node(node, parent, app::NodeKind::kList);
+    Add(app::SetList{1, node, ItemOf(look), ContainerOf(look), rows,
+                     row_height});
+  }
+
+  // A surface of w by h pixels, with its size auto.
+  void Surface(std::uint32_t node, std::uint32_t w, std::uint32_t h) {
+    Node(node, 0, app::NodeKind::kSurface);
     app::SetSurface surface;
     surface.window = 1;
     surface.node = node;
@@ -90,11 +181,12 @@ class Fixture {
     Expect(trees_.Apply(std::move(surface), pixels).has_value());
   }
 
-  [[nodiscard]] Layout Laid() {
+  [[nodiscard]] Layout Laid(SizeD size = {200, 100}) {
     (void)trees_.Commit();
-    const auto &tree = trees_.Committed(1)->tree;
-    return LayOut(tree, SizeD{200, 100});
+    return LayOut(trees_.Committed(1)->tree, size, theme_, layouter_);
   }
+
+  [[nodiscard]] FakeShaper &Shaper() { return shaper_; }
 
   template <typename Message>
   void Add(Message message) {
@@ -103,6 +195,10 @@ class Fixture {
 
  private:
   SceneTrees trees_;
+  FakeShaper shaper_;
+  RuleUnicode unicode_;
+  TextLayouter layouter_;
+  Theme theme_;
 };
 
 bool Is(const Layout &layout, std::uint32_t node, RectF want) {
@@ -111,81 +207,494 @@ bool Is(const Layout &layout, std::uint32_t node, RectF want) {
          box->width == want.width && box->height == want.height;
 }
 
+Look Fixed(int width, int height) {
+  Look look;
+  look.width = width;
+  look.height = height;
+  return look;
+}
+
+Look Row() {
+  Look look;
+  look.direction = app::Direction::kRow;
+  return look;
+}
+
+Look Column() {
+  Look look;
+  look.direction = app::Direction::kColumn;
+  return look;
+}
+
+// ----- `none`, as version 1.
+
 void TestTheRootIsTheContentBoxWhateverItsOwnSize() {
   Fixture fixture;
-  fixture.Set(0, app::NodeKind::kBox, 7, 8, 9, 10);
-  const Layout layout = fixture.Laid();
-  Expect(Is(layout, 0, {0, 0, 200, 100}));
+  Look look = Fixed(9, 10);
+  look.x = 7;
+  look.y = 8;
+  fixture.Box(0, 0, look);
+  Expect(Is(fixture.Laid(), 0, {0, 0, 200, 100}));
 }
 
-void TestAChildIsAtItsPlaceFromItsParentsTopLeftAtItsSize() {
+void TestANoneChildIsAtItsPlaceInsideItsParentsPaddingAtItsSize() {
   Fixture fixture;
-  fixture.Place(5, app::NodeKind::kBox, 10, 20, 50, 40);
-  fixture.AddUnder(6, 5, app::NodeKind::kRegion, 3, 4, 20, 10);
+  Look outer = Fixed(50, 40);
+  outer.x = 10;
+  outer.y = 20;
+  outer.padding = "6";
+  fixture.Box(5, 0, outer);
+  Look inner = Fixed(20, 10);
+  inner.x = 3;
+  inner.y = 4;
+  fixture.Region(6, 5, inner);
   const Layout layout = fixture.Laid();
   Expect(Is(layout, 5, {10, 20, 50, 40}));
-  Expect(Is(layout, 6, {13, 24, 20, 10}));
-}
-
-void TestAChildIsPlacedInsideItsParentsPadding() {
-  Fixture fixture;
-  fixture.Place(5, app::NodeKind::kBox, 10, 20, 50, 40, "6");
-  fixture.AddUnder(6, 5, app::NodeKind::kRegion, 3, 4, 20, 10);
-  const Layout layout = fixture.Laid();
+  // Only a scroll or a list makes a frame, so the child is from the content
+  // box's top-left.
   Expect(Is(layout, 6, {19, 30, 20, 10}));
 }
 
-void TestAnAutoSizeIsTheFurthestEdgesOfTheChildrenPlusPadding() {
+void TestANoneBoxsAutoSizeIsItsChildrensFurthestEdgesPlusPadding() {
   Fixture fixture;
-  fixture.Place(5, app::NodeKind::kBox, 10, 20, -1, -1, "2");
-  fixture.AddUnder(6, 5, app::NodeKind::kRegion, 3, 4, 20, 10);
-  fixture.AddUnder(7, 5, app::NodeKind::kRegion, 30, 1, 5, 50);
-  const Layout layout = fixture.Laid();
+  Look box;
+  box.x = 10;
+  box.y = 20;
+  box.padding = "2";
+  fixture.Box(5, 0, box);
+  Look first = Fixed(20, 10);
+  first.x = 3;
+  first.y = 4;
+  fixture.Region(6, 5, first);
+  Look second = Fixed(5, 50);
+  second.x = 30;
+  second.y = 1;
+  fixture.Region(7, 5, second);
   // Right edge 35 and bottom edge 51, plus padding of 2 on all four sides.
-  Expect(Is(layout, 5, {10, 20, 39, 55}));
-}
-
-void TestAnAutoSizeOfABoxWithoutChildrenIsItsPaddingAlone() {
-  Fixture fixture;
-  fixture.Place(5, app::NodeKind::kBox, 0, 0, -1, -1, "4");
-  const Layout layout = fixture.Laid();
-  Expect(Is(layout, 5, {0, 0, 8, 8}));
-}
-
-void TestAnExplicitSizeWinsOverTheContentSize() {
-  Fixture fixture;
-  fixture.Place(5, app::NodeKind::kBox, 0, 0, 12, -1);
-  fixture.AddUnder(6, 5, app::NodeKind::kRegion, 0, 0, 30, 9);
-  const Layout layout = fixture.Laid();
-  Expect(Is(layout, 5, {0, 0, 12, 9}));
+  Expect(Is(fixture.Laid(), 5, {10, 20, 39, 55}));
 }
 
 void TestARegionIsZeroByZeroAndASurfaceItsPixelsInUnits() {
   Fixture fixture;
-  fixture.Place(5, app::NodeKind::kRegion, 4, 5, -1, -1);
-  fixture.Node(6, 0, app::NodeKind::kSurface);
-  fixture.AddSurface(6, 3, 2);
+  Look region;
+  region.x = 4;
+  region.y = 5;
+  fixture.Region(5, 0, region);
+  fixture.Surface(6, 3, 2);
   const Layout layout = fixture.Laid();
   Expect(Is(layout, 5, {4, 5, 0, 0}));
   Expect(Is(layout, 6, {0, 0, 3, 2}));
-}
-
-void TestEveryNodeOfATreeHasABoxAndAMissingOneHasNone() {
-  Fixture fixture;
-  fixture.Place(5, app::NodeKind::kBox, 1, 1, 5, 5);
-  const Layout layout = fixture.Laid();
-  Expect(layout.Ids().size() == 2);
+  Expect(layout.Ids().size() == 3);
   Expect(!layout.Box(9).has_value());
 }
 
-void TestADeepTreeAccumulatesItsParentsPlaces() {
+// ----- Flexbox.
+
+void TestARowPlacesItsChildrenOneAfterAnotherWithTheGap() {
   Fixture fixture;
-  fixture.Place(1, app::NodeKind::kBox, 1, 2, 100, 50);
-  fixture.AddUnder(2, 1, app::NodeKind::kBox, 3, 4, 60, 30);
-  fixture.AddUnder(3, 2, app::NodeKind::kBox, 5, 6, 20, 10);
-  fixture.AddUnder(4, 3, app::NodeKind::kRegion, 7, 8, 2, 2);
+  Look row = Row();
+  row.gap = "5";
+  fixture.Box(0, 0, row);
+  fixture.Region(1, 0, Fixed(30, 20));
+  fixture.Region(2, 0, Fixed(40, 20));
+  fixture.Region(3, 0, Fixed(50, 20));
   const Layout layout = fixture.Laid();
-  Expect(Is(layout, 4, {16, 20, 2, 2}));
+  Expect(Is(layout, 1, {0, 0, 30, 20}));
+  Expect(Is(layout, 2, {35, 0, 40, 20}));
+  Expect(Is(layout, 3, {80, 0, 50, 20}));
+}
+
+void TestAColumnPlacesItsChildrenOneBelowAnotherInsideItsPadding() {
+  Fixture fixture;
+  Look column = Column();
+  column.padding = "10";
+  column.gap = "4";
+  fixture.Box(0, 0, column);
+  fixture.Region(1, 0, Fixed(30, 20));
+  fixture.Region(2, 0, Fixed(40, 25));
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 1, {10, 10, 30, 20}));
+  Expect(Is(layout, 2, {10, 34, 40, 25}));
+}
+
+void TestAGapAndPaddingMayNameTheThemesTokens() {
+  Fixture fixture;
+  Look row = Row();
+  row.gap = "card.gap";
+  row.padding = "card.padding";
+  fixture.Box(0, 0, row);
+  fixture.Region(1, 0, Fixed(10, 10));
+  fixture.Region(2, 0, Fixed(10, 10));
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 1, {24, 24, 10, 10}));
+  Expect(Is(layout, 2, {42, 24, 10, 10}));
+}
+
+void TestJustifyPlacesTheChildrenAlongTheMainAxis() {
+  const auto laid = [](app::Justify justify) {
+    Fixture fixture;
+    Look row = Row();
+    row.justify = justify;
+    fixture.Box(0, 0, row);
+    fixture.Region(1, 0, Fixed(20, 10));
+    fixture.Region(2, 0, Fixed(20, 10));
+    return fixture.Laid();
+  };
+  const Layout centre = laid(app::Justify::kCentre);
+  Expect(Is(centre, 1, {80, 0, 20, 10}));
+  Expect(Is(centre, 2, {100, 0, 20, 10}));
+  const Layout end = laid(app::Justify::kEnd);
+  Expect(Is(end, 1, {160, 0, 20, 10}));
+  Expect(Is(end, 2, {180, 0, 20, 10}));
+  const Layout between = laid(app::Justify::kSpaceBetween);
+  Expect(Is(between, 1, {0, 0, 20, 10}));
+  Expect(Is(between, 2, {180, 0, 20, 10}));
+  const Layout start = laid(app::Justify::kStart);
+  Expect(Is(start, 2, {20, 0, 20, 10}));
+}
+
+void TestSpaceBetweenWithOneChildStartsIt() {
+  Fixture one;
+  Look row = Row();
+  row.justify = app::Justify::kSpaceBetween;
+  one.Box(0, 0, row);
+  one.Region(1, 0, Fixed(20, 10));
+  Expect(Is(one.Laid(), 1, {0, 0, 20, 10}));
+}
+
+void TestAlignPlacesTheChildrenAcrossTheMainAxis() {
+  const auto laid = [](app::Align align) {
+    Fixture fixture;
+    Look row = Row();
+    row.align = align;
+    fixture.Box(0, 0, row);
+    fixture.Region(1, 0, Fixed(20, 20));
+    Look stretched;
+    stretched.width = 20;
+    fixture.Box(2, 0, stretched);
+    return fixture.Laid();
+  };
+  const Layout start = laid(app::Align::kStart);
+  Expect(Is(start, 1, {0, 0, 20, 20}));
+  Expect(Is(start, 2, {20, 0, 20, 0}));
+  const Layout centre = laid(app::Align::kCentre);
+  Expect(Is(centre, 1, {0, 40, 20, 20}));
+  const Layout end = laid(app::Align::kEnd);
+  Expect(Is(end, 1, {0, 80, 20, 20}));
+  const Layout stretch = laid(app::Align::kStretch);
+  Expect(Is(stretch, 1, {0, 0, 20, 20}));
+  Expect(Is(stretch, 2, {20, 0, 20, 100}));
+}
+
+void TestAlignSelfOverridesTheContainersAlign() {
+  Fixture fixture;
+  fixture.Box(0, 0, Row());
+  Look end = Fixed(20, 20);
+  end.self = app::AlignSelf::kEnd;
+  fixture.Region(1, 0, end);
+  Look centre = Fixed(20, 20);
+  centre.self = app::AlignSelf::kCentre;
+  fixture.Region(2, 0, centre);
+  Look stretched;
+  stretched.width = 20;
+  stretched.self = app::AlignSelf::kStretch;
+  fixture.Box(3, 0, stretched);
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 1, {0, 80, 20, 20}));
+  Expect(Is(layout, 2, {20, 40, 20, 20}));
+  Expect(Is(layout, 3, {40, 0, 20, 100}));
+}
+
+void TestAColumnsStretchGivesTheChildrenItsWidth() {
+  Fixture fixture;
+  Look column = Column();
+  column.align = app::Align::kStretch;
+  column.padding = "10";
+  fixture.Box(0, 0, column);
+  Look child;
+  child.height = 20;
+  fixture.Box(1, 0, child);
+  Expect(Is(fixture.Laid(), 1, {10, 10, 180, 20}));
+}
+
+void TestGrowSharesTheFreeSpaceByTheFactors() {
+  Fixture fixture;
+  fixture.Box(0, 0, Row());
+  Look first = Fixed(20, 10);
+  first.grow = 1;
+  fixture.Region(1, 0, first);
+  Look second = Fixed(20, 10);
+  second.grow = 3;
+  fixture.Region(2, 0, second);
+  fixture.Region(3, 0, Fixed(20, 10));
+  const Layout layout = fixture.Laid();
+  // 140 free: 35 to the first, 105 to the second.
+  Expect(Is(layout, 1, {0, 0, 55, 10}));
+  Expect(Is(layout, 2, {55, 0, 125, 10}));
+  Expect(Is(layout, 3, {180, 0, 20, 10}));
+}
+
+void TestShrinkTakesFromTheChildrenByFactorAndSize() {
+  Fixture fixture;
+  fixture.Box(0, 0, Row());
+  fixture.Region(1, 0, Fixed(150, 10));
+  Look second = Fixed(150, 10);
+  second.shrink = 3;
+  fixture.Region(2, 0, second);
+  const Layout layout = fixture.Laid();
+  // 100 over: 25 from the first, 75 from the second.
+  Expect(Is(layout, 1, {0, 0, 125, 10}));
+  Expect(Is(layout, 2, {125, 0, 75, 10}));
+}
+
+void TestAChildThatMayNotShrinkKeepsItsSize() {
+  Fixture fixture;
+  fixture.Box(0, 0, Row());
+  Look first = Fixed(150, 10);
+  first.shrink = 0;
+  fixture.Region(1, 0, first);
+  fixture.Region(2, 0, Fixed(150, 10));
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 1, {0, 0, 150, 10}));
+  Expect(Is(layout, 2, {150, 0, 50, 10}));
+}
+
+void TestMaxAndMinBoundWhatGrowAndShrinkGive() {
+  Fixture grows;
+  grows.Box(0, 0, Row());
+  Look capped = Fixed(20, 10);
+  capped.grow = 1;
+  capped.max_width = 50;
+  grows.Region(1, 0, capped);
+  Look free = Fixed(20, 10);
+  free.grow = 1;
+  grows.Region(2, 0, free);
+  const Layout grown = grows.Laid();
+  Expect(Is(grown, 1, {0, 0, 50, 10}));
+  Expect(Is(grown, 2, {50, 0, 150, 10}));
+
+  Fixture shrinks;
+  shrinks.Box(0, 0, Row());
+  Look held = Fixed(150, 10);
+  held.min_width = 120;
+  shrinks.Region(1, 0, held);
+  shrinks.Region(2, 0, Fixed(150, 10));
+  const Layout shrunk = shrinks.Laid();
+  Expect(Is(shrunk, 1, {0, 0, 120, 10}));
+  Expect(Is(shrunk, 2, {120, 0, 80, 10}));
+}
+
+void TestAMinimumDefaultsToZeroSoAnAutoChildShrinksBelowItsContent() {
+  Fixture fixture;
+  fixture.Box(0, 0, Row());
+  fixture.Text(1, 0, "0123456789");
+  fixture.Text(2, 0, "abcdefghij");
+  // Two texts of 100 do not fit 150: each gives up 25.
+  const Layout layout = fixture.Laid({150, 100});
+  Expect(Is(layout, 1, {0, 0, 75, 16}));
+  Expect(Is(layout, 2, {75, 0, 75, 16}));
+}
+
+void TestMinAndMaxHeightBoundAStretchedChild() {
+  Fixture fixture;
+  Look row = Row();
+  row.align = app::Align::kStretch;
+  fixture.Box(0, 0, row);
+  Look capped;
+  capped.width = 20;
+  capped.max_height = 30;
+  fixture.Box(1, 0, capped);
+  Expect(Is(fixture.Laid(), 1, {0, 0, 20, 30}));
+}
+
+void TestARowsAutoSizeIsItsChildrenSideBySidePlusGapsAndPadding() {
+  Fixture fixture;
+  Look row = Row();
+  row.gap = "5";
+  row.padding = "2";
+  fixture.Box(1, 0, row);
+  fixture.Region(2, 1, Fixed(30, 20));
+  fixture.Region(3, 1, Fixed(40, 25));
+  // 30 + 5 + 40 and 4 of padding wide; the higher child and 4 high.
+  Expect(Is(fixture.Laid(), 1, {0, 0, 79, 29}));
+}
+
+void TestAColumnsAutoSizeIsItsChildrenStackedPlusGapsAndPadding() {
+  Fixture fixture;
+  Look column = Column();
+  column.gap = "5";
+  column.padding = "2";
+  fixture.Box(1, 0, column);
+  fixture.Region(2, 1, Fixed(30, 20));
+  fixture.Region(3, 1, Fixed(40, 25));
+  Expect(Is(fixture.Laid(), 1, {0, 0, 44, 54}));
+}
+
+void TestAScrollAndAListsAutoSizeIsItsPaddingAlone() {
+  Fixture fixture;
+  Look padded;
+  padded.padding = "3";
+  fixture.Scroll(1, 0, padded);
+  fixture.List(2, 0, 10, 20, padded);
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 1, {0, 0, 6, 6}));
+  Expect(Is(layout, 2, {0, 0, 6, 6}));
+}
+
+// ----- Content sizes of text and fields.
+
+void TestATextsAutoSizeIsItsWidestLineByItsLinesHeight() {
+  Fixture fixture;
+  fixture.Box(0, 0, Row());
+  fixture.Text(1, 0, "abc");
+  fixture.Text(2, 0, "");
+  fixture.Text(3, 0, "ab\ncdef");
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 1, {0, 0, 30, 16}));
+  Expect(Is(layout, 2, {30, 0, 0, 16}));
+  Expect(Is(layout, 3, {30, 0, 40, 32}));
+}
+
+void TestAWrappedTextsHeightFollowsTheWidthItIsGiven() {
+  Fixture fixture;
+  Look column = Column();
+  column.align = app::Align::kStretch;
+  fixture.Box(0, 0, column);
+  fixture.Box(1, 0, Fixed(-1, 50));
+  fixture.Text(2, 0, "aaa bbb ccc", app::TextWrap::kWords);
+  // At 70 wide "aaa bbb" fits a line and "ccc" is the next; at 110, one line.
+  const Layout narrow = fixture.Laid({70, 100});
+  Expect(Is(narrow, 2, {0, 50, 70, 32}));
+  const Layout wide = fixture.Laid({110, 100});
+  Expect(Is(wide, 2, {0, 50, 110, 16}));
+}
+
+void TestAFieldsAutoSizeIsItsPlaceholderPlusPadding() {
+  Fixture fixture;
+  Look padded;
+  padded.padding = "4";
+  fixture.Field(1, 0, "name", padded);
+  Expect(Is(fixture.Laid(), 1, {0, 0, 48, 24}));
+}
+
+// ----- Frames: a scroll's content, a list's rows, offsets.
+
+void TestAScrollsContentIsAtItsWidthAndItsContentsHeight() {
+  Fixture fixture;
+  Look scroll = Fixed(100, 50);
+  scroll.x = 10;
+  scroll.y = 20;
+  scroll.padding = "5";
+  fixture.Scroll(1, 0, scroll);
+  fixture.Box(2, 1, Column());
+  fixture.Region(3, 2, Fixed(10, 40));
+  fixture.Region(4, 2, Fixed(10, 40));
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 1, {10, 20, 100, 50}));
+  // From the scroll's top-left, at its width less padding, as high as it is.
+  Expect(Is(layout, 2, {5, 5, 90, 80}));
+  Expect(Is(layout, 3, {5, 5, 10, 40}));
+  Expect(Is(layout, 4, {5, 45, 10, 40}));
+}
+
+void TestAListsRowsAreAtItsWidthAndRowHeight() {
+  Fixture fixture;
+  Look list = Fixed(100, 60);
+  list.x = 10;
+  list.y = 10;
+  list.padding = "4";
+  fixture.List(1, 0, 100, 20, list);
+  fixture.Box(2, 1, Fixed(5, 5), 0);
+  fixture.Box(3, 1, Fixed(5, 5), 3);
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 2, {4, 4, 92, 20}));
+  Expect(Is(layout, 3, {4, 64, 92, 20}));
+}
+
+void TestAPercentageOffsetIsAShareOfTheParentsBoxLessItsPadding() {
+  Expect(ResolveOffset({12.5, false}, 80) == 12.5);
+  Expect(ResolveOffset({50, true}, 80) == 40);
+  Expect(ResolveOffset({-25, true}, 80) == -20);
+  Fixture fixture;
+  Look parent = Fixed(100, 60);
+  parent.padding = "10";
+  fixture.Box(1, 0, parent);
+  fixture.Region(2, 1, {});
+  const Layout layout = fixture.Laid();
+  const auto &entries = layout.Entries();
+  Expect(entries.size() == 3);
+  Expect(entries.at(0).id == 0);
+  Expect(entries.at(0).basis.width == 200);
+  Expect(entries.at(1).id == 1);
+  Expect(entries.at(1).parent == 0);
+  Expect(entries.at(1).basis.width == 200);
+  Expect(entries.at(2).id == 2);
+  Expect(entries.at(2).parent == 1);
+  Expect(entries.at(2).basis.width == 80);
+  Expect(entries.at(2).basis.height == 40);
+}
+
+void TestTheEntriesComeInTreeOrder() {
+  Fixture fixture;
+  fixture.Box(1, 0, {});
+  fixture.Region(3, 1, {});
+  fixture.Box(2, 0, {});
+  fixture.Region(4, 2, {});
+  const Layout layout = fixture.Laid();
+  std::vector<std::uint32_t> ids;
+  for (const auto &entry : layout.Entries()) {
+    ids.push_back(entry.id);
+  }
+  Expect(ids == std::vector<std::uint32_t>{0, 1, 3, 2, 4});
+}
+
+void TestTheNodesWhoseBoxChangedAreReported() {
+  Fixture fixture;
+  Look row = Row();
+  row.justify = app::Justify::kEnd;
+  fixture.Box(1, 0, row);
+  fixture.Region(2, 1, Fixed(20, 10));
+  fixture.Region(3, 0, Fixed(5, 5));
+  const Layout before = fixture.Laid({200, 100});
+  const Layout same = fixture.Laid({200, 100});
+  Expect(same.ChangedFrom(before).empty());
+  const Layout after = fixture.Laid({300, 100});
+  // The root grew; the row, with no width of its own, stays as wide as its
+  // child, so only the root changed.
+  Expect(after.ChangedFrom(before) == std::vector<std::uint32_t>{0});
+}
+
+// ----- Work done.
+
+void TestAColumnOfAThousandAutoTextsShapesEachOnce() {
+  Fixture fixture(1);
+  fixture.Scroll(1, 0, Fixed(200, 100));
+  fixture.Box(2, 1, Column());
+  for (std::uint32_t i = 0; i < 1000; ++i) {
+    fixture.Text(10 + i, 2, "row " + std::to_string(i));
+  }
+  const Layout layout = fixture.Laid();
+  Expect(layout.Ids().size() == 1003);
+  Expect(Is(layout, 2, {0, 0, 200, 16000}));
+  Expect(Is(layout, 1009, {0, 16.0 * 999, 70, 16}));
+  Expect(fixture.Shaper().RunCalls().size() == 1000);
+}
+
+void TestADeepNestOfAutoRowsIsLaidOutInTimeLinearInItsDepth() {
+  Fixture fixture(1);
+  std::uint32_t parent = 0;
+  std::uint32_t node = 1;
+  for (int level = 0; level < 16; ++level) {
+    fixture.Box(node, parent, Row());
+    fixture.Text(node + 1, node, "t" + std::to_string(level));
+    parent = node;
+    node += 2;
+  }
+  const Layout layout = fixture.Laid();
+  Expect(layout.Ids().size() == 33);
+  Expect(Is(layout, 1, {0, 0, 380, 16}));
+  // Each text is shaped once or twice, never again for each level above it.
+  Expect(fixture.Shaper().RunCalls().size() <= std::size_t{2} * 16);
 }
 
 }  // namespace
@@ -193,13 +702,35 @@ void TestADeepTreeAccumulatesItsParentsPlaces() {
 
 int main() {
   TestTheRootIsTheContentBoxWhateverItsOwnSize();
-  TestAChildIsAtItsPlaceFromItsParentsTopLeftAtItsSize();
-  TestAChildIsPlacedInsideItsParentsPadding();
-  TestAnAutoSizeIsTheFurthestEdgesOfTheChildrenPlusPadding();
-  TestAnAutoSizeOfABoxWithoutChildrenIsItsPaddingAlone();
-  TestAnExplicitSizeWinsOverTheContentSize();
+  TestANoneChildIsAtItsPlaceInsideItsParentsPaddingAtItsSize();
+  TestANoneBoxsAutoSizeIsItsChildrensFurthestEdgesPlusPadding();
   TestARegionIsZeroByZeroAndASurfaceItsPixelsInUnits();
-  TestEveryNodeOfATreeHasABoxAndAMissingOneHasNone();
-  TestADeepTreeAccumulatesItsParentsPlaces();
+  TestARowPlacesItsChildrenOneAfterAnotherWithTheGap();
+  TestAColumnPlacesItsChildrenOneBelowAnotherInsideItsPadding();
+  TestAGapAndPaddingMayNameTheThemesTokens();
+  TestJustifyPlacesTheChildrenAlongTheMainAxis();
+  TestSpaceBetweenWithOneChildStartsIt();
+  TestAlignPlacesTheChildrenAcrossTheMainAxis();
+  TestAlignSelfOverridesTheContainersAlign();
+  TestAColumnsStretchGivesTheChildrenItsWidth();
+  TestGrowSharesTheFreeSpaceByTheFactors();
+  TestShrinkTakesFromTheChildrenByFactorAndSize();
+  TestAChildThatMayNotShrinkKeepsItsSize();
+  TestMaxAndMinBoundWhatGrowAndShrinkGive();
+  TestAMinimumDefaultsToZeroSoAnAutoChildShrinksBelowItsContent();
+  TestMinAndMaxHeightBoundAStretchedChild();
+  TestARowsAutoSizeIsItsChildrenSideBySidePlusGapsAndPadding();
+  TestAColumnsAutoSizeIsItsChildrenStackedPlusGapsAndPadding();
+  TestAScrollAndAListsAutoSizeIsItsPaddingAlone();
+  TestATextsAutoSizeIsItsWidestLineByItsLinesHeight();
+  TestAWrappedTextsHeightFollowsTheWidthItIsGiven();
+  TestAFieldsAutoSizeIsItsPlaceholderPlusPadding();
+  TestAScrollsContentIsAtItsWidthAndItsContentsHeight();
+  TestAListsRowsAreAtItsWidthAndRowHeight();
+  TestAPercentageOffsetIsAShareOfTheParentsBoxLessItsPadding();
+  TestTheEntriesComeInTreeOrder();
+  TestTheNodesWhoseBoxChangedAreReported();
+  TestAColumnOfAThousandAutoTextsShapesEachOnce();
+  TestADeepNestOfAutoRowsIsLaidOutInTimeLinearInItsDepth();
   return check_status();
 }

@@ -1190,6 +1190,20 @@ void TestACommitReportsTheAnimationsItStartedAndStopped() {
   Expect(stopped != nullptr && stopped->stopped.size() == 1);
 }
 
+// Covers: toolkit-demo R44: an animation starts at the commit that adds it,
+// whether its node was there before or is added by the same commit.
+void TestANodeAddedWithAnAnimationReportsItAsStarted() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0)));
+  Expect(Takes(trees, Animation(5, app::Property::kFill, "", "accent")));
+  const CommitResult result = trees.Commit();
+  const NodeChange *change = NodeOf(result, 1, 5);
+  Expect(change != nullptr && change->structure);
+  Expect(change != nullptr && change->started.size() == 1);
+  Expect(change != nullptr && change->started.size() == 1 &&
+         change->started.at(0) == app::Property::kFill);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1254,5 +1268,6 @@ int main() {
   TestACreateWindowsMinimumIs64UpToItsSize();
   TestAChangedTransitionedPropertyReportsItsOldValue();
   TestACommitReportsTheAnimationsItStartedAndStopped();
+  TestANodeAddedWithAnAnimationReportsItAsStarted();
   return check_status();
 }

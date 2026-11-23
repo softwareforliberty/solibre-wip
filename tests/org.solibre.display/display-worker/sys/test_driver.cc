@@ -10,6 +10,7 @@
 
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -71,7 +72,7 @@ namespace worker = solibre::display::protocol::worker;
 // event the case waits for has been handled.
 class Watch final : public LoopHandler {
  public:
-  enum class Until { kNever, kAppEnded, kReconnected, kLost };
+  enum class Until { kNever, kAppEnded, kReconnected, kLost, kTimeout };
 
   Watch(Driver &driver, Until until) : driver_(&driver), until_(until) {}
   void Attach(Loop &loop) { loop_ = &loop; }
@@ -95,6 +96,14 @@ class Watch final : public LoopHandler {
     driver_->OnReconnected();
     Stop(Until::kReconnected);
   }
+  int WaitMs() override {
+    return until_ == Until::kTimeout ? wait_ms_ : driver_->WaitMs();
+  }
+  void OnTimeout() override {
+    driver_->OnTimeout();
+    Stop(Until::kTimeout);
+  }
+  void WaitFor(int milliseconds) { wait_ms_ = milliseconds; }
 
  private:
   void Stop(Until event) {
@@ -106,6 +115,7 @@ class Watch final : public LoopHandler {
   Driver *driver_;
   Until until_;
   Loop *loop_ = nullptr;
+  int wait_ms_ = -1;
 };
 
 // A worker over its real parts, a scripted core and a scripted app.
@@ -130,10 +140,11 @@ struct Rig {
 
   // Runs a loop over the app and the core until the case's event.
   int Run(Watch::Until until, int listener = -1,
-          ::uid_t display_uid = ::getuid()) {
+          ::uid_t display_uid = ::getuid(), int wait_ms = -1) {
     auto epoll = solibre::display::MakeEpoll();
     Expect(epoll.has_value());
     Watch watch(driver, until);
+    watch.WaitFor(wait_ms);
     Loop loop(*std::move(epoll), channel, watch);
     watch.Attach(loop);
     driver.Attach(loop, listener, display_uid);
@@ -256,6 +267,25 @@ void TestAWaitThatIsInterruptedIsMadeAgain() {
   Expect(plain >= 1);
   Expect(WaitsOfAStart({{-1, EINTR}}) == plain + 1);
   Expect(WaitsOfAStart({{-1, EINTR}, {-1, EINTR}}) == plain + 2);
+}
+
+// Covers: toolkit-demo R46: the loop waits with a timeout to the handler's
+// deadline, and with none waits for ever.
+void TestTheLoopWaitsToTheHandlersDeadlineAndThenSaysSo() {
+  Rig rig;
+  rig.Begin();
+  const auto started = std::chrono::steady_clock::now();
+  Expect(rig.Run(Watch::Until::kTimeout, -1, ::getuid(), 40) == 0);
+  const auto waited = std::chrono::steady_clock::now() - started;
+  Expect(waited >= std::chrono::milliseconds(35));
+  Expect(waited < std::chrono::seconds(10));
+}
+
+// A worker with nothing moving has no deadline for the loop.
+void TestADriverOfAWorkerWithNothingMovingHasNoWait() {
+  Rig rig;
+  rig.Begin();
+  Expect(rig.driver.WaitMs() == -1);
 }
 
 void TestAProblemOfTheCoreInTheLoopEndsTheWorkerWithOne() {
@@ -385,6 +415,8 @@ int main(int argc, char **argv) {
   TestAReceiveThatIsInterruptedOrFindsNothingIsReadAgain();
   TestAReceiveThatFailsForAnotherReasonLosesTheChannel();
   TestAWaitThatIsInterruptedIsMadeAgain();
+  TestTheLoopWaitsToTheHandlersDeadlineAndThenSaysSo();
+  TestADriverOfAWorkerWithNothingMovingHasNoWait();
   TestAProblemOfTheCoreInTheLoopEndsTheWorkerWithOne();
   TestAProblemOfTheAppEndsTheWorkerWithTwo();
   TestAnAppRuleBrokenAfterTheJoinEndsTheWorkerWithTwo();

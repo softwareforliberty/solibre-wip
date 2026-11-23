@@ -1,0 +1,107 @@
+// One window's live model (R11, R46): it lays its committed tree out and
+// resolves it into the frame that is drawn, only when its tree, its size, its
+// variant or its theme changed, and says what that changed as damage. Pure.
+#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_WINDOW_SCENE_H_
+#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_WINDOW_SCENE_H_
+
+#include <cstdint>
+#include <vector>
+
+#include "drawing/draw_list.h"
+#include "drawing/geometry.h"
+#include "drawing/theme.h"
+#include "frame.h"
+#include "interaction.h"
+#include "layout.h"
+#include "motion.h"
+#include "protocol/app.h"
+#include "protocol/worker.h"
+#include "scene_tree.h"
+#include "text_layout.h"
+
+namespace solibre::display {
+
+/// What a window is laid out and resolved with, which the worker owns and
+/// replaces at each theme.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain pair of pointers that the scene reads for one call.
+struct Styling {
+  const Theme *theme = nullptr;
+  TextLayouter *text = nullptr;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+class WindowScene {
+ public:
+  /// A scene over window `id`'s committed tree, whose size is its content
+  /// box. The tree outlives the scene, or is given again at the next
+  /// `OnCommit`.
+  WindowScene(WindowId id, const Tree &tree);
+
+  /// A pointer event of the window, against the frame shown.
+  void OnPointer(const protocol::worker::Pointer &event);
+
+  /// The messages for the app that events gave since the last call.
+  [[nodiscard]] std::vector<protocol::app::Region> TakeEvents();
+
+  /// The window was shown for the first time at `now`: the animations its
+  /// tree holds start.
+  void OnCreate(std::int64_t now, const Styling &styling);
+
+  /// The window's tree was committed again at `now`: `tree` is the committed
+  /// one and `changed` what the commit changed in it, which starts and ends
+  /// motion.
+  void OnCommit(const Tree &tree, const ChangedWindow &changed,
+                std::int64_t now, const Styling &styling);
+
+  /// The window's content box is now `size` units.
+  void Resize(SizeD size);
+
+  /// The window's variant.
+  void SetVariant(Variant variant);
+
+  /// The theme, its tokens or the text layouter changed: lay out again.
+  void Restyle();
+
+  /// Whether a frame should be made: something changed since the last one,
+  /// or something moves (and the frame after the last move shows its end).
+  [[nodiscard]] bool WantsFrame(std::int64_t now) const;
+
+  /// Whether a transition or an animation moves or has moved since the last
+  /// frame, which then comes at most every 16 ms (R46).
+  [[nodiscard]] bool Animating(std::int64_t now) const;
+
+  /// The animations that ended in the frames since the last call, which the
+  /// owner of the tree drops (`SceneTrees::EndAnimation`).
+  [[nodiscard]] std::vector<EndedMotion> TakeEnded();
+
+  /// Lays out and resolves a frame, as the window is shown at `now`, and
+  /// gives the damage: the pixels that differ from the frame before.
+  [[nodiscard]] Region Frame(std::int64_t now, const Styling &styling);
+
+  /// Adds the commands that draw the last frame within `region`.
+  void Draw(DrawList &list, const Region &region) const;
+
+  /// The layout and the frame of the last `Frame`.
+  [[nodiscard]] const Layout &Laid() const { return layout_; }
+  [[nodiscard]] const ResolvedFrame &Shown() const { return shown_; }
+
+ private:
+  const Tree *tree_;
+  SizeD size_;
+  Variant variant_ = Variant::kLight;
+  bool stale_ = true;
+  /// Whether the last frame had something moving.
+  bool animating_ = false;
+  Interaction interaction_;
+  std::vector<protocol::app::Region> events_;
+  Animator motion_;
+  std::vector<EndedMotion> ended_;
+  Layout layout_;
+  ResolvedFrame shown_;
+  ResolvedFrame next_;
+};
+
+}  // namespace solibre::display
+
+#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_WINDOW_SCENE_H_

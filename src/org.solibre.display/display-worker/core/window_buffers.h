@@ -46,6 +46,18 @@ class WindowBuffers {
     return damage_.ForBuffer(slot);
   }
 
+  /// How far apart a moving window's frames are held: 16 ms, in microseconds.
+  static constexpr std::int64_t kFrameInterval = 16000;
+
+  /// A frame of the window was made at `now` (microseconds).
+  void Paced(std::int64_t now) { paced_ = now; }
+
+  /// The time from which the next frame of a moving window may be made (R46);
+  /// 0 before the first.
+  [[nodiscard]] std::int64_t ReadyAt() const {
+    return paced_ == 0 ? 0 : paced_ + kFrameInterval;
+  }
+
   /// The slot was drawn into and its `frame` sent: the core holds it now.
   void Held(std::size_t slot);
 
@@ -70,6 +82,7 @@ class WindowBuffers {
   std::array<Slot, kSlots> slots_;
   DamageTracker damage_;
   std::uint64_t frames_ = 0;
+  std::int64_t paced_ = 0;
 };
 
 }  // namespace solibre::display

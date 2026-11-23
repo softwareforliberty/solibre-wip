@@ -121,6 +121,16 @@ void TestReleasingEveryBufferFreesBothSlotsAndKeepsTheirDamage() {
   Expect(buffers.DamageOf(0).Empty());
 }
 
+// Covers: toolkit-demo R46: a moving window's frames are held 16 ms apart.
+void TestAMovingWindowsFramesAreHeldSixteenMillisecondsApart() {
+  WindowBuffers buffers(PixelRect{0, 0, 10, 10});
+  Expect(buffers.ReadyAt() == 0);
+  buffers.Paced(5000000);
+  Expect(buffers.ReadyAt() == 5016000);
+  buffers.Paced(5016000);
+  Expect(buffers.ReadyAt() == 5032000);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -132,6 +142,7 @@ int main() {
   TestTheSlotThatHeldAFrameLongestAgoIsPickedWhenBothAreReleased();
   TestAReleaseOfABufferTheCoreDoesNotHoldChangesNothing();
   TestAChangeDamagesBothSlots();
+  TestAMovingWindowsFramesAreHeldSixteenMillisecondsApart();
   TestASlotsDamageEndsWhenItIsDrawnAndSentAndTheOthersStays();
   TestReleasingEveryBufferFreesBothSlotsAndKeepsTheirDamage();
   return check_status();

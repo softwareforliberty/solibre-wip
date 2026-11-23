@@ -1,139 +1,645 @@
 #include "layout.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <limits>
 #include <map>
 #include <optional>
+#include <utility>
 #include <variant>
 #include <vector>
 
 #include "drawing/geometry.h"
+#include "drawing/theme.h"
 #include "protocol/app.h"
 #include "scene/values.h"
 #include "scene_tree.h"
+#include "text_layout.h"
+#include "tokens.h"
 
 namespace solibre::display {
 namespace {
 
-// A spacing in units; a theme name counts as 0 until the theme is known.
-double Units(const scene::Quantity &spacing) {
-  return spacing.IsName() ? 0.0 : spacing.number;
-}
+using protocol::app::Align;
+using protocol::app::AlignSelf;
+using protocol::app::Direction;
+using protocol::app::Justify;
+using protocol::app::NodeKind;
+
+constexpr double kUnbounded = std::numeric_limits<double>::infinity();
 
 // A node's padding on each side, 0 for a kind that has none.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// Plain values that the layout reads.
 struct Edges {
   double left = 0;
   double top = 0;
   double right = 0;
   double bottom = 0;
-};
 
-Edges PaddingOf(const Node &node) {
-  const Padding *padding = nullptr;
+  [[nodiscard]] double Horizontal() const { return left + right; }
+  [[nodiscard]] double Vertical() const { return top + bottom; }
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+const Container *ContainerOf(const Node &node) {
+  const Container *container = nullptr;
   std::visit(
       [&](const auto &props) {
         if constexpr (requires { props.container; }) {
-          padding = &props.container.padding;
+          container = &props.container;
         }
       },
       node.props);
-  if (padding == nullptr) {
-    return {};
-  }
-  return {Units(padding->left), Units(padding->top), Units(padding->right),
-          Units(padding->bottom)};
+  return container;
 }
 
-// What lays one tree out: the tree, and each node's content size, worked out
-// once.
+// The flexible layout of a box or button.
+const Flex *FlexOf(const Node &node) {
+  if (const auto *box = std::get_if<BoxProps>(&node.props)) {
+    return &box->flex;
+  }
+  if (const auto *button = std::get_if<ButtonProps>(&node.props)) {
+    return &button->flex;
+  }
+  return nullptr;
+}
+
+Edges PaddingOf(const Theme &theme, const Node &node) {
+  const Container *container = ContainerOf(node);
+  if (container == nullptr) {
+    return {};
+  }
+  const Padding &padding = container->padding;
+  return {ResolveSpacing(theme, padding.left),
+          ResolveSpacing(theme, padding.top),
+          ResolveSpacing(theme, padding.right),
+          ResolveSpacing(theme, padding.bottom)};
+}
+
+// A length held between its minimum and its maximum (`none` is below 0),
+// the minimum winning as CSS has it.
+double Bounded(double value, int minimum, int maximum) {
+  if (maximum >= 0) {
+    value = std::min(value, static_cast<double>(maximum));
+  }
+  return std::max(value, static_cast<double>(minimum));
+}
+
+// A container's frame: node 0, a scroll or a list. Its children's boxes are
+// from its top-left.
+bool IsFrame(NodeId id, const Node &node) {
+  return id == 0 || node.kind == NodeKind::kScroll ||
+         node.kind == NodeKind::kList;
+}
+
+Align EffectiveAlign(AlignSelf self, Align container) {
+  switch (self) {
+    case AlignSelf::kStart:
+      return Align::kStart;
+    case AlignSelf::kCentre:
+      return Align::kCentre;
+    case AlignSelf::kEnd:
+      return Align::kEnd;
+    case AlignSelf::kStretch:
+      return Align::kStretch;
+    case AlignSelf::kAuto:
+      break;
+  }
+  return container;
+}
+
+// Which way a flex container runs, and which of an item's lengths are along
+// it.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the layout reads.
+struct Axis {
+  bool row = true;
+
+  [[nodiscard]] double Main(const SizeD &size) const {
+    return row ? size.width : size.height;
+  }
+  [[nodiscard]] double Cross(const SizeD &size) const {
+    return row ? size.height : size.width;
+  }
+  [[nodiscard]] SizeD Size(double main, double cross) const {
+    return row ? SizeD{main, cross} : SizeD{cross, main};
+  }
+  [[nodiscard]] int Length(const Item &item) const {
+    return row ? item.width : item.height;
+  }
+  [[nodiscard]] int Minimum(const Item &item) const {
+    return row ? item.min_width : item.min_height;
+  }
+  [[nodiscard]] int Maximum(const Item &item) const {
+    return row ? item.max_width : item.max_height;
+  }
+  [[nodiscard]] int CrossLength(const Item &item) const {
+    return row ? item.height : item.width;
+  }
+  [[nodiscard]] int CrossMinimum(const Item &item) const {
+    return row ? item.min_height : item.min_width;
+  }
+  [[nodiscard]] int CrossMaximum(const Item &item) const {
+    return row ? item.max_height : item.max_width;
+  }
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// One child of a flex container while its main size is worked out.
+struct FlexItem {
+  const Node *node = nullptr;
+  NodeId id = 0;
+  double basis = 0;
+  double minimum = 0;
+  double maximum = kUnbounded;
+  double target = 0;
+  double size = 0;
+  bool frozen = false;
+};
+
+// A flex container's children's sizes, in order, and the gap between them.
+struct FlexPlan {
+  std::vector<SizeD> sizes;
+  double gap = 0;
+};
+
+// How big a share of the free space an item takes: its grow factor, or when
+// shrinking its shrink factor scaled by its base size.
+double Weight(const FlexItem &item, bool growing) {
+  return growing ? item.node->item.grow : item.node->item.shrink * item.basis;
+}
+
+// One round of CSS's loop: gives each item that isn't frozen its share of
+// what is left of `space`, held between its bounds, and says how far the
+// bounds moved them in all. `unclamped` keeps what each was given before.
+double Distribute(std::vector<FlexItem> &items, bool growing, double space,
+                  std::vector<double> &unclamped) {
+  double used = 0;
+  double weights = 0;
+  for (const FlexItem &item : items) {
+    used += item.frozen ? item.size : item.basis;
+    weights += item.frozen ? 0.0 : Weight(item, growing);
+  }
+  if (weights <= 0) {
+    return 0;
+  }
+  const double remaining = space - used;
+  double violation = 0;
+  for (std::size_t i = 0; i < items.size(); ++i) {
+    FlexItem &item = items.at(i);
+    if (item.frozen) {
+      continue;
+    }
+    unclamped.at(i) =
+        item.basis + (remaining * Weight(item, growing) / weights);
+    item.size = std::clamp(unclamped.at(i), item.minimum, item.maximum);
+    violation += item.size - unclamped.at(i);
+  }
+  return violation;
+}
+
+// Freezes the items the round's bounds moved in the direction of the total
+// violation, or every item when there was none.
+void Freeze(std::vector<FlexItem> &items, const std::vector<double> &unclamped,
+            double violation) {
+  for (std::size_t i = 0; i < items.size(); ++i) {
+    FlexItem &item = items.at(i);
+    const double moved = item.size - unclamped.at(i);
+    item.frozen = item.frozen || violation == 0 ||
+                  (violation > 0 ? moved > 0 : moved < 0);
+  }
+}
+
+// The CSS algorithm that resolves flexible lengths for one line: every
+// item's main size from its base size, its grow and shrink factors and its
+// bounds, in `space`; an unbounded one gives each item its base size held
+// between its bounds.
+void ResolveFlexible(std::vector<FlexItem> &items, double space) {
+  double hypothetical = 0;
+  for (FlexItem &item : items) {
+    item.target = std::clamp(item.basis, item.minimum, item.maximum);
+    item.size = item.target;
+    hypothetical += item.target;
+  }
+  if (!std::isfinite(space)) {
+    return;
+  }
+  const bool growing = hypothetical < space;
+  for (FlexItem &item : items) {
+    item.frozen =
+        Weight(item, growing) == 0 ||
+        (growing ? item.basis > item.target : item.basis < item.target);
+  }
+  std::vector<double> unclamped(items.size(), 0.0);
+  for (std::size_t round = 0; round <= items.size(); ++round) {
+    const double violation = Distribute(items, growing, space, unclamped);
+    if (violation == 0) {
+      break;
+    }
+    Freeze(items, unclamped, violation);
+  }
+}
+
+// What lays one tree out: the tree, the theme and the text layouter, and each
+// node's content size at a width, worked out once.
 // The tree is at most 32 levels deep (Limits), so the recursions are bounded.
 // NOLINTBEGIN(misc-no-recursion)
 class Placer {
  public:
-  explicit Placer(const Tree &tree) : tree_(&tree) {}
+  Placer(const Tree &tree, const Theme &theme, TextLayouter &text,
+         std::vector<Placement> &entries, std::map<NodeId, std::size_t> &index)
+      : tree_(&tree),
+        theme_(&theme),
+        text_(&text),
+        entries_(&entries),
+        index_(&index) {}
 
-  // Places the node's children at their places inside `box`, and theirs in
-  // turn.
-  void Place(NodeId id, const RectF &box, std::map<NodeId, RectF> &boxes) {
-    boxes.emplace(id, box);
-    const Node &node = *tree_->Find(id);
-    const Edges padding = PaddingOf(node);
-    for (const NodeId child_id : node.children) {
-      const Node &child = *tree_->Find(child_id);
-      const SizeD size = SizeOf(child_id);
-      Place(child_id,
-            {box.x + padding.left + child.item.x,
-             box.y + padding.top + child.item.y, size.width, size.height},
-            boxes);
-    }
-  }
-
-  // A node's size: each length its own, or the content size when it is auto.
-  SizeD SizeOf(NodeId id) {
-    const Node &node = *tree_->Find(id);
-    const SizeD content = ContentSize(id);
-    return {node.item.width >= 0 ? node.item.width : content.width,
-            node.item.height >= 0 ? node.item.height : content.height};
-  }
+  void Run(SizeD size) { Arrange(0, 0, {0, 0, size.width, size.height}, size); }
 
  private:
-  // A node's content size by its kind (R13): the furthest right and bottom
-  // edges of its children plus its padding; a surface's pixels in units;
-  // padding alone for the rest, until text and fields are measured.
-  SizeD ContentSize(NodeId id) {
-    if (const auto found = content_.find(id); found != content_.end()) {
+  // Records the node's place, then places its children inside it.
+  void Arrange(NodeId id, std::size_t parent, const RectF &box,
+               const SizeD &basis) {
+    const std::size_t index = entries_->size();
+    entries_->push_back({id, id == 0 ? index : parent, box, basis});
+    index_->emplace(id, index);
+    const Node &node = *tree_->Find(id);
+    if (node.children.empty()) {
+      return;
+    }
+    // A frame's children are from its own top-left.
+    const RectF space =
+        IsFrame(id, node) ? RectF{0, 0, box.width, box.height} : box;
+    const Edges padding = PaddingOf(*theme_, node);
+    const SizeD inner{std::max(0.0, space.width - padding.Horizontal()),
+                      std::max(0.0, space.height - padding.Vertical())};
+    if (node.kind == NodeKind::kScroll) {
+      ArrangeScroll(node, index, space, padding, inner);
+    } else if (node.kind == NodeKind::kList) {
+      ArrangeList(node, index, space, padding, inner);
+    } else if (const Flex *flex = FlexOf(node);
+               flex != nullptr && flex->direction != Direction::kNone) {
+      ArrangeFlex(node, index, space, padding, inner, *flex);
+    } else {
+      ArrangeNone(node, index, space, padding, inner);
+    }
+  }
+
+  void ArrangeNone(const Node &node, std::size_t index, const RectF &space,
+                   const Edges &padding, const SizeD &inner) {
+    for (const NodeId child_id : node.children) {
+      const Node &child = *tree_->Find(child_id);
+      const SizeD size = OwnSize(child_id, child);
+      Arrange(child_id, index,
+              {space.x + padding.left + child.item.x,
+               space.y + padding.top + child.item.y, size.width, size.height},
+              inner);
+    }
+  }
+
+  // The scroll's one child, at the scroll's width less padding and as high as
+  // it is.
+  void ArrangeScroll(const Node &node, std::size_t index, const RectF &space,
+                     const Edges &padding, const SizeD &inner) {
+    const NodeId child_id = node.children.front();
+    const Node &child = *tree_->Find(child_id);
+    const double height = child.item.height >= 0
+                              ? child.item.height
+                              : Content(child_id, inner.width).height;
+    Arrange(child_id, index,
+            {space.x + padding.left, space.y + padding.top, inner.width,
+             Bounded(height, child.item.min_height, child.item.max_height)},
+            inner);
+  }
+
+  // A list's rows, each at the list's width and `row-height`.
+  void ArrangeList(const Node &node, std::size_t index, const RectF &space,
+                   const Edges &padding, const SizeD &inner) {
+    const double row_height = std::get<ListProps>(node.props).row_height;
+    for (const NodeId child_id : node.children) {
+      const Node &child = *tree_->Find(child_id);
+      Arrange(child_id, index,
+              {space.x + padding.left,
+               space.y + padding.top + child.row * row_height, inner.width,
+               row_height},
+              inner);
+    }
+  }
+
+  void ArrangeFlex(const Node &node, std::size_t index, const RectF &space,
+                   const Edges &padding, const SizeD &inner, const Flex &flex) {
+    const Axis axis{flex.direction == Direction::kRow};
+    const FlexPlan plan = Plan(node, axis, inner.width, inner.height);
+    const auto count = static_cast<double>(plan.sizes.size());
+    double total = plan.gap * (count - 1);
+    for (const SizeD &size : plan.sizes) {
+      total += axis.Main(size);
+    }
+    const double free = axis.Main(inner) - total;
+    double position = 0;
+    double extra = 0;
+    switch (flex.justify) {
+      case Justify::kCentre:
+        position = free / 2;
+        break;
+      case Justify::kEnd:
+        position = free;
+        break;
+      case Justify::kSpaceBetween:
+        extra = count > 1 && free > 0 ? free / (count - 1) : 0;
+        break;
+      case Justify::kStart:
+        break;
+    }
+    const double cross_space = axis.Cross(inner);
+    for (std::size_t i = 0; i < plan.sizes.size(); ++i) {
+      const NodeId child_id = node.children.at(i);
+      const Node &child = *tree_->Find(child_id);
+      const SizeD &size = plan.sizes.at(i);
+      double across = 0;
+      switch (EffectiveAlign(child.item.align_self, flex.align)) {
+        case Align::kCentre:
+          across = (cross_space - axis.Cross(size)) / 2;
+          break;
+        case Align::kEnd:
+          across = cross_space - axis.Cross(size);
+          break;
+        case Align::kStart:
+        case Align::kStretch:
+          break;
+      }
+      const SizeD offset = axis.Size(position, across);
+      Arrange(child_id, index,
+              {space.x + padding.left + offset.width,
+               space.y + padding.top + offset.height, size.width, size.height},
+              inner);
+      position += axis.Main(size) + plan.gap + extra;
+    }
+  }
+
+  // A node's own size: each length its own, `auto` the content size, each
+  // held between its bounds.
+  SizeD OwnSize(NodeId id, const Node &node) {
+    const Item &item = node.item;
+    const double width =
+        Bounded(item.width >= 0 ? item.width : Content(id, kUnbounded).width,
+                item.min_width, item.max_width);
+    const double height =
+        Bounded(item.height >= 0 ? item.height : Content(id, width).height,
+                item.min_height, item.max_height);
+    return {width, height};
+  }
+
+  // The sizes of a flex container's children when its content box is `width`
+  // by `height`, either of which may be unbounded.
+  FlexPlan Plan(const Node &node, const Axis &axis, double width,
+                double height) {
+    const Flex &flex = *FlexOf(node);
+    const double space = axis.row ? width : height;
+    const double cross_space = axis.row ? height : width;
+    FlexPlan plan;
+    plan.gap = ResolveSpacing(*theme_, flex.gap);
+    std::vector<FlexItem> items;
+    std::vector<double> crosses;
+    for (const NodeId child_id : node.children) {
+      const Node &child = *tree_->Find(child_id);
+      const Item &item = child.item;
+      const bool stretched =
+          EffectiveAlign(item.align_self, flex.align) == Align::kStretch;
+      // The cross length, which a column's items need to know their height.
+      double cross = 0;
+      if (!axis.row) {
+        cross = CrossSize(child_id, child, axis, stretched, cross_space,
+                          kUnbounded);
+      }
+      FlexItem flexible;
+      flexible.node = &child;
+      flexible.id = child_id;
+      if (axis.Length(item) >= 0) {
+        flexible.basis = axis.Length(item);
+      } else if (axis.row) {
+        flexible.basis = Content(child_id, kUnbounded).width;
+      } else {
+        flexible.basis = Content(child_id, cross).height;
+      }
+      flexible.minimum = axis.Minimum(item);
+      flexible.maximum =
+          axis.Maximum(item) >= 0 ? axis.Maximum(item) : kUnbounded;
+      flexible.maximum = std::max(flexible.maximum, flexible.minimum);
+      items.push_back(flexible);
+      crosses.push_back(cross);
+    }
+    const double gaps =
+        plan.gap * static_cast<double>(items.empty() ? 0 : items.size() - 1);
+    ResolveFlexible(items, space - gaps);
+    for (std::size_t i = 0; i < items.size(); ++i) {
+      const FlexItem &flexible = items.at(i);
+      if (axis.row) {
+        const Item &item = flexible.node->item;
+        const bool stretched =
+            EffectiveAlign(item.align_self, flex.align) == Align::kStretch;
+        crosses.at(i) = CrossSize(flexible.id, *flexible.node, axis, stretched,
+                                  cross_space, flexible.size);
+      }
+      plan.sizes.push_back(axis.Size(flexible.size, crosses.at(i)));
+    }
+    return plan;
+  }
+
+  // An item's size across its container: its own length, else the whole of
+  // the cross space when it stretches, else its content size (at `main` wide
+  // for a row's items, which is the width they are given).
+  double CrossSize(NodeId id, const Node &node, const Axis &axis,
+                   bool stretched, double cross_space, double main) {
+    const Item &item = node.item;
+    double cross = 0;
+    if (axis.CrossLength(item) >= 0) {
+      cross = axis.CrossLength(item);
+    } else if (stretched && std::isfinite(cross_space)) {
+      cross = cross_space;
+    } else if (axis.row) {
+      cross = Content(id, main).height;
+    } else {
+      cross = Content(id, kUnbounded).width;
+    }
+    return Bounded(cross, axis.CrossMinimum(item), axis.CrossMaximum(item));
+  }
+
+  // A node's content size at `width` (R13): `width` matters to a text that
+  // wraps and to what contains one, and is unbounded when none is offered.
+  SizeD Content(NodeId id, double width) {
+    const std::pair<NodeId, double> key{id, width};
+    if (const auto found = content_.find(key); found != content_.end()) {
       return found->second;
     }
-    const Node &node = *tree_->Find(id);
-    const Edges padding = PaddingOf(node);
-    SizeD size{padding.left + padding.right, padding.top + padding.bottom};
-    if (const auto *surface = std::get_if<SurfaceProps>(&node.props)) {
-      size = {static_cast<double>(surface->pixel_width),
-              static_cast<double>(surface->pixel_height)};
-    } else if (node.kind == protocol::app::NodeKind::kBox ||
-               node.kind == protocol::app::NodeKind::kButton) {
-      double right = 0;
-      double bottom = 0;
-      for (const NodeId child_id : node.children) {
-        const Node &child = *tree_->Find(child_id);
-        const SizeD child_size = SizeOf(child_id);
-        right = std::max(right, child.item.x + child_size.width);
-        bottom = std::max(bottom, child.item.y + child_size.height);
-      }
-      size.width += right;
-      size.height += bottom;
-    }
-    content_.emplace(id, size);
+    const SizeD size = ContentOf(*tree_->Find(id), width);
+    content_.emplace(key, size);
     return size;
   }
 
+  SizeD ContentOf(const Node &node, double width) {
+    if (const auto *text = std::get_if<TextProps>(&node.props)) {
+      return TextSize(TextSpecOf(*theme_, *text), text->wrap, width);
+    }
+    const Edges padding = PaddingOf(*theme_, node);
+    if (const auto *field = std::get_if<FieldProps>(&node.props)) {
+      const TextExtent line =
+          text_->MaxContent(FieldSpecOf(*theme_, *field, true));
+      const double scale = text_->Scale();
+      return {line.width / scale + padding.Horizontal(),
+              line.height / scale + padding.Vertical()};
+    }
+    if (const auto *surface = std::get_if<SurfaceProps>(&node.props)) {
+      return {static_cast<double>(surface->pixel_width),
+              static_cast<double>(surface->pixel_height)};
+    }
+    SizeD size{padding.Horizontal(), padding.Vertical()};
+    if (node.kind != NodeKind::kBox && node.kind != NodeKind::kButton) {
+      return size;
+    }
+    const Flex &flex = *FlexOf(node);
+    if (flex.direction == Direction::kNone) {
+      return NoneContent(node, size);
+    }
+    return FlexContent(node, flex, padding, width);
+  }
+
+  SizeD TextSize(const TextSpec &spec, protocol::app::TextWrap wrap,
+                 double width) {
+    const double scale = text_->Scale();
+    if (wrap == protocol::app::TextWrap::kWords && std::isfinite(width)) {
+      const auto layout = text_->Lay(spec, width * scale);
+      return {layout->width / scale, layout->height / scale};
+    }
+    const TextExtent extent = text_->MaxContent(spec);
+    return {extent.width / scale, extent.height / scale};
+  }
+
+  // The furthest right and bottom edges of the children, plus `padding`.
+  SizeD NoneContent(const Node &node, SizeD padding) {
+    double right = 0;
+    double bottom = 0;
+    for (const NodeId child_id : node.children) {
+      const Node &child = *tree_->Find(child_id);
+      const SizeD size = OwnSize(child_id, child);
+      right = std::max(right, child.item.x + size.width);
+      bottom = std::max(bottom, child.item.y + size.height);
+    }
+    return {padding.width + right, padding.height + bottom};
+  }
+
+  // CSS's max-content size of a row or column: its children as they are
+  // sized (in `width`, when it is bounded), with the gaps and the padding.
+  SizeD FlexContent(const Node &node, const Flex &flex, const Edges &padding,
+                    double width) {
+    const Axis axis{flex.direction == Direction::kRow};
+    const FlexPlan loose = Plan(node, axis, kUnbounded, kUnbounded);
+    const FlexPlan fitted =
+        std::isfinite(width)
+            ? Plan(node, axis, std::max(0.0, width - padding.Horizontal()),
+                   kUnbounded)
+            : loose;
+    // Along the axis the children's max-content sizes add up, as high as the
+    // tallest across it; a column's height and a row's wrapped texts follow
+    // the width they are given.
+    const FlexPlan &along = axis.row ? loose : fitted;
+    const FlexPlan &across = axis.row ? fitted : loose;
+    double main =
+        along.gap * static_cast<double>(
+                        node.children.empty() ? 0 : node.children.size() - 1);
+    for (const SizeD &size : along.sizes) {
+      main += axis.Main(size);
+    }
+    double cross = 0;
+    for (const SizeD &size : across.sizes) {
+      cross = std::max(cross, axis.Cross(size));
+    }
+    const SizeD content = axis.Size(main, cross);
+    return {content.width + padding.Horizontal(),
+            content.height + padding.Vertical()};
+  }
+
   const Tree *tree_;
-  std::map<NodeId, SizeD> content_;
+  const Theme *theme_;
+  TextLayouter *text_;
+  std::vector<Placement> *entries_;
+  std::map<NodeId, std::size_t> *index_;
+  std::map<std::pair<NodeId, double>, SizeD> content_;
 };
 // NOLINTEND(misc-no-recursion)
+
+bool SameBox(const RectF &a, const RectF &b) {
+  return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
+}
 
 }  // namespace
 
 std::optional<RectF> Layout::Box(NodeId id) const {
-  const auto found = boxes_.find(id);
-  if (found == boxes_.end()) {
+  const auto found = index_.find(id);
+  if (found == index_.end()) {
     return std::nullopt;
   }
-  return found->second;
+  return entries_.at(found->second).box;
+}
+
+std::optional<SizeD> Layout::Basis(NodeId id) const {
+  const auto found = index_.find(id);
+  if (found == index_.end()) {
+    return std::nullopt;
+  }
+  return entries_.at(found->second).basis;
 }
 
 std::vector<NodeId> Layout::Ids() const {
   std::vector<NodeId> ids;
-  ids.reserve(boxes_.size());
-  for (const auto &entry : boxes_) {
+  ids.reserve(index_.size());
+  for (const auto &entry : index_) {
     ids.push_back(entry.first);
   }
   return ids;
 }
 
-Layout LayOut(const Tree &tree, SizeD size) {
+std::vector<NodeId> Layout::ChangedFrom(const Layout &before) const {
+  std::vector<NodeId> changed;
+  for (const Placement &entry : entries_) {
+    const std::optional<RectF> was = before.Box(entry.id);
+    if (!was || !SameBox(*was, entry.box)) {
+      changed.push_back(entry.id);
+    }
+  }
+  std::ranges::sort(changed);
+  return changed;
+}
+
+double ResolveOffset(const scene::Offset &offset, double basis) {
+  return offset.percent ? offset.amount * basis / 100.0 : offset.amount;
+}
+
+TextSpec TextSpecOf(const Theme &theme, const TextProps &props) {
+  TextSpec spec;
+  spec.text = props.text;
+  spec.font = ResolveFont(theme, props.font);
+  spec.align = props.align;
+  spec.wrap = props.wrap;
+  spec.max_lines = props.max_lines;
+  spec.overflow = props.overflow;
+  return spec;
+}
+
+TextSpec FieldSpecOf(const Theme &theme, const FieldProps &props,
+                     bool placeholder) {
+  TextSpec spec;
+  spec.text = placeholder ? props.placeholder : props.text;
+  spec.font = ResolveFont(theme, props.font);
+  return spec;
+}
+
+Layout LayOut(const Tree &tree, SizeD size, const Theme &theme,
+              TextLayouter &layouter) {
   Layout layout;
-  Placer placer(tree);
-  placer.Place(0, {0, 0, size.width, size.height}, layout.boxes_);
+  Placer(tree, theme, layouter, layout.entries_, layout.index_).Run(size);
   return layout;
 }
 

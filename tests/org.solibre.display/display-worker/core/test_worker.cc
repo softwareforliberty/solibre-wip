@@ -89,6 +89,24 @@ void AddBox(Worker &worker, std::uint32_t node) {
   Apply(worker, app::Commit{});
 }
 
+// A text of 50 by 20 on the button's colour, which the worker lays out.
+void SetText(Worker &worker, std::uint32_t node, const std::string &text) {
+  app::SetText set;
+  set.window = 1;
+  set.node = node;
+  set.item.width = 50;
+  set.item.height = 20;
+  set.text = text;
+  set.colour = "button.text";
+  Apply(worker, set);
+  Apply(worker, app::Commit{});
+}
+
+void AddText(Worker &worker, std::uint32_t node, const std::string &text) {
+  Apply(worker, app::NodeAdd{1, node, 0, app::NodeKind::kText, 0, 0});
+  SetText(worker, node, text);
+}
+
 // A worker with its first handshake done and the app joined.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain pair that the cases read.
@@ -229,6 +247,102 @@ void TestADrawTimeIsKeptWithinItsRange() {
   MakeWindow(rig.worker);
   AddBox(rig.worker, 5);
   Expect(rig.output.LastDrawTime() == 10000000);
+}
+
+// Covers: toolkit-demo R11: a window is laid out when its tree changed, and
+// again at each theme, and a commit that changes nothing sends no frame.
+void TestACommitThatChangesNothingSendsNoFrameAndLaysNothingOutAgain() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddText(rig.worker, 5, "abc");
+  const std::size_t runs = rig.output.ShapeRuns();
+  Expect(runs > 0);
+  rig.output.ForgetLog();
+  SetText(rig.worker, 5, "abc");
+  Expect(rig.output.Count("core frame") == 0);
+  Expect(rig.output.Count("draw") == 0);
+  Expect(rig.output.ShapeRuns() == runs);
+}
+
+void TestANewThemeLaysEveryWindowOutAgain() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddText(rig.worker, 5, "abc");
+  const std::size_t runs = rig.output.ShapeRuns();
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  Handshake(rig.worker, false);
+  Expect(rig.output.ShapeRuns() > runs);
+}
+
+// A box of 10 by 10 whose opacity animates for ever.
+void AnimateBox(Worker &worker, std::uint32_t node) {
+  Apply(worker, app::NodeAdd{1, node, 0, app::NodeKind::kBox, 0, 0});
+  app::SetBox box;
+  box.window = 1;
+  box.node = node;
+  box.item.width = 10;
+  box.item.height = 10;
+  box.container.fill = "card.fill";
+  Apply(worker, box);
+  Apply(worker, app::Animate{1, node, app::Property::kOpacity, "0", "100",
+                             "1000", app::Easing::kLinear, 0, false});
+  Apply(worker, app::Commit{});
+}
+
+// Covers: toolkit-demo R46: a window that moves gets a frame at most every
+// 16 ms, each into a buffer the core released, and with nothing moving the
+// worker has no deadline.
+void TestAWorkerWithNothingMovingHasNoDeadline() {
+  Rig rig;
+  Expect(!rig.worker.NextDeadline().has_value());
+  MakeWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
+void TestAMovingWindowsNextFrameIsDueSixteenMillisecondsAfterTheLast() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AnimateBox(rig.worker, 5);
+  // The core shows the first frame and releases its buffer.
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  const std::size_t frames = rig.output.Count("core frame");
+  const auto deadline = rig.worker.NextDeadline();
+  Expect(deadline.has_value());
+  // Before it, a time that is not due makes no frame.
+  rig.output.Advance(5000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core frame") == frames);
+  rig.output.Advance(deadline.value_or(0) - rig.output.Now() + 1);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core frame") == frames + 1);
+}
+
+// An animation added with its window, in the transaction that creates it,
+// runs from that commit.
+void TestAWindowCreatedWithAnAnimationRunsItFromItsFirstCommit() {
+  Rig rig;
+  Apply(rig.worker, app::CreateWindow{1, "t", 100, 80, 64, 64, false});
+  Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kBox, 0, 0});
+  Apply(rig.worker, app::Animate{1, 5, app::Property::kOpacity, "0", "100",
+                                 "1000", app::Easing::kLinear, 0, false});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.worker.NextDeadline().has_value());
+}
+
+void TestAMovingWindowWithBothBuffersHeldWaitsForARelease() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AnimateBox(rig.worker, 5);
+  rig.output.Advance(20000);
+  rig.worker.OnTime();
+  // Both buffers are held: no deadline, no spinning.
+  Expect(!rig.worker.NextDeadline().has_value());
+  const std::size_t frames = rig.output.Count("core frame");
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.output.Count("core frame") == frames + 1);
 }
 
 void TestASyncIsAnsweredAtOnceWhenNothingWaits() {
@@ -616,6 +730,12 @@ int main() {
   TestAFrameListsTheDamageOfTheBufferItDrewInto();
   TestAFramesDrawTimeIsTheTimeItsWorkTook();
   TestADrawTimeIsKeptWithinItsRange();
+  TestACommitThatChangesNothingSendsNoFrameAndLaysNothingOutAgain();
+  TestANewThemeLaysEveryWindowOutAgain();
+  TestAWorkerWithNothingMovingHasNoDeadline();
+  TestAMovingWindowsNextFrameIsDueSixteenMillisecondsAfterTheLast();
+  TestAWindowCreatedWithAnAnimationRunsItFromItsFirstCommit();
+  TestAMovingWindowWithBothBuffersHeldWaitsForARelease();
   TestASyncIsAnsweredAtOnceWhenNothingWaits();
   TestASyncWaitsForTheFramesItsMessagesNeedAndAnswersAfterThem();
   TestAReleaseOfABufferItDoesNotHoldChangesNothing();

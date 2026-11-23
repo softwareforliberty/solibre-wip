@@ -9,9 +9,13 @@
 
 namespace solibre::display {
 
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// Plain values with a comparison.
 struct PointF {
   double x = 0;
   double y = 0;
+
+  bool operator==(const PointF &) const = default;
 };
 
 /// A rectangle of fractional units: [x, x + width) by [y, y + height).
@@ -20,7 +24,10 @@ struct RectF {
   double y = 0;
   double width = 0;
   double height = 0;
+
+  bool operator==(const RectF &) const = default;
 };
+// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// A rectangle of whole pixels.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)

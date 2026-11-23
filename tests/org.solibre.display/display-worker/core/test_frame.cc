@@ -1,0 +1,496 @@
+// Covers: toolkit-demo R11, R14, R15, R68
+//
+// A window resolved into the frame that is drawn and diffed: boxes in device
+// pixels with each edge rounded to the nearest pixel, clips, opacity, offsets
+// in both forms, text laid out once and shared, a node outside its clip not
+// drawn, the frame's storage reused, the damage of one frame against the
+// last, and the saturating conversion that keeps a very large layout from
+// overflowing.
+#include "core/frame.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <set>
+#include <string>
+
+#include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
+#include "../../drawing/fixtures.h"
+#include "core/layout.h"
+#include "core/scene_tree.h"
+#include "core/text_layout.h"
+#include "drawing/colour.h"
+#include "drawing/geometry.h"
+#include "drawing/roles.h"
+#include "drawing/theme.h"
+#include "protocol/app.h"
+#include "rule_unicode.h"
+
+// The numbers are the cases' boxes and scales.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+using solibre::display::Colour;
+using solibre::display::Diff;
+using solibre::display::FrameInputs;
+using solibre::display::Layout;
+using solibre::display::PixelRect;
+using solibre::display::Region;
+using solibre::display::ResolvedFrame;
+using solibre::display::ResolvedNode;
+using solibre::display::SceneTrees;
+using solibre::display::TextLayouter;
+using solibre::display::Theme;
+using solibre::display::Variant;
+using solibre::display::protocol::app::NodeKind;
+using solibre::display::testing::FakeShaper;
+using solibre::display::testing::RuleUnicode;
+using solibre::display::testing::SampleTheme;
+using solibre::testing::Expect;
+namespace app = solibre::display::protocol::app;
+
+// A window 1 of 200 by 100, its tree, and the frame resolved from it at a
+// scale.
+class Scene {
+ public:
+  explicit Scene(double scale = 1)
+      : trees_(scale),
+        shaper_(scale),
+        layouter_(shaper_, unicode_, scale),
+        theme_(SampleTheme()) {
+    Expect(trees_.Apply(app::CreateWindow{1, "t", 200, 100, 64, 64, false})
+               .has_value());
+  }
+
+  // A box (node 0 is the root) at its place, with the fill and opacity.
+  void Box(std::uint32_t node, std::uint32_t parent, int x, int y, int w, int h,
+           const std::string &fill = "", std::uint8_t opacity = 255,
+           bool clip = false) {
+    if (node != 0 && !added_.contains(node)) {
+      Add(node, parent, NodeKind::kBox);
+    }
+    app::SetBox box;
+    box.window = 1;
+    box.node = node;
+    box.item.x = x;
+    box.item.y = y;
+    box.item.width = w;
+    box.item.height = h;
+    box.item.opacity = opacity;
+    box.container.fill = fill;
+    box.container.clip = clip;
+    Expect(trees_.Apply(box).has_value());
+  }
+
+  void Add(std::uint32_t node, std::uint32_t parent, NodeKind kind,
+           std::uint32_t row = 0) {
+    Expect(
+        trees_.Apply(app::NodeAdd{1, node, parent, kind, row, 0}).has_value());
+    added_.insert(node);
+  }
+
+  void Text(std::uint32_t node, std::uint32_t parent, int x, int y, int w,
+            int h, const std::string &text) {
+    Add(node, parent, NodeKind::kText);
+    app::SetText set;
+    set.window = 1;
+    set.node = node;
+    set.item.x = x;
+    set.item.y = y;
+    set.item.width = w;
+    set.item.height = h;
+    set.text = text;
+    set.colour = "button.text";
+    Expect(trees_.Apply(set).has_value());
+  }
+
+  [[nodiscard]] SceneTrees &Trees() { return trees_; }
+  [[nodiscard]] FakeShaper &Shaper() { return shaper_; }
+
+  // The committed tree laid out and resolved into `frame`.
+  void Resolve(ResolvedFrame &frame, Variant variant = Variant::kLight) {
+    (void)trees_.Commit();
+    const auto &tree = trees_.Committed(1)->tree;
+    layout_ = solibre::display::LayOut(
+        tree,
+        {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
+        theme_, layouter_);
+    solibre::display::ResolveFrame(
+        FrameInputs{&tree, &layout_, &theme_, variant, &layouter_}, frame);
+  }
+
+  [[nodiscard]] ResolvedFrame Resolved(Variant variant = Variant::kLight) {
+    ResolvedFrame frame;
+    Resolve(frame, variant);
+    return frame;
+  }
+
+ private:
+  SceneTrees trees_;
+  FakeShaper shaper_;
+  RuleUnicode unicode_;
+  TextLayouter layouter_;
+  Theme theme_;
+  Layout layout_;
+  std::set<std::uint32_t> added_;
+};
+
+const ResolvedNode &Node(const ResolvedFrame &frame, std::uint32_t id) {
+  static const ResolvedNode kNone{};
+  for (const ResolvedNode &node : frame.nodes) {
+    if (node.id == id) {
+      return node;
+    }
+  }
+  return kNone;
+}
+
+bool Is(const PixelRect &rect, PixelRect want) { return rect == want; }
+
+void TestEveryNodeIsInTreeOrderWithItsBufferAndBackground() {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 10, 10);
+  scene.Box(3, 1, 0, 0, 5, 5);
+  scene.Box(2, 0, 0, 0, 10, 10);
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(frame.content == (PixelRect{0, 0, 200, 100}));
+  Expect(frame.background.alpha == 255);
+  Expect(frame.nodes.size() == 4);
+  Expect(frame.nodes.at(0).id == 0);
+  Expect(frame.nodes.at(1).id == 1);
+  Expect(frame.nodes.at(2).id == 3);
+  Expect(frame.nodes.at(2).parent == 1);
+  Expect(frame.nodes.at(3).id == 2);
+  Expect(frame.nodes.at(3).parent == 0);
+}
+
+void TestTouchingBoxesNeitherOverlapNorLeaveAGapAtScaleTwo() {
+  Scene scene(2);
+  // Three growing boxes of 200/3 units: 133.33, 266.67 and 400 pixels.
+  app::SetBox row;
+  row.window = 1;
+  row.node = 0;
+  row.direction = app::Direction::kRow;
+  row.align = app::Align::kStretch;
+  Expect(scene.Trees().Apply(row).has_value());
+  for (std::uint32_t i = 1; i <= 3; ++i) {
+    scene.Add(i, 0, NodeKind::kBox);
+    app::SetBox box;
+    box.window = 1;
+    box.node = i;
+    box.item.grow = 1;
+    box.item.width = 0;
+    Expect(scene.Trees().Apply(box).has_value());
+  }
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Is(Node(frame, 1).device, {0, 0, 133, 200}));
+  Expect(Is(Node(frame, 2).device, {133, 0, 134, 200}));
+  Expect(Is(Node(frame, 3).device, {267, 0, 133, 200}));
+}
+
+void TestEdgesRoundHalvesUp() {
+  Scene scene(1.5);
+  scene.Box(1, 0, 1, 1, 1, 1);
+  scene.Box(2, 0, 3, 3, 1, 1);
+  const ResolvedFrame frame = scene.Resolved();
+  // 1.5 to 3 rounds to 2 to 3; 4.5 to 6 rounds to 5 to 6.
+  Expect(Is(Node(frame, 1).device, {2, 2, 1, 1}));
+  Expect(Is(Node(frame, 2).device, {5, 5, 1, 1}));
+  Expect(frame.content == (PixelRect{0, 0, 300, 150}));
+}
+
+void TestAnOffsetMovesANodeAndItsChildrenAfterLayout() {
+  Scene scene;
+  scene.Box(1, 0, 10, 10, 50, 50);
+  scene.Box(2, 1, 5, 5, 10, 10);
+  scene.Box(3, 0, 10, 10, 50, 50);
+  app::SetBox moved;
+  moved.window = 1;
+  moved.node = 1;
+  moved.item.x = 10;
+  moved.item.y = 10;
+  moved.item.width = 50;
+  moved.item.height = 50;
+  moved.item.offset_x = "20";
+  moved.item.offset_y = "-5";
+  Expect(scene.Trees().Apply(moved).has_value());
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Is(Node(frame, 1).device, {30, 5, 50, 50}));
+  Expect(Is(Node(frame, 2).device, {35, 10, 10, 10}));
+  Expect(Is(Node(frame, 3).device, {10, 10, 50, 50}));
+  Expect(Node(frame, 1).box.x == 30);
+}
+
+void TestAPercentageOffsetIsAShareOfTheParentsBoxLessItsPadding() {
+  Scene scene;
+  app::SetBox parent;
+  parent.window = 1;
+  parent.node = 1;
+  parent.item.width = 100;
+  parent.item.height = 60;
+  parent.container.padding_left = "10";
+  parent.container.padding_right = "10";
+  parent.container.padding_top = "10";
+  parent.container.padding_bottom = "10";
+  scene.Add(1, 0, NodeKind::kBox);
+  Expect(scene.Trees().Apply(parent).has_value());
+  scene.Add(2, 1, NodeKind::kBox);
+  app::SetBox child;
+  child.window = 1;
+  child.node = 2;
+  child.item.width = 10;
+  child.item.height = 10;
+  child.item.offset_x = "50%";
+  child.item.offset_y = "25%";
+  Expect(scene.Trees().Apply(child).has_value());
+  const ResolvedFrame frame = scene.Resolved();
+  // The inside is 80 by 40: 40 across and 10 down.
+  Expect(Node(frame, 2).box.x == 50);
+  Expect(Node(frame, 2).box.y == 20);
+}
+
+void TestOpacityMultipliesDownAndScalesTheColours() {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 50, 50, "#ff0000", 128);
+  scene.Box(2, 1, 0, 0, 10, 10, "#00ff00", 128);
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).opacity == 128);
+  Expect(Node(frame, 1).fill == (Colour{255, 0, 0, 128}));
+  Expect(Node(frame, 2).opacity == 64);
+  Expect(Node(frame, 2).fill == (Colour{0, 255, 0, 64}));
+}
+
+void TestAClipCutsTheChildrenToTheBoxAndNotTheBox() {
+  Scene scene;
+  scene.Box(1, 0, 10, 10, 20, 20, "", 255, true);
+  scene.Box(2, 1, 10, 10, 50, 50);
+  scene.Box(3, 1, 100, 0, 5, 5);
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Is(Node(frame, 1).clip, {0, 0, 200, 100}));
+  Expect(Is(Node(frame, 2).clip, {10, 10, 20, 20}));
+  Expect(Is(Node(frame, 2).visible, {20, 20, 10, 10}));
+  // Wholly outside the box that clips it: not drawn.
+  Expect(Node(frame, 3).visible.Empty());
+}
+
+void TestAScrollAListAndAFieldAlwaysClipTheirChildren() {
+  Scene scene;
+  scene.Add(1, 0, NodeKind::kScroll);
+  app::SetScroll scroll;
+  scroll.window = 1;
+  scroll.node = 1;
+  scroll.item.width = 50;
+  scroll.item.height = 50;
+  Expect(scene.Trees().Apply(scroll).has_value());
+  scene.Add(2, 1, NodeKind::kBox);
+  app::SetBox content;
+  content.window = 1;
+  content.node = 2;
+  content.item.height = 400;
+  Expect(scene.Trees().Apply(content).has_value());
+  scene.Add(3, 2, NodeKind::kBox);
+  app::SetBox far;
+  far.window = 1;
+  far.node = 3;
+  far.item.y = 300;
+  far.item.width = 5;
+  far.item.height = 5;
+  Expect(scene.Trees().Apply(far).has_value());
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Is(Node(frame, 1).child_clip, {0, 0, 50, 50}));
+  Expect(Node(frame, 3).visible.Empty());
+}
+
+void TestANodeWhollyOutsideTheContentBoxIsNotDrawnAndItsTextIsNotLaidOut() {
+  Scene scene;
+  scene.Text(1, 0, 500, 500, 50, 20, "outside");
+  scene.Text(2, 0, 10, 10, 50, 20, "inside");
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).visible.Empty());
+  Expect(Node(frame, 1).text == nullptr);
+  Expect(Node(frame, 2).text != nullptr);
+  Expect(!Node(frame, 2).visible.Empty());
+  // Only the text drawn is shaped: the fake's run calls name it.
+  Expect(scene.Shaper().RunCalls().size() == 1);
+}
+
+void TestATextIsLaidOutAtItsBoxAndCentredOnItsHeight() {
+  Scene scene;
+  scene.Text(1, 0, 10, 10, 100, 40, "abc");
+  const ResolvedFrame frame = scene.Resolved();
+  const ResolvedNode &text = Node(frame, 1);
+  Expect(text.text != nullptr);
+  Expect(text.text->lines.size() == 1);
+  Expect(text.text_origin.x == 10);
+  // A 16-high line centred in 40.
+  Expect(text.text_origin.y == 10 + 12);
+}
+
+void TestATextHigherThanItsBoxStartsAtItsTop() {
+  Scene scene;
+  scene.Text(1, 0, 10, 10, 100, 20, "a\nb");
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).text_origin.y == 10);
+}
+
+void TestAnEmptyFieldShowsItsPlaceholderInThePlaceholderColour() {
+  Scene scene;
+  scene.Add(1, 0, NodeKind::kField);
+  app::SetField field;
+  field.window = 1;
+  field.node = 1;
+  field.item.width = 100;
+  field.item.height = 30;
+  field.placeholder = "name";
+  field.colour = "button.text";
+  field.max_length = 10;
+  Expect(scene.Trees().Apply(field).has_value());
+  const ResolvedFrame empty = scene.Resolved();
+  Expect(Node(empty, 1).text != nullptr);
+  Expect(Node(empty, 1).text->width == 40);
+  Expect(Node(empty, 1).colour ==
+         solibre::display::testing::SampleColour(
+             solibre::display::ColourRole::kFieldPlaceholder, Variant::kLight));
+  field.text = "ab";
+  Expect(scene.Trees().Apply(field).has_value());
+  const ResolvedFrame filled = scene.Resolved();
+  Expect(Node(filled, 1).text->width == 20);
+  Expect(Node(filled, 1).colour ==
+         solibre::display::testing::SampleColour(
+             solibre::display::ColourRole::kButtonText, Variant::kLight));
+}
+
+void TestResolvingAgainKeepsTheFramesStorageAndSharesTheTexts() {
+  Scene scene;
+  scene.Text(1, 0, 10, 10, 100, 20, "abc");
+  scene.Box(2, 0, 0, 0, 5, 5);
+  ResolvedFrame frame;
+  scene.Resolve(frame);
+  const auto *storage = frame.nodes.data();
+  const auto first_text = Node(frame, 1).text;
+  scene.Resolve(frame);
+  Expect(frame.nodes.data() == storage);
+  Expect(frame.nodes.size() == 3);
+  Expect(Node(frame, 1).text == first_text);
+}
+
+void TestTwoFramesOfTheSameTreeHaveNoDamage() {
+  Scene scene;
+  scene.Text(1, 0, 10, 10, 100, 20, "abc");
+  scene.Box(2, 0, 0, 0, 5, 5, "#123456");
+  const ResolvedFrame first = scene.Resolved();
+  const ResolvedFrame second = scene.Resolved();
+  Expect(Diff(first, second).Empty());
+}
+
+void TestAChangedNodeIsDamagedWhereItWasAndWhereItIs() {
+  Scene scene;
+  scene.Box(1, 0, 10, 10, 20, 20, "#ff0000");
+  scene.Box(2, 0, 100, 10, 20, 20, "#0000ff");
+  const ResolvedFrame before = scene.Resolved();
+  scene.Box(1, 0, 40, 10, 20, 20, "#ff0000");
+  const ResolvedFrame after = scene.Resolved();
+  const Region damage = Diff(before, after);
+  Expect(damage.Covers({10, 10, 20, 20}));
+  Expect(damage.Covers({40, 10, 20, 20}));
+  Expect(!damage.Covers({100, 10, 20, 20}));
+  Expect(damage.Area() == std::int64_t{2} * 20 * 20);
+}
+
+void TestAColourChangeDamagesOnlyTheNodesBox() {
+  Scene scene;
+  scene.Box(1, 0, 10, 10, 20, 20, "#ff0000");
+  scene.Box(2, 0, 100, 10, 20, 20, "#0000ff");
+  const ResolvedFrame before = scene.Resolved();
+  scene.Box(2, 0, 100, 10, 20, 20, "#00ff00");
+  const Region damage = Diff(before, scene.Resolved());
+  Expect(damage.Area() == std::int64_t{20} * 20);
+  Expect(damage.Covers({100, 10, 20, 20}));
+}
+
+void TestAnAddedOrRemovedNodeIsDamagedAndSoIsWhatFollowsIt() {
+  Scene scene;
+  scene.Box(1, 0, 10, 10, 20, 20, "#ff0000");
+  const ResolvedFrame before = scene.Resolved();
+  scene.Box(2, 0, 100, 10, 20, 20, "#0000ff");
+  const ResolvedFrame with = scene.Resolved();
+  Expect(Diff(before, with).Covers({100, 10, 20, 20}));
+  Expect(Diff(before, with).Area() == std::int64_t{20} * 20);
+  Expect(Diff(with, before).Covers({100, 10, 20, 20}));
+}
+
+void TestANewVariantDamagesTheWholeBuffer() {
+  Scene scene;
+  scene.Box(1, 0, 10, 10, 20, 20, "#ff0000");
+  const ResolvedFrame light = scene.Resolved(Variant::kLight);
+  const ResolvedFrame dark = scene.Resolved(Variant::kDark);
+  Expect(Diff(light, dark).Covers({0, 0, 200, 100}));
+}
+
+void TestAChangeUnderAClipIsDamagedOnlyWhereItShows() {
+  Scene scene;
+  scene.Box(1, 0, 10, 10, 20, 20, "", 255, true);
+  scene.Box(2, 1, 0, 0, 100, 100, "#ff0000");
+  const ResolvedFrame before = scene.Resolved();
+  scene.Box(2, 1, 0, 0, 100, 100, "#00ff00");
+  const Region damage = Diff(before, scene.Resolved());
+  Expect(damage.Area() == std::int64_t{20} * 20);
+}
+
+// Lists nested as deeply as the tree allows, each holding the next as its
+// highest row, with the highest offsets, resolve to device pixels inside
+// the conversion's clamp, which UBSan would catch a signed overflow in.
+void TestListsNestedThirtyTwoDeepAtTheirHighestOffsetsResolveWithoutOverflow() {
+  Scene scene(2);
+  std::uint32_t parent = 0;
+  for (std::uint32_t level = 1; level <= 32; ++level) {
+    scene.Add(level, parent, NodeKind::kList, parent == 0 ? 0 : 999999);
+    app::SetList list;
+    list.window = 1;
+    list.node = level;
+    list.item.offset_x = "8192";
+    list.item.offset_y = "8192";
+    list.rows = 1000000;
+    list.row_height = 1024;
+    Expect(scene.Trees().Apply(list).has_value());
+    parent = level;
+  }
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(frame.nodes.size() == 33);
+  constexpr int kLimit = 1 << 24;
+  for (const ResolvedNode &node : frame.nodes) {
+    Expect(node.device.x >= -kLimit && node.device.x <= kLimit);
+    Expect(node.device.y >= -kLimit && node.device.y <= kLimit);
+    Expect(node.device.width >= 0 && node.device.width <= 2 * kLimit);
+    Expect(node.device.height >= 0 && node.device.height <= 2 * kLimit);
+  }
+  Expect(Node(frame, 32).device.y == kLimit);
+  Expect(Node(frame, 32).visible.Empty());
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestEveryNodeIsInTreeOrderWithItsBufferAndBackground();
+  TestTouchingBoxesNeitherOverlapNorLeaveAGapAtScaleTwo();
+  TestEdgesRoundHalvesUp();
+  TestAnOffsetMovesANodeAndItsChildrenAfterLayout();
+  TestAPercentageOffsetIsAShareOfTheParentsBoxLessItsPadding();
+  TestOpacityMultipliesDownAndScalesTheColours();
+  TestAClipCutsTheChildrenToTheBoxAndNotTheBox();
+  TestAScrollAListAndAFieldAlwaysClipTheirChildren();
+  TestANodeWhollyOutsideTheContentBoxIsNotDrawnAndItsTextIsNotLaidOut();
+  TestATextIsLaidOutAtItsBoxAndCentredOnItsHeight();
+  TestATextHigherThanItsBoxStartsAtItsTop();
+  TestAnEmptyFieldShowsItsPlaceholderInThePlaceholderColour();
+  TestResolvingAgainKeepsTheFramesStorageAndSharesTheTexts();
+  TestTwoFramesOfTheSameTreeHaveNoDamage();
+  TestAChangedNodeIsDamagedWhereItWasAndWhereItIs();
+  TestAColourChangeDamagesOnlyTheNodesBox();
+  TestAnAddedOrRemovedNodeIsDamagedAndSoIsWhatFollowsIt();
+  TestANewVariantDamagesTheWholeBuffer();
+  TestAChangeUnderAClipIsDamagedOnlyWhereItShows();
+  TestListsNestedThirtyTwoDeepAtTheirHighestOffsetsResolveWithoutOverflow();
+  return check_status();
+}

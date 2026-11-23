@@ -55,6 +55,10 @@ class FakeWorkerOutput final : public WorkerOutput {
   [[nodiscard]] std::uint32_t SeenBytes() const { return seen_bytes_; }
   [[nodiscard]] double Scale() const { return scale_; }
   [[nodiscard]] std::size_t FontsGiven() const { return fonts_; }
+  /// How many runs the shaper has been asked to shape.
+  [[nodiscard]] std::size_t ShapeRuns() const {
+    return shaper_.RunCalls().size();
+  }
 
   void ToCore(const ToCoreMessage &message) override {
     if (const auto *frame = std::get_if<protocol::worker::Frame>(&message)) {
@@ -65,6 +69,8 @@ class FakeWorkerOutput final : public WorkerOutput {
   /// The clock, which a draw advances by its cost (microseconds).
   std::int64_t Now() override { return now_; }
   void SetDrawCost(std::int64_t microseconds) { draw_cost_ = microseconds; }
+  /// The clock moves on by that many microseconds.
+  void Advance(std::int64_t microseconds) { now_ += microseconds; }
   /// The `draw-time` of the last `frame` sent.
   [[nodiscard]] std::uint32_t LastDrawTime() const { return last_draw_time_; }
   void ToApp(const protocol::app::FromWorker &message) override {

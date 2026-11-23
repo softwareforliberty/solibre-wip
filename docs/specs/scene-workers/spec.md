@@ -331,6 +331,10 @@ the developer through `make run` and `make smoke-test`.
   or has released (`release`).
 - **R27:** A frame the worker draws from damage is an offline match for a
   full redraw of the same tree.
+  Now: toolkit-demo R11 (the worker lays each window out, flexbox and text
+  included, and resolves it into a frame of device boxes, clips, colours and
+  text; the damage is the difference between that frame and the one before,
+  so each change of a tree, size, variant or theme damages what it changed).
 - **R28:** The core sends each worker `theme`, carrying the theme file's
   text as a sealed buffer also sealed against writes (`F_SEAL_WRITE`; a
   worker treats one without it as a protocol error), the variant, the
@@ -347,6 +351,9 @@ the developer through `make run` and `make smoke-test`.
   order that holds the point, gives `pressed`; its release gives `released`
   to the same region, then `clicked` when the pointer is over that region
   again. It passes `key`, `focus` and `close` to its app unchanged.
+  Now: toolkit-demo R21 (a button sends the same events, and a disabled one
+  none; each hit test reads the box as drawn, with its offsets and its
+  ancestors' clips).
 - **R30:** The worker answers each `sync` once it has sent the frames for
   every message before it.
 - **R31:** When its app connection ends, the worker sends `app-gone`, keeps
@@ -805,6 +812,10 @@ display-core's [Damage](../display-core/spec.md#damage) table gains:
 | A `frame` | its rectangles, offset to the window, cut to the content box |
 | The close button's hover changed | the button's square |
 
+Now: toolkit-demo R11 (a `frame`'s rectangles are the difference between the
+window's resolved frame and the last one: each node that differs, where it
+was and where it is).
+
 ### Startup file
 
 `/library/settings/machine/org.solibre.display/startup.kdl`, KDL v2, read
@@ -1182,3 +1193,5 @@ None.
 | 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |
 | 2026-11-22 | see Now lines | R1, Interfaces and messages, Scene nodes, Tree rules, Limits and R50 gain `Now: toolkit-demo ...` lines for the version 2 interface, the new kinds and rules, and the test client on version 2. | toolkit-demo R68 (build batch 1). |
 | 2026-11-23 | R28, R59, Tokens | R28 and R59 gain `Now: toolkit-demo R60` lines for the `fallback` files and the new roles and durations, and Tokens a `Now: toolkit-demo R20` line for state roles, spacings and durations. | toolkit-demo R68 (build batch 2). |
+| 2026-11-23 | R27, Damage | R27 and Damage gain `Now: toolkit-demo R11` lines: the worker's damage is the difference between the resolved frame and the last one. | toolkit-demo R68 (build batch 2, entry 2.7). |
+| 2026-11-23 | R29 | R29 gains a `Now: toolkit-demo R21` line: buttons send region events, hit tests read the frame as shown. | toolkit-demo R68 (build batch 2, entry 2.10). |

@@ -17,9 +17,12 @@
 #include "../../drawing/fixtures.h"
 #include "../../render/reference.h"
 #include "../../text/font_files.h"
+#include "../core/rule_unicode.h"
+#include "core/frame.h"
 #include "core/layout.h"
 #include "core/scene_draw.h"
 #include "core/scene_tree.h"
+#include "core/text_layout.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
@@ -32,33 +35,31 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::display::ChangeDamage;
 using solibre::display::Client;
 using solibre::display::ClientMessage;
 using solibre::display::CpuRenderer;
+using solibre::display::Diff;
 using solibre::display::DrawList;
 using solibre::display::Fonts;
+using solibre::display::FrameInputs;
 using solibre::display::PixelRect;
 using solibre::display::PixelTarget;
 using solibre::display::Region;
+using solibre::display::ResolvedFrame;
 using solibre::display::SceneTrees;
+using solibre::display::TextLayouter;
 using solibre::display::Theme;
 using solibre::display::Variant;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::display::testing::MemoryFonts;
+using solibre::display::testing::RuleUnicode;
 using solibre::display::testing::ShippedTheme;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 
 // What the worker draws with: the shipped theme, Inter at the scale, and the
 // files Inter is read from.
-// The layout of a window's tree in its content box.
-solibre::display::Layout LayoutOf(const solibre::display::Tree &tree) {
-  return solibre::display::LayOut(tree, {static_cast<double>(tree.Width()),
-                                         static_cast<double>(tree.Height())});
-}
-
 class Drawing {
  public:
   Drawing(Variant variant, double scale)
@@ -66,22 +67,34 @@ class Drawing {
         scale_(scale),
         theme_(ShippedTheme()),
         files_(MemoryFonts::Vendored(theme_)),
-        fonts_(Open(theme_, scale, files_)) {}
+        fonts_(Open(theme_, scale, files_)),
+        layouter_(fonts_, unicode_, scale) {}
+
+  // The tree laid out and resolved as the worker shows it.
+  [[nodiscard]] ResolvedFrame Resolved(const solibre::display::Tree &tree) {
+    const solibre::display::Layout layout = solibre::display::LayOut(
+        tree,
+        {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
+        theme_, layouter_);
+    ResolvedFrame frame;
+    solibre::display::ResolveFrame(
+        FrameInputs{&tree, &layout, &theme_, variant_, &layouter_}, frame);
+    return frame;
+  }
 
   // The tree drawn whole into a new image of the window's buffer size.
   [[nodiscard]] Image Whole(const solibre::display::Tree &tree) {
     const PixelRect size = solibre::display::BufferSize(tree, scale_);
     Image image(size.width, size.height, 0);
-    Render(tree, Region(size), image);
+    Render(Resolved(tree), Region(size), image);
     return image;
   }
 
-  // The tree drawn into `image` over `region` alone.
-  void Render(const solibre::display::Tree &tree, const Region &region,
-              Image &image) {
+  // The frame drawn into `image` over `region` alone.
+  static void Render(const ResolvedFrame &frame, const Region &region,
+                     Image &image) {
     DrawList list;
-    solibre::display::DrawWindow(list, tree, LayoutOf(tree), theme_, variant_,
-                                 fonts_, scale_);
+    solibre::display::DrawFrame(list, frame, region);
     CpuRenderer renderer;
     PixelTarget target = image.Target();
     renderer.Render(list, region, target);
@@ -99,6 +112,8 @@ class Drawing {
   Theme theme_;
   MemoryFonts files_;
   Fonts fonts_;
+  RuleUnicode unicode_;
+  TextLayouter layouter_;
 };
 
 // A message the client sent, as the worker's scene trees take it; the swatch's
@@ -233,6 +248,7 @@ void ExpectDamageFramesMatch(Variant variant, double scale) {
   static_cast<void>(client.Handle(app::Hello{2, 2}));
   Feed(trees, client.Handle(app::Session{0}).send);
   Drawing drawing(variant, scale);
+  ResolvedFrame held_frame = drawing.Resolved(trees.Committed(1)->tree);
   Image held = drawing.Whole(trees.Committed(1)->tree);
   const std::vector<app::FromWorker> events = {
       app::Region{1, solibre::display::kButtonRegion,
@@ -244,7 +260,6 @@ void ExpectDamageFramesMatch(Variant variant, double scale) {
       app::Key{1, 0xFF08, "\b", true},
   };
   for (const app::FromWorker &event : events) {
-    const solibre::display::Tree before = trees.Committed(1)->tree;
     const solibre::display::CommitResult result =
         Feed(trees, client.Handle(event).send);
     Expect(result.changed.size() == 1);
@@ -252,12 +267,14 @@ void ExpectDamageFramesMatch(Variant variant, double scale) {
       return;
     }
     const solibre::display::Tree &tree = trees.Committed(1)->tree;
+    ResolvedFrame next = drawing.Resolved(tree);
     const Region damage =
-        ChangeDamage(result.changed.at(0), LayoutOf(before), before,
-                     LayoutOf(tree), tree, scale)
+        Diff(held_frame, next)
             .Intersect(solibre::display::BufferSize(tree, scale));
-    drawing.Render(tree, damage, held);
+    Expect(!damage.Empty());
+    Drawing::Render(next, damage, held);
     Expect(solibre::display::testing::OfflineMatch(held, drawing.Whole(tree)));
+    held_frame = std::move(next);
   }
 }
 

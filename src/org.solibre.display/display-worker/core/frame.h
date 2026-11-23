@@ -1,0 +1,110 @@
+// A window as it is shown: every node's final box in device pixels, clip,
+// colours and text, worked out from the tree, its layout and the theme
+// (R11, R14, R15, opacity). The damage of a frame is the difference between
+// the resolved frame and the one last drawn, so every source of change
+// damages exactly the nodes it changed. Pure.
+#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_FRAME_H_
+#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_FRAME_H_
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+#include "drawing/colour.h"
+#include "drawing/geometry.h"
+#include "drawing/theme.h"
+#include "layout.h"
+#include "motion.h"
+#include "protocol/app.h"
+#include "scene_tree.h"
+#include "text_layout.h"
+
+namespace solibre::display {
+
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// Plain values that the drawing and the hit tests read.
+/// One node as it is shown. Every length is a plain value, and the text is a
+/// shared layout, so resolving a frame copies no string.
+struct ResolvedNode {
+  NodeId id = 0;
+  protocol::app::NodeKind kind = protocol::app::NodeKind::kBox;
+  /// Where the parent is among the nodes, which are in tree order.
+  std::size_t parent = 0;
+  /// The box in units from the content box's top-left, its offsets applied.
+  RectF box;
+  /// The box in device pixels, each edge rounded to the nearest pixel, halves
+  /// up.
+  PixelRect device;
+  /// What the ancestors' clips and the content box leave to draw in.
+  PixelRect clip;
+  /// The part of the box that is shown: the box cut to the clip. Empty for a
+  /// node that is not drawn, which is one wholly outside its clip.
+  PixelRect visible;
+  /// Opacity from 0 to 255 multiplied down from the ancestors.
+  std::uint8_t opacity = kFullOpacity;
+  /// A container's fill and border (its text's colour for a text), each with
+  /// the opacity applied; the radius and border width in device pixels.
+  Colour fill;
+  Colour border;
+  Colour colour;
+  double radius = 0;
+  double border_width = 0;
+  /// Where a child's boxes are from: this node's top-left, or the base it has
+  /// when it is no frame, and what the children are clipped to and drawn
+  /// under.
+  PointF child_base;
+  PixelRect child_clip;
+  std::uint8_t child_opacity = kFullOpacity;
+  /// A text, or a field's text or placeholder, laid out, and where its top-left
+  /// is in device pixels (fractional, as the layout gives it).
+  std::shared_ptr<const TextLayout> text;
+  PointF text_origin;
+  /// Whether a button or field is enabled (any other node is).
+  bool enabled = true;
+  /// A surface's pixels, and its size.
+  SurfacePixels pixels;
+  int pixel_width = 0;
+  int pixel_height = 0;
+
+  friend bool operator==(const ResolvedNode &, const ResolvedNode &) = default;
+};
+
+/// A window's nodes as they are shown, in tree order, and its background.
+struct ResolvedFrame {
+  /// The window's buffer, and the device pixels in a logical unit.
+  PixelRect content;
+  double scale = 1;
+  Colour background;
+  std::vector<ResolvedNode> nodes;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// What a frame is resolved from.
+struct FrameInputs {
+  const Tree *tree = nullptr;
+  const Layout *layout = nullptr;
+  const Theme *theme = nullptr;
+  Variant variant = Variant::kLight;
+  /// Lays the text out, at the scale the layout was made for.
+  TextLayouter *text = nullptr;
+  /// What moves, at `now` (microseconds); none when nothing is told of.
+  const Animator *motion = nullptr;
+  std::int64_t now = 0;
+};
+
+/// Resolves the frame into `frame`, which keeps its storage from the frame
+/// before. Each box is turned from units into device pixels by one saturating
+/// conversion, clamped to ±2^24. A node wholly outside its clip is marked not
+/// drawn, and its text is not laid out.
+void ResolveFrame(const FrameInputs &inputs, ResolvedFrame &frame);
+
+/// The device pixels in which `next` differs from `previous`, walking both in
+/// step: a node that differs is damaged where it was and where it is. A
+/// different background damages the whole buffer.
+[[nodiscard]] Region Diff(const ResolvedFrame &previous,
+                          const ResolvedFrame &next);
+
+}  // namespace solibre::display
+
+#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_FRAME_H_

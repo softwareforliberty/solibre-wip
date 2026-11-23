@@ -1,4 +1,5 @@
-// Covers: scene-workers R21, R22, R26, R33; toolkit-demo R7, R16, R18, R19
+// Covers: scene-workers R21, R22, R26, R33; toolkit-demo R7, R11, R16, R18,
+// R19
 //
 // The worker's sandboxed session, in a child process under the real
 // allow-list and as a user with no privileges: a window drawn into shared
@@ -19,8 +20,10 @@
 #include <csignal>
 #include <cstdlib>
 #include <expected>
+#include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../../../support/check.h"
@@ -170,6 +173,21 @@ void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
   SendTo(app.peer.Get(), app::Hello{2, 2});
   SendTo(app.peer.Get(), app::Join{3});
   SendTo(app.peer.Get(), app::CreateWindow{1, "t", 100, 80, 64, 64, false});
+  // Text that needs every fallback face (Arabic, Hebrew, Thai, an emoji) is
+  // laid out and drawn under the filter: the faces are sized, shaped and
+  // masked after the sandbox is entered.
+  SendTo(app.peer.Get(), app::NodeAdd{1, 5, 0, app::NodeKind::kText, 0, 0});
+  app::SetText text;
+  text.window = 1;
+  text.node = 5;
+  text.item.width = 90;
+  text.item.height = 60;
+  text.text =
+      "ab \xD8\xA7\xD9\x84\xD8\xB9 \xD7\x90\xD7\x91 \xE0\xB8\x81\xE0\xB8\xB2 "
+      "\xF0\x9F\x98\x80 end of the line, wrapped";
+  text.colour = "button.text";
+  text.wrap = app::TextWrap::kWords;
+  SendTo(app.peer.Get(), text);
   SendTo(app.peer.Get(), app::Commit{});
   const int to_core = core.peer.Get();
   Expect(Await<worker::Buffer>(to_core));
@@ -200,6 +218,72 @@ void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
   SendTo(client.Get(), worker::Close{1});
   Expect(Await<worker::WindowGone>(client.Get()));
   Expect(Wait(child) == 0);
+}
+
+// The next frame the worker sent on the descriptor, waiting for it.
+std::optional<worker::Frame> AwaitFrame(int fd) {
+  for (int waited = 0; waited < kWaits; ++waited) {
+    while (const auto message = NextToCore(fd)) {
+      if (const auto *frame = std::get_if<worker::Frame>(&*message)) {
+        return *frame;
+      }
+    }
+    pollfd poll_fd{.fd = fd, .events = POLLIN, .revents = 0};
+    ::poll(&poll_fd, 1, kWaitMs);
+  }
+  return std::nullopt;
+}
+
+// Covers: toolkit-demo R46: the worker reads its clock and waits on its loop
+// with a timeout under the filter, so a window with an animation gets frames
+// on its own, with no message from the app, each into a released buffer.
+void TestASandboxedWorkerPacesAnAnimationWithItsClock(const ScratchTree &tree) {
+  SocketPair app = MakeSocketPair();
+  SocketPair core = MakeSocketPair();
+  const auto listener =
+      solibre::display::BindReconnect(tree.Root(), ::getpid());
+  Expect(listener.has_value());
+  if (!listener) {
+    return;
+  }
+  SendHandshake(core.peer.Get(), true);
+  const ::pid_t child = ::fork();
+  Expect(child >= 0);
+  if (child == 0) {
+    RunWorker(std::move(app), std::move(core), listener->Get(), ::getuid());
+  }
+  app.mine.Reset();
+  core.mine.Reset();
+  SendTo(app.peer.Get(), app::Hello{2, 2});
+  SendTo(app.peer.Get(), app::Join{3});
+  SendTo(app.peer.Get(), app::CreateWindow{1, "t", 100, 80, 64, 64, false});
+  SendTo(app.peer.Get(), app::NodeAdd{1, 5, 0, app::NodeKind::kBox, 0, 0});
+  app::SetBox box;
+  box.window = 1;
+  box.node = 5;
+  box.item.width = 20;
+  box.item.height = 20;
+  box.container.fill = "accent";
+  SendTo(app.peer.Get(), box);
+  SendTo(app.peer.Get(), app::Animate{1, 5, app::Property::kOpacity, "0", "255",
+                                      "200", app::Easing::kLinear, 0, true});
+  SendTo(app.peer.Get(), app::Commit{});
+  const int to_core = core.peer.Get();
+  // Each frame is shown and its buffer released, and the next comes by itself.
+  for (int frames = 0; frames < 3; ++frames) {
+    const auto frame = AwaitFrame(to_core);
+    Expect(frame.has_value(), "no frame " + std::to_string(frames));
+    if (!frame) {
+      break;
+    }
+    SendTo(to_core, worker::Release{frame->buffer});
+  }
+  app.peer.Reset();
+  Expect(Await<worker::AppGone>(to_core));
+  SendTo(to_core, worker::Close{1});
+  Expect(Await<worker::WindowGone>(to_core));
+  const int status = Wait(child);
+  Expect(status == 0, "the worker ended with " + std::to_string(status));
 }
 
 // Which of the worker's Unicode analyses gave a wrong answer, as a status, or 0
@@ -298,6 +382,8 @@ void TestFcntlRunsOnlyToReadAndAddSeals() {
 int main(int argc, char **argv) {
   TestFcntlRunsOnlyToReadAndAddSeals();
   TestTheUnicodeAnalysesRunUnderTheSandbox();
-  RunTreeCases(argc, argv, {TestASandboxedWorkerDrawsRedrawsRescalesAndEnds});
+  RunTreeCases(argc, argv,
+               {TestASandboxedWorkerDrawsRedrawsRescalesAndEnds,
+                TestASandboxedWorkerPacesAnAnimationWithItsClock});
   return check_status();
 }

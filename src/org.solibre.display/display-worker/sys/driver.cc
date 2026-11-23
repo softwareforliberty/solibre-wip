@@ -3,9 +3,12 @@
 #include <poll.h>
 #include <sys/types.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -32,6 +35,8 @@ constexpr std::string_view kPrefix = "display-worker: ";
 // for the app's, 1 for the core's.
 constexpr int kAppStatus = 2;
 constexpr int kCoreStatus = 1;
+
+constexpr std::int64_t kMicrosecondsPerMillisecond = 1000;
 
 // Waits until the descriptor has something to read or has ended.
 void WaitReadable(int fd) {
@@ -149,6 +154,26 @@ kit::UniqueFd Driver::TakeReconnect() {
 
 void Driver::OnReconnected() {
   worker_->OnReconnected();
+  Finish();
+}
+
+int Driver::WaitMs() {
+  const std::optional<std::int64_t> deadline = worker_->NextDeadline();
+  if (!deadline) {
+    return -1;
+  }
+  // Rounded up, so the wait never ends before the deadline.
+  const std::int64_t microseconds =
+      std::max<std::int64_t>(*deadline - output_->Now(), 0);
+  const std::int64_t milliseconds =
+      (microseconds + kMicrosecondsPerMillisecond - 1) /
+      kMicrosecondsPerMillisecond;
+  return static_cast<int>(
+      std::min<std::int64_t>(milliseconds, std::numeric_limits<int>::max()));
+}
+
+void Driver::OnTimeout() {
+  worker_->OnTime();
   Finish();
 }
 

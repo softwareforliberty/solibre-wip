@@ -14,13 +14,13 @@
 #include "app_session.h"
 #include "core_session.h"
 #include "drawing/theme.h"
-#include "layout.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
-#include "regions.h"
 #include "scene_tree.h"
+#include "text_layout.h"
 #include "unicode.h"
 #include "window_buffers.h"
+#include "window_scene.h"
 #include "worker_output.h"
 
 namespace solibre::display {
@@ -52,6 +52,15 @@ class Worker {
   /// A new core channel was accepted: its handshake starts (R33).
   void OnReconnected();
 
+  /// When the worker next has work with no message to wake it, in the
+  /// microseconds of `WorkerOutput::Now()`: the next frame of a window whose
+  /// transition or animation moves, and nothing when nothing does (R46). The
+  /// time may be past.
+  [[nodiscard]] std::optional<std::int64_t> NextDeadline();
+
+  /// The loop's wait ended at its deadline: the frames that are due.
+  void OnTime();
+
   /// Whether the first channel's theme is in use, so the loop may go on to
   /// its reconnect socket and the sandbox (R21).
   [[nodiscard]] bool Ready() const { return ready_; }
@@ -62,13 +71,15 @@ class Worker {
  private:
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
   // A plain record that the worker alone reads.
-  /// A window shown to the core: its two buffers, and whether it has changed
-  /// since the last frame sent.
+  /// A window shown to the core: its live model, its two buffers, and
+  /// whether a frame is waiting for a buffer to be drawn into.
   struct Shown {
+    WindowScene scene;
     WindowBuffers buffers;
     bool dirty = false;
-    /// The committed tree's layout, which is what is drawn.
-    Layout layout;
+    /// The microseconds the frame waiting took to resolve, which its
+    /// `draw-time` counts (R8).
+    std::int64_t resolve_cost = 0;
   };
   // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -96,8 +107,11 @@ class Worker {
   void OnClose(const protocol::worker::Close &close);
   void ToApp(const protocol::app::FromWorker &message);
   void Reshow(bool rescale);
-  void Redraw();
+  void Restyle();
+  void SetVariant(Variant variant);
+  [[nodiscard]] Styling Styled();
   void Flush();
+  void Prepare(WindowId id, Shown &shown);
   bool Draw(WindowId id, Shown &shown);
   void SendSynced();
   void CloseWindow(WindowId id);
@@ -106,7 +120,6 @@ class Worker {
   WorkerOutput *output_;
   UnicodeText *text_;
   SceneTrees trees_;
-  RegionTracker regions_;
   std::unique_ptr<AppSession> app_;
   std::unique_ptr<CoreSession> core_;
   Theme theme_;
@@ -114,6 +127,9 @@ class Worker {
   double scale_ = 1;
   bool ready_ = false;
   bool app_gone_ = false;
+  /// The text layouter of the current theme, shared by the windows; none
+  /// until the first theme.
+  std::unique_ptr<TextLayouter> layouter_;
   std::map<WindowId, Shown> shown_;
   std::optional<std::uint32_t> sync_;
 };

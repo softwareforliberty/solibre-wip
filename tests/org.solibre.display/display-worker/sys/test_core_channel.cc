@@ -224,6 +224,8 @@ class Recorder : public LoopHandler {
     }
   }
   void OnAppEnded() override { events.emplace_back("app ended"); }
+  int WaitMs() override { return -1; }
+  void OnTimeout() override { events.emplace_back("timeout"); }
   void OnChannelLost() override {
     events.emplace_back("lost");
     lost_fd = channel_.Fd();

@@ -1,6 +1,7 @@
 // The worker's event loop: an `epoll` over the app connection, the core
-// channel and the reconnect listener, with no timer, as the worker has no
-// deadline of its own (R21, R33). It alone adds and removes watches.
+// channel and the reconnect listener, with a timeout only to the
+// deadline its handler names, so that a worker with nothing moving never wakes
+// of itself (R21, R33, R46). It alone adds and removes watches.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_LOOP_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_LOOP_H_
 
@@ -38,6 +39,12 @@ class LoopHandler {
   virtual kit::UniqueFd TakeReconnect() = 0;
   /// The core's channel is the connection `TakeReconnect` gave.
   virtual void OnReconnected() = 0;
+  /// How many milliseconds the loop may wait for an event before it has work
+  /// of its own (R46), or -1 for as long as it takes. The loop asks before
+  /// each wait.
+  [[nodiscard]] virtual int WaitMs() = 0;
+  /// The wait ended with no event: the deadline has come.
+  virtual void OnTimeout() = 0;
 };
 
 /// Makes the `epoll` descriptor, which can't be made once sandboxed.

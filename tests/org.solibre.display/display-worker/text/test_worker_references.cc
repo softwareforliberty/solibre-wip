@@ -1,0 +1,366 @@
+// Covers: toolkit-demo R70, R69, R11, R12, R16, R18, R19, R43
+//
+// The worker's layout, text and animation against reference images, each an
+// offline match: flexbox rows and columns, a paragraph at three widths and
+// clipped with an ellipsis, seven scripts in the shipped fonts with the real
+// Unicode edge, and a transition at 0, 50% and 100% of its duration on a fake
+// clock. `make update-references` rewrites them.
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <set>
+#include <string>
+#include <utility>
+
+#include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
+#include "../../drawing/fixtures.h"
+#include "../../render/reference.h"
+#include "../../text/font_files.h"
+#include "core/scene_tree.h"
+#include "core/text_layout.h"
+#include "core/window_scene.h"
+#include "drawing/draw_list.h"
+#include "drawing/geometry.h"
+#include "drawing/theme.h"
+#include "protocol/app.h"
+#include "render/cpu_renderer.h"
+#include "sys/unicode.h"
+#include "text/fonts.h"
+
+// The numbers are the cases' sizes, boxes and times.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+using solibre::display::CpuRenderer;
+using solibre::display::DrawList;
+using solibre::display::Fonts;
+using solibre::display::PixelTarget;
+using solibre::display::Region;
+using solibre::display::SceneTrees;
+using solibre::display::Styling;
+using solibre::display::TextLayouter;
+using solibre::display::Theme;
+using solibre::display::Unicode;
+using solibre::display::WindowScene;
+using solibre::display::testing::Image;
+using solibre::display::testing::MatchesReference;
+using solibre::display::testing::MemoryFonts;
+using solibre::display::testing::ShippedTheme;
+using solibre::testing::Expect;
+namespace app = solibre::display::protocol::app;
+
+constexpr std::int64_t kMs = 1000;
+
+// What a node looks like, with the defaults of an unset property.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that each case fills in.
+struct Look {
+  app::Direction direction = app::Direction::kNone;
+  app::Justify justify = app::Justify::kStart;
+  app::Align align = app::Align::kStart;
+  std::string gap = "0";
+  std::string padding = "0";
+  std::string fill;
+  std::string border;
+  int x = 0;
+  int y = 0;
+  int width = -1;
+  int height = -1;
+  int grow = 0;
+  int shrink = 1;
+  app::AlignSelf self = app::AlignSelf::kAuto;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// A window of `width` by `height` units drawn with the shipped theme and
+// fonts at scale 1, with the real Unicode edge.
+class Window {
+ public:
+  Window(int width, int height)
+      : trees_(1),
+        theme_(ShippedTheme()),
+        files_(MemoryFonts::Vendored(theme_)),
+        fonts_(Open(theme_, files_)),
+        layouter_(fonts_, unicode_, 1) {
+    Expect(trees_.Apply(app::CreateWindow{1, "t", width, height, 64, 64, false})
+               .has_value());
+    (void)trees_.Commit();
+  }
+
+  void Box(std::uint32_t node, std::uint32_t parent, const Look &look) {
+    if (node != 0 && !Added(node)) {
+      Add(app::NodeAdd{1, node, parent, app::NodeKind::kBox, 0, 0});
+    }
+    app::SetBox box;
+    box.window = 1;
+    box.node = node;
+    box.item.x = look.x;
+    box.item.y = look.y;
+    box.item.width = look.width;
+    box.item.height = look.height;
+    box.item.grow = static_cast<std::uint16_t>(look.grow);
+    box.item.align_self = look.self;
+    box.container.fill = look.fill;
+    box.container.border = look.border;
+    box.container.border_width = look.border.empty() ? 0 : 1;
+    box.container.radius = "4";
+    box.container.padding_left = look.padding;
+    box.container.padding_top = look.padding;
+    box.container.padding_right = look.padding;
+    box.container.padding_bottom = look.padding;
+    box.direction = look.direction;
+    box.justify = look.justify;
+    box.align = look.align;
+    box.gap = look.gap;
+    Add(box);
+  }
+
+  void Text(std::uint32_t node, std::uint32_t parent, const std::string &text,
+            const Look &look, app::TextWrap wrap = app::TextWrap::kWords,
+            int max_lines = 0, app::Overflow overflow = app::Overflow::kClip,
+            app::TextAlign align = app::TextAlign::kStart) {
+    Add(app::NodeAdd{1, node, parent, app::NodeKind::kText, 0, 0});
+    app::SetText set;
+    set.window = 1;
+    set.node = node;
+    set.item.x = look.x;
+    set.item.y = look.y;
+    set.item.width = look.width;
+    set.item.height = look.height;
+    set.item.shrink = static_cast<std::uint16_t>(look.shrink);
+    set.text = text;
+    set.colour = "text.body";
+    set.wrap = wrap;
+    set.max_lines = static_cast<std::uint16_t>(max_lines);
+    set.overflow = overflow;
+    set.align = align;
+    Add(set);
+  }
+
+  // Commits at `now`, telling the scene (made on the first commit).
+  void Commit(std::int64_t now = 0) {
+    const solibre::display::CommitResult result = trees_.Commit();
+    const solibre::display::ChangedWindow none;
+    const auto &tree = trees_.Committed(1)->tree;
+    if (scene_ == nullptr) {
+      scene_ = std::make_unique<WindowScene>(1, tree);
+    }
+    scene_->OnCommit(tree,
+                     result.changed.empty() ? none : result.changed.front(),
+                     now, Style());
+  }
+
+  // The window drawn whole at `now`.
+  [[nodiscard]] Image Drawn(std::int64_t now = 0) {
+    Commit(now);
+    const Region damage = scene_->Frame(now, Style());
+    (void)damage;
+    const auto &content = scene_->Shown().content;
+    Image image(content.width, content.height, 0);
+    DrawList list;
+    scene_->Draw(list, Region(content));
+    CpuRenderer renderer;
+    PixelTarget target = image.Target();
+    renderer.Render(list, Region(content), target);
+    return image;
+  }
+
+  [[nodiscard]] SceneTrees &Trees() { return trees_; }
+
+ private:
+  template <typename Message>
+  void Add(Message message) {
+    if constexpr (requires { message.node; }) {
+      seen_.insert(message.node);
+    }
+    Expect(trees_.Apply(std::move(message)).has_value());
+  }
+  [[nodiscard]] bool Added(std::uint32_t node) const {
+    return seen_.contains(node);
+  }
+  Styling Style() { return {&theme_, &layouter_}; }
+
+  static Fonts Open(const Theme &theme, MemoryFonts &files) {
+    auto fonts = Fonts::Load(theme, 1, files);
+    Expect(fonts.has_value());
+    return std::move(*fonts);
+  }
+
+  SceneTrees trees_;
+  Theme theme_;
+  MemoryFonts files_;
+  Fonts fonts_;
+  Unicode unicode_;
+  TextLayouter layouter_;
+  std::unique_ptr<WindowScene> scene_;
+  std::set<std::uint32_t> seen_;
+};
+
+Look Row(app::Justify justify, app::Align align) {
+  Look look;
+  look.direction = app::Direction::kRow;
+  look.justify = justify;
+  look.align = align;
+  look.gap = "8";
+  look.padding = "8";
+  look.fill = "card.fill";
+  look.border = "line";
+  look.height = 64;
+  return look;
+}
+
+// Rows and columns of fixed and growing boxes with each justify, align, gap
+// and padding.
+void TestTheLayoutCaseMatchesItsReference() {
+  Window window(640, 400);
+  Look root;
+  root.direction = app::Direction::kColumn;
+  root.align = app::Align::kStretch;
+  root.gap = "12";
+  root.padding = "16";
+  window.Box(0, 0, root);
+  const std::array justifies{app::Justify::kStart, app::Justify::kCentre,
+                             app::Justify::kEnd, app::Justify::kSpaceBetween};
+  const std::array aligns{app::Align::kStart, app::Align::kCentre,
+                          app::Align::kEnd, app::Align::kStretch};
+  const std::array<const char *, 3> colours{"accent", "button.fill", "line"};
+  std::uint32_t node = 1;
+  for (std::size_t i = 0; i < 4; ++i) {
+    const std::uint32_t row = node++;
+    window.Box(row, 0, Row(justifies.at(i), aligns.at(i)));
+    for (int box = 0; box < 3; ++box) {
+      Look item;
+      item.width = box == 1 && i == 0 ? 0 : 60 + (box * 30);
+      item.height = i == 3 ? -1 : 24 + (box * 8);
+      item.grow = box == 1 && i == 0 ? 1 : 0;
+      item.fill = colours.at(static_cast<std::size_t>(box));
+      window.Box(node++, row, item);
+    }
+  }
+  Expect(MatchesReference("layout", window.Drawn()));
+}
+
+const char *const kParagraph =
+    "The quick brown fox jumps over the lazy dog, and then it does so again "
+    "until the line has to wrap.";
+
+// The demo's paragraph at 400, 240 and 120 units wide, and with two lines and
+// an ellipsis.
+void TestTheTextWrapCaseMatchesItsReference() {
+  Window window(480, 320);
+  Look root;
+  root.direction = app::Direction::kColumn;
+  root.gap = "4";
+  root.padding = "6";
+  window.Box(0, 0, root);
+  std::uint32_t node = 1;
+  const std::array widths{400, 240, 160, 240};
+  for (std::size_t i = 0; i < widths.size(); ++i) {
+    Look look;
+    look.width = widths.at(i);
+    look.shrink = 0;
+    window.Text(node++, 0, kParagraph, look, app::TextWrap::kWords,
+                i == 3 ? 2 : 0,
+                i == 3 ? app::Overflow::kEllipsis : app::Overflow::kClip);
+  }
+  Expect(MatchesReference("text-wrap", window.Drawn()));
+}
+
+// Seven scripts, each line in the font that has its letters, and a
+// right-to-left paragraph aligned to the start.
+void TestTheTextScriptsCaseMatchesItsReference() {
+  Window window(480, 200);
+  Look root;
+  root.direction = app::Direction::kRow;
+  root.gap = "16";
+  root.padding = "10";
+  window.Box(0, 0, root);
+  Look column;
+  column.direction = app::Direction::kColumn;
+  column.gap = "6";
+  window.Box(1, 0, column);
+  window.Box(2, 0, column);
+  const std::array<const char *, 4> left{
+      "Latin: Hello, world",
+      "Greek: \xCE\x93\xCE\xB5\xCE\xB9\xCE\xB1 \xCF\x83\xCE\xBF\xCF\x85",
+      "Cyrillic: \xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82",
+      "Thai: "
+      "\xE0\xB8\xAA\xE0\xB8\xA7\xE0\xB8\xB1\xE0\xB8\xAA\xE0\xB8\x94\xE0\xB8"
+      "\xB5"};
+  std::uint32_t node = 3;
+  for (const char *line : left) {
+    window.Text(node++, 1, line, {}, app::TextWrap::kNone);
+  }
+  window.Text(node++, 2,
+              "Arabic: \xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7 "
+              "\xD8\xA8\xD8\xA7\xD9\x84\xD8\xB9\xD8\xA7\xD9\x84\xD9\x85",
+              {}, app::TextWrap::kNone);
+  window.Text(node++, 2,
+              "Hebrew: \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D "
+              "\xD7\xA2\xD7\x95\xD7\x9C\xD7\x9D",
+              {}, app::TextWrap::kNone);
+  window.Text(node++, 2,
+              "Devanagari: "
+              "\xE0\xA4\xA8\xE0\xA4\xAE\xE0\xA4\xB8\xE0\xA5\x8D\xE0\xA4\xA4\xE0"
+              "\xA5\x87",
+              {}, app::TextWrap::kNone);
+  Look paragraph;
+  paragraph.width = 200;
+  window.Text(
+      node++, 2,
+      "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D \xD7\xA2\xD7\x95\xD7\x9C\xD7\x9D "
+      "\xD7\x9E\xD7\x94 \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9E\xD7\x9A "
+      "\xD7\x94\xD7\x99\xD7\x95\xD7\x9D \xD7\x95\xD7\x9E\xD7\x94 "
+      "\xD7\xA7\xD7\x95\xD7\xA8\xD7\x94",
+      paragraph, app::TextWrap::kWords);
+  Expect(MatchesReference("text-scripts", window.Drawn()));
+}
+
+// A fill's transition on a fake clock: three boxes changed at different times
+// are, at one time, at 100%, 50% and 0% of their transitions.
+void TestTheAnimationCaseMatchesItsReference() {
+  Window window(320, 120);
+  window.Box(0, 0, {});
+  for (std::uint32_t node = 1; node <= 3; ++node) {
+    Look box;
+    box.x = 10 + static_cast<int>(node - 1) * 104;
+    box.y = 10;
+    box.width = 96;
+    box.height = 100;
+    box.fill = "#e04040";
+    window.Box(node, 0, box);
+    Expect(window.Trees()
+               .Apply(app::SetTransition{1, node, app::Property::kFill, "1000",
+                                         app::Easing::kLinear})
+               .has_value());
+  }
+  window.Commit(0);
+  const auto change = [&](std::uint32_t node, std::int64_t at) {
+    Look box;
+    box.x = 10 + static_cast<int>(node - 1) * 104;
+    box.y = 10;
+    box.width = 96;
+    box.height = 100;
+    box.fill = "#4060e0";
+    window.Box(node, 0, box);
+    window.Commit(at);
+  };
+  // Box 3 changes at 0, box 2 at 500 ms, box 1 at 1,000 ms; all drawn at 1,000.
+  change(3, 0);
+  change(2, 500 * kMs);
+  change(1, 1000 * kMs);
+  Expect(MatchesReference("animation", window.Drawn(1000 * kMs)));
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestTheLayoutCaseMatchesItsReference();
+  TestTheTextWrapCaseMatchesItsReference();
+  TestTheTextScriptsCaseMatchesItsReference();
+  TestTheAnimationCaseMatchesItsReference();
+  return check_status();
+}

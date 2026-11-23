@@ -1074,6 +1074,12 @@ std::vector<NodeChange> ChangesOf(const Tree &was, const Tree &is,
       change.structure = true;
       change.layout = true;
       change.paint = true;
+      // An animation added with its node starts at this commit.
+      if (after != nullptr) {
+        for (const auto &entry : after->animations) {
+          change.started.push_back(entry.first);
+        }
+      }
       changes.push_back(change);
       continue;
     }

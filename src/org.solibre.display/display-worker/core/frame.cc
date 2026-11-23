@@ -1,0 +1,302 @@
+#include "frame.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+#include "drawing/colour.h"
+#include "drawing/geometry.h"
+#include "drawing/theme.h"
+#include "layout.h"
+#include "protocol/app.h"
+#include "scene/values.h"
+#include "scene_tree.h"
+#include "text_layout.h"
+#include "tokens.h"
+
+namespace solibre::display {
+namespace {
+
+using protocol::app::NodeKind;
+using protocol::app::Property;
+
+/// Device pixels never leave this range, so no sum or difference of two of
+/// them can overflow an `int`.
+constexpr double kLimit = 16777216.0;  // 2^24
+constexpr double kHalf = 0.5;
+constexpr unsigned kOpaqueScale = 255;
+
+// A length in device pixels held in the range, whatever it was.
+double Clamped(double value) {
+  return std::isnan(value) ? 0.0 : std::clamp(value, -kLimit, kLimit);
+}
+
+// The one conversion from a length to whole pixels: saturating, and rounding
+// to the nearest, halves up.
+int Saturate(double value) {
+  return static_cast<int>(std::floor(Clamped(value) + kHalf));
+}
+
+PixelRect DeviceOf(const RectF &box, double scale) {
+  const int left = Saturate(box.x * scale);
+  const int top = Saturate(box.y * scale);
+  const int right = Saturate((box.x + box.width) * scale);
+  const int bottom = Saturate((box.y + box.height) * scale);
+  return {left, top, std::max(0, right - left), std::max(0, bottom - top)};
+}
+
+std::uint8_t Scaled(unsigned value, unsigned by) {
+  return static_cast<std::uint8_t>((value * by + kOpaqueScale / 2) /
+                                   kOpaqueScale);
+}
+
+Colour WithOpacity(Colour colour, std::uint8_t opacity) {
+  colour.alpha = Scaled(colour.alpha, opacity);
+  return colour;
+}
+
+// The container a node draws and pads, if its kind is one.
+const Container *ContainerOf(const Node &node) {
+  const Container *container = nullptr;
+  std::visit(
+      [&](const auto &props) {
+        if constexpr (requires { props.container; }) {
+          container = &props.container;
+        }
+      },
+      node.props);
+  return container;
+}
+
+// Whether a node's children are always clipped to its box.
+bool AlwaysClips(const Node &node) {
+  return node.kind == NodeKind::kScroll || node.kind == NodeKind::kList ||
+         node.kind == NodeKind::kField;
+}
+
+bool IsFrame(NodeId id, const Node &node) {
+  return id == 0 || node.kind == NodeKind::kScroll ||
+         node.kind == NodeKind::kList;
+}
+
+// Resolves the nodes of one frame, in tree order, so that a node's parent is
+// resolved before it.
+class Resolver {
+ public:
+  explicit Resolver(const FrameInputs &inputs)
+      : inputs_(&inputs), scale_(inputs.text->Scale()) {}
+
+  void Run(ResolvedFrame &frame) {
+    const std::vector<Placement> &entries = inputs_->layout->Entries();
+    frame.content = DeviceOf(entries.front().box, scale_);
+    frame.scale = scale_;
+    Colour background =
+        ResolveColour(*inputs_->theme, inputs_->variant, "window.background");
+    background.alpha = kOpaque;
+    frame.background = background;
+    frame.nodes.resize(entries.size());
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+      frame.nodes.at(i) = ResolvedNode{};
+      ResolveOne(entries.at(i), frame, frame.nodes.at(i));
+    }
+  }
+
+ private:
+  void ResolveOne(const Placement &entry, const ResolvedFrame &frame,
+                  ResolvedNode &out) {
+    const Node &node = *inputs_->tree->Find(entry.id);
+    out.id = entry.id;
+    out.kind = node.kind;
+    out.parent = entry.parent;
+    PointF base;
+    PixelRect clip = frame.content;
+    unsigned opacity = kOpaqueScale;
+    PointF shift;
+    if (entry.id != 0) {
+      const ResolvedNode &parent = frame.nodes.at(entry.parent);
+      base = parent.child_base;
+      clip = parent.child_clip;
+      opacity = Scaled(parent.child_opacity, OpacityOf(entry.id, node));
+      shift = OffsetOf(entry, node);
+    }
+    out.opacity = static_cast<std::uint8_t>(opacity);
+    out.box = {base.x + entry.box.x + shift.x, base.y + entry.box.y + shift.y,
+               entry.box.width, entry.box.height};
+    out.device = DeviceOf(out.box, scale_);
+    out.clip = clip;
+    out.visible = Intersect(out.device, clip);
+    out.child_opacity = out.opacity;
+    out.child_base = IsFrame(entry.id, node)
+                         ? PointF{out.box.x, out.box.y}
+                         : PointF{base.x + shift.x, base.y + shift.y};
+    out.child_clip = clip;
+    if (const Container *container = ContainerOf(node)) {
+      ResolveContainer(*container, node, out);
+    }
+    if (const auto *button = std::get_if<ButtonProps>(&node.props)) {
+      out.enabled = button->enabled;
+    } else if (const auto *field = std::get_if<FieldProps>(&node.props)) {
+      out.enabled = field->enabled;
+    }
+    if (out.visible.Empty()) {
+      return;
+    }
+    if (const auto *text = std::get_if<TextProps>(&node.props)) {
+      ResolveText(*text, out);
+    } else if (const auto *field = std::get_if<FieldProps>(&node.props)) {
+      ResolveField(*field, out);
+    } else if (const auto *surface = std::get_if<SurfaceProps>(&node.props)) {
+      out.pixels = surface->pixels;
+      out.pixel_width = surface->pixel_width;
+      out.pixel_height = surface->pixel_height;
+    }
+  }
+
+  // The opacity a node shows: its own, or what a motion gives it.
+  [[nodiscard]] unsigned OpacityOf(NodeId id, const Node &node) const {
+    const double committed = node.item.opacity;
+    const std::optional<double> moving =
+        inputs_->motion == nullptr
+            ? std::nullopt
+            : inputs_->motion->Shown(id, Property::kOpacity, committed,
+                                     inputs_->now);
+    return static_cast<unsigned>(
+        std::clamp(std::floor(moving.value_or(committed) + kHalf), 0.0,
+                   static_cast<double>(kFullOpacity)));
+  }
+
+  // The offsets a node shows, in units: its own resolved against what they
+  // are a share of, or where a motion has them.
+  [[nodiscard]] PointF OffsetOf(const Placement &entry,
+                                const Node &node) const {
+    const scene::OffsetPair committed{node.item.offset_x, node.item.offset_y};
+    if (inputs_->motion != nullptr) {
+      if (const auto moving =
+              inputs_->motion->Shown(entry.id, Property::kOffset, committed,
+                                     entry.basis, inputs_->now)) {
+        return *moving;
+      }
+    }
+    return {ResolveOffset(committed.x, entry.basis.width),
+            ResolveOffset(committed.y, entry.basis.height)};
+  }
+
+  // A colour property as it is shown: the committed colour resolved, or where
+  // a motion has it.
+  [[nodiscard]] Colour ColourOf(NodeId id, Property property,
+                                std::string_view role) const {
+    const Colour committed =
+        ResolveColour(*inputs_->theme, inputs_->variant, role);
+    if (inputs_->motion == nullptr) {
+      return committed;
+    }
+    return inputs_->motion
+        ->Shown(id, property, committed, inputs_->now,
+                {inputs_->theme, inputs_->variant})
+        .value_or(committed);
+  }
+
+  void ResolveContainer(const Container &container, const Node &node,
+                        ResolvedNode &out) const {
+    const Theme &theme = *inputs_->theme;
+    out.fill = WithOpacity(ColourOf(out.id, Property::kFill, container.fill),
+                           out.opacity);
+    out.border = WithOpacity(
+        ColourOf(out.id, Property::kBorder, container.border), out.opacity);
+    out.radius = ResolveRadius(theme, container.radius) * scale_;
+    out.border_width = container.border_width * scale_;
+    if (container.clip || AlwaysClips(node)) {
+      out.child_clip = Intersect(out.clip, out.device);
+    }
+  }
+
+  void ResolveText(const TextProps &props, ResolvedNode &out) const {
+    out.colour = WithOpacity(ColourOf(out.id, Property::kColour, props.colour),
+                             out.opacity);
+    if (props.text.empty() || out.colour.alpha == 0) {
+      return;
+    }
+    const double width = out.box.width * scale_;
+    out.text = inputs_->text->Lay(TextSpecOf(*inputs_->theme, props), width);
+    out.text_origin = Centred(out.box.x * scale_, out.box.y * scale_,
+                              out.box.height * scale_, *out.text);
+  }
+
+  void ResolveField(const FieldProps &props, ResolvedNode &out) const {
+    const Container &container = props.container;
+    const Theme &theme = *inputs_->theme;
+    const bool placeholder = props.text.empty();
+    const std::string_view role = placeholder
+                                      ? std::string_view("field.placeholder")
+                                      : std::string_view(props.colour);
+    out.colour =
+        WithOpacity(placeholder ? ResolveColour(theme, inputs_->variant, role)
+                                : ColourOf(out.id, Property::kColour, role),
+                    out.opacity);
+    if ((placeholder && props.placeholder.empty()) || out.colour.alpha == 0) {
+      return;
+    }
+    const double left = ResolveSpacing(theme, container.padding.left);
+    const double right = ResolveSpacing(theme, container.padding.right);
+    const double top = ResolveSpacing(theme, container.padding.top);
+    const double bottom = ResolveSpacing(theme, container.padding.bottom);
+    const double width = std::max(0.0, out.box.width - left - right);
+    const double height = std::max(0.0, out.box.height - top - bottom);
+    out.text = inputs_->text->Lay(FieldSpecOf(theme, props, placeholder),
+                                  width * scale_);
+    out.text_origin =
+        Centred((out.box.x + left) * scale_, (out.box.y + top) * scale_,
+                height * scale_, *out.text);
+  }
+
+  // Where a text's top-left is when its lines are centred on `height`, or
+  // start at the top when they are taller.
+  static PointF Centred(double x, double y, double height,
+                        const TextLayout &text) {
+    return {Clamped(x),
+            Clamped(y + std::max(0.0, (height - text.height) * kHalf))};
+  }
+
+  const FrameInputs *inputs_;
+  double scale_;
+};
+
+}  // namespace
+
+void ResolveFrame(const FrameInputs &inputs, ResolvedFrame &frame) {
+  Resolver(inputs).Run(frame);
+}
+
+Region Diff(const ResolvedFrame &previous, const ResolvedFrame &next) {
+  Region damage;
+  if (previous.content != next.content ||
+      previous.background != next.background) {
+    damage.Add(previous.content);
+    damage.Add(next.content);
+    return damage;
+  }
+  const std::size_t common = std::min(previous.nodes.size(), next.nodes.size());
+  for (std::size_t i = 0; i < common; ++i) {
+    const ResolvedNode &was = previous.nodes.at(i);
+    const ResolvedNode &is = next.nodes.at(i);
+    if (!(was == is)) {
+      damage.Add(was.visible);
+      damage.Add(is.visible);
+    }
+  }
+  for (std::size_t i = common; i < previous.nodes.size(); ++i) {
+    damage.Add(previous.nodes.at(i).visible);
+  }
+  for (std::size_t i = common; i < next.nodes.size(); ++i) {
+    damage.Add(next.nodes.at(i).visible);
+  }
+  return damage;
+}
+
+}  // namespace solibre::display

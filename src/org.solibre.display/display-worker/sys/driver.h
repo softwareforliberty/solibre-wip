@@ -49,6 +49,8 @@ class Driver final : public LoopHandler {
   void OnChannelLost() override;
   kit::UniqueFd TakeReconnect() override;
   void OnReconnected() override;
+  int WaitMs() override;
+  void OnTimeout() override;
 
  private:
   void Finish();

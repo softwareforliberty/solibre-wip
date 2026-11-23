@@ -940,7 +940,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     REFERENCES_NEW  := $(OBJ)/references-new
     REFERENCES_TEST := $(OBJ)/tests/references
     REFERENCES_PROGRAMS := display-render/test_cpu_renderer \
-        worker-render/test_worker_render
+        worker-render/test_worker_render worker-text/test_worker_references
 
     .PHONY: _update-references
     _update-references: _libcxx-native _harfbuzz-native

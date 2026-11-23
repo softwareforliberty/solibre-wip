@@ -1,0 +1,475 @@
+// Covers: toolkit-demo R11, R46, R8
+//
+// One window's live model: it lays its committed tree out and resolves it
+// into the frame that is drawn, only when its tree, its size, its variant or
+// its theme changed; its damage is the difference from the frame before, and
+// a window with nothing changed wants no frame.
+#include "core/window_scene.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <set>
+#include <string>
+
+#include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
+#include "../../drawing/fixtures.h"
+#include "core/layout.h"
+#include "core/scene_tree.h"
+#include "core/text_layout.h"
+#include "drawing/draw_list.h"
+#include "drawing/geometry.h"
+#include "drawing/theme.h"
+#include "protocol/app.h"
+#include "protocol/worker.h"
+#include "rule_unicode.h"
+
+// The numbers are the cases' boxes and sizes.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+using solibre::display::DrawList;
+using solibre::display::PixelRect;
+using solibre::display::Region;
+using solibre::display::SceneTrees;
+using solibre::display::SizeD;
+using solibre::display::Styling;
+using solibre::display::TextLayouter;
+using solibre::display::Theme;
+using solibre::display::Variant;
+using solibre::display::WindowScene;
+using solibre::display::testing::FakeShaper;
+using solibre::display::testing::RuleUnicode;
+using solibre::display::testing::SampleTheme;
+using solibre::testing::Expect;
+namespace app = solibre::display::protocol::app;
+
+constexpr std::int64_t kNow = 1000;
+constexpr std::int64_t kMs = 1000;
+
+// Window 1 of 100 by 80 and the scene over its committed tree.
+class Rig {
+ public:
+  Rig()
+      : trees_(1),
+        layouter_(shaper_, unicode_, 1),
+        theme_(SampleTheme()),
+        styling_{&theme_, &layouter_} {
+    Expect(trees_.Apply(app::CreateWindow{1, "t", 100, 80, 64, 64, false})
+               .has_value());
+    (void)trees_.Commit();
+    scene_ = std::make_unique<WindowScene>(1, trees_.Committed(1)->tree);
+  }
+
+  // A box at (x, y) of 10 by 10, or a change to it.
+  void Box(std::uint32_t node, int x, int y, const std::string &padding = "") {
+    if (node != 0 && !added_.contains(node)) {
+      Expect(trees_.Apply(app::NodeAdd{1, node, 0, app::NodeKind::kBox, 0, 0})
+                 .has_value());
+      added_.insert(node);
+    }
+    app::SetBox box;
+    box.window = 1;
+    box.node = node;
+    box.item.x = x;
+    box.item.y = y;
+    box.item.width = 10;
+    box.item.height = 10;
+    box.container.fill = "card.fill";
+    box.container.padding_left = padding;
+    Expect(trees_.Apply(box).has_value());
+  }
+
+  // Commits what the app changed and tells the scene.
+  void Commit(std::int64_t now = kNow) {
+    const solibre::display::CommitResult result = trees_.Commit();
+    const solibre::display::ChangedWindow none;
+    scene_->OnCommit(trees_.Committed(1)->tree,
+                     result.changed.empty() ? none : result.changed.front(),
+                     now, styling_);
+  }
+
+  [[nodiscard]] Region Frame(std::int64_t now = kNow) {
+    return scene_->Frame(now, styling_);
+  }
+
+  // From now on the scene is styled by a theme whose `pad` token is 30.
+  void UseWiderTheme() {
+    wider_ = SampleTheme();
+    wider_.spacings["pad"] = 30;
+    styling_.theme = &wider_;
+  }
+  [[nodiscard]] SceneTrees &Trees() { return trees_; }
+  [[nodiscard]] std::size_t RunCount() const {
+    return shaper_.RunCalls().size();
+  }
+
+  [[nodiscard]] WindowScene &Scene() { return *scene_; }
+
+ private:
+  SceneTrees trees_;
+  FakeShaper shaper_;
+  RuleUnicode unicode_;
+  TextLayouter layouter_;
+  Theme theme_;
+  Theme wider_;
+  Styling styling_;
+  std::unique_ptr<WindowScene> scene_;
+  std::set<std::uint32_t> added_;
+};
+
+solibre::display::RectF BoxOf(Rig &rig, std::uint32_t node) {
+  return rig.Scene().Laid().Box(node).value_or(solibre::display::RectF{});
+}
+
+void TestANewSceneWantsItsFirstFrameWhichDamagesTheWholeBuffer() {
+  Rig rig;
+  Expect(rig.Scene().WantsFrame(kNow));
+  const Region damage = rig.Frame();
+  Expect(damage.Covers(PixelRect{0, 0, 100, 80}));
+  Expect(damage.Area() == std::int64_t{100} * 80);
+  Expect(!rig.Scene().WantsFrame(kNow));
+}
+
+void TestANewFrameIsWantedByACommitAndDamagesWhatItChanged() {
+  Rig rig;
+  rig.Box(5, 10, 10);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Box(5, 30, 10);
+  rig.Commit();
+  Expect(rig.Scene().WantsFrame(kNow));
+  const Region damage = rig.Frame();
+  Expect(damage.Covers(PixelRect{10, 10, 10, 10}));
+  Expect(damage.Covers(PixelRect{30, 10, 10, 10}));
+  Expect(damage.Area() == 200);
+  Expect(!rig.Scene().WantsFrame(kNow));
+}
+
+void TestACommitThatChangesNothingDamagesNothing() {
+  Rig rig;
+  rig.Box(5, 10, 10);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Commit();
+  Expect(rig.Frame().Empty());
+}
+
+void TestAVariantWantsAFrameAndDamagesTheWholeBuffer() {
+  Rig rig;
+  rig.Box(5, 10, 10);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().SetVariant(Variant::kDark);
+  Expect(rig.Scene().WantsFrame(kNow));
+  Expect(rig.Frame().Covers(PixelRect{0, 0, 100, 80}));
+  // The same variant again changes nothing.
+  rig.Scene().SetVariant(Variant::kDark);
+  Expect(!rig.Scene().WantsFrame(kNow));
+}
+
+void TestAResizeLaysTheTreeOutAgainInTheNewContentBox() {
+  Rig rig;
+  rig.Box(0, 0, 0);
+  (void)rig.Frame();
+  rig.Scene().Resize(SizeD{200, 160});
+  Expect(rig.Scene().WantsFrame(kNow));
+  const Region damage = rig.Frame();
+  Expect(damage.Covers(PixelRect{0, 0, 200, 160}));
+  Expect(BoxOf(rig, 0).width == 200);
+  Expect(rig.Scene().Shown().content == (PixelRect{0, 0, 200, 160}));
+}
+
+void TestATreeIsLaidOutAgainWhenTheThemeChangesItsTokens() {
+  Rig rig;
+  rig.Box(5, 10, 10, "card.padding");
+  Expect(rig.Trees()
+             .Apply(app::NodeAdd{1, 6, 5, app::NodeKind::kRegion, 0, 0})
+             .has_value());
+  Expect(rig.Trees().Apply(app::SetRegion{1, 6, {}}).has_value());
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(BoxOf(rig, 6).x == 34);
+  rig.UseWiderTheme();
+  rig.Scene().Restyle();
+  Expect(rig.Scene().WantsFrame(kNow));
+  (void)rig.Frame();
+  Expect(BoxOf(rig, 6).x == 40);
+}
+
+void TestARestyledSceneWantsAFrameAndShowsTheNewLayoutersTexts() {
+  Rig rig;
+  rig.Box(5, 10, 10);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().Restyle();
+  Expect(rig.Scene().WantsFrame(kNow));
+  (void)rig.Frame();
+  Expect(!rig.Scene().WantsFrame(kNow));
+}
+
+void TestTheSceneDrawsOnlyWhatMeetsTheRegionItIsGiven() {
+  Rig rig;
+  rig.Box(5, 10, 10);
+  rig.Box(6, 60, 60);
+  rig.Commit();
+  (void)rig.Frame();
+  DrawList whole;
+  rig.Scene().Draw(whole, Region(PixelRect{0, 0, 100, 80}));
+  Expect(whole.size() == 3);
+  DrawList part;
+  rig.Scene().Draw(part, Region(PixelRect{0, 0, 20, 20}));
+  Expect(part.size() == 2);
+}
+
+void TestTheLastFrameIsTheOneTheSceneShows() {
+  Rig rig;
+  rig.Box(5, 10, 10);
+  rig.Commit();
+  Expect(rig.Scene().Shown().nodes.empty());
+  (void)rig.Frame();
+  Expect(rig.Scene().Shown().nodes.size() == 2);
+}
+
+// A box of 20 by 10 whose opacity animates from 0 to 100 over 100 ms.
+void AnimateOpacity(Rig &rig, std::uint32_t node) {
+  rig.Box(node, 10, 10);
+  Expect(rig.Trees()
+             .Apply(app::Animate{1, node, app::Property::kOpacity, "0", "100",
+                                 "100", app::Easing::kLinear, 1, false})
+             .has_value());
+}
+
+void TestASceneWithAnAnimationWantsAFrameUntilItsEndIsShown() {
+  Rig rig;
+  AnimateOpacity(rig, 5);
+  rig.Commit(kNow);
+  Expect(rig.Scene().Animating(kNow));
+  (void)rig.Frame(kNow);
+  Expect(rig.Scene().WantsFrame(kNow + 10 * kMs));
+  (void)rig.Frame(kNow + 50 * kMs);
+  Expect(rig.Scene().Shown().nodes.at(1).opacity == 50);
+  // Past its end the last frame shows the committed opacity.
+  Expect(rig.Scene().WantsFrame(kNow + 200 * kMs));
+  const Region last = rig.Frame(kNow + 200 * kMs);
+  Expect(rig.Scene().Shown().nodes.at(1).opacity == 255);
+  Expect(last.Covers(PixelRect{10, 10, 10, 10}));
+  Expect(!rig.Scene().WantsFrame(kNow + 300 * kMs));
+  Expect(!rig.Scene().Animating(kNow + 300 * kMs));
+  const auto ended = rig.Scene().TakeEnded();
+  Expect(ended.size() == 1 && ended.at(0).node == 5);
+  Expect(rig.Scene().TakeEnded().empty());
+}
+
+void TestAPercentageOffsetAnimationFollowsAResizeWithNoCommit() {
+  Rig rig;
+  rig.Box(5, 0, 0);
+  Expect(rig.Trees()
+             .Apply(app::Animate{1, 5, app::Property::kOffset, "0% 0", "50% 0",
+                                 "1000", app::Easing::kLinear, 1, false})
+             .has_value());
+  rig.Commit(kNow);
+  (void)rig.Frame(kNow + 500 * kMs);
+  // Halfway to 50% of 100.
+  Expect(rig.Scene().Shown().nodes.at(1).box.x == 25);
+  rig.Scene().Resize(SizeD{200, 80});
+  (void)rig.Frame(kNow + 500 * kMs);
+  Expect(rig.Scene().Shown().nodes.at(1).box.x == 50);
+}
+
+// `ProgressBar`: a row that stretches, holding a bar of grow 3 and a gap of
+// grow 7, the bar's offset animated from 0% to 70% and back for ever.
+void ExpectTheBarEndsEachRunOnTheTracksRightEdge(int width) {
+  Rig rig;
+  rig.Box(0, 0, 0);
+  rig.Scene().Resize(SizeD{static_cast<double>(width), 80});
+  app::SetBox track;
+  track.window = 1;
+  track.node = 0;
+  track.direction = app::Direction::kRow;
+  track.align = app::Align::kStretch;
+  Expect(rig.Trees().Apply(track).has_value());
+  for (std::uint32_t node = 1; node <= 2; ++node) {
+    Expect(rig.Trees()
+               .Apply(app::NodeAdd{1, node, 0, app::NodeKind::kBox, 0, 0})
+               .has_value());
+    app::SetBox part;
+    part.window = 1;
+    part.node = node;
+    part.item.width = 0;
+    part.item.grow = node == 1 ? 3 : 7;
+    Expect(rig.Trees().Apply(part).has_value());
+  }
+  Expect(rig.Trees()
+             .Apply(app::Animate{1, 1, app::Property::kOffset, "0% 0", "70% 0",
+                                 "1200", app::Easing::kEaseInOut, 0, true})
+             .has_value());
+  rig.Commit(kNow);
+  for (const std::int64_t run : {1, 2, 3}) {
+    (void)rig.Frame(kNow + run * 1200 * kMs);
+    const auto &bar = rig.Scene().Shown().nodes.at(1);
+    // Odd runs end at 70%, with the bar's right edge on the track's; even
+    // ones at the start.
+    const double right = bar.box.x + bar.box.width;
+    Expect(right == (run % 2 == 1 ? width : width * 0.3));
+  }
+}
+
+void TestTheProgressBarEndsEachRunOnTheTracksRightEdgeAtBothSizes() {
+  ExpectTheBarEndsEachRunOnTheTracksRightEdge(560);
+  ExpectTheBarEndsEachRunOnTheTracksRightEdge(360);
+}
+
+// Covers: toolkit-demo R21: the scene's pointer reads the frame it shows, and
+// what it gives the app waits for `TakeEvents`; a hover wants a frame.
+void TestAPointerEventAgainstTheShownFrameGivesTheAppItsRegionEvents() {
+  Rig rig;
+  Expect(rig.Trees()
+             .Apply(app::NodeAdd{1, 5, 0, app::NodeKind::kRegion, 0, 0})
+             .has_value());
+  app::SetRegion region;
+  region.window = 1;
+  region.node = 5;
+  region.item.x = 10;
+  region.item.y = 10;
+  region.item.width = 20;
+  region.item.height = 20;
+  Expect(rig.Trees().Apply(region).has_value());
+  rig.Commit();
+  (void)rig.Frame();
+  const solibre::display::protocol::worker::Pointer press{
+      1, solibre::display::protocol::worker::PointerKind::kPress,
+      solibre::display::protocol::worker::Button::kLeft, 15 * 256, 15 * 256};
+  rig.Scene().OnPointer(press);
+  const auto events = rig.Scene().TakeEvents();
+  Expect(events.size() == 1 && events.at(0).region == 5 &&
+         events.at(0).window == 1);
+  Expect(rig.Scene().TakeEvents().empty());
+  Expect(!rig.Scene().WantsFrame(kNow));
+  rig.Scene().OnPointer(
+      {1, solibre::display::protocol::worker::PointerKind::kMotion,
+       solibre::display::protocol::worker::Button::kNone, 15 * 256, 15 * 256});
+  Expect(rig.Scene().WantsFrame(kNow));
+}
+
+// Covers: toolkit-demo R69: the worst-case scenes through the scene and a
+// resize do work linear in what they hold, counted in shaped runs.
+void TestAListOfAThousandTextRowsShapesOnlyTheRowsItShows() {
+  Rig rig;
+  Expect(rig.Trees()
+             .Apply(app::NodeAdd{1, 1, 0, app::NodeKind::kList, 0, 0})
+             .has_value());
+  app::SetList list;
+  list.window = 1;
+  list.node = 1;
+  list.item.width = 100;
+  list.item.height = 60;
+  list.rows = 1000;
+  list.row_height = 20;
+  Expect(rig.Trees().Apply(list).has_value());
+  for (std::uint32_t row = 0; row < 1000; ++row) {
+    Expect(
+        rig.Trees()
+            .Apply(app::NodeAdd{1, 10 + row, 1, app::NodeKind::kText, row, 0})
+            .has_value());
+    app::SetText text;
+    text.window = 1;
+    text.node = 10 + row;
+    text.text = "row " + std::to_string(row);
+    text.colour = "button.text";
+    Expect(rig.Trees().Apply(text).has_value());
+  }
+  rig.Commit();
+  (void)rig.Frame();
+  // The list shows three rows.
+  const std::size_t first = rig.RunCount();
+  Expect(first >= 3 && first <= 6);
+  rig.Scene().Resize(SizeD{200, 100});
+  (void)rig.Frame();
+  Expect(rig.RunCount() - first <= 6);
+}
+
+void TestADepthSixteenNestOfAutoRowsShapesEachTextOncePerPassThroughAResize() {
+  Rig rig;
+  std::uint32_t parent = 0;
+  std::uint32_t node = 1;
+  for (int level = 0; level < 16; ++level) {
+    Expect(rig.Trees()
+               .Apply(app::NodeAdd{1, node, parent, app::NodeKind::kBox, 0, 0})
+               .has_value());
+    app::SetBox box;
+    box.window = 1;
+    box.node = node;
+    box.direction = app::Direction::kRow;
+    Expect(rig.Trees().Apply(box).has_value());
+    Expect(
+        rig.Trees()
+            .Apply(app::NodeAdd{1, node + 1, node, app::NodeKind::kText, 0, 0})
+            .has_value());
+    app::SetText text;
+    text.window = 1;
+    text.node = node + 1;
+    text.text = "t" + std::to_string(level);
+    text.colour = "button.text";
+    Expect(rig.Trees().Apply(text).has_value());
+    parent = node;
+    node += 2;
+  }
+  rig.Commit();
+  (void)rig.Frame();
+  const std::size_t first = rig.RunCount();
+  Expect(first <= std::size_t{3} * 16);
+  rig.Scene().Resize(SizeD{300, 100});
+  (void)rig.Frame();
+  // A resize shows texts that were out of the box, each shaped once more at
+  // the width it is drawn at, and shapes no text twice.
+  Expect(rig.RunCount() - first <= 16);
+}
+
+void TestAKilobyteWordWrappedThroughAResizeIsShapedInConstantCalls() {
+  Rig rig;
+  Expect(rig.Trees()
+             .Apply(app::NodeAdd{1, 1, 0, app::NodeKind::kText, 0, 0})
+             .has_value());
+  app::SetText text;
+  text.window = 1;
+  text.node = 1;
+  text.item.width = 100;
+  text.text = std::string(1024, 'a');
+  text.colour = "button.text";
+  text.wrap = app::TextWrap::kWords;
+  Expect(rig.Trees().Apply(text).has_value());
+  rig.Commit();
+  (void)rig.Frame();
+  const std::size_t first = rig.RunCount();
+  Expect(first >= 1 && first <= 4);
+  text.item.width = 150;
+  Expect(rig.Trees().Apply(text).has_value());
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(rig.RunCount() - first <= 4);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestANewSceneWantsItsFirstFrameWhichDamagesTheWholeBuffer();
+  TestANewFrameIsWantedByACommitAndDamagesWhatItChanged();
+  TestACommitThatChangesNothingDamagesNothing();
+  TestAVariantWantsAFrameAndDamagesTheWholeBuffer();
+  TestAResizeLaysTheTreeOutAgainInTheNewContentBox();
+  TestATreeIsLaidOutAgainWhenTheThemeChangesItsTokens();
+  TestARestyledSceneWantsAFrameAndShowsTheNewLayoutersTexts();
+  TestTheSceneDrawsOnlyWhatMeetsTheRegionItIsGiven();
+  TestTheLastFrameIsTheOneTheSceneShows();
+  TestAPointerEventAgainstTheShownFrameGivesTheAppItsRegionEvents();
+  TestAListOfAThousandTextRowsShapesOnlyTheRowsItShows();
+  TestADepthSixteenNestOfAutoRowsShapesEachTextOncePerPassThroughAResize();
+  TestAKilobyteWordWrappedThroughAResizeIsShapedInConstantCalls();
+  TestASceneWithAnAnimationWantsAFrameUntilItsEndIsShown();
+  TestAPercentageOffsetAnimationFollowsAResizeWithNoCommit();
+  TestTheProgressBarEndsEachRunOnTheTracksRightEdgeAtBothSizes();
+  return check_status();
+}
