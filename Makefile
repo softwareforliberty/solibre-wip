@@ -270,6 +270,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     KDL_BUNDLE        := org.solibre.kdl
     DISPLAY_BUNDLE    := org.solibre.display
     TOOLKIT_BUNDLE    := org.solibre.toolkit
+    DEMO_BUNDLE       := org.solibre.demo
     # The protocol codecs (scene-workers R2): one stamp per schema, and the
     # header and source it makes, in the folder the programs include them from.
     PROTOGEN_SRC := $(wildcard tools/protogen/*.py) $(KDLNODES_SRC)
@@ -438,6 +439,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_toolkit-sys    := core sys
     # The public classes are tested over the whole of the library's sources.
     CXX_LAYERS_toolkit-api    := core sys api
+    # The demo's pure layer, and its window over the toolkit's own sources and a
+    # fake platform.
+    CXX_LAYERS_demo-core      := core
+    CXX_LAYERS_demo-render    := core
+    CXX_TESTS_demo-render     := tests/$(DEMO_BUNDLE)/render
     # Its system layer: the connection to the worker and the console.
     CXX_LAYERS_test-client-sys  := shared test-client/core test-client/sys
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
@@ -475,6 +481,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_toolkit-core   := $(TOOLKIT_BUNDLE)
     CXX_BUNDLE_toolkit-sys    := $(TOOLKIT_BUNDLE)
     CXX_BUNDLE_toolkit-api    := $(TOOLKIT_BUNDLE)
+    CXX_BUNDLE_demo-core      := $(DEMO_BUNDLE)
+    CXX_BUNDLE_demo-render    := $(DEMO_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
@@ -488,7 +496,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         process-helper-sys process-helper-process \
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-text worker-sandboxed test-client-core \
-        test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api
+        test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api \
+        demo-core demo-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
@@ -601,6 +610,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(DISPLAY_BUNDLE)/scene/*.cc) $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_toolkit-sys      = $(CXX_ALSO_toolkit-core)
     CXX_ALSO_toolkit-api      = $(CXX_ALSO_toolkit-core)
+    CXX_INCLUDES_demo-render  = $(CXX_INCLUDES_toolkit-core) \
+        -Isrc/$(TOOLKIT_BUNDLE)
+    CXX_ALSO_demo-render      = src/$(DEMO_BUNDLE)/demo_window.cc \
+        $(wildcard src/$(TOOLKIT_BUNDLE)/core/*.cc \
+        src/$(TOOLKIT_BUNDLE)/api/*.cc src/$(TOOLKIT_BUNDLE)/sys/*.cc) \
+        $(CXX_ALSO_toolkit-core)
     CXX_ALSO_test-client-sys  = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
     CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)
@@ -2924,6 +2939,136 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     .PHONY: _test-client
     _test-client: $(CLIENT_FILE)
 
+    # ── The toolkit (toolkit-demo R3, R61, R62) ───────────────────────────────
+    # A shared library of our own, built as libudev is: each C++ source with the
+    # target's flags, position independent and with hidden symbols, linked with
+    # a version script that exports solibre::toolkit::* and nothing in its
+    # detail. It holds the toolkit's own layers, the scene's rules, and the
+    # shared transport, sealed memory and runtime layout and the app
+    # interface's codec, which the display's programs compile as well, for
+    # itself. Its objects follow the toolchain's and libc++'s digests, which
+    # -MMD leaves out, and a flags file installed only when the flags change. Its
+    # digest, which a program that links it waits for, is the library's own and
+    # its public headers', and changes only when they do.
+    TOOLKIT_SRC_DIR   := src/$(TOOLKIT_BUNDLE)
+    TOOLKIT_WORK      := $(OBJ)/toolkit
+    TOOLKIT_ABI_MAJOR := 0
+    TOOLKIT_LIB       := libsolibre-toolkit.so.$(TOOLKIT_ABI_MAJOR)
+    TOOLKIT_LINKS     := $(LIBCXX_BUNDLE)
+    TOOLKIT_FILE      := $(BUNDLES)/$(TOOLKIT_BUNDLE)/$(TOOLKIT_LIB)
+    TOOLKIT_FILES     := $(TOOLKIT_LIB):0755 manifest.kdl:0644
+    $(TOOLKIT_BUNDLE)_ABI_MAJOR := $(TOOLKIT_ABI_MAJOR)
+    $(TOOLKIT_BUNDLE)_DIGEST    := $(DIGESTS)/toolkit
+    $(TOOLKIT_BUNDLE)_FILES     := $(TOOLKIT_FILES)
+
+    TOOLKIT_SHARED   := runtime_layout sealed transport
+    TOOLKIT_SOURCES  := $(wildcard $(TOOLKIT_SRC_DIR)/core/*.cc \
+        $(TOOLKIT_SRC_DIR)/api/*.cc $(TOOLKIT_SRC_DIR)/sys/*.cc)
+    TOOLKIT_OBJECTS  := $(patsubst $(TOOLKIT_SRC_DIR)/%.cc,$(TOOLKIT_WORK)/%.o,$(TOOLKIT_SOURCES)) \
+        $(addprefix $(TOOLKIT_WORK)/shared/,$(addsuffix .o,$(TOOLKIT_SHARED))) \
+        $(patsubst $(SCENE_SRC_DIR)/%.cc,$(TOOLKIT_WORK)/scene/%.o,$(wildcard $(SCENE_SRC_DIR)/*.cc)) \
+        $(addprefix $(TOOLKIT_WORK)/protocol/,$(addsuffix .o,$(filter app,$(PROTOCOLS))))
+    TOOLKIT_CXXFLAGS := -fPIC -fvisibility=hidden -I$(TOOLKIT_SRC_DIR) \
+        -I$(TOOLKIT_SRC_DIR)/include -Isrc/$(DISPLAY_BUNDLE) \
+        -Isrc/$(SERVICE_KIT_BUNDLE) -I$(OBJ)/include -I$(PROTOGEN_OUT)
+    TOOLKIT_FLAGS_FILE := $(OBJ)/toolkit-flags
+    TOOLKIT_LINK_LIBS ?= -nostdlib++ -lc++
+
+    $(TOOLKIT_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(TOOLKIT_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    TOOLKIT_OBJECT_DEPS := $(TOOLKIT_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(TOOLKIT_WORK)/%.o: $(TOOLKIT_SRC_DIR)/%.cc $(TOOLKIT_OBJECT_DEPS) | $(PATHS_H) $(PROTOGEN_HEADERS)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(TOOLKIT_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    $(TOOLKIT_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(TOOLKIT_OBJECT_DEPS) | $(PATHS_H) $(PROTOGEN_HEADERS)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(TOOLKIT_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    $(TOOLKIT_WORK)/scene/%.o: $(SCENE_SRC_DIR)/%.cc $(TOOLKIT_OBJECT_DEPS) | $(PATHS_H) $(PROTOGEN_HEADERS)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(TOOLKIT_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    $(TOOLKIT_WORK)/protocol/%.o: $(PROTOGEN_DIR)/%.cc $(TOOLKIT_OBJECT_DEPS) | $(PATHS_H) $(PROTOGEN_HEADERS)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(TOOLKIT_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(TOOLKIT_WORK)/*.d $(TOOLKIT_WORK)/*/*.d)
+
+    $(DIGESTS)/toolkit: $(call stamped,toolkit)
+	$(NO_COMMAND)
+
+    $(TOOLKIT_FILE): $(call stamped,toolkit)
+	$(NO_COMMAND)
+
+    $(call stamped,toolkit): $(TOOLKIT_OBJECTS) $(TOOLKIT_SRC_DIR)/toolkit.map \
+        $(DIGESTS)/toolchain $(LIBCXX_DIGEST) \
+        $(call missing,$(TOOLKIT_FILE)) $(call missing,$(DIGESTS)/toolkit)
+	mkdir -p $(BUNDLES)/$(TOOLKIT_BUNDLE) $(DIGESTS) $(dir $@)
+	$(CXX_TARGET_DRIVER) -shared -Wl,-soname,$(TOOLKIT_LIB) \
+		-Wl,--version-script=$(TOOLKIT_SRC_DIR)/toolkit.map $(TARGET_LDFLAGS) \
+		$(call runpath_flags,$(TOOLKIT_LINKS)) \
+		-o $(TOOLKIT_FILE).new $(TOOLKIT_OBJECTS) $(TOOLKIT_LINK_LIBS)
+	$(CROSS_COMPILE)strip --strip-unneeded $(TOOLKIT_FILE).new
+	$(call INSTALL_TO,$(TOOLKIT_FILE))
+	{ sha256sum <$(TOOLKIT_FILE); $(call tree_digest,$(TOOLKIT_SRC_DIR),include); } \
+		| sha256sum | cut -d' ' -f1 >$(DIGESTS)/toolkit.new
+	$(call INSTALL_TO,$(DIGESTS)/toolkit) && touch $@
+
+    .PHONY: _toolkit
+    _toolkit: $(DIGESTS)/toolkit $(TOOLKIT_FILE) $(BUNDLES)/$(TOOLKIT_BUNDLE)/manifest.kdl
+
+    # ── The demo (toolkit-demo R4, R61, R62) ──────────────────────────────────
+    # An app of the built-in application bundle that links the toolkit by its
+    # bundle folder, so it relinks only when the toolkit's digest changes. Its
+    # objects follow the toolchain's and libc++'s digests and a flags file, as
+    # the toolkit's do; a change to a public header of the toolkit recompiles
+    # what includes it through -MMD.
+    DEMO_SRC_DIR     := src/$(DEMO_BUNDLE)
+    DEMO_WORK        := $(OBJ)/demo
+    DEMO_COMMAND     := demo
+    DEMO_FILE        := $(BUNDLES)/$(DEMO_BUNDLE)/$(DEMO_COMMAND)
+    DEMO_FILES       := $(DEMO_COMMAND):0755 manifest.kdl:0644
+    DEMO_LINKS       := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
+    DEMO_SOURCES     := $(DEMO_SRC_DIR)/main.cc $(DEMO_SRC_DIR)/demo_window.cc \
+        $(wildcard $(DEMO_SRC_DIR)/core/*.cc)
+    DEMO_OBJECTS     := $(patsubst $(DEMO_SRC_DIR)/%.cc,$(DEMO_WORK)/%.o,$(DEMO_SOURCES))
+    DEMO_CXXFLAGS    := -I$(DEMO_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
+        -I$(OBJ)/include
+    DEMO_FLAGS_FILE  := $(OBJ)/demo-flags
+    DEMO_LINK_LIBS   ?= -nostdlib++ -lc++
+
+    $(DEMO_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(DEMO_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    DEMO_OBJECT_DEPS := $(DEMO_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(DEMO_WORK)/%.o: $(DEMO_SRC_DIR)/%.cc $(DEMO_OBJECT_DEPS) | $(PATHS_H)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(DEMO_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(DEMO_WORK)/*.d $(DEMO_WORK)/*/*.d)
+
+    $(DEMO_FILE): $(call stamped,demo)
+	$(NO_COMMAND)
+
+    $(call stamped,demo): $(DEMO_OBJECTS) $(DIGESTS)/toolkit \
+        $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(DEMO_FILE))
+	mkdir -p $(dir $(DEMO_FILE)) $(dir $@)
+	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(DEMO_LINKS)) \
+		-o $(DEMO_FILE).new $(DEMO_OBJECTS) $(TOOLKIT_FILE) $(DEMO_LINK_LIBS)
+	$(CROSS_COMPILE)strip --strip-unneeded $(DEMO_FILE).new
+	$(call INSTALL_TO,$(DEMO_FILE)) && touch $@
+
+    .PHONY: _demo
+    _demo: $(DEMO_FILE) $(BUNDLES)/$(DEMO_BUNDLE)/manifest.kdl
+
 
     # The display's bundle (R47, R50): both programs, the manifest and the
     # shipped theme. No probe is shipped.
@@ -2962,6 +3107,9 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     CONFIG_BUNDLE_DIR := $(call edition_relative,$(subst {bundle},$(CONFIG_BUNDLE),\
         $(SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES_BUNDLE_FMT)))
     CONFIG_STAGE  := $(EDITION_STAGE)/$(CONFIG_BUNDLE_DIR)
+    DEMO_APP_DIR  := $(call edition_relative,$(subst {app-name},$(DEMO_COMMAND),\
+        $(SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS_APP_NAME_APP_FMT)))
+    DEMO_STAGE    := $(EDITION_STAGE)/$(DEMO_APP_DIR)
 
     # What the image is built from, on one line (checkmake loses a rule whose
     # prerequisites continue on another).
@@ -2974,6 +3122,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(call bundle_inputs,$(GUI_CHECK_BUNDLE),$(GUICHECK_FILES)) \
         $(call bundle_inputs,$(DISPLAY_BUNDLE),$(DISPLAY_FILES)) \
         $(call bundle_inputs,$(CONFIG_BUNDLE),$(CONFIG_FILES)) \
+        $(call bundle_inputs,$(DEMO_BUNDLE),$(DEMO_FILES)) \
         $(FONT_DIGESTS) $(FONT_MANIFESTS) $(DIGESTS)/xkb-data
 
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
@@ -2986,7 +3135,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 
 
     endef
-    GUI_LIBRARY_BUNDLES := $(LIBCXX_BUNDLE) $(UDEV_BUNDLE) \
+    GUI_LIBRARY_BUNDLES := $(LIBCXX_BUNDLE) $(UDEV_BUNDLE) $(TOOLKIT_BUNDLE) \
         $(foreach id,$(LIBRARIES),$($(id)_BUNDLE))
     stage_library = $(call stage_bundle,$(EDITION_STAGE)/$(call edition_relative,\
         $(call library_bundle,$(1),$($(1)_ABI_MAJOR))),$(1),$($(1)_FILES))
@@ -3008,6 +3157,7 @@ $(foreach b,$(GUI_LIBRARY_BUNDLES),$(call stage_library,$(b))$(NL))
 $(call stage_bundle,$(GUICHECK_STAGE),$(GUI_CHECK_BUNDLE),$(GUICHECK_FILES))
 $(call stage_bundle,$(DISPLAY_STAGE),$(DISPLAY_BUNDLE),$(DISPLAY_FILES))
 $(call stage_bundle,$(CONFIG_STAGE),$(CONFIG_BUNDLE),$(CONFIG_FILES))
+$(call stage_bundle,$(DEMO_STAGE),$(DEMO_BUNDLE),$(DEMO_FILES))
 install -d -m 0755 $(EDITION_STAGE)/$(FONT_DIR)
 $(foreach f,$(FONT_BUNDLES),$(call stage_font,$(f))$(NL))
 rsync -r --chmod=D0755,F0644 $(XKBDATA_TREE)/ $(XKB_STAGE)/

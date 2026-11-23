@@ -66,6 +66,8 @@ setup_file() {
   stand_in_display_core "${template}"
   stand_in_display_worker "${template}"
   stand_in_test_client "${template}"
+  stand_in_toolkit "${template}"
+  stand_in_demo "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
@@ -189,6 +191,7 @@ stand_in_shared() {
     >"${display}/shared/runtime_layout.cc"
   printf 'int StandInTransport() { return 5; }\n' \
     >"${display}/shared/transport.cc"
+  printf 'int StandInSealed() { return 7; }\n' >"${display}/shared/sealed.cc"
   # The generated codecs need the real headers too: with no schema, the
   # programs link none.
   rm -f "${display}"/protocol/*.kdl
@@ -317,6 +320,34 @@ stand_in_test_client() {
   mkdir -p "${client}/core"
   printf 'int main() { return 0; }\n' >"${client}/main.cc"
   printf 'int StandInClientCore() { return 1; }\n' >"${client}/core/other.cc"
+}
+
+# A stand-in for the toolkit's sources, which need the real headers: a file in
+# each of core/, api/ and sys/ that defines a function. The version script, the
+# public headers and the manifest stay; the shared facts, the scene rules and
+# the codecs it compiles are the stand-ins above.
+stand_in_toolkit() {
+  local toolkit="$1/src/org.solibre.toolkit"
+  rm -rf "${toolkit:?}/core" "${toolkit}/api" "${toolkit}/sys" \
+    "${toolkit}/include" "${toolkit}/docs"
+  mkdir -p "${toolkit}/core" "${toolkit}/api" "${toolkit}/sys" \
+    "${toolkit}/include/solibre/toolkit"
+  printf 'int StandInToolkitCore() { return 1; }\n' >"${toolkit}/core/other.cc"
+  printf 'int StandInToolkitApi() { return 2; }\n' >"${toolkit}/api/other.cc"
+  printf 'int StandInToolkitSys() { return 3; }\n' >"${toolkit}/sys/other.cc"
+  printf '// A stand-in header.\n' >"${toolkit}/include/solibre/toolkit/toolkit.h"
+}
+
+# A stand-in for the demo's sources, which need the toolkit's real headers: a
+# program that does nothing, and a file each at its top and in core/ that
+# defines a function. The manifest stays.
+stand_in_demo() {
+  local demo="$1/src/org.solibre.demo"
+  rm -rf "${demo:?}/core" "${demo}"/*.cc "${demo}"/*.h
+  mkdir -p "${demo}/core"
+  printf 'int main() { return 0; }\n' >"${demo}/main.cc"
+  printf 'int StandInDemoWindow() { return 1; }\n' >"${demo}/demo_window.cc"
+  printf 'int StandInDemoCore() { return 2; }\n' >"${demo}/core/other.cc"
 }
 
 # A stand-in for gui-check's sources, which need the real libraries' headers:
@@ -614,7 +645,9 @@ build() {
     "DISPLAY_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "SHEENBIDI_LINK_LIBS=-nostdlib" \
     "WORKER_LINK_LIBS=-nostdlib -Wl,-e,main" \
-    "CLIENT_LINK_LIBS=-nostdlib -Wl,-e,main" "$@" 2>&1
+    "CLIENT_LINK_LIBS=-nostdlib -Wl,-e,main" \
+    "TOOLKIT_LINK_LIBS=-nostdlib" "DEMO_LINK_LIBS=-nostdlib -Wl,-e,main" \
+    "$@" 2>&1
 }
 
 # The device helper links no libc++ or C library here, as the stand-in has none

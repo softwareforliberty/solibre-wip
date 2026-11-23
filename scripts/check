@@ -384,14 +384,16 @@ cxx_lint() {
   read -ra text_flags <<<"${text_line}"
   local program group status=0
   for program in '' "${DISPLAY_CORE_DIR}" "${DEVICE_DIR}" "${PROCESS_DIR}" \
-    "${WORKER_DIR}" "${CLIENT_DIR}" "${CONFIG_DIR}" "${TOOLKIT_DIR}"; do
+    "${WORKER_DIR}" "${CLIENT_DIR}" "${CONFIG_DIR}" "${TOOLKIT_DIR}" \
+    "${DEMO_DIR}"; do
     group=()
     for file in "${sources[@]}"; do
       if [[ -z "${program}" ]]; then
         [[ "${file}" != */display-core/* && "${file}" != */device-helper/* &&
           "${file}" != */process-helper/* && "${file}" != */display-worker/* &&
           "${file}" != */test-client/* && "${file}" != */"${TOOLKIT_DIR##*/}"/* &&
-          "${file}" != */"${CONFIG_DIR##*/}"/* ]] && group+=("${file}")
+          "${file}" != */"${CONFIG_DIR##*/}"/* &&
+          "${file}" != */"${DEMO_DIR##*/}"/* ]] && group+=("${file}")
       elif [[ "${file}" == */"${program##*/}"/* ]]; then
         group+=("${file}")
       fi
@@ -404,6 +406,11 @@ cxx_lint() {
     elif [[ "${program}" == "${TOOLKIT_DIR}" ]]; then
       cxx_lint_group "${program}" "${flags[@]}" "-I${TOOLKIT_DIR}/include" -- \
         "${group[@]}" || status=1
+    elif [[ "${program}" == "${DEMO_DIR}" ]]; then
+      # The demo's window test reads the toolkit's test fakes, which name the
+      # toolkit's layers from its folder.
+      cxx_lint_group "${program}" "${flags[@]}" "-I${TOOLKIT_DIR}/include" \
+        "-I${TOOLKIT_DIR}" -- "${group[@]}" || status=1
     else
       cxx_lint_group "${program}" "${flags[@]}" -- "${group[@]}" \
         || status=1

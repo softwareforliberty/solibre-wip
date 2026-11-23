@@ -1,0 +1,23 @@
+/*
+ * The version script of libsolibre-toolkit.so.0: the names it exports, which
+ * are the public classes of solibre::toolkit, and nothing else.
+ *
+ * GNU ld gives a symbol the first node that matches it, so a pattern in
+ * `local:` for the `detail` names would lose to the `global:` pattern that
+ * also matches them. The library is therefore built with
+ * -fvisibility=hidden, and every type of `detail`, and the Impl a public class
+ * keeps, carries the hidden visibility attribute or is declared in a header
+ * built hidden, so none is exported whatever this script says. The patterns
+ * for `detail` below are the second line of defence.
+ */
+{
+  global:
+    extern "C++" {
+      solibre::toolkit::*;
+    };
+  local:
+    extern "C++" {
+      solibre::toolkit::detail::*;
+    };
+    *;
+};
