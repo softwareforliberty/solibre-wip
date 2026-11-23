@@ -1,15 +1,18 @@
 #include "tokens.h"
 
+#include <array>
 #include <cstddef>
 #include <iterator>
 #include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "drawing/colour.h"
 #include "drawing/glyphs.h"
 #include "drawing/theme.h"
+#include "scene/values.h"
 
 namespace solibre::display {
 namespace {
@@ -112,6 +115,45 @@ Colour ResolveColour(const Theme &theme, Variant variant,
     return *colour;
   }
   return ParseColour(value).value_or(Colour{0, 0, 0, 0});
+}
+
+Colour ResolveColour(std::string_view role, ControlStates states,
+                     const Theme &theme, Variant variant) {
+  const std::array<std::pair<bool, std::string_view>, 4> by_state = {{
+      {states.disabled, ".disabled"},
+      {states.pressed, ".pressed"},
+      {states.hover, ".hover"},
+      {states.focus, ".focus"},
+  }};
+  for (const auto &[holds, suffix] : by_state) {
+    const std::string named = std::string(role) + std::string(suffix);
+    if (holds && theme.roles.contains(named)) {
+      return ResolveColour(theme, variant, named);
+    }
+  }
+  return ResolveColour(theme, variant, role);
+}
+
+double ResolveSpacing(const Theme &theme, const scene::Quantity &value) {
+  if (!value.IsName()) {
+    return value.number;
+  }
+  if (const double *found = ByRole(theme, theme.spacings, value.name)) {
+    return *found;
+  }
+  const double *token = ByName(theme.spacings, value.name);
+  return token == nullptr ? 0 : *token;
+}
+
+double ResolveDuration(const Theme &theme, const scene::Quantity &value) {
+  if (!value.IsName()) {
+    return value.number;
+  }
+  if (const double *found = ByRole(theme, theme.durations, value.name)) {
+    return *found;
+  }
+  const double *token = ByName(theme.durations, value.name);
+  return token == nullptr ? 0 : *token;
 }
 
 double ResolveRadius(const Theme &theme, std::string_view value) {

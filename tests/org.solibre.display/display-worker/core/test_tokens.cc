@@ -1,4 +1,4 @@
-// Covers: scene-workers R25
+// Covers: scene-workers R25; toolkit-demo R20, Tokens
 //
 // Resolving a property value ([Tokens]): a role, then a token, then a
 // concrete value, then the fallback, for a colour, a radius and a font.
@@ -12,6 +12,7 @@
 #include "drawing/colour.h"
 #include "drawing/roles.h"
 #include "drawing/theme.h"
+#include "scene/values.h"
 
 // The numbers are the sample theme's colours, radii and font ids.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -19,12 +20,16 @@ namespace {
 
 using solibre::display::Colour;
 using solibre::display::ColourRole;
+using solibre::display::ControlStates;
 using solibre::display::LoadTheme;
 using solibre::display::ResolveColour;
+using solibre::display::ResolveDuration;
 using solibre::display::ResolveFont;
 using solibre::display::ResolveRadius;
+using solibre::display::ResolveSpacing;
 using solibre::display::Theme;
 using solibre::display::Variant;
+using solibre::display::scene::Quantity;
 using solibre::display::testing::LightToken;
 using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleThemeText;
@@ -159,6 +164,140 @@ void TestAnythingElseIsTheFontOfTheBodyRole() {
   Expect(ResolveFont(remapped, "body") == 0);
 }
 
+constexpr ControlStates kNone{};
+
+Colour Sample(ColourRole role, Variant variant = Variant::kLight) {
+  return SampleColour(role, variant);
+}
+
+void TestAControlInNoStateResolvesItsRoleAlone() {
+  const Theme theme = Extended();
+  Expect(ResolveColour("button.fill", kNone, theme, Variant::kLight) ==
+         Sample(ColourRole::kButtonFill));
+  Expect(ResolveColour("button.fill", kNone, theme, Variant::kDark) ==
+         Sample(ColourRole::kButtonFill, Variant::kDark));
+}
+
+void TestEachStateTakesItsRoleWhenTheThemeDefinesIt() {
+  const Theme theme = Extended();
+  Expect(
+      ResolveColour("button.fill", {.hover = true}, theme, Variant::kLight) ==
+      Sample(ColourRole::kButtonFillHover));
+  Expect(
+      ResolveColour("button.fill", {.pressed = true}, theme, Variant::kLight) ==
+      Sample(ColourRole::kButtonFillPressed));
+  Expect(ResolveColour("button.fill", {.disabled = true}, theme,
+                       Variant::kLight) ==
+         Sample(ColourRole::kButtonFillDisabled));
+  Expect(
+      ResolveColour("field.border", {.focus = true}, theme, Variant::kLight) ==
+      Sample(ColourRole::kFieldBorderFocus));
+}
+
+// The sample theme with roles for a box: its fill and every state's, and a
+// ghost role whose hover names no token.
+Theme WithBoxRoles() {
+  std::string text = SampleThemeText();
+  text +=
+      "role \"box.fill\" \"c1\"\nrole \"box.fill.disabled\" \"c2\"\n"
+      "role \"box.fill.pressed\" \"c3\"\nrole \"box.fill.hover\" \"c4\"\n"
+      "role \"box.fill.focus\" \"c5\"\n"
+      "role \"ghost.fill\" \"c1\"\nrole \"ghost.fill.hover\" \"nowhere\"\n";
+  auto loaded = LoadTheme(text);
+  Expect(loaded.has_value());
+  return loaded.value_or(Theme{});
+}
+
+void TestTheFirstStateThatHoldsInTheOrderWins() {
+  // Disabled, then pressed, then hover, then focus.
+  const Theme theme = WithBoxRoles();
+  const auto at = [&](ControlStates states) {
+    return ResolveColour("box.fill", states, theme, Variant::kLight);
+  };
+  Expect(at({}) == LightToken(1));
+  Expect(at({.focus = true}) == LightToken(5));
+  Expect(at({.hover = true, .focus = true}) == LightToken(4));
+  Expect(at({.pressed = true, .hover = true, .focus = true}) == LightToken(3));
+  Expect(
+      at({.disabled = true, .pressed = true, .hover = true, .focus = true}) ==
+      LightToken(2));
+  Expect(at({.disabled = true, .focus = true}) == LightToken(2));
+}
+
+void TestAStateTheThemeDoesNotDefineFallsToTheNextAndThenTheRole() {
+  const Theme theme = Extended();
+  // `card.fill` has no state roles at all.
+  Expect(ResolveColour(
+             "card.fill",
+             {.disabled = true, .pressed = true, .hover = true, .focus = true},
+             theme, Variant::kLight) == Sample(ColourRole::kCardFill));
+  // `button.fill` has hover and pressed, and disabled, but no focus.
+  Expect(ResolveColour("button.fill", {.focus = true}, theme,
+                       Variant::kLight) == Sample(ColourRole::kButtonFill));
+  // `field.border` has only focus: a hover is nothing.
+  Expect(ResolveColour("field.border", {.hover = true}, theme,
+                       Variant::kLight) == Sample(ColourRole::kFieldBorder));
+}
+
+void TestTheTokensStepsApplyToTheRoleFound() {
+  const Theme theme = Extended();
+  // A token's name, a concrete colour and anything else: no state role of
+  // theirs, so each resolves as `ResolveColour` of the value does.
+  Expect(ResolveColour("c5", {.hover = true}, theme, Variant::kLight) ==
+         LightToken(5));
+  Expect(ResolveColour("#102030", {.pressed = true}, theme, Variant::kLight) ==
+         (Colour{16, 32, 48, 255}));
+  Expect(ResolveColour("nothing", {.focus = true}, theme, Variant::kLight) ==
+         kClear);
+  // The role found is the state's, and the steps apply to it: a state role
+  // naming no token gives a transparent colour, not its base role's.
+  const Theme ghost = WithBoxRoles();
+  Expect(ResolveColour("ghost.fill", {.hover = true}, ghost, Variant::kLight) ==
+         kClear);
+  Expect(ResolveColour("ghost.fill", {}, ghost, Variant::kLight) ==
+         LightToken(1));
+}
+
+void TestASpacingIsARoleATokenOrANumber() {
+  const Theme theme = Extended();
+  Expect(ResolveSpacing(theme, Quantity{"card.padding", 0}) == 24);
+  Expect(ResolveSpacing(theme, Quantity{"scroll.bar.width", 0}) == 12);
+  Expect(ResolveSpacing(theme, Quantity{"gap", 0}) == 8);
+  Expect(ResolveSpacing(theme, Quantity{"", 5}) == 5);
+  Expect(ResolveSpacing(theme, Quantity{"", 0}) == 0);
+  Expect(ResolveSpacing(theme, Quantity{"", 1000}) == 1000);
+}
+
+void TestASpacingThatNamesNothingOfItsKindIsZero() {
+  const Theme theme = Extended();
+  // Unknown, a colour role, a duration token and a radius token.
+  Expect(ResolveSpacing(theme, Quantity{"nothing", 0}) == 0);
+  Expect(ResolveSpacing(theme, Quantity{"card.fill", 0}) == 0);
+  Expect(ResolveSpacing(theme, Quantity{"quick", 0}) == 0);
+  Expect(ResolveSpacing(theme, Quantity{"card.radius", 0}) == 0);
+  // A role naming a token of another kind falls to a token of the name.
+  Expect(ResolveSpacing(theme, Quantity{"big", 0}) == 0);
+}
+
+void TestADurationIsARoleATokenOrANumber() {
+  const Theme theme = Extended();
+  Expect(ResolveDuration(theme, Quantity{"motion.state", 0}) == 120);
+  Expect(ResolveDuration(theme, Quantity{"motion.scroll", 0}) == 160);
+  Expect(ResolveDuration(theme, Quantity{"motion.fade", 0}) == 200);
+  Expect(ResolveDuration(theme, Quantity{"motion.progress", 0}) == 1200);
+  Expect(ResolveDuration(theme, Quantity{"progress", 0}) == 1200);
+  Expect(ResolveDuration(theme, Quantity{"", 350}) == 350);
+  Expect(ResolveDuration(theme, Quantity{"", 10000}) == 10000);
+}
+
+void TestADurationThatNamesNothingOfItsKindIsZero() {
+  const Theme theme = Extended();
+  Expect(ResolveDuration(theme, Quantity{"nothing", 0}) == 0);
+  Expect(ResolveDuration(theme, Quantity{"card.padding", 0}) == 0);
+  Expect(ResolveDuration(theme, Quantity{"gap", 0}) == 0);
+  Expect(ResolveDuration(theme, Quantity{"card.fill", 0}) == 0);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -174,5 +313,14 @@ int main() {
   TestAnythingElseIsARadiusOfNothing();
   TestAFontIsARoleOrAnyFontTokenOfTheTheme();
   TestAnythingElseIsTheFontOfTheBodyRole();
+  TestAControlInNoStateResolvesItsRoleAlone();
+  TestEachStateTakesItsRoleWhenTheThemeDefinesIt();
+  TestTheFirstStateThatHoldsInTheOrderWins();
+  TestAStateTheThemeDoesNotDefineFallsToTheNextAndThenTheRole();
+  TestTheTokensStepsApplyToTheRoleFound();
+  TestASpacingIsARoleATokenOrANumber();
+  TestASpacingThatNamesNothingOfItsKindIsZero();
+  TestADurationIsARoleATokenOrANumber();
+  TestADurationThatNamesNothingOfItsKindIsZero();
   return check_status();
 }

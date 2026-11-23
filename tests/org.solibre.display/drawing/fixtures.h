@@ -3,6 +3,7 @@
 #ifndef TESTS_ORG_SOLIBRE_DISPLAY_DRAWING_FIXTURES_H_
 #define TESTS_ORG_SOLIBRE_DISPLAY_DRAWING_FIXTURES_H_
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -24,7 +25,8 @@ namespace solibre::display::testing {
 /// A theme text whose colour roles each have a colour of their own, in each
 /// variant: the role of index i is light {10 + i, 20 + i, 30 + i} and dark
 /// {110 + i, 120 + i, 130 + i}.
-/// Padding is 24 and the gap 8; the radii are 12, 6 and 8.
+/// Padding is 24 and the gap 8 and the scroll bar 12; the radii are 12, 6 and
+/// 8; the durations are 120, 160, 200 and 1,200.
 inline std::string SampleThemeText() {
   std::string light = "variant \"light\" {\n";
   std::string dark = "variant \"dark\" {\n";
@@ -47,8 +49,14 @@ inline std::string SampleThemeText() {
          "radius \"big\" 12\nradius \"mid\" 6\nradius \"small\" 8\n"
          "role \"card.radius\" \"big\"\nrole \"field.radius\" \"mid\"\n"
          "role \"button.radius\" \"small\"\n"
-         "spacing \"pad\" 24\nspacing \"gap\" 8\n"
+         "spacing \"pad\" 24\nspacing \"gap\" 8\nspacing \"bar\" 12\n"
          "role \"card.padding\" \"pad\"\nrole \"card.gap\" \"gap\"\n"
+         "role \"scroll.bar.width\" \"bar\"\n"
+         "duration \"quick\" 120\nduration \"scroll\" 160\n"
+         "duration \"fade\" 200\nduration \"progress\" 1200\n"
+         "role \"motion.state\" \"quick\"\nrole \"motion.scroll\" \"scroll\"\n"
+         "role \"motion.fade\" \"fade\"\n"
+         "role \"motion.progress\" \"progress\"\n"
          "font \"title\" bundle=\"org.example.fonts\" file=\"t.ttf\" size=24 "
          "weight=700\n"
          "font \"body\" bundle=\"org.example.fonts\" file=\"b.ttf\" size=14 "
@@ -103,10 +111,22 @@ inline Colour SampleColour(ColourRole role, Variant variant) {
 /// sorted names.
 inline constexpr FontId kSampleBodyId = 0;
 inline constexpr FontId kSampleTitleId = 1;
+/// How many font tokens the sample theme has.
+inline constexpr FontId kSampleFonts = 3;
+
+/// Whether the byte at `at` of UTF-8 starts a code point.
+inline bool StartsCodePoint(std::string_view text, std::size_t at) {
+  return (static_cast<unsigned char>(text[at]) & 0xC0U) != 0x80U;
+}
 
 /// A shaper that gives each byte of a text a glyph of 8 by 10 pixels with a
 /// 10 pixel pen advance, all times the scale. The sample title font's
 /// ascender is 16 and its descender -4; any other font's are 12 and -4.
+///
+/// For runs (`ShapeRun`) it gives one glyph for each code point, the glyph's
+/// cluster its first byte, with the same advance and mask; right to left the
+/// glyphs come in reverse. It has no fallbacks, and its faces cover every code
+/// point.
 class FakeShaper : public TextShaper {
  public:
   explicit FakeShaper(double scale = 1) : scale_(scale) {}
@@ -116,19 +136,39 @@ class FakeShaper : public TextShaper {
     GlyphRun run;
     run.ascender = (font == kSampleTitleId ? 16 : 12) * scale_;
     run.descender = -4 * scale_;
-    if (mask_ == nullptr) {
-      auto mask = std::make_shared<GlyphMask>();
-      mask->width = 8;
-      mask->height = 10;
-      mask->bearing_x = 1;
-      mask->bearing_y = 10;
-      mask->coverage.assign(80, 255);
-      mask_ = std::move(mask);
-    }
+    const std::shared_ptr<const GlyphMask> mask = Mask();
     for (std::size_t i = 0; i < text.size(); ++i) {
-      run.glyphs.push_back({mask_, 10.0 * scale_ * static_cast<double>(i), 0});
+      run.glyphs.push_back({mask, 10.0 * scale_ * static_cast<double>(i), 0});
     }
     run.advance = 10.0 * scale_ * static_cast<double>(text.size());
+    return run;
+  }
+
+  [[nodiscard]] std::size_t FallbackCount() const override { return 0; }
+
+  bool Covers(FaceRef /*face*/, char32_t /*code_point*/) override {
+    return true;
+  }
+
+  FontMetrics Metrics(FontId font) override {
+    return {(font == kSampleTitleId ? 16 : 12) * scale_, -4 * scale_};
+  }
+
+  ShapedRun ShapeRun(FaceRef face, std::string_view text, Direction direction,
+                     Script /*script*/) override {
+    ShapedRun run;
+    if (face.token >= kSampleFonts || face.fallback) {
+      return run;
+    }
+    for (std::size_t i = 0; i < text.size(); ++i) {
+      if (StartsCodePoint(text, i)) {
+        run.glyphs.push_back({Mask(), 0, 0, 10.0 * scale_, i});
+        run.advance += 10.0 * scale_;
+      }
+    }
+    if (direction == Direction::kRightToLeft) {
+      std::reverse(run.glyphs.begin(), run.glyphs.end());
+    }
     return run;
   }
 
@@ -140,6 +180,19 @@ class FakeShaper : public TextShaper {
   void ForgetCalls() { calls_.clear(); }
 
  private:
+  std::shared_ptr<const GlyphMask> Mask() {
+    if (mask_ == nullptr) {
+      auto mask = std::make_shared<GlyphMask>();
+      mask->width = 8;
+      mask->height = 10;
+      mask->bearing_x = 1;
+      mask->bearing_y = 10;
+      mask->coverage.assign(80, 255);
+      mask_ = std::move(mask);
+    }
+    return mask_;
+  }
+
   double scale_;
   std::shared_ptr<const GlyphMask> mask_;
   std::vector<std::pair<FontId, std::string>> calls_;

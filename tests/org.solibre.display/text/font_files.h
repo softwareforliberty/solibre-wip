@@ -6,10 +6,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <span>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -19,9 +21,12 @@
 
 namespace solibre::display::testing {
 
-/// A theme with only these font tokens, in the order a file would name them.
-inline Theme ThemeOfFonts(const std::vector<FontToken> &tokens) {
+/// A theme with only these font tokens, in the order a file would name them,
+/// and these fallbacks.
+inline Theme ThemeOfFonts(const std::vector<FontToken> &tokens,
+                          const std::vector<FontRef> &fallbacks = {}) {
   Theme theme;
+  theme.fallbacks = fallbacks;
   for (const FontToken &token : tokens) {
     theme.fonts.emplace(token.name, token);
     theme.font_order.push_back(token.name);
@@ -29,9 +34,26 @@ inline Theme ThemeOfFonts(const std::vector<FontToken> &tokens) {
   return theme;
 }
 
-/// Where the vendored copy of a font file is, from the repository's root.
+/// Where the vendored copy of a font file is, from the repository's root. A
+/// bundle that gathers files of several packages (Noto Sans) keeps each below
+/// its own package's sources, so the file is looked for there when it isn't
+/// directly under the bundle's own.
 inline std::string VendoredPath(const FontRef &ref) {
-  return "vendor/fonts/" + ref.bundle + "/src/" + ref.file;
+  std::string direct = "vendor/fonts/" + ref.bundle + "/src/" + ref.file;
+  std::error_code ignored;
+  if (std::filesystem::exists(direct, ignored)) {
+    return direct;
+  }
+  for (const auto &entry :
+       std::filesystem::recursive_directory_iterator("vendor/fonts", ignored)) {
+    const std::string path = entry.path().string();
+    if (entry.path().filename() == ref.file &&
+        path.find("/src/") != std::string::npos &&
+        path.find("/unhinted/variable") != std::string::npos) {
+      return path;
+    }
+  }
+  return direct;
 }
 
 /// The bytes of a vendored font file; none when there is no such file.

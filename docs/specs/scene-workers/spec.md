@@ -340,6 +340,8 @@ the developer through `make run` and `make smoke-test`.
   (display-core R22). On `variant`, the worker
   redraws every window in the new variant, whether or not its app sends
   anything or still exists.
+  Now: toolkit-demo R60 (the files of the theme's `fallback` nodes follow
+  the tokens' files in `font`, and count in `fonts`).
 - **R29:** The worker turns the core's pointer events into region events
   for its app: a left press over a region, the region being the last in tree
   order that holds the point, gives `pressed`; its release gives `released`
@@ -530,6 +532,9 @@ the developer through `make run` and `make smoke-test`.
   prints `display-core: <file>: too large`, and font tokens naming more
   than 8 distinct files print `too many fonts` with `<where>` the token
   that names the ninth. `themes/solibre.kdl` defines them.
+  Now: toolkit-demo R60 (the theme gains the roles, durations and `fallback`
+  nodes of that spec's Theme additions; a `fallback`'s file counts among the
+  8, and a role may name a duration token).
 - **R60:** display-core's spec changes, each with a change log row naming
   this spec's R60: R6, R8, R13 and R54 point to this spec's R8, R15, R19
   and R4; R25 rounds the scale as [Definitions](#definitions) says; its
@@ -760,6 +765,11 @@ A property value is resolved in this order, at drawing time:
 3. For a colour, `#rrggbb` or `#rrggbbaa`; for a radius, a decimal from 0
    to 1000: that value (gui.md's opt-out).
 4. Anything else: a transparent colour, a radius of 0, or role `font.body`.
+
+Now: toolkit-demo R20 and Tokens (a colour role of a control is first
+replaced by its state role; a spacing and a duration resolve by these steps,
+with step 3 a decimal from 0 to 1,000 or from 0 to 10,000, and step 4 giving
+0).
 
 ### Decorations
 
@@ -1171,3 +1181,4 @@ None.
 | 2026-11-19 | R13 | The helper's 5 seconds are measured by the clock from the sweep's start, not counted in rounds. | Rebuild review 4 bug-reviewer 1: a round can take about 4 s when its children are late, so a count of 100 rounds could keep the helper from accepting a core for minutes. |
 | 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |
 | 2026-11-22 | see Now lines | R1, Interfaces and messages, Scene nodes, Tree rules, Limits and R50 gain `Now: toolkit-demo ...` lines for the version 2 interface, the new kinds and rules, and the test client on version 2. | toolkit-demo R68 (build batch 1). |
+| 2026-11-23 | R28, R59, Tokens | R28 and R59 gain `Now: toolkit-demo R60` lines for the `fallback` files and the new roles and durations, and Tokens a `Now: toolkit-demo R20` line for state roles, spacings and durations. | toolkit-demo R68 (build batch 2). |

@@ -22,6 +22,14 @@ variant "light" {
     color "win-close-hover" "#ff7b72"
     color "win-line" "#aeb6c6"
     color "win-overlay" "#80808080"
+    color "disabled" "#cfd5e0"
+    color "selection" "#2a66e044"
+    color "indicator" "#5a637799"
+    color "bar-track" "#0000001a"
+    color "bar-thumb" "#6b7488"
+    color "bar-thumb-hover" "#4a5368"
+    color "bar-thumb-press" "#2d3445"
+    color "row-hole" "#e4e9f1"
 }
 variant "dark" {
     color "surface" "#13151a"
@@ -45,15 +53,33 @@ variant "dark" {
     color "win-close-hover" "#ff7b72"
     color "win-line" "#4a5366"
     color "win-overlay" "#40404080"
+    color "disabled" "#2c3340"
+    color "selection" "#4a80ec55"
+    color "indicator" "#a1aabcaa"
+    color "bar-track" "#ffffff1a"
+    color "bar-thumb" "#7d879b"
+    color "bar-thumb-hover" "#a1aabc"
+    color "bar-thumb-press" "#c8cfdd"
+    color "row-hole" "#262b36"
 }
 radius "card" 12
 radius "control" 6
 spacing "pad" 24
 spacing "gap" 12
+spacing "bar" 12
 font "title" bundle="me.rsms.inter" file="InterVariable.ttf" size=28 weight=700
 font "body" bundle="me.rsms.inter" file="InterVariable.ttf" size=16 weight=400
 font "window-title" bundle="me.rsms.inter" file="InterVariable.ttf" size=13 weight=600
 duration "quick" 120
+duration "scroll" 160
+duration "fade" 200
+duration "progress" 1200
+fallback bundle="io.github.notofonts.noto-sans" file="NotoSans[wdth,wght].ttf"
+fallback bundle="io.github.notofonts.noto-sans" file="NotoSansArabic[wdth,wght].ttf"
+fallback bundle="io.github.notofonts.noto-sans" file="NotoSansHebrew[wdth,wght].ttf"
+fallback bundle="io.github.notofonts.noto-sans" file="NotoSansDevanagari[wdth,wght].ttf"
+fallback bundle="io.github.notofonts.noto-sans" file="NotoSansThai[wdth,wght].ttf"
+fallback bundle="com.google.noto-color-emoji" file="Noto-COLRv1.ttf"
 
 role "desktop.background" "surface"
 role "card.fill" "panel"
@@ -86,3 +112,26 @@ role "window.close.fill.hover" "win-close-hover"
 role "window.border" "win-line"
 role "window.unresponsive.overlay" "win-overlay"
 role "font.window.title" "window-title"
+
+role "focus.ring" "accent"
+role "button.fill.disabled" "disabled"
+role "button.text.disabled" "ink-soft"
+role "field.border.focus" "accent"
+role "field.fill.disabled" "surface"
+role "field.caret" "ink"
+role "field.selection" "selection"
+role "field.placeholder" "ink-soft"
+role "scroll.indicator" "indicator"
+role "scroll.bar.track" "bar-track"
+role "scroll.bar.thumb" "bar-thumb"
+role "scroll.bar.thumb.hover" "bar-thumb-hover"
+role "scroll.bar.thumb.pressed" "bar-thumb-press"
+role "list.row.fill" "panel"
+role "list.row.placeholder" "row-hole"
+role "progress.track" "line"
+role "progress.bar" "accent"
+role "scroll.bar.width" "bar"
+role "motion.state" "quick"
+role "motion.scroll" "scroll"
+role "motion.fade" "fade"
+role "motion.progress" "progress"

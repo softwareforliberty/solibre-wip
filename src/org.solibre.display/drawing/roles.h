@@ -37,6 +37,24 @@ enum class ColourRole : std::size_t {
   kWindowCloseFillHover,
   kWindowBorder,
   kWindowUnresponsiveOverlay,
+  // toolkit-demo's Theme additions, in the table's order.
+  kFocusRing,
+  kButtonFillDisabled,
+  kButtonTextDisabled,
+  kFieldBorderFocus,
+  kFieldFillDisabled,
+  kFieldCaret,
+  kFieldSelection,
+  kFieldPlaceholder,
+  kScrollIndicator,
+  kScrollBarTrack,
+  kScrollBarThumb,
+  kScrollBarThumbHover,
+  kScrollBarThumbPressed,
+  kListRowFill,
+  kListRowPlaceholder,
+  kProgressTrack,
+  kProgressBar,
 };
 
 enum class RadiusRole : std::size_t {
@@ -48,6 +66,14 @@ enum class RadiusRole : std::size_t {
 enum class SpacingRole : std::size_t {
   kCardPadding,
   kCardGap,
+  kScrollBarWidth,
+};
+
+enum class DurationRole : std::size_t {
+  kMotionState,
+  kMotionScroll,
+  kMotionFade,
+  kMotionProgress,
 };
 
 enum class FontRole : std::size_t {
@@ -57,7 +83,7 @@ enum class FontRole : std::size_t {
 };
 
 /// The role names, indexed by the role.
-inline constexpr std::array<std::string_view, 23> kColourRoleNames = {
+inline constexpr std::array<std::string_view, 40> kColourRoleNames = {
     "desktop.background",
     "card.fill",
     "card.border",
@@ -80,11 +106,36 @@ inline constexpr std::array<std::string_view, 23> kColourRoleNames = {
     "window.close.fill",
     "window.close.fill.hover",
     "window.border",
-    "window.unresponsive.overlay"};
+    "window.unresponsive.overlay",
+    "focus.ring",
+    "button.fill.disabled",
+    "button.text.disabled",
+    "field.border.focus",
+    "field.fill.disabled",
+    "field.caret",
+    "field.selection",
+    "field.placeholder",
+    "scroll.indicator",
+    "scroll.bar.track",
+    "scroll.bar.thumb",
+    "scroll.bar.thumb.hover",
+    "scroll.bar.thumb.pressed",
+    "list.row.fill",
+    "list.row.placeholder",
+    "progress.track",
+    "progress.bar"};
 inline constexpr std::array<std::string_view, 3> kRadiusRoleNames = {
     "card.radius", "field.radius", "button.radius"};
-inline constexpr std::array<std::string_view, 2> kSpacingRoleNames = {
-    "card.padding", "card.gap"};
+inline constexpr std::array<std::string_view, 3> kSpacingRoleNames = {
+    "card.padding", "card.gap", "scroll.bar.width"};
+inline constexpr std::array<std::string_view, 4> kDurationRoleNames = {
+    "motion.state", "motion.scroll", "motion.fade", "motion.progress"};
+
+/// How many of each kind's roles the scene-workers spec already required: the
+/// theme's `missing role` check reports these first, then the rest in the
+/// order of toolkit-demo's table.
+inline constexpr std::size_t kSceneColourRoles = 23;
+inline constexpr std::size_t kSceneSpacingRoles = 2;
 inline constexpr std::array<std::string_view, 3> kFontRoleNames = {
     "font.title", "font.body", "font.window.title"};
 

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -45,7 +46,52 @@ struct GlyphRun {
 /// core and a worker that read one theme name the same font by the same id.
 using FontId = std::size_t;
 
-/// Shapes one line of text in a font of the theme, at the scene's scale.
+/// Which way a run of text reads, which is how HarfBuzz orders its glyphs.
+enum class Direction : std::uint8_t { kLeftToRight, kRightToLeft };
+
+/// An ISO 15924 tag, four letters packed as HarfBuzz packs them (the first
+/// letter in the high byte), such as `Latn`. Zero is no script: the shaper
+/// guesses it from the text.
+using Script = std::uint32_t;
+
+/// A face of the theme: a font token's, or one of its fallbacks, which takes
+/// the token's size and weight (toolkit-demo R19).
+struct FaceRef {
+  FontId token = 0;
+  /// The place among the theme's `fallback` nodes; none for the token's own
+  /// font.
+  std::optional<std::size_t> fallback;
+
+  friend bool operator==(const FaceRef &, const FaceRef &) = default;
+};
+
+/// One glyph of a shaped run: its mask (empty for a colour face's), where it
+/// sits from the pen, how far the pen then moves, and the byte offset in the
+/// run's text of the cluster it belongs to.
+struct ShapedGlyph {
+  std::shared_ptr<const GlyphMask> mask;
+  double x_offset = 0;
+  double y_offset = 0;
+  double advance = 0;
+  std::size_t cluster = 0;
+};
+
+/// A run of one face, script and direction, shaped together. The glyphs are in
+/// the order they are drawn, left to right whatever the direction, so a
+/// right-to-left run holds its clusters from the last to the first.
+struct ShapedRun {
+  std::vector<ShapedGlyph> glyphs;
+  double advance = 0;
+};
+
+/// A font's line: the ascender above the baseline (positive) and the
+/// descender below it (negative), in device pixels.
+struct FontMetrics {
+  double ascender = 0;
+  double descender = 0;
+};
+
+/// Shapes text in the fonts of a theme, at the scene's scale.
 class TextShaper {
  public:
   TextShaper() = default;
@@ -58,6 +104,22 @@ class TextShaper {
   /// The run for `text` in the font `font` names; an id of no font of the
   /// theme gives an empty run.
   [[nodiscard]] virtual GlyphRun Shape(FontId font, std::string_view text) = 0;
+
+  /// How many `fallback` fonts the theme has.
+  [[nodiscard]] virtual std::size_t FallbackCount() const = 0;
+
+  /// Whether the face maps the code point to a glyph of its own.
+  [[nodiscard]] virtual bool Covers(FaceRef face, char32_t code_point) = 0;
+
+  /// The line metrics of a token's font; zero for an id of no token.
+  [[nodiscard]] virtual FontMetrics Metrics(FontId font) = 0;
+
+  /// `text` as one run of the face, script and direction, keeping its
+  /// clusters. A face with colour glyphs gives its advances and no masks
+  /// (R19). A face of no font of the theme gives an empty run.
+  [[nodiscard]] virtual ShapedRun ShapeRun(FaceRef face, std::string_view text,
+                                           Direction direction,
+                                           Script script) = 0;
 };
 
 }  // namespace solibre::display

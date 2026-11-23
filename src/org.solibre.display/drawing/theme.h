@@ -43,7 +43,9 @@ struct Theme {
   /// The font tokens' names in the order the file names them, which `fonts`
   /// (sorted by name) loses; `FontFiles` follows it.
   std::vector<std::string> font_order;
-  /// Read but not yet used.
+  /// The fonts a grapheme that the token's font lacks falls back through, in
+  /// order (toolkit-demo R19), each at the token's size and weight.
+  std::vector<FontRef> fallbacks;
   std::map<std::string, double> durations;
   /// Role name to token name, for every role of the scene and any other.
   std::map<std::string, std::string> roles;
@@ -57,6 +59,8 @@ struct ResolvedTheme {
   std::array<Colour, kColourRoleNames.size()> colours;
   std::array<double, kRadiusRoleNames.size()> radii{};
   std::array<double, kSpacingRoleNames.size()> spacings{};
+  /// In milliseconds.
+  std::array<double, kDurationRoleNames.size()> durations{};
   std::array<FontToken, kFontRoleNames.size()> fonts;
   /// Each font role's token's place among the theme's sorted token names.
   std::array<FontId, kFontRoleNames.size()> font_ids{};
@@ -69,6 +73,9 @@ struct ResolvedTheme {
   }
   [[nodiscard]] double At(SpacingRole role) const {
     return spacings.at(IndexOf(role));
+  }
+  [[nodiscard]] double At(DurationRole role) const {
+    return durations.at(IndexOf(role));
   }
   [[nodiscard]] const FontToken &At(FontRole role) const {
     return fonts.at(IndexOf(role));
@@ -101,7 +108,8 @@ inline constexpr std::size_t kMaxFontFiles = 8;
 [[nodiscard]] ResolvedTheme Resolve(const Theme &theme, Variant variant);
 
 /// The distinct files the theme's font tokens name, in the order the tokens
-/// first name them in the file: the one order the core sends the `font`s in
+/// first name them in the file, then its fallbacks' that no token names: the
+/// one order the core sends the `font`s in
 /// and the worker pairs them by (R28). At most `kMaxFontFiles` for a theme
 /// `LoadTheme` gave.
 [[nodiscard]] std::vector<FontRef> FontFiles(const Theme &theme);

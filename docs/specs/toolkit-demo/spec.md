@@ -725,8 +725,9 @@ duration token too. Every role in the table below must appear, as the
 scene's roles must (`missing role`, reported after scene-workers' in the
 table's order); other state roles (R20) may. A new node
 `fallback bundle="<bundle id>" file="<name>"`, as `font`'s rules, may
-appear up to 7 times; an eighth, or one naming the bundle and file of an
-earlier one, prints `malformed node` with `<where>` `node <n>`. Its files
+appear up to 7 times; an eighth, one naming the bundle and file of an
+earlier one, or one whose file would make a ninth distinct file, prints
+`malformed node` with `<where>` `node <n>`. Its files
 count towards the 8 distinct font files (scene-workers R59), and the core
 sends them after the tokens' (scene-workers R28). The shipped theme falls
 back through Noto Sans, then Noto Sans Arabic, Hebrew, Devanagari and Thai,
@@ -1105,3 +1106,4 @@ None.
 | 2026-11-22 | Smoke test, Assumptions | `frame time at scale 2` checks the title `Demo`; the `idle core` assumption names scene-workers R66 | spike-1 spec-reviewer 18 |
 | 2026-11-22 | Demo window | The Freeze row's wording puts `shrink` 0 on the row's child, the button | reapprove-1 spec-reviewer 2: it could be read as the row's own |
 | 2026-11-23 | R69 | `GraphemeBreakTest.txt` and `WordBreakTest.txt` are at 15.1.0, not 15.0.0 | rebuild 1.10: libunibreak 6.1's archive holds those two at 15.1.0 and `LineBreakTest.txt` at 15.0.0; the spec's one version was wrong. Unattended decision: the files are copied as the archive holds them. |
+| 2026-11-23 | Theme additions | A `fallback` whose file would make a ninth distinct font file is a `malformed node` too, as an eighth is. | Unattended decision, build batch 2 (entry 2.2): a `fallback` has no token name for `too many fonts`' `<where>`. Not chosen: `too many fonts` with `node <n>`. |

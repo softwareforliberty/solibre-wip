@@ -33,6 +33,7 @@ constexpr double kMinFontSize = 1;
 constexpr double kMaxFontSize = 512;
 constexpr double kMinWeight = 1;
 constexpr double kMaxWeight = 1000;
+constexpr std::size_t kMaxFallbacks = 7;
 
 // A problem and where it is: a name, or `node <n>`.
 struct Problem {
@@ -141,7 +142,7 @@ bool SameFile(const FontRef &a, const FontRef &b) {
   return a.bundle == b.bundle && a.file == b.file;
 }
 
-enum class Kind { kColour, kRadius, kSpacing, kFont };
+enum class Kind { kColour, kRadius, kSpacing, kFont, kDuration };
 
 // What kind of token a role of the scene names, if it is one.
 std::optional<Kind> KindOfRole(std::string_view role) {
@@ -160,6 +161,9 @@ std::optional<Kind> KindOfRole(std::string_view role) {
   if (has(kFontRoleNames)) {
     return Kind::kFont;
   }
+  if (has(kDurationRoleNames)) {
+    return Kind::kDuration;
+  }
   return std::nullopt;
 }
 
@@ -173,6 +177,8 @@ bool IsDefined(const Theme &theme, Kind kind, const std::string &token) {
       return theme.spacings.contains(token);
     case Kind::kFont:
       return theme.fonts.contains(token);
+    case Kind::kDuration:
+      return theme.durations.contains(token);
   }
   return false;
 }
@@ -224,6 +230,9 @@ class Loader {
     }
     if (node.name == "role") {
       return ReadRole(node, index);
+    }
+    if (node.name == "fallback") {
+      return ReadFallback(node, index);
     }
     return Malformed(index);
   }
@@ -377,6 +386,33 @@ class Loader {
     return std::nullopt;
   }
 
+  // A `fallback bundle="<id>" file="<name>"` node: at most `kMaxFallbacks`,
+  // each a file no earlier fallback named, and within the distinct files'
+  // limit. Each fault is a malformed node.
+  Check ReadFallback(const Node &node, std::size_t index) {
+    const Value *bundle = FindProperty(node, "bundle");
+    const Value *file = FindProperty(node, "file");
+    const bool shaped = node.properties.size() == 2 && node.arguments.empty() &&
+                        !node.has_children && bundle != nullptr &&
+                        file != nullptr;
+    const std::string *bundle_id = shaped ? AsString(*bundle) : nullptr;
+    const std::string *file_name = shaped ? AsString(*file) : nullptr;
+    if (bundle_id == nullptr || file_name == nullptr ||
+        !IsBundleId(*bundle_id) || !IsFileName(*file_name)) {
+      return Malformed(index);
+    }
+    const FontRef ref{*bundle_id, *file_name};
+    const bool repeated = std::ranges::any_of(
+        theme_.fallbacks,
+        [&](const FontRef &known) { return SameFile(known, ref); });
+    if (repeated || theme_.fallbacks.size() >= kMaxFallbacks ||
+        NamesNewFileBeyondTheLimit(ref)) {
+      return Malformed(index);
+    }
+    theme_.fallbacks.push_back(ref);
+    return std::nullopt;
+  }
+
   // Whether `ref` is a file no font token named yet, and the theme already
   // names `kMaxFontFiles` files.
   [[nodiscard]] bool NamesNewFileBeyondTheLimit(const FontRef &ref) const {
@@ -433,16 +469,29 @@ class Loader {
     return CheckEveryRoleIsMapped();
   }
 
+  // The scene's roles in the order of its spec, then toolkit-demo's additions
+  // in the order of their table: colours, the scroll bar's spacing, durations.
   [[nodiscard]] Check CheckEveryRoleIsMapped() const {
-    for (const auto names :
-         {std::span<const std::string_view>(kColourRoleNames),
-          std::span<const std::string_view>(kRadiusRoleNames),
-          std::span<const std::string_view>(kSpacingRoleNames),
-          std::span<const std::string_view>(kFontRoleNames)}) {
+    const auto missing = [this](std::span<const std::string_view> names) {
       for (const std::string_view role : names) {
         if (!theme_.roles.contains(std::string(role))) {
-          return Problem{std::string(role), "missing role"};
+          return Check(Problem{std::string(role), "missing role"});
         }
+      }
+      return Check();
+    };
+    const std::span<const std::string_view> colours(kColourRoleNames);
+    const std::span<const std::string_view> spacings(kSpacingRoleNames);
+    for (const auto names :
+         {colours.first(kSceneColourRoles),
+          std::span<const std::string_view>(kRadiusRoleNames),
+          spacings.first(kSceneSpacingRoles),
+          std::span<const std::string_view>(kFontRoleNames),
+          colours.subspan(kSceneColourRoles),
+          spacings.subspan(kSceneSpacingRoles),
+          std::span<const std::string_view>(kDurationRoleNames)}) {
+      if (Check problem = missing(names)) {
+        return problem;
       }
     }
     return std::nullopt;
@@ -494,6 +543,10 @@ ResolvedTheme Resolve(const Theme &theme, Variant variant) {
     resolved.spacings.at(i) =
         Lookup(theme.spacings, theme, kSpacingRoleNames.at(i));
   }
+  for (std::size_t i = 0; i < kDurationRoleNames.size(); ++i) {
+    resolved.durations.at(i) =
+        Lookup(theme.durations, theme, kDurationRoleNames.at(i));
+  }
   for (std::size_t i = 0; i < kFontRoleNames.size(); ++i) {
     resolved.fonts.at(i) = Lookup(theme.fonts, theme, kFontRoleNames.at(i));
     resolved.font_ids.at(i) = static_cast<FontId>(std::distance(
@@ -506,6 +559,13 @@ std::vector<FontRef> FontFiles(const Theme &theme) {
   std::vector<FontRef> files;
   for (const std::string &name : theme.font_order) {
     const FontRef &ref = theme.fonts.at(name).ref;
+    if (!std::ranges::any_of(files, [&](const FontRef &known) {
+          return SameFile(known, ref);
+        })) {
+      files.push_back(ref);
+    }
+  }
+  for (const FontRef &ref : theme.fallbacks) {
     if (!std::ranges::any_of(files, [&](const FontRef &known) {
           return SameFile(known, ref);
         })) {

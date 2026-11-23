@@ -519,7 +519,7 @@ Lengths are in logical units.
 | `radius "<token>" <n>` | `n` from 0 to 1000 |
 | `spacing "<token>" <n>` | `n` from 0 to 1000 |
 | `font "<token>" bundle="<bundle id>" file="<name>" size=<n> weight=<w>` | the file is `/system/current/fonts/<bundle id>/<name>`; the bundle id follows filesystem-hierarchy's bundle id rule, and the name holds no `/` and isn't `.` or `..`; `n` from 1 to 512; `w` from 1 to 1000 |
-| `duration "<token>" <ms>` | `ms` from 0 to 10000; read but not yet used |
+| `duration "<token>" <ms>` | `ms` from 0 to 10000; read but not yet used (toolkit-demo R60: a role names one) |
 | `role "<role>" "<token>"` | names a token of the kind the role needs, defined anywhere in the file; every role in [The scene](#the-scene) appears; a role the scene doesn't use is checked only by the name rule and for `duplicate`, and is otherwise ignored |
 
 A token name is unique within its kind, and a role and a variant each
@@ -547,6 +547,13 @@ before any `missing in light`, and `missing role` in
 | A colour token in one variant only | that token | `missing in <variant>` |
 | A role naming no token of its kind | the role | `unknown token <token>` |
 | A role the scene uses, not mapped | the role | `missing role` |
+
+Now: toolkit-demo R60 (Theme additions): the table gains `fallback
+bundle="<bundle id>" file="<name>"`, at most 7, each a file no earlier
+`fallback` names and counted among scene-workers' 8 distinct files, any fault
+printing `malformed node`; roles name durations as well as colours, radii,
+spacings and fonts; and `missing role` follows scene-workers' roles with
+toolkit-demo's, in that spec's table order.
 
 ### Machine settings
 
@@ -951,3 +958,4 @@ None.
 | 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |
 | 2026-11-15 | R32 | Init starts the config server before the seat helper. | config-server R71. |
 | 2026-11-22 | Frame times | The file gains `Now: toolkit-demo` for its two lines over every worker's `draw-time`. | toolkit-demo R68 (build batch 1). |
+| 2026-11-23 | Theme file | The table gains `fallback` nodes and duration roles, and `missing role` the new roles, as a `Now: toolkit-demo R60` line says. | toolkit-demo R68 (build batch 2). |

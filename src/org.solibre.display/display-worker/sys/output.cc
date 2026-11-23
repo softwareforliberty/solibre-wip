@@ -45,6 +45,18 @@ class NoText final : public TextShaper {
                  [[maybe_unused]] std::string_view text) override {
     return {};
   }
+  [[nodiscard]] std::size_t FallbackCount() const override { return 0; }
+  bool Covers([[maybe_unused]] FaceRef face,
+              [[maybe_unused]] char32_t code_point) override {
+    return false;
+  }
+  FontMetrics Metrics([[maybe_unused]] FontId font) override { return {}; }
+  ShapedRun ShapeRun([[maybe_unused]] FaceRef face,
+                     [[maybe_unused]] std::string_view text,
+                     [[maybe_unused]] Direction direction,
+                     [[maybe_unused]] Script script) override {
+    return {};
+  }
 };
 
 // Encodes any message and gives the packet; an encoder's refusal of a message

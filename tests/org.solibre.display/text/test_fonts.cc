@@ -364,8 +364,10 @@ void TestTheSecondMarkIsRaisedByItsVerticalOffset() {
   CHECK(marked.glyphs.at(2).y > -12);
 }
 
-void TestAMaskIsMadeOncePerGlyphAndRole() {
-  Loaded fonts_loaded(TokensOf(14, 400, 14, 400));
+void TestAMaskIsMadeOncePerGlyphAndFace() {
+  // Tokens of one file, size and weight share a face, so their masks; the
+  // title at another size has its own.
+  Loaded fonts_loaded(TokensOf(28, 400, 14, 400));
   Fonts &fonts = fonts_loaded.Get();
   const GlyphRun twice = fonts.Shape(kBody, "aa");
   CHECK(twice.glyphs.at(0).mask == twice.glyphs.at(1).mask);
@@ -414,7 +416,7 @@ int main() {
   TestEveryRowOfAMaskIsKept();
   TestAMarkIsSetAlongTheLetterByItsHorizontalOffset();
   TestTheSecondMarkIsRaisedByItsVerticalOffset();
-  TestAMaskIsMadeOncePerGlyphAndRole();
+  TestAMaskIsMadeOncePerGlyphAndFace();
   TestTheMasksArePlacedFromThePenAndCutByAClip();
   return check_status();
 }

@@ -12,10 +12,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -74,20 +77,28 @@ void SetWeight(FT_Library library, FT_Face face, double weight) {
 }  // namespace
 
 // What is behind a `Fonts`: the library, which outlives its faces, the face
-// opened up front for each file, and for each token its sized face, its
-// HarfBuzz font, and the masks made so far, indexed by glyph id. The sized
-// faces are made the first time their token shapes text.
+// opened up front for each file, each token's file, each fallback's file, and
+// the faces made so far, one for each (file, size, weight) that some text has
+// asked for, with its HarfBuzz font and the masks made so far, indexed by
+// glyph id. A face is made the first time text is shaped in it.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // Plain state that `Fonts` alone reads.
 struct Fonts::Impl {
+  // The face of one file at one size and weight, whichever token or fallback
+  // asked for it.
+  struct Sized {
+    Face face{nullptr, FT_Done_Face};
+    HbFont font{nullptr, hb_font_destroy};
+    /// A face with colour glyph tables: HarfBuzz's advances and no masks.
+    bool colour = false;
+    std::vector<std::shared_ptr<const GlyphMask>> masks;
+  };
+  using Key = std::tuple<std::size_t, double, double>;
+
   struct Token {
     FontToken spec;
     /// The place of the token's file in `FontFiles`.
     std::size_t file = 0;
-    bool made = false;
-    Face face{nullptr, FT_Done_Face};
-    HbFont font{nullptr, hb_font_destroy};
-    std::vector<std::shared_ptr<const GlyphMask>> masks;
   };
 
   Library library{nullptr, FT_Done_FreeType};
@@ -99,51 +110,77 @@ struct Fonts::Impl {
   std::vector<Face> opened;
   /// By `FontId`.
   std::vector<Token> tokens;
+  /// The place in `FontFiles` of each fallback's file.
+  std::vector<std::size_t> fallback_files;
+  std::map<Key, Sized> sized;
   std::shared_ptr<const GlyphMask> empty = std::make_shared<GlyphMask>();
 
-  // The token's sized face, made from its file's bytes the first time it is
-  // asked, or nothing when `font` names no token or the face can't be made.
-  Token *Ready(FontId font) {
-    if (font >= tokens.size()) {
-      return nullptr;
+  // The place in `FontFiles` of the face's file, or nothing when the face
+  // names no token or no fallback.
+  [[nodiscard]] std::optional<std::size_t> FileOf(const FaceRef &face) const {
+    if (face.token >= tokens.size()) {
+      return std::nullopt;
     }
-    Token &token = tokens.at(font);
-    if (!token.made && !Make(token)) {
-      return nullptr;
+    if (!face.fallback) {
+      return tokens.at(face.token).file;
     }
-    return &token;
+    if (*face.fallback >= fallback_files.size()) {
+      return std::nullopt;
+    }
+    return fallback_files.at(*face.fallback);
   }
 
-  bool Make(Token &token) {
-    const std::span<const std::uint8_t> file = bytes.at(token.file);
+  // The face at its token's size and weight, made from its file's bytes the
+  // first time it is asked, or nothing when `face` names no font or the face
+  // can't be made.
+  Sized *Ready(const FaceRef &face) {
+    const std::optional<std::size_t> file = FileOf(face);
+    if (!file) {
+      return nullptr;
+    }
+    const FontToken &spec = tokens.at(face.token).spec;
+    const Key key{*file, spec.size, spec.weight};
+    if (const auto found = sized.find(key); found != sized.end()) {
+      return found->second.face != nullptr ? &found->second : nullptr;
+    }
+    Sized &made = sized[key];
+    return Make(made, *file, spec) ? &made : nullptr;
+  }
+
+  bool Make(Sized &made, std::size_t file, const FontToken &spec) {
+    const std::span<const std::uint8_t> data = bytes.at(file);
     FT_Face face = nullptr;
-    if (FT_New_Memory_Face(library.get(), file.data(),
-                           static_cast<FT_Long>(file.size()), 0, &face) != 0) {
+    if (FT_New_Memory_Face(library.get(), data.data(),
+                           static_cast<FT_Long>(data.size()), 0, &face) != 0) {
       return false;
     }
-    token.face.reset(face);
-    if (FT_Set_Char_Size(face, 0,
-                         std::lround(token.spec.size * scale * kSubpixels),
+    Face owned(face, FT_Done_Face);
+    if (FT_Set_Char_Size(face, 0, std::lround(spec.size * scale * kSubpixels),
                          kResolution, kResolution) != 0) {
       return false;
     }
-    SetWeight(library.get(), face, token.spec.weight);
-    token.font.reset(hb_ft_font_create_referenced(face));
-    hb_ft_font_set_load_flags(token.font.get(), kLoadFlags);
-    token.masks.resize(static_cast<std::size_t>(face->num_glyphs));
-    token.made = true;
+    SetWeight(library.get(), face, spec.weight);
+    made.font.reset(hb_ft_font_create_referenced(face));
+    hb_ft_font_set_load_flags(made.font.get(), kLoadFlags);
+    made.colour = FT_HAS_COLOR(face);
+    made.masks.resize(static_cast<std::size_t>(face->num_glyphs));
+    made.face = std::move(owned);
     return true;
   }
 
-  // The mask of glyph `glyph` of `token`, made the first time it is asked.
-  std::shared_ptr<const GlyphMask> MaskOf(Token &token,
+  // The mask of glyph `glyph` of `face`, made the first time it is asked, and
+  // none for a colour face's.
+  std::shared_ptr<const GlyphMask> MaskOf(Sized &face,
                                           hb_codepoint_t glyph) const {
-    if (glyph >= token.masks.size()) {
+    if (face.colour) {
+      return empty;
+    }
+    if (glyph >= face.masks.size()) {
       glyph = 0;
     }
-    std::shared_ptr<const GlyphMask> &held = token.masks.at(glyph);
+    std::shared_ptr<const GlyphMask> &held = face.masks.at(glyph);
     if (held == nullptr) {
-      held = Render(*token.face, glyph);
+      held = Render(*face.face, glyph);
     }
     return held;
   }
@@ -186,7 +223,8 @@ Fonts::~Fonts() = default;
 
 namespace {
 
-// The first token the file names, in the order the theme's file names them.
+// The first token the file names, in the order the theme's file names them;
+// when only a fallback names it, `fallback <n>`, `n` from 1.
 std::string FirstTokenOf(const Theme &theme, const FontRef &file) {
   for (const std::string &name : theme.font_order) {
     const FontRef &ref = theme.fonts.at(name).ref;
@@ -194,15 +232,28 @@ std::string FirstTokenOf(const Theme &theme, const FontRef &file) {
       return name;
     }
   }
+  for (std::size_t i = 0; i < theme.fallbacks.size(); ++i) {
+    const FontRef &ref = theme.fallbacks.at(i);
+    if (ref.bundle == file.bundle && ref.file == file.file) {
+      return "fallback " + std::to_string(i + 1);
+    }
+  }
   return {};
 }
 
-// The place of the file in the list, which holds every file a token names.
+// The place of the file in the list, which holds every file a token or a
+// fallback names.
 std::size_t IndexOf(const std::vector<FontRef> &files, const FontRef &file) {
   const auto found = std::ranges::find_if(files, [&file](const FontRef &other) {
     return other.bundle == file.bundle && other.file == file.file;
   });
   return static_cast<std::size_t>(found - files.begin());
+}
+
+// The metrics of a sized face, in pixels.
+FontMetrics MetricsOf(const FT_Size_Metrics &metrics) {
+  return {static_cast<double>(metrics.ascender) / kSubpixels,
+          static_cast<double>(metrics.descender) / kSubpixels};
 }
 
 }  // namespace
@@ -232,30 +283,45 @@ std::expected<Fonts, FontError> Fonts::Load(const Theme &theme, double scale,
     impl->opened.emplace_back(face, FT_Done_Face);
   }
   for (const auto &[name, token] : theme.fonts) {
-    Impl::Token made;
-    made.spec = token;
-    made.file = IndexOf(files, token.ref);
-    impl->tokens.push_back(std::move(made));
+    impl->tokens.push_back({token, IndexOf(files, token.ref)});
+  }
+  for (const FontRef &fallback : theme.fallbacks) {
+    impl->fallback_files.push_back(IndexOf(files, fallback));
   }
   return Fonts(std::move(impl));
 }
 
+std::size_t Fonts::FallbackCount() const {
+  return impl_->fallback_files.size();
+}
+
+bool Fonts::Covers(FaceRef face, char32_t code_point) {
+  const std::optional<std::size_t> file = impl_->FileOf(face);
+  return file && FT_Get_Char_Index(impl_->opened.at(*file).get(),
+                                   static_cast<FT_ULong>(code_point)) != 0;
+}
+
+FontMetrics Fonts::Metrics(FontId font) {
+  const Impl::Sized *face = impl_->Ready({font, std::nullopt});
+  return face == nullptr ? FontMetrics{} : MetricsOf(face->face->size->metrics);
+}
+
 GlyphRun Fonts::Shape(FontId font, std::string_view text) {
-  Impl::Token *token = impl_->Ready(font);
+  Impl::Sized *face = impl_->Ready({font, std::nullopt});
   GlyphRun run;
-  if (token == nullptr) {
+  if (face == nullptr) {
     return run;
   }
-  const FT_Size_Metrics &metrics = token->face->size->metrics;
-  run.ascender = static_cast<double>(metrics.ascender) / kSubpixels;
-  run.descender = static_cast<double>(metrics.descender) / kSubpixels;
+  const FontMetrics metrics = MetricsOf(face->face->size->metrics);
+  run.ascender = metrics.ascender;
+  run.descender = metrics.descender;
   hb_buffer_t *buffer = impl_->buffer.get();
   hb_buffer_clear_contents(buffer);
   hb_buffer_add_utf8(buffer, text.data(), static_cast<int>(text.size()), 0,
                      static_cast<int>(text.size()));
   hb_buffer_guess_segment_properties(buffer);
   hb_buffer_set_direction(buffer, HB_DIRECTION_LTR);
-  hb_shape(token->font.get(), buffer, nullptr, 0);
+  hb_shape(face->font.get(), buffer, nullptr, 0);
   unsigned int count = 0;
   const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buffer, &count);
   const hb_glyph_position_t *position =
@@ -265,12 +331,49 @@ GlyphRun Fonts::Shape(FontId font, std::string_view text) {
   double pen = 0;
   for (std::size_t i = 0; i < infos.size(); ++i) {
     const hb_glyph_position_t &at = positions[i];
-    run.glyphs.push_back({impl_->MaskOf(*token, infos[i].codepoint),
+    run.glyphs.push_back({impl_->MaskOf(*face, infos[i].codepoint),
                           pen + (static_cast<double>(at.x_offset) / kSubpixels),
                           -static_cast<double>(at.y_offset) / kSubpixels});
     pen += static_cast<double>(at.x_advance) / kSubpixels;
   }
   run.advance = pen;
+  return run;
+}
+
+ShapedRun Fonts::ShapeRun(FaceRef face, std::string_view text,
+                          Direction direction, Script script) {
+  Impl::Sized *sized = impl_->Ready(face);
+  ShapedRun run;
+  if (sized == nullptr || text.empty()) {
+    return run;
+  }
+  hb_buffer_t *buffer = impl_->buffer.get();
+  hb_buffer_clear_contents(buffer);
+  hb_buffer_add_utf8(buffer, text.data(), static_cast<int>(text.size()), 0,
+                     static_cast<int>(text.size()));
+  hb_buffer_set_direction(buffer, direction == Direction::kRightToLeft
+                                      ? HB_DIRECTION_RTL
+                                      : HB_DIRECTION_LTR);
+  if (script != 0) {
+    hb_buffer_set_script(buffer, hb_script_from_iso15924_tag(script));
+  }
+  hb_buffer_guess_segment_properties(buffer);
+  hb_shape(sized->font.get(), buffer, nullptr, 0);
+  unsigned int count = 0;
+  const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buffer, &count);
+  const hb_glyph_position_t *position =
+      hb_buffer_get_glyph_positions(buffer, &count);
+  const std::span<const hb_glyph_info_t> infos(info, count);
+  const std::span<const hb_glyph_position_t> positions(position, count);
+  for (std::size_t i = 0; i < infos.size(); ++i) {
+    const hb_glyph_position_t &at = positions[i];
+    const double advance = static_cast<double>(at.x_advance) / kSubpixels;
+    run.glyphs.push_back({impl_->MaskOf(*sized, infos[i].codepoint),
+                          static_cast<double>(at.x_offset) / kSubpixels,
+                          -static_cast<double>(at.y_offset) / kSubpixels,
+                          advance, infos[i].cluster});
+    run.advance += advance;
+  }
   return run;
 }
 

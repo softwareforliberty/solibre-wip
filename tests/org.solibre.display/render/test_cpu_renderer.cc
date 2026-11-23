@@ -1242,6 +1242,35 @@ void TestAnImageIsCopiedNotBlended() {
   CHECK(image.At(0, 0) == 0x00123456U);
 }
 
+// Covers: toolkit-demo R19, R15 (an image's alpha, which opacity uses)
+void TestAnImageWithAlphaIsBlendedOverWhatIsThere() {
+  const std::vector<std::uint32_t> pixels = {Rgb(200, 100, 0), Rgb(0, 0, 255)};
+  DrawList list = OneImage(pixels, 2, 1, 2, {0, 0, 2, 1});
+  std::get<DrawImage>(list.front()).alpha = 128;
+  const Image image = Draw(list, 2, 1, Rgb(0, 100, 200));
+  // Each channel is (source * alpha + below * (255 - alpha)) / 255, rounded.
+  CHECK(image.At(0, 0) == Rgb(100, 100, 100));
+  CHECK(image.At(1, 0) == Rgb(0, 50, 228));
+  std::get<DrawImage>(list.front()).alpha = 0;
+  const Image nothing = Draw(list, 2, 1, Rgb(0, 100, 200));
+  CHECK(nothing.At(0, 0) == Rgb(0, 100, 200));
+  CHECK(nothing.At(1, 0) == Rgb(0, 100, 200));
+  std::get<DrawImage>(list.front()).alpha = 255;
+  CHECK(Draw(list, 2, 1, Rgb(0, 100, 200)).At(0, 0) == Rgb(200, 100, 0));
+}
+
+void TestAScaledImageWithAlphaIsBlendedAtEachPixelItCovers() {
+  const std::vector<std::uint32_t> pixels = {Rgb(255, 255, 255)};
+  DrawList list = OneImage(pixels, 1, 1, 1, {0, 0, 3, 2});
+  std::get<DrawImage>(list.front()).alpha = 51;
+  const Image image = Draw(list, 3, 2, Rgb(0, 0, 0));
+  for (int y = 0; y < 2; ++y) {
+    for (int x = 0; x < 3; ++x) {
+      CHECK(image.At(x, y) == Rgb(51, 51, 51));
+    }
+  }
+}
+
 void TestARowsPaddingIsNotCopied() {
   const std::vector<std::uint32_t> pixels = Gradient(2, 2, 5);
   const Image image =
@@ -1402,6 +1431,8 @@ int main() {
   TestAnEmptyMaskANullMaskAndAnEmptyRunDrawNothing();
   TestAnImageOfTheSizeOfItsBoxIsCopiedPixelForPixel();
   TestAnImageIsCopiedNotBlended();
+  TestAnImageWithAlphaIsBlendedOverWhatIsThere();
+  TestAScaledImageWithAlphaIsBlendedAtEachPixelItCovers();
   TestARowsPaddingIsNotCopied();
   TestASmallImageIsScaledUpToItsBoxByNearestNeighbour();
   TestALargeImageIsScaledDownToItsBoxByNearestNeighbour();

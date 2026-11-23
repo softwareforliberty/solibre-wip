@@ -9,18 +9,22 @@
 #include <utility>
 
 #include "../../support/check.h"
+#include "../../support/cxx/expect.h"
 
 namespace {
 
 using solibre::display::ColourRole;
+using solibre::display::DurationRole;
 using solibre::display::FontRole;
 using solibre::display::IndexOf;
 using solibre::display::kColourRoleNames;
+using solibre::display::kDurationRoleNames;
 using solibre::display::kFontRoleNames;
 using solibre::display::kRadiusRoleNames;
 using solibre::display::kSpacingRoleNames;
 using solibre::display::RadiusRole;
 using solibre::display::SpacingRole;
+using solibre::testing::Expect;
 
 void TestEachEnumValueIndexesItsName() {
   CHECK(kColourRoleNames.at(IndexOf(ColourRole::kDesktopBackground)) ==
@@ -61,12 +65,50 @@ void TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder() {
 }
 
 void TestTheListsHoldEveryRoleOfTheScene() {
-  CHECK(kColourRoleNames.size() == 23);
+  CHECK(kColourRoleNames.size() == 40);
   CHECK(kRadiusRoleNames.size() == 3);
-  CHECK(kSpacingRoleNames.size() == 2);
+  CHECK(kSpacingRoleNames.size() == 3);
   CHECK(kFontRoleNames.size() == 3);
-  CHECK(IndexOf(ColourRole::kWindowUnresponsiveOverlay) ==
-        kColourRoleNames.size() - 1);
+  CHECK(kDurationRoleNames.size() == 4);
+  CHECK(IndexOf(ColourRole::kProgressBar) == kColourRoleNames.size() - 1);
+}
+
+// Covers: toolkit-demo R60
+void TestTheThemeAdditionsFollowTheSceneRolesInTheTablesOrder() {
+  const std::array<std::pair<ColourRole, std::string_view>, 17> wanted = {{
+      {ColourRole::kFocusRing, "focus.ring"},
+      {ColourRole::kButtonFillDisabled, "button.fill.disabled"},
+      {ColourRole::kButtonTextDisabled, "button.text.disabled"},
+      {ColourRole::kFieldBorderFocus, "field.border.focus"},
+      {ColourRole::kFieldFillDisabled, "field.fill.disabled"},
+      {ColourRole::kFieldCaret, "field.caret"},
+      {ColourRole::kFieldSelection, "field.selection"},
+      {ColourRole::kFieldPlaceholder, "field.placeholder"},
+      {ColourRole::kScrollIndicator, "scroll.indicator"},
+      {ColourRole::kScrollBarTrack, "scroll.bar.track"},
+      {ColourRole::kScrollBarThumb, "scroll.bar.thumb"},
+      {ColourRole::kScrollBarThumbHover, "scroll.bar.thumb.hover"},
+      {ColourRole::kScrollBarThumbPressed, "scroll.bar.thumb.pressed"},
+      {ColourRole::kListRowFill, "list.row.fill"},
+      {ColourRole::kListRowPlaceholder, "list.row.placeholder"},
+      {ColourRole::kProgressTrack, "progress.track"},
+      {ColourRole::kProgressBar, "progress.bar"},
+  }};
+  std::size_t index = IndexOf(ColourRole::kWindowUnresponsiveOverlay);
+  for (const auto &[role, name] : wanted) {
+    Expect(IndexOf(role) == ++index);
+    Expect(kColourRoleNames.at(IndexOf(role)) == name);
+  }
+  Expect(kSpacingRoleNames.at(IndexOf(SpacingRole::kScrollBarWidth)) ==
+         "scroll.bar.width");
+  Expect(kDurationRoleNames.at(IndexOf(DurationRole::kMotionState)) ==
+         "motion.state");
+  Expect(kDurationRoleNames.at(IndexOf(DurationRole::kMotionScroll)) ==
+         "motion.scroll");
+  Expect(kDurationRoleNames.at(IndexOf(DurationRole::kMotionFade)) ==
+         "motion.fade");
+  Expect(kDurationRoleNames.at(IndexOf(DurationRole::kMotionProgress)) ==
+         "motion.progress");
 }
 
 }  // namespace
@@ -75,5 +117,6 @@ int main() {
   TestEachEnumValueIndexesItsName();
   TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder();
   TestTheListsHoldEveryRoleOfTheScene();
+  TestTheThemeAdditionsFollowTheSceneRolesInTheTablesOrder();
   return check_status();
 }

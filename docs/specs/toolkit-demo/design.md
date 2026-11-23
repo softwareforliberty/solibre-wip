@@ -265,7 +265,8 @@ Decisions, each with what wasn't chosen:
     advances), `Covers(FaceRef, char32_t) -> bool` and `Metrics(FontId)`.
     `Script` is an ISO 15924 tag, which `Fonts` maps to HarfBuzz's. `FaceRef {FontId token; std::optional<std::size_t>
     fallback;}`: a fallback is sized and weighted as the token. `Shape`
-    stays for the core.
+    stays for the core. `TextShaper` also has `FallbackCount()`, so the
+    layouter knows how many fallbacks to try.
   - `theme`: `LoadTheme` reads `fallback` nodes and the duration and
     spacing role rules (R60); `FontFiles` lists the fallbacks' files after
     the tokens'; `roles` gains the new required roles in the table's order.
@@ -1162,3 +1163,4 @@ otherwise; the earlier rules stand.
 | 2026-11-22 | Schemas and generator, Scene rules, Scene worker core (`scene_tree`, `layout`, `scene_draw`, `regions`), Test client | `max-width` and `max-height` start at -1; an empty offset or spacing is 0; `CheckRole`; the tree keeps parsed properties and reports four change flags; the first `layout` places `none` only; the test client speaks version 2 | build batch 1 (entries 1.5 to 1.7) |
 | 2026-11-22 | Scene worker core (`worker`, `worker_output`), Display core (`frame_stats`, `display_model`) | `Now()` in microseconds stamps `draw-time`; `RecordWorker` counts a worker's frames, full above half the buffer's area | build batch 1 (entry 1.8) |
 | 2026-11-23 | Scene worker edges (`unicode`), Scene worker core (`worker`), Testing | A text or line the edge could not analyse gives a neutral result; `BidiParagraph::state` is the SheenBidi paragraph alone; `Worker` takes and keeps the `UnicodeText &`; the `worker-text` skips are checked against the vendored `test_skips.h` | rebuild 1.10; the spike's `Scripts` did not check `SBScriptLocatorCreate` (spike-1 resource-leak-reviewer 6). Unattended decisions. |
+| 2026-11-23 | Drawing, text and render, Scene worker core (`tokens`) | `TextShaper` gains `FallbackCount()`, pure virtual with `ShapeRun`, `Covers` and `Metrics`; `Fonts` makes one face for each (file, size, weight), so two tokens of one size and weight share their masks; `FontError`'s token is `fallback <n>` for a file only a fallback names; `DrawImage`'s `alpha` is honoured by the CPU renderer; `ResolveSpacing` and `ResolveDuration` take the tree's parsed `scene::Quantity`; `ControlStates` is in `tokens.h` | build batch 2 (entries 2.1 to 2.3). Unattended decision: `FallbackCount()`. Not chosen: asking `Covers` of fallbacks 0 to 6 until one answers, which cannot tell a missing fallback from an uncovered code point. |

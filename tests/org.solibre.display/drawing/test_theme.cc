@@ -1,4 +1,5 @@
-// Covers: display-core R17, R18; scene-workers R59, R28
+// Covers: display-core R17, R18; scene-workers R59, R28; toolkit-demo R19,
+// R60
 //
 // The theme file: every row of the spec's problem table with its `<where>`,
 // the order of the whole-file checks and of the names within one, and
@@ -14,8 +15,10 @@
 #include <vector>
 
 #include "../../support/check.h"
+#include "../../support/cxx/expect.h"
 #include "drawing/colour.h"
 #include "drawing/roles.h"
+#include "fixtures.h"
 
 // The numbers are the spec's ranges and the sample theme's values.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -23,10 +26,12 @@ namespace {
 
 using solibre::display::Colour;
 using solibre::display::ColourRole;
+using solibre::display::DurationRole;
 using solibre::display::FontFiles;
 using solibre::display::FontRef;
 using solibre::display::FontRole;
 using solibre::display::kColourRoleNames;
+using solibre::display::kDurationRoleNames;
 using solibre::display::kFontRoleNames;
 using solibre::display::kRadiusRoleNames;
 using solibre::display::kSpacingRoleNames;
@@ -36,6 +41,7 @@ using solibre::display::Resolve;
 using solibre::display::SpacingRole;
 using solibre::display::Theme;
 using solibre::display::Variant;
+using solibre::testing::Expect;
 
 using Lines = std::vector<std::string>;
 
@@ -57,6 +63,7 @@ Lines SampleLines() {
       "}",
       R"(radius "round" 4)",
       R"(spacing "space" 8)",
+      R"(duration "quick" 120)",
       R"(font "plain" bundle="org.example.fonts" file="A.ttf" size=14 weight=400)",
   };
   const auto map_roles = [&](const auto &names, std::string_view token) {
@@ -69,6 +76,7 @@ Lines SampleLines() {
   map_roles(kRadiusRoleNames, "round");
   map_roles(kSpacingRoleNames, "space");
   map_roles(kFontRoleNames, "plain");
+  map_roles(kDurationRoleNames, "quick");
   return lines;
 }
 
@@ -681,10 +689,214 @@ void TestResolveGivesEachFontRoleItsTokensIdAmongTheSortedNames() {
   }
 }
 
+// What loading says of a node added after `before` others past the sample's.
+std::string MalformedAfter(std::size_t before) {
+  return "node " + std::to_string(SampleNodeCount() + before + 1) +
+         ": malformed node";
+}
+
+std::string Fallback(const std::string &file,
+                     const std::string &bundle = "org.fallbacks") {
+  return R"(fallback bundle=")" + bundle + R"(" file=")" + file + R"(")";
+}
+
+// Covers: toolkit-demo R60, R19
+void TestUpToSevenFallbacksAreReadInOrderAndListedAfterTheTokensFiles() {
+  Lines lines = SampleLines();
+  for (int i = 1; i <= 7; ++i) {
+    lines.push_back(Fallback("f" + std::to_string(i) + ".ttf"));
+  }
+  const auto theme = LoadTheme(Join(lines));
+  CHECK(theme.has_value());
+  if (theme.has_value()) {
+    CHECK(theme->fallbacks.size() == 7);
+    CHECK(theme->fallbacks.front().file == "f1.ttf");
+    CHECK(theme->fallbacks.back().file == "f7.ttf");
+    const std::vector<std::string> wanted = {
+        "org.example.fonts/A.ttf", "org.fallbacks/f1.ttf",
+        "org.fallbacks/f2.ttf",    "org.fallbacks/f3.ttf",
+        "org.fallbacks/f4.ttf",    "org.fallbacks/f5.ttf",
+        "org.fallbacks/f6.ttf",    "org.fallbacks/f7.ttf"};
+    CHECK(Named(*theme) == wanted);
+  }
+}
+
+// Covers: toolkit-demo R60
+void TestAnEighthOrARepeatedFallbackIsMalformed() {
+  Lines seven = SampleLines();
+  for (int i = 1; i <= 7; ++i) {
+    seven.push_back(Fallback("f" + std::to_string(i) + ".ttf"));
+  }
+  ExpectSays("seven", seven, "ok");
+  ExpectSays("an eighth", With(Fallback("f8.ttf"), seven), MalformedAfter(7));
+  const Lines two = With(Fallback("f1.ttf"));
+  ExpectSays("a repeat", With(Fallback("f1.ttf"), two), MalformedAfter(1));
+  ExpectSays("the same file in another bundle",
+             With(Fallback("f1.ttf", "org.other"), two), "ok");
+}
+
+// Covers: toolkit-demo R60
+void TestAFallbackNodeNeedsExactlyItsBundleAndFile() {
+  ExpectNodes({
+      {R"(fallback)", kMalformed},
+      {R"(fallback "x")", kMalformed},
+      {R"(fallback bundle="org.a")", kMalformed},
+      {R"(fallback file="a.ttf")", kMalformed},
+      {R"(fallback bundle="org.a" file="a.ttf" size=1)", kMalformed},
+      {R"(fallback bundle="org.a" file="a.ttf" { })", kMalformed},
+      {R"(fallback bundle="org" file="a.ttf")", kMalformed},
+      {R"(fallback bundle="org.a" file="a/b.ttf")", kMalformed},
+      {R"(fallback bundle="org.a" file=3)", kMalformed},
+      {R"((t)fallback bundle="org.a" file="a.ttf")", kMalformed},
+      {R"(fallback bundle="org.a" file="a.ttf")", "ok"},
+  });
+}
+
+// Covers: toolkit-demo R60, scene-workers R59
+void TestFallbackFilesCountTowardsTheEightDistinctFiles() {
+  // The sample's A.ttf and seven fonts' files make eight.
+  Lines eight = SampleLines();
+  for (int i = 1; i <= 7; ++i) {
+    eight.push_back(FontFile("f" + std::to_string(i), "f" + std::to_string(i)));
+  }
+  ExpectSays("a fallback on a ninth file", With(Fallback("z.ttf"), eight),
+             MalformedAfter(7));
+  ExpectSays("a fallback on a file a token names",
+             With(Fallback("f3", "org.a"), eight), "ok");
+  // A font token on a new file after the fallbacks have taken the room.
+  Lines fallbacks = SampleLines();
+  for (int i = 1; i <= 7; ++i) {
+    fallbacks.push_back(Fallback("g" + std::to_string(i)));
+  }
+  ExpectSays("a token past the fallbacks",
+             With(FontFile("late", "late.ttf"), fallbacks),
+             "late: too many fonts");
+}
+
+// Covers: toolkit-demo R60
+void TestTheThemeAdditionsAreRequiredAfterTheScenesRoles() {
+  const auto lacking = [](const Lines &dropped) {
+    Lines lines = SampleLines();
+    for (const std::string &line : dropped) {
+      lines = Without(line, lines);
+    }
+    return lines;
+  };
+  ExpectThemes({
+      {"a new colour", lacking({RoleLine("field.caret", "ink")}),
+       "field.caret: missing role"},
+      {"the spacing", lacking({RoleLine("scroll.bar.width", "space")}),
+       "scroll.bar.width: missing role"},
+      {"a duration", lacking({RoleLine("motion.fade", "quick")}),
+       "motion.fade: missing role"},
+      {"the scene's font first",
+       lacking(
+           {RoleLine("focus.ring", "ink"), RoleLine("font.title", "plain")}),
+       "font.title: missing role"},
+      {"the scene's spacing before a new colour",
+       lacking(
+           {RoleLine("progress.bar", "ink"), RoleLine("card.gap", "space")}),
+       "card.gap: missing role"},
+      {"new colours before the spacing",
+       lacking({RoleLine("scroll.bar.width", "space"),
+                RoleLine("list.row.fill", "ink")}),
+       "list.row.fill: missing role"},
+      {"the spacing before the durations",
+       lacking({RoleLine("motion.state", "quick"),
+                RoleLine("scroll.bar.width", "space")}),
+       "scroll.bar.width: missing role"},
+      {"durations in the table's order",
+       lacking({RoleLine("motion.progress", "quick"),
+                RoleLine("motion.scroll", "quick")}),
+       "motion.scroll: missing role"},
+  });
+}
+
+// Covers: toolkit-demo R60
+void TestADurationRoleNamesADurationToken() {
+  ExpectThemes({
+      {"a colour",
+       Replaced(RoleLine("motion.fade", "quick"),
+                RoleLine("motion.fade", "ink")),
+       "motion.fade: unknown token ink"},
+      {"a spacing",
+       Replaced(RoleLine("motion.fade", "quick"),
+                RoleLine("motion.fade", "space")),
+       "motion.fade: unknown token space"},
+      {"a duration for the spacing role",
+       Replaced(RoleLine("scroll.bar.width", "space"),
+                RoleLine("scroll.bar.width", "quick")),
+       "scroll.bar.width: unknown token quick"},
+      {"an unknown token",
+       Replaced(RoleLine("motion.state", "quick"),
+                RoleLine("motion.state", "slow")),
+       "motion.state: unknown token slow"},
+  });
+}
+
+// Covers: toolkit-demo R60
+void TestResolveGivesTheScrollBarWidthAndEachDuration() {
+  Lines lines = Replaced(RoleLine("motion.fade", "quick"),
+                         RoleLine("motion.fade", "slow"));
+  lines.emplace_back(R"(duration "slow" 900)");
+  lines = Replaced(RoleLine("scroll.bar.width", "space"),
+                   RoleLine("scroll.bar.width", "wide"), lines);
+  lines.emplace_back(R"(spacing "wide" 12)");
+  const auto theme = LoadTheme(Join(lines));
+  CHECK(theme.has_value());
+  if (theme.has_value()) {
+    const auto resolved = Resolve(*theme, Variant::kLight);
+    CHECK(resolved.At(SpacingRole::kScrollBarWidth) == 12);
+    CHECK(resolved.At(DurationRole::kMotionState) == 120);
+    CHECK(resolved.At(DurationRole::kMotionFade) == 900);
+  }
+}
+
+// Covers: toolkit-demo R60
+void TestTheShippedThemeHasTheAdditions() {
+  const auto theme = LoadTheme(solibre::display::testing::ShippedThemeText());
+  Expect(theme.has_value());
+  if (!theme.has_value()) {
+    return;
+  }
+  Expect(theme->spacings.at("bar") == 12);
+  Expect(theme->durations.at("quick") == 120);
+  Expect(theme->durations.at("scroll") == 160);
+  Expect(theme->durations.at("fade") == 200);
+  Expect(theme->durations.at("progress") == 1200);
+  const auto light = Resolve(*theme, Variant::kLight);
+  Expect(light.At(SpacingRole::kScrollBarWidth) == 12);
+  Expect(light.At(DurationRole::kMotionScroll) == 160);
+  Expect(light.At(DurationRole::kMotionProgress) == 1200);
+  // Noto Sans, then Arabic, Hebrew, Devanagari and Thai, then the emoji font.
+  const std::vector<std::string> wanted = {
+      "io.github.notofonts.noto-sans/NotoSans[wdth,wght].ttf",
+      "io.github.notofonts.noto-sans/NotoSansArabic[wdth,wght].ttf",
+      "io.github.notofonts.noto-sans/NotoSansHebrew[wdth,wght].ttf",
+      "io.github.notofonts.noto-sans/NotoSansDevanagari[wdth,wght].ttf",
+      "io.github.notofonts.noto-sans/NotoSansThai[wdth,wght].ttf",
+      "com.google.noto-color-emoji/Noto-COLRv1.ttf"};
+  std::vector<std::string> fallbacks;
+  for (const FontRef &ref : theme->fallbacks) {
+    fallbacks.push_back(ref.bundle + "/" + ref.file);
+  }
+  Expect(fallbacks == wanted);
+  // One file for the tokens, and the six fallbacks after it.
+  Expect(FontFiles(*theme).size() == 7);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheShippedThemeHasTheAdditions();
+  TestUpToSevenFallbacksAreReadInOrderAndListedAfterTheTokensFiles();
+  TestAnEighthOrARepeatedFallbackIsMalformed();
+  TestAFallbackNodeNeedsExactlyItsBundleAndFile();
+  TestFallbackFilesCountTowardsTheEightDistinctFiles();
+  TestTheThemeAdditionsAreRequiredAfterTheScenesRoles();
+  TestADurationRoleNamesADurationToken();
+  TestResolveGivesTheScrollBarWidthAndEachDuration();
   TestTheSampleThemePasses();
   TestAnUnknownNodeOrWrongArgumentsAreMalformed();
   TestAVariantThatIsNotShapedRightIsMalformed();

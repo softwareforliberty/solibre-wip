@@ -49,10 +49,13 @@ struct FontError {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-/// A face for each font token of a theme, at its size times the scale:
-/// unhinted, anti-aliased, and on a variable font at the token's weight (R19).
-/// It keeps one mask for each glyph of each face that it has made, so what it
-/// keeps is bounded by the faces' glyph counts. Tokens are named by `FontId`.
+/// A face for each font token of a theme, and for each of its fallbacks at
+/// each token's size and weight, all at their size times the scale: unhinted,
+/// anti-aliased, and on a variable font at the token's weight (R19). Each
+/// (file, size, weight) is sized the first time text is shaped in it. A face
+/// with colour glyph tables gives HarfBuzz's advances and no masks. It keeps
+/// one mask for each glyph of each face that it has made, so what it keeps is
+/// bounded by the faces' glyph counts. Tokens are named by `FontId`.
 class Fonts final : public TextShaper {
  public:
   /// Opens a FreeType memory face for each file of `FontFiles(theme)` up
@@ -73,6 +76,16 @@ class Fonts final : public TextShaper {
   /// Shapes `text` as one line, left to right. An id of no token gives an
   /// empty run.
   [[nodiscard]] GlyphRun Shape(FontId font, std::string_view text) override;
+
+  [[nodiscard]] std::size_t FallbackCount() const override;
+  [[nodiscard]] bool Covers(FaceRef face, char32_t code_point) override;
+  [[nodiscard]] FontMetrics Metrics(FontId font) override;
+
+  /// Shapes the run once with HarfBuzz in the face's sized font (a fallback
+  /// at its token's size and weight), the glyphs' clusters being byte offsets
+  /// into `text`. A script of 0 is guessed from the text.
+  [[nodiscard]] ShapedRun ShapeRun(FaceRef face, std::string_view text,
+                                   Direction direction, Script script) override;
 
  private:
   struct Impl;

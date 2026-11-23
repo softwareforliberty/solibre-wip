@@ -121,36 +121,63 @@ bool IsWhole(const PixelView &view) {
                                    static_cast<std::size_t>(view.width);
 }
 
+// `source` over `below` by `alpha` out of 255, each of red, green and blue
+// rounded to the nearest.
+std::uint32_t Blended(std::uint32_t source, std::uint32_t below, int alpha) {
+  constexpr int kFull = 255;
+  constexpr int kHalf = 127;
+  constexpr std::uint32_t kByte = 0xFFU;
+  std::uint32_t out = 0;
+  for (const unsigned shift : {0U, 8U, 16U}) {
+    const int from = static_cast<int>((source >> shift) & kByte);
+    const int under = static_cast<int>((below >> shift) & kByte);
+    const int mixed =
+        ((from * alpha) + (under * (kFull - alpha)) + kHalf) / kFull;
+    out |= static_cast<std::uint32_t>(mixed) << shift;
+  }
+  return out;
+}
+
+/// The pixel of the source that the destination pixel at (`x`, `y`) takes.
+std::uint32_t SourcePixel(const PixelView &view, const PixelRect &dest, int x,
+                          int y) {
+  const auto source_y =
+      static_cast<std::int64_t>(y - dest.y) * view.height / dest.height;
+  const auto source_x =
+      static_cast<std::int64_t>(x - dest.x) * view.width / dest.width;
+  return view.pixels[(static_cast<std::size_t>(source_y) *
+                      static_cast<std::size_t>(view.stride)) +
+                     static_cast<std::size_t>(source_x)];
+}
+
 /// An image's pixels inside `area`, which holds its bounds: each pixel of the
 /// box takes the source pixel at the floor of its place scaled to the source,
-/// and a box of the source's size takes whole rows.
+/// blended over what is there by `alpha` when that is under 255, and a box of
+/// the source's size at full alpha takes whole rows.
 void DrawImagePixels(PixelTarget &target, const DrawImage &image,
                      const PixelRect &area) {
   const PixelView &view = image.source;
   const PixelRect &dest = image.dest;
-  if (dest.Empty() || !IsWhole(view)) {
+  if (dest.Empty() || !IsWhole(view) || image.alpha == 0) {
     return;
   }
+  const bool opaque = image.alpha == kOpaque;
   const bool same = view.width == dest.width && view.height == dest.height;
   for (int y = area.y; y < area.Bottom(); ++y) {
-    const auto source_y =
-        static_cast<std::int64_t>(y - dest.y) * view.height / dest.height;
-    const std::span<const std::uint32_t> row =
-        view.pixels.subspan(static_cast<std::size_t>(source_y) *
-                                static_cast<std::size_t>(view.stride),
-                            static_cast<std::size_t>(view.width));
     const std::span<std::uint32_t> out = RowAt(target, y, area.x, area.width);
-    if (same) {
-      std::ranges::copy(
-          row.subspan(static_cast<std::size_t>(area.x - dest.x), out.size()),
-          out.begin());
+    if (opaque && same) {
+      const auto source_y = static_cast<std::size_t>(y - dest.y);
+      std::ranges::copy(view.pixels.subspan(
+                            (source_y * static_cast<std::size_t>(view.stride)) +
+                                static_cast<std::size_t>(area.x - dest.x),
+                            out.size()),
+                        out.begin());
       continue;
     }
     for (std::size_t i = 0; i < out.size(); ++i) {
-      const auto source_x =
-          static_cast<std::int64_t>(area.x + static_cast<int>(i) - dest.x) *
-          view.width / dest.width;
-      out[i] = row[static_cast<std::size_t>(source_x)];
+      const std::uint32_t source =
+          SourcePixel(view, dest, area.x + static_cast<int>(i), y);
+      out[i] = opaque ? source : Blended(source, out[i], image.alpha);
     }
   }
 }

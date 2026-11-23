@@ -93,11 +93,14 @@ struct PixelView {
 };
 
 /// A view's pixels copied into `dest`, scaled to it by nearest neighbour (a
-/// row copy when the sizes match). The view must outlive the draw list.
+/// row copy when the sizes match), or blended over what is there by `alpha`
+/// when that is less than 255. The view must outlive the draw list.
 struct DrawImage {
   PixelView source;
   PixelRect dest;
   std::optional<PixelRect> clip;
+  /// 255 copies; 0 draws nothing.
+  std::uint8_t alpha = kOpaque;
 
   [[nodiscard]] PixelRect Bounds() const;
 };
