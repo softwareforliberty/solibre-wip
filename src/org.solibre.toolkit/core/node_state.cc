@@ -1,0 +1,283 @@
+#include "node_state.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include <solibre/toolkit/error.h>
+
+#include "events.h"
+#include "protocol/app.h"
+#include "scene/rules.h"
+#include "scene/values.h"
+#include "window_model.h"
+
+namespace solibre::toolkit::detail {
+namespace {
+
+namespace app = display::protocol::app;
+namespace scene = display::scene;
+using Result = std::expected<void, Error>;
+
+// The error for a check of the scene that failed, or success.
+Result Mapped(const scene::Check &check) {
+  if (!check) {
+    return std::unexpected(ErrorFor(check.error()));
+  }
+  return {};
+}
+
+// The pre-order of a node's subtree, over either constness.
+template <typename Node>
+std::vector<Node *> PreOrder(Node &root) {
+  std::vector<Node *> order;
+  std::vector<Node *> pending{&root};
+  while (!pending.empty()) {
+    Node *node = pending.back();
+    pending.pop_back();
+    order.push_back(node);
+    const auto &children = node->Children();
+    for (auto child = children.rbegin(); child != children.rend(); ++child) {
+      pending.push_back(*child);
+    }
+  }
+  return order;
+}
+
+// A field's text, which holds at most its maximum length of code points and
+// 1,024 bytes, and its placeholder, which holds at most 256 bytes.
+Result CheckFieldRecord(const Properties &next) {
+  if (next.text.size() > kMaxFieldTextBytes) {
+    return std::unexpected(Error::kFieldTextTooLong);
+  }
+  if (next.placeholder.size() > kMaxLabelBytes) {
+    return std::unexpected(Error::kTextTooLong);
+  }
+  return Mapped(scene::CheckFieldText(next.text, next.max_length));
+}
+
+// The rules of one node's record on its own.
+Result CheckRecord(scene::Kind kind, const Properties &next) {
+  const app::Item &item = next.item;
+  const scene::ItemBounds bounds{item.min_width, item.max_width,
+                                 item.min_height, item.max_height};
+  if (const auto fits = Mapped(scene::CheckItem(bounds)); !fits) {
+    return fits;
+  }
+  if (const auto role = Mapped(scene::CheckRole(item.role)); !role) {
+    return role;
+  }
+  if (item.label.size() > kMaxLabelBytes) {
+    return std::unexpected(Error::kTextTooLong);
+  }
+  switch (kind) {
+    case scene::Kind::kText:
+      return Mapped(scene::CheckText(next.text));
+    case scene::Kind::kField:
+      return CheckFieldRecord(next);
+    case scene::Kind::kBox:
+    case scene::Kind::kButton:
+    case scene::Kind::kScroll:
+    case scene::Kind::kList:
+    case scene::Kind::kSurface:
+    case scene::Kind::kRegion:
+      break;
+  }
+  return {};
+}
+
+app::Property PropertyOf(const MotionMessage &message) {
+  return std::visit([](const auto &one) { return one.property; }, message);
+}
+
+// Whether a transition of duration 0, which takes the transition away.
+bool IsZeroTransition(const app::SetTransition &transition) {
+  const auto duration = scene::ParseDuration(transition.duration);
+  return duration && !duration->IsName() && duration->number == 0;
+}
+
+// The motions as they stand once the app's request is made: a transition or
+// an animation of a property replaces the one it had, a transition of
+// duration 0 and a stop take theirs away.
+void ApplyMotion(std::vector<MotionMessage> &motions,
+                 const MotionMessage &message) {
+  const bool transition = std::holds_alternative<app::SetTransition>(message);
+  std::erase_if(motions, [&](const MotionMessage &one) {
+    return std::holds_alternative<app::SetTransition>(one) == transition &&
+           PropertyOf(one) == PropertyOf(message);
+  });
+  const auto *set = std::get_if<app::SetTransition>(&message);
+  const bool removes = std::holds_alternative<app::StopAnimation>(message) ||
+                       (set != nullptr && IsZeroTransition(*set));
+  if (!removes) {
+    motions.push_back(message);
+  }
+}
+
+}  // namespace
+
+std::size_t TextBytesOf(scene::Kind kind, const Properties &properties) {
+  switch (kind) {
+    case scene::Kind::kText:
+      return properties.text.size();
+    case scene::Kind::kField:
+      return properties.text.size() + properties.placeholder.size();
+    case scene::Kind::kBox:
+    case scene::Kind::kButton:
+    case scene::Kind::kScroll:
+    case scene::Kind::kList:
+    case scene::Kind::kSurface:
+    case scene::Kind::kRegion:
+      break;
+  }
+  return 0;
+}
+
+NodeState::NodeState(scene::Kind kind, Properties properties,
+                     NodeEvents *events)
+    : kind_(kind), props_(std::move(properties)), events_(events) {}
+
+NodeState::~NodeState() {
+  if (parent_ != nullptr) {
+    parent_->Release(*this);
+  }
+  for (NodeState *child : children_) {
+    child->parent_ = nullptr;
+  }
+}
+
+std::vector<NodeState *> NodeState::Subtree() { return PreOrder(*this); }
+
+std::vector<const NodeState *> NodeState::Subtree() const {
+  return PreOrder(*this);
+}
+
+Result NodeState::CheckPlacement(const NodeState &child,
+                                 const Placement &placement) const {
+  if (const auto holds =
+          Mapped(scene::CheckChild(kind_, child.kind_, children_.size()));
+      !holds) {
+    return holds;
+  }
+  const bool before_is_child =
+      placement.before != nullptr &&
+      std::ranges::find(children_, placement.before) != children_.end();
+  if (const auto before = Mapped(scene::CheckBefore(
+          placement.before != nullptr ? 1 : 0, kind_, before_is_child));
+      !before) {
+    return before;
+  }
+  if (kind_ != scene::Kind::kList) {
+    return {};
+  }
+  const bool held = std::ranges::any_of(
+      children_,
+      [&](const NodeState *sibling) { return sibling->row_ == placement.row; });
+  return Mapped(scene::CheckRow(placement.row, props_.rows, held));
+}
+
+Result NodeState::Adopt(NodeState &child, Placement placement) {
+  if (const auto placed = CheckPlacement(child, placement); !placed) {
+    return placed;
+  }
+  if (window_ != nullptr) {
+    if (const auto fits = window_->CheckJoin(*this, child); !fits) {
+      return fits;
+    }
+  }
+  child.parent_ = this;
+  child.row_ = kind_ == scene::Kind::kList ? placement.row : 0;
+  children_.insert(placement.before != nullptr
+                       ? std::ranges::find(children_, placement.before)
+                       : children_.end(),
+                   &child);
+  if (window_ != nullptr) {
+    window_->Join(child);
+  }
+  return {};
+}
+
+void NodeState::Release(NodeState &child) {
+  if (child.parent_ != this) {
+    return;
+  }
+  if (child.window_ != nullptr) {
+    child.window_->Leave(child);
+  }
+  std::erase(children_, &child);
+  child.parent_ = nullptr;
+  child.row_ = 0;
+}
+
+Result NodeState::Replace(Properties next) {
+  if (const auto fits = CheckRecord(kind_, next); !fits) {
+    return fits;
+  }
+  if (kind_ == scene::Kind::kList) {
+    std::optional<std::uint32_t> highest;
+    for (const NodeState *child : children_) {
+      highest = std::max(highest.value_or(0), child->row_);
+    }
+    if (const auto above = Mapped(scene::CheckRowsAgainst(next.rows, highest));
+        !above) {
+      return above;
+    }
+  }
+  const std::size_t text_bytes = TextBytesOf(kind_, next);
+  if (window_ != nullptr) {
+    if (const auto room = window_->CheckChange(*this, text_bytes); !room) {
+      return room;
+    }
+  }
+  props_ = std::move(next);
+  if (window_ != nullptr) {
+    window_->Recount(*this, text_bytes);
+    window_->RecordChanged(*this);
+  }
+  return {};
+}
+
+Result NodeState::AddMotion(MotionMessage message) {
+  std::vector<MotionMessage> next = motions_;
+  ApplyMotion(next, message);
+  if (window_ != nullptr) {
+    if (const auto room = window_->CheckMotion(*this, next.size()); !room) {
+      return room;
+    }
+  }
+  const std::size_t before = motions_.size();
+  motions_ = std::move(next);
+  if (window_ != nullptr) {
+    const bool queued = announced_;
+    if (queued) {
+      motions_out_.push_back(std::move(message));
+    }
+    window_->MotionChanged(*this, before, queued);
+  }
+  return {};
+}
+
+void NodeState::Accept(const std::string &text, std::uint32_t serial) {
+  props_.text = text;
+  props_.seen = serial;
+  if (window_ != nullptr) {
+    window_->Recount(*this, TextBytesOf(kind_, props_));
+  }
+}
+
+bool NodeState::Amend(const std::string &text) {
+  if (text == props_.text) {
+    return true;
+  }
+  Properties next = props_;
+  next.text = text;
+  return Replace(std::move(next)).has_value();
+}
+
+}  // namespace solibre::toolkit::detail

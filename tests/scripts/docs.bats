@@ -1,4 +1,4 @@
-# Covers: config-server R77
+# Covers: config-server R77, toolkit-demo R76
 #
 # scripts/docs.sh builds each bundle's API pages with Doxygen, from a scratch
 # tree that holds a bundle's Doxyfile and the headers it covers.
@@ -78,4 +78,60 @@ gate_docs() {
   gate_docs README.md src/org.solibre.config/server/main.cc
 
   [[ ! -e "${work}/ran" ]]
+}
+
+# The toolkit's headers sit in include/solibre/toolkit/, below the bundle's
+# folder, with the implementation's own in a detail/ folder, which is not
+# documented.
+toolkit_tree() {
+  local include="${work}/src/org.solibre.toolkit/include"
+  mkdir -p "${work}/src/org.solibre.toolkit/docs" "${include}"
+  cp "${repo}/src/org.solibre.toolkit/docs/Doxyfile" \
+    "${work}/src/org.solibre.toolkit/docs/"
+  cp -R "${repo}/src/org.solibre.toolkit/include/solibre" "${include}/"
+}
+
+@test "the docs script builds the toolkit's API pages from its public headers with no warning" {
+  toolkit_tree
+  cd "${work}"
+  run sh "${repo}/scripts/docs.sh"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+  [[ -s build/docs/org.solibre.toolkit/html/index.html ]]
+}
+
+@test "the docs script fails on an undocumented declaration of a nested toolkit header" {
+  toolkit_tree
+  sed -i '/^#include <cstdint>/a namespace solibre::toolkit {\nint Undocumented(int value);\n}' \
+    "${work}/src/org.solibre.toolkit/include/solibre/toolkit/error.h"
+  cd "${work}"
+  run sh "${repo}/scripts/docs.sh"
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *Undocumented* ]]
+}
+
+@test "the docs script leaves a toolkit detail header undocumented" {
+  toolkit_tree
+  mkdir -p "${work}/src/org.solibre.toolkit/include/solibre/toolkit/detail"
+  printf 'namespace solibre::toolkit::detail {\nint Internal(int value);\n}\n' \
+    >"${work}/src/org.solibre.toolkit/include/solibre/toolkit/detail/internal.h"
+  cd "${work}"
+  run sh "${repo}/scripts/docs.sh"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+}
+
+@test "the gate builds the pages when a commit changes a nested toolkit header" {
+  gate_docs src/org.solibre.toolkit/include/solibre/toolkit/error.h
+
+  [[ "$(cat "${work}/ran")" == "sh scripts/docs.sh" ]]
+}
+
+@test "the gate builds the pages when a commit changes the toolkit's Doxyfile" {
+  gate_docs src/org.solibre.toolkit/docs/Doxyfile
+
+  [[ -s "${work}/ran" ]]
 }

@@ -1,0 +1,68 @@
+// What a toolkit call that cannot be made gives back (toolkit-demo R56).
+#ifndef SOLIBRE_TOOLKIT_ERROR_H_
+#define SOLIBRE_TOOLKIT_ERROR_H_
+
+#include <cstdint>
+
+/// The toolkit: the windows and widgets an app builds on the scene worker.
+namespace solibre::toolkit {
+
+/// One value for each rule of the scene's Tree rules and Limits that a call
+/// can break, and one for each way the connection is wrong. A call that gives
+/// one has changed nothing and sent nothing.
+enum class Error : std::uint8_t {
+  /// The application has no connection to the scene worker yet.
+  kNotConnected,
+  /// The application is connected already.
+  kAlreadyConnected,
+  /// More than 4,096 changes before one commit.
+  kTooManyChanges,
+  /// More than 8 windows.
+  kTooManyWindows,
+  /// A window wider than the worker holds: over 4,096 units, or 8,192 device
+  /// pixels across.
+  kWindowTooWide,
+  /// Windows of more than 64 Mi device pixels in all.
+  kTooManyDevicePixels,
+  /// A window's minimum size outside 64 to the window's size.
+  kMinimumOutOfRange,
+  /// More than 4,096 widgets in a window.
+  kTooManyNodes,
+  /// A widget nested more than 32 levels deep.
+  kTooDeep,
+  /// A parent that holds no children: a label, a field, an image.
+  kParentHoldsNothing,
+  /// A control (a button, a field or a list) under a button.
+  kControlUnderButton,
+  /// A second child under a scroll view.
+  kScrollHoldsOne,
+  /// A list row at or past the list's row count.
+  kRowOutOfRange,
+  /// A list row another child holds.
+  kRowHeld,
+  /// A list's row count at or below a row a child holds.
+  kRowsBelowChild,
+  /// A `before` widget that is not a child of the parent.
+  kBeforeNotAChild,
+  /// A `before` widget under a list, whose rows are placed by their number.
+  kBeforeUnderList,
+  /// A maximum size below its minimum.
+  kMaximumBelowMinimum,
+  /// A field's text longer than its maximum length.
+  kFieldTextTooLong,
+  /// A text longer than 4,096 bytes.
+  kTextTooLong,
+  /// More than 256 KiB of text in one window.
+  kWindowTextTooLong,
+  /// More than 256 transitions and animations in one window.
+  kTooManyMotions,
+  /// A role that is not an accessibility role.
+  kUnknownRole,
+  /// A value outside what the scene takes: a title that is empty or longer
+  /// than 128 bytes, or a length, offset or duration out of its range.
+  kOutOfRange,
+};
+
+}  // namespace solibre::toolkit
+
+#endif  // SOLIBRE_TOOLKIT_ERROR_H_

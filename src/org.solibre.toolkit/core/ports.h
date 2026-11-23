@@ -1,0 +1,167 @@
+// What `sys/` provides and tests fake: the connection, the clock, the wake,
+// the pixel sealer and the wait (toolkit-demo R52 to R55). `core/` drives them
+// and names no system call.
+#ifndef SOLIBRE_TOOLKIT_CORE_PORTS_H_
+#define SOLIBRE_TOOLKIT_CORE_PORTS_H_
+
+#include <chrono>
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <optional>
+#include <span>
+#include <variant>
+#include <vector>
+
+#include <solibre/toolkit/error.h>
+
+#include "protocol/app.h"
+
+namespace solibre::toolkit::detail {
+
+/// What the toolkit sends the worker, after `hello` and `join`: a message of
+/// the `app` interface. A surface's descriptor is the one of its sealed
+/// pixels, which travel beside the message.
+using Message = std::variant<
+    display::protocol::app::Hello, display::protocol::app::Join,
+    display::protocol::app::CreateWindow, display::protocol::app::DestroyWindow,
+    display::protocol::app::NodeAdd, display::protocol::app::SetBox,
+    display::protocol::app::SetText, display::protocol::app::SetSurfaceOut,
+    display::protocol::app::SetRegion, display::protocol::app::NodeRemove,
+    display::protocol::app::Commit, display::protocol::app::SetButton,
+    display::protocol::app::SetScroll, display::protocol::app::SetList,
+    display::protocol::app::SetField, display::protocol::app::SetTransition,
+    display::protocol::app::Animate, display::protocol::app::StopAnimation,
+    display::protocol::app::Pong>;
+
+/// A point of the steady clock.
+using TimePoint = std::chrono::steady_clock::time_point;
+
+/// A surface's pixels in memory the worker may map, which a transport sends
+/// by its descriptor.
+class SealedPixels {
+ public:
+  SealedPixels() = default;
+  SealedPixels(const SealedPixels &) = delete;
+  SealedPixels &operator=(const SealedPixels &) = delete;
+  SealedPixels(SealedPixels &&) = delete;
+  SealedPixels &operator=(SealedPixels &&) = delete;
+  virtual ~SealedPixels() = default;
+
+  /// The descriptor of the sealed memory, which this object owns.
+  [[nodiscard]] virtual int Descriptor() const = 0;
+};
+
+// Plain values: their members are their interface.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+
+/// A message to send, and the sealed pixels that go with it (a surface's).
+struct Outbound {
+  /// The message.
+  Message message;
+  /// The pixels a `set-surface` carries, shared with the node that keeps them
+  /// for a replay; null for any other message.
+  std::shared_ptr<const SealedPixels> pixels;
+};
+
+/// What a wait read: every whole message that came, and whether the
+/// connection ended.
+struct Received {
+  /// The messages, in the order they came.
+  std::vector<display::protocol::app::FromWorker> messages;
+  /// Whether the connection has ended or failed.
+  bool ended = false;
+};
+
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// The connection to the worker, for sending.
+class Transport {
+ public:
+  Transport() = default;
+  Transport(const Transport &) = delete;
+  Transport &operator=(const Transport &) = delete;
+  Transport(Transport &&) = delete;
+  Transport &operator=(Transport &&) = delete;
+  virtual ~Transport() = default;
+
+  /// Sends one message, with `pixels` when it is a `set-surface`, waiting
+  /// while the connection is full. False once the connection has failed.
+  [[nodiscard]] virtual bool Send(const Message &message,
+                                  const SealedPixels *pixels) = 0;
+};
+
+/// The steady clock.
+class Clock {
+ public:
+  Clock() = default;
+  Clock(const Clock &) = delete;
+  Clock &operator=(const Clock &) = delete;
+  Clock(Clock &&) = delete;
+  Clock &operator=(Clock &&) = delete;
+  virtual ~Clock() = default;
+
+  /// The time now.
+  [[nodiscard]] virtual TimePoint Now() = 0;
+};
+
+/// What makes a wait return from another thread.
+class Waker {
+ public:
+  Waker() = default;
+  Waker(const Waker &) = delete;
+  Waker &operator=(const Waker &) = delete;
+  Waker(Waker &&) = delete;
+  Waker &operator=(Waker &&) = delete;
+  virtual ~Waker() = default;
+
+  /// Makes a wait return, or the next one if none is waiting. Callable from
+  /// any thread.
+  virtual void Wake() = 0;
+};
+
+/// What seals an image's pixels for the worker.
+class PixelSealer {
+ public:
+  PixelSealer() = default;
+  PixelSealer(const PixelSealer &) = delete;
+  PixelSealer &operator=(const PixelSealer &) = delete;
+  PixelSealer(PixelSealer &&) = delete;
+  PixelSealer &operator=(PixelSealer &&) = delete;
+  virtual ~PixelSealer() = default;
+
+  /// Copies `pixels`, `width` by `height` 32-bit pixels, into sealed memory.
+  /// `Error::kOutOfRange` when the pixels are not that size or the image
+  /// is larger than a surface may be.
+  [[nodiscard]] virtual std::expected<std::shared_ptr<const SealedPixels>,
+                                      Error>
+  Seal(std::span<const std::uint32_t> pixels, int width, int height) = 0;
+};
+
+/// The four ports, and the wait that joins them.
+class Platform {
+ public:
+  Platform() = default;
+  Platform(const Platform &) = delete;
+  Platform &operator=(const Platform &) = delete;
+  Platform(Platform &&) = delete;
+  Platform &operator=(Platform &&) = delete;
+  virtual ~Platform() = default;
+
+  /// The connection to send on.
+  [[nodiscard]] virtual Transport &Out() = 0;
+  /// The clock.
+  [[nodiscard]] virtual Clock &Time() = 0;
+  /// The wake of a wait.
+  [[nodiscard]] virtual Waker &Wakeup() = 0;
+  /// The sealer of pixels.
+  [[nodiscard]] virtual PixelSealer &Sealer() = 0;
+
+  /// Returns at a message, at a wake or at `deadline`, never before it when
+  /// it is what ends the wait, with every whole message read.
+  [[nodiscard]] virtual Received Wait(std::optional<TimePoint> deadline) = 0;
+};
+
+}  // namespace solibre::toolkit::detail
+
+#endif  // SOLIBRE_TOOLKIT_CORE_PORTS_H_

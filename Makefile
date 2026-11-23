@@ -269,6 +269,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     GUI_CHECK_BUNDLE  := org.solibre.gui-check
     KDL_BUNDLE        := org.solibre.kdl
     DISPLAY_BUNDLE    := org.solibre.display
+    TOOLKIT_BUNDLE    := org.solibre.toolkit
     # The protocol codecs (scene-workers R2): one stamp per schema, and the
     # header and source it makes, in the folder the programs include them from.
     PROTOGEN_SRC := $(wildcard tools/protogen/*.py) $(KDLNODES_SRC)
@@ -430,6 +431,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_test-client-core := shared test-client/core
     # The scene's pure rules, which read the app interface's generated codec.
     CXX_LAYERS_scene-rules    := shared scene
+    # The toolkit's pure layer and its edge. Both read the scene's rules, the
+    # shared transport and sealed memory and the app codec, which are the
+    # display bundle's, so each kind links them as files of another bundle.
+    CXX_LAYERS_toolkit-core   := core
+    CXX_LAYERS_toolkit-sys    := core sys
     # Its system layer: the connection to the worker and the console.
     CXX_LAYERS_test-client-sys  := shared test-client/core test-client/sys
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
@@ -464,6 +470,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_display-render := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-core    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_scene-rules    := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_toolkit-core   := $(TOOLKIT_BUNDLE)
+    CXX_BUNDLE_toolkit-sys    := $(TOOLKIT_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
@@ -477,7 +485,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         process-helper-sys process-helper-process \
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-text worker-sandboxed test-client-core \
-        test-client-sys scene-rules
+        test-client-sys scene-rules toolkit-core toolkit-sys
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
@@ -579,6 +587,15 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
     CXX_ALSO_test-client-core = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_scene-rules      = $(PROTOGEN_DIR)/app.cc
+    # The toolkit's files name the display's headers as scene/<file>.h and
+    # shared/<file>.h, from the display's folder, and its own as core/<file>.h
+    # and solibre/toolkit/<file>.h, from its folder and its include/.
+    CXX_INCLUDES_toolkit-core := -Isrc/$(DISPLAY_BUNDLE) \
+        -Isrc/$(TOOLKIT_BUNDLE)/include
+    CXX_INCLUDES_toolkit-sys  := $(CXX_INCLUDES_toolkit-core)
+    CXX_ALSO_toolkit-core     = $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc \
+        src/$(DISPLAY_BUNDLE)/scene/*.cc) $(PROTOGEN_DIR)/app.cc
+    CXX_ALSO_toolkit-sys      = $(CXX_ALSO_toolkit-core)
     CXX_ALSO_test-client-sys  = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
     CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)

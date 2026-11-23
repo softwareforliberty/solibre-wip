@@ -1,0 +1,549 @@
+#include "window_model.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <iterator>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/types.h>
+
+#include "events.h"
+#include "node_state.h"
+#include "ports.h"
+#include "protocol/app.h"
+#include "scene/limits.h"
+#include "scene/rules.h"
+
+namespace solibre::toolkit::detail {
+namespace {
+
+namespace app = display::protocol::app;
+namespace scene = display::scene;
+using Result = std::expected<void, Error>;
+
+// The longest a window's title is, in bytes (the `app` interface's limit).
+constexpr std::size_t kMaxTitleBytes = 128;
+
+// The messages a node costs when it joins a window: its add and its set.
+constexpr std::size_t kMessagesPerNode = 2;
+
+Result Mapped(const scene::Check &check) {
+  if (!check) {
+    return std::unexpected(ErrorFor(check.error()));
+  }
+  return {};
+}
+
+// The properties of a window's root: a box with the role of the window.
+Properties RootProperties() {
+  Properties properties;
+  properties.item.role = "window";
+  return properties;
+}
+
+app::NodeKind NodeKindOf(scene::Kind kind) {
+  switch (kind) {
+    case scene::Kind::kBox:
+      return app::NodeKind::kBox;
+    case scene::Kind::kButton:
+      return app::NodeKind::kButton;
+    case scene::Kind::kScroll:
+      return app::NodeKind::kScroll;
+    case scene::Kind::kList:
+      return app::NodeKind::kList;
+    case scene::Kind::kText:
+      return app::NodeKind::kText;
+    case scene::Kind::kField:
+      return app::NodeKind::kField;
+    case scene::Kind::kSurface:
+      return app::NodeKind::kSurface;
+    case scene::Kind::kRegion:
+      return app::NodeKind::kRegion;
+  }
+  return app::NodeKind::kBox;
+}
+
+// The common start of a node's `set-` message.
+template <typename Set>
+Set SetOf(std::uint32_t window, const NodeState &node) {
+  Set set;
+  set.window = window;
+  set.node = node.Id();
+  set.item = node.Props().item;
+  return set;
+}
+
+// The flexbox properties a box and a button share.
+template <typename Set>
+void TakeFlex(Set &set, const Properties &properties) {
+  set.container = properties.container;
+  set.direction = properties.direction;
+  set.justify = properties.justify;
+  set.align = properties.align_items;
+  set.gap = properties.gap;
+}
+
+app::SetText TextOf(std::uint32_t window, const NodeState &node) {
+  const Properties &p = node.Props();
+  auto set = SetOf<app::SetText>(window, node);
+  set.text = p.text;
+  set.font = p.font;
+  set.colour = p.colour;
+  set.align = p.align;
+  set.wrap = p.wrap;
+  set.max_lines = p.max_lines;
+  set.overflow = p.overflow;
+  return set;
+}
+
+app::SetField FieldOf(std::uint32_t window, const NodeState &node) {
+  const Properties &p = node.Props();
+  auto set = SetOf<app::SetField>(window, node);
+  set.container = p.container;
+  set.text = p.text;
+  set.placeholder = p.placeholder;
+  set.font = p.font;
+  set.colour = p.colour;
+  set.max_length = p.max_length;
+  set.enabled = p.enabled;
+  set.seen = p.seen;
+  return set;
+}
+
+// A motion message for the node, with its window and id.
+Message MotionFor(const MotionMessage &motion, std::uint32_t window,
+                  const NodeState &node) {
+  return std::visit(
+      [&](auto message) -> Message {
+        message.window = window;
+        message.node = node.Id();
+        return message;
+      },
+      motion);
+}
+
+// How many levels the subtree has below its root.
+int Height(const NodeState &root) {
+  int height = 0;
+  std::vector<std::pair<const NodeState *, int>> pending{{&root, 0}};
+  while (!pending.empty()) {
+    const auto [node, level] = pending.back();
+    pending.pop_back();
+    height = std::max(height, level);
+    for (const NodeState *child : node->Children()) {
+      pending.emplace_back(child, level + 1);
+    }
+  }
+  return height;
+}
+
+int DepthOf(const NodeState &node) {
+  int depth = 0;
+  for (const NodeState *at = node.Parent(); at != nullptr; at = at->Parent()) {
+    ++depth;
+  }
+  return depth;
+}
+
+}  // namespace
+
+Error ErrorFor(scene::Rule rule) {
+  switch (rule) {
+    case scene::Rule::kTooManyChanges:
+      return Error::kTooManyChanges;
+    case scene::Rule::kTooManyWindows:
+      return Error::kTooManyWindows;
+    case scene::Rule::kWindowTooWide:
+      return Error::kWindowTooWide;
+    case scene::Rule::kTooManyDevicePixels:
+      return Error::kTooManyDevicePixels;
+    case scene::Rule::kMinimumOutOfRange:
+      return Error::kMinimumOutOfRange;
+    case scene::Rule::kTooManyNodes:
+      return Error::kTooManyNodes;
+    case scene::Rule::kTooDeep:
+      return Error::kTooDeep;
+    case scene::Rule::kParentHoldsNothing:
+      return Error::kParentHoldsNothing;
+    case scene::Rule::kControlUnderButton:
+      return Error::kControlUnderButton;
+    case scene::Rule::kScrollHoldsOne:
+      return Error::kScrollHoldsOne;
+    case scene::Rule::kRowOutOfRange:
+      return Error::kRowOutOfRange;
+    case scene::Rule::kRowHeld:
+      return Error::kRowHeld;
+    case scene::Rule::kRowsBelowChild:
+      return Error::kRowsBelowChild;
+    case scene::Rule::kBeforeNotAChild:
+      return Error::kBeforeNotAChild;
+    case scene::Rule::kBeforeUnderList:
+      return Error::kBeforeUnderList;
+    case scene::Rule::kMaximumBelowMinimum:
+      return Error::kMaximumBelowMinimum;
+    case scene::Rule::kFieldTextTooLong:
+      return Error::kFieldTextTooLong;
+    case scene::Rule::kTextTooLong:
+      return Error::kTextTooLong;
+    case scene::Rule::kWindowTextTooLong:
+      return Error::kWindowTextTooLong;
+    case scene::Rule::kTooManyMotions:
+      return Error::kTooManyMotions;
+    case scene::Rule::kUnknownRole:
+      return Error::kUnknownRole;
+    case scene::Rule::kCount:
+      break;
+  }
+  return Error::kOutOfRange;
+}
+
+Result PendingChanges::Room(std::size_t more) const {
+  return Mapped(scene::CheckChanges(count_ + more - 1));
+}
+
+WindowModel::WindowModel(std::uint32_t id, WindowSpec spec,
+                         WindowEvents *events, PendingChanges &pending)
+    : id_(id),
+      spec_(std::move(spec)),
+      size_(spec_.size),
+      events_(events),
+      pending_(&pending),
+      root_(scene::Kind::kBox, RootProperties(), nullptr) {
+  root_.window_ = this;
+  nodes_.emplace(0, &root_);
+  dirty_.insert(0);
+  root_.props_dirty_ = true;
+  counts_.nodes = 1;
+  // The window's creation and its root's set.
+  pending_->Add(kMessagesPerNode);
+}
+
+WindowModel::~WindowModel() {
+  for (const auto &[id, node] : nodes_) {
+    node->window_ = nullptr;
+    node->id_ = 0;
+  }
+}
+
+Result WindowModel::CheckWindow(const WindowSpec &spec, std::size_t windows) {
+  if (const auto room = Mapped(scene::CheckWindowCount(windows)); !room) {
+    return room;
+  }
+  if (spec.title.empty() || spec.title.size() > kMaxTitleBytes) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  if (spec.size.width > scene::kMaxWindowSide ||
+      spec.size.height > scene::kMaxWindowSide) {
+    return std::unexpected(Error::kWindowTooWide);
+  }
+  return Mapped(scene::CheckWindowMinimum(spec.minimum.width,
+                                          spec.minimum.height, spec.size.width,
+                                          spec.size.height));
+}
+
+NodeState *WindowModel::Find(std::uint32_t node) const {
+  const auto found = nodes_.find(node);
+  return found == nodes_.end() ? nullptr : found->second;
+}
+
+bool WindowModel::Dirty() const {
+  return !created_ || !removed_.empty() || !dirty_.empty();
+}
+
+std::uint32_t WindowModel::TakeId() {
+  if (free_.empty()) {
+    return next_id_++;
+  }
+  const std::uint32_t id = *free_.begin();
+  free_.erase(free_.begin());
+  return id;
+}
+
+Result WindowModel::CheckJoin(const NodeState &parent,
+                              const NodeState &subtree) const {
+  std::size_t size = 0;
+  std::size_t text = 0;
+  std::size_t motions = 0;
+  for (const NodeState *node : subtree.Subtree()) {
+    ++size;
+    text += TextBytesOf(node->NodeKind(), node->Props());
+    motions += node->motions_.size();
+  }
+  if (const auto fits = Mapped(scene::CheckNodeCount(counts_.nodes + size - 1));
+      !fits) {
+    return fits;
+  }
+  if (const auto fits =
+          Mapped(scene::CheckDepth(DepthOf(parent) + Height(subtree)));
+      !fits) {
+    return fits;
+  }
+  if (const auto fits = Mapped(counts_.CheckText(text)); !fits) {
+    return fits;
+  }
+  if (motions > 0) {
+    scene::WindowCounts after = counts_;
+    after.motions += motions - 1;
+    if (const auto fits = Mapped(after.CheckMotion()); !fits) {
+      return fits;
+    }
+  }
+  return pending_->Room(size * kMessagesPerNode + motions);
+}
+
+void WindowModel::Join(NodeState &subtree) {
+  std::size_t messages = 0;
+  for (NodeState *node : subtree.Subtree()) {
+    node->window_ = this;
+    node->id_ = TakeId();
+    node->announced_ = false;
+    node->props_dirty_ = true;
+    node->motions_out_.clear();
+    node->counted_text_ = TextBytesOf(node->NodeKind(), node->Props());
+    nodes_.emplace(node->id_, node);
+    dirty_.insert(node->id_);
+    ++counts_.nodes;
+    counts_.text_bytes += node->counted_text_;
+    counts_.motions += node->motions_.size();
+    messages += kMessagesPerNode + node->motions_.size();
+  }
+  pending_->Add(messages);
+}
+
+void WindowModel::Leave(NodeState &subtree) {
+  const bool known = subtree.announced_;
+  const std::uint32_t root_id = subtree.id_;
+  for (NodeState *node : subtree.Subtree()) {
+    nodes_.erase(node->id_);
+    dirty_.erase(node->id_);
+    --counts_.nodes;
+    counts_.text_bytes -= node->counted_text_;
+    counts_.motions -= node->motions_.size();
+    // An id the worker was told of is its own until the removal is sent.
+    if (node->announced_) {
+      release_after_flush_.push_back(node->id_);
+    } else {
+      free_.insert(node->id_);
+    }
+    node->window_ = nullptr;
+    node->id_ = 0;
+    node->announced_ = false;
+    node->props_dirty_ = false;
+    node->motions_out_.clear();
+    node->counted_text_ = 0;
+  }
+  if (known) {
+    removed_.push_back(root_id);
+    pending_->Add(1);
+  }
+}
+
+Result WindowModel::CheckChange(const NodeState &node,
+                                std::size_t text_bytes) const {
+  const std::size_t added =
+      text_bytes > node.counted_text_ ? text_bytes - node.counted_text_ : 0;
+  if (const auto fits = Mapped(counts_.CheckText(added)); !fits) {
+    return fits;
+  }
+  if (node.announced_ && !node.props_dirty_) {
+    return pending_->Room(1);
+  }
+  return {};
+}
+
+void WindowModel::Recount(NodeState &node, std::size_t text_bytes) {
+  counts_.text_bytes = counts_.text_bytes - node.counted_text_ + text_bytes;
+  node.counted_text_ = text_bytes;
+}
+
+void WindowModel::RecordChanged(NodeState &node) {
+  if (node.announced_ && !node.props_dirty_) {
+    pending_->Add(1);
+  }
+  node.props_dirty_ = true;
+  dirty_.insert(node.id_);
+}
+
+Result WindowModel::CheckMotion(const NodeState &node,
+                                std::size_t motions_after) const {
+  if (motions_after > node.motions_.size()) {
+    scene::WindowCounts after = counts_;
+    after.motions += motions_after - node.motions_.size() - 1;
+    if (const auto fits = Mapped(after.CheckMotion()); !fits) {
+      return fits;
+    }
+  }
+  return node.announced_ ? pending_->Room(1) : Result{};
+}
+
+void WindowModel::MotionChanged(NodeState &node, std::size_t before,
+                                bool queued) {
+  counts_.motions = counts_.motions - before + node.motions_.size();
+  if (queued) {
+    pending_->Add(1);
+    dirty_.insert(node.id_);
+  }
+}
+
+std::uint32_t WindowModel::BeforeOf(const NodeState &node) {
+  const NodeState *parent = node.Parent();
+  if (parent->NodeKind() == scene::Kind::kList) {
+    return 0;
+  }
+  const auto &siblings = parent->Children();
+  const auto after = std::ranges::find(siblings, &node);
+  for (auto next = std::next(after); next != siblings.end(); ++next) {
+    if ((*next)->announced_) {
+      return (*next)->id_;
+    }
+  }
+  return 0;
+}
+
+void WindowModel::Describe(const NodeState &node,
+                           std::vector<Outbound> &out) const {
+  const Properties &p = node.Props();
+  switch (node.NodeKind()) {
+    case scene::Kind::kBox: {
+      auto set = SetOf<app::SetBox>(id_, node);
+      TakeFlex(set, p);
+      out.push_back({std::move(set), nullptr});
+      break;
+    }
+    case scene::Kind::kButton: {
+      auto set = SetOf<app::SetButton>(id_, node);
+      TakeFlex(set, p);
+      set.enabled = p.enabled;
+      out.push_back({std::move(set), nullptr});
+      break;
+    }
+    case scene::Kind::kScroll: {
+      auto set = SetOf<app::SetScroll>(id_, node);
+      set.container = p.container;
+      out.push_back({std::move(set), nullptr});
+      break;
+    }
+    case scene::Kind::kList: {
+      auto set = SetOf<app::SetList>(id_, node);
+      set.container = p.container;
+      set.rows = p.rows;
+      set.row_height = p.row_height;
+      out.push_back({std::move(set), nullptr});
+      break;
+    }
+    case scene::Kind::kText:
+      out.push_back({TextOf(id_, node), nullptr});
+      break;
+    case scene::Kind::kField:
+      out.push_back({FieldOf(id_, node), nullptr});
+      break;
+    case scene::Kind::kRegion:
+      out.push_back({SetOf<app::SetRegion>(id_, node), nullptr});
+      break;
+    case scene::Kind::kSurface:
+      if (p.pixels) {
+        auto set = SetOf<app::SetSurfaceOut>(id_, node);
+        set.pixel_width = p.pixel_width;
+        set.pixel_height = p.pixel_height;
+        set.stride = p.pixel_width * scene::kBytesPerPixel;
+        set.pixels = {-1, set.stride * p.pixel_height};
+        out.push_back({std::move(set), p.pixels});
+      }
+      break;
+  }
+}
+
+void WindowModel::Emit(NodeState &node, std::vector<Outbound> &out) {
+  if (node.announced_) {
+    if (node.props_dirty_) {
+      Describe(node, out);
+    }
+    for (const MotionMessage &motion : node.motions_out_) {
+      out.push_back({MotionFor(motion, id_, node), nullptr});
+    }
+  } else {
+    if (node.id_ != 0) {
+      out.push_back(
+          {app::NodeAdd{id_, node.id_, node.Parent()->Id(),
+                        NodeKindOf(node.NodeKind()), node.row_, BeforeOf(node)},
+           nullptr});
+    }
+    EmitAll(node, out);
+  }
+  node.props_dirty_ = false;
+  node.motions_out_.clear();
+}
+
+// The node's record and its motions as they stand, once it is announced.
+void WindowModel::EmitAll(NodeState &node, std::vector<Outbound> &out) {
+  Describe(node, out);
+  for (const MotionMessage &motion : node.motions_) {
+    out.push_back({MotionFor(motion, id_, node), nullptr});
+  }
+  node.announced_ = true;
+}
+
+std::vector<Outbound> WindowModel::Flush() {
+  std::vector<Outbound> out;
+  if (!Dirty()) {
+    return out;
+  }
+  if (!created_) {
+    out.push_back(
+        {Message{app::CreateWindow{id_, spec_.title, size_.width, size_.height,
+                                   spec_.minimum.width, spec_.minimum.height,
+                                   spec_.resizable}},
+         nullptr});
+    created_ = true;
+  }
+  for (const std::uint32_t node : removed_) {
+    out.push_back({app::NodeRemove{id_, node}, nullptr});
+  }
+  removed_.clear();
+  if (!dirty_.empty()) {
+    for (NodeState *node : Walk()) {
+      if (dirty_.contains(node->id_)) {
+        Emit(*node, out);
+      }
+    }
+  }
+  dirty_.clear();
+  free_.insert(release_after_flush_.begin(), release_after_flush_.end());
+  release_after_flush_.clear();
+  return out;
+}
+
+std::vector<Outbound> WindowModel::Replay() {
+  std::vector<Outbound> out;
+  out.push_back({app::CreateWindow{id_, spec_.title, size_.width, size_.height,
+                                   spec_.minimum.width, spec_.minimum.height,
+                                   spec_.resizable},
+                 nullptr});
+  created_ = true;
+  removed_.clear();
+  dirty_.clear();
+  // The new worker knows none of what the old one was told, removed nodes
+  // included, so their ids go free.
+  free_.insert(release_after_flush_.begin(), release_after_flush_.end());
+  release_after_flush_.clear();
+  for (NodeState *node : Walk()) {
+    node->props_.seen = 0;
+    if (node->id_ != 0) {
+      out.push_back({app::NodeAdd{id_, node->id_, node->Parent()->Id(),
+                                  NodeKindOf(node->NodeKind()), node->row_, 0},
+                     nullptr});
+    }
+    EmitAll(*node, out);
+    node->props_dirty_ = false;
+    node->motions_out_.clear();
+  }
+  return out;
+}
+
+}  // namespace solibre::toolkit::detail

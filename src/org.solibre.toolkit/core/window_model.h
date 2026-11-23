@@ -1,0 +1,162 @@
+// One window's nodes as the toolkit holds them: their ids, their records and
+// children, and what the worker has not yet been told (toolkit-demo R51, R52,
+// R54, R56). Pure: it turns changes into the messages that send them, and
+// tests every rule of the scene before a record changes.
+#ifndef SOLIBRE_TOOLKIT_CORE_WINDOW_MODEL_H_
+#define SOLIBRE_TOOLKIT_CORE_WINDOW_MODEL_H_
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/types.h>
+
+#include "events.h"
+#include "node_state.h"
+#include "ports.h"
+#include "scene/rules.h"
+
+namespace solibre::toolkit::detail {
+
+/// The toolkit's error for the scene's rule that was broken.
+[[nodiscard]] Error ErrorFor(display::scene::Rule rule);
+
+/// How many messages the next transaction holds so far, across every window,
+/// which the scene limits (R56): each model adds what its changes will send
+/// and the loop starts again from 0 once the transaction is sent.
+class PendingChanges {
+ public:
+  /// Whether `more` messages fit in the transaction.
+  [[nodiscard]] std::expected<void, Error> Room(std::size_t more) const;
+  /// Counts `more` messages.
+  void Add(std::size_t more) { count_ += more; }
+  /// Counts nothing: the transaction was sent.
+  void Reset() { count_ = 0; }
+  /// The messages counted.
+  [[nodiscard]] std::size_t Count() const { return count_; }
+
+ private:
+  std::size_t count_ = 0;
+};
+
+// Plain values: their members are their interface.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+
+/// What a window is made with.
+struct WindowSpec {
+  /// The title, 1 to 128 bytes.
+  std::string title;
+  /// The size, in logical units.
+  Size size;
+  /// The smallest size the window may be resized to.
+  Size minimum;
+  /// Whether the user may resize the window.
+  bool resizable = false;
+};
+
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+class WindowModel {
+ public:
+  /// A window of the id, with its root node, which is node 0 and a box. The
+  /// caller has checked `spec` with `CheckWindow`. `events` may be null.
+  WindowModel(std::uint32_t id, WindowSpec spec, WindowEvents *events,
+              PendingChanges &pending);
+  /// Frees every node of the window: they stay alive and are in no window.
+  ~WindowModel();
+
+  WindowModel(const WindowModel &) = delete;
+  WindowModel &operator=(const WindowModel &) = delete;
+  WindowModel(WindowModel &&) = delete;
+  WindowModel &operator=(WindowModel &&) = delete;
+
+  /// Tests the rules of a new window: that `windows` windows exist already,
+  /// its title and sides, and its minimum size.
+  [[nodiscard]] static std::expected<void, Error> CheckWindow(
+      const WindowSpec &spec, std::size_t windows);
+
+  /// The window's id.
+  [[nodiscard]] std::uint32_t Id() const { return id_; }
+  /// What hears the worker's messages for the window.
+  [[nodiscard]] WindowEvents *Events() const { return events_; }
+  /// The window's size, as the worker last said it.
+  [[nodiscard]] Size CurrentSize() const { return size_; }
+  /// Records the size the worker says the window has.
+  void SetSize(Size size) { size_ = size; }
+  /// The window's root, node 0.
+  [[nodiscard]] NodeState &Root() { return root_; }
+  /// The node with the id, or null.
+  [[nodiscard]] NodeState *Find(std::uint32_t node) const;
+  /// How many nodes the window holds, the root included.
+  [[nodiscard]] std::size_t NodeCount() const { return counts_.nodes; }
+  /// What the window holds that the scene limits.
+  [[nodiscard]] const display::scene::WindowCounts &Counts() const {
+    return counts_;
+  }
+  /// Whether the worker has been told of the window.
+  [[nodiscard]] bool Created() const { return created_; }
+  /// Whether `Flush` has anything to send.
+  [[nodiscard]] bool Dirty() const;
+
+  /// What the worker is not yet told, then nothing: the window's creation if
+  /// it is new, the nodes removed, then each changed node, parents before
+  /// children and children in their order. No `commit`.
+  [[nodiscard]] std::vector<Outbound> Flush();
+
+  /// The whole window as it is now, for a worker that knows nothing of it
+  /// (R54): its creation at the latest size, then every node in order, each
+  /// field's `seen` back to 0. Nothing is dirty after it.
+  [[nodiscard]] std::vector<Outbound> Replay();
+
+ private:
+  friend class NodeState;
+
+  // What `NodeState` asks of the window it is in.
+  [[nodiscard]] std::expected<void, Error> CheckJoin(
+      const NodeState &parent, const NodeState &subtree) const;
+  void Join(NodeState &subtree);
+  void Leave(NodeState &subtree);
+  [[nodiscard]] std::expected<void, Error> CheckChange(
+      const NodeState &node, std::size_t text_bytes) const;
+  void Recount(NodeState &node, std::size_t text_bytes);
+  void RecordChanged(NodeState &node);
+  [[nodiscard]] std::expected<void, Error> CheckMotion(
+      const NodeState &node, std::size_t motions_after) const;
+  void MotionChanged(NodeState &node, std::size_t before, bool queued);
+
+  [[nodiscard]] std::uint32_t TakeId();
+  [[nodiscard]] std::vector<NodeState *> Walk() { return root_.Subtree(); }
+  void Emit(NodeState &node, std::vector<Outbound> &out);
+  void EmitAll(NodeState &node, std::vector<Outbound> &out);
+  [[nodiscard]] static std::uint32_t BeforeOf(const NodeState &node);
+  void Describe(const NodeState &node, std::vector<Outbound> &out) const;
+
+  std::uint32_t id_;
+  WindowSpec spec_;
+  Size size_;
+  WindowEvents *events_;
+  PendingChanges *pending_;
+  NodeState root_;
+  display::scene::WindowCounts counts_;
+  // The nodes by id; the ids no node has, ready to be taken lowest first; and
+  // the next id never used.
+  std::map<std::uint32_t, NodeState *> nodes_;
+  std::set<std::uint32_t> free_;
+  std::uint32_t next_id_ = 1;
+  // The nodes with something to send.
+  std::set<std::uint32_t> dirty_;
+  // The nodes the worker is to remove, and the ids that go free once it has
+  // been told: those of every node of the removed subtrees it knew of.
+  std::vector<std::uint32_t> removed_;
+  std::vector<std::uint32_t> release_after_flush_;
+  bool created_ = false;
+};
+
+}  // namespace solibre::toolkit::detail
+
+#endif  // SOLIBRE_TOOLKIT_CORE_WINDOW_MODEL_H_

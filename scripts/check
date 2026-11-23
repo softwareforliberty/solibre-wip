@@ -364,7 +364,8 @@ cxx_format() {
 # that include it. The files of each display program (and its tests) are
 # linted with that program's folder as an include folder, as the Makefile
 # compiles them, since both programs have a core/ and a sys/. So are the
-# config bundle's, which names its layers from its own folder too.
+# config bundle's and the toolkit's (which also takes its include/ folder),
+# which name their layers from their own folder too.
 cxx_lint() {
   local sources=() file flags_line flags
   for file; do
@@ -383,13 +384,13 @@ cxx_lint() {
   read -ra text_flags <<<"${text_line}"
   local program group status=0
   for program in '' "${DISPLAY_CORE_DIR}" "${DEVICE_DIR}" "${PROCESS_DIR}" \
-    "${WORKER_DIR}" "${CLIENT_DIR}" "${CONFIG_DIR}"; do
+    "${WORKER_DIR}" "${CLIENT_DIR}" "${CONFIG_DIR}" "${TOOLKIT_DIR}"; do
     group=()
     for file in "${sources[@]}"; do
       if [[ -z "${program}" ]]; then
         [[ "${file}" != */display-core/* && "${file}" != */device-helper/* &&
           "${file}" != */process-helper/* && "${file}" != */display-worker/* &&
-          "${file}" != */test-client/* &&
+          "${file}" != */test-client/* && "${file}" != */"${TOOLKIT_DIR##*/}"/* &&
           "${file}" != */"${CONFIG_DIR##*/}"/* ]] && group+=("${file}")
       elif [[ "${file}" == */"${program##*/}"/* ]]; then
         group+=("${file}")
@@ -399,6 +400,9 @@ cxx_lint() {
     if [[ -z "${program}" || "${program}" == "${DISPLAY_CORE_DIR}" ||
       "${program}" == "${WORKER_DIR}" ]]; then
       cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" -- \
+        "${group[@]}" || status=1
+    elif [[ "${program}" == "${TOOLKIT_DIR}" ]]; then
+      cxx_lint_group "${program}" "${flags[@]}" "-I${TOOLKIT_DIR}/include" -- \
         "${group[@]}" || status=1
     else
       cxx_lint_group "${program}" "${flags[@]}" -- "${group[@]}" \

@@ -1,0 +1,94 @@
+#include "dispatch.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <set>
+#include <variant>
+
+#include <solibre/toolkit/types.h>
+
+#include "events.h"
+#include "node_state.h"
+#include "protocol/app.h"
+#include "rows.h"
+#include "window_model.h"
+
+namespace solibre::toolkit::detail {
+
+void Dispatch::Handle(const display::protocol::app::FromWorker &message) {
+  std::visit([this](const auto &one) { On(one); }, message);
+}
+
+WindowModel *Dispatch::FindWindow(std::uint32_t window) const {
+  const auto found = windows_->find(window);
+  return found == windows_->end() ? nullptr : found->second;
+}
+
+NodeState *Dispatch::FindNode(std::uint32_t window, std::uint32_t node) const {
+  const WindowModel *model = FindWindow(window);
+  NodeState *state = model == nullptr ? nullptr : model->Find(node);
+  return state != nullptr && state->Events() != nullptr ? state : nullptr;
+}
+
+void Dispatch::On(const display::protocol::app::Region &region) {
+  if (const NodeState *node = FindNode(region.window, region.region)) {
+    node->Events()->Region(region.kind);
+  }
+}
+
+void Dispatch::On(const display::protocol::app::Edited &edited) {
+  NodeState *node = FindNode(edited.window, edited.node);
+  if (node == nullptr) {
+    return;
+  }
+  // The record follows the edit first, so the app's callback reads it.
+  node->Accept(edited.text, edited.serial);
+  if (const auto amended = node->Events()->Edited(edited.text)) {
+    // An amendment that breaks a rule is dropped: the edit stands.
+    [[maybe_unused]] const bool applied = node->Amend(*amended);
+  }
+}
+
+void Dispatch::On(const display::protocol::app::Submitted &submitted) {
+  if (const NodeState *node = FindNode(submitted.window, submitted.node)) {
+    node->Events()->Submitted();
+  }
+}
+
+void Dispatch::On(const display::protocol::app::RowsWanted &wanted) {
+  const NodeState *node = FindNode(wanted.window, wanted.node);
+  if (node == nullptr || node->Props().rows == 0) {
+    return;
+  }
+  std::set<std::uint32_t> held;
+  for (const NodeState *child : node->Children()) {
+    held.insert(child->Row());
+  }
+  const std::uint32_t last = std::min(wanted.last, node->Props().rows - 1);
+  const RowsChange change = RowsToChange(held, wanted.first, last);
+  if (!change.build.empty() || !change.drop.empty()) {
+    node->Events()->RowsWanted(change);
+  }
+}
+
+void Dispatch::On(const display::protocol::app::Resized &resized) {
+  WindowModel *window = FindWindow(resized.window);
+  if (window == nullptr) {
+    return;
+  }
+  const Size size{resized.width, resized.height};
+  window->SetSize(size);
+  if (window->Events() != nullptr) {
+    window->Events()->Resized(size);
+  }
+}
+
+void Dispatch::On(const display::protocol::app::Close &close) {
+  const WindowModel *window = FindWindow(close.window);
+  if (window != nullptr &&
+      (window->Events() == nullptr || window->Events()->Close())) {
+    closing_->insert(close.window);
+  }
+}
+
+}  // namespace solibre::toolkit::detail
