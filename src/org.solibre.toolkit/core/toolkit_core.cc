@@ -1,0 +1,197 @@
+#include "toolkit_core.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <iterator>
+#include <optional>
+#include <set>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "events.h"
+#include "ports.h"
+#include "protocol/app.h"
+#include "window_model.h"
+
+namespace solibre::toolkit::detail {
+namespace {
+
+namespace app = display::protocol::app;
+
+// What `Run` gives for a connection that ends or fails.
+constexpr int kConnectionFailed = 1;
+
+// The messages of the handshake that answers a `session`.
+std::vector<Outbound> Answer(std::uint32_t session) {
+  std::vector<Outbound> answer;
+  answer.push_back({app::Hello{app::kMinVersion, app::kMaxVersion}, nullptr});
+  answer.push_back({app::Join{session}, nullptr});
+  return answer;
+}
+
+}  // namespace
+
+ToolkitCore::ToolkitCore(Platform &platform, AppEvents &app)
+    : platform_(&platform),
+      app_(&app),
+      timers_(platform.Time()),
+      posts_(platform.Wakeup()),
+      dispatch_(windows_, closing_) {}
+
+void ToolkitCore::Register(WindowModel &model) {
+  windows_[model.Id()] = &model;
+  had_window_ = true;
+}
+
+void ToolkitCore::Unregister(std::uint32_t window) {
+  windows_.erase(window);
+  closing_.erase(window);
+}
+
+void ToolkitCore::CloseWindow(std::uint32_t window) {
+  if (windows_.contains(window)) {
+    closing_.insert(window);
+  }
+}
+
+void ToolkitCore::Post(std::function<void()> function) {
+  posts_.Post(std::move(function));
+}
+
+void ToolkitCore::After(std::chrono::milliseconds delay,
+                        std::function<void()> function) {
+  timers_.After(delay, std::move(function));
+}
+
+void ToolkitCore::Quit(int code) {
+  if (!status_) {
+    status_ = code;
+  }
+}
+
+bool ToolkitCore::Send(const Outbound &outbound) {
+  if (platform_->Out().Send(outbound.message, outbound.pixels.get())) {
+    return true;
+  }
+  Quit(kConnectionFailed);
+  return false;
+}
+
+bool ToolkitCore::SendAll(const std::vector<Outbound> &messages) {
+  return std::ranges::all_of(
+      messages, [this](const Outbound &outbound) { return Send(outbound); });
+}
+
+void ToolkitCore::OnSession(const app::Session &session) {
+  // The first session and every later one are answered alike: the whole of
+  // every window as it is now, in one transaction, with nothing from the app
+  // (R54). A window about to go is not made again, so the new worker is never
+  // told to destroy what it never knew.
+  std::vector<Outbound> answer = Answer(session.session);
+  bool windows = false;
+  for (const auto &[id, model] : windows_) {
+    if (closing_.contains(id)) {
+      model->Forget();
+      continue;
+    }
+    std::ranges::move(model->Replay(), std::back_inserter(answer));
+    windows = true;
+  }
+  if (windows) {
+    answer.push_back({app::Commit{}, nullptr});
+  }
+  joined_ = true;
+  changes_.Reset();
+  [[maybe_unused]] const bool sent = SendAll(answer);
+}
+
+void ToolkitCore::Handle(const app::FromWorker &message) {
+  if (const auto *hello = std::get_if<app::Hello>(&message)) {
+    if (!app::Agree(*hello)) {
+      Quit(kConnectionFailed);
+    }
+  } else if (const auto *session = std::get_if<app::Session>(&message)) {
+    OnSession(*session);
+  } else if (const auto *ping = std::get_if<app::Ping>(&message)) {
+    // R53: its pong here, after the callbacks of the messages before it and
+    // before those of the messages after it, whatever the app is doing.
+    [[maybe_unused]] const bool sent = Send({app::Pong{ping->serial}, nullptr});
+  } else {
+    dispatch_.Handle(message);
+  }
+}
+
+void ToolkitCore::RunPosted() {
+  for (const auto &function : posts_.Drain()) {
+    function();
+  }
+}
+
+void ToolkitCore::RunTimers() {
+  for (const auto &function : timers_.TakeDue()) {
+    function();
+  }
+}
+
+void ToolkitCore::Flush() {
+  if (!joined_) {
+    return;
+  }
+  std::vector<Outbound> transaction;
+  for (const auto &[id, model] : windows_) {
+    if (!closing_.contains(id)) {
+      std::ranges::move(model->Flush(), std::back_inserter(transaction));
+    }
+  }
+  for (const std::uint32_t id : closing_) {
+    const auto found = windows_.find(id);
+    if (found != windows_.end() && found->second->Created()) {
+      transaction.push_back({found->second->Destroy(), nullptr});
+    }
+  }
+  if (transaction.empty()) {
+    return;
+  }
+  transaction.push_back({app::Commit{}, nullptr});
+  [[maybe_unused]] const bool sent = SendAll(transaction);
+  changes_.Reset();
+}
+
+void ToolkitCore::DestroyClosed() {
+  const std::set<std::uint32_t> closing = std::exchange(closing_, {});
+  for (const std::uint32_t id : closing) {
+    if (windows_.erase(id) > 0) {
+      app_->DestroyWindow(id);
+    }
+  }
+}
+
+std::optional<int> ToolkitCore::Turn(const Received &received) {
+  if (received.ended) {
+    Quit(kConnectionFailed);
+  }
+  for (const app::FromWorker &message : received.messages) {
+    Handle(message);
+  }
+  RunPosted();
+  RunTimers();
+  Flush();
+  DestroyClosed();
+  if (had_window_ && windows_.empty()) {
+    Quit(0);
+  }
+  return status_;
+}
+
+int ToolkitCore::Run() {
+  while (true) {
+    if (const auto status = Turn(platform_->Wait(NextDeadline()))) {
+      return *status;
+    }
+  }
+}
+
+}  // namespace solibre::toolkit::detail

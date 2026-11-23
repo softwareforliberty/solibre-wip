@@ -1,0 +1,548 @@
+// Covers: toolkit-demo R52, R53, R54, R55, R57
+//
+// The toolkit's loop as a driver over fake ports: the handshake and the held
+// first transaction, one `commit` for a turn's changes and none when nothing
+// changed, a `pong` in its place after the callbacks before its `ping`, the
+// replay for a new session, posts from another thread, timers, and the three
+// ways `Run` ends.
+#include "core/toolkit_core.h"
+
+#include <array>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <variant>
+#include <vector>
+
+#include "../../support/check.h"
+#include "../../support/cxx/expect.h"
+#include "../fake_platform.h"
+#include "../support.h"
+#include "core/events.h"
+#include "core/node_state.h"
+#include "core/ports.h"
+#include "core/rows.h"
+#include "core/window_model.h"
+#include "protocol/app.h"
+#include "scene/rules.h"
+
+// The numbers are ids, serials and milliseconds.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+namespace app = solibre::display::protocol::app;
+namespace scene = solibre::display::scene;
+using solibre::testing::Expect;
+using solibre::toolkit::detail::AppEvents;
+using solibre::toolkit::detail::Message;
+using solibre::toolkit::detail::Properties;
+using solibre::toolkit::detail::ToolkitCore;
+using solibre::toolkit::detail::WindowModel;
+using solibre::toolkit::detail::WindowSpec;
+using solibre::toolkit::testing::FakePlatform;
+using solibre::toolkit::testing::FakeWindowEvents;
+using solibre::toolkit::testing::Handshake;
+using solibre::toolkit::testing::MakeNode;
+using solibre::toolkit::testing::Messages;
+using std::chrono::milliseconds;
+using Kind = scene::Kind;
+
+// The messages' names in the order of the variant that holds them.
+constexpr std::array<std::string_view, 19> kNames{
+    "hello",      "join",           "create-window", "destroy-window",
+    "node-add",   "set-box",        "set-text",      "set-surface",
+    "set-region", "node-remove",    "commit",        "set-button",
+    "set-scroll", "set-list",       "set-field",     "set-transition",
+    "animate",    "stop-animation", "pong"};
+static_assert(kNames.size() == std::variant_size_v<Message>);
+
+// What was sent, by name, one space between.
+std::string Trace(const FakePlatform &platform) {
+  std::string trace;
+  for (const Message &message : platform.Sent()) {
+    trace += (trace.empty() ? "" : " ");
+    trace += kNames.at(message.index());
+  }
+  return trace;
+}
+
+// The tests read what the fakes and fixtures keep.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+
+// The application's side of the loop: which windows it was told to destroy.
+class FakeApp final : public AppEvents {
+ public:
+  void DestroyWindow(std::uint32_t window) override {
+    destroyed.push_back(window);
+  }
+  std::vector<std::uint32_t> destroyed;
+};
+
+WindowSpec Spec() { return WindowSpec{"Title", {400, 300}, {200, 100}, true}; }
+
+// A loop, and windows made as the application makes them.
+struct Loop {
+  FakePlatform platform;
+  FakeApp app;
+  ToolkitCore core{platform, app};
+
+  // Runs a turn that brings the handshake.
+  std::optional<int> Connect(std::uint32_t session = 0) {
+    return core.Turn(Handshake(session));
+  }
+};
+
+// A window of the loop, registered, with its events.
+struct Win {
+  FakeWindowEvents events;
+  WindowModel model;
+
+  explicit Win(ToolkitCore &core)
+      : model(core.NextWindowId(), Spec(), &events, core.Changes()) {
+    core.Register(model);
+  }
+};
+
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+
+void TestTheFirstSessionIsAnsweredWithHelloAndJoin() {
+  Loop loop;
+  const auto status = loop.Connect(0);
+
+  Expect(!status.has_value());
+  Expect(Trace(loop.platform) == "hello join");
+  const auto &hello = std::get<app::Hello>(loop.platform.Sent().at(0));
+  Expect(hello.min_version == app::kMinVersion);
+  Expect(hello.max_version == app::kMaxVersion);
+  Expect(std::get<app::Join>(loop.platform.Sent().at(1)).session == 0);
+}
+
+void TestAHelloNoVersionAgreesWithEndsTheLoop() {
+  Loop loop;
+  const auto status = loop.core.Turn(Messages({app::Hello{9, 9}}));
+
+  Expect(status == 1);
+  Expect(loop.platform.Sent().empty());
+}
+
+void TestTheFirstTransactionIsHeldUntilTheSession() {
+  Loop loop;
+  const Win win(loop.core);
+  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(loop.platform.Sent().empty());
+  Expect(!win.model.Created());
+
+  Expect(!loop.Connect().has_value());
+  Expect(Trace(loop.platform) == "hello join create-window set-box commit");
+  Expect(win.model.Created());
+}
+
+void TestChangesAfterTheSessionAreOneTransactionWithOneCommit() {
+  Loop loop;
+  Win win(loop.core);
+  Win other(loop.core);
+  (void)loop.Connect();
+  loop.platform.ClearSent();
+  const auto first = MakeNode(Kind::kBox);
+  const auto second = MakeNode(Kind::kText);
+  Expect(win.model.Root().Adopt(*first).has_value());
+  Expect(other.model.Root().Adopt(*second).has_value());
+
+  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(Trace(loop.platform) == "node-add set-box node-add set-text commit");
+  Expect(loop.platform.Count<app::Commit>() == 1);
+}
+
+void TestATurnWithNothingChangedSendsNothing() {
+  Loop loop;
+  const Win win(loop.core);
+  (void)loop.Connect();
+  loop.platform.ClearSent();
+
+  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(loop.platform.Sent().empty());
+}
+
+void TestTheChangeCountStartsAgainOnceATransactionIsSent() {
+  Loop loop;
+  Win win(loop.core);
+  const auto box = MakeNode(Kind::kBox);
+  Expect(win.model.Root().Adopt(*box).has_value());
+  Expect(loop.core.Changes().Count() == 4);
+  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(loop.core.Changes().Count() == 4);
+  (void)loop.Connect();
+
+  Expect(loop.core.Changes().Count() == 0);
+}
+
+void TestAClosedWindowIsDestroyedInTheTurnsOneTransaction() {
+  Loop loop;
+  const Win first(loop.core);
+  Win second(loop.core);
+  (void)loop.Connect();
+  loop.platform.ClearSent();
+  const auto box = MakeNode(Kind::kBox);
+  Expect(second.model.Root().Adopt(*box).has_value());
+  loop.core.CloseWindow(first.model.Id());
+
+  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(Trace(loop.platform) == "node-add set-box destroy-window commit");
+  Expect(loop.app.destroyed == std::vector<std::uint32_t>{first.model.Id()});
+  Expect(loop.core.WindowCount() == 1);
+}
+
+void TestAWindowClosedBeforeTheWorkerHeardOfItSendsNothing() {
+  Loop loop;
+  const Win win(loop.core);
+  loop.core.CloseWindow(win.model.Id());
+
+  const auto status = loop.Connect();
+  Expect(status == 0);
+  Expect(Trace(loop.platform) == "hello join");
+  Expect(loop.app.destroyed.size() == 1);
+}
+
+void TestTheWorkersCloseDestroysTheWindowOnlyWhenTheAppAllows() {
+  Loop loop;
+  Win kept(loop.core);
+  const Win gone(loop.core);
+  kept.events.allow_close = false;
+  (void)loop.Connect();
+  loop.platform.ClearSent();
+
+  const auto refused = loop.core.Turn(Messages({app::Close{kept.model.Id()}}));
+  Expect(!refused.has_value());
+  Expect(loop.platform.Sent().empty());
+  Expect(loop.app.destroyed.empty());
+
+  const auto allowed = loop.core.Turn(Messages({app::Close{gone.model.Id()}}));
+  Expect(!allowed.has_value());
+  Expect(Trace(loop.platform) == "destroy-window commit");
+  Expect(loop.app.destroyed == std::vector<std::uint32_t>{gone.model.Id()});
+  Expect(kept.events.closes == 1 && gone.events.closes == 1);
+}
+
+void TestTheLastWindowGoingEndsTheLoopWithZero() {
+  Loop loop;
+  const Win win(loop.core);
+  (void)loop.Connect();
+  loop.core.CloseWindow(win.model.Id());
+
+  Expect(loop.core.Turn(Messages({})) == 0);
+}
+
+void TestNoWindowEverMadeDoesNotEndTheLoop() {
+  Loop loop;
+  Expect(!loop.Connect().has_value());
+  Expect(!loop.core.Turn(Messages({})).has_value());
+}
+
+void TestQuitEndsTheLoopWithItsCodeAndTheFirstCodeWins() {
+  Loop loop;
+  (void)loop.Connect();
+  loop.core.Quit(5);
+  loop.core.Quit(7);
+
+  Expect(loop.core.Turn(Messages({})) == 5);
+}
+
+void TestAnEndedConnectionEndsTheLoopWithOne() {
+  Loop loop;
+  solibre::toolkit::detail::Received ended;
+  ended.ended = true;
+
+  Expect(loop.core.Turn(ended) == 1);
+}
+
+void TestASendThatFailsEndsTheLoopWithOne() {
+  Loop loop;
+  const Win win(loop.core);
+  loop.platform.FailSends();
+
+  Expect(loop.Connect() == 1);
+}
+
+// A node's events that note how many pongs had been sent when each message
+// reached them: what a freeze would show.
+class PongWatcher final : public solibre::toolkit::detail::NodeEvents {
+ public:
+  explicit PongWatcher(const FakePlatform &platform) : platform_(&platform) {}
+  void Region(app::RegionKind /*event*/) override {
+    pongs_before.push_back(platform_->Count<app::Pong>());
+  }
+  std::optional<std::string> Edited(const std::string & /*text*/) override {
+    return std::nullopt;
+  }
+  void Submitted() override {}
+  void RowsWanted(
+      const solibre::toolkit::detail::RowsChange & /*change*/) override {}
+
+  // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+  std::vector<std::size_t> pongs_before;
+
+ private:
+  const FakePlatform *platform_;
+};
+
+void TestAPongIsSentInItsPlaceAfterTheCallbacksBeforeItsPing() {
+  Loop loop;
+  Win win(loop.core);
+  PongWatcher watcher(loop.platform);
+  const auto region = MakeNode(Kind::kRegion, &watcher);
+  Expect(win.model.Root().Adopt(*region).has_value());
+  (void)loop.Connect();
+  loop.platform.ClearSent();
+  const std::uint32_t window = win.model.Id();
+  const std::uint32_t node = region->Id();
+
+  // pressed, ping, released, ping, clicked, ping: each callback sees only the
+  // pongs of the pings before it, so the last pong waits for the last
+  // callback to return.
+  const auto status = loop.core.Turn(Messages(
+      {app::Region{window, node, app::RegionKind::kPressed}, app::Ping{1},
+       app::Region{window, node, app::RegionKind::kReleased}, app::Ping{2},
+       app::Region{window, node, app::RegionKind::kClicked}, app::Ping{3}}));
+
+  Expect(!status.has_value());
+  Expect((watcher.pongs_before == std::vector<std::size_t>{0, 1, 2}));
+  Expect(Trace(loop.platform) == "pong pong pong");
+  for (std::size_t at = 0; at < 3; ++at) {
+    Expect(std::get<app::Pong>(loop.platform.Sent().at(at)).serial == at + 1);
+  }
+}
+
+void TestAPongDoesNotWaitForTheTurnsTransaction() {
+  Loop loop;
+  Win win(loop.core);
+  const auto box = MakeNode(Kind::kBox);
+  Expect(win.model.Root().Adopt(*box).has_value());
+  (void)loop.Connect();
+  loop.platform.ClearSent();
+  Expect(box->Edit([](Properties &p) { p.gap = "4"; }).has_value());
+
+  Expect(!loop.core.Turn(Messages({app::Ping{9}})).has_value());
+  Expect(Trace(loop.platform) == "pong set-box commit");
+}
+
+// A node's events that log a click among the other things a turn runs.
+class LogEvents final : public solibre::toolkit::detail::NodeEvents {
+ public:
+  explicit LogEvents(std::vector<std::string> &log) : log_(&log) {}
+  void Region(app::RegionKind /*event*/) override {
+    log_->emplace_back("message");
+  }
+  std::optional<std::string> Edited(const std::string & /*text*/) override {
+    return std::nullopt;
+  }
+  void Submitted() override {}
+  void RowsWanted(
+      const solibre::toolkit::detail::RowsChange & /*change*/) override {}
+
+ private:
+  std::vector<std::string> *log_;
+};
+
+void TestAMessageThenAPostThenATimerThenTheFlush() {
+  Loop loop;
+  Win win(loop.core);
+  std::vector<std::string> log;
+  LogEvents events(log);
+  const auto region = MakeNode(Kind::kRegion, &events);
+  const auto box = MakeNode(Kind::kBox);
+  Expect(win.model.Root().Adopt(*region).has_value());
+  Expect(win.model.Root().Adopt(*box).has_value());
+  (void)loop.Connect();
+  loop.platform.ClearSent();
+  loop.core.After(milliseconds{10}, [&] {
+    log.emplace_back("timer");
+    Expect(box->Edit([](Properties &p) { p.gap = "2"; }).has_value());
+  });
+  loop.core.Post([&] {
+    log.emplace_back("post");
+    Expect(box->Edit([](Properties &p) { p.gap = "1"; }).has_value());
+  });
+  loop.platform.Advance(milliseconds{10});
+
+  Expect(!loop.core
+              .Turn(Messages({app::Region{win.model.Id(), region->Id(),
+                                          app::RegionKind::kClicked}}))
+              .has_value());
+  Expect((log == std::vector<std::string>{"message", "post", "timer"}));
+  // Both edits are one set, with what the later one made.
+  Expect(Trace(loop.platform) == "set-box commit");
+  Expect(std::get<app::SetBox>(loop.platform.Sent().at(0)).gap == "2");
+}
+
+void TestATimerRunsOnceItsDelayHasPassedAndNotBefore() {
+  Loop loop;
+  (void)loop.Connect();
+  int ran = 0;
+  loop.core.After(milliseconds{100}, [&] { ++ran; });
+  Expect(loop.core.NextDeadline() == loop.platform.Now() + milliseconds{100});
+
+  loop.platform.Advance(milliseconds{99});
+  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(ran == 0);
+  loop.platform.Advance(milliseconds{1});
+  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(ran == 1);
+  Expect(!loop.core.NextDeadline().has_value());
+}
+
+void TestANewSessionReplaysEveryWindowInOneTransaction() {
+  Loop loop;
+  Win first(loop.core);
+  const Win second(loop.core);
+  const auto field = MakeNode(Kind::kField);
+  Expect(first.model.Root().Adopt(*field).has_value());
+  (void)loop.Connect();
+  field->Accept("typed", 7);
+  Expect(!loop.core.Turn(Messages({app::Resized{first.model.Id(), 640, 480}}))
+              .has_value());
+  loop.platform.ClearSent();
+
+  Expect(!loop.core
+              .Turn(Messages({app::Hello{app::kMinVersion, app::kMaxVersion},
+                              app::Session{1}}))
+              .has_value());
+  Expect(Trace(loop.platform) ==
+         "hello join create-window set-box node-add set-field create-window "
+         "set-box commit");
+  Expect(std::get<app::Join>(loop.platform.Sent().at(1)).session == 1);
+  const auto &create = std::get<app::CreateWindow>(loop.platform.Sent().at(2));
+  Expect(create.width == 640 && create.height == 480);
+  const auto &set = std::get<app::SetField>(loop.platform.Sent().at(5));
+  Expect(set.text == "typed" && set.seen == 0);
+  Expect(loop.platform.Count<app::Commit>() == 1);
+  // What the old worker held is not sent again after the replay.
+  loop.platform.ClearSent();
+  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(loop.platform.Sent().empty());
+}
+
+void TestAReplayLeavesOutAWindowBeingClosed() {
+  Loop loop;
+  const Win first(loop.core);
+  const Win second(loop.core);
+  (void)loop.Connect();
+  loop.core.CloseWindow(first.model.Id());
+  loop.platform.ClearSent();
+
+  Expect(!loop.core
+              .Turn(Messages({app::Hello{app::kMinVersion, app::kMaxVersion},
+                              app::Session{2}}))
+              .has_value());
+  Expect(Trace(loop.platform) == "hello join create-window set-box commit");
+  Expect(loop.app.destroyed.size() == 1);
+}
+
+void TestPostsFromAnotherThreadRunInOrderOnTheLoopsThreadAndWakeIt() {
+  Loop loop;
+  (void)loop.Connect();
+  std::vector<int> order;
+  const std::thread::id loop_thread = std::this_thread::get_id();
+  bool on_loop_thread = true;
+  std::thread poster([&] {
+    for (int index = 0; index < 50; ++index) {
+      loop.core.Post([&, index] {
+        order.push_back(index);
+        on_loop_thread =
+            on_loop_thread && std::this_thread::get_id() == loop_thread;
+      });
+    }
+  });
+  poster.join();
+  Expect(loop.platform.Wakes() == 50);
+
+  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(order.size() == 50);
+  for (int index = 0; index < 50; ++index) {
+    Expect(order.at(static_cast<std::size_t>(index)) == index);
+  }
+  Expect(on_loop_thread);
+}
+
+void TestARunEndsWithQuitsCodeAndWaitsUpToTheNextTimer() {
+  Loop loop;
+  loop.core.After(milliseconds{250}, [] {});
+  const auto deadline = loop.core.NextDeadline();
+  loop.platform.script.emplace_back(Handshake());
+  loop.platform.script.emplace_back(Messages({}));
+  loop.core.Post([&] { loop.core.Quit(3); });
+
+  // The post runs in the first turn.
+  Expect(loop.core.Run() == 3);
+  Expect(loop.platform.deadlines.size() == 1);
+  Expect(loop.platform.deadlines.at(0) == deadline);
+}
+
+void TestARunEndsWithZeroOnceTheLastWindowHasGone() {
+  Loop loop;
+  const Win win(loop.core);
+  loop.platform.script.emplace_back(Handshake());
+  loop.platform.script.emplace_back(Messages({app::Close{win.model.Id()}}));
+  loop.platform.script.emplace_back(Messages({}));
+
+  Expect(loop.core.Run() == 0);
+  Expect(loop.platform.deadlines.size() == 2);
+  Expect(!loop.platform.deadlines.at(0).has_value());
+  Expect(loop.app.destroyed.size() == 1);
+}
+
+void TestARunEndsWithOneWhenTheConnectionEnds() {
+  Loop loop;
+  const Win win(loop.core);
+  loop.platform.script.emplace_back(Handshake());
+
+  Expect(loop.core.Run() == 1);
+}
+
+void TestWindowIdsCountFromOneAndAreNeverReused() {
+  Loop loop;
+  Expect(loop.core.NextWindowId() == 1);
+  Expect(loop.core.NextWindowId() == 2);
+  const Win win(loop.core);
+  Expect(win.model.Id() == 3);
+  Expect(loop.core.WindowCount() == 1);
+  loop.core.Unregister(3);
+  Expect(loop.core.WindowCount() == 0);
+  Expect(loop.core.NextWindowId() == 4);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestTheFirstSessionIsAnsweredWithHelloAndJoin();
+  TestAHelloNoVersionAgreesWithEndsTheLoop();
+  TestTheFirstTransactionIsHeldUntilTheSession();
+  TestChangesAfterTheSessionAreOneTransactionWithOneCommit();
+  TestATurnWithNothingChangedSendsNothing();
+  TestTheChangeCountStartsAgainOnceATransactionIsSent();
+  TestAClosedWindowIsDestroyedInTheTurnsOneTransaction();
+  TestAWindowClosedBeforeTheWorkerHeardOfItSendsNothing();
+  TestTheWorkersCloseDestroysTheWindowOnlyWhenTheAppAllows();
+  TestTheLastWindowGoingEndsTheLoopWithZero();
+  TestNoWindowEverMadeDoesNotEndTheLoop();
+  TestQuitEndsTheLoopWithItsCodeAndTheFirstCodeWins();
+  TestAnEndedConnectionEndsTheLoopWithOne();
+  TestASendThatFailsEndsTheLoopWithOne();
+  TestAPongIsSentInItsPlaceAfterTheCallbacksBeforeItsPing();
+  TestAPongDoesNotWaitForTheTurnsTransaction();
+  TestAMessageThenAPostThenATimerThenTheFlush();
+  TestATimerRunsOnceItsDelayHasPassedAndNotBefore();
+  TestANewSessionReplaysEveryWindowInOneTransaction();
+  TestAReplayLeavesOutAWindowBeingClosed();
+  TestPostsFromAnotherThreadRunInOrderOnTheLoopsThreadAndWakeIt();
+  TestARunEndsWithQuitsCodeAndWaitsUpToTheNextTimer();
+  TestARunEndsWithZeroOnceTheLastWindowHasGone();
+  TestARunEndsWithOneWhenTheConnectionEnds();
+  TestWindowIdsCountFromOneAndAreNeverReused();
+  return check_status();
+}

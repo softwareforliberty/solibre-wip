@@ -1,0 +1,128 @@
+// A platform for the toolkit's tests: what is sent is kept, what a wait gives
+// is scripted, and time moves only when a test moves it.
+#ifndef TESTS_ORG_SOLIBRE_TOOLKIT_FAKE_PLATFORM_H_
+#define TESTS_ORG_SOLIBRE_TOOLKIT_FAKE_PLATFORM_H_
+
+#include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <expected>
+#include <memory>
+#include <optional>
+#include <span>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "core/ports.h"
+#include "protocol/app.h"
+#include "solibre/toolkit/error.h"
+
+namespace solibre::toolkit::testing {
+
+namespace app = display::protocol::app;
+using detail::Message;
+using detail::Received;
+using detail::TimePoint;
+
+// The fakes keep what the tests read and set.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+class FakePlatform final : public detail::Platform {
+ public:
+  [[nodiscard]] detail::Transport &Out() override { return transport_; }
+  [[nodiscard]] detail::Clock &Time() override { return clock_; }
+  [[nodiscard]] detail::Waker &Wakeup() override { return waker_; }
+  [[nodiscard]] detail::PixelSealer &Sealer() override { return sealer_; }
+
+  // The scripted waits in order; once they are used up the connection ends.
+  [[nodiscard]] Received Wait(std::optional<TimePoint> deadline) override {
+    deadlines.push_back(deadline);
+    if (script.empty()) {
+      Received ended;
+      ended.ended = true;
+      return ended;
+    }
+    Received next = std::move(script.front());
+    script.pop_front();
+    return next;
+  }
+
+  /// Everything sent, in order.
+  [[nodiscard]] const std::vector<Message> &Sent() const {
+    return transport_.sent;
+  }
+
+  /// How many of the sent messages are a `Type`.
+  template <typename Type>
+  [[nodiscard]] std::size_t Count() const {
+    std::size_t count = 0;
+    for (const Message &message : transport_.sent) {
+      count += std::holds_alternative<Type>(message) ? 1 : 0;
+    }
+    return count;
+  }
+
+  void ClearSent() { transport_.sent.clear(); }
+  void FailSends() { transport_.fail = true; }
+  void Advance(std::chrono::milliseconds time) { clock_.now += time; }
+  [[nodiscard]] TimePoint Now() const { return clock_.now; }
+  [[nodiscard]] int Wakes() const { return waker_.wakes; }
+
+  std::deque<Received> script;
+  std::vector<std::optional<TimePoint>> deadlines;
+
+ private:
+  struct FakeTransport final : detail::Transport {
+    bool Send(const Message &message,
+              const detail::SealedPixels * /*pixels*/) override {
+      if (fail) {
+        return false;
+      }
+      sent.push_back(message);
+      return true;
+    }
+    std::vector<Message> sent;
+    bool fail = false;
+  };
+  struct FakeClock final : detail::Clock {
+    TimePoint Now() override { return now; }
+    TimePoint now;
+  };
+  struct FakeWaker final : detail::Waker {
+    void Wake() override { ++wakes; }
+    std::atomic<int> wakes = 0;
+  };
+  struct FakeSealer final : detail::PixelSealer {
+    std::expected<std::shared_ptr<const detail::SealedPixels>, Error> Seal(
+        std::span<const std::uint32_t> /*pixels*/, int /*width*/,
+        int /*height*/) override {
+      return std::unexpected(Error::kOutOfRange);
+    }
+  };
+
+  FakeTransport transport_;
+  FakeClock clock_;
+  FakeWaker waker_;
+  FakeSealer sealer_;
+};
+
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+
+/// A received batch of messages.
+inline Received Messages(std::vector<app::FromWorker> messages) {
+  Received received;
+  received.messages = std::move(messages);
+  return received;
+}
+
+/// The worker's first messages: its hello and a session.
+inline Received Handshake(std::uint32_t session = 0) {
+  return Messages(
+      {app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{session}});
+}
+
+}  // namespace solibre::toolkit::testing
+
+#endif  // TESTS_ORG_SOLIBRE_TOOLKIT_FAKE_PLATFORM_H_

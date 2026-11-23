@@ -1,0 +1,108 @@
+// The toolkit's loop as a pure driver over ports (toolkit-demo R52 to R57): it
+// owns the session, the dispatch of the worker's messages, the timers and the
+// post queue, and ends each turn by flushing every changed window as one
+// transaction. It knows no widget and makes no system call.
+#ifndef SOLIBRE_TOOLKIT_CORE_TOOLKIT_CORE_H_
+#define SOLIBRE_TOOLKIT_CORE_TOOLKIT_CORE_H_
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <set>
+#include <vector>
+
+#include "dispatch.h"
+#include "events.h"
+#include "ports.h"
+#include "post_queue.h"
+#include "protocol/app.h"
+#include "timers.h"
+#include "window_model.h"
+
+namespace solibre::toolkit::detail {
+
+class ToolkitCore {
+ public:
+  /// A loop over `platform`, which tells `app` of each window that has gone.
+  /// Both outlive it.
+  ToolkitCore(Platform &platform, AppEvents &app);
+
+  ToolkitCore(const ToolkitCore &) = delete;
+  ToolkitCore &operator=(const ToolkitCore &) = delete;
+  ToolkitCore(ToolkitCore &&) = delete;
+  ToolkitCore &operator=(ToolkitCore &&) = delete;
+  ~ToolkitCore() = default;
+
+  /// A window id no window of this loop has had, from 1.
+  [[nodiscard]] std::uint32_t NextWindowId() { return next_window_++; }
+  /// How many windows are registered.
+  [[nodiscard]] std::size_t WindowCount() const { return windows_.size(); }
+  /// The change count the windows' models share, which each turn's
+  /// transaction ends.
+  [[nodiscard]] PendingChanges &Changes() { return changes_; }
+
+  /// Puts a window's model under the loop's care, until its destruction was
+  /// sent or `Unregister`. The caller keeps it alive that long.
+  void Register(WindowModel &model);
+  /// Forgets a window whose object is going.
+  void Unregister(std::uint32_t window);
+  /// Asks for the window to be destroyed at the end of this turn.
+  void CloseWindow(std::uint32_t window);
+
+  /// Runs `function` on the loop's thread, in the order posted, after the
+  /// worker's messages of a turn. From any thread.
+  void Post(std::function<void()> function);
+  /// Runs `function` on the loop's thread once `delay` has passed.
+  void After(std::chrono::milliseconds delay, std::function<void()> function);
+  /// Ends `Run` with `code` at the end of the turn. The first code stands.
+  void Quit(int code);
+
+  /// One turn: the received messages in order through the session and the
+  /// dispatch, a `pong` in the place of each `ping`; then the posted
+  /// functions in order; then the timers that are due; then every changed
+  /// window's flush and the destruction of each closed one as one transaction
+  /// with one `commit`, none when nothing changed; then the app is told of
+  /// each window closed. The status once the loop is to end.
+  [[nodiscard]] std::optional<int> Turn(const Received &received);
+
+  /// Waits, up to the next timer, and takes turns until a status: `Quit`'s
+  /// code, 0 once the last window has gone, 1 when the connection ends or a
+  /// send fails.
+  [[nodiscard]] int Run();
+
+  /// The earliest timer.
+  [[nodiscard]] std::optional<TimePoint> NextDeadline() const {
+    return timers_.Next();
+  }
+
+ private:
+  void Handle(const display::protocol::app::FromWorker &message);
+  void OnSession(const display::protocol::app::Session &session);
+  void RunPosted();
+  void RunTimers();
+  void Flush();
+  void DestroyClosed();
+  [[nodiscard]] bool Send(const Outbound &outbound);
+  [[nodiscard]] bool SendAll(const std::vector<Outbound> &messages);
+
+  Platform *platform_;
+  AppEvents *app_;
+  Timers timers_;
+  PostQueue posts_;
+  PendingChanges changes_;
+  WindowMap windows_;
+  std::set<std::uint32_t> closing_;
+  Dispatch dispatch_;
+  std::optional<int> status_;
+  std::uint32_t next_window_ = 1;
+  // Whether the worker's session has begun, so transactions are sent, and
+  // whether any window was ever registered, so that none left ends the loop.
+  bool joined_ = false;
+  bool had_window_ = false;
+};
+
+}  // namespace solibre::toolkit::detail
+
+#endif  // SOLIBRE_TOOLKIT_CORE_TOOLKIT_CORE_H_

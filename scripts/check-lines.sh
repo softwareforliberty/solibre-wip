@@ -358,8 +358,9 @@ rule_allowed() {
 # Prints the regex of the includes a file of the toolkit may make, by its
 # layer: core/ names the scene rules, the app interface and the two plain
 # public headers, api/ names core/ and the public headers, and sys/ adds to
-# core's list core/, three shared headers and the paths header. A file in no
-# layer may make none.
+# core's list core/, three shared headers, the kit's descriptor owner (which
+# the shared transport's own types are made of) and the paths header. A file in
+# no layer may make none.
 toolkit_allowed() {
   local core='"scene/[^"/]*"|"protocol/app\.h"|<solibre/toolkit/(error|types)\.h>'
   case "$1" in
@@ -370,7 +371,7 @@ toolkit_allowed() {
     */sys/*)
       printf 'include[[:space:]]+(%s|"core/[^"/]*"' "${core}"
       printf '|"shared/(transport|sealed|runtime_layout)\.h"'
-      printf '|<solibre/paths\.h>)'
+      printf '|"kit/unique_fd\.h"|<solibre/paths\.h>)'
       ;;
     *) ;;
   esac

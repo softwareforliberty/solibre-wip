@@ -546,4 +546,6 @@ std::vector<Outbound> WindowModel::Replay() {
   return out;
 }
 
+Message WindowModel::Destroy() const { return app::DestroyWindow{id_}; }
+
 }  // namespace solibre::toolkit::detail

@@ -113,6 +113,14 @@ class WindowModel {
   /// field's `seen` back to 0. Nothing is dirty after it.
   [[nodiscard]] std::vector<Outbound> Replay();
 
+  /// The message that destroys the window.
+  [[nodiscard]] Message Destroy() const;
+
+  /// Makes the window one the worker has never heard of, as when a window
+  /// that is about to go is left out of a replay: its destruction is not
+  /// sent.
+  void Forget() { created_ = false; }
+
  private:
   friend class NodeState;
 

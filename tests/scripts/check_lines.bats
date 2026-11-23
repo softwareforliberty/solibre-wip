@@ -1431,11 +1431,12 @@ ${work}/f:3:#include \"sys/b.h\"" ]]
 }
 
 # Covers: toolkit-demo Q7
-@test "toolkit-escape lets sys add core, the three shared headers and paths.h, never api" {
+@test "toolkit-escape lets sys add core, the three shared headers, the kit's unique_fd.h and paths.h, never api" {
   local line
   for line in '#include "a.h"' '#include "core/a.h"' '#include <vector>' \
     '#include "shared/transport.h"' '#include "shared/sealed.h"' \
     '#include "shared/runtime_layout.h"' '#include <solibre/paths.h>' \
+    '#include "kit/unique_fd.h"' \
     '#include "protocol/app.h"' '#include "scene/values.h"' \
     '#include <solibre/toolkit/error.h>'; do
     check_line_in toolkit-escape sys "${line}"
@@ -1443,6 +1444,7 @@ ${work}/f:3:#include \"sys/b.h\"" ]]
   done
   for line in '#include "api/a.h"' '#include "../api/a.h"' \
     '#include "shared/devices.h"' '#include "protocol/worker.h"' \
+    '#include "kit/event_loop.h"' \
     '#include <solibre/toolkit/window.h>' '#include "drawing/a.h"'; do
     check_line_in toolkit-escape sys "${line}"
     [[ "${status}" -eq 1 ]]
