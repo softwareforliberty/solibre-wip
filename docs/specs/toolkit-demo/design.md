@@ -447,6 +447,18 @@ Decisions, each with what wasn't chosen:
     breaks pass `lang` `-strict`, UAX #14's default for CJ, since
     libunibreak's default is its loose tailoring. A null result from
     SheenBidi is checked before it is wrapped.
+  - **Unattended decision:** a text or line the edge could not analyse (a null
+    from SheenBidi, or a line outside its paragraph) gives a neutral result,
+    never a partial one: `Bidi` returns level 0 for every byte and no `state`,
+    `Reorder` of a paragraph with no `state` gives no runs, and `Scripts`
+    gives tag 0, no script. `BidiParagraph::state` is the SheenBidi paragraph
+    alone: it keeps a pointer to the text, which a line reads only to find
+    mirrors, as the edge never does. Not chosen: a copy of the text in the
+    state (nothing reads it, so no test could fail without it).
+  - **Unattended decision:** `Worker(WorkerOutput &, UnicodeText &)` keeps the
+    port and gives it back as `Text()`, for the `TextLayouter` it builds in
+    batch 2. Not chosen: leaving the port to the layouter's entry alone, which
+    would put the constructor's change in the entry that also needs the text.
   - `sys/loop`: waits with the timeout to the handler's `NextDeadline()`,
     calls `OnTime()` when it passes, and watches the app connection for
     writing while `WantsAppWritable()`. `LoopHandler` gains those calls.
@@ -926,8 +938,10 @@ Decisions, each with what wasn't chosen:
     `WindowCounts` at and past each bound, shared by both callers.
   - `worker-text`: R69's four conformance files, committed under
     `tests/org.solibre.display/unicode/` at the versions R69 names, through
-    `Lay` and `UnicodeText`, the skipped cases named with libunibreak's
-    reasons; fallback, ellipsis and emoji advances with the shipped fonts.
+    `UnicodeText` (and `Lay` once it exists), the skipped cases named in the
+    test with libunibreak's reasons and checked against the `test_skips.h` of
+    the vendored archive; fallback, ellipsis and emoji advances with the
+    shipped fonts.
   - `worker-render`, `demo-render`: [Reference cases](spec.md#reference-cases);
     `demo scale 2` writes `demo-boxes.txt` and checks the list's height.
   - `worker-sys`, `worker-sandboxed`: the loop's timeout and writable
@@ -1147,3 +1161,4 @@ otherwise; the earlier rules stand.
 | 2026-11-22 | Scene rules | `ParseColourValue` never fails; `ParseAnimated` takes an `AnimatedKind`; the rules take `Kind`, `ItemBounds` and numbers instead of the generated types; the values and rules are `scene-rules` tests and a fuzz harness | build batch 1 (entries 1.3 and 1.4) |
 | 2026-11-22 | Schemas and generator, Scene rules, Scene worker core (`scene_tree`, `layout`, `scene_draw`, `regions`), Test client | `max-width` and `max-height` start at -1; an empty offset or spacing is 0; `CheckRole`; the tree keeps parsed properties and reports four change flags; the first `layout` places `none` only; the test client speaks version 2 | build batch 1 (entries 1.5 to 1.7) |
 | 2026-11-22 | Scene worker core (`worker`, `worker_output`), Display core (`frame_stats`, `display_model`) | `Now()` in microseconds stamps `draw-time`; `RecordWorker` counts a worker's frames, full above half the buffer's area | build batch 1 (entry 1.8) |
+| 2026-11-23 | Scene worker edges (`unicode`), Scene worker core (`worker`), Testing | A text or line the edge could not analyse gives a neutral result; `BidiParagraph::state` is the SheenBidi paragraph alone; `Worker` takes and keeps the `UnicodeText &`; the `worker-text` skips are checked against the vendored `test_skips.h` | rebuild 1.10; the spike's `Scripts` did not check `SBScriptLocatorCreate` (spike-1 resource-leak-reviewer 6). Unattended decisions. |

@@ -396,7 +396,7 @@ commands/org.solibre.sandbox/manifest.kdl       file 0644
 commands/org.solibre.sandbox/sandbox-check      file 0755
 fonts/                                          dir 0755 (gui-toolchain R45: each font bundle's folder with its files and manifest.kdl, file 0644)
 libraries/                                      dir 0755
-libraries/<bundle>/<abi>/                       dir 0755 (gui-toolchain R45: the C++ runtime, FreeType, HarfBuzz, libevdev, mtdev, our libudev, libinput and xkbcommon, each with its library file 0755, its licence files and manifest.kdl file 0644; libinput's quirks and xkbcommon's keymap data in folders)
+libraries/<bundle>/<abi>/                       dir 0755 (gui-toolchain R45: the C++ runtime, FreeType, HarfBuzz, libevdev, mtdev, our libudev, libinput, xkbcommon, libunibreak and SheenBidi, each with its library file 0755, its licence files and manifest.kdl file 0644; libinput's quirks and xkbcommon's keymap data in folders)
 libraries/org.libc.musl/                        dir 0755
 libraries/org.libc.musl/1/                      dir 0755
 libraries/org.libc.musl/1/COPYRIGHT             file 0644
@@ -410,6 +410,8 @@ services/org.solibre.config/config-server       file 0755
 services/org.solibre.config/config-probe        file 0755
 services/org.solibre.config/manifest.kdl        file 0644
 ```
+
+Now: toolkit-demo R7 (the libraries entry names libunibreak and SheenBidi).
 
 ### Console shell
 
@@ -788,3 +790,4 @@ smoke test makes a second UEFI boot at scale 2 for `frame time at scale 2`
 | 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |
 | 2026-11-15 | R25, Edition layout | Init starts the config server before the seat helper; the layout gains the config bundle's entries. | config-server R71. |
 | 2026-11-16 | Smoke test | The smoke test gains the config server's rows, after the display's, and the whole-log check `init: the config server keeps failing`. | config-server R71. |
+| 2026-11-23 | Edition layout | The libraries entry names libunibreak and SheenBidi, with a `Now: toolkit-demo R7` line. | toolkit-demo R7, R68. |

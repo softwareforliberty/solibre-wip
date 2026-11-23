@@ -17,6 +17,7 @@
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
 #include "fake_output.h"
+#include "fake_unicode.h"
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -26,6 +27,7 @@
 namespace {
 
 using solibre::display::Worker;
+using solibre::display::testing::FakeUnicode;
 using solibre::display::testing::FakeWorkerOutput;
 using solibre::kit::UniqueFd;
 using solibre::testing::Expect;
@@ -91,27 +93,37 @@ void AddBox(Worker &worker, std::uint32_t node) {
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain pair that the cases read.
 struct Rig {
-  Rig() : worker(output) {
+  Rig() : worker(output, unicode) {
     Handshake(worker, true);
     Join(worker);
     output.ForgetLog();
   }
 
   FakeWorkerOutput output;
+  FakeUnicode unicode;
   Worker worker;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 void TestAWorkerStartsWithItsHelloToTheCore() {
   FakeWorkerOutput output;
-  const Worker worker(output);
+  FakeUnicode unicode;
+  const Worker worker(output, unicode);
   Expect(output.Log() == Log{"core hello"});
   Expect(!worker.Ready());
 }
 
+void TestAWorkerKeepsTheTextPortItWasGiven() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  const Worker worker(output, unicode);
+  Expect(&worker.Text() == &unicode);
+}
+
 void TestTheFirstHandshakeUsesTheThemeAndGreetsTheAppWithItsSession() {
   FakeWorkerOutput output;
-  Worker worker(output);
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
   Handshake(worker, true, 384, 5);
   Expect(worker.Ready());
   Expect(output.Scale() == 1.5);
@@ -123,7 +135,8 @@ void TestTheFirstHandshakeUsesTheThemeAndGreetsTheAppWithItsSession() {
 void TestATroubleWithTheThemeIsAProblemAndTheWorkerIsNotReady() {
   FakeWorkerOutput output;
   output.FailTheme("cannot load font x");
-  Worker worker(output);
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
   Handshake(worker, true, 256, 3, 2);
   const auto last = worker.OnCore(worker::Font{});
   Expect(!last.has_value());
@@ -133,7 +146,8 @@ void TestATroubleWithTheThemeIsAProblemAndTheWorkerIsNotReady() {
 
 void TestAHandshakeProblemIsTheCoresProblem() {
   FakeWorkerOutput output;
-  Worker worker(output);
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
   const auto problem = worker.OnCore(worker::Start{3});
   Expect(!problem.has_value());
   Expect(problem.error() == "expected hello");
@@ -141,7 +155,8 @@ void TestAHandshakeProblemIsTheCoresProblem() {
 
 void TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding() {
   FakeWorkerOutput output;
-  Worker worker(output);
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
   Handshake(worker, true);
   Expect(!worker.Decodes(app::MessageId::kCreateWindow));
   Expect(worker.Decodes(app::MessageId::kHello));
@@ -589,6 +604,7 @@ void TestALostChannelDropsTheSyncItWasToAnswer() {
 
 int main() {
   TestAWorkerStartsWithItsHelloToTheCore();
+  TestAWorkerKeepsTheTextPortItWasGiven();
   TestTheFirstHandshakeUsesTheThemeAndGreetsTheAppWithItsSession();
   TestATroubleWithTheThemeIsAProblemAndTheWorkerIsNotReady();
   TestAHandshakeProblemIsTheCoresProblem();

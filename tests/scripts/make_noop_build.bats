@@ -53,6 +53,7 @@ setup_file() {
   stand_in_libraries "${template}"
   stand_in_udev "${template}"
   stand_in_mtdev "${template}"
+  stand_in_unicode "${template}"
   stand_in_xkb_data "${template}"
   stand_in_gui_check "${template}"
   stand_in_kdl "${template}"
@@ -482,25 +483,55 @@ stand_in_libraries() {
     >"$1/vendor/libraries/org.freedesktop.libinput/src/quirks/50-system-dell.quirks"
 }
 
-# A stand-in for mtdev's source: a configure that records its arguments and
-# the folder it ran in, and writes a Makefile whose install-strip installs a
-# header and the library into the prefix it was given.
-stand_in_mtdev() {
-  local source="$1/vendor/libraries/org.bitmath.mtdev/src"
+# A stand-in for an autotools library's source: a configure that records its
+# arguments and the folder it ran in, and writes a Makefile whose install-strip
+# installs a header and the library into the prefix it was given.
+# $1 the tree, $2 the vendor folder, $3 the licence file, $4 the library file,
+# $5 the header, $6 what the library file holds, or `elf` for an empty shared
+# object that the configured compiler makes, which a program can link.
+stand_in_autotools_library() {
+  local source="$1/vendor/libraries/$2/src"
   mkdir -p "${source}"
   touch "${source}/.get-version"
-  printf 'COPYING' >"${source}/COPYING"
-  cat >"${source}/configure" <<'CONFIGURE'
+  printf '%s' "$3" >"${source}/$3"
+  cat >"${source}/configure" <<CONFIGURE
 #!/bin/sh
-printf '%s\n' "$PWD" "$@" >configure.args
+printf '%s\\n' "\$PWD" "\$@" >configure.args
 for argument; do
-  case "${argument}" in --prefix=*) prefix="${argument#--prefix=}" ;; esac
+  case "\${argument}" in
+    --prefix=*) prefix="\${argument#--prefix=}" ;;
+    CC=*) compiler="\${argument#CC=}" ;;
+  esac
 done
-printf 'install-strip:\n\tmkdir -p %s/lib %s/include\n' "${prefix}" "${prefix}" >Makefile
-printf '\tprintf mtdev >%s/lib/libmtdev.so.1\n\ttouch %s/include/mtdev.h\n' \
-  "${prefix}" "${prefix}" >>Makefile
+holds="printf $6 >%s/lib/$4"
+[ "$6" != elf ] || holds="\${compiler} -shared -nostdlib -x c /dev/null -o %s/lib/$4"
+printf 'install-strip:\\n\\tmkdir -p %s/lib %s/include\\n' "\${prefix}" "\${prefix}" >Makefile
+printf "\\t\${holds}\\n\\ttouch %s/include/$5\\n" \\
+  "\${prefix}" "\${prefix}" >>Makefile
 CONFIGURE
   chmod +x "${source}/configure"
+}
+
+# A stand-in for mtdev's source.
+stand_in_mtdev() {
+  stand_in_autotools_library "$1" org.bitmath.mtdev COPYING libmtdev.so.1 mtdev.h mtdev
+}
+
+# Stand-ins for libunibreak's source, configured as mtdev's is, with a C file
+# in src/ for the native archive, and for SheenBidi's, whose unity source and
+# header the toolchain compiles.
+stand_in_unicode() {
+  local source="$1/vendor/libraries/io.github.tehreer.sheenbidi/src"
+  stand_in_autotools_library "$1" io.github.adah1972.libunibreak LICENCE \
+    libunibreak.so.6 linebreak.h elf
+  mkdir -p "$1/vendor/libraries/io.github.adah1972.libunibreak/src/src"
+  printf 'int unibreak_version(void) { return 1; }\n' \
+    >"$1/vendor/libraries/io.github.adah1972.libunibreak/src/src/linebreak.c"
+  mkdir -p "${source}/Source" "${source}/Headers/SheenBidi"
+  touch "${source}/.get-version"
+  printf 'LICENSE' >"${source}/LICENSE"
+  printf 'int SheenBidiVersion(void);\n' >"${source}/Headers/SheenBidi/SheenBidi.h"
+  printf 'int SheenBidiVersion(void) { return 1; }\n' >"${source}/Source/SheenBidi.c"
 }
 
 # A stand-in for xkeyboard-config's source: a Meson project with no compiled
@@ -581,6 +612,7 @@ build() {
     "PROCESS_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "CONFIG_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "DISPLAY_LINK_LIBS=-nostdlib -Wl,-e,main" \
+    "SHEENBIDI_LINK_LIBS=-nostdlib" \
     "WORKER_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "CLIENT_LINK_LIBS=-nostdlib -Wl,-e,main" "$@" 2>&1
 }
@@ -1529,6 +1561,69 @@ sysroot=build/obj/toolchain/sysroot
 
   run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
   [[ "${output}" == *"rm -rf build/obj/mtdev"* ]]
+}
+
+# Covers: toolkit-demo R7
+@test "libunibreak is configured out of tree for the GNU triple with the target compiler" {
+  args=build/obj/libunibreak/configure.args
+  [[ "$(head -n 1 "${args}")" == "${PWD}/build/obj/libunibreak" ]]
+  grep -qxF -- '--host=x86_64-linux-gnu' "${args}"
+  grep -qxF -- '--disable-static' "${args}"
+  grep -qxF -- "--prefix=${PWD}/build/obj/libunibreak/prefix" "${args}"
+  grep -q -- "^CC=clang-18 --config=${PWD}/build/obj/settings/target-c.cfg -Qunused-arguments .*--ld-path=" "${args}"
+}
+
+# Covers: toolkit-demo R7
+@test "libunibreak's and SheenBidi's bundles hold their library, licence, manifest and a digest" {
+  bundle=build/obj/bundles/io.github.adah1972.libunibreak
+  [[ "$(head -c 4 "${bundle}/libunibreak.so.6" | tail -c 3)" == ELF ]]
+  [[ "$(cat "${bundle}/LICENCE")" == LICENCE ]]
+  cmp src/io.github.adah1972.libunibreak/manifest.kdl "${bundle}/manifest.kdl"
+  [[ -s build/obj/digests/libunibreak ]]
+  bundle=build/obj/bundles/io.github.tehreer.sheenbidi
+  [[ -f "${bundle}/libSheenBidi.so.3" ]]
+  [[ "$(cat "${bundle}/LICENSE")" == LICENSE ]]
+  cmp src/io.github.tehreer.sheenbidi/manifest.kdl "${bundle}/manifest.kdl"
+  [[ -s build/obj/digests/sheenbidi ]]
+  [[ -f build/obj/sheenbidi/prefix/include/SheenBidi/SheenBidi.h ]]
+}
+
+# Covers: toolkit-demo R7
+@test "SheenBidi's unity source is compiled with the toolchain into a library named libSheenBidi.so.3" {
+  run readelf -d build/obj/bundles/io.github.tehreer.sheenbidi/libSheenBidi.so.3
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"Library soname: [libSheenBidi.so.3]"* ]]
+}
+
+# Covers: toolkit-demo R7, R62
+@test "a libunibreak or SheenBidi remade to the same bytes changes no digest, and a changed toolchain remakes both" {
+  digests="$(sha256sum build/obj/digests/libunibreak build/obj/digests/sheenbidi)"
+  touch vendor/libraries/io.github.adah1972.libunibreak/src/.get-version \
+    vendor/libraries/io.github.tehreer.sheenbidi/src/.get-version
+  run build
+  [[ "${output}" == *"rm -rf build/obj/libunibreak"* ]]
+  [[ "${output}" == *"rm -rf build/obj/sheenbidi"* ]]
+  [[ "$(sha256sum build/obj/digests/libunibreak build/obj/digests/sheenbidi)" == "${digests}" ]]
+
+  run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
+  [[ "${output}" == *"rm -rf build/obj/libunibreak"* ]]
+  [[ "${output}" == *"rm -rf build/obj/sheenbidi"* ]]
+}
+
+# Covers: toolkit-demo R7, R62
+@test "a build never makes the native Unicode libraries, and their goal makes them once" {
+  [[ ! -e build/obj/libunibreak-native && ! -e build/obj/sheenbidi-native ]]
+
+  run make -s _unicode-native
+
+  [[ "${status}" -eq 0 ]]
+  [[ -f build/obj/libunibreak-native/libunibreak.a ]]
+  [[ -f build/obj/sheenbidi-native/libSheenBidi.a ]]
+
+  run make _unicode-native
+
+  [[ "${output}" != *"rm -rf build/obj/libunibreak-native"* ]]
+  [[ "${output}" != *"rm -rf build/obj/sheenbidi-native"* ]]
 }
 
 # Covers: gui-toolchain R11, R12, R14

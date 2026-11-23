@@ -150,7 +150,7 @@
 
   grep -qE '^commands/org.solibre.gui-check/ +dir 0755 .*gui-check file 0755, manifest.kdl file 0644' "${spec}"
   grep -qE '^fonts/ +dir 0755 .*each font bundle.s folder with its files and manifest.kdl' "${spec}"
-  grep -qE '^libraries/<bundle>/<abi>/ +dir 0755 .*FreeType, HarfBuzz, libevdev, mtdev, our libudev, libinput and xkbcommon' "${spec}"
+  grep -qE '^libraries/<bundle>/<abi>/ +dir 0755 .*FreeType, HarfBuzz, libevdev, mtdev, our libudev, libinput, xkbcommon, libunibreak and SheenBidi' "${spec}"
   row="$(grep -F '| `gui` |' "${spec}")"
   [[ "${row}" == *"gui-toolchain's [Smoke test]"*"after \`sandbox\`"* ]]
   grep -qE '^\| 2026-11-12 \| Edition layout, Smoke test \|.*\| gui-toolchain R45 \|$' "${spec}"

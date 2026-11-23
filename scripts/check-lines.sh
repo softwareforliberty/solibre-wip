@@ -99,6 +99,7 @@ rule_regex() {
       printf '|build/obj/(musl|bash|toybox|kernel-headers|sandbox)/'
       printf '|build/obj/(toolchain|libcxx|libcxx-native|freetype|harfbuzz)/'
       printf '|build/obj/(libevdev|mtdev|udev|libinput|xkbcommon)/'
+      printf '|build/obj/(libunibreak|libunibreak-native|sheenbidi|sheenbidi-native)/'
       printf '|build/obj/(xkeyboard-config|gui-check|fonts|kdl|device-helper|process-helper)/'
       printf '|-m tools.identgen'
       ;;

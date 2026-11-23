@@ -123,8 +123,9 @@ every checkout.
   system. `src/org.llvm.libcxx/` holds the build settings of the C++ runtime,
   and `src/org.freetype/`, `src/io.github.harfbuzz/`,
   `src/org.freedesktop.libevdev/`, `src/org.bitmath.mtdev/`,
-  `src/org.freedesktop.libinput/` and `src/org.xkbcommon/` those of the
-  vendored libraries. The font bundles are `src/me.rsms.inter/`,
+  `src/org.freedesktop.libinput/`, `src/org.xkbcommon/`,
+  `src/io.github.adah1972.libunibreak/` and `src/io.github.tehreer.sheenbidi/`
+  those of the vendored libraries. The font bundles are `src/me.rsms.inter/`,
   `src/io.github.notofonts.noto-sans/`, `src/com.google.noto-color-emoji/` and
   `src/com.jetbrains.mono/`.
 - `src/org.solibre.display/` is the display bundle: two helpers, each
@@ -164,8 +165,11 @@ every checkout.
   `vendor/libraries/org.freetype/`, `vendor/libraries/io.github.harfbuzz/`,
   `vendor/libraries/org.freedesktop.libevdev/`,
   `vendor/libraries/org.bitmath.mtdev/`,
-  `vendor/libraries/org.freedesktop.libinput/` and
-  `vendor/libraries/org.xkbcommon/`, with the keymap data in
+  `vendor/libraries/org.freedesktop.libinput/`,
+  `vendor/libraries/org.xkbcommon/`,
+  `vendor/libraries/io.github.adah1972.libunibreak/` (line, grapheme and word
+  breaks) and `vendor/libraries/io.github.tehreer.sheenbidi/` (bidirectional
+  text), with the keymap data in
   `vendor/libraries/org.freedesktop.xkeyboard-config/`. Its fonts are
   `vendor/fonts/me.rsms.inter/`, `vendor/fonts/com.google.noto-color-emoji/`,
   `vendor/fonts/com.jetbrains.mono/` and Noto Sans, whose Latin, Greek and

@@ -22,6 +22,7 @@
 #include "protocol/worker.h"
 #include "scene_draw.h"
 #include "scene_tree.h"
+#include "unicode.h"
 #include "window_buffers.h"
 #include "worker_output.h"
 
@@ -57,8 +58,9 @@ worker::Window Described(WindowId id, const Window &window) {
 
 }  // namespace
 
-Worker::Worker(WorkerOutput &output)
+Worker::Worker(WorkerOutput &output, UnicodeText &text)
     : output_(&output),
+      text_(&text),
       trees_(1),
       core_(std::make_unique<CoreSession>(output, true)) {
   output_->ToCore(OurHello());

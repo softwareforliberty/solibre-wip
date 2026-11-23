@@ -19,6 +19,7 @@
 #include "protocol/worker.h"
 #include "regions.h"
 #include "scene_tree.h"
+#include "unicode.h"
 #include "window_buffers.h"
 #include "worker_output.h"
 
@@ -26,7 +27,9 @@ namespace solibre::display {
 
 class Worker {
  public:
-  explicit Worker(WorkerOutput &output);
+  /// A worker over its port to the core and the app, and its port to Unicode
+  /// text analysis. Both outlive it.
+  Worker(WorkerOutput &output, UnicodeText &text);
 
   /// A message of the core's current channel. The problem is a protocol
   /// error of the core's, which ends the worker.
@@ -52,6 +55,9 @@ class Worker {
   /// Whether the first channel's theme is in use, so the loop may go on to
   /// its reconnect socket and the sandbox (R21).
   [[nodiscard]] bool Ready() const { return ready_; }
+
+  /// The text port the worker was given, which its text layout reads.
+  [[nodiscard]] UnicodeText &Text() const { return *text_; }
 
  private:
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -98,6 +104,7 @@ class Worker {
   void ExitWhenDone();
 
   WorkerOutput *output_;
+  UnicodeText *text_;
   SceneTrees trees_;
   RegionTracker regions_;
   std::unique_ptr<AppSession> app_;

@@ -538,8 +538,9 @@ desktop and later GUI tasks, and the developer through `make run` and
   among them a percentage offset's animation across a resize with no
   commit and `ProgressBar`'s bar ending each run with its right edge on
   the track's at both sizes, the text (R16 to R19) through the worker's
-  calls against Unicode's `LineBreakTest.txt`, `GraphemeBreakTest.txt` and
-  `WordBreakTest.txt` at 15.0.0, as libunibreak's archive holds them, and
+  calls against Unicode's `LineBreakTest.txt` at 15.0.0,
+  `GraphemeBreakTest.txt` and `WordBreakTest.txt` at 15.1.0, as libunibreak's
+  archive holds them, and
   `BidiCharacterTest.txt` at 17.0.0, as SheenBidi's does, every case
   agreeing but those libunibreak's own test skips (for line breaks, 34
   cases of LB25's regex tailoring in Example 7 and 1 of XX treated as AL),
@@ -1103,3 +1104,4 @@ None.
 | 2026-11-22 | Frame times | The core classifies a frame against its buffer's area, so `frame` gains no `full-draw` | spike-1 spec-reviewer 8: the spike's worker-set `full-draw` was in no body text, and the core knows each buffer's size |
 | 2026-11-22 | Smoke test, Assumptions | `frame time at scale 2` checks the title `Demo`; the `idle core` assumption names scene-workers R66 | spike-1 spec-reviewer 18 |
 | 2026-11-22 | Demo window | The Freeze row's wording puts `shrink` 0 on the row's child, the button | reapprove-1 spec-reviewer 2: it could be read as the row's own |
+| 2026-11-23 | R69 | `GraphemeBreakTest.txt` and `WordBreakTest.txt` are at 15.1.0, not 15.0.0 | rebuild 1.10: libunibreak 6.1's archive holds those two at 15.1.0 and `LineBreakTest.txt` at 15.0.0; the spec's one version was wrong. Unattended decision: the files are copied as the archive holds them. |

@@ -21,6 +21,7 @@
 #include "../../../support/cxx/scratch_tree.h"
 #include "../../socket_client.h"
 #include "../../syscall_faults.h"
+#include "../core/fake_unicode.h"
 #include "core/worker.h"
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
@@ -47,6 +48,7 @@ using solibre::display::LoopHandler;
 using solibre::display::Output;
 using solibre::display::Worker;
 using solibre::display::testing::Call;
+using solibre::display::testing::FakeUnicode;
 using solibre::display::testing::Is;
 using solibre::display::testing::MakeSocketPair;
 // jscpd:ignore-start (the worker's sandboxed test names the same helpers)
@@ -115,13 +117,14 @@ struct Rig {
   CoreChannel channel;
   Buffers buffers{channel};
   Output output;
+  FakeUnicode unicode;
   Worker worker;
   std::vector<std::string> printed;
   Driver driver;
 
   Rig()
       : output(std::move(app.mine), channel, buffers),
-        worker((channel.Use(std::move(core.mine)), output)),
+        worker((channel.Use(std::move(core.mine)), output), unicode),
         driver(worker, output, channel,
                [this](std::string_view line) { printed.emplace_back(line); }) {}
 

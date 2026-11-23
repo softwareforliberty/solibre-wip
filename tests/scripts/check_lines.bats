@@ -438,6 +438,7 @@ check_line_in() {
 @test "build-steps finds the work folders of the GUI toolchain, the KDL parser and the helpers" {
   local dir
   for dir in toolchain libcxx libcxx-native freetype harfbuzz libevdev mtdev \
+    libunibreak libunibreak-native sheenbidi sheenbidi-native \
     udev libinput xkbcommon xkeyboard-config gui-check fonts kdl device-helper process-helper; do
     check_line build-steps "rm -rf build/obj/${dir}/lib"
     [[ "${status}" -eq 1 ]]

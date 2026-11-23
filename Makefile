@@ -260,6 +260,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     HARFBUZZ_BUNDLE   := io.github.harfbuzz
     LIBEVDEV_BUNDLE   := org.freedesktop.libevdev
     MTDEV_BUNDLE      := org.bitmath.mtdev
+    LIBUNIBREAK_BUNDLE := io.github.adah1972.libunibreak
+    SHEENBIDI_BUNDLE  := io.github.tehreer.sheenbidi
     XKBCOMMON_BUNDLE  := org.xkbcommon
     LIBINPUT_BUNDLE   := org.freedesktop.libinput
     XKBDATA_PACKAGE   := org.freedesktop.xkeyboard-config
@@ -419,6 +421,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # that enter the real allow-list, so a build without the sanitizers (their
     # runtimes make calls the list does not hold).
     CXX_LAYERS_worker-sandboxed := $(CXX_LAYERS_worker-sys)
+    # The Unicode edge over the native libunibreak and SheenBidi, with
+    # HarfBuzz to check the scripts it gives.
+    CXX_LAYERS_worker-text    := $(CXX_LAYERS_worker-sys)
+    CXX_TESTS_worker-text     := tests/$(DISPLAY_BUNDLE)/display-worker/text
     CXX_TESTS_worker-sandboxed := tests/$(DISPLAY_BUNDLE)/display-worker/sandboxed
     CXX_UNSANITIZED_KINDS := worker-sandboxed device-helper-sandboxed
     CXX_LAYERS_test-client-core := shared test-client/core
@@ -461,6 +467,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
+    CXX_BUNDLE_worker-text    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-core := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-sys  := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
@@ -469,7 +476,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         device-helper-folder device-helper-sandboxed process-helper-core \
         process-helper-sys process-helper-process \
         display-drawing display-core display-text display-sys display-render \
-        worker-core worker-render worker-sys worker-sandboxed test-client-core \
+        worker-core worker-render worker-sys worker-text worker-sandboxed test-client-core \
         test-client-sys scene-rules
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
@@ -502,6 +509,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # come from their own fragments, so these are read when a recipe runs.
     NATIVE_TEXT_INCLUDES = -isystem $(FREETYPE_NATIVE_PREFIX)/include/freetype2 \
         -isystem $(HARFBUZZ_NATIVE_PREFIX)/include/harfbuzz
+    # The Unicode edge's native libraries, libunibreak and SheenBidi (R7): their
+    # headers from the pinned sources, their archives and their stamps.
+    NATIVE_UNICODE_INCLUDES = -isystem $(CURDIR)/$(LIBUNIBREAK_SRC)/src \
+        -isystem $(CURDIR)/$(SHEENBIDI_SRC)/Headers
+    NATIVE_UNICODE_LIBS = $(LIBUNIBREAK_NATIVE_LIB) $(SHEENBIDI_NATIVE_LIB)
+    CXX_DEPS_unicode = $(call stamped,libunibreak-native) $(call stamped,sheenbidi-native)
     NATIVE_TEXT_LIBS = -L$(FREETYPE_NATIVE_PREFIX)/lib -L$(HARFBUZZ_NATIVE_PREFIX)/lib \
         -lfreetype -lharfbuzz -Wl,-rpath,$(FREETYPE_NATIVE_PREFIX)/lib \
         -Wl,-rpath,$(HARFBUZZ_NATIVE_PREFIX)/lib
@@ -510,7 +523,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_worker-core    := -Isrc/$(DISPLAY_BUNDLE)/display-worker \
         -Isrc/$(KDL_BUNDLE)
     CXX_INCLUDES_worker-sys     = -Isrc/$(DISPLAY_BUNDLE)/display-worker \
-        -Isrc/$(KDL_BUNDLE) -I$(SANDBOX_SRC_DIR) $(NATIVE_TEXT_INCLUDES)
+        -Isrc/$(KDL_BUNDLE) -I$(SANDBOX_SRC_DIR) $(NATIVE_TEXT_INCLUDES) \
+        $(NATIVE_UNICODE_INCLUDES)
     CXX_INCLUDES_worker-sandboxed = $(CXX_INCLUDES_worker-sys)
     CXX_INCLUDES_test-client-core := -Isrc/$(DISPLAY_BUNDLE)/test-client
     CXX_INCLUDES_test-client-sys  := -Isrc/$(DISPLAY_BUNDLE)/test-client
@@ -569,8 +583,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
     CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)
     # Its tests link the sandbox's C sources as the native archive built below.
-    CXX_LIBS_worker-sys       = $(SANDBOX_NATIVE_LIB) $(NATIVE_TEXT_LIBS)
-    CXX_DEPS_worker-sys       = $(SANDBOX_NATIVE_LIB) $(CXX_DEPS_display-text)
+    CXX_LIBS_worker-sys       = $(SANDBOX_NATIVE_LIB) $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS)
+    CXX_DEPS_worker-sys       = $(SANDBOX_NATIVE_LIB) $(CXX_DEPS_display-text) $(CXX_DEPS_unicode)
+    CXX_INCLUDES_worker-text  = $(CXX_INCLUDES_worker-sys)
+    CXX_LIBS_worker-text      = $(CXX_LIBS_worker-sys)
+    CXX_DEPS_worker-text      = $(CXX_DEPS_worker-sys)
+    CXX_ALSO_worker-text      = $(CXX_ALSO_worker-sys)
     # The sandboxed session binds every symbol at the start, so that nothing is
     # resolved after the sandbox is entered.
     CXX_ALSO_worker-sandboxed = $(CXX_ALSO_worker-sys)
@@ -1417,7 +1435,7 @@ $(subst $(CURDIR)/,,$(TOYBOX_ARGS))
     # lint of the display core reads their headers from (R56).
     .PHONY: _print-text-includes
     _print-text-includes:
-	$(info $(NATIVE_TEXT_INCLUDES))
+	$(info $(NATIVE_TEXT_INCLUDES) $(NATIVE_UNICODE_INCLUDES))
 	@:
 
     # The loader every program names as its interpreter, and the flags that
@@ -2261,7 +2279,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     # no Meson build. <ID>_CPP_LDFLAGS, if a fragment sets it, are linker flags
     # only its C++ takes.
     MESON_LIBRARIES := FREETYPE HARFBUZZ LIBEVDEV XKBCOMMON
-    LIBRARIES       := $(MESON_LIBRARIES) MTDEV LIBINPUT
+    LIBRARIES       := $(MESON_LIBRARIES) MTDEV LIBINPUT LIBUNIBREAK SHEENBIDI
 
     include $(foreach id,$(LIBRARIES),src/$($(id)_BUNDLE)/build.mk)
     $(foreach id,$(MESON_LIBRARIES),$(eval $(call meson_library,$(id))))
@@ -2326,6 +2344,74 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 		$(call library_ldflags,$(MTDEV_LINKS))" >/dev/null
 	+$(MAKE) -C $(MTDEV_WORK) install-strip >/dev/null
 	$(call install_library,MTDEV) && touch $@
+
+    # ── libunibreak (toolkit-demo R7) ─────────────────────────────────────────
+    # Configured and built as mtdev is: the target compiler, out of tree.
+    LIBUNIBREAK_SETTINGS = $(LIBUNIBREAK_CONFIGURE_ARGS) $(call library_ldflags,$(LIBUNIBREAK_LINKS))
+    $(eval $(call library_common,LIBUNIBREAK))
+
+    $(call stamped,libunibreak): $(call library_inputs,LIBUNIBREAK)
+	rm -rf $(LIBUNIBREAK_WORK)
+	mkdir -p $(LIBUNIBREAK_WORK) $(BUNDLES)/$(LIBUNIBREAK_BUNDLE) $(DIGESTS) $(dir $@)
+	cd $(LIBUNIBREAK_WORK) && $(CURDIR)/$(LIBUNIBREAK_SRC)/configure $(LIBUNIBREAK_CONFIGURE_ARGS) \
+		--prefix=$(LIBUNIBREAK_PREFIX) STRIP=$(CROSS_COMPILE)strip LD=$(BINUTILS_LD) \
+		CC="$(CLANG) --config=$(CURDIR)/$(SETTINGS)/target-c.cfg -Qunused-arguments \
+		$(call library_ldflags,$(LIBUNIBREAK_LINKS))" >/dev/null
+	+$(MAKE) -C $(LIBUNIBREAK_WORK) install-strip >/dev/null
+	$(call install_library,LIBUNIBREAK) && touch $@
+
+    # ── SheenBidi (toolkit-demo R7) ───────────────────────────────────────────
+    # Its unity source compiled with the toolchain into the one shared library;
+    # the headers go into the prefix for the digest, as the others' do.
+    SHEENBIDI_LINK_LIBS ?=
+    SHEENBIDI_SETTINGS = $(SHEENBIDI_CFLAGS) $(call library_ldflags,$(SHEENBIDI_LINKS))
+    $(eval $(call library_common,SHEENBIDI))
+
+    $(call stamped,sheenbidi): $(call library_inputs,SHEENBIDI)
+	rm -rf $(SHEENBIDI_WORK)
+	mkdir -p $(SHEENBIDI_PREFIX)/lib $(SHEENBIDI_PREFIX)/include $(BUNDLES)/$(SHEENBIDI_BUNDLE) $(DIGESTS) $(dir $@)
+	$(CLANG) --config=$(CURDIR)/$(SETTINGS)/target-c.cfg $(SHEENBIDI_CFLAGS) \
+		-I$(SHEENBIDI_SRC)/Headers -I$(SHEENBIDI_SRC)/Source -shared \
+		$(call library_ldflags,$(SHEENBIDI_LINKS)) -Wl,-soname,$(SHEENBIDI_LIB) \
+		-o $(SHEENBIDI_PREFIX)/lib/$(SHEENBIDI_LIB) $(SHEENBIDI_SRC)/Source/SheenBidi.c \
+		$(SHEENBIDI_LINK_LIBS)
+	$(CROSS_COMPILE)strip --strip-unneeded $(SHEENBIDI_PREFIX)/lib/$(SHEENBIDI_LIB)
+	cp -R $(SHEENBIDI_SRC)/Headers/SheenBidi $(SHEENBIDI_PREFIX)/include/
+	$(call install_library,SHEENBIDI) && touch $@
+
+    # ── Native libunibreak and SheenBidi (toolkit-demo R7) ────────────────────
+    # The same sources, compiled by the build image's Clang into a static
+    # archive each, for the native test programs that segment and order text.
+    # Like the native FreeType, each waits for its pin and fragment and is made
+    # by its own goal only: nothing in _compile depends on them.
+    LIBUNIBREAK_NATIVE_WORK := $(OBJ)/libunibreak-native
+    LIBUNIBREAK_NATIVE_LIB  := $(LIBUNIBREAK_NATIVE_WORK)/libunibreak.a
+    SHEENBIDI_NATIVE_WORK   := $(OBJ)/sheenbidi-native
+    SHEENBIDI_NATIVE_LIB    := $(SHEENBIDI_NATIVE_WORK)/libSheenBidi.a
+
+    $(call stamped,libunibreak-native): $(LIBUNIBREAK_SRC)/.get-version \
+        src/$(LIBUNIBREAK_BUNDLE)/build.mk $(call missing,$(LIBUNIBREAK_NATIVE_LIB))
+	rm -rf $(LIBUNIBREAK_NATIVE_WORK)
+	mkdir -p $(LIBUNIBREAK_NATIVE_WORK) $(dir $@)
+	cd $(LIBUNIBREAK_NATIVE_WORK) && for f in $(addprefix $(CURDIR)/,$(filter-out %/tests.c,\
+		$(wildcard $(LIBUNIBREAK_SRC)/src/*.c))); do \
+		$(CLANG) -O2 -fPIC -c $$f -o $$(basename $$f .c).o || exit 1; done
+	ar rcsD $(LIBUNIBREAK_NATIVE_LIB) $(LIBUNIBREAK_NATIVE_WORK)/*.o
+	touch $@
+
+    $(call stamped,sheenbidi-native): $(SHEENBIDI_SRC)/.get-version \
+        src/$(SHEENBIDI_BUNDLE)/build.mk $(call missing,$(SHEENBIDI_NATIVE_LIB))
+	rm -rf $(SHEENBIDI_NATIVE_WORK)
+	mkdir -p $(SHEENBIDI_NATIVE_WORK) $(dir $@)
+	$(CLANG) $(SHEENBIDI_CFLAGS) -I$(SHEENBIDI_SRC)/Headers -I$(SHEENBIDI_SRC)/Source -c \
+		-o $(SHEENBIDI_NATIVE_WORK)/SheenBidi.o $(SHEENBIDI_SRC)/Source/SheenBidi.c
+	ar rcsD $(SHEENBIDI_NATIVE_LIB) $(SHEENBIDI_NATIVE_WORK)/SheenBidi.o
+	touch $@
+
+    .PHONY: _libunibreak-native _sheenbidi-native _unicode-native
+    _libunibreak-native: $(call stamped,libunibreak-native)
+    _sheenbidi-native: $(call stamped,sheenbidi-native)
+    _unicode-native: _libunibreak-native _sheenbidi-native
 
     # ── libinput (R11, R12, R28, R37) ─────────────────────────────────────────
     # Built unmodified against our libudev, libevdev and mtdev, by the Meson
@@ -2688,7 +2774,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     WORKER_SRC_DIR    := src/$(DISPLAY_BUNDLE)/display-worker
     WORKER_WORK       := $(OBJ)/display-worker
     WORKER_FILE       := $(BUNDLES)/$(DISPLAY_BUNDLE)/$(DISPLAY_WORKER_COMMAND)
-    WORKER_LINKS      := $(FREETYPE_BUNDLE) $(HARFBUZZ_BUNDLE) $(LIBCXX_BUNDLE)
+    WORKER_LINKS      := $(FREETYPE_BUNDLE) $(HARFBUZZ_BUNDLE) $(LIBUNIBREAK_BUNDLE) \
+        $(SHEENBIDI_BUNDLE) $(LIBCXX_BUNDLE)
     WORKER_LIBRARIES   = $(foreach b,$(filter-out $(LIBCXX_BUNDLE),$(WORKER_LINKS)),\
         $(BUNDLES)/$(b)/$(call list_file,$(firstword $($(b)_FILES))))
     WORKER_LINK_LIBS ?= -nostdlib++ -lc++
@@ -2701,7 +2788,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(addprefix $(WORKER_WORK)/protocol/,$(addsuffix .o,$(WORKER_CODECS)))
     WORKER_CXXFLAGS   := -I$(WORKER_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
         -Isrc/$(SERVICE_KIT_BUNDLE) -I$(KDL_SRC_DIR) \
-        -I$(SANDBOX_SRC_DIR) -I$(OBJ)/include -I$(PROTOGEN_OUT)
+        -I$(SANDBOX_SRC_DIR) -I$(OBJ)/include -I$(PROTOGEN_OUT) \
+        -isystem $(LIBUNIBREAK_PREFIX)/include -isystem $(SHEENBIDI_PREFIX)/include
     WORKER_FLAGS_FILE := $(OBJ)/display-worker-flags
 
     $(WORKER_FLAGS_FILE): FORCE
@@ -2709,7 +2797,8 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$(file >$@.new,$(CXX_TARGET) $(WORKER_CXXFLAGS))
 	$(INSTALL_NEW)
 
-    WORKER_OBJECT_DEPS := $(WORKER_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+    WORKER_OBJECT_DEPS := $(WORKER_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST) \
+        $(call link_digests,$(LIBUNIBREAK_BUNDLE) $(SHEENBIDI_BUNDLE))
 
     $(WORKER_WORK)/%.o: $(WORKER_SRC_DIR)/%.cc $(WORKER_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
 	mkdir -p $(dir $@)

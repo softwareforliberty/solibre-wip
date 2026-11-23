@@ -20,6 +20,7 @@
 #include "sys/process.h"
 #include "sys/reconnect.h"
 #include "sys/sandbox.h"
+#include "sys/unicode.h"
 
 namespace {
 
@@ -43,7 +44,9 @@ int main() {
   solibre::display::Buffers buffers(core);
   solibre::display::Output output(solibre::kit::UniqueFd(kAppFd), core,
                                   buffers);
-  solibre::display::Worker worker(output);
+  // The text port makes its tables before the sandbox, and no analysis.
+  solibre::display::Unicode unicode;
+  solibre::display::Worker worker(output, unicode);
   solibre::display::Driver driver(worker, output, core,
                                   solibre::display::PrintLine);
   if (!driver.Start()) {

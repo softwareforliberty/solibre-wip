@@ -33,7 +33,7 @@ make() {
   printf '%s\n' "$*" >>"${BATS_TEST_TMPDIR}/goals"
   case "$*" in
     "-s _libcxx-native _headers _protogen") ;;
-    "-s _harfbuzz-native _print-text-includes")
+    "-s _harfbuzz-native _unicode-native _print-text-includes")
       command make -s -C "${BATS_TEST_TMPDIR}" _print-text-includes
       ;;
     "-s _print-cxx-flags")
@@ -297,14 +297,17 @@ CODE
     "${BATS_TEST_TMPDIR}/args")" -eq 1 ]]
 }
 
-# Covers: display-core R56
-@test "the lint gives the display core and the display's text layer the native FreeType and HarfBuzz include folders" {
+# Covers: display-core R56; toolkit-demo R7
+@test "the lint gives the display core, the display's text layer and the worker the native FreeType, HarfBuzz, libunibreak and SheenBidi include folders" {
   write_good
-  mkdir -p src/org.solibre.display/text src/org.solibre.display/display-core/core
+  mkdir -p src/org.solibre.display/text src/org.solibre.display/display-core/core \
+    src/org.solibre.display/display-worker/sys
   local text=src/org.solibre.display/text/t.cc
   local core=src/org.solibre.display/display-core/core/c.cc
+  local worker=src/org.solibre.display/display-worker/sys/w.cc
   cp "${good}" "${text}"
   cp "${good}" "${core}"
+  cp "${good}" "${worker}"
   # shellcheck disable=SC2329 # The gate's lint calls this.
   dev_obj() {
     case "$1" in
@@ -313,15 +316,17 @@ CODE
     esac
   }
 
-  for source in "${text}" "${core}"; do
+  for source in "${text}" "${core}" "${worker}"; do
     rm -f "${BATS_TEST_TMPDIR}/args"
     run cxx_lint "${source}"
 
     [[ "${status}" -eq 0 ]]
-    grep -qx -e '-s _harfbuzz-native _print-text-includes' "${BATS_TEST_TMPDIR}/goals"
-    [[ "$(grep -c -x -e '-isystem' "${BATS_TEST_TMPDIR}/args")" -eq 2 ]]
+    grep -qx -e '-s _harfbuzz-native _unicode-native _print-text-includes' "${BATS_TEST_TMPDIR}/goals"
+    [[ "$(grep -c -x -e '-isystem' "${BATS_TEST_TMPDIR}/args")" -eq 4 ]]
     grep -qx -e '.*/include/freetype2' "${BATS_TEST_TMPDIR}/args"
     grep -qx -e '.*/include/harfbuzz' "${BATS_TEST_TMPDIR}/args"
+    grep -qx -e '.*libunibreak/src/src' "${BATS_TEST_TMPDIR}/args"
+    grep -qx -e '.*sheenbidi/src/Headers' "${BATS_TEST_TMPDIR}/args"
   done
 }
 

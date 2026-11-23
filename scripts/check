@@ -374,11 +374,12 @@ cxx_lint() {
   dev_obj make -s _libcxx-native _headers _protogen >/dev/null || return 1
   flags_line="$(dev_obj make -s _print-cxx-flags)" || return 1
   read -ra flags <<<"${flags_line}"
-  # The display's text layer and renderer, the display core, and the tests
-  # of them, read the native FreeType's and HarfBuzz's headers.
+  # The display's text layer and renderer, the display core, the worker, and
+  # the tests of them, read the native FreeType's, HarfBuzz's, libunibreak's
+  # and SheenBidi's headers.
   local text_line text_flags=()
-  text_line="$(dev_obj make -s _harfbuzz-native _print-text-includes)" \
-    || return 1
+  text_line="$(dev_obj make -s _harfbuzz-native _unicode-native \
+    _print-text-includes)" || return 1
   read -ra text_flags <<<"${text_line}"
   local program group status=0
   for program in '' "${DISPLAY_CORE_DIR}" "${DEVICE_DIR}" "${PROCESS_DIR}" \
@@ -395,7 +396,8 @@ cxx_lint() {
       fi
     done
     ((${#group[@]} == 0)) && continue
-    if [[ -z "${program}" || "${program}" == "${DISPLAY_CORE_DIR}" ]]; then
+    if [[ -z "${program}" || "${program}" == "${DISPLAY_CORE_DIR}" ||
+      "${program}" == "${WORKER_DIR}" ]]; then
       cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" -- \
         "${group[@]}" || status=1
     else

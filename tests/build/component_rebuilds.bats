@@ -1,4 +1,4 @@
-# Covers: console-shell R14, process-identities R20, gui-toolchain R14, display-core R48
+# Covers: console-shell R14, process-identities R20, gui-toolchain R14, display-core R48, toolkit-demo R7, R62
 #
 # Needs `make build` first, the vendor volumes and the volume of intermediate
 # files. `make -n` names the work folders a build would remake, each by its
@@ -33,6 +33,7 @@ forced=(
   build/obj/settings/harfbuzz build/obj/settings/freetype-native
   build/obj/settings/harfbuzz-native build/obj/settings/meson-native.ini
   build/obj/settings/libevdev build/obj/settings/libinput build/obj/settings/mtdev
+  build/obj/settings/libunibreak build/obj/settings/sheenbidi
   build/obj/settings/xkbcommon build/obj/settings/xkeyboard-config
 )
 
@@ -49,11 +50,14 @@ libevdev_pin=vendor/libraries/org.freedesktop.libevdev/src/.get-version
 mtdev_pin=vendor/libraries/org.bitmath.mtdev/src/.get-version
 libinput_pin=vendor/libraries/org.freedesktop.libinput/src/.get-version
 xkbcommon_pin=vendor/libraries/org.xkbcommon/src/.get-version
+libunibreak_pin=vendor/libraries/io.github.adah1972.libunibreak/src/.get-version
+sheenbidi_pin=vendor/libraries/io.github.tehreer.sheenbidi/src/.get-version
 xkbdata_pin=vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
 
 # The libraries that are built on one another's digests. gui-check, built on
 # all of them from objects that follow their digests, is not among them.
-chain=(udev freetype libevdev mtdev xkbcommon harfbuzz libinput)
+chain=(udev freetype libevdev mtdev xkbcommon harfbuzz libinput libunibreak
+  sheenbidi)
 
 identities=build/obj/include/solibre/identities.h
 # The KDL parser's, the service kit's, the config library's and the display's
@@ -147,7 +151,7 @@ plan() {
 remade() {
   local steps
   steps="$(plan "$@")"
-  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.(gui-check/gui-check|display/device-helper|display/display-core|display/process-helper|display/display-worker|display/test-client|config/config-server|config/config-probe)\.new' <<<"${steps}" \
+  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|libunibreak|libunibreak-native|sheenbidi|sheenbidi-native|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-o build/obj/bundles/org\.solibre\.(gui-check/gui-check|display/device-helper|display/display-core|display/process-helper|display/display-worker|display/test-client|config/config-server|config/config-probe)\.new' <<<"${steps}" \
     | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-o .*/(gui-check\|device-helper\|display-core\|process-helper\|display-worker\|test-client\|config-server\|config-probe)\.new$|\1|; s|/sysroot$||; s|.*/||' \
     | LC_ALL=C sort | tr '\n' ' '
 }
@@ -184,15 +188,15 @@ probe() {
 }
 
 @test "the kernel's pinned version remakes the kernel headers, the toolchain, libc++, the libraries and toybox" {
-  [[ "$(remade -W "${kernel_pin}")" == "config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz kernel-headers libcxx libevdev libinput mtdev process-helper test-client toolchain toybox udev xkbcommon " ]]
+  [[ "$(remade -W "${kernel_pin}")" == "config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz kernel-headers libcxx libevdev libinput libunibreak mtdev process-helper sheenbidi test-client toolchain toybox udev xkbcommon " ]]
 }
 
 @test "musl's settings remake musl and what follows from it" {
-  [[ "$(probe src/org.libc.musl/build.mk)" == "bash config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl process-helper test-client toolchain toybox udev xkbcommon " ]]
+  [[ "$(probe src/org.libc.musl/build.mk)" == "bash config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev musl process-helper sheenbidi test-client toolchain toybox udev xkbcommon " ]]
 }
 
 @test "musl's pinned version remakes musl and what follows from it" {
-  [[ "$(remade -W "${musl_pin}")" == "bash config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev musl process-helper test-client toolchain toybox udev xkbcommon " ]]
+  [[ "$(remade -W "${musl_pin}")" == "bash config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev musl process-helper sheenbidi test-client toolchain toybox udev xkbcommon " ]]
 }
 
 @test "a copied file remakes no component" {
@@ -244,13 +248,13 @@ probe() {
 
 # Covers: gui-toolchain R14
 @test "libc++'s settings and pinned version remake libc++ and the libraries built against it" {
-  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev process-helper test-client udev xkbcommon " ]]
-  [[ "$(remade -W "${libcxx_pin}")" == "config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev process-helper test-client udev xkbcommon " ]]
+  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev process-helper sheenbidi test-client udev xkbcommon " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev process-helper sheenbidi test-client udev xkbcommon " ]]
 }
 
 # Covers: gui-toolchain R14, R46
 @test "the build's goal never makes the native runtime, and its own goal makes it alone" {
-  [[ "$(remade -W "${libcxx_pin}")" == "config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput mtdev process-helper test-client udev xkbcommon " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "config-probe config-server device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev process-helper sheenbidi test-client udev xkbcommon " ]]
   [[ "$(goal=_libcxx-native remade -W "${libcxx_pin}")" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native probe src/org.llvm.libcxx/build.mk)" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native remade -W "${musl_pin}")" == "" ]]
@@ -291,6 +295,24 @@ probe() {
 @test "mtdev's settings and pinned version remake mtdev and libinput, which is built against it" {
   [[ "$(probe src/org.bitmath.mtdev/build.mk)" == "display-core gui-check libinput mtdev " ]]
   [[ "$(remade -W "${mtdev_pin}")" == "display-core gui-check libinput mtdev " ]]
+}
+
+# Covers: toolkit-demo R7, R62
+@test "libunibreak's and SheenBidi's settings and pinned versions remake each alone, and the worker, which links them" {
+  [[ "$(probe src/io.github.adah1972.libunibreak/build.mk)" == "display-worker libunibreak " ]]
+  [[ "$(remade -W "${libunibreak_pin}")" == "display-worker libunibreak " ]]
+  [[ "$(probe src/io.github.tehreer.sheenbidi/build.mk)" == "display-worker sheenbidi " ]]
+  [[ "$(remade -W "${sheenbidi_pin}")" == "display-worker sheenbidi " ]]
+}
+
+# Covers: toolkit-demo R7, R62
+@test "the native libunibreak and SheenBidi are made by their own goal only, on their pins and fragments alone" {
+  [[ "$(goal=_unicode-native remade -W "${libunibreak_pin}")" == "libunibreak-native " ]]
+  [[ "$(goal=_unicode-native probe src/io.github.adah1972.libunibreak/build.mk)" == "libunibreak-native " ]]
+  [[ "$(goal=_unicode-native remade -W "${sheenbidi_pin}")" == "sheenbidi-native " ]]
+  [[ "$(goal=_unicode-native probe src/io.github.tehreer.sheenbidi/build.mk)" == "sheenbidi-native " ]]
+  [[ "$(goal=_unicode-native remade -W "${libcxx_pin}")" == "" ]]
+  [[ "$(goal=_unicode-native remade -W "${musl_pin}")" == "" ]]
 }
 
 # Covers: gui-toolchain R14
@@ -335,6 +357,8 @@ probe() {
   [[ "$(probe src/org.freedesktop.libevdev/manifest.kdl)" == "" ]]
   [[ "$(probe src/org.bitmath.mtdev/manifest.kdl)" == "" ]]
   [[ "$(probe src/org.xkbcommon/manifest.kdl)" == "" ]]
+  [[ "$(probe src/io.github.adah1972.libunibreak/manifest.kdl)" == "" ]]
+  [[ "$(probe src/io.github.tehreer.sheenbidi/manifest.kdl)" == "" ]]
 }
 
 # Covers: gui-toolchain R14
@@ -445,6 +469,10 @@ image_remade() {
     build/obj/bundles/org.solibre.udev/libudev.so.1 \
     build/obj/bundles/org.freedesktop.libinput/libinput.so.10 \
     build/obj/bundles/org.xkbcommon/libxkbcommon.so.0 \
+    build/obj/bundles/io.github.adah1972.libunibreak/libunibreak.so.6 \
+    build/obj/bundles/io.github.adah1972.libunibreak/LICENCE \
+    build/obj/bundles/io.github.tehreer.sheenbidi/libSheenBidi.so.3 \
+    build/obj/bundles/io.github.tehreer.sheenbidi/LICENSE \
     build/obj/bundles/org.xkbcommon/manifest.kdl; do
     image_remade "${file}"
   done
@@ -495,6 +523,17 @@ image_remade() {
   image_remade build/obj/bundles/org.solibre.display/process-helper
   image_remade build/obj/bundles/org.solibre.display/manifest.kdl
   image_remade build/obj/bundles/org.solibre.display/themes/solibre.kdl
+}
+
+# Covers: toolkit-demo R62
+@test "the worker alone is relinked when new bytes of libunibreak or SheenBidi are built" {
+  local digest
+  for digest in libunibreak sheenbidi; do
+    [[ "$(remade -W "build/obj/digests/${digest}")" == *"display-worker"* ]]
+    [[ "$(remade -W "build/obj/digests/${digest}")" != *"display-core"* ]]
+    [[ "$(remade -W "build/obj/digests/${digest}")" != *"device-helper"* ]]
+    [[ "$(remade -W "build/obj/digests/${digest}")" != *"process-helper"* ]]
+  done
 }
 
 # Covers: display-core R48

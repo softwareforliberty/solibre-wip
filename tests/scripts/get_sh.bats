@@ -97,6 +97,8 @@ readonly MTDEV=${LIBRARIES}/org.bitmath.mtdev
 readonly LIBINPUT=${LIBRARIES}/org.freedesktop.libinput
 readonly XKBCOMMON=${LIBRARIES}/org.xkbcommon
 readonly XKEYBOARD_CONFIG=${LIBRARIES}/org.freedesktop.xkeyboard-config
+readonly LIBUNIBREAK=${LIBRARIES}/io.github.adah1972.libunibreak
+readonly SHEENBIDI=${LIBRARIES}/io.github.tehreer.sheenbidi
 
 @test "LLVM is pinned at 18.1.8 and its signer's fingerprint (R7)" {
   [[ "$(pin "${LLVM}" VERSION)" == 18.1.8 ]]
@@ -150,6 +152,20 @@ readonly XKEYBOARD_CONFIG=${LIBRARIES}/org.freedesktop.xkeyboard-config
   [[ "$(pin "${XKEYBOARD_CONFIG}" URL)" == 'https://x.org/releases/individual/data/xkeyboard-config/xkeyboard-config-${VERSION}.tar.xz' ]]
 }
 
+# Covers: toolkit-demo R7
+@test "libunibreak is pinned at 6.1 from its GitHub release with only a SHA-256 (R7)" {
+  [[ "$(pin "${LIBUNIBREAK}" VERSION)" == 6.1 ]]
+  [[ "$(pin "${LIBUNIBREAK}" SHA256)" == cc4de0099cf7ff05005ceabff4afed4c582a736abc38033e70fdac86335ce93f ]]
+  [[ "$(pin "${LIBUNIBREAK}" URL)" == 'https://github.com/adah1972/libunibreak/releases/download/libunibreak_6_1/libunibreak-${VERSION}.tar.gz' ]]
+}
+
+# Covers: toolkit-demo R7
+@test "SheenBidi is pinned at 3.0.0 from GitHub's tag archive with only a SHA-256 (R7)" {
+  [[ "$(pin "${SHEENBIDI}" VERSION)" == 3.0.0 ]]
+  [[ "$(pin "${SHEENBIDI}" SHA256)" == 86c56014034739ba39a24c23eb00323b0bf6f737354f665786015fca842af786 ]]
+  [[ "$(pin "${SHEENBIDI}" URL)" == 'https://github.com/Tehreer/SheenBidi/archive/refs/tags/v${VERSION}.tar.gz' ]]
+}
+
 @test "the signed libraries' keys are single keys with the pinned fingerprints (R7)" {
   local pkg
   for pkg in "${LLVM}" "${FREETYPE}" "${LIBEVDEV}" "${XKEYBOARD_CONFIG}"; do
@@ -167,7 +183,8 @@ readonly XKEYBOARD_CONFIG=${LIBRARIES}/org.freedesktop.xkeyboard-config
 
 @test "the unsigned libraries pass only a SHA-256 and have no key (R7)" {
   local pkg
-  for pkg in "${HARFBUZZ}" "${MTDEV}" "${LIBINPUT}" "${XKBCOMMON}"; do
+  for pkg in "${HARFBUZZ}" "${MTDEV}" "${LIBINPUT}" "${XKBCOMMON}" \
+    "${LIBUNIBREAK}" "${SHEENBIDI}"; do
     run grep -q '^FINGERPRINT=\|"${URL}\.' "${pkg}/get.sh"
     [[ "${status}" -eq 1 ]]
     [[ ! -e "${pkg}/signing-key.asc" ]]
@@ -182,9 +199,10 @@ readonly XKEYBOARD_CONFIG=${LIBRARIES}/org.freedesktop.xkeyboard-config
   done
   run check_ignore "${LLVM}/src/x" "${FREETYPE}/src/x" "${HARFBUZZ}/src/x" \
     "${LIBEVDEV}/src/x" "${MTDEV}/src/x" "${LIBINPUT}/src/x" \
-    "${XKBCOMMON}/src/x" "${XKEYBOARD_CONFIG}/src/x"
+    "${XKBCOMMON}/src/x" "${XKEYBOARD_CONFIG}/src/x" \
+    "${LIBUNIBREAK}/src/x" "${SHEENBIDI}/src/x"
   [[ "${status}" -eq 0 ]]
-  [[ "${#lines[@]}" -eq 8 ]]
+  [[ "${#lines[@]}" -eq 10 ]]
 }
 
 @test "each library's get.sh names its package to the helper (R7)" {
@@ -196,6 +214,8 @@ readonly XKEYBOARD_CONFIG=${LIBRARIES}/org.freedesktop.xkeyboard-config
   grep -q 'fetch-release.sh" "${HERE}" libinput ' "${LIBINPUT}/get.sh"
   grep -q 'fetch-release.sh" "${HERE}" libxkbcommon ' "${XKBCOMMON}/get.sh"
   grep -q 'fetch-release.sh" "${HERE}" xkeyboard-config ' "${XKEYBOARD_CONFIG}/get.sh"
+  grep -q 'fetch-release.sh" "${HERE}" libunibreak ' "${LIBUNIBREAK}/get.sh"
+  grep -q 'fetch-release.sh" "${HERE}" sheenbidi ' "${SHEENBIDI}/get.sh"
 }
 
 # The font sources of gui-toolchain R7: one folder each under vendor/fonts.

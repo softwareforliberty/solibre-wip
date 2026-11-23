@@ -1,6 +1,6 @@
 # Covers: process-identities R17, R21, R23; filesystem-hierarchy R14, console-shell R12, R17, R18, R19, R20, R39,
 # gui-toolchain R1, R3, R14, R15, R17, R33, R34, R35, R36, R5, R10, R12, R37, R39, R40, R42,
-# display-core R47
+# display-core R47; toolkit-demo R7
 #
 # Needs `make build` first. Run in the build container with the repository
 # at /os, the volume of intermediate files at /os/build/obj and the vendor
@@ -20,6 +20,7 @@ library_bundles=(
   org.llvm.libcxx:1 org.freetype:6 io.github.harfbuzz:0
   org.freedesktop.libevdev:2 org.bitmath.mtdev:1 org.solibre.udev:1
   org.freedesktop.libinput:10 org.xkbcommon:0
+  io.github.adah1972.libunibreak:6 io.github.tehreer.sheenbidi:3
 )
 libinput_src=vendor/libraries/org.freedesktop.libinput/src
 
@@ -34,6 +35,8 @@ library_file() {
     org.solibre.udev) echo libudev.so.1 ;;
     org.freedesktop.libinput) echo libinput.so.10 ;;
     org.xkbcommon) echo libxkbcommon.so.0 ;;
+    io.github.adah1972.libunibreak) echo libunibreak.so.6 ;;
+    io.github.tehreer.sheenbidi) echo libSheenBidi.so.3 ;;
     *) return 1 ;;
   esac
 }
@@ -44,6 +47,8 @@ library_licences() {
     org.llvm.libcxx) echo "LICENSE.TXT=libcxx/LICENSE.TXT" ;;
     org.freetype) echo "LICENSE.TXT=LICENSE.TXT" "FTL.TXT=docs/FTL.TXT" ;;
     org.xkbcommon) echo "LICENSE=LICENSE" ;;
+    io.github.adah1972.libunibreak) echo "LICENCE=LICENCE" ;;
+    io.github.tehreer.sheenbidi) echo "LICENSE=LICENSE" ;;
     org.solibre.udev) ;;
     *) echo "COPYING=COPYING" ;;
   esac
@@ -341,6 +346,20 @@ libc.so" ]]
   done
 }
 
+# Covers: toolkit-demo R7
+@test "libunibreak and SheenBidi need the C library alone and hold their sonames (R7)" {
+  extract
+  local entry bundle abi library
+
+  for entry in io.github.adah1972.libunibreak:6:libunibreak.so.6 \
+    io.github.tehreer.sheenbidi:3:libSheenBidi.so.3; do
+    IFS=: read -r bundle abi library <<<"${entry}"
+    run readelf -d "${tree}/libraries/${bundle}/${abi}/${library}"
+    [[ "$(sed -n 's/.*(NEEDED).*Shared library: \[\(.*\)\]/\1/p' <<<"${output}")" == "libc.so" ]]
+    [[ "${output}" == *"Library soname: [${library}]"* ]]
+  done
+}
+
 # Covers: gui-toolchain R37
 @test "libinput's bundle holds every quirks file of the release, byte for byte (R37)" {
   extract
@@ -456,12 +475,15 @@ libc.so" ]]
   [[ "$(sed -n 's/.*(NEEDED).*Shared library: \[\(.*\)\]/\1/p' <<<"${output}" | LC_ALL=C sort)" == "libc++.so.1
 libc.so" ]]
 
-  # The worker links the graphics libraries but none of the input ones.
+  # The worker links the graphics libraries and the two Unicode ones, but
+  # none of the input ones.
   run readelf -d "${folder}/display-worker"
-  [[ "$(sed -n 's/.*(NEEDED).*Shared library: \[\(.*\)\]/\1/p' <<<"${output}" | LC_ALL=C sort)" == "libc++.so.1
+  [[ "$(sed -n 's/.*(NEEDED).*Shared library: \[\(.*\)\]/\1/p' <<<"${output}" | LC_ALL=C sort)" == "libSheenBidi.so.3
+libc++.so.1
 libc.so
 libfreetype.so.6
-libharfbuzz.so.0" ]]
+libharfbuzz.so.0
+libunibreak.so.6" ]]
 
   run readelf -d "${folder}/display-core"
   local needed

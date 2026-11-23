@@ -1,11 +1,12 @@
-// Covers: scene-workers R21, R22, R26, R33
+// Covers: scene-workers R21, R22, R26, R33; toolkit-demo R7, R16, R18, R19
 //
 // The worker's sandboxed session, in a child process under the real
 // allow-list and as a user with no privileges: a window drawn into shared
 // buffers, a redraw on `variant`, a reconnect that rescales and so makes new
 // memfds and sizes new faces after the sandbox, the end of the app, and the
-// calls the argument rule kills. This kind is built without the sanitizers,
-// whose runtimes make calls the list does not hold.
+// calls the argument rule kills, and the analyses of the Unicode edge, which
+// run under the filter once the port is built. This kind is built without the
+// sanitizers, whose runtimes make calls the list does not hold.
 #include <fcntl.h>
 #include <grp.h>
 #include <poll.h>
@@ -14,11 +15,13 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#include <array>
 #include <csignal>
 #include <cstdlib>
 #include <expected>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/child_process.h"
@@ -38,12 +41,14 @@
 #include "sys/process.h"
 #include "sys/reconnect.h"
 #include "sys/sandbox.h"
+#include "sys/unicode.h"
 
 // The ids, sizes and statuses are the cases' own, and `syscall` is variadic in
 // its C declaration: the calls are the allow-list's to judge.
 // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg,cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 namespace {
 
+using solibre::display::BaseDirection;
 using solibre::display::Buffers;
 using solibre::display::ConnectWithLimit;
 using solibre::display::CoreChannel;
@@ -52,6 +57,7 @@ using solibre::display::EnterSandbox;
 using solibre::display::Loop;
 using solibre::display::Output;
 using solibre::display::PrintLine;
+using solibre::display::Unicode;
 using solibre::display::Worker;
 using solibre::display::testing::Is;
 using solibre::display::testing::MakeSocketPair;
@@ -96,7 +102,9 @@ void DropPrivileges() {
   channel.Use(std::move(core.mine));
   Buffers buffers(channel);
   Output output(std::move(app.mine), channel, buffers);
-  Worker worker(output);
+  // The text port is built before the sandbox, as main builds it.
+  Unicode unicode;
+  Worker worker(output, unicode);
   Driver driver(worker, output, channel, PrintLine);
   if (!driver.Start()) {
     ::_exit(10);
@@ -194,6 +202,55 @@ void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
   Expect(Wait(child) == 0);
 }
 
+// Which of the worker's Unicode analyses gave a wrong answer, as a status, or 0
+// when they all gave the right sizes.
+int AnalysesStatus(Unicode &unicode, const std::string &text) {
+  const auto paragraph = unicode.Bidi(text, BaseDirection::kAuto);
+  const std::array sizes{
+      unicode.LineBreaks(text).size() == text.size(),
+      unicode.Graphemes(text).size() == text.size() + 1,
+      !unicode.Words(text).empty(),
+      paragraph.levels.size() == text.size(),
+      !unicode.Reorder(paragraph, 0, text.size()).empty(),
+      unicode.Scripts(text).size() == text.size(),
+  };
+  int status = 30;
+  for (const bool right : sizes) {
+    ++status;
+    if (!right) {
+      return status;
+    }
+  }
+  return 0;
+}
+
+// The analyses run in a child under the real allow-list. The child builds its
+// port and allocates before it enters, as main does: glibc's first allocation
+// asks for random bytes with a call the list does not hold, which musl's
+// allocator, on the target, never makes.
+int RunAnalyses() {
+  const ::pid_t child = ::fork();
+  Expect(child >= 0);
+  if (child == 0) {
+    Unicode unicode;
+    // Longer than a string keeps in itself, so that it allocates now.
+    const std::string text =
+        "ab, \xD8\xA7\xD9\x84 \xD7\x90 e\xCC\x81 \xE4\xB8\xAD, "
+        "the first allocation of a child is before the filter\n";
+    DropPrivileges();
+    if (!EnterSandbox()) {
+      ::_exit(13);
+    }
+    ::_exit(AnalysesStatus(unicode, text));
+  }
+  return Wait(child);
+}
+
+void TestTheUnicodeAnalysesRunUnderTheSandbox() {
+  const int status = RunAnalyses();
+  Expect(status == 0, "the analyses ended with " + std::to_string(status));
+}
+
 // What a child does under the allow-list: the call with its arguments, whose
 // result it ends with.
 enum class Call { kSeals, kSetOwner, kSetSignal, kSetFlags };
@@ -240,6 +297,7 @@ void TestFcntlRunsOnlyToReadAndAddSeals() {
 
 int main(int argc, char **argv) {
   TestFcntlRunsOnlyToReadAndAddSeals();
+  TestTheUnicodeAnalysesRunUnderTheSandbox();
   RunTreeCases(argc, argv, {TestASandboxedWorkerDrawsRedrawsRescalesAndEnds});
   return check_status();
 }

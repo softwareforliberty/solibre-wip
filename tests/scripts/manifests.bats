@@ -8,7 +8,8 @@ readonly BUNDLES=(org.solibre.init org.libc.musl org.gnu.bash net.landley.toybox
   me.rsms.inter io.github.notofonts.noto-sans com.google.noto-color-emoji
   com.jetbrains.mono org.llvm.libcxx org.solibre.udev org.freedesktop.libinput
   org.freetype io.github.harfbuzz org.freedesktop.libevdev org.bitmath.mtdev
-  org.xkbcommon org.solibre.gui-check org.solibre.display org.solibre.config)
+  org.xkbcommon org.solibre.gui-check org.solibre.display org.solibre.config
+  io.github.adah1972.libunibreak io.github.tehreer.sheenbidi)
 
 # Parses a manifest as KDL v2 and prints the number of nodes it holds.
 node_count() {
