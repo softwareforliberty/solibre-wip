@@ -41,6 +41,8 @@ vendor_volume = $(VOLPFX)-$(subst /,-,$(1))$(2)
 # mount mode; a simple (:=) variable could not take it.
 VENDOR_VOLUMES = $(foreach p,$(VENDOR_PKGS),-v $(call vendor_volume,$(p),$(CHECKOUT_SUFFIX)):/os/$(p)/src$(1))
 OBJ_VOLUME_NAME := $(VOLPFX)-build-obj$(CHECKOUT_SUFFIX)
+# The gate's long-lived container for its quick checks (gate-speed R8).
+GATE_CONTAINER := $(VOLPFX)-gate$(CHECKOUT_SUFFIX)
 OBJ_VOLUME := -v $(OBJ_VOLUME_NAME):/os/build/obj
 DOCKER    := docker run --rm --network none -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
 DOCKER_RW := docker run --rm -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,) $(OBJ_VOLUME) $(IMAGE)
@@ -173,6 +175,7 @@ shell: docker-image
 clean:
 	rm -rf build
 	-docker volume rm $(OBJ_VOLUME_NAME)
+	-docker container rm -f $(GATE_CONTAINER)
 ifneq ($(CHECKOUT_SUFFIX),)
 	-docker image rm $(IMAGE)
 endif
@@ -900,16 +903,21 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     endef
     # In a kept program's objects folder, only the objects it compiles now and
-    # their notes (*.gcno) and header lists (*.d) stay, so a source it dropped
-    # leaves nothing for gcovr to read.
-    # Four recipe lines for each program, one for the objects, one for the
-    # notes, one for the header lists and one for anything else, run in the
+    # their notes (*.gcno), counters (*.gcda) and header lists (*.d) stay, so a
+    # source it dropped leaves nothing for gcovr to read.
+    # Five recipe lines for each program, one for the objects, one for the
+    # notes, one for the counters, one for the header lists and one for
+    # anything else, run in the
     # folder so that the paths are short: no line outgrows the kernel's limit on an argument however many
     # sources a program compiles (the blank line ends the definition).
     prune_kept = $(patsubst $(TEST_OBJ)/$(1).objs/%,./%,$(call test_objs,$(1)))
     define prune_objs
     test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
-        && find . -type f ! -name '*.o' ! -name '*.gcno' ! -name '*.d' -delete; }
+        && find . -type f ! -name '*.o' ! -name '*.gcno' ! -name '*.gcda' \
+        ! -name '*.d' -delete; }
+    test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
+        && find . -name '*.gcda' $(foreach o,$(call prune_kept,$(1)),\
+        ! -path $(o:.o=.gcda)) -delete; }
     test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
         && find . -name '*.o' $(foreach o,$(call prune_kept,$(1)),! -path $(o)) \
         -delete; }
@@ -933,12 +941,70 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PRUNE_ALL = $(foreach k,$(test_kinds),$(call prune_kind,$(k))) \
         $(foreach p,$(ALL_TEST_PROGRAMS),$(call prune_objs,$(p)))
 
+    # The counters of a program that doesn't run again stay, so the coverage
+    # of a run that skips it still counts it (gate-speed R4); TEST_ALL zeroes
+    # them all.
     .PHONY: _prune-tests
     _prune-tests:
 	$(PRUNE_GUARD)
-	test ! -d $(TEST_OBJ) || find $(TEST_OBJ) -name '*.gcda' -delete
+	$(if $(TEST_ALL),test ! -d $(TEST_OBJ) || find $(TEST_OBJ) -name '*.gcda' -delete)
 	$(PRUNE_FOLDERS)
 	$(PRUNE_ALL)
+
+    # Every file a test program may read besides itself, hashed into one file
+    # that is installed only when its content changes, so that a change to any
+    # of them runs every program again (gate-speed R4): the files under tests/,
+    # config/ and src/ that aren't sources or scripts, such as the fixtures,
+    # the Unicode data and the theme; the reference images decoded for the
+    # tests; each vendor package's pin and version stamp, for the fonts and
+    # test cases the programs read from the vendor sources; and the native
+    # libraries' stamps, for the shared libraries they load.
+    TEST_DATA_SUM = $(TEST_OBJ)/test-data.sum
+    LIST_TEST_DATA = { find tests config src -type f ! -name '*.c' \
+        ! -name '*.cc' ! -name '*.h' ! -name '*.bats' ! -name '*.py' \
+        ! -name '*.sh' ! -name '*.md' -print0; \
+        printf '%s\0' $(REFERENCE_PPMS) $(wildcard vendor/*/*/get.sh \
+        vendor/*/*/src/.get-version $(OBJ)/stamps/*); } | LC_ALL=C sort -z
+    $(TEST_OBJ)/test-data.sum: FORCE | _references
+	mkdir -p $(dir $@)
+	$(LIST_TEST_DATA) | xargs -0 sha256sum >$@.new
+	$(INSTALL_NEW)
+
+    # Runs gcovr with the options given, $(1), on the folders given, $(2),
+    # unless TEST_ALL is empty and it passed before on the same counters and
+    # notes: its key is the path and time of every counter and note file in
+    # the folders, gcovr.cfg, gcovr's version and the options. The report of
+    # the run that passed is kept, in coverage-$(3).txt, and printed again
+    # instead (gate-speed R4).
+    define coverage
+	key="$$( { find $(2) \( -name '*.gcda' -o -name '*.gcno' \) \
+	    -printf '%p %T@\n' | LC_ALL=C sort; cat gcovr.cfg; gcovr --version; \
+	    echo "$(1)"; } | sha256sum)"; \
+	report=$(TEST_OBJ)/coverage-$(3); \
+	if [ -z "$(TEST_ALL)" ] && [ -f "$$report.txt" ] \
+	  && [ "$$key" = "$$(cat "$$report.key" 2>/dev/null)" ]; then \
+	  cat "$$report.txt"; exit 0; fi; \
+	rm -f "$$report.key" "$$report.txt"; \
+	gcovr $(1) $(2) >"$$report.new" 2>&1; status=$$?; \
+	cat "$$report.new"; \
+	[ "$$status" -eq 0 ] || { rm -f "$$report.new"; exit "$$status"; }; \
+	mv "$$report.new" "$$report.txt" && echo "$$key" >"$$report.key"
+    endef
+
+    # Runs each test program given, unless TEST_ALL is empty and the program
+    # passed since it and the test data last changed: its marker,
+    # <program>.passed, is newer than both. A program that runs starts with no
+    # counters of its own, and gets its marker only when it passes.
+    define run_tests
+	for t in $(1); do \
+	  if [ -z "$(TEST_ALL)" ] && [ "$$t.passed" -nt "$$t" ] \
+	    && [ "$$t.passed" -nt $(TEST_DATA_SUM) ]; then continue; fi; \
+	  rm -f "$$t.passed"; \
+	  ! test -d "$$t.objs" || find "$$t.objs" -name '*.gcda' -delete; \
+	  $$t $(TESTDIR) || exit 1; \
+	  touch "$$t.passed"; \
+	done
+    endef
 
     # Each test program takes the directory it may write under. Then gcovr
     # fails the run when branch coverage is under the floor in gcovr.cfg. The
@@ -1003,18 +1069,18 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	ls -d $(SEEDS_NEW)/*/ >/dev/null 2>&1 || { echo "no seeds were written in $(SEEDS_NEW)" >&2; exit 1; }; for harness in $(SEEDS_NEW)/*; do rm -rf $(SEEDS_CORPORA)/$$(basename $$harness) && cp -R $$harness $(SEEDS_CORPORA)/ || exit 1; done; rm -rf $(SEEDS_CORPORA)/fuzz_devices_open_path && cp -R $(SEEDS_CORPORA)/fuzz_devices_from_core $(SEEDS_CORPORA)/fuzz_devices_open_path
 
     .PHONY: _c-tests
-    _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests _references
-	for t in $^; do $$t $(TESTDIR) || exit 1; done
-	$(if $(GCOVR_C_DIRS),gcovr --root . $(GCOVR_C_DIRS))
+    _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests _references $(TEST_OBJ)/test-data.sum
+	$(call run_tests,$^)
+	$(if $(GCOVR_C_DIRS),$(call coverage,--root .,$(GCOVR_C_DIRS),c))
 	$(if $(CXX_PROGRAMS_RUN),$(MAKE) _cxx-coverage TEST_OBJ=$(TEST_OBJ)-cov \
 		CXX_BUILD_FLAGS=--coverage)
 
     # The C++ programs built with --coverage, run, and read by gcovr against the
     # same floor as the C ones. Made by _c-tests, with another TEST_OBJ.
     .PHONY: _cxx-coverage
-    _cxx-coverage: $(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)) | _prune-tests _references
-	for t in $^; do $$t $(TESTDIR) || exit 1; done
-	gcovr --root . --gcov-executable 'llvm-cov-18 gcov' $(GCOVR_CXX_DIRS)
+    _cxx-coverage: $(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)) | _prune-tests _references $(TEST_OBJ)/test-data.sum
+	$(call run_tests,$^)
+	$(call coverage,--root . --gcov-executable 'llvm-cov-18 gcov',$(GCOVR_CXX_DIRS),cxx)
 
     .PHONY: _print-test-programs
     _print-test-programs:

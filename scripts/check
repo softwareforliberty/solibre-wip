@@ -10,6 +10,13 @@
 # The kernel build and the QEMU smoke test take from 40 seconds to several
 # minutes, so they run in scripts/audit instead.
 #
+# Usage: scripts/check [--all | --static]
+#
+# With no argument, the commit gate's run, the checks take only what the
+# change could affect; --all runs every check on every file, as vibes does at
+# the end of each batch; --static runs the checks but none of the tests, as
+# the gate does for a commit of documents only (gate-speed R1).
+#
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
 # No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
@@ -90,11 +97,168 @@ readonly CORE_INCLUDES='^[^:]+:[0-9]+:[[:space:]]*#[[:space:]]*include[[:space:]
 # The bats files the gate runs; the audit's coverage run uses the same ones.
 readonly BATS_PATHSPEC=('*.bats' ':!tests/build/*')
 
+# The slow bats files, each with the pathspecs of the files it reads: in a run
+# other than a full one, each runs only when a changed file matches one of
+# them, BATS_IMAGE_PATHS or the bats file itself (R3). Every other bats file
+# runs in every run that runs the tests. make_noop_build and make_test_cache
+# copy all of src/, which their stand-ins only partly replace, so all of it
+# counts.
+declare -grA SLOW_BATS=(
+  ['tests/scripts/smoke_test.bats']='scripts/smoke-*.sh scripts/serial-session.sh
+    scripts/qmp-session.sh scripts/checkout-suffix.sh config/ tools/imagecmp/
+    tests/smoke/'
+  ['tests/scripts/make_noop_build.bats']='Makefile tools/ config/ src/
+    scripts/install-if-changed.sh scripts/mkdisk.sh
+    scripts/check-udev-imports.sh scripts/imports-lib.sh'
+  ['tests/scripts/make_test_cache.bats']='Makefile tools/ config/ src/ tests/
+    scripts/install-if-changed.sh'
+)
+
+# What every slow bats file reads besides its own paths: the build image.
+readonly BATS_IMAGE_PATHS=(Dockerfile docker/)
+
 # One label of a bundle id.
 readonly BUNDLE_LABEL='[a-z0-9]+(-[a-z0-9]+)*'
 
 # How many bats files run at once.
 readonly BATS_JOBS=6
+
+# The folder, in the build objects volume, of the C++ sources clang-tidy found
+# clean, by the hash of their inputs (R2). The tests name their own.
+readonly TIDY_CACHE="${TIDY_CACHE:-/os/build/obj/tidy-cache}"
+
+# What this run checks: commit (the default), all or static (R1).
+GATE_MODE=commit
+
+# Sets GATE_MODE from the arguments, or prints the usage and fails.
+# Globals:
+#   GATE_MODE (set)
+read_mode() {
+  case "$*" in
+    '') GATE_MODE=commit ;;
+    --all) GATE_MODE=all ;;
+    --static) GATE_MODE=static ;;
+    *)
+      printf 'usage: scripts/check [--all | --static]\n' >&2
+      return 2
+      ;;
+  esac
+}
+
+# Succeeds when this run runs the tests: every run but a --static one.
+runs_tests() {
+  [[ "${GATE_MODE}" != static ]]
+}
+
+# Succeeds when a file matching one of the given pathspecs differs from HEAD:
+# staged, unstaged, or untracked and not ignored.
+changed() {
+  ! git diff --quiet HEAD -- "$@" \
+    || [[ -n "$(git ls-files --others --exclude-standard -- "$@")" ]]
+}
+
+# Prints the files that differ from HEAD and still exist: staged, unstaged,
+# or untracked and not ignored.
+changed_files() {
+  local file
+  {
+    git -c core.quotePath=false diff --name-only HEAD
+    git -c core.quotePath=false ls-files --others --exclude-standard
+  } | sort -u | while IFS= read -r file; do
+    [[ ! -f "${file}" ]] || printf '%s\n' "${file}"
+  done
+}
+
+# Scans for secrets: the whole tree in a full run, and otherwise the changed
+# files only, copied with their paths into a scratch folder, so the config's
+# allowlist reads the same paths (R5).
+# Globals:
+#   GATE_MODE
+secrets_scan() {
+  if [[ "${GATE_MODE}" == all ]]; then
+    dev gitleaks dir --redact --no-banner .
+    return
+  fi
+  local changed_list
+  mapfile -t changed_list < <(changed_files)
+  ((${#changed_list[@]} > 0)) || return 0
+  # shellcheck disable=SC2016 # The container's shell expands these.
+  dev sh -c 'scan="$(mktemp -d)" && cp --parents -- "$@" "${scan}" &&
+    config="${PWD}/.gitleaks.toml" && cd "${scan}" &&
+    gitleaks dir --redact --no-banner --config "${config}" .' \
+    sh "${changed_list[@]}"
+}
+
+# Prints the given shell files that ShellCheck checks in this run: every one in
+# a full run, and otherwise the changed ones and every shell file joined to one
+# of them by source lines, either way and through any number of files, so that
+# ShellCheck reads each sourced file as it does when it checks them all: it
+# follows a source line only to a file it was also given (R6).
+# Globals:
+#   GATE_MODE
+shell_lint_files() {
+  if [[ "${GATE_MODE}" == all ]]; then
+    printf '%s\n' "$@"
+    return
+  fi
+  local -A chosen=() source_lines=()
+  local file other line grown=1
+  while IFS= read -r file; do
+    chosen[${file}]=1
+  done < <(changed_files)
+  # Each file's source lines and ShellCheck source directives.
+  while IFS= read -r line; do
+    source_lines[${line%%:*}]+="${line#*:}"$'\n'
+  done < <(grep -HE '^[[:space:]]*(source|\.)[[:space:]]|shellcheck[[:space:]]+source=' \
+    -- "$@" 2>/dev/null || true)
+  local -A picked=()
+  for file; do
+    [[ -z "${chosen[${file}]+set}" ]] || picked[${file}]=1
+  done
+  while ((grown)); do
+    grown=0
+    for file; do
+      [[ -z "${picked[${file}]+set}" ]] || continue
+      for other in "${!picked[@]}"; do
+        if [[ "${source_lines[${file}]-}" == *"${other##*/}"* ||
+          "${source_lines[${other}]-}" == *"${file##*/}"* ]]; then
+          picked[${file}]=1
+          grown=1
+          break
+        fi
+      done
+    done
+  done
+  for file; do
+    [[ -z "${picked[${file}]+set}" ]] || printf '%s\n' "${file}"
+  done
+}
+
+# Lints the given shell files with ShellCheck; none passes.
+shell_lint() {
+  (($# > 0)) || return 0
+  dev shellcheck "$@"
+}
+
+# Prints the given bats files that this run runs, and on stderr each slow one
+# it leaves out (R3).
+# Globals:
+#   GATE_MODE, SLOW_BATS, BATS_IMAGE_PATHS
+select_bats() {
+  local file paths
+  for file; do
+    if [[ "${GATE_MODE}" == all || -z "${SLOW_BATS[${file}]+set}" ]]; then
+      printf '%s\n' "${file}"
+      continue
+    fi
+    read -ra paths <<<"${SLOW_BATS[${file}]//$'\n'/ }"
+    if changed "${file}" "${paths[@]}" "${BATS_IMAGE_PATHS[@]}"; then
+      printf '%s\n' "${file}"
+    else
+      printf 'skipped: %s, as nothing it reads changed\n' "${file}" >&2
+    fi
+  done
+}
 
 failed=()
 BACKGROUND_DIR="$(mktemp -d)"
@@ -167,6 +331,7 @@ set_names() {
   declare -gr CHECKOUT_SUFFIX="${suffix}"
   declare -gr IMAGE="myfoss-os-dev${suffix}"
   declare -gr OBJ_VOLUME="${VOLPFX}-build-obj${suffix}"
+  declare -gr GATE_CONTAINER="${VOLPFX}-gate${suffix}"
 }
 
 # Runs the bats files at the same time, each in its own container.
@@ -176,10 +341,54 @@ bats_in_parallel() {
     -v "${PWD}:/os" -w /os "${IMAGE}" bats
 }
 
-# Runs a command in the build image, offline, with the repository at /os.
+# Set once the gate container is known to run the current image, and emptied
+# when the image is rebuilt.
+GATE_READY=''
+
+# Makes sure the checkout's gate container runs: on the current image, with
+# this checkout at /os, offline. Starts it when it is missing, stopped, on
+# another image or another checkout's folder, replacing what was there (R8). A
+# second run of the gate in this checkout uses the same container.
+# Globals:
+#   GATE_CONTAINER, GATE_READY (set), IMAGE, PWD
+gate_container() {
+  [[ -z "${GATE_READY}" ]] || return 0
+  local image wanted
+  image="$(docker image inspect --format '{{.Id}}' "${IMAGE}")" || return
+  wanted="true ${image} ${PWD}"
+  if [[ "$(gate_container_state)" != "${wanted}" ]]; then
+    docker container rm -f "${GATE_CONTAINER}" >/dev/null 2>&1 || true
+    # Another run of the gate may start it at the same moment.
+    docker run -d --init --name "${GATE_CONTAINER}" \
+      --label "org.solibre.gate.root=${PWD}" --network none \
+      -e PYTHONDONTWRITEBYTECODE=1 -v "${PWD}:/os" -w /os "${IMAGE}" \
+      sleep infinity >/dev/null 2>&1 \
+      || [[ "$(gate_container_state)" == "${wanted}" ]] || return
+  fi
+  GATE_READY=1
+}
+
+# Prints whether the gate container runs, its image and the folder it mounts,
+# or nothing when there is no such container.
+gate_container_state() {
+  docker container inspect --format \
+    '{{.State.Running}} {{.Image}} {{index .Config.Labels "org.solibre.gate.root"}}' \
+    "${GATE_CONTAINER}" 2>/dev/null || true
+}
+
+# Runs a command in the build image, offline, with the repository at /os: in
+# the gate container, with a scratch TMPDIR of its own, removed after it, so
+# nothing one command leaves behind reaches the next (R8).
 dev() {
-  docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
-    -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
+  gate_container || return
+  # shellcheck disable=SC2016 # The container's shell expands these.
+  docker exec -w /os "${GATE_CONTAINER}" sh -c \
+    'TMPDIR="$(mktemp -d)" || exit 125
+    export TMPDIR
+    "$@"
+    status=$?
+    rm -rf -- "${TMPDIR}"
+    exit "${status}"' sh "$@"
 }
 
 # Prints the docker arguments that mount every vendor volume read-only, as the
@@ -208,13 +417,19 @@ dev_obj() {
 # Builds and runs the unit tests in the offline objects container. The job
 # count is an argument, never part of the script text: -j${JOBS} when JOBS is
 # set and not empty, and otherwise a job for each processor of the container.
+# A full run runs every program; any other skips one that passed since it
+# and the test data last changed (R4).
 # Globals:
-#   JOBS (optional)
+#   GATE_MODE, JOBS (optional)
 unit_tests() {
+  local all=''
+  [[ "${GATE_MODE}" != all ]] || all=1
   # shellcheck disable=SC2016 # The container's shell expands these.
   dev_obj sh -c \
-    'make "${1:--j$(nproc)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2"' \
-    sh "${JOBS:+-j${JOBS}}" "build/obj/tests/gate-$(sh scripts/checkout-id.sh)"
+    'make "${1:--j$(nproc)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
+      TEST_ALL="$3"' \
+    sh "${JOBS:+-j${JOBS}}" "build/obj/tests/gate-$(sh scripts/checkout-id.sh)" \
+    "${all}"
 }
 
 # Lists the project's own files matching the given pathspecs, tracked or
@@ -421,7 +636,9 @@ cxx_lint() {
 
 # Runs clang-tidy over the files after the "--", with the flags before it and
 # the program's folder, when there is one, as one more include folder. One
-# clang-tidy per file, as many at once as the container has processors.
+# clang-tidy per file, as many at once as the container has processors, each
+# through scripts/tidy-cached.sh: a full run analyses every file, and any other
+# skips a file that was clean before with the same inputs (R2).
 cxx_lint_group() {
   local program="$1" flags=() sources
   shift
@@ -434,8 +651,11 @@ cxx_lint_group() {
   [[ -z "${program}" ]] || flags+=("-I${program}")
   # shellcheck disable=SC2016 # The container's shell expands these.
   local -r tidy_all='printf "%s\n" ${SOURCES} |
-    xargs -P "$(nproc)" -I{} clang-tidy-18 --quiet {} -- "$@"'
-  dev_obj env SOURCES="${sources[*]}" sh -c "${tidy_all}" sh \
+    xargs -P "$(nproc)" -I{} sh scripts/tidy-cached.sh {} "$@"'
+  local read=1
+  [[ "${GATE_MODE}" != all ]] || read=0
+  dev_obj env SOURCES="${sources[*]}" TIDY_CACHE="${TIDY_CACHE}" \
+    TIDY_READ="${read}" sh -c "${tidy_all}" sh \
     --config="${NATIVE_CXX_CFG}" "${flags[@]}" "${CXX_INCLUDES[@]}"
 }
 
@@ -490,6 +710,7 @@ docs_pages() {
 }
 
 main() {
+  read_mode "$@" || exit 2
   cd -- "$(git rev-parse --show-toplevel)"
   set_names
 
@@ -510,6 +731,7 @@ main() {
   local config_lib_folders config_header config_top_files kit_files
   local staged_files scene_files unicode_files toolkit_public_files
   local toolkit_layer_files toolkit_files demo_files foreign_files
+  local lint_files
   mapfile -t all_files < <(files)
   mapfile -t staged_files < <(git diff --cached --name-only)
   mapfile -t dockerfiles < <(files '*Dockerfile')
@@ -522,6 +744,7 @@ main() {
   mapfile -t cxx_host_files < <(cxx_host_sources)
   mapfile -t yaml_files < <(files '*.yaml' '*.yml')
   mapfile -t bats_files < <(files "${BATS_PATHSPEC[@]}")
+  mapfile -t bats_files < <(select_bats "${bats_files[@]}")
   mapfile -t py_files < <(files '*.py')
   mapfile -t toml_files < <(files '*.toml')
   # The sandbox core includes Linux headers by design, so only the init's is
@@ -638,9 +861,13 @@ main() {
     'src/org.solibre.init/sys/console.c')
 
   check 'build image' docker build --quiet --tag "${IMAGE}" .
-  background 'secrets' dev gitleaks dir --redact --no-banner .
+  # Here, not in a check's subshell, so the checks after it know it is ready;
+  # one that fails is retried, and reported, by each check that needs it.
+  GATE_READY=''
+  gate_container || true
+  background 'secrets' secrets_scan
   # bats fails when it finds no tests, so this runs from the first one on.
-  if ((${#bats_files[@]} > 0)); then
+  if runs_tests && ((${#bats_files[@]} > 0)); then
     background 'shell tests' bats_in_parallel "${bats_files[@]}"
   fi
   check 'dockerfile build checks' docker build --quiet --check .
@@ -649,7 +876,8 @@ main() {
   check 'dockerfile security' \
     dev trivy config --quiet --skip-check-update .
   check 'shell format' dev shfmt -d "${shell_files[@]}"
-  check 'shell lint' dev shellcheck "${shell_files[@]}"
+  mapfile -t lint_files < <(shell_lint_files "${shell_files[@]}")
+  check 'shell lint' shell_lint "${lint_files[@]}"
   check 'make lint' dev checkmake Makefile
   check 'make warnings' make_warnings
   check 'c format' dev clang-format --dry-run --Werror \
@@ -780,7 +1008,9 @@ main() {
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'step imports' dev_obj sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'
   check 'sandbox imports' dev_obj make -s _sandbox-imports
-  check 'tests' unit_tests
+  if runs_tests; then
+    check 'tests' unit_tests
+  fi
   finish_background
 
   if ((${#failed[@]} > 0)); then

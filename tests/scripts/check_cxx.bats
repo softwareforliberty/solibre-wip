@@ -6,6 +6,7 @@
 
 setup() {
   repo="${PWD}"
+  export TIDY_CACHE="${BATS_TEST_TMPDIR}/tidy-cache"
   # The gate sets its own options and exit trap, which would hide a failure.
   exit_trap="$(trap -p EXIT)"
   # shellcheck source=/dev/null
@@ -16,7 +17,9 @@ setup() {
   eval "${exit_trap}"
   use_local_tools
   work="${BATS_TEST_TMPDIR}/tree"
-  mkdir -p "${work}/src/org.solibre.udev" "${work}/build/obj/settings"
+  mkdir -p "${work}/src/org.solibre.udev" "${work}/build/obj/settings" \
+    "${work}/scripts"
+  cp "${repo}/scripts/tidy-cached.sh" "${work}/scripts/"
   cp "${repo}/.clang-tidy" "${work}/"
   cp -P "${repo}/src/org.solibre.udev/.clang-format" \
     "${work}/src/org.solibre.udev/"
@@ -138,8 +141,9 @@ CODE
     case "$1" in
       env)
         printf '%s\n' "$2" >"${BATS_TEST_TMPDIR}/sources"
-        printf '%s\n' "$5" >"${BATS_TEST_TMPDIR}/shell"
-        shift 6
+        printf '%s\n' "$3" "$4" >"${BATS_TEST_TMPDIR}/cache"
+        printf '%s\n' "$7" >"${BATS_TEST_TMPDIR}/shell"
+        shift 8
         tidy "$@"
         ;;
       *) "$@" ;;
@@ -150,13 +154,48 @@ CODE
 
   [[ "${status}" -eq 0 ]]
   grep -qx -e "SOURCES=${good}" "${BATS_TEST_TMPDIR}/sources"
-  grep -q 'xargs -P .* clang-tidy-18 --quiet {} -- ' "${BATS_TEST_TMPDIR}/shell"
+  grep -q 'xargs -P .* sh scripts/tidy-cached.sh {} ' "${BATS_TEST_TMPDIR}/shell"
   grep -qx -e '--config=build/obj/settings/native-cxx.cfg' "${BATS_TEST_TMPDIR}/args"
   grep -qx -e '-fno-exceptions' "${BATS_TEST_TMPDIR}/args"
   grep -qx -e '-Wdocumentation' "${BATS_TEST_TMPDIR}/args"
   grep -qx -e '-Ibuild/obj/include' "${BATS_TEST_TMPDIR}/args"
   grep -qx -e '-Ibuild/obj/protogen' "${BATS_TEST_TMPDIR}/args"
   grep -qx -e '-s _libcxx-native _headers _protogen' "${BATS_TEST_TMPDIR}/goals"
+}
+
+# Covers: gate-speed R2
+@test "the gate's clang-tidy cache is in the objects volume" {
+  # shellcheck disable=SC2016 # The inner shell expands these.
+  run env -u TIDY_CACHE bash -c 'source "$1" && echo "${TIDY_CACHE}"' bash "${repo}/scripts/check"
+  [[ "${output}" == /os/build/obj/tidy-cache ]]
+}
+
+# Covers: gate-speed R2
+@test "the lint keeps its clean results in the objects volume, and reads them outside a full run" {
+  write_good
+  # shellcheck disable=SC2329 # The gate's lint calls this.
+  dev_obj() {
+    case "$1" in
+      env) printf '%s\n' "$3" "$4" >"${BATS_TEST_TMPDIR}/cache" ;;
+      *) "$@" ;;
+    esac
+  }
+
+  GATE_MODE=commit
+  run cxx_lint "${good}"
+  [[ "${status}" -eq 0 ]]
+  grep -qx -e "TIDY_CACHE=${TIDY_CACHE}" "${BATS_TEST_TMPDIR}/cache"
+  grep -qx 'TIDY_READ=1' "${BATS_TEST_TMPDIR}/cache"
+
+  GATE_MODE=static
+  run cxx_lint "${good}"
+  grep -qx 'TIDY_READ=1' "${BATS_TEST_TMPDIR}/cache"
+
+  # shellcheck disable=SC2034 # The gate's functions read it.
+  GATE_MODE=all
+  run cxx_lint "${good}"
+  grep -qx -e "TIDY_CACHE=${TIDY_CACHE}" "${BATS_TEST_TMPDIR}/cache"
+  grep -qx 'TIDY_READ=0' "${BATS_TEST_TMPDIR}/cache"
 }
 
 @test "the analysis reads the generated paths header" {
@@ -466,7 +505,7 @@ make_tree() {
   eval "${real_dev_obj}"
   set_names
   # shellcheck disable=SC2329 # The gate's function calls this.
-  docker() { printf '%s\n' "$@"; }
+  docker() { printf '%s\n' "$@" END; }
 
   JOBS=4 run unit_tests
 
@@ -477,9 +516,31 @@ make_tree() {
   [[ "${script}" != *4* ]]
   mapfile -t args <<<"${output}"
   count="${#args[@]}"
-  [[ "${args[count - 3]}" == sh ]]
-  [[ "${args[count - 2]}" == -j4 ]]
-  [[ "${args[count - 1]}" == build/obj/tests/gate-* ]]
+  [[ "${args[count - 5]}" == sh ]]
+  [[ "${args[count - 4]}" == -j4 ]]
+  [[ "${args[count - 3]}" == build/obj/tests/gate-* ]]
+  [[ -z "${args[count - 2]}" ]]
+}
+
+# Covers: gate-speed R4
+@test "the gate's tests run every program in a full run, and only those due in any other" {
+  cd "${repo}"
+  eval "${real_dev_obj}"
+  set_names
+  # shellcheck disable=SC2329 # The gate's function calls this.
+  docker() { printf '%s\n' "$@" END; }
+
+  run unit_tests
+  mapfile -t args <<<"${output}"
+  [[ -z "${args[${#args[@]} - 2]}" ]]
+  # shellcheck disable=SC2016 # The text is the container's script, as it is.
+  grep -qF 'TEST_ALL="$3"' <<<"${output}"
+
+  # shellcheck disable=SC2034 # The gate's functions read it.
+  GATE_MODE=all
+  run unit_tests
+  mapfile -t args <<<"${output}"
+  [[ "${args[${#args[@]} - 2]}" == 1 ]]
 }
 
 # Covers: parallel-checkouts R25
@@ -488,7 +549,7 @@ make_tree() {
   eval "${real_dev_obj}"
   set_names
   # shellcheck disable=SC2329 # The gate's function calls this.
-  docker() { printf '%s\n' "$@"; }
+  docker() { printf '%s\n' "$@" END; }
 
   JOBS='' run unit_tests
 
@@ -497,9 +558,9 @@ make_tree() {
   # The empty job count stays an argument, so the folder is not taken for it.
   mapfile -t args <<<"${output}"
   count="${#args[@]}"
-  [[ "${args[count - 3]}" == sh ]]
-  [[ -z "${args[count - 2]}" ]]
-  [[ "${args[count - 1]}" == build/obj/tests/gate-* ]]
+  [[ "${args[count - 5]}" == sh ]]
+  [[ -z "${args[count - 4]}" ]]
+  [[ "${args[count - 3]}" == build/obj/tests/gate-* ]]
   # shellcheck disable=SC2016 # The text is the container's script, as it is.
   grep -qF 'make "${1:--j$(nproc)}" _test ' <<<"${output}"
 }

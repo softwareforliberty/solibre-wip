@@ -1,0 +1,128 @@
+# Covers: gate-speed R2
+
+# clang-tidy's cache: a source is analysed again only when something its
+# result depends on changed, and only a clean result is remembered. Stand-ins
+# for clang-tidy and the compiler record each analysis and read what they're
+# given from files, so a test can change one input at a time.
+
+setup() {
+  repo="${PWD}"
+  work="${BATS_TEST_TMPDIR}"
+  mkdir -p "${work}/bin"
+  export TIDY_CACHE="${work}/cache"
+  export CLANG_TIDY="${work}/bin/clang-tidy"
+  export CLANG_CXX="${work}/bin/clang++"
+  # The "preprocessed source" is the source and the header it names.
+  cat >"${CLANG_CXX}" <<EOF
+#!/bin/sh
+echo "\$*" >>"${work}/preprocessed"
+for a in "\$@"; do last="\$a"; done
+cat "\$last" "\$(dirname "\$last")/header.h"
+EOF
+  # clang-tidy: --version and --dump-config read files; an analysis is
+  # recorded, and prints the source's finding, if it has one.
+  cat >"${CLANG_TIDY}" <<EOF
+#!/bin/sh
+case "\$1" in
+  --version) cat "${work}/version" ;;
+  --dump-config) cat "${work}/config" ;;
+  --quiet)
+    echo "\$2" >>"${work}/analysed"
+    echo "12 warnings generated." >&2
+    if grep -q FINDING "\$2"; then echo "\$2:1:1: error: a finding"; exit 1; fi
+    ;;
+esac
+EOF
+  chmod +x "${CLANG_TIDY}" "${CLANG_CXX}"
+  echo 'clang-tidy 18' >"${work}/version"
+  echo 'Checks: "*"' >"${work}/config"
+  echo 'int a;' >"${work}/a.cc"
+  echo '#define A 1' >"${work}/header.h"
+}
+
+tidy() {
+  sh "${repo}/scripts/tidy-cached.sh" "${work}/a.cc" -I. "$@"
+}
+
+analyses() {
+  if [[ -f "${work}/analysed" ]]; then wc -l <"${work}/analysed"; else echo 0; fi
+}
+
+@test "a clean source is analysed once, then remembered" {
+  tidy
+  tidy
+  [[ "$(analyses)" -eq 1 ]]
+}
+
+@test "the key keeps the comments, so a NOLINT taken out is analysed again" {
+  tidy
+  grep -q -e '^-E -CC ' "${work}/preprocessed"
+}
+
+@test "a change to the source is analysed again" {
+  tidy
+  echo 'int b;' >>"${work}/a.cc"
+  tidy
+  [[ "$(analyses)" -eq 2 ]]
+}
+
+@test "a change to a header it includes is analysed again" {
+  tidy
+  echo '#define B 2' >>"${work}/header.h"
+  tidy
+  [[ "$(analyses)" -eq 2 ]]
+}
+
+@test "a change to the arguments is analysed again" {
+  tidy
+  tidy -DOTHER
+  [[ "$(analyses)" -eq 2 ]]
+}
+
+@test "a change to a --config file's contents is analysed again" {
+  echo '-Wall' >"${work}/native.cfg"
+  tidy "--config=${work}/native.cfg"
+  echo '-Wextra' >"${work}/native.cfg"
+  tidy "--config=${work}/native.cfg"
+  [[ "$(analyses)" -eq 2 ]]
+}
+
+@test "a change to clang-tidy's version or configuration is analysed again" {
+  tidy
+  echo 'clang-tidy 19' >"${work}/version"
+  tidy
+  echo 'Checks: "-*"' >"${work}/config"
+  tidy
+  [[ "$(analyses)" -eq 3 ]]
+}
+
+@test "a source with a finding fails, and is analysed every time" {
+  echo 'FINDING' >>"${work}/a.cc"
+  run tidy
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *'error: a finding'* ]]
+  run tidy
+  [[ "${status}" -eq 1 ]]
+  [[ "$(analyses)" -eq 2 ]]
+}
+
+@test "without a cache folder every source is analysed, and none remembered" {
+  unset TIDY_CACHE
+  tidy
+  tidy
+  [[ "$(analyses)" -eq 2 ]]
+}
+
+@test "TIDY_READ=0 analyses again but still remembers the clean result" {
+  tidy
+  TIDY_READ=0 tidy
+  [[ "$(analyses)" -eq 2 ]]
+  tidy
+  [[ "$(analyses)" -eq 2 ]]
+}
+
+@test "no source is a usage error" {
+  run sh "${repo}/scripts/tidy-cached.sh"
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == usage:* ]]
+}

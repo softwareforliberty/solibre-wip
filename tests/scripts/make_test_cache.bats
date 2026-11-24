@@ -147,23 +147,46 @@ sandbox_probe() {
   [[ "$(compiles)" -eq "${objects}" ]]
 }
 
-@test "pruning zeroes the coverage counters and drops what no program owns" {
+# The objects folder of the program with one object it compiles, path.o, and
+# one it no longer does, gone.o, each with its notes and counters, and a
+# program that no longer exists.
+prune_tree() {
   keep=src/org.solibre.init/core
   mkdir -p "${tests}/${program}.objs/${keep}" "${tests}/core/test_gone.objs"
-  touch "${tests}/${program}" "${tests}/${program}.cc" \
+  touch "${tests}/${program}" "${tests}/${program}.cc" "${tests}/${program}.passed" \
     "${tests}/${program}.objs/${keep}/path.o" "${tests}/${program}.objs/${keep}/path.gcno" \
-    "${tests}/${program}.objs/${keep}/path.gcda" "${tests}/core/test_gone" \
+    "${tests}/${program}.objs/${keep}/path.gcda" "${tests}/${program}.objs/${keep}/gone.gcno" \
+    "${tests}/${program}.objs/${keep}/gone.gcda" "${tests}/core/test_gone" \
     "${tests}/core/test_gone.objs/gone.o"
+}
 
-  run make -C "${work}" _prune-tests
+# Covers: test-scaffolding R30; gate-speed R4
+@test "pruning keeps the counters and marker of a kept program, and drops what no program owns" {
+  prune_tree
+
+  run make -C "${work}" _prune-tests TEST_PROGRAMS="${program}"
 
   [[ "${status}" -eq 0 ]]
   [[ -e "${tests}/${program}.objs/${keep}/path.o" ]]
   [[ -e "${tests}/${program}.objs/${keep}/path.gcno" ]]
+  [[ -e "${tests}/${program}.objs/${keep}/path.gcda" ]]
   [[ -e "${tests}/${program}.cc" ]]
-  [[ ! -e "${tests}/${program}.objs/${keep}/path.gcda" ]]
+  [[ -e "${tests}/${program}.passed" ]]
+  [[ ! -e "${tests}/${program}.objs/${keep}/gone.gcno" ]]
+  [[ ! -e "${tests}/${program}.objs/${keep}/gone.gcda" ]]
   [[ ! -e "${tests}/core/test_gone" ]]
   [[ ! -e "${tests}/core/test_gone.objs" ]]
+}
+
+# Covers: test-scaffolding R30; gate-speed R4
+@test "pruning with TEST_ALL zeroes every coverage counter" {
+  prune_tree
+
+  run make -C "${work}" _prune-tests TEST_PROGRAMS="${program}" TEST_ALL=1
+
+  [[ "${status}" -eq 0 ]]
+  [[ -e "${tests}/${program}.objs/${keep}/path.gcno" ]]
+  [[ ! -e "${tests}/${program}.objs/${keep}/path.gcda" ]]
 }
 
 @test "pruning refuses a folder outside the build folder" {
@@ -230,6 +253,124 @@ one_program_run() {
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"branches: "* ]]
+}
+
+# The modification time of the program's pass marker, to the nanosecond.
+marked() {
+  stat -c %y "${tests}/${program}.passed"
+}
+
+# Covers: gate-speed R4
+@test "a program that passed isn't run again while nothing it reads changed" {
+  one_program_run >/dev/null
+  before="$(marked)"
+
+  run one_program_run
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(marked)" == "${before}" ]]
+  [[ "${output}" == *"branches: "* ]]
+}
+
+# Covers: gate-speed R4
+@test "a program runs again when it is rebuilt" {
+  one_program_run >/dev/null
+  before="$(marked)"
+  touch "${work}/src/org.solibre.init/core/path.c"
+
+  run one_program_run
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(marked)" != "${before}" ]]
+}
+
+# Covers: gate-speed R4
+@test "every program runs again when the test data changes" {
+  one_program_run >/dev/null
+  before="$(marked)"
+  mkdir -p "${work}/tests/org.solibre.udev/fixtures"
+  printf 'new\n' >"${work}/tests/org.solibre.udev/fixtures/new.txt"
+
+  run one_program_run
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(marked)" != "${before}" ]]
+}
+
+# Covers: gate-speed R4
+@test "a change to a source or a script alone leaves the test data as it was" {
+  one_program_run >/dev/null
+  sum="$(cat "${tests}/test-data.sum")"
+  printf '# more\n' >>"${work}/tests/org.solibre.init/core/test_path.c"
+  mkdir -p "${work}/tests/scripts"
+  printf '# more\n' >"${work}/tests/scripts/more.bats"
+
+  run make -C "${work}" "${tests}/test-data.sum"
+
+  [[ "$(cat "${tests}/test-data.sum")" == "${sum}" ]]
+}
+
+# Covers: gate-speed R4
+@test "with TEST_ALL every program runs again" {
+  one_program_run >/dev/null
+  before="$(marked)"
+
+  TEST_ALL=1 run one_program_run
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(marked)" != "${before}" ]]
+}
+
+# Covers: gate-speed R4
+@test "a program that fails loses its marker, and runs again the next time" {
+  one_program_run >/dev/null
+  printf '#!/bin/sh\nexit 1\n' >"${tests}/${program}"
+  touch "${tests}/${program}"
+
+  run make -C "${work}" -o "${tests}/${program}" _c-tests TESTDIR="${work}/t" \
+    ALL_TEST_PROGRAMS="${program}"
+
+  [[ "${status}" -ne 0 ]]
+  [[ ! -e "${tests}/${program}.passed" ]]
+}
+
+# Covers: gate-speed R4
+@test "a coverage report on the same counters is printed again, not made again" {
+  one_program_run >/dev/null
+  printf 'kept report\n' >>"${tests}/coverage-c.txt"
+
+  run one_program_run
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"kept report"* ]]
+
+  TEST_ALL=1 run one_program_run
+  [[ "${output}" != *"kept report"* ]]
+  [[ "${output}" == *"branches: "* ]]
+}
+
+# Covers: gate-speed R4
+@test "a coverage report is made again when a program ran again" {
+  one_program_run >/dev/null
+  printf 'kept report\n' >>"${tests}/coverage-c.txt"
+  touch "${work}/src/org.solibre.init/core/path.c"
+
+  run one_program_run
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" != *"kept report"* ]]
+  [[ "${output}" == *"branches: "* ]]
+}
+
+# Covers: gate-speed R4
+@test "a coverage report under the floor fails, and is never kept" {
+  printf 'fail-under-branch = 100\n' >"${work}/gcovr.cfg"
+  mkdir -p "${work}/t"
+  run make -C "${work}" _c-tests TESTDIR="${work}/t" ALL_TEST_PROGRAMS="${program}"
+  [[ "${status}" -ne 0 ]]
+  [[ ! -e "${tests}/coverage-c.key" ]]
+
+  run make -C "${work}" _c-tests TESTDIR="${work}/t" ALL_TEST_PROGRAMS="${program}"
+  [[ "${status}" -ne 0 ]]
 }
 
 @test "two runs report the same coverage" {
@@ -539,8 +680,8 @@ cxx_dry_run() {
   cxx_dry_run
 
   [[ "${status}" -eq 0 ]]
-  gcc_run="$(grep '^gcovr' <<<"${output}" | grep -v llvm-cov)"
-  llvm_run="$(grep '^gcovr' <<<"${output}" | grep llvm-cov)"
+  gcc_run="$(grep -o 'gcovr --root [^>]*' <<<"${output}" | grep -v llvm-cov)"
+  llvm_run="$(grep -o 'gcovr --root [^>]*' <<<"${output}" | grep llvm-cov)"
   [[ "${gcc_run}" == *"build/obj/tests/gate/core"* ]]
   [[ "${gcc_run}" != *"udev-core"* ]]
   [[ "${llvm_run}" == *"--gcov-executable 'llvm-cov-18 gcov'"* ]]
@@ -620,6 +761,6 @@ cxx_full_run() {
     ALL_TEST_PROGRAMS=core/test_path
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c '^gcovr' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep -o 'gcovr --root [^>]*' <<<"${output}" | wc -l)" -eq 1 ]]
   [[ "${output}" != *llvm-cov* ]]
 }

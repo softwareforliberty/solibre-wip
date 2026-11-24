@@ -1,0 +1,87 @@
+# Design: gate-speed
+
+## Kind of software
+
+Build and test tooling: the gate's Bash, one new POSIX sh script, the
+Makefile's test targets and the pruner. Nothing under `src/`, `tools/` or
+`vendor/` changes.
+
+## Approach
+
+Each slow check keeps its tools and rules, and learns what a change could
+affect, in the narrowest place that knows it:
+
+- **R1:** `read_mode` sets `GATE_MODE` (commit, all, static); every
+  narrowed check reads it.
+- **R2:** `scripts/tidy-cached.sh` wraps each clang-tidy run. The key is a
+  SHA-256 of `clang++ -E -CC` output (line markers and comments kept), the
+  arguments, any `--config=` file, `clang-tidy --version` and
+  `--dump-config`. A clean run leaves an empty file named by its key in
+  `TIDY_CACHE`, `/os/build/obj/tidy-cache`, so each checkout has its own.
+- **R3:** the `SLOW_BATS` table, in `scripts/check`, names the three slow
+  bats files and the pathspecs each reads; `select_bats` asks git whether
+  a changed file matches.
+- **R4:** each test program gets a marker, `<program>.passed`, touched when
+  it passes. The run loop skips a program whose marker is newer than the
+  program and than `test-data.sum`, a hash of every file a program may
+  read, installed only when it changes. A program deletes its own
+  counters before it runs, and the pruner keeps the counters of kept
+  objects, so gcovr reads this run's counters for the programs that ran
+  and the last pass's for the rest. The `coverage` macro keys each gcovr
+  report on the path and time of every counter and note file, `gcovr.cfg`,
+  gcovr's version and its options, and prints the kept report of a pass
+  with the same key instead of reading them again: the C++ report alone
+  took 4.7 minutes. `TEST_ALL` runs and zeroes them all.
+- **R5:** the changed files are copied, with their paths, into a scratch
+  folder, and gitleaks scans it from inside, with the repository's config.
+- **R6:** `shell_lint_files` walks the source lines both ways from the
+  changed shell files, matching a file name in a `source`, `.` or
+  `shellcheck source=` line, until nothing joins.
+- **R8:** `dev` runs `docker exec` in `myfoss-os-gate$S`, which
+  `gate_container` checks once per run, and again after the image build.
+
+Alternatives considered:
+
+- **clang-tidy's cache:** ctcache. Not chosen: its only release (1.2.0,
+  2025) hashes preprocessed output without line markers (the fix, pull
+  request #107, is unreleased), it doesn't hash comments by default, and it
+  brings Flask and requests into the image. The `.d` header lists were the
+  other option. Not chosen: they say nothing about flags, the clang-tidy
+  configuration or the tool's version.
+- **Which slow bats files to narrow:** only the three that take over a
+  minute (smoke test 16.5 min, no-op build 8.7 min, test cache 2.8 min,
+  measured 2026-11-24). The other 44 take 35 seconds or less, together
+  about a minute six at a time. `make_noop_build` and `make_test_cache`
+  read all of `src/`: their stand-ins replace only part of it, and a list
+  of the parts they don't replace would go stale in the unsafe direction.
+- **Unit test markers as make targets:** not chosen. `make -j` would run
+  the programs at once, which share one `TESTDIR` and include timing
+  tests. The loop stays sequential, as before.
+- **The secrets scan of staged changes** (`gitleaks git --staged`): not
+  chosen, as the gate checks unstaged and new files too.
+- **Lock between two gate runs in one checkout:** none. They share the
+  container; a run that rebuilt the image replaces it, and the other's
+  next `docker exec` fails, loudly.
+
+- **Unit test runs, measured 2026-11-24, cold:** the sanitizer programs'
+  run 4 minutes, the C++ coverage build 21 minutes, its run 1.8 minutes,
+  the C++ coverage report 4.7 minutes, pytest 1 second.
+
+## Traceability
+
+| Id | Components |
+| --- | --- |
+| R1 | Gate (`read_mode`, `runs_tests`), Tests (`check_mode.bats`) |
+| R2 | `tidy-cached.sh`, Gate (`cxx_lint_group`), Tests (`tidy_cached.bats`, `check_cxx.bats`) |
+| R3 | Gate (`SLOW_BATS`, `select_bats`), Tests (`check_bats_selection.bats`) |
+| R4 | Makefile (`run_tests`, `test-data.sum`, `_prune-tests`), Gate (`unit_tests`), Tests (`make_test_cache.bats`, `check_cxx.bats`) |
+| R5 | Gate (`secrets_scan`), Tests (`check_changed_only.bats`) |
+| R6 | Gate (`shell_lint_files`, `shell_lint`), Tests (`check_changed_only.bats`) |
+| R7 | Gate (`main`), measured |
+| R8 | Gate (`gate_container`, `dev`), Makefile (`clean`), Pruner, Tests (`check_gate_container.bats`, `make_targets.bats`, `prune_checkouts.bats`) |
+| Q1, Q2 | Measured and planted by hand; see the change log |
+
+## Change log
+
+| Date | Components | Change | Why |
+| --- | --- | --- | --- |

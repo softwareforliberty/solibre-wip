@@ -1,8 +1,8 @@
-# Covers: parallel-checkouts R17, R18, R19
+# Covers: parallel-checkouts R17, R18, R19; gate-speed R8
 #
 # The pruner against a stub `git`, which lists the worktrees in WORKTREES, and
-# a stub `docker`, which lists the names in VOLUMES and IMAGES and logs every
-# other call. Live worktrees are real folders with a .git file, so the helper
+# a stub `docker`, which lists the names in CONTAINERS, VOLUMES and IMAGES and
+# logs every other call. Live worktrees are real folders with a .git file, so the helper
 # gives their suffixes.
 
 # Each case exports its variables for the stubs the pruner runs.
@@ -22,6 +22,9 @@ GIT
   cat >"${work}/bin/docker" <<'DOCKER'
 #!/bin/sh
 case "$1 $2" in
+  "container ls")
+    [ -z "${CONTAINER_LS_FAILS:-}" ] || exit 1
+    printf '%s\n' "${CONTAINERS:-}" ;;
   "volume ls")
     [ -z "${VOLUME_LS_FAILS:-}" ] || exit 1
     printf '%s\n' "${VOLUMES:-}" ;;
@@ -30,11 +33,12 @@ case "$1 $2" in
     printf '%s\n' "${IMAGES:-}" ;;
   *)
     printf '%s\n' "$*" >>"${DOCKER_LOG}"
+    for name; do :; done
     case " ${RM_FAILS:-} " in
-      *" $3 "*) echo "docker: cannot remove $3" >&2; exit 1 ;;
+      *" ${name} "*) echo "docker: cannot remove ${name}" >&2; exit 1 ;;
     esac
     # Docker prints the name it removed.
-    printf '%s\n' "$3" ;;
+    printf '%s\n' "${name}" ;;
 esac
 DOCKER
   chmod +x "${work}/bin/git" "${work}/bin/docker"
@@ -88,6 +92,34 @@ image myfoss-os-dev${gone}" ]]
 volume rm myfoss-os-vendor-b${gone}
 image rm myfoss-os-dev-amd64${gone}
 image rm myfoss-os-dev${gone}" ]]
+}
+
+# Covers: gate-speed R8
+@test "a gone worktree's gate container is removed, by force and before its image" {
+  export CONTAINERS="myfoss-os-gate${gone}
+myfoss-os-gate${live}
+myfoss-os-gate
+unrelated"
+  export IMAGES="myfoss-os-dev${gone}"
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "container myfoss-os-gate${gone}
+image myfoss-os-dev${gone}" ]]
+  [[ "$(<"${DOCKER_LOG}")" == "container rm --force myfoss-os-gate${gone}
+image rm myfoss-os-dev${gone}" ]]
+}
+
+# Covers: gate-speed R8
+@test "a failing container list says so, removes nothing and fails" {
+  export CONTAINER_LS_FAILS=1 VOLUMES="myfoss-os-build-obj${gone}" IMAGES=""
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${stderr}" == "prune-checkouts: cannot list the Docker names" ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
 }
 
 # Covers: parallel-checkouts R17

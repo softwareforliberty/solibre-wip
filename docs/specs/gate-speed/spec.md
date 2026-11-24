@@ -1,0 +1,92 @@
+# Spec: gate-speed
+
+## Summary
+
+The commit gate, `scripts/check`, took about 48 minutes on a warm
+checkout (measured 2026-11-24), because every commit re-ran every check
+on every file: clang-tidy on every C++ source (32 minutes), every bats
+file (35 minutes, beside the rest), every unit test program (12
+minutes), a secrets scan of the whole tree and ShellCheck on every
+script. Commits outlasted the agents' 10-minute command limit again and
+again. This task keeps every check, but has a commit's run take only
+what its change could affect, and keeps the full run as
+`scripts/check --all`. Developers and agents committing in the
+repository use the result; the vibes workflow runs `--all` at the end of
+each batch.
+
+## Scope
+
+**In scope:**
+
+- `scripts/check`, a new `scripts/tidy-cached.sh`, the Makefile's
+  `clean` and its unit test targets, `scripts/prune-checkouts.sh`, their
+  tests under `tests/scripts/`, and the README.
+
+**Out of scope:**
+
+- `scripts/audit`, which runs every check in full, as before.
+- What any check checks: every check keeps its tools, flags, rules and
+  floors.
+- The vibes plugin's own gate hooks.
+
+## Definitions
+
+- **Gate:** `scripts/check`.
+- **Commit run:** `scripts/check` with no argument, as the commit gate
+  runs it. **Full run:** `scripts/check --all`. **Static run:**
+  `scripts/check --static`.
+- **Changed file:** a file that differs from `HEAD`: staged, unstaged,
+  or untracked and not ignored.
+- **Gate container:** the container `myfoss-os-gate$S`, where `$S` is the
+  checkout's suffix (parallel-checkouts R1).
+
+## Requirements
+
+- **R1:** `scripts/check` takes no argument, `--all` or `--static`, and
+  fails with its usage and status 2 on anything else. A static run runs
+  every check but the bats files and the unit tests. A full run runs
+  every check on every file, as the gate did before this task.
+- **R2:** Outside a full run, clang-tidy doesn't analyse a C++ source
+  again when it was clean the last time with the same key: the source
+  after preprocessing, with its line markers and its comments; its
+  compiler arguments and the contents of any `--config=` file among
+  them; clang-tidy's version; and the configuration clang-tidy uses for
+  it. Clean is exit status 0 and nothing on stdout. A source that wasn't
+  clean is analysed every time. A full run analyses every source, and
+  remembers the clean ones.
+- **R3:** Outside a full run, a bats file in the gate's `SLOW_BATS` table
+  runs only when a changed file matches one of the paths the table gives
+  it, the build image's paths (`Dockerfile`, `docker/`), or the bats file
+  itself; the gate names each one it leaves out. Every other bats file
+  runs in every run that runs the tests. A full run runs every bats file.
+- **R4:** Outside a full run, a unit test program runs only when it, or a
+  file it reads, changed since it last passed. The coverage floors are
+  checked against every program's counters, those of the programs that
+  ran in this run and the last passing run's of the others. A coverage
+  report whose counter and note files, configuration and gcovr version
+  are the same as when it last passed isn't made again: its output is
+  printed again. A full run runs every program and makes every report.
+- **R5:** Outside a full run, the secrets scan reads the changed files,
+  with their paths, so the config's allowlist matches as in a scan of
+  the tree. A full run scans the whole tree.
+- **R6:** Outside a full run, ShellCheck checks the changed shell files
+  and every shell file joined to one of them by `source` lines or
+  ShellCheck `source=` directives, in either direction and through any
+  number of files. A full run checks every shell file.
+- **R7:** The gate starts its background checks so that they don't slow
+  the run down, as measured against starting them all at the start.
+- **R8:** The checks that run through the gate's `dev` helper run by
+  `docker exec` in the gate container, each with a scratch `TMPDIR` of
+  its own, removed after it. The gate starts the container when it is
+  missing, stopped, on another image than the checkout's build image, or
+  mounting another folder. The tests and the checks that need the build
+  objects volume run in a new container each, as before. `make clean`
+  and `scripts/prune-checkouts.sh` remove the gate container, before
+  the image it runs.
+
+## Qualities
+
+- **Q1:** A commit run on a commit that changes one C++ source finishes
+  in under 10 minutes on a warm checkout.
+- **Q2:** Every check a commit run narrows still fails on a planted
+  problem in a changed file, and a full run still runs it on every file.

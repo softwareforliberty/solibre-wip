@@ -46,8 +46,8 @@ needs a matching `scale` in that file.
 | `make shell` | Interactive shell in the build container, vendor sources mounted read-only |
 | `make docker-build` | Rebuild the Docker image |
 | `make stop` | End this checkout's QEMU (the one booted from its `build/solibre.img`), and no other checkout's |
-| `make prune-checkouts` | Remove the Docker images and volumes of worktrees that no longer exist; `DRY_RUN=1` only lists them |
-| `make clean` | Remove `build/` and the intermediate build volume, and in a linked worktree its Docker image too |
+| `make prune-checkouts` | Remove the Docker containers, images and volumes of worktrees that no longer exist; `DRY_RUN=1` only lists them |
+| `make clean` | Remove `build/`, the intermediate build volume and the gate's container, and in a linked worktree its Docker image too |
 | `make distclean` | `clean`, plus delete the fetched vendor sources |
 
 Builds are incremental. A `make build` with nothing changed runs only the
@@ -56,6 +56,31 @@ edit recompiles the objects that depend on it, and the initramfs, the UKI and
 the disk image are rebuilt only if their content changes. The commit gate and
 the audit keep their test programs' objects in the same build volume, so they
 recompile only what changed too.
+
+## The commit gate
+
+`scripts/check` runs before every commit. It takes only what the change
+could affect, so a typical commit's run takes minutes:
+
+- **clang-tidy** skips a C++ source that was clean before with the same
+  inputs: the source after preprocessing, comments included, so every header
+  it includes counts; its flags; clang-tidy's version and its configuration.
+  The record of clean sources is in the build objects volume.
+- **The slow bats files,** which test the build system and the smoke test,
+  run only when a file they read changed: the gate's `SLOW_BATS` table lists
+  those paths. Every other bats file runs every time.
+- **A unit test program** runs only when it was rebuilt, or the test data
+  changed, since it last passed; the coverage floors still count the
+  counters of the programs that didn't run.
+- **The secrets scan** reads the changed files, and **ShellCheck** checks the
+  changed shell files with every shell file a `source` line joins to them.
+- **The quick checks** (the formatters and linters) run in one container per
+  checkout, `myfoss-os-gate$S`, kept running between runs and replaced when
+  the build image changes.
+
+`scripts/check --all` runs every check on every file, as the audit does, and
+`scripts/check --static` runs every check but the tests. A changed file is
+one that differs from `HEAD`: staged, unstaged, or new and not ignored.
 
 The target is x86_64. The build container runs at the host's native
 architecture and uses the `x86_64-linux-gnu` toolchain, so builds aren't
@@ -74,6 +99,7 @@ its names are the ones it always had:
 | Build image | `myfoss-os-dev$S` |
 | Audit's amd64 image | `myfoss-os-dev-amd64$S` |
 | Build objects volume | `myfoss-os-build-obj$S` |
+| The gate's container | `myfoss-os-gate$S` |
 | Vendor sources volume, one per package | `myfoss-os-vendor-<group>-<pkg>$S` |
 
 Docker's layer cache, and the Docker daemon's CPU and memory, are still shared by
@@ -86,7 +112,7 @@ every checkout.
 - **`make run` and `make run-direct`** title the window `QEMU Solibre -
   <folder>`, and **`make stop`** ends only the QEMU that this checkout booted.
 - **`make clean` and `make distclean`** remove only this checkout's names.
-  When a worktree is deleted its volumes and image stay behind;
+  When a worktree is deleted its volumes, image and gate container stay behind;
   `make prune-checkouts` removes them, and `make prune-checkouts DRY_RUN=1`
   lists them first. It counts the suffixed names of another clone's worktrees on
   the same Docker as orphaned, so don't run it when you keep several clones.

@@ -136,6 +136,14 @@ make_in() {
   [[ "${output}" == *"docker image rm myfoss-os-dev${suffix}"* ]]
 }
 
+# Covers: gate-speed R8
+@test "clean removes the gate container, before the image it runs" {
+  make_in linked clean
+  [[ "${output}" == *"docker container rm -f myfoss-os-gate${suffix}"*"docker image rm myfoss-os-dev${suffix}"* ]]
+  make_in main clean
+  [[ "${output}" == *"docker container rm -f myfoss-os-gate"* ]]
+}
+
 # Covers: parallel-checkouts R15
 @test "clean in a main checkout removes the build volume and no image" {
   make_in main clean
@@ -146,11 +154,11 @@ make_in() {
 }
 
 # Covers: parallel-checkouts R15, R16
-@test "every line that removes an image or a volume ignores a failure" {
-  run grep -E 'docker (image|volume) rm' Makefile
+@test "every line that removes a container, an image or a volume ignores a failure" {
+  run grep -E 'docker (container|image|volume) rm' Makefile
 
   [[ "${status}" -eq 0 ]]
-  run grep -E '^[[:space:]]*[^-[:space:]].*docker (image|volume) rm' Makefile
+  run grep -E '^[[:space:]]*[^-[:space:]].*docker (container|image|volume) rm' Makefile
   [[ "${status}" -eq 1 ]]
 }
 
