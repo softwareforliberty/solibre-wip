@@ -1,4 +1,5 @@
-# Covers: test-scaffolding R14, R15, R16, R17, R18, R20, R28, R32
+# Covers: test-scaffolding R14, R15, R16, R17, R18, R20, R28, R32;
+# gate-speed R14
 #
 # The audit's functions run against a fake `docker` and a fake `git`. The
 # fake docker logs each command line, and answers from the variables a case
@@ -86,6 +87,12 @@ RUN
   [[ "${output}" == *"--network none"* ]]
   [[ "${output}" == *"env TEST_SHELL=bash kcov --include-path=/os/scripts "* ]]
   [[ "${output}" == *"build/coverage/shell bats tests/scripts/a.bats" ]]
+}
+
+# Covers: gate-speed R14
+@test "the audit runs the gate in full" {
+  run grep -E "^  check 'gate'" "${audit}"
+  [[ "${output}" == "  check 'gate' scripts/check --all" ]]
 }
 
 @test "the coverage summary line is appended to the results" {

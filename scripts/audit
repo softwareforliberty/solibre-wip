@@ -606,7 +606,7 @@ main() {
   RESULTS="$(mktemp)"
   trap 'rm -f -- "${RESULTS}"' EXIT
 
-  check 'gate' scripts/check
+  check 'gate' scripts/check --all
   check 'build' make build
   check 'vendor sources pristine' vendor_pristine
   check 'no-change build' no_change_build

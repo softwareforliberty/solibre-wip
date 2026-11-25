@@ -124,6 +124,8 @@ each batch.
   printed then, so R29 of test-scaffolding still holds, and names each
   program it didn't mutate on stderr. A program that fails is mutated
   again on the next run.
+- **R14:** The audit's `gate` check runs the gate in full,
+  `scripts/check --all`, as it did before this task.
 
 ## Qualities
 
