@@ -1,0 +1,98 @@
+# Covers: gate-speed R9
+
+# scripts/test-one sends each test it's given to the runner for its kind. The
+# containers are stand-ins that record what they were asked to run.
+
+setup() {
+  # The script sets the gate's options and exit trap, which would hide a
+  # failure.
+  exit_trap="$(trap -p EXIT)"
+  # shellcheck source=/dev/null
+  source scripts/test-one
+  # Back to bats' own options, which the script's would replace.
+  set +u +o pipefail
+  set -e
+  eval "${exit_trap}"
+  calls="${BATS_TEST_TMPDIR}/calls"
+  # shellcheck disable=SC2329,SC2034 # The script's functions call it, and read IMAGE.
+  set_names() { IMAGE=image; }
+  # shellcheck disable=SC2329
+  git() { [[ "$1" != rev-parse ]] || pwd; }
+  # shellcheck disable=SC2329
+  docker() { printf 'docker %s\n' "$*" >>"${calls}"; }
+  # shellcheck disable=SC2329
+  dev_obj() {
+    printf 'dev_obj %s\n' "$*" >>"${calls}"
+    case "$*" in
+      'make -s _print-test-programs')
+        printf 'core/test_path src/org.solibre.init/core/path.c\nudev-core/test_match -\n'
+        ;;
+      'make -s _print-test-programs-of SRC=src/org.solibre.init/core/path.c')
+        printf 'core/test_path\ncore/test_words\n'
+        ;;
+      *) ;;
+    esac
+  }
+}
+
+@test "a test program is built and run in test-one's own folder" {
+  run main udev-core/test_match
+  [[ "${status}" -eq 0 ]]
+  grep -q '^dev_obj sh -c make -s _test-one .* sh udev-core/test_match build/obj/tests/one-' \
+    "${calls}"
+}
+
+@test "a source runs every test program that compiles it, each once" {
+  run main src/org.solibre.init/core/path.c core/test_path
+  [[ "${status}" -eq 0 ]]
+  grep -q ' sh core/test_path core/test_words build/obj/tests/one-' "${calls}"
+}
+
+@test "a bats file runs in the gate's bats container" {
+  run main tests/scripts/check_mode.bats
+  [[ "${status}" -eq 0 ]]
+  grep -q '^docker run --rm --network none .* image bats tests/scripts/check_mode.bats$' \
+    "${calls}"
+}
+
+@test "a Python test file or folder runs under pytest, quietly" {
+  run main tests/pathgen tools/x/test_y.py
+  [[ "${status}" -eq 0 ]]
+  grep -q '^dev_obj /opt/solibre-python/bin/python -m pytest -q -p no:cacheprovider tests/pathgen tools/x/test_y.py$' \
+    "${calls}"
+}
+
+@test "an unknown test program fails and says how to list them" {
+  run main core/test_nope
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == *'no test program core/test_nope; scripts/test-one lists them'* ]]
+}
+
+@test "a source no test program compiles fails and says so" {
+  run main src/org.solibre.init/core/path.h
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == *'includes src/org.solibre.init/core/path.h'* ]]
+}
+
+@test "anything else fails with the usage" {
+  run main nonsense
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == 'usage: scripts/test-one <test>...' ]]
+}
+
+@test "no test lists the test programs" {
+  run main
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *'core/test_path src/org.solibre.init/core/path.c'* ]]
+}
+
+@test "a failing runner fails the run, after the others ran" {
+  # shellcheck disable=SC2329 # The script's functions call this.
+  docker() {
+    printf 'docker %s\n' "$*" >>"${calls}"
+    [[ "$1" != run ]]
+  }
+  run main tests/scripts/check_mode.bats tests/pathgen
+  [[ "${status}" -eq 1 ]]
+  grep -q pytest "${calls}"
+}

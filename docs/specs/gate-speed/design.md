@@ -37,6 +37,15 @@ affect, in the narrowest place that knows it:
 - **R6:** `shell_lint_files` walks the source lines both ways from the
   changed shell files, matching a file name in a `source`, `.` or
   `shellcheck source=` line, until nothing joins.
+- **R9:** `scripts/test-one` sorts its arguments by kind and sends each
+  kind to its runner; the Makefile's `_print-test-programs-of` finds the
+  programs that compile a source from `test_sources`, and `_test-one`
+  builds and runs programs with no pruning. A header is found in the
+  gate's `.d` files, as only a build knows which programs include it. A
+  test function can't be picked alone: each program's `main` calls its
+  tests in turn. There's no `make test-one`: the README keeps no public
+  `make test` (filesystem-hierarchy's design), so the script is the one
+  way in.
 - **R8:** `dev` runs `docker exec` in `myfoss-os-gate$S`, which
   `gate_container` checks once per run, and again after the image build.
 
@@ -83,6 +92,7 @@ Alternatives considered:
 | R5 | Gate (`secrets_scan`), Tests (`check_changed_only.bats`) |
 | R6 | Gate (`shell_lint_files`, `shell_lint`), Tests (`check_changed_only.bats`) |
 | R7 | Gate (`main`), measured |
+| R9 | `scripts/test-one`, Makefile (`_test-one`, `_print-test-programs-of`), Tests (`test_one.bats`, `make_test_cache.bats`) |
 | R8 | Gate (`gate_container`, `dev`), Makefile (`clean`), Pruner, Tests (`check_gate_container.bats`, `make_targets.bats`, `prune_checkouts.bats`) |
 | Q1, Q2 | Measured and planted by hand; see the change log |
 

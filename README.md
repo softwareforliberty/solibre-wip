@@ -78,6 +78,13 @@ could affect, so a typical commit's run takes minutes:
   checkout, `myfoss-os-gate$S`, kept running between runs and replaced when
   the build image changes.
 
+While you work, `scripts/test-one <test>...` runs only the tests you name,
+in seconds: a bats file, a Python test file or folder, a test program such
+as `udev-core/test_input_id`, or a C or C++ file. A source stands for every
+test program that compiles it, and a header for every one whose objects
+include it in the gate's last build. Its programs build in a folder of
+their own, so a run never meets the gate's.
+
 `scripts/check --all` runs every check on every file, as the audit does, and
 `scripts/check --static` runs every check but the tests. A changed file is
 one that differs from `HEAD`: staged, unstaged, or new and not ignored.

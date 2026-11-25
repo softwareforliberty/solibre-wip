@@ -373,6 +373,45 @@ marked() {
   [[ "${status}" -ne 0 ]]
 }
 
+# Covers: gate-speed R9
+@test "test-one finds the test programs that compile a source" {
+  run make -s -C "${work}" _print-test-programs-of \
+    SRC=tests/org.solibre.init/core/test_path.c
+  [[ "${output}" == core/test_path ]]
+
+  run make -s -C "${work}" _print-test-programs-of SRC=src/org.solibre.init/core/path.c
+  [[ "${output}" == *core/test_path* ]]
+  [[ "$(wc -l <<<"${output}")" -gt 1 ]]
+}
+
+# Covers: gate-speed R9
+@test "test-one builds and runs a program in its own folder, with no marker" {
+  mkdir -p "${work}/t"
+  one="${work}/build/obj/tests/one"
+
+  run make -C "${work}" _test-one T="${program}" TESTDIR="${work}/t" \
+    TEST_OBJ=build/obj/tests/one
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"passed: ${program}"* ]]
+  [[ -x "${one}/${program}" ]]
+  [[ ! -e "${one}/${program}.passed" ]]
+  [[ ! -e "${tests}/${program}" ]]
+}
+
+# Covers: gate-speed R9
+@test "test-one fails when the program fails" {
+  printf '#include "../../support/check.h"\nint main(void) { CHECK(0); return check_status(); }\n' \
+    >"${work}/tests/org.solibre.init/core/test_path.c"
+  mkdir -p "${work}/t"
+
+  run make -C "${work}" _test-one T="${program}" TESTDIR="${work}/t" \
+    TEST_OBJ=build/obj/tests/one
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" != *"passed: ${program}"* ]]
+}
+
 @test "two runs report the same coverage" {
   one_program_run >/dev/null
   run one_program_run

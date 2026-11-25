@@ -18,7 +18,7 @@ each batch.
 
 **In scope:**
 
-- `scripts/check`, a new `scripts/tidy-cached.sh`, the Makefile's
+- `scripts/check`, new `scripts/tidy-cached.sh` and `scripts/test-one`, the Makefile's
   `clean` and its unit test targets, `scripts/prune-checkouts.sh`, their
   tests under `tests/scripts/`, and the README.
 
@@ -85,6 +85,16 @@ each batch.
   objects volume run in a new container each, as before. `make clean`
   and `scripts/prune-checkouts.sh` remove the gate container, before
   the image it runs.
+
+- **R9:** `scripts/test-one <test>...` runs only the tests named, in the container and with the build objects
+  volume the gate's tests use: a bats file; a Python test file or folder
+  under pytest; a test program; a C or C++ source, for every test program
+  that compiles it; or a header, for every test program whose objects
+  include it in the gate's last build. It builds its programs in
+  `build/obj/tests/one-<checkout id>` and writes no pass marker or
+  coverage report. With no test it lists the test programs; a test it
+  can't place fails with status 2 and says why. It fails when any test
+  fails, after running the rest.
 
 ## Qualities
 

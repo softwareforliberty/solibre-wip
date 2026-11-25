@@ -1087,6 +1087,20 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(foreach p,$(TEST_PROGRAMS),$(info $(p) $(or $(call test_subject,$(p)),-)))
 	@:
 
+    # The test programs that compile any of the sources in SRC, one a line,
+    # for scripts/test-one (gate-speed R9).
+    .PHONY: _print-test-programs-of
+    _print-test-programs-of:
+	$(foreach p,$(ALL_TEST_PROGRAMS),$(if $(filter $(SRC),$(call test_sources,$(p))),$(info $(p))))
+	@:
+
+    # Builds the test programs in T, in TEST_OBJ, and runs each in turn, for
+    # scripts/test-one: no pruning, pass marker or coverage report (R9).
+    .PHONY: _test-one
+    _test-one: | _references
+	$(MAKE) -s _c-test-programs 'TEST_PROGRAMS=$(T)' PRUNE_BEFORE_BUILD=
+	for t in $(T); do $(TEST_OBJ)/$$t $(TESTDIR) || exit 1; echo "passed: $$t"; done
+
     .PHONY: _test
     _test: _c-tests
 	mkdir -p $(TESTDIR)

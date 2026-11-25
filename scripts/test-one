@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+#
+# Run one test, or a few, while you work: only what each names, built
+# incrementally in the build objects volume and run in the container the
+# gate's tests run in. The gate runs every test before each commit
+# (gate-speed R9).
+#
+# Usage: scripts/test-one <test>...
+#
+# A test is one of:
+#   a bats file, such as tests/scripts/check_mode.bats;
+#   a Python test file, or a folder of them under tests/, such as
+#     tests/pathgen;
+#   a test program, such as udev-core/test_input_id;
+#   a C or C++ source, under tests/ or src/: every test program that
+#     compiles it;
+#   a header: every test program whose objects include it, as the gate's
+#     last build recorded them.
+# With no test, it lists the test programs and what each tests.
+#
+# The programs are built in a folder of their own, build/obj/tests/one-<id>,
+# so a run never meets a gate run's objects, markers or counters.
+#
+# Guides: languages/BASH
+# Test: tests/scripts/test_one.bats
+
+set -euo pipefail
+
+# shellcheck source=/dev/null # The gate's functions, checked with it.
+source "$(dirname -- "${BASH_SOURCE[0]}")/check"
+
+readonly TEST_ONE_USAGE='usage: scripts/test-one <test>...'
+
+die() {
+  printf 'test-one: %s\n' "$1" >&2
+  exit 2
+}
+
+# Prints the folder, in the build objects volume, of the gate's programs or,
+# given "one", of the ones this script builds.
+test_folder() {
+  printf 'build/obj/tests/%s-%s\n' "${1:-gate}" "$(sh scripts/checkout-id.sh)"
+}
+
+# Prints each test program, and what it tests, one a line.
+list_programs() {
+  dev_obj make -s _print-test-programs
+}
+
+# Prints the test programs a C or C++ file stands for: those that compile a
+# source, or whose objects include a header in the gate's last build.
+programs_of() {
+  case "$1" in
+    *.h)
+      # shellcheck disable=SC2016 # The container's shell expands these.
+      dev_obj sh -c 'test ! -d "$1" || find "$1" -name "*.d" \
+        -exec grep -l -F -- "$2" {} + | sed -n "s|^$1/\(.*\)\.objs/.*|\1|p" \
+        | sort -u' sh "$(test_folder)" "$1"
+      ;;
+    *) dev_obj make -s _print-test-programs-of SRC="$1" ;;
+  esac
+}
+
+# Builds and runs the given test programs in this script's own folder.
+run_programs() {
+  # shellcheck disable=SC2016 # The container's shell expands these.
+  dev_obj sh -c 'make -s _test-one T="$1" TESTDIR="$(mktemp -d)" TEST_OBJ="$2"' \
+    sh "$*" "$(test_folder one)"
+}
+
+# Runs the given bats files, each in the container the gate gives one.
+run_bats() {
+  docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
+    -v "${PWD}:/os" -w /os "${IMAGE}" bats "$@"
+}
+
+# Runs the given Python test files or folders, quietly.
+run_python() {
+  dev_obj /opt/solibre-python/bin/python -m pytest -q -p no:cacheprovider "$@"
+}
+
+main() {
+  cd -- "$(git rev-parse --show-toplevel)"
+  set_names
+  docker build --quiet --tag "${IMAGE}" . >/dev/null
+  if (($# == 0)); then
+    list_programs
+    return
+  fi
+  local test found known
+  local -a bats=() python=() programs=()
+  local -A wanted=()
+  known=" $(list_programs | cut -d ' ' -f 1 | tr '\n' ' ') "
+  for test; do
+    case "${test}" in
+      *.bats) bats+=("${test}") ;;
+      *.py) python+=("${test}") ;;
+      *.c | *.cc | *.h)
+        [[ -f "${test}" ]] || die "no file ${test}"
+        mapfile -t found < <(programs_of "${test}")
+        if ((${#found[@]} == 0)); then
+          [[ "${test}" != *.h ]] || die "no test program includes ${test} in the gate's last build; run scripts/check once, or name a source"
+          die "no test program compiles ${test}"
+        fi
+        programs+=("${found[@]}")
+        ;;
+      tests/*)
+        [[ -d "${test}" ]] || die "no folder ${test}"
+        python+=("${test}")
+        ;;
+      */*)
+        [[ "${known}" == *" ${test} "* ]] || die "no test program ${test}; scripts/test-one lists them"
+        programs+=("${test}")
+        ;;
+      *)
+        printf '%s\n' "${TEST_ONE_USAGE}" >&2
+        exit 2
+        ;;
+    esac
+  done
+  local status=0 program unique=()
+  for program in "${programs[@]}"; do
+    [[ -n "${wanted[${program}]+set}" ]] || unique+=("${program}")
+    wanted[${program}]=1
+  done
+  if ((${#bats[@]} > 0)); then
+    run_bats "${bats[@]}" || status=1
+  fi
+  if ((${#python[@]} > 0)); then
+    run_python "${python[@]}" || status=1
+  fi
+  if ((${#unique[@]} > 0)); then
+    run_programs "${unique[@]}" || status=1
+  fi
+  return "${status}"
+}
+
+# Runs only when executed, so the tests can source the functions.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
