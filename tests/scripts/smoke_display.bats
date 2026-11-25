@@ -238,6 +238,31 @@ qmp::screendump() {
   [[ "${status}" -eq 1 ]]
 }
 
+# Covers: toolkit-demo R71
+@test "a demo box is read from demo-boxes.txt in screen pixels and offset by the demo window's place" {
+  mkdir -p "${SMOKE_REFERENCES}"
+  printf 'field 48 282 1024 72\ncount 48 537 155 71\n' \
+    >"${SMOKE_REFERENCES}/demo-boxes.txt"
+  # shellcheck disable=SC2329 # The sourced script calls it.
+  smoke::wfield() { [[ "$1" == Demo ]] && { [[ "$2" == 3 ]] && echo 40 || echo 72; }; }
+
+  [[ "$(smoke::demo_box count)" == "88 609 155 71" ]]
+  [[ "$(smoke::demo_box field)" == "88 354 1024 72" ]]
+  run smoke::demo_box list
+  [[ "${status}" -eq 1 ]]
+}
+
+@test "a demo box fails when the record has no demo window" {
+  mkdir -p "${SMOKE_REFERENCES}"
+  printf 'count 48 537 155 71\n' >"${SMOKE_REFERENCES}/demo-boxes.txt"
+  # shellcheck disable=SC2329 # The sourced script calls it.
+  smoke::wfield() { :; }
+
+  run smoke::demo_box count
+
+  [[ "${status}" -eq 1 ]]
+}
+
 @test "the cursor's region at a point is its bounds, from (-1, -1) by 13 x 20" {
   [[ "$(smoke::cursor_region 320 200)" == "319,199,13,20" ]]
 }

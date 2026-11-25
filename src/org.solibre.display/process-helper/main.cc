@@ -10,6 +10,7 @@
 // can take them)
 #include <array>
 #include <cerrno>
+#include <cstddef>
 #include <expected>
 #include <string>
 #include <string_view>
@@ -43,8 +44,10 @@ constexpr solibre::display::LayoutIds kIds{
     {SOLIBRE_IDENTITY_DISPLAY_WORKER_UID, SOLIBRE_IDENTITY_DISPLAY_WORKER_GID},
     {SOLIBRE_IDENTITY_APP_UID, SOLIBRE_IDENTITY_APP_GID}};
 
-// The bundle the two programs are in.
+// The bundle the worker and the test client are in, and the folder of the demo
+// app.
 constexpr std::string_view kDisplayBundle = "org.solibre.display";
+constexpr std::string_view kDemoApp = "demo.app";
 
 // Prints a line and gives the exit status of a failure.
 int Report(std::string_view line) {
@@ -57,14 +60,20 @@ int Fail(std::string_view what, int error) {
 }
 // jscpd:ignore-end
 
-// The two programs the helper starts, as opened files.
-struct Programs {
-  solibre::kit::UniqueFd worker;
-  solibre::kit::UniqueFd client;
+// A program the helper starts: its name, where it is, and whether the helper
+// ends when it cannot be opened.
+struct Wanted {
+  std::string_view name;
+  std::string path;
+  bool required;
 };
 
+// The programs the helper starts, as opened files, in the order of `Program`.
+using Programs = std::array<solibre::kit::UniqueFd, 3>;
+
 // The wait for `seat/` (R8), the programs opened while the privileges that
-// find them remain, or the exit status.
+// find them remain, or the exit status. A demo that cannot be opened is left
+// empty (toolkit-demo R6): the start gives `ENOENT`, and the display goes on.
 std::expected<Programs, int> OpenPrograms() {
   const auto machine =
       solibre::display::OpenFolder(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE);
@@ -85,19 +94,29 @@ std::expected<Programs, int> OpenPrograms() {
   }
   const std::string folder = solibre::display::JoinPath(
       {SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES, kDisplayBundle});
-  auto worker = solibre::display::OpenProgram(
-      solibre::display::JoinPath({folder, solibre::display::kWorkerCommand}));
-  if (!worker) {
-    return std::unexpected(
-        Fail(solibre::display::kWorkerCommand, worker.error()));
+  const std::array<Wanted, 3> wanted{{
+      {solibre::display::kWorkerCommand,
+       solibre::display::JoinPath({folder, solibre::display::kWorkerCommand}),
+       true},
+      {solibre::display::kTestClientCommand,
+       solibre::display::JoinPath(
+           {folder, solibre::display::kTestClientCommand}),
+       true},
+      {solibre::display::kDemoCommand,
+       solibre::display::JoinPath({SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS,
+                                   kDemoApp, solibre::display::kDemoCommand}),
+       false},
+  }};
+  Programs opened;
+  for (std::size_t each = 0; each < wanted.size(); ++each) {
+    auto program = solibre::display::OpenProgram(wanted.at(each).path);
+    if (program) {
+      opened.at(each) = *std::move(program);
+    } else if (wanted.at(each).required) {
+      return std::unexpected(Fail(wanted.at(each).name, program.error()));
+    }
   }
-  auto client = solibre::display::OpenProgram(solibre::display::JoinPath(
-      {folder, solibre::display::kTestClientCommand}));
-  if (!client) {
-    return std::unexpected(
-        Fail(solibre::display::kTestClientCommand, client.error()));
-  }
-  return Programs{*std::move(worker), *std::move(client)};
+  return opened;
 }
 
 // The exit status once `Serve` has returned (R13): a stop removes the socket
@@ -156,8 +175,9 @@ int main() {
       !listening) {
     return Fail("listen", listening.error());
   }
+  auto &[worker, client, demo] = *programs;
   solibre::display::ProcessTable table(
-      std::move(programs->worker), std::move(programs->client),
+      std::move(worker), std::move(client), std::move(demo),
       Ids{kIds.worker.uid, kIds.worker.gid}, Ids{kIds.app.uid, kIds.app.gid},
       SOLIBRE_PATH_VIRTUAL_PROCESSES);
   solibre::display::ProcessService service(table, *std::move(children));

@@ -23,6 +23,7 @@
 #include "core/display_model.h"
 #include "core/pixels.h"
 #include "core/process_queue.h"
+#include "core/startup.h"
 #include "core/windows.h"
 #include "drawing/draw_list.h"
 #include "drawing/theme.h"
@@ -142,9 +143,9 @@ std::expected<void, int> WorkerChannels::StartWorker(AppId app,
   return {};
 }
 
-std::expected<void, int> WorkerChannels::StartTestClient(
-    std::size_t entry, const std::string &title) {
-  return helper_->StartApp(StartsTestClient{entry}, title);
+std::expected<void, int> WorkerChannels::StartApp(std::size_t entry,
+                                                  const StartupEntry &app) {
+  return helper_->StartApp(StartsApp{entry}, app.program, app.title);
 }
 
 void WorkerChannels::CloseChannel(WorkerId worker) {

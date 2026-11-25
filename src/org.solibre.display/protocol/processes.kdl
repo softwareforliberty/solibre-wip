@@ -1,5 +1,5 @@
 // The processes interface: the core and the process helper (seat-helper-split R26).
-interface "processes" version=1 max-size=512 {
+interface "processes" version=2 max-size=512 {
   side "core"
   side "helper"
 
@@ -11,6 +11,10 @@ interface "processes" version=1 max-size=512 {
     value "exited" 0
     value "killed" 1
     value "gone" 2
+  }
+  enum "app-program" {
+    value "test-client" 0
+    value "demo" 1
   }
   struct "process" {
     field "pid" "i32" min=1
@@ -25,7 +29,8 @@ interface "processes" version=1 max-size=512 {
     field "channel" "fd"
   }
   message "start-app" id=3 from="core" {
-    field "title" "string" min=1 max=64
+    field "title" "string" max=64
+    field "program" "enum" of="app-program"
   }
   message "signal" id=4 from="core" {
     field "pid" "i32" min=1

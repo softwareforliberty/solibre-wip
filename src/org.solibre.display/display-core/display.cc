@@ -616,21 +616,21 @@ std::expected<std::unique_ptr<Keymap>, std::string> OpenKeymap(
   return *std::move(keymap);
 }
 
-// The test clients the startup file names (R20): none for a file that is
-// missing, and, with its message printed, for one that is invalid.
-std::vector<std::string> ReadStartup() {
+// The apps the startup file names (R20): none for a file that is missing, and,
+// with its message printed, for one that is invalid.
+std::vector<StartupEntry> ReadStartup() {
   const std::string path = StartupFile();
   const auto text = ReadSmallFile(path, kFileLimit);
   if (!text) {
     PrintError(FileProblemMessage(path, "invalid startup file"));
     return {};
   }
-  auto titles = ReadStartupFile(View(*text));
-  if (!titles) {
-    PrintError(FileProblemMessage(path, titles.error()));
+  auto entries = ReadStartupFile(View(*text));
+  if (!entries) {
+    PrintError(FileProblemMessage(path, entries.error()));
     return {};
   }
-  return *std::move(titles);
+  return *std::move(entries);
 }
 
 // What the process helper's first claim lets the core do (R21): empty
@@ -660,7 +660,7 @@ struct RunInputs {
   double scale = 1;
   KeyboardSettings keyboard;
   ThemeParcel parcel;
-  std::vector<std::string> startup;
+  std::vector<StartupEntry> startup;
 };
 
 // Sets the screen's mode, opens the keyboards and the loop, and runs the

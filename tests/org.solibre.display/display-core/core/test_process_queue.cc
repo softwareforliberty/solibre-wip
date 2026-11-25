@@ -31,7 +31,7 @@ using solibre::display::ProcessPurpose;
 using solibre::display::ProcessQueue;
 using solibre::display::SignalsWorker;
 using solibre::display::StartAppRequest;
-using solibre::display::StartsTestClient;
+using solibre::display::StartsApp;
 using solibre::display::StartsWorker;
 using solibre::display::StartWorkerRequest;
 using solibre::kit::UniqueFd;
@@ -93,10 +93,26 @@ void TestARequestAfterTheClaimIsSentAtOnce() {
   ProcessQueue queue;
   queue.Connected();
   static_cast<void>(queue.Claimed());
-  Expect(queue.Add(StartsTestClient{4}, StartAppRequest{"One"}));
+  Expect(queue.Add(StartsApp{4}, StartAppRequest{"One"}));
   Expect(queue.Waiting() == 1);
   const auto *app = std::get_if<StartAppRequest>(&queue.Newest().request);
   Expect(app != nullptr && app->title == "One");
+}
+
+// Covers: toolkit-demo R6
+void TestAnAppRequestKeepsItsProgramAndItsTitle() {
+  ProcessQueue queue;
+  queue.Connected();
+  static_cast<void>(queue.Claimed());
+  Expect(queue.Add(
+      StartsApp{0},
+      StartAppRequest{
+          "", solibre::display::protocol::processes::AppProgram::kDemo}));
+  const auto *app = std::get_if<StartAppRequest>(&queue.Newest().request);
+  Expect(app != nullptr && app->title.empty());
+  Expect(app != nullptr &&
+         app->program ==
+             solibre::display::protocol::processes::AppProgram::kDemo);
 }
 
 void TestRepliesAreMatchedToRequestsInTheOrderTheyWereSent() {
@@ -104,14 +120,13 @@ void TestRepliesAreMatchedToRequestsInTheOrderTheyWereSent() {
   queue.Connected();
   static_cast<void>(queue.Claimed());
   Expect(queue.Add(StartsWorker{4}, StartWorkerRequest{Open(), Open()}));
-  Expect(queue.Add(StartsTestClient{2}, StartAppRequest{"One"}));
+  Expect(queue.Add(StartsApp{2}, StartAppRequest{"One"}));
   Expect(queue.Add(SignalsWorker{9},
                    solibre::display::protocol::processes::Signal{5, 15}));
   const auto first = queue.Answered();
   Expect(first.has_value() && WorkerOf(*first) == 4);
   const auto second = queue.Answered();
-  Expect(second.has_value() &&
-         std::holds_alternative<StartsTestClient>(*second));
+  Expect(second.has_value() && std::holds_alternative<StartsApp>(*second));
   const auto third = queue.Answered();
   Expect(third.has_value() && std::holds_alternative<SignalsWorker>(*third));
   Expect(queue.Waiting() == 0);
@@ -185,6 +200,7 @@ void TestALostConnectionHoldsRequestsAgainUntilTheNextClaim() {
 int main() {
   TestARequestIsHeldUntilTheClaimIsAnswered();
   TestARequestAfterTheClaimIsSentAtOnce();
+  TestAnAppRequestKeepsItsProgramAndItsTitle();
   TestRepliesAreMatchedToRequestsInTheOrderTheyWereSent();
   TestAnAnswerClosesTheRequestsDescriptors();
   TestALostConnectionPutsTheSentRequestsBackInFrontInOrder();

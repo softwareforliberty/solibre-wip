@@ -40,7 +40,8 @@ std::expected<Outgoing, EncodeError> Encoded(const ProcessRequest &request) {
           return processes::Encode(
               processes::StartWorkerOut{sent.app.Get(), sent.channel.Get()});
         } else if constexpr (std::is_same_v<Request, StartAppRequest>) {
-          return processes::Encode(processes::StartApp{sent.title});
+          return processes::Encode(
+              processes::StartApp{sent.title, sent.program});
         } else {
           return processes::Encode(sent);
         }
@@ -145,11 +146,12 @@ void ProcessClient::Signal(const ProcessPurpose &purpose,
 }
 
 std::expected<void, int> ProcessClient::StartApp(const ProcessPurpose &purpose,
+                                                 processes::AppProgram program,
                                                  const std::string &title) {
-  if (!processes::Encode(processes::StartApp{title})) {
+  if (!processes::Encode(processes::StartApp{title, program})) {
     return std::unexpected(EINVAL);
   }
-  if (queue_.Add(purpose, StartAppRequest{title})) {
+  if (queue_.Add(purpose, StartAppRequest{title, program})) {
     SendNewest();
   }
   return {};

@@ -273,15 +273,20 @@ std::optional<siginfo_t> ChildChange(pid_t child) {
   return std::nullopt;
 }
 
+// The name each program is started under, by `Program`.
+constexpr std::array<std::string_view, 3> kNames{
+    kWorkerCommand, kTestClientCommand, kDemoCommand};
+
 }  // namespace
 
 ProcessTable::ProcessTable(kit::UniqueFd worker_program,
-                           kit::UniqueFd test_client_program, Ids worker,
-                           Ids app, std::string_view processes_folder,
+                           kit::UniqueFd test_client_program,
+                           kit::UniqueFd demo_program, Ids worker, Ids app,
+                           std::string_view processes_folder,
                            PidfdOpener open_pidfd, EveryoneEnder end_everyone,
                            std::chrono::milliseconds sweep_time)
-    : worker_program_(std::move(worker_program)),
-      test_client_program_(std::move(test_client_program)),
+    : programs_{std::move(worker_program), std::move(test_client_program),
+                std::move(demo_program)},
       worker_(worker),
       app_(app),
       processes_folder_(processes_folder),
@@ -338,13 +343,14 @@ std::expected<std::int32_t, int> ProcessTable::Start(
   if (fds.size() > kMostDescriptors) {
     return std::unexpected(EINVAL);
   }
-  const bool is_worker = program == Program::kWorker;
-  const Ids ids = is_worker ? worker_ : app_;
-  const int image =
-      is_worker ? worker_program_.Get() : test_client_program_.Get();
+  const kit::UniqueFd &image = programs_.at(static_cast<std::size_t>(program));
+  if (!image.Valid()) {
+    return std::unexpected(ENOENT);
+  }
+  const Ids ids = program == Program::kWorker ? worker_ : app_;
   // Everything the child needs is made before the fork, which leaves it
   // nothing to allocate.
-  std::string name(is_worker ? kWorkerCommand : kTestClientCommand);
+  std::string name(kNames.at(static_cast<std::size_t>(program)));
   std::string text(argument);
   const std::array<char *, 3> argv{
       name.data(), text.empty() ? nullptr : text.data(), nullptr};
@@ -360,7 +366,7 @@ std::expected<std::int32_t, int> ProcessTable::Start(
     return std::unexpected(errno);
   }
   if (pid == 0) {
-    RunChild(image, ids, fds, ends, argv.data(), envp.data());
+    RunChild(image.Get(), ids, fds, ends, argv.data(), envp.data());
   }
   gate_read.Reset();
   return Adopt(pid, std::move(gate_write), ids.uid);

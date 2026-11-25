@@ -56,9 +56,12 @@ sheenbidi_pin=vendor/libraries/io.github.tehreer.sheenbidi/src/.get-version
 xkbdata_pin=vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
 
 # The libraries that are built on one another's digests. gui-check, built on
-# all of them from objects that follow their digests, is not among them.
-chain=(udev freetype libevdev mtdev xkbcommon harfbuzz libinput libunibreak
-  sheenbidi)
+# all of them from objects that follow their digests, is not among them, nor
+# are libunibreak and SheenBidi, which are built on no other library: the
+# worker's objects follow their digests, and a chain stamp the build remade
+# after those objects (harfbuzz, linking while they compile) would make every
+# one look out of date.
+chain=(udev freetype libevdev mtdev xkbcommon harfbuzz libinput)
 
 identities=build/obj/include/solibre/identities.h
 # The KDL parser's, the service kit's, the config library's and the display's
@@ -380,7 +383,7 @@ probe() {
   [[ "$(probe src/org.solibre.display/process-helper/sys/service.cc)" == "process-helper " ]]
   [[ "$(probe src/org.solibre.display/helper-common/sys/serve.cc)" == "device-helper process-helper " ]]
   [[ "$(probe src/org.solibre.display/helper-common/core/lines.cc)" == "device-helper process-helper " ]]
-  [[ "$(probe src/org.solibre.display/shared/transport.cc)" == "device-helper display-core display-worker process-helper test-client " ]]
+  [[ "$(probe src/org.solibre.display/shared/transport.cc)" == "demo device-helper display-core display-worker process-helper test-client toolkit " ]]
 }
 
 # Covers: scene-workers R58
@@ -396,17 +399,17 @@ probe() {
   [[ "$(probe src/org.solibre.display/protocol/devices.kdl)" == "device-helper display-core " ]]
   [[ "$(probe src/org.solibre.display/protocol/processes.kdl)" == "display-core process-helper " ]]
   [[ "$(probe src/org.solibre.display/protocol/worker.kdl)" == "display-core display-worker " ]]
-  [[ "$(probe src/org.solibre.display/protocol/app.kdl)" == "display-worker test-client " ]]
+  [[ "$(probe src/org.solibre.display/protocol/app.kdl)" == "demo display-worker test-client toolkit " ]]
 }
 
 # Covers: scene-workers R58
 @test "the generator's own sources remake every program that includes a codec" {
-  [[ "$(probe tools/protogen/render.py)" == "device-helper display-core display-worker process-helper test-client " ]]
+  [[ "$(probe tools/protogen/render.py)" == "demo device-helper display-core display-worker process-helper test-client toolkit " ]]
 }
 
 # Covers: scene-workers R58
 @test "a shared source remakes the programs that link it, and a drawing source those that draw" {
-  [[ "$(probe src/org.solibre.display/shared/runtime_layout.cc)" == "device-helper display-core display-worker process-helper test-client " ]]
+  [[ "$(probe src/org.solibre.display/shared/runtime_layout.cc)" == "demo device-helper display-core display-worker process-helper test-client toolkit " ]]
   [[ "$(probe src/org.solibre.display/drawing/geometry.cc)" == "display-core display-worker " ]]
 }
 
@@ -555,10 +558,13 @@ image_remade() {
 # Covers: toolkit-demo R62
 @test "a source of the toolkit, its version script or a unit it compiles remakes the toolkit and the demo, which links it, and its manifest remakes neither" {
   for file in src/org.solibre.toolkit/core/rows.cc src/org.solibre.toolkit/api/widget.cc \
-    src/org.solibre.toolkit/sys/steady_clock.cc src/org.solibre.toolkit/toolkit.map \
-    src/org.solibre.display/scene/rules.cc src/org.solibre.display/shared/sealed.cc; do
+    src/org.solibre.toolkit/sys/steady_clock.cc src/org.solibre.toolkit/toolkit.map; do
     [[ "$(probe "${file}")" == "demo toolkit " ]]
   done
+  # The toolkit also compiles the scene rules and the sealed buffers, which the
+  # worker (and, for the buffers, the core and the test client) build too.
+  [[ "$(probe src/org.solibre.display/scene/rules.cc)" == "demo display-worker toolkit " ]]
+  [[ "$(probe src/org.solibre.display/shared/sealed.cc)" == "demo display-core display-worker test-client toolkit " ]]
   [[ "$(probe src/org.solibre.toolkit/manifest.kdl)" == "" ]]
 }
 

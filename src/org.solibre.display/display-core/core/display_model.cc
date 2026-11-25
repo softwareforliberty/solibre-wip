@@ -30,6 +30,7 @@
 #include "router.h"
 #include "scene.h"
 #include "session.h"
+#include "startup.h"
 #include "window_record.h"
 #include "windows.h"
 #include "workers.h"
@@ -101,20 +102,20 @@ void DisplayModel::EndApp(AppId app) {
   output_->CloseApp(app);
 }
 
-void DisplayModel::SetStartup(std::vector<std::string> titles) {
-  startup_ = StartupQueue(std::move(titles));
+void DisplayModel::SetStartup(std::vector<StartupEntry> entries) {
+  startup_ = StartupQueue(std::move(entries));
 }
 
 void DisplayModel::OnProcessReply(const ProcessPurpose &purpose,
                                   const processes::Reply &reply, Millis now) {
   now_ = now;
-  if (const auto *client = std::get_if<StartsTestClient>(&purpose)) {
-    const std::string *title = startup_.Title(client->entry);
+  if (const auto *started = std::get_if<StartsApp>(&purpose)) {
+    const StartupEntry *app = startup_.At(started->entry);
     if (reply.status == processes::ReplyStatus::kOk) {
       client_pids_.insert(static_cast<std::int32_t>(reply.value));
-    } else if (title != nullptr) {
-      output_->Print(CannotStartTestClientMessage(
-          *title, output_->Reason(static_cast<int>(reply.value))));
+    } else if (app != nullptr) {
+      output_->Print(CannotStartAppMessage(
+          *app, output_->Reason(static_cast<int>(reply.value))));
     }
     return;
   }
@@ -695,11 +696,10 @@ void DisplayModel::CloseWindow(const WindowKey &key, Millis now) {
 void DisplayModel::OnTime(Millis now) {
   now_ = now;
   if (const auto entry = startup_.Next(now)) {
-    if (const auto started =
-            output_->StartTestClient(entry->index, entry->title);
+    if (const auto started = output_->StartApp(entry->index, entry->entry);
         !started) {
-      output_->Print(CannotStartTestClientMessage(
-          entry->title, output_->Reason(started.error())));
+      output_->Print(CannotStartAppMessage(entry->entry,
+                                           output_->Reason(started.error())));
     }
   }
   RemoveUnansweredCloses(now);

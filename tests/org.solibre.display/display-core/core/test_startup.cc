@@ -1,11 +1,12 @@
-// Covers: scene-workers R20
+// Covers: scene-workers R20; toolkit-demo R5
 //
-// The startup file's nodes and the order and times the test clients start in.
+// The startup file's nodes and the order and times the apps start in.
 #include "core/startup.h"
 
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "../../../support/check.h"
@@ -15,9 +16,24 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::AppProgram;
 using solibre::display::ReadStartupFile;
+using solibre::display::StartupEntry;
 using solibre::display::StartupQueue;
 using solibre::testing::Expect;
+
+StartupEntry Client(std::string title) {
+  return StartupEntry{AppProgram::kTestClient, std::move(title)};
+}
+
+std::vector<StartupEntry> Clients(std::vector<std::string> titles) {
+  std::vector<StartupEntry> entries;
+  entries.reserve(titles.size());
+  for (std::string &title : titles) {
+    entries.push_back(Client(std::move(title)));
+  }
+  return entries;
+}
 
 std::string Problem(std::string_view text) {
   const auto read = ReadStartupFile(text);
@@ -25,11 +41,12 @@ std::string Problem(std::string_view text) {
   return read ? std::string() : read.error();
 }
 
-void TestTheQueueKnowsTheTitleOfEachEntry() {
-  const StartupQueue queue({"One", "Two"});
-  Expect(queue.Title(0) != nullptr && *queue.Title(0) == "One");
-  Expect(queue.Title(1) != nullptr && *queue.Title(1) == "Two");
-  Expect(queue.Title(2) == nullptr);
+void TestTheQueueKnowsEachEntry() {
+  const StartupQueue queue(Clients({"One", "Two"}));
+  Expect(queue.At(0) != nullptr && queue.At(0)->title == "One");
+  Expect(queue.At(0)->program == AppProgram::kTestClient);
+  Expect(queue.At(1) != nullptr && queue.At(1)->title == "Two");
+  Expect(queue.At(2) == nullptr);
 }
 
 void TestAMissingFileNamesNoClient() {
@@ -46,7 +63,50 @@ void TestEachNodeNamesAClientInOrder() {
   const auto read =
       ReadStartupFile("test-client \"One\"\ntest-client \"Two\"\n");
   Expect(read.has_value());
-  Expect(read && *read == std::vector<std::string>{"One", "Two"});
+  Expect(read && read->size() == 2 && read->at(0).title == "One" &&
+         read->at(1).title == "Two");
+  Expect(read && read->at(0).program == AppProgram::kTestClient);
+}
+
+void TestTheDemoNodeNamesTheDemoWithNoTitle() {
+  const auto read = ReadStartupFile("app \"org.solibre.demo\"\n");
+  Expect(read.has_value() && read->size() == 1);
+  Expect(read && read->at(0).program == AppProgram::kDemo);
+  Expect(read && read->at(0).title.empty());
+}
+
+void TestTheDemoMayFollowOrPrecedeTestClientsInOrder() {
+  const auto read = ReadStartupFile(
+      "test-client \"One\"\napp \"org.solibre.demo\"\ntest-client \"Two\"\n");
+  Expect(read.has_value() && read->size() == 3);
+  Expect(read && read->at(0).program == AppProgram::kTestClient);
+  Expect(read && read->at(1).program == AppProgram::kDemo);
+  Expect(read && read->at(2).title == "Two");
+}
+
+void TestTheDemoNodeIsTakenOnceAndCountsInTheEightNodes() {
+  const std::string invalid = "invalid startup file";
+  Expect(Problem("app \"org.solibre.demo\"\napp \"org.solibre.demo\"\n") ==
+         invalid);
+  std::string text = "app \"org.solibre.demo\"\n";
+  for (int index = 0; index < 7; ++index) {
+    text += "test-client \"t\"\n";
+  }
+  Expect(ReadStartupFile(text).has_value());
+  Expect(Problem(text + "test-client \"t\"\n") == invalid);
+}
+
+void TestAnAppNodeWithAnyOtherShapeMakesTheFileInvalid() {
+  const std::string invalid = "invalid startup file";
+  Expect(Problem("app \"org.solibre.other\"") == invalid);
+  Expect(Problem("app \"\"") == invalid);
+  Expect(Problem("app") == invalid);
+  Expect(Problem(R"(app "org.solibre.demo" "x")") == invalid);
+  Expect(Problem(R"(app "org.solibre.demo" key="b")") == invalid);
+  Expect(Problem("app \"org.solibre.demo\" {\n}") == invalid);
+  Expect(Problem("app (t)\"org.solibre.demo\"") == invalid);
+  Expect(Problem("(t)app \"org.solibre.demo\"") == invalid);
+  Expect(Problem("app 5") == invalid);
 }
 
 void TestATitleOfOneToSixtyFourBytesIsTaken() {
@@ -87,35 +147,36 @@ void TestATextThatIsNotKdlGivesTheParsersMessage() {
 }
 
 void TestTheFirstClientStartsAtOnceAndEachNextWhenTheLastShowsAWindow() {
-  StartupQueue queue({"A", "B", "C"});
+  StartupQueue queue(Clients({"A", "B", "C"}));
   const auto first = queue.Next(100);
-  Expect(first.has_value() && first->index == 0 && first->title == "A");
+  Expect(first.has_value() && first->index == 0 && first->entry.title == "A");
   Expect(!queue.Next(101).has_value());
   Expect(queue.NextDeadline() == 5100);
   queue.FirstWindowShown();
   const auto second = queue.Next(200);
-  Expect(second.has_value() && second->index == 1 && second->title == "B");
+  Expect(second.has_value() && second->index == 1 &&
+         second->entry.title == "B");
   Expect(!queue.Next(201).has_value());
 }
 
 void TestAClientThatShowsNoWindowIsFollowedAfterFiveSeconds() {
-  StartupQueue queue({"A", "B"});
+  StartupQueue queue(Clients({"A", "B"}));
   Expect(queue.Next(0).has_value());
   Expect(!queue.Next(4999).has_value());
   const auto second = queue.Next(5000);
-  Expect(second.has_value() && second->title == "B");
+  Expect(second.has_value() && second->entry.title == "B");
   // Nothing is left, so no time is waited for.
   Expect(!queue.NextDeadline().has_value());
   Expect(!queue.Next(99999).has_value());
 }
 
 void TestNoDeadlineBeforeTheFirstStartOrOnceTheLastShowedAWindow() {
-  StartupQueue queue({"A", "B"});
+  StartupQueue queue(Clients({"A", "B"}));
   Expect(!queue.NextDeadline().has_value());
   Expect(queue.Next(0).has_value());
   queue.FirstWindowShown();
   Expect(!queue.NextDeadline().has_value());
-  StartupQueue none(std::vector<std::string>{});
+  StartupQueue none(std::vector<StartupEntry>{});
   Expect(!none.Next(0).has_value());
 }
 
@@ -123,10 +184,14 @@ void TestNoDeadlineBeforeTheFirstStartOrOnceTheLastShowedAWindow() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestTheQueueKnowsTheTitleOfEachEntry();
+  TestTheQueueKnowsEachEntry();
   TestAMissingFileNamesNoClient();
   TestAnEmptyFileNamesNoClient();
   TestEachNodeNamesAClientInOrder();
+  TestTheDemoNodeNamesTheDemoWithNoTitle();
+  TestTheDemoMayFollowOrPrecedeTestClientsInOrder();
+  TestTheDemoNodeIsTakenOnceAndCountsInTheEightNodes();
+  TestAnAppNodeWithAnyOtherShapeMakesTheFileInvalid();
   TestATitleOfOneToSixtyFourBytesIsTaken();
   TestEightClientsAreTheMost();
   TestAnythingElseMakesTheFileInvalid();

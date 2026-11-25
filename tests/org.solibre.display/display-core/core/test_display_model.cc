@@ -31,6 +31,7 @@
 #include "core/process_queue.h"
 #include "core/scene.h"
 #include "core/session.h"
+#include "core/startup.h"
 #include "core/windows.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
@@ -44,6 +45,7 @@
 namespace {
 
 using solibre::display::AppId;
+using solibre::display::AppProgram;
 using solibre::display::Button;
 using solibre::display::CoreMessage;
 using solibre::display::CoreOutput;
@@ -60,8 +62,9 @@ using solibre::display::PointerButton;
 using solibre::display::ProcessPurpose;
 using solibre::display::ScreenGeometry;
 using solibre::display::SignalsWorker;
-using solibre::display::StartsTestClient;
+using solibre::display::StartsApp;
 using solibre::display::StartsWorker;
+using solibre::display::StartupEntry;
 using solibre::display::WindowKey;
 using solibre::display::WorkerEndedMessage;
 using solibre::display::WorkerId;
@@ -102,12 +105,13 @@ class FakeOutput final : public CoreOutput {
                const processes::Signal &signal) override {
     requests.push_back({purpose, signal});
   }
-  std::expected<void, int> StartTestClient(std::size_t entry,
-                                           const std::string &title) override {
+  std::expected<void, int> StartApp(std::size_t entry,
+                                    const StartupEntry &app) override {
     if (fail_client != 0) {
       return std::unexpected(fail_client);
     }
-    clients.emplace_back(entry, title);
+    clients.emplace_back(entry, app.title);
+    programs.push_back(app.program);
     return {};
   }
   void CloseApp(AppId app) override { closed.push_back(app); }
@@ -162,6 +166,7 @@ class FakeOutput final : public CoreOutput {
   bool fail_start = false;
   int fail_client = 0;
   std::vector<std::pair<std::size_t, std::string>> clients;
+  std::vector<AppProgram> programs;
 };
 
 // A mapping that says when it is let go.
@@ -457,9 +462,59 @@ void TestTheThemeCarriesTheVariantTheCardIsIn() {
 
 using Started = std::vector<std::pair<std::size_t, std::string>>;
 
+// The test clients of these titles, as a startup file names them.
+std::vector<StartupEntry> Clients(std::vector<std::string> titles) {
+  std::vector<StartupEntry> entries;
+  entries.reserve(titles.size());
+  for (std::string &title : titles) {
+    entries.push_back(StartupEntry{AppProgram::kTestClient, std::move(title)});
+  }
+  return entries;
+}
+
+// Covers: toolkit-demo R5, R6
+void TestTheDemoIsStartedWithItsProgramCarriedNotItsTitle() {
+  Rig rig;
+  rig.model.SetStartup({StartupEntry{AppProgram::kDemo, ""},
+                        StartupEntry{AppProgram::kTestClient, "demo"}});
+  rig.model.OnTime(0);
+  CHECK(rig.output.programs == std::vector<AppProgram>{AppProgram::kDemo});
+  rig.model.OnTime(5000);
+  CHECK(rig.output.programs ==
+        (std::vector<AppProgram>{AppProgram::kDemo, AppProgram::kTestClient}));
+  CHECK(rig.output.clients == (Started{{0, ""}, {1, "demo"}}));
+}
+
+// Covers: toolkit-demo R5, Messages
+void TestAFailedDemoStartPrintsTheDemosLineNotTheTestClients() {
+  Rig rig;
+  rig.output.fail_client = 2;
+  rig.model.SetStartup({StartupEntry{AppProgram::kDemo, ""}});
+  rig.model.OnTime(0);
+  CHECK(
+      rig.output.printed ==
+      std::vector<std::string>{"display-core: cannot start the demo: error 2"});
+}
+
+// Covers: toolkit-demo R5, Messages
+void TestAnErrorReplyForTheDemoPrintsTheDemosLine() {
+  Rig rig;
+  rig.model.SetStartup({StartupEntry{AppProgram::kDemo, ""}});
+  rig.model.OnTime(0);
+  rig.model.OnProcessReply(
+      StartsApp{0}, processes::Reply{processes::ReplyStatus::kError, 2}, 0);
+  CHECK(
+      rig.output.printed ==
+      std::vector<std::string>{"display-core: cannot start the demo: error 2"});
+  // The demo that started is held as an app is.
+  rig.model.OnProcessReply(
+      StartsApp{0}, processes::Reply{processes::ReplyStatus::kOk, 701}, 0);
+  CHECK(rig.model.HeldProcesses().apps.size() == 1);
+}
+
 void TestTheFirstTestClientStartsAtOnce() {
   Rig rig;
-  rig.model.SetStartup({"One", "Two"});
+  rig.model.SetStartup(Clients({"One", "Two"}));
   CHECK(rig.output.clients.empty());
   rig.model.OnTime(100);
   CHECK(rig.output.clients == (Started{{0, "One"}}));
@@ -469,7 +524,7 @@ void TestTheFirstTestClientStartsAtOnce() {
 
 void TestTheNextTestClientStartsWhenTheFirstOnesWindowIsShown() {
   Rig rig;
-  rig.model.SetStartup({"One", "Two"});
+  rig.model.SetStartup(Clients({"One", "Two"}));
   rig.model.OnTime(0);
   const WorkerId id = rig.Connect(5);
   rig.Open(id, 1, 40);
@@ -479,7 +534,7 @@ void TestTheNextTestClientStartsWhenTheFirstOnesWindowIsShown() {
 
 void TestTheNextTestClientStartsFiveSecondsAfterTheLastWhenNoWindowCame() {
   Rig rig;
-  rig.model.SetStartup({"One", "Two"});
+  rig.model.SetStartup(Clients({"One", "Two"}));
   rig.model.OnTime(1000);
   CHECK(rig.model.NextDeadline() == std::optional<std::int64_t>(6000));
   rig.model.OnTime(5999);
@@ -492,7 +547,7 @@ void TestTheNextTestClientStartsFiveSecondsAfterTheLastWhenNoWindowCame() {
 void TestAFailureToStartATestClientIsPrintedAndTheNextOneStillStarts() {
   Rig rig;
   rig.output.fail_client = 11;
-  rig.model.SetStartup({"One", "Two"});
+  rig.model.SetStartup(Clients({"One", "Two"}));
   rig.model.OnTime(0);
   CHECK(rig.output.printed ==
         std::vector<std::string>{
@@ -504,22 +559,19 @@ void TestAFailureToStartATestClientIsPrintedAndTheNextOneStillStarts() {
 
 void TestAnErrorReplyForATestClientIsPrintedWithItsTitle() {
   Rig rig;
-  rig.model.SetStartup({"One", "Two"});
+  rig.model.SetStartup(Clients({"One", "Two"}));
   rig.model.OnTime(0);
-  rig.model.OnProcessReply(StartsTestClient{0},
-                           processes::Reply{processes::ReplyStatus::kOk, 700},
-                           0);
+  rig.model.OnProcessReply(
+      StartsApp{0}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
   CHECK(rig.output.printed.empty());
-  rig.model.OnProcessReply(StartsTestClient{0},
-                           processes::Reply{processes::ReplyStatus::kError, 13},
-                           0);
+  rig.model.OnProcessReply(
+      StartsApp{0}, processes::Reply{processes::ReplyStatus::kError, 13}, 0);
   CHECK(rig.output.printed ==
         std::vector<std::string>{
             "display-core: cannot start the test client \"One\": error 13"});
   // A reply for an entry the file doesn't have prints nothing.
-  rig.model.OnProcessReply(StartsTestClient{9},
-                           processes::Reply{processes::ReplyStatus::kError, 13},
-                           0);
+  rig.model.OnProcessReply(
+      StartsApp{9}, processes::Reply{processes::ReplyStatus::kError, 13}, 0);
   CHECK(rig.output.printed.size() == 1);
 }
 
@@ -1664,13 +1716,12 @@ void TestTheRecordIsInDevicePixelsAtScaleTwo() {
 
 void TestAHeldProcessIsAWorkerWithAPidOrATestClientNotYetEnded() {
   Rig rig;
-  rig.model.SetStartup({"One", "Two"});
+  rig.model.SetStartup(Clients({"One", "Two"}));
   rig.model.OnTime(0);
   CHECK(rig.model.HeldProcesses().workers.empty());
   CHECK(rig.model.HeldProcesses().apps.empty());
-  rig.model.OnProcessReply(StartsTestClient{0},
-                           processes::Reply{processes::ReplyStatus::kOk, 700},
-                           0);
+  rig.model.OnProcessReply(
+      StartsApp{0}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
   const WorkerId id = rig.Connect(5);
   const auto held = rig.model.HeldProcesses();
   CHECK(held.workers.size() == 1);
@@ -1688,21 +1739,19 @@ void TestAWorkerWithNoPidYetIsNotHeld() {
 
 void TestATestClientThatFailedToStartIsNotHeld() {
   Rig rig;
-  rig.model.SetStartup({"One"});
+  rig.model.SetStartup(Clients({"One"}));
   rig.model.OnTime(0);
-  rig.model.OnProcessReply(StartsTestClient{0},
-                           processes::Reply{processes::ReplyStatus::kError, 13},
-                           0);
+  rig.model.OnProcessReply(
+      StartsApp{0}, processes::Reply{processes::ReplyStatus::kError, 13}, 0);
   CHECK(rig.model.HeldProcesses().apps.empty());
 }
 
 void TestATestClientIsHeldUntilItsEnded() {
   Rig rig;
-  rig.model.SetStartup({"One"});
+  rig.model.SetStartup(Clients({"One"}));
   rig.model.OnTime(0);
-  rig.model.OnProcessReply(StartsTestClient{0},
-                           processes::Reply{processes::ReplyStatus::kOk, 700},
-                           0);
+  rig.model.OnProcessReply(
+      StartsApp{0}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
   rig.model.OnEnded(processes::Ended{700, processes::EndedHow::kExited, 0}, 5);
   CHECK(rig.model.HeldProcesses().apps.empty());
 }
@@ -1771,6 +1820,9 @@ int main() {
   TestTheHelpersErrorReplyClosesTheAppToo();
   TestTheOpeningMessagesAreOneSendWithOneSync();
   TestTheThemeCarriesTheVariantTheCardIsIn();
+  TestTheDemoIsStartedWithItsProgramCarriedNotItsTitle();
+  TestAFailedDemoStartPrintsTheDemosLineNotTheTestClients();
+  TestAnErrorReplyForTheDemoPrintsTheDemosLine();
   TestTheFirstTestClientStartsAtOnce();
   TestTheNextTestClientStartsWhenTheFirstOnesWindowIsShown();
   TestTheNextTestClientStartsFiveSecondsAfterTheLastWhenNoWindowCame();

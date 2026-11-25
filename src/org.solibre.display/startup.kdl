@@ -1,2 +1,2 @@
-// The test clients the display core starts, in order (scene-workers R20).
-test-client "Solibre"
+// The apps the display core starts, in order (scene-workers R20; toolkit-demo R5).
+app "org.solibre.demo"

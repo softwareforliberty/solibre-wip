@@ -54,7 +54,7 @@ processes::Claim ClaimOf(std::int32_t worker) {
 
 // The core's `hello`, and then its claim, which the session wants first.
 void Greet(Fixture &fixture) {
-  static_cast<void>(fixture.session.Receive(processes::Hello{1, 1}));
+  static_cast<void>(fixture.session.Receive(processes::Hello{2, 2}));
 }
 
 ProcessStep Claim(Fixture &fixture, processes::Claim claim = EmptyClaim()) {
@@ -114,7 +114,7 @@ void TestACommonVersionIsAgreedAndNoCommonVersionEndsTheConnection() {
   CHECK(step.send.empty());
   CHECK(!step.end);
   Fixture disagreed;
-  ExpectEnds(disagreed.session.Receive(processes::Hello{2, 3}));
+  ExpectEnds(disagreed.session.Receive(processes::Hello{3, 4}));
 }
 
 void TestAFirstMessageThatIsNotHelloEndsTheConnection() {
@@ -125,7 +125,7 @@ void TestAFirstMessageThatIsNotHelloEndsTheConnection() {
 void TestASecondHelloEndsTheConnection() {
   Fixture fixture;
   Greet(fixture);
-  ExpectEnds(fixture.session.Receive(processes::Hello{1, 1}));
+  ExpectEnds(fixture.session.Receive(processes::Hello{2, 2}));
 }
 
 void TestTheFirstRequestMustBeAClaim() {

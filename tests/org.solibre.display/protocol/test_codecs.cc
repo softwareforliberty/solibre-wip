@@ -235,7 +235,7 @@ struct Devices : CoreAndHelper {
 void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMinVersion == 1 && devices::kMaxVersion == 1);
   EXPECT(devices::kMaxSize == 512);
-  EXPECT(processes::kMinVersion == 1 && processes::kMaxVersion == 1);
+  EXPECT(processes::kMinVersion == 2 && processes::kMaxVersion == 2);
   EXPECT(processes::kMaxSize == 512);
   EXPECT(worker::kMinVersion == 2 && worker::kMaxVersion == 2);
   EXPECT(app::kMinVersion == 2 && app::kMaxVersion == 2);
@@ -268,7 +268,7 @@ struct Processes : CoreAndHelper {
   static constexpr const char *kName = "processes";
   using Hello = processes::Hello;
   static constexpr std::size_t kMaxSize = processes::kMaxSize;
-  static constexpr int kVersion = 1;
+  static constexpr int kVersion = 2;
   static auto DecodeFirst(Incoming &&incoming) {
     return processes::DecodeFromCore(std::move(incoming));
   }
@@ -280,13 +280,16 @@ struct Processes : CoreAndHelper {
   }
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
-    all.push_back(Make(0, processes::Hello{1, 1}));
+    all.push_back(Make(0, processes::Hello{2, 2}));
     all.push_back(
         Make(0, processes::Claim{{{4321}, {55}}, {{77}, {2147483647}}}));
     all.push_back(Make(0, processes::StartWorkerOut{fds->Next(), fds->Next()}));
-    all.push_back(Make(0, processes::StartApp{"Solibre"}));
+    all.push_back(Make(
+        0, processes::StartApp{"Solibre", processes::AppProgram::kTestClient}));
+    all.push_back(
+        Make(0, processes::StartApp{"", processes::AppProgram::kDemo}));
     all.push_back(Make(0, processes::Signal{4321, 15}));
-    all.push_back(Make(1, processes::Hello{1, 1}));
+    all.push_back(Make(1, processes::Hello{2, 2}));
     all.push_back(
         Make(1, processes::Reply{processes::ReplyStatus::kError, 0x10000D}));
     all.push_back(
@@ -319,12 +322,16 @@ void TestProcessesLimits() {
   processes::Claim zero_app = ClaimOf(2, 5);
   zero_app.apps.back().pid = 0;
   EXPECT(!Allowed<Processes>(zero_app));
-  processes::StartApp start{Text(64)};
+  processes::StartApp start{Text(64), processes::AppProgram::kTestClient};
   EXPECT(Allowed<Processes>(start));
   start.title = Text(65);
   EXPECT(!Allowed<Processes>(start));
+  // The title may be empty: whether it may be is the helper's rule for the
+  // program (toolkit-demo R6).
   start.title.clear();
-  EXPECT(!Allowed<Processes>(start));
+  EXPECT(Allowed<Processes>(start));
+  start.program = processes::AppProgram::kDemo;
+  EXPECT(Allowed<Processes>(start));
   EXPECT(Allowed<Processes>(processes::Signal{1, 1}));
   EXPECT(Allowed<Processes>(processes::Signal{2147483647, 64}));
   EXPECT(!Allowed<Processes>(processes::Signal{0, 15}));
@@ -1171,7 +1178,8 @@ int main() {
   CheckText<Devices>(
       [](const std::string &text) { return Encode(devices::Open{0, text}); });
   CheckText<Processes>([](const std::string &text) {
-    return Encode(processes::StartApp{text});
+    return Encode(
+        processes::StartApp{text, processes::AppProgram::kTestClient});
   });
   CheckText<Worker>([](const std::string &text) {
     return Encode(worker::Window{1, text, kSmallestWindow, kSmallestWindow});

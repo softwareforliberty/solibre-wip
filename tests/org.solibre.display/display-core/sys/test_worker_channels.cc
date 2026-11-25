@@ -38,6 +38,7 @@
 #include "core/display_model.h"
 #include "core/pixels.h"
 #include "core/process_queue.h"
+#include "core/startup.h"
 #include "core/windows.h"
 #include "kit/event_loop.h"
 #include "kit/unique_fd.h"
@@ -51,6 +52,7 @@
 namespace {
 
 using solibre::display::AppId;
+using solibre::display::AppProgram;
 using solibre::display::CoreMessage;
 using solibre::display::MakeSealed;
 using solibre::display::MakeThemeParcel;
@@ -58,8 +60,9 @@ using solibre::display::PixelSize;
 using solibre::display::ProcessPurpose;
 using solibre::display::ProcessRequests;
 using solibre::display::SignalsWorker;
-using solibre::display::StartsTestClient;
+using solibre::display::StartsApp;
 using solibre::display::StartsWorker;
+using solibre::display::StartupEntry;
 using solibre::display::WorkerChannels;
 using solibre::display::WorkerEvents;
 using solibre::display::WorkerId;
@@ -87,16 +90,19 @@ class FakeHelper final : public ProcessRequests {
   }
 
   std::expected<void, int> StartApp(const ProcessPurpose &purpose,
+                                    AppProgram program,
                                     const std::string &title) override {
     if (refuse != 0) {
       return std::unexpected(refuse);
     }
     started_apps.emplace_back(purpose, title);
+    started_programs.push_back(program);
     return {};
   }
 
   int refuse = 0;
   std::vector<std::pair<ProcessPurpose, std::string>> started_apps;
+  std::vector<AppProgram> started_programs;
   std::vector<ProcessPurpose> purposes;
   std::vector<UniqueFd> apps;
   std::vector<UniqueFd> channels;
@@ -583,16 +589,26 @@ void TestARequestToSignalIsPassedToTheHelper(const ScratchTree &place) {
   Expect(rig.helper.signalled.at(0).second.pid == 101);
 }
 
-void TestATestClientIsAskedForWithItsEntryAndTitle(const ScratchTree &place) {
+void TestAnAppIsAskedForWithItsEntryProgramAndTitle(const ScratchTree &place) {
   Rig rig(place);
-  Expect(rig.channels.StartTestClient(2, "Solibre").has_value());
-  Expect(rig.helper.started_apps.size() == 1);
   Expect(
-      std::get<StartsTestClient>(rig.helper.started_apps.at(0).first).entry ==
-      2);
+      rig.channels.StartApp(2, StartupEntry{AppProgram::kTestClient, "Solibre"})
+          .has_value());
+  Expect(rig.helper.started_programs.size() == 1 &&
+         rig.helper.started_programs.at(0) == AppProgram::kTestClient);
+  Expect(rig.helper.started_apps.size() == 1);
+  Expect(std::get<StartsApp>(rig.helper.started_apps.at(0).first).entry == 2);
   Expect(rig.helper.started_apps.at(0).second == "Solibre");
   rig.helper.refuse = EINVAL;
-  Expect(FailedWith(rig.channels.StartTestClient(3, "x"), EINVAL));
+  Expect(FailedWith(
+      rig.channels.StartApp(3, StartupEntry{AppProgram::kTestClient, "x"}),
+      EINVAL));
+  rig.helper.refuse = 0;
+  // Covers: toolkit-demo R6
+  Expect(rig.channels.StartApp(4, StartupEntry{AppProgram::kDemo, ""})
+             .has_value());
+  Expect(rig.helper.started_programs.back() == AppProgram::kDemo);
+  Expect(std::get<StartsApp>(rig.helper.started_apps.back().first).entry == 4);
 }
 
 void TestTheReconnectSocketOfAnEndedWorkerIsRemoved(const ScratchTree &place) {
@@ -722,7 +738,7 @@ int main(int argc, char **argv) {
        TestAChannelClosedIsNotServedAgainAndTheWorkerSeesTheEnd,
        TestAClosedAppCopyEndsTheConnectionOnceTheHelpersCopyIsGone,
        TestARequestToSignalIsPassedToTheHelper,
-       TestATestClientIsAskedForWithItsEntryAndTitle,
+       TestAnAppIsAskedForWithItsEntryProgramAndTitle,
        TestTheReconnectSocketOfAnEndedWorkerIsRemoved,
        TestTheRecordReplacesTheFileAndSaysWhetherItWasWritten,
        TestAReasonIsTheWordsOfTheErrno,

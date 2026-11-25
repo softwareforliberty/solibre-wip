@@ -19,6 +19,7 @@ using EndedHow = solibre::display::protocol::processes::EndedHow;
 using solibre::display::AppNotRespondingMessage;
 using solibre::display::AppRespondingMessage;
 using solibre::display::CannotSetModeMessage;
+using solibre::display::CannotStartDemoMessage;
 using solibre::display::CannotStartTestClientMessage;
 using solibre::display::CannotStartWorkerMessage;
 using solibre::display::FatalMessage;
@@ -90,6 +91,12 @@ void TestTheWorkerMessages() {
         "temporarily unavailable");
 }
 
+// Covers: toolkit-demo Messages
+void TestTheDemoMessage() {
+  CHECK(CannotStartDemoMessage("No such file or directory") ==
+        "display-core: cannot start the demo: No such file or directory");
+}
+
 void TestAFileThatCannotBeReadIsTooLargeOrHasItsReason() {
   CHECK(FileReadMessage("/x/solibre.kdl", EFBIG, "File too large") ==
         "display-core: /x/solibre.kdl: too large");
@@ -117,6 +124,7 @@ int main() {
   TestTheMessagesThatGiveAReason();
   TestHowAWorkerEnded();
   TestTheWorkerMessages();
+  TestTheDemoMessage();
   TestAFileThatCannotBeReadIsTooLargeOrHasItsReason();
   TestTheFileAndFontMessages();
   return check_status();

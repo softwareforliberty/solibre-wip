@@ -187,8 +187,11 @@ gui_reply() {
 # the kind's name.
 frame_times_reply() {
   local partial="FAKE_PARTIAL_${scale}" full="FAKE_FULL_${scale}"
-  printf 'partial %s\r\nfull %s' "${!partial:-150 8.0 12.5 20.0}" \
-    "${!full:-15 20.0 25.0 30.0}"
+  local worker_partial="FAKE_WORKER_PARTIAL_${scale}"
+  local worker_full="FAKE_WORKER_FULL_${scale}"
+  printf 'partial %s\r\nfull %s\r\nworker-partial %s\r\nworker-full %s' \
+    "${!partial:-150 8.0 12.5 20.0}" "${!full:-15 20.0 25.0 30.0}" \
+    "${!worker_partial:-120 9.0 21.5 40.0}" "${!worker_full:-8 60.0 99.5 120.0}"
 }
 # What the guest prints for the line that lists the display's pids: the core,
 # the device helper, the process helper, the test clients and the workers. The
@@ -327,7 +330,7 @@ windows_reply() {
   esac
   [ ! -e "${FAKE_DIR}/moved" ] || one="${one/ 40 72 / 40 $((72 + ${FAKE_MOVED-300})) }"
   # The second boot has the startup file's window alone.
-  [ "${scale}" != 2 ] || { one="83 1 40 72 320 200 1 ok ${FAKE_SCALE2_TITLE-Solibre}"; two=""; }
+  [ "${scale}" != 2 ] || { one="83 1 40 72 320 200 1 ok ${FAKE_SCALE2_TITLE-Demo}"; two=""; }
   printf '%s\r\n' ${one:+"${one}"} ${two:+"${two}"} | head -c -2
 }
 # The reply to the line that lists the workers' and test clients' identities.
@@ -1654,7 +1657,8 @@ hotplug_trace() {
 # Covers: display-core R42
 @test "UPDATE_REFERENCES=1 writes each reference, and relative move still compares" {
   mkdir -p "${work}/references"
-  cp tests/smoke/references/scene-boxes.txt "${work}/references/"
+  cp tests/smoke/references/scene-boxes.txt tests/smoke/references/demo-boxes.txt \
+    "${work}/references/"
 
   SMOKE_REFERENCES="${work}/references" SMOKE_STEADY_SECONDS=0.05 UPDATE_REFERENCES=1 \
     HOTPLUG_SETTLE=0.1 HOTPLUG_ORDER_WAIT=0.1 run scripts/smoke-test.sh
@@ -1699,13 +1703,13 @@ hotplug_trace() {
   [[ "$(sed -n 2p <<<"${section}")" == "  PASS  frame time at scale 2" ]]
   [[ "$(sed -n 3p <<<"${section}")" == "  PASS  powers off" ]]
   [[ "$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -c 'cursor follows')" -eq 0 ]]
-  # The window the startup file's test client makes is read from the record
+  # The window the startup file's demo makes is read from the record
   # before the frame times are measured.
   grep -qF 'core/windows' "${fake}/typed2"
 }
 
-# Covers: scene-workers R63
-@test "the second boot's frame time fails unless the record holds a window titled Solibre" {
+# Covers: scene-workers R63, toolkit-demo R5, R71
+@test "the second boot's frame time fails unless the record holds a window titled Demo" {
   FAKE_SCALE2_TITLE=Other run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1788,6 +1792,19 @@ hotplug_trace() {
   [[ "${output}" == *"  FAIL  frame time at scale 2"* ]]
 }
 
+# Covers: toolkit-demo Q4
+@test "frame time prints the worker's partial and full times after the core's, with no floor" {
+  run scripts/smoke-test.sh
+  [[ "${output}" == *"worker-partial at scale 2: 120 frames p50 9.0 ms p95 21.5 ms"* ]]
+  [[ "${output}" == *"worker-full at scale 2: 8 frames p50 60.0 ms p95 99.5 ms"* ]]
+
+  # Few frames and slow ones fail nothing: the floor comes with 7.5.
+  FAKE_WORKER_PARTIAL_2="1 90.0 900.0 900.0" FAKE_WORKER_FULL_2="1 900.0 9000.0 9000.0" \
+    run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  frame time at scale 2"* ]]
+  [[ "${output}" == *"worker-partial at scale 2: 1 frames p50 90.0 ms p95 900.0 ms"* ]]
+}
+
 # Covers: display-core Q3, R43
 @test "frame time at scale 2 allows a full p95 of 150.0 ms and fails 150.1" {
   FAKE_FULL_2="15 8.0 150.0 160.0" run scripts/smoke-test.sh
@@ -1824,7 +1841,7 @@ hotplug_trace() {
 
   # The second boot makes only this step's input: 120 moves to (200, 200) and
   # (300, 200), 60 to each, then one to the button, and 10 presses.
-  # Then one to the top window's button, and its 10 presses.
+  # Then one to the demo's Count button, and its 10 presses.
   [[ "$(grep -c '"type":"abs"' "${fake}/qmp2.log")" -eq 122 ]]
   [[ "$(grep -c '"axis":"x","value":2560}' "${fake}/qmp2.log")" -eq 60 ]]
   [[ "$(grep -c '"axis":"x","value":3840}' "${fake}/qmp2.log")" -eq 60 ]]
@@ -1832,6 +1849,16 @@ hotplug_trace() {
   # The first boot's log has the other steps' input too.
   [[ "$(grep -c '"axis":"x","value":2560}' "${fake}/qmp.log")" -ge 60 ]]
   [[ "$(grep -c '"axis":"x","value":3840}' "${fake}/qmp.log")" -ge 60 ]]
+}
+
+# Covers: toolkit-demo R71
+@test "frame time at scale 2 clicks the middle of the demo's Count box, from demo-boxes.txt and the window's place" {
+  run scripts/smoke-test.sh
+
+  # The window is at (40, 72); Count is 155 x 71 at (48, 537) in it, so its
+  # middle is pixel (165, 644) of 2560 x 1600, as the tablet's axis values.
+  grep -q '"axis":"x","value":2112}' "${fake}/qmp2.log"
+  grep -q '"axis":"y","value":13190}' "${fake}/qmp2.log"
 }
 
 # Covers: display-core R43

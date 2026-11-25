@@ -2,8 +2,8 @@
 // R11, R12, R13
 //
 // The helper's real children. The test program is its own child: the table
-// starts it as `display-worker` or `test-client`, and in that role it writes
-// what it finds about itself to descriptor 3, for the parent to check:
+// starts it as `display-worker`, `test-client` or `demo`, and in that role it
+// writes what it finds about itself to descriptor 3, for the parent to check:
 // identity, groups, capabilities, session, umask, folder, environment,
 // arguments and descriptors. A failure before the program runs, a
 // `pidfd_open` that fails, a child that ends with no one watching and the
@@ -203,7 +203,7 @@ int ReportAsChild(std::span<char *> args) {
 }
 
 bool IsStartedAsAProgram(std::string_view name) {
-  return name == "display-worker" || name == "test-client";
+  return name == "display-worker" || name == "test-client" || name == "demo";
 }
 
 // ---- The parent ----
@@ -269,6 +269,15 @@ std::optional<ReapedProcess> AwaitEnd(ProcessTable &table, std::int32_t pid) {
     std::this_thread::sleep_for(kReapWait);
   }
   return std::nullopt;
+}
+
+// The start gave `errno_value` and no pid.
+void ExpectStartFailed(const std::expected<std::int32_t, int> &started,
+                       int errno_value) {
+  CHECK(!started.has_value());
+  if (!started) {
+    CHECK(started.error() == errno_value);
+  }
 }
 
 struct Run {
@@ -367,8 +376,8 @@ void ExpectTheProcessIsAsRequired(const Run &run, Ids ids) {
 }
 
 void TestAWorkerRunsAsItsIdentityWithNothingElse() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
   const auto run = RunProgram(table, Program::kWorker, "");
   CHECK(run.has_value());
   if (!run) {
@@ -380,8 +389,8 @@ void TestAWorkerRunsAsItsIdentityWithNothingElse() {
 }
 
 void TestATestClientRunsAsAppWithItsTitle() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
   const auto run = RunProgram(table, Program::kTestClient, "A title");
   CHECK(run.has_value());
   if (!run) {
@@ -391,6 +400,31 @@ void TestATestClientRunsAsAppWithItsTitle() {
   ExpectField(run->report, "argc", "2");
   ExpectField(run->report, "arg0", "test-client");
   ExpectField(run->report, "arg1", "A title");
+}
+
+// Covers: toolkit-demo R6
+void TestTheDemoRunsAsAppWithItsNameAndNoArgument() {
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
+  const auto run = RunProgram(table, Program::kDemo, "");
+  CHECK(run.has_value());
+  if (!run) {
+    return;
+  }
+  ExpectTheProcessIsAsRequired(*run, kAppIds);
+  ExpectField(run->report, "argc", "1");
+  ExpectField(run->report, "arg0", "demo");
+}
+
+// Covers: toolkit-demo R6
+void TestAProgramThatCouldNotBeOpenedGivesEnoentAndLeavesNoProcess() {
+  ProcessTable table(SelfProgram(), SelfProgram(), UniqueFd(), kWorkerIds,
+                     kAppIds, kProcesses);
+  ExpectStartFailed(table.Start(Program::kDemo, {}, ""), ENOENT);
+  CHECK(table.Reap().empty());
+  // The other two start as before.
+  const auto run = RunProgram(table, Program::kTestClient, "A title");
+  CHECK(run.has_value());
 }
 
 // The two descriptors the parent holds as 4 and 3 arrive as 3 and 4.
@@ -406,8 +440,8 @@ void TestDescriptorsThatSitOnTheTargetsAreMovedWithoutLosingEither() {
   UniqueFd on_four(::dup3(report.write_end.Get(), kOtherFd, O_CLOEXEC));
   UniqueFd on_three(::dup3(other.read_end.Get(), kReportFd, O_CLOEXEC));
   report.write_end.Reset();
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
   const std::array<int, 2> fds{on_four.Get(), on_three.Get()};
   const auto started = table.Start(Program::kWorker, fds, "");
   CHECK(started.has_value());
@@ -427,8 +461,8 @@ void TestDescriptorsThatSitOnTheTargetsAreMovedWithoutLosingEither() {
 // exited 127 after the `ok` (R9, R10).
 void TestAProgramThatCannotRunEndsWith127() {
   // A folder cannot be executed.
-  ProcessTable table(ProgramAt("/"), ProgramAt("/"), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(ProgramAt("/"), ProgramAt("/"), ProgramAt("/"), kWorkerIds,
+                     kAppIds, kProcesses);
   const auto run = RunProgram(table, Program::kWorker, "");
   CHECK(run.has_value());
   if (!run) {
@@ -442,15 +476,6 @@ void TestAProgramThatCannotRunEndsWith127() {
   }
 }
 
-// The start gave `errno_value` and no pid.
-void ExpectStartFailed(const std::expected<std::int32_t, int> &started,
-                       int errno_value) {
-  CHECK(!started.has_value());
-  if (!started) {
-    CHECK(started.error() == errno_value);
-  }
-}
-
 int FailingPidfdOpen(pid_t /*pid*/) {
   errno = EMFILE;
   return -1;
@@ -460,8 +485,8 @@ int FailingPidfdOpen(pid_t /*pid*/) {
 // end-of-file on the gate and ends with 127 before it runs anything, the
 // reaper never reports it, and no child waits for ever.
 void TestAFailedPidfdOpenEndsTheChildAndReportsNothing() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses, FailingPidfdOpen);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses, FailingPidfdOpen);
   // A hang here is the bug: the alarm of `main` turns it into a failed run.
   ExpectStartFailed(table.Start(Program::kWorker, {}, ""), EMFILE);
   siginfo_t info{};
@@ -498,8 +523,8 @@ bool SigpipeIsBlocked() {
 // The byte written to a gate whose child has gone raises SIGPIPE, which the
 // release must not let end the helper, nor leave pending, nor leave blocked.
 void TestAChildThatIsGoneBeforeTheGateOpensLeavesNoSignal() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses, OpenAfterTheChildIsGone);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses, OpenAfterTheChildIsGone);
   CHECK(!SigpipeIsBlocked());
   const auto started = table.Start(Program::kWorker, {}, "");
   CHECK(started.has_value());
@@ -513,8 +538,8 @@ void TestAChildThatIsGoneBeforeTheGateOpensLeavesNoSignal() {
 
 // A child the table did not start is reaped and not reported (R12).
 void TestAChildTheTableDidNotStartIsReapedAndNotReported() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
   const pid_t other = ::fork();
   if (other == 0) {
     ::_exit(0);
@@ -540,16 +565,16 @@ SocketPair MakeSocketPair(int type) {
 }
 
 void TestAConnectedSeqpacketSocketIsAccepted() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
   const SocketPair pair = MakeSocketPair(SOCK_SEQPACKET);
   CHECK(table.IsConnectedSeqpacket(pair.first.Get()));
   CHECK(table.IsConnectedSeqpacket(pair.second.Get()));
 }
 
 void TestNothingElseIsAcceptedAsAWorkersSocket() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
   const UniqueFd unconnected(
       ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0));
   CHECK(!table.IsConnectedSeqpacket(unconnected.Get()));
@@ -604,8 +629,8 @@ void ExpectKilledBy(const std::optional<ReapedProcess> &ended, int signal) {
 
 // A table that has started a worker and an app, each waiting.
 struct Started {
-  mutable ProcessTable table{SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                             kProcesses};
+  mutable ProcessTable table{SelfProgram(), SelfProgram(), SelfProgram(),
+                             kWorkerIds,    kAppIds,       kProcesses};
   std::int32_t worker = StartWaiting(table, Program::kWorker);
   std::int32_t app = StartWaiting(table, Program::kTestClient);
 };
@@ -626,8 +651,8 @@ void TestASignalEndsAWorkerAndAnAppAsTheirIdentities() {
 }
 
 void TestASignalThatFailsGivesItsErrnoAndLeavesTheIdentityAlone() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
   const std::int32_t worker = StartWaiting(table, Program::kWorker);
   const uid_t before = ::geteuid();
   const auto failed = table.Signal(worker, kNoSuchSignal);
@@ -641,8 +666,8 @@ void TestASignalThatFailsGivesItsErrnoAndLeavesTheIdentityAlone() {
 }
 
 void TestAPidTheTableDoesNotHoldGivesESRCH() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
   const auto unknown = table.Signal(::getpid(), SIGTERM);
   CHECK(!unknown.has_value());
   if (!unknown) {
@@ -768,8 +793,8 @@ bool SweepEndsAProcessWhoseStatusSays(pid_t pid, const std::string &text) {
   std::filesystem::remove_all(folder);
   std::filesystem::create_directories(folder / std::to_string(pid));
   std::ofstream(folder / std::to_string(pid) / "status") << text;
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     folder.string(), OpenPidfd, EndNoOne);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, folder.string(), OpenPidfd, EndNoOne);
   static_cast<void>(table.EndDisplayProcesses());
   std::filesystem::remove_all(folder);
   return !Exists(pid);
@@ -800,8 +825,8 @@ void ExpectZombieStatus(pid_t pid) {
 }
 
 void TestTheSweepEndsAProcessWhoseFirstThreadHasEnded() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses, OpenPidfd, EndNoOne);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses, OpenPidfd, EndNoOne);
   const pid_t leaderless_worker = ForkLeaderGone(kWorkerIds.uid);
   const pid_t leaderless_app = ForkLeaderGone(kAppIds.uid);
   // The status says zombie before the sweep runs, so it is that case.
@@ -842,8 +867,8 @@ void TestTheSweepEndsOnlyWhatItsStatusShowsToBeALiveProcessOfAnIdentity() {
 }
 
 void TestTheSweepSkipsAProcessThatHasEndedAndIsNotYetReaped() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses, OpenPidfd, EndNoOne);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses, OpenPidfd, EndNoOne);
   const pid_t child = ::fork();
   if (child == 0) {
     ::_exit(0);
@@ -857,8 +882,8 @@ void TestTheSweepSkipsAProcessThatHasEndedAndIsNotYetReaped() {
 }
 
 void TestTheSweepReportsThatSomeRemainWhenItCannotRead() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     "/no/such/folder", OpenPidfd, EndNoOne);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, "/no/such/folder", OpenPidfd, EndNoOne);
   CHECK(table.EndDisplayProcesses());
 }
 
@@ -953,8 +978,8 @@ void EndAllOf(uid_t uid) {
 
 void TestTheSweepEndsAProcessThatForksAndEndsItsParentInALoop() {
   for (const Ids ids : {kWorkerIds, kAppIds}) {
-    ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                       kProcesses);
+    ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                       kAppIds, kProcesses);
     StartForkLoop(ids.uid);
     CHECK(AnyProcessOf(ids.uid));
     CHECK(!table.EndDisplayProcesses());
@@ -1167,8 +1192,8 @@ void TestARoundWhoseChildIsNotDoneIsNotTheLast() {
   for (const int failing : {1, 2}) {
     enders_called = 0;
     failing_call = failing;
-    ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                       folder.string(), OpenPidfd,
+    ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                       kAppIds, folder.string(), OpenPidfd,
                        DoneUnlessItIsTheFailingCall);
     CHECK(!table.EndDisplayProcesses());
     CHECK(enders_called == 4);
@@ -1189,8 +1214,8 @@ bool SlowAndNotDone(uid_t /*uid*/) {
 // take 40 seconds): it ends soon after the time is up, saying some remain.
 void TestTheSweepEndsWhenItsTimeIsUpWhateverItsRoundsCost() {
   const std::filesystem::path folder = EmptyProcessesFolder();
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     folder.string(), OpenPidfd, SlowAndNotDone,
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, folder.string(), OpenPidfd, SlowAndNotDone,
                      kShortSweepTime);
   const auto start = std::chrono::steady_clock::now();
   CHECK(table.EndDisplayProcesses());
@@ -1215,8 +1240,8 @@ bool AwaitGone(ProcessTable &table, std::int32_t pid) {
 // A process of the worker's identity that the table did not start is claimed,
 // and its end is seen on its pidfd, which the loop can watch.
 void TestAProcessTheTableDidNotStartIsClaimedAndItsEndIsGone() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
   const pid_t stray = ForkAs(kWorkerIds.uid);
   CHECK(table.Claim(stray, Program::kWorker));
   CHECK(table.PidFds().size() == 1);
@@ -1230,8 +1255,8 @@ void TestAProcessTheTableDidNotStartIsClaimedAndItsEndIsGone() {
 }
 
 void TestAClaimIsRefusedForAnotherIdentityAndAPidThatIsNotThere() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
   const pid_t stray = ForkAs(kWorkerIds.uid);
   CHECK(!table.Claim(stray, Program::kTestClient));
   CHECK(table.PidFds().empty());
@@ -1242,8 +1267,8 @@ void TestAClaimIsRefusedForAnotherIdentityAndAPidThatIsNotThere() {
 }
 
 void TestAChildTheTableStartedIsNotClaimedAndAClaimIsNotClaimedTwice() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
   const std::int32_t worker = StartWaiting(table, Program::kWorker);
   CHECK(!table.Claim(worker, Program::kWorker));
   const pid_t stray = ForkAs(kWorkerIds.uid);
@@ -1267,8 +1292,8 @@ int OpenAfterTheProcessEnds(pid_t pid) {
 }
 
 void TestAProcessThatEndedBeforeItsPidfdWasOpenedIsNotClaimed() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses, OpenAfterTheProcessEnds);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses, OpenAfterTheProcessEnds);
   const pid_t stray = ForkAs(kWorkerIds.uid);
   CHECK(!table.Claim(stray, Program::kWorker));
   CHECK(table.PidFds().empty());
@@ -1276,8 +1301,8 @@ void TestAProcessThatEndedBeforeItsPidfdWasOpenedIsNotClaimed() {
 }
 
 void TestASignalReachesAClaimedProcessAsItsIdentity() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
   const pid_t stray = ForkAs(kWorkerIds.uid);
   CHECK(table.Claim(stray, Program::kWorker));
   const uid_t before = ::geteuid();
@@ -1290,8 +1315,8 @@ void TestASignalReachesAClaimedProcessAsItsIdentity() {
 // A gate that `Abandon` closes lets the child end with 127 before it runs
 // its program, which would have written to descriptor 3.
 void TestAGateThatAbandonClosesRunsNoProgram() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
   Pipe report = MakePipe();
   const Pipe other = MakePipe();
   const std::array<int, 2> fds{report.write_end.Get(), other.read_end.Get()};
@@ -1313,8 +1338,8 @@ void TestAGateThatAbandonClosesRunsNoProgram() {
 
 // Neither `Release` nor `Abandon` does anything for a pid with no gate.
 void TestReleaseAndAbandonDoNothingForAPidWithNoGate() {
-  ProcessTable table(SelfProgram(), SelfProgram(), kWorkerIds, kAppIds,
-                     kProcesses);
+  ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
+                     kAppIds, kProcesses);
   const std::int32_t worker = StartWaiting(table, Program::kWorker);
   // Released already: a second `Release` and an `Abandon` find no gate.
   table.Release(worker);
@@ -1337,6 +1362,8 @@ int main(int argc, char **argv) {
   CHECK(::prctl(PR_SET_CHILD_SUBREAPER, 1) == 0);
   TestAWorkerRunsAsItsIdentityWithNothingElse();
   TestATestClientRunsAsAppWithItsTitle();
+  TestTheDemoRunsAsAppWithItsNameAndNoArgument();
+  TestAProgramThatCouldNotBeOpenedGivesEnoentAndLeavesNoProcess();
   TestDescriptorsThatSitOnTheTargetsAreMovedWithoutLosingEither();
   TestAProgramThatCannotRunEndsWith127();
   TestAFailedPidfdOpenEndsTheChildAndReportsNothing();

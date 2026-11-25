@@ -474,11 +474,33 @@ step_keyboard_hotplug() {
   step_line "${line}" && step_has_line 'stale 0'
 }
 
+#######################################
+# Print "x y w h" of the demo's named box on the screen, in pixels: the box of
+# demo-boxes.txt, which is in screen pixels from the window's top left, offset
+# by the demo window's place in the record read last.
+# Globals:
+#   SMOKE_REFERENCES
+# Arguments:
+#   The box's name.
+#######################################
+smoke::demo_box() {
+  local x y w h left top
+  read -r x y w h < <(awk -v name="$1" \
+    '$1 == name { print $2, $3, $4, $5; found = 1 } END { exit !found }' \
+    "${SMOKE_REFERENCES}/demo-boxes.txt") || return 1
+  left="$(smoke::wfield Demo 3)"
+  top="$(smoke::wfield Demo 4)"
+  [[ -n "${left}" && -n "${top}" ]] || return 1
+  echo "$((left + x)) $((top + y)) ${w} ${h}"
+}
+
 # Q3, R31: moves between two points, clicks on the button, then the core's
 # frame times against the boot's limits. The points and the button are the first
-# boot's, scaled by the factor.
+# boot's, scaled by the factor. With the name of a box of the demo's window
+# (demo-boxes.txt) it ends by clicking the middle of that box where it would
+# click the window on top, so the demo ends focused (toolkit-demo R71).
 step_frame_time() {
-  local factor="${SMOKE_FACTOR}" x y move click
+  local factor="${SMOKE_FACTOR}" x y move click demo_box="${1:-}"
   read -r x y < <(smoke::middle button) || return 1
   for ((move = 0; move < FRAME_MOVE_PAIRS; move++)); do
     qmp::move_abs $((100 * factor)) $((100 * factor)) \
@@ -495,23 +517,64 @@ step_frame_time() {
       || return 1
     sleep "${FRAME_CLICK_GAP}"
   done
-  smoke::click_top_window_button || return 1
+  if [[ -n "${demo_box}" ]]; then
+    smoke::click_demo_box "${demo_box}" || return 1
+  else
+    smoke::click_top_window_button || return 1
+  fi
   sleep "${FRAME_SETTLE}"
   step_line "cat ${DISPLAY_RUNTIME}/core/frame-times" || return 1
   local partial full
   partial="$(grep -E '^partial [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' \
     <<<"${SESSION_OUT}")"
   full="$(grep -E '^full [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' <<<"${SESSION_OUT}")"
+  # The worker's own times, printed after the core's with no floor yet
+  # (toolkit-demo Q4).
+  local worker_partial worker_full
+  worker_partial="$(grep -E '^worker-partial [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' \
+    <<<"${SESSION_OUT}" || true)"
+  worker_full="$(grep -E '^worker-full [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' \
+    <<<"${SESSION_OUT}" || true)"
   awk -v partial="${partial}" -v full="${full}" -v factor="${factor}" \
+    -v worker_partial="${worker_partial}" -v worker_full="${worker_full}" \
     -v partial_min="${Q3_PARTIAL_MIN_FRAMES}" -v full_min="${Q3_FULL_MIN_FRAMES}" \
     -v partial_limit="${Q3_PARTIAL_P95[factor]}" \
     -v full_limit="${Q3_FULL_P95[factor]}" 'BEGIN {
       split(partial, p, " ")
       split(full, f, " ")
+      split(worker_partial, wp, " ")
+      split(worker_full, wf, " ")
       printf "frame times at scale %d: partial %s frames p95 %s ms, full %s frames p95 %s ms\n",
         factor, p[2], p[4], f[2], f[4]
+      printf "worker-partial at scale %d: %s frames p50 %s ms p95 %s ms\n",
+        factor, wp[2], wp[3], wp[4]
+      printf "worker-full at scale %d: %s frames p50 %s ms p95 %s ms\n",
+        factor, wf[2], wf[3], wf[4]
       exit !(p[2] >= partial_min && f[2] >= full_min && p[4] <= partial_limit && f[4] <= full_limit)
     }'
+}
+
+#######################################
+# Toolkit-demo R71: click the middle of the demo's named box ten times, each a
+# press and a release 100 ms apart and 500 ms after the previous click, so the
+# demo ends focused. It reads the window record first.
+# Globals:
+#   FRAME_CLICKS
+#   FRAME_CLICK_GAP
+#   FRAME_CLICK_HOLD
+# Arguments:
+#   The box's name.
+#######################################
+smoke::click_demo_box() {
+  local x y w h click
+  smoke::windows || return 1
+  read -r x y w h < <(smoke::demo_box "$1") || return 1
+  smoke::point_at $((x + w / 2)) $((y + h / 2)) || return 1
+  for ((click = 0; click < FRAME_CLICKS; click++)); do
+    qmp::button true && sleep "${FRAME_CLICK_HOLD}" && qmp::button false \
+      || return 1
+    sleep "${FRAME_CLICK_GAP}"
+  done
 }
 
 #######################################
@@ -555,14 +618,15 @@ smoke::await_windows() {
 }
 
 # Q3, R43: the second boot starts at scale 2: wait for the core to have written
-# its frame times, then measure.
+# its frame times and for the startup file's demo to be listed, then measure,
+# clicking the demo's Count button (toolkit-demo R71).
 step_frame_time_scale2() {
   local line='for try in $(seq 1 120); do'
   line+=" [ -e ${DISPLAY_RUNTIME}/core/frame-times ] && break; sleep 0.5; done;"
   line+=' echo waited'
   step_line "${line}" 70 && step_has_line waited \
     && smoke::await_windows "${SCALE2_WINDOW_SECONDS}" \
-    && smoke::titles | grep -qxF Solibre && step_frame_time
+    && smoke::titles | grep -qxF Demo && step_frame_time count
 }
 
 # R29: an idle core uses no CPU.

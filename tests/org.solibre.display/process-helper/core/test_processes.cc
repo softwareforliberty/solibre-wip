@@ -84,6 +84,11 @@ seat::Reply StartApp(Processes &processes, std::string title = "One") {
   return processes.Handle(seat::StartApp{std::move(title)}).reply;
 }
 
+seat::Reply StartProgram(Processes &processes, seat::AppProgram program,
+                         std::string title) {
+  return processes.Handle(seat::StartApp{std::move(title), program}).reply;
+}
+
 void TestAWorkerStartsWithItsTwoDescriptorsInOrder() {
   FakeProcessOps ops;
   Processes processes(ops);
@@ -159,6 +164,42 @@ void TestAnAppStartsWithItsTitleAndNoDescriptors() {
     CHECK(ops.Starts()[0].fds.empty());
     CHECK(ops.Starts()[0].argument == "Solibre");
   }
+}
+
+// Covers: toolkit-demo R6
+void TestTheDemoStartsWithNoArgumentAndNoDescriptors() {
+  FakeProcessOps ops;
+  Processes processes(ops);
+  ExpectReply(StartProgram(processes, seat::AppProgram::kDemo, ""),
+              seat::ReplyStatus::kOk, 100);
+  CHECK(ops.Starts().size() == 1);
+  if (ops.Starts().size() == 1) {
+    CHECK(ops.Starts()[0].program == Program::kDemo);
+    CHECK(ops.Starts()[0].fds.empty());
+    CHECK(ops.Starts()[0].argument.empty());
+  }
+}
+
+// Covers: toolkit-demo R6
+void TestTheDemoWithATitleAndTheTestClientWithoutOneGiveEinval() {
+  FakeProcessOps ops;
+  Processes processes(ops);
+  ExpectError(StartProgram(processes, seat::AppProgram::kDemo, "Demo"), EINVAL);
+  ExpectError(StartProgram(processes, seat::AppProgram::kTestClient, ""),
+              EINVAL);
+  CHECK(ops.Starts().empty());
+  // Neither is held: both refusals leave room for the sixteen.
+  for (int app = 0; app < 16; ++app) {
+    CHECK(StartApp(processes).status == seat::ReplyStatus::kOk);
+  }
+}
+
+// Covers: toolkit-demo R6
+void TestAnAppsErrnoFromTheDemoIsGivenAsIs() {
+  FakeProcessOps ops;
+  ops.FailStartsWith(ENOENT);
+  Processes processes(ops);
+  ExpectError(StartProgram(processes, seat::AppProgram::kDemo, ""), ENOENT);
 }
 
 void TestASeventeenthAppGivesEagainApartFromTheWorkers() {
@@ -412,6 +453,9 @@ int main() {
   TestASeventeenthWorkerGivesEagainAndAnEndedOneMakesRoom();
   TestAFailedWorkerStartGivesItsErrnoAndClosesBoth();
   TestAnAppStartsWithItsTitleAndNoDescriptors();
+  TestTheDemoStartsWithNoArgumentAndNoDescriptors();
+  TestTheDemoWithATitleAndTheTestClientWithoutOneGiveEinval();
+  TestAnAppsErrnoFromTheDemoIsGivenAsIs();
   TestASeventeenthAppGivesEagainApartFromTheWorkers();
   TestAFailedAppStartGivesItsErrno();
   TestASignalToAStartedPidIsSentAsGiven();

@@ -6,6 +6,7 @@
 
 #include <sys/types.h>
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -22,10 +23,12 @@
 
 namespace solibre::display {
 
-/// The two programs the helper starts (R9, R10), by their names in the display
-/// bundle, which are also the names they are started under.
+/// The programs the helper starts (R9, R10; toolkit-demo R6), by the names
+/// they are started under: the two in the display bundle by their names there,
+/// the demo by its own.
 inline constexpr std::string_view kWorkerCommand = "display-worker";
 inline constexpr std::string_view kTestClientCommand = "test-client";
+inline constexpr std::string_view kDemoCommand = "demo";
 
 /// An identity's ids, from config/identities.kdl.
 struct Ids {
@@ -64,11 +67,13 @@ bool EndEveryProcessWith(uid_t uid, SweepChild child_does);
 
 class ProcessTable final : public ProcessOps {
  public:
-  /// `worker_program` and `test_client_program` are `O_PATH` descriptors of
-  /// the two programs, opened before the helper drops its privileges, and
-  /// `processes_folder` is the folder the sweep reads (`/virtual/processes`).
+  /// The programs are `O_PATH` descriptors, opened before the helper drops its
+  /// privileges; the demo's may be empty, as the demo may be missing (`Start`
+  /// then gives `ENOENT`). `processes_folder` is the folder the sweep reads
+  /// (`/virtual/processes`).
   ProcessTable(kit::UniqueFd worker_program, kit::UniqueFd test_client_program,
-               Ids worker, Ids app, std::string_view processes_folder,
+               kit::UniqueFd demo_program, Ids worker, Ids app,
+               std::string_view processes_folder,
                PidfdOpener open_pidfd = OpenPidfd,
                EveryoneEnder end_everyone = EndEveryProcessOf,
                std::chrono::milliseconds sweep_time = kSweepTime);
@@ -142,8 +147,8 @@ class ProcessTable final : public ProcessOps {
   // gives whether it was.
   [[nodiscard]] bool EndIfOurs(const std::string &name) const;
 
-  kit::UniqueFd worker_program_;
-  kit::UniqueFd test_client_program_;
+  // The programs' descriptors, by `Program`.
+  std::array<kit::UniqueFd, 3> programs_;
   Ids worker_;
   Ids app_;
   std::string processes_folder_;

@@ -19,8 +19,8 @@
 
 namespace solibre::display {
 
-/// The two programs the helper starts (R9, R10).
-enum class Program { kWorker, kTestClient };
+/// The programs the helper starts (R9, R10; toolkit-demo R6).
+enum class Program { kWorker, kTestClient, kDemo };
 
 /// A process the helper started that has ended: how, and its exit status or
 /// the signal that killed it.

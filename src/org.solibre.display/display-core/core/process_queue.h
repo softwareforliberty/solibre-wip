@@ -25,9 +25,9 @@ struct StartsWorker {
   WorkerId worker = 0;
 };
 
-/// The helper was asked to start the test client of this startup entry
-/// (scene-workers R20).
-struct StartsTestClient {
+/// The helper was asked to start the app of this startup entry
+/// (scene-workers R20; toolkit-demo R5).
+struct StartsApp {
   std::size_t entry = 0;
 };
 
@@ -36,8 +36,7 @@ struct SignalsWorker {
   WorkerId worker = 0;
 };
 
-using ProcessPurpose =
-    std::variant<StartsWorker, StartsTestClient, SignalsWorker>;
+using ProcessPurpose = std::variant<StartsWorker, StartsApp, SignalsWorker>;
 
 /// `start-worker`'s descriptors, which stay until the reply.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -49,6 +48,8 @@ struct StartWorkerRequest {
 
 struct StartAppRequest {
   std::string title;
+  protocol::processes::AppProgram program =
+      protocol::processes::AppProgram::kTestClient;
 };
 
 using ProcessRequest = std::variant<StartWorkerRequest, StartAppRequest,

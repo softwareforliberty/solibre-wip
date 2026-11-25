@@ -55,7 +55,7 @@ using solibre::display::ProcessClient;
 using solibre::display::ProcessesInterface;
 using solibre::display::ProcessEvent;
 using solibre::display::Reached;
-using solibre::display::StartsTestClient;
+using solibre::display::StartsApp;
 using solibre::display::StartsWorker;
 using solibre::kit::UniqueFd;
 using solibre::testing::Expect;
@@ -82,6 +82,11 @@ std::optional<processes::FromCore> Next(const UniqueFd &connection) {
       });
 }
 
+using AppProgram = processes::AppProgram;
+
+// Added to the count in the reply to a request for the demo.
+constexpr std::uint32_t kDemoReplied = 1000;
+
 // A reply carrying the number of descriptors the request came with.
 void ServeOne(const UniqueFd &connection, const processes::FromCore &request,
               std::uint32_t served) {
@@ -90,6 +95,10 @@ void ServeOne(const UniqueFd &connection, const processes::FromCore &request,
         static_cast<std::uint32_t>(worker->app.Valid()) +
         static_cast<std::uint32_t>(worker->channel.Valid());
     Reply(connection, processes::ReplyStatus::kOk, descriptors * 100 + served);
+  } else if (const auto *app = std::get_if<processes::StartApp>(&request);
+             app != nullptr && app->program == AppProgram::kDemo) {
+    // The demo's request says so in its reply: it has no title.
+    Reply(connection, processes::ReplyStatus::kOk, kDemoReplied + served);
   } else {
     Reply(connection, processes::ReplyStatus::kOk, served);
   }
@@ -329,15 +338,15 @@ std::optional<std::uint32_t> ValueAt(const std::vector<ProcessEvent> &events,
 std::optional<std::size_t> EntryOf(const std::vector<ProcessEvent> &events,
                                    std::size_t at) {
   const auto *answer = AnswerAt(events, at);
-  const auto *started = answer != nullptr
-                            ? std::get_if<StartsTestClient>(&answer->purpose)
-                            : nullptr;
+  const auto *started =
+      answer != nullptr ? std::get_if<StartsApp>(&answer->purpose) : nullptr;
   return started != nullptr ? std::optional(started->entry) : std::nullopt;
 }
 
 // Expects that the first request a helper serves is the one sent now.
 void ExpectTheFirstRequestIsServed(ProcessClient &client) {
-  Expect(client.StartApp(StartsTestClient{1}, "One").has_value());
+  Expect(client.StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
+             .has_value());
   const auto events = Gather(client, 1);
   Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(1));
 }
@@ -346,8 +355,10 @@ void TestTheStartClaimsWithNothingAndASendAfterItIsAnsweredInTurn(
     const ScratchTree &tree) {
   const Scene scene(tree, Serves());
   const auto &client = scene.client;
-  Expect(client->StartApp(StartsTestClient{1}, "One").has_value());
-  Expect(client->StartApp(StartsTestClient{2}, "Two").has_value());
+  Expect(client->StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
+             .has_value());
+  Expect(client->StartApp(StartsApp{2}, AppProgram::kTestClient, "Two")
+             .has_value());
   const auto events = Gather(*client, 2);
   Expect(events.size() == 2);
   Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(1));
@@ -392,14 +403,25 @@ void TestATitleTheEncoderCannotCarryGivesEinvalAndIsNotQueued(
     const ScratchTree &tree) {
   const Scene scene(tree, Serves());
   const auto &client = scene.client;
-  Expect(FailedWith(client->StartApp(StartsTestClient{1}, ""), EINVAL));
-  Expect(FailedWith(client->StartApp(StartsTestClient{1}, std::string(65, 'x')),
+  Expect(FailedWith(client->StartApp(StartsApp{1}, AppProgram::kTestClient,
+                                     std::string(65, 'x')),
                     EINVAL));
   // Nothing was sent: the first request the helper serves is this one.
-  Expect(client->StartApp(StartsTestClient{2}, "Two").has_value());
+  Expect(client->StartApp(StartsApp{2}, AppProgram::kTestClient, "Two")
+             .has_value());
   const auto events = Gather(*client, 1);
   Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(1));
   Expect(EntryOf(events, 0) == std::optional<std::size_t>(2));
+}
+
+// Covers: toolkit-demo R6
+void TestTheDemoIsAskedForWithItsProgramAndNoTitle(const ScratchTree &tree) {
+  const Scene scene(tree, Serves());
+  const auto &client = scene.client;
+  Expect(client->StartApp(StartsApp{0}, AppProgram::kDemo, "").has_value());
+  const auto events = Gather(*client, 1);
+  Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(kDemoReplied + 1));
+  Expect(EntryOf(events, 0) == std::optional<std::size_t>(0));
 }
 
 // ---- After a crash ----
@@ -421,10 +443,12 @@ void TestARequestsAfterAReconnectWaitForTheClaimsReplyAndThenGoInOrder(
   CrashAndAwaitTheNextTry(*client, *first);
   // While no helper is connected the requests are held, and so they are
   // after the connection, until the claim is answered.
-  Expect(client->StartApp(StartsTestClient{1}, "One").has_value());
+  Expect(client->StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
+             .has_value());
   const ForkedHelper second(path, 4, Serves());
   Expect(client->OnTimer().kind == Reached::Kind::kConnected);
-  Expect(client->StartApp(StartsTestClient{2}, "Two").has_value());
+  Expect(client->StartApp(StartsApp{2}, AppProgram::kTestClient, "Two")
+             .has_value());
   client->Claim(processes::Claim{});
   // The claim has been sent; the requests wait for its reply, which the first
   // read takes, and then go to the helper in order.
@@ -443,8 +467,10 @@ void TestAHelperThatAnswersOneAndEndsWithASecondUnreadGetsOnlyTheSecondAgain(
   const ForkedHelper first(path, 4, AnswersOneAndEndsWithASecondUnread());
   const auto client = Started(path);
   client->Survive();
-  Expect(client->StartApp(StartsTestClient{1}, "One").has_value());
-  Expect(client->StartApp(StartsTestClient{2}, "Two").has_value());
+  Expect(client->StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
+             .has_value());
+  Expect(client->StartApp(StartsApp{2}, AppProgram::kTestClient, "Two")
+             .has_value());
   first.WaitUntilEnded();
   // The answer of the first, then the end, which a reset comes before.
   const auto answered = Events(*client);
@@ -525,7 +551,8 @@ void TestTheClaimCarriesTheCoresWorkersAndApps(const ScratchTree &tree) {
   claim.workers = {processes::Process{40}, processes::Process{41}};
   claim.apps = {processes::Process{42}};
   client->Claim(claim);
-  Expect(client->StartApp(StartsTestClient{1}, "One").has_value());
+  Expect(client->StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
+             .has_value());
   const auto events = Gather(*client, 1);
   // Two workers and an app: 2 * 10 + 1.
   Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(21));
@@ -611,10 +638,12 @@ void TestAFailedSendGivesItsChangeAndLeavesTheLinkClosed(
   client->Survive();
   Expect(solibre::display::PollReadable(client->Fd(), 2000));
   // The helper has closed: this request cannot be sent.
-  Expect(client->StartApp(StartsTestClient{1}, "One").has_value());
+  Expect(client->StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
+             .has_value());
   Expect(client->TakeChange().kind == Change::kEnded);
   // The link is closed: the next request is held, and sends nothing.
-  Expect(client->StartApp(StartsTestClient{2}, "Two").has_value());
+  Expect(client->StartApp(StartsApp{2}, AppProgram::kTestClient, "Two")
+             .has_value());
   Expect(client->TakeChange().kind == Change::kNone);
 }
 
@@ -628,6 +657,7 @@ int main(int argc, char **argv) {
        TestAWorkerRequestCarriesItsTwoDescriptorsAndTheyAreClosedWhenAnswered,
        TestEndedIsAnEventAfterTheClaimsReply,
        TestATitleTheEncoderCannotCarryGivesEinvalAndIsNotQueued,
+       TestTheDemoIsAskedForWithItsProgramAndNoTitle,
        TestARequestsAfterAReconnectWaitForTheClaimsReplyAndThenGoInOrder,
        TestAHelperThatAnswersOneAndEndsWithASecondUnreadGetsOnlyTheSecondAgain,
        TestAClaimReplyOtherThanOkIsAProtocolError,

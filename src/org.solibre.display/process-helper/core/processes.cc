@@ -64,7 +64,13 @@ Started Processes::Handle(processes::StartWorker request) {
 }
 
 Started Processes::Handle(const processes::StartApp &request) {
-  return StartInto(*ops_, apps_, Program::kTestClient, {}, request.title);
+  // The test client takes its title as its argument and the demo none (R6).
+  const bool demo = request.program == processes::AppProgram::kDemo;
+  if (request.title.empty() == !demo) {
+    return NotStarted(EINVAL);
+  }
+  return StartInto(*ops_, apps_, demo ? Program::kDemo : Program::kTestClient,
+                   {}, request.title);
 }
 
 processes::Reply Processes::Handle(const processes::Signal &request) {
