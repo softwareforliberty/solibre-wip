@@ -170,6 +170,7 @@ Alternatives considered:
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-25 | Gate | Measured again at `ee390d2`, warm, in a worktree: the same commit run, one comment added to `src/org.solibre.config/core/client.cc`, 4.5 min, so Q1 is met. The unit tests took 2.8 min, the shell tests 57 s beside them and clang-tidy 55 s; the three slow bats files were skipped, as nothing they read changed. | Measuring Q1 after the speed options of R2 to R4, R11 to R13. |
 | 2026-11-25 | Audit, Tests | The audit's shell coverage runs its bats files six at once, `smoke_test` in three shards, and merges their reports (R13): 33.3 min to 10.1 min, with the same figures. | The user chose speed option 8, after timing each bats file under kcov. |
 | 2026-11-25 | Audit, Tests | The audit's gate runs in full again (R14). | Found while timing the audit's shell coverage for speed option 8. |
 | 2026-11-25 | Audit, Tests | The audit's C mutation testing keeps a passed program's result while nothing it depends on changed (R12); a real run of two programs mutated both, then neither. Measured the audit: 3.8 h, 2.5 h of it Mull. | The user chose speed option (f), after timing the audit. |
