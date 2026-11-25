@@ -24,7 +24,8 @@ each batch.
 
 **Out of scope:**
 
-- `scripts/audit`, which runs every check in full, as before.
+- `scripts/audit`, which runs every check in full, as before, but for
+  R12.
 - What any check checks: every check keeps its tools, flags, rules and
   floors.
 - The vibes plugin's own gate hooks.
@@ -115,6 +116,14 @@ each batch.
   own, with its working tree in memory; together the shards run each of
   its tests once. With `BATS_SHARD` unset every test of a file runs, and
   with a value other than `k/N`, k from 1 to N, every test fails.
+- **R12:** The audit's `c mutation tests` (test-scaffolding R17) doesn't
+  mutate a program again while nothing its result depends on changed
+  since it passed: the built program, the test data it reads, Mull's
+  config, plugin and version, the timeout, the minimum score, the source,
+  the equivalent-mutant list and the scorer. It prints the result lines it
+  printed then, so R29 of test-scaffolding still holds, and names each
+  program it didn't mutate on stderr. A program that fails is mutated
+  again on the next run.
 
 ## Qualities
 

@@ -44,8 +44,11 @@ setup() {
 }
 
 @test "cppcheck keeps its findings in build/cppcheck outside a full run, and none in one" {
+  # Without kcov's BASH_ENV, in the audit's coverage run, which the gate's
+  # set -u would stop.
   # shellcheck disable=SC2016 # The inner shell expands these.
-  run env -u CPPCHECK_DIR bash -c 'source "$1" && echo "${CPPCHECK_DIR}"' bash scripts/check
+  run env -u CPPCHECK_DIR -u BASH_ENV bash -c 'source "$1" && echo "${CPPCHECK_DIR}"' \
+    bash scripts/check
   [[ "${output}" == build/cppcheck ]]
   run cppcheck_build_dir c
   [[ "${output}" == "--cppcheck-build-dir=${CPPCHECK_DIR}/c" ]]

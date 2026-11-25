@@ -26,7 +26,13 @@ case "$*" in
     [ -z "${CHECK_FAILS:-}" ] || exit 1
     printf '%s' "${CHECK_OUT:-}" ;;
   *mull-runner*)
-    case "$*" in *" ${FAILING_PROGRAM:-no-program} "*) exit 1 ;; esac ;;
+    case "$*" in *" ${FAILING_PROGRAM:-no-program} "*) exit 1 ;; esac
+    case "$*" in
+      *" ${UNCHANGED_PROGRAM:-no-program} "*)
+        printf 'unchanged\n%s: 100.0%% of 3 mutants\nsrc/x.c:1:1: m\n' \
+          "${UNCHANGED_PROGRAM}" ;;
+      *) echo "key the-key" ;;
+    esac ;;
   *"mull_score.py score"*)
     printf 'result for %s\n' "$(echo "$*" | tr '\n' ' ' | sed 's/.* sh \([^ ]*\) .*/\1/')" ;;
   *kcov*) [ -z "${KCOV_FAILS:-}" ] || exit 1 ;;
@@ -59,7 +65,8 @@ MAKE
 }
 
 teardown() {
-  rm -rf -- "${work}"
+  rm -rf -- "${work}" /os/build/obj/tests/mull-scope7 \
+    /os/build/obj/mull-passed-scope7 /os/build/obj/mull-report-scope7
 }
 
 # Runs an audit function in a scratch repository with the fakes first on PATH.
@@ -158,6 +165,31 @@ unused exclusion: src/z.c:1:1: m" ]]
   [[ "$(<"${results}")" == "result for core/test_a" ]]
 }
 
+# Covers: gate-speed R12
+@test "a program unchanged since it passed keeps its result lines and isn't scored" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export UNCHANGED_PROGRAM=core/test_a
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 0 ]]
+  [[ "$(<"${results}")" == "core/test_a: 100.0% of 3 mutants
+src/x.c:1:1: m
+result for core/test_b" ]]
+  [[ "${output}" == *"not mutating core/test_a: unchanged since it passed"* ]]
+  [[ "${output}" == *"mutating core/test_b"* ]]
+  run grep -c 'mull_score.py score' "${DOCKER_LOG}"
+  [[ "${output}" -eq 1 ]]
+}
+
+# Covers: gate-speed R12
+@test "the key the program's container printed goes to its scoring" {
+  export LISTING='core/test_a src/a.c'
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 0 ]]
+  docker_lines 'mull_score.py score'
+  [[ "${#lines[@]}" -eq 1 ]]
+  [[ "${lines[0]}" == *" the-key"* ]]
+}
+
 # The fake docker logs a multi-line script argument over several lines; this
 # prints one line per docker command.
 docker_commands() {
@@ -169,7 +201,7 @@ docker_lines() {
   run bash -c "$(declare -f docker_commands); docker_commands | grep -E '$1'"
 }
 
-@test "each program's container gets seven arguments and a read-only checkout" {
+@test "each program's container gets eight arguments and a read-only checkout" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   audit_function c_mutation_tests
   [[ "${status}" -eq 0 ]]
@@ -179,7 +211,8 @@ docker_lines() {
     [[ "${line}" == *"--network none"* ]]
     [[ "${line}" == *":/os:ro "* ]]
     [[ "${line}" == *" 30000 80 /os/tests/org.solibre.init/"* ]]
-    [[ "${line}" =~ equivalent-mutants\.txt\ [0-9]+\ $ ]]
+    # The fake git's answer stands for the scorer's hash.
+    [[ "${line}" =~ equivalent-mutants\.txt\ [0-9]+\ tests/scripts/a\.bats\ $ ]]
   done
   [[ "${lines[0]}" == *" sh core/test_a src/a.c clang-18 "* ]]
   [[ "${lines[1]}" == *" sh core/test_b src/b.c clang-18 "* ]]
@@ -279,11 +312,20 @@ docker_lines() {
   [[ -d "${work}/repo/build/obj" ]]
 }
 
-# Runs the script that builds and mutates one program, with fakes for make,
-# git, mull-runner and the Python that scores, which log their arguments to
-# $CALLS. The fake git answers `diff` with $DIFF, which the key must ignore.
+# Runs the script that builds and mutates one program, then, unless it said
+# the program is unchanged since it passed, the one that scores it, with
+# fakes for make, git, mull-runner and the Python that scores, which log
+# their arguments to $CALLS. The fake git answers `diff` with $DIFF, which the
+# key must ignore. The built program, its test data, the equivalent-mutant
+# list and the scorer's hash hold $PROGRAM, $DATA, $LIST and $SCORER, and the
+# fake scorer prints a score's line and the mutants that survived, and fails
+# when $SCORE_FAILS is set.
 mull_program() {
-  mkdir -p "${work}/venv"
+  local obj=/os/build/obj/tests/mull-scope7 out
+  mkdir -p "${work}/venv" "$(dirname "${obj}/$1")"
+  printf '%s' "${PROGRAM:-program}" >"${obj}/$1"
+  printf '%s' "${DATA:-data}" >"${obj}/test-data.sum"
+  printf '%s' "${LIST:-}" >"${work}/repo/list.txt"
   printf '%s\n' "${MULL_YML:-excludePaths: [tests]}" >"${work}/repo/mull.yml"
   for tool in make mull-runner git; do
     # shellcheck disable=SC2016 # The fake's shell expands these.
@@ -291,16 +333,22 @@ mull_program() {
       "${tool}" >"${work}/bin/${tool}"
     chmod +x "${work}/bin/${tool}"
   done
-  # shellcheck disable=SC2016 # The fake's shell expands $CALLS.
-  printf '#!/bin/sh\necho "score $*" >>"${CALLS}"\n' >"${work}/venv/python"
+  # shellcheck disable=SC2016 # The fake's shell expands these.
+  printf '#!/bin/sh\necho "score $*" >>"${CALLS}"\necho "%s: 90.0%% of 10 mutants"\necho "src/a.c:1:1: cxx_add_to_sub"\n[ -z "${SCORE_FAILS:-}" ]\n' \
+    "$1" >"${work}/venv/python"
   chmod +x "${work}/venv/python"
   # shellcheck disable=SC1090
   (
     cd "${work}/repo" && source "${audit}" \
-      && env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
-        sh -c "${MULL_PROGRAM}" sh "$1" "${3:-src/a.c}" "${2:-clang-18}" 10000 80 list.txt scope7 \
-      && env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
-        sh -c "${MULL_SCORE}" sh "$1" list.txt 80 "${3:-src/a.c}" scope7
+      && out="$(env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
+        sh -c "${MULL_PROGRAM}" sh "$1" "${3:-src/a.c}" "${2:-clang-18}" 10000 80 \
+        list.txt scope7 "${SCORER:-scorer}")" \
+      && printf '%s\n' "${out}" \
+      && if [[ "${out}" != unchanged$'\n'* ]]; then
+        env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
+          sh -c "${MULL_SCORE}" sh "$1" list.txt 80 "${3:-src/a.c}" scope7 \
+          "${out#key }"
+      fi
   )
 }
 
@@ -403,6 +451,63 @@ mull_program() {
   [[ "${keys[0]}" != "${keys[1]}" ]]
   [[ "${keys[0]}" != "${keys[2]}" ]]
   [[ "${keys[1]}" != "${keys[2]}" ]]
+}
+
+# Covers: gate-speed R12
+@test "a program that passed isn't mutated again while nothing changed" {
+  run mull_program core/test_a
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" =~ ^key\ [0-9a-f]{64}$ ]]
+  [[ "$(head -n 1 /os/build/obj/mull-passed-scope7/core/test_a)" == "${lines[0]#key }" ]]
+  : >"${CALLS}"
+  run mull_program core/test_a
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "unchanged
+core/test_a: 90.0% of 10 mutants
+src/a.c:1:1: cxx_add_to_sub" ]]
+  grep -q '^make ' "${CALLS}"
+  run grep -c -e '^mull-runner --workers' -e '^score ' "${CALLS}"
+  [[ "${output}" -eq 0 ]]
+}
+
+# Covers: gate-speed R12
+@test "each thing a program's score depends on mutates it again" {
+  local change
+  for change in PROGRAM=other DATA=other LIST=other SCORER=other \
+    MULL_YML=excludePaths:\ [other] SOURCE=src/b.c; do
+    run mull_program core/test_a
+    [[ "${output}" == unchanged* || "${output}" == key* ]]
+    run mull_program core/test_a
+    [[ "${output}" == unchanged* ]]
+    : >"${CALLS}"
+    if [[ "${change}" == SOURCE=* ]]; then
+      run mull_program core/test_a clang-18 "${change#SOURCE=}"
+    else
+      export "${change?}"
+      run mull_program core/test_a
+      unset "${change%%=*}"
+    fi
+    [[ "${status}" -eq 0 ]]
+    [[ "${output}" == key* ]] || {
+      echo "${change} did not mutate again"
+      false
+    }
+    grep -q '^mull-runner --workers' "${CALLS}"
+  done
+}
+
+# Covers: gate-speed R12
+@test "a program that fails is mutated again, and its record is removed" {
+  run mull_program core/test_a
+  [[ -e /os/build/obj/mull-passed-scope7/core/test_a ]]
+  PROGRAM=other SCORE_FAILS=1 run mull_program core/test_a
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"core/test_a: 90.0% of 10 mutants"* ]]
+  [[ ! -e /os/build/obj/mull-passed-scope7/core/test_a ]]
+  : >"${CALLS}"
+  SCORE_FAILS=1 run mull_program core/test_a
+  [[ "${output}" == key* ]]
+  grep -q '^mull-runner --workers' "${CALLS}"
 }
 
 # Makes two vendor packages in the scratch repository.

@@ -190,7 +190,8 @@ empty, so the lines printed show that the earlier steps ran.
   with the arguments `_c-tests` gives it. If the programs can't be
   listed, none is listed with an R18 source, or Mull can't build or run
   a program (a compile error, or the unmutated program failing), the
-  check fails.
+  check fails. A program that passed, with nothing its result depends on
+  changed since, keeps that result without running Mull (gate-speed R12).
 - **R18:** Each program's mutants come from every line of its own source,
   not only those changed since the base branch: `src/org.solibre.init/core/<m>.c` for `core/test_<m>.c`,
   `sys/<e>.c` for `sys/test_<e>.c`, and `steps/<s>.c` for
@@ -522,3 +523,4 @@ None.
 | 2026-11-14 | R20, R30 | The build objects volume is `myfoss-os-build-obj$S`, where `$S` is the checkout suffix (empty in the main checkout, `-<name>-<hash6>` in a linked worktree). | parallel-checkouts R27: each worktree has its own Docker names. |
 | 2026-11-18 | R20 | The read-only containers also keep `KILL`. | scene-workers R52: init's `sys/test_sweep` makes a kill-all child stop and expects init to kill it, which needs `CAP_KILL` as init has it. |
 | 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |
+| 2026-11-25 | R17 | A program unchanged since it passed keeps its result without running Mull. | gate-speed R12, which the user chose. |

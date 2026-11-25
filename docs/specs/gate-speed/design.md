@@ -59,6 +59,21 @@ affect, in the narrowest place that knows it:
   Two chosen, as Docker's VM has 8 GB beside the unit tests and QEMU.
   Not chosen: `bats --jobs`, which needs GNU parallel, and in one
   container its tests' shared tree path would clash.
+- **R12:** `MULL_PROGRAM` also builds the program's `test-data.sum`, then
+  keys the result on the config key, the timeout, the minimum, the
+  source, the scorer's git hash (from the host, so the runner's container
+  never names the scorer) and the bytes of the built program, the test
+  data and the equivalent-mutant list. A record in
+  `mull-passed-<id>/<program>` of the build volume, the key and the result
+  lines, which `MULL_SCORE` writes when the program passes and removes
+  when it fails, lets it print `unchanged` and those lines instead of
+  running Mull. Measured 2026-11-25 on the toolkit-demo tree: the audit
+  took 3.8 h, 2.5 h of it C mutation testing (183 programs; the process
+  helper's `test_process_ops` alone 38 min), and Python's mutation tests
+  42 s, as they already cover only the modules changed since the base
+  branch. Not chosen: mutating only the programs whose sources differ
+  from the base branch, as R18 of test-scaffolding mutates every line,
+  and a test or data change can change a score.
 - **R9:** `scripts/test-one` sorts its arguments by kind and sends each
   kind to its runner; the Makefile's `_print-test-programs-of` finds the
   programs that compile a source from `test_sources`, and `_test-one`
@@ -125,6 +140,7 @@ Alternatives considered:
 | R9 | `scripts/test-one`, Makefile (`_test-one`, `_print-test-programs-of`), Tests (`test_one.bats`, `make_test_cache.bats`) |
 | R10 | Dockerfile, Gate (`dev_obj`, `gate_test_folder`), Makefile (`TEST_LAUNCHER`), Tests (`check_cxx.bats`, `make_test_cache.bats`) |
 | R11 | Gate (`BATS_SHARDS`, `BATS_DOCKER_OPTIONS`, `bats_jobs`, `bats_in_parallel`), `tests/scripts/shard.bash`, Tests (`check_bats_jobs.bats`) |
+| R12 | Audit (`MULL_PROGRAM`, `MULL_SCORE`, `c_mutation_tests`), Tests (`audit.bats`) |
 | R8 | Gate (`gate_container`, `dev`), Makefile (`clean`), Pruner, Tests (`check_gate_container.bats`, `make_targets.bats`, `prune_checkouts.bats`) |
 | Q1, Q2 | Measured and planted by hand; see the change log |
 
@@ -132,6 +148,7 @@ Alternatives considered:
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-25 | Audit, Tests | The audit's C mutation testing keeps a passed program's result while nothing it depends on changed (R12); a real run of two programs mutated both, then neither. Measured the audit: 3.8 h, 2.5 h of it Mull. | The user chose speed option (f), after timing the audit. |
 | 2026-11-25 | Gate, Tests | `make_noop_build` runs as two shards at once with its tree in memory, 348 s to 188 s alone, and the slow bats files start first (R11). | The user chose speed option (d), after a look at its shared state. |
 | 2026-11-25 | Gate | Measured: a new worktree from `2abd4f6`, with the shared compiler cache filled by the gate-speed worktree, took 2 s to build its image, 75 s to fill its vendor volumes and 13.7 min for its first unit-test run, every one of its 8,893 compiles a cache hit, against about an hour before R10. | To check R10. |
 | 2026-11-25 | Gate, Tests | `make_noop_build` leaves out the parts of `src/` its stand-ins replace, so a commit that changes only those no longer runs its 8.7 minutes; `noop_stand_ins.bats` guards the list. | The user chose speed option (e), with a test that keeps the list from drifting. |
