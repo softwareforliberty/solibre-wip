@@ -25,7 +25,7 @@ each batch.
 **Out of scope:**
 
 - `scripts/audit`, which runs every check in full, as before, but for
-  R12.
+  R12 and R13.
 - What any check checks: every check keeps its tools, flags, rules and
   floors.
 - The vibes plugin's own gate hooks.
@@ -124,6 +124,12 @@ each batch.
   printed then, so R29 of test-scaffolding still holds, and names each
   program it didn't mutate on stderr. A program that fails is mutated
   again on the next run.
+- **R13:** The audit's `shell coverage` (test-scaffolding R16) runs each
+  bats file under kcov in a container of its own, up to six at once, the
+  slow files first, with `smoke_test.bats` split into three shards as R11
+  splits a file. It merges their reports with `kcov --merge` into the one
+  report R16 names, and its summary line counts the same lines as one kcov
+  run over every file. It fails when any container fails.
 - **R14:** The audit's `gate` check runs the gate in full,
   `scripts/check --all`, as it did before this task.
 

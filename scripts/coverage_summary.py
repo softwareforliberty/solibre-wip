@@ -2,8 +2,9 @@
 
 Usage: coverage_summary.py DIR
 
-DIR is kcov's report folder, which holds exactly one bats.*/coverage.json
-(test-scaffolding R16). Exits non-zero, saying so, when it holds none or more.
+DIR is the report kcov --merge wrote from the audit's runs (test-scaffolding
+R16, gate-speed R13), whose figures are in kcov-merged/coverage.json. Exits
+non-zero, saying so, when it holds none.
 """
 
 import json
@@ -13,17 +14,15 @@ from pathlib import Path
 
 
 class ReportError(Exception):
-    """The report folder does not hold exactly one coverage.json."""
+    """The report folder holds no merged coverage.json."""
 
 
 def summary(report_dir: Path) -> str:
-    """Return the summary line, raising ReportError when the report is not one."""
-    paths = sorted(report_dir.glob("bats.*/coverage.json"))
-    if len(paths) != 1:
-        raise ReportError(
-            f"expected one coverage.json under {report_dir}, found {len(paths)}"
-        )
-    stats = json.loads(paths[0].read_text())
+    """Return the summary line, raising ReportError when there is no merged report."""
+    path = report_dir / "kcov-merged" / "coverage.json"
+    if not path.is_file():
+        raise ReportError(f"expected kcov-merged/coverage.json under {report_dir}")
+    stats = json.loads(path.read_text())
     percent = float(stats["percent_covered"])
     return (
         f"shell coverage: {percent:.1f}% of {stats['total_lines']} lines; "

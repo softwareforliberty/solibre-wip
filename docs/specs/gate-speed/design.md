@@ -74,6 +74,23 @@ affect, in the narrowest place that knows it:
   branch. Not chosen: mutating only the programs whose sources differ
   from the base branch, as R18 of test-scaffolding mutates every line,
   and a test or data change can change a score.
+- **R13:** `coverage_jobs` prints a shard, a part folder under
+  `build/coverage/shell-parts/` and a bats file for each container, the
+  files in `COVERAGE_SLOW` first; `shell_coverage` runs them through
+  `xargs -P 6`, as the gate's `bats_in_parallel` does, then
+  `kcov --merge` writes `build/coverage/shell/` and the summary reads its
+  `kcov-merged/coverage.json`. `smoke_test.bats` calls R11's
+  `skip_outside_shard`, as its 174 tests each make their own folder.
+  Measured 2026-11-25: one kcov run over the 56 files took 33.3 min, and
+  the files run singly 34.8 min, `smoke_test` 20.3, `make_noop_build`
+  7.4 and `make_test_cache` 3.0. Merging the 56 single reports gave the
+  one run's figures exactly, 1,867 of 2,530 lines and each script's own.
+  The run now takes 10.1 min. Not chosen: leaving out `make_noop_build`
+  and `make_test_cache`, which cover no line of `scripts/` (their scripts
+  run under `sh` from `make`, which kcov can't trace), as R16 of
+  test-scaffolding fails the check when a test fails; and keeping each
+  file's report while its inputs are unchanged, as a key would need
+  every path a test reads.
 - **R14:** `main` calls `scripts/check --all`. Plain `scripts/check`
   became a commit run with R1, which would have narrowed the audit's
   gate to what changed since the base branch.
@@ -144,6 +161,7 @@ Alternatives considered:
 | R10 | Dockerfile, Gate (`dev_obj`, `gate_test_folder`), Makefile (`TEST_LAUNCHER`), Tests (`check_cxx.bats`, `make_test_cache.bats`) |
 | R11 | Gate (`BATS_SHARDS`, `BATS_DOCKER_OPTIONS`, `bats_jobs`, `bats_in_parallel`), `tests/scripts/shard.bash`, Tests (`check_bats_jobs.bats`) |
 | R12 | Audit (`MULL_PROGRAM`, `MULL_SCORE`, `c_mutation_tests`), Tests (`audit.bats`) |
+| R13 | Audit (`COVERAGE_SLOW`, `coverage_jobs`, `shell_coverage`), `coverage_summary.py`, `tests/scripts/shard.bash`, Tests (`audit.bats`, `coverage_summary.bats`, `smoke_test.bats`) |
 | R14 | Audit (`main`), Tests (`audit.bats`) |
 | R8 | Gate (`gate_container`, `dev`), Makefile (`clean`), Pruner, Tests (`check_gate_container.bats`, `make_targets.bats`, `prune_checkouts.bats`) |
 | Q1, Q2 | Measured and planted by hand; see the change log |
@@ -152,6 +170,7 @@ Alternatives considered:
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-25 | Audit, Tests | The audit's shell coverage runs its bats files six at once, `smoke_test` in three shards, and merges their reports (R13): 33.3 min to 10.1 min, with the same figures. | The user chose speed option 8, after timing each bats file under kcov. |
 | 2026-11-25 | Audit, Tests | The audit's gate runs in full again (R14). | Found while timing the audit's shell coverage for speed option 8. |
 | 2026-11-25 | Audit, Tests | The audit's C mutation testing keeps a passed program's result while nothing it depends on changed (R12); a real run of two programs mutated both, then neither. Measured the audit: 3.8 h, 2.5 h of it Mull. | The user chose speed option (f), after timing the audit. |
 | 2026-11-25 | Gate, Tests | `make_noop_build` runs as two shards at once with its tree in memory, 348 s to 188 s alone, and the slow bats files start first (R11). | The user chose speed option (d), after a look at its shared state. |

@@ -57,6 +57,22 @@ readonly BATS_PATHSPEC=('*.bats' ':!tests/build/*')
 # Where kcov writes its report, relative to the repository.
 readonly COVERAGE_DIR="build/coverage/shell"
 
+# Where each coverage container writes its part of the report, which kcov
+# merges into COVERAGE_DIR (gate-speed R13).
+readonly COVERAGE_PARTS="build/coverage/shell-parts"
+
+# How many coverage containers run at once.
+readonly COVERAGE_JOBS=6
+
+# The bats files the coverage run starts first, as they take longest under
+# kcov, each with the number of shards it is split into (gate-speed R11,
+# R13). smoke_test.bats alone took 20 minutes, make_noop_build.bats 7.
+declare -grA COVERAGE_SLOW=(
+  ['tests/scripts/smoke_test.bats']=3
+  ['tests/scripts/make_noop_build.bats']=1
+  ['tests/scripts/make_test_cache.bats']=1
+)
+
 # Prints the share of mutants the tests killed, and exits non-zero when it is
 # under the minimum given as the argument.
 readonly MUTATION_SCORE='
@@ -418,19 +434,54 @@ mutation_tests() {
   dev "${VENV}/python" -c "${MUTATION_SCORE}" "${MUTATION_MIN}"
 }
 
+# Prints each coverage container's shard, report folder and bats file, NUL
+# separated, the slow files' first. A file run whole is shard 1/1, so no
+# field is empty, which BSD xargs would drop.
+coverage_jobs() {
+  local file
+  for file in "$@"; do
+    [[ -z "${COVERAGE_SLOW[${file}]+set}" ]] \
+      || coverage_file_jobs "${file}" "${COVERAGE_SLOW[${file}]}"
+  done
+  for file in "$@"; do
+    [[ -n "${COVERAGE_SLOW[${file}]+set}" ]] || coverage_file_jobs "${file}" 1
+  done
+}
+
+# Prints the jobs of one bats file split into the number of shards given.
+coverage_file_jobs() {
+  local file="$1" shards="$2" name="${1##*/}" shard
+  name="${name%.bats}"
+  for ((shard = 1; shard <= shards; shard++)); do
+    printf '%s\0%s\0%s\0' "${shard}/${shards}" \
+      "${COVERAGE_PARTS}/${name}-${shard}" "${file}"
+  done
+}
+
 # Runs the gate's bats files under kcov, with the POSIX sh scripts run by
-# Bash, which kcov can trace, writes the report to COVERAGE_DIR, and appends
-# its summary line (R16) to RESULTS.
+# Bash, which kcov can trace: each file, or shard of one, in a container of
+# its own, COVERAGE_JOBS at once (gate-speed R13). It merges their reports
+# into COVERAGE_DIR, and appends the summary line (R16) to RESULTS. Each
+# container is dev_offline's, which xargs can't call.
 shell_coverage() {
-  local bats_files
+  local bats_files jobs parts=() i
   mapfile -t bats_files < <(
     git ls-files --cached --others --exclude-standard -- "${BATS_PATHSPEC[@]}"
   )
-  rm -rf -- "${COVERAGE_DIR}" || return 1
-  # kcov makes the report's folder, not the folders above it.
-  mkdir -p -- "$(dirname -- "${COVERAGE_DIR}")" || return 1
-  dev_offline env TEST_SHELL=bash kcov --include-path=/os/scripts \
-    "${COVERAGE_DIR}" bats "${bats_files[@]}" || return 1
+  mapfile -d '' -t jobs < <(coverage_jobs "${bats_files[@]}")
+  for ((i = 1; i < ${#jobs[@]}; i += 3)); do
+    parts+=("${jobs[i]}")
+  done
+  rm -rf -- "${COVERAGE_DIR}" "${COVERAGE_PARTS}" || return 1
+  # kcov makes a report's folder, not the folders above it.
+  mkdir -p -- "${COVERAGE_PARTS}" || return 1
+  # shellcheck disable=SC2016 # The job's shell expands these.
+  printf '%s\0' "${jobs[@]}" | xargs -0 -n3 -P "${COVERAGE_JOBS}" sh -c \
+    'exec docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
+      -e "BATS_SHARD=$2" -v "$0:/os" -w /os "$1" env TEST_SHELL=bash \
+      kcov --include-path=/os/scripts "$3" bats "$4"' \
+    "${PWD}" "${IMAGE}" || return 1
+  dev_offline kcov --merge "${COVERAGE_DIR}" "${parts[@]}" || return 1
   dev_offline --read-only "${VENV}/python" /os/scripts/coverage_summary.py \
     "${COVERAGE_DIR}" >>"${RESULTS}"
 }

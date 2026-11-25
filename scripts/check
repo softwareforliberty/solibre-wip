@@ -109,7 +109,7 @@ readonly BATS_PATHSPEC=('*.bats' ':!tests/build/*')
 declare -grA SLOW_BATS=(
   ['tests/scripts/smoke_test.bats']='scripts/smoke-*.sh scripts/serial-session.sh
     scripts/qmp-session.sh scripts/checkout-suffix.sh config/ tools/imagecmp/
-    tests/smoke/'
+    tests/smoke/ tests/scripts/shard.bash'
   ['tests/scripts/make_noop_build.bats']='Makefile tools/ config/ src/
     scripts/install-if-changed.sh scripts/mkdisk.sh
     scripts/check-udev-imports.sh scripts/imports-lib.sh

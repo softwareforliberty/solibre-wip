@@ -1,10 +1,11 @@
 # Covers: test-scaffolding R14, R15, R16, R17, R18, R20, R28, R32;
-# gate-speed R14
+# gate-speed R13, R14
 #
 # The audit's functions run against a fake `docker` and a fake `git`. The
 # fake docker logs each command line, and answers from the variables a case
 # sets: LISTING and LIST_FAILS for the program listing, CHECK_FAILS and
 # CHECK_OUT for the list check, FAILING_PROGRAM for one program's container.
+# The fake git lists the bats files in BATS_FILES, one a line, or a.bats.
 
 # Each case exports its variables for the fake docker the audit function runs.
 # shellcheck disable=SC2030,SC2031
@@ -50,7 +51,7 @@ esac
 DOCKER
   cat >"${work}/bin/git" <<'GIT'
 #!/bin/sh
-echo "tests/scripts/a.bats"
+printf '%s\n' "${BATS_FILES:-tests/scripts/a.bats}"
 GIT
   cat >"${work}/bin/make" <<'MAKE'
 #!/bin/sh
@@ -74,19 +75,75 @@ teardown() {
 # The wrapper is a script file, not `bash -c`: kcov's helper reads BASH_SOURCE
 # at the top level of a `-c` shell, where `set -u` makes it fail.
 audit_function() {
+  write_runner
+  run bash "${work}/run.sh" "${work}/repo" "${work}" "${results}" "${audit}" "$@"
+}
+
+# Runs an audit function that prints NUL-separated fields, as audit_function
+# does, with each NUL shown as `|`.
+audit_fields() {
+  write_runner
+  run bash -c 'bash "$@" | tr "\0" "|"' _ "${work}/run.sh" "${work}/repo" \
+    "${work}" "${results}" "${audit}" "$@"
+}
+
+write_runner() {
   cat >"${work}/run.sh" <<'RUN'
-cd "$1" && PATH="$2/bin:$PATH" && source "$4" && set_names && RESULTS="$3" && "$5"
+cd "$1" && PATH="$2/bin:$PATH" && source "$4" && set_names && RESULTS="$3" && "${@:5}"
 RUN
-  run bash "${work}/run.sh" "${work}/repo" "${work}" "${results}" "${audit}" "$1"
 }
 
 @test "the coverage run sets TEST_SHELL=bash and counts only scripts/" {
   audit_function shell_coverage
   [[ "${status}" -eq 0 ]]
-  run grep kcov "${DOCKER_LOG}"
+  run grep ' kcov --include-path' "${DOCKER_LOG}"
   [[ "${output}" == *"--network none"* ]]
   [[ "${output}" == *"env TEST_SHELL=bash kcov --include-path=/os/scripts "* ]]
-  [[ "${output}" == *"build/coverage/shell bats tests/scripts/a.bats" ]]
+  [[ "${output}" == *"build/coverage/shell-parts/a-1 bats tests/scripts/a.bats" ]]
+}
+
+# Covers: gate-speed R13
+@test "each bats file runs under kcov in a container of its own, whole" {
+  export BATS_FILES=$'tests/scripts/a.bats\ntests/scripts/b.bats'
+  audit_function shell_coverage
+  [[ "${status}" -eq 0 ]]
+  run grep -c ' kcov --include-path' "${DOCKER_LOG}"
+  [[ "${output}" -eq 2 ]]
+  run grep -F -- '-e BATS_SHARD=1/1 ' "${DOCKER_LOG}"
+  [[ "${output}" == *"shell-parts/a-1 bats tests/scripts/a.bats"* ]]
+  [[ "${output}" == *"shell-parts/b-1 bats tests/scripts/b.bats"* ]]
+}
+
+# Covers: gate-speed R13
+@test "the coverage jobs start with the slow files, in the order given, the smoke test in three shards" {
+  audit_fields coverage_jobs tests/scripts/a.bats \
+    tests/scripts/make_noop_build.bats tests/scripts/smoke_test.bats
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "$(printf '%s|' \
+    1/1 build/coverage/shell-parts/make_noop_build-1 \
+    tests/scripts/make_noop_build.bats \
+    1/3 build/coverage/shell-parts/smoke_test-1 tests/scripts/smoke_test.bats \
+    2/3 build/coverage/shell-parts/smoke_test-2 tests/scripts/smoke_test.bats \
+    3/3 build/coverage/shell-parts/smoke_test-3 tests/scripts/smoke_test.bats \
+    1/1 build/coverage/shell-parts/a-1 tests/scripts/a.bats)" ]]
+}
+
+# Covers: gate-speed R13
+@test "the parts are merged into the report before the summary" {
+  export BATS_FILES=$'tests/scripts/a.bats\ntests/scripts/smoke_test.bats'
+  audit_function shell_coverage
+  [[ "${status}" -eq 0 ]]
+  run grep -n -e 'kcov --merge' -e 'coverage_summary' "${DOCKER_LOG}"
+  [[ "${lines[0]}" == *" kcov --merge build/coverage/shell build/coverage/shell-parts/smoke_test-1 build/coverage/shell-parts/smoke_test-2 build/coverage/shell-parts/smoke_test-3 build/coverage/shell-parts/a-1" ]]
+  [[ "${lines[1]}" == *"coverage_summary.py build/coverage/shell" ]]
+}
+
+# Covers: gate-speed R13
+@test "the coverage run replaces the old parts" {
+  mkdir -p "${work}/repo/build/coverage/shell-parts/gone-1"
+  audit_function shell_coverage
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${work}/repo/build/coverage/shell-parts/gone-1" ]]
 }
 
 # Covers: gate-speed R14

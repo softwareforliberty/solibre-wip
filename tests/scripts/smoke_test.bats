@@ -14,7 +14,10 @@
 # shellcheck disable=SC2016 # The inputs are the guest's to expand.
 # shellcheck disable=SC2030,SC2031 # `run` sets status and output for the helper.
 
+load shard
+
 setup() {
+  skip_outside_shard
   work="$(mktemp -d)"
   fake="${work}/fake"
   mkdir -p "${work}/bin" "${work}/tmp" "${fake}" "${work}/build" \
@@ -591,6 +594,8 @@ DOCKER
 }
 
 teardown() {
+  # A test in another shard skipped before setup made its folder.
+  [[ -n "${work:-}" ]] || return 0
   for pidfile in "${fake}"/*.pid; do
     [[ -e "${pidfile}" ]] && kill "$(cat "${pidfile}")" 2>/dev/null || true
   done
