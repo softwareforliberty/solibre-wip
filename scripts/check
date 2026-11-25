@@ -113,7 +113,7 @@ declare -grA SLOW_BATS=(
   ['tests/scripts/make_noop_build.bats']='Makefile tools/ config/ src/
     scripts/install-if-changed.sh scripts/mkdisk.sh
     scripts/check-udev-imports.sh scripts/imports-lib.sh
-    scripts/check-lines.sh
+    scripts/check-lines.sh tests/scripts/shard.bash
     :(exclude)src/org.solibre.udev/core
     :(exclude)src/org.solibre.udev/sys
     :(exclude)src/org.solibre.udev/device
@@ -162,8 +162,21 @@ readonly BATS_IMAGE_PATHS=(Dockerfile docker/)
 # One label of a bundle id.
 readonly BUNDLE_LABEL='[a-z0-9]+(-[a-z0-9]+)*'
 
-# How many bats files run at once.
+# How many bats files, or shards of one, run at once.
 readonly BATS_JOBS=6
+
+# The bats files that run as shards at once, each in a container of its own,
+# with how many, and the docker options of each one's containers (R11).
+# make_noop_build's tests all work at one tree path, so they can't run at
+# once in one container. Each copies a template of about 1.3 GB into that
+# tree, so four shards on the disk slowed each other 2.7 times; with the tree
+# in memory, and the template and bats' own files on the disk, two shards
+# took 188 s against 348 s for the file (measured 2026-11-25), for about
+# 1.3 GB of memory each. Four took 163 s, for twice the memory.
+declare -grA BATS_SHARDS=(['tests/scripts/make_noop_build.bats']=2)
+declare -grA BATS_DOCKER_OPTIONS=(
+  ['tests/scripts/make_noop_build.bats']='--tmpfs /tmp:exec,size=2g -e TMPDIR=/var/tmp'
+)
 
 # The folder, in the build objects volume, of the C++ sources clang-tidy found
 # clean, by the hash of their inputs (R2). The tests name their own.
@@ -383,11 +396,40 @@ set_names() {
   declare -gr CCACHE_VOLUME="${VOLPFX}-ccache"
 }
 
-# Runs the bats files at the same time, each in its own container.
+# Prints a job for each of the bats files given, or for each shard of one in
+# BATS_SHARDS: the docker options of its container, BATS_SHARD (1/1 for a
+# whole file) and any in BATS_DOCKER_OPTIONS, then the file, each ended by a
+# NUL. The slow files come first, so the longest jobs start first (R11).
+# Globals:
+#   BATS_DOCKER_OPTIONS, BATS_SHARDS, SLOW_BATS
+bats_jobs() {
+  local file
+  for file in "$@"; do
+    [[ -z "${SLOW_BATS[${file}]+set}" ]] || bats_file_jobs "${file}"
+  done
+  for file in "$@"; do
+    [[ -n "${SLOW_BATS[${file}]+set}" ]] || bats_file_jobs "${file}"
+  done
+}
+
+# Prints the jobs of one bats file, as bats_jobs does.
+bats_file_jobs() {
+  local file="$1" shard count="${BATS_SHARDS[$1]:-1}"
+  for ((shard = 1; shard <= count; shard++)); do
+    printf -- '-e BATS_SHARD=%d/%d%s\0%s\0' "${shard}" "${count}" \
+      "${BATS_DOCKER_OPTIONS[${file}]:+ ${BATS_DOCKER_OPTIONS[${file}]}}" \
+      "${file}"
+  done
+}
+
+# Runs the bats files at the same time, each job of bats_jobs in its own
+# container. A job's options are split into words, never expanded as globs.
 bats_in_parallel() {
-  printf '%s\0' "$@" | xargs -0 -n1 -P "${BATS_JOBS}" \
-    docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
-    -v "${PWD}:/os" -w /os "${IMAGE}" bats
+  # shellcheck disable=SC2016 # The job's shell expands these.
+  bats_jobs "$@" | xargs -0 -n2 -P "${BATS_JOBS}" sh -c \
+    'set -f; exec docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
+      $2 -v "$0:/os" -w /os "$1" bats "$3"' \
+    "${PWD}" "${IMAGE}"
 }
 
 # Set once the gate container is known to run the current image, and emptied

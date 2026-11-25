@@ -73,7 +73,9 @@ could affect, so a typical commit's run takes minutes:
   still see every file. GCC's analyzer compiles the C files several at once.
 - **The slow bats files,** which test the build system and the smoke test,
   run only when a file they read changed: the gate's `SLOW_BATS` table lists
-  those paths. Every other bats file runs every time.
+  those paths. Every other bats file runs every time. The slow ones start
+  first, and the no-op build's tests run as two shards at once, each in a
+  container of its own with its working tree in memory.
 - **A unit test program** runs only when it was rebuilt, or the test data
   changed, since it last passed. Each one writes its coverage to a file of
   its own when it runs, and the coverage report merges them, so the floors

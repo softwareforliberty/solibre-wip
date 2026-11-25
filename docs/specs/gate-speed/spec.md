@@ -110,6 +110,11 @@ each batch.
   target. A linked worktree's gate tests are built in
   `build/obj/tests/gate`; the main checkout's keep their folder named by
   the checkout's id.
+- **R11:** The gate runs its slow bats files' jobs first. It runs
+  `make_noop_build` as two shards at once, each in a container of its
+  own, with its working tree in memory; together the shards run each of
+  its tests once. With `BATS_SHARD` unset every test of a file runs, and
+  with a value other than `k/N`, k from 1 to N, every test fails.
 
 ## Qualities
 

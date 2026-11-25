@@ -618,8 +618,11 @@ teardown_file() {
   rm -rf "${template}"
 }
 
+load shard
+
 setup() {
   work="${TREE}"
+  skip_outside_shard
   rm -rf "${work}"
   mkdir -p "${work}"
   cp -a "${template}/." "${work}/"

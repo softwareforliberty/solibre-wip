@@ -46,6 +46,19 @@ affect, in the narrowest place that knows it:
   Not chosen: copying the main checkout's objects into a new worktree, as
   make would rebuild them anyway, its freshly checked-out sources being
   newer than any copy.
+- **R11:** `bats_jobs` turns the chosen bats files into jobs, slow files
+  first, and `BATS_SHARDS` and `BATS_DOCKER_OPTIONS` give a file shards
+  and container options; each job's container gets `BATS_SHARD=k/N`, 1/1
+  for a whole file. `tests/scripts/shard.bash`'s `skip_outside_shard`,
+  first in a file's `setup`, skips every test but every Nth from the kth.
+  Every job has options, as BSD `xargs` drops an empty argument. Measured
+  2026-11-25, `make_noop_build` alone: 348 s whole on the disk; four
+  shards on the disk 275 s, each test 2.7 times slower, as every test
+  copies a 1.3 GB template; with the tree in memory and the template on
+  the disk, two shards 188 s and four 163 s, about 1.3 GB of memory each.
+  Two chosen, as Docker's VM has 8 GB beside the unit tests and QEMU.
+  Not chosen: `bats --jobs`, which needs GNU parallel, and in one
+  container its tests' shared tree path would clash.
 - **R9:** `scripts/test-one` sorts its arguments by kind and sends each
   kind to its runner; the Makefile's `_print-test-programs-of` finds the
   programs that compile a source from `test_sources`, and `_test-one`
@@ -111,6 +124,7 @@ Alternatives considered:
 | R7 | Gate (`main`), measured |
 | R9 | `scripts/test-one`, Makefile (`_test-one`, `_print-test-programs-of`), Tests (`test_one.bats`, `make_test_cache.bats`) |
 | R10 | Dockerfile, Gate (`dev_obj`, `gate_test_folder`), Makefile (`TEST_LAUNCHER`), Tests (`check_cxx.bats`, `make_test_cache.bats`) |
+| R11 | Gate (`BATS_SHARDS`, `BATS_DOCKER_OPTIONS`, `bats_jobs`, `bats_in_parallel`), `tests/scripts/shard.bash`, Tests (`check_bats_jobs.bats`) |
 | R8 | Gate (`gate_container`, `dev`), Makefile (`clean`), Pruner, Tests (`check_gate_container.bats`, `make_targets.bats`, `prune_checkouts.bats`) |
 | Q1, Q2 | Measured and planted by hand; see the change log |
 
@@ -118,6 +132,7 @@ Alternatives considered:
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-25 | Gate, Tests | `make_noop_build` runs as two shards at once with its tree in memory, 348 s to 188 s alone, and the slow bats files start first (R11). | The user chose speed option (d), after a look at its shared state. |
 | 2026-11-25 | Gate | Measured: a new worktree from `2abd4f6`, with the shared compiler cache filled by the gate-speed worktree, took 2 s to build its image, 75 s to fill its vendor volumes and 13.7 min for its first unit-test run, every one of its 8,893 compiles a cache hit, against about an hour before R10. | To check R10. |
 | 2026-11-25 | Gate, Tests | `make_noop_build` leaves out the parts of `src/` its stand-ins replace, so a commit that changes only those no longer runs its 8.7 minutes; `noop_stand_ins.bats` guards the list. | The user chose speed option (e), with a test that keeps the list from drifting. |
 | 2026-11-25 | Makefile, `tidy-cached.sh`, Gate | Per-program coverage files merged for the report: on the same counters the merged figures equal one report's (C 985/1199, C++ 10943/13159), the merge takes 5 s against 264 s, and a change to one C++ test took the unit tests 26 s. clang-tidy's files check, cppcheck's build folder (18.6 s to 3.7 s) and the analyzer run in parallel. | The user chose speed options (a) and (b). |
