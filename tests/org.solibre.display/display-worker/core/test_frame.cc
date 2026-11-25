@@ -360,6 +360,69 @@ void TestAnEmptyFieldShowsItsPlaceholderInThePlaceholderColour() {
              solibre::display::ColourRole::kButtonText, Variant::kLight));
 }
 
+// A list, node 1, of `rows` rows of 20 units in a box of 100 by 60, with the
+// rows `held` built as texts.
+void AddList(Scene &scene, std::uint32_t rows,
+             const std::set<std::uint32_t> &held) {
+  scene.Add(1, 0, NodeKind::kList);
+  app::SetList list;
+  list.window = 1;
+  list.node = 1;
+  list.item.width = 100;
+  list.item.height = 60;
+  list.rows = rows;
+  list.row_height = 20;
+  Expect(scene.Trees().Apply(list).has_value());
+  for (const std::uint32_t row : held) {
+    scene.Add(10 + row, 1, NodeKind::kText, row);
+  }
+}
+
+// Covers: toolkit-demo R42: a row the worker does not hold is a box in the
+// placeholder colour, for the rows the list shows only.
+void TestAListShowsEachRowItDoesNotHoldAsAPlaceholderBox() {
+  Scene scene;
+  AddList(scene, 10, {0});
+  const ResolvedFrame frame = scene.Resolved();
+  const ResolvedNode &list = Node(frame, 1);
+  Expect(list.placeholders.size() == 2);
+  Expect(Is(list.placeholders.at(0), {0, 20, 100, 20}));
+  Expect(Is(list.placeholders.at(1), {0, 40, 100, 20}));
+  Expect(
+      list.placeholder ==
+      solibre::display::testing::SampleColour(
+          solibre::display::ColourRole::kListRowPlaceholder, Variant::kLight));
+}
+
+void TestPlaceholdersAreInDevicePixelsAndEndWithTheRows() {
+  Scene scene(2);
+  AddList(scene, 2, {});
+  const ResolvedFrame frame = scene.Resolved();
+  const ResolvedNode &list = Node(frame, 1);
+  Expect(list.placeholders.size() == 2);
+  Expect(Is(list.placeholders.at(1), {0, 40, 200, 40}));
+}
+
+void TestAListThatHoldsItsShownRowsHasNoPlaceholders() {
+  Scene scene;
+  AddList(scene, 10, {0, 1, 2});
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).placeholders.empty());
+}
+
+void TestARowTheAppBuildsTakesItsPlaceholderAway() {
+  Scene scene;
+  AddList(scene, 10, {});
+  ResolvedFrame before;
+  scene.Resolve(before);
+  scene.Add(11, 1, NodeKind::kText, 1);
+  ResolvedFrame after;
+  scene.Resolve(after);
+  Expect(Node(before, 1).placeholders.size() == 3);
+  Expect(Node(after, 1).placeholders.size() == 2);
+  Expect(!Diff(before, after).Empty());
+}
+
 void TestResolvingAgainKeepsTheFramesStorageAndSharesTheTexts() {
   Scene scene;
   scene.Text(1, 0, 10, 10, 100, 20, "abc");
@@ -484,6 +547,10 @@ int main() {
   TestATextIsLaidOutAtItsBoxAndCentredOnItsHeight();
   TestATextHigherThanItsBoxStartsAtItsTop();
   TestAnEmptyFieldShowsItsPlaceholderInThePlaceholderColour();
+  TestAListShowsEachRowItDoesNotHoldAsAPlaceholderBox();
+  TestPlaceholdersAreInDevicePixelsAndEndWithTheRows();
+  TestAListThatHoldsItsShownRowsHasNoPlaceholders();
+  TestARowTheAppBuildsTakesItsPlaceholderAway();
   TestResolvingAgainKeepsTheFramesStorageAndSharesTheTexts();
   TestTwoFramesOfTheSameTreeHaveNoDamage();
   TestAChangedNodeIsDamagedWhereItWasAndWhereItIs();

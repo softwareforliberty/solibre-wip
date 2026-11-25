@@ -5,6 +5,7 @@
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_WINDOW_SCENE_H_
 
 #include <cstdint>
+#include <map>
 #include <vector>
 
 #include "drawing/draw_list.h"
@@ -16,6 +17,7 @@
 #include "motion.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "rows.h"
 #include "scene_tree.h"
 #include "text_layout.h"
 
@@ -43,6 +45,10 @@ class WindowScene {
 
   /// The messages for the app that events gave since the last call.
   [[nodiscard]] std::vector<protocol::app::Region> TakeEvents();
+
+  /// The rows its lists want from the app, which the frames since the last
+  /// call found due (R42).
+  [[nodiscard]] std::vector<protocol::app::RowsWanted> TakeRowsWanted();
 
   /// The window was shown for the first time at `now`: the animations its
   /// tree holds start.
@@ -87,6 +93,14 @@ class WindowScene {
   [[nodiscard]] const ResolvedFrame &Shown() const { return shown_; }
 
  private:
+  /// Gives each list of the committed tree a tracker, and each tracker its
+  /// list's rows, and drops the tracker of a list that is gone.
+  void TrackRows();
+
+  /// The ranges each list wants from the app that its frame found due.
+  void FindWantedRows();
+
+  WindowId id_;
   const Tree *tree_;
   SizeD size_;
   Variant variant_ = Variant::kLight;
@@ -95,6 +109,9 @@ class WindowScene {
   bool animating_ = false;
   Interaction interaction_;
   std::vector<protocol::app::Region> events_;
+  /// One tracker for each list of the tree, by the list's node.
+  std::map<NodeId, RowsTracker> rows_;
+  std::vector<protocol::app::RowsWanted> wanted_;
   Animator motion_;
   std::vector<EndedMotion> ended_;
   Layout layout_;

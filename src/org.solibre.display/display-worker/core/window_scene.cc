@@ -1,7 +1,10 @@
 #include "window_scene.h"
 
 #include <cstdint>
+#include <map>
+#include <optional>
 #include <utility>
+#include <variant>
 
 #include <vector>
 #include "drawing/draw_list.h"
@@ -14,16 +17,20 @@
 #include "motion.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "rows.h"
 #include "scene_draw.h"
 #include "scene_tree.h"
 
 namespace solibre::display {
 
 WindowScene::WindowScene(WindowId id, const Tree &tree)
-    : tree_(&tree),
+    : id_(id),
+      tree_(&tree),
       size_{static_cast<double>(tree.Width()),
             static_cast<double>(tree.Height())},
-      interaction_(id) {}
+      interaction_(id) {
+  TrackRows();
+}
 
 void WindowScene::OnPointer(const protocol::worker::Pointer &event) {
   const Effects effects = interaction_.OnPointer(event, shown_);
@@ -37,6 +44,41 @@ std::vector<protocol::app::Region> WindowScene::TakeEvents() {
   return std::exchange(events_, {});
 }
 
+std::vector<protocol::app::RowsWanted> WindowScene::TakeRowsWanted() {
+  return std::exchange(wanted_, {});
+}
+
+void WindowScene::TrackRows() {
+  std::map<NodeId, RowsTracker> kept;
+  for (const NodeId id : tree_->Ids()) {
+    const Node &node = *tree_->Find(id);
+    if (const auto *list = std::get_if<ListProps>(&node.props)) {
+      // A list that was there before keeps what it was asked.
+      const auto before = rows_.find(id);
+      RowsTracker tracker =
+          before == rows_.end() ? RowsTracker{} : std::move(before->second);
+      tracker.OnCommit(list->rows, HeldRows(*tree_, id));
+      kept.emplace(id, std::move(tracker));
+    }
+  }
+  rows_ = std::move(kept);
+}
+
+void WindowScene::FindWantedRows() {
+  for (auto &[id, tracker] : rows_) {
+    const std::optional<RectF> box = layout_.Box(id);
+    if (!box) {
+      continue;
+    }
+    const auto &list = std::get<ListProps>(tree_->Find(id)->props);
+    const auto range =
+        tracker.Due(WantedRows(list, 0, box->height), HeldRows(*tree_, id));
+    if (range) {
+      wanted_.push_back({id_, id, range->first, range->last});
+    }
+  }
+}
+
 void WindowScene::OnCreate(std::int64_t now, const Styling &styling) {
   motion_.OnCreate(*tree_, now, {styling.theme, variant_});
 }
@@ -45,6 +87,7 @@ void WindowScene::OnCommit(const Tree &tree, const ChangedWindow &changed,
                            std::int64_t now, const Styling &styling) {
   tree_ = &tree;
   stale_ = true;
+  TrackRows();
   motion_.OnCommit(tree, changed, now, {styling.theme, variant_}, layout_);
 }
 
@@ -85,6 +128,7 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
     ended_.push_back(ended);
   }
   animating_ = motion_.Running(now);
+  FindWantedRows();
   Region damage = Diff(shown_, next_);
   std::swap(shown_, next_);
   stale_ = false;

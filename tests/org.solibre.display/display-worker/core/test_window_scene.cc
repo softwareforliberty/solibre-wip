@@ -451,6 +451,143 @@ void TestAKilobyteWordWrappedThroughAResizeIsShapedInConstantCalls() {
   Expect(rig.RunCount() - first <= 4);
 }
 
+// A list, node 1, of `rows` rows 20 units high in a box of 100 by 60, which
+// shows three rows.
+void AddList(Rig &rig, std::uint32_t rows) {
+  Expect(rig.Trees()
+             .Apply(app::NodeAdd{1, 1, 0, app::NodeKind::kList, 0, 0})
+             .has_value());
+  app::SetList list;
+  list.window = 1;
+  list.node = 1;
+  list.item.width = 100;
+  list.item.height = 60;
+  list.rows = rows;
+  list.row_height = 20;
+  Expect(rig.Trees().Apply(list).has_value());
+}
+
+// The rows 0 to `last`, held by the list as texts with ids from 10.
+void AddRows(Rig &rig, std::uint32_t last) {
+  for (std::uint32_t row = 0; row <= last; ++row) {
+    Expect(
+        rig.Trees()
+            .Apply(app::NodeAdd{1, 10 + row, 1, app::NodeKind::kText, row, 0})
+            .has_value());
+  }
+}
+
+// Covers: toolkit-demo R42: a list that holds none of the rows it shows wants
+// them, from one list height above them to one below.
+void TestAListThatHoldsNoRowsWantsTheRowsAroundTheOnesItShows() {
+  Rig rig;
+  AddList(rig, 1000);
+  rig.Commit();
+  (void)rig.Frame();
+  const auto wanted = rig.Scene().TakeRowsWanted();
+  Expect(wanted.size() == 1);
+  Expect(wanted.at(0).window == 1 && wanted.at(0).node == 1);
+  Expect(wanted.at(0).first == 0 && wanted.at(0).last == 5);
+  Expect(rig.Scene().TakeRowsWanted().empty());
+}
+
+// Covers: toolkit-demo R42: a range is sent once, and not again for the rows
+// the app builds for it.
+void TestTheSameRangeIsNotWantedAgainWhateverTheAppDoes() {
+  Rig rig;
+  AddList(rig, 1000);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(rig.Scene().TakeRowsWanted().size() == 1);
+  rig.Scene().Resize(SizeD{200, 100});
+  (void)rig.Frame();
+  Expect(rig.Scene().TakeRowsWanted().empty());
+  AddRows(rig, 5);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(rig.Scene().TakeRowsWanted().empty());
+}
+
+// Covers: toolkit-demo R42: a commit that removes a row, or changes the rows,
+// makes the range due again.
+void TestACommitThatRemovesARowOrChangesTheRowsMakesTheRangeDueAgain() {
+  Rig rig;
+  AddList(rig, 1000);
+  AddRows(rig, 5);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(rig.Scene().TakeRowsWanted().empty());
+  Expect(rig.Trees().Apply(app::NodeRemove{1, 12}).has_value());
+  rig.Commit();
+  (void)rig.Frame();
+  const auto removed = rig.Scene().TakeRowsWanted();
+  Expect(removed.size() == 1 && removed.at(0).first == 0 &&
+         removed.at(0).last == 5);
+  // The row is still missing, and the same range is not sent again until the
+  // rows change.
+  (void)rig.Frame();
+  Expect(rig.Scene().TakeRowsWanted().empty());
+  app::SetList list;
+  list.window = 1;
+  list.node = 1;
+  list.item.width = 100;
+  list.item.height = 60;
+  list.rows = 999;
+  list.row_height = 20;
+  Expect(rig.Trees().Apply(list).has_value());
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(rig.Scene().TakeRowsWanted().size() == 1);
+}
+
+// Covers: toolkit-demo R42: a taller list wants more rows.
+void TestATallerListWantsMoreRows() {
+  Rig rig;
+  AddList(rig, 1000);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(rig.Scene().TakeRowsWanted().size() == 1);
+  app::SetList list;
+  list.window = 1;
+  list.node = 1;
+  list.item.width = 100;
+  list.item.height = 80;
+  list.rows = 1000;
+  list.row_height = 20;
+  Expect(rig.Trees().Apply(list).has_value());
+  rig.Commit();
+  (void)rig.Frame();
+  const auto wanted = rig.Scene().TakeRowsWanted();
+  Expect(wanted.size() == 1 && wanted.at(0).last == 7);
+}
+
+// Covers: toolkit-demo R42: a removed list takes its tracker with it.
+void TestARemovedListTakesWhatItWasAskedWithIt() {
+  Rig rig;
+  AddList(rig, 1000);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(rig.Scene().TakeRowsWanted().size() == 1);
+  Expect(rig.Trees().Apply(app::NodeRemove{1, 1}).has_value());
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(rig.Scene().TakeRowsWanted().empty());
+  AddList(rig, 1000);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(rig.Scene().TakeRowsWanted().size() == 1);
+}
+
+// Covers: toolkit-demo R42: a list with all its wanted rows wants none.
+void TestAListThatHoldsEveryRowItWantsAsksForNone() {
+  Rig rig;
+  AddList(rig, 6);
+  AddRows(rig, 5);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(rig.Scene().TakeRowsWanted().empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -471,5 +608,11 @@ int main() {
   TestASceneWithAnAnimationWantsAFrameUntilItsEndIsShown();
   TestAPercentageOffsetAnimationFollowsAResizeWithNoCommit();
   TestTheProgressBarEndsEachRunOnTheTracksRightEdgeAtBothSizes();
+  TestAListThatHoldsNoRowsWantsTheRowsAroundTheOnesItShows();
+  TestTheSameRangeIsNotWantedAgainWhateverTheAppDoes();
+  TestACommitThatRemovesARowOrChangesTheRowsMakesTheRangeDueAgain();
+  TestATallerListWantsMoreRows();
+  TestARemovedListTakesWhatItWasAskedWithIt();
+  TestAListThatHoldsEveryRowItWantsAsksForNone();
   return check_status();
 }

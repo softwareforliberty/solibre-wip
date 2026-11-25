@@ -214,6 +214,28 @@ prune_tree() {
 }
 
 # Covers: test-scaffolding R31
+@test "pruning drops the objects of a folder the program no longer compiles in, and of one below a folder it does" {
+  "${build[@]}"
+  objs="${tests}/${program}.objs"
+  mkdir -p "${objs}/src/org.solibre.init/gone" \
+    "${objs}/src/org.solibre.init/core/below"
+  touch "${objs}/src/org.solibre.init/gone/old.o" \
+    "${objs}/src/org.solibre.init/gone/old.gcda" \
+    "${objs}/src/org.solibre.init/core/below/old.o" \
+    "${objs}/src/org.solibre.init/core/below/old.gcno"
+  kept="$(find "${objs}" -name 'path.o')"
+
+  run make -C "${work}" _prune-tests
+
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${objs}/src/org.solibre.init/gone/old.o" ]]
+  [[ ! -e "${objs}/src/org.solibre.init/gone/old.gcda" ]]
+  [[ ! -e "${objs}/src/org.solibre.init/core/below/old.o" ]]
+  [[ ! -e "${objs}/src/org.solibre.init/core/below/old.gcno" ]]
+  [[ -e "${kept}" ]]
+}
+
+# Covers: test-scaffolding R31
 @test "pruning refuses a folder that is not one directly under the tests folder" {
   for folder in build/obj build/obj/ build/obj/tests build/obj/tests/ \
     build/obj/tests/. build/obj/tests/./ build/obj/tests/.. build/obj/tests/gate/.. build/obj/tests/a/b \

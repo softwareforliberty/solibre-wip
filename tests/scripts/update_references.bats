@@ -18,7 +18,8 @@ setup() {
   mkdir -p "${work}/build/obj/settings" \
     "${work}/build/obj/tests/references/display-render" \
     "${work}/build/obj/tests/references/worker-render" \
-    "${work}/build/obj/tests/references/worker-text"
+    "${work}/build/obj/tests/references/worker-text" \
+    "${work}/build/obj/tests/references/demo-render"
   local pin
   for pin in vendor/*/*/; do
     mkdir -p "${work}/${pin}src"
@@ -45,7 +46,7 @@ teardown() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"worker-render/test_worker_render"* ]]
   [[ "${output}" == *"worker-text/test_worker_references"* ]]
-  [[ "${output}" == *"for p in display-render/test_cpu_renderer worker-render/test_worker_render worker-text/test_worker_references; do WRITE_REFERENCES=build/obj/references-new "* ]]
+  [[ "${output}" == *"for p in display-render/test_cpu_renderer worker-render/test_worker_render worker-text/test_worker_references demo-render/test_demo_worker; do WRITE_REFERENCES=build/obj/references-new "* ]]
 }
 
 @test "update-references encodes each image into the tests' references folder" {
@@ -60,7 +61,16 @@ teardown() {
   run make -n -C "${work}" _update-references
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"tests/smoke/references/scene-boxes.txt"* ]]
+  [[ "${output}" == *"for box in scene-boxes demo-boxes; do cp build/obj/references-new/\$box.txt tests/smoke/references/\$box.txt"* ]]
+}
+
+# Covers: toolkit-demo R70
+@test "update-references runs the demo's test too, and writes the demo's boxes beside the scene's" {
+  run make -n -C "${work}" _update-references
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"demo-render/test_demo_worker"* ]]
+  [[ "${output}" == *"for box in scene-boxes demo-boxes; do"* ]]
 }
 
 @test "the host's update-references runs the container's goal" {

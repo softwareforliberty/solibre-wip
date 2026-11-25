@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string_view>
 #include <variant>
 #include <vector>
@@ -15,6 +16,7 @@
 #include "drawing/theme.h"
 #include "layout.h"
 #include "protocol/app.h"
+#include "rows.h"
 #include "scene/values.h"
 #include "scene_tree.h"
 #include "text_layout.h"
@@ -147,7 +149,9 @@ class Resolver {
     if (out.visible.Empty()) {
       return;
     }
-    if (const auto *text = std::get_if<TextProps>(&node.props)) {
+    if (const auto *list = std::get_if<ListProps>(&node.props)) {
+      ResolvePlaceholders(*list, entry.id, out);
+    } else if (const auto *text = std::get_if<TextProps>(&node.props)) {
       ResolveText(*text, out);
     } else if (const auto *field = std::get_if<FieldProps>(&node.props)) {
       ResolveField(*field, out);
@@ -214,6 +218,40 @@ class Resolver {
     if (container.clip || AlwaysClips(node)) {
       out.child_clip = Intersect(out.clip, out.device);
     }
+  }
+
+  // The shown rows that the list's app has not built, as boxes in the
+  // placeholder colour, from the list's padding. No scroller moves the list
+  // yet, so it shows from its first row.
+  void ResolvePlaceholders(const ListProps &list, NodeId id,
+                           ResolvedNode &out) const {
+    const std::optional<RowRange> shown = ShownRows(list, 0, out.box.height);
+    if (!shown) {
+      return;
+    }
+    const Theme &theme = *inputs_->theme;
+    const Container &container = list.container;
+    const double left = ResolveSpacing(theme, container.padding.left);
+    const double right = ResolveSpacing(theme, container.padding.right);
+    const double top = ResolveSpacing(theme, container.padding.top);
+    const double width = std::max(0.0, out.box.width - left - right);
+    const std::set<std::uint32_t> held = HeldRows(*inputs_->tree, id);
+    for (std::uint32_t row = shown->first; row <= shown->last; ++row) {
+      if (held.contains(row)) {
+        continue;
+      }
+      const RectF box{
+          out.box.x + left,
+          out.box.y + top + row * static_cast<double>(list.row_height), width,
+          static_cast<double>(list.row_height)};
+      const PixelRect device = Intersect(DeviceOf(box, scale_), out.child_clip);
+      if (!device.Empty()) {
+        out.placeholders.push_back(device);
+      }
+    }
+    out.placeholder = WithOpacity(
+        ResolveColour(theme, inputs_->variant, "list.row.placeholder"),
+        out.opacity);
   }
 
   void ResolveText(const TextProps &props, ResolvedNode &out) const {

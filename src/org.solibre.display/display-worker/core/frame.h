@@ -60,6 +60,10 @@ struct ResolvedNode {
   /// is in device pixels (fractional, as the layout gives it).
   std::shared_ptr<const TextLayout> text;
   PointF text_origin;
+  /// A list's rows that its app has not built, among the ones it shows: each
+  /// one's box in device pixels, and the colour they are drawn in (R42).
+  std::vector<PixelRect> placeholders;
+  Colour placeholder;
   /// Whether a button or field is enabled (any other node is).
   bool enabled = true;
   /// A surface's pixels, and its size.

@@ -765,9 +765,11 @@ cxx_lint() {
         "${group[@]}" || status=1
     elif [[ "${program}" == "${DEMO_DIR}" ]]; then
       # The demo's window test reads the toolkit's test fakes, which name the
-      # toolkit's layers from its folder.
-      cxx_lint_group "${program}" "${flags[@]}" "-I${TOOLKIT_DIR}/include" \
-        "-I${TOOLKIT_DIR}" -- "${group[@]}" || status=1
+      # toolkit's layers from its folder, and its worker test runs the whole
+      # worker, whose folder comes after the toolkit's as both have a core/.
+      cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
+        "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" -- \
+        "${group[@]}" || status=1
     else
       cxx_lint_group "${program}" "${flags[@]}" -- "${group[@]}" \
         || status=1

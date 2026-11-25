@@ -68,6 +68,18 @@ void DrawSurface(DrawList &list, const ResolvedNode &node) {
       node.opacity});
 }
 
+// A list's rows that its app has not built, each a box in one colour, clipped
+// to the list.
+void DrawPlaceholders(DrawList &list, const ResolvedNode &node) {
+  if (node.placeholder.alpha == 0) {
+    return;
+  }
+  for (const PixelRect &rect : node.placeholders) {
+    list.emplace_back(
+        FillRoundedRect{AsRect(rect), 0, node.placeholder, node.child_clip});
+  }
+}
+
 void DrawNode(DrawList &list, const ResolvedNode &node) {
   switch (node.kind) {
     case NodeKind::kText:
@@ -82,10 +94,13 @@ void DrawNode(DrawList &list, const ResolvedNode &node) {
       DrawBox(list, node);
       DrawText(list, node);
       break;
+    case NodeKind::kList:
+      DrawBox(list, node);
+      DrawPlaceholders(list, node);
+      break;
     case NodeKind::kBox:
     case NodeKind::kButton:
     case NodeKind::kScroll:
-    case NodeKind::kList:
       DrawBox(list, node);
       break;
   }

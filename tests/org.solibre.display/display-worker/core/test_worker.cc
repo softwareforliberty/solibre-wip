@@ -887,6 +887,31 @@ void TestALostChannelDropsTheSyncItWasToAnswer() {
   Expect(rig.output.Count("core synced") == 0);
 }
 
+// A list of 1000 rows of 20 units in a box of 100 by 60, node 1 of window 1.
+void AddList(Worker &worker) {
+  Apply(worker, app::NodeAdd{1, 1, 0, app::NodeKind::kList, 0, 0});
+  app::SetList list;
+  list.window = 1;
+  list.node = 1;
+  list.item.width = 100;
+  list.item.height = 60;
+  list.rows = 1000;
+  list.row_height = 20;
+  Apply(worker, list);
+  Apply(worker, app::Commit{});
+}
+
+// Covers: toolkit-demo R42, R48: the rows a list wants go to the app as a
+// message, and the ping follows it.
+void TestAListThatHoldsNoRowsAsksTheAppForThemBeforeThePing() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  AddList(rig.worker);
+  Expect(rig.output.Count("app rows-wanted 1 1 0-5") == 1);
+  Expect(rig.output.Index("app rows-wanted") < rig.output.Index("app ping"));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -923,6 +948,7 @@ int main() {
   TestAKeptPingMarksTheAppAfterFiveSecondsFromWhenItWasKept();
   TestAPongOfNoPingIsAProtocolErrorOfTheApp();
   TestWhenTheAppEndsThereIsNoMoreMarkNoPingAndNoTimer();
+  TestAListThatHoldsNoRowsAsksTheAppForThemBeforeThePing();
   TestAMarkedAppStillDrawsItsWindowsAndAChannelThatIsNewIsToldAgain();
   TestANotRespondingMarkDuringANewChannelsHandshakeIsToldAfterIt();
   TestAPointerEventForAWindowItDoesNotHaveIsIgnored();

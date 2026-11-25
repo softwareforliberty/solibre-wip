@@ -57,7 +57,7 @@ class FakeWorkerOutput final : public WorkerOutput {
   [[nodiscard]] std::size_t FontsGiven() const { return fonts_; }
   /// How many runs the shaper has been asked to shape.
   [[nodiscard]] std::size_t ShapeRuns() const {
-    return shaper_.RunCalls().size();
+    return fake_shaper_.RunCalls().size();
   }
 
   void ToCore(const ToCoreMessage &message) override {
@@ -82,8 +82,17 @@ class FakeWorkerOutput final : public WorkerOutput {
     }
     app_room_ = app_room_ > 0 ? app_room_ - 1 : app_room_;
     log_.push_back("app " + Describe(message));
+    to_app_.push_back(message);
     return true;
   }
+  /// The messages the app's connection took since the last call, which a test
+  /// that joins an app to the worker hands to it.
+  std::vector<protocol::app::FromWorker> TakeToApp() {
+    return std::exchange(to_app_, {});
+  }
+  /// Shapes text with `shaper`, which outlives the output, in place of the
+  /// fake's, so that a test can lay out with real fonts.
+  void UseShaper(TextShaper &shaper) { shaper_ = &shaper; }
   std::expected<std::string, std::string> MapText(
       protocol::worker::Memfd &&text) override {
     ++maps_;
@@ -115,7 +124,7 @@ class FakeWorkerOutput final : public WorkerOutput {
     }
     return {};
   }
-  TextShaper &Shaper() override { return shaper_; }
+  TextShaper &Shaper() override { return *shaper_; }
   std::expected<BufferId, int> MakeBuffer(int width, int height) override {
     if (buffer_error_ != 0) {
       return std::unexpected(buffer_error_);
@@ -239,7 +248,9 @@ class FakeWorkerOutput final : public WorkerOutput {
   std::int64_t now_ = 1000;
   std::int64_t draw_cost_ = 0;
   std::uint32_t last_draw_time_ = 0;
-  FakeShaper shaper_;
+  std::vector<protocol::app::FromWorker> to_app_;
+  FakeShaper fake_shaper_;
+  TextShaper *shaper_ = &fake_shaper_;
 };
 
 }  // namespace solibre::display::testing

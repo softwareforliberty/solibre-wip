@@ -486,10 +486,43 @@ void TestTheDeviceBoundsOfABoxAreItsScaledBoxRoundedOut() {
   Expect(DeviceBounds({}, 2).Empty());
 }
 
+// Covers: toolkit-demo R42: a list draws its fill, then a box in the
+// placeholder colour for each shown row its app has not built.
+void TestAListDrawsAPlaceholderForEachShownRowItDoesNotHold() {
+  Scene scene;
+  scene.Add(1, 0, NodeKind::kList);
+  app::SetList list;
+  list.window = 1;
+  list.node = 1;
+  list.item.width = 100;
+  list.item.height = 50;
+  list.rows = 10;
+  list.row_height = 20;
+  list.container.fill = "card.fill";
+  Expect(scene.Trees().Apply(list).has_value());
+  Expect(scene.Trees()
+             .Apply(app::NodeAdd{1, 2, 1, NodeKind::kBox, 1, 0})
+             .has_value());
+  const DrawList drawn = scene.Draw();
+  // The background, the list's fill, and rows 0 and 2 of the three shown.
+  Expect(drawn.size() == 4);
+  Expect(At<FillRoundedRect>(drawn, 1).colour ==
+         SampleColour(ColourRole::kCardFill, Variant::kLight));
+  const auto &first = At<FillRoundedRect>(drawn, 2);
+  Expect(first.rect.y == 0 && first.rect.height == 20 &&
+         first.rect.width == 100);
+  Expect(first.colour ==
+         SampleColour(ColourRole::kListRowPlaceholder, Variant::kLight));
+  Expect(first.radius == 0);
+  Expect(first.clip.has_value() && first.clip->height == 50);
+  Expect(At<FillRoundedRect>(drawn, 3).rect.y == 40);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAListDrawsAPlaceholderForEachShownRowItDoesNotHold();
   TestAWindowWithNoLookIsItsBackgroundAlone();
   TestTheBackgroundIsOpaqueAndInTheVariant();
   TestTheBackgroundCoversTheBufferAtTheScale();

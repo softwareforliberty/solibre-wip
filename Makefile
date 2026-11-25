@@ -620,12 +620,22 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(DISPLAY_BUNDLE)/scene/*.cc) $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_toolkit-sys      = $(CXX_ALSO_toolkit-core)
     CXX_ALSO_toolkit-api      = $(CXX_ALSO_toolkit-core)
+    # The demo's tests also run the whole worker over the toolkit: the worker's
+    # pure layer, its Unicode edge, the drawing and text layers over the native
+    # libraries, and the worker's codec. The toolkit's folder comes before the
+    # worker's, whose core/ and sys/ names it shares.
     CXX_INCLUDES_demo-render  = $(CXX_INCLUDES_toolkit-core) \
-        -Isrc/$(TOOLKIT_BUNDLE)
+        -Isrc/$(TOOLKIT_BUNDLE) -Isrc/$(DISPLAY_BUNDLE)/display-worker \
+        -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES) $(NATIVE_UNICODE_INCLUDES)
     CXX_ALSO_demo-render      = src/$(DEMO_BUNDLE)/demo_window.cc \
         $(wildcard src/$(TOOLKIT_BUNDLE)/core/*.cc \
         src/$(TOOLKIT_BUNDLE)/api/*.cc src/$(TOOLKIT_BUNDLE)/sys/*.cc) \
-        $(CXX_ALSO_toolkit-core)
+        $(CXX_ALSO_toolkit-core) $(CXX_ALSO_KDL) $(PROTOGEN_DIR)/worker.cc \
+        $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.cc \
+        src/$(DISPLAY_BUNDLE)/drawing/*.cc src/$(DISPLAY_BUNDLE)/text/*.cc) \
+        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.cc
+    CXX_LIBS_demo-render      = $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS)
+    CXX_DEPS_demo-render      = $(CXX_DEPS_display-text) $(CXX_DEPS_unicode)
     CXX_ALSO_test-client-sys  = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
     CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)
@@ -918,28 +928,33 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # In a kept program's objects folder, only the objects it compiles now and
     # their notes (*.gcno), counters (*.gcda) and header lists (*.d) stay, so a
     # source it dropped leaves nothing for gcovr to read.
-    # Five recipe lines for each program, one for the objects, one for the
-    # notes, one for the counters, one for the header lists and one for
-    # anything else, run in the
-    # folder so that the paths are short: no line outgrows the kernel's limit on an argument however many
-    # sources a program compiles (the blank line ends the definition).
+    # Recipe lines for each program: one for any other file, one for each
+    # folder it compiles in, which keeps the names of that folder's objects
+    # alone, and one for the files of every other folder, which names the
+    # folders it keeps. Run in the folder so that the paths are short, no line
+    # outgrows the kernel's limit on an argument however many sources a
+    # program compiles (the blank line ends the definition).
     prune_kept = $(patsubst $(TEST_OBJ)/$(1).objs/%,./%,$(call test_objs,$(1)))
+    prune_folders = $(sort $(dir $(call prune_kept,$(1))))
+    prune_names = $(foreach o,$(filter $(2)%,$(call prune_kept,$(1))), \
+        $(if $(findstring /,$(patsubst $(2)%,%,$(o))),,$(notdir $(o))))
+    prune_notes = -name '*.o' -o -name '*.gcno' -o -name '*.gcda' -o -name '*.d'
+    define prune_folder
+    test ! -d $(TEST_OBJ)/$(1).objs/$(2) || { cd $(TEST_OBJ)/$(1).objs/$(2) \
+        && find . -maxdepth 1 -type f \( $(prune_notes) \) \
+        $(foreach n,$(call prune_names,$(1),$(2)),! -name $(n) \
+        ! -name $(n:.o=.gcda) ! -name $(n:.o=.gcno) ! -name $(n:.o=.d)) \
+        -delete; }
+
+    endef
     define prune_objs
     test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
         && find . -type f ! -name '*.o' ! -name '*.gcno' ! -name '*.gcda' \
         ! -name '*.d' -delete; }
+    $(foreach f,$(call prune_folders,$(1)),$(call prune_folder,$(1),$(f)))
     test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
-        && find . -name '*.gcda' $(foreach o,$(call prune_kept,$(1)),\
-        ! -path $(o:.o=.gcda)) -delete; }
-    test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
-        && find . -name '*.o' $(foreach o,$(call prune_kept,$(1)),! -path $(o)) \
-        -delete; }
-    test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
-        && find . -name '*.gcno' $(foreach o,$(call prune_kept,$(1)),\
-        ! -path $(o:.o=.gcno)) -delete; }
-    test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
-        && find . -name '*.d' $(foreach o,$(call prune_kept,$(1)),\
-        ! -path $(o:.o=.d)) -delete; }
+        && find . -type f \( $(prune_notes) \) \
+        $(foreach f,$(call prune_folders,$(1)),! -regex '$(f)[^/]*') -delete; }
 
     endef
 
@@ -1062,7 +1077,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     REFERENCES_NEW  := $(OBJ)/references-new
     REFERENCES_TEST := $(OBJ)/tests/references
     REFERENCES_PROGRAMS := display-render/test_cpu_renderer \
-        worker-render/test_worker_render worker-text/test_worker_references
+        worker-render/test_worker_render worker-text/test_worker_references \
+        demo-render/test_demo_worker
 
     .PHONY: _update-references
     _update-references: _libcxx-native _harfbuzz-native
@@ -1070,7 +1086,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(MAKE) _c-test-programs 'TEST_PROGRAMS=$(REFERENCES_PROGRAMS)' TEST_OBJ=$(REFERENCES_TEST) PRUNE_BEFORE_BUILD=
 	for p in $(REFERENCES_PROGRAMS); do WRITE_REFERENCES=$(REFERENCES_NEW) $(REFERENCES_TEST)/$$p $(TESTDIR) || exit 1; done
 	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm tests/$(DISPLAY_BUNDLE)/references/$$(basename $$ppm .ppm).png || exit 1; done
-	cp $(REFERENCES_NEW)/scene-boxes.txt tests/smoke/references/scene-boxes.txt
+	for box in scene-boxes demo-boxes; do cp $(REFERENCES_NEW)/$$box.txt tests/smoke/references/$$box.txt || exit 1; done
 
     # The codecs' test, built and run with WRITE_SEEDS, writes a folder for each
     # generated decoder's harness; each replaces the committed corpus of the same

@@ -401,6 +401,10 @@ void Worker::Prepare(WindowId id, Shown &shown) {
   }
   shown.buffers.Damage(
       shown.scene.Frame(started, Styled()).Intersect(shown.buffers.Size()));
+  // The outbox is closed once the app is gone, so this sends it nothing then.
+  for (const app::RowsWanted &wanted : shown.scene.TakeRowsWanted()) {
+    ToApp(wanted);
+  }
   for (const EndedMotion &ended : shown.scene.TakeEnded()) {
     trees_.EndAnimation(id, ended.node, ended.property);
   }
