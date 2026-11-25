@@ -65,13 +65,25 @@ could affect, so a typical commit's run takes minutes:
 - **clang-tidy** skips a C++ source that was clean before with the same
   inputs: the source after preprocessing, comments included, so every header
   it includes counts; its flags; clang-tidy's version and its configuration.
-  The record of clean sources is in the build objects volume.
+  While none of the files a clean source came from has changed size or time,
+  it isn't even preprocessed. The record of clean sources is in the build
+  objects volume.
+- **cppcheck** keeps what it found in each file in `build/cppcheck/`, so it
+  analyses again only the files that changed, and its whole-program checks
+  still see every file. GCC's analyzer compiles the C files several at once.
 - **The slow bats files,** which test the build system and the smoke test,
   run only when a file they read changed: the gate's `SLOW_BATS` table lists
   those paths. Every other bats file runs every time.
 - **A unit test program** runs only when it was rebuilt, or the test data
-  changed, since it last passed; the coverage floors still count the
-  counters of the programs that didn't run.
+  changed, since it last passed. Each one writes its coverage to a file of
+  its own when it runs, and the coverage report merges them, so the floors
+  still count the programs that didn't run, and only the ones that did are
+  read again.
+- **The test objects** compile through `ccache`, with one cache,
+  `myfoss-os-ccache`, shared by every checkout, so a new worktree compiles
+  in minutes what another already compiled. A linked worktree's gate tests
+  are built in `build/obj/tests/gate`, named the same in each, so even the
+  coverage objects, which name their folder, come from the cache.
 - **The secrets scan** reads the changed files, and **ShellCheck** checks the
   changed shell files with every shell file a `source` line joins to them.
 - **The quick checks** (the formatters and linters) run in one container per
@@ -107,6 +119,7 @@ its names are the ones it always had:
 | Audit's amd64 image | `myfoss-os-dev-amd64$S` |
 | Build objects volume | `myfoss-os-build-obj$S` |
 | The gate's container | `myfoss-os-gate$S` |
+| Compiler cache, one for every checkout | `myfoss-os-ccache` |
 | Vendor sources volume, one per package | `myfoss-os-vendor-<group>-<pkg>$S` |
 
 Docker's layer cache, and the Docker daemon's CPU and memory, are still shared by

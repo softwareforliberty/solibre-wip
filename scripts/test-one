@@ -36,10 +36,10 @@ die() {
   exit 2
 }
 
-# Prints the folder, in the build objects volume, of the gate's programs or,
-# given "one", of the ones this script builds.
+# Prints the folder, in the build objects volume, of the programs this
+# script builds.
 test_folder() {
-  printf 'build/obj/tests/%s-%s\n' "${1:-gate}" "$(sh scripts/checkout-id.sh)"
+  printf 'build/obj/tests/one-%s\n' "$(sh scripts/checkout-id.sh)"
 }
 
 # Prints each test program, and what it tests, one a line.
@@ -55,7 +55,7 @@ programs_of() {
       # shellcheck disable=SC2016 # The container's shell expands these.
       dev_obj sh -c 'test ! -d "$1" || find "$1" -name "*.d" \
         -exec grep -l -F -- "$2" {} + | sed -n "s|^$1/\(.*\)\.objs/.*|\1|p" \
-        | sort -u' sh "$(test_folder)" "$1"
+        | sort -u' sh "$(gate_test_folder)" "$1"
       ;;
     *) dev_obj make -s _print-test-programs-of SRC="$1" ;;
   esac
@@ -65,7 +65,7 @@ programs_of() {
 run_programs() {
   # shellcheck disable=SC2016 # The container's shell expands these.
   dev_obj sh -c 'make -s _test-one T="$1" TESTDIR="$(mktemp -d)" TEST_OBJ="$2"' \
-    sh "$*" "$(test_folder one)"
+    sh "$*" "$(test_folder)"
 }
 
 # Runs the given bats files, each in the container the gate gives one.

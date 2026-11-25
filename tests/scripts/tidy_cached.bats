@@ -12,12 +12,17 @@ setup() {
   export TIDY_CACHE="${work}/cache"
   export CLANG_TIDY="${work}/bin/clang-tidy"
   export CLANG_CXX="${work}/bin/clang++"
-  # The "preprocessed source" is the source and the header it names.
+  # The "preprocessed source" is the source and the header it names, each
+  # after a line marker, as a real preprocessor writes them.
   cat >"${CLANG_CXX}" <<EOF
 #!/bin/sh
 echo "\$*" >>"${work}/preprocessed"
 for a in "\$@"; do last="\$a"; done
-cat "\$last" "\$(dirname "\$last")/header.h"
+header="\$(dirname "\$last")/header.h"
+printf '# 1 "%s"\\n' "\$last"
+cat "\$last"
+printf '# 1 "<built-in>" 1\\n# 1 "%s" 1\\n' "\$header"
+cat "\$header"
 EOF
   # clang-tidy: --version and --dump-config read files; an analysis is
   # recorded, and prints the source's finding, if it has one.
@@ -44,6 +49,10 @@ tidy() {
   sh "${repo}/scripts/tidy-cached.sh" "${work}/a.cc" -I. "$@"
 }
 
+preprocessings() {
+  if [[ -f "${work}/preprocessed" ]]; then wc -l <"${work}/preprocessed"; else echo 0; fi
+}
+
 analyses() {
   if [[ -f "${work}/analysed" ]]; then wc -l <"${work}/analysed"; else echo 0; fi
 }
@@ -57,6 +66,33 @@ analyses() {
 @test "the key keeps the comments, so a NOLINT taken out is analysed again" {
   tidy
   grep -q -e '^-E -CC ' "${work}/preprocessed"
+}
+
+@test "a clean source whose files are unchanged isn't preprocessed again" {
+  tidy
+  tidy
+  tidy
+  [[ "$(preprocessings)" -eq 1 ]]
+  [[ "$(analyses)" -eq 1 ]]
+}
+
+@test "a header touched but unchanged is preprocessed again, not analysed" {
+  tidy
+  touch -d '+1 minute' "${work}/header.h"
+  tidy
+  [[ "$(preprocessings)" -eq 2 ]]
+  [[ "$(analyses)" -eq 1 ]]
+  tidy
+  [[ "$(preprocessings)" -eq 2 ]]
+}
+
+@test "a file the source came from that's gone is preprocessed again" {
+  echo '#define C 3' >"${work}/other.h"
+  tidy
+  stat -c '%s %.9Y %n' "${work}/other.h" >>"${TIDY_CACHE}/files/$(ls "${TIDY_CACHE}/files")"
+  rm "${work}/other.h"
+  tidy
+  [[ "$(preprocessings)" -eq 2 ]]
 }
 
 @test "a change to the source is analysed again" {

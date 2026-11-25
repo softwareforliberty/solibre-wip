@@ -335,6 +335,19 @@ marked() {
 }
 
 # Covers: gate-speed R4
+@test "a program that passed but has no coverage file runs again" {
+  one_program_run >/dev/null
+  before="$(marked)"
+  rm "${tests}/${program}.cov.json"
+
+  run one_program_run
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(marked)" != "${before}" ]]
+  [[ -f "${tests}/${program}.cov.json" ]]
+}
+
+# Covers: gate-speed R4
 @test "a coverage report on the same counters is printed again, not made again" {
   one_program_run >/dev/null
   printf 'kept report\n' >>"${tests}/coverage-c.txt"
@@ -410,6 +423,20 @@ marked() {
 
   [[ "${status}" -ne 0 ]]
   [[ "${output}" != *"passed: ${program}"* ]]
+}
+
+# Covers: gate-speed R10
+@test "test objects compile through ccache when a cache is given, and not otherwise" {
+  mkdir -p "${tests}/core"
+
+  run make -C "${work}" -n _c-test-programs TESTDIR="${work}/t" \
+    TEST_PROGRAMS="${program}" CCACHE_DIR=/ccache
+  [[ "$(grep -c '^ccache  *gcc .* -c -o ' <<<"${output}")" -gt 0 ]]
+  [[ "$(grep ' -c -o ' <<<"${output}" | grep -vc '^ccache ')" -eq 0 ]]
+
+  run env -u CCACHE_DIR make -C "${work}" -n _c-test-programs \
+    TESTDIR="${work}/t" TEST_PROGRAMS="${program}"
+  [[ "${output}" != *ccache* ]]
 }
 
 @test "two runs report the same coverage" {
@@ -719,14 +746,20 @@ cxx_dry_run() {
   cxx_dry_run
 
   [[ "${status}" -eq 0 ]]
-  gcc_run="$(grep -o 'gcovr --root [^>]*' <<<"${output}" | grep -v llvm-cov)"
-  llvm_run="$(grep -o 'gcovr --root [^>]*' <<<"${output}" | grep llvm-cov)"
-  [[ "${gcc_run}" == *"build/obj/tests/gate/core"* ]]
-  [[ "${gcc_run}" != *"udev-core"* ]]
-  [[ "${llvm_run}" == *"--gcov-executable 'llvm-cov-18 gcov'"* ]]
-  [[ "${llvm_run}" == *"build/obj/tests/gate-cov/udev-core"* ]]
-  [[ "${llvm_run}" != *"gate/udev-core"* ]]
-  [[ "${llvm_run}" != *"gate/core"* ]]
+  # Each program writes its coverage when it runs, the C++ ones through
+  # llvm-cov; then each kind's files are merged in a report of their own.
+  writes="$(grep -o 'gcovr --root [^>]*--json' <<<"${output}")"
+  [[ "$(grep -c llvm-cov <<<"${writes}")" -eq 1 ]]
+  [[ "$(grep -vc llvm-cov <<<"${writes}")" -eq 1 ]]
+  [[ "${writes}" == *"--gcov-executable 'llvm-cov-18 gcov'"* ]]
+  merges="$(grep -o 'gcovr --root \. --add-tracefile [^>]*' <<<"${output}")"
+  gcc_merge="$(grep -v gate-cov <<<"${merges}")"
+  llvm_merge="$(grep gate-cov <<<"${merges}")"
+  [[ "${gcc_merge}" == *"build/obj/tests/gate/core/test_path.cov.json"* ]]
+  [[ "${gcc_merge}" != *"udev-core"* ]]
+  [[ "${llvm_merge}" == *"build/obj/tests/gate-cov/udev-core/test_probe.cov.json"* ]]
+  [[ "${llvm_merge}" != *"gate/udev-core"* ]]
+  [[ "${llvm_merge}" != *"gate/core"* ]]
 }
 
 # Covers: gui-toolchain Q1
@@ -734,7 +767,11 @@ cxx_dry_run() {
   cxx_dry_run
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" != *"--fail-under"* ]]
+  # One program's coverage isn't held to the floor; the merged report is.
+  merges="$(grep -o 'gcovr --root \. --add-tracefile [^>]*' <<<"${output}")"
+  [[ "$(wc -l <<<"${merges}")" -eq 2 ]]
+  [[ "${merges}" != *"--fail-under"* ]]
+  [[ "$(grep -o 'gcovr --root [^>]*--json' <<<"${output}")" == *"--fail-under-branch 0"* ]]
   grep -qx 'fail-under-branch = 80' gcovr.cfg
 }
 
@@ -800,6 +837,6 @@ cxx_full_run() {
     ALL_TEST_PROGRAMS=core/test_path
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -o 'gcovr --root [^>]*' <<<"${output}" | wc -l)" -eq 1 ]]
+  [[ "$(grep -o 'gcovr --root \. --add-tracefile [^>]*' <<<"${output}" | wc -l)" -eq 1 ]]
   [[ "${output}" != *llvm-cov* ]]
 }

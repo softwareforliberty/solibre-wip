@@ -37,6 +37,15 @@ affect, in the narrowest place that knows it:
 - **R6:** `shell_lint_files` walks the source lines both ways from the
   changed shell files, matching a file name in a `source`, `.` or
   `shellcheck source=` line, until nothing joins.
+- **R10:** `ccache` is in the image; `dev_obj` mounts the shared volume and
+  sets `CCACHE_DIR`, and the Makefile prefixes each test object's compile
+  with `TEST_LAUNCHER`, `ccache` when `CCACHE_DIR` is set. Measured in the
+  image: an object compiled to another folder comes from the cache, except
+  a coverage object, whose counters' path is built in, so ccache keys it on
+  its folder. Hence one folder name, `gate`, for every linked worktree.
+  Not chosen: copying the main checkout's objects into a new worktree, as
+  make would rebuild them anyway, its freshly checked-out sources being
+  newer than any copy.
 - **R9:** `scripts/test-one` sorts its arguments by kind and sends each
   kind to its runner; the Makefile's `_print-test-programs-of` finds the
   programs that compile a source from `test_sources`, and `_test-one`
@@ -93,6 +102,7 @@ Alternatives considered:
 | R6 | Gate (`shell_lint_files`, `shell_lint`), Tests (`check_changed_only.bats`) |
 | R7 | Gate (`main`), measured |
 | R9 | `scripts/test-one`, Makefile (`_test-one`, `_print-test-programs-of`), Tests (`test_one.bats`, `make_test_cache.bats`) |
+| R10 | Dockerfile, Gate (`dev_obj`, `gate_test_folder`), Makefile (`TEST_LAUNCHER`), Tests (`check_cxx.bats`, `make_test_cache.bats`) |
 | R8 | Gate (`gate_container`, `dev`), Makefile (`clean`), Pruner, Tests (`check_gate_container.bats`, `make_targets.bats`, `prune_checkouts.bats`) |
 | Q1, Q2 | Measured and planted by hand; see the change log |
 
@@ -100,5 +110,6 @@ Alternatives considered:
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-25 | Makefile, `tidy-cached.sh`, Gate | Per-program coverage files merged for the report: on the same counters the merged figures equal one report's (C 985/1199, C++ 10943/13159), the merge takes 5 s against 264 s, and a change to one C++ test took the unit tests 26 s. clang-tidy's files check, cppcheck's build folder (18.6 s to 3.7 s) and the analyzer run in parallel. | The user chose speed options (a) and (b). |
 | 2026-11-25 | Gate, Tests | `make_test_cache` takes the init's, the sandbox's and our libudev's folders instead of all of `src/` and `tests/`; `make_noop_build` also takes `scripts/check-lines.sh`; a test checks each slow file's paths against what it names. | The user chose the narrower paths with a guard. |
 | 2026-11-25 | Gate | Measured, warm, in a worktree: a full run 43 min; a commit run on one comment added to `src/org.solibre.config/core/client.cc` 13.5 min (the shell tests 10.5 min beside the unit tests 9.4 min, clang-tidy 1.8 min); the unit tests with nothing changed 11 s; the background checks started after the foreground ones, 16.1 min, so they stay at the start (R7). Q1 is not met: a change under `src/` runs the no-op build and test cache bats files, and a rerun C++ program makes the C++ coverage report again (4.5 min). Q2: a commit run with a failing assertion and a naming breach in `test_backoff.cc`, a ShellCheck problem in `scripts/imports-lib.sh` and a token in a new file failed the tests, the C++ lint, the shell lint and the secrets scan. | Measuring Q1, Q2 and R7. |

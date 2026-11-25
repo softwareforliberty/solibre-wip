@@ -132,6 +132,10 @@ readonly BATS_JOBS=6
 # clean, by the hash of their inputs (R2). The tests name their own.
 readonly TIDY_CACHE="${TIDY_CACHE:-/os/build/obj/tidy-cache}"
 
+# Where cppcheck keeps what it found in each file, in the ignored build/
+# folder (R2). The tests name their own.
+readonly CPPCHECK_DIR="${CPPCHECK_DIR:-build/cppcheck}"
+
 # What this run checks: commit (the default), all or static (R1).
 GATE_MODE=commit
 
@@ -337,6 +341,9 @@ set_names() {
   declare -gr IMAGE="myfoss-os-dev${suffix}"
   declare -gr OBJ_VOLUME="${VOLPFX}-build-obj${suffix}"
   declare -gr GATE_CONTAINER="${VOLPFX}-gate${suffix}"
+  # One compiler cache for every checkout, so a new worktree compiles what
+  # another already did in seconds (R10).
+  declare -gr CCACHE_VOLUME="${VOLPFX}-ccache"
 }
 
 # Runs the bats files at the same time, each in its own container.
@@ -416,7 +423,22 @@ dev_obj() {
   mapfile -t volumes < <(vendor_volumes)
   docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
     --cap-add NET_ADMIN -v "${PWD}:/os" "${volumes[@]}" \
-    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" "$@"
+    -v "${OBJ_VOLUME}:/os/build/obj" \
+    -v "${CCACHE_VOLUME}:/ccache" -e CCACHE_DIR=/ccache -w /os "${IMAGE}" "$@"
+}
+
+# Prints the folder, in the build objects volume, of the gate's test
+# programs. A linked worktree has a volume of its own, so its folder is
+# named the same in every one, and the coverage objects, which name their
+# folder, can come from the compiler cache another worktree filled (R10); the
+# main checkout's volume may be shared by clones, so its folder carries the
+# checkout's id (test-scaffolding R30).
+gate_test_folder() {
+  if [[ -n "${CHECKOUT_SUFFIX}" ]]; then
+    printf 'build/obj/tests/gate\n'
+  else
+    printf 'build/obj/tests/gate-%s\n' "$(sh scripts/checkout-id.sh)"
+  fi
 }
 
 # Builds and runs the unit tests in the offline objects container. The job
@@ -433,8 +455,7 @@ unit_tests() {
   dev_obj sh -c \
     'make "${1:--j$(nproc)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
       TEST_ALL="$3"' \
-    sh "${JOBS:+-j${JOBS}}" "build/obj/tests/gate-$(sh scripts/checkout-id.sh)" \
-    "${all}"
+    sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${all}"
 }
 
 # Lists the project's own files matching the given pathspecs, tracked or
@@ -467,22 +488,35 @@ readonly INIT_FLAGS='set -eu
 # analyzer.
 c_compile() {
   (($# > 0)) || return 0
-  # The file name is expanded only when eval runs, so it is never parsed as
-  # code.
+  # As many files at once as the container has processors. The file name is
+  # expanded only when eval runs, so it is never parsed as code.
   # shellcheck disable=SC2016 # The container's shell expands these.
   dev sh -c "${INIT_FLAGS}"'
-    for file; do
-      eval "x86_64-linux-gnu-gcc ${0} ${flags} -c -o /dev/null \"\${file}\""
-    done' "-std=c99 ${C_FLAGS[*]}" "$@"
+    export flags
+    printf "%s\n" "$@" | xargs -P "$(nproc)" -I{} sh -c \
+      '"'"'eval "x86_64-linux-gnu-gcc ${0} ${flags} -c -o /dev/null \"\$1\""'"'"' \
+      "${0}" {}' "-std=c99 ${C_FLAGS[*]}" "$@"
+}
+
+# Prints cppcheck's option for the folder where it keeps what it found in
+# each file, so a run outside a full one analyses only the files that
+# changed, and the whole-program checks still see every file (R2). The folder
+# is under CPPCHECK_DIR, given its kind, c or cxx. A full run keeps nothing.
+cppcheck_build_dir() {
+  [[ "${GATE_MODE}" != all ]] || return 0
+  mkdir -p "${CPPCHECK_DIR}/$1"
+  printf -- '--cppcheck-build-dir=%s/%s\n' "${CPPCHECK_DIR}" "$1"
 }
 
 # Runs cppcheck over the C files with the same flags.
 c_static_analysis() {
   (($# > 0)) || return 0
+  local build_dir
+  build_dir="$(cppcheck_build_dir c)"
   # shellcheck disable=SC2016 # The container's shell expands these.
   dev sh -c "${INIT_FLAGS}"'
-    eval "cppcheck --std=c99 --quiet --enable=warning,portability,unusedFunction \
-      --inline-suppr --error-exitcode=1 ${flags} \"\$@\""' sh "$@"
+    eval "cppcheck ${0} --std=c99 --quiet --enable=warning,portability,unusedFunction \
+      --inline-suppr --error-exitcode=1 ${flags} \"\$@\""' "${build_dir}" "$@"
 }
 
 # Runs flawfinder over the given files, failing on a risky call of level 3 or
@@ -667,7 +701,9 @@ cxx_lint_group() {
 # Runs Cppcheck over the given C++ files.
 cxx_static_analysis() {
   (($# > 0)) || return 0
-  dev cppcheck --std=c++20 --language=c++ --quiet \
+  local -a build_dir=()
+  mapfile -t build_dir < <(cppcheck_build_dir cxx)
+  dev cppcheck "${build_dir[@]}" --std=c++20 --language=c++ --quiet \
     --enable=warning,portability,unusedFunction --inline-suppr \
     --error-exitcode=1 "${CXX_INCLUDES[@]}" "$@"
 }

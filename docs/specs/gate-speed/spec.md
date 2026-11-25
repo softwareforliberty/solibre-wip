@@ -53,7 +53,12 @@ each batch.
   them; clang-tidy's version; and the configuration clang-tidy uses for
   it. Clean is exit status 0 and nothing on stdout. A source that wasn't
   clean is analysed every time. A full run analyses every source, and
-  remembers the clean ones.
+  remembers the clean ones. While every file a clean source's preprocessed
+  text came from has the same size and modification time as when it was
+  found clean, it isn't preprocessed again. Outside a full run, cppcheck
+  keeps what it found in each file between runs (`--cppcheck-build-dir`),
+  and GCC's analyzer compiles the C files as many at once as the container
+  has processors.
 - **R3:** Outside a full run, a bats file in the gate's `SLOW_BATS` table
   runs only when a changed file matches one of the paths the table gives
   it, the build image's paths (`Dockerfile`, `docker/`), or the bats file
@@ -62,10 +67,13 @@ each batch.
 - **R4:** Outside a full run, a unit test program runs only when it, or a
   file it reads, changed since it last passed. The coverage floors are
   checked against every program's counters, those of the programs that
-  ran in this run and the last passing run's of the others. A coverage
-  report whose counter and note files, configuration and gcovr version
-  are the same as when it last passed isn't made again: its output is
-  printed again. A full run runs every program and makes every report.
+  ran in this run and the last passing run's of the others: each program
+  writes its coverage to `<program>.cov.json` when it runs, a program
+  without one runs again, and the report merges the files of the current
+  programs. A coverage report whose files, configuration and gcovr
+  version are the same as when it last passed isn't made again: its
+  output is printed again. A full run runs every program and makes every
+  report.
 - **R5:** Outside a full run, the secrets scan reads the changed files,
   with their paths, so the config's allowlist matches as in a scan of
   the tree. A full run scans the whole tree.
@@ -95,6 +103,13 @@ each batch.
   coverage report. With no test it lists the test programs; a test it
   can't place fails with status 2 and says why. It fails when any test
   fails, after running the rest.
+
+- **R10:** The gate's and `scripts/test-one`'s containers compile test
+  objects through `ccache`, with the cache in the volume
+  `myfoss-os-ccache`, shared by every checkout and removed by no `make`
+  target. A linked worktree's gate tests are built in
+  `build/obj/tests/gate`; the main checkout's keep their folder named by
+  the checkout's id.
 
 ## Qualities
 

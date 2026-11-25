@@ -12,6 +12,14 @@
 # on stdout; its count of the warnings it hid, on stderr, is passed through
 # and doesn't count.
 #
+# Preprocessing every source just to find its key takes about a minute, so a
+# clean result also records, under a key of everything but the files (the
+# source's path, the arguments, any --config file, and clang-tidy's version and
+# configuration), the size and modification time of every file the
+# preprocessor's line markers named. While each of those is the same, the
+# source is clean without preprocessing it; when any differs, or is gone, the
+# full key decides, as before.
+#
 # Usage: tidy-cached.sh <source> [<compiler argument>]...
 #
 # TIDY_CACHE names the folder of remembered keys. When it is empty or unset,
@@ -29,22 +37,49 @@ readonly CLANG_TIDY="${CLANG_TIDY:-clang-tidy-18}"
 readonly CLANG_CXX="${CLANG_CXX:-clang++-18}"
 readonly USAGE='usage: tidy-cached.sh <source> [<compiler argument>]...'
 
-# Prints the key of the source and arguments given: the hash of their inputs.
-key_of() {
+# Prints what the key holds besides the preprocessed source: the source's
+# path, the arguments, the contents of any --config file among them, and
+# clang-tidy's version and the configuration it uses for the source.
+settings_of() {
   source_file="$1"
   shift
-  {
-    "${CLANG_CXX}" -E -CC "$@" "${source_file}" 2>&1 || true
-    "${CLANG_TIDY}" --version 2>&1 || true
-    "${CLANG_TIDY}" --dump-config "${source_file}" 2>&1 || true
-    printf '%s\n' "$@"
-    for argument; do
-      case "${argument}" in
-        --config=*) cat -- "${argument#--config=}" 2>&1 || true ;;
-        *) ;;
-      esac
+  printf '%s\n' "${source_file}" "$@"
+  for argument; do
+    case "${argument}" in
+      --config=*) cat -- "${argument#--config=}" 2>&1 || true ;;
+      *) ;;
+    esac
+  done
+  "${CLANG_TIDY}" --version 2>&1 || true
+  "${CLANG_TIDY}" --dump-config "${source_file}" 2>&1 || true
+}
+
+# Prints the size, modification time and path of each file the preprocessed
+# source in the given file names in its line markers, sorted.
+files_of() {
+  sed -n 's/^# [0-9][0-9]* "\([^<"][^"]*\)".*/\1/p' "$1" | LC_ALL=C sort -u \
+    | while IFS= read -r file; do
+      stat -c '%s %.9Y %n' -- "${file}" 2>/dev/null || printf 'gone %s\n' "${file}"
     done
-  } | sha256sum | cut -d ' ' -f 1
+}
+
+# Succeeds when the record names a clean key and its files are as recorded.
+still_clean() {
+  [ -f "$1" ] || return 1
+  [ -e "${TIDY_CACHE}/$(head -n 1 -- "$1")" ] || return 1
+  tail -n +2 -- "$1" | while IFS= read -r line; do
+    file="${line#* * }"
+    [ "$(stat -c '%s %.9Y %n' -- "${file}" 2>/dev/null)" = "${line}" ] || exit 1
+  done
+}
+
+# Records the clean key with the files its preprocessed source came from.
+remember() {
+  mkdir -p -- "${TIDY_CACHE}/files"
+  {
+    printf '%s\n' "${key}"
+    files_of "${preprocessed}"
+  } >"${record}.new" && mv -- "${record}.new" "${record}"
 }
 
 main() {
@@ -56,8 +91,20 @@ main() {
   shift
   key=''
   if [ -n "${TIDY_CACHE:-}" ]; then
-    key="$(key_of "${source_file}" "$@")"
+    settings="$(settings_of "${source_file}" "$@" | sha256sum | cut -d ' ' -f 1)"
+    record="${TIDY_CACHE}/files/${settings}"
+    if [ "${TIDY_READ:-1}" != 0 ] && still_clean "${record}"; then
+      return 0
+    fi
+    preprocessed="$(mktemp)"
+    trap 'rm -f -- "${preprocessed}"' EXIT
+    "${CLANG_CXX}" -E -CC "$@" "${source_file}" >"${preprocessed}" 2>&1 || true
+    key="$({
+      cat -- "${preprocessed}"
+      settings_of "${source_file}" "$@"
+    } | sha256sum | cut -d ' ' -f 1)"
     if [ "${TIDY_READ:-1}" != 0 ] && [ -e "${TIDY_CACHE}/${key}" ]; then
+      remember
       return 0
     fi
   fi
@@ -69,6 +116,7 @@ main() {
   if [ "${status}" -eq 0 ] && [ -z "${output}" ] && [ -n "${key}" ]; then
     mkdir -p -- "${TIDY_CACHE}"
     : >"${TIDY_CACHE}/${key}"
+    remember
   fi
   return "${status}"
 }

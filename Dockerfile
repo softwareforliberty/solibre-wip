@@ -107,6 +107,7 @@ apt-get install -y --no-install-recommends \
     bison=2:3.8.2+dfsg-1ubuntu0.24.04.1 \
     build-essential=12.10ubuntu1 \
     ca-certificates=20260816ubuntu0.24.04.2 \
+    ccache=4.9.1-1 \
     clang-format-18=1:18.1.3-1ubuntu1 \
     clang-tidy-18=1:18.1.3-1ubuntu1 \
     cmake=3.28.3-1build7 \

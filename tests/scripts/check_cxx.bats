@@ -163,6 +163,17 @@ CODE
   grep -qx -e '-s _libcxx-native _headers _protogen' "${BATS_TEST_TMPDIR}/goals"
 }
 
+# Covers: gate-speed R10
+@test "a linked worktree's gate tests are in a folder named the same in every one; the main checkout's carries its id" {
+  cd "${repo}"
+  # shellcheck disable=SC2034 # The gate's function reads it.
+  CHECKOUT_SUFFIX=-linked-0a1b2c
+  [[ "$(gate_test_folder)" == build/obj/tests/gate ]]
+  # shellcheck disable=SC2034 # The gate's function reads it.
+  CHECKOUT_SUFFIX=''
+  [[ "$(gate_test_folder)" == "build/obj/tests/gate-$(sh scripts/checkout-id.sh)" ]]
+}
+
 # Covers: gate-speed R2
 @test "the gate's clang-tidy cache is in the objects volume" {
   # shellcheck disable=SC2016 # The inner shell expands these.
@@ -466,6 +477,8 @@ make_tree() {
     grep -qx "myfoss-os-${pkg//\//-}${suffix}:/os/${pkg}/src:ro" <<<"${output}"
   done
   grep -qx "myfoss-os-build-obj${suffix}:/os/build/obj" <<<"${output}"
+  grep -qx "myfoss-os-ccache:/ccache" <<<"${output}"
+  grep -qx "CCACHE_DIR=/ccache" <<<"${output}"
   grep -qx "myfoss-os-dev${suffix}" <<<"${output}"
 }
 
@@ -518,7 +531,7 @@ make_tree() {
   count="${#args[@]}"
   [[ "${args[count - 5]}" == sh ]]
   [[ "${args[count - 4]}" == -j4 ]]
-  [[ "${args[count - 3]}" == build/obj/tests/gate-* ]]
+  [[ "${args[count - 3]}" == "$(gate_test_folder)" ]]
   [[ -z "${args[count - 2]}" ]]
 }
 
@@ -560,7 +573,7 @@ make_tree() {
   count="${#args[@]}"
   [[ "${args[count - 5]}" == sh ]]
   [[ -z "${args[count - 4]}" ]]
-  [[ "${args[count - 3]}" == build/obj/tests/gate-* ]]
+  [[ "${args[count - 3]}" == "$(gate_test_folder)" ]]
   # shellcheck disable=SC2016 # The text is the container's script, as it is.
   grep -qF 'make "${1:--j$(nproc)}" _test ' <<<"${output}"
 }

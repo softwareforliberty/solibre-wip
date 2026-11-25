@@ -876,9 +876,15 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     object_program = $(call objs_program,$*)
     test_object_flags = $(call test_cppflags,$(1)) $(call test_dep_flags,$(1))
 
+    # With CCACHE_DIR set, as the gate's and scripts/test-one's containers set
+    # it to the compiler cache every checkout shares, each test object is
+    # compiled through ccache, so one another checkout already compiled comes
+    # from the cache (gate-speed R10). The compiler's identity, read above,
+    # stays the compiler's own.
+    TEST_LAUNCHER ?= $(if $(CCACHE_DIR),ccache)
     $(TEST_OBJ)/%.o: $$(object_deps) | $(PROTOGEN_HEADERS) $(PROTOGEN_TEST_HEADER)
 	mkdir -p $(dir $@)
-	$(call test_compile,$(object_program)) $(call test_object_flags,$(object_program)) -c -o $@ $<
+	$(TEST_LAUNCHER) $(call test_compile,$(object_program)) $(call test_object_flags,$(object_program)) -c -o $@ $<
 
     -include $(foreach p,$(ALL_TEST_PROGRAMS), \
         $(patsubst %.o,%.d,$(call test_objs,$(p))))
@@ -970,59 +976,65 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(LIST_TEST_DATA) | xargs -0 sha256sum >$@.new
 	$(INSTALL_NEW)
 
-    # Runs gcovr with the options given, $(1), on the folders given, $(2),
-    # unless TEST_ALL is empty and it passed before on the same counters and
-    # notes: its key is the path and time of every counter and note file in
-    # the folders, gcovr.cfg, gcovr's version and the options. The report of
-    # the run that passed is kept, in coverage-$(3).txt, and printed again
-    # instead (gate-speed R4).
+    # Merges the coverage files of the test programs given, $(1), one
+    # <program>.cov.json each, into one report against gcovr.cfg's floors,
+    # unless TEST_ALL is empty and it passed before on the same files: its key
+    # is the path and time of each, gcovr.cfg and gcovr's version. The report
+    # of the run that passed is kept, in coverage-$(2).txt, and printed again
+    # instead (gate-speed R4). Each program writes its own file when it runs,
+    # so a run reads again only the counters of the programs that ran.
     define coverage
-	key="$$( { find $(2) \( -name '*.gcda' -o -name '*.gcno' \) \
-	    -printf '%p %T@\n' | LC_ALL=C sort; cat gcovr.cfg; gcovr --version; \
-	    echo "$(1)"; } | sha256sum)"; \
-	report=$(TEST_OBJ)/coverage-$(3); \
+	key="$$( { for f in $(addsuffix .cov.json,$(1)); do \
+	    printf '%s ' "$$f"; stat -c %y "$$f" || echo missing; done; \
+	    cat gcovr.cfg; gcovr --version; } | sha256sum)"; \
+	report=$(TEST_OBJ)/coverage-$(2); \
 	if [ -z "$(TEST_ALL)" ] && [ -f "$$report.txt" ] \
 	  && [ "$$key" = "$$(cat "$$report.key" 2>/dev/null)" ]; then \
 	  cat "$$report.txt"; exit 0; fi; \
 	rm -f "$$report.key" "$$report.txt"; \
-	gcovr $(1) $(2) >"$$report.new" 2>&1; status=$$?; \
+	gcovr --root . $(foreach p,$(1),--add-tracefile $(p).cov.json) \
+	  >"$$report.new" 2>&1; status=$$?; \
 	cat "$$report.new"; \
 	[ "$$status" -eq 0 ] || { rm -f "$$report.new"; exit "$$status"; }; \
 	mv "$$report.new" "$$report.txt" && echo "$$key" >"$$report.key"
     endef
 
-    # Runs each test program given, unless TEST_ALL is empty and the program
-    # passed since it and the test data last changed: its marker,
+    # Runs each test program given, $(1), unless TEST_ALL is empty and the
+    # program passed since it and the test data last changed: its marker,
     # <program>.passed, is newer than both. A program that runs starts with no
-    # counters of its own, and gets its marker only when it passes.
+    # counters of its own, and gets its marker only when it passes. Given
+    # gcovr's options, $(2), a program that passes also writes its coverage,
+    # <program>.cov.json, for the report to merge, and one without that file
+    # runs again.
     define run_tests
 	for t in $(1); do \
 	  if [ -z "$(TEST_ALL)" ] && [ "$$t.passed" -nt "$$t" ] \
-	    && [ "$$t.passed" -nt $(TEST_DATA_SUM) ]; then continue; fi; \
-	  rm -f "$$t.passed"; \
+	    && [ "$$t.passed" -nt $(TEST_DATA_SUM) ] \
+	    $(if $(2),&& [ -f "$$t.cov.json" ]); then continue; fi; \
+	  rm -f "$$t.passed" "$$t.cov.json"; \
 	  ! test -d "$$t.objs" || find "$$t.objs" -name '*.gcda' -delete; \
 	  $$t $(TESTDIR) || exit 1; \
+	  $(if $(2),gcovr $(2) --fail-under-branch 0 --json "$$t.cov.json" \
+	    "$$t.objs" >/dev/null 2>"$$t.cov.err" \
+	    || { cat "$$t.cov.err"; exit 1; }; rm -f "$$t.cov.err";) \
 	  touch "$$t.passed"; \
 	done
     endef
 
     # Each test program takes the directory it may write under. Then gcovr
-    # fails the run when branch coverage is under the floor in gcovr.cfg. The
-    # counters start from zero, so the figures are those of this run alone, and
-    # gcovr reads only this folder: the audit's Clang programs, which sit beside
-    # it, write counters GCC's gcov can't read. The C programs' counters are
-    # GCC's and the C++ programs' Clang's, so each kind's folders are read in a
-    # run of their own, the C++ ones through llvm-cov's gcov. UBSan's checks
+    # fails the run when branch coverage is under the floor in gcovr.cfg. Each
+    # program's counters start from zero when it runs, and gcovr reads only
+    # its own objects: the audit's Clang programs, which sit beside this
+    # folder, write counters GCC's gcov can't read. The C programs' counters
+    # are GCC's and the C++ programs' Clang's, so each kind's coverage is
+    # merged in a report of its own, the C++ ones read through llvm-cov's
+    # gcov. UBSan's checks
     # are branches the tests never take, so the C++ programs that gcovr reads
     # are another build of them, in TEST_OBJ-cov, with --coverage and no
     # sanitizer (a make of its own, so its objects are incremental too). The
     # sanitizer build runs in this run as well, with no coverage.
-    kinds_of = $(sort $(foreach p,$(1),$(call test_kind,$(p))))
-    GCOVR_C_DIRS = $(addprefix $(TEST_OBJ)/,$(filter-out \
-        $(CXX_TEST_KINDS),$(call kinds_of,$(ALL_TEST_PROGRAMS))))
-    GCOVR_CXX_DIRS = $(addprefix $(TEST_OBJ)/,$(filter \
-        $(CXX_TEST_KINDS),$(call kinds_of,$(ALL_TEST_PROGRAMS))))
     CXX_PROGRAMS_RUN = $(foreach p,$(ALL_TEST_PROGRAMS),$(if $(call is_cxx,$(p)),$(p)))
+    C_PROGRAMS_RUN = $(filter-out $(CXX_PROGRAMS_RUN),$(ALL_TEST_PROGRAMS))
     # The renderer's reference images, committed as PNGs, which the tests read
     # as the PPMs that tools.imagecmp decodes from them (R41).
     REFERENCE_PNGS := $(wildcard tests/$(DISPLAY_BUNDLE)/references/*.png)
@@ -1070,8 +1082,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .PHONY: _c-tests
     _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests _references $(TEST_OBJ)/test-data.sum
-	$(call run_tests,$^)
-	$(if $(GCOVR_C_DIRS),$(call coverage,--root .,$(GCOVR_C_DIRS),c))
+	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(C_PROGRAMS_RUN)),--root .)
+	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),)
+	$(if $(C_PROGRAMS_RUN),$(call coverage,$(addprefix $(TEST_OBJ)/,$(C_PROGRAMS_RUN)),c))
 	$(if $(CXX_PROGRAMS_RUN),$(MAKE) _cxx-coverage TEST_OBJ=$(TEST_OBJ)-cov \
 		CXX_BUILD_FLAGS=--coverage)
 
@@ -1079,8 +1092,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # same floor as the C ones. Made by _c-tests, with another TEST_OBJ.
     .PHONY: _cxx-coverage
     _cxx-coverage: $(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)) | _prune-tests _references $(TEST_OBJ)/test-data.sum
-	$(call run_tests,$^)
-	$(call coverage,--root . --gcov-executable 'llvm-cov-18 gcov',$(GCOVR_CXX_DIRS),cxx)
+	$(call run_tests,$^,--root . --gcov-executable 'llvm-cov-18 gcov')
+	$(call coverage,$^,cxx)
 
     .PHONY: _print-test-programs
     _print-test-programs:
