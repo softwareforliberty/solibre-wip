@@ -88,6 +88,49 @@ selected() {
   [[ "${output}" == *quick.bats* ]]
 }
 
+# The paths a slow bats file names that it makes in its own scratch tree,
+# rather than reads from the checkout.
+declare -grA MADE_IN_SCRATCH=(
+  ['tests/scripts/make_noop_build.bats']='tests/org.solibre.config'
+)
+
+# Prints each path of the checkout the given bats file names: a bundle's
+# source or test folder, a shared test folder, a script, a tool or gcovr.cfg.
+named_paths() {
+  grep -oE '(src|tests)/org\.solibre\.[a-z-]+|tests/(support|smoke)|scripts/[A-Za-z0-9_-]+\.sh|tools/[a-z]+|gcovr\.cfg' \
+    "$1" | sort -u
+}
+
+@test "every path of the checkout a slow bats file names is among its paths" {
+  local file named path covered missing=()
+  for file in "${!SLOW_BATS[@]}"; do
+    read -ra paths <<<"${SLOW_BATS[${file}]//$'\n'/ }"
+    while IFS= read -r named; do
+      [[ " ${MADE_IN_SCRATCH[${file}]-} " != *" ${named} "* ]] || continue
+      covered=false
+      for path in "${paths[@]}"; do
+        # shellcheck disable=SC2053 # A path may be a glob, such as scripts/smoke-*.sh.
+        if [[ "${named}" == ${path%/}* ]]; then
+          covered=true
+        fi
+      done
+      [[ "${covered}" == true ]] || missing+=("${file}: ${named}")
+    done < <(named_paths "${BATS_TEST_DIRNAME}/../../${file}")
+  done
+  printf '%s\n' "${missing[@]}"
+  ((${#missing[@]} == 0))
+}
+
+@test "the guard reads each bundle, script and tool a bats file names, once" {
+  # shellcheck disable=SC2016 # The fake bats file holds the expansion.
+  printf 'cp src/org.solibre.config/a.cc scripts/mkdisk.sh tools/pathgen "${work}"\nsrc/org.solibre.config\n' \
+    >"${BATS_TEST_TMPDIR}/fake.bats"
+  run named_paths "${BATS_TEST_TMPDIR}/fake.bats"
+  [[ "${output}" == "scripts/mkdisk.sh
+src/org.solibre.config
+tools/pathgen" ]]
+}
+
 @test "every file in the table exists" {
   local file
   [[ "${#SLOW_BATS[@]}" -eq 3 ]]

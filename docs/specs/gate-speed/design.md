@@ -51,9 +51,14 @@ Alternatives considered:
 - **Which slow bats files to narrow:** only the three that take over a
   minute (smoke test 16.5 min, no-op build 8.7 min, test cache 2.8 min,
   measured 2026-11-24). The other 44 take 35 seconds or less, together
-  about a minute six at a time. `make_noop_build` and `make_test_cache`
-  read all of `src/`: their stand-ins replace only part of it, and a list
-  of the parts they don't replace would go stale in the unsafe direction.
+  about a minute six at a time. `make_noop_build` reads all of `src/`:
+  its stand-ins replace only part of it, and a list of the parts they
+  don't replace would go stale in the unsafe direction. `make_test_cache`
+  builds programs of the init, the sandbox and our libudev only, so it
+  takes those bundles' folders. A test in `check_bats_selection.bats`
+  fails when a slow bats file names a bundle, script, tool or `gcovr.cfg`
+  outside its paths, so a table that falls behind its test is caught; it
+  first caught `make_noop_build`'s use of `scripts/check-lines.sh`.
 - **Unit test markers as make targets:** not chosen. `make -j` would run
   the programs at once, which share one `TESTDIR` and include timing
   tests. The loop stays sequential, as before.
@@ -85,4 +90,5 @@ Alternatives considered:
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-25 | Gate, Tests | `make_test_cache` takes the init's, the sandbox's and our libudev's folders instead of all of `src/` and `tests/`; `make_noop_build` also takes `scripts/check-lines.sh`; a test checks each slow file's paths against what it names. | The user chose the narrower paths with a guard. |
 | 2026-11-25 | Gate | Measured, warm, in a worktree: a full run 43 min; a commit run on one comment added to `src/org.solibre.config/core/client.cc` 13.5 min (the shell tests 10.5 min beside the unit tests 9.4 min, clang-tidy 1.8 min); the unit tests with nothing changed 11 s; the background checks started after the foreground ones, 16.1 min, so they stay at the start (R7). Q1 is not met: a change under `src/` runs the no-op build and test cache bats files, and a rerun C++ program makes the C++ coverage report again (4.5 min). Q2: a commit run with a failing assertion and a naming breach in `test_backoff.cc`, a ShellCheck problem in `scripts/imports-lib.sh` and a token in a new file failed the tests, the C++ lint, the shell lint and the secrets scan. | Measuring Q1, Q2 and R7. |
