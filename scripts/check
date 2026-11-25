@@ -29,8 +29,15 @@
 
 set -euo pipefail
 
+# shellcheck source=scripts/container-name.sh
+source "${BASH_SOURCE[0]%/*}/container-name.sh"
+
 # The Makefile's VOLPFX: the prefix of every volume it makes.
 readonly VOLPFX="myfoss-os"
+
+# The tool in the name of each container this run starts (R15).
+# scripts/test-one, which sources the gate, sets its own.
+CONTAINER_TOOL=check
 readonly C_FLAGS=(-Wall -Wextra -Wvla -Werror -fanalyzer)
 
 # The folders of C++: our libudev's, gui-check's, the KDL parser's, the
@@ -324,9 +331,11 @@ BACKGROUND_DIR="$(mktemp -d)"
 readonly BACKGROUND_DIR
 trap 'rm -rf -- "${BACKGROUND_DIR}"' EXIT
 
-# Runs one check, printing its output only when it fails.
+# Runs one check, printing its output only when it fails. The containers it
+# starts are named after it (R15), through CHECK_NAME.
 check() {
   local name="$1" output
+  local CHECK_NAME="$1"
   shift
   if output="$("$@" 2>&1)"; then
     printf 'ok: %s\n' "${name}"
@@ -345,6 +354,7 @@ background_pids=()
 # that don't depend on the others run this way, alongside the rest.
 background() {
   local name="$1" output
+  local CHECK_NAME="$1"
   shift
   (
     if output="$("$@" 2>&1)"; then
@@ -396,6 +406,16 @@ set_names() {
   declare -gr CCACHE_VOLUME="${VOLPFX}-ccache"
 }
 
+# Prints the name of a container this run starts (R15): after the tool, the
+# check running, if any, and the detail given, if any, with the gate's pid
+# and the checkout's suffix.
+# Globals:
+#   CHECK_NAME, CHECKOUT_SUFFIX, CONTAINER_TOOL
+run_name() {
+  container_name "${CONTAINER_TOOL}" "${CHECK_NAME:-}" "${1:-}" "$$" \
+    "${CHECKOUT_SUFFIX:-}"
+}
+
 # Prints a job for each of the bats files given, or for each shard of one in
 # BATS_SHARDS: the docker options of its container, BATS_SHARD (1/1 for a
 # whole file) and any in BATS_DOCKER_OPTIONS, then the file, each ended by a
@@ -412,11 +432,14 @@ bats_jobs() {
   done
 }
 
-# Prints the jobs of one bats file, as bats_jobs does.
+# Prints the jobs of one bats file, as bats_jobs does, each container named
+# after the file and its shard (R15).
 bats_file_jobs() {
-  local file="$1" shard count="${BATS_SHARDS[$1]:-1}"
+  local file="$1" shard count="${BATS_SHARDS[$1]:-1}" name="${1##*/}"
+  name="${name%.bats}"
   for ((shard = 1; shard <= count; shard++)); do
-    printf -- '-e BATS_SHARD=%d/%d%s\0%s\0' "${shard}" "${count}" \
+    printf -- '--name %s -e BATS_SHARD=%d/%d%s\0%s\0' \
+      "$(run_name "${name}-${shard}of${count}")" "${shard}" "${count}" \
       "${BATS_DOCKER_OPTIONS[${file}]:+ ${BATS_DOCKER_OPTIONS[${file}]}}" \
       "${file}"
   done
@@ -498,9 +521,10 @@ vendor_volumes() {
 # for the native C++ runtime. The container may send to a netlink socket
 # (CAP_NET_ADMIN, in its own network namespace), as the uevent test does.
 dev_obj() {
-  local volumes
+  local volumes name
   mapfile -t volumes < <(vendor_volumes)
-  docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
+  name="$(run_name)" || return
+  docker run --rm --name "${name}" --network none -e PYTHONDONTWRITEBYTECODE=1 \
     --cap-add NET_ADMIN -v "${PWD}:/os" "${volumes[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" \
     -v "${CCACHE_VOLUME}:/ccache" -e CCACHE_DIR=/ccache -w /os "${IMAGE}" "$@"

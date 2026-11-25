@@ -20,6 +20,9 @@
 
 set -euo pipefail
 
+# shellcheck source=scripts/container-name.sh
+source "${BASH_SOURCE[0]%/*}/container-name.sh"
+
 # The Makefile's VOLPFX: the prefix of every volume it makes.
 readonly VOLPFX="myfoss-os"
 readonly VENV="/opt/solibre-python/bin"
@@ -190,6 +193,7 @@ failed=()
 # (the lines it appended to RESULTS) indented either way.
 check() {
   local name="$1" output
+  local CHECK_NAME="$1"
   shift
   : >"${RESULTS}"
   if output="$("$@" 2>&1)"; then
@@ -217,9 +221,20 @@ set_names() {
   declare -gr OBJ_VOLUME="${VOLPFX}-build-obj${suffix}"
 }
 
+# Prints the name of a container the audit starts (gate-speed R15): after
+# the check running, if any, and the detail given, or CONTAINER_DETAIL,
+# such as the program a mutation run is for, with the audit's pid and the
+# checkout's suffix.
+# Globals:
+#   CHECK_NAME, CHECKOUT_SUFFIX, CONTAINER_DETAIL
+run_name() {
+  container_name audit "${CHECK_NAME:-}" "${1:-${CONTAINER_DETAIL:-}}" "$$" \
+    "${CHECKOUT_SUFFIX:-}"
+}
+
 # Runs a command in the build image, with the repository at /os.
 dev() {
-  docker run --rm -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
+  docker run --rm --name "$(run_name)" -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
 }
 
 # Runs a command in the build image, offline, with the repository at /os.
@@ -245,7 +260,7 @@ dev_offline() {
     esac
     shift
   done
-  docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
+  docker run --rm --name "$(run_name)" --network none -e PYTHONDONTWRITEBYTECODE=1 \
     ${limits[@]+"${limits[@]}"} \
     -v "${PWD}:/os${mount}" ${volume[@]+"${volume[@]}"} -w /os "${IMAGE}" "$@"
 }
@@ -271,10 +286,10 @@ vendor_volumes() {
 build_outputs() {
   local volumes
   mapfile -t volumes < <(vendor_volumes)
-  docker run --rm -v "${OBJ_VOLUME}:/os/build/obj" "${IMAGE}" \
+  docker run --rm --name "$(run_name)" -v "${OBJ_VOLUME}:/os/build/obj" "${IMAGE}" \
     sh -c 'touch /os/build/obj/digests/*' || return 1
   make build >/dev/null || return 1
-  docker run --rm -v "${PWD}:/os" "${volumes[@]}" \
+  docker run --rm --name "$(run_name)" -v "${PWD}:/os" "${volumes[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" bats tests/build
 }
 
@@ -284,7 +299,7 @@ build_outputs() {
 udev_imports() {
   local volumes
   mapfile -t volumes < <(vendor_volumes)
-  docker run --rm --network none -v "${PWD}:/os" "${volumes[@]}" \
+  docker run --rm --name "$(run_name)" --network none -v "${PWD}:/os" "${volumes[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _udev-imports
 }
 
@@ -294,7 +309,7 @@ udev_imports() {
 helper_imports() {
   local volumes
   mapfile -t volumes < <(vendor_volumes)
-  docker run --rm --network none -v "${PWD}:/os" "${volumes[@]}" \
+  docker run --rm --name "$(run_name)" --network none -v "${PWD}:/os" "${volumes[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" \
     make -s _device-helper-imports _process-helper-imports
 }
@@ -307,7 +322,7 @@ helper_imports() {
 cxx_edges() {
   local volumes
   mapfile -t volumes < <(vendor_volumes)
-  docker run --rm --network none -v "${PWD}:/os" "${volumes[@]}" \
+  docker run --rm --name "$(run_name)" --network none -v "${PWD}:/os" "${volumes[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _lint-gui-check \
     _lint-display
 }
@@ -320,7 +335,7 @@ cxx_edges() {
 fuzz() {
   local volumes
   mapfile -t volumes < <(vendor_volumes)
-  docker run --rm --network none -v "${PWD}:/os" "${volumes[@]}" \
+  docker run --rm --name "$(run_name)" --network none -v "${PWD}:/os" "${volumes[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _fuzz
 }
 
@@ -331,7 +346,7 @@ vendor_pristine() {
   for get in vendor/*/*/get.sh; do
     sources+=("${get%/get.sh}/src")
   done
-  docker run --rm --network none -v "${PWD}:/os" "${volumes[@]}" -w /os \
+  docker run --rm --name "$(run_name)" --network none -v "${PWD}:/os" "${volumes[@]}" -w /os \
     "${IMAGE}" "${VENV}/python" -m tools.vendortree check \
     "${sources[@]}"
 }
@@ -361,7 +376,7 @@ build_amd64_image() {
 # build made and the toolchain's tests, whose programs run only on x86-64, in
 # the amd64 image.
 amd64_tools() {
-  docker run --rm --platform linux/amd64 -v "${PWD}:/os" \
+  docker run --rm --name "$(run_name)" --platform linux/amd64 -v "${PWD}:/os" \
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os \
     "${IMAGE_AMD64}" bats tests/build/tools.bats tests/build/sandbox_check.bats \
     tests/build/toolchain.bats
@@ -434,9 +449,9 @@ mutation_tests() {
   dev "${VENV}/python" -c "${MUTATION_SCORE}" "${MUTATION_MIN}"
 }
 
-# Prints each coverage container's shard, report folder and bats file, NUL
-# separated, the slow files' first. A file run whole is shard 1/1, so no
-# field is empty, which BSD xargs would drop.
+# Prints each coverage container's shard, report folder, bats file and name
+# (R15), NUL separated, the slow files' first. A file run whole is shard
+# 1/1, so no field is empty, which BSD xargs would drop.
 coverage_jobs() {
   local file
   for file in "$@"; do
@@ -453,8 +468,9 @@ coverage_file_jobs() {
   local file="$1" shards="$2" name="${1##*/}" shard
   name="${name%.bats}"
   for ((shard = 1; shard <= shards; shard++)); do
-    printf '%s\0%s\0%s\0' "${shard}/${shards}" \
-      "${COVERAGE_PARTS}/${name}-${shard}" "${file}"
+    printf '%s\0%s\0%s\0%s\0' "${shard}/${shards}" \
+      "${COVERAGE_PARTS}/${name}-${shard}" "${file}" \
+      "$(run_name "${name}-${shard}of${shards}")"
   done
 }
 
@@ -469,15 +485,15 @@ shell_coverage() {
     git ls-files --cached --others --exclude-standard -- "${BATS_PATHSPEC[@]}"
   )
   mapfile -d '' -t jobs < <(coverage_jobs "${bats_files[@]}")
-  for ((i = 1; i < ${#jobs[@]}; i += 3)); do
+  for ((i = 1; i < ${#jobs[@]}; i += 4)); do
     parts+=("${jobs[i]}")
   done
   rm -rf -- "${COVERAGE_DIR}" "${COVERAGE_PARTS}" || return 1
   # kcov makes a report's folder, not the folders above it.
   mkdir -p -- "${COVERAGE_PARTS}" || return 1
   # shellcheck disable=SC2016 # The job's shell expands these.
-  printf '%s\0' "${jobs[@]}" | xargs -0 -n3 -P "${COVERAGE_JOBS}" sh -c \
-    'exec docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
+  printf '%s\0' "${jobs[@]}" | xargs -0 -n4 -P "${COVERAGE_JOBS}" sh -c \
+    'exec docker run --rm --name "$5" --network none -e PYTHONDONTWRITEBYTECODE=1 \
       -e "BATS_SHARD=$2" -v "$0:/os" -w /os "$1" env TEST_SHELL=bash \
       kcov --include-path=/os/scripts "$3" bats "$4"' \
     "${PWD}" "${IMAGE}" || return 1
@@ -532,7 +548,7 @@ as_helper_user() {
     return 1
   fi
   scope="$(sh scripts/checkout-id.sh)" || return 1
-  docker run --rm --network none --cap-drop ALL --cap-add SETUID \
+  docker run --rm --name "$(run_name)" --network none --cap-drop ALL --cap-add SETUID \
     --cap-add SETGID --cap-add SETPCAP --tmpfs /tmp:rw,mode=1777 \
     -v "${PWD}:/os:ro" -v "${OBJ_VOLUME}:/os/build/obj:ro" -w /os "${IMAGE}" \
     sh -c "${HELPER_PROCESS_TESTS}" sh "/os/build/obj/tests/gate-${scope}" \
@@ -571,7 +587,7 @@ device_folder_tests() {
     return 1
   fi
   scope="$(sh scripts/checkout-id.sh)" || return 1
-  docker run --rm --network none --cap-drop ALL --cap-add CHOWN \
+  docker run --rm --name "$(run_name)" --network none --cap-drop ALL --cap-add CHOWN \
     --tmpfs /tmp:rw,mode=1777 -v "${PWD}:/os:ro" \
     -v "${OBJ_VOLUME}:/os/build/obj:ro" -w /os "${IMAGE}" \
     sh -c "${DEVICE_FOLDER_TESTS}" sh "/os/build/obj/tests/gate-${scope}" \
@@ -593,7 +609,7 @@ udev_tests_as_display() {
   scope="$(sh scripts/checkout-id.sh)" || return 1
   ids="$(sed -n 's/^identity "display" uid=\([0-9]*\) gid=\([0-9]*\).*/\1:\2/p' \
     config/identities.kdl)"
-  docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+  docker run --rm --name "$(run_name)" --network none --cap-drop ALL --security-opt no-new-privileges \
     --user "${ids}" --tmpfs /tmp:rw,mode=1777 -v "${PWD}:/os:ro" \
     -v "${OBJ_VOLUME}:/os/build/obj:ro" -w /os "${IMAGE}" \
     sh -c "${DISPLAY_TESTS}" sh "/os/build/obj/tests/gate-${scope}" "${programs[@]}"
@@ -627,8 +643,8 @@ c_mutation_tests() {
     printf 'mutating %s\n' "${programs[index]}" >&2
     compiler="${MULL_CC}"
     [[ "${sources[index]}" != *.cc ]] || compiler="${MULL_CXX}"
-    out="$(dev_offline --read-only --obj-volume env VENV="${VENV}" \
-      sh -c "${MULL_PROGRAM}" sh \
+    out="$(CONTAINER_DETAIL="${programs[index]}" dev_offline --read-only \
+      --obj-volume env VENV="${VENV}" sh -c "${MULL_PROGRAM}" sh \
       "${programs[index]}" "${sources[index]}" "${compiler}" \
       "${MULL_TIMEOUT_MS}" "${MUTATION_MIN}" "${EQUIVALENT_MUTANTS}" "${scope}" \
       "${scorer}")" || {
@@ -642,7 +658,8 @@ c_mutation_tests() {
       printf '%s\n' "${out#unchanged$'\n'}" >>"${RESULTS}"
       continue
     fi
-    dev_offline --read-only --obj-volume env VENV="${VENV}" \
+    CONTAINER_DETAIL="${programs[index]}" dev_offline --read-only \
+      --obj-volume env VENV="${VENV}" \
       sh -c "${MULL_SCORE}" sh "${programs[index]}" "${EQUIVALENT_MUTANTS}" \
       "${MUTATION_MIN}" "${sources[index]}" "${scope}" "${out#key }" \
       >>"${RESULTS}" || status=1

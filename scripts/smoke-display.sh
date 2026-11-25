@@ -16,6 +16,9 @@
 # Guides: languages/BASH
 # Test: tests/scripts/smoke_display.bats
 
+# shellcheck source=scripts/container-name.sh
+source "${BASH_SOURCE[0]%/*}/container-name.sh"
+
 readonly SMOKE_REFERENCES="${SMOKE_REFERENCES:-tests/smoke/references}"
 # The image of the comparison container: the environment's, or this checkout's
 # dev image, named with the suffix of the current folder, which is the top of
@@ -87,14 +90,18 @@ smoke::screen() {
 
 #######################################
 # Start the one container that compares screendumps, if it isn't running. It
-# has the repository read-only, the scratch folder, and no network.
+# has the repository read-only, the scratch folder, and no network, and is
+# named for why it exists, with the suffix of the checkout it runs at the
+# top of (gate-speed R15).
 # Globals:
 #   scratch
 #   smoke_container
 #######################################
 smoke::start_container() {
   [[ -z "${smoke_container}" ]] || return 0
-  smoke_container="solibre-smoke-$$"
+  local suffix
+  suffix="$(sh scripts/checkout-suffix.sh)" || return
+  smoke_container="$(container_name smoke-display '' '' "$$" "${suffix}")"
   docker run -d --rm --network none --name "${smoke_container}" \
     -v "${PWD}:/os:ro" -v "${scratch}:/scratch" -w /os "${SMOKE_IMAGE}" \
     sleep 3600 >/dev/null

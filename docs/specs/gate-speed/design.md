@@ -94,6 +94,21 @@ affect, in the narrowest place that knows it:
 - **R14:** `main` calls `scripts/check --all`. Plain `scripts/check`
   became a commit run with R1, which would have narrowed the audit's
   gate to what changed since the base branch.
+- **R15:** `scripts/container-name.sh` forms every name; the gate's and
+  the audit's `check` and `background` set a local `CHECK_NAME`, which
+  the functions they call see, so `dev_obj`, `dev`, `dev_offline` and
+  each `docker run` name their container after the check without being
+  told it, and `run_name` adds the tool, the pid of the run and the
+  suffix. Two containers start at once within a run only in the bats and
+  coverage jobs, whose names carry the file and shard, and for mutation
+  testing `CONTAINER_DETAIL` adds the program, so a run never repeats a
+  live name; one name used twice in a row is safe, as `docker run --rm`
+  returns only once the container is removed. The Makefile forms the
+  same names itself, with `$@` and the recipe's `$$`. The pid goes before
+  the suffix, with a `p`: after it, a worktree's names would no longer
+  end in its suffix, and `prune-checkouts.sh` would remove them while they
+  run; bare, a six-digit pid would read as a suffix. Not chosen: Docker's
+  labels, which `docker ps` doesn't show by default.
 - **R9:** `scripts/test-one` sorts its arguments by kind and sends each
   kind to its runner; the Makefile's `_print-test-programs-of` finds the
   programs that compile a source from `test_sources`, and `_test-one`
@@ -163,6 +178,7 @@ Alternatives considered:
 | R12 | Audit (`MULL_PROGRAM`, `MULL_SCORE`, `c_mutation_tests`), Tests (`audit.bats`) |
 | R13 | Audit (`COVERAGE_SLOW`, `coverage_jobs`, `shell_coverage`), `coverage_summary.py`, `tests/scripts/shard.bash`, Tests (`audit.bats`, `coverage_summary.bats`, `smoke_test.bats`) |
 | R14 | Audit (`main`), Tests (`audit.bats`) |
+| R15 | `container-name.sh`, Gate (`run_name`, `check`, `background`, `bats_file_jobs`, `dev_obj`), Audit (`run_name`, `check`, `coverage_file_jobs`, `c_mutation_tests`), `scripts/test-one`, Makefile (`container_name`), `seed-vendor.sh`, `smoke-display.sh`, README, Tests (`container_name.bats`, `check_container_names.bats`, `check_bats_jobs.bats`, `test_one.bats`, `audit.bats`, `make_targets.bats`, `seed_vendor.bats`, `smoke_display.bats`) |
 | R8 | Gate (`gate_container`, `dev`), Makefile (`clean`), Pruner, Tests (`check_gate_container.bats`, `make_targets.bats`, `prune_checkouts.bats`) |
 | Q1, Q2 | Measured and planted by hand; see the change log |
 
@@ -170,6 +186,7 @@ Alternatives considered:
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-25 | Gate, Audit, Makefile, Scripts, README, Tests | Every container the project starts is named for why it exists (R15), as `myfoss-os-<tool>-<purpose>-<detail>-p<pid><suffix>`. | The user asked to tell from a container's name why it exists, as Docker's own names say nothing. |
 | 2026-11-25 | Gate | Measured again at `ee390d2`, warm, in a worktree: the same commit run, one comment added to `src/org.solibre.config/core/client.cc`, 4.5 min, so Q1 is met. The unit tests took 2.8 min, the shell tests 57 s beside them and clang-tidy 55 s; the three slow bats files were skipped, as nothing they read changed. | Measuring Q1 after the speed options of R2 to R4, R11 to R13. |
 | 2026-11-25 | Audit, Tests | The audit's shell coverage runs its bats files six at once, `smoke_test` in three shards, and merges their reports (R13): 33.3 min to 10.1 min, with the same figures. | The user chose speed option 8, after timing each bats file under kcov. |
 | 2026-11-25 | Audit, Tests | The audit's gate runs in full again (R14). | Found while timing the audit's shell coverage for speed option 8. |

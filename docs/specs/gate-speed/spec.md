@@ -21,6 +21,9 @@ each batch.
 - `scripts/check`, new `scripts/tidy-cached.sh` and `scripts/test-one`, the Makefile's
   `clean` and its unit test targets, `scripts/prune-checkouts.sh`, their
   tests under `tests/scripts/`, and the README.
+- The names of the containers the Makefile, the gate, the audit,
+  `scripts/test-one`, `scripts/seed-vendor.sh` and
+  `scripts/smoke-display.sh` start (R15).
 
 **Out of scope:**
 
@@ -132,6 +135,21 @@ each batch.
   run over every file. It fails when any container fails.
 - **R14:** The audit's `gate` check runs the gate in full,
   `scripts/check --all`, as it did before this task.
+- **R15:** Every container the project starts has a name that says why it
+  exists: `myfoss-os-<tool>-<purpose>-<detail>-p<pid><suffix>`. The tool
+  is `make`, `check`, `audit`, `test-one`, `seed-vendor` or
+  `smoke-display`; the purpose is the make target, or the check the
+  container runs for, such as `shell-tests` or `c-mutation-tests`, and is
+  left out where there is none; the detail, where one tool starts several
+  containers for one purpose, names which, such as a bats file and its
+  shard (`smoke_test-2of3`) or a test program. Each part is lower case,
+  with any run of other characters than letters, digits, `_` and `.` as
+  one `-`, and `+` as `p`. The pid is the starting process's, so two runs
+  at once never share a name, and the suffix is the checkout's
+  (`checkout-suffix.sh`), last, so `prune-checkouts.sh` still tells a
+  worktree's containers by it, and a main checkout's name never ends like
+  one. The gate's long-lived container keeps its name,
+  `myfoss-os-gate<suffix>` (R8).
 
 ## Qualities
 

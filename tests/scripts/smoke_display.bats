@@ -1,4 +1,4 @@
-# Covers: display-core R42, R44, Q5
+# Covers: display-core R42, R44, Q5; gate-speed R15
 #
 # The smoke test's display framework against a fake `docker`, which records
 # each call and answers `compare` with a match from the FAKE_MATCH_AFTERth
@@ -63,6 +63,9 @@ qmp::screendump() {
   [[ "$(grep -c '^run ' "${work}/docker.log")" -eq 1 ]]
   grep -q '^run .*--network none' "${work}/docker.log"
   grep -q "^run .* myfoss-os-dev${suffix} sleep" "${work}/docker.log"
+  # Covers: gate-speed R15
+  grep -q "^run .* --name myfoss-os-smoke-display-p$$${suffix} " \
+    "${work}/docker.log"
   [[ "$(wc -l <"${work}/compares")" -eq 1 ]]
   grep -q 'compare /scratch/dump.ppm /os/'"${SMOKE_REFERENCES}"'/scene-light.png' "${work}/compares"
 }

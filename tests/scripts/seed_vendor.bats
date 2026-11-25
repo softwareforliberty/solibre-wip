@@ -1,4 +1,4 @@
-# Covers: parallel-checkouts R8, R9, R10, R11, R12, R14
+# Covers: parallel-checkouts R8, R9, R10, R11, R12, R14; gate-speed R15
 #
 # The seeder's host half against a stub `docker` that logs each call, and its
 # container half run directly, with SEED_ROOT in a scratch folder and a stub
@@ -181,6 +181,19 @@ seed_failed_and_emptied() {
   [[ "${output}" == *" -v vol-b-x:/seed/vendor/b/own "* ]]
   [[ "${output}" != *vol-a* ]]
   [[ "${output}" == *" img sh scripts/seed-vendor.sh --copy vendor/b vol-b" ]]
+}
+
+# Covers: gate-speed R15
+@test "the seeding container is named after the seeder, its pid and the checkout's suffix" {
+  printf 'gitdir: elsewhere\n' >"${work}/repo/.git"
+  local suffix
+  suffix="$(sh "${BATS_TEST_DIRNAME}/../../scripts/checkout-suffix.sh" "${work}/repo")"
+  export EXISTING="vol-a"
+
+  host img vendor/a vol-a vol-a-x
+
+  run grep '^run ' "${DOCKER_LOG}"
+  [[ "${output}" =~ \ --name\ myfoss-os-seed-vendor-p[0-9]+${suffix}\ img\  ]]
 }
 
 # Covers: parallel-checkouts R11

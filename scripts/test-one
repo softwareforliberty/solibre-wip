@@ -29,6 +29,11 @@ set -euo pipefail
 # shellcheck source=/dev/null # The gate's functions, checked with it.
 source "$(dirname -- "${BASH_SOURCE[0]}")/check"
 
+# The tool in the name of each container this script starts (gate-speed
+# R15), which the gate's run_name reads.
+# shellcheck disable=SC2034
+CONTAINER_TOOL='test-one'
+
 readonly TEST_ONE_USAGE='usage: scripts/test-one <test>...'
 
 die() {
@@ -70,8 +75,10 @@ run_programs() {
 
 # Runs the given bats files, each in the container the gate gives one.
 run_bats() {
-  docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
-    -v "${PWD}:/os" -w /os "${IMAGE}" bats "$@"
+  local name
+  name="$(run_name)" || return
+  docker run --rm --name "${name}" --network none \
+    -e PYTHONDONTWRITEBYTECODE=1 -v "${PWD}:/os" -w /os "${IMAGE}" bats "$@"
 }
 
 # Runs the given Python test files or folders, quietly.

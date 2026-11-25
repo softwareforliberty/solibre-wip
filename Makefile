@@ -44,10 +44,17 @@ OBJ_VOLUME_NAME := $(VOLPFX)-build-obj$(CHECKOUT_SUFFIX)
 # The gate's long-lived container for its quick checks (gate-speed R8).
 GATE_CONTAINER := $(VOLPFX)-gate$(CHECKOUT_SUFFIX)
 OBJ_VOLUME := -v $(OBJ_VOLUME_NAME):/os/build/obj
-DOCKER    := docker run --rm --network none -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
-DOCKER_RW := docker run --rm -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,) $(OBJ_VOLUME) $(IMAGE)
-DOCKER_IT := docker run --rm -it -v "$(CURDIR):/os" \
-    $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
+# The name of a target's container, which says why it exists (gate-speed
+# R15), as scripts/container-name.sh forms it: after the target, with the
+# recipe shell's pid, which $$$$ becomes, and the checkout's suffix. It and
+# the DOCKER variables are deferred (=) so each recipe names its own target.
+container_name = $(VOLPFX)-make-$@-p$$$$$(CHECKOUT_SUFFIX)
+DOCKER    = docker run --rm --network none --name $(container_name) \
+    -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
+DOCKER_RW = docker run --rm --name $(container_name) \
+    -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,) $(OBJ_VOLUME) $(IMAGE)
+DOCKER_IT = docker run --rm -it --name $(container_name) \
+    -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
 
 # The job count of the build: `make build JOBS=4`, or JOBS=4 in the
 # environment. Empty means a job for each processor of the container.

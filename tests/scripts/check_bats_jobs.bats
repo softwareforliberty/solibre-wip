@@ -1,4 +1,4 @@
-# Covers: gate-speed R11
+# Covers: gate-speed R11, R15
 
 # How the gate runs the bats files it chose: the slow ones first, and the ones
 # in BATS_SHARDS as shards at once, each in a container of its own, whose tests
@@ -19,7 +19,8 @@ setup() {
 
 @test "the slow files come first, and make_noop_build as two shards" {
   local tree='--tmpfs /tmp:exec,size=2g -e TMPDIR=/var/tmp'
-  [[ "$(bats_jobs tests/scripts/quick.bats "${noop}" "${smoke}" | tr '\0' '|')" == "-e BATS_SHARD=1/2 ${tree}|${noop}|-e BATS_SHARD=2/2 ${tree}|${noop}|-e BATS_SHARD=1/1|${smoke}|-e BATS_SHARD=1/1|tests/scripts/quick.bats|" ]]
+  local name="myfoss-os-check"
+  [[ "$(bats_jobs tests/scripts/quick.bats "${noop}" "${smoke}" | tr '\0' '|')" == "--name ${name}-make_noop_build-1of2-p$$ -e BATS_SHARD=1/2 ${tree}|${noop}|--name ${name}-make_noop_build-2of2-p$$ -e BATS_SHARD=2/2 ${tree}|${noop}|--name ${name}-smoke_test-1of1-p$$ -e BATS_SHARD=1/1|${smoke}|--name ${name}-quick-1of1-p$$ -e BATS_SHARD=1/1|tests/scripts/quick.bats|" ]]
 }
 
 @test "each job runs its file in a container of its own, with its options" {
@@ -31,12 +32,12 @@ setup() {
   PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
   # shellcheck disable=SC2034 # bats_in_parallel reads it.
   IMAGE=the-image
-  local start='run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 -e BATS_SHARD'
+  local start='run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 --name myfoss-os-check'
   local tree='--tmpfs /tmp:exec,size=2g -e TMPDIR=/var/tmp'
   run bats_in_parallel "${noop}" tests/scripts/quick.bats
-  [[ "$(sort <<<"${output}")" == "${start}=1/1 -v ${PWD}:/os -w /os the-image bats tests/scripts/quick.bats
-${start}=1/2 ${tree} -v ${PWD}:/os -w /os the-image bats ${noop}
-${start}=2/2 ${tree} -v ${PWD}:/os -w /os the-image bats ${noop}" ]]
+  [[ "$(sort <<<"${output}")" == "${start}-make_noop_build-1of2-p$$ -e BATS_SHARD=1/2 ${tree} -v ${PWD}:/os -w /os the-image bats ${noop}
+${start}-make_noop_build-2of2-p$$ -e BATS_SHARD=2/2 ${tree} -v ${PWD}:/os -w /os the-image bats ${noop}
+${start}-quick-1of1-p$$ -e BATS_SHARD=1/1 -v ${PWD}:/os -w /os the-image bats tests/scripts/quick.bats" ]]
 }
 
 @test "a job's options are never expanded as globs" {

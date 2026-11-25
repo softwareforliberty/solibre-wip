@@ -1,4 +1,4 @@
-# Covers: gate-speed R9
+# Covers: gate-speed R9, R15
 
 # scripts/test-one sends each test it's given to the runner for its kind. The
 # containers are stand-ins that record what they were asked to run.
@@ -51,8 +51,12 @@ setup() {
 @test "a bats file runs in the gate's bats container" {
   run main tests/scripts/check_mode.bats
   [[ "${status}" -eq 0 ]]
-  grep -q '^docker run --rm --network none .* image bats tests/scripts/check_mode.bats$' \
+  grep -q "^docker run --rm --name myfoss-os-test-one-p$$ --network none .* image bats tests/scripts/check_mode.bats$" \
     "${calls}"
+}
+
+@test "test-one names its containers after itself" {
+  [[ "$(run_name)" == "myfoss-os-test-one-p$$" ]]
 }
 
 @test "a Python test file or folder runs under pytest, quietly" {

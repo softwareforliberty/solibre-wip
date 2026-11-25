@@ -23,6 +23,12 @@
 
 set -eu
 
+# The folder of this script, which holds the helpers it loads and runs.
+readonly HERE="${0%/*}"
+
+# shellcheck source=scripts/container-name.sh
+. "${HERE}/container-name.sh"
+
 readonly SEED_ROOT="${SEED_ROOT:-/seed}"
 readonly PYTHON="${PYTHON:-/opt/solibre-python/bin/python}"
 readonly STAMP=".get-version"
@@ -143,7 +149,12 @@ EOF
   done <<EOF
 ${triples}
 EOF
-  set -- "$@" "${image}" sh scripts/seed-vendor.sh --copy
+  # A checkout whose suffix can't be told seeds nothing, as with no main
+  # volume: its packages are downloaded (R12).
+  suffix=$(sh "${HERE}/checkout-suffix.sh") || exit 0
+  # Named for why it exists, after this seeder's pid (gate-speed R15).
+  set -- "$@" --name "$(container_name seed-vendor '' '' "$$" "${suffix}")" \
+    "${image}" sh scripts/seed-vendor.sh --copy
   while read -r pkg main own; do
     if is_listed "${main}"; then
       set -- "$@" "${pkg}" "${main}"

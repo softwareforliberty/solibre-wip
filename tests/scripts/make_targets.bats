@@ -1,4 +1,4 @@
-# Covers: parallel-checkouts R5, R7, R8
+# Covers: parallel-checkouts R5, R7, R8; gate-speed R15
 #
 # The Makefile's host half in a fake checkout, with `make -n`: a linked
 # worktree (a .git file) and a main checkout (a .git folder), each holding the
@@ -48,6 +48,20 @@ make_in() {
   [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro "* ]]
   [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b${suffix}:/os/vendor/libs/org.b/src:ro "* ]]
   [[ "${output}" == *" myfoss-os-dev${suffix} sh -c "* ]]
+}
+
+# Covers: gate-speed R15
+@test "each target's container is named after it, the recipe's pid and the suffix" {
+  # make -n prints the recipe before its shell turns $$ into the pid.
+  local pid='-p$$'
+  make_in linked build
+  [[ "${output}" == *"docker run --rm --network none --name myfoss-os-make-build${pid}${suffix} -v "* ]]
+  make_in linked vendor
+  [[ "${output}" == *"docker run --rm --name myfoss-os-make-vendor${pid}${suffix} -v "* ]]
+  make_in linked shell
+  [[ "${output}" == *"docker run --rm -it --name myfoss-os-make-shell${pid}${suffix} -v "* ]]
+  make_in main docs
+  [[ "${output}" == *"docker run --rm --network none --name myfoss-os-make-docs${pid} -v "* ]]
 }
 
 # Covers: parallel-checkouts R5, R7

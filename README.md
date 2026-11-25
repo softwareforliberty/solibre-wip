@@ -124,6 +124,21 @@ its names are the ones it always had:
 | Compiler cache, one for every checkout | `myfoss-os-ccache` |
 | Vendor sources volume, one per package | `myfoss-os-vendor-<group>-<pkg>$S` |
 
+Every other container is short-lived, and its name says why it exists:
+`myfoss-os-<tool>-<purpose>-<detail>-p<pid>$S`, where the pid is the
+process that started it, so two runs at once never clash.
+
+| Started by | Name |
+|---|---|
+| A `make` target | `myfoss-os-make-<target>-p<pid>$S` |
+| The gate, for one of its checks | `myfoss-os-check-<check>-p<pid>$S`, such as `myfoss-os-check-config-compile-fail-cases-p…` |
+| The gate, for a bats file | `myfoss-os-check-shell-tests-<file>-<shard>of<shards>-p<pid>$S` |
+| `scripts/test-one` | `myfoss-os-test-one-p<pid>$S` |
+| The audit, for one of its checks | `myfoss-os-audit-<check>-p<pid>$S`, such as `myfoss-os-audit-shell-coverage-smoke_test-2of3-p…` |
+| The audit's mutation testing, for one program | `myfoss-os-audit-c-mutation-tests-<program>-p<pid>$S` |
+| `make vendor`'s seeding | `myfoss-os-seed-vendor-p<pid>$S` |
+| The smoke test's screen comparisons | `myfoss-os-smoke-display-p<pid>$S` |
+
 Docker's layer cache, and the Docker daemon's CPU and memory, are still shared by
 every checkout.
 

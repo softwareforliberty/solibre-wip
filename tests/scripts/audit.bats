@@ -1,5 +1,5 @@
 # Covers: test-scaffolding R14, R15, R16, R17, R18, R20, R28, R32;
-# gate-speed R13, R14
+# gate-speed R13, R14, R15
 #
 # The audit's functions run against a fake `docker` and a fake `git`. The
 # fake docker logs each command line, and answers from the variables a case
@@ -114,18 +114,38 @@ RUN
   [[ "${output}" == *"shell-parts/b-1 bats tests/scripts/b.bats"* ]]
 }
 
+# Covers: gate-speed R15
+@test "each coverage container is named after the check, its file and its shard" {
+  audit_function check 'shell coverage' shell_coverage
+  run grep ' kcov --include-path' "${DOCKER_LOG}"
+  [[ "${output}" =~ --name\ myfoss-os-audit-shell-coverage-a-1of1-p[0-9]+${suffix}\  ]]
+}
+
+# Covers: gate-speed R15
+@test "a check's containers are named after it, with the audit's pid and the suffix" {
+  audit_function check 'C complexity' dev lizard
+  run grep ' lizard' "${DOCKER_LOG}"
+  [[ "${output}" =~ ^run\ --rm\ --name\ myfoss-os-audit-c-complexity-p[0-9]+${suffix}\  ]]
+}
+
 # Covers: gate-speed R13
 @test "the coverage jobs start with the slow files, in the order given, the smoke test in three shards" {
   audit_fields coverage_jobs tests/scripts/a.bats \
     tests/scripts/make_noop_build.bats tests/scripts/smoke_test.bats
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == "$(printf '%s|' \
+  # Each job's fourth field, its container's name, holds the run's pid.
+  local name="myfoss-os-audit" pid="-p[0-9]*${suffix}"
+  [[ "${output}" == $(printf '%s|' \
     1/1 build/coverage/shell-parts/make_noop_build-1 \
-    tests/scripts/make_noop_build.bats \
+    tests/scripts/make_noop_build.bats "${name}-make_noop_build-1of1${pid}" \
     1/3 build/coverage/shell-parts/smoke_test-1 tests/scripts/smoke_test.bats \
+    "${name}-smoke_test-1of3${pid}" \
     2/3 build/coverage/shell-parts/smoke_test-2 tests/scripts/smoke_test.bats \
+    "${name}-smoke_test-2of3${pid}" \
     3/3 build/coverage/shell-parts/smoke_test-3 tests/scripts/smoke_test.bats \
-    1/1 build/coverage/shell-parts/a-1 tests/scripts/a.bats)" ]]
+    "${name}-smoke_test-3of3${pid}" \
+    1/1 build/coverage/shell-parts/a-1 tests/scripts/a.bats \
+    "${name}-a-1of1${pid}") ]]
 }
 
 # Covers: gate-speed R13
@@ -324,6 +344,8 @@ docker_lines() {
   audit_function c_mutation_tests
   docker_lines ' sh udev-core/test_a '
   [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro "* ]]
+  # Covers: gate-speed R15
+  [[ "${output}" =~ --name\ myfoss-os-audit-udev-core-test_a-p[0-9]+${suffix}\  ]]
   [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b${suffix}:/os/vendor/libs/org.b/src:ro "* ]]
   docker_lines '_print-test-programs|check-list'
   [[ "${output}" != *"myfoss-os-vendor"* ]]
@@ -1133,7 +1155,7 @@ MAKE
   [[ "${output}" == *"--tag myfoss-os-dev-amd64${suffix} ."* ]]
 
   audit_function amd64_tools
-  run grep -- 'run --rm --platform linux/amd64' "${DOCKER_LOG}"
+  run grep -- 'run --rm --name [^ ]* --platform linux/amd64' "${DOCKER_LOG}"
   [[ "${output}" == *" myfoss-os-dev-amd64${suffix} bats "* ]]
 
   export LISTING=$'core/test_a src/a.c'
