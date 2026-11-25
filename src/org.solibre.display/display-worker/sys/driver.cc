@@ -137,6 +137,13 @@ void Driver::OnAppEnded() {
   Finish();
 }
 
+bool Driver::WantsAppWritable() { return worker_->WantsAppWritable(); }
+
+void Driver::OnAppWritable() {
+  worker_->OnAppWritable();
+  Finish();
+}
+
 void Driver::OnChannelLost() {
   worker_->OnChannelLost();
   Finish();

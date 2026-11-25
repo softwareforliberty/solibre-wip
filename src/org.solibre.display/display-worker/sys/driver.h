@@ -46,6 +46,8 @@ class Driver final : public LoopHandler {
   void OnCorePacket(Incoming &&packet) override;
   void OnAppPacket(Incoming &&packet) override;
   void OnAppEnded() override;
+  bool WantsAppWritable() override;
+  void OnAppWritable() override;
   void OnChannelLost() override;
   kit::UniqueFd TakeReconnect() override;
   void OnReconnected() override;

@@ -43,9 +43,15 @@ void Dispatch::On(const display::protocol::app::Edited &edited) {
   }
   // The record follows the edit first, so the app's callback reads it.
   node->Accept(edited.text, edited.serial);
-  if (const auto amended = node->Events()->Edited(edited.text)) {
+  const auto amended = node->Events()->Edited(edited.text);
+  if (!amended) {
+    return;
+  }
+  // The handler may have removed its field or its window: the node is found
+  // again, never kept across the call.
+  if (NodeState *still = FindNode(edited.window, edited.node)) {
     // An amendment that breaks a rule is dropped: the edit stands.
-    [[maybe_unused]] const bool applied = node->Amend(*amended);
+    [[maybe_unused]] const bool applied = still->Amend(*amended);
   }
 }
 

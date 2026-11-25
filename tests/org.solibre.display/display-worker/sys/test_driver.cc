@@ -87,6 +87,8 @@ class Watch final : public LoopHandler {
     driver_->OnAppEnded();
     Stop(Until::kAppEnded);
   }
+  bool WantsAppWritable() override { return driver_->WantsAppWritable(); }
+  void OnAppWritable() override { driver_->OnAppWritable(); }
   void OnChannelLost() override {
     driver_->OnChannelLost();
     Stop(Until::kLost);
@@ -288,6 +290,16 @@ void TestADriverOfAWorkerWithNothingMovingHasNoWait() {
   Expect(rig.driver.WaitMs() == -1);
 }
 
+// Covers: toolkit-demo R34, R48: a worker with nothing kept for its app does
+// not ask the loop to watch the app for writing.
+void TestADriverOfAWorkerWithNothingKeptDoesNotWantTheAppWritable() {
+  Rig rig;
+  rig.BeginAndJoin();
+  Expect(!rig.driver.WantsAppWritable());
+  rig.driver.OnAppWritable();
+  Expect(rig.printed.empty());
+}
+
 void TestAProblemOfTheCoreInTheLoopEndsTheWorkerWithOne() {
   Rig rig;
   rig.Begin();
@@ -417,6 +429,7 @@ int main(int argc, char **argv) {
   TestAWaitThatIsInterruptedIsMadeAgain();
   TestTheLoopWaitsToTheHandlersDeadlineAndThenSaysSo();
   TestADriverOfAWorkerWithNothingMovingHasNoWait();
+  TestADriverOfAWorkerWithNothingKeptDoesNotWantTheAppWritable();
   TestAProblemOfTheCoreInTheLoopEndsTheWorkerWithOne();
   TestAProblemOfTheAppEndsTheWorkerWithTwo();
   TestAnAppRuleBrokenAfterTheJoinEndsTheWorkerWithTwo();

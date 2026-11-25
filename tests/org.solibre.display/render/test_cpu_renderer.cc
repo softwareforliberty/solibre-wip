@@ -1075,8 +1075,8 @@ void TestTheDecorationsCaseMatchesItsReference() {
                                 static_cast<double>(entry.content.height)},
                                theme.At(ColourRole::kWindowBackground),
                                std::nullopt});
-    DrawDecorations(list, window, entry.focused, entry.hovered, theme, *fonts,
-                    1);
+    DrawDecorations(list, window, entry.focused, entry.hovered, false, theme,
+                    *fonts, 1);
   }
   CHECK(MatchesReference("decorations", Draw(list, 512, 320)));
 }

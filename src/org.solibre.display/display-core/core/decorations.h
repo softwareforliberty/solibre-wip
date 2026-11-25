@@ -32,12 +32,17 @@ struct FrameBoxes {
 [[nodiscard]] FrameBoxes FrameGeometry(const PixelRect &content);
 
 /// Adds the window's decorations to the list, over its content, at the scale:
-/// the border, the title bar in the colour its state gives (unresponsive over
-/// focused over inactive), the title, the close button (hovered or not) and,
-/// for an unresponsive window, the overlay over the content box.
+/// the border, the title bar in the colour its state gives (unresponsive or
+/// not responding over focused over inactive), the title (with ` (not
+/// responding)` after it for a window whose app is, and that is not
+/// unresponsive: the worker's flag, which `Window` never copies), the close
+/// button (hovered or not) and, for an unresponsive window, the overlay over
+/// the content box. A not-responding window has no overlay: its content stays
+/// live (toolkit-demo R48).
 void DrawDecorations(DrawList &list, const Window &window, bool focused,
-                     bool hovered, const ResolvedTheme &theme,
-                     TextShaper &shaper, double scale);
+                     bool hovered, bool not_responding,
+                     const ResolvedTheme &theme, TextShaper &shaper,
+                     double scale);
 
 }  // namespace solibre::display
 

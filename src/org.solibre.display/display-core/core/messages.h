@@ -55,6 +55,13 @@ namespace solibre::display {
 /// `display-core: worker <pid> is not responding` (R45).
 [[nodiscard]] std::string WorkerNotRespondingMessage(std::int32_t pid);
 
+/// `display-core: app of worker <pid> is not responding` (toolkit-demo R48),
+/// when the worker says its app has not answered a ping in 5 seconds.
+[[nodiscard]] std::string AppNotRespondingMessage(std::int32_t pid);
+
+/// `display-core: app of worker <pid> is responding`, when the mark goes.
+[[nodiscard]] std::string AppRespondingMessage(std::int32_t pid);
+
 /// `display-core: worker <pid> missed its frame deadlines; restarting it`
 /// (R45).
 [[nodiscard]] std::string WorkerMissedDeadlinesMessage(std::int32_t pid);

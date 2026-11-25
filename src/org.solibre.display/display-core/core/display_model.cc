@@ -352,6 +352,8 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
           [&](worker::Buffer &buffer) { Handle(state, buffer); },
           [&](const worker::Frame &frame) { Handle(state, frame); },
           [&](const worker::AppGone &) { OnAppGone(state); },
+          [&](const worker::NotResponding &) { SetNotResponding(state, true); },
+          [&](const worker::Responding &) { SetNotResponding(state, false); },
       },
       message);
 }
@@ -654,8 +656,25 @@ void DisplayModel::CheckWatchdog(WorkerState &state) {
   }
 }
 
+// The worker says its app is, or is no longer, not responding (R48): a flag of
+// its own, apart from the sync watchdog's, which the title bar of each of its
+// windows shows and the record states.
+void DisplayModel::SetNotResponding(WorkerState &state, bool marked) {
+  if (state.NotResponding() == marked) {
+    return;
+  }
+  state.SetNotResponding(marked);
+  output_->Print(marked ? AppNotRespondingMessage(state.Pid())
+                        : AppRespondingMessage(state.Pid()));
+  for (const WindowKey &key : KeysOf(state.Id())) {
+    session_.DamageUnits(FrameGeometry(stack_.Find(key)->content).title_bar);
+  }
+  MarkRecord();
+}
+
 void DisplayModel::MarkRecord() {
-  const std::string text = WindowRecord::Text(stack_, PidOf(), screen_.scale);
+  const std::string text =
+      WindowRecord::Text(stack_, PidOf(), screen_.scale, NotRespondingOf());
   if (text != record_text_) {
     record_text_ = text;
     record_.Changed();
@@ -692,7 +711,7 @@ void DisplayModel::OnTime(Millis now) {
   }
   if (const auto due = record_.NextWrite(now); due && *due <= now) {
     const bool written = output_->WriteRecord(
-        WindowRecord::Text(stack_, PidOf(), screen_.scale));
+        WindowRecord::Text(stack_, PidOf(), screen_.scale, NotRespondingOf()));
     record_.Attempted(now, written);
   }
 }
@@ -720,17 +739,31 @@ void DisplayModel::RemoveUnansweredCloses(Millis now) {
   }
 }
 
-// A window's worker's pid; a window whose worker has ended is still shown by
-// the app's new worker, once it has a pid.
+// A window's worker; a window whose worker has ended is still shown by the
+// app's new worker, once it has one.
+const WorkerState *DisplayModel::WorkerOf(const Window &window) const {
+  const WorkerState *state = workers_.Find(window.worker);
+  if (state == nullptr) {
+    const AppState *app = apps_.Find(window.key.app);
+    state =
+        app != nullptr && app->worker ? workers_.Find(*app->worker) : nullptr;
+  }
+  return state;
+}
+
+// A window's worker's pid, 0 while it has none.
 WindowRecord::PidOf DisplayModel::PidOf() const {
   return [this](const Window &window) -> std::int32_t {
-    const WorkerState *state = workers_.Find(window.worker);
-    if (state == nullptr) {
-      const AppState *app = apps_.Find(window.key.app);
-      state =
-          app != nullptr && app->worker ? workers_.Find(*app->worker) : nullptr;
-    }
+    const WorkerState *state = WorkerOf(window);
     return state == nullptr ? 0 : state->Pid();
+  };
+}
+
+// Whether a window's worker says its app is not responding (R48).
+WindowPredicate DisplayModel::NotRespondingOf() const {
+  return [this](const Window &window) {
+    const WorkerState *state = WorkerOf(window);
+    return state != nullptr && state->NotResponding();
   };
 }
 
@@ -743,7 +776,8 @@ Frame DisplayModel::BuildFrame(std::size_t buffer) {
       ShowPending(*stack_.Find(window.key));
     }
   }
-  return session_.BuildFrame(buffer, stack_, router_.CloseHovered());
+  return session_.BuildFrame(buffer, stack_, router_.CloseHovered(),
+                             NotRespondingOf());
 }
 
 void DisplayModel::FrameShown(std::size_t buffer) {

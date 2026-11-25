@@ -102,9 +102,27 @@ void Loop::Unwatch(int fd) {
   ::epoll_ctl(epoll_.Get(), EPOLL_CTL_DEL, fd, nullptr);
 }
 
+// Watches the app's descriptor for writing while the handler wants to write
+// to it, and for reading alone otherwise.
+void Loop::WatchAppWriting() {
+  const bool wanted = app_fd_ >= 0 && handler_->WantsAppWritable();
+  if (wanted == app_writing_) {
+    return;
+  }
+  std::uint32_t watched = EPOLLIN;
+  if (wanted) {
+    watched |= EPOLLOUT;
+  }
+  epoll_event event{.events = watched, .data = {.u32 = kAppTag}};
+  if (::epoll_ctl(epoll_.Get(), EPOLL_CTL_MOD, app_fd_, &event) == 0) {
+    app_writing_ = wanted;
+  }
+}
+
 int Loop::Run() {
   std::array<epoll_event, kEventsPerWait> events{};
   while (!stopped_) {
+    WatchAppWriting();
     const int ready = ::epoll_pwait(epoll_.Get(), events.data(), kEventsPerWait,
                                     handler_->WaitMs(), nullptr);
     if (ready < 0 && errno != EINTR) {
@@ -115,15 +133,16 @@ int Loop::Run() {
       CheckLost();
     }
     for (int i = 0; i < ready && !stopped_; ++i) {
-      Serve(static_cast<int>(events.at(static_cast<std::size_t>(i)).data.u32));
+      const epoll_event &event = events.at(static_cast<std::size_t>(i));
+      Serve(static_cast<int>(event.data.u32), event.events);
     }
   }
   return status_;
 }
 
-void Loop::Serve(int tag) {
+void Loop::Serve(int tag, std::uint32_t events) {
   if (tag == static_cast<int>(kAppTag)) {
-    ServeApp();
+    ServeApp(events);
   } else if (tag == static_cast<int>(kCoreTag)) {
     ServeCore();
   } else {
@@ -132,8 +151,13 @@ void Loop::Serve(int tag) {
   CheckLost();
 }
 
-void Loop::ServeApp() {
+void Loop::ServeApp(std::uint32_t events) {
   if (app_fd_ < 0) {
+    return;
+  }
+  // A connection that is writable and has nothing to read is only that.
+  if ((events & ~static_cast<std::uint32_t>(EPOLLOUT)) == 0) {
+    handler_->OnAppWritable();
     return;
   }
   Reading reading = ReadPacket(app_fd_);
@@ -144,6 +168,7 @@ void Loop::ServeApp() {
     case Read::kEnded:
       Unwatch(app_fd_);
       app_fd_ = -1;
+      app_writing_ = false;
       handler_->OnAppEnded();
       break;
     case Read::kNothing:

@@ -49,12 +49,13 @@ Window SomeWindow() {
 
 // What a state draws: the commands of the decorations.
 DrawList Drawn(const Window &window, bool focused, bool hovered,
-               double scale = 1, FakeShaper *shaper = nullptr) {
+               double scale = 1, FakeShaper *shaper = nullptr,
+               bool not_responding = false) {
   const solibre::display::ResolvedTheme theme =
       solibre::display::Resolve(SampleTheme(), Variant::kLight);
   FakeShaper own(scale);
   DrawList list;
-  DrawDecorations(list, window, focused, hovered, theme,
+  DrawDecorations(list, window, focused, hovered, not_responding, theme,
                   shaper == nullptr ? own : *shaper, scale);
   return list;
 }
@@ -138,6 +139,30 @@ void TestAnUnresponsiveWindowTakesItsFillFocusedOrNotAndAnOverlay() {
   }
 }
 
+// Covers: toolkit-demo R48, Decorations: the not-responding mark is the title
+// bar's fill and the title's words, with no overlay, so the content stays live.
+void TestANotRespondingWindowHasTheMarkedFillAndTitleAndNoOverlay() {
+  for (const bool focused : {true, false}) {
+    FakeShaper shaper;
+    const DrawList list = Drawn(SomeWindow(), focused, false, 1, &shaper, true);
+    Expect(list.size() == 7);
+    Expect(Fill(list, 4).colour ==
+           SampleColour(ColourRole::kWindowTitleFillUnresponsive,
+                        Variant::kLight));
+    Expect(shaper.Calls().size() == 1);
+    Expect(shaper.Calls().front().second == "Notes (not responding)");
+  }
+}
+
+void TestAnUnresponsiveWindowTakesPrecedenceOverTheNotRespondingMark() {
+  Window window = SomeWindow();
+  window.unresponsive = true;
+  FakeShaper shaper;
+  const DrawList list = Drawn(window, true, false, 1, &shaper, true);
+  Expect(list.size() == 8);
+  Expect(shaper.Calls().front().second == "Notes");
+}
+
 void TestAtScaleTwoEveryBoxAndTheRadiusDouble() {
   const DrawList list = Drawn(SomeWindow(), true, false, 2);
   Expect(Same(Fill(list, 4).rect, 200, 144, 400, 56));
@@ -159,6 +184,8 @@ int main() {
   TestAnUnfocusedWindowTakesTheInactiveFill();
   TestTheHoveredCloseButtonTakesTheHoverFill();
   TestAnUnresponsiveWindowTakesItsFillFocusedOrNotAndAnOverlay();
+  TestANotRespondingWindowHasTheMarkedFillAndTitleAndNoOverlay();
+  TestAnUnresponsiveWindowTakesPrecedenceOverTheNotRespondingMark();
   TestAtScaleTwoEveryBoxAndTheRadiusDouble();
   return check_status();
 }

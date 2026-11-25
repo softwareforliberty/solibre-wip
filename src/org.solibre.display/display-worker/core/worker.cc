@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -57,6 +58,7 @@ worker::Window Described(WindowId id, const Window &window) {
 Worker::Worker(WorkerOutput &output, UnicodeText &text)
     : output_(&output),
       text_(&text),
+      outbox_(output),
       trees_(1),
       core_(std::make_unique<CoreSession>(output, true)) {
   output_->ToCore(OurHello());
@@ -68,7 +70,9 @@ std::expected<void, std::string> Worker::OnCore(worker::FromCore message) {
   if (core_ != nullptr) {
     return OnHandshake(std::move(message));
   }
-  return OnReady(std::move(message));
+  auto handled = OnReady(std::move(message));
+  EndEvent();
+  return handled;
 }
 
 std::expected<void, std::string> Worker::OnHandshake(worker::FromCore message) {
@@ -106,8 +110,10 @@ std::expected<void, std::string> Worker::TakeHandshake(
   }
   ready_ = true;
   app_ = std::make_unique<AppSession>(session);
-  output_->ToApp(app::Hello{app::kMinVersion, app::kMaxVersion});
-  output_->ToApp(app::Session{session});
+  // The handshake is no event of R48's: nothing is kept of it and no ping
+  // follows it.
+  std::ignore = output_->ToApp(app::Hello{app::kMinVersion, app::kMaxVersion});
+  std::ignore = output_->ToApp(app::Session{session});
   return {};
 }
 
@@ -125,7 +131,30 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
   Flush();
 }
 
-void Worker::ToApp(const app::FromWorker &message) { output_->ToApp(message); }
+void Worker::ToApp(const app::FromWorker &message) { outbox_.Send(message); }
+
+void Worker::SendPing(std::optional<std::uint32_t> serial) {
+  if (!serial) {
+    return;
+  }
+  if (const auto taken = outbox_.SendPing(*serial)) {
+    pings_.Taken(*taken);
+  }
+}
+
+void Worker::EndEvent() {
+  SendPing(pings_.AfterEvent(output_->Now(), outbox_.TakeGave()));
+}
+
+bool Worker::WantsAppWritable() const {
+  return !app_gone_ && outbox_.WantsWritable();
+}
+
+void Worker::OnAppWritable() {
+  if (const auto taken = outbox_.OnWritable()) {
+    pings_.Taken(*taken);
+  }
+}
 
 std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
   if (const auto *variant = std::get_if<worker::Variant>(&message)) {
@@ -193,6 +222,24 @@ bool Worker::Decodes(std::optional<app::MessageId> id) {
 }
 
 std::expected<void, std::string> Worker::OnApp(app::FromApp message) {
+  auto handled = HandleApp(std::move(message));
+  EndEvent();
+  return handled;
+}
+
+std::expected<void, std::string> Worker::OnPong(const app::Pong &pong) {
+  const auto answered = pings_.Pong(pong.serial, output_->Now());
+  if (!answered) {
+    return Problem(answered.error());
+  }
+  if (answered->ends_not_responding) {
+    Announce(worker::Responding{});
+  }
+  SendPing(answered->ping);
+  return {};
+}
+
+std::expected<void, std::string> Worker::HandleApp(app::FromApp message) {
   if (app_ == nullptr || app_gone_) {
     return {};
   }
@@ -206,6 +253,9 @@ std::expected<void, std::string> Worker::OnApp(app::FromApp message) {
   if (std::holds_alternative<app::Commit>(message)) {
     Commit();
     return {};
+  }
+  if (const auto *pong = std::get_if<app::Pong>(&message)) {
+    return OnPong(*pong);
   }
   return OnScene(std::move(message));
 }
@@ -230,6 +280,9 @@ void Worker::OnAppGone() {
     return;
   }
   app_gone_ = true;
+  // Nothing more is sent the app, no ping and no mark (R48).
+  outbox_.Close();
+  pings_.AppGone();
   // What the app left uncommitted is never shown (R24), whoever closes a
   // window after.
   trees_.DropPending();
@@ -408,11 +461,12 @@ void Worker::Flush() {
 }
 
 std::optional<std::int64_t> Worker::NextDeadline() {
+  // The outstanding ping's 5 seconds are the one timer an idle worker has.
+  std::optional<std::int64_t> deadline = pings_.Deadline();
   if (Handshaking() || layouter_ == nullptr) {
-    return std::nullopt;
+    return deadline;
   }
   const std::int64_t now = output_->Now();
-  std::optional<std::int64_t> deadline;
   for (const auto &entry : shown_) {
     const Shown &shown = entry.second;
     // A window with no buffer to draw into waits for a release, not a time.
@@ -424,7 +478,13 @@ std::optional<std::int64_t> Worker::NextDeadline() {
   return deadline;
 }
 
-void Worker::OnTime() { Flush(); }
+void Worker::OnTime() {
+  if (pings_.OnTime(output_->Now())) {
+    Announce(worker::NotResponding{});
+  }
+  Flush();
+  EndEvent();
+}
 
 Styling Worker::Styled() { return {&theme_, layouter_.get()}; }
 
@@ -468,6 +528,10 @@ void Worker::Reshow(bool rescale) {
   }
   if (app_gone_) {
     Announce(worker::AppGone{});
+  }
+  // A new core channel knows nothing of the mark.
+  if (pings_.NotResponding()) {
+    Announce(worker::NotResponding{});
   }
   Flush();
 }

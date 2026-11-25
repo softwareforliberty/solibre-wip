@@ -176,17 +176,22 @@ void TestWithNoThemeTheShaperGivesNothing() {
   Expect(rig.output.Shaper().Shape(0, "Hi").glyphs.empty());
 }
 
-void TestMessagesGoToTheCoreAndTheAppAndAFullAppIsDropped() {
+// Covers: toolkit-demo R34, R48: `ToApp` says whether the connection took the
+// message, and a full one is `EAGAIN`, not waited for.
+void TestMessagesGoToTheCoreAndTheAppAndAFullAppIsNotTaken() {
   Rig rig;
   rig.output.ToCore(worker::Hello{2, 2});
   Expect(Is<worker::Hello>(NextToCore(rig.core.peer.Get())));
-  rig.output.ToApp(app::Close{4});
+  Expect(rig.output.ToApp(app::Close{4}));
   Expect(Is<app::Close>(NextToApp(rig.app.peer.Get())));
-  // The app never reads: its queue fills and the sends after that are
-  // dropped, not waited for (R6).
-  for (int i = 0; i < 2000; ++i) {
-    rig.output.ToApp(app::Close{4});
+  // The app never reads: its queue fills, and the sends after that are not
+  // taken, not waited for (R6).
+  bool taken = true;
+  for (int i = 0; i < 2000 && taken; ++i) {
+    taken = rig.output.ToApp(app::Close{4});
   }
+  Expect(!taken);
+  Expect(!rig.output.ToApp(app::Ping{1}));
   Expect(rig.output.ExitStatus() == std::nullopt);
 }
 
@@ -216,7 +221,8 @@ void TestAMessageToAnAppThatIsGoneIsDroppedAndItsDescriptorClosed() {
   Expect(rig.output.AppFd() >= 0);
   rig.output.DropApp();
   Expect(rig.output.AppFd() == -1);
-  rig.output.ToApp(app::Close{4});
+  // Nothing to wait for: the message is taken, and goes nowhere.
+  Expect(rig.output.ToApp(app::Close{4}));
   // The app's end sees the connection closed, with nothing sent.
   char byte = 0;
   Expect(::recv(rig.app.peer.Get(), &byte, 1, MSG_DONTWAIT) == 0);
@@ -251,7 +257,7 @@ int main() {
   TestAThemeOpensItsFontsFromTheDescriptorsAndShapesText();
   TestAFontThatIsNoFontIsAProblemNamingIt();
   TestWithNoThemeTheShaperGivesNothing();
-  TestMessagesGoToTheCoreAndTheAppAndAFullAppIsDropped();
+  TestMessagesGoToTheCoreAndTheAppAndAFullAppIsNotTaken();
   TestAMessageToAnAppThatIsGoneIsDroppedAndItsDescriptorClosed();
   TestTheClockNeverGoesBack();
   TestABufferThatCannotBeMadeSaysSoOnTheKernelLog();

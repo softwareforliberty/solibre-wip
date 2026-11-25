@@ -25,9 +25,13 @@ class WindowRecord {
 
   /// The record's lines, `<worker pid> <window id> <x> <y> <width> <height>
   /// <focused> <state> <title>`, with the numbers in device pixels at `scale`
-  /// and control bytes in the title escaped as `\xNN`.
-  [[nodiscard]] static std::string Text(const WindowStack &stack,
-                                        const PidOf &pid_of, double scale);
+  /// and control bytes in the title escaped as `\xNN`. The state is
+  /// `unresponsive` for a window marked so, else `not-responding` when
+  /// `not_responding` says its worker's app is (toolkit-demo R48; none reads
+  /// as no), else `ok`.
+  [[nodiscard]] static std::string Text(
+      const WindowStack &stack, const PidOf &pid_of, double scale,
+      const WindowPredicate &not_responding = nullptr);
 
   /// A window's place, stacking, focus or state changed.
   void Changed() { pending_ = true; }

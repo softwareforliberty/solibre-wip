@@ -1,6 +1,7 @@
 #include "sys/output.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -11,7 +12,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -82,16 +82,18 @@ void Output::ToCore(const ToCoreMessage &message) {
       message);
 }
 
-void Output::ToApp(const protocol::app::FromWorker &message) {
-  std::visit(
+bool Output::ToApp(const protocol::app::FromWorker &message) {
+  return std::visit(
       [this](const auto &concrete) {
-        if (const auto packet = Packet(concrete)) {
-          // A message the app can't take at once is dropped (R6), and so is
-          // one for an app that is gone.
-          if (app_.Valid()) {
-            std::ignore = Send(app_.Get(), *packet);
-          }
+        const auto packet = Packet(concrete);
+        // A message for an app that is gone, or one our own encoder refused,
+        // is dropped, with nothing to wait for. A full connection is the one
+        // case of a message not taken: `AppOutbox` decides what to keep (R6).
+        if (!packet || !app_.Valid()) {
+          return true;
         }
+        const auto sent = Send(app_.Get(), *packet);
+        return sent.has_value() || sent.error() != EAGAIN;
       },
       message);
 }

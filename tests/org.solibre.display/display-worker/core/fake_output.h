@@ -73,8 +73,16 @@ class FakeWorkerOutput final : public WorkerOutput {
   void Advance(std::int64_t microseconds) { now_ += microseconds; }
   /// The `draw-time` of the last `frame` sent.
   [[nodiscard]] std::uint32_t LastDrawTime() const { return last_draw_time_; }
-  void ToApp(const protocol::app::FromWorker &message) override {
+  /// The app's connection takes this many more messages, then is full: -1
+  /// for as many as are sent.
+  void SetAppRoom(int messages) { app_room_ = messages; }
+  bool ToApp(const protocol::app::FromWorker &message) override {
+    if (app_room_ == 0) {
+      return false;
+    }
+    app_room_ = app_room_ > 0 ? app_room_ - 1 : app_room_;
     log_.push_back("app " + Describe(message));
+    return true;
   }
   std::expected<std::string, std::string> MapText(
       protocol::worker::Memfd &&text) override {
@@ -161,6 +169,12 @@ class FakeWorkerOutput final : public WorkerOutput {
       }
       return text;
     }
+    if (std::holds_alternative<worker::NotResponding>(message)) {
+      return "not-responding";
+    }
+    if (std::holds_alternative<worker::Responding>(message)) {
+      return "responding";
+    }
     return "app-gone";
   }
 
@@ -185,6 +199,28 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (const auto *focus = std::get_if<app::Focus>(&message)) {
       return std::string("focus ") + (focus->focused ? "in" : "out");
     }
+    if (const auto *edited = std::get_if<app::Edited>(&message)) {
+      return "edited " + std::to_string(edited->window) + " " +
+             std::to_string(edited->node) + " serial " +
+             std::to_string(edited->serial) + " " + edited->text;
+    }
+    if (const auto *submitted = std::get_if<app::Submitted>(&message)) {
+      return "submitted " + std::to_string(submitted->window) + " " +
+             std::to_string(submitted->node);
+    }
+    if (const auto *wanted = std::get_if<app::RowsWanted>(&message)) {
+      return "rows-wanted " + std::to_string(wanted->window) + " " +
+             std::to_string(wanted->node) + " " +
+             std::to_string(wanted->first) + "-" + std::to_string(wanted->last);
+    }
+    if (const auto *resized = std::get_if<app::Resized>(&message)) {
+      return "resized " + std::to_string(resized->window) + " " +
+             std::to_string(resized->width) + "x" +
+             std::to_string(resized->height);
+    }
+    if (const auto *ping = std::get_if<app::Ping>(&message)) {
+      return "ping " + std::to_string(ping->serial);
+    }
     return "close " + std::to_string(std::get<app::Close>(message).window);
   }
 
@@ -194,6 +230,7 @@ class FakeWorkerOutput final : public WorkerOutput {
   std::string theme_problem_;
   std::string pixels_problem_;
   int buffer_error_ = 0;
+  int app_room_ = -1;
   int maps_ = 0;
   std::uint32_t seen_bytes_ = 0;
   double scale_ = 0;

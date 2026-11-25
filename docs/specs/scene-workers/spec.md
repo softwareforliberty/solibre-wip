@@ -170,7 +170,11 @@ the developer through `make run` and `make smoke-test`.
   helper ends a connection as display-core R3 says. A worker drops a message
   it can't send to its app at once, and waits until a message to the core
   is sent.
-  Now: seat-helper-split R3, R9, R27.
+  Now: seat-helper-split R3, R9, R27; toolkit-demo R34, R42, R47, R48 (a
+  worker's send to its app reports whether the connection took it, and a
+  full connection keeps the newest `edited` of each field, `rows-wanted` of
+  each list and `resized` of each window, and one due `ping`, which goes
+  first; every other message is dropped as here).
 - **R7:** A generated encoder refuses a value its field doesn't allow,
   giving an error instead of a message, so no side sends what R4 rejects.
 
@@ -360,6 +364,8 @@ the developer through `make run` and `make smoke-test`.
   its windows and their trees, and still answers syncs, variants and
   closes; a `close` then removes the window at once (`window-gone`). With no
   window left and no app, it exits 0.
+  Now: toolkit-demo R48, R49 (it sends no more `ping` and no `not-responding`,
+  and every behaviour of the windows goes on).
 - **R32:** The worker validates every app message by [Limits](#limits); a
   violation is a protocol error.
 - **R33:** The worker binds its reconnect socket, removing any stale entry
@@ -426,6 +432,9 @@ the developer through `make run` and `make smoke-test`.
 - **R42:** The core draws a window's unresponsive mark from R45's missed
   deadline until the `synced`, from R47's crash until the new worker's
   first `frame` for it, and from `app-gone` (R31) until it is removed.
+  Now: toolkit-demo R48 (a worker's `not-responding` gives its app's windows
+  a mark of their own, from that message until `responding`: the `synced`
+  does not end it, and `responding` does not end this one).
 - **R43:** The core keeps `core/windows` as [Window record](#window-record)
   says.
 
@@ -433,6 +442,9 @@ the developer through `make run` and `make smoke-test`.
 
 - **R44:** The core sends syncs as [Definitions](#definitions) says, and
   arms no timer while no sync is outstanding, so display-core R29 holds.
+  Now: toolkit-demo R46, R48 (the worker's `ping` to its app is its own, and
+  its 5 seconds run in the worker, not the core, so the core still arms no
+  timer for an idle app).
 - **R45:** A worker that misses a deadline makes its windows unresponsive
   and prints `worker <pid> is not responding`. If the sync is still
   outstanding 3 seconds later, the core prints
@@ -784,7 +796,7 @@ In logical units, for a content box at (x, y), w by h.
 
 | Part | Box | Drawn with roles |
 | --- | --- | --- |
-| Title bar | (x, y − 28), w × 28 | `window.title.fill` when focused, `window.title.fill.inactive` when not, `window.title.fill.unresponsive` when unresponsive, focused or not |
+| Title bar | (x, y − 28), w × 28 | `window.title.fill` when focused, `window.title.fill.inactive` when not, `window.title.fill.unresponsive` when unresponsive, focused or not (and, with no overlay, when toolkit-demo R48 marks the app not responding) |
 | Title | the title, centred in the title bar, clipped to w − 64 | `font.window.title`, `window.title.text` |
 | Close button | a circle of diameter 12 centred at (x + 16, y − 14); it takes presses in the 20 × 20 square round that centre | `window.close.fill`, `window.close.fill.hover` while the pointer is in that square |
 | Border | 1 unit round the title bar and content box together | `window.border` |
@@ -839,7 +851,8 @@ line per window, bottom to top:
 from the helper (after a crash, until the new worker's `ok`).
 `x`, `y`, `width` and `height` are the content box's in device pixels, rounded as
 [Definitions](#definitions) says,
-`focused` is `0` or `1`, and `state` is `ok` or `unresponsive`. Control
+`focused` is `0` or `1`, and `state` is `ok` or `unresponsive`
+(`not-responding` too, below `unresponsive`: toolkit-demo R48). Control
 bytes in the title, and the C1 controls U+0080 to U+009F, are written as
 gui-toolchain's escaping, each byte as `\xNN`.
 
@@ -876,6 +889,7 @@ New lines; each prints to the kernel log, as display-core's do.
 | --- | --- | --- |
 | core | `display-core: worker <pid>: <problem>` | a protocol error |
 | core | `display-core: worker <pid> is not responding` | R45 |
+| core | `display-core: app of worker <pid> is not responding`, `display-core: app of worker <pid> is responding` | toolkit-demo R48 |
 | core | `display-core: worker <pid> missed its frame deadlines; restarting it` | R45 |
 | core | `display-core: worker <pid> ended: exited <status>` or `killed by signal <n>` | R47 |
 | core | `display-core: worker for app <pid> keeps failing` | R47 |
@@ -1195,3 +1209,4 @@ None.
 | 2026-11-23 | R28, R59, Tokens | R28 and R59 gain `Now: toolkit-demo R60` lines for the `fallback` files and the new roles and durations, and Tokens a `Now: toolkit-demo R20` line for state roles, spacings and durations. | toolkit-demo R68 (build batch 2). |
 | 2026-11-23 | R27, Damage | R27 and Damage gain `Now: toolkit-demo R11` lines: the worker's damage is the difference between the resolved frame and the last one. | toolkit-demo R68 (build batch 2, entry 2.7). |
 | 2026-11-23 | R29 | R29 gains a `Now: toolkit-demo R21` line: buttons send region events, hit tests read the frame as shown. | toolkit-demo R68 (build batch 2, entry 2.10). |
+| 2026-11-24 | R6, R31, R42, R44, Decorations, Window record, Messages | R6, R31, R42 and R44 gain `Now: toolkit-demo` lines (a full app connection keeps the newest `edited`, `rows-wanted` and `resized` and one due `ping`; no ping or mark once the app is gone; the app's not-responding mark apart from the watchdog's; the worker's ping is not the core's sync), the title bar's row of Decorations a note, the record's `state` a `not-responding` value and Messages the two app lines. | toolkit-demo R68 (build batch 4, entries 4.1 to 4.3). |

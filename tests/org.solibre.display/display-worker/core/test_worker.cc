@@ -411,8 +411,8 @@ void TestAVariantRedrawsEveryWindowInFull() {
   Expect(rig.output.Count("draw 4 commands 1 area 4096") == 1);
 }
 
-void TestPointerEventsOfARegionBecomeRegionEventsForTheApp() {
-  Rig rig;
+// A window with a region, node 5, from (10, 10) of 20 by 20.
+void AddRegion(Rig &rig) {
   MakeWindow(rig.worker);
   Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kRegion, 0, 0});
   app::SetRegion region;
@@ -424,18 +424,192 @@ void TestPointerEventsOfARegionBecomeRegionEventsForTheApp() {
   region.item.height = 20;
   Apply(rig.worker, region);
   Apply(rig.worker, app::Commit{});
+  // The core shows both frames and lets the buffers go.
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
   rig.output.ForgetLog();
+}
+
+void PressRegion(Rig &rig) {
   Expect(rig.worker
              .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
                                      worker::Button::kLeft, 15 * 256, 15 * 256})
              .has_value());
+}
+
+void ReleaseRegion(Rig &rig) {
   Expect(rig.worker
              .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
                                      worker::Button::kLeft, 15 * 256, 15 * 256})
              .has_value());
-  Expect(
-      (rig.output.Log() == Log{"app region 5 pressed", "app region 5 released",
-                               "app region 5 clicked"}));
+}
+
+void TestPointerEventsOfARegionBecomeRegionEventsForTheApp() {
+  Rig rig;
+  AddRegion(rig);
+  PressRegion(rig);
+  ReleaseRegion(rig);
+  // The ping follows the first event's message, and the second event's wait
+  // for its pong (R48).
+  Expect((rig.output.Log() == Log{"app region 5 pressed", "app ping 0",
+                                  "app region 5 released",
+                                  "app region 5 clicked"}));
+}
+
+// Covers: toolkit-demo R48: a ping follows the last app message of each event,
+// at once while none is outstanding, else when the outstanding one is answered.
+void TestOnePingStandsForTheEventsWhileOneIsOutstanding() {
+  Rig rig;
+  AddRegion(rig);
+  PressRegion(rig);
+  ReleaseRegion(rig);
+  Expect(rig.output.Count("app ping") == 1);
+
+  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+  Expect(rig.output.Count("app ping") == 2);
+  Expect(rig.output.Index("app ping 1") == rig.output.Log().size() - 1);
+  // The answer to that one, with nothing since, leaves none due.
+  Expect(rig.worker.OnApp(app::Pong{1}).has_value());
+  Expect(rig.output.Count("app ping") == 2);
+}
+
+void TestAnEventThatSendsTheAppNothingMakesNoPing() {
+  Rig rig;
+  AddRegion(rig);
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
+                                     worker::Button::kNone, 50 * 256, 50 * 256})
+             .has_value());
+  TurnDark(rig);
+  Expect(rig.output.Count("app ") == 0);
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
+// Covers: toolkit-demo R46, R48: the 5 seconds are the only timer, and an idle
+// app is never pinged.
+void TestAnIdleAppIsNeverPingedAndHasNoTimer() {
+  Rig rig;
+  AddRegion(rig);
+  rig.output.Advance(100000000);
+  rig.worker.OnTime();
+  Expect(!rig.worker.NextDeadline().has_value());
+  Expect(rig.output.Log().empty());
+}
+
+// The freeze button: a press, then a release whose click the app never
+// answers, as an app busy in its handler.
+void TestAnAppThatDoesNotAnswerAPingIsMarkedAfterFiveSecondsAndAnswersEndsIt() {
+  Rig rig;
+  AddRegion(rig);
+  PressRegion(rig);
+  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+  rig.output.ForgetLog();
+  ReleaseRegion(rig);
+  Expect((rig.output.Log() ==
+          Log{"app region 5 released", "app region 5 clicked", "app ping 1"}));
+  const std::int64_t sent = rig.output.Now();
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(sent + 5000000));
+
+  rig.output.Advance(4999999);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core not-responding") == 0);
+  rig.output.Advance(1);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core not-responding") == 1);
+  // Said once, and no timer after.
+  Expect(!rig.worker.NextDeadline().has_value());
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core not-responding") == 1);
+
+  Expect(rig.worker.OnApp(app::Pong{1}).has_value());
+  Expect(rig.output.Count("core responding") == 1);
+}
+
+void TestAPingTheAppConnectionCouldNotTakeIsKeptSentFirstAndTimedFromItsKeeping() {
+  Rig rig;
+  AddRegion(rig);
+  rig.output.SetAppRoom(0);
+  PressRegion(rig);
+  Expect(rig.output.Count("app ") == 0);
+  Expect(rig.worker.WantsAppWritable());
+  // A pong of a ping that was never taken is the app's mistake.
+  Expect(!rig.worker.OnApp(app::Pong{0}).has_value());
+
+  const std::int64_t kept = rig.output.Now();
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(kept + 5000000));
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app ping 0") == 1);
+  Expect(!rig.worker.WantsAppWritable());
+  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+}
+
+void TestAKeptPingMarksTheAppAfterFiveSecondsFromWhenItWasKept() {
+  Rig rig;
+  AddRegion(rig);
+  rig.output.SetAppRoom(0);
+  PressRegion(rig);
+  rig.output.Advance(5000000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core not-responding") == 1);
+}
+
+void TestAPongOfNoPingIsAProtocolErrorOfTheApp() {
+  Rig rig;
+  AddRegion(rig);
+  const auto problem = rig.worker.OnApp(app::Pong{3});
+  Expect(!problem.has_value());
+}
+
+void TestWhenTheAppEndsThereIsNoMoreMarkNoPingAndNoTimer() {
+  Rig rig;
+  AddRegion(rig);
+  PressRegion(rig);
+  rig.worker.OnAppGone();
+  rig.output.Advance(100000000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core not-responding") == 0);
+  Expect(!rig.worker.NextDeadline().has_value());
+  Expect(!rig.worker.WantsAppWritable());
+  // Interaction goes on: a variant still redraws, and nothing goes to the app.
+  rig.output.ForgetLog();
+  PressRegion(rig);
+  TurnDark(rig);
+  Expect(rig.output.Count("app ") == 0);
+  Expect(rig.output.Count("core frame") == 1);
+}
+
+void TestAMarkedAppStillDrawsItsWindowsAndAChannelThatIsNewIsToldAgain() {
+  Rig rig;
+  AddRegion(rig);
+  PressRegion(rig);
+  rig.output.Advance(5000000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core not-responding") == 1);
+  TurnDark(rig);
+  Expect(rig.output.Count("core frame 1") == 1);
+
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false);
+  Expect(rig.output.Count("core not-responding") == 1);
+}
+
+void TestANotRespondingMarkDuringANewChannelsHandshakeIsToldAfterIt() {
+  Rig rig;
+  AddRegion(rig);
+  PressRegion(rig);
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  rig.output.Advance(5000000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core") == 0);
+  Handshake(rig.worker, false);
+  Expect(rig.output.Count("core not-responding") == 1);
 }
 
 void TestAPointerEventForAWindowItDoesNotHaveIsIgnored() {
@@ -456,8 +630,8 @@ void TestKeyFocusAndCloseGoToTheAppUnchanged() {
   Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
   Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
   Expect(rig.worker.OnCore(worker::Close{1}).has_value());
-  Expect((rig.output.Log() ==
-          Log{"app key 1 a down", "app focus in", "app close 1"}));
+  Expect((rig.output.Log() == Log{"app key 1 a down", "app ping 0",
+                                  "app focus in", "app close 1"}));
 }
 
 void TestARejectedSceneMessageIsTheAppsProblem() {
@@ -741,6 +915,16 @@ int main() {
   TestAReleaseOfABufferItDoesNotHoldChangesNothing();
   TestAVariantRedrawsEveryWindowInFull();
   TestPointerEventsOfARegionBecomeRegionEventsForTheApp();
+  TestOnePingStandsForTheEventsWhileOneIsOutstanding();
+  TestAnEventThatSendsTheAppNothingMakesNoPing();
+  TestAnIdleAppIsNeverPingedAndHasNoTimer();
+  TestAnAppThatDoesNotAnswerAPingIsMarkedAfterFiveSecondsAndAnswersEndsIt();
+  TestAPingTheAppConnectionCouldNotTakeIsKeptSentFirstAndTimedFromItsKeeping();
+  TestAKeptPingMarksTheAppAfterFiveSecondsFromWhenItWasKept();
+  TestAPongOfNoPingIsAProtocolErrorOfTheApp();
+  TestWhenTheAppEndsThereIsNoMoreMarkNoPingAndNoTimer();
+  TestAMarkedAppStillDrawsItsWindowsAndAChannelThatIsNewIsToldAgain();
+  TestANotRespondingMarkDuringANewChannelsHandshakeIsToldAfterIt();
   TestAPointerEventForAWindowItDoesNotHaveIsIgnored();
   TestKeyFocusAndCloseGoToTheAppUnchanged();
   TestARejectedSceneMessageIsTheAppsProblem();

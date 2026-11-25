@@ -6,6 +6,7 @@
 
 #include <compare>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -68,6 +69,11 @@ struct Window {
   WorkerId shown_worker = 0;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// A question about a window that something other than the window answers,
+/// such as whether its worker's app is marked not responding, which `Window`
+/// never copies. Empty reads as no for every window.
+using WindowPredicate = std::function<bool(const Window &)>;
 
 /// The frame of a content box: the title bar and border round it.
 [[nodiscard]] PixelRect FrameOf(const PixelRect &content);

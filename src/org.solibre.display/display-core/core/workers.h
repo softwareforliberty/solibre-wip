@@ -152,6 +152,11 @@ class WorkerState {
   void MarkAppGone() { app_gone_ = true; }
   [[nodiscard]] bool Unresponsive() const { return unresponsive_; }
   void SetUnresponsive(bool unresponsive) { unresponsive_ = unresponsive; }
+  /// Whether the worker says its app is not responding (toolkit-demo R48): a
+  /// flag of its own, set by `not-responding` and cleared only by
+  /// `responding`, apart from the sync watchdog's `Unresponsive`.
+  [[nodiscard]] bool NotResponding() const { return not_responding_; }
+  void SetNotResponding(bool marked) { not_responding_ = marked; }
   [[nodiscard]] Kill Killing() const { return kill_; }
   void MarkKill(Kill kind) { kill_ = kind; }
 
@@ -190,6 +195,7 @@ class WorkerState {
   bool app_gone_ = false;
   bool held_window_ = false;
   bool unresponsive_ = false;
+  bool not_responding_ = false;
   Kill kill_ = Kill::kNone;
 };
 

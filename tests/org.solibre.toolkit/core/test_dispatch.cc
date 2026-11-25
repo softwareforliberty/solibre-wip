@@ -40,6 +40,7 @@ using solibre::toolkit::detail::WindowSpec;
 using solibre::toolkit::testing::As;
 using solibre::toolkit::testing::FakeNodeEvents;
 using solibre::toolkit::testing::FakeWindowEvents;
+using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::MakeNode;
 using Kind = scene::Kind;
 
@@ -158,6 +159,30 @@ void TestAnAmendmentThatBreaksARuleIsDroppedAndTheEditStands() {
 
   Expect(fixture.node->Props().text == "abc");
   Expect(fixture.node->Props().seen == 5);
+  Expect(fixture.model.Flush().empty());
+}
+
+void TestAFieldThatRemovesItselfInItsHandlerIsNotAmended() {
+  Fixture fixture;
+  const std::uint32_t id = fixture.node->Id();
+  fixture.events.amended = "ABC";
+  fixture.events.during_edit = [&fixture] { fixture.node.reset(); };
+  fixture.dispatch.Handle(app::Edited{1, id, 4, "abc"});
+
+  Expect(fixture.events.edits.size() == 1);
+  for (const auto &out : fixture.model.Flush()) {
+    Expect(!Is<app::SetField>(out));
+  }
+}
+
+void TestAWindowThatClosesInAnEditHandlerIsNotAmended() {
+  Fixture fixture;
+  const std::uint32_t id = fixture.node->Id();
+  fixture.events.amended = "ABC";
+  fixture.events.during_edit = [&fixture] { fixture.windows.clear(); };
+  fixture.dispatch.Handle(app::Edited{1, id, 4, "abc"});
+
+  Expect(fixture.node->Props().text == "abc");
   Expect(fixture.model.Flush().empty());
 }
 
@@ -303,6 +328,8 @@ int main() {
   TestAnAmendedEditIsSentAsASetFieldWithThatEditsSerial();
   TestAnAmendmentEqualToTheEditSendsNothing();
   TestAnAmendmentThatBreaksARuleIsDroppedAndTheEditStands();
+  TestAFieldThatRemovesItselfInItsHandlerIsNotAmended();
+  TestAWindowThatClosesInAnEditHandlerIsNotAmended();
   TestALaterSetTextCarriesTheLatestSerial();
   TestASubmitReachesTheField();
   TestRowsWantedGivesTheRowsToBuildAndToDrop();

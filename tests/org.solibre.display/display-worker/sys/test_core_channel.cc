@@ -224,6 +224,15 @@ class Recorder : public LoopHandler {
     }
   }
   void OnAppEnded() override { events.emplace_back("app ended"); }
+  bool WantsAppWritable() override { return wants_writable; }
+  void OnAppWritable() override {
+    events.emplace_back("writable");
+    // The worker has nothing more to send once it has sent what it kept.
+    wants_writable = false;
+    if (stop_on_writable) {
+      loop_->Stop(9);
+    }
+  }
   int WaitMs() override { return -1; }
   void OnTimeout() override { events.emplace_back("timeout"); }
   void OnChannelLost() override {
@@ -246,6 +255,8 @@ class Recorder : public LoopHandler {
   bool send_on_app = false;
   bool stop_on_core = false;
   bool stop_on_lost = true;
+  bool wants_writable = false;
+  bool stop_on_writable = false;
   std::size_t stop_at_app = 0;
   std::size_t apps = 0;
   int lost_fd = 0;
@@ -302,6 +313,26 @@ void TestThePacketsOfEachDescriptorReachTheHandlerOnePerWake() {
   Expect(rig.recorder.events.size() == 2);
   Expect(rig.recorder.events.front() == "app 5");
   Expect(rig.recorder.events.back() == "core 6");
+}
+
+// Covers: toolkit-demo R34, R48: the app's connection is watched for writing
+// only while the handler has something kept for it.
+void TestTheAppIsNotWatchedForWritingWhileTheHandlerWantsNothingSent() {
+  Rig rig;
+  // A connection with room is always writable, so a watch that were on would
+  // report at once.
+  rig.recorder.stop_at_app = 1;
+  Expect(solibre::display::Send(rig.app.peer.Get(), Packet(5)).has_value());
+  Expect(rig.loop->Run() == 8);
+  Expect(rig.recorder.events == (std::vector<std::string>{"app 5"}));
+}
+
+void TestTheAppIsWatchedForWritingWhileTheHandlerWantsSomethingSent() {
+  Rig rig;
+  rig.recorder.wants_writable = true;
+  rig.recorder.stop_on_writable = true;
+  Expect(rig.loop->Run() == 9);
+  Expect(rig.recorder.events == (std::vector<std::string>{"writable"}));
 }
 
 void TestAnAppThatEndsIsReportedOnceAndNoLongerWatched() {
@@ -397,6 +428,8 @@ int main() {
   TestASendWithNoChannelIsDropped();
   TestTheNextChannelEndsTheLoss();
   TestThePacketsOfEachDescriptorReachTheHandlerOnePerWake();
+  TestTheAppIsNotWatchedForWritingWhileTheHandlerWantsNothingSent();
+  TestTheAppIsWatchedForWritingWhileTheHandlerWantsSomethingSent();
   TestAnAppThatEndsIsReportedOnceAndNoLongerWatched();
   TestAChannelThatEndsDuringAHandlerIsLostAfterItReturnsWithNoPacketsAfter();
   TestAChannelThatEndsWhenReadIsLostOnceWithNoPacketsAfter();

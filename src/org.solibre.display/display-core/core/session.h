@@ -71,7 +71,8 @@ class Session {
   /// alone makes only the cursor's.
   [[nodiscard]] Frame BuildFrame(
       std::size_t buffer, const WindowStack &stack,
-      const std::optional<WindowKey> &close_hovered = std::nullopt);
+      const std::optional<WindowKey> &close_hovered = std::nullopt,
+      const WindowPredicate &not_responding = nullptr);
 
   /// `buffer` now holds the current state and is the frame on its way to the
   /// screen.
@@ -85,7 +86,8 @@ class Session {
   bool HandleButton(const PointerButton &button);
   PointF AfterMove(const PointF &before);
   void DrawWindows(DrawList &list, const WindowStack &stack,
-                   const std::optional<WindowKey> &close_hovered);
+                   const std::optional<WindowKey> &close_hovered,
+                   const WindowPredicate &not_responding);
   void ShowButton();
   [[nodiscard]] bool OverButton() const;
   void SwitchVariant();

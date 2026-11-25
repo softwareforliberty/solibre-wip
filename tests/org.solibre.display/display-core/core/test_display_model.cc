@@ -1086,6 +1086,98 @@ void TestASyncNotAnsweredInASecondMarksOnlyTheStuckWorkersWindows() {
         std::vector<std::string>{"display-core: worker 101 is not responding"});
 }
 
+bool HasRectFillOf(const solibre::display::Frame &frame,
+                   const solibre::display::Colour &colour) {
+  return std::ranges::any_of(frame.list, [&](const auto &command) {
+    const auto *fill = std::get_if<solibre::display::FillRect>(&command);
+    return fill != nullptr && fill->colour == colour;
+  });
+}
+
+// Covers: toolkit-demo R48, Decorations, Window record, Messages: the worker's
+// `not-responding` marks its app's windows, in the title bar and the record,
+// and `responding` takes the mark off.
+void TestNotRespondingMarksTheWorkersWindowsAndRespondingEndsIt() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithFrame();
+  const auto mark =
+      solibre::display::Resolve(SampleTheme(),
+                                solibre::display::Variant::kLight)
+          .At(solibre::display::ColourRole::kWindowTitleFillUnresponsive);
+  CHECK(!HasRectFillOf(rig.model.BuildFrame(0), mark));
+  rig.model.OnTime(100);
+  rig.output.records.clear();
+
+  rig.model.OnWorker(id, worker::NotResponding{}, 200);
+  CHECK(rig.model.WantsFrame());
+  CHECK(HasRectFillOf(rig.model.BuildFrame(1), mark));
+  CHECK(!rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+  rig.model.OnWorker(id, worker::Responding{}, 1500);
+  // The mark is gone with the flag, in the frame the model builds next.
+  CHECK(!HasRectFillOf(rig.model.BuildFrame(0), mark));
+}
+
+void TestTheMarkIsPrintedOnceAndRecordedUntilRespondingEndsIt() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithFrame();
+  rig.model.OnTime(100);
+  rig.output.records.clear();
+
+  rig.model.OnWorker(id, worker::NotResponding{}, 200);
+  CHECK(rig.output.printed ==
+        std::vector<std::string>{
+            "display-core: app of worker 101 is not responding"});
+  rig.model.OnTime(1300);
+  CHECK(rig.output.records ==
+        std::vector<std::string>{"101 1 40 72 200 100 1 not-responding w\n"});
+  // Said again, it is the same state and prints nothing.
+  rig.model.OnWorker(id, worker::NotResponding{}, 1400);
+  CHECK(rig.output.printed.size() == 1);
+
+  rig.model.OnWorker(id, worker::Responding{}, 1500);
+  CHECK(rig.output.printed.at(1) ==
+        "display-core: app of worker 101 is responding");
+  CHECK(rig.output.printed.size() == 2);
+  rig.model.OnTime(2600);
+  CHECK(rig.output.records.back() == "101 1 40 72 200 100 1 ok w\n");
+}
+
+void TestARespondingThatNothingMarkedChangesNothing() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithFrame();
+  rig.model.OnWorker(id, worker::Responding{}, 200);
+  CHECK(rig.output.printed.empty());
+}
+
+void TestASyncAnswerNeverClearsNotResponding() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithFrame();
+  rig.model.OnWorker(id, worker::NotResponding{}, 200);
+  // A sync is sent and answered: the mark of the app stays.
+  rig.Open(id, 2, 300);
+  rig.model.OnTime(1400);
+  CHECK(rig.output.records.back().find("not-responding w") !=
+        std::string::npos);
+  CHECK(rig.output.records.back().find(" ok ") == std::string::npos);
+}
+
+void TestRespondingNeverClearsTheSyncWatchdogsMarkAndASyncAnswerKeepsTheOther() {
+  Rig rig;
+  const WorkerId id = rig.ConnectSilent();
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+  rig.model.OnWorker(id, worker::NotResponding{}, 1100);
+  rig.model.OnWorker(id, worker::Responding{}, 1200);
+  CHECK(rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+
+  rig.model.OnWorker(id, worker::NotResponding{}, 1300);
+  rig.model.OnWorker(id, worker::Synced{1}, 1500);
+  CHECK(!rig.model.Windows().Find(WindowKey{1, 1})->unresponsive);
+  rig.Settle(id, 1500);
+  rig.model.OnTime(2600);
+  CHECK(rig.output.records.back().find("not-responding w") !=
+        std::string::npos);
+}
+
 void TestAWorkerStillSilentThreeSecondsLaterIsKilledOnce() {
   Rig rig;
   rig.ConnectSilent();
@@ -1725,6 +1817,11 @@ int main() {
   TestOnlyMessagesOtherThanSyncAndReleaseArmASync();
   TestAnAnswerSendsTheNextSyncWhenMessagesWereSentSince();
   TestASyncNotAnsweredInASecondMarksOnlyTheStuckWorkersWindows();
+  TestNotRespondingMarksTheWorkersWindowsAndRespondingEndsIt();
+  TestTheMarkIsPrintedOnceAndRecordedUntilRespondingEndsIt();
+  TestARespondingThatNothingMarkedChangesNothing();
+  TestASyncAnswerNeverClearsNotResponding();
+  TestRespondingNeverClearsTheSyncWatchdogsMarkAndASyncAnswerKeepsTheOther();
   TestAWorkerStillSilentThreeSecondsLaterIsKilledOnce();
   TestTheAnswerMakesTheWindowsResponsiveAgain();
   TestAWorkerWithNoSyncOutstandingIsNotChecked();

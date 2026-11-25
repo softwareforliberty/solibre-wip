@@ -11,9 +11,11 @@
 #include <optional>
 #include <string>
 
+#include "app_outbox.h"
 #include "app_session.h"
 #include "core_session.h"
 #include "drawing/theme.h"
+#include "ping.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene_tree.h"
@@ -54,12 +56,20 @@ class Worker {
 
   /// When the worker next has work with no message to wake it, in the
   /// microseconds of `WorkerOutput::Now()`: the next frame of a window whose
-  /// transition or animation moves, and nothing when nothing does (R46). The
-  /// time may be past.
+  /// transition or animation moves, and the end of an outstanding ping's 5
+  /// seconds, and nothing when nothing does (R46, R48). The time may be past.
   [[nodiscard]] std::optional<std::int64_t> NextDeadline();
 
-  /// The loop's wait ended at its deadline: the frames that are due.
+  /// The loop's wait ended at its deadline: the frames that are due, and the
+  /// app marked not responding if its ping's time has come.
   void OnTime();
+
+  /// Whether the app's connection is full with something kept for it, so the
+  /// loop watches it for writing (R34, R42, R48).
+  [[nodiscard]] bool WantsAppWritable() const;
+
+  /// The app's connection can take messages: what is kept goes.
+  void OnAppWritable();
 
   /// Whether the first channel's theme is in use, so the loop may go on to
   /// its reconnect socket and the sandbox (R21).
@@ -87,7 +97,15 @@ class Worker {
       protocol::worker::FromCore message);
   std::expected<void, std::string> OnReady(protocol::worker::FromCore message);
   std::expected<void, std::string> TakeHandshake(CoreHandshake handshake);
+  std::expected<void, std::string> HandleApp(protocol::app::FromApp message);
   std::expected<void, std::string> OnScene(protocol::app::FromApp message);
+  std::expected<void, std::string> OnPong(const protocol::app::Pong &pong);
+  /// The event that is ending sent the app its messages: any ping it makes
+  /// due goes after them (R48).
+  void EndEvent();
+  /// Gives a ping the watch made due to the app's outbox, and the watch the
+  /// serial of a ping the connection took.
+  void SendPing(std::optional<std::uint32_t> serial);
   void Commit();
   void Show(WindowId id, const Window &window);
   /// Whether a new core channel is still in its handshake, when nothing is
@@ -119,6 +137,8 @@ class Worker {
 
   WorkerOutput *output_;
   UnicodeText *text_;
+  AppOutbox outbox_;
+  PingWatch pings_;
   SceneTrees trees_;
   std::unique_ptr<AppSession> app_;
   std::unique_ptr<CoreSession> core_;

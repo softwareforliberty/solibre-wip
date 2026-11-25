@@ -204,8 +204,11 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   [[nodiscard]] static std::optional<Millis> KillDeadline(
       const WorkerState &state);
   void SetUnresponsive(WorkerId id, bool unresponsive);
+  void SetNotResponding(WorkerState &state, bool marked);
   void MarkRecord();
+  [[nodiscard]] const WorkerState *WorkerOf(const Window &window) const;
   [[nodiscard]] WindowRecord::PidOf PidOf() const;
+  [[nodiscard]] WindowPredicate NotRespondingOf() const;
   void RemoveWindow(const WindowKey &key);
   void ShowPending(Window &window);
   [[nodiscard]] bool HoldsWindowOf(WorkerId id) const;

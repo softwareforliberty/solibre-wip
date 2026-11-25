@@ -81,6 +81,16 @@ std::string WorkerNotRespondingMessage(std::int32_t pid) {
          " is not responding";
 }
 
+std::string AppNotRespondingMessage(std::int32_t pid) {
+  return std::string(kPrefix) + "app of worker " + std::to_string(pid) +
+         " is not responding";
+}
+
+std::string AppRespondingMessage(std::int32_t pid) {
+  return std::string(kPrefix) + "app of worker " + std::to_string(pid) +
+         " is responding";
+}
+
 std::string WorkerMissedDeadlinesMessage(std::int32_t pid) {
   return std::string(kPrefix) + "worker " + std::to_string(pid) +
          " missed its frame deadlines; restarting it";

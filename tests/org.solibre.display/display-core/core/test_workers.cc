@@ -285,6 +285,15 @@ void TestAWorkersProcessFactsAreKept() {
   Expect(state.Killing() == solibre::display::Kill::kCrash);
   state.SetUnresponsive(false);
   Expect(!state.Unresponsive());
+  // Covers: toolkit-demo R48: the app's not-responding flag is its own.
+  Expect(!state.NotResponding());
+  state.SetNotResponding(true);
+  state.SetUnresponsive(true);
+  state.SetUnresponsive(false);
+  Expect(state.NotResponding());
+  state.SetNotResponding(false);
+  state.SetUnresponsive(true);
+  Expect(!state.NotResponding());
   WorkerTable table;
   table.Add(1, 1.0).SetPid(7);
   table.Add(1, 1.0).SetPid(8);

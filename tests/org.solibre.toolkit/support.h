@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -88,6 +89,9 @@ class FakeNodeEvents final : public detail::NodeEvents {
   void Region(app::RegionKind kind) override { regions.push_back(kind); }
   std::optional<std::string> Edited(const std::string &text) override {
     edits.push_back(text);
+    if (during_edit) {
+      during_edit();
+    }
     return amended;
   }
   void Submitted() override { ++submits; }
@@ -96,6 +100,9 @@ class FakeNodeEvents final : public detail::NodeEvents {
   }
 
   std::optional<std::string> amended;
+  /// What the handler of an edit does besides answering, such as removing
+  /// its own field.
+  std::function<void()> during_edit;
   std::vector<app::RegionKind> regions;
   std::vector<std::string> edits;
   int submits = 0;

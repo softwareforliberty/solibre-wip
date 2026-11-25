@@ -1,10 +1,13 @@
 // The worker's event loop: an `epoll` over the app connection, the core
 // channel and the reconnect listener, with a timeout only to the
 // deadline its handler names, so that a worker with nothing moving never wakes
-// of itself (R21, R33, R46). It alone adds and removes watches.
+// of itself (R21, R33, R46), and watching the app connection for writing
+// only while the handler has something kept for it (R34, R48). It alone adds
+// and removes watches.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_LOOP_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_LOOP_H_
 
+#include <cstdint>
 #include <expected>
 
 #include "kit/unique_fd.h"
@@ -39,6 +42,12 @@ class LoopHandler {
   virtual kit::UniqueFd TakeReconnect() = 0;
   /// The core's channel is the connection `TakeReconnect` gave.
   virtual void OnReconnected() = 0;
+  /// Whether the handler has something kept for the app that its connection
+  /// couldn't take (R34, R48), so the loop also waits for it to be writable.
+  /// The loop asks before each wait.
+  [[nodiscard]] virtual bool WantsAppWritable() = 0;
+  /// The app's connection can take messages again.
+  virtual void OnAppWritable() = 0;
   /// How many milliseconds the loop may wait for an event before it has work
   /// of its own (R46), or -1 for as long as it takes. The loop asks before
   /// each wait.
@@ -69,8 +78,9 @@ class Loop {
   [[nodiscard]] int Run();
 
  private:
-  void Serve(int tag);
-  void ServeApp();
+  void Serve(int tag, std::uint32_t events);
+  void ServeApp(std::uint32_t events);
+  void WatchAppWriting();
   void ServeCore();
   void ServeListener();
   void CheckLost();
@@ -80,6 +90,8 @@ class Loop {
   CoreChannel *core_;
   LoopHandler *handler_;
   int app_fd_ = -1;
+  // Whether the app's descriptor is also watched for writing.
+  bool app_writing_ = false;
   int listener_fd_ = -1;
   bool stopped_ = false;
   int status_ = 0;

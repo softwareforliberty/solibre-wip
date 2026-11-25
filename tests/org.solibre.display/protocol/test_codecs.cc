@@ -395,6 +395,8 @@ struct Worker {
     all.push_back(Make(
         1, worker::Frame{2, 0x7FFFFF04U, {worker::Rect{0, 0, 32, 32}}, 1234}));
     all.push_back(Make(1, worker::AppGone{}));
+    all.push_back(Make(1, worker::NotResponding{}));
+    all.push_back(Make(1, worker::Responding{}));
     return all;
   }
 };

@@ -61,7 +61,8 @@ std::string Pixels(int units, double scale) {
 }  // namespace
 
 std::string WindowRecord::Text(const WindowStack &stack, const PidOf &pid_of,
-                               double scale) {
+                               double scale,
+                               const WindowPredicate &not_responding) {
   std::string text;
   for (const Window &window : stack.BottomToTop()) {
     text += std::to_string(pid_of(window));
@@ -71,7 +72,12 @@ std::string WindowRecord::Text(const WindowStack &stack, const PidOf &pid_of,
     text += ' ' + Pixels(window.content.width, scale);
     text += ' ' + Pixels(window.content.height, scale);
     text += stack.Focused() == window.key ? " 1" : " 0";
-    text += window.unresponsive ? " unresponsive " : " ok ";
+    if (window.unresponsive) {
+      text += " unresponsive ";
+    } else {
+      text += not_responding && not_responding(window) ? " not-responding "
+                                                       : " ok ";
+    }
     text += Escaped(window.title) + '\n';
   }
   return text;

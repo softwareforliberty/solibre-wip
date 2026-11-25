@@ -56,6 +56,24 @@ void TestAWindowWithNoWorkerHasPidZeroAndAnUnresponsiveOneSaysSo() {
          "0 1 40 72 200 100 0 unresponsive t\n");
 }
 
+// Covers: toolkit-demo R48, Window record: `not-responding` is the state of a
+// window whose worker's app is marked, below `unresponsive`.
+void TestAMarkedWorkersWindowsSayNotRespondingAndUnresponsiveTakesPrecedence() {
+  WindowStack stack(1000, 800);
+  stack.Place(WindowKey{1, 1}, "one", 200, 100)->worker = 3;
+  stack.Place(WindowKey{1, 2}, "two", 100, 80)->worker = 4;
+  const auto marked = [](const solibre::display::Window &window) {
+    return window.worker == 3;
+  };
+  Expect(WindowRecord::Text(stack, PidOf, 1.0, marked) ==
+         "103 1 40 72 200 100 0 not-responding one\n"
+         "104 2 72 104 100 80 1 ok two\n");
+  stack.Find(WindowKey{1, 1})->unresponsive = true;
+  Expect(WindowRecord::Text(stack, PidOf, 1.0, marked) ==
+         "103 1 40 72 200 100 0 unresponsive one\n"
+         "104 2 72 104 100 80 1 ok two\n");
+}
+
 void TestControlBytesInATitleAreEscaped() {
   WindowStack stack(1000, 800);
   stack.Place(WindowKey{1, 1}, std::string("a\x1b[2J\n\x7f\xC3\xA9", 9), 200,
@@ -137,6 +155,7 @@ int main() {
   TestOneLineForEachWindowBottomToTopWithThePidAndFocus();
   TestTheNumbersAreInDevicePixelsRoundedHalvesUp();
   TestAWindowWithNoWorkerHasPidZeroAndAnUnresponsiveOneSaysSo();
+  TestAMarkedWorkersWindowsSayNotRespondingAndUnresponsiveTakesPrecedence();
   TestControlBytesInATitleAreEscaped();
   TestC1ControlsInATitleAreEscapedButOtherTwoByteLettersAreNot();
   TestASpaceInATitleIsKept();

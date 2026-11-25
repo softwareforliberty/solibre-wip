@@ -165,7 +165,8 @@ void Session::ShowButton() {
 bool Session::WantsFrame() const { return !damage_.ForKernel().Empty(); }
 
 void Session::DrawWindows(DrawList &list, const WindowStack &stack,
-                          const std::optional<WindowKey> &close_hovered) {
+                          const std::optional<WindowKey> &close_hovered,
+                          const WindowPredicate &not_responding) {
   const double scale = screen_.scale;
   for (const Window &window : stack.BottomToTop()) {
     const PixelRect &box = window.content;
@@ -184,12 +185,15 @@ void Session::DrawWindows(DrawList &list, const WindowStack &stack,
           resolved_.At(ColourRole::kWindowBackground), std::nullopt});
     }
     DrawDecorations(list, window, stack.Focused() == window.key,
-                    close_hovered == window.key, resolved_, *shaper_, scale);
+                    close_hovered == window.key,
+                    not_responding && not_responding(window), resolved_,
+                    *shaper_, scale);
   }
 }
 
 Frame Session::BuildFrame(std::size_t buffer, const WindowStack &stack,
-                          const std::optional<WindowKey> &close_hovered) {
+                          const std::optional<WindowKey> &close_hovered,
+                          const WindowPredicate &not_responding) {
   if (scene_stale_) {
     scene_list_.clear();
     DrawScene(scene_list_, layout_, state_, resolved_, *shaper_);
@@ -197,7 +201,7 @@ Frame Session::BuildFrame(std::size_t buffer, const WindowStack &stack,
   }
   Frame frame;
   frame.list = scene_list_;
-  DrawWindows(frame.list, stack, close_hovered);
+  DrawWindows(frame.list, stack, close_hovered, not_responding);
   DrawCursor(frame.list, pointer_.Position(), screen_.scale, resolved_);
   frame.clip = damage_.ForBuffer(buffer);
   frame.kernel = damage_.ForKernel();

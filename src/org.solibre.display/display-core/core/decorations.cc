@@ -31,8 +31,8 @@ RectF Device(const PixelRect &box, double scale) {
   return ToDevice(Unit(box), scale);
 }
 
-ColourRole TitleFill(const Window &window, bool focused) {
-  if (window.unresponsive) {
+ColourRole TitleFill(const Window &window, bool focused, bool not_responding) {
+  if (window.unresponsive || not_responding) {
     return ColourRole::kWindowTitleFillUnresponsive;
   }
   return focused ? ColourRole::kWindowTitleFill
@@ -74,15 +74,19 @@ FrameBoxes FrameGeometry(const PixelRect &content) {
 }
 
 void DrawDecorations(DrawList &list, const Window &window, bool focused,
-                     bool hovered, const ResolvedTheme &theme,
-                     TextShaper &shaper, double scale) {
+                     bool hovered, bool not_responding,
+                     const ResolvedTheme &theme, TextShaper &shaper,
+                     double scale) {
   const FrameBoxes boxes = FrameGeometry(window.content);
   DrawBorder(list, boxes, theme.At(ColourRole::kWindowBorder), scale);
-  list.emplace_back(FillRect{Device(boxes.title_bar, scale),
-                             theme.At(TitleFill(window, focused)),
-                             std::nullopt});
+  list.emplace_back(FillRect{
+      Device(boxes.title_bar, scale),
+      theme.At(TitleFill(window, focused, not_responding)), std::nullopt});
+  // `unresponsive` takes precedence: its title is the app's own.
+  const bool marked = not_responding && !window.unresponsive;
   const GlyphRun title =
-      shaper.Shape(theme.IdOf(FontRole::kWindowTitle), window.title);
+      shaper.Shape(theme.IdOf(FontRole::kWindowTitle),
+                   marked ? window.title + " (not responding)" : window.title);
   const PixelRect clip = RoundOut(Device(boxes.title_clip, scale));
   DrawTextLine(list, title, Device(boxes.title_bar, scale), Align::kCentre,
                theme.At(ColourRole::kWindowTitleText), clip);

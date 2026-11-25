@@ -27,7 +27,8 @@ namespace solibre::display {
 using ToCoreMessage =
     std::variant<protocol::worker::Hello, protocol::worker::Synced,
                  protocol::worker::Window, protocol::worker::WindowGone,
-                 protocol::worker::Frame, protocol::worker::AppGone>;
+                 protocol::worker::Frame, protocol::worker::AppGone,
+                 protocol::worker::NotResponding, protocol::worker::Responding>;
 
 class WorkerOutput {
  public:
@@ -41,8 +42,11 @@ class WorkerOutput {
   /// Sends to the core on its current channel; a message that can't be sent
   /// is dropped, and the loop learns the channel is lost.
   virtual void ToCore(const ToCoreMessage &message) = 0;
-  /// Sends to the app; a message it can't take at once is dropped (R6).
-  virtual void ToApp(const protocol::app::FromWorker &message) = 0;
+  /// Sends to the app, and whether the connection took the message: false
+  /// only when it is full (`AppOutbox` decides what is then kept or dropped,
+  /// R6).
+  [[nodiscard]] virtual bool ToApp(
+      const protocol::app::FromWorker &message) = 0;
 
   /// The text of the core's `theme` buffer: R6's checks through `MapSealed`,
   /// the write seal required (R28), then the bytes copied out. The problem

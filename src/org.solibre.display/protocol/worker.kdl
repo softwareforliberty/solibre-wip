@@ -96,4 +96,8 @@ interface "worker" version=2 max-size=4096 {
   }
   message "app-gone" id=16 from="worker" {
   }
+  message "not-responding" id=18 from="worker" {
+  }
+  message "responding" id=19 from="worker" {
+  }
 }

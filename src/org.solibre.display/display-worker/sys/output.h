@@ -30,7 +30,7 @@ class Output final : public WorkerOutput {
       : app_(std::move(app)), core_(&core), buffers_(&buffers) {}
 
   void ToCore(const ToCoreMessage &message) override;
-  void ToApp(const protocol::app::FromWorker &message) override;
+  [[nodiscard]] bool ToApp(const protocol::app::FromWorker &message) override;
   [[nodiscard]] std::expected<std::string, std::string> MapText(
       protocol::worker::Memfd &&text) override;
   [[nodiscard]] std::expected<SurfacePixels, std::string> MapPixels(

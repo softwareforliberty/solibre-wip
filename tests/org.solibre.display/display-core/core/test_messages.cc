@@ -16,6 +16,8 @@ using solibre::display::CannotReachHelperMessage;
 using solibre::display::KeepsFailingMessage;
 using solibre::display::WorkerEndedMessage;
 using EndedHow = solibre::display::protocol::processes::EndedHow;
+using solibre::display::AppNotRespondingMessage;
+using solibre::display::AppRespondingMessage;
 using solibre::display::CannotSetModeMessage;
 using solibre::display::CannotStartTestClientMessage;
 using solibre::display::CannotStartWorkerMessage;
@@ -71,6 +73,11 @@ void TestTheWorkerMessages() {
         "display-core: worker 321: no common version");
   CHECK(WorkerNotRespondingMessage(321) ==
         "display-core: worker 321 is not responding");
+  // Covers: toolkit-demo R48: the app's own mark has lines of its own.
+  CHECK(AppNotRespondingMessage(321) ==
+        "display-core: app of worker 321 is not responding");
+  CHECK(AppRespondingMessage(321) ==
+        "display-core: app of worker 321 is responding");
   CHECK(WorkerMissedDeadlinesMessage(321) ==
         "display-core: worker 321 missed its frame deadlines; restarting it");
   CHECK(KeepsFailingMessage(654) ==
