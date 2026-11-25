@@ -85,3 +85,4 @@ Alternatives considered:
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-25 | Gate | Measured, warm, in a worktree: a full run 43 min; a commit run on one comment added to `src/org.solibre.config/core/client.cc` 13.5 min (the shell tests 10.5 min beside the unit tests 9.4 min, clang-tidy 1.8 min); the unit tests with nothing changed 11 s; the background checks started after the foreground ones, 16.1 min, so they stay at the start (R7). Q1 is not met: a change under `src/` runs the no-op build and test cache bats files, and a rerun C++ program makes the C++ coverage report again (4.5 min). Q2: a commit run with a failing assertion and a naming breach in `test_backoff.cc`, a ShellCheck problem in `scripts/imports-lib.sh` and a token in a new file failed the tests, the C++ lint, the shell lint and the secrets scan. | Measuring Q1, Q2 and R7. |

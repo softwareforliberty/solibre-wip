@@ -73,8 +73,10 @@ each batch.
   and every shell file joined to one of them by `source` lines or
   ShellCheck `source=` directives, in either direction and through any
   number of files. A full run checks every shell file.
-- **R7:** The gate starts its background checks so that they don't slow
-  the run down, as measured against starting them all at the start.
+- **R7:** The gate starts its background checks, the bats files and the
+  secrets scan, at the start of the run, beside clang-tidy and the unit
+  tests: measured on a one-file C++ change, starting them after the
+  foreground checks made the run 16.1 minutes instead of 13.5.
 - **R8:** The checks that run through the gate's `dev` helper run by
   `docker exec` in the gate container, each with a scratch `TMPDIR` of
   its own, removed after it. The gate starts the container when it is
