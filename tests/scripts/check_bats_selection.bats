@@ -18,10 +18,13 @@ setup() {
   cd repo || return
   git config user.email test@example.invalid
   git config user.name test
-  mkdir -p tests/scripts tests/smoke scripts src/a docker
+  mkdir -p tests/scripts tests/smoke scripts src/a docker \
+    src/org.solibre.config/core src/org.solibre.demo/res
   touch tests/scripts/smoke_test.bats tests/scripts/make_noop_build.bats \
     tests/scripts/quick.bats tests/smoke/scene.txt scripts/smoke-test.sh \
-    scripts/other.sh src/a/a.cc Dockerfile docs.md
+    scripts/other.sh src/a/a.cc Dockerfile docs.md \
+    src/org.solibre.config/core/client.cc src/org.solibre.config/manifest.kdl \
+    src/org.solibre.demo/main.cc src/org.solibre.demo/res/a.cc
   git add -A
   git commit -qm start
   GATE_MODE=commit
@@ -57,6 +60,27 @@ selected() {
   run selected
   [[ "${output}" == *tests/scripts/make_noop_build.bats* ]]
   [[ "${output}" != *smoke_test* ]]
+}
+
+@test "a change to a path make_noop_build's stand-ins replace runs no slow file" {
+  echo change >>src/org.solibre.config/core/client.cc
+  echo change >>src/org.solibre.demo/main.cc
+  run selected
+  [[ "${output}" == tests/scripts/quick.bats ]]
+  grep -q 'skipped: tests/scripts/make_noop_build.bats' \
+    "${BATS_TEST_TMPDIR}/skipped"
+}
+
+@test "a change beside those paths in the same bundle runs make_noop_build" {
+  echo change >>src/org.solibre.config/manifest.kdl
+  run selected
+  [[ "${output}" == *tests/scripts/make_noop_build.bats* ]]
+}
+
+@test "a left-out glob doesn't reach into a folder below it" {
+  echo change >>src/org.solibre.demo/res/a.cc
+  run selected
+  [[ "${output}" == *tests/scripts/make_noop_build.bats* ]]
 }
 
 @test "a change to the slow bats file itself runs it" {

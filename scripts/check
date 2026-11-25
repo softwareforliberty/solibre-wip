@@ -101,9 +101,11 @@ readonly BATS_PATHSPEC=('*.bats' ':!tests/build/*')
 # other than a full one, each runs only when a changed file matches one of
 # them, BATS_IMAGE_PATHS or the bats file itself (R3). Every other bats file
 # runs in every run that runs the tests. make_noop_build copies all of src/,
-# which its stand-ins only partly replace, so all of it counts; make_test_cache
-# builds programs of the init, the sandbox and our libudev only. A test checks
-# that each names no file of the checkout outside its paths.
+# then its stand-ins replace parts of it, which it leaves out, as none of its
+# tests reads them from the checkout; noop_stand_ins.bats checks the stand-ins
+# still replace them whole. make_test_cache builds programs of the init, the
+# sandbox and our libudev only. A test checks that each names no file of the
+# checkout outside its paths.
 declare -grA SLOW_BATS=(
   ['tests/scripts/smoke_test.bats']='scripts/smoke-*.sh scripts/serial-session.sh
     scripts/qmp-session.sh scripts/checkout-suffix.sh config/ tools/imagecmp/
@@ -111,7 +113,42 @@ declare -grA SLOW_BATS=(
   ['tests/scripts/make_noop_build.bats']='Makefile tools/ config/ src/
     scripts/install-if-changed.sh scripts/mkdisk.sh
     scripts/check-udev-imports.sh scripts/imports-lib.sh
-    scripts/check-lines.sh'
+    scripts/check-lines.sh
+    :(exclude)src/org.solibre.udev/core
+    :(exclude)src/org.solibre.udev/sys
+    :(exclude)src/org.solibre.udev/device
+    :(exclude)src/org.solibre.udev/api
+    :(exclude)src/org.solibre.kdl/core
+    :(exclude)src/org.solibre.kdl/kdl.h
+    :(exclude)src/org.solibre.service-kit/kit
+    :(exclude)src/org.solibre.config/core
+    :(exclude)src/org.solibre.config/sys
+    :(exclude)src/org.solibre.config/file
+    :(exclude)src/org.solibre.config/server
+    :(exclude)src/org.solibre.config/probe
+    :(exclude)src/org.solibre.display/shared
+    :(exclude)src/org.solibre.display/scene
+    :(exclude)src/org.solibre.display/device-helper
+    :(exclude)src/org.solibre.display/helper-common
+    :(exclude)src/org.solibre.display/process-helper
+    :(exclude)src/org.solibre.display/display-core
+    :(exclude)src/org.solibre.display/drawing
+    :(exclude)src/org.solibre.display/render
+    :(exclude)src/org.solibre.display/text
+    :(exclude)src/org.solibre.display/display-worker
+    :(exclude)src/org.solibre.display/test-client
+    :(exclude)src/org.solibre.toolkit/core
+    :(exclude)src/org.solibre.toolkit/api
+    :(exclude)src/org.solibre.toolkit/sys
+    :(exclude)src/org.solibre.toolkit/include
+    :(exclude)src/org.solibre.toolkit/docs
+    :(exclude)src/org.solibre.demo/core
+    :(exclude,glob)src/org.solibre.demo/*.cc
+    :(exclude,glob)src/org.solibre.demo/*.h
+    :(exclude)src/org.solibre.gui-check/core
+    :(exclude)src/org.solibre.gui-check/sys
+    :(exclude,glob)src/org.solibre.gui-check/*.cc
+    :(exclude,glob)src/org.solibre.gui-check/*.h'
   ['tests/scripts/make_test_cache.bats']='Makefile tools/ config/ gcovr.cfg
     scripts/install-if-changed.sh src/org.solibre.init/
     src/org.solibre.sandbox/ src/org.solibre.udev/ tests/org.solibre.init/
