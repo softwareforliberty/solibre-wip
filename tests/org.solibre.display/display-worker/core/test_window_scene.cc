@@ -167,6 +167,7 @@ class Rig {
   }
 
   [[nodiscard]] WindowScene &Scene() { return *scene_; }
+  [[nodiscard]] const Styling &Styled() const { return styling_; }
 
  private:
   SceneTrees trees_;
@@ -413,7 +414,7 @@ void TestAPointerEventAgainstTheShownFrameGivesTheAppItsRegionEvents() {
   const solibre::display::protocol::worker::Pointer press{
       1, solibre::display::protocol::worker::PointerKind::kPress,
       solibre::display::protocol::worker::Button::kLeft, 15 * 256, 15 * 256};
-  rig.Scene().OnPointer(press, kNow);
+  rig.Scene().OnPointer(press, kNow, rig.Styled());
   const auto events = rig.Scene().TakeEvents();
   Expect(events.size() == 1 && events.at(0).region == 5 &&
          events.at(0).window == 1);
@@ -422,7 +423,7 @@ void TestAPointerEventAgainstTheShownFrameGivesTheAppItsRegionEvents() {
   rig.Scene().OnPointer(
       {1, solibre::display::protocol::worker::PointerKind::kMotion,
        solibre::display::protocol::worker::Button::kNone, 15 * 256, 15 * 256},
-      kNow);
+      kNow, rig.Styled());
   Expect(rig.Scene().WantsFrame(kNow));
 }
 
@@ -668,7 +669,8 @@ constexpr std::uint32_t kReturn = 0xff0d;
 bool Key(Rig &rig, std::uint32_t keysym, bool pressed = true,
          std::int64_t now = kNow) {
   return rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, keysym, "", pressed}, now);
+      solibre::display::protocol::worker::Key{1, keysym, "", pressed}, now,
+      rig.Styled());
 }
 
 void Pointer(Rig &rig, solibre::display::protocol::worker::PointerKind kind,
@@ -676,7 +678,7 @@ void Pointer(Rig &rig, solibre::display::protocol::worker::PointerKind kind,
   rig.Scene().OnPointer(
       {1, kind, solibre::display::protocol::worker::Button::kLeft, x * 256,
        y * 256},
-      now);
+      now, rig.Styled());
 }
 
 // ----- Scrolling (R38 to R41).
@@ -1283,7 +1285,8 @@ constexpr std::uint32_t kLowerA = 0x61;
 bool Type(Rig &rig, std::uint32_t keysym, const std::string &text,
           std::int64_t now = kNow) {
   return rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, keysym, text, true}, now);
+      solibre::display::protocol::worker::Key{1, keysym, text, true}, now,
+      rig.Styled());
 }
 
 // A window whose field 6, "hello" in a box of 100, is focused, and the frame
@@ -1334,7 +1337,8 @@ void TestShiftAndControlAndSelectAllMakeASelectionTheFrameShows() {
   FocusedField(rig);
   Expect(Resolved(rig, 6).selection.empty());
   (void)rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, kControlLeft, "", true}, kNow);
+      solibre::display::protocol::worker::Key{1, kControlLeft, "", true}, kNow,
+      rig.Styled());
   Expect(Type(rig, kLowerA, "\x01"));
   (void)rig.Frame();
   Expect(Resolved(rig, 6).selection.size() == 1);
@@ -1511,7 +1515,8 @@ void TestTextTheAppSetsThatDiffersPutsTheCaretAtItsEndAndClearsTheSelection() {
   FocusedField(rig);
   Expect(Type(rig, kLeft, ""));
   (void)rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, kControlLeft, "", true}, kNow);
+      solibre::display::protocol::worker::Key{1, kControlLeft, "", true}, kNow,
+      rig.Styled());
   Expect(Type(rig, kLowerA, "\x01"));
   (void)rig.Frame();
   Expect(Resolved(rig, 6).selection.size() == 1);

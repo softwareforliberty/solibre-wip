@@ -726,6 +726,38 @@ void TestTheSmokeTestsTypingLeavesTheFieldAndTheDigits(double scale) {
   Expect(TextNode(*joined.loop, "You typed: HelXlo") != 0);
 }
 
+// Covers: toolkit-demo R30, R31, R34: keys that reach the worker within one
+// frame interval of the demo's moving window edit the text the key before
+// left, not the placeholder's layout, which is the field's only one before a
+// frame: twenty letters, Left twice and `X` leave the text in order.
+void TestTwentyLettersAndTwoLeftsWithinOneFrameIntervalKeepTheirOrder() {
+  constexpr std::uint32_t kLeftKey = 0xff51;
+  Joined joined(1);
+  Stage &stage = joined.stage;
+  joined.loop->Then([&joined, &stage] {
+    const solibre::display::RectF box =
+        BoxOf(DemoLayout(joined, {560, 640}),
+              FieldNode(*joined.loop, "Type something"));
+    Expect(stage.Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
+    Expect(stage.Core()
+               .OnCore(At(worker_if::PointerKind::kPress, box))
+               .has_value());
+    Expect(stage.Core()
+               .OnCore(At(worker_if::PointerKind::kRelease, box))
+               .has_value());
+    for (char letter = 'a'; letter < 'a' + 20; ++letter) {
+      Type(stage, static_cast<std::uint32_t>(letter), std::string(1, letter));
+    }
+    Type(stage, kLeftKey, "");
+    Type(stage, kLeftKey, "");
+    Type(stage, 0x78, "x");
+  });
+  Expect(joined.Run() == 1);
+  Expect(joined.loop->Rejected().empty());
+  Expect(TextOf(*joined.loop, FieldNode(*joined.loop, "Type something")) ==
+         "abcdefghijklmnopqrxst");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -737,6 +769,7 @@ int main() {
   TestTypingLettersAndADigitInTheDigitsFieldLeavesTheDigit();
   TestTheSmokeTestsTypingLeavesTheFieldAndTheDigits(1);
   TestTheSmokeTestsTypingLeavesTheFieldAndTheDigits(2);
+  TestTwentyLettersAndTwoLeftsWithinOneFrameIntervalKeepTheirOrder();
   TestTheDemoLightAndDarkMatchTheirReferences();
   TestTheDemoAtScaleTwoMatchesItsReference();
   TestTheNarrowDemoMatchesItsReferenceAndKeepsEachPartInItsBox();

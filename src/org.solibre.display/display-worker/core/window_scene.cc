@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -79,7 +80,8 @@ std::vector<FieldChange> WindowScene::TakeChanges() {
   return std::exchange(changes_, {});
 }
 
-void WindowScene::EditField(const FieldEdit &edit, std::int64_t now) {
+void WindowScene::EditField(const FieldEdit &edit, std::int64_t now,
+                            const Styling &styling) {
   const Node *node = tree_->Find(edit.node);
   const auto *props =
       node == nullptr ? nullptr : std::get_if<FieldProps>(&node->props);
@@ -87,13 +89,14 @@ void WindowScene::EditField(const FieldEdit &edit, std::int64_t now) {
   if (props == nullptr || shown == nullptr) {
     return;
   }
-  // A field with no text has the layout of none; one that shows its text
-  // has it laid out, and one that does not cannot be edited.
-  const TextLayout *layout =
-      props->text.empty() ? &empty_layout_ : shown->text.get();
-  if (layout == nullptr) {
-    return;
-  }
+  // The field's current text is laid out now, not taken from the last frame,
+  // which R46's pacing may have left at an older text (R34). A field with no
+  // text has the layout of none.
+  const std::shared_ptr<const TextLayout> laid =
+      props->text.empty() ? nullptr
+                          : LayFieldText(*styling.theme, *props,
+                                         shown->box.width, *styling.text);
+  const TextLayout *layout = laid == nullptr ? &empty_layout_ : laid.get();
   FieldEditor &editor = EditorOf(edit.node, *props);
   const FieldView view{props->text, layout, shown_.scale};
   std::optional<std::string> text;
@@ -118,10 +121,15 @@ void WindowScene::EditField(const FieldEdit &edit, std::int64_t now) {
   stale_ = true;
 }
 
-void WindowScene::Apply(const Effects &effects, std::int64_t now) {
+void WindowScene::ApplyEdits(const Effects &effects, std::int64_t now,
+                             const Styling &styling) {
   for (const FieldEdit &edit : effects.edits) {
-    EditField(edit, now);
+    EditField(edit, now, styling);
   }
+  Apply(effects, now);
+}
+
+void WindowScene::Apply(const Effects &effects, std::int64_t now) {
   for (const protocol::app::Region &region : effects.events) {
     events_.push_back(region);
   }
@@ -138,18 +146,19 @@ void WindowScene::Apply(const Effects &effects, std::int64_t now) {
 }
 
 void WindowScene::OnPointer(const protocol::worker::Pointer &event,
-                            std::int64_t now) {
-  Apply(interaction_.OnPointer(event, shown_), now);
+                            std::int64_t now, const Styling &styling) {
+  ApplyEdits(interaction_.OnPointer(event, shown_), now, styling);
   if (event.kind == protocol::worker::PointerKind::kPress) {
     StopGlides(now);
   }
   NoteEvent(now, true);
 }
 
-bool WindowScene::OnKey(const protocol::worker::Key &key, std::int64_t now) {
+bool WindowScene::OnKey(const protocol::worker::Key &key, std::int64_t now,
+                        const Styling &styling) {
   const Effects effects =
       interaction_.OnKey(KeyInput{key.keysym, key.text, key.pressed}, shown_);
-  Apply(effects, now);
+  ApplyEdits(effects, now, styling);
   NoteEvent(now, true);
   return effects.taken;
 }

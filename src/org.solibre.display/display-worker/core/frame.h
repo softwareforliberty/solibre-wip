@@ -190,6 +190,13 @@ struct FrameInputs {
 /// drawn, and its text is not laid out.
 void ResolveFrame(const FrameInputs &inputs, ResolvedFrame &frame);
 
+/// The layout of a field's own text, `props.text`, as `ResolveFrame` lays it
+/// for a field whose box is `box_width` units wide: what its edits are made
+/// over (R34), whether or not a frame has shown that text.
+[[nodiscard]] std::shared_ptr<const TextLayout> LayFieldText(
+    const Theme &theme, const FieldProps &props, double box_width,
+    TextLayouter &text);
+
 /// The device pixels in which `next` differs from `previous`, walking both in
 /// step: a node that differs is damaged where it was and where it is. A
 /// different background damages the whole buffer.

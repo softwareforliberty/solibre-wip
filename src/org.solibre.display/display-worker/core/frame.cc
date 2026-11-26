@@ -48,6 +48,16 @@ int Saturate(double value) {
   return static_cast<int>(std::floor(Clamped(value) + kHalf));
 }
 
+// The width in device pixels that a field's text is laid out in: its box
+// less its side paddings.
+double FieldInnerWidth(const Theme &theme, const FieldProps &props,
+                       double box_width, double scale) {
+  const Container &container = props.container;
+  const double left = ResolveSpacing(theme, container.padding.left);
+  const double right = ResolveSpacing(theme, container.padding.right);
+  return std::max(0.0, box_width - left - right) * scale;
+}
+
 PixelRect DeviceOf(const RectF &box, double scale) {
   const int left = Saturate(box.x * scale);
   const int top = Saturate(box.y * scale);
@@ -466,12 +476,10 @@ class Resolver {
       return;
     }
     const double left = ResolveSpacing(theme, container.padding.left);
-    const double right = ResolveSpacing(theme, container.padding.right);
     const double top = ResolveSpacing(theme, container.padding.top);
     const double bottom = ResolveSpacing(theme, container.padding.bottom);
-    const double width = std::max(0.0, out.box.width - left - right);
     const double height = std::max(0.0, out.box.height - top - bottom);
-    const double inner = width * scale_;
+    const double inner = FieldInnerWidth(theme, props, out.box.width, scale_);
     if (shows_text) {
       out.text =
           inputs_->text->Lay(FieldSpecOf(theme, props, placeholder), inner);
@@ -574,6 +582,14 @@ class Resolver {
 };
 
 }  // namespace
+
+std::shared_ptr<const TextLayout> LayFieldText(const Theme &theme,
+                                               const FieldProps &props,
+                                               double box_width,
+                                               TextLayouter &text) {
+  return text.Lay(FieldSpecOf(theme, props, false),
+                  FieldInnerWidth(theme, props, box_width, text.Scale()));
+}
 
 void ResolveFrame(const FrameInputs &inputs, ResolvedFrame &frame) {
   Resolver(inputs).Run(frame);

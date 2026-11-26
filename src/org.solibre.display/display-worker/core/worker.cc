@@ -131,7 +131,7 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
   if (found == shown_.end()) {
     return;
   }
-  found->second.scene.OnPointer(pointer, output_->Now());
+  found->second.scene.OnPointer(pointer, output_->Now(), Styled());
   SendSceneEvents(found->first, found->second.scene);
   Flush();
 }
@@ -225,7 +225,7 @@ void Worker::OnKey(const worker::Key &key) {
   const auto found = shown_.find(key.window);
   bool taken = false;
   if (found != shown_.end()) {
-    taken = found->second.scene.OnKey(key, output_->Now());
+    taken = found->second.scene.OnKey(key, output_->Now(), Styled());
     SendSceneEvents(found->first, found->second.scene);
     Flush();
   }

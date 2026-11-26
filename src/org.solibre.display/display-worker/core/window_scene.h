@@ -54,12 +54,17 @@ class WindowScene {
   WindowScene(WindowId id, const Tree &tree);
 
   /// A pointer event of the window at `now` (microseconds), against the frame
-  /// shown.
-  void OnPointer(const protocol::worker::Pointer &event, std::int64_t now);
+  /// shown; its edits are made over the field's current text laid out with
+  /// `styling` (R34).
+  void OnPointer(const protocol::worker::Pointer &event, std::int64_t now,
+                 const Styling &styling);
 
   /// A key of the window at `now` (R23, R25, R26). Whether it is taken, so
-  /// that it does not go to the app, nor do its repeats and its release.
-  [[nodiscard]] bool OnKey(const protocol::worker::Key &key, std::int64_t now);
+  /// that it does not go to the app, nor do its repeats and its release. Its
+  /// edit is made over the field's current text laid out with `styling`
+  /// (R34).
+  [[nodiscard]] bool OnKey(const protocol::worker::Key &key, std::int64_t now,
+                           const Styling &styling);
 
   /// A scroll event of the window at `now`: the innermost scroll or list under
   /// the pointer that can move that way takes it (R38); any glide of those
@@ -200,6 +205,11 @@ class WindowScene {
   /// Keeps what an event of `interaction_` asked of the scene, at `now`.
   void Apply(const Effects &effects, std::int64_t now);
 
+  /// Makes the edits of `effects` over the fields' current text laid out with
+  /// `styling` (R34), then keeps the rest of what it asked, as `Apply` does.
+  void ApplyEdits(const Effects &effects, std::int64_t now,
+                  const Styling &styling);
+
   /// What the editor of field `id` shows of it, over the layout of its text
   /// and the width its text has, at the scale.
   [[nodiscard]] std::optional<FieldShown> ShownField(NodeId id,
@@ -224,7 +234,8 @@ class WindowScene {
   void NoteSetTexts(const ChangedWindow &changed);
 
   /// Makes one edit through the field's editor.
-  void EditField(const FieldEdit &edit, std::int64_t now);
+  void EditField(const FieldEdit &edit, std::int64_t now,
+                 const Styling &styling);
 
   Interaction interaction_;
   /// The layout of a text of no bytes, which a field with no text is edited

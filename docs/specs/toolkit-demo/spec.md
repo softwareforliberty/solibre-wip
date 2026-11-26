@@ -294,7 +294,11 @@ desktop and later GUI tasks, and the developer through `make run` and
   selection to the boundary nearest the pointer.
 - **R33:** A field whose text is wider than its box scrolls it sideways, the
   least it must, to keep the caret inside the box less its padding.
-- **R34:** Each edit is shown in the next frame without the app. The worker
+- **R34:** Each edit is shown in the next frame without the app. Each key
+  or pointer event of a field edits the text the event before it left, over
+  a layout of that text, however soon it comes after another and whatever
+  R46's pacing has let the last frame show: keys handled within one frame
+  interval apply in the order they came (R30, R31). The worker
   then sends `edited` with the field's whole text and the edit's serial.
   While the app connection can't take it, the worker keeps only the newest
   `edited` of each field, and sends it once the connection can.
@@ -1108,3 +1112,4 @@ None.
 | 2026-11-23 | R69 | `GraphemeBreakTest.txt` and `WordBreakTest.txt` are at 15.1.0, not 15.0.0 | rebuild 1.10: libunibreak 6.1's archive holds those two at 15.1.0 and `LineBreakTest.txt` at 15.0.0; the spec's one version was wrong. Unattended decision: the files are copied as the archive holds them. |
 | 2026-11-23 | Theme additions | A `fallback` whose file would make a ninth distinct font file is a `malformed node` too, as an eighth is. | Unattended decision, build batch 2 (entry 2.2): a `fallback` has no token name for `too many fonts`' `<where>`. Not chosen: `too many fonts` with `node <n>`. |
 | 2026-11-23 | R17 | With `wrap` `none`, each line wider than the box ends with the ellipsis, as the last shown line of a text cut by `max-lines` does; a `none` line has no other way of being cut by the box's width. | Unattended decision, build batch 2 (entry 2.4). Not chosen: only the last line, which would leave a middle line of a two-paragraph text running past its box. |
+| 2026-11-26 | R34, R30, R31, R46 | Edits are made over a layout of the field's current text, worked out when the edit is made, not over the last frame's; R46's 16 ms limit applies only to drawing frames | keyorder diagnosis: keys within one paced frame interval of a moving window landed out of order (`HelXlo` as `HXlloe`) or, in a field the last frame laid no text for, were dropped. Unattended decision: lay out the one field's text at edit time. Not chosen: resolving a frame after each edit, which breaks R46's pacing; keeping a per-field layout in the editor, a second copy of what `frame.cc` lays out. |

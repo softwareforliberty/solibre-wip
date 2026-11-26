@@ -94,8 +94,6 @@ readonly Q4_PARTIAL_MIN_FRAMES=100
 readonly Q4_FULL_MIN_FRAMES=5
 readonly Q4_PARTIAL_P95=33.0
 readonly Q4_FULL_P95=150.0
-# The seconds between two keys the typing row sends.
-readonly DEMO_KEY_GAP="${DEMO_KEY_GAP:-0.1}"
 # The scroll bar's drag moves the pointer this many pixels ten times (120 in
 # all), and a click to page it is this far below the dragged thumb's bottom.
 readonly DEMO_DRAG_STEP=12
@@ -854,15 +852,12 @@ step_demo_typing() {
   smoke::click_demo_middle field || return 1
   smoke::shifted h || return 1
   for key in e l l o left left; do
-    sleep "${DEMO_KEY_GAP}"
     qmp::key "${key}" || return 1
   done
-  sleep "${DEMO_KEY_GAP}"
   smoke::shifted x || return 1
   smoke::click_demo_middle digits || return 1
   for key in a b 1; do
     qmp::key "${key}" || return 1
-    sleep "${DEMO_KEY_GAP}"
   done
   smoke::input_done
   smoke::demo_matches demo-typed "${DEMO_SECONDS}" --region "${region}"
@@ -1021,7 +1016,6 @@ step_demo_frozen() {
   read -r x y w h < <(smoke::demo_box field) || return 1
   smoke::click_at $((x + w - DEMO_FIELD_INSET)) $((y + h / 2)) || return 1
   for key in a b c; do
-    sleep "${DEMO_KEY_GAP}"
     qmp::key "${key}" || return 1
   done
   smoke::input_done

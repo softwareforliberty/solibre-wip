@@ -1099,6 +1099,56 @@ void TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame() {
   Expect(rig.output.Count("core frame") == 2);
 }
 
+// The text of the last `edited` the app was sent for field 7.
+std::string LastEdited(Rig &rig) {
+  const std::string start = "app edited 1 7 serial ";
+  std::string text;
+  for (const std::string &line : rig.output.Log()) {
+    if (line.starts_with(start)) {
+      text = line.substr(line.find(' ', start.size()) + 1);
+    }
+  }
+  return text;
+}
+
+// Covers: toolkit-demo R30, R34: keys typed within one 16 ms frame interval of
+// a moving window (R46) are each edited into the text the one before left, in
+// the order typed.
+void TestKeysTypedWithinOneFrameIntervalOfAMovingWindowKeepTheirOrder() {
+  Rig rig;
+  AddButtonAndField(rig);
+  AnimateBox(rig.worker, 9);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+  rig.output.Advance(1000000);
+  rig.worker.OnTime();
+  rig.output.Advance(20000);
+  TypeInto(rig, "a");
+  TypeInto(rig, "b");
+  TypeInto(rig, "c");
+  Expect(LastEdited(rig) == "abc");
+}
+
+// Covers: toolkit-demo R30, R31, R34: a caret key and the key after it, within
+// one frame interval of a moving window, act on the text the keys before them
+// left.
+void TestACaretMoveWithinOneFrameIntervalActsOnTheTextJustTyped() {
+  Rig rig;
+  AddButtonAndField(rig);
+  AnimateBox(rig.worker, 9);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+  rig.output.Advance(1000000);
+  rig.worker.OnTime();
+  rig.output.Advance(20000);
+  TypeInto(rig, "a");
+  TypeInto(rig, "b");
+  Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", false}).has_value());
+  TypeInto(rig, "X");
+  Expect(LastEdited(rig) == "aXb");
+}
+
 // Covers: toolkit-demo R34: while the app's connection is full the newest
 // edit of a field is kept and sent once it can take it.
 void TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater() {
@@ -1626,6 +1676,8 @@ int main() {
   TestARemovedListEndsItsDragAndItsDeadlines();
   TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame();
   TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater();
+  TestKeysTypedWithinOneFrameIntervalOfAMovingWindowKeepTheirOrder();
+  TestACaretMoveWithinOneFrameIntervalActsOnTheTextJustTyped();
   TestASetFieldWithTheLatestSerialSetsTheTextAndAnOlderOneDoesNot();
   TestRepeatsAreRoutedAsPressesByWhoTookTheKey();
   TestTheWorkerSendsTheCursorShapeWhenItChanges();
