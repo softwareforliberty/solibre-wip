@@ -39,6 +39,8 @@ struct Placement {
   /// The parent's box less its padding: what a percentage offset is a share
   /// of (the content box for node 0).
   SizeD basis;
+  /// How tall a scroll or list node's content is; nothing for any other node.
+  std::optional<double> content;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -52,6 +54,12 @@ class Layout {
   /// What a percentage offset of the node is a share of, or nothing for a node
   /// the layout doesn't hold.
   [[nodiscard]] std::optional<SizeD> Basis(NodeId id) const;
+
+  /// How tall a scroll or list node's content is, in units: its child's box
+  /// (a list's rows) and its padding, which the offset is held within (R38).
+  /// Nothing for a node that does not scroll, or that the layout doesn't
+  /// hold.
+  [[nodiscard]] std::optional<double> ContentHeight(NodeId id) const;
 
   /// The ids of the nodes it holds, ascending.
   [[nodiscard]] std::vector<NodeId> Ids() const;

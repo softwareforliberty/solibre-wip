@@ -3,6 +3,7 @@ digits 48 441 320 72
 count 48 537 155 71
 progress 48 727 1024 12
 list 48 763 1024 469
+list-thumb 1052 763 16 48
 resized-field 48 360 624 72
 resized-digits 48 519 320 72
 resized-count 48 615 155 71

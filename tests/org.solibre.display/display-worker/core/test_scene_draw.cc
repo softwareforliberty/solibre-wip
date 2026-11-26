@@ -1,4 +1,5 @@
-// Covers: scene-workers R25, R26, R36, toolkit-demo R14, R15, R24, R28, R29
+// Covers: scene-workers R25, R26, R36, toolkit-demo R14, R15, R24, R28, R29,
+// R40, R72
 //
 // A window's resolved frame as a draw list: the background, each kind of
 // node, the order they draw in, the clips of boxes that clip, and only the
@@ -576,6 +577,123 @@ void TestANodeWithNoRingDrawsNoStroke() {
   Expect(list.size() == 2);
 }
 
+// A frame holding a scroll at (10, 10) of 100 by 50 with a fill and an
+// indicator, and a box in it drawn after it.
+ResolvedFrame FrameWithAnIndicator() {
+  ResolvedFrame frame;
+  frame.content = {0, 0, 200, 100};
+  ResolvedNode scroll;
+  scroll.id = 1;
+  scroll.kind = NodeKind::kScroll;
+  scroll.device = {10, 10, 100, 50};
+  scroll.clip = frame.content;
+  scroll.visible = scroll.device;
+  scroll.child_clip = scroll.device;
+  scroll.fill = LightToken(3);
+  scroll.indicator = {104, 15, 4, 24};
+  scroll.indicator_colour = LightToken(8);
+  ResolvedNode content;
+  content.id = 2;
+  content.kind = NodeKind::kBox;
+  content.parent = 0;
+  content.device = {10, -100, 100, 400};
+  content.clip = scroll.device;
+  content.visible = scroll.device;
+  content.fill = LightToken(4);
+  frame.nodes = {scroll, content};
+  return frame;
+}
+
+// Covers: toolkit-demo R40: the indicator is drawn over the content of its
+// scroll, clipped to the scroll's box.
+void TestAnIndicatorIsDrawnAfterTheContentOfItsScroll() {
+  const ResolvedFrame frame = FrameWithAnIndicator();
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+  Expect(list.size() == 4);
+  Expect(At<FillRoundedRect>(list, 1).colour == LightToken(3));
+  Expect(At<FillRoundedRect>(list, 2).colour == LightToken(4));
+  const auto &thumb = At<FillRect>(list, 3);
+  Expect(thumb.rect.x == 104 && thumb.rect.y == 15);
+  Expect(thumb.rect.width == 4 && thumb.rect.height == 24);
+  Expect(thumb.colour == LightToken(8));
+  Expect(thumb.clip.has_value() && *thumb.clip == PixelRect{10, 10, 100, 50});
+}
+
+void TestAnIndicatorIsDrawnWhenOnlyItMeetsTheDamage() {
+  const ResolvedFrame frame = FrameWithAnIndicator();
+  DrawList list;
+  DrawFrame(list, frame, Region(PixelRect{104, 20, 4, 4}));
+  Expect(list.size() == 4);
+  Expect(At<FillRect>(list, 3).colour == LightToken(8));
+  DrawList away;
+  DrawFrame(away, frame, Region(PixelRect{0, 70, 30, 10}));
+  Expect(away.size() == 1);
+}
+
+void TestNoIndicatorIsDrawnWhenItIsEmptyOrFadedOut() {
+  ResolvedFrame frame = FrameWithAnIndicator();
+  frame.nodes.at(0).indicator = {};
+  DrawList none;
+  DrawFrame(none, frame, Region(frame.content));
+  Expect(none.size() == 3);
+  frame = FrameWithAnIndicator();
+  frame.nodes.at(0).indicator_colour.alpha = 0;
+  DrawList faded;
+  DrawFrame(faded, frame, Region(frame.content));
+  Expect(faded.size() == 3);
+}
+
+// Covers: toolkit-demo R72: a shown scroll bar is its track over the whole
+// band and its thumb over that, with rounded ends, drawn after the content.
+void TestAScrollBarIsDrawnAsItsTrackAndThenItsRoundedThumb() {
+  ResolvedFrame frame = FrameWithAnIndicator();
+  ResolvedNode &scroll = frame.nodes.at(0);
+  scroll.indicator = {};
+  scroll.band = {98, 10, 12, 50};
+  scroll.thumb = {100, 15, 8, 24};
+  scroll.track_colour = LightToken(9);
+  scroll.thumb_colour = LightToken(10);
+  scroll.thumb_radius = 4;
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+  Expect(list.size() == 5);
+  const auto &track = At<FillRect>(list, 3);
+  Expect(track.rect.x == 98 && track.rect.y == 10);
+  Expect(track.rect.width == 12 && track.rect.height == 50);
+  Expect(track.colour == LightToken(9));
+  Expect(track.clip.has_value() && *track.clip == PixelRect{10, 10, 100, 50});
+  const auto &thumb = At<FillRoundedRect>(list, 4);
+  Expect(thumb.rect.x == 100 && thumb.rect.y == 15);
+  Expect(thumb.rect.width == 8 && thumb.rect.height == 24);
+  Expect(thumb.radius == 4);
+  Expect(thumb.colour == LightToken(10));
+  Expect(thumb.clip == track.clip);
+}
+
+void TestABarThatIsHiddenOrWholeOutsideTheDamageIsNotDrawn() {
+  ResolvedFrame frame = FrameWithAnIndicator();
+  ResolvedNode &scroll = frame.nodes.at(0);
+  scroll.indicator = {};
+  scroll.band = {98, 10, 12, 50};
+  scroll.thumb = {100, 15, 8, 24};
+  scroll.track_colour = LightToken(9);
+  scroll.thumb_colour = LightToken(10);
+  scroll.thumb_radius = 4;
+  DrawList away;
+  DrawFrame(away, frame, Region(PixelRect{0, 70, 30, 10}));
+  Expect(away.size() == 1);
+  // Only the thumb meets the damage: the track is drawn under it still.
+  DrawList thumb;
+  DrawFrame(thumb, frame, Region(PixelRect{101, 16, 2, 2}));
+  Expect(thumb.size() == 5);
+  scroll.track_colour.alpha = 0;
+  scroll.thumb_colour.alpha = 0;
+  DrawList hidden;
+  DrawFrame(hidden, frame, Region(frame.content));
+  Expect(hidden.size() == 3);
+}
+
 // A field of 100 by 30 at (20, 10) with a fill, a selection of two boxes and a
 // caret.
 ResolvedFrame FrameWithAFieldInEdit() {
@@ -654,6 +772,11 @@ int main() {
   TestAFocusRingIsAStrokeTwoUnitsWideOutsideTheBoxDrawnAfterIt();
   TestARingOutsideTheBoxIsDrawnWhenOnlyItMeetsTheDamage();
   TestANodeWithNoRingDrawsNoStroke();
+  TestAnIndicatorIsDrawnAfterTheContentOfItsScroll();
+  TestAnIndicatorIsDrawnWhenOnlyItMeetsTheDamage();
+  TestNoIndicatorIsDrawnWhenItIsEmptyOrFadedOut();
+  TestAScrollBarIsDrawnAsItsTrackAndThenItsRoundedThumb();
+  TestABarThatIsHiddenOrWholeOutsideTheDamageIsNotDrawn();
   TestAFieldDrawsItsSelectionBehindItsTextAndItsCaretAfterIt();
   TestAFieldWithNoSelectionOrCaretDrawsNeither();
   return check_status();

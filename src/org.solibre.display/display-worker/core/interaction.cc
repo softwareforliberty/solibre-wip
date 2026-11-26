@@ -125,6 +125,96 @@ std::optional<NodeId> Interaction::Hit(const ResolvedFrame &frame, double x,
   return std::nullopt;
 }
 
+std::vector<NodeId> Interaction::ScrollTargets(
+    const ResolvedFrame &frame) const {
+  std::vector<NodeId> targets;
+  if (!pointer_) {
+    return targets;
+  }
+  // The node whose band the pointer is in comes first (R73).
+  const std::optional<NodeId> band = BandAt(frame, pointer_->x, pointer_->y);
+  if (band) {
+    targets.push_back(*band);
+  }
+  for (const ResolvedNode &node : std::views::reverse(frame.nodes)) {
+    if ((node.kind == NodeKind::kScroll || node.kind == NodeKind::kList) &&
+        node.id != band && Holds(node.visible, pointer_->x, pointer_->y)) {
+      targets.push_back(node.id);
+    }
+  }
+  return targets;
+}
+
+std::optional<NodeId> Interaction::BandAt(const ResolvedFrame &frame, double x,
+                                          double y) {
+  for (const ResolvedNode &node : std::views::reverse(frame.nodes)) {
+    if (!node.band.Empty() && Holds(node.band, x, y)) {
+      return node.id;
+    }
+  }
+  return std::nullopt;
+}
+
+Effects Interaction::BarOver(std::optional<NodeId> band,
+                             const ResolvedFrame &frame, double x, double y) {
+  Effects effects;
+  if (band != bar_over_) {
+    if (bar_over_) {
+      effects.bars.push_back({BarCall::Kind::kLeave, *bar_over_, y});
+    }
+    if (band) {
+      effects.bars.push_back({BarCall::Kind::kOver, *band, y});
+    }
+    bar_over_ = band;
+  }
+  const ResolvedNode *node = band ? Find(frame, *band) : nullptr;
+  const std::optional<NodeId> thumb =
+      node != nullptr && Holds(node->thumb, x, y) ? band : std::nullopt;
+  effects.redraw = thumb != thumb_hover_;
+  thumb_hover_ = thumb;
+  return effects;
+}
+
+// What a motion does when no press holds the pointer: the band under it, or
+// the node under it, is hovered.
+Effects Interaction::Refresh(const ResolvedFrame &frame, double x, double y) {
+  const std::optional<NodeId> band =
+      outside_ ? std::nullopt : BandAt(frame, x, y);
+  Effects effects = BarOver(band, frame, x, y);
+  const Effects hover = Hover(band ? std::nullopt : Hit(frame, x, y));
+  effects.redraw = effects.redraw || hover.redraw;
+  return effects;
+}
+
+// A left press in the band at (x, y): on the thumb a drag begins, and in the
+// track a page, and the band's node has the pointer until the release (R74,
+// R75).
+Effects Interaction::PressBar(NodeId band, const ResolvedFrame &frame, double x,
+                              double y) {
+  Effects effects = BarOver(band, frame, x, y);
+  const ResolvedNode *node = Find(frame, band);
+  bar_drag_ = node != nullptr && Holds(node->thumb, x, y);
+  bar_press_ = band;
+  thumb_hover_.reset();
+  effects.bars.push_back(
+      {bar_drag_ ? BarCall::Kind::kDragBegin : BarCall::Kind::kPageBegin, band,
+       y});
+  static_cast<void>(Hover(std::nullopt));
+  effects.redraw = true;
+  return effects;
+}
+
+// The release of the left button that holds a scroll bar.
+Effects Interaction::ReleaseBar(NodeId node, double y) {
+  Effects effects;
+  effects.bars.push_back(
+      {bar_drag_ ? BarCall::Kind::kDragEnd : BarCall::Kind::kPageEnd, node, y});
+  effects.redraw = true;
+  bar_press_.reset();
+  bar_drag_ = false;
+  return effects;
+}
+
 ControlStates Interaction::States(NodeId node) const {
   ControlStates states;
   const bool key_pressed = std::ranges::any_of(
@@ -153,6 +243,7 @@ void Interaction::MoveFocus(std::optional<NodeId> to,
   EndKeyPresses(frame, effects);
   focus_ = to;
   effects.redraw = true;
+  effects.reveal = to;
 }
 
 Effects Interaction::Press(const ResolvedFrame &frame, double x, double y) {
@@ -215,41 +306,111 @@ Effects Interaction::OnPointer(const worker::Pointer &event,
   constexpr double kPoint = 1.0 / kPointsPerUnit;
   const double x = event.x * kPoint * frame.scale;
   const double y = event.y * kPoint * frame.scale;
+  if (event.kind == worker::PointerKind::kLeave) {
+    pointer_.reset();
+  } else {
+    pointer_ = PointF{x, y};
+  }
   switch (event.kind) {
     case worker::PointerKind::kEnter:
-    case worker::PointerKind::kMotion: {
-      Effects effects = Hover(Hit(frame, x, y));
-      if (pressed_) {
-        const ResolvedNode *node = Find(frame, *pressed_);
-        const bool over = node != nullptr && Holds(node->visible, x, y);
-        effects.redraw = effects.redraw ||
-                         (over != pressed_over_ && Visual(frame, pressed_));
-        pressed_over_ = over;
-        if (node != nullptr && node->kind == NodeKind::kField) {
-          FieldEdit drag;
-          drag.kind = FieldEdit::Kind::kDrag;
-          drag.node = node->id;
-          drag.x = x;
-          effects.edits.push_back(drag);
-        }
-      }
-      return effects;
-    }
-    case worker::PointerKind::kLeave: {
-      Effects effects = Hover(std::nullopt);
-      effects.redraw =
-          effects.redraw || (pressed_over_ && Visual(frame, pressed_));
-      pressed_over_ = false;
-      return effects;
-    }
+    case worker::PointerKind::kMotion:
+      return Motion(frame, x, y);
+    case worker::PointerKind::kLeave:
+      return Leave(frame, y);
     case worker::PointerKind::kPress:
-      return event.button == worker::Button::kLeft ? Press(frame, x, y)
-                                                   : Effects{};
+      return PressAny(event.button, frame, x, y);
     case worker::PointerKind::kRelease:
-      return event.button == worker::Button::kLeft ? Release(frame, x, y)
-                                                   : Effects{};
+      return ReleaseAny(event.button, frame, x, y);
   }
   return {};
+}
+
+Effects Interaction::Motion(const ResolvedFrame &frame, double x, double y) {
+  if (bar_press_) {
+    // A press on the bar has the pointer wherever it goes (R74, R75).
+    Effects effects;
+    effects.bars.push_back(
+        {bar_drag_ ? BarCall::Kind::kDragTo : BarCall::Kind::kPageTo,
+         *bar_press_, y});
+    return effects;
+  }
+  Effects effects = Refresh(frame, x, y);
+  if (pressed_) {
+    const ResolvedNode *node = Find(frame, *pressed_);
+    const bool over = node != nullptr && Holds(node->visible, x, y);
+    effects.redraw =
+        effects.redraw || (over != pressed_over_ && Visual(frame, pressed_));
+    pressed_over_ = over;
+    if (node != nullptr && node->kind == NodeKind::kField) {
+      FieldEdit drag;
+      drag.kind = FieldEdit::Kind::kDrag;
+      drag.node = node->id;
+      drag.x = x;
+      effects.edits.push_back(drag);
+    }
+  }
+  return effects;
+}
+
+Effects Interaction::Leave(const ResolvedFrame &frame, double y) {
+  if (bar_press_) {
+    return {};
+  }
+  Effects effects = BarOver(std::nullopt, frame, 0, y);
+  const Effects hover = Hover(std::nullopt);
+  effects.redraw = effects.redraw || hover.redraw ||
+                   (pressed_over_ && Visual(frame, pressed_));
+  pressed_over_ = false;
+  return effects;
+}
+
+// A press of any button: the band of a scroll bar takes a left one that begins
+// where no press holds (R73), and nothing else of it; a press that begins
+// outside every band keeps the pointer from them until its release.
+Effects Interaction::PressAny(worker::Button button, const ResolvedFrame &frame,
+                              double x, double y) {
+  const bool first = held_ == 0;
+  ++held_;
+  if (bar_press_) {
+    return {};
+  }
+  if (!outside_) {
+    if (const std::optional<NodeId> band = BandAt(frame, x, y)) {
+      return button == worker::Button::kLeft ? PressBar(*band, frame, x, y)
+                                             : Effects{};
+    }
+    outside_ = first;
+  }
+  return button == worker::Button::kLeft ? Press(frame, x, y) : Effects{};
+}
+
+Effects Interaction::ReleaseAny(worker::Button button,
+                                const ResolvedFrame &frame, double x,
+                                double y) {
+  held_ = std::max(0, held_ - 1);
+  const bool all_up = held_ == 0;
+  const bool was_outside = outside_;
+  outside_ = outside_ && !all_up;
+  Effects effects;
+  bool bar_ended = false;
+  if (button == worker::Button::kLeft) {
+    if (bar_press_) {
+      effects = ReleaseBar(*bar_press_, y);
+      bar_ended = true;
+    } else {
+      effects = Release(frame, x, y);
+    }
+  }
+  if (all_up && !bar_press_ &&
+      (bar_ended || (was_outside && BandAt(frame, x, y) != bar_over_))) {
+    // The band that the pointer is over has it again.
+    const Effects refreshed = Refresh(frame, x, y);
+    effects.redraw = effects.redraw || refreshed.redraw;
+    for (const BarCall &call : refreshed.bars) {
+      effects.bars.push_back(call);
+    }
+  }
+  return effects;
 }
 
 bool Interaction::Control() const {
@@ -371,6 +532,7 @@ void Interaction::TakeFirstField(const ResolvedFrame &frame, Effects &effects) {
   if (!focus_) {
     focus_ = FirstField(frame);
     effects.redraw = focus_.has_value();
+    effects.reveal = focus_;
   }
 }
 
@@ -404,6 +566,16 @@ void Interaction::Retain(const std::function<NodeState(NodeId)> &state) {
   const auto unusable = [&](NodeId node) {
     return state(node) != NodeState::kEnabled;
   };
+  if (is(bar_over_, NodeState::kGone)) {
+    bar_over_.reset();
+  }
+  if (is(thumb_hover_, NodeState::kGone)) {
+    thumb_hover_.reset();
+  }
+  if (is(bar_press_, NodeState::kGone)) {
+    bar_press_.reset();
+    bar_drag_ = false;
+  }
   if (pressed_ && unusable(*pressed_)) {
     pressed_.reset();
     pressed_over_ = false;

@@ -1,4 +1,5 @@
-// Covers: toolkit-demo R11, R14, R15, R20, R24, R28, R29, R33, R43, R68
+// Covers: toolkit-demo R11, R14, R15, R20, R24, R28, R29, R33, R43, R68, R38,
+// R40, R42, R72
 //
 // A window resolved into the frame that is drawn and diffed: boxes in device
 // pixels with each edge rounded to the nearest pixel, clips, opacity, offsets
@@ -171,6 +172,9 @@ class Scene {
 
   void Shows(solibre::display::FieldsOf f) { fields_ = std::move(f); }
 
+  // Where the scrolls and lists show their content from now on.
+  void Scrolls(solibre::display::ScrollsOf f) { scrolls_ = std::move(f); }
+
   // The states the controls are in from now on.
   void States(solibre::display::StatesOf f) { states_ = std::move(f); }
 
@@ -186,7 +190,7 @@ class Scene {
     ResolvedFrame frame;
     solibre::display::ResolveFrame(
         FrameInputs{&tree, &layout_, &theme_, Variant::kLight, &layouter_,
-                    &motion_, now, &states_, &fields_},
+                    &motion_, now, &states_, &fields_, &scrolls_},
         frame);
     return frame;
   }
@@ -204,7 +208,7 @@ class Scene {
         theme_, layouter_);
     solibre::display::ResolveFrame(
         FrameInputs{&tree, &layout_, &theme_, variant, &layouter_, nullptr, 0,
-                    &states_, &fields_},
+                    &states_, &fields_, &scrolls_},
         frame);
   }
 
@@ -224,6 +228,7 @@ class Scene {
   solibre::display::Animator motion_;
   solibre::display::StatesOf states_;
   solibre::display::FieldsOf fields_;
+  solibre::display::ScrollsOf scrolls_;
   std::set<std::uint32_t> added_;
 };
 
@@ -514,6 +519,271 @@ void TestARowTheAppBuildsTakesItsPlaceholderAway() {
   Expect(Node(before, 1).placeholders.size() == 3);
   Expect(Node(after, 1).placeholders.size() == 2);
   Expect(!Diff(before, after).Empty());
+}
+
+// A scroll, node 1, of 100 by 50 at (10, 10), over a box, node 2, of
+// `content` units, and a small box, node 3, 300 units down in it.
+void AddScroll(Scene &scene, int content) {
+  scene.Add(1, 0, NodeKind::kScroll);
+  app::SetScroll scroll;
+  scroll.window = 1;
+  scroll.node = 1;
+  scroll.item.x = 10;
+  scroll.item.y = 10;
+  scroll.item.width = 100;
+  scroll.item.height = 50;
+  Expect(scene.Trees().Apply(scroll).has_value());
+  scene.Box(2, 1, 0, 0, 100, content);
+  scene.Box(3, 2, 0, 300, 5, 5);
+}
+
+// What a scroller shows: node 1 is moved by `offset` and shows `indicator`.
+solibre::display::ScrollsOf ScrollOne(double offset, double indicator = 0) {
+  return [offset, indicator](std::uint32_t node) {
+    return node == 1
+               ? std::optional(solibre::display::ScrollShown{offset, indicator})
+               : std::nullopt;
+  };
+}
+
+// Covers: toolkit-demo R38, R40: the content of a scroll is moved up by its
+// offset, and the scroll's own box stays.
+void TestAScrollsContentIsMovedUpByItsOffsetAndItsBoxStays() {
+  Scene scene;
+  AddScroll(scene, 400);
+  scene.Scrolls(ScrollOne(280));
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).box.y == 10);
+  Expect(Is(Node(frame, 1).visible, {10, 10, 100, 50}));
+  Expect(Node(frame, 2).box.y == -270);
+  Expect(Node(frame, 3).box.y == 30);
+  Expect(Is(Node(frame, 3).device, {10, 30, 5, 5}));
+  Expect(Is(Node(frame, 3).visible, {10, 30, 5, 5}));
+  // The content is cut to the scroll's box wherever it is moved.
+  Expect(Is(Node(frame, 2).visible, {10, 10, 100, 50}));
+}
+
+void TestAScrollShowsItsContentFromTheTopWhenNoOffsetIsGiven() {
+  Scene scene;
+  AddScroll(scene, 400);
+  Expect(Node(scene.Resolved(), 3).visible.Empty());
+  scene.Scrolls([](std::uint32_t) { return std::nullopt; });
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 2).box.y == 10);
+  Expect(Node(frame, 3).visible.Empty());
+}
+
+void TestNestedScrollsAddTheirOffsets() {
+  Scene scene;
+  AddScroll(scene, 400);
+  scene.Add(4, 2, NodeKind::kScroll);
+  app::SetScroll inner;
+  inner.window = 1;
+  inner.node = 4;
+  inner.item.y = 30;
+  inner.item.width = 50;
+  inner.item.height = 20;
+  Expect(scene.Trees().Apply(inner).has_value());
+  scene.Box(5, 4, 0, 0, 5, 5);
+  scene.Scrolls(
+      [](std::uint32_t node) -> std::optional<solibre::display::ScrollShown> {
+        if (node == 1) {
+          return solibre::display::ScrollShown{10, 0};
+        }
+        return node == 4 ? std::optional(solibre::display::ScrollShown{20, 0})
+                         : std::nullopt;
+      });
+  const ResolvedFrame frame = scene.Resolved();
+  // The inner scroll is moved by the outer one; its content by its own.
+  Expect(Node(frame, 4).box.y == 10 - 10 + 30);
+  Expect(Node(frame, 5).box.y == 30 - 20);
+}
+
+// Covers: toolkit-demo R38, R42: the rows a list shows follow its offset, and
+// so do the placeholders of the ones its app has not built.
+void TestAListsRowsAndPlaceholdersFollowItsOffset() {
+  Scene scene;
+  AddList(scene, 10, {2});
+  scene.Scrolls(ScrollOne(40));
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 12).box.y == 0);
+  const ResolvedNode &list = Node(frame, 1);
+  Expect(list.placeholders.size() == 2);
+  Expect(Is(list.placeholders.at(0), {0, 20, 100, 20}));
+  Expect(Is(list.placeholders.at(1), {0, 40, 100, 20}));
+  Expect(Is(Node(frame, 1).visible, {0, 0, 100, 60}));
+}
+
+// Covers: toolkit-demo R40: the indicator's thumb is 4 units wide and 2 units
+// in from the node's right edge, in `scroll.indicator`.
+void TestTheIndicatorIsTheThumbOfTheOffsetInTheNodesColourFaded() {
+  Scene scene;
+  AddScroll(scene, 200);
+  scene.Scrolls(ScrollOne(30, 1));
+  const ResolvedFrame shown = scene.Resolved();
+  const ResolvedNode &node = Node(shown, 1);
+  // 24 units long (the least), 5.2 below the top: (50 - 24) * 30 / 150.
+  Expect(Is(node.indicator, {104, 15, 4, 24}));
+  Expect(node.indicator_colour ==
+         solibre::display::testing::SampleColour(
+             solibre::display::ColourRole::kScrollIndicator, Variant::kLight));
+  Scene half;
+  AddScroll(half, 200);
+  half.Scrolls(ScrollOne(30, 0.5));
+  const ResolvedFrame faded = half.Resolved();
+  const ResolvedNode &fading = Node(faded, 1);
+  Expect(Is(fading.indicator, {104, 15, 4, 24}));
+  Expect(fading.indicator_colour.alpha == 128);
+  Expect(fading.indicator_colour.red == node.indicator_colour.red);
+}
+
+void TestTheIndicatorIsInDevicePixelsAtScaleTwo() {
+  Scene scene(2);
+  AddScroll(scene, 200);
+  scene.Scrolls(ScrollOne(30, 1));
+  Expect(Is(Node(scene.Resolved(), 1).indicator, {208, 30, 8, 48}));
+}
+
+void TestNoIndicatorShowsFadedOutOrOverContentThatFits() {
+  Scene gone;
+  AddScroll(gone, 200);
+  gone.Scrolls(ScrollOne(30, 0));
+  Expect(Node(gone.Resolved(), 1).indicator.Empty());
+  Scene fits;
+  AddScroll(fits, 50);
+  fits.Scrolls(ScrollOne(0, 1));
+  Expect(Node(fits.Resolved(), 1).indicator.Empty());
+  Scene none;
+  AddScroll(none, 200);
+  Expect(Node(none.Resolved(), 1).indicator.Empty());
+}
+
+void TestAMovedScrollDamagesItsBoxAndAFadedIndicatorDoesToo() {
+  Scene scene;
+  AddScroll(scene, 400);
+  scene.Scrolls(ScrollOne(0));
+  const ResolvedFrame before = scene.Resolved();
+  scene.Scrolls(ScrollOne(100));
+  const ResolvedFrame after = scene.Resolved();
+  const Region moved = Diff(before, after);
+  Expect(moved.Covers({10, 10, 100, 50}));
+  scene.Scrolls(ScrollOne(100, 1));
+  const Region shown = Diff(after, scene.Resolved());
+  Expect(!shown.Empty());
+  Expect(shown.Covers({104, 10, 4, 24}));
+}
+
+// What a scroller shows with its scroll bar: node 1 moved by `offset`, the bar
+// `bar` shown, and its thumb in the given state.
+solibre::display::ScrollsOf BarOne(double offset, double bar,
+                                   bool hover = false, bool pressed = false) {
+  return [=](std::uint32_t node) {
+    return node == 1 ? std::optional(solibre::display::ScrollShown{
+                           offset, 0.7, bar, hover, pressed})
+                     : std::nullopt;
+  };
+}
+
+// Covers: toolkit-demo R72, R73: the band is the node's full height and the
+// bar's width at its right edge, and the thumb is 4 less than it and 2 in.
+void TestTheBandAndThumbAreTheBarsWidthAtTheRightEdgeWhetherTheBarShowsOrNot() {
+  Scene scene;
+  AddScroll(scene, 200);
+  scene.Scrolls(BarOne(30, 0));
+  const ResolvedFrame frame = scene.Resolved();
+  const ResolvedNode &node = Node(frame, 1);
+  Expect(Is(node.band, {98, 10, 12, 50}));
+  Expect(Is(node.thumb, {100, 15, 8, 24}));
+  // Hidden: no track and no colours, and the indicator waits for the bar.
+  Expect(node.thumb_radius == 0);
+  Expect(!node.indicator.Empty());
+}
+
+void TestTheBandAndThumbAreInDevicePixelsAndHaveRoundedEnds() {
+  Scene scene(2);
+  AddScroll(scene, 200);
+  scene.Scrolls(BarOne(30, 1));
+  const ResolvedFrame frame = scene.Resolved();
+  const ResolvedNode &node = Node(frame, 1);
+  Expect(Is(node.band, {196, 20, 24, 100}));
+  Expect(Is(node.thumb, {200, 30, 16, 48}));
+  // Half its width, 8 units, as device pixels.
+  Expect(node.thumb_radius == 8);
+}
+
+void TestAShownBarHasTheColoursOfItsTrackAndItsThumbInItsState() {
+  using solibre::display::ColourRole;
+  using solibre::display::testing::SampleColour;
+  const auto thumb_in = [](bool hover, bool pressed) {
+    Scene scene;
+    AddScroll(scene, 200);
+    scene.Scrolls(BarOne(30, 1, hover, pressed));
+    const ResolvedFrame frame = scene.Resolved();
+    return Node(frame, 1).thumb_colour;
+  };
+  Scene scene;
+  AddScroll(scene, 200);
+  scene.Scrolls(BarOne(30, 1));
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).track_colour ==
+         SampleColour(ColourRole::kScrollBarTrack, Variant::kLight));
+  Expect(thumb_in(false, false) ==
+         SampleColour(ColourRole::kScrollBarThumb, Variant::kLight));
+  Expect(thumb_in(true, false) ==
+         SampleColour(ColourRole::kScrollBarThumbHover, Variant::kLight));
+  Expect(thumb_in(false, true) ==
+         SampleColour(ColourRole::kScrollBarThumbPressed, Variant::kLight));
+  Expect(thumb_in(true, true) ==
+         SampleColour(ColourRole::kScrollBarThumbPressed, Variant::kLight));
+}
+
+void TestAFadingBarFadesItsTrackAndThumbAndTheBarReplacesTheIndicator() {
+  Scene scene;
+  AddScroll(scene, 200);
+  scene.Scrolls(BarOne(30, 0.5));
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).track_colour.alpha == 128);
+  Expect(Node(frame, 1).thumb_colour.alpha == 128);
+  // The indicator was given as shown, and is not drawn while the bar is.
+  Expect(Node(frame, 1).indicator.Empty());
+  Scene gone;
+  AddScroll(gone, 200);
+  gone.Scrolls(BarOne(30, 0));
+  const ResolvedFrame hidden = gone.Resolved();
+  Expect(Node(hidden, 1).track_colour.alpha == 0);
+  Expect(Node(hidden, 1).thumb_colour.alpha == 0);
+  Expect(!Node(hidden, 1).indicator.Empty());
+}
+
+void TestContentThatFitsHasNoBandNoThumbAndNoBar() {
+  Scene scene;
+  AddScroll(scene, 50);
+  scene.Scrolls(BarOne(0, 1));
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).band.Empty());
+  Expect(Node(frame, 1).thumb.Empty());
+  Expect(Node(frame, 1).track_colour.alpha == 0);
+}
+
+void TestTheBandIsCutToTheScrollsClip() {
+  Scene scene;
+  scene.Box(7, 0, 0, 0, 105, 100, "", 255, true);
+  scene.Add(1, 7, NodeKind::kScroll);
+  app::SetScroll scroll;
+  scroll.window = 1;
+  scroll.node = 1;
+  scroll.item.x = 10;
+  scroll.item.y = 10;
+  scroll.item.width = 100;
+  scroll.item.height = 50;
+  Expect(scene.Trees().Apply(scroll).has_value());
+  scene.Box(2, 1, 0, 0, 100, 200);
+  scene.Scrolls(BarOne(30, 1));
+  const ResolvedFrame frame = scene.Resolved();
+  // The box that clips ends at 105: the band is 98 to 110, the thumb 100 to
+  // 108.
+  Expect(Is(Node(frame, 1).band, {98, 10, 7, 50}));
+  Expect(Is(Node(frame, 1).thumb, {100, 15, 5, 24}));
 }
 
 void TestResolvingAgainKeepsTheFramesStorageAndSharesTheTexts() {
@@ -931,6 +1201,20 @@ int main() {
   TestPlaceholdersAreInDevicePixelsAndEndWithTheRows();
   TestAListThatHoldsItsShownRowsHasNoPlaceholders();
   TestARowTheAppBuildsTakesItsPlaceholderAway();
+  TestAScrollsContentIsMovedUpByItsOffsetAndItsBoxStays();
+  TestAScrollShowsItsContentFromTheTopWhenNoOffsetIsGiven();
+  TestNestedScrollsAddTheirOffsets();
+  TestAListsRowsAndPlaceholdersFollowItsOffset();
+  TestTheIndicatorIsTheThumbOfTheOffsetInTheNodesColourFaded();
+  TestTheIndicatorIsInDevicePixelsAtScaleTwo();
+  TestNoIndicatorShowsFadedOutOrOverContentThatFits();
+  TestAMovedScrollDamagesItsBoxAndAFadedIndicatorDoesToo();
+  TestTheBandAndThumbAreTheBarsWidthAtTheRightEdgeWhetherTheBarShowsOrNot();
+  TestTheBandAndThumbAreInDevicePixelsAndHaveRoundedEnds();
+  TestAShownBarHasTheColoursOfItsTrackAndItsThumbInItsState();
+  TestAFadingBarFadesItsTrackAndThumbAndTheBarReplacesTheIndicator();
+  TestContentThatFitsHasNoBandNoThumbAndNoBar();
+  TestTheBandIsCutToTheScrollsClip();
   TestResolvingAgainKeepsTheFramesStorageAndSharesTheTexts();
   TestTwoFramesOfTheSameTreeHaveNoDamage();
   TestAChangedNodeIsDamagedWhereItWasAndWhereItIs();

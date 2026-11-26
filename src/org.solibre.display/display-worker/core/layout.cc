@@ -259,13 +259,28 @@ class Placer {
   void Run(SizeD size) { Arrange(0, 0, {0, 0, size.width, size.height}, size); }
 
  private:
+  // How tall a scroll or list's content is, before its child is known: its
+  // padding, and for a list all its rows, built or not. A scroll's child makes
+  // its own taller.
+  [[nodiscard]] double ContentOf(const Node &node) const {
+    const double padding = PaddingOf(*theme_, node).Vertical();
+    if (const auto *list = std::get_if<ListProps>(&node.props)) {
+      return padding + list->rows * static_cast<double>(list->row_height);
+    }
+    return padding;
+  }
+
   // Records the node's place, then places its children inside it.
   void Arrange(NodeId id, std::size_t parent, const RectF &box,
                const SizeD &basis) {
     const std::size_t index = entries_->size();
-    entries_->push_back({id, id == 0 ? index : parent, box, basis});
+    entries_->push_back(
+        {id, id == 0 ? index : parent, box, basis, std::nullopt});
     index_->emplace(id, index);
     const Node &node = *tree_->Find(id);
+    if (node.kind == NodeKind::kScroll || node.kind == NodeKind::kList) {
+      entries_->at(index).content = ContentOf(node);
+    }
     if (node.children.empty()) {
       return;
     }
@@ -308,10 +323,13 @@ class Placer {
     const double height = child.item.height >= 0
                               ? child.item.height
                               : Content(child_id, inner.width).height;
-    Arrange(child_id, index,
-            {space.x + padding.left, space.y + padding.top, inner.width,
-             Bounded(height, child.item.min_height, child.item.max_height)},
-            inner);
+    const double content =
+        Bounded(height, child.item.min_height, child.item.max_height);
+    entries_->at(index).content = padding.Vertical() + content;
+    Arrange(
+        child_id, index,
+        {space.x + padding.left, space.y + padding.top, inner.width, content},
+        inner);
   }
 
   // A list's rows, each at the list's width and `row-height`.
@@ -599,6 +617,12 @@ std::vector<NodeId> Layout::Ids() const {
     ids.push_back(entry.first);
   }
   return ids;
+}
+
+std::optional<double> Layout::ContentHeight(NodeId id) const {
+  const auto found = index_.find(id);
+  return found == index_.end() ? std::nullopt
+                               : entries_.at(found->second).content;
 }
 
 std::vector<NodeId> Layout::ChangedFrom(const Layout &before) const {

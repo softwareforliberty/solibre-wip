@@ -75,6 +75,21 @@ struct ResolvedNode {
   Colour caret_colour;
   std::vector<PixelRect> selection;
   Colour selection_colour;
+  /// A scroll or list's indicator (R40): the device pixels of its thumb, cut
+  /// to the node's box, and its colour with the fade applied; empty for a node
+  /// that shows none.
+  PixelRect indicator;
+  Colour indicator_colour{0, 0, 0, 0};
+  /// A scroll or list's scroll bar (R72): its band, which takes the pointer
+  /// whether the bar shows or not, and its thumb, in device pixels, cut to the
+  /// node's box; empty for a node whose content fits. While the bar shows (or
+  /// fades) it has the colours of its track and its thumb, and the radius of
+  /// the thumb's ends, and the node has no indicator.
+  PixelRect band;
+  PixelRect thumb;
+  Colour track_colour{0, 0, 0, 0};
+  Colour thumb_colour{0, 0, 0, 0};
+  double thumb_radius = 0;
   /// Whether a button or field is enabled (any other node is).
   bool enabled = true;
   /// The focus ring of the focused control (R24): the device pixels it
@@ -124,6 +139,27 @@ struct FieldShown {
 using FieldsOf = std::function<std::optional<FieldShown>(
     NodeId, const TextLayout &, double)>;
 
+/// What a scroll or list node shows of its scroller (R38, R40): how far its
+/// content is moved up, in units, and how much of its indicator shows, from 0
+/// to 1.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that one resolve reads.
+struct ScrollShown {
+  double offset = 0;
+  double indicator = 0;
+  /// How much of the scroll bar shows, from 0 to 1 (R72).
+  double bar = 0;
+  /// Whether the pointer is over the thumb with no press holding, and whether
+  /// a drag holds it (R72).
+  bool thumb_hover = false;
+  bool thumb_pressed = false;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// What a scroll or list node shows, given its node; nothing for a node with
+/// no scroller.
+using ScrollsOf = std::function<std::optional<ScrollShown>(NodeId)>;
+
 /// What a frame is resolved from.
 struct FrameInputs {
   const Tree *tree = nullptr;
@@ -142,6 +178,10 @@ struct FrameInputs {
   /// What each field's editor shows; every field shows its text from its
   /// start, with no caret and no selection, when this is not given.
   const FieldsOf *fields = nullptr;
+  /// Where each scroll or list's content is and its indicator; every one
+  /// shows its content from the top, with no indicator, when this is not
+  /// given.
+  const ScrollsOf *scrolls = nullptr;
 };
 
 /// Resolves the frame into `frame`, which keeps its storage from the frame

@@ -1,5 +1,5 @@
 // Covers: toolkit-demo R20, R21, R22, R23, R25, R26, R29, R30, R31, R32, R50,
-// scene-workers R29, R38
+// scene-workers R29, R38, R39, R41, R72, R73, R74, R75
 //
 // Pointer events against the frame that is shown: the region or button under
 // the point (the last in tree order, each box as drawn with its offsets and
@@ -27,6 +27,7 @@
 #include "core/scene_tree.h"
 #include "core/text_layout.h"
 #include "core/tokens.h"
+#include "drawing/geometry.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -42,7 +43,9 @@ using solibre::display::FieldKey;
 using solibre::display::FrameInputs;
 using solibre::display::Interaction;
 using solibre::display::KeyInput;
+using solibre::display::NodeId;
 using solibre::display::NodeState;
+using solibre::display::PixelRect;
 using solibre::display::ResolvedFrame;
 using solibre::display::SceneTrees;
 using solibre::display::TextLayouter;
@@ -588,6 +591,362 @@ void TestTheFocusStateNeedsKeyboardFocusInTheWindow() {
   Expect(interaction.Focused() == 13);
 }
 
+// A frame with a scroll 1 at (10, 10) of 100 by 80 holding a list 2 at (20, 20)
+// of 60 by 40, a box 3 over the same place, a scroll 4 at (150, 10) of 40 by 40
+// and a scroll 5 that is not drawn.
+ResolvedFrame ScrollsFrame() {
+  ResolvedFrame frame;
+  frame.scale = 1;
+  frame.content = {0, 0, 200, 100};
+  const auto node = [](std::uint32_t id, app::NodeKind kind, PixelRect box) {
+    solibre::display::ResolvedNode shown;
+    shown.id = id;
+    shown.kind = kind;
+    shown.device = box;
+    shown.visible = box;
+    return shown;
+  };
+  frame.nodes = {node(0, app::NodeKind::kBox, frame.content),
+                 node(1, app::NodeKind::kScroll, {10, 10, 100, 80}),
+                 node(2, app::NodeKind::kList, {20, 20, 60, 40}),
+                 node(3, app::NodeKind::kBox, {20, 20, 60, 40}),
+                 node(4, app::NodeKind::kScroll, {150, 10, 40, 40}),
+                 node(5, app::NodeKind::kScroll, {10, 10, 100, 80})};
+  frame.nodes.at(5).visible = {};
+  return frame;
+}
+
+using Targets = std::vector<std::uint32_t>;
+
+// Covers: toolkit-demo R38: the scrolls and lists under the pointer, innermost
+// first.
+void TestTheScrollTargetsAreTheScrollsAndListsUnderThePointerInnermostFirst() {
+  const ResolvedFrame frame = ScrollsFrame();
+  Interaction interaction(1);
+  Expect(interaction.ScrollTargets(frame).empty());
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 30, 30), frame);
+  Expect(interaction.ScrollTargets(frame) == (Targets{2, 1}));
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 15, 15), frame);
+  Expect(interaction.ScrollTargets(frame) == (Targets{1}));
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 160, 20), frame);
+  Expect(interaction.ScrollTargets(frame) == (Targets{4}));
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 140, 95), frame);
+  Expect(interaction.ScrollTargets(frame).empty());
+}
+
+void TestTheScrollTargetsFollowEveryKindOfPointerEventAndEndAtItsLeave() {
+  const ResolvedFrame frame = ScrollsFrame();
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kEnter, 30, 30), frame);
+  Expect(interaction.ScrollTargets(frame) == (Targets{2, 1}));
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 160, 20), frame);
+  Expect(interaction.ScrollTargets(frame) == (Targets{4}));
+  (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 15, 15), frame);
+  Expect(interaction.ScrollTargets(frame) == (Targets{1}));
+  (void)interaction.OnPointer(At(worker::PointerKind::kLeave, 15, 15), frame);
+  Expect(interaction.ScrollTargets(frame).empty());
+}
+
+void TestTheScrollTargetsUseTheFractionOfAPoint() {
+  const ResolvedFrame frame = ScrollsFrame();
+  Interaction interaction(1);
+  // 9.99 units is left of the scroll at 10; 10.0 is in it.
+  (void)interaction.OnPointer(
+      AtPoints(worker::PointerKind::kMotion, 9 * 256 + 255, 20 * 256), frame);
+  Expect(interaction.ScrollTargets(frame).empty());
+  (void)interaction.OnPointer(
+      AtPoints(worker::PointerKind::kMotion, 10 * 256, 20 * 256), frame);
+  Expect(interaction.ScrollTargets(frame) == (Targets{1}));
+}
+
+// Covers: toolkit-demo R41: a move of the focus asks that the node it moved to
+// be shown.
+void TestAMoveOfTheFocusAsksToRevealTheNodeItMovedTo() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(interaction.OnKey(Key(keys::kTab), frame).reveal ==
+         std::optional<std::uint32_t>(9));
+  Expect(!interaction.OnKey(Key(keys::kTab, false), frame).reveal.has_value());
+  Expect(interaction.OnKey(Key(keys::kTab), frame).reveal ==
+         std::optional<std::uint32_t>(13));
+  (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
+  Expect(interaction.OnKey(Key(keys::kTab), frame).reveal ==
+         std::optional<std::uint32_t>(9));
+}
+
+void TestAPressThatFocusesAFieldAsksToRevealItButAPressOnItAgainDoesNot() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(interaction.OnPointer(At(worker::PointerKind::kPress, 20, 80), frame)
+             .reveal == std::optional<std::uint32_t>(13));
+  (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 20, 80), frame);
+  Expect(!interaction.OnPointer(At(worker::PointerKind::kPress, 25, 80), frame)
+              .reveal.has_value());
+  Expect(!interaction.OnPointer(At(worker::PointerKind::kPress, 25, 20), frame)
+              .reveal.has_value());
+}
+
+void TestTheFirstFieldTakenWithTheKeyboardFocusIsRevealed() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(interaction.OnFocus(true, frame).reveal ==
+         std::optional<std::uint32_t>(13));
+  Expect(!interaction.OnFocus(false, frame).reveal.has_value());
+  Expect(!interaction.OnFocus(true, frame).reveal.has_value());
+}
+
+void TestAFocusThatStaysDoesNotAskToRevealAnything() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  Expect(!interaction.OnKey(Key(keys::kTab, false), frame).reveal.has_value());
+  Expect(!interaction.OnPointer(At(worker::PointerKind::kMotion, 5, 5), frame)
+              .reveal.has_value());
+}
+
+// ----- The scroll bar's band (R72 to R75).
+
+using solibre::display::BarCall;
+using BarKind = BarCall::Kind;
+using Bars = std::vector<BarKind>;
+
+// A frame with a scroll 1 at (10, 10) of 100 by 80 whose bar has a band of
+// 12 by 80 at its right edge and a thumb of 8 by 30 at (100, 20), a region 3
+// at (90, 30) of 30 by 20 that the band is over, a region 4 at (15, 15) of 20
+// by 20, a field 5 at (15, 60) of 60 by 20 and a scroll 7 at (90, 25) of 40 by
+// 40 that has no band.
+ResolvedFrame BarFrame() {
+  ResolvedFrame frame;
+  frame.scale = 1;
+  frame.content = {0, 0, 200, 100};
+  const auto node = [](std::uint32_t id, app::NodeKind kind, PixelRect box) {
+    solibre::display::ResolvedNode shown;
+    shown.id = id;
+    shown.kind = kind;
+    shown.device = box;
+    shown.visible = box;
+    return shown;
+  };
+  frame.nodes = {node(0, app::NodeKind::kBox, frame.content),
+                 node(1, app::NodeKind::kScroll, {10, 10, 100, 80}),
+                 node(3, app::NodeKind::kRegion, {90, 30, 30, 20}),
+                 node(4, app::NodeKind::kRegion, {15, 15, 20, 20}),
+                 node(5, app::NodeKind::kField, {15, 60, 60, 20}),
+                 node(7, app::NodeKind::kScroll, {90, 25, 40, 40})};
+  frame.nodes.at(1).band = {98, 10, 12, 80};
+  frame.nodes.at(1).thumb = {100, 20, 8, 30};
+  return frame;
+}
+
+Bars Kinds(const Effects &effects) {
+  Bars kinds;
+  for (const BarCall &call : effects.bars) {
+    kinds.push_back(call.kind);
+  }
+  return kinds;
+}
+
+Effects Move(Interaction &interaction, const ResolvedFrame &frame, int x,
+             int y) {
+  return interaction.OnPointer(At(worker::PointerKind::kMotion, x, y), frame);
+}
+
+Effects Press(Interaction &interaction, const ResolvedFrame &frame, int x,
+              int y, worker::Button button = worker::Button::kLeft) {
+  return interaction.OnPointer(At(worker::PointerKind::kPress, x, y, button),
+                               frame);
+}
+
+Effects Release(Interaction &interaction, const ResolvedFrame &frame, int x,
+                int y, worker::Button button = worker::Button::kLeft) {
+  return interaction.OnPointer(At(worker::PointerKind::kRelease, x, y, button),
+                               frame);
+}
+
+// Covers: toolkit-demo R73: no node under the band is hovered while the
+// pointer is in it, whether the bar shows or not, and the scroller is told when
+// the pointer comes and goes.
+void TestTheBandTakesTheHoverFromTheNodesUnderIt() {
+  const ResolvedFrame frame = BarFrame();
+  Interaction interaction(1);
+  Expect(Kinds(Move(interaction, frame, 91, 35)).empty());
+  Expect(interaction.Hovered() == 3);
+  const Effects in = Move(interaction, frame, 100, 35);
+  Expect(Kinds(in) == (Bars{BarKind::kOver}));
+  Expect(in.bars.at(0).node == 1);
+  Expect(!interaction.Hovered().has_value());
+  Expect(Kinds(Move(interaction, frame, 102, 36)).empty());
+  const Effects out = Move(interaction, frame, 91, 35);
+  Expect(Kinds(out) == (Bars{BarKind::kLeave}));
+  Expect(out.bars.at(0).node == 1);
+  Expect(interaction.Hovered() == 3);
+}
+
+void TestTheThumbIsHoveredWhileThePointerIsOverItAndNoPressHolds() {
+  const ResolvedFrame frame = BarFrame();
+  Interaction interaction(1);
+  Expect(!interaction.ThumbHovered(1));
+  Expect(Move(interaction, frame, 104, 30).redraw);
+  Expect(interaction.ThumbHovered(1));
+  Expect(Move(interaction, frame, 104, 70).redraw);
+  Expect(!interaction.ThumbHovered(1));
+  (void)Move(interaction, frame, 104, 30);
+  (void)Press(interaction, frame, 104, 30);
+  // A press holds: the thumb has its pressed colour, not its hover one.
+  Expect(!interaction.ThumbHovered(1));
+}
+
+// Covers: toolkit-demo R73, R74: a left press on the thumb begins a drag, and
+// the pointer's motion goes to it wherever it is, until the release.
+void TestALeftPressOnTheThumbDragsItWhereverThePointerGoes() {
+  const ResolvedFrame frame = BarFrame();
+  Interaction interaction(1);
+  (void)Press(interaction, frame, 20, 70);
+  (void)Release(interaction, frame, 20, 70);
+  Expect(interaction.Focused() == 5);
+  (void)Move(interaction, frame, 104, 30);
+  const Effects pressed = Press(interaction, frame, 104, 30);
+  Expect(Kinds(pressed) == (Bars{BarKind::kDragBegin}));
+  Expect(pressed.bars.at(0).node == 1 && pressed.bars.at(0).y == 30);
+  Expect(pressed.redraw);
+  Expect(pressed.events.empty());
+  Expect(interaction.Focused() == 5);
+  Expect(!interaction.Hovered().has_value());
+  const Effects dragged = Move(interaction, frame, 300, 400);
+  Expect(Kinds(dragged) == (Bars{BarKind::kDragTo}));
+  Expect(dragged.bars.at(0).node == 1 && dragged.bars.at(0).y == 400);
+  const Effects released = Release(interaction, frame, 300, 400);
+  Expect(Kinds(released) == (Bars{BarKind::kDragEnd, BarKind::kLeave}));
+  Expect(released.redraw);
+  // The press is over: the pointer is not in the band any more.
+  Expect(Kinds(Move(interaction, frame, 104, 30)) == (Bars{BarKind::kOver}));
+}
+
+void TestALeftPressInTheTrackAboveOrBelowTheThumbBeginsAPageAndFollowsThePointer() {
+  const ResolvedFrame frame = BarFrame();
+  Interaction interaction(1);
+  (void)Move(interaction, frame, 104, 70);
+  const Effects below = Press(interaction, frame, 104, 70);
+  Expect(Kinds(below) == (Bars{BarKind::kPageBegin}));
+  Expect(below.bars.at(0).y == 70);
+  Expect(Kinds(Move(interaction, frame, 104, 80)) == (Bars{BarKind::kPageTo}));
+  Expect(Kinds(Release(interaction, frame, 104, 80)) ==
+         (Bars{BarKind::kPageEnd}));
+  const Effects above = Press(interaction, frame, 104, 15);
+  Expect(Kinds(above) == (Bars{BarKind::kPageBegin}));
+  Expect(above.bars.at(0).y == 15);
+  (void)Release(interaction, frame, 104, 15);
+}
+
+// Covers: toolkit-demo R73: a press of another button than the left does
+// nothing there.
+void TestAPressOfAnotherButtonInTheBandDoesNothing() {
+  const ResolvedFrame frame = BarFrame();
+  Interaction interaction(1);
+  (void)Move(interaction, frame, 104, 35);
+  const Effects right =
+      Press(interaction, frame, 104, 35, worker::Button::kRight);
+  Expect(right.bars.empty() && right.events.empty() && !right.redraw);
+  const Effects up =
+      Release(interaction, frame, 104, 35, worker::Button::kRight);
+  Expect(up.bars.empty() && up.events.empty());
+  const Effects middle =
+      Press(interaction, frame, 104, 35, worker::Button::kMiddle);
+  Expect(middle.bars.empty() && middle.events.empty());
+  (void)Release(interaction, frame, 104, 35, worker::Button::kMiddle);
+  Expect(Kinds(Press(interaction, frame, 104, 35)) ==
+         (Bars{BarKind::kDragBegin}));
+}
+
+// Covers: toolkit-demo R73: a press that began outside the band keeps the
+// pointer until its release, the band taking none of it.
+void TestAPressThatBeganOutsideTheBandKeepsThePointerUntilItsRelease() {
+  const ResolvedFrame frame = BarFrame();
+  Interaction interaction(1);
+  const Effects pressed = Press(interaction, frame, 95, 35);
+  Expect(pressed.events.size() == 1);
+  // The pointer goes into the band: nothing is told of it, and the region
+  // that was pressed still has the pointer.
+  Expect(Kinds(Move(interaction, frame, 104, 35)).empty());
+  Expect(interaction.States(3).pressed);
+  Expect(!interaction.ThumbHovered(1));
+  const Effects released = Release(interaction, frame, 104, 35);
+  Expect(released.events.size() == 2);
+  // Once it is over, the band has the pointer again.
+  Expect(Kinds(released) == (Bars{BarKind::kOver}));
+  Expect(Kinds(Press(interaction, frame, 104, 35)) ==
+         (Bars{BarKind::kDragBegin}));
+}
+
+void TestAPressOnNothingAlsoKeepsThePointerFromTheBand() {
+  const ResolvedFrame frame = BarFrame();
+  Interaction interaction(1);
+  (void)Press(interaction, frame, 150, 95);
+  Expect(Kinds(Move(interaction, frame, 104, 35)).empty());
+  Expect(Kinds(Release(interaction, frame, 104, 35)) == (Bars{BarKind::kOver}));
+  // A second button pressed while the first holds is part of the same hold.
+  (void)Move(interaction, frame, 150, 95);
+  (void)Press(interaction, frame, 150, 95);
+  (void)Press(interaction, frame, 150, 95, worker::Button::kRight);
+  (void)Release(interaction, frame, 150, 95);
+  Expect(Kinds(Move(interaction, frame, 104, 35)).empty());
+  (void)Release(interaction, frame, 104, 35, worker::Button::kRight);
+  Expect(Kinds(Move(interaction, frame, 106, 36)).empty());
+  Expect(Kinds(Press(interaction, frame, 104, 35)) ==
+         (Bars{BarKind::kDragBegin}));
+}
+
+void TestALeaveDuringADragKeepsTheDragAndABarPressTakesNoOtherPress() {
+  const ResolvedFrame frame = BarFrame();
+  Interaction interaction(1);
+  (void)Press(interaction, frame, 104, 30);
+  const Effects left =
+      interaction.OnPointer(At(worker::PointerKind::kLeave, 300, 400), frame);
+  Expect(left.bars.empty());
+  Expect(Kinds(Move(interaction, frame, 300, 410)) == (Bars{BarKind::kDragTo}));
+  // Another button during the drag changes nothing.
+  Expect(
+      Press(interaction, frame, 300, 410, worker::Button::kRight).bars.empty());
+  Expect(Release(interaction, frame, 300, 410, worker::Button::kRight)
+             .bars.empty());
+  Expect(Kinds(Move(interaction, frame, 300, 420)) == (Bars{BarKind::kDragTo}));
+  Expect(Kinds(Release(interaction, frame, 300, 420)).front() ==
+         BarKind::kDragEnd);
+}
+
+void TestARemovedNodeEndsItsBarPressAndForgetsItsHover() {
+  const ResolvedFrame frame = BarFrame();
+  Interaction interaction(1);
+  (void)Press(interaction, frame, 104, 30);
+  interaction.Retain([](NodeId id) {
+    return id == 1 ? NodeState::kGone : NodeState::kEnabled;
+  });
+  Expect(Kinds(Move(interaction, frame, 300, 400)).empty());
+  Expect(Release(interaction, frame, 300, 400).bars.empty());
+  Interaction other(1);
+  (void)Move(other, frame, 104, 30);
+  other.Retain([](NodeId id) {
+    return id == 1 ? NodeState::kGone : NodeState::kEnabled;
+  });
+  Expect(!other.ThumbHovered(1));
+  Expect(Kinds(Move(other, frame, 91, 35)).empty());
+}
+
+// Covers: toolkit-demo R73: a scroll event over the band is its node's, before
+// any node under it.
+void TestAScrollOverTheBandIsForItsNodeBeforeTheOnesUnderIt() {
+  const ResolvedFrame frame = BarFrame();
+  Interaction interaction(1);
+  (void)Move(interaction, frame, 95, 35);
+  Expect(interaction.ScrollTargets(frame) == (Targets{7, 1}));
+  (void)Move(interaction, frame, 104, 35);
+  Expect(interaction.ScrollTargets(frame) == (Targets{1, 7}));
+}
+
 void TestTabMovesTheFocusInTreeOrderAndWraps() {
   Fixture fixture;
   const ResolvedFrame frame = fixture.Frame();
@@ -1013,6 +1372,23 @@ void TestAPressOnAButtonOrARegionMakesNoEdit() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheBandTakesTheHoverFromTheNodesUnderIt();
+  TestTheThumbIsHoveredWhileThePointerIsOverItAndNoPressHolds();
+  TestALeftPressOnTheThumbDragsItWhereverThePointerGoes();
+  TestALeftPressInTheTrackAboveOrBelowTheThumbBeginsAPageAndFollowsThePointer();
+  TestAPressOfAnotherButtonInTheBandDoesNothing();
+  TestAPressThatBeganOutsideTheBandKeepsThePointerUntilItsRelease();
+  TestAPressOnNothingAlsoKeepsThePointerFromTheBand();
+  TestALeaveDuringADragKeepsTheDragAndABarPressTakesNoOtherPress();
+  TestARemovedNodeEndsItsBarPressAndForgetsItsHover();
+  TestAScrollOverTheBandIsForItsNodeBeforeTheOnesUnderIt();
+  TestTheScrollTargetsAreTheScrollsAndListsUnderThePointerInnermostFirst();
+  TestTheScrollTargetsFollowEveryKindOfPointerEventAndEndAtItsLeave();
+  TestTheScrollTargetsUseTheFractionOfAPoint();
+  TestAMoveOfTheFocusAsksToRevealTheNodeItMovedTo();
+  TestAPressThatFocusesAFieldAsksToRevealItButAPressOnItAgainDoesNot();
+  TestTheFirstFieldTakenWithTheKeyboardFocusIsRevealed();
+  TestAFocusThatStaysDoesNotAskToRevealAnything();
   TestALeftPressOverARegionGivesPressed();
   TestTheLastRegionInTreeOrderThatHoldsThePointIsTheOne();
   TestARegionsBoxIsWhereItIsDrawn();

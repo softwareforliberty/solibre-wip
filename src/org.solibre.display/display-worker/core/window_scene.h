@@ -22,6 +22,7 @@
 #include "protocol/worker.h"
 #include "rows.h"
 #include "scene_tree.h"
+#include "scroller.h"
 #include "text_layout.h"
 
 namespace solibre::display {
@@ -60,6 +61,15 @@ class WindowScene {
   /// that it does not go to the app, nor do its repeats and its release.
   [[nodiscard]] bool OnKey(const protocol::worker::Key &key, std::int64_t now);
 
+  /// A scroll event of the window at `now`: the innermost scroll or list under
+  /// the pointer that can move that way takes it (R38); any glide of those
+  /// under the pointer stops (R39).
+  void OnScroll(const protocol::worker::Scroll &event, std::int64_t now);
+
+  /// The clock reached `now`: a press held in a scroll bar's track pages
+  /// again if it is due (R75).
+  void OnTime(std::int64_t now);
+
   /// The window gained or lost keyboard focus at `now` (R23, R25).
   void OnFocus(bool focused, std::int64_t now);
 
@@ -70,6 +80,12 @@ class WindowScene {
   /// Whether the focused field's caret is in a half other than the one the
   /// last frame drew, so a frame is due (R28, R46).
   [[nodiscard]] bool CaretDue(std::int64_t now) const;
+
+  /// When the window next needs the clock with nothing else happening, after
+  /// `now`: the focused field's caret changing, or an indicator starting to
+  /// fade (R28, R40, R46); nothing when neither waits.
+  [[nodiscard]] std::optional<std::int64_t> NextDeadline(
+      std::int64_t now) const;
 
   /// The messages for the app that events gave since the last call.
   [[nodiscard]] std::vector<protocol::app::Region> TakeEvents();
@@ -141,8 +157,30 @@ class WindowScene {
   /// list's rows, and drops the tracker of a list that is gone.
   void TrackRows();
 
-  /// The ranges each list wants from the app that its frame found due.
-  void FindWantedRows();
+  /// The ranges each list wants from the app that its frame found due, for
+  /// the offsets it has at `now`.
+  void FindWantedRows(std::int64_t now);
+
+  /// Gives each scroll or list of the committed tree a scroller, and drops
+  /// the scroller of one that is gone, and a finger gesture that moved it.
+  void TrackScrollers();
+
+  /// Gives each scroller the extent the layout just gave its node and the
+  /// theme's durations.
+  void UpdateScrollers(std::int64_t now, const Theme &theme);
+
+  /// Whether any scroller moves or fades at `now`.
+  [[nodiscard]] bool ScrollersAnimating(std::int64_t now) const;
+
+  /// Does what an event asked of a scroll bar's scroller.
+  void ApplyBar(const BarCall &call, std::int64_t now);
+
+  /// Stops the glide of each scroll or list under the pointer (R39).
+  void StopGlides(std::int64_t now);
+
+  /// Scrolls each scroll or list around node `id` the least that shows it
+  /// (R41).
+  void Reveal(NodeId id, std::int64_t now);
 
   WindowId id_;
   const Tree *tree_;
@@ -205,6 +243,10 @@ class WindowScene {
   /// its node.
   std::map<NodeId, Editing> editors_;
   std::vector<FieldChange> changes_;
+  /// One scroller for each scroll or list of the tree, by the node, and the
+  /// scroll that a finger's gesture is moving, until it lifts.
+  std::map<NodeId, Scroller> scrollers_;
+  std::optional<NodeId> gesture_;
   /// One tracker for each list of the tree, by the list's node.
   std::map<NodeId, RowsTracker> rows_;
   std::vector<protocol::app::RowsWanted> wanted_;

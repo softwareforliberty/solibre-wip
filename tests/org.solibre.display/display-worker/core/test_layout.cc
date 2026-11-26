@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R11, R12, R13, R69
+// Covers: toolkit-demo R11, R12, R13, R69, R38
 //
 // The layout of a tree: CSS flexbox for `row` and `column` (justify, align,
 // align-self, gap, padding, grow, shrink, min and max), R12's `none`
@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -611,6 +612,47 @@ void TestAListsRowsAreAtItsWidthAndRowHeight() {
   Expect(Is(layout, 3, {4, 64, 92, 20}));
 }
 
+// Covers: toolkit-demo R38: a scroll's content is as tall as its child and
+// its padding, a list's as its rows and its padding.
+void TestAScrollOrListHasAContentHeightThatTheOffsetIsHeldWithin() {
+  Fixture fixture;
+  Look scroll = Fixed(100, 50);
+  scroll.padding = "5";
+  fixture.Scroll(1, 0, scroll);
+  fixture.Box(2, 1, Column());
+  fixture.Region(3, 2, Fixed(10, 40));
+  fixture.Region(4, 2, Fixed(10, 40));
+  Look list = Fixed(100, 60);
+  list.padding = "4";
+  fixture.List(5, 0, 100, 20, list);
+  fixture.Box(6, 5, Fixed(5, 5), 0);
+  fixture.Scroll(7, 0, Fixed(100, 50));
+  // A list whose app has built none of its rows is as tall as all of them.
+  fixture.List(8, 0, 30, 20, Fixed(100, 60));
+  const Layout layout = fixture.Laid();
+  Expect(layout.ContentHeight(8) == std::optional<double>(600));
+  Expect(layout.ContentHeight(1) == std::optional<double>(90));
+  Expect(layout.ContentHeight(5) == std::optional<double>(2008));
+  // A scroll with no content has the height of its padding alone.
+  Expect(layout.ContentHeight(7) == std::optional<double>(0));
+  // Nodes that do not scroll, and nodes not laid out, have none.
+  Expect(!layout.ContentHeight(0).has_value());
+  Expect(!layout.ContentHeight(2).has_value());
+  Expect(!layout.ContentHeight(99).has_value());
+}
+
+void TestAScrollWithNoContentHasItsPaddingAndAListWithNoRowsBuiltAllItsRows() {
+  Fixture fixture;
+  Look padded = Fixed(100, 50);
+  padded.padding = "6";
+  fixture.Scroll(1, 0, padded);
+  fixture.List(2, 0, 10, 20, padded);
+  const Layout layout = fixture.Laid();
+  Expect(layout.ContentHeight(1) == std::optional<double>(12));
+  // The list's ten rows of 20 units, built or not, and its padding.
+  Expect(layout.ContentHeight(2) == std::optional<double>(212));
+}
+
 void TestAPercentageOffsetIsAShareOfTheParentsBoxLessItsPadding() {
   Expect(ResolveOffset({12.5, false}, 80) == 12.5);
   Expect(ResolveOffset({50, true}, 80) == 40);
@@ -727,6 +769,8 @@ int main() {
   TestAFieldsAutoSizeIsItsPlaceholderPlusPadding();
   TestAScrollsContentIsAtItsWidthAndItsContentsHeight();
   TestAListsRowsAreAtItsWidthAndRowHeight();
+  TestAScrollOrListHasAContentHeightThatTheOffsetIsHeldWithin();
+  TestAScrollWithNoContentHasItsPaddingAndAListWithNoRowsBuiltAllItsRows();
   TestAPercentageOffsetIsAShareOfTheParentsBoxLessItsPadding();
   TestTheEntriesComeInTreeOrder();
   TestTheNodesWhoseBoxChangedAreReported();

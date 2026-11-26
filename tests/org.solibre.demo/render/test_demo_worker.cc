@@ -39,7 +39,9 @@
 #include "core/ports.h"
 #include "core/scene_draw.h"
 #include "core/scene_tree.h"
+#include "core/scroller.h"
 #include "core/text_layout.h"
+#include "core/tokens.h"
 #include "core/worker.h"
 #include "demo_window.h"
 #include "drawing/geometry.h"
@@ -47,6 +49,7 @@
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/values.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/error.h"
 #include "sys/unicode.h"
@@ -62,9 +65,11 @@ using solibre::demo::DemoWindow;
 using solibre::display::DeviceBounds;
 using solibre::display::LayOut;
 using solibre::display::Layout;
+using solibre::display::ResolveSpacing;
 using solibre::display::SceneTrees;
 using solibre::display::SizeD;
 using solibre::display::TextLayouter;
+using solibre::display::Thumb;
 using solibre::display::Unicode;
 using solibre::display::Worker;
 using solibre::display::testing::FakeWorkerOutput;
@@ -112,6 +117,11 @@ class Stage {
   [[nodiscard]] Worker &Core() { return worker_; }
   [[nodiscard]] FakeWorkerOutput &Output() { return output_; }
   [[nodiscard]] double Scale() const { return scale_; }
+
+  /// The shipped theme the worker is styled by.
+  [[nodiscard]] const solibre::display::Theme &ThemeOf() const {
+    return theme_;
+  }
 
   /// A window's layout, as the worker lays out the same tree.
   [[nodiscard]] Layout Laid(const solibre::display::Tree &tree, SizeD size) {
@@ -440,7 +450,7 @@ void TestAClickOnFreezeMarksTheAppNotRespondingAndThenResponding() {
 // The smoke test's boxes: a line for each, `<name> <x> <y> <width> <height>`,
 // in the pixels of a window at scale 2.
 std::string BoxLines(Joined &joined, SizeD size, const std::string &prefix,
-                     bool with_freeze) {
+                     bool with_freeze, bool with_thumb) {
   const Layout layout = DemoLayout(joined, size);
   const Loopback &loop = *joined.loop;
   std::ostringstream lines;
@@ -458,14 +468,30 @@ std::string BoxLines(Joined &joined, SizeD size, const std::string &prefix,
   }
   line("progress", ProgressNode(loop));
   line("list", ListNode(loop));
+  if (with_thumb) {
+    // The list's thumb at offset 0: the bar's width less 4 units wide, 2 in
+    // from the list's right edge, as long as the thumb says.
+    const std::uint32_t list = ListNode(loop);
+    const auto box = BoxOf(layout, list);
+    const double bar = ResolveSpacing(
+        joined.stage.ThemeOf(),
+        solibre::display::scene::Quantity{"scroll.bar.width", 0});
+    const auto thumb =
+        Thumb(box.height, layout.ContentHeight(list).value_or(0), 0);
+    const auto shown = DeviceBounds(
+        {box.x + box.width - 2 - (bar - 4), box.y, bar - 4, thumb.length}, 2);
+    Expect(shown.width > 0 && shown.height > 0);
+    lines << prefix << "list-thumb " << shown.x << " " << shown.y << " "
+          << shown.width << " " << shown.height << "\n";
+  }
   return lines.str();
 }
 
 // The two sets of boxes in one text. The `resized-` set holds the freeze
 // button too, as the spec lists it.
 std::string AllBoxLines(Joined &joined) {
-  return BoxLines(joined, {560, 640}, "", false) +
-         BoxLines(joined, {360, 540}, "resized-", true);
+  return BoxLines(joined, {560, 640}, "", false, true) +
+         BoxLines(joined, {360, 540}, "resized-", true, false);
 }
 
 void TestTheDemosBoxesAreThoseTheSmokeTestClicks() {

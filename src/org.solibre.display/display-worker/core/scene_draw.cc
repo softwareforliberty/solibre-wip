@@ -113,6 +113,25 @@ void DrawRing(DrawList &list, const ResolvedNode &node, double scale) {
                                       node.ring_colour, node.clip});
 }
 
+// A scroll or list's indicator, a thumb over its content, clipped to its box
+// (R40).
+void DrawIndicator(DrawList &list, const ResolvedNode &node) {
+  if (node.indicator.Empty() || node.indicator_colour.alpha == 0) {
+    return;
+  }
+  list.emplace_back(
+      FillRect{AsRect(node.indicator), node.indicator_colour, node.child_clip});
+}
+
+// A scroll or list's scroll bar: its track over the band and its thumb with
+// rounded ends over that, clipped to the node's box (R72).
+void DrawBar(DrawList &list, const ResolvedNode &node) {
+  list.emplace_back(
+      FillRect{AsRect(node.band), node.track_colour, node.child_clip});
+  list.emplace_back(FillRoundedRect{AsRect(node.thumb), node.thumb_radius,
+                                    node.thumb_colour, node.child_clip});
+}
+
 void DrawNode(DrawList &list, const ResolvedNode &node) {
   switch (node.kind) {
     case NodeKind::kText:
@@ -154,6 +173,17 @@ void DrawFrame(DrawList &list, const ResolvedFrame &frame,
     if (!node.ring.Empty() && node.ring_colour.alpha > 0 &&
         (Meets(damage, node.ring) || Meets(damage, node.visible))) {
       DrawRing(list, node, frame.scale);
+    }
+  }
+  // An indicator or a bar is over the whole of its node's content, as it is
+  // drawn last.
+  for (const ResolvedNode &node : frame.nodes) {
+    if (!node.indicator.Empty() && Meets(damage, node.indicator)) {
+      DrawIndicator(list, node);
+    }
+    if (!node.band.Empty() && node.track_colour.alpha > 0 &&
+        Meets(damage, node.band)) {
+      DrawBar(list, node);
     }
   }
 }

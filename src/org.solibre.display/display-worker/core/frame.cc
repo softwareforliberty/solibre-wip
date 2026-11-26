@@ -21,6 +21,7 @@
 #include "rows.h"
 #include "scene/values.h"
 #include "scene_tree.h"
+#include "scroller.h"
 #include "text_layout.h"
 #include "tokens.h"
 
@@ -107,6 +108,21 @@ constexpr int kColourSlot = 2;
 // The ring is 2 units outside the box and 2 units wide (R24).
 constexpr double kRingUnits = 2.0;
 
+// The indicator's thumb is 4 units wide and 2 units in from the right edge
+// (R40).
+constexpr double kIndicatorWidth = 4.0;
+constexpr double kIndicatorInset = 2.0;
+
+// The bar's thumb is the bar's width less 4 units wide and 2 units in from the
+// node's right edge (R72), and its colour is the fourth of a node's slots.
+constexpr double kBarThumbLess = 4.0;
+constexpr double kBarThumbInset = 2.0;
+constexpr int kThumbSlot = 3;
+
+bool Scrolls(const Node &node) {
+  return node.kind == NodeKind::kScroll || node.kind == NodeKind::kList;
+}
+
 bool IsFrame(NodeId id, const Node &node) {
   return id == 0 || node.kind == NodeKind::kScroll ||
          node.kind == NodeKind::kList;
@@ -168,8 +184,12 @@ class Resolver {
     out.clip = clip;
     out.visible = Intersect(out.device, clip);
     out.child_opacity = out.opacity;
+    const ScrollShown scroll =
+        Scrolls(node) ? ScrollOf(entry.id) : ScrollShown{};
+    // A scroll's content is moved up by its offset, from the scroll's own
+    // top-left, which stays where it is.
     out.child_base = IsFrame(entry.id, node)
-                         ? PointF{out.box.x, out.box.y}
+                         ? PointF{out.box.x, out.box.y - scroll.offset}
                          : PointF{base.x + shift.x, base.y + shift.y};
     out.child_clip = clip;
     if (const Container *container = ContainerOf(node)) {
@@ -186,8 +206,11 @@ class Resolver {
     if (look_.states.focus && Focusable(out)) {
       ResolveRing(out);
     }
+    if (Scrolls(node)) {
+      ResolveScrollParts(entry.id, scroll, out);
+    }
     if (const auto *list = std::get_if<ListProps>(&node.props)) {
-      ResolvePlaceholders(*list, entry.id, out);
+      ResolvePlaceholders(*list, entry.id, scroll.offset, out);
     } else if (const auto *text = std::get_if<TextProps>(&node.props)) {
       ResolveText(*text, out);
     } else if (const auto *field = std::get_if<FieldProps>(&node.props)) {
@@ -196,6 +219,87 @@ class Resolver {
       out.pixels = surface->pixels;
       out.pixel_width = surface->pixel_width;
       out.pixel_height = surface->pixel_height;
+    }
+  }
+
+  // What a scroll or list shows of its scroller: nothing moved, no indicator,
+  // when none is given.
+  [[nodiscard]] ScrollShown ScrollOf(NodeId id) const {
+    if (inputs_->scrolls != nullptr && *inputs_->scrolls) {
+      if (const auto shown = (*inputs_->scrolls)(id)) {
+        return *shown;
+      }
+    }
+    return {};
+  }
+
+  // The fade of what a scroll shows, from 0 to 1, as an opacity.
+  [[nodiscard]] static std::uint8_t FadeOf(double shown) {
+    return static_cast<std::uint8_t>(
+        std::lround(std::clamp(shown, 0.0, 1.0) * kOpaqueScale));
+  }
+
+  // The scroll bar's thumb colour: the role of its state, moving over
+  // `motion.state` when it changes (R72, R43).
+  [[nodiscard]] Colour ThumbColour(NodeId id, const ScrollShown &scroll) const {
+    std::string_view role = "scroll.bar.thumb";
+    if (scroll.thumb_pressed) {
+      role = "scroll.bar.thumb.pressed";
+    } else if (scroll.thumb_hover) {
+      role = "scroll.bar.thumb.hover";
+    }
+    const Colour target =
+        ResolveColour(*inputs_->theme, inputs_->variant, role);
+    if (inputs_->motion == nullptr) {
+      return target;
+    }
+    return inputs_->motion->ShownColour(id, kThumbSlot, target, inputs_->now,
+                                        state_ms_);
+  }
+
+  // The parts of a scroll or list whose content is taller than it: the band
+  // that takes the pointer and its thumb, and either the scroll bar while it
+  // shows (R72), or the indicator while that shows (R40).
+  void ResolveScrollParts(NodeId id, const ScrollShown &scroll,
+                          ResolvedNode &out) const {
+    const std::optional<double> content = inputs_->layout->ContentHeight(id);
+    if (!content || *content <= out.box.height) {
+      return;
+    }
+    const Theme &theme = *inputs_->theme;
+    const double bar =
+        ResolveSpacing(theme, scene::Quantity{"scroll.bar.width", 0});
+    const double thumb_width = std::max(0.0, bar - kBarThumbLess);
+    const ThumbBox thumb = Thumb(out.box.height, *content, scroll.offset);
+    const double right = out.box.x + out.box.width;
+    out.band = Intersect(
+        DeviceOf({right - bar, out.box.y, bar, out.box.height}, scale_),
+        out.child_clip);
+    out.thumb =
+        Intersect(DeviceOf({right - kBarThumbInset - thumb_width,
+                            out.box.y + thumb.top, thumb_width, thumb.length},
+                           scale_),
+                  out.child_clip);
+    if (scroll.bar > 0) {
+      const std::uint8_t fade = FadeOf(scroll.bar);
+      out.track_colour = WithOpacity(
+          WithOpacity(
+              ResolveColour(theme, inputs_->variant, "scroll.bar.track"), fade),
+          out.opacity);
+      out.thumb_colour =
+          WithOpacity(WithOpacity(ThumbColour(id, scroll), fade), out.opacity);
+      out.thumb_radius = thumb_width / 2 * scale_;
+    } else if (scroll.indicator > 0) {
+      const double left = right - kIndicatorInset - kIndicatorWidth;
+      out.indicator = Intersect(
+          DeviceOf({left, out.box.y + thumb.top, kIndicatorWidth, thumb.length},
+                   scale_),
+          out.child_clip);
+      out.indicator_colour = WithOpacity(
+          WithOpacity(
+              ResolveColour(theme, inputs_->variant, "scroll.indicator"),
+              FadeOf(scroll.indicator)),
+          out.opacity);
     }
   }
 
@@ -298,11 +402,11 @@ class Resolver {
   }
 
   // The shown rows that the list's app has not built, as boxes in the
-  // placeholder colour, from the list's padding. No scroller moves the list
-  // yet, so it shows from its first row.
-  void ResolvePlaceholders(const ListProps &list, NodeId id,
+  // placeholder colour, from the list's padding, moved up by its offset.
+  void ResolvePlaceholders(const ListProps &list, NodeId id, double offset,
                            ResolvedNode &out) const {
-    const std::optional<RowRange> shown = ShownRows(list, 0, out.box.height);
+    const std::optional<RowRange> shown =
+        ShownRows(list, offset, out.box.height);
     if (!shown) {
       return;
     }
@@ -319,8 +423,8 @@ class Resolver {
       }
       const RectF box{
           out.box.x + left,
-          out.box.y + top + row * static_cast<double>(list.row_height), width,
-          static_cast<double>(list.row_height)};
+          out.box.y + top - offset + row * static_cast<double>(list.row_height),
+          width, static_cast<double>(list.row_height)};
       const PixelRect device = Intersect(DeviceOf(box, scale_), out.child_clip);
       if (!device.Empty()) {
         out.placeholders.push_back(device);

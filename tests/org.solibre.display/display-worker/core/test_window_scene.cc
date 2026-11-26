@@ -1,5 +1,6 @@
 // Covers: toolkit-demo R11, R46, R8, R20, R22, R23, R24, R25, R26, R28, R29,
-// R30, R31, R32, R33, R34, R35, R43, R46, R50
+// R30, R31, R32, R33, R34, R35, R43, R46, R50, R38, R39, R40, R41, R42, R72,
+// R73, R74, R75
 //
 // One window's live model: it lays its committed tree out and resolves it
 // into the frame that is drawn, only when its tree, its size, its variant or
@@ -7,9 +8,11 @@
 // a window with nothing changed wants no frame.
 #include "core/window_scene.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 
@@ -23,6 +26,7 @@
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
+#include "drawing/roles.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -675,6 +679,497 @@ void Pointer(Rig &rig, solibre::display::protocol::worker::PointerKind kind,
       now);
 }
 
+// ----- Scrolling (R38 to R41).
+
+using ScrollSourceKind = solibre::display::protocol::worker::ScrollSource;
+
+bool Near(double a, double b, double tolerance = 0.01) {
+  return std::abs(a - b) <= tolerance;
+}
+
+void ScrollBy(Rig &rig, ScrollSourceKind source, int dy, bool stop = false,
+              std::int64_t now = kNow) {
+  rig.Scene().OnScroll({1, source, 0, dy, stop}, now);
+}
+
+// A list of 1,000 rows, the first ten held, and the pointer over it, shown.
+void ScrollableList(Rig &rig) {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  AddList(rig, 1000);
+  AddRows(rig, 9);
+  rig.Commit();
+  (void)rig.Frame();
+  Pointer(rig, Kind::kMotion, 50, 30);
+  (void)rig.Frame();
+}
+
+// A scroll or list of kind `kind` at (x, y) of `width` by `height`.
+void AddScrollNode(Rig &rig, std::uint32_t node, std::uint32_t parent, int x,
+                   int y, int width, int height) {
+  Expect(rig.Trees()
+             .Apply(app::NodeAdd{1, node, parent, app::NodeKind::kScroll, 0, 0})
+             .has_value());
+  app::SetScroll scroll;
+  scroll.window = 1;
+  scroll.node = node;
+  scroll.item.x = x;
+  scroll.item.y = y;
+  scroll.item.width = width;
+  scroll.item.height = height;
+  Expect(rig.Trees().Apply(scroll).has_value());
+}
+
+void AddBoxNode(Rig &rig, std::uint32_t node, std::uint32_t parent, int x,
+                int y, int width, int height) {
+  Expect(rig.Trees()
+             .Apply(app::NodeAdd{1, node, parent, app::NodeKind::kBox, 0, 0})
+             .has_value());
+  app::SetBox box;
+  box.window = 1;
+  box.node = node;
+  box.item.x = x;
+  box.item.y = y;
+  box.item.width = width;
+  box.item.height = height;
+  Expect(rig.Trees().Apply(box).has_value());
+}
+
+void AddFieldNode(Rig &rig, std::uint32_t node, std::uint32_t parent, int x,
+                  int y) {
+  Expect(rig.Trees()
+             .Apply(app::NodeAdd{1, node, parent, app::NodeKind::kField, 0, 0})
+             .has_value());
+  app::SetField field;
+  field.window = 1;
+  field.node = node;
+  field.item.x = x;
+  field.item.y = y;
+  field.item.width = 30;
+  field.item.height = 20;
+  field.max_length = 10;
+  field.enabled = true;
+  Expect(rig.Trees().Apply(field).has_value());
+}
+
+// Covers: toolkit-demo R38: a wheel notch over a list moves its rows 48 units,
+// eased, and wants a frame.
+void TestAWheelScrollOverAListMovesItsRowsEasedAndWantsAFrame() {
+  Rig rig;
+  ScrollableList(rig);
+  Expect(!rig.Scene().WantsFrame(kNow));
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  Expect(rig.Scene().WantsFrame(kNow));
+  Expect(rig.Scene().Animating(kNow + 80 * kMs));
+  (void)rig.Frame(kNow + 80 * kMs);
+  Expect(Resolved(rig, 10).box.y < -24 && Resolved(rig, 10).box.y > -48);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 10).box.y, -48));
+  Expect(Near(Resolved(rig, 13).box.y, 3 * 20 - 48));
+  Expect(!rig.Scene().Animating(kNow + 200 * kMs));
+}
+
+// Covers: toolkit-demo R38: a scroll event over nothing that scrolls changes
+// nothing.
+void TestAScrollEventOverNoScrollOrListDoesNothing() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  rig.Box(5, 10, 10);
+  rig.Commit();
+  (void)rig.Frame();
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  Pointer(rig, Kind::kMotion, 15, 15);
+  (void)rig.Frame();
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  ScrollBy(rig, ScrollSourceKind::kFinger, 2560);
+  ScrollBy(rig, ScrollSourceKind::kFinger, 0, true);
+  Expect(!rig.Scene().WantsFrame(kNow + 1000 * kMs));
+  // A horizontal scroll moves nothing either.
+  rig.Scene().OnScroll({1, ScrollSourceKind::kWheel, 120, 0, false}, kNow);
+  Expect(!rig.Scene().WantsFrame(kNow + 1000 * kMs));
+}
+
+// Covers: toolkit-demo R38: the innermost scroll that can move that way takes
+// the event; one with no room passes it to the one outside.
+void TestTheInnermostScrollThatCanMoveThatWayTakesTheEvent() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  AddScrollNode(rig, 1, 0, 0, 0, 100, 60);
+  AddBoxNode(rig, 2, 1, 0, 0, 100, 300);
+  AddScrollNode(rig, 3, 2, 0, 0, 100, 60);
+  AddBoxNode(rig, 4, 3, 0, 0, 100, 200);
+  rig.Commit();
+  (void)rig.Frame();
+  Pointer(rig, Kind::kMotion, 50, 30);
+  (void)rig.Frame();
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  (void)rig.Frame(kNow + 200 * kMs);
+  // The inner scroll moved: the outer one did not.
+  Expect(Near(Resolved(rig, 2).box.y, 0));
+  Expect(Near(Resolved(rig, 4).box.y, -48));
+  // Up at the inner scroll's end: scrolled to its end, the outer takes it.
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120 * 10, false, kNow + 300 * kMs);
+  (void)rig.Frame(kNow + 600 * kMs);
+  Expect(Near(Resolved(rig, 4).box.y, -140));
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120, false, kNow + 700 * kMs);
+  (void)rig.Frame(kNow + 900 * kMs);
+  Expect(Near(Resolved(rig, 4).box.y, -140 - 48));
+  Expect(Near(Resolved(rig, 2).box.y, -48));
+}
+
+void TestAScrollWithNoRoomPassesTheEventToTheOneOutside() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  AddScrollNode(rig, 1, 0, 0, 0, 100, 60);
+  AddBoxNode(rig, 2, 1, 0, 0, 100, 300);
+  AddScrollNode(rig, 3, 2, 0, 0, 100, 60);
+  AddBoxNode(rig, 4, 3, 0, 0, 100, 40);
+  rig.Commit();
+  (void)rig.Frame();
+  Pointer(rig, Kind::kMotion, 50, 30);
+  (void)rig.Frame();
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 2).box.y, -48));
+  Expect(Near(Resolved(rig, 4).box.y, -48));
+  // Up again: the outer one goes back.
+  ScrollBy(rig, ScrollSourceKind::kWheel, -120, false, kNow + 300 * kMs);
+  (void)rig.Frame(kNow + 600 * kMs);
+  Expect(Near(Resolved(rig, 2).box.y, 0));
+}
+
+// Covers: toolkit-demo R38, R39: a finger moves the list at once, and its lift
+// at a speed glides on, until a press in the list stops it.
+void TestAFingerMovesTheListAtOnceAndItsLiftGlidesUntilAPressStopsIt() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  ScrollableList(rig);
+  for (int i = 0; i < 5; ++i) {
+    ScrollBy(rig, ScrollSourceKind::kFinger, 3 * 256, false,
+             kNow + (10 + 20 * i) * kMs);
+  }
+  (void)rig.Frame(kNow + 90 * kMs);
+  Expect(Near(Resolved(rig, 10).box.y, -15));
+  ScrollBy(rig, ScrollSourceKind::kFinger, 0, true, kNow + 100 * kMs);
+  Expect(rig.Scene().Animating(kNow + 150 * kMs));
+  (void)rig.Frame(kNow + 200 * kMs);
+  const double glided = Resolved(rig, 10).box.y;
+  // 150 units per second falling by 0.998 per millisecond: 28.6 in 100 ms.
+  Expect(Near(glided, -28.6, 0.2));
+  // A press in the list stops it where it is.
+  Pointer(rig, Kind::kPress, 50, 30, kNow + 200 * kMs);
+  (void)rig.Frame(kNow + 400 * kMs);
+  Expect(Near(Resolved(rig, 10).box.y, glided, 0.001));
+  (void)rig.Frame(kNow + 3000 * kMs);
+  Expect(Near(Resolved(rig, 10).box.y, glided, 0.001));
+}
+
+void TestAPressOutsideTheListLeavesItsGlideGoing() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  ScrollableList(rig);
+  rig.Box(5, 70, 65);
+  rig.Commit(kNow);
+  for (int i = 0; i < 5; ++i) {
+    ScrollBy(rig, ScrollSourceKind::kFinger, 3 * 256, false,
+             kNow + (10 + 20 * i) * kMs);
+  }
+  ScrollBy(rig, ScrollSourceKind::kFinger, 0, true, kNow + 100 * kMs);
+  (void)rig.Frame(kNow + 200 * kMs);
+  const double before = Resolved(rig, 10).box.y;
+  Pointer(rig, Kind::kMotion, 75, 70, kNow + 200 * kMs);
+  Pointer(rig, Kind::kPress, 75, 70, kNow + 200 * kMs);
+  (void)rig.Frame(kNow + 600 * kMs);
+  Expect(Resolved(rig, 10).box.y < before - 5);
+}
+
+void TestAFingerGestureStaysWithTheScrollItBeganOnAndItsLiftEndsIt() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  AddScrollNode(rig, 1, 0, 0, 0, 100, 60);
+  AddBoxNode(rig, 2, 1, 0, 0, 100, 300);
+  AddScrollNode(rig, 3, 2, 0, 0, 100, 60);
+  AddBoxNode(rig, 4, 3, 0, 0, 100, 100);
+  rig.Commit();
+  (void)rig.Frame();
+  Pointer(rig, Kind::kMotion, 50, 30);
+  (void)rig.Frame();
+  // The inner scroll reaches its end, 40 units, and the gesture goes on there.
+  ScrollBy(rig, ScrollSourceKind::kFinger, 50 * 256, false, kNow + 10 * kMs);
+  ScrollBy(rig, ScrollSourceKind::kFinger, 50 * 256, false, kNow + 20 * kMs);
+  (void)rig.Frame(kNow + 30 * kMs);
+  Expect(Near(Resolved(rig, 4).box.y, -40));
+  Expect(Near(Resolved(rig, 2).box.y, 0));
+  ScrollBy(rig, ScrollSourceKind::kFinger, 0, true, kNow + 40 * kMs);
+  // A new gesture finds the inner scroll at its end, and the outer one moves.
+  ScrollBy(rig, ScrollSourceKind::kFinger, 10 * 256, false, kNow + 1000 * kMs);
+  (void)rig.Frame(kNow + 1010 * kMs);
+  Expect(Near(Resolved(rig, 2).box.y, -10));
+}
+
+// Covers: toolkit-demo R42: the rows a list wants follow its offset.
+void TestTheRowsAListWantsFollowItsOffset() {
+  Rig rig;
+  ScrollableList(rig);
+  // The rows it shows are held, so none are wanted until it moves.
+  Expect(rig.Scene().TakeRowsWanted().empty());
+  for (int i = 0; i < 10; ++i) {
+    ScrollBy(rig, ScrollSourceKind::kWheel, 120, false, kNow + i * kMs);
+  }
+  (void)rig.Frame(kNow + 500 * kMs);
+  const auto wanted = rig.Scene().TakeRowsWanted();
+  Expect(wanted.size() == 1);
+  // The rows from 24 to 26 show from 480: wanted from 21 to 29.
+  Expect(wanted.at(0).first == 21 && wanted.at(0).last == 29);
+}
+
+// Covers: toolkit-demo R41: the focus moving into a node that is partly
+// hidden scrolls the node the least that shows it.
+void TestTheFocusMovingIntoAHiddenFieldScrollsTheLeastThatShowsIt() {
+  Rig rig;
+  AddScrollNode(rig, 1, 0, 0, 0, 100, 60);
+  AddBoxNode(rig, 2, 1, 0, 0, 100, 300);
+  AddFieldNode(rig, 3, 2, 10, 90);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(Near(Resolved(rig, 3).box.y, 90));
+  rig.Scene().OnFocus(true, kNow);
+  (void)rig.Frame(kNow + kMs);
+  // The field's bottom, 110, is brought to the scroll's bottom, 60.
+  Expect(Near(Resolved(rig, 3).box.y, 40));
+  // A field that shows is not scrolled to.
+  AddFieldNode(rig, 4, 2, 10, 50);
+  rig.Commit(kNow + 2 * kMs);
+  (void)rig.Frame(kNow + 3 * kMs);
+  Expect(Near(Resolved(rig, 4).box.y, 0));
+}
+
+void TestTheFocusMovingIntoAFieldInNestedScrollsScrollsEachOfThem() {
+  Rig rig;
+  AddScrollNode(rig, 1, 0, 0, 0, 100, 60);
+  AddBoxNode(rig, 2, 1, 0, 0, 100, 300);
+  AddScrollNode(rig, 3, 2, 0, 100, 100, 60);
+  AddBoxNode(rig, 4, 3, 0, 0, 100, 200);
+  AddFieldNode(rig, 5, 4, 0, 150);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().OnFocus(true, kNow);
+  (void)rig.Frame(kNow + kMs);
+  // The inner scroll brings the field's bottom, 170, to its own, 60; the
+  // outer one then brings that, 100 + 60 = 160, to its own.
+  Expect(Near(Resolved(rig, 3).box.y, 0));
+  Expect(Near(Resolved(rig, 5).box.y, 40));
+}
+
+// Covers: toolkit-demo R40: the indicator shows while the content moves and
+// for 800 ms after, then fades out.
+void TestTheIndicatorShowsWhileTheListMovesAndFadesAfterEightHundredMilliseconds() {
+  Rig rig;
+  ScrollableList(rig);
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  (void)rig.Frame(kNow + 100 * kMs);
+  Expect(!Resolved(rig, 1).indicator.Empty());
+  Expect(Resolved(rig, 1).indicator_colour.alpha == 255);
+  // At rest and held: nothing moves, a deadline at the start of the fade.
+  (void)rig.Frame(kNow + 300 * kMs);
+  Expect(!rig.Scene().WantsFrame(kNow + 400 * kMs));
+  Expect(!rig.Scene().Animating(kNow + 400 * kMs));
+  Expect(rig.Scene().NextDeadline(kNow + 400 * kMs) ==
+         std::optional<std::int64_t>(kNow + 960 * kMs));
+  Expect(rig.Scene().WantsFrame(kNow + 960 * kMs));
+  (void)rig.Frame(kNow + 1060 * kMs);
+  Expect(Resolved(rig, 1).indicator_colour.alpha == 128);
+  Expect(rig.Scene().Animating(kNow + 1060 * kMs));
+  (void)rig.Frame(kNow + 1200 * kMs);
+  Expect(Resolved(rig, 1).indicator.Empty());
+  Expect(!rig.Scene().Animating(kNow + 1200 * kMs));
+  Expect(!rig.Scene().WantsFrame(kNow + 1300 * kMs));
+  Expect(!rig.Scene().NextDeadline(kNow + 1300 * kMs).has_value());
+}
+
+// Covers: toolkit-demo R38: a removed list takes its scroller, and its
+// deadlines, with it.
+void TestARemovedListTakesItsScrollerAndItsDeadlinesWithIt() {
+  Rig rig;
+  ScrollableList(rig);
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  Expect(rig.Scene().Animating(kNow + 50 * kMs));
+  Expect(rig.Scene().NextDeadline(kNow + 50 * kMs).has_value());
+  Expect(rig.Trees().Apply(app::NodeRemove{1, 1}).has_value());
+  rig.Commit(kNow + 60 * kMs);
+  (void)rig.Frame(kNow + 61 * kMs);
+  Expect(!rig.Scene().Animating(kNow + 62 * kMs));
+  Expect(!rig.Scene().NextDeadline(kNow + 62 * kMs).has_value());
+  Expect(!rig.Scene().WantsFrame(kNow + 62 * kMs));
+  // The same node made again starts from the top.
+  AddList(rig, 1000);
+  AddRows(rig, 9);
+  rig.Commit(kNow + 70 * kMs);
+  (void)rig.Frame(kNow + 71 * kMs);
+  Expect(Near(Resolved(rig, 10).box.y, 0));
+}
+
+// Covers: toolkit-demo R38: a list that grows or shrinks holds its offset
+// within its content.
+void TestAListThatLosesRowsHoldsItsOffsetWithinTheContent() {
+  Rig rig;
+  ScrollableList(rig);
+  for (int i = 0; i < 4; ++i) {
+    ScrollBy(rig, ScrollSourceKind::kFinger, 100 * 256, false, kNow + i * kMs);
+  }
+  (void)rig.Frame(kNow + 10 * kMs);
+  Expect(Near(Resolved(rig, 10).box.y, -400));
+  app::SetList list;
+  list.window = 1;
+  list.node = 1;
+  list.item.width = 100;
+  list.item.height = 60;
+  list.rows = 10;
+  list.row_height = 20;
+  Expect(rig.Trees().Apply(list).has_value());
+  rig.Commit(kNow + 20 * kMs);
+  (void)rig.Frame(kNow + 21 * kMs);
+  // 10 rows of 20 are 200 units: from 0 to 140.
+  Expect(Near(Resolved(rig, 10).box.y, -140));
+}
+
+// ----- The scroll bar (R72 to R75).
+
+using solibre::display::testing::SampleColour;
+using PointerKind = solibre::display::protocol::worker::PointerKind;
+
+// Covers: toolkit-demo R74: pressing on the thumb and moving the pointer moves
+// the content with it, keeping the pressed point under the pointer, at once.
+void TestDraggingTheThumbMovesTheListAtOnceByTheThumbsShare() {
+  Rig rig;
+  ScrollableList(rig);
+  // The list is 60 high; its thumb is 24 long, over 36 of room, at the right
+  // edge: x from 90 to 98, y from 0 to 24.
+  Pointer(rig, PointerKind::kMotion, 94, 10);
+  Pointer(rig, PointerKind::kPress, 94, 10);
+  Pointer(rig, PointerKind::kMotion, 94, 28);
+  (void)rig.Frame(kNow + kMs);
+  // 18 of 36: half of the 19,940 units of content that can be passed.
+  Expect(Near(Resolved(rig, 10).box.y, -9970, 0.5));
+  Pointer(rig, PointerKind::kMotion, 94, 500);
+  (void)rig.Frame(kNow + 2 * kMs);
+  Expect(Near(Resolved(rig, 10).box.y, -19940, 0.5));
+  Pointer(rig, PointerKind::kRelease, 94, 500);
+  Pointer(rig, PointerKind::kMotion, 94, 20);
+  (void)rig.Frame(kNow + 3 * kMs);
+  // The release ended it: a motion changes nothing.
+  Expect(Near(Resolved(rig, 10).box.y, -19940, 0.5));
+}
+
+// Covers: toolkit-demo R72: the bar shows while the pointer is over it, in the
+// colours of its states, and for 800 ms after, then fades.
+void TestTheBarShowsWhileThePointerIsOverItWithTheStatesColoursAndThenFades() {
+  Rig rig;
+  ScrollableList(rig);
+  Expect(Resolved(rig, 1).track_colour.alpha == 0);
+  Pointer(rig, PointerKind::kMotion, 92, 40, kNow);
+  (void)rig.Frame(kNow + 10 * kMs);
+  Expect(Resolved(rig, 1).track_colour ==
+         SampleColour(solibre::display::ColourRole::kScrollBarTrack,
+                      Variant::kLight));
+  Expect(Resolved(rig, 1).thumb_colour ==
+         SampleColour(solibre::display::ColourRole::kScrollBarThumb,
+                      Variant::kLight));
+  Expect(Resolved(rig, 1).indicator.Empty());
+  // On the thumb, its hover colour, moving there over `motion.state`.
+  Pointer(rig, PointerKind::kMotion, 94, 10, kNow + 1000 * kMs);
+  (void)rig.Frame(kNow + 1000 * kMs);
+  Expect(Resolved(rig, 1).thumb_colour ==
+         SampleColour(solibre::display::ColourRole::kScrollBarThumb,
+                      Variant::kLight));
+  Expect(rig.Scene().Animating(kNow + 1060 * kMs));
+  (void)rig.Frame(kNow + 1200 * kMs);
+  Expect(Resolved(rig, 1).thumb_colour ==
+         SampleColour(solibre::display::ColourRole::kScrollBarThumbHover,
+                      Variant::kLight));
+  // Pressed, the pressed colour.
+  Pointer(rig, PointerKind::kPress, 94, 10, kNow + 1300 * kMs);
+  (void)rig.Frame(kNow + 1500 * kMs);
+  Expect(Resolved(rig, 1).thumb_colour ==
+         SampleColour(solibre::display::ColourRole::kScrollBarThumbPressed,
+                      Variant::kLight));
+  Pointer(rig, PointerKind::kRelease, 94, 10, kNow + 1600 * kMs);
+  // The pointer leaves the band: shown 800 ms more, then faded over 200.
+  Pointer(rig, PointerKind::kMotion, 20, 40, kNow + 2000 * kMs);
+  (void)rig.Frame(kNow + 2700 * kMs);
+  Expect(Resolved(rig, 1).track_colour.alpha == 255);
+  Expect(rig.Scene().NextDeadline(kNow + 2700 * kMs) ==
+         std::optional<std::int64_t>(kNow + 2800 * kMs));
+  (void)rig.Frame(kNow + 2900 * kMs);
+  Expect(Resolved(rig, 1).track_colour.alpha == 128);
+  (void)rig.Frame(kNow + 3100 * kMs);
+  Expect(Resolved(rig, 1).track_colour.alpha == 0);
+  Expect(!rig.Scene().Animating(kNow + 3100 * kMs));
+}
+
+void TestTheBarHasNoRowOrNodeHoverUnderItsBandAndAShownBarReplacesTheIndicator() {
+  Rig rig;
+  ScrollableList(rig);
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  (void)rig.Frame(kNow + 100 * kMs);
+  Expect(!Resolved(rig, 1).indicator.Empty());
+  Pointer(rig, PointerKind::kMotion, 92, 40, kNow + 100 * kMs);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Resolved(rig, 1).indicator.Empty());
+  Expect(Resolved(rig, 1).track_colour.alpha == 255);
+}
+
+// Covers: toolkit-demo R75: a press in the track pages toward it, and held
+// pages again every 100 ms after 500 ms until the thumb covers the pointer.
+void TestAPressInTheTrackPagesAndHeldPagesAgainUntilTheThumbCoversThePointer() {
+  Rig rig;
+  ScrollableList(rig);
+  Pointer(rig, PointerKind::kMotion, 94, 50);
+  Pointer(rig, PointerKind::kPress, 94, 50);
+  // A page is the node's height less 48 units: 12.
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 10).box.y, -12));
+  Expect(rig.Scene().NextDeadline(kNow + 200 * kMs) ==
+         std::optional<std::int64_t>(kNow + 500 * kMs));
+  rig.Scene().OnTime(kNow + 500 * kMs);
+  (void)rig.Frame(kNow + 700 * kMs);
+  Expect(Near(Resolved(rig, 10).box.y, -24));
+  rig.Scene().OnTime(kNow + 600 * kMs);
+  (void)rig.Frame(kNow + 800 * kMs);
+  Expect(Near(Resolved(rig, 10).box.y, -36));
+  Pointer(rig, PointerKind::kRelease, 94, 50, kNow + 850 * kMs);
+  rig.Scene().OnTime(kNow + 900 * kMs);
+  (void)rig.Frame(kNow + 1200 * kMs);
+  Expect(Near(Resolved(rig, 10).box.y, -36));
+}
+
+void TestTheThumbOverThePressedPointerEndsTheRepeat() {
+  Rig rig;
+  ScrollableList(rig);
+  // A press at the thumb's own place pages nowhere.
+  Pointer(rig, PointerKind::kMotion, 94, 20);
+  Pointer(rig, PointerKind::kPress, 94, 20);
+  Pointer(rig, PointerKind::kPress, 94, 20);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 10).box.y, 0));
+}
+
+// Covers: toolkit-demo R73, R74: a drag in progress ends with its list.
+void TestAListRemovedDuringADragEndsItAndItsDeadlines() {
+  Rig rig;
+  ScrollableList(rig);
+  Pointer(rig, PointerKind::kMotion, 94, 10);
+  Pointer(rig, PointerKind::kPress, 94, 10);
+  Expect(rig.Trees().Apply(app::NodeRemove{1, 1}).has_value());
+  rig.Commit(kNow + 10 * kMs);
+  (void)rig.Frame(kNow + 20 * kMs);
+  Pointer(rig, PointerKind::kMotion, 94, 40, kNow + 30 * kMs);
+  Pointer(rig, PointerKind::kRelease, 94, 40, kNow + 40 * kMs);
+  (void)rig.Frame(kNow + 50 * kMs);
+  Expect(!rig.Scene().Animating(kNow + 3000 * kMs));
+  Expect(!rig.Scene().NextDeadline(kNow + 3000 * kMs).has_value());
+  Expect(!rig.Scene().WantsFrame(kNow + 3000 * kMs));
+}
+
 void TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing() {
   Rig rig;
   rig.Button(5, 10, 10);
@@ -1128,6 +1623,25 @@ int main() {
   TestATallerListWantsMoreRows();
   TestARemovedListTakesWhatItWasAskedWithIt();
   TestAListThatHoldsEveryRowItWantsAsksForNone();
+  TestAWheelScrollOverAListMovesItsRowsEasedAndWantsAFrame();
+  TestAScrollEventOverNoScrollOrListDoesNothing();
+  TestTheInnermostScrollThatCanMoveThatWayTakesTheEvent();
+  TestAScrollWithNoRoomPassesTheEventToTheOneOutside();
+  TestAFingerMovesTheListAtOnceAndItsLiftGlidesUntilAPressStopsIt();
+  TestAPressOutsideTheListLeavesItsGlideGoing();
+  TestAFingerGestureStaysWithTheScrollItBeganOnAndItsLiftEndsIt();
+  TestTheRowsAListWantsFollowItsOffset();
+  TestTheFocusMovingIntoAHiddenFieldScrollsTheLeastThatShowsIt();
+  TestTheFocusMovingIntoAFieldInNestedScrollsScrollsEachOfThem();
+  TestTheIndicatorShowsWhileTheListMovesAndFadesAfterEightHundredMilliseconds();
+  TestARemovedListTakesItsScrollerAndItsDeadlinesWithIt();
+  TestAListThatLosesRowsHoldsItsOffsetWithinTheContent();
+  TestDraggingTheThumbMovesTheListAtOnceByTheThumbsShare();
+  TestTheBarShowsWhileThePointerIsOverItWithTheStatesColoursAndThenFades();
+  TestTheBarHasNoRowOrNodeHoverUnderItsBandAndAShownBarReplacesTheIndicator();
+  TestAPressInTheTrackPagesAndHeldPagesAgainUntilTheThumbCoversThePointer();
+  TestTheThumbOverThePressedPointerEndsTheRepeat();
+  TestAListRemovedDuringADragEndsItAndItsDeadlines();
   TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing();
   TestAFocusedControlThatIsRemovedLeavesNoFocusUntilTab();
   TestADisabledFocusedButtonLosesTheFocus();

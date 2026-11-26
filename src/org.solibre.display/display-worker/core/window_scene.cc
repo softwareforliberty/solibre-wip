@@ -1,5 +1,6 @@
 #include "window_scene.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -20,9 +21,12 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rows.h"
+#include "scene/values.h"
 #include "scene_draw.h"
 #include "scene_tree.h"
+#include "scroller.h"
 #include "text_layout.h"
+#include "tokens.h"
 
 namespace solibre::display {
 namespace {
@@ -70,6 +74,7 @@ WindowScene::WindowScene(WindowId id, const Tree &tree)
             static_cast<double>(tree.Height())},
       interaction_(id) {
   TrackRows();
+  TrackScrollers();
 }
 
 std::vector<FieldChange> WindowScene::TakeChanges() {
@@ -125,12 +130,21 @@ void WindowScene::Apply(const Effects &effects, std::int64_t now) {
   for (const protocol::app::Submitted &submitted : effects.submitted) {
     submitted_.push_back(submitted);
   }
+  for (const BarCall &call : effects.bars) {
+    ApplyBar(call, now);
+  }
+  if (effects.reveal) {
+    Reveal(*effects.reveal, now);
+  }
   stale_ = stale_ || effects.redraw;
 }
 
 void WindowScene::OnPointer(const protocol::worker::Pointer &event,
                             std::int64_t now) {
   Apply(interaction_.OnPointer(event, shown_), now);
+  if (event.kind == protocol::worker::PointerKind::kPress) {
+    StopGlides(now);
+  }
   NoteEvent(now, true);
 }
 
@@ -140,6 +154,131 @@ bool WindowScene::OnKey(const protocol::worker::Key &key, std::int64_t now) {
   Apply(effects, now);
   NoteEvent(now, true);
   return effects.taken;
+}
+
+void WindowScene::OnScroll(const protocol::worker::Scroll &event,
+                           std::int64_t now) {
+  using Source = protocol::worker::ScrollSource;
+  const std::vector<NodeId> targets = interaction_.ScrollTargets(shown_);
+  // Any scroll event stops the glide of the nodes under the pointer.
+  for (const NodeId id : targets) {
+    scrollers_.at(id).StopGlide(now);
+  }
+  const bool finger = event.source == Source::kFinger;
+  if (finger && event.stop) {
+    // A finger's lift goes to the scroll it moved, wherever the pointer is.
+    if (const auto moved =
+            gesture_ ? scrollers_.find(*gesture_) : scrollers_.end();
+        moved != scrollers_.end()) {
+      moved->second.OnScroll(event.source, 0, true, now);
+      stale_ = true;
+    }
+    gesture_.reset();
+    return;
+  }
+  if (event.dy == 0) {
+    return;
+  }
+  // A finger's gesture stays with the scroll it began on.
+  std::optional<NodeId> target = finger ? gesture_ : std::nullopt;
+  for (const NodeId id : targets) {
+    if (!target && scrollers_.at(id).CanMove(event.dy, now)) {
+      target = id;
+    }
+  }
+  if (!target) {
+    return;
+  }
+  if (finger) {
+    gesture_ = target;
+  }
+  scrollers_.at(*target).OnScroll(event.source, event.dy, false, now);
+  stale_ = true;
+}
+
+void WindowScene::OnTime(std::int64_t now) {
+  for (auto &entry : scrollers_) {
+    entry.second.OnTime(now);
+  }
+}
+
+// Does what one event asked of the scroller of a node's scroll bar (R72,
+// R74, R75): `y` is the pointer's, in device pixels from the window's top.
+void WindowScene::ApplyBar(const BarCall &call, std::int64_t now) {
+  const auto found = scrollers_.find(call.node);
+  const ResolvedNode *node = ShownNode(shown_, call.node);
+  if (found == scrollers_.end() || node == nullptr) {
+    return;
+  }
+  Scroller &scroller = found->second;
+  const double y = call.y / shown_.scale - node->box.y;
+  using Kind = BarCall::Kind;
+  switch (call.kind) {
+    case Kind::kOver:
+      scroller.SetBarOver(true, now);
+      break;
+    case Kind::kLeave:
+      scroller.SetBarOver(false, now);
+      break;
+    case Kind::kDragBegin:
+      scroller.BeginDrag(y, now);
+      break;
+    case Kind::kDragTo:
+      scroller.DragTo(y, now);
+      break;
+    case Kind::kDragEnd:
+      scroller.EndDrag(now);
+      break;
+    case Kind::kPageBegin:
+      scroller.BeginPage(y, now);
+      break;
+    case Kind::kPageTo:
+      scroller.PageTo(y);
+      break;
+    case Kind::kPageEnd:
+      scroller.EndPage(now);
+      break;
+  }
+  stale_ = true;
+}
+
+void WindowScene::StopGlides(std::int64_t now) {
+  for (const NodeId id : interaction_.ScrollTargets(shown_)) {
+    scrollers_.at(id).StopGlide(now);
+  }
+}
+
+void WindowScene::Reveal(NodeId id, std::int64_t now) {
+  std::optional<RectF> rect = layout_.Box(id);
+  NodeId current = id;
+  while (rect) {
+    // The nearest scroll or list that holds the node.
+    NodeId frame = tree_->Find(current)->parent;
+    while (frame != 0 && !scrollers_.contains(frame)) {
+      frame = tree_->Find(frame)->parent;
+    }
+    const auto found = scrollers_.find(frame);
+    const std::optional<RectF> box = layout_.Box(frame);
+    if (found == scrollers_.end() || !box) {
+      return;
+    }
+    found->second.Reveal(rect->y, rect->y + rect->height, now);
+    stale_ = true;
+    // Where the rectangle is in the frame that holds this one.
+    rect = RectF{box->x + rect->x, box->y + rect->y - found->second.Offset(now),
+                 rect->width, rect->height};
+    current = frame;
+  }
+}
+
+std::optional<std::int64_t> WindowScene::NextDeadline(std::int64_t now) const {
+  std::optional<std::int64_t> next = NextBlink(now);
+  for (const auto &entry : scrollers_) {
+    if (const auto due = entry.second.NextDeadline(now)) {
+      next = next ? std::min(*next, *due) : *due;
+    }
+  }
+  return next;
 }
 
 void WindowScene::OnFocus(bool focused, std::int64_t now) {
@@ -243,15 +382,55 @@ void WindowScene::TrackRows() {
   rows_ = std::move(kept);
 }
 
-void WindowScene::FindWantedRows() {
+void WindowScene::TrackScrollers() {
+  std::map<NodeId, Scroller> kept;
+  for (const NodeId id : tree_->Ids()) {
+    const protocol::app::NodeKind kind = tree_->Find(id)->kind;
+    if (kind == protocol::app::NodeKind::kScroll ||
+        kind == protocol::app::NodeKind::kList) {
+      const auto before = scrollers_.find(id);
+      kept.emplace(id, before == scrollers_.end() ? Scroller{}
+                                                  : std::move(before->second));
+    }
+  }
+  scrollers_ = std::move(kept);
+  if (gesture_ && !scrollers_.contains(*gesture_)) {
+    gesture_.reset();
+  }
+}
+
+void WindowScene::UpdateScrollers(std::int64_t now, const Theme &theme) {
+  const ScrollTiming timing{
+      ResolveDuration(theme, scene::Quantity{"motion.scroll", 0}),
+      ResolveDuration(theme, scene::Quantity{"motion.fade", 0})};
+  for (auto &[id, scroller] : scrollers_) {
+    scroller.SetTiming(timing);
+    const std::optional<RectF> box = layout_.Box(id);
+    const std::optional<double> content = layout_.ContentHeight(id);
+    if (box && content) {
+      scroller.SetExtent(box->height, *content, now);
+    }
+  }
+}
+
+bool WindowScene::ScrollersAnimating(std::int64_t now) const {
+  return std::ranges::any_of(scrollers_, [now](const auto &entry) {
+    return entry.second.Animating(now);
+  });
+}
+
+void WindowScene::FindWantedRows(std::int64_t now) {
   for (auto &[id, tracker] : rows_) {
     const std::optional<RectF> box = layout_.Box(id);
     if (!box) {
       continue;
     }
     const auto &list = std::get<ListProps>(tree_->Find(id)->props);
-    const auto range =
-        tracker.Due(WantedRows(list, 0, box->height), HeldRows(*tree_, id));
+    const auto scroller = scrollers_.find(id);
+    const double offset =
+        scroller == scrollers_.end() ? 0 : scroller->second.Offset(now);
+    const auto range = tracker.Due(WantedRows(list, offset, box->height),
+                                   HeldRows(*tree_, id));
     if (range) {
       wanted_.push_back({id_, id, range->first, range->last});
     }
@@ -289,6 +468,7 @@ void WindowScene::OnCommit(const Tree &tree, const ChangedWindow &changed,
   });
   NoteSetTexts(changed);
   TrackRows();
+  TrackScrollers();
   motion_.OnCommit(tree, changed, now, {styling.theme, variant_}, layout_);
 }
 
@@ -308,7 +488,7 @@ void WindowScene::SetVariant(Variant variant) {
 void WindowScene::Restyle() { stale_ = true; }
 
 bool WindowScene::Animating(std::int64_t now) const {
-  return animating_ || motion_.Running(now);
+  return animating_ || motion_.Running(now) || ScrollersAnimating(now);
 }
 
 bool WindowScene::WantsFrame(std::int64_t now) const {
@@ -357,6 +537,7 @@ std::optional<FieldShown> WindowScene::ShownField(NodeId id,
 
 Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
   layout_ = LayOut(*tree_, size_, *styling.theme, *styling.text);
+  UpdateScrollers(now, *styling.theme);
   const StatesOf states = [this](NodeId node) {
     return interaction_.States(node);
   };
@@ -366,15 +547,27 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
         return ShownField(id, layout, inner, scale, now);
       };
   caret_drawn_ = false;
-  ResolveFrame(FrameInputs{tree_, &layout_, styling.theme, variant_,
-                           styling.text, &motion_, now, &states, &fields},
-               next_);
+  const ScrollsOf scrolls = [this,
+                             now](NodeId id) -> std::optional<ScrollShown> {
+    const auto found = scrollers_.find(id);
+    if (found == scrollers_.end()) {
+      return std::nullopt;
+    }
+    const Scroller &scroller = found->second;
+    return ScrollShown{scroller.Offset(now), scroller.IndicatorOpacity(now),
+                       scroller.BarOpacity(now), interaction_.ThumbHovered(id),
+                       scroller.Dragging()};
+  };
+  ResolveFrame(
+      FrameInputs{tree_, &layout_, styling.theme, variant_, styling.text,
+                  &motion_, now, &states, &fields, &scrolls},
+      next_);
   // What ended is shown at its committed value from the next frame on.
   for (const EndedMotion &ended : motion_.Ended(now)) {
     ended_.push_back(ended);
   }
-  animating_ = motion_.Running(now);
-  FindWantedRows();
+  animating_ = motion_.Running(now) || ScrollersAnimating(now);
+  FindWantedRows(now);
   Region damage = Diff(shown_, next_);
   std::swap(shown_, next_);
   stale_ = false;

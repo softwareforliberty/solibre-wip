@@ -189,21 +189,7 @@ void Scroller::OnScroll(protocol::worker::ScrollSource source, std::int32_t dy,
                         bool stop, std::int64_t now) {
   if (source == ScrollSource::kWheel) {
     // A further notch adds to where the content is going.
-    const double base = ease_ && now < ease_->end ? ease_->target : Offset(now);
-    Settle(now);
-    const double target =
-        Clamped(base + dy / kWheelNotch * kWheelNotchUnits, MaxOffset());
-    if (target == offset_) {
-      return;
-    }
-    const auto end =
-        now + static_cast<std::int64_t>(timing_.ease_ms * kMicrosPerMs);
-    ease_ = WheelEase{offset_, target, now, end};
-    activity_end_ = end;
-    if (end <= now) {
-      offset_ = target;
-      ease_.reset();
-    }
+    EaseBy(dy / kWheelNotch * kWheelNotchUnits, now);
     return;
   }
   Settle(now);
@@ -227,14 +213,141 @@ void Scroller::StopGlide(std::int64_t now) {
   }
 }
 
-double Scroller::IndicatorOpacity(std::int64_t now) const {
-  if (Moving(now)) {
+void Scroller::Reveal(double top, double bottom, std::int64_t now) {
+  Settle(now);
+  if (top < offset_ || bottom - top > node_) {
+    MoveBy(top - offset_, now);
+  } else if (bottom > offset_ + node_) {
+    MoveBy(bottom - node_ - offset_, now);
+  }
+}
+
+void Scroller::SetBarOver(bool over, std::int64_t now) {
+  if (over == bar_over_) {
+    return;
+  }
+  bar_over_ = over;
+  if (!over && !bar_held_) {
+    bar_end_ = now;
+  }
+}
+
+// A press ended: the bar is held 800 ms from now unless the pointer is over it.
+void Scroller::ReleaseBar(std::int64_t now) {
+  bar_held_ = false;
+  if (!bar_over_) {
+    bar_end_ = now;
+  }
+}
+
+void Scroller::BeginDrag(double y, std::int64_t now) {
+  Settle(now);
+  dragging_ = true;
+  bar_held_ = true;
+  grab_ = y - Thumb(node_, content_, offset_).top;
+}
+
+void Scroller::DragTo(double y, std::int64_t now) {
+  if (!dragging_) {
+    return;
+  }
+  // The thumb's room is never less than none, so a thumb as long as its node
+  // holds the offset at the top.
+  const double room =
+      std::max(0.0, node_ - Thumb(node_, content_, offset_).length);
+  const double top = Clamped(y - grab_, room);
+  const double moved = room > 0 ? top / room * MaxOffset() : 0;
+  if (moved != offset_) {
+    offset_ = moved;
+    activity_end_ = now;
+  }
+}
+
+void Scroller::EndDrag(std::int64_t now) {
+  if (dragging_) {
+    dragging_ = false;
+    ReleaseBar(now);
+  }
+}
+
+double Scroller::Target(std::int64_t now) const {
+  return ease_ && now < ease_->end ? ease_->target : Offset(now);
+}
+
+void Scroller::EaseBy(double units, std::int64_t now) {
+  const double target = Clamped(Target(now) + units, MaxOffset());
+  Settle(now);
+  if (target == offset_) {
+    return;
+  }
+  const auto end =
+      now + static_cast<std::int64_t>(timing_.ease_ms * kMicrosPerMs);
+  ease_ = WheelEase{offset_, target, now, end};
+  activity_end_ = end;
+  if (end <= now) {
+    offset_ = target;
+    ease_.reset();
+  }
+}
+
+// Whether the pointer in the track is not yet covered by the thumb where the
+// content is going, and a page is something.
+bool Scroller::WantsPage(std::int64_t now) const {
+  const ThumbBox thumb = Thumb(node_, content_, Target(now));
+  return node_ - kPageLess > 0 &&
+         (page_y_ < thumb.top || page_y_ >= thumb.top + thumb.length);
+}
+
+void Scroller::PageOnce(std::int64_t now) {
+  const double page = node_ - kPageLess;
+  const ThumbBox thumb = Thumb(node_, content_, Target(now));
+  EaseBy(page_y_ < thumb.top ? -page : page, now);
+}
+
+void Scroller::BeginPage(double y, std::int64_t now) {
+  StopGlide(now);
+  bar_held_ = true;
+  page_y_ = y;
+  if (WantsPage(now)) {
+    PageOnce(now);
+  }
+  paging_ = WantsPage(now);
+  page_due_ = now + kRepeatDelay;
+}
+
+void Scroller::PageTo(double y) { page_y_ = y; }
+
+void Scroller::EndPage(std::int64_t now) {
+  paging_ = false;
+  if (bar_held_ && !dragging_) {
+    ReleaseBar(now);
+  }
+}
+
+void Scroller::OnTime(std::int64_t now) {
+  if (!paging_ || now < page_due_) {
+    return;
+  }
+  PageOnce(now);
+  paging_ = WantsPage(now);
+  page_due_ += kRepeatEvery;
+}
+
+double Scroller::BarOpacity(std::int64_t now) const {
+  if (bar_over_ || bar_held_) {
     return 1;
   }
-  if (!activity_end_) {
+  return Fade(bar_end_, now);
+}
+
+// How much of what was last shown until `end` still shows at `now`: all of it
+// for 800 ms, then fading out linearly over the fade duration.
+double Scroller::Fade(const std::optional<std::int64_t> &end,
+                      std::int64_t now) const {
+  if (!end) {
     return 0;
   }
-  const std::int64_t held = now - *activity_end_;
+  const std::int64_t held = now - *end;
   if (held <= kHold) {
     return 1;
   }
@@ -243,19 +356,36 @@ double Scroller::IndicatorOpacity(std::int64_t now) const {
   return fade > 0 && faded < 1 ? 1 - faded : 0;
 }
 
+double Scroller::IndicatorOpacity(std::int64_t now) const {
+  return Moving(now) ? 1 : Fade(activity_end_, now);
+}
+
 bool Scroller::Animating(std::int64_t now) const {
   if (Moving(now)) {
     return true;
   }
-  return activity_end_ && now - *activity_end_ >= kHold &&
-         IndicatorOpacity(now) > 0;
+  const bool bar = !bar_over_ && !bar_held_ && bar_end_ &&
+                   now - *bar_end_ >= kHold && BarOpacity(now) > 0;
+  const bool indicator = activity_end_ && now - *activity_end_ >= kHold &&
+                         IndicatorOpacity(now) > 0;
+  return bar || indicator;
 }
 
 std::optional<std::int64_t> Scroller::NextDeadline(std::int64_t now) const {
+  std::optional<std::int64_t> next;
+  const auto consider = [&next](std::int64_t when) {
+    next = next ? std::min(*next, when) : when;
+  };
   if (activity_end_ && now < *activity_end_ + kHold) {
-    return *activity_end_ + kHold;
+    consider(*activity_end_ + kHold);
   }
-  return std::nullopt;
+  if (!bar_over_ && !bar_held_ && bar_end_ && now < *bar_end_ + kHold) {
+    consider(*bar_end_ + kHold);
+  }
+  if (paging_) {
+    consider(page_due_);
+  }
+  return next;
 }
 
 }  // namespace solibre::display

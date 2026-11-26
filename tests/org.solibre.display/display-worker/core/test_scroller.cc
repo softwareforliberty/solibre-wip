@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R38, R39, R40
+// Covers: toolkit-demo R38, R39, R40, R41, R72, R74, R75
 //
 // The offset of a scroll or list node: the wheel's eased notches, the amounts
 // of a finger and a continuous source at once, the glide after a finger lifts
@@ -480,6 +480,266 @@ void TestItAnimatesWhileItEasesGlidesOrFadesAndWaitsForTheFadeInTheHold() {
   Expect(!scroller.NextDeadline(Ms(1160)).has_value());
 }
 
+// ----- Scrolling to show a rectangle.
+
+// Covers: toolkit-demo R41
+void TestRevealingARectangleThatShowsDoesNotMoveTheContent() {
+  Scroller scroller = Over(100, 400);
+  Finger(scroller, 100, 0);
+  scroller.Reveal(120, 160, Ms(2000));
+  Expect(Near(scroller.Offset(Ms(2000)), 100));
+  // Nothing moved, so the indicator of the finger's move has faded.
+  Expect(scroller.IndicatorOpacity(Ms(2000)) == 0);
+  Scroller fresh = Over(100, 400);
+  fresh.Reveal(10, 90, 0);
+  Expect(fresh.Offset(0) == 0);
+  Expect(fresh.IndicatorOpacity(Ms(1)) == 0);
+}
+
+void TestRevealingARectangleBelowOrAboveScrollsTheLeastItMust() {
+  Scroller scroller = Over(100, 400);
+  scroller.Reveal(150, 190, 0);
+  Expect(Near(scroller.Offset(0), 90));
+  scroller.Reveal(20, 40, Ms(10));
+  Expect(Near(scroller.Offset(Ms(10)), 20));
+  // Partly shown: only the hidden part is brought in.
+  scroller.Reveal(100, 130, Ms(20));
+  Expect(Near(scroller.Offset(Ms(20)), 30));
+  scroller.Reveal(10, 50, Ms(30));
+  Expect(Near(scroller.Offset(Ms(30)), 10));
+}
+
+void TestRevealingARectangleTallerThanTheNodeShowsItsTop() {
+  Scroller scroller = Over(100, 400);
+  scroller.Reveal(150, 290, 0);
+  Expect(Near(scroller.Offset(0), 150));
+}
+
+void TestRevealingStaysWithinTheContentAndStopsWhatMoves() {
+  Scroller scroller = Over(100, 400);
+  scroller.Reveal(380, 480, 0);
+  Expect(Near(scroller.Offset(0), 300));
+  Scroller easing = Over(100, 400);
+  easing.OnScroll(Source::kWheel, 120, false, 0);
+  easing.Reveal(150, 190, Ms(40));
+  Expect(Near(easing.Offset(Ms(40)), 90));
+  Expect(Near(easing.Offset(Ms(900)), 90));
+  Expect(!easing.Animating(Ms(100)));
+  Expect(easing.IndicatorOpacity(Ms(40)) == 1);
+}
+
+// ----- The scroll bar (R72, R74, R75).
+
+// Covers: toolkit-demo R74
+void TestDraggingTheThumbKeepsThePressedPointUnderThePointer() {
+  Scroller scroller = Over(100, 400);
+  // The thumb is 25 long over a room of 75: 4 units of content for each of it.
+  scroller.BeginDrag(10, Ms(10));
+  Expect(scroller.Dragging());
+  scroller.DragTo(47.5, Ms(20));
+  Expect(Near(scroller.Offset(Ms(20)), 150));
+  scroller.DragTo(20, Ms(30));
+  Expect(Near(scroller.Offset(Ms(30)), 40));
+  // Grabbed at 12.5 into the thumb of 25 at 150: not moved by the press.
+  Scroller middle = Over(100, 400);
+  Finger(middle, 150, 0);
+  middle.BeginDrag(50, Ms(10));
+  Expect(Near(middle.Offset(Ms(10)), 150));
+  middle.DragTo(50, Ms(20));
+  Expect(Near(middle.Offset(Ms(20)), 150));
+  middle.DragTo(62.5, Ms(30));
+  Expect(Near(middle.Offset(Ms(30)), 200));
+}
+
+void TestTheThumbGoesNoFurtherThanItsRoomAndComesBackWhereThePointerIs() {
+  Scroller scroller = Over(100, 400);
+  scroller.BeginDrag(10, 0);
+  scroller.DragTo(1000, Ms(10));
+  Expect(Near(scroller.Offset(Ms(10)), 300));
+  scroller.DragTo(-500, Ms(20));
+  Expect(Near(scroller.Offset(Ms(20)), 0));
+  // The pointer went 1,000 past the end, but the thumb comes back as soon
+  // as the pointer is where the pressed point is again.
+  scroller.DragTo(1000, Ms(30));
+  scroller.DragTo(10 + 37.5, Ms(40));
+  Expect(Near(scroller.Offset(Ms(40)), 150));
+}
+
+// Covers: spike-1 bug-reviewer 8: a thumb with no room to move is held where
+// it is, and the offset is never undefined.
+void TestAThumbWithNoRoomLeavesTheOffsetAtZero() {
+  Scroller scroller = Over(20, 1000);
+  scroller.BeginDrag(5, 0);
+  scroller.DragTo(15, Ms(10));
+  Expect(scroller.Offset(Ms(10)) == 0);
+  Scroller fits = Over(100, 100);
+  fits.BeginDrag(5, 0);
+  fits.DragTo(50, Ms(10));
+  Expect(fits.Offset(Ms(10)) == 0);
+}
+
+void TestAPressOnTheThumbStopsAnEaseAndAGlideAndAMoveIsAtOnce() {
+  Scroller easing = Over(100, 400);
+  easing.OnScroll(Source::kWheel, 120, false, 0);
+  const double at_80 = easing.Offset(Ms(80));
+  easing.BeginDrag(10, Ms(80));
+  Expect(Near(easing.Offset(Ms(80)), at_80));
+  Expect(Near(easing.Offset(Ms(500)), at_80));
+  Expect(!easing.Animating(Ms(100)));
+  Scroller gliding = Over(100, 4000);
+  for (int i = 0; i < 5; ++i) {
+    Finger(gliding, 3, 10 + 20 * i);
+  }
+  gliding.OnScroll(Source::kFinger, 0, true, Ms(100));
+  const double at_200 = gliding.Offset(Ms(200));
+  gliding.BeginDrag(10, Ms(200));
+  Expect(Near(gliding.Offset(Ms(900)), at_200, 0.0001));
+}
+
+void TestEndingTheDragEndsIt() {
+  Scroller scroller = Over(100, 400);
+  scroller.BeginDrag(10, 0);
+  scroller.EndDrag(Ms(10));
+  Expect(!scroller.Dragging());
+  scroller.DragTo(40, Ms(20));
+  Expect(scroller.Offset(Ms(20)) == 0);
+  // A drag that was never begun moves nothing.
+  Scroller never = Over(100, 400);
+  never.DragTo(40, 0);
+  Expect(never.Offset(0) == 0);
+}
+
+// Covers: toolkit-demo R72
+void TestTheBarShowsWhileThePointerIsOverItOrAPressHoldsAndFor800MsAfter() {
+  Scroller scroller = Over(100, 400);
+  Expect(scroller.BarOpacity(0) == 0);
+  scroller.SetBarOver(true, Ms(1000));
+  Expect(scroller.BarOpacity(Ms(1000)) == 1);
+  Expect(scroller.BarOpacity(Ms(900000)) == 1);
+  scroller.SetBarOver(false, Ms(2000));
+  Expect(scroller.BarOpacity(Ms(2000)) == 1);
+  Expect(scroller.BarOpacity(Ms(2800)) == 1);
+  Expect(Near(scroller.BarOpacity(Ms(2900)), 0.5, 0.001));
+  Expect(scroller.BarOpacity(Ms(3000)) == 0);
+  Expect(scroller.BarOpacity(Ms(9000)) == 0);
+}
+
+void TestAPressKeepsTheBarShownWhereverThePointerGoes() {
+  Scroller scroller = Over(100, 400);
+  scroller.SetBarOver(true, 0);
+  scroller.BeginDrag(10, Ms(10));
+  scroller.SetBarOver(false, Ms(20));
+  Expect(scroller.BarOpacity(Ms(60000)) == 1);
+  scroller.EndDrag(Ms(70000));
+  Expect(scroller.BarOpacity(Ms(70000 + 800)) == 1);
+  Expect(scroller.BarOpacity(Ms(70000 + 1000)) == 0);
+  // The same for a press in the track.
+  Scroller track = Over(100, 400);
+  track.BeginPage(90, 0);
+  Expect(track.BarOpacity(Ms(60000)) == 1);
+  track.EndPage(Ms(60000));
+  Expect(track.BarOpacity(Ms(60000 + 900)) < 1);
+}
+
+void TestTheBarFadesOverTheFadeDurationAndHasItsOwnDeadlineAndAnimation() {
+  Scroller scroller = Over(100, 400);
+  scroller.SetBarOver(true, 0);
+  Expect(!scroller.Animating(Ms(5000)));
+  scroller.SetBarOver(false, Ms(1000));
+  Expect(scroller.NextDeadline(Ms(1000)) ==
+         std::optional<std::int64_t>(Ms(1800)));
+  Expect(!scroller.Animating(Ms(1799)));
+  Expect(scroller.Animating(Ms(1800)));
+  Expect(scroller.Animating(Ms(1999)));
+  Expect(!scroller.Animating(Ms(2000)));
+  Expect(!scroller.NextDeadline(Ms(1800)).has_value());
+  scroller.SetTiming(ScrollTiming{160, 0});
+  scroller.SetBarOver(true, Ms(3000));
+  scroller.SetBarOver(false, Ms(3001));
+  Expect(scroller.BarOpacity(Ms(3001 + 801)) == 0);
+}
+
+// Covers: toolkit-demo R75
+void TestAPressInTheTrackMovesOnePageEasedTowardsThePointer() {
+  Scroller scroller = Over(100, 400);
+  // The thumb is at the top, 25 long; the press is below it.
+  scroller.BeginPage(90, Ms(1000));
+  Expect(Near(scroller.Offset(Ms(1000)), 0));
+  Expect(
+      Near(scroller.Offset(Ms(1080)), 52 * Ease(app::Easing::kEaseOut, 0.5)));
+  Expect(Near(scroller.Offset(Ms(1160)), 52));
+  // The thumb at 300 is at the bottom: a press above it pages up.
+  Scroller bottom = Over(100, 400);
+  Finger(bottom, 300, 0);
+  bottom.BeginPage(10, Ms(1000));
+  Expect(Near(bottom.Offset(Ms(1200)), 248));
+}
+
+void TestHeldFor500MillisecondsAPressPagesAgainEvery100UntilTheThumbCoversIt() {
+  Scroller scroller = Over(100, 400);
+  scroller.BeginPage(90, 0);
+  Expect(scroller.NextDeadline(Ms(0)) == std::optional<std::int64_t>(Ms(500)));
+  scroller.OnTime(Ms(499));
+  Expect(Near(scroller.Offset(Ms(900)), 52));
+  scroller.OnTime(Ms(500));
+  Expect(Near(scroller.Offset(Ms(700)), 104));
+  scroller.OnTime(Ms(600));
+  Expect(Near(scroller.Offset(Ms(800)), 156));
+  scroller.OnTime(Ms(700));
+  scroller.OnTime(Ms(800));
+  // The thumb is at 260 of 300, top 65 to 90, which does not cover 90: one
+  // page more, to the end, where it covers it.
+  scroller.OnTime(Ms(900));
+  Expect(Near(scroller.Offset(Ms(2000)), 300));
+  // The thumb covers it now: no page is due, and only the indicator's hold
+  // is left to wait for.
+  Expect(scroller.NextDeadline(Ms(900)) ==
+         std::optional<std::int64_t>(Ms(900 + 160 + 800)));
+  scroller.OnTime(Ms(1000));
+  Expect(Near(scroller.Offset(Ms(2000)), 300));
+}
+
+void TestAReleaseEndsThePaging() {
+  Scroller scroller = Over(100, 400);
+  scroller.BeginPage(90, 0);
+  scroller.OnTime(Ms(500));
+  scroller.EndPage(Ms(550));
+  const double at = scroller.Offset(Ms(2000));
+  scroller.OnTime(Ms(600));
+  scroller.OnTime(Ms(3000));
+  Expect(Near(scroller.Offset(Ms(5000)), at, 0.0001));
+  Expect(!scroller.NextDeadline(Ms(3000)).has_value());
+}
+
+void TestThePointerMovingInTheTrackChangesWhichWayItPages() {
+  Scroller scroller = Over(100, 400);
+  Finger(scroller, 150, 0);
+  scroller.BeginPage(95, Ms(10));
+  scroller.PageTo(5);
+  scroller.OnTime(Ms(510));
+  // The first page went down and the second up from where it had got to.
+  Expect(Near(scroller.Offset(Ms(2000)), 150 + 52 - 52));
+}
+
+void TestAPressWhereTheThumbIsDoesNotPageAndANodeTooShortToPageDoesNot() {
+  Scroller scroller = Over(100, 400);
+  scroller.BeginPage(10, 0);
+  Expect(Near(scroller.Offset(Ms(500)), 0));
+  Expect(!scroller.NextDeadline(Ms(0)).has_value());
+  // A page of a node 48 units tall or less is none.
+  Scroller short_node = Over(40, 400);
+  short_node.BeginPage(35, 0);
+  short_node.OnTime(Ms(500));
+  Expect(Near(short_node.Offset(Ms(1000)), 0));
+  Expect(!short_node.Animating(Ms(10)));
+}
+
+void TestPagingOnATimeWhenNothingPagesDoesNothing() {
+  Scroller scroller = Over(100, 400);
+  scroller.OnTime(Ms(500));
+  Expect(scroller.Offset(Ms(600)) == 0);
+}
+
 // ----- The range changing.
 
 void TestShrinkingTheContentHoldsTheOffsetInTheNewRange() {
@@ -570,6 +830,24 @@ int main() {
   TestTheIndicatorStaysWhileAGlideMovesAndHoldsAfterItsEnd();
   TestTheIndicatorShowsWhileAGlideThatStopsAPressMoved();
   TestItAnimatesWhileItEasesGlidesOrFadesAndWaitsForTheFadeInTheHold();
+  TestRevealingARectangleThatShowsDoesNotMoveTheContent();
+  TestRevealingARectangleBelowOrAboveScrollsTheLeastItMust();
+  TestRevealingARectangleTallerThanTheNodeShowsItsTop();
+  TestRevealingStaysWithinTheContentAndStopsWhatMoves();
+  TestDraggingTheThumbKeepsThePressedPointUnderThePointer();
+  TestTheThumbGoesNoFurtherThanItsRoomAndComesBackWhereThePointerIs();
+  TestAThumbWithNoRoomLeavesTheOffsetAtZero();
+  TestAPressOnTheThumbStopsAnEaseAndAGlideAndAMoveIsAtOnce();
+  TestEndingTheDragEndsIt();
+  TestTheBarShowsWhileThePointerIsOverItOrAPressHoldsAndFor800MsAfter();
+  TestAPressKeepsTheBarShownWhereverThePointerGoes();
+  TestTheBarFadesOverTheFadeDurationAndHasItsOwnDeadlineAndAnimation();
+  TestAPressInTheTrackMovesOnePageEasedTowardsThePointer();
+  TestHeldFor500MillisecondsAPressPagesAgainEvery100UntilTheThumbCoversIt();
+  TestAReleaseEndsThePaging();
+  TestThePointerMovingInTheTrackChangesWhichWayItPages();
+  TestAPressWhereTheThumbIsDoesNotPageAndANodeTooShortToPageDoesNot();
+  TestPagingOnATimeWhenNothingPagesDoesNothing();
   TestShrinkingTheContentHoldsTheOffsetInTheNewRange();
   TestTheSameExtentAgainChangesNothing();
   TestAnEaseCarriesOnWithinANewRange();

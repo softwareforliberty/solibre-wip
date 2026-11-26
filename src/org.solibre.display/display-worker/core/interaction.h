@@ -14,6 +14,7 @@
 #include <string_view>
 #include <vector>
 
+#include "drawing/geometry.h"
 #include "field_editor.h"
 #include "frame.h"
 #include "protocol/app.h"
@@ -42,6 +43,29 @@ struct FieldEdit {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// What the owner does to a node's scroller for the scroll bar (R72, R74,
+/// R75): the pointer is over the node's band or has left it, a drag of the
+/// thumb or a press in the track begins, follows the pointer, or ends. `y` is
+/// the pointer's, in device pixels from the window's top.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the owner reads.
+struct BarCall {
+  enum class Kind : std::uint8_t {
+    kOver,
+    kLeave,
+    kDragBegin,
+    kDragTo,
+    kDragEnd,
+    kPageBegin,
+    kPageTo,
+    kPageEnd
+  };
+  Kind kind = Kind::kOver;
+  NodeId node = 0;
+  double y = 0;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
 /// What one event asks of the window's owner.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that the owner reads.
@@ -56,6 +80,10 @@ struct Effects {
   bool redraw = false;
   /// Whether a key was taken, so it does not go to the app (R26).
   bool taken = false;
+  /// The node the focus moved to, which the scrolls around it show (R41).
+  std::optional<NodeId> reveal;
+  /// What the scroll bars' scrollers are asked, in order.
+  std::vector<BarCall> bars;
 };
 
 /// A key press or release, as the core sends it. The worker's `key` has no
@@ -106,6 +134,18 @@ class Interaction {
   /// disabled, are dropped, with nothing sent (R21, R23, R25).
   void Retain(const std::function<NodeState(NodeId)> &state);
 
+  /// The scroll and list nodes under the pointer as last shown, innermost
+  /// first, which a scroll event or a press in them is for (R38, R39). None
+  /// before the first pointer event or after the pointer left.
+  [[nodiscard]] std::vector<NodeId> ScrollTargets(
+      const ResolvedFrame &frame) const;
+
+  /// Whether the pointer is over the thumb of the node's scroll bar and no
+  /// press holds, so the thumb has its hover colour (R72).
+  [[nodiscard]] bool ThumbHovered(NodeId node) const {
+    return thumb_hover_ == node && !bar_press_;
+  }
+
   /// The region or button under the pointer, if any.
   [[nodiscard]] std::optional<NodeId> Hovered() const { return hovered_; }
 
@@ -125,6 +165,23 @@ class Interaction {
   [[nodiscard]] static std::optional<NodeId> Hit(const ResolvedFrame &frame,
                                                  double x, double y);
   Effects Press(const ResolvedFrame &frame, double x, double y);
+  Effects Motion(const ResolvedFrame &frame, double x, double y);
+  Effects Leave(const ResolvedFrame &frame, double y);
+  Effects PressAny(protocol::worker::Button button, const ResolvedFrame &frame,
+                   double x, double y);
+  Effects ReleaseAny(protocol::worker::Button button,
+                     const ResolvedFrame &frame, double x, double y);
+  /// The node whose band holds a point in device pixels, if any: the last in
+  /// tree order.
+  [[nodiscard]] static std::optional<NodeId> BandAt(const ResolvedFrame &frame,
+                                                    double x, double y);
+  /// Moves the pointer's place over the bands, giving the calls for the
+  /// scrollers.
+  Effects BarOver(std::optional<NodeId> band, const ResolvedFrame &frame,
+                  double x, double y);
+  Effects Refresh(const ResolvedFrame &frame, double x, double y);
+  Effects PressBar(NodeId band, const ResolvedFrame &frame, double x, double y);
+  Effects ReleaseBar(NodeId node, double y);
   Effects Release(const ResolvedFrame &frame, double x, double y);
   Effects Hover(std::optional<NodeId> now);
   Effects PressKey(const KeyInput &key, const ResolvedFrame &frame);
@@ -143,6 +200,8 @@ class Interaction {
                                                 NodeId field) const;
 
   WindowId window_;
+  /// Where the pointer is in device pixels, while it is over the window.
+  std::optional<PointF> pointer_;
   std::optional<NodeId> hovered_;
   std::optional<NodeId> pressed_;
   /// Whether the pointer is over the pressed node.
@@ -157,6 +216,19 @@ class Interaction {
   std::map<std::uint32_t, NodeId> key_presses_;
   /// The keys taken at their press, whose repeats and release are taken.
   std::set<std::uint32_t> taken_;
+  /// The node whose scroll bar band the pointer is over, and whose thumb it is
+  /// over (R72).
+  std::optional<NodeId> bar_over_;
+  std::optional<NodeId> thumb_hover_;
+  /// The node whose scroll bar a left press holds, and whether it drags the
+  /// thumb or pages (R74, R75).
+  std::optional<NodeId> bar_press_;
+  bool bar_drag_ = false;
+  /// How many buttons are held, and whether the press that began holding them
+  /// was outside every band, so no band takes the pointer until the release
+  /// (R73).
+  int held_ = 0;
+  bool outside_ = false;
 };
 
 }  // namespace solibre::display

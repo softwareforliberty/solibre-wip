@@ -1,5 +1,5 @@
 // Covers: scene-workers R21, R23, R26, R29, R30, R31, R33; toolkit-demo R34,
-// R35
+// R35, R37, R38, R40, R42, R73, R74, R75
 //
 // The worker against a fake port: the handshake, the order of `window`,
 // `buffer` and `frame`, damage and the two buffers, syncs, region events,
@@ -750,6 +750,205 @@ void TestAScrollIsAcceptedAndIsNotAnAppMessage() {
   Expect(rig.output.Count("app ") == 0);
 }
 
+// A list, node 7, of `rows` rows of 20 units in a box of 100 by 60.
+void AddList(Worker &worker, std::uint32_t rows) {
+  Apply(worker, app::NodeAdd{1, 7, 0, app::NodeKind::kList, 0, 0});
+  app::SetList list;
+  list.window = 1;
+  list.node = 7;
+  list.item.width = 100;
+  list.item.height = 60;
+  list.rows = rows;
+  list.row_height = 20;
+  Apply(worker, list);
+  Apply(worker, app::Commit{});
+}
+
+// Answers the ping that the worker sent last, when it has sent one since the
+// `answered` pings that were. The pings are the only deadline that is left
+// once nothing moves.
+void AnswerPing(Rig &rig, std::size_t &answered) {
+  std::size_t count = 0;
+  std::uint32_t last = 0;
+  for (const std::string &line : rig.output.Log()) {
+    if (line.starts_with("app ping ")) {
+      ++count;
+      last = static_cast<std::uint32_t>(std::stoul(line.substr(9)));
+    }
+  }
+  if (count > answered) {
+    Expect(rig.worker.OnApp(app::Pong{last}).has_value());
+    answered = count;
+  }
+}
+
+// A window with a list of a thousand rows, the pointer over it, and the core
+// holding neither buffer.
+void ScrollRig(Rig &rig) {
+  MakeWindow(rig.worker);
+  AddList(rig.worker, 1000);
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
+                                     worker::Button::kNone, 50 * 256, 30 * 256})
+             .has_value());
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+}
+
+// Covers: toolkit-demo R37, R38, R42: a `scroll` over a list moves it in the
+// next frame, and the rows it then wants are asked of the app.
+void TestAScrollOverAListIsShownInTheNextFrameAndAsksForTheRowsItWants() {
+  Rig rig;
+  ScrollRig(rig);
+  rig.output.ForgetLog();
+  const worker::Scroll finger{1, worker::ScrollSource::kFinger, 0, 200 * 256,
+                              false};
+  Expect(rig.worker.OnCore(finger).has_value());
+  Expect(rig.output.Count("core frame") == 1);
+  // 200 units down shows the rows 10 to 12: wanted from 7 to 15.
+  Expect(rig.output.Count("app rows-wanted 1 7 7-15") == 1);
+  // A scroll of a window the worker does not show is ignored.
+  worker::Scroll elsewhere = finger;
+  elsewhere.window = 9;
+  Expect(rig.worker.OnCore(elsewhere).has_value());
+  Expect(rig.output.Count("core frame") == 1);
+}
+
+// The core shows what it was sent and releases both buffers.
+void ReleaseBoth(Rig &rig) {
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+}
+
+// Moves the clock on by `microseconds`, releases the buffers and lets the
+// worker do what is due.
+void Tick(Rig &rig, std::int64_t microseconds) {
+  rig.output.Advance(microseconds);
+  ReleaseBoth(rig);
+  rig.worker.OnTime();
+}
+
+// Covers: toolkit-demo R40, R46: the worker wakes for each frame of a scroll's
+// ease, at the pace, and for the fade at the end of the hold, and then has no
+// deadline.
+void TestAWheelNotchGivesTheWorkerDeadlinesThroughTheEaseTheHoldAndTheFade() {
+  Rig rig;
+  ScrollRig(rig);
+  std::size_t answered = 0;
+  AnswerPing(rig, answered);
+  Expect(!rig.worker.NextDeadline().has_value());
+  const std::int64_t start = rig.output.Now();
+  Expect(rig.worker
+             .OnCore(
+                 worker::Scroll{1, worker::ScrollSource::kWheel, 0, 120, false})
+             .has_value());
+  AnswerPing(rig, answered);
+  // It eases: the next frame is due 16 ms after the one just made.
+  const auto easing = rig.worker.NextDeadline();
+  Expect(easing.has_value());
+  Expect(easing.value_or(0) <= start + 16000);
+  // Once it has ended and its last frame is shown, the hold: the next
+  // deadline is where the fade starts.
+  Tick(rig, 200000);
+  Tick(rig, 20000);
+  AnswerPing(rig, answered);
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(start + 160000 + 800000));
+  // At it the fade begins, frame by frame, until nothing is left.
+  Tick(rig, start + 960000 - rig.output.Now());
+  Expect(rig.worker.NextDeadline().has_value());
+  Tick(rig, 300000);
+  Tick(rig, 20000);
+  AnswerPing(rig, answered);
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
+// Covers: toolkit-demo R38: a list that goes takes its scroll's deadlines
+// with it.
+void TestARemovedListEndsItsScrollsDeadlines() {
+  Rig rig;
+  ScrollRig(rig);
+  std::size_t answered = 0;
+  AnswerPing(rig, answered);
+  Expect(rig.worker
+             .OnCore(
+                 worker::Scroll{1, worker::ScrollSource::kWheel, 0, 120, false})
+             .has_value());
+  AnswerPing(rig, answered);
+  Expect(rig.worker.NextDeadline().has_value());
+  Apply(rig.worker, app::NodeRemove{1, 7});
+  Apply(rig.worker, app::Commit{});
+  Tick(rig, 20000);
+  Tick(rig, 20000);
+  AnswerPing(rig, answered);
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
+// Covers: toolkit-demo R75: a press held in the track pages again at the
+// repeat times, which the worker wakes for.
+void TestAPressHeldInTheTrackPagesAgainWhenTheWorkerWakesForIt() {
+  Rig rig;
+  ScrollRig(rig);
+  std::size_t answered = 0;
+  AnswerPing(rig, answered);
+  const std::int64_t start = rig.output.Now();
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
+                                     worker::Button::kNone, 94 * 256, 50 * 256})
+             .has_value());
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
+                                     worker::Button::kLeft, 94 * 256, 50 * 256})
+             .has_value());
+  AnswerPing(rig, answered);
+  Tick(rig, 400000);
+  const std::size_t paged = rig.output.Count("core frame");
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(start + 500000));
+  Tick(rig, 100000);
+  Expect(rig.output.Count("core frame") > paged);
+  AnswerPing(rig, answered);
+  Expect(rig.worker.NextDeadline().has_value());
+  // The release ends the repeat.
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
+                                     worker::Button::kLeft, 94 * 256, 50 * 256})
+             .has_value());
+  Tick(rig, 50000);
+  Tick(rig, 2000000);
+  AnswerPing(rig, answered);
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
+// Covers: toolkit-demo R73, R74: a list that goes while its thumb is dragged
+// ends the drag and its deadlines.
+void TestARemovedListEndsItsDragAndItsDeadlines() {
+  Rig rig;
+  ScrollRig(rig);
+  std::size_t answered = 0;
+  AnswerPing(rig, answered);
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
+                                     worker::Button::kNone, 94 * 256, 10 * 256})
+             .has_value());
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
+                                     worker::Button::kLeft, 94 * 256, 10 * 256})
+             .has_value());
+  Apply(rig.worker, app::NodeRemove{1, 7});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
+                                     worker::Button::kNone, 94 * 256, 40 * 256})
+             .has_value());
+  Tick(rig, 20000);
+  Tick(rig, 20000);
+  AnswerPing(rig, answered);
+  Tick(rig, 3000000);
+  AnswerPing(rig, answered);
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
 void TypeInto(Rig &rig, const std::string &text) {
   Expect(rig.worker.OnCore(worker::Key{1, 0x61, text, true}).has_value());
   Expect(rig.worker.OnCore(worker::Key{1, 0x61, text, false}).has_value());
@@ -1284,6 +1483,11 @@ int main() {
   TestEnterOnTheFirstFieldIsSubmittedToTheApp();
   TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp();
   TestAScrollIsAcceptedAndIsNotAnAppMessage();
+  TestAScrollOverAListIsShownInTheNextFrameAndAsksForTheRowsItWants();
+  TestAWheelNotchGivesTheWorkerDeadlinesThroughTheEaseTheHoldAndTheFade();
+  TestARemovedListEndsItsScrollsDeadlines();
+  TestAPressHeldInTheTrackPagesAgainWhenTheWorkerWakesForIt();
+  TestARemovedListEndsItsDragAndItsDeadlines();
   TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame();
   TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater();
   TestASetFieldWithTheLatestSerialSetsTheTextAndAnOlderOneDoesNot();

@@ -126,6 +126,7 @@ class Worker {
   /// and sends the app the messages it gave.
   void SendSceneEvents(WindowId window, WindowScene &scene);
   void OnKey(const protocol::worker::Key &key);
+  void OnScroll(const protocol::worker::Scroll &scroll);
   void OnFocus(const protocol::worker::Focus &focus);
   void OnClose(const protocol::worker::Close &close);
   void ToApp(const protocol::app::FromWorker &message);

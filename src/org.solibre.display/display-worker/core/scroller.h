@@ -53,6 +53,13 @@ class Scroller {
   /// microseconds (R40).
   static constexpr std::int64_t kHold = 800'000;
 
+  /// A held press in the track pages again after this, and then at this
+  /// interval, in microseconds (R75); a page is the node's height less this
+  /// many units.
+  static constexpr std::int64_t kRepeatDelay = 500'000;
+  static constexpr std::int64_t kRepeatEvery = 100'000;
+  static constexpr double kPageLess = 48;
+
   /// The node's height and the content's, at `now`: the offset is held from 0
   /// to the content's height less the node's, and a motion under way carries
   /// on within the new range.
@@ -83,6 +90,39 @@ class Scroller {
 
   /// Stops a glide where it is at `now` (a press in the node, R39).
   void StopGlide(std::int64_t now);
+
+  /// Scrolls the content, at once, the least that shows the rectangle from
+  /// `top` to `bottom` (units from the content's top) in the node: not at all
+  /// when it shows; to its top when it is taller than the node. A motion
+  /// under way ends (R41).
+  void Reveal(double top, double bottom, std::int64_t now);
+
+  /// The pointer is over the scroll bar's band, or has left it (R72).
+  void SetBarOver(bool over, std::int64_t now);
+
+  /// A left press on the thumb, at `y` units below the node's top (R74): a
+  /// glide or an ease stops, and the point pressed stays under the pointer
+  /// as `DragTo` follows it until `EndDrag`.
+  void BeginDrag(double y, std::int64_t now);
+  void DragTo(double y, std::int64_t now);
+  void EndDrag(std::int64_t now);
+  [[nodiscard]] bool Dragging() const { return dragging_; }
+
+  /// A left press in the track at `y` units below the node's top (R75): a page
+  /// toward it, eased as a wheel notch is. Held 500 ms it pages again every
+  /// 100 ms (`OnTime`) until the thumb covers `y`, which `PageTo` moves, or
+  /// `EndPage`.
+  void BeginPage(double y, std::int64_t now);
+  void PageTo(double y);
+  void EndPage(std::int64_t now);
+
+  /// The time has come to `now`: a held press pages again if it is due.
+  void OnTime(std::int64_t now);
+
+  /// How much of the scroll bar shows at `now`, from 0 to 1: all of it while
+  /// the pointer is over it or a press holds, and for 800 ms after, then
+  /// fading out over `motion.fade` (R72).
+  [[nodiscard]] double BarOpacity(std::int64_t now) const;
 
   /// How much of the indicator shows at `now`, from 0 to 1: all of it while
   /// the content moves and for 800 ms after, then fading out over
@@ -139,6 +179,26 @@ class Scroller {
   /// A finger's lift: the glide it leaves, from the speed of its last 100 ms.
   void Lift(std::int64_t now);
 
+  /// Eases the content `units` further than it is going (R38, R75).
+  void EaseBy(double units, std::int64_t now);
+
+  /// A press on the bar ended at `now`.
+  void ReleaseBar(std::int64_t now);
+
+  /// How much of what last showed until `end` shows at `now`.
+  [[nodiscard]] double Fade(const std::optional<std::int64_t> &end,
+                            std::int64_t now) const;
+
+  /// Whether a press in the track at `page_y_` still has a page to make: the
+  /// thumb at the offset the content is going to does not cover it.
+  [[nodiscard]] bool WantsPage(std::int64_t now) const;
+
+  /// Pages once toward `page_y_`.
+  void PageOnce(std::int64_t now);
+
+  /// The offset the content is going to: an ease's target, or where it is.
+  [[nodiscard]] double Target(std::int64_t now) const;
+
   double node_ = 0;
   double content_ = 0;
   double offset_ = 0;
@@ -148,6 +208,19 @@ class Scroller {
   std::vector<Sample> samples_;
   /// When the content last moved or will stop moving.
   std::optional<std::int64_t> activity_end_;
+  /// The scroll bar: whether the pointer is over it, whether a press holds it
+  /// (a drag or a page), and when neither last held.
+  bool bar_over_ = false;
+  bool bar_held_ = false;
+  std::optional<std::int64_t> bar_end_;
+  /// A drag: whether it holds, and how far below the thumb's top the press
+  /// was.
+  bool dragging_ = false;
+  double grab_ = 0;
+  /// A held press in the track: where the pointer is, and when it pages next.
+  bool paging_ = false;
+  double page_y_ = 0;
+  std::int64_t page_due_ = 0;
 };
 
 }  // namespace solibre::display

@@ -163,8 +163,8 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
     OnPointer(*pointer);
   } else if (const auto *key = std::get_if<worker::Key>(&message)) {
     OnKey(*key);
-  } else if (std::holds_alternative<worker::Scroll>(message)) {
-    // Which node a scroll moves is the scene's to say (R38).
+  } else if (const auto *scroll = std::get_if<worker::Scroll>(&message)) {
+    OnScroll(*scroll);
   } else if (const auto *focus = std::get_if<worker::Focus>(&message)) {
     OnFocus(*focus);
   } else if (const auto *close = std::get_if<worker::Close>(&message)) {
@@ -223,6 +223,16 @@ void Worker::OnKey(const worker::Key &key) {
   if (!taken && !app_gone_) {
     ToApp(app::Key{key.window, key.keysym, key.text, key.pressed});
   }
+}
+
+// The window's scene says which node a scroll moves (R38).
+void Worker::OnScroll(const worker::Scroll &scroll) {
+  const auto found = shown_.find(scroll.window);
+  if (found == shown_.end()) {
+    return;
+  }
+  found->second.scene.OnScroll(scroll, output_->Now());
+  Flush();
 }
 
 void Worker::OnFocus(const worker::Focus &focus) {
@@ -523,9 +533,10 @@ std::optional<std::int64_t> Worker::NextDeadline() {
     std::optional<std::int64_t> due;
     if (shown.scene.Animating(now)) {
       due = shown.buffers.ReadyAt();
-    } else if (const auto blink = shown.scene.NextBlink(now)) {
-      // The caret changes then, and no sooner than the pace allows.
-      due = std::max(*blink, shown.buffers.ReadyAt());
+    } else if (const auto next = shown.scene.NextDeadline(now)) {
+      // The caret changes or an indicator fades then, and no sooner than the
+      // pace allows.
+      due = std::max(*next, shown.buffers.ReadyAt());
     }
     if (due) {
       deadline = deadline ? std::min(*deadline, *due) : *due;
@@ -537,6 +548,9 @@ std::optional<std::int64_t> Worker::NextDeadline() {
 void Worker::OnTime() {
   if (pings_.OnTime(output_->Now())) {
     Announce(worker::NotResponding{});
+  }
+  for (auto &entry : shown_) {
+    entry.second.scene.OnTime(output_->Now());
   }
   Flush();
   EndEvent();

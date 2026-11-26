@@ -1,5 +1,5 @@
 // Covers: scene-workers R25, R26, R27, R65; toolkit-demo R70, R20, R22, R24,
-// R28, R29, R33
+// R28, R29, R33, R40, R42, R72
 //
 // The worker's drawing against reference images: the test client's window as
 // its worker draws it, light and dark and at scale 1.5, boxes whose values
@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <variant>
@@ -79,7 +80,8 @@ class Drawing {
   [[nodiscard]] ResolvedFrame Resolved(
       const solibre::display::Tree &tree,
       const solibre::display::StatesOf *states = nullptr,
-      const solibre::display::FieldsOf *fields = nullptr) {
+      const solibre::display::FieldsOf *fields = nullptr,
+      const solibre::display::ScrollsOf *scrolls = nullptr) {
     const solibre::display::Layout layout = solibre::display::LayOut(
         tree,
         {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
@@ -87,7 +89,7 @@ class Drawing {
     ResolvedFrame frame;
     solibre::display::ResolveFrame(
         FrameInputs{&tree, &layout, &theme_, variant_, &layouter_, nullptr, 0,
-                    states, fields},
+                    states, fields, scrolls},
         frame);
     return frame;
   }
@@ -99,10 +101,11 @@ class Drawing {
   [[nodiscard]] Image Whole(
       const solibre::display::Tree &tree,
       const solibre::display::StatesOf *states = nullptr,
-      const solibre::display::FieldsOf *fields = nullptr) {
+      const solibre::display::FieldsOf *fields = nullptr,
+      const solibre::display::ScrollsOf *scrolls = nullptr) {
     const PixelRect size = solibre::display::BufferSize(tree, scale_);
     Image image(size.width, size.height, 0);
-    Render(Resolved(tree, states, fields), Region(size), image);
+    Render(Resolved(tree, states, fields, scrolls), Region(size), image);
     return image;
   }
 
@@ -375,6 +378,98 @@ void TestTheControlsCaseMatchesItsReference() {
   Expect(MatchesReference("controls", image));
 }
 
+// A list, node `node`, at (x, 16) of `width` by 288 with 100 rows of 32 units,
+// and the rows in `held` built as boxes holding their numbers.
+void AddList(SceneTrees &trees, std::uint32_t node, int x, int width,
+             const std::set<std::uint32_t> &held) {
+  Expect(trees.Apply(app::NodeAdd{1, node, 0, app::NodeKind::kList, 0, 0})
+             .has_value());
+  app::SetList list;
+  list.window = 1;
+  list.node = node;
+  list.item.x = x;
+  list.item.y = 16;
+  list.item.width = width;
+  list.item.height = 288;
+  list.container.fill = "card.fill";
+  list.container.border = "line";
+  list.container.border_width = 1;
+  list.container.radius = "card.radius";
+  list.rows = 100;
+  list.row_height = 32;
+  Expect(trees.Apply(list).has_value());
+  for (const std::uint32_t row : held) {
+    const std::uint32_t id = (node * 1000) + row;
+    Expect(trees.Apply(app::NodeAdd{1, id, node, app::NodeKind::kBox, row, 0})
+               .has_value());
+    app::SetBox box;
+    box.window = 1;
+    box.node = id;
+    box.container.fill = "list.row.fill";
+    Expect(trees.Apply(box).has_value());
+    Expect(
+        trees.Apply(app::NodeAdd{1, id + 500, id, app::NodeKind::kText, 0, 0})
+            .has_value());
+    app::SetText text;
+    text.window = 1;
+    text.node = id + 500;
+    text.item.x = 8;
+    text.item.y = 6;
+    text.text = "Row " + std::to_string(row);
+    text.font = "font.body";
+    text.colour = "text.body";
+    text.wrap = app::TextWrap::kNone;
+    Expect(trees.Apply(text).has_value());
+  }
+}
+
+// Covers: toolkit-demo R40, R42: a list scrolled to row 40 of 100 with rows 45
+// to 47 not built, which are drawn as placeholders, and its indicator.
+void TestTheListCaseMatchesItsReference() {
+  SceneTrees trees(1);
+  Expect(trees.Apply(app::CreateWindow{1, "list", 320, 320, 64, 64, false})
+             .has_value());
+  AddList(trees, 1, 16, 288, {40, 41, 42, 43, 44, 48});
+  (void)trees.Commit();
+  Drawing drawing(Variant::kLight, 1);
+  const solibre::display::ScrollsOf scrolls =
+      [](std::uint32_t node) -> std::optional<solibre::display::ScrollShown> {
+    if (node != 1) {
+      return std::nullopt;
+    }
+    return solibre::display::ScrollShown{40.0 * 32, 1, 0, false, false};
+  };
+  const Image image =
+      drawing.Whole(trees.Committed(1)->tree, nullptr, nullptr, &scrolls);
+  Expect(image.width == 320 && image.height == 320);
+  Expect(MatchesReference("list", image));
+}
+
+// Covers: toolkit-demo R72: three lists scrolled to row 40, each with its bar
+// shown, the thumb normal, hovered and pressed.
+void TestTheScrollBarCaseMatchesItsReference() {
+  SceneTrees trees(1);
+  Expect(trees.Apply(app::CreateWindow{1, "bar", 480, 320, 64, 64, false})
+             .has_value());
+  for (std::uint32_t i = 0; i < 3; ++i) {
+    AddList(trees, i + 1, 16 + (static_cast<int>(i) * 154), 144,
+            {40, 41, 42, 43, 44, 45, 46, 47, 48});
+  }
+  (void)trees.Commit();
+  Drawing drawing(Variant::kLight, 1);
+  const solibre::display::ScrollsOf scrolls =
+      [](std::uint32_t node) -> std::optional<solibre::display::ScrollShown> {
+    if (node < 1 || node > 3) {
+      return std::nullopt;
+    }
+    return solibre::display::ScrollShown{40.0 * 32, 0, 1, node == 2, node == 3};
+  };
+  const Image image =
+      drawing.Whole(trees.Committed(1)->tree, nullptr, nullptr, &scrolls);
+  Expect(image.width == 480 && image.height == 320);
+  Expect(MatchesReference("scroll-bar", image));
+}
+
 // A frame drawn from the damage of a commit is an offline match for a full
 // redraw of the same tree (R27): draws the first state whole, then each
 // change over it from its damage alone.
@@ -431,6 +526,8 @@ int main() {
   TestTheClientsWindowMatchesItsReferenceAtScaleOneAndAHalf();
   TestTheTokensCaseMatchesItsReference();
   TestTheControlsCaseMatchesItsReference();
+  TestTheListCaseMatchesItsReference();
+  TestTheScrollBarCaseMatchesItsReference();
   TestEveryDamageFrameOfTheClientMatchesAFullRedraw();
   TestEveryDamageFrameOfTheClientMatchesAFullRedrawAtScaleOneAndAHalf();
   return check_status();
