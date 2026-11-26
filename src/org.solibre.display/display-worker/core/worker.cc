@@ -123,7 +123,7 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
     return;
   }
   found->second.scene.OnPointer(pointer, output_->Now());
-  SendSceneEvents(found->second.scene);
+  SendSceneEvents(found->first, found->second.scene);
   Flush();
 }
 
@@ -181,10 +181,15 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
   return {};
 }
 
-void Worker::SendSceneEvents(WindowScene &scene) {
-  // The texts that edits made are written into the trees, and sent to the app
-  // as `edited`, by entry 5.7; until then they are dropped, so none piles up.
-  static_cast<void>(scene.TakeChanges());
+void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
+  // An edit's text is written into the trees, whose serial it takes, and sent
+  // to the app whole (R34).
+  for (const FieldChange &change : scene.TakeChanges()) {
+    const auto serial = trees_.ApplyEdit(window, change.node, change.text);
+    if (serial && !app_gone_) {
+      ToApp(app::Edited{window, change.node, *serial, change.text});
+    }
+  }
   for (const app::Region &event : scene.TakeEvents()) {
     if (!app_gone_) {
       ToApp(event);
@@ -201,8 +206,8 @@ void Worker::OnKey(const worker::Key &key) {
   const auto found = shown_.find(key.window);
   bool taken = false;
   if (found != shown_.end()) {
-    taken = found->second.scene.OnKey(key);
-    SendSceneEvents(found->second.scene);
+    taken = found->second.scene.OnKey(key, output_->Now());
+    SendSceneEvents(found->first, found->second.scene);
     Flush();
   }
   if (!taken && !app_gone_) {
@@ -213,8 +218,8 @@ void Worker::OnKey(const worker::Key &key) {
 void Worker::OnFocus(const worker::Focus &focus) {
   const auto found = shown_.find(focus.window);
   if (found != shown_.end()) {
-    found->second.scene.OnFocus(focus.focused);
-    SendSceneEvents(found->second.scene);
+    found->second.scene.OnFocus(focus.focused, output_->Now());
+    SendSceneEvents(found->first, found->second.scene);
     Flush();
   }
   if (!app_gone_) {
@@ -416,8 +421,10 @@ void Worker::Prepare(WindowId id, Shown &shown) {
   if (!shown.scene.WantsFrame(started)) {
     return;
   }
-  // A window that moves gets a frame every 16 ms at most (R46).
-  const bool moving = shown.scene.Animating(started);
+  // A window that moves, or whose caret blinks, gets a frame every 16 ms at
+  // most (R46).
+  const bool moving =
+      shown.scene.Animating(started) || shown.scene.CaretDue(started);
   if (moving && started < shown.buffers.ReadyAt()) {
     return;
   }
@@ -499,9 +506,18 @@ std::optional<std::int64_t> Worker::NextDeadline() {
   for (const auto &entry : shown_) {
     const Shown &shown = entry.second;
     // A window with no buffer to draw into waits for a release, not a time.
-    if (shown.scene.Animating(now) && shown.buffers.Pick()) {
-      const std::int64_t ready = shown.buffers.ReadyAt();
-      deadline = deadline ? std::min(*deadline, ready) : ready;
+    if (!shown.buffers.Pick()) {
+      continue;
+    }
+    std::optional<std::int64_t> due;
+    if (shown.scene.Animating(now)) {
+      due = shown.buffers.ReadyAt();
+    } else if (const auto blink = shown.scene.NextBlink(now)) {
+      // The caret changes then, and no sooner than the pace allows.
+      due = std::max(*blink, shown.buffers.ReadyAt());
+    }
+    if (due) {
+      deadline = deadline ? std::min(*deadline, *due) : *due;
     }
   }
   return deadline;

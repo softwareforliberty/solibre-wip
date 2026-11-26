@@ -52,6 +52,10 @@ inline constexpr std::size_t kFieldMaxBytes = 1024;
 /// R32's double press: within this many microseconds and units.
 inline constexpr std::int64_t kDoublePressMicroseconds = 500'000;
 inline constexpr double kDoublePressUnits = 4.0;
+/// R28's caret: shown for 500 ms and hidden for 500 ms in turn, and shown for
+/// good this long after the last event.
+inline constexpr std::int64_t kCaretHalfPeriod = 500'000;
+inline constexpr std::int64_t kCaretSettles = 10'000'000;
 
 /// Whether `text` is printable (display-core R23's rule): well-formed UTF-8
 /// with no code point below U+0020 and none from U+007F to U+009F, and not
@@ -101,6 +105,24 @@ class FieldEditor {
   /// selected.
   void TextChanged(const FieldView &view);
 
+  /// The field took the focus at `now` (microseconds), or its window took
+  /// keyboard focus: the caret starts shown (R28).
+  void TakeFocus(std::int64_t now);
+
+  /// A key or pointer event of the window at `now` (R28).
+  void Touch(std::int64_t now);
+
+  /// Whether the caret is shown at `now`: 500 ms shown and 500 ms hidden in
+  /// turn from the focus while the window has keyboard focus (`focused`),
+  /// and shown for good 10 seconds after the later of the last event and the
+  /// focus (R28).
+  [[nodiscard]] bool CaretShown(std::int64_t now, bool focused) const;
+
+  /// When the caret next changes, after `now`, while it blinks; nothing when
+  /// it does not (R46).
+  [[nodiscard]] std::optional<std::int64_t> NextBlink(std::int64_t now,
+                                                      bool focused) const;
+
   /// The caret, and the end of the selection that does not move, as bytes.
   [[nodiscard]] std::size_t Caret() const { return caret_; }
   [[nodiscard]] std::size_t Anchor() const { return anchor_; }
@@ -123,6 +145,10 @@ class FieldEditor {
   /// The last press, for a double press.
   std::optional<std::int64_t> press_time_;
   double press_x_ = 0;
+  /// When the field took the focus, and the later of that and the last key or
+  /// pointer event, in microseconds.
+  std::int64_t focus_time_ = 0;
+  std::int64_t event_time_ = 0;
 };
 
 }  // namespace solibre::display

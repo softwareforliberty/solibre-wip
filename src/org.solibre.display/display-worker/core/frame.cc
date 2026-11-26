@@ -407,7 +407,7 @@ class Resolver {
                       out.opacity);
       ResolveSelection(*shown.selection, text, origin.x, top, line, out);
     }
-    if (look_.states.focus) {
+    if (look_.states.focus && shown.caret_shown) {
       out.caret_colour = WithOpacity(
           ResolveColour(theme, inputs_->variant, "field.caret"), out.opacity);
       const int width = std::max(1, Saturate(scale_));

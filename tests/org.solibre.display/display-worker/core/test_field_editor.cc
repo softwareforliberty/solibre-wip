@@ -1,11 +1,11 @@
-// Covers: toolkit-demo R29, R30, R31, R32, R33
+// Covers: toolkit-demo R28, R29, R30, R31, R32, R33, R46
 //
 // A field's editor: the Field keys by graphemes and words in logical order,
 // Shift extending from where the selection began, a move without Shift
 // collapsing a selection, deletions, typed text refused past `max-length` and
 // 1,024 bytes, a caret that is always on a grapheme boundary, presses, drags
 // and double presses by the nearest boundary, and the sideways scroll that
-// moves the least it must.
+// moves the least it must, and the caret's blink.
 #include "core/field_editor.h"
 
 #include <cstddef>
@@ -38,6 +38,7 @@ using solibre::display::testing::RuleUnicode;
 using solibre::testing::Expect;
 
 constexpr std::int64_t kMs = 1000;
+constexpr std::int64_t kSecond = 1000 * kMs;
 
 // A field's text, laid out as the worker does with the test shaper, whose
 // glyph for each code point is 10 pixels wide, and its editor.
@@ -533,6 +534,87 @@ void TestPrintableTextAndCodePointsFollowDisplayCoresRule() {
   Expect(solibre::display::CodePoints("abc") == 3);
 }
 
+// Covers: toolkit-demo R28: shown 500 ms, hidden 500 ms, in turn, starting
+// shown when the field takes the focus.
+void TestTheCaretIsShownFirstThenBlinksEvery500Milliseconds() {
+  FieldEditor editor;
+  editor.TakeFocus(3 * kSecond);
+  Expect(editor.CaretShown(3 * kSecond, true));
+  Expect(editor.CaretShown(3 * kSecond + 499 * kMs, true));
+  Expect(!editor.CaretShown(3 * kSecond + 500 * kMs, true));
+  Expect(!editor.CaretShown(3 * kSecond + 999 * kMs, true));
+  Expect(editor.CaretShown(4 * kSecond, true));
+  Expect(!editor.CaretShown(4 * kSecond + 500 * kMs, true));
+  // Taking the focus again starts it shown again.
+  editor.TakeFocus(4 * kSecond + 600 * kMs);
+  Expect(editor.CaretShown(4 * kSecond + 600 * kMs, true));
+  Expect(!editor.CaretShown(5 * kSecond + 100 * kMs, true));
+}
+
+// Covers: toolkit-demo R28, spike-1 bug-reviewer 21: no caret in a window
+// without keyboard focus, and no deadline.
+void TestThereIsNoCaretAndNoDeadlineInAWindowWithoutKeyboardFocus() {
+  FieldEditor editor;
+  editor.TakeFocus(0);
+  Expect(!editor.CaretShown(0, false));
+  Expect(!editor.CaretShown(20 * kSecond, false));
+  Expect(!editor.NextBlink(0, false).has_value());
+}
+
+// Covers: toolkit-demo R28, R46: the deadline is the next change.
+void TestTheNextBlinkIsTheNextTimeTheCaretChanges() {
+  FieldEditor editor;
+  editor.TakeFocus(1 * kSecond);
+  Expect(editor.NextBlink(1 * kSecond, true) == 1 * kSecond + 500 * kMs);
+  Expect(editor.NextBlink(1 * kSecond + 499 * kMs, true) ==
+         1 * kSecond + 500 * kMs);
+  Expect(editor.NextBlink(1 * kSecond + 500 * kMs, true) == 2 * kSecond);
+  Expect(editor.NextBlink(1 * kSecond + 700 * kMs, true) == 2 * kSecond);
+}
+
+// Covers: toolkit-demo R28, R46: 10 seconds after the later of the last
+// event and the focus the caret stays shown, and nothing blinks.
+void TestTheCaretStaysShownForGoodTenSecondsAfterTheLastEvent() {
+  FieldEditor editor;
+  editor.TakeFocus(0);
+  editor.Touch(7 * kSecond + 700 * kMs);
+  // At 17.7 s the phase is hidden, yet the caret is shown for good.
+  Expect(!editor.CaretShown(17 * kSecond + 690 * kMs, true));
+  Expect(editor.CaretShown(17 * kSecond + 700 * kMs, true));
+  Expect(editor.CaretShown(40 * kSecond + 700 * kMs, true));
+  // The deadline stops at that moment, and there is none after it.
+  Expect(editor.NextBlink(17 * kSecond + 200 * kMs, true) ==
+         17 * kSecond + 500 * kMs);
+  Expect(editor.NextBlink(17 * kSecond + 500 * kMs, true) ==
+         17 * kSecond + 700 * kMs);
+  Expect(!editor.NextBlink(17 * kSecond + 700 * kMs, true).has_value());
+  Expect(!editor.NextBlink(60 * kSecond, true).has_value());
+}
+
+// Covers: toolkit-demo R28: the next event after that makes it blink again,
+// for another 10 seconds.
+void TestAnEventAfterTheCaretSettledMakesItBlinkAgain() {
+  FieldEditor editor;
+  editor.TakeFocus(0);
+  editor.Touch(20 * kSecond + 600 * kMs);
+  Expect(!editor.CaretShown(20 * kSecond + 600 * kMs, true));
+  Expect(editor.NextBlink(20 * kSecond + 600 * kMs, true) == 21 * kSecond);
+  Expect(!editor.CaretShown(30 * kSecond + 500 * kMs, true));
+  Expect(editor.CaretShown(30 * kSecond + 600 * kMs, true));
+  Expect(!editor.NextBlink(30 * kSecond + 600 * kMs, true).has_value());
+}
+
+// Covers: toolkit-demo R28: taking the focus is an event too.
+void TestTakingTheFocusLaterRestartsTheTenSeconds() {
+  FieldEditor editor;
+  editor.TakeFocus(0);
+  editor.TakeFocus(15 * kSecond);
+  Expect(!editor.CaretShown(24 * kSecond + 700 * kMs, true));
+  Expect(editor.NextBlink(24 * kSecond + 700 * kMs, true) == 25 * kSecond);
+  Expect(editor.CaretShown(25 * kSecond, true));
+  Expect(!editor.NextBlink(25 * kSecond, true).has_value());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -573,5 +655,11 @@ int main() {
   TestTheScrollMovesTheLeastThatKeepsTheCaretInsideTheBox();
   TestTheScrollNeverLeavesAGapWhenTheTextShrinksOrFits();
   TestPrintableTextAndCodePointsFollowDisplayCoresRule();
+  TestTheCaretIsShownFirstThenBlinksEvery500Milliseconds();
+  TestThereIsNoCaretAndNoDeadlineInAWindowWithoutKeyboardFocus();
+  TestTheNextBlinkIsTheNextTimeTheCaretChanges();
+  TestTheCaretStaysShownForGoodTenSecondsAfterTheLastEvent();
+  TestAnEventAfterTheCaretSettledMakesItBlinkAgain();
+  TestTakingTheFocusLaterRestartsTheTenSeconds();
   return check_status();
 }

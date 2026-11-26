@@ -830,6 +830,19 @@ void TestNoCaretWithoutTheFocusOrWithoutAnEditor() {
   Expect(Node(none.Resolved(), 1).caret.Empty());
 }
 
+// Covers: toolkit-demo R28: a caret in its hidden half is not in the frame,
+// and the selection still is.
+void TestACaretInItsHiddenHalfIsLeftOutOfTheFrame() {
+  Scene scene;
+  FieldShown shown;
+  shown.caret = 2;
+  shown.selection = std::pair<std::size_t, std::size_t>{1, 3};
+  shown.caret_shown = false;
+  const ResolvedFrame frame = FieldFrame(scene, shown);
+  Expect(Node(frame, 1).caret.Empty());
+  Expect(!Node(frame, 1).selection.empty());
+}
+
 void TestTheCaretOfAnEmptyFieldIsAtItsStartAndALineHigh() {
   Scene scene;
   scene.TextField("");
@@ -938,6 +951,7 @@ int main() {
   TestAFocusedFieldsCaretIsOneUnitWideAndALineHighAtTheBoundaryItFollows();
   TestTheCaretIsTwoPixelsWideAtScaleTwo();
   TestNoCaretWithoutTheFocusOrWithoutAnEditor();
+  TestACaretInItsHiddenHalfIsLeftOutOfTheFrame();
   TestTheCaretOfAnEmptyFieldIsAtItsStartAndALineHigh();
   TestASelectionIsDrawnBehindTheTextAsOneBoxAcrossItsGraphemes();
   TestASelectionShowsWithoutTheFocusButIsCutToTheFieldsBox();

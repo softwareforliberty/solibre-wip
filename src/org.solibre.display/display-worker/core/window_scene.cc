@@ -91,8 +91,7 @@ void WindowScene::EditField(const FieldEdit &edit, std::int64_t now) {
   if (layout == nullptr) {
     return;
   }
-  FieldEditor &editor =
-      editors_.try_emplace(edit.node, props->text.size()).first->second;
+  FieldEditor &editor = EditorOf(edit.node, *props);
   const FieldView view{props->text, layout, shown_.scale};
   std::optional<std::string> text;
   switch (edit.kind) {
@@ -110,6 +109,7 @@ void WindowScene::EditField(const FieldEdit &edit, std::int64_t now) {
       break;
   }
   if (text) {
+    editors_.at(edit.node).text = *text;
     changes_.push_back({edit.node, std::move(*text)});
   }
   stale_ = true;
@@ -131,17 +131,69 @@ void WindowScene::Apply(const Effects &effects, std::int64_t now) {
 void WindowScene::OnPointer(const protocol::worker::Pointer &event,
                             std::int64_t now) {
   Apply(interaction_.OnPointer(event, shown_), now);
+  NoteEvent(now, true);
 }
 
-bool WindowScene::OnKey(const protocol::worker::Key &key) {
+bool WindowScene::OnKey(const protocol::worker::Key &key, std::int64_t now) {
   const Effects effects =
       interaction_.OnKey(KeyInput{key.keysym, key.text, key.pressed}, shown_);
-  Apply(effects, 0);
+  Apply(effects, now);
+  NoteEvent(now, true);
   return effects.taken;
 }
 
-void WindowScene::OnFocus(bool focused) {
-  Apply(interaction_.OnFocus(focused, shown_), 0);
+void WindowScene::OnFocus(bool focused, std::int64_t now) {
+  Apply(interaction_.OnFocus(focused, shown_), now);
+  NoteEvent(now, true);
+}
+
+FieldEditor &WindowScene::EditorOf(NodeId id, const FieldProps &props) {
+  return editors_
+      .try_emplace(id, Editing{FieldEditor(props.text.size()), props.text})
+      .first->second.editor;
+}
+
+const FieldEditor *WindowScene::FocusedEditor() const {
+  const std::optional<NodeId> focused = interaction_.Focused();
+  if (!focused) {
+    return nullptr;
+  }
+  const auto found = editors_.find(*focused);
+  return found == editors_.end() ? nullptr : &found->second.editor;
+}
+
+void WindowScene::NoteEvent(std::int64_t now, bool event) {
+  std::optional<NodeId> field = interaction_.Focused();
+  const FieldProps *props = nullptr;
+  if (field) {
+    const Node *node = tree_->Find(*field);
+    props = node == nullptr ? nullptr : std::get_if<FieldProps>(&node->props);
+  }
+  if (props == nullptr) {
+    field.reset();
+  }
+  const bool keyboard = interaction_.KeyboardFocus();
+  if (field && keyboard && (field != blinking_ || !blinking_keyboard_)) {
+    EditorOf(*field, *props).TakeFocus(now);
+  } else if (field && event) {
+    EditorOf(*field, *props).Touch(now);
+  }
+  blinking_ = field;
+  blinking_keyboard_ = keyboard;
+}
+
+std::optional<std::int64_t> WindowScene::NextBlink(std::int64_t now) const {
+  const FieldEditor *editor = FocusedEditor();
+  if (editor == nullptr) {
+    return std::nullopt;
+  }
+  return editor->NextBlink(now, interaction_.KeyboardFocus());
+}
+
+bool WindowScene::CaretDue(std::int64_t now) const {
+  const FieldEditor *editor = FocusedEditor();
+  return editor != nullptr &&
+         editor->CaretShown(now, interaction_.KeyboardFocus()) != caret_drawn_;
 }
 
 std::vector<protocol::app::Submitted> WindowScene::TakeSubmitted() {
@@ -191,15 +243,32 @@ void WindowScene::OnCreate(std::int64_t now, const Styling &styling) {
   motion_.OnCreate(*tree_, now, {styling.theme, variant_});
 }
 
+void WindowScene::NoteSetTexts(const ChangedWindow &changed) {
+  for (const NodeChange &change : changed.nodes) {
+    const auto found = editors_.find(change.node);
+    if (!change.text || found == editors_.end()) {
+      continue;
+    }
+    const auto *props =
+        std::get_if<FieldProps>(&tree_->Find(change.node)->props);
+    if (props != nullptr && props->text != found->second.text) {
+      found->second.text = props->text;
+      found->second.set_by_app = true;
+    }
+  }
+}
+
 void WindowScene::OnCommit(const Tree &tree, const ChangedWindow &changed,
                            std::int64_t now, const Styling &styling) {
   tree_ = &tree;
   stale_ = true;
   interaction_.Retain([&tree](NodeId id) { return StateOf(tree, id); });
+  NoteEvent(now, false);
   std::erase_if(editors_, [&tree](const auto &entry) {
     const Node *node = tree.Find(entry.first);
     return node == nullptr || node->kind != protocol::app::NodeKind::kField;
   });
+  NoteSetTexts(changed);
   TrackRows();
   motion_.OnCommit(tree, changed, now, {styling.theme, variant_}, layout_);
 }
@@ -224,7 +293,7 @@ bool WindowScene::Animating(std::int64_t now) const {
 }
 
 bool WindowScene::WantsFrame(std::int64_t now) const {
-  return stale_ || Animating(now);
+  return stale_ || Animating(now) || CaretDue(now);
 }
 
 std::vector<EndedMotion> WindowScene::TakeEnded() {
@@ -233,7 +302,8 @@ std::vector<EndedMotion> WindowScene::TakeEnded() {
 
 std::optional<FieldShown> WindowScene::ShownField(NodeId id,
                                                   const TextLayout &layout,
-                                                  double inner, double scale) {
+                                                  double inner, double scale,
+                                                  std::int64_t now) {
   const Node *node = tree_->Find(id);
   const auto *props =
       node == nullptr ? nullptr : std::get_if<FieldProps>(&node->props);
@@ -241,20 +311,28 @@ std::optional<FieldShown> WindowScene::ShownField(NodeId id,
     return std::nullopt;
   }
   // The focused field has an editor to show its caret, at the end of its text.
-  if (interaction_.Focused() == id) {
-    editors_.try_emplace(id, props->text.size());
+  const bool focused = interaction_.Focused() == id;
+  if (focused) {
+    EditorOf(id, *props);
   }
   const auto found = editors_.find(id);
   if (found == editors_.end()) {
     return std::nullopt;
   }
-  FieldEditor &editor = found->second;
+  FieldEditor &editor = found->second.editor;
   const FieldView view{props->text, &layout, scale};
+  if (std::exchange(found->second.set_by_app, false)) {
+    editor.TextChanged(view);
+  }
   editor.Settle(view);
   FieldShown shown;
   shown.scroll = editor.Scroll(view, inner);
   shown.caret = editor.Caret();
   shown.selection = editor.Selection();
+  shown.caret_shown = editor.CaretShown(now, interaction_.KeyboardFocus());
+  if (focused) {
+    caret_drawn_ = shown.caret_shown;
+  }
   return shown;
 }
 
@@ -264,10 +342,11 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
     return interaction_.States(node);
   };
   const double scale = styling.text->Scale();
-  const FieldsOf fields = [this, scale](NodeId id, const TextLayout &layout,
-                                        double inner) {
-    return ShownField(id, layout, inner, scale);
-  };
+  const FieldsOf fields =
+      [this, scale, now](NodeId id, const TextLayout &layout, double inner) {
+        return ShownField(id, layout, inner, scale, now);
+      };
+  caret_drawn_ = false;
   ResolveFrame(FrameInputs{tree_, &layout_, styling.theme, variant_,
                            styling.text, &motion_, now, &states, &fields},
                next_);
@@ -283,6 +362,7 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
   // A first focus that waited for the first frame is given now, and shown by
   // the next.
   Apply(interaction_.OnFrame(shown_), now);
+  NoteEvent(now, false);
   return damage;
 }
 

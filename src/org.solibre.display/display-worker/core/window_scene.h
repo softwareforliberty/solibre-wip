@@ -56,12 +56,20 @@ class WindowScene {
   /// shown.
   void OnPointer(const protocol::worker::Pointer &event, std::int64_t now);
 
-  /// A key of the window (R23, R25, R26). Whether it is taken, so that it
-  /// does not go to the app, nor do its repeats and its release.
-  [[nodiscard]] bool OnKey(const protocol::worker::Key &key);
+  /// A key of the window at `now` (R23, R25, R26). Whether it is taken, so
+  /// that it does not go to the app, nor do its repeats and its release.
+  [[nodiscard]] bool OnKey(const protocol::worker::Key &key, std::int64_t now);
 
-  /// The window gained or lost keyboard focus (R23, R25).
-  void OnFocus(bool focused);
+  /// The window gained or lost keyboard focus at `now` (R23, R25).
+  void OnFocus(bool focused, std::int64_t now);
+
+  /// When the focused field's caret next changes while it blinks, after
+  /// `now`; nothing when it does not (R28, R46).
+  [[nodiscard]] std::optional<std::int64_t> NextBlink(std::int64_t now) const;
+
+  /// Whether the focused field's caret is in a half other than the one the
+  /// last frame drew, so a frame is due (R28, R46).
+  [[nodiscard]] bool CaretDue(std::int64_t now) const;
 
   /// The messages for the app that events gave since the last call.
   [[nodiscard]] std::vector<protocol::app::Region> TakeEvents();
@@ -134,6 +142,12 @@ class WindowScene {
   bool stale_ = true;
   /// Whether the last frame had something moving.
   bool animating_ = false;
+  /// The field that had the focus, and whether its window had keyboard focus,
+  /// when the caret last started.
+  std::optional<NodeId> blinking_;
+  bool blinking_keyboard_ = false;
+  /// Whether the last frame drew the focused field's caret.
+  bool caret_drawn_ = false;
   /// Keeps what an event of `interaction_` asked of the scene, at `now`.
   void Apply(const Effects &effects, std::int64_t now);
 
@@ -141,8 +155,24 @@ class WindowScene {
   /// and the width its text has, at the scale.
   [[nodiscard]] std::optional<FieldShown> ShownField(NodeId id,
                                                      const TextLayout &layout,
-                                                     double inner,
-                                                     double scale);
+                                                     double inner, double scale,
+                                                     std::int64_t now);
+
+  /// The focused field's editor, once it has one.
+  [[nodiscard]] const FieldEditor *FocusedEditor() const;
+
+  /// The editor of field `id` with text `props`, made when it has none: its
+  /// caret at the end of the text.
+  FieldEditor &EditorOf(NodeId id, const FieldProps &props);
+
+  /// A key or pointer event at `now`, and the focus it may have moved: the
+  /// field that took the focus, or the window's keyboard focus, starts its
+  /// caret shown (R28).
+  void NoteEvent(std::int64_t now, bool event);
+
+  /// The fields whose text the commit changed: a text the app set that
+  /// differs from the scene's puts the caret at its end at the next frame.
+  void NoteSetTexts(const ChangedWindow &changed);
 
   /// Makes one edit through the field's editor.
   void EditField(const FieldEdit &edit, std::int64_t now);
@@ -150,8 +180,19 @@ class WindowScene {
   Interaction interaction_;
   std::vector<protocol::app::Region> events_;
   std::vector<protocol::app::Submitted> submitted_;
-  /// One editor for each field that has been edited or pressed, by its node.
-  std::map<NodeId, FieldEditor> editors_;
+  /// A field's editor, the text the scene last saw of the field, and whether
+  /// the app set a different text since the last frame (R35).
+  // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+  // A plain record that the scene alone reads.
+  struct Editing {
+    FieldEditor editor;
+    std::string text;
+    bool set_by_app = false;
+  };
+  // NOLINTEND(misc-non-private-member-variables-in-classes)
+  /// One editor for each field that has been edited, pressed or focused, by
+  /// its node.
+  std::map<NodeId, Editing> editors_;
   std::vector<FieldChange> changes_;
   /// One tracker for each list of the tree, by the list's node.
   std::map<NodeId, RowsTracker> rows_;

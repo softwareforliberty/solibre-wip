@@ -1,5 +1,5 @@
 // Covers: toolkit-demo R11, R46, R8, R20, R22, R23, R24, R25, R26, R28, R29,
-// R30, R31, R32, R33, R43
+// R30, R31, R32, R33, R34, R35, R43, R46
 //
 // One window's live model: it lays its committed tree out and resolves it
 // into the frame that is drawn, only when its tree, its size, its variant or
@@ -126,7 +126,7 @@ class Rig {
   // A field of `width` by 20 at (x, y) that holds `text` and takes ten code
   // points.
   void Field(std::uint32_t node, int x, int y, const std::string &text = "",
-             int width = 30) {
+             int width = 30, std::uint32_t seen = 0) {
     if (!added_.contains(node)) {
       Expect(trees_.Apply(app::NodeAdd{1, node, 0, app::NodeKind::kField, 0, 0})
                  .has_value());
@@ -140,6 +140,7 @@ class Rig {
     field.item.width = width;
     field.item.height = 20;
     field.text = text;
+    field.seen = seen;
     field.max_length = 10;
     field.enabled = true;
     Expect(trees_.Apply(field).has_value());
@@ -660,9 +661,10 @@ constexpr std::uint32_t kTab = 0xff09;
 constexpr std::uint32_t kSpace = 0x20;
 constexpr std::uint32_t kReturn = 0xff0d;
 
-bool Key(Rig &rig, std::uint32_t keysym, bool pressed = true) {
+bool Key(Rig &rig, std::uint32_t keysym, bool pressed = true,
+         std::int64_t now = kNow) {
   return rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, keysym, "", pressed});
+      solibre::display::protocol::worker::Key{1, keysym, "", pressed}, now);
 }
 
 void Pointer(Rig &rig, solibre::display::protocol::worker::PointerKind kind,
@@ -679,7 +681,7 @@ void TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing() {
   rig.Field(6, 50, 10);
   rig.Commit();
   (void)rig.Frame();
-  rig.Scene().OnFocus(true);
+  rig.Scene().OnFocus(true, kNow);
   Expect(rig.Scene().WantsFrame(kNow));
   (void)rig.Frame();
   // The first field took the focus with the window's.
@@ -689,7 +691,7 @@ void TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing() {
   (void)rig.Frame();
   Expect(!Resolved(rig, 5).ring.Empty());
   Expect(Resolved(rig, 6).ring.Empty());
-  rig.Scene().OnFocus(false);
+  rig.Scene().OnFocus(false, kNow);
   (void)rig.Frame();
   Expect(Resolved(rig, 5).ring.Empty());
 }
@@ -700,7 +702,7 @@ void TestAFocusedControlThatIsRemovedLeavesNoFocusUntilTab() {
   rig.Button(7, 50, 10);
   rig.Commit();
   (void)rig.Frame();
-  rig.Scene().OnFocus(true);
+  rig.Scene().OnFocus(true, kNow);
   Expect(Key(rig, kTab));
   (void)rig.Frame();
   Expect(!Resolved(rig, 5).ring.Empty());
@@ -718,7 +720,7 @@ void TestADisabledFocusedButtonLosesTheFocus() {
   rig.Button(5, 10, 10);
   rig.Commit();
   (void)rig.Frame();
-  rig.Scene().OnFocus(true);
+  rig.Scene().OnFocus(true, kNow);
   Expect(Key(rig, kTab));
   (void)rig.Frame();
   rig.Button(5, 10, 10, false);
@@ -732,7 +734,7 @@ void TestSpaceOnAFocusedButtonGivesTheAppItsRegionEventsAndIsTaken() {
   rig.Button(5, 10, 10);
   rig.Commit();
   (void)rig.Frame();
-  rig.Scene().OnFocus(true);
+  rig.Scene().OnFocus(true, kNow);
   Expect(Key(rig, kTab));
   Expect(Key(rig, kSpace));
   Expect(rig.Scene().TakeEvents().size() == 1);
@@ -746,7 +748,7 @@ void TestEnterOnAFocusedFieldIsSubmittedAndTaken() {
   rig.Field(6, 50, 10);
   rig.Commit();
   (void)rig.Frame();
-  rig.Scene().OnFocus(true);
+  rig.Scene().OnFocus(true, kNow);
   Expect(Key(rig, kReturn));
   const auto submitted = rig.Scene().TakeSubmitted();
   Expect(submitted.size() == 1);
@@ -783,9 +785,10 @@ constexpr std::uint32_t kLeft = 0xff51;
 constexpr std::uint32_t kControlLeft = 0xffe3;
 constexpr std::uint32_t kLowerA = 0x61;
 
-bool Type(Rig &rig, std::uint32_t keysym, const std::string &text) {
+bool Type(Rig &rig, std::uint32_t keysym, const std::string &text,
+          std::int64_t now = kNow) {
   return rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, keysym, text, true});
+      solibre::display::protocol::worker::Key{1, keysym, text, true}, now);
 }
 
 // A window whose field 6, "hello" in a box of 100, is focused, and the frame
@@ -794,7 +797,7 @@ void FocusedField(Rig &rig) {
   rig.Field(6, 10, 10, "hello", 100);
   rig.Commit();
   (void)rig.Frame();
-  rig.Scene().OnFocus(true);
+  rig.Scene().OnFocus(true, kNow);
   (void)rig.Frame();
 }
 
@@ -814,7 +817,7 @@ void TestTextRefusedForItsLengthChangesNothingButIsStillTaken() {
   rig.Field(6, 10, 10, "abcdefghij", 100);
   rig.Commit();
   (void)rig.Frame();
-  rig.Scene().OnFocus(true);
+  rig.Scene().OnFocus(true, kNow);
   Expect(Type(rig, kLowerA, "x"));
   Expect(rig.Scene().TakeChanges().empty());
 }
@@ -836,7 +839,7 @@ void TestShiftAndControlAndSelectAllMakeASelectionTheFrameShows() {
   FocusedField(rig);
   Expect(Resolved(rig, 6).selection.empty());
   (void)rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, kControlLeft, "", true});
+      solibre::display::protocol::worker::Key{1, kControlLeft, "", true}, kNow);
   Expect(Type(rig, kLowerA, "\x01"));
   (void)rig.Frame();
   Expect(Resolved(rig, 6).selection.size() == 1);
@@ -896,12 +899,164 @@ void TestTheTextScrollsSoTheCaretStaysInsideTheBox() {
   rig.Field(6, 10, 10, "abcdefgh", 50);
   rig.Commit();
   (void)rig.Frame();
-  rig.Scene().OnFocus(true);
+  rig.Scene().OnFocus(true, kNow);
   (void)rig.Frame();
   // Eight letters of 10 pixels in a box of 50: the caret at the end is at the
   // box's right edge, which it stays inside.
   Expect(Resolved(rig, 6).caret.x == 59);
   Expect(Resolved(rig, 6).text_origin.x == 10 - 30);
+}
+
+constexpr std::int64_t kSecond = 1000 * kMs;
+
+// Covers: toolkit-demo R28, R46: the caret is shown, then hidden, in turn; a
+// frame is wanted only when it changes, at the deadline `NextBlink` gives.
+void TestTheFocusedFieldsCaretBlinksAndOnlyAChangeWantsAFrame() {
+  Rig rig;
+  FocusedField(rig);
+  Expect(!Resolved(rig, 6).caret.Empty());
+  Expect(!rig.Scene().WantsFrame(kNow + 100 * kMs));
+  Expect(rig.Scene().NextBlink(kNow) == kNow + 500 * kMs);
+  Expect(!rig.Scene().WantsFrame(kNow + 499 * kMs));
+  Expect(rig.Scene().WantsFrame(kNow + 500 * kMs));
+  Expect(!rig.Frame(kNow + 500 * kMs).Empty());
+  Expect(Resolved(rig, 6).caret.Empty());
+  Expect(!rig.Scene().WantsFrame(kNow + 900 * kMs));
+  Expect(rig.Scene().NextBlink(kNow + 500 * kMs) == kNow + 1000 * kMs);
+  Expect(rig.Scene().WantsFrame(kNow + 1000 * kMs));
+  (void)rig.Frame(kNow + 1000 * kMs);
+  Expect(!Resolved(rig, 6).caret.Empty());
+}
+
+// Covers: toolkit-demo R28, R46: with no keyboard focus there is no caret and
+// no deadline, and taking it again shows the caret.
+void TestAWindowWithoutKeyboardFocusShowsNoCaretAndHasNoDeadline() {
+  Rig rig;
+  FocusedField(rig);
+  rig.Scene().OnFocus(false, kNow + 200 * kMs);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Resolved(rig, 6).caret.Empty());
+  Expect(!rig.Scene().NextBlink(kNow + 200 * kMs).has_value());
+  Expect(!rig.Scene().WantsFrame(kNow + 5 * kSecond));
+  // Taken again while the phase would be hidden: shown, from that time.
+  rig.Scene().OnFocus(true, kNow + 700 * kMs);
+  (void)rig.Frame(kNow + 700 * kMs);
+  Expect(!Resolved(rig, 6).caret.Empty());
+  Expect(rig.Scene().NextBlink(kNow + 700 * kMs) == kNow + 1200 * kMs);
+}
+
+// Covers: toolkit-demo R28: a field that takes the focus by Tab starts shown.
+void TestAFieldThatTakesTheFocusByTabStartsShown() {
+  Rig rig;
+  rig.Button(5, 10, 40);
+  rig.Field(6, 10, 10, "hello", 100);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().OnFocus(true, kNow);
+  (void)rig.Frame();
+  Expect(Key(rig, kTab, true, kNow + 100 * kMs));
+  Expect(Key(rig, kTab, true, kNow + 5 * kSecond + 700 * kMs));
+  (void)rig.Frame(kNow + 5 * kSecond + 700 * kMs);
+  Expect(!Resolved(rig, 6).caret.Empty());
+  Expect(rig.Scene().NextBlink(kNow + 5 * kSecond + 700 * kMs) ==
+         kNow + 6 * kSecond + 200 * kMs);
+}
+
+// Covers: toolkit-demo R28, R46: ten seconds after the last key the caret is
+// shown for good, even where the phase is hidden, and the deadline ends.
+void TestTheCaretIsShownForGoodTenSecondsAfterTheLastKey() {
+  Rig rig;
+  FocusedField(rig);
+  Expect(Type(rig, kLeft, "", kNow + 7 * kSecond + 700 * kMs));
+  (void)rig.Frame(kNow + 7 * kSecond + 700 * kMs);
+  const std::int64_t settles = kNow + 17 * kSecond + 700 * kMs;
+  (void)rig.Frame(settles - 100 * kMs);
+  Expect(Resolved(rig, 6).caret.Empty());
+  Expect(rig.Scene().NextBlink(settles - 100 * kMs) == settles);
+  Expect(rig.Scene().WantsFrame(settles));
+  (void)rig.Frame(settles);
+  Expect(!Resolved(rig, 6).caret.Empty());
+  Expect(!rig.Scene().NextBlink(settles).has_value());
+  Expect(!rig.Scene().WantsFrame(settles + 100 * kSecond));
+  // The next event makes it blink again.
+  Pointer(rig, solibre::display::protocol::worker::PointerKind::kMotion, 20, 15,
+          settles + 50 * kSecond + 600 * kMs);
+  Expect(rig.Scene().NextBlink(settles + 50 * kSecond + 600 * kMs).has_value());
+}
+
+// What the worker does with an edit: writes its text into the tree.
+void ApplyChanges(Rig &rig) {
+  for (const auto &change : rig.Scene().TakeChanges()) {
+    Expect(rig.Trees().ApplyEdit(1, change.node, change.text).has_value());
+  }
+}
+
+// Covers: toolkit-demo R34: the next edit reads the text the last one wrote,
+// the caret stays after what was typed and the edit is shown in the next frame.
+void TestAnEditWrittenIntoTheTreeIsShownAndTheNextEditBuildsOnIt() {
+  Rig rig;
+  FocusedField(rig);
+  Expect(Type(rig, kLeft, ""));
+  Expect(Type(rig, kLowerA, "X"));
+  Expect(rig.Scene().WantsFrame(kNow));
+  ApplyChanges(rig);
+  (void)rig.Frame();
+  // "hellXo": the caret after the X.
+  Expect(Resolved(rig, 6).caret.x == 10 + 50);
+  Expect(Type(rig, kLowerA, "Y"));
+  const auto changes = rig.Scene().TakeChanges();
+  Expect(changes.size() == 1);
+  Expect(changes.at(0).text == "hellXYo");
+}
+
+// Covers: toolkit-demo R35, spike-1 bug-reviewer 16: text the app sets that
+// differs puts the caret at the end and clears the selection.
+void TestTextTheAppSetsThatDiffersPutsTheCaretAtItsEndAndClearsTheSelection() {
+  Rig rig;
+  FocusedField(rig);
+  Expect(Type(rig, kLeft, ""));
+  (void)rig.Scene().OnKey(
+      solibre::display::protocol::worker::Key{1, kControlLeft, "", true}, kNow);
+  Expect(Type(rig, kLowerA, "\x01"));
+  (void)rig.Frame();
+  Expect(Resolved(rig, 6).selection.size() == 1);
+  rig.Field(6, 10, 10, "hi", 100);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(Resolved(rig, 6).selection.empty());
+  Expect(Resolved(rig, 6).caret.x == 10 + 20);
+}
+
+// Covers: toolkit-demo R35: a commit that keeps the text, whatever else it
+// changes, keeps the caret.
+void TestACommitThatKeepsTheFieldsTextKeepsItsCaret() {
+  Rig rig;
+  FocusedField(rig);
+  Expect(Type(rig, kLeft, ""));
+  rig.Field(6, 10, 10, "hello", 80);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(Resolved(rig, 6).caret.x == 10 + 40);
+}
+
+// Covers: toolkit-demo R35: the app echoing the text of an edit changes
+// nothing, and amending it with the edit's serial moves the caret to the end.
+void TestTheAppEchoingAnEditsTextKeepsTheCaretAndAmendingItMovesTheCaret() {
+  Rig rig;
+  FocusedField(rig);
+  Expect(Type(rig, kLeft, ""));
+  Expect(Type(rig, kLowerA, "X"));
+  ApplyChanges(rig);
+  (void)rig.Frame();
+  Expect(Type(rig, kLeft, ""));
+  rig.Field(6, 10, 10, "hellXo", 100, 1);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(Resolved(rig, 6).caret.x == 10 + 40);
+  rig.Field(6, 10, 10, "hellZZ", 100, 1);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(Resolved(rig, 6).caret.x == 10 + 60);
 }
 
 }  // namespace
@@ -944,5 +1099,13 @@ int main() {
   TestASecondQuickPressSelectsTheWordUnderIt();
   TestAFieldThatIsRemovedLosesItsEditorAndStartsAtTheEndAgain();
   TestTheTextScrollsSoTheCaretStaysInsideTheBox();
+  TestTheFocusedFieldsCaretBlinksAndOnlyAChangeWantsAFrame();
+  TestAWindowWithoutKeyboardFocusShowsNoCaretAndHasNoDeadline();
+  TestAFieldThatTakesTheFocusByTabStartsShown();
+  TestTheCaretIsShownForGoodTenSecondsAfterTheLastKey();
+  TestAnEditWrittenIntoTheTreeIsShownAndTheNextEditBuildsOnIt();
+  TestTextTheAppSetsThatDiffersPutsTheCaretAtItsEndAndClearsTheSelection();
+  TestACommitThatKeepsTheFieldsTextKeepsItsCaret();
+  TestTheAppEchoingAnEditsTextKeepsTheCaretAndAmendingItMovesTheCaret();
   return check_status();
 }

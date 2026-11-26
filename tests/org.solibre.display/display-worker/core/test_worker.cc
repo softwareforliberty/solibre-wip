@@ -1,4 +1,5 @@
-// Covers: scene-workers R21, R23, R26, R29, R30, R31, R33
+// Covers: scene-workers R21, R23, R26, R29, R30, R31, R33; toolkit-demo R34,
+// R35
 //
 // The worker against a fake port: the handshake, the order of `window`,
 // `buffer` and `frame`, damage and the two buffers, syncs, region events,
@@ -731,7 +732,135 @@ void TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp() {
   Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", false}).has_value());
   Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", true}).has_value());
   Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", false}).has_value());
-  Expect(AppLog(rig).empty());
+  Expect(rig.output.Count("app key") == 0);
+  Expect(rig.output.Count("app edited") == 1);
+}
+
+void TypeInto(Rig &rig, const std::string &text) {
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, text, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, text, false}).has_value());
+}
+
+// Covers: toolkit-demo R34: each edit is sent with the field's whole text and
+// the edit's serial, and shown in the next frame without the app.
+void TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  rig.output.ForgetLog();
+  TypeInto(rig, "a");
+  Expect(rig.output.Count("app edited 1 7 serial 1 a") == 1);
+  Expect(rig.output.Count("core frame") == 1);
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+  TypeInto(rig, "b");
+  Expect(rig.output.Count("app edited 1 7 serial 2 ab") == 1);
+  Expect(rig.output.Count("core frame") == 2);
+}
+
+// Covers: toolkit-demo R34: while the app's connection is full the newest
+// edit of a field is kept and sent once it can take it.
+void TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  rig.output.SetAppRoom(0);
+  rig.output.ForgetLog();
+  TypeInto(rig, "a");
+  TypeInto(rig, "b");
+  Expect(rig.output.Count("app edited") == 0);
+  Expect(rig.worker.WantsAppWritable());
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app edited") == 1);
+  Expect(rig.output.Count("app edited 1 7 serial 2 ab") == 1);
+}
+
+void SetFieldText(Rig &rig, const std::string &text, std::uint32_t seen) {
+  app::SetField field;
+  field.window = 1;
+  field.node = 7;
+  field.item.x = 40;
+  field.item.y = 40;
+  field.item.width = 30;
+  field.item.height = 20;
+  field.max_length = 10;
+  field.enabled = true;
+  field.text = text;
+  field.seen = seen;
+  Apply(rig.worker, field);
+  Apply(rig.worker, app::Commit{});
+}
+
+// Covers: toolkit-demo R35: a `set-field` with the latest serial sets the
+// text, with an older one it is ignored, and one with a newer serial is the
+// app's mistake.
+void TestASetFieldWithTheLatestSerialSetsTheTextAndAnOlderOneDoesNot() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  TypeInto(rig, "a");
+  SetFieldText(rig, "zzz", 0);
+  TypeInto(rig, "b");
+  Expect(rig.output.Count("app edited 1 7 serial 2 ab") == 1);
+  SetFieldText(rig, "xy", 2);
+  rig.output.ForgetLog();
+  TypeInto(rig, "c");
+  // The caret went to the end of the text the app set.
+  Expect(rig.output.Count("app edited 1 7 serial 3 xyc") == 1);
+  app::SetField later;
+  later.window = 1;
+  later.node = 7;
+  later.seen = 9;
+  later.max_length = 10;
+  Expect(!rig.worker.OnApp(later).has_value());
+}
+
+// Covers: toolkit-demo R28, R46: a focused field's caret changes every 500 ms,
+// which is the worker's one deadline then, and a frame is made only at it.
+void TestAFocusedFieldsCaretBlinksOnTheWorkersDeadline() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(!rig.worker.NextDeadline().has_value());
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  const std::int64_t focused = rig.output.Now();
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(focused + 500000));
+  const std::size_t frames = rig.output.Count("core frame");
+  rig.output.Advance(499999);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core frame") == frames);
+  rig.output.Advance(1);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core frame") == frames + 1);
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(focused + 1000000));
+  // Without keyboard focus there is no caret and no deadline.
+  Expect(rig.worker.OnCore(worker::Focus{1, false}).has_value());
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  // Only the ping's 5 seconds are left, which the focus message made due.
+  Expect(rig.worker.NextDeadline().value_or(0) >= rig.output.Now() + 4000000);
+}
+
+// Covers: toolkit-demo R28, R46: a blink waits for a buffer the core
+// released, as a moving window does.
+void TestABlinkingWindowWithBothBuffersHeldWaitsForARelease() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  rig.output.Advance(500000);
+  rig.worker.OnTime();
+  // Both buffers are held now: no blink deadline, no spinning; the ping's 5
+  // seconds, which the focus message made due, are the only timer.
+  Expect(rig.worker.NextDeadline().value_or(0) >= rig.output.Now() + 4000000);
+  const std::size_t frames = rig.output.Count("core frame");
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.output.Count("core frame") == frames);
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(rig.output.Now() + 500000));
 }
 
 void TestLosingKeyboardFocusWithAButtonKeyHeldReleasesTheButtonFirst() {
@@ -1082,6 +1211,11 @@ int main() {
   TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo();
   TestEnterOnTheFirstFieldIsSubmittedToTheApp();
   TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp();
+  TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame();
+  TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater();
+  TestASetFieldWithTheLatestSerialSetsTheTextAndAnOlderOneDoesNot();
+  TestAFocusedFieldsCaretBlinksOnTheWorkersDeadline();
+  TestABlinkingWindowWithBothBuffersHeldWaitsForARelease();
   TestLosingKeyboardFocusWithAButtonKeyHeldReleasesTheButtonFirst();
   TestAKeyForAWindowItDoesNotHaveGoesToTheAppAsBefore();
   TestARejectedSceneMessageIsTheAppsProblem();

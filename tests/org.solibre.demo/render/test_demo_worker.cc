@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R48, R53, R56, R58, R70
+// Covers: toolkit-demo R30, R34, R35, R48, R53, R56, R58, R70
 //
 // The demo over the whole scene worker: the toolkit's sends go to a `Worker`
 // over the real Unicode edge and the shipped fonts, and what the worker sends
@@ -175,6 +175,13 @@ class Loopback final : public detail::Platform,
     for (;;) {
       detail::Received received;
       received.messages = stage_->Output().TakeToApp();
+      // The worker wrote each edit into its trees; the mirror does the same.
+      for (const app::FromWorker &message : received.messages) {
+        if (const auto *edited = std::get_if<app::Edited>(&message)) {
+          Expect(mirror_.ApplyEdit(edited->window, edited->node, edited->text)
+                     .has_value());
+        }
+      }
       if (!received.messages.empty()) {
         return received;
       }
@@ -479,6 +486,50 @@ void TestTheDemosBoxesAreThoseTheSmokeTestClicks() {
   Expect(held == wanted);
 }
 
+void Type(Stage &stage, std::uint32_t keysym, const std::string &text) {
+  Expect(stage.Core()
+             .OnCore(worker_if::Key{kWindow, keysym, text, true})
+             .has_value());
+  Expect(stage.Core()
+             .OnCore(worker_if::Key{kWindow, keysym, text, false})
+             .has_value());
+}
+
+// The text the worker's scene holds in the field.
+std::string TextOf(const Loopback &loop, std::uint32_t field) {
+  const auto *props = std::get_if<solibre::display::FieldProps>(
+      &loop.Mirror().Committed(kWindow)->tree.Find(field)->props);
+  Expect(props != nullptr);
+  return props == nullptr ? std::string() : props->text;
+}
+
+// Covers: toolkit-demo R34, R35: the three edits reach the app, which answers
+// each with the digits it holds; the answers to the first two are older than
+// the field's latest edit and are ignored, so only the last, `1`, is left.
+void TestTypingLettersAndADigitInTheDigitsFieldLeavesTheDigit() {
+  Joined joined(1);
+  Stage &stage = joined.stage;
+  joined.loop->Then([&joined, &stage] {
+    const std::uint32_t digits = FieldNode(*joined.loop, "Digits only");
+    const solibre::display::RectF box =
+        BoxOf(DemoLayout(joined, {560, 640}), digits);
+    Expect(stage.Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
+    Expect(stage.Core()
+               .OnCore(At(worker_if::PointerKind::kPress, box))
+               .has_value());
+    Expect(stage.Core()
+               .OnCore(At(worker_if::PointerKind::kRelease, box))
+               .has_value());
+    Type(stage, 0x61, "a");
+    Type(stage, 0x62, "b");
+    Type(stage, 0x31, "1");
+  });
+  Expect(joined.Run() == 1);
+  Expect(joined.loop->Rejected().empty());
+  const std::uint32_t digits = FieldNode(*joined.loop, "Digits only");
+  Expect(TextOf(*joined.loop, digits) == "1");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -487,5 +538,6 @@ int main() {
   TestTheWorkerWantsTheRowsTheListShowsAndTheDemoBuildsThem();
   TestAClickOnFreezeMarksTheAppNotRespondingAndThenResponding();
   TestTheDemosBoxesAreThoseTheSmokeTestClicks();
+  TestTypingLettersAndADigitInTheDigitsFieldLeavesTheDigit();
   return check_status();
 }

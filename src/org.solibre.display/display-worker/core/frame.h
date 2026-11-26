@@ -113,6 +113,8 @@ struct FieldShown {
   double scroll = 0;
   std::size_t caret = 0;
   std::optional<std::pair<std::size_t, std::size_t>> selection;
+  /// Whether the caret is in its shown half (R28).
+  bool caret_shown = true;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
