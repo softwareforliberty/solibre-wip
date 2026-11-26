@@ -805,6 +805,21 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_worker-core/test_text_layout := $(call joined_sources,\
         src/$(DISPLAY_BUNDLE)/display-worker/core,text_layout.cc \
         text_paragraph.cc)
+    # The toolkit's public API tests each hold the widgets of one part of it:
+    # the core files they call have tests of their own, named for them.
+    TEST_SUBJECT_toolkit-api/test_structure := $(call joined_sources, \
+        src/$(TOOLKIT_BUNDLE)/api,scroll_view.cc list.cc progress_bar.cc \
+        image.cc)
+    TEST_SUBJECT_toolkit-api/test_text := $(call joined_sources, \
+        src/$(TOOLKIT_BUNDLE)/api,label.cc button.cc text_field.cc)
+    TEST_SUBJECT_toolkit-api/test_container := $(call joined_sources, \
+        src/$(TOOLKIT_BUNDLE)/api,container.cc box.cc column.cc row.cc)
+    TEST_SUBJECT_toolkit-api/test_application := $(call joined_sources, \
+        src/$(TOOLKIT_BUNDLE)/api,application.cc window.cc)
+    TEST_SUBJECT_toolkit-api/test_widget := \
+        src/$(TOOLKIT_BUNDLE)/api/widget.cc,src/$(TOOLKIT_BUNDLE)/core/looks.cc
+    TEST_SUBJECT_demo-render/test_demo_window := \
+        src/$(DEMO_BUNDLE)/demo_window.cc
     TEST_SUBJECT_toolkit-sys/test_socket_platform := $(call joined_sources,\
         src/$(TOOLKIT_BUNDLE)/sys,socket_platform.cc event_fd_waker.cc \
         steady_clock.cc)
