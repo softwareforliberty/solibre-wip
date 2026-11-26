@@ -172,7 +172,7 @@ void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
   // A window is drawn into two buffers sent as descriptors, and a frame.
   SendTo(app.peer.Get(), app::Hello{2, 2});
   SendTo(app.peer.Get(), app::Join{3});
-  SendTo(app.peer.Get(), app::CreateWindow{1, "t", 100, 80, 64, 64, false});
+  SendTo(app.peer.Get(), app::CreateWindow{1, "t", 100, 80, 64, 64, true});
   // Text that needs every fallback face (Arabic, Hebrew, Thai, an emoji) is
   // laid out and drawn under the filter: the faces are sized, shaped and
   // masked after the sandbox is entered.
@@ -196,6 +196,14 @@ void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
 
   // A variant redraws the window in full.
   SendTo(to_core, worker::Variant{worker::ThemeVariant::kDark});
+  Expect(Await<worker::Frame>(to_core));
+
+  // A resize makes new buffers, new memfds, under the filter, and a frame of
+  // the new size.
+  SendTo(to_core, worker::Resize{1, 120, 90});
+  Expect(Await<worker::Resized>(to_core));
+  Expect(Await<worker::Buffer>(to_core));
+  Expect(Await<worker::Buffer>(to_core));
   Expect(Await<worker::Frame>(to_core));
 
   // The core is lost and a new one connects: its theme is at another scale,

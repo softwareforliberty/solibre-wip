@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "app_outbox.h"
 #include "app_session.h"
@@ -90,6 +91,10 @@ class Worker {
     /// The microseconds the frame waiting took to resolve, which its
     /// `draw-time` counts (R8).
     std::int64_t resolve_cost = 0;
+    /// The window's content box in units: its creation size until the core
+    /// resizes it (R47).
+    int width = 0;
+    int height = 0;
   };
   // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -118,6 +123,9 @@ class Worker {
   void AnnounceBuffer(BufferId buffer, WindowId window);
   bool MakeBuffers(WindowId id, Shown &shown);
   void DropBuffers(const Shown &shown);
+  void DropAll(const std::vector<BufferId> &buffers);
+  /// The size of the window's buffers in device pixels.
+  [[nodiscard]] PixelRect DeviceSize(const Shown &shown) const;
   void Remove(WindowId id);
   void OnPointer(const protocol::worker::Pointer &pointer);
   /// Tells the core the cursor shape under the pointer, if it changed.
@@ -127,6 +135,13 @@ class Worker {
   void SendSceneEvents(WindowId window, WindowScene &scene);
   void OnKey(const protocol::worker::Key &key);
   void OnScroll(const protocol::worker::Scroll &scroll);
+  /// The core resized a window (R47): it is laid out at the new size with
+  /// buffers of it, the core told `resized` and then the buffers and a frame,
+  /// the app `resized`.
+  void OnResize(const protocol::worker::Resize &resize);
+  /// The core released a buffer: of a window's slots, or one retired at a
+  /// resize, which is closed now.
+  void OnRelease(BufferId buffer);
   void OnFocus(const protocol::worker::Focus &focus);
   void OnClose(const protocol::worker::Close &close);
   void ToApp(const protocol::app::FromWorker &message);

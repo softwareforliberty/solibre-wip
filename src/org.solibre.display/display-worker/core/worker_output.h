@@ -29,7 +29,7 @@ using ToCoreMessage =
                  protocol::worker::Window, protocol::worker::WindowGone,
                  protocol::worker::Frame, protocol::worker::AppGone,
                  protocol::worker::NotResponding, protocol::worker::Responding,
-                 protocol::worker::Cursor>;
+                 protocol::worker::Cursor, protocol::worker::Resized>;
 
 class WorkerOutput {
  public:

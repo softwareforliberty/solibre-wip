@@ -1,4 +1,4 @@
-// Covers: scene-workers R26, R33
+// Covers: scene-workers R26, R33; toolkit-demo R47, Limits
 //
 // A window's two buffer slots: which are free to draw into, what each must
 // redraw, and what the core's `release` and a lost channel do.
@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <vector>
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
@@ -15,6 +16,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::BufferId;
 using solibre::display::PixelRect;
 using solibre::display::Region;
 using solibre::display::WindowBuffers;
@@ -131,10 +133,66 @@ void TestAMovingWindowsFramesAreHeldSixteenMillisecondsApart() {
   Expect(buffers.ReadyAt() == 5032000);
 }
 
+// Covers: toolkit-demo Limits: a resize gives the slots a new size, wholly
+// damaged and with no buffer, and the buffers the core does not hold are given
+// back to be closed at once.
+void TestAResizeGivesBackTheReleasedBuffersAndEmptiesTheSlots() {
+  WindowBuffers buffers = Ready();
+  buffers.Held(1);
+  const PixelRect bigger{0, 0, 150, 90};
+  const std::vector<BufferId> closed = buffers.Resize(bigger);
+  Expect(closed == std::vector<BufferId>{11});
+  Expect(buffers.Size() == bigger);
+  Expect(buffers.IdOf(0) == 0 && buffers.IdOf(1) == 0);
+  Expect(!buffers.Pick().has_value());
+  buffers.Give(0, 21);
+  Expect(buffers.DamageOf(0).Covers(bigger));
+  Expect(buffers.Pick() == std::optional<std::size_t>(0));
+}
+
+// Covers: toolkit-demo Limits: a buffer the core holds is retired, and closed
+// when the core releases it.
+void TestARetiredBufferIsClosedWhenTheCoreReleasesIt() {
+  WindowBuffers buffers = Ready();
+  buffers.Held(1);
+  static_cast<void>(buffers.Resize(PixelRect{0, 0, 150, 90}));
+  Expect(buffers.Retiring() == std::vector<BufferId>{12});
+  Expect(!buffers.Release(12));
+  Expect(buffers.Closed(12));
+  Expect(!buffers.Closed(12));
+  Expect(buffers.Retiring().empty());
+  Expect(!buffers.Closed(99));
+}
+
+// Covers: toolkit-demo Limits: all of a window's buffers are closed when the
+// core's channel ends or the window goes.
+void TestAChannelsEndGivesBackTheRetiringBuffersToo() {
+  WindowBuffers buffers = Ready();
+  buffers.Held(0);
+  buffers.Held(1);
+  static_cast<void>(buffers.Resize(PixelRect{0, 0, 150, 90}));
+  Expect(buffers.Retiring().size() == 2);
+  const std::vector<BufferId> closed = buffers.ReleaseAll();
+  Expect(closed == (std::vector<BufferId>{11, 12}));
+  Expect(buffers.Retiring().empty());
+}
+
+// Covers: toolkit-demo R46: a window's pace is kept through a resize.
+void TestAResizeKeepsTheFramePace() {
+  WindowBuffers buffers(PixelRect{0, 0, 10, 10});
+  buffers.Paced(5000000);
+  static_cast<void>(buffers.Resize(PixelRect{0, 0, 20, 20}));
+  Expect(buffers.ReadyAt() == 5016000);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAResizeGivesBackTheReleasedBuffersAndEmptiesTheSlots();
+  TestARetiredBufferIsClosedWhenTheCoreReleasesIt();
+  TestAChannelsEndGivesBackTheRetiringBuffersToo();
+  TestAResizeKeepsTheFramePace();
   TestASlotWithNoBufferIsNeverPicked();
   TestEachSlotKeepsItsBuffersId();
   TestANewBufferIsWhollyDamagedAndReleased();

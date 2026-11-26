@@ -163,7 +163,16 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (const auto *window = std::get_if<worker::Window>(&message)) {
       return "window " + std::to_string(window->window) + " \"" +
              window->title + "\" " + std::to_string(window->width) + "x" +
-             std::to_string(window->height);
+             std::to_string(window->height) +
+             (window->resizable
+                  ? " min " + std::to_string(window->min_width) + "x" +
+                        std::to_string(window->min_height) + " resizable"
+                  : "");
+    }
+    if (const auto *resized = std::get_if<worker::Resized>(&message)) {
+      return "resized " + std::to_string(resized->window) + " " +
+             std::to_string(resized->width) + "x" +
+             std::to_string(resized->height);
     }
     if (const auto *gone = std::get_if<worker::WindowGone>(&message)) {
       return "window-gone " + std::to_string(gone->window);

@@ -1,7 +1,10 @@
 #include "window_buffers.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include "drawing/geometry.h"
 
@@ -45,10 +48,33 @@ bool WindowBuffers::Release(BufferId id) {
   return false;
 }
 
-void WindowBuffers::ReleaseAll() {
+std::vector<BufferId> WindowBuffers::ReleaseAll() {
   for (Slot &slot : slots_) {
     slot.held = false;
   }
+  return std::exchange(retiring_, {});
+}
+
+std::vector<BufferId> WindowBuffers::Resize(const PixelRect &size) {
+  std::vector<BufferId> closed;
+  for (Slot &slot : slots_) {
+    if (slot.id != 0) {
+      (slot.held ? retiring_ : closed).push_back(slot.id);
+    }
+    slot = Slot{};
+  }
+  size_ = size;
+  damage_ = DamageTracker(kSlots, size);
+  return closed;
+}
+
+bool WindowBuffers::Closed(BufferId id) {
+  const auto found = std::ranges::find(retiring_, id);
+  if (found == retiring_.end()) {
+    return false;
+  }
+  retiring_.erase(found);
+  return true;
 }
 
 }  // namespace solibre::display

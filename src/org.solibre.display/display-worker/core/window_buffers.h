@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include "drawing/damage.h"
 #include "drawing/geometry.h"
@@ -64,8 +65,23 @@ class WindowBuffers {
   /// The core released the buffer `id`; whether a slot had it held.
   bool Release(BufferId id);
 
-  /// Every buffer is released (the core's channel ended, R33).
-  void ReleaseAll();
+  /// Every buffer is released (the core's channel ended, R33). The retiring
+  /// ones, which the core held, are given back to be closed.
+  std::vector<BufferId> ReleaseAll();
+
+  /// The window is now `size` (R47): the slots lose their buffers and are
+  /// wholly damaged. The buffers the core did not hold are given back, to be
+  /// closed at once; the held ones retire until the core releases them.
+  std::vector<BufferId> Resize(const PixelRect &size);
+
+  /// The buffers of the old size that the core still holds.
+  [[nodiscard]] const std::vector<BufferId> &Retiring() const {
+    return retiring_;
+  }
+
+  /// The core released a retiring buffer: whether it was one, which the owner
+  /// then closes.
+  bool Closed(BufferId id);
 
  private:
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -80,6 +96,7 @@ class WindowBuffers {
 
   PixelRect size_;
   std::array<Slot, kSlots> slots_;
+  std::vector<BufferId> retiring_;
   DamageTracker damage_;
   std::uint64_t frames_ = 0;
   std::int64_t paced_ = 0;

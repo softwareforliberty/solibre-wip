@@ -1,5 +1,5 @@
 // Covers: scene-workers R21, R23, R26, R29, R30, R31, R33; toolkit-demo R34,
-// R35, R37, R38, R40, R42, R73, R74, R75
+// R35, R37, R38, R40, R42, R47, R49, R73, R74, R75, Limits
 //
 // The worker against a fake port: the handshake, the order of `window`,
 // `buffer` and `frame`, damage and the two buffers, syncs, region events,
@@ -611,6 +611,133 @@ void TestANotRespondingMarkDuringANewChannelsHandshakeIsToldAfterIt() {
   Expect(rig.output.Count("core") == 0);
   Handshake(rig.worker, false);
   Expect(rig.output.Count("core not-responding") == 1);
+}
+
+// A window of 100 by 80 that the core may resize, at least 64 by 64.
+void MakeResizableWindow(Worker &worker, std::uint32_t id = 1) {
+  Apply(worker, app::CreateWindow{id, "t", 100, 80, 64, 64, true});
+  Apply(worker, app::Commit{});
+}
+
+// Covers: toolkit-demo R47: `window` tells the core the minimum and whether
+// the window may be resized.
+void TestTheWindowMessageCarriesTheMinimumAndResizable() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  Expect(rig.output.Index("core window 1 \"t\" 100x80 min 64x64 resizable") ==
+         0);
+}
+
+// Covers: toolkit-demo R47: a `resize` is answered by `resized`, the buffers of
+// the new size and a frame of one, in that order.
+void TestAResizeIsAnsweredByResizedThenNewBuffersThenAFrame() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  const FakeWorkerOutput &out = rig.output;
+  Expect(out.Index("core resized 1 150x90") < out.Index("make 3 150x90"));
+  Expect(out.Index("buffer 3 for 1") < out.Index("buffer 4 for 1"));
+  Expect(out.Index("buffer 4 for 1") < out.Index("core frame"));
+  Expect(out.Count("core frame 1 buffer 3 [0,0 150x90]") == 1);
+  Expect(out.Count("app resized 1 150x90") == 1);
+}
+
+// Covers: toolkit-demo Limits: an old buffer the core released is closed at
+// once, one it holds when it releases it.
+void TestOldBuffersAreClosedWhenReleasedAndHeldOnesWhenTheCoreReleasesThem() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  // Buffer 2 was the core's to hold never; buffer 1 holds the first frame.
+  Expect(rig.output.Count("drop 2") == 1);
+  Expect(rig.output.Count("drop 1") == 0);
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.output.Count("drop 1") == 1);
+  // The new-size buffer the core releases is kept for the next frame.
+  Expect(rig.worker.OnCore(worker::Release{3}).has_value());
+  Expect(rig.output.Count("drop 3") == 0);
+}
+
+// Covers: toolkit-demo Limits: all of a window's buffers are closed when it
+// goes, those of the old size the core still holds among them.
+void TestAWindowGoneWhileItsOldBufferIsHeldClosesEveryBuffer() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Close{1}).has_value());
+  Apply(rig.worker, app::DestroyWindow{1});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("drop 1") == 1);
+  Expect(rig.output.Count("drop 3") == 1);
+  Expect(rig.output.Count("drop 4") == 1);
+}
+
+// Covers: toolkit-demo R49: an app that takes no message still has its window
+// resized and laid out again, and its `resized` is kept for it.
+void TestASilentAppsWindowStillResizesAndItsResizedIsKept() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  rig.output.ForgetLog();
+  rig.output.SetAppRoom(0);
+  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  Expect(rig.output.Count("core resized 1 150x90") == 1);
+  Expect(rig.output.Count("core frame 1 buffer 3 [0,0 150x90]") == 1);
+  Expect(rig.output.Count("app resized") == 0);
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app resized 1 150x90") == 1);
+}
+
+// Covers: toolkit-demo R47: the worker lays out and draws at the new size.
+void TestAResizeLaysTheTreeOutAtTheNewSize() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  Expect(rig.output.Count("draw 3 commands") == 1);
+  Expect(rig.output.Count("draw 3 commands 2 area 13500") == 1);
+}
+
+// A resize of a window the worker does not have is ignored.
+void TestAResizeOfAWindowItDoesNotHaveIsIgnored() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Resize{2, 150, 90}).has_value());
+  Expect(rig.output.Log().empty());
+}
+
+// Covers: toolkit-demo R47: a new core channel is told the window at the size
+// it has been resized to, with its buffers at that size.
+void TestANewCoreChannelIsToldTheResizedWindowAtItsSize() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false);
+  Expect(rig.output.Count("core window 1 \"t\" 150x90 min 64x64 resizable") ==
+         1);
+  Expect(rig.output.Count("core frame 1 buffer 3 [0,0 150x90]") +
+             rig.output.Count("core frame 1 buffer 4 [0,0 150x90]") ==
+         1);
+}
+
+void TestANewCoreChannelDropsTheOldBuffersTheOldChannelHeld() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false);
+  Expect(rig.output.Count("drop 1") == 1);
 }
 
 void TestAPointerEventForAWindowItDoesNotHaveIsIgnored() {
@@ -1442,6 +1569,15 @@ void TestAListThatHoldsNoRowsAsksTheAppForThemBeforeThePing() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheWindowMessageCarriesTheMinimumAndResizable();
+  TestAResizeIsAnsweredByResizedThenNewBuffersThenAFrame();
+  TestOldBuffersAreClosedWhenReleasedAndHeldOnesWhenTheCoreReleasesThem();
+  TestAWindowGoneWhileItsOldBufferIsHeldClosesEveryBuffer();
+  TestASilentAppsWindowStillResizesAndItsResizedIsKept();
+  TestAResizeLaysTheTreeOutAtTheNewSize();
+  TestAResizeOfAWindowItDoesNotHaveIsIgnored();
+  TestANewCoreChannelIsToldTheResizedWindowAtItsSize();
+  TestANewCoreChannelDropsTheOldBuffersTheOldChannelHeld();
   TestAWorkerStartsWithItsHelloToTheCore();
   TestAWorkerKeepsTheTextPortItWasGiven();
   TestTheFirstHandshakeUsesTheThemeAndGreetsTheAppWithItsSession();

@@ -23,6 +23,7 @@
 #include "../display-core/pixel_leases.h"
 #include "../drawing/fixtures.h"
 #include "../text/font_files.h"
+#include "display-core/core/cursors.h"
 #include "display-core/core/decorations.h"
 #include "display-core/core/scene.h"
 #include "display-core/core/session.h"
@@ -44,6 +45,7 @@ using solibre::display::ButtonState;
 using solibre::display::Colour;
 using solibre::display::ColourRole;
 using solibre::display::CpuRenderer;
+using solibre::display::CursorShape;
 using solibre::display::DrawCursor;
 using solibre::display::DrawDecorations;
 using solibre::display::DrawGlyphs;
@@ -1081,6 +1083,42 @@ void TestTheDecorationsCaseMatchesItsReference() {
   CHECK(MatchesReference("decorations", Draw(list, 512, 320)));
 }
 
+// toolkit-demo R70's `decorations 2` case: 640 by 400, a window whose app is
+// not responding (its title bar in the unresponsive fill, its content live and
+// with no overlay, its title saying so) and each resize cursor: the horizontal,
+// the vertical and the two diagonal two-headed arrows, over the desktop.
+void TestTheDecorationsTwoCaseMatchesItsReference() {
+  const Theme source = ShippedTheme();
+  const ResolvedTheme theme = Resolve(source, Variant::kLight);
+  MemoryFonts files = MemoryFonts::Vendored(source);
+  auto fonts = Fonts::Load(source, 1, files);
+  CHECK(fonts.has_value());
+  if (!fonts) {
+    return;
+  }
+  DrawList list;
+  list.emplace_back(FillRect{{0, 0, 640, 400},
+                             theme.At(ColourRole::kDesktopBackground),
+                             std::nullopt});
+  Window window;
+  window.title = "Notes";
+  window.content = {32, 64, 360, 240};
+  list.emplace_back(FillRect{{32, 64, 360, 240},
+                             theme.At(ColourRole::kWindowBackground),
+                             std::nullopt});
+  DrawDecorations(list, window, true, false, true, theme, *fonts, 1);
+  const std::array<std::pair<CursorShape, PointF>, 4> cursors = {{
+      {CursorShape::kHorizontal, {480, 100}},
+      {CursorShape::kVertical, {560, 100}},
+      {CursorShape::kDiagonalDown, {480, 200}},
+      {CursorShape::kDiagonalUp, {560, 200}},
+  }};
+  for (const auto &[shape, at] : cursors) {
+    DrawCursor(list, at, 1, theme, shape);
+  }
+  CHECK(MatchesReference("decorations-2", Draw(list, 640, 400)));
+}
+
 bool IsWhole(const RectF &box) {
   return box.x == std::floor(box.x) && box.y == std::floor(box.y) &&
          box.width == std::floor(box.width) &&
@@ -1446,6 +1484,7 @@ int main() {
   TestTheScaleOneAndAHalfCaseMatchesItsReference();
   TestTheSceneCasesMatchTheirReferences();
   TestTheDecorationsCaseMatchesItsReference();
+  TestTheDecorationsTwoCaseMatchesItsReference();
   TestTheCompositeCaseMatchesItsReference();
   TestTheSmokeTestsBoxesAreTheLayoutsAtScaleOne();
   TestATypedCharacterFromDamageMatchesAFullRedraw();

@@ -18,6 +18,7 @@
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
+#include "layout.h"
 #include "motion.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -48,9 +49,17 @@ std::uint32_t DrawTime(std::int64_t started, std::int64_t finished) {
 
 worker::Hello OurHello() { return {worker::kMinVersion, worker::kMaxVersion}; }
 
-// The core's view of a window: its title and its size in units.
-worker::Window Described(WindowId id, const Window &window) {
-  return {id, window.title, window.tree.Width(), window.tree.Height()};
+// The core's view of a window: its title, its size in units as it is now, its
+// minimum and whether it may be resized.
+worker::Window Described(WindowId id, const Window &window, int width,
+                         int height) {
+  return {id,
+          window.title,
+          width,
+          height,
+          window.min_width,
+          window.min_height,
+          window.resizable};
 }
 
 }  // namespace
@@ -172,10 +181,10 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
   } else if (const auto *sync = std::get_if<worker::Sync>(&message)) {
     sync_ = sync->serial;
     Flush();
+  } else if (const auto *resize = std::get_if<worker::Resize>(&message)) {
+    OnResize(*resize);
   } else if (const auto *release = std::get_if<worker::Release>(&message)) {
-    for (auto &entry : shown_) {
-      entry.second.buffers.Release(release->buffer);
-    }
+    OnRelease(release->buffer);
     Flush();
   } else {
     return Problem("unexpected message");
@@ -232,6 +241,38 @@ void Worker::OnScroll(const worker::Scroll &scroll) {
     return;
   }
   found->second.scene.OnScroll(scroll, output_->Now());
+  Flush();
+}
+
+void Worker::OnRelease(BufferId buffer) {
+  for (auto &entry : shown_) {
+    if (!entry.second.buffers.Release(buffer) &&
+        entry.second.buffers.Closed(buffer)) {
+      output_->DropBuffer(buffer);
+    }
+  }
+}
+
+void Worker::OnResize(const worker::Resize &resize) {
+  const auto found = shown_.find(resize.window);
+  if (found == shown_.end()) {
+    return;
+  }
+  Shown &shown = found->second;
+  shown.width = resize.width;
+  shown.height = resize.height;
+  shown.scene.Resize(SizeD{static_cast<double>(resize.width),
+                           static_cast<double>(resize.height)});
+  // The buffers the core does not hold are closed at once, the others when it
+  // releases them.
+  DropAll(shown.buffers.Resize(DeviceSize(shown)));
+  Announce(worker::Resized{resize.window, resize.width, resize.height});
+  if (MakeBuffers(resize.window, shown)) {
+    shown.dirty = true;
+  }
+  if (!app_gone_) {
+    ToApp(app::Resized{resize.window, resize.width, resize.height});
+  }
   Flush();
 }
 
@@ -389,12 +430,19 @@ bool Worker::MakeBuffers(WindowId id, Shown &shown) {
   return true;
 }
 
+PixelRect Worker::DeviceSize(const Shown &shown) const {
+  return {0, 0, DevicePixels(shown.width, scale_),
+          DevicePixels(shown.height, scale_)};
+}
+
 void Worker::Show(WindowId id, const Window &window) {
-  Announce(Described(id, window));
+  Announce(Described(id, window, window.tree.Width(), window.tree.Height()));
   Shown &shown =
       shown_
-          .emplace(id, Shown{WindowScene(id, window.tree),
-                             WindowBuffers(BufferSize(window.tree, scale_))})
+          .emplace(id,
+                   Shown{WindowScene(id, window.tree),
+                         WindowBuffers(BufferSize(window.tree, scale_)), false,
+                         0, window.tree.Width(), window.tree.Height()})
           .first->second;
   shown.scene.SetVariant(variant_);
   shown.scene.OnCreate(output_->Now(), Styled());
@@ -403,12 +451,20 @@ void Worker::Show(WindowId id, const Window &window) {
   }
 }
 
+void Worker::DropAll(const std::vector<BufferId> &buffers) {
+  for (const BufferId buffer : buffers) {
+    output_->DropBuffer(buffer);
+  }
+}
+
+// Closes every buffer of the window: its slots' and those a resize retired.
 void Worker::DropBuffers(const Shown &shown) {
   for (std::size_t slot = 0; slot < WindowBuffers::kSlots; ++slot) {
     if (shown.buffers.IdOf(slot) != 0) {
       output_->DropBuffer(shown.buffers.IdOf(slot));
     }
   }
+  DropAll(shown.buffers.Retiring());
 }
 
 void Worker::Remove(WindowId id) {
@@ -578,13 +634,13 @@ void Worker::Reshow(bool rescale) {
     const Window &window = *trees_.Committed(id);
     if (rescale) {
       DropBuffers(shown);
-      shown.buffers = WindowBuffers(BufferSize(window.tree, scale_));
+      shown.buffers = WindowBuffers(DeviceSize(shown));
       shown.dirty = false;
       shown.resolve_cost = 0;
     } else {
-      shown.buffers.ReleaseAll();
+      DropAll(shown.buffers.ReleaseAll());
     }
-    Announce(Described(id, window));
+    Announce(Described(id, window, shown.width, shown.height));
     shown.scene.ForgetCursor();
     SendCursor(id, shown.scene);
     if (rescale && !MakeBuffers(id, shown)) {
