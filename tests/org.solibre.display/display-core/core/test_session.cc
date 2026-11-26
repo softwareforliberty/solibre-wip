@@ -565,6 +565,61 @@ void TestAWindowIsDrawnInDevicePixelsAtTheScale() {
   CHECK(image.dest.height == 200);
 }
 
+// Whether a rectangle is the box, in device pixels.
+template <typename Box>
+bool IsBox(const Box &box, int x, int y, int width, int height) {
+  return box.x == x && box.y == y && box.width == width && box.height == height;
+}
+
+// Covers: toolkit-demo R47: a window whose latest frame is smaller than its
+// content box shows it at the box's top left over `window.background`.
+void TestAFrameSmallerThanTheContentBoxIsDrawnAtItsTopLeftOverTheBackground() {
+  FakeShaper shaper(1);
+  Session session(kScreen, SampleTheme(), shaper);
+  WindowStack stack(1280, 800);
+  solibre::display::Window *window = ShowingWindow(stack, 1, 1);
+  // The window was resized to 260 by 100 units; its frame is still 200 by 100.
+  window->content.width = 260;
+  const Frame frame = session.BuildFrame(1, stack);
+  const auto &fill = std::get<FillRect>(frame.list[9]);
+  CHECK(fill.colour == Role(ColourRole::kWindowBackground));
+  CHECK(IsBox(fill.rect, 40, 72, 260, 100));
+  const auto &image = std::get<DrawImage>(frame.list[10]);
+  CHECK(IsBox(image.dest, 40, 72, 200, 100));
+  CHECK(image.source.pixels.data() == window->shown->View().pixels.data());
+}
+
+// Covers: toolkit-demo R47: one larger than the box is cut to it, not scaled.
+void TestAFrameLargerThanTheContentBoxIsCutToItNotScaled() {
+  FakeShaper shaper(1);
+  Session session(kScreen, SampleTheme(), shaper);
+  WindowStack stack(1280, 800);
+  solibre::display::Window *window = ShowingWindow(stack, 1, 1);
+  window->content.height = 60;
+  const Frame frame = session.BuildFrame(1, stack);
+  const auto &image = std::get<DrawImage>(frame.list[FirstImage(frame)]);
+  CHECK(IsBox(image.dest, 40, 72, 200, 100));
+  CHECK(image.clip.has_value());
+  CHECK(IsBox(image.clip.value_or(PixelRect{}), 40, 72, 200, 60));
+}
+
+// Covers: toolkit-demo R47: at the scale the frame is its device pixels, so a
+// window that is resized is not stretched.
+void TestAFrameIsKeptAtItsDevicePixelSizeAtTheScale() {
+  FakeShaper shaper(2);
+  Session session(ScreenGeometry{1280, 800, 2}, SampleTheme(), shaper);
+  WindowStack stack(640, 400);
+  solibre::display::Window *window = ShowingWindow(stack, 1, 2);
+  window->content.width = 230;
+  const Frame frame = session.BuildFrame(1, stack);
+  const auto &image = std::get<DrawImage>(frame.list[FirstImage(frame)]);
+  CHECK(image.dest.width == 400);
+  CHECK(image.dest.height == 200);
+  const auto &fill = std::get<FillRect>(frame.list[FirstImage(frame) - 1]);
+  CHECK(fill.rect.width == 460);
+  CHECK(fill.rect.height == 200);
+}
+
 void TestAWindowWithNoFrameYetShowsItsBackground() {
   FakeShaper shaper(1);
   Session session(kScreen, SampleTheme(), shaper);
@@ -780,6 +835,9 @@ int main() {
   TestAWindowIsDrawnOverTheCardAndUnderItsDecorationsAndTheCursor();
   TestAWindowsImageIsItsLastFramesPixelsInItsContentBox();
   TestAWindowIsDrawnInDevicePixelsAtTheScale();
+  TestAFrameSmallerThanTheContentBoxIsDrawnAtItsTopLeftOverTheBackground();
+  TestAFrameLargerThanTheContentBoxIsCutToItNotScaled();
+  TestAFrameIsKeptAtItsDevicePixelSizeAtTheScale();
   TestAWindowWithNoFrameYetShowsItsBackground();
   TestWindowsAreDrawnBottomToTop();
   TestOnlyTheFocusedWindowHasTheFocusedTitleBar();

@@ -392,18 +392,21 @@ struct Worker {
     all.push_back(Make(0, worker::Scroll{2, worker::ScrollSource::kFinger,
                                          -2147483647 - 1, 2147483647, true}));
     all.push_back(Make(0, worker::Focus{2, true}));
+    all.push_back(Make(0, worker::Resize{2, 4096, 64}));
     all.push_back(Make(0, worker::Close{2}));
     all.push_back(Make(0, worker::Sync{0xDEADBEEFU}));
     all.push_back(Make(0, worker::Release{0x7FFFFF04U}));
     all.push_back(Make(1, worker::Hello{2, 2}));
     all.push_back(Make(1, worker::Synced{0xDEADBEEFU}));
-    all.push_back(Make(1, worker::Window{0x7FFFFF02U, "Title", 320, 200}));
+    all.push_back(
+        Make(1, worker::Window{0x7FFFFF02U, "Title", 320, 200, 100, 80, true}));
     all.push_back(Make(1, worker::WindowGone{2}));
     all.push_back(Make(
         1,
         worker::BufferOut{2, 0x7FFFFF04U, {fds->Next(), 4096}, 32, 32, 128}));
     all.push_back(Make(
         1, worker::Frame{2, 0x7FFFFF04U, {worker::Rect{0, 0, 32, 32}}, 1234}));
+    all.push_back(Make(1, worker::Resized{2, 64, 4096}));
     all.push_back(Make(1, worker::Cursor{2, worker::CursorShape::kText}));
     all.push_back(Make(1, worker::AppGone{}));
     all.push_back(Make(1, worker::NotResponding{}));
@@ -486,6 +489,38 @@ void TestWorkerIdLimits() {
   buffer = ValidBuffer(&fds);
   buffer.buffer = kIdMax + 1;
   EXPECT(!Allowed<Worker>(buffer));
+}
+
+// Covers: toolkit-demo R47: `resize` and `resized` name a window from 1 to
+// 2^31 - 1 and a size from 64 to 4,096 units along each edge; `window` adds a
+// minimum of the same range.
+void TestWorkerResizeLimits() {
+  EXPECT(Allowed<Worker>(worker::Resize{1, 64, 4096}));
+  EXPECT(!Allowed<Worker>(worker::Resize{0, 64, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resize{kIdMax + 1, 64, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resize{1, 63, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resize{1, 64, 63}));
+  EXPECT(!Allowed<Worker>(worker::Resize{1, 4097, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resize{1, 64, 4097}));
+  EXPECT(Allowed<Worker>(worker::Resized{kIdMax, 4096, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resized{0, 64, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resized{kIdMax + 1, 64, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resized{1, 63, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resized{1, 64, 4097}));
+  worker::Window window{1, "t", 320, 200, 64, 4096, true};
+  EXPECT(Allowed<Worker>(window));
+  window.min_width = 63;
+  EXPECT(!Allowed<Worker>(window));
+  window.min_width = 4097;
+  EXPECT(!Allowed<Worker>(window));
+  window.min_width = 64;
+  window.min_height = 63;
+  EXPECT(!Allowed<Worker>(window));
+  window.min_height = 4097;
+  EXPECT(!Allowed<Worker>(window));
+  // A `window` that gives no minimum has the smallest.
+  const worker::Window plain{1, "t", 320, 200};
+  EXPECT(plain.min_width == 64 && plain.min_height == 64 && !plain.resizable);
 }
 
 // Covers: toolkit-demo Limits: a cursor names a window from 1 to 2^31 - 1.
@@ -1185,6 +1220,7 @@ int main() {
   TestWorkerThemeLimits();
   TestWorkerIdLimits();
   TestWorkerCursorLimits();
+  TestWorkerResizeLimits();
   TestWorkerKeyAndWindowLimits();
   TestWorkerBufferAndFrameLimits();
   TestWorkerDamageLimits();

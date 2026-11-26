@@ -73,7 +73,7 @@ class WorkerChannels final : public CoreOutput, public PixelMapper {
   [[nodiscard]] std::size_t ChannelCount() const { return channels_.size(); }
 
   // CoreOutput.
-  void Send(WorkerId worker, const CoreMessage &message) override;
+  bool Send(WorkerId worker, const CoreMessage &message) override;
   void SendTheme(WorkerId worker,
                  protocol::worker::ThemeVariant variant) override;
   std::expected<void, int> StartWorker(AppId app, WorkerId worker) override;

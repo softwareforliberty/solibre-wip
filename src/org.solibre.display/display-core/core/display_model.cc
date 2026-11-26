@@ -60,7 +60,7 @@ DisplayModel::DisplayModel(const ScreenGeometry &screen, Theme theme,
       stats_(&stats),
       mapper_(&mapper),
       session_(screen, std::move(theme), shaper),
-      stack_(screen.LogicalWidth(), screen.LogicalHeight()) {}
+      stack_(screen.LogicalWidth(), screen.LogicalHeight(), screen.scale) {}
 
 std::optional<AppId> DisplayModel::OnAppConnection(std::int32_t peer_pid) {
   return apps_.Add(peer_pid);
@@ -151,7 +151,7 @@ void DisplayModel::SyncAfterSend(WorkerState &state) {
   }
 }
 
-void DisplayModel::SendTo(WorkerId id, const CoreMessage &message) {
+bool DisplayModel::SendTo(WorkerId id, const CoreMessage &message) {
   // A window that loses keyboard focus loses the key that repeats (R36).
   if (const auto *focus = std::get_if<worker::Focus>(&message);
       focus != nullptr && !focus->focused) {
@@ -159,13 +159,14 @@ void DisplayModel::SendTo(WorkerId id, const CoreMessage &message) {
   }
   WorkerState *state = workers_.Find(id);
   if (state == nullptr) {
-    return;
+    return false;
   }
-  output_->Send(id, message);
-  if (!std::holds_alternative<worker::Sync>(message) &&
+  const bool taken = output_->Send(id, message);
+  if (taken && !std::holds_alternative<worker::Sync>(message) &&
       !std::holds_alternative<worker::Release>(message)) {
     SyncAfterSend(*state);
   }
+  return taken;
 }
 
 void DisplayModel::KillWorker(WorkerId id, Kill kind) {
@@ -358,6 +359,7 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
           [&](worker::Buffer &buffer) { Handle(state, buffer); },
           [&](const worker::Frame &frame) { Handle(state, frame); },
           [&](const worker::Cursor &cursor) { Handle(state, cursor); },
+          [&](const worker::Resized &resized) { Handle(state, resized); },
           [&](const worker::AppGone &) { OnAppGone(state); },
           [&](const worker::NotResponding &) { SetNotResponding(state, true); },
           [&](const worker::Responding &) { SetNotResponding(state, false); },
@@ -378,6 +380,9 @@ void DisplayModel::Handle(WorkerState &state, const worker::Window &opened) {
     return;
   }
   window->worker = id;
+  window->min_width = opened.min_width;
+  window->min_height = opened.min_height;
+  window->resizable = opened.resizable;
   startup_.FirstWindowShown();
   state.OnWindow(opened);
   session_.DamageUnits(FrameOf(window->content));
@@ -398,8 +403,13 @@ void DisplayModel::Handle(WorkerState &state, const worker::Cursor &cursor) {
   }
 }
 
-// The cursor is the shape R50 gives for what is under the pointer.
+// The cursor is the shape R50 gives for what is under the pointer, and the
+// two-headed arrow of the edge being resized until the release.
 void DisplayModel::UpdateCursor() {
+  if (const auto edge = router_.ResizeGrab()) {
+    session_.SetCursorShape(InputRouter::CursorForEdge(*edge));
+    return;
+  }
   const PointF device = session_.PointerPosition();
   const PointF position{device.x / screen_.scale, device.y / screen_.scale};
   const std::optional<Hit> hit = stack_.At(position);
@@ -408,13 +418,47 @@ void DisplayModel::UpdateCursor() {
       hit, window == nullptr ? worker::CursorShape::kArrow : window->cursor));
 }
 
+void DisplayModel::Handle(WorkerState &state, const worker::Resized &resized) {
+  state.OnResized(resized);
+  SendResize(WindowKey{state.App(), resized.window});
+}
+
+void DisplayModel::SendResize(const WindowKey &key) {
+  const Window *window = stack_.Find(key);
+  WorkerState *state =
+      window == nullptr ? nullptr : workers_.Find(window->worker);
+  if (state == nullptr || state->Killing() != Kill::kNone) {
+    return;
+  }
+  const auto size = state->NextResize(
+      key.id, WindowSize{window->content.width, window->content.height}, now_);
+  if (!size) {
+    return;
+  }
+  const bool taken =
+      SendTo(state->Id(), worker::Resize{key.id, size->width, size->height});
+  state->ResizeSent(key.id, *size, taken, now_);
+}
+
+void DisplayModel::RetryResizes() {
+  for (const WorkerState &state : workers_.All()) {
+    if (state.Killing() != Kill::kNone) {
+      continue;
+    }
+    for (const std::uint32_t window : state.ResizesDue(now_)) {
+      SendResize(WindowKey{state.App(), window});
+    }
+  }
+}
+
 void DisplayModel::Recreate(WorkerState &state, Window &window,
                             const worker::Window &opened) {
   session_.DamageUnits(FrameOf(window.content));
   window.worker = state.Id();
   window.title = opened.title;
-  window.content.width = opened.width;
-  window.content.height = opened.height;
+  window.min_width = opened.min_width;
+  window.min_height = opened.min_height;
+  window.resizable = opened.resizable;
   window.buffer = 0;
   state.OnWindow(opened);
   apps_.Recreated(state.App(), opened.window);
@@ -422,6 +466,9 @@ void DisplayModel::Recreate(WorkerState &state, Window &window,
   if (stack_.Focused() == window.key) {
     SendTo(state.Id(), worker::Focus{opened.window, true});
   }
+  // The window keeps the size the core shows, and its new worker is told to
+  // make it at that size when it made it at another (R47).
+  SendResize(window.key);
   MarkRecord();
 }
 
@@ -657,6 +704,7 @@ void DisplayModel::OnRouted(const Routed &routed) {
                 to.message);
           },
           [this](const Redraw &redraw) { session_.DamageUnits(redraw.area); },
+          [this](const WindowResized &resized) { SendResize(resized.window); },
       },
       routed);
 }
@@ -759,6 +807,7 @@ void DisplayModel::OnTime(Millis now) {
     }
   }
   RepeatKey(now);
+  RetryResizes();
   RemoveUnansweredCloses(now);
   for (const AppTable::Expired &lapsed : apps_.TakeExpired(now)) {
     RemoveWindow(WindowKey{lapsed.app, lapsed.window});
@@ -856,6 +905,9 @@ std::optional<DisplayModel::Millis> DisplayModel::NextDeadline() const {
   consider(apps_.NextDeadline());
   for (const WorkerState &state : workers_.All()) {
     consider(KillDeadline(state));
+    if (state.Killing() == Kill::kNone) {
+      consider(state.ResizeDeadline());
+    }
   }
   return earliest;
 }

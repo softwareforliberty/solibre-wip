@@ -58,6 +58,61 @@ class SyncClock {
   bool sent_since_ = false;
 };
 
+/// A window's content size, in logical units.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain pair that is compared and sent.
+struct WindowSize {
+  int width = 0;
+  int height = 0;
+  auto operator<=>(const WindowSize &) const = default;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// The `resize` of one window of a worker (R47): at most one is outstanding,
+/// the size wanted is sent once it is answered, and one the connection could
+/// not take is due again 16 ms after the refusal. It keeps the size last
+/// sent, which the size wanted is compared with; the size wanted is the
+/// window stack's.
+class ResizeState {
+ public:
+  using Millis = SyncClock::Millis;
+
+  /// How long after a refused `resize` the newest size is tried again.
+  static constexpr Millis kRetryAfter = 16;
+
+  /// A window the worker made at `shown`, which is the size last sent.
+  explicit ResizeState(const WindowSize &shown) : sent_(shown) {}
+
+  /// The size to send a `resize` for at `now` when `wanted` is the window's
+  /// size: nothing while one is outstanding, nothing when `wanted` is the
+  /// size last sent (which also clears what was due), nothing before a
+  /// refusal's retry time.
+  [[nodiscard]] std::optional<WindowSize> Next(const WindowSize &wanted,
+                                               Millis now);
+
+  /// The connection took a `resize` of the size: it is outstanding.
+  void Taken(const WindowSize &size);
+
+  /// The connection could not take a `resize` at `now`: the newest size is
+  /// due 16 ms later, and no try before.
+  void Refused(Millis now);
+
+  /// A `resized` of the size: whether it answers the outstanding `resize`,
+  /// which it then ends.
+  bool Answered(const WindowSize &size);
+
+  [[nodiscard]] const std::optional<WindowSize> &Outstanding() const {
+    return outstanding_;
+  }
+  /// When a refused `resize` is due again; nothing when none is.
+  [[nodiscard]] const std::optional<Millis> &Due() const { return due_; }
+
+ private:
+  WindowSize sent_;
+  std::optional<WindowSize> outstanding_;
+  std::optional<Millis> due_;
+};
+
 /// Why the core has asked for a worker to be killed, if it has. `kCrashQuiet`
 /// is a crash's kill already under way when R41 removed the worker's last
 /// window: its end prints the crash's line and starts no worker.
@@ -68,11 +123,10 @@ class WorkerState {
   /// Windows one worker may hold, and the most device pixels a window and a
   /// buffer have along an edge.
   static constexpr std::size_t kMaxWindows = 8;
-  static constexpr int kMaxDevicePixels = 8192;
+  static constexpr int kMaxDevicePixels = kMaxWindowDevicePixels;
   static constexpr std::size_t kMaxBuffersPerWindow = 2;
   /// The device pixels all of a worker's windows may have together.
-  static constexpr std::int64_t kMaxTotalDevicePixels =
-      std::int64_t{64} * 1024 * 1024;
+  static constexpr std::int64_t kMaxTotalDevicePixels = kMaxAppDevicePixels;
   static constexpr std::uint32_t kStrideSlack = 256;
 
   /// A worker of the app, over a screen drawn at `scale`.
@@ -98,6 +152,23 @@ class WorkerState {
   /// Whether the worker has ever held a window, which R20's `gone` is judged
   /// by.
   [[nodiscard]] bool HeldWindow() const { return held_window_; }
+
+  /// The size to send the window a `resize` for when `wanted` is its size
+  /// at `now` (R47), and what was sent: taken by the connection or refused.
+  [[nodiscard]] std::optional<WindowSize> NextResize(std::uint32_t window,
+                                                     const WindowSize &wanted,
+                                                     ResizeState::Millis now);
+  void ResizeSent(std::uint32_t window, const WindowSize &size, bool taken,
+                  ResizeState::Millis now);
+  /// The windows whose refused `resize` is due again at `now`, and the
+  /// earliest time one is; nothing when none is. A window the core removed
+  /// has none.
+  [[nodiscard]] std::vector<std::uint32_t> ResizesDue(
+      ResizeState::Millis now) const;
+  [[nodiscard]] std::optional<ResizeState::Millis> ResizeDeadline() const;
+  /// The worker sent a checked `resized`: the window has its size, and the
+  /// buffers of its old size the core no longer holds are dropped.
+  void OnResized(const protocol::worker::Resized &resized);
 
   /// The worker sent a checked `window-gone`: its id is free again and its
   /// buffers are closed.
@@ -164,6 +235,8 @@ class WorkerState {
   enum class State { kFree, kPending, kShown };
   struct Buffer {
     std::int64_t pixels = 0;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
     std::uint32_t window = 0;
     State state = State::kFree;
     std::unique_ptr<PixelLease> lease;
@@ -172,15 +245,21 @@ class WorkerState {
     int width = 0;
     int height = 0;
     bool removed = false;
+    ResizeState resize{WindowSize{}};
   };
 
   [[nodiscard]] std::optional<std::string> CheckWindow(
       const protocol::worker::Window &window) const;
   [[nodiscard]] std::optional<std::string> CheckBuffer(
       const protocol::worker::Buffer &buffer) const;
+  [[nodiscard]] std::optional<std::string> CheckResized(
+      const protocol::worker::Resized &resized) const;
   [[nodiscard]] std::optional<std::string> CheckFrame(
       const protocol::worker::Frame &frame) const;
   void DropBuffers(std::uint32_t window);
+  /// Whether the buffer is of the size its window has now, in device pixels.
+  [[nodiscard]] bool IsCurrent(const Buffer &buffer, const Open &window) const;
+  void DropIfOld(std::uint32_t buffer);
   [[nodiscard]] std::int64_t DevicePixelsOf(int width, int height) const;
 
   WorkerId id_;

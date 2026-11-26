@@ -1,4 +1,5 @@
-// Covers: scene-workers R35, R37, R44, R45; seat-helper-split R20
+// Covers: scene-workers R35, R37, R44, R45; seat-helper-split R20;
+// toolkit-demo R47, Limits
 //
 // What the core keeps of a worker: every row of Limits and R24's rules for
 // its messages, its buffers and the lease each holds, and its sync clock.
@@ -24,6 +25,7 @@ namespace {
 
 using solibre::display::PixelLease;
 using solibre::display::SyncClock;
+using solibre::display::WindowSize;
 using solibre::display::WorkerState;
 using solibre::display::WorkerTable;
 using solibre::display::testing::CountedLease;
@@ -371,6 +373,181 @@ void TestASyncedThatIsNotTheOutstandingOneChangesNothing() {
   Expect(clock.Outstanding() == 1);
 }
 
+// Covers: toolkit-demo R47: one `resize` is outstanding to a window, and the
+// size wanted is sent once the last is answered.
+void TestOneResizeIsOutstandingAndTheNextWaitsForItsAnswer() {
+  Rig rig;
+  const WindowSize wanted{150, 90};
+  Expect(rig.state.NextResize(1, wanted, 0) == wanted);
+  rig.state.ResizeSent(1, wanted, true, 0);
+  Expect(!rig.state.NextResize(1, WindowSize{160, 90}, 1).has_value());
+  Expect(rig.Ok(worker::Resized{1, 150, 90}));
+  rig.state.OnResized(worker::Resized{1, 150, 90});
+  Expect(rig.state.NextResize(1, WindowSize{160, 90}, 2) ==
+         WindowSize({160, 90}));
+  // The window's size is the one last sent: nothing to send at it.
+  Expect(!rig.state.NextResize(1, WindowSize{150, 90}, 2).has_value());
+}
+
+// Covers: toolkit-demo R47: a `resize` the connection refused is not
+// outstanding, and the newest size is due 16 ms after the refusal and not
+// before.
+void TestARefusedResizeIsDueSixteenMillisecondsAfterTheRefusal() {
+  Rig rig;
+  rig.state.ResizeSent(1, WindowSize{150, 90}, false, 100);
+  Expect(rig.state.ResizeDeadline() == 116);
+  Expect(!rig.state.NextResize(1, WindowSize{160, 90}, 101).has_value());
+  Expect(!rig.state.NextResize(1, WindowSize{160, 90}, 115).has_value());
+  Expect(rig.state.ResizesDue(115).empty());
+  Expect(rig.state.ResizesDue(116) == std::vector<std::uint32_t>{1});
+  Expect(rig.state.NextResize(1, WindowSize{160, 90}, 116) ==
+         WindowSize({160, 90}));
+  // Refused again, it is due 16 ms after that.
+  rig.state.ResizeSent(1, WindowSize{160, 90}, false, 120);
+  Expect(rig.state.ResizeDeadline() == 136);
+  // Taken, nothing is due and the resize is outstanding.
+  rig.state.ResizeSent(1, WindowSize{160, 90}, true, 140);
+  Expect(!rig.state.ResizeDeadline().has_value());
+  Expect(rig.state.ResizesDue(1000).empty());
+  Expect(!rig.state.NextResize(1, WindowSize{170, 90}, 1000).has_value());
+}
+
+// Covers: toolkit-demo R47: none is sent when back at the size last sent, and
+// the due state clears.
+void TestARetryAtTheSizeLastSentSendsNothingAndClearsTheDueState() {
+  Rig rig;
+  rig.state.ResizeSent(1, WindowSize{150, 90}, false, 100);
+  Expect(rig.state.ResizeDeadline() == 116);
+  // The window is at 100 by 80, the size last sent: it was never changed.
+  Expect(!rig.state.NextResize(1, WindowSize{100, 80}, 116).has_value());
+  Expect(!rig.state.ResizeDeadline().has_value());
+}
+
+void TestNoResizeIsDueForAWindowTheCoreRemovedOrThatIsGone() {
+  Rig rig;
+  rig.Open(2);
+  rig.state.ResizeSent(1, WindowSize{150, 90}, false, 100);
+  rig.state.ResizeSent(2, WindowSize{150, 90}, false, 200);
+  Expect(rig.state.ResizeDeadline() == 116);
+  static_cast<void>(rig.state.RemoveWindow(1));
+  Expect(rig.state.ResizeDeadline() == 216);
+  rig.state.OnWindowGone(2);
+  Expect(!rig.state.ResizeDeadline().has_value());
+  Expect(!rig.state.NextResize(2, WindowSize{150, 90}, 300).has_value());
+}
+
+// Covers: toolkit-demo Limits: a `resized` only answers the outstanding
+// `resize`, at its size.
+void TestAResizedMustAnswerTheOutstandingResizeAtItsSize() {
+  Rig rig;
+  Expect(!rig.Ok(worker::Resized{1, 150, 90}));
+  rig.state.ResizeSent(1, WindowSize{150, 90}, false, 0);
+  Expect(!rig.Ok(worker::Resized{1, 150, 90}));
+  rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
+  Expect(!rig.Ok(worker::Resized{1, 151, 90}));
+  Expect(!rig.Ok(worker::Resized{1, 150, 91}));
+  Expect(!rig.Ok(worker::Resized{2, 150, 90}));
+  Expect(rig.Ok(worker::Resized{1, 150, 90}));
+  rig.state.OnResized(worker::Resized{1, 150, 90});
+  Expect(!rig.Ok(worker::Resized{1, 150, 90}));
+}
+
+void TestAResizedForAWindowTheCoreRemovedIsIgnored() {
+  Rig rig;
+  rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
+  static_cast<void>(rig.state.RemoveWindow(1));
+  Expect(rig.state.Ignores(worker::Resized{1, 150, 90}));
+  Expect(!rig.state.Ignores(worker::Resized{2, 150, 90}));
+}
+
+// Covers: toolkit-demo Limits: after `resized` a window's buffers are of its
+// new size.
+void TestBuffersAfterAResizedAreOfTheNewSize() {
+  Rig rig;
+  rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
+  Expect(rig.Ok(MakeBuffer(1, 3)));
+  rig.state.OnResized(worker::Resized{1, 150, 90});
+  Expect(!rig.Ok(MakeBuffer(1, 3)));
+  Expect(rig.Ok(MakeBuffer(1, 3, 150, 90, 600)));
+}
+
+// Covers: toolkit-demo Limits: the old-size buffers the core still holds do
+// not count towards the 2 of the new size.
+void TestOldSizeBuffersHeldByTheCoreDoNotCountTowardsTheTwoOfTheNewSize() {
+  Rig rig;
+  rig.Add(1, 1);
+  rig.Add(1, 2);
+  // Buffer 1 is shown by the core; buffer 2 is free.
+  static_cast<void>(rig.state.OnFrame(MakeFrame(1, 1)));
+  auto shown = rig.state.TakePending(1);
+  Expect(shown.has_value());
+  rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
+  rig.state.OnResized(worker::Resized{1, 150, 90});
+  // The free old-size buffer is gone; the shown one stays for the core.
+  Expect(rig.state.BufferCount() == 1);
+  Expect(rig.Ok(MakeBuffer(1, 3, 150, 90, 600)));
+  rig.state.OnBuffer(MakeBuffer(1, 3, 150, 90, 600),
+                     std::make_unique<CountedLease>(&rig.alive));
+  Expect(rig.Ok(MakeBuffer(1, 4, 150, 90, 600)));
+  rig.state.OnBuffer(MakeBuffer(1, 4, 150, 90, 600),
+                     std::make_unique<CountedLease>(&rig.alive));
+  Expect(!rig.Ok(MakeBuffer(1, 5, 150, 90, 600)));
+  Expect(rig.state.BufferCount() == 3);
+  // A frame names a buffer of the new size, not the old one the core holds.
+  Expect(rig.Ok(MakeFrame(1, 3)));
+  Expect(!rig.Ok(MakeFrame(1, 1)));
+}
+
+// Covers: toolkit-demo Limits: the old-size ones are released by the core once
+// it shows a frame of the new size, and the core no longer keeps them.
+void TestAnOldSizeBufferReturnedByTheCoreIsNoLongerKept() {
+  Rig rig;
+  rig.Add(1, 1);
+  static_cast<void>(rig.state.OnFrame(MakeFrame(1, 1)));
+  auto shown = rig.state.TakePending(1);
+  Expect(shown.has_value());
+  if (!shown) {
+    return;
+  }
+  rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
+  rig.state.OnResized(worker::Resized{1, 150, 90});
+  rig.state.Returned(shown->buffer, std::move(shown->lease));
+  Expect(rig.state.BufferCount() == 0);
+  Expect(rig.alive == 0);
+  // A frame of an old-size buffer is refused as no buffer of the window's.
+  Expect(!rig.Ok(MakeFrame(1, 1)));
+}
+
+// An old-size frame not yet shown stays until another frame replaces it.
+void TestAnOldSizeFrameNotYetShownIsDroppedWhenAnotherReplacesIt() {
+  Rig rig;
+  rig.Add(1, 1);
+  static_cast<void>(rig.state.OnFrame(MakeFrame(1, 1)));
+  rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
+  rig.state.OnResized(worker::Resized{1, 150, 90});
+  Expect(rig.state.HasPending(1));
+  rig.state.OnBuffer(MakeBuffer(1, 2, 150, 90, 600),
+                     std::make_unique<CountedLease>(&rig.alive));
+  const auto replaced = rig.state.OnFrame(MakeFrame(1, 2));
+  Expect(replaced == 1);
+  Expect(rig.state.BufferCount() == 1);
+}
+
+// Covers: toolkit-demo Limits: all of a window's buffers are closed when the
+// window goes.
+void TestAWindowGoneClosesItsOldSizeAndNewSizeBuffers() {
+  Rig rig;
+  rig.Add(1, 1);
+  static_cast<void>(rig.state.OnFrame(MakeFrame(1, 1)));
+  static_cast<void>(rig.state.TakePending(1));
+  rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
+  rig.state.OnResized(worker::Resized{1, 150, 90});
+  rig.state.OnBuffer(MakeBuffer(1, 2, 150, 90, 600),
+                     std::make_unique<CountedLease>(&rig.alive));
+  rig.state.OnWindowGone(1);
+  Expect(rig.state.BufferCount() == 0);
+}
+
 void TestTheTableGivesEachWorkerItsOwnId() {
   WorkerTable table;
   const WorkerState &first = table.Add(1, 1.0);
@@ -421,6 +598,17 @@ int main() {
   TestAnAnswerWithNothingSentSinceSendsNoSync();
   TestAnAnswerSendsASyncOnlyForMessagesSentSinceTheLastOne();
   TestASyncedThatIsNotTheOutstandingOneChangesNothing();
+  TestOneResizeIsOutstandingAndTheNextWaitsForItsAnswer();
+  TestARefusedResizeIsDueSixteenMillisecondsAfterTheRefusal();
+  TestARetryAtTheSizeLastSentSendsNothingAndClearsTheDueState();
+  TestNoResizeIsDueForAWindowTheCoreRemovedOrThatIsGone();
+  TestAResizedMustAnswerTheOutstandingResizeAtItsSize();
+  TestAResizedForAWindowTheCoreRemovedIsIgnored();
+  TestBuffersAfterAResizedAreOfTheNewSize();
+  TestOldSizeBuffersHeldByTheCoreDoNotCountTowardsTheTwoOfTheNewSize();
+  TestAnOldSizeBufferReturnedByTheCoreIsNoLongerKept();
+  TestAnOldSizeFrameNotYetShownIsDroppedWhenAnotherReplacesIt();
+  TestAWindowGoneClosesItsOldSizeAndNewSizeBuffers();
   TestTheTableGivesEachWorkerItsOwnId();
   return check_status();
 }

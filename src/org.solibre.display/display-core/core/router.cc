@@ -158,11 +158,41 @@ std::vector<Routed> InputRouter::Route(const InputEvent &event,
 
 CursorShape InputRouter::CursorFor(const std::optional<Hit> &hit,
                                    protocol::worker::CursorShape worker_shape) {
+  if (hit && hit->part == Part::kResize) {
+    return CursorForEdge(hit->edge);
+  }
   if (hit && hit->part == Part::kContent &&
       worker_shape == protocol::worker::CursorShape::kText) {
     return CursorShape::kIBeam;
   }
   return CursorShape::kArrow;
+}
+
+CursorShape InputRouter::CursorForEdge(ResizeEdge edge) {
+  switch (edge) {
+    case ResizeEdge::kLeft:
+    case ResizeEdge::kRight:
+      return CursorShape::kHorizontal;
+    case ResizeEdge::kTop:
+    case ResizeEdge::kBottom:
+      return CursorShape::kVertical;
+    case ResizeEdge::kTopLeft:
+    case ResizeEdge::kBottomRight:
+      return CursorShape::kDiagonalDown;
+    case ResizeEdge::kTopRight:
+    case ResizeEdge::kBottomLeft:
+      return CursorShape::kDiagonalUp;
+    case ResizeEdge::kNone:
+      break;
+  }
+  return CursorShape::kArrow;
+}
+
+std::optional<ResizeEdge> InputRouter::ResizeGrab() const {
+  if (grab_ != Grab::kResize) {
+    return std::nullopt;
+  }
+  return resize_edge_;
 }
 
 void InputRouter::Forget(const WindowKey &key) {
@@ -190,6 +220,9 @@ void InputRouter::OnMotion(const InputEvent &event, const PointF &position,
       out.emplace_back(ToCard{event});
       return;
     case Grab::kClose:
+      return;
+    case Grab::kResize:
+      ResizeGrabbed(position, stack, out);
       return;
     case Grab::kNone:
       break;
@@ -220,6 +253,28 @@ void InputRouter::MoveGrabbed(const PointF &position, WindowStack &stack,
   AddFrameRedraw(out, stack, grabbed_);
   last_.x += dx;
   last_.y += dy;
+}
+
+// Resizes the window a press in its resize area grabbed, by the pointer's
+// motion since the press, whole units at a time, and tells the model when its
+// box changed.
+void InputRouter::ResizeGrabbed(const PointF &position, WindowStack &stack,
+                                std::vector<Routed> &out) {
+  const Window *window = stack.Find(grabbed_);
+  if (window == nullptr) {
+    return;
+  }
+  const PixelRect before = window->content;
+  const int dx = static_cast<int>(std::lround(position.x - resize_anchor_.x));
+  const int dy = static_cast<int>(std::lround(position.y - resize_anchor_.y));
+  const PixelRect after =
+      stack.Resize(grabbed_, resize_edge_, resize_start_, dx, dy);
+  if (after == before) {
+    return;
+  }
+  out.emplace_back(Redraw{FrameOf(before)});
+  out.emplace_back(Redraw{FrameOf(after)});
+  out.emplace_back(WindowResized{grabbed_});
 }
 
 // Sends `leave` and `enter` as the pointer crosses into and out of content
@@ -326,6 +381,15 @@ void InputRouter::Press(const PointerButton &button, const PointF &position,
     grab_ = Grab::kClose;
     held_ = 1;
     grabbed_ = hit->window;
+  } else if (left && hit->part == Part::kResize) {
+    if (const Window *window = stack.Find(hit->window)) {
+      grab_ = Grab::kResize;
+      held_ = 1;
+      grabbed_ = hit->window;
+      resize_edge_ = hit->edge;
+      resize_start_ = window->content;
+      resize_anchor_ = position;
+    }
   }
 }
 
@@ -366,6 +430,7 @@ void InputRouter::EndGrab(const PointerButton &button, const PointF &position,
       }
       break;
     case Grab::kMove:
+    case Grab::kResize:
       if (left) {
         held_ = 0;
       }

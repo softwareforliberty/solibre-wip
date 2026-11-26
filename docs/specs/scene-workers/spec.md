@@ -46,6 +46,8 @@ the developer through `make run` and `make smoke-test`.
 - Shapes and images as scene nodes (only boxes, text, surfaces and regions,
   [Scene nodes](#scene-nodes)); roles and labels are kept, not used.
 - Resizing windows, minimising, snapping, tiling and more than one screen.
+  Now: toolkit-demo R47 (a resizable window is resized from its edges and
+  corners; minimising, snapping, tiling and more than one screen stay out).
 - The not-responding timeout for apps (gui.md's open item): an app that
   doesn't answer is only seen when its window's close is forced (R41).
 - M2: re-adopting workers after a core crash and reading the state record.
@@ -475,6 +477,9 @@ the developer through `make run` and `make smoke-test`.
   worker, printing `worker for app <pid> keeps failing`, with the pid the
   app connection's peer credentials gave (R17).
   Now: seat-helper-split R20 adds `gone`.
+  Now: toolkit-demo R47 (a window the new worker creates again keeps the
+  size the core shows, whatever size the worker made it at, and the core
+  sends the worker `resize` to it when they differ).
 - **R48:** When the core ends, the helper ends every worker and app (R13);
   a new core starts the apps again (R20).
   Now: seat-helper-split R9.
@@ -738,6 +743,11 @@ error, except where the row says.
 | Workers and apps the helper holds | 16 each; then `EAGAIN` (R9, R10) |
 | Restarts | R47's |
 
+Now: toolkit-demo Limits (a `resize` outstanding to a worker is one, and a
+`resized` only answers it at its size; after it a window's buffers are of
+its new size, at most 2 of them, the old-size ones the core holds not
+counting and released once the core shows a frame of the new size).
+
 Now: seat-helper-split R9 (the process helper, claimed processes included).
 ### Scene nodes
 
@@ -805,6 +815,11 @@ In logical units, for a content box at (x, y), w by h.
 | Border | 1 unit round the title bar and content box together | `window.border` |
 | Unresponsive mark | the content box | `window.unresponsive.overlay` blended over the content |
 
+Now: toolkit-demo Decorations (a resizable window has a resize area: a band
+5 units wide outside its border, within 12 units of a corner along an edge
+that corner's, which takes the pointer before any window below it and after
+any window above it, and is drawn with nothing).
+
 The colour roles are those above and `window.background`; the font role
 `font.window.title`.
 
@@ -830,6 +845,9 @@ display-core's [Damage](../display-core/spec.md#damage) table gains:
 Now: toolkit-demo R11 (a `frame`'s rectangles are the difference between the
 window's resolved frame and the last one: each node that differs, where it
 was and where it is).
+
+Now: toolkit-demo Decorations (a window resized damages its frame before and
+after).
 
 ### Startup file
 
@@ -1026,6 +1044,8 @@ passes only when no process then runs as `display`, `display-worker` or
   core sends, so an idle worker is never woken (R44).
 - A window is moved by its title bar but not resized: without layout
   (`toolkit-demo`) the app couldn't fill a new size.
+  Now: toolkit-demo R47 (a window whose app asked for it is resized from its
+  edges and corners, its worker laying it out again at the new size).
 - A new window takes focus, so keys go to the card's field only after a
   press over no window; display-core's `typing` step follows its `button
   click` step and so still types into the field.
@@ -1213,4 +1233,5 @@ None.
 | 2026-11-23 | R27, Damage | R27 and Damage gain `Now: toolkit-demo R11` lines: the worker's damage is the difference between the resolved frame and the last one. | toolkit-demo R68 (build batch 2, entry 2.7). |
 | 2026-11-23 | R29 | R29 gains a `Now: toolkit-demo R21` line: buttons send region events, hit tests read the frame as shown. | toolkit-demo R68 (build batch 2, entry 2.10). |
 | 2026-11-24 | R6, R31, R42, R44, Decorations, Window record, Messages | R6, R31, R42 and R44 gain `Now: toolkit-demo` lines (a full app connection keeps the newest `edited`, `rows-wanted` and `resized` and one due `ping`; no ping or mark once the app is gone; the app's not-responding mark apart from the watchdog's; the worker's ping is not the core's sync), the title bar's row of Decorations a note, the record's `state` a `not-responding` value and Messages the two app lines. | toolkit-demo R68 (build batch 4, entries 4.1 to 4.3). |
+| 2026-11-26 | Out of scope, R47, Limits, Decorations, Damage, Assumptions | Out of scope, R47, Limits, Decorations, Damage and the resizing assumption gain `Now: toolkit-demo` lines for resizing: the resize area, a re-created window keeping its shown size, the `resize` and `resized` limits and the damage of a resize. | toolkit-demo R68 (build batch 6, entries 6.5 and 6.6). |
 | 2026-11-26 | R38 | R38 gains a `Now: toolkit-demo R20` line: a control is hovered only while no press that began elsewhere holds the pointer. | toolkit-demo R68 (build batch 5, entry 5.1). |

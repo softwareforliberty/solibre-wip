@@ -1,10 +1,11 @@
-// Covers: scene-workers R34, R39, R40
+// Covers: scene-workers R34, R39, R40; toolkit-demo R47, R50
 //
 // The window stack: Placement's order, stacking and focus, the part of a
 // window a point is over, a move that keeps the title bar on the screen, and
 // the lease a window holds.
 #include "core/windows.h"
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -25,6 +26,7 @@ using solibre::display::Hit;
 using solibre::display::Part;
 using solibre::display::PixelRect;
 using solibre::display::PointF;
+using solibre::display::ResizeEdge;
 using solibre::display::Window;
 using solibre::display::WindowKey;
 using solibre::display::WindowStack;
@@ -200,6 +202,199 @@ void TestAFrameIsTheContentWithItsTitleBarAndBorder() {
   Expect(frame == PixelRect{99, 71, 202, 130});
 }
 
+// A resizable window at (100, 100), 200 by 100, minimum 64 by 64: its frame is
+// (99, 71) to (301, 201), so its resize band is 5 units outside that.
+WindowStack ResizableWindow() {
+  WindowStack stack(800, 600);
+  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0})->resizable = true;
+  return stack;
+}
+
+std::optional<ResizeEdge> EdgeAt(const WindowStack &stack, double x, double y) {
+  const std::optional<Hit> hit = stack.At(PointF{x, y});
+  if (!hit || hit->part != Part::kResize) {
+    return std::nullopt;
+  }
+  return hit->edge;
+}
+
+// Covers: toolkit-demo R47, Decorations: a resizable window's band is 5 units
+// outside its border, and takes the edge's side.
+void TestAResizableWindowsBandOutsideItsBorderGivesItsEdge() {
+  const WindowStack stack = ResizableWindow();
+  Expect(EdgeAt(stack, 303, 150) == ResizeEdge::kRight);
+  Expect(EdgeAt(stack, 97, 150) == ResizeEdge::kLeft);
+  Expect(EdgeAt(stack, 200, 68) == ResizeEdge::kTop);
+  Expect(EdgeAt(stack, 200, 203) == ResizeEdge::kBottom);
+  // The band is 5 units wide: 301 to 306 on the right, 94 to 99 on the left.
+  Expect(EdgeAt(stack, 301, 150) == ResizeEdge::kRight);
+  Expect(EdgeAt(stack, 305.5, 150) == ResizeEdge::kRight);
+  Expect(!EdgeAt(stack, 306, 150).has_value());
+  Expect(EdgeAt(stack, 94, 150) == ResizeEdge::kLeft);
+  Expect(!EdgeAt(stack, 93.5, 150).has_value());
+  Expect(EdgeAt(stack, 200, 66) == ResizeEdge::kTop);
+  Expect(!EdgeAt(stack, 200, 65.5).has_value());
+  Expect(EdgeAt(stack, 200, 205.5) == ResizeEdge::kBottom);
+  Expect(!EdgeAt(stack, 200, 206).has_value());
+}
+
+// Covers: toolkit-demo R47, Decorations: within 12 units of a corner along an
+// edge, and in the square outside both, the area is that corner's.
+void TestTheBandWithin12UnitsOfACornerGivesTheCorner() {
+  const WindowStack stack = ResizableWindow();
+  Expect(EdgeAt(stack, 303, 203) == ResizeEdge::kBottomRight);
+  Expect(EdgeAt(stack, 303, 189) == ResizeEdge::kBottomRight);
+  Expect(EdgeAt(stack, 303, 188.5) == ResizeEdge::kRight);
+  Expect(EdgeAt(stack, 289, 203) == ResizeEdge::kBottomRight);
+  Expect(EdgeAt(stack, 288.5, 203) == ResizeEdge::kBottom);
+  Expect(EdgeAt(stack, 97, 68) == ResizeEdge::kTopLeft);
+  Expect(EdgeAt(stack, 97, 82.5) == ResizeEdge::kTopLeft);
+  Expect(EdgeAt(stack, 97, 83) == ResizeEdge::kLeft);
+  Expect(EdgeAt(stack, 110.5, 68) == ResizeEdge::kTopLeft);
+  Expect(EdgeAt(stack, 111, 68) == ResizeEdge::kTop);
+  Expect(EdgeAt(stack, 303, 68) == ResizeEdge::kTopRight);
+  Expect(EdgeAt(stack, 97, 203) == ResizeEdge::kBottomLeft);
+  Expect(EdgeAt(stack, 97, 190) == ResizeEdge::kBottomLeft);
+  Expect(EdgeAt(stack, 110, 203) == ResizeEdge::kBottomLeft);
+}
+
+// Covers: toolkit-demo R47, Decorations: only a resizable window has a band,
+// and the frame itself is never in it.
+void TestOnlyAResizableWindowHasABandAndTheFrameIsNotInIt() {
+  WindowStack fixed(800, 600);
+  fixed.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0});
+  Expect(!fixed.At(PointF{303, 150}).has_value());
+  const WindowStack stack = ResizableWindow();
+  const std::optional<Hit> border = stack.At(PointF{300.5, 150});
+  Expect(border && border->part == Part::kBorder);
+  const std::optional<Hit> edge = stack.At(PointF{303, 150});
+  Expect(edge && edge->window == kA && edge->part == Part::kResize);
+}
+
+// Covers: toolkit-demo R47, Decorations: a window's band takes the pointer
+// before a window below it and after a window above it.
+void TestABandTakesThePointerAfterWindowsAboveAndBeforeThoseBelow() {
+  WindowStack stack(800, 600);
+  stack.Place(kB, "b", 200, 100, PixelRect{250, 100, 0, 0});
+  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0})->resizable = true;
+  // A's right band is over B's content, and A is above B.
+  Expect(EdgeAt(stack, 303, 150) == ResizeEdge::kRight);
+  stack.Raise(kB);
+  const std::optional<Hit> over = stack.At(PointF{303, 150});
+  Expect(over && over->window == kB && over->part == Part::kContent);
+}
+
+void TestResizingFromTheRightEdgeChangesOnlyTheWidth() {
+  WindowStack stack = ResizableWindow();
+  const PixelRect start = stack.Find(kA)->content;
+  const PixelRect grown = stack.Resize(kA, ResizeEdge::kRight, start, 30, 999);
+  Expect(grown == PixelRect{100, 100, 230, 100});
+  Expect(stack.Find(kA)->content == grown);
+  Expect(stack.Resize(kA, ResizeEdge::kBottom, start, 999, -20) ==
+         PixelRect{100, 100, 200, 80});
+}
+
+void TestResizingFromTheLeftOrTopEdgeMovesTheOppositeEdgeNever() {
+  WindowStack stack = ResizableWindow();
+  const PixelRect start = stack.Find(kA)->content;
+  Expect(stack.Resize(kA, ResizeEdge::kLeft, start, -20, 0) ==
+         PixelRect{80, 100, 220, 100});
+  Expect(stack.Resize(kA, ResizeEdge::kLeft, start, 30, 0) ==
+         PixelRect{130, 100, 170, 100});
+  Expect(stack.Resize(kA, ResizeEdge::kTop, start, 0, -30) ==
+         PixelRect{100, 70, 200, 130});
+  Expect(stack.Resize(kA, ResizeEdge::kTopLeft, start, 10, 10) ==
+         PixelRect{110, 110, 190, 90});
+  Expect(stack.Resize(kA, ResizeEdge::kBottomRight, start, 10, 10) ==
+         PixelRect{100, 100, 210, 110});
+  Expect(stack.Resize(kA, ResizeEdge::kTopRight, start, 10, 10) ==
+         PixelRect{100, 110, 210, 90});
+  Expect(stack.Resize(kA, ResizeEdge::kBottomLeft, start, 10, 10) ==
+         PixelRect{110, 100, 190, 110});
+}
+
+// Covers: toolkit-demo R47: the size stays between the window's minimum and
+// 4,096 units, and the opposite edge stays where it was.
+void TestAResizeKeepsTheMinimumAndTheMostOf4096Units() {
+  WindowStack stack = ResizableWindow();
+  stack.Find(kA)->min_width = 120;
+  stack.Find(kA)->min_height = 90;
+  const PixelRect start = stack.Find(kA)->content;
+  Expect(stack.Resize(kA, ResizeEdge::kRight, start, -500, 0) ==
+         PixelRect{100, 100, 120, 100});
+  Expect(stack.Resize(kA, ResizeEdge::kLeft, start, 500, 0) ==
+         PixelRect{180, 100, 120, 100});
+  Expect(stack.Resize(kA, ResizeEdge::kTop, start, 0, 500) ==
+         PixelRect{100, 110, 200, 90});
+  Expect(stack.Resize(kA, ResizeEdge::kBottomRight, start, 9000, 9000) ==
+         PixelRect{100, 100, 4096, 4096});
+  Expect(stack.Resize(kA, ResizeEdge::kLeft, start, -9000, 0) ==
+         PixelRect{-3796, 100, 4096, 100});
+}
+
+// Covers: toolkit-demo R47: at least 32 units of the title bar stay on screen.
+void TestAResizeKeepsTheTitleBarOnTheScreen() {
+  WindowStack stack = ResizableWindow();
+  const PixelRect start = stack.Find(kA)->content;
+  // The top edge goes no higher than the title bar's height, and the bottom
+  // edge stays where it was.
+  Expect(stack.Resize(kA, ResizeEdge::kTop, start, 0, -500) ==
+         PixelRect{100, 28, 200, 172});
+  // A left edge dragged right keeps 32 units of the title bar on the screen,
+  // as far as the right edge allows.
+  WindowStack right(800, 600);
+  right.Place(kA, "a", 200, 100, PixelRect{700, 100, 0, 0})->resizable = true;
+  const PixelRect far = right.Find(kA)->content;
+  Expect(right.Resize(kA, ResizeEdge::kLeft, far, 1000, 0) ==
+         PixelRect{768, 100, 132, 100});
+}
+
+// Covers: toolkit-demo R47: a window's device pixels stay within 8,192 along
+// an edge.
+void TestAResizeKeepsEachEdgeWithin8192DevicePixels() {
+  WindowStack stack(800, 600, 3);
+  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0})->resizable = true;
+  const PixelRect start = stack.Find(kA)->content;
+  // 2,730 units are 8,190 device pixels; 2,731 are 8,193.
+  Expect(stack.Resize(kA, ResizeEdge::kBottomRight, start, 9000, 9000) ==
+         PixelRect{100, 100, 2730, 2730});
+}
+
+// Covers: toolkit-demo R47: the windows of an app connection together have at
+// most 64 Mi device pixels.
+void TestAResizeKeepsTheAppsWindowsWithin64MiDevicePixels() {
+  WindowStack stack(800, 600);
+  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0})->resizable = true;
+  for (std::uint32_t id = 2; id <= 4; ++id) {
+    stack.Place(WindowKey{1, id}, "big", 4096, 4096, PixelRect{0, 100, 0, 0});
+  }
+  stack.Place(WindowKey{1, 5}, "half", 4096, 2048, PixelRect{0, 100, 0, 0});
+  // Another app's windows are not counted.
+  stack.Place(kC, "other", 4096, 4096, PixelRect{0, 100, 0, 0});
+  const PixelRect start = stack.Find(kA)->content;
+  // 64 Mi less 3 x 16 Mi and 8 Mi leaves 8 Mi: 4,096 wide has 2,048 high.
+  Expect(stack.Resize(kA, ResizeEdge::kBottomRight, start, 9000, 9000) ==
+         PixelRect{100, 100, 4096, 2048});
+  Expect(stack.Resize(kA, ResizeEdge::kBottom, start, 0, 9000) ==
+         PixelRect{100, 100, 200, 4096});
+}
+
+void TestResizingAWindowThatIsNotResizableOrNotThereChangesNothing() {
+  WindowStack stack(800, 600);
+  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0});
+  const PixelRect start = stack.Find(kA)->content;
+  Expect(stack.Resize(kA, ResizeEdge::kRight, start, 30, 0) == start);
+  Expect(stack.Find(kA)->content == start);
+  Expect(stack.Resize(kB, ResizeEdge::kRight, start, 30, 0) == start);
+}
+
+void TestAWindowStartsWithTheSmallestMinimumAndIsNotResizable() {
+  WindowStack stack(800, 600);
+  const Window *window = stack.Place(kA, "a", 200, 100);
+  Expect(window->min_width == 64 && window->min_height == 64);
+  Expect(!window->resizable);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -218,5 +413,17 @@ int main() {
   TestANarrowWindowKeepsItsWholeTitleBarHorizontally();
   TestAWindowHoldsItsLeaseUntilItIsRemoved();
   TestAFrameIsTheContentWithItsTitleBarAndBorder();
+  TestAResizableWindowsBandOutsideItsBorderGivesItsEdge();
+  TestTheBandWithin12UnitsOfACornerGivesTheCorner();
+  TestOnlyAResizableWindowHasABandAndTheFrameIsNotInIt();
+  TestABandTakesThePointerAfterWindowsAboveAndBeforeThoseBelow();
+  TestResizingFromTheRightEdgeChangesOnlyTheWidth();
+  TestResizingFromTheLeftOrTopEdgeMovesTheOppositeEdgeNever();
+  TestAResizeKeepsTheMinimumAndTheMostOf4096Units();
+  TestAResizeKeepsTheTitleBarOnTheScreen();
+  TestAResizeKeepsEachEdgeWithin8192DevicePixels();
+  TestAResizeKeepsTheAppsWindowsWithin64MiDevicePixels();
+  TestResizingAWindowThatIsNotResizableOrNotThereChangesNothing();
+  TestAWindowStartsWithTheSmallestMinimumAndIsNotResizable();
   return check_status();
 }

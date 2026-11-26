@@ -1,6 +1,9 @@
 #include "windows.h"
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -45,6 +48,163 @@ Part PartOf(const PixelRect &content, const PointF &point) {
   return Holds(TitleBarOf(content), point) ? Part::kTitleBar : Part::kBorder;
 }
 
+// Where a coordinate is along the span from `start` to `end`: 0 before it, 1
+// within it, 2 after it.
+std::size_t PlaceIn(double at, int start, int end) {
+  if (at < start) {
+    return 0;
+  }
+  return at >= end ? 2 : 1;
+}
+
+// Which end of the span a coordinate is within `kResizeCorner` of: 0 the start,
+// 2 the end, 1 neither.
+std::size_t EndNear(double at, int start, int end) {
+  if (at < start + kResizeCorner) {
+    return 0;
+  }
+  return at >= end - kResizeCorner ? 2 : 1;
+}
+
+// The edge or corner a point in the band round `frame` names, none when the
+// point is not in the band or is in the frame. Along an edge, near its end,
+// the point names the corner there.
+ResizeEdge EdgeOfBand(const PixelRect &frame, const PointF &point) {
+  const PixelRect outer{frame.x - kResizeBand, frame.y - kResizeBand,
+                        frame.width + (2 * kResizeBand),
+                        frame.height + (2 * kResizeBand)};
+  if (!Holds(outer, point) || Holds(frame, point)) {
+    return ResizeEdge::kNone;
+  }
+  std::size_t column = PlaceIn(point.x, frame.x, frame.Right());
+  std::size_t row = PlaceIn(point.y, frame.y, frame.Bottom());
+  if (column == 1) {
+    column = EndNear(point.x, frame.x, frame.Right());
+  }
+  if (row == 1) {
+    row = EndNear(point.y, frame.y, frame.Bottom());
+  }
+  // Rows are above, level with and below the frame; columns left, within and
+  // right of it.
+  constexpr std::array<ResizeEdge, 9> kEdges = {
+      ResizeEdge::kTopLeft,    ResizeEdge::kTop,    ResizeEdge::kTopRight,
+      ResizeEdge::kLeft,       ResizeEdge::kNone,   ResizeEdge::kRight,
+      ResizeEdge::kBottomLeft, ResizeEdge::kBottom, ResizeEdge::kBottomRight};
+  return kEdges.at((row * 3) + column);
+}
+
+// The sides of a window that a resize from an edge or corner moves.
+struct Sides {
+  bool left = false;
+  bool right = false;
+  bool top = false;
+  bool bottom = false;
+};
+
+Sides SidesOf(ResizeEdge edge) {
+  Sides sides;
+  sides.left = edge == ResizeEdge::kLeft || edge == ResizeEdge::kTopLeft ||
+               edge == ResizeEdge::kBottomLeft;
+  sides.right = edge == ResizeEdge::kRight || edge == ResizeEdge::kTopRight ||
+                edge == ResizeEdge::kBottomRight;
+  sides.top = edge == ResizeEdge::kTop || edge == ResizeEdge::kTopLeft ||
+              edge == ResizeEdge::kTopRight;
+  sides.bottom = edge == ResizeEdge::kBottom ||
+                 edge == ResizeEdge::kBottomLeft ||
+                 edge == ResizeEdge::kBottomRight;
+  return sides;
+}
+
+// The most units a window has along an edge: 4,096, and as many as stay
+// within the device pixels an edge has at `scale`.
+int MostUnits(double scale) {
+  int most = std::min(kMostWindowSize,
+                      static_cast<int>(kMaxWindowDevicePixels / scale) + 1);
+  while (most > 0 && DevicePixels(most, scale) > kMaxWindowDevicePixels) {
+    --most;
+  }
+  return most;
+}
+
+// The most units, from `least` to `most`, whose device pixels are at most
+// `device`; `least` when none are.
+int FitUnits(std::int64_t device, double scale, int least, int most) {
+  int units =
+      std::min(most, static_cast<int>(static_cast<double>(device) / scale) + 1);
+  while (units > least && DevicePixels(units, scale) > device) {
+    --units;
+  }
+  return std::max(units, least);
+}
+
+// A width and a height, in logical units.
+struct Extent {
+  int width = 0;
+  int height = 0;
+};
+
+// The device pixels of a box of the extent at `scale`.
+std::int64_t AreaOf(const Extent &extent, double scale) {
+  return std::int64_t{DevicePixels(extent.width, scale)} *
+         DevicePixels(extent.height, scale);
+}
+
+// The extent cut so that its device pixels are at most `room`: the height
+// first when the resize moves a top or bottom side, a corner's included, else
+// the width, and the other too when that is not enough. Neither goes below the
+// window's minimum.
+Extent CutToRoom(Extent extent, const Sides &sides, const Window &window,
+                 std::int64_t room, double scale) {
+  const auto cut_height = [&] {
+    extent.height = FitUnits(room / DevicePixels(extent.width, scale), scale,
+                             window.min_height, extent.height);
+  };
+  const auto cut_width = [&] {
+    extent.width = FitUnits(room / DevicePixels(extent.height, scale), scale,
+                            window.min_width, extent.width);
+  };
+  if (AreaOf(extent, scale) <= room) {
+    return extent;
+  }
+  const bool vertical = sides.top || sides.bottom;
+  if (vertical) {
+    cut_height();
+  } else {
+    cut_width();
+  }
+  if (AreaOf(extent, scale) > room) {
+    if (vertical) {
+      cut_width();
+    } else {
+      cut_height();
+    }
+  }
+  return extent;
+}
+
+// The content box of a window resized from `start` to `extent`, the sides it
+// did not move where they were, with the title bar's 32 units kept on the
+// `screen`, as a move keeps them.
+PixelRect PlaceResized(const PixelRect &start, const Sides &sides,
+                       Extent extent, const Window &window,
+                       const Extent &screen) {
+  int x = sides.left ? start.Right() - extent.width : start.x;
+  int y = sides.top ? start.Bottom() - extent.height : start.y;
+  if (sides.top) {
+    y = std::clamp(y, kTitleBarHeight,
+                   std::max(kTitleBarHeight, screen.height));
+    extent.height = std::max(start.Bottom() - y, window.min_height);
+    y = start.Bottom() - extent.height;
+  }
+  const int keep = std::min(kKeptTitleBar, extent.width);
+  if (sides.left && x > screen.width - keep) {
+    extent.width =
+        std::max(start.Right() - (screen.width - keep), window.min_width);
+    x = start.Right() - extent.width;
+  }
+  return {x, y, extent.width, extent.height};
+}
+
 }  // namespace
 
 PixelRect FrameOf(const PixelRect &content) {
@@ -53,8 +213,8 @@ PixelRect FrameOf(const PixelRect &content) {
           content.height + kTitleBarHeight + (2 * kFrameBorder)};
 }
 
-WindowStack::WindowStack(int width, int height)
-    : width_(width), height_(height) {}
+WindowStack::WindowStack(int width, int height, double scale)
+    : width_(width), height_(height), scale_(scale) {}
 
 PixelRect WindowStack::NextPlace(int width, int height) const {
   PixelRect place{kFirstX, kFirstY, width, height};
@@ -136,11 +296,50 @@ void WindowStack::Remove(const WindowKey &key) {
 
 std::optional<Hit> WindowStack::At(const PointF &point) const {
   for (const Window &window : std::views::reverse(windows_)) {
-    if (Holds(FrameOf(window.content), point)) {
+    const PixelRect frame = FrameOf(window.content);
+    if (Holds(frame, point)) {
       return Hit{window.key, PartOf(window.content, point)};
+    }
+    if (window.resizable) {
+      const ResizeEdge edge = EdgeOfBand(frame, point);
+      if (edge != ResizeEdge::kNone) {
+        return Hit{window.key, Part::kResize, edge};
+      }
     }
   }
   return std::nullopt;
+}
+
+PixelRect WindowStack::Resize(const WindowKey &key, ResizeEdge edge,
+                              const PixelRect &start, int dx, int dy) {
+  Window *window = Find(key);
+  if (window == nullptr) {
+    return start;
+  }
+  if (!window->resizable) {
+    return window->content;
+  }
+  const Sides sides = SidesOf(edge);
+  const int most = MostUnits(scale_);
+  Extent extent{
+      std::clamp(start.width + (sides.right ? dx : 0) - (sides.left ? dx : 0),
+                 window->min_width, std::max(window->min_width, most)),
+      std::clamp(start.height + (sides.bottom ? dy : 0) - (sides.top ? dy : 0),
+                 window->min_height, std::max(window->min_height, most))};
+  // The app connection's windows together stay within their device pixels.
+  std::int64_t others = 0;
+  for (const Window &other : windows_) {
+    if (other.key.app == key.app && other.key != key) {
+      others +=
+          AreaOf(Extent{other.content.width, other.content.height}, scale_);
+    }
+  }
+  extent = CutToRoom(extent, sides, *window,
+                     std::max<std::int64_t>(kMaxAppDevicePixels - others, 0),
+                     scale_);
+  window->content =
+      PlaceResized(start, sides, extent, *window, {width_, height_});
+  return window->content;
 }
 
 }  // namespace solibre::display

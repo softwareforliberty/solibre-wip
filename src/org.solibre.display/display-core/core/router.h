@@ -38,6 +38,12 @@ struct ToWorker {
   WorkerInput message;
 };
 
+/// The window's content box changed size or place, by a resize: the model
+/// sends its worker the new size (R47).
+struct WindowResized {
+  WindowKey window;
+};
+
 /// A box in logical units whose look changed: a window raised, focused,
 /// moved, or its close button hovered.
 struct Redraw {
@@ -45,7 +51,7 @@ struct Redraw {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-using Routed = std::variant<ToCard, ToWorker, Redraw>;
+using Routed = std::variant<ToCard, ToWorker, Redraw, WindowResized>;
 
 class InputRouter {
  public:
@@ -62,6 +68,13 @@ class InputRouter {
       const std::optional<Hit> &hit,
       protocol::worker::CursorShape worker_shape);
 
+  /// The cursor of a resize's edge or corner (R50): its two-headed arrow.
+  [[nodiscard]] static CursorShape CursorForEdge(ResizeEdge edge);
+
+  /// The edge or corner a resize is moving, until the left button is released
+  /// (R50); nothing when none is.
+  [[nodiscard]] std::optional<ResizeEdge> ResizeGrab() const;
+
   /// The window whose close button the pointer is over.
   [[nodiscard]] std::optional<WindowKey> CloseHovered() const {
     return hovered_;
@@ -71,7 +84,7 @@ class InputRouter {
   void Forget(const WindowKey &key);
 
  private:
-  enum class Grab { kNone, kWindow, kCard, kMove, kClose };
+  enum class Grab { kNone, kWindow, kCard, kMove, kClose, kResize };
 
   void OnMotion(const InputEvent &event, const PointF &position,
                 WindowStack &stack, std::vector<Routed> &out);
@@ -84,6 +97,8 @@ class InputRouter {
                    std::vector<Routed> &out);
   void EndGrab(const PointerButton &button, const PointF &position,
                WindowStack &stack, std::vector<Routed> &out);
+  void ResizeGrabbed(const PointF &position, WindowStack &stack,
+                     std::vector<Routed> &out);
   void ClickClose(const PointF &position, const WindowStack &stack,
                   std::vector<Routed> &out) const;
   void Release(const PointerButton &button, const PointF &position,
@@ -96,6 +111,11 @@ class InputRouter {
   Grab grab_ = Grab::kNone;
   WindowKey grabbed_;
   PointF last_;
+  /// A resize's edge, the window's content box when it began and the
+  /// pointer's place then.
+  ResizeEdge resize_edge_ = ResizeEdge::kNone;
+  PixelRect resize_start_;
+  PointF resize_anchor_;
   int held_ = 0;
   std::optional<WindowKey> inside_;
   std::optional<WindowKey> hovered_;

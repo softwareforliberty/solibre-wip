@@ -1,4 +1,4 @@
-// Covers: scene-workers R36, R38, R39, R40
+// Covers: scene-workers R36, R38, R39, R40; toolkit-demo R37, R47, R50
 //
 // Where each input event goes: to the card, to a worker, or to a move, with
 // the grab, the content box the pointer is in and the close button's hover.
@@ -32,12 +32,14 @@ using solibre::display::PointerButton;
 using solibre::display::PointerMotion;
 using solibre::display::PointF;
 using solibre::display::Redraw;
+using solibre::display::ResizeEdge;
 using solibre::display::Routed;
 using solibre::display::Scroll;
 using solibre::display::ScrollSource;
 using solibre::display::ToCard;
 using solibre::display::ToWorker;
 using solibre::display::WindowKey;
+using solibre::display::WindowResized;
 using solibre::display::WindowStack;
 using solibre::testing::Expect;
 namespace worker = solibre::display::protocol::worker;
@@ -112,6 +114,17 @@ std::vector<solibre::display::PixelRect> Areas(
     }
   }
   return areas;
+}
+
+// The windows the routed events say were resized, in order.
+std::vector<WindowKey> Resizes(const std::vector<Routed> &routed) {
+  std::vector<WindowKey> keys;
+  for (const Routed &item : routed) {
+    if (const auto *resized = std::get_if<WindowResized>(&item)) {
+      keys.push_back(resized->window);
+    }
+  }
+  return keys;
 }
 
 std::size_t Redraws(const std::vector<Routed> &routed) {
@@ -467,6 +480,133 @@ void TestAScrollChangesNeitherTheGrabNorTheWindowThePointerIsIn() {
   Expect(Workers<worker::Pointer>(routed).empty());
 }
 
+// A rig whose window can be resized: its frame is (39, 43) to (241, 173), and
+// its resize band 5 units outside that.
+Rig ResizableRig() {
+  Rig rig;
+  rig.stack.Find(rig.first)->resizable = true;
+  return rig;
+}
+
+// Covers: toolkit-demo R47: a left press in a resize area, then motion,
+// resizes the window until the release, and no worker hears the press.
+void TestALeftPressInAResizeAreaResizesTheWindowByTheMotionUntilTheRelease() {
+  Rig rig = ResizableRig();
+  auto routed = rig.Press(243, 120);
+  Expect(Workers<worker::Pointer>(routed).empty() && Cards(routed) == 0);
+  Expect(Resizes(routed).empty());
+  routed = rig.Move(263, 130);
+  Expect(Resizes(routed) == std::vector<WindowKey>{rig.first});
+  Expect(rig.stack.Find(rig.first)->content == PixelRect{40, 72, 220, 100});
+  // The frame before and after are redrawn.
+  Expect(Areas(routed) ==
+         std::vector<PixelRect>{FrameOf(PixelRect{40, 72, 200, 100}),
+                                FrameOf(PixelRect{40, 72, 220, 100})});
+  // The motion counts from the press, not from the last motion.
+  routed = rig.Move(253, 400);
+  Expect(rig.stack.Find(rig.first)->content == PixelRect{40, 72, 210, 100});
+  Expect(Workers<worker::Pointer>(routed).empty() && Cards(routed) == 0);
+  // The pointer over the window's content sends nothing to its worker, and
+  // far to the left it is the window's minimum.
+  routed = rig.Move(100, 100);
+  Expect(Workers<worker::Pointer>(routed).empty());
+  Expect(rig.stack.Find(rig.first)->content.width == 64);
+  // The release is no press of the window's: it is the window the pointer is
+  // then over that is entered.
+  routed = rig.Release(100, 100);
+  const auto entered = Workers<worker::Pointer>(routed);
+  Expect(entered.size() == 1 &&
+         entered.at(0).kind == worker::PointerKind::kEnter);
+  Expect(Resizes(rig.Move(900, 700)).empty());
+}
+
+void TestAMotionThatChangesNothingResizesNothing() {
+  Rig rig = ResizableRig();
+  rig.Press(243, 120);
+  const auto routed = rig.Move(243, 400);
+  Expect(Resizes(routed).empty() && Redraws(routed) == 0);
+}
+
+// Covers: toolkit-demo R47: a corner resizes both sizes, and the left and
+// top edges move the window.
+void TestACornerResizesBothSizesAndTheTopLeftMovesTheWindow() {
+  Rig rig = ResizableRig();
+  rig.Press(243, 175);
+  rig.Move(253, 195);
+  Expect(rig.stack.Find(rig.first)->content == PixelRect{40, 72, 210, 120});
+  rig.Release(253, 195);
+  rig.Press(37, 41);
+  rig.Move(27, 31);
+  Expect(rig.stack.Find(rig.first)->content == PixelRect{30, 62, 220, 130});
+}
+
+void TestOnlyALeftPressInAResizeAreaStartsAResize() {
+  Rig rig = ResizableRig();
+  auto routed = rig.Press(243, 120, Button::kRight);
+  Expect(Workers<worker::Pointer>(routed).empty() && Cards(routed) == 0);
+  routed = rig.Move(263, 120);
+  Expect(Resizes(routed).empty());
+  Expect(rig.stack.Find(rig.first)->content.width == 200);
+  rig.Release(263, 120, Button::kRight);
+  // The press of a window that is not resizable is over nothing.
+  Rig fixed;
+  routed = fixed.Press(243, 120);
+  Expect(Cards(routed) == 1);
+}
+
+void TestAPressInAResizeAreaRaisesAndFocusesItsWindow() {
+  Rig rig = ResizableRig();
+  rig.stack.Place(rig.second, "two", 100, 80, PixelRect{400, 300, 0, 0});
+  Expect(rig.stack.Focused() == rig.second);
+  const auto routed = rig.Press(243, 120);
+  Expect(rig.stack.Focused() == rig.first);
+  Expect(rig.stack.BottomToTop().back().key == rig.first);
+  Expect(Workers<worker::Focus>(routed).size() == 2);
+}
+
+// Covers: toolkit-demo R50: the router says the edge being resized, which the
+// cursor keeps while the grab lasts, and the cursor over each area.
+void TestTheResizeGrabKeepsItsEdgeUntilTheRelease() {
+  Rig rig = ResizableRig();
+  Expect(!rig.router.ResizeGrab().has_value());
+  rig.Press(243, 120);
+  Expect(rig.router.ResizeGrab() == ResizeEdge::kRight);
+  rig.Move(100, 100);
+  Expect(rig.router.ResizeGrab() == ResizeEdge::kRight);
+  rig.Release(100, 100);
+  Expect(!rig.router.ResizeGrab().has_value());
+}
+
+void TestTheCursorOverAResizeAreaIsTheTwoHeadedArrowOfItsEdge() {
+  using solibre::display::CursorShape;
+  using solibre::display::Hit;
+  using solibre::display::Part;
+  using Shape = solibre::display::protocol::worker::CursorShape;
+  const WindowKey key{1, 1};
+  const auto shape = [&key](ResizeEdge edge) {
+    return InputRouter::CursorFor(Hit{key, Part::kResize, edge}, Shape::kText);
+  };
+  Expect(shape(ResizeEdge::kLeft) == CursorShape::kHorizontal);
+  Expect(shape(ResizeEdge::kRight) == CursorShape::kHorizontal);
+  Expect(shape(ResizeEdge::kTop) == CursorShape::kVertical);
+  Expect(shape(ResizeEdge::kBottom) == CursorShape::kVertical);
+  Expect(shape(ResizeEdge::kTopLeft) == CursorShape::kDiagonalDown);
+  Expect(shape(ResizeEdge::kBottomRight) == CursorShape::kDiagonalDown);
+  Expect(shape(ResizeEdge::kTopRight) == CursorShape::kDiagonalUp);
+  Expect(shape(ResizeEdge::kBottomLeft) == CursorShape::kDiagonalUp);
+  Expect(InputRouter::CursorForEdge(ResizeEdge::kBottom) ==
+         CursorShape::kVertical);
+}
+
+void TestAForgottenWindowEndsItsResize() {
+  Rig rig = ResizableRig();
+  rig.Press(243, 120);
+  rig.stack.Remove(rig.first);
+  rig.router.Forget(rig.first);
+  Expect(!rig.router.ResizeGrab().has_value());
+  Expect(Resizes(rig.Move(263, 120)).empty());
+}
+
 void TestAForgottenWindowEndsItsGrabAndHover() {
   Rig rig;
   const PointF inside = rig.In(1, 1);
@@ -507,6 +647,14 @@ int main() {
   TestAScrollGoesToTheWindowUnderThePointerNotTheFocusedOne();
   TestAScrollOverNoContentGoesToNoWorker();
   TestAScrollChangesNeitherTheGrabNorTheWindowThePointerIsIn();
+  TestALeftPressInAResizeAreaResizesTheWindowByTheMotionUntilTheRelease();
+  TestAMotionThatChangesNothingResizesNothing();
+  TestACornerResizesBothSizesAndTheTopLeftMovesTheWindow();
+  TestOnlyALeftPressInAResizeAreaStartsAResize();
+  TestAPressInAResizeAreaRaisesAndFocusesItsWindow();
+  TestTheResizeGrabKeepsItsEdgeUntilTheRelease();
+  TestTheCursorOverAResizeAreaIsTheTwoHeadedArrowOfItsEdge();
+  TestAForgottenWindowEndsItsResize();
   TestAForgottenWindowEndsItsGrabAndHover();
   TestAbsoluteMotionIsRoutedLikeRelativeMotion();
   return check_status();

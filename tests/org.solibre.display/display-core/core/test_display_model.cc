@@ -36,6 +36,7 @@
 #include "core/windows.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
+#include "drawing/geometry.h"
 #include "drawing/roles.h"
 #include "drawing/theme.h"
 #include "protocol/processes.h"
@@ -57,6 +58,7 @@ using solibre::display::KeyPress;
 using solibre::display::KeyRelease;
 using solibre::display::PixelLease;
 using solibre::display::PixelMapper;
+using solibre::display::PixelRect;
 using solibre::display::PixelSize;
 using solibre::display::PixelView;
 using solibre::display::PointerAbsolute;
@@ -92,8 +94,13 @@ struct Requested {
 
 class FakeOutput final : public CoreOutput {
  public:
-  void Send(WorkerId id, const CoreMessage &message) override {
+  bool Send(WorkerId id, const CoreMessage &message) override {
+    if (!accepting) {
+      refused.push_back({id, message});
+      return false;
+    }
     sent.push_back({id, message});
+    return true;
   }
   void SendTheme(WorkerId id, worker::ThemeVariant variant) override {
     themes.push_back(id);
@@ -159,6 +166,10 @@ class FakeOutput final : public CoreOutput {
   }
 
   std::vector<Sent> sent;
+  /// The messages a worker's connection could not take, while it is not
+  /// `accepting`.
+  std::vector<Sent> refused;
+  bool accepting = true;
   std::vector<WorkerId> themes;
   std::vector<worker::ThemeVariant> theme_variants;
   std::vector<WorkerId> closed_channels;
@@ -269,6 +280,22 @@ class Rig {
     Settle(id, now);
   }
 
+  // Opens a resizable window of 200 by 100 units with a minimum of 100 by 80,
+  // and settles its worker.
+  void OpenResizable(WorkerId id, std::uint32_t window, std::int64_t now = 0) {
+    model.OnWorker(id, worker::Window{window, "w", 200, 100, 100, 80, true},
+                   now);
+    Settle(id, now);
+  }
+
+  // A connected worker with its first window open and resizable: its content
+  // box is (40, 72) 200 by 100, so its right resize area is at x 241 to 246.
+  WorkerId ConnectResizable() {
+    const WorkerId id = Connect(5);
+    OpenResizable(id, 1);
+    return id;
+  }
+
   // A connected worker that never answers a sync, with its first window open,
   // a second on.
   WorkerId ConnectSilent() {
@@ -365,6 +392,12 @@ class Rig {
   // The pointer to the point, in logical units, and a left press and release.
   void MoveTo(double x, double y, std::int64_t now = 0) {
     model.OnInput(PointerAbsolute{x / 1280, y / 800}, now);
+  }
+  void PressLeft(std::int64_t now = 0) {
+    model.OnInput(PointerButton{Button::kLeft, true}, now);
+  }
+  void ReleaseLeft(std::int64_t now = 0) {
+    model.OnInput(PointerButton{Button::kLeft, false}, now);
   }
   void Click(double x, double y, std::int64_t now = 0) {
     MoveTo(x, y, now);
@@ -723,6 +756,256 @@ void TestTheCursorIsTheIBeamOverAWindowThatAskedForTheTextShape() {
   rig.model.FrameShown(1);
   rig.model.OnWorker(id, worker::Cursor{1, worker::CursorShape::kArrow}, 40);
   CHECK(CursorPoints(rig.model.BuildFrame(0)) == 7);
+}
+
+// Covers: toolkit-demo R47, Decorations: a window's minimum and `resizable`
+// are those its worker gave.
+void TestAWindowTakesItsMinimumAndResizableFromItsWorker() {
+  Rig rig;
+  static_cast<void>(rig.ConnectResizable());
+  const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
+  CHECK(window != nullptr);
+  if (window == nullptr) {
+    return;
+  }
+  CHECK(window->min_width == 100);
+  CHECK(window->min_height == 80);
+  CHECK(window->resizable);
+}
+
+void TestAWindowOfAWorkerThatGaveNoMinimumHasTheSmallestAndIsNotResizable() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 2);
+  const auto *plain = rig.model.Windows().Find(WindowKey{1, 2});
+  CHECK(plain != nullptr);
+  if (plain == nullptr) {
+    return;
+  }
+  CHECK(!plain->resizable);
+  CHECK(plain->min_width == 64);
+  CHECK(plain->min_height == 64);
+}
+
+// Covers: toolkit-demo R50: the two-headed arrow over a resize area, kept
+// during the resize wherever the pointer goes, the arrow again after it.
+void TestTheCursorOverAResizeAreaIsTwoHeadedAndKeptDuringTheResize() {
+  Rig rig;
+  static_cast<void>(rig.ConnectResizable());
+  rig.MoveTo(243, 120);
+  CHECK(CursorPoints(rig.model.BuildFrame(0)) == 10);
+  rig.model.FrameShown(0);
+  rig.PressLeft();
+  rig.MoveTo(500, 400, 10);
+  CHECK(CursorPoints(rig.model.BuildFrame(1)) == 10);
+  rig.model.FrameShown(1);
+  rig.ReleaseLeft(20);
+  CHECK(CursorPoints(rig.model.BuildFrame(0)) == 7);
+}
+
+// Covers: toolkit-demo R47: the core sends `resize` with the newest size
+// whenever the worker has answered the last one with `resized`.
+void TestOneResizeIsOutstandingUntilItIsAnswered() {
+  Rig rig;
+  const WorkerId id = rig.ConnectResizable();
+  rig.MoveTo(243, 120);
+  rig.PressLeft();
+  rig.MoveTo(263, 120, 10);
+  const auto first = rig.output.To<worker::Resize>(id);
+  CHECK(first.size() == 1);
+  CHECK(first.at(0).window == 1);
+  CHECK(first.at(0).width == 220);
+  CHECK(first.at(0).height == 100);
+  rig.MoveTo(273, 120, 20);
+  rig.MoveTo(283, 120, 30);
+  CHECK(rig.output.To<worker::Resize>(id).size() == 1);
+}
+
+void TestTheNewestSizeIsSentOnceTheLastResizeIsAnswered() {
+  Rig rig;
+  const WorkerId id = rig.ConnectResizable();
+  rig.MoveTo(243, 120);
+  rig.PressLeft();
+  rig.MoveTo(263, 120, 10);
+  rig.MoveTo(273, 120, 20);
+  rig.MoveTo(283, 120, 30);
+  rig.model.OnWorker(id, worker::Resized{1, 220, 100}, 40);
+  const auto resizes = rig.output.To<worker::Resize>(id);
+  CHECK(resizes.size() == 2);
+  CHECK(resizes.at(1).width == 240);
+  CHECK(resizes.at(1).height == 100);
+  // Answered, and the size wanted is the size sent: nothing more.
+  rig.model.OnWorker(id, worker::Resized{1, 240, 100}, 50);
+  CHECK(rig.output.To<worker::Resize>(id).size() == 2);
+  CHECK(rig.output.printed.empty());
+}
+
+// Presses in the right resize area of the resizable window at 2,000 ms and
+// moves 20 units at 2,100 ms with the worker's connection full: the worker.
+WorkerId StartARefusedResize(Rig &rig) {
+  const WorkerId id = rig.ConnectResizable();
+  rig.model.OnTime(2000);
+  rig.MoveTo(243, 120, 2000);
+  rig.PressLeft(2000);
+  rig.output.accepting = false;
+  rig.MoveTo(263, 120, 2100);
+  return id;
+}
+
+// Covers: toolkit-demo R47: a `resize` the connection can't take is not
+// outstanding, and the newest size is due 16 ms after the refusal.
+void TestARefusedResizeIsNotOutstandingAndIsDueSixteenMillisecondsLater() {
+  Rig rig;
+  static_cast<void>(StartARefusedResize(rig));
+  CHECK(rig.output.refused.size() == 1);
+  CHECK(rig.output.Of<worker::Resize>().empty());
+  CHECK(rig.model.NextDeadline() == 2116);
+}
+
+// Covers: toolkit-demo R47: no other try is made before then.
+void TestNoTryIsMadeBeforeTheRetryAndMotionDoesNotMoveIt() {
+  Rig rig;
+  static_cast<void>(StartARefusedResize(rig));
+  rig.MoveTo(273, 120, 2105);
+  rig.MoveTo(283, 120, 2110);
+  rig.model.OnTime(2115);
+  CHECK(rig.output.refused.size() == 1);
+  CHECK(rig.model.NextDeadline() == 2116);
+}
+
+void TestTheRetryTriesTheNewestSizeAndAgainSixteenMillisecondsAfterARefusal() {
+  Rig rig;
+  static_cast<void>(StartARefusedResize(rig));
+  rig.MoveTo(283, 120, 2110);
+  rig.model.OnTime(2116);
+  CHECK(rig.output.refused.size() == 2);
+  CHECK(std::get<worker::Resize>(rig.output.refused.at(1).message).width ==
+        240);
+  CHECK(rig.model.NextDeadline() == 2132);
+}
+
+void TestARetryTheConnectionTakesLeavesNoDeadlineAndMakesTheResizeOutstanding() {
+  Rig rig;
+  const WorkerId id = StartARefusedResize(rig);
+  rig.output.accepting = true;
+  rig.model.OnTime(2116);
+  const auto resizes = rig.output.To<worker::Resize>(id);
+  CHECK(resizes.size() == 1);
+  CHECK(resizes.at(0).width == 220);
+  const auto next = rig.model.NextDeadline();
+  const bool left = next.has_value() && *next <= 2132;
+  CHECK(!left);
+  rig.MoveTo(300, 120, 2140);
+  CHECK(rig.output.To<worker::Resize>(id).size() == 1);
+  rig.model.OnWorker(id, worker::Resized{1, 220, 100}, 2150);
+  CHECK(rig.output.To<worker::Resize>(id).size() == 2);
+}
+
+// Covers: toolkit-demo R47: no try is made when the size is back to the one
+// last sent, and no deadline is left for it.
+void TestARetryOfASizeBackAtTheLastSentOneIsNotMadeAndLeavesNoDeadline() {
+  Rig rig;
+  static_cast<void>(StartARefusedResize(rig));
+  rig.MoveTo(243, 120, 2105);
+  rig.model.OnTime(2116);
+  CHECK(rig.output.refused.size() == 1);
+  CHECK(rig.output.Of<worker::Resize>().empty());
+  const auto next = rig.model.NextDeadline();
+  const bool left = next.has_value() && *next <= 2116;
+  CHECK(!left);
+}
+
+// Covers: toolkit-demo R47: the due state clears when the worker goes.
+void TestARetryDueWhenTheWorkerGoesLeavesNoDeadline() {
+  Rig rig;
+  const WorkerId id = StartARefusedResize(rig);
+  rig.output.accepting = true;
+  const std::size_t refusals = rig.output.refused.size();
+  static_cast<void>(rig.Crash(id, 2105));
+  CHECK(rig.model.NextDeadline() != 2116);
+  rig.model.OnTime(2200);
+  CHECK(rig.output.refused.size() == refusals);
+  CHECK(rig.output.To<worker::Resize>(id).empty());
+}
+
+// Covers: toolkit-demo Limits: a `resized` answers only the outstanding
+// `resize`, at its size.
+void TestAResizedThatAnswersNothingIsAProtocolError() {
+  Rig rig;
+  const WorkerId id = rig.ConnectResizable();
+  rig.model.OnWorker(id, worker::Resized{1, 220, 100}, 0);
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.output.requests.size() == 1);
+}
+
+void TestAResizedOfAnotherSizeThanTheResizeIsAProtocolError() {
+  Rig rig;
+  const WorkerId id = rig.ConnectResizable();
+  rig.MoveTo(243, 120);
+  rig.PressLeft();
+  rig.MoveTo(263, 120, 10);
+  rig.model.OnWorker(id, worker::Resized{1, 221, 100}, 20);
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.output.requests.size() == 1);
+}
+
+// Covers: toolkit-demo R47: a window created again at another size than the
+// core shows keeps the shown size, and the core sends `resize` to it.
+void TestAWindowCreatedAgainAtAnotherSizeKeepsTheShownSizeAndIsToldToResize() {
+  Rig rig;
+  const WorkerId id = rig.ConnectResizable();
+  const WorkerId next = rig.Crash(id, 100);
+  rig.model.OnWorker(next, worker::Window{1, "again", 150, 90, 100, 80, true},
+                     200);
+  const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
+  CHECK(window != nullptr);
+  if (window == nullptr) {
+    return;
+  }
+  CHECK(window->content.width == 200);
+  CHECK(window->content.height == 100);
+  CHECK(window->title == "again");
+  const auto resizes = rig.output.To<worker::Resize>(next);
+  CHECK(resizes.size() == 1);
+  CHECK(resizes.at(0).window == 1);
+  CHECK(resizes.at(0).width == 200);
+  CHECK(resizes.at(0).height == 100);
+}
+
+void TestAWindowCreatedAgainAtTheShownSizeIsToldNothing() {
+  Rig rig;
+  const WorkerId id = rig.ConnectResizable();
+  const WorkerId next = rig.Crash(id, 100);
+  rig.model.OnWorker(next, worker::Window{1, "same", 200, 100, 100, 80, true},
+                     200);
+  CHECK(rig.output.To<worker::Resize>(next).empty());
+}
+
+// Covers: toolkit-demo R47: the content box shows the latest frame at its top
+// left, with the background where it does not reach, until a frame of the new
+// size arrives.
+void TestAResizedWindowShowsItsLatestFrameAtItsTopLeftUntilTheNewOneArrives() {
+  Rig rig;
+  const WorkerId id = rig.ConnectResizable();
+  rig.FirstFrame(id);
+  static_cast<void>(Draw(rig, 0));
+  rig.MoveTo(243, 120);
+  rig.PressLeft();
+  rig.MoveTo(263, 120, 10);
+  CHECK(rig.model.WantsFrame());
+  const auto frame = rig.model.BuildFrame(1);
+  const auto image = std::ranges::find_if(frame.list, [](const auto &command) {
+    return std::holds_alternative<DrawImage>(command);
+  });
+  CHECK(image != frame.list.end());
+  if (image == frame.list.end()) {
+    return;
+  }
+  const PixelRect dest = std::get<DrawImage>(*image).dest;
+  CHECK(dest.x == 40);
+  CHECK(dest.y == 72);
+  CHECK(dest.width == 200);
+  CHECK(dest.height == 100);
 }
 
 // Covers: toolkit-demo Limits: a `cursor` naming a window that is not open is
@@ -1514,7 +1797,7 @@ void TestAWindowCreatedAgainKeepsItsPlaceStackingAndFocus() {
   CHECK(rig.model.Windows().Focused() == (WindowKey{1, 1}));
 }
 
-void TestARecreatedWindowTakesTheNewSizeAndTheFocusIsSentToItsWorker() {
+void TestARecreatedWindowTakesTheNewTitleAndTheFocusIsSentToItsWorker() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
   const WorkerId next = rig.Crash(id, 100);
@@ -1524,8 +1807,7 @@ void TestARecreatedWindowTakesTheNewSizeAndTheFocusIsSentToItsWorker() {
   if (window == nullptr) {
     return;
   }
-  CHECK(window->content.width == 150);
-  CHECK(window->content.height == 90);
+  CHECK(window->title == "again");
   CHECK(rig.output.To<worker::Focus>(next).size() == 1);
   CHECK(rig.output.To<worker::Focus>(next).at(0).focused);
 }
@@ -2037,6 +2319,22 @@ int main() {
   TestAScrollOverNoWindowGoesToNoWorker();
   TestTheCursorIsTheIBeamOverAWindowThatAskedForTheTextShape();
   TestACursorForAWindowThatIsNotOpenIsAProtocolError();
+  TestAWindowTakesItsMinimumAndResizableFromItsWorker();
+  TestAWindowOfAWorkerThatGaveNoMinimumHasTheSmallestAndIsNotResizable();
+  TestTheCursorOverAResizeAreaIsTwoHeadedAndKeptDuringTheResize();
+  TestOneResizeIsOutstandingUntilItIsAnswered();
+  TestTheNewestSizeIsSentOnceTheLastResizeIsAnswered();
+  TestARefusedResizeIsNotOutstandingAndIsDueSixteenMillisecondsLater();
+  TestNoTryIsMadeBeforeTheRetryAndMotionDoesNotMoveIt();
+  TestTheRetryTriesTheNewestSizeAndAgainSixteenMillisecondsAfterARefusal();
+  TestARetryTheConnectionTakesLeavesNoDeadlineAndMakesTheResizeOutstanding();
+  TestARetryOfASizeBackAtTheLastSentOneIsNotMadeAndLeavesNoDeadline();
+  TestARetryDueWhenTheWorkerGoesLeavesNoDeadline();
+  TestAResizedThatAnswersNothingIsAProtocolError();
+  TestAResizedOfAnotherSizeThanTheResizeIsAProtocolError();
+  TestAWindowCreatedAgainAtAnotherSizeKeepsTheShownSizeAndIsToldToResize();
+  TestAWindowCreatedAgainAtTheShownSizeIsToldNothing();
+  TestAResizedWindowShowsItsLatestFrameAtItsTopLeftUntilTheNewOneArrives();
   TestARepeatingKeyHeldFiveHundredMillisecondsIsSentAgainEveryThirtyThree();
   TestTheNextRepeatIsDueThirtyThreeMillisecondsAfter();
   TestTheReleaseOfTheRepeatingKeyEndsTheRepeat();
@@ -2085,7 +2383,7 @@ int main() {
   TestAnEndedWorkersChannelIsClosed();
   TestAnErrorReplyClosesTheWorkersChannel();
   TestAPacketTheDecoderRefusedIsAProtocolErrorWithItsProblem();
-  TestARecreatedWindowTakesTheNewSizeAndTheFocusIsSentToItsWorker();
+  TestARecreatedWindowTakesTheNewTitleAndTheFocusIsSentToItsWorker();
   TestAFrameFromAStuckRestartedWorkerDoesNotMakeItsWindowResponsive();
   TestAFrameFromARestartedWorkerWhoseAppIsGoneKeepsTheMark();
   TestAnExitOfZeroAfterTheCoreKilledTheWorkerIsStillACrash();

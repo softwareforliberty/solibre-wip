@@ -182,19 +182,28 @@ void Session::DrawWindows(DrawList &list, const WindowStack &stack,
   const double scale = screen_.scale;
   for (const Window &window : stack.BottomToTop()) {
     const PixelRect &box = window.content;
-    if (window.shown) {
-      list.emplace_back(DrawImage{
-          window.shown->View(),
-          {DevicePixels(box.x, scale), DevicePixels(box.y, scale),
-           DevicePixels(box.width, scale), DevicePixels(box.height, scale)},
-          std::nullopt});
-    } else {
+    const RectF device = ToDevice(
+        {static_cast<double>(box.x), static_cast<double>(box.y),
+         static_cast<double>(box.width), static_cast<double>(box.height)},
+        scale);
+    const PixelRect pixels{
+        DevicePixels(box.x, scale), DevicePixels(box.y, scale),
+        DevicePixels(box.width, scale), DevicePixels(box.height, scale)};
+    const PixelView view = window.shown ? window.shown->View() : PixelView{};
+    // A frame of the box's size fills it. One of another size, as while the
+    // window is resized, stays as it was drawn at the box's top left, over the
+    // background where it falls short and cut off where it overshoots (R47).
+    const bool exact = window.shown && view.width == pixels.width &&
+                       view.height == pixels.height;
+    if (!exact) {
       list.emplace_back(FillRect{
-          ToDevice(
-              {static_cast<double>(box.x), static_cast<double>(box.y),
-               static_cast<double>(box.width), static_cast<double>(box.height)},
-              scale),
-          resolved_.At(ColourRole::kWindowBackground), std::nullopt});
+          device, resolved_.At(ColourRole::kWindowBackground), std::nullopt});
+    }
+    if (exact) {
+      list.emplace_back(DrawImage{view, pixels, std::nullopt});
+    } else if (window.shown) {
+      list.emplace_back(DrawImage{
+          view, {pixels.x, pixels.y, view.width, view.height}, pixels});
     }
     DrawDecorations(list, window, stack.Focused() == window.key,
                     close_hovered == window.key,

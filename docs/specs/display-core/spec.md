@@ -44,6 +44,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - Scene workers, apps, the app protocol, windows and decorations, the
   clipboard, layout, and core crash survival's state record and re-adoption
   (M2).
+  Now: toolkit-demo R47 (the core resizes windows from their edges and
+  corners, in the router and the window stack, as its Decorations say).
 - More than one screen, connector hotplug and mode changes after start, VT
   switching, and changing the scale while the core runs (R25 reads it at
   start).
@@ -620,6 +622,7 @@ The roles, by the kind of token each names:
 | The cursor's shape changed | the old shape's bounds and the new one's, at the pointer (Now: toolkit-demo Cursors) |
 | The button's state changed | the button's box |
 | The field's text changed | the field's box |
+| A window resized | its frame before and after (Now: toolkit-demo R47) |
 
 Each set of damage rectangles, each buffer's and the kernel's, holds at
 most 16. A rectangle inside one already held adds nothing, one that holds
@@ -968,4 +971,5 @@ None.
 | 2026-11-15 | R32 | Init starts the config server before the seat helper. | config-server R71. |
 | 2026-11-22 | Frame times | The file gains `Now: toolkit-demo` for its two lines over every worker's `draw-time`. | toolkit-demo R68 (build batch 1). |
 | 2026-11-23 | Theme file | The table gains `fallback` nodes and duration roles, and `missing role` the new roles, as a `Now: toolkit-demo R60` line says. | toolkit-demo R68 (build batch 2). |
+| 2026-11-26 | Out of scope, Damage | Out of scope names the core's resizing of windows, and Damage gains the row for a resize, as `Now: toolkit-demo R47` lines say. | toolkit-demo R68 (build batch 6, entry 6.5). |
 | 2026-11-26 | R16, The scene, Damage | The cursor takes the I-beam and the two-headed arrows as well as the arrow, and a change of shape damages the old and new bounds, as `Now: toolkit-demo R50` lines say. | toolkit-demo R68 (build batch 5). |

@@ -61,6 +61,106 @@ std::optional<SyncClock::Millis> SyncClock::Deadline() const {
   return sent_at_ + kDeadline;
 }
 
+std::optional<WindowSize> ResizeState::Next(const WindowSize &wanted,
+                                            Millis now) {
+  if (outstanding_) {
+    return std::nullopt;
+  }
+  if (wanted == sent_) {
+    due_.reset();
+    return std::nullopt;
+  }
+  if (due_ && now < *due_) {
+    return std::nullopt;
+  }
+  return wanted;
+}
+
+void ResizeState::Taken(const WindowSize &size) {
+  outstanding_ = size;
+  sent_ = size;
+  due_.reset();
+}
+
+void ResizeState::Refused(Millis now) { due_ = now + kRetryAfter; }
+
+bool ResizeState::Answered(const WindowSize &size) {
+  if (!outstanding_ || *outstanding_ != size) {
+    return false;
+  }
+  outstanding_.reset();
+  return true;
+}
+
+std::optional<WindowSize> WorkerState::NextResize(std::uint32_t window,
+                                                  const WindowSize &wanted,
+                                                  ResizeState::Millis now) {
+  const auto found = windows_.find(window);
+  if (found == windows_.end() || found->second.removed) {
+    return std::nullopt;
+  }
+  return found->second.resize.Next(wanted, now);
+}
+
+void WorkerState::ResizeSent(std::uint32_t window, const WindowSize &size,
+                             bool taken, ResizeState::Millis now) {
+  const auto found = windows_.find(window);
+  if (found == windows_.end() || found->second.removed) {
+    return;
+  }
+  if (taken) {
+    found->second.resize.Taken(size);
+  } else {
+    found->second.resize.Refused(now);
+  }
+}
+
+std::vector<std::uint32_t> WorkerState::ResizesDue(
+    ResizeState::Millis now) const {
+  std::vector<std::uint32_t> due;
+  for (const auto &[id, open] : windows_) {
+    const auto time = open.resize.Due();
+    if (!open.removed && time && *time <= now) {
+      due.push_back(id);
+    }
+  }
+  return due;
+}
+
+std::optional<ResizeState::Millis> WorkerState::ResizeDeadline() const {
+  std::optional<ResizeState::Millis> earliest;
+  for (const auto &[id, open] : windows_) {
+    const auto time = open.resize.Due();
+    if (!open.removed && time && (!earliest || *time < *earliest)) {
+      earliest = time;
+    }
+  }
+  return earliest;
+}
+
+bool WorkerState::IsCurrent(const Buffer &buffer, const Open &window) const {
+  return buffer.width ==
+             static_cast<std::uint32_t>(DevicePixels(window.width, scale_)) &&
+         buffer.height ==
+             static_cast<std::uint32_t>(DevicePixels(window.height, scale_));
+}
+
+void WorkerState::OnResized(const worker::Resized &resized) {
+  const auto found = windows_.find(resized.window);
+  if (found == windows_.end()) {
+    return;
+  }
+  Open &open = found->second;
+  open.resize.Answered(WindowSize{resized.width, resized.height});
+  open.width = resized.width;
+  open.height = resized.height;
+  // A buffer of the old size the core had released is the worker's to close.
+  std::erase_if(buffers_, [&](const auto &entry) {
+    return entry.second.window == resized.window &&
+           entry.second.state == State::kFree && !IsCurrent(entry.second, open);
+  });
+}
+
 std::optional<std::string> WorkerState::CheckWindow(
     const worker::Window &window) const {
   if (windows_.contains(window.window)) {
@@ -114,11 +214,33 @@ std::optional<std::string> WorkerState::CheckBuffer(
   if (buffers_.contains(buffer.buffer)) {
     return "buffer " + Number(buffer.buffer) + " is in use";
   }
-  const auto of_window = static_cast<std::size_t>(std::ranges::count_if(
-      buffers_,
-      [&](const auto &entry) { return entry.second.window == buffer.window; }));
+  // The old-size buffers the core still holds do not count (Limits).
+  const auto of_window = static_cast<std::size_t>(
+      std::ranges::count_if(buffers_, [&](const auto &entry) {
+        return entry.second.window == buffer.window &&
+               IsCurrent(entry.second, found->second);
+      }));
   if (of_window >= kMaxBuffersPerWindow) {
     return "window " + Number(buffer.window) + " has 2 buffers already";
+  }
+  return std::nullopt;
+}
+
+std::optional<std::string> WorkerState::CheckResized(
+    const worker::Resized &resized) const {
+  const auto found = windows_.find(resized.window);
+  if (found == windows_.end() || found->second.removed) {
+    return "resized for window " + Number(resized.window) +
+           ", which is not open";
+  }
+  const auto &outstanding = found->second.resize.Outstanding();
+  if (!outstanding) {
+    return "resized for window " + Number(resized.window) +
+           ", which has no resize outstanding";
+  }
+  if (*outstanding != WindowSize{resized.width, resized.height}) {
+    return "resized for window " + Number(resized.window) +
+           " is not the size of its resize";
   }
   return std::nullopt;
 }
@@ -158,6 +280,8 @@ std::optional<std::string> WorkerState::Check(
       return "cursor for window " + Number(cursor->window) +
              ", which is not open";
     }
+  } else if (const auto *resized = std::get_if<worker::Resized>(&message)) {
+    return CheckResized(*resized);
   } else if (const auto *synced = std::get_if<worker::Synced>(&message)) {
     if (clock_.Outstanding() != synced->serial) {
       return "synced " + Number(synced->serial) +
@@ -175,6 +299,8 @@ bool WorkerState::Ignores(const worker::FromWorker &message) const {
     window = frame->window;
   } else if (const auto *cursor = std::get_if<worker::Cursor>(&message)) {
     window = cursor->window;
+  } else if (const auto *resized = std::get_if<worker::Resized>(&message)) {
+    window = resized->window;
   } else {
     return false;
   }
@@ -183,7 +309,10 @@ bool WorkerState::Ignores(const worker::FromWorker &message) const {
 }
 
 void WorkerState::OnWindow(const worker::Window &window) {
-  windows_[window.window] = Open{window.width, window.height, false};
+  windows_.insert_or_assign(
+      window.window,
+      Open{window.width, window.height, false,
+           ResizeState(WindowSize{window.width, window.height})});
   held_window_ = true;
 }
 
@@ -222,9 +351,12 @@ bool WorkerState::HasWindow(std::uint32_t window) const {
 
 void WorkerState::OnBuffer(const worker::Buffer &buffer,
                            std::unique_ptr<PixelLease> lease) {
-  buffers_[buffer.buffer] =
-      Buffer{std::int64_t{buffer.width} * buffer.height, buffer.window,
-             State::kFree, std::move(lease)};
+  buffers_[buffer.buffer] = Buffer{std::int64_t{buffer.width} * buffer.height,
+                                   buffer.width,
+                                   buffer.height,
+                                   buffer.window,
+                                   State::kFree,
+                                   std::move(lease)};
 }
 
 std::int64_t WorkerState::BufferPixels(std::uint32_t buffer) const {
@@ -238,6 +370,7 @@ std::optional<std::uint32_t> WorkerState::OnFrame(const worker::Frame &frame) {
       earlier != pending_.end()) {
     replaced = earlier->second;
     buffers_[earlier->second].state = State::kFree;
+    DropIfOld(earlier->second);
   }
   buffers_[frame.buffer].state = State::kPending;
   pending_[frame.window] = frame.buffer;
@@ -262,6 +395,20 @@ void WorkerState::Returned(std::uint32_t buffer,
   if (const auto found = buffers_.find(buffer); found != buffers_.end()) {
     found->second.state = State::kFree;
     found->second.lease = std::move(lease);
+    DropIfOld(buffer);
+  }
+}
+
+// A free buffer of a size its window no longer has is the worker's to close:
+// the core keeps no record of it.
+void WorkerState::DropIfOld(std::uint32_t buffer) {
+  const auto found = buffers_.find(buffer);
+  if (found == buffers_.end() || found->second.state != State::kFree) {
+    return;
+  }
+  const auto window = windows_.find(found->second.window);
+  if (window != windows_.end() && !IsCurrent(found->second, window->second)) {
+    buffers_.erase(found);
   }
 }
 

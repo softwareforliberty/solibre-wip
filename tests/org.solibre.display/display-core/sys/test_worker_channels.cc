@@ -389,6 +389,28 @@ void TestAMessageToAFullChannelIsDroppedAndNeverWaits(
   Expect(WorkerReceives<worker::Start>(fd).has_value());
 }
 
+// Covers: toolkit-demo R47: a send says whether the connection took the
+// message, and it did not only when the channel was full.
+void TestASendSaysWhetherTheChannelTookTheMessage(const ScratchTree &place) {
+  Rig rig(place);
+  const int fd = rig.Start(1, 7);
+  Expect(rig.channels.Send(7, CoreMessage{worker::Resize{1, 100, 100}}));
+  // A worker with no channel has nothing to retry for.
+  Expect(rig.channels.Send(99, CoreMessage{worker::Start{3}}));
+  constexpr int kLimit = 100000;
+  int refused_at = -1;
+  for (int count = 0; count < kLimit && refused_at < 0; ++count) {
+    if (!rig.channels.Send(7, CoreMessage{worker::Sync{0}})) {
+      refused_at = count;
+    }
+  }
+  Expect(refused_at > 0);
+  // Once it is read, it takes messages again.
+  while (WorkerReceives<worker::Sync>(fd).has_value()) {
+  }
+  Expect(rig.channels.Send(7, CoreMessage{worker::Resize{1, 120, 100}}));
+}
+
 void TestTheThemeIsSentSealedWithItsVariantAndScale(const ScratchTree &place) {
   Rig rig(place, 3);
   const int fd = rig.Start(1, 7);
@@ -723,6 +745,7 @@ int main(int argc, char **argv) {
        TestNoDescriptorForTheAppCopyIsItsErrnoAndTheChannelIsClosed,
        TestAMessageReachesTheWorkerAndOneForAnotherWorkerDoesNot,
        TestAMessageToAFullChannelIsDroppedAndNeverWaits,
+       TestASendSaysWhetherTheChannelTookTheMessage,
        TestTheThemeIsSentSealedWithItsVariantAndScale,
        TestEachFontFollowsTheThemeInOrder,
        TestMessagesTheWorkerSendsAreGivenToTheModelInOrder,

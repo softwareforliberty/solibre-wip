@@ -36,12 +36,11 @@ namespace solibre::display {
 
 /// The messages the model sends a worker, which carry no descriptor: the
 /// theme and the fonts go by `CoreOutput::SendTheme`.
-using CoreMessage =
-    std::variant<protocol::worker::Hello, protocol::worker::Start,
-                 protocol::worker::Variant, protocol::worker::Pointer,
-                 protocol::worker::Key, protocol::worker::Scroll,
-                 protocol::worker::Focus, protocol::worker::Close,
-                 protocol::worker::Sync, protocol::worker::Release>;
+using CoreMessage = std::variant<
+    protocol::worker::Hello, protocol::worker::Start, protocol::worker::Variant,
+    protocol::worker::Pointer, protocol::worker::Key, protocol::worker::Scroll,
+    protocol::worker::Focus, protocol::worker::Resize, protocol::worker::Close,
+    protocol::worker::Sync, protocol::worker::Release>;
 
 /// What the model does to the world: the edge implements it over the worker
 /// channels, the helpers, the kernel log and the runtime folder, and the
@@ -56,8 +55,9 @@ class CoreOutput {
   virtual ~CoreOutput() = default;
 
   /// Sends a message to a worker's channel; one that can't be sent is dropped
-  /// by the edge (R6).
-  virtual void Send(WorkerId worker, const CoreMessage &message) = 0;
+  /// by the edge (R6). Whether the connection took it: false only when it was
+  /// full (`EAGAIN`), as the `resize` retry of R47 reads it.
+  virtual bool Send(WorkerId worker, const CoreMessage &message) = 0;
   /// Sends the `theme`, in the variant the card is in, and then each `font`
   /// of R28.
   virtual void SendTheme(WorkerId worker,
@@ -180,7 +180,8 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   void Recreate(WorkerState &state, Window &window,
                 const protocol::worker::Window &opened);
   void SyncAfterSend(WorkerState &state);
-  void SendTo(WorkerId id, const CoreMessage &message);
+  /// Sends the worker the message; whether its connection took it.
+  bool SendTo(WorkerId id, const CoreMessage &message);
   void KillWorker(WorkerId id, Kill kind);
   /// R41: kills a worker left with no window and closes its app connection.
   void EndWorker(WorkerId id);
@@ -193,6 +194,12 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   void Handle(WorkerState &state, const protocol::worker::Window &opened);
   void Handle(WorkerState &state, const protocol::worker::WindowGone &gone);
   void Handle(WorkerState &state, const protocol::worker::Cursor &cursor);
+  void Handle(WorkerState &state, const protocol::worker::Resized &resized);
+  /// Sends the window's worker a `resize` to the size the stack has for it,
+  /// when R47 allows one now.
+  void SendResize(const WindowKey &key);
+  /// Tries again each `resize` a refused send left due.
+  void RetryResizes();
   void UpdateCursor();
   void Handle(WorkerState &state, protocol::worker::Buffer &buffer);
   void RecordWorkerFrame(const WorkerState &state,

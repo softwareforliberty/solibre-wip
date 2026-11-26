@@ -93,6 +93,9 @@ interface "worker" version=2 max-size=4096 {
     field "title" "string" max=128
     field "width" "i32" min=64 max=4096
     field "height" "i32" min=64 max=4096
+    field "min-width" "i32" min=64 max=4096 default=64
+    field "min-height" "i32" min=64 max=4096 default=64
+    field "resizable" "bool"
   }
   message "window-gone" id=13 from="worker" {
     field "window" "u32" min=1 max=2147483647
@@ -114,6 +117,16 @@ interface "worker" version=2 max-size=4096 {
   message "cursor" id=22 from="worker" {
     field "window" "u32" min=1 max=2147483647
     field "shape" "enum" of="cursor-shape"
+  }
+  message "resize" id=20 from="core" {
+    field "window" "u32" min=1 max=2147483647
+    field "width" "i32" min=64 max=4096
+    field "height" "i32" min=64 max=4096
+  }
+  message "resized" id=21 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "width" "i32" min=64 max=4096
+    field "height" "i32" min=64 max=4096
   }
   message "app-gone" id=16 from="worker" {
   }

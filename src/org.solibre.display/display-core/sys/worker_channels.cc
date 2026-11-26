@@ -76,6 +76,19 @@ bool SendOn(int fd, const Message &message) {
   return packet.has_value() && Send(fd, *packet).has_value();
 }
 
+// Whether the connection took the message: it did not only when it was full
+// (`EAGAIN`). A message that can't be encoded or sent for another reason is
+// dropped as R6 says, and its channel's end shows when it is read.
+template <typename Message>
+bool Took(int fd, const Message &message) {
+  const auto packet = wire::Encode(message);
+  if (!packet.has_value()) {
+    return true;
+  }
+  const auto sent = Send(fd, *packet);
+  return sent.has_value() || sent.error() != EAGAIN;
+}
+
 }  // namespace
 
 std::expected<ThemeParcel, int> MakeThemeParcel(
@@ -202,14 +215,14 @@ void WorkerChannels::Serve(WorkerId id, int fd) {
   }
 }
 
-void WorkerChannels::Send(WorkerId worker, const CoreMessage &message) {
+bool WorkerChannels::Send(WorkerId worker, const CoreMessage &message) {
   const auto found = channels_.find(worker);
   if (found == channels_.end()) {
-    return;
+    return true;
   }
-  std::visit([fd = found->second.Get()](
-                 const auto &sent) { static_cast<void>(SendOn(fd, sent)); },
-             message);
+  return std::visit(
+      [fd = found->second.Get()](const auto &sent) { return Took(fd, sent); },
+      message);
 }
 
 void WorkerChannels::SendTheme(WorkerId worker, wire::ThemeVariant variant) {
