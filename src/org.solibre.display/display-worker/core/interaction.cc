@@ -6,9 +6,11 @@
 #include <map>
 #include <optional>
 #include <ranges>
+#include <string>
 #include <vector>
 
 #include "drawing/geometry.h"
+#include "field_editor.h"
 #include "focus.h"
 #include "frame.h"
 #include "keysyms.h"
@@ -57,6 +59,29 @@ std::uint8_t ModifierBit(std::uint32_t keysym) {
       return kControlRightBit;
     default:
       return 0;
+  }
+}
+
+// The Field keys table's key a keysym is, with Control held or not.
+std::optional<FieldKey> FieldKeyOf(std::uint32_t keysym, bool control) {
+  switch (keysym) {
+    case keysym::kLeft:
+      return control ? FieldKey::kWordLeft : FieldKey::kLeft;
+    case keysym::kRight:
+      return control ? FieldKey::kWordRight : FieldKey::kRight;
+    case keysym::kHome:
+      return FieldKey::kHome;
+    case keysym::kEnd:
+      return FieldKey::kEnd;
+    case keysym::kBackSpace:
+      return control ? FieldKey::kWordBackspace : FieldKey::kBackspace;
+    case keysym::kDelete:
+      return control ? FieldKey::kWordDelete : FieldKey::kDelete;
+    case keysym::kLowerA:
+    case keysym::kUpperA:
+      return control ? std::optional(FieldKey::kSelectAll) : std::nullopt;
+    default:
+      return std::nullopt;
   }
 }
 
@@ -145,6 +170,12 @@ Effects Interaction::Press(const ResolvedFrame &frame, double x, double y) {
   effects.redraw = Visual(frame, hit);
   if (node->kind == NodeKind::kField) {
     MoveFocus(hit, frame, effects);
+    FieldEdit edit;
+    edit.kind = FieldEdit::Kind::kPress;
+    edit.node = *hit;
+    edit.shift = Shift();
+    edit.x = x;
+    effects.edits.push_back(edit);
   }
   if (SendsEvents(*node)) {
     effects.events.push_back({window_, *hit, RegionKind::kPressed});
@@ -194,6 +225,13 @@ Effects Interaction::OnPointer(const worker::Pointer &event,
         effects.redraw = effects.redraw ||
                          (over != pressed_over_ && Visual(frame, pressed_));
         pressed_over_ = over;
+        if (node != nullptr && node->kind == NodeKind::kField) {
+          FieldEdit drag;
+          drag.kind = FieldEdit::Kind::kDrag;
+          drag.node = node->id;
+          drag.x = x;
+          effects.edits.push_back(drag);
+        }
       }
       return effects;
     }
@@ -212,6 +250,31 @@ Effects Interaction::OnPointer(const worker::Pointer &event,
                                                    : Effects{};
   }
   return {};
+}
+
+bool Interaction::Control() const {
+  return (modifiers_ & (kControlLeftBit | kControlRightBit)) != 0;
+}
+
+std::optional<FieldEdit> Interaction::EditOf(const KeyInput &key,
+                                             NodeId field) const {
+  if (const std::optional<FieldKey> field_key =
+          FieldKeyOf(key.keysym, Control())) {
+    FieldEdit edit;
+    edit.kind = FieldEdit::Kind::kKey;
+    edit.node = field;
+    edit.key = *field_key;
+    edit.shift = Shift();
+    return edit;
+  }
+  if (!Control() && IsPrintable(key.text)) {
+    FieldEdit edit;
+    edit.kind = FieldEdit::Kind::kInsert;
+    edit.node = field;
+    edit.text = std::string(key.text);
+    return edit;
+  }
+  return std::nullopt;
 }
 
 bool Interaction::Shift() const {
@@ -260,6 +323,12 @@ Effects Interaction::PressKey(const KeyInput &key, const ResolvedFrame &frame) {
     effects.redraw = true;
   } else if (focused->kind == NodeKind::kField && IsEnter(key.keysym)) {
     effects.submitted.push_back({window_, focused->id});
+  } else if (focused->kind == NodeKind::kField) {
+    const std::optional<FieldEdit> edit = EditOf(key, focused->id);
+    if (!edit) {
+      return effects;
+    }
+    effects.edits.push_back(*edit);
   } else {
     return effects;
   }

@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R11, R14, R15, R20, R24, R43, R68
+// Covers: toolkit-demo R11, R14, R15, R20, R24, R28, R29, R33, R43, R68
 //
 // A window resolved into the frame that is drawn and diffed: boxes in device
 // pixels with each edge rounded to the nearest pixel, clips, opacity, offsets
@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -147,6 +148,29 @@ class Scene {
     Expect(trees_.Apply(field).has_value());
   }
 
+  // A field of text, 100 by 30 at (20, 10), and what its editor shows from now
+  // on, which is none until it is told.
+  void TextField(const std::string &text, bool enabled = true) {
+    if (!added_.contains(1)) {
+      Add(1, 0, NodeKind::kField);
+    }
+    app::SetField field;
+    field.window = 1;
+    field.node = 1;
+    field.item.x = 20;
+    field.item.y = 10;
+    field.item.width = 100;
+    field.item.height = 30;
+    field.container.fill = "field.fill";
+    field.colour = "text.body";
+    field.text = text;
+    field.max_length = 50;
+    field.enabled = enabled;
+    Expect(trees_.Apply(field).has_value());
+  }
+
+  void Shows(solibre::display::FieldsOf f) { fields_ = std::move(f); }
+
   // The states the controls are in from now on.
   void States(solibre::display::StatesOf f) { states_ = std::move(f); }
 
@@ -162,7 +186,7 @@ class Scene {
     ResolvedFrame frame;
     solibre::display::ResolveFrame(
         FrameInputs{&tree, &layout_, &theme_, Variant::kLight, &layouter_,
-                    &motion_, now, &states_},
+                    &motion_, now, &states_, &fields_},
         frame);
     return frame;
   }
@@ -180,7 +204,7 @@ class Scene {
         theme_, layouter_);
     solibre::display::ResolveFrame(
         FrameInputs{&tree, &layout_, &theme_, variant, &layouter_, nullptr, 0,
-                    &states_},
+                    &states_, &fields_},
         frame);
   }
 
@@ -199,6 +223,7 @@ class Scene {
   Layout layout_;
   solibre::display::Animator motion_;
   solibre::display::StatesOf states_;
+  solibre::display::FieldsOf fields_;
   std::set<std::uint32_t> added_;
 };
 
@@ -757,6 +782,122 @@ void TestAStateChangeMovesTheColourOverTheStateDurationEasedOut() {
   Expect(Node(scene.ResolvedAt(kStart + kMs + 120 * kMs), 1).fill == to);
 }
 
+using solibre::display::FieldShown;
+
+// A field of "abcd" in the focus state, whose editor shows `shown`.
+ResolvedFrame FieldFrame(Scene &scene, FieldShown shown, bool focus = true) {
+  scene.TextField("abcd");
+  scene.States([focus](std::uint32_t) {
+    return ControlStates{false, false, false, focus};
+  });
+  scene.Shows([shown](std::uint32_t, const solibre::display::TextLayout &,
+                      double) { return std::optional(shown); });
+  return scene.Resolved();
+}
+
+void TestAFocusedFieldsCaretIsOneUnitWideAndALineHighAtTheBoundaryItFollows() {
+  Scene scene;
+  FieldShown shown;
+  shown.caret = 2;
+  const ResolvedFrame frame = FieldFrame(scene, shown);
+  const ResolvedNode &field = Node(frame, 1);
+  // The text starts at the box's left, and each letter is 10 pixels wide.
+  Expect(field.caret.x == 40);
+  Expect(field.caret.width == 1);
+  Expect(field.caret.height == field.text->height);
+  Expect(field.caret.y == field.text_origin.y);
+  Expect(field.caret_colour == Light(ColourRole::kFieldCaret));
+}
+
+void TestTheCaretIsTwoPixelsWideAtScaleTwo() {
+  Scene scene(2);
+  FieldShown shown;
+  shown.caret = 1;
+  const ResolvedFrame frame = FieldFrame(scene, shown);
+  Expect(Node(frame, 1).caret.width == 2);
+  Expect(Node(frame, 1).caret.x == 40 + 20);
+}
+
+void TestNoCaretWithoutTheFocusOrWithoutAnEditor() {
+  Scene scene;
+  FieldShown shown;
+  shown.caret = 2;
+  Expect(Node(FieldFrame(scene, shown, false), 1).caret.Empty());
+  Scene none;
+  none.TextField("abcd");
+  none.States(
+      [](std::uint32_t) { return ControlStates{false, false, false, true}; });
+  Expect(Node(none.Resolved(), 1).caret.Empty());
+}
+
+void TestTheCaretOfAnEmptyFieldIsAtItsStartAndALineHigh() {
+  Scene scene;
+  scene.TextField("");
+  scene.States(
+      [](std::uint32_t) { return ControlStates{false, false, false, true}; });
+  scene.Shows([](std::uint32_t, const solibre::display::TextLayout &, double) {
+    return std::optional(FieldShown{});
+  });
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).caret.x == 20);
+  Expect(Node(frame, 1).caret.height > 0);
+}
+
+void TestASelectionIsDrawnBehindTheTextAsOneBoxAcrossItsGraphemes() {
+  Scene scene;
+  FieldShown shown;
+  shown.caret = 3;
+  shown.selection = std::pair<std::size_t, std::size_t>{1, 3};
+  const ResolvedFrame frame = FieldFrame(scene, shown);
+  const ResolvedNode &field = Node(frame, 1);
+  Expect(field.selection.size() == 1);
+  Expect(field.selection.at(0).x == 30);
+  Expect(field.selection.at(0).width == 20);
+  Expect(field.selection.at(0).y == field.text_origin.y);
+  Expect(field.selection.at(0).height == field.text->height);
+  Expect(field.selection_colour == Light(ColourRole::kFieldSelection));
+}
+
+void TestASelectionShowsWithoutTheFocusButIsCutToTheFieldsBox() {
+  Scene scene;
+  FieldShown shown;
+  shown.caret = 4;
+  shown.selection = std::pair<std::size_t, std::size_t>{0, 4};
+  shown.scroll = 25;
+  const ResolvedFrame frame = FieldFrame(scene, shown, false);
+  const ResolvedNode &field = Node(frame, 1);
+  Expect(field.caret.Empty());
+  Expect(field.selection.size() == 1);
+  // The text is scrolled 25 left, so its first 25 pixels are outside the box.
+  Expect(field.selection.at(0).x == 20);
+  Expect(field.selection.at(0).width == 15);
+}
+
+void TestTheScrollMovesTheTextLeftByItsPixels() {
+  Scene scene;
+  FieldShown shown;
+  shown.scroll = 15;
+  const ResolvedFrame frame = FieldFrame(scene, shown);
+  Expect(Node(frame, 1).text_origin.x == 20 - 15);
+}
+
+void TestTheEditorIsToldTheLayoutAndTheWidthBetweenThePaddings() {
+  Scene scene;
+  scene.TextField("abcd");
+  double width = 0;
+  std::size_t stops = 0;
+  scene.Shows([&](std::uint32_t id, const solibre::display::TextLayout &layout,
+                  double inner) {
+    Expect(id == 1);
+    width = inner;
+    stops = layout.stops.size();
+    return std::optional<FieldShown>{};
+  });
+  (void)scene.Resolved();
+  Expect(width == 100);
+  Expect(stops == 5);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -794,5 +935,13 @@ int main() {
   TestTheRingIsTwoUnitsWideInDevicePixelsAtScaleTwoAndCutToTheClip();
   TestARingChangeDamagesTheRingAndNotTheWholeButton();
   TestAStateChangeMovesTheColourOverTheStateDurationEasedOut();
+  TestAFocusedFieldsCaretIsOneUnitWideAndALineHighAtTheBoundaryItFollows();
+  TestTheCaretIsTwoPixelsWideAtScaleTwo();
+  TestNoCaretWithoutTheFocusOrWithoutAnEditor();
+  TestTheCaretOfAnEmptyFieldIsAtItsStartAndALineHigh();
+  TestASelectionIsDrawnBehindTheTextAsOneBoxAcrossItsGraphemes();
+  TestASelectionShowsWithoutTheFocusButIsCutToTheFieldsBox();
+  TestTheScrollMovesTheTextLeftByItsPixels();
+  TestTheEditorIsToldTheLayoutAndTheWidthBetweenThePaddings();
   return check_status();
 }

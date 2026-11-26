@@ -122,7 +122,7 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
   if (found == shown_.end()) {
     return;
   }
-  found->second.scene.OnPointer(pointer);
+  found->second.scene.OnPointer(pointer, output_->Now());
   SendSceneEvents(found->second.scene);
   Flush();
 }
@@ -182,6 +182,9 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
 }
 
 void Worker::SendSceneEvents(WindowScene &scene) {
+  // The texts that edits made are written into the trees, and sent to the app
+  // as `edited`, by entry 5.7; until then they are dropped, so none piles up.
+  static_cast<void>(scene.TakeChanges());
   for (const app::Region &event : scene.TakeEvents()) {
     if (!app_gone_) {
       ToApp(event);

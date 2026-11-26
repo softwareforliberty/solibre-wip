@@ -1,5 +1,5 @@
-// Covers: toolkit-demo R20, R21, R22, R23, R25, R26, R50, scene-workers R29,
-// R38
+// Covers: toolkit-demo R20, R21, R22, R23, R25, R26, R29, R30, R31, R32, R50,
+// scene-workers R29, R38
 //
 // Pointer events against the frame that is shown: the region or button under
 // the point (the last in tree order, each box as drawn with its offsets and
@@ -13,12 +13,14 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
+#include "core/field_editor.h"
 #include "core/frame.h"
 #include "core/keysyms.h"
 #include "core/layout.h"
@@ -35,6 +37,8 @@
 namespace {
 
 using solibre::display::Effects;
+using solibre::display::FieldEdit;
+using solibre::display::FieldKey;
 using solibre::display::FrameInputs;
 using solibre::display::Interaction;
 using solibre::display::KeyInput;
@@ -861,6 +865,150 @@ void TestOtherKeysOnAFocusedFieldOrButtonGoToTheApp() {
   Expect(!interaction.OnKey(Key(0xffbe), frame).taken);
 }
 
+// A key with its text.
+KeyInput Typed(std::uint32_t keysym, std::string_view text) {
+  return {keysym, text, true};
+}
+
+void TestFieldKeysOnAFocusedFieldAreTakenAndBecomeEdits() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Gain(interaction, frame);
+  const std::vector<std::pair<std::uint32_t, FieldKey>> table = {
+      {keys::kLeft, FieldKey::kLeft},
+      {keys::kRight, FieldKey::kRight},
+      {keys::kHome, FieldKey::kHome},
+      {keys::kEnd, FieldKey::kEnd},
+      {keys::kBackSpace, FieldKey::kBackspace},
+      {keys::kDelete, FieldKey::kDelete}};
+  for (const auto &[keysym, field_key] : table) {
+    const Effects effects = interaction.OnKey(Key(keysym), frame);
+    Expect(effects.taken);
+    Expect(effects.events.empty());
+    Expect(effects.edits.size() == 1);
+    Expect(effects.edits.at(0).kind == FieldEdit::Kind::kKey);
+    Expect(effects.edits.at(0).node == 13);
+    Expect(effects.edits.at(0).key == field_key);
+    Expect(!effects.edits.at(0).shift);
+    Expect(interaction.OnKey(Key(keysym, false), frame).taken);
+  }
+}
+
+void TestShiftAndControlSelectTheEditsKeyAndShift() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Gain(interaction, frame);
+  (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
+  Effects effects = interaction.OnKey(Key(keys::kLeft), frame);
+  Expect(effects.edits.at(0).shift);
+  (void)interaction.OnKey(Key(keys::kShiftLeft, false), frame);
+  (void)interaction.OnKey(Key(keys::kControlRight), frame);
+  const std::vector<std::pair<std::uint32_t, FieldKey>> table = {
+      {keys::kLeft, FieldKey::kWordLeft},
+      {keys::kRight, FieldKey::kWordRight},
+      {keys::kBackSpace, FieldKey::kWordBackspace},
+      {keys::kDelete, FieldKey::kWordDelete},
+      {keys::kLowerA, FieldKey::kSelectAll},
+      {keys::kUpperA, FieldKey::kSelectAll}};
+  for (const auto &[keysym, field_key] : table) {
+    effects = interaction.OnKey(Key(keysym), frame);
+    Expect(effects.taken);
+    Expect(effects.edits.size() == 1);
+    Expect(effects.edits.at(0).key == field_key);
+  }
+}
+
+void TestPrintableTextOnAFocusedFieldIsInsertedAndTaken() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Gain(interaction, frame);
+  const Effects effects = interaction.OnKey(Typed(keys::kLowerA, "a"), frame);
+  Expect(effects.taken);
+  Expect(effects.edits.size() == 1);
+  Expect(effects.edits.at(0).kind == FieldEdit::Kind::kInsert);
+  Expect(effects.edits.at(0).node == 13);
+  Expect(effects.edits.at(0).text == "a");
+  Expect(interaction.OnKey(Key(keys::kLowerA, false), frame).taken);
+  Expect(interaction.OnKey(Typed(0xe9, "é"), frame).edits.at(0).text == "é");
+}
+
+void TestKeysThatAreNeitherTextNorFieldKeysGoToTheApp() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Gain(interaction, frame);
+  // Control with a letter, an escape, a function key, a key with no text.
+  (void)interaction.OnKey(Key(keys::kControlLeft), frame);
+  Expect(!interaction.OnKey(Typed(0x78, "\x18"), frame).taken);
+  (void)interaction.OnKey(Key(keys::kControlLeft, false), frame);
+  Expect(!interaction.OnKey(Typed(0xff1b, "\x1b"), frame).taken);
+  Expect(!interaction.OnKey(Key(0xffbe), frame).taken);
+  Expect(!interaction.OnKey(Typed(0xff51 + 1, ""), frame).taken);
+}
+
+void TestFieldKeysAndTextAreTheAppsWhenNoFieldIsFocused() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(!interaction.OnKey(Key(keys::kLeft), frame).taken);
+  Expect(!interaction.OnKey(Typed(keys::kLowerA, "a"), frame).taken);
+  FocusTheButton(interaction, frame);
+  const Effects on_button = interaction.OnKey(Key(keys::kLeft), frame);
+  Expect(!on_button.taken);
+  Expect(on_button.edits.empty());
+  Expect(!interaction.OnKey(Typed(keys::kLowerA, "a"), frame).taken);
+}
+
+void TestAPressOnAFieldIsAnEditAtItsPointAndAShiftPressSaysSo() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  const Effects press =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 20, 80), frame);
+  Expect(press.events.empty());
+  Expect(press.edits.size() == 1);
+  Expect(press.edits.at(0).kind == FieldEdit::Kind::kPress);
+  Expect(press.edits.at(0).node == 13);
+  Expect(press.edits.at(0).x == 20);
+  Expect(!press.edits.at(0).shift);
+  (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 20, 80), frame);
+  (void)interaction.OnKey(Key(keys::kShiftRight), frame);
+  Expect(interaction.OnPointer(At(worker::PointerKind::kPress, 30, 80), frame)
+             .edits.at(0)
+             .shift);
+}
+
+void TestMotionWithAFieldPressedDragsEvenOutsideItAndStopsAtTheRelease() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 30, 80), frame)
+             .edits.empty());
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 20, 80), frame);
+  const Effects drag =
+      interaction.OnPointer(At(worker::PointerKind::kMotion, 150, 5), frame);
+  Expect(drag.edits.size() == 1);
+  Expect(drag.edits.at(0).kind == FieldEdit::Kind::kDrag);
+  Expect(drag.edits.at(0).node == 13);
+  Expect(drag.edits.at(0).x == 150);
+  (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 20, 80), frame);
+  Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 40, 80), frame)
+             .edits.empty());
+}
+
+void TestAPressOnAButtonOrARegionMakesNoEdit() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(interaction.OnPointer(At(worker::PointerKind::kPress, 110, 70), frame)
+             .edits.empty());
+  Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 20, 80), frame)
+             .edits.empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -911,5 +1059,13 @@ int main() {
   TestARemovedOrDisabledButtonSendsNothingMoreForAKeyPress();
   TestEnterOnAFocusedFieldSubmitsItAndTakesTheKey();
   TestOtherKeysOnAFocusedFieldOrButtonGoToTheApp();
+  TestFieldKeysOnAFocusedFieldAreTakenAndBecomeEdits();
+  TestShiftAndControlSelectTheEditsKeyAndShift();
+  TestPrintableTextOnAFocusedFieldIsInsertedAndTaken();
+  TestKeysThatAreNeitherTextNorFieldKeysGoToTheApp();
+  TestFieldKeysAndTextAreTheAppsWhenNoFieldIsFocused();
+  TestAPressOnAFieldIsAnEditAtItsPointAndAShiftPressSaysSo();
+  TestMotionWithAFieldPressedDragsEvenOutsideItAndStopsAtTheRelease();
+  TestAPressOnAButtonOrARegionMakesNoEdit();
   return check_status();
 }

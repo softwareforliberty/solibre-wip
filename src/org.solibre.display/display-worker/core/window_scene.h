@@ -6,11 +6,14 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
+#include <string>
 #include <vector>
 
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
+#include "field_editor.h"
 #include "frame.h"
 #include "interaction.h"
 #include "layout.h"
@@ -33,6 +36,15 @@ struct Styling {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// A field's new text, which an edit made (R34).
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the owner reads.
+struct FieldChange {
+  NodeId node = 0;
+  std::string text;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
 class WindowScene {
  public:
   /// A scene over window `id`'s committed tree, whose size is its content
@@ -40,8 +52,9 @@ class WindowScene {
   /// `OnCommit`.
   WindowScene(WindowId id, const Tree &tree);
 
-  /// A pointer event of the window, against the frame shown.
-  void OnPointer(const protocol::worker::Pointer &event);
+  /// A pointer event of the window at `now` (microseconds), against the frame
+  /// shown.
+  void OnPointer(const protocol::worker::Pointer &event, std::int64_t now);
 
   /// A key of the window (R23, R25, R26). Whether it is taken, so that it
   /// does not go to the app, nor do its repeats and its release.
@@ -52,6 +65,10 @@ class WindowScene {
 
   /// The messages for the app that events gave since the last call.
   [[nodiscard]] std::vector<protocol::app::Region> TakeEvents();
+
+  /// The new texts of the fields that edits changed since the last call, in
+  /// order (R30, R31). The owner writes each into the tree.
+  [[nodiscard]] std::vector<FieldChange> TakeChanges();
 
   /// The fields that Enter submitted since the last call (R25).
   [[nodiscard]] std::vector<protocol::app::Submitted> TakeSubmitted();
@@ -117,12 +134,25 @@ class WindowScene {
   bool stale_ = true;
   /// Whether the last frame had something moving.
   bool animating_ = false;
-  /// Keeps what an event of `interaction_` asked of the scene.
-  void Apply(const Effects &effects);
+  /// Keeps what an event of `interaction_` asked of the scene, at `now`.
+  void Apply(const Effects &effects, std::int64_t now);
+
+  /// What the editor of field `id` shows of it, over the layout of its text
+  /// and the width its text has, at the scale.
+  [[nodiscard]] std::optional<FieldShown> ShownField(NodeId id,
+                                                     const TextLayout &layout,
+                                                     double inner,
+                                                     double scale);
+
+  /// Makes one edit through the field's editor.
+  void EditField(const FieldEdit &edit, std::int64_t now);
 
   Interaction interaction_;
   std::vector<protocol::app::Region> events_;
   std::vector<protocol::app::Submitted> submitted_;
+  /// One editor for each field that has been edited or pressed, by its node.
+  std::map<NodeId, FieldEditor> editors_;
+  std::vector<FieldChange> changes_;
   /// One tracker for each list of the tree, by the list's node.
   std::map<NodeId, RowsTracker> rows_;
   std::vector<protocol::app::RowsWanted> wanted_;

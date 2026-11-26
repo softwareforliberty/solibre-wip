@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include "drawing/colour.h"
@@ -66,6 +68,13 @@ struct ResolvedNode {
   /// one's box in device pixels, and the colour they are drawn in (R42).
   std::vector<PixelRect> placeholders;
   Colour placeholder;
+  /// A field's caret (R28), 1 unit wide and a line high, and the boxes of its
+  /// selection (R29), each cut to the field's box; their colours. Empty when
+  /// the field shows none.
+  PixelRect caret;
+  Colour caret_colour;
+  std::vector<PixelRect> selection;
+  Colour selection_colour;
   /// Whether a button or field is enabled (any other node is).
   bool enabled = true;
   /// The focus ring of the focused control (R24): the device pixels it
@@ -95,6 +104,24 @@ struct ResolvedFrame {
 /// A control's pressed, hover and focus states, by its node.
 using StatesOf = std::function<ControlStates(NodeId)>;
 
+/// What a field's editor shows of the field (R28, R29, R33): the device
+/// pixels its text is scrolled sideways by, where its caret is, and what is
+/// selected, as bytes.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that one resolve reads.
+struct FieldShown {
+  double scroll = 0;
+  std::size_t caret = 0;
+  std::optional<std::pair<std::size_t, std::size_t>> selection;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// What a field shows, given its node, the layout of its text and the device
+/// pixels its text has between its paddings; nothing for a field with no
+/// editor.
+using FieldsOf = std::function<std::optional<FieldShown>(
+    NodeId, const TextLayout &, double)>;
+
 /// What a frame is resolved from.
 struct FrameInputs {
   const Tree *tree = nullptr;
@@ -110,6 +137,9 @@ struct FrameInputs {
   /// A control's pressed, hover and focus states (R20); every control is in
   /// none when this is not given. `disabled` is the tree's.
   const StatesOf *states = nullptr;
+  /// What each field's editor shows; every field shows its text from its
+  /// start, with no caret and no selection, when this is not given.
+  const FieldsOf *fields = nullptr;
 };
 
 /// Resolves the frame into `frame`, which keeps its storage from the frame

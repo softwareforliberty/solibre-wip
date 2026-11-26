@@ -45,7 +45,7 @@ void DrawBox(DrawList &list, const ResolvedNode &node) {
 
 // The lines of a node's text, each run from its place on the line's baseline.
 void DrawText(DrawList &list, const ResolvedNode &node) {
-  if (node.text == nullptr) {
+  if (node.text == nullptr || node.colour.alpha == 0) {
     return;
   }
   for (const TextLine &line : node.text->lines) {
@@ -83,6 +83,26 @@ void DrawPlaceholders(DrawList &list, const ResolvedNode &node) {
   }
 }
 
+// A field's selection, behind its text (R29).
+void DrawSelection(DrawList &list, const ResolvedNode &node) {
+  if (node.selection_colour.alpha == 0) {
+    return;
+  }
+  for (const PixelRect &rect : node.selection) {
+    list.emplace_back(
+        FillRect{AsRect(rect), node.selection_colour, node.child_clip});
+  }
+}
+
+// A field's caret, over its text (R28).
+void DrawCaret(DrawList &list, const ResolvedNode &node) {
+  if (node.caret.Empty() || node.caret_colour.alpha == 0) {
+    return;
+  }
+  list.emplace_back(
+      FillRect{AsRect(node.caret), node.caret_colour, node.child_clip});
+}
+
 // The ring of the focused control, 2 units wide around its box (R24).
 void DrawRing(DrawList &list, const ResolvedNode &node, double scale) {
   const double grow = kRingUnits * scale;
@@ -105,7 +125,9 @@ void DrawNode(DrawList &list, const ResolvedNode &node) {
       break;
     case NodeKind::kField:
       DrawBox(list, node);
+      DrawSelection(list, node);
       DrawText(list, node);
+      DrawCaret(list, node);
       break;
     case NodeKind::kList:
       DrawBox(list, node);

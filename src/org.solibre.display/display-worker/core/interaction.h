@@ -10,9 +10,11 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <string>
 #include <string_view>
 #include <vector>
 
+#include "field_editor.h"
 #include "frame.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -21,12 +23,33 @@
 
 namespace solibre::display {
 
+/// An edit of a field that the window's owner makes through the field's
+/// `FieldEditor` (R29 to R32). Pointer places are device pixels in the
+/// window.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the owner reads.
+struct FieldEdit {
+  enum class Kind : std::uint8_t { kKey, kInsert, kPress, kDrag };
+  Kind kind = Kind::kKey;
+  NodeId node = 0;
+  /// A key's, and whether Shift was held (a key or a press).
+  FieldKey key = FieldKey::kLeft;
+  bool shift = false;
+  /// Typed text.
+  std::string text;
+  /// A press's or a drag's place.
+  double x = 0;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
 /// What one event asks of the window's owner.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that the owner reads.
 struct Effects {
   /// Region events for the app, in order.
   std::vector<protocol::app::Region> events;
+  /// Edits of fields, in order.
+  std::vector<FieldEdit> edits;
   /// `submitted` for the app, in order (R25).
   std::vector<protocol::app::Submitted> submitted;
   /// Whether what is shown changed, so a frame is wanted.
@@ -114,6 +137,10 @@ class Interaction {
   void TakeFirstField(const ResolvedFrame &frame, Effects &effects);
   void TrackModifier(const KeyInput &key);
   [[nodiscard]] bool Shift() const;
+  [[nodiscard]] bool Control() const;
+  /// The edit a key press makes of the focused field, if it is one.
+  [[nodiscard]] std::optional<FieldEdit> EditOf(const KeyInput &key,
+                                                NodeId field) const;
 
   WindowId window_;
   std::optional<NodeId> hovered_;

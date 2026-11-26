@@ -1,4 +1,5 @@
-// Covers: toolkit-demo R11, R46, R8, R20, R22, R23, R24, R25, R26, R43
+// Covers: toolkit-demo R11, R46, R8, R20, R22, R23, R24, R25, R26, R28, R29,
+// R30, R31, R32, R33, R43
 //
 // One window's live model: it lays its committed tree out and resolves it
 // into the frame that is drawn, only when its tree, its size, its variant or
@@ -122,8 +123,10 @@ class Rig {
     Expect(trees_.Apply(button).has_value());
   }
 
-  // A field, 30 by 20, at (x, y).
-  void Field(std::uint32_t node, int x, int y) {
+  // A field of `width` by 20 at (x, y) that holds `text` and takes ten code
+  // points.
+  void Field(std::uint32_t node, int x, int y, const std::string &text = "",
+             int width = 30) {
     if (!added_.contains(node)) {
       Expect(trees_.Apply(app::NodeAdd{1, node, 0, app::NodeKind::kField, 0, 0})
                  .has_value());
@@ -134,8 +137,9 @@ class Rig {
     field.node = node;
     field.item.x = x;
     field.item.y = y;
-    field.item.width = 30;
+    field.item.width = width;
     field.item.height = 20;
+    field.text = text;
     field.max_length = 10;
     field.enabled = true;
     Expect(trees_.Apply(field).has_value());
@@ -149,6 +153,7 @@ class Rig {
 
   void Remove(std::uint32_t node) {
     Expect(trees_.Apply(app::NodeRemove{1, node}).has_value());
+    added_.erase(node);
   }
 
   [[nodiscard]] SceneTrees &Trees() { return trees_; }
@@ -403,7 +408,7 @@ void TestAPointerEventAgainstTheShownFrameGivesTheAppItsRegionEvents() {
   const solibre::display::protocol::worker::Pointer press{
       1, solibre::display::protocol::worker::PointerKind::kPress,
       solibre::display::protocol::worker::Button::kLeft, 15 * 256, 15 * 256};
-  rig.Scene().OnPointer(press);
+  rig.Scene().OnPointer(press, kNow);
   const auto events = rig.Scene().TakeEvents();
   Expect(events.size() == 1 && events.at(0).region == 5 &&
          events.at(0).window == 1);
@@ -411,7 +416,8 @@ void TestAPointerEventAgainstTheShownFrameGivesTheAppItsRegionEvents() {
   Expect(!rig.Scene().WantsFrame(kNow));
   rig.Scene().OnPointer(
       {1, solibre::display::protocol::worker::PointerKind::kMotion,
-       solibre::display::protocol::worker::Button::kNone, 15 * 256, 15 * 256});
+       solibre::display::protocol::worker::Button::kNone, 15 * 256, 15 * 256},
+      kNow);
   Expect(rig.Scene().WantsFrame(kNow));
 }
 
@@ -660,10 +666,11 @@ bool Key(Rig &rig, std::uint32_t keysym, bool pressed = true) {
 }
 
 void Pointer(Rig &rig, solibre::display::protocol::worker::PointerKind kind,
-             int x, int y) {
-  rig.Scene().OnPointer({1, kind,
-                         solibre::display::protocol::worker::Button::kLeft,
-                         x * 256, y * 256});
+             int x, int y, std::int64_t now = kNow) {
+  rig.Scene().OnPointer(
+      {1, kind, solibre::display::protocol::worker::Button::kLeft, x * 256,
+       y * 256},
+      now);
 }
 
 void TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing() {
@@ -772,6 +779,131 @@ void TestAHoverOrAPressWantsAFrameAndMovesTheButtonsFillOverTheStateTime() {
   Expect(Resolved(rig, 5).fill == hover);
 }
 
+constexpr std::uint32_t kLeft = 0xff51;
+constexpr std::uint32_t kControlLeft = 0xffe3;
+constexpr std::uint32_t kLowerA = 0x61;
+
+bool Type(Rig &rig, std::uint32_t keysym, const std::string &text) {
+  return rig.Scene().OnKey(
+      solibre::display::protocol::worker::Key{1, keysym, text, true});
+}
+
+// A window whose field 6, "hello" in a box of 100, is focused, and the frame
+// shown.
+void FocusedField(Rig &rig) {
+  rig.Field(6, 10, 10, "hello", 100);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().OnFocus(true);
+  (void)rig.Frame();
+}
+
+void TestTypingInTheFocusedFieldGivesItsNewTextAndTakesTheKey() {
+  Rig rig;
+  FocusedField(rig);
+  Expect(Type(rig, kLowerA, "x"));
+  const auto changes = rig.Scene().TakeChanges();
+  Expect(changes.size() == 1);
+  Expect(changes.at(0).node == 6);
+  Expect(changes.at(0).text == "hellox");
+  Expect(rig.Scene().TakeChanges().empty());
+}
+
+void TestTextRefusedForItsLengthChangesNothingButIsStillTaken() {
+  Rig rig;
+  rig.Field(6, 10, 10, "abcdefghij", 100);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().OnFocus(true);
+  Expect(Type(rig, kLowerA, "x"));
+  Expect(rig.Scene().TakeChanges().empty());
+}
+
+void TestTheCaretIsAtTheEndOfTheTextAndFollowsTheArrowKeys() {
+  Rig rig;
+  FocusedField(rig);
+  // Five letters of 10 pixels from the box's left, 10.
+  Expect(Resolved(rig, 6).caret.x == 60);
+  Expect(Type(rig, kLeft, ""));
+  Expect(rig.Scene().WantsFrame(kNow));
+  (void)rig.Frame();
+  Expect(Resolved(rig, 6).caret.x == 50);
+  Expect(rig.Scene().TakeChanges().empty());
+}
+
+void TestShiftAndControlAndSelectAllMakeASelectionTheFrameShows() {
+  Rig rig;
+  FocusedField(rig);
+  Expect(Resolved(rig, 6).selection.empty());
+  (void)rig.Scene().OnKey(
+      solibre::display::protocol::worker::Key{1, kControlLeft, "", true});
+  Expect(Type(rig, kLowerA, "\x01"));
+  (void)rig.Frame();
+  Expect(Resolved(rig, 6).selection.size() == 1);
+  Expect(Resolved(rig, 6).selection.at(0).x == 10);
+  Expect(Resolved(rig, 6).selection.at(0).width == 50);
+}
+
+void TestAPressPutsTheCaretWhereItIsAndADragSelects() {
+  Rig rig;
+  FocusedField(rig);
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Pointer(rig, Kind::kPress, 31, 20);
+  (void)rig.Frame();
+  // The nearest boundary to x 31 is the one 30 from the field's left.
+  Expect(Resolved(rig, 6).caret.x == 30);
+  Pointer(rig, Kind::kMotion, 52, 20);
+  (void)rig.Frame();
+  Expect(Resolved(rig, 6).selection.size() == 1);
+  Expect(Resolved(rig, 6).selection.at(0).x == 30);
+  Expect(Resolved(rig, 6).selection.at(0).width == 20);
+  Pointer(rig, Kind::kRelease, 52, 20);
+}
+
+void TestASecondQuickPressSelectsTheWordUnderIt() {
+  Rig rig;
+  FocusedField(rig);
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Pointer(rig, Kind::kPress, 31, 20, kNow);
+  Pointer(rig, Kind::kRelease, 31, 20, kNow);
+  Pointer(rig, Kind::kPress, 31, 20, kNow + 100 * kMs);
+  (void)rig.Frame();
+  Expect(Resolved(rig, 6).selection.size() == 1);
+  Expect(Resolved(rig, 6).selection.at(0).width == 50);
+}
+
+void TestAFieldThatIsRemovedLosesItsEditorAndStartsAtTheEndAgain() {
+  Rig rig;
+  FocusedField(rig);
+  Expect(Type(rig, kLeft, ""));
+  rig.Remove(6);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Field(6, 10, 10, "hello", 100);
+  rig.Commit();
+  (void)rig.Frame();
+  // No control is focused until Tab gives one.
+  Expect(!Type(rig, kLeft, ""));
+  Expect(Type(rig, 0xff09, ""));
+  Expect(Type(rig, kLeft, ""));
+  (void)rig.Frame();
+  // The one step left of the end, as a new editor takes it.
+  Expect(Resolved(rig, 6).caret.x == 50);
+}
+
+void TestTheTextScrollsSoTheCaretStaysInsideTheBox() {
+  Rig rig;
+  rig.Field(6, 10, 10, "abcdefgh", 50);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().OnFocus(true);
+  (void)rig.Frame();
+  // Eight letters of 10 pixels in a box of 50: the caret at the end is at the
+  // box's right edge, which it stays inside.
+  Expect(Resolved(rig, 6).caret.x == 59);
+  Expect(Resolved(rig, 6).text_origin.x == 10 - 30);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -804,5 +936,13 @@ int main() {
   TestSpaceOnAFocusedButtonGivesTheAppItsRegionEventsAndIsTaken();
   TestEnterOnAFocusedFieldIsSubmittedAndTaken();
   TestAHoverOrAPressWantsAFrameAndMovesTheButtonsFillOverTheStateTime();
+  TestTypingInTheFocusedFieldGivesItsNewTextAndTakesTheKey();
+  TestTextRefusedForItsLengthChangesNothingButIsStillTaken();
+  TestTheCaretIsAtTheEndOfTheTextAndFollowsTheArrowKeys();
+  TestShiftAndControlAndSelectAllMakeASelectionTheFrameShows();
+  TestAPressPutsTheCaretWhereItIsAndADragSelects();
+  TestASecondQuickPressSelectsTheWordUnderIt();
+  TestAFieldThatIsRemovedLosesItsEditorAndStartsAtTheEndAgain();
+  TestTheTextScrollsSoTheCaretStaysInsideTheBox();
   return check_status();
 }

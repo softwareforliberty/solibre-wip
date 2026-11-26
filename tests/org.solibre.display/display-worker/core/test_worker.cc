@@ -719,6 +719,21 @@ void TestEnterOnTheFirstFieldIsSubmittedToTheApp() {
   Expect(rig.output.Count("app key") == 0);
 }
 
+// Covers: toolkit-demo R26, R30: typed text and the Field keys, and their
+// releases, are the focused field's and never reach the app.
+void TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", false}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", false}).has_value());
+  Expect(AppLog(rig).empty());
+}
+
 void TestLosingKeyboardFocusWithAButtonKeyHeldReleasesTheButtonFirst() {
   Rig rig;
   AddButtonAndField(rig);
@@ -1066,6 +1081,7 @@ int main() {
   TestKeyFocusAndCloseGoToTheAppUnchanged();
   TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo();
   TestEnterOnTheFirstFieldIsSubmittedToTheApp();
+  TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp();
   TestLosingKeyboardFocusWithAButtonKeyHeldReleasesTheButtonFirst();
   TestAKeyForAWindowItDoesNotHaveGoesToTheAppAsBefore();
   TestARejectedSceneMessageIsTheAppsProblem();

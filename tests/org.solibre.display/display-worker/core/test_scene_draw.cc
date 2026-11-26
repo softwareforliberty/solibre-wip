@@ -1,4 +1,4 @@
-// Covers: scene-workers R25, R26, R36, toolkit-demo R14, R15, R24
+// Covers: scene-workers R25, R26, R36, toolkit-demo R14, R15, R24, R28, R29
 //
 // A window's resolved frame as a draw list: the background, each kind of
 // node, the order they draw in, the clips of boxes that clip, and only the
@@ -576,6 +576,53 @@ void TestANodeWithNoRingDrawsNoStroke() {
   Expect(list.size() == 2);
 }
 
+// A field of 100 by 30 at (20, 10) with a fill, a selection of two boxes and a
+// caret.
+ResolvedFrame FrameWithAFieldInEdit() {
+  ResolvedFrame frame;
+  frame.content = {0, 0, 200, 100};
+  ResolvedNode field;
+  field.id = 1;
+  field.kind = NodeKind::kField;
+  field.device = {20, 10, 100, 30};
+  field.clip = frame.content;
+  field.visible = field.device;
+  field.child_clip = field.device;
+  field.fill = LightToken(3);
+  field.selection = {{30, 15, 20, 12}, {60, 15, 10, 12}};
+  field.selection_colour = LightToken(5);
+  field.caret = {50, 15, 1, 12};
+  field.caret_colour = LightToken(6);
+  frame.nodes = {field};
+  return frame;
+}
+
+void TestAFieldDrawsItsSelectionBehindItsTextAndItsCaretAfterIt() {
+  const ResolvedFrame frame = FrameWithAFieldInEdit();
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+  Expect(list.size() == 5);
+  Expect(At<FillRoundedRect>(list, 1).colour == LightToken(3));
+  const auto &first = At<FillRect>(list, 2);
+  Expect(first.rect.x == 30 && first.rect.width == 20);
+  Expect(first.colour == LightToken(5));
+  Expect(first.clip == frame.nodes.at(0).device);
+  Expect(At<FillRect>(list, 3).rect.x == 60);
+  const auto &caret = At<FillRect>(list, 4);
+  Expect(caret.rect.x == 50 && caret.rect.width == 1 &&
+         caret.rect.height == 12);
+  Expect(caret.colour == LightToken(6));
+}
+
+void TestAFieldWithNoSelectionOrCaretDrawsNeither() {
+  ResolvedFrame frame = FrameWithAFieldInEdit();
+  frame.nodes.at(0).selection.clear();
+  frame.nodes.at(0).caret = {};
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+  Expect(list.size() == 2);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -607,5 +654,7 @@ int main() {
   TestAFocusRingIsAStrokeTwoUnitsWideOutsideTheBoxDrawnAfterIt();
   TestARingOutsideTheBoxIsDrawnWhenOnlyItMeetsTheDamage();
   TestANodeWithNoRingDrawsNoStroke();
+  TestAFieldDrawsItsSelectionBehindItsTextAndItsCaretAfterIt();
+  TestAFieldWithNoSelectionOrCaretDrawsNeither();
   return check_status();
 }

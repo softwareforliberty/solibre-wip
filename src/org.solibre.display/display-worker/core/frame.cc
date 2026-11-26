@@ -8,6 +8,7 @@
 #include <optional>
 #include <set>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -354,7 +355,10 @@ class Resolver {
         placeholder ? ResolveColour(theme, inputs_->variant, role)
                     : ColourOf(out.id, Property::kColour, kColourSlot, role),
         out.opacity);
-    if ((placeholder && props.placeholder.empty()) || out.colour.alpha == 0) {
+    const bool edited = inputs_->fields != nullptr && *inputs_->fields;
+    const bool shows_text =
+        (!placeholder || !props.placeholder.empty()) && out.colour.alpha != 0;
+    if (!shows_text && !edited) {
       return;
     }
     const double left = ResolveSpacing(theme, container.padding.left);
@@ -363,11 +367,89 @@ class Resolver {
     const double bottom = ResolveSpacing(theme, container.padding.bottom);
     const double width = std::max(0.0, out.box.width - left - right);
     const double height = std::max(0.0, out.box.height - top - bottom);
-    out.text = inputs_->text->Lay(FieldSpecOf(theme, props, placeholder),
-                                  width * scale_);
-    out.text_origin =
-        Centred((out.box.x + left) * scale_, (out.box.y + top) * scale_,
-                height * scale_, *out.text);
+    const double inner = width * scale_;
+    if (shows_text) {
+      out.text =
+          inputs_->text->Lay(FieldSpecOf(theme, props, placeholder), inner);
+    }
+    // The layout of the field's own text, which the editor works over.
+    const std::shared_ptr<const TextLayout> own =
+        placeholder || !shows_text
+            ? inputs_->text->Lay(FieldSpecOf(theme, props, false), inner)
+            : out.text;
+    PointF origin = Centred((out.box.x + left) * scale_,
+                            (out.box.y + top) * scale_, height * scale_, *own);
+    if (edited) {
+      if (const auto shown = (*inputs_->fields)(out.id, *own, inner)) {
+        origin.x = Clamped(origin.x - shown->scroll);
+        ResolveEditing(*shown, *own, origin, out);
+      }
+    }
+    // An edited field's own text keeps its layout, which edits read, even
+    // when its colour shows none of it.
+    if (edited && !placeholder) {
+      out.text = own;
+    }
+    if (out.text != nullptr) {
+      out.text_origin = origin;
+    }
+  }
+
+  // A field's selection and caret, from where its text is drawn (R28, R29).
+  void ResolveEditing(const FieldShown &shown, const TextLayout &text,
+                      const PointF &origin, ResolvedNode &out) const {
+    const Theme &theme = *inputs_->theme;
+    const int top = Saturate(origin.y);
+    const int line = std::max(1, Saturate(text.height));
+    if (shown.selection) {
+      out.selection_colour =
+          WithOpacity(ResolveColour(theme, inputs_->variant, "field.selection"),
+                      out.opacity);
+      ResolveSelection(*shown.selection, text, origin.x, top, line, out);
+    }
+    if (look_.states.focus) {
+      out.caret_colour = WithOpacity(
+          ResolveColour(theme, inputs_->variant, "field.caret"), out.opacity);
+      const int width = std::max(1, Saturate(scale_));
+      // A caret at the box's right edge stays inside it.
+      const int x = std::min(Saturate(origin.x + text.CaretX(shown.caret)),
+                             out.child_clip.Right() - width);
+      out.caret = Intersect(PixelRect{x, top, width, line}, out.child_clip);
+    }
+  }
+
+  // The boxes of the graphemes in `[first, last)`, joined where they touch, cut
+  // to the field's box.
+  static void ResolveSelection(const std::pair<std::size_t, std::size_t> &range,
+                               const TextLayout &text, double left, int top,
+                               int line, ResolvedNode &out) {
+    std::optional<PixelRect> run;
+    const auto flush = [&] {
+      if (run) {
+        const PixelRect cut = Intersect(*run, out.child_clip);
+        if (!cut.Empty()) {
+          out.selection.push_back(cut);
+        }
+        run.reset();
+      }
+    };
+    for (std::size_t i = 0; i + 1 < text.stops.size(); ++i) {
+      const CaretStop &from = text.stops.at(i);
+      const CaretStop &to = text.stops.at(i + 1);
+      if (from.byte < range.first || to.byte > range.second ||
+          from.line != to.line) {
+        continue;
+      }
+      const int begin = Saturate(left + std::min(from.x, to.x));
+      const int end = Saturate(left + std::max(from.x, to.x));
+      if (run && begin <= run->Right()) {
+        run->width = std::max(run->width, end - run->x);
+      } else {
+        flush();
+        run = PixelRect{begin, top, std::max(0, end - begin), line};
+      }
+    }
+    flush();
   }
 
   // Where a text's top-left is when its lines are centred on `height`, or
