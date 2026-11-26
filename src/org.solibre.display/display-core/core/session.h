@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <optional>
 
+#include "cursors.h"
 #include "drawing/damage.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
@@ -46,6 +47,10 @@ class Session {
   /// gives the new position, which the model gives the router (R38).
   PointF MovePointer(const PointerMotion &motion);
   PointF MovePointer(const PointerAbsolute &absolute);
+
+  /// The cursor takes the shape (R50), damaging the bounds of the old shape
+  /// and the new one at the pointer; the same shape again damages nothing.
+  void SetCursorShape(CursorShape shape);
 
   /// Whether the card is under the pointer: it isn't while a window is. The
   /// button hovers and takes presses only while it is.
@@ -106,6 +111,7 @@ class Session {
   bool scene_stale_ = true;
   bool card_under_pointer_ = true;
   bool left_held_ = false;
+  CursorShape cursor_ = CursorShape::kArrow;
   bool press_began_over_button_ = false;
 };
 

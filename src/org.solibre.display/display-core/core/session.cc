@@ -7,6 +7,7 @@
 #include <utility>
 #include <variant>
 
+#include "cursors.h"
 #include "decorations.h"
 #include "drawing/damage.h"
 #include "drawing/draw_list.h"
@@ -101,12 +102,22 @@ PointF Session::MovePointer(const PointerAbsolute &absolute) {
 PointF Session::AfterMove(const PointF &before) {
   const PointF after = pointer_.Position();
   if (!SamePixel(before, after)) {
-    Damage(CursorBounds(before, screen_.scale));
-    Damage(CursorBounds(after, screen_.scale));
+    Damage(CursorBounds(before, screen_.scale, cursor_));
+    Damage(CursorBounds(after, screen_.scale, cursor_));
   }
   // A move within one pixel can still cross the button's fractional edge.
   ShowButton();
   return after;
+}
+
+void Session::SetCursorShape(CursorShape shape) {
+  if (shape == cursor_) {
+    return;
+  }
+  const PointF at = pointer_.Position();
+  Damage(CursorBounds(at, screen_.scale, cursor_));
+  cursor_ = shape;
+  Damage(CursorBounds(at, screen_.scale, cursor_));
 }
 
 void Session::SetCardUnderPointer(bool under) {
@@ -202,7 +213,8 @@ Frame Session::BuildFrame(std::size_t buffer, const WindowStack &stack,
   Frame frame;
   frame.list = scene_list_;
   DrawWindows(frame.list, stack, close_hovered, not_responding);
-  DrawCursor(frame.list, pointer_.Position(), screen_.scale, resolved_);
+  DrawCursor(frame.list, pointer_.Position(), screen_.scale, resolved_,
+             cursor_);
   frame.clip = damage_.ForBuffer(buffer);
   frame.kernel = damage_.ForKernel();
   const std::int64_t pixels =

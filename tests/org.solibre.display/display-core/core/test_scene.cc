@@ -3,6 +3,7 @@
 // The scene's boxes at several scales, the commands it draws for each state,
 // and the cursor's hotspot on a whole device pixel, all against a fake text
 // shaper.
+#include "core/cursors.h"
 #include "core/scene.h"
 
 #include <cstddef>
@@ -27,6 +28,7 @@ using solibre::display::Colour;
 using solibre::display::ColourRole;
 using solibre::display::Command;
 using solibre::display::CursorBounds;
+using solibre::display::CursorShape;
 using solibre::display::DrawCursor;
 using solibre::display::DrawGlyphs;
 using solibre::display::DrawList;
@@ -409,6 +411,41 @@ void TestTheCursorsCommandsStayInsideItsBounds() {
   }
 }
 
+// Covers: toolkit-demo R50, Cursors: the I-beam is drawn as the arrow is,
+// centred on its hotspot pixel, and its bounds are its box rounded out.
+void TestTheIBeamIsDrawnCentredOnTheHotspotPixel() {
+  DrawList list;
+  DrawCursor(list, PointF{100.7, 50.2}, 2, Light(), CursorShape::kIBeam);
+  CHECK(list.size() == 2);
+  const auto &fill = std::get<solibre::display::FillPolygon>(list[0]);
+  CHECK(fill.points.size() == 12);
+  CHECK(fill.points[0] == (PointF{100 - 2.5 * 2, 50 - 6 * 2}));
+  CHECK(fill.colour == LightColour(ColourRole::kCursorFill));
+  CHECK(std::get<StrokePolygon>(list[1]).points == fill.points);
+  CHECK(CursorBounds({100.7, 50.2}, 1, CursorShape::kIBeam) ==
+        (PixelRect{96, 43, 8, 14}));
+  CHECK(CursorBounds({0, 0}, 2, CursorShape::kIBeam) ==
+        (PixelRect{-7, -14, 14, 28}));
+}
+
+void TestEveryShapesCommandsStayInsideItsBounds() {
+  const ResolvedTheme theme = Light();
+  for (const CursorShape shape :
+       {CursorShape::kArrow, CursorShape::kIBeam, CursorShape::kHorizontal,
+        CursorShape::kVertical, CursorShape::kDiagonalDown,
+        CursorShape::kDiagonalUp}) {
+    for (const double scale : {1.0, 1.5, 2.0}) {
+      DrawList list;
+      DrawCursor(list, PointF{100.7, 50.2}, scale, theme, shape);
+      const PixelRect bounds = CursorBounds({100.7, 50.2}, scale, shape);
+      CHECK(list.size() == 2);
+      for (const auto &command : list) {
+        CHECK(bounds.Contains(solibre::display::BoundsOf(command)));
+      }
+    }
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -436,5 +473,7 @@ int main() {
   TestTwoFramesDifferOnlyByAWholePixelOffset();
   TestTheCursorsBoundsAreItsDamage();
   TestTheCursorsCommandsStayInsideItsBounds();
+  TestTheIBeamIsDrawnCentredOnTheHotspotPixel();
+  TestEveryShapesCommandsStayInsideItsBounds();
   return check_status();
 }

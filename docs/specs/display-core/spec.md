@@ -207,6 +207,10 @@ tasks, and the developer through `make run` and `make smoke-test`.
   latest position. Motion that leaves the pointer on the same device pixel
   gives no frame for the cursor; a change of the button's state still damages
   the button's box (a frame, as the Damage table says).
+
+  Now: toolkit-demo R50 (Cursors): the cursor's shape is the arrow, the
+  I-beam or a two-headed arrow, and the frame draws the shape the core
+  chose, with its hotspot at the pointer.
 - **R17:** At start the core loads `themes/solibre.kdl` from the display
   bundle ([Theme file](#theme-file)). An invalid theme, or a font that
   FreeType can't load, prints its message and the core exits 1.
@@ -585,6 +589,10 @@ In logical units on a screen `W` by `H` units. Positions are rounded down.
 | Button | 120 × 36, at the card's bottom-right inset by `p` | fill `button.fill`, `button.fill.hover` or `button.fill.pressed` (R21), radius `button.radius`; the label `Dark` in `light` and `Light` in `dark`, centred, in `font.body` and `button.text` |
 | Cursor | the polygon (0, 0), (0, 16), (4, 12), (7, 18), (9, 17), (6, 11), (11, 11), from the hotspot; its bounds are the rectangle from (−1, −1) to (12, 19) | fill `cursor.fill`, a 1-unit border `cursor.border` |
 
+Now: toolkit-demo R50 (Cursors): the cursor is also the I-beam and four
+two-headed arrows, centred on the hotspot, which toolkit-demo's Cursors
+section gives; the polygon above is the arrow's.
+
 A text's box is as high as its font's ascender less its descender, and its
 baseline is the ascender below the box's top. Its width is the card's width
 less 2`p` for the title and the label, the field's width less 16 for the
@@ -609,6 +617,7 @@ The roles, by the kind of token each names:
 | --- | --- |
 | The first frame, and a variant switch | the whole screen |
 | The pointer moved to another device pixel | the cursor's bounds before and after |
+| The cursor's shape changed | the old shape's bounds and the new one's, at the pointer (Now: toolkit-demo Cursors) |
 | The button's state changed | the button's box |
 | The field's text changed | the field's box |
 
@@ -959,3 +968,4 @@ None.
 | 2026-11-15 | R32 | Init starts the config server before the seat helper. | config-server R71. |
 | 2026-11-22 | Frame times | The file gains `Now: toolkit-demo` for its two lines over every worker's `draw-time`. | toolkit-demo R68 (build batch 1). |
 | 2026-11-23 | Theme file | The table gains `fallback` nodes and duration roles, and `missing role` the new roles, as a `Now: toolkit-demo R60` line says. | toolkit-demo R68 (build batch 2). |
+| 2026-11-26 | R16, The scene, Damage | The cursor takes the I-beam and the two-headed arrows as well as the arrow, and a change of shape damages the old and new bounds, as `Now: toolkit-demo R50` lines say. | toolkit-demo R68 (build batch 5). |

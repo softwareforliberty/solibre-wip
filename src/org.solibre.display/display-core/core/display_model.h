@@ -19,6 +19,7 @@
 #include "drawing/theme.h"
 #include "frame_pump.h"
 #include "input_events.h"
+#include "key_repeat.h"
 #include "pixels.h"
 #include "process_queue.h"
 #include "protocol/processes.h"
@@ -189,12 +190,16 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   void Dispatch(WorkerState &state, protocol::worker::FromWorker &message);
   void Handle(WorkerState &state, const protocol::worker::Window &opened);
   void Handle(WorkerState &state, const protocol::worker::WindowGone &gone);
+  void Handle(WorkerState &state, const protocol::worker::Cursor &cursor);
+  void UpdateCursor();
   void Handle(WorkerState &state, protocol::worker::Buffer &buffer);
   void RecordWorkerFrame(const WorkerState &state,
                          const protocol::worker::Frame &frame);
   void Handle(WorkerState &state, const protocol::worker::Frame &frame);
   void OnAppGone(WorkerState &state);
   void OnRouted(const Routed &routed);
+  void TrackKeyRepeat(const InputEvent &event, Millis now);
+  void RepeatKey(Millis now);
   void SendVariant();
   [[nodiscard]] protocol::worker::ThemeVariant CurrentVariant() const;
   void CheckWatchdog(WorkerState &state);
@@ -225,6 +230,10 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   WorkerTable workers_;
   InputRouter router_;
   WindowRecord record_;
+  /// The key that repeats, and the window that had the keyboard when it was
+  /// pressed (R36).
+  KeyRepeat key_repeat_;
+  std::optional<WindowKey> repeating_;
   std::string record_text_;
   std::map<WindowKey, Millis> closing_;
   /// Windows of a crashed worker that the new worker has yet to show a frame

@@ -254,6 +254,22 @@ void TestAWindowTheCoreRemovedIgnoresItsBuffersAndFramesButNotItsGone() {
   Expect(rig.state.RemoveWindow(5).empty());
 }
 
+// Covers: toolkit-demo Limits, R50: a `cursor` names one of the worker's
+// windows that has had `window` and is not gone, and one the core removed is
+// ignored.
+void TestACursorNamesAWindowThatIsOpen() {
+  Rig rig;
+  const worker::Cursor cursor{1, worker::CursorShape::kText};
+  Expect(rig.Ok(cursor));
+  Expect(!rig.Ok(worker::Cursor{2, worker::CursorShape::kText}));
+  Expect(!rig.state.Ignores(cursor));
+  Expect(rig.state.RemoveWindow(1).empty());
+  Expect(rig.state.Ignores(cursor));
+  Expect(rig.Ok(cursor));
+  rig.state.OnWindowGone(1);
+  Expect(!rig.Ok(cursor));
+}
+
 void TestRemovingAWindowGivesTheBuffersTheCoreHeld() {
   Rig rig;
   rig.Open(2);
@@ -382,6 +398,7 @@ void TestAWorkerHasHeldAWindowOnceItOpenedOneAndStillAfterItIsGone() {
 }
 
 int main() {
+  TestACursorNamesAWindowThatIsOpen();
   TestAWorkerHasHeldAWindowOnceItOpenedOneAndStillAfterItIsGone();
   TestRemovingAWindowGivesTheBuffersTheCoreHeld();
   TestAWorkersProcessFactsAreKept();

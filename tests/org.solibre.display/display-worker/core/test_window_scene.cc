@@ -1,5 +1,5 @@
 // Covers: toolkit-demo R11, R46, R8, R20, R22, R23, R24, R25, R26, R28, R29,
-// R30, R31, R32, R33, R34, R35, R43, R46
+// R30, R31, R32, R33, R34, R35, R43, R46, R50
 //
 // One window's live model: it lays its committed tree out and resolves it
 // into the frame that is drawn, only when its tree, its size, its variant or
@@ -1059,6 +1059,49 @@ void TestTheAppEchoingAnEditsTextKeepsTheCaretAndAmendingItMovesTheCaret() {
   Expect(Resolved(rig, 6).caret.x == 10 + 60);
 }
 
+using CursorShape = solibre::display::protocol::worker::CursorShape;
+
+// Covers: toolkit-demo R50: the text shape over an enabled field, the arrow
+// elsewhere, each given once when it changes.
+void TestTheCursorIsTheTextShapeOverAFieldAndTheArrowElsewhere() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  rig.Field(6, 10, 10, "hello", 60);
+  rig.Button(5, 10, 40);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(!rig.Scene().TakeCursor().has_value());
+  Pointer(rig, Kind::kMotion, 20, 15);
+  Expect(rig.Scene().TakeCursor() == CursorShape::kText);
+  Expect(!rig.Scene().TakeCursor().has_value());
+  Pointer(rig, Kind::kMotion, 30, 18);
+  Expect(!rig.Scene().TakeCursor().has_value());
+  Pointer(rig, Kind::kMotion, 20, 45);
+  Expect(rig.Scene().TakeCursor() == CursorShape::kArrow);
+  Pointer(rig, Kind::kMotion, 20, 15);
+  Expect(rig.Scene().TakeCursor() == CursorShape::kText);
+  Pointer(rig, Kind::kLeave, 20, 15);
+  Expect(rig.Scene().TakeCursor() == CursorShape::kArrow);
+}
+
+// Covers: toolkit-demo R50: a field that goes away or is disabled under the
+// pointer is no longer text, and a new channel gives the shape again.
+void TestTheShapeFollowsAFieldThatIsDisabledAndIsGivenAgainAfterAReconnect() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  rig.Field(6, 10, 10, "hello", 60);
+  rig.Commit();
+  (void)rig.Frame();
+  Pointer(rig, Kind::kMotion, 20, 15);
+  Expect(rig.Scene().TakeCursor() == CursorShape::kText);
+  rig.Scene().ForgetCursor();
+  Expect(rig.Scene().TakeCursor() == CursorShape::kText);
+  rig.Remove(6);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(rig.Scene().TakeCursor() == CursorShape::kArrow);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1107,5 +1150,7 @@ int main() {
   TestTextTheAppSetsThatDiffersPutsTheCaretAtItsEndAndClearsTheSelection();
   TestACommitThatKeepsTheFieldsTextKeepsItsCaret();
   TestTheAppEchoingAnEditsTextKeepsTheCaretAndAmendingItMovesTheCaret();
+  TestTheCursorIsTheTextShapeOverAFieldAndTheArrowElsewhere();
+  TestTheShapeFollowsAFieldThatIsDisabledAndIsGivenAgainAfterAReconnect();
   return check_status();
 }

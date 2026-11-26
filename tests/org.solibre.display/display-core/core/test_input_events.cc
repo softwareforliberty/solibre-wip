@@ -1,4 +1,4 @@
-// Covers: display-core R46
+// Covers: display-core R46; toolkit-demo R36
 //
 // The input events are plain values that a variant can hold and tell apart.
 #include "core/input_events.h"
@@ -28,6 +28,16 @@ void TestAKeyPressAndAReleaseKeepTheirKeysym() {
   CHECK(std::get<KeyRelease>(release).keysym == 0x61);
 }
 
+// Covers: toolkit-demo R36: the key's evdev code and whether it repeats.
+void TestAKeyKeepsItsKeycodeAndWhetherItRepeats() {
+  const InputEvent press = KeyPress{"a", 0x61, 30, true};
+  const InputEvent release = KeyRelease{0x61, 30};
+  CHECK(std::get<KeyPress>(press).keycode == 30);
+  CHECK(std::get<KeyPress>(press).repeats);
+  CHECK(!std::get<KeyPress>(InputEvent{KeyPress{"a", 0x61}}).repeats);
+  CHECK(std::get<KeyRelease>(release).keycode == 30);
+}
+
 void TestPointerEventsKeepTheirCoordinates() {
   const InputEvent motion = PointerMotion{1.5, -2};
   const InputEvent absolute = PointerAbsolute{0.25, 0.75};
@@ -55,6 +65,7 @@ void TestTheKindsAreDistinct() {
 
 int main() {
   TestAKeyPressAndAReleaseKeepTheirKeysym();
+  TestAKeyKeepsItsKeycodeAndWhetherItRepeats();
   TestPointerEventsKeepTheirCoordinates();
   TestAButtonEventKeepsWhichButtonAndItsState();
   TestTheKindsAreDistinct();

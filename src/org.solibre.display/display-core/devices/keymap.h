@@ -31,7 +31,8 @@ class Keymap {
 
   /// Updates the shared state with a key of an evdev code and gives the press,
   /// with the text xkbcommon has for it, or the release; both carry the
-  /// keysym the key had.
+  /// keysym the key had and the evdev code, and a press whether the keymap
+  /// marks the key as repeating (R36).
   InputEvent Key(std::uint32_t evdev_code, bool pressed);
 
  private:

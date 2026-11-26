@@ -16,6 +16,7 @@
 #include "../../../support/check.h"
 #include "../../drawing/fixtures.h"
 #include "../pixel_leases.h"
+#include "core/cursors.h"
 #include "core/input_events.h"
 #include "core/pixels.h"
 #include "core/scene.h"
@@ -203,6 +204,41 @@ void TestMotionDamagesTheCursorBeforeAndAfter() {
   CHECK(frame.kernel.Rects().size() == 2);
   CHECK(!frame.full);
   CHECK(IsPoint(Hotspot(frame), 740, 450));
+}
+
+// Covers: toolkit-demo R50, Cursors, Damage: a change of shape damages the old
+// shape's bounds and the new one's, and the frame draws the new shape.
+void TestAChangeOfCursorShapeDamagesTheOldAndNewBoundsAndDrawsTheNewShape() {
+  Fixture f;
+  f.session.SetCursorShape(solibre::display::CursorShape::kIBeam);
+  CHECK(f.session.WantsFrame());
+  const Frame frame = f.session.BuildFrame(1, kNoWindows);
+  // At (640, 400): the arrow's bounds are (639, 399, 13, 20) and the I-beam's
+  // (636, 393, 8, 14).
+  CHECK(frame.clip.Covers({639, 399, 13, 20}));
+  CHECK(frame.clip.Covers({636, 393, 8, 14}));
+  CHECK(!frame.full);
+  const auto &cursor = std::get<FillPolygon>(frame.list[frame.list.size() - 2]);
+  CHECK(cursor.points.size() == 12);
+  f.session.FrameShown(1);
+  // The same shape again changes nothing.
+  (void)f.Show(0);
+  f.session.SetCursorShape(solibre::display::CursorShape::kIBeam);
+  CHECK(!f.session.WantsFrame());
+}
+
+// Covers: toolkit-demo R50: motion damages the cursor's bounds in the shape it
+// has.
+void TestMotionDamagesTheBoundsOfTheShapeTheCursorHas() {
+  Fixture f;
+  f.session.SetCursorShape(solibre::display::CursorShape::kIBeam);
+  (void)f.Show(1);
+  (void)f.Show(0);
+  f.Move(100, 50);
+  const Frame frame = f.session.BuildFrame(1, kNoWindows);
+  CHECK(frame.clip.Covers({636, 393, 8, 14}));
+  CHECK(frame.clip.Covers({736, 443, 8, 14}));
+  CHECK(!frame.clip.Covers({739, 449, 13, 20}));
 }
 
 void TestMotionBeforeTheNextFrameGivesOneFrameAtTheLatestPosition() {
@@ -716,6 +752,8 @@ int main() {
   TestMotionWithinOnePixelStillCrossesAFractionalButtonEdge();
   TestMotionAgainstAnEdgeWantsNoFrame();
   TestMotionDamagesTheCursorBeforeAndAfter();
+  TestAChangeOfCursorShapeDamagesTheOldAndNewBoundsAndDrawsTheNewShape();
+  TestMotionDamagesTheBoundsOfTheShapeTheCursorHas();
   TestMotionBeforeTheNextFrameGivesOneFrameAtTheLatestPosition();
   TestAbsoluteMotionMapsTheRangeOntoTheScreen();
   TestACursorOnlyFrameMakesNoSceneCommandsAndShapesNothing();

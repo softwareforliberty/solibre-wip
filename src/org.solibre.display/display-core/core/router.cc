@@ -7,6 +7,7 @@
 #include <variant>
 #include <vector>
 
+#include "cursors.h"
 #include "decorations.h"
 #include "drawing/geometry.h"
 #include "input_events.h"
@@ -110,13 +111,14 @@ std::vector<Routed> InputRouter::Route(const InputEvent &event,
   if (const auto *press = std::get_if<KeyPress>(&event)) {
     if (const auto focused = stack.Focused()) {
       Send(out, *focused,
-           worker::Key{focused->id, press->keysym, press->text, true});
+           worker::Key{focused->id, press->keysym, press->text, true, false});
     } else {
       out.emplace_back(ToCard{event});
     }
   } else if (const auto *release = std::get_if<KeyRelease>(&event)) {
     if (const auto focused = stack.Focused()) {
-      Send(out, *focused, worker::Key{focused->id, release->keysym, "", false});
+      Send(out, *focused,
+           worker::Key{focused->id, release->keysym, "", false, false});
     } else {
       out.emplace_back(ToCard{event});
     }
@@ -126,6 +128,15 @@ std::vector<Routed> InputRouter::Route(const InputEvent &event,
     OnMotion(event, position, stack, out);
   }
   return out;
+}
+
+CursorShape InputRouter::CursorFor(const std::optional<Hit> &hit,
+                                   protocol::worker::CursorShape worker_shape) {
+  if (hit && hit->part == Part::kContent &&
+      worker_shape == protocol::worker::CursorShape::kText) {
+    return CursorShape::kIBeam;
+  }
+  return CursorShape::kArrow;
 }
 
 void InputRouter::Forget(const WindowKey &key) {

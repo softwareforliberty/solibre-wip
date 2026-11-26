@@ -181,7 +181,15 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
   return {};
 }
 
+// Tells the core the shape the pointer is over when it changed (R50).
+void Worker::SendCursor(WindowId window, WindowScene &scene) {
+  if (const auto shape = scene.TakeCursor()) {
+    Announce(worker::Cursor{window, *shape});
+  }
+}
+
 void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
+  SendCursor(window, scene);
   // An edit's text is written into the trees, whose serial it takes, and sent
   // to the app whole (R34).
   for (const FieldChange &change : scene.TakeChanges()) {
@@ -433,6 +441,7 @@ void Worker::Prepare(WindowId id, Shown &shown) {
   }
   shown.buffers.Damage(
       shown.scene.Frame(started, Styled()).Intersect(shown.buffers.Size()));
+  SendCursor(id, shown.scene);
   // The outbox is closed once the app is gone, so this sends it nothing then.
   for (const app::RowsWanted &wanted : shown.scene.TakeRowsWanted()) {
     ToApp(wanted);
@@ -560,6 +569,8 @@ void Worker::Reshow(bool rescale) {
       shown.buffers.ReleaseAll();
     }
     Announce(Described(id, window));
+    shown.scene.ForgetCursor();
+    SendCursor(id, shown.scene);
     if (rescale && !MakeBuffers(id, shown)) {
       return;
     }

@@ -1,14 +1,15 @@
 #include "scene.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "cursors.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
@@ -34,12 +35,6 @@ constexpr std::string_view kTitleText = "Solibre";
 constexpr std::string_view kLabelText = "Type something:";
 constexpr std::string_view kLightButtonText = "Dark";
 constexpr std::string_view kDarkButtonText = "Light";
-
-// The cursor's polygon from its hotspot, in logical units.
-constexpr std::array<PointF, 7> kCursor = {
-    {{0, 0}, {0, 16}, {4, 12}, {7, 18}, {9, 17}, {6, 11}, {11, 11}}};
-// Its bounds' corners: (-1, -1) to (12, 19).
-constexpr RectF kCursorBounds = {-1, -1, 13, 20};
 
 double TextHeight(const GlyphRun &run) { return run.ascender - run.descender; }
 
@@ -184,12 +179,13 @@ void DrawScene(DrawList &list, const SceneLayout &layout,
 }
 
 void DrawCursor(DrawList &list, const PointF &pointer, double scale,
-                const ResolvedTheme &theme) {
+                const ResolvedTheme &theme, CursorShape shape) {
   const double hotspot_x = std::floor(pointer.x);
   const double hotspot_y = std::floor(pointer.y);
   std::vector<PointF> points;
-  points.reserve(kCursor.size());
-  for (const PointF &point : kCursor) {
+  const std::span<const PointF> outline = CursorOutline(shape);
+  points.reserve(outline.size());
+  for (const PointF &point : outline) {
     points.push_back(
         {hotspot_x + point.x * scale, hotspot_y + point.y * scale});
   }
@@ -200,8 +196,8 @@ void DrawCursor(DrawList &list, const PointF &pointer, double scale,
                                   std::nullopt});
 }
 
-PixelRect CursorBounds(const PointF &pointer, double scale) {
-  const RectF at_hotspot = ToDevice(kCursorBounds, scale);
+PixelRect CursorBounds(const PointF &pointer, double scale, CursorShape shape) {
+  const RectF at_hotspot = ToDevice(CursorBox(shape), scale);
   return RoundOut({std::floor(pointer.x) + at_hotspot.x,
                    std::floor(pointer.y) + at_hotspot.y, at_hotspot.width,
                    at_hotspot.height});

@@ -78,6 +78,15 @@ class WindowScene {
   /// order (R30, R31). The owner writes each into the tree.
   [[nodiscard]] std::vector<FieldChange> TakeChanges();
 
+  /// The cursor shape the pointer is over, when it is not the one given the
+  /// last time: `text` over an enabled field, `arrow` elsewhere (R50). The
+  /// window starts with the arrow.
+  [[nodiscard]] std::optional<protocol::worker::CursorShape> TakeCursor();
+
+  /// The core knows no shape, as after a new core channel: the next
+  /// `TakeCursor` gives it again if it is not the arrow.
+  void ForgetCursor();
+
   /// The fields that Enter submitted since the last call (R25).
   [[nodiscard]] std::vector<protocol::app::Submitted> TakeSubmitted();
 
@@ -148,6 +157,8 @@ class WindowScene {
   bool blinking_keyboard_ = false;
   /// Whether the last frame drew the focused field's caret.
   bool caret_drawn_ = false;
+  /// The shape the core was last given.
+  protocol::worker::CursorShape cursor_ = protocol::worker::CursorShape::kArrow;
   /// Keeps what an event of `interaction_` asked of the scene, at `now`.
   void Apply(const Effects &effects, std::int64_t now);
 

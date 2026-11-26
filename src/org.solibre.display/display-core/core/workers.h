@@ -89,8 +89,8 @@ class WorkerState {
   [[nodiscard]] std::optional<std::string> Check(
       const protocol::worker::FromWorker &message) const;
 
-  /// Whether the message is a `buffer` or `frame` for a window the core
-  /// removed (R41), which the core drops with its descriptors.
+  /// Whether the message is a `buffer`, `frame` or `cursor` for a window the
+  /// core removed (R41), which the core drops with its descriptors.
   [[nodiscard]] bool Ignores(const protocol::worker::FromWorker &message) const;
 
   /// The worker sent a checked `window`.

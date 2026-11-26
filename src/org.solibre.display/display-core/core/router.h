@@ -10,6 +10,7 @@
 #include <variant>
 #include <vector>
 
+#include "cursors.h"
 #include "drawing/geometry.h"
 #include "input_events.h"
 #include "protocol/worker.h"
@@ -53,6 +54,12 @@ class InputRouter {
   [[nodiscard]] std::vector<Routed> Route(const InputEvent &event,
                                           const PointF &position,
                                           WindowStack &stack);
+
+  /// The shape of the cursor over `hit` (R50): the arrow, but the I-beam over
+  /// a window's content whose worker asked for `text`.
+  [[nodiscard]] static CursorShape CursorFor(
+      const std::optional<Hit> &hit,
+      protocol::worker::CursorShape worker_shape);
 
   /// The window whose close button the pointer is over.
   [[nodiscard]] std::optional<WindowKey> CloseHovered() const {

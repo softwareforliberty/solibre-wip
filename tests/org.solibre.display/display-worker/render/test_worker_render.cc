@@ -1,12 +1,15 @@
-// Covers: scene-workers R25, R26, R27, R65
+// Covers: scene-workers R25, R26, R27, R65; toolkit-demo R70, R20, R22, R24,
+// R28, R29, R33
 //
 // The worker's drawing against reference images: the test client's window as
 // its worker draws it, light and dark and at scale 1.5, boxes whose values
 // are a role, a token, a concrete value and an unknown name, and the check
 // that a frame drawn from damage matches a full redraw (R27).
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -18,11 +21,13 @@
 #include "../../render/reference.h"
 #include "../../text/font_files.h"
 #include "../core/rule_unicode.h"
+#include "core/field_editor.h"
 #include "core/frame.h"
 #include "core/layout.h"
 #include "core/scene_draw.h"
 #include "core/scene_tree.h"
 #include "core/text_layout.h"
+#include "core/tokens.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
@@ -71,22 +76,33 @@ class Drawing {
         layouter_(fonts_, unicode_, scale) {}
 
   // The tree laid out and resolved as the worker shows it.
-  [[nodiscard]] ResolvedFrame Resolved(const solibre::display::Tree &tree) {
+  [[nodiscard]] ResolvedFrame Resolved(
+      const solibre::display::Tree &tree,
+      const solibre::display::StatesOf *states = nullptr,
+      const solibre::display::FieldsOf *fields = nullptr) {
     const solibre::display::Layout layout = solibre::display::LayOut(
         tree,
         {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
         theme_, layouter_);
     ResolvedFrame frame;
     solibre::display::ResolveFrame(
-        FrameInputs{&tree, &layout, &theme_, variant_, &layouter_}, frame);
+        FrameInputs{&tree, &layout, &theme_, variant_, &layouter_, nullptr, 0,
+                    states, fields},
+        frame);
     return frame;
   }
 
+  /// The device pixels in a logical unit.
+  [[nodiscard]] double Scale() const { return scale_; }
+
   // The tree drawn whole into a new image of the window's buffer size.
-  [[nodiscard]] Image Whole(const solibre::display::Tree &tree) {
+  [[nodiscard]] Image Whole(
+      const solibre::display::Tree &tree,
+      const solibre::display::StatesOf *states = nullptr,
+      const solibre::display::FieldsOf *fields = nullptr) {
     const PixelRect size = solibre::display::BufferSize(tree, scale_);
     Image image(size.width, size.height, 0);
-    Render(Resolved(tree), Region(size), image);
+    Render(Resolved(tree, states, fields), Region(size), image);
     return image;
   }
 
@@ -239,6 +255,126 @@ void TestTheTokensCaseMatchesItsReference() {
   Expect(MatchesReference("tokens", drawing.Whole(trees.Committed(1)->tree)));
 }
 
+// A button of the toolkit's look at (x, y), 84 by 32, with its label.
+void AddButton(SceneTrees &trees, std::uint32_t node, int x, int y,
+               const std::string &label, bool enabled) {
+  Expect(trees.Apply(app::NodeAdd{1, node, 0, app::NodeKind::kButton, 0, 0})
+             .has_value());
+  app::SetButton button;
+  button.window = 1;
+  button.node = node;
+  button.item.x = x;
+  button.item.y = y;
+  button.item.width = 84;
+  button.item.height = 32;
+  button.container.fill = "button.fill";
+  button.container.radius = "button.radius";
+  button.direction = app::Direction::kRow;
+  button.justify = app::Justify::kCentre;
+  button.align = app::Align::kCentre;
+  button.enabled = enabled;
+  Expect(trees.Apply(button).has_value());
+  Expect(
+      trees.Apply(app::NodeAdd{1, node + 100, node, app::NodeKind::kText, 0, 0})
+          .has_value());
+  app::SetText text;
+  text.window = 1;
+  text.node = node + 100;
+  text.text = label;
+  text.font = "font.body";
+  text.colour = "button.text";
+  text.wrap = app::TextWrap::kNone;
+  Expect(trees.Apply(text).has_value());
+}
+
+// A field of the toolkit's look at (x, y), 220 by 32.
+void AddField(SceneTrees &trees, std::uint32_t node, int x, int y,
+              const std::string &text, const std::string &placeholder,
+              bool enabled) {
+  Expect(trees.Apply(app::NodeAdd{1, node, 0, app::NodeKind::kField, 0, 0})
+             .has_value());
+  app::SetField field;
+  field.window = 1;
+  field.node = node;
+  field.item.x = x;
+  field.item.y = y;
+  field.item.width = 220;
+  field.item.height = 32;
+  field.container.fill = "field.fill";
+  field.container.border = "field.border";
+  field.container.border_width = 1;
+  field.container.radius = "field.radius";
+  field.container.padding_left = "8";
+  field.container.padding_right = "8";
+  field.text = text;
+  field.placeholder = placeholder;
+  field.font = "font.body";
+  field.colour = "text.body";
+  field.max_length = 200;
+  field.enabled = enabled;
+  Expect(trees.Apply(field).has_value());
+}
+
+// The controls in each state: five buttons (normal, hovered, pressed,
+// disabled, focused) and five fields (empty, focused with its caret, with a
+// selection, scrolled sideways, disabled).
+void TestTheControlsCaseMatchesItsReference() {
+  using solibre::display::ControlStates;
+  using solibre::display::FieldEditor;
+  using solibre::display::FieldKey;
+  using solibre::display::FieldShown;
+  using solibre::display::FieldView;
+  using solibre::display::NodeId;
+  using solibre::display::TextLayout;
+  SceneTrees trees(1);
+  Expect(trees.Apply(app::CreateWindow{1, "controls", 480, 320, 64, 64, false})
+             .has_value());
+  const std::array<const char *, 5> labels{"Normal", "Hovered", "Pressed",
+                                           "Disabled", "Focused"};
+  for (std::uint32_t i = 0; i < 5; ++i) {
+    AddButton(trees, i + 1, 16 + (static_cast<int>(i) * 92), 16, labels.at(i),
+              i != 3);
+  }
+  const std::string scrolled = "A long text that does not fit the field's box";
+  AddField(trees, 11, 16, 80, "", "Empty", true);
+  AddField(trees, 12, 16, 124, "Caret", "", true);
+  AddField(trees, 13, 16, 168, "Selection", "", true);
+  AddField(trees, 14, 16, 212, scrolled, "", true);
+  AddField(trees, 15, 16, 256, "Disabled", "", false);
+  (void)trees.Commit();
+  const auto &tree = trees.Committed(1)->tree;
+  Drawing drawing(Variant::kLight, 1);
+  const solibre::display::StatesOf states = [](NodeId node) {
+    ControlStates states;
+    states.hover = node == 2;
+    states.pressed = node == 3;
+    states.focus = node == 5 || node == 12;
+    return states;
+  };
+  const solibre::display::FieldsOf fields =
+      [&](NodeId node, const TextLayout &layout,
+          double inner) -> std::optional<FieldShown> {
+    if (node < 12 || node > 14) {
+      return std::nullopt;
+    }
+    const std::string &text =
+        std::get<solibre::display::FieldProps>(tree.Find(node)->props).text;
+    FieldEditor editor(text.size());
+    const FieldView view{text, &layout, drawing.Scale()};
+    FieldShown shown;
+    if (node == 13) {
+      (void)editor.Key(FieldKey::kSelectAll, false, view);
+    }
+    shown.scroll = editor.Scroll(view, inner);
+    shown.caret = editor.Caret();
+    shown.selection = editor.Selection();
+    return shown;
+  };
+  const Image image = drawing.Whole(tree, &states, &fields);
+  Expect(image.width == 480 && image.height == 320);
+  Expect(MatchesReference("controls", image));
+}
+
 // A frame drawn from the damage of a commit is an offline match for a full
 // redraw of the same tree (R27): draws the first state whole, then each
 // change over it from its damage alone.
@@ -294,6 +430,7 @@ int main() {
   TestTheClientsWindowMatchesItsDarkReference();
   TestTheClientsWindowMatchesItsReferenceAtScaleOneAndAHalf();
   TestTheTokensCaseMatchesItsReference();
+  TestTheControlsCaseMatchesItsReference();
   TestEveryDamageFrameOfTheClientMatchesAFullRedraw();
   TestEveryDamageFrameOfTheClientMatchesAFullRedrawAtScaleOneAndAHalf();
   return check_status();

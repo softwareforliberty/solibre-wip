@@ -153,6 +153,11 @@ std::optional<std::string> WorkerState::Check(
     return CheckBuffer(*buffer);
   } else if (const auto *frame = std::get_if<worker::Frame>(&message)) {
     return CheckFrame(*frame);
+  } else if (const auto *cursor = std::get_if<worker::Cursor>(&message)) {
+    if (!windows_.contains(cursor->window)) {
+      return "cursor for window " + Number(cursor->window) +
+             ", which is not open";
+    }
   } else if (const auto *synced = std::get_if<worker::Synced>(&message)) {
     if (clock_.Outstanding() != synced->serial) {
       return "synced " + Number(synced->serial) +
@@ -168,6 +173,8 @@ bool WorkerState::Ignores(const worker::FromWorker &message) const {
     window = buffer->window;
   } else if (const auto *frame = std::get_if<worker::Frame>(&message)) {
     window = frame->window;
+  } else if (const auto *cursor = std::get_if<worker::Cursor>(&message)) {
+    window = cursor->window;
   } else {
     return false;
   }

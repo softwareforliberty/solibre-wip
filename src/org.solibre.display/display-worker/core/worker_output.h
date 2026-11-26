@@ -28,7 +28,8 @@ using ToCoreMessage =
     std::variant<protocol::worker::Hello, protocol::worker::Synced,
                  protocol::worker::Window, protocol::worker::WindowGone,
                  protocol::worker::Frame, protocol::worker::AppGone,
-                 protocol::worker::NotResponding, protocol::worker::Responding>;
+                 protocol::worker::NotResponding, protocol::worker::Responding,
+                 protocol::worker::Cursor>;
 
 class WorkerOutput {
  public:

@@ -53,6 +53,7 @@ using solibre::display::DisplayModel;
 using solibre::display::DrawImage;
 using solibre::display::InputEvent;
 using solibre::display::KeyPress;
+using solibre::display::KeyRelease;
 using solibre::display::PixelLease;
 using solibre::display::PixelMapper;
 using solibre::display::PixelSize;
@@ -685,6 +686,51 @@ void TestABufferThatBreaksALimitIsAProtocolError() {
   CHECK(rig.output.requests.size() == 1);
 }
 
+// The points of the polygon the frame draws the cursor with: the fill before
+// the last command.
+std::size_t CursorPoints(const solibre::display::Frame &frame) {
+  return std::get<solibre::display::FillPolygon>(
+             frame.list[frame.list.size() - 2])
+      .points.size();
+}
+
+// Covers: toolkit-demo R50: the I-beam over a window whose worker asked for
+// `text`, the arrow once the pointer leaves its content or the worker asks for
+// `arrow`.
+void TestTheCursorIsTheIBeamOverAWindowThatAskedForTheTextShape() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.MoveTo(100, 100);
+  (void)rig.model.BuildFrame(1);
+  rig.model.FrameShown(1);
+  CHECK(CursorPoints(rig.model.BuildFrame(0)) == 7);
+  rig.model.FrameShown(0);
+  rig.model.OnWorker(id, worker::Cursor{1, worker::CursorShape::kText}, 10);
+  CHECK(rig.model.WantsFrame());
+  auto frame = rig.model.BuildFrame(1);
+  CHECK(CursorPoints(frame) == 12);
+  rig.model.FrameShown(1);
+  // Over the title bar, and over no window, the arrow.
+  rig.MoveTo(100, 60, 20);
+  CHECK(CursorPoints(rig.model.BuildFrame(0)) == 7);
+  rig.model.FrameShown(0);
+  rig.MoveTo(100, 100, 30);
+  CHECK(CursorPoints(rig.model.BuildFrame(1)) == 12);
+  rig.model.FrameShown(1);
+  rig.model.OnWorker(id, worker::Cursor{1, worker::CursorShape::kArrow}, 40);
+  CHECK(CursorPoints(rig.model.BuildFrame(0)) == 7);
+}
+
+// Covers: toolkit-demo Limits: a `cursor` naming a window that is not open is
+// a protocol error.
+void TestACursorForAWindowThatIsNotOpenIsAProtocolError() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.model.OnWorker(id, worker::Cursor{7, worker::CursorShape::kText}, 0);
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.output.requests.size() == 1);
+}
+
 void TestAFrameIsShownFromTheNextFrameTheCoreDraws() {
   Rig rig;
   rig.ConnectWithFrame();
@@ -936,6 +982,100 @@ void TestAKeyGoesOnlyToTheFocusedWindowsWorker() {
   CHECK(rig.output.To<worker::Key>(second).size() == 1);
   CHECK(rig.output.To<worker::Key>(second).at(0).text == "a");
   CHECK(rig.model.Card().field_text.empty());
+}
+
+void ExpectARepeatOfA(const worker::Key &key) {
+  CHECK(key.repeat);
+  CHECK(key.pressed);
+  CHECK(key.text == "a");
+  CHECK(key.keysym == 0x61);
+  CHECK(key.window == 1);
+}
+
+// Covers: toolkit-demo R36: a repeating key held 500 ms is sent again as
+// `key` with `repeat` true every 33 ms, to the focused window, until its
+// release.
+void TestARepeatingKeyHeldFiveHundredMillisecondsIsSentAgainEveryThirtyThree() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
+  CHECK(!rig.output.To<worker::Key>(id).at(0).repeat);
+  // The window record is written first; then only the repeat is due.
+  rig.model.OnTime(1000);
+  CHECK(rig.model.NextDeadline() == std::optional<std::int64_t>(1500));
+  rig.model.OnTime(1499);
+  CHECK(rig.output.To<worker::Key>(id).size() == 1);
+  rig.model.OnTime(1500);
+  CHECK(rig.output.To<worker::Key>(id).size() == 2);
+  ExpectARepeatOfA(rig.output.To<worker::Key>(id).at(1));
+}
+
+// Covers: toolkit-demo R36: the next repeat is due 33 ms after the one before.
+void TestTheNextRepeatIsDueThirtyThreeMillisecondsAfter() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
+  rig.model.OnTime(1500);
+  CHECK(rig.model.NextDeadline() == std::optional<std::int64_t>(1533));
+  rig.model.OnTime(1533);
+  CHECK(rig.output.To<worker::Key>(id).size() == 3);
+}
+
+// Covers: toolkit-demo R36: the key's release ends the repeat.
+void TestTheReleaseOfTheRepeatingKeyEndsTheRepeat() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
+  rig.model.OnTime(1500);
+  CHECK(rig.output.To<worker::Key>(id).size() == 2);
+  rig.model.OnInput(KeyRelease{0x61, 30}, 1540);
+  CHECK(rig.output.To<worker::Key>(id).size() == 3);
+  CHECK(!rig.output.To<worker::Key>(id).at(2).repeat);
+  rig.model.OnTime(1600);
+  CHECK(rig.output.To<worker::Key>(id).size() == 3);
+  CHECK(rig.model.NextDeadline() != std::optional<std::int64_t>(1566));
+}
+
+// Covers: toolkit-demo R36: another key's press ends the repeat, and a key the
+// keymap does not repeat never starts one.
+void TestAnotherKeysPressOrAKeyThatDoesNotRepeatMakesNoRepeat() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
+  rig.model.OnInput(KeyPress{"b", 0x62, 48, false}, 1200);
+  rig.model.OnTime(2000);
+  CHECK(rig.output.To<worker::Key>(id).size() == 2);
+  rig.model.OnInput(KeyPress{"c", 0x63, 46, false}, 3000);
+  rig.model.OnTime(4000);
+  CHECK(rig.output.To<worker::Key>(id).size() == 3);
+}
+
+// Covers: toolkit-demo R36: losing keyboard focus, or the window going, ends
+// the repeat.
+void TestLosingKeyboardFocusEndsTheRepeat() {
+  Rig rig;
+  const WorkerId first = rig.Connect(5);
+  const WorkerId second = rig.Connect(6);
+  rig.Open(first, 1);
+  rig.Open(second, 1);
+  rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
+  CHECK(rig.output.To<worker::Key>(second).size() == 1);
+  // A press over the first window focuses it, which the second loses.
+  rig.Click(50, 80, 1100);
+  rig.model.OnTime(1600);
+  CHECK(rig.output.To<worker::Key>(second).size() == 1);
+  CHECK(rig.output.To<worker::Key>(first).empty());
+}
+
+// Covers: toolkit-demo R36: the card's text is typed once per press.
+void TestAKeyForTheCardDoesNotRepeat() {
+  Rig rig;
+  rig.ConnectWithWindow();
+  rig.Click(900, 700);
+  rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
+  CHECK(rig.model.Card().field_text == "a");
+  rig.model.OnTime(2000);
+  CHECK(rig.model.Card().field_text == "a");
 }
 
 void TestAKeyWithNoWindowFocusedGoesToTheCard() {
@@ -1857,6 +1997,14 @@ int main() {
   TestAWorkersFramesAreCountedAsFullAboveHalfTheBuffer();
   TestAFocusChangeDamagesTheTitleBarOfTheWindowThatLostIt();
   TestAKeyGoesOnlyToTheFocusedWindowsWorker();
+  TestTheCursorIsTheIBeamOverAWindowThatAskedForTheTextShape();
+  TestACursorForAWindowThatIsNotOpenIsAProtocolError();
+  TestARepeatingKeyHeldFiveHundredMillisecondsIsSentAgainEveryThirtyThree();
+  TestTheNextRepeatIsDueThirtyThreeMillisecondsAfter();
+  TestTheReleaseOfTheRepeatingKeyEndsTheRepeat();
+  TestAnotherKeysPressOrAKeyThatDoesNotRepeatMakesNoRepeat();
+  TestLosingKeyboardFocusEndsTheRepeat();
+  TestAKeyForTheCardDoesNotRepeat();
   TestAKeyWithNoWindowFocusedGoesToTheCard();
   TestAPressOverAWindowRaisesAndFocusesItAndTellsBothWorkers();
   TestAPressIsRoutedByTheLogicalPositionAtScaleTwo();

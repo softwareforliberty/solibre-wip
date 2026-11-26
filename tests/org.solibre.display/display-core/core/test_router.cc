@@ -11,6 +11,7 @@
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
+#include "core/cursors.h"
 #include "core/decorations.h"
 #include "core/input_events.h"
 #include "core/windows.h"
@@ -375,6 +376,27 @@ void TestKeysGoToTheFocusedWorkerOrTheCard() {
   Expect(!up.at(0).pressed);
 }
 
+// Covers: toolkit-demo R50: the I-beam over a window's content whose worker
+// asked for the text cursor, the arrow everywhere else.
+void TestTheCursorIsTheIBeamOnlyOverTheContentOfAWindowThatAskedForIt() {
+  const Rig rig;
+  using solibre::display::CursorShape;
+  using solibre::display::Hit;
+  using solibre::display::Part;
+  using Shape = solibre::display::protocol::worker::CursorShape;
+  const Hit content{rig.first, Part::kContent};
+  Expect(InputRouter::CursorFor(content, Shape::kText) == CursorShape::kIBeam);
+  Expect(InputRouter::CursorFor(content, Shape::kArrow) == CursorShape::kArrow);
+  Expect(InputRouter::CursorFor(Hit{rig.first, Part::kTitleBar},
+                                Shape::kText) == CursorShape::kArrow);
+  Expect(InputRouter::CursorFor(Hit{rig.first, Part::kBorder}, Shape::kText) ==
+         CursorShape::kArrow);
+  Expect(InputRouter::CursorFor(Hit{rig.first, Part::kCloseButton},
+                                Shape::kText) == CursorShape::kArrow);
+  Expect(InputRouter::CursorFor(std::nullopt, Shape::kText) ==
+         CursorShape::kArrow);
+}
+
 void TestAForgottenWindowEndsItsGrabAndHover() {
   Rig rig;
   const PointF inside = rig.In(1, 1);
@@ -410,6 +432,7 @@ int main() {
   TestTheRouterSaysWhichWindowsCloseButtonIsHovered();
   TestAClickOnTheCloseButtonSendsCloseOnlyWhenTheReleaseIsOverIt();
   TestKeysGoToTheFocusedWorkerOrTheCard();
+  TestTheCursorIsTheIBeamOnlyOverTheContentOfAWindowThatAskedForIt();
   TestAForgottenWindowEndsItsGrabAndHover();
   TestAbsoluteMotionIsRoutedLikeRelativeMotion();
   return check_status();

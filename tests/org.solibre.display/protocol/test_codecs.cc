@@ -387,7 +387,8 @@ struct Worker {
     all.push_back(Make(0, worker::Variant{ThemeVariant::kLight}));
     all.push_back(Make(
         0, worker::Pointer{1, PointerKind::kPress, Button::kLeft, -256, 512}));
-    all.push_back(Make(0, worker::Key{2, 0x1000041, "\xC3\xA9", true}));
+    all.push_back(Make(0, worker::Key{2, 0x1000041, "\xC3\xA9", true, false}));
+    all.push_back(Make(0, worker::Key{2, 0x1000041, "\xC3\xA9", true, true}));
     all.push_back(Make(0, worker::Focus{2, true}));
     all.push_back(Make(0, worker::Close{2}));
     all.push_back(Make(0, worker::Sync{0xDEADBEEFU}));
@@ -401,6 +402,7 @@ struct Worker {
         worker::BufferOut{2, 0x7FFFFF04U, {fds->Next(), 4096}, 32, 32, 128}));
     all.push_back(Make(
         1, worker::Frame{2, 0x7FFFFF04U, {worker::Rect{0, 0, 32, 32}}, 1234}));
+    all.push_back(Make(1, worker::Cursor{2, worker::CursorShape::kText}));
     all.push_back(Make(1, worker::AppGone{}));
     all.push_back(Make(1, worker::NotResponding{}));
     all.push_back(Make(1, worker::Responding{}));
@@ -475,6 +477,16 @@ void TestWorkerIdLimits() {
   buffer = ValidBuffer(&fds);
   buffer.buffer = kIdMax + 1;
   EXPECT(!Allowed<Worker>(buffer));
+}
+
+// Covers: toolkit-demo Limits: a cursor names a window from 1 to 2^31 - 1.
+void TestWorkerCursorLimits() {
+  worker::Cursor cursor{1, worker::CursorShape::kArrow};
+  EXPECT(Allowed<Worker>(cursor));
+  cursor.window = 0;
+  EXPECT(!Allowed<Worker>(cursor));
+  cursor.window = 2147483648U;
+  EXPECT(!Allowed<Worker>(cursor));
 }
 
 void TestWorkerKeyAndWindowLimits() {
@@ -1163,6 +1175,7 @@ int main() {
   TestProcessesDescriptorsAreRequired();
   TestWorkerThemeLimits();
   TestWorkerIdLimits();
+  TestWorkerCursorLimits();
   TestWorkerKeyAndWindowLimits();
   TestWorkerBufferAndFrameLimits();
   TestWorkerDamageLimits();

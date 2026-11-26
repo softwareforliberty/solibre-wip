@@ -196,6 +196,25 @@ bool WindowScene::CaretDue(std::int64_t now) const {
          editor->CaretShown(now, interaction_.KeyboardFocus()) != caret_drawn_;
 }
 
+std::optional<protocol::worker::CursorShape> WindowScene::TakeCursor() {
+  using Shape = protocol::worker::CursorShape;
+  const std::optional<NodeId> hovered = interaction_.Hovered();
+  const ResolvedNode *node = hovered ? ShownNode(shown_, *hovered) : nullptr;
+  const Shape shape =
+      node != nullptr && node->kind == protocol::app::NodeKind::kField
+          ? Shape::kText
+          : Shape::kArrow;
+  if (shape == cursor_) {
+    return std::nullopt;
+  }
+  cursor_ = shape;
+  return shape;
+}
+
+void WindowScene::ForgetCursor() {
+  cursor_ = protocol::worker::CursorShape::kArrow;
+}
+
 std::vector<protocol::app::Submitted> WindowScene::TakeSubmitted() {
   return std::exchange(submitted_, {});
 }

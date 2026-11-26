@@ -184,6 +184,10 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (std::holds_alternative<worker::Responding>(message)) {
       return "responding";
     }
+    if (const auto *cursor = std::get_if<worker::Cursor>(&message)) {
+      return "cursor " + std::to_string(cursor->window) +
+             (cursor->shape == worker::CursorShape::kText ? " text" : " arrow");
+    }
     return "app-gone";
   }
 

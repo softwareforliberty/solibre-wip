@@ -12,15 +12,19 @@ namespace solibre::display {
 inline constexpr std::uint32_t kKeysymBackSpace = 0xFF08;
 
 /// A key press: the UTF-8 text xkbcommon gives for it, which may be empty,
-/// and its keysym.
+/// its keysym, the evdev code of the key, and whether the keymap marks the
+/// key as repeating (R36).
 struct KeyPress {
   std::string text;
   std::uint32_t keysym = 0;
+  std::uint32_t keycode = 0;
+  bool repeats = false;
 };
 
-/// A key release, with the keysym the key had.
+/// A key release, with the keysym the key had and the evdev code of the key.
 struct KeyRelease {
   std::uint32_t keysym = 0;
+  std::uint32_t keycode = 0;
 };
 
 /// Relative motion by libinput's accelerated delta, in pixels.

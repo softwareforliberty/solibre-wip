@@ -5,6 +5,7 @@
 
 #include <string>
 
+#include "cursors.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/glyphs.h"
@@ -69,13 +70,16 @@ void DrawScene(DrawList &list, const SceneLayout &layout,
 
 /// Adds the cursor's two commands, its hotspot on the device pixel that holds
 /// `pointer` (the position rounded down), so they differ from one frame to
-/// another only by a whole-pixel offset.
+/// another only by a whole-pixel offset. The shape is the arrow unless given.
 void DrawCursor(DrawList &list, const PointF &pointer, double scale,
-                const ResolvedTheme &theme);
+                const ResolvedTheme &theme,
+                CursorShape shape = CursorShape::kArrow);
 
-/// The cursor's bounds at `pointer`, on the same pixel `DrawCursor` uses:
-/// from (-1, -1) to (12, 19) logical units from the hotspot, rounded out.
-[[nodiscard]] PixelRect CursorBounds(const PointF &pointer, double scale);
+/// The cursor's bounds at `pointer`, on the same pixel `DrawCursor` uses: the
+/// shape's box (the arrow's is from (-1, -1) to (12, 19) logical units from
+/// the hotspot), rounded out.
+[[nodiscard]] PixelRect CursorBounds(const PointF &pointer, double scale,
+                                     CursorShape shape = CursorShape::kArrow);
 
 }  // namespace solibre::display
 

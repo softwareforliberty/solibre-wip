@@ -82,9 +82,10 @@ InputEvent Keymap::Key(std::uint32_t evdev_code, bool pressed) {
   xkb_state *const state = impl_->state.get();
   const xkb_keycode_t code = evdev_code + kEvdevOffset;
   const std::uint32_t keysym = xkb_state_key_get_one_sym(state, code);
-  InputEvent event = KeyRelease{keysym};
+  InputEvent event = KeyRelease{keysym, evdev_code};
   if (pressed) {
-    event = KeyPress{TextOf(state, code), keysym};
+    const bool repeats = xkb_keymap_key_repeats(impl_->keymap.get(), code) != 0;
+    event = KeyPress{TextOf(state, code), keysym, evdev_code, repeats};
   }
   xkb_state_update_key(state, code, pressed ? XKB_KEY_DOWN : XKB_KEY_UP);
   return event;

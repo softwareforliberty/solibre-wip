@@ -14,6 +14,7 @@
 
 #include "drawing/geometry.h"
 #include "pixels.h"
+#include "protocol/worker.h"
 
 namespace solibre::display {
 
@@ -64,6 +65,8 @@ struct Window {
   std::unique_ptr<PixelLease> shown;
   WorkerId worker = 0;
   std::uint32_t buffer = 0;
+  /// The shape its worker asked for over its content (R50).
+  protocol::worker::CursorShape cursor = protocol::worker::CursorShape::kArrow;
   /// The worker whose buffer `shown` is, which is not `worker` after a
   /// restart until the new worker's first frame is shown.
   WorkerId shown_worker = 0;

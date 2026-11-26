@@ -817,6 +817,64 @@ void TestASetFieldWithTheLatestSerialSetsTheTextAndAnOlderOneDoesNot() {
   Expect(!rig.worker.OnApp(later).has_value());
 }
 
+// Covers: toolkit-demo R36: a repeat of a taken key is the scene's again, and
+// a repeat of a key no control takes goes to the app as a press.
+void TestRepeatsAreRoutedAsPressesByWhoTookTheKey() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  TypeInto(rig, "ab");
+  rig.output.ForgetLog();
+  const auto backspace = [&rig](bool repeat) {
+    Expect(rig.worker.OnCore(worker::Key{1, 0xff08, "", true, repeat})
+               .has_value());
+  };
+  backspace(false);
+  backspace(true);
+  backspace(true);
+  Expect(rig.output.Count("app edited 1 7 serial 2 a") == 1);
+  Expect(rig.output.Count("app edited 1 7 serial 3 ") == 1);
+  Expect(rig.output.Count("app key") == 0);
+  Expect(rig.worker.OnCore(worker::Key{1, 0xffbe, "", true, true}).has_value());
+  Expect(rig.output.Count("app key") == 1);
+}
+
+void MovePointer(Rig &rig, int x, int y) {
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
+                                     worker::Button::kNone, x * 256, y * 256})
+             .has_value());
+}
+
+// Covers: toolkit-demo R50: the worker sends `cursor` `text` when the pointer
+// comes over an enabled field and `arrow` when it leaves, once for each change.
+void TestTheWorkerSendsTheCursorShapeWhenItChanges() {
+  Rig rig;
+  AddButtonAndField(rig);
+  MovePointer(rig, 50, 15);
+  Expect(rig.output.Count("core cursor") == 0);
+  MovePointer(rig, 50, 50);
+  Expect(rig.output.Count("core cursor 1 text") == 1);
+  MovePointer(rig, 55, 52);
+  Expect(rig.output.Count("core cursor") == 1);
+  MovePointer(rig, 50, 15);
+  Expect(rig.output.Count("core cursor 1 arrow") == 1);
+}
+
+// Covers: toolkit-demo R50: a new core channel knows no shape, so the shape
+// over a field is sent again once the handshake is done.
+void TestTheShapeIsSentAgainToANewCoreChannel() {
+  Rig rig;
+  AddButtonAndField(rig);
+  MovePointer(rig, 50, 50);
+  Expect(rig.output.Count("core cursor 1 text") == 1);
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false);
+  Expect(rig.output.Count("core cursor 1 text") == 1);
+}
+
 // Covers: toolkit-demo R28, R46: a focused field's caret changes every 500 ms,
 // which is the worker's one deadline then, and a frame is made only at it.
 void TestAFocusedFieldsCaretBlinksOnTheWorkersDeadline() {
@@ -1214,6 +1272,9 @@ int main() {
   TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame();
   TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater();
   TestASetFieldWithTheLatestSerialSetsTheTextAndAnOlderOneDoesNot();
+  TestRepeatsAreRoutedAsPressesByWhoTookTheKey();
+  TestTheWorkerSendsTheCursorShapeWhenItChanges();
+  TestTheShapeIsSentAgainToANewCoreChannel();
   TestAFocusedFieldsCaretBlinksOnTheWorkersDeadline();
   TestABlinkingWindowWithBothBuffersHeldWaitsForARelease();
   TestLosingKeyboardFocusWithAButtonKeyHeldReleasesTheButtonFirst();

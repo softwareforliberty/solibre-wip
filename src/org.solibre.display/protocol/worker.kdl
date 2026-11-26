@@ -14,6 +14,10 @@ interface "worker" version=2 max-size=4096 {
     value "release" 3
     value "leave" 4
   }
+  enum "cursor-shape" {
+    value "arrow" 0
+    value "text" 1
+  }
   enum "button" {
     value "none" 0
     value "left" 1
@@ -54,6 +58,7 @@ interface "worker" version=2 max-size=4096 {
     field "keysym" "u32"
     field "text" "string" max=32
     field "pressed" "bool"
+    field "repeat" "bool"
   }
   message "focus" id=7 from="core" {
     field "window" "u32" min=1 max=2147483647
@@ -93,6 +98,10 @@ interface "worker" version=2 max-size=4096 {
     field "buffer" "u32" min=1 max=2147483647
     field "damage" "list" of="rect" min=1 max=16
     field "draw-time" "u32" min=0 max=10000000
+  }
+  message "cursor" id=22 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "shape" "enum" of="cursor-shape"
   }
   message "app-gone" id=16 from="worker" {
   }

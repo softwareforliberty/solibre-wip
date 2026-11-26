@@ -152,6 +152,11 @@ void DisplayModel::SyncAfterSend(WorkerState &state) {
 }
 
 void DisplayModel::SendTo(WorkerId id, const CoreMessage &message) {
+  // A window that loses keyboard focus loses the key that repeats (R36).
+  if (const auto *focus = std::get_if<worker::Focus>(&message);
+      focus != nullptr && !focus->focused) {
+    key_repeat_.FocusLost();
+  }
   WorkerState *state = workers_.Find(id);
   if (state == nullptr) {
     return;
@@ -352,6 +357,7 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
           [&](const worker::WindowGone &gone) { Handle(state, gone); },
           [&](worker::Buffer &buffer) { Handle(state, buffer); },
           [&](const worker::Frame &frame) { Handle(state, frame); },
+          [&](const worker::Cursor &cursor) { Handle(state, cursor); },
           [&](const worker::AppGone &) { OnAppGone(state); },
           [&](const worker::NotResponding &) { SetNotResponding(state, true); },
           [&](const worker::Responding &) { SetNotResponding(state, false); },
@@ -383,6 +389,23 @@ void DisplayModel::Handle(WorkerState &state, const worker::Window &opened) {
     }
   }
   SendTo(id, worker::Focus{opened.window, true});
+}
+
+void DisplayModel::Handle(WorkerState &state, const worker::Cursor &cursor) {
+  if (Window *window = stack_.Find(WindowKey{state.App(), cursor.window})) {
+    window->cursor = cursor.shape;
+    UpdateCursor();
+  }
+}
+
+// The cursor is the shape R50 gives for what is under the pointer.
+void DisplayModel::UpdateCursor() {
+  const PointF device = session_.PointerPosition();
+  const PointF position{device.x / screen_.scale, device.y / screen_.scale};
+  const std::optional<Hit> hit = stack_.At(position);
+  const Window *window = hit ? stack_.Find(hit->window) : nullptr;
+  session_.SetCursorShape(InputRouter::CursorFor(
+      hit, window == nullptr ? worker::CursorShape::kArrow : window->cursor));
 }
 
 void DisplayModel::Recreate(WorkerState &state, Window &window,
@@ -531,6 +554,7 @@ void DisplayModel::RemoveWindow(const WindowKey &key) {
   closing_.erase(key);
   restarting_.erase(key);
   apps_.Recreated(key.app, key.id);
+  UpdateCursor();
   MarkRecord();
 }
 
@@ -573,7 +597,39 @@ void DisplayModel::OnInput(const InputEvent &event, Millis now) {
     OnRouted(routed);
   }
   session_.SetCardUnderPointer(!stack_.At(position).has_value());
+  TrackKeyRepeat(event, now);
+  UpdateCursor();
   MarkRecord();
+}
+
+// A key press ends the repeat of the key before it and starts its own if the
+// keymap repeats it and a window has the keyboard; a release ends its own.
+void DisplayModel::TrackKeyRepeat(const InputEvent &event, Millis now) {
+  if (const auto *press = std::get_if<KeyPress>(&event)) {
+    repeating_ = stack_.Focused();
+    key_repeat_.Press(press->keycode, press->repeats && repeating_.has_value(),
+                      *press, now);
+  } else if (const auto *release = std::get_if<KeyRelease>(&event)) {
+    key_repeat_.Release(release->keycode);
+  }
+}
+
+// Sends the key that repeats again, to the window that had the keyboard when
+// it was pressed, if that window still has it.
+void DisplayModel::RepeatKey(Millis now) {
+  const auto repeat = key_repeat_.OnTime(now);
+  if (!repeat) {
+    return;
+  }
+  const Window *window = stack_.Focused() == repeating_ && repeating_
+                             ? stack_.Find(*repeating_)
+                             : nullptr;
+  if (window == nullptr) {
+    key_repeat_.FocusLost();
+    return;
+  }
+  SendTo(window->worker,
+         worker::Key{window->key.id, repeat->keysym, repeat->text, true, true});
 }
 
 void DisplayModel::OnRouted(const Routed &routed) {
@@ -702,6 +758,7 @@ void DisplayModel::OnTime(Millis now) {
                                            output_->Reason(started.error())));
     }
   }
+  RepeatKey(now);
   RemoveUnansweredCloses(now);
   for (const AppTable::Expired &lapsed : apps_.TakeExpired(now)) {
     RemoveWindow(WindowKey{lapsed.app, lapsed.window});
@@ -795,6 +852,7 @@ std::optional<DisplayModel::Millis> DisplayModel::NextDeadline() const {
     consider(entry.second);
   }
   consider(startup_.NextDeadline());
+  consider(key_repeat_.Deadline());
   consider(apps_.NextDeadline());
   for (const WorkerState &state : workers_.All()) {
     consider(KillDeadline(state));
