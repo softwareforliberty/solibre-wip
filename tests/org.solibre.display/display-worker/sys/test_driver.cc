@@ -11,6 +11,8 @@
 #include <array>
 #include <cerrno>
 #include <chrono>
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -87,8 +89,15 @@ class Watch final : public LoopHandler {
     driver_->OnAppEnded();
     Stop(Until::kAppEnded);
   }
-  bool WantsAppWritable() override { return driver_->WantsAppWritable(); }
-  void OnAppWritable() override { driver_->OnAppWritable(); }
+  bool WantsAppWritable() override {
+    return writable_wanted_ || driver_->WantsAppWritable();
+  }
+  void OnAppWritable() override {
+    driver_->OnAppWritable();
+    ++writable_calls_;
+    // The first turn has what it wanted.
+    writable_wanted_ = false;
+  }
   void OnChannelLost() override {
     driver_->OnChannelLost();
     Stop(Until::kLost);
@@ -98,14 +107,23 @@ class Watch final : public LoopHandler {
     driver_->OnReconnected();
     Stop(Until::kReconnected);
   }
-  int WaitMs() override {
-    return until_ == Until::kTimeout ? wait_ms_ : driver_->WaitMs();
-  }
+  int WaitMs() override { return wait_ms_ >= 0 ? wait_ms_ : driver_->WaitMs(); }
   void OnTimeout() override {
     driver_->OnTimeout();
     Stop(Until::kTimeout);
+    // A wait that ends a loop which would otherwise go on for ever.
+    if (until_ != Until::kTimeout && wait_ms_ >= 0) {
+      loop_->Stop(kGaveUp);
+    }
   }
+  // Ends the loop's waits after this long, as the status `kGaveUp` unless the
+  // case ends it first.
   void WaitFor(int milliseconds) { wait_ms_ = milliseconds; }
+  // The handler wants the app's connection writable until it has been.
+  void WantWritable(bool wanted) { writable_wanted_ = wanted; }
+  [[nodiscard]] int WritableCalls() const { return writable_calls_; }
+
+  static constexpr int kGaveUp = -1;
 
  private:
   void Stop(Until event) {
@@ -118,6 +136,8 @@ class Watch final : public LoopHandler {
   Until until_;
   Loop *loop_ = nullptr;
   int wait_ms_ = -1;
+  bool writable_wanted_ = false;
+  int writable_calls_ = 0;
 };
 
 // A worker over its real parts, a scripted core and a scripted app.
@@ -133,6 +153,9 @@ struct Rig {
   Worker worker;
   std::vector<std::string> printed;
   Driver driver;
+  // What the next `Run` makes of the app's writability, and what it found.
+  bool want_writable = false;
+  int writable_calls = 0;
 
   Rig()
       : output(std::move(app.mine), channel, buffers),
@@ -147,6 +170,7 @@ struct Rig {
     Expect(epoll.has_value());
     Watch watch(driver, until);
     watch.WaitFor(wait_ms);
+    watch.WantWritable(want_writable);
     Loop loop(*std::move(epoll), channel, watch);
     watch.Attach(loop);
     driver.Attach(loop, listener, display_uid);
@@ -160,7 +184,9 @@ struct Rig {
     if (channel.Valid()) {
       Expect(loop.WatchCore().has_value());
     }
-    return loop.Run();
+    const int status = loop.Run();
+    writable_calls = watch.WritableCalls();
+    return status;
   }
 
   // The first handshake, which `Start` takes.
@@ -281,6 +307,48 @@ void TestTheLoopWaitsToTheHandlersDeadlineAndThenSaysSo() {
   const auto waited = std::chrono::steady_clock::now() - started;
   Expect(waited >= std::chrono::milliseconds(35));
   Expect(waited < std::chrono::seconds(10));
+}
+
+// Covers: scene-workers R21, R33: a read of a channel that is interrupted, or
+// that finds nothing after all, is made again, and the channel is not lost.
+void TestAReadOfTheCoreThatIsInterruptedOrFindsNothingIsMadeAgain() {
+  for (const int error : {EINTR, EAGAIN}) {
+    Rig rig;
+    rig.Begin();
+    SendBytes(rig.core.peer.Get(), {0xFF});
+    SyscallFaults::Script(Call::kRecvmsg, rig.channel.Fd(), {{-1, error}});
+    // The packet's problem still ends the worker with 1; a channel taken for
+    // lost would leave the loop waiting for a reconnect.
+    Expect(rig.Run(Watch::Until::kNever, -1, ::getuid(), 300) == 1);
+    Expect(SyscallFaults::Calls(Call::kRecvmsg) >= 2);
+    Expect(rig.printed.size() == 1);
+  }
+}
+
+// Covers: toolkit-demo R34, R48: the loop watches the app's connection for
+// writing while the handler wants it written, and for reading alone after.
+void TestTheAppIsWatchedForWritingOnlyWhileTheHandlerWantsIt() {
+  Rig rig;
+  rig.BeginAndJoin();
+  rig.want_writable = true;
+  // The connection is writable at once, the handler has what it wanted from
+  // the first turn, and the later turns hear nothing more of the writing.
+  Expect(rig.Run(Watch::Until::kNever, -1, ::getuid(), 300) == Watch::kGaveUp);
+  Expect(rig.writable_calls == 1);
+}
+
+// Covers: toolkit-demo R46: the wait to a deadline is in whole milliseconds,
+// rounded up so that it never ends early, and never negative.
+void TestTheWaitToADeadlineIsRoundedUpAndNeverNegative() {
+  Expect(Driver::MillisecondsUntil(1000, 1000) == 0);
+  Expect(Driver::MillisecondsUntil(1001, 1000) == 1);
+  Expect(Driver::MillisecondsUntil(2000, 1000) == 1);
+  Expect(Driver::MillisecondsUntil(2001, 1000) == 2);
+  Expect(Driver::MillisecondsUntil(5'001'000, 1000) == 5000);
+  Expect(Driver::MillisecondsUntil(1000, 2000) == 0);
+  Expect(Driver::MillisecondsUntil(0, 5'000'000) == 0);
+  Expect(Driver::MillisecondsUntil(std::numeric_limits<std::int64_t>::max(),
+                                   0) == std::numeric_limits<int>::max());
 }
 
 // A worker with nothing moving has no deadline for the loop.
@@ -428,6 +496,9 @@ int main(int argc, char **argv) {
   TestAReceiveThatFailsForAnotherReasonLosesTheChannel();
   TestAWaitThatIsInterruptedIsMadeAgain();
   TestTheLoopWaitsToTheHandlersDeadlineAndThenSaysSo();
+  TestAReadOfTheCoreThatIsInterruptedOrFindsNothingIsMadeAgain();
+  TestTheAppIsWatchedForWritingOnlyWhileTheHandlerWantsIt();
+  TestTheWaitToADeadlineIsRoundedUpAndNeverNegative();
   TestADriverOfAWorkerWithNothingMovingHasNoWait();
   TestADriverOfAWorkerWithNothingKeptDoesNotWantTheAppWritable();
   TestAProblemOfTheCoreInTheLoopEndsTheWorkerWithOne();

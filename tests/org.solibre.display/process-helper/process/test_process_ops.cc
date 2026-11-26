@@ -1061,15 +1061,30 @@ void TestAProcessThatCannotBecomeTheUserSignalsNothing() {
 constexpr int kStopperRounds = 3;
 constexpr auto kLinger = std::chrono::milliseconds(100);
 
+// How long a stopper may go on at the most.
+constexpr int kStopperSeconds = 20;
+
 // A process of `uid` that stops every process it may signal, as often as it
-// can, until it is ended.
+// can, until it is ended. It also ends by itself with its parent, and after
+// kStopperSeconds: a test that fails in the mutation tester is ended by the
+// tester without its cleanup, and a stopper left running would spin for ever,
+// taking a core of the machine for each such mutant.
 [[noreturn]] void StopEveryoneItCan(uid_t uid) {
   if (::setresuid(uid, uid, uid) != 0) {
     ::_exit(kExecFailed);
   }
-  while (true) {
+  // The death signal is set after the ids, which clear it as they change.
+  // prctl is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  if (::prctl(PR_SET_PDEATHSIG, SIGKILL) != 0) {
+    ::_exit(kExecFailed);
+  }
+  const auto end =
+      std::chrono::steady_clock::now() + std::chrono::seconds(kStopperSeconds);
+  while (std::chrono::steady_clock::now() < end) {
     ::kill(-1, SIGSTOP);
   }
+  ::_exit(0);
 }
 
 pid_t StartStopper(uid_t uid) {
@@ -1350,13 +1365,9 @@ void TestReleaseAndAbandonDoNothingForAPidWithNoGate() {
   CHECK(AwaitEnd(table, worker).has_value());
 }
 
-}  // namespace
-
-int main(int argc, char **argv) {
-  const std::span<char *> args(argv, static_cast<std::size_t>(argc));
-  if (!args.empty() && IsStartedAsAProgram(args[0])) {
-    return ReportAsChild(args);
-  }
+// The tests, in order, which end the process that runs them with the number of
+// checks that failed.
+int RunTests() {
   GiveUpInheritableCapabilities();
   ::alarm(kGiveUpSeconds * 2);
   CHECK(::prctl(PR_SET_CHILD_SUBREAPER, 1) == 0);
@@ -1395,5 +1406,95 @@ int main(int argc, char **argv) {
   TestAGateThatAbandonClosesRunsNoProgram();
   TestReleaseAndAbandonDoNothingForAPidWithNoGate();
   return check_status();
+}
+
+// The children of this process, by their ids.
+std::vector<pid_t> ChildrenOfThisProcess() {
+  std::vector<pid_t> found;
+  std::error_code ignored;
+  for (const auto &entry :
+       std::filesystem::directory_iterator(kProcesses, ignored)) {
+    const std::string name = entry.path().filename().string();
+    pid_t pid = 0;
+    std::istringstream number(name);
+    if (!(number >> pid) || !number.eof()) {
+      continue;
+    }
+    std::ifstream stat(entry.path() / "stat");
+    std::string line;
+    // The name is in brackets and may hold blanks; the state and the parent's
+    // id follow the last bracket.
+    const std::size_t name_end =
+        std::getline(stat, line) ? line.rfind(')') : std::string::npos;
+    if (name_end == std::string::npos) {
+      continue;
+    }
+    std::istringstream fields(line.substr(name_end + 1));
+    char state = 0;
+    pid_t parent = 0;
+    if ((fields >> state >> parent) && parent == ::getpid()) {
+      found.push_back(pid);
+    }
+  }
+  return found;
+}
+
+// Ends and reaps every descendant that was left to this process, the reaper
+// of the orphans, until there is none.
+void EndTheOrphans() {
+  for (int round = 0; round < kReapTries; ++round) {
+    const std::vector<pid_t> children = ChildrenOfThisProcess();
+    if (children.empty()) {
+      return;
+    }
+    for (const pid_t child : children) {
+      ::kill(child, SIGKILL);
+    }
+    ::waitpid(-1, nullptr, WNOHANG);
+    std::this_thread::sleep_for(kReapWait);
+  }
+}
+
+// Runs the tests in a child, which passes only when it gets to the end of them
+// and says so. A mutant of the sweep (`fork` taken for the child's side) makes
+// the process that calls it end with 0 as the sweep's child would, while the
+// tests go on in the process it forked, and the mutation tester, which waits
+// for the one it started, would take that for a pass.
+int Supervise() {
+  const Pipe done = MakePipe();
+  // The orphans of the child are this process's, to be ended at the last.
+  CHECK(::prctl(PR_SET_CHILD_SUBREAPER, 1) == 0);
+  const pid_t runner = ::fork();
+  if (runner == 0) {
+    const int failed = RunTests();
+    constexpr char kDone = 'k';
+    if (failed == 0 && ::write(done.write_end.Get(), &kDone, 1) != 1) {
+      std::exit(1);
+    }
+    std::exit(failed);
+  }
+  CHECK(runner > 0);
+  int status = 0;
+  CHECK(::waitpid(runner, &status, 0) == runner);
+  // What the child wrote is in the pipe, whoever else holds its end.
+  char mark = 0;
+  // fcntl is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  ::fcntl(done.read_end.Get(), F_SETFL, O_NONBLOCK);
+  const bool reached =
+      ::read(done.read_end.Get(), &mark, 1) == 1 && mark == 'k';
+  EndTheOrphans();
+  const bool passed = reached && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+  return (passed ? 0 : 1) | check_status();
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  const std::span<char *> args(argv, static_cast<std::size_t>(argc));
+  if (!args.empty() && IsStartedAsAProgram(args[0])) {
+    return ReportAsChild(args);
+  }
+  return Supervise();
 }
 // NOLINTEND(misc-include-cleaner)

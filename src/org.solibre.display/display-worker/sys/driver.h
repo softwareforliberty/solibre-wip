@@ -7,6 +7,7 @@
 
 #include <sys/types.h>
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string_view>
@@ -42,6 +43,12 @@ class Driver final : public LoopHandler {
   /// Connects the loop whose `Stop` ends the worker, and the reconnect
   /// listener that connections are taken from.
   void Attach(Loop &loop, int listener, uid_t display_uid);
+
+  /// The milliseconds a wait to `deadline` takes from `now`, both in
+  /// microseconds: rounded up, so the wait never ends before the deadline,
+  /// 0 when the deadline has passed, and at most `INT_MAX`.
+  [[nodiscard]] static int MillisecondsUntil(std::int64_t deadline,
+                                             std::int64_t now);
 
   void OnCorePacket(Incoming &&packet) override;
   void OnAppPacket(Incoming &&packet) override;

@@ -795,6 +795,19 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_display-protocol/test_codecs := $(subst $(space),$(comma),$(PROTOGEN_CODECS))
     TEST_SUBJECT_display-protocol/test_generated := \
         $(PROTOGEN_SUBJECTS)/all_types.cc
+    # A program may test more sources than the one of its own name: the
+    # worker's driver and the loop it runs, its text layout and the paragraph
+    # layout it builds on, and the toolkit's socket platform with its waker
+    # and clock (several sources joined by commas).
+    joined_sources = $(subst $(space),$(comma),$(addprefix $(strip $(1))/,$(strip $(2))))
+    TEST_SUBJECT_worker-sys/test_driver := $(call joined_sources,\
+        src/$(DISPLAY_BUNDLE)/display-worker/sys,driver.cc loop.cc)
+    TEST_SUBJECT_worker-core/test_text_layout := $(call joined_sources,\
+        src/$(DISPLAY_BUNDLE)/display-worker/core,text_layout.cc \
+        text_paragraph.cc)
+    TEST_SUBJECT_toolkit-sys/test_socket_platform := $(call joined_sources,\
+        src/$(TOOLKIT_BUNDLE)/sys,socket_platform.cc event_fd_waker.cc \
+        steady_clock.cc)
     test_subject = $(or $(TEST_SUBJECT_$(1)),$(if $(call is_cxx,$(1)),$(wildcard \
         $(call cxx_src_dir,$(1))/$(call test_name,$(1)).cc),$(wildcard \
         $(call test_subject_dir,$(1))/$(call test_subject_name,$(1)).c)))

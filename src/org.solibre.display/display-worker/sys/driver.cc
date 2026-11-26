@@ -164,19 +164,22 @@ void Driver::OnReconnected() {
   Finish();
 }
 
+int Driver::MillisecondsUntil(std::int64_t deadline, std::int64_t now) {
+  const std::int64_t microseconds = std::max<std::int64_t>(deadline - now, 0);
+  // Rounded up, so the wait never ends before the deadline.
+  const std::int64_t milliseconds =
+      microseconds / kMicrosecondsPerMillisecond +
+      (microseconds % kMicrosecondsPerMillisecond == 0 ? 0 : 1);
+  return static_cast<int>(
+      std::min<std::int64_t>(milliseconds, std::numeric_limits<int>::max()));
+}
+
 int Driver::WaitMs() {
   const std::optional<std::int64_t> deadline = worker_->NextDeadline();
   if (!deadline) {
     return -1;
   }
-  // Rounded up, so the wait never ends before the deadline.
-  const std::int64_t microseconds =
-      std::max<std::int64_t>(*deadline - output_->Now(), 0);
-  const std::int64_t milliseconds =
-      (microseconds + kMicrosecondsPerMillisecond - 1) /
-      kMicrosecondsPerMillisecond;
-  return static_cast<int>(
-      std::min<std::int64_t>(milliseconds, std::numeric_limits<int>::max()));
+  return MillisecondsUntil(*deadline, output_->Now());
 }
 
 void Driver::OnTimeout() {

@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <span>
 #include <string>
 #include <system_error>
@@ -56,11 +55,24 @@ inline std::string VendoredPath(const FontRef &ref) {
   return direct;
 }
 
-/// The bytes of a vendored font file; none when there is no such file.
+/// The bytes of a vendored font file; none when there is no such file. It reads
+/// the file whole, as one block: a byte at a time takes seconds of a test's run
+/// under the sanitizers and the mutation tester's instrumentation.
 inline std::vector<std::uint8_t> ReadVendored(const FontRef &ref) {
-  std::ifstream stream(VendoredPath(ref), std::ios::binary);
-  return {std::istreambuf_iterator<char>(stream),
-          std::istreambuf_iterator<char>()};
+  const std::string path = VendoredPath(ref);
+  std::error_code error;
+  const std::uintmax_t size = std::filesystem::file_size(path, error);
+  std::ifstream stream(path, std::ios::binary);
+  if (error || !stream) {
+    return {};
+  }
+  std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+  // A stream reads characters; the bytes of a file are the same memory.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+  stream.read(reinterpret_cast<char *>(bytes.data()),
+              static_cast<std::streamsize>(bytes.size()));
+  bytes.resize(static_cast<std::size_t>(stream.gcount()));
+  return bytes;
 }
 
 /// The font files of a theme as bytes, held in memory, which the text layer
