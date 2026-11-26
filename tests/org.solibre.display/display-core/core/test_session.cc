@@ -147,6 +147,9 @@ void TestInputThatChangesNothingWantsNoFrame() {
   f.session.Handle(KeyPress{"", 0});
   f.session.Handle(KeyPress{"\x01", 0});
   f.session.Handle(KeyPress{"", solibre::display::kKeysymBackSpace});
+  // The card takes no scroll.
+  f.session.Handle(solibre::display::Scroll{
+      solibre::display::ScrollSource::kWheel, 0, 120, false});
   CHECK(!f.session.WantsFrame());
 }
 

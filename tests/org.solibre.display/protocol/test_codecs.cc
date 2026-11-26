@@ -389,6 +389,8 @@ struct Worker {
         0, worker::Pointer{1, PointerKind::kPress, Button::kLeft, -256, 512}));
     all.push_back(Make(0, worker::Key{2, 0x1000041, "\xC3\xA9", true, false}));
     all.push_back(Make(0, worker::Key{2, 0x1000041, "\xC3\xA9", true, true}));
+    all.push_back(Make(0, worker::Scroll{2, worker::ScrollSource::kFinger,
+                                         -2147483647 - 1, 2147483647, true}));
     all.push_back(Make(0, worker::Focus{2, true}));
     all.push_back(Make(0, worker::Close{2}));
     all.push_back(Make(0, worker::Sync{0xDEADBEEFU}));
@@ -464,6 +466,13 @@ void TestWorkerIdLimits() {
   EXPECT(Allowed<Worker>(high));
   EXPECT(!Allowed<Worker>(past));
   EXPECT(!Allowed<Worker>(worker::Focus{0, true}));
+  // Covers: toolkit-demo R37: a scroll names a window from 1 to 2^31 - 1.
+  const worker::Scroll scroll{1, worker::ScrollSource::kWheel, 0, 120, false};
+  EXPECT(Allowed<Worker>(scroll));
+  EXPECT(!Allowed<Worker>(worker::Scroll{0, scroll.source, 0, 120, false}));
+  EXPECT(Allowed<Worker>(worker::Scroll{kIdMax, scroll.source, 0, 120, false}));
+  EXPECT(!Allowed<Worker>(
+      worker::Scroll{kIdMax + 1, scroll.source, 0, 120, false}));
   EXPECT(!Allowed<Worker>(worker::Close{0}));
   EXPECT(!Allowed<Worker>(worker::Close{kIdMax + 1}));
   EXPECT(!Allowed<Worker>(worker::Release{0}));

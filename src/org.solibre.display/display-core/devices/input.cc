@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "core/input_events.h"
+#include "core/scroll_input.h"
 #include "devices/keymap.h"
 #include "sys/device_client.h"
 
@@ -109,6 +110,28 @@ Button ButtonOf(std::uint32_t code) {
   }
 }
 
+// The amount of one scroll axis, 0 when the event has none on it: its v120
+// value for a wheel, its value for the other sources.
+double AxisAmount(libinput_event_pointer *pointer, libinput_pointer_axis axis,
+                  bool v120) {
+  if (libinput_event_pointer_has_axis(pointer, axis) == 0) {
+    return 0;
+  }
+  return v120 ? libinput_event_pointer_get_scroll_value_v120(pointer, axis)
+              : libinput_event_pointer_get_scroll_value(pointer, axis);
+}
+
+// A scroll event of `source`, each axis as libinput gives it (R37).
+InputEvent ScrollOf(libinput_event *event, ScrollSource source) {
+  libinput_event_pointer *pointer = libinput_event_get_pointer_event(event);
+  const bool wheel = source == ScrollSource::kWheel;
+  const double dx =
+      AxisAmount(pointer, LIBINPUT_POINTER_AXIS_SCROLL_HORIZONTAL, wheel);
+  const double dy =
+      AxisAmount(pointer, LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL, wheel);
+  return wheel ? WheelScroll(dx, dy) : PointScroll(source, dx, dy);
+}
+
 // The session's event for one libinput event, or nothing for a kind it
 // doesn't use.
 std::optional<InputEvent> Translate(libinput_event *event, Keymap &keymap) {
@@ -142,6 +165,12 @@ std::optional<InputEvent> Translate(libinput_event *event, Keymap &keymap) {
                         libinput_event_pointer_get_button_state(pointer) ==
                             LIBINPUT_BUTTON_STATE_PRESSED});
     }
+    case LIBINPUT_EVENT_POINTER_SCROLL_WHEEL:
+      return ScrollOf(event, ScrollSource::kWheel);
+    case LIBINPUT_EVENT_POINTER_SCROLL_FINGER:
+      return ScrollOf(event, ScrollSource::kFinger);
+    case LIBINPUT_EVENT_POINTER_SCROLL_CONTINUOUS:
+      return ScrollOf(event, ScrollSource::kContinuous);
     default:
       return std::nullopt;
   }

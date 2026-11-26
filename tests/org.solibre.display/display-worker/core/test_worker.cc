@@ -736,6 +736,20 @@ void TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp() {
   Expect(rig.output.Count("app edited") == 1);
 }
 
+// Covers: toolkit-demo R37: the worker takes a `scroll` of a window it shows
+// and of one it does not, and sends the app nothing for it.
+void TestAScrollIsAcceptedAndIsNotAnAppMessage() {
+  Rig rig;
+  AddButtonAndField(rig);
+  rig.output.ForgetLog();
+  const worker::Scroll scroll{1, worker::ScrollSource::kWheel, 0, -120, false};
+  Expect(rig.worker.OnCore(scroll).has_value());
+  worker::Scroll elsewhere = scroll;
+  elsewhere.window = 9;
+  Expect(rig.worker.OnCore(elsewhere).has_value());
+  Expect(rig.output.Count("app ") == 0);
+}
+
 void TypeInto(Rig &rig, const std::string &text) {
   Expect(rig.worker.OnCore(worker::Key{1, 0x61, text, true}).has_value());
   Expect(rig.worker.OnCore(worker::Key{1, 0x61, text, false}).has_value());
@@ -1269,6 +1283,7 @@ int main() {
   TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo();
   TestEnterOnTheFirstFieldIsSubmittedToTheApp();
   TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp();
+  TestAScrollIsAcceptedAndIsNotAnAppMessage();
   TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame();
   TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater();
   TestASetFieldWithTheLatestSerialSetsTheTextAndAnOlderOneDoesNot();

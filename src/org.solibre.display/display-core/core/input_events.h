@@ -47,8 +47,21 @@ struct PointerButton {
   bool pressed = false;
 };
 
+/// Where a scroll event came from (R37).
+enum class ScrollSource { kWheel, kFinger, kContinuous };
+
+/// A scroll event. A wheel's `dx` and `dy` are in 120ths of a notch; a
+/// finger's and a continuous source's are in points (1/256 logical unit).
+/// `stop` is a finger's lift. Each amount is rounded and held in `i32`.
+struct Scroll {
+  ScrollSource source = ScrollSource::kWheel;
+  std::int32_t dx = 0;
+  std::int32_t dy = 0;
+  bool stop = false;
+};
+
 using InputEvent = std::variant<KeyPress, KeyRelease, PointerMotion,
-                                PointerAbsolute, PointerButton>;
+                                PointerAbsolute, PointerButton, Scroll>;
 
 }  // namespace solibre::display
 

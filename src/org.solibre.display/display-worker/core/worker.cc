@@ -163,6 +163,8 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
     OnPointer(*pointer);
   } else if (const auto *key = std::get_if<worker::Key>(&message)) {
     OnKey(*key);
+  } else if (std::holds_alternative<worker::Scroll>(message)) {
+    // Which node a scroll moves is the scene's to say (R38).
   } else if (const auto *focus = std::get_if<worker::Focus>(&message)) {
     OnFocus(*focus);
   } else if (const auto *close = std::get_if<worker::Close>(&message)) {

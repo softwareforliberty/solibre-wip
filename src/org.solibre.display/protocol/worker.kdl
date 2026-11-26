@@ -18,6 +18,11 @@ interface "worker" version=2 max-size=4096 {
     value "arrow" 0
     value "text" 1
   }
+  enum "scroll-source" {
+    value "wheel" 0
+    value "finger" 1
+    value "continuous" 2
+  }
   enum "button" {
     value "none" 0
     value "left" 1
@@ -59,6 +64,13 @@ interface "worker" version=2 max-size=4096 {
     field "text" "string" max=32
     field "pressed" "bool"
     field "repeat" "bool"
+  }
+  message "scroll" id=17 from="core" {
+    field "window" "u32" min=1 max=2147483647
+    field "source" "enum" of="scroll-source"
+    field "dx" "i32"
+    field "dy" "i32"
+    field "stop" "bool"
   }
   message "focus" id=7 from="core" {
     field "window" "u32" min=1 max=2147483647

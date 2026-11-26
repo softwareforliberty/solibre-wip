@@ -29,6 +29,22 @@ void TestAKeyPressAndAReleaseKeepTheirKeysym() {
 }
 
 // Covers: toolkit-demo R36: the key's evdev code and whether it repeats.
+// Covers: toolkit-demo R37: a scroll's source, its amounts and a finger's lift.
+void TestAScrollKeepsItsSourceItsAmountsAndWhetherItStops() {
+  const InputEvent wheel = solibre::display::Scroll{
+      solibre::display::ScrollSource::kWheel, 3, -120, false};
+  const auto &scroll = std::get<solibre::display::Scroll>(wheel);
+  CHECK(scroll.source == solibre::display::ScrollSource::kWheel);
+  CHECK(scroll.dx == 3);
+  CHECK(scroll.dy == -120);
+  CHECK(!scroll.stop);
+  const solibre::display::Scroll lifted{};
+  CHECK(lifted.source == solibre::display::ScrollSource::kWheel);
+  CHECK(lifted.dx == 0);
+  CHECK(lifted.dy == 0);
+  CHECK(!lifted.stop);
+}
+
 void TestAKeyKeepsItsKeycodeAndWhetherItRepeats() {
   const InputEvent press = KeyPress{"a", 0x61, 30, true};
   const InputEvent release = KeyRelease{0x61, 30};
@@ -66,6 +82,7 @@ void TestTheKindsAreDistinct() {
 int main() {
   TestAKeyPressAndAReleaseKeepTheirKeysym();
   TestAKeyKeepsItsKeycodeAndWhetherItRepeats();
+  TestAScrollKeepsItsSourceItsAmountsAndWhetherItStops();
   TestPointerEventsKeepTheirCoordinates();
   TestAButtonEventKeepsWhichButtonAndItsState();
   TestTheKindsAreDistinct();

@@ -36,10 +36,12 @@ namespace solibre::display {
 
 /// The messages the model sends a worker, which carry no descriptor: the
 /// theme and the fonts go by `CoreOutput::SendTheme`.
-using CoreMessage = std::variant<
-    protocol::worker::Hello, protocol::worker::Start, protocol::worker::Variant,
-    protocol::worker::Pointer, protocol::worker::Key, protocol::worker::Focus,
-    protocol::worker::Close, protocol::worker::Sync, protocol::worker::Release>;
+using CoreMessage =
+    std::variant<protocol::worker::Hello, protocol::worker::Start,
+                 protocol::worker::Variant, protocol::worker::Pointer,
+                 protocol::worker::Key, protocol::worker::Scroll,
+                 protocol::worker::Focus, protocol::worker::Close,
+                 protocol::worker::Sync, protocol::worker::Release>;
 
 /// What the model does to the world: the edge implements it over the worker
 /// channels, the helpers, the kernel log and the runtime folder, and the

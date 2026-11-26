@@ -34,6 +34,18 @@ worker::Button ButtonOf(Button button) {
   return worker::Button::kNone;
 }
 
+worker::ScrollSource ScrollSourceOf(ScrollSource source) {
+  switch (source) {
+    case ScrollSource::kWheel:
+      return worker::ScrollSource::kWheel;
+    case ScrollSource::kFinger:
+      return worker::ScrollSource::kFinger;
+    case ScrollSource::kContinuous:
+      break;
+  }
+  return worker::ScrollSource::kContinuous;
+}
+
 // A length in logical units as points, the whole points it holds.
 std::int32_t Points(double units) {
   return static_cast<std::int32_t>(std::floor(units * kPointsPerUnit));
@@ -50,6 +62,18 @@ worker::Pointer PointerAt(const Window &window, worker::PointerKind kind,
 void Send(std::vector<Routed> &out, const WindowKey &window,
           WorkerInput message) {
   out.emplace_back(ToWorker{window, std::move(message)});
+}
+
+// A scroll goes to the window whose content box is under the pointer, not the
+// one with keyboard focus (R37); it changes no grab and no hover.
+void SendScroll(std::vector<Routed> &out, const WindowStack &stack,
+                const Scroll &scroll, const PointF &position) {
+  const auto hit = stack.At(position);
+  if (hit && hit->part == Part::kContent) {
+    Send(out, hit->window,
+         worker::Scroll{hit->window.id, ScrollSourceOf(scroll.source),
+                        scroll.dx, scroll.dy, scroll.stop});
+  }
 }
 
 // The pointer's motion to a window, when the window is there.
@@ -124,6 +148,8 @@ std::vector<Routed> InputRouter::Route(const InputEvent &event,
     }
   } else if (const auto *button = std::get_if<PointerButton>(&event)) {
     OnButton(event, *button, position, stack, out);
+  } else if (const auto *scroll = std::get_if<Scroll>(&event)) {
+    SendScroll(out, stack, *scroll, position);
   } else {
     OnMotion(event, position, stack, out);
   }

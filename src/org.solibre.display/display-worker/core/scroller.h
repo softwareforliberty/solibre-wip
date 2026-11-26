@@ -1,0 +1,155 @@
+// The offset of one scroll or list node (R38 to R40): a wheel's eased notches,
+// a finger's and a continuous source's amounts at once, the glide after a
+// finger lifts, and the show and fade of the indicator. Times are the
+// worker's clock's, in microseconds; lengths are units. Pure.
+#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_SCROLLER_H_
+#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_SCROLLER_H_
+
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+#include "protocol/worker.h"
+
+namespace solibre::display {
+
+/// A wheel notch is 120 of `dy` and moves the content 48 units (R38).
+inline constexpr double kWheelNotch = 120;
+inline constexpr double kWheelNotchUnits = 48;
+
+/// The theme's `motion.scroll` and `motion.fade`, which a scroller has until
+/// it is given the theme's.
+inline constexpr double kDefaultEaseMs = 160;
+inline constexpr double kDefaultFadeMs = 200;
+
+/// The durations the theme gives a scroller, in milliseconds:
+/// `motion.scroll` and `motion.fade`.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// Plain values that the owner sets.
+struct ScrollTiming {
+  double ease_ms = kDefaultEaseMs;
+  double fade_ms = kDefaultFadeMs;
+};
+
+/// The thumb of an indicator or a scroll bar: its top below the node's top,
+/// and its length, in units.
+struct ThumbBox {
+  double top = 0;
+  double length = 0;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// The spec's Thumb: as long as the node's height times the share of the
+/// content shown, at least 24 units but never longer than the node, its top
+/// below the node's top by the node's height less its length, times the
+/// offset, divided by the content's height less the node's. A content no
+/// taller than the node has a thumb as long as the node, at its top.
+[[nodiscard]] ThumbBox Thumb(double node_height, double content_height,
+                             double offset);
+
+class Scroller {
+ public:
+  /// How long the indicator is held after the content stops, in
+  /// microseconds (R40).
+  static constexpr std::int64_t kHold = 800'000;
+
+  /// The node's height and the content's, at `now`: the offset is held from 0
+  /// to the content's height less the node's, and a motion under way carries
+  /// on within the new range.
+  void SetExtent(double node_height, double content_height, std::int64_t now);
+
+  /// The theme's durations.
+  void SetTiming(const ScrollTiming &timing);
+
+  /// The content's offset at `now`, from 0 to the content's height less the
+  /// node's.
+  [[nodiscard]] double Offset(std::int64_t now) const;
+
+  /// The content's height less the node's, or 0.
+  [[nodiscard]] double MaxOffset() const;
+
+  /// Whether a scroll by `dy` (its sign alone) can move the content at `now`:
+  /// the content is not at the end that `dy` goes to, which for an eased
+  /// scroll is where it is going.
+  [[nodiscard]] bool CanMove(std::int32_t dy, std::int64_t now) const;
+
+  /// A scroll event of `source` at `now`. A wheel's `dy` is in 120ths of a
+  /// notch and eases to a target that a further notch adds to; a finger's and
+  /// a continuous source's `dy` are in points (1/256 unit) and move the offset
+  /// at once. A finger's `stop` starts the glide when it was moving at least
+  /// 100 units per second over its last 100 ms (R39). Any event stops a glide.
+  void OnScroll(protocol::worker::ScrollSource source, std::int32_t dy,
+                bool stop, std::int64_t now);
+
+  /// Stops a glide where it is at `now` (a press in the node, R39).
+  void StopGlide(std::int64_t now);
+
+  /// How much of the indicator shows at `now`, from 0 to 1: all of it while
+  /// the content moves and for 800 ms after, then fading out over
+  /// `motion.fade` (R40).
+  [[nodiscard]] double IndicatorOpacity(std::int64_t now) const;
+
+  /// Whether something moves or fades at `now`, so frames come every 16 ms.
+  [[nodiscard]] bool Animating(std::int64_t now) const;
+
+  /// When the indicator next starts to fade, while it is held after a move.
+  [[nodiscard]] std::optional<std::int64_t> NextDeadline(
+      std::int64_t now) const;
+
+ private:
+  // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+  // Plain records that the scroller alone reads.
+  /// A wheel's ease from where the content was to a target.
+  struct WheelEase {
+    double from = 0;
+    double target = 0;
+    std::int64_t start = 0;
+    std::int64_t end = 0;
+  };
+  /// The glide: from `from` at `speed` units per second (signed), over
+  /// `distance` units, lasting to `end`.
+  struct Glide {
+    double from = 0;
+    double speed = 0;
+    double distance = 0;
+    std::int64_t start = 0;
+    std::int64_t end = 0;
+  };
+  /// A finger's movement, in units, at a time.
+  struct Sample {
+    std::int64_t time = 0;
+    double units = 0;
+  };
+  // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+  /// Starts a glide from `from` at `speed` units per second (signed), when it
+  /// is at least 20 and the content has room to go that way.
+  void StartGlide(double from, double speed, std::int64_t now);
+
+  /// Whether an ease or a glide is under way at `now`.
+  [[nodiscard]] bool Moving(std::int64_t now) const;
+
+  /// Holds what moves at `now` as the resting offset, ending an ease or a
+  /// glide.
+  void Settle(std::int64_t now);
+
+  /// Moves the content by `units` at once, remembering when it moved.
+  void MoveBy(double units, std::int64_t now);
+
+  /// A finger's lift: the glide it leaves, from the speed of its last 100 ms.
+  void Lift(std::int64_t now);
+
+  double node_ = 0;
+  double content_ = 0;
+  double offset_ = 0;
+  ScrollTiming timing_;
+  std::optional<WheelEase> ease_;
+  std::optional<Glide> glide_;
+  std::vector<Sample> samples_;
+  /// When the content last moved or will stop moving.
+  std::optional<std::int64_t> activity_end_;
+};
+
+}  // namespace solibre::display
+
+#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_SCROLLER_H_

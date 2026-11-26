@@ -22,7 +22,8 @@ namespace solibre::display {
 /// window's worker.
 using WorkerInput =
     std::variant<protocol::worker::Pointer, protocol::worker::Key,
-                 protocol::worker::Focus, protocol::worker::Close>;
+                 protocol::worker::Scroll, protocol::worker::Focus,
+                 protocol::worker::Close>;
 
 /// The event is the card's: the session handles it.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)

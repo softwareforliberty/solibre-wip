@@ -33,6 +33,8 @@ using solibre::display::PointerMotion;
 using solibre::display::PointF;
 using solibre::display::Redraw;
 using solibre::display::Routed;
+using solibre::display::Scroll;
+using solibre::display::ScrollSource;
 using solibre::display::ToCard;
 using solibre::display::ToWorker;
 using solibre::display::WindowKey;
@@ -397,6 +399,74 @@ void TestTheCursorIsTheIBeamOnlyOverTheContentOfAWindowThatAskedForIt() {
          CursorShape::kArrow);
 }
 
+// Covers: toolkit-demo R37: a scroll event goes to the worker of the window
+// under the pointer, whichever window has keyboard focus.
+void TestAScrollGoesToTheWindowUnderThePointer() {
+  Rig rig;
+  const PointF inside = rig.In(10, 20);
+  const auto routed = rig.At(inside.x, inside.y,
+                             Scroll{ScrollSource::kFinger, 256, -512, false});
+  const auto scrolls = Workers<worker::Scroll>(routed);
+  Expect(scrolls.size() == 1);
+  Expect(scrolls.at(0).window == 1);
+  Expect(scrolls.at(0).source == worker::ScrollSource::kFinger);
+  Expect(scrolls.at(0).dx == 256 && scrolls.at(0).dy == -512);
+  Expect(!scrolls.at(0).stop);
+  Expect(Cards(routed) == 0 && Redraws(routed) == 0);
+}
+
+void TestAScrollGoesToTheWindowUnderThePointerNotTheFocusedOne() {
+  Rig rig;
+  const auto *other = rig.stack.Place(rig.second, "two", 200, 100);
+  Expect(other != nullptr);
+  // The second window was placed last and has the focus; the first shows at
+  // the top left of its content box, which the second does not cover.
+  Expect(rig.stack.Focused() == rig.second);
+  const PointF over = rig.In(2, 2);
+  const auto under = rig.stack.At(over);
+  Expect(under.has_value());
+  Expect(under && under->window == rig.first);
+  const auto routed =
+      rig.At(over.x, over.y, Scroll{ScrollSource::kWheel, 0, 120, false});
+  const auto scrolls = Workers<worker::Scroll>(routed);
+  Expect(scrolls.size() == 1);
+  Expect(scrolls.at(0).window == rig.first.id);
+  Expect(scrolls.at(0).source == worker::ScrollSource::kWheel);
+  Expect(scrolls.at(0).dy == 120);
+  Expect(rig.stack.Focused() == rig.second);
+}
+
+void TestAScrollOverNoContentGoesToNoWorker() {
+  Rig rig;
+  auto routed = rig.At(900, 700, Scroll{ScrollSource::kWheel, 0, 120, false});
+  Expect(Workers<worker::Scroll>(routed).empty());
+  routed = rig.At(rig.TitleBar().x, rig.TitleBar().y,
+                  Scroll{ScrollSource::kWheel, 0, 120, false});
+  Expect(Workers<worker::Scroll>(routed).empty());
+  routed = rig.At(rig.Border().x, rig.Border().y,
+                  Scroll{ScrollSource::kWheel, 0, 120, false});
+  Expect(Workers<worker::Scroll>(routed).empty());
+  const PointF close = rig.CloseButton();
+  routed =
+      rig.At(close.x, close.y, Scroll{ScrollSource::kWheel, 0, 120, false});
+  Expect(Workers<worker::Scroll>(routed).empty());
+}
+
+// A scroll is no motion: it enters and leaves no window.
+void TestAScrollChangesNeitherTheGrabNorTheWindowThePointerIsIn() {
+  Rig rig;
+  const PointF inside = rig.In(10, 20);
+  auto routed =
+      rig.At(inside.x, inside.y, Scroll{ScrollSource::kWheel, 0, 120, false});
+  Expect(Workers<worker::Pointer>(routed).empty());
+  // With a press held, the scroll still goes to the window under the pointer.
+  rig.Press(inside.x, inside.y);
+  routed =
+      rig.At(inside.x, inside.y, Scroll{ScrollSource::kWheel, 0, -120, false});
+  Expect(Workers<worker::Scroll>(routed).size() == 1);
+  Expect(Workers<worker::Pointer>(routed).empty());
+}
+
 void TestAForgottenWindowEndsItsGrabAndHover() {
   Rig rig;
   const PointF inside = rig.In(1, 1);
@@ -433,6 +503,10 @@ int main() {
   TestAClickOnTheCloseButtonSendsCloseOnlyWhenTheReleaseIsOverIt();
   TestKeysGoToTheFocusedWorkerOrTheCard();
   TestTheCursorIsTheIBeamOnlyOverTheContentOfAWindowThatAskedForIt();
+  TestAScrollGoesToTheWindowUnderThePointer();
+  TestAScrollGoesToTheWindowUnderThePointerNotTheFocusedOne();
+  TestAScrollOverNoContentGoesToNoWorker();
+  TestAScrollChangesNeitherTheGrabNorTheWindowThePointerIsIn();
   TestAForgottenWindowEndsItsGrabAndHover();
   TestAbsoluteMotionIsRoutedLikeRelativeMotion();
   return check_status();

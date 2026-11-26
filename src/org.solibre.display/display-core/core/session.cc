@@ -73,6 +73,7 @@ bool Session::Handle(const InputEvent &event) {
             return false;
           },
           [this](const PointerButton &button) { return HandleButton(button); },
+          [](const Scroll &) { return false; },
       },
       event);
 }

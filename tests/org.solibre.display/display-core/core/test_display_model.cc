@@ -24,6 +24,7 @@
 // jscpd:ignore-end
 
 #include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
 #include "core/input_events.h"
 #include "core/messages.h"
@@ -62,6 +63,8 @@ using solibre::display::PointerAbsolute;
 using solibre::display::PointerButton;
 using solibre::display::ProcessPurpose;
 using solibre::display::ScreenGeometry;
+using solibre::display::Scroll;
+using solibre::display::ScrollSource;
 using solibre::display::SignalsWorker;
 using solibre::display::StartsApp;
 using solibre::display::StartsWorker;
@@ -71,6 +74,7 @@ using solibre::display::WorkerEndedMessage;
 using solibre::display::WorkerId;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::SampleTheme;
+using solibre::testing::Expect;
 namespace processes = solibre::display::protocol::processes;
 namespace worker = solibre::display::protocol::worker;
 
@@ -1102,6 +1106,38 @@ void TestAPressOverAWindowRaisesAndFocusesItAndTellsBothWorkers() {
   CHECK(rig.output.To<worker::Pointer>(first).size() >= 2);
 }
 
+// Covers: toolkit-demo R37: a scroll goes to the worker of the window under
+// the pointer, whichever window has keyboard focus.
+void TestAScrollGoesToTheWorkerOfTheWindowUnderThePointer() {
+  Rig rig;
+  const WorkerId first = rig.Connect(5);
+  const WorkerId second = rig.Connect(6);
+  rig.Open(first, 1);
+  rig.Open(second, 1);
+  // The second window has the focus; the pointer is over the first.
+  Expect(rig.model.Windows().Focused() == (WindowKey{2, 1}));
+  rig.MoveTo(45, 77, 10);
+  rig.model.OnInput(Scroll{ScrollSource::kWheel, 0, -120, false}, 11);
+  const auto scrolls = rig.output.To<worker::Scroll>(first);
+  Expect(scrolls.size() == 1);
+  Expect(rig.output.To<worker::Scroll>(second).empty());
+  const worker::Scroll sent =
+      scrolls.empty() ? worker::Scroll{} : scrolls.at(0);
+  Expect(sent.window == 1);
+  Expect(sent.dy == -120);
+  Expect(sent.source == worker::ScrollSource::kWheel);
+  Expect(rig.model.Windows().Focused() == (WindowKey{2, 1}));
+}
+
+void TestAScrollOverNoWindowGoesToNoWorker() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.MoveTo(900, 700, 10);
+  rig.model.OnInput(Scroll{ScrollSource::kWheel, 0, -120, false}, 11);
+  CHECK(rig.output.To<worker::Scroll>(id).empty());
+  CHECK(rig.model.Card().field_text.empty());
+}
+
 // The pointer is in device pixels and the windows in logical units: at scale 2
 // the pointer at device (300, 300) is over the window at logical (150, 150).
 void TestAPressIsRoutedByTheLogicalPositionAtScaleTwo() {
@@ -1997,6 +2033,8 @@ int main() {
   TestAWorkersFramesAreCountedAsFullAboveHalfTheBuffer();
   TestAFocusChangeDamagesTheTitleBarOfTheWindowThatLostIt();
   TestAKeyGoesOnlyToTheFocusedWindowsWorker();
+  TestAScrollGoesToTheWorkerOfTheWindowUnderThePointer();
+  TestAScrollOverNoWindowGoesToNoWorker();
   TestTheCursorIsTheIBeamOverAWindowThatAskedForTheTextShape();
   TestACursorForAWindowThatIsNotOpenIsAProtocolError();
   TestARepeatingKeyHeldFiveHundredMillisecondsIsSentAgainEveryThirtyThree();
