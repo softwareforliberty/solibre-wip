@@ -714,6 +714,9 @@ windows again, and `display falls back` only when no process then runs as
 `display`, `display-worker` or `app`. A row that ends the core or the
 helper starts as scene-workers' Smoke test says.
 
+Now: toolkit-demo R71 (the second boot's window on top is the demo's, and
+its rows follow `frame time at scale 2`).
+
 | Label | Sends | Passes when |
 | --- | --- | --- |
 | `display at scale 1` | a shell line writing `display scale=1` to the display settings file and `keyboard layout="zz"` to the keyboard settings file, sending `SIGTERM` to the core, and printing the display settings file | the file's line is `display scale=1`, and a new core runs within 5 seconds |
@@ -980,3 +983,4 @@ None.
 | 2026-11-26 | R43 | The second boot's steps gain the demo's rows, as a `Now: toolkit-demo R71` line says. | toolkit-demo R68 (build batch 7, entries 7.3 and 7.4). |
 | 2026-11-26 | R42 | `make update-references` also rewrites the demo's images and `demo-boxes.txt`, as a `Now: toolkit-demo R70` line says. | toolkit-demo R68 (build batch 7, entry 7.1). |
 | 2026-11-26 | R16, The scene, Damage | The cursor takes the I-beam and the two-headed arrows as well as the arrow, and a change of shape damages the old and new bounds, as `Now: toolkit-demo R50` lines say. | toolkit-demo R68 (build batch 5). |
+| 2026-11-26 | Smoke test | The introduction gains a `Now: toolkit-demo R71` line: the second boot's window is the demo's, and the demo's rows follow. | toolkit-demo R68 (build batch 7, entry 7.8). |

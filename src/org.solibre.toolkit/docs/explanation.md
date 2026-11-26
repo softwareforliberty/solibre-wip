@@ -1,0 +1,53 @@
+# Explanation
+
+Why the toolkit works as it does.
+
+## The server draws everything
+
+An app never draws. It tells its scene worker, a process of its own, what the
+window holds, as a tree of boxes, text, buttons, fields, lists and scrolling
+areas with properties, and the worker lays it out (as CSS flexbox does for the
+listed properties), draws it with the theme's roles and gives the finished
+frames to the display core. Because the worker does the drawing, a window
+keeps hover, pressed states, text editing in a field, scrolling and animation
+working while the app is busy.
+
+## Commits
+
+Setters do not send anything at once. Each records a change, and the toolkit
+sends all the changes of one turn of the event loop together, as one
+transaction ending in a `commit`, when the callback returns. The window never
+shows a half-made state, and a callback that sets twenty properties costs one
+frame.
+
+## Sessions
+
+An application joins a session with its worker over a local socket. The
+worker sends `session`, the app sends `join`, and the windows it creates
+belong to that session. If the worker is replaced (it was killed, or the
+display restarted) the window is made again; the app's `Connect` fails or the
+loop ends with status 1 when the connection cannot be made.
+
+## Not responding
+
+After each event the worker handles that sends the app a message, the worker
+sends a `ping`; the toolkit answers it between the callbacks of the messages
+before it. A ping unanswered for 5 seconds makes the worker tell the display
+core, which marks the window "not responding" in its title bar. The window's
+content stays live: hover, field editing and scrolling still work, because
+the worker does them. When the app answers, the mark goes. An idle app is
+never pinged, so an app that hangs while idle is noticed at its next event.
+
+## Why retained objects with stable identity
+
+A widget is an object the app keeps, with a stable identity, and a setter
+changes it in place. That fits an event-driven app with long-lived windows,
+lets a callback capture the widget it changes, and maps one-to-one onto the
+worker's scene nodes. A declarative layer, where the app describes the whole
+tree again and the toolkit works out the changes, is to come in a later task,
+on top of the same objects.
+
+## Not done yet
+
+The text clipboard, a toolkit manifest format, wrapping containers and grids,
+and the declarative layer.

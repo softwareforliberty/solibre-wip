@@ -41,6 +41,10 @@ The server draws every pixel of the UI; apps describe it.
   text, images and raw surfaces. It also sends regions that report
   interactions, such as clicks within a boundary. The worker keeps the
   tree and draws it whenever needed, without asking the app.
+- **Layout:** the worker lays a window out as CSS flexbox does, for the
+  properties the scene lists (direction, justify, align, gap, padding, grow,
+  shrink, size bounds and alignment of one item), so its behaviour is known
+  and testable.
 - **Atomic commits:** an app batches changes to its tree and commits them
   as one transaction, so the server never draws half an update.
 - **Theme tokens:** node properties name theme tokens or roles, such as
@@ -92,8 +96,10 @@ the app's job, so a hung app's button lights up but does nothing.
 - **Full control:** editors that need it, such as code editors, use a raw
   surface or an app-controlled text model.
 - **Not responding:** when an app doesn't answer within a timeout, the
-  server marks its window as not responding, and the window can still be
-  closed. The timeout is an open item.
+  server marks its window as not responding, in its title bar, and the
+  window can still be closed. The timeout is 5 seconds, counted from a ping
+  that follows a message to the app, and the marked window stays live: hover,
+  editing, scrolling and animation go on, since the worker does them.
 
 ## Isolation, uids and crash survival
 
@@ -243,7 +249,8 @@ no protocol change.
 
 - **Third-party:** FreeType rasterizes glyphs and HarfBuzz shapes text.
   Layout, line breaking, bidi and rendering are ours, using light
-  libraries for line breaking and bidi rather than ICU.
+  libraries for line breaking and bidi rather than ICU: libunibreak for line,
+  word and grapheme breaks and SheenBidi for bidi.
 - **Fonts:** Inter (OFL) for the UI, Noto Sans for other scripts, Noto
   Color Emoji, and JetBrains Mono (OFL) for monospace. Each is a font
   bundle.
@@ -291,8 +298,10 @@ no protocol change.
 - **M1, proving the model:**
   - the core on DRM/KMS with the CPU renderer and a cursor;
   - per-app workers, with the socket handoff and the runtime folder;
-  - one demo app, `org.solibre.demo`, with a themed button, label and text
-    field, laid out by its worker;
+  - one demo app, `org.solibre.demo`, in a resizable window: a heading, a
+    paragraph in several scripts, a text field with its echo, a digits field,
+    a counting button, a button that freezes the app, a progress bar and a
+    list of 1,000 rows, laid out by its worker;
   - a live theme switch;
   - basic typing and editing;
   - the app frozen or killed while its window stays on screen and the
@@ -314,7 +323,6 @@ Each is one vibe, merged before the next starts.
 ## Open items
 
 - Multiple monitors.
-- The timeout after which an app counts as not responding.
 - `CONFIG_IA32_EMULATION` gives every process, sandboxed or not, the 32-bit
   system call entry, only so that `sandbox-check` can prove the helper kills
   it. Revisit once that proof is not needed: drop the option and the

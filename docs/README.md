@@ -12,6 +12,22 @@ which span bundles, stay here.
   [how-to guides](../src/org.solibre.config/docs/how-to.md),
   [reference](../src/org.solibre.config/docs/reference.md) and
   [explanation](../src/org.solibre.config/docs/explanation.md).
+- [The toolkit](../src/org.solibre.toolkit/docs/README.md), for app authors:
+  [tutorial](../src/org.solibre.toolkit/docs/tutorial.md),
+  [how-to guides](../src/org.solibre.toolkit/docs/how-to.md),
+  [reference](../src/org.solibre.toolkit/docs/reference.md) and
+  [explanation](../src/org.solibre.toolkit/docs/explanation.md).
+- [The demo](../src/org.solibre.demo/docs/README.md), for anyone running it:
+  [tutorial](../src/org.solibre.demo/docs/tutorial.md),
+  [how-to guides](../src/org.solibre.demo/docs/how-to.md),
+  [reference](../src/org.solibre.demo/docs/reference.md) and
+  [explanation](../src/org.solibre.demo/docs/explanation.md).
+- [The display](../src/org.solibre.display/docs/README.md), for theme and
+  toolkit authors:
+  [tutorial](../src/org.solibre.display/docs/tutorial.md),
+  [how-to guides](../src/org.solibre.display/docs/how-to.md),
+  [reference](../src/org.solibre.display/docs/reference.md) and
+  [explanation](../src/org.solibre.display/docs/explanation.md).
 
 ## Architecture
 
@@ -29,4 +45,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [gui-toolchain](specs/gui-toolchain/)
 - [parallel-checkouts](specs/parallel-checkouts/)
 - [process-identities](specs/process-identities/)
+- [scene-workers](specs/scene-workers/)
+- [seat-helper-split](specs/seat-helper-split/)
 - [test-scaffolding](specs/test-scaffolding/)
+- [toolkit-demo](specs/toolkit-demo/)

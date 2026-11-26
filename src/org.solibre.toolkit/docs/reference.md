@@ -1,0 +1,56 @@
+# Reference
+
+Namespace `solibre::toolkit`. `make docs` builds the complete API pages, with
+every declaration, from the public headers into
+`build/docs/org.solibre.toolkit/html/`; this page says what each class is for.
+Include `<solibre/toolkit/toolkit.h>` for all of them.
+
+## Classes
+
+| Class | Calls |
+| --- | --- |
+| `Application` | `Connect()`; `Run()`; `Quit(code)`; `Post(function)`; `After(delay, function)`; `CreateWindow(title, size, minimum, resizable)` |
+| `Window` | `SetContent`; `Close`; `OnClose(→ bool)`; `OnResized(size)` |
+| `Widget` (every widget) | `SetPosition`, `SetWidth`, `SetHeight`, `SetMinSize`, `SetMaxSize`, `SetGrow`, `SetShrink`, `SetAlignSelf`; `SetOpacity`; `SetOffset`; `SetTransition`; `Animate`; `StopAnimation`; `SetLabel` |
+| `Column`, `Row`, `Box` (`Container`) | `Add`, `Insert`, `Remove`, `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |
+| `Label` | `SetText`, `SetFont`, `SetColour`, `SetAlign`, `SetWrap`, `SetMaxLines`, `SetOverflow` |
+| `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked` |
+| `TextField` | `Text`, `SetText`, `SetPlaceholder`, `SetMaxLength`, `SetEnabled`; `OnEdited(text) → optional text`; `OnSubmitted` |
+| `ScrollView` | `SetContent` |
+| `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(row → widget)` |
+| `ProgressBar` | an indeterminate bar animated by the scene worker |
+| `Image` | `SetPixels` |
+
+`Column` and `Row` are boxes of direction `column` and `row`; `Box` places its
+children by their `x` and `y`. Widgets are owned by their parent through
+`std::unique_ptr`, and the concrete widgets are final.
+
+## Errors
+
+Every setter and `Add` gives `std::expected<T, Error>`. A call that gives an
+`Error` has changed nothing and sent nothing. The values name the rule broken:
+`kNotConnected`, `kAlreadyConnected`, `kTooManyChanges`, `kTooManyWindows`,
+`kWindowTooWide`, `kTooManyDevicePixels`, `kMinimumOutOfRange`,
+`kTooManyNodes`, `kTooDeep`, `kParentHoldsNothing`, `kControlUnderButton`,
+`kScrollHoldsOne`, `kRowOutOfRange`, `kRowHeld`, `kRowsBelowChild`,
+`kBeforeNotAChild`, `kBeforeUnderList`, `kMaximumBelowMinimum`,
+`kFieldTextTooLong`, `kTextTooLong`, `kWindowTextTooLong`, `kTooManyMotions`
+and the rest of `error.h`.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Windows per application | 8 |
+| Widgets in a window | 4,096; nested at most 32 deep |
+| Changes before one commit | 4,096 |
+| Text in one widget | 4,096 bytes; 256 KiB in a window |
+| A field's text | 1,024 bytes and its maximum length in code points |
+| List rows | 0 to 1,000,000, each 1 to 1,024 units high |
+| Transitions and running animations in a window | 256 |
+| A widget's size and position | 0 to 8,192 units |
+
+## Threads
+
+Every call but `Application::Post` is made on the thread that calls `Run`, and
+callbacks run there.

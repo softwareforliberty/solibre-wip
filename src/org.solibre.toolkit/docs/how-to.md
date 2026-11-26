@@ -1,0 +1,79 @@
+# How-to guides
+
+Each guide does one task. They assume the [tutorial](tutorial.md).
+
+## Show a long list
+
+A `List` holds up to 1,000,000 rows of one height and builds only the rows
+the user can see.
+
+```cpp
+auto &list = column.Add(std::make_unique<List>())->get();
+(void)list.SetRowCount(1000);
+(void)list.SetRowHeight(28);
+list.SetRowBuilder([](std::uint32_t row) {
+  return std::make_unique<Label>("Row " + std::to_string(row + 1));
+});
+```
+
+The scene worker says which rows it wants; the list calls the builder for
+each and drops the rows that scroll away. Make `grow` 1 (`SetGrow(1)`) so the
+list takes the rest of the window.
+
+## Animate something
+
+`Animate` runs a property from one value to another in the scene worker, so it
+goes on while your app is busy. `ProgressBar` does this for you; for your own
+widget, set a transition and change the property:
+
+```cpp
+(void)widget.SetTransition(
+    Property::kOpacity, Duration::Milliseconds(std::chrono::milliseconds(200)),
+    Easing::kEaseInOut);
+(void)widget.SetOpacity(128);   // fades over 200 ms
+```
+
+Stop an animation with `StopAnimation`; the widget then shows its own value.
+A window holds at most 256 transitions and animations.
+
+## Amend an edit
+
+`TextField::OnEdited` runs after each edit with the field's text, and gives
+nothing to let it stand or the text the field is to hold instead:
+
+```cpp
+digits.OnEdited([](const std::string &text) -> std::optional<std::string> {
+  std::string kept;
+  for (char c : text) { if (c >= '0' && c <= '9') kept += c; }
+  if (kept == text) { return std::nullopt; }
+  return kept;
+});
+```
+
+An amendment that would break a rule, such as a text over the field's maximum
+length, is dropped and the edit stands.
+
+## Keep work off the event loop
+
+While a callback runs, the window's app is busy. The scene worker keeps the
+window responding (it redraws, scrolls, edits fields and animates), but a
+callback that blocks for 5 seconds makes the window show as not responding.
+Do slow work on another thread and bring the result back with `Post`:
+
+```cpp
+std::thread([&application] {
+  const auto result = Slow();
+  application.Post([result] { /* use result on the event loop */ });
+}).detach();
+```
+
+`Post` is the one call that may be made from any thread. `After(delay, fn)`
+runs a function on the event loop once the delay has passed.
+
+## Decide whether a window closes
+
+```cpp
+window->get().OnClose([] { return Saved(); });   // false keeps the window
+```
+
+With no handler the window closes. `Window::Close` closes it without asking.

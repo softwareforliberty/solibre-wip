@@ -201,6 +201,8 @@ developer, through `make run` and `make smoke-test`.
   processes included. scene-workers R13's sweep at a connection's end runs
   only when that connection's `claim` arrived, since the core may end a
   connection before it sends one (R15).
+  Now: toolkit-demo R6, R8 (`start-app` also starts the demo, and the
+  interface is version 2).
 - **R10:** The first request after `hello` on each connection is `claim`.
   Any other first request, or a second `claim`, is a protocol error.
   - **Both lists empty:** the helper runs scene-workers R13's sweep, then
@@ -215,6 +217,7 @@ developer, through `make run` and `make smoke-test`.
 - **R12:** A worker or test client the helper starts runs its program only
   once the helper, having sent its `ok`, lets it. If the helper ends before
   then, the process ends without running it.
+  Now: toolkit-demo R6 (the demo is started this way too).
 - **R13:** On `SIGTERM`, the process helper sends `stopping` on its
   connection, if one is open, then runs scene-workers R13's sweep, removes
   the process socket and exits 0. Any other end of the process helper
@@ -232,6 +235,8 @@ developer, through `make run` and `make smoke-test`.
   `CAP_SETGID` in its permitted and effective sets, which it holds from
   then on. Before it listens, once its socket is bound, it sets
   `no_new_privs`.
+  Now: toolkit-demo R6 (it also opens the demo's program,
+  `/system/current/applications/demo.app/demo`, and starts no other).
 
 ### Display core
 
@@ -288,6 +293,7 @@ developer, through `make run` and `make smoke-test`.
   that reply, it sends, in order, the requests it would have sent while it
   had no connection and those whose reply hadn't arrived when the last
   connection ended.
+  Now: toolkit-demo R8 (the requests are those of version 2).
 - **R20:** For scene-workers R47, a worker's `ended` with how `gone` counts
   as an exit with status 0 when the core holds none of that worker's
   windows but has held one. Otherwise it is a crash, printed `worker <pid>
@@ -326,6 +332,7 @@ developer, through `make run` and `make smoke-test`.
   `seat.kdl`, each one interface at version 1 with the messages in
   [Interfaces and messages](#interfaces-and-messages). scene-workers R2 to
   R7 hold for both.
+  Now: toolkit-demo R8 (`processes` is version 2, as `app` and `worker` are).
 - **R27:** Each helper decodes the core's messages with its interface's
   generated decoder, and the core decodes each helper's with the other
   side's.
@@ -455,6 +462,9 @@ message a helper sends.
 | `start-worker`, `start-app`, `signal`, `reply` | as scene-workers' `seat` | as there |
 | `ended` | helper | `pid`; `exited` and its status, `killed` and its signal, or `gone` and 0 |
 | `stopping` | helper | none |
+
+Now: toolkit-demo Process interface (`start-app` takes `program`, and its
+`title` is 0 to 64 bytes).
 
 ### Messages
 
@@ -852,3 +862,4 @@ None.
 | 2026-11-21 | Assumptions | An Unattended decision entry records the `jscpd:ignore-start` markers in the helpers' `main.cc` and `sys/service.cc` and the device helper's `sys/allow_list.h` and `sys/sandbox.cc`, and the options not chosen | rebuild-3 project-docs-reviewer 1, cleanliness-reviewer 1 to 5 |
 | 2026-11-21 | Assumptions | The Unattended decision entry says the tests add no marker, as test_display_model.cc and test_process_ops.cc keep master's | rebuild-4 spec-reviewer 1 |
 | 2026-11-26 | R34 | R34 gains a `Now: toolkit-demo R71` line: the second boot also runs the demo's rows | toolkit-demo R68 (build batch 7, entry 7.3) |
+| 2026-11-26 | R9, R12, R14, R19, R26, Interfaces and messages | These gain `Now: toolkit-demo` lines: `start-app` also starts the demo, which the helper opens and starts as it does a test client, and `processes` is version 2. | toolkit-demo R68 (build batch 7, entry 7.8). |

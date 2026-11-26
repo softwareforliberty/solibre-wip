@@ -294,8 +294,96 @@
 }
 
 # Covers: scene-workers R62
-@test "the README says make run shows the test client's window over the card, and names the schemas and the generator" {
-  grep -qF "the test client's window, \`Solibre\`, over it" README.md
+@test "the README says make run shows the demo's window over the card, and names the schemas and the generator" {
+  grep -qF "the demo's window, \`Demo\`, over it" README.md
   grep -qF 'src/org.solibre.display/protocol/' README.md
   grep -qF 'tools/protogen/' README.md
+}
+
+# Covers: toolkit-demo R64
+@test "the README names the toolkit, the demo and the display's docs folders" {
+  grep -qF "\`src/org.solibre.toolkit/\`" README.md
+  grep -qF "\`src/org.solibre.demo/\`" README.md
+  grep -qF 'src/org.solibre.toolkit/docs/' README.md
+  grep -qF 'vendor/libraries/io.github.adah1972.libunibreak/' README.md
+  grep -qF 'vendor/libraries/io.github.tehreer.sheenbidi/' README.md
+  [[ "$(grep -c 'are being built' README.md)" -eq 0 ]]
+}
+
+# Covers: toolkit-demo R66
+@test "the toolkit, demo and display bundles each hold a README and the four kinds of docs" {
+  local bundle page
+  for bundle in toolkit demo display; do
+    for page in README tutorial how-to reference explanation; do
+      [[ -s "src/org.solibre.${bundle}/docs/${page}.md" ]]
+    done
+  done
+}
+
+# Covers: toolkit-demo R66
+@test "each of those READMEs links the other four pages, the spec, the design and the index" {
+  local bundle page
+  for bundle in toolkit demo display; do
+    for page in tutorial how-to reference explanation; do
+      grep -q "(${page}.md)" "src/org.solibre.${bundle}/docs/README.md"
+    done
+    grep -q '(../../../docs/specs/toolkit-demo/spec.md)' "src/org.solibre.${bundle}/docs/README.md"
+    grep -q '(../../../docs/specs/toolkit-demo/design.md)' "src/org.solibre.${bundle}/docs/README.md"
+    grep -q '(../../../docs/README.md)' "src/org.solibre.${bundle}/docs/README.md"
+  done
+}
+
+# Covers: toolkit-demo R66, R76
+@test "the toolkit's reference says make docs builds the API pages" {
+  grep -qF "\`make docs\`" src/org.solibre.toolkit/docs/reference.md
+  grep -qF 'build/docs/org.solibre.toolkit/html/' src/org.solibre.toolkit/docs/reference.md
+}
+
+# Covers: toolkit-demo R66
+@test "docs/README.md links the three bundles' docs, this spec folder and the two missing specs" {
+  local bundle
+  for bundle in toolkit demo display; do
+    grep -q "(../src/org.solibre.${bundle}/docs/README.md)" docs/README.md
+  done
+  grep -q '(specs/toolkit-demo/)' docs/README.md
+  grep -q '(specs/scene-workers/)' docs/README.md
+  grep -q '(specs/seat-helper-split/)' docs/README.md
+}
+
+# Covers: toolkit-demo R2
+@test "gui.md says the 5 second timeout and its mark, names the text libraries, lists the demo's parts and says layout follows flexbox" {
+  grep -qF 'The timeout is 5 seconds' docs/architecture/gui.md
+  [[ "$(grep -c 'The timeout after which an app counts as not responding' docs/architecture/gui.md)" -eq 0 ]]
+  grep -qF 'libunibreak for line,' docs/architecture/gui.md
+  grep -qF 'SheenBidi for bidi' docs/architecture/gui.md
+  grep -qF 'in a resizable' docs/architecture/gui.md
+  grep -qF 'list of 1,000 rows' docs/architecture/gui.md
+  grep -qF '**Layout:** the worker lays a window out as CSS flexbox does' docs/architecture/gui.md
+}
+
+# The text of a requirement or a section of a spec, from its heading line to
+# the next one.
+spec_part() {
+  awk -v id="$2" '
+    $0 ~ "^- \\*\\*" id ":\\*\\*" { on = 1; print; next }
+    on && /^(- \*\*[RQ][0-9]+:\*\*|##+ )/ { exit }
+    $0 ~ "^##+ " id "$" { on = 1; next }
+    on { print }
+  ' "$1"
+}
+
+# Covers: toolkit-demo R68
+@test "every earlier requirement and section R68 names has a Now line for toolkit-demo" {
+  local id
+  for id in R1 R6 R10 R20 R25 R28 R29 R31 R38 R42 R44 R47 R49 R50 R57 R59 R62 R63 R66 Q3 \
+    Assumptions "Interfaces and messages" "Scene nodes" "Tree rules" Tokens Limits \
+    Decorations Damage "Startup file" "Window record" Messages; do
+    spec_part docs/specs/scene-workers/spec.md "${id}" | tr '\n' ' ' | grep -qE 'Now:.*toolkit-demo'
+  done
+  for id in R9 R12 R14 R19 R26 R34 "Interfaces and messages"; do
+    spec_part docs/specs/seat-helper-split/spec.md "${id}" | tr '\n' ' ' | grep -qE 'Now:.*toolkit-demo'
+  done
+  for id in R16 R42 R43 "Theme file" "The scene" Damage "Frame times" "Smoke test"; do
+    spec_part docs/specs/display-core/spec.md "${id}" | tr '\n' ' ' | grep -qE 'Now:.*toolkit-demo'
+  done
 }

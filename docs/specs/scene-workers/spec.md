@@ -202,7 +202,8 @@ the developer through `make run` and `make smoke-test`.
   start that fails gives its errno, and a failure in the new process before
   it runs the program gives `ok`, then `ended` with exit status 127, as in
   R9. It starts no other program.
-  Now: seat-helper-split R9 to R13.
+  Now: seat-helper-split R9 to R13; toolkit-demo R6 (`start-app` also starts
+  the demo, by its `program`).
 - **R11:** For `signal`, naming a pid that this connection started and the
   helper hasn't yet reported ended, and `SIGTERM` or `SIGKILL`, the helper
   sends that signal to that process and replies `ok`. Another pid gives
@@ -288,7 +289,9 @@ the developer through `make run` and `make smoke-test`.
   seconds after it was started. A missing file starts none. An invalid one
   prints its message and starts none. An error reply prints
   `cannot start the test client`.
-  Now: seat-helper-split R9.
+  Now: seat-helper-split R9; toolkit-demo R5 (the file's `app` node starts the
+  demo the same way, and an error reply for it prints `cannot start the
+  demo`).
 
 ### Scene worker
 
@@ -328,6 +331,8 @@ the developer through `make run` and `make smoke-test`.
   that creates a window and `window-gone` at the one that destroys it.
 - **R25:** The worker resolves each colour, radius and font property as
   [Tokens](#tokens) says, against the theme and variant the core last sent.
+  Now: toolkit-demo R60 (a role may also name a duration, and the worker
+  resolves a font with the theme's `fallback` files).
 - **R26:** The worker draws each window's committed tree through the
   renderer interface (display-core R26) into a sealed buffer it shares with
   the core, at the core's scale, opaque, filling the window with
@@ -491,6 +496,9 @@ the developer through `make run` and `make smoke-test`.
   connects to the app socket, agrees a version (R23), creates window 1
   with that title, adds [Test client window](#test-client-window)'s nodes
   and commits them in one transaction.
+  Now: toolkit-demo R9 (the test client speaks version 2 of the interface,
+  makes its window with `resizable` false and a root of `direction` `none`,
+  and answers `ping`).
 - **R50:** On `clicked` in its button region it adds 1 to its count and
   commits the new count text and the button's fill together; on a `key`
   press whose text is printable (display-core R23's rule) it appends the
@@ -547,6 +555,8 @@ the developer through `make run` and `make smoke-test`.
   `src/org.solibre.display/startup.kdl`, as display-core R57 holds
   `display.kdl`; filesystem-hierarchy's R18 and R20 list it, each with a
   change log row naming this spec's R57.
+  Now: toolkit-demo R5 (the shipped startup file's only node is `app
+  "org.solibre.demo"`).
 - **R58:** A no-change build runs no step of the generator, the worker, the
   test client, the helper or the core. Editing a schema regenerates its
   outputs and recompiles only what includes them; editing the worker
@@ -578,6 +588,7 @@ the developer through `make run` and `make smoke-test`.
 - **R62:** The README says `make run` shows the test client's window over
   the card, and its layout section names `src/org.solibre.display/protocol/`
   and `tools/protogen/`.
+  Now: toolkit-demo R64 (the README says `make run` shows the demo).
 - **R63:** `make run` ends showing the test client's window, titled
   `Solibre`, with its decorations, over the card, with a cursor that
   follows the host pointer (display-core R40); clicking its button counts,
@@ -586,6 +597,9 @@ the developer through `make run` and `make smoke-test`.
   first boot's `window click`, `key routing` and `window close` rows check
   the click, the typing and the close, for the same test client under the
   titles `One` and `Two`.
+  Now: toolkit-demo R63 (`make run` ends showing the demo's window over the
+  card, with every behaviour of toolkit-demo's R11 to R58 but R39 and its R72
+  to R75).
 
 ### Testing
 
@@ -861,6 +875,9 @@ bytes), with no other argument, property, children or annotation; at most
 `display-core: <file>: <problem>`, `<problem>` being the parser's message
 or `invalid startup file`.
 
+Now: toolkit-demo R5 (the file also takes `app "org.solibre.demo"`, once,
+counted in the 8).
+
 ### Window record
 
 `core/windows` is replaced (a new file, then a rename) within 1 second of
@@ -880,7 +897,8 @@ from the helper (after a crash, until the new worker's `ok`).
 bytes in the title, and the C1 controls U+0080 to U+009F, are written as
 gui-toolchain's escaping, each byte as `\xNN`.
 
-Now: seat-helper-split R9 (a pid from the process helper).
+Now: seat-helper-split R9 (a pid from the process helper); toolkit-demo R48
+(the state `not-responding`).
 
 ### Test client window
 
@@ -927,7 +945,9 @@ New lines; each prints to the kernel log, as display-core's do.
 | helper | `seat-helper: display processes remain after 5 seconds` | carries on (R13) |
 | init | `init: display processes remain after 5 seconds` | carries on |
 
-Now: seat-helper-split Messages.
+Now: seat-helper-split Messages; toolkit-demo Messages (the core also prints
+`display-core: cannot start the demo: <strerror>` and the two lines of an app
+that is, or is no longer, not responding).
 
 ### Reference cases
 
@@ -1243,3 +1263,4 @@ None.
 | 2026-11-26 | R38 | R38 gains a `Now: toolkit-demo R20` line: a control is hovered only while no press that began elsewhere holds the pointer. | toolkit-demo R68 (build batch 5, entry 5.1). |
 | 2026-11-26 | R66 | R66 gains a `Now: toolkit-demo R71` line: the second boot's window on top is the demo's, whose `Count` button `frame time` clicks, and the demo's rows follow. | toolkit-demo R68 (build batch 7, entry 7.3). |
 | 2026-11-26 | Q3 | Q3 gains a `Now: toolkit-demo Q3, Q4` line: the second boot's limits hold with the demo on screen, and `worker frame times` checks the worker's frames after the demo's rows. | toolkit-demo R68 (build batch 7, entry 7.5). |
+| 2026-11-26 | R10, R20, R25, R49, R57, R62, R63, Startup file, Window record, Messages | These gain `Now: toolkit-demo` lines: `start-app` and the startup file also start the demo; roles name durations and fonts their fallbacks; the test client on version 2; the shipped startup file, the README and `make run` show the demo; the window record's state `not-responding`. | toolkit-demo R68 (build batch 7, entry 7.8). |

@@ -17,9 +17,11 @@ kernel, the initramfs, the edition image and the disk image inside Docker, and
 boots `build/solibre.img` under UEFI (OVMF, systemd-boot) in a native QEMU
 window. Kernel messages also stream to the terminal over serial.
 The window shows the display's themed scene (a card with a text field and a
-Dark/Light button) with the test client's window, `Solibre`, over it: a title
-bar with a close button that closes it, a button that counts clicks and a
-field that shows what you type. The cursor follows the host pointer, which QEMU
+Dark/Light button) with the demo's window, `Demo`, over it: a title bar with a
+close button that closes it, a heading, a paragraph, two fields, a button that
+counts clicks, a button that freezes the demo for 10 seconds (its window is
+then marked not responding but still works), a progress bar and a list of 1,000
+rows. You can resize the window. The cursor follows the host pointer, which QEMU
 hides while the window is focused, and you get a Bash prompt on the serial
 terminal as
 the administrator (uid 0), with the toybox commands. On the serial terminal
@@ -212,8 +214,10 @@ every checkout.
   holds the edges the services share.
 - `src/org.solibre.toolkit/` is the app toolkit (C++23, namespace
   `solibre::toolkit`) that builds windows and widgets on the app interface, and
-  `src/org.solibre.demo/` is the demo app built on it; both are being built
-  (the toolkit-demo spec in `docs/specs/toolkit-demo/`).
+  `src/org.solibre.demo/` is the demo app built on it, which the display starts
+  at boot; their usage docs are in `src/org.solibre.toolkit/docs/`,
+  `src/org.solibre.demo/docs/` and `src/org.solibre.display/docs/` (the
+  toolkit-demo spec in `docs/specs/toolkit-demo/`).
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,
