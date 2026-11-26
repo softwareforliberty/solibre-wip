@@ -1,4 +1,5 @@
-// Covers: toolkit-demo R21, R50, scene-workers R29
+// Covers: toolkit-demo R20, R21, R22, R23, R25, R26, R50, scene-workers R29,
+// R38
 //
 // Pointer events against the frame that is shown: the region or button under
 // the point (the last in tree order, each box as drawn with its offsets and
@@ -8,6 +9,8 @@
 #include "core/interaction.h"
 
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -17,9 +20,11 @@
 #include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
 #include "core/frame.h"
+#include "core/keysyms.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "core/text_layout.h"
+#include "core/tokens.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -32,6 +37,8 @@ namespace {
 using solibre::display::Effects;
 using solibre::display::FrameInputs;
 using solibre::display::Interaction;
+using solibre::display::KeyInput;
+using solibre::display::NodeState;
 using solibre::display::ResolvedFrame;
 using solibre::display::SceneTrees;
 using solibre::display::TextLayouter;
@@ -47,8 +54,10 @@ namespace worker = solibre::display::protocol::worker;
 
 // Window 1 (200 by 100) with region 5 at (10, 10) of 50 by 50, region 6 at
 // (40, 40) of 50 by 50 over it, a box 7 at (100, 10) holding region 8 at
-// (5, 5) of 20 by 20, an enabled button 9 at (100, 60) of 40 by 20, and a
-// clipping box 11 at (150, 10) of 20 by 20 holding region 12 of 100 by 100.
+// (5, 5) of 20 by 20, an enabled button 9 at (100, 60) of 40 by 20, a
+// clipping box 11 at (150, 10) of 20 by 20 holding region 12 of 100 by 100, an
+// enabled field 13 at (10, 70) of 60 by 20, a disabled field 14 at (150, 60) of
+// 40 by 20 and an enabled button 15 at (170, 40) of 20 by 15.
 class Fixture {
  public:
   Fixture()
@@ -61,6 +70,9 @@ class Fixture {
     SetButton(9, true);
     Box(11, 150, 10, 20, 20, true);
     AddRegion(12, 11, 0, 0, 100, 100);
+    SetField(13, 10, 70, 60, 20, true);
+    SetField(14, 150, 60, 40, 20, false);
+    SetButtonAt(15, 170, 40, 20, 15, true);
     (void)trees_.Commit();
   }
 
@@ -89,6 +101,40 @@ class Fixture {
     button.item.y = 60;
     button.item.width = 40;
     button.item.height = 20;
+    button.enabled = enabled;
+    Add(button);
+  }
+
+  void SetField(std::uint32_t node, int x, int y, int w, int h, bool enabled) {
+    if (!added_.contains(node)) {
+      Add(app::NodeAdd{1, node, 0, app::NodeKind::kField, 0, 0});
+      added_.insert(node);
+    }
+    app::SetField field;
+    field.window = 1;
+    field.node = node;
+    field.item.x = x;
+    field.item.y = y;
+    field.item.width = w;
+    field.item.height = h;
+    field.max_length = 20;
+    field.enabled = enabled;
+    Add(field);
+  }
+
+  void SetButtonAt(std::uint32_t node, int x, int y, int w, int h,
+                   bool enabled) {
+    if (!added_.contains(node)) {
+      Add(app::NodeAdd{1, node, 0, app::NodeKind::kButton, 0, 0});
+      added_.insert(node);
+    }
+    app::SetButton button;
+    button.window = 1;
+    button.node = node;
+    button.item.x = x;
+    button.item.y = y;
+    button.item.width = w;
+    button.item.height = h;
     button.enabled = enabled;
     Add(button);
   }
@@ -383,6 +429,438 @@ void TestTheHoverFollowsThePointerOverRegionsAndButtons() {
   Expect(!interaction.Hovered().has_value());
 }
 
+using solibre::display::ControlStates;
+namespace keys = solibre::display::keysym;
+
+KeyInput Key(std::uint32_t keysym, bool pressed = true) {
+  return {keysym, "", pressed};
+}
+
+// Whether the tree says each node is there and enabled, but those named.
+std::function<NodeState(std::uint32_t)> Says(std::uint32_t node,
+                                             NodeState state) {
+  return [node, state](std::uint32_t id) {
+    return id == node ? state : NodeState::kEnabled;
+  };
+}
+
+bool Same(const ControlStates &a, const ControlStates &b) {
+  return a.disabled == b.disabled && a.pressed == b.pressed &&
+         a.hover == b.hover && a.focus == b.focus;
+}
+
+// Gives the window keyboard focus, which takes the first field (13).
+void Gain(Interaction &interaction, const ResolvedFrame &frame) {
+  (void)interaction.OnFocus(true, frame);
+}
+
+void TestAControlHasNoStatesUntilTheyHold() {
+  const Interaction interaction(1);
+  Expect(Same(interaction.States(9), ControlStates{}));
+}
+
+void TestAPressedButtonIsPressedWhileThePointerIsOverIt() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 110, 70), frame);
+  Expect(interaction.States(9).pressed);
+  const Effects off =
+      interaction.OnPointer(At(worker::PointerKind::kMotion, 150, 95), frame);
+  Expect(off.redraw);
+  Expect(!interaction.States(9).pressed);
+  Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 111, 71), frame)
+             .redraw);
+  Expect(interaction.States(9).pressed);
+  (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 111, 71),
+                              frame);
+  Expect(!interaction.States(9).pressed);
+}
+
+void TestAPressRedrawsAndSoDoesItsRelease() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(interaction.OnPointer(At(worker::PointerKind::kPress, 110, 70), frame)
+             .redraw);
+  Expect(
+      interaction.OnPointer(At(worker::PointerKind::kRelease, 110, 70), frame)
+          .redraw);
+}
+
+void TestTheHoverStateIsTheControlUnderThePointer() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 110, 70), frame);
+  Expect(interaction.States(9).hover);
+  Expect(!interaction.States(13).hover);
+  (void)interaction.OnPointer(At(worker::PointerKind::kLeave, 110, 70), frame);
+  Expect(!interaction.States(9).hover);
+}
+
+void TestWhileAPressHoldsNoOtherControlIsHovered() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 110, 70), frame);
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 20, 80), frame);
+  Expect(!interaction.States(13).hover);
+  Expect(!interaction.States(9).hover);
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 111, 70), frame);
+  Expect(interaction.States(9).hover);
+}
+
+void TestADisabledButtonIsHoveredButTakesNoPress() {
+  Fixture fixture;
+  fixture.SetButton(9, false);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 110, 70), frame);
+  Expect(interaction.States(9).hover);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 110, 70), frame);
+  Expect(!interaction.States(9).pressed);
+}
+
+void TestRetainDropsAPressWhoseControlIsRemovedOrDisabled() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction disabled(1);
+  (void)disabled.OnPointer(At(worker::PointerKind::kPress, 110, 70), frame);
+  disabled.Retain(Says(9, NodeState::kDisabled));
+  Expect(!disabled.States(9).pressed);
+  Expect(disabled.OnPointer(At(worker::PointerKind::kRelease, 110, 70), frame)
+             .events.empty());
+  Interaction gone(1);
+  (void)gone.OnPointer(At(worker::PointerKind::kMotion, 110, 70), frame);
+  gone.Retain(Says(9, NodeState::kGone));
+  Expect(!gone.Hovered().has_value());
+}
+
+void TestRetainKeepsWhatIsStillThere() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 110, 70), frame);
+  interaction.Retain(Says(5, NodeState::kGone));
+  Expect(interaction.States(9).pressed);
+}
+
+void TestAPressOnAnEnabledFieldFocusesItAndOneOnAButtonDoesNot() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(!interaction.Focused().has_value());
+  const Effects focused =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 20, 80), frame);
+  Expect(focused.events.empty());
+  Expect(focused.redraw);
+  Expect(interaction.Focused() == 13);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 110, 70), frame);
+  Expect(interaction.Focused() == 13);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 150, 95), frame);
+  Expect(interaction.Focused() == 13);
+}
+
+void TestAPressOnADisabledFieldTakesNoFocus() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 160, 70), frame);
+  Expect(!interaction.Focused().has_value());
+}
+
+void TestTheFocusStateNeedsKeyboardFocusInTheWindow() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 20, 80), frame);
+  Expect(!interaction.States(13).focus);
+  (void)interaction.OnFocus(true, frame);
+  Expect(interaction.States(13).focus);
+  Expect(!interaction.States(9).focus);
+  (void)interaction.OnFocus(false, frame);
+  Expect(!interaction.States(13).focus);
+  Expect(interaction.Focused() == 13);
+}
+
+void TestTabMovesTheFocusInTreeOrderAndWraps() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  const Effects first = interaction.OnKey(Key(keys::kTab), frame);
+  Expect(first.taken);
+  Expect(first.redraw);
+  Expect(interaction.Focused() == 9);
+  (void)interaction.OnKey(Key(keys::kTab, false), frame);
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  Expect(interaction.Focused() == 13);
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  Expect(interaction.Focused() == 15);
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  Expect(interaction.Focused() == 9);
+}
+
+void TestShiftTabAndIsoLeftTabMoveTheFocusBackAndWrap() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
+  Expect(interaction.OnKey(Key(keys::kTab), frame).taken);
+  Expect(interaction.Focused() == 15);
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  Expect(interaction.Focused() == 13);
+  (void)interaction.OnKey(Key(keys::kShiftLeft, false), frame);
+  Expect(interaction.OnKey(Key(keys::kIsoLeftTab), frame).taken);
+  Expect(interaction.Focused() == 9);
+}
+
+void TestEitherShiftKeyAndOnlyWhileHeldMakesTabGoBack() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnKey(Key(keys::kShiftRight), frame);
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  Expect(interaction.Focused() == 15);
+  (void)interaction.OnKey(Key(keys::kShiftRight, false), frame);
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  Expect(interaction.Focused() == 9);
+}
+
+void TestLosingKeyboardFocusClearsTheModifiers() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
+  (void)interaction.OnFocus(true, frame);
+  (void)interaction.OnFocus(false, frame);
+  (void)interaction.OnFocus(true, frame);
+  const std::optional<std::uint32_t> was = interaction.Focused();
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  Expect(was == 13);
+  Expect(interaction.Focused() == 15);
+}
+
+void TestTabIsLeftToTheAppWhenNothingIsFocusable() {
+  Fixture fixture;
+  fixture.SetButton(9, false);
+  fixture.SetField(13, 10, 70, 60, 20, false);
+  fixture.SetButtonAt(15, 170, 40, 20, 15, false);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  const Effects effects = interaction.OnKey(Key(keys::kTab), frame);
+  Expect(!effects.taken);
+  Expect(!interaction.Focused().has_value());
+  Expect(!interaction.OnKey(Key(keys::kTab, false), frame).taken);
+}
+
+void TestTheModifierKeysAndOtherKeysGoToTheApp() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(!interaction.OnKey(Key(keys::kShiftLeft), frame).taken);
+  Expect(!interaction.OnKey(Key(keys::kControlRight), frame).taken);
+  Expect(!interaction.OnKey(Key(0xffbe), frame).taken);
+  Expect(!interaction.OnKey(Key(0xffbe, false), frame).taken);
+}
+
+void TestTheReleaseOfATakenKeyIsTakenAndOnlyOnce() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  Expect(interaction.OnKey(Key(keys::kTab, false), frame).taken);
+  Expect(!interaction.OnKey(Key(keys::kTab, false), frame).taken);
+}
+
+void TestTheFirstFieldTakesTheFocusWhenTheWindowFirstGainsKeyboardFocus() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  const Effects gained = interaction.OnFocus(true, frame);
+  Expect(gained.redraw);
+  Expect(interaction.Focused() == 13);
+  Expect(interaction.KeyboardFocus());
+  // Later, the focus is where it was left.
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  (void)interaction.OnFocus(false, frame);
+  (void)interaction.OnFocus(true, frame);
+  Expect(interaction.Focused() == 15);
+}
+
+void TestAWindowWithNoFieldGainsKeyboardFocusWithNoFocusedControl() {
+  Fixture fixture;
+  fixture.SetField(13, 10, 70, 60, 20, false);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnFocus(true, frame);
+  Expect(!interaction.Focused().has_value());
+}
+
+void TestAFirstFocusWaitsForTheFirstFrame() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  const ResolvedFrame none;
+  Interaction interaction(1);
+  (void)interaction.OnFocus(true, none);
+  Expect(!interaction.Focused().has_value());
+  Expect(interaction.OnFrame(frame).redraw);
+  Expect(interaction.Focused() == 13);
+  Expect(!interaction.OnFrame(frame).redraw);
+}
+
+void TestARemovedOrDisabledFocusLeavesNoFocusUntilTabOrAPress() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction removed(1);
+  (void)removed.OnKey(Key(keys::kTab), frame);
+  removed.Retain(Says(9, NodeState::kGone));
+  Expect(!removed.Focused().has_value());
+  (void)removed.OnKey(Key(keys::kTab), frame);
+  Expect(removed.Focused() == 9);
+  Interaction disabled(1);
+  (void)disabled.OnKey(Key(keys::kTab), frame);
+  disabled.Retain(Says(9, NodeState::kDisabled));
+  Expect(!disabled.Focused().has_value());
+}
+
+// The events of a key as `region:kind` pairs.
+Wanted KeyPairs(const Effects &effects) { return Pairs(effects); }
+
+// A window whose focus is button 9, by Tab.
+void FocusTheButton(Interaction &interaction, const ResolvedFrame &frame) {
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  (void)interaction.OnKey(Key(keys::kTab, false), frame);
+  Expect(interaction.Focused() == 9);
+}
+
+void TestSpaceOnAFocusedButtonPressesItUntilTheKeyIsReleased() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  FocusTheButton(interaction, frame);
+  const Effects down = interaction.OnKey(Key(keys::kSpace), frame);
+  Expect(down.taken);
+  Expect(KeyPairs(down) == Wanted{{9, RegionKind::kPressed}});
+  Expect(interaction.States(9).pressed);
+  const Effects up = interaction.OnKey(Key(keys::kSpace, false), frame);
+  Expect(up.taken);
+  Expect(KeyPairs(up) ==
+         Wanted{{9, RegionKind::kReleased}, {9, RegionKind::kClicked}});
+  Expect(!interaction.States(9).pressed);
+}
+
+void TestEnterAndKeypadEnterPressAFocusedButtonToo() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  FocusTheButton(interaction, frame);
+  for (const std::uint32_t key : {keys::kReturn, keys::kKeypadEnter}) {
+    Expect(KeyPairs(interaction.OnKey(Key(key), frame)) ==
+           Wanted{{9, RegionKind::kPressed}});
+    Expect(KeyPairs(interaction.OnKey(Key(key, false), frame)) ==
+           Wanted{{9, RegionKind::kReleased}, {9, RegionKind::kClicked}});
+  }
+}
+
+void TestAHeldKeysRepeatIsTakenAndPressesNothingMore() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  FocusTheButton(interaction, frame);
+  (void)interaction.OnKey(Key(keys::kSpace), frame);
+  const Effects repeat = interaction.OnKey(Key(keys::kSpace), frame);
+  Expect(repeat.taken);
+  Expect(repeat.events.empty());
+}
+
+void TestSpaceWithNoFocusedButtonGoesToTheApp() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(!interaction.OnKey(Key(keys::kSpace), frame).taken);
+  Expect(!interaction.OnKey(Key(keys::kSpace, false), frame).taken);
+  Expect(!interaction.OnKey(Key(keys::kReturn), frame).taken);
+}
+
+void TestTheFocusLeavingBeforeTheReleaseEndsThePressWithNoClick() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  FocusTheButton(interaction, frame);
+  (void)interaction.OnKey(Key(keys::kSpace), frame);
+  const Effects moved = interaction.OnKey(Key(keys::kTab), frame);
+  Expect(KeyPairs(moved) == Wanted{{9, RegionKind::kReleased}});
+  Expect(!interaction.States(9).pressed);
+  const Effects up = interaction.OnKey(Key(keys::kSpace, false), frame);
+  Expect(up.taken);
+  Expect(up.events.empty());
+}
+
+void TestAPressOnAFieldMovesTheFocusAndEndsAKeyPressToo() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  FocusTheButton(interaction, frame);
+  (void)interaction.OnKey(Key(keys::kSpace), frame);
+  Expect(KeyPairs(interaction.OnPointer(At(worker::PointerKind::kPress, 20, 80),
+                                        frame)) ==
+         Wanted{{9, RegionKind::kReleased}});
+}
+
+void TestLosingKeyboardFocusBeforeTheReleaseEndsThePressWithNoClick() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  FocusTheButton(interaction, frame);
+  (void)interaction.OnKey(Key(keys::kSpace), frame);
+  const Effects lost = interaction.OnFocus(false, frame);
+  Expect(KeyPairs(lost) == Wanted{{9, RegionKind::kReleased}});
+  Expect(interaction.OnKey(Key(keys::kSpace, false), frame).events.empty());
+}
+
+void TestARemovedOrDisabledButtonSendsNothingMoreForAKeyPress() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  for (const NodeState state : {NodeState::kGone, NodeState::kDisabled}) {
+    Interaction interaction(1);
+    FocusTheButton(interaction, frame);
+    (void)interaction.OnKey(Key(keys::kSpace), frame);
+    interaction.Retain(Says(9, state));
+    const Effects up = interaction.OnKey(Key(keys::kSpace, false), frame);
+    Expect(up.taken);
+    Expect(up.events.empty());
+  }
+}
+
+void TestEnterOnAFocusedFieldSubmitsItAndTakesTheKey() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Gain(interaction, frame);
+  const Effects down = interaction.OnKey(Key(keys::kReturn), frame);
+  Expect(down.taken);
+  Expect(down.events.empty());
+  Expect(down.submitted.size() == 1);
+  Expect(down.submitted.at(0).window == 1);
+  Expect(down.submitted.at(0).node == 13);
+  const Effects up = interaction.OnKey(Key(keys::kReturn, false), frame);
+  Expect(up.taken);
+  Expect(up.submitted.empty());
+}
+
+void TestOtherKeysOnAFocusedFieldOrButtonGoToTheApp() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Gain(interaction, frame);
+  Expect(!interaction.OnKey(Key(0xffbe), frame).taken);
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  Expect(interaction.Focused() == 9);
+  Expect(!interaction.OnKey(Key(0xffbe), frame).taken);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -401,5 +879,37 @@ int main() {
   TestAPressWhoseButtonIsRemovedOrDisabledFirstSendsNothingMore();
   TestAnOffsetMovesWhereARegionIsHitAndAClipLimitsIt();
   TestTheHoverFollowsThePointerOverRegionsAndButtons();
+  TestAControlHasNoStatesUntilTheyHold();
+  TestAPressedButtonIsPressedWhileThePointerIsOverIt();
+  TestAPressRedrawsAndSoDoesItsRelease();
+  TestTheHoverStateIsTheControlUnderThePointer();
+  TestWhileAPressHoldsNoOtherControlIsHovered();
+  TestADisabledButtonIsHoveredButTakesNoPress();
+  TestRetainDropsAPressWhoseControlIsRemovedOrDisabled();
+  TestRetainKeepsWhatIsStillThere();
+  TestAPressOnAnEnabledFieldFocusesItAndOneOnAButtonDoesNot();
+  TestAPressOnADisabledFieldTakesNoFocus();
+  TestTheFocusStateNeedsKeyboardFocusInTheWindow();
+  TestTabMovesTheFocusInTreeOrderAndWraps();
+  TestShiftTabAndIsoLeftTabMoveTheFocusBackAndWrap();
+  TestEitherShiftKeyAndOnlyWhileHeldMakesTabGoBack();
+  TestLosingKeyboardFocusClearsTheModifiers();
+  TestTabIsLeftToTheAppWhenNothingIsFocusable();
+  TestTheModifierKeysAndOtherKeysGoToTheApp();
+  TestTheReleaseOfATakenKeyIsTakenAndOnlyOnce();
+  TestTheFirstFieldTakesTheFocusWhenTheWindowFirstGainsKeyboardFocus();
+  TestAWindowWithNoFieldGainsKeyboardFocusWithNoFocusedControl();
+  TestAFirstFocusWaitsForTheFirstFrame();
+  TestARemovedOrDisabledFocusLeavesNoFocusUntilTabOrAPress();
+  TestSpaceOnAFocusedButtonPressesItUntilTheKeyIsReleased();
+  TestEnterAndKeypadEnterPressAFocusedButtonToo();
+  TestAHeldKeysRepeatIsTakenAndPressesNothingMore();
+  TestSpaceWithNoFocusedButtonGoesToTheApp();
+  TestTheFocusLeavingBeforeTheReleaseEndsThePressWithNoClick();
+  TestAPressOnAFieldMovesTheFocusAndEndsAKeyPressToo();
+  TestLosingKeyboardFocusBeforeTheReleaseEndsThePressWithNoClick();
+  TestARemovedOrDisabledButtonSendsNothingMoreForAKeyPress();
+  TestEnterOnAFocusedFieldSubmitsItAndTakesTheKey();
+  TestOtherKeysOnAFocusedFieldOrButtonGoToTheApp();
   return check_status();
 }

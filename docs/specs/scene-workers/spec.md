@@ -413,6 +413,9 @@ the developer through `make run` and `make smoke-test`.
   wherever the pointer is; from a press over no window, the card does
   likewise. Over no window, the
   pointer drives the card as display-core R21 and R22 say.
+  Now: toolkit-demo R20 (a control is `hover` while the pointer is over its
+  box and no press that began on another node holds the pointer, so a window
+  that took a press keeps the hover to the control pressed).
 - **R39:** A press over a window raises and focuses it; a press over no
   window leaves no window focused. Key presses and releases go only to the
   focused window's worker, as `key` with the keysym and xkbcommon's text,
@@ -1210,3 +1213,4 @@ None.
 | 2026-11-23 | R27, Damage | R27 and Damage gain `Now: toolkit-demo R11` lines: the worker's damage is the difference between the resolved frame and the last one. | toolkit-demo R68 (build batch 2, entry 2.7). |
 | 2026-11-23 | R29 | R29 gains a `Now: toolkit-demo R21` line: buttons send region events, hit tests read the frame as shown. | toolkit-demo R68 (build batch 2, entry 2.10). |
 | 2026-11-24 | R6, R31, R42, R44, Decorations, Window record, Messages | R6, R31, R42 and R44 gain `Now: toolkit-demo` lines (a full app connection keeps the newest `edited`, `rows-wanted` and `resized` and one due `ping`; no ping or mark once the app is gone; the app's not-responding mark apart from the watchdog's; the worker's ping is not the core's sync), the title bar's row of Decorations a note, the record's `state` a `not-responding` value and Messages the two app lines. | toolkit-demo R68 (build batch 4, entries 4.1 to 4.3). |
+| 2026-11-26 | R38 | R38 gains a `Now: toolkit-demo R20` line: a control is hovered only while no press that began elsewhere holds the pointer. | toolkit-demo R68 (build batch 5, entry 5.1). |

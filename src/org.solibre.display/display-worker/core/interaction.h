@@ -5,13 +5,19 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_INTERACTION_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_INTERACTION_H_
 
+#include <cstdint>
+#include <functional>
+#include <map>
 #include <optional>
+#include <set>
+#include <string_view>
 #include <vector>
 
 #include "frame.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene_tree.h"
+#include "tokens.h"
 
 namespace solibre::display {
 
@@ -21,9 +27,24 @@ namespace solibre::display {
 struct Effects {
   /// Region events for the app, in order.
   std::vector<protocol::app::Region> events;
+  /// `submitted` for the app, in order (R25).
+  std::vector<protocol::app::Submitted> submitted;
   /// Whether what is shown changed, so a frame is wanted.
   bool redraw = false;
+  /// Whether a key was taken, so it does not go to the app (R26).
+  bool taken = false;
 };
+
+/// A key press or release, as the core sends it. The worker's `key` has no
+/// keycode, so a key is told from another by its keysym.
+struct KeyInput {
+  std::uint32_t keysym = 0;
+  std::string_view text;
+  bool pressed = false;
+};
+
+/// What the tree says of a node, which `Retain` asks.
+enum class NodeState : std::uint8_t { kGone, kDisabled, kEnabled };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 class Interaction {
@@ -34,14 +55,47 @@ class Interaction {
   /// or enabled button that holds the point (the last in tree order, each box
   /// as drawn with its clips) gives `pressed`; the left release after it gives
   /// `released` to the same node and then `clicked` when the pointer is over
-  /// it, and nothing when the node is gone or disabled by then. A disabled
-  /// button takes a press and sends nothing. Motion, enter and leave move the
-  /// hover.
+  /// it, and nothing when the node is gone or disabled by then. A press on an
+  /// enabled field focuses it (R22); one on a button or on nothing leaves the
+  /// focus. A disabled control takes no press and no focus. Motion, enter and
+  /// leave move the hover.
   [[nodiscard]] Effects OnPointer(const protocol::worker::Pointer &event,
                                   const ResolvedFrame &frame);
 
+  /// A key of the window over `frame` (R23, R25, R26): Shift and Control are
+  /// tracked, Tab and Shift+Tab move the focus, Space and Enter press a
+  /// focused button until that key's release, Enter on a focused field gives
+  /// `submitted`. `taken` says whether the key, and so its repeats and its
+  /// release, is the worker's alone.
+  [[nodiscard]] Effects OnKey(const KeyInput &key, const ResolvedFrame &frame);
+
+  /// The window gained or lost keyboard focus. Losing it clears the
+  /// modifiers and ends a key's press of a button with `released` and no
+  /// `clicked`; the first time it is gained, the first field takes the focus
+  /// (R23).
+  [[nodiscard]] Effects OnFocus(bool focused, const ResolvedFrame &frame);
+
+  /// A frame was shown: a first focus that waited for one is given now.
+  [[nodiscard]] Effects OnFrame(const ResolvedFrame &frame);
+
+  /// A commit changed the tree: the hover, press, focus and key presses of a
+  /// node that is gone, and the press, focus and key presses of one that is
+  /// disabled, are dropped, with nothing sent (R21, R23, R25).
+  void Retain(const std::function<NodeState(NodeId)> &state);
+
   /// The region or button under the pointer, if any.
   [[nodiscard]] std::optional<NodeId> Hovered() const { return hovered_; }
+
+  /// The focused control, which holds the focus whether or not the window
+  /// has keyboard focus.
+  [[nodiscard]] std::optional<NodeId> Focused() const { return focus_; }
+
+  /// Whether the window has keyboard focus.
+  [[nodiscard]] bool KeyboardFocus() const { return keyboard_; }
+
+  /// A control's pressed, hover and focus states (R20); `disabled` is the
+  /// tree's, which the frame adds.
+  [[nodiscard]] ControlStates States(NodeId node) const;
 
  private:
   /// The node that takes a point in device pixels, if any.
@@ -50,10 +104,32 @@ class Interaction {
   Effects Press(const ResolvedFrame &frame, double x, double y);
   Effects Release(const ResolvedFrame &frame, double x, double y);
   Effects Hover(std::optional<NodeId> now);
+  Effects PressKey(const KeyInput &key, const ResolvedFrame &frame);
+  Effects ReleaseKey(const KeyInput &key, const ResolvedFrame &frame);
+  /// Moves the focus, ending what a key's press of the old one held.
+  void MoveFocus(std::optional<NodeId> to, const ResolvedFrame &frame,
+                 Effects &effects);
+  /// Ends every key's press of a button with `released`.
+  void EndKeyPresses(const ResolvedFrame &frame, Effects &effects);
+  void TakeFirstField(const ResolvedFrame &frame, Effects &effects);
+  void TrackModifier(const KeyInput &key);
+  [[nodiscard]] bool Shift() const;
 
   WindowId window_;
   std::optional<NodeId> hovered_;
   std::optional<NodeId> pressed_;
+  /// Whether the pointer is over the pressed node.
+  bool pressed_over_ = false;
+  std::optional<NodeId> focus_;
+  bool keyboard_ = false;
+  /// Whether the window has had keyboard focus, so its first field has had
+  /// its turn.
+  bool gained_ = false;
+  std::uint8_t modifiers_ = 0;
+  /// The buttons that Space or Enter holds pressed, by the key.
+  std::map<std::uint32_t, NodeId> key_presses_;
+  /// The keys taken at their press, whose repeats and release are taken.
+  std::set<std::uint32_t> taken_;
 };
 
 }  // namespace solibre::display

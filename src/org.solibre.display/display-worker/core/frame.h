@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -19,6 +20,7 @@
 #include "protocol/app.h"
 #include "scene_tree.h"
 #include "text_layout.h"
+#include "tokens.h"
 
 namespace solibre::display {
 
@@ -66,6 +68,12 @@ struct ResolvedNode {
   Colour placeholder;
   /// Whether a button or field is enabled (any other node is).
   bool enabled = true;
+  /// The focus ring of the focused control (R24): the device pixels it
+  /// covers, 2 units outside the box and cut to the clip; empty for a node
+  /// with none. Its colour, and the radius of its outer edge.
+  PixelRect ring;
+  Colour ring_colour;
+  double ring_radius = 0;
   /// A surface's pixels, and its size.
   SurfacePixels pixels;
   int pixel_width = 0;
@@ -84,6 +92,9 @@ struct ResolvedFrame {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// A control's pressed, hover and focus states, by its node.
+using StatesOf = std::function<ControlStates(NodeId)>;
+
 /// What a frame is resolved from.
 struct FrameInputs {
   const Tree *tree = nullptr;
@@ -92,9 +103,13 @@ struct FrameInputs {
   Variant variant = Variant::kLight;
   /// Lays the text out, at the scale the layout was made for.
   TextLayouter *text = nullptr;
-  /// What moves, at `now` (microseconds); none when nothing is told of.
-  const Animator *motion = nullptr;
+  /// What moves, at `now` (microseconds); none when nothing is told of. It
+  /// also keeps the colours of the controls' states, so that they move.
+  Animator *motion = nullptr;
   std::int64_t now = 0;
+  /// A control's pressed, hover and focus states (R20); every control is in
+  /// none when this is not given. `disabled` is the tree's.
+  const StatesOf *states = nullptr;
 };
 
 /// Resolves the frame into `frame`, which keeps its storage from the frame

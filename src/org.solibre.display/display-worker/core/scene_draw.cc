@@ -17,6 +17,9 @@ namespace {
 
 using protocol::app::NodeKind;
 
+// The ring is 2 units wide and 2 units outside the box.
+constexpr double kRingUnits = 2.0;
+
 RectF AsRect(const PixelRect &rect) {
   return {static_cast<double>(rect.x), static_cast<double>(rect.y),
           static_cast<double>(rect.width), static_cast<double>(rect.height)};
@@ -80,6 +83,16 @@ void DrawPlaceholders(DrawList &list, const ResolvedNode &node) {
   }
 }
 
+// The ring of the focused control, 2 units wide around its box (R24).
+void DrawRing(DrawList &list, const ResolvedNode &node, double scale) {
+  const double grow = kRingUnits * scale;
+  const RectF outer{node.device.x - grow, node.device.y - grow,
+                    node.device.width + 2 * grow,
+                    node.device.height + 2 * grow};
+  list.emplace_back(StrokeRoundedRect{outer, node.ring_radius, grow,
+                                      node.ring_colour, node.clip});
+}
+
 void DrawNode(DrawList &list, const ResolvedNode &node) {
   switch (node.kind) {
     case NodeKind::kText:
@@ -115,6 +128,10 @@ void DrawFrame(DrawList &list, const ResolvedFrame &frame,
   for (const ResolvedNode &node : frame.nodes) {
     if (!node.visible.Empty() && Meets(damage, node.visible)) {
       DrawNode(list, node);
+    }
+    if (!node.ring.Empty() && node.ring_colour.alpha > 0 &&
+        (Meets(damage, node.ring) || Meets(damage, node.visible))) {
+      DrawRing(list, node, frame.scale);
     }
   }
 }

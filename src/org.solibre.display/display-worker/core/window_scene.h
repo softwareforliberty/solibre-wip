@@ -43,8 +43,18 @@ class WindowScene {
   /// A pointer event of the window, against the frame shown.
   void OnPointer(const protocol::worker::Pointer &event);
 
+  /// A key of the window (R23, R25, R26). Whether it is taken, so that it
+  /// does not go to the app, nor do its repeats and its release.
+  [[nodiscard]] bool OnKey(const protocol::worker::Key &key);
+
+  /// The window gained or lost keyboard focus (R23, R25).
+  void OnFocus(bool focused);
+
   /// The messages for the app that events gave since the last call.
   [[nodiscard]] std::vector<protocol::app::Region> TakeEvents();
+
+  /// The fields that Enter submitted since the last call (R25).
+  [[nodiscard]] std::vector<protocol::app::Submitted> TakeSubmitted();
 
   /// The rows its lists want from the app, which the frames since the last
   /// call found due (R42).
@@ -107,8 +117,12 @@ class WindowScene {
   bool stale_ = true;
   /// Whether the last frame had something moving.
   bool animating_ = false;
+  /// Keeps what an event of `interaction_` asked of the scene.
+  void Apply(const Effects &effects);
+
   Interaction interaction_;
   std::vector<protocol::app::Region> events_;
+  std::vector<protocol::app::Submitted> submitted_;
   /// One tracker for each list of the tree, by the list's node.
   std::map<NodeId, RowsTracker> rows_;
   std::vector<protocol::app::RowsWanted> wanted_;

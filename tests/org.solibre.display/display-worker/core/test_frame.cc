@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R11, R14, R15, R68
+// Covers: toolkit-demo R11, R14, R15, R20, R24, R43, R68
 //
 // A window resolved into the frame that is drawn and diffed: boxes in device
 // pixels with each edge rounded to the nearest pixel, clips, opacity, offsets
@@ -12,13 +12,16 @@
 #include <cstdint>
 #include <set>
 #include <string>
+#include <utility>
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
 #include "core/layout.h"
+#include "core/motion.h"
 #include "core/scene_tree.h"
 #include "core/text_layout.h"
+#include "core/tokens.h"
 #include "drawing/colour.h"
 #include "drawing/geometry.h"
 #include "drawing/roles.h"
@@ -104,6 +107,66 @@ class Scene {
     Expect(trees_.Apply(set).has_value());
   }
 
+  // A button of the fill role "button.fill", its text role "button.text".
+  void Button(std::uint32_t node, std::uint32_t parent, int x, int y, int w,
+              int h, bool enabled = true) {
+    if (!added_.contains(node)) {
+      Add(node, parent, NodeKind::kButton);
+    }
+    app::SetButton button;
+    button.window = 1;
+    button.node = node;
+    button.item.x = x;
+    button.item.y = y;
+    button.item.width = w;
+    button.item.height = h;
+    button.container.fill = "button.fill";
+    button.container.radius = "button.radius";
+    button.enabled = enabled;
+    Expect(trees_.Apply(button).has_value());
+  }
+
+  // A field of the fill role "field.fill" and the border "field.border".
+  void Field(std::uint32_t node, std::uint32_t parent, int x, int y, int w,
+             int h, bool enabled = true) {
+    if (!added_.contains(node)) {
+      Add(node, parent, NodeKind::kField);
+    }
+    app::SetField field;
+    field.window = 1;
+    field.node = node;
+    field.item.x = x;
+    field.item.y = y;
+    field.item.width = w;
+    field.item.height = h;
+    field.container.fill = "field.fill";
+    field.container.border = "field.border";
+    field.container.border_width = 1;
+    field.max_length = 10;
+    field.enabled = enabled;
+    Expect(trees_.Apply(field).has_value());
+  }
+
+  // The states the controls are in from now on.
+  void States(solibre::display::StatesOf f) { states_ = std::move(f); }
+
+  // The committed tree resolved at `now`, its states' colours moved by the
+  // animator this scene keeps.
+  [[nodiscard]] ResolvedFrame ResolvedAt(std::int64_t now) {
+    (void)trees_.Commit();
+    const auto &tree = trees_.Committed(1)->tree;
+    layout_ = solibre::display::LayOut(
+        tree,
+        {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
+        theme_, layouter_);
+    ResolvedFrame frame;
+    solibre::display::ResolveFrame(
+        FrameInputs{&tree, &layout_, &theme_, Variant::kLight, &layouter_,
+                    &motion_, now, &states_},
+        frame);
+    return frame;
+  }
+
   [[nodiscard]] SceneTrees &Trees() { return trees_; }
   [[nodiscard]] FakeShaper &Shaper() { return shaper_; }
 
@@ -116,7 +179,9 @@ class Scene {
         {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
         theme_, layouter_);
     solibre::display::ResolveFrame(
-        FrameInputs{&tree, &layout_, &theme_, variant, &layouter_}, frame);
+        FrameInputs{&tree, &layout_, &theme_, variant, &layouter_, nullptr, 0,
+                    &states_},
+        frame);
   }
 
   [[nodiscard]] ResolvedFrame Resolved(Variant variant = Variant::kLight) {
@@ -132,6 +197,8 @@ class Scene {
   TextLayouter layouter_;
   Theme theme_;
   Layout layout_;
+  solibre::display::Animator motion_;
+  solibre::display::StatesOf states_;
   std::set<std::uint32_t> added_;
 };
 
@@ -344,6 +411,7 @@ void TestAnEmptyFieldShowsItsPlaceholderInThePlaceholderColour() {
   field.placeholder = "name";
   field.colour = "button.text";
   field.max_length = 10;
+  field.enabled = true;
   Expect(scene.Trees().Apply(field).has_value());
   const ResolvedFrame empty = scene.Resolved();
   Expect(Node(empty, 1).text != nullptr);
@@ -531,6 +599,164 @@ void TestListsNestedThirtyTwoDeepAtTheirHighestOffsetsResolveWithoutOverflow() {
   Expect(Node(frame, 32).visible.Empty());
 }
 
+using solibre::display::ColourRole;
+using solibre::display::ControlStates;
+using solibre::display::testing::SampleColour;
+
+Colour Light(ColourRole role) { return SampleColour(role, Variant::kLight); }
+
+void TestAButtonsFillFollowsItsStatesInR20sOrder() {
+  Scene scene;
+  scene.Button(1, 0, 10, 10, 40, 20);
+  scene.Text(2, 1, 0, 0, 30, 10, "ok");
+  const auto fill = [&](ControlStates states) {
+    scene.States([states](std::uint32_t id) {
+      return id == 1 ? states : ControlStates{};
+    });
+    return Node(scene.Resolved(), 1).fill;
+  };
+  Expect(fill({}) == Light(ColourRole::kButtonFill));
+  Expect(fill({false, false, true, false}) ==
+         Light(ColourRole::kButtonFillHover));
+  Expect(fill({false, true, true, false}) ==
+         Light(ColourRole::kButtonFillPressed));
+  // The theme defines no `.focus` of this role, so the focus changes nothing.
+  Expect(fill({false, false, false, true}) == Light(ColourRole::kButtonFill));
+  Expect(fill({true, true, true, true}) ==
+         Light(ColourRole::kButtonFillDisabled));
+}
+
+void TestADisabledButtonIsDisabledWithoutBeingToldSo() {
+  Scene scene;
+  scene.Button(1, 0, 10, 10, 40, 20, false);
+  scene.Text(2, 1, 0, 0, 30, 10, "ok");
+  scene.States([](std::uint32_t) { return ControlStates{}; });
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).fill == Light(ColourRole::kButtonFillDisabled));
+  Expect(Node(frame, 2).colour == Light(ColourRole::kButtonTextDisabled));
+}
+
+void TestANodeInsideAControlTakesTheControlsStates() {
+  Scene scene;
+  scene.Button(1, 0, 10, 10, 40, 20);
+  scene.Text(2, 1, 0, 0, 30, 10, "ok");
+  scene.Text(3, 0, 60, 10, 30, 10, "out");
+  scene.States([](std::uint32_t id) {
+    return id == 1 ? ControlStates{true, false, false, false} : ControlStates{};
+  });
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 2).colour == Light(ColourRole::kButtonTextDisabled));
+  // Another text, outside the button, is none of its states.
+  Expect(Node(frame, 3).colour == Light(ColourRole::kButtonText));
+}
+
+void TestARoleNestedInTwoControlsFollowsTheInnermost() {
+  Scene scene;
+  scene.Add(1, 0, NodeKind::kList);
+  app::SetList list;
+  list.window = 1;
+  list.node = 1;
+  list.item.width = 100;
+  list.item.height = 80;
+  list.rows = 2;
+  list.row_height = 40;
+  Expect(scene.Trees().Apply(list).has_value());
+  scene.Add(2, 1, NodeKind::kButton, 0);
+  scene.Button(2, 1, 0, 0, 100, 40);
+  scene.Text(3, 2, 0, 0, 30, 10, "in");
+  scene.Add(4, 1, NodeKind::kText, 1);
+  app::SetText text;
+  text.window = 1;
+  text.node = 4;
+  text.item.width = 30;
+  text.item.height = 10;
+  text.text = "row";
+  text.colour = "button.text";
+  Expect(scene.Trees().Apply(text).has_value());
+  scene.States([](std::uint32_t id) {
+    return id == 1 ? ControlStates{true, false, false, false} : ControlStates{};
+  });
+  const ResolvedFrame frame = scene.Resolved();
+  // The text of the row follows the list; the text of the button inside the
+  // list, the button.
+  Expect(Node(frame, 4).colour == Light(ColourRole::kButtonTextDisabled));
+  Expect(Node(frame, 3).colour == Light(ColourRole::kButtonText));
+}
+
+void TestAFocusedFieldTakesItsFocusBorderAndADisabledOneItsFill() {
+  Scene scene;
+  scene.Field(1, 0, 10, 10, 60, 20);
+  scene.Field(2, 0, 10, 40, 60, 20, false);
+  scene.States([](std::uint32_t id) {
+    return id == 1 ? ControlStates{false, false, false, true} : ControlStates{};
+  });
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).border == Light(ColourRole::kFieldBorderFocus));
+  Expect(Node(frame, 2).fill == Light(ColourRole::kFieldFillDisabled));
+}
+
+void TestAFocusedControlHasARingTwoUnitsOutsideInTheRingColour() {
+  Scene scene;
+  scene.Button(1, 0, 10, 10, 40, 20);
+  scene.Button(2, 0, 100, 10, 40, 20);
+  scene.States([](std::uint32_t id) {
+    return id == 1 ? ControlStates{false, false, false, true} : ControlStates{};
+  });
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Is(Node(frame, 1).ring, {8, 8, 44, 24}));
+  Expect(Node(frame, 1).ring_colour == Light(ColourRole::kFocusRing));
+  // The button's radius is 8, so the ring's is 10.
+  Expect(Node(frame, 1).ring_radius == 10);
+  Expect(Node(frame, 2).ring.Empty());
+}
+
+void TestTheRingIsTwoUnitsWideInDevicePixelsAtScaleTwoAndCutToTheClip() {
+  Scene scene(2);
+  scene.Button(1, 0, 0, 0, 40, 20);
+  scene.States(
+      [](std::uint32_t) { return ControlStates{false, false, false, true}; });
+  const ResolvedFrame frame = scene.Resolved();
+  // The window's content box cuts the ring where the button is at its edge.
+  Expect(Is(Node(frame, 1).ring, {0, 0, 84, 44}));
+  Expect(Node(frame, 1).ring_radius == 20);
+}
+
+void TestARingChangeDamagesTheRingAndNotTheWholeButton() {
+  Scene scene;
+  scene.Button(1, 0, 20, 20, 40, 20);
+  scene.States([](std::uint32_t) { return ControlStates{}; });
+  const ResolvedFrame before = scene.Resolved();
+  scene.States(
+      [](std::uint32_t) { return ControlStates{false, false, false, true}; });
+  const Region damage = Diff(before, scene.Resolved());
+  Expect(damage.Covers({18, 18, 44, 24}));
+}
+
+void TestAStateChangeMovesTheColourOverTheStateDurationEasedOut() {
+  Scene scene;
+  scene.Button(1, 0, 10, 10, 40, 20);
+  const auto hover = [](bool on) {
+    return
+        [on](std::uint32_t) { return ControlStates{false, false, on, false}; };
+  };
+  scene.States(hover(false));
+  constexpr std::int64_t kStart = 1'000'000;
+  constexpr std::int64_t kMs = 1000;
+  Expect(Node(scene.ResolvedAt(kStart), 1).fill ==
+         Light(ColourRole::kButtonFill));
+  scene.States(hover(true));
+  // The first frame after the change still shows where it was.
+  Expect(Node(scene.ResolvedAt(kStart + kMs), 1).fill ==
+         Light(ColourRole::kButtonFill));
+  const Colour from = Light(ColourRole::kButtonFill);
+  const Colour to = Light(ColourRole::kButtonFillHover);
+  const Colour half = Node(scene.ResolvedAt(kStart + kMs + 60 * kMs), 1).fill;
+  Expect(half ==
+         solibre::display::Mix(
+             from, to, solibre::display::Ease(app::Easing::kEaseOut, 0.5)));
+  Expect(Node(scene.ResolvedAt(kStart + kMs + 120 * kMs), 1).fill == to);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -559,5 +785,14 @@ int main() {
   TestANewVariantDamagesTheWholeBuffer();
   TestAChangeUnderAClipIsDamagedOnlyWhereItShows();
   TestListsNestedThirtyTwoDeepAtTheirHighestOffsetsResolveWithoutOverflow();
+  TestAButtonsFillFollowsItsStatesInR20sOrder();
+  TestADisabledButtonIsDisabledWithoutBeingToldSo();
+  TestANodeInsideAControlTakesTheControlsStates();
+  TestARoleNestedInTwoControlsFollowsTheInnermost();
+  TestAFocusedFieldTakesItsFocusBorderAndADisabledOneItsFill();
+  TestAFocusedControlHasARingTwoUnitsOutsideInTheRingColour();
+  TestTheRingIsTwoUnitsWideInDevicePixelsAtScaleTwoAndCutToTheClip();
+  TestARingChangeDamagesTheRingAndNotTheWholeButton();
+  TestAStateChangeMovesTheColourOverTheStateDurationEasedOut();
   return check_status();
 }

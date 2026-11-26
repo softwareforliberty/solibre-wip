@@ -123,11 +123,7 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
     return;
   }
   found->second.scene.OnPointer(pointer);
-  for (const app::Region &event : found->second.scene.TakeEvents()) {
-    if (!app_gone_) {
-      ToApp(event);
-    }
-  }
+  SendSceneEvents(found->second.scene);
   Flush();
 }
 
@@ -185,13 +181,39 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
   return {};
 }
 
+void Worker::SendSceneEvents(WindowScene &scene) {
+  for (const app::Region &event : scene.TakeEvents()) {
+    if (!app_gone_) {
+      ToApp(event);
+    }
+  }
+  for (const app::Submitted &submitted : scene.TakeSubmitted()) {
+    if (!app_gone_) {
+      ToApp(submitted);
+    }
+  }
+}
+
 void Worker::OnKey(const worker::Key &key) {
-  if (!app_gone_) {
+  const auto found = shown_.find(key.window);
+  bool taken = false;
+  if (found != shown_.end()) {
+    taken = found->second.scene.OnKey(key);
+    SendSceneEvents(found->second.scene);
+    Flush();
+  }
+  if (!taken && !app_gone_) {
     ToApp(app::Key{key.window, key.keysym, key.text, key.pressed});
   }
 }
 
 void Worker::OnFocus(const worker::Focus &focus) {
+  const auto found = shown_.find(focus.window);
+  if (found != shown_.end()) {
+    found->second.scene.OnFocus(focus.focused);
+    SendSceneEvents(found->second.scene);
+    Flush();
+  }
   if (!app_gone_) {
     ToApp(app::Focus{focus.window, focus.focused});
   }

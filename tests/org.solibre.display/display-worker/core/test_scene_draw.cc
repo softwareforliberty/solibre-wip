@@ -1,4 +1,4 @@
-// Covers: scene-workers R25, R26, R36, toolkit-demo R14, R15
+// Covers: scene-workers R25, R26, R36, toolkit-demo R14, R15, R24
 //
 // A window's resolved frame as a draw list: the background, each kind of
 // node, the order they draw in, the clips of boxes that clip, and only the
@@ -45,6 +45,7 @@ using solibre::display::FrameInputs;
 using solibre::display::PixelRect;
 using solibre::display::Region;
 using solibre::display::ResolvedFrame;
+using solibre::display::ResolvedNode;
 using solibre::display::SceneTrees;
 using solibre::display::StrokeRoundedRect;
 using solibre::display::TextLayouter;
@@ -518,6 +519,63 @@ void TestAListDrawsAPlaceholderForEachShownRowItDoesNotHold() {
   Expect(At<FillRoundedRect>(drawn, 3).rect.y == 40);
 }
 
+// A frame of a 100 by 80 window holding a button at (20, 20) of 40 by 20 that
+// has a ring.
+ResolvedFrame FrameWithARing(double scale) {
+  ResolvedFrame frame;
+  frame.scale = scale;
+  frame.content = {0, 0, static_cast<int>(100 * scale),
+                   static_cast<int>(80 * scale)};
+  ResolvedNode button;
+  button.id = 1;
+  button.kind = NodeKind::kButton;
+  button.device = {static_cast<int>(20 * scale), static_cast<int>(20 * scale),
+                   static_cast<int>(40 * scale), static_cast<int>(20 * scale)};
+  button.clip = frame.content;
+  button.visible = button.device;
+  button.fill = LightToken(3);
+  button.radius = 8 * scale;
+  button.ring = {static_cast<int>(18 * scale), static_cast<int>(18 * scale),
+                 static_cast<int>(44 * scale), static_cast<int>(24 * scale)};
+  button.ring_colour = LightToken(7);
+  button.ring_radius = 10 * scale;
+  frame.nodes = {button};
+  return frame;
+}
+
+void TestAFocusRingIsAStrokeTwoUnitsWideOutsideTheBoxDrawnAfterIt() {
+  const ResolvedFrame frame = FrameWithARing(2);
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+  Expect(list.size() == 3);
+  Expect(At<FillRoundedRect>(list, 1).colour == LightToken(3));
+  const auto &ring = At<StrokeRoundedRect>(list, 2);
+  Expect(ring.rect.x == 36 && ring.rect.y == 36);
+  Expect(ring.rect.width == 88 && ring.rect.height == 48);
+  Expect(ring.width == 4);
+  Expect(ring.radius == 20);
+  Expect(ring.colour == LightToken(7));
+  Expect(ring.clip == frame.content);
+}
+
+void TestARingOutsideTheBoxIsDrawnWhenOnlyItMeetsTheDamage() {
+  const ResolvedFrame frame = FrameWithARing(1);
+  DrawList list;
+  // The damage is the strip of the ring above the box.
+  DrawFrame(list, frame, Region(PixelRect{18, 18, 44, 2}));
+  Expect(list.size() == 2);
+  Expect(At<FillRect>(list, 0).rect.width == 100);
+  Expect(At<StrokeRoundedRect>(list, 1).colour == LightToken(7));
+}
+
+void TestANodeWithNoRingDrawsNoStroke() {
+  ResolvedFrame frame = FrameWithARing(1);
+  frame.nodes.at(0).ring = {};
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+  Expect(list.size() == 2);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -546,5 +604,8 @@ int main() {
   TestTheRootsBoundsAreTheBuffer();
   TestTheDeviceBoundsOfABoxAreItsScaledBoxRoundedOut();
   TestOnlyTheNodesThatMeetTheDamageAreDrawn();
+  TestAFocusRingIsAStrokeTwoUnitsWideOutsideTheBoxDrawnAfterIt();
+  TestARingOutsideTheBoxIsDrawnWhenOnlyItMeetsTheDamage();
+  TestANodeWithNoRingDrawsNoStroke();
   return check_status();
 }

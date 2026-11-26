@@ -14,6 +14,7 @@
 #include "drawing/colour.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
+#include "focus.h"
 #include "layout.h"
 #include "protocol/app.h"
 #include "rows.h"
@@ -82,6 +83,29 @@ bool AlwaysClips(const Node &node) {
          node.kind == NodeKind::kField;
 }
 
+// Whether the node is a control, whose states its colours and its contents'
+// follow (R20).
+bool IsControl(const Node &node) {
+  return node.kind == NodeKind::kButton || node.kind == NodeKind::kField ||
+         node.kind == NodeKind::kList;
+}
+
+// How a node's colours follow the innermost control it is or lies inside:
+// that control's states, and whether they move over `motion.state` (a list's
+// rows are too many to keep a track for each).
+struct Look {
+  ControlStates states;
+  bool moves = false;
+};
+
+// The slots of a node's colours that follow its control's states.
+constexpr int kFillSlot = 0;
+constexpr int kBorderSlot = 1;
+constexpr int kColourSlot = 2;
+
+// The ring is 2 units outside the box and 2 units wide (R24).
+constexpr double kRingUnits = 2.0;
+
 bool IsFrame(NodeId id, const Node &node) {
   return id == 0 || node.kind == NodeKind::kScroll ||
          node.kind == NodeKind::kList;
@@ -92,7 +116,10 @@ bool IsFrame(NodeId id, const Node &node) {
 class Resolver {
  public:
   explicit Resolver(const FrameInputs &inputs)
-      : inputs_(&inputs), scale_(inputs.text->Scale()) {}
+      : inputs_(&inputs),
+        scale_(inputs.text->Scale()),
+        state_ms_(ResolveDuration(*inputs.theme,
+                                  scene::Quantity{"motion.state", 0})) {}
 
   void Run(ResolvedFrame &frame) {
     const std::vector<Placement> &entries = inputs_->layout->Entries();
@@ -103,16 +130,22 @@ class Resolver {
     background.alpha = kOpaque;
     frame.background = background;
     frame.nodes.resize(entries.size());
+    looks_.assign(entries.size(), Look{});
     for (std::size_t i = 0; i < entries.size(); ++i) {
       frame.nodes.at(i) = ResolvedNode{};
-      ResolveOne(entries.at(i), frame, frame.nodes.at(i));
+      ResolveOne(entries.at(i), i, frame, frame.nodes.at(i));
     }
   }
 
  private:
-  void ResolveOne(const Placement &entry, const ResolvedFrame &frame,
-                  ResolvedNode &out) {
+  void ResolveOne(const Placement &entry, std::size_t index,
+                  const ResolvedFrame &frame, ResolvedNode &out) {
     const Node &node = *inputs_->tree->Find(entry.id);
+    look_ = entry.id == 0 ? Look{} : looks_.at(entry.parent);
+    if (IsControl(node)) {
+      look_ = LookOf(entry.id, node);
+    }
+    looks_.at(index) = look_;
     out.id = entry.id;
     out.kind = node.kind;
     out.parent = entry.parent;
@@ -148,6 +181,9 @@ class Resolver {
     }
     if (out.visible.Empty()) {
       return;
+    }
+    if (look_.states.focus && Focusable(out)) {
+      ResolveRing(out);
     }
     if (const auto *list = std::get_if<ListProps>(&node.props)) {
       ResolvePlaceholders(*list, entry.id, out);
@@ -191,28 +227,68 @@ class Resolver {
             ResolveOffset(committed.y, entry.basis.height)};
   }
 
-  // A colour property as it is shown: the committed colour resolved, or where
-  // a motion has it.
-  [[nodiscard]] Colour ColourOf(NodeId id, Property property,
+  // The look of a control: its states, and the tree's `enabled`.
+  [[nodiscard]] Look LookOf(NodeId id, const Node &node) const {
+    Look look;
+    if (inputs_->states != nullptr && *inputs_->states) {
+      look.states = (*inputs_->states)(id);
+    }
+    if (const auto *button = std::get_if<ButtonProps>(&node.props)) {
+      look.states.disabled = look.states.disabled || !button->enabled;
+    } else if (const auto *field = std::get_if<FieldProps>(&node.props)) {
+      look.states.disabled = look.states.disabled || !field->enabled;
+    }
+    look.moves = node.kind != NodeKind::kList;
+    return look;
+  }
+
+  // A colour property as it is shown: the committed colour resolved for the
+  // states of the control it is in, or where a motion has it; a change of
+  // state moves over `motion.state`, eased out (R43).
+  [[nodiscard]] Colour ColourOf(NodeId id, Property property, int slot,
                                 std::string_view role) const {
     const Colour committed =
-        ResolveColour(*inputs_->theme, inputs_->variant, role);
+        ResolveColour(role, look_.states, *inputs_->theme, inputs_->variant);
     if (inputs_->motion == nullptr) {
       return committed;
     }
-    return inputs_->motion
-        ->Shown(id, property, committed, inputs_->now,
-                {inputs_->theme, inputs_->variant})
-        .value_or(committed);
+    if (const auto moving =
+            inputs_->motion->Shown(id, property, committed, inputs_->now,
+                                   {inputs_->theme, inputs_->variant})) {
+      return *moving;
+    }
+    if (!look_.moves) {
+      return committed;
+    }
+    return inputs_->motion->ShownColour(id, slot, committed, inputs_->now,
+                                        state_ms_);
+  }
+
+  // The focused control's ring: 2 units outside its box, cut to its clip.
+  void ResolveRing(ResolvedNode &out) const {
+    const double grow = kRingUnits * scale_;
+    const RectF outer{out.device.x - grow, out.device.y - grow,
+                      out.device.width + 2 * grow,
+                      out.device.height + 2 * grow};
+    out.ring =
+        Intersect(PixelRect{Saturate(outer.x), Saturate(outer.y),
+                            Saturate(outer.width), Saturate(outer.height)},
+                  out.clip);
+    out.ring_radius = out.radius + grow;
+    out.ring_colour = WithOpacity(
+        ResolveColour(*inputs_->theme, inputs_->variant, "focus.ring"),
+        out.opacity);
   }
 
   void ResolveContainer(const Container &container, const Node &node,
                         ResolvedNode &out) const {
     const Theme &theme = *inputs_->theme;
-    out.fill = WithOpacity(ColourOf(out.id, Property::kFill, container.fill),
-                           out.opacity);
+    out.fill = WithOpacity(
+        ColourOf(out.id, Property::kFill, kFillSlot, container.fill),
+        out.opacity);
     out.border = WithOpacity(
-        ColourOf(out.id, Property::kBorder, container.border), out.opacity);
+        ColourOf(out.id, Property::kBorder, kBorderSlot, container.border),
+        out.opacity);
     out.radius = ResolveRadius(theme, container.radius) * scale_;
     out.border_width = container.border_width * scale_;
     if (container.clip || AlwaysClips(node)) {
@@ -255,8 +331,9 @@ class Resolver {
   }
 
   void ResolveText(const TextProps &props, ResolvedNode &out) const {
-    out.colour = WithOpacity(ColourOf(out.id, Property::kColour, props.colour),
-                             out.opacity);
+    out.colour = WithOpacity(
+        ColourOf(out.id, Property::kColour, kColourSlot, props.colour),
+        out.opacity);
     if (props.text.empty() || out.colour.alpha == 0) {
       return;
     }
@@ -273,10 +350,10 @@ class Resolver {
     const std::string_view role = placeholder
                                       ? std::string_view("field.placeholder")
                                       : std::string_view(props.colour);
-    out.colour =
-        WithOpacity(placeholder ? ResolveColour(theme, inputs_->variant, role)
-                                : ColourOf(out.id, Property::kColour, role),
-                    out.opacity);
+    out.colour = WithOpacity(
+        placeholder ? ResolveColour(theme, inputs_->variant, role)
+                    : ColourOf(out.id, Property::kColour, kColourSlot, role),
+        out.opacity);
     if ((placeholder && props.placeholder.empty()) || out.colour.alpha == 0) {
       return;
     }
@@ -303,6 +380,11 @@ class Resolver {
 
   const FrameInputs *inputs_;
   double scale_;
+  double state_ms_;
+  /// The look of each node resolved so far, by its place, and of the node
+  /// being resolved.
+  std::vector<Look> looks_;
+  Look look_;
 };
 
 }  // namespace
@@ -326,13 +408,17 @@ Region Diff(const ResolvedFrame &previous, const ResolvedFrame &next) {
     if (!(was == is)) {
       damage.Add(was.visible);
       damage.Add(is.visible);
+      damage.Add(was.ring);
+      damage.Add(is.ring);
     }
   }
   for (std::size_t i = common; i < previous.nodes.size(); ++i) {
     damage.Add(previous.nodes.at(i).visible);
+    damage.Add(previous.nodes.at(i).ring);
   }
   for (std::size_t i = common; i < next.nodes.size(); ++i) {
     damage.Add(next.nodes.at(i).visible);
+    damage.Add(next.nodes.at(i).ring);
   }
   return damage;
 }

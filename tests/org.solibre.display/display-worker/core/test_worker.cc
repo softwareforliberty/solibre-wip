@@ -634,6 +634,117 @@ void TestKeyFocusAndCloseGoToTheAppUnchanged() {
                                   "app focus in", "app close 1"}));
 }
 
+// A window with an enabled button, node 6, from (40, 10) of 30 by 20, and an
+// enabled field, node 7, from (40, 40) of 30 by 20.
+void AddButtonAndField(Rig &rig) {
+  MakeWindow(rig.worker);
+  Apply(rig.worker, app::NodeAdd{1, 6, 0, app::NodeKind::kButton, 0, 0});
+  app::SetButton button;
+  button.window = 1;
+  button.node = 6;
+  button.item.x = 40;
+  button.item.y = 10;
+  button.item.width = 30;
+  button.item.height = 20;
+  button.enabled = true;
+  Apply(rig.worker, button);
+  Apply(rig.worker, app::NodeAdd{1, 7, 0, app::NodeKind::kField, 0, 0});
+  app::SetField field;
+  field.window = 1;
+  field.node = 7;
+  field.item.x = 40;
+  field.item.y = 40;
+  field.item.width = 30;
+  field.item.height = 20;
+  field.max_length = 10;
+  field.enabled = true;
+  Apply(rig.worker, field);
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+  rig.output.ForgetLog();
+}
+
+// What the app was sent, of everything logged.
+Log AppLog(Rig &rig) {
+  Log sent;
+  for (const std::string &line : rig.output.Log()) {
+    if (line.starts_with("app ")) {
+      sent.push_back(line);
+    }
+  }
+  return sent;
+}
+
+constexpr std::uint32_t kTab = 0xff09;
+constexpr std::uint32_t kSpace = 0x20;
+constexpr std::uint32_t kReturn = 0xff0d;
+
+void SendKey(Rig &rig, std::uint32_t keysym, bool pressed) {
+  Expect(rig.worker.OnCore(worker::Key{1, keysym, "", pressed}).has_value());
+}
+
+// Covers: toolkit-demo R23, R25, R26: a taken key, and its release, never
+// reach the app; its effects do.
+void TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+  rig.output.ForgetLog();
+  // The window's first field took the focus; Tab wraps to the button.
+  SendKey(rig, kTab, true);
+  SendKey(rig, kTab, false);
+  Expect(rig.output.Count("app key") == 0);
+  SendKey(rig, kSpace, true);
+  Expect((AppLog(rig) == Log{"app region 6 pressed", "app ping 1"}));
+  SendKey(rig, kSpace, false);
+  Expect(rig.output.Count("app region 6 released") == 1);
+  Expect(rig.output.Count("app region 6 clicked") == 1);
+  Expect(rig.output.Count("app key") == 0);
+  // A key that no control takes goes to the app.
+  SendKey(rig, 0xffbe, true);
+  Expect(rig.output.Count("app key") == 1);
+}
+
+void TestEnterOnTheFirstFieldIsSubmittedToTheApp() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+  rig.output.ForgetLog();
+  SendKey(rig, kReturn, true);
+  Expect((AppLog(rig) == Log{"app submitted 1 7", "app ping 1"}));
+  SendKey(rig, kReturn, false);
+  Expect(rig.output.Count("app key") == 0);
+}
+
+void TestLosingKeyboardFocusWithAButtonKeyHeldReleasesTheButtonFirst() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  SendKey(rig, kTab, true);
+  SendKey(rig, kTab, false);
+  SendKey(rig, kSpace, true);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Focus{1, false}).has_value());
+  const Log log = AppLog(rig);
+  Expect(log.size() >= 2);
+  Expect(log.at(0) == "app region 6 released");
+  Expect(rig.output.Count("app region 6 clicked") == 0);
+  Expect(rig.output.Count("app focus out") == 1);
+  SendKey(rig, kSpace, false);
+  Expect(rig.output.Count("app region 6 clicked") == 0);
+}
+
+void TestAKeyForAWindowItDoesNotHaveGoesToTheAppAsBefore() {
+  Rig rig;
+  AddButtonAndField(rig);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Key{2, kTab, "", true}).has_value());
+  Expect(rig.output.Count("app key 2") == 1);
+}
+
 void TestARejectedSceneMessageIsTheAppsProblem() {
   Rig rig;
   const auto problem = rig.worker.OnApp(app::DestroyWindow{9});
@@ -953,6 +1064,10 @@ int main() {
   TestANotRespondingMarkDuringANewChannelsHandshakeIsToldAfterIt();
   TestAPointerEventForAWindowItDoesNotHaveIsIgnored();
   TestKeyFocusAndCloseGoToTheAppUnchanged();
+  TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo();
+  TestEnterOnTheFirstFieldIsSubmittedToTheApp();
+  TestLosingKeyboardFocusWithAButtonKeyHeldReleasesTheButtonFirst();
+  TestAKeyForAWindowItDoesNotHaveGoesToTheAppAsBefore();
   TestARejectedSceneMessageIsTheAppsProblem();
   TestASurfacesPixelsComeThroughThePort();
   TestASurfaceThePortCannotMapIsAProblemOfTheApp();

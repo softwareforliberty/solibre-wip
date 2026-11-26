@@ -22,6 +22,24 @@
 #include "scene_tree.h"
 
 namespace solibre::display {
+namespace {
+
+// Whether the committed tree has the node, and it takes input.
+NodeState StateOf(const Tree &tree, NodeId id) {
+  const Node *node = tree.Find(id);
+  if (node == nullptr) {
+    return NodeState::kGone;
+  }
+  bool enabled = true;
+  if (const auto *button = std::get_if<ButtonProps>(&node->props)) {
+    enabled = button->enabled;
+  } else if (const auto *field = std::get_if<FieldProps>(&node->props)) {
+    enabled = field->enabled;
+  }
+  return enabled ? NodeState::kEnabled : NodeState::kDisabled;
+}
+
+}  // namespace
 
 WindowScene::WindowScene(WindowId id, const Tree &tree)
     : id_(id),
@@ -32,12 +50,33 @@ WindowScene::WindowScene(WindowId id, const Tree &tree)
   TrackRows();
 }
 
-void WindowScene::OnPointer(const protocol::worker::Pointer &event) {
-  const Effects effects = interaction_.OnPointer(event, shown_);
+void WindowScene::Apply(const Effects &effects) {
   for (const protocol::app::Region &region : effects.events) {
     events_.push_back(region);
   }
+  for (const protocol::app::Submitted &submitted : effects.submitted) {
+    submitted_.push_back(submitted);
+  }
   stale_ = stale_ || effects.redraw;
+}
+
+void WindowScene::OnPointer(const protocol::worker::Pointer &event) {
+  Apply(interaction_.OnPointer(event, shown_));
+}
+
+bool WindowScene::OnKey(const protocol::worker::Key &key) {
+  const Effects effects =
+      interaction_.OnKey(KeyInput{key.keysym, key.text, key.pressed}, shown_);
+  Apply(effects);
+  return effects.taken;
+}
+
+void WindowScene::OnFocus(bool focused) {
+  Apply(interaction_.OnFocus(focused, shown_));
+}
+
+std::vector<protocol::app::Submitted> WindowScene::TakeSubmitted() {
+  return std::exchange(submitted_, {});
 }
 
 std::vector<protocol::app::Region> WindowScene::TakeEvents() {
@@ -87,6 +126,7 @@ void WindowScene::OnCommit(const Tree &tree, const ChangedWindow &changed,
                            std::int64_t now, const Styling &styling) {
   tree_ = &tree;
   stale_ = true;
+  interaction_.Retain([&tree](NodeId id) { return StateOf(tree, id); });
   TrackRows();
   motion_.OnCommit(tree, changed, now, {styling.theme, variant_}, layout_);
 }
@@ -120,8 +160,11 @@ std::vector<EndedMotion> WindowScene::TakeEnded() {
 
 Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
   layout_ = LayOut(*tree_, size_, *styling.theme, *styling.text);
+  const StatesOf states = [this](NodeId node) {
+    return interaction_.States(node);
+  };
   ResolveFrame(FrameInputs{tree_, &layout_, styling.theme, variant_,
-                           styling.text, &motion_, now},
+                           styling.text, &motion_, now, &states},
                next_);
   // What ended is shown at its committed value from the next frame on.
   for (const EndedMotion &ended : motion_.Ended(now)) {
@@ -132,6 +175,9 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
   Region damage = Diff(shown_, next_);
   std::swap(shown_, next_);
   stale_ = false;
+  // A first focus that waited for the first frame is given now, and shown by
+  // the next.
+  Apply(interaction_.OnFrame(shown_));
   return damage;
 }
 

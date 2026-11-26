@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R11, R46, R8
+// Covers: toolkit-demo R11, R46, R8, R20, R22, R23, R24, R25, R26, R43
 //
 // One window's live model: it lays its committed tree out and resolves it
 // into the frame that is drawn, only when its tree, its size, its variant or
@@ -15,9 +15,11 @@
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
+#include "core/frame.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "core/text_layout.h"
+#include "drawing/colour.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
@@ -100,6 +102,55 @@ class Rig {
     wider_.spacings["pad"] = 30;
     styling_.theme = &wider_;
   }
+  // A button, 30 by 20, at (x, y), on the button's fill.
+  void Button(std::uint32_t node, int x, int y, bool enabled = true) {
+    if (!added_.contains(node)) {
+      Expect(
+          trees_.Apply(app::NodeAdd{1, node, 0, app::NodeKind::kButton, 0, 0})
+              .has_value());
+      added_.insert(node);
+    }
+    app::SetButton button;
+    button.window = 1;
+    button.node = node;
+    button.item.x = x;
+    button.item.y = y;
+    button.item.width = 30;
+    button.item.height = 20;
+    button.container.fill = "button.fill";
+    button.enabled = enabled;
+    Expect(trees_.Apply(button).has_value());
+  }
+
+  // A field, 30 by 20, at (x, y).
+  void Field(std::uint32_t node, int x, int y) {
+    if (!added_.contains(node)) {
+      Expect(trees_.Apply(app::NodeAdd{1, node, 0, app::NodeKind::kField, 0, 0})
+                 .has_value());
+      added_.insert(node);
+    }
+    app::SetField field;
+    field.window = 1;
+    field.node = node;
+    field.item.x = x;
+    field.item.y = y;
+    field.item.width = 30;
+    field.item.height = 20;
+    field.max_length = 10;
+    field.enabled = true;
+    Expect(trees_.Apply(field).has_value());
+  }
+
+  // From now on the hover fill is far from the plain one, so that part of the
+  // way is a colour of its own.
+  void RecolourHover() {
+    theme_.light["c9"] = solibre::display::Colour{200, 100, 50, 255};
+  }
+
+  void Remove(std::uint32_t node) {
+    Expect(trees_.Apply(app::NodeRemove{1, node}).has_value());
+  }
+
   [[nodiscard]] SceneTrees &Trees() { return trees_; }
   [[nodiscard]] std::size_t RunCount() const {
     return shaper_.RunCalls().size();
@@ -118,6 +169,17 @@ class Rig {
   std::unique_ptr<WindowScene> scene_;
   std::set<std::uint32_t> added_;
 };
+
+const solibre::display::ResolvedNode &Resolved(Rig &rig, std::uint32_t node) {
+  static const solibre::display::ResolvedNode kNone{};
+  for (const solibre::display::ResolvedNode &entry :
+       rig.Scene().Shown().nodes) {
+    if (entry.id == node) {
+      return entry;
+    }
+  }
+  return kNone;
+}
 
 solibre::display::RectF BoxOf(Rig &rig, std::uint32_t node) {
   return rig.Scene().Laid().Box(node).value_or(solibre::display::RectF{});
@@ -588,6 +650,128 @@ void TestAListThatHoldsEveryRowItWantsAsksForNone() {
   Expect(rig.Scene().TakeRowsWanted().empty());
 }
 
+constexpr std::uint32_t kTab = 0xff09;
+constexpr std::uint32_t kSpace = 0x20;
+constexpr std::uint32_t kReturn = 0xff0d;
+
+bool Key(Rig &rig, std::uint32_t keysym, bool pressed = true) {
+  return rig.Scene().OnKey(
+      solibre::display::protocol::worker::Key{1, keysym, "", pressed});
+}
+
+void Pointer(Rig &rig, solibre::display::protocol::worker::PointerKind kind,
+             int x, int y) {
+  rig.Scene().OnPointer({1, kind,
+                         solibre::display::protocol::worker::Button::kLeft,
+                         x * 256, y * 256});
+}
+
+void TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing() {
+  Rig rig;
+  rig.Button(5, 10, 10);
+  rig.Field(6, 50, 10);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().OnFocus(true);
+  Expect(rig.Scene().WantsFrame(kNow));
+  (void)rig.Frame();
+  // The first field took the focus with the window's.
+  Expect(!Resolved(rig, 6).ring.Empty());
+  Expect(Resolved(rig, 5).ring.Empty());
+  Expect(Key(rig, kTab));
+  (void)rig.Frame();
+  Expect(!Resolved(rig, 5).ring.Empty());
+  Expect(Resolved(rig, 6).ring.Empty());
+  rig.Scene().OnFocus(false);
+  (void)rig.Frame();
+  Expect(Resolved(rig, 5).ring.Empty());
+}
+
+void TestAFocusedControlThatIsRemovedLeavesNoFocusUntilTab() {
+  Rig rig;
+  rig.Button(5, 10, 10);
+  rig.Button(7, 50, 10);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().OnFocus(true);
+  Expect(Key(rig, kTab));
+  (void)rig.Frame();
+  Expect(!Resolved(rig, 5).ring.Empty());
+  rig.Remove(5);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(Resolved(rig, 7).ring.Empty());
+  Expect(Key(rig, kTab));
+  (void)rig.Frame();
+  Expect(!Resolved(rig, 7).ring.Empty());
+}
+
+void TestADisabledFocusedButtonLosesTheFocus() {
+  Rig rig;
+  rig.Button(5, 10, 10);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().OnFocus(true);
+  Expect(Key(rig, kTab));
+  (void)rig.Frame();
+  rig.Button(5, 10, 10, false);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(Resolved(rig, 5).ring.Empty());
+}
+
+void TestSpaceOnAFocusedButtonGivesTheAppItsRegionEventsAndIsTaken() {
+  Rig rig;
+  rig.Button(5, 10, 10);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().OnFocus(true);
+  Expect(Key(rig, kTab));
+  Expect(Key(rig, kSpace));
+  Expect(rig.Scene().TakeEvents().size() == 1);
+  Expect(Key(rig, kSpace, false));
+  Expect(rig.Scene().TakeEvents().size() == 2);
+  Expect(!Key(rig, 0xffbe));
+}
+
+void TestEnterOnAFocusedFieldIsSubmittedAndTaken() {
+  Rig rig;
+  rig.Field(6, 50, 10);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().OnFocus(true);
+  Expect(Key(rig, kReturn));
+  const auto submitted = rig.Scene().TakeSubmitted();
+  Expect(submitted.size() == 1);
+  Expect(submitted.at(0).node == 6);
+  Expect(rig.Scene().TakeSubmitted().empty());
+}
+
+void TestAHoverOrAPressWantsAFrameAndMovesTheButtonsFillOverTheStateTime() {
+  Rig rig;
+  rig.RecolourHover();
+  rig.Button(5, 10, 10);
+  rig.Commit();
+  (void)rig.Frame(kNow);
+  const solibre::display::Colour plain = Resolved(rig, 5).fill;
+  Pointer(rig, solibre::display::protocol::worker::PointerKind::kMotion, 20,
+          15);
+  Expect(rig.Scene().WantsFrame(kNow));
+  (void)rig.Frame(kNow);
+  Expect(Resolved(rig, 5).fill == plain);
+  Expect(rig.Scene().WantsFrame(kNow + 60 * kMs));
+  (void)rig.Frame(kNow + 60 * kMs);
+  const solibre::display::Colour middle = Resolved(rig, 5).fill;
+  Expect(!(middle == plain));
+  (void)rig.Frame(kNow + 120 * kMs);
+  const solibre::display::Colour hover = Resolved(rig, 5).fill;
+  Expect(!(hover == middle));
+  Expect(!(hover == plain));
+  (void)rig.Frame(kNow + 240 * kMs);
+  Expect(!rig.Scene().WantsFrame(kNow + 240 * kMs));
+  Expect(Resolved(rig, 5).fill == hover);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -614,5 +798,11 @@ int main() {
   TestATallerListWantsMoreRows();
   TestARemovedListTakesWhatItWasAskedWithIt();
   TestAListThatHoldsEveryRowItWantsAsksForNone();
+  TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing();
+  TestAFocusedControlThatIsRemovedLeavesNoFocusUntilTab();
+  TestADisabledFocusedButtonLosesTheFocus();
+  TestSpaceOnAFocusedButtonGivesTheAppItsRegionEventsAndIsTaken();
+  TestEnterOnAFocusedFieldIsSubmittedAndTaken();
+  TestAHoverOrAPressWantsAFrameAndMovesTheButtonsFillOverTheStateTime();
   return check_status();
 }
