@@ -141,6 +141,16 @@ readonly SESSION_STEPS=(
 # The second boot, at 2560 x 1600 and scale 2 (display-core R43, Q3).
 readonly SCALE2_STEPS=(
   "frame time at scale 2|step_frame_time_scale2"
+  "demo shown|step_demo_shown"
+  "demo hover|step_demo_hover"
+  "demo press|step_demo_press"
+  "demo keys|step_demo_keys"
+  "demo typing|step_demo_typing"
+  "demo bar drag|step_demo_bar_drag"
+  "demo bar page|step_demo_bar_page"
+  "demo scroll|step_demo_scroll"
+  "demo resize|step_demo_resize"
+  "demo animates|step_demo_animates"
   "powers off|step_poweroff"
 )
 readonly STEP_SECONDS="${STEP_TIMEOUT:-15}"

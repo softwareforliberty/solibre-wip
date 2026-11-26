@@ -584,6 +584,8 @@ Over the whole UEFI log, five more checks: no line contains
 direct boot's `no shell` check passes when no prompt appears in its log. The
 smoke test makes a second UEFI boot at scale 2 for `frame time at scale 2`
 (display-core R43), and the same five checks run over its log too.
+Now: toolkit-demo R71 (that boot also runs the demo's rows, after `frame time
+at scale 2` and before `powers off`).
 
 ## Quality requirements
 
@@ -791,3 +793,4 @@ smoke test makes a second UEFI boot at scale 2 for `frame time at scale 2`
 | 2026-11-15 | R25, Edition layout | Init starts the config server before the seat helper; the layout gains the config bundle's entries. | config-server R71. |
 | 2026-11-16 | Smoke test | The smoke test gains the config server's rows, after the display's, and the whole-log check `init: the config server keeps failing`. | config-server R71. |
 | 2026-11-23 | Edition layout | The libraries entry names libunibreak and SheenBidi, with a `Now: toolkit-demo R7` line. | toolkit-demo R7, R68. |
+| 2026-11-26 | Smoke test | The second boot's paragraph gains a `Now: toolkit-demo R71` line for the demo's rows. | toolkit-demo R68 (build batch 7, entry 7.3). |

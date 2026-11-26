@@ -57,7 +57,9 @@ if [ "${scale}" = 2 ]; then
   qmp_log="${FAKE_DIR}/qmp2.log"
 fi
 # A run of the test starts with the windows as they were first.
-[ "${scale}" != 1 ] || [ "${mode}" != uefi ] || rm -f "${FAKE_DIR}/phase" "${FAKE_DIR}/reads" "${FAKE_DIR}/moved" "${FAKE_DIR}/device" "${FAKE_DIR}/process" "${FAKE_DIR}/two"
+[ "${scale}" != 1 ] || [ "${mode}" != uefi ] || rm -f "${FAKE_DIR}/phase" "${FAKE_DIR}/reads" "${FAKE_DIR}/moved" "${FAKE_DIR}/drags" "${FAKE_DIR}/device" "${FAKE_DIR}/process" "${FAKE_DIR}/two"
+# The second boot counts the drags of its own: the bar's, then the resize's.
+[ "${scale}" != 2 ] || rm -f "${FAKE_DIR}/drags"
 echo "${mode} $*" >>"${FAKE_DIR}/invocations"
 echo "$$" >"${FAKE_DIR}/${mode}.pid"
 printf 'written by a boot' >>"${disk}"
@@ -90,7 +92,7 @@ qmp_monitor() {
       *'"down":true'*'"btn"'* | *'"btn"'*'"down":true'*) moves=0 ;;
       *'"type":"abs"'*) moves=$((moves + 1)) ;;
       *'"btn"'*'"down":false'*)
-        [ "${moves}" -lt 10 ] || echo moved >"${FAKE_DIR}/moved"
+        [ "${moves}" -lt 10 ] || { echo moved >"${FAKE_DIR}/moved"; echo x >>"${FAKE_DIR}/drags"; }
         ;;
     esac
     case "${line}" in
@@ -330,7 +332,14 @@ windows_reply() {
   esac
   [ ! -e "${FAKE_DIR}/moved" ] || one="${one/ 40 72 / 40 $((72 + ${FAKE_MOVED-300})) }"
   # The second boot has the startup file's window alone.
-  [ "${scale}" != 2 ] || { one="83 1 40 72 320 200 1 ok ${FAKE_SCALE2_TITLE-Demo}"; two=""; }
+  # The demo's window is 1120 x 1280 pixels, and 400 by 200 smaller once a
+  # second drag (the bar's was the first) has resized it.
+  if [ "${scale}" = 2 ]; then
+    local size="1120 1280"
+    [ "$(cat "${FAKE_DIR}/drags" 2>/dev/null | wc -l)" -lt 2 ] || [ -n "${FAKE_NO_RESIZE:-}" ] || size="720 1080"
+    one="83 1 40 72 ${size} 1 ok ${FAKE_SCALE2_TITLE-Demo}"
+    two=""
+  fi
   printf '%s\r\n' ${one:+"${one}"} ${two:+"${two}"} | head -c -2
 }
 # The reply to the line that lists the workers' and test clients' identities.
@@ -564,6 +573,16 @@ case "$1" in
     # exec <name> <python> -m tools.imagecmp <command> <args>...
     case "$6" in
       compare)
+        # Two screendumps: `demo animates` asks whether the progress bar
+        # (--only) differs between them, then whether the rest does.
+        if [[ "$8" == /scratch/*.ppm ]]; then
+          echo "$*" >>"${FAKE_DIR}/dump-compares"
+          case " $* " in
+            *" --only "*) [[ -n "${FAKE_PROGRESS_STILL:-}" ]] ;;
+            *) [[ -z "${FAKE_REST_MOVES:-}" ]] ;;
+          esac
+          exit
+        fi
         for name in ${FAKE_NO_MATCH:-}; do
           if [[ "$8" == */"${name}.png" ]]; then
             echo x >>"${FAKE_DIR}/compared-${name}"
@@ -590,7 +609,7 @@ DOCKER
   export FRAME_MOVE_GAP=0.01 FRAME_CLICK_HOLD=0.01 FRAME_CLICK_GAP=0.01
   export FRAME_SETTLE=0.01 FRAME_MOVE_PAIRS=2 FRAME_CLICKS=2 QMP_POLL=0.01
   export HOTPLUG_SETTLE=0.05 HOTPLUG_ORDER_WAIT=0.05 SMOKE_POLL=0.05
-  export FALLBACK_WAIT=0
+  export FALLBACK_WAIT=0 DEMO_ANIMATE_GAP=0.01 DEMO_NOTCH_GAP=0.01 DEMO_KEY_GAP=0.01
   # And the window steps need not wait for the pointer to settle.
   export MOVE_SETTLE=0.02 MOVE_STEP_GAP=0.01 MOVE_RECORD_SECONDS=0
   write_good_logs
@@ -1670,11 +1689,20 @@ hotplug_trace() {
     stuck-click stuck-restored stopped-light; do
     [[ -s "${work}/references/${name}.png" ]]
   done
-  # Only the relative move and the helper rows compare, each inside a region:
-  # the relative move once, each helper row its cursor, its corner and, twice,
-  # Two's frame.
-  [[ "$(grep -c ' compare ' "${fake}/docker.log")" -eq 9 ]]
+  local reference
+  for reference in demo-shown demo-hover demo-pressed demo-clicked demo-focus \
+    demo-keyed demo-typed demo-bar-hover demo-bar-dragged demo-bar-paged \
+    demo-scrolled demo-resized; do
+    [[ -s "${work}/references/${reference}.png" ]]
+  done
+  # Only the relative move and the helper rows compare a screen with a
+  # reference, each inside a region: the relative move once, each helper row
+  # its cursor, its corner and, twice, Two's frame.
+  [[ "$(grep ' compare ' "${fake}/docker.log" | grep -vc 'ppm /scratch/')" -eq 9 ]]
   grep -q ' compare .* --only 319,199,13,20$' "${fake}/docker.log"
+  # The demo's rows take two dumps as equal outside the progress box, and
+  # `demo animates` compares its three.
+  [[ "$(grep ' compare ' "${fake}/docker.log" | grep -c 'dump.ppm /scratch/dump2.ppm --region 0,0,2560,1600 --ignore ')" -eq 12 ]]
 }
 
 # Covers: display-core R43, R58
@@ -1693,15 +1721,13 @@ hotplug_trace() {
   ((first < second && second < last))
 }
 
-# Covers: display-core R43, scene-workers R63
-@test "the second boot's only steps are frame time at scale 2 and powers off, after it reads the startup's window in the record" {
+# Covers: display-core R43, scene-workers R63, toolkit-demo R71
+@test "the second boot's steps are frame time at scale 2, the demo's rows in table order, and powers off, after it reads the startup's window in the record" {
   run scripts/smoke-test.sh
 
   local section
-  section="$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -E '^  (PASS|FAIL)  ' | head -n 3)"
-  [[ "$(sed -n 1p <<<"${section}")" == "  PASS  shell prompt" ]]
-  [[ "$(sed -n 2p <<<"${section}")" == "  PASS  frame time at scale 2" ]]
-  [[ "$(sed -n 3p <<<"${section}")" == "  PASS  powers off" ]]
+  section="$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -E '^  (PASS|FAIL)  ' | head -n 13 | cut -c9-)"
+  [[ "${section}" == "$(printf '%s\n' 'shell prompt' 'frame time at scale 2' 'demo shown' 'demo hover' 'demo press' 'demo keys' 'demo typing' 'demo bar drag' 'demo bar page' 'demo scroll' 'demo resize' 'demo animates' 'powers off')" ]]
   [[ "$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -c 'cursor follows')" -eq 0 ]]
   # The window the startup file's demo makes is read from the record
   # before the frame times are measured.
@@ -1839,13 +1865,16 @@ hotplug_trace() {
 @test "frame time moves alternate between two points 60 times each and clicks ten times" {
   FRAME_MOVE_PAIRS=60 FRAME_CLICKS=10 run scripts/smoke-test.sh
 
-  # The second boot makes only this step's input: 120 moves to (200, 200) and
-  # (300, 200), 60 to each, then one to the button, and 10 presses.
-  # Then one to the demo's Count button, and its 10 presses.
-  [[ "$(grep -c '"type":"abs"' "${fake}/qmp2.log")" -eq 122 ]]
+  # The second boot starts with this step's input: 120 moves to (200, 200) and
+  # (300, 200), 60 to each, then one to the button, and 10 presses, then one
+  # to the demo's Count button and its 10 presses. The demo's rows follow with
+  # input of their own.
+  [[ "$(grep -c '"type":"abs"' "${fake}/qmp2.log")" -ge 122 ]]
+  [[ "$(grep '"type":"abs"' "${fake}/qmp2.log" | head -n 122 | grep -c '"axis":"x"')" -eq 122 ]]
   [[ "$(grep -c '"axis":"x","value":2560}' "${fake}/qmp2.log")" -eq 60 ]]
   [[ "$(grep -c '"axis":"x","value":3840}' "${fake}/qmp2.log")" -eq 60 ]]
-  [[ "$(grep -c '"type":"btn","data":{"down":true' "${fake}/qmp2.log")" -eq 20 ]]
+  [[ "$(grep -c '"type":"btn","data":{"down":true' "${fake}/qmp2.log")" -ge 20 ]]
+  [[ "$(grep '"type":"btn","data":{"down":true' "${fake}/qmp2.log" | head -n 20 | grep -c '"button":"left"')" -eq 20 ]]
   # The first boot's log has the other steps' input too.
   [[ "$(grep -c '"axis":"x","value":2560}' "${fake}/qmp.log")" -ge 60 ]]
   [[ "$(grep -c '"axis":"x","value":3840}' "${fake}/qmp.log")" -ge 60 ]]
@@ -2360,4 +2389,159 @@ abs_at() {
   # click, and (148, 178) is its middle.
   [[ "$(qmp_commands | grep -cF "$(abs_at 148 178)")" -ge 2 ]]
   [[ "$(grep -c '"type":"btn","data":{"down":true' "${fake}/qmp.log")" -ge 20 ]]
+}
+
+# The tablet's axis values of a pixel of the second boot's 2560 x 1600 screen,
+# as they appear in the monitor's log.
+abs2_at() {
+  (
+    source scripts/qmp-session.sh
+    printf '"axis":"x","value":%s}},{"type":"abs","data":{"axis":"y","value":%s}}' \
+      "$(qmp::axis_value "$1" 2560)" "$(qmp::axis_value "$2" 1600)"
+  )
+}
+
+# The names of the demo's references the comparisons used, in order, without
+# repeats from the polling.
+demo_references() {
+  grep -oE '/demo-[a-z0-9-]+\.png' "${fake}/docker.log" | uniq | tr -d '/' | tr '\n' ' '
+}
+
+# Covers: toolkit-demo R71, R63, R65
+@test "demo shown, hover, press, keys and typing match their references in table order, and the rest follow" {
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(demo_references)" == "demo-shown.png demo-hover.png demo-pressed.png demo-clicked.png demo-focus.png demo-keyed.png demo-typed.png demo-bar-hover.png demo-bar-dragged.png demo-bar-paged.png demo-scrolled.png demo-resized.png " ]]
+}
+
+# Covers: toolkit-demo R71
+@test "every demo screen match leaves out the progress box, 88,799,1024,12 for a window at (40, 72)" {
+  run scripts/smoke-test.sh
+
+  local reference
+  for reference in demo-shown demo-hover demo-pressed demo-clicked demo-focus demo-keyed demo-typed demo-bar-hover demo-bar-dragged demo-bar-paged demo-scrolled; do
+    grep -qE "/${reference}\.png .*--ignore 88,799,1024,12\$" "${fake}/docker.log"
+  done
+}
+
+# Covers: toolkit-demo R71
+@test "demo shown, hover, press and keys compare the buttons row, the first within 30 seconds" {
+  run scripts/smoke-test.sh
+
+  local reference
+  for reference in demo-shown demo-hover demo-pressed demo-clicked demo-focus demo-keyed; do
+    grep -qE "/${reference}\.png --region 76,597,1048,95 --ignore " "${fake}/docker.log"
+  done
+}
+
+# Covers: toolkit-demo R71
+@test "demo shown fails when the screen never matches within its seconds" {
+  FAKE_NO_MATCH=demo-shown DEMO_SHOWN_SECONDS=1 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  demo shown"* ]]
+  [[ "${output}" == *"  FAIL  demo hover"* ]]
+}
+
+# Covers: toolkit-demo R71
+@test "demo hover moves to Count's middle again, and demo press presses and then releases the left button" {
+  run scripts/smoke-test.sh
+
+  # (165, 644) is Count's middle: frame time clicked it, and the hover moves
+  # there again.
+  [[ "$(grep -cF "$(abs2_at 165 644)" "${fake}/qmp2.log")" -ge 2 ]]
+  # The presses of the left button: frame time's two clicks on the card's
+  # button and two on Count (the tests make fewer than ten), the press row's, typing's two clicks, the bar's drag and
+  # page, and the resize.
+  [[ "$(grep -c '"type":"btn","data":{"down":true,"button":"left"' "${fake}/qmp2.log")" -eq 10 ]]
+  [[ "$(grep -c '"type":"btn","data":{"down":false,"button":"left"' "${fake}/qmp2.log")" -eq 10 ]]
+}
+
+# Covers: toolkit-demo R71
+@test "demo keys sends Tab twice, then Space" {
+  run scripts/smoke-test.sh
+
+  [[ "$(grep -c '"data":"tab"}}},{"type":"key","data":{"down":false' "${fake}/qmp2.log")" -eq 2 ]]
+  [[ "$(grep -c '"data":"spc"}}},{"type":"key","data":{"down":false' "${fake}/qmp2.log")" -eq 1 ]]
+}
+
+# Covers: toolkit-demo R71
+@test "demo typing clicks the field, types Hello, Left twice and X, clicks the digits field and types ab1, and compares from the field to the digits field" {
+  run scripts/smoke-test.sh
+
+  [[ "$(grep -cF "$(abs2_at 600 390)" "${fake}/qmp2.log")" -ge 1 ]]
+  [[ "$(grep -cF "$(abs2_at 248 549)" "${fake}/qmp2.log")" -ge 1 ]]
+  # Every key pressed in the second boot, in order: keys' Tab, Tab and Space,
+  # then typing's Shift, h, e, l, l, o, Left, Left, Shift, x, a, b and 1.
+  local typed
+  typed="$(grep -oE '"down":true,"key":\{"type":"qcode","data":"[a-z0-9]+"' "${fake}/qmp2.log" | sed 's/.*"data":"//; s/"//' | tr '\n' ' ')"
+  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 " ]]
+  grep -qE '/demo-typed\.png --region 76,342,1048,255 --ignore ' "${fake}/docker.log"
+}
+
+# Covers: toolkit-demo R71
+@test "demo bar drag hovers the thumb, drags it 120 pixels down in ten moves and releases, and compares the list" {
+  run scripts/smoke-test.sh
+
+  # The thumb is at (1092, 835), 16 x 48: its middle is (1100, 859).
+  [[ "$(grep -cF "$(abs2_at 1100 859)" "${fake}/qmp2.log")" -ge 1 ]]
+  [[ "$(grep -cF "$(abs2_at 1100 979)" "${fake}/qmp2.log")" -ge 1 ]]
+  grep -qE '/demo-bar-hover\.png --region 76,823,1048,493 --ignore ' "${fake}/docker.log"
+  grep -qE '/demo-bar-dragged\.png --region 76,823,1048,493 --ignore ' "${fake}/docker.log"
+}
+
+# Covers: toolkit-demo R71
+@test "demo bar page clicks 60 pixels below the dragged thumb's bottom" {
+  run scripts/smoke-test.sh
+
+  # The thumb's bottom is at 835 + 120 + 48.
+  [[ "$(grep -cF "$(abs2_at 1100 1063)" "${fake}/qmp2.log")" -ge 1 ]]
+  grep -qE '/demo-bar-paged\.png --region 76,823,1048,493 --ignore ' "${fake}/docker.log"
+}
+
+# Covers: toolkit-demo R71
+@test "demo scroll turns the wheel down ten notches over the list's middle" {
+  run scripts/smoke-test.sh
+
+  [[ "$(grep -cF "$(abs2_at 600 1069)" "${fake}/qmp2.log")" -ge 1 ]]
+  [[ "$(grep -c '"button":"wheel-down"' "${fake}/qmp2.log")" -eq 10 ]]
+  grep -qE '/demo-scrolled\.png --region 76,823,1048,493 --ignore ' "${fake}/docker.log"
+}
+
+# Covers: toolkit-demo R47, R71
+@test "demo resize presses 2 pixels outside the frame's corner and drags it 400 by 200 pixels up and left in ten moves" {
+  run scripts/smoke-test.sh
+
+  # The content is at (40, 72), 1120 x 1280; the border is 2 pixels at scale 2.
+  [[ "$(grep -cF "$(abs2_at 1164 1356)" "${fake}/qmp2.log")" -ge 1 ]]
+  [[ "$(grep -cF "$(abs2_at 764 1156)" "${fake}/qmp2.log")" -ge 1 ]]
+  # The match is of the whole content box at its new size, 720 x 1080.
+  grep -qE '/demo-resized\.png --region 40,72,720,1080 --ignore 88,877,624,12$' "${fake}/docker.log"
+}
+
+# Covers: toolkit-demo R71
+@test "demo resize fails when the record's size does not shrink by 400 by 200" {
+  FAKE_NO_RESIZE=1 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  demo resize"* ]]
+}
+
+# Covers: toolkit-demo R71
+@test "demo animates takes three dumps, passes when the progress box moves and nothing else does" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  demo animates"* ]]
+  # The resized set's boxes: progress at (88, 877), digits at (88, 591).
+  grep -qE ' compare /scratch/[a-z-]+\.ppm /scratch/[a-z-]+\.ppm --only 88,877,624,12$' "${fake}/dump-compares"
+  grep -qE -- '--region 0,0,2560,1600 --ignore 88,877,624,12 --ignore 88,591,320,72$' "${fake}/dump-compares"
+}
+
+# Covers: toolkit-demo R71
+@test "demo animates fails when the progress box stays still, or when something outside it and the digits field moves" {
+  FAKE_PROGRESS_STILL=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  demo animates"* ]]
+
+  FAKE_REST_MOVES=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  demo animates"* ]]
 }

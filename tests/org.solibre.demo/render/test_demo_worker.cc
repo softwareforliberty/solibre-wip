@@ -668,6 +668,64 @@ void TestTypingLettersAndADigitInTheDigitsFieldLeavesTheDigit() {
   Expect(TextOf(*joined.loop, digits) == "1");
 }
 
+// A key as the core sends it with Shift held: Shift's own press, the key and
+// then Shift's release.
+void TypeShifted(Stage &stage, std::uint32_t keysym, const std::string &text) {
+  constexpr std::uint32_t kShift = 0xffe1;
+  Expect(stage.Core()
+             .OnCore(worker_if::Key{kWindow, kShift, "", true})
+             .has_value());
+  Expect(stage.Core()
+             .OnCore(worker_if::Key{kWindow, kShift, "", true, true})
+             .has_value());
+  Type(stage, keysym, text);
+  Expect(stage.Core()
+             .OnCore(worker_if::Key{kWindow, kShift, "", false})
+             .has_value());
+}
+
+// Covers: toolkit-demo R34, R35, R71: what the smoke test's typing row does:
+// a click in the field, `Hello`, Left twice and `X`, then a click in the
+// digits field and `ab1`; the field holds `HelXlo`, the echo says so and the
+// digits field holds `1`.
+void TestTheSmokeTestsTypingLeavesTheFieldAndTheDigits(double scale) {
+  constexpr std::uint32_t kLeftKey = 0xff51;
+  Joined joined(scale);
+  Stage &stage = joined.stage;
+  joined.loop->Then([&joined, &stage] {
+    const auto click = [&](const std::string &placeholder) {
+      const solibre::display::RectF box = BoxOf(
+          DemoLayout(joined, {560, 640}), FieldNode(*joined.loop, placeholder));
+      Expect(stage.Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
+      Expect(stage.Core()
+                 .OnCore(At(worker_if::PointerKind::kPress, box))
+                 .has_value());
+      Expect(stage.Core()
+                 .OnCore(At(worker_if::PointerKind::kRelease, box))
+                 .has_value());
+    };
+    click("Type something");
+    TypeShifted(stage, 0x48, "H");
+    Type(stage, 0x65, "e");
+    Type(stage, 0x6c, "l");
+    Type(stage, 0x6c, "l");
+    Type(stage, 0x6f, "o");
+    Type(stage, kLeftKey, "");
+    Type(stage, kLeftKey, "");
+    TypeShifted(stage, 0x58, "X");
+    click("Digits only");
+    Type(stage, 0x61, "a");
+    Type(stage, 0x62, "b");
+    Type(stage, 0x31, "1");
+  });
+  Expect(joined.Run() == 1);
+  Expect(joined.loop->Rejected().empty());
+  Expect(TextOf(*joined.loop, FieldNode(*joined.loop, "Type something")) ==
+         "HelXlo");
+  Expect(TextOf(*joined.loop, FieldNode(*joined.loop, "Digits only")) == "1");
+  Expect(TextNode(*joined.loop, "You typed: HelXlo") != 0);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -677,6 +735,8 @@ int main() {
   TestAClickOnFreezeMarksTheAppNotRespondingAndThenResponding();
   TestTheDemosBoxesAreThoseTheSmokeTestClicks();
   TestTypingLettersAndADigitInTheDigitsFieldLeavesTheDigit();
+  TestTheSmokeTestsTypingLeavesTheFieldAndTheDigits(1);
+  TestTheSmokeTestsTypingLeavesTheFieldAndTheDigits(2);
   TestTheDemoLightAndDarkMatchTheirReferences();
   TestTheDemoAtScaleTwoMatchesItsReference();
   TestTheNarrowDemoMatchesItsReferenceAndKeepsEachPartInItsBox();

@@ -168,6 +168,15 @@ qmp::button() {
 }
 
 #######################################
+# Turn the wheel one notch down: a press and a release of the wheel button.
+# Arguments:
+#   Optionally the graphics device.
+#######################################
+qmp::wheel_down() {
+  qmp::send '{"type":"btn","data":{"down":true,"button":"wheel-down"}},{"type":"btn","data":{"down":false,"button":"wheel-down"}}' "${1:-}"
+}
+
+#######################################
 # Stop the reader and close the way in.
 # Globals:
 #   QMP_FD

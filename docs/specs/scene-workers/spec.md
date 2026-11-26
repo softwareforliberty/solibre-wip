@@ -611,6 +611,9 @@ the developer through `make run` and `make smoke-test`.
   click the button of the window on top (`Two`, and `Solibre` in the
   second boot) 10 times, each a press and a release 100 ms apart, 500 ms
   after the previous one, so that window ends focused (R39).
+  Now: toolkit-demo R71 (the window on top in the second boot is the demo's,
+  and its `frame time` clicks the demo's `Count` button; the demo's rows
+  follow).
 
 ## Interfaces
 
@@ -1235,3 +1238,4 @@ None.
 | 2026-11-24 | R6, R31, R42, R44, Decorations, Window record, Messages | R6, R31, R42 and R44 gain `Now: toolkit-demo` lines (a full app connection keeps the newest `edited`, `rows-wanted` and `resized` and one due `ping`; no ping or mark once the app is gone; the app's not-responding mark apart from the watchdog's; the worker's ping is not the core's sync), the title bar's row of Decorations a note, the record's `state` a `not-responding` value and Messages the two app lines. | toolkit-demo R68 (build batch 4, entries 4.1 to 4.3). |
 | 2026-11-26 | Out of scope, R47, Limits, Decorations, Damage, Assumptions | Out of scope, R47, Limits, Decorations, Damage and the resizing assumption gain `Now: toolkit-demo` lines for resizing: the resize area, a re-created window keeping its shown size, the `resize` and `resized` limits and the damage of a resize. | toolkit-demo R68 (build batch 6, entries 6.5 and 6.6). |
 | 2026-11-26 | R38 | R38 gains a `Now: toolkit-demo R20` line: a control is hovered only while no press that began elsewhere holds the pointer. | toolkit-demo R68 (build batch 5, entry 5.1). |
+| 2026-11-26 | R66 | R66 gains a `Now: toolkit-demo R71` line: the second boot's window on top is the demo's, whose `Count` button `frame time` clicks, and the demo's rows follow. | toolkit-demo R68 (build batch 7, entry 7.3). |

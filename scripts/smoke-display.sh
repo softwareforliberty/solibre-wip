@@ -67,6 +67,35 @@ readonly Q3_FULL_MIN_FRAMES=10
 readonly Q3_PARTIAL_P95=([1]=16.0 [2]=33.0)
 readonly Q3_FULL_P95=([1]=100.0 [2]=150.0)
 
+# The seconds the demo's first row waits for the screen to show it, and each
+# later demo row for its screen (toolkit-demo R71), and the seconds after its
+# window's last input that a caret takes to stop blinking, shown, when
+# references are taken (R28). A focus ring reaches at most 12 pixels outside
+# the box it is on.
+readonly DEMO_SHOWN_SECONDS="${DEMO_SHOWN_SECONDS:-30}"
+readonly DEMO_SECONDS="${DEMO_SECONDS:-5}"
+readonly DEMO_CARET_SECONDS="${DEMO_CARET_SECONDS:-10}"
+readonly DEMO_MARGIN=12
+# The seconds between the three screendumps of `demo animates` and between two
+# wheel notches (a test makes them shorter).
+readonly DEMO_ANIMATE_GAP="${DEMO_ANIMATE_GAP:-0.25}"
+readonly DEMO_NOTCH_GAP="${DEMO_NOTCH_GAP:-0.05}"
+# The seconds between two keys the typing row sends.
+readonly DEMO_KEY_GAP="${DEMO_KEY_GAP:-0.1}"
+# The scroll bar's drag moves the pointer this many pixels ten times (120 in
+# all), and a click to page it is this far below the dragged thumb's bottom.
+readonly DEMO_DRAG_STEP=12
+readonly DEMO_PAGE_BELOW=60
+# The resize drag moves the pointer this many pixels left and up each of ten
+# moves (400 by 200 in all), from 2 pixels outside the frame's corner.
+readonly DEMO_RESIZE_STEP_X=40
+readonly DEMO_RESIZE_STEP_Y=20
+# The prefix of the demo box set in use: none until the window is resized, then
+# `resized-`. And when the last input to the demo's window was, in the seconds
+# the shell counts.
+DEMO_SET=""
+smoke_input_at=0
+
 # The first boot's screen is 1280 x 800 at scale 1; the factor scales it.
 SMOKE_SCREEN_W=1280
 SMOKE_SCREEN_H=800
@@ -133,6 +162,7 @@ smoke::imagecmp() {
 # seconds run out. On a failure, keep the last dump as build/smoke/<name>.png
 # (R44). With UPDATE_REFERENCES=1, write the reference instead, unless the
 # step compares only inside a region (--only): it doesn't own the reference.
+# Boxes named by --ignore are left out of the steady-screen check too.
 # Globals:
 #   BUILD_DIR
 #   SMOKE_REFERENCES
@@ -140,21 +170,22 @@ smoke::imagecmp() {
 #   scratch
 # Arguments:
 #   The reference's name, the seconds, then the image tool's compare options
-#   (--region x,y,w,h, --only x,y,w,h).
+#   (--region x,y,w,h, --only x,y,w,h, --ignore x,y,w,h).
 # Returns:
 #   0 for a match, 1 when none came in time.
 #######################################
 smoke::screen_matches() {
-  local name="$1" seconds="$2" deadline option compares_only=0
+  local name="$1" seconds="$2" deadline option previous="" compares_only=0
+  local -a ignores=()
   shift 2
   for option in "$@"; do
-    if [[ "${option}" == --only ]]; then
-      compares_only=1
-    fi
+    [[ "${option}" != --only ]] || compares_only=1
+    [[ "${previous}" != --ignore ]] || ignores+=("${option}")
+    previous="${option}"
   done
   smoke::start_container
   if [[ "${UPDATE_REFERENCES:-0}" == 1 && "${compares_only}" == 0 ]]; then
-    smoke::write_reference "${name}" "${seconds}"
+    smoke::write_reference "${name}" "${seconds}" "${ignores[@]}"
     return
   fi
   deadline=$((SECONDS + seconds))
@@ -176,21 +207,31 @@ smoke::screen_matches() {
 #######################################
 # Write a reference image from a screen that doesn't change between two
 # screendumps, so a cursor or a blink in the middle of a change isn't kept.
+# With boxes to ignore, the dumps are equal when every pixel outside them
+# matches, so that an animation in one doesn't keep the screen from steadying.
 # Globals:
 #   SMOKE_REFERENCES
+#   SMOKE_SCREEN_H
+#   SMOKE_SCREEN_W
 #   scratch
 # Arguments:
-#   The reference's name and the seconds to wait for a steady screen.
+#   The reference's name, the seconds to wait for a steady screen, then the
+#   boxes (x,y,w,h) to ignore.
 # Returns:
 #   0 when the reference was written.
 #######################################
 smoke::write_reference() {
-  local name="$1" deadline=$((SECONDS + $2))
+  local name="$1" deadline=$((SECONDS + $2)) box
+  local -a ignore=()
+  shift 2
+  for box in "$@"; do
+    ignore+=(--ignore "${box}")
+  done
   while ((SECONDS < deadline)); do
     qmp::screendump "${scratch}/dump.ppm" || return 1
     sleep "${SMOKE_STEADY_SECONDS}"
     qmp::screendump "${scratch}/dump2.ppm" || return 1
-    if cmp -s "${scratch}/dump.ppm" "${scratch}/dump2.ppm"; then
+    if smoke::same_dumps "${ignore[@]}"; then
       mkdir -p -- "${SMOKE_REFERENCES}"
       smoke::imagecmp encode /scratch/dump2.ppm "/scratch/${name}.png" \
         || return 1
@@ -199,6 +240,25 @@ smoke::write_reference() {
     fi
   done
   return 1
+}
+
+#######################################
+# Succeed when the two screendumps of the steady check are equal: the same
+# bytes, or with boxes to ignore, the same pixels outside them.
+# Globals:
+#   SMOKE_SCREEN_H
+#   SMOKE_SCREEN_W
+#   scratch
+# Arguments:
+#   Optionally the image tool's --ignore options.
+#######################################
+smoke::same_dumps() {
+  if (($# == 0)); then
+    cmp -s "${scratch}/dump.ppm" "${scratch}/dump2.ppm"
+    return
+  fi
+  smoke::imagecmp compare /scratch/dump.ppm /scratch/dump2.ppm \
+    --region "0,0,${SMOKE_SCREEN_W},${SMOKE_SCREEN_H}" "$@" >/dev/null
 }
 
 #######################################
@@ -485,13 +545,100 @@ step_keyboard_hotplug() {
 #######################################
 smoke::demo_box() {
   local x y w h left top
-  read -r x y w h < <(awk -v name="$1" \
+  read -r x y w h < <(awk -v name="${DEMO_SET}$1" \
     '$1 == name { print $2, $3, $4, $5; found = 1 } END { exit !found }' \
     "${SMOKE_REFERENCES}/demo-boxes.txt") || return 1
   left="$(smoke::wfield Demo 3)"
   top="$(smoke::wfield Demo 4)"
   [[ -n "${left}" && -n "${top}" ]] || return 1
   echo "$((left + x)) $((top + y)) ${w} ${h}"
+}
+
+#######################################
+# Print "x y" at the middle of the demo's named box.
+# Arguments:
+#   The box's name.
+#######################################
+smoke::demo_middle() {
+  local x y w h
+  read -r x y w h < <(smoke::demo_box "$1") || return 1
+  echo "$((x + w / 2)) $((y + h / 2))"
+}
+
+#######################################
+# Print the region "x,y,w,h" of the demo's buttons row, the width of the
+# field and a margin round it: Count, its count and the disabled button.
+# Globals:
+#   DEMO_MARGIN
+#######################################
+smoke::demo_row_region() {
+  local x y w h fx fy fw fh
+  read -r x y w h < <(smoke::demo_box count) || return 1
+  read -r fx fy fw fh < <(smoke::demo_box field) || return 1
+  echo "$((x - DEMO_MARGIN)),$((y - DEMO_MARGIN)),$((fw + 2 * DEMO_MARGIN)),$((h + 2 * DEMO_MARGIN))"
+}
+
+#######################################
+# Print the region "x,y,w,h" from the top of the demo's field to the bottom of
+# its digits field, which holds the echo between them, and a margin round it.
+# Globals:
+#   DEMO_MARGIN
+#######################################
+smoke::demo_typed_region() {
+  local fx fy fw fh dx dy dw dh
+  read -r fx fy fw fh < <(smoke::demo_box field) || return 1
+  read -r dx dy dw dh < <(smoke::demo_box digits) || return 1
+  echo "$((fx - DEMO_MARGIN)),$((fy - DEMO_MARGIN)),$((fw + 2 * DEMO_MARGIN)),$((dy + dh - fy + 2 * DEMO_MARGIN))"
+}
+
+#######################################
+# Print the region "x,y,w,h" of the demo's list and a margin round it.
+# Globals:
+#   DEMO_MARGIN
+#######################################
+smoke::demo_list_region() {
+  local x y w h
+  read -r x y w h < <(smoke::demo_box list) || return 1
+  echo "$((x - DEMO_MARGIN)),$((y - DEMO_MARGIN)),$((w + 2 * DEMO_MARGIN)),$((h + 2 * DEMO_MARGIN))"
+}
+
+#######################################
+# Note that input has just gone to the demo's window.
+# Globals:
+#   smoke_input_at
+#######################################
+smoke::input_done() {
+  smoke_input_at="${SECONDS}"
+}
+
+#######################################
+# When references are taken, wait until a caret in the window has stopped
+# blinking, shown: 10 seconds after the last input (R28), and one more because
+# the shell counts whole seconds.
+# Globals:
+#   DEMO_CARET_SECONDS
+#   UPDATE_REFERENCES
+#   smoke_input_at
+#######################################
+smoke::await_caret() {
+  [[ "${UPDATE_REFERENCES:-0}" == 1 ]] || return 0
+  local wait=$((smoke_input_at + DEMO_CARET_SECONDS + 1 - SECONDS))
+  ((wait <= 0)) || sleep "${wait}"
+}
+
+#######################################
+# A demo row's screen match: the progress box, which never stops moving, is
+# left out, and with references taken, the caret is let to settle first.
+# Arguments:
+#   As smoke::screen_matches: the reference's name, the seconds, then the
+#   comparison's options.
+#######################################
+smoke::demo_matches() {
+  local progress
+  progress="$(smoke::demo_box progress | tr ' ' ,)" || return 1
+  [[ -n "${progress}" ]] || return 1
+  smoke::await_caret
+  smoke::screen_matches "$1" "$2" "${@:3}" --ignore "${progress}"
 }
 
 # Q3, R31: moves between two points, clicks on the button, then the core's
@@ -575,6 +722,7 @@ smoke::click_demo_box() {
       || return 1
     sleep "${FRAME_CLICK_GAP}"
   done
+  smoke::input_done
 }
 
 #######################################
@@ -627,6 +775,206 @@ step_frame_time_scale2() {
   step_line "${line}" 70 && step_has_line waited \
     && smoke::await_windows "${SCALE2_WINDOW_SECONDS}" \
     && smoke::titles | grep -qxF Demo && step_frame_time count
+}
+
+# Toolkit-demo R71: the demo's window shows, its count at 10 from frame time's
+# clicks.
+step_demo_shown() {
+  local region
+  smoke::windows || return 1
+  region="$(smoke::demo_row_region)" || return 1
+  smoke::demo_matches demo-shown "${DEMO_SHOWN_SECONDS}" --region "${region}"
+}
+
+# Toolkit-demo R71: a move to Count's middle shows its hover.
+step_demo_hover() {
+  local x y region
+  smoke::windows || return 1
+  read -r x y < <(smoke::demo_middle count) || return 1
+  region="$(smoke::demo_row_region)" || return 1
+  smoke::point_at "${x}" "${y}" || return 1
+  smoke::input_done
+  smoke::demo_matches demo-hover "${DEMO_SECONDS}" --region "${region}"
+}
+
+# Toolkit-demo R71: a press on Count shows it pressed, and its release counts
+# the click.
+step_demo_press() {
+  local region
+  region="$(smoke::demo_row_region)" || return 1
+  qmp::button true || return 1
+  smoke::input_done
+  smoke::demo_matches demo-pressed "${DEMO_SECONDS}" --region "${region}" \
+    || return 1
+  qmp::button false || return 1
+  smoke::input_done
+  smoke::demo_matches demo-clicked "${DEMO_SECONDS}" --region "${region}"
+}
+
+# Toolkit-demo R71, R23, R25: Tab from the field, twice, takes the focus to
+# Count, which Space then presses.
+step_demo_keys() {
+  local region
+  region="$(smoke::demo_row_region)" || return 1
+  qmp::key tab && qmp::key tab || return 1
+  smoke::input_done
+  smoke::demo_matches demo-focus "${DEMO_SECONDS}" --region "${region}" \
+    || return 1
+  qmp::key spc || return 1
+  smoke::input_done
+  smoke::demo_matches demo-keyed "${DEMO_SECONDS}" --region "${region}"
+}
+
+#######################################
+# Press and release a key with Shift held.
+# Arguments:
+#   The key's QMP name.
+#######################################
+smoke::shifted() {
+  qmp::key_state shift true && qmp::key "$1" && qmp::key_state shift false
+}
+
+#######################################
+# Click the middle of the demo's named box.
+# Arguments:
+#   The box's name.
+#######################################
+smoke::click_demo_middle() {
+  local x y
+  read -r x y < <(smoke::demo_middle "$1") || return 1
+  smoke::click_at "${x}" "${y}" || return 1
+  smoke::input_done
+}
+
+# Toolkit-demo R71, R34, R35: `Hello`, Left twice and `X` typed in the field,
+# and `ab1` in the digits field, which keeps the 1.
+step_demo_typing() {
+  local key region
+  region="$(smoke::demo_typed_region)" || return 1
+  smoke::click_demo_middle field || return 1
+  smoke::shifted h || return 1
+  for key in e l l o left left; do
+    sleep "${DEMO_KEY_GAP}"
+    qmp::key "${key}" || return 1
+  done
+  sleep "${DEMO_KEY_GAP}"
+  smoke::shifted x || return 1
+  smoke::click_demo_middle digits || return 1
+  for key in a b 1; do
+    qmp::key "${key}" || return 1
+    sleep "${DEMO_KEY_GAP}"
+  done
+  smoke::input_done
+  smoke::demo_matches demo-typed "${DEMO_SECONDS}" --region "${region}"
+}
+
+# Toolkit-demo R72, R74, R71: the pointer over the list's thumb shows the bar
+# and the thumb hovered, and a drag of 120 pixels down moves it and fills the
+# rows.
+step_demo_bar_drag() {
+  local x y w h region step
+  read -r x y w h < <(smoke::demo_box list-thumb) || return 1
+  region="$(smoke::demo_list_region)" || return 1
+  smoke::point_at $((x + w / 2)) $((y + h / 2)) || return 1
+  smoke::input_done
+  smoke::demo_matches demo-bar-hover "${DEMO_SECONDS}" --region "${region}" \
+    || return 1
+  qmp::button true || return 1
+  for ((step = 1; step <= 10; step++)); do
+    smoke::point_at $((x + w / 2)) $((y + h / 2 + DEMO_DRAG_STEP * step)) \
+      || return 1
+    sleep "${MOVE_STEP_GAP}"
+  done
+  qmp::button false || return 1
+  smoke::input_done
+  smoke::demo_matches demo-bar-dragged "${DEMO_SECONDS}" --region "${region}"
+}
+
+# Toolkit-demo R73, R71: a click below the dragged thumb pages the list.
+step_demo_bar_page() {
+  local x y w h region
+  read -r x y w h < <(smoke::demo_box list-thumb) || return 1
+  region="$(smoke::demo_list_region)" || return 1
+  smoke::click_at $((x + w / 2)) \
+    $((y + DEMO_DRAG_STEP * 10 + h + DEMO_PAGE_BELOW)) || return 1
+  smoke::input_done
+  smoke::demo_matches demo-bar-paged "${DEMO_SECONDS}" --region "${region}"
+}
+
+# Toolkit-demo R38, R71: ten wheel notches over the list scroll it.
+step_demo_scroll() {
+  local x y region notch
+  read -r x y < <(smoke::demo_middle list) || return 1
+  region="$(smoke::demo_list_region)" || return 1
+  smoke::point_at "${x}" "${y}" || return 1
+  sleep "${MOVE_SETTLE}"
+  for ((notch = 0; notch < 10; notch++)); do
+    qmp::wheel_down || return 1
+    sleep "${DEMO_NOTCH_GAP}"
+  done
+  smoke::input_done
+  smoke::demo_matches demo-scrolled "${DEMO_SECONDS}" --region "${region}"
+}
+
+# Toolkit-demo R47, R71: a drag from 2 pixels outside the frame's bottom-right
+# corner (the border is 1 unit) makes the window 400 by 200 pixels smaller, and
+# the rest of the rows use the boxes of its new size.
+step_demo_resize() {
+  local x y w h corner_x corner_y step
+  smoke::windows || return 1
+  x="$(smoke::wfield Demo 3)"
+  y="$(smoke::wfield Demo 4)"
+  w="$(smoke::wfield Demo 5)"
+  h="$(smoke::wfield Demo 6)"
+  [[ -n "${x}" && -n "${y}" && -n "${w}" && -n "${h}" ]] || return 1
+  corner_x=$((x + w + SMOKE_FACTOR + 2))
+  corner_y=$((y + h + SMOKE_FACTOR + 2))
+  smoke::point_at "${corner_x}" "${corner_y}" || return 1
+  sleep "${MOVE_SETTLE}"
+  qmp::button true || return 1
+  for ((step = 1; step <= 10; step++)); do
+    smoke::point_at $((corner_x - DEMO_RESIZE_STEP_X * step)) \
+      $((corner_y - DEMO_RESIZE_STEP_Y * step)) || return 1
+    sleep "${MOVE_STEP_GAP}"
+  done
+  qmp::button false || return 1
+  smoke::input_done
+  DEMO_SET=resized-
+  w=$((w - DEMO_RESIZE_STEP_X * 10))
+  h=$((h - DEMO_RESIZE_STEP_Y * 10))
+  smoke::await_field Demo 5 "${w}" "${DEMO_SECONDS}" \
+    && smoke::await_field Demo 6 "${h}" "${DEMO_SECONDS}" || return 1
+  smoke::demo_matches demo-resized "${DEMO_SECONDS}" --region "${x},${y},${w},${h}"
+}
+
+# Toolkit-demo R44, R28, R71: of three screendumps, the progress bar's box
+# differs, and the rest of the screen is the same, but for the digits field,
+# whose caret blinks.
+step_demo_animates() {
+  local progress digits name
+  local -a dumps=(animate-a animate-b animate-c)
+  smoke::windows || return 1
+  progress="$(smoke::demo_box progress | tr ' ' ,)" || return 1
+  digits="$(smoke::demo_box digits | tr ' ' ,)" || return 1
+  smoke::start_container
+  for name in "${dumps[@]}"; do
+    qmp::screendump "${scratch}/${name}.ppm" || return 1
+    sleep "${DEMO_ANIMATE_GAP}"
+  done
+  if smoke::imagecmp compare "/scratch/${dumps[0]}.ppm" \
+    "/scratch/${dumps[1]}.ppm" --only "${progress}" >/dev/null \
+    && smoke::imagecmp compare "/scratch/${dumps[1]}.ppm" \
+      "/scratch/${dumps[2]}.ppm" --only "${progress}" >/dev/null; then
+    return 1
+  fi
+  smoke::imagecmp compare "/scratch/${dumps[0]}.ppm" \
+    "/scratch/${dumps[1]}.ppm" \
+    --region "0,0,${SMOKE_SCREEN_W},${SMOKE_SCREEN_H}" \
+    --ignore "${progress}" --ignore "${digits}" >/dev/null \
+    && smoke::imagecmp compare "/scratch/${dumps[1]}.ppm" \
+      "/scratch/${dumps[2]}.ppm" \
+      --region "0,0,${SMOKE_SCREEN_W},${SMOKE_SCREEN_H}" \
+      --ignore "${progress}" --ignore "${digits}" >/dev/null
 }
 
 # R29: an idle core uses no CPU.

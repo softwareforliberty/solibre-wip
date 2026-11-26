@@ -263,6 +263,108 @@ qmp::screendump() {
   [[ "${status}" -eq 1 ]]
 }
 
+# Covers: toolkit-demo R71
+@test "the comparison's ignored boxes go to the image tool as given" {
+  smoke::screen_matches demo-shown 5 --region 1,2,3,4 --ignore 5,6,7,8
+
+  grep -q 'demo-shown.png --region 1,2,3,4 --ignore 5,6,7,8$' "${work}/compares"
+}
+
+# Covers: toolkit-demo R71
+@test "updating with an ignored box takes two dumps as equal when the image tool says they match outside it, and writes the reference" {
+  printf 'P6\n1 1\n255\nold' >"${work}/dumps/1.ppm"
+  printf 'P6\n1 1\n255\nnew' >"${work}/dumps/2.ppm"
+  smoke::screen 2
+
+  UPDATE_REFERENCES=1 smoke::screen_matches demo-shown 5 --ignore 5,6,7,8
+
+  [[ "$(cat "${SMOKE_REFERENCES}/demo-shown.png")" == $'P6\n1 1\n255\nnew' ]]
+  grep -q 'compare /scratch/dump.ppm /scratch/dump2.ppm --region 0,0,2560,1600 --ignore 5,6,7,8$' "${work}/compares"
+}
+
+# Covers: toolkit-demo R71
+@test "updating with an ignored box fails, writing nothing, when the dumps never match outside it" {
+  FAKE_MATCH_AFTER=1000 UPDATE_REFERENCES=1 run smoke::screen_matches demo-shown 1 --ignore 5,6,7,8
+
+  [[ "${status}" -eq 1 ]]
+  [[ ! -e "${SMOKE_REFERENCES}/demo-shown.png" ]]
+}
+
+# Covers: toolkit-demo R71
+@test "a demo box takes the prefix of the set in use" {
+  mkdir -p "${SMOKE_REFERENCES}"
+  printf 'count 48 537 155 71\nresized-count 48 615 155 71\n' \
+    >"${SMOKE_REFERENCES}/demo-boxes.txt"
+  # shellcheck disable=SC2329 # The sourced script calls it.
+  smoke::wfield() { [[ "$2" == 3 ]] && echo 40 || echo 72; }
+
+  [[ "$(smoke::demo_box count)" == "88 609 155 71" ]]
+  DEMO_SET=resized-
+  [[ "$(smoke::demo_box count)" == "88 687 155 71" ]]
+}
+
+# Covers: toolkit-demo R71
+@test "a demo row's match leaves out the progress box" {
+  mkdir -p "${SMOKE_REFERENCES}"
+  printf 'progress 48 727 1024 12\n' >"${SMOKE_REFERENCES}/demo-boxes.txt"
+  # shellcheck disable=SC2329 # The sourced script calls it.
+  smoke::wfield() { [[ "$2" == 3 ]] && echo 40 || echo 72; }
+
+  smoke::demo_matches demo-hover 5 --region 1,2,3,4
+
+  grep -q 'demo-hover.png --region 1,2,3,4 --ignore 88,799,1024,12$' "${work}/compares"
+}
+
+# Covers: toolkit-demo R71
+@test "a demo row's match fails when the box is not known" {
+  mkdir -p "${SMOKE_REFERENCES}"
+  : >"${SMOKE_REFERENCES}/demo-boxes.txt"
+  # shellcheck disable=SC2329 # The sourced script calls it.
+  smoke::wfield() { echo 40; }
+
+  run smoke::demo_matches demo-hover 5
+
+  [[ "${status}" -eq 1 ]]
+  [[ ! -s "${work}/compares" ]]
+}
+
+# Covers: toolkit-demo R71
+@test "with UPDATE_REFERENCES a demo row waits until 10 seconds after the last input, and otherwise does not" {
+  local slept="${work}/slept"
+  : >"${slept}"
+  # shellcheck disable=SC2329 # The sourced script calls it.
+  sleep() { echo "$1" >>"${slept}"; }
+  SECONDS=100
+  smoke::input_done
+  SECONDS=103
+
+  smoke::await_caret
+  [[ ! -s "${slept}" ]]
+  UPDATE_REFERENCES=1 smoke::await_caret
+
+  # 10 seconds after the input and one more for the whole seconds it counts.
+  [[ "$(cat "${slept}")" == 8 ]]
+  : >"${slept}"
+  SECONDS=200
+  UPDATE_REFERENCES=1 smoke::await_caret
+  [[ ! -s "${slept}" ]]
+}
+
+# Covers: toolkit-demo R71
+@test "the demo's regions and middles come from its boxes, the row's and the typed text's grown by 12 pixels" {
+  mkdir -p "${SMOKE_REFERENCES}"
+  printf 'field 48 282 1024 72\ndigits 48 441 320 72\ncount 48 537 155 71\nlist 48 763 1024 469\nlist-thumb 1052 763 16 48\n' \
+    >"${SMOKE_REFERENCES}/demo-boxes.txt"
+  # shellcheck disable=SC2329 # The sourced script calls it.
+  smoke::wfield() { [[ "$2" == 3 ]] && echo 40 || echo 72; }
+
+  [[ "$(smoke::demo_row_region)" == "76,597,1048,95" ]]
+  [[ "$(smoke::demo_typed_region)" == "76,342,1048,255" ]]
+  [[ "$(smoke::demo_list_region)" == "76,823,1048,493" ]]
+  [[ "$(smoke::demo_middle count)" == "165 644" ]]
+  [[ "$(smoke::demo_middle list-thumb)" == "1100 859" ]]
+}
+
 @test "the cursor's region at a point is its bounds, from (-1, -1) by 13 x 20" {
   [[ "$(smoke::cursor_region 320 200)" == "319,199,13,20" ]]
 }

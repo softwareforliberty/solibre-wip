@@ -294,6 +294,91 @@ void TestASandboxedWorkerPacesAnAnimationWithItsClock(const ScratchTree &tree) {
   Expect(status == 0, "the worker ended with " + std::to_string(status));
 }
 
+// Covers: toolkit-demo R22, R28, R34, R35: a field is clicked and typed in,
+// with Shift held and its repeats, and the caret's blink and the edit's
+// glyphs are made under the filter, so the worker still answers a variant
+// with a frame after them.
+void TestASandboxedWorkerTakesTypingInAField(const ScratchTree &tree) {
+  SocketPair app = MakeSocketPair();
+  SocketPair core = MakeSocketPair();
+  const auto listener =
+      solibre::display::BindReconnect(tree.Root(), ::getpid());
+  Expect(listener.has_value());
+  if (!listener) {
+    return;
+  }
+  SendHandshake(core.peer.Get(), true);
+  const ::pid_t child = ::fork();
+  Expect(child >= 0);
+  if (child == 0) {
+    RunWorker(std::move(app), std::move(core), listener->Get(), ::getuid());
+  }
+  app.mine.Reset();
+  core.mine.Reset();
+  SendTo(app.peer.Get(), app::Hello{2, 2});
+  SendTo(app.peer.Get(), app::Join{3});
+  SendTo(app.peer.Get(), app::CreateWindow{1, "t", 200, 80, 64, 64, false});
+  SendTo(app.peer.Get(), app::NodeAdd{1, 5, 0, app::NodeKind::kField, 0, 0});
+  app::SetField field;
+  field.window = 1;
+  field.node = 5;
+  field.item.x = 10;
+  field.item.y = 10;
+  field.item.width = 160;
+  field.item.height = 36;
+  field.placeholder = "Type something";
+  field.font = "font.body";
+  field.colour = "text.body";
+  field.max_length = 100;
+  field.enabled = true;
+  SendTo(app.peer.Get(), field);
+  SendTo(app.peer.Get(), app::Commit{});
+  const int to_core = core.peer.Get();
+  Expect(Await<worker::Buffer>(to_core));
+  Expect(Await<worker::Buffer>(to_core));
+  const auto first = AwaitFrame(to_core);
+  Expect(first.has_value());
+  if (!first) {
+    return;
+  }
+  SendTo(to_core, worker::Release{first->buffer});
+
+  constexpr std::int32_t kMiddleX = 90 * 256;
+  constexpr std::int32_t kMiddleY = 28 * 256;
+  constexpr std::uint32_t kShift = 0xffe1;
+  SendTo(to_core, worker::Focus{1, true});
+  SendTo(to_core, worker::Pointer{1, worker::PointerKind::kPress,
+                                  worker::Button::kLeft, kMiddleX, kMiddleY});
+  SendTo(to_core, worker::Pointer{1, worker::PointerKind::kRelease,
+                                  worker::Button::kLeft, kMiddleX, kMiddleY});
+  SendTo(to_core, worker::Key{1, kShift, "", true});
+  SendTo(to_core, worker::Key{1, kShift, "", true, true});
+  SendTo(to_core, worker::Key{1, 0x48, "H", true});
+  SendTo(to_core, worker::Key{1, 0x48, "H", false});
+  SendTo(to_core, worker::Key{1, kShift, "", false});
+  SendTo(to_core, worker::Key{1, 0x65, "e", true});
+  SendTo(to_core, worker::Key{1, 0x65, "e", false});
+  SendTo(to_core, worker::Key{1, 0xff51, "", true});
+  SendTo(to_core, worker::Key{1, 0xff51, "", false});
+  // The worker answers a variant with a frame, so it did not end on any of it.
+  SendTo(to_core, worker::Variant{worker::ThemeVariant::kDark});
+  bool framed = false;
+  for (int tries = 0; tries < 10 && !framed; ++tries) {
+    const auto frame = AwaitFrame(to_core);
+    if (frame) {
+      framed = true;
+      SendTo(to_core, worker::Release{frame->buffer});
+    }
+  }
+  Expect(framed, "no frame after the typing");
+  app.peer.Reset();
+  Expect(Await<worker::AppGone>(to_core));
+  SendTo(to_core, worker::Close{1});
+  Expect(Await<worker::WindowGone>(to_core));
+  const int status = Wait(child);
+  Expect(status == 0, "the worker ended with " + std::to_string(status));
+}
+
 // Which of the worker's Unicode analyses gave a wrong answer, as a status, or 0
 // when they all gave the right sizes.
 int AnalysesStatus(Unicode &unicode, const std::string &text) {
@@ -392,6 +477,7 @@ int main(int argc, char **argv) {
   TestTheUnicodeAnalysesRunUnderTheSandbox();
   RunTreeCases(argc, argv,
                {TestASandboxedWorkerDrawsRedrawsRescalesAndEnds,
-                TestASandboxedWorkerPacesAnAnimationWithItsClock});
+                TestASandboxedWorkerPacesAnAnimationWithItsClock,
+                TestASandboxedWorkerTakesTypingInAField});
   return check_status();
 }

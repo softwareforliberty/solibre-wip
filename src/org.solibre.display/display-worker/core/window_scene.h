@@ -227,6 +227,10 @@ class WindowScene {
   void EditField(const FieldEdit &edit, std::int64_t now);
 
   Interaction interaction_;
+  /// The layout of a text of no bytes, which a field with no text is edited
+  /// by. A member, because a function's static would take a guard's call to
+  /// the kernel when first used, which the worker's filter does not allow.
+  TextLayout empty_layout_;
   std::vector<protocol::app::Region> events_;
   std::vector<protocol::app::Submitted> submitted_;
   /// A field's editor, the text the scene last saw of the field, and whether

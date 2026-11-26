@@ -396,6 +396,7 @@ developer, through `make run` and `make smoke-test`.
   does.
 - **R34:** The smoke test changes as [Smoke test](#smoke-test) says, and
   scene-workers R63's `make run` still holds.
+  Now: toolkit-demo R71 (its second boot also runs the demo's rows).
 
 ## Interfaces
 
@@ -850,3 +851,4 @@ None.
 | 2026-11-21 | Interfaces (Sandbox path rules) | The four `SANDBOX_PATH_*` constants are spelled `0x1U` to `0x8U`, as `sandbox.h` has them; value and type are unchanged | rebuild-2 spec-reviewer 2 |
 | 2026-11-21 | Assumptions | An Unattended decision entry records the `jscpd:ignore-start` markers in the helpers' `main.cc` and `sys/service.cc` and the device helper's `sys/allow_list.h` and `sys/sandbox.cc`, and the options not chosen | rebuild-3 project-docs-reviewer 1, cleanliness-reviewer 1 to 5 |
 | 2026-11-21 | Assumptions | The Unattended decision entry says the tests add no marker, as test_display_model.cc and test_process_ops.cc keep master's | rebuild-4 spec-reviewer 1 |
+| 2026-11-26 | R34 | R34 gains a `Now: toolkit-demo R71` line: the second boot also runs the demo's rows | toolkit-demo R68 (build batch 7, entry 7.3) |

@@ -56,13 +56,10 @@ const ResolvedNode *ShownNode(const ResolvedFrame &frame, NodeId id) {
 }
 
 // The layout of a text of no bytes: one boundary, at its start.
-const TextLayout &EmptyLayout() {
-  static const TextLayout kEmpty = [] {
-    TextLayout layout;
-    layout.stops.push_back({});
-    return layout;
-  }();
-  return kEmpty;
+TextLayout EmptyLayout() {
+  TextLayout layout;
+  layout.stops.push_back({});
+  return layout;
 }
 
 }  // namespace
@@ -72,7 +69,8 @@ WindowScene::WindowScene(WindowId id, const Tree &tree)
       tree_(&tree),
       size_{static_cast<double>(tree.Width()),
             static_cast<double>(tree.Height())},
-      interaction_(id) {
+      interaction_(id),
+      empty_layout_(EmptyLayout()) {
   TrackRows();
   TrackScrollers();
 }
@@ -92,7 +90,7 @@ void WindowScene::EditField(const FieldEdit &edit, std::int64_t now) {
   // A field with no text has the layout of none; one that shows its text
   // has it laid out, and one that does not cannot be edited.
   const TextLayout *layout =
-      props->text.empty() ? &EmptyLayout() : shown->text.get();
+      props->text.empty() ? &empty_layout_ : shown->text.get();
   if (layout == nullptr) {
     return;
   }

@@ -204,6 +204,20 @@ commands_after() {
   [[ "${sent}" != *device* ]]
 }
 
+# Covers: toolkit-demo R71
+@test "wheel_down presses and releases one notch of the wheel, with no device by default" {
+  qmp::open "${base}" "${work}/log"
+
+  qmp::wheel_down
+  qmp::wheel_down gpu0
+
+  local sent
+  sent="$(commands_after 3)"
+  [[ "$(sed -n 2p <<<"${sent}")" == *'{"type":"btn","data":{"down":true,"button":"wheel-down"}},{"type":"btn","data":{"down":false,"button":"wheel-down"}}'* ]]
+  [[ "$(sed -n 2p <<<"${sent}")" != *device* ]]
+  [[ "$(sed -n 3p <<<"${sent}")" == *'"device":"gpu0"'* ]]
+}
+
 @test "button presses and releases the left button" {
   qmp::open "${base}" "${work}/log"
 
