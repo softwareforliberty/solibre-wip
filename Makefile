@@ -632,7 +632,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(TOOLKIT_BUNDLE)/api/*.cc src/$(TOOLKIT_BUNDLE)/sys/*.cc) \
         $(CXX_ALSO_toolkit-core) $(CXX_ALSO_KDL) $(PROTOGEN_DIR)/worker.cc \
         $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.cc \
-        src/$(DISPLAY_BUNDLE)/drawing/*.cc src/$(DISPLAY_BUNDLE)/text/*.cc) \
+        src/$(DISPLAY_BUNDLE)/drawing/*.cc src/$(DISPLAY_BUNDLE)/text/*.cc \
+        src/$(DISPLAY_BUNDLE)/render/*.cc) \
         src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.cc
     CXX_LIBS_demo-render      = $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS)
     CXX_DEPS_demo-render      = $(CXX_DEPS_display-text) $(CXX_DEPS_unicode)

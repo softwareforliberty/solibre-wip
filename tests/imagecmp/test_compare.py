@@ -104,3 +104,53 @@ def test_images_of_other_sizes_never_match() -> None:
 
     assert not result.matched
     assert result.share == 0.0
+
+
+# Covers: toolkit-demo R71
+def test_ignore_leaves_its_rectangles_out_of_every_comparison() -> None:
+    reference = flat(100, 100, 100)
+    changed = with_pixel(reference, 2, 2, 255)
+
+    assert not screen_match(changed, reference, regions=[(0, 0, 10, 10)]).matched
+    assert screen_match(
+        changed, reference, regions=[(0, 0, 10, 10)], ignore=[(0, 0, 5, 5)]
+    ).matched
+    assert not screen_match(changed, reference, only=[(0, 0, 10, 10)]).matched
+    assert screen_match(
+        changed, reference, only=[(0, 0, 10, 10)], ignore=[(2, 2, 1, 1)]
+    ).matched
+
+
+# Covers: toolkit-demo R71
+def test_ignore_takes_its_pixels_out_of_the_share_and_not_the_rest() -> None:
+    reference = flat(20, 20, 100)  # 400 pixels
+    three = reference
+    for x in (3, 4, 5):
+        three = with_pixel(three, x, 3, 255)
+
+    assert not screen_match(three, reference).matched
+    assert screen_match(three, reference, ignore=[(3, 3, 3, 1)]).matched
+    # One of the three is outside the ignored pixels: the share is 1 in 398.
+    result = screen_match(three, reference, ignore=[(3, 3, 2, 1)])
+    assert result.matched
+    assert result.share == 397 / 398
+    # A whole image ignored has nothing left to differ.
+    assert screen_match(flat(20, 20, 0), reference, ignore=[(0, 0, 20, 20)]).matched
+
+
+# Covers: toolkit-demo R71
+def test_overlapping_and_overhanging_ignored_rectangles_count_each_pixel_once() -> None:
+    reference = flat(10, 10, 0)
+    changed = flat(10, 10, 255)
+
+    result = screen_match(
+        changed,
+        reference,
+        ignore=[(0, 0, 10, 5), (0, 3, 20, 20), (-4, -4, 5, 5)],
+    )
+
+    assert result.matched
+    assert result.share == 1.0
+    left = screen_match(changed, reference, ignore=[(0, 0, 10, 9)])
+    assert not left.matched
+    assert left.share == 0.0

@@ -35,6 +35,7 @@
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
 #include "api/testing.h"
+#include "core/frame.h"
 #include "core/layout.h"
 #include "core/ports.h"
 #include "core/scene_draw.h"
@@ -44,11 +45,13 @@
 #include "core/tokens.h"
 #include "core/worker.h"
 #include "demo_window.h"
+#include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "render/cpu_renderer.h"
 #include "scene/values.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/error.h"
@@ -62,19 +65,28 @@ namespace app = solibre::display::protocol::app;
 namespace worker_if = solibre::display::protocol::worker;
 namespace detail = solibre::toolkit::detail;
 using solibre::demo::DemoWindow;
+using solibre::display::CpuRenderer;
 using solibre::display::DeviceBounds;
+using solibre::display::DrawList;
+using solibre::display::FrameInputs;
 using solibre::display::LayOut;
 using solibre::display::Layout;
+using solibre::display::PixelTarget;
+using solibre::display::Region;
+using solibre::display::ResolvedFrame;
 using solibre::display::ResolveSpacing;
 using solibre::display::SceneTrees;
 using solibre::display::SizeD;
 using solibre::display::TextLayouter;
 using solibre::display::Thumb;
 using solibre::display::Unicode;
+using solibre::display::Variant;
 using solibre::display::Worker;
 using solibre::display::testing::FakeWorkerOutput;
 using solibre::display::testing::FolderToWrite;
+using solibre::display::testing::Image;
 using solibre::display::testing::LoadedFonts;
+using solibre::display::testing::MatchesReference;
 using solibre::display::testing::ShippedTheme;
 using solibre::display::testing::ShippedThemeText;
 using solibre::testing::Expect;
@@ -121,6 +133,27 @@ class Stage {
   /// The shipped theme the worker is styled by.
   [[nodiscard]] const solibre::display::Theme &ThemeOf() const {
     return theme_;
+  }
+
+  /// The tree drawn whole as the worker draws it, in a content box of `size`
+  /// units, with no control in any state and every scroll at its top.
+  [[nodiscard]] Image Drawn(const solibre::display::Tree &tree, SizeD size,
+                            Variant variant) {
+    const Layout layout = Laid(tree, size);
+    ResolvedFrame frame;
+    solibre::display::ResolveFrame(
+        FrameInputs{&tree, &layout, &theme_, variant, &layouter_, nullptr, 0,
+                    nullptr, nullptr, nullptr},
+        frame);
+    const solibre::display::PixelRect area =
+        DeviceBounds({0, 0, size.width, size.height}, scale_);
+    Image image(area.width, area.height, 0);
+    DrawList list;
+    solibre::display::DrawFrame(list, frame, Region(area));
+    CpuRenderer renderer;
+    PixelTarget target = image.Target();
+    renderer.Render(list, Region(area), target);
+    return image;
   }
 
   /// A window's layout, as the worker lays out the same tree.
@@ -512,6 +545,85 @@ void TestTheDemosBoxesAreThoseTheSmokeTestClicks() {
   Expect(held == wanted);
 }
 
+// The demo's window, once its first transaction is done, drawn in a content
+// box of `size` units at `scale`.
+Image DemoImage(double scale, SizeD size, Variant variant) {
+  Joined joined(scale);
+  Expect(joined.Run() == 1);
+  return joined.stage.Drawn(joined.loop->Mirror().Committed(kWindow)->tree,
+                            size, variant);
+}
+
+// Covers: toolkit-demo R70, R58: the demo's window at 560 by 640 units, in the
+// light and the dark theme, matches its reference.
+void TestTheDemoLightAndDarkMatchTheirReferences() {
+  const Image light = DemoImage(1, {560, 640}, Variant::kLight);
+  Expect(light.width == 560 && light.height == 640);
+  Expect(MatchesReference("demo-light", light));
+  Expect(
+      MatchesReference("demo-dark", DemoImage(1, {560, 640}, Variant::kDark)));
+}
+
+// Covers: toolkit-demo R70, R58: the demo's window at scale 2 matches its
+// reference.
+void TestTheDemoAtScaleTwoMatchesItsReference() {
+  const Image image = DemoImage(2, {560, 640}, Variant::kLight);
+  Expect(image.width == 1120 && image.height == 1280);
+  Expect(MatchesReference("demo-scale-2", image));
+}
+
+// Whether a list or a scroll is above the entry: the rows of those are placed
+// from their own frame.
+bool InAFrame(const Joined &joined, const Layout &layout, std::size_t entry) {
+  const auto &entries = layout.Entries();
+  const auto &tree = joined.loop->Mirror().Committed(kWindow)->tree;
+  std::size_t at = entry;
+  while (at != 0) {
+    at = entries.at(at).parent;
+    const auto *node = tree.Find(entries.at(at).id);
+    if (node != nullptr &&
+        (std::holds_alternative<solibre::display::ListProps>(node->props) ||
+         std::holds_alternative<solibre::display::ScrollProps>(node->props))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// How many nodes of the layout reach past the box of their parent, by more
+// than half a unit, but for the rows of a list or a scroll.
+int NodesPastTheirParent(const Joined &joined, const Layout &layout) {
+  const auto &entries = layout.Entries();
+  int past = 0;
+  for (std::size_t i = 1; i < entries.size(); ++i) {
+    if (InAFrame(joined, layout, i)) {
+      continue;
+    }
+    const auto &box = entries.at(i).box;
+    const auto &parent = entries.at(entries.at(i).parent).box;
+    const bool inside = box.x >= parent.x - 0.5 && box.y >= parent.y - 0.5 &&
+                        box.x + box.width <= parent.x + parent.width + 0.5 &&
+                        box.y + box.height <= parent.y + parent.height + 0.5;
+    past += inside ? 0 : 1;
+  }
+  return past;
+}
+
+// Covers: toolkit-demo R70, R57, R58: the demo's window resized to 360 by 480
+// units matches its reference, and no part of it passes the box of the row or
+// column that holds it.
+void TestTheNarrowDemoMatchesItsReferenceAndKeepsEachPartInItsBox() {
+  Joined joined(1);
+  Expect(joined.Run() == 1);
+  const SizeD size{360, 480};
+  const Layout layout = DemoLayout(joined, size);
+  Expect(NodesPastTheirParent(joined, layout) == 0);
+  const Image image = joined.stage.Drawn(
+      joined.loop->Mirror().Committed(kWindow)->tree, size, Variant::kLight);
+  Expect(image.width == 360 && image.height == 480);
+  Expect(MatchesReference("demo-narrow", image));
+}
+
 void Type(Stage &stage, std::uint32_t keysym, const std::string &text) {
   Expect(stage.Core()
              .OnCore(worker_if::Key{kWindow, keysym, text, true})
@@ -565,5 +677,8 @@ int main() {
   TestAClickOnFreezeMarksTheAppNotRespondingAndThenResponding();
   TestTheDemosBoxesAreThoseTheSmokeTestClicks();
   TestTypingLettersAndADigitInTheDigitsFieldLeavesTheDigit();
+  TestTheDemoLightAndDarkMatchTheirReferences();
+  TestTheDemoAtScaleTwoMatchesItsReference();
+  TestTheNarrowDemoMatchesItsReferenceAndKeepsEachPartInItsBox();
   return check_status();
 }

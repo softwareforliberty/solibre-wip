@@ -332,6 +332,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
   the smoke reference images from that run's screendumps, each taken after
   its step's input, once two screendumps 1 second apart are equal. Neither
   runs in the gate or the audit.
+  Now: toolkit-demo R70 (`make update-references` also rewrites the demo's
+  reference images and `demo-boxes.txt`, from the demo's layouts).
 - **R43:** The smoke test's UEFI boot runs with `--screen 1280x800` and
   `--qmp`. Its first display step, `display at scale 1`, sets the scale
   to 1 and restarts the core, so the later steps run at scale 1. It gains the steps in [Smoke test](#smoke-test) after
@@ -972,4 +974,5 @@ None.
 | 2026-11-22 | Frame times | The file gains `Now: toolkit-demo` for its two lines over every worker's `draw-time`. | toolkit-demo R68 (build batch 1). |
 | 2026-11-23 | Theme file | The table gains `fallback` nodes and duration roles, and `missing role` the new roles, as a `Now: toolkit-demo R60` line says. | toolkit-demo R68 (build batch 2). |
 | 2026-11-26 | Out of scope, Damage | Out of scope names the core's resizing of windows, and Damage gains the row for a resize, as `Now: toolkit-demo R47` lines say. | toolkit-demo R68 (build batch 6, entry 6.5). |
+| 2026-11-26 | R42 | `make update-references` also rewrites the demo's images and `demo-boxes.txt`, as a `Now: toolkit-demo R70` line says. | toolkit-demo R68 (build batch 7, entry 7.1). |
 | 2026-11-26 | R16, The scene, Damage | The cursor takes the I-beam and the two-headed arrows as well as the arrow, and a change of shape damages the old and new bounds, as `Now: toolkit-demo R50` lines say. | toolkit-demo R68 (build batch 5). |

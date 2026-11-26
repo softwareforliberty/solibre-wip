@@ -11,7 +11,7 @@ from tools.imagecmp.compare import Rect, screen_match
 
 _USAGE = (
     "usage: imagecmp compare <image> <reference> [--region x,y,w,h]... "
-    "[--only x,y,w,h]...\n"
+    "[--only x,y,w,h]... [--ignore x,y,w,h]...\n"
     "       imagecmp decode <png> <ppm>\n"
     "       imagecmp encode <ppm> <png>"
 )
@@ -39,12 +39,14 @@ def _compare(args: Sequence[str]) -> int:
         raise _UsageError
     regions: list[Rect] = []
     only: list[Rect] = []
+    ignore: list[Rect] = []
+    flags = {"--region": regions, "--only": only, "--ignore": ignore}
     options = list(args[2:])
     while options:
         flag = options.pop(0)
-        if flag not in ("--region", "--only") or not options:
+        if flag not in flags or not options:
             raise _UsageError
-        (regions if flag == "--region" else only).append(_rect(options.pop(0)))
+        flags[flag].append(_rect(options.pop(0)))
     path = ""
     try:
         path = args[0]
@@ -54,7 +56,7 @@ def _compare(args: Sequence[str]) -> int:
     except (OSError, ValueError) as error:
         print(f"{path}: {error}", file=sys.stderr)
         return 1
-    result = screen_match(image, reference, regions, only)
+    result = screen_match(image, reference, regions, only, ignore)
     print(f"{result.share * 100:.1f}% match")
     return 0 if result.matched else 1
 

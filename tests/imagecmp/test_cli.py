@@ -61,6 +61,24 @@ def test_region_and_only_take_x_y_w_h(tmp_path: Path) -> None:
     )
 
 
+# Covers: toolkit-demo R71
+def test_ignore_takes_x_y_w_h(tmp_path: Path) -> None:
+    changed = bytearray(IMAGE.pixels)
+    changed[:3] = b"\xff\xff\xff"
+    shot = write_png(tmp_path / "a.png", Image(20, 10, bytes(changed)))
+    reference = write_png(tmp_path / "b.png", IMAGE)
+
+    assert cli.main(["compare", shot, reference, "--only", "0,0,2,2"]) == 1
+    assert cli.main(["compare", shot, reference, "--ignore", "0,0,1,1"]) == 0
+    assert (
+        cli.main(
+            ["compare", shot, reference, "--only", "0,0,2,2", "--ignore", "0,0,1,1"]
+        )
+        == 0
+    )
+    assert cli.main(["compare", shot, reference, "--ignore", "2,2,1,1"]) == 1
+
+
 # Covers: display-core R44
 def test_decode_then_encode_round_trips(tmp_path: Path) -> None:
     source = write_png(tmp_path / "a.png", IMAGE)
@@ -86,6 +104,8 @@ def test_decode_then_encode_round_trips(tmp_path: Path) -> None:
         ["compare", "a", "b", "--region", "1,2,3"],
         ["compare", "a", "b", "--only", "x,2,3,4"],
         ["compare", "a", "b", "--other", "1,2,3,4"],
+        ["compare", "a", "b", "--ignore"],
+        ["compare", "a", "b", "--ignore", "1,2,3"],
     ],
 )
 def test_a_wrong_command_line_exits_two_with_the_usage(
