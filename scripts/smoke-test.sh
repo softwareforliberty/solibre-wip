@@ -151,6 +151,11 @@ readonly SCALE2_STEPS=(
   "demo scroll|step_demo_scroll"
   "demo resize|step_demo_resize"
   "demo animates|step_demo_animates"
+  "demo frozen|step_demo_frozen"
+  "demo resumes|step_demo_resumes"
+  "demo freeze button|step_demo_freeze_button"
+  "demo killed|step_demo_killed"
+  "worker frame times|step_worker_frame_times"
   "powers off|step_poweroff"
 )
 readonly STEP_SECONDS="${STEP_TIMEOUT:-15}"

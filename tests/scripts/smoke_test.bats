@@ -59,7 +59,7 @@ fi
 # A run of the test starts with the windows as they were first.
 [ "${scale}" != 1 ] || [ "${mode}" != uefi ] || rm -f "${FAKE_DIR}/phase" "${FAKE_DIR}/reads" "${FAKE_DIR}/moved" "${FAKE_DIR}/drags" "${FAKE_DIR}/device" "${FAKE_DIR}/process" "${FAKE_DIR}/two"
 # The second boot counts the drags of its own: the bar's, then the resize's.
-[ "${scale}" != 2 ] || rm -f "${FAKE_DIR}/drags"
+[ "${scale}" != 2 ] || rm -f "${FAKE_DIR}/drags" "${FAKE_DIR}/demo-phase" "${FAKE_DIR}/demo-reads"
 echo "${mode} $*" >>"${FAKE_DIR}/invocations"
 echo "$$" >"${FAKE_DIR}/${mode}.pid"
 printf 'written by a boot' >>"${disk}"
@@ -93,6 +93,17 @@ qmp_monitor() {
       *'"type":"abs"'*) moves=$((moves + 1)) ;;
       *'"btn"'*'"down":false'*)
         [ "${moves}" -lt 10 ] || { echo moved >"${FAKE_DIR}/moved"; echo x >>"${FAKE_DIR}/drags"; }
+        ;;
+    esac
+    # The demo's window is marked for a while after a click on its freeze button
+    # (the first left press after the demo was resumed), and gone after a click
+    # on the close button of the window of a killed demo (the first one after).
+    case "${line}" in
+      *'"down":true,"button":"left"'*)
+        case "$(cat "${FAKE_DIR}/demo-phase" 2>/dev/null)" in
+          resumed) echo freezebtn >"${FAKE_DIR}/demo-phase"; echo 0 >"${FAKE_DIR}/demo-reads" ;;
+          killed) echo gone >"${FAKE_DIR}/demo-phase" ;;
+        esac
         ;;
     esac
     case "${line}" in
@@ -335,9 +346,26 @@ windows_reply() {
   # The demo's window is 1120 x 1280 pixels, and 400 by 200 smaller once a
   # second drag (the bar's was the first) has resized it.
   if [ "${scale}" = 2 ]; then
-    local size="1120 1280"
+    local size="1120 1280" state=ok demo_reads
     [ "$(cat "${FAKE_DIR}/drags" 2>/dev/null | wc -l)" -lt 2 ] || [ -n "${FAKE_NO_RESIZE:-}" ] || size="720 1080"
-    one="83 1 40 72 ${size} 1 ok ${FAKE_SCALE2_TITLE-Demo}"
+    # The demo's state follows the guest's signals to it: stopped, it is not
+    # responding; resumed, it is ok; killed, it is unresponsive. After a click on
+    # the freeze button, it is not responding for two reads of the record.
+    demo_reads=$(($(cat "${FAKE_DIR}/demo-reads" 2>/dev/null || echo 0) + 1))
+    echo "${demo_reads}" >"${FAKE_DIR}/demo-reads"
+    case "$(cat "${FAKE_DIR}/demo-phase" 2>/dev/null)" in
+      frozen) [ -n "${FAKE_NEVER_MARKED:-}" ] || state=not-responding ;;
+      resumed) [ -z "${FAKE_NO_RESUME:-}" ] || state=not-responding ;;
+      freezebtn)
+        if [ -n "${FAKE_FREEZE_STAYS:-}" ] || { [ "${demo_reads}" -lt 3 ] && [ -z "${FAKE_NO_FREEZE_MARK:-}" ]; }; then
+          state=not-responding
+        fi
+        ;;
+      killed) state=unresponsive ;;
+      gone) [ -z "${FAKE_NOT_GONE:-}" ] && state=gone || state=unresponsive ;;
+    esac
+    one="83 1 40 72 ${size} 1 ${state} ${FAKE_SCALE2_TITLE-Demo}"
+    [ "${state}" != gone ] || one=""
     two=""
   fi
   printf '%s\r\n' ${one:+"${one}"} ${two:+"${two}"} | head -c -2
@@ -492,6 +520,18 @@ while read -r -N1 ch <&4; do
       reply "core 41"
       ;;
     *'kill -STOP 72'$'\r') reply "" ;;
+    *'kill -STOP $(pidof_ demo)'$'\r')
+      echo frozen >"${FAKE_DIR}/demo-phase"
+      reply ""
+      ;;
+    *'kill -CONT $(pidof_ demo)'$'\r')
+      echo resumed >"${FAKE_DIR}/demo-phase"
+      reply ""
+      ;;
+    *'kill -9 $(pidof_ demo)'$'\r')
+      echo killed >"${FAKE_DIR}/demo-phase"
+      reply ""
+      ;;
     *'echo core $(pidof_ display-core)'$'\r') reply "core ${FAKE_CORE_AFTER-41}" ;;
     *'sort -n | paste'*$'\r')
       [ "$(cat "${FAKE_DIR}/phase" 2>/dev/null)" != returned ] || set_phase closing
@@ -1692,7 +1732,8 @@ hotplug_trace() {
   local reference
   for reference in demo-shown demo-hover demo-pressed demo-clicked demo-focus \
     demo-keyed demo-typed demo-bar-hover demo-bar-dragged demo-bar-paged \
-    demo-scrolled demo-resized; do
+    demo-scrolled demo-resized frozen-pressed frozen-typed frozen-scrolled \
+    frozen-marked demo-resumed killed-hover; do
     [[ -s "${work}/references/${reference}.png" ]]
   done
   # Only the relative move and the helper rows compare a screen with a
@@ -1702,7 +1743,7 @@ hotplug_trace() {
   grep -q ' compare .* --only 319,199,13,20$' "${fake}/docker.log"
   # The demo's rows take two dumps as equal outside the progress box, and
   # `demo animates` compares its three.
-  [[ "$(grep ' compare ' "${fake}/docker.log" | grep -c 'dump.ppm /scratch/dump2.ppm --region 0,0,2560,1600 --ignore ')" -eq 12 ]]
+  [[ "$(grep ' compare ' "${fake}/docker.log" | grep -c 'dump.ppm /scratch/dump2.ppm --region 0,0,2560,1600 --ignore ')" -eq 18 ]]
 }
 
 # Covers: display-core R43, R58
@@ -1726,8 +1767,8 @@ hotplug_trace() {
   run scripts/smoke-test.sh
 
   local section
-  section="$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -E '^  (PASS|FAIL)  ' | head -n 13 | cut -c9-)"
-  [[ "${section}" == "$(printf '%s\n' 'shell prompt' 'frame time at scale 2' 'demo shown' 'demo hover' 'demo press' 'demo keys' 'demo typing' 'demo bar drag' 'demo bar page' 'demo scroll' 'demo resize' 'demo animates' 'powers off')" ]]
+  section="$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -E '^  (PASS|FAIL)  ' | head -n 18 | cut -c9-)"
+  [[ "${section}" == "$(printf '%s\n' 'shell prompt' 'frame time at scale 2' 'demo shown' 'demo hover' 'demo press' 'demo keys' 'demo typing' 'demo bar drag' 'demo bar page' 'demo scroll' 'demo resize' 'demo animates' 'demo frozen' 'demo resumes' 'demo freeze button' 'demo killed' 'worker frame times' 'powers off')" ]]
   [[ "$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -c 'cursor follows')" -eq 0 ]]
   # The window the startup file's demo makes is read from the record
   # before the frame times are measured.
@@ -1819,16 +1860,12 @@ hotplug_trace() {
 }
 
 # Covers: toolkit-demo Q4
-@test "frame time prints the worker's partial and full times after the core's, with no floor" {
-  run scripts/smoke-test.sh
-  [[ "${output}" == *"worker-partial at scale 2: 120 frames p50 9.0 ms p95 21.5 ms"* ]]
-  [[ "${output}" == *"worker-full at scale 2: 8 frames p50 60.0 ms p95 99.5 ms"* ]]
-
-  # Few frames and slow ones fail nothing: the floor comes with 7.5.
+@test "frame time at scale 2 no longer reads the worker's times, which worker frame times does" {
   FAKE_WORKER_PARTIAL_2="1 90.0 900.0 900.0" FAKE_WORKER_FULL_2="1 900.0 9000.0 9000.0" \
     run scripts/smoke-test.sh
+
   [[ "${output}" == *"  PASS  frame time at scale 2"* ]]
-  [[ "${output}" == *"worker-partial at scale 2: 1 frames p50 90.0 ms p95 900.0 ms"* ]]
+  [[ "${output}" != *"worker-partial at scale 2"* ]]
 }
 
 # Covers: display-core Q3, R43
@@ -2404,7 +2441,7 @@ abs2_at() {
 # The names of the demo's references the comparisons used, in order, without
 # repeats from the polling.
 demo_references() {
-  grep -oE '/demo-[a-z0-9-]+\.png' "${fake}/docker.log" | uniq | tr -d '/' | tr '\n' ' '
+  grep -oE '/(demo-|frozen-|killed-hover)[a-z0-9-]*\.png' "${fake}/docker.log" | uniq | tr -d '/' | tr '\n' ' '
 }
 
 # Covers: toolkit-demo R71, R63, R65
@@ -2412,7 +2449,7 @@ demo_references() {
   run scripts/smoke-test.sh
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(demo_references)" == "demo-shown.png demo-hover.png demo-pressed.png demo-clicked.png demo-focus.png demo-keyed.png demo-typed.png demo-bar-hover.png demo-bar-dragged.png demo-bar-paged.png demo-scrolled.png demo-resized.png " ]]
+  [[ "$(demo_references)" == "demo-shown.png demo-hover.png demo-pressed.png demo-clicked.png demo-focus.png demo-keyed.png demo-typed.png demo-bar-hover.png demo-bar-dragged.png demo-bar-paged.png demo-scrolled.png demo-resized.png frozen-pressed.png frozen-typed.png frozen-scrolled.png frozen-marked.png demo-resumed.png killed-hover.png " ]]
 }
 
 # Covers: toolkit-demo R71
@@ -2454,8 +2491,8 @@ demo_references() {
   # The presses of the left button: frame time's two clicks on the card's
   # button and two on Count (the tests make fewer than ten), the press row's, typing's two clicks, the bar's drag and
   # page, and the resize.
-  [[ "$(grep -c '"type":"btn","data":{"down":true,"button":"left"' "${fake}/qmp2.log")" -eq 10 ]]
-  [[ "$(grep -c '"type":"btn","data":{"down":false,"button":"left"' "${fake}/qmp2.log")" -eq 10 ]]
+  [[ "$(grep -c '"type":"btn","data":{"down":true,"button":"left"' "${fake}/qmp2.log")" -eq 14 ]]
+  [[ "$(grep -c '"type":"btn","data":{"down":false,"button":"left"' "${fake}/qmp2.log")" -eq 14 ]]
 }
 
 # Covers: toolkit-demo R71
@@ -2473,10 +2510,11 @@ demo_references() {
   [[ "$(grep -cF "$(abs2_at 600 390)" "${fake}/qmp2.log")" -ge 1 ]]
   [[ "$(grep -cF "$(abs2_at 248 549)" "${fake}/qmp2.log")" -ge 1 ]]
   # Every key pressed in the second boot, in order: keys' Tab, Tab and Space,
-  # then typing's Shift, h, e, l, l, o, Left, Left, Shift, x, a, b and 1.
+  # then typing's Shift, h, e, l, l, o, Left, Left, Shift, x, a, b and 1, and the
+  # frozen row's a, b and c.
   local typed
   typed="$(grep -oE '"down":true,"key":\{"type":"qcode","data":"[a-z0-9]+"' "${fake}/qmp2.log" | sed 's/.*"data":"//; s/"//' | tr '\n' ' ')"
-  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 " ]]
+  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 a b c " ]]
   grep -qE '/demo-typed\.png --region 76,342,1048,255 --ignore ' "${fake}/docker.log"
 }
 
@@ -2505,7 +2543,7 @@ demo_references() {
   run scripts/smoke-test.sh
 
   [[ "$(grep -cF "$(abs2_at 600 1069)" "${fake}/qmp2.log")" -ge 1 ]]
-  [[ "$(grep -c '"button":"wheel-down"' "${fake}/qmp2.log")" -eq 10 ]]
+  [[ "$(grep -c '"button":"wheel-down"' "${fake}/qmp2.log")" -ge 10 ]]
   grep -qE '/demo-scrolled\.png --region 76,823,1048,493 --ignore ' "${fake}/docker.log"
 }
 
@@ -2544,4 +2582,137 @@ demo_references() {
 
   FAKE_REST_MOVES=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  demo animates"* ]]
+}
+
+# Covers: toolkit-demo Q4
+@test "worker frame times passes with 100 partial frames at a p95 of 33.0 ms and 5 full frames at 150.0 ms" {
+  FAKE_WORKER_PARTIAL_2="100 9.0 33.0 40.0" FAKE_WORKER_FULL_2="5 60.0 150.0 160.0" \
+    run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  worker frame times"* ]]
+  [[ "${output}" == *"worker frame times: partial 100 frames p95 33.0 ms, full 5 frames p95 150.0 ms"* ]]
+}
+
+# Covers: toolkit-demo Q4
+@test "worker frame times fails with 99 partial or 4 full frames, naming the count" {
+  FAKE_WORKER_PARTIAL_2="99 9.0 21.5 40.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker frame times"* ]]
+  [[ "${output}" == *"worker frame times: partial 99 frames"* ]]
+
+  FAKE_WORKER_FULL_2="4 60.0 99.5 120.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker frame times"* ]]
+  [[ "${output}" == *"full 4 frames"* ]]
+}
+
+# Covers: toolkit-demo Q4
+@test "worker frame times fails past a partial p95 of 33.0 ms or a full p95 of 150.0 ms" {
+  FAKE_WORKER_PARTIAL_2="120 9.0 33.1 40.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker frame times"* ]]
+
+  FAKE_WORKER_FULL_2="8 60.0 150.1 160.0" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker frame times"* ]]
+}
+
+# Covers: toolkit-demo Q4
+@test "worker frame times fails when the record has no readable worker lines" {
+  FAKE_WORKER_PARTIAL_2="none" FAKE_WORKER_FULL_2="none" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  worker frame times"* ]]
+}
+
+# Covers: toolkit-demo R48, R49, R71
+@test "demo frozen stops the demo, holds a press on Count until the record marks it, releases, clicks 4 pixels in from the field's edge, types abc and turns the wheel ten notches" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  demo frozen"* ]]
+  grep -qF -- 'kill -STOP $(pidof_ demo)' "${fake}/typed2"
+  # Count's middle is (165, 722); the field's right edge less 4 is (708, 468);
+  # the list's middle is (400, 1008).
+  [[ "$(grep -cF "$(abs2_at 165 722)" "${fake}/qmp2.log")" -ge 1 ]]
+  [[ "$(grep -cF "$(abs2_at 708 468)" "${fake}/qmp2.log")" -ge 1 ]]
+  [[ "$(grep -cF "$(abs2_at 400 1008)" "${fake}/qmp2.log")" -ge 1 ]]
+  local typed
+  typed="$(grep -oE '"down":true,"key":\{"type":"qcode","data":"[a-z0-9]+"' "${fake}/qmp2.log" | sed 's/.*"data":"//; s/"//' | tr '\n' ' ')"
+  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 a b c " ]]
+  [[ "$(grep -c '"button":"wheel-down"' "${fake}/qmp2.log")" -eq 20 ]]
+}
+
+# Covers: toolkit-demo R71
+@test "demo frozen compares the buttons row, the typed rows, the list and the window with its title bar, leaving out the progress box" {
+  run scripts/smoke-test.sh
+
+  grep -qE '/frozen-pressed\.png --region 76,675,648,95 --ignore 88,877,624,12$' "${fake}/docker.log"
+  grep -qE '/frozen-typed\.png --region 76,420,648,255 --ignore 88,877,624,12$' "${fake}/docker.log"
+  grep -qE '/frozen-scrolled\.png --region 76,901,648,215 --ignore 88,877,624,12$' "${fake}/docker.log"
+  grep -qE '/frozen-marked\.png --region 28,4,744,1160 --ignore 88,877,624,12$' "${fake}/docker.log"
+}
+
+# Covers: toolkit-demo R48, R71
+@test "demo frozen fails when the record never marks the demo within its seconds" {
+  FAKE_NEVER_MARKED=1 DEMO_MARK_SECONDS=1 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  demo frozen"* ]]
+}
+
+# Covers: toolkit-demo R71
+@test "demo frozen fails when a screen does not match" {
+  FAKE_NO_MATCH=frozen-scrolled DEMO_SECONDS=1 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  demo frozen"* ]]
+}
+
+# Covers: toolkit-demo R49, R71
+@test "demo resumes continues the demo, then waits for ok and the resumed window" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  demo resumes"* ]]
+  grep -qF -- 'kill -CONT $(pidof_ demo)' "${fake}/typed2"
+  grep -qE '/demo-resumed\.png --region 28,4,744,1160 --ignore 88,877,624,12$' "${fake}/docker.log"
+}
+
+# Covers: toolkit-demo R49, R71
+@test "demo resumes fails when the record stays not responding" {
+  FAKE_NO_RESUME=1 DEMO_SECONDS=1 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  demo resumes"* ]]
+}
+
+# Covers: toolkit-demo R48, R53, R71
+@test "demo freeze button clicks freeze's middle and nothing more, and sees not-responding and then ok" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  demo freeze button"* ]]
+  # Freeze's middle is (286, 817): its click is the only one there.
+  [[ "$(grep -cF "$(abs2_at 286 817)" "${fake}/qmp2.log")" -eq 1 ]]
+  # No key and no wheel after the resume: the keys are the typing rows', the
+  # frozen row's three, and the wheel's twenty notches are those of two rows.
+  [[ "$(grep -c '"button":"wheel-down"' "${fake}/qmp2.log")" -eq 20 ]]
+}
+
+# Covers: toolkit-demo R48, R71
+@test "demo freeze button fails when the demo is never marked, and when it never recovers" {
+  FAKE_NO_FREEZE_MARK=1 DEMO_FREEZE_MARK_SECONDS=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  demo freeze button"* ]]
+
+  FAKE_FREEZE_STAYS=1 DEMO_FREEZE_END_SECONDS=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  demo freeze button"* ]]
+}
+
+# Covers: toolkit-demo R49, R71
+@test "demo killed kills the demo, moves over Count and clicks the close button of the unresponsive window, which goes with its worker" {
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  demo killed"* ]]
+  grep -qF -- 'kill -9 $(pidof_ demo)' "${fake}/typed2"
+  # The close button's middle is 16 units right and 14 above the content box.
+  [[ "$(grep -cF "$(abs2_at 72 44)" "${fake}/qmp2.log")" -ge 1 ]]
+  grep -qE '/killed-hover\.png --region 28,4,744,1160 --ignore 88,877,624,12$' "${fake}/docker.log"
+  # The worker's pid, 83, is looked for once the window is gone.
+  grep -qF -- '[ -e /virtual/processes/83 ]' "${fake}/typed2"
+}
+
+# Covers: toolkit-demo R49, R71
+@test "demo killed fails when the window is not gone within its seconds" {
+  FAKE_NOT_GONE=1 DEMO_SECONDS=1 run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  FAIL  demo killed"* ]]
 }

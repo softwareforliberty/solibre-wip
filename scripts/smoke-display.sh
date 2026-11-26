@@ -80,6 +80,20 @@ readonly DEMO_MARGIN=12
 # wheel notches (a test makes them shorter).
 readonly DEMO_ANIMATE_GAP="${DEMO_ANIMATE_GAP:-0.25}"
 readonly DEMO_NOTCH_GAP="${DEMO_NOTCH_GAP:-0.05}"
+# The seconds a stopped demo's press may take to mark its window not
+# responding, a click on the freeze button to mark it, and to see it ok again
+# (R48), the pixels a click is inside the field's right edge, and the title
+# bar's height in units (display-core's decorations).
+readonly DEMO_MARK_SECONDS="${DEMO_MARK_SECONDS:-8}"
+readonly DEMO_FREEZE_MARK_SECONDS="${DEMO_FREEZE_MARK_SECONDS:-8}"
+readonly DEMO_FREEZE_END_SECONDS="${DEMO_FREEZE_END_SECONDS:-15}"
+readonly DEMO_FIELD_INSET=4
+readonly DEMO_TITLE_UNITS=28
+# The worker's frame times after the demo's rows (toolkit-demo Q4).
+readonly Q4_PARTIAL_MIN_FRAMES=100
+readonly Q4_FULL_MIN_FRAMES=5
+readonly Q4_PARTIAL_P95=33.0
+readonly Q4_FULL_P95=150.0
 # The seconds between two keys the typing row sends.
 readonly DEMO_KEY_GAP="${DEMO_KEY_GAP:-0.1}"
 # The scroll bar's drag moves the pointer this many pixels ten times (120 in
@@ -675,28 +689,14 @@ step_frame_time() {
   partial="$(grep -E '^partial [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' \
     <<<"${SESSION_OUT}")"
   full="$(grep -E '^full [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' <<<"${SESSION_OUT}")"
-  # The worker's own times, printed after the core's with no floor yet
-  # (toolkit-demo Q4).
-  local worker_partial worker_full
-  worker_partial="$(grep -E '^worker-partial [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' \
-    <<<"${SESSION_OUT}" || true)"
-  worker_full="$(grep -E '^worker-full [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' \
-    <<<"${SESSION_OUT}" || true)"
   awk -v partial="${partial}" -v full="${full}" -v factor="${factor}" \
-    -v worker_partial="${worker_partial}" -v worker_full="${worker_full}" \
     -v partial_min="${Q3_PARTIAL_MIN_FRAMES}" -v full_min="${Q3_FULL_MIN_FRAMES}" \
     -v partial_limit="${Q3_PARTIAL_P95[factor]}" \
     -v full_limit="${Q3_FULL_P95[factor]}" 'BEGIN {
       split(partial, p, " ")
       split(full, f, " ")
-      split(worker_partial, wp, " ")
-      split(worker_full, wf, " ")
       printf "frame times at scale %d: partial %s frames p95 %s ms, full %s frames p95 %s ms\n",
         factor, p[2], p[4], f[2], f[4]
-      printf "worker-partial at scale %d: %s frames p50 %s ms p95 %s ms\n",
-        factor, wp[2], wp[3], wp[4]
-      printf "worker-full at scale %d: %s frames p50 %s ms p95 %s ms\n",
-        factor, wf[2], wf[3], wf[4]
       exit !(p[2] >= partial_min && f[2] >= full_min && p[4] <= partial_limit && f[4] <= full_limit)
     }'
 }
@@ -975,6 +975,138 @@ step_demo_animates() {
       "/scratch/${dumps[2]}.ppm" \
       --region "0,0,${SMOKE_SCREEN_W},${SMOKE_SCREEN_H}" \
       --ignore "${progress}" --ignore "${digits}" >/dev/null
+}
+
+#######################################
+# Print the region "x,y,w,h" of the demo's window with its title bar and a
+# margin round them, which shows the not-responding mark and the unresponsive
+# overlay as well as the content.
+# Globals:
+#   DEMO_MARGIN
+#   DEMO_TITLE_UNITS
+#   SMOKE_FACTOR
+#######################################
+smoke::demo_frame_region() {
+  local x y w h bar=$((DEMO_TITLE_UNITS * SMOKE_FACTOR))
+  x="$(smoke::wfield Demo 3)"
+  y="$(smoke::wfield Demo 4)"
+  w="$(smoke::wfield Demo 5)"
+  h="$(smoke::wfield Demo 6)"
+  [[ -n "${x}" && -n "${y}" && -n "${w}" && -n "${h}" ]] || return 1
+  echo "$((x - DEMO_MARGIN)),$((y - bar - DEMO_MARGIN)),$((w + 2 * DEMO_MARGIN)),$((h + bar + 2 * DEMO_MARGIN))"
+}
+
+# Toolkit-demo R48, R49, R71: with the demo stopped, a press on Count shows
+# pressed and the record marks the window not responding within 8 seconds of
+# it, the release does nothing the screen shows, a click 4 pixels in from the
+# field's right edge and the keys `abc` still type, and the wheel still scrolls
+# the list, which shows its placeholder rows.
+step_demo_frozen() {
+  local x y w h key notch row typed list frame pressed_at
+  smoke::windows || return 1
+  row="$(smoke::demo_row_region)" && typed="$(smoke::demo_typed_region)" \
+    && list="$(smoke::demo_list_region)" || return 1
+  read -r x y < <(smoke::demo_middle count) || return 1
+  step_line "${PIDOF}; kill -STOP \$(pidof_ demo)" || return 1
+  smoke::point_at "${x}" "${y}" || return 1
+  sleep "${MOVE_SETTLE}"
+  pressed_at="${SECONDS}"
+  qmp::button true || return 1
+  smoke::input_done
+  smoke::await_state Demo not-responding \
+    $((DEMO_MARK_SECONDS - SECONDS + pressed_at)) || return 1
+  smoke::demo_matches frozen-pressed "${DEMO_SECONDS}" --region "${row}" \
+    || return 1
+  qmp::button false || return 1
+  read -r x y w h < <(smoke::demo_box field) || return 1
+  smoke::click_at $((x + w - DEMO_FIELD_INSET)) $((y + h / 2)) || return 1
+  for key in a b c; do
+    sleep "${DEMO_KEY_GAP}"
+    qmp::key "${key}" || return 1
+  done
+  smoke::input_done
+  smoke::demo_matches frozen-typed "${DEMO_SECONDS}" --region "${typed}" \
+    || return 1
+  read -r x y < <(smoke::demo_middle list) || return 1
+  smoke::point_at "${x}" "${y}" || return 1
+  sleep "${MOVE_SETTLE}"
+  for ((notch = 0; notch < 10; notch++)); do
+    qmp::wheel_down || return 1
+    sleep "${DEMO_NOTCH_GAP}"
+  done
+  smoke::input_done
+  smoke::demo_matches frozen-scrolled "${DEMO_SECONDS}" --region "${list}" \
+    || return 1
+  frame="$(smoke::demo_frame_region)" || return 1
+  smoke::demo_matches frozen-marked "${DEMO_SECONDS}" --region "${frame}"
+}
+
+# Toolkit-demo R49, R71: the demo, continued, answers at once: the record says
+# ok, and the window shows what it was sent, the count at 13 and the echo.
+step_demo_resumes() {
+  local frame
+  step_line "${PIDOF}; kill -CONT \$(pidof_ demo)" || return 1
+  smoke::input_done
+  smoke::await_state Demo ok "${DEMO_SECONDS}" || return 1
+  frame="$(smoke::demo_frame_region)" || return 1
+  smoke::demo_matches demo-resumed "${DEMO_SECONDS}" --region "${frame}"
+}
+
+# Toolkit-demo R48, R53, R71: a click on the freeze button, and nothing more,
+# blocks the app's event loop for 10 seconds: the record marks the window not
+# responding within 8 seconds of the click, then ok within 15 of it.
+step_demo_freeze_button() {
+  local x y clicked_at
+  smoke::windows || return 1
+  read -r x y < <(smoke::demo_middle freeze) || return 1
+  clicked_at="${SECONDS}"
+  smoke::click_at "${x}" "${y}" || return 1
+  smoke::await_state Demo not-responding "${DEMO_FREEZE_MARK_SECONDS}" \
+    || return 1
+  smoke::await_state Demo ok \
+    $((DEMO_FREEZE_END_SECONDS - SECONDS + clicked_at))
+}
+
+# Toolkit-demo R49, R71: a killed demo's window is unresponsive within 5
+# seconds, shows no hover over Count, and its close button takes it away with
+# its worker.
+step_demo_killed() {
+  local x y worker frame
+  smoke::windows || return 1
+  worker="$(smoke::wfield Demo 1)"
+  [[ -n "${worker}" ]] || return 1
+  step_line "${PIDOF}; kill -9 \$(pidof_ demo)" || return 1
+  smoke::await_state Demo unresponsive "${DEMO_SECONDS}" || return 1
+  read -r x y < <(smoke::demo_middle count) || return 1
+  frame="$(smoke::demo_frame_region)" || return 1
+  smoke::point_at "${x}" "${y}" || return 1
+  smoke::input_done
+  smoke::demo_matches killed-hover "${DEMO_SECONDS}" --region "${frame}" \
+    || return 1
+  smoke::click_window Demo close || return 1
+  smoke::await_state Demo gone "${DEMO_SECONDS}" || return 1
+  smoke::await_gone "${worker}"
+}
+
+# Toolkit-demo Q4: the worker's frame times, after the demo's rows: at least
+# 100 partial frames with a p95 of at most 33.0 ms, and at least 5 full frames
+# with one of at most 150.0 ms. The counts are printed, so a failure names them.
+step_worker_frame_times() {
+  step_line "cat ${DISPLAY_RUNTIME}/core/frame-times" || return 1
+  local partial full
+  partial="$(grep -E '^worker-partial [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' \
+    <<<"${SESSION_OUT}" || true)"
+  full="$(grep -E '^worker-full [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' \
+    <<<"${SESSION_OUT}" || true)"
+  awk -v partial="${partial}" -v full="${full}" \
+    -v partial_min="${Q4_PARTIAL_MIN_FRAMES}" -v full_min="${Q4_FULL_MIN_FRAMES}" \
+    -v partial_limit="${Q4_PARTIAL_P95}" -v full_limit="${Q4_FULL_P95}" 'BEGIN {
+      split(partial, p, " ")
+      split(full, f, " ")
+      printf "worker frame times: partial %d frames p95 %s ms, full %d frames p95 %s ms\n",
+        p[2], p[4], f[2], f[4]
+      exit !(p[2] >= partial_min && f[2] >= full_min && p[4] <= partial_limit && f[4] <= full_limit)
+    }'
 }
 
 # R29: an idle core uses no CPU.

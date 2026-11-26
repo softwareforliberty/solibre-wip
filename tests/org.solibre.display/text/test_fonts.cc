@@ -26,6 +26,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::Direction;
 using solibre::display::DrawGlyphs;
 using solibre::display::FontRef;
 using solibre::display::Fonts;
@@ -33,6 +34,7 @@ using solibre::display::FontToken;
 using solibre::display::GlyphMask;
 using solibre::display::GlyphRun;
 using solibre::display::PixelRect;
+using solibre::display::ShapedRun;
 using solibre::display::Theme;
 using Loaded = solibre::display::testing::LoadedFonts;
 using solibre::display::testing::MemoryFonts;
@@ -391,6 +393,86 @@ void TestTheMasksArePlacedFromThePenAndCutByAClip() {
   CHECK(clipped.Bounds().y == bounds.y);
 }
 
+// Covers: toolkit-demo R19
+void TestAFallbackFileThatFailsIsNamedByItsPlaceAmongTheFallbacks() {
+  const FontRef first{"me.rsms.inter", "First.ttf"};
+  const FontRef second{"me.rsms.inter", "Second.ttf"};
+  const Theme theme =
+      ThemeOfFonts({FontToken{"title", kInter, 24, 700}}, {first, second});
+  MemoryFonts first_bad({{"good", ReadVendored(kInter)},
+                         {"first.ttf", NotAFont()},
+                         {"second", ReadVendored(kInter)}});
+  ExpectSays(theme, first_bad, "fallback 1 | first.ttf | broken file");
+  MemoryFonts second_bad({{"good", ReadVendored(kInter)},
+                          {"first", ReadVendored(kInter)},
+                          {"second.ttf", NotAFont()}});
+  ExpectSays(theme, second_bad, "fallback 2 | second.ttf | broken file");
+}
+
+// Covers: toolkit-demo R19
+void TestAFaceCoversWhatItsFileHasAndNoFaceBeyondTheFallbacks() {
+  const FontRef fallback{"me.rsms.inter", "Fallback.ttf"};
+  const Theme theme =
+      ThemeOfFonts({FontToken{"body", kInter, 14, 400}}, {fallback});
+  MemoryFonts files(
+      {{"inter", ReadVendored(kInter)}, {"fallback", ReadVendored(kInter)}});
+  auto loaded = Fonts::Load(theme, 1, files);
+  CHECK(loaded.has_value());
+  Fonts &fonts = *loaded;
+  CHECK(fonts.Covers({kBody, std::nullopt}, U'a'));
+  CHECK(!fonts.Covers({kBody, std::nullopt}, U'\u05E9'));
+  CHECK(fonts.Covers({kBody, 0}, U'a'));
+  CHECK(!fonts.Covers({kBody, 1}, U'a'));
+  CHECK(!fonts.Covers({1, std::nullopt}, U'a'));
+}
+
+// Covers: toolkit-demo R19
+void TestARunOfAFaceIsTheSameTextAsALine() {
+  Fonts &fonts = SharedFonts();
+  const ShapedRun run = fonts.ShapeRun({kBody, std::nullopt}, "Hello",
+                                       Direction::kLeftToRight, 0);
+  const GlyphRun line = fonts.Shape(kBody, "Hello");
+  CHECK(run.glyphs.size() == 5);
+  CHECK(run.advance == line.advance);
+  double pen = 0;
+  for (std::size_t i = 0; i < run.glyphs.size(); ++i) {
+    CHECK(run.glyphs.at(i).x_offset + pen == line.glyphs.at(i).x);
+    CHECK(run.glyphs.at(i).cluster == i);
+    pen += run.glyphs.at(i).advance;
+  }
+  CHECK(fonts.ShapeRun({kBody, std::nullopt}, "", Direction::kLeftToRight, 0)
+            .glyphs.empty());
+  CHECK(fonts.ShapeRun({99, std::nullopt}, "Hello", Direction::kLeftToRight, 0)
+            .glyphs.empty());
+}
+
+// Covers: toolkit-demo R19
+void TestAMarkOfARunIsSetByItsOffsetsAndTheSecondIsRaised() {
+  Loaded fonts_loaded(TokensOf(28, 400, 28, 400));
+  Fonts &fonts = fonts_loaded.Get();
+  const ShapedRun run = fonts.ShapeRun(
+      {kBody, std::nullopt}, "x\xCC\x81\xCC\x81", Direction::kLeftToRight, 0);
+  const GlyphRun line = TwoAccentsOnAnX(fonts);
+  CHECK(run.glyphs.size() == 3);
+  CHECK(run.glyphs.at(2).x_offset != 0);
+  CHECK(run.glyphs.at(2).x_offset + run.glyphs.at(0).advance ==
+        line.glyphs.at(2).x);
+  CHECK(run.glyphs.at(2).y_offset < -3);
+  CHECK(run.glyphs.at(2).y_offset == line.glyphs.at(2).y);
+  CHECK(run.glyphs.at(1).y_offset == 0);
+}
+
+// Covers: toolkit-demo R19
+void TestARightToLeftRunOfAFaceIsShapedRightToLeft() {
+  Fonts &fonts = SharedFonts();
+  // Two Latin letters read right to left come out last first.
+  const ShapedRun run =
+      fonts.ShapeRun({kBody, std::nullopt}, "ab", Direction::kRightToLeft, 0);
+  CHECK(run.glyphs.size() == 2);
+  CHECK(run.glyphs.at(0).cluster == 1);
+  CHECK(run.glyphs.at(1).cluster == 0);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -418,5 +500,10 @@ int main() {
   TestTheSecondMarkIsRaisedByItsVerticalOffset();
   TestAMaskIsMadeOncePerGlyphAndFace();
   TestTheMasksArePlacedFromThePenAndCutByAClip();
+  TestAFallbackFileThatFailsIsNamedByItsPlaceAmongTheFallbacks();
+  TestAFaceCoversWhatItsFileHasAndNoFaceBeyondTheFallbacks();
+  TestARunOfAFaceIsTheSameTextAsALine();
+  TestAMarkOfARunIsSetByItsOffsetsAndTheSecondIsRaised();
+  TestARightToLeftRunOfAFaceIsShapedRightToLeft();
   return check_status();
 }

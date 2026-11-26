@@ -55,6 +55,20 @@ void TestARepeatThatIsLateIsNotFollowedByABurst() {
   CHECK(!repeat.OnTime(700).has_value());
 }
 
+void TestARepeatLessThanAnIntervalLateKeepsItsPlaceInTheBeat() {
+  KeyRepeat repeat;
+  repeat.Press(kA, true, Press(kA, true), 1000);
+  CHECK(repeat.OnTime(1510).has_value());
+  CHECK(repeat.Deadline() == std::optional<KeyRepeat::Millis>(1533));
+}
+
+void TestARepeatExactlyAnIntervalLateIsNextAnIntervalAfterItsTime() {
+  KeyRepeat repeat;
+  repeat.Press(kA, true, Press(kA, true), 1000);
+  CHECK(repeat.OnTime(1533).has_value());
+  CHECK(repeat.Deadline() == std::optional<KeyRepeat::Millis>(1566));
+}
+
 void TestAKeyTheKeymapDoesNotRepeatNeverRepeats() {
   KeyRepeat repeat;
   repeat.Press(kA, false, Press(kA, false), 0);
@@ -104,6 +118,8 @@ int main() {
   TestAKeyHeldFiveHundredMillisecondsRepeatsEveryThirtyThree();
   TestEachRepeatIsThirtyThreeMillisecondsAfterTheOneBefore();
   TestARepeatThatIsLateIsNotFollowedByABurst();
+  TestARepeatLessThanAnIntervalLateKeepsItsPlaceInTheBeat();
+  TestARepeatExactlyAnIntervalLateIsNextAnIntervalAfterItsTime();
   TestAKeyTheKeymapDoesNotRepeatNeverRepeats();
   TestTheReleaseOfTheKeyStopsItsRepeat();
   TestAnotherKeysPressStopsItAndTheNewKeyRepeatsInsteadIfItShould();

@@ -18,7 +18,7 @@
 WINDOWS=""
 # The record's columns before the title, and a line that is a record line.
 readonly WINDOW_COLUMNS=8
-readonly WINDOW_LINE='^[0-9]+ [0-9]+ -?[0-9]+ -?[0-9]+ [0-9]+ [0-9]+ [01] (ok|unresponsive) '
+readonly WINDOW_LINE='^[0-9]+ [0-9]+ -?[0-9]+ -?[0-9]+ [0-9]+ [0-9]+ [01] (ok|not-responding|unresponsive) '
 # A part of a test client window, in logical units from its content box's top
 # left (the spec's Test client window and Decorations): the centres of the
 # button, the field and the close button, a title bar point, and the blank
@@ -156,7 +156,8 @@ smoke::click_window() {
 # Succeed when the record shows the window in the state, waiting up to the
 # seconds. A window that is not listed is in the state `gone`.
 # Arguments:
-#   The title, the state (ok, unresponsive or gone) and the seconds.
+#   The title, the state (ok, not-responding, unresponsive or gone) and the
+#   seconds.
 #######################################
 smoke::await_state() {
   local deadline=$((SECONDS + $3)) state

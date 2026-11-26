@@ -485,6 +485,37 @@ void TestMaxAndMinBoundWhatGrowAndShrinkGive() {
   Expect(Is(shrunk, 2, {120, 0, 80, 10}));
 }
 
+void TestAMaximumOfZeroHoldsAGrowingChildAtZero() {
+  Fixture fixture;
+  fixture.Box(0, 0, Row());
+  Look none = Fixed(20, 10);
+  none.grow = 1;
+  none.max_width = 0;
+  fixture.Region(1, 0, none);
+  Look free = Fixed(20, 10);
+  free.grow = 1;
+  fixture.Region(2, 0, free);
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 1, {0, 0, 0, 10}));
+  Expect(Is(layout, 2, {0, 0, 200, 10}));
+}
+
+void TestALengthOfZeroIsALengthAndNotAuto() {
+  // A text of 100 by 16 whose width and height are 0 is 0 by 0, in a row and
+  // in a column, though auto would give its content's size.
+  Fixture in_row;
+  in_row.Box(0, 0, Row());
+  in_row.Text(1, 0, "0123456789", app::TextWrap::kNone, Fixed(0, 0));
+  const Layout row = in_row.Laid();
+  Expect(Is(row, 1, {0, 0, 0, 0}));
+
+  Fixture in_column;
+  in_column.Box(0, 0, Column());
+  in_column.Text(1, 0, "0123456789", app::TextWrap::kNone, Fixed(0, 0));
+  const Layout column = in_column.Laid();
+  Expect(Is(column, 1, {0, 0, 0, 0}));
+}
+
 void TestAMinimumDefaultsToZeroSoAnAutoChildShrinksBelowItsContent() {
   Fixture fixture;
   fixture.Box(0, 0, Row());
@@ -758,6 +789,8 @@ int main() {
   TestGrowSharesTheFreeSpaceByTheFactors();
   TestShrinkTakesFromTheChildrenByFactorAndSize();
   TestAChildThatMayNotShrinkKeepsItsSize();
+  TestAMaximumOfZeroHoldsAGrowingChildAtZero();
+  TestALengthOfZeroIsALengthAndNotAuto();
   TestMaxAndMinBoundWhatGrowAndShrinkGive();
   TestAMinimumDefaultsToZeroSoAnAutoChildShrinksBelowItsContent();
   TestMinAndMaxHeightBoundAStretchedChild();

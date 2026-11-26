@@ -950,6 +950,11 @@ void TestWindowRulesAreCheckedBeforeAWindowIsMade() {
   Expect(Refused(WindowModel::CheckWindow(wide, 0), Error::kWindowTooWide));
   wide.size = {400, 4097};
   Expect(Refused(WindowModel::CheckWindow(wide, 0), Error::kWindowTooWide));
+  // The side limit itself is allowed, in each direction.
+  wide.size = {4096, 300};
+  Expect(WindowModel::CheckWindow(wide, 0).has_value());
+  wide.size = {400, 4096};
+  Expect(WindowModel::CheckWindow(wide, 0).has_value());
   WindowSpec small = Spec();
   small.minimum = {63, 100};
   Expect(
