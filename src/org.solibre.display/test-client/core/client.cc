@@ -273,11 +273,7 @@ ClientStep Client::Handle(const app::FromWorker &message) {
     return step;
   }
   if (const auto *hello = std::get_if<app::Hello>(&message)) {
-    if (!app::Agree(*hello)) {
-      step.exit = 1;
-      step.problem = "no common version";
-    }
-    return step;
+    return OnHello(*hello);
   }
   if (const auto *session = std::get_if<app::Session>(&message)) {
     return OnSession(*session);
@@ -291,8 +287,25 @@ ClientStep Client::Handle(const app::FromWorker &message) {
   if (const auto *ping = std::get_if<app::Ping>(&message)) {
     return OnPing(*ping);
   }
-  if (const auto *close = std::get_if<app::Close>(&message);
-      close != nullptr && close->window == kWindow) {
+  if (const auto *close = std::get_if<app::Close>(&message)) {
+    return OnClose(*close);
+  }
+  return step;
+}
+
+ClientStep Client::OnHello(const app::Hello &hello) {
+  ClientStep step;
+  if (!app::Agree(hello)) {
+    step.exit = 1;
+    step.problem = "no common version";
+  }
+  return step;
+}
+
+// The close button of the window ends the client, which destroys it first.
+ClientStep Client::OnClose(const app::Close &close) {
+  ClientStep step;
+  if (close.window == kWindow) {
     step.send.emplace_back(app::DestroyWindow{kWindow});
     step.send.emplace_back(app::Commit{});
     step.exit = 0;

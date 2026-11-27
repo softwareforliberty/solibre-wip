@@ -1,5 +1,8 @@
 """Render an `Interface` as the C++ header and source. Deterministic."""
 
+from collections.abc import Callable
+from typing import Any
+
 from tools.protogen.model import (
     BoolType,
     EnumType,
@@ -300,23 +303,28 @@ def _encoded(item: _Item) -> str:
     return f"{camel(item.name)}{suffix}"
 
 
+_CPP_NAMES: dict[type, Callable[[Any, bool], str]] = {
+    BoolType: lambda kind, outgoing: "bool",
+    EnumType: lambda kind, outgoing: camel(kind.enum),
+    StringType: lambda kind, outgoing: "std::string",
+    ListType: lambda kind, outgoing: f"std::vector<{camel(kind.struct)}>",
+    StructType: lambda kind, outgoing: camel(kind.struct),
+    FdType: lambda kind, outgoing: "int" if outgoing else "kit::UniqueFd",
+    MemfdType: lambda kind, outgoing: "BorrowedMemfd" if outgoing else "Memfd",
+}
+
+
 def _cpp_type(field: Field, outgoing: bool = False) -> str:
     kind = field.type
     if isinstance(kind, IntType):
         return f"std::{'int' if kind.signed else 'uint'}{kind.bits}_t"
-    if isinstance(kind, BoolType):
-        return "bool"
-    if isinstance(kind, EnumType):
-        return camel(kind.enum)
-    if isinstance(kind, StringType):
-        return "std::string"
-    if isinstance(kind, ListType):
-        return f"std::vector<{camel(kind.struct)}>"
-    if isinstance(kind, StructType):
-        return camel(kind.struct)
-    if isinstance(kind, FdType):
-        return "int" if outgoing else "kit::UniqueFd"
-    return "BorrowedMemfd" if outgoing else "Memfd"
+    return _CPP_NAMES[type(kind)](kind, outgoing)
+
+
+def _enum_initial(interface: Interface, field: Field, kind: EnumType) -> str:
+    enum = next(e for e in interface.enums if e.name == kind.enum)
+    label = enum.values[0][0] if field.default is None else field.default
+    return f" = {camel(kind.enum)}::k{camel(str(label))}"
 
 
 def _initial(interface: Interface, field: Field, outgoing: bool) -> str:
@@ -326,9 +334,7 @@ def _initial(interface: Interface, field: Field, outgoing: bool) -> str:
     if isinstance(kind, BoolType):
         return f" = {'true' if field.default else 'false'}"
     if isinstance(kind, EnumType):
-        enum = next(e for e in interface.enums if e.name == kind.enum)
-        label = enum.values[0][0] if field.default is None else field.default
-        return f" = {camel(kind.enum)}::k{camel(str(label))}"
+        return _enum_initial(interface, field, kind)
     if isinstance(kind, FdType) and outgoing:
         return " = -1"
     return ""
@@ -387,54 +393,110 @@ def _reader(item: _Item) -> str:
     return "".join(out)
 
 
+def _read_int(
+    item: _Item, field: Field, kind: IntType, target: str, fail: str
+) -> list[str]:
+    lines = [f"const auto value = reader.Int<{_cpp_type(field)}>();", fail]
+    test = _range_test(field, "value")
+    if test:
+        lines.append(_guard(test, _bad(item, field)))
+    return [*lines, f"{target} = value;"]
+
+
+def _read_bool(
+    item: _Item, field: Field, kind: BoolType, target: str, fail: str
+) -> list[str]:
+    return [
+        "const auto value = reader.Int<std::uint8_t>();",
+        fail,
+        _guard("value > 1U", _bad(item, field)),
+        f"{target} = value == 1U;",
+    ]
+
+
+def _read_enum(
+    item: _Item, field: Field, kind: EnumType, target: str, fail: str
+) -> list[str]:
+    name = camel(kind.enum)
+    return [
+        "const auto value = reader.Int<std::uint8_t>();",
+        fail,
+        _guard(f"!Valid{name}(value)", _bad(item, field)),
+        f"{target} = static_cast<{name}>(value);",
+    ]
+
+
+def _read_string(
+    item: _Item, field: Field, kind: StringType, target: str, fail: str
+) -> list[str]:
+    return [
+        "const auto count = reader.Int<std::uint16_t>();",
+        fail,
+        _guard(_count_test(field, "count"), _bad(item, field)),
+        "const auto text = reader.Text(count);",
+        fail,
+        _guard("!ValidText(text)", _bad(item, field, _NOT_TEXT)),
+        f"{target}.assign(text);",
+    ]
+
+
+def _read_list(
+    item: _Item, field: Field, kind: ListType, target: str, fail: str
+) -> list[str]:
+    element = camel(kind.struct)
+    return [
+        "const auto count = reader.Int<std::uint16_t>();",
+        fail,
+        _guard(_count_test(field, "count"), _bad(item, field)),
+        f"{target}.reserve(count);",
+        "for (std::uint16_t i = 0; i < count; ++i) {",
+        f"  {element} element;",
+        f"  const auto problem = Read{element}(reader, element);",
+        "  if (!problem.empty()) { return problem; }",
+        f"  {target}.push_back(std::move(element));",
+        "}",
+    ]
+
+
+def _read_struct(
+    item: _Item, field: Field, kind: StructType, target: str, fail: str
+) -> list[str]:
+    return [
+        f"const auto problem = Read{camel(kind.struct)}(reader, {target});",
+        "if (!problem.empty()) { return problem; }",
+    ]
+
+
+def _read_memfd(
+    item: _Item, field: Field, kind: MemfdType, target: str, fail: str
+) -> list[str]:
+    return [
+        "const auto count = reader.Int<std::uint32_t>();",
+        fail,
+        _guard(_count_test(field, "count"), _bad(item, field)),
+        f"{target}.bytes = count;",
+    ]
+
+
+_READERS: dict[type, Callable[..., list[str]]] = {
+    IntType: _read_int,
+    BoolType: _read_bool,
+    EnumType: _read_enum,
+    StringType: _read_string,
+    ListType: _read_list,
+    StructType: _read_struct,
+    MemfdType: _read_memfd,
+}
+
+
 def _read_field(item: _Item, field: Field) -> str:
-    kind, target = field.type, f"out.{snake(field.name)}"
-    fail = _guard("reader.Failed()", "kBadLength")
-    lines: list[str] = []
-    if isinstance(kind, IntType):
-        lines = [f"const auto value = reader.Int<{_cpp_type(field)}>();", fail]
-        test = _range_test(field, "value")
-        if test:
-            lines.append(_guard(test, _bad(item, field)))
-        lines.append(f"{target} = value;")
-    elif isinstance(kind, BoolType):
-        lines = ["const auto value = reader.Int<std::uint8_t>();", fail]
-        lines.append(_guard("value > 1U", _bad(item, field)))
-        lines.append(f"{target} = value == 1U;")
-    elif isinstance(kind, EnumType):
-        lines = ["const auto value = reader.Int<std::uint8_t>();", fail]
-        lines.append(_guard(f"!Valid{camel(kind.enum)}(value)", _bad(item, field)))
-        lines.append(f"{target} = static_cast<{camel(kind.enum)}>(value);")
-    elif isinstance(kind, StringType):
-        lines = ["const auto count = reader.Int<std::uint16_t>();", fail]
-        lines.append(_guard(_count_test(field, "count"), _bad(item, field)))
-        lines += ["const auto text = reader.Text(count);", fail]
-        lines.append(_guard("!ValidText(text)", _bad(item, field, _NOT_TEXT)))
-        lines.append(f"{target}.assign(text);")
-    elif isinstance(kind, ListType):
-        element = camel(kind.struct)
-        lines = ["const auto count = reader.Int<std::uint16_t>();", fail]
-        lines.append(_guard(_count_test(field, "count"), _bad(item, field)))
-        lines += [
-            f"{target}.reserve(count);",
-            "for (std::uint16_t i = 0; i < count; ++i) {",
-            f"  {element} element;",
-            f"  const auto problem = Read{element}(reader, element);",
-            "  if (!problem.empty()) { return problem; }",
-            f"  {target}.push_back(std::move(element));",
-            "}",
-        ]
-    elif isinstance(kind, StructType):
-        lines = [
-            f"const auto problem = Read{camel(kind.struct)}(reader, {target});",
-            "if (!problem.empty()) { return problem; }",
-        ]
-    elif isinstance(kind, MemfdType):
-        lines = ["const auto count = reader.Int<std::uint32_t>();", fail]
-        lines.append(_guard(_count_test(field, "count"), _bad(item, field)))
-        lines.append(f"{target}.bytes = count;")
-    if not lines:
+    """The code that reads one field; an fd is read from the descriptors."""
+    kind = field.type
+    reader = _READERS.get(type(kind))
+    if reader is None:
         return ""
+    fail = _guard("reader.Failed()", "kBadLength")
+    lines = reader(item, field, kind, f"out.{snake(field.name)}", fail)
     return "  {\n" + "".join(f"    {line}\n" for line in lines) + "  }\n"
 
 

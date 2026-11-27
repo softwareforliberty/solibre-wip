@@ -84,6 +84,8 @@ class Client {
   ClientStep OnRegion(const protocol::app::Region &region);
   ClientStep OnKey(const protocol::app::Key &key);
   static ClientStep OnPing(const protocol::app::Ping &ping);
+  static ClientStep OnHello(const protocol::app::Hello &hello);
+  static ClientStep OnClose(const protocol::app::Close &close);
 
   std::string title_;
   int swatch_fd_;

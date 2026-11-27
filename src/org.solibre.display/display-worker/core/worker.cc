@@ -161,14 +161,9 @@ void Worker::OnAppWritable() {
   }
 }
 
-std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
-  if (const auto *variant = std::get_if<worker::Variant>(&message)) {
-    variant_ = variant->variant == worker::ThemeVariant::kDark
-                   ? Variant::kDark
-                   : Variant::kLight;
-    SetVariant(variant_);
-    Flush();
-  } else if (const auto *pointer = std::get_if<worker::Pointer>(&message)) {
+// Gives an input message of the core to its handler; false for any other.
+bool Worker::OnInput(const worker::FromCore &message) {
+  if (const auto *pointer = std::get_if<worker::Pointer>(&message)) {
     OnPointer(*pointer);
   } else if (const auto *key = std::get_if<worker::Key>(&message)) {
     OnKey(*key);
@@ -178,11 +173,27 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
     OnFocus(*focus);
   } else if (const auto *close = std::get_if<worker::Close>(&message)) {
     OnClose(*close);
+  } else if (const auto *resize = std::get_if<worker::Resize>(&message)) {
+    OnResize(*resize);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
+  if (OnInput(message)) {
+    return {};
+  }
+  if (const auto *variant = std::get_if<worker::Variant>(&message)) {
+    variant_ = variant->variant == worker::ThemeVariant::kDark
+                   ? Variant::kDark
+                   : Variant::kLight;
+    SetVariant(variant_);
+    Flush();
   } else if (const auto *sync = std::get_if<worker::Sync>(&message)) {
     sync_ = sync->serial;
     Flush();
-  } else if (const auto *resize = std::get_if<worker::Resize>(&message)) {
-    OnResize(*resize);
   } else if (const auto *release = std::get_if<worker::Release>(&message)) {
     OnRelease(release->buffer);
     Flush();

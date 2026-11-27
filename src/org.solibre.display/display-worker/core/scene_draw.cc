@@ -160,6 +160,18 @@ void DrawNode(DrawList &list, const ResolvedNode &node) {
   }
 }
 
+// Whether a node's focus ring is drawn for a damage.
+bool RingDrawn(const ResolvedNode &node, const Region &damage) {
+  return !node.ring.Empty() && node.ring_colour.alpha > 0 &&
+         (Meets(damage, node.ring) || Meets(damage, node.visible));
+}
+
+// Whether a node's scroll bar is drawn for a damage.
+bool BarDrawn(const ResolvedNode &node, const Region &damage) {
+  return !node.band.Empty() && node.track_colour.alpha > 0 &&
+         Meets(damage, node.band);
+}
+
 }  // namespace
 
 void DrawFrame(DrawList &list, const ResolvedFrame &frame,
@@ -170,8 +182,7 @@ void DrawFrame(DrawList &list, const ResolvedFrame &frame,
     if (!node.visible.Empty() && Meets(damage, node.visible)) {
       DrawNode(list, node);
     }
-    if (!node.ring.Empty() && node.ring_colour.alpha > 0 &&
-        (Meets(damage, node.ring) || Meets(damage, node.visible))) {
+    if (RingDrawn(node, damage)) {
       DrawRing(list, node, frame.scale);
     }
   }
@@ -181,8 +192,7 @@ void DrawFrame(DrawList &list, const ResolvedFrame &frame,
     if (!node.indicator.Empty() && Meets(damage, node.indicator)) {
       DrawIndicator(list, node);
     }
-    if (!node.band.Empty() && node.track_colour.alpha > 0 &&
-        Meets(damage, node.band)) {
+    if (BarDrawn(node, damage)) {
       DrawBar(list, node);
     }
   }

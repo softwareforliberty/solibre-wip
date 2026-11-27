@@ -267,21 +267,30 @@ std::optional<std::string> WorkerState::Check(
   if (const auto *window = std::get_if<worker::Window>(&message)) {
     return CheckWindow(*window);
   }
+  if (const auto *buffer = std::get_if<worker::Buffer>(&message)) {
+    return CheckBuffer(*buffer);
+  }
+  if (const auto *frame = std::get_if<worker::Frame>(&message)) {
+    return CheckFrame(*frame);
+  }
+  if (const auto *resized = std::get_if<worker::Resized>(&message)) {
+    return CheckResized(*resized);
+  }
+  return CheckOther(message);
+}
+
+// What a message that names a window or a sync, and no more, must name.
+std::optional<std::string> WorkerState::CheckOther(
+    const worker::FromWorker &message) const {
   if (const auto *gone = std::get_if<worker::WindowGone>(&message)) {
     if (!windows_.contains(gone->window)) {
       return "window " + Number(gone->window) + " is not open";
     }
-  } else if (const auto *buffer = std::get_if<worker::Buffer>(&message)) {
-    return CheckBuffer(*buffer);
-  } else if (const auto *frame = std::get_if<worker::Frame>(&message)) {
-    return CheckFrame(*frame);
   } else if (const auto *cursor = std::get_if<worker::Cursor>(&message)) {
     if (!windows_.contains(cursor->window)) {
       return "cursor for window " + Number(cursor->window) +
              ", which is not open";
     }
-  } else if (const auto *resized = std::get_if<worker::Resized>(&message)) {
-    return CheckResized(*resized);
   } else if (const auto *synced = std::get_if<worker::Synced>(&message)) {
     if (clock_.Outstanding() != synced->serial) {
       return "synced " + Number(synced->serial) +

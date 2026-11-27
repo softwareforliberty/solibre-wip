@@ -1,6 +1,7 @@
 #include "window_model.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -157,53 +158,35 @@ int DepthOf(const NodeState &node) {
 }  // namespace
 
 Error ErrorFor(scene::Rule rule) {
-  switch (rule) {
-    case scene::Rule::kTooManyChanges:
-      return Error::kTooManyChanges;
-    case scene::Rule::kTooManyWindows:
-      return Error::kTooManyWindows;
-    case scene::Rule::kWindowTooWide:
-      return Error::kWindowTooWide;
-    case scene::Rule::kTooManyDevicePixels:
-      return Error::kTooManyDevicePixels;
-    case scene::Rule::kMinimumOutOfRange:
-      return Error::kMinimumOutOfRange;
-    case scene::Rule::kTooManyNodes:
-      return Error::kTooManyNodes;
-    case scene::Rule::kTooDeep:
-      return Error::kTooDeep;
-    case scene::Rule::kParentHoldsNothing:
-      return Error::kParentHoldsNothing;
-    case scene::Rule::kControlUnderButton:
-      return Error::kControlUnderButton;
-    case scene::Rule::kScrollHoldsOne:
-      return Error::kScrollHoldsOne;
-    case scene::Rule::kRowOutOfRange:
-      return Error::kRowOutOfRange;
-    case scene::Rule::kRowHeld:
-      return Error::kRowHeld;
-    case scene::Rule::kRowsBelowChild:
-      return Error::kRowsBelowChild;
-    case scene::Rule::kBeforeNotAChild:
-      return Error::kBeforeNotAChild;
-    case scene::Rule::kBeforeUnderList:
-      return Error::kBeforeUnderList;
-    case scene::Rule::kMaximumBelowMinimum:
-      return Error::kMaximumBelowMinimum;
-    case scene::Rule::kFieldTextTooLong:
-      return Error::kFieldTextTooLong;
-    case scene::Rule::kTextTooLong:
-      return Error::kTextTooLong;
-    case scene::Rule::kWindowTextTooLong:
-      return Error::kWindowTextTooLong;
-    case scene::Rule::kTooManyMotions:
-      return Error::kTooManyMotions;
-    case scene::Rule::kUnknownRole:
-      return Error::kUnknownRole;
-    case scene::Rule::kCount:
-      break;
-  }
-  return Error::kOutOfRange;
+  struct Mapping {
+    scene::Rule rule;
+    Error error;
+  };
+  static constexpr std::array<Mapping, 21> kMappings{{
+      {scene::Rule::kTooManyChanges, Error::kTooManyChanges},
+      {scene::Rule::kTooManyWindows, Error::kTooManyWindows},
+      {scene::Rule::kWindowTooWide, Error::kWindowTooWide},
+      {scene::Rule::kTooManyDevicePixels, Error::kTooManyDevicePixels},
+      {scene::Rule::kMinimumOutOfRange, Error::kMinimumOutOfRange},
+      {scene::Rule::kTooManyNodes, Error::kTooManyNodes},
+      {scene::Rule::kTooDeep, Error::kTooDeep},
+      {scene::Rule::kParentHoldsNothing, Error::kParentHoldsNothing},
+      {scene::Rule::kControlUnderButton, Error::kControlUnderButton},
+      {scene::Rule::kScrollHoldsOne, Error::kScrollHoldsOne},
+      {scene::Rule::kRowOutOfRange, Error::kRowOutOfRange},
+      {scene::Rule::kRowHeld, Error::kRowHeld},
+      {scene::Rule::kRowsBelowChild, Error::kRowsBelowChild},
+      {scene::Rule::kBeforeNotAChild, Error::kBeforeNotAChild},
+      {scene::Rule::kBeforeUnderList, Error::kBeforeUnderList},
+      {scene::Rule::kMaximumBelowMinimum, Error::kMaximumBelowMinimum},
+      {scene::Rule::kFieldTextTooLong, Error::kFieldTextTooLong},
+      {scene::Rule::kTextTooLong, Error::kTextTooLong},
+      {scene::Rule::kWindowTextTooLong, Error::kWindowTextTooLong},
+      {scene::Rule::kTooManyMotions, Error::kTooManyMotions},
+      {scene::Rule::kUnknownRole, Error::kUnknownRole},
+  }};
+  const auto *const found = std::ranges::find(kMappings, rule, &Mapping::rule);
+  return found == kMappings.end() ? Error::kOutOfRange : found->error;
 }
 
 Result PendingChanges::Room(std::size_t more) const {

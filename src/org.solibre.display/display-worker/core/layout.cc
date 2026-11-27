@@ -43,18 +43,6 @@ struct Edges {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-const Container *ContainerOf(const Node &node) {
-  const Container *container = nullptr;
-  std::visit(
-      [&](const auto &props) {
-        if constexpr (requires { props.container; }) {
-          container = &props.container;
-        }
-      },
-      node.props);
-  return container;
-}
-
 // The flexible layout of a box or button.
 const Flex *FlexOf(const Node &node) {
   if (const auto *box = std::get_if<BoxProps>(&node.props)) {
@@ -85,13 +73,6 @@ double Bounded(double value, int minimum, int maximum) {
     value = std::min(value, static_cast<double>(maximum));
   }
   return std::max(value, static_cast<double>(minimum));
-}
-
-// A container's frame: node 0, a scroll or a list. Its children's boxes are
-// from its top-left.
-bool IsFrame(NodeId id, const Node &node) {
-  return id == 0 || node.kind == NodeKind::kScroll ||
-         node.kind == NodeKind::kList;
 }
 
 Align EffectiveAlign(AlignSelf self, Align container) {
@@ -157,6 +138,8 @@ struct FlexItem {
   double target = 0;
   double size = 0;
   bool frozen = false;
+  /// Whether its `align` is `stretch`.
+  bool stretched = false;
 };
 
 // A flex container's children's sizes, in order, and the gap between them.
@@ -240,6 +223,37 @@ void ResolveFlexible(std::vector<FlexItem> &items, double space) {
     }
     Freeze(items, unclamped, violation);
   }
+}
+
+// Where the first of `count` items starts along the main axis and how much
+// extra space follows each, when `free` is what the items leave over.
+std::pair<double, double> JustifyOf(Justify justify, double free,
+                                    double count) {
+  switch (justify) {
+    case Justify::kCentre:
+      return {free / 2, 0};
+    case Justify::kEnd:
+      return {free, 0};
+    case Justify::kSpaceBetween:
+      return {0, count > 1 && free > 0 ? free / (count - 1) : 0};
+    case Justify::kStart:
+      break;
+  }
+  return {0, 0};
+}
+
+// An item's offset across the container, from the space it leaves over there.
+double AcrossOf(Align align, double left_over) {
+  switch (align) {
+    case Align::kCentre:
+      return left_over / 2;
+    case Align::kEnd:
+      return left_over;
+    case Align::kStart:
+    case Align::kStretch:
+      break;
+  }
+  return 0;
 }
 
 // What lays one tree out: the tree, the theme and the text layouter, and each
@@ -356,38 +370,16 @@ class Placer {
       total += axis.Main(size);
     }
     const double free = axis.Main(inner) - total;
-    double position = 0;
-    double extra = 0;
-    switch (flex.justify) {
-      case Justify::kCentre:
-        position = free / 2;
-        break;
-      case Justify::kEnd:
-        position = free;
-        break;
-      case Justify::kSpaceBetween:
-        extra = count > 1 && free > 0 ? free / (count - 1) : 0;
-        break;
-      case Justify::kStart:
-        break;
-    }
+    const auto [position_start, extra] = JustifyOf(flex.justify, free, count);
+    double position = position_start;
     const double cross_space = axis.Cross(inner);
     for (std::size_t i = 0; i < plan.sizes.size(); ++i) {
       const NodeId child_id = node.children.at(i);
       const Node &child = *tree_->Find(child_id);
       const SizeD &size = plan.sizes.at(i);
-      double across = 0;
-      switch (EffectiveAlign(child.item.align_self, flex.align)) {
-        case Align::kCentre:
-          across = (cross_space - axis.Cross(size)) / 2;
-          break;
-        case Align::kEnd:
-          across = cross_space - axis.Cross(size);
-          break;
-        case Align::kStart:
-        case Align::kStretch:
-          break;
-      }
+      const double across =
+          AcrossOf(EffectiveAlign(child.item.align_self, flex.align),
+                   cross_space - axis.Cross(size));
       const SizeD offset = axis.Size(position, across);
       Arrange(child_id, index,
               {space.x + padding.left + offset.width,
@@ -408,6 +400,14 @@ class Placer {
         Bounded(item.height >= 0 ? item.height : Content(id, width).height,
                 item.min_height, item.max_height);
     return {width, height};
+  }
+
+  // An item's length along the main axis before it grows or shrinks.
+  double BasisOf(NodeId id, const Item &item, const Axis &axis, double cross) {
+    if (axis.Length(item) >= 0) {
+      return axis.Length(item);
+    }
+    return axis.row ? Content(id, kUnbounded).width : Content(id, cross).height;
   }
 
   // The sizes of a flex container's children when its content box is `width`
@@ -433,15 +433,10 @@ class Placer {
                           kUnbounded);
       }
       FlexItem flexible;
+      flexible.stretched = stretched;
       flexible.node = &child;
       flexible.id = child_id;
-      if (axis.Length(item) >= 0) {
-        flexible.basis = axis.Length(item);
-      } else if (axis.row) {
-        flexible.basis = Content(child_id, kUnbounded).width;
-      } else {
-        flexible.basis = Content(child_id, cross).height;
-      }
+      flexible.basis = BasisOf(child_id, item, axis, cross);
       flexible.minimum = axis.Minimum(item);
       flexible.maximum =
           axis.Maximum(item) >= 0 ? axis.Maximum(item) : kUnbounded;
@@ -455,11 +450,9 @@ class Placer {
     for (std::size_t i = 0; i < items.size(); ++i) {
       const FlexItem &flexible = items.at(i);
       if (axis.row) {
-        const Item &item = flexible.node->item;
-        const bool stretched =
-            EffectiveAlign(item.align_self, flex.align) == Align::kStretch;
-        crosses.at(i) = CrossSize(flexible.id, *flexible.node, axis, stretched,
-                                  cross_space, flexible.size);
+        crosses.at(i) =
+            CrossSize(flexible.id, *flexible.node, axis, flexible.stretched,
+                      cross_space, flexible.size);
       }
       plan.sizes.push_back(axis.Size(flexible.size, crosses.at(i)));
     }

@@ -140,6 +140,11 @@ class TextParagraph {
   [[nodiscard]] std::vector<VisualRun> Runs(std::size_t first,
                                             std::size_t last) const;
   [[nodiscard]] std::shared_ptr<const GlyphRun> Slice(const Piece &piece) const;
+  /// The pieces of graphemes `[first, last)`, in visual order.
+  [[nodiscard]] std::vector<Piece> PiecesIn(std::size_t first,
+                                            std::size_t last) const;
+  static void PlaceEdges(PlacedLine &line, const Item &item, std::size_t a,
+                         std::size_t b, double x, std::size_t first);
   [[nodiscard]] static bool RightToLeftItem(const Item &item) {
     return item.level % 2 == 1;
   }

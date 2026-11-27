@@ -256,6 +256,8 @@ class WorkerState {
       const protocol::worker::Resized &resized) const;
   [[nodiscard]] std::optional<std::string> CheckFrame(
       const protocol::worker::Frame &frame) const;
+  [[nodiscard]] std::optional<std::string> CheckOther(
+      const protocol::worker::FromWorker &message) const;
   void DropBuffers(std::uint32_t window);
   /// Whether the buffer is of the size its window has now, in device pixels.
   [[nodiscard]] bool IsCurrent(const Buffer &buffer, const Open &window) const;

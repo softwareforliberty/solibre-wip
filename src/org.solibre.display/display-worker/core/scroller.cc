@@ -119,26 +119,27 @@ void Scroller::SetExtent(double node_height, double content_height,
   }
   const bool easing = ease_ && now < ease_->end;
   const bool gliding = glide_ && now < glide_->end;
-  const double speed =
-      gliding
-          ? SpeedAfter(glide_->speed,
-                       static_cast<double>(now - glide_->start) / kMicrosPerMs)
-          : 0;
+  const double speed = gliding ? GlideSpeed(*glide_, now) : 0;
   const double at = Offset(now);
-  const std::int64_t end = ease_ ? ease_->end : 0;
-  const double target = ease_ ? ease_->target : 0;
+  const WheelEase carried = ease_.value_or(WheelEase{});
   node_ = node_height;
   content_ = content_height;
   const double high = MaxOffset();
   offset_ = Clamped(at, high);
   ease_.reset();
   glide_.reset();
-  if (easing && Clamped(target, high) != offset_) {
-    ease_ = WheelEase{offset_, Clamped(target, high), now, end};
+  if (easing && Clamped(carried.target, high) != offset_) {
+    ease_ = WheelEase{offset_, Clamped(carried.target, high), now, carried.end};
   } else if (gliding) {
     activity_end_ = now;
     StartGlide(offset_, speed, now);
   }
+}
+
+// How fast the glide in progress moves at `now`, in units a millisecond.
+double Scroller::GlideSpeed(const Glide &glide, std::int64_t now) {
+  return SpeedAfter(glide.speed,
+                    static_cast<double>(now - glide.start) / kMicrosPerMs);
 }
 
 void Scroller::StartGlide(double from, double speed, std::int64_t now) {

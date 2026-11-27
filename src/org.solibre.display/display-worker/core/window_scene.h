@@ -177,6 +177,10 @@ class WindowScene {
   /// Whether any scroller moves or fades at `now`.
   [[nodiscard]] bool ScrollersAnimating(std::int64_t now) const;
 
+  /// A finger's lift: it ends the gesture and gives the scroll it moved the
+  /// glide.
+  void LiftFinger(const protocol::worker::Scroll &event, std::int64_t now);
+
   /// Does what an event asked of a scroll bar's scroller.
   void ApplyBar(const BarCall &call, std::int64_t now);
 

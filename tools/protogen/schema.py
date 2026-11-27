@@ -1,8 +1,9 @@
 """Check a schema's nodes against the rules and build the `Interface`."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from typing import cast
 
 from tools.kdlnodes.nodes import RawNode
 from tools.protogen import layout
@@ -302,27 +303,50 @@ def _field(
     )
 
 
+def _int_default(
+    field: Field, kind: IntType, value: object, enums: dict[str, Enum]
+) -> None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise SchemaError(field.name, "malformed node")
+    if not field.min <= value <= field.max:
+        raise SchemaError(field.name, "out of range")
+
+
+def _bool_default(
+    field: Field, kind: BoolType, value: object, enums: dict[str, Enum]
+) -> None:
+    if not isinstance(value, bool):
+        raise SchemaError(field.name, "malformed node")
+
+
+def _enum_default(
+    field: Field, kind: EnumType, value: object, enums: dict[str, Enum]
+) -> None:
+    if not isinstance(value, str):
+        raise SchemaError(field.name, "malformed node")
+    if value not in (label for label, _ in enums[kind.enum].values):
+        raise SchemaError(field.name, "out of range")
+
+
+_DEFAULT_CHECKS: dict[type, Callable[..., None]] = {
+    IntType: _int_default,
+    BoolType: _bool_default,
+    EnumType: _enum_default,
+}
+
+
 def _with_default(field: Field, node: RawNode, enums: dict[str, Enum]) -> Field:
     """The field with its `default=`, which suits its type and range."""
     if "default" not in node.props:
         return field
-    value, kind = node.props["default"], field.type
-    if isinstance(kind, IntType):
-        if isinstance(value, bool) or not isinstance(value, int):
-            raise SchemaError(field.name, "malformed node")
-        if not field.min <= value <= field.max:
-            raise SchemaError(field.name, "out of range")
-    elif isinstance(kind, BoolType):
-        if not isinstance(value, bool):
-            raise SchemaError(field.name, "malformed node")
-    elif isinstance(kind, EnumType):
-        if not isinstance(value, str):
-            raise SchemaError(field.name, "malformed node")
-        if value not in (label for label, _ in enums[kind.enum].values):
-            raise SchemaError(field.name, "out of range")
-    else:
+    check = _DEFAULT_CHECKS.get(type(field.type))
+    if check is None:
         raise SchemaError(field.name, "malformed node")
-    return Field(field.name, kind, field.min, field.max, value)
+    value = node.props["default"]
+    check(field, field.type, value, enums)
+    return Field(
+        field.name, field.type, field.min, field.max, cast(int | bool | str, value)
+    )
 
 
 def _kind(node: RawNode, name: str, in_struct: bool) -> str:

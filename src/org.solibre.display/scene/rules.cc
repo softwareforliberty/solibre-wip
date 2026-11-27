@@ -43,53 +43,39 @@ constexpr std::array<std::string_view, 9> kRoles = {
 }  // namespace
 
 std::string_view Describe(Rule rule) {
-  switch (rule) {
-    case Rule::kTooManyChanges:
-      return "more than 4096 changes before a commit";
-    case Rule::kTooManyWindows:
-      return "more than 8 windows";
-    case Rule::kWindowTooWide:
-      return "window is more than 8192 device pixels across";
-    case Rule::kTooManyDevicePixels:
-      return "windows are more than 64 Mi device pixels in all";
-    case Rule::kMinimumOutOfRange:
-      return "minimum size is not from 64 to the window's size";
-    case Rule::kTooManyNodes:
-      return "more than 4096 nodes in a window";
-    case Rule::kTooDeep:
-      return "node is deeper than 32";
-    case Rule::kParentHoldsNothing:
-      return "parent is a text, field, surface or region";
-    case Rule::kControlUnderButton:
-      return "a control is under a button";
-    case Rule::kScrollHoldsOne:
-      return "a scroll holds one child";
-    case Rule::kRowOutOfRange:
-      return "row is not below the list's rows";
-    case Rule::kRowHeld:
-      return "row is held by another child";
-    case Rule::kRowsBelowChild:
-      return "rows are not above every child's row";
-    case Rule::kBeforeNotAChild:
-      return "before is not a child of the parent";
-    case Rule::kBeforeUnderList:
-      return "before is set under a list";
-    case Rule::kMaximumBelowMinimum:
-      return "a maximum size is below its minimum";
-    case Rule::kFieldTextTooLong:
-      return "field text is longer than its max-length";
-    case Rule::kTextTooLong:
-      return "text is more than 4096 bytes";
-    case Rule::kWindowTextTooLong:
-      return "text of a window is more than 256 KiB";
-    case Rule::kTooManyMotions:
-      return "more than 256 transitions and animations in a window";
-    case Rule::kUnknownRole:
-      return "role is not an accessibility role";
-    case Rule::kCount:
-      break;
-  }
-  return {};
+  struct Described {
+    Rule rule;
+    std::string_view text;
+  };
+  static constexpr std::array<Described, 21> kDescribed{{
+      {Rule::kTooManyChanges, "more than 4096 changes before a commit"},
+      {Rule::kTooManyWindows, "more than 8 windows"},
+      {Rule::kWindowTooWide, "window is more than 8192 device pixels across"},
+      {Rule::kTooManyDevicePixels,
+       "windows are more than 64 Mi device pixels in all"},
+      {Rule::kMinimumOutOfRange,
+       "minimum size is not from 64 to the window's size"},
+      {Rule::kTooManyNodes, "more than 4096 nodes in a window"},
+      {Rule::kTooDeep, "node is deeper than 32"},
+      {Rule::kParentHoldsNothing, "parent is a text, field, surface or region"},
+      {Rule::kControlUnderButton, "a control is under a button"},
+      {Rule::kScrollHoldsOne, "a scroll holds one child"},
+      {Rule::kRowOutOfRange, "row is not below the list's rows"},
+      {Rule::kRowHeld, "row is held by another child"},
+      {Rule::kRowsBelowChild, "rows are not above every child's row"},
+      {Rule::kBeforeNotAChild, "before is not a child of the parent"},
+      {Rule::kBeforeUnderList, "before is set under a list"},
+      {Rule::kMaximumBelowMinimum, "a maximum size is below its minimum"},
+      {Rule::kFieldTextTooLong, "field text is longer than its max-length"},
+      {Rule::kTextTooLong, "text is more than 4096 bytes"},
+      {Rule::kWindowTextTooLong, "text of a window is more than 256 KiB"},
+      {Rule::kTooManyMotions,
+       "more than 256 transitions and animations in a window"},
+      {Rule::kUnknownRole, "role is not an accessibility role"},
+  }};
+  const auto *const found =
+      std::ranges::find(kDescribed, rule, &Described::rule);
+  return found == kDescribed.end() ? std::string_view{} : found->text;
 }
 
 Check CheckChanges(std::size_t changes) {

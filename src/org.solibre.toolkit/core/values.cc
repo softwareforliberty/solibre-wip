@@ -128,27 +128,37 @@ Result<std::string> DurationWire(const Duration &duration) {
   return Written(static_cast<int>(time));
 }
 
+namespace {
+
+Result<std::string> OpacityKeyframeWire(const Keyframe &keyframe) {
+  if (keyframe.kind != Keyframe::Kind::kOpacity) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  const auto opacity = Checked(Quantity::kOpacity, keyframe.opacity);
+  return opacity ? Result<std::string>(Written(*opacity))
+                 : std::unexpected(opacity.error());
+}
+
+Result<std::string> OffsetKeyframeWire(const Keyframe &keyframe) {
+  if (keyframe.kind != Keyframe::Kind::kPosition) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  const auto x = OffsetWire(keyframe.x);
+  const auto y = OffsetWire(keyframe.y);
+  if (!x || !y) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  return *x + " " + *y;
+}
+
+}  // namespace
+
 Result<std::string> KeyframeWire(Property property, const Keyframe &keyframe) {
   switch (property) {
-    case Property::kOpacity: {
-      if (keyframe.kind != Keyframe::Kind::kOpacity) {
-        break;
-      }
-      const auto opacity = Checked(Quantity::kOpacity, keyframe.opacity);
-      return opacity ? Result<std::string>(Written(*opacity))
-                     : std::unexpected(opacity.error());
-    }
-    case Property::kOffset: {
-      if (keyframe.kind != Keyframe::Kind::kPosition) {
-        break;
-      }
-      const auto x = OffsetWire(keyframe.x);
-      const auto y = OffsetWire(keyframe.y);
-      if (!x || !y) {
-        return std::unexpected(Error::kOutOfRange);
-      }
-      return *x + " " + *y;
-    }
+    case Property::kOpacity:
+      return OpacityKeyframeWire(keyframe);
+    case Property::kOffset:
+      return OffsetKeyframeWire(keyframe);
     case Property::kFill:
     case Property::kBorder:
     case Property::kColour:

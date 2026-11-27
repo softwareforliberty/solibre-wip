@@ -64,7 +64,10 @@ Result CheckFieldRecord(const Properties &next) {
 
 }  // namespace
 
-Result CheckRecord(scene::Kind kind, const Properties &record) {
+namespace {
+
+// The rules every kind's item holds to: its bounds, role and label.
+Result CheckItemOf(const Properties &record) {
   const app::Item &item = record.item;
   const scene::ItemBounds bounds{item.min_width, item.max_width,
                                  item.min_height, item.max_height};
@@ -76,6 +79,15 @@ Result CheckRecord(scene::Kind kind, const Properties &record) {
   }
   if (item.label.size() > kMaxLabelBytes) {
     return std::unexpected(Error::kTextTooLong);
+  }
+  return {};
+}
+
+}  // namespace
+
+Result CheckRecord(scene::Kind kind, const Properties &record) {
+  if (const auto item = CheckItemOf(record); !item) {
+    return item;
   }
   switch (kind) {
     case scene::Kind::kText:

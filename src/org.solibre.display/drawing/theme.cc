@@ -386,22 +386,33 @@ class Loader {
     return std::nullopt;
   }
 
+  // The font a `fallback` node names, when it has exactly a well-formed
+  // `bundle` and `file`.
+  static std::optional<FontRef> FallbackRef(const Node &node) {
+    const Value *bundle = FindProperty(node, "bundle");
+    const Value *file = FindProperty(node, "file");
+    if (node.properties.size() != 2 || !node.arguments.empty() ||
+        node.has_children || bundle == nullptr || file == nullptr) {
+      return std::nullopt;
+    }
+    const std::string *bundle_id = AsString(*bundle);
+    const std::string *file_name = AsString(*file);
+    if (bundle_id == nullptr || file_name == nullptr ||
+        !IsBundleId(*bundle_id) || !IsFileName(*file_name)) {
+      return std::nullopt;
+    }
+    return FontRef{*bundle_id, *file_name};
+  }
+
   // A `fallback bundle="<id>" file="<name>"` node: at most `kMaxFallbacks`,
   // each a file no earlier fallback named, and within the distinct files'
   // limit. Each fault is a malformed node.
   Check ReadFallback(const Node &node, std::size_t index) {
-    const Value *bundle = FindProperty(node, "bundle");
-    const Value *file = FindProperty(node, "file");
-    const bool shaped = node.properties.size() == 2 && node.arguments.empty() &&
-                        !node.has_children && bundle != nullptr &&
-                        file != nullptr;
-    const std::string *bundle_id = shaped ? AsString(*bundle) : nullptr;
-    const std::string *file_name = shaped ? AsString(*file) : nullptr;
-    if (bundle_id == nullptr || file_name == nullptr ||
-        !IsBundleId(*bundle_id) || !IsFileName(*file_name)) {
+    const std::optional<FontRef> named = FallbackRef(node);
+    if (!named) {
       return Malformed(index);
     }
-    const FontRef ref{*bundle_id, *file_name};
+    const FontRef &ref = *named;
     const bool repeated = std::ranges::any_of(
         theme_.fallbacks,
         [&](const FontRef &known) { return SameFile(known, ref); });

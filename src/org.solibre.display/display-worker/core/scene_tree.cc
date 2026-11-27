@@ -224,6 +224,23 @@ std::size_t Added(std::size_t was, std::size_t is) {
 
 }  // namespace
 
+const Container *ContainerOf(const Node &node) {
+  const Container *container = nullptr;
+  std::visit(
+      [&](const auto &props) {
+        if constexpr (requires { props.container; }) {
+          container = &props.container;
+        }
+      },
+      node.props);
+  return container;
+}
+
+bool IsFrame(NodeId id, const Node &node) {
+  return id == 0 || node.kind == NodeKind::kScroll ||
+         node.kind == NodeKind::kList;
+}
+
 Tree::Tree(int width, int height) : width_(width), height_(height) {
   nodes_.emplace(0, Node{});
 }
@@ -969,42 +986,41 @@ Keys KeysOf(const Node &node) {
   return keys;
 }
 
+// The colour text a property has in a node, when its kind has it.
+const std::string *ColourTextOf(const Node &node, Property property) {
+  if (property == Property::kColour) {
+    const std::string *colour = nullptr;
+    std::visit(
+        [&](const auto &props) {
+          if constexpr (requires { props.colour; }) {
+            colour = &props.colour;
+          }
+        },
+        node.props);
+    return colour;
+  }
+  const Container *container = ContainerOf(node);
+  if (container == nullptr) {
+    return nullptr;
+  }
+  return property == Property::kFill ? &container->fill : &container->border;
+}
+
 // The value a property has in a node, when its kind has the property.
 std::optional<scene::AnimatedValue> ValueOf(const Node &node,
                                             Property property) {
-  const Container *container = nullptr;
-  const std::string *colour = nullptr;
-  std::visit(
-      [&](const auto &props) {
-        if constexpr (requires { props.container; }) {
-          container = &props.container;
-        }
-        if constexpr (requires { props.colour; }) {
-          colour = &props.colour;
-        }
-      },
-      node.props);
-  const auto colour_of =
-      [](const std::string *text) -> std::optional<scene::AnimatedValue> {
-    if (text == nullptr) {
-      return std::nullopt;
-    }
-    return scene::ParseColourValue(*text);
-  };
-  switch (property) {
-    case Property::kFill:
-      return colour_of(container == nullptr ? nullptr : &container->fill);
-    case Property::kBorder:
-      return colour_of(container == nullptr ? nullptr : &container->border);
-    case Property::kColour:
-      return colour_of(colour);
-    case Property::kOpacity:
-      return scene::AnimatedValue(static_cast<double>(node.item.opacity));
-    case Property::kOffset:
-      return scene::AnimatedValue(
-          scene::OffsetPair{node.item.offset_x, node.item.offset_y});
+  if (property == Property::kOpacity) {
+    return scene::AnimatedValue(static_cast<double>(node.item.opacity));
   }
-  return std::nullopt;
+  if (property == Property::kOffset) {
+    return scene::AnimatedValue(
+        scene::OffsetPair{node.item.offset_x, node.item.offset_y});
+  }
+  const std::string *text = ColourTextOf(node, property);
+  if (text == nullptr) {
+    return std::nullopt;
+  }
+  return scene::ParseColourValue(*text);
 }
 
 // The old value of each property of `is` that has a transition and changed.

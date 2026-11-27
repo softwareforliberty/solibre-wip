@@ -96,6 +96,22 @@ std::size_t GlyphsOf(const solibre::display::TextLine &line) {
   return count;
 }
 
+// Covers: toolkit-demo R13, R17: in a box too narrow for any grapheme, each
+// line holds one, and a line of nothing but spaces and tabs, which a cut can
+// leave, is laid out empty with the ellipsis too (a fuzzer's find).
+void TestALineOfOnlyBlanksIsLaidOutEmpty() {
+  Fixture f;
+  const auto layout =
+      f.Lay(Spec(std::string("\x01raphZ\x19yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy8yy"
+                             "Ryyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+                             "yyyyyyyyyyyyy\x04- hyphen-ated \x09\x00-m\x09o",
+                             129 - 3),
+                 TextWrap::kWords, TextAlign::kStart, 0, Overflow::kEllipsis),
+            0);
+  Expect(!layout->lines.empty());
+  Expect(layout->stops.back().byte == 126);
+}
+
 void TestAnEmptyTextIsOneLineHighAndNoWidth() {
   Fixture f;
   const auto layout = f.Lay(Spec("", TextWrap::kWords), 100);
@@ -654,6 +670,7 @@ void TestTheScaleIsTheShapersAndIsKept() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestALineOfOnlyBlanksIsLaidOutEmpty();
   TestAnEmptyTextIsOneLineHighAndNoWidth();
   TestOneLineHasItsRunItsWidthAndItsStops();
   TestAMandatoryBreakStartsAParagraphWhateverTheWrap();

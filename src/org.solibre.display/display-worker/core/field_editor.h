@@ -136,6 +136,8 @@ class FieldEditor {
   [[nodiscard]] double Scroll(const FieldView &view, double inner_width);
 
  private:
+  [[nodiscard]] std::optional<std::string> Delete(FieldKey key,
+                                                  const FieldView &view);
   /// The editor's own caret and anchor on the boundaries of the view's text.
   void Snap(const FieldView &view);
 

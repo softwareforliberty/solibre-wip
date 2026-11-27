@@ -1,6 +1,7 @@
 #include "interaction.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -62,27 +63,33 @@ std::uint8_t ModifierBit(std::uint32_t keysym) {
   }
 }
 
+// One row of the Field keys table: the key a keysym is, with Control held or
+// not.
+struct FieldKeyRow {
+  std::uint32_t keysym;
+  std::optional<FieldKey> plain;
+  std::optional<FieldKey> control;
+};
+
+constexpr std::array<FieldKeyRow, 8> kFieldKeys{{
+    {keysym::kLeft, FieldKey::kLeft, FieldKey::kWordLeft},
+    {keysym::kRight, FieldKey::kRight, FieldKey::kWordRight},
+    {keysym::kHome, FieldKey::kHome, FieldKey::kHome},
+    {keysym::kEnd, FieldKey::kEnd, FieldKey::kEnd},
+    {keysym::kBackSpace, FieldKey::kBackspace, FieldKey::kWordBackspace},
+    {keysym::kDelete, FieldKey::kDelete, FieldKey::kWordDelete},
+    {keysym::kLowerA, std::nullopt, FieldKey::kSelectAll},
+    {keysym::kUpperA, std::nullopt, FieldKey::kSelectAll},
+}};
+
 // The Field keys table's key a keysym is, with Control held or not.
 std::optional<FieldKey> FieldKeyOf(std::uint32_t keysym, bool control) {
-  switch (keysym) {
-    case keysym::kLeft:
-      return control ? FieldKey::kWordLeft : FieldKey::kLeft;
-    case keysym::kRight:
-      return control ? FieldKey::kWordRight : FieldKey::kRight;
-    case keysym::kHome:
-      return FieldKey::kHome;
-    case keysym::kEnd:
-      return FieldKey::kEnd;
-    case keysym::kBackSpace:
-      return control ? FieldKey::kWordBackspace : FieldKey::kBackspace;
-    case keysym::kDelete:
-      return control ? FieldKey::kWordDelete : FieldKey::kDelete;
-    case keysym::kLowerA:
-    case keysym::kUpperA:
-      return control ? std::optional(FieldKey::kSelectAll) : std::nullopt;
-    default:
-      return std::nullopt;
+  const auto *const row =
+      std::ranges::find(kFieldKeys, keysym, &FieldKeyRow::keysym);
+  if (row == kFieldKeys.end()) {
+    return std::nullopt;
   }
+  return control ? row->control : row->plain;
 }
 
 bool IsEnter(std::uint32_t keysym) {
@@ -111,6 +118,14 @@ const ResolvedNode *Find(const ResolvedFrame &frame, NodeId id) {
 const ResolvedNode *FindEnabled(const ResolvedFrame &frame, NodeId id) {
   const ResolvedNode *node = Find(frame, id);
   return node != nullptr && node->enabled ? node : nullptr;
+}
+
+// Adds what `more` redraws and calls on the scroll bars to `effects`.
+void Merge(Effects &effects, const Effects &more) {
+  effects.redraw = effects.redraw || more.redraw;
+  for (const BarCall &call : more.bars) {
+    effects.bars.push_back(call);
+  }
 }
 
 }  // namespace
@@ -404,11 +419,7 @@ Effects Interaction::ReleaseAny(worker::Button button,
   if (all_up && !bar_press_ &&
       (bar_ended || (was_outside && BandAt(frame, x, y) != bar_over_))) {
     // The band that the pointer is over has it again.
-    const Effects refreshed = Refresh(frame, x, y);
-    effects.redraw = effects.redraw || refreshed.redraw;
-    for (const BarCall &call : refreshed.bars) {
-      effects.bars.push_back(call);
-    }
+    Merge(effects, Refresh(frame, x, y));
   }
   return effects;
 }
@@ -470,12 +481,22 @@ Effects Interaction::PressKey(const KeyInput &key, const ResolvedFrame &frame) {
         back ? PreviousFocusable(frame, focus_) : NextFocusable(frame, focus_),
         frame, effects);
     effects.taken = true;
-    taken_.insert(key.keysym);
-    return effects;
+  } else {
+    PressFocused(key, frame, effects);
   }
+  if (effects.taken) {
+    taken_.insert(key.keysym);
+  }
+  return effects;
+}
+
+// A key pressed with a control focused: Space or Enter presses a button,
+// Enter submits a field, and any other key of the Field keys table edits it.
+void Interaction::PressFocused(const KeyInput &key, const ResolvedFrame &frame,
+                               Effects &effects) {
   const ResolvedNode *focused = focus_ ? FindEnabled(frame, *focus_) : nullptr;
   if (focused == nullptr) {
-    return effects;
+    return;
   }
   if (focused->kind == NodeKind::kButton &&
       (key.keysym == keysym::kSpace || IsEnter(key.keysym))) {
@@ -487,15 +508,13 @@ Effects Interaction::PressKey(const KeyInput &key, const ResolvedFrame &frame) {
   } else if (focused->kind == NodeKind::kField) {
     const std::optional<FieldEdit> edit = EditOf(key, focused->id);
     if (!edit) {
-      return effects;
+      return;
     }
     effects.edits.push_back(*edit);
   } else {
-    return effects;
+    return;
   }
   effects.taken = true;
-  taken_.insert(key.keysym);
-  return effects;
 }
 
 Effects Interaction::ReleaseKey(const KeyInput &key,

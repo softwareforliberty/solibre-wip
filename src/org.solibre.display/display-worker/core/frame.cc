@@ -76,19 +76,6 @@ Colour WithOpacity(Colour colour, std::uint8_t opacity) {
   return colour;
 }
 
-// The container a node draws and pads, if its kind is one.
-const Container *ContainerOf(const Node &node) {
-  const Container *container = nullptr;
-  std::visit(
-      [&](const auto &props) {
-        if constexpr (requires { props.container; }) {
-          container = &props.container;
-        }
-      },
-      node.props);
-  return container;
-}
-
 // Whether a node's children are always clipped to its box.
 bool AlwaysClips(const Node &node) {
   return node.kind == NodeKind::kScroll || node.kind == NodeKind::kList ||
@@ -133,11 +120,6 @@ bool Scrolls(const Node &node) {
   return node.kind == NodeKind::kScroll || node.kind == NodeKind::kList;
 }
 
-bool IsFrame(NodeId id, const Node &node) {
-  return id == 0 || node.kind == NodeKind::kScroll ||
-         node.kind == NodeKind::kList;
-}
-
 // Resolves the nodes of one frame, in tree order, so that a node's parent is
 // resolved before it.
 class Resolver {
@@ -176,6 +158,38 @@ class Resolver {
     out.id = entry.id;
     out.kind = node.kind;
     out.parent = entry.parent;
+    const ScrollShown scroll =
+        Scrolls(node) ? ScrollOf(entry.id) : ScrollShown{};
+    Place(entry, node, scroll, frame, out);
+    if (const Container *container = ContainerOf(node)) {
+      ResolveContainer(*container, node, out);
+    }
+    SetEnabled(node, out);
+    if (out.visible.Empty()) {
+      return;
+    }
+    if (look_.states.focus && Focusable(out)) {
+      ResolveRing(out);
+    }
+    if (Scrolls(node)) {
+      ResolveScrollParts(entry.id, scroll, out);
+    }
+    ResolveContent(node, entry.id, scroll, out);
+  }
+
+  static void SetEnabled(const Node &node, ResolvedNode &out) {
+    if (const auto *button = std::get_if<ButtonProps>(&node.props)) {
+      out.enabled = button->enabled;
+    } else if (const auto *field = std::get_if<FieldProps>(&node.props)) {
+      out.enabled = field->enabled;
+    }
+  }
+
+  // A node's box, clip, opacity and the base its children are placed from,
+  // inherited from its parent's.
+  void Place(const Placement &entry, const Node &node,
+             const ScrollShown &scroll, const ResolvedFrame &frame,
+             ResolvedNode &out) const {
     PointF base;
     PixelRect clip = frame.content;
     unsigned opacity = kOpaqueScale;
@@ -194,33 +208,19 @@ class Resolver {
     out.clip = clip;
     out.visible = Intersect(out.device, clip);
     out.child_opacity = out.opacity;
-    const ScrollShown scroll =
-        Scrolls(node) ? ScrollOf(entry.id) : ScrollShown{};
     // A scroll's content is moved up by its offset, from the scroll's own
     // top-left, which stays where it is.
     out.child_base = IsFrame(entry.id, node)
                          ? PointF{out.box.x, out.box.y - scroll.offset}
                          : PointF{base.x + shift.x, base.y + shift.y};
     out.child_clip = clip;
-    if (const Container *container = ContainerOf(node)) {
-      ResolveContainer(*container, node, out);
-    }
-    if (const auto *button = std::get_if<ButtonProps>(&node.props)) {
-      out.enabled = button->enabled;
-    } else if (const auto *field = std::get_if<FieldProps>(&node.props)) {
-      out.enabled = field->enabled;
-    }
-    if (out.visible.Empty()) {
-      return;
-    }
-    if (look_.states.focus && Focusable(out)) {
-      ResolveRing(out);
-    }
-    if (Scrolls(node)) {
-      ResolveScrollParts(entry.id, scroll, out);
-    }
+  }
+
+  // What a node of each kind shows of its own.
+  void ResolveContent(const Node &node, NodeId id, const ScrollShown &scroll,
+                      ResolvedNode &out) const {
     if (const auto *list = std::get_if<ListProps>(&node.props)) {
-      ResolvePlaceholders(*list, entry.id, scroll.offset, out);
+      ResolvePlaceholders(*list, id, scroll.offset, out);
     } else if (const auto *text = std::get_if<TextProps>(&node.props)) {
       ResolveText(*text, out);
     } else if (const auto *field = std::get_if<FieldProps>(&node.props)) {
@@ -459,7 +459,6 @@ class Resolver {
   }
 
   void ResolveField(const FieldProps &props, ResolvedNode &out) const {
-    const Container &container = props.container;
     const Theme &theme = *inputs_->theme;
     const bool placeholder = props.text.empty();
     const std::string_view role = placeholder
@@ -475,6 +474,14 @@ class Resolver {
     if (!shows_text && !edited) {
       return;
     }
+    LayField(props, placeholder, shows_text, edited, out);
+  }
+
+  // A field's text laid out, where it is drawn and what its editing adds.
+  void LayField(const FieldProps &props, bool placeholder, bool shows_text,
+                bool edited, ResolvedNode &out) const {
+    const Container &container = props.container;
+    const Theme &theme = *inputs_->theme;
     const double left = ResolveSpacing(theme, container.padding.left);
     const double top = ResolveSpacing(theme, container.padding.top);
     const double bottom = ResolveSpacing(theme, container.padding.bottom);

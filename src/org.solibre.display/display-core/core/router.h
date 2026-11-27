@@ -93,6 +93,11 @@ class InputRouter {
                 std::vector<Routed> &out);
   void Press(const PointerButton &button, const PointF &position,
              WindowStack &stack, std::vector<Routed> &out);
+  [[nodiscard]] bool MotionGrabbed(const InputEvent &event,
+                                   const PointF &position, WindowStack &stack,
+                                   std::vector<Routed> &out);
+  void BeginGrab(Grab grab, WindowKey window);
+  void PressFrame(const Hit &hit, const PointF &position, WindowStack &stack);
   void MoveGrabbed(const PointF &position, WindowStack &stack,
                    std::vector<Routed> &out);
   void EndGrab(const PointerButton &button, const PointF &position,

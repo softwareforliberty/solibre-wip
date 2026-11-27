@@ -165,11 +165,7 @@ std::size_t MoveTarget(FieldKey key, std::size_t caret, const FieldView &view) {
       return 0;
     case FieldKey::kEnd:
       return view.text.size();
-    case FieldKey::kBackspace:
-    case FieldKey::kDelete:
-    case FieldKey::kWordBackspace:
-    case FieldKey::kWordDelete:
-    case FieldKey::kSelectAll:
+    default:
       break;
   }
   return caret;
@@ -202,21 +198,26 @@ bool Deletes(FieldKey key) {
          key == FieldKey::kWordBackspace || key == FieldKey::kWordDelete;
 }
 
-// The word segment, or other segment, that holds the grapheme `x` is over: the
-// grapheme whose extent between its two caret stops holds `x`, else the first
-// or the last for an `x` before or past the text.
-std::pair<std::size_t, std::size_t> SegmentAt(const FieldView &view, double x) {
-  const TextLayout &layout = *view.layout;
-  std::size_t byte = layout.HitTest(x);
+// The byte of the grapheme on the first line whose extent between its two
+// caret stops holds `x`, else where a hit test of `x` lands.
+std::size_t GraphemeAt(const TextLayout &layout, double x) {
   for (std::size_t i = 0; i + 1 < layout.stops.size(); ++i) {
     const CaretStop &from = layout.stops.at(i);
     const CaretStop &to = layout.stops.at(i + 1);
     if (from.line == 0 && to.line == 0 && x >= std::min(from.x, to.x) &&
         x < std::max(from.x, to.x)) {
-      byte = from.byte;
-      break;
+      return from.byte;
     }
   }
+  return layout.HitTest(x);
+}
+
+// The word segment, or other segment, that holds the grapheme `x` is over: the
+// grapheme whose extent between its two caret stops holds `x`, else the first
+// or the last for an `x` before or past the text.
+std::pair<std::size_t, std::size_t> SegmentAt(const FieldView &view, double x) {
+  const TextLayout &layout = *view.layout;
+  std::size_t byte = GraphemeAt(layout, x);
   if (byte >= view.text.size() && byte > 0) {
     byte = BoundaryBefore(layout, byte);
   }
@@ -297,6 +298,24 @@ void FieldEditor::TextChanged(const FieldView &view) {
   Snap(view);
 }
 
+// A deleting key: the selection goes, else what the key deletes from the
+// caret; the text without it, or nothing when no whole code points are cut.
+std::optional<std::string> FieldEditor::Delete(FieldKey key,
+                                               const FieldView &view) {
+  const auto selection = Selection();
+  const auto [first, last] =
+      selection ? *selection : DeletedFrom(key, caret_, view);
+  if (first == last || !StartsCodePoint(view.text, first) ||
+      !StartsCodePoint(view.text, last)) {
+    return std::nullopt;
+  }
+  std::string text(view.text);
+  text.erase(first, last - first);
+  caret_ = first;
+  anchor_ = first;
+  return text;
+}
+
 std::optional<std::string> FieldEditor::Key(FieldKey key, bool shift,
                                             const FieldView &view) {
   Snap(view);
@@ -306,18 +325,7 @@ std::optional<std::string> FieldEditor::Key(FieldKey key, bool shift,
     return std::nullopt;
   }
   if (Deletes(key)) {
-    const auto selection = Selection();
-    const auto [first, last] =
-        selection ? *selection : DeletedFrom(key, caret_, view);
-    if (first == last || !StartsCodePoint(view.text, first) ||
-        !StartsCodePoint(view.text, last)) {
-      return std::nullopt;
-    }
-    std::string text(view.text);
-    text.erase(first, last - first);
-    caret_ = first;
-    anchor_ = first;
-    return text;
+    return Delete(key, view);
   }
   if (const auto selection = Selection(); selection && !shift) {
     caret_ = MovesBack(key) ? selection->first : selection->second;

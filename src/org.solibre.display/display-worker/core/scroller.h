@@ -155,6 +155,7 @@ class Scroller {
     std::int64_t start = 0;
     std::int64_t end = 0;
   };
+  [[nodiscard]] static double GlideSpeed(const Glide &glide, std::int64_t now);
   /// A finger's movement, in units, at a time.
   struct Sample {
     std::int64_t time = 0;

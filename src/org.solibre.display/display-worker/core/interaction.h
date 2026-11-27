@@ -185,6 +185,8 @@ class Interaction {
   Effects Release(const ResolvedFrame &frame, double x, double y);
   Effects Hover(std::optional<NodeId> now);
   Effects PressKey(const KeyInput &key, const ResolvedFrame &frame);
+  void PressFocused(const KeyInput &key, const ResolvedFrame &frame,
+                    Effects &effects);
   Effects ReleaseKey(const KeyInput &key, const ResolvedFrame &frame);
   /// Moves the focus, ending what a key's press of the old one held.
   void MoveFocus(std::optional<NodeId> to, const ResolvedFrame &frame,

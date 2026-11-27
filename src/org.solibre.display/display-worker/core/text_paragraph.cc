@@ -324,10 +324,8 @@ std::shared_ptr<const GlyphRun> TextParagraph::Slice(const Piece &piece) const {
   return run;
 }
 
-PlacedLine TextParagraph::Place(std::size_t first, std::size_t last,
-                                const EndMark *mark) const {
-  PlacedLine line;
-  line.edges.assign(last - first, {});
+std::vector<TextParagraph::Piece> TextParagraph::PiecesIn(
+    std::size_t first, std::size_t last) const {
   std::vector<Piece> parts;
   if (first < last) {
     for (const VisualRun &run : Runs(first, last)) {
@@ -336,6 +334,32 @@ PlacedLine TextParagraph::Place(std::size_t first, std::size_t last,
       }
     }
   }
+  return parts;
+}
+
+// Records where each grapheme of a piece, `item`'s from `a` to `b`, is on its
+// line, which the piece starts at `x` and is `width` wide.
+void TextParagraph::PlaceEdges(PlacedLine &line, const Item &item,
+                               std::size_t a, std::size_t b, double x,
+                               std::size_t first) {
+  const double width = item.bound.at(b) - item.bound.at(a);
+  const bool reversed = RightToLeftItem(item);
+  for (std::size_t k = a; k < b; ++k) {
+    const double start = item.bound.at(k) - item.bound.at(a);
+    const double stop = item.bound.at(k + 1) - item.bound.at(a);
+    GraphemeEdge &edge = line.edges.at(item.first + k - first);
+    edge.placed = true;
+    edge.right_to_left = reversed;
+    edge.left = reversed ? x + width - stop : x + start;
+    edge.right = reversed ? x + width - start : x + stop;
+  }
+}
+
+PlacedLine TextParagraph::Place(std::size_t first, std::size_t last,
+                                const EndMark *mark) const {
+  PlacedLine line;
+  line.edges.assign(last - first, {});
+  const std::vector<Piece> parts = PiecesIn(first, last);
   double x = mark != nullptr && RightToLeft() ? mark->advance : 0;
   if (mark != nullptr && RightToLeft()) {
     line.runs.push_back({0, mark->run});
@@ -344,21 +368,12 @@ PlacedLine TextParagraph::Place(std::size_t first, std::size_t last,
     const Item &item = *piece.item;
     const std::size_t a = piece.first - item.first;
     const std::size_t b = piece.last - item.first;
-    const double width = item.bound.at(b) - item.bound.at(a);
     if (std::shared_ptr<const GlyphRun> run = Slice(piece);
         !run->glyphs.empty()) {
       line.runs.push_back({x, std::move(run)});
     }
-    for (std::size_t k = a; k < b; ++k) {
-      const double start = item.bound.at(k) - item.bound.at(a);
-      const double stop = item.bound.at(k + 1) - item.bound.at(a);
-      GraphemeEdge &edge = line.edges.at(item.first + k - first);
-      edge.placed = true;
-      edge.right_to_left = RightToLeftItem(item);
-      edge.left = RightToLeftItem(item) ? x + width - stop : x + start;
-      edge.right = RightToLeftItem(item) ? x + width - start : x + stop;
-    }
-    x += width;
+    PlaceEdges(line, item, a, b, x, first);
+    x += item.bound.at(b) - item.bound.at(a);
   }
   if (mark != nullptr && !RightToLeft()) {
     line.runs.push_back({x, mark->run});

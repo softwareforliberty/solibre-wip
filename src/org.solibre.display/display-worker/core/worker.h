@@ -101,6 +101,8 @@ class Worker {
   std::expected<void, std::string> OnHandshake(
       protocol::worker::FromCore message);
   std::expected<void, std::string> OnReady(protocol::worker::FromCore message);
+  /// Handles an input message of the core; false for any other kind.
+  bool OnInput(const protocol::worker::FromCore &message);
   std::expected<void, std::string> TakeHandshake(CoreHandshake handshake);
   std::expected<void, std::string> HandleApp(protocol::app::FromApp message);
   std::expected<void, std::string> OnScene(protocol::app::FromApp message);

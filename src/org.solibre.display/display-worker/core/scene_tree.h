@@ -243,6 +243,13 @@ struct NodeChange {
   std::vector<protocol::app::Property> stopped;
 };
 
+/// The container a node draws and pads, if its kind is one.
+[[nodiscard]] const Container *ContainerOf(const Node &node);
+
+/// Whether the node is a container's frame: node 0, a scroll or a list, from
+/// whose top-left its children's boxes are.
+[[nodiscard]] bool IsFrame(NodeId id, const Node &node);
+
 /// A window the commit shows for the first time.
 struct NewWindow {
   WindowId id = 0;

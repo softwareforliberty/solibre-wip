@@ -207,25 +207,34 @@ void InputRouter::Forget(const WindowKey &key) {
   }
 }
 
-void InputRouter::OnMotion(const InputEvent &event, const PointF &position,
-                           WindowStack &stack, std::vector<Routed> &out) {
+// Gives a motion to what the pointer grabbed; false when nothing is grabbed.
+bool InputRouter::MotionGrabbed(const InputEvent &event, const PointF &position,
+                                WindowStack &stack, std::vector<Routed> &out) {
   switch (grab_) {
     case Grab::kMove:
       MoveGrabbed(position, stack, out);
-      return;
+      return true;
     case Grab::kWindow:
       SendMotion(out, stack, grabbed_, position);
-      return;
+      return true;
     case Grab::kCard:
       out.emplace_back(ToCard{event});
-      return;
+      return true;
     case Grab::kClose:
-      return;
+      return true;
     case Grab::kResize:
       ResizeGrabbed(position, stack, out);
-      return;
+      return true;
     case Grab::kNone:
       break;
+  }
+  return false;
+}
+
+void InputRouter::OnMotion(const InputEvent &event, const PointF &position,
+                           WindowStack &stack, std::vector<Routed> &out) {
+  if (MotionGrabbed(event, position, stack, out)) {
+    return;
   }
   const auto before = inside_;
   Cross(position, stack, out);
@@ -345,6 +354,13 @@ void InputRouter::OnButton(const InputEvent &event, const PointerButton &button,
   }
 }
 
+// Starts a grab of `grab` by the window `window`'s press.
+void InputRouter::BeginGrab(Grab grab, WindowKey window) {
+  grab_ = grab;
+  held_ = 1;
+  grabbed_ = window;
+}
+
 void InputRouter::Press(const PointerButton &button, const PointF &position,
                         WindowStack &stack, std::vector<Routed> &out) {
   const auto hit = stack.At(position);
@@ -361,32 +377,32 @@ void InputRouter::Press(const PointerButton &button, const PointF &position,
     return;
   }
   Take(hit->window, stack, out);
-  const bool left = button.button == Button::kLeft;
   if (hit->part == Part::kContent) {
-    grab_ = Grab::kWindow;
-    held_ = 1;
-    grabbed_ = hit->window;
+    BeginGrab(Grab::kWindow, hit->window);
     inside_ = hit->window;
     if (const Window *window = stack.Find(hit->window)) {
       Send(out, hit->window,
            PointerAt(*window, worker::PointerKind::kPress,
                      ButtonOf(button.button), position));
     }
-  } else if (left && hit->part == Part::kTitleBar) {
-    grab_ = Grab::kMove;
-    held_ = 1;
-    grabbed_ = hit->window;
+  } else if (button.button == Button::kLeft) {
+    PressFrame(*hit, position, stack);
+  }
+}
+
+// The left press of a window's frame: the title bar moves it, the close
+// button closes it and an edge or a corner resizes it.
+void InputRouter::PressFrame(const Hit &hit, const PointF &position,
+                             WindowStack &stack) {
+  if (hit.part == Part::kTitleBar) {
+    BeginGrab(Grab::kMove, hit.window);
     last_ = position;
-  } else if (left && hit->part == Part::kCloseButton) {
-    grab_ = Grab::kClose;
-    held_ = 1;
-    grabbed_ = hit->window;
-  } else if (left && hit->part == Part::kResize) {
-    if (const Window *window = stack.Find(hit->window)) {
-      grab_ = Grab::kResize;
-      held_ = 1;
-      grabbed_ = hit->window;
-      resize_edge_ = hit->edge;
+  } else if (hit.part == Part::kCloseButton) {
+    BeginGrab(Grab::kClose, hit.window);
+  } else if (hit.part == Part::kResize) {
+    if (const Window *window = stack.Find(hit.window)) {
+      BeginGrab(Grab::kResize, hit.window);
+      resize_edge_ = hit.edge;
       resize_start_ = window->content;
       resize_anchor_ = position;
     }

@@ -80,6 +80,63 @@ std::vector<FieldChange> WindowScene::TakeChanges() {
   return std::exchange(changes_, {});
 }
 
+namespace {
+
+// What one edit does to a field's editor, and the text it gives when it
+// changes the text.
+std::optional<std::string> Edited(FieldEditor &editor, const FieldEdit &edit,
+                                  double origin_x, std::uint16_t max_length,
+                                  std::int64_t now, const FieldView &view) {
+  switch (edit.kind) {
+    case FieldEdit::Kind::kKey:
+      return editor.Key(edit.key, edit.shift, view);
+    case FieldEdit::Kind::kInsert:
+      return editor.Insert(edit.text, max_length, view);
+    case FieldEdit::Kind::kPress:
+      editor.PressAt(edit.x - origin_x, edit.shift, now, view);
+      break;
+    case FieldEdit::Kind::kDrag:
+      editor.DragTo(edit.x - origin_x, view);
+      break;
+  }
+  return std::nullopt;
+}
+
+// What one call asked of a scroll bar's scroller; `y` is the pointer's in the
+// node's units.
+void CallBar(Scroller &scroller, const BarCall &call, double y,
+             std::int64_t now) {
+  using Kind = BarCall::Kind;
+  switch (call.kind) {
+    case Kind::kOver:
+      scroller.SetBarOver(true, now);
+      break;
+    case Kind::kLeave:
+      scroller.SetBarOver(false, now);
+      break;
+    case Kind::kDragBegin:
+      scroller.BeginDrag(y, now);
+      break;
+    case Kind::kDragTo:
+      scroller.DragTo(y, now);
+      break;
+    case Kind::kDragEnd:
+      scroller.EndDrag(now);
+      break;
+    case Kind::kPageBegin:
+      scroller.BeginPage(y, now);
+      break;
+    case Kind::kPageTo:
+      scroller.PageTo(y);
+      break;
+    case Kind::kPageEnd:
+      scroller.EndPage(now);
+      break;
+  }
+}
+
+}  // namespace
+
 void WindowScene::EditField(const FieldEdit &edit, std::int64_t now,
                             const Styling &styling) {
   const Node *node = tree_->Find(edit.node);
@@ -99,21 +156,8 @@ void WindowScene::EditField(const FieldEdit &edit, std::int64_t now,
   const TextLayout *layout = laid == nullptr ? &empty_layout_ : laid.get();
   FieldEditor &editor = EditorOf(edit.node, *props);
   const FieldView view{props->text, layout, shown_.scale};
-  std::optional<std::string> text;
-  switch (edit.kind) {
-    case FieldEdit::Kind::kKey:
-      text = editor.Key(edit.key, edit.shift, view);
-      break;
-    case FieldEdit::Kind::kInsert:
-      text = editor.Insert(edit.text, props->max_length, view);
-      break;
-    case FieldEdit::Kind::kPress:
-      editor.PressAt(edit.x - shown->text_origin.x, edit.shift, now, view);
-      break;
-    case FieldEdit::Kind::kDrag:
-      editor.DragTo(edit.x - shown->text_origin.x, view);
-      break;
-  }
+  std::optional<std::string> text =
+      Edited(editor, edit, shown->text_origin.x, props->max_length, now, view);
   if (text) {
     editors_.at(edit.node).text = *text;
     changes_.push_back({edit.node, std::move(*text)});
@@ -165,20 +209,11 @@ bool WindowScene::OnKey(const protocol::worker::Key &key, std::int64_t now,
 
 void WindowScene::OnScroll(const protocol::worker::Scroll &event,
                            std::int64_t now) {
-  using Source = protocol::worker::ScrollSource;
-  const std::vector<NodeId> targets = HeldScrollTargets();
   // Any scroll event stops the glide of the nodes under the pointer.
   StopGlides(now);
-  const bool finger = event.source == Source::kFinger;
+  const bool finger = event.source == protocol::worker::ScrollSource::kFinger;
   if (finger && event.stop) {
-    // A finger's lift goes to the scroll it moved, wherever the pointer is.
-    if (const auto moved =
-            gesture_ ? scrollers_.find(*gesture_) : scrollers_.end();
-        moved != scrollers_.end()) {
-      moved->second.OnScroll(event.source, 0, true, now);
-      stale_ = true;
-    }
-    gesture_.reset();
+    LiftFinger(event, now);
     return;
   }
   if (event.dy == 0) {
@@ -186,7 +221,7 @@ void WindowScene::OnScroll(const protocol::worker::Scroll &event,
   }
   // A finger's gesture stays with the scroll it began on.
   std::optional<NodeId> target = finger ? gesture_ : std::nullopt;
-  for (const NodeId id : targets) {
+  for (const NodeId id : HeldScrollTargets()) {
     if (!target && scrollers_.find(id)->second.CanMove(event.dy, now)) {
       target = id;
     }
@@ -199,6 +234,18 @@ void WindowScene::OnScroll(const protocol::worker::Scroll &event,
   }
   scrollers_.at(*target).OnScroll(event.source, event.dy, false, now);
   stale_ = true;
+}
+
+// A finger's lift goes to the scroll it moved, wherever the pointer is.
+void WindowScene::LiftFinger(const protocol::worker::Scroll &event,
+                             std::int64_t now) {
+  if (const auto moved =
+          gesture_ ? scrollers_.find(*gesture_) : scrollers_.end();
+      moved != scrollers_.end()) {
+    moved->second.OnScroll(event.source, 0, true, now);
+    stale_ = true;
+  }
+  gesture_.reset();
 }
 
 void WindowScene::OnTime(std::int64_t now) {
@@ -215,35 +262,7 @@ void WindowScene::ApplyBar(const BarCall &call, std::int64_t now) {
   if (found == scrollers_.end() || node == nullptr) {
     return;
   }
-  Scroller &scroller = found->second;
-  const double y = call.y / shown_.scale - node->box.y;
-  using Kind = BarCall::Kind;
-  switch (call.kind) {
-    case Kind::kOver:
-      scroller.SetBarOver(true, now);
-      break;
-    case Kind::kLeave:
-      scroller.SetBarOver(false, now);
-      break;
-    case Kind::kDragBegin:
-      scroller.BeginDrag(y, now);
-      break;
-    case Kind::kDragTo:
-      scroller.DragTo(y, now);
-      break;
-    case Kind::kDragEnd:
-      scroller.EndDrag(now);
-      break;
-    case Kind::kPageBegin:
-      scroller.BeginPage(y, now);
-      break;
-    case Kind::kPageTo:
-      scroller.PageTo(y);
-      break;
-    case Kind::kPageEnd:
-      scroller.EndPage(now);
-      break;
-  }
+  CallBar(found->second, call, call.y / shown_.scale - node->box.y, now);
   stale_ = true;
 }
 

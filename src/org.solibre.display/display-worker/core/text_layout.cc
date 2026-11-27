@@ -130,6 +130,8 @@ class Builder {
                                                 std::size_t index) const;
   [[nodiscard]] std::size_t LineEnd(const TextParagraph &paragraph,
                                     std::size_t first) const;
+  [[nodiscard]] std::size_t ShownEnd(const LineSpan &span) const;
+  [[nodiscard]] std::vector<Slot> PlacedSlots() const;
   [[nodiscard]] double VisibleWidth(const LineSpan &span) const;
   [[nodiscard]] bool NeedsMark(std::size_t line) const;
   [[nodiscard]] std::size_t MarkedEnd(const LineSpan &span,
@@ -224,11 +226,19 @@ std::size_t Builder::LineEnd(const TextParagraph &paragraph,
   return best > first ? best : paragraph.CutAt(first, limit);
 }
 
+// Where what a line shows ends: its end less the spaces and tabs before it,
+// unless the line ends its paragraph; never before the line's start, which a
+// line of spaces alone would give.
+std::size_t Builder::ShownEnd(const LineSpan &span) const {
+  const TextParagraph &paragraph = *paragraphs_.at(span.paragraph);
+  return span.ends_paragraph
+             ? span.last
+             : std::max(span.first, paragraph.TrimmedEnd(span.last));
+}
+
 double Builder::VisibleWidth(const LineSpan &span) const {
   const TextParagraph &paragraph = *paragraphs_.at(span.paragraph);
-  const std::size_t shown =
-      span.ends_paragraph ? span.last : paragraph.TrimmedEnd(span.last);
-  return paragraph.Pos(shown) - paragraph.Pos(span.first);
+  return paragraph.Pos(ShownEnd(span)) - paragraph.Pos(span.first);
 }
 
 // Whether the line ends with the ellipsis: the last line shown of a text that
@@ -249,8 +259,7 @@ bool Builder::NeedsMark(std::size_t line) const {
 std::size_t Builder::MarkedEnd(const LineSpan &span,
                                const EndMark &mark) const {
   const TextParagraph &paragraph = *paragraphs_.at(span.paragraph);
-  const std::size_t shown =
-      span.ends_paragraph ? span.last : paragraph.TrimmedEnd(span.last);
+  const std::size_t shown = ShownEnd(span);
   if (!Bounded()) {
     return shown;
   }
@@ -315,8 +324,7 @@ void Builder::PlaceLines() {
     const LineSpan &span = spans_.at(i);
     const TextParagraph &paragraph = *paragraphs_.at(span.paragraph);
     const EndMark *mark = nullptr;
-    std::size_t shown =
-        span.ends_paragraph ? span.last : paragraph.TrimmedEnd(span.last);
+    std::size_t shown = ShownEnd(span);
     if (NeedsMark(i)) {
       mark = &Mark();
       shown = MarkedEnd(span, *mark);
@@ -346,7 +354,8 @@ void Builder::PlaceLines() {
 // grapheme's leading edge is; else the trailing edge of the grapheme before it;
 // else, after a grapheme the layout leaves out (a hanging space, a line's
 // end, text cut off), where the stop before it was.
-void Builder::MakeStops() {
+// Where each grapheme was placed, over all the lines.
+std::vector<Slot> Builder::PlacedSlots() const {
   std::vector<Slot> slots(grapheme_starts_.size() - 1);
   for (std::size_t i = 0; i < spans_.size(); ++i) {
     const std::size_t first =
@@ -361,6 +370,11 @@ void Builder::MakeStops() {
       }
     }
   }
+  return slots;
+}
+
+void Builder::MakeStops() {
+  const std::vector<Slot> slots = PlacedSlots();
   std::size_t next_line = 0;
   CaretStop stop;
   for (std::size_t g = 0; g < grapheme_starts_.size(); ++g) {
