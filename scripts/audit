@@ -237,6 +237,18 @@ dev() {
   docker run --rm --name "$(run_name)" -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
 }
 
+# Prints the folder, in the build objects volume, of the gate's test programs,
+# as the container sees it and as scripts/check names it: the same in every
+# linked worktree, which has a volume of its own, and carrying the id of the
+# main checkout, whose volume clones may share (test-scaffolding R30).
+gate_folder() {
+  if [[ -n "${CHECKOUT_SUFFIX}" ]]; then
+    printf '/os/build/obj/tests/gate\n'
+  else
+    printf '/os/build/obj/tests/gate-%s\n' "$(sh scripts/checkout-id.sh)"
+  fi
+}
+
 # Prints the processors a Mull container may use: four, or all the engine has
 # when that is fewer.
 mull_cpus() {
@@ -554,7 +566,7 @@ readonly HELPER_PROCESS_TESTS='folder="$1"
 # a read-only container that has dropped every capability but the three the
 # launcher needs (CAP_SETPCAP to limit the bounding set), offline.
 as_helper_user() {
-  local kind="$1" listing program programs=() scope
+  local kind="$1" listing program programs=()
   listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1
   while read -r program _; do
     [[ "${program}" != "${kind}"/* ]] || programs+=("${program}")
@@ -563,11 +575,10 @@ as_helper_user() {
     echo "no ${kind} test program"
     return 1
   fi
-  scope="$(sh scripts/checkout-id.sh)" || return 1
   docker run --rm --name "$(run_name)" --network none --cap-drop ALL --cap-add SETUID \
     --cap-add SETGID --cap-add SETPCAP --tmpfs /tmp:rw,mode=1777 \
     -v "${PWD}:/os:ro" -v "${OBJ_VOLUME}:/os/build/obj:ro" -w /os "${IMAGE}" \
-    sh -c "${HELPER_PROCESS_TESTS}" sh "/os/build/obj/tests/gate-${scope}" \
+    sh -c "${HELPER_PROCESS_TESTS}" sh "$(gate_folder)" \
     "${programs[@]}"
 }
 
@@ -593,7 +604,7 @@ readonly DEVICE_FOLDER_TESTS='folder="$1"
 # uid 0 in a read-only container that has dropped every capability but
 # CAP_CHOWN, offline.
 device_folder_tests() {
-  local listing program programs=() scope
+  local listing program programs=()
   listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1
   while read -r program _; do
     [[ "${program}" != device-helper-folder/* ]] || programs+=("${program}")
@@ -602,18 +613,17 @@ device_folder_tests() {
     echo "no device-helper-folder test program"
     return 1
   fi
-  scope="$(sh scripts/checkout-id.sh)" || return 1
   docker run --rm --name "$(run_name)" --network none --cap-drop ALL --cap-add CHOWN \
     --tmpfs /tmp:rw,mode=1777 -v "${PWD}:/os:ro" \
     -v "${OBJ_VOLUME}:/os/build/obj:ro" -w /os "${IMAGE}" \
-    sh -c "${DEVICE_FOLDER_TESTS}" sh "/os/build/obj/tests/gate-${scope}" \
+    sh -c "${DEVICE_FOLDER_TESTS}" sh "$(gate_folder)" \
     "${programs[@]}"
 }
 
 # Runs our libudev's test programs as the non-root identity, the gate's build
 # of them, in a read-only container that has dropped every capability, offline.
 udev_tests_as_display() {
-  local listing program programs=() scope ids
+  local listing program programs=() ids
   listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1
   while read -r program _; do
     [[ "${program}" != udev-* ]] || programs+=("${program}")
@@ -622,13 +632,12 @@ udev_tests_as_display() {
     echo "no libudev test program"
     return 1
   fi
-  scope="$(sh scripts/checkout-id.sh)" || return 1
   ids="$(sed -n 's/^identity "display" uid=\([0-9]*\) gid=\([0-9]*\).*/\1:\2/p' \
     config/identities.kdl)"
   docker run --rm --name "$(run_name)" --network none --cap-drop ALL --security-opt no-new-privileges \
     --user "${ids}" --tmpfs /tmp:rw,mode=1777 -v "${PWD}:/os:ro" \
     -v "${OBJ_VOLUME}:/os/build/obj:ro" -w /os "${IMAGE}" \
-    sh -c "${DISPLAY_TESTS}" sh "/os/build/obj/tests/gate-${scope}" "${programs[@]}"
+    sh -c "${DISPLAY_TESTS}" sh "$(gate_folder)" "${programs[@]}"
 }
 
 # Mutation-tests each C test program against its own source, in its own

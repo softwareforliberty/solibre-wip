@@ -747,13 +747,26 @@ display_repo() {
   [[ "${line}" == *"-v ${work}/repo:/os:ro "* ]]
   [[ "${line}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj:ro "* ]]
   [[ "${line}" == *"--tmpfs /tmp"* ]]
-  [[ "${line}" == *" /os/build/obj/tests/gate-"*" udev-core/test_x udev-sys/test_y "* ]]
+  [[ "${line}" == *" /os/build/obj/tests/gate udev-core/test_x udev-sys/test_y "* ]]
   [[ "${line}" != *"core/test_a"* ]]
 }
 
 # Covers: gui-toolchain Q3
-@test "the libudev programs run as the identity after the gate built them, in its folder of the checkout" {
+@test "a linked worktree's gate folder is the one every worktree has, as scripts/check names it" {
   display_repo
+  export LISTING=$'udev-core/test_x src/x.cc'
+
+  audit_function udev_tests_as_display
+
+  docker_lines '[-]-user'
+  [[ "${lines[0]}" == *" /os/build/obj/tests/gate udev-core/test_x "* ]]
+}
+
+# Covers: gui-toolchain Q3
+@test "the main checkout's gate folder carries the checkout's id, as scripts/check names it" {
+  display_repo
+  rm -f "${work}/repo/.git"
+  mkdir "${work}/repo/.git"
   export LISTING=$'udev-core/test_x src/x.cc'
 
   audit_function udev_tests_as_display
@@ -892,7 +905,7 @@ SETPRIV
   [[ "${line}" != *"--user"* ]]
   [[ "${line}" == *"-v ${work}/repo:/os:ro "* ]]
   [[ "${line}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj:ro "* ]]
-  [[ "${line}" == *" /os/build/obj/tests/gate-"*" device-helper-folder/test_f"* ]]
+  [[ "${line}" == *" /os/build/obj/tests/gate device-helper-folder/test_f"* ]]
   # jscpd:ignore-end
   [[ "${line}" != *"device-helper-sys/test_q"* ]]
 }
@@ -970,7 +983,7 @@ device_folder_script() {
   [[ "${line}" != *"--user"* ]]
   [[ "${line}" == *"-v ${work}/repo:/os:ro "* ]]
   [[ "${line}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj:ro "* ]]
-  [[ "${line}" == *" /os/build/obj/tests/gate-"*" process-helper-process/test_p "* ]]
+  [[ "${line}" == *" /os/build/obj/tests/gate process-helper-process/test_p "* ]]
   [[ "${line}" != *"process-helper-sys/test_q"* ]]
 }
 
