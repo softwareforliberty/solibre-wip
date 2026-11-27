@@ -18,7 +18,9 @@
 #include "../../org.solibre.toolkit/fake_platform.h"
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
+#include "core/ports.h"
 #include "protocol/app.h"
+#include "run_demo.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/error.h"
 
@@ -28,10 +30,12 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::demo::DemoWindow;
+using solibre::demo::RunDemo;
 using solibre::testing::Expect;
 using solibre::toolkit::Application;
 using solibre::toolkit::Error;
 using solibre::toolkit::testing::FakePlatform;
+using solibre::toolkit::testing::Handshake;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
@@ -372,6 +376,83 @@ void TestTheDemoIsNotMadeOnAnApplicationThatIsNotConnected() {
   Expect(!made.has_value() && made.error() == Error::kNotConnected);
 }
 
+// How a run of the demo ended, and the lines it said.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+struct Outcome {
+  int status = 0;
+  std::vector<std::string> lines;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+
+Outcome RunTheDemo(Application &application) {
+  Outcome outcome;
+  outcome.status = RunDemo(
+      application, [](seconds) {},
+      [&outcome](const std::string &line) { outcome.lines.push_back(line); });
+  return outcome;
+}
+
+// Covers: toolkit-demo R57, R58: with no display to connect to the demo says
+// so and exits 1.
+void TestTheDemoSaysWhenThereIsNoDisplayToConnectTo() {
+  Application application;
+
+  const Outcome outcome = RunTheDemo(application);
+
+  Expect(outcome.status == 1);
+  Expect(outcome.lines ==
+         std::vector<std::string>{"demo: cannot connect to the display"});
+}
+
+// Covers: toolkit-demo R57, R58: a window the toolkit refuses is said, and the
+// demo exits 1.
+void TestTheDemoSaysWhenItCannotMakeTheWindow() {
+  Harness harness;
+  for (int window = 0; window < 8; ++window) {
+    (void)harness.MakeWindow();
+  }
+
+  const Outcome outcome = RunTheDemo(harness.App());
+
+  Expect(outcome.status == 1);
+  Expect(outcome.lines ==
+         std::vector<std::string>{"demo: cannot make the window"});
+}
+
+// Covers: toolkit-demo R57, R58: a connection that failed has its cause said
+// after `Run`, with the status 1.
+void TestTheDemoSaysWhyTheConnectionFailed() {
+  Harness harness;
+  solibre::toolkit::detail::Received failed;
+  failed.ended = true;
+  failed.failure = "cannot receive: errno 5";
+  harness.Platform().script.push_back(Handshake());
+  harness.Platform().script.push_back(failed);
+
+  const Outcome outcome = RunTheDemo(harness.App());
+
+  Expect(outcome.status == 1);
+  Expect(outcome.lines ==
+         std::vector<std::string>{"demo: cannot receive: errno 5"});
+}
+
+// Covers: toolkit-demo R57, R58: a connection that ends in order, exits 1
+// with no cause, and a window that is closed, exits 0, say nothing.
+void TestTheDemoSaysNothingOfAnOrderlyEndOrAClosedWindow() {
+  Harness ended;
+  ended.Platform().script.push_back(Handshake());
+  const Outcome orderly = RunTheDemo(ended.App());
+  Expect(orderly.status == 1);
+  Expect(orderly.lines.empty());
+
+  Harness closed;
+  closed.Platform().script.push_back(Handshake());
+  closed.Platform().script.push_back(Messages({app::Close{kWindow}}));
+  const Outcome done = RunTheDemo(closed.App());
+  Expect(done.status == 0);
+  Expect(done.lines.empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -390,5 +471,9 @@ int main() {
   TestTheListRowsAreTheLabelsTheWorkerWants();
   TestClosingTheWindowEndsTheLoopWithZero();
   TestTheDemoIsNotMadeOnAnApplicationThatIsNotConnected();
+  TestTheDemoSaysWhenThereIsNoDisplayToConnectTo();
+  TestTheDemoSaysWhenItCannotMakeTheWindow();
+  TestTheDemoSaysWhyTheConnectionFailed();
+  TestTheDemoSaysNothingOfAnOrderlyEndOrAClosedWindow();
   return check_status();
 }

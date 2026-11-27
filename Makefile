@@ -628,6 +628,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -Isrc/$(TOOLKIT_BUNDLE) -Isrc/$(DISPLAY_BUNDLE)/display-worker \
         -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES) $(NATIVE_UNICODE_INCLUDES)
     CXX_ALSO_demo-render      = src/$(DEMO_BUNDLE)/demo_window.cc \
+        src/$(DEMO_BUNDLE)/run_demo.cc \
         $(wildcard src/$(TOOLKIT_BUNDLE)/core/*.cc \
         src/$(TOOLKIT_BUNDLE)/api/*.cc src/$(TOOLKIT_BUNDLE)/sys/*.cc) \
         $(CXX_ALSO_toolkit-core) $(CXX_ALSO_KDL) $(PROTOGEN_DIR)/worker.cc \
@@ -818,8 +819,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(TOOLKIT_BUNDLE)/api,application.cc window.cc)
     TEST_SUBJECT_toolkit-api/test_widget := \
         src/$(TOOLKIT_BUNDLE)/api/widget.cc,src/$(TOOLKIT_BUNDLE)/core/looks.cc
-    TEST_SUBJECT_demo-render/test_demo_window := \
-        src/$(DEMO_BUNDLE)/demo_window.cc
+    TEST_SUBJECT_demo-render/test_demo_window := $(call joined_sources, \
+        src/$(DEMO_BUNDLE),demo_window.cc run_demo.cc)
     TEST_SUBJECT_toolkit-sys/test_socket_platform := $(call joined_sources,\
         src/$(TOOLKIT_BUNDLE)/sys,socket_platform.cc event_fd_waker.cc \
         steady_clock.cc)
@@ -3179,8 +3180,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     DEMO_FILE        := $(BUNDLES)/$(DEMO_BUNDLE)/$(DEMO_COMMAND)
     DEMO_FILES       := $(DEMO_COMMAND):0755 manifest.kdl:0644
     DEMO_LINKS       := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
-    DEMO_SOURCES     := $(DEMO_SRC_DIR)/main.cc $(DEMO_SRC_DIR)/demo_window.cc \
-        $(wildcard $(DEMO_SRC_DIR)/core/*.cc)
+    DEMO_SOURCES     := $(wildcard $(DEMO_SRC_DIR)/*.cc $(DEMO_SRC_DIR)/core/*.cc)
     DEMO_OBJECTS     := $(patsubst $(DEMO_SRC_DIR)/%.cc,$(DEMO_WORK)/%.o,$(DEMO_SOURCES))
     DEMO_CXXFLAGS    := -I$(DEMO_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
         -I$(OBJ)/include

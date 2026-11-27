@@ -8,27 +8,14 @@
 
 #include <solibre/toolkit/application.h>
 
-#include "demo_window.h"
+#include "run_demo.h"
 
 int main() {
   solibre::toolkit::Application application;
-  if (!application.Connect()) {
-    std::fputs("demo: cannot connect to the display\n", stderr);
-    return 1;
-  }
-  const auto demo = solibre::demo::DemoWindow::Make(
+  return solibre::demo::RunDemo(
       application,
-      [](std::chrono::seconds time) { std::this_thread::sleep_for(time); });
-  if (!demo) {
-    std::fputs("demo: cannot make the window\n", stderr);
-    return 1;
-  }
-  const int status = application.Run();
-  if (status != 0) {
-    const std::string failure = application.LastFailure();
-    if (!failure.empty()) {
-      std::fputs(("demo: " + failure + "\n").c_str(), stderr);
-    }
-  }
-  return status;
+      [](std::chrono::seconds time) { std::this_thread::sleep_for(time); },
+      [](const std::string &line) {
+        std::fputs((line + "\n").c_str(), stderr);
+      });
 }

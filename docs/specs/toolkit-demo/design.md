@@ -715,9 +715,13 @@ Decisions, each with what wasn't chosen:
   rules), pure. `demo_window`: `DemoWindow(Application &, Sleep)` builds
   [Demo window](spec.md#demo-window) and wires each part to `DemoState`;
   `Sleep` blocks the event loop for the freeze button, so a test can pass a
-  fake. `main.cc`: `Connect`, `DemoWindow`, `Run`, taking no option and
-  never changing its identity (the process helper starts it as `app`,
-  R6). `manifest.kdl`: R4's node.
+  fake. `run_demo`: `RunDemo(Application &, Sleep, Say)` connects (an
+  application that is connected runs as it is), makes the `DemoWindow`,
+  runs the loop and gives each failure's line of the Messages table to
+  `Say`, so a test checks the lines and the status without a display.
+  `main.cc`: `RunDemo` with the real sleep and a `Say` that writes to
+  standard error, taking no option and never changing its identity (the
+  process helper starts it as `app`, R6). `manifest.kdl`: R4's node.
 
 ### Vendored libraries: `vendor/libraries/<folder>/`, `src/<bundle>/`
 
@@ -1228,3 +1232,4 @@ otherwise; the earlier rules stand.
 | 2026-11-27 | Scene worker core (`motion`, `focus`, `scene_tree`, `worker`), Scene text (`fonts`), Toolkit (`widget`, `window`, `scroll_view`, `node_state`), Gates and tests (`audit`, `smoke-display`) | Unattended decisions for the audit's duplication check (Q1): the copies in the sources became one function each (`Animator::RunningAt` for the three `Shown`s, `StepFocus` for next and previous focus, `SetFlexNode` and `SetItem` for the node setters, `ShapeBuffer` for the two shapers, `detail::AsPlaced` for the typed `SetContent`, `smoke::wheel_over_list` and `smoke::frame_times_verdict`), and `Worker::Text()`, which only a test read, is gone (architecture-reviewer 7). What stays alike on purpose carries a `jscpd:ignore-start` marker with its reason: display-core's and the worker's UTF-8 decoders (the programs share only the protocol), include and `using` lists each file needs, and test setups repeated so each case reads alone. The audit's Mull containers get `--pids-limit 1024` and `--cpus` of four or the engine's count if fewer (not chosen: no limit, which let a runaway mutant take the Docker VM twice) | review rounds 1 and 2: audit-failures 2, architecture-reviewer 7, fix-mull |
 | 2026-11-27 | Gates and tests (`audit`) | The audit's libudev, device-helper-folder and process-helper-process test runs read the gate's programs from `gate_folder`, which names the folder as `scripts/check` does: `build/obj/tests/gate` in a linked worktree and `gate-<id>` in the main checkout. They read `gate-<id>` everywhere, so in a worktree the programs were "not found" (audit-failures 4) | review round 1: audit-failures 4 |
 | 2026-11-27 | Toolkit | `core/values` keeps each integer to the bounds of its own field of the interface (`Checked` takes them), `Transport::Failure` has no default, the rule mappings are checked against `scene::Rule::kCount`, `toolkit.map` says what its `detail` pattern does, and the open item of the widgets' private state is recorded | rebuild-3 review: architecture-reviewer 1, 2, 4, 7 and 8 |
+| 2026-11-27 | Demo | `run_demo` holds the demo's run, so the lines it says and its status are tested (the demo's `main.cc` only passes the real sleep and standard error) | rebuild-3 review: spec-reviewer 3 |
