@@ -88,6 +88,30 @@ bool ToolkitCore::SendAll(const std::vector<Outbound> &messages) {
       messages, [this](const Outbound &outbound) { return Send(outbound); });
 }
 
+namespace {
+
+// Appends the messages to `out` in transactions of at most the worker's limit
+// on changes, each ending in a `commit`. Removals can't be refused, so a turn
+// may hold more than one transaction's worth. Every window's messages come
+// parents first, so a split never breaks the tree's rules.
+void AppendTransactions(std::vector<Outbound> messages,
+                        std::vector<Outbound> &out) {
+  std::size_t changes = 0;
+  for (Outbound &message : messages) {
+    if (changes == scene::kMaxChanges) {
+      out.push_back({app::Commit{}, nullptr});
+      changes = 0;
+    }
+    out.push_back(std::move(message));
+    ++changes;
+  }
+  if (changes > 0) {
+    out.push_back({app::Commit{}, nullptr});
+  }
+}
+
+}  // namespace
+
 void ToolkitCore::OnSession(const app::Session &session) {
   // The first session and every later one are answered alike: the whole of
   // every window as it is now, with nothing from the app (R54), in as few
@@ -95,24 +119,15 @@ void ToolkitCore::OnSession(const app::Session &session) {
   // go is not made again, so the new worker is never told to destroy what it
   // never knew.
   std::vector<Outbound> answer = Answer(session.session);
-  std::size_t changes = 0;
+  std::vector<Outbound> replay;
   for (const auto &[id, model] : windows_) {
     if (closing_.contains(id)) {
       model->Forget();
       continue;
     }
-    for (Outbound &message : model->Replay()) {
-      if (changes == scene::kMaxChanges) {
-        answer.push_back({app::Commit{}, nullptr});
-        changes = 0;
-      }
-      answer.push_back(std::move(message));
-      ++changes;
-    }
+    std::ranges::move(model->Replay(), std::back_inserter(replay));
   }
-  if (changes > 0) {
-    answer.push_back({app::Commit{}, nullptr});
-  }
+  AppendTransactions(std::move(replay), answer);
   joined_ = true;
   changes_.Reset();
   [[maybe_unused]] const bool sent = SendAll(answer);
@@ -165,8 +180,9 @@ void ToolkitCore::Flush() {
   if (transaction.empty()) {
     return;
   }
-  transaction.push_back({app::Commit{}, nullptr});
-  [[maybe_unused]] const bool sent = SendAll(transaction);
+  std::vector<Outbound> sending;
+  AppendTransactions(std::move(transaction), sending);
+  [[maybe_unused]] const bool sent = SendAll(sending);
   changes_.Reset();
 }
 

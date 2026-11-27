@@ -1,5 +1,6 @@
 #include "edits.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -314,6 +315,10 @@ Result SetRowCount(NodeState &node, int rows) {
               });
 }
 
+Result CheckRoom(const NodeState &node, std::size_t more) {
+  return node.CheckRoom(more);
+}
+
 Result SetRowHeight(NodeState &node, int height) {
   return With(node, Checked(Quantity::kRowHeight, height),
               [](Properties &record, int v) { record.row_height = v; });
@@ -329,15 +334,15 @@ Result SetPixels(NodeState &node, std::shared_ptr<const SealedPixels> pixels,
 }
 
 Result ReplaceChild(NodeState &parent, NodeState *old_child, NodeState &next) {
+  // Tested with the old child gone, before anything changes, so a refusal
+  // leaves it where it is, however big it is.
+  if (const auto fits = parent.CheckReplacement(old_child, next); !fits) {
+    return fits;
+  }
   if (old_child != nullptr) {
     parent.Release(*old_child);
   }
-  const Result adopted = parent.Adopt(next);
-  if (!adopted && old_child != nullptr) {
-    // It was a child before, so it is one again.
-    [[maybe_unused]] const Result restored = parent.Adopt(*old_child);
-  }
-  return adopted;
+  return parent.Adopt(next);
 }
 
 Result FillParent(NodeState &content) {

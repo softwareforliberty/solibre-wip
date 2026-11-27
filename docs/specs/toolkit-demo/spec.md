@@ -456,7 +456,9 @@ desktop and later GUI tasks, and the developer through `make run` and
   API unchanged.
 - **R52:** Every change an app makes between two returns to the toolkit's
   event loop is sent as one transaction, ending in one `commit`, and none is
-  sent when nothing changed.
+  sent when nothing changed. A turn whose messages pass the 4,096 a
+  transaction may hold (removals cannot be refused, so they may) is sent as
+  several, each ending in a `commit`, none over the limit.
 - **R53:** The toolkit answers each `ping` from its event loop in its place
   among the messages it reads: after the callbacks of every message
   received before it, and before those of any after it. So an app busy in
@@ -1128,3 +1130,4 @@ None.
 | 2026-11-26 | R34, R30, R31, R46 | Edits are made over a layout of the field's current text, worked out when the edit is made, not over the last frame's; R46's 16 ms limit applies only to drawing frames | keyorder diagnosis: keys within one paced frame interval of a moving window landed out of order (`HelXlo` as `HXlloe`) or, in a field the last frame laid no text for, were dropped. Unattended decision: lay out the one field's text at edit time. Not chosen: resolving a frame after each edit, which breaks R46's pacing; keeping a per-field layout in the editor, a second copy of what `frame.cc` lays out. |
 | 2026-11-27 | R17, R28, R36, R54, Toolkit API, Default looks, Smoke test | R17 says what `wrap` `none` does; R28 says a key does not restart the blink; R36 says a repeat goes to the window that had the keyboard and the card's keys do not repeat; R54's replay is split into transactions of at most 4,096 changes; `List.SetRowCount` drops the rows past the count; a window's content fills it; the smoke test's regions and the `demo frozen` order are those the script uses | rebuild-1 review: spec-reviewer 1 to 5, bug-reviewer 5 and 6. Unattended decisions: R36 is amended to the core's behaviour (not chosen: repeating the card's keys); the replay is split (not chosen: refusing joins past a replay budget, which would limit a window the toolkit could otherwise hold); `SetRowCount` drops rows (not chosen: refusing the count, which leaves a list that cannot shrink). |
 | 2026-11-27 | Smoke test | `demo frozen`'s `frozen-marked` is taken last, after `frozen-scrolled`, while the demo is stopped; the section says which region each reference compares | rebuild-2 review: spec-reviewer 4 and 6 |
+| 2026-11-27 | R52 | A turn holding more than a transaction's 4,096 changes (removals can't be refused) is sent as several transactions | rebuild-2 review: bug-reviewer 2. Unattended decision: split, as the replay is (not chosen: a reserve of room the removals may use, which would limit what an app may build) |

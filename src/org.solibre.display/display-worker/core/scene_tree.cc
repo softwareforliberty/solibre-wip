@@ -318,7 +318,7 @@ std::int64_t SceneTrees::DevicePixelsOf(int width, int height) const {
 void SceneTrees::DropPending() {
   pending_.clear();
   for (const auto &[id, window] : committed_) {
-    pending_.emplace(id, Pending{window, false, {}, CountsOf(window.tree)});
+    pending_.emplace(id, Pending{window, false, {}, {}, CountsOf(window.tree)});
   }
   changes_ = 0;
 }
@@ -353,7 +353,7 @@ std::expected<void, std::string> SceneTrees::Handle(
                 message.min_width, message.min_height, message.resizable};
   const scene::WindowCounts counts = CountsOf(window.tree);
   pending_.emplace(message.window,
-                   Pending{std::move(window), true, {}, counts});
+                   Pending{std::move(window), true, {}, {}, counts});
   return {};
 }
 
@@ -809,6 +809,7 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!ends) {
     return Problem(ends.error());
   }
+  (*PendingOf(m.window))->motion_sent.insert({m.node, m.property});
   return Keep((*target)->animations, m.property,
               Animation{std::move(ends->first), std::move(ends->second),
                         *duration, m.easing, m.repeat, m.alternate},
@@ -821,6 +822,7 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!target) {
     return Problem(target.error());
   }
+  (*PendingOf(m.window))->motion_sent.insert({m.node, m.property});
   return Keep((*target)->animations, m.property, Animation{}, true,
               (*PendingOf(m.window))->counts);
 }
@@ -838,9 +840,12 @@ void SceneTrees::EndAnimation(WindowId window, NodeId node,
       }
     }
   }
-  // The app's pending copy drops it too, unless the app replaced it since.
+  // The app's pending copy drops it too, unless the app sent an `animate` or
+  // a `stop-animation` for it since the last commit, equal or not.
   if (const auto pending = pending_.find(window); pending != pending_.end()) {
-    if (Node *found = pending->second.window.tree.Mutable(node)) {
+    if (Node *found = pending->second.window.tree.Mutable(node);
+        found != nullptr &&
+        !pending->second.motion_sent.contains({node, property})) {
       if (const auto held = found->animations.find(property);
           held != found->animations.end() && ended && held->second == *ended) {
         found->animations.erase(held);
@@ -1155,6 +1160,7 @@ CommitResult SceneTrees::Commit() {
   for (auto &[id, pending] : pending_) {
     pending.fresh = false;
     pending.touched.clear();
+    pending.motion_sent.clear();
   }
   changes_ = 0;
   return result;

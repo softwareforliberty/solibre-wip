@@ -251,8 +251,8 @@ std::uint32_t WindowModel::TakeId() {
   return id;
 }
 
-Result WindowModel::CheckJoin(const NodeState &parent,
-                              const NodeState &subtree) const {
+Result WindowModel::CheckJoin(const NodeState &parent, const NodeState &subtree,
+                              const NodeState *leaving) const {
   std::size_t size = 0;
   std::size_t text = 0;
   std::size_t motions = 0;
@@ -266,7 +266,16 @@ Result WindowModel::CheckJoin(const NodeState &parent,
     text += TextBytesOf(node->NodeKind(), node->Props());
     motions += node->motions_.size();
   }
-  if (const auto fits = Mapped(scene::CheckNodeCount(counts_.nodes + size - 1));
+  // The window's counts without the subtree that is about to leave, if any.
+  scene::WindowCounts counts = counts_;
+  if (leaving != nullptr) {
+    for (const NodeState *node : leaving->Subtree()) {
+      --counts.nodes;
+      counts.text_bytes -= node->counted_text_;
+      counts.motions -= node->motions_.size();
+    }
+  }
+  if (const auto fits = Mapped(scene::CheckNodeCount(counts.nodes + size - 1));
       !fits) {
     return fits;
   }
@@ -275,17 +284,19 @@ Result WindowModel::CheckJoin(const NodeState &parent,
       !fits) {
     return fits;
   }
-  if (const auto fits = Mapped(counts_.CheckText(text)); !fits) {
+  if (const auto fits = Mapped(counts.CheckText(text)); !fits) {
     return fits;
   }
   if (motions > 0) {
-    scene::WindowCounts after = counts_;
+    scene::WindowCounts after = counts;
     after.motions += motions - 1;
     if (const auto fits = Mapped(after.CheckMotion()); !fits) {
       return fits;
     }
   }
-  return pending_->Room(size * kMessagesPerNode + motions);
+  // The leaving subtree's one `node-remove` is sent in the same transaction.
+  const std::size_t removal = leaving != nullptr && leaving->announced_ ? 1 : 0;
+  return pending_->Room(size * kMessagesPerNode + motions + removal);
 }
 
 void WindowModel::Join(NodeState &subtree) {

@@ -174,9 +174,10 @@ std::vector<const NodeState *> NodeState::Subtree() const {
 }
 
 Result NodeState::CheckPlacement(const NodeState &child,
-                                 const Placement &placement) const {
-  if (const auto holds =
-          Mapped(scene::CheckChild(kind_, child.kind_, children_.size()));
+                                 const Placement &placement,
+                                 std::size_t leaving) const {
+  if (const auto holds = Mapped(
+          scene::CheckChild(kind_, child.kind_, children_.size() - leaving));
       !holds) {
     return holds;
   }
@@ -195,6 +196,16 @@ Result NodeState::CheckPlacement(const NodeState &child,
       children_,
       [&](const NodeState *sibling) { return sibling->row_ == placement.row; });
   return Mapped(scene::CheckRow(placement.row, props_.rows, held));
+}
+
+Result NodeState::CheckReplacement(const NodeState *old_child,
+                                   const NodeState &next) const {
+  const std::size_t leaving = old_child != nullptr ? 1 : 0;
+  if (const auto placed = CheckPlacement(next, Placement{}, leaving); !placed) {
+    return placed;
+  }
+  return window_ == nullptr ? Result{}
+                            : window_->CheckJoin(*this, next, old_child);
 }
 
 Result NodeState::Adopt(NodeState &child, Placement placement) {
@@ -228,6 +239,10 @@ void NodeState::Release(NodeState &child) {
   std::erase(children_, &child);
   child.parent_ = nullptr;
   child.row_ = 0;
+}
+
+Result NodeState::CheckRoom(std::size_t more) const {
+  return window_ == nullptr ? Result{} : window_->CheckRoom(more);
 }
 
 Result NodeState::Replace(Properties next) {

@@ -215,6 +215,28 @@ void TestTheDroppedRowsAreRemovedBeforeTheNewCountInOneTransaction() {
   Expect(commits_between == 0);
 }
 
+// Covers: toolkit-demo R51, R56: a count that cannot be sent drops no row.
+void TestARowCountThatCannotBeSentDropsNoRow() {
+  Harness harness;
+  List &list = ContentOf<List>(harness);
+  Expect(list.SetRowCount(2000).has_value());
+  std::expected<void, Error> shrunk;
+  list.SetRowBuilder(
+      [&list, &shrunk](std::uint32_t row) -> std::unique_ptr<Widget> {
+        // By row 1,100 the turn's transaction is full of the rows built.
+        if (row == 1100) {
+          shrunk = list.SetRowCount(0);
+        }
+        return std::make_unique<Label>("Row");
+      });
+
+  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 10}}),
+                      Messages({app::RowsWanted{1, 1, 0, 1100}})}) == 1);
+
+  Expect(Is(shrunk, Error::kTooManyChanges));
+  Expect(harness.Platform().Count<app::NodeRemove>() == 0);
+}
+
 void TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone() {
   Harness harness;
   Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
@@ -318,6 +340,7 @@ int main() {
   TestAMovedRangeBuildsTheNewRowsAndDropsTheOldOnesOnly();
   TestARowCountBelowABuiltRowDropsTheRowsPastIt();
   TestTheDroppedRowsAreRemovedBeforeTheNewCountInOneTransaction();
+  TestARowCountThatCannotBeSentDropsNoRow();
   TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone();
   TestABuilderThatBreaksARuleBuildsNoRow();
   TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated();

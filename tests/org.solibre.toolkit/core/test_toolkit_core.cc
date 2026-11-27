@@ -462,6 +462,42 @@ void TestAReplayOfMoreThanOneTransactionHoldsIsSentInSeveral() {
   Expect(std::holds_alternative<app::Commit>(loop.platform.Sent().back()));
 }
 
+// Covers: toolkit-demo R52, R56: removals can't be refused, so a turn whose
+// accepted changes and removals together pass a transaction's limit is sent as
+// several, each ending in a `commit` and none over the limit.
+void TestATurnOfMoreChangesThanATransactionHoldsIsSentInSeveral() {
+  Loop loop;
+  Win window(loop.core);
+  std::vector<std::unique_ptr<solibre::toolkit::detail::NodeState>> old_nodes;
+  std::vector<std::unique_ptr<solibre::toolkit::detail::NodeState>> new_nodes;
+  (void)loop.Connect();
+  for (int index = 0; index < 1500; ++index) {
+    old_nodes.push_back(MakeNode(Kind::kBox));
+    Expect(window.model.Root().Adopt(*old_nodes.back()).has_value());
+  }
+  Expect(!loop.core.Turn(Messages({})).has_value());
+  loop.platform.ClearSent();
+  for (int index = 0; index < 1900; ++index) {
+    new_nodes.push_back(MakeNode(Kind::kBox));
+    Expect(window.model.Root().Adopt(*new_nodes.back()).has_value());
+  }
+  old_nodes.resize(900);
+
+  Expect(!loop.core.Turn(Messages({})).has_value());
+
+  Expect(loop.platform.Count<app::Commit>() >= 2);
+  std::size_t changes = 0;
+  for (const Message &message : loop.platform.Sent()) {
+    if (std::holds_alternative<app::Commit>(message)) {
+      changes = 0;
+    } else {
+      ++changes;
+      Expect(changes <= scene::kMaxChanges);
+    }
+  }
+  Expect(std::holds_alternative<app::Commit>(loop.platform.Sent().back()));
+}
+
 void TestAReplayLeavesOutAWindowBeingClosed() {
   Loop loop;
   const Win first(loop.core);
@@ -575,6 +611,7 @@ int main() {
   TestATimerRunsOnceItsDelayHasPassedAndNotBefore();
   TestANewSessionReplaysEveryWindowInOneTransaction();
   TestAReplayOfMoreThanOneTransactionHoldsIsSentInSeveral();
+  TestATurnOfMoreChangesThanATransactionHoldsIsSentInSeveral();
   TestAReplayLeavesOutAWindowBeingClosed();
   TestPostsFromAnotherThreadRunInOrderOnTheLoopsThreadAndWakeIt();
   TestARunEndsWithQuitsCodeAndWaitsUpToTheNextTimer();

@@ -1131,6 +1131,19 @@ void TestAnEndedAnimationLeavesTheAppsReplacementOfItPending() {
   Expect(Shown(trees, 1, 52).animations.size() == 1);
 }
 
+// Covers: toolkit-demo R44: an `animate` the app sends again, equal to the
+// running one, replaces it all the same: the ended one's end leaves it pending.
+void TestAnEndedAnimationLeavesTheAppsEqualAnimateAgainPending() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 52, 0, NodeKind::kBox)));
+  Expect(Takes(trees, Animation(52, app::Property::kOffset, "0 0", "1 1")));
+  (void)trees.Commit();
+  Expect(Takes(trees, Animation(52, app::Property::kOffset, "0 0", "1 1")));
+  trees.EndAnimation(1, 52, app::Property::kOffset);
+  (void)trees.Commit();
+  Expect(Shown(trees, 1, 52).animations.size() == 1);
+}
+
 void TestAWindowHolds256KiBOfText() {
   SceneTrees trees = Shown();
   const std::string big(4096, 'a');
@@ -1280,6 +1293,7 @@ int main() {
   TestTheMotionMessagesAreCountedAsChangesBeforeACommit();
   TestAWindowHolds256TransitionsAndRunningAnimations();
   TestAnEndedAnimationLeavesTheAppsReplacementOfItPending();
+  TestAnEndedAnimationLeavesTheAppsEqualAnimateAgainPending();
   TestAWindowHolds256KiBOfText();
   TestACreateWindowsMinimumIs64UpToItsSize();
   TestAChangedTransitionedPropertyReportsItsOldValue();

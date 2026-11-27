@@ -15,6 +15,7 @@
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
 #include "../support.h"
+#include "core/edits.h"
 #include "core/node_state.h"
 #include "protocol/app.h"
 #include "scene/rules.h"
@@ -42,6 +43,7 @@ using solibre::toolkit::testing::FakePixels;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::MakeNode;
+namespace edit = solibre::toolkit::detail::edit;
 using Kind = scene::Kind;
 using Node = std::unique_ptr<NodeState>;
 
@@ -1092,6 +1094,32 @@ void TestARefusedEditLeavesTheWindowsCountsAlone() {
   Expect(window.model.Counts().text_bytes == 3);
 }
 
+// Covers: toolkit-demo R56: a replacement that cannot join changes nothing,
+// even when the child it would replace is too big to be put back afterwards.
+void TestAReplacementThatCannotJoinLeavesAnOldChildOfAnyBigSizeAlone() {
+  Window window;
+  Node old_child = Add(window.model.Root(), Kind::kBox);
+  std::vector<Node> grandchildren;
+  for (int index = 0; index < 2100; ++index) {
+    grandchildren.push_back(Add(*old_child, Kind::kBox));
+    if (index % 1000 == 999) {
+      Expect(!window.Send().empty());
+    }
+  }
+  Expect(!window.Send().empty());
+  Properties field_record;
+  field_record.text = std::string(1025, 'x');
+  NodeState next(Kind::kField, field_record, nullptr);
+
+  const auto replaced =
+      edit::ReplaceChild(window.model.Root(), old_child.get(), next);
+
+  Expect(Refused(replaced, Error::kFieldTextTooLong));
+  Expect(old_child->Parent() == &window.model.Root());
+  Expect(window.model.NodeCount() == 2102);
+  Expect(window.Send().empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1156,5 +1184,6 @@ int main() {
   TestResizingRecordsTheLatestSize();
   TestAFieldEditIsAcceptedThenMaybeAmendedWithItsSerial();
   TestARefusedEditLeavesTheWindowsCountsAlone();
+  TestAReplacementThatCannotJoinLeavesAnOldChildOfAnyBigSizeAlone();
   return check_status();
 }

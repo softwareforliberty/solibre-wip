@@ -185,6 +185,15 @@ class NodeState {
   /// Takes `child` out from under this node, with its subtree, and out of the
   /// window. Nothing when it is not a child of this node.
   void Release(NodeState &child);
+  /// Whether `next` could take the place of `old_child`, or be added when it is
+  /// null, once the old child has gone: tested with the old child's nodes, text
+  /// and motions counted out and its removal counted in, so a refusal leaves
+  /// the old child where it is.
+  [[nodiscard]] std::expected<void, Error> CheckReplacement(
+      const NodeState *old_child, const NodeState &next) const;
+  /// Whether the window the node is in has room in its transaction for `more`
+  /// messages; always, for a node in no window.
+  [[nodiscard]] std::expected<void, Error> CheckRoom(std::size_t more) const;
 
   /// Records a transition, an animation or the end of one, which the worker is
   /// sent once. The error for the rule broken, and nothing changes.
@@ -204,7 +213,8 @@ class NodeState {
 
   [[nodiscard]] std::expected<void, Error> Replace(Properties next);
   [[nodiscard]] std::expected<void, Error> CheckPlacement(
-      const NodeState &child, const Placement &placement) const;
+      const NodeState &child, const Placement &placement,
+      std::size_t leaving = 0) const;
 
   display::scene::Kind kind_;
   Properties props_;

@@ -126,7 +126,11 @@ class WindowModel {
 
   // What `NodeState` asks of the window it is in.
   [[nodiscard]] std::expected<void, Error> CheckJoin(
-      const NodeState &parent, const NodeState &subtree) const;
+      const NodeState &parent, const NodeState &subtree,
+      const NodeState *leaving = nullptr) const;
+  [[nodiscard]] std::expected<void, Error> CheckRoom(std::size_t more) const {
+    return pending_->Room(more);
+  }
   void Join(NodeState &subtree);
   void Leave(NodeState &subtree);
   [[nodiscard]] std::expected<void, Error> CheckChange(

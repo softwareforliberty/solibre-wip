@@ -323,6 +323,9 @@ class SceneTrees {
     Window window;
     bool fresh = false;
     std::set<NodeId> touched;
+    /// The (node, property) pairs the app sent an `animate` or a
+    /// `stop-animation` for since the last commit.
+    std::set<std::pair<NodeId, protocol::app::Property>> motion_sent;
     scene::WindowCounts counts;
   };
 

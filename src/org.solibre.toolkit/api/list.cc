@@ -1,8 +1,10 @@
 #include <solibre/toolkit/list.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <utility>
 
@@ -39,8 +41,15 @@ std::expected<void, Error> List::SetRowCount(int rows) {
     return set;
   }
   // The rows the list holds at or past the new count go first, in the same
-  // turn, so the count never breaks the tree rule.
+  // turn, so the count never breaks the tree rule. Their removals and the
+  // count must fit in the turn's transaction, or nothing is dropped.
   const auto first = static_cast<std::uint32_t>(rows);
+  const auto dropped = static_cast<std::size_t>(
+      std::distance(rows_.lower_bound(first), rows_.end()));
+  if (const auto room = detail::edit::CheckRoom(Node().State(), dropped + 1);
+      !room) {
+    return room;
+  }
   rows_.erase(rows_.lower_bound(first), rows_.end());
   return detail::edit::SetRowCount(Node().State(), rows);
 }

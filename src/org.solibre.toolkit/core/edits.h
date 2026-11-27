@@ -82,6 +82,8 @@ using Result = std::expected<void, Error>;
 // A list's and an image's own properties.
 [[nodiscard]] Result SetRowCount(NodeState &node, int rows);
 [[nodiscard]] Result SetRowHeight(NodeState &node, int height);
+/// Whether the node's window has room in its transaction for `more` messages.
+[[nodiscard]] Result CheckRoom(const NodeState &node, std::size_t more);
 [[nodiscard]] Result SetPixels(NodeState &node,
                                std::shared_ptr<const SealedPixels> pixels,
                                int width, int height);
