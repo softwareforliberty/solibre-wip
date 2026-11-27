@@ -15,8 +15,12 @@ def with_pixel(image: Image, x: int, y: int, value: int) -> Image:
     return Image(image.width, image.height, bytes(pixels))
 
 
+# A flat reference and the same image with one pixel changed.
+PixelOff = tuple[Image, Image]
+
+
 @pytest.fixture
-def pixel_off() -> tuple[Image, Image]:
+def pixel_off() -> PixelOff:
     """A flat reference and the same image with the pixel at (2, 2) changed."""
     reference = flat(100, 100, 100)
     return reference, with_pixel(reference, 2, 2, 255)
@@ -63,7 +67,7 @@ def test_a_differing_channel_alone_makes_a_pixel_differ() -> None:
 
 # Covers: display-core R44
 def test_every_pixel_of_a_region_must_match_besides_the_share(
-    pixel_off: tuple[Image, Image],
+    pixel_off: PixelOff,
 ) -> None:
     reference, changed = pixel_off
 
@@ -82,7 +86,7 @@ def test_a_region_hanging_over_the_image_is_cut_to_it() -> None:
 
 # Covers: display-core R44
 def test_only_compares_inside_its_rectangles_and_every_pixel_there(
-    pixel_off: tuple[Image, Image],
+    pixel_off: PixelOff,
 ) -> None:
     reference, changed = pixel_off
 
@@ -119,18 +123,17 @@ def test_images_of_other_sizes_never_match() -> None:
 
 # Covers: toolkit-demo R71
 def test_ignore_leaves_its_rectangles_out_of_every_comparison(
-    pixel_off: tuple[Image, Image],
+    pixel_off: PixelOff,
 ) -> None:
     reference, changed = pixel_off
+    block = (0, 0, 10, 10)
 
-    assert not screen_match(changed, reference, regions=[(0, 0, 10, 10)]).matched
+    assert not screen_match(changed, reference, regions=[block]).matched
     assert screen_match(
-        changed, reference, regions=[(0, 0, 10, 10)], ignore=[(0, 0, 5, 5)]
+        changed, reference, regions=[block], ignore=[(0, 0, 5, 5)]
     ).matched
-    assert not screen_match(changed, reference, only=[(0, 0, 10, 10)]).matched
-    assert screen_match(
-        changed, reference, only=[(0, 0, 10, 10)], ignore=[(2, 2, 1, 1)]
-    ).matched
+    assert not screen_match(changed, reference, only=[block]).matched
+    assert screen_match(changed, reference, only=[block], ignore=[(2, 2, 1, 1)]).matched
 
 
 # Covers: toolkit-demo R71

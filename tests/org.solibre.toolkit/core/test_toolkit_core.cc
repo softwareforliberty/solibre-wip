@@ -246,6 +246,24 @@ void TestNoWindowEverMadeDoesNotEndTheLoop() {
   Expect(!loop.core.Turn(Messages({})).has_value());
 }
 
+// A box in the window, which the loop is connected to, and what was sent
+// forgotten.
+std::unique_ptr<solibre::toolkit::detail::NodeState> ConnectedWithABox(
+    Loop &loop, Win &win) {
+  auto box = MakeNode(Kind::kBox);
+  Expect(win.model.Root().Adopt(*box).has_value());
+  (void)loop.Connect();
+  loop.platform.ClearSent();
+  return box;
+}
+
+// What a wait gives when the worker closed the connection in order.
+solibre::toolkit::detail::Received EndedInOrder() {
+  solibre::toolkit::detail::Received ended;
+  ended.ended = true;
+  return ended;
+}
+
 void TestQuitEndsTheLoopWithItsCodeAndTheFirstCodeWins() {
   Loop loop;
   (void)loop.Connect();
@@ -257,8 +275,7 @@ void TestQuitEndsTheLoopWithItsCodeAndTheFirstCodeWins() {
 
 void TestAnEndedConnectionEndsTheLoopWithOne() {
   Loop loop;
-  solibre::toolkit::detail::Received ended;
-  ended.ended = true;
+  const auto ended = EndedInOrder();
 
   Expect(loop.core.Turn(ended) == 1);
   Expect(loop.core.Failure().empty());
@@ -270,16 +287,12 @@ void TestAnEndedConnectionEndsTheLoopWithOne() {
 void TestAnOrderlyEndSendsNothingMoreAndLeavesNoFailure() {
   Loop loop;
   Win win(loop.core);
-  const auto box = MakeNode(Kind::kBox);
-  Expect(win.model.Root().Adopt(*box).has_value());
-  (void)loop.Connect();
-  loop.platform.ClearSent();
+  const auto box = ConnectedWithABox(loop, win);
   loop.platform.FailSends();
   loop.core.Post([&] {
     Expect(box->Edit([](Properties &p) { p.gap = "4"; }).has_value());
   });
-  solibre::toolkit::detail::Received ended;
-  ended.ended = true;
+  const auto ended = EndedInOrder();
 
   Expect(loop.core.Turn(ended) == 1);
   Expect(loop.core.Failure().empty());
@@ -371,10 +384,7 @@ void TestAPongIsSentInItsPlaceAfterTheCallbacksBeforeItsPing() {
 void TestAPongDoesNotWaitForTheTurnsTransaction() {
   Loop loop;
   Win win(loop.core);
-  const auto box = MakeNode(Kind::kBox);
-  Expect(win.model.Root().Adopt(*box).has_value());
-  (void)loop.Connect();
-  loop.platform.ClearSent();
+  const auto box = ConnectedWithABox(loop, win);
   Expect(box->Edit([](Properties &p) { p.gap = "4"; }).has_value());
 
   Expect(!loop.core.Turn(Messages({app::Ping{9}})).has_value());

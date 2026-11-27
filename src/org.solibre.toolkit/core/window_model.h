@@ -124,6 +124,11 @@ class WindowModel {
  private:
   friend class NodeState;
 
+  // The window's counts less the nodes, text and motions of the subtree
+  // `leaving`, if there is one.
+  [[nodiscard]] display::scene::WindowCounts CountsWithout(
+      const NodeState *leaving) const;
+
   // What `NodeState` asks of the window it is in.
   [[nodiscard]] std::expected<void, Error> CheckJoin(
       const NodeState &parent, const NodeState &subtree,

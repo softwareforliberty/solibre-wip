@@ -251,6 +251,18 @@ std::uint32_t WindowModel::TakeId() {
   return id;
 }
 
+scene::WindowCounts WindowModel::CountsWithout(const NodeState *leaving) const {
+  scene::WindowCounts counts = counts_;
+  if (leaving != nullptr) {
+    for (const NodeState *node : leaving->Subtree()) {
+      --counts.nodes;
+      counts.text_bytes -= node->counted_text_;
+      counts.motions -= node->motions_.size();
+    }
+  }
+  return counts;
+}
+
 Result WindowModel::CheckJoin(const NodeState &parent, const NodeState &subtree,
                               const NodeState *leaving) const {
   std::size_t size = 0;
@@ -266,15 +278,7 @@ Result WindowModel::CheckJoin(const NodeState &parent, const NodeState &subtree,
     text += TextBytesOf(node->NodeKind(), node->Props());
     motions += node->motions_.size();
   }
-  // The window's counts without the subtree that is about to leave, if any.
-  scene::WindowCounts counts = counts_;
-  if (leaving != nullptr) {
-    for (const NodeState *node : leaving->Subtree()) {
-      --counts.nodes;
-      counts.text_bytes -= node->counted_text_;
-      counts.motions -= node->motions_.size();
-    }
-  }
+  const scene::WindowCounts counts = CountsWithout(leaving);
   if (const auto fits = Mapped(scene::CheckNodeCount(counts.nodes + size - 1));
       !fits) {
     return fits;

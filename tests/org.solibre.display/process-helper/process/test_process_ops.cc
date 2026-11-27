@@ -12,7 +12,7 @@
 // root; the audit runs it as a user holding only CAP_SETUID and CAP_SETGID.
 #include "sys/process_ops.h"
 
-// jscpd:ignore-start
+// jscpd:ignore-start (each file names the standard headers it uses)
 #include <fcntl.h>
 #include <linux/capability.h>
 #include <solibre/identities.h>

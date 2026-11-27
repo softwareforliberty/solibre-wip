@@ -1,6 +1,6 @@
 #include "display_model.h"
 
-// jscpd:ignore-start
+// jscpd:ignore-start (each file names the standard headers it uses)
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
