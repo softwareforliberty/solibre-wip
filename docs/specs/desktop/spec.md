@@ -329,7 +329,8 @@ developer through `make run` and `make smoke-test`.
 - **R35:** A **desktop window** (`create-window` `kind` `bar`, `dock` or
   `menu`) has no decorations, isn't moved, resized, raised or focused by
   the pointer, and is drawn above every other window, `menu` above the
-  rest, at the place the desktop gives, kept on screen. A press on it goes
+  rest, at the place the desktop gives or, for an anchored `menu`, below
+  its anchor as [Menus](#menus) says, kept on screen. A press on it goes
   to its worker and changes neither the focused window nor the focused
   app; an open menu takes keyboard focus (R26). Desktop windows aren't in
   the record.
@@ -410,8 +411,10 @@ developer through `make run` and `make smoke-test`.
   menus and `set-app` again, in that transaction.
 - **R51:** `Application::Scale` and `OnEnvironment` give the latest
   `environment`; `Image::SetPixels` takes an alpha mode, sending
-  premultiplied pixels with `alpha` true. The `Desktop` calls work only on
-  the desktop's connection, giving `Error::kNotDesktop` elsewhere.
+  premultiplied pixels with `alpha` true. `Connect` returns once the first
+  `environment` has come. The `Desktop` calls work only on the desktop's
+  connection, as that `environment`'s `desktop` says, giving
+  `Error::kNotDesktop` elsewhere.
 
 ### Files
 
@@ -554,7 +557,7 @@ PAM (netpbm `P7`) with `WIDTH`, `HEIGHT`, `DEPTH 4`, `MAXVAL 255` and
 `TUPLTYPE RGB_ALPHA`, then rows of straight (not premultiplied) RGBA. An
 app icon is 48 units, so 48 × 48 pixels at 1× and 96 × 96 at 2×; Files'
 `folder` and `document` are 16 units, 16 and 32 pixels. Another header,
-size or length makes the file unreadable (R37).
+size (`SetIcon`'s `size`) or length makes the file unreadable (R37).
 
 ### App interface
 
@@ -562,7 +565,7 @@ size or length makes the file unreadable (R37).
 
 | Message | From | Fields |
 | --- | --- | --- |
-| `create-window` | app | version 2's, and `kind` (`normal`, `bar`, `dock`, `menu`); `x`, `y` (0 to 8192, used for the desktop kinds only) |
+| `create-window` | app | version 2's, and `kind` (`normal`, `bar`, `dock`, `menu`); `x`, `y` (0 to 8192, used for `bar`, `dock` and an unanchored `menu`); `anchor` (a node, or none). An anchored `menu` gives width and height 0 and an `anchor` naming a node of the desktop's `bar` window, and is placed and sized as [Menus](#menus) says, its `x` and `y` ignored. A protocol error: an `anchor` naming no node, or a node outside the `bar` window or before it exists, or with a width or height other than 0, or on another kind; a width or height of 0 anywhere else, a `menu` with no `anchor` included; a second `bar` or `dock`, or a third `menu`, while the others exist ([Limits](#limits)) |
 | `set-surface` | app | version 2's, and `alpha` (R41) |
 | `set-menu` | app | `menu` (0 to 7, at most the app's count of further menus: replacing that menu, or adding one at the end; a higher one is a protocol error); `title` (1 to 64 bytes); `items`, at most 32, each `item` (0 for a separator, else 1 to 2³¹ − 1), `title` (at most 64 bytes, empty for a separator), `enabled` and `shortcut` (empty, or as [Limits](#limits) says) |
 | `remove-menu` | app | `menu`: removes it and every later one |
@@ -575,7 +578,7 @@ The desktop's messages, which only its connection sends or gets (R34):
 
 | Message | From | Fields |
 | --- | --- | --- |
-| `found-app` | worker | `app` (its place in dock order, 0 to 15); `id`; `name`; `bundle` (its folder's path, at most 255 bytes); `icon` (empty for none); one for each found app |
+| `found-app` | worker | `app` (its place in dock order, 0 to 15); `count` (the number of found apps, 1 to 16); `id`; `name`; `bundle` (its folder's path, at most 255 bytes); `icon` (empty for none); one for each found app |
 | `app-state` | worker | `app`; `state` (`stopped`; `starting`, from its start's request until its first window is shown; `running`; `not-responding`); `windows` (0 to 8) |
 | `focused-app` | worker | `app` (−1 for none); `settings` (R25) |
 | `focused-menu`, `focused-menus-end` | worker | the focused app's further menus, as `set-menu`'s fields, then their end |
@@ -624,8 +627,8 @@ of a change, one line per running app in dock order:
 ### Placement
 
 scene-workers' [Placement](../scene-workers/spec.md#placement) holds, a
-window also going back to (40, 72) when its frame would reach below the
-dock's top edge.
+window also going back to (40, 72) when its frame would reach into the
+screen's bottom 68 units, the dock's band, whether or not a dock is shown.
 
 ### Menu bar
 
@@ -639,9 +642,16 @@ open menu's title has fill `menubar.title.fill.open`.
 ### Menus
 
 A `menu` window with its left at its title's left and its top at 28, moved
-left to stay on screen, as wide as its widest title and shortcut plus 48
-units, at least 160. The root has fill `menu.fill`, a 1-unit border
-`menu.border` and padding 4. An item is a button 24 high, padding 12 at
+left to stay on screen, as wide as its widest item plus 32 units, at
+least 160: an item's width is its title's, plus a 16-unit gap and its
+shortcut's when it has one, so the widest title and shortcut plus 48. The
+desktop gives its title as `anchor` and width and height 0, and its
+worker places it at the anchor's left, just below the bar, at each layout
+of the bar, so it follows its title, and sizes it to its content, which
+gives that width (borders take no layout space, toolkit-demo's box
+model). Once its anchor is removed, it stays at its last place until it
+is destroyed. The
+root has fill `menu.fill`, a 1-unit border `menu.border` and padding 4. An item is a button 24 high, padding 12 at
 left and right, its title at the left in `menu.text` and its shortcut at
 the right in `menu.shortcut`, both `font.menu`; hovered, its fill is
 `menu.item.fill.hover` and its texts `menu.text.hover`; disabled,
@@ -653,7 +663,9 @@ for both the Command and the Windows key.
 ### Dock
 
 A `dock` window centred along the screen's bottom, 4 units above its edge,
-64 units high and `8 + 56n + 4(n − 1)` wide for `n` found apps, with fill
+64 units high and `8 + 56n + 4(n − 1)` wide for `n` found apps, made once
+the desktop has every found app (`found-app`'s `count`), and none with no
+found apps, with fill
 `dock.fill`, a 1-unit border `dock.border`, square corners, padding
 4 and gap 4. Each tile is a button 56 × 56, radius 12, filled as R37 says,
 its icon 48 × 48 centred and its accessible label (`SetLabel`) the app's
@@ -708,8 +720,10 @@ Added to toolkit-demo's [Toolkit API](../toolkit-demo/spec.md#toolkit-api):
 | `Application` | `OnQuit(→ bool)`, `OnReopen`, `OnSettings`; `AddMenu(title) → Menu`, `RemoveMenu`; `Scale()`, `OnEnvironment` |
 | `Menu` | `AddItem(title, shortcut) → MenuItem`, `AddSeparator`, `Remove`, `SetTitle` |
 | `MenuItem` | `SetTitle`, `SetEnabled`, `SetShortcut`, `OnPicked` |
-| `Image` | `SetPixels` gains an `Alpha` mode: `kOpaque`, `kStraight`, `kPremultiplied` |
-| `Desktop` (`solibre/toolkit/desktop.h`) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp` (the focused app, its Settings state and its further menus), `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `Pick`; making `bar`, `dock` and `menu` windows at a place |
+| `Image` | `SetPixels` gains an `Alpha` mode: `kOpaque`, `kStraight`, `kPremultiplied`; `SetIcon(folder, name, size)` reads both rasters of the bundle folder's icon `name` ([Icon files](#icon-files)) at the call, needing them `size` × `size` and 2`size` × 2`size` pixels, and shows it `size` × `size` units from the raster R42 picks, at each scale change too; when `size` is outside 1 to 48 units, `name` breaks the manifest's `icon` rule or either raster can't be read, it gives `Error::kIconUnreadable` and changes nothing. The desktop gives 48, Files 16 |
+| `Window` | `OnKey` (the `key` message's `keysym`, `text`, `pressed` and `repeat`, for each key toolkit-demo R26 and this spec's R29 don't take, while it has keyboard focus), `OnFocused` (`focus`'s `focused`, false too when an open menu takes keyboard focus, R35) |
+| `Desktop` (`solibre/toolkit/desktop.h`) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp` (the focused app, its Settings state and its further menus), `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `Pick`; making `bar` and `dock` windows at a place, and `CreateMenuWindow(anchor)` a `menu` window anchored to a widget of the `bar` window ([Menus](#menus)), giving `Error::kAnchorNotInBar` for a widget outside it and `Error::kTooManyMenuWindows` past [Limits](#limits)' 2, and making nothing |
+| `Error` | gains `kNotDesktop` (R51), `kIconUnreadable`, `kAnchorNotInBar` and `kTooManyMenuWindows` |
 
 ### Theme additions
 
@@ -891,6 +905,18 @@ then K, which needs no grab (source: research/command-key.md).
 - The core's key events carry no modifier state yet (source:
   research/command-key.md), so R29's Super and Shift come from the key
   presses and releases the core reads.
+- **Unattended decision:** the desktop's worker places and sizes a `menu`
+  window from its `anchor` (App interface, [Menus](#menus)), and the
+  toolkit gains `Desktop::CreateMenuWindow`, `Image::SetIcon`,
+  `Window::OnKey`, `Window::OnFocused` and their errors
+  ([Toolkit API](#toolkit-api)), since apps couldn't do what these need:
+  the desktop can't measure text to place or size a menu (R26), the
+  desktop and Files need icons (`SetIcon`: R37, R39, R42), the desktop
+  needs Escape (`OnKey`: R26), and Files its keys and the window that last
+  had focus (`OnKey`, `OnFocused`: R53, R55). Not chosen: a toolkit call that measures text,
+  a round trip to the worker every time; the worker reporting node boxes
+  to every app; the desktop and Files each reading PAM themselves, two
+  readers of one format.
 
 ## Open questions
 
@@ -900,3 +926,13 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-27 | R25 to R27, R37, R39, R42, R53, R55; App interface, Menus, Toolkit API, Assumptions | `create-window` gains `anchor` and a fitted `menu`; the toolkit gains `CreateMenuWindow`, `SetIcon`, `OnKey`, `OnFocused` and `kIconUnreadable` | Design open question 1, an unattended decision: the interfaces were short of what these need |
+| 2026-11-27 | Menus | An item's title and shortcut are 16 units apart, not 14, and an item with no shortcut counts its title alone | spec-3 spec-reviewer 1, 4: the gap gave 46 under the box model |
+| 2026-11-27 | App interface | `create-window`'s anchor rules and protocol errors; `x`, `y` ignored for an anchored `menu` | spec-3 spec-reviewer 2 |
+| 2026-11-27 | Toolkit API, Icon files | `SetIcon` takes a `size`, reads both rasters at the call and rejects a bad `name`; `CreateMenuWindow` gains `kAnchorNotInBar` and `kTooManyMenuWindows`; `OnKey` and `OnFocused` say what they carry | spec-3 spec-reviewer 2, 3, 5 |
+| 2026-11-27 | R35, R51; Assumptions | R35 places an anchored `menu` below its anchor; `Connect` returns once the first `environment` has come; the Assumption says which requirement needs which call | spec-3 spec-reviewer 6, 7, 8 |
+| 2026-11-27 | Menus | An anchored `menu` is placed from its anchor at each layout of the bar, and stays at its last place once its anchor is removed | spec-4 spec-reviewer 1 |
+| 2026-11-27 | App interface | `create-window`: a second `bar` or `dock`, or a third `menu`, is a protocol error | spec-4 spec-reviewer 2 |
+| 2026-11-27 | Toolkit API | `SetIcon`'s `size` is 1 to 48 units, any other giving `kIconUnreadable` | spec-4 spec-reviewer 3 |
+| 2026-11-27 | App interface, Dock | `found-app` gains `count`; the desktop makes its dock once it has every found app, and none with no found apps | design-1 architecture-reviewer 8: the dock was made again for each `found-app` |
+| 2026-11-27 | Placement | The dock rule's band is the screen's bottom 68 units whether or not a dock is shown, not the dock's top edge | spec-5 spec-reviewer 1: with no dock, or before it is made, the edge had two readings |

@@ -1,0 +1,776 @@
+# Design: desktop
+
+## Kind of software
+
+Kinds and conventions as in toolkit-demo's design (stamps, digests, flags
+files, `<bundle>-<layer>` test kinds, `check-lines.sh` rules, Mull, fuzz,
+the edge lint), which this design extends:
+
+- **OS components** (the OS components guide): the display core, the
+  scene worker and the process helper stay pure cores with thin edges and
+  one single-threaded loop each; init stays C, a pure core under its steps.
+- **A system library** (the Libraries guide): the toolkit's additions,
+  behind its public headers and export list.
+- **The desktop and Files,** under the Desktop applications guide at the
+  scale of a small application: each a pure state core with its ports,
+  views that wire widgets to it, and a thin `sys/` edge that only
+  `main.cc` names.
+- **Build tooling and tests:** `tools/icongen/` (a small tool), the
+  Makefile, the dev image, the gates and the smoke test.
+
+`<D>` is `src/org.solibre.display`; `<C>`, `<W>`, `<PH>` and `<T>` are its
+`display-core/`, `display-worker/`, `process-helper/` and `test-client/`;
+`<K>` is `src/org.solibre.toolkit`; `<A>` is `src/org.solibre.demo`;
+`<DT>` is `src/org.solibre.desktop`; `<F>` is `src/org.solibre.files`;
+`<I>` is `src/org.solibre.init`.
+
+## Approach
+
+**Identity.** At its start the core's edge lists the two applications
+folders and reads each manifest; a pure `FindApps` turns that listing into
+the found apps and R6's lines. The core starts an app only through
+`start-bundle`, handing the helper one end of a socket pair it made and
+keeping the other as that found app's connection
+([0001](../../adr/0001-app-connections-made-by-the-core.md)); the desktop
+is started alike through `start-desktop`. Every app connection is then a
+found app's, the desktop's, or unidentified (R8).
+
+**The app model.** A new pure `AppModel` in the core owns, for each found
+app, its run state, pid, menus and Settings flag, and the focused app.
+Every other fact keeps its one owner, which `DisplayModel` reads and passes
+in when `AppModel` decides: `AppTable`'s kind says which found app a
+connection is, `WindowStack` holds the windows and so their counts, and
+`WorkerState` the not-responding flag. `DisplayModel` hands `AppModel`
+every event that bears on its state and does what it answers (start,
+raise, `reopen`, `quit`, force quit). A `DesktopFeed` compares an
+`AppsView`, built from `AppModel` and those owners, with what the
+desktop's worker has taken, and proposes the messages that differ, so
+"each as it changes" (R34) and "a new desktop is sent the current…" (R33)
+are one rule. A message counts as taken only when `CoreOutput::Send`
+returns true: `DisplayModel` stops at the first refusal and asks the feed
+again 16 ms later, as the `resize` retry does, and the focused set
+(`focused-app`, its `focused-menu`s, `focused-menus-end`) counts only once
+all of it is taken, else goes again whole. A `focused-app` starts a new set
+wherever one is received, so a part of a set never stands.
+
+**Menus.** The toolkit keeps an app's menus in a `MenuModel` and sends
+`set-menu`, `remove-menu` and `set-app` in each turn's transaction. The
+worker applies them at `commit` and sends the core the whole set
+(`menus-begin`, a `menu` for each, then `menus-end` with their count); a
+set the core's channel refuses part of goes again whole 16 ms later, and
+the core drops any part it holds at each `menus-begin`, as a `focused-app`
+does for the focused set. The core checks it and keeps
+it in `AppModel`; `DesktopFeed` sends the focused app's to the desktop's worker,
+which hands it to the desktop. Every rule of [Limits](spec.md#limits)
+about menus is one predicate in `<D>/scene/menus`, which the toolkit
+refuses with (R49), the worker ends its app with and the core kills a
+worker with. A pick goes back the same way: the desktop's `pick`, the core
+(which checks it, R34), `picked` to the app's worker, which keeps it until
+the app reads (R28).
+
+**Desktop windows.** The worker's `window` carries the kind and place;
+`WindowStack` keeps the normal windows, the bar and dock, and open menus as
+three layers; the router gives presses on a desktop window to its worker
+and changes no focus, and a shown `menu` window takes keyboard focus while
+the core keeps the window that had it. A menu window is placed below a
+title of the bar and sized to its content by the desktop's own worker,
+which lays both out (Unattended decisions).
+
+**Shortcuts.** The core tracks Super, Shift, Ctrl and Alt from the keysyms
+of the presses and releases it reads (the spec's Assumptions), and a pure
+`Shortcuts` matches each press against the focused app's before routing
+(R29).
+
+**Icons.** SVG to PNG by `rsvg-convert`, PNG to PAM by `tools.icongen`, on
+the host ([0002](../../adr/0002-icons-are-build-time-pam-rasters.md)). The
+toolkit's `Image::SetIcon` reads both rasters at the call and shows the one for the
+current scale, so R42's choice and the PAM reader are each in one place.
+
+Unattended decisions, each with what wasn't chosen:
+
+- **`AppModel` beside `DisplayModel`.** Not chosen: the app rules inside
+  `DisplayModel`, already 926 lines of window and worker rules.
+- **The whole menu set at each change** on the worker interface, replaced
+  at `menus-end`. Not chosen: per-menu deltas, which leave the core holding
+  partial sets to check.
+- **A menu window anchored to a bar title and sized to its content** by the
+  desktop's worker, as the spec's App interface and [Menus](spec.md#menus)
+  say: the worker places it at the anchor's left and the bar's bottom and
+  sizes it to its root's content (at least `min-width` 160), and the core
+  keeps it on screen. The fit is Menus' widest item plus 32 (24 of item
+  padding, 8 of root padding; borders take no layout space), so with the
+  16-unit gap the widest title and shortcut plus 48. The other options are
+  in the spec's Assumptions.
+- **`Image::SetIcon(folder, name, size)`, `Window::OnKey` and
+  `Window::OnFocused`** ([Toolkit API](spec.md#toolkit-api)), which Files'
+  keys and Close Window (R53, R55) and the desktop's Escape (R26) need.
+  Not chosen, besides the spec's Assumptions: the core taking Escape
+  (changes `dismiss`).
+- **Kept app messages:** the worker's `AppOutbox` keeps one each of `quit`,
+  `reopen` and `settings` and up to 32 `picked` in order while the app's
+  connection is full, and for the desktop the newest `found-app` and
+  `app-state` per app, the newest focused set, sent whole, and one
+  `dismiss`. Not chosen: scene-workers
+  R6's drop, which loses what R28 says waits; an unbounded queue.
+- **A found app's connection and worker end** once the app has stopped
+  running and its last window has gone, as R41 does for unidentified ones,
+  so a relaunch makes a new connection. Not chosen: keeping them, which
+  leaves one dead connection per relaunch among R7's 16.
+- **One `CrashCount`** (four ends within 60 seconds of the first of three)
+  for R33's desktop and scene-workers R47's workers, moved out of
+  `AppTable`. Not chosen: a copy of the rule.
+- **The built-in user's name is the Makefile's `BUILT_IN_USER`**, passed as
+  `-DSOLIBRE_BUILT_IN_USER="user"` to init and Files. Not chosen: a node in
+  `identities.kdl` (changes process-identities' format); a copy in each.
+- **`environment`'s parts:** `start` gains `desktop`, a new `screen`
+  message gives the screen's size in units after `start` and at a change,
+  and the scale is `theme`'s; the worker sends `environment` from the
+  three. Not chosen: one core message per app, duplicating `theme`'s scale.
+- **Desktop windows' sizes:** `create-window`'s and `window`'s width and
+  height go down to 0 (a `menu` fitted) and 1, the 64-unit floor applying
+  to `normal` windows only through `scene/rules`' `CheckWindowSize`.
+- **The dock window is made once,** when every found app has come, as
+  `found-app`'s `count` tells, since apps can't resize their windows. Not
+  chosen: making it again at each `found-app`; a resize call apps don't
+  otherwise need.
+- **The helper opens `start-bundle`'s file per request:** the root,
+  `/system/current/applications` (the edition image's mount) or
+  `/applications`, as `O_PATH | O_DIRECTORY`, with no link involved, then
+  `openat2` of `<folder>/<entry>` with `RESOLVE_BENEATH |
+  RESOLVE_NO_SYMLINKS`, then `fstat`, which gives R10's errors. Not chosen:
+  root descriptors held from the helper's start, which miss an
+  `/applications` made later and add state.
+- **The process helper's budget (Q6)** is met by deleting `start-app`'s
+  program and title rules and the demo's path, and by tables: `Program`
+  indexes one array of `{image, ids, name}`, the claim and the sweep loop
+  over its identities, and `start-test-client`'s title is non-empty by the
+  schema's `min=1`. Never by raising the limit or moving helper code into
+  an uncounted folder.
+- **icongen reuses `tools.imagecmp.png`**, which gains colour type 6 and
+  RGBA output beside its RGB `decode`. Not chosen: a second PNG decoder.
+
+## Components
+
+### Documents
+
+- **Job:** R1 (commit `049c76c`), R2 at the end, R63, R64, R65, R67.
+- **Interface:** gui.md, R2's Isolation edit adding the `desktop`
+  identity also to the process helper's bullet ("starts scene workers as
+  `display-worker` and apps as `app` … signals and kills those") and to
+  Leftovers in M1 ("every `display-worker` and `app` process", "all three
+  identities'"); the README; `<DT>/docs/`, `<F>/docs/` and the toolkit's,
+  demo's and display bundle's pages; `docs/README.md`, which also gains a
+  section linking `docs/adr/`; each earlier spec's `Now: desktop R<n>`
+  lines and change log rows (R67), in the commit of the part each
+  describes. Besides R67's list, the design adds: scene-workers' `start`
+  and `window` rows, R6 (`Now: desktop R28, R34`: the worker keeps the
+  messages of Approach's kept app messages) and R18 (`Now: desktop R7`:
+  also each connection the core makes for a start); toolkit-demo's
+  `Window` and `Image` rows and its Limits row of pending messages a
+  worker keeps (`Now: desktop R28, R34`); and seat-helper-split R12
+  (`Now: desktop R10, R11`: an app or the desktop the helper starts is
+  held the same way).
+
+### Schemas: `<D>/protocol/`
+
+- **Job:** R10 to R12's, R22's, R34's, R41's and R42's wire.
+- **Interface:** `app.kdl` version 3 as the spec's App interface, with
+  `create-window`'s sizes from 0;
+  `processes.kdl` version 3 as its Process interface, `max-size` 1024 for
+  `start-bundle`'s two 255-byte strings; `worker.kdl` version 3:
+
+  | Message | From | Fields |
+  | --- | --- | --- |
+  | `start` | core | gains `desktop` |
+  | `screen` | core | `width`, `height` (units) |
+  | `window` | worker | gains `kind`, `x`, `y`; sizes from 1 |
+  | `menus-begin` | worker | none; starts a set, the core dropping any part it holds |
+  | `menu` | worker | `set-menu`'s fields; only after a `menus-begin` and before its `menus-end` (else a protocol error) |
+  | `menus-end` | worker | `settings`; `count`, the menus since its `menus-begin`; only after a `menus-begin` (else, or with another count, a protocol error) |
+  | `quit`, `reopen`, `settings`, `picked` | core | as the app's |
+  | `found-app` … `dismiss` | core | the desktop's messages to it, as the app interface's |
+  | `activate`, `quit-app`, `open-settings`, `pick` | worker | from the desktop, as the app interface's |
+
+  A shortcut is a string of at most 16 bytes. Protogen needs no change;
+  its layout check confirms `max-size` holds the largest `menu`.
+
+### Scene rules: `<D>/scene/`
+
+- **Job:** R22's and R49's limits, R29's shortcut syntax, the window kinds'
+  sizes.
+- **Interface:** `menus.h`, pure, over its own plain types (as `rules.h`
+  is): `ParseShortcut(text) -> std::expected<Shortcut, Rule>` (`Shortcut
+  {key, shift}`); `AppMenus`, an app's further menus and Settings flag,
+  with `Set(index, MenuSpec)`, `RemoveFrom(index)` and `SetSettings`, each
+  checking [Limits](spec.md#limits) (counts, lengths, unique ids and
+  shortcuts, no `Super+Q` or `Super+W`) and changing nothing on failure;
+  `Find(item)` and `Match(Shortcut)`. `rules.h` gains `CheckWindowSize(kind,
+  width, height, minimum)`; `limits.h` the new constants.
+- **Entry points:** `menus.h`, `rules.h`, `limits.h`, `values.h`.
+
+### Drawing and render: `<D>/drawing/`, `<D>/render/`
+
+- **Job:** R41, R59.
+- **Interface:** `PixelView` gains `premultiplied`; `DrawImage` of a
+  premultiplied view blends each pixel source-over, opaque ones copied as
+  now. `theme`'s required roles gain [Theme additions](spec.md#theme-additions).
+
+### Scene worker core: `<W>/core/`
+
+- **Job:** R22, R28, R34's and R35's worker side, R41, R42.
+- **Depends on:** as now.
+- **Interface:**
+  - `scene_tree`: version 3's `create-window` (kinds only on the desktop's
+    connection, else a protocol error; the App interface's anchor rules;
+    `CheckWindowSize`) and
+    `set-surface`'s `alpha`; `set-menu`, `remove-menu` and `set-app` into a
+    pending `AppMenus`, made current at `commit`.
+  - `app_role` (new): `AppRole`, from `start`'s `desktop`: whether the
+    app's desktop messages are allowed (else a protocol error, R34), and
+    the relay of the core's desktop messages to the app and the app's to
+    the core.
+  - `window_scene`: a fitted window takes its root's content size; an
+    anchored one its anchor's box at each layout of the bar, which `Worker`
+    gives it, keeping its last place once its anchor is gone.
+  - `app_outbox`: the kept messages of Approach.
+  - `app_role` and `app_outbox` start a new focused set at each
+    `focused-app`.
+  - `worker`: sends `menus-begin`, the `menu`s and `menus-end` after a
+    commit that changed the menus, and again after a new core channel's handshake; `ToCore` returns
+    whether the channel took a message (false only when full, as `ToApp`
+    does); it stops a set at its first refused message, as `DisplayModel`
+    stops the feed, and sends it again whole 16 ms later; sends
+    `environment` after `join` and when `screen` or `theme`'s scale
+    changes; hands `quit`, `reopen`, `settings` and `picked` to the outbox.
+
+### Display core: `<C>/core/`
+
+- **Job:** R5 to R9, R13 to R21, R26, R29, R30, R32 to R35, R40, R42's
+  `screen`, R72; its rows of Messages.
+- **Depends on:** as now, and `scene/menus.h`.
+- **Interface:**
+  - `manifest` (new): `ParseManifest(text) -> std::expected<Manifest,
+    std::string>` by [Manifest](spec.md#manifest), its problems verbatim.
+  - `found_apps` (new): `BundleEntry {root, name, is folder, manifest text
+    or errno}`; `FindApps(entries) -> {FoundApps, lines}` applies R6
+    (each root's entries sorted in byte order, precedence, duplicates, the
+    16 by dock order); `FoundApps` is the dock
+    order, each `FoundApp {id, name, entry, icon, root, folder}`, and
+    `IndexOf(id)`.
+  - `crash_count` (new): `CrashCount::Record(now) -> bool` (moved out of
+    `AppTable`).
+  - `app_model` (new): `AppModel(FoundApps)`. `Activate(index, windows)
+    -> Start | Raise | Reopen | Nothing` (R17, R13's limit given by the
+    caller); `StartSent`, `Started(pid)`, `StartFailed`, `Ended(pid)`;
+    `WindowShown(index)`, whose first ends `starting`; `Focused(index or
+    none)` (R15, R16, R72); `Menus(index, AppMenus)`; `Quit(index,
+    responsive) -> SendQuit | ForceQuit | Nothing` (R19, `responsive`
+    false when the app's connection has ended or `WorkerState` marks it
+    not responding); `Snapshot(windows, not_responding) -> AppsView` for
+    the feed and the record, the two per found app given by `DisplayModel`
+    from `WindowStack` and `WorkerState`. It keeps no connection, window
+    or not-responding flag.
+  - `desktop_feed` (new): `DesktopFeed::Changes(AppsView) -> proposals`,
+    in order, the focused set whole; `Taken(message)` for each one `Send`
+    took; `Reset()` for a new desktop.
+  - `desktop_restarts` (new): R33's 1-second restart over `CrashCount`.
+  - `shortcuts` (new): `Shortcuts::OnKey(event, focused menus, focused app
+    or none, focused window or none) -> Taken action | PassOn`, keeping the
+    modifiers and the keycodes it took (their repeats and releases taken
+    too).
+  - `apps_record` (new): R21's text from the `AppsView`.
+  - `apps`: `AppTable` entries gain `kind` (found app with its index,
+    desktop, unidentified), the one record of which found app a
+    connection is; the desktop's is outside the 16.
+  - `windows`: `Window` gains `kind`; `WindowStack` keeps the three layers
+    in `windows_` order, places desktop windows at their place kept on
+    screen, `RaiseAll(keys)`, holds no frame top above 28 units (R40) and
+    applies [Placement](spec.md#placement)'s dock rule over the screen's
+    bottom 68 units, with or without a dock window.
+  - `router`: a press on a desktop window goes to its worker with no raise
+    or focus, and has no frame parts; while a `menu` is shown a press over
+    no desktop window gives `Dismiss` and is swallowed with its release.
+  - `startup`: `StartupEntry` is `Desktop | TestClient{title} | App{id}`.
+  - `process_queue`: `StartsBundle{index}`, `StartsDesktop`; requests
+    `StartBundleRequest` (with the helper's end of the pair, kept until the
+    reply) and `StartDesktopRequest`.
+  - `workers`: `WorkerState::Check` gains the new rows: desktop kinds and
+    the desktop's messages only from the desktop's worker, Limits' window
+    counts, each menu set from its `menus-begin` through `AppMenus`, a
+    pending part dropped at the next `menus-begin`.
+  - `display_model`: wires the above, sending every worker `screen` after
+    `start` and at a change of the screen's size (R42), and the feed's
+    proposals until the first refusal, retried 16 ms later. `CoreOutput`
+    gains `StartBundle(AppId, const FoundApp &)`, `StartDesktop(AppId)` and
+    `WriteAppsRecord(text)`; `StartApp` goes to `StartTestClient`. R18's
+    rule replaces `EndIfEmpty`'s for found apps and the desktop.
+- **Entry points:** each header in `<C>/core/`, which `<C>/sys/`,
+  `display.cc` and the tests include by `core/<name>.h`.
+
+### Display core edges: `<C>/sys/`, `display.cc`
+
+- **Job:** R6's reads, R7's pairs, R21's file, R33's kill.
+- **Interface:** `app_folders` (new): `ListBundles(root) ->
+  std::vector<BundleEntry>`, entries as read, with `O_NOFOLLOW`,
+  each manifest read up to 4 KiB + 1. `worker_channels`: `StartBundle` and
+  `StartDesktop` make the pair (`SOCK_SEQPACKET | SOCK_CLOEXEC`), `Adopt`
+  the core's end and queue the request; `WriteAppsRecord`.
+  `process_client`: the three new requests and `claim`'s `desktop`.
+  `display.cc`: finds the apps before the startup file is read.
+
+### Process helper: `<PH>/`
+
+- **Job:** R10 to R12, R11's sweep and claim; Q6.
+- **Interface:** `Program` is `kWorker`, `kTestClient`, `kApp`, `kDesktop`.
+  `Processes::Handle(StartBundle)` checks `folder` and `entry` (R10's
+  `EINVAL`), then `ops.OpenEntry(root, folder, entry)`, then starts it as
+  `app` with the descriptor as fd 3; `Handle(StartDesktop)` gives `EBUSY`
+  while one runs. Both starts are held until the helper has sent `ok`, as
+  seat-helper-split R12 holds a worker's. `ProcessOps` gains `OpenEntry`; `Start` takes the image
+  to run (the program's own, or the entry). `ProcessTable` holds one array
+  of `{image, ids, name}` by `Program`; `Claim` and the sweep loop over its
+  identities. Limits: 17 workers, 16 apps, 1 desktop. `main.cc` opens the
+  worker, the test client and the desktop (optional, as the demo was).
+- **Entry points:** `main.cc`; tests use `core/*.h` and `sys/*.h`.
+
+### Test client: `<T>/`
+
+- **Job:** R8, R12.
+- **Interface:** speaks version 3; started by `start-test-client`.
+
+### Toolkit: `<K>/`
+
+- **Job:** R7's fd 3, R46 to R51, the Toolkit API's `SetIcon`, `OnKey`,
+  `OnFocused` and `CreateMenuWindow`.
+- **Depends on:** as now; `core/` also on `scene/menus.h`.
+- **Interface:**
+  - Public (`include/solibre/toolkit/`): `Application` gains `OnQuit`,
+    `OnReopen`, `OnSettings`, `AddMenu`, `RemoveMenu`, `Scale`,
+    `OnEnvironment`; `menu.h` (`Menu`, `MenuItem`, owned by the
+    `Application`, as windows are); `Image::SetPixels(…, Alpha)` and
+    `SetIcon(folder, name, size)`; `Window::OnKey` and `OnFocused`; `desktop.h`
+    (`Desktop(Application &)`; `OnFoundApp`, `OnAppState`, `OnFocusedApp`,
+    `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `Pick`;
+    `CreateWindow(kind, Point, Size)` and `CreateMenuWindow(const Widget
+    &anchor)`); `types.h` gains `Point`, `Key` and `Environment`;
+    `error.h` `kNotDesktop`, `kIconUnreadable`, `kAnchorNotInBar`,
+    `kTooManyMenuWindows` and one value per menu rule. `Connect` returns
+    once the first `environment` has come (R51).
+  - `core/`: `menu_model` (the menus through `AppMenus`, item ids, a dirty
+    flag, `Flush` and `Replay`, R49, R50); `icons` (`DecodePam(bytes) ->
+    std::expected<IconPixels, Error>` by [Icon files](spec.md#icon-files),
+    and the raster for a scale); `events.h`'s `AppEvents` gains `Quit() ->
+    bool`, `Reopen`, `Settings`, `Environment`, `Picked`, and
+    `DesktopEvents` the desktop's four, a focused set's parts gathered
+    from its `focused-app` to its `focused-menus-end` into one
+    `OnFocusedApp`; `ToolkitCore` sends the menu
+    model's flush and the desktop's requests in the turn's transaction,
+    no longer ends at the last window (R46), and closes every window and
+    returns 0 after an accepted `quit` (R47). `ports.h` gains `IconFiles`
+    (`Read(path) -> bytes`, at most 40 KiB).
+  - `sys/`: `ConnectPlatform` takes fd 3 when it is a connected
+    `SOCK_SEQPACKET` socket, else the app socket; `FileIcons` reads an
+    icon file with `O_NOFOLLOW`.
+- **Entry points:** the public headers and `toolkit.h`; `api/testing.h`
+  for tests.
+
+### Desktop: `<DT>/`
+
+- **Job:** R23 to R27, R31, R36 to R39, R45's `app` icon.
+- **Depends on:** the toolkit's public API; `sys/` on libc and
+  `<solibre/paths.h>`.
+- **Interface:**
+  - `core/` (pure): `DesktopState`: the found apps, their states, the
+    focused app and its menus, the open menu, the shown About.
+    `OnFoundApp`, `OnAppState`, `OnFocusedApp`, `OnDismiss`, `PressTitle(i)`,
+    `HoverTitle(i)`, `Escape()`, `PressItem(menu, row)`, `PressTile(i)`,
+    each giving `Effects` (activate, quit, settings, pick, open or close a
+    menu, show or close an About) as the desktop's command layer;
+    `BarModel` (titles), `MenuContent` for the System and app menus (R24,
+    R25, `Force Quit` and Settings' state), `DockModel` (tiles, R37's
+    backgrounds, the window's place and size, made once every found app
+    has come), `AboutContent`, `SystemInfo {edition, release, machine}`,
+    and `EditionOf(cmdline)` (the last `solibre.edition=`).
+  - Views: `bar_view`, `menu_view`, `dock_view`, `about_view`, which build
+    [Menu bar](spec.md#menu-bar), [Menus](spec.md#menus),
+    [Dock](spec.md#dock) and [About windows](spec.md#about-windows) from
+    the models and turn presses into `DesktopState` calls; `desktop_app`
+    wires `Desktop`'s callbacks to `DesktopState` and its effects to the
+    calls and views, taking the `SystemInfo` `main.cc` gives it.
+  - `sys/system_info`: the command line and `uname`.
+  - `main.cc`: `Connect`, `Desktop`, `SystemInfo` read once through
+    `sys/system_info`, the views built at the first `OnEnvironment`, `Run`.
+- **Entry points:** `main.cc`; tests use `core/*.h` and the view headers.
+
+### Files: `<F>/`
+
+- **Job:** R52 to R56, R45's three icons.
+- **Depends on:** as the desktop.
+- **Interface:**
+  - `core/` (pure): `ports.h`'s `FolderSource`, `Read(path) ->
+    std::expected<std::vector<Entry>, int>`, with `Entry {name, kind,
+    size}`; `Listing` (R54's filter, order, kinds, size text and the
+    10,000 cap, display names), `Browser` (one window's folder, history,
+    selection, R55's clicks with their times and keys, never above the
+    home folder, reading each folder it shows through `FolderSource`),
+    `FilesApp` (windows up to 8, the window that last had focus, New
+    Window's and Close Window's states).
+  - Views: `files_window` builds [Files window](spec.md#files-window);
+    `files_main` (not `main.cc`) wires the File menu, `OnReopen` and the
+    windows, over the `FolderSource` and home folder `main.cc` gives it.
+  - `sys/folders`: `SysFolders`, the `FolderSource` over `O_DIRECTORY |
+    O_NOFOLLOW` and `fstatat` with `AT_SYMLINK_NOFOLLOW`; the home folder
+    from `paths.h` and `SOLIBRE_BUILT_IN_USER`.
+  - `main.cc`: `Connect`, `SysFolders` and the home folder, `files_main`,
+    `Run`.
+- **Entry points:** as the desktop's; the `desktop-render` tests also use
+  `files_window.h` (Boundary rules).
+
+### Demo: `<A>/`
+
+- **Job:** R57, R58.
+- **Interface:** `manifest.kdl` and `icons/demo.svg`; the window titled
+  `Toolkit Demo`; `main.cc` sets `OnReopen` to make `DemoWindow` again in
+  its initial state.
+
+### Init: `<I>/`, `config/identities.kdl`
+
+- **Job:** R3, R11's sweep; [Identities](spec.md#identities).
+- **Interface:** `steps/user.c` (new): the six folders and the home folder
+  as a table of `paths.h` formats over `SOLIBRE_BUILT_IN_USER`, made by the
+  process helper row's `prepare` hook (once per boot, never under
+  `poweroff`; `services_step_prepare` runs every row's hook before the
+  loop starts any row, the device helper's included); `sys/owners` gains `owners_ensure_folder(path,
+  uid, gid, mode)`, which makes a missing folder and gives an existing one,
+  following no symlink and removing nothing. `services_step_end_leftovers`'
+  `ALL` gains the `desktop` uid.
+
+### Bundle files: `<D>/themes/`, `<D>/startup.kdl`
+
+- **Job:** R32, R59.
+- **Interface:** `solibre.kdl` gains [Theme additions](spec.md#theme-additions);
+  `startup.kdl` holds `desktop`.
+
+### Icons: `tools/icongen/`, `src/*/icons/*.svg`, `Dockerfile`
+
+- **Job:** R43 to R45, R71.
+- **Interface:** `python -m tools.icongen <png> <pam>`: `tools.imagecmp.png`'s
+  RGBA decode, then `pam.encode`; its one failure line is R43's. The SVGs
+  hold no `<text>`. The dev image gains `librsvg2-bin`, pinned.
+
+### Build: the Makefile
+
+- **Job:** R31, R43, R52, R60, R61.
+- **Interface:** an icon rule per raster (`build/obj/icons/<bundle>/<icon>-<n>x.pam`
+  from the SVG, through a PNG beside it), stamped on the SVG alone; the
+  desktop and Files linked to the toolkit's bundle folder, their stamps on
+  the toolkit library's digest; `STAGE_EDITION` stages
+  [Edition layout](spec.md#edition-layout); `BUILT_IN_USER`; test kinds
+  `desktop-core`, `desktop-render` (the desktop's reference cases and
+  `desktop scale 2`, which also draws Files' window, over the loopback
+  platform, the worker's core and the renderer), `files-core`,
+  `files-sys`, `files-render` (`files home`, `files empty`, `files
+  error`); `update-references` runs the
+  render kinds and writes `desktop-boxes.txt`.
+
+### Smoke test: `scripts/smoke-desktop.sh` (new), `scripts/smoke-display.sh`, `scripts/smoke-windows.sh`
+
+- **Job:** R70, Q3 to Q5, Q8.
+- **Interface:** each row of [Smoke test](spec.md#smoke-test) a step
+  function in table order; `smoke::desktop_box <name>` reads
+  `desktop-boxes.txt`, whose boxes are in screen units since the bar and
+  dock are placed on the screen; `smoke::apps` reads `core/apps`;
+  `smoke::super <key>` sends `meta_l` then the key in one `send-key`.
+  Every row polls its pass condition with one screendump per poll, never a
+  fixed sleep.
+
+### Gates and tests
+
+- **Job:** [Testing](#testing), [Boundary rules](#boundary-rules), Q1, Q2,
+  Q6, Q7.
+- **Interface:** `scripts/check`: the new rules; `CXX_FOLDERS` gains `<DT>`,
+  `<F>` and their test folders, each with the `.clang-format` symlink;
+  `# No guide` for the manifests, SVGs and PAM fixtures. `.clang-tidy`'s
+  `HeaderFilterRegex` gains `desktop` and `files`. `scripts/audit`: harnesses
+  `fuzz_manifest.cc` (any bytes up to 4 KiB through `ParseManifest`) and
+  `fuzz_icon.cc` (up to 40 KiB through `DecodePam`), version 3 seeds for
+  the six decoders, Mull subjects for the new code. `gcovr.cfg` and the
+  opengrep path rule cover `<DT>` and `<F>`.
+
+## Boundary types
+
+- **Bundles to core:** directory entries and manifest bytes become
+  `BundleEntry` in `<C>/sys/app_folders`, then `Manifest` and `FoundApp`
+  in `<C>/core/`; nothing of KDL leaves `manifest`.
+- **Menus:** `set-menu` becomes `scene::MenuSpec` in the worker's tree and
+  `AppMenus` at commit; the worker sends `protocol::worker::Menu`, which
+  the core turns back into `MenuSpec` and checks; the core sends the
+  desktop's worker `protocol::worker::FocusedMenu`, which it forwards as
+  `protocol::app::FocusedMenu`; the toolkit gives the desktop plain
+  `FocusedApp` values. No `protocol::` type is in a public header.
+- **Shortcuts:** text on every wire, `scene::Shortcut` in the core and the
+  toolkit.
+- **Icons:** PAM bytes into `IconPixels` (straight) in `<K>/core/icons`,
+  premultiplied by `kStraight` before sealing.
+- **Processes:** `start-bundle`'s strings into `Program::kApp` and an opened
+  entry in `Processes`; the reply's pid into `AppModel::Started`.
+- **Files:** `dirent` and `struct stat` into `<F>/core`'s `Entry {name,
+  kind, size}` in `<F>/sys/folders`, behind the `FolderSource` port.
+- **System info:** the command line and `uname` into `SystemInfo` in the
+  desktop's `main.cc`, through `sys/system_info` and `EditionOf`.
+
+## Flows
+
+- **Finding and starting** (R5 to R7, R10, R13, R17, R32): `display.cc`
+  lists both roots → `FindApps` → `AppModel`; the startup file's `desktop`
+  → `StartDesktop` → `start-desktop`; its `app` → `Activate` → `Start` →
+  `CoreOutput::StartBundle` (pair, `Adopt`, `start-bundle`) →
+  `OnAppAdopted` starts the worker as for an accepted connection → the
+  reply's pid → `Started`. The app's toolkit connects on fd 3. A new
+  desktop gets each `found-app`, carrying `count`, and makes its dock once
+  all have come.
+- **Focus** (R15 to R17, R72): a press, a shown window or a raise focuses
+  in `WindowStack` → `AppModel::Focused(the found app of the window's
+  connection, from `AppTable`)`, a desktop window or unidentified one
+  leaving it or making it none → `DesktopFeed` proposes the focused set
+  → the desktop redraws the bar and tiles. A tile press → `activate` → `AppModel::Activate`.
+- **Menus** (R22 to R28): app `set-menu` … `commit` → worker
+  `menus-begin`, `menu` ×n, `menus-end` → `WorkerState::Check` → `AppModel::Menus` → feed. A title
+  press in the bar → `DesktopState::PressTitle` → `CreateMenuWindow` →
+  the core shows it and focuses it, keeping the previous focus → an item
+  press → `pick` → core checks it → `picked` to the app's worker, kept in
+  its outbox → the app's `OnPicked`. The menu window's destruction gives
+  focus back (R26).
+- **Shortcuts** (R29, R30): a key → `Shortcuts::OnKey` before the router;
+  a taken press with a menu shown first sends `dismiss`, then acts on the
+  remembered window.
+- **Quit** (R19, R20): `quit-app` or Super+Q → `AppModel::Quit(index,
+  responsive)`, `responsive` from `AppTable` and `WorkerState` →
+  `quit` to the worker, or force quit: `signal` `SIGKILL`, the windows
+  removed, the worker ended quietly. The helper's `ended` → `Ended` → the
+  tile bare; the windows left stay unresponsive; the last one closed ends
+  the connection and worker (Approach).
+- **The desktop's end** (R33): its connection ends → its windows removed,
+  its worker ended, `SIGKILL` if it runs → its `ended` →
+  `DesktopRestarts` → a new `start-desktop` after 1 second →
+  `DesktopFeed::Reset`.
+
+## State and concurrency
+
+- **Core:** single-threaded, each fact with one owner. `AppModel` owns the
+  found apps' run states, pids, menus and Settings flags and the focused
+  app; `AppTable` each connection's kind, so which found app it is, never
+  its run state; `WindowStack` the windows, so each app's window count,
+  keyboard focus and the window that had it before a menu; `WorkerState`
+  the not-responding flag; `AppModel` takes the counts and flags as
+  arguments when it decides or makes an `AppsView`, and keeps no copy.
+  `Shortcuts` owns the modifiers and taken keycodes; `DesktopFeed` only
+  what the desktop's worker has taken; `DesktopRestarts` its ends.
+- **Worker:** single-threaded; its tree owns the pending and committed
+  `AppMenus` and whether the core's channel took their last set;
+  `AppOutbox` the kept messages.
+- **Toolkit:** the thread of `Run` owns the menus and the `Desktop`, as it
+  owns windows; `Application` owns `Menu`s, each `Menu` its items.
+- **Desktop and Files:** single-threaded; `DesktopState` is owned by
+  `desktop_app`, `FilesApp` and one `Browser` per window by `files_main`.
+  Files reads a folder on the loop's thread; 10,000 entries bound it.
+
+## Errors
+
+- **Core:** a bad bundle is R6's line and a skip; a failed start R13's line
+  and `AppModel::StartFailed`; a worker breaking a new rule is `worker
+  <pid>: <problem>` and `SIGKILL`, as now; R33's line once.
+- **Worker:** an app breaking a menu limit, or a non-desktop app sending a
+  desktop kind or message, is a protocol error, as now.
+- **Process helper:** `EINVAL`, `ELOOP`, `EACCES`, `ENOENT`, `EBUSY`
+  replies.
+- **Toolkit:** `Error` values, nothing changed on failure; it never prints.
+- **Desktop and Files:** a missing icon falls back (R37) or shows none; a
+  folder that can't be read is R56's text; `main` returns 1 when `Connect`
+  fails, else `Run`'s status.
+- **Init:** R3's line, then on.
+- **icongen:** R43's line, exit 1.
+
+## Dependencies
+
+- **`rsvg-convert`** (librsvg 2.58.0, `librsvg2-bin`) in the dev image only
+  (R44); nothing new in the OS.
+- **Guides:** the brief's; SVG, PAM and KDL have none (Q7).
+
+## Testing
+
+- **Gate (native, sanitized, and again for coverage):**
+  - `display-core`: `manifest` (every rule and problem), `found_apps` (R6's
+    lines, byte order from unsorted entries, precedence, the 17th),
+    `app_model` (R13 to R20, R72, each `Activate` case), `desktop_feed`
+    (only changes; a refused message proposed again; a focused set taken
+    in part proposed again whole; `Reset`),
+    `desktop_restarts`, `shortcuts` (exact modifiers, repeats, Ctrl never
+    taken), `apps_record`, `windows` (layers, R40, Placement), `router`
+    (desktop presses, `Dismiss`), `startup`, `workers` (each new row; a
+    menu set cut off partway, then the whole set from its `menus-begin`,
+    taken with no protocol error) and `display_model` against fake
+    workers and a fake helper.
+  - `scene-rules`: `menus.h` at and past each limit.
+  - `worker-core`: version 3's messages, fitted and anchored windows (an
+    anchor moved, and removed), the menu set after commit, after a
+    reconnect and again whole after a refusal, `AppOutbox`'s kept
+    messages, a focused set restarted by `focused-app`, `environment`.
+  - `display-render`, `worker-render`: alpha surfaces (R41) against
+    references.
+  - `process-helper-core`, `-sys`, `-process`: R10's errors over a real
+    folder with a symlink, a folder entry and a missing one; R11's `EBUSY`,
+    claim and sweep.
+  - `toolkit-core`, `toolkit-api`, `toolkit-sys`: R46 to R51 against a fake
+    worker; `DecodePam`; fd 3 over a real socket pair.
+  - `desktop-core`, `files-core`, `files-sys` (a real temporary folder);
+    `desktop-render`, `files-render`: [Reference cases](spec.md#reference-cases),
+    icons drawn from fixed test rasters (R71).
+  - Init's step tests against its fakes: R3's table, a symlink, `ENOTDIR`,
+    `poweroff`.
+  - `tests/icongen/`: colour types 6 and 2 and one it rejects (R43);
+    `tests/imagecmp/` still passes.
+  - bats: `edition_image.bats` (R60; each PAM's header and size, R71; each
+    `.app`'s manifest by `tools.kdlnodes` with its entry and icons present,
+    R5), `make_noop_build.bats` and `component_rebuilds.bats` (R61),
+    `check_lines.bats` for the new rules, `smoke_test.bats`, and
+    `tests/build/tools.bats`' `rsvg-convert runs`, checking it reports
+    the pinned 2.58.0 (R44), as earlier tasks check each tool they add.
+- **Audit:** the harnesses (Q2), Mull and gcovr (Q1), the smoke test (Q3 to
+  Q5, Q8).
+- **To prove in the spike**, risks first:
+  1. **Q6:** the process helper's count after the plan of Approach; if it
+     can't fit, that is a question for the user, not a raised limit.
+  2. **Q5:** boot 2's added time with the new rows inside console-shell
+     Q1's 5 minutes.
+  3. **Menu windows:** fitted and anchored placement in the desktop's
+     worker, and focus returning when one goes (R26).
+  4. **Q4** with the bar and dock on screen at scale 2, and Q8 idle.
+  5. `openat2` under musl and the helper's sandbox state; `rsvg-convert`
+     in the dev image on both hosts.
+
+## Traceability
+
+| Id | Components |
+| --- | --- |
+| R1 | Documents |
+| R2 | Documents |
+| R3 | Init |
+| R4 | Init (the main partition), Smoke test |
+| R5 | Display core (`manifest`), Gates and tests |
+| R6 | Display core (`found_apps`), Display core edges |
+| R7 | Display core edges, Display core (`apps`), Process helper, Toolkit |
+| R8 | Display core (`apps`, `app_model`) |
+| R9 | Display core (`app_model`) |
+| R10 | Process helper, Schemas |
+| R11 | Process helper, Init, Display core (`display_model`), Display core edges |
+| R12 | Process helper, Test client, Schemas |
+| R13 | Display core (`app_model`, `display_model`) |
+| R14 | Display core (`app_model`) |
+| R15 | Display core (`app_model`, `windows`) |
+| R16 | Display core (`app_model`) |
+| R17 | Display core (`app_model`, `windows`), Desktop |
+| R18 | Display core (`display_model`) |
+| R19 | Display core (`app_model`, `display_model`), Process helper |
+| R20 | Display core (`app_model`), Desktop |
+| R21 | Display core (`apps_record`), Display core edges |
+| R22 | Toolkit, Scene rules, Scene worker core, Display core (`workers`, `app_model`) |
+| R23 | Desktop |
+| R24 | Desktop |
+| R25 | Desktop |
+| R26 | Desktop, Display core (`router`, `windows`), Toolkit |
+| R27 | Desktop, Display core (`app_model`), Scene worker core |
+| R28 | Desktop, Display core (`app_model`), Scene worker core (`app_outbox`) |
+| R29 | Display core (`shortcuts`, `display_model`), Scene rules |
+| R30 | Display core (`windows`) |
+| R31 | Desktop, Build |
+| R32 | Display core (`startup`), Bundle files |
+| R33 | Display core (`desktop_restarts`, `desktop_feed`, `display_model`) |
+| R34 | Display core (`workers`, `desktop_feed`, `app_model`), Scene worker core (`app_role`) |
+| R35 | Display core (`windows`, `router`, `workers`), Scene worker core |
+| R36 | Desktop, Bundle files |
+| R37 | Desktop, Toolkit |
+| R38 | Desktop |
+| R39 | Desktop |
+| R40 | Display core (`windows`) |
+| R41 | Drawing and render, Scene worker core, Schemas, Toolkit |
+| R42 | Display core (`display_model`), Schemas, Scene worker core, Toolkit |
+| R43 | Icons, Build |
+| R44 | Icons |
+| R45 | Icons, Desktop, Files, Demo |
+| R46 | Toolkit |
+| R47 | Toolkit |
+| R48 | Toolkit |
+| R49 | Toolkit, Scene rules |
+| R50 | Toolkit |
+| R51 | Toolkit |
+| R52 | Files, Build |
+| R53 | Files |
+| R54 | Files |
+| R55 | Files, Toolkit |
+| R56 | Files |
+| R57 | Demo |
+| R58 | Demo |
+| R59 | Bundle files, Drawing and render |
+| R60 | Build, Gates and tests |
+| R61 | Build |
+| R62 | Every component |
+| R63 | Documents |
+| R64 | Documents |
+| R65 | Documents, Toolkit |
+| R66 | Boundary rules |
+| R67 | Documents |
+| R68 | Gates and tests |
+| R69 | Build, Gates and tests |
+| R70 | Smoke test |
+| R71 | Gates and tests, Smoke test |
+| R72 | Display core (`app_model`, `windows`) |
+| Q1 | Gates and tests |
+| Q2 | Gates and tests |
+| Q3 | Smoke test |
+| Q4 | Smoke test |
+| Q5 | Smoke test |
+| Q6 | Process helper, Gates and tests |
+| Q7 | Gates and tests |
+| Q8 | Desktop, Smoke test |
+
+## Boundary rules
+
+Each is a `check-lines.sh` rule run by `scripts/check` unless it says
+otherwise; the earlier rules stand. Each new rule is written, and seen to
+fail on a planted breach, before the code it covers.
+
+- **The desktop and the apps use only the toolkit's public API** (`app-include`, replacing
+  `demo-include`, over `<A>`, `<DT>` and `<F>`, R31, R52): `core/` names
+  only standard headers and its own `core/`; `sys/` standard headers,
+  system headers, `<solibre/paths.h>` and its own `core/`; every other
+  file (views and wiring) standard headers, `<solibre/toolkit/…>`, its own
+  `core/` and its own bundle's view headers (everything outside `sys/`
+  and `main.cc`); only `main.cc` names its own `sys/`. Tests name their
+  own bundle's headers but `main.cc`; the `desktop-render` tests alone
+  also name Files' view headers, for `desktop scale 2`, an exemption
+  removed by moving that case to a shared render-test harness both
+  bundles' tests use, which waits until a second case needs two bundles,
+  since a harness for one case costs more than the one named breach.
+  `cxx-system-include` allows system headers in `<DT>/sys/` and
+  `<F>/sys/`.
+- **The toolkit's layers** (`toolkit-escape`): unchanged lists; `core/`
+  may name `scene/menus.h` as it names `scene/`.
+- **The process helper reads no manifest** (`helper-no-kdl`, new, R10): no
+  `kdl` include anywhere in `<PH>/`.
+- **Each program speaks only its interfaces** (`program-protocol`):
+  unchanged; the desktop and Files name no `protocol/` header.
+- **No Wayland or X11** (`no-foreign-display`): also over `<DT>` and `<F>`.
+- **Links** (audit, `edition_image.bats`): the desktop and Files `NEEDED`
+  only `libc.so`, `libc++.so.1` and the toolkit; `display-core` and both
+  helpers gain no `NEEDED` entry (R66).
+- **The helpers stay small** (Q6): `helper sizes` at 2,000, unchanged.
+- **No path literal:** the opengrep rule covers `<DT>` and `<F>`.
+- Outside each component, code and the component's tests use only its
+  entry points, as each component's Entry points line names.
+
+## Change log
+
+| Date | Components | Change | Why |
+| --- | --- | --- | --- |
+| 2026-11-27 | Schemas, Scene worker core | The worker stops a menu set at its first refused message and sends it again whole; a `menus-end` outside a begun set is a protocol error. | design-3 architecture-reviewer 1: a `menu` taken after a refused one made `menus-end`'s `count` wrong, killing the worker. |
