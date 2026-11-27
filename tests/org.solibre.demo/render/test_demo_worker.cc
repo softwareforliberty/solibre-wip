@@ -446,6 +446,21 @@ worker_if::Pointer At(worker_if::PointerKind kind,
       static_cast<std::int32_t>((box.y + box.height / 2) * 256)};
 }
 
+// A press and a release at the middle of `box`.
+void Click(Stage &stage, const solibre::display::RectF &box) {
+  Expect(
+      stage.Core().OnCore(At(worker_if::PointerKind::kPress, box)).has_value());
+  Expect(stage.Core()
+             .OnCore(At(worker_if::PointerKind::kRelease, box))
+             .has_value());
+}
+
+// Focus on the window, then a click on `box`.
+void FocusAndClick(Stage &stage, const solibre::display::RectF &box) {
+  Expect(stage.Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
+  Click(stage, box);
+}
+
 void TestAClickOnFreezeMarksTheAppNotRespondingAndThenResponding() {
   Joined joined(1);
   Stage &stage = joined.stage;
@@ -462,16 +477,9 @@ void TestAClickOnFreezeMarksTheAppNotRespondingAndThenResponding() {
     Expect(freeze != 0);
     const solibre::display::RectF box =
         BoxOf(DemoLayout(joined, {560, 640}), freeze);
-    // jscpd:ignore-start (cases repeat their setup so each reads alone)
     Expect(box.width > 0);
-    Expect(stage.Core()
-               .OnCore(At(worker_if::PointerKind::kPress, box))
-               .has_value());
-    Expect(stage.Core()
-               .OnCore(At(worker_if::PointerKind::kRelease, box))
-               .has_value());
+    Click(stage, box);
   });
-  // jscpd:ignore-end
   Expect(joined.Run() == 1);
 
   Expect(joined.slept == std::vector<seconds>{seconds{10}});
@@ -635,6 +643,19 @@ void Type(Stage &stage, std::uint32_t keysym, const std::string &text) {
              .has_value());
 }
 
+// The keys `a`, `b` and `1`.
+void TypeAB1(Stage &stage) {
+  Type(stage, 0x61, "a");
+  Type(stage, 0x62, "b");
+  Type(stage, 0x31, "1");
+}
+
+// Runs the loop to its one clean exit, with no message rejected.
+void RunAccepted(Joined &joined) {
+  Expect(joined.Run() == 1);
+  Expect(joined.loop->Rejected().empty());
+}
+
 // The text the worker's scene holds in the field.
 std::string TextOf(const Loopback &loop, std::uint32_t field) {
   const auto *props = std::get_if<solibre::display::FieldProps>(
@@ -652,22 +673,11 @@ void TestTypingLettersAndADigitInTheDigitsFieldLeavesTheDigit() {
   joined.loop->Then([&joined, &stage] {
     const std::uint32_t digits = FieldNode(*joined.loop, "Digits only");
     const solibre::display::RectF box =
-        // jscpd:ignore-start (cases repeat their setup so each reads alone)
         BoxOf(DemoLayout(joined, {560, 640}), digits);
-    Expect(stage.Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
-    Expect(stage.Core()
-               .OnCore(At(worker_if::PointerKind::kPress, box))
-               .has_value());
-    Expect(stage.Core()
-               .OnCore(At(worker_if::PointerKind::kRelease, box))
-               .has_value());
-    Type(stage, 0x61, "a");
-    Type(stage, 0x62, "b");
-    Type(stage, 0x31, "1");
+    FocusAndClick(stage, box);
+    TypeAB1(stage);
   });
-  Expect(joined.Run() == 1);
-  Expect(joined.loop->Rejected().empty());
-  // jscpd:ignore-end
+  RunAccepted(joined);
   const std::uint32_t digits = FieldNode(*joined.loop, "Digits only");
   Expect(TextOf(*joined.loop, digits) == "1");
 }
@@ -699,16 +709,8 @@ void TestTheSmokeTestsTypingLeavesTheFieldAndTheDigits(double scale) {
   joined.loop->Then([&joined, &stage] {
     const auto click = [&](const std::string &placeholder) {
       const solibre::display::RectF box = BoxOf(
-          // jscpd:ignore-start (cases repeat their setup so each reads alone)
           DemoLayout(joined, {560, 640}), FieldNode(*joined.loop, placeholder));
-      Expect(stage.Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
-      Expect(stage.Core()
-                 .OnCore(At(worker_if::PointerKind::kPress, box))
-                 .has_value());
-      Expect(stage.Core()
-                 .OnCore(At(worker_if::PointerKind::kRelease, box))
-                 .has_value());
-      // jscpd:ignore-end
+      FocusAndClick(stage, box);
     };
     click("Type something");
     TypeShifted(stage, 0x48, "H");
@@ -720,16 +722,11 @@ void TestTheSmokeTestsTypingLeavesTheFieldAndTheDigits(double scale) {
     Type(stage, kLeftKey, "");
     TypeShifted(stage, 0x58, "X");
     click("Digits only");
-    Type(stage, 0x61, "a");
-    Type(stage, 0x62, "b");
-    // jscpd:ignore-start (cases repeat their setup so each reads alone)
-    Type(stage, 0x31, "1");
+    TypeAB1(stage);
   });
-  Expect(joined.Run() == 1);
-  Expect(joined.loop->Rejected().empty());
+  RunAccepted(joined);
   Expect(TextOf(*joined.loop, FieldNode(*joined.loop, "Type something")) ==
          "HelXlo");
-  // jscpd:ignore-end
   Expect(TextOf(*joined.loop, FieldNode(*joined.loop, "Digits only")) == "1");
   Expect(TextNode(*joined.loop, "You typed: HelXlo") != 0);
 }
@@ -746,13 +743,7 @@ void TestTwentyLettersAndTwoLeftsWithinOneFrameIntervalKeepTheirOrder() {
     const solibre::display::RectF box =
         BoxOf(DemoLayout(joined, {560, 640}),
               FieldNode(*joined.loop, "Type something"));
-    Expect(stage.Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
-    Expect(stage.Core()
-               .OnCore(At(worker_if::PointerKind::kPress, box))
-               .has_value());
-    Expect(stage.Core()
-               .OnCore(At(worker_if::PointerKind::kRelease, box))
-               .has_value());
+    FocusAndClick(stage, box);
     for (char letter = 'a'; letter < 'a' + 20; ++letter) {
       Type(stage, static_cast<std::uint32_t>(letter), std::string(1, letter));
     }
@@ -760,8 +751,7 @@ void TestTwentyLettersAndTwoLeftsWithinOneFrameIntervalKeepTheirOrder() {
     Type(stage, kLeftKey, "");
     Type(stage, 0x78, "x");
   });
-  Expect(joined.Run() == 1);
-  Expect(joined.loop->Rejected().empty());
+  RunAccepted(joined);
   Expect(TextOf(*joined.loop, FieldNode(*joined.loop, "Type something")) ==
          "abcdefghijklmnopqrxst");
 }
