@@ -8,11 +8,13 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
 #include "../fake_platform.h"
+#include "core/ports.h"
 #include "harness.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/application.h"
@@ -52,6 +54,25 @@ void TestAnApplicationWithNoDisplayIsNotConnected() {
   application.Quit(3);
   application.Post([] {});
   application.After(milliseconds{5}, [] {});
+}
+
+// Covers: toolkit-demo R57: why `Run` gave 1 is the app's to read and say.
+void TestRunsFailureIsTheCauseTheConnectionEndedWith() {
+  Harness harness;
+  Expect(harness.App().LastFailure().empty());
+  solibre::toolkit::detail::Received ended;
+  ended.ended = true;
+  ended.failure = "cannot receive: errno 104";
+  harness.Platform().script.push_back(std::move(ended));
+
+  Expect(harness.App().Run() == 1);
+
+  Expect(harness.App().LastFailure() == "cannot receive: errno 104");
+}
+
+void TestAnApplicationThatIsNotConnectedHasNoFailure() {
+  const Application application;
+  Expect(application.LastFailure().empty());
 }
 
 void TestASecondConnectIsRefusedAndSendsNothing() {
@@ -240,6 +261,8 @@ void TestANewSessionCreatesTheWindowAgainAtItsLatestSize() {
 
 int main() {
   TestAnApplicationWithNoDisplayIsNotConnected();
+  TestRunsFailureIsTheCauseTheConnectionEndedWith();
+  TestAnApplicationThatIsNotConnectedHasNoFailure();
   TestASecondConnectIsRefusedAndSendsNothing();
   TestAWindowIsCreatedWithItsRootInOneTransaction();
   TestEachCallThatBreaksARuleGivesItsErrorAndSendsNothing();

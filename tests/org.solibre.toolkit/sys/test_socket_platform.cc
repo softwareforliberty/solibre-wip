@@ -188,6 +188,8 @@ void TestAClosedConnectionHasEnded() {
   const Received received = platform.Wait(std::nullopt);
   Expect(received.ended);
   Expect(received.messages.empty());
+  // The worker closing its end is an end, not a failure.
+  Expect(received.failure.empty());
 }
 
 void TestMessagesSentBeforeTheCloseAreStillRead() {
@@ -211,6 +213,7 @@ void TestAPacketThatIsNoMessageEndsTheConnection() {
   const Received received = platform.Wait(std::nullopt);
   Expect(received.ended);
   Expect(received.messages.empty());
+  Expect(received.failure.starts_with("bad message: "));
 }
 
 void TestThePlatformOwnsItsPartsAndSendsOverItsSocket() {

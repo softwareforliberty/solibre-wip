@@ -9,7 +9,7 @@ Include `<solibre/toolkit/toolkit.h>` for all of them.
 
 | Class | Calls |
 | --- | --- |
-| `Application` | `Connect()`; `Run()`; `Quit(code)`; `Post(function)`; `After(delay, function)`; `CreateWindow(title, size, minimum, resizable)` |
+| `Application` | `Connect()`; `Run()`; `LastFailure()`; `Quit(code)`; `Post(function)`; `After(delay, function)`; `CreateWindow(title, size, minimum, resizable)` |
 | `Window` | `SetContent`; `Close`; `OnClose(→ bool)`; `OnResized(size)` |
 | `Widget` (every widget) | `SetPosition`, `SetWidth`, `SetHeight`, `SetMinSize`, `SetMaxSize`, `SetGrow`, `SetShrink`, `SetAlignSelf`; `SetOpacity`; `SetOffset`; `SetTransition`; `Animate`; `StopAnimation`; `SetLabel` |
 | `Column`, `Row`, `Box` (`Container`) | `Add`, `Insert`, `Remove`, `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |

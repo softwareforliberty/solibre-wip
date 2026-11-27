@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -71,6 +72,9 @@ struct Received {
   std::vector<display::protocol::app::FromWorker> messages;
   /// Whether the connection has ended or failed.
   bool ended = false;
+  /// Why it failed, in a line with no newline; empty when it ended in order
+  /// or has not ended.
+  std::string failure;
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -89,6 +93,9 @@ class Transport {
   /// while the connection is full. False once the connection has failed.
   [[nodiscard]] virtual bool Send(const Message &message,
                                   const SealedPixels *pixels) = 0;
+  /// Why the last `Send` that gave false failed, in a line with no newline;
+  /// empty before any has.
+  [[nodiscard]] virtual std::string Failure() const { return {}; }
 };
 
 /// The steady clock.

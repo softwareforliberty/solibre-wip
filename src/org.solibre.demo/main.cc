@@ -3,6 +3,7 @@
 // identity it was started with: the process helper starts it as `app` (R6).
 #include <chrono>
 #include <cstdio>
+#include <string>
 #include <thread>
 
 #include <solibre/toolkit/application.h>
@@ -22,5 +23,12 @@ int main() {
     std::fputs("demo: cannot make the window\n", stderr);
     return 1;
   }
-  return application.Run();
+  const int status = application.Run();
+  if (status != 0) {
+    const std::string failure = application.LastFailure();
+    if (!failure.empty()) {
+      std::fputs(("demo: " + failure + "\n").c_str(), stderr);
+    }
+  }
+  return status;
 }

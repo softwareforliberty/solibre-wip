@@ -123,6 +123,7 @@ void TestAMessageTheEncoderRefusesIsNotSent() {
 
   Expect(!transport.Send(Message{text}, nullptr));
   Expect(!NextFromApp(ends.worker_end.Get()).has_value());
+  Expect(transport.Failure().starts_with("cannot encode a message: "));
 }
 
 void TestAConnectionThatHasGoneFailsTheSend() {
@@ -130,7 +131,9 @@ void TestAConnectionThatHasGoneFailsTheSend() {
   SocketTransport transport(ends.app_end.Get());
   ends.worker_end.Reset();
 
+  Expect(transport.Failure().empty());
   Expect(!transport.Send(Message{app::Pong{1}}, nullptr));
+  Expect(transport.Failure().starts_with("cannot send: errno "));
 }
 
 void TestAFullSocketMakesTheSenderWaitUntilTheWorkerReads() {

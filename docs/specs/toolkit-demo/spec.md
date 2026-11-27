@@ -478,7 +478,10 @@ desktop and later GUI tasks, and the developer through `make run` and
   changes nothing, so the toolkit never sends what the worker rejects.
 - **R57:** `Run` returns 0 once the last window is closed by the app or by
   its close button, 1 when the connection fails or ends, and the code
-  `Quit` gives.
+  `Quit` gives. When it gave 1 because the connection failed, the toolkit
+  keeps the cause, and `Application::LastFailure()` gives it as a line to
+  print (empty when the connection ended in order). The library never
+  prints; the demo does, as `demo: <cause>`.
 
 ### Demo
 
@@ -881,6 +884,9 @@ pinned at the releases the table names. Each links only musl.
 | core | `display-core: app of worker <pid> is not responding` | R48 |
 | core | `display-core: app of worker <pid> is responding` | the mark goes |
 | core | `display-core: cannot start the demo: <strerror>` | carries on |
+| demo | `demo: cannot connect to the display` | exit 1 |
+| demo | `demo: cannot make the window` | exit 1 |
+| demo | `demo: <cause>` (`LastFailure`: `cannot receive: errno <n>`, `bad message: <problem>`, `cannot send: errno <n>`, `cannot encode a message: <problem>`) | exit 1, after `Run` |
 
 ### Component docs
 
@@ -1131,3 +1137,4 @@ None.
 | 2026-11-27 | R17, R28, R36, R54, Toolkit API, Default looks, Smoke test | R17 says what `wrap` `none` does; R28 says a key does not restart the blink; R36 says a repeat goes to the window that had the keyboard and the card's keys do not repeat; R54's replay is split into transactions of at most 4,096 changes; `List.SetRowCount` drops the rows past the count; a window's content fills it; the smoke test's regions and the `demo frozen` order are those the script uses | rebuild-1 review: spec-reviewer 1 to 5, bug-reviewer 5 and 6. Unattended decisions: R36 is amended to the core's behaviour (not chosen: repeating the card's keys); the replay is split (not chosen: refusing joins past a replay budget, which would limit a window the toolkit could otherwise hold); `SetRowCount` drops rows (not chosen: refusing the count, which leaves a list that cannot shrink). |
 | 2026-11-27 | Smoke test | `demo frozen`'s `frozen-marked` is taken last, after `frozen-scrolled`, while the demo is stopped; the section says which region each reference compares | rebuild-2 review: spec-reviewer 4 and 6 |
 | 2026-11-27 | R52 | A turn holding more than a transaction's 4,096 changes (removals can't be refused) is sent as several transactions | rebuild-2 review: bug-reviewer 2. Unattended decision: split, as the replay is (not chosen: a reserve of room the removals may use, which would limit what an app may build) |
+| 2026-11-27 | R57, Messages | `Application::LastFailure()` gives why `Run` gave 1; the Messages table lists the demo's lines | review round 1: architecture-reviewer 1, spec-reviewer 10 |

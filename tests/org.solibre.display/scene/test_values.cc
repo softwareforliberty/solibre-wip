@@ -164,6 +164,23 @@ void TestEveryNumberAParserGivesIsFinite() {
   }
 }
 
+// Covers: toolkit-demo R56: the app's text in a problem names the bytes a
+// terminal could take for commands, and does not hold them.
+void TestAProblemEscapesTheAppsControlBytes() {
+  const auto newline = ParseDecimal("x\ndisplay-core: forged");
+  Expect(!newline.has_value());
+  Expect(newline.error() == "'x\\x0adisplay-core: forged' is not a decimal");
+  const auto escape = ParseDecimal("\x1b]0;t\x7f");
+  Expect(escape.error() == "'\\x1b]0;t\\x7f' is not a decimal");
+  // A C1 control is two bytes in UTF-8.
+  const auto c1 = ParseDecimal(
+      "a\xc2\x9b"
+      "b");
+  Expect(c1.error() == "'a\\xc2\\x9bb' is not a decimal");
+  // Printable text, UTF-8 included, is as it was.
+  Expect(ParseDecimal("\xc3\xa9").error() == "'\xc3\xa9' is not a decimal");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -181,5 +198,6 @@ int main() {
   TestAnAnimatedOpacityIsADecimalFrom0To255();
   TestAnAnimatedOffsetIsTwoOffsetsWithOneSpace();
   TestEveryNumberAParserGivesIsFinite();
+  TestAProblemEscapesTheAppsControlBytes();
   return check_status();
 }

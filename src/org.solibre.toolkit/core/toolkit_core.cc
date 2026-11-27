@@ -8,6 +8,7 @@
 #include <iterator>
 #include <optional>
 #include <set>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -75,11 +76,18 @@ void ToolkitCore::Quit(int code) {
   }
 }
 
+void ToolkitCore::Fail(const std::string &cause) {
+  if (failure_.empty()) {
+    failure_ = cause;
+  }
+  Quit(kConnectionFailed);
+}
+
 bool ToolkitCore::Send(const Outbound &outbound) {
   if (platform_->Out().Send(outbound.message, outbound.pixels.get())) {
     return true;
   }
-  Quit(kConnectionFailed);
+  Fail(platform_->Out().Failure());
   return false;
 }
 
@@ -136,7 +144,7 @@ void ToolkitCore::OnSession(const app::Session &session) {
 void ToolkitCore::Handle(const app::FromWorker &message) {
   if (const auto *hello = std::get_if<app::Hello>(&message)) {
     if (!app::Agree(*hello)) {
-      Quit(kConnectionFailed);
+      Fail("the display's version is not one the toolkit speaks");
     }
   } else if (const auto *session = std::get_if<app::Session>(&message)) {
     OnSession(*session);
@@ -197,7 +205,7 @@ void ToolkitCore::DestroyClosed() {
 
 std::optional<int> ToolkitCore::Turn(const Received &received) {
   if (received.ended) {
-    Quit(kConnectionFailed);
+    Fail(received.failure);
   }
   for (const app::FromWorker &message : received.messages) {
     Handle(message);

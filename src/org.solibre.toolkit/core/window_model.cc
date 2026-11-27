@@ -28,9 +28,6 @@ namespace app = display::protocol::app;
 namespace scene = display::scene;
 using Result = std::expected<void, Error>;
 
-// The longest a window's title is, in bytes (the `app` interface's limit).
-constexpr std::size_t kMaxTitleBytes = 128;
-
 // The messages a node costs when it joins a window: its add and its set.
 constexpr std::size_t kMessagesPerNode = 2;
 
@@ -221,11 +218,11 @@ Result WindowModel::CheckWindow(const WindowSpec &spec, std::size_t windows) {
   if (const auto room = Mapped(scene::CheckWindowCount(windows)); !room) {
     return room;
   }
-  if (spec.title.empty() || spec.title.size() > kMaxTitleBytes) {
+  if (spec.title.empty() || spec.title.size() > app::kCreateWindowTitle.max) {
     return std::unexpected(Error::kOutOfRange);
   }
-  if (spec.size.width > scene::kMaxWindowSide ||
-      spec.size.height > scene::kMaxWindowSide) {
+  if (spec.size.width > app::kCreateWindowWidth.max ||
+      spec.size.height > app::kCreateWindowHeight.max) {
     return std::unexpected(Error::kWindowTooWide);
   }
   return Mapped(scene::CheckWindowMinimum(spec.minimum.width,

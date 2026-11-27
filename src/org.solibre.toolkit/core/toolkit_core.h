@@ -11,6 +11,7 @@
 #include <functional>
 #include <optional>
 #include <set>
+#include <string>
 #include <vector>
 
 #include "dispatch.h"
@@ -72,6 +73,10 @@ class ToolkitCore {
   /// send fails.
   [[nodiscard]] int Run();
 
+  /// Why the connection failed, when it did: the cause the platform gave, in a
+  /// line with no newline. Empty while it has not, and when it ended in order.
+  [[nodiscard]] const std::string &Failure() const { return failure_; }
+
   /// The earliest timer.
   [[nodiscard]] std::optional<TimePoint> NextDeadline() const {
     return timers_.Next();
@@ -83,6 +88,7 @@ class ToolkitCore {
   void RunPosted();
   void RunTimers();
   void Flush();
+  void Fail(const std::string &cause);
   void DestroyClosed();
   [[nodiscard]] bool Send(const Outbound &outbound);
   [[nodiscard]] bool SendAll(const std::vector<Outbound> &messages);
@@ -96,6 +102,7 @@ class ToolkitCore {
   std::set<std::uint32_t> closing_;
   Dispatch dispatch_;
   std::optional<int> status_;
+  std::string failure_;
   std::uint32_t next_window_ = 1;
   // Whether the worker's session has begun, so transactions are sent, and
   // whether any window was ever registered, so that none left ends the loop.

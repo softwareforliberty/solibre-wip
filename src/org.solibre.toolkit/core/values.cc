@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <expected>
 #include <format>
+#include <limits>
 #include <string>
 #include <string_view>
 
@@ -23,20 +24,6 @@ namespace scene = display::scene;
 template <typename T>
 using Result = std::expected<T, Error>;
 
-// The most bytes of a label (the app interface's limit).
-constexpr std::size_t kMaxLabelBytes = 256;
-// The most units a position, size, spacing or radius takes; the border,
-// factor, line, length and repeat ranges are the interface's.
-constexpr int kMaxCoordinate = 8192;
-constexpr int kMaxFactor = 1000;
-constexpr int kMaxBorderWidth = 64;
-constexpr int kMaxMaxLines = 1000;
-constexpr int kMaxMaxLength = 1024;
-constexpr int kMaxRowHeight = 1024;
-constexpr int kMaxRepeat = 1000;
-constexpr int kMaxOpacityValue = 255;
-constexpr int kMaxSpacingUnits = 1000;
-constexpr int kMaxDurationMilliseconds = 10000;
 // The byte that begins a UTF-8 continuation: 10xxxxxx.
 constexpr unsigned char kContinuationMask = 0xC0;
 constexpr unsigned char kContinuation = 0x80;
@@ -46,26 +33,32 @@ struct Range {
   int highest;
 };
 
+// The range of an interface field, as the generated `Bounds` give it.
+constexpr Range RangeOfField(app::Bounds bounds) {
+  return {static_cast<int>(bounds.min), static_cast<int>(bounds.max)};
+}
+
 Range RangeOf(Quantity quantity) {
   switch (quantity) {
     case Quantity::kCoordinate:
-      return {0, kMaxCoordinate};
+      return RangeOfField(app::kItemX);
     case Quantity::kFactor:
-      return {0, kMaxFactor};
+      return RangeOfField(app::kItemGrow);
     case Quantity::kOpacity:
-      return {0, kMaxOpacityValue};
+      // The opacity byte has no range but its type's.
+      return {0, std::numeric_limits<decltype(app::Item::opacity)>::max()};
     case Quantity::kBorderWidth:
-      return {0, kMaxBorderWidth};
+      return RangeOfField(app::kContainerBorderWidth);
     case Quantity::kMaxLines:
-      return {0, kMaxMaxLines};
+      return RangeOfField(app::kSetTextMaxLines);
     case Quantity::kMaxLength:
-      return {1, kMaxMaxLength};
+      return RangeOfField(app::kSetFieldMaxLength);
     case Quantity::kRowHeight:
-      return {1, kMaxRowHeight};
+      return RangeOfField(app::kSetListRowHeight);
     case Quantity::kRowCount:
-      return {0, static_cast<int>(scene::kMaxRows)};
+      return RangeOfField(app::kSetListRows);
     case Quantity::kRepeat:
-      return {0, kMaxRepeat};
+      return RangeOfField(app::kAnimateRepeat);
   }
   return {0, 0};
 }
@@ -111,7 +104,7 @@ Result<std::string> MetricWire(const Metric &metric) {
   if (!metric.role.empty()) {
     return NameWire(metric.role);
   }
-  if (metric.units < 0 || metric.units > kMaxSpacingUnits) {
+  if (metric.units < 0 || metric.units > scene::kMaxSpacing) {
     return std::unexpected(Error::kOutOfRange);
   }
   return Written(metric.units);
@@ -122,7 +115,7 @@ Result<std::string> DurationWire(const Duration &duration) {
     return NameWire(duration.role);
   }
   const auto time = duration.time.count();
-  if (time < 0 || time > kMaxDurationMilliseconds) {
+  if (time < 0 || static_cast<double>(time) > scene::kMaxDurationMs) {
     return std::unexpected(Error::kOutOfRange);
   }
   return Written(static_cast<int>(time));
@@ -171,7 +164,7 @@ Result<std::string> KeyframeWire(Property property, const Keyframe &keyframe) {
 }
 
 std::string LabelFor(std::string_view text) {
-  std::size_t end = std::min(text.size(), kMaxLabelBytes);
+  std::size_t end = std::min<std::size_t>(text.size(), app::kItemLabel.max);
   // A cut that lands inside a code point backs up to the code point's start.
   while (end > 0 && end < text.size() &&
          (static_cast<unsigned char>(text[end]) & kContinuationMask) ==

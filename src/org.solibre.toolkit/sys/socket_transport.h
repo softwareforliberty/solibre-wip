@@ -4,6 +4,8 @@
 #ifndef SOLIBRE_TOOLKIT_SYS_SOCKET_TRANSPORT_H_
 #define SOLIBRE_TOOLKIT_SYS_SOCKET_TRANSPORT_H_
 
+#include <string>
+
 #include "core/ports.h"
 
 namespace solibre::toolkit::detail {
@@ -18,13 +20,15 @@ class SocketTransport final : public Transport {
   /// `pixels` when it is a `set-surface`. While the socket is full the
   /// calling thread waits, so the app's thread is the one that waits and the
   /// worker, which never waits on its app, cannot deadlock with it. False
-  /// when the message cannot be encoded or the connection has failed, with a
-  /// line on standard error saying which.
+  /// when the message cannot be encoded or the connection has failed, and
+  /// `Failure` says which.
   [[nodiscard]] bool Send(const Message &message,
                           const SealedPixels *pixels) override;
+  [[nodiscard]] std::string Failure() const override { return failure_; }
 
  private:
   int socket_;
+  std::string failure_;
 };
 
 }  // namespace solibre::toolkit::detail

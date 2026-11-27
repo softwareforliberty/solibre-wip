@@ -27,10 +27,6 @@ namespace solibre::toolkit::detail {
 class NodeState;
 class WindowModel;
 
-/// The longest a field's text is, in bytes (the `app` interface's limit).
-inline constexpr std::size_t kMaxFieldTextBytes = 1024;
-/// The longest a field's placeholder or a node's label is, in bytes.
-inline constexpr std::size_t kMaxLabelBytes = 256;
 /// The height a list's rows have until the app says another.
 inline constexpr std::int32_t kDefaultRowHeight = 28;
 /// The most code points a field holds until the app says fewer.

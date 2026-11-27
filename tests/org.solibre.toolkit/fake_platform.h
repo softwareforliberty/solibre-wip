@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -92,6 +93,9 @@ class FakePlatform final : public detail::Platform {
       sent.push_back(message);
       with_pixels += pixels != nullptr ? 1 : 0;
       return true;
+    }
+    [[nodiscard]] std::string Failure() const override {
+      return fail ? "cannot send: fake" : "";
     }
     std::vector<Message> sent;
     std::size_t with_pixels = 0;

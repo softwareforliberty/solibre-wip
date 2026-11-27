@@ -22,7 +22,6 @@
 
 #include "core/platform.h"
 #include "core/ports.h"
-#include "diagnostics.h"
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "shared/runtime_layout.h"
@@ -55,7 +54,8 @@ void ReadMessages(int socket, Received &received) {
     if (!packet) {
       // Nothing more waits, or the read was interrupted.
       if (packet.error() != EAGAIN && packet.error() != EINTR) {
-        Report("cannot receive: errno " + std::to_string(packet.error()));
+        received.failure =
+            "cannot receive: errno " + std::to_string(packet.error());
         received.ended = true;
       }
       return;
@@ -67,7 +67,7 @@ void ReadMessages(int socket, Received &received) {
     }
     auto message = app::DecodeFromWorker(*std::move(incoming));
     if (!message) {
-      Report("bad message: " + message.error().problem);
+      received.failure = "bad message: " + message.error().problem;
       received.ended = true;
       return;
     }

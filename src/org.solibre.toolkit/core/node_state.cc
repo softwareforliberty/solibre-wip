@@ -53,10 +53,10 @@ std::vector<Node *> PreOrder(Node &root) {
 // A field's text, which holds at most its maximum length of code points and
 // 1,024 bytes, and its placeholder, which holds at most 256 bytes.
 Result CheckFieldRecord(const Properties &next) {
-  if (next.text.size() > kMaxFieldTextBytes) {
+  if (next.text.size() > app::kSetFieldText.max) {
     return std::unexpected(Error::kFieldTextTooLong);
   }
-  if (next.placeholder.size() > kMaxLabelBytes) {
+  if (next.placeholder.size() > app::kSetFieldPlaceholder.max) {
     return std::unexpected(Error::kTextTooLong);
   }
   return Mapped(scene::CheckFieldText(next.text, next.max_length));
@@ -77,7 +77,7 @@ Result CheckItemOf(const Properties &record) {
   if (const auto role = Mapped(scene::CheckRole(item.role)); !role) {
     return role;
   }
-  if (item.label.size() > kMaxLabelBytes) {
+  if (item.label.size() > app::kItemLabel.max) {
     return std::unexpected(Error::kTextTooLong);
   }
   return {};

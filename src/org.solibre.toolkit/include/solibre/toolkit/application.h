@@ -47,6 +47,12 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   /// application is not connected.
   [[nodiscard]] int Run();
 
+  /// Why `Run` gave 1 because the connection failed, in a line to print: what
+  /// could not be read, sent or decoded. Empty before `Run` ends, when the
+  /// connection ended in order, and when the application is not connected.
+  /// The library prints nothing itself.
+  [[nodiscard]] std::string LastFailure() const;
+
   /// Ends `Run` with `code` once the turn in which it was called ends. The
   /// first code stands.
   void Quit(int code);

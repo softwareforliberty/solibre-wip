@@ -114,6 +114,26 @@ def test_the_header_holds_the_constants_enums_and_plain_structs() -> None:
         assert expected in header, expected
 
 
+# Covers: toolkit-demo R56
+def test_each_bounded_field_has_its_range_as_a_constant() -> None:
+    header = render.render_header(interface_of(EVERY))
+
+    for expected in (
+        "struct Bounds {",
+        "inline constexpr Bounds kRectX{-5, 9};",
+        "inline constexpr Bounds kRectS{0, 4};",
+        "inline constexpr Bounds kAllTypesB{0, 9};",
+        "inline constexpr Bounds kAllTypesD{1, 2147483647};",
+        "inline constexpr Bounds kAllTypesH{1, 8};",
+        "inline constexpr Bounds kAllTypesI{0, 3};",
+        "inline constexpr Bounds kAllTypesK{1, 100};",
+    ):
+        assert expected in header, expected
+    # A field whose range is its type's, and one that has no range, have none.
+    for unwanted in ("kRectW", "kAllTypesA", "kAllTypesC", "kAllTypesF", "kAllTypesO"):
+        assert unwanted not in header, unwanted
+
+
 # Covers: scene-workers R4, R5, R7
 def test_the_header_declares_the_codecs() -> None:
     header = render.render_header(interface_of(EVERY))

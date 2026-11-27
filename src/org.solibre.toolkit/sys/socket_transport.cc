@@ -8,7 +8,6 @@
 #include <variant>
 
 #include "core/ports.h"
-#include "diagnostics.h"
 #include "protocol/app.h"
 #include "shared/transport.h"
 
@@ -46,7 +45,7 @@ void WaitWritable(int socket) {
 bool SocketTransport::Send(const Message &message, const SealedPixels *pixels) {
   const auto packet = Encoded(message, pixels);
   if (!packet) {
-    Report("cannot encode a message: " + packet.error().problem);
+    failure_ = "cannot encode a message: " + packet.error().problem;
     return false;
   }
   while (true) {
@@ -55,7 +54,7 @@ bool SocketTransport::Send(const Message &message, const SealedPixels *pixels) {
       return true;
     }
     if (sent.error() != EAGAIN && sent.error() != EINTR) {
-      Report("cannot send: errno " + std::to_string(sent.error()));
+      failure_ = "cannot send: errno " + std::to_string(sent.error());
       return false;
     }
     WaitWritable(socket_);

@@ -259,6 +259,28 @@ void TestAnEndedConnectionEndsTheLoopWithOne() {
   ended.ended = true;
 
   Expect(loop.core.Turn(ended) == 1);
+  Expect(loop.core.Failure().empty());
+}
+
+// Covers: toolkit-demo R57: the cause of an end is a value for the app to
+// say, never a line the library prints.
+void TestTheCauseOfAConnectionThatFailedIsKeptForTheApp() {
+  Loop loop;
+  solibre::toolkit::detail::Received ended;
+  ended.ended = true;
+  ended.failure = "bad message: x";
+
+  Expect(loop.core.Turn(ended) == 1);
+  Expect(loop.core.Failure() == "bad message: x");
+}
+
+void TestTheCauseOfASendThatFailedIsKept() {
+  Loop loop;
+  const Win win(loop.core);
+  loop.platform.FailSends();
+
+  Expect(loop.Connect() == 1);
+  Expect(loop.core.Failure() == "cannot send: fake");
 }
 
 void TestASendThatFailsEndsTheLoopWithOne() {
@@ -604,6 +626,8 @@ int main() {
   TestNoWindowEverMadeDoesNotEndTheLoop();
   TestQuitEndsTheLoopWithItsCodeAndTheFirstCodeWins();
   TestAnEndedConnectionEndsTheLoopWithOne();
+  TestTheCauseOfAConnectionThatFailedIsKeptForTheApp();
+  TestTheCauseOfASendThatFailedIsKept();
   TestASendThatFailsEndsTheLoopWithOne();
   TestAPongIsSentInItsPlaceAfterTheCallbacksBeforeItsPing();
   TestAPongDoesNotWaitForTheTurnsTransaction();

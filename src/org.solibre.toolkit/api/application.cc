@@ -78,6 +78,10 @@ int Application::Run() {
   return impl_->core ? impl_->core->Run() : kNotConnectedStatus;
 }
 
+std::string Application::LastFailure() const {
+  return impl_->core ? impl_->core->Failure() : std::string();
+}
+
 void Application::Quit(int code) {
   if (impl_->core) {
     impl_->core->Quit(code);

@@ -21,9 +21,56 @@ std::unexpected<std::string> Problem(std::string text) {
   return std::unexpected(std::move(text));
 }
 
+// The bytes of a console control: below the space, DEL, and a C1 control,
+// which UTF-8 holds as 0xC2 then a byte from 0x80 to 0x9F.
+constexpr unsigned char kSpace = 0x20;
+constexpr unsigned char kDelete = 0x7F;
+constexpr unsigned char kC1Lead = 0xC2;
+constexpr unsigned char kC1Mask = 0xE0;
+constexpr unsigned char kC1Bits = 0x80;
+constexpr unsigned kNibbleBits = 4;
+constexpr unsigned kNibbleMask = 0xF;
+
+// Whether the bytes at `at` are a C1 control.
+bool IsC1At(std::string_view text, std::size_t at) {
+  return static_cast<unsigned char>(text[at]) == kC1Lead &&
+         at + 1 < text.size() &&
+         (static_cast<unsigned char>(text[at + 1]) & kC1Mask) == kC1Bits;
+}
+
+// The app's text as the text of a problem: each byte of a control as `\x` and
+// two hex digits, so that a console never takes it for commands or for a line
+// of another program.
+std::string Printable(std::string_view text) {
+  constexpr std::string_view kDigits = "0123456789abcdef";
+  std::string out;
+  std::size_t kept = 0;
+  const auto escape = [&](std::size_t from, std::size_t count) {
+    out.append(text.substr(kept, from - kept));
+    for (std::size_t at = from; at < from + count; ++at) {
+      const auto byte = static_cast<unsigned char>(text[at]);
+      out += "\\x";
+      out += kDigits[byte >> kNibbleBits];
+      out += kDigits[byte & kNibbleMask];
+    }
+    kept = from + count;
+  };
+  for (std::size_t at = 0; at < text.size(); ++at) {
+    const auto byte = static_cast<unsigned char>(text[at]);
+    if (byte < kSpace || byte == kDelete) {
+      escape(at, 1);
+    } else if (IsC1At(text, at)) {
+      escape(at, 2);
+      ++at;
+    }
+  }
+  out.append(text.substr(kept));
+  return out;
+}
+
 // A number as the text of a problem: its text, quoted.
 std::string Quoted(std::string_view text) {
-  return "'" + std::string(text) + "'";
+  return "'" + Printable(text) + "'";
 }
 
 bool IsDigit(char c) { return c >= '0' && c <= '9'; }
@@ -100,7 +147,6 @@ std::expected<Quantity, std::string> ParseQuantity(std::string_view text,
 }
 
 constexpr int kHexLetterBase = 10;  // `a` is ten.
-constexpr unsigned kNibbleBits = 4;
 
 // The value of one hexadecimal digit, or nothing.
 std::optional<std::uint8_t> HexValue(char c) {
