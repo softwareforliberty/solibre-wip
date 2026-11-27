@@ -246,14 +246,21 @@ void TestAFingerEventEndsAnEaseWhereItIs() {
 
 // ----- The glide.
 
-// Covers: toolkit-demo R39
-void TestAFingerLiftedAtOrAbove100UnitsPerSecondGlidesOn() {
-  Scroller scroller = Over(100, 4000);
+// A scroller over `content` units, which a finger moved 3 units at a time five
+// times, 20 ms apart, and lifted at 100 ms: 15 units in its last 100 ms.
+Scroller Flicked(double content) {
+  Scroller scroller = Over(100, content);
   for (int i = 0; i < 5; ++i) {
     Finger(scroller, 3, 10 + 20 * i);
   }
-  // 15 units over its last 100 ms is 150 units per second.
   scroller.OnScroll(Source::kFinger, 0, true, Ms(100));
+  return scroller;
+}
+
+// Covers: toolkit-demo R39
+void TestAFingerLiftedAtOrAbove100UnitsPerSecondGlidesOn() {
+  // 15 units over its last 100 ms is 150 units per second.
+  const Scroller scroller = Flicked(4000);
   const double start = scroller.Offset(Ms(100));
   Expect(Near(start, 15));
   Expect(scroller.Animating(Ms(100)));
@@ -264,11 +271,7 @@ void TestAFingerLiftedAtOrAbove100UnitsPerSecondGlidesOn() {
 }
 
 void TestTheGlideEndsWhenItsSpeedFallsBelow20UnitsPerSecond() {
-  Scroller scroller = Over(100, 4000);
-  for (int i = 0; i < 5; ++i) {
-    Finger(scroller, 3, 10 + 20 * i);
-  }
-  scroller.OnScroll(Source::kFinger, 0, true, Ms(100));
+  const Scroller scroller = Flicked(4000);
   // From 150 units per second to 20 takes about 1,006 ms and 65 units.
   const double end = scroller.Offset(Ms(100 + 5000));
   Expect(Near(end, 15 + (150 - 20) / (1000 * -std::log(0.998)), 0.01));
@@ -280,11 +283,7 @@ void TestTheGlideEndsWhenItsSpeedFallsBelow20UnitsPerSecond() {
 }
 
 void TestTheGlideEndsAtAnEndOfTheContent() {
-  Scroller scroller = Over(100, 140);
-  for (int i = 0; i < 5; ++i) {
-    Finger(scroller, 3, 10 + 20 * i);
-  }
-  scroller.OnScroll(Source::kFinger, 0, true, Ms(100));
+  const Scroller scroller = Flicked(140);
   Expect(scroller.Animating(Ms(120)));
   Expect(Near(scroller.Offset(Ms(5000)), 40, 0.0001));
   Expect(scroller.Offset(Ms(120)) <= 40);
@@ -356,11 +355,7 @@ void TestAFingerLiftedAtAnEndOfTheContentDoesNotGlide() {
 }
 
 void TestAnyScrollEventStopsTheGlide() {
-  Scroller scroller = Over(100, 4000);
-  for (int i = 0; i < 5; ++i) {
-    Finger(scroller, 3, 10 + 20 * i);
-  }
-  scroller.OnScroll(Source::kFinger, 0, true, Ms(100));
+  Scroller scroller = Flicked(4000);
   const double at_200 = scroller.Offset(Ms(200));
   Finger(scroller, 2, 200);
   Expect(Near(scroller.Offset(Ms(200)), at_200 + 2));
@@ -377,11 +372,7 @@ void TestAnyScrollEventStopsTheGlide() {
 }
 
 void TestAPressStopsTheGlideWhereItIs() {
-  Scroller scroller = Over(100, 4000);
-  for (int i = 0; i < 5; ++i) {
-    Finger(scroller, 3, 10 + 20 * i);
-  }
-  scroller.OnScroll(Source::kFinger, 0, true, Ms(100));
+  Scroller scroller = Flicked(4000);
   const double at_300 = scroller.Offset(Ms(300));
   scroller.StopGlide(Ms(300));
   Expect(Near(scroller.Offset(Ms(300)), at_300, 0.0001));
@@ -434,11 +425,7 @@ void TestTheIndicatorHoldsFrom800MillisecondsAfterTheLastMove() {
 }
 
 void TestTheIndicatorStaysWhileAGlideMovesAndHoldsAfterItsEnd() {
-  Scroller scroller = Over(100, 140);
-  for (int i = 0; i < 5; ++i) {
-    Finger(scroller, 3, 10 + 20 * i);
-  }
-  scroller.OnScroll(Source::kFinger, 0, true, Ms(100));
+  const Scroller scroller = Flicked(140);
   Expect(scroller.IndicatorOpacity(Ms(150)) == 1);
   // The glide reaches the end of the content after about 200 ms; the
   // indicator holds for 800 ms from there, then fades.
@@ -449,11 +436,7 @@ void TestTheIndicatorStaysWhileAGlideMovesAndHoldsAfterItsEnd() {
 }
 
 void TestTheIndicatorShowsWhileAGlideThatStopsAPressMoved() {
-  Scroller scroller = Over(100, 4000);
-  for (int i = 0; i < 5; ++i) {
-    Finger(scroller, 3, 10 + 20 * i);
-  }
-  scroller.OnScroll(Source::kFinger, 0, true, Ms(100));
+  Scroller scroller = Flicked(4000);
   scroller.StopGlide(Ms(300));
   Expect(scroller.IndicatorOpacity(Ms(300)) == 1);
   Expect(scroller.IndicatorOpacity(Ms(300 + 799)) == 1);
@@ -772,11 +755,7 @@ void TestAnEaseCarriesOnWithinANewRange() {
 }
 
 void TestAGlideCarriesOnWithinANewRange() {
-  Scroller scroller = Over(100, 4000);
-  for (int i = 0; i < 5; ++i) {
-    Finger(scroller, 3, 10 + 20 * i);
-  }
-  scroller.OnScroll(Source::kFinger, 0, true, Ms(100));
+  Scroller scroller = Flicked(4000);
   scroller.SetExtent(100, 130, Ms(200));
   Expect(scroller.Offset(Ms(200)) <= 30);
   Expect(Near(scroller.Offset(Ms(5000)), 30, 0.0001));

@@ -21,6 +21,7 @@ setup() {
 #!/bin/sh
 echo "$*" >>"${DOCKER_LOG}"
 case "$*" in
+  info*) printf '%s\n' "${NCPU:-8}" ;;
   *_print-test-programs*)
     [ -z "${LIST_FAILS:-}" ] || exit 1
     printf '%s\n' "${LISTING:-}" ;;
@@ -467,6 +468,25 @@ mull_program() {
 }
 
 # Covers: scene-workers Q1
+# Covers: gate-speed R14
+@test "a Mull runner's container has a process limit and at most four processors" {
+  export LISTING=$'core/test_a src/a.c'
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 0 ]]
+  run grep -e '--pids-limit' "${DOCKER_LOG}"
+  [[ "${output}" == *" --pids-limit 1024 --cpus 4 "* ]]
+  # Only the runner's container is limited, not the scoring.
+  [[ "$(grep -c -e '--pids-limit' "${DOCKER_LOG}")" -eq 1 ]]
+}
+
+@test "a Mull runner gets no more processors than the engine has" {
+  export LISTING=$'core/test_a src/a.c'
+  export NCPU=2
+  audit_function c_mutation_tests
+  run grep -e '--pids-limit' "${DOCKER_LOG}"
+  [[ "${output}" == *" --cpus 2 "* ]]
+}
+
 @test "the runner is the container's first process, so no mutant can end it" {
   # A mutant of the helper's sweep ends every process it can reach in the
   # container; the first process of a container ignores a signal from inside.

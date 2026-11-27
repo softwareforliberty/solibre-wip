@@ -26,6 +26,7 @@ namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::AlignSelf;
 using solibre::toolkit::Animation;
+// jscpd:ignore-start (each file names the symbols it uses)
 using solibre::toolkit::Box;
 using solibre::toolkit::Duration;
 using solibre::toolkit::Easing;
@@ -33,6 +34,7 @@ using solibre::toolkit::Error;
 using solibre::toolkit::Keyframe;
 using solibre::toolkit::Length;
 using solibre::toolkit::Offset;
+// jscpd:ignore-end
 using solibre::toolkit::Property;
 using solibre::toolkit::Size;
 using solibre::toolkit::testing::Harness;

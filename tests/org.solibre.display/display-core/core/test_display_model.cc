@@ -762,6 +762,7 @@ void TestTheCursorIsTheIBeamOverAWindowThatAskedForTheTextShape() {
 // are those its worker gave.
 void TestAWindowTakesItsMinimumAndResizableFromItsWorker() {
   Rig rig;
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   static_cast<void>(rig.ConnectResizable());
   const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
   CHECK(window != nullptr);
@@ -769,6 +770,7 @@ void TestAWindowTakesItsMinimumAndResizableFromItsWorker() {
     return;
   }
   CHECK(window->min_width == 100);
+  // jscpd:ignore-end
   CHECK(window->min_height == 80);
   CHECK(window->resizable);
 }
@@ -955,6 +957,7 @@ void TestAWindowCreatedAgainAtAnotherSizeKeepsTheShownSizeAndIsToldToResize() {
   Rig rig;
   const WorkerId id = rig.ConnectResizable();
   const WorkerId next = rig.Crash(id, 100);
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   rig.model.OnWorker(next, worker::Window{1, "again", 150, 90, 100, 80, true},
                      200);
   const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
@@ -963,6 +966,7 @@ void TestAWindowCreatedAgainAtAnotherSizeKeepsTheShownSizeAndIsToldToResize() {
     return;
   }
   CHECK(window->content.width == 200);
+  // jscpd:ignore-end
   CHECK(window->content.height == 100);
   CHECK(window->title == "again");
   const auto resizes = rig.output.To<worker::Resize>(next);
@@ -1258,6 +1262,7 @@ void TestAFocusChangeDamagesTheTitleBarOfTheWindowThatLostIt() {
   CHECK(frame.clip.Covers({40, 44, 200, 28}));
 }
 
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestAKeyGoesOnlyToTheFocusedWindowsWorker() {
   Rig rig;
   const WorkerId first = rig.Connect(5);
@@ -1265,6 +1270,7 @@ void TestAKeyGoesOnlyToTheFocusedWindowsWorker() {
   rig.Open(first, 1);
   rig.Open(second, 1);
   rig.model.OnInput(KeyPress{"a", 0x61}, 10);
+  // jscpd:ignore-end
   CHECK(rig.output.To<worker::Key>(first).empty());
   CHECK(rig.output.To<worker::Key>(second).size() == 1);
   CHECK(rig.output.To<worker::Key>(second).at(0).text == "a");
@@ -1298,12 +1304,14 @@ void TestARepeatingKeyHeldFiveHundredMillisecondsIsSentAgainEveryThirtyThree() {
 }
 
 // Covers: toolkit-demo R36: the next repeat is due 33 ms after the one before.
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestTheNextRepeatIsDueThirtyThreeMillisecondsAfter() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
   rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
   rig.model.OnTime(1500);
   CHECK(rig.model.NextDeadline() == std::optional<std::int64_t>(1533));
+  // jscpd:ignore-end
   rig.model.OnTime(1533);
   CHECK(rig.output.To<worker::Key>(id).size() == 3);
 }
@@ -2195,12 +2203,14 @@ void TestAWorkerWithNoPidYetIsNotHeld() {
   CHECK(rig.model.HeldProcesses().workers.empty());
 }
 
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestATestClientThatFailedToStartIsNotHeld() {
   Rig rig;
   rig.model.SetStartup(Clients({"One"}));
   rig.model.OnTime(0);
   rig.model.OnProcessReply(
       StartsApp{0}, processes::Reply{processes::ReplyStatus::kError, 13}, 0);
+  // jscpd:ignore-end
   CHECK(rig.model.HeldProcesses().apps.empty());
 }
 

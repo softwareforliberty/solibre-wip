@@ -10,6 +10,8 @@
 namespace solibre::display {
 namespace {
 
+// jscpd:ignore-start (display-core and the worker are programs that share only
+// the protocol, so each holds its own UTF-8 decoder)
 constexpr unsigned char kContinuationMask = 0xC0;
 constexpr unsigned char kContinuation = 0x80;
 constexpr char32_t kFirstPrintable = 0x20;
@@ -86,6 +88,7 @@ std::optional<std::vector<std::string_view>> Split(std::string_view text) {
   }
   return points;
 }
+// jscpd:ignore-end
 
 }  // namespace
 

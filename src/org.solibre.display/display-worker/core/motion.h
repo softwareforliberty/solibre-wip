@@ -129,6 +129,13 @@ class Animator {
 
   [[nodiscard]] const Motion *Find(NodeId node,
                                    protocol::app::Property property) const;
+  /// A motion that is running at `now`, and how far along its easing it is.
+  struct Playing {
+    const Motion *motion;
+    double eased;
+  };
+  [[nodiscard]] std::optional<Playing> RunningAt(
+      NodeId node, protocol::app::Property property, std::int64_t now) const;
   void StartTransition(const Node &node, NodeId id, const OldValue &old,
                        std::int64_t now, const MotionStyle &style,
                        const Layout &layout);

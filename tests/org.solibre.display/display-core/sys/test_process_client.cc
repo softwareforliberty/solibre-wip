@@ -354,12 +354,14 @@ void ExpectTheFirstRequestIsServed(ProcessClient &client) {
 void TestTheStartClaimsWithNothingAndASendAfterItIsAnsweredInTurn(
     const ScratchTree &tree) {
   const Scene scene(tree, Serves());
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   const auto &client = scene.client;
   Expect(client->StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
              .has_value());
   Expect(client->StartApp(StartsApp{2}, AppProgram::kTestClient, "Two")
              .has_value());
   const auto events = Gather(*client, 2);
+  // jscpd:ignore-end
   Expect(events.size() == 2);
   Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(1));
   Expect(ValueAt(events, 1) == std::optional<std::uint32_t>(2));

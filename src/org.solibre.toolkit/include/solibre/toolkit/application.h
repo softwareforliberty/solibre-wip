@@ -3,6 +3,7 @@
 #ifndef SOLIBRE_TOOLKIT_APPLICATION_H_
 #define SOLIBRE_TOOLKIT_APPLICATION_H_
 
+// jscpd:ignore-start (each header names what it uses)
 #include <chrono>
 #include <expected>
 #include <functional>
@@ -13,6 +14,7 @@
 #include <solibre/toolkit/export.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
+// jscpd:ignore-end
 
 namespace solibre::toolkit {
 

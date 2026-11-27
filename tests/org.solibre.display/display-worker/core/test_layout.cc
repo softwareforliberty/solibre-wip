@@ -37,14 +37,17 @@ using solibre::display::ResolveOffset;
 using solibre::display::SceneTrees;
 using solibre::display::SizeD;
 using solibre::display::TextLayouter;
+// jscpd:ignore-start (each file names the symbols it uses)
 using solibre::display::Theme;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::RuleUnicode;
 using solibre::display::testing::SampleTheme;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
+// jscpd:ignore-end
 
 // What a box or button case sets besides its place.
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that each case fills in.
 struct Look {
@@ -53,6 +56,7 @@ struct Look {
   app::Align align = app::Align::kStart;
   std::string gap = "0";
   std::string padding = "0";
+  // jscpd:ignore-end
   int x = 0;
   int y = 0;
   int width = -1;
@@ -615,12 +619,14 @@ void TestAScrollsContentIsAtItsWidthAndItsContentsHeight() {
   Fixture fixture;
   Look scroll = Fixed(100, 50);
   scroll.x = 10;
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   scroll.y = 20;
   scroll.padding = "5";
   fixture.Scroll(1, 0, scroll);
   fixture.Box(2, 1, Column());
   fixture.Region(3, 2, Fixed(10, 40));
   fixture.Region(4, 2, Fixed(10, 40));
+  // jscpd:ignore-end
   const Layout layout = fixture.Laid();
   Expect(Is(layout, 1, {10, 20, 100, 50}));
   // From the scroll's top-left, at its width less padding, as high as it is.

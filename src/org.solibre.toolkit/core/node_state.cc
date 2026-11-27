@@ -138,18 +138,11 @@ void ApplyMotion(std::vector<MotionMessage> &motions,
 }  // namespace
 
 std::size_t TextBytesOf(scene::Kind kind, const Properties &properties) {
-  switch (kind) {
-    case scene::Kind::kText:
-      return properties.text.size();
-    case scene::Kind::kField:
-      return properties.text.size() + properties.placeholder.size();
-    case scene::Kind::kBox:
-    case scene::Kind::kButton:
-    case scene::Kind::kScroll:
-    case scene::Kind::kList:
-    case scene::Kind::kSurface:
-    case scene::Kind::kRegion:
-      break;
+  if (kind == scene::Kind::kText) {
+    return properties.text.size();
+  }
+  if (kind == scene::Kind::kField) {
+    return properties.text.size() + properties.placeholder.size();
   }
   return 0;
 }

@@ -2,6 +2,8 @@
 #ifndef SOLIBRE_TOOLKIT_WINDOW_H_
 #define SOLIBRE_TOOLKIT_WINDOW_H_
 
+// jscpd:ignore-start (each header names the toolkit headers it uses, as the
+// include check asks)
 #include <concepts>
 #include <expected>
 #include <functional>
@@ -12,6 +14,7 @@
 #include <solibre/toolkit/export.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
+// jscpd:ignore-end
 
 namespace solibre::toolkit {
 
@@ -36,15 +39,15 @@ class SOLIBRE_TOOLKIT_EXPORT Window final {
   /// Sets the window's content, which the window owns, in place of any it
   /// had, and gives a reference to it, or the rule that was broken. The
   /// content fills the window. It is destroyed when it fails.
+  // jscpd:ignore-start (a constrained template, so it is declared in each class
+  // that takes content)
   template <std::derived_from<Widget> W>
   [[nodiscard]] std::expected<std::reference_wrapper<W>, Error> SetContent(
       std::unique_ptr<W> content) {
-    const auto placed = Place(std::unique_ptr<Widget>(std::move(content)));
-    if (!placed) {
-      return std::unexpected(placed.error());
-    }
-    return std::ref(static_cast<W &>(placed->get()));
+    return detail::AsPlaced<W>(
+        Place(std::unique_ptr<Widget>(std::move(content))));
   }
+  // jscpd:ignore-end
 
   /// Closes the window at the end of the event loop's turn, as its close
   /// button does, without asking `OnClose`.

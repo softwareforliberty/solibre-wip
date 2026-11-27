@@ -46,6 +46,7 @@ def test_compare_reads_a_ppm_screendump(tmp_path: Path) -> None:
 
 
 # Covers: display-core R44
+# jscpd:ignore-start (cases repeat their setup so each reads alone)
 def test_region_and_only_take_x_y_w_h(tmp_path: Path) -> None:
     changed = bytearray(IMAGE.pixels)
     changed[:3] = b"\xff\xff\xff"
@@ -53,6 +54,7 @@ def test_region_and_only_take_x_y_w_h(tmp_path: Path) -> None:
     reference = write_png(tmp_path / "b.png", IMAGE)
 
     assert cli.main(["compare", shot, reference, "--region", "0,0,1,1"]) == 1
+    # jscpd:ignore-end
     assert cli.main(["compare", shot, reference, "--region", "2,0,1,1"]) == 0
     assert cli.main(["compare", shot, reference, "--only", "0,0,2,2"]) == 1
     assert (

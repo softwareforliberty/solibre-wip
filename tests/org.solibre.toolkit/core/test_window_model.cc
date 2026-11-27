@@ -23,6 +23,7 @@
 #include "solibre/toolkit/types.h"
 
 // The numbers are the spec's limits and ids.
+// jscpd:ignore-start (each file names the symbols it uses)
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
@@ -39,6 +40,7 @@ using solibre::toolkit::detail::WindowModel;
 using solibre::toolkit::detail::WindowSpec;
 using solibre::toolkit::testing::As;
 using solibre::toolkit::testing::CountOf;
+// jscpd:ignore-end
 using solibre::toolkit::testing::FakePixels;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Is;
@@ -295,6 +297,7 @@ void TestAListChildIsAddedAtItsRowWithNoBefore() {
   Expect(row->Row() == 42);
 }
 
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestARemovedNodeSendsOneRemoveForItsSubtree() {
   Window window;
   const Node outer = Add(window.model.Root(), Kind::kBox);
@@ -302,6 +305,7 @@ void TestARemovedNodeSendsOneRemoveForItsSubtree() {
   (void)window.Send();
 
   window.model.Root().Release(*outer);
+  // jscpd:ignore-end
   Expect(outer->Window() == nullptr);
   Expect(inner->Window() == nullptr);
   Expect(outer->Parent() == nullptr);
@@ -716,6 +720,7 @@ void TestARoleMustBeAnAccessibilityRole() {
   Expect(box->Props().item.role == "group");
 }
 
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestAWindowHoldsOnly256KiBOfText() {
   Window window;
   std::vector<Node> texts;
@@ -725,6 +730,7 @@ void TestAWindowHoldsOnly256KiBOfText() {
                ->Edit([](Properties &p) { p.text = std::string(4096, 'x'); })
                .has_value());
   }
+  // jscpd:ignore-end
   Expect(window.model.Counts().text_bytes == std::size_t{64} * 4096);
   Node more = Add(window.model.Root(), Kind::kText);
   Expect(
@@ -778,12 +784,14 @@ void TestANodeBelow32LevelsIsRefused() {
   Window window;
   std::vector<Node> chain;
   NodeState *parent = &window.model.Root();
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   for (int level = 0; level < 32; ++level) {
     chain.push_back(MakeNode(Kind::kBox));
     Expect(parent->Adopt(*chain.back()).has_value());
     parent = chain.back().get();
   }
   Node deeper = MakeNode(Kind::kBox);
+  // jscpd:ignore-end
   Expect(Refused(parent->Adopt(*deeper), Error::kTooDeep));
   Expect(deeper->Window() == nullptr);
 }
@@ -842,6 +850,7 @@ void TestAnEditOfASentNodeCountsAsOneChange() {
   Expect(window.pending.Count() == 1);
 }
 
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestAMotionCountsAsOneChangeEach() {
   Window window;
   const Node box = Add(window.model.Root(), Kind::kBox);
@@ -850,6 +859,7 @@ void TestAMotionCountsAsOneChangeEach() {
   app::SetTransition transition;
   transition.property = app::Property::kFill;
   transition.duration = "100";
+  // jscpd:ignore-end
   Expect(box->AddMotion(transition).has_value());
   Expect(window.pending.Count() == 1);
 }

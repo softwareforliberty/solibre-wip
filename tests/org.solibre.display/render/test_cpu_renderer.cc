@@ -1037,6 +1037,7 @@ void TestTheSceneCasesMatchTheirReferences() {
 // R42's `decorations` case: 512 by 320, a focused window, an unfocused one, an
 // unresponsive one and a focused one whose close button is hovered, each with
 // a stand-in for its content in `window.background`.
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestTheDecorationsCaseMatchesItsReference() {
   const Theme source = ShippedTheme();
   const ResolvedTheme theme = Resolve(source, Variant::kLight);
@@ -1048,6 +1049,7 @@ void TestTheDecorationsCaseMatchesItsReference() {
   }
   DrawList list;
   list.emplace_back(FillRect{{0, 0, 512, 320},
+                             // jscpd:ignore-end
                              theme.At(ColourRole::kDesktopBackground),
                              std::nullopt});
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)

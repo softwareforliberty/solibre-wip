@@ -169,12 +169,14 @@ class FakeWorkerOutput final : public WorkerOutput {
                         std::to_string(window->min_height) + " resizable"
                   : "");
     }
+    // jscpd:ignore-start (cases repeat their setup so each reads alone)
     if (const auto *resized = std::get_if<worker::Resized>(&message)) {
       return "resized " + std::to_string(resized->window) + " " +
              std::to_string(resized->width) + "x" +
              std::to_string(resized->height);
     }
     if (const auto *gone = std::get_if<worker::WindowGone>(&message)) {
+      // jscpd:ignore-end
       return "window-gone " + std::to_string(gone->window);
     }
     if (const auto *frame = std::get_if<worker::Frame>(&message)) {

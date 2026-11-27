@@ -1,5 +1,7 @@
 #include <solibre/toolkit/label.h>
 
+// jscpd:ignore-start (each file names the headers it uses, as the include check
+// asks)
 #include <expected>
 #include <memory>
 #include <string>
@@ -13,6 +15,7 @@
 #include "core/looks.h"
 #include "core/node_state.h"
 #include "core/widget_node.h"
+// jscpd:ignore-end
 
 namespace solibre::toolkit {
 

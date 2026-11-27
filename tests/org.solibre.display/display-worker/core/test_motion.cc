@@ -191,6 +191,7 @@ void TestColoursMixChannelByChannelAlphaIncluded() {
   Expect(Mix(0.0, 255.0, 0.5) == 127.5);
 }
 
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestAChangeWithATransitionMovesFromWhatWasShown() {
   Rig rig;
   rig.Box(1, "#ff0000", 255);
@@ -198,6 +199,7 @@ void TestAChangeWithATransitionMovesFromWhatWasShown() {
   rig.Commit(kStart);
   rig.Box(1, "#0000ff", 255);
   rig.Commit(kStart + 10 * kMs);
+  // jscpd:ignore-end
   Expect(rig.Motion().Running(kStart + 10 * kMs));
   // The old colour at the commit, the middle halfway and the end after.
   Expect(rig.Fill(kStart + 10 * kMs, kBlue) == kRed);

@@ -297,6 +297,7 @@ class PongWatcher final : public solibre::toolkit::detail::NodeEvents {
  public:
   explicit PongWatcher(const FakePlatform &platform) : platform_(&platform) {}
   void Region(app::RegionKind /*event*/) override {
+    // jscpd:ignore-start (cases repeat their setup so each reads alone)
     pongs_before.push_back(platform_->Count<app::Pong>());
   }
   std::optional<std::string> Edited(const std::string & /*text*/) override {
@@ -305,6 +306,7 @@ class PongWatcher final : public solibre::toolkit::detail::NodeEvents {
   void Submitted() override {}
   void RowsWanted(
       const solibre::toolkit::detail::RowsChange & /*change*/) override {}
+  // jscpd:ignore-end
 
   // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
   std::vector<std::size_t> pongs_before;
@@ -428,6 +430,7 @@ void TestANewSessionReplaysEveryWindowInOneTransaction() {
   field->Accept("typed", 7);
   Expect(!loop.core.Turn(Messages({app::Resized{first.model.Id(), 640, 480}}))
               .has_value());
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   loop.platform.ClearSent();
 
   Expect(!loop.core
@@ -435,6 +438,7 @@ void TestANewSessionReplaysEveryWindowInOneTransaction() {
                               app::Session{1}}))
               .has_value());
   Expect(Trace(loop.platform) ==
+         // jscpd:ignore-end
          "hello join create-window set-box node-add set-field create-window "
          "set-box commit");
   Expect(std::get<app::Join>(loop.platform.Sent().at(1)).session == 1);
@@ -468,6 +472,8 @@ void TestAReplayOfMoreThanOneTransactionHoldsIsSentInSeveral() {
 
   Expect(!loop.core
               .Turn(Messages({app::Hello{app::kMinVersion, app::kMaxVersion},
+                              // jscpd:ignore-start (cases repeat their setup so
+                              // each reads alone)
                               app::Session{1}}))
               .has_value());
   Expect(loop.platform.Count<app::Commit>() >= 2);
@@ -476,6 +482,7 @@ void TestAReplayOfMoreThanOneTransactionHoldsIsSentInSeveral() {
     if (std::holds_alternative<app::Commit>(message)) {
       changes = 0;
     } else if (!std::holds_alternative<app::Hello>(message) &&
+               // jscpd:ignore-end
                !std::holds_alternative<app::Join>(message)) {
       ++changes;
       Expect(changes <= scene::kMaxChanges);

@@ -237,9 +237,19 @@ dev() {
   docker run --rm --name "$(run_name)" -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
 }
 
+# Prints the processors a Mull container may use: four, or all the engine has
+# when that is fewer.
+mull_cpus() {
+  local engine
+  engine="$(docker info --format '{{.NCPU}}' 2>/dev/null)" || engine=""
+  [[ "${engine}" =~ ^[0-9]+$ ]] || engine=4
+  printf '%d\n' $((engine < 4 ? engine : 4))
+}
+
 # Runs a command in the build image, offline, with the repository at /os.
 # Leading flags: --read-only mounts the repository read-only and drops every
-# Linux capability the mutated code does not need, and --obj-volume
+# Linux capability the mutated code does not need, --limited (after it) gives
+# the container a process limit and at most four processors, and --obj-volume
 # adds the volume of intermediate build files at /os/build/obj, the only place
 # such a container may write in the repository's tree, and the vendor volumes.
 dev_offline() {
@@ -249,6 +259,12 @@ dev_offline() {
       --read-only)
         mount=":ro"
         limits=(--cap-drop ALL ${KEPT_CAPS[@]+"${KEPT_CAPS[@]}"} --security-opt no-new-privileges)
+        ;;
+      --limited)
+        # A mutant that forks without end must not take the engine's VM: the
+        # container gets a process limit and no more than four processors
+        # (or the engine's, if it has fewer).
+        limits+=(--pids-limit 1024 --cpus "$(mull_cpus)")
         ;;
       --obj-volume)
         # The C++ programs build the native runtime from its source, so this
@@ -644,7 +660,7 @@ c_mutation_tests() {
     compiler="${MULL_CC}"
     [[ "${sources[index]}" != *.cc ]] || compiler="${MULL_CXX}"
     out="$(CONTAINER_DETAIL="${programs[index]}" dev_offline --read-only \
-      --obj-volume env VENV="${VENV}" sh -c "${MULL_PROGRAM}" sh \
+      --limited --obj-volume env VENV="${VENV}" sh -c "${MULL_PROGRAM}" sh \
       "${programs[index]}" "${sources[index]}" "${compiler}" \
       "${MULL_TIMEOUT_MS}" "${MUTATION_MIN}" "${EQUIVALENT_MUTANTS}" "${scope}" \
       "${scorer}")" || {

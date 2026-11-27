@@ -21,6 +21,7 @@ namespace {
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::Duration;
+// jscpd:ignore-start (each file names the symbols it uses)
 using solibre::toolkit::Easing;
 using solibre::toolkit::Error;
 using solibre::toolkit::Keyframe;
@@ -28,6 +29,7 @@ using solibre::toolkit::Length;
 using solibre::toolkit::Metric;
 using solibre::toolkit::Offset;
 using solibre::toolkit::Property;
+// jscpd:ignore-end
 using solibre::toolkit::detail::Checked;
 using solibre::toolkit::detail::DurationWire;
 using solibre::toolkit::detail::KeyframeWire;

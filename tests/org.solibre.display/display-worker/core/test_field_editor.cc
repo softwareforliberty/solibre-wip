@@ -198,12 +198,14 @@ void TestAMoveWithoutShiftCollapsesASelectionToItsStartOrItsEnd() {
   Expect(back.Selected(1, 3));
   back.Key(FieldKey::kLeft);
   Expect(back.Editor().Caret() == 1);
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   Expect(!back.Editor().Selection().has_value());
 
   Rig forward("abcd", 1);
   forward.Key(FieldKey::kRight, true);
   forward.Key(FieldKey::kRight, true);
   forward.Key(FieldKey::kRight);
+  // jscpd:ignore-end
   Expect(forward.Editor().Caret() == 3);
   Expect(!forward.Editor().Selection().has_value());
 }

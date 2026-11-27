@@ -337,6 +337,7 @@ void TestNestedClipsMeetInTheirIntersectionAtTheScale() {
 void TestATextIsOneLineInItsBoxAtItsFontAndColour() {
   Scene scene;
   scene.Add(5, 0, NodeKind::kText);
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   scene.Text(5, 5, 6, 40, 20, "hi", "font.title", ColourToken(1));
   FakeShaper shaper;
   RuleUnicode unicode;
@@ -345,6 +346,7 @@ void TestATextIsOneLineInItsBoxAtItsFontAndColour() {
       scene.Resolved(1, Variant::kLight, SampleTheme(), layouter);
   DrawList list;
   DrawFrame(list, frame, Region(frame.content));
+  // jscpd:ignore-end
   const auto &glyphs = At<DrawGlyphs>(list, 1);
   Expect(shaper.RunCalls().size() == 1);
   Expect(shaper.RunCalls().at(0).face.token == kSampleTitleId);
@@ -646,6 +648,7 @@ void TestNoIndicatorIsDrawnWhenItIsEmptyOrFadedOut() {
 
 // Covers: toolkit-demo R72: a shown scroll bar is its track over the whole
 // band and its thumb over that, with rounded ends, drawn after the content.
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestAScrollBarIsDrawnAsItsTrackAndThenItsRoundedThumb() {
   ResolvedFrame frame = FrameWithAnIndicator();
   ResolvedNode &scroll = frame.nodes.at(0);
@@ -656,6 +659,7 @@ void TestAScrollBarIsDrawnAsItsTrackAndThenItsRoundedThumb() {
   scroll.thumb_colour = LightToken(10);
   scroll.thumb_radius = 4;
   DrawList list;
+  // jscpd:ignore-end
   DrawFrame(list, frame, Region(frame.content));
   Expect(list.size() == 5);
   const auto &track = At<FillRect>(list, 3);

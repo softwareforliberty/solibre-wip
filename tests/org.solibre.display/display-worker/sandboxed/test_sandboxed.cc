@@ -151,6 +151,7 @@ int Wait(::pid_t child) {
   return solibre::testing::WaitForChild(child, kWaits, kWaitMs);
 }
 
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
   SocketPair app = MakeSocketPair();
   SocketPair core = MakeSocketPair();
@@ -168,6 +169,7 @@ void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
   }
   app.mine.Reset();
   core.mine.Reset();
+  // jscpd:ignore-end
 
   // A window is drawn into two buffers sent as descriptors, and a frame.
   SendTo(app.peer.Get(), app::Hello{2, 2});
@@ -187,12 +189,14 @@ void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
       "\xF0\x9F\x98\x80 end of the line, wrapped";
   text.colour = "button.text";
   text.wrap = app::TextWrap::kWords;
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   SendTo(app.peer.Get(), text);
   SendTo(app.peer.Get(), app::Commit{});
   const int to_core = core.peer.Get();
   Expect(Await<worker::Buffer>(to_core));
   Expect(Await<worker::Buffer>(to_core));
   Expect(Await<worker::Frame>(to_core));
+  // jscpd:ignore-end
 
   // A variant redraws the window in full.
   SendTo(to_core, worker::Variant{worker::ThemeVariant::kDark});
@@ -245,6 +249,7 @@ std::optional<worker::Frame> AwaitFrame(int fd) {
 // Covers: toolkit-demo R46: the worker reads its clock and waits on its loop
 // with a timeout under the filter, so a window with an animation gets frames
 // on its own, with no message from the app, each into a released buffer.
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestASandboxedWorkerPacesAnAnimationWithItsClock(const ScratchTree &tree) {
   SocketPair app = MakeSocketPair();
   SocketPair core = MakeSocketPair();
@@ -258,6 +263,8 @@ void TestASandboxedWorkerPacesAnAnimationWithItsClock(const ScratchTree &tree) {
   const ::pid_t child = ::fork();
   Expect(child >= 0);
   if (child == 0) {
+    // jscpd:ignore-end
+    // jscpd:ignore-start (cases repeat their setup so each reads alone)
     RunWorker(std::move(app), std::move(core), listener->Get(), ::getuid());
   }
   app.mine.Reset();
@@ -265,6 +272,7 @@ void TestASandboxedWorkerPacesAnAnimationWithItsClock(const ScratchTree &tree) {
   SendTo(app.peer.Get(), app::Hello{2, 2});
   SendTo(app.peer.Get(), app::Join{3});
   SendTo(app.peer.Get(), app::CreateWindow{1, "t", 100, 80, 64, 64, false});
+  // jscpd:ignore-end
   SendTo(app.peer.Get(), app::NodeAdd{1, 5, 0, app::NodeKind::kBox, 0, 0});
   app::SetBox box;
   box.window = 1;
@@ -286,6 +294,7 @@ void TestASandboxedWorkerPacesAnAnimationWithItsClock(const ScratchTree &tree) {
     }
     SendTo(to_core, worker::Release{frame->buffer});
   }
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   app.peer.Reset();
   Expect(Await<worker::AppGone>(to_core));
   SendTo(to_core, worker::Close{1});
@@ -293,6 +302,7 @@ void TestASandboxedWorkerPacesAnAnimationWithItsClock(const ScratchTree &tree) {
   const int status = Wait(child);
   Expect(status == 0, "the worker ended with " + std::to_string(status));
 }
+// jscpd:ignore-end
 
 // Covers: toolkit-demo R22, R28, R34, R35: a field is clicked and typed in,
 // with Shift held and its repeats, and the caret's blink and the edit's

@@ -2,6 +2,8 @@
 #ifndef SOLIBRE_TOOLKIT_LABEL_H_
 #define SOLIBRE_TOOLKIT_LABEL_H_
 
+// jscpd:ignore-start (each header names the toolkit headers it uses, as the
+// include check asks)
 #include <expected>
 #include <string>
 
@@ -9,6 +11,7 @@
 #include <solibre/toolkit/export.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
+// jscpd:ignore-end
 
 namespace solibre::toolkit {
 

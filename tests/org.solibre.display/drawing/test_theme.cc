@@ -29,6 +29,7 @@ using solibre::display::ColourRole;
 using solibre::display::DurationRole;
 using solibre::display::FontFiles;
 using solibre::display::FontRef;
+// jscpd:ignore-start (each file names the symbols it uses)
 using solibre::display::FontRole;
 using solibre::display::kColourRoleNames;
 using solibre::display::kDurationRoleNames;
@@ -36,6 +37,7 @@ using solibre::display::kFontRoleNames;
 using solibre::display::kRadiusRoleNames;
 using solibre::display::kSpacingRoleNames;
 using solibre::display::LoadTheme;
+// jscpd:ignore-end
 using solibre::display::RadiusRole;
 using solibre::display::Resolve;
 using solibre::display::SpacingRole;
@@ -450,6 +452,7 @@ void TestARoleMayNameATokenDefinedLater() {
   ExpectThemes({{"forward", lines, "ok"}});
 }
 
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestARoleTheSceneLacksIsReportedInRoleOrder() {
   const auto lacking = [](const Lines &dropped) {
     Lines lines = SampleLines();
@@ -460,6 +463,7 @@ void TestARoleTheSceneLacksIsReportedInRoleOrder() {
   };
   ExpectThemes({
       {"one", lacking({RoleLine("card.gap", "space")}),
+       // jscpd:ignore-end
        "card.gap: missing role"},
       {"two",
        lacking(

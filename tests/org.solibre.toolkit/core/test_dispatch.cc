@@ -30,12 +30,14 @@ namespace app = solibre::display::protocol::app;
 namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
 using solibre::toolkit::Size;
+// jscpd:ignore-start (each file names the symbols it uses)
 using solibre::toolkit::detail::Dispatch;
 using solibre::toolkit::detail::NodeState;
 using solibre::toolkit::detail::PendingChanges;
 using solibre::toolkit::detail::Placement;
 using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::WindowModel;
+// jscpd:ignore-end
 using solibre::toolkit::detail::WindowSpec;
 using solibre::toolkit::testing::As;
 using solibre::toolkit::testing::FakeNodeEvents;

@@ -32,12 +32,14 @@ namespace {
 using solibre::display::Direction;
 using solibre::display::FaceRef;
 using solibre::display::TextLayout;
+// jscpd:ignore-start (each file names the symbols it uses)
 using solibre::display::TextLayouter;
 using solibre::display::TextSpec;
 using solibre::display::protocol::app::Overflow;
 using solibre::display::protocol::app::TextAlign;
 using solibre::display::protocol::app::TextWrap;
 using solibre::display::testing::FakeShaper;
+// jscpd:ignore-end
 using solibre::display::testing::kSampleBodyId;
 using solibre::display::testing::kSampleTitleId;
 using solibre::display::testing::RuleUnicode;
@@ -389,15 +391,18 @@ void TestAGraphemeNoFaceMapsIsDrawnInTheNodesFont() {
   Fixture f;
   f.shaper.SetCovers(std::nullopt, [](char32_t c) { return c < 0x80; });
   f.shaper.SetCovers(0, [](char32_t) { return false; });
-  static_cast<void>(f.Lay(Spec("a\xF0\x9F\x98\x80"
-                               "b"),
-                          kInfinity));
+  static_cast<void>(f.Lay(
+      Spec("a\xF0\x9F\x98\x80"
+           // jscpd:ignore-start (cases repeat their setup so each reads alone)
+           "b"),
+      kInfinity));
   Expect(f.shaper.RunCalls().size() == 1);
   Expect(f.shaper.RunCalls().at(0).face ==
          (FaceRef{kSampleBodyId, std::nullopt}));
 }
 
 void TestCodePointsThatNeedNoGlyphDoNotCountAgainstAFace() {
+  // jscpd:ignore-end
   Fixture f;
   f.shaper.SetCovers(std::nullopt, [](char32_t c) { return c < 0x80; });
   // A zero width joiner is no font's business.
@@ -530,12 +535,14 @@ void TestAMixedLinesRunsAreInVisualOrderAndItsCaretStopsFollowThem() {
   // After each grapheme, at its trailing edge: a Hebrew grapheme's is its
   // visual left.
   const std::vector<std::pair<std::size_t, double>> stops = {
+      // jscpd:ignore-start (cases repeat their setup so each reads alone)
       {0, 0}, {1, 10}, {2, 20}, {4, 30}, {6, 20}, {7, 50}, {8, 60}};
   Expect(layout->stops.size() == stops.size());
   for (std::size_t i = 0; i < stops.size(); ++i) {
     Expect(layout->stops.at(i).byte == stops.at(i).first);
     Expect(layout->stops.at(i).x == stops.at(i).second);
   }
+  // jscpd:ignore-end
   Expect(layout->HitTest(33) == 4);
   Expect(layout->HitTest(57) == 8);
   Expect(layout->HitTest(13) == 1);

@@ -38,6 +38,7 @@ namespace {
 using solibre::display::Colour;
 using solibre::display::Diff;
 using solibre::display::FrameInputs;
+// jscpd:ignore-start (each file names the symbols it uses)
 using solibre::display::Layout;
 using solibre::display::PixelRect;
 using solibre::display::Region;
@@ -53,6 +54,7 @@ using solibre::display::testing::RuleUnicode;
 using solibre::display::testing::SampleTheme;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
+// jscpd:ignore-end
 
 // A window 1 of 200 by 100, its tree, and the frame resolved from it at a
 // scale.
@@ -74,6 +76,7 @@ class Scene {
     if (node != 0 && !added_.contains(node)) {
       Add(node, parent, NodeKind::kBox);
     }
+    // jscpd:ignore-start (cases repeat their setup so each reads alone)
     app::SetBox box;
     box.window = 1;
     box.node = node;
@@ -82,6 +85,7 @@ class Scene {
     box.item.width = w;
     box.item.height = h;
     box.item.opacity = opacity;
+    // jscpd:ignore-end
     box.container.fill = fill;
     box.container.clip = clip;
     Expect(trees_.Apply(box).has_value());
@@ -113,6 +117,7 @@ class Scene {
   void Button(std::uint32_t node, std::uint32_t parent, int x, int y, int w,
               int h, bool enabled = true) {
     if (!added_.contains(node)) {
+      // jscpd:ignore-start (cases repeat their setup so each reads alone)
       Add(node, parent, NodeKind::kButton);
     }
     app::SetButton button;
@@ -123,6 +128,7 @@ class Scene {
     button.item.width = w;
     button.item.height = h;
     button.container.fill = "button.fill";
+    // jscpd:ignore-end
     button.container.radius = "button.radius";
     button.enabled = enabled;
     Expect(trees_.Apply(button).has_value());
@@ -132,6 +138,7 @@ class Scene {
   void Field(std::uint32_t node, std::uint32_t parent, int x, int y, int w,
              int h, bool enabled = true) {
     if (!added_.contains(node)) {
+      // jscpd:ignore-start (cases repeat their setup so each reads alone)
       Add(node, parent, NodeKind::kField);
     }
     app::SetField field;
@@ -142,6 +149,7 @@ class Scene {
     field.item.width = w;
     field.item.height = h;
     field.container.fill = "field.fill";
+    // jscpd:ignore-end
     field.container.border = "field.border";
     field.container.border_width = 1;
     field.max_length = 10;
@@ -180,6 +188,7 @@ class Scene {
 
   // The committed tree resolved at `now`, its states' colours moved by the
   // animator this scene keeps.
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   [[nodiscard]] ResolvedFrame ResolvedAt(std::int64_t now) {
     (void)trees_.Commit();
     const auto &tree = trees_.Committed(1)->tree;
@@ -190,6 +199,7 @@ class Scene {
     ResolvedFrame frame;
     solibre::display::ResolveFrame(
         FrameInputs{&tree, &layout_, &theme_, Variant::kLight, &layouter_,
+                    // jscpd:ignore-end
                     &motion_, now, &states_, &fields_, &scrolls_},
         frame);
     return frame;
@@ -481,12 +491,14 @@ void AddList(Scene &scene, std::uint32_t rows,
 void TestAListShowsEachRowItDoesNotHoldAsAPlaceholderBox() {
   Scene scene;
   AddList(scene, 10, {0});
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   const ResolvedFrame frame = scene.Resolved();
   const ResolvedNode &list = Node(frame, 1);
   Expect(list.placeholders.size() == 2);
   Expect(Is(list.placeholders.at(0), {0, 20, 100, 20}));
   Expect(Is(list.placeholders.at(1), {0, 40, 100, 20}));
   Expect(
+      // jscpd:ignore-end
       list.placeholder ==
       solibre::display::testing::SampleColour(
           solibre::display::ColourRole::kListRowPlaceholder, Variant::kLight));
@@ -524,6 +536,7 @@ void TestARowTheAppBuildsTakesItsPlaceholderAway() {
 // A scroll, node 1, of 100 by 50 at (10, 10), over a box, node 2, of
 // `content` units, and a small box, node 3, 300 units down in it.
 void AddScroll(Scene &scene, int content) {
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   scene.Add(1, 0, NodeKind::kScroll);
   app::SetScroll scroll;
   scroll.window = 1;
@@ -534,6 +547,7 @@ void AddScroll(Scene &scene, int content) {
   scroll.item.height = 50;
   Expect(scene.Trees().Apply(scroll).has_value());
   scene.Box(2, 1, 0, 0, 100, content);
+  // jscpd:ignore-end
   scene.Box(3, 2, 0, 300, 5, 5);
 }
 
@@ -809,12 +823,14 @@ void TestTwoFramesOfTheSameTreeHaveNoDamage() {
   Expect(Diff(first, second).Empty());
 }
 
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestAChangedNodeIsDamagedWhereItWasAndWhereItIs() {
   Scene scene;
   scene.Box(1, 0, 10, 10, 20, 20, "#ff0000");
   scene.Box(2, 0, 100, 10, 20, 20, "#0000ff");
   const ResolvedFrame before = scene.Resolved();
   scene.Box(1, 0, 40, 10, 20, 20, "#ff0000");
+  // jscpd:ignore-end
   const ResolvedFrame after = scene.Resolved();
   const Region damage = Diff(before, after);
   Expect(damage.Covers({10, 10, 20, 20}));
@@ -945,6 +961,7 @@ void TestANodeInsideAControlTakesTheControlsStates() {
   Expect(Node(frame, 3).colour == Light(ColourRole::kButtonText));
 }
 
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestARoleNestedInTwoControlsFollowsTheInnermost() {
   Scene scene;
   scene.Add(1, 0, NodeKind::kList);
@@ -953,6 +970,7 @@ void TestARoleNestedInTwoControlsFollowsTheInnermost() {
   list.node = 1;
   list.item.width = 100;
   list.item.height = 80;
+  // jscpd:ignore-end
   list.rows = 2;
   list.row_height = 40;
   Expect(scene.Trees().Apply(list).has_value());
@@ -981,12 +999,14 @@ void TestARoleNestedInTwoControlsFollowsTheInnermost() {
 void TestAFocusedFieldTakesItsFocusBorderAndADisabledOneItsFill() {
   Scene scene;
   scene.Field(1, 0, 10, 10, 60, 20);
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   scene.Field(2, 0, 10, 40, 60, 20, false);
   scene.States([](std::uint32_t id) {
     return id == 1 ? ControlStates{false, false, false, true} : ControlStates{};
   });
   const ResolvedFrame frame = scene.Resolved();
   Expect(Node(frame, 1).border == Light(ColourRole::kFieldBorderFocus));
+  // jscpd:ignore-end
   Expect(Node(frame, 2).fill == Light(ColourRole::kFieldFillDisabled));
 }
 

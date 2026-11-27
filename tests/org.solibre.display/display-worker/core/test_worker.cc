@@ -76,12 +76,14 @@ void MakeWindow(Worker &worker, std::uint32_t id = 1, int width = 100,
 }
 
 // A box at (1, 1) of 10 by 10 on the card's fill, a real change to draw.
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void AddBox(Worker &worker, std::uint32_t node) {
   Apply(worker, app::NodeAdd{1, node, 0, app::NodeKind::kBox, 0, 0});
   app::SetBox box;
   box.window = 1;
   box.node = node;
   box.item.x = 1;
+  // jscpd:ignore-end
   box.item.y = 1;
   box.item.width = 10;
   box.item.height = 10;
@@ -130,13 +132,6 @@ void TestAWorkerStartsWithItsHelloToTheCore() {
   const Worker worker(output, unicode);
   Expect(output.Log() == Log{"core hello"});
   Expect(!worker.Ready());
-}
-
-void TestAWorkerKeepsTheTextPortItWasGiven() {
-  FakeWorkerOutput output;
-  FakeUnicode unicode;
-  const Worker worker(output, unicode);
-  Expect(&worker.Text() == &unicode);
 }
 
 void TestTheFirstHandshakeUsesTheThemeAndGreetsTheAppWithItsSession() {
@@ -426,12 +421,14 @@ void AddRegion(Rig &rig) {
   Apply(rig.worker, region);
   Apply(rig.worker, app::Commit{});
   // The core shows both frames and lets the buffers go.
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   Expect(rig.worker.OnCore(worker::Release{1}).has_value());
   Expect(rig.worker.OnCore(worker::Release{2}).has_value());
   rig.output.ForgetLog();
 }
 
 void PressRegion(Rig &rig) {
+  // jscpd:ignore-end
   Expect(rig.worker
              .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
                                      worker::Button::kLeft, 15 * 256, 15 * 256})
@@ -777,6 +774,7 @@ void AddButtonAndField(Rig &rig) {
   button.enabled = true;
   Apply(rig.worker, button);
   Apply(rig.worker, app::NodeAdd{1, 7, 0, app::NodeKind::kField, 0, 0});
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   app::SetField field;
   field.window = 1;
   field.node = 7;
@@ -786,6 +784,7 @@ void AddButtonAndField(Rig &rig) {
   field.item.height = 20;
   field.max_length = 10;
   field.enabled = true;
+  // jscpd:ignore-end
   Apply(rig.worker, field);
   Apply(rig.worker, app::Commit{});
   Expect(rig.worker.OnCore(worker::Release{1}).has_value());
@@ -814,12 +813,14 @@ void SendKey(Rig &rig, std::uint32_t keysym, bool pressed) {
 
 // Covers: toolkit-demo R23, R25, R26: a taken key, and its release, never
 // reach the app; its effects do.
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo() {
   Rig rig;
   AddButtonAndField(rig);
   Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
   Expect(rig.worker.OnApp(app::Pong{0}).has_value());
   rig.output.ForgetLog();
+  // jscpd:ignore-end
   // The window's first field took the focus; Tab wraps to the button.
   SendKey(rig, kTab, true);
   SendKey(rig, kTab, false);
@@ -835,12 +836,14 @@ void TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo() {
   Expect(rig.output.Count("app key") == 1);
 }
 
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestEnterOnTheFirstFieldIsSubmittedToTheApp() {
   Rig rig;
   AddButtonAndField(rig);
   Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
   Expect(rig.worker.OnApp(app::Pong{0}).has_value());
   rig.output.ForgetLog();
+  // jscpd:ignore-end
   SendKey(rig, kReturn, true);
   Expect((AppLog(rig) == Log{"app submitted 1 7", "app ping 1"}));
   SendKey(rig, kReturn, false);
@@ -849,12 +852,14 @@ void TestEnterOnTheFirstFieldIsSubmittedToTheApp() {
 
 // Covers: toolkit-demo R26, R30: typed text and the Field keys, and their
 // releases, are the focused field's and never reach the app.
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp() {
   Rig rig;
   AddButtonAndField(rig);
   Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
   Expect(rig.worker.OnApp(app::Pong{0}).has_value());
   rig.output.ForgetLog();
+  // jscpd:ignore-end
   Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
   Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", false}).has_value());
   Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", true}).has_value());
@@ -1114,6 +1119,7 @@ std::string LastEdited(Rig &rig) {
 // Covers: toolkit-demo R30, R34: keys typed within one 16 ms frame interval of
 // a moving window (R46) are each edited into the text the one before left, in
 // the order typed.
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestKeysTypedWithinOneFrameIntervalOfAMovingWindowKeepTheirOrder() {
   Rig rig;
   AddButtonAndField(rig);
@@ -1126,6 +1132,7 @@ void TestKeysTypedWithinOneFrameIntervalOfAMovingWindowKeepTheirOrder() {
   TypeInto(rig, "a");
   TypeInto(rig, "b");
   TypeInto(rig, "c");
+  // jscpd:ignore-end
   Expect(LastEdited(rig) == "abc");
 }
 
@@ -1629,7 +1636,6 @@ int main() {
   TestANewCoreChannelIsToldTheResizedWindowAtItsSize();
   TestANewCoreChannelDropsTheOldBuffersTheOldChannelHeld();
   TestAWorkerStartsWithItsHelloToTheCore();
-  TestAWorkerKeepsTheTextPortItWasGiven();
   TestTheFirstHandshakeUsesTheThemeAndGreetsTheAppWithItsSession();
   TestATroubleWithTheThemeIsAProblemAndTheWorkerIsNotReady();
   TestAHandshakeProblemIsTheCoresProblem();

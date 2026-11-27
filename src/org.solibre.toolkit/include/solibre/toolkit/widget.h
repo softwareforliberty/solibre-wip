@@ -3,18 +3,39 @@
 #ifndef SOLIBRE_TOOLKIT_WIDGET_H_
 #define SOLIBRE_TOOLKIT_WIDGET_H_
 
+// jscpd:ignore-start (each header names what it uses)
+#include <concepts>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <string>
 
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/export.h>
 #include <solibre/toolkit/types.h>
+// jscpd:ignore-end
 
 namespace solibre::toolkit {
 
 namespace detail {
 class WidgetNode;
+}  // namespace detail
+
+class Widget;
+
+namespace detail {
+
+/// A widget a call placed, as the type it was made as: what `SetContent`
+/// gives back for the content it was given.
+template <std::derived_from<Widget> W>
+[[nodiscard]] std::expected<std::reference_wrapper<W>, Error> AsPlaced(
+    std::expected<std::reference_wrapper<Widget>, Error> placed) {
+  if (!placed) {
+    return std::unexpected(placed.error());
+  }
+  return std::ref(static_cast<W &>(placed->get()));
+}
+
 }  // namespace detail
 
 /// A widget, which a window shows. Its parent owns it through a `unique_ptr`.

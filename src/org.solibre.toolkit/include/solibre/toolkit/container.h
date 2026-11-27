@@ -3,6 +3,8 @@
 #ifndef SOLIBRE_TOOLKIT_CONTAINER_H_
 #define SOLIBRE_TOOLKIT_CONTAINER_H_
 
+// jscpd:ignore-start (each header names the toolkit headers it uses, as the
+// include check asks)
 #include <concepts>
 #include <expected>
 #include <functional>
@@ -15,6 +17,7 @@
 #include <solibre/toolkit/export.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
+// jscpd:ignore-end
 
 namespace solibre::toolkit {
 

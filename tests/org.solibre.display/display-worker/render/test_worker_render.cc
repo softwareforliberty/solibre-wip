@@ -77,12 +77,14 @@ class Drawing {
         layouter_(fonts_, unicode_, scale) {}
 
   // The tree laid out and resolved as the worker shows it.
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   [[nodiscard]] ResolvedFrame Resolved(
       const solibre::display::Tree &tree,
       const solibre::display::StatesOf *states = nullptr,
       const solibre::display::FieldsOf *fields = nullptr,
       const solibre::display::ScrollsOf *scrolls = nullptr) {
     const solibre::display::Layout layout = solibre::display::LayOut(
+        // jscpd:ignore-end
         tree,
         {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
         theme_, layouter_);

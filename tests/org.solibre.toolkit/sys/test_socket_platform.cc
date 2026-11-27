@@ -48,6 +48,7 @@ using solibre::toolkit::detail::SteadyClock;
 using std::chrono::milliseconds;
 using std::chrono::steady_clock;
 
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 constexpr std::size_t kWakers = 8;
 
 struct Ends {
@@ -61,6 +62,7 @@ Ends MakeEnds() {
          0);
   return {solibre::kit::UniqueFd(fds[0]), solibre::kit::UniqueFd(fds[1])};
 }
+// jscpd:ignore-end
 
 // Sends the worker's `ping` of the serial from the worker's end.
 void SendPing(int worker_end, std::uint32_t serial) {

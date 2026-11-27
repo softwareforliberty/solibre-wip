@@ -499,12 +499,13 @@ std::expected<Common, std::string> ParseCommon(const Message &m) {
 
 }  // namespace
 
-std::expected<void, std::string> SceneTrees::Handle(
-    const protocol::app::SetBox &m) {
-  auto target = Target(m.window, m.node, NodeKind::kBox);
-  if (!target) {
-    return Problem(target.error());
-  }
+namespace {
+
+// Sets a container node's item and its properties, which `make` builds from
+// the container and the flex the message holds.
+template <typename Message, typename Make>
+std::expected<void, std::string> SetFlexNode(Node &target, const Message &m,
+                                             Make make) {
   auto common = ParseCommon(m);
   if (!common) {
     return Problem(common.error());
@@ -513,9 +514,33 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!flex) {
     return Problem(flex.error());
   }
-  (*target)->item = std::move(common->item);
-  (*target)->props = BoxProps{std::move(common->container), *flex};
+  target.item = std::move(common->item);
+  target.props = make(std::move(common->container), *flex);
   return {};
+}
+
+// Sets a node's item from the message's, alone.
+std::expected<void, std::string> SetItem(Node &target,
+                                         const protocol::app::Item &raw) {
+  auto item = ParseItem(raw);
+  if (!item) {
+    return Problem(item.error());
+  }
+  target.item = *std::move(item);
+  return {};
+}
+
+}  // namespace
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetBox &m) {
+  auto target = Target(m.window, m.node, NodeKind::kBox);
+  if (!target) {
+    return Problem(target.error());
+  }
+  return SetFlexNode(**target, m, [](Container container, const Flex &flex) {
+    return BoxProps{std::move(container), flex};
+  });
 }
 
 std::expected<void, std::string> SceneTrees::Handle(
@@ -524,18 +549,9 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!target) {
     return Problem(target.error());
   }
-  auto common = ParseCommon(m);
-  if (!common) {
-    return Problem(common.error());
-  }
-  auto flex = ParseFlex(m);
-  if (!flex) {
-    return Problem(flex.error());
-  }
-  (*target)->item = std::move(common->item);
-  (*target)->props =
-      ButtonProps{std::move(common->container), *flex, m.enabled};
-  return {};
+  return SetFlexNode(**target, m, [&m](Container container, const Flex &flex) {
+    return ButtonProps{std::move(container), flex, m.enabled};
+  });
 }
 
 std::expected<void, std::string> SceneTrees::Handle(
@@ -650,12 +666,7 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!target) {
     return Problem(target.error());
   }
-  auto item = ParseItem(m.item);
-  if (!item) {
-    return Problem(item.error());
-  }
-  (*target)->item = *std::move(item);
-  return {};
+  return SetItem(**target, m.item);
 }
 
 namespace {
@@ -707,11 +718,9 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!target) {
     return Problem(target.error());
   }
-  auto item = ParseItem(m.item);
-  if (!item) {
-    return Problem(item.error());
+  if (auto set = SetItem(**target, m.item); !set) {
+    return set;
   }
-  (*target)->item = *std::move(item);
   (*target)->props = SurfaceProps{pixels, static_cast<int>(m.pixel_width),
                                   static_cast<int>(m.pixel_height)};
   return {};
@@ -761,6 +770,16 @@ scene::AnimatedKind AnimatedKindOf(Property property) {
   return scene::AnimatedKind::kColour;
 }
 
+// A duration's text, parsed.
+std::expected<scene::Quantity, std::string> ParseDurationOf(
+    const std::string &text) {
+  auto duration = scene::ParseDuration(text);
+  if (!duration) {
+    return Problem("duration: " + duration.error());
+  }
+  return *std::move(duration);
+}
+
 // An animation's two ends, parsed.
 std::expected<std::pair<scene::AnimatedValue, scene::AnimatedValue>,
               std::string>
@@ -779,15 +798,17 @@ ParseEnds(const protocol::app::Animate &m) {
 
 }  // namespace
 
+// jscpd:ignore-start (the two motion handlers parse alike, in the order their
+// errors are told)
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::SetTransition &m) {
   auto target = TargetAny(m.window, m.node);
   if (!target) {
     return Problem(target.error());
   }
-  auto duration = scene::ParseDuration(m.duration);
+  auto duration = ParseDurationOf(m.duration);
   if (!duration) {
-    return Problem("duration: " + duration.error());
+    return Problem(duration.error());
   }
   const bool remove = !duration->IsName() && duration->number == 0;
   return Keep((*target)->transitions, m.property,
@@ -801,9 +822,9 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!target) {
     return Problem(target.error());
   }
-  auto duration = scene::ParseDuration(m.duration);
+  auto duration = ParseDurationOf(m.duration);
   if (!duration) {
-    return Problem("duration: " + duration.error());
+    return Problem(duration.error());
   }
   auto ends = ParseEnds(m);
   if (!ends) {
@@ -815,6 +836,8 @@ std::expected<void, std::string> SceneTrees::Handle(
                         *duration, m.easing, m.repeat, m.alternate},
               false, (*PendingOf(m.window))->counts);
 }
+
+// jscpd:ignore-end
 
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::StopAnimation &m) {

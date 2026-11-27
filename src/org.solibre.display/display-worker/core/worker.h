@@ -76,9 +76,6 @@ class Worker {
   /// its reconnect socket and the sandbox (R21).
   [[nodiscard]] bool Ready() const { return ready_; }
 
-  /// The text port the worker was given, which its text layout reads.
-  [[nodiscard]] UnicodeText &Text() const { return *text_; }
-
  private:
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
   // A plain record that the worker alone reads.

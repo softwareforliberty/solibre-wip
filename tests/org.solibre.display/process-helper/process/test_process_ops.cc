@@ -1254,12 +1254,14 @@ bool AwaitGone(ProcessTable &table, std::int32_t pid) {
 
 // A process of the worker's identity that the table did not start is claimed,
 // and its end is seen on its pidfd, which the loop can watch.
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestAProcessTheTableDidNotStartIsClaimedAndItsEndIsGone() {
   ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
                      kAppIds, kProcesses);
   const pid_t stray = ForkAs(kWorkerIds.uid);
   CHECK(table.Claim(stray, Program::kWorker));
   CHECK(table.PidFds().size() == 1);
+  // jscpd:ignore-end
   CHECK(table.Gone().empty());
   KillAs(kWorkerIds.uid, stray);
   CHECK(AwaitGone(table, stray));

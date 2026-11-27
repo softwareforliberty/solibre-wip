@@ -1119,12 +1119,14 @@ void TestAWindowHolds256TransitionsAndRunningAnimations() {
 // Covers: toolkit-demo R44: an animation that ends while the app has an
 // uncommitted `animate` of the same property replacing it drops only the one
 // that ended; the app's own starts at its commit.
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestAnEndedAnimationLeavesTheAppsReplacementOfItPending() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 52, 0, NodeKind::kBox)));
   Expect(Takes(trees, Animation(52, app::Property::kOffset, "0 0", "1 1")));
   (void)trees.Commit();
   Expect(Takes(trees, Animation(52, app::Property::kOffset, "0 0", "5 5")));
+  // jscpd:ignore-end
   trees.EndAnimation(1, 52, app::Property::kOffset);
   Expect(Shown(trees, 1, 52).animations.empty());
   (void)trees.Commit();

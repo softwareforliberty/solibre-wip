@@ -645,6 +645,39 @@ smoke::await_caret() {
 #   As smoke::screen_matches: the reference's name, the seconds, then the
 #   comparison's options.
 #######################################
+# Prints the frame-time line under the heading, and succeeds when each kind has
+# at least its frames and a p95 within its limit.
+# Arguments:
+#   The heading, the partial line and the full line (`<kind> <frames> <p50>
+#   <p95> <max>`), the least partial and full frames, and the p95 limits.
+#######################################
+smoke::frame_times_verdict() {
+  awk -v heading="$1" -v partial="$2" -v full="$3" -v partial_min="$4" \
+    -v full_min="$5" -v partial_limit="$6" -v full_limit="$7" 'BEGIN {
+      split(partial, p, " ")
+      split(full, f, " ")
+      printf "%s: partial %s frames p95 %s ms, full %s frames p95 %s ms\n",
+        heading, p[2], p[4], f[2], f[4]
+      exit !(p[2] >= partial_min && f[2] >= full_min && p[4] <= partial_limit && f[4] <= full_limit)
+    }'
+}
+
+#######################################
+# Moves the pointer to the list's middle and turns ten wheel notches down.
+#######################################
+smoke::wheel_over_list() {
+  local x y notch
+  read -r x y < <(smoke::demo_middle list) || return 1
+  smoke::point_at "${x}" "${y}" || return 1
+  sleep "${MOVE_SETTLE}"
+  for ((notch = 0; notch < 10; notch++)); do
+    qmp::wheel_down || return 1
+    sleep "${DEMO_NOTCH_GAP}"
+  done
+  smoke::input_done
+}
+
+#######################################
 smoke::demo_matches() {
   local progress
   progress="$(smoke::demo_box progress | tr ' ' ,)" || return 1
@@ -687,16 +720,9 @@ step_frame_time() {
   partial="$(grep -E '^partial [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' \
     <<<"${SESSION_OUT}")"
   full="$(grep -E '^full [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' <<<"${SESSION_OUT}")"
-  awk -v partial="${partial}" -v full="${full}" -v factor="${factor}" \
-    -v partial_min="${Q3_PARTIAL_MIN_FRAMES}" -v full_min="${Q3_FULL_MIN_FRAMES}" \
-    -v partial_limit="${Q3_PARTIAL_P95[factor]}" \
-    -v full_limit="${Q3_FULL_P95[factor]}" 'BEGIN {
-      split(partial, p, " ")
-      split(full, f, " ")
-      printf "frame times at scale %d: partial %s frames p95 %s ms, full %s frames p95 %s ms\n",
-        factor, p[2], p[4], f[2], f[4]
-      exit !(p[2] >= partial_min && f[2] >= full_min && p[4] <= partial_limit && f[4] <= full_limit)
-    }'
+  smoke::frame_times_verdict "frame times at scale ${factor}" "${partial}" \
+    "${full}" "${Q3_PARTIAL_MIN_FRAMES}" "${Q3_FULL_MIN_FRAMES}" \
+    "${Q3_PARTIAL_P95[factor]}" "${Q3_FULL_P95[factor]}"
 }
 
 #######################################
@@ -898,16 +924,9 @@ step_demo_bar_page() {
 
 # Toolkit-demo R38, R71: ten wheel notches over the list scroll it.
 step_demo_scroll() {
-  local x y region notch
-  read -r x y < <(smoke::demo_middle list) || return 1
+  local region
   region="$(smoke::demo_list_region)" || return 1
-  smoke::point_at "${x}" "${y}" || return 1
-  sleep "${MOVE_SETTLE}"
-  for ((notch = 0; notch < 10; notch++)); do
-    qmp::wheel_down || return 1
-    sleep "${DEMO_NOTCH_GAP}"
-  done
-  smoke::input_done
+  smoke::wheel_over_list || return 1
   smoke::demo_matches demo-scrolled "${DEMO_SECONDS}" --region "${region}"
 }
 
@@ -997,7 +1016,7 @@ smoke::demo_frame_region() {
 # field's right edge and the keys `abc` still type, and the wheel still scrolls
 # the list, which shows its placeholder rows.
 step_demo_frozen() {
-  local x y w h key notch row typed list frame pressed_at
+  local x y w h key row typed list frame pressed_at
   smoke::windows || return 1
   row="$(smoke::demo_row_region)" && typed="$(smoke::demo_typed_region)" \
     && list="$(smoke::demo_list_region)" || return 1
@@ -1021,14 +1040,7 @@ step_demo_frozen() {
   smoke::input_done
   smoke::demo_matches frozen-typed "${DEMO_SECONDS}" --region "${typed}" \
     || return 1
-  read -r x y < <(smoke::demo_middle list) || return 1
-  smoke::point_at "${x}" "${y}" || return 1
-  sleep "${MOVE_SETTLE}"
-  for ((notch = 0; notch < 10; notch++)); do
-    qmp::wheel_down || return 1
-    sleep "${DEMO_NOTCH_GAP}"
-  done
-  smoke::input_done
+  smoke::wheel_over_list || return 1
   smoke::demo_matches frozen-scrolled "${DEMO_SECONDS}" --region "${list}" \
     || return 1
   frame="$(smoke::demo_frame_region)" || return 1
@@ -1092,15 +1104,9 @@ step_worker_frame_times() {
     <<<"${SESSION_OUT}" || true)"
   full="$(grep -E '^worker-full [0-9]+ [0-9.]+ [0-9.]+ [0-9.]+$' \
     <<<"${SESSION_OUT}" || true)"
-  awk -v partial="${partial}" -v full="${full}" \
-    -v partial_min="${Q4_PARTIAL_MIN_FRAMES}" -v full_min="${Q4_FULL_MIN_FRAMES}" \
-    -v partial_limit="${Q4_PARTIAL_P95}" -v full_limit="${Q4_FULL_P95}" 'BEGIN {
-      split(partial, p, " ")
-      split(full, f, " ")
-      printf "worker frame times: partial %d frames p95 %s ms, full %d frames p95 %s ms\n",
-        p[2], p[4], f[2], f[4]
-      exit !(p[2] >= partial_min && f[2] >= full_min && p[4] <= partial_limit && f[4] <= full_limit)
-    }'
+  smoke::frame_times_verdict "worker frame times" "${partial}" "${full}" \
+    "${Q4_PARTIAL_MIN_FRAMES}" "${Q4_FULL_MIN_FRAMES}" "${Q4_PARTIAL_P95}" \
+    "${Q4_FULL_P95}"
 }
 
 # R29: an idle core uses no CPU.

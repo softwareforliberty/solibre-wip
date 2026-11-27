@@ -1,8 +1,9 @@
 #include "focus.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <optional>
-#include <ranges>
 #include <vector>
 
 #include "frame.h"
@@ -35,6 +36,38 @@ std::vector<std::size_t> Focusables(const ResolvedFrame &frame) {
   return places;
 }
 
+// The places of the focusable nodes, in order, and the place of `current`.
+struct Ring {
+  std::vector<std::size_t> places;
+  std::optional<std::size_t> at;
+};
+
+Ring RingOf(const ResolvedFrame &frame, std::optional<NodeId> current) {
+  return {Focusables(frame), current ? IndexOf(frame, *current) : std::nullopt};
+}
+
+// The focusable node after `current`, or before it when not `forward`,
+// wrapping round at either end; the first or last with no current.
+std::optional<NodeId> StepFocus(const ResolvedFrame &frame,
+                                std::optional<NodeId> current, bool forward) {
+  const auto &[places, at] = RingOf(frame, current);
+  if (places.empty()) {
+    return std::nullopt;
+  }
+  if (at && forward) {
+    const auto next = std::upper_bound(places.begin(), places.end(), *at);
+    if (next != places.end()) {
+      return frame.nodes.at(*next).id;
+    }
+  } else if (at) {
+    const auto before = std::lower_bound(places.begin(), places.end(), *at);
+    if (before != places.begin()) {
+      return frame.nodes.at(*std::prev(before)).id;
+    }
+  }
+  return frame.nodes.at(forward ? places.front() : places.back()).id;
+}
+
 }  // namespace
 
 bool Focusable(const ResolvedNode &node) {
@@ -44,38 +77,12 @@ bool Focusable(const ResolvedNode &node) {
 
 std::optional<NodeId> NextFocusable(const ResolvedFrame &frame,
                                     std::optional<NodeId> current) {
-  const std::vector<std::size_t> places = Focusables(frame);
-  if (places.empty()) {
-    return std::nullopt;
-  }
-  const std::optional<std::size_t> at =
-      current ? IndexOf(frame, *current) : std::nullopt;
-  if (at) {
-    for (const std::size_t place : places) {
-      if (place > *at) {
-        return frame.nodes.at(place).id;
-      }
-    }
-  }
-  return frame.nodes.at(places.front()).id;
+  return StepFocus(frame, current, true);
 }
 
 std::optional<NodeId> PreviousFocusable(const ResolvedFrame &frame,
                                         std::optional<NodeId> current) {
-  const std::vector<std::size_t> places = Focusables(frame);
-  if (places.empty()) {
-    return std::nullopt;
-  }
-  const std::optional<std::size_t> at =
-      current ? IndexOf(frame, *current) : std::nullopt;
-  if (at) {
-    for (const std::size_t place : std::views::reverse(places)) {
-      if (place < *at) {
-        return frame.nodes.at(place).id;
-      }
-    }
-  }
-  return frame.nodes.at(places.back()).id;
+  return StepFocus(frame, current, false);
 }
 
 std::optional<NodeId> FirstField(const ResolvedFrame &frame) {

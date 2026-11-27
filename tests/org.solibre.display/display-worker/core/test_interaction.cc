@@ -45,6 +45,7 @@ using solibre::display::Interaction;
 using solibre::display::KeyInput;
 using solibre::display::NodeId;
 using solibre::display::NodeState;
+// jscpd:ignore-start (each file names the symbols it uses)
 using solibre::display::PixelRect;
 using solibre::display::ResolvedFrame;
 using solibre::display::SceneTrees;
@@ -58,6 +59,7 @@ using solibre::display::testing::SampleTheme;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 namespace worker = solibre::display::protocol::worker;
+// jscpd:ignore-end
 
 // Window 1 (200 by 100) with region 5 at (10, 10) of 50 by 50, region 6 at
 // (40, 40) of 50 by 50 over it, a box 7 at (100, 10) holding region 8 at
@@ -96,6 +98,7 @@ class Fixture {
     return frame;
   }
 
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   void SetButton(std::uint32_t node, bool enabled) {
     if (!added_.contains(node)) {
       Add(app::NodeAdd{1, node, 0, app::NodeKind::kButton, 0, 0});
@@ -105,6 +108,7 @@ class Fixture {
     button.window = 1;
     button.node = node;
     button.item.x = 100;
+    // jscpd:ignore-end
     button.item.y = 60;
     button.item.width = 40;
     button.item.height = 20;
@@ -167,6 +171,7 @@ class Fixture {
   }
   void Box(std::uint32_t node, int x, int y, int w, int h, bool clip) {
     Add(app::NodeAdd{1, node, 0, app::NodeKind::kBox, 0, 0});
+    // jscpd:ignore-start (cases repeat their setup so each reads alone)
     app::SetBox box;
     box.window = 1;
     box.node = node;
@@ -175,6 +180,7 @@ class Fixture {
     box.item.width = w;
     box.item.height = h;
     box.container.clip = clip;
+    // jscpd:ignore-end
     Add(box);
   }
   void AddRegion(std::uint32_t node, std::uint32_t parent, int x, int y, int w,
@@ -496,12 +502,14 @@ void TestAPressRedrawsAndSoDoesItsRelease() {
 }
 
 void TestTheHoverStateIsTheControlUnderThePointer() {
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   Fixture fixture;
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
   (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 110, 70), frame);
   Expect(interaction.States(9).hover);
   Expect(!interaction.States(13).hover);
+  // jscpd:ignore-end
   (void)interaction.OnPointer(At(worker::PointerKind::kLeave, 110, 70), frame);
   Expect(!interaction.States(9).hover);
 }
@@ -594,6 +602,7 @@ void TestTheFocusStateNeedsKeyboardFocusInTheWindow() {
 // A frame with a scroll 1 at (10, 10) of 100 by 80 holding a list 2 at (20, 20)
 // of 60 by 40, a box 3 over the same place, a scroll 4 at (150, 10) of 40 by 40
 // and a scroll 5 that is not drawn.
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 ResolvedFrame ScrollsFrame() {
   ResolvedFrame frame;
   frame.scale = 1;
@@ -609,6 +618,7 @@ ResolvedFrame ScrollsFrame() {
   frame.nodes = {node(0, app::NodeKind::kBox, frame.content),
                  node(1, app::NodeKind::kScroll, {10, 10, 100, 80}),
                  node(2, app::NodeKind::kList, {20, 20, 60, 40}),
+                 // jscpd:ignore-end
                  node(3, app::NodeKind::kBox, {20, 20, 60, 40}),
                  node(4, app::NodeKind::kScroll, {150, 10, 40, 40}),
                  node(5, app::NodeKind::kScroll, {10, 10, 100, 80})};

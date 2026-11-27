@@ -259,12 +259,14 @@ void TestLinesBreakWhereUnicodeSaysThroughLay() {
 
 bool StopsAreTheGraphemeBoundaries(Unicode &unicode, FakeShaper &shaper,
                                    const BreakCase &c) {
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   std::vector<std::size_t> wanted = {0};
   for (std::size_t i = 0; i < c.breaks.size(); ++i) {
     if (c.breaks[i]) {
       wanted.push_back(c.starts[i + 1]);
     }
   }
+  // jscpd:ignore-end
   wanted.push_back(c.text.size());
   TextLayouter layouter(shaper, unicode, 1);
   TextSpec spec;
@@ -364,6 +366,7 @@ void TestGlyphsAreInUnicodesVisualOrderThroughLay() {
   Expect(file.is_open());
   std::size_t run = 0;
   std::size_t separators = 0;
+  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   std::size_t other_direction = 0;
   std::size_t number = 0;
   std::vector<std::size_t> differ;
@@ -374,6 +377,7 @@ void TestGlyphsAreInUnicodesVisualOrderThroughLay() {
     if (!parsed) {
       continue;
     }
+    // jscpd:ignore-end
     if (HasSeparatorBeforeItsEnd(*parsed)) {
       ++separators;
       continue;

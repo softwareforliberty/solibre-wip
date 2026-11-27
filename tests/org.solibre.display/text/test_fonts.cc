@@ -33,6 +33,7 @@ using solibre::display::Fonts;
 using solibre::display::FontToken;
 using solibre::display::GlyphMask;
 using solibre::display::GlyphRun;
+// jscpd:ignore-start (each file names the symbols it uses)
 using solibre::display::PixelRect;
 using solibre::display::ShapedRun;
 using solibre::display::Theme;
@@ -40,6 +41,7 @@ using Loaded = solibre::display::testing::LoadedFonts;
 using solibre::display::testing::MemoryFonts;
 using solibre::display::testing::ReadVendored;
 using solibre::display::testing::ThemeOfFonts;
+// jscpd:ignore-end
 
 // The tokens' ids: their places among the sorted names.
 constexpr std::size_t kBody = 0;

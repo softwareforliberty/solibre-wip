@@ -40,12 +40,14 @@ void TestMessagesTheConnectionTakesGoAtOnceInOrder() {
   Expect(!outbox.WantsWritable());
 }
 
+// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestAFullConnectionKeepsTheNewestOfEachFieldListAndWindow() {
   FakeWorkerOutput output;
   AppOutbox outbox(output);
   output.SetAppRoom(0);
   outbox.Send(app::Edited{1, 5, 1, "a"});
   outbox.Send(app::Edited{1, 6, 1, "x"});
+  // jscpd:ignore-end
   outbox.Send(app::Edited{1, 5, 2, "ab"});
   outbox.Send(app::RowsWanted{1, 7, 0, 9});
   outbox.Send(app::RowsWanted{1, 7, 10, 19});

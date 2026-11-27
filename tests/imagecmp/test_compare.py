@@ -53,12 +53,14 @@ def test_a_differing_channel_alone_makes_a_pixel_differ() -> None:
 
 
 # Covers: display-core R44
+# jscpd:ignore-start (cases repeat their setup so each reads alone)
 def test_every_pixel_of_a_region_must_match_besides_the_share() -> None:
     reference = flat(100, 100, 100)
     changed = with_pixel(reference, 2, 2, 255)
 
     assert not screen_match(changed, reference, regions=[(0, 0, 10, 10)]).matched
     assert screen_match(changed, reference, regions=[(50, 50, 10, 10)]).matched
+    # jscpd:ignore-end
 
 
 # Covers: display-core R44

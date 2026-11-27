@@ -295,9 +295,9 @@ void Animator::StartAnimation(const Node &node, NodeId id, Property property,
   motions_[key] = std::move(motion);
 }
 
-std::optional<Colour> Animator::Shown(NodeId node, Property property,
-                                      const Colour &committed, std::int64_t now,
-                                      const MotionStyle &style) const {
+std::optional<Animator::Playing> Animator::RunningAt(NodeId node,
+                                                     Property property,
+                                                     std::int64_t now) const {
   const Motion *motion = Find(node, property);
   if (motion == nullptr) {
     return std::nullopt;
@@ -308,47 +308,46 @@ std::optional<Colour> Animator::Shown(NodeId node, Property property,
   if (sample.ended) {
     return std::nullopt;
   }
-  const Colour to = motion->animation ? ColourOf(motion->to, style) : committed;
-  return Mix(ColourOf(motion->from, style), to,
-             Ease(motion->easing, sample.progress));
+  return Playing{motion, Ease(motion->easing, sample.progress)};
+}
+
+std::optional<Colour> Animator::Shown(NodeId node, Property property,
+                                      const Colour &committed, std::int64_t now,
+                                      const MotionStyle &style) const {
+  const auto run = RunningAt(node, property, now);
+  if (!run) {
+    return std::nullopt;
+  }
+  const Motion &motion = *run->motion;
+  const Colour to = motion.animation ? ColourOf(motion.to, style) : committed;
+  return Mix(ColourOf(motion.from, style), to, run->eased);
 }
 
 std::optional<double> Animator::Shown(NodeId node, Property property,
                                       double committed,
                                       std::int64_t now) const {
-  const Motion *motion = Find(node, property);
-  if (motion == nullptr) {
+  const auto run = RunningAt(node, property, now);
+  if (!run) {
     return std::nullopt;
   }
-  const Sample sample =
-      SampleAt(motion->start, motion->duration, motion->animation,
-               motion->repeat, motion->alternate, now);
-  if (sample.ended) {
-    return std::nullopt;
-  }
-  const double to = motion->animation ? NumberOf(motion->to) : committed;
-  return Mix(NumberOf(motion->from), to, Ease(motion->easing, sample.progress));
+  const Motion &motion = *run->motion;
+  const double to = motion.animation ? NumberOf(motion.to) : committed;
+  return Mix(NumberOf(motion.from), to, run->eased);
 }
 
 std::optional<PointF> Animator::Shown(NodeId node, Property property,
                                       const scene::OffsetPair &committed,
                                       const SizeD &basis,
                                       std::int64_t now) const {
-  const Motion *motion = Find(node, property);
-  if (motion == nullptr) {
+  const auto run = RunningAt(node, property, now);
+  if (!run) {
     return std::nullopt;
   }
-  const Sample sample =
-      SampleAt(motion->start, motion->duration, motion->animation,
-               motion->repeat, motion->alternate, now);
-  if (sample.ended) {
-    return std::nullopt;
-  }
-  const PointF from = UnitsOf(motion->from, basis);
-  const PointF to = motion->animation ? UnitsOf(motion->to, basis)
-                                      : UnitsOf(committed, basis);
-  const double eased = Ease(motion->easing, sample.progress);
-  return PointF{Mix(from.x, to.x, eased), Mix(from.y, to.y, eased)};
+  const Motion &motion = *run->motion;
+  const PointF from = UnitsOf(motion.from, basis);
+  const PointF to =
+      motion.animation ? UnitsOf(motion.to, basis) : UnitsOf(committed, basis);
+  return PointF{Mix(from.x, to.x, run->eased), Mix(from.y, to.y, run->eased)};
 }
 
 Colour Animator::ShownColour(NodeId node, int slot, const Colour &target,

@@ -19,6 +19,7 @@ class FakeUnicode final : public UnicodeText {
   [[nodiscard]] std::vector<LineBreak> LineBreaks(
       std::string_view text) override {
     std::vector<LineBreak> breaks(text.size(), LineBreak::kNone);
+    // jscpd:ignore-start (cases repeat their setup so each reads alone)
     if (!breaks.empty()) {
       breaks.back() = LineBreak::kMandatory;
     }
@@ -27,6 +28,7 @@ class FakeUnicode final : public UnicodeText {
 
   [[nodiscard]] std::vector<bool> Graphemes(std::string_view text) override {
     std::vector<bool> starts(text.size() + 1, true);
+    // jscpd:ignore-end
     return starts;
   }
 

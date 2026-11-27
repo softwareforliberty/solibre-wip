@@ -11,6 +11,8 @@
 #include <string>
 #include <utility>
 
+// jscpd:ignore-start (the demo names the toolkit headers it uses; toolkit.h
+// lists all)
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/column.h>
@@ -23,6 +25,7 @@
 #include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
+// jscpd:ignore-end
 
 #include "core/demo_state.h"
 

@@ -256,6 +256,22 @@ FontMetrics MetricsOf(const FT_Size_Metrics &metrics) {
           static_cast<double>(metrics.descender) / kSubpixels};
 }
 
+// What HarfBuzz made of a buffer: the glyphs and where they go.
+struct ShapedBuffer {
+  std::span<const hb_glyph_info_t> infos;
+  std::span<const hb_glyph_position_t> positions;
+};
+
+// Shapes the buffer with the font, and gives the glyphs it holds.
+ShapedBuffer ShapeBuffer(hb_buffer_t *buffer, hb_font_t *font) {
+  hb_shape(font, buffer, nullptr, 0);
+  unsigned int count = 0;
+  const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buffer, &count);
+  const hb_glyph_position_t *position =
+      hb_buffer_get_glyph_positions(buffer, &count);
+  return {{info, count}, {position, count}};
+}
+
 }  // namespace
 
 std::expected<Fonts, FontError> Fonts::Load(const Theme &theme, double scale,
@@ -321,13 +337,8 @@ GlyphRun Fonts::Shape(FontId font, std::string_view text) {
                      static_cast<int>(text.size()));
   hb_buffer_guess_segment_properties(buffer);
   hb_buffer_set_direction(buffer, HB_DIRECTION_LTR);
-  hb_shape(face->font.get(), buffer, nullptr, 0);
-  unsigned int count = 0;
-  const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buffer, &count);
-  const hb_glyph_position_t *position =
-      hb_buffer_get_glyph_positions(buffer, &count);
-  const std::span<const hb_glyph_info_t> infos(info, count);
-  const std::span<const hb_glyph_position_t> positions(position, count);
+  const ShapedBuffer shaped = ShapeBuffer(buffer, face->font.get());
+  const auto &[infos, positions] = shaped;
   double pen = 0;
   for (std::size_t i = 0; i < infos.size(); ++i) {
     const hb_glyph_position_t &at = positions[i];
@@ -358,13 +369,8 @@ ShapedRun Fonts::ShapeRun(FaceRef face, std::string_view text,
     hb_buffer_set_script(buffer, hb_script_from_iso15924_tag(script));
   }
   hb_buffer_guess_segment_properties(buffer);
-  hb_shape(sized->font.get(), buffer, nullptr, 0);
-  unsigned int count = 0;
-  const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buffer, &count);
-  const hb_glyph_position_t *position =
-      hb_buffer_get_glyph_positions(buffer, &count);
-  const std::span<const hb_glyph_info_t> infos(info, count);
-  const std::span<const hb_glyph_position_t> positions(position, count);
+  const ShapedBuffer shaped = ShapeBuffer(buffer, sized->font.get());
+  const auto &[infos, positions] = shaped;
   for (std::size_t i = 0; i < infos.size(); ++i) {
     const hb_glyph_position_t &at = positions[i];
     const double advance = static_cast<double>(at.x_advance) / kSubpixels;

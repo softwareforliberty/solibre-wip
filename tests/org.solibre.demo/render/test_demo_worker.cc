@@ -462,6 +462,7 @@ void TestAClickOnFreezeMarksTheAppNotRespondingAndThenResponding() {
     Expect(freeze != 0);
     const solibre::display::RectF box =
         BoxOf(DemoLayout(joined, {560, 640}), freeze);
+    // jscpd:ignore-start (cases repeat their setup so each reads alone)
     Expect(box.width > 0);
     Expect(stage.Core()
                .OnCore(At(worker_if::PointerKind::kPress, box))
@@ -470,6 +471,7 @@ void TestAClickOnFreezeMarksTheAppNotRespondingAndThenResponding() {
                .OnCore(At(worker_if::PointerKind::kRelease, box))
                .has_value());
   });
+  // jscpd:ignore-end
   Expect(joined.Run() == 1);
 
   Expect(joined.slept == std::vector<seconds>{seconds{10}});
@@ -650,6 +652,7 @@ void TestTypingLettersAndADigitInTheDigitsFieldLeavesTheDigit() {
   joined.loop->Then([&joined, &stage] {
     const std::uint32_t digits = FieldNode(*joined.loop, "Digits only");
     const solibre::display::RectF box =
+        // jscpd:ignore-start (cases repeat their setup so each reads alone)
         BoxOf(DemoLayout(joined, {560, 640}), digits);
     Expect(stage.Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
     Expect(stage.Core()
@@ -664,6 +667,7 @@ void TestTypingLettersAndADigitInTheDigitsFieldLeavesTheDigit() {
   });
   Expect(joined.Run() == 1);
   Expect(joined.loop->Rejected().empty());
+  // jscpd:ignore-end
   const std::uint32_t digits = FieldNode(*joined.loop, "Digits only");
   Expect(TextOf(*joined.loop, digits) == "1");
 }
@@ -695,6 +699,7 @@ void TestTheSmokeTestsTypingLeavesTheFieldAndTheDigits(double scale) {
   joined.loop->Then([&joined, &stage] {
     const auto click = [&](const std::string &placeholder) {
       const solibre::display::RectF box = BoxOf(
+          // jscpd:ignore-start (cases repeat their setup so each reads alone)
           DemoLayout(joined, {560, 640}), FieldNode(*joined.loop, placeholder));
       Expect(stage.Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
       Expect(stage.Core()
@@ -703,6 +708,7 @@ void TestTheSmokeTestsTypingLeavesTheFieldAndTheDigits(double scale) {
       Expect(stage.Core()
                  .OnCore(At(worker_if::PointerKind::kRelease, box))
                  .has_value());
+      // jscpd:ignore-end
     };
     click("Type something");
     TypeShifted(stage, 0x48, "H");
@@ -716,12 +722,14 @@ void TestTheSmokeTestsTypingLeavesTheFieldAndTheDigits(double scale) {
     click("Digits only");
     Type(stage, 0x61, "a");
     Type(stage, 0x62, "b");
+    // jscpd:ignore-start (cases repeat their setup so each reads alone)
     Type(stage, 0x31, "1");
   });
   Expect(joined.Run() == 1);
   Expect(joined.loop->Rejected().empty());
   Expect(TextOf(*joined.loop, FieldNode(*joined.loop, "Type something")) ==
          "HelXlo");
+  // jscpd:ignore-end
   Expect(TextOf(*joined.loop, FieldNode(*joined.loop, "Digits only")) == "1");
   Expect(TextNode(*joined.loop, "You typed: HelXlo") != 0);
 }
