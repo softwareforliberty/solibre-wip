@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <iterator>
@@ -14,12 +15,14 @@
 #include "events.h"
 #include "ports.h"
 #include "protocol/app.h"
+#include "scene/limits.h"
 #include "window_model.h"
 
 namespace solibre::toolkit::detail {
 namespace {
 
 namespace app = display::protocol::app;
+namespace scene = display::scene;
 
 // What `Run` gives for a connection that ends or fails.
 constexpr int kConnectionFailed = 1;
@@ -87,20 +90,27 @@ bool ToolkitCore::SendAll(const std::vector<Outbound> &messages) {
 
 void ToolkitCore::OnSession(const app::Session &session) {
   // The first session and every later one are answered alike: the whole of
-  // every window as it is now, in one transaction, with nothing from the app
-  // (R54). A window about to go is not made again, so the new worker is never
-  // told to destroy what it never knew.
+  // every window as it is now, with nothing from the app (R54), in as few
+  // transactions as the worker's limit on changes allows. A window about to
+  // go is not made again, so the new worker is never told to destroy what it
+  // never knew.
   std::vector<Outbound> answer = Answer(session.session);
-  bool windows = false;
+  std::size_t changes = 0;
   for (const auto &[id, model] : windows_) {
     if (closing_.contains(id)) {
       model->Forget();
       continue;
     }
-    std::ranges::move(model->Replay(), std::back_inserter(answer));
-    windows = true;
+    for (Outbound &message : model->Replay()) {
+      if (changes == scene::kMaxChanges) {
+        answer.push_back({app::Commit{}, nullptr});
+        changes = 0;
+      }
+      answer.push_back(std::move(message));
+      ++changes;
+    }
   }
-  if (windows) {
+  if (changes > 0) {
     answer.push_back({app::Commit{}, nullptr});
   }
   joined_ = true;

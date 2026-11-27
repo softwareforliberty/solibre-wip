@@ -213,9 +213,10 @@ desktop and later GUI tasks, and the developer through `make run` and
   the others UAX #14 names). A run between two opportunities that is wider
   than the line breaks between graphemes. With `wrap` `none`, only mandatory breaks start new lines.
 - **R17:** A text with `max-lines` n > 0 shows at most n lines. With
-  `overflow` `ellipsis`, a text cut by `max-lines` or by its box's width
-  ends its last shown line with `…` (U+2026) after the last whole grapheme
-  that leaves room for it; with `clip`, it is clipped to its box.
+  `overflow` `ellipsis`, a text cut by `max-lines` ends its last shown line
+  with `…` (U+2026), and with `wrap` `none` each line wider than the box
+  ends with it, in both after the last whole grapheme that leaves room for
+  it; with `clip`, it is clipped to its box.
 - **R18:** Each paragraph is ordered by UAX #9, its base direction that of
   its first strong character (left to right when it has none). `align`
   `start` and `end` mean the left and right edges of a left-to-right
@@ -275,7 +276,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   font's line, in `field.caret`, at the edge of the grapheme it follows in
   visual order. The caret is shown for 500 ms and hidden for 500 ms in turn
   while the window has keyboard focus, starting shown when the field takes
-  the focus, and stays shown, until the next key or pointer event to the
+  the focus (a key or a pointer event does not restart that turn), and
+  stays shown, until the next key or pointer event to the
   window, once 10 seconds have passed since the later of the last such
   event and the field taking the focus.
 - **R29:** A selection is drawn behind its text in `field.selection`. Typing
@@ -311,7 +313,9 @@ desktop and later GUI tasks, and the developer through `make run` and
   serial.
 - **R36:** Every key the keymap marks as repeating, held 500 ms, repeats
   every 33 ms until its release, another key's press or the loss of
-  keyboard focus; the core sends each repeat as `key` with `repeat` true.
+  keyboard focus; the core sends each repeat as `key` with `repeat` true,
+  to the window that had the keyboard when the key was pressed. A key typed
+  to the core's card does not repeat.
 
 ### Scrolling and lists
 
@@ -460,7 +464,9 @@ desktop and later GUI tasks, and the developer through `make run` and
 - **R54:** On a `session` other than 0 (scene-workers R23), the toolkit
   creates every window again, at the size of its latest `resized` (its
   creation size until one comes), with its widgets' current state in one
-  transaction, with nothing from the app. A new worker's fields have had no
+  transaction (or, when the whole is more than the 4,096 changes one
+  transaction may hold, in as many as it takes, each ending in a `commit`),
+  with nothing from the app. A new worker's fields have had no
   edit, so each `set-field` of that transaction has `seen` 0 (R35).
 - **R55:** Callbacks run on the thread that runs `Application::Run`; every
   call but `Application::Post` must come from that thread. `Post` may come
@@ -796,7 +802,7 @@ at the next commit (R52).
 | `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked` |
 | `TextField` | `SetText`, `Text`, `SetPlaceholder`, `SetMaxLength`, `SetEnabled`; `OnEdited(text) → optional amended text`; `OnSubmitted` |
 | `ScrollView` | `SetContent` |
-| `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(index → widget)`; the builder runs for each wanted row, and rows outside the wanted range are dropped |
+| `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(index → widget)`; the builder runs for each wanted row, and rows outside the wanted range are dropped; `SetRowCount(n)` first drops every row held at or past `n`, in the same transaction, so a list can always shrink |
 | `ProgressBar` | indeterminate: a track, a box of fill `progress.track`, `direction` `row`, `align` `stretch` and no padding, holding a `progress.bar` box of `width` 0 and `grow` 3 and an empty box of `width` 0 and `grow` 7, so the bar is as high as the track and 30% of its width; the bar's `offset` animated (R44) from `0% 0` to `70% 0`, its right edge then meeting the track's, each way over `motion.progress`, `ease-in-out`, `repeat` 0 and `alternate` |
 | `Image` | `SetPixels` |
 
@@ -814,7 +820,9 @@ padding 8, `font.body`, `text.body`; `Label` `font.body`, `text.body`;
 `List` places each widget its builder returns in a row box, the list's
 child for that row: a `box` of role `list-item`, `direction` `row`,
 `align` `centre`, fill `list.row.fill`, `padding-left` and
-`padding-right` 8.
+`padding-right` 8. A window's content fills the window's content box: the
+window's root is a `column` with `align` `stretch`, and `SetContent` gives
+the content `grow` 1, which the app may change.
 
 ### Demo window
 
@@ -932,8 +940,8 @@ screendumps only once that field's caret has stopped blinking, shown
 | Label | Sends | Passes when |
 | --- | --- | --- |
 | `demo shown` | screendumps | `demo-shown` (count 10) within 30 seconds |
-| `demo hover` | a move to `Count`'s centre | `demo-hover` within 5 seconds, in `Count`'s box |
-| `demo press` | a left press; then its release | `demo-pressed` in `Count`'s box; then `demo-clicked` (count 11) within 5 seconds |
+| `demo hover` | a move to `Count`'s centre | `demo-hover` within 5 seconds, in the buttons row's region (as wide as the field, grown 12 pixels) |
+| `demo press` | a left press; then its release | `demo-pressed` in the buttons row's region; then `demo-clicked` (count 11) within 5 seconds |
 | `demo keys` | Tab from the field, which took the focus (R23), twice, to `Count`; Space | the ring on `Count` in `demo-focus`, then count 12 in `demo-keyed`, within 5 seconds each |
 | `demo typing` | a click in the field, the keys `Hello`, Left twice, `X`; then a click in the digits field and the keys `ab1` | `demo-typed` within 5 seconds: field `HelXlo`, echo `You typed: HelXlo`, digits `1` |
 | `demo bar drag` | a move to `list-thumb`'s centre; a left press; 10 moves totalling 120 pixels down; a release | `demo-bar-hover` (bar shown, thumb hovered) within 5 seconds; `demo-bar-dragged` (thumb 120 pixels down, rows filled) within 5 seconds of the release |
@@ -941,7 +949,7 @@ screendumps only once that field's caret has stopped blinking, shown
 | `demo scroll` | 10 wheel-down notches over the list | `demo-scrolled` within 5 seconds |
 | `demo resize` | a press 2 pixels outside the frame's bottom-right corner, 10 moves to 400 by 200 pixels up and left, a release | `demo-resized` within 5 seconds, its paragraph on more lines; the record's size 400 by 200 smaller |
 | `demo animates` | three screendumps 250 ms apart | not all three match in the `progress` box, and all three match outside the `progress` and `digits` boxes (the digits field keeps the focus from `demo typing`, so its caret blinks, R28) |
-| `demo frozen` | `SIGSTOP` to the demo; a press on `Count`; its release; a click 4 pixels in from the field's right edge, then the keys `abc`; 10 wheel-down notches over the list | `frozen-pressed` while held; `frozen-typed` (field `HelXloabc`, echo unchanged); `frozen-scrolled` (placeholder rows); within 8 seconds of the press, the record's `not-responding` and `frozen-marked` |
+| `demo frozen` | `SIGSTOP` to the demo; a press on `Count`; its release; a click 4 pixels in from the field's right edge, then the keys `abc`; 10 wheel-down notches over the list | the record's `not-responding` while the press is held, within 8 seconds of the press, then `frozen-pressed`; `frozen-typed` (field `HelXloabc`, echo unchanged); `frozen-scrolled` (placeholder rows); then `frozen-marked`, the window with its title bar and a 12 pixel margin, taken while the press holds (only the record's state is held to 8 seconds) |
 | `demo resumes` | `SIGCONT` to the demo | within 5 seconds the record's `ok` and `demo-resumed`: count 13, echo `You typed: HelXloabc`, rows filled |
 | `demo freeze button` | a click on `freeze`'s centre, and nothing more | the record's `not-responding` within 8 seconds of the click, then `ok` within 15 seconds of it (R48, R53) |
 | `demo killed` | `SIGKILL` to the demo; a move over `Count`; a click on the close button | the record's `unresponsive` within 5 seconds; `killed-hover`; the window gone and its worker ended within 5 seconds |
@@ -1113,3 +1121,4 @@ None.
 | 2026-11-23 | Theme additions | A `fallback` whose file would make a ninth distinct font file is a `malformed node` too, as an eighth is. | Unattended decision, build batch 2 (entry 2.2): a `fallback` has no token name for `too many fonts`' `<where>`. Not chosen: `too many fonts` with `node <n>`. |
 | 2026-11-23 | R17 | With `wrap` `none`, each line wider than the box ends with the ellipsis, as the last shown line of a text cut by `max-lines` does; a `none` line has no other way of being cut by the box's width. | Unattended decision, build batch 2 (entry 2.4). Not chosen: only the last line, which would leave a middle line of a two-paragraph text running past its box. |
 | 2026-11-26 | R34, R30, R31, R46 | Edits are made over a layout of the field's current text, worked out when the edit is made, not over the last frame's; R46's 16 ms limit applies only to drawing frames | keyorder diagnosis: keys within one paced frame interval of a moving window landed out of order (`HelXlo` as `HXlloe`) or, in a field the last frame laid no text for, were dropped. Unattended decision: lay out the one field's text at edit time. Not chosen: resolving a frame after each edit, which breaks R46's pacing; keeping a per-field layout in the editor, a second copy of what `frame.cc` lays out. |
+| 2026-11-27 | R17, R28, R36, R54, Toolkit API, Default looks, Smoke test | R17 says what `wrap` `none` does; R28 says a key does not restart the blink; R36 says a repeat goes to the window that had the keyboard and the card's keys do not repeat; R54's replay is split into transactions of at most 4,096 changes; `List.SetRowCount` drops the rows past the count; a window's content fills it; the smoke test's regions and the `demo frozen` order are those the script uses | rebuild-1 review: spec-reviewer 1 to 5, bug-reviewer 5 and 6. Unattended decisions: R36 is amended to the core's behaviour (not chosen: repeating the card's keys); the replay is split (not chosen: refusing joins past a replay budget, which would limit a window the toolkit could otherwise hold); `SetRowCount` drops rows (not chosen: refusing the count, which leaves a list that cannot shrink). |

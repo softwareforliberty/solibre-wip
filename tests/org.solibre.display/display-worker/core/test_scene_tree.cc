@@ -1116,6 +1116,21 @@ void TestAWindowHolds256TransitionsAndRunningAnimations() {
   Expect(Takes(trees, Animation(1, app::Property::kFill, "", "")));
 }
 
+// Covers: toolkit-demo R44: an animation that ends while the app has an
+// uncommitted `animate` of the same property replacing it drops only the one
+// that ended; the app's own starts at its commit.
+void TestAnEndedAnimationLeavesTheAppsReplacementOfItPending() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 52, 0, NodeKind::kBox)));
+  Expect(Takes(trees, Animation(52, app::Property::kOffset, "0 0", "1 1")));
+  (void)trees.Commit();
+  Expect(Takes(trees, Animation(52, app::Property::kOffset, "0 0", "5 5")));
+  trees.EndAnimation(1, 52, app::Property::kOffset);
+  Expect(Shown(trees, 1, 52).animations.empty());
+  (void)trees.Commit();
+  Expect(Shown(trees, 1, 52).animations.size() == 1);
+}
+
 void TestAWindowHolds256KiBOfText() {
   SceneTrees trees = Shown();
   const std::string big(4096, 'a');
@@ -1264,6 +1279,7 @@ int main() {
   TestAnAnimationsEndsAreOfItsPropertysKind();
   TestTheMotionMessagesAreCountedAsChangesBeforeACommit();
   TestAWindowHolds256TransitionsAndRunningAnimations();
+  TestAnEndedAnimationLeavesTheAppsReplacementOfItPending();
   TestAWindowHolds256KiBOfText();
   TestACreateWindowsMinimumIs64UpToItsSize();
   TestAChangedTransitionedPropertyReportsItsOldValue();

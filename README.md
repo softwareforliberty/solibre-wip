@@ -40,7 +40,7 @@ needs a matching `scale` in that file.
 | `make run` | Build in Docker, boot `build/solibre.img` under UEFI in a QEMU window |
 | `make run-direct` | Build, boot the kernel and initramfs directly, for kernel work |
 | `make build` | Build only; `build/bzImage`, `build/initramfs.cpio` and `build/solibre.img` land in `build/` |
-| `make smoke-test` | Build, boot fresh scratch copies of the image headless (UEFI with a typed Bash session and the display's steps, UEFI again at 2560x1600 for the frame times, then direct), and check the logs; `UPDATE_REFERENCES=1 make smoke-test` rewrites its reference images from the screen |
+| `make smoke-test` | Build, boot fresh scratch copies of the image headless (UEFI with a typed Bash session and the display's steps, UEFI again at 2560x1600 for the frame times and the demo's rows, then direct), and check the logs; `UPDATE_REFERENCES=1 make smoke-test` rewrites its reference images from the screen |
 | `make update-references` | Rewrite the display's offline reference images and the smoke test's scene boxes from the renderer as it is now |
 | `make update-fuzz-seeds` | Rewrite the fuzzers' seed corpora for the generated decoders from the codecs' test, one real message per id |
 | `make docs` | Build the API pages of each bundle that has a `docs/Doxyfile` into `build/docs/<bundle-id>/html/`; it fails on a public declaration with no doc comment |
@@ -197,7 +197,7 @@ every checkout.
   root and with a socket of its own, the device helper (`device-helper`, which
   opens the screen and input devices for the core and makes the runtime
   folder) and the process helper (`process-helper`, which starts, signals and
-  sweeps the workers and test clients),
+  sweeps the workers, the test clients and the demo),
   the display core (`display-core`, running as `display`, which draws the
   scene and reads input), the scene worker (`display-worker`, running as
   `display-worker`, one for each app, which holds the app's scene and draws its

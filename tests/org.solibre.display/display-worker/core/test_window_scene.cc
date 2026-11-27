@@ -1010,6 +1010,22 @@ void TestARemovedListTakesItsScrollerAndItsDeadlinesWithIt() {
   Expect(Near(Resolved(rig, 10).box.y, 0));
 }
 
+// Covers: toolkit-demo R38, R46: a wheel turn or a press that comes after a
+// commit removed the list, before the next frame is shown, names a list the
+// scene no longer holds and does nothing.
+void TestAScrollOrAPressOverAListRemovedSinceTheShownFrameDoesNothing() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  ScrollableList(rig);
+  Expect(rig.Trees().Apply(app::NodeRemove{1, 1}).has_value());
+  rig.Commit(kNow + 1 * kMs);
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120, false, kNow + 2 * kMs);
+  Pointer(rig, Kind::kPress, 50, 30, kNow + 3 * kMs);
+  Pointer(rig, Kind::kRelease, 50, 30, kNow + 4 * kMs);
+  (void)rig.Frame(kNow + 5 * kMs);
+  Expect(!rig.Scene().Animating(kNow + 6 * kMs));
+}
+
 // Covers: toolkit-demo R38: a list that grows or shrinks holds its offset
 // within its content.
 void TestAListThatLosesRowsHoldsItsOffsetWithinTheContent() {
@@ -1210,6 +1226,21 @@ void TestAFocusedControlThatIsRemovedLeavesNoFocusUntilTab() {
   Expect(Key(rig, kTab));
   (void)rig.Frame();
   Expect(!Resolved(rig, 7).ring.Empty());
+}
+
+// Covers: toolkit-demo R23: Tab after a commit removed the control the shown
+// frame still names moves no focus to it, and nothing is dereferenced.
+void TestTabToAControlRemovedSinceTheShownFrameDoesNothing() {
+  Rig rig;
+  rig.Button(5, 10, 10);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().OnFocus(true, kNow);
+  rig.Remove(5);
+  rig.Commit();
+  (void)Key(rig, kTab);
+  (void)rig.Frame();
+  Expect(Resolved(rig, 5).ring.Empty());
 }
 
 void TestADisabledFocusedButtonLosesTheFocus() {
@@ -1640,6 +1671,7 @@ int main() {
   TestTheFocusMovingIntoAFieldInNestedScrollsScrollsEachOfThem();
   TestTheIndicatorShowsWhileTheListMovesAndFadesAfterEightHundredMilliseconds();
   TestARemovedListTakesItsScrollerAndItsDeadlinesWithIt();
+  TestAScrollOrAPressOverAListRemovedSinceTheShownFrameDoesNothing();
   TestAListThatLosesRowsHoldsItsOffsetWithinTheContent();
   TestDraggingTheThumbMovesTheListAtOnceByTheThumbsShare();
   TestTheBarShowsWhileThePointerIsOverItWithTheStatesColoursAndThenFades();
@@ -1649,6 +1681,7 @@ int main() {
   TestAListRemovedDuringADragEndsItAndItsDeadlines();
   TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing();
   TestAFocusedControlThatIsRemovedLeavesNoFocusUntilTab();
+  TestTabToAControlRemovedSinceTheShownFrameDoesNothing();
   TestADisabledFocusedButtonLosesTheFocus();
   TestSpaceOnAFocusedButtonGivesTheAppItsRegionEventsAndIsTaken();
   TestEnterOnAFocusedFieldIsSubmittedAndTaken();

@@ -29,6 +29,7 @@
 #include "core/rows.h"
 #include "core/window_model.h"
 #include "protocol/app.h"
+#include "scene/limits.h"
 #include "scene/rules.h"
 
 // The numbers are ids, serials and milliseconds.
@@ -426,6 +427,41 @@ void TestANewSessionReplaysEveryWindowInOneTransaction() {
   Expect(loop.platform.Sent().empty());
 }
 
+// Covers: toolkit-demo R54, R56: a replay of more than a transaction may hold
+// is sent as several, each ending in a `commit` and none over the limit.
+void TestAReplayOfMoreThanOneTransactionHoldsIsSentInSeveral() {
+  Loop loop;
+  std::vector<std::unique_ptr<Win>> windows;
+  std::vector<std::unique_ptr<solibre::toolkit::detail::NodeState>> nodes;
+  (void)loop.Connect();
+  for (int window = 0; window < 3; ++window) {
+    windows.push_back(std::make_unique<Win>(loop.core));
+    for (int index = 0; index < 1000; ++index) {
+      nodes.push_back(MakeNode(Kind::kBox));
+      Expect(windows.back()->model.Root().Adopt(*nodes.back()).has_value());
+    }
+    Expect(!loop.core.Turn(Messages({})).has_value());
+  }
+  loop.platform.ClearSent();
+
+  Expect(!loop.core
+              .Turn(Messages({app::Hello{app::kMinVersion, app::kMaxVersion},
+                              app::Session{1}}))
+              .has_value());
+  Expect(loop.platform.Count<app::Commit>() >= 2);
+  std::size_t changes = 0;
+  for (const Message &message : loop.platform.Sent()) {
+    if (std::holds_alternative<app::Commit>(message)) {
+      changes = 0;
+    } else if (!std::holds_alternative<app::Hello>(message) &&
+               !std::holds_alternative<app::Join>(message)) {
+      ++changes;
+      Expect(changes <= scene::kMaxChanges);
+    }
+  }
+  Expect(std::holds_alternative<app::Commit>(loop.platform.Sent().back()));
+}
+
 void TestAReplayLeavesOutAWindowBeingClosed() {
   Loop loop;
   const Win first(loop.core);
@@ -538,6 +574,7 @@ int main() {
   TestAMessageThenAPostThenATimerThenTheFlush();
   TestATimerRunsOnceItsDelayHasPassedAndNotBefore();
   TestANewSessionReplaysEveryWindowInOneTransaction();
+  TestAReplayOfMoreThanOneTransactionHoldsIsSentInSeveral();
   TestAReplayLeavesOutAWindowBeingClosed();
   TestPostsFromAnotherThreadRunInOrderOnTheLoopsThreadAndWakeIt();
   TestARunEndsWithQuitsCodeAndWaitsUpToTheNextTimer();

@@ -166,11 +166,9 @@ bool WindowScene::OnKey(const protocol::worker::Key &key, std::int64_t now,
 void WindowScene::OnScroll(const protocol::worker::Scroll &event,
                            std::int64_t now) {
   using Source = protocol::worker::ScrollSource;
-  const std::vector<NodeId> targets = interaction_.ScrollTargets(shown_);
+  const std::vector<NodeId> targets = HeldScrollTargets();
   // Any scroll event stops the glide of the nodes under the pointer.
-  for (const NodeId id : targets) {
-    scrollers_.at(id).StopGlide(now);
-  }
+  StopGlides(now);
   const bool finger = event.source == Source::kFinger;
   if (finger && event.stop) {
     // A finger's lift goes to the scroll it moved, wherever the pointer is.
@@ -189,7 +187,7 @@ void WindowScene::OnScroll(const protocol::worker::Scroll &event,
   // A finger's gesture stays with the scroll it began on.
   std::optional<NodeId> target = finger ? gesture_ : std::nullopt;
   for (const NodeId id : targets) {
-    if (!target && scrollers_.at(id).CanMove(event.dy, now)) {
+    if (!target && scrollers_.find(id)->second.CanMove(event.dy, now)) {
       target = id;
     }
   }
@@ -249,9 +247,18 @@ void WindowScene::ApplyBar(const BarCall &call, std::int64_t now) {
   stale_ = true;
 }
 
+// The scrolls under the pointer in the shown frame that the committed tree
+// still holds: the frame can be older than the tree (R46's pacing).
+std::vector<NodeId> WindowScene::HeldScrollTargets() const {
+  std::vector<NodeId> targets = interaction_.ScrollTargets(shown_);
+  std::erase_if(targets,
+                [this](NodeId id) { return !scrollers_.contains(id); });
+  return targets;
+}
+
 void WindowScene::StopGlides(std::int64_t now) {
-  for (const NodeId id : interaction_.ScrollTargets(shown_)) {
-    scrollers_.at(id).StopGlide(now);
+  for (const NodeId id : HeldScrollTargets()) {
+    scrollers_.find(id)->second.StopGlide(now);
   }
 }
 
@@ -260,9 +267,17 @@ void WindowScene::Reveal(NodeId id, std::int64_t now) {
   NodeId current = id;
   while (rect) {
     // The nearest scroll or list that holds the node.
-    NodeId frame = tree_->Find(current)->parent;
+    const Node *node = tree_->Find(current);
+    if (node == nullptr) {
+      return;
+    }
+    NodeId frame = node->parent;
     while (frame != 0 && !scrollers_.contains(frame)) {
-      frame = tree_->Find(frame)->parent;
+      node = tree_->Find(frame);
+      if (node == nullptr) {
+        return;
+      }
+      frame = node->parent;
     }
     const auto found = scrollers_.find(frame);
     const std::optional<RectF> box = layout_.Box(frame);

@@ -312,6 +312,8 @@ void WindowModel::Join(NodeState &subtree) {
     node->id_ = TakeId();
     node->announced_ = false;
     node->props_dirty_ = true;
+    // The worker sees a joined node as new, with no edit yet.
+    node->props_.seen = 0;
     node->motions_out_.clear();
     node->counted_text_ = TextBytesOf(node->NodeKind(), node->Props());
     nodes_.emplace(node->id_, node);

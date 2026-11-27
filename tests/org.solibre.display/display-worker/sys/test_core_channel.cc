@@ -233,8 +233,13 @@ class Recorder : public LoopHandler {
       loop_->Stop(9);
     }
   }
-  int WaitMs() override { return -1; }
-  void OnTimeout() override { events.emplace_back("timeout"); }
+  int WaitMs() override { return wait_ms; }
+  void OnTimeout() override {
+    events.emplace_back("timeout");
+    if (stop_on_timeout) {
+      loop_->Stop(10);
+    }
+  }
   void OnChannelLost() override {
     events.emplace_back("lost");
     lost_fd = channel_.Fd();
@@ -257,6 +262,8 @@ class Recorder : public LoopHandler {
   bool stop_on_lost = true;
   bool wants_writable = false;
   bool stop_on_writable = false;
+  bool stop_on_timeout = false;
+  int wait_ms = -1;
   std::size_t stop_at_app = 0;
   std::size_t apps = 0;
   int lost_fd = 0;
@@ -333,6 +340,19 @@ void TestTheAppIsWatchedForWritingWhileTheHandlerWantsSomethingSent() {
   rig.recorder.stop_on_writable = true;
   Expect(rig.loop->Run() == 9);
   Expect(rig.recorder.events == (std::vector<std::string>{"writable"}));
+}
+
+// Covers: toolkit-demo R46, R48: a deadline that has passed is served after
+// the packets of the same wake, so a socket that is always readable never
+// starves the timers.
+void TestADeadlinePassedIsServedEvenWhileAPacketIsWaiting() {
+  Rig rig;
+  rig.recorder.wait_ms = 0;
+  rig.recorder.stop_on_timeout = true;
+  Expect(solibre::display::Send(rig.app.peer.Get(), Packet(5)).has_value());
+  Expect(solibre::display::Send(rig.app.peer.Get(), Packet(6)).has_value());
+  Expect(rig.loop->Run() == 10);
+  Expect(rig.recorder.events == (std::vector<std::string>{"app 5", "timeout"}));
 }
 
 void TestAnAppThatEndsIsReportedOnceAndNoLongerWatched() {
@@ -430,6 +450,7 @@ int main() {
   TestThePacketsOfEachDescriptorReachTheHandlerOnePerWake();
   TestTheAppIsNotWatchedForWritingWhileTheHandlerWantsNothingSent();
   TestTheAppIsWatchedForWritingWhileTheHandlerWantsSomethingSent();
+  TestADeadlinePassedIsServedEvenWhileAPacketIsWaiting();
   TestAnAppThatEndsIsReportedOnceAndNoLongerWatched();
   TestAChannelThatEndsDuringAHandlerIsLostAfterItReturnsWithNoPacketsAfter();
   TestAChannelThatEndsWhenReadIsLostOnceWithNoPacketsAfter();

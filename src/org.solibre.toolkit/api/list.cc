@@ -34,6 +34,14 @@ List::List()
 List::~List() { LeaveParent(); }
 
 std::expected<void, Error> List::SetRowCount(int rows) {
+  auto set = detail::edit::SetRowCount(Node().State(), rows);
+  if (set || set.error() != Error::kRowsBelowChild) {
+    return set;
+  }
+  // The rows the list holds at or past the new count go first, in the same
+  // turn, so the count never breaks the tree rule.
+  const auto first = static_cast<std::uint32_t>(rows);
+  rows_.erase(rows_.lower_bound(first), rows_.end());
   return detail::edit::SetRowCount(Node().State(), rows);
 }
 

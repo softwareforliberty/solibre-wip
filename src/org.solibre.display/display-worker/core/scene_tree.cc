@@ -810,14 +810,23 @@ std::expected<void, std::string> SceneTrees::Handle(
 
 void SceneTrees::EndAnimation(WindowId window, NodeId node,
                               protocol::app::Property property) {
+  // The animation that ended, as the committed tree held it.
+  std::optional<Animation> ended;
   if (const auto shown = committed_.find(window); shown != committed_.end()) {
     if (Node *found = shown->second.tree.Mutable(node)) {
-      found->animations.erase(property);
+      if (const auto held = found->animations.find(property);
+          held != found->animations.end()) {
+        ended = held->second;
+        found->animations.erase(held);
+      }
     }
   }
+  // The app's pending copy drops it too, unless the app replaced it since.
   if (const auto pending = pending_.find(window); pending != pending_.end()) {
     if (Node *found = pending->second.window.tree.Mutable(node)) {
-      if (found->animations.erase(property) != 0) {
+      if (const auto held = found->animations.find(property);
+          held != found->animations.end() && ended && held->second == *ended) {
+        found->animations.erase(held);
         --pending->second.counts.motions;
       }
     }

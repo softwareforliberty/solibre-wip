@@ -452,6 +452,28 @@ void TestAReplayStartsEveryFieldsSeenAtZero() {
   Expect(field->Props().seen == 0);
 }
 
+// Covers: toolkit-demo R56: a field the user edited and the app then moved is
+// a new node to the worker, whose edit serial is 0, so it is sent with `seen`
+// 0.
+void TestAMovedEditedFieldIsSentWithSeenZero() {
+  Window window;
+  const Node field = Add(window.model.Root(), Kind::kField);
+  Expect(field->Edit([](Properties &p) { p.text = "hello"; }).has_value());
+  (void)window.Send();
+  field->Accept("hello!", 3);
+  window.model.Root().Release(*field);
+  Expect(window.model.Root().Adopt(*field).has_value());
+
+  const auto out = window.Send();
+  Expect(CountOf<app::SetField>(out) == 1);
+  Expect(field->Props().seen == 0);
+  for (const auto &message : out) {
+    if (Is<app::SetField>(message)) {
+      Expect(As<app::SetField>(message).seen == 0);
+    }
+  }
+}
+
 void TestAReplayOfANodeNotYetSentGivesItWhole() {
   Window window;
   const Node box = Add(window.model.Root(), Kind::kBox);
@@ -1097,6 +1119,7 @@ int main() {
   TestTheLiveIdsStayBoundedWhileWidgetsComeAndGo();
   TestAReplayGivesTheWholeWindowAtItsLatestSize();
   TestAReplayStartsEveryFieldsSeenAtZero();
+  TestAMovedEditedFieldIsSentWithSeenZero();
   TestAReplayOfANodeNotYetSentGivesItWhole();
   TestAReplayBringsNoRemoveOfWhatTheOldWorkerHeld();
   TestASubtreeBuiltOutsideJoinsWithItsIdsInOrder();

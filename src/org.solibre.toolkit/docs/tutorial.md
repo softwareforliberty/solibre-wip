@@ -20,8 +20,9 @@ int main() {
 }
 ```
 
-`Run` gives the status the process exits with. It is 0 once the last window
-has gone, so this app, which has no window yet, exits at once.
+`Run` gives the status the process exits with. It is 0 once a window has
+opened and the last one has gone, and 1 when the connection ends, so this app,
+which makes no window yet, keeps running until the connection ends.
 
 ## 2. Make a window
 
@@ -68,9 +69,10 @@ an `Error` and changes nothing; here the text is short enough that none can.
 
 ## 5. Run
 
-Put `return application.Run();` last. Start the app from the display's
-startup file (`app "org.solibre.demo"` is how the demo starts) and the window
-appears; closing it ends `Run` with 0.
+Put `return application.Run();` last. In this first milestone the display's
+startup file starts only the demo (`app "org.solibre.demo"`) and the test
+client, so an app of your own is run in place of the demo, or in a test over
+the fake platform; the window then appears, and closing it ends `Run` with 0.
 
 Next, the [how-to guides](how-to.md) show a list, an animation and an
 amending edit, and the [reference](reference.md) lists every call.

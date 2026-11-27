@@ -14,7 +14,7 @@ identity it was started with.
 | Page | Read it to |
 | --- | --- |
 | [Tutorial](tutorial.md) | run the demo and try each part, in order |
-| [How-to guides](how-to.md) | try the freeze, resize the window, kill the demo, run it by hand |
+| [How-to guides](how-to.md) | try the freeze, resize the window, kill the demo |
 | [Reference](reference.md) | look up what each part is, its limits and its keys |
 | [Explanation](explanation.md) | understand what the demo shows and why it is built as it is |
 

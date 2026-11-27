@@ -21,7 +21,8 @@ boot clicks it and waits for the mark and for the mark to go.
 
 The demo never changes its identity or starts in another mode, so what you run
 is what the smoke test runs. Its sleep is the only thing a test changes, and
-tests do that through the window's constructor, not through the command line.
+tests do that through `DemoWindow::Make`'s argument, not through the command
+line.
 
 ## What it is not
 

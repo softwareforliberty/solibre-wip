@@ -395,8 +395,10 @@ commands/org.solibre.sandbox/                   dir 0755
 commands/org.solibre.sandbox/manifest.kdl       file 0644
 commands/org.solibre.sandbox/sandbox-check      file 0755
 fonts/                                          dir 0755 (gui-toolchain R45: each font bundle's folder with its files and manifest.kdl, file 0644)
+applications/                                    dir 0755 (toolkit-demo R61: demo.app/ dir 0755 with demo file 0755 and manifest.kdl file 0644)
 libraries/                                      dir 0755
 libraries/<bundle>/<abi>/                       dir 0755 (gui-toolchain R45: the C++ runtime, FreeType, HarfBuzz, libevdev, mtdev, our libudev, libinput, xkbcommon, libunibreak and SheenBidi, each with its library file 0755, its licence files and manifest.kdl file 0644; libinput's quirks and xkbcommon's keymap data in folders)
+libraries/org.solibre.toolkit/0/libsolibre-toolkit.so.0 file 0755 (toolkit-demo R3, with its manifest.kdl file 0644)
 libraries/org.libc.musl/                        dir 0755
 libraries/org.libc.musl/1/                      dir 0755
 libraries/org.libc.musl/1/COPYRIGHT             file 0644
@@ -411,7 +413,7 @@ services/org.solibre.config/config-probe        file 0755
 services/org.solibre.config/manifest.kdl        file 0644
 ```
 
-Now: toolkit-demo R7 (the libraries entry names libunibreak and SheenBidi).
+Now: toolkit-demo R7 and R61 (the libraries entry names libunibreak and SheenBidi; the toolkit's library and the demo's `applications/` folder are in the list).
 
 ### Console shell
 
@@ -794,3 +796,4 @@ at scale 2` and before `powers off`).
 | 2026-11-16 | Smoke test | The smoke test gains the config server's rows, after the display's, and the whole-log check `init: the config server keeps failing`. | config-server R71. |
 | 2026-11-23 | Edition layout | The libraries entry names libunibreak and SheenBidi, with a `Now: toolkit-demo R7` line. | toolkit-demo R7, R68. |
 | 2026-11-26 | Smoke test | The second boot's paragraph gains a `Now: toolkit-demo R71` line for the demo's rows. | toolkit-demo R68 (build batch 7, entry 7.3). |
+| 2026-11-27 | Edition layout | The list gains the `applications/` folder with `demo.app/`, and the toolkit's library under `libraries/`; the `Now:` line cites toolkit-demo R61. | toolkit-demo R68 (rebuild-1 project-docs-reviewer 1). |

@@ -160,14 +160,17 @@ void TestAMovedRangeBuildsTheNewRowsAndDropsTheOldOnesOnly() {
   Expect(harness.Platform().Count<app::NodeRemove>() == 3);
 }
 
-void TestARowCountBelowABuiltRowIsRefused() {
+// Covers: toolkit-demo R51, R56: a row count below the rows the list holds
+// drops them in the same turn, one remove for each box.
+void TestARowCountBelowABuiltRowDropsTheRowsPastIt() {
   Harness harness;
   Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
 
   Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 4}})}) == 1);
 
-  Expect(Is(rows.list.SetRowCount(3), Error::kRowsBelowChild));
-  Expect(rows.list.SetRowCount(5).has_value());
+  Expect(rows.list.SetRowCount(3).has_value());
+  Expect(rows.list.SetRowCount(0).has_value());
+  Expect(Is(rows.list.SetRowCount(-1), Error::kOutOfRange));
 }
 
 void TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone() {
@@ -271,7 +274,7 @@ int main() {
   TestAListIsSetWithItsRowCountAndHeight();
   TestRowsAreBuiltOnlyAsTheWorkerWantsThemEachInItsRowBox();
   TestAMovedRangeBuildsTheNewRowsAndDropsTheOldOnesOnly();
-  TestARowCountBelowABuiltRowIsRefused();
+  TestARowCountBelowABuiltRowDropsTheRowsPastIt();
   TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone();
   TestABuilderThatBreaksARuleBuildsNoRow();
   TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated();

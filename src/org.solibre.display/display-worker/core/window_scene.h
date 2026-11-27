@@ -180,6 +180,10 @@ class WindowScene {
   /// Does what an event asked of a scroll bar's scroller.
   void ApplyBar(const BarCall &call, std::int64_t now);
 
+  /// The scrolls and lists under the pointer in the shown frame that the
+  /// committed tree still holds.
+  [[nodiscard]] std::vector<NodeId> HeldScrollTargets() const;
+
   /// Stops the glide of each scroll or list under the pointer (R39).
   void StopGlides(std::int64_t now);
 

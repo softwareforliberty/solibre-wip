@@ -61,11 +61,17 @@ callback that blocks for 5 seconds makes the window show as not responding.
 Do slow work on another thread and bring the result back with `Post`:
 
 ```cpp
-std::thread([&application] {
+std::thread worker([&application] {
   const auto result = Slow();
   application.Post([result] { /* use result on the event loop */ });
-}).detach();
+});
+const int status = application.Run();
+worker.join();
+return status;
 ```
+
+Join the thread after `Run` returns, and before the `Application` goes: a
+`Post` from a thread that outlives it touches a dead object.
 
 `Post` is the one call that may be made from any thread. `After(delay, fn)`
 runs a function on the event loop once the delay has passed.

@@ -128,13 +128,15 @@ int Loop::Run() {
     if (ready < 0 && errno != EINTR) {
       return 1;
     }
-    if (ready == 0) {
-      handler_->OnTimeout();
-      CheckLost();
-    }
     for (int i = 0; i < ready && !stopped_; ++i) {
       const epoll_event &event = events.at(static_cast<std::size_t>(i));
       Serve(static_cast<int>(event.data.u32), event.events);
+    }
+    // A deadline that has passed is served after the events too, so a socket
+    // that is always readable cannot starve the timers.
+    if (!stopped_ && (ready == 0 || handler_->WaitMs() == 0)) {
+      handler_->OnTimeout();
+      CheckLost();
     }
   }
   return status_;
