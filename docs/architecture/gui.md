@@ -245,6 +245,21 @@ no protocol change.
   desktop's launcher starts them, and the core starts each one's worker
   when it connects.
 
+## Desktop
+
+- **Application-centric, like macOS:** an app is one process with one
+  event loop for all its windows. The toolkit isn't thread-safe, though an
+  app may run threads for background work.
+- **Apps outlive their windows:** quitting an app closes all its windows.
+  Its last window closing leaves it running, in the dock and the menu bar,
+  until it quits.
+- **A global menu bar** shows the focused app's menus. The app declares
+  them, and they're drawn without it, so they open while it hangs.
+- **A dock** shows every app.
+- **Desktop shortcuts use Super,** leaving Ctrl to apps.
+- **Icons are SVG files,** rasterised on the host at build time at 1× and
+  2×, and shown through surface nodes.
+
 ## Text and fonts
 
 - **Third-party:** FreeType rasterizes glyphs and HarfBuzz shapes text.
@@ -302,7 +317,6 @@ no protocol change.
     paragraph in several scripts, a text field with its echo, a digits field,
     a counting button, a button that freezes the app, a progress bar and a
     list of 1,000 rows, laid out by its worker;
-  - a live theme switch;
   - basic typing and editing;
   - the app frozen or killed while its window stays on screen and the
     button still reacts, and the server marking it as not responding.
@@ -310,7 +324,8 @@ no protocol change.
 
 ## Task sequence
 
-Each is one vibe, merged before the next starts.
+Each is one vibe, merged before the next starts, except that 6 started
+before 5 merged.
 
 | # | Task | Size | Delivers | Spike first |
 | --- | --- | --- | --- | --- |
@@ -319,6 +334,9 @@ Each is one vibe, merged before the next starts.
 | 3 | `display-core` | large | The seat helper's device side (opening the screen and input devices and passing them to the core, hotplug included) and the runtime folder; DRM/KMS, the CPU renderer with damage tracking, the cursor, libinput input, a built-in themed scene; renderer reference tests; QEMU screendumps and QMP input in the smoke test | DRM dumb buffers on QEMU's virtio-gpu; the core keeping DRM master through a passed descriptor; screendump and input injection |
 | 4 | `scene-workers` | large | The seat helper's process side (starting workers and apps as their identities, and killing them); the schema and generator, the socket handoff, sandboxed per-app workers, the scene tree, the watchdog, decorations | The socket handoff; seccomp under our uids |
 | 5 | `toolkit-demo` | large | Layout, text, server-side states, scrolling, animation, basic editing, the toolkit, the demo app and the freeze test. Completes M1 | — |
+| 6 | `desktop` | large | The application-centric desktop: the core finding and starting app bundles through the process helper, the focused app, a global menu bar drawing each app's declared menus without it, a dock of every app, Super shortcuts, alpha surfaces and build-time SVG icons; the built-in user's home folders; Files, a simple Finder-like browser; the demo as its own dock app | — |
+| 7 | `text-editor` | large | Text Editor, multi-line editing in the worker, a File menu, opening a text file from Files | — |
+| 8 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
 
 ## Open items
 
@@ -339,3 +357,10 @@ Each is one vibe, merged before the next starts.
   (display-worker:display, 2770), which the core empties at its start, holds
   the reconnect socket each `display-worker` binds as `<pid>`; and the core's
   `windows` file sits in `core/`.
+
+## Deferred
+
+- Graphical notifications.
+- SVG drawn at run time, by lunasvg with plutovg or by ThorVG, each to be
+  checked against the `-fno-exceptions -fno-rtti` runtime.
+- The live theme switch, which left M1's list.
