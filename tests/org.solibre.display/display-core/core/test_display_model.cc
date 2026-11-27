@@ -312,6 +312,25 @@ class Rig {
     return id;
   }
 
+  // Two connected workers, each with its first window open, the second's on
+  // top.
+  std::pair<WorkerId, WorkerId> ConnectTwoWithWindows() {
+    const WorkerId first = Connect(5);
+    const WorkerId second = Connect(6);
+    Open(first, 1);
+    Open(second, 1);
+    return {first, second};
+  }
+
+  // A connected worker with its first window open, `a` held down at 1000 and
+  // its first repeat sent at 1500.
+  WorkerId ConnectAndRepeatA() {
+    const WorkerId id = ConnectWithWindow();
+    model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
+    model.OnTime(1500);
+    return id;
+  }
+
   // The first frame of window 1, in its first buffer.
   void FirstFrame(WorkerId id) {
     Buffer(id, 1, 1);
@@ -429,6 +448,13 @@ solibre::display::Frame Draw(Rig &rig, std::size_t buffer) {
   return frame;
 }
 
+// Window 1 of worker 1, which the case needs to exist: it is checked here.
+const auto *TheWindow(const Rig &rig) {
+  const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
+  CHECK(window != nullptr);
+  return window;
+}
+
 void TestTheSeventeenthConnectionIsRefused() {
   Rig rig;
   for (std::int32_t peer = 1; peer <= 16; ++peer) {
@@ -508,6 +534,15 @@ std::vector<StartupEntry> Clients(std::vector<std::string> titles) {
     entries.push_back(StartupEntry{AppProgram::kTestClient, std::move(title)});
   }
   return entries;
+}
+
+// The startup's one test client is started and the process helper answers with
+// `status` and `pid`.
+void StartOneTestClient(Rig &rig, processes::ReplyStatus status,
+                        std::uint32_t pid) {
+  rig.model.SetStartup(Clients({"One"}));
+  rig.model.OnTime(0);
+  rig.model.OnProcessReply(StartsApp{0}, processes::Reply{status, pid}, 0);
 }
 
 // Covers: toolkit-demo R5, R6
@@ -671,8 +706,7 @@ void TestAWindowIsPlacedRaisedFocusedAndDamaged() {
   static_cast<void>(Draw(rig, 0));
   CHECK(!rig.model.WantsFrame());
   rig.Open(id, 1);
-  const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
-  CHECK(window != nullptr);
+  const auto *window = TheWindow(rig);
   if (window == nullptr) {
     return;
   }
@@ -686,10 +720,7 @@ void TestAWindowIsPlacedRaisedFocusedAndDamaged() {
 
 void TestANewWindowTakesTheFocusFromTheOneThatHadIt() {
   Rig rig;
-  const WorkerId first = rig.Connect(5);
-  const WorkerId second = rig.Connect(6);
-  rig.Open(first, 1);
-  rig.Open(second, 1);
+  static_cast<void>(rig.ConnectTwoWithWindows());
   const auto focus = rig.output.Of<worker::Focus>();
   CHECK(focus.size() == 3);
   CHECK(!focus.at(1).focused);
@@ -762,15 +793,12 @@ void TestTheCursorIsTheIBeamOverAWindowThatAskedForTheTextShape() {
 // are those its worker gave.
 void TestAWindowTakesItsMinimumAndResizableFromItsWorker() {
   Rig rig;
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   static_cast<void>(rig.ConnectResizable());
-  const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
-  CHECK(window != nullptr);
+  const auto *window = TheWindow(rig);
   if (window == nullptr) {
     return;
   }
   CHECK(window->min_width == 100);
-  // jscpd:ignore-end
   CHECK(window->min_height == 80);
   CHECK(window->resizable);
 }
@@ -957,16 +985,13 @@ void TestAWindowCreatedAgainAtAnotherSizeKeepsTheShownSizeAndIsToldToResize() {
   Rig rig;
   const WorkerId id = rig.ConnectResizable();
   const WorkerId next = rig.Crash(id, 100);
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   rig.model.OnWorker(next, worker::Window{1, "again", 150, 90, 100, 80, true},
                      200);
-  const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
-  CHECK(window != nullptr);
+  const auto *window = TheWindow(rig);
   if (window == nullptr) {
     return;
   }
   CHECK(window->content.width == 200);
-  // jscpd:ignore-end
   CHECK(window->content.height == 100);
   CHECK(window->title == "again");
   const auto resizes = rig.output.To<worker::Resize>(next);
@@ -1262,15 +1287,10 @@ void TestAFocusChangeDamagesTheTitleBarOfTheWindowThatLostIt() {
   CHECK(frame.clip.Covers({40, 44, 200, 28}));
 }
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestAKeyGoesOnlyToTheFocusedWindowsWorker() {
   Rig rig;
-  const WorkerId first = rig.Connect(5);
-  const WorkerId second = rig.Connect(6);
-  rig.Open(first, 1);
-  rig.Open(second, 1);
+  const auto [first, second] = rig.ConnectTwoWithWindows();
   rig.model.OnInput(KeyPress{"a", 0x61}, 10);
-  // jscpd:ignore-end
   CHECK(rig.output.To<worker::Key>(first).empty());
   CHECK(rig.output.To<worker::Key>(second).size() == 1);
   CHECK(rig.output.To<worker::Key>(second).at(0).text == "a");
@@ -1304,14 +1324,10 @@ void TestARepeatingKeyHeldFiveHundredMillisecondsIsSentAgainEveryThirtyThree() {
 }
 
 // Covers: toolkit-demo R36: the next repeat is due 33 ms after the one before.
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestTheNextRepeatIsDueThirtyThreeMillisecondsAfter() {
   Rig rig;
-  const WorkerId id = rig.ConnectWithWindow();
-  rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
-  rig.model.OnTime(1500);
+  const WorkerId id = rig.ConnectAndRepeatA();
   CHECK(rig.model.NextDeadline() == std::optional<std::int64_t>(1533));
-  // jscpd:ignore-end
   rig.model.OnTime(1533);
   CHECK(rig.output.To<worker::Key>(id).size() == 3);
 }
@@ -1319,9 +1335,7 @@ void TestTheNextRepeatIsDueThirtyThreeMillisecondsAfter() {
 // Covers: toolkit-demo R36: the key's release ends the repeat.
 void TestTheReleaseOfTheRepeatingKeyEndsTheRepeat() {
   Rig rig;
-  const WorkerId id = rig.ConnectWithWindow();
-  rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
-  rig.model.OnTime(1500);
+  const WorkerId id = rig.ConnectAndRepeatA();
   CHECK(rig.output.To<worker::Key>(id).size() == 2);
   rig.model.OnInput(KeyRelease{0x61, 30}, 1540);
   CHECK(rig.output.To<worker::Key>(id).size() == 3);
@@ -1349,10 +1363,7 @@ void TestAnotherKeysPressOrAKeyThatDoesNotRepeatMakesNoRepeat() {
 // the repeat.
 void TestLosingKeyboardFocusEndsTheRepeat() {
   Rig rig;
-  const WorkerId first = rig.Connect(5);
-  const WorkerId second = rig.Connect(6);
-  rig.Open(first, 1);
-  rig.Open(second, 1);
+  const auto [first, second] = rig.ConnectTwoWithWindows();
   rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
   CHECK(rig.output.To<worker::Key>(second).size() == 1);
   // A press over the first window focuses it, which the second loses.
@@ -1385,10 +1396,7 @@ void TestAKeyWithNoWindowFocusedGoesToTheCard() {
 
 void TestAPressOverAWindowRaisesAndFocusesItAndTellsBothWorkers() {
   Rig rig;
-  const WorkerId first = rig.Connect(5);
-  const WorkerId second = rig.Connect(6);
-  rig.Open(first, 1);
-  rig.Open(second, 1);
+  const auto [first, second] = rig.ConnectTwoWithWindows();
   rig.Click(50, 80, 20);
   CHECK(rig.model.Windows().Focused() == (WindowKey{1, 1}));
   CHECK(rig.model.Windows().BottomToTop().back().key == (WindowKey{1, 1}));
@@ -1401,10 +1409,7 @@ void TestAPressOverAWindowRaisesAndFocusesItAndTellsBothWorkers() {
 // the pointer, whichever window has keyboard focus.
 void TestAScrollGoesToTheWorkerOfTheWindowUnderThePointer() {
   Rig rig;
-  const WorkerId first = rig.Connect(5);
-  const WorkerId second = rig.Connect(6);
-  rig.Open(first, 1);
-  rig.Open(second, 1);
+  const auto [first, second] = rig.ConnectTwoWithWindows();
   // The second window has the focus; the pointer is over the first.
   Expect(rig.model.Windows().Focused() == (WindowKey{2, 1}));
   rig.MoveTo(45, 77, 10);
@@ -1776,8 +1781,7 @@ void TestACrashedWorkersWindowKeepsItsLastFrameAndIsUnresponsive() {
   const WorkerId id = rig.ConnectWithFrame();
   static_cast<void>(Draw(rig, 1));
   static_cast<void>(rig.Crash(id, 10));
-  const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
-  CHECK(window != nullptr);
+  const auto *window = TheWindow(rig);
   if (window == nullptr) {
     return;
   }
@@ -1810,8 +1814,7 @@ void TestARecreatedWindowTakesTheNewTitleAndTheFocusIsSentToItsWorker() {
   const WorkerId id = rig.ConnectWithWindow();
   const WorkerId next = rig.Crash(id, 100);
   rig.model.OnWorker(next, worker::Window{1, "again", 150, 90}, 200);
-  const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
-  CHECK(window != nullptr);
+  const auto *window = TheWindow(rig);
   if (window == nullptr) {
     return;
   }
@@ -2203,23 +2206,15 @@ void TestAWorkerWithNoPidYetIsNotHeld() {
   CHECK(rig.model.HeldProcesses().workers.empty());
 }
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestATestClientThatFailedToStartIsNotHeld() {
   Rig rig;
-  rig.model.SetStartup(Clients({"One"}));
-  rig.model.OnTime(0);
-  rig.model.OnProcessReply(
-      StartsApp{0}, processes::Reply{processes::ReplyStatus::kError, 13}, 0);
-  // jscpd:ignore-end
+  StartOneTestClient(rig, processes::ReplyStatus::kError, 13);
   CHECK(rig.model.HeldProcesses().apps.empty());
 }
 
 void TestATestClientIsHeldUntilItsEnded() {
   Rig rig;
-  rig.model.SetStartup(Clients({"One"}));
-  rig.model.OnTime(0);
-  rig.model.OnProcessReply(
-      StartsApp{0}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
+  StartOneTestClient(rig, processes::ReplyStatus::kOk, 700);
   rig.model.OnEnded(processes::Ended{700, processes::EndedHow::kExited, 0}, 5);
   CHECK(rig.model.HeldProcesses().apps.empty());
 }

@@ -9,7 +9,6 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include <array>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -27,6 +26,7 @@
 #include "protocol/app.h"
 #include "shared/sealed.h"
 #include "shared/transport.h"
+#include "socket_ends.h"
 
 // The sizes are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
@@ -38,19 +38,9 @@ using solibre::display::Receive;
 using solibre::testing::Expect;
 using solibre::toolkit::detail::Message;
 using solibre::toolkit::detail::SocketTransport;
+using solibre::toolkit::testing::Ends;
 using solibre::toolkit::testing::FakePixels;
-
-struct Ends {
-  solibre::kit::UniqueFd app_end;
-  solibre::kit::UniqueFd worker_end;
-};
-
-Ends MakeEnds() {
-  std::array<int, 2> fds{};
-  Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds.data()) ==
-         0);
-  return {solibre::kit::UniqueFd(fds[0]), solibre::kit::UniqueFd(fds[1])};
-}
+using solibre::toolkit::testing::MakeEnds;
 
 // The next packet the worker's end holds, decoded as a message of the app.
 std::optional<app::FromApp> NextFromApp(int worker_end) {

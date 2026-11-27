@@ -26,7 +26,6 @@ namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::AlignSelf;
 using solibre::toolkit::Animation;
-// jscpd:ignore-start (each file names the symbols it uses)
 using solibre::toolkit::Box;
 using solibre::toolkit::Duration;
 using solibre::toolkit::Easing;
@@ -34,10 +33,11 @@ using solibre::toolkit::Error;
 using solibre::toolkit::Keyframe;
 using solibre::toolkit::Length;
 using solibre::toolkit::Offset;
-// jscpd:ignore-end
 using solibre::toolkit::Property;
 using solibre::toolkit::Size;
+using solibre::toolkit::testing::ExpectOffsetSweep;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::SentOf;
 using std::chrono::milliseconds;
@@ -49,10 +49,6 @@ Box &Content(Harness &harness) {
   auto content = harness.MakeWindow().SetContent(std::make_unique<Box>());
   Expect(content.has_value());
   return content->get();
-}
-
-bool Is(const auto &result, Error error) {
-  return !result.has_value() && result.error() == error;
 }
 
 void TestAWidgetHasTheRoleOfAGroupAndNoLabelUntilSet() {
@@ -215,11 +211,7 @@ void TestAnAnimationIsSentAndStopped() {
 
   const auto animates = SentOf<app::Animate>(harness.Platform());
   Expect(animates.size() == 1);
-  Expect(animates.at(0).property == app::Property::kOffset);
-  Expect(animates.at(0).from == "0% 0" && animates.at(0).to == "70% 0");
-  Expect(animates.at(0).duration == "motion.progress");
-  Expect(animates.at(0).easing == app::Easing::kEaseInOut);
-  Expect(animates.at(0).repeat == 5 && animates.at(0).alternate);
+  ExpectOffsetSweep(animates.at(0), 5);
   const auto stops = SentOf<app::StopAnimation>(harness.Platform());
   Expect(stops.size() == 1);
   Expect(stops.at(0).property == app::Property::kOffset);

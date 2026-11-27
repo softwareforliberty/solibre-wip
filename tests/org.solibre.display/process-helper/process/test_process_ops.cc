@@ -1252,16 +1252,20 @@ bool AwaitGone(ProcessTable &table, std::int32_t pid) {
   return false;
 }
 
+// A process of the worker's identity that the table did not start, claimed.
+pid_t ClaimAStray(ProcessTable &table) {
+  const pid_t stray = ForkAs(kWorkerIds.uid);
+  CHECK(table.Claim(stray, Program::kWorker));
+  return stray;
+}
+
 // A process of the worker's identity that the table did not start is claimed,
 // and its end is seen on its pidfd, which the loop can watch.
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestAProcessTheTableDidNotStartIsClaimedAndItsEndIsGone() {
   ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
                      kAppIds, kProcesses);
-  const pid_t stray = ForkAs(kWorkerIds.uid);
-  CHECK(table.Claim(stray, Program::kWorker));
+  const pid_t stray = ClaimAStray(table);
   CHECK(table.PidFds().size() == 1);
-  // jscpd:ignore-end
   CHECK(table.Gone().empty());
   KillAs(kWorkerIds.uid, stray);
   CHECK(AwaitGone(table, stray));
@@ -1288,8 +1292,7 @@ void TestAChildTheTableStartedIsNotClaimedAndAClaimIsNotClaimedTwice() {
                      kAppIds, kProcesses);
   const std::int32_t worker = StartWaiting(table, Program::kWorker);
   CHECK(!table.Claim(worker, Program::kWorker));
-  const pid_t stray = ForkAs(kWorkerIds.uid);
-  CHECK(table.Claim(stray, Program::kWorker));
+  const pid_t stray = ClaimAStray(table);
   CHECK(!table.Claim(stray, Program::kWorker));
   CHECK(table.PidFds().size() == 1);
   CHECK(table.Signal(worker, SIGKILL).has_value());
@@ -1320,8 +1323,7 @@ void TestAProcessThatEndedBeforeItsPidfdWasOpenedIsNotClaimed() {
 void TestASignalReachesAClaimedProcessAsItsIdentity() {
   ProcessTable table(SelfProgram(), SelfProgram(), SelfProgram(), kWorkerIds,
                      kAppIds, kProcesses);
-  const pid_t stray = ForkAs(kWorkerIds.uid);
-  CHECK(table.Claim(stray, Program::kWorker));
+  const pid_t stray = ClaimAStray(table);
   const uid_t before = ::geteuid();
   CHECK(table.Signal(stray, SIGTERM).has_value());
   CHECK(::geteuid() == before);

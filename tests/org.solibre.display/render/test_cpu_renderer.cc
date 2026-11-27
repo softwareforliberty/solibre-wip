@@ -1034,11 +1034,11 @@ void TestTheSceneCasesMatchTheirReferences() {
       Draw(dark.Frame("Hi", ButtonState::kIdle, {640, 400}), 1280, 800)));
 }
 
-// R42's `decorations` case: 512 by 320, a focused window, an unfocused one, an
-// unresponsive one and a focused one whose close button is hovered, each with
-// a stand-in for its content in `window.background`.
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
-void TestTheDecorationsCaseMatchesItsReference() {
+// A drawing on the shipped theme's desktop, `width` by `height`, that `body`
+// adds to given the theme and its fonts, matches the reference `name`.
+template <typename Body>
+void ExpectOnTheDesktopMatches(const char *name, int width, int height,
+                               Body body) {
   const Theme source = ShippedTheme();
   const ResolvedTheme theme = Resolve(source, Variant::kLight);
   MemoryFonts files = MemoryFonts::Vendored(source);
@@ -1048,41 +1048,53 @@ void TestTheDecorationsCaseMatchesItsReference() {
     return;
   }
   DrawList list;
-  list.emplace_back(FillRect{{0, 0, 512, 320},
-                             // jscpd:ignore-end
-                             theme.At(ColourRole::kDesktopBackground),
-                             std::nullopt});
-  // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-  // A plain record of the case.
-  struct Case {
-    PixelRect content;
-    const char *title = "";
-    bool focused = false;
-    bool hovered = false;
-    bool unresponsive = false;
-  };
-  // NOLINTEND(misc-non-private-member-variables-in-classes)
-  const std::array<Case, 4> windows = {{
-      {{16, 40, 220, 100}, "Focused", true, false, false},
-      {{268, 40, 220, 100}, "Inactive", false, false, false},
-      {{16, 192, 220, 100}, "Unresponsive", false, false, true},
-      {{268, 192, 220, 100}, "Close hovered", true, true, false},
-  }};
-  for (const Case &entry : windows) {
-    Window window;
-    window.title = entry.title;
-    window.content = entry.content;
-    window.unresponsive = entry.unresponsive;
-    list.emplace_back(FillRect{{static_cast<double>(entry.content.x),
-                                static_cast<double>(entry.content.y),
-                                static_cast<double>(entry.content.width),
-                                static_cast<double>(entry.content.height)},
-                               theme.At(ColourRole::kWindowBackground),
-                               std::nullopt});
-    DrawDecorations(list, window, entry.focused, entry.hovered, false, theme,
-                    *fonts, 1);
-  }
-  CHECK(MatchesReference("decorations", Draw(list, 512, 320)));
+  list.emplace_back(
+      FillRect{{0, 0, static_cast<double>(width), static_cast<double>(height)},
+               theme.At(ColourRole::kDesktopBackground),
+               std::nullopt});
+  body(list, theme, *fonts);
+  CHECK(MatchesReference(name, Draw(list, width, height)));
+}
+
+// R42's `decorations` case: 512 by 320, a focused window, an unfocused one, an
+// unresponsive one and a focused one whose close button is hovered, each with
+// a stand-in for its content in `window.background`.
+void TestTheDecorationsCaseMatchesItsReference() {
+  ExpectOnTheDesktopMatches(
+      "decorations", 512, 320,
+      [](DrawList &list, const ResolvedTheme &theme, Fonts &fonts) {
+        // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+        // A plain record of the case.
+        struct Case {
+          PixelRect content;
+          const char *title = "";
+          bool focused = false;
+          bool hovered = false;
+          bool unresponsive = false;
+        };
+        // NOLINTEND(misc-non-private-member-variables-in-classes)
+        const std::array<Case, 4> windows = {{
+            {{16, 40, 220, 100}, "Focused", true, false, false},
+            {{268, 40, 220, 100}, "Inactive", false, false, false},
+            {{16, 192, 220, 100}, "Unresponsive", false, false, true},
+            {{268, 192, 220, 100}, "Close hovered", true, true, false},
+        }};
+        for (const Case &entry : windows) {
+          Window window;
+          window.title = entry.title;
+          window.content = entry.content;
+          window.unresponsive = entry.unresponsive;
+          list.emplace_back(
+              FillRect{{static_cast<double>(entry.content.x),
+                        static_cast<double>(entry.content.y),
+                        static_cast<double>(entry.content.width),
+                        static_cast<double>(entry.content.height)},
+                       theme.At(ColourRole::kWindowBackground),
+                       std::nullopt});
+          DrawDecorations(list, window, entry.focused, entry.hovered, false,
+                          theme, fonts, 1);
+        }
+      });
 }
 
 // toolkit-demo R70's `decorations 2` case: 640 by 400, a window whose app is
@@ -1090,35 +1102,26 @@ void TestTheDecorationsCaseMatchesItsReference() {
 // with no overlay, its title saying so) and each resize cursor: the horizontal,
 // the vertical and the two diagonal two-headed arrows, over the desktop.
 void TestTheDecorationsTwoCaseMatchesItsReference() {
-  const Theme source = ShippedTheme();
-  const ResolvedTheme theme = Resolve(source, Variant::kLight);
-  MemoryFonts files = MemoryFonts::Vendored(source);
-  auto fonts = Fonts::Load(source, 1, files);
-  CHECK(fonts.has_value());
-  if (!fonts) {
-    return;
-  }
-  DrawList list;
-  list.emplace_back(FillRect{{0, 0, 640, 400},
-                             theme.At(ColourRole::kDesktopBackground),
-                             std::nullopt});
-  Window window;
-  window.title = "Notes";
-  window.content = {32, 64, 360, 240};
-  list.emplace_back(FillRect{{32, 64, 360, 240},
-                             theme.At(ColourRole::kWindowBackground),
-                             std::nullopt});
-  DrawDecorations(list, window, true, false, true, theme, *fonts, 1);
-  const std::array<std::pair<CursorShape, PointF>, 4> cursors = {{
-      {CursorShape::kHorizontal, {480, 100}},
-      {CursorShape::kVertical, {560, 100}},
-      {CursorShape::kDiagonalDown, {480, 200}},
-      {CursorShape::kDiagonalUp, {560, 200}},
-  }};
-  for (const auto &[shape, at] : cursors) {
-    DrawCursor(list, at, 1, theme, shape);
-  }
-  CHECK(MatchesReference("decorations-2", Draw(list, 640, 400)));
+  ExpectOnTheDesktopMatches(
+      "decorations-2", 640, 400,
+      [](DrawList &list, const ResolvedTheme &theme, Fonts &fonts) {
+        Window window;
+        window.title = "Notes";
+        window.content = {32, 64, 360, 240};
+        list.emplace_back(FillRect{{32, 64, 360, 240},
+                                   theme.At(ColourRole::kWindowBackground),
+                                   std::nullopt});
+        DrawDecorations(list, window, true, false, true, theme, fonts, 1);
+        const std::array<std::pair<CursorShape, PointF>, 4> cursors = {{
+            {CursorShape::kHorizontal, {480, 100}},
+            {CursorShape::kVertical, {560, 100}},
+            {CursorShape::kDiagonalDown, {480, 200}},
+            {CursorShape::kDiagonalUp, {560, 200}},
+        }};
+        for (const auto &[shape, at] : cursors) {
+          DrawCursor(list, at, 1, theme, shape);
+        }
+      });
 }
 
 bool IsWhole(const RectF &box) {

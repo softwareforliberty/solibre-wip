@@ -291,23 +291,26 @@ void TestASendThatFailsEndsTheLoopWithOne() {
   Expect(loop.Connect() == 1);
 }
 
-// A node's events that note how many pongs had been sent when each message
-// reached them: what a freeze would show.
-class PongWatcher final : public solibre::toolkit::detail::NodeEvents {
+// A node's events that take no edit, no submit and no rows: a case overrides
+// the region events it watches.
+class QuietEvents : public solibre::toolkit::detail::NodeEvents {
  public:
-  explicit PongWatcher(const FakePlatform &platform) : platform_(&platform) {}
-  void Region(app::RegionKind /*event*/) override {
-    // jscpd:ignore-start (cases repeat their setup so each reads alone)
-    pongs_before.push_back(platform_->Count<app::Pong>());
-  }
   std::optional<std::string> Edited(const std::string & /*text*/) override {
     return std::nullopt;
   }
   void Submitted() override {}
   void RowsWanted(
       const solibre::toolkit::detail::RowsChange & /*change*/) override {}
-  // jscpd:ignore-end
+};
 
+// A node's events that note how many pongs had been sent when each message
+// reached them: what a freeze would show.
+class PongWatcher final : public QuietEvents {
+ public:
+  explicit PongWatcher(const FakePlatform &platform) : platform_(&platform) {}
+  void Region(app::RegionKind /*event*/) override {
+    pongs_before.push_back(platform_->Count<app::Pong>());
+  }
   // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
   std::vector<std::size_t> pongs_before;
 
@@ -356,18 +359,12 @@ void TestAPongDoesNotWaitForTheTurnsTransaction() {
 }
 
 // A node's events that log a click among the other things a turn runs.
-class LogEvents final : public solibre::toolkit::detail::NodeEvents {
+class LogEvents final : public QuietEvents {
  public:
   explicit LogEvents(std::vector<std::string> &log) : log_(&log) {}
   void Region(app::RegionKind /*event*/) override {
     log_->emplace_back("message");
   }
-  std::optional<std::string> Edited(const std::string & /*text*/) override {
-    return std::nullopt;
-  }
-  void Submitted() override {}
-  void RowsWanted(
-      const solibre::toolkit::detail::RowsChange & /*change*/) override {}
 
  private:
   std::vector<std::string> *log_;
@@ -420,6 +417,32 @@ void TestATimerRunsOnceItsDelayHasPassedAndNotBefore() {
   Expect(!loop.core.NextDeadline().has_value());
 }
 
+// The worker's handshake again, with session 1: the old worker is lost and a
+// new one takes the windows.
+void ReconnectAsSession1(Loop &loop) {
+  Expect(!loop.core
+              .Turn(Messages({app::Hello{app::kMinVersion, app::kMaxVersion},
+                              app::Session{1}}))
+              .has_value());
+}
+
+// What was sent went in at least two transactions, each of at most the limit
+// of changes (the handshake's two messages apart) and the last one ended.
+void ExpectSentInTransactionsWithinTheLimit(const Loop &loop) {
+  Expect(loop.platform.Count<app::Commit>() >= 2);
+  std::size_t changes = 0;
+  for (const Message &message : loop.platform.Sent()) {
+    if (std::holds_alternative<app::Commit>(message)) {
+      changes = 0;
+    } else if (!std::holds_alternative<app::Hello>(message) &&
+               !std::holds_alternative<app::Join>(message)) {
+      ++changes;
+      Expect(changes <= scene::kMaxChanges);
+    }
+  }
+  Expect(std::holds_alternative<app::Commit>(loop.platform.Sent().back()));
+}
+
 void TestANewSessionReplaysEveryWindowInOneTransaction() {
   Loop loop;
   Win first(loop.core);
@@ -430,15 +453,10 @@ void TestANewSessionReplaysEveryWindowInOneTransaction() {
   field->Accept("typed", 7);
   Expect(!loop.core.Turn(Messages({app::Resized{first.model.Id(), 640, 480}}))
               .has_value());
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   loop.platform.ClearSent();
 
-  Expect(!loop.core
-              .Turn(Messages({app::Hello{app::kMinVersion, app::kMaxVersion},
-                              app::Session{1}}))
-              .has_value());
+  ReconnectAsSession1(loop);
   Expect(Trace(loop.platform) ==
-         // jscpd:ignore-end
          "hello join create-window set-box node-add set-field create-window "
          "set-box commit");
   Expect(std::get<app::Join>(loop.platform.Sent().at(1)).session == 1);
@@ -470,25 +488,8 @@ void TestAReplayOfMoreThanOneTransactionHoldsIsSentInSeveral() {
   }
   loop.platform.ClearSent();
 
-  Expect(!loop.core
-              .Turn(Messages({app::Hello{app::kMinVersion, app::kMaxVersion},
-                              // jscpd:ignore-start (cases repeat their setup so
-                              // each reads alone)
-                              app::Session{1}}))
-              .has_value());
-  Expect(loop.platform.Count<app::Commit>() >= 2);
-  std::size_t changes = 0;
-  for (const Message &message : loop.platform.Sent()) {
-    if (std::holds_alternative<app::Commit>(message)) {
-      changes = 0;
-    } else if (!std::holds_alternative<app::Hello>(message) &&
-               // jscpd:ignore-end
-               !std::holds_alternative<app::Join>(message)) {
-      ++changes;
-      Expect(changes <= scene::kMaxChanges);
-    }
-  }
-  Expect(std::holds_alternative<app::Commit>(loop.platform.Sent().back()));
+  ReconnectAsSession1(loop);
+  ExpectSentInTransactionsWithinTheLimit(loop);
 }
 
 // Covers: toolkit-demo R52, R56: removals can't be refused, so a turn whose
@@ -514,17 +515,7 @@ void TestATurnOfMoreChangesThanATransactionHoldsIsSentInSeveral() {
 
   Expect(!loop.core.Turn(Messages({})).has_value());
 
-  Expect(loop.platform.Count<app::Commit>() >= 2);
-  std::size_t changes = 0;
-  for (const Message &message : loop.platform.Sent()) {
-    if (std::holds_alternative<app::Commit>(message)) {
-      changes = 0;
-    } else {
-      ++changes;
-      Expect(changes <= scene::kMaxChanges);
-    }
-  }
-  Expect(std::holds_alternative<app::Commit>(loop.platform.Sent().back()));
+  ExpectSentInTransactionsWithinTheLimit(loop);
 }
 
 void TestAReplayLeavesOutAWindowBeingClosed() {

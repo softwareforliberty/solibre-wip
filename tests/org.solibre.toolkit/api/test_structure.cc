@@ -41,30 +41,19 @@ using solibre::toolkit::Image;
 using solibre::toolkit::Label;
 using solibre::toolkit::List;
 using solibre::toolkit::ProgressBar;
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 using solibre::toolkit::ScrollView;
 using solibre::toolkit::Widget;
+// jscpd:ignore-start (each file names the harness symbols it uses)
+using solibre::toolkit::testing::ContentOf;
+using solibre::toolkit::testing::ExpectOffsetSweep;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
-
-bool Is(const auto &result, Error error) {
-  return !result.has_value() && result.error() == error;
-}
 // jscpd:ignore-end
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
-template <typename W, typename... Args>
-W &ContentOf(Harness &harness, Args &&...args) {
-  auto content = harness.MakeWindow().SetContent(
-      std::make_unique<W>(std::forward<Args>(args)...));
-  Expect(content.has_value());
-  return content->get();
-}
-
 void TestAScrollViewHoldsOneContentAndANewOneReplacesIt() {
-  // jscpd:ignore-end
   Harness harness;
   ScrollView &view = ContentOf<ScrollView>(harness);
   Expect(view.SetContent(std::make_unique<Label>("one")).has_value());
@@ -293,14 +282,8 @@ void TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated() {
   Expect(adds.at(1).parent == 1 && adds.at(2).parent == 1);
   const auto animates = SentOf<app::Animate>(harness.Platform());
   Expect(animates.size() == 1);
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   Expect(animates.at(0).node == 2);
-  Expect(animates.at(0).property == app::Property::kOffset);
-  Expect(animates.at(0).from == "0% 0" && animates.at(0).to == "70% 0");
-  Expect(animates.at(0).duration == "motion.progress");
-  Expect(animates.at(0).easing == app::Easing::kEaseInOut);
-  Expect(animates.at(0).repeat == 0 && animates.at(0).alternate);
-  // jscpd:ignore-end
+  ExpectOffsetSweep(animates.at(0), 0);
 }
 
 void TestAnImageIsSealedSentWithItsPixelsAndSentAgainByAReplay() {

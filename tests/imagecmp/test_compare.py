@@ -1,3 +1,5 @@
+import pytest
+
 from tools.imagecmp.compare import screen_match
 from tools.imagecmp.ppm import Image
 
@@ -11,6 +13,13 @@ def with_pixel(image: Image, x: int, y: int, value: int) -> Image:
     at = (y * image.width + x) * 3
     pixels[at : at + 3] = bytes([value]) * 3
     return Image(image.width, image.height, bytes(pixels))
+
+
+@pytest.fixture
+def pixel_off() -> tuple[Image, Image]:
+    """A flat reference and the same image with the pixel at (2, 2) changed."""
+    reference = flat(100, 100, 100)
+    return reference, with_pixel(reference, 2, 2, 255)
 
 
 # Covers: display-core R44
@@ -53,14 +62,13 @@ def test_a_differing_channel_alone_makes_a_pixel_differ() -> None:
 
 
 # Covers: display-core R44
-# jscpd:ignore-start (cases repeat their setup so each reads alone)
-def test_every_pixel_of_a_region_must_match_besides_the_share() -> None:
-    reference = flat(100, 100, 100)
-    changed = with_pixel(reference, 2, 2, 255)
+def test_every_pixel_of_a_region_must_match_besides_the_share(
+    pixel_off: tuple[Image, Image],
+) -> None:
+    reference, changed = pixel_off
 
     assert not screen_match(changed, reference, regions=[(0, 0, 10, 10)]).matched
     assert screen_match(changed, reference, regions=[(50, 50, 10, 10)]).matched
-    # jscpd:ignore-end
 
 
 # Covers: display-core R44
@@ -73,9 +81,10 @@ def test_a_region_hanging_over_the_image_is_cut_to_it() -> None:
 
 
 # Covers: display-core R44
-def test_only_compares_inside_its_rectangles_and_every_pixel_there() -> None:
-    reference = flat(100, 100, 100)
-    changed = with_pixel(reference, 2, 2, 255)
+def test_only_compares_inside_its_rectangles_and_every_pixel_there(
+    pixel_off: tuple[Image, Image],
+) -> None:
+    reference, changed = pixel_off
 
     assert not screen_match(changed, reference, only=[(0, 0, 10, 10)]).matched
     assert screen_match(changed, reference, only=[(50, 50, 10, 10)]).matched
@@ -109,9 +118,10 @@ def test_images_of_other_sizes_never_match() -> None:
 
 
 # Covers: toolkit-demo R71
-def test_ignore_leaves_its_rectangles_out_of_every_comparison() -> None:
-    reference = flat(100, 100, 100)
-    changed = with_pixel(reference, 2, 2, 255)
+def test_ignore_leaves_its_rectangles_out_of_every_comparison(
+    pixel_off: tuple[Image, Image],
+) -> None:
+    reference, changed = pixel_off
 
     assert not screen_match(changed, reference, regions=[(0, 0, 10, 10)]).matched
     assert screen_match(

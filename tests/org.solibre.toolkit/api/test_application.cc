@@ -35,13 +35,10 @@ using solibre::toolkit::Label;
 using solibre::toolkit::Size;
 using solibre::toolkit::Window;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
 using std::chrono::milliseconds;
-
-bool Is(const auto &result, Error error) {
-  return !result.has_value() && result.error() == error;
-}
 
 void TestAnApplicationWithNoDisplayIsNotConnected() {
   Application application;

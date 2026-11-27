@@ -35,11 +35,13 @@ using solibre::display::ScriptTag;
 using solibre::display::Segment;
 using solibre::display::Unicode;
 using solibre::display::VisualRun;
+// jscpd:ignore-start (each file names the symbols it uses)
 using solibre::display::testing::BidiCase;
 using solibre::display::testing::BreakCase;
 using solibre::display::testing::BreakOffsets;
 using solibre::display::testing::ExpectAgreement;
 using solibre::display::testing::ForEachBidiCase;
+// jscpd:ignore-end
 using solibre::display::testing::kLineSkips;
 using solibre::display::testing::kSkipsFile;
 using solibre::display::testing::RunBreakFile;

@@ -14,6 +14,15 @@ def write_png(path: Path, image: Image) -> str:
     return str(path)
 
 
+@pytest.fixture
+def one_pixel_off(tmp_path: Path) -> tuple[str, str]:
+    """The screenshot, whose first pixel is white, and the reference, as PNG paths."""
+    changed = bytearray(IMAGE.pixels)
+    changed[:3] = b"\xff\xff\xff"
+    shot = write_png(tmp_path / "a.png", Image(20, 10, bytes(changed)))
+    return shot, write_png(tmp_path / "b.png", IMAGE)
+
+
 # Covers: display-core R44
 def test_compare_exits_zero_on_a_match_and_prints_the_share(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -46,15 +55,10 @@ def test_compare_reads_a_ppm_screendump(tmp_path: Path) -> None:
 
 
 # Covers: display-core R44
-# jscpd:ignore-start (cases repeat their setup so each reads alone)
-def test_region_and_only_take_x_y_w_h(tmp_path: Path) -> None:
-    changed = bytearray(IMAGE.pixels)
-    changed[:3] = b"\xff\xff\xff"
-    shot = write_png(tmp_path / "a.png", Image(20, 10, bytes(changed)))
-    reference = write_png(tmp_path / "b.png", IMAGE)
+def test_region_and_only_take_x_y_w_h(one_pixel_off: tuple[str, str]) -> None:
+    shot, reference = one_pixel_off
 
     assert cli.main(["compare", shot, reference, "--region", "0,0,1,1"]) == 1
-    # jscpd:ignore-end
     assert cli.main(["compare", shot, reference, "--region", "2,0,1,1"]) == 0
     assert cli.main(["compare", shot, reference, "--only", "0,0,2,2"]) == 1
     assert (
@@ -64,11 +68,8 @@ def test_region_and_only_take_x_y_w_h(tmp_path: Path) -> None:
 
 
 # Covers: toolkit-demo R71
-def test_ignore_takes_x_y_w_h(tmp_path: Path) -> None:
-    changed = bytearray(IMAGE.pixels)
-    changed[:3] = b"\xff\xff\xff"
-    shot = write_png(tmp_path / "a.png", Image(20, 10, bytes(changed)))
-    reference = write_png(tmp_path / "b.png", IMAGE)
+def test_ignore_takes_x_y_w_h(one_pixel_off: tuple[str, str]) -> None:
+    shot, reference = one_pixel_off
 
     assert cli.main(["compare", shot, reference, "--only", "0,0,2,2"]) == 1
     assert cli.main(["compare", shot, reference, "--ignore", "0,0,1,1"]) == 0

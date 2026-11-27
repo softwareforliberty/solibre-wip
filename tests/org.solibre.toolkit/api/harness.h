@@ -87,6 +87,32 @@ class Harness {
   FakePlatform *platform_ = nullptr;
 };
 
+/// Whether `result` is a failure, and with `error`.
+[[nodiscard]] inline bool Is(const auto &result, Error error) {
+  return !result.has_value() && result.error() == error;
+}
+
+/// The sweep of a node's offset from 0% to 70%, over the progress duration, in
+/// and out and alternating, that `animate` is, repeated `repeat` times.
+inline void ExpectOffsetSweep(const app::Animate &animate,
+                              std::uint16_t repeat) {
+  using solibre::testing::Expect;
+  Expect(animate.property == app::Property::kOffset);
+  Expect(animate.from == "0% 0" && animate.to == "70% 0");
+  Expect(animate.duration == "motion.progress");
+  Expect(animate.easing == app::Easing::kEaseInOut);
+  Expect(animate.repeat == repeat && animate.alternate);
+}
+
+/// A `W` made of `args` and set as the content of a new window, node 1.
+template <typename W, typename... Args>
+[[nodiscard]] W &ContentOf(Harness &harness, Args &&...args) {
+  auto content = harness.MakeWindow().SetContent(
+      std::make_unique<W>(std::forward<Args>(args)...));
+  solibre::testing::Expect(content.has_value());
+  return content->get();
+}
+
 }  // namespace solibre::toolkit::testing
 
 #endif  // TESTS_ORG_SOLIBRE_TOOLKIT_API_HARNESS_H_

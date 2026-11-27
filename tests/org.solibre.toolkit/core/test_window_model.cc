@@ -10,6 +10,7 @@
 #include <expected>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../support/check.h"
@@ -297,15 +298,20 @@ void TestAListChildIsAddedAtItsRowWithNoBefore() {
   Expect(row->Row() == 42);
 }
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
+// A box under the root holding a box, both sent: the outer one and the inner
+// one.
+std::pair<Node, Node> AddAndSendNested(Window &window) {
+  Node outer = Add(window.model.Root(), Kind::kBox);
+  Node inner = Add(*outer, Kind::kBox);
+  (void)window.Send();
+  return {std::move(outer), std::move(inner)};
+}
+
 void TestARemovedNodeSendsOneRemoveForItsSubtree() {
   Window window;
-  const Node outer = Add(window.model.Root(), Kind::kBox);
-  const Node inner = Add(*outer, Kind::kBox);
-  (void)window.Send();
+  const auto [outer, inner] = AddAndSendNested(window);
 
   window.model.Root().Release(*outer);
-  // jscpd:ignore-end
   Expect(outer->Window() == nullptr);
   Expect(inner->Window() == nullptr);
   Expect(outer->Parent() == nullptr);
@@ -373,9 +379,7 @@ void TestAnIdOfANodeTheWorkerNeverHeardOfIsReusedAtOnce() {
 
 void TestAllIdsOfARemovedSubtreeAreFreedAfterTheFlush() {
   Window window;
-  const Node outer = Add(window.model.Root(), Kind::kBox);
-  const Node inner = Add(*outer, Kind::kBox);
-  (void)window.Send();
+  const auto [outer, inner] = AddAndSendNested(window);
   window.model.Root().Release(*outer);
   (void)window.Send();
 
@@ -720,9 +724,8 @@ void TestARoleMustBeAnAccessibilityRole() {
   Expect(box->Props().item.role == "group");
 }
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
-void TestAWindowHoldsOnly256KiBOfText() {
-  Window window;
+// 64 texts of 4,096 bytes under the root: the 256 KiB a window holds.
+std::vector<Node> FillWithText(Window &window) {
   std::vector<Node> texts;
   for (int index = 0; index < 64; ++index) {
     texts.push_back(Add(window.model.Root(), Kind::kText));
@@ -730,7 +733,12 @@ void TestAWindowHoldsOnly256KiBOfText() {
                ->Edit([](Properties &p) { p.text = std::string(4096, 'x'); })
                .has_value());
   }
-  // jscpd:ignore-end
+  return texts;
+}
+
+void TestAWindowHoldsOnly256KiBOfText() {
+  Window window;
+  const std::vector<Node> texts = FillWithText(window);
   Expect(window.model.Counts().text_bytes == std::size_t{64} * 4096);
   Node more = Add(window.model.Root(), Kind::kText);
   Expect(
@@ -745,13 +753,7 @@ void TestAWindowHoldsOnly256KiBOfText() {
 
 void TestASubtreeJoiningAFullWindowIsRefusedWhole() {
   Window window;
-  std::vector<Node> texts;
-  for (int index = 0; index < 64; ++index) {
-    texts.push_back(Add(window.model.Root(), Kind::kText));
-    Expect(texts.back()
-               ->Edit([](Properties &p) { p.text = std::string(4096, 'x'); })
-               .has_value());
-  }
+  const std::vector<Node> texts = FillWithText(window);
   Node outer = MakeNode(Kind::kBox);
   Node text = MakeNode(Kind::kText);
   Expect(text->Edit([](Properties &p) { p.text = "x"; }).has_value());
@@ -780,18 +782,23 @@ void TestAWindowHolds4096Nodes() {
   Expect(window.model.NodeCount() == 4096);
 }
 
-void TestANodeBelow32LevelsIsRefused() {
-  Window window;
-  std::vector<Node> chain;
+// A chain of `levels` boxes, each in the one before and the first under the
+// root, kept in `chain`; the last of them.
+NodeState *ChainDownTo(Window &window, std::vector<Node> &chain, int levels) {
   NodeState *parent = &window.model.Root();
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
-  for (int level = 0; level < 32; ++level) {
+  for (int level = 0; level < levels; ++level) {
     chain.push_back(MakeNode(Kind::kBox));
     Expect(parent->Adopt(*chain.back()).has_value());
     parent = chain.back().get();
   }
+  return parent;
+}
+
+void TestANodeBelow32LevelsIsRefused() {
+  Window window;
+  std::vector<Node> chain;
+  NodeState *parent = ChainDownTo(window, chain, 32);
   Node deeper = MakeNode(Kind::kBox);
-  // jscpd:ignore-end
   Expect(Refused(parent->Adopt(*deeper), Error::kTooDeep));
   Expect(deeper->Window() == nullptr);
 }
@@ -799,12 +806,7 @@ void TestANodeBelow32LevelsIsRefused() {
 void TestASubtreeThatWouldGoTooDeepIsRefusedWhole() {
   Window window;
   std::vector<Node> chain;
-  NodeState *parent = &window.model.Root();
-  for (int level = 0; level < 30; ++level) {
-    chain.push_back(MakeNode(Kind::kBox));
-    Expect(parent->Adopt(*chain.back()).has_value());
-    parent = chain.back().get();
-  }
+  NodeState *parent = ChainDownTo(window, chain, 30);
   Node top = MakeNode(Kind::kBox);
   Node middle = MakeNode(Kind::kBox);
   Node bottom = MakeNode(Kind::kBox);
@@ -850,16 +852,20 @@ void TestAnEditOfASentNodeCountsAsOneChange() {
   Expect(window.pending.Count() == 1);
 }
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
+// A transition of the fill over `duration`.
+app::SetTransition FillTransition(const std::string &duration) {
+  app::SetTransition transition;
+  transition.property = app::Property::kFill;
+  transition.duration = duration;
+  return transition;
+}
+
 void TestAMotionCountsAsOneChangeEach() {
   Window window;
   const Node box = Add(window.model.Root(), Kind::kBox);
   (void)window.Send();
 
-  app::SetTransition transition;
-  transition.property = app::Property::kFill;
-  transition.duration = "100";
-  // jscpd:ignore-end
+  app::SetTransition transition = FillTransition("100");
   Expect(box->AddMotion(transition).has_value());
   Expect(window.pending.Count() == 1);
 }
@@ -901,9 +907,7 @@ void TestMotionsAreSentOnceAndReplayedAsTheyStand() {
   Window window;
   const Node box = Add(window.model.Root(), Kind::kBox);
   (void)window.Send();
-  app::SetTransition transition;
-  transition.property = app::Property::kFill;
-  transition.duration = "motion.fade";
+  app::SetTransition transition = FillTransition("motion.fade");
   transition.easing = app::Easing::kEaseOut;
   app::Animate animate;
   animate.property = app::Property::kOffset;
@@ -931,9 +935,7 @@ void TestMotionsAreSentOnceAndReplayedAsTheyStand() {
 void TestATransitionOfDurationZeroRemovesItAndAStopRemovesAnAnimation() {
   Window window;
   const Node box = Add(window.model.Root(), Kind::kBox);
-  app::SetTransition transition;
-  transition.property = app::Property::kFill;
-  transition.duration = "100";
+  app::SetTransition transition = FillTransition("100");
   app::Animate animate;
   animate.property = app::Property::kFill;
   animate.from = "#000";

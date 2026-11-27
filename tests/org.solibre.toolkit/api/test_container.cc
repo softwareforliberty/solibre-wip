@@ -41,25 +41,13 @@ using solibre::toolkit::Justify;
 using solibre::toolkit::Label;
 using solibre::toolkit::Metric;
 using solibre::toolkit::Row;
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 using solibre::toolkit::Widget;
+using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
-
-bool Is(const auto &result, Error error) {
-  return !result.has_value() && result.error() == error;
-}
-// jscpd:ignore-end
-
-// A container of the type as the window's content, node 1.
-template <typename C>
-C &ContentOf(Harness &harness) {
-  auto content = harness.MakeWindow().SetContent(std::make_unique<C>());
-  Expect(content.has_value());
-  return content->get();
-}
 
 void TestEachContainerHasItsDirection() {
   Harness column_harness;

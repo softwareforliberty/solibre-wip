@@ -20,7 +20,6 @@
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/text_field.h"
 #include "solibre/toolkit/types.h"
-#include "solibre/toolkit/window.h"
 
 // The numbers are ids, serials and the interface's ranges, and each test names
 // the type of the widget it makes.
@@ -37,23 +36,14 @@ using solibre::toolkit::Overflow;
 using solibre::toolkit::TextAlign;
 using solibre::toolkit::TextField;
 using solibre::toolkit::Wrap;
+// jscpd:ignore-start (each file names the harness symbols it uses)
+using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
-
-bool Is(const auto &result, Error error) {
-  return !result.has_value() && result.error() == error;
-}
-
-// A widget as the window's content, node 1.
-template <typename W, typename... Args>
-W &ContentOf(Harness &harness, Args &&...args) {
-  auto content = harness.MakeWindow().SetContent(
-      std::make_unique<W>(std::forward<Args>(args)...));
-  Expect(content.has_value());
-  return content->get();
-}
+// jscpd:ignore-end
 
 void TestALabelHasTheBodyLookTheLabelRoleAndItsTextAsItsLabel() {
   Harness harness;

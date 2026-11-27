@@ -452,29 +452,29 @@ void TestARoleMayNameATokenDefinedLater() {
   ExpectThemes({{"forward", lines, "ok"}});
 }
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
+// The sample theme without each of the `dropped` lines.
+Lines Lacking(const Lines &dropped) {
+  Lines lines = SampleLines();
+  for (const std::string &line : dropped) {
+    lines = Without(line, lines);
+  }
+  return lines;
+}
+
 void TestARoleTheSceneLacksIsReportedInRoleOrder() {
-  const auto lacking = [](const Lines &dropped) {
-    Lines lines = SampleLines();
-    for (const std::string &line : dropped) {
-      lines = Without(line, lines);
-    }
-    return lines;
-  };
   ExpectThemes({
-      {"one", lacking({RoleLine("card.gap", "space")}),
-       // jscpd:ignore-end
+      {"one", Lacking({RoleLine("card.gap", "space")}),
        "card.gap: missing role"},
       {"two",
-       lacking(
+       Lacking(
            {RoleLine("font.title", "plain"), RoleLine("card.border", "ink")}),
        "card.border: missing role"},
       {"colour before font",
-       lacking({RoleLine("desktop.background", "ink"),
+       Lacking({RoleLine("desktop.background", "ink"),
                 RoleLine("font.title", "plain")}),
        "desktop.background: missing role"},
       {"radius before spacing",
-       lacking(
+       Lacking(
            {RoleLine("card.radius", "round"), RoleLine("card.gap", "space")}),
        "card.radius: missing role"},
   });
@@ -779,38 +779,31 @@ void TestFallbackFilesCountTowardsTheEightDistinctFiles() {
 
 // Covers: toolkit-demo R60
 void TestTheThemeAdditionsAreRequiredAfterTheScenesRoles() {
-  const auto lacking = [](const Lines &dropped) {
-    Lines lines = SampleLines();
-    for (const std::string &line : dropped) {
-      lines = Without(line, lines);
-    }
-    return lines;
-  };
   ExpectThemes({
-      {"a new colour", lacking({RoleLine("field.caret", "ink")}),
+      {"a new colour", Lacking({RoleLine("field.caret", "ink")}),
        "field.caret: missing role"},
-      {"the spacing", lacking({RoleLine("scroll.bar.width", "space")}),
+      {"the spacing", Lacking({RoleLine("scroll.bar.width", "space")}),
        "scroll.bar.width: missing role"},
-      {"a duration", lacking({RoleLine("motion.fade", "quick")}),
+      {"a duration", Lacking({RoleLine("motion.fade", "quick")}),
        "motion.fade: missing role"},
       {"the scene's font first",
-       lacking(
+       Lacking(
            {RoleLine("focus.ring", "ink"), RoleLine("font.title", "plain")}),
        "font.title: missing role"},
       {"the scene's spacing before a new colour",
-       lacking(
+       Lacking(
            {RoleLine("progress.bar", "ink"), RoleLine("card.gap", "space")}),
        "card.gap: missing role"},
       {"new colours before the spacing",
-       lacking({RoleLine("scroll.bar.width", "space"),
+       Lacking({RoleLine("scroll.bar.width", "space"),
                 RoleLine("list.row.fill", "ink")}),
        "list.row.fill: missing role"},
       {"the spacing before the durations",
-       lacking({RoleLine("motion.state", "quick"),
+       Lacking({RoleLine("motion.state", "quick"),
                 RoleLine("scroll.bar.width", "space")}),
        "scroll.bar.width: missing role"},
       {"durations in the table's order",
-       lacking({RoleLine("motion.progress", "quick"),
+       Lacking({RoleLine("motion.progress", "quick"),
                 RoleLine("motion.scroll", "quick")}),
        "motion.scroll: missing role"},
   });

@@ -311,6 +311,14 @@ std::vector<ProcessEvent> Events(ProcessClient &client) {
 
 // Reads what the helper says until `count` events have come, as the loop does,
 // and gives them.
+// Two test clients, "One" and "Two", are asked for, as starts 1 and 2.
+void StartTwoTestClients(ProcessClient &client) {
+  Expect(client.StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
+             .has_value());
+  Expect(client.StartApp(StartsApp{2}, AppProgram::kTestClient, "Two")
+             .has_value());
+}
+
 std::vector<ProcessEvent> Gather(ProcessClient &client, std::size_t count) {
   std::vector<ProcessEvent> events;
   for (int reads = 0; reads < 20 && events.size() < count; ++reads) {
@@ -354,14 +362,9 @@ void ExpectTheFirstRequestIsServed(ProcessClient &client) {
 void TestTheStartClaimsWithNothingAndASendAfterItIsAnsweredInTurn(
     const ScratchTree &tree) {
   const Scene scene(tree, Serves());
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   const auto &client = scene.client;
-  Expect(client->StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
-             .has_value());
-  Expect(client->StartApp(StartsApp{2}, AppProgram::kTestClient, "Two")
-             .has_value());
+  StartTwoTestClients(*client);
   const auto events = Gather(*client, 2);
-  // jscpd:ignore-end
   Expect(events.size() == 2);
   Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(1));
   Expect(ValueAt(events, 1) == std::optional<std::uint32_t>(2));
@@ -469,10 +472,7 @@ void TestAHelperThatAnswersOneAndEndsWithASecondUnreadGetsOnlyTheSecondAgain(
   const ForkedHelper first(path, 4, AnswersOneAndEndsWithASecondUnread());
   const auto client = Started(path);
   client->Survive();
-  Expect(client->StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
-             .has_value());
-  Expect(client->StartApp(StartsApp{2}, AppProgram::kTestClient, "Two")
-             .has_value());
+  StartTwoTestClients(*client);
   first.WaitUntilEnded();
   // The answer of the first, then the end, which a reset comes before.
   const auto answered = Events(*client);

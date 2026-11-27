@@ -8,9 +8,7 @@
 #include "sys/socket_platform.h"
 
 #include <poll.h>
-#include <sys/socket.h>
 
-#include <array>
 #include <chrono>
 #include <cstddef>
 #include <optional>
@@ -29,6 +27,7 @@
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "shared/transport.h"
+#include "socket_ends.h"
 #include "sys/event_fd_waker.h"
 #include "sys/steady_clock.h"
 
@@ -45,24 +44,12 @@ using solibre::toolkit::detail::EventFdWaker;
 using solibre::toolkit::detail::Received;
 using solibre::toolkit::detail::SocketPlatform;
 using solibre::toolkit::detail::SteadyClock;
+using solibre::toolkit::testing::Ends;
+using solibre::toolkit::testing::MakeEnds;
 using std::chrono::milliseconds;
 using std::chrono::steady_clock;
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 constexpr std::size_t kWakers = 8;
-
-struct Ends {
-  solibre::kit::UniqueFd app_end;
-  solibre::kit::UniqueFd worker_end;
-};
-
-Ends MakeEnds() {
-  std::array<int, 2> fds{};
-  Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds.data()) ==
-         0);
-  return {solibre::kit::UniqueFd(fds[0]), solibre::kit::UniqueFd(fds[1])};
-}
-// jscpd:ignore-end
 
 // Sends the worker's `ping` of the serial from the worker's end.
 void SendPing(int worker_end, std::uint32_t serial) {
