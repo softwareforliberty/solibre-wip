@@ -101,6 +101,17 @@ std::size_t GlyphsOf(const solibre::display::TextLine &line) {
 // Covers: toolkit-demo R13, R17: in a box too narrow for any grapheme, each
 // line holds one, and a line of nothing but spaces and tabs, which a cut can
 // leave, is laid out empty with the ellipsis too (a fuzzer's find).
+// The layout's caret stops are `stops`: a byte and the x of its edge.
+template <typename Layout>
+void ExpectStops(const Layout &layout,
+                 const std::vector<std::pair<std::size_t, double>> &stops) {
+  Expect(layout.stops.size() == stops.size());
+  for (std::size_t i = 0; i < stops.size(); ++i) {
+    Expect(layout.stops.at(i).byte == stops.at(i).first);
+    Expect(layout.stops.at(i).x == stops.at(i).second);
+  }
+}
+
 void TestALineOfOnlyBlanksIsLaidOutEmpty() {
   Fixture f;
   const auto layout =
@@ -387,31 +398,31 @@ void TestAGraphemeNeedsAFaceThatMapsEveryCodePointOfIt() {
   Expect(f.shaper.RunCalls().at(0).face == (FaceRef{kSampleBodyId, 1}));
 }
 
-void TestAGraphemeNoFaceMapsIsDrawnInTheNodesFont() {
-  Fixture f;
-  f.shaper.SetCovers(std::nullopt, [](char32_t c) { return c < 0x80; });
-  f.shaper.SetCovers(0, [](char32_t) { return false; });
-  static_cast<void>(f.Lay(
-      Spec("a\xF0\x9F\x98\x80"
-           // jscpd:ignore-start (cases repeat their setup so each reads alone)
-           "b"),
-      kInfinity));
+// The text was shaped in one run, in the node's own font.
+void ExpectShapedOnceInTheNodesFont(Fixture &f) {
   Expect(f.shaper.RunCalls().size() == 1);
   Expect(f.shaper.RunCalls().at(0).face ==
          (FaceRef{kSampleBodyId, std::nullopt}));
 }
 
+void TestAGraphemeNoFaceMapsIsDrawnInTheNodesFont() {
+  Fixture f;
+  f.shaper.SetCovers(std::nullopt, [](char32_t c) { return c < 0x80; });
+  f.shaper.SetCovers(0, [](char32_t) { return false; });
+  static_cast<void>(f.Lay(Spec("a\xF0\x9F\x98\x80"
+                               "b"),
+                          kInfinity));
+  ExpectShapedOnceInTheNodesFont(f);
+}
+
 void TestCodePointsThatNeedNoGlyphDoNotCountAgainstAFace() {
-  // jscpd:ignore-end
   Fixture f;
   f.shaper.SetCovers(std::nullopt, [](char32_t c) { return c < 0x80; });
   // A zero width joiner is no font's business.
   static_cast<void>(f.Lay(Spec("a\xE2\x80\x8D"
                                "b"),
                           kInfinity));
-  Expect(f.shaper.RunCalls().size() == 1);
-  Expect(f.shaper.RunCalls().at(0).face ==
-         (FaceRef{kSampleBodyId, std::nullopt}));
+  ExpectShapedOnceInTheNodesFont(f);
 }
 
 void TestAFallbackIsShapedForTheNodesFontAndNoOtherToken() {
@@ -535,14 +546,8 @@ void TestAMixedLinesRunsAreInVisualOrderAndItsCaretStopsFollowThem() {
   // After each grapheme, at its trailing edge: a Hebrew grapheme's is its
   // visual left.
   const std::vector<std::pair<std::size_t, double>> stops = {
-      // jscpd:ignore-start (cases repeat their setup so each reads alone)
       {0, 0}, {1, 10}, {2, 20}, {4, 30}, {6, 20}, {7, 50}, {8, 60}};
-  Expect(layout->stops.size() == stops.size());
-  for (std::size_t i = 0; i < stops.size(); ++i) {
-    Expect(layout->stops.at(i).byte == stops.at(i).first);
-    Expect(layout->stops.at(i).x == stops.at(i).second);
-  }
-  // jscpd:ignore-end
+  ExpectStops(*layout, stops);
   Expect(layout->HitTest(33) == 4);
   Expect(layout->HitTest(57) == 8);
   Expect(layout->HitTest(13) == 1);
@@ -559,11 +564,7 @@ void TestARightToLeftParagraphWithLatinInItIsOrderedByLevels() {
   const std::vector<std::pair<std::size_t, double>> stops = {
       {0, 80}, {2, 70}, {4, 60},  {5, 50}, {6, 40},
       {7, 50}, {8, 20}, {10, 10}, {12, 0}};
-  Expect(layout->stops.size() == stops.size());
-  for (std::size_t i = 0; i < stops.size(); ++i) {
-    Expect(layout->stops.at(i).byte == stops.at(i).first);
-    Expect(layout->stops.at(i).x == stops.at(i).second);
-  }
+  ExpectStops(*layout, stops);
 }
 
 void TestAHitTestFindsTheNearestStop() {

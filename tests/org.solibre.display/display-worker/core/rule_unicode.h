@@ -17,6 +17,7 @@
 
 #include "../../drawing/fixtures.h"
 #include "core/unicode.h"
+#include "fake_unicode.h"
 
 // The code points are the rules'.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -44,9 +45,7 @@ class RuleUnicode final : public UnicodeText {
         breaks.at(i) = LineBreak::kAllowed;
       }
     }
-    if (!breaks.empty()) {
-      breaks.back() = LineBreak::kMandatory;
-    }
+    EndWithAMandatoryBreak(breaks);
     return breaks;
   }
 

@@ -23,6 +23,7 @@
 #include "drawing/colour.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
+#include "placed.h"
 #include "protocol/app.h"
 #include "rule_unicode.h"
 #include "scene/values.h"
@@ -45,7 +46,9 @@ using solibre::display::Theme;
 using solibre::display::Variant;
 using solibre::display::protocol::app::Easing;
 using solibre::display::protocol::app::Property;
+using solibre::display::testing::Added;
 using solibre::display::testing::FakeShaper;
+using solibre::display::testing::Placed;
 using solibre::display::testing::RuleUnicode;
 using solibre::display::testing::SampleTheme;
 using solibre::testing::Expect;
@@ -75,20 +78,20 @@ class Rig {
 
   void Box(std::uint32_t node, const std::string &fill, std::uint8_t opacity,
            const std::string &offset_x = "", int width = 50) {
-    if (!added_.contains(node)) {
-      Expect(trees_.Apply(app::NodeAdd{1, node, 0, app::NodeKind::kBox, 0, 0})
-                 .has_value());
-      added_.insert(node);
-    }
-    app::SetBox box;
-    box.window = 1;
-    box.node = node;
-    box.item.width = width;
-    box.item.height = 20;
+    Ensure(node);
+    auto box = Placed<app::SetBox>(node, 0, 0, width, 20);
     box.item.opacity = opacity;
     box.item.offset_x = offset_x;
     box.container.fill = fill;
     Expect(trees_.Apply(box).has_value());
+  }
+
+  // Node `node`, a box under the root, once.
+  void Ensure(std::uint32_t node) {
+    if (!added_.contains(node)) {
+      Expect(trees_.Apply(Added(node, app::NodeKind::kBox)).has_value());
+      added_.insert(node);
+    }
   }
 
   void Transition(std::uint32_t node, Property property,
@@ -191,15 +194,19 @@ void TestColoursMixChannelByChannelAlphaIncluded() {
   Expect(Mix(0.0, 255.0, 0.5) == 127.5);
 }
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
-void TestAChangeWithATransitionMovesFromWhatWasShown() {
-  Rig rig;
+// Box 1, red, with a fill transition of 100 ms, shown at the start and then
+// changed to blue, which is not yet committed.
+void ChangeRedToBlueUnderATransition(Rig &rig) {
   rig.Box(1, "#ff0000", 255);
   rig.Transition(1, Property::kFill, "100");
   rig.Commit(kStart);
   rig.Box(1, "#0000ff", 255);
+}
+
+void TestAChangeWithATransitionMovesFromWhatWasShown() {
+  Rig rig;
+  ChangeRedToBlueUnderATransition(rig);
   rig.Commit(kStart + 10 * kMs);
-  // jscpd:ignore-end
   Expect(rig.Motion().Running(kStart + 10 * kMs));
   // The old colour at the commit, the middle halfway and the end after.
   Expect(rig.Fill(kStart + 10 * kMs, kBlue) == kRed);
@@ -230,10 +237,7 @@ void TestATransitionOfDurationZeroIsShownAtOnce() {
 
 void TestAChangeDuringATransitionStartsFromTheColourShown() {
   Rig rig;
-  rig.Box(1, "#ff0000", 255);
-  rig.Transition(1, Property::kFill, "100");
-  rig.Commit(kStart);
-  rig.Box(1, "#0000ff", 255);
+  ChangeRedToBlueUnderATransition(rig);
   rig.Commit(kStart);
   // Halfway to blue, it changes to green.
   rig.Box(1, "#00ff00", 255);

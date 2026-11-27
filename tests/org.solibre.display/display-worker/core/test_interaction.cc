@@ -29,6 +29,7 @@
 #include "core/tokens.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
+#include "placed.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rule_unicode.h"
@@ -53,7 +54,9 @@ using solibre::display::TextLayouter;
 using solibre::display::Theme;
 using solibre::display::Variant;
 using solibre::display::protocol::app::RegionKind;
+using solibre::display::testing::Added;
 using solibre::display::testing::FakeShaper;
+using solibre::display::testing::Placed;
 using solibre::display::testing::RuleUnicode;
 using solibre::display::testing::SampleTheme;
 using solibre::testing::Expect;
@@ -98,36 +101,13 @@ class Fixture {
     return frame;
   }
 
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   void SetButton(std::uint32_t node, bool enabled) {
-    if (!added_.contains(node)) {
-      Add(app::NodeAdd{1, node, 0, app::NodeKind::kButton, 0, 0});
-      added_.insert(node);
-    }
-    app::SetButton button;
-    button.window = 1;
-    button.node = node;
-    button.item.x = 100;
-    // jscpd:ignore-end
-    button.item.y = 60;
-    button.item.width = 40;
-    button.item.height = 20;
-    button.enabled = enabled;
-    Add(button);
+    SetButtonAt(node, 100, 60, 40, 20, enabled);
   }
 
   void SetField(std::uint32_t node, int x, int y, int w, int h, bool enabled) {
-    if (!added_.contains(node)) {
-      Add(app::NodeAdd{1, node, 0, app::NodeKind::kField, 0, 0});
-      added_.insert(node);
-    }
-    app::SetField field;
-    field.window = 1;
-    field.node = node;
-    field.item.x = x;
-    field.item.y = y;
-    field.item.width = w;
-    field.item.height = h;
+    Ensure(node, app::NodeKind::kField);
+    auto field = Placed<app::SetField>(node, x, y, w, h);
     field.max_length = 20;
     field.enabled = enabled;
     Add(field);
@@ -135,17 +115,8 @@ class Fixture {
 
   void SetButtonAt(std::uint32_t node, int x, int y, int w, int h,
                    bool enabled) {
-    if (!added_.contains(node)) {
-      Add(app::NodeAdd{1, node, 0, app::NodeKind::kButton, 0, 0});
-      added_.insert(node);
-    }
-    app::SetButton button;
-    button.window = 1;
-    button.node = node;
-    button.item.x = x;
-    button.item.y = y;
-    button.item.width = w;
-    button.item.height = h;
+    Ensure(node, app::NodeKind::kButton);
+    auto button = Placed<app::SetButton>(node, x, y, w, h);
     button.enabled = enabled;
     Add(button);
   }
@@ -153,46 +124,34 @@ class Fixture {
   void Remove(std::uint32_t node) { Add(app::NodeRemove{1, node}); }
 
   void MoveRegion(std::uint32_t node, const std::string &offset_x) {
-    app::SetRegion region;
-    region.window = 1;
-    region.node = node;
-    region.item.x = 10;
-    region.item.y = 10;
-    region.item.width = 50;
-    region.item.height = 50;
+    auto region = Placed<app::SetRegion>(node, 10, 10, 50, 50);
     region.item.offset_x = offset_x;
     Add(region);
   }
 
  private:
+  // Node `node` of `kind` under the root, once.
+  void Ensure(std::uint32_t node, app::NodeKind kind) {
+    if (!added_.contains(node)) {
+      Add(app::NodeAdd{1, node, 0, kind, 0, 0});
+      added_.insert(node);
+    }
+  }
+
   template <typename Message>
   void Add(Message message) {
     Expect(trees_.Apply(std::move(message)).has_value());
   }
   void Box(std::uint32_t node, int x, int y, int w, int h, bool clip) {
-    Add(app::NodeAdd{1, node, 0, app::NodeKind::kBox, 0, 0});
-    // jscpd:ignore-start (cases repeat their setup so each reads alone)
-    app::SetBox box;
-    box.window = 1;
-    box.node = node;
-    box.item.x = x;
-    box.item.y = y;
-    box.item.width = w;
-    box.item.height = h;
+    Add(Added(node, app::NodeKind::kBox));
+    auto box = Placed<app::SetBox>(node, x, y, w, h);
     box.container.clip = clip;
-    // jscpd:ignore-end
     Add(box);
   }
   void AddRegion(std::uint32_t node, std::uint32_t parent, int x, int y, int w,
                  int h) {
-    Add(app::NodeAdd{1, node, parent, app::NodeKind::kRegion, 0, 0});
-    app::SetRegion region;
-    region.window = 1;
-    region.node = node;
-    region.item.x = x;
-    region.item.y = y;
-    region.item.width = w;
-    region.item.height = h;
+    Add(Added(node, app::NodeKind::kRegion, parent));
+    auto region = Placed<app::SetRegion>(node, x, y, w, h);
     Add(region);
   }
 
@@ -501,15 +460,18 @@ void TestAPressRedrawsAndSoDoesItsRelease() {
           .redraw);
 }
 
+// Moves the pointer onto the button the fixture starts with.
+void HoverTheButton(Interaction &interaction, const ResolvedFrame &frame) {
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 110, 70), frame);
+}
+
 void TestTheHoverStateIsTheControlUnderThePointer() {
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   Fixture fixture;
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
-  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 110, 70), frame);
+  HoverTheButton(interaction, frame);
   Expect(interaction.States(9).hover);
   Expect(!interaction.States(13).hover);
-  // jscpd:ignore-end
   (void)interaction.OnPointer(At(worker::PointerKind::kLeave, 110, 70), frame);
   Expect(!interaction.States(9).hover);
 }
@@ -531,7 +493,7 @@ void TestADisabledButtonIsHoveredButTakesNoPress() {
   fixture.SetButton(9, false);
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
-  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 110, 70), frame);
+  HoverTheButton(interaction, frame);
   Expect(interaction.States(9).hover);
   (void)interaction.OnPointer(At(worker::PointerKind::kPress, 110, 70), frame);
   Expect(!interaction.States(9).pressed);
@@ -599,29 +561,36 @@ void TestTheFocusStateNeedsKeyboardFocusInTheWindow() {
   Expect(interaction.Focused() == 13);
 }
 
-// A frame with a scroll 1 at (10, 10) of 100 by 80 holding a list 2 at (20, 20)
-// of 60 by 40, a box 3 over the same place, a scroll 4 at (150, 10) of 40 by 40
-// and a scroll 5 that is not drawn.
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
-ResolvedFrame ScrollsFrame() {
+// A frame of 200 by 100 at scale 1 with no nodes.
+ResolvedFrame BareFrame() {
   ResolvedFrame frame;
   frame.scale = 1;
   frame.content = {0, 0, 200, 100};
-  const auto node = [](std::uint32_t id, app::NodeKind kind, PixelRect box) {
-    solibre::display::ResolvedNode shown;
-    shown.id = id;
-    shown.kind = kind;
-    shown.device = box;
-    shown.visible = box;
-    return shown;
-  };
-  frame.nodes = {node(0, app::NodeKind::kBox, frame.content),
-                 node(1, app::NodeKind::kScroll, {10, 10, 100, 80}),
-                 node(2, app::NodeKind::kList, {20, 20, 60, 40}),
-                 // jscpd:ignore-end
-                 node(3, app::NodeKind::kBox, {20, 20, 60, 40}),
-                 node(4, app::NodeKind::kScroll, {150, 10, 40, 40}),
-                 node(5, app::NodeKind::kScroll, {10, 10, 100, 80})};
+  return frame;
+}
+
+// A node that shows all of its `box`.
+solibre::display::ResolvedNode ShownNode(std::uint32_t id, app::NodeKind kind,
+                                         PixelRect box) {
+  solibre::display::ResolvedNode shown;
+  shown.id = id;
+  shown.kind = kind;
+  shown.device = box;
+  shown.visible = box;
+  return shown;
+}
+
+// A frame with a scroll 1 at (10, 10) of 100 by 80 holding a list 2 at (20, 20)
+// of 60 by 40, a box 3 over the same place, a scroll 4 at (150, 10) of 40 by 40
+// and a scroll 5 that is not drawn.
+ResolvedFrame ScrollsFrame() {
+  ResolvedFrame frame = BareFrame();
+  frame.nodes = {ShownNode(0, app::NodeKind::kBox, frame.content),
+                 ShownNode(1, app::NodeKind::kScroll, {10, 10, 100, 80}),
+                 ShownNode(2, app::NodeKind::kList, {20, 20, 60, 40}),
+                 ShownNode(3, app::NodeKind::kBox, {20, 20, 60, 40}),
+                 ShownNode(4, app::NodeKind::kScroll, {150, 10, 40, 40}),
+                 ShownNode(5, app::NodeKind::kScroll, {10, 10, 100, 80})};
   frame.nodes.at(5).visible = {};
   return frame;
 }
@@ -730,23 +699,13 @@ using Bars = std::vector<BarKind>;
 // by 20, a field 5 at (15, 60) of 60 by 20 and a scroll 7 at (90, 25) of 40 by
 // 40 that has no band.
 ResolvedFrame BarFrame() {
-  ResolvedFrame frame;
-  frame.scale = 1;
-  frame.content = {0, 0, 200, 100};
-  const auto node = [](std::uint32_t id, app::NodeKind kind, PixelRect box) {
-    solibre::display::ResolvedNode shown;
-    shown.id = id;
-    shown.kind = kind;
-    shown.device = box;
-    shown.visible = box;
-    return shown;
-  };
-  frame.nodes = {node(0, app::NodeKind::kBox, frame.content),
-                 node(1, app::NodeKind::kScroll, {10, 10, 100, 80}),
-                 node(3, app::NodeKind::kRegion, {90, 30, 30, 20}),
-                 node(4, app::NodeKind::kRegion, {15, 15, 20, 20}),
-                 node(5, app::NodeKind::kField, {15, 60, 60, 20}),
-                 node(7, app::NodeKind::kScroll, {90, 25, 40, 40})};
+  ResolvedFrame frame = BareFrame();
+  frame.nodes = {ShownNode(0, app::NodeKind::kBox, frame.content),
+                 ShownNode(1, app::NodeKind::kScroll, {10, 10, 100, 80}),
+                 ShownNode(3, app::NodeKind::kRegion, {90, 30, 30, 20}),
+                 ShownNode(4, app::NodeKind::kRegion, {15, 15, 20, 20}),
+                 ShownNode(5, app::NodeKind::kField, {15, 60, 60, 20}),
+                 ShownNode(7, app::NodeKind::kScroll, {90, 25, 40, 40})};
   frame.nodes.at(1).band = {98, 10, 12, 80};
   frame.nodes.at(1).thumb = {100, 20, 8, 30};
   return frame;

@@ -17,6 +17,7 @@
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
+#include "placed.h"
 #include "protocol/app.h"
 #include "scene/values.h"
 
@@ -37,6 +38,7 @@ using solibre::display::TextProps;
 using solibre::display::Window;
 using solibre::display::protocol::app::FromApp;
 using solibre::display::protocol::app::NodeKind;
+using solibre::display::testing::Placed;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 
@@ -163,11 +165,7 @@ Props PropsOf(const SceneTrees &trees, std::uint32_t window,
 FromApp Surface(std::uint32_t node, std::uint32_t pixel_width,
                 std::uint32_t pixel_height, std::uint32_t stride,
                 std::uint32_t bytes) {
-  app::SetSurface message;
-  message.window = 1;
-  message.node = node;
-  message.item.width = 10;
-  message.item.height = 10;
+  auto message = Placed<app::SetSurface>(node, 0, 0, 10, 10);
   message.pixels.bytes = bytes;
   message.pixel_width = pixel_width;
   message.pixel_height = pixel_height;
@@ -1116,17 +1114,21 @@ void TestAWindowHolds256TransitionsAndRunningAnimations() {
   Expect(Takes(trees, Animation(1, app::Property::kFill, "", "")));
 }
 
-// Covers: toolkit-demo R44: an animation that ends while the app has an
-// uncommitted `animate` of the same property replacing it drops only the one
-// that ended; the app's own starts at its commit.
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
-void TestAnEndedAnimationLeavesTheAppsReplacementOfItPending() {
+// A shown window whose box 52 runs an animation of its offset.
+SceneTrees ShownWithARunningAnimation() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 52, 0, NodeKind::kBox)));
   Expect(Takes(trees, Animation(52, app::Property::kOffset, "0 0", "1 1")));
   (void)trees.Commit();
+  return trees;
+}
+
+// Covers: toolkit-demo R44: an animation that ends while the app has an
+// uncommitted `animate` of the same property replacing it drops only the one
+// that ended; the app's own starts at its commit.
+void TestAnEndedAnimationLeavesTheAppsReplacementOfItPending() {
+  SceneTrees trees = ShownWithARunningAnimation();
   Expect(Takes(trees, Animation(52, app::Property::kOffset, "0 0", "5 5")));
-  // jscpd:ignore-end
   trees.EndAnimation(1, 52, app::Property::kOffset);
   Expect(Shown(trees, 1, 52).animations.empty());
   (void)trees.Commit();
@@ -1136,10 +1138,7 @@ void TestAnEndedAnimationLeavesTheAppsReplacementOfItPending() {
 // Covers: toolkit-demo R44: an `animate` the app sends again, equal to the
 // running one, replaces it all the same: the ended one's end leaves it pending.
 void TestAnEndedAnimationLeavesTheAppsEqualAnimateAgainPending() {
-  SceneTrees trees = Shown();
-  Expect(Takes(trees, Add(1, 52, 0, NodeKind::kBox)));
-  Expect(Takes(trees, Animation(52, app::Property::kOffset, "0 0", "1 1")));
-  (void)trees.Commit();
+  SceneTrees trees = ShownWithARunningAnimation();
   Expect(Takes(trees, Animation(52, app::Property::kOffset, "0 0", "1 1")));
   trees.EndAnimation(1, 52, app::Property::kOffset);
   (void)trees.Commit();

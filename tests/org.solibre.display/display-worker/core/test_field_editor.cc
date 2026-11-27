@@ -191,6 +191,12 @@ void TestShiftExtendsTheSelectionFromWhereItBeganInBothDirections() {
   Expect(rig.Editor().Caret() == 0);
 }
 
+// Selects the two code points after the caret, going forward.
+void SelectTwoForward(Rig &rig) {
+  rig.Key(FieldKey::kRight, true);
+  rig.Key(FieldKey::kRight, true);
+}
+
 void TestAMoveWithoutShiftCollapsesASelectionToItsStartOrItsEnd() {
   Rig back("abcd", 3);
   back.Key(FieldKey::kLeft, true);
@@ -198,14 +204,11 @@ void TestAMoveWithoutShiftCollapsesASelectionToItsStartOrItsEnd() {
   Expect(back.Selected(1, 3));
   back.Key(FieldKey::kLeft);
   Expect(back.Editor().Caret() == 1);
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   Expect(!back.Editor().Selection().has_value());
 
   Rig forward("abcd", 1);
-  forward.Key(FieldKey::kRight, true);
-  forward.Key(FieldKey::kRight, true);
+  SelectTwoForward(forward);
   forward.Key(FieldKey::kRight);
-  // jscpd:ignore-end
   Expect(forward.Editor().Caret() == 3);
   Expect(!forward.Editor().Selection().has_value());
 }
@@ -259,8 +262,7 @@ void TestADeletionWithASelectionRemovesTheSelectionAndClearsIt() {
   Expect(rig.Editor().Caret() == 1);
   Expect(!rig.Editor().Selection().has_value());
   Rig forward("abcd", 1);
-  forward.Key(FieldKey::kRight, true);
-  forward.Key(FieldKey::kRight, true);
+  SelectTwoForward(forward);
   forward.Key(FieldKey::kDelete);
   Expect(forward.Text() == "ad");
   Expect(forward.Editor().Caret() == 1);

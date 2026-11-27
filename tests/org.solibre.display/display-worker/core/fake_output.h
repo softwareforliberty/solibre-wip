@@ -20,6 +20,17 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace solibre::display::testing {
 
+namespace detail {
+
+/// `resized <window> <width>x<height>`, for either direction's message.
+template <typename Message>
+[[nodiscard]] std::string Resized(const Message &message) {
+  return "resized " + std::to_string(message.window) + " " +
+         std::to_string(message.width) + "x" + std::to_string(message.height);
+}
+
+}  // namespace detail
+
 class FakeWorkerOutput final : public WorkerOutput {
  public:
   /// Every effect so far, in order: `core hello`, `core window 1 "t" 100x80`,
@@ -169,14 +180,10 @@ class FakeWorkerOutput final : public WorkerOutput {
                         std::to_string(window->min_height) + " resizable"
                   : "");
     }
-    // jscpd:ignore-start (cases repeat their setup so each reads alone)
     if (const auto *resized = std::get_if<worker::Resized>(&message)) {
-      return "resized " + std::to_string(resized->window) + " " +
-             std::to_string(resized->width) + "x" +
-             std::to_string(resized->height);
+      return detail::Resized(*resized);
     }
     if (const auto *gone = std::get_if<worker::WindowGone>(&message)) {
-      // jscpd:ignore-end
       return "window-gone " + std::to_string(gone->window);
     }
     if (const auto *frame = std::get_if<worker::Frame>(&message)) {
@@ -238,9 +245,7 @@ class FakeWorkerOutput final : public WorkerOutput {
              std::to_string(wanted->first) + "-" + std::to_string(wanted->last);
     }
     if (const auto *resized = std::get_if<app::Resized>(&message)) {
-      return "resized " + std::to_string(resized->window) + " " +
-             std::to_string(resized->width) + "x" +
-             std::to_string(resized->height);
+      return detail::Resized(*resized);
     }
     if (const auto *ping = std::get_if<app::Ping>(&message)) {
       return "ping " + std::to_string(ping->serial);

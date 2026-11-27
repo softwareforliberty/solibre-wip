@@ -28,6 +28,7 @@
 #include "drawing/geometry.h"
 #include "drawing/roles.h"
 #include "drawing/theme.h"
+#include "placed.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rule_unicode.h"
@@ -47,7 +48,9 @@ using solibre::display::Theme;
 using solibre::display::Variant;
 // jscpd:ignore-start (each file names the symbols it uses)
 using solibre::display::WindowScene;
+using solibre::display::testing::Added;
 using solibre::display::testing::FakeShaper;
+using solibre::display::testing::Placed;
 using solibre::display::testing::RuleUnicode;
 using solibre::display::testing::SampleTheme;
 using solibre::testing::Expect;
@@ -73,23 +76,28 @@ class Rig {
 
   // A box at (x, y) of 10 by 10, or a change to it.
   void Box(std::uint32_t node, int x, int y, const std::string &padding = "") {
-    // jscpd:ignore-start (cases repeat their setup so each reads alone)
-    if (node != 0 && !added_.contains(node)) {
-      Expect(trees_.Apply(app::NodeAdd{1, node, 0, app::NodeKind::kBox, 0, 0})
-                 .has_value());
-      added_.insert(node);
+    if (node != 0) {
+      Ensure(node, app::NodeKind::kBox);
     }
-    app::SetBox box;
-    box.window = 1;
-    box.node = node;
-    box.item.x = x;
-    // jscpd:ignore-end
-    box.item.y = y;
-    box.item.width = 10;
-    box.item.height = 10;
+    auto box = Placed<app::SetBox>(node, x, y, 10, 10);
     box.container.fill = "card.fill";
     box.container.padding_left = padding;
     Expect(trees_.Apply(box).has_value());
+  }
+
+  // Commits, shows the first frame and gives the window the focus.
+  void CommitAndFocus() {
+    Commit();
+    (void)Frame();
+    scene_->OnFocus(true, kNow);
+  }
+
+  // Node `node` of `kind` under the root, once.
+  void Ensure(std::uint32_t node, app::NodeKind kind) {
+    if (!added_.contains(node)) {
+      Expect(trees_.Apply(Added(node, kind)).has_value());
+      added_.insert(node);
+    }
   }
 
   // Commits what the app changed and tells the scene.
@@ -113,22 +121,8 @@ class Rig {
   }
   // A button, 30 by 20, at (x, y), on the button's fill.
   void Button(std::uint32_t node, int x, int y, bool enabled = true) {
-    if (!added_.contains(node)) {
-      Expect(trees_
-                 .Apply(app::NodeAdd{1, node, 0, app::NodeKind::kButton, 0, 0})
-                 // jscpd:ignore-start (cases repeat their setup so each reads
-                 // alone)
-                 .has_value());
-      added_.insert(node);
-    }
-    app::SetButton button;
-    button.window = 1;
-    button.node = node;
-    button.item.x = x;
-    button.item.y = y;
-    button.item.width = 30;
-    // jscpd:ignore-end
-    button.item.height = 20;
+    Ensure(node, app::NodeKind::kButton);
+    auto button = Placed<app::SetButton>(node, x, y, 30, 20);
     button.container.fill = "button.fill";
     button.enabled = enabled;
     Expect(trees_.Apply(button).has_value());
@@ -138,22 +132,8 @@ class Rig {
   // points.
   void Field(std::uint32_t node, int x, int y, const std::string &text = "",
              int width = 30, std::uint32_t seen = 0) {
-    if (!added_.contains(node)) {
-      Expect(trees_
-                 .Apply(app::NodeAdd{1, node, 0, app::NodeKind::kField, 0, 0})
-                 // jscpd:ignore-start (cases repeat their setup so each reads
-                 // alone)
-                 .has_value());
-      added_.insert(node);
-    }
-    app::SetField field;
-    field.window = 1;
-    field.node = node;
-    field.item.x = x;
-    field.item.y = y;
-    field.item.width = width;
-    // jscpd:ignore-end
-    field.item.height = 20;
+    Ensure(node, app::NodeKind::kField);
+    auto field = Placed<app::SetField>(node, x, y, width, 20);
     field.text = text;
     field.seen = seen;
     field.max_length = 10;
@@ -268,9 +248,7 @@ void TestAResizeLaysTheTreeOutAgainInTheNewContentBox() {
 void TestATreeIsLaidOutAgainWhenTheThemeChangesItsTokens() {
   Rig rig;
   rig.Box(5, 10, 10, "card.padding");
-  Expect(rig.Trees()
-             .Apply(app::NodeAdd{1, 6, 5, app::NodeKind::kRegion, 0, 0})
-             .has_value());
+  Expect(rig.Trees().Apply(Added(6, app::NodeKind::kRegion, 5)).has_value());
   Expect(rig.Trees().Apply(app::SetRegion{1, 6, {}}).has_value());
   rig.Commit();
   (void)rig.Frame();
@@ -375,9 +353,7 @@ void ExpectTheBarEndsEachRunOnTheTracksRightEdge(int width) {
   track.align = app::Align::kStretch;
   Expect(rig.Trees().Apply(track).has_value());
   for (std::uint32_t node = 1; node <= 2; ++node) {
-    Expect(rig.Trees()
-               .Apply(app::NodeAdd{1, node, 0, app::NodeKind::kBox, 0, 0})
-               .has_value());
+    Expect(rig.Trees().Apply(Added(node, app::NodeKind::kBox)).has_value());
     app::SetBox part;
     part.window = 1;
     part.node = node;
@@ -409,19 +385,8 @@ void TestTheProgressBarEndsEachRunOnTheTracksRightEdgeAtBothSizes() {
 // what it gives the app waits for `TakeEvents`; a hover wants a frame.
 void TestAPointerEventAgainstTheShownFrameGivesTheAppItsRegionEvents() {
   Rig rig;
-  Expect(
-      rig.Trees()
-          .Apply(app::NodeAdd{1, 5, 0, app::NodeKind::kRegion, 0, 0})
-          // jscpd:ignore-start (cases repeat their setup so each reads alone)
-          .has_value());
-  app::SetRegion region;
-  region.window = 1;
-  region.node = 5;
-  region.item.x = 10;
-  region.item.y = 10;
-  region.item.width = 20;
-  region.item.height = 20;
-  // jscpd:ignore-end
+  Expect(rig.Trees().Apply(Added(5, app::NodeKind::kRegion)).has_value());
+  auto region = Placed<app::SetRegion>(5, 10, 10, 20, 20);
   Expect(rig.Trees().Apply(region).has_value());
   rig.Commit();
   (void)rig.Frame();
@@ -445,24 +410,15 @@ void TestAPointerEventAgainstTheShownFrameGivesTheAppItsRegionEvents() {
 // resize do work linear in what they hold, counted in shaped runs.
 void TestAListOfAThousandTextRowsShapesOnlyTheRowsItShows() {
   Rig rig;
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
-  Expect(rig.Trees()
-             .Apply(app::NodeAdd{1, 1, 0, app::NodeKind::kList, 0, 0})
-             .has_value());
-  app::SetList list;
-  list.window = 1;
-  list.node = 1;
-  list.item.width = 100;
-  list.item.height = 60;
+  Expect(rig.Trees().Apply(Added(1, app::NodeKind::kList)).has_value());
+  auto list = Placed<app::SetList>(1, 0, 0, 100, 60);
   list.rows = 1000;
-  // jscpd:ignore-end
   list.row_height = 20;
   Expect(rig.Trees().Apply(list).has_value());
   for (std::uint32_t row = 0; row < 1000; ++row) {
-    Expect(
-        rig.Trees()
-            .Apply(app::NodeAdd{1, 10 + row, 1, app::NodeKind::kText, row, 0})
-            .has_value());
+    Expect(rig.Trees()
+               .Apply(Added(10 + row, app::NodeKind::kText, 1, row))
+               .has_value());
     app::SetText text;
     text.window = 1;
     text.node = 10 + row;
@@ -484,21 +440,18 @@ void TestADepthSixteenNestOfAutoRowsShapesEachTextOncePerPassThroughAResize() {
   Rig rig;
   std::uint32_t parent = 0;
   std::uint32_t node = 1;
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   for (int level = 0; level < 16; ++level) {
     Expect(rig.Trees()
-               .Apply(app::NodeAdd{1, node, parent, app::NodeKind::kBox, 0, 0})
+               .Apply(Added(node, app::NodeKind::kBox, parent))
                .has_value());
     app::SetBox box;
     box.window = 1;
     box.node = node;
     box.direction = app::Direction::kRow;
-    // jscpd:ignore-end
     Expect(rig.Trees().Apply(box).has_value());
-    Expect(
-        rig.Trees()
-            .Apply(app::NodeAdd{1, node + 1, node, app::NodeKind::kText, 0, 0})
-            .has_value());
+    Expect(rig.Trees()
+               .Apply(Added(node + 1, app::NodeKind::kText, node))
+               .has_value());
     app::SetText text;
     text.window = 1;
     text.node = node + 1;
@@ -521,9 +474,7 @@ void TestADepthSixteenNestOfAutoRowsShapesEachTextOncePerPassThroughAResize() {
 
 void TestAKilobyteWordWrappedThroughAResizeIsShapedInConstantCalls() {
   Rig rig;
-  Expect(rig.Trees()
-             .Apply(app::NodeAdd{1, 1, 0, app::NodeKind::kText, 0, 0})
-             .has_value());
+  Expect(rig.Trees().Apply(Added(1, app::NodeKind::kText)).has_value());
   app::SetText text;
   text.window = 1;
   text.node = 1;
@@ -546,29 +497,19 @@ void TestAKilobyteWordWrappedThroughAResizeIsShapedInConstantCalls() {
 // A list, node 1, of `rows` rows 20 units high in a box of 100 by 60, which
 // shows three rows.
 void AddList(Rig &rig, std::uint32_t rows) {
-  Expect(
-      rig.Trees()
-          .Apply(app::NodeAdd{1, 1, 0, app::NodeKind::kList, 0, 0})
-          // jscpd:ignore-start (cases repeat their setup so each reads alone)
-          .has_value());
-  app::SetList list;
-  list.window = 1;
-  list.node = 1;
-  list.item.width = 100;
-  list.item.height = 60;
+  Expect(rig.Trees().Apply(Added(1, app::NodeKind::kList)).has_value());
+  auto list = Placed<app::SetList>(1, 0, 0, 100, 60);
   list.rows = rows;
   list.row_height = 20;
   Expect(rig.Trees().Apply(list).has_value());
-  // jscpd:ignore-end
 }
 
 // The rows 0 to `last`, held by the list as texts with ids from 10.
 void AddRows(Rig &rig, std::uint32_t last) {
   for (std::uint32_t row = 0; row <= last; ++row) {
-    Expect(
-        rig.Trees()
-            .Apply(app::NodeAdd{1, 10 + row, 1, app::NodeKind::kText, row, 0})
-            .has_value());
+    Expect(rig.Trees()
+               .Apply(Added(10 + row, app::NodeKind::kText, 1, row))
+               .has_value());
   }
 }
 
@@ -622,11 +563,7 @@ void TestACommitThatRemovesARowOrChangesTheRowsMakesTheRangeDueAgain() {
   // rows change.
   (void)rig.Frame();
   Expect(rig.Scene().TakeRowsWanted().empty());
-  app::SetList list;
-  list.window = 1;
-  list.node = 1;
-  list.item.width = 100;
-  list.item.height = 60;
+  auto list = Placed<app::SetList>(1, 0, 0, 100, 60);
   list.rows = 999;
   list.row_height = 20;
   Expect(rig.Trees().Apply(list).has_value());
@@ -642,11 +579,7 @@ void TestATallerListWantsMoreRows() {
   rig.Commit();
   (void)rig.Frame();
   Expect(rig.Scene().TakeRowsWanted().size() == 1);
-  app::SetList list;
-  list.window = 1;
-  list.node = 1;
-  list.item.width = 100;
-  list.item.height = 80;
+  auto list = Placed<app::SetList>(1, 0, 0, 100, 80);
   list.rows = 1000;
   list.row_height = 20;
   Expect(rig.Trees().Apply(list).has_value());
@@ -726,52 +659,39 @@ void ScrollableList(Rig &rig) {
   (void)rig.Frame();
 }
 
+// The list scrolled by a wheel notch and drawn 100 ms later, which shows its
+// indicator.
+void ScrollableListWithTheIndicatorShown(Rig &rig) {
+  ScrollableList(rig);
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  (void)rig.Frame(kNow + 100 * kMs);
+  Expect(!Resolved(rig, 1).indicator.Empty());
+}
+
 // A scroll or list of kind `kind` at (x, y) of `width` by `height`.
 void AddScrollNode(Rig &rig, std::uint32_t node, std::uint32_t parent, int x,
                    int y, int width, int height) {
   Expect(rig.Trees()
-             .Apply(app::NodeAdd{1, node, parent, app::NodeKind::kScroll, 0, 0})
+             .Apply(Added(node, app::NodeKind::kScroll, parent))
              .has_value());
-  app::SetScroll scroll;
-  scroll.window = 1;
-  scroll.node = node;
-  scroll.item.x = x;
-  scroll.item.y = y;
-  scroll.item.width = width;
-  scroll.item.height = height;
+  auto scroll = Placed<app::SetScroll>(node, x, y, width, height);
   Expect(rig.Trees().Apply(scroll).has_value());
 }
 
 void AddBoxNode(Rig &rig, std::uint32_t node, std::uint32_t parent, int x,
                 int y, int width, int height) {
-  Expect(rig.Trees()
-             .Apply(app::NodeAdd{1, node, parent, app::NodeKind::kBox, 0, 0})
-             .has_value());
-  app::SetBox box;
-  box.window = 1;
-  box.node = node;
-  box.item.x = x;
-  box.item.y = y;
-  box.item.width = width;
-  box.item.height = height;
+  Expect(
+      rig.Trees().Apply(Added(node, app::NodeKind::kBox, parent)).has_value());
+  auto box = Placed<app::SetBox>(node, x, y, width, height);
   Expect(rig.Trees().Apply(box).has_value());
 }
 
 void AddFieldNode(Rig &rig, std::uint32_t node, std::uint32_t parent, int x,
                   int y) {
-  Expect(
-      rig.Trees()
-          // jscpd:ignore-start (cases repeat their setup so each reads alone)
-          .Apply(app::NodeAdd{1, node, parent, app::NodeKind::kField, 0, 0})
-          .has_value());
-  app::SetField field;
-  field.window = 1;
-  field.node = node;
-  field.item.x = x;
-  field.item.y = y;
-  field.item.width = 30;
-  // jscpd:ignore-end
-  field.item.height = 20;
+  Expect(rig.Trees()
+             .Apply(Added(node, app::NodeKind::kField, parent))
+             .has_value());
+  auto field = Placed<app::SetField>(node, x, y, 30, 20);
   field.max_length = 10;
   field.enabled = true;
   Expect(rig.Trees().Apply(field).has_value());
@@ -966,9 +886,7 @@ void TestTheFocusMovingIntoAFieldInNestedScrollsScrollsEachOfThem() {
   AddScrollNode(rig, 3, 2, 0, 100, 100, 60);
   AddBoxNode(rig, 4, 3, 0, 0, 100, 200);
   AddFieldNode(rig, 5, 4, 0, 150);
-  rig.Commit();
-  (void)rig.Frame();
-  rig.Scene().OnFocus(true, kNow);
+  rig.CommitAndFocus();
   (void)rig.Frame(kNow + kMs);
   // The inner scroll brings the field's bottom, 170, to its own, 60; the
   // outer one then brings that, 100 + 60 = 160, to its own.
@@ -978,14 +896,9 @@ void TestTheFocusMovingIntoAFieldInNestedScrollsScrollsEachOfThem() {
 
 // Covers: toolkit-demo R40: the indicator shows while the content moves and
 // for 800 ms after, then fades out.
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestTheIndicatorShowsWhileTheListMovesAndFadesAfterEightHundredMilliseconds() {
   Rig rig;
-  ScrollableList(rig);
-  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
-  (void)rig.Frame(kNow + 100 * kMs);
-  Expect(!Resolved(rig, 1).indicator.Empty());
-  // jscpd:ignore-end
+  ScrollableListWithTheIndicatorShown(rig);
   Expect(Resolved(rig, 1).indicator_colour.alpha == 255);
   // At rest and held: nothing moves, a deadline at the start of the fade.
   (void)rig.Frame(kNow + 300 * kMs);
@@ -1052,11 +965,7 @@ void TestAListThatLosesRowsHoldsItsOffsetWithinTheContent() {
   }
   (void)rig.Frame(kNow + 10 * kMs);
   Expect(Near(Resolved(rig, 10).box.y, -400));
-  app::SetList list;
-  list.window = 1;
-  list.node = 1;
-  list.item.width = 100;
-  list.item.height = 60;
+  auto list = Placed<app::SetList>(1, 0, 0, 100, 60);
   list.rows = 10;
   list.row_height = 20;
   Expect(rig.Trees().Apply(list).has_value());
@@ -1142,10 +1051,7 @@ void TestTheBarShowsWhileThePointerIsOverItWithTheStatesColoursAndThenFades() {
 
 void TestTheBarHasNoRowOrNodeHoverUnderItsBandAndAShownBarReplacesTheIndicator() {
   Rig rig;
-  ScrollableList(rig);
-  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
-  (void)rig.Frame(kNow + 100 * kMs);
-  Expect(!Resolved(rig, 1).indicator.Empty());
+  ScrollableListWithTheIndicatorShown(rig);
   Pointer(rig, PointerKind::kMotion, 92, 40, kNow + 100 * kMs);
   (void)rig.Frame(kNow + 200 * kMs);
   Expect(Resolved(rig, 1).indicator.Empty());
@@ -1208,9 +1114,7 @@ void TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing() {
   Rig rig;
   rig.Button(5, 10, 10);
   rig.Field(6, 50, 10);
-  rig.Commit();
-  (void)rig.Frame();
-  rig.Scene().OnFocus(true, kNow);
+  rig.CommitAndFocus();
   Expect(rig.Scene().WantsFrame(kNow));
   (void)rig.Frame();
   // The first field took the focus with the window's.
@@ -1228,14 +1132,10 @@ void TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing() {
 void TestAFocusedControlThatIsRemovedLeavesNoFocusUntilTab() {
   Rig rig;
   rig.Button(5, 10, 10);
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   rig.Button(7, 50, 10);
-  rig.Commit();
-  (void)rig.Frame();
-  rig.Scene().OnFocus(true, kNow);
+  rig.CommitAndFocus();
   Expect(Key(rig, kTab));
   (void)rig.Frame();
-  // jscpd:ignore-end
   Expect(!Resolved(rig, 5).ring.Empty());
   rig.Remove(5);
   rig.Commit();
@@ -1251,9 +1151,7 @@ void TestAFocusedControlThatIsRemovedLeavesNoFocusUntilTab() {
 void TestTabToAControlRemovedSinceTheShownFrameDoesNothing() {
   Rig rig;
   rig.Button(5, 10, 10);
-  rig.Commit();
-  (void)rig.Frame();
-  rig.Scene().OnFocus(true, kNow);
+  rig.CommitAndFocus();
   rig.Remove(5);
   rig.Commit();
   (void)Key(rig, kTab);
@@ -1261,15 +1159,11 @@ void TestTabToAControlRemovedSinceTheShownFrameDoesNothing() {
   Expect(Resolved(rig, 5).ring.Empty());
 }
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestADisabledFocusedButtonLosesTheFocus() {
   Rig rig;
   rig.Button(5, 10, 10);
-  rig.Commit();
-  (void)rig.Frame();
-  rig.Scene().OnFocus(true, kNow);
+  rig.CommitAndFocus();
   Expect(Key(rig, kTab));
-  // jscpd:ignore-end
   (void)rig.Frame();
   rig.Button(5, 10, 10, false);
   rig.Commit();
@@ -1280,9 +1174,7 @@ void TestADisabledFocusedButtonLosesTheFocus() {
 void TestSpaceOnAFocusedButtonGivesTheAppItsRegionEventsAndIsTaken() {
   Rig rig;
   rig.Button(5, 10, 10);
-  rig.Commit();
-  (void)rig.Frame();
-  rig.Scene().OnFocus(true, kNow);
+  rig.CommitAndFocus();
   Expect(Key(rig, kTab));
   Expect(Key(rig, kSpace));
   Expect(rig.Scene().TakeEvents().size() == 1);
@@ -1294,9 +1186,7 @@ void TestSpaceOnAFocusedButtonGivesTheAppItsRegionEventsAndIsTaken() {
 void TestEnterOnAFocusedFieldIsSubmittedAndTaken() {
   Rig rig;
   rig.Field(6, 50, 10);
-  rig.Commit();
-  (void)rig.Frame();
-  rig.Scene().OnFocus(true, kNow);
+  rig.CommitAndFocus();
   Expect(Key(rig, kReturn));
   const auto submitted = rig.Scene().TakeSubmitted();
   Expect(submitted.size() == 1);
@@ -1340,17 +1230,21 @@ bool Type(Rig &rig, std::uint32_t keysym, const std::string &text,
       rig.Styled());
 }
 
+// Control held, then `a`, which selects all of the focused field.
+void PressControlA(Rig &rig) {
+  (void)rig.Scene().OnKey(
+      solibre::display::protocol::worker::Key{1, kControlLeft, "", true}, kNow,
+      rig.Styled());
+  Expect(Type(rig, kLowerA, "\x01"));
+}
+
 // A window whose field 6, "hello" in a box of 100, is focused, and the frame
 // shown.
 void FocusedField(Rig &rig) {
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   rig.Field(6, 10, 10, "hello", 100);
-  rig.Commit();
-  (void)rig.Frame();
-  rig.Scene().OnFocus(true, kNow);
+  rig.CommitAndFocus();
   (void)rig.Frame();
 }
-// jscpd:ignore-end
 
 void TestTypingInTheFocusedFieldGivesItsNewTextAndTakesTheKey() {
   Rig rig;
@@ -1366,9 +1260,7 @@ void TestTypingInTheFocusedFieldGivesItsNewTextAndTakesTheKey() {
 void TestTextRefusedForItsLengthChangesNothingButIsStillTaken() {
   Rig rig;
   rig.Field(6, 10, 10, "abcdefghij", 100);
-  rig.Commit();
-  (void)rig.Frame();
-  rig.Scene().OnFocus(true, kNow);
+  rig.CommitAndFocus();
   Expect(Type(rig, kLowerA, "x"));
   Expect(rig.Scene().TakeChanges().empty());
 }
@@ -1388,15 +1280,10 @@ void TestTheCaretIsAtTheEndOfTheTextAndFollowsTheArrowKeys() {
 void TestShiftAndControlAndSelectAllMakeASelectionTheFrameShows() {
   Rig rig;
   FocusedField(rig);
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   Expect(Resolved(rig, 6).selection.empty());
-  (void)rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, kControlLeft, "", true}, kNow,
-      rig.Styled());
-  Expect(Type(rig, kLowerA, "\x01"));
+  PressControlA(rig);
   (void)rig.Frame();
   Expect(Resolved(rig, 6).selection.size() == 1);
-  // jscpd:ignore-end
   Expect(Resolved(rig, 6).selection.at(0).x == 10);
   Expect(Resolved(rig, 6).selection.at(0).width == 50);
 }
@@ -1451,9 +1338,7 @@ void TestAFieldThatIsRemovedLosesItsEditorAndStartsAtTheEndAgain() {
 void TestTheTextScrollsSoTheCaretStaysInsideTheBox() {
   Rig rig;
   rig.Field(6, 10, 10, "abcdefgh", 50);
-  rig.Commit();
-  (void)rig.Frame();
-  rig.Scene().OnFocus(true, kNow);
+  rig.CommitAndFocus();
   (void)rig.Frame();
   // Eight letters of 10 pixels in a box of 50: the caret at the end is at the
   // box's right edge, which it stays inside.
@@ -1504,9 +1389,7 @@ void TestAFieldThatTakesTheFocusByTabStartsShown() {
   Rig rig;
   rig.Button(5, 10, 40);
   rig.Field(6, 10, 10, "hello", 100);
-  rig.Commit();
-  (void)rig.Frame();
-  rig.Scene().OnFocus(true, kNow);
+  rig.CommitAndFocus();
   (void)rig.Frame();
   Expect(Key(rig, kTab, true, kNow + 100 * kMs));
   Expect(Key(rig, kTab, true, kNow + 5 * kSecond + 700 * kMs));
@@ -1569,10 +1452,7 @@ void TestTextTheAppSetsThatDiffersPutsTheCaretAtItsEndAndClearsTheSelection() {
   Rig rig;
   FocusedField(rig);
   Expect(Type(rig, kLeft, ""));
-  (void)rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, kControlLeft, "", true}, kNow,
-      rig.Styled());
-  Expect(Type(rig, kLowerA, "\x01"));
+  PressControlA(rig);
   (void)rig.Frame();
   Expect(Resolved(rig, 6).selection.size() == 1);
   rig.Field(6, 10, 10, "hi", 100);

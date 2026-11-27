@@ -27,6 +27,16 @@ namespace app = solibre::display::protocol::app;
 
 using Log = std::vector<std::string>;
 
+// An outbox over a connection that takes nothing until a case gives it room.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct FullConnection {
+  FullConnection() { output.SetAppRoom(0); }
+
+  FakeWorkerOutput output;
+  AppOutbox outbox{output};
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
 void TestMessagesTheConnectionTakesGoAtOnceInOrder() {
   FakeWorkerOutput output;
   AppOutbox outbox(output);
@@ -40,82 +50,72 @@ void TestMessagesTheConnectionTakesGoAtOnceInOrder() {
   Expect(!outbox.WantsWritable());
 }
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestAFullConnectionKeepsTheNewestOfEachFieldListAndWindow() {
-  FakeWorkerOutput output;
-  AppOutbox outbox(output);
-  output.SetAppRoom(0);
-  outbox.Send(app::Edited{1, 5, 1, "a"});
-  outbox.Send(app::Edited{1, 6, 1, "x"});
-  // jscpd:ignore-end
-  outbox.Send(app::Edited{1, 5, 2, "ab"});
-  outbox.Send(app::RowsWanted{1, 7, 0, 9});
-  outbox.Send(app::RowsWanted{1, 7, 10, 19});
-  outbox.Send(app::Resized{1, 300, 200});
-  outbox.Send(app::Resized{2, 100, 100});
-  outbox.Send(app::Resized{1, 320, 240});
-  Expect(outbox.WantsWritable());
+  FullConnection full;
+  full.outbox.Send(app::Edited{1, 5, 1, "a"});
+  full.outbox.Send(app::Edited{1, 6, 1, "x"});
+  full.outbox.Send(app::Edited{1, 5, 2, "ab"});
+  full.outbox.Send(app::RowsWanted{1, 7, 0, 9});
+  full.outbox.Send(app::RowsWanted{1, 7, 10, 19});
+  full.outbox.Send(app::Resized{1, 300, 200});
+  full.outbox.Send(app::Resized{2, 100, 100});
+  full.outbox.Send(app::Resized{1, 320, 240});
+  Expect(full.outbox.WantsWritable());
 
-  output.SetAppRoom(-1);
-  Expect(!outbox.OnWritable().has_value());
+  full.output.SetAppRoom(-1);
+  Expect(!full.outbox.OnWritable().has_value());
 
-  Expect(output.Log() ==
+  Expect(full.output.Log() ==
          (Log{"app edited 1 6 serial 1 x", "app edited 1 5 serial 2 ab",
               "app rows-wanted 1 7 10-19", "app resized 2 100x100",
               "app resized 1 320x240"}));
-  Expect(!outbox.WantsWritable());
+  Expect(!full.outbox.WantsWritable());
 }
 
 void TestAFullConnectionDropsEveryOtherMessage() {
-  FakeWorkerOutput output;
-  AppOutbox outbox(output);
-  output.SetAppRoom(0);
-  outbox.Send(app::Region{1, 4, app::RegionKind::kClicked});
-  outbox.Send(app::Key{1, 65, "a", true});
-  outbox.Send(app::Focus{1, true});
-  outbox.Send(app::Close{1});
-  outbox.Send(app::Submitted{1, 5});
+  FullConnection full;
+  full.outbox.Send(app::Region{1, 4, app::RegionKind::kClicked});
+  full.outbox.Send(app::Key{1, 65, "a", true});
+  full.outbox.Send(app::Focus{1, true});
+  full.outbox.Send(app::Close{1});
+  full.outbox.Send(app::Submitted{1, 5});
 
-  Expect(!outbox.WantsWritable());
-  output.SetAppRoom(-1);
-  Expect(!outbox.OnWritable().has_value());
-  Expect(output.Log().empty());
+  Expect(!full.outbox.WantsWritable());
+  full.output.SetAppRoom(-1);
+  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.output.Log().empty());
 }
 
 void TestAMessageNeverGoesAheadOfOneKept() {
-  FakeWorkerOutput output;
-  AppOutbox outbox(output);
-  output.SetAppRoom(0);
-  outbox.Send(app::Edited{1, 5, 1, "a"});
+  FullConnection full;
+  full.outbox.Send(app::Edited{1, 5, 1, "a"});
   // The connection drains, but the kept message goes first.
-  output.SetAppRoom(-1);
-  outbox.Send(app::Region{1, 4, app::RegionKind::kClicked});
-  outbox.Send(app::Edited{1, 6, 1, "b"});
-  Expect(output.Log().empty());
+  full.output.SetAppRoom(-1);
+  full.outbox.Send(app::Region{1, 4, app::RegionKind::kClicked});
+  full.outbox.Send(app::Edited{1, 6, 1, "b"});
+  Expect(full.output.Log().empty());
 
-  Expect(!outbox.OnWritable().has_value());
-  Expect(output.Log() ==
+  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.output.Log() ==
          (Log{"app edited 1 5 serial 1 a", "app edited 1 6 serial 1 b"}));
 }
 
 void TestAConnectionThatTakesSomeKeepsTheRest() {
-  FakeWorkerOutput output;
-  AppOutbox outbox(output);
-  output.SetAppRoom(0);
-  outbox.Send(app::Edited{1, 5, 1, "a"});
-  outbox.Send(app::Edited{1, 6, 1, "b"});
-  outbox.Send(app::Edited{1, 7, 1, "c"});
+  FullConnection full;
+  full.outbox.Send(app::Edited{1, 5, 1, "a"});
+  full.outbox.Send(app::Edited{1, 6, 1, "b"});
+  full.outbox.Send(app::Edited{1, 7, 1, "c"});
 
-  output.SetAppRoom(2);
-  Expect(!outbox.OnWritable().has_value());
-  Expect(output.Log() ==
+  full.output.SetAppRoom(2);
+  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.output.Log() ==
          (Log{"app edited 1 5 serial 1 a", "app edited 1 6 serial 1 b"}));
-  Expect(outbox.WantsWritable());
+  Expect(full.outbox.WantsWritable());
 
-  output.SetAppRoom(-1);
-  Expect(!outbox.OnWritable().has_value());
-  Expect(output.Log().back() == "app edited 1 7 serial 1 c");
-  Expect(!outbox.WantsWritable());
+  full.output.SetAppRoom(-1);
+  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.output.Log().back() == "app edited 1 7 serial 1 c");
+  Expect(!full.outbox.WantsWritable());
 }
 
 void TestAPingTheConnectionTakesIsReportedAtOnce() {
@@ -129,42 +129,36 @@ void TestAPingTheConnectionTakesIsReportedAtOnce() {
 }
 
 void TestAPingTheConnectionCannotTakeIsKeptAndSentFirst() {
-  FakeWorkerOutput output;
-  AppOutbox outbox(output);
-  output.SetAppRoom(0);
-  outbox.Send(app::Edited{1, 5, 1, "a"});
-  Expect(!outbox.SendPing(4).has_value());
-  Expect(outbox.WantsWritable());
+  FullConnection full;
+  full.outbox.Send(app::Edited{1, 5, 1, "a"});
+  Expect(!full.outbox.SendPing(4).has_value());
+  Expect(full.outbox.WantsWritable());
 
-  output.SetAppRoom(-1);
-  Expect(outbox.OnWritable() == std::optional<std::uint32_t>(4));
-  Expect(output.Log() == (Log{"app ping 4", "app edited 1 5 serial 1 a"}));
-  Expect(!outbox.WantsWritable());
+  full.output.SetAppRoom(-1);
+  Expect(full.outbox.OnWritable() == std::optional<std::uint32_t>(4));
+  Expect(full.output.Log() == (Log{"app ping 4", "app edited 1 5 serial 1 a"}));
+  Expect(!full.outbox.WantsWritable());
 }
 
 void TestAKeptPingStaysKeptUntilTheConnectionTakesIt() {
-  FakeWorkerOutput output;
-  AppOutbox outbox(output);
-  output.SetAppRoom(0);
-  Expect(!outbox.SendPing(4).has_value());
+  FullConnection full;
+  Expect(!full.outbox.SendPing(4).has_value());
 
-  Expect(!outbox.OnWritable().has_value());
-  Expect(outbox.WantsWritable());
-  output.SetAppRoom(1);
-  Expect(outbox.OnWritable() == std::optional<std::uint32_t>(4));
-  Expect(output.Log() == (Log{"app ping 4"}));
+  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.outbox.WantsWritable());
+  full.output.SetAppRoom(1);
+  Expect(full.outbox.OnWritable() == std::optional<std::uint32_t>(4));
+  Expect(full.output.Log() == (Log{"app ping 4"}));
 }
 
 void TestAPingWaitsBehindMessagesKeptBeforeIt() {
-  FakeWorkerOutput output;
-  AppOutbox outbox(output);
-  output.SetAppRoom(0);
-  outbox.Send(app::Edited{1, 5, 1, "a"});
-  output.SetAppRoom(-1);
+  FullConnection full;
+  full.outbox.Send(app::Edited{1, 5, 1, "a"});
+  full.output.SetAppRoom(-1);
   // The connection can take it now, but a kept message is waiting: the ping
   // is kept with it, and goes first, as the ping always does.
-  Expect(!outbox.SendPing(9).has_value());
-  Expect(output.Log().empty());
+  Expect(!full.outbox.SendPing(9).has_value());
+  Expect(full.output.Log().empty());
 }
 
 void TestTakeGaveSaysWhetherAnyMessageWasGivenSinceTheLastCall() {
@@ -180,20 +174,18 @@ void TestTakeGaveSaysWhetherAnyMessageWasGivenSinceTheLastCall() {
 }
 
 void TestAClosedOutboxKeepsAndSendsNothing() {
-  FakeWorkerOutput output;
-  AppOutbox outbox(output);
-  output.SetAppRoom(0);
-  outbox.Send(app::Edited{1, 5, 1, "a"});
-  Expect(!outbox.SendPing(2).has_value());
-  outbox.Close();
+  FullConnection full;
+  full.outbox.Send(app::Edited{1, 5, 1, "a"});
+  Expect(!full.outbox.SendPing(2).has_value());
+  full.outbox.Close();
 
-  Expect(!outbox.WantsWritable());
-  output.SetAppRoom(-1);
-  outbox.Send(app::Region{1, 4, app::RegionKind::kPressed});
-  Expect(!outbox.SendPing(3).has_value());
-  Expect(!outbox.OnWritable().has_value());
-  Expect(output.Log().empty());
-  Expect(!outbox.WantsWritable());
+  Expect(!full.outbox.WantsWritable());
+  full.output.SetAppRoom(-1);
+  full.outbox.Send(app::Region{1, 4, app::RegionKind::kPressed});
+  Expect(!full.outbox.SendPing(3).has_value());
+  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.output.Log().empty());
+  Expect(!full.outbox.WantsWritable());
 }
 
 }  // namespace

@@ -12,6 +12,14 @@
 
 namespace solibre::display::testing {
 
+/// Makes the last break of `breaks`, if there is one, mandatory: a text always
+/// ends a line.
+inline void EndWithAMandatoryBreak(std::vector<LineBreak> &breaks) {
+  if (!breaks.empty()) {
+    breaks.back() = LineBreak::kMandatory;
+  }
+}
+
 /// A text port that finds no break inside a text, one grapheme per byte, one
 /// word, one level and no script.
 class FakeUnicode final : public UnicodeText {
@@ -19,16 +27,12 @@ class FakeUnicode final : public UnicodeText {
   [[nodiscard]] std::vector<LineBreak> LineBreaks(
       std::string_view text) override {
     std::vector<LineBreak> breaks(text.size(), LineBreak::kNone);
-    // jscpd:ignore-start (cases repeat their setup so each reads alone)
-    if (!breaks.empty()) {
-      breaks.back() = LineBreak::kMandatory;
-    }
+    EndWithAMandatoryBreak(breaks);
     return breaks;
   }
 
   [[nodiscard]] std::vector<bool> Graphemes(std::string_view text) override {
     std::vector<bool> starts(text.size() + 1, true);
-    // jscpd:ignore-end
     return starts;
   }
 

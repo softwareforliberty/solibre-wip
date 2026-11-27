@@ -12,7 +12,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <fstream>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -56,13 +55,13 @@ using solibre::display::protocol::app::Overflow;
 using solibre::display::protocol::app::TextWrap;
 using solibre::display::testing::BidiCase;
 using solibre::display::testing::BreakCase;
+using solibre::display::testing::BreakOffsets;
 using solibre::display::testing::ExpectAgreement;
 using solibre::display::testing::FakeShaper;
+using solibre::display::testing::ForEachBidiCase;
 using solibre::display::testing::IsLineEnd;
-using solibre::display::testing::kFolder;
 using solibre::display::testing::kLineSkips;
 using solibre::display::testing::kSampleBodyId;
-using solibre::display::testing::ParseBidiCase;
 using solibre::display::testing::RunBreakFile;
 using solibre::display::testing::ShippedTheme;
 using solibre::display::testing::Tally;
@@ -259,14 +258,10 @@ void TestLinesBreakWhereUnicodeSaysThroughLay() {
 
 bool StopsAreTheGraphemeBoundaries(Unicode &unicode, FakeShaper &shaper,
                                    const BreakCase &c) {
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   std::vector<std::size_t> wanted = {0};
-  for (std::size_t i = 0; i < c.breaks.size(); ++i) {
-    if (c.breaks[i]) {
-      wanted.push_back(c.starts[i + 1]);
-    }
+  for (const std::size_t offset : BreakOffsets(c)) {
+    wanted.push_back(offset);
   }
-  // jscpd:ignore-end
   wanted.push_back(c.text.size());
   TextLayouter layouter(shaper, unicode, 1);
   TextSpec spec;
@@ -362,36 +357,25 @@ bool GlyphsAreInTheOrderUnicodeSays(Unicode &unicode, OffsetShaper &shaper,
 void TestGlyphsAreInUnicodesVisualOrderThroughLay() {
   Unicode unicode;
   OffsetShaper shaper;
-  std::ifstream file(std::string(kFolder) + "BidiCharacterTest.txt");
-  Expect(file.is_open());
   std::size_t run = 0;
   std::size_t separators = 0;
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   std::size_t other_direction = 0;
-  std::size_t number = 0;
   std::vector<std::size_t> differ;
-  std::string line;
-  while (std::getline(file, line)) {
-    ++number;
-    const auto parsed = ParseBidiCase(line);
-    if (!parsed) {
-      continue;
-    }
-    // jscpd:ignore-end
-    if (HasSeparatorBeforeItsEnd(*parsed)) {
+  ForEachBidiCase([&](std::size_t number, const BidiCase &parsed) {
+    if (HasSeparatorBeforeItsEnd(parsed)) {
       ++separators;
-      continue;
+      return;
     }
-    if (unicode.Bidi(parsed->text, BaseDirection::kAuto).base_level !=
-        parsed->base_level) {
+    if (unicode.Bidi(parsed.text, BaseDirection::kAuto).base_level !=
+        parsed.base_level) {
       ++other_direction;
-      continue;
+      return;
     }
     ++run;
-    if (!GlyphsAreInTheOrderUnicodeSays(unicode, shaper, *parsed)) {
+    if (!GlyphsAreInTheOrderUnicodeSays(unicode, shaper, parsed)) {
       differ.push_back(number);
     }
-  }
+  });
   std::string lines;
   for (const std::size_t at : differ) {
     lines += " " + std::to_string(at);

@@ -15,7 +15,6 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -38,11 +37,11 @@ using solibre::display::Unicode;
 using solibre::display::VisualRun;
 using solibre::display::testing::BidiCase;
 using solibre::display::testing::BreakCase;
+using solibre::display::testing::BreakOffsets;
 using solibre::display::testing::ExpectAgreement;
-using solibre::display::testing::kFolder;
+using solibre::display::testing::ForEachBidiCase;
 using solibre::display::testing::kLineSkips;
 using solibre::display::testing::kSkipsFile;
-using solibre::display::testing::ParseBidiCase;
 using solibre::display::testing::RunBreakFile;
 using solibre::display::testing::Skip;
 using solibre::display::testing::Tally;
@@ -116,13 +115,8 @@ void TestWordsAgreeWithUnicode() {
   const Tally tally =
       RunBreakFile("WordBreakTest.txt", {}, [&](const BreakCase &c) {
         const std::vector<Segment> words = unicode.Words(c.text);
-        std::vector<std::size_t> wanted;
-        for (std::size_t i = 0; i < c.breaks.size(); ++i) {
-          if (c.breaks[i]) {
-            wanted.push_back(c.starts[i + 1]);
-          }
-        }
-        return Covers(words, c.text.size()) && InnerWordEnds(words) == wanted;
+        return Covers(words, c.text.size()) &&
+               InnerWordEnds(words) == BreakOffsets(c);
       });
   ExpectAgreement(tally, kWordCases, 0);
 }
@@ -216,23 +210,14 @@ bool BidiAgrees(Unicode &unicode, const BidiCase &c) {
 
 void TestBidiAgreesWithUnicodeInEachBaseDirection() {
   Unicode unicode;
-  std::ifstream file(std::string(kFolder) + "BidiCharacterTest.txt");
-  Expect(file.is_open());
   std::size_t run = 0;
-  std::size_t number = 0;
   std::vector<std::size_t> differ;
-  std::string line;
-  while (std::getline(file, line)) {
-    ++number;
-    const auto parsed = ParseBidiCase(line);
-    if (!parsed) {
-      continue;
-    }
+  ForEachBidiCase([&](std::size_t number, const BidiCase &parsed) {
     ++run;
-    if (!BidiAgrees(unicode, *parsed)) {
+    if (!BidiAgrees(unicode, parsed)) {
       differ.push_back(number);
     }
-  }
+  });
   Expect(differ.empty(), "bidi cases differ: " + std::to_string(differ.size()));
   Expect(run >= kBidiCases);
 }

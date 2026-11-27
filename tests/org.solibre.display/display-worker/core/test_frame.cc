@@ -28,6 +28,7 @@
 #include "drawing/geometry.h"
 #include "drawing/roles.h"
 #include "drawing/theme.h"
+#include "placed.h"
 #include "protocol/app.h"
 #include "rule_unicode.h"
 
@@ -50,6 +51,7 @@ using solibre::display::Theme;
 using solibre::display::Variant;
 using solibre::display::protocol::app::NodeKind;
 using solibre::display::testing::FakeShaper;
+using solibre::display::testing::Placed;
 using solibre::display::testing::RuleUnicode;
 using solibre::display::testing::SampleTheme;
 using solibre::testing::Expect;
@@ -76,16 +78,8 @@ class Scene {
     if (node != 0 && !added_.contains(node)) {
       Add(node, parent, NodeKind::kBox);
     }
-    // jscpd:ignore-start (cases repeat their setup so each reads alone)
-    app::SetBox box;
-    box.window = 1;
-    box.node = node;
-    box.item.x = x;
-    box.item.y = y;
-    box.item.width = w;
-    box.item.height = h;
+    auto box = Placed<app::SetBox>(node, x, y, w, h);
     box.item.opacity = opacity;
-    // jscpd:ignore-end
     box.container.fill = fill;
     box.container.clip = clip;
     Expect(trees_.Apply(box).has_value());
@@ -101,13 +95,7 @@ class Scene {
   void Text(std::uint32_t node, std::uint32_t parent, int x, int y, int w,
             int h, const std::string &text) {
     Add(node, parent, NodeKind::kText);
-    app::SetText set;
-    set.window = 1;
-    set.node = node;
-    set.item.x = x;
-    set.item.y = y;
-    set.item.width = w;
-    set.item.height = h;
+    auto set = Placed<app::SetText>(node, x, y, w, h);
     set.text = text;
     set.colour = "button.text";
     Expect(trees_.Apply(set).has_value());
@@ -117,18 +105,10 @@ class Scene {
   void Button(std::uint32_t node, std::uint32_t parent, int x, int y, int w,
               int h, bool enabled = true) {
     if (!added_.contains(node)) {
-      // jscpd:ignore-start (cases repeat their setup so each reads alone)
       Add(node, parent, NodeKind::kButton);
     }
-    app::SetButton button;
-    button.window = 1;
-    button.node = node;
-    button.item.x = x;
-    button.item.y = y;
-    button.item.width = w;
-    button.item.height = h;
+    auto button = Placed<app::SetButton>(node, x, y, w, h);
     button.container.fill = "button.fill";
-    // jscpd:ignore-end
     button.container.radius = "button.radius";
     button.enabled = enabled;
     Expect(trees_.Apply(button).has_value());
@@ -138,18 +118,10 @@ class Scene {
   void Field(std::uint32_t node, std::uint32_t parent, int x, int y, int w,
              int h, bool enabled = true) {
     if (!added_.contains(node)) {
-      // jscpd:ignore-start (cases repeat their setup so each reads alone)
       Add(node, parent, NodeKind::kField);
     }
-    app::SetField field;
-    field.window = 1;
-    field.node = node;
-    field.item.x = x;
-    field.item.y = y;
-    field.item.width = w;
-    field.item.height = h;
+    auto field = Placed<app::SetField>(node, x, y, w, h);
     field.container.fill = "field.fill";
-    // jscpd:ignore-end
     field.container.border = "field.border";
     field.container.border_width = 1;
     field.max_length = 10;
@@ -163,13 +135,7 @@ class Scene {
     if (!added_.contains(1)) {
       Add(1, 0, NodeKind::kField);
     }
-    app::SetField field;
-    field.window = 1;
-    field.node = 1;
-    field.item.x = 20;
-    field.item.y = 10;
-    field.item.width = 100;
-    field.item.height = 30;
+    auto field = Placed<app::SetField>(1, 20, 10, 100, 30);
     field.container.fill = "field.fill";
     field.colour = "text.body";
     field.text = text;
@@ -188,20 +154,9 @@ class Scene {
 
   // The committed tree resolved at `now`, its states' colours moved by the
   // animator this scene keeps.
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   [[nodiscard]] ResolvedFrame ResolvedAt(std::int64_t now) {
-    (void)trees_.Commit();
-    const auto &tree = trees_.Committed(1)->tree;
-    layout_ = solibre::display::LayOut(
-        tree,
-        {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
-        theme_, layouter_);
     ResolvedFrame frame;
-    solibre::display::ResolveFrame(
-        FrameInputs{&tree, &layout_, &theme_, Variant::kLight, &layouter_,
-                    // jscpd:ignore-end
-                    &motion_, now, &states_, &fields_, &scrolls_},
-        frame);
+    ResolveInto(frame, Variant::kLight, &motion_, now);
     return frame;
   }
 
@@ -210,16 +165,7 @@ class Scene {
 
   // The committed tree laid out and resolved into `frame`.
   void Resolve(ResolvedFrame &frame, Variant variant = Variant::kLight) {
-    (void)trees_.Commit();
-    const auto &tree = trees_.Committed(1)->tree;
-    layout_ = solibre::display::LayOut(
-        tree,
-        {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
-        theme_, layouter_);
-    solibre::display::ResolveFrame(
-        FrameInputs{&tree, &layout_, &theme_, variant, &layouter_, nullptr, 0,
-                    &states_, &fields_, &scrolls_},
-        frame);
+    ResolveInto(frame, variant, nullptr, 0);
   }
 
   [[nodiscard]] ResolvedFrame Resolved(Variant variant = Variant::kLight) {
@@ -229,6 +175,22 @@ class Scene {
   }
 
  private:
+  // The committed tree laid out and resolved into `frame`, with `motion`'s
+  // animations at `now` when there is one.
+  void ResolveInto(ResolvedFrame &frame, Variant variant,
+                   solibre::display::Animator *motion, std::int64_t now) {
+    (void)trees_.Commit();
+    const auto &tree = trees_.Committed(1)->tree;
+    layout_ = solibre::display::LayOut(
+        tree,
+        {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
+        theme_, layouter_);
+    solibre::display::ResolveFrame(
+        FrameInputs{&tree, &layout_, &theme_, variant, &layouter_, motion, now,
+                    &states_, &fields_, &scrolls_},
+        frame);
+  }
+
   SceneTrees trees_;
   FakeShaper shaper_;
   RuleUnicode unicode_;
@@ -311,13 +273,7 @@ void TestAnOffsetMovesANodeAndItsChildrenAfterLayout() {
   scene.Box(1, 0, 10, 10, 50, 50);
   scene.Box(2, 1, 5, 5, 10, 10);
   scene.Box(3, 0, 10, 10, 50, 50);
-  app::SetBox moved;
-  moved.window = 1;
-  moved.node = 1;
-  moved.item.x = 10;
-  moved.item.y = 10;
-  moved.item.width = 50;
-  moved.item.height = 50;
+  auto moved = Placed<app::SetBox>(1, 10, 10, 50, 50);
   moved.item.offset_x = "20";
   moved.item.offset_y = "-5";
   Expect(scene.Trees().Apply(moved).has_value());
@@ -330,11 +286,7 @@ void TestAnOffsetMovesANodeAndItsChildrenAfterLayout() {
 
 void TestAPercentageOffsetIsAShareOfTheParentsBoxLessItsPadding() {
   Scene scene;
-  app::SetBox parent;
-  parent.window = 1;
-  parent.node = 1;
-  parent.item.width = 100;
-  parent.item.height = 60;
+  auto parent = Placed<app::SetBox>(1, 0, 0, 100, 60);
   parent.container.padding_left = "10";
   parent.container.padding_right = "10";
   parent.container.padding_top = "10";
@@ -342,11 +294,7 @@ void TestAPercentageOffsetIsAShareOfTheParentsBoxLessItsPadding() {
   scene.Add(1, 0, NodeKind::kBox);
   Expect(scene.Trees().Apply(parent).has_value());
   scene.Add(2, 1, NodeKind::kBox);
-  app::SetBox child;
-  child.window = 1;
-  child.node = 2;
-  child.item.width = 10;
-  child.item.height = 10;
+  auto child = Placed<app::SetBox>(2, 0, 0, 10, 10);
   child.item.offset_x = "50%";
   child.item.offset_y = "25%";
   Expect(scene.Trees().Apply(child).has_value());
@@ -383,11 +331,7 @@ void TestAClipCutsTheChildrenToTheBoxAndNotTheBox() {
 void TestAScrollAListAndAFieldAlwaysClipTheirChildren() {
   Scene scene;
   scene.Add(1, 0, NodeKind::kScroll);
-  app::SetScroll scroll;
-  scroll.window = 1;
-  scroll.node = 1;
-  scroll.item.width = 50;
-  scroll.item.height = 50;
+  auto scroll = Placed<app::SetScroll>(1, 0, 0, 50, 50);
   Expect(scene.Trees().Apply(scroll).has_value());
   scene.Add(2, 1, NodeKind::kBox);
   app::SetBox content;
@@ -396,12 +340,7 @@ void TestAScrollAListAndAFieldAlwaysClipTheirChildren() {
   content.item.height = 400;
   Expect(scene.Trees().Apply(content).has_value());
   scene.Add(3, 2, NodeKind::kBox);
-  app::SetBox far;
-  far.window = 1;
-  far.node = 3;
-  far.item.y = 300;
-  far.item.width = 5;
-  far.item.height = 5;
+  auto far = Placed<app::SetBox>(3, 0, 300, 5, 5);
   Expect(scene.Trees().Apply(far).has_value());
   const ResolvedFrame frame = scene.Resolved();
   Expect(Is(Node(frame, 1).child_clip, {0, 0, 50, 50}));
@@ -443,11 +382,7 @@ void TestATextHigherThanItsBoxStartsAtItsTop() {
 void TestAnEmptyFieldShowsItsPlaceholderInThePlaceholderColour() {
   Scene scene;
   scene.Add(1, 0, NodeKind::kField);
-  app::SetField field;
-  field.window = 1;
-  field.node = 1;
-  field.item.width = 100;
-  field.item.height = 30;
+  auto field = Placed<app::SetField>(1, 0, 0, 100, 30);
   field.placeholder = "name";
   field.colour = "button.text";
   field.max_length = 10;
@@ -473,11 +408,7 @@ void TestAnEmptyFieldShowsItsPlaceholderInThePlaceholderColour() {
 void AddList(Scene &scene, std::uint32_t rows,
              const std::set<std::uint32_t> &held) {
   scene.Add(1, 0, NodeKind::kList);
-  app::SetList list;
-  list.window = 1;
-  list.node = 1;
-  list.item.width = 100;
-  list.item.height = 60;
+  auto list = Placed<app::SetList>(1, 0, 0, 100, 60);
   list.rows = rows;
   list.row_height = 20;
   Expect(scene.Trees().Apply(list).has_value());
@@ -486,20 +417,24 @@ void AddList(Scene &scene, std::uint32_t rows,
   }
 }
 
+// The two placeholders a list of 100 by 60 shows at rows of 20 units: the
+// second and the third row.
+void ExpectTwoPlaceholders(const ResolvedFrame &frame) {
+  const ResolvedNode &list = Node(frame, 1);
+  Expect(list.placeholders.size() == 2);
+  Expect(Is(list.placeholders.at(0), {0, 20, 100, 20}));
+  Expect(Is(list.placeholders.at(1), {0, 40, 100, 20}));
+}
+
 // Covers: toolkit-demo R42: a row the worker does not hold is a box in the
 // placeholder colour, for the rows the list shows only.
 void TestAListShowsEachRowItDoesNotHoldAsAPlaceholderBox() {
   Scene scene;
   AddList(scene, 10, {0});
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   const ResolvedFrame frame = scene.Resolved();
-  const ResolvedNode &list = Node(frame, 1);
-  Expect(list.placeholders.size() == 2);
-  Expect(Is(list.placeholders.at(0), {0, 20, 100, 20}));
-  Expect(Is(list.placeholders.at(1), {0, 40, 100, 20}));
+  ExpectTwoPlaceholders(frame);
   Expect(
-      // jscpd:ignore-end
-      list.placeholder ==
+      Node(frame, 1).placeholder ==
       solibre::display::testing::SampleColour(
           solibre::display::ColourRole::kListRowPlaceholder, Variant::kLight));
 }
@@ -536,18 +471,10 @@ void TestARowTheAppBuildsTakesItsPlaceholderAway() {
 // A scroll, node 1, of 100 by 50 at (10, 10), over a box, node 2, of
 // `content` units, and a small box, node 3, 300 units down in it.
 void AddScroll(Scene &scene, int content) {
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   scene.Add(1, 0, NodeKind::kScroll);
-  app::SetScroll scroll;
-  scroll.window = 1;
-  scroll.node = 1;
-  scroll.item.x = 10;
-  scroll.item.y = 10;
-  scroll.item.width = 100;
-  scroll.item.height = 50;
+  auto scroll = Placed<app::SetScroll>(1, 10, 10, 100, 50);
   Expect(scene.Trees().Apply(scroll).has_value());
   scene.Box(2, 1, 0, 0, 100, content);
-  // jscpd:ignore-end
   scene.Box(3, 2, 0, 300, 5, 5);
 }
 
@@ -591,12 +518,7 @@ void TestNestedScrollsAddTheirOffsets() {
   Scene scene;
   AddScroll(scene, 400);
   scene.Add(4, 2, NodeKind::kScroll);
-  app::SetScroll inner;
-  inner.window = 1;
-  inner.node = 4;
-  inner.item.y = 30;
-  inner.item.width = 50;
-  inner.item.height = 20;
+  auto inner = Placed<app::SetScroll>(4, 0, 30, 50, 20);
   Expect(scene.Trees().Apply(inner).has_value());
   scene.Box(5, 4, 0, 0, 5, 5);
   scene.Scrolls(
@@ -621,10 +543,7 @@ void TestAListsRowsAndPlaceholdersFollowItsOffset() {
   scene.Scrolls(ScrollOne(40));
   const ResolvedFrame frame = scene.Resolved();
   Expect(Node(frame, 12).box.y == 0);
-  const ResolvedNode &list = Node(frame, 1);
-  Expect(list.placeholders.size() == 2);
-  Expect(Is(list.placeholders.at(0), {0, 20, 100, 20}));
-  Expect(Is(list.placeholders.at(1), {0, 40, 100, 20}));
+  ExpectTwoPlaceholders(frame);
   Expect(Is(Node(frame, 1).visible, {0, 0, 100, 60}));
 }
 
@@ -783,13 +702,7 @@ void TestTheBandIsCutToTheScrollsClip() {
   Scene scene;
   scene.Box(7, 0, 0, 0, 105, 100, "", 255, true);
   scene.Add(1, 7, NodeKind::kScroll);
-  app::SetScroll scroll;
-  scroll.window = 1;
-  scroll.node = 1;
-  scroll.item.x = 10;
-  scroll.item.y = 10;
-  scroll.item.width = 100;
-  scroll.item.height = 50;
+  auto scroll = Placed<app::SetScroll>(1, 10, 10, 100, 50);
   Expect(scene.Trees().Apply(scroll).has_value());
   scene.Box(2, 1, 0, 0, 100, 200);
   scene.Scrolls(BarOne(30, 1));
@@ -823,14 +736,17 @@ void TestTwoFramesOfTheSameTreeHaveNoDamage() {
   Expect(Diff(first, second).Empty());
 }
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
-void TestAChangedNodeIsDamagedWhereItWasAndWhereItIs() {
-  Scene scene;
+// A red box and a blue one in `scene`, and the frame resolved from them.
+ResolvedFrame ResolvedTwoBoxes(Scene &scene) {
   scene.Box(1, 0, 10, 10, 20, 20, "#ff0000");
   scene.Box(2, 0, 100, 10, 20, 20, "#0000ff");
-  const ResolvedFrame before = scene.Resolved();
+  return scene.Resolved();
+}
+
+void TestAChangedNodeIsDamagedWhereItWasAndWhereItIs() {
+  Scene scene;
+  const ResolvedFrame before = ResolvedTwoBoxes(scene);
   scene.Box(1, 0, 40, 10, 20, 20, "#ff0000");
-  // jscpd:ignore-end
   const ResolvedFrame after = scene.Resolved();
   const Region damage = Diff(before, after);
   Expect(damage.Covers({10, 10, 20, 20}));
@@ -841,9 +757,7 @@ void TestAChangedNodeIsDamagedWhereItWasAndWhereItIs() {
 
 void TestAColourChangeDamagesOnlyTheNodesBox() {
   Scene scene;
-  scene.Box(1, 0, 10, 10, 20, 20, "#ff0000");
-  scene.Box(2, 0, 100, 10, 20, 20, "#0000ff");
-  const ResolvedFrame before = scene.Resolved();
+  const ResolvedFrame before = ResolvedTwoBoxes(scene);
   scene.Box(2, 0, 100, 10, 20, 20, "#00ff00");
   const Region damage = Diff(before, scene.Resolved());
   Expect(damage.Area() == std::int64_t{20} * 20);
@@ -961,16 +875,10 @@ void TestANodeInsideAControlTakesTheControlsStates() {
   Expect(Node(frame, 3).colour == Light(ColourRole::kButtonText));
 }
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestARoleNestedInTwoControlsFollowsTheInnermost() {
   Scene scene;
   scene.Add(1, 0, NodeKind::kList);
-  app::SetList list;
-  list.window = 1;
-  list.node = 1;
-  list.item.width = 100;
-  list.item.height = 80;
-  // jscpd:ignore-end
+  auto list = Placed<app::SetList>(1, 0, 0, 100, 80);
   list.rows = 2;
   list.row_height = 40;
   Expect(scene.Trees().Apply(list).has_value());
@@ -978,11 +886,7 @@ void TestARoleNestedInTwoControlsFollowsTheInnermost() {
   scene.Button(2, 1, 0, 0, 100, 40);
   scene.Text(3, 2, 0, 0, 30, 10, "in");
   scene.Add(4, 1, NodeKind::kText, 1);
-  app::SetText text;
-  text.window = 1;
-  text.node = 4;
-  text.item.width = 30;
-  text.item.height = 10;
+  auto text = Placed<app::SetText>(4, 0, 0, 30, 10);
   text.text = "row";
   text.colour = "button.text";
   Expect(scene.Trees().Apply(text).has_value());
@@ -996,17 +900,18 @@ void TestARoleNestedInTwoControlsFollowsTheInnermost() {
   Expect(Node(frame, 3).colour == Light(ColourRole::kButtonText));
 }
 
+// The states of controls of which only node 1 is focused.
+ControlStates OnlyTheFirstIsFocused(std::uint32_t id) {
+  return id == 1 ? ControlStates{false, false, false, true} : ControlStates{};
+}
+
 void TestAFocusedFieldTakesItsFocusBorderAndADisabledOneItsFill() {
   Scene scene;
   scene.Field(1, 0, 10, 10, 60, 20);
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
   scene.Field(2, 0, 10, 40, 60, 20, false);
-  scene.States([](std::uint32_t id) {
-    return id == 1 ? ControlStates{false, false, false, true} : ControlStates{};
-  });
+  scene.States(OnlyTheFirstIsFocused);
   const ResolvedFrame frame = scene.Resolved();
   Expect(Node(frame, 1).border == Light(ColourRole::kFieldBorderFocus));
-  // jscpd:ignore-end
   Expect(Node(frame, 2).fill == Light(ColourRole::kFieldFillDisabled));
 }
 
@@ -1014,9 +919,7 @@ void TestAFocusedControlHasARingTwoUnitsOutsideInTheRingColour() {
   Scene scene;
   scene.Button(1, 0, 10, 10, 40, 20);
   scene.Button(2, 0, 100, 10, 40, 20);
-  scene.States([](std::uint32_t id) {
-    return id == 1 ? ControlStates{false, false, false, true} : ControlStates{};
-  });
+  scene.States(OnlyTheFirstIsFocused);
   const ResolvedFrame frame = scene.Resolved();
   Expect(Is(Node(frame, 1).ring, {8, 8, 44, 24}));
   Expect(Node(frame, 1).ring_colour == Light(ColourRole::kFocusRing));

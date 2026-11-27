@@ -21,6 +21,7 @@
 #include "../../drawing/fixtures.h"
 #include "../../render/reference.h"
 #include "../../text/font_files.h"
+#include "../core/placed.h"
 #include "../core/rule_unicode.h"
 #include "core/field_editor.h"
 #include "core/frame.h"
@@ -56,13 +57,22 @@ using solibre::display::SceneTrees;
 using solibre::display::TextLayouter;
 using solibre::display::Theme;
 using solibre::display::Variant;
+using solibre::display::testing::Added;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::display::testing::MemoryFonts;
+using solibre::display::testing::Placed;
 using solibre::display::testing::RuleUnicode;
 using solibre::display::testing::ShippedTheme;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
+
+// What the app's controls show beyond the tree: each is none when null.
+struct Inputs {
+  const solibre::display::StatesOf *states = nullptr;
+  const solibre::display::FieldsOf *fields = nullptr;
+  const solibre::display::ScrollsOf *scrolls = nullptr;
+};
 
 // What the worker draws with: the shipped theme, Inter at the scale, and the
 // files Inter is read from.
@@ -77,21 +87,16 @@ class Drawing {
         layouter_(fonts_, unicode_, scale) {}
 
   // The tree laid out and resolved as the worker shows it.
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
-  [[nodiscard]] ResolvedFrame Resolved(
-      const solibre::display::Tree &tree,
-      const solibre::display::StatesOf *states = nullptr,
-      const solibre::display::FieldsOf *fields = nullptr,
-      const solibre::display::ScrollsOf *scrolls = nullptr) {
+  [[nodiscard]] ResolvedFrame Resolved(const solibre::display::Tree &tree,
+                                       const Inputs &inputs = {}) {
     const solibre::display::Layout layout = solibre::display::LayOut(
-        // jscpd:ignore-end
         tree,
         {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
         theme_, layouter_);
     ResolvedFrame frame;
     solibre::display::ResolveFrame(
         FrameInputs{&tree, &layout, &theme_, variant_, &layouter_, nullptr, 0,
-                    states, fields, scrolls},
+                    inputs.states, inputs.fields, inputs.scrolls},
         frame);
     return frame;
   }
@@ -100,14 +105,11 @@ class Drawing {
   [[nodiscard]] double Scale() const { return scale_; }
 
   // The tree drawn whole into a new image of the window's buffer size.
-  [[nodiscard]] Image Whole(
-      const solibre::display::Tree &tree,
-      const solibre::display::StatesOf *states = nullptr,
-      const solibre::display::FieldsOf *fields = nullptr,
-      const solibre::display::ScrollsOf *scrolls = nullptr) {
+  [[nodiscard]] Image Whole(const solibre::display::Tree &tree,
+                            const Inputs &inputs = {}) {
     const PixelRect size = solibre::display::BufferSize(tree, scale_);
     Image image(size.width, size.height, 0);
-    Render(Resolved(tree, states, fields, scrolls), Region(size), image);
+    Render(Resolved(tree, inputs), Region(size), image);
     return image;
   }
 
@@ -240,19 +242,13 @@ void TestTheTokensCaseMatchesItsReference() {
   const std::vector<std::string> radii = {"button.radius", "card", "12",
                                           "mystery"};
   for (std::uint32_t i = 0; i < 4; ++i) {
-    app::SetBox box;
-    box.window = 1;
-    box.node = i + 1;
-    box.item.x = 8 + (static_cast<std::int32_t>(i) * 62);
-    box.item.y = 8;
-    box.item.width = 56;
-    box.item.height = 56;
+    auto box = Placed<app::SetBox>(
+        i + 1, 8 + (static_cast<std::int32_t>(i) * 62), 8, 56, 56);
     box.container.fill = fills.at(i);
     box.container.border = "line";
     box.container.border_width = 2;
     box.container.radius = radii.at(i);
-    Expect(trees.Apply(app::NodeAdd{1, i + 1, 0, app::NodeKind::kBox, 0, 0})
-               .has_value());
+    Expect(trees.Apply(Added(i + 1, app::NodeKind::kBox)).has_value());
     Expect(trees.Apply(box).has_value());
   }
   (void)trees.Commit();
@@ -263,15 +259,8 @@ void TestTheTokensCaseMatchesItsReference() {
 // A button of the toolkit's look at (x, y), 84 by 32, with its label.
 void AddButton(SceneTrees &trees, std::uint32_t node, int x, int y,
                const std::string &label, bool enabled) {
-  Expect(trees.Apply(app::NodeAdd{1, node, 0, app::NodeKind::kButton, 0, 0})
-             .has_value());
-  app::SetButton button;
-  button.window = 1;
-  button.node = node;
-  button.item.x = x;
-  button.item.y = y;
-  button.item.width = 84;
-  button.item.height = 32;
+  Expect(trees.Apply(Added(node, app::NodeKind::kButton)).has_value());
+  auto button = Placed<app::SetButton>(node, x, y, 84, 32);
   button.container.fill = "button.fill";
   button.container.radius = "button.radius";
   button.direction = app::Direction::kRow;
@@ -280,8 +269,7 @@ void AddButton(SceneTrees &trees, std::uint32_t node, int x, int y,
   button.enabled = enabled;
   Expect(trees.Apply(button).has_value());
   Expect(
-      trees.Apply(app::NodeAdd{1, node + 100, node, app::NodeKind::kText, 0, 0})
-          .has_value());
+      trees.Apply(Added(node + 100, app::NodeKind::kText, node)).has_value());
   app::SetText text;
   text.window = 1;
   text.node = node + 100;
@@ -296,15 +284,8 @@ void AddButton(SceneTrees &trees, std::uint32_t node, int x, int y,
 void AddField(SceneTrees &trees, std::uint32_t node, int x, int y,
               const std::string &text, const std::string &placeholder,
               bool enabled) {
-  Expect(trees.Apply(app::NodeAdd{1, node, 0, app::NodeKind::kField, 0, 0})
-             .has_value());
-  app::SetField field;
-  field.window = 1;
-  field.node = node;
-  field.item.x = x;
-  field.item.y = y;
-  field.item.width = 220;
-  field.item.height = 32;
+  Expect(trees.Apply(Added(node, app::NodeKind::kField)).has_value());
+  auto field = Placed<app::SetField>(node, x, y, 220, 32);
   field.container.fill = "field.fill";
   field.container.border = "field.border";
   field.container.border_width = 1;
@@ -375,7 +356,7 @@ void TestTheControlsCaseMatchesItsReference() {
     shown.selection = editor.Selection();
     return shown;
   };
-  const Image image = drawing.Whole(tree, &states, &fields);
+  const Image image = drawing.Whole(tree, {&states, &fields});
   Expect(image.width == 480 && image.height == 320);
   Expect(MatchesReference("controls", image));
 }
@@ -384,15 +365,8 @@ void TestTheControlsCaseMatchesItsReference() {
 // and the rows in `held` built as boxes holding their numbers.
 void AddList(SceneTrees &trees, std::uint32_t node, int x, int width,
              const std::set<std::uint32_t> &held) {
-  Expect(trees.Apply(app::NodeAdd{1, node, 0, app::NodeKind::kList, 0, 0})
-             .has_value());
-  app::SetList list;
-  list.window = 1;
-  list.node = node;
-  list.item.x = x;
-  list.item.y = 16;
-  list.item.width = width;
-  list.item.height = 288;
+  Expect(trees.Apply(Added(node, app::NodeKind::kList)).has_value());
+  auto list = Placed<app::SetList>(node, x, 16, width, 288);
   list.container.fill = "card.fill";
   list.container.border = "line";
   list.container.border_width = 1;
@@ -402,16 +376,13 @@ void AddList(SceneTrees &trees, std::uint32_t node, int x, int width,
   Expect(trees.Apply(list).has_value());
   for (const std::uint32_t row : held) {
     const std::uint32_t id = (node * 1000) + row;
-    Expect(trees.Apply(app::NodeAdd{1, id, node, app::NodeKind::kBox, row, 0})
-               .has_value());
+    Expect(trees.Apply(Added(id, app::NodeKind::kBox, node, row)).has_value());
     app::SetBox box;
     box.window = 1;
     box.node = id;
     box.container.fill = "list.row.fill";
     Expect(trees.Apply(box).has_value());
-    Expect(
-        trees.Apply(app::NodeAdd{1, id + 500, id, app::NodeKind::kText, 0, 0})
-            .has_value());
+    Expect(trees.Apply(Added(id + 500, app::NodeKind::kText, id)).has_value());
     app::SetText text;
     text.window = 1;
     text.node = id + 500;
@@ -442,7 +413,7 @@ void TestTheListCaseMatchesItsReference() {
     return solibre::display::ScrollShown{40.0 * 32, 1, 0, false, false};
   };
   const Image image =
-      drawing.Whole(trees.Committed(1)->tree, nullptr, nullptr, &scrolls);
+      drawing.Whole(trees.Committed(1)->tree, {nullptr, nullptr, &scrolls});
   Expect(image.width == 320 && image.height == 320);
   Expect(MatchesReference("list", image));
 }
@@ -467,7 +438,7 @@ void TestTheScrollBarCaseMatchesItsReference() {
     return solibre::display::ScrollShown{40.0 * 32, 0, 1, node == 2, node == 3};
   };
   const Image image =
-      drawing.Whole(trees.Committed(1)->tree, nullptr, nullptr, &scrolls);
+      drawing.Whole(trees.Committed(1)->tree, {nullptr, nullptr, &scrolls});
   Expect(image.width == 480 && image.height == 320);
   Expect(MatchesReference("scroll-bar", image));
 }

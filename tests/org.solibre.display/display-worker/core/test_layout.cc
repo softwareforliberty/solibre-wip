@@ -47,7 +47,6 @@ namespace app = solibre::display::protocol::app;
 // jscpd:ignore-end
 
 // What a box or button case sets besides its place.
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that each case fills in.
 struct Look {
@@ -56,7 +55,6 @@ struct Look {
   app::Align align = app::Align::kStart;
   std::string gap = "0";
   std::string padding = "0";
-  // jscpd:ignore-end
   int x = 0;
   int y = 0;
   int width = -1;
@@ -615,18 +613,22 @@ void TestAFieldsAutoSizeIsItsPlaceholderPlusPadding() {
 
 // ----- Frames: a scroll's content, a list's rows, offsets.
 
-void TestAScrollsContentIsAtItsWidthAndItsContentsHeight() {
-  Fixture fixture;
-  Look scroll = Fixed(100, 50);
-  scroll.x = 10;
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
-  scroll.y = 20;
-  scroll.padding = "5";
+// Node 1 is `scroll`, holding a column, node 2, of two regions, nodes 3 and 4,
+// of 10 by 40 each.
+void ScrollOfTwoTallRegions(Fixture &fixture, const Look &scroll) {
   fixture.Scroll(1, 0, scroll);
   fixture.Box(2, 1, Column());
   fixture.Region(3, 2, Fixed(10, 40));
   fixture.Region(4, 2, Fixed(10, 40));
-  // jscpd:ignore-end
+}
+
+void TestAScrollsContentIsAtItsWidthAndItsContentsHeight() {
+  Fixture fixture;
+  Look scroll = Fixed(100, 50);
+  scroll.x = 10;
+  scroll.y = 20;
+  scroll.padding = "5";
+  ScrollOfTwoTallRegions(fixture, scroll);
   const Layout layout = fixture.Laid();
   Expect(Is(layout, 1, {10, 20, 100, 50}));
   // From the scroll's top-left, at its width less padding, as high as it is.
@@ -655,10 +657,7 @@ void TestAScrollOrListHasAContentHeightThatTheOffsetIsHeldWithin() {
   Fixture fixture;
   Look scroll = Fixed(100, 50);
   scroll.padding = "5";
-  fixture.Scroll(1, 0, scroll);
-  fixture.Box(2, 1, Column());
-  fixture.Region(3, 2, Fixed(10, 40));
-  fixture.Region(4, 2, Fixed(10, 40));
+  ScrollOfTwoTallRegions(fixture, scroll);
   Look list = Fixed(100, 60);
   list.padding = "4";
   fixture.List(5, 0, 100, 20, list);

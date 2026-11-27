@@ -20,6 +20,7 @@
 #include "fake_output.h"
 #include "fake_unicode.h"
 #include "kit/unique_fd.h"
+#include "placed.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 
@@ -28,8 +29,10 @@
 namespace {
 
 using solibre::display::Worker;
+using solibre::display::testing::Added;
 using solibre::display::testing::FakeUnicode;
 using solibre::display::testing::FakeWorkerOutput;
+using solibre::display::testing::Placed;
 using solibre::kit::UniqueFd;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
@@ -76,17 +79,9 @@ void MakeWindow(Worker &worker, std::uint32_t id = 1, int width = 100,
 }
 
 // A box at (1, 1) of 10 by 10 on the card's fill, a real change to draw.
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void AddBox(Worker &worker, std::uint32_t node) {
-  Apply(worker, app::NodeAdd{1, node, 0, app::NodeKind::kBox, 0, 0});
-  app::SetBox box;
-  box.window = 1;
-  box.node = node;
-  box.item.x = 1;
-  // jscpd:ignore-end
-  box.item.y = 1;
-  box.item.width = 10;
-  box.item.height = 10;
+  Apply(worker, Added(node, app::NodeKind::kBox));
+  auto box = Placed<app::SetBox>(node, 1, 1, 10, 10);
   box.container.fill = "card.fill";
   Apply(worker, box);
   Apply(worker, app::Commit{});
@@ -94,11 +89,7 @@ void AddBox(Worker &worker, std::uint32_t node) {
 
 // A text of 50 by 20 on the button's colour, which the worker lays out.
 void SetText(Worker &worker, std::uint32_t node, const std::string &text) {
-  app::SetText set;
-  set.window = 1;
-  set.node = node;
-  set.item.width = 50;
-  set.item.height = 20;
+  auto set = Placed<app::SetText>(node, 0, 0, 50, 20);
   set.text = text;
   set.colour = "button.text";
   Apply(worker, set);
@@ -106,7 +97,7 @@ void SetText(Worker &worker, std::uint32_t node, const std::string &text) {
 }
 
 void AddText(Worker &worker, std::uint32_t node, const std::string &text) {
-  Apply(worker, app::NodeAdd{1, node, 0, app::NodeKind::kText, 0, 0});
+  Apply(worker, Added(node, app::NodeKind::kText));
   SetText(worker, node, text);
 }
 
@@ -273,12 +264,8 @@ void TestANewThemeLaysEveryWindowOutAgain() {
 
 // A box of 10 by 10 whose opacity animates for ever.
 void AnimateBox(Worker &worker, std::uint32_t node) {
-  Apply(worker, app::NodeAdd{1, node, 0, app::NodeKind::kBox, 0, 0});
-  app::SetBox box;
-  box.window = 1;
-  box.node = node;
-  box.item.width = 10;
-  box.item.height = 10;
+  Apply(worker, Added(node, app::NodeKind::kBox));
+  auto box = Placed<app::SetBox>(node, 0, 0, 10, 10);
   box.container.fill = "card.fill";
   Apply(worker, box);
   Apply(worker, app::Animate{1, node, app::Property::kOpacity, "0", "100",
@@ -320,7 +307,7 @@ void TestAMovingWindowsNextFrameIsDueSixteenMillisecondsAfterTheLast() {
 void TestAWindowCreatedWithAnAnimationRunsItFromItsFirstCommit() {
   Rig rig;
   Apply(rig.worker, app::CreateWindow{1, "t", 100, 80, 64, 64, false});
-  Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kBox, 0, 0});
+  Apply(rig.worker, Added(5, app::NodeKind::kBox));
   Apply(rig.worker, app::Animate{1, 5, app::Property::kOpacity, "0", "100",
                                  "1000", app::Easing::kLinear, 0, false});
   Apply(rig.worker, app::Commit{});
@@ -407,28 +394,25 @@ void TestAVariantRedrawsEveryWindowInFull() {
   Expect(rig.output.Count("draw 4 commands 1 area 4096") == 1);
 }
 
-// A window with a region, node 5, from (10, 10) of 20 by 20.
-void AddRegion(Rig &rig) {
-  MakeWindow(rig.worker);
-  Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kRegion, 0, 0});
-  app::SetRegion region;
-  region.window = 1;
-  region.node = 5;
-  region.item.x = 10;
-  region.item.y = 10;
-  region.item.width = 20;
-  region.item.height = 20;
-  Apply(rig.worker, region);
-  Apply(rig.worker, app::Commit{});
-  // The core shows both frames and lets the buffers go.
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
+// The core has shown both frames and lets the buffers go; the log starts anew.
+void LetTheBuffersGo(Rig &rig) {
   Expect(rig.worker.OnCore(worker::Release{1}).has_value());
   Expect(rig.worker.OnCore(worker::Release{2}).has_value());
   rig.output.ForgetLog();
 }
 
+// A window with a region, node 5, from (10, 10) of 20 by 20.
+void AddRegion(Rig &rig) {
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(5, app::NodeKind::kRegion));
+  auto region = Placed<app::SetRegion>(5, 10, 10, 20, 20);
+  Apply(rig.worker, region);
+  Apply(rig.worker, app::Commit{});
+  // The core shows both frames and lets the buffers go.
+  LetTheBuffersGo(rig);
+}
+
 void PressRegion(Rig &rig) {
-  // jscpd:ignore-end
   Expect(rig.worker
              .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
                                      worker::Button::kLeft, 15 * 256, 15 * 256})
@@ -763,32 +747,28 @@ void TestKeyFocusAndCloseGoToTheAppUnchanged() {
 // enabled field, node 7, from (40, 40) of 30 by 20.
 void AddButtonAndField(Rig &rig) {
   MakeWindow(rig.worker);
-  Apply(rig.worker, app::NodeAdd{1, 6, 0, app::NodeKind::kButton, 0, 0});
-  app::SetButton button;
-  button.window = 1;
-  button.node = 6;
-  button.item.x = 40;
-  button.item.y = 10;
-  button.item.width = 30;
-  button.item.height = 20;
+  Apply(rig.worker, Added(6, app::NodeKind::kButton));
+  auto button = Placed<app::SetButton>(6, 40, 10, 30, 20);
   button.enabled = true;
   Apply(rig.worker, button);
-  Apply(rig.worker, app::NodeAdd{1, 7, 0, app::NodeKind::kField, 0, 0});
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
-  app::SetField field;
-  field.window = 1;
-  field.node = 7;
-  field.item.x = 40;
-  field.item.y = 40;
-  field.item.width = 30;
-  field.item.height = 20;
+  Apply(rig.worker, Added(7, app::NodeKind::kField));
+  auto field = Placed<app::SetField>(7, 40, 40, 30, 20);
   field.max_length = 10;
   field.enabled = true;
-  // jscpd:ignore-end
   Apply(rig.worker, field);
   Apply(rig.worker, app::Commit{});
-  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
-  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+  LetTheBuffersGo(rig);
+}
+
+// The window takes the keyboard focus and the app answers the worker's ping.
+void FocusTheWindow(Rig &rig) {
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+}
+
+// As FocusTheWindow, and the log starts anew.
+void FocusAndForget(Rig &rig) {
+  FocusTheWindow(rig);
   rig.output.ForgetLog();
 }
 
@@ -813,14 +793,10 @@ void SendKey(Rig &rig, std::uint32_t keysym, bool pressed) {
 
 // Covers: toolkit-demo R23, R25, R26: a taken key, and its release, never
 // reach the app; its effects do.
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo() {
   Rig rig;
   AddButtonAndField(rig);
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
-  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
-  rig.output.ForgetLog();
-  // jscpd:ignore-end
+  FocusAndForget(rig);
   // The window's first field took the focus; Tab wraps to the button.
   SendKey(rig, kTab, true);
   SendKey(rig, kTab, false);
@@ -836,14 +812,10 @@ void TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo() {
   Expect(rig.output.Count("app key") == 1);
 }
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestEnterOnTheFirstFieldIsSubmittedToTheApp() {
   Rig rig;
   AddButtonAndField(rig);
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
-  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
-  rig.output.ForgetLog();
-  // jscpd:ignore-end
+  FocusAndForget(rig);
   SendKey(rig, kReturn, true);
   Expect((AppLog(rig) == Log{"app submitted 1 7", "app ping 1"}));
   SendKey(rig, kReturn, false);
@@ -852,14 +824,10 @@ void TestEnterOnTheFirstFieldIsSubmittedToTheApp() {
 
 // Covers: toolkit-demo R26, R30: typed text and the Field keys, and their
 // releases, are the focused field's and never reach the app.
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp() {
   Rig rig;
   AddButtonAndField(rig);
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
-  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
-  rig.output.ForgetLog();
-  // jscpd:ignore-end
+  FocusAndForget(rig);
   Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
   Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", false}).has_value());
   Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", true}).has_value());
@@ -884,12 +852,8 @@ void TestAScrollIsAcceptedAndIsNotAnAppMessage() {
 
 // A list, node 7, of `rows` rows of 20 units in a box of 100 by 60.
 void AddList(Worker &worker, std::uint32_t rows) {
-  Apply(worker, app::NodeAdd{1, 7, 0, app::NodeKind::kList, 0, 0});
-  app::SetList list;
-  list.window = 1;
-  list.node = 7;
-  list.item.width = 100;
-  list.item.height = 60;
+  Apply(worker, Added(7, app::NodeKind::kList));
+  auto list = Placed<app::SetList>(7, 0, 0, 100, 60);
   list.rows = rows;
   list.row_height = 20;
   Apply(worker, list);
@@ -1091,8 +1055,7 @@ void TypeInto(Rig &rig, const std::string &text) {
 void TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame() {
   Rig rig;
   AddButtonAndField(rig);
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
-  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+  FocusTheWindow(rig);
   Expect(rig.worker.OnCore(worker::Release{1}).has_value());
   rig.output.ForgetLog();
   TypeInto(rig, "a");
@@ -1116,23 +1079,26 @@ std::string LastEdited(Rig &rig) {
   return text;
 }
 
-// Covers: toolkit-demo R30, R34: keys typed within one 16 ms frame interval of
-// a moving window (R46) are each edited into the text the one before left, in
-// the order typed.
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
-void TestKeysTypedWithinOneFrameIntervalOfAMovingWindowKeepTheirOrder() {
-  Rig rig;
+// The field in a window that moves, focused, and `a` and `b` typed into it
+// within one frame interval of the move.
+void TypeABInAMovingWindow(Rig &rig) {
   AddButtonAndField(rig);
   AnimateBox(rig.worker, 9);
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
-  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+  FocusTheWindow(rig);
   rig.output.Advance(1000000);
   rig.worker.OnTime();
   rig.output.Advance(20000);
   TypeInto(rig, "a");
   TypeInto(rig, "b");
+}
+
+// Covers: toolkit-demo R30, R34: keys typed within one 16 ms frame interval of
+// a moving window (R46) are each edited into the text the one before left, in
+// the order typed.
+void TestKeysTypedWithinOneFrameIntervalOfAMovingWindowKeepTheirOrder() {
+  Rig rig;
+  TypeABInAMovingWindow(rig);
   TypeInto(rig, "c");
-  // jscpd:ignore-end
   Expect(LastEdited(rig) == "abc");
 }
 
@@ -1141,15 +1107,7 @@ void TestKeysTypedWithinOneFrameIntervalOfAMovingWindowKeepTheirOrder() {
 // left.
 void TestACaretMoveWithinOneFrameIntervalActsOnTheTextJustTyped() {
   Rig rig;
-  AddButtonAndField(rig);
-  AnimateBox(rig.worker, 9);
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
-  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
-  rig.output.Advance(1000000);
-  rig.worker.OnTime();
-  rig.output.Advance(20000);
-  TypeInto(rig, "a");
-  TypeInto(rig, "b");
+  TypeABInAMovingWindow(rig);
   Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", true}).has_value());
   Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", false}).has_value());
   TypeInto(rig, "X");
@@ -1175,13 +1133,7 @@ void TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater() {
 }
 
 void SetFieldText(Rig &rig, const std::string &text, std::uint32_t seen) {
-  app::SetField field;
-  field.window = 1;
-  field.node = 7;
-  field.item.x = 40;
-  field.item.y = 40;
-  field.item.width = 30;
-  field.item.height = 20;
+  auto field = Placed<app::SetField>(7, 40, 40, 30, 20);
   field.max_length = 10;
   field.enabled = true;
   field.text = text;
@@ -1354,12 +1306,8 @@ void TestARejectedSceneMessageIsTheAppsProblem() {
 void TestASurfacesPixelsComeThroughThePort() {
   Rig rig;
   MakeWindow(rig.worker);
-  Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kSurface, 0, 0});
-  app::SetSurface surface;
-  surface.window = 1;
-  surface.node = 5;
-  surface.item.width = 8;
-  surface.item.height = 8;
+  Apply(rig.worker, Added(5, app::NodeKind::kSurface));
+  auto surface = Placed<app::SetSurface>(5, 0, 0, 8, 8);
   surface.pixels.bytes = 4 * 2 * 4;
   surface.pixel_width = 2;
   surface.pixel_height = 2;
@@ -1372,7 +1320,7 @@ void TestASurfacesPixelsComeThroughThePort() {
 void TestASurfaceThePortCannotMapIsAProblemOfTheApp() {
   Rig rig;
   MakeWindow(rig.worker);
-  Apply(rig.worker, app::NodeAdd{1, 5, 0, app::NodeKind::kSurface, 0, 0});
+  Apply(rig.worker, Added(5, app::NodeKind::kSurface));
   rig.output.FailPixels("not sealed");
   app::SetSurface surface;
   surface.window = 1;
@@ -1482,11 +1430,7 @@ void TestACloseAfterTheAppEndedWithTheMostChangesPendingStillRemovesTheWindow() 
   Rig rig;
   MakeWindow(rig.worker);
   for (int change = 0; change < 4096; ++change) {
-    app::SetBox box;
-    box.window = 1;
-    box.node = 0;
-    box.item.width = 100;
-    box.item.height = 80;
+    auto box = Placed<app::SetBox>(0, 0, 0, 100, 80);
     Apply(rig.worker, box);
   }
   rig.worker.OnAppGone();
@@ -1599,12 +1543,8 @@ void TestALostChannelDropsTheSyncItWasToAnswer() {
 
 // A list of 1000 rows of 20 units in a box of 100 by 60, node 1 of window 1.
 void AddList(Worker &worker) {
-  Apply(worker, app::NodeAdd{1, 1, 0, app::NodeKind::kList, 0, 0});
-  app::SetList list;
-  list.window = 1;
-  list.node = 1;
-  list.item.width = 100;
-  list.item.height = 60;
+  Apply(worker, Added(1, app::NodeKind::kList));
+  auto list = Placed<app::SetList>(1, 0, 0, 100, 60);
   list.rows = 1000;
   list.row_height = 20;
   Apply(worker, list);

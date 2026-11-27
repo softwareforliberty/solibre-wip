@@ -57,11 +57,6 @@ constexpr std::int64_t kMs = 1000;
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that each case fills in.
 struct Look {
-  app::Direction direction = app::Direction::kNone;
-  app::Justify justify = app::Justify::kStart;
-  app::Align align = app::Align::kStart;
-  std::string gap = "0";
-  std::string padding = "0";
   std::string fill;
   std::string border;
   int x = 0;
@@ -71,6 +66,11 @@ struct Look {
   int grow = 0;
   int shrink = 1;
   app::AlignSelf self = app::AlignSelf::kAuto;
+  std::string gap = "0";
+  std::string padding = "0";
+  app::Direction direction = app::Direction::kNone;
+  app::Justify justify = app::Justify::kStart;
+  app::Align align = app::Align::kStart;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

@@ -31,6 +31,7 @@
 #include "../../../support/cxx/expect.h"
 #include "../../../support/cxx/scratch_tree.h"
 #include "../../socket_client.h"
+#include "../core/placed.h"
 #include "../sys/script.h"
 #include "core/worker.h"
 #include "kit/unique_fd.h"
@@ -62,9 +63,11 @@ using solibre::display::Output;
 using solibre::display::PrintLine;
 using solibre::display::Unicode;
 using solibre::display::Worker;
+using solibre::display::testing::Added;
 using solibre::display::testing::Is;
 using solibre::display::testing::MakeSocketPair;
 using solibre::display::testing::NextToCore;
+using solibre::display::testing::Placed;
 using solibre::display::testing::SendHandshake;
 using solibre::display::testing::SendTo;
 using solibre::display::testing::SocketPair;
@@ -151,8 +154,11 @@ int Wait(::pid_t child) {
   return solibre::testing::WaitForChild(child, kWaits, kWaitMs);
 }
 
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
-void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
+// A worker over fresh socket pairs, forked after its core has done the
+// handshake, with the app's Hello and Join sent; `body` talks to it by the
+// peers of `app` and `core` and learns its pid.
+template <typename Body>
+void WithWorker(const ScratchTree &tree, Body body) {
   SocketPair app = MakeSocketPair();
   SocketPair core = MakeSocketPair();
   const auto listener =
@@ -169,67 +175,82 @@ void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
   }
   app.mine.Reset();
   core.mine.Reset();
-  // jscpd:ignore-end
-
-  // A window is drawn into two buffers sent as descriptors, and a frame.
   SendTo(app.peer.Get(), app::Hello{2, 2});
   SendTo(app.peer.Get(), app::Join{3});
-  SendTo(app.peer.Get(), app::CreateWindow{1, "t", 100, 80, 64, 64, true});
-  // Text that needs every fallback face (Arabic, Hebrew, Thai, an emoji) is
-  // laid out and drawn under the filter: the faces are sized, shaped and
-  // masked after the sandbox is entered.
-  SendTo(app.peer.Get(), app::NodeAdd{1, 5, 0, app::NodeKind::kText, 0, 0});
-  app::SetText text;
-  text.window = 1;
-  text.node = 5;
-  text.item.width = 90;
-  text.item.height = 60;
-  text.text =
-      "ab \xD8\xA7\xD9\x84\xD8\xB9 \xD7\x90\xD7\x91 \xE0\xB8\x81\xE0\xB8\xB2 "
-      "\xF0\x9F\x98\x80 end of the line, wrapped";
-  text.colour = "button.text";
-  text.wrap = app::TextWrap::kWords;
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
-  SendTo(app.peer.Get(), text);
-  SendTo(app.peer.Get(), app::Commit{});
+  body(app, core, child);
+}
+
+// The core's descriptor, once the worker has sent the two buffers of its
+// window.
+int AwaitBuffers(const SocketPair &core) {
   const int to_core = core.peer.Get();
   Expect(Await<worker::Buffer>(to_core));
   Expect(Await<worker::Buffer>(to_core));
-  Expect(Await<worker::Frame>(to_core));
-  // jscpd:ignore-end
+  return to_core;
+}
 
-  // A variant redraws the window in full.
-  SendTo(to_core, worker::Variant{worker::ThemeVariant::kDark});
-  Expect(Await<worker::Frame>(to_core));
-
-  // A resize makes new buffers, new memfds, under the filter, and a frame of
-  // the new size.
-  SendTo(to_core, worker::Resize{1, 120, 90});
-  Expect(Await<worker::Resized>(to_core));
-  Expect(Await<worker::Buffer>(to_core));
-  Expect(Await<worker::Buffer>(to_core));
-  Expect(Await<worker::Frame>(to_core));
-
-  // The core is lost and a new one connects: its theme is at another scale,
-  // so the worker makes new buffers, with faces sized after the sandbox.
-  core.peer.Reset();
-  const UniqueFd client =
-      ConnectWithLimit(tree.Root() + '/' + std::to_string(::getpid()));
-  Expect(client.Valid());
-  // fcntl is variadic in its C declaration.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  ::fcntl(client.Get(), F_SETFL, O_NONBLOCK);
-  Expect(Await<worker::Hello>(client.Get()));
-  SendHandshake(client.Get(), false, 512);
-  Expect(Await<worker::Buffer>(client.Get()));
-  Expect(Await<worker::Frame>(client.Get()));
-
-  // The app goes, and the core closes the last window: the worker ends.
+// The app goes and the core closes the last window, and the worker ends well.
+void EndTheWorker(SocketPair &app, int to_core, ::pid_t child) {
   app.peer.Reset();
-  Expect(Await<worker::AppGone>(client.Get()));
-  SendTo(client.Get(), worker::Close{1});
-  Expect(Await<worker::WindowGone>(client.Get()));
-  Expect(Wait(child) == 0);
+  Expect(Await<worker::AppGone>(to_core));
+  SendTo(to_core, worker::Close{1});
+  Expect(Await<worker::WindowGone>(to_core));
+  const int status = Wait(child);
+  Expect(status == 0, "the worker ended with " + std::to_string(status));
+}
+
+void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
+  WithWorker(tree, [&](SocketPair &app, SocketPair &core, ::pid_t child) {
+    // A window is drawn into two buffers sent as descriptors, and a frame.
+    SendTo(app.peer.Get(), app::CreateWindow{1, "t", 100, 80, 64, 64, true});
+    // Text that needs every fallback face (Arabic, Hebrew, Thai, an emoji) is
+    // laid out and drawn under the filter: the faces are sized, shaped and
+    // masked after the sandbox is entered.
+    SendTo(app.peer.Get(), Added(5, app::NodeKind::kText));
+    auto text = Placed<app::SetText>(5, 0, 0, 90, 60);
+    text.text =
+        "ab \xD8\xA7\xD9\x84\xD8\xB9 \xD7\x90\xD7\x91 \xE0\xB8\x81\xE0\xB8\xB2 "
+        "\xF0\x9F\x98\x80 end of the line, wrapped";
+    text.colour = "button.text";
+    text.wrap = app::TextWrap::kWords;
+    SendTo(app.peer.Get(), text);
+    SendTo(app.peer.Get(), app::Commit{});
+    const int to_core = AwaitBuffers(core);
+    Expect(Await<worker::Frame>(to_core));
+
+    // A variant redraws the window in full.
+    SendTo(to_core, worker::Variant{worker::ThemeVariant::kDark});
+    Expect(Await<worker::Frame>(to_core));
+
+    // A resize makes new buffers, new memfds, under the filter, and a frame of
+    // the new size.
+    SendTo(to_core, worker::Resize{1, 120, 90});
+    Expect(Await<worker::Resized>(to_core));
+    Expect(Await<worker::Buffer>(to_core));
+    Expect(Await<worker::Buffer>(to_core));
+    Expect(Await<worker::Frame>(to_core));
+
+    // The core is lost and a new one connects: its theme is at another scale,
+    // so the worker makes new buffers, with faces sized after the sandbox.
+    core.peer.Reset();
+    const UniqueFd client =
+        ConnectWithLimit(tree.Root() + '/' + std::to_string(::getpid()));
+    Expect(client.Valid());
+    // fcntl is variadic in its C declaration.
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+    ::fcntl(client.Get(), F_SETFL, O_NONBLOCK);
+    Expect(Await<worker::Hello>(client.Get()));
+    SendHandshake(client.Get(), false, 512);
+    Expect(Await<worker::Buffer>(client.Get()));
+    Expect(Await<worker::Frame>(client.Get()));
+
+    // The app goes, and the core closes the last window: the worker ends.
+    app.peer.Reset();
+    Expect(Await<worker::AppGone>(client.Get()));
+    SendTo(client.Get(), worker::Close{1});
+    Expect(Await<worker::WindowGone>(client.Get()));
+    Expect(Wait(child) == 0);
+  });
 }
 
 // The next frame the worker sent on the descriptor, waiting for it.
@@ -249,144 +270,87 @@ std::optional<worker::Frame> AwaitFrame(int fd) {
 // Covers: toolkit-demo R46: the worker reads its clock and waits on its loop
 // with a timeout under the filter, so a window with an animation gets frames
 // on its own, with no message from the app, each into a released buffer.
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
 void TestASandboxedWorkerPacesAnAnimationWithItsClock(const ScratchTree &tree) {
-  SocketPair app = MakeSocketPair();
-  SocketPair core = MakeSocketPair();
-  const auto listener =
-      solibre::display::BindReconnect(tree.Root(), ::getpid());
-  Expect(listener.has_value());
-  if (!listener) {
-    return;
-  }
-  SendHandshake(core.peer.Get(), true);
-  const ::pid_t child = ::fork();
-  Expect(child >= 0);
-  if (child == 0) {
-    // jscpd:ignore-end
-    // jscpd:ignore-start (cases repeat their setup so each reads alone)
-    RunWorker(std::move(app), std::move(core), listener->Get(), ::getuid());
-  }
-  app.mine.Reset();
-  core.mine.Reset();
-  SendTo(app.peer.Get(), app::Hello{2, 2});
-  SendTo(app.peer.Get(), app::Join{3});
-  SendTo(app.peer.Get(), app::CreateWindow{1, "t", 100, 80, 64, 64, false});
-  // jscpd:ignore-end
-  SendTo(app.peer.Get(), app::NodeAdd{1, 5, 0, app::NodeKind::kBox, 0, 0});
-  app::SetBox box;
-  box.window = 1;
-  box.node = 5;
-  box.item.width = 20;
-  box.item.height = 20;
-  box.container.fill = "accent";
-  SendTo(app.peer.Get(), box);
-  SendTo(app.peer.Get(), app::Animate{1, 5, app::Property::kOpacity, "0", "255",
-                                      "200", app::Easing::kLinear, 0, true});
-  SendTo(app.peer.Get(), app::Commit{});
-  const int to_core = core.peer.Get();
-  // Each frame is shown and its buffer released, and the next comes by itself.
-  for (int frames = 0; frames < 3; ++frames) {
-    const auto frame = AwaitFrame(to_core);
-    Expect(frame.has_value(), "no frame " + std::to_string(frames));
-    if (!frame) {
-      break;
+  WithWorker(tree, [&](SocketPair &app, SocketPair &core, ::pid_t child) {
+    SendTo(app.peer.Get(), app::CreateWindow{1, "t", 100, 80, 64, 64, false});
+    SendTo(app.peer.Get(), Added(5, app::NodeKind::kBox));
+    auto box = Placed<app::SetBox>(5, 0, 0, 20, 20);
+    box.container.fill = "accent";
+    SendTo(app.peer.Get(), box);
+    SendTo(app.peer.Get(),
+           app::Animate{1, 5, app::Property::kOpacity, "0", "255", "200",
+                        app::Easing::kLinear, 0, true});
+    SendTo(app.peer.Get(), app::Commit{});
+    const int to_core = core.peer.Get();
+    // Each frame is shown and its buffer released, and the next comes by
+    // itself.
+    for (int frames = 0; frames < 3; ++frames) {
+      const auto frame = AwaitFrame(to_core);
+      Expect(frame.has_value(), "no frame " + std::to_string(frames));
+      if (!frame) {
+        break;
+      }
+      SendTo(to_core, worker::Release{frame->buffer});
     }
-    SendTo(to_core, worker::Release{frame->buffer});
-  }
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
-  app.peer.Reset();
-  Expect(Await<worker::AppGone>(to_core));
-  SendTo(to_core, worker::Close{1});
-  Expect(Await<worker::WindowGone>(to_core));
-  const int status = Wait(child);
-  Expect(status == 0, "the worker ended with " + std::to_string(status));
+    EndTheWorker(app, to_core, child);
+  });
 }
-// jscpd:ignore-end
 
 // Covers: toolkit-demo R22, R28, R34, R35: a field is clicked and typed in,
 // with Shift held and its repeats, and the caret's blink and the edit's
 // glyphs are made under the filter, so the worker still answers a variant
 // with a frame after them.
 void TestASandboxedWorkerTakesTypingInAField(const ScratchTree &tree) {
-  SocketPair app = MakeSocketPair();
-  SocketPair core = MakeSocketPair();
-  const auto listener =
-      solibre::display::BindReconnect(tree.Root(), ::getpid());
-  Expect(listener.has_value());
-  if (!listener) {
-    return;
-  }
-  SendHandshake(core.peer.Get(), true);
-  const ::pid_t child = ::fork();
-  Expect(child >= 0);
-  if (child == 0) {
-    RunWorker(std::move(app), std::move(core), listener->Get(), ::getuid());
-  }
-  app.mine.Reset();
-  core.mine.Reset();
-  SendTo(app.peer.Get(), app::Hello{2, 2});
-  SendTo(app.peer.Get(), app::Join{3});
-  SendTo(app.peer.Get(), app::CreateWindow{1, "t", 200, 80, 64, 64, false});
-  SendTo(app.peer.Get(), app::NodeAdd{1, 5, 0, app::NodeKind::kField, 0, 0});
-  app::SetField field;
-  field.window = 1;
-  field.node = 5;
-  field.item.x = 10;
-  field.item.y = 10;
-  field.item.width = 160;
-  field.item.height = 36;
-  field.placeholder = "Type something";
-  field.font = "font.body";
-  field.colour = "text.body";
-  field.max_length = 100;
-  field.enabled = true;
-  SendTo(app.peer.Get(), field);
-  SendTo(app.peer.Get(), app::Commit{});
-  const int to_core = core.peer.Get();
-  Expect(Await<worker::Buffer>(to_core));
-  Expect(Await<worker::Buffer>(to_core));
-  const auto first = AwaitFrame(to_core);
-  Expect(first.has_value());
-  if (!first) {
-    return;
-  }
-  SendTo(to_core, worker::Release{first->buffer});
-
-  constexpr std::int32_t kMiddleX = 90 * 256;
-  constexpr std::int32_t kMiddleY = 28 * 256;
-  constexpr std::uint32_t kShift = 0xffe1;
-  SendTo(to_core, worker::Focus{1, true});
-  SendTo(to_core, worker::Pointer{1, worker::PointerKind::kPress,
-                                  worker::Button::kLeft, kMiddleX, kMiddleY});
-  SendTo(to_core, worker::Pointer{1, worker::PointerKind::kRelease,
-                                  worker::Button::kLeft, kMiddleX, kMiddleY});
-  SendTo(to_core, worker::Key{1, kShift, "", true});
-  SendTo(to_core, worker::Key{1, kShift, "", true, true});
-  SendTo(to_core, worker::Key{1, 0x48, "H", true});
-  SendTo(to_core, worker::Key{1, 0x48, "H", false});
-  SendTo(to_core, worker::Key{1, kShift, "", false});
-  SendTo(to_core, worker::Key{1, 0x65, "e", true});
-  SendTo(to_core, worker::Key{1, 0x65, "e", false});
-  SendTo(to_core, worker::Key{1, 0xff51, "", true});
-  SendTo(to_core, worker::Key{1, 0xff51, "", false});
-  // The worker answers a variant with a frame, so it did not end on any of it.
-  SendTo(to_core, worker::Variant{worker::ThemeVariant::kDark});
-  bool framed = false;
-  for (int tries = 0; tries < 10 && !framed; ++tries) {
-    const auto frame = AwaitFrame(to_core);
-    if (frame) {
-      framed = true;
-      SendTo(to_core, worker::Release{frame->buffer});
+  WithWorker(tree, [&](SocketPair &app, SocketPair &core, ::pid_t child) {
+    SendTo(app.peer.Get(), app::CreateWindow{1, "t", 200, 80, 64, 64, false});
+    SendTo(app.peer.Get(), Added(5, app::NodeKind::kField));
+    auto field = Placed<app::SetField>(5, 10, 10, 160, 36);
+    field.placeholder = "Type something";
+    field.font = "font.body";
+    field.colour = "text.body";
+    field.max_length = 100;
+    field.enabled = true;
+    SendTo(app.peer.Get(), field);
+    SendTo(app.peer.Get(), app::Commit{});
+    const int to_core = AwaitBuffers(core);
+    const auto first = AwaitFrame(to_core);
+    Expect(first.has_value());
+    if (!first) {
+      return;
     }
-  }
-  Expect(framed, "no frame after the typing");
-  app.peer.Reset();
-  Expect(Await<worker::AppGone>(to_core));
-  SendTo(to_core, worker::Close{1});
-  Expect(Await<worker::WindowGone>(to_core));
-  const int status = Wait(child);
-  Expect(status == 0, "the worker ended with " + std::to_string(status));
+    SendTo(to_core, worker::Release{first->buffer});
+
+    constexpr std::int32_t kMiddleX = 90 * 256;
+    constexpr std::int32_t kMiddleY = 28 * 256;
+    constexpr std::uint32_t kShift = 0xffe1;
+    SendTo(to_core, worker::Focus{1, true});
+    SendTo(to_core, worker::Pointer{1, worker::PointerKind::kPress,
+                                    worker::Button::kLeft, kMiddleX, kMiddleY});
+    SendTo(to_core, worker::Pointer{1, worker::PointerKind::kRelease,
+                                    worker::Button::kLeft, kMiddleX, kMiddleY});
+    SendTo(to_core, worker::Key{1, kShift, "", true});
+    SendTo(to_core, worker::Key{1, kShift, "", true, true});
+    SendTo(to_core, worker::Key{1, 0x48, "H", true});
+    SendTo(to_core, worker::Key{1, 0x48, "H", false});
+    SendTo(to_core, worker::Key{1, kShift, "", false});
+    SendTo(to_core, worker::Key{1, 0x65, "e", true});
+    SendTo(to_core, worker::Key{1, 0x65, "e", false});
+    SendTo(to_core, worker::Key{1, 0xff51, "", true});
+    SendTo(to_core, worker::Key{1, 0xff51, "", false});
+    // The worker answers a variant with a frame, so it did not end on any of
+    // it.
+    SendTo(to_core, worker::Variant{worker::ThemeVariant::kDark});
+    bool framed = false;
+    for (int tries = 0; tries < 10 && !framed; ++tries) {
+      const auto frame = AwaitFrame(to_core);
+      if (frame) {
+        framed = true;
+        SendTo(to_core, worker::Release{frame->buffer});
+      }
+    }
+    Expect(framed, "no frame after the typing");
+    EndTheWorker(app, to_core, child);
+  });
 }
 
 // Which of the worker's Unicode analyses gave a wrong answer, as a status, or 0

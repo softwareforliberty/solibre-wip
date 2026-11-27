@@ -95,6 +95,18 @@ struct BreakCase {
   std::vector<bool> breaks;
 };
 
+// The byte offsets of the code points that a break case breaks before, apart
+// from the first.
+inline std::vector<std::size_t> BreakOffsets(const BreakCase &c) {
+  std::vector<std::size_t> offsets;
+  for (std::size_t i = 0; i < c.breaks.size(); ++i) {
+    if (c.breaks[i]) {
+      offsets.push_back(c.starts[i + 1]);
+    }
+  }
+  return offsets;
+}
+
 // "÷ 0023 × 0020 ÷" up to the comment: none for a comment or a blank line.
 inline std::optional<BreakCase> ParseBreakCase(const std::string &line) {
   const std::string body = line.substr(0, line.find('#'));
@@ -225,6 +237,22 @@ inline std::optional<BidiCase> ParseBidiCase(const std::string &line) {
     parsed.order.push_back(std::stoul(index));
   }
   return parsed;
+}
+
+// Calls `each(number, parsed)` for each case of BidiCharacterTest.txt, `number`
+// being the case's line in the file.
+template <typename Each>
+void ForEachBidiCase(Each each) {
+  std::ifstream file(std::string(kFolder) + "BidiCharacterTest.txt");
+  Expect(file.is_open());
+  std::size_t number = 0;
+  std::string line;
+  while (std::getline(file, line)) {
+    ++number;
+    if (const auto parsed = ParseBidiCase(line)) {
+      each(number, *parsed);
+    }
+  }
 }
 
 }  // namespace solibre::display::testing

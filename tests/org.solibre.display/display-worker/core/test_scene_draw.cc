@@ -27,6 +27,7 @@
 #include "drawing/geometry.h"
 #include "drawing/roles.h"
 #include "drawing/theme.h"
+#include "placed.h"
 #include "protocol/app.h"
 #include "rule_unicode.h"
 
@@ -53,11 +54,13 @@ using solibre::display::TextLayouter;
 using solibre::display::Theme;
 using solibre::display::Variant;
 using solibre::display::protocol::app::NodeKind;
+using solibre::display::testing::Added;
 using solibre::display::testing::ColourToken;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::kSampleBodyId;
 using solibre::display::testing::kSampleTitleId;
 using solibre::display::testing::LightToken;
+using solibre::display::testing::Placed;
 using solibre::display::testing::RuleUnicode;
 using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleTheme;
@@ -78,13 +81,7 @@ struct Scene {
            const std::string &fill = "", const std::string &border = "",
            std::uint8_t border_width = 0, bool clip = false,
            const std::string &radius = "") {
-    app::SetBox box;
-    box.window = 1;
-    box.node = node;
-    box.item.x = x;
-    box.item.y = y;
-    box.item.width = w;
-    box.item.height = h;
+    auto box = Placed<app::SetBox>(node, x, y, w, h);
     box.container.fill = fill;
     box.container.border = border;
     box.container.border_width = border_width;
@@ -95,13 +92,7 @@ struct Scene {
   void Text(std::uint32_t node, int x, int y, int w, int h, std::string text,
             const std::string &font, const std::string &colour,
             app::TextAlign align = app::TextAlign::kStart) {
-    app::SetText message;
-    message.window = 1;
-    message.node = node;
-    message.item.x = x;
-    message.item.y = y;
-    message.item.width = w;
-    message.item.height = h;
+    auto message = Placed<app::SetText>(node, x, y, w, h);
     message.text = std::move(text);
     message.font = font;
     message.colour = colour;
@@ -334,19 +325,24 @@ void TestNestedClipsMeetInTheirIntersectionAtTheScale() {
          (PixelRect{23, 23, 22, 22}));
 }
 
-void TestATextIsOneLineInItsBoxAtItsFontAndColour() {
-  Scene scene;
-  scene.Add(5, 0, NodeKind::kText);
-  // jscpd:ignore-start (cases repeat their setup so each reads alone)
-  scene.Text(5, 5, 6, 40, 20, "hi", "font.title", ColourToken(1));
-  FakeShaper shaper;
+// What `scene` draws at scale 1 in the sample theme, its texts shaped by
+// `shaper`.
+DrawList DrawShaping(Scene &scene, FakeShaper &shaper) {
   RuleUnicode unicode;
   TextLayouter layouter(shaper, unicode, 1);
   const ResolvedFrame frame =
       scene.Resolved(1, Variant::kLight, SampleTheme(), layouter);
   DrawList list;
   DrawFrame(list, frame, Region(frame.content));
-  // jscpd:ignore-end
+  return list;
+}
+
+void TestATextIsOneLineInItsBoxAtItsFontAndColour() {
+  Scene scene;
+  scene.Add(5, 0, NodeKind::kText);
+  scene.Text(5, 5, 6, 40, 20, "hi", "font.title", ColourToken(1));
+  FakeShaper shaper;
+  const DrawList list = DrawShaping(scene, shaper);
   const auto &glyphs = At<DrawGlyphs>(list, 1);
   Expect(shaper.RunCalls().size() == 1);
   Expect(shaper.RunCalls().at(0).face.token == kSampleTitleId);
@@ -376,12 +372,7 @@ void TestATextOfAnyFontTokenAndAnUnknownOneIsShapedInTheBodyFont() {
   scene.Text(5, 0, 0, 40, 20, "a", "window-title", ColourToken(1));
   scene.Text(6, 0, 20, 40, 20, "b", "no such font", ColourToken(1));
   FakeShaper shaper;
-  RuleUnicode unicode;
-  TextLayouter layouter(shaper, unicode, 1);
-  const ResolvedFrame frame =
-      scene.Resolved(1, Variant::kLight, SampleTheme(), layouter);
-  DrawList list;
-  DrawFrame(list, frame, Region(frame.content));
+  const DrawList list = DrawShaping(scene, shaper);
   Expect(shaper.RunCalls().size() == 2);
   Expect(shaper.RunCalls().at(0).face.token == 2);
   Expect(shaper.RunCalls().at(1).face.token == kSampleBodyId);
@@ -427,13 +418,7 @@ void TestASurfaceIsItsPixelsScaledToItsBox() {
   scene.Add(5, 0, NodeKind::kSurface);
   const auto pixels =
       std::make_shared<const std::vector<std::uint32_t>>(8, 0xAB);
-  app::SetSurface message;
-  message.window = 1;
-  message.node = 5;
-  message.item.x = 10;
-  message.item.y = 10;
-  message.item.width = 16;
-  message.item.height = 8;
+  auto message = Placed<app::SetSurface>(5, 10, 10, 16, 8);
   message.pixels.bytes = 32;
   message.pixel_width = 4;
   message.pixel_height = 2;
@@ -495,18 +480,12 @@ void TestTheDeviceBoundsOfABoxAreItsScaledBoxRoundedOut() {
 void TestAListDrawsAPlaceholderForEachShownRowItDoesNotHold() {
   Scene scene;
   scene.Add(1, 0, NodeKind::kList);
-  app::SetList list;
-  list.window = 1;
-  list.node = 1;
-  list.item.width = 100;
-  list.item.height = 50;
+  auto list = Placed<app::SetList>(1, 0, 0, 100, 50);
   list.rows = 10;
   list.row_height = 20;
   list.container.fill = "card.fill";
   Expect(scene.Trees().Apply(list).has_value());
-  Expect(scene.Trees()
-             .Apply(app::NodeAdd{1, 2, 1, NodeKind::kBox, 1, 0})
-             .has_value());
+  Expect(scene.Trees().Apply(Added(2, NodeKind::kBox, 1, 1)).has_value());
   const DrawList drawn = scene.Draw();
   // The background, the list's fill, and rows 0 and 2 of the three shown.
   Expect(drawn.size() == 4);
@@ -646,10 +625,9 @@ void TestNoIndicatorIsDrawnWhenItIsEmptyOrFadedOut() {
   Expect(faded.size() == 3);
 }
 
-// Covers: toolkit-demo R72: a shown scroll bar is its track over the whole
-// band and its thumb over that, with rounded ends, drawn after the content.
-// jscpd:ignore-start (cases repeat their setup so each reads alone)
-void TestAScrollBarIsDrawnAsItsTrackAndThenItsRoundedThumb() {
+// The frame with an indicator, whose scroll shows a bar instead: a track of 12
+// by 50 and a thumb of 8 by 24.
+ResolvedFrame FrameWithAShownBar() {
   ResolvedFrame frame = FrameWithAnIndicator();
   ResolvedNode &scroll = frame.nodes.at(0);
   scroll.indicator = {};
@@ -658,8 +636,14 @@ void TestAScrollBarIsDrawnAsItsTrackAndThenItsRoundedThumb() {
   scroll.track_colour = LightToken(9);
   scroll.thumb_colour = LightToken(10);
   scroll.thumb_radius = 4;
+  return frame;
+}
+
+// Covers: toolkit-demo R72: a shown scroll bar is its track over the whole
+// band and its thumb over that, with rounded ends, drawn after the content.
+void TestAScrollBarIsDrawnAsItsTrackAndThenItsRoundedThumb() {
+  const ResolvedFrame frame = FrameWithAShownBar();
   DrawList list;
-  // jscpd:ignore-end
   DrawFrame(list, frame, Region(frame.content));
   Expect(list.size() == 5);
   const auto &track = At<FillRect>(list, 3);
@@ -676,14 +660,7 @@ void TestAScrollBarIsDrawnAsItsTrackAndThenItsRoundedThumb() {
 }
 
 void TestABarThatIsHiddenOrWholeOutsideTheDamageIsNotDrawn() {
-  ResolvedFrame frame = FrameWithAnIndicator();
-  ResolvedNode &scroll = frame.nodes.at(0);
-  scroll.indicator = {};
-  scroll.band = {98, 10, 12, 50};
-  scroll.thumb = {100, 15, 8, 24};
-  scroll.track_colour = LightToken(9);
-  scroll.thumb_colour = LightToken(10);
-  scroll.thumb_radius = 4;
+  ResolvedFrame frame = FrameWithAShownBar();
   DrawList away;
   DrawFrame(away, frame, Region(PixelRect{0, 70, 30, 10}));
   Expect(away.size() == 1);
@@ -691,8 +668,8 @@ void TestABarThatIsHiddenOrWholeOutsideTheDamageIsNotDrawn() {
   DrawList thumb;
   DrawFrame(thumb, frame, Region(PixelRect{101, 16, 2, 2}));
   Expect(thumb.size() == 5);
-  scroll.track_colour.alpha = 0;
-  scroll.thumb_colour.alpha = 0;
+  frame.nodes.at(0).track_colour.alpha = 0;
+  frame.nodes.at(0).thumb_colour.alpha = 0;
   DrawList hidden;
   DrawFrame(hidden, frame, Region(frame.content));
   Expect(hidden.size() == 3);
