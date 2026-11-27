@@ -928,7 +928,12 @@ at 560 × 640 units, then `resized-field`, `resized-digits`,
 at 360 × 540, the size `demo resize` leaves. The rows before `demo resize`
 use the first set, and `demo resize`'s screendumps and every row after it
 the `resized-` set; below, a name without the prefix means the box of the
-set its row uses. References are at
+set its row uses. Each reference
+compares one region: the buttons row's (as wide as the field, grown 12 pixels)
+for `demo-shown`, `demo-focus`, `demo-keyed` and `frozen-pressed`; the field
+to the digits field for `demo-typed` and `frozen-typed`; the list grown 12
+pixels for the bar, scroll and `frozen-scrolled` references; the window with
+its title bar for `demo-resumed`; a row that names its region uses that. References are at
 2560 × 1600, scale 2. Since the progress bar never stops, boot 2's rows
 leave the `progress` box out of every screen match, and
 `UPDATE_REFERENCES=1 make smoke-test` (display-core R42) leaves it out of
@@ -949,7 +954,7 @@ screendumps only once that field's caret has stopped blinking, shown
 | `demo scroll` | 10 wheel-down notches over the list | `demo-scrolled` within 5 seconds |
 | `demo resize` | a press 2 pixels outside the frame's bottom-right corner, 10 moves to 400 by 200 pixels up and left, a release | `demo-resized` within 5 seconds, its paragraph on more lines; the record's size 400 by 200 smaller |
 | `demo animates` | three screendumps 250 ms apart | not all three match in the `progress` box, and all three match outside the `progress` and `digits` boxes (the digits field keeps the focus from `demo typing`, so its caret blinks, R28) |
-| `demo frozen` | `SIGSTOP` to the demo; a press on `Count`; its release; a click 4 pixels in from the field's right edge, then the keys `abc`; 10 wheel-down notches over the list | the record's `not-responding` while the press is held, within 8 seconds of the press, then `frozen-pressed`; `frozen-typed` (field `HelXloabc`, echo unchanged); `frozen-scrolled` (placeholder rows); then `frozen-marked`, the window with its title bar and a 12 pixel margin, taken while the press holds (only the record's state is held to 8 seconds) |
+| `demo frozen` | `SIGSTOP` to the demo; a press on `Count`; its release; a click 4 pixels in from the field's right edge, then the keys `abc`; 10 wheel-down notches over the list | the record's `not-responding` while the press is held, within 8 seconds of the press, then `frozen-pressed`; `frozen-typed` (field `HelXloabc`, echo unchanged); `frozen-scrolled` (placeholder rows); then `frozen-marked`, the window with its title bar and a 12 pixel margin, taken last, after `frozen-scrolled`, while the demo is still stopped (only the record's `not-responding` is held to 8 seconds of the press) |
 | `demo resumes` | `SIGCONT` to the demo | within 5 seconds the record's `ok` and `demo-resumed`: count 13, echo `You typed: HelXloabc`, rows filled |
 | `demo freeze button` | a click on `freeze`'s centre, and nothing more | the record's `not-responding` within 8 seconds of the click, then `ok` within 15 seconds of it (R48, R53) |
 | `demo killed` | `SIGKILL` to the demo; a move over `Count`; a click on the close button | the record's `unresponsive` within 5 seconds; `killed-hover`; the window gone and its worker ended within 5 seconds |
@@ -1122,3 +1127,4 @@ None.
 | 2026-11-23 | R17 | With `wrap` `none`, each line wider than the box ends with the ellipsis, as the last shown line of a text cut by `max-lines` does; a `none` line has no other way of being cut by the box's width. | Unattended decision, build batch 2 (entry 2.4). Not chosen: only the last line, which would leave a middle line of a two-paragraph text running past its box. |
 | 2026-11-26 | R34, R30, R31, R46 | Edits are made over a layout of the field's current text, worked out when the edit is made, not over the last frame's; R46's 16 ms limit applies only to drawing frames | keyorder diagnosis: keys within one paced frame interval of a moving window landed out of order (`HelXlo` as `HXlloe`) or, in a field the last frame laid no text for, were dropped. Unattended decision: lay out the one field's text at edit time. Not chosen: resolving a frame after each edit, which breaks R46's pacing; keeping a per-field layout in the editor, a second copy of what `frame.cc` lays out. |
 | 2026-11-27 | R17, R28, R36, R54, Toolkit API, Default looks, Smoke test | R17 says what `wrap` `none` does; R28 says a key does not restart the blink; R36 says a repeat goes to the window that had the keyboard and the card's keys do not repeat; R54's replay is split into transactions of at most 4,096 changes; `List.SetRowCount` drops the rows past the count; a window's content fills it; the smoke test's regions and the `demo frozen` order are those the script uses | rebuild-1 review: spec-reviewer 1 to 5, bug-reviewer 5 and 6. Unattended decisions: R36 is amended to the core's behaviour (not chosen: repeating the card's keys); the replay is split (not chosen: refusing joins past a replay budget, which would limit a window the toolkit could otherwise hold); `SetRowCount` drops rows (not chosen: refusing the count, which leaves a list that cannot shrink). |
+| 2026-11-27 | Smoke test | `demo frozen`'s `frozen-marked` is taken last, after `frozen-scrolled`, while the demo is stopped; the section says which region each reference compares | rebuild-2 review: spec-reviewer 4 and 6 |

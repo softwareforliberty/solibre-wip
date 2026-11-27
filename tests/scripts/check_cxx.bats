@@ -37,6 +37,8 @@ make() {
   case "$*" in
     "-s _libcxx-native _headers _protogen") ;;
     "-s _harfbuzz-native _unicode-native _print-text-includes")
+      # A library that is built first says so on stdout, as meson's ninja does.
+      [[ -z "${BUILD_NOISE:-}" ]] || printf '%s\n' "${BUILD_NOISE}"
       command make -s -C "${BATS_TEST_TMPDIR}" _print-text-includes
       ;;
     "-s _print-cxx-flags")
@@ -378,6 +380,26 @@ CODE
     grep -qx -e '.*libunibreak/src/src' "${BATS_TEST_TMPDIR}/args"
     grep -qx -e '.*sheenbidi/src/Headers' "${BATS_TEST_TMPDIR}/args"
   done
+}
+
+# Covers: toolkit-demo R7
+@test "the lint finds the native include folders when a library is rebuilt first and prints its progress" {
+  write_good
+  export BUILD_NOISE="ninja: Entering directory '/os/build/obj/freetype-native/build'"
+  # shellcheck disable=SC2329 # The gate's lint calls this.
+  dev_obj() {
+    case "$1" in
+      env) printf '%s\n' "${@:7}" >>"${BATS_TEST_TMPDIR}/args" ;;
+      *) "$@" ;;
+    esac
+  }
+
+  run cxx_lint "${good}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c -x -e '-isystem' "${BATS_TEST_TMPDIR}/args")" -eq 4 ]]
+  run grep -c 'ninja' "${BATS_TEST_TMPDIR}/args"
+  [[ "${output}" -eq 0 ]]
 }
 
 # A repository with the four C++ folders and a C header beside each kind.

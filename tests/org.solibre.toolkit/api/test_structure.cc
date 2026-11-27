@@ -4,11 +4,14 @@
 // API: the one content a scroll view holds, the rows a list builds and drops
 // only as the worker's wanted range says, the progress bar's boxes and
 // animation, and the image's sealed pixels, which a replay sends again.
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "../../support/check.h"
@@ -173,6 +176,45 @@ void TestARowCountBelowABuiltRowDropsTheRowsPastIt() {
   Expect(Is(rows.list.SetRowCount(-1), Error::kOutOfRange));
 }
 
+// Covers: toolkit-demo R51: the removes of the dropped rows and the new count
+// go in one transaction, the removes first.
+void TestTheDroppedRowsAreRemovedBeforeTheNewCountInOneTransaction() {
+  Harness harness;
+  List &list = ContentOf<List>(harness);
+  Expect(list.SetRowCount(1000).has_value());
+  list.SetRowBuilder([&list](std::uint32_t row) -> std::unique_ptr<Widget> {
+    // The turn that builds row 9 shrinks the list under the rows built.
+    if (row == 9) {
+      Expect(list.SetRowCount(3).has_value());
+    }
+    return std::make_unique<Label>("Row");
+  });
+
+  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 2}}),
+                      Messages({app::RowsWanted{1, 1, 9, 9}})}) == 1);
+
+  const auto &sent = harness.Platform().Sent();
+  std::size_t last_set = 0;
+  std::size_t first_remove = sent.size();
+  std::size_t commits_between = 0;
+  for (std::size_t i = 0; i < sent.size(); ++i) {
+    if (const auto *set = std::get_if<app::SetList>(&sent.at(i));
+        set != nullptr && set->rows == 3) {
+      last_set = i;
+    }
+  }
+  for (std::size_t i = 0; i < last_set; ++i) {
+    if (std::holds_alternative<app::NodeRemove>(sent.at(i))) {
+      first_remove = std::min(first_remove, i);
+    }
+  }
+  Expect(first_remove < last_set);
+  for (std::size_t i = first_remove; i < last_set; ++i) {
+    commits_between += std::holds_alternative<app::Commit>(sent.at(i)) ? 1 : 0;
+  }
+  Expect(commits_between == 0);
+}
+
 void TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone() {
   Harness harness;
   Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
@@ -275,6 +317,7 @@ int main() {
   TestRowsAreBuiltOnlyAsTheWorkerWantsThemEachInItsRowBox();
   TestAMovedRangeBuildsTheNewRowsAndDropsTheOldOnesOnly();
   TestARowCountBelowABuiltRowDropsTheRowsPastIt();
+  TestTheDroppedRowsAreRemovedBeforeTheNewCountInOneTransaction();
   TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone();
   TestABuilderThatBreaksARuleBuildsNoRow();
   TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated();

@@ -734,10 +734,11 @@ cxx_lint() {
   read -ra flags <<<"${flags_line}"
   # The display's text layer and renderer, the display core, the worker, and
   # the tests of them, read the native FreeType's, HarfBuzz's, libunibreak's
-  # and SheenBidi's headers.
+  # and SheenBidi's headers. A library that is built first prints its progress
+  # before the line of folders, which is the last.
   local text_line text_flags=()
   text_line="$(dev_obj make -s _harfbuzz-native _unicode-native \
-    _print-text-includes)" || return 1
+    _print-text-includes | tail -n 1)" || return 1
   read -ra text_flags <<<"${text_line}"
   local program group status=0
   for program in '' "${DISPLAY_CORE_DIR}" "${DEVICE_DIR}" "${PROCESS_DIR}" \

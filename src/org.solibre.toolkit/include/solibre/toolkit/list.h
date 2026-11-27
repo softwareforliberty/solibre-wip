@@ -32,8 +32,8 @@ class SOLIBRE_TOOLKIT_EXPORT List final : public Widget {
   /// Takes the list and its rows out of its window.
   ~List() override;
 
-  /// Sets how many rows the list has, 0 to 1,000,000. A count at or below a
-  /// row that is built is refused.
+  /// Sets how many rows the list has, 0 to 1,000,000. The rows held at or
+  /// past the new count are dropped first.
   [[nodiscard]] std::expected<void, Error> SetRowCount(int rows);
   /// Sets the height of every row, 1 to 1,024 units.
   [[nodiscard]] std::expected<void, Error> SetRowHeight(int height);

@@ -32,7 +32,7 @@ Every setter and `Add` gives `std::expected<T, Error>`. A call that gives an
 `kNotConnected`, `kAlreadyConnected`, `kTooManyChanges`, `kTooManyWindows`,
 `kWindowTooWide`, `kTooManyDevicePixels`, `kMinimumOutOfRange`,
 `kTooManyNodes`, `kTooDeep`, `kParentHoldsNothing`, `kControlUnderButton`,
-`kScrollHoldsOne`, `kRowOutOfRange`, `kRowHeld`, `kRowsBelowChild`,
+`kScrollHoldsOne`, `kRowOutOfRange`, `kRowHeld`,
 `kBeforeNotAChild`, `kBeforeUnderList`, `kMaximumBelowMinimum`,
 `kFieldTextTooLong`, `kTextTooLong`, `kWindowTextTooLong`, `kTooManyMotions`
 and the rest of `error.h`.
