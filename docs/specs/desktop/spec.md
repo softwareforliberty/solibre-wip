@@ -1,0 +1,902 @@
+# Spec: desktop
+
+## Summary
+
+The GUI gains Solibre's desktop, the first of three desktop MVP tasks (6
+`desktop`, 7 `text-editor`, 8 `terminal`). It is application-centric, like
+macOS: an app is one process with one event loop for all its windows,
+known by its manifest; it runs once, keeps running after its last window
+closes, and quits as a whole. `org.solibre.desktop`, a privileged client,
+draws a global menu bar for the focused app and a dock of every app, with
+a blue background behind each running app and a green one behind the
+focused app. Each app declares its menus to its scene worker, and the
+desktop draws them from that declaration, so a hung app's menus still open
+and its Quit force quits it. The core starts any app bundle through the
+process helper, and the startup file starts the desktop. One built-in user
+with no login gets filesystem-hierarchy's `/users/<name>/` folders, which
+"Files", a simple Finder-like browser, shows. The demo stays as its own
+dock app, "Toolkit Demo". gui.md changes first (R1). The users are app
+authors, through the toolkit, the next two desktop tasks, and the
+developer through `make run` and `make smoke-test`.
+
+## Scope
+
+**In scope:**
+
+- `docs/architecture/gui.md`, changed first (R1) and settled last (R2).
+- `src/org.solibre.display/`: the `app`, `worker` and `processes`
+  interfaces' version 3; the core's app finding, app identity, focused
+  app, desktop windows, menu relaying, shortcuts and `core/apps`; the
+  worker's menus and alpha surfaces; the process helper's bundle and
+  desktop starts; the startup file and the theme.
+- `src/org.solibre.toolkit/`: the stay-open default, menus, quit, reopen,
+  Settings, the scale, alpha images and the desktop's calls.
+- New bundles `src/org.solibre.desktop/` and `src/org.solibre.files/`;
+  `src/org.solibre.demo/` renamed in its manifest and given an icon.
+- `src/org.solibre.init/`: the built-in user's folders and the `desktop`
+  identity's sweep; `config/identities.kdl`.
+- Icon SVGs and their build-time rasterising; the dev image's rasteriser.
+- Component docs, `docs/README.md`, the Makefile, `scripts/check`,
+  `scripts/audit`, the smoke test, tests, references and fuzz seeds, the
+  README, and the edits to earlier specs that R67 names.
+
+**Out of scope** (each goes on gui.md's Deferred list, R2):
+
+- Graphical notifications; SVG drawn at run time; the live theme switch.
+- Logins, accounts, more than one user, and the user's `library`,
+  `applications` and `components` folders; installing apps.
+- Minimising and hiding apps, Force Quit and Settings windows of the
+  system, a clock and status items in the menu bar, keyboard navigation of
+  menus, submenus, checked items, and dragging from a title into a menu.
+- Arranging, pinning or removing tiles, names shown on hover, launch
+  animations, and a translucent or rounded dock.
+- In Files: opening files (task 7), dates, live updates, going above the
+  home folder, copying, moving, renaming, deleting, and icon and column
+  views.
+- Text Editor and multi-line editing (task 7); Terminal (task 8).
+
+## Definitions
+
+- **gui.md, display-core, scene-workers, seat-helper-split, gui-toolchain,
+  filesystem-hierarchy, process-identities, console-shell, config-server,
+  toolkit-demo:** as toolkit-demo defines them; "toolkit-demo R57" is its
+  R57.
+- **Core, worker, test client, process helper, app socket, app connection,
+  core channel, window, content box, frame, unresponsive, not responding,
+  protocol error, scale, logical unit, variant, screen match, offline
+  match, the card, the record (`core/windows`), started process, toolkit,
+  boot 1, boot 2:** as those specs define them.
+- **App, app id, bundle, manifest, found app, focused app, desktop,
+  desktop window, menu bar, dock, tile, System menu, app menu, further
+  menus, item, shortcut, quit, force quit, reopen, built-in user, home
+  folder:** as `GLOSSARY.md` defines them, with these specifics:
+  - an app is **running** from the helper's `ok` for its start until the
+    helper's `ended` for that pid;
+  - the **focused app** is set by R15 and R16;
+  - **Files** is the app `org.solibre.files`; **the demo**,
+    `org.solibre.demo`; **the desktop**, the program of R31.
+- **Unidentified connection:** an app connection the core took on the app
+  socket rather than made for a start (R7), such as the test client's.
+- **Dock order:** Files first, then the other found apps by name, comparing
+  code points after lowering ASCII letters, then by app id.
+- **Super:** either Super key, Linux's `KEY_LEFTMETA` and `KEY_RIGHTMETA`
+  (xkb's `Super_L` and `Super_R`, on Mod4): the Command key of a Mac
+  keyboard, and the Windows key of a PC's (source:
+  research/command-key.md). **Super+K** is key K pressed while Super is
+  held, and **Super+Shift+K** while Shift is too.
+
+## Requirements
+
+### Documents first
+
+- **R1:** The task's first commit changes only gui.md, before any other
+  change of the task:
+  - a section `## Desktop`, after `## Input and output`, says the desktop
+    is application-centric, like macOS: an app is one process with one
+    event loop for all its windows, the toolkit not thread-safe though an
+    app may run threads for background work; quitting an app closes all
+    its windows; its last window closing leaves it running, in the dock
+    and the menu bar, until it quits; a global menu bar shows the focused
+    app's menus, which the app declares and which are drawn without it, so
+    they open while it hangs; a dock shows every app; desktop shortcuts
+    use Super, leaving Ctrl to apps; icons are SVG files
+    rasterised on the host at build time at 1× and 2× and shown through
+    surface nodes;
+  - Task sequence gains rows 6 `desktop` (large: this spec's Summary), 7
+    `text-editor` (Text Editor, multi-line editing in the worker, a File
+    menu, opening a text file from Files) and 8 `terminal` (Terminal, a
+    pseudo-terminal, a minimal escape-code parser, a monospace grid, the
+    shell's identity), and the line under its heading notes that 6 started
+    before 5 merged;
+  - a section `## Deferred`, after `## Open items`, lists graphical
+    notifications; SVG drawn at run time, by lunasvg with plutovg or by
+    ThorVG, each to be checked against the `-fno-exceptions -fno-rtti`
+    runtime; and the live theme switch, which leaves M1's list.
+- **R2:** At the end of the task, gui.md also says: the Layers row of the
+  desktop names the menu bar and dock, one client with extra rights; App
+  lifecycle says the core finds the apps, starts them through the process
+  helper and knows each by its manifest (R5 to R9); Isolation names the
+  `desktop` identity (R11), and its line "there's no login and no home
+  folder" says instead that there is one built-in user, `user`, with no
+  login and a home folder owned by `app` (R3); Open items' runtime folder
+  line puts the core's `apps` file in `core/` beside `windows` (R21);
+  Isolation's "Sandboxed workers" line says the desktop's worker is the one
+  exception to "no other app's data": it holds only the found apps, their
+  states and window counts, the focused app's menus and Settings state,
+  and `dismiss`, nothing more; it stays sandboxed, and the core validates
+  everything it sends; and Deferred also lists every item of Out of scope
+  above but tasks 7 and 8.
+
+### The built-in user
+
+- **R3:** At each boot, unless the command line has `poweroff`, before the
+  display's helpers first start, init makes the folders of
+  [Built-in user](#built-in-user) match that table: it creates each that
+  is missing and gives each its owner, group and mode, following no
+  symlink and leaving their contents as they are. A failure, a path that
+  isn't a folder (`ENOTDIR`) included, prints
+  `init: cannot make <path> for the user: <strerror>`, and init carries
+  on.
+- **R4:** The folders are on the main partition, so what an app writes in
+  them is kept across boots until `make build` replaces
+  `build/solibre.img` (filesystem-hierarchy R20).
+
+### Apps and their identity
+
+- **R5:** An app bundle's `manifest.kdl` holds one node, as
+  [Manifest](#manifest) says. The gate checks every shipped manifest by
+  those rules, and that its `entry` and icon files are in the bundle.
+- **R6:** At its start, the core reads `/system/current/applications/`,
+  then `/applications/`, each one's entries in byte order of their names,
+  following no symlink. An entry whose name doesn't end in `.app` is
+  skipped, printing nothing. One that does but is not a folder, a symlink
+  included, prints `display-core: <path>: not a bundle folder`, and one
+  whose name is over 128 bytes `display-core: <path>: name too long`; each
+  is skipped. A bundle folder whose `manifest.kdl` can't be read, is over
+  4 KiB or breaks [Manifest](#manifest)'s rules prints
+  `display-core: <manifest path>: <problem>` and is skipped. Of two with
+  one id, the `/applications/` one is kept, or within one folder the first
+  read, and the other prints
+  `display-core: <manifest path>: duplicate app id`; past 16, those last
+  in dock order print `display-core: <manifest path>: too many apps`. The
+  apps kept are the **found apps**, fixed until the core restarts.
+- **R7:** The core starts an app only through `start-bundle`
+  ([Process interface](#process-interface)), handing it an app connection
+  the core made, so each connection made for a start is that app's.
+  The started process holds it as fd 3, and the toolkit's `Connect` uses
+  fd 3 when it is a connected `SOCK_SEQPACKET` socket, else connects to
+  the app socket. A connection the core makes for a found app counts in
+  scene-workers R17's 16; the desktop's connection, worker and process
+  are apart from scene-workers' 16s, as [Limits](#limits) says.
+- **R8:** An unidentified connection keeps scene-workers' and
+  toolkit-demo's behaviour, and has no app, so no app menu and no tile.
+- **R9:** A found app runs at most once: activating it (R17) while it runs
+  starts nothing.
+
+### Starting apps
+
+- **R10:** For `start-bundle`, the process helper starts
+  `<root>/<folder>/<entry>` as `app` (a started process) with no argument
+  and the request's descriptor as fd 3, opening each path segment beneath
+  the root with no symlink followed. `root` `edition` is
+  `/system/current/applications`, `machine` `/applications`. A `folder`
+  that doesn't end in `.app`, or a `folder` or `entry` that is `.` or `..`
+  or holds `/`, gives `EINVAL`; a symlink segment `ELOOP`; an entry that
+  isn't a regular file `EACCES`; a missing one `ENOENT`; each closing the
+  descriptor. Its replies, limits and `ended` are `start-app`'s
+  (scene-workers R10). The helper reads no manifest.
+- **R11:** For `start-desktop`, the helper starts
+  `/system/current/services/org.solibre.desktop/desktop` as the new
+  identity `desktop` ([Identities](#identities)) with the request's
+  descriptor as fd 3, replying as R10 does; a second while one runs gives
+  `EBUSY`. The helper's and init's sweeps (scene-workers R13, R52, R53)
+  also end `desktop`'s processes. In each `claim` (seat-helper-split R10,
+  R19) the core lists the desktop's pid, while it runs, under `desktop`,
+  which the helper claims with `desktop`'s uid, and each running found
+  app's under `apps`.
+- **R12:** `start-test-client` starts the test client as `start-app` did.
+  The helper starts no other program: the demo's fixed path goes.
+- **R13:** A start that fails prints
+  `display-core: cannot start <app id>: <strerror>`, or
+  `display-core: cannot start the desktop: <strerror>`, and the app isn't
+  running. Activating a found app (R17) while the core holds 16 app
+  connections (R7) starts nothing and fails so, with `EMFILE`'s
+  `<strerror>`.
+
+### Focus and the app model
+
+- **R14:** A window's app is the found app whose start made its
+  connection; the desktop's windows and an unidentified connection's have
+  none.
+- **R15:** A window getting keyboard focus, by a press (scene-workers R39),
+  by being shown (scene-workers R34) or by R16, R17 or R72, makes its app
+  the focused app, an unidentified connection's window making it none. One
+  of the desktop's windows getting it, an About window or an open menu,
+  leaves the focused app as it was, and so does a press over no window.
+- **R16:** The focused app stays the last R15 or R17 set, its last window
+  closing included, until it stops running. Then the topmost window whose
+  app is running is focused, as R15 says; with none, the focused app
+  becomes none and keyboard focus stays where it is.
+- **R17:** **Activating** a found app (a click on its tile, or a startup
+  `app` node):
+  - with no start pending (from `start-bundle` until the helper's reply)
+    and not running, starts it, and it becomes the focused app once its
+    first window is shown (R15);
+  - with its start pending, or running with no window shown yet, does
+    nothing;
+  - running with windows, raises all its windows above every other app's,
+    keeping their order, and focuses its topmost;
+  - running with none, having shown one, leaves no window focused, makes
+    it the focused app and sends it `reopen`.
+- **R72:** When the focused window goes, keyboard focus moves to the
+  focused app's topmost remaining window, else to no window; an open
+  menu's closing returns it as R26 says instead.
+- **R18:** A window closed by its close button or Super+W (R29) goes as
+  scene-workers R40 and R41 say, but R41's kill when a removal leaves a
+  worker with no window applies only to an unidentified connection's
+  worker: a found app's or the desktop's worker and connection stay, and
+  the app keeps running, whatever windows remain.
+- **R19:** **Quitting** a running app sends it `quit`, with no timeout.
+  Quitting one that is not responding, or whose connection has ended,
+  **force quits** it: the helper sends it `SIGKILL`, and the core removes
+  its windows at once and ends their worker.
+- **R20:** When an app stops running, its tile loses its background; its
+  windows that are still there stay, unresponsive, until closed
+  (scene-workers R31), unless R19 removed them.
+- **R21:** The core keeps `core/apps` as [Apps record](#apps-record) says.
+
+### Menus
+
+- **R22:** An app declares its further menus with `set-menu` and
+  `remove-menu`, and whether it handles Settings with `set-app`
+  ([App interface](#app-interface)), each taking effect at the next
+  `commit`. Its worker keeps them and the core relays them to the desktop,
+  so they need no answer from the app. One that breaks
+  [Limits](#limits) is a protocol error.
+- **R23:** The menu bar shows, left to right, the System menu's title,
+  then, with a focused app, the app menu's title (its name) and its
+  further menus' titles in order, as [Menu bar](#menu-bar) draws them.
+- **R24:** The System menu, titled `Solibre`, holds one item,
+  `About Solibre`, which shows that [About window](#about-windows).
+- **R25:** The app menu holds `About <name>`, a separator, `Settings…`
+  (Super+,), a separator, and `Quit <name>` (Super+Q), which reads
+  `Force Quit <name>` while the app is not responding. About shows the
+  app's [About window](#about-windows), needing nothing from the app;
+  Settings, enabled only while the app's `set-app` says it handles
+  Settings, sends it `settings`; Quit quits it (R19).
+- **R26:** A left click on a menu title opens that menu below it, as
+  [Menus](#menus) draws it, closing any other, and a click on the open
+  menu's title closes it. While one is open, the pointer moving onto
+  another title opens that one instead. Escape, a press anywhere but on
+  the open menu or a title (which goes nowhere else), or a change of the
+  focused app closes it, and keyboard focus returns to the window that had
+  it, or moves as R72 says when that window has gone.
+- **R27:** A left click on an enabled item closes its menu and picks it: an
+  app's own item sends that app `picked` with its id; the System menu's
+  and app menu's act as R24 and R25 say. A click on a disabled item or a
+  separator does nothing.
+- **R28:** A menu of an app that is not responding, paused (`SIGSTOP`) or
+  gone still
+  opens, and its items still pick: About and Quit act at once, and a
+  `picked` or `settings` waits for the app.
+- **R29:** The core takes each of these key presses, with its repeats and
+  release, before the focused window would get it, so they act on an app
+  that is not responding: Super+Q, quitting the focused app; Super+W,
+  closing the focused window as its close button does; and, while
+  enabled, Super+, (the focused app's Settings) and each shortcut of the
+  focused app's items, picking it. With no focused app, Super+Q and
+  Super+, and with no focused window Super+W, go on as any other key
+  does, as does a shortcut whose item is disabled and Super alone. A
+  shortcut matches only with exactly its modifiers held: Super for
+  Super+K, Super and Shift for Super+Shift+K, and none with Ctrl or Alt
+  held too. A taken press acts once; its repeats and release do nothing.
+  While a menu is open, a taken press first closes it as Escape does
+  (R26), then acts on the focused app and the window that had focus.
+  Ctrl combinations are never taken, so Ctrl stays the apps'
+  (toolkit-demo's field keys; Terminal's shell in task 8).
+- **R30:** No app's key reaches its window while a menu is open (R26).
+
+### The desktop
+
+- **R31:** The desktop is the program `desktop` in the service bundle
+  `/system/current/services/org.solibre.desktop/`, built from
+  `src/org.solibre.desktop/` with gui-toolchain's flags, linking the
+  toolkit, and meeting gui-toolchain R40. It uses only the toolkit's
+  public API, its `Desktop` calls included (R51).
+- **R32:** The [Startup file](#startup-file) takes `desktop`, for which the
+  core starts the desktop through `start-desktop`, in file order as
+  scene-workers R20 says; the shipped `startup.kdl` holds only `desktop`.
+- **R33:** When the desktop's connection ends, the core removes all the
+  desktop's windows at once, About windows included, ends their worker,
+  and has the helper send the desktop `SIGKILL` if it still runs. When the
+  desktop ends, a failed `start-desktop` (R13) included, the core starts it
+  again after 1 second;
+  a fourth end within 60 seconds of the first of three prints
+  `display-core: the desktop keeps failing`, and it isn't started again
+  until the core restarts. Apps and their windows go on meanwhile, and a
+  new desktop is sent the current apps, focus and menus.
+- **R34:** Only the desktop's connection may create desktop windows or send
+  the desktop's messages ([App interface](#app-interface)); another's is a
+  protocol error. The desktop is sent the found apps, each one's state and
+  window count, the focused app with its menus and Settings state, and the
+  screen's size and scale, each as it changes, and nothing else of other
+  apps. In the desktop's `activate`, `quit-app`, `open-settings` and
+  `pick`, an `app` past the found apps is a protocol error; the core
+  ignores `quit-app` or `open-settings` for an app that isn't running,
+  `open-settings` for one whose `set-app` doesn't handle Settings, and a
+  `pick` for an app that isn't the focused one or of an item that is
+  disabled, a separator or not one of that app's.
+- **R35:** A **desktop window** (`create-window` `kind` `bar`, `dock` or
+  `menu`) has no decorations, isn't moved, resized, raised or focused by
+  the pointer, and is drawn above every other window, `menu` above the
+  rest, at the place the desktop gives, kept on screen. A press on it goes
+  to its worker and changes neither the focused window nor the focused
+  app; an open menu takes keyboard focus (R26). Desktop windows aren't in
+  the record.
+- **R36:** The menu bar and the dock are drawn as [Menu bar](#menu-bar) and
+  [Dock](#dock) say, in both variants, at every scale. display-core's card
+  stays the background behind every window, its button still switching
+  light and dark.
+- **R37:** The dock shows a tile for each found app, in dock order, with
+  the icon its manifest names, or the desktop's own `app` icon when it
+  names none or the files can't be read. A tile's background is
+  `dock.active` while its app is the focused app, `dock.running` while it
+  runs unfocused, and none otherwise.
+- **R38:** A left click on a tile activates its app (R17).
+- **R39:** [About windows](#about-windows) are the desktop's ordinary
+  windows, at most one open: picking its About again raises and focuses
+  it, and picking another About closes it and opens that one. Its close
+  button closes it, and it stays open when its app stops running.
+
+### Screen edges and windows
+
+- **R40:** The menu bar's band, the top 28 units, is reserved: no window's
+  frame is placed, moved (scene-workers R40) or resized (toolkit-demo R47)
+  above its bottom edge. The dock isn't reserved: windows may be moved
+  behind it, but [Placement](#placement) keeps new windows clear of it.
+
+### Surfaces, scale and icons
+
+- **R41:** A `surface` with `alpha` true holds premultiplied ARGB8888
+  pixels, drawn over what lies below it by source-over blending; with
+  `alpha` false, XRGB8888 as before.
+- **R42:** The worker sends its app `environment` after the matching
+  `join` and whenever the scale or screen size changes. Every icon (tiles,
+  About windows, Files' rows) is drawn from its 1× raster at scale 1 and
+  its 2× raster at any other, so at scales 1 and 2 each icon pixel is one
+  device pixel.
+- **R43:** Each icon is an SVG file in its bundle's source folder, which
+  the build rasterises on the host into its two [Icon files](#icon-files):
+  `rsvg-convert --width <n> --height <n>` renders a PNG of exactly n × n
+  pixels, and the package `tools.icongen`, run as
+  `python -m tools.icongen` under the Python gates and using only
+  Python's standard library, turns it into the PAM. It takes 8-bit RGBA
+  (PNG colour type 6, straight alpha) as it is, and gives 8-bit RGB
+  (colour type 2), which `rsvg-convert` writes for a fully opaque image,
+  alpha 255 (source: research/rsvg-convert.md). Any other PNG fails the
+  step with `icongen: <png path>: unsupported PNG`. A no-change build runs no
+  rasterising; editing an SVG rerasterises only it.
+- **R44:** The dev image gains `rsvg-convert` from Ubuntu 24.04's
+  `librsvg2-bin` (librsvg 2.58.0), pinned as its other packages are
+  (source: research/rsvg-convert.md).
+- **R45:** The icons are original SVGs drawn for this task: the desktop's
+  `app`, Files' `files`, `folder` and `document`, and the demo's `demo`.
+  They hold no text, so their rasters don't depend on the host's fonts
+  (source: research/rsvg-convert.md).
+- **R71:** No check needs the build's icon rasters to be the same bytes on
+  every host, since `rsvg-convert`'s pixels may differ between amd64 and
+  arm64 (source: research/rsvg-convert.md): the reference cases that draw
+  an icon draw fixed test rasters kept with the tests; the smoke test's
+  screen matches take the shipped ones; and a build test checks each
+  shipped PAM's header and size only.
+
+### Toolkit
+
+- **R46:** `Run` returns the code `Quit` gives, or 1 when the connection
+  fails or ends; the last window closing no longer ends it (replacing
+  toolkit-demo R57).
+- **R47:** On `quit`, the toolkit calls the `Application`'s `OnQuit`; with no
+  handler, or when it returns true, it closes every window and `Run`
+  returns 0; when it returns false, nothing happens.
+- **R48:** On `reopen` it calls `OnReopen`, and on `settings` `OnSettings`;
+  with no handler, nothing happens. Setting `OnSettings` sends `set-app`
+  with `settings` true.
+- **R49:** An app's further menus are the toolkit's `Menu` and `MenuItem`
+  objects ([Toolkit API](#toolkit-api)), retained and changed only through
+  their calls, sent at the next commit (toolkit-demo R52); `picked` calls
+  its item's `OnPicked`. A call that would break [Limits](#limits) returns
+  its error and changes nothing.
+- **R50:** On a new session (toolkit-demo R54), the toolkit also sends the
+  menus and `set-app` again, in that transaction.
+- **R51:** `Application::Scale` and `OnEnvironment` give the latest
+  `environment`; `Image::SetPixels` takes an alpha mode, sending
+  premultiplied pixels with `alpha` true. The `Desktop` calls work only on
+  the desktop's connection, giving `Error::kNotDesktop` elsewhere.
+
+### Files
+
+- **R52:** Files is the program `files` in the built-in app bundle
+  `/system/current/applications/files.app/`, built from
+  `src/org.solibre.files/`, linking the toolkit, using only its public API
+  and meeting gui-toolchain R40. Its manifest is
+  `app id="org.solibre.files" name="Files" entry="files" icon="files"`.
+- **R53:** At its start, and on `reopen`, Files opens a
+  [Files window](#files-window) on the home folder. Its `File` menu's
+  items are `New Window` (Super+N), then `Close Window`. New Window opens
+  another, up to 8, being disabled at 8, and Close Window, disabled while
+  Files has no window, closes the Files window that last had keyboard
+  focus. Each window keeps its own folder and history. Files doesn't
+  handle Settings.
+- **R54:** Files lists a folder's entries as [Files window](#files-window)
+  says, and shows only the home folder and folders below it.
+- **R55:** A click on a row selects it; a second click on it within 500 ms,
+  or Enter, opens a selected folder in that window, adding it to the
+  window's history; Up and Down move the selection one row, Down with none
+  selecting the first row and Up the last, each doing nothing at its end.
+  A click on a sidebar place shows it, adding it to the history. A folder
+  or place added to the history goes after the shown one, dropping every
+  later one. Back and Forward move through the history, each disabled at
+  its end. Opening a document does nothing
+  in this task.
+- **R56:** In place of the list, a folder that can't be read shows
+  `This folder can't be opened: <strerror>`, and an empty one
+  `This folder is empty`.
+
+### Toolkit Demo
+
+- **R57:** The demo's manifest is
+  `app id="org.solibre.demo" name="Toolkit Demo" entry="demo" icon="demo"`,
+  and its window is titled `Toolkit Demo`.
+- **R58:** Closing the demo's window no longer exits it (changing
+  toolkit-demo R58); on `reopen` it opens its window again in its initial
+  state. It has no further menus and doesn't handle Settings.
+
+### Theme
+
+- **R59:** The shipped theme gains [Theme additions](#theme-additions);
+  display-core's and scene-workers' theme rules hold with them.
+
+### Build, docs and documents
+
+- **R60:** The edition image gains exactly the entries in
+  [Edition layout](#edition-layout); `tests/build/edition_image.bats`
+  checks them.
+- **R61:** A no-change build runs no step of the desktop, Files or the
+  icons; editing a toolkit source relinks only what links it.
+- **R62:** `make run` ends showing the desktop over the card, its menu bar
+  and dock working under the host's mouse and keyboard, with Files and
+  Toolkit Demo launching from their tiles and every behaviour of R14 to
+  R58 and R72 working, the Super shortcuts within QEMU's grab (Assumptions).
+- **R63:** The README says `make run` shows the desktop and how to launch
+  the apps; that on a Mac, Command is Super, and reaches Solibre only once
+  the pointer is in QEMU's window or has clicked in it, Cmd+Q otherwise
+  asking to quit QEMU; and its layout section names
+  `src/org.solibre.desktop/` and `src/org.solibre.files/`.
+- **R64:** `src/org.solibre.desktop/docs/` and `src/org.solibre.files/docs/`
+  each hold `README.md`, `tutorial.md`, `how-to.md`, `reference.md` and
+  `explanation.md`, as [Component docs](#component-docs) says; the
+  toolkit's, the demo's and the display bundle's pages cover this task's
+  changes; and `docs/README.md` links the new pages and this spec's folder,
+  as config-server R78 says.
+- **R65:** The toolkit's `Doxyfile` covers its new public headers by
+  toolkit-demo R76's rules.
+- **R66:** gui.md's other sections hold: no Wayland or X11 path, no
+  exceptions, and no new library in the core or the helpers.
+- **R67:** Each earlier spec requirement or section this task changes gains
+  a `Now: desktop R<n>` line and a change log row naming this spec's
+  requirement:
+  - toolkit-demo R4, R5, R6, R8, R9, R54, R57, R58, R63, R64, R65, R71,
+    Demo window, Process interface, App interface, Worker interface,
+    Toolkit API, Accessibility roles, Theme additions, Messages, Edition
+    layout and Smoke test, and its Assumptions' line that shortcuts use
+    Ctrl as QEMU's keyboard has no Command key, which becomes: Ctrl is the
+    field keys', Command reaching the guest as Super within QEMU's grab,
+    and desktop shortcuts use Super (R29);
+  - scene-workers R10, R13, R15, R17, R20, R34, R39, R40, R41, R43, R52,
+    R53, R66, Scene nodes, Startup file, Placement, Window record, Limits
+    and Smoke test;
+  - seat-helper-split R9, R10, R11, R14, R19, R24, Interfaces and messages
+    and Runtime folder;
+  - display-core R40, R43, Theme file and Smoke test; process-identities'
+    Identities;
+  - and each other the design finds.
+
+### Testing
+
+- **R68:** Native tests cover the manifest rules and app finding (R5, R6),
+  the helper's starts and their errors (R10 to R12) as scene-workers R64
+  tests the helper, the focus and app model (R14 to R21, R72), menus and
+  shortcuts (R22 to R30), desktop windows and rights (R34, R35, R40), alpha
+  surfaces (R41), the toolkit's additions (R46 to R51) against a fake
+  worker, the desktop's and Files' state against fakes, init's R3
+  against its fakes, and R43's script against fixed PNGs of colour types
+  6 and 2 and one it rejects.
+- **R69:** The gate runs [Reference cases](#reference-cases) natively;
+  `make update-references` rewrites them and
+  `tests/smoke/references/desktop-boxes.txt`.
+- **R70:** Both boots start the desktop, so every full-screen reference of
+  both is retaken with the menu bar and dock, and they run
+  [Smoke test](#smoke-test)'s rows.
+
+## Interfaces
+
+### Built-in user
+
+The user's name is `user`. Paths below `/users/user/`:
+
+| Path | Owner:group | Mode |
+| --- | --- | --- |
+| `.`, the home folder | `app:app` | 0700 |
+| `desktop`, `documents`, `downloads`, `music`, `pictures`, `videos` | `app:app` | 0700 |
+
+### Identities
+
+`config/identities.kdl` gains `identity "desktop" uid=105 gid=105`.
+
+### Manifest
+
+KDL v2: one node `app`, with no argument or child, and these properties:
+
+| Property | Rule |
+| --- | --- |
+| `id` | required; the bundle id rule |
+| `name` | required; 1 to 64 bytes, no control character |
+| `entry` | required; 1 to 255 bytes, not `.` or `..`, no `/` |
+| `icon` | optional, as `entry`: the bundle's `icons/<icon>-1x.pam` and `icons/<icon>-2x.pam` |
+
+Problems: the read's `<strerror>`, `too large` (over 4 KiB), the KDL
+parser's message, `missing <property>`, `invalid <property>`,
+`unknown property <name>`, `malformed node`.
+
+### Icon files
+
+PAM (netpbm `P7`) with `WIDTH`, `HEIGHT`, `DEPTH 4`, `MAXVAL 255` and
+`TUPLTYPE RGB_ALPHA`, then rows of straight (not premultiplied) RGBA. An
+app icon is 48 units, so 48 × 48 pixels at 1× and 96 × 96 at 2×; Files'
+`folder` and `document` are 16 units, 16 and 32 pixels. Another header,
+size or length makes the file unreadable (R37).
+
+### App interface
+
+`app`, version 3. Version 2's messages stay, with these changes:
+
+| Message | From | Fields |
+| --- | --- | --- |
+| `create-window` | app | version 2's, and `kind` (`normal`, `bar`, `dock`, `menu`); `x`, `y` (0 to 8192, used for the desktop kinds only) |
+| `set-surface` | app | version 2's, and `alpha` (R41) |
+| `set-menu` | app | `menu` (0 to 7, at most the app's count of further menus: replacing that menu, or adding one at the end; a higher one is a protocol error); `title` (1 to 64 bytes); `items`, at most 32, each `item` (0 for a separator, else 1 to 2³¹ − 1), `title` (at most 64 bytes, empty for a separator), `enabled` and `shortcut` (empty, or as [Limits](#limits) says) |
+| `remove-menu` | app | `menu`: removes it and every later one |
+| `set-app` | app | `settings` |
+| `environment` | worker | `scale` (in 1/256); `width`, `height` (the screen, in units); `desktop`, true on the desktop's connection |
+| `picked` | worker | `item` |
+| `settings`, `quit`, `reopen` | worker | none |
+
+The desktop's messages, which only its connection sends or gets (R34):
+
+| Message | From | Fields |
+| --- | --- | --- |
+| `found-app` | worker | `app` (its place in dock order, 0 to 15); `id`; `name`; `bundle` (its folder's path, at most 255 bytes); `icon` (empty for none); one for each found app |
+| `app-state` | worker | `app`; `state` (`stopped`; `starting`, from its start's request until its first window is shown; `running`; `not-responding`); `windows` (0 to 8) |
+| `focused-app` | worker | `app` (−1 for none); `settings` (R25) |
+| `focused-menu`, `focused-menus-end` | worker | the focused app's further menus, as `set-menu`'s fields, then their end |
+| `dismiss` | worker | none: a press outside the desktop's windows while a `menu` window is shown (R26) |
+| `activate`, `quit-app`, `open-settings` | desktop | `app` |
+| `pick` | desktop | `app`; `item` |
+
+The `worker` interface's version 3 carries these between the worker and
+the core, and each app's menus and `set-app` to the core; the design names
+its messages.
+
+### Process interface
+
+`processes`, version 3. Version 2's messages stay but `start-app`, which
+these replace, and `claim`, which gains a list:
+
+| Message | From | Fields |
+| --- | --- | --- |
+| `claim` | core | version 2's `workers` (now at most 17, [Limits](#limits)) and `apps`; `desktop`, at most 1 `process` (R11) |
+| `start-test-client` | core | `title`, 1 to 64 bytes |
+| `start-bundle` | core | `root` (`edition`, `machine`); `folder`, `entry` (1 to 255 bytes); one `fd` (R10) |
+| `start-desktop` | core | one `fd` (R11) |
+
+### Startup file
+
+At most 8 nodes: `desktop`, at most once; `test-client "<title>"` as
+before; and `app "<id>"`, at most once per id, which the core activates
+(R17). Anything else makes the file invalid (`invalid startup file`); an
+`app` naming no found app prints `display-core: <file>: unknown app <id>`
+and is skipped.
+
+### Apps record
+
+`core/apps`, a file `display:display` 0644 made by the core, a row of
+seat-helper-split's [Runtime folder](../seat-helper-split/spec.md#runtime-folder)
+table beside `core/windows`; replaced as the record is, within 1 second
+of a change, one line per running app in dock order:
+
+```text
+<app id> <pid> <state> <focused> <windows>
+```
+
+`state` is `starting` (no window shown yet), `running` or
+`not-responding`; `focused` is `0` or `1`.
+
+### Placement
+
+scene-workers' [Placement](../scene-workers/spec.md#placement) holds, a
+window also going back to (40, 72) when its frame would reach below the
+dock's top edge.
+
+### Menu bar
+
+A `bar` window at (0, 0), the screen's width by 28 units, fill
+`menubar.fill`, with a 1-unit line in `menubar.border` along its bottom.
+Each title is a button 28 high with `padding-left` and `padding-right`
+10, its text centred in `font.menu` and `menubar.text`, the app menu's in
+`font.menu.app`; the titles start 8 units from the left with no gap. The
+open menu's title has fill `menubar.title.fill.open`.
+
+### Menus
+
+A `menu` window with its left at its title's left and its top at 28, moved
+left to stay on screen, as wide as its widest title and shortcut plus 48
+units, at least 160. The root has fill `menu.fill`, a 1-unit border
+`menu.border` and padding 4. An item is a button 24 high, padding 12 at
+left and right, its title at the left in `menu.text` and its shortcut at
+the right in `menu.shortcut`, both `font.menu`; hovered, its fill is
+`menu.item.fill.hover` and its texts `menu.text.hover`; disabled,
+`menu.text.disabled`. A separator is 9 high, a 1-unit line in
+`menu.separator` across its middle, inset 8. Shortcuts read as `Super+Q`,
+`Super+Shift+N` and `Super+,`, Super being the key's name in Linux and xkb
+for both the Command and the Windows key.
+
+### Dock
+
+A `dock` window centred along the screen's bottom, 4 units above its edge,
+64 units high and `8 + 56n + 4(n − 1)` wide for `n` found apps, with fill
+`dock.fill`, a 1-unit border `dock.border`, square corners, padding
+4 and gap 4. Each tile is a button 56 × 56, radius 12, filled as R37 says,
+its icon 48 × 48 centred and its accessible label (`SetLabel`) the app's
+name. A tile with no
+background has fill `dock.tile.hover` while hovered and
+`dock.tile.pressed` while pressed.
+
+### About windows
+
+320 × 220, not resizable, titled `About Solibre` or `About <name>`, holding
+a column centred both ways, gap `card.gap`, fill `card.fill`:
+
+| Window | Content |
+| --- | --- |
+| About Solibre | `Solibre` in `font.title`, `text.title`; then `Edition <edition id>` and `Linux <release> <machine>`, from the kernel command line and `uname`, in `font.body`, `text.secondary` |
+| About an app | its icon, 48 × 48; its name in `font.title`, `text.title`; its id in `font.body`, `text.secondary` |
+
+### Files window
+
+Titled with the shown folder's display name: `Home` for the home folder;
+`Desktop`, `Documents`, `Downloads`, `Music`, `Pictures` and `Videos` for
+its six; else the folder's name. 720 × 480, minimum 480 × 320, resizable.
+A row of:
+
+- a sidebar 168 wide, fill `sidebar.fill`, padding 8: a column of the
+  seven places in that order, each a button 28 high with the `folder` icon
+  and its display name, the shown place's filled `sidebar.item.fill.selected`;
+- a column growing to the rest: a toolbar 40 high with `‹` (Back) and `›`
+  (Forward) buttons and the title in `font.body`, `text.title`; a header
+  row `Name`, `Kind`, `Size` in `text.secondary`; then the list.
+
+The list's rows are 28 high: the `folder` or `document` icon, the name
+(growing, one line with an ellipsis), the kind 96 wide and the size 88
+wide, aligned `end`. Names starting with `.` are left out. Folders come
+first, then the rest, each by name as dock order compares names. Kind and
+size are, for a folder, `Folder` and `—`; a regular file, `Document` and
+its size; a symlink, never followed, `Link` and `—`; anything else, `Other`
+and `—`. A size below 1,000 bytes reads `<n> bytes` (`1 byte`), else one
+decimal, rounded half up, of the first of KB, MB, GB and TB (powers of
+1,000) that keeps it below `1000.0`, or of TB: `1.5 KB`, and `1.0 MB` for
+999,999 bytes. At most 10,000
+entries are read; a folder with more ends with the row
+`More items not shown`. The selected row's fill is
+`list.row.fill.selected` and its texts `list.row.text.selected`.
+
+### Toolkit API
+
+Added to toolkit-demo's [Toolkit API](../toolkit-demo/spec.md#toolkit-api):
+
+| Class | Calls |
+| --- | --- |
+| `Application` | `OnQuit(→ bool)`, `OnReopen`, `OnSettings`; `AddMenu(title) → Menu`, `RemoveMenu`; `Scale()`, `OnEnvironment` |
+| `Menu` | `AddItem(title, shortcut) → MenuItem`, `AddSeparator`, `Remove`, `SetTitle` |
+| `MenuItem` | `SetTitle`, `SetEnabled`, `SetShortcut`, `OnPicked` |
+| `Image` | `SetPixels` gains an `Alpha` mode: `kOpaque`, `kStraight`, `kPremultiplied` |
+| `Desktop` (`solibre/toolkit/desktop.h`) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp` (the focused app, its Settings state and its further menus), `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `Pick`; making `bar`, `dock` and `menu` windows at a place |
+
+### Theme additions
+
+| Kind | New roles |
+| --- | --- |
+| Colour | `menubar.fill`, `menubar.border`, `menubar.text`, `menubar.title.fill.open`, `menu.fill`, `menu.border`, `menu.text`, `menu.shortcut`, `menu.text.hover`, `menu.text.disabled`, `menu.item.fill.hover`, `menu.separator`, `dock.fill`, `dock.border`, `dock.running` (`accent`, blue), `dock.active` (a new token `active`, green: `#2fa84f` light, `#3cc463` dark), `dock.tile.hover`, `dock.tile.pressed`, `sidebar.fill`, `sidebar.item.fill.selected`, `list.row.fill.selected`, `list.row.text.selected` |
+| Font | `font.menu` (a new token `menu`: Inter 13, weight 400), `font.menu.app` (a new `menu-bold`: Inter 13, weight 700) |
+
+Accessibility roles gain `menu-bar`, `menu`, `menu-item` and `toolbar`.
+
+### Limits
+
+| Limit | Value |
+| --- | --- |
+| An app's further menus | 8; 32 items each; titles of at most 64 bytes |
+| Item ids | unique among one app's menus, separators' 0 aside |
+| A shortcut | `Super+` or `Super+Shift+`, then `A` to `Z` or `0` to `9`; not `Super+Q` or `Super+W`; unique among one app's items |
+| Desktop windows | the desktop's only: one `bar`, one `dock`, at most 2 `menu` |
+| Found apps | 16 |
+| The desktop's connection, worker and process | one each, counted in none of scene-workers' 16s, so the core holds 16 app connections and the helper 16 workers and 16 apps besides them (R7) |
+| About windows | one open (R39) |
+
+### Messages
+
+| Program | Text | Then |
+| --- | --- | --- |
+| core | `display-core: <manifest path>: <problem>` | skips the bundle |
+| core | `display-core: cannot start <app id>: <strerror>`, `display-core: cannot start the desktop: <strerror>` | carries on |
+| core | `display-core: <file>: unknown app <id>` | skips the node |
+| core | `display-core: the desktop keeps failing` | R33 |
+| init | `init: cannot make <path> for the user: <strerror>` | carries on |
+
+### Edition layout
+
+Owned by uid and gid 0:
+
+```text
+applications/demo.app/icons/                     dir 0755
+applications/demo.app/icons/demo-1x.pam          file 0644
+applications/demo.app/icons/demo-2x.pam          file 0644
+applications/files.app/                          dir 0755
+applications/files.app/files                     file 0755
+applications/files.app/manifest.kdl              file 0644
+applications/files.app/icons/                    dir 0755
+applications/files.app/icons/<icon>-<1x|2x>.pam  file 0644, for files, folder and document
+services/org.solibre.desktop/                    dir 0755
+services/org.solibre.desktop/desktop             file 0755
+services/org.solibre.desktop/manifest.kdl        file 0644, a comment only, as display-core R50
+services/org.solibre.desktop/icons/              dir 0755
+services/org.solibre.desktop/icons/app-1x.pam    file 0644
+services/org.solibre.desktop/icons/app-2x.pam    file 0644
+```
+
+### Component docs
+
+The desktop's pages are for users and app authors: what the bar, menus
+and dock do, how an app's menus, Quit, reopen and Settings reach it, and
+why the desktop draws menus without the app. Files' are for its users:
+browsing, its windows, and what waits for task 7. Each `README.md` is as
+toolkit-demo's Component docs say.
+
+### Reference cases
+
+| Case | Draws |
+| --- | --- |
+| `menu bar` | 1280 × 200: the bar with the demo focused and its app menu open |
+| `menus` | 320 × 240: an app menu with Settings disabled, an item hovered and `Force Quit`; Files' `File` menu |
+| `dock` | 200 × 72: two tiles, one `dock.running`, one `dock.active`, at scales 1 and 2 |
+| `alpha surface` | 128 × 64: an alpha icon over two fills |
+| `about` | both About windows |
+| `files home`, `files empty`, `files error` | Files' window on a fake folder |
+| `desktop scale 2` | the bar, the dock and Files' window at scale 2; writes `desktop-boxes.txt`, each tile, bar title and menu item by name |
+
+### Smoke test
+
+Boot 1's startup file is `desktop`, `test-client "One"`,
+`test-client "Two"`; its rows pass as before, their references retaken,
+its `idle core` row holds for the desktop and its worker too, and it gains
+`desktop identity` (the desktop's status: `Uid` and `Gid` 105, no groups,
+capabilities 0, `NoNewPrivs` 1) and `user folders` (each path of
+[Built-in user](#built-in-user) with its owner, group and mode).
+
+Boot 2 runs the shipped startup file. `desktop shown` and `dock launch`
+come before `frame time at scale 2`; the demo's rows follow as before but
+for their references; `demo frozen` also, once marked, clicks the bar's
+`Toolkit Demo` title and passes on `frozen-menu` (the menu open with
+`Force Quit Toolkit Demo`) within 5 seconds, then sends Escape; and
+`demo killed` also passes only when `core/apps` loses the demo within 5
+seconds. The new rows, the first two as placed above and the rest after
+`demo killed`. A row's Super+K is QMP's `send-key` of qcode `meta_l`
+then K, which needs no grab (source: research/command-key.md).
+
+| Label | Sends | Passes when |
+| --- | --- | --- |
+| `desktop shown` | screendumps | `desktop-shown` (bar `Solibre`, both tiles bare) within 30 seconds; `core/apps` empty |
+| `dock launch` | a click on the demo's tile | `dock-launched` within 30 seconds; `core/apps` the demo `running`, focused, 1 window |
+| `demo relaunch` | a click on the demo's tile | its window within 30 seconds, its tile green |
+| `demo stays open` | a click on its close button | within 5 seconds its window gone, `core/apps` the demo `running`, focused, 0 windows, and `demo-no-windows` (tile green, bar `Toolkit Demo`) |
+| `demo reopen` | a click on its tile | its window back within 5 seconds |
+| `files launch` | a click on Files' tile | `files-home` (six folders) within 30 seconds; Files green, the demo blue |
+| `files browse` | a click on `Documents` in the sidebar; then on `‹` | `files-documents` (`This folder is empty`); then `files-home`; within 5 seconds each |
+| `files new window` | Super+N | `files-two` within 5 seconds; `core/apps` Files with 2 windows |
+| `focus by window` | a click in the demo's content, clear of its controls | `focus-demo` (the demo green, Files blue, bar `Toolkit Demo`) within 5 seconds |
+| `system about` | a click on `Solibre`; on `About Solibre`; on its close button | `system-menu`; `about-solibre`; it gone; within 5 seconds each |
+| `app about` | the same through `Toolkit Demo` and `About Toolkit Demo` | `app-menu`; `about-demo`; it gone |
+| `files quit` | a click on Files' tile; Super+Q | within 5 seconds both its windows gone, Files exited 0 and gone from `core/apps`, the demo focused, and `files-quit` (its tile bare) |
+| `hung quit` | `SIGSTOP` to the demo; a click on `Count`; once `not-responding`, a click on the bar's `Toolkit Demo`, then on `Force Quit Toolkit Demo` | within 5 seconds of the second click the demo ended by signal 9, its window gone, `core/apps` empty, and `hung-quit` (bar `Solibre`, tiles bare) |
+
+## Quality requirements
+
+- **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
+  or limit lowered, as toolkit-demo Q1 says, over the new and changed C++:
+  the desktop, Files, the toolkit and the display's changes.
+- **Q2:** The audit's harnesses cover version 3 of `app`, `worker` and
+  `processes`, by seat-helper-split Q2's rules; one more takes any bytes
+  of at most 4 KiB as a manifest (R5), and another any bytes of at most
+  40 KiB as an [icon file](#icon-files), since a machine install's bundles
+  supply them.
+- **Q3:** display-core Q3's and scene-workers Q3's limits hold in both
+  boots with the desktop on screen.
+- **Q4:** toolkit-demo Q4's frame budgets hold in boot 2.
+- **Q5:** `make smoke-test` still meets console-shell Q1.
+- **Q6:** Each helper still holds at most seat-helper-split Q3's 2,000
+  lines.
+- **Q7:** Every new or changed file passes its guide's linters; manifests,
+  SVGs and PAM files go on the scripts' `# No guide` lines.
+- **Q8:** With no input and no app changing, the desktop and its worker use
+  no CPU time over `idle core`'s 3 seconds.
+
+## Constraints
+
+- As toolkit-demo's Constraints say: C++23 on musl with `-fno-exceptions`,
+  `-fno-rtti` and `std::expected`; vendored code pristine; zero legacy
+  folders, with paths only from `config/paths.kdl`; incremental builds.
+- No SVG library or image decoder in the OS: the host rasterises icons.
+- The process helper's interface stays narrow: it reads no manifest (R10).
+- Written against the toolkit's public headers and the protocol schemas,
+  since toolkit-demo may still change in its review; this task rebases on
+  it at each phase boundary.
+
+## Assumptions
+
+- Files' 8 windows are scene-workers' 8 windows per app connection,
+  unchanged.
+- The desktop's program is a service, not an `.app`, so it is never a found
+  app; the test client stays a developer tool, off the dock.
+- About Solibre reads the edition id from the kernel command line's last
+  `solibre.edition=`, as init does (filesystem-hierarchy R22).
+- The desktop's restart rule (R33) follows scene-workers R47's for workers.
+- The task's menus that "the server draws" are met by the desktop drawing
+  the server's copy of each app's declaration (R22, R34), not by the app,
+  so they need nothing from the app and open while it hangs.
+- At a fractional scale an icon's 2× raster is scaled nearest neighbour,
+  as any surface is (R42).
+- Surfaces gain alpha (R41), since an icon over its tile's background needs
+  it; windows stay opaque. Not chosen: opaque square icons, which hide the
+  tile's background.
+- Every app learns the screen size and scale (R42), so any raw surface, not
+  only the desktop's icons, can be drawn for the scale.
+- The demo's window takes the app's new name as its title (R57), so the
+  record's title checks read `Toolkit Demo`.
+- Names compare by code point after lowering ASCII letters (dock order,
+  Files), as localised collation would need more than this task.
+- `core/apps` is a new file rather than a column of `core/windows`, so the
+  record's format and its readers don't change.
+- **QEMU's grab limits Super in `make run`.** In QEMU 11.1's cocoa window,
+  Command reaches the guest as Super only while the window holds QEMU's
+  grab, from the pointer entering the window while it is the key window,
+  or a click in it, until the pointer leaves or the window loses focus.
+  Ungrabbed, Cmd+Q opens QEMU's quit alert, and Cmd+W, Cmd+, and Cmd+N
+  reach neither QEMU nor Solibre; no QEMU option changes that (source:
+  research/command-key.md). The smoke test is unaffected (Smoke test).
+  Not chosen: Ctrl, which apps need.
+- **The desktop's worker sees other apps' data (user's decision).** The
+  task's "privileged client" overrides gui.md's "Sandboxed workers" rule
+  for the desktop's worker only, within the limits R2 writes into gui.md.
+  Not chosen: the core drawing the menus itself; each app's worker drawing
+  its own open menus.
+- The core's key events carry no modifier state yet (source:
+  research/command-key.md), so R29's Super and Shift come from the key
+  presses and releases the core reads.
+
+## Open questions
+
+None.
+
+## Change log
+
+| Date | Ids | Change | Why |
+| --- | --- | --- | --- |
