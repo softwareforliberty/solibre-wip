@@ -531,17 +531,9 @@ dev_obj() {
 }
 
 # Prints the folder, in the build objects volume, of the gate's test
-# programs. A linked worktree has a volume of its own, so its folder is
-# named the same in every one, and the coverage objects, which name their
-# folder, can come from the compiler cache another worktree filled (R10); the
-# main checkout's volume may be shared by clones, so its folder carries the
-# checkout's id (test-scaffolding R30).
+# programs, as scripts/gate-folder.sh names it for this checkout's suffix.
 gate_test_folder() {
-  if [[ -n "${CHECKOUT_SUFFIX}" ]]; then
-    printf 'build/obj/tests/gate\n'
-  else
-    printf 'build/obj/tests/gate-%s\n' "$(sh scripts/checkout-id.sh)"
-  fi
+  sh scripts/gate-folder.sh "${CHECKOUT_SUFFIX}"
 }
 
 # Builds and runs the unit tests in the offline objects container. The job

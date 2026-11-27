@@ -238,15 +238,10 @@ dev() {
 }
 
 # Prints the folder, in the build objects volume, of the gate's test programs,
-# as the container sees it and as scripts/check names it: the same in every
-# linked worktree, which has a volume of its own, and carrying the id of the
-# main checkout, whose volume clones may share (test-scaffolding R30).
+# as the container sees it, which scripts/gate-folder.sh names for this
+# checkout's suffix, as scripts/check does.
 gate_folder() {
-  if [[ -n "${CHECKOUT_SUFFIX}" ]]; then
-    printf '/os/build/obj/tests/gate\n'
-  else
-    printf '/os/build/obj/tests/gate-%s\n' "$(sh scripts/checkout-id.sh)"
-  fi
+  printf '/os/%s\n' "$(sh scripts/gate-folder.sh "${CHECKOUT_SUFFIX}")"
 }
 
 # Prints the processors a Mull container may use: four, or all the engine has

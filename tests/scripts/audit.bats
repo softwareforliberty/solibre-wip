@@ -13,7 +13,8 @@ setup() {
   work="$(mktemp -d)"
   mkdir -p "${work}/bin" "${work}/repo/scripts"
   cp "${BATS_TEST_DIRNAME}/../../scripts/checkout-id.sh" \
-    "${BATS_TEST_DIRNAME}/../../scripts/checkout-suffix.sh" "${work}/repo/scripts/"
+    "${BATS_TEST_DIRNAME}/../../scripts/checkout-suffix.sh" \
+    "${BATS_TEST_DIRNAME}/../../scripts/gate-folder.sh" "${work}/repo/scripts/"
   # A linked worktree, so every name carries the suffix.
   printf 'gitdir: elsewhere\n' >"${work}/repo/.git"
   suffix="$(sh "${work}/repo/scripts/checkout-suffix.sh" "${work}/repo")"
