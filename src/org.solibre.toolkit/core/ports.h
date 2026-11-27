@@ -95,7 +95,7 @@ class Transport {
                                   const SealedPixels *pixels) = 0;
   /// Why the last `Send` that gave false failed, in a line with no newline;
   /// empty before any has.
-  [[nodiscard]] virtual std::string Failure() const { return {}; }
+  [[nodiscard]] virtual std::string Failure() const = 0;
 };
 
 /// The steady clock.

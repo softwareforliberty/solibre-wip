@@ -7,8 +7,9 @@
  * also matches them. The library is therefore built with
  * -fvisibility=hidden, and every type of `detail`, and the Impl a public class
  * keeps, carries the hidden visibility attribute or is declared in a header
- * built hidden, so none is exported whatever this script says. The patterns
- * for `detail` below are the second line of defence.
+ * built hidden, so none is exported whatever this script says. The `detail`
+ * pattern below hides nothing, as `solibre::toolkit::*` matches those names
+ * first: it only says what is meant to stay hidden.
  */
 {
   global:

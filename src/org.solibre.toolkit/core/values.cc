@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <expected>
 #include <format>
-#include <limits>
 #include <string>
 #include <string_view>
 
@@ -28,41 +27,6 @@ using Result = std::expected<T, Error>;
 constexpr unsigned char kContinuationMask = 0xC0;
 constexpr unsigned char kContinuation = 0x80;
 
-struct Range {
-  int lowest;
-  int highest;
-};
-
-// The range of an interface field, as the generated `Bounds` give it.
-constexpr Range RangeOfField(app::Bounds bounds) {
-  return {static_cast<int>(bounds.min), static_cast<int>(bounds.max)};
-}
-
-Range RangeOf(Quantity quantity) {
-  switch (quantity) {
-    case Quantity::kCoordinate:
-      return RangeOfField(app::kItemX);
-    case Quantity::kFactor:
-      return RangeOfField(app::kItemGrow);
-    case Quantity::kOpacity:
-      // The opacity byte has no range but its type's.
-      return {0, std::numeric_limits<decltype(app::Item::opacity)>::max()};
-    case Quantity::kBorderWidth:
-      return RangeOfField(app::kContainerBorderWidth);
-    case Quantity::kMaxLines:
-      return RangeOfField(app::kSetTextMaxLines);
-    case Quantity::kMaxLength:
-      return RangeOfField(app::kSetFieldMaxLength);
-    case Quantity::kRowHeight:
-      return RangeOfField(app::kSetListRowHeight);
-    case Quantity::kRowCount:
-      return RangeOfField(app::kSetListRows);
-    case Quantity::kRepeat:
-      return RangeOfField(app::kAnimateRepeat);
-  }
-  return {0, 0};
-}
-
 // A number as the shortest text that reads back as it.
 std::string Written(double value) { return std::format("{}", value); }
 
@@ -70,19 +34,21 @@ std::string Written(int value) { return std::to_string(value); }
 
 }  // namespace
 
-Result<int> Checked(Quantity quantity, int value) {
-  const Range range = RangeOf(quantity);
-  if (value < range.lowest || value > range.highest) {
+Result<int> Checked(app::Bounds bounds, int value) {
+  if (value < bounds.min || value > bounds.max) {
     return std::unexpected(Error::kOutOfRange);
   }
   return value;
 }
 
-Result<std::int32_t> LengthWire(const Length &length) {
+Result<std::int32_t> LengthWire(const Length &length, app::Bounds field) {
   if (length.is_auto) {
     return -1;
   }
-  return Checked(Quantity::kCoordinate, length.units);
+  if (length.units < 0) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  return Checked(field, length.units);
 }
 
 Result<std::string> OffsetWire(Offset offset) {
@@ -127,7 +93,7 @@ Result<std::string> OpacityKeyframeWire(const Keyframe &keyframe) {
   if (keyframe.kind != Keyframe::Kind::kOpacity) {
     return std::unexpected(Error::kOutOfRange);
   }
-  const auto opacity = Checked(Quantity::kOpacity, keyframe.opacity);
+  const auto opacity = Checked(kOpacityBounds, keyframe.opacity);
   return opacity ? Result<std::string>(Written(*opacity))
                  : std::unexpected(opacity.error());
 }

@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <limits>
 #include <string>
 #include <string_view>
 
@@ -17,36 +18,22 @@
 
 namespace solibre::toolkit::detail {
 
-/// An integer the app interface takes, each with its own range.
-enum class Quantity : std::uint8_t {
-  /// A position or a size: 0 to 8,192 units.
-  kCoordinate,
-  /// A grow or shrink factor: 0 to 1,000.
-  kFactor,
-  /// An opacity: 0 to 255.
-  kOpacity,
-  /// A border's width: 0 to 64 units.
-  kBorderWidth,
-  /// A label's most lines: 0 (any number) to 1,000.
-  kMaxLines,
-  /// A field's most code points: 1 to 1,024.
-  kMaxLength,
-  /// A list's row height: 1 to 1,024 units.
-  kRowHeight,
-  /// A list's row count: 0 to 1,000,000.
-  kRowCount,
-  /// How often an animation repeats: 0 to 1,000.
-  kRepeat,
-};
+/// An opacity's range: the byte it is sent in, 0 to 255, which the interface
+/// gives no bounds of its own.
+inline constexpr display::protocol::app::Bounds kOpacityBounds{
+    0, std::numeric_limits<
+           decltype(display::protocol::app::Item::opacity)>::max()};
 
-/// `value` itself, or `Error::kOutOfRange` when it is outside the range of
-/// the `quantity`.
-[[nodiscard]] std::expected<int, Error> Checked(Quantity quantity, int value);
+/// `value` itself, or `Error::kOutOfRange` when it is outside the `bounds` of
+/// the field of the interface it is for, which the caller names, so that each
+/// field is kept to its own range.
+[[nodiscard]] std::expected<int, Error> Checked(
+    display::protocol::app::Bounds bounds, int value);
 
 /// A width, height or maximum as the interface takes it: -1 for `auto` (and,
-/// for a maximum, for none), else units from 0 to 8,192.
+/// for a maximum, for none), else units from 0 to the `field`'s greatest.
 [[nodiscard]] std::expected<std::int32_t, Error> LengthWire(
-    const Length &length);
+    const Length &length, display::protocol::app::Bounds field);
 
 /// An offset as a decimal in units, or as `<p>%`, in the offset's range.
 [[nodiscard]] std::expected<std::string, Error> OffsetWire(Offset offset);

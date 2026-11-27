@@ -40,7 +40,9 @@ enum class Error : std::uint8_t {
   kRowOutOfRange,
   /// A list row another child holds.
   kRowHeld,
-  /// A list's row count at or below a row a child holds.
+  /// A list's row count at or below a row a child holds. No public call gives
+  /// it (`List::SetRowCount` drops those rows first); it keeps its place for
+  /// the ABI.
   kRowsBelowChild,
   /// A `before` widget that is not a child of the parent.
   kBeforeNotAChild,

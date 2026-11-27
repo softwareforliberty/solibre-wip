@@ -55,8 +55,8 @@ Result Restyle(NodeState &node, const Properties &look) {
 }
 
 Result SetPosition(NodeState &node, int x, int y) {
-  const auto across = Checked(Quantity::kCoordinate, x);
-  const auto down = Checked(Quantity::kCoordinate, y);
+  const auto across = Checked(app::kItemX, x);
+  const auto down = Checked(app::kItemY, y);
   return With(node, Both(across, down),
               [](Properties &record, const std::pair<int, int> &place) {
                 record.item.x = place.first;
@@ -65,20 +65,20 @@ Result SetPosition(NodeState &node, int x, int y) {
 }
 
 Result SetWidth(NodeState &node, const Length &width) {
-  return With(node, LengthWire(width), [](Properties &record, std::int32_t v) {
-    record.item.width = v;
-  });
+  return With(
+      node, LengthWire(width, app::kItemWidth),
+      [](Properties &record, std::int32_t v) { record.item.width = v; });
 }
 
 Result SetHeight(NodeState &node, const Length &height) {
-  return With(node, LengthWire(height), [](Properties &record, std::int32_t v) {
-    record.item.height = v;
-  });
+  return With(
+      node, LengthWire(height, app::kItemHeight),
+      [](Properties &record, std::int32_t v) { record.item.height = v; });
 }
 
 Result SetMinSize(NodeState &node, Size size) {
-  const auto width = Checked(Quantity::kCoordinate, size.width);
-  const auto height = Checked(Quantity::kCoordinate, size.height);
+  const auto width = Checked(app::kItemMinWidth, size.width);
+  const auto height = Checked(app::kItemMinHeight, size.height);
   return With(node, Both(width, height),
               [](Properties &record, const std::pair<int, int> &sides) {
                 record.item.min_width = sides.first;
@@ -87,7 +87,9 @@ Result SetMinSize(NodeState &node, Size size) {
 }
 
 Result SetMaxSize(NodeState &node, const Length &width, const Length &height) {
-  return With(node, Both(LengthWire(width), LengthWire(height)),
+  return With(node,
+              Both(LengthWire(width, app::kItemMaxWidth),
+                   LengthWire(height, app::kItemMaxHeight)),
               [](Properties &record,
                  const std::pair<std::int32_t, std::int32_t> &sides) {
                 record.item.max_width = sides.first;
@@ -96,14 +98,14 @@ Result SetMaxSize(NodeState &node, const Length &width, const Length &height) {
 }
 
 Result SetGrow(NodeState &node, int grow) {
-  return With(node, Checked(Quantity::kFactor, grow),
+  return With(node, Checked(app::kItemGrow, grow),
               [](Properties &record, int v) {
                 record.item.grow = static_cast<std::uint16_t>(v);
               });
 }
 
 Result SetShrink(NodeState &node, int shrink) {
-  return With(node, Checked(Quantity::kFactor, shrink),
+  return With(node, Checked(app::kItemShrink, shrink),
               [](Properties &record, int v) {
                 record.item.shrink = static_cast<std::uint16_t>(v);
               });
@@ -115,7 +117,7 @@ Result SetAlignSelf(NodeState &node, AlignSelf align) {
 }
 
 Result SetOpacity(NodeState &node, int opacity) {
-  return With(node, Checked(Quantity::kOpacity, opacity),
+  return With(node, Checked(kOpacityBounds, opacity),
               [](Properties &record, int v) {
                 record.item.opacity = static_cast<std::uint8_t>(v);
               });
@@ -154,7 +156,7 @@ Result Animate(NodeState &node, Property property, const Animation &animation) {
   const auto values = Both(KeyframeWire(property, animation.from),
                            KeyframeWire(property, animation.to));
   const auto timing = Both(DurationWire(animation.duration),
-                           Checked(Quantity::kRepeat, animation.repeat));
+                           Checked(app::kAnimateRepeat, animation.repeat));
   const auto checked = Both(values, timing);
   if (!checked) {
     return std::unexpected(checked.error());
@@ -216,7 +218,7 @@ Result SetFill(NodeState &node, std::string_view colour) {
 
 Result SetBorder(NodeState &node, std::string_view colour, int width) {
   return With(
-      node, Both(NameWire(colour), Checked(Quantity::kBorderWidth, width)),
+      node, Both(NameWire(colour), Checked(app::kContainerBorderWidth, width)),
       [](Properties &record, const std::pair<std::string, int> &border) {
         record.container.border = border.first;
         record.container.border_width =
@@ -265,7 +267,7 @@ Result SetWrap(NodeState &node, Wrap wrap) {
 }
 
 Result SetMaxLines(NodeState &node, int lines) {
-  return With(node, Checked(Quantity::kMaxLines, lines),
+  return With(node, Checked(app::kSetTextMaxLines, lines),
               [](Properties &record, int v) {
                 record.max_lines = static_cast<std::uint16_t>(v);
               });
@@ -302,14 +304,14 @@ Result SetPlaceholder(NodeState &node, std::string text) {
 }
 
 Result SetMaxLength(NodeState &node, int length) {
-  return With(node, Checked(Quantity::kMaxLength, length),
+  return With(node, Checked(app::kSetFieldMaxLength, length),
               [](Properties &record, int v) {
                 record.max_length = static_cast<std::uint16_t>(v);
               });
 }
 
 Result SetRowCount(NodeState &node, int rows) {
-  return With(node, Checked(Quantity::kRowCount, rows),
+  return With(node, Checked(app::kSetListRows, rows),
               [](Properties &record, int v) {
                 record.rows = static_cast<std::uint32_t>(v);
               });
@@ -320,7 +322,7 @@ Result CheckRoom(const NodeState &node, std::size_t more) {
 }
 
 Result SetRowHeight(NodeState &node, int height) {
-  return With(node, Checked(Quantity::kRowHeight, height),
+  return With(node, Checked(app::kSetListRowHeight, height),
               [](Properties &record, int v) { record.row_height = v; });
 }
 

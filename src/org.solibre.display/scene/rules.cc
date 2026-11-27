@@ -73,6 +73,8 @@ std::string_view Describe(Rule rule) {
        "more than 256 transitions and animations in a window"},
       {Rule::kUnknownRole, "role is not an accessibility role"},
   }};
+  static_assert(kDescribed.size() == static_cast<std::size_t>(Rule::kCount),
+                "a rule of the scene has no description");
   const auto *const found =
       std::ranges::find(kDescribed, rule, &Described::rule);
   return found == kDescribed.end() ? std::string_view{} : found->text;

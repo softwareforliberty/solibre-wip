@@ -212,7 +212,11 @@ std::optional<int> ToolkitCore::Turn(const Received &received) {
   }
   RunPosted();
   RunTimers();
-  Flush();
+  // Nothing reaches a connection that has ended, and a send that failed there
+  // would give an orderly end the cause of its own (R57).
+  if (!received.ended) {
+    Flush();
+  }
   DestroyClosed();
   if (had_window_ && windows_.empty()) {
     Quit(0);

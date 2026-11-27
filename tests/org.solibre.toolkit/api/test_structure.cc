@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -169,39 +170,50 @@ void TestARowCountBelowABuiltRowDropsTheRowsPastIt() {
   Expect(Is(rows.list.SetRowCount(-1), Error::kOutOfRange));
 }
 
-// Covers: toolkit-demo R51: the removes of the dropped rows and the new count
-// go in one transaction, the removes first.
+// Covers: toolkit-demo R51: the removes of the rows `SetRowCount` drops and
+// the new count go in one transaction, the removes first.
 void TestTheDroppedRowsAreRemovedBeforeTheNewCountInOneTransaction() {
   Harness harness;
   List &list = ContentOf<List>(harness);
   Expect(list.SetRowCount(1000).has_value());
-  list.SetRowBuilder([&list](std::uint32_t row) -> std::unique_ptr<Widget> {
-    // The turn that builds row 9 shrinks the list under the rows built.
-    if (row == 9) {
-      Expect(list.SetRowCount(3).has_value());
-    }
+  list.SetRowBuilder([](std::uint32_t /*row*/) -> std::unique_ptr<Widget> {
     return std::make_unique<Label>("Row");
   });
+  // Rows 0 to 9 are built and sent in the second turn; the list shrinks to
+  // three rows two turns after the first, with the rows held.
+  harness.App().Post([&harness, &list] {
+    harness.App().Post([&harness, &list] {
+      harness.App().Post([&list] { Expect(list.SetRowCount(3).has_value()); });
+    });
+  });
 
-  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 2}}),
-                      Messages({app::RowsWanted{1, 1, 9, 9}})}) == 1);
+  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 9}}), Messages({})}) ==
+         1);
 
+  std::set<std::uint32_t> boxes_of_dropped_rows;
+  for (const auto &add : SentOf<app::NodeAdd>(harness.Platform())) {
+    if (add.parent == 1 && add.row >= 3) {
+      boxes_of_dropped_rows.insert(add.node);
+    }
+  }
+  Expect(boxes_of_dropped_rows.size() == 7);
+  std::set<std::uint32_t> removed;
   const auto &sent = harness.Platform().Sent();
-  std::size_t last_set = 0;
   std::size_t first_remove = sent.size();
-  std::size_t commits_between = 0;
+  std::size_t last_set = 0;
   for (std::size_t i = 0; i < sent.size(); ++i) {
+    if (const auto *remove = std::get_if<app::NodeRemove>(&sent.at(i))) {
+      removed.insert(remove->node);
+      first_remove = std::min(first_remove, i);
+    }
     if (const auto *set = std::get_if<app::SetList>(&sent.at(i));
         set != nullptr && set->rows == 3) {
       last_set = i;
     }
   }
-  for (std::size_t i = 0; i < last_set; ++i) {
-    if (std::holds_alternative<app::NodeRemove>(sent.at(i))) {
-      first_remove = std::min(first_remove, i);
-    }
-  }
+  Expect(removed == boxes_of_dropped_rows);
   Expect(first_remove < last_set);
+  std::size_t commits_between = 0;
   for (std::size_t i = first_remove; i < last_set; ++i) {
     commits_between += std::holds_alternative<app::Commit>(sent.at(i)) ? 1 : 0;
   }

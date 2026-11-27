@@ -128,6 +128,8 @@ void TestAHelloNoVersionAgreesWithEndsTheLoop() {
   const auto status = loop.core.Turn(Messages({app::Hello{9, 9}}));
 
   Expect(status == 1);
+  Expect(loop.core.Failure() ==
+         "the display's version is not one the toolkit speaks");
   Expect(loop.platform.Sent().empty());
 }
 
@@ -255,6 +257,27 @@ void TestQuitEndsTheLoopWithItsCodeAndTheFirstCodeWins() {
 
 void TestAnEndedConnectionEndsTheLoopWithOne() {
   Loop loop;
+  solibre::toolkit::detail::Received ended;
+  ended.ended = true;
+
+  Expect(loop.core.Turn(ended) == 1);
+  Expect(loop.core.Failure().empty());
+}
+
+// Covers: toolkit-demo R57: a connection that ends in order has no failure,
+// even when a callback of the turn changed a window: nothing is sent to the
+// ended connection, so no send fails and gives the end a cause.
+void TestAnOrderlyEndSendsNothingMoreAndLeavesNoFailure() {
+  Loop loop;
+  Win win(loop.core);
+  const auto box = MakeNode(Kind::kBox);
+  Expect(win.model.Root().Adopt(*box).has_value());
+  (void)loop.Connect();
+  loop.platform.ClearSent();
+  loop.platform.FailSends();
+  loop.core.Post([&] {
+    Expect(box->Edit([](Properties &p) { p.gap = "4"; }).has_value());
+  });
   solibre::toolkit::detail::Received ended;
   ended.ended = true;
 
@@ -624,6 +647,7 @@ int main() {
   TestNoWindowEverMadeDoesNotEndTheLoop();
   TestQuitEndsTheLoopWithItsCodeAndTheFirstCodeWins();
   TestAnEndedConnectionEndsTheLoopWithOne();
+  TestAnOrderlyEndSendsNothingMoreAndLeavesNoFailure();
   TestTheCauseOfAConnectionThatFailedIsKeptForTheApp();
   TestTheCauseOfASendThatFailedIsKept();
   TestASendThatFailsEndsTheLoopWithOne();

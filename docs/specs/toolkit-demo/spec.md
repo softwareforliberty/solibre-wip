@@ -799,7 +799,7 @@ at the next commit (R52).
 
 | Class | Calls |
 | --- | --- |
-| `Application` | `Connect()`; `Run()`; `Quit(code)`; `Post(function)`; `After(milliseconds, function)` |
+| `Application` | `Connect()`; `Run()`; `LastFailure()` (why `Run` gave 1: empty when the connection ended in order); `Quit(code)`; `Post(function)`; `After(milliseconds, function)` |
 | `Window` | made from an application, title, size, minimum size and `resizable`; `SetContent`; `Close`; `OnClose(→ bool)`, `OnResized` |
 | `Widget` (every widget) | the item properties of [Layout properties](#layout-properties); `SetOpacity`; `SetOffset` (each axis in units or a percentage, as an offset is); `SetTransition`; `Animate`; `StopAnimation`; `SetLabel` |
 | `Column`, `Row`, `Box` | `Add`, `Insert`, `Remove`, `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |
@@ -807,7 +807,7 @@ at the next commit (R52).
 | `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked` |
 | `TextField` | `SetText`, `Text`, `SetPlaceholder`, `SetMaxLength`, `SetEnabled`; `OnEdited(text) → optional amended text`; `OnSubmitted` |
 | `ScrollView` | `SetContent` |
-| `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(index → widget)`; the builder runs for each wanted row, and rows outside the wanted range are dropped; `SetRowCount(n)` first drops every row held at or past `n`, in the same transaction, so a list can always shrink |
+| `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(index → widget)`; the builder runs for each wanted row, and rows outside the wanted range are dropped; `SetRowCount(n)` first drops every row held at or past `n`, in the same transaction, so a list shrinks whenever the turn has room for the removals of the rows it drops and its own change; when it has not, `SetRowCount` gives `Error::kTooManyChanges` and drops no row (R52) |
 | `ProgressBar` | indeterminate: a track, a box of fill `progress.track`, `direction` `row`, `align` `stretch` and no padding, holding a `progress.bar` box of `width` 0 and `grow` 3 and an empty box of `width` 0 and `grow` 7, so the bar is as high as the track and 30% of its width; the bar's `offset` animated (R44) from `0% 0` to `70% 0`, its right edge then meeting the track's, each way over `motion.progress`, `ease-in-out`, `repeat` 0 and `alternate` |
 | `Image` | `SetPixels` |
 
@@ -886,7 +886,9 @@ pinned at the releases the table names. Each links only musl.
 | core | `display-core: cannot start the demo: <strerror>` | carries on |
 | demo | `demo: cannot connect to the display` | exit 1 |
 | demo | `demo: cannot make the window` | exit 1 |
-| demo | `demo: <cause>` (`LastFailure`: `cannot receive: errno <n>`, `bad message: <problem>`, `cannot send: errno <n>`, `cannot encode a message: <problem>`) | exit 1, after `Run` |
+| demo | `demo: <cause>` (`LastFailure`: `the display's version is not one the toolkit speaks`, `cannot receive: errno <n>`, `bad message: <problem>`, `cannot send: errno <n>`, `cannot encode a message: <problem>`) | exit 1, after `Run` |
+
+A problem that quotes text the app sent (a role, a font or a colour name, a field's text) writes that text's control and C1 bytes as gui-toolchain's `\xNN`, so no problem line holds a terminal escape.
 
 ### Component docs
 
@@ -938,10 +940,12 @@ use the first set, and `demo resize`'s screendumps and every row after it
 the `resized-` set; below, a name without the prefix means the box of the
 set its row uses. Each reference
 compares one region: the buttons row's (as wide as the field, grown 12 pixels)
-for `demo-shown`, `demo-focus`, `demo-keyed` and `frozen-pressed`; the field
+for `demo-shown`, `demo-focus`, `demo-keyed`, `demo-clicked` and `frozen-pressed`; the field
 to the digits field for `demo-typed` and `frozen-typed`; the list grown 12
 pixels for the bar, scroll and `frozen-scrolled` references; the window with
-its title bar for `demo-resumed`; a row that names its region uses that. References are at
+its title bar and 12 pixels all round for `frozen-marked`, `demo-resumed` and
+`killed-hover`; the window's content box for `demo-resized`; a row that names
+its region uses that. References are at
 2560 × 1600, scale 2. Since the progress bar never stops, boot 2's rows
 leave the `progress` box out of every screen match, and
 `UPDATE_REFERENCES=1 make smoke-test` (display-core R42) leaves it out of
@@ -1138,3 +1142,4 @@ None.
 | 2026-11-27 | Smoke test | `demo frozen`'s `frozen-marked` is taken last, after `frozen-scrolled`, while the demo is stopped; the section says which region each reference compares | rebuild-2 review: spec-reviewer 4 and 6 |
 | 2026-11-27 | R52 | A turn holding more than a transaction's 4,096 changes (removals can't be refused) is sent as several transactions | rebuild-2 review: bug-reviewer 2. Unattended decision: split, as the replay is (not chosen: a reserve of room the removals may use, which would limit what an app may build) |
 | 2026-11-27 | R57, Messages | `Application::LastFailure()` gives why `Run` gave 1; the Messages table lists the demo's lines | review round 1: architecture-reviewer 1, spec-reviewer 10 |
+| 2026-11-27 | List, Application, Smoke test, Messages | The List row says `SetRowCount(n)` is refused with `Error::kTooManyChanges`, and drops no row, when the turn has no room for the removals and its own change; the Application row lists `LastFailure()`; the smoke test names the region of `demo-clicked`, `demo-resized`, `frozen-marked`, `demo-resumed` and `killed-hover`; the Messages table gives the version cause, and says a problem that quotes the app's text escapes its control bytes as `\xNN` | rebuild-3 review: spec-reviewer 2, 4, 6, 8 and 9. Not chosen for the List row: dropping "always" alone, which would leave the refusal unsaid |

@@ -182,6 +182,9 @@ Error ErrorFor(scene::Rule rule) {
       {scene::Rule::kTooManyMotions, Error::kTooManyMotions},
       {scene::Rule::kUnknownRole, Error::kUnknownRole},
   }};
+  static_assert(
+      kMappings.size() == static_cast<std::size_t>(scene::Rule::kCount),
+      "a rule of the scene has no error of the toolkit's");
   const auto *const found = std::ranges::find(kMappings, rule, &Mapping::rule);
   return found == kMappings.end() ? Error::kOutOfRange : found->error;
 }

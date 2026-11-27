@@ -33,45 +33,51 @@ using solibre::toolkit::Property;
 using solibre::toolkit::detail::Checked;
 using solibre::toolkit::detail::DurationWire;
 using solibre::toolkit::detail::KeyframeWire;
+using solibre::toolkit::detail::kOpacityBounds;
 using solibre::toolkit::detail::LabelFor;
 using solibre::toolkit::detail::LengthWire;
 using solibre::toolkit::detail::MetricWire;
 using solibre::toolkit::detail::NameWire;
 using solibre::toolkit::detail::OffsetWire;
-using solibre::toolkit::detail::Quantity;
 using solibre::toolkit::detail::ToWire;
 using std::chrono::milliseconds;
 
-void TestAQuantityIsKeptToItsRange() {
-  Expect(Checked(Quantity::kCoordinate, 0).value() == 0);
-  Expect(Checked(Quantity::kCoordinate, 8192).value() == 8192);
-  Expect(Checked(Quantity::kCoordinate, 8193).error() == Error::kOutOfRange);
-  Expect(Checked(Quantity::kCoordinate, -1).error() == Error::kOutOfRange);
-  Expect(Checked(Quantity::kFactor, 1000).value() == 1000);
-  Expect(!Checked(Quantity::kFactor, 1001));
-  Expect(Checked(Quantity::kOpacity, 255).value() == 255);
-  Expect(!Checked(Quantity::kOpacity, 256));
-  Expect(Checked(Quantity::kBorderWidth, 64).value() == 64);
-  Expect(!Checked(Quantity::kBorderWidth, 65));
-  Expect(Checked(Quantity::kMaxLines, 0).value() == 0);
-  Expect(!Checked(Quantity::kMaxLines, 1001));
-  Expect(Checked(Quantity::kMaxLength, 1).value() == 1);
-  Expect(!Checked(Quantity::kMaxLength, 0));
-  Expect(!Checked(Quantity::kMaxLength, 1025));
-  Expect(Checked(Quantity::kRowHeight, 1024).value() == 1024);
-  Expect(!Checked(Quantity::kRowHeight, 0));
-  Expect(Checked(Quantity::kRowCount, 1000000).value() == 1000000);
-  Expect(!Checked(Quantity::kRowCount, 1000001));
-  Expect(Checked(Quantity::kRepeat, 1000).value() == 1000);
-  Expect(!Checked(Quantity::kRepeat, -1));
+// Covers: toolkit-demo R51: each field is kept to its own range, which the
+// caller names.
+void TestAnIntegerIsKeptToTheRangeOfItsField() {
+  Expect(Checked(app::kItemX, 0).value() == 0);
+  Expect(Checked(app::kItemX, 8192).value() == 8192);
+  Expect(Checked(app::kItemX, 8193).error() == Error::kOutOfRange);
+  Expect(Checked(app::kItemX, -1).error() == Error::kOutOfRange);
+  Expect(Checked(app::kItemY, 8192).value() == 8192);
+  Expect(!Checked(app::kItemMinWidth, 8193));
+  Expect(Checked(app::kItemGrow, 1000).value() == 1000);
+  Expect(!Checked(app::kItemShrink, 1001));
+  Expect(Checked(kOpacityBounds, 255).value() == 255);
+  Expect(!Checked(kOpacityBounds, 256));
+  Expect(Checked(app::kContainerBorderWidth, 64).value() == 64);
+  Expect(!Checked(app::kContainerBorderWidth, 65));
+  Expect(Checked(app::kSetTextMaxLines, 0).value() == 0);
+  Expect(!Checked(app::kSetTextMaxLines, 1001));
+  Expect(Checked(app::kSetFieldMaxLength, 1).value() == 1);
+  Expect(!Checked(app::kSetFieldMaxLength, 0));
+  Expect(!Checked(app::kSetFieldMaxLength, 1025));
+  Expect(Checked(app::kSetListRowHeight, 1024).value() == 1024);
+  Expect(!Checked(app::kSetListRowHeight, 0));
+  Expect(Checked(app::kSetListRows, 1000000).value() == 1000000);
+  Expect(!Checked(app::kSetListRows, 1000001));
+  Expect(Checked(app::kAnimateRepeat, 1000).value() == 1000);
+  Expect(!Checked(app::kAnimateRepeat, -1));
 }
 
-void TestALengthIsAutoOrUnitsInRange() {
-  Expect(LengthWire(Length::Auto()).value() == -1);
-  Expect(LengthWire(Length::Units(0)).value() == 0);
-  Expect(LengthWire(Length::Units(8192)).value() == 8192);
-  Expect(LengthWire(Length::Units(8193)).error() == Error::kOutOfRange);
-  Expect(LengthWire(Length::Units(-5)).error() == Error::kOutOfRange);
+void TestALengthIsAutoOrUnitsInTheRangeOfItsField() {
+  Expect(LengthWire(Length::Auto(), app::kItemWidth).value() == -1);
+  Expect(LengthWire(Length::Units(0), app::kItemWidth).value() == 0);
+  Expect(LengthWire(Length::Units(8192), app::kItemHeight).value() == 8192);
+  Expect(LengthWire(Length::Units(8193), app::kItemMaxWidth).error() ==
+         Error::kOutOfRange);
+  Expect(LengthWire(Length::Units(-5), app::kItemMaxHeight).error() ==
+         Error::kOutOfRange);
 }
 
 void TestAnOffsetIsWrittenAsADecimalOrAPercentage() {
@@ -209,8 +215,8 @@ void TestEachEnumIsMappedToTheInterfaceValueOfTheSameName() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestAQuantityIsKeptToItsRange();
-  TestALengthIsAutoOrUnitsInRange();
+  TestAnIntegerIsKeptToTheRangeOfItsField();
+  TestALengthIsAutoOrUnitsInTheRangeOfItsField();
   TestAnOffsetIsWrittenAsADecimalOrAPercentage();
   TestAMetricIsARoleOrUnitsInRange();
   TestADurationIsARoleOrMillisecondsInRange();

@@ -252,6 +252,8 @@ class Loopback final : public detail::Platform,
   [[nodiscard]] const SceneTrees &Mirror() const { return mirror_; }
 
  private:
+  [[nodiscard]] std::string Failure() const override { return {}; }
+
   bool Send(const detail::Message &message,
             const detail::SealedPixels * /*pixels*/) override {
     sent_.push_back(message);
