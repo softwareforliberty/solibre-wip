@@ -566,6 +566,9 @@ printing `malformed node`; roles name durations as well as colours, radii,
 spacings and fonts; and `missing role` follows scene-workers' roles with
 toolkit-demo's, in that spec's table order.
 
+Now: desktop R59 (Theme additions): `missing role` also names the desktop's
+roles, colours then fonts, after toolkit-demo's, in that spec's table order.
+
 ### Machine settings
 
 Both files are in `/library/settings/machine/org.solibre.display/`, are
@@ -987,3 +990,4 @@ None.
 | 2026-11-26 | R16, The scene, Damage | The cursor takes the I-beam and the two-headed arrows as well as the arrow, and a change of shape damages the old and new bounds, as `Now: toolkit-demo R50` lines say. | toolkit-demo R68 (build batch 5). |
 | 2026-11-26 | Smoke test | The introduction gains a `Now: toolkit-demo R71` line: the second boot's window is the demo's, and the demo's rows follow. | toolkit-demo R68 (build batch 7, entry 7.8). |
 | 2026-11-27 | Smoke test | The second boot's row gains a `Now: toolkit-demo` line: it clicks the demo's `Count` button and checks the title `Demo`. | toolkit-demo R68 (rebuild-1 project-docs-reviewer 2). |
+| 2026-11-28 | Theme file | A `Now: desktop R59` line: `missing role` also names the desktop's additions, after toolkit-demo's. | desktop R67 (rebuild-1 entry 8). |

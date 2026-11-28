@@ -1,4 +1,4 @@
-// Covers: display-core R26, R27, R28, R41, R25
+// Covers: display-core R26, R27, R28, R41, R25; desktop R41
 //
 // The CPU renderer: fills with anti-aliased edges, integer source-over
 // blending, the region and clip it draws inside, the commands it skips, and
@@ -1314,6 +1314,61 @@ void TestAScaledImageWithAlphaIsBlendedAtEachPixelItCovers() {
   }
 }
 
+// A premultiplied pixel: its colour channels already scaled by `alpha`.
+std::uint32_t Premultiplied(std::uint32_t alpha, std::uint32_t red,
+                            std::uint32_t green, std::uint32_t blue) {
+  return (alpha << 24U) | Rgb(red, green, blue);
+}
+
+DrawList OnePremultipliedImage(const std::vector<std::uint32_t> &pixels,
+                               int width, int height, const PixelRect &dest) {
+  DrawList list;
+  list.emplace_back(
+      DrawImage{{pixels, width, height, width, true}, dest, std::nullopt});
+  return list;
+}
+
+void TestAPremultipliedPixelIsBlendedSourceOverWhatIsThere() {
+  const std::vector<std::uint32_t> pixels = {Premultiplied(0, 0, 0, 0),
+                                             Premultiplied(255, 32, 64, 96),
+                                             Premultiplied(128, 64, 32, 16)};
+  const Image image = Draw(OnePremultipliedImage(pixels, 3, 1, {0, 0, 3, 1}), 3,
+                           1, Rgb(0, 100, 200));
+  // Alpha 0 leaves what was there, and 255 replaces it.
+  CHECK(image.At(0, 0) == Rgb(0, 100, 200));
+  CHECK(image.At(1, 0) == Rgb(32, 64, 96));
+  // Each channel is source + (below * (255 - alpha) + 127) / 255.
+  CHECK(image.At(2, 0) == Rgb(64, 82, 116));
+}
+
+void TestAPremultipliedImageIsScaledByNearestNeighbourAndBlended() {
+  const std::vector<std::uint32_t> pixels = {Premultiplied(255, 9, 8, 7),
+                                             Premultiplied(0, 0, 0, 0)};
+  const Image image = Draw(OnePremultipliedImage(pixels, 2, 1, {0, 0, 4, 1}), 4,
+                           1, Rgb(10, 20, 30));
+  CHECK(image.At(0, 0) == Rgb(9, 8, 7));
+  CHECK(image.At(1, 0) == Rgb(9, 8, 7));
+  CHECK(image.At(2, 0) == Rgb(10, 20, 30));
+  CHECK(image.At(3, 0) == Rgb(10, 20, 30));
+}
+
+void TestAPremultipliedImageTakesTheImagesOpacityToo() {
+  const std::vector<std::uint32_t> pixels = {Premultiplied(255, 200, 100, 0)};
+  DrawList list = OnePremultipliedImage(pixels, 1, 1, {0, 0, 1, 1});
+  std::get<DrawImage>(list.front()).alpha = 128;
+  // As an opaque pixel of Rgb(200, 100, 0) at alpha 128 is.
+  CHECK(Draw(list, 1, 1, Rgb(0, 100, 200)).At(0, 0) == Rgb(100, 100, 100));
+  std::get<DrawImage>(list.front()).alpha = 0;
+  CHECK(Draw(list, 1, 1, Rgb(0, 100, 200)).At(0, 0) == Rgb(0, 100, 200));
+}
+
+void TestAnImageThatIsNotPremultipliedIgnoresItsAlphaByte() {
+  const std::vector<std::uint32_t> pixels = {Premultiplied(0, 1, 2, 3)};
+  const Image image =
+      Draw(OneImage(pixels, 1, 1, 1, {0, 0, 1, 1}), 1, 1, Rgb(200, 200, 200));
+  CHECK(image.At(0, 0) == Premultiplied(0, 1, 2, 3));
+}
+
 void TestARowsPaddingIsNotCopied() {
   const std::vector<std::uint32_t> pixels = Gradient(2, 2, 5);
   const Image image =
@@ -1475,6 +1530,10 @@ int main() {
   TestAnImageOfTheSizeOfItsBoxIsCopiedPixelForPixel();
   TestAnImageIsCopiedNotBlended();
   TestAnImageWithAlphaIsBlendedOverWhatIsThere();
+  TestAPremultipliedPixelIsBlendedSourceOverWhatIsThere();
+  TestAPremultipliedImageIsScaledByNearestNeighbourAndBlended();
+  TestAPremultipliedImageTakesTheImagesOpacityToo();
+  TestAnImageThatIsNotPremultipliedIgnoresItsAlphaByte();
   TestAScaledImageWithAlphaIsBlendedAtEachPixelItCovers();
   TestARowsPaddingIsNotCopied();
   TestASmallImageIsScaledUpToItsBoxByNearestNeighbour();

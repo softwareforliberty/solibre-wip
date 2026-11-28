@@ -30,6 +30,7 @@ variant "light" {
     color "bar-thumb-hover" "#4a5368"
     color "bar-thumb-press" "#2d3445"
     color "row-hole" "#e4e9f1"
+    color "active" "#2fa84f"
 }
 variant "dark" {
     color "surface" "#13151a"
@@ -61,6 +62,7 @@ variant "dark" {
     color "bar-thumb-hover" "#a1aabc"
     color "bar-thumb-press" "#c8cfdd"
     color "row-hole" "#262b36"
+    color "active" "#3cc463"
 }
 radius "card" 12
 radius "control" 6
@@ -70,6 +72,8 @@ spacing "bar" 12
 font "title" bundle="me.rsms.inter" file="InterVariable.ttf" size=28 weight=700
 font "body" bundle="me.rsms.inter" file="InterVariable.ttf" size=16 weight=400
 font "window-title" bundle="me.rsms.inter" file="InterVariable.ttf" size=13 weight=600
+font "menu" bundle="me.rsms.inter" file="InterVariable.ttf" size=13 weight=400
+font "menu-bold" bundle="me.rsms.inter" file="InterVariable.ttf" size=13 weight=700
 duration "quick" 120
 duration "scroll" 160
 duration "fade" 200
@@ -135,3 +139,30 @@ role "motion.state" "quick"
 role "motion.scroll" "scroll"
 role "motion.fade" "fade"
 role "motion.progress" "progress"
+
+role "menubar.fill" "panel"
+role "menubar.border" "line"
+role "menubar.text" "ink"
+role "menubar.title.fill.open" "selection"
+role "menu.fill" "panel"
+role "menu.border" "line"
+role "menu.text" "ink"
+role "menu.shortcut" "ink-soft"
+role "menu.text.hover" "on-accent"
+role "menu.text.disabled" "ink-soft"
+role "menu.shortcut.hover" "on-accent"
+role "menu.shortcut.disabled" "ink-soft"
+role "menu.item.fill.hover" "accent"
+role "menu.separator" "line"
+role "dock.fill" "panel"
+role "dock.border" "line"
+role "dock.running" "accent"
+role "dock.active" "active"
+role "dock.tile.hover" "row-hole"
+role "dock.tile.pressed" "line"
+role "sidebar.fill" "surface"
+role "sidebar.item.fill.selected" "selection"
+role "list.row.fill.selected" "accent"
+role "list.row.text.selected" "on-accent"
+role "font.menu" "menu"
+role "font.menu.app" "menu-bold"

@@ -28,8 +28,10 @@ namespace solibre::display::testing {
 /// A theme text whose colour roles each have a colour of their own, in each
 /// variant: the role of index i is light {10 + i, 20 + i, 30 + i} and dark
 /// {110 + i, 120 + i, 130 + i}.
-/// Padding is 24 and the gap 8 and the scroll bar 12; the radii are 12, 6 and
-/// 8; the durations are 120, 160, 200 and 1,200.
+/// The menu fonts' tokens sort after the others by name, so the ids of the
+/// scene's three stay 0 to 2 (a font's id is its place among the tokens by
+/// name). Padding is 24 and the gap 8 and the scroll bar 12; the radii are 12,
+/// 6 and 8; the durations are 120, 160, 200 and 1,200.
 inline std::string SampleThemeText() {
   std::string light = "variant \"light\" {\n";
   std::string dark = "variant \"dark\" {\n";
@@ -67,7 +69,13 @@ inline std::string SampleThemeText() {
          "font \"window-title\" bundle=\"org.example.fonts\" file=\"w.ttf\" "
          "size=12 weight=600\n"
          "role \"font.title\" \"title\"\nrole \"font.body\" \"body\"\n"
-         "role \"font.window.title\" \"window-title\"\n";
+         "role \"font.window.title\" \"window-title\"\n"
+         "font \"x-menu\" bundle=\"org.example.fonts\" file=\"b.ttf\" size=13 "
+         "weight=400\n"
+         "font \"x-menu-bold\" bundle=\"org.example.fonts\" file=\"b.ttf\" "
+         "size=13 weight=700\n"
+         "role \"font.menu\" \"x-menu\"\n"
+         "role \"font.menu.app\" \"x-menu-bold\"\n";
 }
 
 /// The text of `SampleThemeText` loaded; its load is a test of its own.

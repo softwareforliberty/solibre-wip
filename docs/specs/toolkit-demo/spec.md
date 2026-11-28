@@ -754,6 +754,9 @@ then Noto Color Emoji.
 | Spacing | `scroll.bar.width` (a new `bar`, 12) |
 | Duration | `motion.state` (`quick`, 120 ms), `motion.scroll` (a new `scroll`, 160 ms), `motion.fade` (a new `fade`, 200 ms), `motion.progress` (a new `progress`, 1,200 ms) |
 
+Now: desktop R59: the desktop's Theme additions, 24 colour roles and two fonts,
+must appear too, reported after these in their own table's order.
+
 ### Decorations
 
 scene-workers' [Decorations](../scene-workers/spec.md#decorations) gain:
@@ -1145,3 +1148,4 @@ None.
 | 2026-11-27 | R57, Messages | `Application::LastFailure()` gives why `Run` gave 1; the Messages table lists the demo's lines | review round 1: architecture-reviewer 1, spec-reviewer 10 |
 | 2026-11-27 | List, Application, Smoke test, Messages | The List row says `SetRowCount(n)` is refused with `Error::kTooManyChanges`, and drops no row, when the turn has no room for the removals and its own change; the Application row lists `LastFailure()`; the smoke test names the region of `demo-clicked`, `demo-resized`, `frozen-marked`, `demo-resumed` and `killed-hover`; the Messages table gives the version cause, and says a problem that quotes the app's text escapes its control bytes as `\xNN` | rebuild-3 review: spec-reviewer 2, 4, 6, 8 and 9. Not chosen for the List row: dropping "always" alone, which would leave the refusal unsaid |
 | 2026-11-28 | Assumptions | The third-boot line gains a `Now: desktop Q5` line: about two minutes of Q5's limit, five minutes then. | desktop R67 (rebuild-1 entry 1). |
+| 2026-11-28 | Theme additions | A `Now: desktop R59` line: the desktop's additions are required too, after these. | desktop R67 (rebuild-1 entry 8). |

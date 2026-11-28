@@ -664,8 +664,9 @@ is destroyed. The
 root has fill `menu.fill`, a 1-unit border `menu.border` and padding 4. An item is a button 24 high, padding 12 at
 left and right, its title at the left in `menu.text` and its shortcut at
 the right in `menu.shortcut`, both `font.menu`; hovered, its fill is
-`menu.item.fill.hover` and its texts `menu.text.hover`; disabled,
-`menu.text.disabled`. A separator is 9 high, a 1-unit line in
+`menu.item.fill.hover` and its texts `menu.text.hover` and
+`menu.shortcut.hover`; disabled, `menu.text.disabled` and
+`menu.shortcut.disabled`. A separator is 9 high, a 1-unit line in
 `menu.separator` across its middle, inset 8. Shortcuts read as `Super+Q`,
 `Super+Shift+N` and `Super+,`, Super being the key's name in Linux and xkb
 for both the Command and the Windows key.
@@ -739,7 +740,7 @@ Added to toolkit-demo's [Toolkit API](../toolkit-demo/spec.md#toolkit-api):
 
 | Kind | New roles |
 | --- | --- |
-| Colour | `menubar.fill`, `menubar.border`, `menubar.text`, `menubar.title.fill.open`, `menu.fill`, `menu.border`, `menu.text`, `menu.shortcut`, `menu.text.hover`, `menu.text.disabled`, `menu.item.fill.hover`, `menu.separator`, `dock.fill`, `dock.border`, `dock.running` (`accent`, blue), `dock.active` (a new token `active`, green: `#2fa84f` light, `#3cc463` dark), `dock.tile.hover`, `dock.tile.pressed`, `sidebar.fill`, `sidebar.item.fill.selected`, `list.row.fill.selected`, `list.row.text.selected` |
+| Colour | `menubar.fill`, `menubar.border`, `menubar.text`, `menubar.title.fill.open`, `menu.fill`, `menu.border`, `menu.text`, `menu.shortcut`, `menu.text.hover`, `menu.text.disabled`, `menu.shortcut.hover` (as `menu.text.hover`), `menu.shortcut.disabled` (as `menu.text.disabled`), `menu.item.fill.hover`, `menu.separator`, `dock.fill`, `dock.border`, `dock.running` (`accent`, blue), `dock.active` (a new token `active`, green: `#2fa84f` light, `#3cc463` dark), `dock.tile.hover`, `dock.tile.pressed`, `sidebar.fill`, `sidebar.item.fill.selected`, `list.row.fill.selected`, `list.row.text.selected` |
 | Font | `font.menu` (a new token `menu`: Inter 13, weight 400), `font.menu.app` (a new `menu-bold`: Inter 13, weight 700) |
 
 Accessibility roles gain `menu-bar`, `menu`, `menu-item` and `toolbar`.
@@ -982,3 +983,4 @@ None.
 | 2026-11-28 | Q5, R67, Smoke test, Assumptions | Q5's limit is 7 minutes: the base commit's run took 267 seconds, then console-shell Q1 is raised, with the lines restating it, and no check is cut; a run over 360 seconds prints a near-limit line | The user's answer on Q5; rebuild-1 entry 1 |
 | 2026-11-28 | Definitions, Manifest, App interface, Limits | Names and menu titles are display text | rebuild-1 entry 5 (spike-1 security-reviewer 5) |
 | 2026-11-28 | R49, Toolkit API | Each menu rule's error named; two the spike did not name are added: `kMenuItemRepeated`, since an item id another item has is a Limits rule that needs an error of its own, and `kWindowTooSmall` for the window floors of `CheckWindowSize`, which toolkit-demo's `kMinimumOutOfRange` does not cover for the desktop's windows | rebuild-1 entry 5 (spike-1 spec-reviewer 10); toolkit-core `TestEveryRuleMapsToItsOwnError` needs one error for each rule |
+| 2026-11-28 | Menus, Theme additions | The shortcut's text has `menu.shortcut.hover` and `menu.shortcut.disabled` | rebuild-1 entry 8 (spike-1 spec-reviewer 14) |

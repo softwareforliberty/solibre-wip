@@ -83,18 +83,23 @@ struct DrawGlyphs {
   [[nodiscard]] PixelRect Bounds() const;
 };
 
-/// Read-only XRGB8888 pixels of another owner, such as a window's buffer.
+/// Read-only pixels of another owner, such as a window's buffer: XRGB8888, or
+/// with `premultiplied` ARGB8888 whose red, green and blue are already scaled
+/// by the alpha in the high byte.
 struct PixelView {
   std::span<const std::uint32_t> pixels;
   int width = 0;
   int height = 0;
   /// The distance between rows, in pixels.
   int stride = 0;
+  bool premultiplied = false;
 };
 
 /// A view's pixels copied into `dest`, scaled to it by nearest neighbour (a
 /// row copy when the sizes match), or blended over what is there by `alpha`
-/// when that is less than 255. The view must outlive the draw list.
+/// when that is less than 255. A premultiplied view is always blended
+/// source-over, by its own alpha and then `alpha`. The view must outlive the
+/// draw list.
 struct DrawImage {
   PixelView source;
   PixelRect dest;

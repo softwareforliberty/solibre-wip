@@ -138,6 +138,31 @@ std::uint32_t Blended(std::uint32_t source, std::uint32_t below, int alpha) {
   return out;
 }
 
+// A premultiplied `source` over `below`, source-over: each of red, green and
+// blue is the source's (scaled by `opacity` out of 255) plus what is below
+// it, less the source's alpha (scaled the same), rounded to the nearest and
+// held to 255. The result is opaque, as the target has no alpha.
+std::uint32_t PremultipliedOver(std::uint32_t source, std::uint32_t below,
+                                int opacity) {
+  constexpr int kFull = 255;
+  constexpr int kHalf = 127;
+  constexpr std::uint32_t kByte = 0xFFU;
+  constexpr unsigned kAlphaShift = 24U;
+  const auto scaled = [opacity](int value) {
+    return opacity == kFull ? value : ((value * opacity) + kHalf) / kFull;
+  };
+  const int alpha = scaled(static_cast<int>((source >> kAlphaShift) & kByte));
+  std::uint32_t out = 0;
+  for (const unsigned shift : {0U, 8U, 16U}) {
+    const int from = scaled(static_cast<int>((source >> shift) & kByte));
+    const int under = static_cast<int>((below >> shift) & kByte);
+    const int mixed =
+        std::min(kFull, from + (((under * (kFull - alpha)) + kHalf) / kFull));
+    out |= static_cast<std::uint32_t>(mixed) << shift;
+  }
+  return out;
+}
+
 /// The pixel of the source that the destination pixel at (`x`, `y`) takes.
 std::uint32_t SourcePixel(const PixelView &view, const PixelRect &dest, int x,
                           int y) {
@@ -161,7 +186,7 @@ void DrawImagePixels(PixelTarget &target, const DrawImage &image,
   if (dest.Empty() || !IsWhole(view) || image.alpha == 0) {
     return;
   }
-  const bool opaque = image.alpha == kOpaque;
+  const bool opaque = image.alpha == kOpaque && !view.premultiplied;
   const bool same = view.width == dest.width && view.height == dest.height;
   for (int y = area.y; y < area.Bottom(); ++y) {
     const std::span<std::uint32_t> out = RowAt(target, y, area.x, area.width);
@@ -177,7 +202,11 @@ void DrawImagePixels(PixelTarget &target, const DrawImage &image,
     for (std::size_t i = 0; i < out.size(); ++i) {
       const std::uint32_t source =
           SourcePixel(view, dest, area.x + static_cast<int>(i), y);
-      out[i] = opaque ? source : Blended(source, out[i], image.alpha);
+      if (view.premultiplied) {
+        out[i] = PremultipliedOver(source, out[i], image.alpha);
+      } else {
+        out[i] = opaque ? source : Blended(source, out[i], image.alpha);
+      }
     }
   }
 }

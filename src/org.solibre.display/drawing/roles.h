@@ -55,6 +55,31 @@ enum class ColourRole : std::size_t {
   kListRowPlaceholder,
   kProgressTrack,
   kProgressBar,
+  // The desktop's Theme additions, in the table's order.
+  kMenubarFill,
+  kMenubarBorder,
+  kMenubarText,
+  kMenubarTitleFillOpen,
+  kMenuFill,
+  kMenuBorder,
+  kMenuText,
+  kMenuShortcut,
+  kMenuTextHover,
+  kMenuTextDisabled,
+  kMenuShortcutHover,
+  kMenuShortcutDisabled,
+  kMenuItemFillHover,
+  kMenuSeparator,
+  kDockFill,
+  kDockBorder,
+  kDockRunning,
+  kDockActive,
+  kDockTileHover,
+  kDockTilePressed,
+  kSidebarFill,
+  kSidebarItemFillSelected,
+  kListRowFillSelected,
+  kListRowTextSelected,
 };
 
 enum class RadiusRole : std::size_t {
@@ -80,10 +105,13 @@ enum class FontRole : std::size_t {
   kTitle,
   kBody,
   kWindowTitle,
+  // The desktop's.
+  kMenu,
+  kMenuApp,
 };
 
 /// The role names, indexed by the role.
-inline constexpr std::array<std::string_view, 40> kColourRoleNames = {
+inline constexpr std::array<std::string_view, 64> kColourRoleNames = {
     "desktop.background",
     "card.fill",
     "card.border",
@@ -123,7 +151,31 @@ inline constexpr std::array<std::string_view, 40> kColourRoleNames = {
     "list.row.fill",
     "list.row.placeholder",
     "progress.track",
-    "progress.bar"};
+    "progress.bar",
+    "menubar.fill",
+    "menubar.border",
+    "menubar.text",
+    "menubar.title.fill.open",
+    "menu.fill",
+    "menu.border",
+    "menu.text",
+    "menu.shortcut",
+    "menu.text.hover",
+    "menu.text.disabled",
+    "menu.shortcut.hover",
+    "menu.shortcut.disabled",
+    "menu.item.fill.hover",
+    "menu.separator",
+    "dock.fill",
+    "dock.border",
+    "dock.running",
+    "dock.active",
+    "dock.tile.hover",
+    "dock.tile.pressed",
+    "sidebar.fill",
+    "sidebar.item.fill.selected",
+    "list.row.fill.selected",
+    "list.row.text.selected"};
 inline constexpr std::array<std::string_view, 3> kRadiusRoleNames = {
     "card.radius", "field.radius", "button.radius"};
 inline constexpr std::array<std::string_view, 3> kSpacingRoleNames = {
@@ -136,8 +188,9 @@ inline constexpr std::array<std::string_view, 4> kDurationRoleNames = {
 /// order of toolkit-demo's table.
 inline constexpr std::size_t kSceneColourRoles = 23;
 inline constexpr std::size_t kSceneSpacingRoles = 2;
-inline constexpr std::array<std::string_view, 3> kFontRoleNames = {
-    "font.title", "font.body", "font.window.title"};
+inline constexpr std::array<std::string_view, 5> kFontRoleNames = {
+    "font.title", "font.body", "font.window.title", "font.menu",
+    "font.menu.app"};
 
 /// A role's place in its kind's array.
 template <typename Role>

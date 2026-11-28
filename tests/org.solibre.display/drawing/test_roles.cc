@@ -1,4 +1,4 @@
-// Covers: display-core R17; scene-workers R59
+// Covers: display-core R17; scene-workers R59; desktop R59
 //
 // The role lists: one name for each enum value, in the spec's order.
 #include "drawing/roles.h"
@@ -65,12 +65,14 @@ void TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder() {
 }
 
 void TestTheListsHoldEveryRoleOfTheScene() {
-  CHECK(kColourRoleNames.size() == 40);
+  CHECK(kColourRoleNames.size() == 64);
   CHECK(kRadiusRoleNames.size() == 3);
   CHECK(kSpacingRoleNames.size() == 3);
-  CHECK(kFontRoleNames.size() == 3);
+  CHECK(kFontRoleNames.size() == 5);
   CHECK(kDurationRoleNames.size() == 4);
-  CHECK(IndexOf(ColourRole::kProgressBar) == kColourRoleNames.size() - 1);
+  CHECK(IndexOf(ColourRole::kProgressBar) == 39);
+  CHECK(IndexOf(ColourRole::kListRowTextSelected) ==
+        kColourRoleNames.size() - 1);
 }
 
 // Covers: toolkit-demo R60
@@ -111,6 +113,44 @@ void TestTheThemeAdditionsFollowTheSceneRolesInTheTablesOrder() {
          "motion.progress");
 }
 
+// Covers: desktop R59
+void TestTheDesktopsAdditionsFollowToolkitDemosInTheTablesOrder() {
+  const std::array<std::pair<ColourRole, std::string_view>, 24> wanted = {{
+      {ColourRole::kMenubarFill, "menubar.fill"},
+      {ColourRole::kMenubarBorder, "menubar.border"},
+      {ColourRole::kMenubarText, "menubar.text"},
+      {ColourRole::kMenubarTitleFillOpen, "menubar.title.fill.open"},
+      {ColourRole::kMenuFill, "menu.fill"},
+      {ColourRole::kMenuBorder, "menu.border"},
+      {ColourRole::kMenuText, "menu.text"},
+      {ColourRole::kMenuShortcut, "menu.shortcut"},
+      {ColourRole::kMenuTextHover, "menu.text.hover"},
+      {ColourRole::kMenuTextDisabled, "menu.text.disabled"},
+      {ColourRole::kMenuShortcutHover, "menu.shortcut.hover"},
+      {ColourRole::kMenuShortcutDisabled, "menu.shortcut.disabled"},
+      {ColourRole::kMenuItemFillHover, "menu.item.fill.hover"},
+      {ColourRole::kMenuSeparator, "menu.separator"},
+      {ColourRole::kDockFill, "dock.fill"},
+      {ColourRole::kDockBorder, "dock.border"},
+      {ColourRole::kDockRunning, "dock.running"},
+      {ColourRole::kDockActive, "dock.active"},
+      {ColourRole::kDockTileHover, "dock.tile.hover"},
+      {ColourRole::kDockTilePressed, "dock.tile.pressed"},
+      {ColourRole::kSidebarFill, "sidebar.fill"},
+      {ColourRole::kSidebarItemFillSelected, "sidebar.item.fill.selected"},
+      {ColourRole::kListRowFillSelected, "list.row.fill.selected"},
+      {ColourRole::kListRowTextSelected, "list.row.text.selected"},
+  }};
+  std::size_t index = IndexOf(ColourRole::kProgressBar);
+  for (const auto &[role, name] : wanted) {
+    Expect(IndexOf(role) == ++index);
+    Expect(kColourRoleNames.at(IndexOf(role)) == name);
+  }
+  Expect(kFontRoleNames.at(IndexOf(FontRole::kMenu)) == "font.menu");
+  Expect(kFontRoleNames.at(IndexOf(FontRole::kMenuApp)) == "font.menu.app");
+  Expect(IndexOf(FontRole::kMenu) == IndexOf(FontRole::kWindowTitle) + 1);
+}
+
 }  // namespace
 
 int main() {
@@ -118,5 +158,6 @@ int main() {
   TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder();
   TestTheListsHoldEveryRoleOfTheScene();
   TestTheThemeAdditionsFollowTheSceneRolesInTheTablesOrder();
+  TestTheDesktopsAdditionsFollowToolkitDemosInTheTablesOrder();
   return check_status();
 }

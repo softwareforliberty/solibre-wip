@@ -849,6 +849,101 @@ void TestResolveGivesTheScrollBarWidthAndEachDuration() {
   }
 }
 
+// The roles the desktop adds, in the spec's order: colours, then fonts.
+const std::vector<std::string_view> kDesktopColours = {
+    "menubar.fill",
+    "menubar.border",
+    "menubar.text",
+    "menubar.title.fill.open",
+    "menu.fill",
+    "menu.border",
+    "menu.text",
+    "menu.shortcut",
+    "menu.text.hover",
+    "menu.text.disabled",
+    "menu.shortcut.hover",
+    "menu.shortcut.disabled",
+    "menu.item.fill.hover",
+    "menu.separator",
+    "dock.fill",
+    "dock.border",
+    "dock.running",
+    "dock.active",
+    "dock.tile.hover",
+    "dock.tile.pressed",
+    "sidebar.fill",
+    "sidebar.item.fill.selected",
+    "list.row.fill.selected",
+    "list.row.text.selected"};
+const std::vector<std::string_view> kDesktopFonts = {"font.menu",
+                                                     "font.menu.app"};
+
+// Covers: desktop R59
+void TestEachOfTheDesktopsRolesIsRequired() {
+  for (const std::string_view role : kDesktopColours) {
+    ExpectSays(role, Lacking({RoleLine(role, "ink")}),
+               std::string(role) + ": missing role");
+  }
+  for (const std::string_view role : kDesktopFonts) {
+    ExpectSays(role, Lacking({RoleLine(role, "plain")}),
+               std::string(role) + ": missing role");
+  }
+}
+
+// Covers: desktop R59
+void TestTheDesktopsRolesAreReportedAfterTheOthersInTheirOrder() {
+  ExpectThemes({
+      {"after the scene's colours",
+       Lacking({RoleLine("menubar.fill", "ink"),
+                RoleLine("desktop.background", "ink")}),
+       "desktop.background: missing role"},
+      {"after toolkit-demo's colours",
+       Lacking(
+           {RoleLine("menubar.fill", "ink"), RoleLine("progress.bar", "ink")}),
+       "progress.bar: missing role"},
+      {"in the table's order",
+       Lacking(
+           {RoleLine("dock.active", "ink"), RoleLine("menu.separator", "ink")}),
+       "menu.separator: missing role"},
+      {"the fonts with the fonts",
+       Lacking({RoleLine("font.menu.app", "plain"),
+                RoleLine("font.body", "plain")}),
+       "font.body: missing role"},
+      {"the menu font before the new colours",
+       Lacking(
+           {RoleLine("menubar.fill", "ink"), RoleLine("font.menu", "plain")}),
+       "font.menu: missing role"},
+  });
+}
+
+// Covers: desktop R59, R37
+void TestTheShippedThemeHasTheDesktopsRoles() {
+  const auto theme = LoadTheme(solibre::display::testing::ShippedThemeText());
+  Expect(theme.has_value());
+  if (!theme.has_value()) {
+    return;
+  }
+  const auto light = Resolve(*theme, Variant::kLight);
+  const auto dark = Resolve(*theme, Variant::kDark);
+  // The `active` token, a green, light and dark.
+  Expect(light.At(ColourRole::kDockActive) == (Colour{0x2f, 0xa8, 0x4f, 255}));
+  Expect(dark.At(ColourRole::kDockActive) == (Colour{0x3c, 0xc4, 0x63, 255}));
+  // `dock.running` is the accent.
+  Expect(light.At(ColourRole::kDockRunning) ==
+         light.At(ColourRole::kButtonFill));
+  // The menu fonts: Inter 13, weight 400 and 700.
+  Expect(light.At(FontRole::kMenu).size == 13);
+  Expect(light.At(FontRole::kMenu).weight == 400);
+  Expect(light.At(FontRole::kMenuApp).size == 13);
+  Expect(light.At(FontRole::kMenuApp).weight == 700);
+  Expect(light.At(FontRole::kMenu).ref.bundle == "me.rsms.inter");
+  // The shortcut's hover and disabled texts follow the item's.
+  Expect(light.At(ColourRole::kMenuShortcutHover) ==
+         light.At(ColourRole::kMenuTextHover));
+  Expect(light.At(ColourRole::kMenuShortcutDisabled) ==
+         light.At(ColourRole::kMenuTextDisabled));
+}
+
 // Covers: toolkit-demo R60
 void TestTheShippedThemeHasTheAdditions() {
   const auto theme = LoadTheme(solibre::display::testing::ShippedThemeText());
@@ -887,6 +982,9 @@ void TestTheShippedThemeHasTheAdditions() {
 
 int main() {
   TestTheShippedThemeHasTheAdditions();
+  TestTheShippedThemeHasTheDesktopsRoles();
+  TestEachOfTheDesktopsRolesIsRequired();
+  TestTheDesktopsRolesAreReportedAfterTheOthersInTheirOrder();
   TestUpToSevenFallbacksAreReadInOrderAndListedAfterTheTokensFiles();
   TestAnEighthOrARepeatedFallbackIsMalformed();
   TestAFallbackNodeNeedsExactlyItsBundleAndFile();
