@@ -5,6 +5,7 @@
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_WINDOWS_H_
 
 #include <compare>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -70,6 +71,15 @@ inline constexpr int kFrameBorder = 1;
 inline constexpr int kCloseCentreX = 16;
 inline constexpr int kCloseCentreY = 14;
 inline constexpr int kCloseSquare = 20;
+/// The menu bar's band at the top of the screen, which no frame is placed,
+/// moved or resized above (R40), and the dock's band at its bottom, which
+/// Placement keeps new windows out of, whether or not a dock is shown.
+inline constexpr int kMenuBarBand = 28;
+inline constexpr int kDockBand = 68;
+/// The least a normal window's content box's top may be: its title bar and
+/// border stay below the menu bar's band.
+inline constexpr int kLeastContentTop =
+    kMenuBarBand + kTitleBarHeight + kFrameBorder;
 /// How much of its title bar a moved window keeps on the screen.
 inline constexpr int kKeptTitleBar = 32;
 /// A resizable window's resize area: a band this wide outside its border,
@@ -105,6 +115,8 @@ struct Window {
   std::unique_ptr<PixelLease> shown;
   WorkerId worker = 0;
   std::uint32_t buffer = 0;
+  /// Normal, or one of the desktop's (R35): the desktop's have no frame.
+  WindowKind kind = WindowKind::kNormal;
   /// The shape its worker asked for over its content (R50).
   protocol::worker::CursorShape cursor = protocol::worker::CursorShape::kArrow;
   /// The worker whose buffer `shown` is, which is not `worker` after a
@@ -121,28 +133,67 @@ using WindowPredicate = std::function<bool(const Window &)>;
 /// The frame of a content box: the title bar and border round it.
 [[nodiscard]] PixelRect FrameOf(const PixelRect &content);
 
+/// A window's frame: a normal window's content with its title bar and
+/// border, and a desktop window's content alone, which has none (R35).
+[[nodiscard]] PixelRect FrameOfWindow(const Window &window);
+
+/// What a menu window's removal reports (R26): the window keyboard focus
+/// returns to, if there was one.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the model reads.
+struct MenuClosed {
+  std::optional<WindowKey> returned;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
 class WindowStack {
  public:
   /// A stack for a screen of `width` by `height` logical units, drawn at
   /// `scale`, which the device-pixel limits of a resize are counted at.
   WindowStack(int width, int height, double scale = 1);
 
-  /// Places a new window of the size, at `keep` when given and otherwise at the
-  /// next place in Placement's order, and raises and focuses it. Nothing when
-  /// `key` is a window already.
+  /// Places a new normal window of the size, at `keep` when given and
+  /// otherwise at the next place in Placement's order, with its frame below
+  /// the menu bar's band (R40), above the other normal windows and below the
+  /// desktop's, and focuses it. Nothing when `key` is a window already.
   Window *Place(const WindowKey &key, std::string title, int width, int height,
                 std::optional<PixelRect> keep = std::nullopt);
+
+  /// Places a window of the desktop at `place`, kept on the screen by moving
+  /// it left and up, with no frame, above the normal windows: the bar and
+  /// the dock below the menus, a `menu` above them, which takes keyboard
+  /// focus and makes the window that had it the return window (R26), or
+  /// `takes_over`, the return window of a menu this one replaces in the same
+  /// sync, when none is shown. Nothing when `key` is a window already, or
+  /// `kind` is `kNormal`.
+  Window *PlaceDesktop(const WindowKey &key, WindowKind kind, std::string title,
+                       const PixelRect &place,
+                       std::optional<WindowKey> takes_over = std::nullopt);
 
   [[nodiscard]] Window *Find(const WindowKey &key);
   [[nodiscard]] const Window *Find(const WindowKey &key) const;
 
-  /// Moves the window to the top of the stack.
+  /// Moves the normal window to the top of the normal windows. The desktop's
+  /// windows are never raised.
   void Raise(const WindowKey &key);
 
+  /// Raises each normal window of `keys` above the other normal windows,
+  /// keeping the order they have in the stack (R17).
+  void RaiseAll(const std::vector<WindowKey> &keys);
+
   /// Focuses the window, or none; the one that was focused, if the focus
-  /// changed.
+  /// changed. While a menu is shown the menu keeps the focus and the target
+  /// becomes the return window instead, and the old return window is what
+  /// is reported.
   std::optional<WindowKey> Focus(const std::optional<WindowKey> &key);
   [[nodiscard]] std::optional<WindowKey> Focused() const { return focus_; }
+
+  /// Whether a `menu` window is shown, and the window keyboard focus returns
+  /// to when it goes (R26).
+  [[nodiscard]] bool MenuShown() const;
+  [[nodiscard]] std::optional<WindowKey> ReturnWindow() const {
+    return return_;
+  }
 
   /// Moves the window by the units, keeping at least `kKeptTitleBar` of its
   /// title bar on the screen.
@@ -158,8 +209,11 @@ class WindowStack {
   PixelRect Resize(const WindowKey &key, ResizeEdge edge,
                    const PixelRect &start, int dx, int dy);
 
-  /// Removes the window; the focus goes to none if it had it.
-  void Remove(const WindowKey &key);
+  /// Removes the window; the focus goes to none if it had it, and a window
+  /// that was the return window is no longer. The removal of the last menu
+  /// window clears the return window and reports it, whether or not focus
+  /// is elsewhere; any other removal reports nothing.
+  std::optional<MenuClosed> Remove(const WindowKey &key);
 
   /// The topmost window whose frame holds the point, and the part of it.
   [[nodiscard]] std::optional<Hit> At(const PointF &point) const;
@@ -171,12 +225,16 @@ class WindowStack {
 
  private:
   [[nodiscard]] PixelRect NextPlace(int width, int height) const;
+  /// The index after the last normal window, where the desktop's begin.
+  [[nodiscard]] std::size_t FirstDesktop() const;
 
   int width_;
   int height_;
   double scale_;
   std::vector<Window> windows_;
   std::optional<WindowKey> focus_;
+  /// While a menu is shown: the window focus returns to when it goes.
+  std::optional<WindowKey> return_;
   PixelRect last_placed_;
   bool placed_any_ = false;
 };

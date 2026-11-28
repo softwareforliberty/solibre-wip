@@ -283,9 +283,13 @@ developer through `make run` and `make smoke-test`.
   [Menus](#menus) draws it, closing any other, and a click on the open
   menu's title closes it. While one is open, the pointer moving onto
   another title opens that one instead. Escape, a press anywhere but on
-  the open menu or a title (which goes nowhere else), or a change of the
-  focused app closes it, and keyboard focus returns to the window that had
-  it, or moves as R72 says when that window has gone.
+  the open menu or a title (which goes nowhere else: a press on a tile
+  activates nothing), a change of the focused app, or a change of the
+  bar's titles closes it, and keyboard focus returns to the window that
+  had it, or moves as R72 says when that window has gone. A change of
+  keyboard focus the core would make while a menu is open (a window shown,
+  R16's move, R17's raise or R72's move) first closes the menu as Escape
+  does, and focus then goes where that change says.
 - **R27:** A left click on an enabled item closes its menu and picks it: an
   app's own item sends that app `picked` with its id; the System menu's
   and app menu's act as R24 and R25 say. A click on a disabled item or a
@@ -347,7 +351,8 @@ developer through `make run` and `make smoke-test`.
   rest, at the place the desktop gives or, for an anchored `menu`, below
   its anchor as [Menus](#menus) says, kept on screen. A press on it goes
   to its worker and changes neither the focused window nor the focused
-  app; an open menu takes keyboard focus (R26). Desktop windows aren't in
+  app, but a press on the `dock` while a `menu` window is shown goes to no
+  worker (R26); an open menu takes keyboard focus (R26). Desktop windows aren't in
   the record.
 - **R36:** The menu bar and the dock are drawn as [Menu bar](#menu-bar) and
   [Dock](#dock) say, in both variants, at every scale. display-core's card
@@ -1006,3 +1011,5 @@ None.
 | 2026-11-28 | Definitions | `,` is a shortcut key too, found as letters and digits are, so Super+, matches | rebuild-2 entry 16 (spike-spec-3 spec-reviewer 1) |
 | 2026-11-28 | R8, Limits | At most 8 unidentified connections | rebuild-3 entry 20 (spike-1 security-reviewer 6) |
 | 2026-11-28 | R68 | Native tests cover R7 to R9 and R13 | rebuild-3 entry 20 (spike-spec-1 spec-reviewer 8) |
+| 2026-11-28 | R26 | A tile press with a menu open activates nothing; a focus change the core makes closes the menu first | rebuild-3 entry 21 (spike-1 bug-reviewer 2) |
+| 2026-11-28 | R35 | A press on the `dock` while a `menu` window is shown goes to no worker | rebuild-3 entry 21 (spike-spec-1 spec-reviewer 1) |

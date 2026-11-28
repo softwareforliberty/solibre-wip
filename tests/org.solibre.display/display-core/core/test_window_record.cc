@@ -11,6 +11,7 @@
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
 #include "core/windows.h"
+#include "drawing/geometry.h"
 
 // The places, sizes and times are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -107,6 +108,19 @@ void TestASpaceInATitleIsKept() {
          "0 1 40 72 200 100 1 ok a b\n");
 }
 
+// Covers: desktop R35: the desktop's windows aren't in the record.
+void TestTheDesktopsWindowsAreNotInTheRecord() {
+  WindowStack stack(1000, 800);
+  stack.Place(WindowKey{1, 1}, "one", 200, 100)->worker = 3;
+  stack.PlaceDesktop(WindowKey{2, 1}, solibre::display::WindowKind::kBar, "",
+                     solibre::display::PixelRect{0, 0, 1000, 28});
+  stack.PlaceDesktop(WindowKey{2, 2}, solibre::display::WindowKind::kMenu, "m",
+                     solibre::display::PixelRect{0, 28, 100, 100});
+  // The open menu has the keyboard, not the window under it.
+  Expect(WindowRecord::Text(stack, PidOf, 1.0) ==
+         "103 1 40 72 200 100 0 ok one\n");
+}
+
 void TestNoWindowsMakeAnEmptyRecord() {
   const WindowStack stack(1000, 800);
   Expect(WindowRecord::Text(stack, PidOf, 1.0).empty());
@@ -159,6 +173,7 @@ int main() {
   TestControlBytesInATitleAreEscaped();
   TestC1ControlsInATitleAreEscapedButOtherTwoByteLettersAreNot();
   TestASpaceInATitleIsKept();
+  TestTheDesktopsWindowsAreNotInTheRecord();
   TestNoWindowsMakeAnEmptyRecord();
   TestNothingIsWrittenUntilAChangeAndTheFirstWriteIsAtOnce();
   TestALaterWriteWaitsASecondFromTheLastAttemptAndAChangeDoesNotPushItBack();

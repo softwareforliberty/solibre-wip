@@ -205,6 +205,9 @@ void Session::DrawWindows(DrawList &list, const WindowStack &stack,
       list.emplace_back(DrawImage{
           view, {pixels.x, pixels.y, view.width, view.height}, pixels});
     }
+    if (window.kind != WindowKind::kNormal) {
+      continue;
+    }
     DrawDecorations(list, window, stack.Focused() == window.key,
                     close_hovered == window.key,
                     not_responding && not_responding(window), resolved_,

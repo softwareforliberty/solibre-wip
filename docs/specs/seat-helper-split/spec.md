@@ -220,6 +220,8 @@ developer, through `make run` and `make smoke-test`.
 - **R11:** A claimed process counts as started on that connection for
   scene-workers R9 to R13. Since the helper can't reap it, its end is sent
   as `ended` with how `gone` and value 0.
+  Now: desktop R11: the desktop's and a found app's processes count too,
+  claimed as the desktop's and the app's uid.
 - **R12:** A worker or test client the helper starts runs its program only
   once the helper, having sent its `ok`, lets it. If the helper ends before
   then, the process ends without running it.
@@ -245,6 +247,9 @@ developer, through `make run` and `make smoke-test`.
   `no_new_privs`.
   Now: toolkit-demo R6 (it also opens the demo's program,
   `/system/current/applications/demo.app/demo`, and starts no other).
+  Now: desktop R10, R11: it opens the desktop's program and, for
+  `start-bundle`, one entry of an `.app` folder of the bundle roots, each
+  without following a symlink, and starts no other.
 
 ### Display core
 
@@ -884,3 +889,4 @@ None.
 | 2026-11-28 | R9, Interfaces and messages | `Now: desktop R10 to R12` lines: `start-test-client`, `start-bundle` and `start-desktop`, and `processes` version 3 with a `max-size` of 1024. | desktop R67 (rebuild-3 entry 18). |
 | 2026-11-28 | R10, R11, R12, R14, R19 | `Now: desktop R11` lines: `claim` lists the desktop, and the apps of the core's finding; `workers` takes 17. | desktop R67 (rebuild-3 entry 19). |
 | 2026-11-28 | Runtime folder | A `core/apps` row (`Now: desktop R21`). | desktop R67 (rebuild-3 entry 20). |
+| 2026-11-28 | R11, R14 | `Now: desktop R11` and `Now: desktop R10, R11` lines: the desktop's and found apps' processes are claimed too; the helper opens the desktop's program and `start-bundle`'s entry. | desktop R67 (rebuild-3 entry 21). |

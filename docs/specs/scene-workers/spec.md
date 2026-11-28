@@ -409,6 +409,10 @@ the developer through `make run` and `make smoke-test`.
 - **R34:** When a worker sends `window`, the core places the window
   ([Placement](#placement)), raises it, focuses it, and draws its frame,
   with its content box in `window.background` until its first `frame`.
+  Now: desktop R35: a window of the desktop's (`bar`, `dock`, `menu`) is
+  placed where the desktop gives, kept on screen, above the normal windows
+  and with no frame, and isn't focused unless it is a `menu`; a normal
+  window is placed below the desktop's.
 - **R35:** The core validates every worker message by [Limits](#limits);
   a violation is a protocol error, which condemns the worker: one line is
   printed, the worker is killed and its channel closed, and nothing it sent
@@ -446,11 +450,17 @@ the developer through `make run` and `make smoke-test`.
   focused window's worker, as `key` with the keysym and xkbcommon's text,
   and with no window focused they go to the card (display-core R23). A
   focus change sends `focus` to the workers it concerns.
+  Now: desktop R26, R35: a press over a desktop window goes to its worker
+  and raises and focuses nothing; while a `menu` window is shown, a press
+  outside the desktop's windows or on the `dock` goes to no worker and the
+  card, and the desktop is told.
 - **R40:** A left press and release over a window's close button sends its
   worker `close`, each time, the 3 seconds of R41 running from the first; a left press over its title bar elsewhere, then motion,
   moves the window by the pointer's motion until the left release, keeping
   at least 32 logical units of the title bar on screen. Until that release,
   no worker gets pointer events.
+  Now: desktop R40: no window's frame is placed, moved or resized above the
+  bottom of the menu bar's band, the top 28 units.
 - **R41:** A window still there 3 seconds after its `close` was sent is
   removed by the core. Whenever such a removal leaves a worker with no
   window the core holds, or the core holds no window of a worker that has
@@ -868,6 +878,8 @@ The first window's content box is at (40, 72); each next one is 32 right
 and 32 down from the last one placed, back at (40, 72) when its frame
 would leave the screen. A window created again after a restart keeps its
 place (R47).
+Now: desktop Placement: a frame that would reach into the screen's bottom 68
+units also sends it back to (40, 72).
 
 ### Damage
 
@@ -1297,3 +1309,4 @@ None.
 | 2026-11-28 | R10 | A `Now: desktop R10, R12` line: `start-test-client` and `start-bundle` in place of `start-app`. | desktop R67 (rebuild-3 entry 18). |
 | 2026-11-28 | R13, R15 | `Now: desktop R11` and `Now: desktop R10, R11` lines: the sweep also ends the processes of `desktop`; the helper also starts, and opens the programs of, `start-bundle` and `start-desktop`. | desktop R67 (rebuild-3 entries 18, 19). |
 | 2026-11-28 | R17, R18, R20, Startup file, Limits | `Now: desktop` lines: the connections the core makes, at most 8 taken from the socket, the desktop apart from the 16, the file's three kinds of node, and the helper's limits of 17 workers, 16 apps and one desktop. | desktop R67 (rebuild-3 entries 19, 20). |
+| 2026-11-28 | R34, R39, R40, Placement | `Now: desktop` lines: windows of the desktop's kinds, a press on one, a menu bar band no frame goes above, and the dock's band in Placement. | desktop R67 (rebuild-3 entry 21). |

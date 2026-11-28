@@ -72,9 +72,14 @@ the app reads (R28).
 `WindowStack` keeps the normal windows, the bar and dock, and open menus as
 three layers; the router gives presses on a desktop window to its worker
 and changes no focus, and a shown `menu` window takes keyboard focus while
-the core keeps the window that had it. A menu window is placed below a
-title of the bar and sized to its content by the desktop's own worker,
-which lays both out (Unattended decisions).
+`WindowStack` keeps the window focus returns to. While a menu is shown,
+`WindowStack::Focus` makes its target the return window instead, and
+`DisplayModel` follows it with `dismiss` (R26). A `menu` window shown in
+the same worker sync that removes the shown one (the desktop switching
+menus) takes over its return window, focus going straight to it, so the
+app under the menu sees no focus in between. A menu window is placed below a
+title of the bar and sized to its content by the desktop's own worker, which
+lays both out, once, at the commit that makes it (Unattended decisions).
 
 **Shortcuts.** The core tracks Super, Shift, Ctrl and Alt from the keysyms
 of the presses and releases it reads (the spec's Assumptions), and a pure
@@ -396,10 +401,20 @@ Unattended decisions, each with what wasn't chosen:
     in `windows_` order, places desktop windows at their place kept on
     screen, `RaiseAll(keys)`, holds no frame top above 28 units (R40) and
     applies [Placement](spec.md#placement)'s dock rule over the screen's
-    bottom 68 units, with or without a dock window.
+    bottom 68 units, with or without a dock window. It owns the shown
+    menu's return window: `Focus(key)` while a menu is shown makes `key`
+    the return window and reports the old one, for `DisplayModel`'s
+    `dismiss`; the return window is cleared whenever the menu window goes,
+    focused or not, and the removal that clears the last menu window
+    reports it (`MenuClosed`), for R26's return at the event's end; but a
+    `menu` window shown in the sync that removes the shown one takes it
+    over (shown first, or given the reported one, `PlaceDesktop`'s
+    `takes_over`) and focus, with no focus given back between.
   - `router`: a press on a desktop window goes to its worker with no raise
     or focus, and has no frame parts; while a `menu` is shown a press over
-    no desktop window gives `Dismiss` and is swallowed with its release.
+    no desktop window, or over the `dock`, gives `Dismissed` and is
+    swallowed with its release (a press on the bar goes to the desktop,
+    whose bar view tells a title from the rest).
   - `startup`: `StartupEntry` is `Desktop | TestClient{title} | App{id}`.
   - `process_queue`: `StartsBundle{index}`, `StartsDesktop`; requests
     `StartBundleRequest` (with the helper's end of the pair, kept until the
@@ -965,3 +980,4 @@ fail on a planted breach, before the code it covers.
 | 2026-11-28 | Process helper | Approach's two helper bullets match that row; the helper's error paths (`EINVAL`, `ELOOP`, `EACCES`, `ENOENT`, `EBUSY`) are counted | rebuild-3 entry 19 (spike-1 architecture-reviewer 8) |
 | 2026-11-28 | Display core | A stopped app's connection is `stopped-app`, and `FoundApp` gives the current run's | rebuild-3 entry 20 (spike-1 bug-reviewer 1, 8; spike-spec-1 project-docs-reviewer 3) |
 | 2026-11-28 | Display core | 8 unidentified connections at most | rebuild-3 entry 20 (spike-1 security-reviewer 6) |
+| 2026-11-28 | Approach, Display core | `WindowStack` owns the shown menu's return window: `Focus` while a menu is shown keeps its target, the last menu window's removal reports it, a menu shown in the sync that removes the shown one takes it over; the router dismisses a press outside the desktop's windows or on the dock | rebuild-3 entry 21 (spike-1 bug-reviewer 2; spike-2 architecture-reviewer 2, bug-reviewer 3; spike-spec-4 architecture-reviewer 1) |

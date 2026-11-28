@@ -191,8 +191,8 @@ PixelRect PlaceResized(const PixelRect &start, const Sides &sides,
   int x = sides.left ? start.Right() - extent.width : start.x;
   int y = sides.top ? start.Bottom() - extent.height : start.y;
   if (sides.top) {
-    y = std::clamp(y, kTitleBarHeight,
-                   std::max(kTitleBarHeight, screen.height));
+    y = std::clamp(y, kLeastContentTop,
+                   std::max(kLeastContentTop, screen.height));
     extent.height = std::max(start.Bottom() - y, window.min_height);
     y = start.Bottom() - extent.height;
   }
@@ -213,6 +213,61 @@ PixelRect FrameOf(const PixelRect &content) {
           content.height + kTitleBarHeight + (2 * kFrameBorder)};
 }
 
+PixelRect FrameOfWindow(const Window &window) {
+  return window.kind == WindowKind::kNormal ? FrameOf(window.content)
+                                            : window.content;
+}
+
+std::size_t WindowStack::FirstDesktop() const {
+  const auto first = std::ranges::find_if(windows_, [](const Window &window) {
+    return window.kind != WindowKind::kNormal;
+  });
+  return static_cast<std::size_t>(first - windows_.begin());
+}
+
+bool WindowStack::MenuShown() const {
+  return std::ranges::any_of(windows_, [](const Window &window) {
+    return window.kind == WindowKind::kMenu;
+  });
+}
+
+Window *WindowStack::PlaceDesktop(const WindowKey &key, WindowKind kind,
+                                  std::string title, const PixelRect &place,
+                                  std::optional<WindowKey> takes_over) {
+  if (kind == WindowKind::kNormal || Find(key) != nullptr) {
+    return nullptr;
+  }
+  Window window;
+  window.key = key;
+  window.kind = kind;
+  window.title = std::move(title);
+  window.content = place;
+  window.content.x = std::clamp(place.x, 0, std::max(0, width_ - place.width));
+  window.content.y =
+      std::clamp(place.y, 0, std::max(0, height_ - place.height));
+  // The menus are the top layer: the bar and the dock go below the first.
+  const auto above =
+      kind == WindowKind::kMenu
+          ? windows_.end()
+          : std::ranges::find(windows_, WindowKind::kMenu, &Window::kind);
+  if (kind == WindowKind::kMenu) {
+    if (!MenuShown()) {
+      return_ = takes_over ? takes_over : focus_;
+    }
+    focus_ = key;
+  }
+  return &*windows_.insert(above, std::move(window));
+}
+
+void WindowStack::RaiseAll(const std::vector<WindowKey> &keys) {
+  const auto normal_end =
+      windows_.begin() + static_cast<std::ptrdiff_t>(FirstDesktop());
+  // Moves the windows of `keys` after the others, each side in order.
+  std::stable_partition(windows_.begin(), normal_end, [&keys](const Window &w) {
+    return std::ranges::find(keys, w.key) == keys.end();
+  });
+}
+
 WindowStack::WindowStack(int width, int height, double scale)
     : width_(width), height_(height), scale_(scale) {}
 
@@ -222,7 +277,7 @@ PixelRect WindowStack::NextPlace(int width, int height) const {
     place.x = last_placed_.x + kStep;
     place.y = last_placed_.y + kStep;
     const PixelRect frame = FrameOf(place);
-    if (frame.Right() > width_ || frame.Bottom() > height_) {
+    if (frame.Right() > width_ || frame.Bottom() > height_ - kDockBand) {
       place.x = kFirstX;
       place.y = kFirstY;
     }
@@ -238,15 +293,19 @@ Window *WindowStack::Place(const WindowKey &key, std::string title, int width,
   Window window;
   window.key = key;
   window.title = std::move(title);
-  window.content = keep ? PixelRect{keep->x, keep->y, width, height}
-                        : NextPlace(width, height);
+  window.content = keep
+                       ? PixelRect{keep->x, std::max(keep->y, kLeastContentTop),
+                                   width, height}
+                       : NextPlace(width, height);
   if (!keep) {
     last_placed_ = window.content;
     placed_any_ = true;
   }
-  windows_.push_back(std::move(window));
-  focus_ = key;
-  return &windows_.back();
+  const auto inserted = windows_.insert(
+      windows_.begin() + static_cast<std::ptrdiff_t>(FirstDesktop()),
+      std::move(window));
+  Focus(key);
+  return &*inserted;
 }
 
 Window *WindowStack::Find(const WindowKey &key) {
@@ -261,18 +320,23 @@ const Window *WindowStack::Find(const WindowKey &key) const {
 
 void WindowStack::Raise(const WindowKey &key) {
   const auto found = std::ranges::find(windows_, key, &Window::key);
-  if (found != windows_.end()) {
-    std::rotate(found, found + 1, windows_.end());
+  if (found == windows_.end() || found->kind != WindowKind::kNormal) {
+    return;
   }
+  const auto end =
+      windows_.begin() + static_cast<std::ptrdiff_t>(FirstDesktop());
+  std::rotate(found, found + 1, end);
 }
 
 std::optional<WindowKey> WindowStack::Focus(
     const std::optional<WindowKey> &key) {
-  if (key == focus_) {
+  // A menu keeps the focus: the target is what focus returns to.
+  std::optional<WindowKey> &held = MenuShown() ? return_ : focus_;
+  if (key == held) {
     return std::nullopt;
   }
-  const std::optional<WindowKey> before = focus_;
-  focus_ = key;
+  const std::optional<WindowKey> before = held;
+  held = key;
   return before;
 }
 
@@ -284,23 +348,34 @@ void WindowStack::MoveBy(const WindowKey &key, int dx, int dy) {
   PixelRect &box = window->content;
   const int keep = std::min(kKeptTitleBar, box.width);
   box.x = std::clamp(box.x + dx, keep - box.width, width_ - keep);
-  box.y = std::clamp(box.y + dy, kTitleBarHeight, height_);
+  box.y = std::clamp(box.y + dy, kLeastContentTop, height_);
 }
 
-void WindowStack::Remove(const WindowKey &key) {
+std::optional<MenuClosed> WindowStack::Remove(const WindowKey &key) {
+  const Window *removed = Find(key);
+  const bool menu = removed != nullptr && removed->kind == WindowKind::kMenu;
   std::erase_if(windows_, [&key](const Window &w) { return w.key == key; });
   if (focus_ == key) {
     focus_.reset();
   }
+  if (return_ == key) {
+    return_.reset();
+  }
+  if (!menu || MenuShown()) {
+    return std::nullopt;
+  }
+  return MenuClosed{std::exchange(return_, std::nullopt)};
 }
 
 std::optional<Hit> WindowStack::At(const PointF &point) const {
   for (const Window &window : std::views::reverse(windows_)) {
-    const PixelRect frame = FrameOf(window.content);
+    const PixelRect frame = FrameOfWindow(window);
+    const bool normal = window.kind == WindowKind::kNormal;
     if (Holds(frame, point)) {
-      return Hit{window.key, PartOf(window.content, point)};
+      return Hit{window.key,
+                 normal ? PartOf(window.content, point) : Part::kContent};
     }
-    if (window.resizable) {
+    if (window.resizable && normal) {
       const ResizeEdge edge = EdgeOfBand(frame, point);
       if (edge != ResizeEdge::kNone) {
         return Hit{window.key, Part::kResize, edge};

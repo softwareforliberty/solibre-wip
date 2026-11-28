@@ -23,6 +23,7 @@
 namespace {
 
 using solibre::display::Button;
+using solibre::display::Dismissed;
 using solibre::display::InputEvent;
 using solibre::display::InputRouter;
 using solibre::display::KeyPress;
@@ -39,6 +40,7 @@ using solibre::display::ScrollSource;
 using solibre::display::ToCard;
 using solibre::display::ToWorker;
 using solibre::display::WindowKey;
+using solibre::display::WindowKind;
 using solibre::display::WindowResized;
 using solibre::display::WindowStack;
 using solibre::testing::Expect;
@@ -624,10 +626,176 @@ void TestAbsoluteMotionIsRoutedLikeRelativeMotion() {
   Expect(Cards(routed) == 1);
 }
 
+constexpr WindowKey kBar{9, 1};
+constexpr WindowKey kDock{9, 2};
+constexpr WindowKey kMenu{9, 3};
+
+// The rig with the desktop's windows over its window: the bar across the top,
+// a dock at the bottom and, when `menu` is true, a menu below the bar.
+Rig DesktopRig(bool menu) {
+  Rig rig;
+  rig.stack.PlaceDesktop(kBar, WindowKind::kBar, "", PixelRect{0, 0, 1000, 28});
+  rig.stack.PlaceDesktop(kDock, WindowKind::kDock, "",
+                         PixelRect{300, 732, 200, 68});
+  if (menu) {
+    rig.stack.PlaceDesktop(kMenu, WindowKind::kMenu, "",
+                           PixelRect{100, 28, 150, 100});
+  }
+  return rig;
+}
+
+std::size_t Dismissals(const std::vector<Routed> &routed) {
+  std::size_t count = 0;
+  for (const Routed &item : routed) {
+    count += std::holds_alternative<Dismissed>(item) ? 1 : 0;
+  }
+  return count;
+}
+
+// Covers: desktop R35: a press on a desktop window goes to its worker, and
+// changes neither the focus nor the order.
+void TestAPressOnADesktopWindowGoesToItsWorkerAndRaisesAndFocusesNothing() {
+  Rig rig = DesktopRig(false);
+  const auto focused = rig.stack.Focused();
+  const auto order = rig.stack.BottomToTop().size();
+  const auto routed = rig.Press(310.5, 740);
+  const auto pressed = Workers<worker::Pointer>(routed);
+  Expect(pressed.size() == 1 && routed.size() == 1);
+  Expect(pressed.at(0).window == kDock.id);
+  Expect(pressed.at(0).kind == worker::PointerKind::kPress);
+  Expect(pressed.at(0).button == worker::Button::kLeft);
+  Expect(pressed.at(0).x == 10 * 256 + 128 && pressed.at(0).y == 8 * 256);
+  Expect(Workers<worker::Focus>(routed).empty());
+  Expect(rig.stack.Focused() == focused);
+  Expect(rig.stack.BottomToTop().size() == order);
+  const auto released = rig.Release(310.5, 740);
+  Expect(Workers<worker::Pointer>(released).size() == 1);
+  Expect(Workers<worker::Pointer>(released).at(0).kind ==
+         worker::PointerKind::kRelease);
+}
+
+void TestADesktopWindowHasNoFrameForAPressOrAHover() {
+  Rig rig = DesktopRig(false);
+  // Just above the dock, where a normal window's title bar would be.
+  const auto routed = rig.Press(310, 731);
+  Expect(Workers<worker::Pointer>(routed).empty());
+  Expect(Cards(routed) == 1);
+  static_cast<void>(rig.Release(310, 731));
+  const auto moved = rig.Move(310, 740);
+  Expect(Redraws(moved) == 0);
+  Expect(rig.router.CloseHovered() == std::nullopt);
+}
+
+void TestAPressOnADesktopWindowStaysWithItUntilEveryButtonIsUp() {
+  Rig rig = DesktopRig(false);
+  static_cast<void>(rig.Press(310, 740));
+  const auto moved = rig.Move(900, 500);
+  Expect(Workers<worker::Pointer>(moved).size() == 1);
+  Expect(Workers<worker::Pointer>(moved).at(0).kind ==
+         worker::PointerKind::kMotion);
+  Expect(Cards(moved) == 0);
+  static_cast<void>(rig.Press(310, 740, Button::kRight));
+  static_cast<void>(rig.Release(310, 740));
+  const auto last = rig.Release(310, 740, Button::kRight);
+  Expect(Workers<worker::Pointer>(last).size() == 1);
+  Expect(Cards(rig.Move(900, 500)) == 1);
+}
+
+// Covers: desktop R26: a press that dismisses the menu goes nowhere else, and
+// its release with it.
+void TestAPressOnANormalWindowWithAMenuShownDismissesAndIsSwallowed() {
+  Rig rig = DesktopRig(true);
+  const auto focused = rig.stack.Focused();
+  const PointF inside = rig.In(5, 5);
+  static_cast<void>(rig.Move(inside.x, inside.y));
+  const auto routed = rig.Press(inside.x, inside.y);
+  Expect(Dismissals(routed) == 1 && routed.size() == 1);
+  Expect(rig.stack.Focused() == focused);
+  const auto moved = rig.Move(inside.x + 4, inside.y + 4);
+  Expect(moved.empty());
+  const auto released = rig.Release(inside.x, inside.y);
+  Expect(released.empty());
+  // Once released, a press is a press again.
+  rig.stack.Remove(kMenu);
+  const auto next = rig.Press(inside.x, inside.y);
+  Expect(Workers<worker::Pointer>(next).size() == 1);
+}
+
+void TestAPressOverNoWindowWithAMenuShownDismissesAndIsNotTheCards() {
+  Rig rig = DesktopRig(true);
+  static_cast<void>(rig.Move(900, 600));
+  const auto routed = rig.Press(900, 600);
+  Expect(Dismissals(routed) == 1 && routed.size() == 1);
+  Expect(Cards(routed) == 0);
+  Expect(rig.Release(900, 600).empty());
+}
+
+void TestAPressOnTheDockWithAMenuShownDismissesAndGoesToNoWorker() {
+  Rig rig = DesktopRig(true);
+  static_cast<void>(rig.Move(310, 740));
+  const auto routed = rig.Press(310, 740);
+  Expect(Dismissals(routed) == 1 && routed.size() == 1);
+  Expect(rig.Release(310, 740).empty());
+}
+
+void TestAPressOnTheBarOrTheMenuWithAMenuShownGoesToTheirWorker() {
+  Rig rig = DesktopRig(true);
+  auto routed = rig.Press(600, 10);
+  Expect(Dismissals(routed) == 0);
+  Expect(Workers<worker::Pointer>(routed).size() == 1);
+  Expect(Workers<worker::Pointer>(routed).at(0).window == kBar.id);
+  static_cast<void>(rig.Release(600, 10));
+  routed = rig.Press(150, 60);
+  Expect(Dismissals(routed) == 0);
+  Expect(Workers<worker::Pointer>(routed).size() == 1);
+  Expect(Workers<worker::Pointer>(routed).at(0).window == kMenu.id);
+}
+
+void TestASecondButtonPressedDuringASwallowedPressIsSwallowedToo() {
+  Rig rig = DesktopRig(true);
+  static_cast<void>(rig.Move(900, 600));
+  Expect(Dismissals(rig.Press(900, 600)) == 1);
+  Expect(rig.Press(900, 600, Button::kRight).empty());
+  Expect(rig.Release(900, 600).empty());
+  Expect(rig.Release(900, 600, Button::kRight).empty());
+  rig.stack.Remove(kMenu);
+  Expect(Cards(rig.Press(900, 600)) == 1);
+}
+
+void TestAForgottenWindowDoesNotEndASwallowedPress() {
+  Rig rig = DesktopRig(true);
+  const PointF inside = rig.In(5, 5);
+  static_cast<void>(rig.Move(inside.x, inside.y));
+  Expect(Dismissals(rig.Press(inside.x, inside.y)) == 1);
+  rig.stack.Remove(rig.first);
+  rig.router.Forget(rig.first);
+  Expect(rig.Release(inside.x, inside.y).empty());
+}
+
+void TestARaiseKeepsANormalWindowBelowTheDesktopsAndRedrawsNoDesktopFrame() {
+  Rig rig = DesktopRig(false);
+  rig.stack.Place(rig.second, "two", 100, 80);
+  const PointF inside = rig.In(1, 1);
+  const auto routed = rig.Press(inside.x, inside.y);
+  Expect(rig.stack.BottomToTop().at(1).key == rig.first);
+  Expect(rig.stack.BottomToTop().at(2).key == kBar);
+  Expect(Workers<worker::Focus>(routed).size() == 2);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAPressOnADesktopWindowGoesToItsWorkerAndRaisesAndFocusesNothing();
+  TestADesktopWindowHasNoFrameForAPressOrAHover();
+  TestAPressOnADesktopWindowStaysWithItUntilEveryButtonIsUp();
+  TestAPressOnANormalWindowWithAMenuShownDismissesAndIsSwallowed();
+  TestAPressOverNoWindowWithAMenuShownDismissesAndIsNotTheCards();
+  TestAPressOnTheDockWithAMenuShownDismissesAndGoesToNoWorker();
+  TestAPressOnTheBarOrTheMenuWithAMenuShownGoesToTheirWorker();
+  TestASecondButtonPressedDuringASwallowedPressIsSwallowedToo();
+  TestAForgottenWindowDoesNotEndASwallowedPress();
+  TestARaiseKeepsANormalWindowBelowTheDesktopsAndRedrawsNoDesktopFrame();
   TestAHoverOverTheCloseButtonRedrawsOnlyItsSquare();
   TestAFocusChangeRedrawsTheTitleBarsAndARaiseTheFrame();
   TestADragRedrawsTheFrameBeforeAndAfter();

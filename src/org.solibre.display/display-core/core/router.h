@@ -51,7 +51,12 @@ struct Redraw {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-using Routed = std::variant<ToCard, ToWorker, Redraw, WindowResized>;
+/// A press that the desktop is told of and that goes nowhere else, with its
+/// release: one outside the desktop's windows, or on the dock, while a `menu`
+/// window is shown (R26). The model sends `dismiss`.
+struct Dismissed {};
+
+using Routed = std::variant<ToCard, ToWorker, Redraw, WindowResized, Dismissed>;
 
 class InputRouter {
  public:
@@ -84,7 +89,7 @@ class InputRouter {
   void Forget(const WindowKey &key);
 
  private:
-  enum class Grab { kNone, kWindow, kCard, kMove, kClose, kResize };
+  enum class Grab { kNone, kWindow, kCard, kMove, kClose, kResize, kSwallow };
 
   void OnMotion(const InputEvent &event, const PointF &position,
                 WindowStack &stack, std::vector<Routed> &out);

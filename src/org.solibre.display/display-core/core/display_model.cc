@@ -743,6 +743,9 @@ void DisplayModel::OnRouted(const Routed &routed) {
           },
           [this](const Redraw &redraw) { session_.DamageUnits(redraw.area); },
           [this](const WindowResized &resized) { SendResize(resized.window); },
+          [this](const Dismissed &) {
+            static_cast<void>(SendToDesktop(DesktopDismiss{}));
+          },
       },
       routed);
 }

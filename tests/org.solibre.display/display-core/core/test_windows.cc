@@ -22,13 +22,18 @@
 namespace {
 
 using solibre::display::FrameOf;
+using solibre::display::FrameOfWindow;
 using solibre::display::Hit;
+using solibre::display::kDockBand;
+using solibre::display::kLeastContentTop;
+using solibre::display::MenuClosed;
 using solibre::display::Part;
 using solibre::display::PixelRect;
 using solibre::display::PointF;
 using solibre::display::ResizeEdge;
 using solibre::display::Window;
 using solibre::display::WindowKey;
+using solibre::display::WindowKind;
 using solibre::display::WindowStack;
 using solibre::display::testing::CountedLease;
 using solibre::testing::Expect;
@@ -54,7 +59,7 @@ void TestTheFirstWindowIsAt40And72AndEachNextOne32RightAndDown() {
 }
 
 void TestAWindowWhoseFrameWouldLeaveTheScreenStartsAgainAt40And72() {
-  WindowStack stack(200, 200);
+  WindowStack stack(200, 400);
   Expect(stack.Place(kA, "a", 100, 80)->content == PixelRect{40, 72, 100, 80});
   // 72 + 32 + 80 would put the frame's bottom past 200 only when taller.
   Expect(stack.Place(kB, "b", 100, 80)->content == PixelRect{72, 104, 100, 80});
@@ -168,7 +173,7 @@ void TestAMoveKeeps32UnitsOfTheTitleBarOnTheScreen() {
   stack.MoveBy(kA, 10, -5);
   Expect(stack.Find(kA)->content == PixelRect{110, 95, 200, 100});
   stack.MoveBy(kA, -1000, -1000);
-  Expect(stack.Find(kA)->content == PixelRect{-168, 28, 200, 100});
+  Expect(stack.Find(kA)->content == PixelRect{-168, 57, 200, 100});
   stack.MoveBy(kA, 5000, 5000);
   Expect(stack.Find(kA)->content == PixelRect{768, 600, 200, 100});
   stack.MoveBy(WindowKey{9, 9}, 1, 1);
@@ -336,10 +341,10 @@ void TestAResizeKeepsTheMinimumAndTheMostOf4096Units() {
 void TestAResizeKeepsTheTitleBarOnTheScreen() {
   WindowStack stack = ResizableWindow();
   const PixelRect start = stack.Find(kA)->content;
-  // The top edge goes no higher than the title bar's height, and the bottom
-  // edge stays where it was.
+  // The top edge goes no higher than the frame's top at the menu bar's bottom
+  // edge (R40), and the bottom edge stays where it was.
   Expect(stack.Resize(kA, ResizeEdge::kTop, start, 0, -500) ==
-         PixelRect{100, 28, 200, 172});
+         PixelRect{100, 57, 200, 143});
   // A left edge dragged right keeps 32 units of the title bar on the screen,
   // as far as the right edge allows.
   WindowStack right(800, 600);
@@ -395,10 +400,277 @@ void TestAWindowStartsWithTheSmallestMinimumAndIsNotResizable() {
   Expect(!window->resizable);
 }
 
+// Covers: desktop Placement: a window whose frame would reach into the
+// screen's bottom 68 units starts again at (40, 72), and one that ends on the
+// band's edge does not.
+void TestAWindowWhoseFrameReachesIntoTheBottom68UnitsStartsAgain() {
+  Expect(kDockBand == 68);
+  WindowStack stack(800, 400);
+  stack.Place(kA, "a", 100, 163);
+  stack.Place(kB, "b", 100, 163);
+  stack.Place(kC, "c", 100, 163);
+  // 168 + 163 + 1 is 332, the top of the band.
+  Expect(stack.Place(WindowKey{3, 1}, "d", 100, 163)->content ==
+         PixelRect{136, 168, 100, 163});
+  WindowStack over(800, 400);
+  over.Place(kA, "a", 100, 164);
+  over.Place(kB, "b", 100, 164);
+  over.Place(kC, "c", 100, 164);
+  Expect(over.Place(WindowKey{3, 1}, "d", 100, 164)->content ==
+         PixelRect{40, 72, 100, 164});
+}
+
+constexpr WindowKey kBar{9, 1};
+constexpr WindowKey kDock{9, 2};
+constexpr WindowKey kMenu{9, 3};
+constexpr WindowKey kOtherMenu{9, 4};
+
+void TestAWindowIsNormalUntilTheDesktopPlacesAnother() {
+  WindowStack stack(800, 600);
+  Expect(stack.Place(kA, "a", 10, 10)->kind == WindowKind::kNormal);
+  const Window *bar =
+      stack.PlaceDesktop(kBar, WindowKind::kBar, "", PixelRect{0, 0, 800, 28});
+  Expect(bar != nullptr && bar->kind == WindowKind::kBar);
+  Expect(stack.PlaceDesktop(kBar, WindowKind::kBar, "", PixelRect{}) ==
+         nullptr);
+  Expect(stack.PlaceDesktop(kA, WindowKind::kDock, "", PixelRect{}) == nullptr);
+}
+
+void TestADesktopWindowIsKeptOnTheScreenMovedLeftAndUp() {
+  WindowStack stack(800, 600);
+  const Window *menu = stack.PlaceDesktop(kMenu, WindowKind::kMenu, "",
+                                          PixelRect{780, 500, 100, 200});
+  Expect(menu->content == PixelRect{700, 400, 100, 200});
+  const Window *dock = stack.PlaceDesktop(kDock, WindowKind::kDock, "",
+                                          PixelRect{-30, -5, 300, 68});
+  Expect(dock->content == PixelRect{0, 0, 300, 68});
+  const Window *tall = stack.PlaceDesktop(kBar, WindowKind::kBar, "",
+                                          PixelRect{50, 50, 900, 700});
+  Expect(tall->content == PixelRect{0, 0, 900, 700});
+}
+
+void TestThreeLayersNormalWindowsThenTheBarAndDockThenMenus() {
+  WindowStack stack(800, 600);
+  stack.Place(kA, "a", 10, 10);
+  stack.PlaceDesktop(kBar, WindowKind::kBar, "", PixelRect{0, 0, 800, 28});
+  stack.Place(kB, "b", 10, 10);
+  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "", PixelRect{0, 28, 100, 100});
+  stack.PlaceDesktop(kDock, WindowKind::kDock, "",
+                     PixelRect{100, 532, 200, 68});
+  stack.Place(kC, "c", 10, 10);
+  const auto &order = stack.BottomToTop();
+  Expect(order.size() == 6);
+  Expect(order.at(0).key == kA && order.at(1).key == kB &&
+         order.at(2).key == kC);
+  Expect(order.at(3).key == kBar && order.at(4).key == kDock &&
+         order.at(5).key == kMenu);
+}
+
+void TestADesktopWindowHasNoFrameAndAMenuIsAboveTheRest() {
+  WindowStack stack(800, 600);
+  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0});
+  stack.PlaceDesktop(kDock, WindowKind::kDock, "",
+                     PixelRect{100, 300, 200, 68});
+  Expect(FrameOfWindow(*stack.Find(kDock)) == PixelRect{100, 300, 200, 68});
+  Expect(FrameOfWindow(*stack.Find(kA)) ==
+         FrameOf(PixelRect{100, 100, 200, 100}));
+  // No border, title bar or resize area round it.
+  Expect(!stack.At(PointF{99, 310}).has_value());
+  Expect(!stack.At(PointF{150, 299}).has_value());
+  const std::optional<Hit> top_left = stack.At(PointF{100, 300});
+  Expect(top_left.has_value() && top_left->part == Part::kContent);
+  const std::optional<Hit> bottom_right = stack.At(PointF{299, 367});
+  Expect(bottom_right.has_value() && bottom_right->part == Part::kContent);
+  stack.Find(kDock)->resizable = true;
+  Expect(!stack.At(PointF{97, 330}).has_value());
+  // A normal window under a menu is hidden by it.
+  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "", PixelRect{110, 110, 50, 50});
+  Expect(OwnerAt(stack, 120, 120) == kMenu);
+}
+
+void TestADesktopWindowDoesNotTakeTheFocusButAMenuDoes() {
+  WindowStack stack(800, 600);
+  stack.Place(kA, "a", 10, 10);
+  stack.PlaceDesktop(kBar, WindowKind::kBar, "", PixelRect{0, 0, 800, 28});
+  stack.PlaceDesktop(kDock, WindowKind::kDock, "", PixelRect{0, 532, 100, 68});
+  Expect(stack.Focused() == kA);
+  Expect(!stack.MenuShown());
+  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "", PixelRect{0, 28, 100, 100});
+  Expect(stack.MenuShown());
+  Expect(stack.Focused() == kMenu);
+}
+
+void TestARaiseNeverMovesAWindowAboveTheDesktopsOrADesktopWindow() {
+  WindowStack stack(800, 600);
+  stack.Place(kA, "a", 10, 10);
+  stack.Place(kB, "b", 10, 10);
+  stack.PlaceDesktop(kBar, WindowKind::kBar, "", PixelRect{0, 0, 800, 28});
+  stack.PlaceDesktop(kDock, WindowKind::kDock, "", PixelRect{0, 532, 100, 68});
+  stack.Raise(kA);
+  Expect(stack.BottomToTop().at(1).key == kA);
+  Expect(stack.BottomToTop().at(2).key == kBar);
+  stack.Raise(kBar);
+  Expect(stack.BottomToTop().at(2).key == kBar);
+  Expect(stack.BottomToTop().at(3).key == kDock);
+}
+
+void TestRaiseAllLiftsTheKeysAboveTheOtherNormalWindowsInTheirOrder() {
+  WindowStack stack(800, 600);
+  const WindowKey d{2, 2};
+  stack.Place(kA, "a", 10, 10);
+  stack.Place(kB, "b", 10, 10);
+  stack.Place(kC, "c", 10, 10);
+  stack.Place(d, "d", 10, 10);
+  stack.PlaceDesktop(kBar, WindowKind::kBar, "", PixelRect{0, 0, 800, 28});
+  stack.RaiseAll({kC, kA, kBar, WindowKey{7, 7}});
+  const auto &order = stack.BottomToTop();
+  Expect(order.size() == 5);
+  Expect(order.at(0).key == kB && order.at(1).key == d &&
+         order.at(2).key == kA && order.at(3).key == kC &&
+         order.at(4).key == kBar);
+}
+
+// Covers: desktop R40: no frame is placed or moved above the menu bar's
+// bottom edge.
+void TestNoFrameIsPlacedOrMovedAboveTheMenuBarsBottomEdge() {
+  Expect(kLeastContentTop == 57);
+  WindowStack stack(800, 600);
+  const Window *kept = stack.Place(kA, "a", 100, 100, PixelRect{300, 10, 0, 0});
+  Expect(kept->content == PixelRect{300, 57, 100, 100});
+  Expect(FrameOf(kept->content).y == 28);
+  stack.Place(kB, "b", 100, 100, PixelRect{300, 200, 0, 0});
+  stack.MoveBy(kB, 0, -1000);
+  Expect(stack.Find(kB)->content.y == 57);
+}
+
+// The stack with the window `kA` focused and then a menu shown over it.
+WindowStack MenuOverA() {
+  WindowStack stack(800, 600);
+  stack.Place(kB, "b", 10, 10);
+  stack.Place(kA, "a", 10, 10);
+  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "", PixelRect{0, 28, 100, 100});
+  return stack;
+}
+
+// Covers: desktop R26: the window that had keyboard focus when a menu opened
+// is the one focus returns to.
+void TestAMenuShownKeepsTheFocusedWindowAsTheReturnWindow() {
+  const WindowStack stack = MenuOverA();
+  Expect(stack.Focused() == kMenu);
+  Expect(stack.ReturnWindow() == kA);
+}
+
+void TestAFocusWithAMenuShownBecomesTheReturnWindowAndReportsTheOldOne() {
+  WindowStack stack = MenuOverA();
+  Expect(stack.Focus(kB) == kA);
+  Expect(stack.ReturnWindow() == kB);
+  Expect(stack.Focused() == kMenu);
+  Expect(!stack.Focus(kB).has_value());
+  Expect(stack.Focus(std::nullopt) == kB);
+  Expect(!stack.ReturnWindow().has_value());
+  Expect(stack.Focused() == kMenu);
+}
+
+void TestANormalWindowShownWithAMenuShownIsTheReturnWindow() {
+  WindowStack stack = MenuOverA();
+  stack.Place(kC, "c", 10, 10);
+  Expect(stack.ReturnWindow() == kC);
+  Expect(stack.Focused() == kMenu);
+}
+
+void TestTheMenusRemovalClearsAndReportsTheReturnWindow() {
+  WindowStack stack = MenuOverA();
+  const auto closed = stack.Remove(kMenu);
+  Expect(closed.has_value() && closed->returned == kA);
+  Expect(!stack.ReturnWindow().has_value());
+  Expect(!stack.MenuShown());
+  // Focus goes nowhere by itself: the model gives it back at the event's end.
+  Expect(!stack.Focused().has_value());
+}
+
+void TestARemovedReturnWindowLeavesTheMenusReportNoWindow() {
+  WindowStack stack = MenuOverA();
+  Expect(!stack.Remove(kA).has_value());
+  Expect(!stack.ReturnWindow().has_value());
+  const auto closed = stack.Remove(kMenu);
+  Expect(closed.has_value() && !closed->returned.has_value());
+}
+
+void TestAMenuShownWithNothingFocusedClosesReportingNoWindow() {
+  WindowStack stack(800, 600);
+  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "", PixelRect{0, 28, 100, 100});
+  Expect(!stack.ReturnWindow().has_value());
+  const auto closed = stack.Remove(kMenu);
+  Expect(closed.has_value() && !closed->returned.has_value());
+}
+
+void TestTheReturnWindowIsClearedWhetherOrNotTheMenuHadTheFocus() {
+  WindowStack stack = MenuOverA();
+  stack.Place(kC, "c", 10, 10);
+  Expect(stack.Focus(std::nullopt) == kC);
+  Expect(stack.Focus(kB) == std::nullopt);
+  const auto closed = stack.Remove(kMenu);
+  Expect(closed.has_value() && closed->returned == kB);
+  Expect(!stack.ReturnWindow().has_value());
+}
+
+void TestRemovingAWindowThatIsNotAMenuReportsNothing() {
+  WindowStack stack = MenuOverA();
+  Expect(!stack.Remove(kB).has_value());
+  Expect(stack.ReturnWindow() == kA);
+  Expect(!stack.Remove(WindowKey{8, 8}).has_value());
+}
+
+// Covers: desktop R26: a menu shown in the sync that removes the shown one
+// takes over its return window, with no focus given back between.
+void TestAMenuShownBeforeTheShownOneGoesKeepsTheReturnWindow() {
+  WindowStack stack = MenuOverA();
+  stack.PlaceDesktop(kOtherMenu, WindowKind::kMenu, "",
+                     PixelRect{100, 28, 100, 100});
+  Expect(stack.ReturnWindow() == kA);
+  Expect(stack.Focused() == kOtherMenu);
+  Expect(!stack.Remove(kMenu).has_value());
+  Expect(stack.MenuShown());
+  Expect(stack.ReturnWindow() == kA);
+  Expect(stack.Focused() == kOtherMenu);
+}
+
+void TestAMenuShownAfterTheShownOneWentTakesOverTheReportedReturnWindow() {
+  WindowStack stack = MenuOverA();
+  const auto closed = stack.Remove(kMenu);
+  Expect(closed.has_value() && closed->returned == kA);
+  stack.PlaceDesktop(kOtherMenu, WindowKind::kMenu, "",
+                     PixelRect{100, 28, 100, 100},
+                     closed.value_or(MenuClosed{}).returned);
+  Expect(stack.ReturnWindow() == kA);
+  Expect(stack.Focused() == kOtherMenu);
+  const auto last = stack.Remove(kOtherMenu);
+  Expect(last.has_value() && last->returned == kA);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAWindowWhoseFrameReachesIntoTheBottom68UnitsStartsAgain();
+  TestAWindowIsNormalUntilTheDesktopPlacesAnother();
+  TestADesktopWindowIsKeptOnTheScreenMovedLeftAndUp();
+  TestThreeLayersNormalWindowsThenTheBarAndDockThenMenus();
+  TestADesktopWindowHasNoFrameAndAMenuIsAboveTheRest();
+  TestADesktopWindowDoesNotTakeTheFocusButAMenuDoes();
+  TestARaiseNeverMovesAWindowAboveTheDesktopsOrADesktopWindow();
+  TestRaiseAllLiftsTheKeysAboveTheOtherNormalWindowsInTheirOrder();
+  TestNoFrameIsPlacedOrMovedAboveTheMenuBarsBottomEdge();
+  TestAMenuShownKeepsTheFocusedWindowAsTheReturnWindow();
+  TestAFocusWithAMenuShownBecomesTheReturnWindowAndReportsTheOldOne();
+  TestANormalWindowShownWithAMenuShownIsTheReturnWindow();
+  TestTheMenusRemovalClearsAndReportsTheReturnWindow();
+  TestARemovedReturnWindowLeavesTheMenusReportNoWindow();
+  TestAMenuShownWithNothingFocusedClosesReportingNoWindow();
+  TestTheReturnWindowIsClearedWhetherOrNotTheMenuHadTheFocus();
+  TestRemovingAWindowThatIsNotAMenuReportsNothing();
+  TestAMenuShownBeforeTheShownOneGoesKeepsTheReturnWindow();
+  TestAMenuShownAfterTheShownOneWentTakesOverTheReportedReturnWindow();
   TestTheFirstWindowIsAt40And72AndEachNextOne32RightAndDown();
   TestAWindowWhoseFrameWouldLeaveTheScreenStartsAgainAt40And72();
   TestAWindowGivenItsPlaceKeepsItAndLeavesTheOrderAlone();

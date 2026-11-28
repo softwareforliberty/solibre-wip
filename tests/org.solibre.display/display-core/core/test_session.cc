@@ -538,6 +538,25 @@ void TestAWindowIsDrawnOverTheCardAndUnderItsDecorationsAndTheCursor() {
   CHECK(IsPoint(Hotspot(frame), 640, 400));
 }
 
+// Covers: desktop R35: a desktop window is drawn with no decorations.
+void TestADesktopWindowIsDrawnWithNoDecorations() {
+  FakeShaper shaper(1);
+  Session session(kScreen, SampleTheme(), shaper);
+  WindowStack stack(1280, 800);
+  // A menu has the focus, so its title bar would be the focused one's.
+  solibre::display::Window *bar =
+      stack.PlaceDesktop(WindowKey{2, 1}, solibre::display::WindowKind::kMenu,
+                         "", PixelRect{0, 28, 40, 28});
+  bar->shown = std::make_unique<PixelBlock>(
+      std::vector<std::uint32_t>(1120, 0xff102030U), 40, 28);
+  const Frame frame = session.BuildFrame(1, stack);
+  const auto &image = std::get<DrawImage>(frame.list[FirstImage(frame)]);
+  CHECK(IsPoint(Hotspot(frame), 640, 400));
+  CHECK(image.dest.width == 40);
+  CHECK(image.dest.height == 28);
+  CHECK(!HasFill(frame.list, Role(ColourRole::kWindowTitleFill)));
+}
+
 void TestAWindowsImageIsItsLastFramesPixelsInItsContentBox() {
   FakeShaper shaper(1);
   Session session(kScreen, SampleTheme(), shaper);
@@ -833,6 +852,7 @@ int main() {
   TestARestartedSessionStartsAsTheFirst();
   TestTheSessionWorksAtAnotherScale();
   TestAWindowIsDrawnOverTheCardAndUnderItsDecorationsAndTheCursor();
+  TestADesktopWindowIsDrawnWithNoDecorations();
   TestAWindowsImageIsItsLastFramesPixelsInItsContentBox();
   TestAWindowIsDrawnInDevicePixelsAtTheScale();
   TestAFrameSmallerThanTheContentBoxIsDrawnAtItsTopLeftOverTheBackground();

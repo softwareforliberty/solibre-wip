@@ -65,6 +65,9 @@ std::string WindowRecord::Text(const WindowStack &stack, const PidOf &pid_of,
                                const WindowPredicate &not_responding) {
   std::string text;
   for (const Window &window : stack.BottomToTop()) {
+    if (window.kind != WindowKind::kNormal) {
+      continue;
+    }
     text += std::to_string(pid_of(window));
     text += ' ' + std::to_string(window.key.id);
     text += ' ' + Pixels(window.content.x, scale);

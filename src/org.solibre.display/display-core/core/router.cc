@@ -91,14 +91,16 @@ void AddRedraw(std::vector<Routed> &out, const WindowStack &stack,
                const std::optional<WindowKey> &key,
                PixelRect FrameBoxes::*part) {
   if (const Window *window = key ? stack.Find(*key) : nullptr) {
-    out.emplace_back(Redraw{FrameGeometry(window->content).*part});
+    if (window->kind == WindowKind::kNormal) {
+      out.emplace_back(Redraw{FrameGeometry(window->content).*part});
+    }
   }
 }
 
 void AddFrameRedraw(std::vector<Routed> &out, const WindowStack &stack,
                     const std::optional<WindowKey> &key) {
   if (const Window *window = key ? stack.Find(*key) : nullptr) {
-    out.emplace_back(Redraw{FrameOf(window->content)});
+    out.emplace_back(Redraw{FrameOfWindow(*window)});
   }
 }
 
@@ -124,6 +126,13 @@ void Take(const WindowKey &key, WindowStack &stack, std::vector<Routed> &out) {
   } else if (changed) {
     AddRedraw(out, stack, key, &FrameBoxes::title_bar);
   }
+}
+
+// Whether a press over `over` (none over no window) is the desktop's while a
+// menu is shown: one on the bar or on a menu, not the dock (R26).
+bool TakesPressWithMenu(const Window *over) {
+  return over != nullptr &&
+         (over->kind == WindowKind::kBar || over->kind == WindowKind::kMenu);
 }
 
 }  // namespace
@@ -196,7 +205,8 @@ std::optional<ResizeEdge> InputRouter::ResizeGrab() const {
 }
 
 void InputRouter::Forget(const WindowKey &key) {
-  if (grab_ != Grab::kNone && grab_ != Grab::kCard && grabbed_ == key) {
+  if (grab_ != Grab::kNone && grab_ != Grab::kCard && grab_ != Grab::kSwallow &&
+      grabbed_ == key) {
     grab_ = Grab::kNone;
   }
   if (inside_ == key) {
@@ -221,6 +231,7 @@ bool InputRouter::MotionGrabbed(const InputEvent &event, const PointF &position,
       out.emplace_back(ToCard{event});
       return true;
     case Grab::kClose:
+    case Grab::kSwallow:
       return true;
     case Grab::kResize:
       ResizeGrabbed(position, stack, out);
@@ -256,7 +267,7 @@ void InputRouter::MoveGrabbed(const PointF &position, WindowStack &stack,
   if (window == nullptr || (dx == 0 && dy == 0)) {
     return;
   }
-  const PixelRect before = FrameOf(window->content);
+  const PixelRect before = FrameOfWindow(*window);
   stack.MoveBy(grabbed_, dx, dy);
   out.emplace_back(Redraw{before});
   AddFrameRedraw(out, stack, grabbed_);
@@ -364,6 +375,22 @@ void InputRouter::BeginGrab(Grab grab, WindowKey window) {
 void InputRouter::Press(const PointerButton &button, const PointF &position,
                         WindowStack &stack, std::vector<Routed> &out) {
   const auto hit = stack.At(position);
+  const Window *over = hit ? stack.Find(hit->window) : nullptr;
+  if (stack.MenuShown() && !TakesPressWithMenu(over)) {
+    // The desktop is told, and the press and its release go no further.
+    out.emplace_back(Dismissed{});
+    BeginGrab(Grab::kSwallow, WindowKey{});
+    return;
+  }
+  if (over != nullptr && over->kind != WindowKind::kNormal) {
+    // The desktop's windows are neither raised nor focused by a press.
+    BeginGrab(Grab::kWindow, hit->window);
+    inside_ = hit->window;
+    Send(out, hit->window,
+         PointerAt(*over, worker::PointerKind::kPress, ButtonOf(button.button),
+                   position));
+    return;
+  }
   if (!hit) {
     const auto before = stack.Focused();
     stack.Focus(std::nullopt);
@@ -437,6 +464,8 @@ void InputRouter::EndGrab(const PointerButton &button, const PointF &position,
       break;
     case Grab::kCard:
       out.emplace_back(ToCard{PointerButton{button.button, false}});
+      break;
+    case Grab::kSwallow:
       break;
     case Grab::kWindow:
       if (const Window *window = stack.Find(grabbed_)) {
