@@ -220,26 +220,50 @@ void TestTheDroppedRowsAreRemovedBeforeTheNewCountInOneTransaction() {
   Expect(commits_between == 0);
 }
 
-// Covers: toolkit-demo R51, R56: a count that cannot be sent drops no row.
-void TestARowCountThatCannotBeSentDropsNoRow() {
+// Shrinks a list of 2,000 rows to none while the worker's second request
+// builds row `at`, and gives the answer and how many removes went.
+struct Shrink {
+  std::expected<void, Error> result;
+  std::size_t removes;
+};
+
+Shrink ShrinkWhileBuilding(std::uint32_t at) {
   Harness harness;
   List &list = ContentOf<List>(harness);
   Expect(list.SetRowCount(2000).has_value());
   std::expected<void, Error> shrunk;
   list.SetRowBuilder(
-      [&list, &shrunk](std::uint32_t row) -> std::unique_ptr<Widget> {
-        // By row 1,100 the turn's transaction is full of the rows built.
-        if (row == 1100) {
+      [&list, &shrunk, at](std::uint32_t row) -> std::unique_ptr<Widget> {
+        if (row == at) {
           shrunk = list.SetRowCount(0);
         }
         return std::make_unique<Label>("Row");
       });
-
   Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 10}}),
-                      Messages({app::RowsWanted{1, 1, 0, 1100}})}) == 1);
+                      Messages({app::RowsWanted{1, 1, 0, at}})}) == 1);
+  return {shrunk, harness.Platform().Count<app::NodeRemove>()};
+}
 
-  Expect(Is(shrunk, Error::kTooManyChanges));
-  Expect(harness.Platform().Count<app::NodeRemove>() == 0);
+// Covers: toolkit-demo R51, R56: a count that cannot be sent drops no row.
+void TestARowCountThatCannotBeSentDropsNoRow() {
+  // By row 1,100 the turn's transaction is full of the rows built.
+  const Shrink full = ShrinkWhileBuilding(1100);
+  Expect(Is(full.result, Error::kTooManyChanges));
+  Expect(full.removes == 0);
+}
+
+// Covers: toolkit-demo R51, R56: the room the drop needs is its eleven
+// removes and the count. While row 827 is built the turn has room for exactly
+// those, and while row 828 is built it has room for the removes but not the
+// count as well, so nothing is dropped.
+void TestARowCountNeedsRoomForTheRemovesAndTheCount() {
+  const Shrink fits = ShrinkWhileBuilding(827);
+  Expect(fits.result.has_value());
+  Expect(fits.removes == 11);
+
+  const Shrink one_short = ShrinkWhileBuilding(828);
+  Expect(Is(one_short.result, Error::kTooManyChanges));
+  Expect(one_short.removes == 0);
 }
 
 void TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone() {
@@ -342,6 +366,7 @@ int main() {
   TestARowCountBelowABuiltRowDropsTheRowsPastIt();
   TestTheDroppedRowsAreRemovedBeforeTheNewCountInOneTransaction();
   TestARowCountThatCannotBeSentDropsNoRow();
+  TestARowCountNeedsRoomForTheRemovesAndTheCount();
   TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone();
   TestABuilderThatBreaksARuleBuildsNoRow();
   TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated();
